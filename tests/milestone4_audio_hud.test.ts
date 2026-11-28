@@ -11,6 +11,8 @@ import {
   getHornSoundProfile,
 } from '../src/engine/AudioEngine';
 import { computeRadarIndicators } from '../src/ui/RadarIndicator';
+import { WorldState } from '../src/game/WorldState';
+import { KillCause } from '../src/game/rules/GameRules';
 import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
 
 function readWavSamples(filePath: string): { sampleRate: number; samples: Float32Array } {
@@ -189,6 +191,10 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       'assets/sfx/ui_click.wav',
       'assets/sfx/radio_static.wav',
       'assets/sfx/police_radio_squelch.wav',
+      'assets/sfx/player_death_laugh_1.wav',
+      'assets/sfx/player_death_laugh_2.wav',
+      'assets/sfx/player_death_laugh_3.wav',
+      'assets/sfx/player_death_laugh_4.wav',
     ];
     for (const rel of seFiles) {
       const full = path.join(root, 'public', rel);
@@ -230,9 +236,90 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
 
     const creditsPath = path.join(root, 'public', 'assets', 'credits.json');
     expect(fs.existsSync(creditsPath)).toBe(true);
-    const credits = JSON.parse(fs.readFileSync(creditsPath, 'utf-8')) as Array<{ assetPath: string; category: string }>;
+    const credits = JSON.parse(fs.readFileSync(creditsPath, 'utf-8')) as Array<{
+      assetPath: string;
+      category: string;
+      author: string;
+    }>;
     expect(credits.some((c) => c.category === 'se')).toBe(true);
     expect(credits.some((c) => c.category === 'bgm')).toBe(true);
+    for (let i = 1; i <= 4; i++) {
+      expect(
+        credits.some((c) => c.assetPath === `assets/sfx/player_death_laugh_${i}.wav` && c.author === 'chieuk')
+      ).toBe(true);
+    }
+  });
+
+  it('playPlayerDeathLaugh は4種類の事前分割音声からランダムに選択して再生する', () => {
+    const startedBuffers: unknown[] = [];
+    const origAudioContext = (globalThis as Record<string, unknown>).AudioContext;
+    class MockAudioContext {
+      sampleRate = 22050;
+      currentTime = 0;
+      destination = {};
+      createGain() {
+        return { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} }, connect() { return this; }, disconnect() {} };
+      }
+      createBuffer(_c: number, l: number, sr: number) {
+        return { length: l, sampleRate: sr, duration: l / sr, getChannelData: () => new Float32Array(l) };
+      }
+      createBufferSource() {
+        const node = {
+          buffer: null as unknown,
+          playbackRate: { value: 1 },
+          connect: () => ({ connect: () => {} }),
+          start: () => { startedBuffers.push(node.buffer); },
+          stop: () => {},
+          disconnect: () => {},
+        };
+        return node;
+      }
+    }
+    (globalThis as Record<string, unknown>).AudioContext = MockAudioContext;
+    try {
+      const audio = new AudioEngine();
+      audio.unlock();
+      startedBuffers.length = 0;
+      const map = (audio as unknown as { buffers: Map<string, unknown> }).buffers;
+      const tags = ['buf1', 'buf2', 'buf3', 'buf4'];
+      tags.forEach((tag, i) => {
+        map.set(`sfx/player_death_laugh_${i + 1}`, { tag, duration: 2.0 });
+      });
+
+      audio.playPlayerDeathLaugh(() => 0.0);
+      audio.playPlayerDeathLaugh(() => 0.3);
+      audio.playPlayerDeathLaugh(() => 0.6);
+      audio.playPlayerDeathLaugh(() => 0.9);
+
+      expect(startedBuffers.map((b) => (b as { tag: string }).tag)).toEqual(tags);
+    } finally {
+      (globalThis as Record<string, unknown>).AudioContext = origAudioContext;
+    }
+  });
+
+  it('WorldState: 他プレイヤーは他プレイヤーやNPC(attacker=null)に倒された場合も recentKills に記録される', () => {
+    const world = new WorldState({
+      mapId: 'tokyo',
+      mode: 'points',
+      targetValue: 50000,
+      timeLimitSec: 180,
+      copsEnabled: false,
+      maxWantedLevel: 6,
+    });
+    const p1 = world.addPlayer('p1', 'Self', false);
+    const p2 = world.addPlayer('p2', 'BotA', true);
+    const p3 = world.addPlayer('p3', 'BotB', true);
+    p2.invulnTimer = 0;
+    p3.invulnTimer = 0;
+
+    world.damagePlayer(p2.id, 200, p3.id, KillCause.WEAPON);
+    world.damagePlayer(p3.id, 200, null, KillCause.SUICIDE_OR_COP);
+
+    expect(world.recentKills).toEqual([
+      { attackerId: p3.id, victimId: p2.id, x: p2.x, y: p2.y },
+      { attackerId: null, victimId: p3.id, x: p3.x, y: p3.y },
+    ]);
+    expect(p1.alive).toBe(true);
   });
 });
 

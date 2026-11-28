@@ -7,3 +7,4 @@ procedural/audio/car_radio,bgm,Web Audio API Synth Radio,-,Project Team,Original
 threejs/core,engine,Three.js,https://threejs.org/,Three.js Authors,MIT,true,true,3D WebGL renderer
 dimforge/rapier2d-compat,physics,Rapier2D,https://rapier.rs/,Dimforge,Apache-2.0,true,true,Single-thread WASM physics
 fflate/core,net,fflate,https://github.com/101arrowz/fflate,101arrowz,MIT,true,true,SDP Deflate compression
+assets/sfx/player_death_laugh_1..4.wav,se,Pixabay (Laugh Like Crazy),https://pixabay.com/ja/sound-effects/%E4%BA%BA-laugh-like-crazy-257881/,chieuk,Pixabay Content License,false,true,Player kill/death laugh SFX (4 split variations)

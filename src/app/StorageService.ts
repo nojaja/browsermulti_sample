@@ -1,6 +1,7 @@
 import { MapId } from '../game/constants';
 import { ControlPreset } from '../input/InputManager';
 import { TimeOfDay } from '../engine/LightingShadowSystem';
+import { CameraMode } from '../engine/CameraController';
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 export type MobileControlMode = 'single_stick' | 'two_pedal';
@@ -20,6 +21,7 @@ export interface GameSettings {
   joystickSensitivity: number;
   controlPreset?: ControlPreset;
   timeOfDay?: TimeOfDay;
+  cameraMode?: CameraMode;
 }
 
 export interface PlayerStats {
@@ -43,6 +45,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   quality: 'medium',
   mobileControlMode: 'single_stick',
   joystickSensitivity: 1.0,
+  cameraMode: 'aerial',
 };
 
 const DEFAULT_STATS: PlayerStats = {

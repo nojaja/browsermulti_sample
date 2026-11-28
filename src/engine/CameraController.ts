@@ -15,11 +15,18 @@ export function computeExplosionShakeAmplitude(
   return baseAmp * falloff * falloff;
 }
 
+/** Googleマップ航空写真相当の見下ろしチルト角（垂直からの傾き: 15度 / 俯角 75度） */
+export const CAMERA_TILT_RAD = (15 * Math.PI) / 180;
+
+/** カメラモード: aerial = 航空写真風(15°チルト), classic = 元の角度(真上) */
+export type CameraMode = 'aerial' | 'classic';
+
 /**
  * 速度連動ダイナミックズーム & 先読み (Look-ahead) & 爆発シェイク付き 2.5D 透視投影カメラ
  */
 export class CameraController {
   readonly camera: THREE.PerspectiveCamera;
+  private mode: CameraMode;
   private currentX = 0;
   private currentY = 0;
   private currentHeight = 32;
@@ -28,9 +35,18 @@ export class CameraController {
   private shakeDuration = 0.35;
   private shakePhase = 0;
 
-  constructor(aspect: number) {
+  constructor(aspect: number, mode: CameraMode = 'aerial') {
+    this.mode = mode;
     this.camera = new THREE.PerspectiveCamera(48, aspect, 1, 400);
     this.camera.up.set(0, 0, -1); // 画面上が -Y（北）
+  }
+
+  setMode(mode: CameraMode): void {
+    this.mode = mode;
+  }
+
+  getMode(): CameraMode {
+    return this.mode;
   }
 
   resize(width: number, height: number): void {
@@ -96,11 +112,23 @@ export class CameraController {
       shakeOffsetY = Math.cos(this.shakePhase * 2.3) * curAmp;
     }
 
+    // カメラモードに応じた角度とオフセットを算出
+    let camY: number;
+    let camZOffset: number;
+    if (this.mode === 'classic') {
+      camY = this.currentHeight;
+      camZOffset = 1.5;
+    } else {
+      // 現在のズーム具合（カメラ〜注視点の距離 = currentHeight）を維持したままチルト角を適用
+      camY = this.currentHeight * Math.cos(CAMERA_TILT_RAD);
+      camZOffset = this.currentHeight * Math.sin(CAMERA_TILT_RAD);
+    }
+
     // Three.js 空間: X=worldX, Y=高度(Z), Z=worldY
     this.camera.position.set(
       this.currentX + shakeOffsetX,
-      this.currentHeight,
-      this.currentY + 1.5 + shakeOffsetY
+      camY,
+      this.currentY + camZOffset + shakeOffsetY
     );
     this.camera.lookAt(this.currentX + shakeOffsetX * 0.5, 0, this.currentY + shakeOffsetY * 0.5);
   }

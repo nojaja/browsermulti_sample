@@ -45,19 +45,55 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
     expect(computeExplosionShakeAmplitude('EXPLODE_SMALL', 80, 72)).toBe(0);
 
     const cam = new CameraController(16 / 9);
+    const baseCam = new CameraController(16 / 9);
     cam.snapTo(100, 100);
+    baseCam.snapTo(100, 100);
     cam.triggerExplosionShake(100, 100, 'EXPLODE_LARGE');
     cam.update(100, 100, 0, 0, false, 1 / 60);
-    // シェイクによりカメラ位置が基準 (100, y, 101.5) から微小に揺れていること
-    const offset = Math.hypot(cam.camera.position.x - 100, cam.camera.position.z - 101.5);
+    baseCam.update(100, 100, 0, 0, false, 1 / 60);
+    // シェイクによりカメラ位置が基準位置から微小に揺れていること
+    const offset = Math.hypot(
+      cam.camera.position.x - baseCam.camera.position.x,
+      cam.camera.position.z - baseCam.camera.position.z
+    );
     expect(offset).toBeGreaterThan(0);
 
     // 500ms 経過後はシェイクが収束すること
     for (let i = 0; i < 35; i++) {
       cam.update(100, 100, 0, 0, false, 1 / 60);
+      baseCam.update(100, 100, 0, 0, false, 1 / 60);
     }
-    const settled = Math.hypot(cam.camera.position.x - 100, cam.camera.position.z - 101.5);
+    const settled = Math.hypot(
+      cam.camera.position.x - baseCam.camera.position.x,
+      cam.camera.position.z - baseCam.camera.position.z
+    );
     expect(settled).toBeLessThan(0.05);
+  });
+
+  it('カメラモード (aerial / classic) で元の角度と航空写真角度を切り替えられ、ズーム距離が維持される', () => {
+    const aerialCam = new CameraController(16 / 9, 'aerial');
+    const classicCam = new CameraController(16 / 9, 'classic');
+    aerialCam.snapTo(100, 100);
+    classicCam.snapTo(100, 100);
+    aerialCam.update(100, 100, 0, 0, false, 1 / 60);
+    classicCam.update(100, 100, 0, 0, false, 1 / 60);
+
+    // classic は元の固定オフセット (+1.5)
+    expect(classicCam.camera.position.z).toBeCloseTo(101.5, 4);
+
+    // aerial は注視点 (100, 0, 100) からの直線距離が classicCam の高さと一致しつつ 15° チルトしている
+    const aerialDist = Math.hypot(
+      aerialCam.camera.position.y,
+      aerialCam.camera.position.z - 100
+    );
+    expect(aerialDist).toBeCloseTo(classicCam.camera.position.y, 4);
+    expect(aerialCam.camera.position.z - 100).toBeGreaterThan(classicCam.camera.position.z - 100);
+
+    // setMode で切り替えられること
+    aerialCam.setMode('classic');
+    aerialCam.update(100, 100, 0, 0, false, 1 / 60);
+    expect(aerialCam.getMode()).toBe('classic');
+    expect(aerialCam.camera.position.z).toBeCloseTo(101.5, 4);
   });
 
   it('1.3 爆風インパルスで周辺車両・歩行者が爆心から離れる方向かつ Z軸上方向 (vz > 0) へ跳ね上がる', () => {

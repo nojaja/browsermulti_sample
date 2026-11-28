@@ -36,6 +36,54 @@ export function writeWav(outPath, samples, sampleRate = 22050, numChannels = 1) 
 }
 
 /**
+ * 16-bit PCM WAV ファイルを読み込み、モノラル Float32Array (-1.0 .. 1.0) を返す
+ * @param {string} filePath
+ * @returns {{ sampleRate: number, samples: Float32Array }}
+ */
+export function readWav(filePath) {
+  const buf = fs.readFileSync(filePath);
+  if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') {
+    throw new Error(`Invalid WAV file: ${filePath}`);
+  }
+  let offset = 12;
+  let sampleRate = 22050;
+  let numChannels = 1;
+  let bitsPerSample = 16;
+  let dataOffset = -1;
+  let dataSize = 0;
+
+  while (offset + 8 <= buf.length) {
+    const id = buf.toString('ascii', offset, offset + 4);
+    const size = buf.readUInt32LE(offset + 4);
+    if (id === 'fmt ') {
+      numChannels = buf.readUInt16LE(offset + 10);
+      sampleRate = buf.readUInt32LE(offset + 12);
+      bitsPerSample = buf.readUInt16LE(offset + 22);
+    } else if (id === 'data') {
+      dataOffset = offset + 8;
+      dataSize = size;
+      break;
+    }
+    offset += 8 + size + (size % 2);
+  }
+  if (dataOffset < 0) {
+    throw new Error(`Missing data chunk in WAV: ${filePath}`);
+  }
+  const bytesPerSample = bitsPerSample / 8;
+  const frameCount = Math.floor(dataSize / (bytesPerSample * numChannels));
+  const samples = new Float32Array(frameCount);
+  for (let i = 0; i < frameCount; i++) {
+    let sum = 0;
+    for (let ch = 0; ch < numChannels; ch++) {
+      const pos = dataOffset + (i * numChannels + ch) * bytesPerSample;
+      sum += buf.readInt16LE(pos) / 32768;
+    }
+    samples[i] = sum / numChannels;
+  }
+  return { sampleRate, samples };
+}
+
+/**
  * 簡易 K-weighting 近似を用いた統合ラウドネス (LUFS) 測定
  * EBU R128 / ITU-R BS.1770 の概算 (-0.691 + 10 * log10(meanSquare))
  * @param {Float32Array} samples
