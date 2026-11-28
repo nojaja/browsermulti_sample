@@ -1090,6 +1090,46 @@
     "notes": "Police dispatch squelch and tone (Normalized -12 LUFS, 22050Hz Mono WAV)"
   },
   {
+    "assetPath": "assets/sfx/player_death_laugh_1.wav",
+    "category": "se",
+    "sourceName": "Pixabay (Laugh Like Crazy)",
+    "sourceUrl": "https://pixabay.com/ja/sound-effects/%E4%BA%BA-laugh-like-crazy-257881/",
+    "author": "chieuk",
+    "licenseType": "Pixabay Content License",
+    "attributionRequired": false,
+    "notes": "Player kill/death laugh SFX variation 1/4 (Split & Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/player_death_laugh_2.wav",
+    "category": "se",
+    "sourceName": "Pixabay (Laugh Like Crazy)",
+    "sourceUrl": "https://pixabay.com/ja/sound-effects/%E4%BA%BA-laugh-like-crazy-257881/",
+    "author": "chieuk",
+    "licenseType": "Pixabay Content License",
+    "attributionRequired": false,
+    "notes": "Player kill/death laugh SFX variation 2/4 (Split & Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/player_death_laugh_3.wav",
+    "category": "se",
+    "sourceName": "Pixabay (Laugh Like Crazy)",
+    "sourceUrl": "https://pixabay.com/ja/sound-effects/%E4%BA%BA-laugh-like-crazy-257881/",
+    "author": "chieuk",
+    "licenseType": "Pixabay Content License",
+    "attributionRequired": false,
+    "notes": "Player kill/death laugh SFX variation 3/4 (Split & Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/player_death_laugh_4.wav",
+    "category": "se",
+    "sourceName": "Pixabay (Laugh Like Crazy)",
+    "sourceUrl": "https://pixabay.com/ja/sound-effects/%E4%BA%BA-laugh-like-crazy-257881/",
+    "author": "chieuk",
+    "licenseType": "Pixabay Content License",
+    "attributionRequired": false,
+    "notes": "Player kill/death laugh SFX variation 4/4 (Split & Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
     "assetPath": "assets/bgm/radio_kirakira.ogg",
     "category": "bgm",
     "sourceName": "MusMus",
@@ -1168,5 +1208,95 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "Lo-Fi Hip-Hop radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)"
+  },
+  {
+    "assetPath": "assets/terrain/ground_base.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 sidewalk & base ground tile"
+  },
+  {
+    "assetPath": "assets/terrain/road_asphalt.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 asphalt road surface tile"
+  },
+  {
+    "assetPath": "assets/terrain/building_window_noon.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 daytime building facade"
+  },
+  {
+    "assetPath": "assets/terrain/building_window_night.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 nighttime building facade"
+  },
+  {
+    "assetPath": "assets/terrain/road_crosswalk.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 Japanese zebra crosswalk overlay"
+  },
+  {
+    "assetPath": "assets/terrain/road_stop_line.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 intersection stop line overlay"
+  },
+  {
+    "assetPath": "assets/terrain/road_lane_center_dashed.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 dashed lane divider overlay"
+  },
+  {
+    "assetPath": "assets/terrain/road_lane_edge.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 road shoulder solid line overlay"
+  },
+  {
+    "assetPath": "assets/terrain/road_corner_curb.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 intersection corner curb line overlay"
   }
 ]
