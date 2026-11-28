@@ -3,8 +3,8 @@ import { generateCityMap, TileType } from '../src/map/MapData';
 import { lintCityMap } from '../src/map/MapLinter';
 
 describe('MapLinter (yamanote_map_generation_spec.md 4.3節)', () => {
-  it('生成された全4マップが連結性・スポーン安全性の検証をパスする', () => {
-    for (const mapId of ['shibuya', 'shinjuku', 'tokyo', 'yamanote_full'] as const) {
+  it('生成された全5マップが連結性・スポーン安全性の検証をパスする', () => {
+    for (const mapId of ['shibuya', 'shinjuku', 'tokyo', 'yamanote_full', 'test_layers'] as const) {
       const map = generateCityMap(mapId);
       const report = lintCityMap(map);
       expect(report.ok).toBe(true);
@@ -35,5 +35,16 @@ describe('MapLinter (yamanote_map_generation_spec.md 4.3節)', () => {
     const report = lintCityMap(map);
     expect(report.isolatedRoadTiles).toBeGreaterThanOrEqual(1);
     expect(report.ok).toBe(false);
+  });
+
+  it('v2 品質メトリクス (短区間中央分離帯・走行可能面積比率・アーキタイプ連続制限) を検査する', () => {
+    const map = generateCityMap('yamanote_full');
+    const report = lintCityMap(map);
+    expect(report.ok).toBe(true);
+    expect(report.shortMedianSegments).toBe(0);
+    expect(report.maxConsecutiveArchetype).toBeLessThan(3);
+    expect(report.drivableRatio).toBeGreaterThan(0.2);
+    expect(report.drivableRatio).toBeLessThan(0.75);
+    expect(report.elevationTransitionDensity).toBeGreaterThan(0);
   });
 });

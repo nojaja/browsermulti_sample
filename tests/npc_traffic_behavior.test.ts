@@ -273,4 +273,196 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
       }
     }
   });
+
+  it('プレイヤーに車から降ろされた警察以外のNPCは銃を持たない場合、車を奪い返す行動をとる', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const npcCar = world.npcManager.spawnNpcVehicle('sedan', p1.x + 1.5, p1.y, 0, 'civilian');
+    npcCar.aiDriver!.isAggressivePersonality = false;
+
+    // プレイヤーが車を強奪
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
+    expect(p1.vehicleId).toBe(npcCar.id);
+
+    const ejected = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === npcCar.id);
+    expect(ejected).toBeDefined();
+    expect(ejected!.weaponId).toBe('fist');
+
+    // プレイヤーは車に乗ったままその場で待機し、NPCが起き上がって車を奪い返すまで進める
+    for (let i = 0; i < 180; i++) {
+      world.step(1 / 60);
+    }
+
+    // プレイヤーは降ろされ、NPCが車を奪い返して運転手になっていること
+    expect(p1.vehicleId).toBeNull();
+    expect(npcCar.driverId).toBe(ejected!.id);
+    expect(npcCar.isNpc).toBe(true);
+  });
+
+  it('プレイヤーに車から降ろされた警察以外のNPCが銃を持っている場合、プレイヤーに発砲する', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const npcCar = world.npcManager.spawnNpcVehicle('sedan', p1.x + 1.5, p1.y, 0, 'gang');
+    npcCar.gangId = 'yakuza';
+
+    // プレイヤーが車を強奪
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
+    expect(p1.vehicleId).toBe(npcCar.id);
+
+    const ejected = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === npcCar.id);
+    expect(ejected).toBeDefined();
+    expect(ejected!.weaponId).not.toBe('fist');
+
+    // 少し離れて待機すると、NPCが起き上がってプレイヤーに向けて発砲する
+    p1.x = npcCar.x + 6;
+    npcCar.x = p1.x;
+    let shotCount = 0;
+    for (let i = 0; i < 180; i++) {
+      world.step(1 / 60);
+      shotCount += world.recentShots.filter((s) => s.playerId === ejected!.id).length;
+    }
+
+    expect(ejected!.state === 'retaliate' || ejected!.state === 'combat').toBe(true);
+    expect(shotCount).toBeGreaterThan(0);
+    expect(npcCar.hp).toBeLessThan(npcCar.maxHp);
+  });
+
+  it('プレイヤーにパトカーから降ろされた警察NPCは車を取り返すのではなく警察AIとして振る舞う', () => {
+    const world = makeWorld(true);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 1.5, p1.y, 0, 'police');
+
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
+    expect(p1.vehicleId).toBe(copCar.id);
+
+    const ejected = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === copCar.id);
+    expect(ejected).toBeDefined();
+    expect(ejected!.role).toBe('cop');
+
+    for (let i = 0; i < 90; i++) {
+      world.step(1 / 60);
+    }
+    // 警官は奪還ステート(steal_car/reclaim)にならず、arrest/combat/flee等の警察挙動をとる
+    expect(ejected!.state).not.toBe('steal_car');
+  });
+
+  it('車両は進行方向の目の前にプレイヤーが居る場合はブレーキをかけて止まり、居なくなったら再び進行する', () => {
+    const world = makeWorld();
+    const { map } = world;
+    // 信号なし・右向き (+X) 矢印が連続する見通しの良い道路タイルを探す
+    let roadX = 30;
+    let roadY = 20;
+    for (let ty = 4; ty < map.height - 4; ty++) {
+      let found = false;
+      for (let tx = 4; tx < map.width - 8; tx++) {
+        const i0 = ty * map.width + tx;
+        const i1 = ty * map.width + tx + 1;
+        const i2 = ty * map.width + tx + 2;
+        if (
+          map.tiles[i0] === TileType.ROAD &&
+          map.tiles[i1] === TileType.ROAD &&
+          map.tiles[i2] === TileType.ROAD &&
+          map.stopLines[i0] === 0 &&
+          map.stopLines[i1] === 0 &&
+          map.stopLines[i2] === 0 &&
+          (map.roadArrows[i0] & 2) !== 0 // RIGHT
+        ) {
+          roadX = (tx + 0.5) * map.tileSize;
+          roadY = (ty + 0.5) * map.tileSize;
+          found = true;
+          break;
+        }
+      }
+      if (found) break;
+    }
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const npc = world.npcManager.spawnNpcVehicle('sedan', roadX, roadY, 0);
+    npc.aiControlMode = 'physics';
+    npc.vx = 10;
+    // 進行方向 (angle=0, +X) の目の前にプレイヤーを配置
+    p1.x = roadX + 4.0;
+    p1.y = roadY;
+
+    for (let i = 0; i < 90; i++) {
+      world.step(1 / 60);
+    }
+    // ブレーキをかけて停止していること（プレイヤーに衝突・轢過しない）
+    expect(npc.braking).toBe(true);
+    expect(Math.hypot(npc.vx, npc.vy)).toBeLessThan(0.5);
+    expect(npc.x).toBeLessThan(p1.x - 1.0);
+
+    // プレイヤーが目の前から移動して居なくなる
+    p1.y = roadY + 20.0;
+    const stoppedX = npc.x;
+    for (let i = 0; i < 90; i++) {
+      world.step(1 / 60);
+    }
+    // 再び進行を始めること
+    expect(npc.braking).toBe(false);
+    expect(npc.x).toBeGreaterThan(stoppedX + 1.5);
+  });
+
+  it('車両は進行方向の目の前に歩行者NPCが居る場合もブレーキをかけて止まり、居なくなったら再び進行する', () => {
+    const world = makeWorld();
+    const { map } = world;
+    let roadX = 30;
+    let roadY = 20;
+    for (let ty = 4; ty < map.height - 4; ty++) {
+      let found = false;
+      for (let tx = 4; tx < map.width - 8; tx++) {
+        const i0 = ty * map.width + tx;
+        const i1 = ty * map.width + tx + 1;
+        const i2 = ty * map.width + tx + 2;
+        if (
+          map.tiles[i0] === TileType.ROAD &&
+          map.tiles[i1] === TileType.ROAD &&
+          map.tiles[i2] === TileType.ROAD &&
+          map.stopLines[i0] === 0 &&
+          map.stopLines[i1] === 0 &&
+          map.stopLines[i2] === 0 &&
+          (map.roadArrows[i0] & 2) !== 0
+        ) {
+          roadX = (tx + 0.5) * map.tileSize;
+          roadY = (ty + 0.5) * map.tileSize;
+          found = true;
+          break;
+        }
+      }
+      if (found) break;
+    }
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = roadX + 50;
+    p1.y = roadY + 50;
+    const npc = world.npcManager.spawnNpcVehicle('sedan', roadX, roadY, 0);
+    npc.aiControlMode = 'physics';
+    npc.vx = 10;
+
+    const ped = world.npcManager.spawnPedestrian('civilian', roadX + 4.0, roadY);
+    ped.state = 'wait_crosswalk';
+    ped.timer = 10.0;
+
+    for (let i = 0; i < 90; i++) {
+      ped.x = roadX + 4.0;
+      ped.y = roadY;
+      world.step(1 / 60);
+    }
+    expect(npc.braking).toBe(true);
+    expect(Math.hypot(npc.vx, npc.vy)).toBeLessThan(0.5);
+    expect(npc.x).toBeLessThan(ped.x - 1.0);
+
+    // 歩行者NPCが居なくなる
+    ped.y = roadY + 20.0;
+    const stoppedX = npc.x;
+    for (let i = 0; i < 90; i++) {
+      ped.y = roadY + 20.0;
+      world.step(1 / 60);
+    }
+    expect(npc.braking).toBe(false);
+    expect(npc.x).toBeGreaterThan(stoppedX + 1.5);
+  });
 });

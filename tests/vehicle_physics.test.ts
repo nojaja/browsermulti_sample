@@ -240,7 +240,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     expect(car.skidding).toBe(true);
 
     // 滞空中はスキッドしない
-    car.z = 1.5;
+    car.z += 1.5;
     car.vz = 1.0;
     world.step(1 / 60);
     expect(car.skidding).toBe(false);

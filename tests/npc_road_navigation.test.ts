@@ -25,9 +25,15 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
     expect(chooseNextDirectionAngle(ROAD_ARROW_UP, 0, false, 0.5)).toBeCloseTo(-Math.PI / 2, 5);
 
     // マップ上の実際の道路タイルでも常に有効な角度が返る
-    const tx = 4;
-    const ty = 10;
-    const arrow = map.roadArrows[ty * map.width + tx];
+    let roadIdx = -1;
+    for (let i = 0; i < map.tiles.length; i++) {
+      if (map.tiles[i] === TileType.ROAD && map.roadArrows[i] > 0) {
+        roadIdx = i;
+        break;
+      }
+    }
+    expect(roadIdx).toBeGreaterThanOrEqual(0);
+    const arrow = map.roadArrows[roadIdx];
     expect(arrow).toBeGreaterThan(0);
     const angle = chooseNextDirectionAngle(arrow, -Math.PI / 2, false, 0.5);
     expect(Number.isFinite(angle)).toBe(true);

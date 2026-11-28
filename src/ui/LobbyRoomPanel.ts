@@ -32,8 +32,14 @@ export class LobbyRoomPanel {
   private countEl: HTMLElement | null = null;
   private participantsEl: HTMLElement | null = null;
   private logEl: HTMLElement | null = null;
+  private onKick: ((participantId: string) => void) | null = null;
 
-  mount(container: HTMLElement, onSendChat: (text: string) => void): void {
+  mount(
+    container: HTMLElement,
+    onSendChat: (text: string) => void,
+    options?: { onKick?: (participantId: string) => void }
+  ): void {
+    this.onKick = options?.onKick ?? null;
     container.innerHTML = `
       <div class="lobby-comm-panel">
         <div class="lobby-section">
@@ -121,13 +127,27 @@ export class LobbyRoomPanel {
       .map((p) => {
         const col = PLAYER_COLORS[p.colorIndex % PLAYER_COLORS.length];
         const roleLabel = p.role === 'host' ? 'ホスト' : 'ゲスト';
+        const kickBtn =
+          this.onKick && p.role === 'guest'
+            ? `<button class="lobby-kick-btn" type="button" data-kick-id="${escapeHtml(p.id)}" title="キック">✕</button>`
+            : '';
         return `<div class="lobby-participant-item">
           <span class="lobby-color-dot" style="background:${col}"></span>
           <span style="font-weight:700;color:${col}">${escapeHtml(p.name)}</span>
           <span class="lobby-role-badge">${roleLabel}</span>
+          ${kickBtn}
         </div>`;
       })
       .join('');
+    if (this.onKick) {
+      const kickHandler = this.onKick;
+      this.participantsEl.querySelectorAll<HTMLButtonElement>('.lobby-kick-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.dataset.kickId;
+          if (targetId) kickHandler(targetId);
+        });
+      });
+    }
   }
 
   private renderMessages(): void {

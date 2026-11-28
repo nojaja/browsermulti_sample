@@ -73,4 +73,28 @@ describe('LobbyRoomPanel (ホストロビー・ルーム参加画面の参加者
     expect(onSend).toHaveBeenCalledWith('準備OK');
     expect(input.value).toBe('');
   });
+
+  it('ホスト画面で onKick を指定するとゲストにのみキックボタンが表示されクリックで発火する', () => {
+    const container = document.createElement('div');
+    const kicked: string[] = [];
+    const panel = new LobbyRoomPanel();
+    panel.mount(container, () => {}, {
+      onKick: (id) => kicked.push(id),
+    });
+
+    panel.setParticipants([
+      { id: 'p1', name: 'HostPlayer', colorIndex: 0, role: 'host' },
+      { id: 'guest_1', name: 'GuestAlpha', colorIndex: 1, role: 'guest' },
+      { id: 'guest_2', name: 'GuestBeta', colorIndex: 2, role: 'guest' },
+    ]);
+
+    const kickBtns = container.querySelectorAll('.lobby-kick-btn');
+    expect(kickBtns).toHaveLength(2);
+    expect(container.querySelector('[data-kick-id="p1"]')).toBeNull();
+
+    const g1Btn = container.querySelector('[data-kick-id="guest_1"]') as HTMLButtonElement;
+    expect(g1Btn).not.toBeNull();
+    g1Btn.click();
+    expect(kicked).toEqual(['guest_1']);
+  });
 });

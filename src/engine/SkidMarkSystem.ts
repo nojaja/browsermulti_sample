@@ -355,7 +355,8 @@ export class SkidMarkSystem {
     }
 
     // 滞空判定（Grounded チェック）または爆発済みなら全輪切断
-    if (v.exploded || v.z > 0.05) {
+    const groundZ = world.getGroundElevationAt(v.x, v.y);
+    if (v.exploded || v.z > groundZ + 0.05) {
       for (const w of states) {
         w.isEmitting = false;
       }

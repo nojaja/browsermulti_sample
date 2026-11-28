@@ -375,7 +375,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
       world.applyInput('p1', { seq: 200 + i, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.TANK_MODE });
       world.step(1 / 60);
     }
-    expect(p1.z).toBe(0);
+    expect(p1.z).toBeCloseTo(world.getGroundElevationAt(p1.x, p1.y), 3);
   });
 
   it('素手の場合でも殴る攻撃ができ、攻撃イベントが記録されてNPCにも攻撃できる', () => {

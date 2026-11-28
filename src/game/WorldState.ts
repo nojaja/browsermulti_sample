@@ -12,7 +12,15 @@ import {
   WEAPONS,
   WeaponId,
 } from './constants';
-import { CityMapData, generateCityMap, TileType } from '../map/MapData';
+import {
+  BIOME_LIST,
+  BIOME_NAMES,
+  BiomeId,
+  CityMapData,
+  ELEVATION_STEP_METERS,
+  generateCityMap,
+  TileType,
+} from '../map/MapData';
 import type { TireCoatCode } from '../engine/SkidMarkSystem';
 import { InputAction, PlayerInputState } from '../input/InputManager';
 import { CombatantState, KillCause, MatchConfig, MatchRulesEngine } from './rules/GameRules';
@@ -272,7 +280,7 @@ export interface ScorePopupEvent {
 
 export interface HudNoticeEvent {
   playerId: string;
-  kind: 'vehicle' | 'pickup' | 'kill' | 'busted';
+  kind: 'vehicle' | 'pickup' | 'kill' | 'busted' | 'biome';
   text: string;
 }
 
@@ -459,6 +467,7 @@ export class WorldState {
 
   elapsedSec = 0;
   private latestInputs = new Map<string, PlayerInputState>();
+  private lastPlayerBiome = new Map<string, BiomeId>();
   private nextEntitySeq = 1;
 
   constructor(config: MatchConfig) {
@@ -519,7 +528,7 @@ export class WorldState {
       isTagTarget: this.rules.config.mode === 'tag' && idx === 0,
       x: sp.x,
       y: sp.y,
-      z: 0,
+      z: this.getGroundElevationAt(sp.x, sp.y),
       vz: 0,
       vx: 0,
       vy: 0,
@@ -568,7 +577,7 @@ export class WorldState {
       category,
       x,
       y,
-      z: 0,
+      z: this.getGroundElevationAt(x, y),
       vz: 0,
       vx: 0,
       vy: 0,
@@ -645,6 +654,20 @@ export class WorldState {
 
     for (const v of this.vehicles.values()) {
       this.updateVehicle(v, dt);
+    }
+
+    // バイオーム進入判定: エリア境界を跨いだプレイヤーへバイオーム名を通知
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      const biome = this.getBiomeAtWorld(p.x, p.y);
+      if (this.lastPlayerBiome.get(p.id) !== biome) {
+        this.lastPlayerBiome.set(p.id, biome);
+        this.recentHudNotices.push({
+          playerId: p.id,
+          kind: 'biome',
+          text: BIOME_NAMES[biome] ?? biome,
+        });
+      }
     }
 
     this.resolveVehicleCollisions();
@@ -790,6 +813,11 @@ export class WorldState {
       if (!v || v.exploded) {
         p.vehicleId = null;
         p.pendingExit = false;
+      } else if (v.driverId !== p.id) {
+        // 他のドライバーに運転権が移った場合は車内に取り残されないよう安全に降車させる
+        this.placePlayerOutsideVehicle(p, v);
+        p.vehicleId = null;
+        p.pendingExit = false;
       } else {
         if (p.pendingExit) {
           // 減速処理
@@ -833,6 +861,9 @@ export class WorldState {
     // カメラパン中はキャラクターの移動を止める
     const isCameraPan = (input.actions & InputAction.CAMERA_PAN) !== 0;
 
+    const startGroundZ = this.getGroundElevationAt(p.x, p.y);
+    const isGrounded = p.z <= startGroundZ + 0.05 && p.vz <= 0;
+
     // 徒歩移動（タンク操作 vs ダイレクト操作）
     if (!isCameraPan) {
       const isTank = (input.actions & InputAction.TANK_MODE) !== 0;
@@ -842,7 +873,7 @@ export class WorldState {
       if (isTank) {
         p.angle += input.moveX * 4.2 * dt;
         const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
-        if (p.z === 0) {
+        if (isGrounded) {
           const speed = forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65;
           p.vx = Math.cos(p.angle) * forwardInput * speed;
           p.vy = Math.sin(p.angle) * forwardInput * speed;
@@ -860,44 +891,47 @@ export class WorldState {
         p.vy = input.moveY * baseSpeed;
         p.angle = input.aimAngle;
       }
-    } else if (isCameraPan && p.z === 0) {
+    } else if (isCameraPan && isGrounded) {
       p.vx = 0;
       p.vy = 0;
     }
 
     // ジャンプ開始判定 (Space) - 全車両(最大高さ約2.9m)を飛び越えられる初速(最高高度約3.24m)
     const jumpPressed = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
-    if (jumpPressed && !p.lastJumpPressed && p.z === 0) {
+    if (jumpPressed && !p.lastJumpPressed && isGrounded) {
       p.vz = 10.8;
     }
     p.lastJumpPressed = jumpPressed;
 
-    // Z軸放物線運動（着地点に車両がある場合は着地せず車両上面でジャンプを延長する）
-    if (p.z > 0 || p.vz !== 0) {
+    const nextX = p.x + p.vx * dt;
+    const nextY = p.y + p.vy * dt;
+    if (!this.isPointBlocked(nextX, p.y, 0.45, p.z)) p.x = nextX;
+    if (!this.isPointBlocked(p.x, nextY, 0.45, p.z)) p.y = nextY;
+    this.resolveActorVehicleBlocking(p, 0.45, p.z);
+
+    // Z軸放物線運動＆地形高度追従（着地点に車両がある場合は着地せず車両上面でジャンプを延長する）
+    const groundZ = this.getGroundElevationAt(p.x, p.y);
+    if (p.z > groundZ || p.vz !== 0) {
       p.z += p.vz * dt;
       p.vz -= 18.0 * dt;
       const carTopZ = this.getVehicleTopAtPoint(p.x, p.y);
       if (carTopZ !== null && p.vz <= 0 && p.z <= carTopZ + 0.05) {
         p.z = carTopZ + 0.05;
         p.vz = 4.5;
-      } else if (p.z <= 0) {
-        if (carTopZ !== null) {
+      } else if (p.z <= groundZ) {
+        if (carTopZ !== null && carTopZ >= groundZ) {
           p.z = carTopZ + 0.05;
           p.vz = 4.5;
         } else {
-          p.z = 0;
+          p.z = groundZ;
           p.vz = 0;
         }
       }
+    } else {
+      p.z = groundZ;
     }
 
-    const nextX = p.x + p.vx * dt;
-    const nextY = p.y + p.vy * dt;
-    if (!this.isPointBlocked(nextX, p.y, 0.45)) p.x = nextX;
-    if (!this.isPointBlocked(p.x, nextY, 0.45)) p.y = nextY;
-    this.resolveActorVehicleBlocking(p, 0.45, p.z);
-
-    if (p.z === 0 && this.getTileAtWorld(p.x, p.y) === TileType.WATER) {
+    if (p.z <= groundZ + 0.1 && this.getTileAtWorld(p.x, p.y) === TileType.WATER) {
       this.killPlayer(p, null, KillCause.SUICIDE_OR_COP);
       return;
     }
@@ -982,7 +1016,7 @@ export class WorldState {
     const actors: Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }> = [];
 
     for (const p of this.players.values()) {
-      if (!p.alive || p.vehicleId !== null || p.z >= 1.0) continue;
+      if (!p.alive || p.vehicleId !== null || p.z - this.getGroundElevationAt(p.x, p.y) >= 1.0) continue;
       actors.push({ ref: p, radius: 0.45, z: p.z, id: p.id });
     }
     for (const ped of this.npcManager.pedestrians) {
@@ -1113,26 +1147,30 @@ export class WorldState {
     }
   }
 
+  private placePlayerOutsideVehicle(p: PlayerEntity, v: VehicleEntity): void {
+    const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
+    const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
+    if (!this.isPointBlocked(sideX, sideY, 0.45)) {
+      p.x = sideX;
+      p.y = sideY;
+      return;
+    }
+    // 運転席側が塞がれていれば反対側ドアへ回り込む
+    const altX = v.x + Math.cos(v.angle - Math.PI / 2) * 2.0;
+    const altY = v.y + Math.sin(v.angle - Math.PI / 2) * 2.0;
+    if (!this.isPointBlocked(altX, altY, 0.45)) {
+      p.x = altX;
+      p.y = altY;
+    }
+  }
+
   private exitVehicle(p: PlayerEntity): void {
     const v = p.vehicleId ? this.vehicles.get(p.vehicleId) : null;
     if (v) {
       v.driverId = null;
       v.honking = false;
       v.doorTimer = 0.4;
-      const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
-      const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
-      if (!this.isPointBlocked(sideX, sideY, 0.45)) {
-        p.x = sideX;
-        p.y = sideY;
-      } else {
-        // 運転席側が塞がれていれば反対側ドアへ回り込む
-        const altX = v.x + Math.cos(v.angle - Math.PI / 2) * 2.0;
-        const altY = v.y + Math.sin(v.angle - Math.PI / 2) * 2.0;
-        if (!this.isPointBlocked(altX, altY, 0.45)) {
-          p.x = altX;
-          p.y = altY;
-        }
-      }
+      this.placePlayerOutsideVehicle(p, v);
       // カークラッシャー判定
       for (const cr of this.map.crushers) {
         if (Math.hypot(v.x - cr.x, v.y - cr.y) < 4.5 && !v.exploded) {
@@ -1154,7 +1192,7 @@ export class WorldState {
       return;
     }
     // 滞空時はアクセル・ブレーキ・ステアリング操作無効 (vehicle_physics_spec 3.4節)
-    if (v.z > 0.1) {
+    if (v.z > this.getGroundElevationAt(v.x, v.y) + 0.1) {
       v.throttleActive = false;
       v.braking = false;
       v.honking = false;
@@ -1308,14 +1346,17 @@ export class WorldState {
       v.hitFlashTimer = Math.max(0, v.hitFlashTimer - dt);
     }
 
-    // 滞空重力落下
-    if (v.z > 0 || v.vz !== 0) {
+    // 滞空重力落下 & 地形高度追従
+    const vehGroundZ = this.getGroundElevationAt(v.x, v.y);
+    if (v.z > vehGroundZ || v.vz !== 0) {
       v.z += v.vz * dt;
       v.vz -= 18.0 * dt;
-      if (v.z <= 0) {
-        v.z = 0;
+      if (v.z <= vehGroundZ) {
+        v.z = vehGroundZ;
         v.vz = 0;
       }
+    } else {
+      v.z = vehGroundZ;
     }
 
     // 連鎖爆破カウントダウン（120〜350ms の時間差）
@@ -1354,7 +1395,7 @@ export class WorldState {
     const curSpeed = Math.hypot(v.vx, v.vy);
     const wheelSpin = v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
     v.skidding =
-      v.z <= 0.1 &&
+      v.z <= vehGroundZ + 0.1 &&
       (Math.abs(latVel) > spec.skidThreshold * 4.5 ||
         (v.handbraking && curSpeed > 4.0) ||
         (v.braking && curSpeed > 6.0) ||
@@ -1370,6 +1411,12 @@ export class WorldState {
     for (let s = 0; s < subSteps; s++) {
       v.x += v.vx * subDt;
       v.y += v.vy * subDt;
+      if (v.vz === 0) {
+        const subGroundZ = this.getGroundElevationAt(v.x, v.y);
+        if (v.z <= subGroundZ + 0.05) {
+          v.z = subGroundZ;
+        }
+      }
       this.resolveVehicleBuildingCollisions(v);
     }
 
@@ -1462,7 +1509,57 @@ export class WorldState {
     if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) {
       return true;
     }
-    return this.map.tiles[ty * this.map.width + tx] === TileType.BUILDING;
+    const i = ty * this.map.width + tx;
+    if (this.map.tiles[i] === TileType.BUILDING) return true;
+    // 首都高の橋脚列 (medianTiles === 3) は破壊不能な障害物として扱う
+    if (this.map.medianTiles && this.map.medianTiles[i] === 3) return true;
+    return false;
+  }
+
+  private isSlopeExitConnected(tx: number, ty: number, refX: number, refY: number, radius: number): boolean {
+    if (!this.map.slopeTiles) return false;
+    const ts = this.map.tileSize;
+    const w = this.map.width;
+    const h = this.map.height;
+    const checkSlopeTile = (sx: number, sy: number, expectedDir: number) => {
+      if (sx < 0 || sy < 0 || sx >= w || sy >= h) return false;
+      if (this.map.slopeTiles[sy * w + sx] !== expectedDir) return false;
+      // 車両・プレイヤーの領域がそのスロープタイルに重なっているか
+      const minX = sx * ts - radius;
+      const maxX = (sx + 1) * ts + radius;
+      const minY = sy * ts - radius;
+      const maxY = (sy + 1) * ts + radius;
+      return refX >= minX && refX <= maxX && refY >= minY && refY <= maxY;
+    };
+    return (
+      checkSlopeTile(tx - 1, ty, 2) ||
+      checkSlopeTile(tx + 1, ty, 4) ||
+      checkSlopeTile(tx, ty - 1, 3) ||
+      checkSlopeTile(tx, ty + 1, 1)
+    );
+  }
+
+  private isTileBlockedForZ(
+    tx: number,
+    ty: number,
+    currentZ: number,
+    refX?: number,
+    refY?: number,
+    radius = 0.5
+  ): boolean {
+    if (this.isBuildingTile(tx, ty)) return true;
+    const i = ty * this.map.width + tx;
+    const slope = this.map.slopeTiles ? this.map.slopeTiles[i] : 0;
+    if (slope === 0 && this.map.baseElevations) {
+      const tileZ = this.map.baseElevations[i] * ELEVATION_STEP_METERS;
+      if (tileZ > currentZ + 0.65) {
+        if (refX !== undefined && refY !== undefined && this.isSlopeExitConnected(tx, ty, refX, refY, radius)) {
+          return false;
+        }
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -1507,7 +1604,7 @@ export class WorldState {
 
       for (let ty = minTy; ty <= maxTy; ty++) {
         for (let tx = minTx; tx <= maxTx; tx++) {
-          if (!this.isBuildingTile(tx, ty)) continue;
+          if (!this.isTileBlockedForZ(tx, ty, v.z, v.x, v.y, Math.max(boundHalfX, boundHalfY))) continue;
 
           const tileCx = (tx + 0.5) * ts;
           const tileCy = (ty + 0.5) * ts;
@@ -2762,7 +2859,7 @@ export class WorldState {
     const sp = this.selectSafeSpawnPoint(p.id);
     p.x = sp.x;
     p.y = sp.y;
-    p.z = 0;
+    p.z = this.getGroundElevationAt(sp.x, sp.y);
     p.vz = 0;
     p.vx = 0;
     p.vy = 0;
@@ -3084,7 +3181,42 @@ export class WorldState {
     return this.map.tiles[ty * this.map.width + tx] as TileType;
   }
 
-  isPointBlocked(wx: number, wy: number, radius: number): boolean {
+  getBiomeAtWorld(wx: number, wy: number): BiomeId {
+    const tx = Math.floor(wx / this.map.tileSize);
+    const ty = Math.floor(wy / this.map.tileSize);
+    if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) {
+      return 'shibuya_neon';
+    }
+    const bIdx = this.map.biomes ? this.map.biomes[ty * this.map.width + tx] : 2;
+    return BIOME_LIST[bIdx] ?? 'shibuya_neon';
+  }
+
+  getGroundElevationAt(wx: number, wy: number): number {
+    const ts = this.map.tileSize;
+    const fx = wx / ts;
+    const fy = wy / ts;
+    const tx = Math.floor(fx);
+    const ty = Math.floor(fy);
+    if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) {
+      return 0;
+    }
+    const i = ty * this.map.width + tx;
+    const baseElev = this.map.baseElevations ? this.map.baseElevations[i] : 0;
+    const slope = this.map.slopeTiles ? this.map.slopeTiles[i] : 0;
+    if (slope === 0) {
+      return baseElev * ELEVATION_STEP_METERS;
+    }
+    const u = Math.max(0, Math.min(1, fx - tx));
+    const v = Math.max(0, Math.min(1, fy - ty));
+    let t = 0;
+    if (slope === 1) t = 1 - v;
+    else if (slope === 2) t = u;
+    else if (slope === 3) t = v;
+    else if (slope === 4) t = 1 - u;
+    return (baseElev + t) * ELEVATION_STEP_METERS;
+  }
+
+  isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
     const samples = [
       [wx - radius, wy - radius],
       [wx + radius, wy - radius],
@@ -3092,8 +3224,19 @@ export class WorldState {
       [wx + radius, wy + radius],
     ];
     for (const [sx, sy] of samples) {
-      if (this.getTileAtWorld(sx, sy) === TileType.BUILDING) {
-        return true;
+      const tx = Math.floor(sx / this.map.tileSize);
+      const ty = Math.floor(sy / this.map.tileSize);
+      if (currentZ !== undefined) {
+        if (this.isTileBlockedForZ(tx, ty, currentZ, wx, wy, radius)) return true;
+        if (
+          this.map.slopeTiles &&
+          this.map.slopeTiles[ty * this.map.width + tx] > 0 &&
+          this.getGroundElevationAt(sx, sy) > currentZ + 0.65
+        ) {
+          return true;
+        }
+      } else {
+        if (this.isBuildingTile(tx, ty)) return true;
       }
     }
     return false;

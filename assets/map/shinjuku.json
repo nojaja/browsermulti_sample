@@ -1,0 +1,800 @@
+{
+  "id": "shinjuku",
+  "version": "2.0",
+  "topology": {
+    "version": "2.0",
+    "gridSize": {
+      "width": 112,
+      "height": 112
+    },
+    "chunkSize": 16,
+    "tileMeters": 4,
+    "anchors": [
+      {
+        "id": "node_0_0",
+        "name": "shinjuku_west_0_0",
+        "gridPos": {
+          "x": 8,
+          "y": 8
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_1_0",
+        "name": "shinjuku_west_1_0",
+        "gridPos": {
+          "x": 28,
+          "y": 8
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_2_0",
+        "name": "shinjuku_west_2_0",
+        "gridPos": {
+          "x": 48,
+          "y": 8
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_3_0",
+        "name": "bunkyo_hill_3_0",
+        "gridPos": {
+          "x": 68,
+          "y": 8
+        },
+        "elevation": 2,
+        "biome": "bunkyo_hill",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_4_0",
+        "name": "bunkyo_hill_4_0",
+        "gridPos": {
+          "x": 88,
+          "y": 8
+        },
+        "elevation": 2,
+        "biome": "bunkyo_hill",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_0_1",
+        "name": "shinjuku_west_0_1",
+        "gridPos": {
+          "x": 8,
+          "y": 28
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_1_1",
+        "name": "shinjuku_west_1_1",
+        "gridPos": {
+          "x": 28,
+          "y": 28
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_2_1",
+        "name": "shinjuku_west_2_1",
+        "gridPos": {
+          "x": 48,
+          "y": 28
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_3_1",
+        "name": "bunkyo_hill_3_1",
+        "gridPos": {
+          "x": 68,
+          "y": 28
+        },
+        "elevation": 2,
+        "biome": "bunkyo_hill",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_4_1",
+        "name": "bunkyo_hill_4_1",
+        "gridPos": {
+          "x": 88,
+          "y": 28
+        },
+        "elevation": 2,
+        "biome": "bunkyo_hill",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_0_2",
+        "name": "shinjuku_west_0_2",
+        "gridPos": {
+          "x": 8,
+          "y": 48
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_1_2",
+        "name": "shinjuku_west_1_2",
+        "gridPos": {
+          "x": 28,
+          "y": 48
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_2_2",
+        "name": "shinjuku_west_2_2",
+        "gridPos": {
+          "x": 48,
+          "y": 48
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_3_2",
+        "name": "shibuya_neon_3_2",
+        "gridPos": {
+          "x": 68,
+          "y": 48
+        },
+        "elevation": 1,
+        "biome": "shibuya_neon",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_4_2",
+        "name": "shibuya_neon_4_2",
+        "gridPos": {
+          "x": 88,
+          "y": 48
+        },
+        "elevation": 1,
+        "biome": "shibuya_neon",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_0_3",
+        "name": "shinjuku_west_0_3",
+        "gridPos": {
+          "x": 8,
+          "y": 68
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_1_3",
+        "name": "shinjuku_west_1_3",
+        "gridPos": {
+          "x": 28,
+          "y": 68
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_2_3",
+        "name": "shinjuku_west_2_3",
+        "gridPos": {
+          "x": 48,
+          "y": 68
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_3_3",
+        "name": "shibuya_neon_3_3",
+        "gridPos": {
+          "x": 68,
+          "y": 68
+        },
+        "elevation": 1,
+        "biome": "shibuya_neon",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_4_3",
+        "name": "shibuya_neon_4_3",
+        "gridPos": {
+          "x": 88,
+          "y": 68
+        },
+        "elevation": 1,
+        "biome": "shibuya_neon",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_0_4",
+        "name": "shinjuku_west_0_4",
+        "gridPos": {
+          "x": 8,
+          "y": 88
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_1_4",
+        "name": "shinjuku_west_1_4",
+        "gridPos": {
+          "x": 28,
+          "y": 88
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_2_4",
+        "name": "shinjuku_west_2_4",
+        "gridPos": {
+          "x": 48,
+          "y": 88
+        },
+        "elevation": 2,
+        "biome": "shinjuku_west",
+        "hasTrafficLight": true
+      },
+      {
+        "id": "node_3_4",
+        "name": "shibuya_neon_3_4",
+        "gridPos": {
+          "x": 68,
+          "y": 88
+        },
+        "elevation": 1,
+        "biome": "shibuya_neon",
+        "hasTrafficLight": false
+      },
+      {
+        "id": "node_4_4",
+        "name": "shibuya_neon_4_4",
+        "gridPos": {
+          "x": 88,
+          "y": 88
+        },
+        "elevation": 1,
+        "biome": "shibuya_neon",
+        "hasTrafficLight": true
+      }
+    ],
+    "roads": [
+      {
+        "id": "road_h_0_0",
+        "from": "node_0_0",
+        "to": "node_1_0",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_0_0",
+        "from": "node_0_0",
+        "to": "node_0_1",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_1_0",
+        "from": "node_1_0",
+        "to": "node_2_0",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_1_0",
+        "from": "node_1_0",
+        "to": "node_1_1",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_2_0",
+        "from": "node_2_0",
+        "to": "node_3_0",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_2_0",
+        "from": "node_2_0",
+        "to": "node_2_1",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_3_0",
+        "from": "node_3_0",
+        "to": "node_4_0",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_3_0",
+        "from": "node_3_0",
+        "to": "node_3_1",
+        "roadProfile": "R3_4L_MED",
+        "medianStyle": "planted_trees",
+        "sidewalkLeft": "S2_BOULEVARD",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.75,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_4_0",
+        "from": "node_4_0",
+        "to": "node_4_1",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_0_1",
+        "from": "node_0_1",
+        "to": "node_1_1",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_0_1",
+        "from": "node_0_1",
+        "to": "node_0_2",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_1_1",
+        "from": "node_1_1",
+        "to": "node_2_1",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_1_1",
+        "from": "node_1_1",
+        "to": "node_1_2",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_2_1",
+        "from": "node_2_1",
+        "to": "node_3_1",
+        "roadProfile": "R3_4L_MED",
+        "medianStyle": "planted_trees",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.75,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_2_1",
+        "from": "node_2_1",
+        "to": "node_2_2",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_3_1",
+        "from": "node_3_1",
+        "to": "node_4_1",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_3_1",
+        "from": "node_3_1",
+        "to": "node_3_2",
+        "roadProfile": "R4_6L_MED",
+        "medianStyle": "expressway_pillars",
+        "sidewalkLeft": "S2_BOULEVARD",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "overheadStructure": "shuto_expwy_z3",
+        "trafficDensity": 0.9,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_4_1",
+        "from": "node_4_1",
+        "to": "node_4_2",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_0_2",
+        "from": "node_0_2",
+        "to": "node_1_2",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_0_2",
+        "from": "node_0_2",
+        "to": "node_0_3",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_1_2",
+        "from": "node_1_2",
+        "to": "node_2_2",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_1_2",
+        "from": "node_1_2",
+        "to": "node_1_3",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_2_2",
+        "from": "node_2_2",
+        "to": "node_3_2",
+        "roadProfile": "R3_4L_MED",
+        "medianStyle": "guardrail_lights",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.75,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_2_2",
+        "from": "node_2_2",
+        "to": "node_2_3",
+        "roadProfile": "R3_4L_MED",
+        "medianStyle": "planted_trees",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.75,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_3_2",
+        "from": "node_3_2",
+        "to": "node_4_2",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 1,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_3_2",
+        "from": "node_3_2",
+        "to": "node_3_3",
+        "roadProfile": "R4_6L_MED",
+        "medianStyle": "expressway_pillars",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 1,
+        "overheadStructure": "shuto_expwy_z3",
+        "trafficDensity": 0.9,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_4_2",
+        "from": "node_4_2",
+        "to": "node_4_3",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 1,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_0_3",
+        "from": "node_0_3",
+        "to": "node_1_3",
+        "roadProfile": "R3_4L_MED",
+        "medianStyle": "planted_trees",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.75,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_0_3",
+        "from": "node_0_3",
+        "to": "node_0_4",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_1_3",
+        "from": "node_1_3",
+        "to": "node_2_3",
+        "roadProfile": "R4_6L_MED",
+        "medianStyle": "expressway_pillars",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "overheadStructure": "shuto_expwy_z3",
+        "trafficDensity": 0.9,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_1_3",
+        "from": "node_1_3",
+        "to": "node_1_4",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_2_3",
+        "from": "node_2_3",
+        "to": "node_3_3",
+        "roadProfile": "R4_6L_MED",
+        "medianStyle": "expressway_pillars",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "overheadStructure": "shuto_expwy_z3",
+        "trafficDensity": 0.9,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_2_3",
+        "from": "node_2_3",
+        "to": "node_2_4",
+        "roadProfile": "R2_4L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 2,
+        "trafficDensity": 0.6,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_3_3",
+        "from": "node_3_3",
+        "to": "node_4_3",
+        "roadProfile": "R3_4L_MED",
+        "medianStyle": "planted_trees",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 1,
+        "trafficDensity": 0.75,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_3_3",
+        "from": "node_3_3",
+        "to": "node_3_4",
+        "roadProfile": "R3_4L_MED",
+        "medianStyle": "guardrail_lights",
+        "sidewalkLeft": "S3_COMMERCIAL",
+        "sidewalkRight": "S1_STANDARD",
+        "elevation": 1,
+        "trafficDensity": 0.75,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_v_4_3",
+        "from": "node_4_3",
+        "to": "node_4_4",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 1,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_0_4",
+        "from": "node_0_4",
+        "to": "node_1_4",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_1_4",
+        "from": "node_1_4",
+        "to": "node_2_4",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_2_4",
+        "from": "node_2_4",
+        "to": "node_3_4",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 2,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      },
+      {
+        "id": "road_h_3_4",
+        "from": "node_3_4",
+        "to": "node_4_4",
+        "roadProfile": "R1_2L",
+        "medianStyle": "none",
+        "sidewalkLeft": "S1_STANDARD",
+        "sidewalkRight": "S3_COMMERCIAL",
+        "elevation": 1,
+        "trafficDensity": 0.35,
+        "routingStyle": "orthogonal_auto"
+      }
+    ],
+    "elevatedNetworks": [
+      {
+        "id": "shuto_local_line",
+        "type": "expressway_2l",
+        "elevationOffset": 2,
+        "waypoints": [
+          [
+            4,
+            39
+          ],
+          [
+            107,
+            39
+          ]
+        ]
+      }
+    ],
+    "zones": []
+  },
+  "blockOverrides": {
+    "blocks": {}
+  },
+  "manualPatches": {
+    "patches": []
+  }
+}

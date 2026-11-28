@@ -71,15 +71,19 @@ describe('マスターデータ仕様 (master_game_spec.md)', () => {
     expect(WANTED_LEVELS[5].crimeScoreThreshold).toBe(2400);
   });
 
-  it('マップ4種（渋谷・新宿・東京・山手線全域）が定義されている', () => {
-    expect(MAPS).toHaveLength(4);
+  it('マップ5種（渋谷・新宿・東京・山手線全域・テスト専用マップ）が定義されている', () => {
+    expect(MAPS).toHaveLength(5);
+    const testLayers = MAPS.find((m) => m.id === 'test_layers');
+    expect(testLayers).toBeDefined();
+    expect(testLayers?.width).toBe(96);
+    expect(testLayers?.height).toBe(96);
     const shibuya = MAPS.find((m) => m.id === 'shibuya');
     expect(shibuya).toBeDefined();
     expect(shibuya?.width).toBe(96);
     expect(shibuya?.height).toBe(96);
 
     const yamanote = MAPS.find((m) => m.id === 'yamanote_full');
-    expect(yamanote?.width).toBe(256);
-    expect(yamanote?.height).toBe(512);
+    expect(yamanote?.width).toBe(320);
+    expect(yamanote?.height).toBe(560);
   });
 });

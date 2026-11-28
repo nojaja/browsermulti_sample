@@ -649,7 +649,8 @@ export class SpriteStackRenderer {
       }
 
       if (shadow) {
-        const sPos = computeDropShadowOffset(v.x, v.y, v.z, 0);
+        const vGroundZ = world.getGroundElevationAt(v.x, v.y);
+        const sPos = computeDropShadowOffset(v.x, v.y, v.z, vGroundZ);
         shadow.position.set(sPos.x, sPos.groundY, sPos.y);
         shadow.rotation.z = -v.angle;
         shadow.visible = !v.exploded;
@@ -729,7 +730,8 @@ export class SpriteStackRenderer {
         this.updateCharacterTexture(mesh, isDownedDead ? 0 : Math.hypot(p.vx, p.vy), activeWeaponId, world.elapsedSec);
 
         if (shadow && isAliveOnFoot) {
-          const sPos = computeDropShadowOffset(p.x, p.y, p.z, 0);
+          const pGroundZ = world.getGroundElevationAt(p.x, p.y);
+          const sPos = computeDropShadowOffset(p.x, p.y, p.z, pGroundZ);
           shadow.position.set(sPos.x, sPos.groundY, sPos.y);
         }
       }
@@ -758,7 +760,8 @@ export class SpriteStackRenderer {
       }
       this.upgradeCharacterToSpriteStack(cMesh);
       cMesh.visible = true;
-      cMesh.position.set(corpse.x, RENDER_LAYERS.PED.yOffset, corpse.y);
+      const cGroundZ = world.getGroundElevationAt(corpse.x, corpse.y);
+      cMesh.position.set(corpse.x, cGroundZ + RENDER_LAYERS.PED.yOffset, corpse.y);
       cMesh.rotation.y = -corpse.angle;
       this.applyCharacterDownedPose(cMesh, true);
       this.updateCharacterTexture(cMesh, 0, 'fist', world.elapsedSec);
@@ -794,13 +797,14 @@ export class SpriteStackRenderer {
       if (shadow) shadow.visible = ped.alive && !isDowned;
 
       if (isVisible) {
-        mesh.position.set(ped.x, RENDER_LAYERS.PED.yOffset, ped.y);
+        const pedGroundZ = world.getGroundElevationAt(ped.x, ped.y);
+        mesh.position.set(ped.x, pedGroundZ + RENDER_LAYERS.PED.yOffset, ped.y);
         mesh.rotation.y = -ped.angle;
         this.applyCharacterDownedPose(mesh, isDowned);
         this.updateCharacterTexture(mesh, isDowned ? 0 : Math.hypot(ped.vx, ped.vy), ped.weaponId, world.elapsedSec);
 
         if (shadow && ped.alive && !isDowned) {
-          const sPos = computeDropShadowOffset(ped.x, ped.y, 0, 0);
+          const sPos = computeDropShadowOffset(ped.x, ped.y, pedGroundZ, pedGroundZ);
           shadow.position.set(sPos.x, sPos.groundY, sPos.y);
         }
       }
@@ -828,7 +832,8 @@ export class SpriteStackRenderer {
       }
       this.upgradePickupToSpriteStack(mesh);
       mesh.visible = pk.respawnTimer <= 0;
-      mesh.position.set(pk.x, 0.7 + Math.sin(world.elapsedSec * 4) * 0.2, pk.y);
+      const pkGroundZ = world.getGroundElevationAt(pk.x, pk.y);
+      mesh.position.set(pk.x, pkGroundZ + 0.7 + Math.sin(world.elapsedSec * 4) * 0.2, pk.y);
       mesh.rotation.y = world.elapsedSec * 2;
     }
 
@@ -848,7 +853,8 @@ export class SpriteStackRenderer {
         new THREE.SphereGeometry(radius, 6, 6),
         new THREE.MeshBasicMaterial({ color })
       );
-      m.position.set(prj.x, prj.z ?? 0.9, prj.y);
+      const prjGroundZ = world.getGroundElevationAt(prj.x, prj.y);
+      m.position.set(prj.x, prjGroundZ + (prj.z ?? 0.9), prj.y);
       this.projectileGroup.add(m);
     }
 
@@ -862,7 +868,8 @@ export class SpriteStackRenderer {
         new THREE.MeshBasicMaterial({ color: h.kind === 'oil' ? 0x09090b : 0xef4444 })
       );
       if (h.kind === 'oil') m.rotation.x = -Math.PI / 2;
-      m.position.set(h.x, RENDER_LAYERS.DECAL.yOffset + 0.02, h.y);
+      const hGroundZ = world.getGroundElevationAt(h.x, h.y);
+      m.position.set(h.x, hGroundZ + RENDER_LAYERS.DECAL.yOffset + 0.02, h.y);
       m.renderOrder = RENDER_LAYERS.DECAL.renderOrder;
       this.hazardGroup.add(m);
     }
@@ -874,7 +881,8 @@ export class SpriteStackRenderer {
         this.group.add(this.trainGroup);
       }
       this.upgradeVehicleToSpriteStack(this.trainGroup, 'train');
-      this.trainGroup.position.set(world.train.x, 0.4, world.train.y);
+      const trGroundZ = world.getGroundElevationAt(world.train.x, world.train.y);
+      this.trainGroup.position.set(world.train.x, trGroundZ + 0.4, world.train.y);
       this.trainGroup.rotation.y = -world.train.angle;
     }
 
