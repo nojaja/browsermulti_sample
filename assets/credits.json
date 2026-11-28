@@ -530,6 +530,96 @@
     "notes": "8 slices 16x16px outline-stripped"
   },
   {
+    "assetPath": "assets/characters/player_sky_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_rose_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_green_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_yellow_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_purple_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_orange_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/police_officer_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
     "assetPath": "assets/characters/walk_0_slices.png",
     "category": "character",
     "sourceName": "Self-made (Part Stack Leg)",
@@ -850,6 +940,26 @@
     "notes": "Japanese ambulance hi-lo siren loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
   },
   {
+    "assetPath": "assets/sfx/horn_car.wav",
+    "category": "se",
+    "sourceName": "Self-made (Vehicle Horn Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Standard dual-tone car horn loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/horn_truck.wav",
+    "category": "se",
+    "sourceName": "Self-made (Heavy Air Horn Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Heavy truck/bus dual-tone air horn loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
     "assetPath": "assets/sfx/train_loop.wav",
     "category": "se",
     "sourceName": "Self-made (Yamanote Train Synth)",
@@ -978,6 +1088,46 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "Police dispatch squelch and tone (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/bgm/radio_kirakira.ogg",
+    "category": "bgm",
+    "sourceName": "MusMus",
+    "sourceUrl": "https://musmus.main.jp/music/ogg/MusMus-BGM-189.ogg",
+    "author": "watson",
+    "licenseType": "MusMus Free License",
+    "attributionRequired": true,
+    "notes": "Radio CH1: キラキラ (Pop / MusMus)"
+  },
+  {
+    "assetPath": "assets/bgm/radio_summertime_accel.ogg",
+    "category": "bgm",
+    "sourceName": "MusMus",
+    "sourceUrl": "https://musmus.main.jp/music/ogg/MusMus-BGM-192.ogg",
+    "author": "watson",
+    "licenseType": "MusMus Free License",
+    "attributionRequired": true,
+    "notes": "Radio CH2: サマータイム・アクセル (Fusion / MusMus)"
+  },
+  {
+    "assetPath": "assets/bgm/radio_curiosity.ogg",
+    "category": "bgm",
+    "sourceName": "MusMus",
+    "sourceUrl": "https://musmus.main.jp/music/ogg/MusMus-BGM-132.ogg",
+    "author": "watson",
+    "licenseType": "MusMus Free License",
+    "attributionRequired": true,
+    "notes": "Radio CH3: キュリオシティ (Organic Jazz / MusMus)"
+  },
+  {
+    "assetPath": "assets/bgm/title_theme.ogg",
+    "category": "bgm",
+    "sourceName": "MusMus",
+    "sourceUrl": "https://musmus.main.jp/music/ogg/MusMus-BGM-191.ogg",
+    "author": "watson",
+    "licenseType": "MusMus Free License",
+    "attributionRequired": true,
+    "notes": "Title BGM \"Obsidian Case File\" (MusMus)"
   },
   {
     "assetPath": "assets/bgm/radio_shibuya_fm.wav",

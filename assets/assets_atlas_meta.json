@@ -193,6 +193,69 @@
       "sliceH": 16,
       "sliceCount": 8
     },
+    "characters/player_sky_downed": {
+      "path": "assets/characters/player_sky_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_rose_downed": {
+      "path": "assets/characters/player_rose_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_green_downed": {
+      "path": "assets/characters/player_green_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_yellow_downed": {
+      "path": "assets/characters/player_yellow_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_purple_downed": {
+      "path": "assets/characters/player_purple_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_orange_downed": {
+      "path": "assets/characters/player_orange_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/ped_suit_downed": {
+      "path": "assets/characters/ped_suit_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/ped_casual_downed": {
+      "path": "assets/characters/ped_casual_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/police_officer_downed": {
+      "path": "assets/characters/police_officer_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
     "characters/walk_0": {
       "path": "assets/characters/walk_0_slices.png",
       "category": "character_part",
