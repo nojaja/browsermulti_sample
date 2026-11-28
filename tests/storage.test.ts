@@ -14,6 +14,7 @@ describe('StorageService (localStorage 永続化)', () => {
 
     expect(profile.name).toBe('Player1');
     expect(settings.quality).toBe('medium');
+    expect(settings.cameraMode).toBe('aerial');
     expect(settings.masterVolume).toBeGreaterThan(0);
     expect(stats.totalMatches).toBe(0);
     expect(stats.highScores).toEqual({});
@@ -29,6 +30,7 @@ describe('StorageService (localStorage 永続化)', () => {
       quality: 'high',
       mobileControlMode: 'two_pedal',
       joystickSensitivity: 1.2,
+      cameraMode: 'classic',
     });
 
     const storage2 = new StorageService();
@@ -36,6 +38,7 @@ describe('StorageService (localStorage 永続化)', () => {
     expect(storage2.loadProfile().lastMapId).toBe('shinjuku');
     expect(storage2.loadSettings().quality).toBe('high');
     expect(storage2.loadSettings().mobileControlMode).toBe('two_pedal');
+    expect(storage2.loadSettings().cameraMode).toBe('classic');
   });
 
   it('マップ別ハイスコアを最大値で更新する', () => {

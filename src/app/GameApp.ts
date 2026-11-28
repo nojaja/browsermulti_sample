@@ -5,7 +5,7 @@ import { GameMode, MatchConfig } from '../game/rules/GameRules';
 import { WorldState } from '../game/WorldState';
 import { ControlPreset, InputAction, InputManager, PlayerInputState } from '../input/InputManager';
 import { TouchOverlay } from '../input/TouchOverlay';
-import { CameraController } from '../engine/CameraController';
+import { CameraController, CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
 import { AudioEngine, computeSpatialAttenuationAndPan, getHornSoundProfile } from '../engine/AudioEngine';
@@ -884,6 +884,7 @@ export class GameApp {
     const s = this.storage.loadSettings();
     const curPreset = s.controlPreset ?? 'type1';
     const curTod = s.timeOfDay ?? 'noon';
+    const curCamMode: CameraMode = s.cameraMode ?? 'aerial';
     const ov = this.createOverlay(`
       <h2 style="margin-bottom:12px">⚙️ 設定</h2>
       <div class="form-grid">
@@ -912,6 +913,13 @@ export class GameApp {
           </select>
         </div>
         <div class="field">
+          <label>カメラモード</label>
+          <select id="sel-cam">
+            <option value="aerial" ${curCamMode === 'aerial' ? 'selected' : ''}>航空写真（斜め15°）</option>
+            <option value="classic" ${curCamMode === 'classic' ? 'selected' : ''}>標準（元の真上角度）</option>
+          </select>
+        </div>
+        <div class="field">
           <label>モバイル操作</label>
           <select id="sel-mob">
             <option value="single_stick" ${s.mobileControlMode === 'single_stick' ? 'selected' : ''}>1スティック</option>
@@ -931,9 +939,19 @@ export class GameApp {
       const quality = (ov.querySelector('#sel-qual') as HTMLSelectElement).value as 'low' | 'medium' | 'high';
       const controlPreset = (ov.querySelector('#sel-ctrl') as HTMLSelectElement).value as ControlPreset;
       const timeOfDay = (ov.querySelector('#sel-tod') as HTMLSelectElement).value as TimeOfDay;
+      const cameraMode = (ov.querySelector('#sel-cam') as HTMLSelectElement).value as CameraMode;
       const mobileControlMode = (ov.querySelector('#sel-mob') as HTMLSelectElement).value as MobileControlMode;
       const masterVolume = Number((ov.querySelector('#inp-vol') as HTMLInputElement).value);
-      this.storage.saveSettings({ ...s, quality, masterVolume, controlPreset, timeOfDay, mobileControlMode });
+      this.storage.saveSettings({
+        ...s,
+        quality,
+        masterVolume,
+        controlPreset,
+        timeOfDay,
+        cameraMode,
+        mobileControlMode,
+      });
+      this.cameraCtrl?.setMode(cameraMode);
       this.input.setPreset(controlPreset);
       this.touchOverlay.setControlMode(mobileControlMode);
       this.audio.setVolume(masterVolume);
@@ -1165,7 +1183,10 @@ export class GameApp {
     this.worldHudRenderer = new WorldHudRenderer();
     this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
 
-    this.cameraCtrl = new CameraController(window.innerWidth / Math.max(1, window.innerHeight));
+    this.cameraCtrl = new CameraController(
+      window.innerWidth / Math.max(1, window.innerHeight),
+      settings.cameraMode ?? 'aerial'
+    );
   }
 
   private mountHud(): void {
