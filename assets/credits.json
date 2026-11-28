@@ -1,0 +1,1022 @@
+[
+  {
+    "assetPath": "assets/vehicles/compact_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "13 slices 20x34px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_compact.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/sedan_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "14 slices 22x40px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_sedan.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/sedan_damaged_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Damage)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "14 slices 22x40px damaged"
+  },
+  {
+    "assetPath": "assets/vehicles/sedan_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "14 slices 22x40px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/sports_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "12 slices 22x40px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_sports.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/sports_damaged_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Damage)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "12 slices 22x40px damaged"
+  },
+  {
+    "assetPath": "assets/vehicles/sports_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "12 slices 22x40px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/truck_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 24x48px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_truck.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/truck_damaged_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Damage)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 24x48px damaged"
+  },
+  {
+    "assetPath": "assets/vehicles/truck_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 24x48px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/police_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "15 slices 22x40px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_police.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/police_damaged_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Damage)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "15 slices 22x40px damaged"
+  },
+  {
+    "assetPath": "assets/vehicles/police_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "15 slices 22x40px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/ambulance_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 24x44px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_ambulance.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/firetruck_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 24x50px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_firetruck.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/swat_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "19 slices 26x48px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_swat.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/train_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 28x64px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_train.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/bus_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "19 slices 24x54px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_bus.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/taxi_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "15 slices 22x40px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_taxi.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/tv_van_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 24x46px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_tv_van.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/agent_car_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "14 slices 22x42px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_agent_car.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/tank_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 28x52px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_tank.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/apc_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 26x48px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_apc.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/land_roamer_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 23x44px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_land_roamer.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/armed_land_roamer_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 23x44px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_armed_land_roamer.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/gang_car_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "14 slices 22x42px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_gang_car.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/characters/player_sky_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_rose_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_green_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_yellow_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_purple_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/player_orange_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/police_officer_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/walk_0_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Leg)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/walk_1_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Leg)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/walk_2_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Leg)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/walk_3_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Leg)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/weapon_fist_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/weapon_pistol_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/weapon_dual_pistol_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/weapon_smg_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/weapon_shotgun_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/weapon_flamethrower_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/weapon_rocket_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/props/vending_machine_slices.png",
+    "category": "prop",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "14 slices 14x12px outline-stripped"
+  },
+  {
+    "assetPath": "assets/props/traffic_light_slices.png",
+    "category": "prop",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "16 slices 10x10px outline-stripped"
+  },
+  {
+    "assetPath": "assets/props/street_tree_slices.png",
+    "category": "prop",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "16 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/props/guard_rail_slices.png",
+    "category": "prop",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 16x6px outline-stripped"
+  },
+  {
+    "assetPath": "assets/props/trash_bin_slices.png",
+    "category": "prop",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "10 slices 10x10px outline-stripped"
+  },
+  {
+    "assetPath": "assets/items/pickup_health_slices.png",
+    "category": "item",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "7 slices 12x10px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_pickup_health.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/items/pickup_armor_slices.png",
+    "category": "item",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 12x10px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_pickup_armor.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/items/pickup_powerup_slices.png",
+    "category": "item",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "8 slices 10x10px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_pickup_powerup.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/items/pickup_money_slices.png",
+    "category": "item",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "6 slices 12x8px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_pickup_money.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/items/pickup_weapon_slices.png",
+    "category": "item",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "7 slices 12x10px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_pickup_weapon.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/sfx/engine_sedan.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Engine Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Sedan/Compact seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/engine_sports.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Engine Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Sports car seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/engine_truck.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Engine Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Truck/Heavy vehicle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/engine_emergency.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Engine Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Emergency vehicle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/siren_police_jp.wav",
+    "category": "se",
+    "sourceName": "Self-made (JP Police Siren Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Japanese police car wail siren loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/siren_ambulance_jp.wav",
+    "category": "se",
+    "sourceName": "Self-made (JP Ambulance Siren Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Japanese ambulance hi-lo siren loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/train_loop.wav",
+    "category": "se",
+    "sourceName": "Self-made (Yamanote Train Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Railway joint clack and motor loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/city_ambience.wav",
+    "category": "se",
+    "sourceName": "Self-made (Urban Ambience Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Tokyo urban traffic ambience loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/shot_pistol.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Weapon SFX)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Pistol shot (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/shot_smg.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Weapon SFX)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "SMG shot (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/shot_shotgun.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Weapon SFX)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Shotgun blast (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/shot_rocket.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Weapon SFX)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Rocket launcher whoosh (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/shot_flame.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Weapon SFX)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Flamethrower burst (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/explosion.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Explosion SFX)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Vehicle/Rocket explosion (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/collision.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Collision SFX)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Vehicle/Wall impact (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/pickup.wav",
+    "category": "se",
+    "sourceName": "Self-made (jsfxr-style Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Item pickup chime (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/ui_click.wav",
+    "category": "se",
+    "sourceName": "Self-made (jsfxr-style Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "UI menu click (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/radio_static.wav",
+    "category": "se",
+    "sourceName": "Self-made (Radio Tuning Noise)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Car radio tuning static (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/police_radio_squelch.wav",
+    "category": "se",
+    "sourceName": "Self-made (Police Radio SFX)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Police dispatch squelch and tone (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/bgm/radio_shibuya_fm.wav",
+    "category": "bgm",
+    "sourceName": "Self-made (FM SHIBUYA Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "City Pop / Synthwave radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)"
+  },
+  {
+    "assetPath": "assets/bgm/radio_tokyo_synth.wav",
+    "category": "bgm",
+    "sourceName": "Self-made (TOKYO SYNTH)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Electro / Synthwave radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)"
+  },
+  {
+    "assetPath": "assets/bgm/radio_shinjuku_rock.wav",
+    "category": "bgm",
+    "sourceName": "Self-made (SHINJUKU ROCK)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Rock radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)"
+  },
+  {
+    "assetPath": "assets/bgm/radio_akiba_lofi.wav",
+    "category": "bgm",
+    "sourceName": "Self-made (AKIBA LO-FI)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Lo-Fi Hip-Hop radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)"
+  }
+]
