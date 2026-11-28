@@ -442,16 +442,19 @@ export async function generateAllAudioAssets(outAssetsDir) {
   const laughClips = [1, 2, 3, 4];
   const srcAudioDir = path.join(outAssetsDir, '..', '..', 'assets_src', 'audio');
   for (const idx of laughClips) {
+    const relPath = `assets/sfx/player_death_laugh_${idx}.wav`;
+    const fullPath = path.join(outAssetsDir, '..', relPath);
     const srcWav = path.join(srcAudioDir, `player_death_laugh_${idx}.wav`);
-    if (!fs.existsSync(srcWav)) {
-      console.warn(`Skipping missing split audio asset: ${srcWav}`);
+    if (fs.existsSync(srcWav)) {
+      const { samples } = readWav(srcWav);
+      const normalized = normalizeToLufs(samples, SE_TARGET_LUFS, SAMPLE_RATE);
+      writeWav(fullPath, normalized, SAMPLE_RATE, 1);
+    } else if (fs.existsSync(fullPath)) {
+      console.log(`Using existing ${relPath} (source wav not present)`);
+    } else {
+      console.warn(`Skipping missing external audio asset: ${relPath}`);
       continue;
     }
-    const { samples } = readWav(srcWav);
-    const relPath = `assets/sfx/player_death_laugh_${idx}.wav`;
-    const normalized = normalizeToLufs(samples, SE_TARGET_LUFS, SAMPLE_RATE);
-    const fullPath = path.join(outAssetsDir, '..', relPath);
-    writeWav(fullPath, normalized, SAMPLE_RATE, 1);
     manifestRows.push({
       asset_path: relPath,
       category: 'se',

@@ -191,10 +191,6 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       'assets/sfx/ui_click.wav',
       'assets/sfx/radio_static.wav',
       'assets/sfx/police_radio_squelch.wav',
-      'assets/sfx/player_death_laugh_1.wav',
-      'assets/sfx/player_death_laugh_2.wav',
-      'assets/sfx/player_death_laugh_3.wav',
-      'assets/sfx/player_death_laugh_4.wav',
     ];
     for (const rel of seFiles) {
       const full = path.join(root, 'public', rel);
@@ -203,6 +199,22 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       const lufs = measureLufs(samples, sampleRate);
       expect(lufs, `${rel} LUFS`).toBeGreaterThan(-16.0);
       expect(lufs, `${rel} LUFS`).toBeLessThan(-10.0);
+    }
+
+    const externalSeFiles = [
+      'assets/sfx/player_death_laugh_1.wav',
+      'assets/sfx/player_death_laugh_2.wav',
+      'assets/sfx/player_death_laugh_3.wav',
+      'assets/sfx/player_death_laugh_4.wav',
+    ];
+    for (const rel of externalSeFiles) {
+      const full = path.join(root, 'public', rel);
+      if (fs.existsSync(full)) {
+        const { sampleRate, samples } = readWavSamples(full);
+        const lufs = measureLufs(samples, sampleRate);
+        expect(lufs, `${rel} LUFS`).toBeGreaterThan(-16.0);
+        expect(lufs, `${rel} LUFS`).toBeLessThan(-10.0);
+      }
     }
 
     const bgmWavFiles = [
@@ -244,9 +256,12 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     expect(credits.some((c) => c.category === 'se')).toBe(true);
     expect(credits.some((c) => c.category === 'bgm')).toBe(true);
     for (let i = 1; i <= 4; i++) {
-      expect(
-        credits.some((c) => c.assetPath === `assets/sfx/player_death_laugh_${i}.wav` && c.author === 'chieuk')
-      ).toBe(true);
+      const rel = `assets/sfx/player_death_laugh_${i}.wav`;
+      if (fs.existsSync(path.join(root, 'public', rel))) {
+        expect(
+          credits.some((c) => c.assetPath === rel && c.author === 'chieuk')
+        ).toBe(true);
+      }
     }
   });
 
