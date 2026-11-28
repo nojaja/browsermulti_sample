@@ -159,11 +159,11 @@ function rasterizeRoadSegment(
             medianTiles[i] = medianCode;
           }
         } else if (dy < 0) {
-          // 北側車線 (左側通行: 西向き = LEFT)
-          roadArrows[i] |= ROAD_ARROW_LEFT;
-        } else {
-          // 南側車線 (左側通行: 東向き = RIGHT)
+          // 北側車線 (左側通行: 東向き = RIGHT)
           roadArrows[i] |= ROAD_ARROW_RIGHT;
+        } else {
+          // 南側車線 (左側通行: 西向き = LEFT)
+          roadArrows[i] |= ROAD_ARROW_LEFT;
         }
       }
     }
@@ -654,25 +654,37 @@ export function compileCityMap(
       }
     }
 
-    // コア外周 1 タイル外側の道路タイルに横断歩道 & 停止線
+    // コア外周 1 タイル外側の道路タイルに横断歩道 & 進入車線側のみ停止線（左側通行）
     for (let tx = minX; tx <= maxX; tx++) {
       if (minY - 1 >= 0 && tiles[idx(tx, minY - 1)] === TileType.ROAD) {
-        crosswalks[idx(tx, minY - 1)] = 1;
-        stopLines[idx(tx, minY - 1)] = 1;
+        const i = idx(tx, minY - 1);
+        crosswalks[i] = 1;
+        if ((roadArrows[i] & ROAD_ARROW_DOWN) !== 0 || minX === maxX) {
+          stopLines[i] = 1;
+        }
       }
       if (maxY + 1 < height && tiles[idx(tx, maxY + 1)] === TileType.ROAD) {
-        crosswalks[idx(tx, maxY + 1)] = 1;
-        stopLines[idx(tx, maxY + 1)] = 1;
+        const i = idx(tx, maxY + 1);
+        crosswalks[i] = 1;
+        if ((roadArrows[i] & ROAD_ARROW_UP) !== 0 || minX === maxX) {
+          stopLines[i] = 1;
+        }
       }
     }
     for (let ty = minY; ty <= maxY; ty++) {
       if (minX - 1 >= 0 && tiles[idx(minX - 1, ty)] === TileType.ROAD) {
-        crosswalks[idx(minX - 1, ty)] = 1;
-        stopLines[idx(minX - 1, ty)] = 1;
+        const i = idx(minX - 1, ty);
+        crosswalks[i] = 1;
+        if ((roadArrows[i] & ROAD_ARROW_RIGHT) !== 0 || minY === maxY) {
+          stopLines[i] = 1;
+        }
       }
       if (maxX + 1 < width && tiles[idx(maxX + 1, ty)] === TileType.ROAD) {
-        crosswalks[idx(maxX + 1, ty)] = 1;
-        stopLines[idx(maxX + 1, ty)] = 1;
+        const i = idx(maxX + 1, ty);
+        crosswalks[i] = 1;
+        if ((roadArrows[i] & ROAD_ARROW_LEFT) !== 0 || minY === maxY) {
+          stopLines[i] = 1;
+        }
       }
     }
 

@@ -290,7 +290,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     expect(ejected!.weaponId).toBe('fist');
 
     // プレイヤーは車に乗ったままその場で待機し、NPCが起き上がって車を奪い返すまで進める
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 300; i++) {
       world.step(1 / 60);
     }
 
@@ -319,7 +319,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     p1.x = npcCar.x + 6;
     npcCar.x = p1.x;
     let shotCount = 0;
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 300; i++) {
       world.step(1 / 60);
       shotCount += world.recentShots.filter((s) => s.playerId === ejected!.id).length;
     }

@@ -1028,6 +1028,10 @@ export class GameApp {
             msg.kind === 'pickup' ? 'pickup' : 'kill'
           );
         }
+      } else if (msg.type === 'PLAYER_KILL_SFX') {
+        if (msg.victimId !== this.localPlayerId) {
+          this.audio.playPlayerDeathLaugh();
+        }
       } else if (msg.type === 'CHAT') {
         this.noticeStack.pushChatMessage(
           String(msg.senderId ?? ''),
@@ -1307,6 +1311,18 @@ export class GameApp {
             }
             if (this.world.recentWantedIncreases.includes(this.localPlayerId)) {
               this.audio.playPoliceRadio();
+            }
+            for (const k of this.world.recentKills) {
+              if (k.victimId !== this.localPlayerId) {
+                this.audio.playPlayerDeathLaugh();
+              }
+              for (const hs of this.hostSessions) {
+                if (hs.peerId !== k.victimId && hs.session.eventChannel.readyState === 'open') {
+                  hs.session.eventChannel.send(
+                    JSON.stringify({ type: 'PLAYER_KILL_SFX', attackerId: k.attackerId, victimId: k.victimId })
+                  );
+                }
+              }
             }
             for (const sp of this.world.recentScorePopups) {
               this.floatingPool.spawn(sp.x, sp.y, sp.z, sp.amount, sp.category);

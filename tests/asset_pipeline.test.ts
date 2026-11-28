@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+// @ts-expect-error pngjs has no bundled TypeScript declarations
+import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game/constants';
 
@@ -89,5 +91,65 @@ describe('Sprite Stacking Asset Pipeline', () => {
       expect(meta.assets[`characters/${id}`]).toBeDefined();
       expect(meta.assets[`characters/${id}_downed`]).toBeDefined();
     }
+  });
+
+  it('道路・交差点・地形テクスチャが public/assets/terrain/ 配下に生成され、交差点標示の仕様を満たすこと', () => {
+    const requiredTerrainTextures = [
+      'ground_base.png',
+      'road_asphalt.png',
+      'building_window_noon.png',
+      'building_window_night.png',
+      'road_crosswalk.png',
+      'road_stop_line.png',
+      'road_lane_center_dashed.png',
+      'road_lane_edge.png',
+      'road_corner_curb.png',
+    ];
+
+    for (const fileName of requiredTerrainTextures) {
+      const filePath = path.join(ROOT, 'public', 'assets', 'terrain', fileName);
+      expect(fs.existsSync(filePath), `Missing terrain texture: ${filePath}`).toBe(true);
+      const buf = fs.readFileSync(filePath);
+      const png = readPngHeader(buf);
+      expect(png.width).toBe(64);
+      expect(png.height).toBe(64);
+    }
+
+    // 横断歩道テクスチャは透過背景を持ち、外枠線がなく、平行な白いストライプが複数並んでいること
+    type PngData = { width: number; height: number; data: Uint8Array };
+    const cwPng = PNG.sync.read(
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'terrain', 'road_crosswalk.png'))
+    ) as PngData;
+    const getAlpha = (png: PngData, x: number, y: number) => png.data[(y * png.width + x) * 4 + 3];
+    const getLum = (png: PngData, x: number, y: number) => {
+      const idx = (y * png.width + x) * 4;
+      return (png.data[idx] + png.data[idx + 1] + png.data[idx + 2]) / 3;
+    };
+    // 四隅および上端(y=0)・下端(y=63)の多くは透過または外枠線なし（端のピクセルが全て白ではない）
+    expect(getAlpha(cwPng, 0, 0)).toBe(0);
+    expect(getAlpha(cwPng, 63, 63)).toBe(0);
+    // 中央行 (y=32) を横方向に走査すると白と透過が交互に現れる（ストライプ数 >= 4）
+    let stripeTransitions = 0;
+    let prevWhite = false;
+    for (let x = 0; x < 64; x++) {
+      const isWhite = getAlpha(cwPng, x, 32) > 200 && getLum(cwPng, x, 32) > 200;
+      if (isWhite && !prevWhite) stripeTransitions++;
+      prevWhite = isWhite;
+    }
+    expect(stripeTransitions).toBeGreaterThanOrEqual(4);
+
+    // 停止線テクスチャは透過背景を持ち、片側の端に太い白実線があること
+    const stopPng = PNG.sync.read(
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'terrain', 'road_stop_line.png'))
+    ) as PngData;
+    expect(getAlpha(stopPng, 32, 32)).toBe(0); // 中央は透過
+    let edgeWhiteCount = 0;
+    for (let x = 0; x < 64; x++) {
+      // 上端寄り (y=6) に連続した白線がある
+      if (getAlpha(stopPng, x, 6) > 200 && getLum(stopPng, x, 6) > 200) {
+        edgeWhiteCount++;
+      }
+    }
+    expect(edgeWhiteCount).toBeGreaterThanOrEqual(56);
   });
 });

@@ -261,6 +261,13 @@ export interface PickupAudioEvent {
   y: number;
 }
 
+export interface PlayerKillEvent {
+  attackerId: string | null;
+  victimId: string;
+  x: number;
+  y: number;
+}
+
 export type ScorePopupCategory =
   | 'kill_weapon'
   | 'kill_ram'
@@ -457,6 +464,7 @@ export class WorldState {
   readonly recentShots: ShotAudioEvent[] = [];
   readonly recentMeleeHits: MeleeHitEvent[] = [];
   readonly recentPickups: PickupAudioEvent[] = [];
+  readonly recentKills: PlayerKillEvent[] = [];
   readonly recentScorePopups: ScorePopupEvent[] = [];
   readonly recentHudNotices: HudNoticeEvent[] = [];
   readonly recentWantedIncreases: string[] = [];
@@ -629,6 +637,7 @@ export class WorldState {
     this.recentShots.length = 0;
     this.recentMeleeHits.length = 0;
     this.recentPickups.length = 0;
+    this.recentKills.length = 0;
     this.recentScorePopups.length = 0;
     this.recentHudNotices.length = 0;
     this.recentWantedIncreases.length = 0;
@@ -1122,6 +1131,9 @@ export class WorldState {
         const prevDriver = this.players.get(best.driverId);
         if (prevDriver) {
           this.exitVehicle(prevDriver);
+          if (!VEHICLES[best.category].isLawEnforcement) {
+            prevDriver.stunTimer = Math.max(prevDriver.stunTimer, 3.0);
+          }
         }
       }
       best.isPoliceNpc = false;
@@ -2755,6 +2767,7 @@ export class WorldState {
     }
     this.clearWantedLevel(victim.id);
     this.rules.recordKill(attackerId, victim.id, cause);
+    this.recentKills.push({ attackerId, victimId: victim.id, x: victim.x, y: victim.y });
 
     if (attackerId && attackerId !== victim.id && cause !== KillCause.SUICIDE_OR_COP) {
       const pts = cause === KillCause.VEHICLE_RAM ? 1000 : cause === KillCause.CAR_BOMB ? 3000 : 2000;
@@ -2906,12 +2919,16 @@ export class WorldState {
   }
 
   /**
-   * 停止中の車両からプレイヤーを強制的に引きずり降ろす（SWAT / エージェント用）。
+   * 停止中の車両からプレイヤーを強制的に引きずり降ろす（SWAT / エージェント / 強奪用）。
    */
-  forceExitVehicle(playerId: string): boolean {
+  forceExitVehicle(playerId: string, stunSec = 0): boolean {
     const p = this.players.get(playerId);
     if (!p || !p.alive || !p.vehicleId) return false;
+    const v = this.vehicles.get(p.vehicleId);
     this.exitVehicle(p);
+    if (stunSec > 0 && v && !VEHICLES[v.category].isLawEnforcement) {
+      p.stunTimer = Math.max(p.stunTimer, stunSec);
+    }
     return true;
   }
 

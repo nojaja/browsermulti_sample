@@ -18,6 +18,7 @@ import {
 } from './blueprints/characters.mjs';
 import { ITEM_BLUEPRINTS, PROP_BLUEPRINTS } from './blueprints/props_items.mjs';
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
+import { generateAllTerrainTextures } from './terrain_textures.mjs';
 
 const ROOT = process.cwd();
 const SRC_4VIEW_DIR = path.join(ROOT, 'assets_src', '4views');
@@ -159,6 +160,12 @@ async function main() {
   // 4.5. 効果音 (SE) & BGM・カーラジオ音声アセット生成 (LUFS 正規化 + MusMus OGG 取得)
   const audioRows = await generateAllAudioAssets(OUT_ASSETS_DIR);
   for (const row of audioRows) {
+    manifestRows.push(row);
+  }
+
+  // 4.6. 道路・交差点・地形テクスチャ生成
+  const terrainRows = generateAllTerrainTextures(OUT_ASSETS_DIR);
+  for (const row of terrainRows) {
     manifestRows.push(row);
   }
 

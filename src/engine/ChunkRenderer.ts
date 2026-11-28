@@ -1,26 +1,27 @@
 import * as THREE from 'three';
-import { CityMapData, ELEVATION_STEP_METERS, TileType } from '../map/MapData';
+import {
+  CityMapData,
+  ELEVATION_STEP_METERS,
+  ROAD_ARROW_DOWN,
+  ROAD_ARROW_LEFT,
+  ROAD_ARROW_RIGHT,
+  ROAD_ARROW_UP,
+  TileType,
+} from '../map/MapData';
 import {
   computeBuildingLidShading,
   getTimeOfDayPalette,
   RENDER_LAYERS,
   TimeOfDay,
 } from './LightingShadowSystem';
+import { TerrainAssets } from './TerrainAssets';
 
-function makePixelTexture(draw: (ctx: CanvasRenderingContext2D, size: number) => void, size = 32): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    draw(ctx, size);
+let sharedTerrainAssets: TerrainAssets | null = null;
+function getDefaultTerrainAssets(): TerrainAssets {
+  if (!sharedTerrainAssets) {
+    sharedTerrainAssets = new TerrainAssets();
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  return sharedTerrainAssets;
 }
 
 /**
@@ -38,7 +39,8 @@ export class ChunkRenderer {
     uOccludedFactor: { value: 0.0 },
   };
 
-  constructor(map: CityMapData, timeOfDay: TimeOfDay = 'noon') {
+  constructor(map: CityMapData, timeOfDay: TimeOfDay = 'noon', terrainAssets?: TerrainAssets) {
+    const assets = terrainAssets ?? getDefaultTerrainAssets();
     const ts = map.tileSize;
     const totalW = map.width * ts;
     const totalH = map.height * ts;
@@ -46,15 +48,13 @@ export class ChunkRenderer {
     const lidLevels = computeBuildingLidShading(map, { x: 1, y: 1 });
 
     // 1. ベース地面プレーン（歩道ベース）
-    const groundTex = makePixelTexture((ctx, s) => {
-      ctx.fillStyle = '#3b4252';
-      ctx.fillRect(0, 0, s, s);
-      ctx.fillStyle = '#434c5e';
-      ctx.fillRect(0, 0, s / 2, s / 2);
-      ctx.fillRect(s / 2, s / 2, s / 2, s / 2);
-    });
-    groundTex.repeat.set(map.width, map.height);
-    const groundMat = new THREE.MeshLambertMaterial({ map: groundTex });
+    const baseGroundTex = assets.getTexture('ground_base');
+    const groundTex = baseGroundTex ? baseGroundTex.clone() : undefined;
+    if (groundTex) {
+      groundTex.repeat.set(map.width, map.height);
+      groundTex.needsUpdate = true;
+    }
+    const groundMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0xffffff });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(totalW, totalH), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(totalW / 2, RENDER_LAYERS.TERRAIN.yOffset, totalH / 2);
@@ -122,17 +122,11 @@ export class ChunkRenderer {
 
     // 2. 道路タイル（LID Shading 適用）
     if (roadIndices.length > 0) {
-      const roadTex = makePixelTexture((ctx, s) => {
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(0, 0, s, s);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(2, 2, 4, 4);
-        ctx.fillRect(18, 18, 4, 4);
-      });
+      const roadTex = assets.getTexture('road_asphalt');
       const roadGeo = new THREE.PlaneGeometry(ts, ts);
       const roadMesh = new THREE.InstancedMesh(
         roadGeo,
-        new THREE.MeshLambertMaterial({ map: roadTex }),
+        new THREE.MeshLambertMaterial({ map: roadTex, color: 0xffffff }),
         roadIndices.length
       );
       roadMesh.renderOrder = RENDER_LAYERS.TERRAIN.renderOrder;
@@ -144,7 +138,7 @@ export class ChunkRenderer {
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         roadMesh.setMatrixAt(k, dummy.matrix);
-        applyLidTint(0x222938, idx, color);
+        applyLidTint(0xffffff, idx, color);
         roadMesh.setColorAt(k, color);
       });
       roadMesh.instanceMatrix.needsUpdate = true;
@@ -276,16 +270,7 @@ export class ChunkRenderer {
 
     // 4. 3D ビル群（窓付きテクスチャ + Bayer 4x4 ディザ・カットアウト）
     if (buildingIndices.length > 0) {
-      const bldgTex = makePixelTexture((ctx, s) => {
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(0, 0, s, s);
-        ctx.fillStyle = timeOfDay === 'noon' ? '#94a3b8' : '#fef08a';
-        for (let y = 4; y < s; y += 8) {
-          for (let x = 4; x < s; x += 8) {
-            ctx.fillRect(x, y, 4, 4);
-          }
-        }
-      });
+      const bldgTex = assets.getTexture(timeOfDay === 'noon' ? 'building_window_noon' : 'building_window_night');
       const boxGeo = new THREE.BoxGeometry(ts * 0.96, 1, ts * 0.96);
       const bldgMat = new THREE.MeshLambertMaterial({ map: bldgTex });
       bldgMat.onBeforeCompile = (shader) => {
@@ -371,15 +356,115 @@ export class ChunkRenderer {
       this.group.add(bldgMesh);
     }
 
-    // 4.5 v2 道路プロップ: 中央分離帯・横断歩道・高架構造
+    // 4.5 v2 道路プロップ: 中央分離帯・横断歩道・停止線・車線・高架構造
     const medianIndices: number[] = [];
     const crosswalkIndices: number[] = [];
+    const stopLineIndices: number[] = [];
     const elevatedIndices: number[] = [];
     for (let i = 0; i < map.tiles.length; i++) {
       if (map.medianTiles && map.medianTiles[i] > 0) medianIndices.push(i);
       if (map.crosswalks && map.crosswalks[i] > 0) crosswalkIndices.push(i);
+      if (map.stopLines && map.stopLines[i] > 0) stopLineIndices.push(i);
       if (map.elevatedTiles && map.elevatedTiles[i] > 0) elevatedIndices.push(i);
     }
+
+    const isRoadAt = (tx: number, ty: number) =>
+      tx >= 0 && ty >= 0 && tx < map.width && ty < map.height && map.tiles[ty * map.width + tx] === TileType.ROAD;
+    const isCrosswalkAt = (tx: number, ty: number) =>
+      tx >= 0 &&
+      ty >= 0 &&
+      tx < map.width &&
+      ty < map.height &&
+      Boolean(map.crosswalks && map.crosswalks[ty * map.width + tx] > 0);
+
+    // 路肩実線・車線境界破線・交差点コーナー隅切りの配置計算
+    const laneEdgePlacements: Array<{ idx: number; rotZ: number }> = [];
+    const laneDashedPlacements: Array<{ idx: number; rotZ: number; offsetX?: number; offsetZ?: number }> = [];
+    const cornerCurbPlacements: Array<{ idx: number; rotZ: number }> = [];
+
+    for (const idx of roadIndices) {
+      const tx = idx % map.width;
+      const ty = Math.floor(idx / map.width);
+      const rN = isRoadAt(tx, ty - 1);
+      const rE = isRoadAt(tx + 1, ty);
+      const rS = isRoadAt(tx, ty + 1);
+      const rW = isRoadAt(tx - 1, ty);
+
+      if (!rW) laneEdgePlacements.push({ idx, rotZ: 0 });
+      if (!rS) laneEdgePlacements.push({ idx, rotZ: Math.PI / 2 });
+      if (!rE) laneEdgePlacements.push({ idx, rotZ: Math.PI });
+      if (!rN) laneEdgePlacements.push({ idx, rotZ: -Math.PI / 2 });
+
+      const isCw = isCrosswalkAt(tx, ty);
+      const hasMed = Boolean(map.medianTiles && map.medianTiles[idx] > 0);
+      const arrow = map.roadArrows ? map.roadArrows[idx] : 0;
+
+      if (!isCw && !hasMed) {
+        // 東西道路: 1タイル幅なら中央、複数タイル幅なら上下の車線境界（南側境界へ配置し重複防止）
+        if (rE && rW && !rN && !rS) {
+          laneDashedPlacements.push({ idx, rotZ: Math.PI / 2 });
+        } else if (rE && rW && rS && (!isCrosswalkAt(tx, ty + 1)) && (arrow === ROAD_ARROW_RIGHT || arrow === ROAD_ARROW_LEFT)) {
+          const sArrow = map.roadArrows ? map.roadArrows[(ty + 1) * map.width + tx] : 0;
+          if (sArrow === ROAD_ARROW_RIGHT || sArrow === ROAD_ARROW_LEFT) {
+            laneDashedPlacements.push({ idx, rotZ: Math.PI / 2, offsetZ: ts * 0.5 });
+          }
+        }
+
+        // 南北道路: 1タイル幅なら中央、複数タイル幅なら左右の車線境界（東側境界へ配置し重複防止）
+        if (rN && rS && !rE && !rW) {
+          laneDashedPlacements.push({ idx, rotZ: 0 });
+        } else if (rN && rS && rE && (!isCrosswalkAt(tx + 1, ty)) && (arrow === ROAD_ARROW_UP || arrow === ROAD_ARROW_DOWN)) {
+          const eArrow = map.roadArrows ? map.roadArrows[ty * map.width + (tx + 1)] : 0;
+          if (eArrow === ROAD_ARROW_UP || eArrow === ROAD_ARROW_DOWN) {
+            laneDashedPlacements.push({ idx, rotZ: 0, offsetX: ts * 0.5 });
+          }
+        }
+      }
+
+      // 交差点コーナーの隅切り（2方向以上が道路で、斜めが非道路の角）
+      if (rN && rW && !isRoadAt(tx - 1, ty - 1)) cornerCurbPlacements.push({ idx, rotZ: 0 });
+      if (rW && rS && !isRoadAt(tx - 1, ty + 1)) cornerCurbPlacements.push({ idx, rotZ: Math.PI / 2 });
+      if (rS && rE && !isRoadAt(tx + 1, ty + 1)) cornerCurbPlacements.push({ idx, rotZ: Math.PI });
+      if (rE && rN && !isRoadAt(tx + 1, ty - 1)) cornerCurbPlacements.push({ idx, rotZ: -Math.PI / 2 });
+    }
+
+    const addRoadMarkingLayer = (
+      name: string,
+      texKey: string,
+      placements: Array<{ idx: number; rotZ: number; offsetX?: number; offsetZ?: number }>,
+      yOffset: number
+    ) => {
+      if (placements.length === 0) return;
+      const tex = assets.getTexture(texKey);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        alphaTest: 0.1,
+        depthWrite: false,
+      });
+      const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(ts, ts), mat, placements.length);
+      mesh.name = name;
+      mesh.renderOrder = RENDER_LAYERS.TERRAIN.renderOrder + 1;
+      placements.forEach((p, k) => {
+        const tx = p.idx % map.width;
+        const ty = Math.floor(p.idx / map.width);
+        dummy.position.set(
+          (tx + 0.5) * ts + (p.offsetX ?? 0),
+          yOffset + elevY(p.idx),
+          (ty + 0.5) * ts + (p.offsetZ ?? 0)
+        );
+        dummy.rotation.set(-Math.PI / 2, 0, p.rotZ);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(k, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      this.group.add(mesh);
+    };
+
+    addRoadMarkingLayer('road_lane_edge_layer', 'road_lane_edge', laneEdgePlacements, 0.018);
+    addRoadMarkingLayer('road_lane_dashed_layer', 'road_lane_center_dashed', laneDashedPlacements, 0.019);
+    addRoadMarkingLayer('road_corner_curb_layer', 'road_corner_curb', cornerCurbPlacements, 0.02);
 
     if (medianIndices.length > 0) {
       const medMesh = new THREE.InstancedMesh(
@@ -406,22 +491,38 @@ export class ChunkRenderer {
     }
 
     if (crosswalkIndices.length > 0) {
-      const cwMesh = new THREE.InstancedMesh(
-        new THREE.PlaneGeometry(ts * 0.8, ts * 0.8),
-        new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }),
-        crosswalkIndices.length
-      );
-      crosswalkIndices.forEach((idx, k) => {
+      const cwPlacements = crosswalkIndices.map((idx) => {
         const tx = idx % map.width;
         const ty = Math.floor(idx / map.width);
-        dummy.position.set((tx + 0.5) * ts, 0.025 + elevY(idx), (ty + 0.5) * ts);
-        dummy.rotation.set(-Math.PI / 2, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        cwMesh.setMatrixAt(k, dummy.matrix);
+        const cwHoriz = isCrosswalkAt(tx - 1, ty) || isCrosswalkAt(tx + 1, ty);
+        const cwVert = isCrosswalkAt(tx, ty - 1) || isCrosswalkAt(tx, ty + 1);
+        const isEW = cwVert && !cwHoriz ? true : !cwHoriz && isRoadAt(tx - 1, ty) && isRoadAt(tx + 1, ty) && !isRoadAt(tx, ty - 1);
+        return { idx, rotZ: isEW ? Math.PI / 2 : 0 };
       });
-      cwMesh.instanceMatrix.needsUpdate = true;
-      this.group.add(cwMesh);
+      addRoadMarkingLayer('road_crosswalk_layer', 'road_crosswalk', cwPlacements, 0.024);
+    }
+
+    if (stopLineIndices.length > 0) {
+      const slPlacements = stopLineIndices.map((idx) => {
+        const tx = idx % map.width;
+        const ty = Math.floor(idx / map.width);
+        const cwHoriz = isCrosswalkAt(tx - 1, ty) || isCrosswalkAt(tx + 1, ty);
+        const cwVert = isCrosswalkAt(tx, ty - 1) || isCrosswalkAt(tx, ty + 1);
+        const isEW = cwVert && !cwHoriz;
+
+        // 交差点コアと反対側のエッジ（進入手前）に停止線を配置
+        if (!isEW) {
+          const coreNorth = isRoadAt(tx, ty - 1) && isRoadAt(tx - 1, ty - 1) && isRoadAt(tx + 1, ty - 1);
+          const rotZ = coreNorth ? Math.PI : 0;
+          const offsetZ = coreNorth ? ts * 0.28 : -ts * 0.28;
+          return { idx, rotZ, offsetZ };
+        }
+        const coreWest = isRoadAt(tx - 1, ty) && isRoadAt(tx - 1, ty - 1) && isRoadAt(tx - 1, ty + 1);
+        const rotZ = coreWest ? -Math.PI / 2 : Math.PI / 2;
+        const offsetX = coreWest ? ts * 0.28 : -ts * 0.28;
+        return { idx, rotZ, offsetX };
+      });
+      addRoadMarkingLayer('road_stop_line_layer', 'road_stop_line', slPlacements, 0.025);
     }
 
     if (elevatedIndices.length > 0) {
