@@ -171,6 +171,12 @@ interface LoopHandle {
   panner?: StereoPannerNode;
 }
 
+interface VehicleRadioState {
+  stationIndex: number;
+  positionSec: number;
+  step: number;
+}
+
 /**
  * Web Audio API による SE・エンジン音変調・カーラジオ・環境音・無線サウンドエンジン
  * SE は事前生成 WAV、BGM・ラジオは OGG 優先（MP3 フォールバック）を再生し、未ロード時はプロシージャル合成へフォールバックする
@@ -205,6 +211,9 @@ export class AudioEngine {
   private stationIndex = 0;
   private radioStep = 0;
   private radioTimer = 0;
+  private radioPositionSec = 0;
+  private activeVehicleId: string | null = null;
+  private vehicleRadios = new Map<string, VehicleRadioState>();
   private lastCollisionMs = 0;
   private lastPoliceRadioMs = 0;
 
@@ -292,6 +301,14 @@ export class AudioEngine {
     this.stationIndex = (this.stationIndex + 1) % RADIO_STATIONS.length;
     this.radioStep = 0;
     this.radioTimer = 0;
+    this.radioPositionSec = 0;
+    if (this.activeVehicleId) {
+      this.vehicleRadios.set(this.activeVehicleId, {
+        stationIndex: this.stationIndex,
+        positionSec: this.radioPositionSec,
+        step: this.radioStep,
+      });
+    }
     this.stopRadioLoop();
     this.playBufferOrFallback('sfx/radio_static', 0.25, () => this.playProceduralNoiseBurst(0.18, 1200, 0.14));
     return this.getCurrentStation();
@@ -305,6 +322,14 @@ export class AudioEngine {
       this.stationIndex = index;
       this.radioStep = 0;
       this.radioTimer = 0;
+      this.radioPositionSec = 0;
+      if (this.activeVehicleId) {
+        this.vehicleRadios.set(this.activeVehicleId, {
+          stationIndex: this.stationIndex,
+          positionSec: this.radioPositionSec,
+          step: this.radioStep,
+        });
+      }
       this.stopRadioLoop();
       this.playBufferOrFallback('sfx/radio_static', 0.25, () => this.playProceduralNoiseBurst(0.18, 1200, 0.14));
     }
@@ -314,12 +339,79 @@ export class AudioEngine {
   selectRandomRadioStation(rng: () => number = Math.random): RadioStation {
     const playableCount = RADIO_STATIONS.length - 1;
     if (playableCount <= 0) return this.getCurrentStation();
-    const index = 1 + Math.floor(rng() * playableCount) % playableCount;
+    const index = 1 + (Math.floor(rng() * playableCount) % playableCount);
     this.stationIndex = index;
     this.radioStep = 0;
     this.radioTimer = 0;
+    this.radioPositionSec = 0;
+    if (this.activeVehicleId) {
+      this.vehicleRadios.set(this.activeVehicleId, {
+        stationIndex: this.stationIndex,
+        positionSec: this.radioPositionSec,
+        step: this.radioStep,
+      });
+    }
     this.stopRadioLoop();
     return this.getCurrentStation();
+  }
+
+  /**
+   * 車両乗車時のラジオ選定・再開。
+   * 初回乗車時はランダムな局とランダムな開始位置を決定し、再乗車時は前回の局と続きの位置から再開する。
+   */
+  enterVehicleRadio(vehicleId: string, rng: () => number = Math.random): RadioStation {
+    if (this.activeVehicleId && this.activeVehicleId !== vehicleId) {
+      this.exitVehicleRadio(this.activeVehicleId);
+    }
+    this.activeVehicleId = vehicleId;
+    const saved = this.vehicleRadios.get(vehicleId);
+    if (saved) {
+      this.stationIndex = saved.stationIndex;
+      this.radioPositionSec = saved.positionSec;
+      this.radioStep = saved.step;
+      this.radioTimer = 0;
+      this.stopRadioLoop();
+      return this.getCurrentStation();
+    }
+
+    const playableCount = RADIO_STATIONS.length - 1;
+    if (playableCount <= 0) return this.getCurrentStation();
+    const index = 1 + (Math.floor(rng() * playableCount) % playableCount);
+    const st = RADIO_STATIONS[index];
+    const buf = st.assetKey ? this.buffers.get(st.assetKey) : undefined;
+    const duration = buf && buf.duration > 0 ? buf.duration : 120;
+    const startSec = rng() * duration;
+    const startStep = st.notesHz.length > 0 ? Math.floor(rng() * st.notesHz.length) % st.notesHz.length : 0;
+
+    this.stationIndex = index;
+    this.radioPositionSec = startSec;
+    this.radioStep = startStep;
+    this.radioTimer = 0;
+    this.stopRadioLoop();
+    this.vehicleRadios.set(vehicleId, {
+      stationIndex: index,
+      positionSec: startSec,
+      step: startStep,
+    });
+    return this.getCurrentStation();
+  }
+
+  /**
+   * 車両降車時に現在のラジオ局と再生位置を保存し、再生を停止する。
+   */
+  exitVehicleRadio(vehicleId?: string): void {
+    const targetId = vehicleId ?? this.activeVehicleId;
+    if (targetId) {
+      this.vehicleRadios.set(targetId, {
+        stationIndex: this.stationIndex,
+        positionSec: this.radioPositionSec,
+        step: this.radioStep,
+      });
+    }
+    if (!vehicleId || this.activeVehicleId === vehicleId) {
+      this.activeVehicleId = null;
+    }
+    this.stopRadioLoop();
   }
 
   playShot(weaponId: WeaponId = 'pistol'): void {
@@ -665,7 +757,8 @@ export class AudioEngine {
         const g = this.ctx.createGain();
         g.gain.value = 0.2;
         src.connect(bp).connect(g).connect(this.masterGain);
-        src.start();
+        const offset = buf.duration > 0 ? ((this.radioPositionSec % buf.duration) + buf.duration) % buf.duration : 0;
+        src.start(0, offset);
         this.radioLoop = { key: st.assetKey ?? st.id, source: src, gain: g, filter: bp };
 
         if (this.noiseBuffer) {
@@ -680,11 +773,23 @@ export class AudioEngine {
           this.radioNoiseGain = ng;
         }
       }
+      this.radioPositionSec += dt;
+      if (buf.duration > 0) {
+        this.radioPositionSec %= buf.duration;
+      }
+      if (this.activeVehicleId) {
+        this.vehicleRadios.set(this.activeVehicleId, {
+          stationIndex: this.stationIndex,
+          positionSec: this.radioPositionSec,
+          step: this.radioStep,
+        });
+      }
       return;
     }
 
     // フォールバック: プロシージャルステップ再生
     if (st.notesHz.length > 0) {
+      this.radioPositionSec += dt;
       const beatSec = 60 / st.tempoBpm / 2;
       this.radioTimer += dt;
       if (this.radioTimer >= beatSec) {

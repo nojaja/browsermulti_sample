@@ -509,4 +509,73 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const ambCountAfterNear = Array.from(world2.vehicles.values()).filter((v) => v.category === 'ambulance').length;
     expect(ambCountAfterNear).toBe(1);
   });
+
+  it('プレイヤーがバスに乗車中にカーシーフNPCが乗り込んでも閉じ込められず、引きずり降ろされて徒歩状態に戻る', () => {
+    const world = makeWorld('shibuya', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const busStop = world.map.facilityZones.find((f) => f.kind === 'bus_stop')!;
+    const bus = world.spawnVehicle('bus', busStop.x, busStop.y, 0);
+    bus.driverId = p1.id;
+    p1.vehicleId = bus.id;
+    p1.x = bus.x;
+    p1.y = bus.y;
+
+    // バスに乗車中のプレイヤーに対し、カーシーフNPCが乗り込んで強奪する
+    const thief = world.npcManager.spawnPedestrian('car_thief', bus.x + 1.5, bus.y);
+    for (let i = 0; i < 30; i++) {
+      world.applyInput(p1.id, { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+      if (bus.driverId === thief.id) break;
+    }
+
+    expect(bus.driverId).toBe(thief.id);
+    expect(bus.isNpc).toBe(true);
+    // 元の運転手であるプレイヤーが車内に閉じ込められず降ろされていること
+    expect(p1.vehicleId).toBeNull();
+    expect(p1.pendingExit).toBe(false);
+  });
+
+  it('バス停停車中のバスに待機NPCが乗客として乗車した後でも、プレイヤーは正常に降車できる', () => {
+    const world = makeWorld('shibuya', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const busStop = world.map.facilityZones.find((f) => f.kind === 'bus_stop')!;
+    const bus = world.spawnVehicle('bus', busStop.x, busStop.y, 0);
+    bus.driverId = p1.id;
+    p1.vehicleId = bus.id;
+    p1.x = bus.x;
+    p1.y = bus.y;
+
+    world.npcManager.spawnPedestrian('civilian', busStop.x + 1, busStop.y);
+    for (let i = 0; i < 60; i++) {
+      world.applyInput(p1.id, { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+    expect(bus.passengersCount).toBeGreaterThanOrEqual(1);
+
+    // 乗客乗車後に ENTER_EXIT で降車できる
+    world.applyInput(p1.id, { seq: 100, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
+    expect(p1.vehicleId).toBeNull();
+    expect(bus.driverId).toBeNull();
+  });
+
+  it('車両の運転権が別アクターに移った場合、次のステップでプレイヤーの乗車状態が不整合のまま残らない', () => {
+    const world = makeWorld('shibuya', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const bus = world.spawnVehicle('bus', 50, 50, 0);
+    bus.driverId = p1.id;
+    p1.vehicleId = bus.id;
+    p1.x = bus.x;
+    p1.y = bus.y;
+
+    // 外部要因等で運転手が入れ替わった不整合状態
+    bus.driverId = 'npc_other';
+    bus.isNpc = true;
+
+    world.applyInput(p1.id, { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    world.step(1 / 60);
+    expect(p1.vehicleId).toBeNull();
+    expect(p1.pendingExit).toBe(false);
+    expect(bus.driverId).toBe('npc_other');
+  });
 });

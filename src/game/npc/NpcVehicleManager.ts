@@ -360,16 +360,19 @@ export class NpcVehicleManager {
 
   /**
    * プレイヤー等によるカージャック（強奪）時の元のドライバー排出処理。
+   * 警察以外のNPCは車を取り返そうと振る舞う（銃があれば発砲、なければ車を奪い返す）。
    */
   handleCarjack(v: VehicleEntity, thiefId: string): void {
     if (!v.aiDriver) return;
-    const aggressive = v.aiDriver.isAggressivePersonality || v.aiDriver.role === 'gang';
+    const role = v.aiDriver.role;
+    const isLawEnforcement =
+      role === 'police' || role === 'swat' || role === 'agent' || role === 'military';
     const ped = this.ejectDriverAsPedestrian(v, 'knockdown', thiefId);
     if (ped) {
-      ped.timer = 0.8; // 転倒時間後に起き上がって逃走または反撃
+      ped.timer = 0.8; // 転倒時間後に起き上がって行動開始
       ped.state = 'knockdown';
-      ped.targetId = aggressive ? thiefId : null;
-      // 一旦 knockdown 状態にし、timer終了後に flee / retaliate へ遷移させる
+      ped.targetId = isLawEnforcement ? null : thiefId;
+      // 一旦 knockdown 状態にし、timer終了後に発砲 (retaliate) / 車奪還 (reclaim_car) へ遷移させる
       ped.fleeOriginX = v.x;
       ped.fleeOriginY = v.y;
     }
@@ -854,6 +857,19 @@ export class NpcVehicleManager {
     v.honking = false;
     const map = this.world.map;
     const maxSpd = this.getEffectiveMaxSpeed(v);
+
+    // 通常運転中は進行方向の目の前にプレイヤーやNPCが居る場合ブレーキをかけて停止し、居なくなったら再び進行する
+    if (!ai.aggression && !(v.isPoliceNpc && v.policeTargetId) && this.hasActorAhead(v)) {
+      v.braking = true;
+      v.throttleActive = false;
+      v.vx *= Math.max(0, 1 - 10 * dt);
+      v.vy *= Math.max(0, 1 - 10 * dt);
+      if (Math.hypot(v.vx, v.vy) < 0.25) {
+        v.vx = 0;
+        v.vy = 0;
+      }
+      return;
+    }
     const excludeVehicleId =
       ai.targetEntityId && this.world.vehicles.has(ai.targetEntityId)
         ? ai.targetEntityId
@@ -1429,6 +1445,41 @@ export class NpcVehicleManager {
   }
 
   /**
+   * 進行方向の目の前に徒歩プレイヤーまたは歩行者NPCが居るか判定する。
+   */
+  private hasActorAhead(v: VehicleEntity): boolean {
+    const cos = Math.cos(v.angle);
+    const sin = Math.sin(v.angle);
+    const maxAheadDist = 6.0;
+    const halfWidth = 1.5;
+
+    for (const p of this.world.players.values()) {
+      if (!p.alive || p.vehicleId) continue;
+      if (Math.abs(p.z - v.z) > 1.5) continue;
+      const dx = p.x - v.x;
+      const dy = p.y - v.y;
+      const forward = dx * cos + dy * sin;
+      const lateral = -dx * sin + dy * cos;
+      if (forward > 0.5 && forward < maxAheadDist && Math.abs(lateral) < halfWidth) {
+        return true;
+      }
+    }
+
+    for (const ped of this.pedestrians) {
+      if (!ped.alive || ped.downed) continue;
+      const dx = ped.x - v.x;
+      const dy = ped.y - v.y;
+      const forward = dx * cos + dy * sin;
+      const lateral = -dx * sin + dy * cos;
+      if (forward > 0.5 && forward < maxAheadDist && Math.abs(lateral) < halfWidth) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
    * 指定角度方向の前方が地形・トンネルブロッカー・他車両で塞がれているか判定する。
    */
   private isPathBlocked(
@@ -1954,6 +2005,8 @@ export class NpcVehicleManager {
             // 元のドライバーを引きずり降ろして強奪
             if (targetCar.isNpc && targetCar.driverId) {
               this.ejectDriverAsPedestrian(targetCar, 'flee', ped.id);
+            } else if (targetCar.driverId) {
+              this.world.forceExitVehicle(targetCar.driverId);
             }
             targetCar.driverId = ped.id;
             targetCar.isNpc = true;
@@ -2026,9 +2079,85 @@ export class NpcVehicleManager {
             }
           } else {
             ped.downed = false;
-            ped.state = ped.targetId ? 'retaliate' : 'flee';
-            ped.timer = 5.0;
+            const isLawEnforcement =
+              ped.role === 'cop' ||
+              ped.role === 'swat_trooper' ||
+              ped.role === 'agent' ||
+              ped.role === 'soldier';
+            if (ped.targetId && ped.sourceVehicleId && !isLawEnforcement) {
+              // 銃を持っている場合は発砲、ない場合は車を奪う行動をとる
+              if (ped.weaponId !== 'fist') {
+                ped.state = 'retaliate';
+                ped.timer = 8.0;
+              } else {
+                ped.state = 'reclaim_car';
+                ped.timer = 10.0;
+              }
+            } else {
+              ped.state = ped.targetId ? 'retaliate' : 'flee';
+              ped.timer = 5.0;
+            }
           }
+        }
+        continue;
+      }
+
+      if (ped.state === 'reclaim_car') {
+        const targetCar = ped.sourceVehicleId ? this.world.vehicles.get(ped.sourceVehicleId) : null;
+        if (!targetCar || targetCar.exploded) {
+          ped.state = 'flee';
+          ped.timer = 5.0;
+          continue;
+        }
+        const dx = targetCar.x - ped.x;
+        const dy = targetCar.y - ped.y;
+        const dist = Math.hypot(dx, dy);
+        const surfaceDist = computeVehicleObbContact(ped.x, ped.y, 0.4, targetCar).surfaceDist;
+        ped.angle = Math.atan2(dy, dx);
+        if (dist > 2.2 && surfaceDist > 0.9) {
+          const moveAngle = this.steerPedAroundObstacles(ped, targetCar.x, targetCar.y, targetCar.id);
+          ped.angle = moveAngle;
+          ped.x += Math.cos(moveAngle) * 6.0 * dt;
+          ped.y += Math.sin(moveAngle) * 6.0 * dt;
+        } else {
+          if (targetCar.driverId) {
+            if (this.world.players.has(targetCar.driverId)) {
+              this.world.forceExitVehicle(targetCar.driverId);
+            } else if (targetCar.isNpc) {
+              this.ejectDriverAsPedestrian(targetCar, 'flee', ped.id);
+            }
+          }
+          targetCar.doorTimer = Math.max(targetCar.doorTimer, 0.4);
+          const driverRole: NpcDriverRole =
+            ped.role === 'gang_member'
+              ? 'gang'
+              : ped.role === 'paramedic'
+              ? 'paramedic'
+              : ped.role === 'firefighter'
+              ? 'firefighter'
+              : 'civilian';
+          targetCar.driverId = ped.id;
+          targetCar.isNpc = true;
+          targetCar.aiControlMode = 'physics';
+          targetCar.aiDriver = {
+            role: driverRole,
+            state: 'patrol',
+            aggression: false,
+            maxDriveSpeed: null,
+            stayInCar: false,
+            useCarWeapon: false,
+            isAggressivePersonality: false,
+            isDummyTraffic: false,
+            gangId: ped.gangId,
+            stateTimer: 5.0,
+            stopLineCooldown: 0,
+            lastTileKey: '',
+            threatSearch: 'none',
+            threatReaction: 'none',
+            crewDeployed: false,
+            missionOrder: null,
+          };
+          this.pedestrians.splice(i, 1);
         }
         continue;
       }

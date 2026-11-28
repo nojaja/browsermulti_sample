@@ -121,7 +121,7 @@ export class GameApp {
   private activeMatchConfig: MatchConfig | null = null;
   private matchEndedSent = false;
   private lastRadioPressed = false;
-  private lastInVehicle = false;
+  private lastVehicleId: string | null = null;
   private lastRadioSlotMask = 0;
 
   private hudLayer: HTMLDivElement | null = null;
@@ -1228,7 +1228,7 @@ export class GameApp {
   }
 
   private startGameLoop(): void {
-    this.lastInVehicle = false;
+    this.lastVehicleId = null;
     this.lastRadioSlotMask = 0;
     this.lastRadioPressed = false;
     let lastTime = performance.now();
@@ -1365,10 +1365,16 @@ export class GameApp {
       if (local) {
         const veh = local.vehicleId ? this.world.vehicles.get(local.vehicleId) : null;
         const inVeh = Boolean(veh);
-        if (inVeh && !this.lastInVehicle) {
-          this.audio.selectRandomRadioStation();
+        const currentVehicleId = veh ? veh.id : null;
+        if (currentVehicleId !== this.lastVehicleId) {
+          if (this.lastVehicleId) {
+            this.audio.exitVehicleRadio(this.lastVehicleId);
+          }
+          if (currentVehicleId) {
+            this.audio.enterVehicleRadio(currentVehicleId);
+          }
+          this.lastVehicleId = currentVehicleId;
         }
-        this.lastInVehicle = inVeh;
 
         const radioSlotMask = lastSampledInput
           ? lastSampledInput.actions & (InputAction.WEAPON_1 | InputAction.WEAPON_2 | InputAction.WEAPON_3)

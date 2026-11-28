@@ -87,6 +87,7 @@ export type NpcPedState =
   | 'retaliate'
   | 'knockdown'
   | 'steal_car'
+  | 'reclaim_car'
   | 'reviving'
   | 'firefighting'
   | 'returning_to_vehicle'

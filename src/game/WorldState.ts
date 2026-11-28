@@ -813,6 +813,11 @@ export class WorldState {
       if (!v || v.exploded) {
         p.vehicleId = null;
         p.pendingExit = false;
+      } else if (v.driverId !== p.id) {
+        // 他のドライバーに運転権が移った場合は車内に取り残されないよう安全に降車させる
+        this.placePlayerOutsideVehicle(p, v);
+        p.vehicleId = null;
+        p.pendingExit = false;
       } else {
         if (p.pendingExit) {
           // 減速処理
@@ -1142,26 +1147,30 @@ export class WorldState {
     }
   }
 
+  private placePlayerOutsideVehicle(p: PlayerEntity, v: VehicleEntity): void {
+    const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
+    const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
+    if (!this.isPointBlocked(sideX, sideY, 0.45)) {
+      p.x = sideX;
+      p.y = sideY;
+      return;
+    }
+    // 運転席側が塞がれていれば反対側ドアへ回り込む
+    const altX = v.x + Math.cos(v.angle - Math.PI / 2) * 2.0;
+    const altY = v.y + Math.sin(v.angle - Math.PI / 2) * 2.0;
+    if (!this.isPointBlocked(altX, altY, 0.45)) {
+      p.x = altX;
+      p.y = altY;
+    }
+  }
+
   private exitVehicle(p: PlayerEntity): void {
     const v = p.vehicleId ? this.vehicles.get(p.vehicleId) : null;
     if (v) {
       v.driverId = null;
       v.honking = false;
       v.doorTimer = 0.4;
-      const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
-      const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
-      if (!this.isPointBlocked(sideX, sideY, 0.45)) {
-        p.x = sideX;
-        p.y = sideY;
-      } else {
-        // 運転席側が塞がれていれば反対側ドアへ回り込む
-        const altX = v.x + Math.cos(v.angle - Math.PI / 2) * 2.0;
-        const altY = v.y + Math.sin(v.angle - Math.PI / 2) * 2.0;
-        if (!this.isPointBlocked(altX, altY, 0.45)) {
-          p.x = altX;
-          p.y = altY;
-        }
-      }
+      this.placePlayerOutsideVehicle(p, v);
       // カークラッシャー判定
       for (const cr of this.map.crushers) {
         if (Math.hypot(v.x - cr.x, v.y - cr.y) < 4.5 && !v.exploded) {
