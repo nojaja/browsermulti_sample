@@ -440,16 +440,22 @@ export async function generateAllAudioAssets(outAssetsDir) {
     },
   ];
 
+  const allowExternalFetch = process.env.ALLOW_EXTERNAL_ASSET_FETCH === '1';
   for (const track of musmusTracks) {
     const fullPath = path.join(outAssetsDir, '..', track.relPath);
-    try {
-      const bytes = await downloadMusMusOgg(track.url, fullPath);
-      console.log(`Downloaded ${track.relPath} (${bytes} bytes) from ${track.url}`);
-    } catch (err) {
-      if (!fs.existsSync(fullPath)) {
-        throw err;
+    if (fs.existsSync(fullPath)) {
+      console.log(`Using existing ${track.relPath} (skipping external fetch)`);
+    } else if (allowExternalFetch) {
+      try {
+        const bytes = await downloadMusMusOgg(track.url, fullPath);
+        console.log(`Downloaded ${track.relPath} (${bytes} bytes) from ${track.url}`);
+      } catch (err) {
+        console.warn(`Skipping ${track.relPath} (fetch warning: ${err.message})`);
+        continue;
       }
-      console.warn(`Using existing ${track.relPath} (fetch warning: ${err.message})`);
+    } else {
+      console.warn(`Skipping missing external asset ${track.relPath} (external fetch disabled)`);
+      continue;
     }
     manifestRows.push({
       asset_path: track.relPath,

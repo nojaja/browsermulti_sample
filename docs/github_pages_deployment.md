@@ -16,21 +16,23 @@
 
 #### `build` ジョブ (`ubuntu-latest`)
 1. **Checkout repository (`actions/checkout@v4`)**: リポジトリのソースコードを取得します。
-2. **Setup Node.js (`actions/setup-node@v4`)**: Node.js `22` をセットアップし、`cache: 'npm'` により `package-lock.json` をキーとした npm キャッシュを有効化します。
-3. **Install dependencies (`npm ci`)**: ロックファイルに基づき依存パッケージをクリーンインストールします。
-4. **Generate assets (`npm run assets:build`)**: `.gitignore` 対象である `public/assets/` 配下のスプライト・音声・メタデータを生成します。
-5. **Typecheck (`npx tsc --noEmit`)**: TypeScript の型チェックを実行します。
-6. **Run tests (`npm test`)**: Vitest (`vitest run`) による全テストスイートを実行します。
-7. **Build frontend (`npm run build`)**: 型チェックおよび `vite build` を実行し、`dist/` ディレクトリへ本番ビルドを出力します。
-8. **Upload GitHub Pages artifact (`actions/upload-pages-artifact@v3`)**: `dist/` の内容を GitHub Pages 用アーティファクトとしてアップロードします。
+2. **Checkout existing assets from gh-pages (`actions/checkout@v4`)**: `gh-pages` ブランチが存在する場合、`assets/` ディレクトリのみを `_gh_pages/` にチェックアウトします（初回などブランチ未作成時は `continue-on-error: true` によりスキップ）。
+3. **Restore pre-placed assets from gh-pages**: `_gh_pages/assets/` が存在する場合、バンドル成果物（`index-*.js`, `index-*.css`）を除いて `public/assets/` へコピーします。
+4. **Setup Node.js (`actions/setup-node@v4`)**: Node.js `22` をセットアップし、`cache: 'npm'` により `package-lock.json` をキーとした npm キャッシュを有効化します。
+5. **Install dependencies (`npm ci`)**: ロックファイルに基づき依存パッケージをクリーンインストールします。
+6. **Generate assets (`npm run assets:build`)**: `.gitignore` 対象である `public/assets/` 配下のスプライト・音声・メタデータを生成します。外部サイト（MusMus 等）への都度アクセスは行わず、事前配置された `.ogg` があればそのまま利用し、未配置の場合は警告を出してスキップします。
+7. **Typecheck (`npx tsc --noEmit`)**: TypeScript の型チェックを実行します。
+8. **Run tests (`npm test`)**: Vitest (`vitest run`) による全テストスイートを実行します。
+9. **Build frontend (`npm run build`)**: 型チェックおよび `vite build` を実行し、`dist/` ディレクトリへ本番ビルドを出力します。
+10. **Upload build artifact (`actions/upload-artifact@v4`)**: `dist/` の内容をワークフローアーティファクト（`github-pages-dist`）としてアップロードします。
 
 #### `deploy` ジョブ (`ubuntu-latest`)
 - `needs: build` により `build` ジョブ成功後にのみ実行されます。
 - `if: github.ref == 'refs/heads/main' && github.event_name == 'push'` により、`main` ブランチへの `push` 時のみ実行されます。
-- `actions/deploy-pages@v4` を用いてアーティファクトを `github-pages` 環境へデプロイします。
+- `actions/download-artifact@v4` で `dist/` を取得し、`peaceiris/actions-gh-pages@v4` を用いて `gh-pages` ブランチへデプロイします（初回実行時は `gh-pages` ブランチが自動作成されます）。
 
 ### 権限と同時実行制御
-- `permissions`: `contents: read`、`pages: write`、`id-token: write` を明示指定しています。
+- `permissions`: `contents: write`（`gh-pages` ブランチへのプッシュ用）、`pages: write`、`id-token: write` を指定しています。
 - `concurrency`: `group: "pages"`、`cancel-in-progress: false` を設定し、デプロイの同時実行を防止しつつ進行中デプロイの中断を防ぎます。
 
 ---
@@ -44,14 +46,14 @@
 
 ---
 
-## 3. GitHub リポジトリの設定手順
+## 3. GitHub リポジトリの設定手順と事前アセット配置
 
-初回デプロイ前に、GitHub リポジトリ側で Pages のソースを GitHub Actions に切り替える必要があります。
+初回デプロイ前に、GitHub リポジトリ側で Pages のソースを `gh-pages` ブランチに設定します。
 
 1. GitHub 上で対象リポジトリを開き、**Settings** タブへ移動します。
 2. 左側メニューの **Code and automation** → **Pages** を選択します。
-3. **Build and deployment** セクションの **Source** で **GitHub Actions** を選択します。
-4. （任意）**Settings** → **Environments** → **github-pages** からデプロイ保護ルールや許可ブランチを確認・設定します。
+3. **Build and deployment** セクションの **Source** で **Deploy from a branch** を選択し、ブランチに `gh-pages`（フォルダ `/ (root)`）を指定します（初回ワークフロー実行後に `gh-pages` ブランチが作成されます）。
+4. 外部音源（MusMus OGG 等）を利用する場合は、初回ワークフロー実行により `gh-pages` ブランチが作成された後、手動で `gh-pages` ブランチの `assets/bgm/` 配下に対象ファイルを配置してください。次回以降のビルドでは `gh-pages` ブランチの `assets/` が自動的に `public/assets/` へ復元され、外部サイトへアクセスせずにビルドへ組み込まれます。
 
 ---
 

@@ -8,9 +8,9 @@ on:
     branches:
       - main
 
-# GitHub Pages へのデプロイに必要な最小限の権限
+# GitHub Pages (gh-pages ブランチ) へのデプロイに必要な権限
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -26,6 +26,27 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Checkout existing assets from gh-pages (if available)
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: gh-pages
+          path: _gh_pages
+          sparse-checkout: |
+            assets
+          sparse-checkout-cone-mode: false
+
+      - name: Restore pre-placed assets from gh-pages
+        run: |
+          if [ -d "_gh_pages/assets" ]; then
+            mkdir -p public/assets
+            rsync -a --exclude='index-*.js' --exclude='index-*.css' _gh_pages/assets/ public/assets/
+            echo "Restored assets from gh-pages branch."
+          else
+            echo "No pre-placed assets found on gh-pages branch (continuing without them)."
+          fi
+          rm -rf _gh_pages
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -48,9 +69,10 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
         with:
+          name: github-pages-dist
           path: dist
 
   deploy:
@@ -58,10 +80,16 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages-dist
+          path: dist
+
+      - name: Deploy to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          publish_branch: gh-pages
