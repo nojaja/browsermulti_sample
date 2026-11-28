@@ -565,12 +565,12 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(world.recentBloodSparks.length).toBeGreaterThan(0);
   });
 
-  it('警察車両を除き、車両を奪われたプレイヤーは3秒間気絶状態になる', () => {
+  it('警察車両を除き、車両を奪われたプレイヤーは1.5秒間気絶状態になる', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
 
-    // 一般車両を奪われた場合: 3秒間気絶 (stunTimer = 3.0)
+    // 一般車両を奪われた場合: 1.5秒間気絶 (stunTimer = 1.5)
     const sedan = world.spawnVehicle('sedan', 100, 100, 0, false);
     sedan.driverId = p2.id;
     p2.vehicleId = sedan.id;
@@ -584,17 +584,17 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
 
     expect(p1.vehicleId).toBe(sedan.id);
     expect(p2.vehicleId).toBeNull();
-    expect(p2.stunTimer).toBeCloseTo(3.0, 1);
+    expect(p2.stunTimer).toBeCloseTo(1.5, 1);
 
     // 気絶中は移動入力しても動けない
     const stunnedX = p2.x;
     world.applyInput('p2', { seq: 1, moveX: 1, moveY: 0, aimAngle: 0, actions: 0 });
-    world.step(1.5);
+    world.step(0.75);
     expect(p2.x).toBeCloseTo(stunnedX, 3);
-    expect(p2.stunTimer).toBeGreaterThan(1.3);
+    expect(p2.stunTimer).toBeGreaterThan(0.5);
 
-    // 3秒経過後に気絶解除
-    world.step(1.6);
+    // 1.5秒経過後に気絶解除
+    world.step(0.8);
     expect(p2.stunTimer).toBe(0);
 
     // 警察車両 (police) を奪われた場合: 気絶しない

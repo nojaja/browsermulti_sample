@@ -98,7 +98,7 @@ export function buildHostSnapshotEntities(world: WorldState): SnapshotEntity[] {
       angle: p.angle,
       vx: p.vx,
       vy: p.vy,
-      flags: (p.alive ? 1 : 0) | (p.vehicleId ? 2 : 0),
+      flags: (p.alive ? 1 : 0) | (p.vehicleId ? 2 : 0) | (p.stunTimer > 0 ? 4 : 0),
     });
   }
 
@@ -231,6 +231,8 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
         p.vy = e.vy;
         p.alive = (e.flags & 1) !== 0;
         const inVehicle = (e.flags & 2) !== 0;
+        const isStunned = (e.flags & 4) !== 0;
+        p.stunTimer = isStunned ? Math.max(p.stunTimer, 0.1) : 0;
         if (!inVehicle) {
           p.vehicleId = null;
         } else {

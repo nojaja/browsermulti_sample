@@ -3,6 +3,7 @@ import { MapZone, TileType, GangZone } from '../../map/MapData';
 import {
   computeVehicleObbContact,
   computeVehiclePedestrianImpactDamage,
+  type PlayerEntity,
   type VehicleEntity,
   type WorldState,
 } from '../WorldState';
@@ -1468,6 +1469,49 @@ export class NpcVehicleManager {
     });
   }
 
+  private performNpcMeleeHit(
+    ped: NpcPedestrian,
+    dx: number,
+    dy: number,
+    dist: number,
+    targetPlayer: PlayerEntity | undefined,
+    targetPed: NpcPedestrian | null | undefined,
+    targetCar: VehicleEntity | null | undefined
+  ): void {
+    const invD = dist > 1e-4 ? 1 / dist : 1;
+    const dirX = dist > 1e-4 ? dx * invD : Math.cos(ped.angle);
+    const dirY = dist > 1e-4 ? dy * invD : Math.sin(ped.angle);
+    const killCause = ped.role === 'cop' ? KillCause.SUICIDE_OR_COP : KillCause.WEAPON;
+    if (targetPlayer) {
+      this.world.damagePlayer(targetPlayer.id, 15, ped.id, killCause);
+      this.world.recordMeleeHit(
+        ped.id,
+        targetPlayer.x,
+        targetPlayer.y,
+        dirX,
+        dirY,
+        true,
+        !targetPlayer.alive,
+        Boolean(targetPlayer.isCharred)
+      );
+    } else if (targetPed) {
+      this.damagePedestrian(targetPed, 15, ped.id);
+      this.world.recordMeleeHit(
+        ped.id,
+        targetPed.x,
+        targetPed.y,
+        dirX,
+        dirY,
+        true,
+        !targetPed.alive,
+        Boolean(targetPed.isCharred)
+      );
+    } else if (targetCar) {
+      targetCar.hp = Math.max(0, targetCar.hp - 12);
+      this.world.recordMeleeHit(ped.id, targetCar.x, targetCar.y, dirX, dirY, false, false, false);
+    }
+  }
+
   private hasLineOfSight(x1: number, y1: number, x2: number, y2: number): boolean {
     const map = this.world.map;
     const dist = Math.hypot(x2 - x1, y2 - y1);
@@ -2056,7 +2100,7 @@ export class NpcVehicleManager {
             if (targetCar.isNpc && targetCar.driverId) {
               this.ejectDriverForCarjack(targetCar, ped.id, null);
             } else if (targetCar.driverId) {
-              this.world.forceExitVehicle(targetCar.driverId, 3.0);
+              this.world.forceExitVehicle(targetCar.driverId, 1.5);
             }
             targetCar.driverId = ped.id;
             targetCar.isNpc = true;
@@ -2172,7 +2216,7 @@ export class NpcVehicleManager {
         } else {
           if (targetCar.driverId) {
             if (this.world.players.has(targetCar.driverId)) {
-              this.world.forceExitVehicle(targetCar.driverId, 3.0);
+              this.world.forceExitVehicle(targetCar.driverId, 1.5);
             } else if (targetCar.isNpc) {
               this.ejectDriverForCarjack(targetCar, ped.id, null);
             }
@@ -2365,12 +2409,9 @@ export class NpcVehicleManager {
               }
               // 徒歩逃走時は実際に接触した場合のみ逮捕(BUSTED)（半径合計 0.45 + 0.4 = 0.85m + 接触許容）
               const footArrestDist = 0.95;
-              if (
-                !playerVeh &&
-                canArrest &&
-                targetPlayer.z - this.world.getGroundElevationAt(targetPlayer.x, targetPlayer.y) < 1.0 &&
-                dist <= footArrestDist
-              ) {
+              const isGroundedTarget =
+                targetPlayer.z - this.world.getGroundElevationAt(targetPlayer.x, targetPlayer.y) < 1.0;
+              if (!playerVeh && canArrest && isGroundedTarget && dist <= footArrestDist) {
                 this.world.bustPlayer(targetPlayer.id);
                 this.tryReturnPoliceToVehicle(ped);
                 continue;
@@ -2380,8 +2421,14 @@ export class NpcVehicleManager {
                 ped.x += Math.cos(ped.angle) * moveSpeed * dt;
                 ped.y += Math.sin(ped.angle) * moveSpeed * dt;
               }
-              if (dist <= 14.0 && ped.fireCooldown <= 0 && hasLos) {
-                this.fireNpcWeapon(ped, tx, ty, 'pistol', 10, 14.0);
+              // 警官は 35m 以上離れた場合のみ銃を使用し、35m 未満は近距離でパンチ攻撃を行う
+              if (dist >= 35.0) {
+                if (ped.fireCooldown <= 0 && hasLos) {
+                  this.fireNpcWeapon(ped, tx, ty, 'pistol', 10, Math.max(50, dist + 10));
+                  ped.fireCooldown = 0.6;
+                }
+              } else if (!playerVeh && isGroundedTarget && dist <= 1.8 && ped.fireCooldown <= 0 && hasLos) {
+                this.performNpcMeleeHit(ped, dx, dy, dist, targetPlayer, null, null);
                 ped.fireCooldown = 0.6;
               }
               continue;
@@ -2466,8 +2513,8 @@ export class NpcVehicleManager {
             }
           }
 
-          const isMelee = ped.weaponId === 'fist';
-          const range = isMelee ? 1.3 : 14.0;
+          const isMelee = ped.weaponId === 'fist' || (ped.role === 'cop' && dist < 35.0);
+          const range = ped.role === 'cop' && dist >= 35.0 ? Math.max(50, dist + 10) : isMelee ? 1.8 : 14.0;
           if (dist > range) {
             const moveAngle = this.steerPedAroundObstacles(ped, tx, ty, null, ped.targetId);
             ped.angle = moveAngle;
@@ -2475,21 +2522,9 @@ export class NpcVehicleManager {
             ped.y += Math.sin(moveAngle) * moveSpeed * dt;
           } else if (ped.fireCooldown <= 0 && this.hasLineOfSight(ped.x, ped.y, tx, ty)) {
             if (isMelee) {
-              const invD = dist > 1e-4 ? 1 / dist : 1;
-              const dirX = dist > 1e-4 ? dx * invD : Math.cos(ped.angle);
-              const dirY = dist > 1e-4 ? dy * invD : Math.sin(ped.angle);
-              if (targetPlayer) {
-                this.world.damagePlayer(targetPlayer.id, 15, ped.id, KillCause.WEAPON);
-                this.world.recordMeleeHit(ped.id, targetPlayer.x, targetPlayer.y, dirX, dirY, true, !targetPlayer.alive, Boolean(targetPlayer.isCharred));
-              } else if (targetPed) {
-                this.damagePedestrian(targetPed, 15, ped.id);
-                this.world.recordMeleeHit(ped.id, targetPed.x, targetPed.y, dirX, dirY, true, !targetPed.alive, Boolean(targetPed.isCharred));
-              } else if (targetCar) {
-                targetCar.hp = Math.max(0, targetCar.hp - 12);
-                this.world.recordMeleeHit(ped.id, targetCar.x, targetCar.y, dirX, dirY, false, false, false);
-              }
+              this.performNpcMeleeHit(ped, dx, dy, dist, targetPlayer, targetPed, targetCar);
             } else {
-              this.fireNpcWeapon(ped, tx, ty, ped.weaponId, 10, 14.0);
+              this.fireNpcWeapon(ped, tx, ty, ped.weaponId, 10, range);
             }
             ped.fireCooldown = 0.6;
           }
