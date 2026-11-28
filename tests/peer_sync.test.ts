@@ -5,11 +5,14 @@ import { computeRadarIndicators } from '../src/ui/RadarIndicator';
 import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
+  applyWorldSyncPayload,
   buildHostSnapshotEntities,
   buildMatchEndPayload,
+  buildWorldSyncPayload,
   getPlayerColorHex,
   SnapshotInterpolator,
 } from '../src/net/PeerSync';
+import { decodeSnapshotPacket, encodeSnapshotPacket } from '../src/net/BinaryProtocol';
 
 describe('PeerSync (ホストスナップショット構築 & ゲスト補間)', () => {
   it('WorldState からプレイヤーと車両の SnapshotEntity 一覧を構築できる', () => {
@@ -275,5 +278,196 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     hostWorld.vehicles.delete(targetVehId);
     applyInterpolatedSnapshot(guestWorld, buildHostSnapshotEntities(hostWorld));
     expect(guestWorld.vehicles.has(targetVehId)).toBe(false);
+  });
+
+  it('ホスト側でゲストが武器ピックアップを取得・装備すると、ゲスト側の武器一覧・装備インデックス・ピックアップ状態が同期される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+    hostWorld.addPlayer('p1', 'Host', false, 0);
+    const hostGuest = hostWorld.addPlayer('guest_1', 'Guest1', false, 1);
+    guestWorld.addPlayer('p1', 'Host', false, 0);
+    guestWorld.addPlayer('guest_1', 'Guest1', false, 1);
+
+    // ホスト側で武器ピックアップ位置にゲストを移動してステップ実行し武器取得
+    const weaponPk = hostWorld.pickups.find((pk) => pk.kind === 'weapon' && pk.weaponId)!;
+    hostGuest.x = weaponPk.x;
+    hostGuest.y = weaponPk.y;
+    hostWorld.step(1 / 60);
+
+    expect(hostGuest.weapons.some((w) => w.id === weaponPk.weaponId)).toBe(true);
+    expect(hostGuest.weapons[hostGuest.activeWeaponIndex].id).toBe(weaponPk.weaponId);
+    expect(weaponPk.respawnTimer).toBeGreaterThan(0);
+
+    // JSON 往復を模擬して同期ペイロードをゲストに適用
+    const payload = JSON.parse(JSON.stringify(buildWorldSyncPayload(hostWorld)));
+    applyWorldSyncPayload(guestWorld, payload);
+
+    const syncedGuest = guestWorld.players.get('guest_1')!;
+    expect(syncedGuest.weapons.some((w) => w.id === weaponPk.weaponId)).toBe(true);
+    expect(syncedGuest.weapons[syncedGuest.activeWeaponIndex].id).toBe(weaponPk.weaponId);
+    // fist の Infinity 弾薬も JSON 経由で破損せず維持されること
+    const fistSlot = syncedGuest.weapons.find((w) => w.id === 'fist');
+    expect(fistSlot?.ammo).toBe(Infinity);
+
+    // ピックアップが取得済み状態としてゲスト側でも非表示(respawnTimer > 0)になること
+    const guestPk = guestWorld.pickups.find((pk) => pk.id === weaponPk.id)!;
+    expect(guestPk.respawnTimer).toBeGreaterThan(0);
+  });
+
+  it('ホスト側の各種弾丸（銃弾・ロケット・火炎放射等）がスナップショット経由でゲスト側の world.projectiles に同期される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+    hostWorld.addPlayer('p1', 'Host', false, 0);
+    guestWorld.addPlayer('p1', 'Host', false, 0);
+
+    hostWorld.projectiles.push(
+      {
+        id: 'prj_1',
+        ownerId: 'p1',
+        weaponId: 'pistol',
+        x: 120.5,
+        y: 80.2,
+        z: 0.9,
+        vx: 40,
+        vy: 0,
+        ttl: 0.5,
+        damage: 25,
+        explosionRadius: 0,
+      },
+      {
+        id: 'prj_2',
+        ownerId: 'p1',
+        weaponId: 'rocket',
+        x: 135.0,
+        y: 92.4,
+        z: 1.0,
+        vx: 0,
+        vy: 28,
+        ttl: 1.2,
+        damage: 120,
+        explosionRadius: 6,
+      },
+      {
+        id: 'prj_3',
+        ownerId: 'p1',
+        weaponId: 'flamethrower',
+        x: 112.0,
+        y: 75.5,
+        z: 0.9,
+        vx: 15,
+        vy: 15,
+        ttl: 0.4,
+        damage: 15,
+        explosionRadius: 0,
+      }
+    );
+
+    const entities = buildHostSnapshotEntities(hostWorld);
+    const pkt = encodeSnapshotPacket(1, entities);
+    const decoded = decodeSnapshotPacket(pkt);
+    applyInterpolatedSnapshot(guestWorld, decoded.entities);
+
+    expect(guestWorld.projectiles).toHaveLength(3);
+    const pistolPrj = guestWorld.projectiles.find((p) => p.weaponId === 'pistol');
+    const rocketPrj = guestWorld.projectiles.find((p) => p.weaponId === 'rocket');
+    const flamePrj = guestWorld.projectiles.find((p) => p.weaponId === 'flamethrower');
+
+    expect(pistolPrj).toBeDefined();
+    expect(pistolPrj!.x).toBeCloseTo(120.5, 1);
+    expect(pistolPrj!.y).toBeCloseTo(80.2, 1);
+    expect(pistolPrj!.explosionRadius).toBe(0);
+
+    expect(rocketPrj).toBeDefined();
+    expect(rocketPrj!.x).toBeCloseTo(135.0, 1);
+    expect(rocketPrj!.y).toBeCloseTo(92.4, 1);
+    expect(rocketPrj!.explosionRadius).toBeGreaterThan(0);
+
+    expect(flamePrj).toBeDefined();
+
+    // ホスト側で弾が消滅したらゲスト側からも消えること
+    hostWorld.projectiles.length = 0;
+    const entitiesAfter = buildHostSnapshotEntities(hostWorld);
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(encodeSnapshotPacket(2, entitiesAfter)).entities);
+    expect(guestWorld.projectiles).toHaveLength(0);
+  });
+
+  it('歩行者NPCの位置・役割・生死・削除がバイナリスナップショット経由でゲストへ同期される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+
+    const civ = hostWorld.npcManager.spawnPedestrian('civilian', 85.4, 92.6);
+    civ.vx = 2.0;
+    civ.vy = 0;
+    hostWorld.npcManager.spawnPedestrian('cop', 104.2, 110.8, undefined, 'pistol');
+
+    const pkt1 = encodeSnapshotPacket(1, buildHostSnapshotEntities(hostWorld));
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pkt1).entities);
+
+    expect(guestWorld.npcManager.pedestrians).toHaveLength(2);
+    const gCiv = guestWorld.npcManager.pedestrians.find((p) => p.role === 'civilian');
+    const gCop = guestWorld.npcManager.pedestrians.find((p) => p.role === 'cop');
+    expect(gCiv).toBeDefined();
+    expect(gCiv!.x).toBeCloseTo(85.4, 1);
+    expect(gCiv!.y).toBeCloseTo(92.6, 1);
+    expect(gCiv!.vx).toBeCloseTo(2.0, 1);
+    expect(gCop).toBeDefined();
+    expect(gCop!.weaponId).toBe('pistol');
+
+    // ホスト側で歩行者が削除されたらゲスト側からも削除される
+    hostWorld.npcManager.pedestrians.length = 0;
+    const pkt2 = encodeSnapshotPacket(2, buildHostSnapshotEntities(hostWorld));
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pkt2).entities);
+    expect(guestWorld.npcManager.pedestrians).toHaveLength(0);
+  });
+
+  it('車両のクラクション状態 (honking) がバイナリスナップショット経由でゲストへ同期される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+    const hostVeh = hostWorld.spawnVehicle('sedan', 40, 40, 0);
+    hostVeh.honking = true;
+
+    const pkt1 = encodeSnapshotPacket(1, buildHostSnapshotEntities(hostWorld));
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pkt1).entities);
+
+    const synced = Array.from(guestWorld.vehicles.values()).find((v) => v.numericId === hostVeh.numericId);
+    expect(synced).toBeDefined();
+    expect(synced!.honking).toBe(true);
+
+    hostVeh.honking = false;
+    const pkt2 = encodeSnapshotPacket(2, buildHostSnapshotEntities(hostWorld));
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pkt2).entities);
+    expect(synced!.honking).toBe(false);
   });
 });

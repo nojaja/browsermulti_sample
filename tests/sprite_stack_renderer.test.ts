@@ -196,8 +196,14 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     expect(getPedGroups()[0].userData.isDowned).toBe(true);
     expect(getPedShadows()[0].visible).toBe(false);
 
-    // 数秒(3.5秒)経過後に消滅
-    for (let i = 0; i < 220; i++) world.step(1 / 60);
+    // 10秒経過時点ではまだ死体が残っていること
+    for (let i = 0; i < 600; i++) world.step(1 / 60);
+    expect(world.npcManager.pedestrians.length).toBe(1);
+    renderer.sync(world, 1 / 60);
+    expect(getPedGroups().length).toBe(1);
+
+    // 合計20秒以上経過後に消滅
+    for (let i = 0; i < 660; i++) world.step(1 / 60);
     expect(world.npcManager.pedestrians.length).toBe(0);
 
     renderer.sync(world, 1 / 60);
@@ -205,11 +211,53 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     expect(getPedShadows().length).toBe(0);
   });
 
+  it('倒れたプレイヤーの死体もリスポーン後を含め20秒間フィールドに残り、その後消滅する', () => {
+    const renderer = new SpriteStackRenderer('noon');
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    world.pickups.length = 0;
+    world.npcManager.pedestrians.length = 0;
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const deathX = p1.x;
+    const deathY = p1.y;
+    p1.invulnTimer = 0;
+
+    // プレイヤーが倒される
+    world.damagePlayer(p1.id, 100, null);
+    expect(p1.alive).toBe(false);
+
+    // 4秒経過（リスポーン済みだが死亡地点の死体は残っていること）
+    for (let i = 0; i < 240; i++) world.step(1 / 60);
+    expect(p1.alive).toBe(true);
+    expect(world.playerCorpses.length).toBe(1);
+    expect(world.playerCorpses[0].x).toBeCloseTo(deathX, 1);
+    expect(world.playerCorpses[0].y).toBeCloseTo(deathY, 1);
+
+    // 15秒経過時点でも残っていること
+    for (let i = 0; i < 660; i++) world.step(1 / 60);
+    expect(world.playerCorpses.length).toBe(1);
+    renderer.sync(world, 1 / 60);
+
+    // 合計20秒以上経過後に消滅すること
+    for (let i = 0; i < 360; i++) world.step(1 / 60);
+    expect(world.playerCorpses.length).toBe(0);
+  });
+
   it('倒れたグラフィック（SpriteStackMesh およびフォールバック）は地面と重ならず PED レイヤー以上に配置される', () => {
     const renderer = new SpriteStackRenderer('noon');
     const dummyTex = new THREE.DataTexture(new Uint8Array(16 * 8 * 16 * 4), 16 * 8, 16);
     dummyTex.magFilter = THREE.NearestFilter;
     dummyTex.minFilter = THREE.NearestFilter;
+    const dummyDownedTex = new THREE.DataTexture(new Uint8Array(16 * 4 * 20 * 4), 16 * 4, 20);
+    dummyDownedTex.magFilter = THREE.NearestFilter;
+    dummyDownedTex.minFilter = THREE.NearestFilter;
 
     const assetsAny = renderer.assets as unknown as {
       ready: boolean;
@@ -219,11 +267,15 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     assetsAny.meta = {
       assets: {
         'characters/player_sky': { path: 'assets/characters/player_sky_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+        'characters/player_sky_downed': { path: 'assets/characters/player_sky_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
         'characters/ped_casual': { path: 'assets/characters/ped_casual_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+        'characters/ped_casual_downed': { path: 'assets/characters/ped_casual_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
       },
     };
     assetsAny.textures.set('characters/player_sky', dummyTex);
+    assetsAny.textures.set('characters/player_sky_downed', dummyDownedTex);
     assetsAny.textures.set('characters/ped_casual', dummyTex);
+    assetsAny.textures.set('characters/ped_casual_downed', dummyDownedTex);
     assetsAny.ready = true;
 
     const world = new WorldState({
@@ -254,9 +306,21 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     expect(pedGroups.length).toBe(2);
 
     for (const g of pedGroups) {
+      const stackMesh = g.userData.stackMesh as THREE.Mesh;
+      const downedStackMesh = g.userData.downedStackMesh as THREE.Mesh;
+      expect(stackMesh.visible).toBe(false);
+      expect(downedStackMesh.visible).toBe(true);
+      expect(downedStackMesh.rotation.z).toBe(0);
       const box = new THREE.Box3().setFromObject(g);
       expect(box.min.y).toBeGreaterThanOrEqual(RENDER_LAYERS.PED.yOffset - 1e-5);
     }
+
+    // リスポーン後は通常の立ちメッシュに戻る
+    for (let i = 0; i < 190; i++) world.step(1 / 60);
+    renderer.sync(world, 1 / 60, 'p1');
+    const playerGroup = pedGroups.find((g) => g.userData.baseKey === 'characters/player_sky')!;
+    expect((playerGroup.userData.stackMesh as THREE.Mesh).visible).toBe(true);
+    expect((playerGroup.userData.downedStackMesh as THREE.Mesh).visible).toBe(false);
   });
 
   it('ワールドからデスポーン(削除)された車両のメッシュと影が sync 後にシーンから削除される', () => {

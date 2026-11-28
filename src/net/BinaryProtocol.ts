@@ -3,7 +3,7 @@ import { ExplosionClass } from '../game/constants';
 
 export interface SnapshotEntity {
   numericId: number;
-  kind: number; // 0: player, 1: vehicle, 2: projectile
+  kind: number; // 0: player, 1 (10..): vehicle, 2: projectile, 3: pedestrian
   x: number;
   y: number;
   z: number;

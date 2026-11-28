@@ -41,6 +41,9 @@ export const EXPLOSION_SPECS: Record<ExplosionClass, ExplosionClassSpec> = {
   },
 };
 
+export const MAX_PARKED_CARS = 48;
+export const PLAYER_VISIBILITY_RADIUS = 28;
+
 export const PLAYER_CONFIG = {
   maxHp: 100,
   maxArmor: 100,
@@ -265,6 +268,7 @@ export interface VehicleSpec {
   colorHex: number;
   widthMeters: number;
   lengthMeters: number;
+  heightMeters: number;
   specialAction: 'none' | 'siren' | 'siren_heal' | 'water_cannon' | 'armored' | 'rail' | 'cannon' | 'turret';
   isLawEnforcement?: boolean;
 }
@@ -286,6 +290,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x38bdf8,
     widthMeters: 1.8,
     lengthMeters: 3.6,
+    heightMeters: 1.5,
     specialAction: 'none',
   },
   sedan: {
@@ -304,6 +309,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0xfacc15,
     widthMeters: 1.9,
     lengthMeters: 4.3,
+    heightMeters: 1.7,
     specialAction: 'none',
   },
   sports: {
@@ -322,6 +328,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0xef4444,
     widthMeters: 1.9,
     lengthMeters: 4.2,
+    heightMeters: 1.45,
     specialAction: 'none',
   },
   truck: {
@@ -340,6 +347,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0xe2e8f0,
     widthMeters: 2.3,
     lengthMeters: 5.4,
+    heightMeters: 2.35,
     specialAction: 'none',
   },
   police: {
@@ -358,6 +366,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x1e293b,
     widthMeters: 1.9,
     lengthMeters: 4.4,
+    heightMeters: 1.85,
     specialAction: 'siren',
     isLawEnforcement: true,
   },
@@ -377,6 +386,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0xf8fafc,
     widthMeters: 2.1,
     lengthMeters: 4.8,
+    heightMeters: 2.0,
     specialAction: 'siren_heal',
   },
   firetruck: {
@@ -395,6 +405,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0xdc2626,
     widthMeters: 2.3,
     lengthMeters: 5.8,
+    heightMeters: 2.2,
     specialAction: 'water_cannon',
   },
   swat: {
@@ -414,6 +425,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x334155,
     widthMeters: 2.4,
     lengthMeters: 5.6,
+    heightMeters: 2.55,
     specialAction: 'armored',
     isLawEnforcement: true,
   },
@@ -433,6 +445,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x84cc16,
     widthMeters: 2.9,
     lengthMeters: 12.0,
+    heightMeters: 2.6,
     specialAction: 'rail',
   },
   bus: {
@@ -451,6 +464,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x22c55e,
     widthMeters: 2.4,
     lengthMeters: 7.2,
+    heightMeters: 2.9,
     specialAction: 'none',
   },
   taxi: {
@@ -469,6 +483,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0xfacc15,
     widthMeters: 1.9,
     lengthMeters: 4.3,
+    heightMeters: 1.75,
     specialAction: 'none',
   },
   tv_van: {
@@ -487,6 +502,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x94a3b8,
     widthMeters: 2.2,
     lengthMeters: 5.0,
+    heightMeters: 2.0,
     specialAction: 'none',
   },
   agent_car: {
@@ -506,6 +522,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x0f172a,
     widthMeters: 1.95,
     lengthMeters: 4.5,
+    heightMeters: 1.65,
     specialAction: 'siren',
     isLawEnforcement: true,
   },
@@ -525,6 +542,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x3f6212,
     widthMeters: 2.8,
     lengthMeters: 6.2,
+    heightMeters: 2.45,
     specialAction: 'cannon',
     isLawEnforcement: true,
   },
@@ -544,6 +562,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x4d7c0f,
     widthMeters: 2.5,
     lengthMeters: 5.8,
+    heightMeters: 2.3,
     specialAction: 'armored',
     isLawEnforcement: true,
   },
@@ -563,6 +582,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x65a30d,
     widthMeters: 2.1,
     lengthMeters: 4.6,
+    heightMeters: 2.0,
     specialAction: 'armored',
     isLawEnforcement: true,
   },
@@ -582,6 +602,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x365314,
     widthMeters: 2.1,
     lengthMeters: 4.7,
+    heightMeters: 2.1,
     specialAction: 'turret',
     isLawEnforcement: true,
   },
@@ -601,6 +622,7 @@ export const VEHICLES: Record<VehicleCategory, VehicleSpec> = {
     colorHex: 0x9333ea,
     widthMeters: 1.95,
     lengthMeters: 4.4,
+    heightMeters: 1.65,
     specialAction: 'none',
   },
 };

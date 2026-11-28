@@ -136,4 +136,59 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     expect(tank.aiDriver?.threatSearch).toBe('line_of_sight');
     expect(tank.aiDriver?.threatReaction).toBe('attack');
   });
+
+  it('歩行者NPCは歩道上を自律歩行し、遠方へ離れるとデスポーンする', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+
+    // 歩道タイルを探して歩行者をスポーン
+    const map = world.map;
+    let swX = 0;
+    let swY = 0;
+    for (let ty = 3; ty < map.height - 3; ty++) {
+      for (let tx = 3; tx < map.width - 3; tx++) {
+        if (map.tiles[ty * map.width + tx] === 0 /* TileType.SIDEWALK */) {
+          swX = (tx + 0.5) * map.tileSize;
+          swY = (ty + 0.5) * map.tileSize;
+          break;
+        }
+      }
+      if (swX > 0) break;
+    }
+
+    p1.x = swX;
+    p1.y = swY;
+    const ped = world.npcManager.spawnPedestrian('civilian', swX + 1.0, swY);
+    const startX = ped.x;
+    const startY = ped.y;
+
+    for (let i = 0; i < 30; i++) world.step(1 / 60);
+
+    // 歩行して座標が変化し、速度ベクトルが設定されている
+    const movedDist = Math.hypot(ped.x - startX, ped.y - startY);
+    expect(movedDist).toBeGreaterThan(0.2);
+    expect(Math.hypot(ped.vx, ped.vy)).toBeGreaterThan(0.5);
+
+    // プレイヤーから十分遠方 (>= 85m) に離れるとデスポーンする
+    ped.x = p1.x + 120;
+    ped.y = p1.y;
+    world.step(1 / 60);
+    expect(world.npcManager.pedestrians.some((p) => p.id === ped.id)).toBe(false);
+  });
+
+  it('歩道上のカーシーフは近くの車両を発見すると強奪状態(steal_car)へ遷移する', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 30;
+    p1.y = 40;
+    const car = world.npcManager.spawnNpcVehicle('sedan', 40, 40, 0);
+    car.vx = 0;
+    car.vy = 0;
+    const thief = world.npcManager.spawnPedestrian('car_thief', 46, 40);
+    expect(thief.state).toBe('walk');
+
+    world.step(1 / 60);
+    expect(thief.state).toBe('steal_car');
+    expect(thief.targetId).toBe(car.id);
+  });
 });

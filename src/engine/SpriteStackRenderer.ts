@@ -84,6 +84,7 @@ export class SpriteStackRenderer {
   private vehicleShadows = new Map<string, THREE.Mesh>();
   private playerMeshes = new Map<string, THREE.Group>();
   private playerShadows = new Map<string, THREE.Mesh>();
+  private playerCorpseMeshes = new Map<string, THREE.Group>();
   private pedestrianMeshes = new Map<string, THREE.Group>();
   private pedestrianShadows = new Map<string, THREE.Mesh>();
   private xrayMesh: THREE.Mesh;
@@ -207,14 +208,40 @@ export class SpriteStackRenderer {
     stackMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
     g.add(stackMesh);
     g.userData.stackMesh = stackMesh;
+
+    const downedKey = `${baseKey}_downed`;
+    const downedTex = this.assets.getTexture(downedKey);
+    const downedGeo = downedTex
+      ? this.getOrCreateStackGeometry(downedKey, 1.35, 1.68, 0.45, 0)
+      : null;
+    if (downedTex && downedGeo) {
+      const downedMesh = new THREE.Mesh(downedGeo, createSpriteStackMaterial(downedTex));
+      downedMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+      downedMesh.visible = false;
+      g.add(downedMesh);
+      g.userData.downedStackMesh = downedMesh;
+    }
+
     g.userData.usingSpriteStack = true;
     this.applyCharacterDownedPose(g, Boolean(g.userData.isDowned));
   }
 
   private applyCharacterDownedPose(g: THREE.Group, downed: boolean): void {
     g.userData.isDowned = downed;
+    const stackMesh = g.userData.stackMesh as THREE.Mesh | undefined;
+    const downedStackMesh = g.userData.downedStackMesh as THREE.Mesh | undefined;
+    if (stackMesh && downedStackMesh) {
+      stackMesh.visible = !downed;
+      downedStackMesh.visible = downed;
+      stackMesh.rotation.z = 0;
+      stackMesh.position.y = 0;
+      downedStackMesh.rotation.z = 0;
+      downedStackMesh.position.y = 0;
+      return;
+    }
+
     const visual =
-      (g.userData.stackMesh as THREE.Object3D | undefined) ??
+      (stackMesh as THREE.Object3D | undefined) ??
       (g.userData.bodyGroup as THREE.Object3D | undefined);
     if (!visual) return;
     if (downed) {
@@ -233,6 +260,7 @@ export class SpriteStackRenderer {
     weaponId: string,
     elapsedSec: number
   ): void {
+    if (mesh.userData.isDowned) return;
     const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
     const baseKey = mesh.userData.baseKey as string | undefined;
     if (!stackMesh || !baseKey || !this.assets.ready) return;
@@ -712,6 +740,35 @@ export class SpriteStackRenderer {
       }
     }
 
+    // 2.2 倒れたプレイヤー死体同期（リスポーン後も死亡地点に20秒間残存）
+    const activeCorpseIds = new Set<string>();
+    for (const corpse of world.playerCorpses) {
+      const owner = world.players.get(corpse.playerId);
+      // オーナーがリスポーン待機中の間は playerMeshes 側で倒れた姿を描画するため重複表示しない
+      if (owner && !owner.alive && owner.respawnTimer > 0) continue;
+      activeCorpseIds.add(corpse.id);
+      let cMesh = this.playerCorpseMeshes.get(corpse.id);
+      if (!cMesh) {
+        const col = PLAYER_COLORS[corpse.colorIndex % PLAYER_COLORS.length];
+        cMesh = this.createCharacterMesh(col, 'player_base', false);
+        cMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+        this.playerCorpseMeshes.set(corpse.id, cMesh);
+        this.group.add(cMesh);
+      }
+      this.upgradeCharacterToSpriteStack(cMesh);
+      cMesh.visible = true;
+      cMesh.position.set(corpse.x, RENDER_LAYERS.PED.yOffset, corpse.y);
+      cMesh.rotation.y = -corpse.angle;
+      this.applyCharacterDownedPose(cMesh, true);
+      this.updateCharacterTexture(cMesh, 0, 'fist', world.elapsedSec);
+    }
+    for (const [cid, cMesh] of this.playerCorpseMeshes.entries()) {
+      if (!activeCorpseIds.has(cid)) {
+        this.group.remove(cMesh);
+        this.playerCorpseMeshes.delete(cid);
+      }
+    }
+
     // 2.5 NPC歩行者・接地影同期
     const activePedIds = new Set<string>();
     for (const ped of world.npcManager.pedestrians) {
@@ -779,11 +836,18 @@ export class SpriteStackRenderer {
       this.projectileGroup.remove(this.projectileGroup.children[0]);
     }
     for (const prj of world.projectiles) {
+      const color =
+        prj.weaponId === 'electro_gun'
+          ? 0x38bdf8
+          : prj.weaponId === 'flamethrower' || prj.explosionRadius > 0
+            ? 0xf97316
+            : 0xfef08a;
+      const radius = prj.explosionRadius > 0 ? 0.35 : prj.weaponId === 'flamethrower' ? 0.24 : 0.16;
       const m = new THREE.Mesh(
-        new THREE.SphereGeometry(prj.explosionRadius > 0 ? 0.35 : 0.16, 6, 6),
-        new THREE.MeshBasicMaterial({ color: prj.explosionRadius > 0 ? 0xf97316 : 0xfef08a })
+        new THREE.SphereGeometry(radius, 6, 6),
+        new THREE.MeshBasicMaterial({ color })
       );
-      m.position.set(prj.x, 0.9, prj.y);
+      m.position.set(prj.x, prj.z ?? 0.9, prj.y);
       this.projectileGroup.add(m);
     }
 
@@ -828,6 +892,7 @@ export class SpriteStackRenderer {
 
     // 6.5 銃撃マズルフラッシュ・血しぶき・血溜まり・放水・電撃アーク
     for (const shot of world.recentShots) {
+      if (shot.weaponId === 'fist') continue;
       const shooter = world.players.get(shot.playerId);
       const angle = shooter ? shooter.angle : 0;
       this.vfxPool.spawnMuzzleFlash(shot.x, shot.y, angle, Boolean(shot.isSilenced));

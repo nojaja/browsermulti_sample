@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import QRCode from 'qrcode';
-import { MAPS, MapId } from '../game/constants';
+import { MAPS, MapId, PLAYER_COLORS } from '../game/constants';
 import { GameMode, MatchConfig } from '../game/rules/GameRules';
 import { WorldState } from '../game/WorldState';
 import { ControlPreset, InputAction, InputManager, PlayerInputState } from '../input/InputManager';
@@ -8,7 +8,7 @@ import { TouchOverlay } from '../input/TouchOverlay';
 import { CameraController } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
-import { AudioEngine } from '../engine/AudioEngine';
+import { AudioEngine, computeSpatialAttenuationAndPan, getHornSoundProfile } from '../engine/AudioEngine';
 import { getTimeOfDayPalette, TimeOfDay } from '../engine/LightingShadowSystem';
 import { TileType } from '../map/MapData';
 import { StorageService, MobileControlMode } from './StorageService';
@@ -29,6 +29,7 @@ import { NotificationStack } from '../ui/NotificationStack';
 import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { buildResultBoardData } from '../ui/ResultBoard';
+import { LobbyChatMessage, LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import { ScorePopupCategory } from '../game/WorldState';
 import manifestCsvRaw from '../../assets/assets_manifest.csv?raw';
 import {
@@ -52,12 +53,15 @@ import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
   applyRadarPositions,
+  applyWorldSyncPayload,
   buildHostSnapshotEntities,
   buildMatchEndPayload,
+  buildWorldSyncPayload,
   getPlayerColorHex,
   MatchEndPayload,
   MatchPlayerInfo,
   SnapshotInterpolator,
+  WorldSyncPayload,
 } from '../net/PeerSync';
 
 /**
@@ -104,6 +108,8 @@ export class GameApp {
 
   private hudLayer: HTMLDivElement | null = null;
   private overlayLayer: HTMLDivElement | null = null;
+  private lobbyPanel: LobbyRoomPanel | null = null;
+  private onGuestLobbyConnected: (() => void) | null = null;
 
   constructor(private container: HTMLElement) {
     this.bindGlobalInputs();
@@ -232,7 +238,11 @@ export class GameApp {
       <div style="max-height:280px;overflow-y:auto;margin-bottom:14px">${listHtml}</div>
       <button id="btn-back" class="btn btn-primary" style="width:100%">← 戻る</button>
     `);
-    ov.querySelector('#btn-back')!.addEventListener('click', () => this.showTitleScreen());
+    ov.querySelector('#btn-back')!.addEventListener('click', () => {
+      this.lobbyPanel = null;
+      this.onGuestLobbyConnected = null;
+      this.showTitleScreen();
+    });
   }
 
   private showLobbyScreen(isMultiplayerHost: boolean): void {
@@ -288,7 +298,8 @@ export class GameApp {
       </div>
       ${
         isMultiplayerHost
-          ? `<div id="invite-area" style="margin-bottom:12px">
+          ? `<div id="host-lobby-panel"></div>
+             <div id="invite-area" style="margin-bottom:12px">
                <button id="btn-gen-invite" class="btn" style="width:100%">🔑 ゲスト招待コード / QR を生成</button>
                <div id="invite-output"></div>
              </div>`
@@ -301,8 +312,59 @@ export class GameApp {
     `);
 
     if (isMultiplayerHost) {
+      const lobbyPanelEl = ov.querySelector('#host-lobby-panel') as HTMLDivElement;
+      const lobbyPanel = new LobbyRoomPanel();
+      this.lobbyPanel = lobbyPanel;
+
+      const buildParticipants = (): LobbyParticipant[] => {
+        const list: LobbyParticipant[] = [
+          { id: 'p1', name: profile.name, colorIndex: profile.colorIndex, role: 'host' },
+        ];
+        for (const hs of this.hostSessions) {
+          if (hs.session.eventChannel.readyState === 'open') {
+            list.push({
+              id: hs.peerId,
+              name: hs.guestName ?? `Guest-${hs.peerId}`,
+              colorIndex: hs.guestColorIndex ?? 1,
+              role: 'guest',
+            });
+          }
+        }
+        return list;
+      };
+
+      const syncParticipants = () => {
+        const participants = buildParticipants();
+        lobbyPanel.setParticipants(participants);
+        for (const hs of this.hostSessions) {
+          if (hs.session.eventChannel.readyState === 'open') {
+            hs.session.eventChannel.send(JSON.stringify({ type: 'lobby_players', players: participants }));
+          }
+        }
+      };
+
+      const broadcastLobbyChat = (chatMsg: LobbyChatMessage) => {
+        lobbyPanel.addChatMessage(chatMsg);
+        for (const hs of this.hostSessions) {
+          if (hs.session.eventChannel.readyState === 'open') {
+            hs.session.eventChannel.send(JSON.stringify({ type: 'lobby_chat', ...chatMsg }));
+          }
+        }
+      };
+
+      lobbyPanel.mount(lobbyPanelEl, (text) => {
+        const hostColor = PLAYER_COLORS[profile.colorIndex % PLAYER_COLORS.length];
+        broadcastLobbyChat({
+          senderId: 'p1',
+          senderName: profile.name,
+          colorHex: hostColor,
+          text,
+        });
+      });
+      syncParticipants();
+
       const out = ov.querySelector('#invite-output') as HTMLDivElement;
-      out.style.maxHeight = '280px';
+      out.style.maxHeight = '240px';
       out.style.overflowY = 'auto';
 
       ov.querySelector('#btn-gen-invite')!.addEventListener('click', async () => {
@@ -324,6 +386,12 @@ export class GameApp {
           guestName?: string;
           guestColorIndex?: number;
         } = { peerId, session };
+        session.eventChannel.onopen = () => {
+          syncParticipants();
+        };
+        session.eventChannel.onclose = () => {
+          syncParticipants();
+        };
         session.eventChannel.onmessage = (ev) => {
           try {
             const msg = JSON.parse(ev.data as string);
@@ -334,6 +402,15 @@ export class GameApp {
               if (typeof msg.colorIndex === 'number') {
                 hostSession.guestColorIndex = msg.colorIndex;
               }
+              syncParticipants();
+            } else if (msg.type === 'lobby_chat' && typeof msg.text === 'string' && msg.text.trim()) {
+              const gColorIdx = hostSession.guestColorIndex ?? 1;
+              broadcastLobbyChat({
+                senderId: hostSession.peerId,
+                senderName: hostSession.guestName ?? `Guest-${hostSession.peerId}`,
+                colorHex: PLAYER_COLORS[gColorIdx % PLAYER_COLORS.length],
+                text: msg.text.trim(),
+              });
             }
           } catch {
             // ignore invalid event payload
@@ -395,7 +472,11 @@ export class GameApp {
       );
     });
 
-    ov.querySelector('#btn-back')!.addEventListener('click', () => this.showTitleScreen());
+    ov.querySelector('#btn-back')!.addEventListener('click', () => {
+      this.lobbyPanel = null;
+      this.onGuestLobbyConnected = null;
+      this.showTitleScreen();
+    });
   }
 
   private showGuestJoinScreen(prefillOffer: string): void {
@@ -407,8 +488,22 @@ export class GameApp {
       </div>
       <button id="btn-make-answer" class="btn btn-primary" style="width:100%;margin-bottom:10px">Answer コードを生成</button>
       <div id="answer-out"></div>
+      <div id="guest-lobby-panel" style="display:none;margin-top:10px"></div>
       <button id="btn-back" class="btn" style="width:100%;margin-top:8px">← 戻る</button>
     `);
+
+    const guestPanelEl = ov.querySelector('#guest-lobby-panel') as HTMLDivElement;
+    const lobbyPanel = new LobbyRoomPanel();
+    this.lobbyPanel = lobbyPanel;
+    lobbyPanel.mount(guestPanelEl, (text) => {
+      if (this.guestEventChannel?.readyState === 'open') {
+        this.guestEventChannel.send(JSON.stringify({ type: 'lobby_chat', text }));
+      }
+    });
+    this.onGuestLobbyConnected = () => {
+      guestPanelEl.style.display = 'block';
+      lobbyPanel.addSystemMessage('ホストとの接続に成功しました！ロビーチャットが利用できます。');
+    };
 
     ov.querySelector('#btn-make-answer')!.addEventListener('click', async () => {
       let raw = (ov.querySelector('#inp-offer') as HTMLTextAreaElement).value.trim();
@@ -437,7 +532,11 @@ export class GameApp {
       });
     });
 
-    ov.querySelector('#btn-back')!.addEventListener('click', () => this.showTitleScreen());
+    ov.querySelector('#btn-back')!.addEventListener('click', () => {
+      this.lobbyPanel = null;
+      this.onGuestLobbyConnected = null;
+      this.showTitleScreen();
+    });
   }
 
   private async copyWithFeedback(
@@ -531,7 +630,8 @@ export class GameApp {
 
   private setupGuestReceivers(): void {
     if (!this.guestEventChannel || !this.guestStateChannel) return;
-    const sendGuestProfile = () => {
+    let connectedNotified = false;
+    const onChannelOpen = () => {
       if (this.guestEventChannel?.readyState !== 'open') return;
       const profile = this.storage.loadProfile();
       this.guestEventChannel.send(
@@ -541,15 +641,29 @@ export class GameApp {
           colorIndex: profile.colorIndex,
         })
       );
+      if (!connectedNotified) {
+        connectedNotified = true;
+        this.onGuestLobbyConnected?.();
+      }
     };
     if (this.guestEventChannel.readyState === 'open') {
-      sendGuestProfile();
+      onChannelOpen();
     } else {
-      this.guestEventChannel.addEventListener('open', sendGuestProfile, { once: true });
+      this.guestEventChannel.addEventListener('open', onChannelOpen, { once: true });
     }
     this.guestEventChannel.onmessage = (ev) => {
       const msg = JSON.parse(ev.data as string);
-      if (msg.type === 'match_start') {
+      if (msg.type === 'lobby_players' && Array.isArray(msg.players)) {
+        this.lobbyPanel?.setParticipants(msg.players as LobbyParticipant[]);
+      } else if (msg.type === 'lobby_chat') {
+        this.lobbyPanel?.addChatMessage({
+          senderId: String(msg.senderId ?? ''),
+          senderName: String(msg.senderName ?? 'Player'),
+          colorHex: String(msg.colorHex ?? '#38bdf8'),
+          text: String(msg.text ?? ''),
+          isSystem: Boolean(msg.isSystem),
+        });
+      } else if (msg.type === 'match_start') {
         this.startMatchAsGuest(
           msg.config as MatchConfig,
           msg.peerId as string,
@@ -559,6 +673,8 @@ export class GameApp {
       } else if (msg.type === 'match_end' && this.world && msg.payload) {
         applyMatchEndPayload(this.world, msg.payload as MatchEndPayload);
         this.showResultScreen();
+      } else if (msg.type === 'world_sync' && this.world && msg.payload) {
+        applyWorldSyncPayload(this.world, msg.payload as WorldSyncPayload);
       } else if (msg.type === 'SCORE_POPUP') {
         this.floatingPool.spawn(
           Number(msg.x ?? 0),
@@ -603,6 +719,8 @@ export class GameApp {
     guestCount: number,
     players?: MatchPlayerInfo[]
   ): void {
+    this.lobbyPanel = null;
+    this.onGuestLobbyConnected = null;
     this.audio.stopMenuBgm();
     this.clearOverlay();
     this.paused = false;
@@ -628,6 +746,8 @@ export class GameApp {
   }
 
   private startMatchAsHost(config: MatchConfig, botCount: number): void {
+    this.lobbyPanel = null;
+    this.onGuestLobbyConnected = null;
     this.audio.stopMenuBgm();
     this.clearOverlay();
     this.paused = false;
@@ -867,6 +987,19 @@ export class GameApp {
           if (!this.isGuest && tickCounter % 3 === 0 && this.hostSessions.length > 0) {
             this.broadcastSnapshots(tickCounter);
           }
+          // ホスト: 10Hz またはピックアップ発生時に武器・装備・HP・ピックアップ状態を同期
+          if (
+            !this.isGuest &&
+            this.hostSessions.length > 0 &&
+            (tickCounter % 6 === 0 || this.world.recentPickups.length > 0)
+          ) {
+            const syncPayload = buildWorldSyncPayload(this.world);
+            for (const hs of this.hostSessions) {
+              if (hs.session.eventChannel.readyState === 'open') {
+                hs.session.eventChannel.send(JSON.stringify({ type: 'world_sync', payload: syncPayload }));
+              }
+            }
+          }
           // ホスト: 低頻度 (5Hz) で全プレイヤーの粗い座標を配信（AOI 外の方向矢印用）
           if (!this.isGuest && tickCounter % 12 === 0 && this.hostSessions.length > 0) {
             const coords = Array.from(this.world.players.values()).map((pl) => ({ x: pl.x, y: pl.y }));
@@ -919,15 +1052,27 @@ export class GameApp {
         const speed = veh ? Math.hypot(veh.vx, veh.vy) : Math.hypot(local.vx, local.vy);
         this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category);
 
-        // 空間音響（都市環境音・近接サイレン・山手線電車）
+        // 空間音響（都市環境音・近接サイレン・クラクション・山手線電車）
         let sirenType: 'none' | 'police' | 'ambulance' = 'none';
         let sirenDist = Infinity;
+        let hornActive = false;
+        let hornProfile: 'car' | 'truck' = 'car';
+        let hornDist = Infinity;
+        let hornPan = 0;
         for (const v of this.world.vehicles.values()) {
-          if (!v.sirenActive || v.exploded) continue;
-          const d = Math.hypot(v.x - local.x, v.y - local.y);
-          if (d < sirenDist) {
+          if (v.exploded) continue;
+          const dx = v.x - local.x;
+          const dy = v.y - local.y;
+          const d = Math.hypot(dx, dy);
+          if (v.sirenActive && d < sirenDist) {
             sirenDist = d;
             sirenType = v.category === 'ambulance' ? 'ambulance' : 'police';
+          }
+          if (v.honking && d < hornDist) {
+            hornActive = true;
+            hornDist = d;
+            hornProfile = getHornSoundProfile(v.category);
+            hornPan = computeSpatialAttenuationAndPan(dx, dy, 55).pan;
           }
         }
         const trainDist = this.world.train.active
@@ -938,6 +1083,10 @@ export class GameApp {
           inVehicle: Boolean(veh),
           sirenType,
           sirenDistance: sirenDist,
+          hornActive,
+          hornProfile,
+          hornDistance: hornDist,
+          hornPan,
           trainActive: this.world.train.active,
           trainSpeed: this.world.train.speed ?? 0,
           trainDistance: trainDist,

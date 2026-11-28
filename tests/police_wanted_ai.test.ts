@@ -75,13 +75,13 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
     expect(p1.wantedLevel).toBe(1);
 
     // パトカーを至近距離に配置して視認状態にする
-    const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 8, p1.y, Math.PI, 'police');
+    const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 10, p1.y, Math.PI, 'police');
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
 
     // 16秒間近くで視認させ続けても Lv.1 のまま
     for (let i = 0; i < 16 * 60; i++) {
-      copCar.x = p1.x + 8;
+      copCar.x = p1.x + 10;
       copCar.y = p1.y;
       world.step(1 / 60);
     }
@@ -102,6 +102,20 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   it('Lv.2 以降は視界から離れても自然解除されず、警察賄賂アイテムで解除される', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
+    // 一般車両に轢かれないよう歩道タイル上に配置
+    const map = world.map;
+    for (let ty = 2; ty < map.height - 2; ty++) {
+      let found = false;
+      for (let tx = 2; tx < map.width - 2; tx++) {
+        if (map.tiles[ty * map.width + tx] === TileType.SIDEWALK) {
+          p1.x = (tx + 0.5) * map.tileSize;
+          p1.y = (ty + 0.5) * map.tileSize;
+          found = true;
+          break;
+        }
+      }
+      if (found) break;
+    }
     world.addCrimeScore(p1.id, 350); // Lv.2
     expect(p1.wantedLevel).toBe(2);
 
@@ -263,10 +277,15 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
 
-    for (let i = 0; i < 120; i++) world.step(1 / 60);
+    let sawCopDeployed = false;
+    for (let i = 0; i < 120; i++) {
+      world.step(1 / 60);
+      if (world.npcManager.pedestrians.some((ped) => ped.role === 'cop')) {
+        sawCopDeployed = true;
+      }
+    }
 
-    const cops = world.npcManager.pedestrians.filter((ped) => ped.role === 'cop');
-    expect(cops.length).toBeGreaterThanOrEqual(1);
+    expect(sawCopDeployed).toBe(true);
     // 逮捕 (BUSTED) が成立し、プレイヤーはリスポーン待機・手配度解除される
     expect(p1.alive).toBe(false);
     expect(p1.wantedLevel).toBe(0);
@@ -321,5 +340,70 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     world.step(1 / 60);
     const speedLv3 = Math.abs(copLv1.x - prevX3) * 60;
     expect(speedLv3).toBeGreaterThanOrEqual(PLAYER_CONFIG.sprintSpeed - 0.6);
+  });
+
+  it('警察はプレイヤーを逮捕した後、近くに乗ってきたパトカーがあれば再び乗り込んで通常道路走行へ復帰する', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 40;
+    p1.y = 40;
+    world.addCrimeScore(p1.id, 150); // Lv.1
+
+    const copCar = world.npcManager.spawnNpcVehicle('police', 44, 40, Math.PI, 'police');
+    copCar.isPoliceNpc = true;
+    copCar.policeTargetId = p1.id;
+    copCar.sirenActive = true;
+
+    // 警官降車 -> プレイヤー逮捕 (BUSTED) まで進める
+    for (let i = 0; i < 120; i++) {
+      world.step(1 / 60);
+      if (!p1.alive) break;
+    }
+    expect(p1.alive).toBe(false);
+    expect(p1.wantedLevel).toBe(0);
+
+    // 逮捕後、警官が乗ってきたパトカーに戻って乗り込み、パトカーが通常巡回 (patrol) で走行すること
+    for (let i = 0; i < 180; i++) world.step(1 / 60);
+    const remainingCops = world.npcManager.pedestrians.filter(
+      (ped) => ped.role === 'cop' && ped.sourceVehicleId === copCar.id
+    );
+    expect(remainingCops.length).toBe(0);
+    expect(world.vehicles.has(copCar.id)).toBe(true);
+    expect(copCar.aiDriver?.state).toBe('patrol');
+    expect(copCar.sirenActive).toBe(false);
+    expect(Math.hypot(copCar.vx, copCar.vy)).toBeGreaterThan(1.0);
+  });
+
+  it('警察車両および警官NPCは、全プレイヤーから140m以上離れて誰からも見えない状態になるとデスポーンする', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const p2 = world.addPlayer('p2', 'Bob', false);
+    p1.x = 40;
+    p1.y = 40;
+    p2.x = 155;
+    p2.y = 40;
+
+    const copCar = world.npcManager.spawnNpcVehicle('police', 155, 40, 0, 'police');
+    copCar.isPoliceNpc = true;
+    const copPed = world.npcManager.spawnPedestrian('cop', 155, 42, undefined, 'pistol');
+
+    // p1 からは 115m 離れているが、p2 から見えている間はデスポーンしない
+    world.step(1 / 60);
+    expect(world.vehicles.has(copCar.id)).toBe(true);
+    expect(world.npcManager.pedestrians.includes(copPed)).toBe(true);
+
+    // p2 も 115m 離れた位置へ移動しても、140m 未満のためまだデスポーンしない
+    p2.x = 40;
+    p2.y = 40;
+    world.step(1 / 60);
+    expect(world.vehicles.has(copCar.id)).toBe(true);
+    expect(world.npcManager.pedestrians.includes(copPed)).toBe(true);
+
+    // 全プレイヤーから 140m 以上離れ視界外となるとデスポーンする
+    p1.x = 10;
+    p2.x = 10;
+    world.step(1 / 60);
+    expect(world.vehicles.has(copCar.id)).toBe(false);
+    expect(world.npcManager.pedestrians.includes(copPed)).toBe(false);
   });
 });

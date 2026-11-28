@@ -52,6 +52,15 @@ assets/characters/player_orange_slices.png,character,Self-made (SpriteCook 4-vie
 assets/characters/ped_suit_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
 assets/characters/ped_casual_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
 assets/characters/police_officer_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
+assets/characters/player_sky_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_rose_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_green_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_yellow_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_purple_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_orange_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/ped_suit_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/ped_casual_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/police_officer_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
 assets/characters/walk_0_slices.png,character,Self-made (Part Stack Leg),-,Project Team,Original,false,true,4 slices 16x16px
 assets/characters/walk_1_slices.png,character,Self-made (Part Stack Leg),-,Project Team,Original,false,true,4 slices 16x16px
 assets/characters/walk_2_slices.png,character,Self-made (Part Stack Leg),-,Project Team,Original,false,true,4 slices 16x16px
@@ -84,6 +93,8 @@ assets/sfx/engine_truck.wav,se,Self-made (Procedural Engine Synth),-,Project Tea
 assets/sfx/engine_emergency.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Emergency vehicle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/siren_police_jp.wav,se,Self-made (JP Police Siren Synth),-,Project Team,Original,false,true,Japanese police car wail siren loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/siren_ambulance_jp.wav,se,Self-made (JP Ambulance Siren Synth),-,Project Team,Original,false,true,Japanese ambulance hi-lo siren loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/horn_car.wav,se,Self-made (Vehicle Horn Synth),-,Project Team,Original,false,true,Standard dual-tone car horn loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/horn_truck.wav,se,Self-made (Heavy Air Horn Synth),-,Project Team,Original,false,true,Heavy truck/bus dual-tone air horn loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/train_loop.wav,se,Self-made (Yamanote Train Synth),-,Project Team,Original,false,true,Railway joint clack and motor loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/city_ambience.wav,se,Self-made (Urban Ambience Synth),-,Project Team,Original,false,true,Tokyo urban traffic ambience loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/shot_pistol.wav,se,Self-made (Procedural Weapon SFX),-,Project Team,Original,false,true,Pistol shot (Normalized -12 LUFS, 22050Hz Mono WAV)

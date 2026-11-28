@@ -1,7 +1,42 @@
-import { WorldState, VehicleEntity } from '../game/WorldState';
-import { PLAYER_COLORS, VehicleCategory } from '../game/constants';
+import { WorldState, VehicleEntity, ProjectileEntity } from '../game/WorldState';
+import { PLAYER_COLORS, VehicleCategory, WEAPONS, WeaponId } from '../game/constants';
+import type { NpcPedestrian, NpcPedRole } from '../game/npc/NpcTypes';
 import { SnapshotEntity } from './BinaryProtocol';
 import type { TireCoatCode } from '../engine/SkidMarkSystem';
+
+const PED_ROLES: NpcPedRole[] = [
+  'civilian',
+  'mugger',
+  'elvis',
+  'car_thief',
+  'paramedic',
+  'firefighter',
+  'cop',
+  'swat_trooper',
+  'agent',
+  'soldier',
+  'gang_member',
+];
+
+function getPedNumericId(ped: NpcPedestrian): number {
+  if (typeof ped.numericId === 'number') return ped.numericId;
+  const m = /(\d+)$/.exec(ped.id);
+  return m ? 30000 + (Number(m[1]) % 29000) : 30000;
+}
+
+const WEAPON_IDS: WeaponId[] = [
+  'fist',
+  'pistol',
+  'dual_pistol',
+  'smg',
+  'silenced_smg',
+  'shotgun',
+  'flamethrower',
+  'rocket',
+  'grenade',
+  'molotov',
+  'electro_gun',
+];
 
 const VEHICLE_CATEGORIES: VehicleCategory[] = [
   'compact',
@@ -37,6 +72,11 @@ function getVehicleNumericId(v: VehicleEntity): number {
   if (typeof v.numericId === 'number') return v.numericId;
   const m = /(\d+)$/.exec(v.id);
   return m ? 1000 + Number(m[1]) : 1000;
+}
+
+function getProjectileNumericId(prj: ProjectileEntity): number {
+  const m = /(\d+)$/.exec(prj.id);
+  return m ? 20000 + (Number(m[1]) % 40000) : 20000;
 }
 
 /**
@@ -78,7 +118,44 @@ export function buildHostSnapshotEntities(world: WorldState): SnapshotEntity[] {
         (v.exploded ? 0 : 1) |
         (v.sirenActive ? 2 : 0) |
         (v.skidding ? 4 : 0) |
-        ((v.tireCoat & 3) << 3),
+        ((v.tireCoat & 3) << 3) |
+        (v.honking ? 32 : 0),
+    });
+  }
+
+  for (const prj of world.projectiles) {
+    const weaponIdx = Math.max(0, WEAPON_IDS.indexOf(prj.weaponId));
+    list.push({
+      numericId: getProjectileNumericId(prj),
+      kind: 2,
+      x: prj.x,
+      y: prj.y,
+      z: prj.z ?? 0.9,
+      angle: Math.atan2(prj.vy, prj.vx),
+      vx: prj.vx,
+      vy: prj.vy,
+      flags: weaponIdx & 0x0f,
+    });
+  }
+
+  for (const ped of world.npcManager.pedestrians) {
+    if (!ped.alive && !(ped.state === 'dead' && ped.timer > 0)) continue;
+    const roleIdx = Math.max(0, PED_ROLES.indexOf(ped.role));
+    const hasGun = ped.weaponId !== 'fist' ? 1 : 0;
+    list.push({
+      numericId: getPedNumericId(ped),
+      kind: 3,
+      x: ped.x,
+      y: ped.y,
+      z: 0,
+      angle: ped.angle,
+      vx: ped.vx,
+      vy: ped.vy,
+      flags:
+        (ped.alive ? 1 : 0) |
+        ((ped.downed || ped.state === 'dead') ? 2 : 0) |
+        ((roleIdx & 0x0f) << 2) |
+        (hasGun << 6),
     });
   }
   return list;
@@ -132,6 +209,7 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
       v.sirenActive = (e.flags & 2) !== 0;
       v.skidding = (e.flags & 4) !== 0;
       v.tireCoat = ((e.flags >> 3) & 3) as TireCoatCode;
+      v.honking = (e.flags & 32) !== 0;
     }
   }
 
@@ -170,6 +248,221 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
           p.vehicleId = bestDist < 6 ? bestId : p.vehicleId;
         }
       }
+    }
+  }
+
+  // プロジェクタイル (kind === 2) を同期
+  world.projectiles.length = 0;
+  for (const e of entities) {
+    if (e.kind === 2) {
+      const weaponId = WEAPON_IDS[e.flags & 0x0f] ?? 'pistol';
+      const spec = WEAPONS[weaponId];
+      world.projectiles.push({
+        id: `prj_${e.numericId - 20000}`,
+        ownerId: 'p1',
+        weaponId,
+        x: e.x,
+        y: e.y,
+        z: e.z,
+        vx: e.vx,
+        vy: e.vy,
+        ttl: 1,
+        damage: spec?.damage ?? 0,
+        explosionRadius: spec?.explosionRadius ?? 0,
+      });
+    }
+  }
+
+  // 歩行者NPC (kind === 3) を同期
+  const pedByNumId = new Map<number, NpcPedestrian>();
+  for (const ped of world.npcManager.pedestrians) {
+    pedByNumId.set(getPedNumericId(ped), ped);
+  }
+  const activePedNumIds = new Set<number>();
+  for (const e of entities) {
+    if (e.kind !== 3) continue;
+    activePedNumIds.add(e.numericId);
+    const role = PED_ROLES[(e.flags >> 2) & 0x0f] ?? 'civilian';
+    const alive = (e.flags & 1) !== 0;
+    const downed = (e.flags & 2) !== 0;
+    const hasGun = (e.flags & 64) !== 0;
+    let ped = pedByNumId.get(e.numericId);
+    if (!ped) {
+      ped = {
+        id: `ped_${e.numericId}`,
+        numericId: e.numericId,
+        role,
+        state: alive ? 'walk' : 'dead',
+        x: e.x,
+        y: e.y,
+        vx: e.vx,
+        vy: e.vy,
+        angle: e.angle,
+        hp: alive ? 60 : 0,
+        maxHp: 60,
+        alive,
+        downed,
+        timer: alive ? 0 : 1,
+        weaponId: hasGun ? 'pistol' : 'fist',
+        fireCooldown: 0,
+      };
+      world.npcManager.pedestrians.push(ped);
+      pedByNumId.set(e.numericId, ped);
+    } else {
+      ped.role = role;
+      ped.x = e.x;
+      ped.y = e.y;
+      ped.vx = e.vx;
+      ped.vy = e.vy;
+      ped.angle = e.angle;
+      ped.alive = alive;
+      ped.downed = downed;
+      ped.state = alive ? (downed ? 'knockdown' : 'walk') : 'dead';
+      ped.timer = alive ? 0 : 1;
+      ped.weaponId = hasGun ? 'pistol' : 'fist';
+    }
+  }
+  for (let i = world.npcManager.pedestrians.length - 1; i >= 0; i--) {
+    const ped = world.npcManager.pedestrians[i];
+    if (!activePedNumIds.has(getPedNumericId(ped))) {
+      world.npcManager.pedestrians.splice(i, 1);
+    }
+  }
+}
+
+export interface SyncedWeaponSlot {
+  id: WeaponId;
+  ammo: number | null;
+}
+
+export interface SyncedPlayerState {
+  id: string;
+  hp: number;
+  armor: number;
+  score: number;
+  kills: number;
+  deaths: number;
+  wantedLevel: number;
+  activeWeaponIndex: number;
+  weapons: SyncedWeaponSlot[];
+  invulnTimer: number;
+  invisTimer: number;
+  electroTimer: number;
+  doubleDamageTimer: number;
+  fastReloadTimer: number;
+}
+
+export interface SyncedVehicleWeapon {
+  id: string;
+  vehicleWeapon: VehicleEntity['vehicleWeapon'];
+  vehicleWeaponAmmo: number;
+}
+
+export interface WorldSyncPayload {
+  players: SyncedPlayerState[];
+  respawningPickupIds: string[];
+  vehicleWeapons: SyncedVehicleWeapon[];
+  combatants: MatchEndCombatant[];
+}
+
+export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
+  const players: SyncedPlayerState[] = Array.from(world.players.values()).map((p) => ({
+    id: p.id,
+    hp: p.hp,
+    armor: p.armor,
+    score: p.score,
+    kills: p.kills,
+    deaths: p.deaths,
+    wantedLevel: p.wantedLevel,
+    activeWeaponIndex: p.activeWeaponIndex,
+    weapons: p.weapons.map((w) => ({
+      id: w.id,
+      ammo: Number.isFinite(w.ammo) ? w.ammo : null,
+    })),
+    invulnTimer: p.invulnTimer,
+    invisTimer: p.invisTimer,
+    electroTimer: p.electroTimer,
+    doubleDamageTimer: p.doubleDamageTimer,
+    fastReloadTimer: p.fastReloadTimer,
+  }));
+
+  const respawningPickupIds = world.pickups
+    .filter((pk) => pk.respawnTimer > 0)
+    .map((pk) => pk.id);
+
+  const vehicleWeapons: SyncedVehicleWeapon[] = Array.from(world.vehicles.values())
+    .filter((v) => v.vehicleWeapon !== null)
+    .map((v) => ({
+      id: v.id,
+      vehicleWeapon: v.vehicleWeapon,
+      vehicleWeaponAmmo: v.vehicleWeaponAmmo,
+    }));
+
+  const combatants: MatchEndCombatant[] = world.rules.combatants.map((c) => ({
+    id: c.id,
+    score: c.score,
+    kills: c.kills,
+    deaths: c.deaths,
+    tagTimeSec: c.tagTimeSec,
+    isTagTarget: c.isTagTarget,
+  }));
+
+  return { players, respawningPickupIds, vehicleWeapons, combatants };
+}
+
+export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPayload): void {
+  for (const item of payload.players) {
+    const p = world.players.get(item.id);
+    if (!p) continue;
+    p.hp = item.hp;
+    p.armor = item.armor;
+    p.score = item.score;
+    p.kills = item.kills;
+    p.deaths = item.deaths;
+    p.wantedLevel = item.wantedLevel;
+    p.weapons = item.weapons.map((w) => ({
+      id: w.id,
+      ammo: w.ammo === null || w.id === 'fist' ? Infinity : w.ammo,
+    }));
+    if (p.weapons.length === 0) {
+      p.weapons = [{ id: 'fist', ammo: Infinity }];
+    }
+    p.activeWeaponIndex = Math.max(0, Math.min(p.weapons.length - 1, item.activeWeaponIndex));
+    p.invulnTimer = item.invulnTimer;
+    p.invisTimer = item.invisTimer;
+    p.electroTimer = item.electroTimer;
+    p.doubleDamageTimer = item.doubleDamageTimer;
+    p.fastReloadTimer = item.fastReloadTimer;
+  }
+
+  const respawningSet = new Set(payload.respawningPickupIds);
+  for (const pk of world.pickups) {
+    pk.respawnTimer = respawningSet.has(pk.id) ? Math.max(pk.respawnTimer, 1) : 0;
+  }
+
+  const vwMap = new Map<string, SyncedVehicleWeapon>();
+  for (const vw of payload.vehicleWeapons) {
+    vwMap.set(vw.id, vw);
+  }
+  for (const v of world.vehicles.values()) {
+    const synced = vwMap.get(v.id);
+    if (synced) {
+      v.vehicleWeapon = synced.vehicleWeapon;
+      v.vehicleWeaponAmmo = synced.vehicleWeaponAmmo;
+    } else {
+      v.vehicleWeapon = null;
+      v.vehicleWeaponAmmo = 0;
+    }
+  }
+
+  for (const item of payload.combatants) {
+    const c = world.rules.combatants.find((x) => x.id === item.id);
+    if (c) {
+      c.score = item.score;
+      c.kills = item.kills;
+      c.deaths = item.deaths;
+      c.tagTimeSec = item.tagTimeSec;
+      c.isTagTarget = item.isTagTarget;
     }
   }
 }

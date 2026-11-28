@@ -1,6 +1,11 @@
-import { CRIME_SCORE_WEIGHTS, PLAYER_CONFIG, VEHICLES, VehicleCategory, WANTED_LEVELS, WeaponId } from '../constants';
+import { CRIME_SCORE_WEIGHTS, PLAYER_CONFIG, PLAYER_VISIBILITY_RADIUS, VEHICLES, VehicleCategory, WANTED_LEVELS, WeaponId } from '../constants';
 import { MapZone, TileType, GangZone } from '../../map/MapData';
-import type { VehicleEntity, WorldState } from '../WorldState';
+import {
+  computeVehicleObbContact,
+  computeVehiclePedestrianImpactDamage,
+  type VehicleEntity,
+  type WorldState,
+} from '../WorldState';
 import { KillCause } from '../rules/GameRules';
 import { NpcDriverRole, NpcPedestrian, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import {
@@ -14,10 +19,26 @@ import {
 } from './RoadNavigation';
 
 const MAX_TRAFFIC_NPCS = 18;
+const MAX_AMBIENT_PEDS = 24;
 const DESPAWN_DISTANCE = 140;
-const SPAWN_MIN_DIST = 26;
+const PED_DESPAWN_DISTANCE = 85;
+const POLICE_DESPAWN_DISTANCE = 140;
+const POLICE_RETURN_VEHICLE_MAX_DIST = 24;
+const EMERGENCY_OFFSCREEN_DESPAWN_DIST = 140;
+const EMERGENCY_SPAWN_DIST_NEAR_FACILITY = 30;
+const EMERGENCY_SPAWN_DIST_DEFAULT = 26;
+const AMBULANCE_SPAWN_DIST = 68;
+const AMBULANCE_STOP_DISTANCE = 10.5;
+const AMBULANCE_APPROACH_SLOW_DISTANCE = 14.5;
+const AMBULANCE_DUPLICATE_SUPPRESS_RADIUS = 28;
+const PARAMEDIC_REVIVE_INTERVAL_SEC = 5.0;
+const PARAMEDIC_REVIVE_SUCCESS_RATE = 0.6;
+const FIREFIGHTER_SCENE_STAY_SEC = 4.0;
+const SPAWN_MIN_DIST = 30;
 const SPAWN_MAX_DIST = 72;
-export const PEDESTRIAN_CORPSE_DURATION_SEC = 3.5;
+const PED_SPAWN_MAX_DIST = 58;
+const PED_WALK_SPEED = 2.0;
+export const PEDESTRIAN_CORPSE_DURATION_SEC = 20.0;
 
 export class NpcVehicleManager {
   readonly pedestrians: NpcPedestrian[] = [];
@@ -25,6 +46,7 @@ export class NpcVehicleManager {
   private gangRespect = new Map<string, number>(); // key: `${playerId}:${gangId}` -> -100..100
   private seq = 1;
   private spawnTimer = 0;
+  private spawnCycleCount = 0;
   private busSpawnTimer = 0;
   private emergencyCooldown = 0;
   private roadblockSpawnedForLevel = new Map<string, number>();
@@ -38,15 +60,17 @@ export class NpcVehicleManager {
     gangId?: string,
     weaponId: WeaponId = 'fist'
   ): NpcPedestrian {
+    const seqNum = this.seq++;
     const ped: NpcPedestrian = {
-      id: `ped_${this.seq++}`,
+      id: `ped_${seqNum}`,
+      numericId: 30000 + (seqNum % 29000),
       role,
       state: 'walk',
       x,
       y,
       vx: 0,
       vy: 0,
-      angle: ((this.seq * 0.7) % (Math.PI * 2)),
+      angle: ((seqNum * 0.7) % (Math.PI * 2)),
       hp: role === 'swat_trooper' || role === 'soldier' ? 120 : 60,
       maxHp: role === 'swat_trooper' || role === 'soldier' ? 120 : 60,
       alive: true,
@@ -157,6 +181,46 @@ export class NpcVehicleManager {
   }
 
   /**
+   * MAP_ZONE の密度パラメータ (0〜1000) に応じた1サイクルあたりの生成試行回数を返す。
+   * 0なら0回、1000なら maxPerCycle 回（車両2台 / NPC3人）、500なら車両1台 / NPC約1〜2人となる。
+   */
+  getSpawnAttemptsForCycle(density: number, maxPerCycle: number, cycleIndex: number): number {
+    const clamped = Math.max(0, Math.min(1000, density));
+    if (clamped === 0) return 0;
+    const exact = (clamped * maxPerCycle) / 1000;
+    return Math.floor((cycleIndex + 1) * exact) - Math.floor(cycleIndex * exact);
+  }
+
+  /**
+   * MAP_ZONE の1000分率指定から歩行者NPCのロールを抽選する。
+   * 特殊ロール合計を1000から引いた残余が一般市民（civilian / ダミーペッド）に割り当てられる。
+   */
+  pickPedRoleForZone(zone: MapZone | null, roll: number): NpcPedRole {
+    if (!zone) return 'civilian';
+    const muggers = Math.max(0, zone.mugger_ratio);
+    const carthiefs = Math.max(0, zone.carthief_ratio);
+    const elvis = Math.max(0, zone.elvis_ratio);
+    const gangChars = Math.max(0, zone.gang_char_ratio);
+    const policePeds = Math.max(0, zone.police_ped_ratio);
+    const specialSum = muggers + carthiefs + elvis + gangChars + policePeds;
+    const total = Math.max(1000, specialSum);
+
+    const normalizedRoll = ((roll % 1) + 1) % 1;
+    let r = normalizedRoll * total;
+
+    if (r < muggers) return 'mugger';
+    r -= muggers;
+    if (r < carthiefs) return 'car_thief';
+    r -= carthiefs;
+    if (r < elvis) return 'elvis';
+    r -= elvis;
+    if (r < gangChars) return 'gang_member';
+    r -= gangChars;
+    if (r < policePeds) return 'cop';
+    return 'civilian';
+  }
+
+  /**
    * NPC車両をスポーンさせ、デフォルトの AI ドライバーを設定する。
    */
   spawnNpcVehicle(
@@ -218,6 +282,10 @@ export class NpcVehicleManager {
       threatReaction: category === 'gang_car' ? 'attack' : 'none',
       crewDeployed: false,
       missionOrder: null,
+      blockedTime: 0,
+      avoidanceMode: 'none',
+      avoidanceTimer: 0,
+      avoidanceDir: 1,
     };
 
     if (category === 'ambulance' || category === 'firetruck') {
@@ -336,8 +404,10 @@ export class NpcVehicleManager {
 
     const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
     const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
+    const seqNum = this.seq++;
     const ped: NpcPedestrian = {
-      id: `driver_${v.id}_${this.seq++}`,
+      id: `driver_${v.id}_${seqNum}`,
+      numericId: 30000 + (seqNum % 29000),
       role: pedRole,
       state,
       x: sideX,
@@ -393,25 +463,39 @@ export class NpcVehicleManager {
   }
 
   private checkVehiclePedestrianCollisions(): void {
-    for (const v of this.world.vehicles.values()) {
-      if (v.exploded) continue;
-      const speed = Math.hypot(v.vx, v.vy);
-      if (speed < 6.0) continue;
+    for (const ped of this.pedestrians) {
+      if (!ped.alive) continue;
+      for (const v of this.world.vehicles.values()) {
+        if (v.exploded || v.category === 'train') continue;
+        if (ped.sourceVehicleId === v.id) continue;
+        const contact = computeVehicleObbContact(ped.x, ped.y, 0.4, v);
+        if (!contact.hit) continue;
 
-      for (const ped of this.pedestrians) {
-        if (!ped.alive || ped.downed) continue;
-        if (Math.hypot(ped.x - v.x, ped.y - v.y) < 1.8) {
-          ped.downed = true;
-          ped.hp = 0;
-          ped.state = 'knockdown';
-          ped.timer = PEDESTRIAN_CORPSE_DURATION_SEC;
-          ped.vx = 0;
-          ped.vy = 0;
-          v.tireCoat = 2; // 血痕付着
-          if (this.emergencyCooldown <= 0) {
-            this.dispatchEmergencyVehicle('ambulance', ped.x, ped.y);
-            this.emergencyCooldown = 4.0;
-          }
+        // 停止中を含む車両の車体内へすり抜けないよう外周へ押し出す
+        const pushX = ped.x + contact.nx * contact.penetration;
+        const pushY = ped.y + contact.ny * contact.penetration;
+        if (!this.world.isPointBlocked(pushX, pushY, 0.4)) {
+          ped.x = pushX;
+          ped.y = pushY;
+        }
+
+        if ((ped.vehicleRamCooldown ?? 0) > 0) continue;
+        const dmg = computeVehiclePedestrianImpactDamage(v, contact.damageNx, contact.damageNy, ped.downed);
+        if (dmg <= 0) continue;
+
+        ped.vehicleRamCooldown = 0.45;
+        const kbX = ped.x + contact.nx * 0.5;
+        const kbY = ped.y + contact.ny * 0.5;
+        if (!this.world.isPointBlocked(kbX, kbY, 0.4)) {
+          ped.x = kbX;
+          ped.y = kbY;
+        }
+        v.tireCoat = 2; // 血痕付着
+        this.damagePedestrian(ped, dmg, v.driverId);
+
+        if (ped.hp <= 0 && this.emergencyCooldown <= 0 && !this.hasActiveAmbulanceResponseAt(ped.x, ped.y)) {
+          this.dispatchEmergencyVehicle('ambulance', ped.x, ped.y);
+          this.emergencyCooldown = 4.0;
         }
       }
     }
@@ -421,47 +505,106 @@ export class NpcVehicleManager {
     const players = Array.from(this.world.players.values()).filter((p) => p.alive);
     if (players.length === 0) return;
 
-    // デスポーン: 全プレイヤーから DESPAWN_DISTANCE 以上離れた通常NPC車両を削除
+    // デスポーン: 全プレイヤーから一定距離以上離れたNPC車両を削除（出動・対応中の緊急車両は除外）
     for (const [id, v] of this.world.vehicles.entries()) {
-      if (!v.isNpc || v.isPoliceNpc || v.isRoadblock) continue;
+      if (!v.isNpc || v.aiDriver?.state === 'responding_emergency') continue;
       const minDist = Math.min(...players.map((p) => Math.hypot(p.x - v.x, p.y - v.y)));
-      if (minDist > DESPAWN_DISTANCE) {
+      const isPoliceUnit =
+        v.isPoliceNpc ||
+        v.aiDriver?.role === 'police' ||
+        v.aiDriver?.role === 'swat' ||
+        v.aiDriver?.role === 'agent' ||
+        v.aiDriver?.role === 'military';
+      if (isPoliceUnit) {
+        if (minDist >= POLICE_DESPAWN_DISTANCE && this.isOutsideAllPlayersVisibility(v.x, v.y)) {
+          this.world.vehicles.delete(id);
+        }
+      } else if (!v.isRoadblock && minDist > DESPAWN_DISTANCE) {
         this.world.vehicles.delete(id);
       }
     }
 
-    // スポーン: 交通量が上限未満ならプレイヤー周囲の道路タイルへスポーン
+    // スポーン: 交通量・歩行者密度が上限未満ならプレイヤー周囲の道路・歩道タイルへスポーン
     if (this.spawnTimer > 0) return;
     this.spawnTimer = 0.6;
 
-    const currentNpcs = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isNpc && !v.exploded && !v.isPoliceNpc
-    ).length;
-    if (currentNpcs >= MAX_TRAFFIC_NPCS) return;
-
+    const cycleIdx = this.spawnCycleCount++;
     const anchor = players[this.seq % players.length];
     const zone = this.getMapZoneAt(anchor.x, anchor.y);
-    const densityFactor = zone ? zone.car_density / 1000 : 0.5;
-    if (currentNpcs >= Math.max(4, Math.round(MAX_TRAFFIC_NPCS * densityFactor))) return;
-
     const map = this.world.map;
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const a = ((this.seq * 1.618 + attempt * 0.785) % (Math.PI * 2));
-      const dist = SPAWN_MIN_DIST + ((this.seq * 13 + attempt * 7) % (SPAWN_MAX_DIST - SPAWN_MIN_DIST));
-      const wx = anchor.x + Math.cos(a) * dist;
-      const wy = anchor.y + Math.sin(a) * dist;
-      const tx = Math.floor(wx / map.tileSize);
-      const ty = Math.floor(wy / map.tileSize);
-      if (tx < 3 || ty < 3 || tx >= map.width - 3 || ty >= map.height - 3) continue;
-      const idx = ty * map.width + tx;
-      if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) continue;
 
-      const arrow = map.roadArrows[idx];
-      const spawnAngle = chooseNextDirectionAngle(arrow, 0, false, 0.2);
-      const cat = this.pickCategoryForZone(zone, ((this.seq * 0.37) % 1));
-      this.spawnNpcVehicle(cat, (tx + 0.5) * map.tileSize, (ty + 0.5) * map.tileSize, spawnAngle);
-      break;
+    // 1) 通常NPC車両スポーン（car_density: 0〜1000、最大で1サイクル2台試行）
+    const maxWanted = Math.max(0, ...players.map((p) => p.wantedLevel));
+    const carDensity = zone ? zone.car_density : 500;
+    const vehicleAttempts = this.getSpawnAttemptsForCycle(carDensity, 2, cycleIdx);
+    const maxZoneCars = carDensity <= 0 ? 0 : Math.max(1, Math.round(MAX_TRAFFIC_NPCS * (carDensity / 1000)));
+    let currentNpcs = Array.from(this.world.vehicles.values()).filter(
+      (v) => v.isNpc && !v.exploded && !v.isPoliceNpc
+    ).length;
+
+    for (let vIdx = 0; vIdx < vehicleAttempts && currentNpcs < MAX_TRAFFIC_NPCS && currentNpcs < maxZoneCars; vIdx++) {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const seed = this.seq + vIdx * 17 + attempt;
+        const a = ((seed * 1.618) % (Math.PI * 2));
+        const dist = SPAWN_MIN_DIST + ((seed * 13 + attempt * 7) % (SPAWN_MAX_DIST - SPAWN_MIN_DIST));
+        const wx = anchor.x + Math.cos(a) * dist;
+        const wy = anchor.y + Math.sin(a) * dist;
+        const tx = Math.floor(wx / map.tileSize);
+        const ty = Math.floor(wy / map.tileSize);
+        if (tx < 3 || ty < 3 || tx >= map.width - 3 || ty >= map.height - 3) continue;
+        const idx = ty * map.width + tx;
+        if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) continue;
+
+        const arrow = map.roadArrows[idx];
+        const spawnAngle = chooseNextDirectionAngle(arrow, 0, false, 0.2);
+        const sx = (tx + 0.5) * map.tileSize;
+        const sy = (ty + 0.5) * map.tileSize;
+        if (!this.isOutsideAllPlayersVisibility(sx, sy)) continue;
+        let cat = this.pickCategoryForZone(zone, (((seed + 1) * 0.37) % 1));
+        if (cat === 'police' && maxWanted >= 5) {
+          cat = maxWanted === 5 ? 'agent_car' : 'sedan';
+        }
+        this.spawnNpcVehicle(cat, sx, sy, spawnAngle);
+        currentNpcs++;
+        break;
+      }
     }
+
+    // 2) 歩行者NPCスポーン（ped_density: 0〜1000、最大で1サイクル3人試行）
+    const pedDensity = zone ? zone.ped_density : 500;
+    const pedAttempts = this.getSpawnAttemptsForCycle(pedDensity, 3, cycleIdx);
+    const maxZonePeds = pedDensity <= 0 ? 0 : Math.max(1, Math.round(MAX_AMBIENT_PEDS * (pedDensity / 1000)));
+    let currentPeds = this.pedestrians.filter((p) => p.alive).length;
+
+    for (let pIdx = 0; pIdx < pedAttempts && currentPeds < MAX_AMBIENT_PEDS && currentPeds < maxZonePeds; pIdx++) {
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const seed = this.seq + pIdx * 23 + attempt + 5;
+        const a = ((seed * 2.399) % (Math.PI * 2));
+        const dist = SPAWN_MIN_DIST + ((seed * 11 + attempt * 5) % (PED_SPAWN_MAX_DIST - SPAWN_MIN_DIST));
+        const wx = anchor.x + Math.cos(a) * dist;
+        const wy = anchor.y + Math.sin(a) * dist;
+        const tx = Math.floor(wx / map.tileSize);
+        const ty = Math.floor(wy / map.tileSize);
+        if (tx < 3 || ty < 3 || tx >= map.width - 3 || ty >= map.height - 3) continue;
+        const idx = ty * map.width + tx;
+        if (map.tiles[idx] !== TileType.SIDEWALK && map.tiles[idx] !== TileType.PARK) continue;
+
+        const sx = (tx + 0.5) * map.tileSize;
+        const sy = (ty + 0.5) * map.tileSize;
+        if (!this.isOutsideAllPlayersVisibility(sx, sy)) continue;
+        const role = this.pickPedRoleForZone(zone, ((seed * 0.29) % 1));
+        const gz = role === 'gang_member' ? this.getGangZoneAt(sx, sy) : null;
+        const weapon: WeaponId = role === 'cop' || role === 'gang_member' ? 'pistol' : 'fist';
+        const ped = this.spawnPedestrian(role, sx, sy, gz?.id ?? zone?.gangId, weapon);
+        ped.angle = this.pickSidewalkWalkAngle(tx, ty, seed);
+        currentPeds++;
+        break;
+      }
+    }
+  }
+
+  private isOutsideAllPlayersVisibility(x: number, y: number): boolean {
+    return this.world.isOutsideAllPlayersVisibility(x, y);
   }
 
   private trySpawnBusNearBusStop(): void {
@@ -473,28 +616,28 @@ export class NpcVehicleManager {
 
     for (const fac of this.world.map.facilityZones) {
       if (fac.kind !== 'bus_stop') continue;
-      const nearPlayer = players.some((p) => Math.hypot(p.x - fac.x, p.y - fac.y) < 35);
+      const nearPlayer = players.some((p) => Math.hypot(p.x - fac.x, p.y - fac.y) < 55);
       if (!nearPlayer) continue;
 
-      // バス停付近の道路タイルを探す
+      // バス停付近で全プレイヤーの可視範囲外にある道路タイルを探す
       const tx = Math.floor(fac.x / this.world.map.tileSize);
       const ty = Math.floor(fac.y / this.world.map.tileSize);
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          const rx = tx + dx;
-          const ry = ty + dy;
-          if (rx <= 2 || ry <= 2 || rx >= this.world.map.width - 2 || ry >= this.world.map.height - 2) continue;
-          const i = ry * this.world.map.width + rx;
-          if (this.world.map.tiles[i] === TileType.ROAD) {
-            const angle = chooseNextDirectionAngle(this.world.map.roadArrows[i], 0, false, 0.2);
-            this.spawnNpcVehicle(
-              'bus',
-              (rx + 0.5) * this.world.map.tileSize,
-              (ry + 0.5) * this.world.map.tileSize,
-              angle,
-              'bus_driver'
-            );
-            return;
+      for (let radius = 1; radius <= 10; radius++) {
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            if (Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
+            const rx = tx + dx;
+            const ry = ty + dy;
+            if (rx <= 2 || ry <= 2 || rx >= this.world.map.width - 2 || ry >= this.world.map.height - 2) continue;
+            const i = ry * this.world.map.width + rx;
+            if (this.world.map.tiles[i] === TileType.ROAD && this.world.map.tunnelBlockers[i] === 0) {
+              const sx = (rx + 0.5) * this.world.map.tileSize;
+              const sy = (ry + 0.5) * this.world.map.tileSize;
+              if (!this.isOutsideAllPlayersVisibility(sx, sy)) continue;
+              const angle = chooseNextDirectionAngle(this.world.map.roadArrows[i], 0, false, 0.2);
+              this.spawnNpcVehicle('bus', sx, sy, angle, 'bus_driver');
+              return;
+            }
           }
         }
       }
@@ -512,29 +655,93 @@ export class NpcVehicleManager {
       return;
     }
 
-    // 1.5 緊急車両現場到着・降車展開 (救急車・消防車)
+    // 1.5 緊急車両現場到着・降車展開・撤収 (救急車・消防車)
+    if (ai.state === 'leaving_scene') {
+      v.sirenActive = false;
+      v.braking = false;
+      const alivePlayers = Array.from(this.world.players.values()).filter((p) => p.alive);
+      if (alivePlayers.length === 0) {
+        this.world.vehicles.delete(v.id);
+        return;
+      }
+      let nearestPlayer = alivePlayers[0];
+      let minDist = Math.hypot(nearestPlayer.x - v.x, nearestPlayer.y - v.y);
+      for (let k = 1; k < alivePlayers.length; k++) {
+        const d = Math.hypot(alivePlayers[k].x - v.x, alivePlayers[k].y - v.y);
+        if (d < minDist) {
+          minDist = d;
+          nearestPlayer = alivePlayers[k];
+        }
+      }
+      const mapMaxX = this.world.map.width * this.world.map.tileSize;
+      const mapMaxY = this.world.map.height * this.world.map.tileSize;
+      const nearMapEdge = v.x < 4 || v.y < 4 || v.x > mapMaxX - 4 || v.y > mapMaxY - 4;
+      if (minDist > EMERGENCY_OFFSCREEN_DESPAWN_DIST || nearMapEdge) {
+        this.world.vehicles.delete(v.id);
+        return;
+      }
+      const awayAngle = Math.atan2(v.y - nearestPlayer.y, v.x - nearestPlayer.x);
+      const leaveSpeed = VEHICLES[v.category].maxSpeed * 0.85;
+      if (!this.tryObstacleAvoidance(v, dt, leaveSpeed, null, false)) {
+        this.steerTowards(v, awayAngle, leaveSpeed, dt);
+      }
+      return;
+    }
+
     if (ai.state === 'responding_emergency' && ai.targetX !== undefined && ai.targetY !== undefined) {
       const distToTarget = Math.hypot(ai.targetX - v.x, ai.targetY - v.y);
-      if (distToTarget < 5.5) {
+      const stopDist = v.category === 'ambulance' ? AMBULANCE_STOP_DISTANCE : 5.5;
+      if (v.category === 'ambulance' && distToTarget < AMBULANCE_APPROACH_SLOW_DISTANCE && distToTarget >= stopDist) {
+        // 負傷者へ突っ込まないよう手前から減速する
         v.braking = true;
-        v.vx *= Math.max(0, 1 - 8 * dt);
-        v.vy *= Math.max(0, 1 - 8 * dt);
+        v.vx *= Math.max(0, 1 - 6 * dt);
+        v.vy *= Math.max(0, 1 - 6 * dt);
+      }
+      if (distToTarget < stopDist) {
+        v.braking = true;
+        v.vx *= Math.max(0, 1 - 12 * dt);
+        v.vy *= Math.max(0, 1 - 12 * dt);
         if (!ai.crewDeployed) {
           ai.crewDeployed = true;
           if (v.category === 'ambulance') {
             for (let k = 0; k < 2; k++) {
-              const med = this.spawnPedestrian('paramedic', v.x + (k === 0 ? -1.2 : 1.2), v.y + 1.5);
+              const sideAngle = v.angle + (k === 0 ? Math.PI / 2 : -Math.PI / 2);
+              const med = this.spawnPedestrian(
+                'paramedic',
+                v.x + Math.cos(sideAngle) * 2.0,
+                v.y + Math.sin(sideAngle) * 2.0
+              );
               med.state = 'reviving';
+              med.timer = PARAMEDIC_REVIVE_INTERVAL_SEC;
               med.sourceVehicleId = v.id;
               med.targetX = ai.targetX;
               med.targetY = ai.targetY;
             }
           } else if (v.category === 'firetruck') {
             for (let k = 0; k < 2; k++) {
-              const fm = this.spawnPedestrian('firefighter', v.x + (k === 0 ? -1.2 : 1.2), v.y + 1.5);
-              fm.state = 'walk';
+              const sideAngle = v.angle + (k === 0 ? Math.PI / 2 : -Math.PI / 2);
+              const fm = this.spawnPedestrian(
+                'firefighter',
+                v.x + Math.cos(sideAngle) * 2.0,
+                v.y + Math.sin(sideAngle) * 2.0
+              );
+              fm.state = 'firefighting';
+              fm.timer = FIREFIGHTER_SCENE_STAY_SEC;
               fm.sourceVehicleId = v.id;
             }
+          }
+        } else {
+          // 展開した救命士・消防士が全員車両へ戻り終えたら画面外へ撤収する
+          const deployedCrew = this.pedestrians.filter(
+            (ped) =>
+              ped.alive &&
+              ped.sourceVehicleId === v.id &&
+              (ped.role === 'paramedic' || ped.role === 'firefighter')
+          );
+          if (deployedCrew.length === 0) {
+            ai.state = 'leaving_scene';
+            v.sirenActive = false;
+            v.braking = false;
           }
         }
         return;
@@ -577,14 +784,31 @@ export class NpcVehicleManager {
 
     // 3. 緊急停止命令 (GIVE_DRIVER_AND_BRAKE)
     if (ai.state === 'braking_stop') {
-      v.braking = true;
-      v.vx *= Math.max(0, 1 - 12 * dt);
-      v.vy *= Math.max(0, 1 - 12 * dt);
-      if (Math.hypot(v.vx, v.vy) < 0.3) {
-        v.vx = 0;
-        v.vy = 0;
+      if (v.isPoliceNpc && !v.isRoadblock && ai.crewDeployed && !v.policeTargetId) {
+        const remainingDeployed = this.pedestrians.some(
+          (ped) =>
+            ped.alive &&
+            ped.sourceVehicleId === v.id &&
+            (ped.role === 'cop' || ped.role === 'swat_trooper' || ped.role === 'agent')
+        );
+        if (!remainingDeployed) {
+          ai.crewDeployed = false;
+          ai.state = 'patrol';
+          ai.targetEntityId = null;
+          v.sirenActive = false;
+          v.braking = false;
+        }
       }
-      return;
+      if (ai.state === 'braking_stop') {
+        v.braking = true;
+        v.vx *= Math.max(0, 1 - 12 * dt);
+        v.vy *= Math.max(0, 1 - 12 * dt);
+        if (Math.hypot(v.vx, v.vy) < 0.3) {
+          v.vx = 0;
+          v.vy = 0;
+        }
+        return;
+      }
     }
 
     // 4. サイレン接近検知（通常NPCのみ）
@@ -608,40 +832,35 @@ export class NpcVehicleManager {
       }
     }
 
-    // 5. 前方車両・障害物検知（通常運転時）
+    // 5. 前方車両・障害物検知（通常運転・攻撃的運転共通で迂回/バック切り返しに対応）
     v.honking = false;
-    if (!ai.aggression) {
-      const fwdX = Math.cos(v.angle);
-      const fwdY = Math.sin(v.angle);
-      let blockedAhead = false;
-      for (const other of this.world.vehicles.values()) {
-        if (other.id === v.id || other.exploded) continue;
-        const dx = other.x - v.x;
-        const dy = other.y - v.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 6.5 && dist > 0.1) {
-          const dot = (dx * fwdX + dy * fwdY) / dist;
-          if (dot > 0.75) {
-            blockedAhead = true;
-            break;
-          }
-        }
-      }
-      if (blockedAhead) {
-        ai.state = 'blocked_honking';
-        v.honking = true;
-        v.braking = true;
-        v.vx *= Math.max(0, 1 - 7 * dt);
-        v.vy *= Math.max(0, 1 - 7 * dt);
+    const map = this.world.map;
+    const maxSpd = this.getEffectiveMaxSpeed(v);
+    const excludeVehicleId =
+      ai.targetEntityId && this.world.vehicles.has(ai.targetEntityId)
+        ? ai.targetEntityId
+        : ai.targetEntityId
+        ? this.world.players.get(ai.targetEntityId)?.vehicleId ?? null
+        : null;
+    if (
+      !(v.isPoliceNpc && v.policeTargetId) &&
+      this.tryObstacleAvoidance(v, dt, maxSpd, excludeVehicleId, !ai.aggression)
+    ) {
+      return;
+    }
+    if (ai.state === 'blocked_honking') {
+      ai.state = 'patrol';
+    }
+
+    // 5.5 迂回・バック後の道路復帰・方向調整
+    if ((ai.roadAlignTimer ?? 0) > 0) {
+      ai.roadAlignTimer = Math.max(0, (ai.roadAlignTimer ?? 0) - dt);
+      if (this.alignVehicleToNearestRoad(v, dt, maxSpd)) {
         return;
-      } else if (ai.state === 'blocked_honking') {
-        ai.state = 'patrol';
       }
     }
 
     // 6. 目標追尾 / 道路緑矢印追従
-    const map = this.world.map;
-    const maxSpd = this.getEffectiveMaxSpeed(v);
 
     if (ai.missionOrder === 'goto_area' && ai.targetX !== undefined && ai.targetY !== undefined) {
       const dx = ai.targetX - v.x;
@@ -750,87 +969,110 @@ export class NpcVehicleManager {
         (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === p.id
       );
 
-      // Police Station Zone 付近では出現距離を短縮して迅速急行
+      // Police Station Zone 付近では出現距離を短縮しつつ全プレイヤー可視範囲外にスポーン
       const nearStation = this.world.map.facilityZones.some(
         (f) => f.kind === 'police_station' && Math.hypot(f.x - p.x, f.y - p.y) <= f.radius
       );
-      const spawnRadius = nearStation ? 18 : 28;
+      const spawnRadius = nearStation ? PLAYER_VISIBILITY_RADIUS + 2 : PLAYER_VISIBILITY_RADIUS + 6;
 
       if (activeForPlayer.length < wlSpec.maxPoliceCars) {
-        const angle = (this.world.elapsedSec + activeForPlayer.length) % (Math.PI * 2);
-        const sx = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(angle) * spawnRadius));
-        const sy = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius));
-        const pool = wlSpec.deployVehicles;
-        const copCat = pool[activeForPlayer.length % pool.length];
-        const role: NpcDriverRole =
-          p.wantedLevel >= 6
-            ? 'military'
-            : p.wantedLevel === 5
-            ? 'agent'
-            : copCat === 'swat'
-            ? 'swat'
-            : 'police';
-        const copCar = this.spawnNpcVehicle(copCat, sx, sy, angle + Math.PI, role);
-        copCar.isPoliceNpc = true;
-        copCar.policeTargetId = p.id;
-        copCar.sirenActive = copCat !== 'tank';
-        copCar.aiDriver!.targetEntityId = p.id;
-        copCar.aiDriver!.state = 'pursuing';
+        const baseAngle = (this.world.elapsedSec + activeForPlayer.length) % (Math.PI * 2);
+        for (let aStep = 0; aStep < 8; aStep++) {
+          const angle = baseAngle + (aStep * Math.PI) / 4;
+          const sx = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(angle) * spawnRadius));
+          const sy = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius));
+          if (!this.isOutsideAllPlayersVisibility(sx, sy)) continue;
+          const pool = wlSpec.deployVehicles;
+          const copCat = pool[activeForPlayer.length % pool.length];
+          const role: NpcDriverRole =
+            p.wantedLevel >= 6
+              ? 'military'
+              : p.wantedLevel === 5
+              ? 'agent'
+              : copCat === 'swat'
+              ? 'swat'
+              : 'police';
+          const copCar = this.spawnNpcVehicle(copCat, sx, sy, angle + Math.PI, role);
+          copCar.isPoliceNpc = true;
+          copCar.policeTargetId = p.id;
+          copCar.sirenActive = copCat !== 'tank';
+          copCar.aiDriver!.targetEntityId = p.id;
+          copCar.aiDriver!.state = 'pursuing';
+          break;
+        }
       }
 
-      // Lv.3+ でロードブロック展開（進行方向前方に3台横並び + 警官/エージェント配置）
+      // Lv.3+ でロードブロック展開（全プレイヤー可視範囲外の進行方向前方に3台横並び + 警官/エージェント配置）
       if (wlSpec.hasRoadblock && this.roadblockSpawnedForLevel.get(p.id) !== p.wantedLevel) {
-        this.roadblockSpawnedForLevel.set(p.id, p.wantedLevel);
         const rbCat: VehicleCategory =
           p.wantedLevel >= 6 ? 'tank' : p.wantedLevel === 5 ? 'agent_car' : 'police';
         const rbRole: NpcDriverRole =
           p.wantedLevel >= 6 ? 'military' : p.wantedLevel === 5 ? 'agent' : 'police';
         const pSpd = Math.hypot(p.vx, p.vy);
         const dirAngle = pSpd > 1.0 ? Math.atan2(p.vy, p.vx) : p.angle;
-        const centerX = Math.max(12, Math.min(this.world.map.width * this.world.map.tileSize - 12, p.x + Math.cos(dirAngle) * 22));
-        const centerY = Math.max(12, Math.min(this.world.map.height * this.world.map.tileSize - 12, p.y + Math.sin(dirAngle) * 22));
+        const rbDist = PLAYER_VISIBILITY_RADIUS + 4;
+        const centerX = Math.max(12, Math.min(this.world.map.width * this.world.map.tileSize - 12, p.x + Math.cos(dirAngle) * rbDist));
+        const centerY = Math.max(12, Math.min(this.world.map.height * this.world.map.tileSize - 12, p.y + Math.sin(dirAngle) * rbDist));
         const perpAngle = dirAngle + Math.PI / 2;
 
-        for (const offset of [-3.2, 0, 3.2]) {
+        const rbOffsets = [-3.2, 0, 3.2];
+        const allRbVisibleOut = rbOffsets.every((offset) => {
           const rbX = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, centerX + Math.cos(perpAngle) * offset));
           const rbY = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, centerY + Math.sin(perpAngle) * offset));
-          const rb = this.spawnNpcVehicle(rbCat, rbX, rbY, perpAngle, rbRole);
-          rb.isPoliceNpc = true;
-          rb.isRoadblock = true;
-          rb.policeTargetId = p.id;
-          rb.aiDriver!.state = 'braking_stop';
-          rb.aiDriver!.useCarWeapon = rbCat === 'tank';
-          rb.aiDriver!.stayInCar = true;
-        }
+          return this.isOutsideAllPlayersVisibility(rbX, rbY);
+        });
 
-        // ロードブロック防衛人員（警官 / エージェント）を配置
-        if (p.wantedLevel >= 3 && p.wantedLevel <= 4) {
-          for (const offset of [-2.0, 2.0]) {
-            const ped = this.spawnPedestrian('cop', centerX + Math.cos(perpAngle) * offset, centerY + Math.sin(perpAngle) * offset, undefined, 'pistol');
-            ped.state = 'combat';
-            ped.targetId = p.id;
+        if (allRbVisibleOut) {
+          this.roadblockSpawnedForLevel.set(p.id, p.wantedLevel);
+          for (const offset of rbOffsets) {
+            const rbX = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, centerX + Math.cos(perpAngle) * offset));
+            const rbY = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, centerY + Math.sin(perpAngle) * offset));
+            const rb = this.spawnNpcVehicle(rbCat, rbX, rbY, perpAngle, rbRole);
+            rb.isPoliceNpc = true;
+            rb.isRoadblock = true;
+            rb.policeTargetId = p.id;
+            rb.aiDriver!.state = 'braking_stop';
+            rb.aiDriver!.useCarWeapon = rbCat === 'tank';
+            rb.aiDriver!.stayInCar = true;
           }
-        } else if (p.wantedLevel === 5) {
-          for (const offset of [-2.0, 2.0]) {
-            const ped = this.spawnPedestrian('agent', centerX + Math.cos(perpAngle) * offset, centerY + Math.sin(perpAngle) * offset, undefined, offset < 0 ? 'shotgun' : 'silenced_smg');
-            ped.state = 'combat';
-            ped.targetId = p.id;
+
+          // ロードブロック防衛人員（警官 / エージェント）を配置
+          if (p.wantedLevel >= 3 && p.wantedLevel <= 4) {
+            for (const offset of [-2.0, 2.0]) {
+              const px = centerX + Math.cos(perpAngle) * offset;
+              const py = centerY + Math.sin(perpAngle) * offset;
+              if (!this.isOutsideAllPlayersVisibility(px, py)) continue;
+              const ped = this.spawnPedestrian('cop', px, py, undefined, 'pistol');
+              ped.state = 'combat';
+              ped.targetId = p.id;
+            }
+          } else if (p.wantedLevel === 5) {
+            for (const offset of [-2.0, 2.0]) {
+              const px = centerX + Math.cos(perpAngle) * offset;
+              const py = centerY + Math.sin(perpAngle) * offset;
+              if (!this.isOutsideAllPlayersVisibility(px, py)) continue;
+              const ped = this.spawnPedestrian('agent', px, py, undefined, offset < 0 ? 'shotgun' : 'silenced_smg');
+              ped.state = 'combat';
+              ped.targetId = p.id;
+            }
           }
         }
       }
 
-      // Lv.6 軍隊フェーズ: 画面内へ軍人歩兵を展開して包囲網を敷く
+      // Lv.6 軍隊フェーズ: 全プレイヤー可視範囲外から軍人歩兵を展開して包囲網を敷く
       if (p.wantedLevel >= 6) {
         const nearbySoldiers = this.pedestrians.filter(
           (ped) => ped.alive && ped.role === 'soldier' && ped.targetId === p.id
         );
         if (nearbySoldiers.length < 6) {
           const sAngle = (this.world.elapsedSec * 2 + nearbySoldiers.length * 1.1) % (Math.PI * 2);
-          const sx = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(sAngle) * 20));
-          const sy = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(sAngle) * 20));
-          const soldier = this.spawnPedestrian('soldier', sx, sy, undefined, 'smg');
-          soldier.state = 'combat';
-          soldier.targetId = p.id;
+          const sx = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(sAngle) * (PLAYER_VISIBILITY_RADIUS + 2)));
+          const sy = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(sAngle) * (PLAYER_VISIBILITY_RADIUS + 2)));
+          if (this.isOutsideAllPlayersVisibility(sx, sy)) {
+            const soldier = this.spawnPedestrian('soldier', sx, sy, undefined, 'smg');
+            soldier.state = 'combat';
+            soldier.targetId = p.id;
+          }
         }
       }
     }
@@ -851,6 +1093,11 @@ export class NpcVehicleManager {
       const target = this.world.players.get(v.policeTargetId);
       if (!target || !target.alive || target.wantedLevel <= 0) {
         v.policeTargetId = null;
+        if (v.aiDriver && !v.aiDriver.crewDeployed && !v.isRoadblock) {
+          v.aiDriver.state = 'patrol';
+          v.aiDriver.targetEntityId = null;
+          v.sirenActive = false;
+        }
         continue;
       }
 
@@ -961,6 +1208,17 @@ export class NpcVehicleManager {
 
       const desiredAngle = Math.atan2(aimY - v.y, aimX - v.x);
       const diff = angleDiff(desiredAngle, v.angle);
+
+      // 進行方向（目標方向におおむね向いている状態、または回避継続中）が建物や他車両等で塞がれている場合は迂回/バック切り返し
+      const policeMaxSpd = this.getEffectiveMaxSpeed(v) * 0.85;
+      const shouldCheckAvoid = (v.aiDriver?.avoidanceMode ?? 'none') !== 'none' || Math.abs(diff) <= 0.45;
+      if (
+        !(isInterceptor && dist < 5.5 && targetSpeed > 2.5) &&
+        shouldCheckAvoid &&
+        this.tryObstacleAvoidance(v, dt, policeMaxSpd, target.vehicleId, false)
+      ) {
+        continue;
+      }
       const turnLimit = target.wantedLevel >= 3 ? 3.8 : 3.0;
       v.angle += Math.max(-turnLimit * dt, Math.min(turnLimit * dt, diff * 3.5));
 
@@ -1036,14 +1294,262 @@ export class NpcVehicleManager {
     return true;
   }
 
-  private steerTowards(v: VehicleEntity, desiredAngle: number, speed: number, dt: number): void {
+  private steerTowards(v: VehicleEntity, desiredAngle: number, speed: number, dt: number, turnBoost = 1.4): void {
     const diff = angleDiff(desiredAngle, v.angle);
-    const maxTurn = VEHICLES[v.category].turnRate * 1.4 * dt;
+    const maxTurn = VEHICLES[v.category].turnRate * turnBoost * dt;
     v.angle += Math.max(-maxTurn, Math.min(maxTurn, diff * 3.0));
     v.braking = false;
     v.throttleActive = true;
     v.vx = Math.cos(v.angle) * speed;
     v.vy = Math.sin(v.angle) * speed;
+  }
+
+  /**
+   * 指定角度方向の前方が地形・トンネルブロッカー・他車両で塞がれているか判定する。
+   */
+  private isPathBlocked(
+    v: VehicleEntity,
+    angle: number,
+    maxDist: number,
+    excludeVehicleId?: string | null
+  ): { blocked: boolean; staticOnly: boolean } {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const steps = [2.4, 4.0, maxDist].filter((d) => d <= maxDist + 0.01);
+    for (const d of steps) {
+      const px = v.x + cos * d;
+      const py = v.y + sin * d;
+      if (
+        this.world.isPointBlocked(px, py, 0.9) ||
+        this.isRestrictedArea(px, py) ||
+        isTunnelBlockedForVehicle(this.world.map, px, py, v.category)
+      ) {
+        return { blocked: true, staticOnly: true };
+      }
+      for (const other of this.world.vehicles.values()) {
+        if (other.id === v.id || other.exploded || other.id === excludeVehicleId) continue;
+        if (Math.hypot(other.x - px, other.y - py) < 2.0) {
+          return { blocked: true, staticOnly: false };
+        }
+      }
+    }
+    return { blocked: false, staticOnly: false };
+  }
+
+  /**
+   * 左右で開いている迂回方向 (-1: 左, +1: 右) を探索する。どちらも塞がれている場合は null。
+   */
+  private findOpenDetourSide(
+    v: VehicleEntity,
+    excludeVehicleId?: string | null
+  ): { side: -1 | 1; offsetAngle: number } | null {
+    const offsets = [0.55, 0.95, 1.3];
+    for (const off of offsets) {
+      const leftClear = !this.isPathBlocked(v, v.angle - off, 4.8, excludeVehicleId).blocked;
+      const rightClear = !this.isPathBlocked(v, v.angle + off, 4.8, excludeVehicleId).blocked;
+      if (leftClear && !rightClear) return { side: -1, offsetAngle: off };
+      if (rightClear && !leftClear) return { side: 1, offsetAngle: off };
+      if (leftClear && rightClear) {
+        // 両方開いている場合は決定論的に交互または目標側を選択
+        const side: -1 | 1 = (v.aiDriver?.avoidanceDir ?? 1) === -1 ? -1 : 1;
+        return { side, offsetAngle: off };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * バック（後退）しながら進行方向を切り替える動作を実行する。
+   */
+  private applyReverseTurn(
+    v: VehicleEntity,
+    dt: number,
+    maxSpd: number,
+    dir: -1 | 1,
+    excludeVehicleId?: string | null
+  ): void {
+    const backBlocked = this.isPathBlocked(v, v.angle + Math.PI, 2.5, excludeVehicleId).blocked;
+    const revSpeed = backBlocked ? 0 : Math.min(maxSpd * 0.55, 7.5);
+    const turnRate = VEHICLES[v.category].turnRate * 1.4;
+    v.angle += dir * turnRate * dt;
+    v.braking = false;
+    v.throttleActive = false;
+    v.vx = -Math.cos(v.angle) * revSpeed;
+    v.vy = -Math.sin(v.angle) * revSpeed;
+  }
+
+  /**
+   * NPC乗車車両の進行方向閉塞時の回避（クラクション待機 → 左右迂回 → バック切り返し）。
+   */
+  private tryObstacleAvoidance(
+    v: VehicleEntity,
+    dt: number,
+    maxSpd: number,
+    excludeVehicleId: string | null | undefined,
+    waitHonkBeforeAvoid: boolean
+  ): boolean {
+    const ai = v.aiDriver;
+    if (!ai) return false;
+
+    if (ai.avoidanceMode === 'reverse' && (ai.avoidanceTimer ?? 0) > 0) {
+      ai.avoidanceTimer = Math.max(0, (ai.avoidanceTimer ?? 0) - dt);
+      const dir: -1 | 1 = ai.avoidanceDir ?? 1;
+      this.applyReverseTurn(v, dt, maxSpd, dir, excludeVehicleId);
+      if (ai.avoidanceTimer <= 0) {
+        ai.avoidanceMode = 'none';
+        ai.blockedTime = 0;
+        ai.roadAlignTimer = 2.0;
+      }
+      return true;
+    }
+
+    if (ai.avoidanceMode === 'detour' && (ai.avoidanceTimer ?? 0) > 0) {
+      ai.avoidanceTimer = Math.max(0, (ai.avoidanceTimer ?? 0) - dt);
+      const dir: -1 | 1 = ai.avoidanceDir ?? 1;
+      const baseAngle = ai.avoidanceBaseAngle ?? v.angle;
+      const detourAngle = ai.avoidanceTargetAngle ?? v.angle + dir * 0.65;
+
+      // 後半で元の進行方向が開けていれば早めに戻す
+      if (
+        ai.avoidanceTimer < 0.35 &&
+        !this.isPathBlocked(v, baseAngle, 4.8, excludeVehicleId).blocked
+      ) {
+        this.steerTowards(v, baseAngle, Math.min(maxSpd, 10), dt);
+        if (ai.avoidanceTimer <= 0) {
+          ai.avoidanceMode = 'none';
+          ai.blockedTime = 0;
+          ai.roadAlignTimer = 2.0;
+        }
+        return true;
+      }
+
+      if (!this.isPathBlocked(v, detourAngle, 2.8, excludeVehicleId).blocked) {
+        this.steerTowards(v, detourAngle, Math.min(maxSpd, 10), dt, 2.2);
+        if (ai.avoidanceTimer <= 0) {
+          ai.avoidanceMode = 'none';
+          ai.blockedTime = 0;
+          ai.roadAlignTimer = 2.0;
+        }
+        return true;
+      }
+      // 迂回中に行き詰まったら再度開いている側を探すかバックへ切替
+      const nextDetour = this.findOpenDetourSide(v, excludeVehicleId);
+      if (nextDetour) {
+        ai.avoidanceDir = nextDetour.side;
+        ai.avoidanceTargetAngle = v.angle + nextDetour.side * nextDetour.offsetAngle;
+        this.steerTowards(v, ai.avoidanceTargetAngle, Math.min(maxSpd, 9), dt, 2.2);
+      } else {
+        ai.avoidanceMode = 'reverse';
+        ai.avoidanceTimer = 0.9;
+        ai.avoidanceDir = dir;
+        this.applyReverseTurn(v, dt, maxSpd, dir, excludeVehicleId);
+      }
+      return true;
+    }
+
+    const check = this.isPathBlocked(v, v.angle, 5.5, excludeVehicleId);
+    if (!check.blocked) {
+      ai.blockedTime = 0;
+      ai.avoidanceMode = 'none';
+      return false;
+    }
+
+    ai.blockedTime = (ai.blockedTime ?? 0) + dt;
+
+    // 通常運転で他車両に塞がれた直後はまずクラクションを鳴らして待機
+    if (waitHonkBeforeAvoid && !check.staticOnly && ai.blockedTime < 0.85) {
+      ai.state = 'blocked_honking';
+      v.honking = true;
+      v.braking = true;
+      v.vx *= Math.max(0, 1 - 7 * dt);
+      v.vy *= Math.max(0, 1 - 7 * dt);
+      return true;
+    }
+
+    // 左右で開いている側を探して迂回、どちらも塞がれていればバックで切り返す
+    const detour = this.findOpenDetourSide(v, excludeVehicleId);
+    if (detour) {
+      ai.avoidanceMode = 'detour';
+      ai.avoidanceDir = detour.side;
+      ai.avoidanceBaseAngle = v.angle;
+      ai.avoidanceTargetAngle = v.angle + detour.side * detour.offsetAngle;
+      ai.avoidanceTimer = 1.15;
+      if (ai.state === 'blocked_honking') ai.state = 'patrol';
+      this.steerTowards(v, ai.avoidanceTargetAngle, Math.min(maxSpd, 10), dt, 2.2);
+    } else {
+      const backLeftClear = !this.isPathBlocked(v, v.angle + Math.PI - 0.6, 3.5, excludeVehicleId).blocked;
+      const backRightClear = !this.isPathBlocked(v, v.angle + Math.PI + 0.6, 3.5, excludeVehicleId).blocked;
+      const dir: -1 | 1 = backLeftClear && !backRightClear ? -1 : 1;
+      ai.avoidanceMode = 'reverse';
+      ai.avoidanceDir = dir;
+      ai.avoidanceTimer = 0.9;
+      if (ai.state === 'blocked_honking') ai.state = 'patrol';
+      this.applyReverseTurn(v, dt, maxSpd, dir, excludeVehicleId);
+    }
+    return true;
+  }
+
+  /**
+   * 迂回やバック後に近くの道路へ復帰し、道路の緑矢印方向へ進行方向を調整する。
+   */
+  private alignVehicleToNearestRoad(v: VehicleEntity, dt: number, maxSpd: number): boolean {
+    const ai = v.aiDriver;
+    if (!ai) return false;
+    const map = this.world.map;
+    const tx = Math.floor(v.x / map.tileSize);
+    const ty = Math.floor(v.y / map.tileSize);
+
+    if (tx >= 0 && ty >= 0 && tx < map.width && ty < map.height) {
+      const idx = ty * map.width + tx;
+      if (map.tiles[idx] === TileType.ROAD && map.tunnelBlockers[idx] === 0) {
+        const arrow = map.roadArrows[idx];
+        if (arrow > 0) {
+          const roadAngle = chooseNextDirectionAngle(arrow, v.angle, false, 0);
+          if (Math.abs(angleDiff(roadAngle, v.angle)) > 0.12) {
+            this.steerTowards(v, roadAngle, Math.min(maxSpd, 11), dt, 2.0);
+            return true;
+          }
+        }
+        ai.roadAlignTimer = 0;
+        return false;
+      }
+    }
+
+    // 道路外にいる場合は最も近い道路タイル中心を探す
+    let bestDist = Infinity;
+    let bestRx = -1;
+    let bestRy = -1;
+    for (let r = 1; r <= 8; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+          const rx = tx + dx;
+          const ry = ty + dy;
+          if (rx < 1 || ry < 1 || rx >= map.width - 1 || ry >= map.height - 1) continue;
+          const i = ry * map.width + rx;
+          if (map.tiles[i] === TileType.ROAD && map.tunnelBlockers[i] === 0) {
+            const cx = (rx + 0.5) * map.tileSize;
+            const cy = (ry + 0.5) * map.tileSize;
+            const d = Math.hypot(cx - v.x, cy - v.y);
+            if (d < bestDist) {
+              bestDist = d;
+              bestRx = cx;
+              bestRy = cy;
+            }
+          }
+        }
+      }
+      if (bestRx >= 0) break;
+    }
+
+    if (bestRx >= 0) {
+      const toRoadAngle = Math.atan2(bestRy - v.y, bestRx - v.x);
+      this.steerTowards(v, toRoadAngle, Math.min(maxSpd, 11), dt, 2.2);
+      return true;
+    }
+
+    ai.roadAlignTimer = 0;
+    return false;
   }
 
   private updateSpecialVehicleFeatures(dt: number): void {
@@ -1100,10 +1606,71 @@ export class NpcVehicleManager {
     }
   }
 
+  private tryReturnPoliceToVehicle(ped: NpcPedestrian): void {
+    ped.targetId = null;
+    if (ped.sourceVehicleId) {
+      const veh = this.world.vehicles.get(ped.sourceVehicleId);
+      if (
+        veh &&
+        !veh.exploded &&
+        veh.isNpc &&
+        Math.hypot(veh.x - ped.x, veh.y - ped.y) <= POLICE_RETURN_VEHICLE_MAX_DIST
+      ) {
+        ped.state = 'returning_to_vehicle';
+        return;
+      }
+    }
+    ped.state = 'walk';
+    ped.sourceVehicleId = undefined;
+  }
+
+  private isWalkablePedTile(tx: number, ty: number): boolean {
+    const map = this.world.map;
+    if (tx < 1 || ty < 1 || tx >= map.width - 1 || ty >= map.height - 1) return false;
+    const t = map.tiles[ty * map.width + tx];
+    return t === TileType.SIDEWALK || t === TileType.PARK;
+  }
+
+  private pickSidewalkWalkAngle(tx: number, ty: number, seed: number): number {
+    const dirs: Array<{ dx: number; dy: number; angle: number }> = [
+      { dx: 1, dy: 0, angle: 0 },
+      { dx: 0, dy: 1, angle: Math.PI / 2 },
+      { dx: -1, dy: 0, angle: Math.PI },
+      { dx: 0, dy: -1, angle: -Math.PI / 2 },
+    ];
+    const open = dirs.filter((d) => this.isWalkablePedTile(tx + d.dx, ty + d.dy));
+    if (open.length > 0) {
+      return open[Math.abs(Math.floor(seed)) % open.length].angle;
+    }
+    return ((seed * 0.7) % (Math.PI * 2));
+  }
+
   private updatePedestrians(dt: number): void {
-    const tileSize = this.world.map.tileSize;
+    const map = this.world.map;
+    const tileSize = map.tileSize;
+    const alivePlayers = Array.from(this.world.players.values()).filter((p) => p.alive);
     for (let i = this.pedestrians.length - 1; i >= 0; i--) {
       const ped = this.pedestrians[i];
+      if (alivePlayers.length > 0) {
+        const isPolicePed =
+          ped.role === 'cop' || ped.role === 'swat_trooper' || ped.role === 'agent' || ped.role === 'soldier';
+        const isBusyEmergency =
+          ped.state === 'reviving' || ped.state === 'firefighting' || ped.state === 'returning_to_vehicle';
+        const minDist = Math.min(...alivePlayers.map((p) => Math.hypot(p.x - ped.x, p.y - ped.y)));
+        if (isPolicePed) {
+          if (minDist >= POLICE_DESPAWN_DISTANCE && this.isOutsideAllPlayersVisibility(ped.x, ped.y)) {
+            this.pedestrians.splice(i, 1);
+            continue;
+          }
+        } else if (
+          !isBusyEmergency &&
+          minDist >= PED_DESPAWN_DISTANCE &&
+          this.isOutsideAllPlayersVisibility(ped.x, ped.y)
+        ) {
+          this.pedestrians.splice(i, 1);
+          continue;
+        }
+      }
       if (!ped.alive) {
         if (ped.state === 'dead') {
           ped.timer -= dt;
@@ -1116,16 +1683,21 @@ export class NpcVehicleManager {
       const prevTimer = ped.timer;
       ped.timer = Math.max(0, ped.timer - dt);
       if (ped.fireCooldown > 0) ped.fireCooldown = Math.max(0, ped.fireCooldown - dt);
+      if ((ped.vehicleRamCooldown ?? 0) > 0) ped.vehicleRamCooldown = Math.max(0, (ped.vehicleRamCooldown ?? 0) - dt);
 
       // 感電硬直中 (ElectroGun 照射中) は移動不能・痙攣
       if ((ped.shockProgress ?? 0) > 0) {
+        ped.vx = 0;
+        ped.vy = 0;
         continue;
       }
 
       if (ped.state === 'wait_crosswalk') {
-        const tl = findTrafficLightAt(this.world.map, ped.x, ped.y);
-        if (tl && getTrafficLightState(tl, this.world.elapsedSec, ped.angle) === 'red') {
-          // 車両側が赤信号になったので横断開始
+        ped.vx = 0;
+        ped.vy = 0;
+        const tl = findTrafficLightAt(map, ped.x, ped.y);
+        if (!tl || getTrafficLightState(tl, this.world.elapsedSec, ped.angle) === 'red') {
+          // 車両側が赤信号になった（または信号から離れた）ので横断開始
           ped.state = 'walk';
         }
         continue;
@@ -1137,8 +1709,9 @@ export class NpcVehicleManager {
           const dx = targetCar.x - ped.x;
           const dy = targetCar.y - ped.y;
           const dist = Math.hypot(dx, dy);
+          const surfaceDist = computeVehicleObbContact(ped.x, ped.y, 0.4, targetCar).surfaceDist;
           ped.angle = Math.atan2(dy, dx);
-          if (dist > 2.2) {
+          if (dist > 2.2 && surfaceDist > 0.9) {
             ped.x += Math.cos(ped.angle) * 6.0 * dt;
             ped.y += Math.sin(ped.angle) * 6.0 * dt;
           } else {
@@ -1243,7 +1816,7 @@ export class NpcVehicleManager {
       }
 
       if (ped.state === 'reviving' && ped.role === 'paramedic') {
-        // 負傷者を探して蘇生処置
+        // 負傷者を探して蘇生処置（5秒ごとに判定し、失敗したら次の判定まで待機）
         const target = this.pedestrians.find(
           (other) => other.alive && other.downed && Math.hypot(other.x - ped.x, other.y - ped.y) < 16
         );
@@ -1255,12 +1828,68 @@ export class NpcVehicleManager {
           if (dist > 1.5) {
             ped.x += Math.cos(ped.angle) * 5.0 * dt;
             ped.y += Math.sin(ped.angle) * 5.0 * dt;
-          } else {
-            target.downed = false;
-            target.hp = target.maxHp;
-            target.state = 'walk';
-            ped.state = 'walk';
+            ped.timer = PARAMEDIC_REVIVE_INTERVAL_SEC;
+          } else if (ped.timer <= 0) {
+            const revived = Math.random() < PARAMEDIC_REVIVE_SUCCESS_RATE;
+            if (revived) {
+              target.downed = false;
+              target.hp = target.maxHp;
+              target.state = 'walk';
+              const nextInjured = this.pedestrians.find(
+                (other) => other.alive && other.downed && Math.hypot(other.x - ped.x, other.y - ped.y) < 16
+              );
+              if (nextInjured) {
+                ped.timer = PARAMEDIC_REVIVE_INTERVAL_SEC;
+              } else {
+                ped.state = 'returning_to_vehicle';
+              }
+            } else {
+              // 失敗時は次の5秒判定まで処置を継続して待機
+              ped.timer = PARAMEDIC_REVIVE_INTERVAL_SEC;
+            }
           }
+        } else {
+          ped.state = 'returning_to_vehicle';
+        }
+        continue;
+      }
+
+      if (ped.state === 'firefighting' && ped.role === 'firefighter') {
+        ped.timer = Math.max(0, ped.timer - dt);
+        if (ped.timer <= 0) {
+          ped.state = 'returning_to_vehicle';
+        }
+        continue;
+      }
+
+      if (ped.state === 'returning_to_vehicle') {
+        if (ped.role === 'paramedic') {
+          const nextInjured = this.pedestrians.find(
+            (other) => other.alive && other.downed && Math.hypot(other.x - ped.x, other.y - ped.y) < 24
+          );
+          if (nextInjured) {
+            ped.state = 'reviving';
+            ped.timer = PARAMEDIC_REVIVE_INTERVAL_SEC;
+            continue;
+          }
+        }
+        const veh = ped.sourceVehicleId ? this.world.vehicles.get(ped.sourceVehicleId) : undefined;
+        if (!veh || veh.exploded || !veh.isNpc) {
+          ped.state = 'walk';
+          ped.sourceVehicleId = undefined;
+          continue;
+        }
+        const dx = veh.x - ped.x;
+        const dy = veh.y - ped.y;
+        const dist = Math.hypot(dx, dy);
+        const surfaceDist = computeVehicleObbContact(ped.x, ped.y, 0.4, veh).surfaceDist;
+        ped.angle = Math.atan2(dy, dx);
+        if (dist > 2.5 && surfaceDist > 1.0) {
+          ped.x += Math.cos(ped.angle) * 5.5 * dt;
+          ped.y += Math.sin(ped.angle) * 5.5 * dt;
+        } else {
+          // 車両に乗り込んだため歩行者リストから削除
+          this.pedestrians.splice(i, 1);
         }
         continue;
       }
@@ -1298,12 +1927,15 @@ export class NpcVehicleManager {
 
             if (ped.role === 'cop') {
               // 停止車両内ならドア付近で逮捕(BUSTED)、徒歩なら接触で逮捕(BUSTED)、射程内なら移動しながら射撃
-              if (playerVeh && vehSpeed < 2.5 && dist <= 2.2) {
+              const carSurfaceDist = playerVeh ? computeVehicleObbContact(ped.x, ped.y, 0.4, playerVeh).surfaceDist : dist;
+              if (playerVeh && vehSpeed < 2.5 && (dist <= 2.2 || carSurfaceDist <= 0.9)) {
                 this.world.bustPlayer(targetPlayer.id);
+                this.tryReturnPoliceToVehicle(ped);
                 continue;
               }
               if (!playerVeh && dist <= 1.6) {
                 this.world.bustPlayer(targetPlayer.id);
+                this.tryReturnPoliceToVehicle(ped);
                 continue;
               }
               if (dist > 1.6) {
@@ -1370,9 +2002,198 @@ export class NpcVehicleManager {
             }
             ped.fireCooldown = 0.6;
           }
+        } else if (ped.role === 'cop' || ped.role === 'swat_trooper' || ped.role === 'agent' || ped.role === 'soldier') {
+          this.tryReturnPoliceToVehicle(ped);
+        }
+        continue;
+      }
+
+      if (ped.state === 'walk') {
+        this.updateWalkingPedestrian(ped, dt, alivePlayers);
+      }
+    }
+  }
+
+  private updateWalkingPedestrian(
+    ped: NpcPedestrian,
+    dt: number,
+    alivePlayers: Array<{ id: string; x: number; y: number; wantedLevel: number; invisTimer: number; vehicleId: string | null }>
+  ): void {
+    const map = this.world.map;
+    const tileSize = map.tileSize;
+
+    // 役割別の周囲反応（巡回中の状態遷移）
+    if (ped.role === 'car_thief') {
+      let bestVeh: VehicleEntity | null = null;
+      let bestDist = 16;
+      for (const v of this.world.vehicles.values()) {
+        if (v.exploded || v.category === 'train' || VEHICLES[v.category].isLawEnforcement) continue;
+        if (Math.hypot(v.vx, v.vy) > 18) continue;
+        const d = Math.hypot(v.x - ped.x, v.y - ped.y);
+        if (d < bestDist) {
+          bestDist = d;
+          bestVeh = v;
+        }
+      }
+      if (bestVeh) {
+        ped.state = 'steal_car';
+        ped.targetId = bestVeh.id;
+        return;
+      }
+    } else if (ped.role === 'cop') {
+      const target = alivePlayers.find(
+        (p) =>
+          p.wantedLevel > 0 &&
+          p.invisTimer <= 0 &&
+          Math.hypot(p.x - ped.x, p.y - ped.y) < 20 &&
+          this.hasLineOfSight(ped.x, ped.y, p.x, p.y)
+      );
+      if (target) {
+        ped.state = 'arrest';
+        ped.targetId = target.id;
+        return;
+      }
+    } else if (ped.role === 'gang_member' && ped.gangId) {
+      const hostilePlayer = alivePlayers.find(
+        (p) =>
+          p.invisTimer <= 0 &&
+          this.getRespect(p.id, ped.gangId!) < 0 &&
+          Math.hypot(p.x - ped.x, p.y - ped.y) < 18 &&
+          this.hasLineOfSight(ped.x, ped.y, p.x, p.y)
+      );
+      if (hostilePlayer) {
+        ped.state = 'combat';
+        ped.targetId = hostilePlayer.id;
+        return;
+      }
+    } else if (ped.role === 'mugger') {
+      const victim = alivePlayers.find(
+        (p) =>
+          !p.vehicleId &&
+          p.invisTimer <= 0 &&
+          Math.hypot(p.x - ped.x, p.y - ped.y) < 9 &&
+          this.hasLineOfSight(ped.x, ped.y, p.x, p.y)
+      );
+      if (victim) {
+        ped.state = 'retaliate';
+        ped.targetId = victim.id;
+        return;
+      }
+    } else if (ped.role === 'elvis') {
+      const leader = this.pedestrians.find(
+        (other) =>
+          other.id !== ped.id &&
+          other.alive &&
+          other.role === 'elvis' &&
+          other.state === 'walk' &&
+          Math.hypot(other.x - ped.x, other.y - ped.y) < 8
+      );
+      if (leader && leader.id < ped.id) {
+        const diff = angleDiff(leader.angle, ped.angle);
+        ped.angle += Math.max(-2.5 * dt, Math.min(2.5 * dt, diff * 3.0));
+      }
+    }
+
+    // 歩道優先の移動・障害物回避・信号機横断待ち
+    const curTx = Math.floor(ped.x / tileSize);
+    const curTy = Math.floor(ped.y / tileSize);
+    const curIdx = curTy >= 0 && curTx >= 0 && curTx < map.width && curTy < map.height ? curTy * map.width + curTx : -1;
+    const curTile = curIdx >= 0 ? map.tiles[curIdx] : TileType.SIDEWALK;
+    const onWalkableTile = curTile === TileType.SIDEWALK || curTile === TileType.PARK;
+
+    const lookDist = 1.1;
+    const nextX = ped.x + Math.cos(ped.angle) * lookDist;
+    const nextY = ped.y + Math.sin(ped.angle) * lookDist;
+    const nextTx = Math.floor(nextX / tileSize);
+    const nextTy = Math.floor(nextY / tileSize);
+    const nextValid = nextTx >= 1 && nextTy >= 1 && nextTx < map.width - 1 && nextTy < map.height - 1;
+    const nextTile = nextValid ? map.tiles[nextTy * map.width + nextTx] : TileType.BUILDING;
+    const blockedAhead =
+      !nextValid ||
+      this.world.isPointBlocked(nextX, nextY, 0.35) ||
+      nextTile === TileType.BUILDING ||
+      nextTile === TileType.WATER ||
+      nextTile === TileType.RAIL;
+
+    if (blockedAhead) {
+      const turnCandidates = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI];
+      let chosenAngle: number | null = null;
+      for (const offset of turnCandidates) {
+        const candAngle = ped.angle + offset;
+        const cx = ped.x + Math.cos(candAngle) * lookDist;
+        const cy = ped.y + Math.sin(candAngle) * lookDist;
+        const ctx = Math.floor(cx / tileSize);
+        const cty = Math.floor(cy / tileSize);
+        if (ctx < 1 || cty < 1 || ctx >= map.width - 1 || cty >= map.height - 1) continue;
+        const ct = map.tiles[cty * map.width + ctx];
+        if (!this.world.isPointBlocked(cx, cy, 0.35) && ct !== TileType.BUILDING && ct !== TileType.WATER && ct !== TileType.RAIL) {
+          chosenAngle = candAngle;
+          break;
+        }
+      }
+      ped.angle = chosenAngle ?? ped.angle + Math.PI;
+    } else if (onWalkableTile && nextTile === TileType.ROAD) {
+      // 歩道から車道へ踏み出す手前の処理
+      const tl = findTrafficLightAt(map, nextX, nextY);
+      if (tl) {
+        if (getTrafficLightState(tl, this.world.elapsedSec, ped.angle) !== 'red') {
+          ped.state = 'wait_crosswalk';
+          ped.vx = 0;
+          ped.vy = 0;
+          return;
+        }
+      } else {
+        // 信号機がない道路手前では、歩道が続く方向（±90度）があれば原則そちらへ曲がる
+        const sideTurn = ((this.seq + Math.floor(this.world.elapsedSec * 10)) % 2 === 0 ? 1 : -1) * (Math.PI / 2);
+        const sideCandidates = [sideTurn, -sideTurn];
+        for (const offset of sideCandidates) {
+          const candAngle = ped.angle + offset;
+          const cx = ped.x + Math.cos(candAngle) * tileSize * 0.55;
+          const cy = ped.y + Math.sin(candAngle) * tileSize * 0.55;
+          const ctx = Math.floor(cx / tileSize);
+          const cty = Math.floor(cy / tileSize);
+          if (this.isWalkablePedTile(ctx, cty) && !this.world.isPointBlocked(cx, cy, 0.35)) {
+            ped.angle = candAngle;
+            break;
+          }
         }
       }
     }
+
+    const moveX = ped.x + Math.cos(ped.angle) * PED_WALK_SPEED * dt;
+    const moveY = ped.y + Math.sin(ped.angle) * PED_WALK_SPEED * dt;
+    if (!this.world.isPointBlocked(moveX, moveY, 0.35)) {
+      ped.vx = Math.cos(ped.angle) * PED_WALK_SPEED;
+      ped.vy = Math.sin(ped.angle) * PED_WALK_SPEED;
+      ped.x = moveX;
+      ped.y = moveY;
+    } else {
+      ped.vx = 0;
+      ped.vy = 0;
+      ped.angle += Math.PI / 2;
+    }
+  }
+
+  private hasActiveAmbulanceResponseAt(x: number, y: number): boolean {
+    const hasParamedicNearby = this.pedestrians.some(
+      (ped) =>
+        ped.alive &&
+        ped.role === 'paramedic' &&
+        Math.hypot(ped.x - x, ped.y - y) <= AMBULANCE_DUPLICATE_SUPPRESS_RADIUS
+    );
+    if (hasParamedicNearby) return true;
+
+    for (const v of this.world.vehicles.values()) {
+      if (!v.isNpc || v.exploded || v.category !== 'ambulance' || !v.aiDriver) continue;
+      if (v.aiDriver.state === 'responding_emergency') {
+        const tx = v.aiDriver.targetX ?? v.x;
+        const ty = v.aiDriver.targetY ?? v.y;
+        if (Math.hypot(tx - x, ty - y) <= AMBULANCE_DUPLICATE_SUPPRESS_RADIUS) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity {
@@ -1381,10 +2202,40 @@ export class NpcVehicleManager {
     const nearFacility = map.facilityZones.some(
       (f) => f.kind === facKind && Math.hypot(f.x - targetX, f.y - targetY) <= f.radius * 1.5
     );
-    const spawnDist = nearFacility ? 18 : 34;
-    const sx = Math.max(8, Math.min(map.width * map.tileSize - 8, targetX - spawnDist));
-    const sy = Math.max(8, Math.min(map.height * map.tileSize - 8, targetY));
-    const veh = this.spawnNpcVehicle(kind, sx, sy, 0, kind === 'ambulance' ? 'paramedic' : 'firefighter');
+    const spawnDist =
+      kind === 'ambulance'
+        ? AMBULANCE_SPAWN_DIST
+        : nearFacility
+        ? EMERGENCY_SPAWN_DIST_NEAR_FACILITY
+        : EMERGENCY_SPAWN_DIST_DEFAULT;
+
+    // 道路上かつ全プレイヤーの可視範囲外から目標距離に最も近い道路タイルを探索
+    let bestOutside: { x: number; y: number; err: number } | null = null;
+    let bestAnyRoad: { x: number; y: number; err: number } | null = null;
+
+    for (let ty = 1; ty < map.height - 1; ty++) {
+      for (let tx = 1; tx < map.width - 1; tx++) {
+        const idx = ty * map.width + tx;
+        if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) continue;
+        const rx = (tx + 0.5) * map.tileSize;
+        const ry = (ty + 0.5) * map.tileSize;
+        const err = Math.abs(Math.hypot(rx - targetX, ry - targetY) - spawnDist);
+        if (!bestAnyRoad || err < bestAnyRoad.err) {
+          bestAnyRoad = { x: rx, y: ry, err };
+        }
+        if (this.isOutsideAllPlayersVisibility(rx, ry)) {
+          if (!bestOutside || err < bestOutside.err) {
+            bestOutside = { x: rx, y: ry, err };
+          }
+        }
+      }
+    }
+
+    const chosen = bestOutside ?? bestAnyRoad;
+    const sx = chosen ? chosen.x : Math.max(8, Math.min(map.width * map.tileSize - 8, targetX - spawnDist));
+    const sy = chosen ? chosen.y : Math.max(8, Math.min(map.height * map.tileSize - 8, targetY));
+    const spawnAngle = Math.atan2(targetY - sy, targetX - sx);
+    const veh = this.spawnNpcVehicle(kind, sx, sy, spawnAngle, kind === 'ambulance' ? 'paramedic' : 'firefighter');
     veh.aiDriver!.state = 'responding_emergency';
     veh.aiDriver!.missionOrder = 'goto_area';
     veh.aiDriver!.targetX = targetX;

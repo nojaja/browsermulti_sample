@@ -2,8 +2,10 @@ import {
   CRIME_SCORE_WEIGHTS,
   EXPLOSION_SPECS,
   ExplosionClass,
+  MAX_PARKED_CARS,
   PLAYER_COLORS,
   PLAYER_CONFIG,
+  PLAYER_VISIBILITY_RADIUS,
   VEHICLES,
   VehicleCategory,
   WANTED_LEVELS,
@@ -66,6 +68,7 @@ export interface PlayerEntity extends CombatantState {
   isCharred?: boolean;
   botTargetId?: string | null;
   botTargetTimer?: number;
+  vehicleRamCooldown?: number;
 }
 
 export interface VehicleEntity {
@@ -279,6 +282,117 @@ export interface TrainState {
 
 export type VehicleDamageStage = 0 | 1 | 2 | 3 | 4 | 5;
 
+export interface VehicleObbContact {
+  hit: boolean;
+  nx: number;
+  ny: number;
+  damageNx: number;
+  damageNy: number;
+  penetration: number;
+  surfaceDist: number;
+}
+
+/**
+ * 車両の有向境界ボックス(OBB)と円(歩行者/プレイヤー)の接触・外向き法線・表面距離を算出する。
+ */
+export function computeVehicleObbContact(
+  x: number,
+  y: number,
+  radius: number,
+  v: Pick<VehicleEntity, 'x' | 'y' | 'angle' | 'category'>
+): VehicleObbContact {
+  const spec = VEHICLES[v.category];
+  const halfL = spec.lengthMeters * 0.5;
+  const halfW = spec.widthMeters * 0.5;
+  const dx = x - v.x;
+  const dy = y - v.y;
+  const cosNeg = Math.cos(-v.angle);
+  const sinNeg = Math.sin(-v.angle);
+  const localX = dx * cosNeg - dy * sinNeg;
+  const localY = dx * sinNeg + dy * cosNeg;
+
+  const clampedX = Math.max(-halfL, Math.min(halfL, localX));
+  const clampedY = Math.max(-halfW, Math.min(halfW, localY));
+  const rx = localX - clampedX;
+  const ry = localY - clampedY;
+  const surfaceDist = Math.hypot(rx, ry);
+
+  let lnx = 0;
+  let lny = 0;
+  let dmgLnx = 0;
+  let dmgLny = 0;
+  let penetration = 0;
+  let hit = false;
+
+  if (surfaceDist < radius) {
+    hit = true;
+    if (surfaceDist > 1e-5) {
+      lnx = rx / surfaceDist;
+      lny = ry / surfaceDist;
+      dmgLnx = lnx;
+      dmgLny = lny;
+      penetration = radius - surfaceDist;
+    } else {
+      const penX = halfL - Math.abs(localX);
+      const penY = halfW - Math.abs(localY);
+      if (penX < penY) {
+        lnx = localX >= 0 ? 1 : -1;
+        lny = 0;
+        penetration = penX + radius;
+      } else {
+        lnx = 0;
+        lny = localY >= 0 ? 1 : -1;
+        penetration = penY + radius;
+      }
+      const ex = localX / Math.max(0.1, halfL);
+      const ey = localY / Math.max(0.1, halfW);
+      const eLen = Math.hypot(ex, ey);
+      if (eLen > 1e-5) {
+        dmgLnx = ex / eLen;
+        dmgLny = ey / eLen;
+      } else {
+        dmgLnx = lnx;
+        dmgLny = lny;
+      }
+    }
+  } else if (surfaceDist > 1e-5) {
+    lnx = rx / surfaceDist;
+    lny = ry / surfaceDist;
+    dmgLnx = lnx;
+    dmgLny = lny;
+  }
+
+  const cosA = Math.cos(v.angle);
+  const sinA = Math.sin(v.angle);
+  const nx = lnx * cosA - lny * sinA;
+  const ny = lnx * sinA + lny * cosA;
+  const damageNx = dmgLnx * cosA - dmgLny * sinA;
+  const damageNy = dmgLnx * sinA + dmgLny * cosA;
+
+  return { hit, nx, ny, damageNx, damageNy, penetration, surfaceDist };
+}
+
+/**
+ * 移動中の車両が歩行者/プレイヤーへ与える衝突ダメージを移動速度と衝突角度(法線内積)から算出する。
+ * 静止中および進行していない方向(cosθ <= 0)への接触は 0 となる。
+ */
+export function computeVehiclePedestrianImpactDamage(
+  v: Pick<VehicleEntity, 'vx' | 'vy' | 'category'>,
+  nx: number,
+  ny: number,
+  isDownedOrStunned: boolean
+): number {
+  const speed = Math.hypot(v.vx, v.vy);
+  if (speed <= 0.001) return 0;
+  const impactSpeed = v.vx * nx + v.vy * ny;
+  const minImpactSpeed = 2.5;
+  if (impactSpeed <= minImpactSpeed) return 0;
+  if (isDownedOrStunned) return 100;
+  const spec = VEHICLES[v.category];
+  const massFactor = Math.max(0.85, Math.min(1.4, Math.sqrt(spec.massRatio)));
+  return (impactSpeed - minImpactSpeed) * 6.5 * massFactor;
+}
+
 /**
  * 仕様 3.1節: 車両ダメージの 5 段階遷移 (Stage 0〜5)
  */
@@ -291,6 +405,19 @@ export function getVehicleDamageStage(v: VehicleEntity): VehicleDamageStage {
   if (ratio <= 0.45) return 2;
   if (ratio <= 0.75) return 1;
   return 0;
+}
+
+export const PLAYER_CORPSE_DURATION_SEC = 20.0;
+
+export interface PlayerCorpse {
+  id: string;
+  playerId: string;
+  x: number;
+  y: number;
+  angle: number;
+  colorIndex: number;
+  isCharred: boolean;
+  timer: number;
 }
 
 /**
@@ -306,6 +433,7 @@ export class WorldState {
   readonly hazards: HazardEntity[] = [];
   readonly fireZones: FireZone[] = [];
   readonly guards: GuardEntity[] = [];
+  readonly playerCorpses: PlayerCorpse[] = [];
   readonly recentExplosions: ExplosionEvent[] = [];
   readonly recentSparks: SparkEvent[] = [];
   readonly recentBloodSparks: BloodSparkEvent[] = [];
@@ -330,7 +458,7 @@ export class WorldState {
     this.npcManager = new NpcVehicleManager(this);
 
     const catPool: VehicleCategory[] = ['compact', 'sedan', 'sports', 'truck', 'police', 'ambulance', 'firetruck'];
-    this.map.vehicleSpawns.slice(0, 28).forEach((sp, i) => {
+    this.map.vehicleSpawns.slice(0, MAX_PARKED_CARS).forEach((sp, i) => {
       const cat = catPool[i % catPool.length];
       this.spawnVehicle(cat, sp.x, sp.y, sp.angle);
     });
@@ -358,7 +486,7 @@ export class WorldState {
 
   addPlayer(id: string, name: string, isBot: boolean, colorIndex?: number): PlayerEntity {
     const idx = this.players.size;
-    const sp = this.map.spawnPoints[idx % this.map.spawnPoints.length];
+    const sp = this.selectSafeSpawnPoint();
     const paletteSize = PLAYER_COLORS.length;
     const usedColors = new Set(Array.from(this.players.values(), (pl) => pl.colorIndex % paletteSize));
     let resolvedColor = (((colorIndex ?? idx) % paletteSize) + paletteSize) % paletteSize;
@@ -442,6 +570,7 @@ export class WorldState {
       maxHp: spec.maxHp,
       driverId: null,
       sirenActive: false,
+      honking: false,
       braking: false,
       handbraking: false,
       skidding: false,
@@ -517,6 +646,7 @@ export class WorldState {
     this.updateProjectiles(dt);
     this.updatePickups(dt);
     this.updateTrain(dt);
+    this.updatePlayerCorpses(dt);
 
     // 感電継続が途切れた歩行者・プレイヤーの感電蓄積をリセット
     for (const p of this.players.values()) {
@@ -552,6 +682,7 @@ export class WorldState {
     if (p.fastReloadTimer > 0) p.fastReloadTimer = Math.max(0, p.fastReloadTimer - dt);
     if (p.stunCooldown > 0) p.stunCooldown = Math.max(0, p.stunCooldown - dt);
     if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
+    if ((p.vehicleRamCooldown ?? 0) > 0) p.vehicleRamCooldown = Math.max(0, (p.vehicleRamCooldown ?? 0) - dt);
 
     // ElectroFingers 接触判定
     if (p.electroTimer > 0 && p.electroCooldown <= 0 && p.vehicleId === null) {
@@ -692,7 +823,7 @@ export class WorldState {
     const isCameraPan = (input.actions & InputAction.CAMERA_PAN) !== 0;
 
     // 徒歩移動（タンク操作 vs ダイレクト操作）
-    if (!isCameraPan && p.z === 0) {
+    if (!isCameraPan) {
       const isTank = (input.actions & InputAction.TANK_MODE) !== 0;
       const baseSpeed =
         (input.actions & InputAction.SPRINT) !== 0 ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed;
@@ -700,9 +831,19 @@ export class WorldState {
       if (isTank) {
         p.angle += input.moveX * 4.2 * dt;
         const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
-        const speed = forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65;
-        p.vx = Math.cos(p.angle) * forwardInput * speed;
-        p.vy = Math.sin(p.angle) * forwardInput * speed;
+        if (p.z === 0) {
+          const speed = forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65;
+          p.vx = Math.cos(p.angle) * forwardInput * speed;
+          p.vy = Math.sin(p.angle) * forwardInput * speed;
+        } else {
+          // ジャンプ中も方向変換に追従して進行方向を変えられる
+          const speed =
+            forwardInput !== 0
+              ? forwardInput * (forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65)
+              : Math.hypot(p.vx, p.vy);
+          p.vx = Math.cos(p.angle) * speed;
+          p.vy = Math.sin(p.angle) * speed;
+        }
       } else {
         p.vx = input.moveX * baseSpeed;
         p.vy = input.moveY * baseSpeed;
@@ -713,20 +854,29 @@ export class WorldState {
       p.vy = 0;
     }
 
-    // ジャンプ開始判定 (Space)
+    // ジャンプ開始判定 (Space) - 全車両(最大高さ約2.9m)を飛び越えられる初速(最高高度約3.24m)
     const jumpPressed = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
     if (jumpPressed && !p.lastJumpPressed && p.z === 0) {
-      p.vz = 6.5;
+      p.vz = 10.8;
     }
     p.lastJumpPressed = jumpPressed;
 
-    // Z軸放物線運動
+    // Z軸放物線運動（着地点に車両がある場合は着地せず車両上面でジャンプを延長する）
     if (p.z > 0 || p.vz !== 0) {
       p.z += p.vz * dt;
       p.vz -= 18.0 * dt;
-      if (p.z <= 0) {
-        p.z = 0;
-        p.vz = 0;
+      const carTopZ = this.getVehicleTopAtPoint(p.x, p.y);
+      if (carTopZ !== null && p.vz <= 0 && p.z <= carTopZ + 0.05) {
+        p.z = carTopZ + 0.05;
+        p.vz = 4.5;
+      } else if (p.z <= 0) {
+        if (carTopZ !== null) {
+          p.z = carTopZ + 0.05;
+          p.vz = 4.5;
+        } else {
+          p.z = 0;
+          p.vz = 0;
+        }
       }
     }
 
@@ -734,6 +884,7 @@ export class WorldState {
     const nextY = p.y + p.vy * dt;
     if (!this.isPointBlocked(nextX, p.y, 0.45)) p.x = nextX;
     if (!this.isPointBlocked(p.x, nextY, 0.45)) p.y = nextY;
+    this.resolveActorVehicleBlocking(p, 0.45, p.z);
 
     if (p.z === 0 && this.getTileAtWorld(p.x, p.y) === TileType.WATER) {
       this.killPlayer(p, null, KillCause.SUICIDE_OR_COP);
@@ -757,16 +908,68 @@ export class WorldState {
     }
   }
 
+  private getVehicleTopAtPoint(x: number, y: number, radius = 0.4): number | null {
+    let maxTop: number | null = null;
+    for (const v of this.vehicles.values()) {
+      if (v.exploded || v.category === 'train') continue;
+      if (computeVehicleObbContact(x, y, radius, v).hit) {
+        const topZ = v.z + VEHICLES[v.category].heightMeters;
+        if (maxTop === null || topZ > maxTop) {
+          maxTop = topZ;
+        }
+      }
+    }
+    return maxTop;
+  }
+
+  /**
+   * 徒歩プレイヤーやNPCが車両(停止中含む)をすり抜けないよう車体OBB外周へ押し出す。
+   */
+  resolveActorVehicleBlocking(actor: { x: number; y: number }, radius: number, actorZ = 0): void {
+    for (const v of this.vehicles.values()) {
+      if (v.exploded || v.category === 'train') continue;
+      const carTopZ = v.z + VEHICLES[v.category].heightMeters;
+      if (actorZ >= carTopZ - 0.1) continue;
+      const contact = computeVehicleObbContact(actor.x, actor.y, radius, v);
+      if (!contact.hit) continue;
+      const candX = actor.x + contact.nx * contact.penetration;
+      const candY = actor.y + contact.ny * contact.penetration;
+      if (!this.isPointBlocked(candX, candY, radius)) {
+        actor.x = candX;
+        actor.y = candY;
+      } else {
+        if (!this.isPointBlocked(candX, actor.y, radius)) actor.x = candX;
+        if (!this.isPointBlocked(actor.x, candY, radius)) actor.y = candY;
+      }
+    }
+  }
+
+  private hasNearbyPoliceWitness(x: number, y: number, excludeVehicleId: string, radius = 28): boolean {
+    for (const ped of this.npcManager.pedestrians) {
+      if (!ped.alive) continue;
+      if (ped.role === 'cop' || ped.role === 'swat_trooper' || ped.role === 'agent' || ped.role === 'soldier') {
+        if (Math.hypot(ped.x - x, ped.y - y) <= radius) {
+          return true;
+        }
+      }
+    }
+    for (const v of this.vehicles.values()) {
+      if (v.id === excludeVehicleId || v.exploded || v.category !== 'police') continue;
+      const isNpcDriver = v.driverId !== null && !this.players.has(v.driverId);
+      if (isNpcDriver && (v.isPoliceNpc || v.aiDriver?.role === 'police')) {
+        if (Math.hypot(v.x - x, v.y - y) <= radius) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private tryEnterNearestVehicle(p: PlayerEntity): void {
     let best: VehicleEntity | null = null;
     let bestDist = 3.5;
     for (const v of this.vehicles.values()) {
       if (v.exploded || v.category === 'train') continue;
-      // 警察・軍隊NPC運転中の法執行車両は強奪不可（プレイヤー運転中の車両は乗換・奪取可能）
-      const isNpcDriver = v.driverId !== null && !this.players.has(v.driverId);
-      if ((v.isPoliceNpc || (VEHICLES[v.category].isLawEnforcement && isNpcDriver)) && v.driverId !== null) {
-        continue;
-      }
       const d = Math.hypot(v.x - p.x, v.y - p.y);
       if (d < bestDist) {
         bestDist = d;
@@ -774,7 +977,12 @@ export class WorldState {
       }
     }
     if (best) {
-      if (best.isNpc && best.driverId !== null) {
+      const wasNpcDriver = best.driverId !== null && !this.players.has(best.driverId);
+      const wasCopOccupied =
+        best.category === 'police' &&
+        wasNpcDriver &&
+        (best.isPoliceNpc || best.aiDriver?.role === 'police');
+      if ((best.isNpc || wasNpcDriver) && best.driverId !== null) {
         this.npcManager.handleCarjack(best, p.id);
       } else if (best.driverId !== null && best.driverId !== p.id) {
         const prevDriver = this.players.get(best.driverId);
@@ -782,12 +990,19 @@ export class WorldState {
           this.exitVehicle(prevDriver);
         }
       }
+      best.isPoliceNpc = false;
+      best.policeTargetId = null;
       best.driverId = p.id;
       best.doorTimer = 0.4;
       p.vehicleId = best.id;
       p.pendingExit = false;
       p.x = best.x;
       p.y = best.y;
+      if (best.category === 'police' && p.wantedLevel < 1) {
+        if (wasCopOccupied || this.hasNearbyPoliceWitness(p.x, p.y, best.id)) {
+          this.addCrimeScore(p.id, WANTED_LEVELS[0].crimeScoreThreshold);
+        }
+      }
       this.rules.addActionPoints(p.id, 50);
       this.recentScorePopups.push({ x: best.x, y: best.y, z: best.z + 0.8, amount: 50, category: 'carjack' });
       this.recentHudNotices.push({
@@ -802,6 +1017,7 @@ export class WorldState {
     const v = p.vehicleId ? this.vehicles.get(p.vehicleId) : null;
     if (v) {
       v.driverId = null;
+      v.honking = false;
       v.doorTimer = 0.4;
       const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
       const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
@@ -833,11 +1049,15 @@ export class WorldState {
   }
 
   private driveVehicle(p: PlayerEntity, v: VehicleEntity, input: PlayerInputState, dt: number): void {
-    if ((input.actions & InputAction.CAMERA_PAN) !== 0) return;
+    if ((input.actions & InputAction.CAMERA_PAN) !== 0) {
+      v.honking = false;
+      return;
+    }
     // 滞空時はアクセル・ブレーキ・ステアリング操作無効 (vehicle_physics_spec 3.4節)
     if (v.z > 0.1) {
       v.throttleActive = false;
       v.braking = false;
+      v.honking = false;
       return;
     }
 
@@ -894,6 +1114,11 @@ export class WorldState {
 
     if (specialHeld && !p.lastSpecialPressed && (spec.specialAction === 'siren' || spec.specialAction === 'siren_heal')) {
       v.sirenActive = !v.sirenActive;
+    }
+    if (spec.specialAction === 'siren' || spec.specialAction === 'siren_heal' || spec.specialAction === 'water_cannon') {
+      v.honking = false;
+    } else {
+      v.honking = specialHeld;
     }
     p.lastSpecialPressed = specialHeld;
 
@@ -966,7 +1191,13 @@ export class WorldState {
   }
 
   private updateVehicle(v: VehicleEntity, dt: number): void {
-    if (v.exploded) return;
+    if (v.exploded) {
+      v.honking = false;
+      return;
+    }
+    if (!v.driverId && !v.isNpc) {
+      v.honking = false;
+    }
     const spec = VEHICLES[v.category];
 
     // ドア開閉・被弾フラッシュタイマー減算
@@ -1085,13 +1316,33 @@ export class WorldState {
     }
 
     const speed = Math.hypot(v.vx, v.vy);
+    const carTopZ = v.z + spec.heightMeters;
     let rammed = false;
-    if (speed > 8.0 && v.driverId) {
-      for (const target of this.players.values()) {
-        if (!target.alive || target.vehicleId || target.id === v.driverId) continue;
-        if (target.z > 0.3) continue;
-        if (Math.hypot(target.x - v.x, target.y - v.y) < 1.8) {
-          this.damagePlayer(target.id, 100, v.driverId, KillCause.VEHICLE_RAM);
+    for (const target of this.players.values()) {
+      if (!target.alive || target.vehicleId || target.id === v.driverId) continue;
+      if (target.z >= carTopZ - 0.1) continue;
+      const contact = computeVehicleObbContact(target.x, target.y, 0.45, v);
+      if (!contact.hit) continue;
+
+      // 車両(停止中含む)をすり抜けないよう外周へ押し出す
+      const pushX = target.x + contact.nx * contact.penetration;
+      const pushY = target.y + contact.ny * contact.penetration;
+      if (!this.isPointBlocked(pushX, pushY, 0.45)) {
+        target.x = pushX;
+        target.y = pushY;
+      }
+
+      if (speed > 2.5 && (target.vehicleRamCooldown ?? 0) <= 0) {
+        const dmg = computeVehiclePedestrianImpactDamage(v, contact.damageNx, contact.damageNy, target.stunTimer > 0);
+        if (dmg > 0) {
+          this.damagePlayer(target.id, dmg, v.driverId, KillCause.VEHICLE_RAM);
+          target.vehicleRamCooldown = 0.45;
+          const kbX = target.x + contact.nx * 0.6;
+          const kbY = target.y + contact.ny * 0.6;
+          if (!this.isPointBlocked(kbX, kbY, 0.45)) {
+            target.x = kbX;
+            target.y = kbY;
+          }
           v.tireCoat = 2;
           rammed = true;
         }
@@ -1155,7 +1406,8 @@ export class WorldState {
           const ny = dy / dist;
           const relVx = a.vx - b.vx;
           const relVy = a.vy - b.vy;
-          const relSpeed = Math.abs(relVx * nx + relVy * ny);
+          // 接近速度（離脱方向は <= 0 となりダメージなし）
+          const approachSpeed = relVx * nx + relVy * ny;
 
           const specA = VEHICLES[a.category];
           const specB = VEHICLES[b.category];
@@ -1169,18 +1421,30 @@ export class WorldState {
           b.x += nx * overlap;
           b.y += ny * overlap;
 
-          if (relSpeed > 3) {
+          if (approachSpeed > 3) {
             if (a.isNpc) a.aiControlMode = 'physics';
             if (b.isNpc) b.aiControlMode = 'physics';
-            const impulse = relSpeed * 0.85;
+            const impulse = approachSpeed * 0.85;
             a.vx -= nx * impulse * ratioA;
             a.vy -= ny * impulse * ratioA;
             b.vx += nx * impulse * ratioB;
             b.vy += ny * impulse * ratioB;
 
-            a.hp -= relSpeed * 0.9 * ratioA * specA.antiStrength;
-            b.hp -= relSpeed * 0.9 * ratioB * specB.antiStrength;
-            this.recentCollisions.push({ x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, speed: relSpeed });
+            // 衝突角度（進行方向と衝突法線の整合度）と戦車の特殊耐性を反映
+            const spdA = Math.hypot(a.vx, a.vy);
+            const spdB = Math.hypot(b.vx, b.vy);
+            const alignA = spdA > 0.1 ? Math.max(0.25, (a.vx * nx + a.vy * ny) / spdA) : 1.0;
+            const alignB = spdB > 0.1 ? Math.max(0.25, (-b.vx * nx - b.vy * ny) / spdB) : 1.0;
+
+            if (a.category === 'tank' && b.category !== 'tank') {
+              b.hp = 0;
+            } else if (b.category === 'tank' && a.category !== 'tank') {
+              a.hp = 0;
+            } else {
+              if (a.category !== 'tank') a.hp -= approachSpeed * 0.9 * alignA * ratioA * specA.antiStrength;
+              if (b.category !== 'tank') b.hp -= approachSpeed * 0.9 * alignB * ratioB * specB.antiStrength;
+            }
+            this.recentCollisions.push({ x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, speed: approachSpeed });
           }
         }
       }
@@ -1258,6 +1522,13 @@ export class WorldState {
     p.invulnTimer = 0;
 
     if (slot.id === 'fist') {
+      this.recentShots.push({
+        playerId: p.id,
+        weaponId: 'fist',
+        x: p.x,
+        y: p.y,
+        isSilenced: true,
+      });
       // 素手パンチは殺傷せず 3秒間ノックダウン（乗車中・無敵中・スタン中・耐性中は無効）
       for (const other of this.players.values()) {
         if (other.id === p.id || !other.alive || other.vehicleId !== null) continue;
@@ -1881,6 +2152,7 @@ export class WorldState {
         g.x += (dxO / distO) * 5.0 * dt;
         g.y += (dyO / distO) * 5.0 * dt;
       }
+      this.resolveActorVehicleBlocking(g, 0.4, 0);
 
       // 最寄りの敵プレイヤーを自動攻撃
       if (g.fireCooldown <= 0) {
@@ -2113,11 +2385,30 @@ export class WorldState {
     }
   }
 
+  private updatePlayerCorpses(dt: number): void {
+    for (let i = this.playerCorpses.length - 1; i >= 0; i--) {
+      this.playerCorpses[i].timer -= dt;
+      if (this.playerCorpses[i].timer <= 0) {
+        this.playerCorpses.splice(i, 1);
+      }
+    }
+  }
+
   private killPlayer(victim: PlayerEntity, attackerId: string | null, cause: KillCause): void {
     victim.alive = false;
     victim.respawnTimer = PLAYER_CONFIG.respawnWaitSec;
     victim.pendingExit = false;
     victim.throwChargeSec = 0;
+    this.playerCorpses.push({
+      id: `pcorpse_${this.nextEntitySeq++}`,
+      playerId: victim.id,
+      x: victim.x,
+      y: victim.y,
+      angle: victim.angle,
+      colorIndex: victim.colorIndex,
+      isCharred: Boolean(victim.isCharred),
+      timer: PLAYER_CORPSE_DURATION_SEC,
+    });
     if (victim.vehicleId) {
       const v = this.vehicles.get(victim.vehicleId);
       if (v) v.driverId = null;
@@ -2155,8 +2446,78 @@ export class WorldState {
     }
   }
 
+  /**
+   * 指定座標から他プレイヤーまでの最小距離を返す（他プレイヤー不在時は Infinity）。
+   */
+  private minDistanceToPlayers(x: number, y: number, excludePlayerId?: string): number {
+    let minDist = Infinity;
+    for (const other of this.players.values()) {
+      if (excludePlayerId && other.id === excludePlayerId) continue;
+      const d = Math.hypot(other.x - x, other.y - y);
+      if (d < minDist) minDist = d;
+    }
+    return minDist;
+  }
+
+  /**
+   * 指定座標がすべてのプレイヤー（生存・リスポーン待機中を含む）の可視範囲外か判定する。
+   */
+  isOutsideAllPlayersVisibility(x: number, y: number, excludePlayerId?: string): boolean {
+    return this.minDistanceToPlayers(x, y, excludePlayerId) > PLAYER_VISIBILITY_RADIUS;
+  }
+
+  /**
+   * すべての他プレイヤーの可視範囲外（> PLAYER_VISIBILITY_RADIUS）かつ最も離れた安全スポーン地点を選択する。
+   */
+  private selectSafeSpawnPoint(excludePlayerId?: string): { x: number; y: number } {
+    const hasOtherPlayers = Array.from(this.players.values()).some((other) => other.id !== excludePlayerId);
+    if (!hasOtherPlayers) {
+      return this.map.spawnPoints[0];
+    }
+
+    let bestOutside: { x: number; y: number; minDist: number } | null = null;
+    let bestFallback: { x: number; y: number; minDist: number } | null = null;
+
+    for (const sp of this.map.spawnPoints) {
+      const minDist = this.minDistanceToPlayers(sp.x, sp.y, excludePlayerId);
+      if (!bestFallback || minDist > bestFallback.minDist) {
+        bestFallback = { x: sp.x, y: sp.y, minDist };
+      }
+      if (minDist > PLAYER_VISIBILITY_RADIUS && (!bestOutside || minDist > bestOutside.minDist)) {
+        bestOutside = { x: sp.x, y: sp.y, minDist };
+      }
+    }
+
+    if (bestOutside) {
+      return { x: bestOutside.x, y: bestOutside.y };
+    }
+
+    // 固定スポーン候補がすべて可視範囲内の場合はマップ内の歩道・公園タイルから探索
+    const { width, height, tileSize, tiles } = this.map;
+    for (let ty = 2; ty < height - 2; ty++) {
+      for (let tx = 2; tx < width - 2; tx++) {
+        const tile = tiles[ty * width + tx];
+        if (tile !== TileType.SIDEWALK && tile !== TileType.PARK) continue;
+        const x = (tx + 0.5) * tileSize;
+        const y = (ty + 0.5) * tileSize;
+        const minDist = this.minDistanceToPlayers(x, y, excludePlayerId);
+        if (!bestFallback || minDist > bestFallback.minDist) {
+          bestFallback = { x, y, minDist };
+        }
+        if (minDist > PLAYER_VISIBILITY_RADIUS && (!bestOutside || minDist > bestOutside.minDist)) {
+          bestOutside = { x, y, minDist };
+        }
+      }
+    }
+
+    if (bestOutside) {
+      return { x: bestOutside.x, y: bestOutside.y };
+    }
+    return bestFallback ? { x: bestFallback.x, y: bestFallback.y } : this.map.spawnPoints[0];
+  }
+
   private respawnPlayer(p: PlayerEntity): void {
-    const sp = this.map.spawnPoints[Math.floor(this.elapsedSec * 10 + p.deaths) % this.map.spawnPoints.length];
+    const sp = this.selectSafeSpawnPoint(p.id);
     p.x = sp.x;
     p.y = sp.y;
     p.z = 0;

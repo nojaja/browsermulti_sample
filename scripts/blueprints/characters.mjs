@@ -77,17 +77,90 @@ function buildCharacterViews({ id, shirtHex, pantsHex, hairHex, hatHex = null })
   };
 }
 
-export const CHARACTER_BLUEPRINTS = [
-  buildCharacterViews({ id: 'player_sky', shirtHex: '#38bdf8', pantsHex: '#1e293b', hairHex: '#451a03' }),
-  buildCharacterViews({ id: 'player_rose', shirtHex: '#f43f5e', pantsHex: '#1e293b', hairHex: '#18181b' }),
-  buildCharacterViews({ id: 'player_green', shirtHex: '#22c55e', pantsHex: '#3f3f46', hairHex: '#713f12' }),
-  buildCharacterViews({ id: 'player_yellow', shirtHex: '#facc15', pantsHex: '#27272a', hairHex: '#451a03' }),
-  buildCharacterViews({ id: 'player_purple', shirtHex: '#c084fc', pantsHex: '#1e293b', hairHex: '#18181b' }),
-  buildCharacterViews({ id: 'player_orange', shirtHex: '#fb923c', pantsHex: '#334155', hairHex: '#451a03' }),
-  buildCharacterViews({ id: 'ped_suit', shirtHex: '#475569', pantsHex: '#18181b', hairHex: '#18181b' }),
-  buildCharacterViews({ id: 'ped_casual', shirtHex: '#f4f4f5', pantsHex: '#0284c7', hairHex: '#92400e' }),
-  buildCharacterViews({ id: 'police_officer', shirtHex: '#0f172a', pantsHex: '#0f172a', hairHex: '#18181b', hatHex: '#1e293b' }),
+/**
+ * 人物素体 倒れ状態 4面図ビルダー (16 x 20 x 4 層)
+ * 地面に仰向けに倒れたシルエット（頭・胴・広げた腕・脚・靴）を生成する。
+ */
+function buildDownedCharacterViews({ id, shirtHex, pantsHex, hairHex, hatHex = null }) {
+  const w = 16;
+  const l = 20;
+  const h = 4;
+
+  const shirt = hexToRgba(shirtHex);
+  const pants = hexToRgba(pantsHex);
+  const hair = hexToRgba(hairHex);
+  const hat = hatHex ? hexToRgba(hatHex) : null;
+
+  // TOP (16 x 20): +Yが前方（頭側）
+  const top = createCanvas(w, l);
+  // 靴（足先: y=0..2）
+  fillRect(top, 4, 0, 3, 2, SHOES);
+  fillRect(top, 9, 0, 3, 2, SHOES);
+  // 脚（少し開いて倒れている: y=2..7）
+  fillRect(top, 5, 2, 2, 6, pants);
+  fillRect(top, 9, 2, 2, 6, pants);
+  // 胴体（y=8..13）
+  fillEllipse(top, 8, 10.5, 4.2, 3.2, shirt);
+  // 左右に投げ出された腕・手
+  fillRect(top, 2, 9, 3, 2, shirt);
+  fillRect(top, 1, 10, 2, 2, SKIN);
+  fillRect(top, 11, 8, 3, 2, shirt);
+  fillRect(top, 13, 9, 2, 2, SKIN);
+  // 頭部（y=14..18）
+  fillEllipse(top, 8, 16, 2.8, 2.8, hat ?? hair);
+  // 上を向いた顔
+  fillRect(top, 6, 15, 4, 2, SKIN);
+
+  // SIDE (20 x 4): 左端(u=0)が前方(y=19)、下端(v=3)が接地(z=0)
+  const side = createCanvas(l, h);
+  // 地面に接する全身 (z=0..1 -> v=2..3)
+  fillRect(side, 2, 2, 18, 2, pants);
+  fillRect(side, 6, 2, 6, 2, shirt);
+  fillRect(side, 18, 2, 2, 2, SHOES);
+  // 頭・胴の厚み (z=2..3 -> v=0..1)
+  fillRect(side, 1, 0, 5, 2, hat ?? hair);
+  fillRect(side, 2, 0, 3, 1, SKIN);
+  fillRect(side, 6, 0, 6, 2, shirt);
+
+  // FRONT (16 x 4): 頭側から見た断面
+  const front = createCanvas(w, h);
+  fillRect(front, 1, 2, 14, 2, shirt);
+  fillRect(front, 5, 0, 6, 2, hat ?? hair);
+  fillRect(front, 6, 0, 4, 1, SKIN);
+
+  // BACK (16 x 4): 足側から見た断面
+  const back = createCanvas(w, h);
+  fillRect(back, 1, 2, 14, 2, pants);
+  fillRect(back, 4, 2, 3, 2, SHOES);
+  fillRect(back, 9, 2, 3, 2, SHOES);
+  fillRect(back, 5, 0, 6, 2, shirt);
+
+  return {
+    id: `${id}_downed`,
+    views: {
+      top: quantizeCanvas(top),
+      side: quantizeCanvas(side),
+      front: quantizeCanvas(front),
+      back: quantizeCanvas(back),
+    },
+    dims: { width: w, length: l, height: h },
+  };
+}
+
+const CHARACTER_SPECS = [
+  { id: 'player_sky', shirtHex: '#38bdf8', pantsHex: '#1e293b', hairHex: '#451a03' },
+  { id: 'player_rose', shirtHex: '#f43f5e', pantsHex: '#1e293b', hairHex: '#18181b' },
+  { id: 'player_green', shirtHex: '#22c55e', pantsHex: '#3f3f46', hairHex: '#713f12' },
+  { id: 'player_yellow', shirtHex: '#facc15', pantsHex: '#27272a', hairHex: '#451a03' },
+  { id: 'player_purple', shirtHex: '#c084fc', pantsHex: '#1e293b', hairHex: '#18181b' },
+  { id: 'player_orange', shirtHex: '#fb923c', pantsHex: '#334155', hairHex: '#451a03' },
+  { id: 'ped_suit', shirtHex: '#475569', pantsHex: '#18181b', hairHex: '#18181b' },
+  { id: 'ped_casual', shirtHex: '#f4f4f5', pantsHex: '#0284c7', hairHex: '#92400e' },
+  { id: 'police_officer', shirtHex: '#0f172a', pantsHex: '#0f172a', hairHex: '#18181b', hatHex: '#1e293b' },
 ];
+
+export const CHARACTER_BLUEPRINTS = CHARACTER_SPECS.map(buildCharacterViews);
+export const DOWNED_CHARACTER_BLUEPRINTS = CHARACTER_SPECS.map(buildDownedCharacterViews);
 
 /**
  * 歩行サイクル脚部差分スライス (16 x 16 x 4層: z=0..3)

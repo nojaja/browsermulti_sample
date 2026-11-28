@@ -65,4 +65,29 @@ describe('Sprite Stacking Asset Pipeline', () => {
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'ui', `icon_${category}.png`))).toBe(true);
     }
   });
+
+  it('全キャラクターの通常状態と倒れ状態 (_downed) のスライスシート・4面図が揃っていること', () => {
+    const meta = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf-8')
+    );
+    const charIds = [
+      'player_sky',
+      'player_rose',
+      'player_green',
+      'player_yellow',
+      'player_purple',
+      'player_orange',
+      'ped_suit',
+      'ped_casual',
+      'police_officer',
+    ];
+    for (const id of charIds) {
+      expect(fs.existsSync(path.join(ROOT, 'assets_src', '4views', 'characters', `${id}_4view.png`))).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'characters', `${id}_slices.png`))).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, 'assets_src', '4views', 'characters', `${id}_downed_4view.png`))).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'characters', `${id}_downed_slices.png`))).toBe(true);
+      expect(meta.assets[`characters/${id}`]).toBeDefined();
+      expect(meta.assets[`characters/${id}_downed`]).toBeDefined();
+    }
+  });
 });

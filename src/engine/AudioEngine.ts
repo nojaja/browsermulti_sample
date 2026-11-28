@@ -90,6 +90,32 @@ export function getEngineSoundProfile(category?: VehicleCategory): EngineProfile
   return 'sedan';
 }
 
+export function getHornSoundProfile(category?: VehicleCategory): 'car' | 'truck' {
+  if (
+    category === 'truck' ||
+    category === 'bus' ||
+    category === 'swat' ||
+    category === 'apc' ||
+    category === 'tank' ||
+    category === 'land_roamer' ||
+    category === 'armed_land_roamer'
+  ) {
+    return 'truck';
+  }
+  return 'car';
+}
+
+export function computeSpatialAttenuationAndPan(
+  dx: number,
+  dy: number,
+  maxDistance: number
+): { distance: number; attenuation: number; pan: number } {
+  const distance = Math.hypot(dx, dy);
+  const attenuation = maxDistance > 0 ? Math.max(0, 1 - distance / maxDistance) : 0;
+  const pan = Math.max(-0.85, Math.min(0.85, dx / 25));
+  return { distance, attenuation, pan };
+}
+
 export function computeEnginePitchAndCutoff(
   speedMetersPerSec: number,
   gear: 1 | 2 | 3,
@@ -112,6 +138,8 @@ export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
   'sfx/engine_emergency': 'assets/sfx/engine_emergency.wav',
   'sfx/siren_police_jp': 'assets/sfx/siren_police_jp.wav',
   'sfx/siren_ambulance_jp': 'assets/sfx/siren_ambulance_jp.wav',
+  'sfx/horn_car': 'assets/sfx/horn_car.wav',
+  'sfx/horn_truck': 'assets/sfx/horn_truck.wav',
   'sfx/train_loop': 'assets/sfx/train_loop.wav',
   'sfx/city_ambience': 'assets/sfx/city_ambience.wav',
   'sfx/shot_pistol': 'assets/sfx/shot_pistol.wav',
@@ -140,6 +168,7 @@ interface LoopHandle {
   source: AudioBufferSourceNode;
   gain: GainNode;
   filter?: BiquadFilterNode;
+  panner?: StereoPannerNode;
 }
 
 /**
@@ -167,6 +196,7 @@ export class AudioEngine {
   private menuBgmLoop: LoopHandle | null = null;
   private ambienceLoop: LoopHandle | null = null;
   private sirenLoop: LoopHandle | null = null;
+  private hornLoop: LoopHandle | null = null;
   private trainLoop: LoopHandle | null = null;
 
   private volume = 0.6;
@@ -468,6 +498,10 @@ export class AudioEngine {
     inVehicle: boolean;
     sirenType: 'none' | 'police' | 'ambulance';
     sirenDistance: number;
+    hornActive?: boolean;
+    hornProfile?: 'car' | 'truck';
+    hornDistance?: number;
+    hornPan?: number;
     trainActive: boolean;
     trainSpeed: number;
     trainDistance: number;
@@ -521,6 +555,27 @@ export class AudioEngine {
     } else if (this.trainLoop) {
       this.stopLoopHandle(this.trainLoop);
       this.trainLoop = null;
+    }
+
+    // 4. 車両クラクション (空間減衰 + ステレオパンニング)
+    const hornDist = params.hornDistance ?? Infinity;
+    if (params.hornActive && hornDist < 55) {
+      const key = params.hornProfile === 'truck' ? 'sfx/horn_truck' : 'sfx/horn_car';
+      const hornBuf = this.buffers.get(key) ?? this.createProceduralHornBuffer(params.hornProfile === 'truck' ? 'truck' : 'car');
+      const gainVal = Math.max(0, 1 - hornDist / 55) * 0.28;
+      const panVal = Math.max(-0.85, Math.min(0.85, params.hornPan ?? 0));
+      if (!this.hornLoop || this.hornLoop.key !== key) {
+        this.stopLoopHandle(this.hornLoop);
+        this.hornLoop = this.startSimpleLoop(key, hornBuf, gainVal, panVal);
+      } else {
+        this.hornLoop.gain.gain.setTargetAtTime(gainVal, this.ctx.currentTime, 0.04);
+        if (this.hornLoop.panner) {
+          this.hornLoop.panner.pan.setTargetAtTime(panVal, this.ctx.currentTime, 0.04);
+        }
+      }
+    } else if (this.hornLoop) {
+      this.stopLoopHandle(this.hornLoop);
+      this.hornLoop = null;
     }
   }
 
@@ -641,15 +696,41 @@ export class AudioEngine {
     return buffer;
   }
 
-  private startSimpleLoop(key: string, buffer: AudioBuffer, gainValue: number): LoopHandle {
+  private createProceduralHornBuffer(profile: 'car' | 'truck'): AudioBuffer {
+    const ctx = this.ctx!;
+    const durationSec = 0.2;
+    const len = Math.floor(ctx.sampleRate * durationSec);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    const baseA = profile === 'truck' ? 185 : 415;
+    const baseB = profile === 'truck' ? 233 : 523;
+    const freqA = Math.max(1, Math.round(baseA * durationSec)) / durationSec;
+    const freqB = Math.max(1, Math.round(baseB * durationSec)) / durationSec;
+    for (let i = 0; i < len; i++) {
+      const t = i / ctx.sampleRate;
+      const pA = 2 * Math.PI * freqA * t;
+      const pB = 2 * Math.PI * freqB * t;
+      data[i] = (Math.sin(pA) * 0.5 + Math.sin(pB) * 0.45) * 0.45;
+    }
+    return buffer;
+  }
+
+  private startSimpleLoop(key: string, buffer: AudioBuffer, gainValue: number, panValue?: number): LoopHandle {
     const src = this.ctx!.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
     const gain = this.ctx!.createGain();
     gain.gain.value = gainValue;
-    src.connect(gain).connect(this.masterGain!);
+    let panner: StereoPannerNode | undefined;
+    if (panValue !== undefined && typeof this.ctx!.createStereoPanner === 'function') {
+      panner = this.ctx!.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, panValue));
+      src.connect(gain).connect(panner).connect(this.masterGain!);
+    } else {
+      src.connect(gain).connect(this.masterGain!);
+    }
     src.start();
-    return { key, source: src, gain };
+    return { key, source: src, gain, panner };
   }
 
   private stopLoopHandle(handle: LoopHandle | null): void {
@@ -658,6 +739,7 @@ export class AudioEngine {
       handle.source.stop();
       handle.source.disconnect();
       handle.filter?.disconnect();
+      handle.panner?.disconnect();
       handle.gain.disconnect();
     } catch {
       // ignore
@@ -703,6 +785,8 @@ export class AudioEngine {
     this.ambienceLoop = null;
     this.stopLoopHandle(this.sirenLoop);
     this.sirenLoop = null;
+    this.stopLoopHandle(this.hornLoop);
+    this.hornLoop = null;
     this.stopLoopHandle(this.trainLoop);
     this.trainLoop = null;
   }

@@ -245,16 +245,180 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(p1.vehicleId).toBeNull();
   });
 
-  it('警察NPC運転中のパトカーは直接強奪できない', () => {
-    const world = createTestWorld();
+  it('警察NPC運転中のパトカーも強奪でき、元のNPCは降車して手配度1が誘発される', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: true,
+      maxWantedLevel: 4,
+    });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const copCar = world.spawnVehicle('police', p1.x + 1.5, p1.y, 0, true);
-    copCar.driverId = 'cop_npc_1';
+    const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 1.5, p1.y, 0, 'police');
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
     world.step(1 / 60);
+
+    expect(p1.vehicleId).toBe(copCar.id);
+    expect(copCar.driverId).toBe(p1.id);
+    expect(p1.wantedLevel).toBeGreaterThanOrEqual(1);
+    const ejectedCop = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === copCar.id);
+    expect(ejectedCop).toBeDefined();
+    expect(ejectedCop!.alive).toBe(true);
+  });
+
+  it('無人パトカーへの乗車は、1画面内に警官か警官乗車パトカーが居る場合のみ手配度1を誘発する', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: true,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const emptyCopCar = world.spawnVehicle('police', p1.x + 1.5, p1.y, 0, false);
+
+    // 周囲1画面外 (45m) に警官を置いても手配度は誘発されない
+    const farCop = world.npcManager.spawnPedestrian('cop', p1.x + 45, p1.y);
+    expect(farCop.alive).toBe(true);
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
+    expect(p1.vehicleId).toBe(emptyCopCar.id);
+    expect(p1.wantedLevel).toBe(0);
+
+    // 一旦キーを離してから降車し、1画面内 (15m) に徒歩警官が居る状態で無人パトカーに乗ると手配度1を誘発
+    world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    world.step(1 / 60);
+    world.applyInput('p1', { seq: 3, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
     expect(p1.vehicleId).toBeNull();
-    expect(copCar.driverId).toBe('cop_npc_1');
+
+    world.applyInput('p1', { seq: 4, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    world.step(1 / 60);
+    world.npcManager.spawnPedestrian('cop', p1.x + 15, p1.y);
+    world.applyInput('p1', { seq: 5, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
+    expect(p1.vehicleId).toBe(emptyCopCar.id);
+    expect(p1.wantedLevel).toBeGreaterThanOrEqual(1);
+  });
+
+  it('無人パトカーへの乗車時、1画面内に警官乗車中の別パトカーが居る場合も手配度1を誘発する', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: true,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const emptyCopCar = world.spawnVehicle('police', p1.x + 1.5, p1.y, 0, false);
+    // 1画面内 (20m) に警官乗車中のパトカー
+    world.npcManager.spawnNpcVehicle('police', p1.x + 20, p1.y, 0, 'police');
+
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
+    expect(p1.vehicleId).toBe(emptyCopCar.id);
+    expect(p1.wantedLevel).toBeGreaterThanOrEqual(1);
+  });
+
+  it('ジャンプ中も方向変換が可能であり、着地点に車がある場合はジャンプが延長されて車のない場所でのみ着地する', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.angle = 0;
+
+    // 助走してジャンプ開始
+    world.applyInput('p1', {
+      seq: 1,
+      moveX: 0,
+      moveY: -1,
+      aimAngle: 0,
+      actions: InputAction.TANK_MODE | InputAction.JUMP_HANDBRAKE,
+    });
+    world.step(1 / 60);
+    expect(p1.z).toBeGreaterThan(0);
+
+    // 空中（ジャンプ中）に右旋回で方向変換できること
+    const angleAtTakeoff = p1.angle;
+    for (let i = 0; i < 10; i++) {
+      world.applyInput('p1', {
+        seq: i + 2,
+        moveX: 1,
+        moveY: -1,
+        aimAngle: 0,
+        actions: InputAction.TANK_MODE,
+      });
+      world.step(1 / 60);
+    }
+    expect(p1.z).toBeGreaterThan(0);
+    expect(p1.angle).toBeGreaterThan(angleAtTakeoff + 0.3);
+
+    // 着地点に車を配置し、車上にいる間は着地せずジャンプが延長されること
+    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    for (let i = 0; i < 60; i++) {
+      // その場に留まる
+      p1.x = car.x;
+      p1.y = car.y;
+      world.applyInput('p1', { seq: 100 + i, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.TANK_MODE });
+      world.step(1 / 60);
+      expect(p1.z).toBeGreaterThan(0);
+    }
+
+    // 車のない場所へ移動すると着地できること
+    p1.x = car.x + 15;
+    p1.y = car.y + 15;
+    for (let i = 0; i < 60; i++) {
+      world.applyInput('p1', { seq: 200 + i, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.TANK_MODE });
+      world.step(1 / 60);
+    }
+    expect(p1.z).toBe(0);
+  });
+
+  it('素手の場合でも殴る攻撃ができ、攻撃イベントが記録されてNPCにも攻撃できる', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    expect(p1.weapons[p1.activeWeaponIndex].id).toBe('fist');
+    const ped = world.npcManager.spawnPedestrian('civilian', p1.x + 1.0, p1.y);
+    const initialHp = ped.hp;
+
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+
+    expect(world.recentShots.some((s) => s.playerId === p1.id && s.weaponId === 'fist')).toBe(true);
+    expect(ped.hp).toBeLessThan(initialHp);
+  });
+
+  it('アイテムは取得後、一定時間で復活し再取得できる', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const weaponPk = world.pickups.find((pk) => pk.kind === 'weapon')!;
+    expect(weaponPk).toBeDefined();
+
+    p1.x = weaponPk.x;
+    p1.y = weaponPk.y;
+    world.step(1 / 60);
+    expect(weaponPk.respawnTimer).toBeGreaterThan(0);
+
+    // 10秒経過ではまだ復活しない
+    p1.x = weaponPk.x + 10;
+    for (let i = 0; i < 600; i++) world.step(1 / 60);
+    expect(weaponPk.respawnTimer).toBeGreaterThan(0);
+
+    // 合計25秒以上経過で復活し、再取得可能になる
+    for (let i = 0; i < 950; i++) world.step(1 / 60);
+    expect(weaponPk.respawnTimer).toBe(0);
+
+    const prevAmmo = p1.weapons.find((w) => w.id === weaponPk.weaponId)?.ammo ?? 0;
+    p1.x = weaponPk.x;
+    p1.y = weaponPk.y;
+    world.step(1 / 60);
+    expect(weaponPk.respawnTimer).toBeGreaterThan(0);
+    const nextAmmo = p1.weapons.find((w) => w.id === weaponPk.weaponId)?.ammo ?? 0;
+    expect(nextAmmo).toBeGreaterThan(prevAmmo);
   });
 
   it('特殊車両タレット: 消防車乗車中に SPECIAL + moveX でタレット角が回転する', () => {
@@ -274,5 +438,77 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     });
     for (let i = 0; i < 20; i++) world.step(1 / 60);
     expect(truck.turretAngle).toBeGreaterThan(initialTurret);
+  });
+
+  it('一般車両乗車中に SPECIAL を押下するとクラクション (honking) が鳴り、離すか降車すると停止する', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+
+    // SPECIAL 押下でクラクション鳴動
+    world.applyInput('p1', {
+      seq: 1,
+      moveX: 0,
+      moveY: 0,
+      aimAngle: 0,
+      actions: InputAction.SPECIAL,
+    });
+    world.step(1 / 60);
+    expect(car.honking).toBe(true);
+
+    // SPECIAL を離すと停止
+    world.applyInput('p1', {
+      seq: 2,
+      moveX: 0,
+      moveY: 0,
+      aimAngle: 0,
+      actions: InputAction.NONE,
+    });
+    world.step(1 / 60);
+    expect(car.honking).toBe(false);
+
+    // 鳴動中に降車しても停止する
+    world.applyInput('p1', {
+      seq: 3,
+      moveX: 0,
+      moveY: 0,
+      aimAngle: 0,
+      actions: InputAction.SPECIAL,
+    });
+    world.step(1 / 60);
+    expect(car.honking).toBe(true);
+
+    world.applyInput('p1', {
+      seq: 4,
+      moveX: 0,
+      moveY: 0,
+      aimAngle: 0,
+      actions: InputAction.ENTER_EXIT,
+    });
+    world.step(1 / 60);
+    expect(p1.vehicleId).toBeNull();
+    expect(car.honking).toBe(false);
+  });
+
+  it('緊急車両 (police) では SPECIAL 単押しでサイレンが切替され、クラクション (honking) にはならない', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const cop = world.spawnVehicle('police', p1.x, p1.y, 0);
+    cop.driverId = p1.id;
+    p1.vehicleId = cop.id;
+
+    expect(cop.sirenActive).toBe(false);
+    world.applyInput('p1', {
+      seq: 1,
+      moveX: 0,
+      moveY: 0,
+      aimAngle: 0,
+      actions: InputAction.SPECIAL,
+    });
+    world.step(1 / 60);
+    expect(cop.sirenActive).toBe(true);
+    expect(cop.honking).toBe(false);
   });
 });

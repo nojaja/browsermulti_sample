@@ -14,6 +14,7 @@ import {
   buildWalkLegLayers,
   buildWeaponArmLayers,
   CHARACTER_BLUEPRINTS,
+  DOWNED_CHARACTER_BLUEPRINTS,
 } from './blueprints/characters.mjs';
 import { ITEM_BLUEPRINTS, PROP_BLUEPRINTS } from './blueprints/props_items.mjs';
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
@@ -113,9 +114,12 @@ async function main() {
     }
   }
 
-  // 2. 人物アセット (軽量8層スタック素体 + 歩行脚部差分 + 武器腕部差分)
+  // 2. 人物アセット (軽量8層スタック素体 + 倒れ状態4層スタック + 歩行脚部差分 + 武器腕部差分)
   for (const ch of CHARACTER_BLUEPRINTS) {
     processBlueprint(ch, 'character', 'characters', false);
+  }
+  for (const dch of DOWNED_CHARACTER_BLUEPRINTS) {
+    processBlueprint(dch, 'character', 'characters', false);
   }
   for (const walk of buildWalkLegLayers()) {
     const rel = `assets/characters/${walk.id}_slices.png`;

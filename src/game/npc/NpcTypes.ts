@@ -27,6 +27,7 @@ export type NpcDriverState =
   | 'carjacked_retaliate'
   | 'pursuing'
   | 'responding_emergency'
+  | 'leaving_scene'
   | 'deploying_crew'
   | 'bus_stop_wait'
   | 'goto_area'
@@ -56,10 +57,19 @@ export interface NpcDriverAI {
   threatReaction: ThreatReactionMode;
   crewDeployed: boolean;
   missionOrder?: 'goto_area' | 'follow_car' | 'kill_char' | 'destroy_car' | 'drive_away' | null;
+  blockedTime?: number;
+  avoidanceMode?: 'none' | 'detour' | 'reverse';
+  avoidanceTimer?: number;
+  avoidanceDir?: -1 | 1;
+  avoidanceTargetAngle?: number;
+  avoidanceBaseAngle?: number;
+  roadAlignTimer?: number;
 }
 
 export type NpcPedRole =
   | 'civilian'
+  | 'mugger'
+  | 'elvis'
   | 'car_thief'
   | 'paramedic'
   | 'firefighter'
@@ -77,6 +87,8 @@ export type NpcPedState =
   | 'knockdown'
   | 'steal_car'
   | 'reviving'
+  | 'firefighting'
+  | 'returning_to_vehicle'
   | 'combat'
   | 'arrest'
   | 'dead'
@@ -84,6 +96,7 @@ export type NpcPedState =
 
 export interface NpcPedestrian {
   id: string;
+  numericId?: number;
   role: NpcPedRole;
   state: NpcPedState;
   x: number;
@@ -110,4 +123,5 @@ export interface NpcPedestrian {
   shockProgress?: number;
   isShockedThisTick?: boolean;
   isCharred?: boolean;
+  vehicleRamCooldown?: number;
 }

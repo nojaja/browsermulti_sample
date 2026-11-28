@@ -65,6 +65,25 @@ function synthAmbulanceSirenJp(durationSec = 1.3) {
   return makeSeamlessLoop(buf, 128);
 }
 
+function synthVehicleHorn(kind = 'car', durationSec = 0.6) {
+  const len = Math.floor(SAMPLE_RATE * durationSec);
+  const buf = new Float32Array(len);
+  const baseA = kind === 'truck' ? 185 : 415;
+  const baseB = kind === 'truck' ? 233 : 523;
+  // 整数サイクルに丸めてシームレスループ保証
+  const freqA = Math.max(1, Math.round(baseA * durationSec)) / durationSec;
+  const freqB = Math.max(1, Math.round(baseB * durationSec)) / durationSec;
+  for (let i = 0; i < len; i++) {
+    const t = i / SAMPLE_RATE;
+    const pA = 2 * Math.PI * freqA * t;
+    const pB = 2 * Math.PI * freqB * t;
+    const toneA = Math.sin(pA) * 0.55 + Math.sin(pA * 2) * 0.25 + Math.sin(pA * 3) * 0.12;
+    const toneB = Math.sin(pB) * 0.5 + Math.sin(pB * 2) * 0.22 + Math.sin(pB * 3) * 0.1;
+    buf[i] = (toneA + toneB) * 0.55;
+  }
+  return makeSeamlessLoop(buf, 256);
+}
+
 function synthTrainLoop(durationSec = 1.6) {
   const len = Math.floor(SAMPLE_RATE * durationSec);
   const buf = new Float32Array(len);
@@ -400,6 +419,8 @@ export async function generateAllAudioAssets(outAssetsDir) {
 
   emitSe('assets/sfx/siren_police_jp.wav', synthPoliceSirenJp(2.4), 'Self-made (JP Police Siren Synth)', 'Japanese police car wail siren loop');
   emitSe('assets/sfx/siren_ambulance_jp.wav', synthAmbulanceSirenJp(1.3), 'Self-made (JP Ambulance Siren Synth)', 'Japanese ambulance hi-lo siren loop');
+  emitSe('assets/sfx/horn_car.wav', synthVehicleHorn('car', 0.6), 'Self-made (Vehicle Horn Synth)', 'Standard dual-tone car horn loop');
+  emitSe('assets/sfx/horn_truck.wav', synthVehicleHorn('truck', 0.8), 'Self-made (Heavy Air Horn Synth)', 'Heavy truck/bus dual-tone air horn loop');
   emitSe('assets/sfx/train_loop.wav', synthTrainLoop(1.6), 'Self-made (Yamanote Train Synth)', 'Railway joint clack and motor loop');
   emitSe('assets/sfx/city_ambience.wav', synthCityAmbience(4.0), 'Self-made (Urban Ambience Synth)', 'Tokyo urban traffic ambience loop');
 

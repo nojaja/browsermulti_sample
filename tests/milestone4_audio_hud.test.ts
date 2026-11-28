@@ -6,7 +6,9 @@ import {
   AudioEngine,
   RADIO_STATIONS,
   computeEnginePitchAndCutoff,
+  computeSpatialAttenuationAndPan,
   getEngineSoundProfile,
+  getHornSoundProfile,
 } from '../src/engine/AudioEngine';
 import { computeRadarIndicators } from '../src/ui/RadarIndicator';
 import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
@@ -73,6 +75,20 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     expect(getEngineSoundProfile('truck')).toBe('truck');
     expect(getEngineSoundProfile('police')).toBe('emergency');
     expect(getEngineSoundProfile('compact')).toBe('sedan');
+
+    expect(getHornSoundProfile('sedan')).toBe('car');
+    expect(getHornSoundProfile('compact')).toBe('car');
+    expect(getHornSoundProfile('truck')).toBe('truck');
+    expect(getHornSoundProfile('bus')).toBe('truck');
+
+    const center = computeSpatialAttenuationAndPan(0, 0, 55);
+    expect(center.attenuation).toBe(1);
+    expect(center.pan).toBe(0);
+
+    const rightFar = computeSpatialAttenuationAndPan(25, 0, 55);
+    expect(rightFar.attenuation).toBeLessThan(1);
+    expect(rightFar.attenuation).toBeGreaterThan(0);
+    expect(rightFar.pan).toBeGreaterThan(0.5);
   });
 
   it('仕様書通り SE (-12 LUFS) と BGM (-18 LUFS) の音声アセットが生成・正規化され台帳に登録されている', () => {
@@ -84,6 +100,8 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       'assets/sfx/engine_emergency.wav',
       'assets/sfx/siren_police_jp.wav',
       'assets/sfx/siren_ambulance_jp.wav',
+      'assets/sfx/horn_car.wav',
+      'assets/sfx/horn_truck.wav',
       'assets/sfx/train_loop.wav',
       'assets/sfx/city_ambience.wav',
       'assets/sfx/shot_pistol.wav',

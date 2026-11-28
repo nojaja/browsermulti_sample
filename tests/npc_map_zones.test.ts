@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { VEHICLES, WANTED_LEVELS, VehicleCategory } from '../src/game/constants';
+import { VEHICLES, WANTED_LEVELS, VehicleCategory, MAX_PARKED_CARS } from '../src/game/constants';
 import {
   generateCityMap,
+  MapZone,
   TileType,
   ROAD_ARROW_UP,
   ROAD_ARROW_RIGHT,
   ROAD_ARROW_DOWN,
   ROAD_ARROW_LEFT,
 } from '../src/map/MapData';
+import { WorldState } from '../src/game/WorldState';
 
 describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路緑矢印・機能ゾーン', () => {
   it('特殊・公共交通・勢力・軍隊車両カテゴリがすべて定義されている', () => {
@@ -116,5 +118,152 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       if (map.tunnelBlockers[i] > 0) blockerCount++;
     }
     expect(blockerCount).toBeGreaterThan(0);
+  });
+
+  it('MAP_ZONE の各比率パラメータは1000分率で定義され、歩行者特殊比率の合計は1000以下である', () => {
+    const map = generateCityMap('shibuya');
+    for (const z of map.mapZones) {
+      const ratios = [
+        z.good_car_ratio,
+        z.bad_car_ratio,
+        z.police_car_ratio,
+        z.gang_car_ratio,
+        z.carthief_ratio,
+        z.mugger_ratio,
+        z.elvis_ratio,
+        z.gang_char_ratio,
+        z.police_ped_ratio,
+      ];
+      for (const r of ratios) {
+        expect(r).toBeGreaterThanOrEqual(0);
+        expect(r).toBeLessThanOrEqual(1000);
+        expect(Number.isInteger(r)).toBe(true);
+      }
+      const pedSpecialSum =
+        z.mugger_ratio + z.carthief_ratio + z.elvis_ratio + z.gang_char_ratio + z.police_ped_ratio;
+      expect(pedSpecialSum).toBeLessThanOrEqual(1000);
+      // 1000分率スケール（従来の0.xx小数のままではないこと）
+      expect(z.good_car_ratio + z.bad_car_ratio).toBeGreaterThan(100);
+    }
+  });
+
+  it('1サイクルあたりの生成試行回数: 0で0、1000で車両2台・NPC3人、500で車両1台・NPC約1〜2人となる', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 6,
+    });
+    const mgr = world.npcManager;
+
+    // 密度 0 -> 一切生成されない
+    expect(mgr.getSpawnAttemptsForCycle(0, 2, 0)).toBe(0);
+    expect(mgr.getSpawnAttemptsForCycle(0, 3, 0)).toBe(0);
+
+    // 密度 1000 -> 車両2台 / NPC3人
+    expect(mgr.getSpawnAttemptsForCycle(1000, 2, 0)).toBe(2);
+    expect(mgr.getSpawnAttemptsForCycle(1000, 3, 0)).toBe(3);
+
+    // 密度 500 -> 車両1台 / NPC約1〜2人（平均1.5人）
+    expect(mgr.getSpawnAttemptsForCycle(500, 2, 0)).toBe(1);
+    const npcAttempts = [0, 1, 2, 3].map((c) => mgr.getSpawnAttemptsForCycle(500, 3, c));
+    for (const n of npcAttempts) {
+      expect(n).toBeGreaterThanOrEqual(1);
+      expect(n).toBeLessThanOrEqual(2);
+    }
+    const avg = npcAttempts.reduce((a, b) => a + b, 0) / npcAttempts.length;
+    expect(avg).toBeCloseTo(1.5, 5);
+  });
+
+  it('NPC種別の内訳計算: 特殊NPC比率合計を1000から引いた残余が一般市民(civilian)に割り当てられる', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 6,
+    });
+    const zone: MapZone = {
+      id: 'test_zone',
+      name: 'test',
+      rect: { x: 0, y: 0, w: 100, h: 100 },
+      car_density: 500,
+      good_car_ratio: 500,
+      bad_car_ratio: 500,
+      police_car_ratio: 0,
+      gang_car_ratio: 0,
+      carthief_ratio: 50,
+      ped_density: 1000,
+      mugger_ratio: 100,
+      elvis_ratio: 50,
+      gang_char_ratio: 50,
+      police_ped_ratio: 50,
+    };
+    // 合計 300、残余 700 が civilian
+    expect(world.npcManager.pickPedRoleForZone(zone, 0.05)).toBe('mugger'); // 0..99
+    expect(world.npcManager.pickPedRoleForZone(zone, 0.12)).toBe('car_thief'); // 100..149
+    expect(world.npcManager.pickPedRoleForZone(zone, 0.17)).toBe('elvis'); // 150..199
+    expect(world.npcManager.pickPedRoleForZone(zone, 0.22)).toBe('gang_member'); // 200..249
+    expect(world.npcManager.pickPedRoleForZone(zone, 0.27)).toBe('cop'); // 250..299
+    expect(world.npcManager.pickPedRoleForZone(zone, 0.35)).toBe('civilian'); // 300..999
+    expect(world.npcManager.pickPedRoleForZone(zone, 0.99)).toBe('civilian');
+  });
+
+  it('密度 0 のゾーンでは車両も歩行者NPCもスポーンせず、密度 > 0 では歩行者NPCも動的スポーンする', () => {
+    const worldZero = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 6,
+    });
+    for (const z of worldZero.map.mapZones) {
+      z.car_density = 0;
+      z.ped_density = 0;
+    }
+    worldZero.addPlayer('p1', 'Alice', false);
+    const initialVehicles = Array.from(worldZero.vehicles.values()).filter(
+      (v) => v.isNpc && v.category !== 'bus'
+    ).length;
+    for (let i = 0; i < 120; i++) worldZero.step(1 / 60);
+    const afterVehicles = Array.from(worldZero.vehicles.values()).filter(
+      (v) => v.isNpc && v.category !== 'bus'
+    ).length;
+    expect(afterVehicles).toBe(initialVehicles);
+    expect(worldZero.npcManager.pedestrians.length).toBe(0);
+
+    // 密度1000のゾーンでは歩行者NPCもスポーンする
+    const worldFull = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 6,
+    });
+    for (const z of worldFull.map.mapZones) {
+      z.ped_density = 1000;
+    }
+    worldFull.addPlayer('p1', 'Alice', false);
+    for (let i = 0; i < 120; i++) worldFull.step(1 / 60);
+    expect(worldFull.npcManager.pedestrians.length).toBeGreaterThan(0);
+  });
+
+  it('固定配置の駐車車両 (PARKED_CAR_DATA) の上限は最大48台である', () => {
+    expect(MAX_PARKED_CARS).toBe(48);
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'yamanote_full',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 6,
+    });
+    expect(world.map.vehicleSpawns.length).toBeGreaterThanOrEqual(48);
+    expect(world.vehicles.size).toBe(48);
   });
 });

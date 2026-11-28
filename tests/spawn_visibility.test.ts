@@ -1,0 +1,112 @@
+import { describe, it, expect } from 'vitest';
+import { WorldState } from '../src/game/WorldState';
+
+function makeWorld(copsEnabled = true) {
+  return new WorldState({
+    mode: 'points',
+    mapId: 'shibuya',
+    targetValue: 50000,
+    timeLimitSec: 300,
+    copsEnabled,
+    maxWantedLevel: 6,
+  });
+}
+
+describe('すべてのNPC・プレイヤー・車両のスポーン可視範囲外 (> 28m) ルール', () => {
+  it('2人目以降のプレイヤー初期スポーンは既存プレイヤーの可視範囲外 (> 28m) で行われる', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    // 次のスポーン候補の近くに p1 を移動させても、その可視範囲内にはスポーンしないこと
+    const nextCandidate = world.map.spawnPoints[1 % world.map.spawnPoints.length];
+    p1.x = nextCandidate.x;
+    p1.y = nextCandidate.y;
+
+    const p2 = world.addPlayer('p2', 'Bob', false);
+    expect(Math.hypot(p2.x - p1.x, p2.y - p1.y)).toBeGreaterThan(28);
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    expect(Math.hypot(bot.x - p1.x, bot.y - p1.y)).toBeGreaterThan(28);
+    expect(Math.hypot(bot.x - p2.x, bot.y - p2.y)).toBeGreaterThan(28);
+  });
+
+  it('プレイヤーのリスポーンはすべての他プレイヤーの可視範囲外 (> 28m) で行われる', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const p2 = world.addPlayer('p2', 'Bob', false);
+
+    // 複数回リスポーンしても常に他プレイヤーの可視範囲外であること
+    for (let cycle = 0; cycle < 5; cycle++) {
+      // 次のスポーン候補地点のすぐ近くに p2 を移動させる
+      const predictedIdx = Math.floor(world.elapsedSec * 10 + p1.deaths) % world.map.spawnPoints.length;
+      const predictedSp = world.map.spawnPoints[predictedIdx];
+      p2.x = predictedSp.x;
+      p2.y = predictedSp.y;
+
+      p1.alive = false;
+      p1.hp = 0;
+      p1.respawnTimer = 0.05;
+      world.step(0.1);
+
+      expect(p1.alive).toBe(true);
+      expect(Math.hypot(p1.x - p2.x, p1.y - p2.y)).toBeGreaterThan(28);
+      p1.deaths++;
+    }
+  });
+
+  it('死亡中（リスポーン待機中）のプレイヤーに対してもNPC・車両は可視範囲外 (> 28m) にスポーンする', () => {
+    const world = makeWorld(false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const p2 = world.addPlayer('p2', 'Bob', false);
+    p1.x = 40;
+    p1.y = 40;
+    p2.x = 90;
+    p2.y = 90;
+
+    // p1 が死亡してリスポーン待機中
+    p1.alive = false;
+    p1.hp = 0;
+    p1.respawnTimer = 3.0;
+
+    const initialVehicleIds = new Set(world.vehicles.keys());
+    const initialPedIds = new Set(world.npcManager.pedestrians.map((p) => p.id));
+
+    for (let i = 0; i < 120; i++) {
+      const beforeV = new Set(world.vehicles.keys());
+      const beforeP = new Set(world.npcManager.pedestrians.map((p) => p.id));
+      world.step(1 / 60);
+
+      for (const v of world.vehicles.values()) {
+        if (!beforeV.has(v.id) && !initialVehicleIds.has(v.id) && v.isNpc) {
+          expect(Math.hypot(v.x - p1.x, v.y - p1.y)).toBeGreaterThan(28);
+          expect(Math.hypot(v.x - p2.x, v.y - p2.y)).toBeGreaterThan(28);
+        }
+      }
+      for (const ped of world.npcManager.pedestrians) {
+        if (!beforeP.has(ped.id) && !initialPedIds.has(ped.id)) {
+          expect(Math.hypot(ped.x - p1.x, ped.y - p1.y)).toBeGreaterThan(28);
+          expect(Math.hypot(ped.x - p2.x, ped.y - p2.y)).toBeGreaterThan(28);
+        }
+      }
+    }
+  });
+
+  it('緊急車両（救急車・消防車）もすべてのプレイヤー（死亡中含む）の可視範囲外 (> 28m) にスポーンする', () => {
+    const world = makeWorld(false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const p2 = world.addPlayer('p2', 'Bob', false);
+    p1.x = 50;
+    p1.y = 50;
+    p1.alive = false;
+    p1.respawnTimer = 3.0;
+    p2.x = 80;
+    p2.y = 80;
+
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 50, 50);
+    expect(Math.hypot(amb.x - p1.x, amb.y - p1.y)).toBeGreaterThan(28);
+    expect(Math.hypot(amb.x - p2.x, amb.y - p2.y)).toBeGreaterThan(28);
+
+    const ft = world.npcManager.dispatchEmergencyVehicle('firetruck', 80, 80);
+    expect(Math.hypot(ft.x - p1.x, ft.y - p1.y)).toBeGreaterThan(28);
+    expect(Math.hypot(ft.x - p2.x, ft.y - p2.y)).toBeGreaterThan(28);
+  });
+});
