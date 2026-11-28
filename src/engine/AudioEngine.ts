@@ -324,6 +324,28 @@ export class AudioEngine {
     });
   }
 
+  /**
+   * 素手パンチ（近接攻撃）がヒットしたときの打撃音を再生する。
+   */
+  playPunchHit(): void {
+    if (!this.ctx || !this.masterGain) return;
+    this.playBufferOrFallback('sfx/punch_hit', 0.36, () => {
+      if (!this.ctx || !this.masterGain) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.08);
+      gain.gain.setValueAtTime(0.32, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain).connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.1);
+      this.playProceduralNoiseBurst(0.055, 520, 0.22);
+    });
+  }
+
   playExplosion(distanceMeters = 0): void {
     if (!this.ctx || !this.masterGain) return;
     const atten = Math.max(0.12, 1 - Math.min(80, distanceMeters) / 85);

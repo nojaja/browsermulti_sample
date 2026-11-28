@@ -167,6 +167,7 @@ export interface ProjectileEntity {
   explosionRadius: number;
   isThrowable?: boolean;
   fuseTimer?: number;
+  killCause?: KillCause;
 }
 
 export interface ExplosionEvent {
@@ -236,7 +237,14 @@ export interface ShotAudioEvent {
   weaponId: WeaponId;
   x: number;
   y: number;
+  angle?: number;
   isSilenced?: boolean;
+}
+
+export interface MeleeHitEvent {
+  attackerId: string;
+  x: number;
+  y: number;
 }
 
 export interface PickupAudioEvent {
@@ -439,6 +447,7 @@ export class WorldState {
   readonly recentBloodSparks: BloodSparkEvent[] = [];
   readonly recentCollisions: CollisionAudioEvent[] = [];
   readonly recentShots: ShotAudioEvent[] = [];
+  readonly recentMeleeHits: MeleeHitEvent[] = [];
   readonly recentPickups: PickupAudioEvent[] = [];
   readonly recentScorePopups: ScorePopupEvent[] = [];
   readonly recentHudNotices: HudNoticeEvent[] = [];
@@ -609,6 +618,7 @@ export class WorldState {
     this.recentBloodSparks.length = 0;
     this.recentCollisions.length = 0;
     this.recentShots.length = 0;
+    this.recentMeleeHits.length = 0;
     this.recentPickups.length = 0;
     this.recentScorePopups.length = 0;
     this.recentHudNotices.length = 0;
@@ -641,6 +651,7 @@ export class WorldState {
     this.npcManager.step(dt);
     this.updatePoliceAI(dt);
     this.updateGuards(dt);
+    this.resolveActorCollisions();
     this.updateHazards(dt);
     this.updateFireZones(dt);
     this.updateProjectiles(dt);
@@ -941,6 +952,95 @@ export class WorldState {
         if (!this.isPointBlocked(candX, actor.y, radius)) actor.x = candX;
         if (!this.isPointBlocked(actor.x, candY, radius)) actor.y = candY;
       }
+    }
+  }
+
+  private tryMoveActorWithBlocking(actor: { x: number; y: number }, radius: number, dx: number, dy: number): boolean {
+    const candX = actor.x + dx;
+    const candY = actor.y + dy;
+    if (!this.isPointBlocked(candX, candY, radius)) {
+      actor.x = candX;
+      actor.y = candY;
+      return true;
+    }
+    let moved = false;
+    if (Math.abs(dx) > 1e-6 && !this.isPointBlocked(candX, actor.y, radius)) {
+      actor.x = candX;
+      moved = true;
+    }
+    if (Math.abs(dy) > 1e-6 && !this.isPointBlocked(actor.x, candY, radius)) {
+      actor.y = candY;
+      moved = true;
+    }
+    return moved;
+  }
+
+  /**
+   * すべての徒歩プレイヤー・NPC・ガードがお互いに重ならないよう押し出し解決する。
+   */
+  resolveActorCollisions(): void {
+    const actors: Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }> = [];
+
+    for (const p of this.players.values()) {
+      if (!p.alive || p.vehicleId !== null || p.z >= 1.0) continue;
+      actors.push({ ref: p, radius: 0.45, z: p.z, id: p.id });
+    }
+    for (const ped of this.npcManager.pedestrians) {
+      if (!ped.alive) continue;
+      actors.push({ ref: ped, radius: 0.4, z: 0, id: ped.id });
+    }
+    for (const g of this.guards) {
+      if (g.hp <= 0) continue;
+      actors.push({ ref: g, radius: 0.4, z: 0, id: g.id });
+    }
+
+    if (actors.length < 2) return;
+
+    const iterations = 8;
+    for (let iter = 0; iter < iterations; iter++) {
+      let anyOverlap = false;
+      for (let i = 0; i < actors.length; i++) {
+        const a = actors[i];
+        for (let j = i + 1; j < actors.length; j++) {
+          const b = actors[j];
+          const minDist = a.radius + b.radius;
+          const dx = b.ref.x - a.ref.x;
+          const dy = b.ref.y - a.ref.y;
+          if (Math.abs(dx) >= minDist || Math.abs(dy) >= minDist) continue;
+          const dist = Math.hypot(dx, dy);
+          if (dist >= minDist) continue;
+
+          anyOverlap = true;
+          let nx: number;
+          let ny: number;
+          if (dist > 1e-6) {
+            nx = dx / dist;
+            ny = dy / dist;
+          } else {
+            const fallbackAngle = ((i * 7 + j * 13) % 8) * (Math.PI / 4);
+            nx = Math.cos(fallbackAngle);
+            ny = Math.sin(fallbackAngle);
+          }
+
+          const overlap = minDist - dist;
+          const halfPush = overlap * 0.5;
+          const pushedA = this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush);
+          const pushedB = this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush);
+
+          // 片方が壁等で動けなかった場合、もう片方を追加で押し出す
+          if (!pushedA && pushedB) {
+            this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush);
+          } else if (pushedA && !pushedB) {
+            this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush);
+          }
+        }
+      }
+      if (!anyOverlap) break;
+    }
+
+    // 押し出しによって車両内部に入らないよう再補正
+    for (const actor of actors) {
+      this.resolveActorVehicleBlocking(actor.ref, actor.radius, actor.z);
     }
   }
 
@@ -1533,14 +1633,38 @@ export class WorldState {
       for (const other of this.players.values()) {
         if (other.id === p.id || !other.alive || other.vehicleId !== null) continue;
         if (other.invulnTimer > 0 || other.stunTimer > 0 || other.stunCooldown > 0) continue;
-        if (Math.hypot(other.x - p.x, other.y - p.y) <= spec.rangeMeters) {
+        const d = Math.hypot(other.x - p.x, other.y - p.y);
+        if (d <= spec.rangeMeters) {
           other.stunTimer = 3.0;
+          const invD = d > 1e-4 ? 1 / d : 1;
+          this.recordMeleeHit(
+            p.id,
+            other.x,
+            other.y,
+            d > 1e-4 ? (other.x - p.x) * invD : Math.cos(p.angle),
+            d > 1e-4 ? (other.y - p.y) * invD : Math.sin(p.angle),
+            false,
+            false,
+            false
+          );
         }
       }
       for (const ped of this.npcManager.pedestrians) {
         if (!ped.alive || ped.downed) continue;
-        if (Math.hypot(ped.x - p.x, ped.y - p.y) <= spec.rangeMeters) {
+        const d = Math.hypot(ped.x - p.x, ped.y - p.y);
+        if (d <= spec.rangeMeters) {
           this.npcManager.damagePedestrian(ped, spec.damage, p.id);
+          const invD = d > 1e-4 ? 1 / d : 1;
+          this.recordMeleeHit(
+            p.id,
+            ped.x,
+            ped.y,
+            d > 1e-4 ? (ped.x - p.x) * invD : Math.cos(p.angle),
+            d > 1e-4 ? (ped.y - p.y) * invD : Math.sin(p.angle),
+            true,
+            !ped.alive,
+            Boolean(ped.isCharred)
+          );
         }
       }
       return;
@@ -1828,7 +1952,7 @@ export class WorldState {
               p.fireTimer = 5.0;
             }
             if (prj.explosionRadius === 0) {
-              this.damagePlayer(p.id, prj.damage, prj.ownerId, KillCause.WEAPON);
+              this.damagePlayer(p.id, prj.damage, prj.ownerId, prj.killCause ?? KillCause.WEAPON);
               const spd = Math.hypot(prj.vx, prj.vy) || 1;
               this.recentBloodSparks.push({
                 x: p.x,
@@ -1845,7 +1969,7 @@ export class WorldState {
         }
         if (!hit) {
           for (const ped of this.npcManager.pedestrians) {
-            if (!ped.alive || ped.downed) continue;
+            if (!ped.alive || ped.downed || ped.id === prj.ownerId) continue;
             if (Math.hypot(ped.x - prj.x, ped.y - prj.y) < 0.9) {
               if (prj.weaponId === 'flamethrower') {
                 ped.onFire = true;
@@ -2574,6 +2698,69 @@ export class WorldState {
     if (!p || !p.alive || !p.vehicleId) return false;
     this.exitVehicle(p);
     return true;
+  }
+
+  /**
+   * 近接攻撃（素手パンチ）ヒット時の打撃音イベント・スパーク・血しぶきを記録する。
+   */
+  recordMeleeHit(
+    attackerId: string,
+    targetX: number,
+    targetY: number,
+    dirX: number,
+    dirY: number,
+    withBlood: boolean,
+    isFatal: boolean,
+    isCharred: boolean
+  ): void {
+    this.recentMeleeHits.push({ attackerId, x: targetX, y: targetY });
+    this.recentSparks.push({
+      x: targetX,
+      y: targetY,
+      vx: dirX * 4.5,
+      vy: dirY * 4.5,
+      paintHex: 0xfef08a,
+      kind: 'bullet_spark',
+    });
+    if (withBlood) {
+      this.recentBloodSparks.push({
+        x: targetX,
+        y: targetY,
+        dirX,
+        dirY,
+        isFatal,
+        isCharred,
+      });
+    }
+  }
+
+  /**
+   * NPCや外部システムから弾丸(Projectile)を生成して発射する。
+   */
+  spawnNpcProjectile(
+    ownerId: string,
+    weaponId: WeaponId,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    ttl: number,
+    damage: number,
+    killCause: KillCause = KillCause.WEAPON
+  ): void {
+    this.projectiles.push({
+      id: `prj_${this.nextEntitySeq++}`,
+      ownerId,
+      weaponId,
+      x,
+      y,
+      vx,
+      vy,
+      ttl,
+      damage,
+      explosionRadius: 0,
+      killCause,
+    });
   }
 
   /**

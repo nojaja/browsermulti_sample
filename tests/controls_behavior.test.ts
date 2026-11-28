@@ -511,4 +511,57 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(cop.sirenActive).toBe(true);
     expect(cop.honking).toBe(false);
   });
+
+  it('プレイヤーのパンチが他プレイヤーやNPCにヒットしたとき、打撃音イベントとエフェクトが生成され、空振り時は生成されない', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const p2 = world.addPlayer('p2', 'Bob', false);
+    p2.x = p1.x + 10; // 空振り距離
+
+    // 空振り時
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+    expect((world as unknown as { recentMeleeHits: unknown[] }).recentMeleeHits?.length ?? 0).toBe(0);
+    expect(world.recentSparks.length).toBe(0);
+
+    // ボタンを離してクールダウン経過後に p2 へパンチヒット
+    world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    for (let i = 0; i < 30; i++) world.step(1 / 60);
+    p2.x = p1.x + 1.0;
+    p2.y = p1.y;
+    p2.invulnTimer = 0;
+    world.applyInput('p1', { seq: 3, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+    expect((world as unknown as { recentMeleeHits: unknown[] }).recentMeleeHits?.length ?? 0).toBeGreaterThan(0);
+    expect(world.recentSparks.length).toBeGreaterThan(0);
+
+    // ボタンを離してクールダウン経過後に NPC へパンチヒット
+    world.applyInput('p1', { seq: 4, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    for (let i = 0; i < 30; i++) world.step(1 / 60);
+    const ped = world.npcManager.spawnPedestrian('civilian', p1.x + 1.0, p1.y);
+    world.applyInput('p1', { seq: 5, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+    expect((world as unknown as { recentMeleeHits: unknown[] }).recentMeleeHits?.length ?? 0).toBeGreaterThan(0);
+    expect(world.recentSparks.length).toBeGreaterThan(0);
+    expect(world.recentBloodSparks.length).toBeGreaterThan(0);
+    expect(ped.hp).toBeLessThan(ped.maxHp);
+  });
+
+  it('素手NPC（警官など）のパンチがプレイヤーにヒットしたときも、打撃音イベントとエフェクトが生成される', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 100;
+    p1.y = 100;
+    p1.invulnTimer = 0;
+
+    const npc = world.npcManager.spawnPedestrian('civilian', 101.0, 100, undefined, 'fist');
+    npc.state = 'retaliate';
+    npc.targetId = p1.id;
+
+    world.step(1 / 60);
+    expect(p1.hp).toBeLessThan(100);
+    expect((world as unknown as { recentMeleeHits: unknown[] }).recentMeleeHits?.length ?? 0).toBeGreaterThan(0);
+    expect(world.recentSparks.length).toBeGreaterThan(0);
+    expect(world.recentBloodSparks.length).toBeGreaterThan(0);
+  });
 });

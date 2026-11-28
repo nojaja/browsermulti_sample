@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import { WorldState, computeVehicleObbContact } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { VEHICLES, VehicleCategory } from '../src/game/constants';
 
@@ -115,8 +115,9 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
       world.step(1 / 60);
     }
 
-    // 車両をすり抜けてプレイヤー側へ到達していないこと
-    expect(ped.x).toBeLessThanOrEqual(car.x - halfW);
+    // 車両をすり抜けてプレイヤー側へ到達していないこと（迂回中であっても車体内部へは侵入しない）
+    expect(ped.x).toBeLessThan(car.x + halfW);
+    expect(computeVehicleObbContact(ped.x, ped.y, 0.3, car).surfaceDist).toBeGreaterThanOrEqual(-0.05);
   });
 
   it('車両の移動速度と衝突角度に応じてプレイヤーへのダメージが変化し、静止・非進行方向はダメージ0になる', () => {

@@ -930,6 +930,11 @@ export class GameApp {
                 this.audio.playShot(s.weaponId);
               }
             }
+            for (const mh of this.world.recentMeleeHits) {
+              if (mh.attackerId === this.localPlayerId || Math.hypot(mh.x - lx, mh.y - ly) < 35) {
+                this.audio.playPunchHit();
+              }
+            }
             for (const exp of this.world.recentExplosions) {
               this.audio.playExplosion(Math.hypot(exp.x - lx, exp.y - ly));
               this.cameraCtrl?.triggerExplosionShake(exp.x, exp.y, exp.explosionClass);

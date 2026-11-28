@@ -894,7 +894,7 @@ export class SpriteStackRenderer {
     for (const shot of world.recentShots) {
       if (shot.weaponId === 'fist') continue;
       const shooter = world.players.get(shot.playerId);
-      const angle = shooter ? shooter.angle : 0;
+      const angle = shot.angle ?? shooter?.angle ?? 0;
       this.vfxPool.spawnMuzzleFlash(shot.x, shot.y, angle, Boolean(shot.isSilenced));
       this.lightPool.spawnLight({
         x: shot.x,

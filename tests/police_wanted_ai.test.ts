@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import { WorldState, computeVehicleObbContact } from '../src/game/WorldState';
 import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game/constants';
 import { TileType } from '../src/map/MapData';
 
@@ -257,6 +257,72 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     const copTx = Math.floor(cop.x / map.tileSize);
     const copTy = Math.floor(cop.y / map.tileSize);
     expect(map.tiles[copTy * map.width + copTx]).not.toBe(TileType.BUILDING);
+
+    // プレイヤーが再び公道へ出た瞬間、待機していたパトカーが追撃を再開する
+    // cop は rx, ry にいるので、隣接する公道タイルへ移動させる（または遠方の公道へ）
+    let exitRx = rx;
+    let exitRy = ry;
+    for (let ty = 2; ty < map.height - 2; ty++) {
+      for (let tx = 2; tx < map.width - 2; tx++) {
+        if (map.tiles[ty * map.width + tx] === TileType.ROAD) {
+          const cx = (tx + 0.5) * map.tileSize;
+          const cy = (ty + 0.5) * map.tileSize;
+          if (Math.hypot(cx - cop.x, cy - cop.y) >= 12) {
+            exitRx = cx;
+            exitRy = cy;
+            break;
+          }
+        }
+      }
+      if (exitRx !== rx || exitRy !== ry) break;
+    }
+    p1.x = exitRx;
+    p1.y = exitRy;
+    for (let i = 0; i < 10; i++) world.step(1 / 60);
+    expect(cop.aiDriver?.state).toBe('pursuing');
+    expect(Math.hypot(cop.vx, cop.vy)).toBeGreaterThan(2.0);
+  });
+
+  it('2台以上で追跡時、前方車両が正面進路上で横向き急制動(ボックスイン)し、後方車両がリア側へ詰め寄る', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    pCar.driverId = p1.id;
+    p1.vehicleId = pCar.id;
+    pCar.vx = 10;
+    pCar.vy = 0;
+    p1.x = 100;
+    p1.y = 100;
+    p1.vx = 10;
+    p1.vy = 0;
+    world.addCrimeScore(p1.id, 350); // Lv.2
+
+    // 先に後方車をスポーン、次に前方車をスポーンしても、位置関係で前方車が迎撃役になること
+    const rearCop = world.npcManager.spawnNpcVehicle('police', 90, 100, 0, 'police');
+    rearCop.isPoliceNpc = true;
+    rearCop.policeTargetId = p1.id;
+
+    const frontCop = world.npcManager.spawnNpcVehicle('police', 104, 100.5, Math.PI, 'police');
+    frontCop.isPoliceNpc = true;
+    frontCop.policeTargetId = p1.id;
+
+    for (let i = 0; i < 20; i++) {
+      pCar.vx = 10;
+      pCar.vy = 0;
+      p1.vx = 10;
+      p1.vy = 0;
+      p1.x = pCar.x;
+      p1.y = pCar.y;
+      world.step(1 / 60);
+    }
+
+    // 前方車はプレイヤー正面付近で車体を横向き〜斜めにして急制動(braking)している
+    expect(frontCop.braking).toBe(true);
+    const angleToForward = Math.abs(Math.atan2(Math.sin(frontCop.angle - 0), Math.cos(frontCop.angle - 0)));
+    expect(angleToForward).toBeGreaterThan(0.5);
+    // 後方車は急制動せずリアから前進して追従・追突しようとする
+    expect(rearCop.braking).toBe(false);
+    expect(rearCop.vx).toBeGreaterThan(2.0);
   });
 });
 
@@ -345,11 +411,11 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('警察はプレイヤーを逮捕した後、近くに乗ってきたパトカーがあれば再び乗り込んで通常道路走行へ復帰する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 40;
-    p1.y = 40;
+    p1.x = 100;
+    p1.y = 100;
     world.addCrimeScore(p1.id, 150); // Lv.1
 
-    const copCar = world.npcManager.spawnNpcVehicle('police', 44, 40, Math.PI, 'police');
+    const copCar = world.npcManager.spawnNpcVehicle('police', 104, 100, Math.PI, 'police');
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
     copCar.sirenActive = true;
@@ -405,5 +471,285 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     world.step(1 / 60);
     expect(world.vehicles.has(copCar.id)).toBe(false);
     expect(world.npcManager.pedestrians.includes(copPed)).toBe(false);
+  });
+
+  it('プレイヤーが停止直前に再加速して振り切った場合、降車済みのパトカーは無人で追跡せず停止し、警官は路上に取り残される', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const pCar = world.spawnVehicle('sports', 100, 100, 0);
+    pCar.driverId = p1.id;
+    p1.vehicleId = pCar.id;
+    p1.x = 100;
+    p1.y = 100;
+    world.addCrimeScore(p1.id, 150); // Lv.1
+
+    const copCar = world.npcManager.spawnNpcVehicle('police', 104, 100, Math.PI, 'police');
+    copCar.isPoliceNpc = true;
+    copCar.policeTargetId = p1.id;
+
+    // 1フレーム進めて警官降車させる
+    world.step(1 / 60);
+    expect(copCar.aiDriver?.crewDeployed).toBe(true);
+    const deployedCops = world.npcManager.pedestrians.filter(
+      (ped) => ped.role === 'cop' && ped.sourceVehicleId === copCar.id
+    );
+    expect(deployedCops.length).toBeGreaterThanOrEqual(1);
+
+    // プレイヤーが即座に再加速して振り切る
+    for (let i = 0; i < 60; i++) {
+      pCar.vx = 24;
+      pCar.vy = 0;
+      p1.vx = 24;
+      p1.vy = 0;
+      p1.x = pCar.x;
+      p1.y = pCar.y;
+      world.step(1 / 60);
+    }
+
+    // 無人となったパトカーは勝手に追撃してこない（停止している）
+    expect(Math.hypot(copCar.vx, copCar.vy)).toBeLessThan(1.0);
+    expect(deployedCops.every((c) => c.alive)).toBe(true);
+  });
+
+  it('Lv.1〜3の通常警官は停止車両内のプレイヤーには発砲せず、運転席ドア付近へ駆け寄って逮捕する', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    pCar.driverId = p1.id;
+    p1.vehicleId = pCar.id;
+    p1.x = 100;
+    p1.y = 100;
+    const initialHp = p1.hp;
+    world.addCrimeScore(p1.id, 150); // Lv.1
+
+    const cop = world.npcManager.spawnPedestrian('cop', 106, 100, undefined, 'pistol');
+    cop.state = 'arrest';
+    cop.targetId = p1.id;
+
+    // 接近中も停止車両内のプレイヤーへは発砲しない
+    for (let i = 0; i < 90; i++) {
+      world.step(1 / 60);
+      if (!p1.alive) break;
+    }
+    expect(p1.hp).toBe(initialHp);
+    expect(p1.alive).toBe(false);
+    expect(p1.wantedLevel).toBe(0);
+  });
+
+  it('SWATバンは車両の向きに関わらず車外側面から4名が一列縦隊で降車し、1名が引きずり降ろし・3名が射撃し、徒歩時は縦隊を維持する', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    pCar.driverId = p1.id;
+    p1.vehicleId = pCar.id;
+    p1.x = 100;
+    p1.y = 100;
+    world.addCrimeScore(p1.id, 1100); // Lv.4
+
+    // 南向き (angle = Math.PI/2) の SWATバンを至近距離に配置
+    const swatVan = world.npcManager.spawnNpcVehicle('swat', 100, 94, Math.PI / 2, 'swat');
+    swatVan.isPoliceNpc = true;
+    swatVan.policeTargetId = p1.id;
+
+    world.step(1 / 60);
+    const swats = world.npcManager.pedestrians.filter(
+      (ped) => ped.role === 'swat_trooper' && ped.sourceVehicleId === swatVan.id
+    );
+    expect(swats.length).toBe(4);
+    expect(swats.filter((s) => s.state === 'arrest').length).toBe(1);
+    expect(swats.filter((s) => s.state === 'combat').length).toBe(3);
+
+    // 車両の向き（南向き）に対して車体外側（X方向オフセット）に出ていること（車体内部 x=100 に重ならない）
+    for (const s of swats) {
+      expect(Math.abs(s.x - swatVan.x)).toBeGreaterThan(1.0);
+    }
+
+    // プレイヤーが徒歩で西へ逃げたとき、SWAT隊員は一列縦隊の隊列間隔を保って追尾する
+    world.forceExitVehicle(p1.id);
+    p1.x = 80;
+    p1.y = 100;
+    for (let i = 0; i < 60; i++) {
+      world.step(1 / 60);
+    }
+    const aliveSwats = swats.filter((s) => s.alive);
+    expect(aliveSwats.length).toBe(4);
+    // 先頭から末尾にかけて縦に並んでいる（隣接隊員間の距離が 0.6m 以上 2.5m 以下）
+    for (let k = 1; k < aliveSwats.length; k++) {
+      const gap = Math.hypot(aliveSwats[k].x - aliveSwats[k - 1].x, aliveSwats[k].y - aliveSwats[k - 1].y);
+      expect(gap).toBeGreaterThanOrEqual(0.6);
+      expect(gap).toBeLessThanOrEqual(2.5);
+    }
+  });
+
+  it('徒歩逃走時、警官NPCは進路上の車両を迂回してプレイヤーへ向かう', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 100;
+    p1.y = 100;
+    world.addCrimeScore(p1.id, 150);
+
+    // 警官とプレイヤーの直線上(x=105, y=100)に障害物となる車両を置く
+    const obstacleCar = world.spawnVehicle('sedan', 105, 100, Math.PI / 2);
+    const cop = world.npcManager.spawnPedestrian('cop', 110, 100, undefined, 'pistol');
+    cop.state = 'combat';
+    cop.targetId = p1.id;
+
+    let penetratedCarCenter = false;
+    for (let i = 0; i < 150; i++) {
+      world.step(1 / 60);
+      if (Math.hypot(cop.x - obstacleCar.x, cop.y - obstacleCar.y) < 0.9) {
+        penetratedCarCenter = true;
+      }
+    }
+    expect(penetratedCarCenter).toBe(false);
+    // 迂回してプレイヤーに近づいている
+    expect(cop.x).toBeLessThan(105);
+  });
+
+  it('徒歩時、警官が近くにいるが接触していない距離（1.4m）では即座にBUSTEDにならず、実際に接触する距離まで近づいてからBUSTEDになる', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 100;
+    p1.y = 100;
+    world.addCrimeScore(p1.id, 150); // Lv.1
+
+    // プレイヤー半径(0.45) + 警官半径(0.4) = 0.85m なので、1.4m は接触していない
+    const cop = world.npcManager.spawnPedestrian('cop', 101.4, 100, undefined, 'pistol');
+    cop.state = 'arrest';
+    cop.targetId = p1.id;
+
+    // 1フレームではまだ接触していないため BUSTED にならない
+    world.step(1 / 60);
+    expect(p1.alive).toBe(true);
+    expect(p1.wantedLevel).toBe(1);
+
+    // そのまま警官が接近して接触すると BUSTED になる
+    for (let i = 0; i < 30; i++) {
+      world.step(1 / 60);
+      if (!p1.alive) break;
+    }
+    expect(p1.alive).toBe(false);
+    expect(p1.wantedLevel).toBe(0);
+  });
+
+  it('徒歩時、警官とプレイヤーの間に建物（壁）がある場合は、距離が近くても壁越しにBUSTEDにならない', () => {
+    const world = makeWorld();
+    const ts = world.map.tileSize;
+    // タイル (25, 25) を建物に設定し、その両側にプレイヤーと警官を配置
+    world.map.tiles[25 * world.map.width + 25] = TileType.BUILDING;
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 25 * ts - 0.5;
+    p1.y = (25 + 0.5) * ts;
+    world.addCrimeScore(p1.id, 150);
+
+    const cop = world.npcManager.spawnPedestrian('cop', 25 * ts + 0.5, (25 + 0.5) * ts, undefined, 'pistol');
+    cop.state = 'arrest';
+    cop.targetId = p1.id;
+
+    world.step(1 / 60);
+    expect(p1.alive).toBe(true);
+    expect(p1.wantedLevel).toBe(1);
+  });
+
+  it('徒歩時、プレイヤーが車両の上や空中にいる（z >= 1.0）場合は、平面距離が近くてもBUSTEDにならない', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 100;
+    p1.y = 100;
+    p1.z = 1.6;
+    p1.vz = 0;
+    world.addCrimeScore(p1.id, 150);
+
+    const cop = world.npcManager.spawnPedestrian('cop', 100.7, 100, undefined, 'pistol');
+    cop.state = 'arrest';
+    cop.targetId = p1.id;
+
+    world.step(1 / 60);
+    expect(p1.alive).toBe(true);
+    expect(p1.wantedLevel).toBe(1);
+  });
+
+  it('停止車両に乗車時、警官が車両の近くにいるが車体に接触していない状態ではBUSTEDにならず、車体に接触してからBUSTEDになる', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    pCar.driverId = p1.id;
+    p1.vehicleId = pCar.id;
+    p1.x = 100;
+    p1.y = 100;
+    world.addCrimeScore(p1.id, 150); // Lv.1
+
+    // sedan の幅は 1.9m (半幅 0.95m)。y = 98.2 なら carSurfaceDist は 100 - 0.95 - 98.2 = 0.85m あり接触していない (半径 0.4m)
+    const cop = world.npcManager.spawnPedestrian('cop', 100, 98.2, undefined, 'pistol');
+    cop.state = 'arrest';
+    cop.targetId = p1.id;
+
+    expect(computeVehicleObbContact(cop.x, cop.y, 0.4, pCar).hit).toBe(false);
+
+    // 1フレームでは車体に接触していないため BUSTED にならない
+    world.step(1 / 60);
+    expect(p1.alive).toBe(true);
+    expect(p1.wantedLevel).toBe(1);
+
+    // 警官が接近して車体に接触すると BUSTED になる
+    for (let i = 0; i < 30; i++) {
+      world.step(1 / 60);
+      if (!p1.alive) break;
+    }
+    expect(p1.alive).toBe(false);
+    expect(p1.wantedLevel).toBe(0);
+  });
+
+  it('警官が射撃するときは直接体力減少せず、銃弾(Projectile)と発砲イベントを生成し、銃弾が当たったときのみダメージが入る', () => {
+    const world = makeWorld();
+    const ts = world.map.tileSize;
+    for (let tx = 24; tx <= 28; tx++) {
+      world.map.tiles[25 * world.map.width + tx] = TileType.ROAD;
+    }
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 25 * ts + 0.5;
+    p1.y = 25 * ts + 0.5;
+    p1.invulnTimer = 0;
+    const initialHp = p1.hp;
+    world.addCrimeScore(p1.id, 150); // Lv.1
+
+    const cop = world.npcManager.spawnPedestrian('cop', 27 * ts + 0.5, 25 * ts + 0.5, undefined, 'pistol');
+    cop.state = 'combat';
+    cop.targetId = p1.id;
+
+    // 1フレーム目：発砲した瞬間は銃弾が飛んでいる最中なのでまだHPは減らず、projectiles と recentShots に記録される
+    world.step(1 / 60);
+    expect(world.projectiles.some((prj) => prj.ownerId === cop.id)).toBe(true);
+    expect(world.recentShots.some((s) => s.playerId === cop.id && s.weaponId === 'pistol')).toBe(true);
+    expect(p1.hp).toBe(initialHp);
+
+    // 銃弾がプレイヤーに到達するとダメージを受ける
+    for (let i = 0; i < 30; i++) {
+      world.step(1 / 60);
+      if (p1.hp < initialHp) break;
+    }
+    expect(p1.hp).toBeLessThan(initialHp);
+  });
+
+  it('警官とプレイヤーの間に建物（壁）がある場合は、射程内でも壁越しに発砲・ダメージを与えない', () => {
+    const world = makeWorld();
+    const ts = world.map.tileSize;
+    world.map.tiles[25 * world.map.width + 25] = TileType.BUILDING;
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 24 * ts + 0.5;
+    p1.y = (25 + 0.5) * ts;
+    p1.invulnTimer = 0;
+    const initialHp = p1.hp;
+    world.addCrimeScore(p1.id, 150);
+
+    const cop = world.npcManager.spawnPedestrian('cop', 26 * ts + 0.5, (25 + 0.5) * ts, undefined, 'pistol');
+    cop.state = 'combat';
+    cop.targetId = p1.id;
+
+    for (let i = 0; i < 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(p1.hp).toBe(initialHp);
+    expect(world.projectiles.some((prj) => prj.ownerId === cop.id)).toBe(false);
   });
 });

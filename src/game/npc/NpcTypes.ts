@@ -51,6 +51,7 @@ export interface NpcDriverAI {
   targetX?: number;
   targetY?: number;
   stateTimer: number;
+  emergencyApproachTimer?: number;
   stopLineCooldown: number;
   lastTileKey: string;
   threatSearch: ThreatSearchMode;
@@ -124,4 +125,6 @@ export interface NpcPedestrian {
   isShockedThisTick?: boolean;
   isCharred?: boolean;
   vehicleRamCooldown?: number;
+  avoidSide?: -1 | 1;
+  avoidTimer?: number;
 }

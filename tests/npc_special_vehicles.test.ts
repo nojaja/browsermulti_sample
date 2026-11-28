@@ -116,45 +116,45 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     }
   });
 
-  it('救急車のスポーン範囲は施設ゾーン付近 68m・通常時も 68m であり、道路上にのみスポーンする', () => {
+  it('救急車のスポーン範囲は施設ゾーン付近 30m・通常時も 30m であり、道路上にのみスポーンする', () => {
     const world = makeWorld('shibuya', false);
     const map = world.map;
     const hosp = map.facilityZones.find((f) => f.kind === 'hospital');
 
-    // 施設ゾーンから十分離れた場所でも約 68m 離れて道路上にスポーンすること
+    // 施設ゾーンから十分離れた場所でも約 30m 離れて道路上にスポーンすること
     const farX = 160;
     const farY = 160;
     const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', farX, farY);
     const farDist = Math.hypot(farX - amb.x, farY - amb.y);
-    expect(Math.abs(farDist - 68)).toBeLessThanOrEqual(map.tileSize * 1.5);
+    expect(Math.abs(farDist - 30)).toBeLessThanOrEqual(map.tileSize * 1.5);
     const ambTx = Math.floor(amb.x / map.tileSize);
     const ambTy = Math.floor(amb.y / map.tileSize);
     expect(map.tiles[ambTy * map.width + ambTx]).toBe(TileType.ROAD);
 
-    // 病院ゾーン付近でも約 68m 離れて道路上にスポーンすること
+    // 病院ゾーン付近でも約 30m 離れて道路上にスポーンすること
     if (hosp) {
       const hx = hosp.x;
       const hy = hosp.y;
       const ambNear = world.npcManager.dispatchEmergencyVehicle('ambulance', hx, hy);
       const nearDist = Math.hypot(hx - ambNear.x, hy - ambNear.y);
-      expect(Math.abs(nearDist - 68)).toBeLessThanOrEqual(map.tileSize * 1.5);
+      expect(Math.abs(nearDist - 30)).toBeLessThanOrEqual(map.tileSize * 1.5);
       const nearTx = Math.floor(ambNear.x / map.tileSize);
       const nearTy = Math.floor(ambNear.y / map.tileSize);
       expect(map.tiles[nearTy * map.width + nearTx]).toBe(TileType.ROAD);
     }
   });
 
-  it('消防車のスポーン範囲は施設ゾーン付近 30m・通常時 26m であり、道路上にのみスポーンする', () => {
+  it('消防車のスポーン範囲は施設ゾーン付近 30m・通常時 50m であり、道路上にのみスポーンする', () => {
     const world = makeWorld('shibuya', false);
     const map = world.map;
     const fireStation = map.facilityZones.find((f) => f.kind === 'fire_station');
 
-    // 施設ゾーンから十分離れた場所では約 26m 離れて道路上にスポーンすること
+    // 施設ゾーンから十分離れた場所では約 50m 離れて道路上にスポーンすること
     const farX = 160;
     const farY = 160;
     const ftFar = world.npcManager.dispatchEmergencyVehicle('firetruck', farX, farY);
     const farDist = Math.hypot(farX - ftFar.x, farY - ftFar.y);
-    expect(Math.abs(farDist - 26)).toBeLessThanOrEqual(map.tileSize * 1.5);
+    expect(Math.abs(farDist - 50)).toBeLessThanOrEqual(map.tileSize * 1.5);
     const farTx = Math.floor(ftFar.x / map.tileSize);
     const farTy = Math.floor(ftFar.y / map.tileSize);
     expect(map.tiles[farTy * map.width + farTx]).toBe(TileType.ROAD);
@@ -247,16 +247,17 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     // 現場到着・停車まで進める
     for (let i = 0; i < 120; i++) world.step(1 / 60);
     const stopDist = Math.hypot(amb.x - injured1.x, amb.y - injured1.y);
-    // 5.5m より離れた位置（約10m手前）で停車していること
-    expect(stopDist).toBeGreaterThanOrEqual(7.0);
+    // 約 5.5m 手前で停車していること
+    expect(stopDist).toBeLessThanOrEqual(5.6);
+    expect(stopDist).toBeGreaterThanOrEqual(2.0);
 
     const paramedics = world.npcManager.pedestrians.filter((ped) => ped.role === 'paramedic');
     expect(paramedics.length).toBe(2);
 
-    // 救命士が既にいる現場付近で新たに市民が車両に轢かれて負傷した場合でも、救急車は追加スポーンしないこと
+    // 救命士が既にいる現場から 80m 離れた位置（半径 100m 以内）で新たに市民が負傷しても、救急車は追加スポーンしないこと
     const beforeAmbCount = Array.from(world.vehicles.values()).filter((v) => v.category === 'ambulance').length;
-    const victim2 = world.npcManager.spawnPedestrian('civilian', 42, 40);
-    const ramCar = world.spawnVehicle('sedan', 42, 40, 0);
+    const victim2 = world.npcManager.spawnPedestrian('civilian', 120, 40);
+    const ramCar = world.spawnVehicle('sedan', 120, 40, 0);
     ramCar.vx = 20;
     ramCar.driverId = p1.id;
     world.step(1 / 60);
@@ -275,6 +276,28 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     }
     world.step(1 / 60);
     expect(paramedics.some((med) => med.state === 'reviving')).toBe(true);
+  });
+
+  it('救急車は現場から 9.5m 未満で減速を開始し、11m 地点ではまだ減速しない', () => {
+    const world = makeWorld('shibuya', false);
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 100, 100);
+    for (const [id] of world.vehicles) {
+      if (id !== amb.id) world.vehicles.delete(id);
+    }
+
+    // 11m 離れた位置（9.5m 以上）ではブレーキをかけない
+    amb.x = 89;
+    amb.y = 100;
+    amb.braking = false;
+    world.step(1 / 60);
+    expect(amb.braking).toBe(false);
+
+    // 8m 離れた位置（9.5m 未満・5.5m 以上）では減速（braking = true）を開始する
+    amb.x = 92;
+    amb.y = 100;
+    amb.braking = false;
+    world.step(1 / 60);
+    expect(amb.braking).toBe(true);
   });
 
   it('消防車は火災現場へ急行・停車後に消防士が降車展開し、しばらく現場にいた後に消防車に乗って画面外へ移動しデスポーンする', () => {
@@ -364,5 +387,120 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     world.train.angle = 0;
     for (let i = 0; i < 120; i++) world.step(1 / 60);
     expect(['entry', 'stop', 'platform', 'exit', 'cruise']).toContain(world.train.stationPhase);
+  });
+
+  it('救命士は死亡状態(dead)になった市民の現場でも即帰還せず、患者のもとへ移動して蘇生(alive=true)させる', () => {
+    const world = makeWorld('shibuya', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 20;
+    p1.y = 20;
+
+    const victim = world.npcManager.spawnPedestrian('civilian', 40, 40);
+    world.npcManager.killPedestrian(victim);
+    expect(victim.alive).toBe(false);
+    expect(victim.downed).toBe(true);
+    expect(victim.state).toBe('dead');
+
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    try {
+      const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40);
+      for (const [id] of world.vehicles) {
+        if (id !== amb.id) world.vehicles.delete(id);
+      }
+      amb.x = 36;
+      amb.y = 40;
+
+      // 到着・降車後 30 ステップ進めても即座に救急車へ帰還消滅していないこと
+      for (let i = 0; i < 30; i++) world.step(1 / 60);
+      const paramedics = world.npcManager.pedestrians.filter((ped) => ped.role === 'paramedic');
+      expect(paramedics.length).toBe(2);
+      expect(paramedics.some((med) => med.state === 'reviving')).toBe(true);
+
+      // 6秒進めると患者のもとへ到達して蘇生が完了し alive=true になること
+      for (let i = 0; i < 360; i++) world.step(1 / 60);
+      expect(victim.alive).toBe(true);
+      expect(victim.downed).toBe(false);
+      expect(victim.state).toBe('walk');
+    } finally {
+      randSpy.mockRestore();
+    }
+  });
+
+  it('救急車は現場手前に障害物があり AMBULANCE_STOP_DISTANCE まで近づけない場合でも、周囲を往復し続けず停車して救命士を展開する', () => {
+    const world = makeWorld('shibuya', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 20;
+    p1.y = 20;
+
+    // 患者の直前（救急車側）に駐車車両を置いて 5.5m 以内に進入できない状況を作る
+    const victim = world.npcManager.spawnPedestrian('civilian', 40, 40);
+    world.npcManager.killPedestrian(victim);
+    const blocker = world.spawnVehicle('truck', 34, 40, 0);
+    blocker.isNpc = false;
+
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40);
+    for (const [id] of world.vehicles) {
+      if (id !== amb.id && id !== blocker.id) world.vehicles.delete(id);
+    }
+    amb.x = 25;
+    amb.y = 40;
+    amb.angle = 0;
+
+    // 5秒進めると往復し続けずに停車して救命士を展開すること
+    for (let i = 0; i < 300; i++) world.step(1 / 60);
+    expect(amb.aiDriver?.crewDeployed).toBe(true);
+    const paramedics = world.npcManager.pedestrians.filter((ped) => ped.role === 'paramedic');
+    expect(paramedics.length).toBe(2);
+  });
+
+  it('救急車の重複出動抑制(100m)は目標地点ではなく救命士および出動中救急車の現在位置からの距離で判定される', () => {
+    const world = makeWorld('shibuya', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 10;
+    p1.y = 10;
+
+    // 救急車の現在位置は (160, 40)、目標地点は (120, 40)
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 120, 40);
+    for (const [id] of world.vehicles) {
+      if (id !== amb.id) world.vehicles.delete(id);
+    }
+    amb.x = 160;
+    amb.y = 40;
+    amb.vx = 0;
+    amb.vy = 0;
+
+    // 1) 目標地点 (120, 40) からは 80m（100m以内）だが、救急車現在位置 (160, 40) からは 120m（100m超）の地点 (40, 40) で負傷発生
+    // -> 救急車（搭乗中の救急士）の現在位置から 100m を超えているため追加の救急車が出動すること
+    const victimFarFromAmb = world.npcManager.spawnPedestrian('civilian', 40, 40);
+    const ramCar = world.spawnVehicle('sedan', 39.0, 40, 0);
+    ramCar.vx = 25;
+    ramCar.driverId = p1.id;
+    world.step(1 / 60);
+    expect(victimFarFromAmb.hp).toBeLessThanOrEqual(0);
+    const ambCountAfterFar = Array.from(world.vehicles.values()).filter((v) => v.category === 'ambulance').length;
+    expect(ambCountAfterFar).toBe(2);
+
+    // 2) 別のワールドで救急車現在位置を (120, 40)、目標地点を (250, 40)（100m超）にした状態で、現在位置から 80m の地点 (40, 40) で負傷発生
+    // -> 救急車現在位置から 100m 以内のため追加の救急車は出動しないこと
+    const world2 = makeWorld('shibuya', false);
+    const p2 = world2.addPlayer('p2', 'Bob', false);
+    p2.x = 10;
+    p2.y = 10;
+    const amb2 = world2.npcManager.dispatchEmergencyVehicle('ambulance', 250, 40);
+    for (const [id] of world2.vehicles) {
+      if (id !== amb2.id) world2.vehicles.delete(id);
+    }
+    amb2.x = 120;
+    amb2.y = 40;
+    amb2.vx = 0;
+    amb2.vy = 0;
+    const victimNearAmb = world2.npcManager.spawnPedestrian('civilian', 40, 40);
+    const ramCar2 = world2.spawnVehicle('sedan', 39.0, 40, 0);
+    ramCar2.vx = 25;
+    ramCar2.driverId = p2.id;
+    world2.step(1 / 60);
+    expect(victimNearAmb.hp).toBeLessThanOrEqual(0);
+    const ambCountAfterNear = Array.from(world2.vehicles.values()).filter((v) => v.category === 'ambulance').length;
+    expect(ambCountAfterNear).toBe(1);
   });
 });

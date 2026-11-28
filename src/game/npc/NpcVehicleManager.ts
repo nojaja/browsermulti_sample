@@ -26,11 +26,11 @@ const POLICE_DESPAWN_DISTANCE = 140;
 const POLICE_RETURN_VEHICLE_MAX_DIST = 24;
 const EMERGENCY_OFFSCREEN_DESPAWN_DIST = 140;
 const EMERGENCY_SPAWN_DIST_NEAR_FACILITY = 30;
-const EMERGENCY_SPAWN_DIST_DEFAULT = 26;
-const AMBULANCE_SPAWN_DIST = 68;
-const AMBULANCE_STOP_DISTANCE = 10.5;
-const AMBULANCE_APPROACH_SLOW_DISTANCE = 14.5;
-const AMBULANCE_DUPLICATE_SUPPRESS_RADIUS = 28;
+const EMERGENCY_SPAWN_DIST_DEFAULT = 50;
+const AMBULANCE_SPAWN_DIST = 30;
+const AMBULANCE_STOP_DISTANCE = 5.5;
+const AMBULANCE_APPROACH_SLOW_DISTANCE = 9.5;
+const AMBULANCE_DUPLICATE_SUPPRESS_RADIUS = 100;
 const PARAMEDIC_REVIVE_INTERVAL_SEC = 5.0;
 const PARAMEDIC_REVIVE_SUCCESS_RATE = 0.6;
 const FIREFIGHTER_SCENE_STAY_SEC = 4.0;
@@ -102,6 +102,7 @@ export class NpcVehicleManager {
       }
     } else if (
       attackerId &&
+      ped.state !== 'combat' &&
       (ped.role === 'cop' ||
         ped.role === 'swat_trooper' ||
         ped.role === 'agent' ||
@@ -655,6 +656,11 @@ export class NpcVehicleManager {
       return;
     }
 
+    // 追跡・ロードブロック中の警察車両は updatePoliceAndMilitary() が一元制御する
+    if (v.isPoliceNpc && v.policeTargetId) {
+      return;
+    }
+
     // 1.5 緊急車両現場到着・降車展開・撤収 (救急車・消防車)
     if (ai.state === 'leaving_scene') {
       v.sirenActive = false;
@@ -691,13 +697,25 @@ export class NpcVehicleManager {
     if (ai.state === 'responding_emergency' && ai.targetX !== undefined && ai.targetY !== undefined) {
       const distToTarget = Math.hypot(ai.targetX - v.x, ai.targetY - v.y);
       const stopDist = v.category === 'ambulance' ? AMBULANCE_STOP_DISTANCE : 5.5;
-      if (v.category === 'ambulance' && distToTarget < AMBULANCE_APPROACH_SLOW_DISTANCE && distToTarget >= stopDist) {
-        // 負傷者へ突っ込まないよう手前から減速する
-        v.braking = true;
-        v.vx *= Math.max(0, 1 - 6 * dt);
-        v.vy *= Math.max(0, 1 - 6 * dt);
+      let shouldDeployHere = distToTarget < stopDist || ai.crewDeployed;
+
+      if (!shouldDeployHere && v.category === 'ambulance' && (distToTarget < AMBULANCE_APPROACH_SLOW_DISTANCE + 3.5 || (ai.emergencyApproachTimer ?? 0) > 0)) {
+        ai.emergencyApproachTimer = (ai.emergencyApproachTimer ?? 0) + dt;
+        const targetAngle = Math.atan2(ai.targetY - v.y, ai.targetX - v.x);
+        const blockedToTarget = this.isPathBlocked(v, targetAngle, 3.6, null).blocked;
+        // 減速圏内で進路が塞がれている、または現場付近で一定時間以上近づけない場合は周囲を往復せずその場で停車・展開する
+        if ((distToTarget < AMBULANCE_APPROACH_SLOW_DISTANCE && blockedToTarget) || ai.emergencyApproachTimer >= 1.8) {
+          shouldDeployHere = true;
+        } else if (distToTarget < AMBULANCE_APPROACH_SLOW_DISTANCE) {
+          // 負傷者へ突っ込まないよう手前から減速する
+          const slowSpeed = Math.max(2.0, Math.min(8.0, (distToTarget - stopDist) * 1.5 + 2.0));
+          this.steerTowards(v, targetAngle, slowSpeed, dt);
+          v.braking = true;
+          return;
+        }
       }
-      if (distToTarget < stopDist) {
+
+      if (shouldDeployHere) {
         v.braking = true;
         v.vx *= Math.max(0, 1 - 12 * dt);
         v.vy *= Math.max(0, 1 - 12 * dt);
@@ -976,9 +994,15 @@ export class NpcVehicleManager {
       const spawnRadius = nearStation ? PLAYER_VISIBILITY_RADIUS + 2 : PLAYER_VISIBILITY_RADIUS + 6;
 
       if (activeForPlayer.length < wlSpec.maxPoliceCars) {
-        const baseAngle = (this.world.elapsedSec + activeForPlayer.length) % (Math.PI * 2);
+        const pSpd = Math.hypot(p.vx, p.vy);
+        // 2台目以降や高速逃走時はプレイヤーの進行方向前方からの迎撃スポーンを優先
+        const baseAngle =
+          activeForPlayer.length >= 1 && pSpd > 2.0
+            ? Math.atan2(p.vy, p.vx)
+            : (this.world.elapsedSec + activeForPlayer.length) % (Math.PI * 2);
         for (let aStep = 0; aStep < 8; aStep++) {
-          const angle = baseAngle + (aStep * Math.PI) / 4;
+          const offset = aStep === 0 ? 0 : (aStep % 2 === 1 ? 1 : -1) * Math.ceil(aStep / 2) * (Math.PI / 4);
+          const angle = baseAngle + offset;
           const sx = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(angle) * spawnRadius));
           const sy = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius));
           if (!this.isOutsideAllPlayersVisibility(sx, sy)) continue;
@@ -1134,9 +1158,25 @@ export class NpcVehicleManager {
           if (v.aiDriver) v.aiDriver.state = 'braking_stop';
           continue;
         }
+      } else if (v.aiDriver && v.aiDriver.state === 'braking_stop' && !v.aiDriver.crewDeployed) {
+        // プレイヤーが公道へ戻ったら即座に追撃再開
+        v.aiDriver.state = 'pursuing';
       }
 
       const targetSpeed = Math.hypot(target.vx, target.vy);
+
+      // 既に降車済みの車両は無人で追跡せず停止し、振り切られたらターゲットを解放する
+      if (v.aiDriver?.crewDeployed) {
+        v.vx = 0;
+        v.vy = 0;
+        v.braking = true;
+        v.skidding = false;
+        v.aiDriver.state = 'braking_stop';
+        if (dist > 16 && targetSpeed >= 2.5) {
+          v.policeTargetId = null;
+        }
+        continue;
+      }
 
       // プレイヤー停止・低速時または徒歩で至近距離に詰めたら急制動して部隊降車
       if (dist < 7.5 && (targetSpeed < 2.5 || target.vehicleId === null)) {
@@ -1161,10 +1201,13 @@ export class NpcVehicleManager {
               ped.targetId = target.id;
             }
           } else if (v.category === 'swat') {
-            // 4名が一列縦隊を形成しながら一斉降車（1名引きずり降ろし + 3名一斉射撃）
+            // 4名が車両向きに応じた車外側面から一列縦隊を形成しながら一斉降車（1名引きずり降ろし + 3名一斉射撃）
+            const sideAngle = v.angle + Math.PI / 2;
+            const sideOffsetX = Math.cos(sideAngle) * 1.8;
+            const sideOffsetY = Math.sin(sideAngle) * 1.8;
             for (let k = 0; k < 4; k++) {
-              const sx = v.x - Math.cos(v.angle) * (k * 1.1);
-              const sy = v.y - Math.sin(v.angle) * (k * 1.1) + 1.8;
+              const sx = v.x + sideOffsetX - Math.cos(v.angle) * (k * 1.1);
+              const sy = v.y + sideOffsetY - Math.sin(v.angle) * (k * 1.1);
               const ped = this.spawnPedestrian('swat_trooper', sx, sy, undefined, 'smg');
               ped.sourceVehicleId = v.id;
               ped.state = k === 0 ? 'arrest' : 'combat';
@@ -1192,56 +1235,93 @@ export class NpcVehicleManager {
         continue;
       }
 
-      // 複数台による追撃戦術の役割分担（前方迎撃・ボックスイン vs リア追尾・急旋回ドリフト）
+      if (v.aiDriver && v.aiDriver.state !== 'pursuing') {
+        v.aiDriver.state = 'pursuing';
+      }
+
+      // 複数台による追撃戦術の役割分担（プレイヤー進行方向に対する相対位置で前方迎撃役を決定）
       const squad = pursuersByTarget.get(target.id) ?? [v];
-      const squadIdx = squad.indexOf(v);
-      const isInterceptor = squad.length >= 2 && squadIdx % 2 === 1;
+      const pHeading = targetSpeed > 2.5 ? Math.atan2(target.vy, target.vx) : target.angle;
+      const pDirX = Math.cos(pHeading);
+      const pDirY = Math.sin(pHeading);
+      let interceptorId: string | null = null;
+      if (squad.length >= 2) {
+        let bestProj = -Infinity;
+        for (const member of squad) {
+          if (member.aiDriver?.crewDeployed) continue;
+          const proj = (member.x - target.x) * pDirX + (member.y - target.y) * pDirY;
+          if (proj > bestProj) {
+            bestProj = proj;
+            interceptorId = member.id;
+          }
+        }
+      }
+      const isInterceptor = interceptorId === v.id;
+      const forwardProj = (v.x - target.x) * pDirX + (v.y - target.y) * pDirY;
+      const lateralDist = Math.abs((v.x - target.x) * -pDirY + (v.y - target.y) * pDirX);
+      const shouldBoxInFront =
+        isInterceptor && targetSpeed > 2.5 && forwardProj > -1.0 && forwardProj < 7.5 && lateralDist < 3.8;
 
       let aimX = target.x;
       let aimY = target.y;
-      if (isInterceptor && targetSpeed > 3.0) {
-        // 前方迎撃（ヘッドオン・ブロック）＆ ボックスイン
-        const lookAhead = dist < 10 ? 0.45 : 1.1;
-        aimX = target.x + target.vx * lookAhead;
-        aimY = target.y + target.vy * lookAhead;
+      if (targetSpeed > 2.5) {
+        if (isInterceptor) {
+          // 前方迎撃（ヘッドオン・ブロック）: プレイヤー進行方向前方の進路線上を狙う
+          const lookAhead = dist < 10 ? 0.35 : 0.9;
+          aimX = target.x + target.vx * lookAhead;
+          aimY = target.y + target.vy * lookAhead;
+        } else if (squad.length >= 2) {
+          // 後方追尾（挟み撃ち）: リア側へ突っ込んで押し止める
+          aimX = target.x - pDirX * 1.2 + target.vx * 0.15;
+          aimY = target.y - pDirY * 1.2 + target.vy * 0.15;
+        }
       }
 
       const desiredAngle = Math.atan2(aimY - v.y, aimX - v.x);
       const diff = angleDiff(desiredAngle, v.angle);
 
-      // 進行方向（目標方向におおむね向いている状態、または回避継続中）が建物や他車両等で塞がれている場合は迂回/バック切り返し
-      const policeMaxSpd = this.getEffectiveMaxSpeed(v) * 0.85;
-      const shouldCheckAvoid = (v.aiDriver?.avoidanceMode ?? 'none') !== 'none' || Math.abs(diff) <= 0.45;
+      // 進行方向が建物や他車両等で塞がれている場合は迂回/バック切り返し（ただし至近距離での体当たり・ボックスイン時は突入）
+      const policeMaxSpd = this.getEffectiveMaxSpeed(v) * (target.wantedLevel >= 3 ? 0.95 : 0.85);
+      const shouldCheckAvoid =
+        !shouldBoxInFront &&
+        dist > 10 &&
+        ((v.aiDriver?.avoidanceMode ?? 'none') !== 'none' || Math.abs(diff) <= 0.45);
       if (
-        !(isInterceptor && dist < 5.5 && targetSpeed > 2.5) &&
         shouldCheckAvoid &&
         this.tryObstacleAvoidance(v, dt, policeMaxSpd, target.vehicleId, false)
       ) {
         continue;
       }
-      const turnLimit = target.wantedLevel >= 3 ? 3.8 : 3.0;
+
+      const turnLimit = target.wantedLevel >= 3 ? 4.2 : 3.2;
       v.angle += Math.max(-turnLimit * dt, Math.min(turnLimit * dt, diff * 3.5));
 
-      // 急旋回ドリフト追尾時はスキッドを有効化
       const currentSpeed = Math.hypot(v.vx, v.vy);
-      v.skidding = Math.abs(diff) > 0.45 && currentSpeed > 8.0;
+      v.skidding = Math.abs(diff) > 0.45 && (currentSpeed > 8.0 || (policeMaxSpd > 10.0 && currentSpeed > 3.0));
       v.braking = false;
       v.throttleActive = true;
 
-      // ボックスイン: 前方迎撃車がプレイヤー正面至近に回り込んだら車体を横向きにして急制動
-      if (isInterceptor && dist < 5.5 && targetSpeed > 2.5) {
-        const pHeading = Math.atan2(target.vy, target.vx);
-        const blockAngle = pHeading + Math.PI / 2;
+      // ボックスイン: 前方迎撃車がプレイヤー正面進路上に回り込んだら車体を横向き〜斜めにして急制動
+      if (shouldBoxInFront) {
+        const candA = pHeading + Math.PI / 2;
+        const candB = pHeading - Math.PI / 2;
+        const blockAngle = Math.abs(angleDiff(candA, v.angle)) <= Math.abs(angleDiff(candB, v.angle)) ? candA : candB;
         const blockDiff = angleDiff(blockAngle, v.angle);
-        v.angle += Math.max(-4.5 * dt, Math.min(4.5 * dt, blockDiff * 4.0));
+        v.angle += Math.max(-6.5 * dt, Math.min(6.5 * dt, blockDiff * 5.0));
         v.braking = true;
         v.skidding = true;
-        v.vx *= Math.max(0, 1 - 4 * dt);
-        v.vy *= Math.max(0, 1 - 4 * dt);
+        v.vx *= Math.max(0, 1 - 6 * dt);
+        v.vy *= Math.max(0, 1 - 6 * dt);
+      } else if (v.skidding) {
+        // 急旋回ドリフト時は前フレームの速度ベクトルを一部残して横滑り慣性を出す
+        const targetVx = Math.cos(v.angle) * policeMaxSpd;
+        const targetVy = Math.sin(v.angle) * policeMaxSpd;
+        const blend = Math.min(1, 5.5 * dt);
+        v.vx = v.vx * (1 - blend) + targetVx * blend;
+        v.vy = v.vy * (1 - blend) + targetVy * blend;
       } else {
-        const speed = this.getEffectiveMaxSpeed(v) * 0.85;
-        v.vx = Math.cos(v.angle) * speed;
-        v.vy = Math.sin(v.angle) * speed;
+        v.vx = Math.cos(v.angle) * policeMaxSpd;
+        v.vy = Math.sin(v.angle) * policeMaxSpd;
       }
 
       // 近距離体当たりダメージ
@@ -1276,6 +1356,50 @@ export class NpcVehicleManager {
     if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return true;
     const tile = map.tiles[ty * map.width + tx];
     return tile === TileType.BUILDING || tile === TileType.WATER || tile === TileType.RAIL;
+  }
+
+  private fireNpcWeapon(
+    ped: NpcPedestrian,
+    tx: number,
+    ty: number,
+    weaponId: WeaponId,
+    damage: number,
+    rangeMeters: number
+  ): void {
+    const angle = Math.atan2(ty - ped.y, tx - ped.x);
+    ped.angle = angle;
+    const isLawEnforcement =
+      ped.role === 'cop' ||
+      ped.role === 'swat_trooper' ||
+      ped.role === 'agent' ||
+      ped.role === 'soldier';
+    const killCause = isLawEnforcement ? KillCause.SUICIDE_OR_COP : KillCause.WEAPON;
+    const pellets = weaponId === 'shotgun' ? 3 : 1;
+    const perPelletDamage = damage / pellets;
+    const speed = 45;
+    for (let i = 0; i < pellets; i++) {
+      const spread = pellets > 1 ? (i - (pellets - 1) / 2) * 0.1 : 0;
+      const a = angle + spread;
+      this.world.spawnNpcProjectile(
+        ped.id,
+        weaponId,
+        ped.x + Math.cos(a) * 0.6,
+        ped.y + Math.sin(a) * 0.6,
+        Math.cos(a) * speed,
+        Math.sin(a) * speed,
+        rangeMeters / speed,
+        perPelletDamage,
+        killCause
+      );
+    }
+    this.world.recentShots.push({
+      playerId: ped.id,
+      weaponId,
+      x: ped.x,
+      y: ped.y,
+      angle,
+      isSilenced: weaponId === 'silenced_smg',
+    });
   }
 
   private hasLineOfSight(x1: number, y1: number, x2: number, y2: number): boolean {
@@ -1606,6 +1730,115 @@ export class NpcVehicleManager {
     }
   }
 
+  private steerPedAroundObstacles(
+    ped: NpcPedestrian,
+    goalX: number,
+    goalY: number,
+    excludeVehicleId?: string | null,
+    excludeActorId?: string | null
+  ): number {
+    const baseAngle = Math.atan2(goalY - ped.y, goalX - ped.x);
+    const goalDist = Math.hypot(goalX - ped.x, goalY - ped.y);
+    if (goalDist < 0.5) return baseAngle;
+
+    let closestVeh: VehicleEntity | null = null;
+    let closestDist = Math.min(goalDist, 3.2);
+    const lookX = ped.x + Math.cos(baseAngle) * 1.4;
+    const lookY = ped.y + Math.sin(baseAngle) * 1.4;
+
+    for (const veh of this.world.vehicles.values()) {
+      if (veh.exploded || veh.id === excludeVehicleId) continue;
+      const contact = computeVehicleObbContact(lookX, lookY, 0.55, veh);
+      const curContact = computeVehicleObbContact(ped.x, ped.y, 0.55, veh);
+      if (contact.surfaceDist <= 0.35 || curContact.surfaceDist <= 0.25) {
+        const d = Math.hypot(veh.x - ped.x, veh.y - ped.y);
+        if (d < closestDist) {
+          closestDist = d;
+          closestVeh = veh;
+        }
+      }
+    }
+
+    if (closestVeh) {
+      // 車両中心から見て左右の接線〜外側方向のうち、目標に近い側へ迂回
+      const toVehAngle = Math.atan2(closestVeh.y - ped.y, closestVeh.x - ped.x);
+      const curDistToVeh = computeVehicleObbContact(ped.x, ped.y, 0.55, closestVeh).surfaceDist;
+      const dodgeOffset = curDistToVeh <= 0.3 ? Math.PI * 0.62 : Math.PI * 0.52;
+      const leftAngle = toVehAngle - dodgeOffset;
+      const rightAngle = toVehAngle + dodgeOffset;
+      return Math.abs(angleDiff(baseAngle, leftAngle)) <= Math.abs(angleDiff(baseAngle, rightAngle))
+        ? leftAngle
+        : rightAngle;
+    }
+
+    // 前方の他NPC・プレイヤー・ガードを検知して左右によける
+    let closestActorDist = Math.min(goalDist + 0.6, 2.8);
+    let closestRelAngle = 0;
+    let hasBlockingActor = false;
+
+    const checkActor = (id: string, ax: number, ay: number, radius: number) => {
+      if (id === ped.id || id === excludeActorId) return;
+      const dx = ax - ped.x;
+      const dy = ay - ped.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= 1e-4 || d >= closestActorDist) return;
+      const rel = angleDiff(baseAngle, Math.atan2(dy, dx));
+      if (Math.abs(rel) > Math.PI * 0.42) return;
+      const lateral = Math.abs(Math.sin(rel) * d);
+      if (lateral < 0.4 + radius + 0.15) {
+        closestActorDist = d;
+        closestRelAngle = rel;
+        hasBlockingActor = true;
+      }
+    };
+
+    for (const p of this.world.players.values()) {
+      if (!p.alive || p.vehicleId !== null || p.z >= 1.0) continue;
+      checkActor(p.id, p.x, p.y, 0.45);
+    }
+    for (const other of this.pedestrians) {
+      if (!other.alive) continue;
+      checkActor(other.id, other.x, other.y, 0.4);
+    }
+    for (const g of this.world.guards) {
+      if (g.hp <= 0) continue;
+      checkActor(g.id, g.x, g.y, 0.4);
+    }
+
+    if (!hasBlockingActor) return baseAngle;
+
+    let preferredSide: -1 | 1;
+    if ((ped.avoidTimer ?? 0) > 0 && ped.avoidSide) {
+      preferredSide = ped.avoidSide;
+    } else if (Math.abs(closestRelAngle) < 0.08) {
+      // 正面衝突時は進行方向に対して右側(+1)を優先（向かい合う双方がすれ違える）
+      preferredSide = 1;
+    } else {
+      // 相手が左(rel < 0)なら右(+1)、右(rel > 0)なら左(-1)へよける
+      preferredSide = closestRelAngle < 0 ? 1 : -1;
+    }
+
+    const steerOffset = closestActorDist < 1.3 ? Math.PI * 0.48 : Math.PI * 0.36;
+    const candPrimary = baseAngle + preferredSide * steerOffset;
+    const candAlt = baseAngle - preferredSide * steerOffset;
+
+    const primaryBlocked = this.world.isPointBlocked(
+      ped.x + Math.cos(candPrimary) * 0.9,
+      ped.y + Math.sin(candPrimary) * 0.9,
+      0.35
+    );
+    const altBlocked = this.world.isPointBlocked(
+      ped.x + Math.cos(candAlt) * 0.9,
+      ped.y + Math.sin(candAlt) * 0.9,
+      0.35
+    );
+
+    const chosenSide: -1 | 1 = primaryBlocked && !altBlocked ? (-preferredSide as -1 | 1) : preferredSide;
+    ped.avoidSide = chosenSide;
+    ped.avoidTimer = 0.45;
+    return baseAngle + chosenSide * steerOffset;
+  }
+
   private tryReturnPoliceToVehicle(ped: NpcPedestrian): void {
     ped.targetId = null;
     if (ped.sourceVehicleId) {
@@ -1684,6 +1917,7 @@ export class NpcVehicleManager {
       ped.timer = Math.max(0, ped.timer - dt);
       if (ped.fireCooldown > 0) ped.fireCooldown = Math.max(0, ped.fireCooldown - dt);
       if ((ped.vehicleRamCooldown ?? 0) > 0) ped.vehicleRamCooldown = Math.max(0, (ped.vehicleRamCooldown ?? 0) - dt);
+      if ((ped.avoidTimer ?? 0) > 0) ped.avoidTimer = Math.max(0, (ped.avoidTimer ?? 0) - dt);
 
       // 感電硬直中 (ElectroGun 照射中) は移動不能・痙攣
       if ((ped.shockProgress ?? 0) > 0) {
@@ -1712,8 +1946,10 @@ export class NpcVehicleManager {
           const surfaceDist = computeVehicleObbContact(ped.x, ped.y, 0.4, targetCar).surfaceDist;
           ped.angle = Math.atan2(dy, dx);
           if (dist > 2.2 && surfaceDist > 0.9) {
-            ped.x += Math.cos(ped.angle) * 6.0 * dt;
-            ped.y += Math.sin(ped.angle) * 6.0 * dt;
+            const moveAngle = this.steerPedAroundObstacles(ped, targetCar.x, targetCar.y, targetCar.id);
+            ped.angle = moveAngle;
+            ped.x += Math.cos(moveAngle) * 6.0 * dt;
+            ped.y += Math.sin(moveAngle) * 6.0 * dt;
           } else {
             // 元のドライバーを引きずり降ろして強奪
             if (targetCar.isNpc && targetCar.driverId) {
@@ -1804,8 +2040,13 @@ export class NpcVehicleManager {
         // 約6ブロック先まで退避
         if (fleeDist < tileSize * 6) {
           const spd = 6.5;
-          ped.vx = Math.cos(ped.angle) * spd;
-          ped.vy = Math.sin(ped.angle) * spd;
+          const fleeAngle = this.steerPedAroundObstacles(
+            ped,
+            ped.x + Math.cos(ped.angle) * 3.0,
+            ped.y + Math.sin(ped.angle) * 3.0
+          );
+          ped.vx = Math.cos(fleeAngle) * spd;
+          ped.vy = Math.sin(fleeAngle) * spd;
           ped.x += ped.vx * dt;
           ped.y += ped.vy * dt;
         } else {
@@ -1816,28 +2057,27 @@ export class NpcVehicleManager {
       }
 
       if (ped.state === 'reviving' && ped.role === 'paramedic') {
-        // 負傷者を探して蘇生処置（5秒ごとに判定し、失敗したら次の判定まで待機）
-        const target = this.pedestrians.find(
-          (other) => other.alive && other.downed && Math.hypot(other.x - ped.x, other.y - ped.y) < 16
-        );
+        // 負傷者・死亡者を探して蘇生処置（5秒ごとに判定し、失敗したら次の判定まで待機）
+        const target = this.findNearestRevivablePatient(ped.x, ped.y, 24);
         if (target) {
           const dx = target.x - ped.x;
           const dy = target.y - ped.y;
           const dist = Math.hypot(dx, dy);
           ped.angle = Math.atan2(dy, dx);
           if (dist > 1.5) {
-            ped.x += Math.cos(ped.angle) * 5.0 * dt;
-            ped.y += Math.sin(ped.angle) * 5.0 * dt;
+            const moveAngle = this.steerPedAroundObstacles(ped, target.x, target.y, null, target.id);
+            ped.angle = moveAngle;
+            ped.x += Math.cos(moveAngle) * 5.0 * dt;
+            ped.y += Math.sin(moveAngle) * 5.0 * dt;
             ped.timer = PARAMEDIC_REVIVE_INTERVAL_SEC;
           } else if (ped.timer <= 0) {
             const revived = Math.random() < PARAMEDIC_REVIVE_SUCCESS_RATE;
             if (revived) {
+              target.alive = true;
               target.downed = false;
               target.hp = target.maxHp;
               target.state = 'walk';
-              const nextInjured = this.pedestrians.find(
-                (other) => other.alive && other.downed && Math.hypot(other.x - ped.x, other.y - ped.y) < 16
-              );
+              const nextInjured = this.findNearestRevivablePatient(ped.x, ped.y, 24);
               if (nextInjured) {
                 ped.timer = PARAMEDIC_REVIVE_INTERVAL_SEC;
               } else {
@@ -1864,9 +2104,7 @@ export class NpcVehicleManager {
 
       if (ped.state === 'returning_to_vehicle') {
         if (ped.role === 'paramedic') {
-          const nextInjured = this.pedestrians.find(
-            (other) => other.alive && other.downed && Math.hypot(other.x - ped.x, other.y - ped.y) < 24
-          );
+          const nextInjured = this.findNearestRevivablePatient(ped.x, ped.y, 24);
           if (nextInjured) {
             ped.state = 'reviving';
             ped.timer = PARAMEDIC_REVIVE_INTERVAL_SEC;
@@ -1885,8 +2123,10 @@ export class NpcVehicleManager {
         const surfaceDist = computeVehicleObbContact(ped.x, ped.y, 0.4, veh).surfaceDist;
         ped.angle = Math.atan2(dy, dx);
         if (dist > 2.5 && surfaceDist > 1.0) {
-          ped.x += Math.cos(ped.angle) * 5.5 * dt;
-          ped.y += Math.sin(ped.angle) * 5.5 * dt;
+          const moveAngle = this.steerPedAroundObstacles(ped, veh.x, veh.y, veh.id);
+          ped.angle = moveAngle;
+          ped.x += Math.cos(moveAngle) * 5.5 * dt;
+          ped.y += Math.sin(moveAngle) * 5.5 * dt;
         } else {
           // 車両に乗り込んだため歩行者リストから削除
           this.pedestrians.splice(i, 1);
@@ -1924,26 +2164,40 @@ export class NpcVehicleManager {
           if (targetPlayer && (ped.role === 'cop' || ped.role === 'swat_trooper' || ped.role === 'agent')) {
             const playerVeh = targetPlayer.vehicleId ? this.world.vehicles.get(targetPlayer.vehicleId) : null;
             const vehSpeed = playerVeh ? Math.hypot(playerVeh.vx, playerVeh.vy) : 0;
+            const carSurfaceDist = playerVeh ? computeVehicleObbContact(ped.x, ped.y, 0.4, playerVeh).surfaceDist : dist;
 
             if (ped.role === 'cop') {
-              // 停止車両内ならドア付近で逮捕(BUSTED)、徒歩なら接触で逮捕(BUSTED)、射程内なら移動しながら射撃
-              const carSurfaceDist = playerVeh ? computeVehicleObbContact(ped.x, ped.y, 0.4, playerVeh).surfaceDist : dist;
-              if (playerVeh && vehSpeed < 2.5 && (dist <= 2.2 || carSurfaceDist <= 0.9)) {
+              const hasLos = this.hasLineOfSight(ped.x, ped.y, tx, ty);
+              const canArrest = targetPlayer.wantedLevel > 0 && hasLos;
+              // 停止車両内なら発砲せず運転席ドア付近へ駆け寄り、車体に接触して引きずり降ろし逮捕(BUSTED)
+              if (playerVeh && vehSpeed < 2.5) {
+                if (canArrest && carSurfaceDist <= 0.48) {
+                  playerVeh.doorTimer = Math.max(playerVeh.doorTimer, 0.6);
+                  this.world.bustPlayer(targetPlayer.id);
+                  this.tryReturnPoliceToVehicle(ped);
+                  continue;
+                }
+                const doorX = playerVeh.x + Math.cos(playerVeh.angle - Math.PI / 2) * 1.1;
+                const doorY = playerVeh.y + Math.sin(playerVeh.angle - Math.PI / 2) * 1.1;
+                ped.angle = this.steerPedAroundObstacles(ped, doorX, doorY, playerVeh.id, targetPlayer.id);
+                ped.x += Math.cos(ped.angle) * moveSpeed * dt;
+                ped.y += Math.sin(ped.angle) * moveSpeed * dt;
+                continue;
+              }
+              // 徒歩逃走時は実際に接触した場合のみ逮捕(BUSTED)（半径合計 0.45 + 0.4 = 0.85m + 接触許容）
+              const footArrestDist = 0.95;
+              if (!playerVeh && canArrest && targetPlayer.z < 1.0 && dist <= footArrestDist) {
                 this.world.bustPlayer(targetPlayer.id);
                 this.tryReturnPoliceToVehicle(ped);
                 continue;
               }
-              if (!playerVeh && dist <= 1.6) {
-                this.world.bustPlayer(targetPlayer.id);
-                this.tryReturnPoliceToVehicle(ped);
-                continue;
-              }
-              if (dist > 1.6) {
+              if (dist > footArrestDist) {
+                ped.angle = this.steerPedAroundObstacles(ped, tx, ty, null, targetPlayer.id);
                 ped.x += Math.cos(ped.angle) * moveSpeed * dt;
                 ped.y += Math.sin(ped.angle) * moveSpeed * dt;
               }
-              if (dist <= 14.0 && ped.fireCooldown <= 0) {
-                this.world.damagePlayer(targetPlayer.id, 10, null, KillCause.SUICIDE_OR_COP);
+              if (dist <= 14.0 && ped.fireCooldown <= 0 && hasLos) {
+                this.fireNpcWeapon(ped, tx, ty, 'pistol', 10, 14.0);
                 ped.fireCooldown = 0.6;
               }
               continue;
@@ -1951,20 +2205,49 @@ export class NpcVehicleManager {
 
             if (ped.role === 'swat_trooper') {
               if (ped.state === 'arrest' && playerVeh && vehSpeed < 2.5) {
-                if (dist > 2.2) {
+                if (dist > 2.4 && carSurfaceDist > 1.1) {
+                  const doorX = playerVeh.x + Math.cos(playerVeh.angle - Math.PI / 2) * 1.1;
+                  const doorY = playerVeh.y + Math.sin(playerVeh.angle - Math.PI / 2) * 1.1;
+                  ped.angle = this.steerPedAroundObstacles(ped, doorX, doorY, playerVeh.id, targetPlayer.id);
                   ped.x += Math.cos(ped.angle) * moveSpeed * dt;
                   ped.y += Math.sin(ped.angle) * moveSpeed * dt;
                 } else {
+                  playerVeh.doorTimer = Math.max(playerVeh.doorTimer, 0.6);
                   this.world.forceExitVehicle(targetPlayer.id);
                   ped.state = 'combat';
                 }
               } else {
-                if (dist > 6.0) {
+                // 徒歩逃走時・戦闘時は同じ車両出身のSWAT隊員同士で一列縦隊の隊列を維持して追尾
+                const squad = ped.sourceVehicleId
+                  ? this.pedestrians.filter(
+                      (other) =>
+                        other.alive &&
+                        other.role === 'swat_trooper' &&
+                        other.sourceVehicleId === ped.sourceVehicleId &&
+                        other.state === 'combat' &&
+                        other.targetId === ped.targetId
+                    )
+                  : [ped];
+                const squadIdx = squad.indexOf(ped);
+                if (squadIdx > 0) {
+                  const leader = squad[squadIdx - 1];
+                  const followX = leader.x - Math.cos(leader.angle) * 1.25;
+                  const followY = leader.y - Math.sin(leader.angle) * 1.25;
+                  const followDist = Math.hypot(followX - ped.x, followY - ped.y);
+                  if (followDist > 0.35) {
+                    ped.angle = this.steerPedAroundObstacles(ped, followX, followY, null, leader.id);
+                    const stepSpd = Math.min(moveSpeed, followDist / Math.max(dt, 1 / 60));
+                    ped.x += Math.cos(ped.angle) * stepSpd * dt;
+                    ped.y += Math.sin(ped.angle) * stepSpd * dt;
+                  }
+                  ped.angle = Math.atan2(dy, dx);
+                } else if (dist > 5.0) {
+                  ped.angle = this.steerPedAroundObstacles(ped, tx, ty, null, targetPlayer.id);
                   ped.x += Math.cos(ped.angle) * moveSpeed * dt;
                   ped.y += Math.sin(ped.angle) * moveSpeed * dt;
                 }
-                if (dist <= 16.0 && ped.fireCooldown <= 0) {
-                  this.world.damagePlayer(targetPlayer.id, 14, null, KillCause.SUICIDE_OR_COP);
+                if (dist <= 16.0 && ped.fireCooldown <= 0 && this.hasLineOfSight(ped.x, ped.y, tx, ty)) {
+                  this.fireNpcWeapon(ped, tx, ty, 'smg', 14, 16.0);
                   ped.fireCooldown = 0.25;
                 }
               }
@@ -1972,33 +2255,57 @@ export class NpcVehicleManager {
             }
 
             if (ped.role === 'agent') {
-              if (playerVeh && vehSpeed < 2.5 && dist <= 2.4) {
-                this.world.forceExitVehicle(targetPlayer.id);
+              if (playerVeh && vehSpeed < 2.5) {
+                if (dist <= 2.4 || carSurfaceDist <= 1.1) {
+                  playerVeh.doorTimer = Math.max(playerVeh.doorTimer, 0.6);
+                  this.world.forceExitVehicle(targetPlayer.id);
+                } else {
+                  const doorX = playerVeh.x + Math.cos(playerVeh.angle - Math.PI / 2) * 1.1;
+                  const doorY = playerVeh.y + Math.sin(playerVeh.angle - Math.PI / 2) * 1.1;
+                  ped.angle = this.steerPedAroundObstacles(ped, doorX, doorY, playerVeh.id, targetPlayer.id);
+                  ped.x += Math.cos(ped.angle) * moveSpeed * dt;
+                  ped.y += Math.sin(ped.angle) * moveSpeed * dt;
+                }
+                continue;
               }
               if (dist > 2.2) {
+                ped.angle = this.steerPedAroundObstacles(ped, tx, ty, null, targetPlayer.id);
                 ped.x += Math.cos(ped.angle) * moveSpeed * dt;
                 ped.y += Math.sin(ped.angle) * moveSpeed * dt;
               }
-              if (dist <= 14.0 && ped.fireCooldown <= 0) {
+              if (dist <= 14.0 && ped.fireCooldown <= 0 && this.hasLineOfSight(ped.x, ped.y, tx, ty)) {
                 const dmg = ped.weaponId === 'shotgun' ? 28 : 16;
-                this.world.damagePlayer(targetPlayer.id, dmg, null, KillCause.SUICIDE_OR_COP);
+                this.fireNpcWeapon(ped, tx, ty, ped.weaponId, dmg, 14.0);
                 ped.fireCooldown = ped.weaponId === 'shotgun' ? 0.7 : 0.22;
               }
               continue;
             }
           }
 
-          const range = ped.state === 'arrest' ? 1.8 : 14.0;
+          const isMelee = ped.weaponId === 'fist';
+          const range = isMelee ? 1.3 : 14.0;
           if (dist > range) {
-            ped.x += Math.cos(ped.angle) * moveSpeed * dt;
-            ped.y += Math.sin(ped.angle) * moveSpeed * dt;
-          } else if (ped.fireCooldown <= 0) {
-            if (targetPlayer) {
-              this.world.damagePlayer(targetPlayer.id, ped.state === 'arrest' ? 15 : 10, null, KillCause.WEAPON);
-            } else if (targetPed) {
-              this.damagePedestrian(targetPed, 15);
-            } else if (targetCar) {
-              targetCar.hp = Math.max(0, targetCar.hp - 12);
+            const moveAngle = this.steerPedAroundObstacles(ped, tx, ty, null, ped.targetId);
+            ped.angle = moveAngle;
+            ped.x += Math.cos(moveAngle) * moveSpeed * dt;
+            ped.y += Math.sin(moveAngle) * moveSpeed * dt;
+          } else if (ped.fireCooldown <= 0 && this.hasLineOfSight(ped.x, ped.y, tx, ty)) {
+            if (isMelee) {
+              const invD = dist > 1e-4 ? 1 / dist : 1;
+              const dirX = dist > 1e-4 ? dx * invD : Math.cos(ped.angle);
+              const dirY = dist > 1e-4 ? dy * invD : Math.sin(ped.angle);
+              if (targetPlayer) {
+                this.world.damagePlayer(targetPlayer.id, 15, ped.id, KillCause.WEAPON);
+                this.world.recordMeleeHit(ped.id, targetPlayer.x, targetPlayer.y, dirX, dirY, true, !targetPlayer.alive, Boolean(targetPlayer.isCharred));
+              } else if (targetPed) {
+                this.damagePedestrian(targetPed, 15, ped.id);
+                this.world.recordMeleeHit(ped.id, targetPed.x, targetPed.y, dirX, dirY, true, !targetPed.alive, Boolean(targetPed.isCharred));
+              } else if (targetCar) {
+                targetCar.hp = Math.max(0, targetCar.hp - 12);
+                this.world.recordMeleeHit(ped.id, targetCar.x, targetCar.y, dirX, dirY, false, false, false);
+              }
+            } else {
+              this.fireNpcWeapon(ped, tx, ty, ped.weaponId, 10, 14.0);
             }
             ped.fireCooldown = 0.6;
           }
@@ -2160,11 +2467,14 @@ export class NpcVehicleManager {
       }
     }
 
-    const moveX = ped.x + Math.cos(ped.angle) * PED_WALK_SPEED * dt;
-    const moveY = ped.y + Math.sin(ped.angle) * PED_WALK_SPEED * dt;
+    const walkGoalX = ped.x + Math.cos(ped.angle) * 3.0;
+    const walkGoalY = ped.y + Math.sin(ped.angle) * 3.0;
+    const moveAngle = this.steerPedAroundObstacles(ped, walkGoalX, walkGoalY, null, null);
+    const moveX = ped.x + Math.cos(moveAngle) * PED_WALK_SPEED * dt;
+    const moveY = ped.y + Math.sin(moveAngle) * PED_WALK_SPEED * dt;
     if (!this.world.isPointBlocked(moveX, moveY, 0.35)) {
-      ped.vx = Math.cos(ped.angle) * PED_WALK_SPEED;
-      ped.vy = Math.sin(ped.angle) * PED_WALK_SPEED;
+      ped.vx = Math.cos(moveAngle) * PED_WALK_SPEED;
+      ped.vy = Math.sin(moveAngle) * PED_WALK_SPEED;
       ped.x = moveX;
       ped.y = moveY;
     } else {
@@ -2172,6 +2482,24 @@ export class NpcVehicleManager {
       ped.vy = 0;
       ped.angle += Math.PI / 2;
     }
+  }
+
+  /**
+   * 指定座標から半径 maxDist 以内にいる蘇生可能な患者（気絶中または死体残存中のNPC）を最寄りで検索する。
+   */
+  private findNearestRevivablePatient(x: number, y: number, maxDist: number): NpcPedestrian | undefined {
+    let best: NpcPedestrian | undefined;
+    let bestDist = maxDist;
+    for (const other of this.pedestrians) {
+      if (!other.downed) continue;
+      if (!other.alive && other.state !== 'dead') continue;
+      const d = Math.hypot(other.x - x, other.y - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = other;
+      }
+    }
+    return best;
   }
 
   private hasActiveAmbulanceResponseAt(x: number, y: number): boolean {
@@ -2186,9 +2514,7 @@ export class NpcVehicleManager {
     for (const v of this.world.vehicles.values()) {
       if (!v.isNpc || v.exploded || v.category !== 'ambulance' || !v.aiDriver) continue;
       if (v.aiDriver.state === 'responding_emergency') {
-        const tx = v.aiDriver.targetX ?? v.x;
-        const ty = v.aiDriver.targetY ?? v.y;
-        if (Math.hypot(tx - x, ty - y) <= AMBULANCE_DUPLICATE_SUPPRESS_RADIUS) {
+        if (Math.hypot(v.x - x, v.y - y) <= AMBULANCE_DUPLICATE_SUPPRESS_RADIUS) {
           return true;
         }
       }
