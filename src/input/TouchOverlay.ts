@@ -47,6 +47,7 @@ export class TouchOverlay {
     this.weaponBtn.type = 'button';
     this.weaponBtn.className = 'touch-btn touch-btn-small';
     this.weaponBtn.textContent = '🔄 武器';
+    this.preventDoubleTapZoom(this.weaponBtn);
     this.weaponBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.input.triggerOneShotAction(this.inVehicle ? InputAction.RADIO : InputAction.NEXT_WEAPON);
@@ -60,8 +61,15 @@ export class TouchOverlay {
 
     rightZone.append(this.enterBtn, this.weaponBtn, this.jumpBtn, this.fireBtn, this.brakeBtn, this.accelBtn);
     this.root.append(leftZone, rightZone);
+    this.preventDoubleTapZoom(this.root);
 
     this.bindStickEvents(leftZone);
+  }
+
+  private preventDoubleTapZoom(el: HTMLElement): void {
+    el.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
+    el.addEventListener('dblclick', (e) => e.preventDefault());
+    el.addEventListener('gesturestart', (e) => e.preventDefault());
   }
 
   private makePedalBtn(label: string, pedalY: number, kind: 'accel' | 'brake'): HTMLButtonElement {
@@ -70,6 +78,7 @@ export class TouchOverlay {
     btn.className = 'touch-btn touch-btn-small';
     btn.dataset.pedal = kind;
     btn.textContent = label;
+    this.preventDoubleTapZoom(btn);
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.input.setTouchPedal(pedalY);
@@ -82,6 +91,7 @@ export class TouchOverlay {
   }
 
   setControlMode(mode: MobileControlMode): void {
+    if (this.controlMode === mode) return;
     this.controlMode = mode;
     this.refreshLayout();
   }
@@ -91,6 +101,7 @@ export class TouchOverlay {
     btn.type = 'button';
     btn.className = cls;
     btn.textContent = label;
+    this.preventDoubleTapZoom(btn);
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.input.setTouchAction(action, true);
@@ -107,6 +118,7 @@ export class TouchOverlay {
     btn.type = 'button';
     btn.className = cls;
     btn.textContent = label;
+    this.preventDoubleTapZoom(btn);
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.input.triggerOneShotAction(action);
@@ -154,8 +166,19 @@ export class TouchOverlay {
   }
 
   setInVehicle(inVehicle: boolean): void {
+    if (this.inVehicle === inVehicle) return;
     this.inVehicle = inVehicle;
     this.refreshLayout();
+  }
+
+  reset(): void {
+    this.stickPointerId = null;
+    this.stickKnob.style.transform = 'translate(0px, 0px)';
+    this.input.clearAll();
+    if (this.inVehicle) {
+      this.inVehicle = false;
+      this.refreshLayout();
+    }
   }
 
   private refreshLayout(): void {

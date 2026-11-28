@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { WorldState, computeVehicleObbContact } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { VEHICLES, VehicleCategory } from '../src/game/constants';
+import { TileType } from '../src/map/MapData';
 
 function createTestWorld() {
   return new WorldState({
@@ -261,5 +262,122 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
     car.vy = 0;
     world.step(1 / 60);
     expect(pedStunned.hp).toBe(0);
+  });
+});
+
+function findBuildingWithLeftClearance(world: WorldState): { tx: number; ty: number } {
+  const { width, height, tiles } = world.map;
+  for (let ty = 3; ty < height - 3; ty++) {
+    for (let tx = 3; tx < width - 3; tx++) {
+      const cur = tiles[ty * width + tx];
+      const left1 = tiles[ty * width + (tx - 1)];
+      const left2 = tiles[ty * width + (tx - 2)];
+      if (cur === TileType.BUILDING && left1 !== TileType.BUILDING && left2 !== TileType.BUILDING) {
+        return { tx, ty };
+      }
+    }
+  }
+  throw new Error('Building with left clearance not found');
+}
+
+function getVehicleObbCorners(car: { x: number; y: number; angle: number; category: VehicleCategory }) {
+  const spec = VEHICLES[car.category];
+  const halfL = spec.lengthMeters * 0.5;
+  const halfW = spec.widthMeters * 0.5;
+  const cos = Math.cos(car.angle);
+  const sin = Math.sin(car.angle);
+  const corners: Array<[number, number]> = [];
+  for (const lx of [-halfL + 0.05, halfL - 0.05]) {
+    for (const ly of [-halfW + 0.05, halfW - 0.05]) {
+      corners.push([car.x + lx * cos - ly * sin, car.y + lx * sin + ly * cos]);
+    }
+  }
+  return corners;
+}
+
+describe('車両と建物の衝突・めり込み・スタック防止仕様', () => {
+  it('高速・斜めで建物に衝突しても車体OBBが建物タイル内部に入り込まない', () => {
+    const world = createTestWorld();
+    const { tx, ty } = findBuildingWithLeftClearance(world);
+    const ts = world.map.tileSize;
+    const wallLeftEdge = tx * ts;
+    const p1 = world.addPlayer('p1', 'Driver', false);
+
+    // 建物左壁の手前からスポーツカーで斜め45度・高速で突っ込む（大きめdtも含む）
+    const car = world.spawnVehicle('sports', wallLeftEdge - 4.0, (ty + 0.5) * ts, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+    car.vx = 34;
+    car.vy = 10;
+
+    for (let i = 0; i < 20; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
+      world.step(1 / 20); // 20fps相当の大きめdtでもトンネリング・めり込みしないこと
+    }
+
+    expect(world.getTileAtWorld(car.x, car.y)).not.toBe(TileType.BUILDING);
+    for (const [cx, cy] of getVehicleObbCorners(car)) {
+      expect(world.getTileAtWorld(cx, cy)).not.toBe(TileType.BUILDING);
+    }
+  });
+
+  it('建物際で他車に衝突して押し出されても建物内部に押し込まれずスタックしない', () => {
+    const world = createTestWorld();
+    const { tx, ty } = findBuildingWithLeftClearance(world);
+    const ts = world.map.tileSize;
+    const wallLeftEdge = tx * ts;
+    const p1 = world.addPlayer('p1', 'Driver', false);
+
+    // 建物左壁のすぐ横に車を配置し、左側から別の車を高速でぶつける
+    const car = world.spawnVehicle('sedan', wallLeftEdge - 1.5, (ty + 0.5) * ts, Math.PI / 2);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+
+    const rammer = world.spawnVehicle('truck', wallLeftEdge - 3.6, (ty + 0.5) * ts, 0);
+    rammer.vx = 20;
+
+    for (let i = 0; i < 10; i++) {
+      world.step(1 / 60);
+    }
+
+    // 建物タイルに入り込んでいないこと
+    expect(world.getTileAtWorld(car.x, car.y)).not.toBe(TileType.BUILDING);
+    for (const [cx, cy] of getVehicleObbCorners(car)) {
+      expect(world.getTileAtWorld(cx, cy)).not.toBe(TileType.BUILDING);
+    }
+
+    // 左へ（建物から離れる方向へ）アクセル/バック操作したときにスタックせず脱出できること
+    const startX = car.x;
+    for (let i = 0; i < 30; i++) {
+      // 上向き(PI/2)なので右折(moveX=1)や後退(moveY=1)で壁から離れられるはず
+      world.applyInput('p1', { seq: 100 + i, moveX: -1, moveY: -1, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+    expect(Math.hypot(car.x - startX, 0)).toBeGreaterThan(0.5);
+  });
+
+  it('車体の一部が建物にめり込んだ状態になってもスタックせず外へ押し出されて走行可能', () => {
+    const world = createTestWorld();
+    const { tx, ty } = findBuildingWithLeftClearance(world);
+    const ts = world.map.tileSize;
+    const wallLeftEdge = tx * ts;
+    const p1 = world.addPlayer('p1', 'Driver', false);
+
+    // 建物境界を跨いで半分めり込んだ状態を作る
+    const car = world.spawnVehicle('sedan', wallLeftEdge - 0.5, (ty + 0.5) * ts, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+
+    // 後退入力で建物から離れる方向に移動できること
+    for (let i = 0; i < 30; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 1, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    expect(world.getTileAtWorld(car.x, car.y)).not.toBe(TileType.BUILDING);
+    for (const [cx, cy] of getVehicleObbCorners(car)) {
+      expect(world.getTileAtWorld(cx, cy)).not.toBe(TileType.BUILDING);
+    }
+    expect(car.x).toBeLessThan(wallLeftEdge - VEHICLES.sedan.lengthMeters * 0.5 + 0.1);
   });
 });

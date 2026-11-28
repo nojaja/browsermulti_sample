@@ -1364,46 +1364,13 @@ export class WorldState {
       v.braking = false;
     }
 
-    const nextX = v.x + v.vx * dt;
-    const nextY = v.y + v.vy * dt;
-
-    if (!this.isPointBlocked(nextX, v.y, 1.1)) {
-      v.x = nextX;
-    } else {
-      const impact = Math.abs(v.vx);
-      if (impact > 3.0) {
-        const hitX = v.x + Math.sign(v.vx) * 1.1;
-        this.recentSparks.push({
-          x: hitX,
-          y: v.y,
-          vx: -v.vx * 0.35,
-          vy: v.vy * 0.5,
-          paintHex: spec.colorHex,
-          kind: 'scrape_spark',
-        });
-        this.applyVehicleQuadrantDamage(v, hitX, v.y);
-      }
-      if (impact > 12) v.hp -= impact * 0.8 * spec.antiStrength;
-      v.vx *= -0.3;
-    }
-    if (!this.isPointBlocked(v.x, nextY, 1.1)) {
-      v.y = nextY;
-    } else {
-      const impact = Math.abs(v.vy);
-      if (impact > 3.0) {
-        const hitY = v.y + Math.sign(v.vy) * 1.1;
-        this.recentSparks.push({
-          x: v.x,
-          y: hitY,
-          vx: v.vx * 0.5,
-          vy: -v.vy * 0.35,
-          paintHex: spec.colorHex,
-          kind: 'scrape_spark',
-        });
-        this.applyVehicleQuadrantDamage(v, v.x, hitY);
-      }
-      if (impact > 12) v.hp -= impact * 0.8 * spec.antiStrength;
-      v.vy *= -0.3;
+    const moveDist = Math.hypot(v.vx * dt, v.vy * dt);
+    const subSteps = Math.min(8, Math.max(1, Math.ceil(moveDist / 0.5)));
+    const subDt = dt / subSteps;
+    for (let s = 0; s < subSteps; s++) {
+      v.x += v.vx * subDt;
+      v.y += v.vy * subDt;
+      this.resolveVehicleBuildingCollisions(v);
     }
 
     const tile = this.getTileAtWorld(v.x, v.y);
@@ -1491,6 +1458,155 @@ export class WorldState {
     v.hitFlashTimer = 0.05;
   }
 
+  private isBuildingTile(tx: number, ty: number): boolean {
+    if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) {
+      return true;
+    }
+    return this.map.tiles[ty * this.map.width + tx] === TileType.BUILDING;
+  }
+
+  /**
+   * 車両の有向境界ボックス(OBB)と建物タイル(AABB)の衝突をSAT(分離軸定理)で解決し、
+   * 建物内へのめり込み・スタックを防ぎつつ壁面擦過スライドと反発・火花・ダメージを適用する。
+   */
+  private resolveVehicleBuildingCollisions(v: VehicleEntity, emitEffects = true): void {
+    const spec = VEHICLES[v.category];
+    const halfL = spec.lengthMeters * 0.5;
+    const halfW = spec.widthMeters * 0.5;
+    const ts = this.map.tileSize;
+    const halfTile = ts * 0.5;
+    const fx = Math.cos(v.angle);
+    const fy = Math.sin(v.angle);
+    const rx = -fy;
+    const ry = fx;
+    const boundHalfX = Math.abs(fx) * halfL + Math.abs(rx) * halfW;
+    const boundHalfY = Math.abs(fy) * halfL + Math.abs(ry) * halfW;
+
+    const axes: ReadonlyArray<readonly [number, number]> = [
+      [1, 0],
+      [0, 1],
+      [fx, fy],
+      [rx, ry],
+    ];
+
+    let maxImpactThisStep = 0;
+    let bestHitX = v.x;
+    let bestHitY = v.y;
+    let bestHitNx = 0;
+    let bestHitNy = 0;
+
+    for (let iter = 0; iter < 4; iter++) {
+      const minTx = Math.floor((v.x - boundHalfX) / ts);
+      const maxTx = Math.floor((v.x + boundHalfX) / ts);
+      const minTy = Math.floor((v.y - boundHalfY) / ts);
+      const maxTy = Math.floor((v.y + boundHalfY) / ts);
+
+      let deepestOverlap = 0;
+      let resolveNx = 0;
+      let resolveNy = 0;
+
+      for (let ty = minTy; ty <= maxTy; ty++) {
+        for (let tx = minTx; tx <= maxTx; tx++) {
+          if (!this.isBuildingTile(tx, ty)) continue;
+
+          const tileCx = (tx + 0.5) * ts;
+          const tileCy = (ty + 0.5) * ts;
+          const dx = v.x - tileCx;
+          const dy = v.y - tileCy;
+
+          let separated = false;
+          let minExteriorOverlap = Infinity;
+          let extNx = 0;
+          let extNy = 0;
+
+          for (let a = 0; a < axes.length; a++) {
+            const ax = axes[a][0];
+            const ay = axes[a][1];
+            const distProj = dx * ax + dy * ay;
+            const projCar =
+              Math.abs(fx * ax + fy * ay) * halfL + Math.abs(rx * ax + ry * ay) * halfW;
+            const projTile = (Math.abs(ax) + Math.abs(ay)) * halfTile;
+            const overlap = projCar + projTile - Math.abs(distProj);
+            if (overlap <= 0) {
+              separated = true;
+              break;
+            }
+
+            const sign = distProj >= 0 ? 1 : -1;
+            const nx = ax * sign;
+            const ny = ay * sign;
+
+            // 隣接する建物タイルへ向かう内部エッジ法線を除外し、壁沿い擦過での引っかかりを防ぐ
+            let isInternalEdge = false;
+            if (a === 0) {
+              isInternalEdge = this.isBuildingTile(tx + (nx > 0 ? 1 : -1), ty);
+            } else if (a === 1) {
+              isInternalEdge = this.isBuildingTile(tx, ty + (ny > 0 ? 1 : -1));
+            } else {
+              if (Math.abs(nx) > 0.25 && this.isBuildingTile(tx + Math.sign(nx), ty)) {
+                isInternalEdge = true;
+              }
+              if (Math.abs(ny) > 0.25 && this.isBuildingTile(tx, ty + Math.sign(ny))) {
+                isInternalEdge = true;
+              }
+            }
+
+            if (!isInternalEdge && overlap < minExteriorOverlap) {
+              minExteriorOverlap = overlap;
+              extNx = nx;
+              extNy = ny;
+            }
+          }
+
+          if (separated || minExteriorOverlap === Infinity) continue;
+
+          if (minExteriorOverlap > deepestOverlap) {
+            deepestOverlap = minExteriorOverlap;
+            resolveNx = extNx;
+            resolveNy = extNy;
+          }
+        }
+      }
+
+      if (deepestOverlap <= 1e-4) break;
+
+      v.x += resolveNx * (deepestOverlap + 1e-3);
+      v.y += resolveNy * (deepestOverlap + 1e-3);
+
+      const vn = v.vx * resolveNx + v.vy * resolveNy;
+      if (vn < 0) {
+        const impact = -vn;
+        if (impact > maxImpactThisStep) {
+          maxImpactThisStep = impact;
+          bestHitNx = resolveNx;
+          bestHitNy = resolveNy;
+          const contactOffset =
+            Math.abs(fx * resolveNx + fy * resolveNy) * halfL +
+            Math.abs(rx * resolveNx + ry * resolveNy) * halfW;
+          bestHitX = v.x - resolveNx * contactOffset;
+          bestHitY = v.y - resolveNy * contactOffset;
+        }
+        v.vx -= 1.3 * vn * resolveNx;
+        v.vy -= 1.3 * vn * resolveNy;
+      }
+    }
+
+    if (emitEffects && maxImpactThisStep > 3.0) {
+      this.recentSparks.push({
+        x: bestHitX,
+        y: bestHitY,
+        vx: bestHitNx * maxImpactThisStep * 0.35 + v.vx * 0.5,
+        vy: bestHitNy * maxImpactThisStep * 0.35 + v.vy * 0.5,
+        paintHex: spec.colorHex,
+        kind: 'scrape_spark',
+      });
+      this.applyVehicleQuadrantDamage(v, bestHitX, bestHitY);
+      if (maxImpactThisStep > 12) {
+        v.hp -= maxImpactThisStep * 0.8 * spec.antiStrength;
+      }
+    }
+  }
+
   private resolveVehicleCollisions(): void {
     const list = Array.from(this.vehicles.values()).filter((v) => !v.exploded);
     for (let i = 0; i < list.length; i++) {
@@ -1520,6 +1636,8 @@ export class WorldState {
           a.y -= ny * overlap;
           b.x += nx * overlap;
           b.y += ny * overlap;
+          this.resolveVehicleBuildingCollisions(a, false);
+          this.resolveVehicleBuildingCollisions(b, false);
 
           if (approachSpeed > 3) {
             if (a.isNpc) a.aiControlMode = 'physics';

@@ -165,6 +165,7 @@ export class InputManager {
     this.pressedKeys.clear();
     this.touchMoveX = 0;
     this.touchMoveY = 0;
+    this.touchPedalY = 0;
     this.touchActions = 0;
     this.oneShotActions = 0;
   }
@@ -215,7 +216,7 @@ export class InputManager {
     const moveX = Math.max(-1, Math.min(1, kx + this.touchMoveX + gx));
     const moveY = Math.max(-1, Math.min(1, ky + this.touchMoveY + this.touchPedalY + gy));
 
-    if (!map.isTank && !this.hasExplicitAim && (Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05)) {
+    if ((!map.isTank || usingTouch) && !this.hasExplicitAim && (Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05)) {
       this.aimAngle = Math.atan2(moveY, moveX);
     }
 

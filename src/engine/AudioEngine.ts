@@ -180,6 +180,8 @@ export class AudioEngine {
   private masterGain: GainNode | null = null;
   private buffers = new Map<string, AudioBuffer>();
   private preloadStarted = false;
+  private menuBgmDesired = false;
+  private silentUnlocked = false;
   private noiseBuffer: AudioBuffer | null = null;
 
   // エンジン音ノード
@@ -207,15 +209,41 @@ export class AudioEngine {
   private lastPoliceRadioMs = 0;
 
   unlock(): void {
-    if (!this.ctx && typeof AudioContext !== 'undefined') {
-      this.ctx = new AudioContext();
+    try {
+      const nav = typeof navigator !== 'undefined' ? (navigator as { audioSession?: { type?: string } }) : undefined;
+      if (nav?.audioSession && nav.audioSession.type !== 'playback') {
+        nav.audioSession.type = 'playback';
+      }
+    } catch {
+      // ignore unsupported audioSession
+    }
+
+    const AudioCtx =
+      typeof AudioContext !== 'undefined'
+        ? AudioContext
+        : (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+
+    if (!this.ctx && AudioCtx) {
+      this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.volume;
       this.masterGain.connect(this.ctx.destination);
       this.noiseBuffer = this.createWhiteNoiseBuffer(this.ctx, 2.0);
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (this.ctx && this.ctx.state !== 'running' && typeof this.ctx.resume === 'function') {
       void this.ctx.resume();
+    }
+    if (this.ctx && !this.silentUnlocked) {
+      this.silentUnlocked = true;
+      try {
+        const silent = this.ctx.createBuffer(1, 1, this.ctx.sampleRate || 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch {
+        // ignore
+      }
     }
     if (this.ctx && !this.preloadStarted) {
       this.preloadStarted = true;
@@ -244,6 +272,9 @@ export class AudioEngine {
         }
       })
     );
+    if (this.menuBgmDesired && !this.menuBgmLoop) {
+      this.startMenuBgm();
+    }
   }
 
   setVolume(vol: number): void {
@@ -431,6 +462,7 @@ export class AudioEngine {
   }
 
   startMenuBgm(): void {
+    this.menuBgmDesired = true;
     if (!this.ctx || !this.masterGain) return;
     const buf = this.buffers.get('bgm/title_theme');
     if (!buf) return;
@@ -446,6 +478,7 @@ export class AudioEngine {
   }
 
   stopMenuBgm(): void {
+    this.menuBgmDesired = false;
     if (!this.menuBgmLoop) return;
     try {
       this.menuBgmLoop.source.stop();

@@ -750,7 +750,8 @@ export class SpriteStackRenderer {
       let cMesh = this.playerCorpseMeshes.get(corpse.id);
       if (!cMesh) {
         const col = PLAYER_COLORS[corpse.colorIndex % PLAYER_COLORS.length];
-        cMesh = this.createCharacterMesh(col, 'player_base', false);
+        const baseKey = PLAYER_ASSET_IDS[corpse.colorIndex % PLAYER_ASSET_IDS.length];
+        cMesh = this.createCharacterMesh(col, baseKey, false);
         cMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.playerCorpseMeshes.set(corpse.id, cMesh);
         this.group.add(cMesh);

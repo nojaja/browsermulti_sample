@@ -1,0 +1,214 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { InputManager, InputAction } from '../src/input/InputManager';
+import { TouchOverlay } from '../src/input/TouchOverlay';
+import { AudioEngine } from '../src/engine/AudioEngine';
+
+describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
+  describe('1. モバイルモード「乗車」ボタン', () => {
+    it('setInVehicle を毎フレーム同じ値で呼んでも enterBtn の DOM ノードを再生成せず、タップで ENTER_EXIT が発火する', () => {
+      const input = new InputManager();
+      const overlay = new TouchOverlay(input);
+      document.body.appendChild(overlay.root);
+
+      const enterBtn = overlay.root.querySelector('.touch-btn-enter') as HTMLButtonElement;
+      expect(enterBtn).not.toBeNull();
+
+      overlay.setInVehicle(false);
+      const firstChildBefore = enterBtn.firstChild;
+
+      // 毎フレーム呼ばれる想定で同じ値 (false) を再呼び出し
+      overlay.setInVehicle(false);
+      expect(enterBtn.firstChild).toBe(firstChildBefore);
+
+      // 乗車ボタン押下で ENTER_EXIT が 1回発火する
+      enterBtn.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+      const state = input.sampleState();
+      expect(state.actions & InputAction.ENTER_EXIT).toBeTruthy();
+
+      overlay.root.remove();
+    });
+  });
+
+  describe('2. モバイルモード「武器」ボタン連打での画面拡大防止', () => {
+    it('CSS の .touch-overlay と .touch-btn に touch-action: none が設定されている', () => {
+      const css = fs.readFileSync(path.join(process.cwd(), 'src/ui/styles.css'), 'utf-8');
+      expect(css).toMatch(/\.touch-overlay\s*\{[^}]*touch-action:\s*none/);
+      expect(css).toMatch(/\.touch-btn\s*\{[^}]*touch-action:\s*none/);
+    });
+
+    it('武器ボタンの touchend / dblclick イベントでデフォルト動作（拡大）が抑止される', () => {
+      const input = new InputManager();
+      const overlay = new TouchOverlay(input);
+      const weaponBtn = Array.from(overlay.root.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('武器')
+      );
+      expect(weaponBtn).toBeDefined();
+
+      const touchendEv = new Event('touchend', { bubbles: true, cancelable: true });
+      weaponBtn!.dispatchEvent(touchendEv);
+      expect(touchendEv.defaultPrevented).toBe(true);
+
+      const dblclickEv = new Event('dblclick', { bubbles: true, cancelable: true });
+      weaponBtn!.dispatchEvent(dblclickEv);
+      expect(dblclickEv.defaultPrevented).toBe(true);
+    });
+  });
+
+  describe('3. モバイルモードではタップ（スティック操作）した方向を向く', () => {
+    it('デフォルトの type1 (タンク) プリセットでも、タッチスティック操作時は移動方向を向く', () => {
+      const input = new InputManager();
+      expect(input.getPreset()).toBe('type1');
+
+      // 下方向 (0, 1) へスティック操作 -> aimAngle は +PI/2 (約 1.5708)
+      input.setTouchStick(0, 1);
+      const s1 = input.sampleState();
+      expect(s1.actions & InputAction.TANK_MODE).toBe(0);
+      expect(s1.aimAngle).toBeCloseTo(Math.PI / 2, 2);
+
+      // 左上 (-1, -1) へスティック操作 -> aimAngle は -3*PI/4
+      input.setTouchStick(-1, -1);
+      const s2 = input.sampleState();
+      expect(s2.aimAngle).toBeCloseTo((-3 * Math.PI) / 4, 2);
+    });
+  });
+
+  describe('4. ゲーム終了後の再開時に方向ボタン（スティック）が固定されず再度使える', () => {
+    it('スティック操作中に reset() すると入力がクリアされ、再開後に新しいタッチを受け付ける', () => {
+      const input = new InputManager();
+      const overlay = new TouchOverlay(input);
+      document.body.appendChild(overlay.root);
+
+      const leftZone = overlay.root.querySelector('.touch-left-zone') as HTMLDivElement;
+      const stickBase = overlay.root.querySelector('.touch-stick-base') as HTMLDivElement;
+      vi.spyOn(stickBase, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 100,
+        height: 100,
+        right: 100,
+        bottom: 100,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      leftZone.setPointerCapture = vi.fn();
+
+      // スティックを右 (90, 50) に倒したままゲーム終了
+      const pd1 = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent;
+      Object.defineProperties(pd1, {
+        pointerId: { value: 1 },
+        clientX: { value: 90 },
+        clientY: { value: 50 },
+      });
+      leftZone.dispatchEvent(pd1);
+      expect(input.sampleState().moveX).toBeGreaterThan(0.5);
+
+      // ペダルも踏んだ状態にする
+      input.setTouchPedal(-1);
+
+      // ゲーム終了時のリセット & DOM 切り離し
+      overlay.reset();
+      overlay.root.remove();
+
+      // 移動・ペダルがすべて 0 にリセットされていること (TANK_MODE フラグ以外のアクションがない)
+      const afterReset = input.sampleState();
+      expect(afterReset.moveX).toBe(0);
+      expect(afterReset.moveY).toBe(0);
+      expect(afterReset.actions & ~InputAction.TANK_MODE).toBe(0);
+
+      // 再開後: 新しい pointerId でスティックを左 (10, 50) に倒せること
+      document.body.appendChild(overlay.root);
+      const pd2 = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent;
+      Object.defineProperties(pd2, {
+        pointerId: { value: 2 },
+        clientX: { value: 10 },
+        clientY: { value: 50 },
+      });
+      leftZone.dispatchEvent(pd2);
+      expect(input.sampleState().moveX).toBeLessThan(-0.5);
+
+      overlay.root.remove();
+    });
+  });
+
+  describe('5. iPhone (iOS Safari) での BGM・効果音再生対応', () => {
+    let origAudioContext: unknown;
+    let origWebkitAudioContext: unknown;
+
+    beforeEach(() => {
+      origAudioContext = (globalThis as Record<string, unknown>).AudioContext;
+      origWebkitAudioContext = (globalThis as Record<string, unknown>).webkitAudioContext;
+    });
+
+    afterEach(() => {
+      (globalThis as Record<string, unknown>).AudioContext = origAudioContext;
+      (globalThis as Record<string, unknown>).webkitAudioContext = origWebkitAudioContext;
+      vi.restoreAllMocks();
+    });
+
+    it('webkitAudioContext フォールバックと interrupted 状態からの resume、無音バッファによるアンロックを行う', () => {
+      const resumeSpy = vi.fn().mockResolvedValue(undefined);
+      const startSpy = vi.fn();
+      const connectSpy = vi.fn().mockReturnThis();
+      const mockCtx = {
+        state: 'interrupted',
+        sampleRate: 44100,
+        currentTime: 0,
+        destination: {},
+        resume: resumeSpy,
+        createGain: () => ({ gain: { value: 1 }, connect: connectSpy }),
+        createBuffer: () => ({ getChannelData: () => new Float32Array(44100) }),
+        createBufferSource: () => ({ buffer: null, connect: connectSpy, start: startSpy }),
+      };
+
+      (globalThis as Record<string, unknown>).AudioContext = undefined;
+      (globalThis as Record<string, unknown>).webkitAudioContext = vi.fn(() => mockCtx);
+
+      const audio = new AudioEngine();
+      audio.unlock();
+
+      expect(resumeSpy).toHaveBeenCalled();
+      // 無音バッファ（アンロック用）が start() されていること
+      expect(startSpy).toHaveBeenCalled();
+    });
+
+    it('AudioEngine のアセットプリロード完了後に、待機中のメニュー BGM が自動再生される', async () => {
+      const startSpy = vi.fn();
+      const connectSpy = vi.fn().mockReturnThis();
+      const fakeDecodedBuffer = { duration: 1 };
+      const mockCtx = {
+        state: 'running',
+        sampleRate: 44100,
+        currentTime: 0,
+        destination: {},
+        resume: vi.fn().mockResolvedValue(undefined),
+        decodeAudioData: vi.fn().mockResolvedValue(fakeDecodedBuffer),
+        createGain: () => ({ gain: { value: 1 }, connect: connectSpy }),
+        createBuffer: () => ({ getChannelData: () => new Float32Array(44100) }),
+        createBufferSource: () => ({ buffer: null, loop: false, connect: connectSpy, start: startSpy }),
+      };
+
+      (globalThis as Record<string, unknown>).AudioContext = vi.fn(() => mockCtx);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          arrayBuffer: async () => new ArrayBuffer(8),
+        })
+      );
+
+      const audio = new AudioEngine();
+      // タイトル画面表示直後（まだ unlock 前）に呼ばれるケース
+      audio.startMenuBgm();
+      // ユーザー操作で unlock -> preloadAssets が走る
+      audio.unlock();
+
+      // 非同期プリロードの完了を待つ
+      await new Promise((r) => setTimeout(r, 20));
+      // タイトルテーマのループ再生が開始されていること（無音アンロック1回 + BGM1回 = 2回以上）
+      expect(startSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+});

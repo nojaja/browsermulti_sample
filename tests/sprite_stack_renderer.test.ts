@@ -321,6 +321,19 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     const playerGroup = pedGroups.find((g) => g.userData.baseKey === 'characters/player_sky')!;
     expect((playerGroup.userData.stackMesh as THREE.Mesh).visible).toBe(true);
     expect((playerGroup.userData.downedStackMesh as THREE.Mesh).visible).toBe(false);
+
+    // リスポーン後も死亡地点に残るプレイヤー死体が、フォールバック3Dポリゴンではなく downed スプライトで表示され続けること
+    const allPedGroupsAfterRespawn = renderer.group.children.filter(
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
+    ) as THREE.Group[];
+    const corpseGroup = allPedGroupsAfterRespawn.find(
+      (g) => g !== playerGroup && g.userData.baseKey === 'characters/player_sky'
+    );
+    expect(corpseGroup).toBeDefined();
+    expect(corpseGroup!.userData.usingSpriteStack).toBe(true);
+    expect((corpseGroup!.userData.stackMesh as THREE.Mesh).visible).toBe(false);
+    expect((corpseGroup!.userData.downedStackMesh as THREE.Mesh).visible).toBe(true);
+    expect(corpseGroup!.children.includes(corpseGroup!.userData.bodyGroup as THREE.Object3D)).toBe(false);
   });
 
   it('ワールドからデスポーン(削除)された車両のメッシュと影が sync 後にシーンから削除される', () => {

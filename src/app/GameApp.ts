@@ -130,7 +130,11 @@ export class GameApp {
   }
 
   private bindGlobalInputs(): void {
+    const unlockAudio = () => this.audio.unlock();
+    window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
     window.addEventListener('keydown', (e) => {
+      this.audio.unlock();
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) {
         e.preventDefault();
       }
@@ -138,6 +142,9 @@ export class GameApp {
     });
     window.addEventListener('keyup', (e) => {
       this.input.handleKeyUp(e.code);
+    });
+    window.addEventListener('blur', () => {
+      this.touchOverlay.reset();
     });
     window.addEventListener('resize', () => {
       if (this.renderer && this.cameraCtrl) {
@@ -867,6 +874,7 @@ export class GameApp {
   }
 
   private showPauseMenu(): void {
+    this.touchOverlay.reset();
     const ov = this.createOverlay(`
       <h2 style="margin-bottom:12px">⏸ ポーズメニュー</h2>
       <p style="font-size:0.8rem;color:#94a3b8;margin-bottom:14px">
@@ -1357,6 +1365,7 @@ export class GameApp {
     this.audio.stopAllGameLoops();
     this.hudLayer?.remove();
     this.hudLayer = null;
+    this.touchOverlay.reset();
     this.touchOverlay.root.remove();
   }
 }
