@@ -372,4 +372,67 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     expect(getVehicleGroups().length).toBe(0);
     expect(getShadows().length).toBe(0);
   });
+
+  it('生存中の自プレイヤーが気絶状態 (stunTimer > 0) になると倒れグラフィック (_downed) へ切り替わり、解除後に元に戻る', () => {
+    const renderer = new SpriteStackRenderer('noon');
+    const dummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const dummyDownedTex = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+    dummyTex.minFilter = THREE.NearestFilter;
+    dummyDownedTex.minFilter = THREE.NearestFilter;
+
+    const assetsAny = renderer.assets as unknown as {
+      ready: boolean;
+      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      textures: Map<string, THREE.Texture>;
+    };
+    assetsAny.meta = {
+      assets: {
+        'characters/player_sky': { path: 'assets/characters/player_sky_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+        'characters/player_sky_downed': { path: 'assets/characters/player_sky_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
+      },
+    };
+    assetsAny.textures.set('characters/player_sky', dummyTex);
+    assetsAny.textures.set('characters/player_sky_downed', dummyDownedTex);
+    assetsAny.ready = true;
+
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    world.pickups.length = 0;
+    world.npcManager.pedestrians.length = 0;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    renderer.sync(world, 1 / 60, 'p1');
+
+    const getPlayerGroup = () =>
+      renderer.group.children.find(
+        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder && c.userData.baseKey === 'characters/player_sky'
+      ) as THREE.Group;
+
+    const g = getPlayerGroup();
+    expect(g).toBeDefined();
+    expect((g.userData.stackMesh as THREE.Mesh).visible).toBe(true);
+    expect((g.userData.downedStackMesh as THREE.Mesh).visible).toBe(false);
+    expect(g.userData.isDowned).toBe(false);
+
+    // 気絶状態にする
+    p1.stunTimer = 1.5;
+    renderer.sync(world, 1 / 60, 'p1');
+    expect(g.userData.isDowned).toBe(true);
+    expect((g.userData.stackMesh as THREE.Mesh).visible).toBe(false);
+    expect((g.userData.downedStackMesh as THREE.Mesh).visible).toBe(true);
+
+    // 気絶解除後に立ちグラフィックへ戻る
+    p1.stunTimer = 0;
+    renderer.sync(world, 1 / 60, 'p1');
+    expect(g.userData.isDowned).toBe(false);
+    expect((g.userData.stackMesh as THREE.Mesh).visible).toBe(true);
+    expect((g.userData.downedStackMesh as THREE.Mesh).visible).toBe(false);
+  });
 });

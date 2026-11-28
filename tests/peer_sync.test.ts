@@ -74,10 +74,11 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
       guestWorld.addPlayer(p.id, p.name, p.isBot, p.colorIndex);
     }
 
-    // ホスト側でゲストを移動させる
+    // ホスト側でゲストを移動・気絶させる
     hostGuest.x = 123.4;
     hostGuest.y = 56.7;
     hostGuest.angle = 1.25;
+    hostGuest.stunTimer = 1.5;
 
     const entities = buildHostSnapshotEntities(hostWorld);
     applyInterpolatedSnapshot(guestWorld, entities);
@@ -86,6 +87,12 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     expect(syncedGuest.x).toBeCloseTo(123.4, 1);
     expect(syncedGuest.y).toBeCloseTo(56.7, 1);
     expect(syncedGuest.angle).toBeCloseTo(1.25, 1);
+    expect(syncedGuest.stunTimer).toBeGreaterThan(0);
+
+    // 気絶解除も同期される
+    hostGuest.stunTimer = 0;
+    applyInterpolatedSnapshot(guestWorld, buildHostSnapshotEntities(hostWorld));
+    expect(syncedGuest.stunTimer).toBe(0);
   });
 
   it('ホスト側で車両が削除・追加されても車両の位置と車種がズレずに同期される', () => {

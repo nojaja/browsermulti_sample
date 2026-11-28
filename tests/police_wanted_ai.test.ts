@@ -733,20 +733,25 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(p1.wantedLevel).toBe(0);
   });
 
-  it('警官が射撃するときは直接体力減少せず、銃弾(Projectile)と発砲イベントを生成し、銃弾が当たったときのみダメージが入る', () => {
+  it('警官は距離35m以上離れた場合のみ射撃し、直接体力減少せず銃弾(Projectile)と発砲イベントを生成して命中時のみダメージが入る', () => {
     const world = makeWorld();
+    world.vehicles.clear();
     const ts = world.map.tileSize;
-    for (let tx = 24; tx <= 28; tx++) {
-      world.map.tiles[25 * world.map.width + tx] = TileType.ROAD;
+    for (let tx = 20; tx <= 35; tx++) {
+      const idx = 25 * world.map.width + tx;
+      world.map.tiles[idx] = TileType.PARK;
+      if (world.map.medianTiles) world.map.medianTiles[idx] = 0;
     }
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 25 * ts + 0.5;
-    p1.y = 25 * ts + 0.5;
+    p1.x = 20 * ts + 2.0;
+    p1.y = 25 * ts + 2.0;
     p1.invulnTimer = 0;
     const initialHp = p1.hp;
     world.addCrimeScore(p1.id, 150); // Lv.1
 
-    const cop = world.npcManager.spawnPedestrian('cop', 27 * ts + 0.5, 25 * ts + 0.5, undefined, 'pistol');
+    // 距離 36m (>= 35m) に警官を配置（他の歩行者をクリアして弾道上の誤爆を防ぐ）
+    world.npcManager.pedestrians.length = 0;
+    const cop = world.npcManager.spawnPedestrian('cop', 29 * ts + 2.0, 25 * ts + 2.0, undefined, 'pistol');
     cop.state = 'combat';
     cop.targetId = p1.id;
 
@@ -756,12 +761,51 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(world.recentShots.some((s) => s.playerId === cop.id && s.weaponId === 'pistol')).toBe(true);
     expect(p1.hp).toBe(initialHp);
 
-    // 銃弾がプレイヤーに到達するとダメージを受ける
-    for (let i = 0; i < 30; i++) {
+    // 銃弾がプレイヤーに到達するとダメージを受ける (36m / 45m/s = 0.8s ≒ 48フレーム)
+    for (let i = 0; i < 65; i++) {
+      // ランダムスポーンした他の歩行者・車両が弾道を遮らないようテスト対象のみ保持
+      for (let k = world.npcManager.pedestrians.length - 1; k >= 0; k--) {
+        if (world.npcManager.pedestrians[k].id !== cop.id) {
+          world.npcManager.pedestrians.splice(k, 1);
+        }
+      }
+      world.vehicles.clear();
       world.step(1 / 60);
       if (p1.hp < initialHp) break;
     }
     expect(p1.hp).toBeLessThan(initialHp);
+  });
+
+  it('警官は攻撃対象との距離が35m未満では銃を使わず、近距離でパンチ攻撃を行う', () => {
+    const world = makeWorld();
+    const ts = world.map.tileSize;
+    for (let tx = 20; tx <= 30; tx++) {
+      world.map.tiles[25 * world.map.width + tx] = TileType.ROAD;
+    }
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 20 * ts + 0.5;
+    p1.y = 25 * ts + 0.5;
+    p1.invulnTimer = 0;
+    const initialHp = p1.hp;
+    world.addCrimeScore(p1.id, 150); // Lv.1
+
+    // 距離 20m (< 35m) では銃を使わない
+    const copFar = world.npcManager.spawnPedestrian('cop', 25 * ts + 0.5, 25 * ts + 0.5, undefined, 'pistol');
+    copFar.state = 'combat';
+    copFar.targetId = p1.id;
+    world.step(1 / 60);
+    expect(world.projectiles.some((prj) => prj.ownerId === copFar.id)).toBe(false);
+    expect(world.recentShots.some((s) => s.playerId === copFar.id && s.weaponId === 'pistol')).toBe(false);
+
+    // 距離 1.4m (接触逮捕距離 0.95m より遠く、パンチ射程内) では銃を使わず近距離パンチで攻撃する
+    copFar.x = p1.x + 1.4;
+    copFar.y = p1.y;
+    world.step(1 / 60);
+    expect(world.projectiles.some((prj) => prj.ownerId === copFar.id)).toBe(false);
+    expect(p1.hp).toBeLessThan(initialHp);
+    expect(world.recentMeleeHits.some((h) => h.attackerId === copFar.id)).toBe(true);
+    expect(world.recentSparks.length).toBeGreaterThan(0);
+    expect(world.recentBloodSparks.length).toBeGreaterThan(0);
   });
 
   it('警官とプレイヤーの間に建物（壁）がある場合は、射程内でも壁越しに発砲・ダメージを与えない', () => {

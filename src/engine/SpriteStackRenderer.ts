@@ -716,20 +716,22 @@ export class SpriteStackRenderer {
       this.upgradeCharacterToSpriteStack(mesh);
       const isAliveOnFoot = p.alive && p.vehicleId === null;
       const isDownedDead = !p.alive && p.respawnTimer > 0;
+      const isStunned = isAliveOnFoot && p.stunTimer > 0;
+      const isDowned = isDownedDead || isStunned;
       const isVisible = isAliveOnFoot || isDownedDead;
       mesh.visible = isVisible;
-      if (shadow) shadow.visible = isAliveOnFoot;
+      if (shadow) shadow.visible = isAliveOnFoot && !isStunned;
 
       if (isVisible) {
         mesh.position.set(p.x, p.z + RENDER_LAYERS.PED.yOffset, p.y);
         mesh.rotation.y = -p.angle;
         mesh.scale.setScalar(p.alive && p.invisTimer > 0 ? 0.85 : 1.0);
-        this.applyCharacterDownedPose(mesh, isDownedDead);
+        this.applyCharacterDownedPose(mesh, isDowned);
 
         const activeWeaponId = p.weapons[p.activeWeaponIndex]?.id ?? 'fist';
-        this.updateCharacterTexture(mesh, isDownedDead ? 0 : Math.hypot(p.vx, p.vy), activeWeaponId, world.elapsedSec);
+        this.updateCharacterTexture(mesh, isDowned ? 0 : Math.hypot(p.vx, p.vy), activeWeaponId, world.elapsedSec);
 
-        if (shadow && isAliveOnFoot) {
+        if (shadow && isAliveOnFoot && !isStunned) {
           const pGroundZ = world.getGroundElevationAt(p.x, p.y);
           const sPos = computeDropShadowOffset(p.x, p.y, p.z, pGroundZ);
           shadow.position.set(sPos.x, sPos.groundY, sPos.y);
