@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "assets:build": "node scripts/generate_assets.mjs",
+    "map:build": "node scripts/build_maps.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -15,7 +16,8 @@
     "@dimforge/rapier2d-compat": "^0.14.0",
     "fflate": "^0.8.2",
     "qrcode": "^1.5.4",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "trystero": "^0.27.0"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.5",

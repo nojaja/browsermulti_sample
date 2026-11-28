@@ -102,12 +102,17 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   it('Lv.2 以降は視界から離れても自然解除されず、警察賄賂アイテムで解除される', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    // 一般車両に轢かれないよう歩道タイル上に配置
+    // 一般車両に轢かれないよう街区内部の安全タイル上に配置
+    world.vehicles.clear();
     const map = world.map;
-    for (let ty = 2; ty < map.height - 2; ty++) {
+    for (let ty = 8; ty < map.height - 8; ty++) {
       let found = false;
-      for (let tx = 2; tx < map.width - 2; tx++) {
-        if (map.tiles[ty * map.width + tx] === TileType.SIDEWALK) {
+      for (let tx = 8; tx < map.width - 8; tx++) {
+        const i = ty * map.width + tx;
+        if (
+          map.tiles[i] === TileType.PARK ||
+          (map.tiles[i] === TileType.SIDEWALK && map.sidewalkStyles[i] === 0)
+        ) {
           p1.x = (tx + 0.5) * map.tileSize;
           p1.y = (ty + 0.5) * map.tileSize;
           found = true;
@@ -125,6 +130,12 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
         if (v.isPoliceNpc) {
           v.x = p1.x + 120;
           v.y = p1.y + 120;
+        }
+      }
+      for (const ped of world.npcManager.pedestrians) {
+        if (ped.role === 'cop' || ped.role === 'swat_trooper') {
+          ped.x = p1.x + 120;
+          ped.y = p1.y + 120;
         }
       }
       world.step(1 / 60);
@@ -583,14 +594,36 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
   it('徒歩逃走時、警官NPCは進路上の車両を迂回してプレイヤーへ向かう', () => {
     const world = makeWorld();
+    world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 100;
-    p1.y = 100;
+    // 水平方向に開けた道路タイルを探す
+    let baseX = 100;
+    let baseY = 100;
+    const m = world.map;
+    for (let ty = 4; ty < m.height - 4; ty++) {
+      let found = false;
+      for (let tx = 4; tx < m.width - 8; tx++) {
+        if (
+          m.tiles[ty * m.width + tx] === TileType.ROAD &&
+          m.tiles[ty * m.width + tx + 1] === TileType.ROAD &&
+          m.tiles[ty * m.width + tx + 2] === TileType.ROAD &&
+          m.tiles[ty * m.width + tx + 3] === TileType.ROAD
+        ) {
+          baseX = (tx + 0.5) * m.tileSize;
+          baseY = (ty + 0.5) * m.tileSize;
+          found = true;
+          break;
+        }
+      }
+      if (found) break;
+    }
+    p1.x = baseX;
+    p1.y = baseY;
     world.addCrimeScore(p1.id, 150);
 
-    // 警官とプレイヤーの直線上(x=105, y=100)に障害物となる車両を置く
-    const obstacleCar = world.spawnVehicle('sedan', 105, 100, Math.PI / 2);
-    const cop = world.npcManager.spawnPedestrian('cop', 110, 100, undefined, 'pistol');
+    // 警官とプレイヤーの直線上(x=baseX+5, y=baseY)に障害物となる車両を置く
+    const obstacleCar = world.spawnVehicle('sedan', baseX + 5, baseY, Math.PI / 2);
+    const cop = world.npcManager.spawnPedestrian('cop', baseX + 10, baseY, undefined, 'pistol');
     cop.state = 'combat';
     cop.targetId = p1.id;
 
@@ -603,7 +636,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     }
     expect(penetratedCarCenter).toBe(false);
     // 迂回してプレイヤーに近づいている
-    expect(cop.x).toBeLessThan(105);
+    expect(cop.x).toBeLessThan(baseX + 5);
   });
 
   it('徒歩時、警官が近くにいるが接触していない距離（1.4m）では即座にBUSTEDにならず、実際に接触する距離まで近づいてからBUSTEDになる', () => {
@@ -656,7 +689,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 100;
     p1.y = 100;
-    p1.z = 1.6;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y) + 1.6;
     p1.vz = 0;
     world.addCrimeScore(p1.id, 150);
 

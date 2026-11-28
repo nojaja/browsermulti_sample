@@ -75,7 +75,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
     // 一度車の手前に離れて助走ジャンプで飛び越える
     p1.x = car.x - 2.0;
     p1.y = car.y;
-    p1.z = 0;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
     p1.vz = 0;
 
     world.applyInput('p1', {

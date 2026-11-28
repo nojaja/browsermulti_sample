@@ -98,8 +98,8 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
     const beforeJump = sys.getTotalSegmentsPushed();
     expect(beforeJump).toBeGreaterThan(0);
 
-    // 滞空状態 (z = 1.5) にすると isEmitting が切断され、新規セグメントは増えない
-    car.z = 1.5;
+    // 滞空状態 (groundZ + 1.5) にすると isEmitting が切断され、新規セグメントは増えない
+    car.z += 1.5;
     car.x += 0.5;
     sys.updateVehicleTrails(car, world, 0.3);
     expect(sys.getTotalSegmentsPushed()).toBe(beforeJump);

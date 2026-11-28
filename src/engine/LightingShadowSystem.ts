@@ -92,7 +92,8 @@ export function computeBuildingLidShading(
         if (sx < 0 || sy < 0 || sx >= map.width || sy >= map.height) break;
         const sIdx = sy * map.width + sx;
         if (map.tiles[sIdx] === TileType.BUILDING) {
-          const h = map.heights[sIdx];
+          const baseZ = map.baseElevations ? map.baseElevations[sIdx] : 0;
+          const h = map.heights[sIdx] + baseZ * 0.5;
           if (h >= step * 1.5) {
             maxShadow = Math.max(maxShadow, step === 1 ? 3 : step === 2 ? 2 : 1);
           }

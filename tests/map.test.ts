@@ -35,10 +35,10 @@ describe('MapData (山手線・アリーナプロシージャル都市生成)', 
     expect(waterCount).toBeGreaterThan(0);
   });
 
-  it('山手線全域マップ (256x512) には環状軌道パスが生成される', () => {
+  it('山手線全域マップ (320x560) には環状軌道パスが生成される', () => {
     const full = generateCityMap('yamanote_full');
-    expect(full.width).toBe(256);
-    expect(full.height).toBe(512);
+    expect(full.width).toBe(320);
+    expect(full.height).toBe(560);
     expect(full.trainLoopWaypoints.length).toBeGreaterThanOrEqual(4);
   });
 });

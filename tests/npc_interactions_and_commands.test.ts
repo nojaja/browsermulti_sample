@@ -15,8 +15,11 @@ function makeWorld() {
 describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エンジン制御コマンド', () => {
   it('歩行者は信号機交差点で車両側が赤信号になるまで横断待ちし、轢殺時は救急車が自動出動する', () => {
     const world = makeWorld();
-    world.addPlayer('p1', 'Alice', false);
-    const tl = world.map.trafficLightZones[0];
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const tl = world.map.trafficLightZones[Math.floor(world.map.trafficLightZones.length / 2)] ?? world.map.trafficLightZones[0];
+    p1.x = tl.x - 15;
+    p1.y = tl.y - 15;
     // 歩行者を交差点の横断待ち位置に配置
     const ped = world.npcManager.spawnPedestrian('civilian', tl.x, tl.y);
     ped.state = 'wait_crosswalk';
@@ -28,8 +31,10 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     expect(ped.state).toBe('wait_crosswalk');
 
     // 高速車両で轢殺すると救急車が自動出動する
-    const speedCar = world.npcManager.spawnNpcVehicle('sports', tl.x - 1.0, tl.y, 0);
-    speedCar.aiDriver!.aggression = true;
+    ped.x = tl.x;
+    ped.y = tl.y + 2;
+    const speedCar = world.spawnVehicle('sports', tl.x - 2.5, tl.y + 2, 0);
+    speedCar.driverId = p1.id;
     speedCar.vx = 25;
     for (let i = 0; i < 15; i++) world.step(1 / 60);
 

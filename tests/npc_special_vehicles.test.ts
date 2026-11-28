@@ -224,28 +224,32 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
   it('救急車は負傷者から少し離れた位置に停車し、既に救命士が居る場所では追加の救急車を発生させず既存の救命士が続けて蘇生する', () => {
     const world = makeWorld('shibuya', false);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 20;
-    p1.y = 20;
+    const tlMid = world.map.trafficLightZones[Math.floor(world.map.trafficLightZones.length / 2)];
+    const roadOrigin = tlMid ?? { x: 34, y: 34 };
+    p1.x = roadOrigin.x - 20;
+    p1.y = roadOrigin.y - 20;
 
-    // 1人目の負傷者から 16m 離れた道路上に救急車を配置して接近させる
-    const injured1 = world.npcManager.spawnPedestrian('civilian', 40, 40);
+    // 1人目の負傷者から 16m 離れた道路車線上に救急車を配置して接近させる
+    const laneY = roadOrigin.y + 4;
+    const injured1 = world.npcManager.spawnPedestrian('civilian', roadOrigin.x, laneY);
     injured1.downed = true;
     injured1.alive = true;
     injured1.hp = 0;
     injured1.state = 'knockdown';
     injured1.timer = 20.0;
 
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40);
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', roadOrigin.x, laneY);
     for (const [id] of world.vehicles) {
       if (id !== amb.id) world.vehicles.delete(id);
     }
     world.npcManager.pedestrians.length = 0;
     world.npcManager.pedestrians.push(injured1);
-    amb.x = 24;
-    amb.y = 40;
+    amb.x = roadOrigin.x - 16;
+    amb.y = laneY;
+    amb.angle = 0;
 
     // 現場到着・停車まで進める
-    for (let i = 0; i < 120; i++) world.step(1 / 60);
+    for (let i = 0; i < 180; i++) world.step(1 / 60);
     const stopDist = Math.hypot(amb.x - injured1.x, amb.y - injured1.y);
     // 約 5.5m 手前で停車していること
     expect(stopDist).toBeLessThanOrEqual(5.6);
@@ -305,9 +309,11 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 20;
     p1.y = 20;
-    const ft = world.npcManager.dispatchEmergencyVehicle('firetruck', 50, 50);
-    ft.x = 48;
-    ft.y = 50;
+    const tlMid = world.map.trafficLightZones[Math.floor(world.map.trafficLightZones.length / 2)];
+    const roadOrigin = tlMid ?? { x: 34, y: 34 };
+    const ft = world.npcManager.dispatchEmergencyVehicle('firetruck', roadOrigin.x, roadOrigin.y);
+    ft.x = roadOrigin.x - 2;
+    ft.y = roadOrigin.y;
     for (let i = 0; i < 30; i++) world.step(1 / 60);
 
     const firemen = world.npcManager.pedestrians.filter((ped) => ped.role === 'firefighter');

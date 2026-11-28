@@ -33,13 +33,23 @@ import { LobbyChatMessage, LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyR
 import { ScorePopupCategory } from '../game/WorldState';
 import manifestCsvRaw from '../../assets/assets_manifest.csv?raw';
 import {
-  acceptGuestAnswer,
+  ActiveRoomHandle,
   buildInviteUrl,
-  createHostOfferSession,
-  extractOfferFromHash,
-  joinWithOfferToken,
-  PeerConnectionSession,
-} from '../net/ServerlessSignaling';
+  createHostRoom,
+  extractRoomIdFromHash,
+  generateRoomId,
+  joinGuestRoom,
+  normalizeRoomId,
+  PeerChannelSession,
+  PeerMessageChannel,
+} from '../net/RoomSignaling';
+import {
+  applyGuestProfileUpdate,
+  canAcceptGuestJoin,
+  formatLobbySettingsRows,
+  LobbyMatchSettings,
+  nextSpectateTargetId,
+} from '../net/LobbyState';
 import {
   decodeInputPacket,
   decodeRadarPositionsPacket,
@@ -90,17 +100,25 @@ export class GameApp {
   private rafId: number | null = null;
   private paused = false;
 
-  // WebRTC ホスト/ゲスト状態
+  // WebRTC ホスト/ゲスト状態 (Trystero ルームシグナリング)
+  private activeRoom: ActiveRoomHandle | null = null;
   private hostSessions: Array<{
     peerId: string;
-    session: PeerConnectionSession;
+    trysteroPeerId: string;
+    session: PeerChannelSession;
     guestName?: string;
     guestColorIndex?: number;
+    announcedJoin: boolean;
+    isSpectator?: boolean;
   }> = [];
-  private guestStateChannel: RTCDataChannel | null = null;
-  private guestEventChannel: RTCDataChannel | null = null;
+  private guestStateChannel: PeerMessageChannel<ArrayBuffer> | null = null;
+  private guestEventChannel: PeerMessageChannel<string> | null = null;
   private guestInterpolator = new SnapshotInterpolator(80);
   private isGuest = false;
+  private isSpectator = false;
+  private spectateTargetId: string | null = null;
+  private matchInProgress = false;
+  private activeMatchConfig: MatchConfig | null = null;
   private matchEndedSent = false;
   private lastRadioPressed = false;
   private lastInVehicle = false;
@@ -110,6 +128,8 @@ export class GameApp {
   private overlayLayer: HTMLDivElement | null = null;
   private lobbyPanel: LobbyRoomPanel | null = null;
   private onGuestLobbyConnected: (() => void) | null = null;
+  private onGuestSettingsReceived: ((settings: LobbyMatchSettings) => void) | null = null;
+  private onGuestKicked: ((reason: string) => void) | null = null;
 
   constructor(private container: HTMLElement) {
     this.bindGlobalInputs();
@@ -121,9 +141,9 @@ export class GameApp {
       this.input.setPreset(settings.controlPreset);
     }
     this.touchOverlay.setControlMode(settings.mobileControlMode);
-    const hashOffer = extractOfferFromHash(window.location.hash);
-    if (hashOffer) {
-      this.showGuestJoinScreen(hashOffer);
+    const hashRoomId = extractRoomIdFromHash(window.location.hash);
+    if (hashRoomId) {
+      this.showGuestJoinScreen(hashRoomId);
     } else {
       this.showTitleScreen();
     }
@@ -137,6 +157,24 @@ export class GameApp {
       this.audio.unlock();
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) {
         e.preventDefault();
+      }
+      if (this.isGuest && this.isSpectator && this.world && !this.paused) {
+        if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
+          this.spectateTargetId = nextSpectateTargetId(
+            Array.from(this.world.players.keys()),
+            this.spectateTargetId,
+            1
+          );
+          return;
+        }
+        if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
+          this.spectateTargetId = nextSpectateTargetId(
+            Array.from(this.world.players.keys()),
+            this.spectateTargetId,
+            -1
+          );
+          return;
+        }
       }
       this.input.handleKeyDown(e.code);
     });
@@ -254,12 +292,24 @@ export class GameApp {
 
   private showLobbyScreen(isMultiplayerHost: boolean): void {
     const profile = this.storage.loadProfile();
+    let hostName = profile.name;
     const mapOptions = MAPS.map(
       (m) => `<option value="${m.id}" ${m.id === profile.lastMapId ? 'selected' : ''}>${m.name}</option>`
     ).join('');
 
     const ov = this.createOverlay(`
       <h2 style="margin-bottom:12px">${isMultiplayerHost ? '📡 ホストロビー設定' : '🚗 マッチ設定（1人 / Bot戦）'}</h2>
+      ${
+        isMultiplayerHost
+          ? `<div class="field" style="margin-bottom:10px">
+               <label>自分のプレイヤー名</label>
+               <div style="display:flex;gap:6px;align-items:center">
+                 <input id="inp-host-name" type="text" maxlength="16" value="${hostName}" style="flex:1" />
+                 <button id="btn-host-rename" class="btn" type="button" style="white-space:nowrap">名前変更</button>
+               </div>
+             </div>`
+          : ''
+      }
       <div class="form-grid">
         <div class="field">
           <label>マップ</label>
@@ -302,12 +352,28 @@ export class GameApp {
           <label>勝利規定値</label>
           <input id="inp-target" type="number" value="50000" min="0" step="1000" />
         </div>
+        ${
+          isMultiplayerHost
+            ? `<div class="field">
+                 <label>最大ゲスト数</label>
+                 <select id="sel-max-guests">
+                   <option value="1">1名</option>
+                   <option value="2">2名</option>
+                   <option value="3">3名</option>
+                   <option value="4">4名</option>
+                   <option value="5" selected>5名</option>
+                   <option value="6">6名</option>
+                   <option value="7">7名</option>
+                 </select>
+               </div>`
+            : ''
+        }
       </div>
       ${
         isMultiplayerHost
           ? `<div id="host-lobby-panel"></div>
              <div id="invite-area" style="margin-bottom:12px">
-               <button id="btn-gen-invite" class="btn" style="width:100%">🔑 ゲスト招待コード / QR を生成</button>
+               <button id="btn-gen-invite" class="btn" style="width:100%">🔄 新しいルームIDを生成</button>
                <div id="invite-output"></div>
              </div>`
           : ''
@@ -323,9 +389,30 @@ export class GameApp {
       const lobbyPanel = new LobbyRoomPanel();
       this.lobbyPanel = lobbyPanel;
 
+      const readLobbySettings = (): LobbyMatchSettings => {
+        const mapId = (ov.querySelector('#sel-map') as HTMLSelectElement).value as MapId;
+        const mapName = MAPS.find((m) => m.id === mapId)?.name ?? mapId;
+        const mode = (ov.querySelector('#sel-mode') as HTMLSelectElement).value as GameMode;
+        const botCount = Number((ov.querySelector('#sel-bots') as HTMLSelectElement).value);
+        const timeLimitSec = Number((ov.querySelector('#sel-time') as HTMLSelectElement).value);
+        const copsEnabled = (ov.querySelector('#sel-cops') as HTMLSelectElement).value === '1';
+        const targetValue = Number((ov.querySelector('#inp-target') as HTMLInputElement).value);
+        const maxGuests = Number((ov.querySelector('#sel-max-guests') as HTMLSelectElement).value);
+        return { mapId, mapName, mode, botCount, timeLimitSec, copsEnabled, targetValue, maxGuests };
+      };
+
+      const syncLobbySettings = () => {
+        const settings = readLobbySettings();
+        for (const hs of this.hostSessions) {
+          if (hs.session.eventChannel.readyState === 'open') {
+            hs.session.eventChannel.send(JSON.stringify({ type: 'lobby_settings', settings }));
+          }
+        }
+      };
+
       const buildParticipants = (): LobbyParticipant[] => {
         const list: LobbyParticipant[] = [
-          { id: 'p1', name: profile.name, colorIndex: profile.colorIndex, role: 'host' },
+          { id: 'p1', name: hostName, colorIndex: profile.colorIndex, role: 'host' },
         ];
         for (const hs of this.hostSessions) {
           if (hs.session.eventChannel.readyState === 'open') {
@@ -359,103 +446,239 @@ export class GameApp {
         }
       };
 
-      lobbyPanel.mount(lobbyPanelEl, (text) => {
-        const hostColor = PLAYER_COLORS[profile.colorIndex % PLAYER_COLORS.length];
+      const broadcastSystemMessage = (text: string) => {
         broadcastLobbyChat({
-          senderId: 'p1',
-          senderName: profile.name,
-          colorHex: hostColor,
+          senderId: 'system',
+          senderName: 'システム',
+          colorHex: '#22c55e',
           text,
+          isSystem: true,
         });
-      });
+      };
+
+      const kickGuestById = (targetPeerId: string) => {
+        const idx = this.hostSessions.findIndex((hs) => hs.peerId === targetPeerId);
+        if (idx < 0) return;
+        const target = this.hostSessions[idx];
+        const targetName = target.guestName ?? target.peerId;
+        if (target.session.eventChannel.readyState === 'open') {
+          target.session.eventChannel.send(
+            JSON.stringify({ type: 'kicked', reason: 'ホストによりキックされました。' })
+          );
+        }
+        this.hostSessions.splice(idx, 1);
+        this.activeRoom?.kickPeer?.(target.trysteroPeerId);
+        syncParticipants();
+        broadcastSystemMessage(`${targetName} がホストによりキックされました。`);
+      };
+
+      lobbyPanel.mount(
+        lobbyPanelEl,
+        (text) => {
+          const hostColor = PLAYER_COLORS[profile.colorIndex % PLAYER_COLORS.length];
+          broadcastLobbyChat({
+            senderId: 'p1',
+            senderName: hostName,
+            colorHex: hostColor,
+            text,
+          });
+        },
+        { onKick: kickGuestById }
+      );
       syncParticipants();
 
+      const hostNameInput = ov.querySelector('#inp-host-name') as HTMLInputElement;
+      const hostRenameBtn = ov.querySelector('#btn-host-rename') as HTMLButtonElement;
+      const applyHostRename = () => {
+        const nextName = hostNameInput.value.trim().slice(0, 16);
+        if (!nextName || nextName === hostName) {
+          hostNameInput.value = hostName;
+          return;
+        }
+        const prevName = hostName;
+        hostName = nextName;
+        const latestProfile = this.storage.loadProfile();
+        this.storage.saveProfile({ ...latestProfile, name: nextName });
+        syncParticipants();
+        broadcastSystemMessage(`${prevName} が名前を ${nextName} に変更しました。`);
+      };
+      hostRenameBtn.addEventListener('click', applyHostRename);
+      hostNameInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          applyHostRename();
+        }
+      });
+
+      ['#sel-map', '#sel-mode', '#sel-bots', '#sel-time', '#sel-cops', '#inp-target', '#sel-max-guests'].forEach(
+        (selector) => {
+          ov.querySelector(selector)?.addEventListener('change', syncLobbySettings);
+        }
+      );
+
       const out = ov.querySelector('#invite-output') as HTMLDivElement;
-      out.style.maxHeight = '240px';
-      out.style.overflowY = 'auto';
+      let guestSeq = 0;
 
-      ov.querySelector('#btn-gen-invite')!.addEventListener('click', async () => {
-        const guestIndex = this.hostSessions.length + 1;
-        const peerId = `guest_${guestIndex}`;
-        const card = document.createElement('div');
-        card.className = 'invite-card';
-        card.dataset.peerId = peerId;
-        card.style.marginTop = '10px';
-        card.style.paddingTop = '10px';
-        card.style.borderTop = '1px solid var(--border)';
-        card.innerHTML = `<p style="font-size:0.8rem">ゲスト #${guestIndex} の ICE 収集中...</p>`;
-        out.appendChild(card);
+      const openHostRoom = async () => {
+        if (this.activeRoom) {
+          await this.activeRoom.leave();
+          this.activeRoom = null;
+        }
+        this.hostSessions = [];
+        syncParticipants();
 
-        const { session, offerToken } = await createHostOfferSession();
-        const hostSession: {
-          peerId: string;
-          session: PeerConnectionSession;
-          guestName?: string;
-          guestColorIndex?: number;
-        } = { peerId, session };
-        session.eventChannel.onopen = () => {
-          syncParticipants();
-        };
-        session.eventChannel.onclose = () => {
-          syncParticipants();
-        };
-        session.eventChannel.onmessage = (ev) => {
-          try {
-            const msg = JSON.parse(ev.data as string);
-            if (msg.type === 'guest_profile') {
-              if (typeof msg.name === 'string' && msg.name.trim()) {
-                hostSession.guestName = msg.name.trim();
-              }
-              if (typeof msg.colorIndex === 'number') {
-                hostSession.guestColorIndex = msg.colorIndex;
-              }
-              syncParticipants();
-            } else if (msg.type === 'lobby_chat' && typeof msg.text === 'string' && msg.text.trim()) {
-              const gColorIdx = hostSession.guestColorIndex ?? 1;
-              broadcastLobbyChat({
-                senderId: hostSession.peerId,
-                senderName: hostSession.guestName ?? `Guest-${hostSession.peerId}`,
-                colorHex: PLAYER_COLORS[gColorIdx % PLAYER_COLORS.length],
-                text: msg.text.trim(),
-              });
-            }
-          } catch {
-            // ignore invalid event payload
-          }
-        };
-        this.hostSessions.push(hostSession);
-        const url = buildInviteUrl(window.location.href, offerToken);
+        const roomId = generateRoomId(6);
+        const url = buildInviteUrl(window.location.href, roomId);
         const qrDataUrl = await QRCode.toDataURL(url, { width: 140, margin: 1 });
 
-        const suffix = guestIndex === 1 ? '' : `-${guestIndex}`;
-        card.innerHTML = `
-          <div style="font-size:0.82rem;font-weight:700;margin-bottom:6px">ゲスト #${guestIndex} (${peerId})</div>
-          <div class="qr-box">
-            <img src="${qrDataUrl}" alt="Invite QR ${guestIndex}" />
-            <div style="font-size:0.75rem">招待URLをゲスト #${guestIndex} へ共有後、下の欄に Answer コードを貼付</div>
-          </div>
-          <div class="field">
-            <div style="display:flex;gap:6px;align-items:center">
-              <input id="inp-invite-url${suffix}" class="inp-invite-url" style="flex:1" readonly value="${url}" />
-              <button id="btn-copy-invite${suffix}" class="btn btn-copy-invite" type="button" style="white-space:nowrap">📋 コピー</button>
+        out.innerHTML = `
+          <div class="invite-card" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+            <div class="qr-box">
+              <img src="${qrDataUrl}" alt="Invite QR" />
+              <div style="font-size:0.75rem">
+                このルームIDまたはURLを共有すると、複数人がそのまま参加できます（アンサーコード不要）
+              </div>
             </div>
-            <textarea id="inp-answer${suffix}" class="inp-answer" rows="2" placeholder="ゲスト #${guestIndex} の Answer コードを貼り付け"></textarea>
-            <button id="btn-accept-ans${suffix}" class="btn btn-primary btn-accept-ans">接続を承認 (#${guestIndex})</button>
+            <div class="field" style="margin-bottom:6px">
+              <label>ルームID</label>
+              <div style="display:flex;gap:6px;align-items:center">
+                <input id="inp-room-id-out" style="flex:1;font-family:monospace;font-size:1.1rem;font-weight:700;letter-spacing:0.15em;text-align:center" readonly value="${roomId}" />
+                <button id="btn-copy-room-id" class="btn" type="button" style="white-space:nowrap">📋 IDコピー</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>招待URL</label>
+              <div style="display:flex;gap:6px;align-items:center">
+                <input id="inp-invite-url" class="inp-invite-url" style="flex:1" readonly value="${url}" />
+                <button id="btn-copy-invite" class="btn btn-copy-invite" type="button" style="white-space:nowrap">📋 URLコピー</button>
+              </div>
+            </div>
           </div>
         `;
-        const copyInviteBtn = card.querySelector('.btn-copy-invite') as HTMLButtonElement;
-        const inviteInput = card.querySelector('.inp-invite-url') as HTMLInputElement;
+
+        const copyRoomBtn = out.querySelector('#btn-copy-room-id') as HTMLButtonElement;
+        const roomIdInput = out.querySelector('#inp-room-id-out') as HTMLInputElement;
+        copyRoomBtn.addEventListener('click', () => {
+          void this.copyWithFeedback(roomId, copyRoomBtn, roomIdInput);
+        });
+
+        const copyInviteBtn = out.querySelector('#btn-copy-invite') as HTMLButtonElement;
+        const inviteInput = out.querySelector('#inp-invite-url') as HTMLInputElement;
         copyInviteBtn.addEventListener('click', () => {
           void this.copyWithFeedback(url, copyInviteBtn, inviteInput);
         });
-        const acceptBtn = card.querySelector('.btn-accept-ans') as HTMLButtonElement;
-        const ansInput = card.querySelector('.inp-answer') as HTMLTextAreaElement;
-        acceptBtn.addEventListener('click', async () => {
-          const ans = ansInput.value.trim();
-          if (!ans) return;
-          await acceptGuestAnswer(session.pc, ans);
-          acceptBtn.textContent = `✅ ゲスト #${guestIndex} 承認済み（接続待機中）`;
+
+        this.activeRoom = createHostRoom(roomId, {
+          onGuestJoin: (trysteroPeerId, session) => {
+            const currentSettings = readLobbySettings();
+            const activePlayerGuests = this.hostSessions.filter((hs) => !hs.isSpectator).length;
+            const joinCheck = canAcceptGuestJoin(
+              activePlayerGuests,
+              currentSettings.maxGuests,
+              this.matchInProgress
+            );
+            if (!joinCheck.allowed) {
+              if (session.eventChannel.readyState === 'open') {
+                session.eventChannel.send(
+                  JSON.stringify({ type: 'room_full', reason: joinCheck.reason ?? 'ルームが満員です。' })
+                );
+              }
+              this.activeRoom?.kickPeer?.(trysteroPeerId);
+              return;
+            }
+
+            const peerId = `guest_${++guestSeq}`;
+            const hostSession: {
+              peerId: string;
+              trysteroPeerId: string;
+              session: PeerChannelSession;
+              guestName?: string;
+              guestColorIndex?: number;
+              announcedJoin: boolean;
+              isSpectator?: boolean;
+            } = { peerId, trysteroPeerId, session, announcedJoin: false, isSpectator: joinCheck.asSpectator };
+
+            session.eventChannel.onmessage = (ev) => {
+              try {
+                const msg = JSON.parse(ev.data as string);
+                if (msg.type === 'guest_profile') {
+                  const update = applyGuestProfileUpdate(
+                    {
+                      peerId: hostSession.peerId,
+                      guestName: hostSession.guestName,
+                      announcedJoin: hostSession.announcedJoin,
+                    },
+                    { name: msg.name, colorIndex: msg.colorIndex }
+                  );
+                  hostSession.guestName = update.guestName;
+                  hostSession.announcedJoin = update.announcedJoin;
+                  if (typeof msg.colorIndex === 'number') {
+                    hostSession.guestColorIndex = msg.colorIndex;
+                  }
+                  syncParticipants();
+                  if (!hostSession.isSpectator) {
+                    session.eventChannel.send(
+                      JSON.stringify({ type: 'lobby_settings', settings: readLobbySettings() })
+                    );
+                  }
+                  if (update.systemMessage) {
+                    broadcastSystemMessage(update.systemMessage);
+                  }
+                  if (hostSession.isSpectator && this.matchInProgress && this.world && this.activeMatchConfig) {
+                    const playersPayload: MatchPlayerInfo[] = Array.from(this.world.players.values()).map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      isBot: p.isBot,
+                      colorIndex: p.colorIndex,
+                    }));
+                    session.eventChannel.send(
+                      JSON.stringify({
+                        type: 'match_start',
+                        config: this.activeMatchConfig,
+                        peerId: hostSession.peerId,
+                        isSpectator: true,
+                        guestCount: this.hostSessions.filter((hs) => !hs.isSpectator).length,
+                        players: playersPayload,
+                      })
+                    );
+                  }
+                } else if (msg.type === 'lobby_chat' && typeof msg.text === 'string' && msg.text.trim()) {
+                  const gColorIdx = hostSession.guestColorIndex ?? 1;
+                  broadcastLobbyChat({
+                    senderId: hostSession.peerId,
+                    senderName: hostSession.guestName ?? `Guest-${hostSession.peerId}`,
+                    colorHex: PLAYER_COLORS[gColorIdx % PLAYER_COLORS.length],
+                    text: msg.text.trim(),
+                  });
+                }
+              } catch {
+                // ignore invalid event payload
+              }
+            };
+
+            this.hostSessions.push(hostSession);
+            if (!joinCheck.asSpectator) {
+              session.eventChannel.send(JSON.stringify({ type: 'lobby_settings', settings: currentSettings }));
+            }
+            syncParticipants();
+          },
+          onGuestLeave: (trysteroPeerId) => {
+            const idx = this.hostSessions.findIndex((hs) => hs.trysteroPeerId === trysteroPeerId);
+            if (idx >= 0) {
+              const removed = this.hostSessions[idx];
+              this.hostSessions.splice(idx, 1);
+              syncParticipants();
+              if (removed.announcedJoin) {
+                broadcastSystemMessage(`${removed.guestName ?? removed.peerId} が退出しました。`);
+              }
+            }
+          },
         });
+      };
+
+      void openHostRoom();
+      ov.querySelector('#btn-gen-invite')!.addEventListener('click', () => {
+        void openHostRoom();
       });
     }
 
@@ -482,24 +705,72 @@ export class GameApp {
     ov.querySelector('#btn-back')!.addEventListener('click', () => {
       this.lobbyPanel = null;
       this.onGuestLobbyConnected = null;
+      this.hostSessions = [];
+      if (this.activeRoom) {
+        void this.activeRoom.leave();
+        this.activeRoom = null;
+      }
       this.showTitleScreen();
     });
   }
 
-  private showGuestJoinScreen(prefillOffer: string): void {
+  private showGuestJoinScreen(prefillRoomId: string): void {
+    const profile = this.storage.loadProfile();
     const ov = this.createOverlay(`
-      <h2 style="margin-bottom:12px">🔗 ルームに参加（サーバーレス P2P）</h2>
+      <h2 style="margin-bottom:12px">🔗 ルームに参加（P2P）</h2>
       <div class="field" style="margin-bottom:10px">
-        <label>ホストからの招待コード（または招待URL）</label>
-        <textarea id="inp-offer" rows="3" placeholder="Offer コードまたは #offer=... URLを貼り付け">${prefillOffer}</textarea>
+        <label>自分のプレイヤー名</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="inp-guest-name" type="text" maxlength="16" value="${profile.name}" style="flex:1" />
+          <button id="btn-guest-rename" class="btn" type="button" style="white-space:nowrap">名前変更</button>
+        </div>
       </div>
-      <button id="btn-make-answer" class="btn btn-primary" style="width:100%;margin-bottom:10px">Answer コードを生成</button>
-      <div id="answer-out"></div>
+      <div class="field" style="margin-bottom:10px">
+        <label>ホストからのルームID（または招待URL）</label>
+        <input id="inp-room-id" type="text" placeholder="例: K7M2P9 または #room=K7M2P9 URL" value="${prefillRoomId}" style="font-family:monospace;font-size:1rem;letter-spacing:0.08em" />
+      </div>
+      <button id="btn-join-room" class="btn btn-primary" style="width:100%;margin-bottom:10px">🚪 ルームに参加</button>
+      <div id="join-status"></div>
+      <div id="guest-room-settings" style="display:none;margin-top:8px"></div>
       <div id="guest-lobby-panel" style="display:none;margin-top:10px"></div>
       <button id="btn-back" class="btn" style="width:100%;margin-top:8px">← 戻る</button>
     `);
 
     const guestPanelEl = ov.querySelector('#guest-lobby-panel') as HTMLDivElement;
+    const settingsPanelEl = ov.querySelector('#guest-room-settings') as HTMLDivElement;
+    const statusEl = ov.querySelector('#join-status') as HTMLDivElement;
+    const roomInput = ov.querySelector('#inp-room-id') as HTMLInputElement;
+    const guestNameInput = ov.querySelector('#inp-guest-name') as HTMLInputElement;
+    const guestRenameBtn = ov.querySelector('#btn-guest-rename') as HTMLButtonElement;
+
+    const applyGuestRename = () => {
+      const nextName = guestNameInput.value.trim().slice(0, 16);
+      const latest = this.storage.loadProfile();
+      if (!nextName) {
+        guestNameInput.value = latest.name;
+        return;
+      }
+      if (nextName !== latest.name) {
+        this.storage.saveProfile({ ...latest, name: nextName });
+      }
+      if (this.guestEventChannel?.readyState === 'open') {
+        this.guestEventChannel.send(
+          JSON.stringify({
+            type: 'guest_profile',
+            name: nextName,
+            colorIndex: latest.colorIndex,
+          })
+        );
+      }
+    };
+    guestRenameBtn.addEventListener('click', applyGuestRename);
+    guestNameInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        applyGuestRename();
+      }
+    });
+
     const lobbyPanel = new LobbyRoomPanel();
     this.lobbyPanel = lobbyPanel;
     lobbyPanel.mount(guestPanelEl, (text) => {
@@ -508,40 +779,75 @@ export class GameApp {
       }
     });
     this.onGuestLobbyConnected = () => {
+      statusEl.innerHTML = '<p style="font-size:0.82rem;color:#4ade80">✅ ホストに接続しました！ゲーム開始を待機中...</p>';
       guestPanelEl.style.display = 'block';
       lobbyPanel.addSystemMessage('ホストとの接続に成功しました！ロビーチャットが利用できます。');
     };
-
-    ov.querySelector('#btn-make-answer')!.addEventListener('click', async () => {
-      let raw = (ov.querySelector('#inp-offer') as HTMLTextAreaElement).value.trim();
-      if (raw.includes('#offer=')) {
-        raw = raw.split('#offer=')[1];
-      }
-      const out = ov.querySelector('#answer-out') as HTMLDivElement;
-      out.innerHTML = '<p style="font-size:0.8rem">ICE 収集中...</p>';
-      const { answerToken } = await joinWithOfferToken(raw, (stateCh, eventCh) => {
-        this.guestStateChannel = stateCh;
-        this.guestEventChannel = eventCh;
-        this.isGuest = true;
-        this.setupGuestReceivers();
-      });
-      out.innerHTML = `
-        <div class="field">
-          <label>この Answer コードをホストへ送ってください（接続完了で自動開始）</label>
-          <textarea id="inp-answer-out" readonly rows="3">${answerToken}</textarea>
-          <button id="btn-copy-answer" class="btn" type="button" style="width:100%">📋 Answer コードをコピー</button>
+    this.onGuestSettingsReceived = (settings) => {
+      const rows = formatLobbySettingsRows(settings);
+      settingsPanelEl.style.display = 'block';
+      settingsPanelEl.innerHTML = `
+        <div class="lobby-section-title">現在のゲーム設定</div>
+        <div class="lobby-settings-summary">
+          ${rows.map((r) => `<div><span style="color:#94a3b8">${r.label}:</span> <strong>${r.value}</strong></div>`).join('')}
         </div>
       `;
-      const copyAnswerBtn = out.querySelector('#btn-copy-answer') as HTMLButtonElement;
-      const answerOutEl = out.querySelector('#inp-answer-out') as HTMLTextAreaElement;
-      copyAnswerBtn.addEventListener('click', () => {
-        void this.copyWithFeedback(answerToken, copyAnswerBtn, answerOutEl);
+    };
+    this.onGuestKicked = (reason) => {
+      statusEl.innerHTML = `<p style="font-size:0.85rem;color:#f87171">⛔ ${reason}</p>`;
+      guestPanelEl.style.display = 'none';
+      settingsPanelEl.style.display = 'none';
+      if (this.activeRoom) {
+        void this.activeRoom.leave();
+        this.activeRoom = null;
+      }
+    };
+
+    const connectToRoom = async () => {
+      let raw = roomInput.value.trim();
+      if (raw.includes('#room=')) {
+        raw = raw.split('#room=')[1];
+      }
+      const roomId = normalizeRoomId(raw);
+      if (!roomId) {
+        statusEl.innerHTML = '<p style="font-size:0.8rem;color:#f87171">ルームIDを入力してください。</p>';
+        return;
+      }
+      if (this.activeRoom) {
+        await this.activeRoom.leave();
+        this.activeRoom = null;
+      }
+      statusEl.innerHTML = `<p style="font-size:0.8rem">ルーム <b>${roomId}</b> に接続中...（アンサーコード不要）</p>`;
+      this.activeRoom = joinGuestRoom(roomId, {
+        onHostConnected: (stateCh, eventCh) => {
+          this.guestStateChannel = stateCh;
+          this.guestEventChannel = eventCh;
+          this.isGuest = true;
+          this.setupGuestReceivers();
+        },
+        onHostDisconnected: () => {
+          statusEl.innerHTML = '<p style="font-size:0.8rem;color:#f87171">ホストから切断されました。</p>';
+        },
       });
+    };
+
+    ov.querySelector('#btn-join-room')!.addEventListener('click', () => {
+      void connectToRoom();
     });
+
+    if (prefillRoomId.trim()) {
+      void connectToRoom();
+    }
 
     ov.querySelector('#btn-back')!.addEventListener('click', () => {
       this.lobbyPanel = null;
       this.onGuestLobbyConnected = null;
+      this.onGuestSettingsReceived = null;
+      this.onGuestKicked = null;
+      if (this.activeRoom) {
+        void this.activeRoom.leave();
+        this.activeRoom = null;
+      }
       this.showTitleScreen();
     });
   }
@@ -662,6 +968,10 @@ export class GameApp {
       const msg = JSON.parse(ev.data as string);
       if (msg.type === 'lobby_players' && Array.isArray(msg.players)) {
         this.lobbyPanel?.setParticipants(msg.players as LobbyParticipant[]);
+      } else if (msg.type === 'lobby_settings' && msg.settings) {
+        this.onGuestSettingsReceived?.(msg.settings as LobbyMatchSettings);
+      } else if (msg.type === 'kicked' || msg.type === 'room_full') {
+        this.onGuestKicked?.(String(msg.reason ?? 'ルームから切断されました。'));
       } else if (msg.type === 'lobby_chat') {
         this.lobbyPanel?.addChatMessage({
           senderId: String(msg.senderId ?? ''),
@@ -675,7 +985,8 @@ export class GameApp {
           msg.config as MatchConfig,
           msg.peerId as string,
           msg.guestCount as number,
-          msg.players as MatchPlayerInfo[] | undefined
+          msg.players as MatchPlayerInfo[] | undefined,
+          Boolean(msg.isSpectator)
         );
       } else if (msg.type === 'match_end' && this.world && msg.payload) {
         applyMatchEndPayload(this.world, msg.payload as MatchEndPayload);
@@ -724,13 +1035,17 @@ export class GameApp {
     config: MatchConfig,
     assignedId: string,
     guestCount: number,
-    players?: MatchPlayerInfo[]
+    players?: MatchPlayerInfo[],
+    isSpectator = false
   ): void {
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
+    this.onGuestSettingsReceived = null;
+    this.onGuestKicked = null;
     this.audio.stopMenuBgm();
     this.clearOverlay();
     this.paused = false;
+    this.isSpectator = isSpectator;
     this.matchEndedSent = false;
     this.guestInterpolator = new SnapshotInterpolator(80);
     this.world = new WorldState(config);
@@ -745,9 +1060,15 @@ export class GameApp {
       }
     }
     this.localPlayerId = assignedId;
-    const lp = this.world.players.get(this.localPlayerId) ?? this.world.players.get('p1')!;
+    const firstPlayer = Array.from(this.world.players.values())[0];
+    this.spectateTargetId = isSpectator ? (firstPlayer?.id ?? 'p1') : null;
+    const lp = isSpectator
+      ? firstPlayer
+      : (this.world.players.get(this.localPlayerId) ?? firstPlayer);
     this.initThreeScene(this.world);
-    this.cameraCtrl?.snapTo(lp.x, lp.y);
+    if (lp) {
+      this.cameraCtrl?.snapTo(lp.x, lp.y);
+    }
     this.mountHud();
     this.startGameLoop();
   }
@@ -759,6 +1080,10 @@ export class GameApp {
     this.clearOverlay();
     this.paused = false;
     this.isGuest = false;
+    this.isSpectator = false;
+    this.spectateTargetId = null;
+    this.matchInProgress = true;
+    this.activeMatchConfig = config;
     this.matchEndedSent = false;
     this.world = new WorldState(config);
     const profile = this.storage.loadProfile();
@@ -770,7 +1095,9 @@ export class GameApp {
     }
 
     // 接続済みゲストを WorldState に追加し、全プレイヤー一覧を確定してから開始通知を送る
-    const openGuests = this.hostSessions.filter((hs) => hs.session.eventChannel.readyState === 'open');
+    const openGuests = this.hostSessions.filter(
+      (hs) => hs.session.eventChannel.readyState === 'open' && !hs.isSpectator
+    );
     for (const hs of openGuests) {
       this.world.addPlayer(
         hs.peerId,
@@ -923,7 +1250,7 @@ export class GameApp {
           const inp = this.input.sampleState();
           lastSampledInput = inp;
           if (this.isGuest) {
-            if (this.guestStateChannel?.readyState === 'open') {
+            if (!this.isSpectator && this.guestStateChannel?.readyState === 'open') {
               this.guestStateChannel.send(encodeInputPacket(inp));
             }
           } else {
@@ -1032,7 +1359,9 @@ export class GameApp {
         applyInterpolatedSnapshot(this.world, interpolated);
       }
 
-      const local = this.world.players.get(this.localPlayerId);
+      const local = this.isSpectator
+        ? (this.world.players.get(this.spectateTargetId ?? '') ?? Array.from(this.world.players.values())[0])
+        : this.world.players.get(this.localPlayerId);
       if (local) {
         const veh = local.vehicleId ? this.world.vehicles.get(local.vehicleId) : null;
         const inVeh = Boolean(veh);
@@ -1195,6 +1524,10 @@ export class GameApp {
     const all = buildHostSnapshotEntities(this.world);
     for (const hs of this.hostSessions) {
       if (hs.session.stateChannel.readyState !== 'open') continue;
+      if (hs.isSpectator) {
+        hs.session.stateChannel.send(encodeSnapshotPacket(tick, all));
+        continue;
+      }
       const gp = this.world.players.get(hs.peerId);
       const aoi = gp ? filterEntitiesByAOI(all, gp.x, gp.y, 90) : all;
       hs.session.stateChannel.send(encodeSnapshotPacket(tick, aoi));
@@ -1229,10 +1562,16 @@ export class GameApp {
         : '';
     }
 
-    const lp = this.world.players.get(this.localPlayerId);
+    const lp = this.isSpectator
+      ? (this.world.players.get(this.spectateTargetId ?? '') ?? Array.from(this.world.players.values())[0])
+      : this.world.players.get(this.localPlayerId);
     const stars = lp && lp.wantedLevel > 0 ? '👮'.repeat(lp.wantedLevel) : '';
     const isSpotting = lp ? (this.world.npcManager.policeSpottingPlayer.get(lp.id) ?? false) : false;
     const layout = this.noticeStack.getLayoutState();
+    const spectateBanner =
+      this.isSpectator && lp
+        ? `<div class="hud-vehicle-banner" style="background:rgba(15,23,42,0.88);border:1px solid #38bdf8">👁️ 観戦中: ${lp.name} (十字キーで切替)</div>`
+        : '';
     const bannerHtml = layout.vehicleBanner
       ? `<div class="hud-vehicle-banner">${layout.vehicleBanner.text}</div>`
       : '';
@@ -1240,6 +1579,7 @@ export class GameApp {
       .map((n) => `<div class="hud-center-notice">${n.text}</div>`)
       .join('');
     centerEl.innerHTML = `
+      ${spectateBanner}
       ${stars ? `<div class="hud-wanted-icons${isSpotting ? ' hud-wanted-spotting' : ''}" style="font-size:1.1rem;text-shadow:0 1px 3px #000">${stars}</div>` : ''}
       ${bannerHtml}
       ${noticesHtml}
@@ -1298,6 +1638,7 @@ export class GameApp {
 
   private showResultScreen(): void {
     const world = this.world;
+    this.matchInProgress = false;
     this.stopGameLoop();
     if (!world) return;
 

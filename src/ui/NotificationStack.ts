@@ -6,7 +6,7 @@ export interface VehicleBannerState {
 export interface CenterNoticeItem {
   id: number;
   text: string;
-  kind: 'kill' | 'pickup' | 'busted';
+  kind: 'kill' | 'pickup' | 'busted' | 'biome';
   ttl: number;
 }
 
@@ -40,7 +40,7 @@ export class NotificationStack {
     this.vehicleBanner = { text: vehicleName, ttl: durationSec };
   }
 
-  pushCenterNotice(text: string, kind: 'kill' | 'pickup' | 'busted', durationSec = 4.0): void {
+  pushCenterNotice(text: string, kind: 'kill' | 'pickup' | 'busted' | 'biome', durationSec = 4.0): void {
     this.centerNotices.unshift({ id: this.nextId++, text, kind, ttl: durationSec });
     if (this.centerNotices.length > 4) {
       this.centerNotices.length = 4;

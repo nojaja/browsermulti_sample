@@ -714,7 +714,7 @@ export const WANTED_LEVELS: WantedLevelSpec[] = [
   },
 ];
 
-export type MapId = 'shibuya' | 'shinjuku' | 'tokyo' | 'yamanote_full';
+export type MapId = 'shibuya' | 'shinjuku' | 'tokyo' | 'yamanote_full' | 'test_layers';
 
 export interface MapSpec {
   id: MapId;
@@ -758,9 +758,18 @@ export const MAPS: MapSpec[] = [
     id: 'yamanote_full',
     name: '山手線 全域マップ',
     description: '環状列車が走るフルスケール都市（4〜6人/探索）',
-    width: 256,
-    height: 512,
+    width: 320,
+    height: 560,
     seed: 404,
+    hasCircularTrain: true,
+  },
+  {
+    id: 'test_layers',
+    name: 'テスト区画（坂・段差・3レイヤー検証）',
+    description: '坂・段差・高架・幹線/生活道路・抜け道を凝縮した検証専用マップ',
+    width: 96,
+    height: 96,
+    seed: 505,
     hasCircularTrain: true,
   },
 ];

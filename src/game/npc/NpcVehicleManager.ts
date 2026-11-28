@@ -1793,7 +1793,7 @@ export class NpcVehicleManager {
     };
 
     for (const p of this.world.players.values()) {
-      if (!p.alive || p.vehicleId !== null || p.z >= 1.0) continue;
+      if (!p.alive || p.vehicleId !== null || p.z - this.world.getGroundElevationAt(p.x, p.y) >= 1.0) continue;
       checkActor(p.id, p.x, p.y, 0.45);
     }
     for (const other of this.pedestrians) {
@@ -2186,7 +2186,12 @@ export class NpcVehicleManager {
               }
               // 徒歩逃走時は実際に接触した場合のみ逮捕(BUSTED)（半径合計 0.45 + 0.4 = 0.85m + 接触許容）
               const footArrestDist = 0.95;
-              if (!playerVeh && canArrest && targetPlayer.z < 1.0 && dist <= footArrestDist) {
+              if (
+                !playerVeh &&
+                canArrest &&
+                targetPlayer.z - this.world.getGroundElevationAt(targetPlayer.x, targetPlayer.y) < 1.0 &&
+                dist <= footArrestDist
+              ) {
                 this.world.bustPlayer(targetPlayer.id);
                 this.tryReturnPoliceToVehicle(ped);
                 continue;
