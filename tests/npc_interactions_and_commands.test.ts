@@ -197,7 +197,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     expect(thief.targetId).toBe(car.id);
   });
 
-  it('カーシーフに車両を奪われたプレイヤーおよびNPCは3秒間気絶状態になる', () => {
+  it('カーシーフに車両を奪われたプレイヤーは1.5秒間、NPCは3秒間気絶状態になる', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const playerCar = world.spawnVehicle('sedan', 40, 40, 0, false);
@@ -214,7 +214,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
 
     expect(playerCar.driverId).toBe(thief1.id);
     expect(p1.vehicleId).toBeNull();
-    expect(p1.stunTimer).toBeCloseTo(3.0, 1);
+    expect(p1.stunTimer).toBeCloseTo(1.5, 1);
 
     // NPC車両がカーシーフに奪われた場合も3秒間気絶(knockdown/downed)になる
     const npcCar = world.npcManager.spawnNpcVehicle('compact', 70, 40, 0, 'civilian');

@@ -1132,7 +1132,7 @@ export class WorldState {
         if (prevDriver) {
           this.exitVehicle(prevDriver);
           if (!VEHICLES[best.category].isLawEnforcement) {
-            prevDriver.stunTimer = Math.max(prevDriver.stunTimer, 3.0);
+            prevDriver.stunTimer = Math.max(prevDriver.stunTimer, 1.5);
           }
         }
       }
