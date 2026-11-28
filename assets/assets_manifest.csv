@@ -1,0 +1,9 @@
+asset_path,category,source_name,source_url,author,license_type,attribution_required,modification_allowed,notes
+procedural/vehicles/taxi_jp,vehicle,Procedural Sprite Stack,-,Project Team,Original,false,true,Tokyo Taxi 6-layer stack
+procedural/vehicles/yamanote_e235,vehicle,Procedural Sprite Stack,-,Project Team,Original,false,true,Yamanote Line E235 circular train
+procedural/props/tokyo_street,prop,Procedural Tokyo Props,-,Project Team,Original,false,true,Streetlights and vending machines
+procedural/audio/synth_se,se,Web Audio API Procedural,-,Project Team,Original,false,true,Gunshot / explosion / engine modulation
+procedural/audio/car_radio,bgm,Web Audio API Synth Radio,-,Project Team,Original,false,true,3 procedural radio channels
+threejs/core,engine,Three.js,https://threejs.org/,Three.js Authors,MIT,true,true,3D WebGL renderer
+dimforge/rapier2d-compat,physics,Rapier2D,https://rapier.rs/,Dimforge,Apache-2.0,true,true,Single-thread WASM physics
+fflate/core,net,fflate,https://github.com/101arrowz/fflate,101arrowz,MIT,true,true,SDP Deflate compression

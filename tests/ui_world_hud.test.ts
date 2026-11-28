@@ -1,0 +1,175 @@
+import { describe, it, expect } from 'vitest';
+import {
+  FloatingScorePool,
+  FLOATING_SCORE_POOL_SIZE,
+  getScorePopupStyle,
+} from '../src/ui/FloatingScorePool';
+import {
+  computeRadarIndicators,
+  computeOrbitArrowPositions,
+  computeNameTags,
+} from '../src/ui/RadarIndicator';
+import { WorldState } from '../src/game/WorldState';
+import { KillCause } from '../src/game/rules/GameRules';
+import {
+  encodeRadarPositionsPacket,
+  decodeRadarPositionsPacket,
+} from '../src/net/BinaryProtocol';
+
+describe('ワールド空間 UI 仕様: フローティングスコア・公転矢印・ネームタグ', () => {
+  it('フローティングスコア: 32個ゼロGCプールで上限超過時は最古スロットを再利用する', () => {
+    const pool = new FloatingScorePool();
+    expect(pool.capacity).toBe(FLOATING_SCORE_POOL_SIZE);
+    expect(pool.capacity).toBe(32);
+
+    for (let i = 0; i < 35; i++) {
+      pool.spawn(i, i, 0.5, 2000, 'kill_weapon');
+    }
+    expect(pool.activeCount).toBe(32);
+    // 最古の 0, 1, 2 は上書きされ、最新 34 が存在する
+    const amountsAndX = pool.getActiveItems().map((it) => it.x);
+    expect(amountsAndX).not.toContain(0);
+    expect(amountsAndX).toContain(34);
+  });
+
+  it('フローティングスコア: Z飛び出し急拡大 (0.6 -> 2.4〜3.0) と後半半透明フェードアウトを行う', () => {
+    const pool = new FloatingScorePool();
+    pool.spawn(10, 20, 0.5, 2000, 'kill_weapon');
+
+    // 出現直後
+    const start = pool.getActiveItems()[0];
+    expect(start.scale).toBeCloseTo(0.6, 2);
+    expect(start.alpha).toBeCloseTo(0.95, 2);
+
+    // u = 0.25 付近で最大サイズ (2.4〜3.0) に到達
+    pool.update(start.duration * 0.25);
+    expect(start.scale).toBeGreaterThanOrEqual(2.4);
+    expect(start.scale).toBeLessThanOrEqual(3.0);
+    expect(start.alpha).toBeCloseTo(0.95, 2);
+
+    // u = 0.7 付近で半透明フェード中 (0 < alpha < 0.55)
+    pool.update(start.duration * 0.45);
+    expect(start.alpha).toBeGreaterThan(0);
+    expect(start.alpha).toBeLessThan(0.55);
+
+    // ライフタイム終了で非アクティブ化
+    pool.update(start.duration * 0.4);
+    expect(pool.activeCount).toBe(0);
+  });
+
+  it('フローティングスコア: アクション種別ごとのカラーコーディング体系を持つ', () => {
+    const s2000 = getScorePopupStyle(2000, 'kill_weapon');
+    const s1000 = getScorePopupStyle(1000, 'kill_ram');
+    const s300 = getScorePopupStyle(300, 'vehicle_destroy');
+    const s100 = getScorePopupStyle(100, 'vehicle_hit');
+    const s50 = getScorePopupStyle(50, 'carjack');
+    const s1 = getScorePopupStyle(1, 'minor_hit');
+
+    expect(s2000.topColor).not.toBe(s1000.topColor);
+    expect(s1000.topColor).not.toBe(s300.topColor);
+    expect(s100.topColor).not.toBe(s1.topColor);
+    expect(s50.scaleMultiplier).toBeGreaterThan(s1.scaleMultiplier);
+  });
+
+  it('公転型方向矢印: 徒歩0.7ブロック/乗車1.1ブロックの公転半径で配置し、近接閾値未満で縮小/フェードする', () => {
+    const indicators = computeRadarIndicators(
+      { id: 'p1', x: 100, y: 100 },
+      [
+        { id: 'p2', x: 150, y: 100, alive: true, invisTimer: 0, colorIndex: 1, isTagTarget: false },
+        { id: 'p3', x: 102, y: 100, alive: true, invisTimer: 0, colorIndex: 2, isTagTarget: false },
+      ]
+    );
+
+    const onFoot = computeOrbitArrowPositions(100, 100, false, indicators);
+    const farArrow = onFoot.find((a) => a.id === 'p2')!;
+    const nearArrow = onFoot.find((a) => a.id === 'p3')!;
+
+    // 徒歩時 R_ring = 0.7 ブロック (1ブロック = 4.0m -> 2.8m)
+    expect(Math.hypot(farArrow.worldX - 100, farArrow.worldY - 100)).toBeCloseTo(2.8, 2);
+    expect(farArrow.alpha).toBeCloseTo(1.0, 2);
+
+    // 近接閾値未満は縮小・フェード
+    expect(nearArrow.alpha).toBeLessThan(1.0);
+    expect(nearArrow.scale).toBeLessThan(1.0);
+
+    // 乗車時 R_ring = 1.1 ブロック (4.4m)
+    const inCar = computeOrbitArrowPositions(100, 100, true, indicators);
+    const farCarArrow = inCar.find((a) => a.id === 'p2')!;
+    expect(Math.hypot(farCarArrow.worldX - 100, farCarArrow.worldY - 100)).toBeCloseTo(4.4, 2);
+  });
+
+  it('エンティティ追従ネームタグ: 生存中・非透明の他プレイヤーの足元または車体近傍に識別カラーで生成する', () => {
+    const tags = computeNameTags('p1', [
+      { id: 'p1', name: 'Self', x: 10, y: 10, z: 0, alive: true, invisTimer: 0, colorIndex: 0, inVehicle: false },
+      { id: 'p2', name: 'Enemy', x: 20, y: 20, z: 0, alive: true, invisTimer: 0, colorIndex: 1, inVehicle: true },
+      { id: 'p3', name: 'Ghost', x: 25, y: 25, z: 0, alive: true, invisTimer: 5, colorIndex: 2, inVehicle: false },
+    ]);
+    expect(tags).toHaveLength(1);
+    expect(tags[0].name).toBe('Enemy');
+    expect(tags[0].inVehicle).toBe(true);
+  });
+});
+
+describe('WorldState & WebRTC UI 同期仕様', () => {
+  it('自殺時はキル数が -1 され、死亡後のリスポーン時に一時バフとアーマーがクリアされる', () => {
+    const world = new WorldState({
+      mode: 'frag',
+      mapId: 'shibuya',
+      targetValue: 10,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const p2 = world.addPlayer('p2', 'Bob', true);
+    p1.invulnTimer = 0;
+    p2.invulnTimer = 0;
+
+    // 敵キルで +1 とスコアポップアップ (2000)
+    world.damagePlayer('p2', 200, 'p1', KillCause.WEAPON);
+    expect(p1.kills).toBe(1);
+    expect(world.recentScorePopups.some((e) => e.amount === 2000)).toBe(true);
+
+    // バフ・アーマーを付与した状態で自爆死亡
+    p1.armor = 50;
+    p1.doubleDamageTimer = 10;
+    p1.fastReloadTimer = 10;
+    p1.electroTimer = 10;
+    world.damagePlayer('p1', 500, 'p1', KillCause.SUICIDE_OR_COP);
+    expect(p1.alive).toBe(false);
+    expect(p1.kills).toBe(0); // 1 -> 0 (-1)
+
+    // もう1回自爆しても -1 される (参考ゲーム仕様)
+    p1.alive = true;
+    p1.hp = 100;
+    world.damagePlayer('p1', 500, 'p1', KillCause.SUICIDE_OR_COP);
+    expect(p1.kills).toBe(-1);
+
+    // リスポーン時間経過
+    for (let i = 0; i < 200; i++) {
+      world.step(1 / 60);
+    }
+    expect(p1.alive).toBe(true);
+    expect(p1.hp).toBe(100);
+    expect(p1.armor).toBe(0);
+    expect(p1.doubleDamageTimer).toBe(0);
+    expect(p1.fastReloadTimer).toBe(0);
+    expect(p1.electroTimer).toBe(0);
+    expect(p2.id).toBe('p2');
+  });
+
+  it('遠距離プレイヤー座標を 1人あたり 4 bytes (x, y) でエンコード/デコードできる', () => {
+    const buf = encodeRadarPositionsPacket([
+      { x: 123.4, y: 234.5 },
+      { x: 12.0, y: 45.6 },
+    ]);
+    // 1人あたり 4 bytes
+    expect(buf.byteLength).toBe(8);
+    const decoded = decodeRadarPositionsPacket(buf);
+    expect(decoded).toHaveLength(2);
+    expect(decoded[0].x).toBeCloseTo(123.4, 1);
+    expect(decoded[0].y).toBeCloseTo(234.5, 1);
+    expect(decoded[1].x).toBeCloseTo(12.0, 1);
+    expect(decoded[1].y).toBeCloseTo(45.6, 1);
+  });
+});

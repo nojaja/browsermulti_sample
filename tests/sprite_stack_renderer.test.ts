@@ -1,0 +1,298 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { createSpriteStackGeometry, createSpriteStackMaterial } from '../src/engine/SpriteStackMesh';
+import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
+import { WorldState } from '../src/game/WorldState';
+import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
+
+describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
+  it('createSpriteStackGeometry は指定層数分の水平クワッドを Z(Y) 方向に積層し、UV をスライス分割する', () => {
+    const geo = createSpriteStackGeometry({
+      sliceW: 22,
+      sliceH: 40,
+      sliceCount: 15,
+      widthMeters: 1.9,
+      lengthMeters: 4.3,
+      heightMeters: 1.65,
+      yBase: 0.12,
+    });
+
+    const pos = geo.getAttribute('position');
+    const uv = geo.getAttribute('uv');
+    const norm = geo.getAttribute('normal');
+    expect(pos.count).toBe(15 * 4);
+    expect(geo.index?.count).toBe(15 * 6);
+
+    // 最下層 (i=0) と最上層 (i=14) の高さと UV 範囲を確認
+    expect(pos.getY(0)).toBeCloseTo(0.12, 5);
+    expect(pos.getY(14 * 4)).toBeGreaterThan(pos.getY(0));
+
+    // 前方(+X) の頂点 (index 2) の v=0、後方(-X) の頂点 (index 0) の v=1
+    expect(pos.getX(2)).toBeGreaterThan(0);
+    expect(uv.getY(2)).toBe(0);
+    expect(pos.getX(0)).toBeLessThan(0);
+    expect(uv.getY(0)).toBe(1);
+
+    // 法線は真上 (+Y)
+    expect(norm.getY(0)).toBe(1);
+
+    // スライス0のU範囲 [0, 1/15]、スライス14のU範囲 [14/15, 1]
+    expect(uv.getX(0)).toBeGreaterThanOrEqual(0);
+    expect(uv.getX(1)).toBeLessThanOrEqual(1 / 15 + 1e-4);
+    expect(uv.getX(14 * 4)).toBeGreaterThanOrEqual(14 / 15 - 1e-4);
+    expect(uv.getX(14 * 4 + 1)).toBeLessThanOrEqual(1);
+  });
+
+  it('createSpriteStackMaterial は alphaTest=0.5 かつ depthTest/depthWrite 有効である', () => {
+    const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    const mat = createSpriteStackMaterial(tex);
+
+    expect(mat.alphaTest).toBe(0.5);
+    expect(mat.transparent).toBe(false);
+    expect(mat.depthTest).toBe(true);
+    expect(mat.depthWrite).toBe(true);
+  });
+
+  it('アセットメタデータとテクスチャ注入時に車両・プレイヤー・アイテムが SpriteStackMesh へ切り替わる', () => {
+    const renderer = new SpriteStackRenderer('noon');
+    const dummyTex = new THREE.DataTexture(new Uint8Array(22 * 15 * 40 * 4), 22 * 15, 40);
+    dummyTex.magFilter = THREE.NearestFilter;
+    dummyTex.minFilter = THREE.NearestFilter;
+
+    // テスト用に assets を手動注入
+    const assetsAny = renderer.assets as unknown as {
+      ready: boolean;
+      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      textures: Map<string, THREE.Texture>;
+    };
+    assetsAny.meta = {
+      assets: {
+        'vehicles/police': { path: 'assets/vehicles/police_slices.png', category: 'vehicle', sliceW: 22, sliceH: 40, sliceCount: 15 },
+        'characters/player_sky': { path: 'assets/characters/player_sky_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+        'items/pickup_health': { path: 'assets/items/pickup_health_slices.png', category: 'item', sliceW: 12, sliceH: 10, sliceCount: 7 },
+      },
+    };
+    assetsAny.textures.set('vehicles/police', dummyTex);
+    assetsAny.textures.set('vehicles/police_damaged', dummyTex);
+    assetsAny.textures.set('characters/player_sky', dummyTex);
+    assetsAny.textures.set('items/pickup_health', dummyTex);
+    assetsAny.ready = true;
+
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    const cop = world.spawnVehicle('police', 80, 80, 0);
+    cop.isSmoking = true;
+    world.addPlayer('p1', 'Tester', true);
+    world.pickups.push({ id: 'pk1', kind: 'health', x: 85, y: 85, respawnTimer: 0 });
+
+    renderer.sync(world, 1 / 60, 'p1');
+
+    const vehicleGroup = renderer.group.children.find(
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder
+    ) as THREE.Group;
+    expect(vehicleGroup).toBeDefined();
+    expect(vehicleGroup.userData.usingSpriteStack).toBe(true);
+    expect(vehicleGroup.userData.damageState).toBe('damaged');
+  });
+
+  it('プレイヤーが倒されたときに倒れたグラフィックを表示し影を消し、数秒後(リスポーン時)に元に戻る', () => {
+    const renderer = new SpriteStackRenderer('noon');
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    world.pickups.length = 0;
+    world.npcManager.pedestrians.length = 0;
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.invulnTimer = 0;
+
+    renderer.sync(world, 1 / 60, 'p1');
+    const pedMeshes = renderer.group.children.filter(
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
+    ) as THREE.Group[];
+    const pedShadows = renderer.group.children.filter(
+      (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
+    ) as THREE.Mesh[];
+
+    expect(pedMeshes.length).toBe(1);
+    expect(pedShadows.length).toBe(1);
+    expect(pedMeshes[0].visible).toBe(true);
+    expect(pedMeshes[0].userData.isDowned).toBe(false);
+    expect(pedShadows[0].visible).toBe(true);
+
+    // プレイヤーが倒される
+    world.damagePlayer('p1', 200, null);
+    expect(p1.alive).toBe(false);
+
+    renderer.sync(world, 1 / 60, 'p1');
+    expect(pedMeshes[0].visible).toBe(true);
+    expect(pedMeshes[0].userData.isDowned).toBe(true);
+    expect((pedMeshes[0].userData.bodyGroup as THREE.Group).rotation.z).toBeCloseTo(Math.PI / 2, 5);
+    expect(pedShadows[0].visible).toBe(false);
+
+    // リスポーン時間(3秒)経過後
+    for (let i = 0; i < 190; i++) world.step(1 / 60);
+    expect(p1.alive).toBe(true);
+
+    renderer.sync(world, 1 / 60, 'p1');
+    expect(pedMeshes[0].visible).toBe(true);
+    expect(pedMeshes[0].userData.isDowned).toBe(false);
+    expect((pedMeshes[0].userData.bodyGroup as THREE.Group).rotation.z).toBeCloseTo(0, 5);
+    expect(pedShadows[0].visible).toBe(true);
+  });
+
+  it('NPC歩行者が倒されたときに倒れたグラフィックを表示し影を消し、数秒後に消滅する', () => {
+    const renderer = new SpriteStackRenderer('noon');
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    world.pickups.length = 0;
+    world.npcManager.pedestrians.length = 0;
+    const ped = world.npcManager.spawnPedestrian('civilian', 50, 50);
+
+    renderer.sync(world, 1 / 60);
+    const getPedGroups = () =>
+      renderer.group.children.filter(
+        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
+      ) as THREE.Group[];
+    const getPedShadows = () =>
+      renderer.group.children.filter(
+        (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
+      ) as THREE.Mesh[];
+
+    expect(getPedGroups().length).toBe(1);
+    expect(getPedShadows().length).toBe(1);
+    expect(getPedGroups()[0].visible).toBe(true);
+    expect(getPedGroups()[0].userData.isDowned).toBe(false);
+    expect(getPedShadows()[0].visible).toBe(true);
+
+    // NPCが倒される
+    world.npcManager.damagePedestrian(ped, 100);
+    expect(ped.alive).toBe(false);
+    expect(ped.state).toBe('dead');
+
+    renderer.sync(world, 1 / 60);
+    expect(getPedGroups()[0].visible).toBe(true);
+    expect(getPedGroups()[0].userData.isDowned).toBe(true);
+    expect(getPedShadows()[0].visible).toBe(false);
+
+    // 数秒(3.5秒)経過後に消滅
+    for (let i = 0; i < 220; i++) world.step(1 / 60);
+    expect(world.npcManager.pedestrians.length).toBe(0);
+
+    renderer.sync(world, 1 / 60);
+    expect(getPedGroups().length).toBe(0);
+    expect(getPedShadows().length).toBe(0);
+  });
+
+  it('倒れたグラフィック（SpriteStackMesh およびフォールバック）は地面と重ならず PED レイヤー以上に配置される', () => {
+    const renderer = new SpriteStackRenderer('noon');
+    const dummyTex = new THREE.DataTexture(new Uint8Array(16 * 8 * 16 * 4), 16 * 8, 16);
+    dummyTex.magFilter = THREE.NearestFilter;
+    dummyTex.minFilter = THREE.NearestFilter;
+
+    const assetsAny = renderer.assets as unknown as {
+      ready: boolean;
+      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      textures: Map<string, THREE.Texture>;
+    };
+    assetsAny.meta = {
+      assets: {
+        'characters/player_sky': { path: 'assets/characters/player_sky_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+        'characters/ped_casual': { path: 'assets/characters/ped_casual_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+      },
+    };
+    assetsAny.textures.set('characters/player_sky', dummyTex);
+    assetsAny.textures.set('characters/ped_casual', dummyTex);
+    assetsAny.ready = true;
+
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    world.pickups.length = 0;
+    world.npcManager.pedestrians.length = 0;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.invulnTimer = 0;
+    world.damagePlayer('p1', 200, null);
+
+    const ped = world.npcManager.spawnPedestrian('civilian', 50, 50);
+    world.npcManager.damagePedestrian(ped, 100);
+
+    renderer.sync(world, 1 / 60, 'p1');
+    renderer.group.updateMatrixWorld(true);
+
+    const pedGroups = renderer.group.children.filter(
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
+    ) as THREE.Group[];
+    expect(pedGroups.length).toBe(2);
+
+    for (const g of pedGroups) {
+      const box = new THREE.Box3().setFromObject(g);
+      expect(box.min.y).toBeGreaterThanOrEqual(RENDER_LAYERS.PED.yOffset - 1e-5);
+    }
+  });
+
+  it('ワールドからデスポーン(削除)された車両のメッシュと影が sync 後にシーンから削除される', () => {
+    const renderer = new SpriteStackRenderer('noon');
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    world.pickups.length = 0;
+    world.npcManager.pedestrians.length = 0;
+
+    const npcCar = world.npcManager.spawnNpcVehicle('sedan', 50, 50, 0);
+    renderer.sync(world, 1 / 60);
+
+    const getVehicleGroups = () =>
+      renderer.group.children.filter(
+        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder
+      ) as THREE.Group[];
+    const getShadows = () =>
+      renderer.group.children.filter(
+        (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
+      ) as THREE.Mesh[];
+
+    expect(getVehicleGroups().length).toBe(1);
+    expect(getShadows().length).toBe(1);
+
+    // デスポーン等で world.vehicles から車両を削除
+    world.vehicles.delete(npcCar.id);
+    renderer.sync(world, 1 / 60);
+
+    expect(getVehicleGroups().length).toBe(0);
+    expect(getShadows().length).toBe(0);
+  });
+});

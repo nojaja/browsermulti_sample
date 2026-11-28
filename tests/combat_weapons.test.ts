@@ -1,0 +1,211 @@
+import { describe, it, expect, vi } from 'vitest';
+import { WorldState } from '../src/game/WorldState';
+import { WEAPONS } from '../src/game/constants';
+import { InputAction } from '../src/input/InputManager';
+import { TileType } from '../src/map/MapData';
+
+function makeWorld() {
+  return new WorldState({
+    mode: 'points',
+    mapId: 'shibuya',
+    targetValue: 50000,
+    timeLimitSec: 300,
+    copsEnabled: false,
+    maxWantedLevel: 4,
+  });
+}
+
+describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () => {
+  it('2.1 Silenced S-Uzi は AI 聴覚イベント (gunshot) を発行せず、低輝度フラグを持つ', () => {
+    const world = makeWorld();
+    expect(WEAPONS.silenced_smg).toBeDefined();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.weapons.push({ id: 'silenced_smg', ammo: 30 });
+    p1.activeWeaponIndex = p1.weapons.length - 1;
+
+    const spy = vi.spyOn(world.npcManager, 'notifyDangerEvent');
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+
+    expect(world.recentShots.some((s) => s.weaponId === 'silenced_smg' && s.isSilenced)).toBe(true);
+    expect(spy).not.toHaveBeenCalledWith(expect.any(Number), expect.any(Number), 'gunshot', expect.anything());
+  });
+
+  it('2.1 ElectroGun は前方コーンの複数ターゲットに同時分岐接続し、1.0秒で離すと復帰、2.0秒継続で感電死させる', () => {
+    const world = makeWorld();
+    expect(WEAPONS.electro_gun).toBeDefined();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.weapons.push({ id: 'electro_gun', ammo: 100 });
+    p1.activeWeaponIndex = p1.weapons.length - 1;
+    p1.angle = 0;
+
+    const ped1 = world.npcManager.spawnPedestrian('civilian', p1.x + 5, p1.y - 1.5);
+    const ped2 = world.npcManager.spawnPedestrian('civilian', p1.x + 6, p1.y + 1.5);
+    const car = world.spawnVehicle('sedan', p1.x + 7, p1.y, 0);
+    const initialCarHp = car.hp;
+
+    // 1.0秒間照射 -> 両ターゲットへ電撃アークが接続され、まだ生存していること
+    for (let i = 0; i < 60; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+      world.step(1 / 60);
+    }
+    expect(world.activeLightningArcs.length).toBeGreaterThanOrEqual(2);
+    expect(ped1.alive).toBe(true);
+    expect(ped2.alive).toBe(true);
+    expect(ped1.shockProgress).toBeGreaterThan(0.5);
+    // 車両へのダメージは極めて低い
+    expect(car.hp).toBeGreaterThan(initialCarHp - 10);
+
+    // 照射を止めると感電蓄積がリセットされ生存復帰する
+    for (let i = 0; i < 30; i++) {
+      world.applyInput('p1', { seq: 100 + i, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+    expect(ped1.alive).toBe(true);
+    expect(ped1.shockProgress).toBe(0);
+
+    // 改めて 2.0秒以上継続照射すると感電死・黒焦げ化すること
+    for (let i = 0; i < 130; i++) {
+      world.applyInput('p1', { seq: 200 + i, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+      world.step(1 / 60);
+    }
+    expect(ped1.alive).toBe(false);
+    expect(ped1.isCharred).toBe(true);
+    expect(ped2.alive).toBe(false);
+    expect(ped2.isCharred).toBe(true);
+  });
+
+  it('2.1 手榴弾はホールドと走行慣性で飛距離が伸び、壁反射とバウンド後に時限起爆する', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.weapons.push({ id: 'grenade', ammo: 5 });
+    p1.activeWeaponIndex = p1.weapons.length - 1;
+
+    // 静止＋短押し投擲
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(0.1);
+    world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    world.step(1 / 60);
+    const shortGrenade = world.projectiles[0];
+    expect(shortGrenade).toBeDefined();
+    const shortSpeed = Math.hypot(shortGrenade.vx, shortGrenade.vy);
+    world.projectiles.length = 0;
+
+    // 走行＋長押し投擲
+    p1.fireCooldown = 0;
+    world.applyInput('p1', { seq: 3, moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.FIRE | InputAction.SPRINT });
+    for (let i = 0; i < 40; i++) world.step(1 / 60);
+    world.applyInput('p1', { seq: 4, moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
+    world.step(1 / 60);
+    const longGrenade = world.projectiles[0];
+    expect(longGrenade).toBeDefined();
+    const longSpeed = Math.hypot(longGrenade.vx, longGrenade.vy);
+    expect(longSpeed).toBeGreaterThan(shortSpeed * 1.4);
+
+    // 壁に向かって手榴弾を投げると消滅せず反射し、2.0〜2.5秒後に爆発すること
+    let bx = -1;
+    let by = -1;
+    for (let ty = 1; ty < world.map.height - 1; ty++) {
+      for (let tx = 1; tx < world.map.width - 1; tx++) {
+        const leftTile = world.map.tiles[ty * world.map.width + (tx - 1)];
+        if (
+          world.map.tiles[ty * world.map.width + tx] === TileType.BUILDING &&
+          leftTile !== TileType.BUILDING &&
+          leftTile !== TileType.WATER
+        ) {
+          bx = tx * world.map.tileSize;
+          by = (ty + 0.5) * world.map.tileSize;
+          break;
+        }
+      }
+      if (bx >= 0) break;
+    }
+    world.projectiles.length = 0;
+    p1.alive = true;
+    p1.x = bx - 2.0;
+    p1.y = by;
+    p1.vx = 0;
+    p1.vy = 0;
+    p1.z = 0;
+    p1.vz = 0;
+    p1.fireCooldown = 0;
+    p1.throwChargeSec = 0;
+    p1.activeWeaponIndex = p1.weapons.findIndex((w) => w.id === 'grenade');
+    expect(p1.weapons[p1.activeWeaponIndex].id).toBe('grenade');
+    world.applyInput('p1', { seq: 5, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(0.2);
+    expect(p1.throwChargeSec).toBeGreaterThan(0);
+    world.applyInput('p1', { seq: 6, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    world.step(1 / 60);
+    const bounceGrenade = world.projectiles[0];
+    expect(bounceGrenade).toBeDefined();
+
+    // 0.3秒後に壁で跳ね返って vx < 0 になり、まだ爆発していないこと
+    for (let i = 0; i < 20; i++) world.step(1 / 60);
+    expect(bounceGrenade.vx).toBeLessThan(0);
+    expect(world.recentExplosions.length).toBe(0);
+
+    // 合計 2.5 秒経過で時限起爆
+    let exploded = false;
+    for (let i = 0; i < 150; i++) {
+      world.step(1 / 60);
+      if (world.recentExplosions.length > 0) {
+        exploded = true;
+        break;
+      }
+    }
+    expect(exploded).toBe(true);
+  });
+
+  it('2.1 火炎瓶は着弾と同時に炎上ゾーンを展開し、車両・歩行者を即時着火する', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.weapons.push({ id: 'molotov', ammo: 3 });
+    p1.activeWeaponIndex = p1.weapons.length - 1;
+    p1.angle = 0;
+
+    const tank = world.spawnVehicle('tank', p1.x + 8, p1.y, 0);
+    const ped = world.npcManager.spawnPedestrian('civilian', p1.x + 8, p1.y + 1);
+
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(0.1);
+    world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+
+    for (let i = 0; i < 90; i++) world.step(1 / 60);
+    expect(world.fireZones.length).toBeGreaterThanOrEqual(1);
+    expect(tank.onFire).toBe(true);
+    expect(ped.onFire).toBe(true);
+  });
+
+  it('2.1 消防車の放水銃 (Water Cannon) は炎上中の車両・歩行者・路面火災を消火し歩行者を押し戻す', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const firetruck = world.spawnVehicle('firetruck', p1.x, p1.y, 0);
+    firetruck.driverId = p1.id;
+    p1.vehicleId = firetruck.id;
+
+    const burningCar = world.spawnVehicle('sedan', firetruck.x + 6, firetruck.y, 0);
+    burningCar.hp = 0;
+    burningCar.isBurning = true;
+    burningCar.onFire = true;
+    burningCar.burnGraceTimer = 3.0;
+
+    const burningPed = world.npcManager.spawnPedestrian('civilian', firetruck.x + 5, firetruck.y);
+    burningPed.onFire = true;
+    const pedStartX = burningPed.x;
+
+    world.spawnFireZone(firetruck.x + 5, firetruck.y, 2.0, 5.0, null, false);
+
+    // 放水銃を発射
+    for (let i = 0; i < 15; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+      world.step(1 / 60);
+    }
+
+    expect(burningCar.onFire).toBe(false);
+    expect(burningCar.isBurning).toBe(false);
+    expect(burningPed.onFire).toBe(false);
+    expect(burningPed.x).toBeGreaterThan(pedStartX);
+    expect(world.fireZones.length).toBe(0);
+  });
+});

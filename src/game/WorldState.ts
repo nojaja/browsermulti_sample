@@ -1,0 +1,2435 @@
+import {
+  CRIME_SCORE_WEIGHTS,
+  EXPLOSION_SPECS,
+  ExplosionClass,
+  PLAYER_COLORS,
+  PLAYER_CONFIG,
+  VEHICLES,
+  VehicleCategory,
+  WANTED_LEVELS,
+  WEAPONS,
+  WeaponId,
+} from './constants';
+import { CityMapData, generateCityMap, TileType } from '../map/MapData';
+import type { TireCoatCode } from '../engine/SkidMarkSystem';
+import { InputAction, PlayerInputState } from '../input/InputManager';
+import { CombatantState, KillCause, MatchConfig, MatchRulesEngine } from './rules/GameRules';
+import { AiControlMode, NpcDriverAI } from './npc/NpcTypes';
+import { NpcVehicleManager } from './npc/NpcVehicleManager';
+
+export interface WeaponSlot {
+  id: WeaponId;
+  ammo: number;
+}
+
+export interface PlayerEntity extends CombatantState {
+  colorIndex: number;
+  x: number;
+  y: number;
+  z: number;
+  vz: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  hp: number;
+  armor: number;
+  alive: boolean;
+  respawnTimer: number;
+  invulnTimer: number;
+  invisTimer: number;
+  electroTimer: number;
+  electroCooldown: number;
+  doubleDamageTimer: number;
+  fastReloadTimer: number;
+  stunTimer: number;
+  stunCooldown: number;
+  throwChargeSec: number;
+  pendingExit: boolean;
+  wantedLevel: number;
+  crimeScore: number;
+  wantedCooldownTimer: number;
+  vehicleId: string | null;
+  weapons: WeaponSlot[];
+  activeWeaponIndex: number;
+  fireCooldown: number;
+  lastEnterExitPressed: boolean;
+  lastNextWeaponPressed: boolean;
+  lastPrevWeaponPressed: boolean;
+  lastWeaponSlotMask: number;
+  lastJumpPressed: boolean;
+  lastSpecialPressed: boolean;
+  lastDamageBy: string | null;
+  onFire?: boolean;
+  fireTimer?: number;
+  shockProgress?: number;
+  isShockedThisTick?: boolean;
+  isCharred?: boolean;
+  botTargetId?: string | null;
+  botTargetTimer?: number;
+}
+
+export interface VehicleEntity {
+  id: string;
+  numericId?: number;
+  category: VehicleCategory;
+  x: number;
+  y: number;
+  z: number;
+  vz: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  turretAngle: number;
+  gear: 1 | 2 | 3;
+  hp: number;
+  maxHp: number;
+  driverId: string | null;
+  sirenActive: boolean;
+  braking: boolean;
+  handbraking: boolean;
+  skidding: boolean;
+  tireCoat: TireCoatCode;
+  throttleActive: boolean;
+  isSmoking: boolean;
+  isBurning: boolean;
+  onFire: boolean;
+  burnTimer: number;
+  burnGraceTimer: number;
+  bombTimer: number;
+  chainExplosionTimer: number;
+  doorTimer: number;
+  damageMask: number;
+  hitFlashTimer: number;
+  exploded: boolean;
+  isPoliceNpc: boolean;
+  policeTargetId: string | null;
+  vehicleWeapon: 'machine_gun' | 'oil_slick' | 'mine' | 'car_bomb' | null;
+  vehicleWeaponAmmo: number;
+  vehicleFireCooldown: number;
+  isNpc?: boolean;
+  aiControlMode?: AiControlMode;
+  honking?: boolean;
+  antennaAngle?: number;
+  jammedAccelerator?: boolean;
+  gangId?: string;
+  isRoadblock?: boolean;
+  passengersCount?: number;
+  taxiFareTimer?: number;
+  lastDamageBy?: string | null;
+  aiDriver?: NpcDriverAI;
+}
+
+export interface HazardEntity {
+  id: string;
+  kind: 'oil' | 'mine';
+  ownerId: string;
+  x: number;
+  y: number;
+  armTimer: number;
+  ttl: number;
+}
+
+export interface PickupEntity {
+  id: string;
+  x: number;
+  y: number;
+  kind: 'weapon' | 'armor' | 'health' | 'powerup' | 'vehicle_weapon' | 'bribe';
+  weaponId?: WeaponId;
+  vehicleWeapon?: 'machine_gun' | 'oil_slick' | 'mine';
+  powerupType?: 'invuln' | 'invis' | 'electro' | 'gang' | 'double_damage' | 'fast_reload';
+  respawnTimer: number;
+}
+
+export interface GuardEntity {
+  id: string;
+  ownerId: string;
+  x: number;
+  y: number;
+  hp: number;
+  fireCooldown: number;
+}
+
+export interface ProjectileEntity {
+  id: string;
+  ownerId: string;
+  weaponId: WeaponId;
+  x: number;
+  y: number;
+  z?: number;
+  vx: number;
+  vy: number;
+  vz?: number;
+  ttl: number;
+  damage: number;
+  explosionRadius: number;
+  isThrowable?: boolean;
+  fuseTimer?: number;
+}
+
+export interface ExplosionEvent {
+  eventId: number;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  explosionClass: ExplosionClass;
+  attackerId: string | null;
+}
+
+export interface FireZone {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  ttl: number;
+  maxTtl: number;
+  ownerId: string | null;
+  isWallFire: boolean;
+}
+
+export interface BloodSparkEvent {
+  x: number;
+  y: number;
+  dirX: number;
+  dirY: number;
+  isFatal: boolean;
+  isCharred: boolean;
+}
+
+export interface SparkEvent {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  paintHex?: number;
+  kind?: 'bullet_spark' | 'scrape_spark';
+}
+
+export interface LightningArc {
+  startX: number;
+  startY: number;
+  startZ: number;
+  endX: number;
+  endY: number;
+  endZ: number;
+}
+
+export interface WaterJetEvent {
+  x: number;
+  y: number;
+  angle: number;
+  rangeMeters: number;
+}
+
+export interface CollisionAudioEvent {
+  x: number;
+  y: number;
+  speed: number;
+}
+
+export interface ShotAudioEvent {
+  playerId: string;
+  weaponId: WeaponId;
+  x: number;
+  y: number;
+  isSilenced?: boolean;
+}
+
+export interface PickupAudioEvent {
+  playerId: string;
+  x: number;
+  y: number;
+}
+
+export type ScorePopupCategory =
+  | 'kill_weapon'
+  | 'kill_ram'
+  | 'kill_bomb'
+  | 'vehicle_destroy'
+  | 'vehicle_hit'
+  | 'carjack'
+  | 'minor_hit';
+
+export interface ScorePopupEvent {
+  x: number;
+  y: number;
+  z: number;
+  amount: number;
+  category: ScorePopupCategory;
+}
+
+export interface HudNoticeEvent {
+  playerId: string;
+  kind: 'vehicle' | 'pickup' | 'kill' | 'busted';
+  text: string;
+}
+
+export interface TrainState {
+  active: boolean;
+  x: number;
+  y: number;
+  angle: number;
+  waypointIndex: number;
+  speed?: number;
+  stationPhase?: 'cruise' | 'entry' | 'stop' | 'platform' | 'exit';
+  stationTimer?: number;
+  currentStationId?: string | null;
+}
+
+export type VehicleDamageStage = 0 | 1 | 2 | 3 | 4 | 5;
+
+/**
+ * 仕様 3.1節: 車両ダメージの 5 段階遷移 (Stage 0〜5)
+ */
+export function getVehicleDamageStage(v: VehicleEntity): VehicleDamageStage {
+  if (v.exploded) return 5;
+  if (v.hp <= 0 || v.burnGraceTimer > 0) return 4;
+  if (!Number.isFinite(v.maxHp) || v.maxHp <= 0) return 0;
+  const ratio = v.hp / v.maxHp;
+  if (ratio <= 0.2) return 3;
+  if (ratio <= 0.45) return 2;
+  if (ratio <= 0.75) return 1;
+  return 0;
+}
+
+/**
+ * ゲーム全体の権威状態（プレイヤー、車両、銃弾、アイテム、警察、Bot AI）
+ */
+export class WorldState {
+  readonly map: CityMapData;
+  readonly rules: MatchRulesEngine;
+  readonly players = new Map<string, PlayerEntity>();
+  readonly vehicles = new Map<string, VehicleEntity>();
+  readonly pickups: PickupEntity[] = [];
+  readonly projectiles: ProjectileEntity[] = [];
+  readonly hazards: HazardEntity[] = [];
+  readonly fireZones: FireZone[] = [];
+  readonly guards: GuardEntity[] = [];
+  readonly recentExplosions: ExplosionEvent[] = [];
+  readonly recentSparks: SparkEvent[] = [];
+  readonly recentBloodSparks: BloodSparkEvent[] = [];
+  readonly recentCollisions: CollisionAudioEvent[] = [];
+  readonly recentShots: ShotAudioEvent[] = [];
+  readonly recentPickups: PickupAudioEvent[] = [];
+  readonly recentScorePopups: ScorePopupEvent[] = [];
+  readonly recentHudNotices: HudNoticeEvent[] = [];
+  readonly recentWantedIncreases: string[] = [];
+  readonly activeLightningArcs: LightningArc[] = [];
+  readonly recentWaterJets: WaterJetEvent[] = [];
+  readonly train: TrainState = { active: false, x: 0, y: 0, angle: 0, waypointIndex: 0 };
+  readonly npcManager: NpcVehicleManager;
+
+  elapsedSec = 0;
+  private latestInputs = new Map<string, PlayerInputState>();
+  private nextEntitySeq = 1;
+
+  constructor(config: MatchConfig) {
+    this.map = generateCityMap(config.mapId);
+    this.rules = new MatchRulesEngine(config, []);
+    this.npcManager = new NpcVehicleManager(this);
+
+    const catPool: VehicleCategory[] = ['compact', 'sedan', 'sports', 'truck', 'police', 'ambulance', 'firetruck'];
+    this.map.vehicleSpawns.slice(0, 28).forEach((sp, i) => {
+      const cat = catPool[i % catPool.length];
+      this.spawnVehicle(cat, sp.x, sp.y, sp.angle);
+    });
+
+    for (const ps of this.map.pickupSpawns) {
+      this.pickups.push({
+        id: ps.id,
+        x: ps.x,
+        y: ps.y,
+        kind: ps.kind,
+        weaponId: ps.weaponId,
+        vehicleWeapon: ps.vehicleWeapon,
+        powerupType: ps.powerupType,
+        respawnTimer: 0,
+      });
+    }
+
+    if (this.map.trainLoopWaypoints.length >= 2) {
+      this.train.active = true;
+      this.train.x = this.map.trainLoopWaypoints[0].x;
+      this.train.y = this.map.trainLoopWaypoints[0].y;
+      this.train.waypointIndex = 1;
+    }
+  }
+
+  addPlayer(id: string, name: string, isBot: boolean, colorIndex?: number): PlayerEntity {
+    const idx = this.players.size;
+    const sp = this.map.spawnPoints[idx % this.map.spawnPoints.length];
+    const paletteSize = PLAYER_COLORS.length;
+    const usedColors = new Set(Array.from(this.players.values(), (pl) => pl.colorIndex % paletteSize));
+    let resolvedColor = (((colorIndex ?? idx) % paletteSize) + paletteSize) % paletteSize;
+    if (usedColors.has(resolvedColor) && usedColors.size < paletteSize) {
+      for (let c = 0; c < paletteSize; c++) {
+        if (!usedColors.has(c)) {
+          resolvedColor = c;
+          break;
+        }
+      }
+    }
+    const p: PlayerEntity = {
+      id,
+      name,
+      isBot,
+      colorIndex: resolvedColor,
+      score: 0,
+      kills: 0,
+      deaths: 0,
+      tagTimeSec: 0,
+      isTagTarget: this.rules.config.mode === 'tag' && idx === 0,
+      x: sp.x,
+      y: sp.y,
+      z: 0,
+      vz: 0,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      hp: PLAYER_CONFIG.maxHp,
+      armor: 0,
+      alive: true,
+      respawnTimer: 0,
+      invulnTimer: PLAYER_CONFIG.respawnInvulnSec,
+      invisTimer: 0,
+      electroTimer: 0,
+      electroCooldown: 0,
+      doubleDamageTimer: 0,
+      fastReloadTimer: 0,
+      stunTimer: 0,
+      stunCooldown: 0,
+      throwChargeSec: 0,
+      pendingExit: false,
+      wantedLevel: 0,
+      crimeScore: 0,
+      wantedCooldownTimer: 0,
+      vehicleId: null,
+      weapons: [{ id: 'fist', ammo: Infinity }],
+      activeWeaponIndex: 0,
+      fireCooldown: 0,
+      lastEnterExitPressed: false,
+      lastNextWeaponPressed: false,
+      lastPrevWeaponPressed: false,
+      lastWeaponSlotMask: 0,
+      lastJumpPressed: false,
+      lastSpecialPressed: false,
+      lastDamageBy: null,
+    };
+    this.players.set(id, p);
+    this.rules.combatants.push(p);
+    return p;
+  }
+
+  spawnVehicle(category: VehicleCategory, x: number, y: number, angle: number, isPoliceNpc = false): VehicleEntity {
+    const spec = VEHICLES[category];
+    const seq = this.nextEntitySeq++;
+    const id = `veh_${seq}`;
+    const v: VehicleEntity = {
+      id,
+      numericId: 1000 + seq,
+      category,
+      x,
+      y,
+      z: 0,
+      vz: 0,
+      vx: 0,
+      vy: 0,
+      angle,
+      turretAngle: angle,
+      gear: 1,
+      hp: spec.maxHp,
+      maxHp: spec.maxHp,
+      driverId: null,
+      sirenActive: false,
+      braking: false,
+      handbraking: false,
+      skidding: false,
+      tireCoat: 0,
+      throttleActive: false,
+      isSmoking: false,
+      isBurning: false,
+      onFire: false,
+      burnTimer: 0,
+      burnGraceTimer: 0,
+      bombTimer: 0,
+      chainExplosionTimer: 0,
+      doorTimer: 0,
+      damageMask: 0,
+      hitFlashTimer: 0,
+      exploded: false,
+      isPoliceNpc,
+      policeTargetId: null,
+      vehicleWeapon: null,
+      vehicleWeaponAmmo: 0,
+      vehicleFireCooldown: 0,
+    };
+    this.vehicles.set(id, v);
+    return v;
+  }
+
+  applyInput(playerId: string, input: PlayerInputState): void {
+    this.latestInputs.set(playerId, input);
+  }
+
+  step(dt: number): void {
+    if (this.rules.isFinished()) return;
+    this.elapsedSec += dt;
+    this.recentExplosions.length = 0;
+    this.recentSparks.length = 0;
+    this.recentBloodSparks.length = 0;
+    this.recentCollisions.length = 0;
+    this.recentShots.length = 0;
+    this.recentPickups.length = 0;
+    this.recentScorePopups.length = 0;
+    this.recentHudNotices.length = 0;
+    this.recentWantedIncreases.length = 0;
+    this.activeLightningArcs.length = 0;
+    this.recentWaterJets.length = 0;
+
+    for (const p of this.players.values()) {
+      p.isShockedThisTick = false;
+    }
+    for (const ped of this.npcManager.pedestrians) {
+      ped.isShockedThisTick = false;
+    }
+
+    for (const p of this.players.values()) {
+      if (p.isBot && p.alive) {
+        this.latestInputs.set(p.id, this.computeBotInput(p, dt));
+      }
+    }
+
+    for (const p of this.players.values()) {
+      this.updatePlayer(p, dt);
+    }
+
+    for (const v of this.vehicles.values()) {
+      this.updateVehicle(v, dt);
+    }
+
+    this.resolveVehicleCollisions();
+    this.npcManager.step(dt);
+    this.updatePoliceAI(dt);
+    this.updateGuards(dt);
+    this.updateHazards(dt);
+    this.updateFireZones(dt);
+    this.updateProjectiles(dt);
+    this.updatePickups(dt);
+    this.updateTrain(dt);
+
+    // 感電継続が途切れた歩行者・プレイヤーの感電蓄積をリセット
+    for (const p of this.players.values()) {
+      if (!p.isShockedThisTick && p.shockProgress) {
+        p.shockProgress = 0;
+      }
+    }
+    for (const ped of this.npcManager.pedestrians) {
+      if (!ped.isShockedThisTick && ped.shockProgress) {
+        ped.shockProgress = 0;
+      }
+    }
+
+    this.updateBurningEntities(dt);
+
+    this.rules.tick(dt);
+  }
+
+  private updatePlayer(p: PlayerEntity, dt: number): void {
+    if (!p.alive) {
+      p.respawnTimer -= dt;
+      if (p.respawnTimer <= 0) {
+        this.respawnPlayer(p);
+      }
+      return;
+    }
+
+    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    if (p.invisTimer > 0) p.invisTimer = Math.max(0, p.invisTimer - dt);
+    if (p.electroTimer > 0) p.electroTimer = Math.max(0, p.electroTimer - dt);
+    if (p.electroCooldown > 0) p.electroCooldown = Math.max(0, p.electroCooldown - dt);
+    if (p.doubleDamageTimer > 0) p.doubleDamageTimer = Math.max(0, p.doubleDamageTimer - dt);
+    if (p.fastReloadTimer > 0) p.fastReloadTimer = Math.max(0, p.fastReloadTimer - dt);
+    if (p.stunCooldown > 0) p.stunCooldown = Math.max(0, p.stunCooldown - dt);
+    if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
+
+    // ElectroFingers 接触判定
+    if (p.electroTimer > 0 && p.electroCooldown <= 0 && p.vehicleId === null) {
+      for (const other of this.players.values()) {
+        if (other.id === p.id || !other.alive || other.vehicleId !== null) continue;
+        if (Math.hypot(other.x - p.x, other.y - p.y) <= 1.2) {
+          this.damagePlayer(other.id, 50, p.id, KillCause.WEAPON);
+          other.stunTimer = 1.5;
+          p.electroCooldown = 1.0;
+          break;
+        }
+      }
+    }
+
+    if (p.stunTimer > 0) {
+      p.stunTimer = Math.max(0, p.stunTimer - dt);
+      p.vx = 0;
+      p.vy = 0;
+      if (p.stunTimer === 0) {
+        // スタン復帰直後の連続スタン（永久フリーズ）を防ぐ耐性時間
+        p.stunCooldown = 1.5;
+      }
+      return;
+    }
+
+    if (p.wantedLevel === 1) {
+      const spec = WANTED_LEVELS[0];
+      const isSpotted = this.npcManager.policeSpottingPlayer.get(p.id) ?? false;
+      if (isSpotted) {
+        p.wantedCooldownTimer = 0;
+      } else if (spec.cooldownSec > 0) {
+        p.wantedCooldownTimer += dt;
+        if (p.wantedCooldownTimer >= spec.cooldownSec) {
+          this.clearWantedLevel(p.id);
+        }
+      }
+    }
+
+    const input = this.latestInputs.get(p.id);
+    if (!input) return;
+
+    // 武器双方向切替 (X / Z) および歩行時 1/2/3 ダイレクト切替
+    const nextPressed = (input.actions & InputAction.NEXT_WEAPON) !== 0;
+    const prevPressed = (input.actions & InputAction.PREV_WEAPON) !== 0;
+    if (nextPressed && !p.lastNextWeaponPressed && p.weapons.length > 1) {
+      p.activeWeaponIndex = (p.activeWeaponIndex + 1) % p.weapons.length;
+      p.throwChargeSec = 0;
+    }
+    if (prevPressed && !p.lastPrevWeaponPressed && p.weapons.length > 1) {
+      p.activeWeaponIndex = (p.activeWeaponIndex - 1 + p.weapons.length) % p.weapons.length;
+      p.throwChargeSec = 0;
+    }
+    p.lastNextWeaponPressed = nextPressed;
+    p.lastPrevWeaponPressed = prevPressed;
+
+    const slotMask =
+      input.actions & (InputAction.WEAPON_1 | InputAction.WEAPON_2 | InputAction.WEAPON_3);
+    if (!p.vehicleId) {
+      const rising = slotMask & ~p.lastWeaponSlotMask;
+      const targetIndex =
+        (rising & InputAction.WEAPON_1) !== 0
+          ? 0
+          : (rising & InputAction.WEAPON_2) !== 0
+            ? 1
+            : (rising & InputAction.WEAPON_3) !== 0
+              ? 2
+              : -1;
+      if (targetIndex >= 0 && targetIndex < p.weapons.length) {
+        p.activeWeaponIndex = targetIndex;
+        p.throwChargeSec = 0;
+      }
+    }
+    p.lastWeaponSlotMask = slotMask;
+
+    // 車両乗降エッジ判定
+    const enterPressed = (input.actions & InputAction.ENTER_EXIT) !== 0;
+    if (enterPressed && !p.lastEnterExitPressed) {
+      if (p.vehicleId) {
+        const v = this.vehicles.get(p.vehicleId);
+        if (v && Math.hypot(v.vx, v.vy) > 4.0) {
+          // Bail Out 非対応: 減速後に降車する予約
+          p.pendingExit = true;
+        } else {
+          this.exitVehicle(p);
+        }
+      } else {
+        this.tryEnterNearestVehicle(p);
+      }
+    }
+    p.lastEnterExitPressed = enterPressed;
+
+    if (p.vehicleId) {
+      const v = this.vehicles.get(p.vehicleId);
+      if (!v || v.exploded) {
+        p.vehicleId = null;
+        p.pendingExit = false;
+      } else {
+        if (p.pendingExit) {
+          // 減速処理
+          v.vx *= Math.max(0, 1 - 5.5 * dt);
+          v.vy *= Math.max(0, 1 - 5.5 * dt);
+          if (Math.hypot(v.vx, v.vy) <= 4.0) {
+            this.exitVehicle(p);
+            return;
+          }
+        } else {
+          this.driveVehicle(p, v, input, dt);
+        }
+
+        p.x = v.x;
+        p.y = v.y;
+        p.angle = v.angle;
+
+        if (v.category === 'ambulance' && p.hp < PLAYER_CONFIG.maxHp) {
+          p.hp = Math.min(PLAYER_CONFIG.maxHp, p.hp + 5 * dt);
+        }
+        // 緊急車両（パトカー・救急車・消防車・SWAT）は塗装・修理ショップ利用不可
+        const isEmergency = ['police', 'ambulance', 'firetruck', 'swat'].includes(v.category);
+        if (!isEmergency) {
+          for (const shop of this.map.paintShops) {
+            if (Math.hypot(v.x - shop.x, v.y - shop.y) < 4.5 && (p.wantedLevel > 0 || v.hp < v.maxHp)) {
+              if (p.score >= 1000) {
+                p.score -= 1000;
+                v.hp = v.maxHp;
+                v.burnTimer = 0;
+                v.isSmoking = false;
+                v.isBurning = false;
+                this.clearWantedLevel(p.id);
+              }
+            }
+          }
+        }
+        return;
+      }
+    }
+
+    // カメラパン中はキャラクターの移動を止める
+    const isCameraPan = (input.actions & InputAction.CAMERA_PAN) !== 0;
+
+    // 徒歩移動（タンク操作 vs ダイレクト操作）
+    if (!isCameraPan && p.z === 0) {
+      const isTank = (input.actions & InputAction.TANK_MODE) !== 0;
+      const baseSpeed =
+        (input.actions & InputAction.SPRINT) !== 0 ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed;
+
+      if (isTank) {
+        p.angle += input.moveX * 4.2 * dt;
+        const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
+        const speed = forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65;
+        p.vx = Math.cos(p.angle) * forwardInput * speed;
+        p.vy = Math.sin(p.angle) * forwardInput * speed;
+      } else {
+        p.vx = input.moveX * baseSpeed;
+        p.vy = input.moveY * baseSpeed;
+        p.angle = input.aimAngle;
+      }
+    } else if (isCameraPan && p.z === 0) {
+      p.vx = 0;
+      p.vy = 0;
+    }
+
+    // ジャンプ開始判定 (Space)
+    const jumpPressed = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
+    if (jumpPressed && !p.lastJumpPressed && p.z === 0) {
+      p.vz = 6.5;
+    }
+    p.lastJumpPressed = jumpPressed;
+
+    // Z軸放物線運動
+    if (p.z > 0 || p.vz !== 0) {
+      p.z += p.vz * dt;
+      p.vz -= 18.0 * dt;
+      if (p.z <= 0) {
+        p.z = 0;
+        p.vz = 0;
+      }
+    }
+
+    const nextX = p.x + p.vx * dt;
+    const nextY = p.y + p.vy * dt;
+    if (!this.isPointBlocked(nextX, p.y, 0.45)) p.x = nextX;
+    if (!this.isPointBlocked(p.x, nextY, 0.45)) p.y = nextY;
+
+    if (p.z === 0 && this.getTileAtWorld(p.x, p.y) === TileType.WATER) {
+      this.killPlayer(p, null, KillCause.SUICIDE_OR_COP);
+      return;
+    }
+
+    // 攻撃 / 投擲チャージ処理
+    const slot = p.weapons[p.activeWeaponIndex] ?? p.weapons[0];
+    const spec = WEAPONS[slot.id];
+    const firePressed = (input.actions & InputAction.FIRE) !== 0;
+
+    if (spec.isThrowable) {
+      if (firePressed && p.fireCooldown <= 0 && slot.ammo > 0) {
+        p.throwChargeSec = Math.min(1.5, p.throwChargeSec + dt);
+      } else if (!firePressed && p.throwChargeSec > 0) {
+        this.fireWeapon(p, p.throwChargeSec);
+        p.throwChargeSec = 0;
+      }
+    } else if (firePressed && p.fireCooldown <= 0) {
+      this.fireWeapon(p, 0);
+    }
+  }
+
+  private tryEnterNearestVehicle(p: PlayerEntity): void {
+    let best: VehicleEntity | null = null;
+    let bestDist = 3.5;
+    for (const v of this.vehicles.values()) {
+      if (v.exploded || v.category === 'train') continue;
+      // 警察・軍隊NPC運転中の法執行車両は強奪不可（プレイヤー運転中の車両は乗換・奪取可能）
+      const isNpcDriver = v.driverId !== null && !this.players.has(v.driverId);
+      if ((v.isPoliceNpc || (VEHICLES[v.category].isLawEnforcement && isNpcDriver)) && v.driverId !== null) {
+        continue;
+      }
+      const d = Math.hypot(v.x - p.x, v.y - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = v;
+      }
+    }
+    if (best) {
+      if (best.isNpc && best.driverId !== null) {
+        this.npcManager.handleCarjack(best, p.id);
+      } else if (best.driverId !== null && best.driverId !== p.id) {
+        const prevDriver = this.players.get(best.driverId);
+        if (prevDriver) {
+          this.exitVehicle(prevDriver);
+        }
+      }
+      best.driverId = p.id;
+      best.doorTimer = 0.4;
+      p.vehicleId = best.id;
+      p.pendingExit = false;
+      p.x = best.x;
+      p.y = best.y;
+      this.rules.addActionPoints(p.id, 50);
+      this.recentScorePopups.push({ x: best.x, y: best.y, z: best.z + 0.8, amount: 50, category: 'carjack' });
+      this.recentHudNotices.push({
+        playerId: p.id,
+        kind: 'vehicle',
+        text: VEHICLES[best.category].name.toUpperCase(),
+      });
+    }
+  }
+
+  private exitVehicle(p: PlayerEntity): void {
+    const v = p.vehicleId ? this.vehicles.get(p.vehicleId) : null;
+    if (v) {
+      v.driverId = null;
+      v.doorTimer = 0.4;
+      const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
+      const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
+      if (!this.isPointBlocked(sideX, sideY, 0.45)) {
+        p.x = sideX;
+        p.y = sideY;
+      } else {
+        // 運転席側が塞がれていれば反対側ドアへ回り込む
+        const altX = v.x + Math.cos(v.angle - Math.PI / 2) * 2.0;
+        const altY = v.y + Math.sin(v.angle - Math.PI / 2) * 2.0;
+        if (!this.isPointBlocked(altX, altY, 0.45)) {
+          p.x = altX;
+          p.y = altY;
+        }
+      }
+      // カークラッシャー判定
+      for (const cr of this.map.crushers) {
+        if (Math.hypot(v.x - cr.x, v.y - cr.y) < 4.5 && !v.exploded) {
+          v.exploded = true;
+          v.hp = 0;
+          const reward = Math.round(v.maxHp * 10);
+          this.rules.addActionPoints(p.id, reward);
+          break;
+        }
+      }
+    }
+    p.vehicleId = null;
+    p.pendingExit = false;
+  }
+
+  private driveVehicle(p: PlayerEntity, v: VehicleEntity, input: PlayerInputState, dt: number): void {
+    if ((input.actions & InputAction.CAMERA_PAN) !== 0) return;
+    // 滞空時はアクセル・ブレーキ・ステアリング操作無効 (vehicle_physics_spec 3.4節)
+    if (v.z > 0.1) {
+      v.throttleActive = false;
+      v.braking = false;
+      return;
+    }
+
+    const spec = VEHICLES[v.category];
+    const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
+
+    if (specialHeld && spec.specialAction === 'water_cannon') {
+      v.turretAngle += input.moveX * 2.5 * dt;
+    }
+
+    const throttle = -input.moveY;
+    const steer = specialHeld && spec.specialAction === 'water_cannon' ? 0 : input.moveX;
+    const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
+
+    const fwdX = Math.cos(v.angle);
+    const fwdY = Math.sin(v.angle);
+    const forwardSpeed = v.vx * fwdX + v.vy * fwdY;
+
+    const stage = getVehicleDamageStage(v);
+    const speedMult = stage >= 3 ? 0.78 : stage === 2 ? 0.9 : 1.0;
+    const maxSpd = spec.maxSpeed * speedMult;
+    const curSpd = Math.hypot(v.vx, v.vy);
+    const ratio = curSpd / Math.max(1, maxSpd);
+    v.gear = ratio < 0.35 ? 1 : ratio < 0.7 ? 2 : 3;
+    const gearMult = v.gear === 1 ? 1.35 : v.gear === 2 ? 1.0 : 0.82;
+
+    v.throttleActive = throttle > 0.05;
+    v.handbraking = handbrake;
+    v.braking = (forwardSpeed > 0.5 && throttle < -0.05) || handbrake;
+
+    if (!handbrake && Math.abs(throttle) > 0.05) {
+      const accelPower =
+        throttle < 0 && forwardSpeed > 0.5
+          ? spec.accel * (0.45 + spec.brakeFriction * 0.25)
+          : spec.accel * gearMult;
+      v.vx += fwdX * throttle * accelPower * dt;
+      v.vy += fwdY * throttle * accelPower * dt;
+    } else if (handbrake) {
+      // ハンドブレーキ時は軽微な縦減速のみ与え、横滑りを維持する
+      v.vx *= Math.max(0, 1 - 1.1 * dt);
+      v.vy *= Math.max(0, 1 - 1.1 * dt);
+    }
+
+    const speedFactor = Math.min(1, Math.hypot(v.vx, v.vy) / 6);
+    const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
+    const turnMult = handbrake ? 1.0 + spec.handbrakeSlide * 0.8 : 1.0;
+    v.angle += steer * spec.turnRate * turnMult * speedFactor * dirSign * dt;
+
+    const clampedSpd = Math.hypot(v.vx, v.vy);
+    if (clampedSpd > maxSpd) {
+      v.vx = (v.vx / clampedSpd) * maxSpd;
+      v.vy = (v.vy / clampedSpd) * maxSpd;
+    }
+
+    if (specialHeld && !p.lastSpecialPressed && (spec.specialAction === 'siren' || spec.specialAction === 'siren_heal')) {
+      v.sirenActive = !v.sirenActive;
+    }
+    p.lastSpecialPressed = specialHeld;
+
+    if ((input.actions & InputAction.FIRE) !== 0 && spec.specialAction === 'water_cannon') {
+      this.fireWaterCannon(v, dt);
+    }
+
+    if (v.vehicleFireCooldown > 0) {
+      v.vehicleFireCooldown = Math.max(0, v.vehicleFireCooldown - dt);
+    }
+    if ((input.actions & InputAction.FIRE) !== 0 && v.vehicleWeapon && v.vehicleWeaponAmmo > 0 && v.vehicleFireCooldown <= 0) {
+      v.vehicleWeaponAmmo -= 1;
+      if (v.vehicleWeapon === 'car_bomb') {
+        v.bombTimer = 5.0;
+        v.vehicleFireCooldown = 1.0;
+      } else if (v.vehicleWeapon === 'machine_gun') {
+        v.vehicleFireCooldown = 0.1;
+        this.projectiles.push({
+          id: `prj_${this.nextEntitySeq++}`,
+          ownerId: p.id,
+          weaponId: 'smg',
+          x: v.x + Math.cos(v.angle) * 2.4,
+          y: v.y + Math.sin(v.angle) * 2.4,
+          vx: Math.cos(v.angle) * 48,
+          vy: Math.sin(v.angle) * 48,
+          ttl: 0.6,
+          damage: 18,
+          explosionRadius: 0,
+        });
+      } else if (v.vehicleWeapon === 'oil_slick') {
+        v.vehicleFireCooldown = 0.5;
+        this.hazards.push({
+          id: `haz_${this.nextEntitySeq++}`,
+          kind: 'oil',
+          ownerId: p.id,
+          x: v.x - Math.cos(v.angle) * 2.6,
+          y: v.y - Math.sin(v.angle) * 2.6,
+          armTimer: 0.3,
+          ttl: 20,
+        });
+      } else if (v.vehicleWeapon === 'mine') {
+        v.vehicleFireCooldown = 0.6;
+        this.hazards.push({
+          id: `haz_${this.nextEntitySeq++}`,
+          kind: 'mine',
+          ownerId: p.id,
+          x: v.x - Math.cos(v.angle) * 2.6,
+          y: v.y - Math.sin(v.angle) * 2.6,
+          armTimer: 1.0,
+          ttl: 40,
+        });
+      }
+      if (v.vehicleWeaponAmmo <= 0) {
+        v.vehicleWeapon = null;
+      }
+    }
+
+    if (spec.specialAction === 'water_cannon' && (input.actions & InputAction.FIRE) !== 0) {
+      for (const other of this.players.values()) {
+        if (other.id === p.id || !other.alive || other.vehicleId) continue;
+        const dx = other.x - v.x;
+        const dy = other.y - v.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 10 && dist > 0.1) {
+          other.x += (dx / dist) * 12 * dt;
+          other.y += (dy / dist) * 12 * dt;
+        }
+      }
+    }
+  }
+
+  private updateVehicle(v: VehicleEntity, dt: number): void {
+    if (v.exploded) return;
+    const spec = VEHICLES[v.category];
+
+    // ドア開閉・被弾フラッシュタイマー減算
+    if (v.doorTimer > 0) {
+      v.doorTimer = Math.max(0, v.doorTimer - dt);
+    }
+    if (v.hitFlashTimer > 0) {
+      v.hitFlashTimer = Math.max(0, v.hitFlashTimer - dt);
+    }
+
+    // 滞空重力落下
+    if (v.z > 0 || v.vz !== 0) {
+      v.z += v.vz * dt;
+      v.vz -= 18.0 * dt;
+      if (v.z <= 0) {
+        v.z = 0;
+        v.vz = 0;
+      }
+    }
+
+    // 連鎖爆破カウントダウン（120〜350ms の時間差）
+    if (v.chainExplosionTimer > 0) {
+      v.chainExplosionTimer -= dt;
+      if (v.chainExplosionTimer <= 0) {
+        v.chainExplosionTimer = 0;
+        this.explodeVehicle(v);
+        return;
+      }
+    }
+
+    // 時限爆弾カウントダウン
+    if (v.bombTimer > 0) {
+      v.bombTimer -= dt;
+      if (v.bombTimer <= 0) {
+        this.explodeVehicle(v, 'EXPLODE_LARGE');
+        return;
+      }
+    }
+
+    const fwdX = Math.cos(v.angle);
+    const fwdY = Math.sin(v.angle);
+    const rightX = -fwdY;
+    const rightY = fwdX;
+    const fwdVel = v.vx * fwdX + v.vy * fwdY;
+    const latVel = v.vx * rightX + v.vy * rightY;
+    const grip = v.handbraking
+      ? Math.max(0.45, (1.0 - spec.handbrakeSlide) * 2.2)
+      : Math.max(1.8, spec.rearEndStability * 2.0);
+    const dampedLat = latVel * Math.max(0, 1 - grip * dt);
+    const dampedFwd = fwdVel * Math.max(0, 1 - (v.driverId ? 0.55 : 2.5) * dt);
+
+    v.vx = fwdX * dampedFwd + rightX * dampedLat;
+    v.vy = fwdY * dampedFwd + rightY * dampedLat;
+    const curSpeed = Math.hypot(v.vx, v.vy);
+    const wheelSpin = v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
+    v.skidding =
+      v.z <= 0.1 &&
+      (Math.abs(latVel) > spec.skidThreshold * 4.5 ||
+        (v.handbraking && curSpeed > 4.0) ||
+        (v.braking && curSpeed > 6.0) ||
+        wheelSpin);
+    if (!v.driverId) {
+      v.handbraking = false;
+      v.braking = false;
+    }
+
+    const nextX = v.x + v.vx * dt;
+    const nextY = v.y + v.vy * dt;
+
+    if (!this.isPointBlocked(nextX, v.y, 1.1)) {
+      v.x = nextX;
+    } else {
+      const impact = Math.abs(v.vx);
+      if (impact > 3.0) {
+        const hitX = v.x + Math.sign(v.vx) * 1.1;
+        this.recentSparks.push({
+          x: hitX,
+          y: v.y,
+          vx: -v.vx * 0.35,
+          vy: v.vy * 0.5,
+          paintHex: spec.colorHex,
+          kind: 'scrape_spark',
+        });
+        this.applyVehicleQuadrantDamage(v, hitX, v.y);
+      }
+      if (impact > 12) v.hp -= impact * 0.8 * spec.antiStrength;
+      v.vx *= -0.3;
+    }
+    if (!this.isPointBlocked(v.x, nextY, 1.1)) {
+      v.y = nextY;
+    } else {
+      const impact = Math.abs(v.vy);
+      if (impact > 3.0) {
+        const hitY = v.y + Math.sign(v.vy) * 1.1;
+        this.recentSparks.push({
+          x: v.x,
+          y: hitY,
+          vx: v.vx * 0.5,
+          vy: -v.vy * 0.35,
+          paintHex: spec.colorHex,
+          kind: 'scrape_spark',
+        });
+        this.applyVehicleQuadrantDamage(v, v.x, hitY);
+      }
+      if (impact > 12) v.hp -= impact * 0.8 * spec.antiStrength;
+      v.vy *= -0.3;
+    }
+
+    const tile = this.getTileAtWorld(v.x, v.y);
+    if (tile === TileType.PARK) {
+      v.tireCoat = 1;
+    } else if (tile === TileType.WATER) {
+      v.tireCoat = 3;
+    } else if (v.tireCoat !== 2) {
+      v.tireCoat = 0;
+    }
+
+    const speed = Math.hypot(v.vx, v.vy);
+    let rammed = false;
+    if (speed > 8.0 && v.driverId) {
+      for (const target of this.players.values()) {
+        if (!target.alive || target.vehicleId || target.id === v.driverId) continue;
+        if (target.z > 0.3) continue;
+        if (Math.hypot(target.x - v.x, target.y - v.y) < 1.8) {
+          this.damagePlayer(target.id, 100, v.driverId, KillCause.VEHICLE_RAM);
+          v.tireCoat = 2;
+          rammed = true;
+        }
+      }
+    }
+    if (!rammed && v.tireCoat === 2 && speed > 0.5) {
+      // 血痕は付着トリガー後、通常路面では SkidMarkSystem 側で距離減衰するため次ステップでクリア
+      v.tireCoat = 0;
+    }
+
+    v.isSmoking = v.hp <= v.maxHp * 0.45;
+    v.isBurning = v.hp <= v.maxHp * 0.2 || v.onFire;
+
+    if (v.hp > 0 && v.isBurning) {
+      v.hp -= 5 * dt;
+    }
+    if (v.hp <= 0 && !v.exploded && v.chainExplosionTimer <= 0 && v.bombTimer <= 0) {
+      // 仕様 3.1節 Stage 4: 炎上臨界 (2.5〜4.0秒の爆破猶予フェーズ)
+      if (v.burnGraceTimer <= 0) {
+        v.burnGraceTimer = 3.0;
+        v.onFire = true;
+        v.isBurning = true;
+      } else {
+        v.burnGraceTimer -= dt;
+        if (v.burnGraceTimer <= 0) {
+          this.explodeVehicle(v);
+        }
+      }
+    }
+  }
+
+  private applyVehicleQuadrantDamage(v: VehicleEntity, hitX: number, hitY: number): void {
+    const dx = hitX - v.x;
+    const dy = hitY - v.y;
+    const cos = Math.cos(v.angle);
+    const sin = Math.sin(v.angle);
+    const localFwd = dx * cos + dy * sin;
+    const localRight = -dx * sin + dy * cos;
+    let bit = 0;
+    if (localFwd >= 0) {
+      bit = localRight < 0 ? 1 : 2; // bit0: 前左, bit1: 前右
+    } else {
+      bit = localRight < 0 ? 4 : 8; // bit2: 後左, bit3: 後右
+    }
+    v.damageMask |= bit;
+    v.hitFlashTimer = 0.05;
+  }
+
+  private resolveVehicleCollisions(): void {
+    const list = Array.from(this.vehicles.values()).filter((v) => !v.exploded);
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = 2.8;
+        if (dist > 0.001 && dist < minDist) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const relVx = a.vx - b.vx;
+          const relVy = a.vy - b.vy;
+          const relSpeed = Math.abs(relVx * nx + relVy * ny);
+
+          const specA = VEHICLES[a.category];
+          const specB = VEHICLES[b.category];
+          const totalMass = specA.massRatio + specB.massRatio;
+          const ratioA = specB.massRatio / totalMass;
+          const ratioB = specA.massRatio / totalMass;
+
+          const overlap = (minDist - dist) * 0.5;
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+          b.x += nx * overlap;
+          b.y += ny * overlap;
+
+          if (relSpeed > 3) {
+            if (a.isNpc) a.aiControlMode = 'physics';
+            if (b.isNpc) b.aiControlMode = 'physics';
+            const impulse = relSpeed * 0.85;
+            a.vx -= nx * impulse * ratioA;
+            a.vy -= ny * impulse * ratioA;
+            b.vx += nx * impulse * ratioB;
+            b.vy += ny * impulse * ratioB;
+
+            a.hp -= relSpeed * 0.9 * ratioA * specA.antiStrength;
+            b.hp -= relSpeed * 0.9 * ratioB * specB.antiStrength;
+            this.recentCollisions.push({ x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, speed: relSpeed });
+          }
+        }
+      }
+    }
+  }
+
+  explodeVehicle(
+    v: VehicleEntity,
+    explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
+    attackerId: string | null = null
+  ): void {
+    if (v.exploded) return;
+    v.exploded = true;
+    v.chainExplosionTimer = 0;
+    v.hp = 0;
+    const culpritId = attackerId ?? v.lastDamageBy ?? null;
+    const driverId = v.driverId;
+    if (driverId) {
+      const driver = this.players.get(driverId);
+      if (driver && driver.alive) {
+        this.damagePlayer(driver.id, 999, driverId, KillCause.SUICIDE_OR_COP);
+      }
+    }
+    if (culpritId && culpritId !== driverId && this.rules.config.copsEnabled) {
+      let score: number = CRIME_SCORE_WEIGHTS.civilianVehicleExplode;
+      if (v.category === 'police') score = CRIME_SCORE_WEIGHTS.policeCarExplode;
+      else if (v.category === 'swat') score = CRIME_SCORE_WEIGHTS.swatVehicleExplode;
+      else if (v.category === 'agent_car') score = CRIME_SCORE_WEIGHTS.agentVehicleExplode;
+      else if (
+        v.category === 'tank' ||
+        v.category === 'apc' ||
+        v.category === 'land_roamer' ||
+        v.category === 'armed_land_roamer'
+      ) {
+        score = CRIME_SCORE_WEIGHTS.militaryVehicleExplode;
+      }
+      this.addCrimeScore(culpritId, score);
+    }
+    const resolvedClass: ExplosionClass =
+      v.category === 'tank' || v.category === 'truck' ? 'EXPLODE_LARGE' : explosionClass;
+    this.triggerExplosionEvent(
+      v.x,
+      v.y,
+      resolvedClass,
+      120,
+      culpritId ?? driverId,
+      explosionClass === 'EXPLODE_LARGE' ? KillCause.CAR_BOMB : KillCause.WEAPON,
+      v.z
+    );
+  }
+
+  private findAutoAimAngle(shooter: PlayerEntity, range: number): number {
+    let bestAngle = shooter.angle;
+    let bestDiff = 0.35; // 約20度以内
+    for (const other of this.players.values()) {
+      if (other.id === shooter.id || !other.alive) continue;
+      const dx = other.x - shooter.x;
+      const dy = other.y - shooter.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > range || dist < 0.1) continue;
+      const targetAngle = Math.atan2(dy, dx);
+      const diff = Math.abs(Math.atan2(Math.sin(targetAngle - shooter.angle), Math.cos(targetAngle - shooter.angle)));
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestAngle = targetAngle;
+      }
+    }
+    return bestAngle;
+  }
+
+  private fireWeapon(p: PlayerEntity, chargeSec: number): void {
+    const slot = p.weapons[p.activeWeaponIndex] ?? p.weapons[0];
+    const spec = WEAPONS[slot.id];
+    p.fireCooldown = p.fastReloadTimer > 0 ? spec.fireIntervalSec * 0.5 : spec.fireIntervalSec;
+    p.invulnTimer = 0;
+
+    if (slot.id === 'fist') {
+      // 素手パンチは殺傷せず 3秒間ノックダウン（乗車中・無敵中・スタン中・耐性中は無効）
+      for (const other of this.players.values()) {
+        if (other.id === p.id || !other.alive || other.vehicleId !== null) continue;
+        if (other.invulnTimer > 0 || other.stunTimer > 0 || other.stunCooldown > 0) continue;
+        if (Math.hypot(other.x - p.x, other.y - p.y) <= spec.rangeMeters) {
+          other.stunTimer = 3.0;
+        }
+      }
+      for (const ped of this.npcManager.pedestrians) {
+        if (!ped.alive || ped.downed) continue;
+        if (Math.hypot(ped.x - p.x, ped.y - p.y) <= spec.rangeMeters) {
+          this.npcManager.damagePedestrian(ped, spec.damage, p.id);
+        }
+      }
+      return;
+    }
+
+    if (slot.ammo <= 0) {
+      p.activeWeaponIndex = 0;
+      return;
+    }
+
+    const baseAngle = this.findAutoAimAngle(p, spec.rangeMeters);
+    this.recentShots.push({
+      playerId: p.id,
+      weaponId: spec.id,
+      x: p.x,
+      y: p.y,
+      isSilenced: Boolean(spec.isSilenced),
+    });
+
+    if (spec.id === 'electro_gun') {
+      // 継続照射武器: 毎フレーム照射し、弾薬は秒間10発ペースで消費
+      if (Number.isFinite(slot.ammo)) {
+        slot.ammo = Math.max(0, slot.ammo - 10 * (1 / 60));
+        if (slot.ammo <= 0) {
+          p.weapons.splice(p.activeWeaponIndex, 1);
+          p.activeWeaponIndex = 0;
+        }
+      }
+      p.fireCooldown = 0;
+      this.fireElectroGun(p, baseAngle, spec.rangeMeters);
+      return;
+    }
+
+    if (Number.isFinite(slot.ammo)) {
+      slot.ammo -= 1;
+      if (slot.ammo <= 0) {
+        p.weapons.splice(p.activeWeaponIndex, 1);
+        p.activeWeaponIndex = 0;
+      }
+    }
+
+    if (spec.isThrowable) {
+      const throwSpeed = 8 + chargeSec * 12;
+      const vx = Math.cos(baseAngle) * throwSpeed + p.vx * 0.65;
+      const vy = Math.sin(baseAngle) * throwSpeed + p.vy * 0.65;
+      this.projectiles.push({
+        id: `prj_${this.nextEntitySeq++}`,
+        ownerId: p.id,
+        weaponId: spec.id,
+        x: p.x + Math.cos(baseAngle) * 0.6,
+        y: p.y + Math.sin(baseAngle) * 0.6,
+        z: 0.6,
+        vx,
+        vy,
+        vz: 4.2 + chargeSec * 3.0,
+        ttl: spec.id === 'grenade' ? 2.2 : 3.0,
+        damage: p.doubleDamageTimer > 0 ? spec.damage * 2 : spec.damage,
+        explosionRadius: spec.explosionRadius,
+        isThrowable: true,
+        fuseTimer: spec.id === 'grenade' ? 2.2 : undefined,
+      });
+    } else {
+      const speed = spec.id === 'rocket' ? 28 : spec.id === 'flamethrower' ? 16 : 45;
+      for (let i = 0; i < spec.pellets; i++) {
+        const spread = spec.pellets > 1 ? (i - (spec.pellets - 1) / 2) * 0.1 : 0;
+        const a = baseAngle + spread;
+        this.projectiles.push({
+          id: `prj_${this.nextEntitySeq++}`,
+          ownerId: p.id,
+          weaponId: spec.id,
+          x: p.x + Math.cos(a) * 0.8,
+          y: p.y + Math.sin(a) * 0.8,
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed,
+          ttl: spec.rangeMeters / speed,
+          damage: p.doubleDamageTimer > 0 ? spec.damage * 2 : spec.damage,
+          explosionRadius: spec.explosionRadius,
+        });
+      }
+    }
+
+    if (this.rules.config.copsEnabled && !spec.isSilenced) {
+      this.addCrimeScore(p.id, 15);
+    }
+  }
+
+  private fireElectroGun(shooter: PlayerEntity, aimAngle: number, range: number): void {
+    const dt = 1 / 60; // 1ティック分の照射時間
+    const maxAngle = Math.PI / 4; // ±45度コーン
+    let connected = 0;
+    const maxTargets = 4;
+
+    for (const ped of this.npcManager.pedestrians) {
+      if (!ped.alive || connected >= maxTargets) continue;
+      const dx = ped.x - shooter.x;
+      const dy = ped.y - shooter.y;
+      const d = Math.hypot(dx, dy);
+      if (d > range) continue;
+      const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - aimAngle), Math.cos(Math.atan2(dy, dx) - aimAngle)));
+      if (diff <= maxAngle) {
+        connected++;
+        ped.isShockedThisTick = true;
+        ped.shockProgress = (ped.shockProgress ?? 0) + dt;
+        ped.vx *= 0.2;
+        ped.vy *= 0.2;
+        this.activeLightningArcs.push({
+          startX: shooter.x,
+          startY: shooter.y,
+          startZ: shooter.z + 0.6,
+          endX: ped.x,
+          endY: ped.y,
+          endZ: 0.6,
+        });
+        if (ped.shockProgress >= 2.0) {
+          ped.isCharred = true;
+          this.npcManager.damagePedestrian(ped, ped.hp + 999, shooter.id);
+        }
+      }
+    }
+
+    for (const other of this.players.values()) {
+      if (!other.alive || other.id === shooter.id || other.vehicleId !== null || connected >= maxTargets) continue;
+      const dx = other.x - shooter.x;
+      const dy = other.y - shooter.y;
+      const d = Math.hypot(dx, dy);
+      if (d > range) continue;
+      const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - aimAngle), Math.cos(Math.atan2(dy, dx) - aimAngle)));
+      if (diff <= maxAngle) {
+        connected++;
+        other.isShockedThisTick = true;
+        other.shockProgress = (other.shockProgress ?? 0) + dt;
+        other.vx *= 0.2;
+        other.vy *= 0.2;
+        this.activeLightningArcs.push({
+          startX: shooter.x,
+          startY: shooter.y,
+          startZ: shooter.z + 0.6,
+          endX: other.x,
+          endY: other.y,
+          endZ: other.z + 0.6,
+        });
+        if (other.shockProgress >= 2.0) {
+          other.isCharred = true;
+          this.damagePlayer(other.id, 999, shooter.id, KillCause.WEAPON);
+        }
+      }
+    }
+
+    for (const v of this.vehicles.values()) {
+      if (v.exploded || connected >= maxTargets) continue;
+      const dx = v.x - shooter.x;
+      const dy = v.y - shooter.y;
+      const d = Math.hypot(dx, dy);
+      if (d > range) continue;
+      const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - aimAngle), Math.cos(Math.atan2(dy, dx) - aimAngle)));
+      if (diff <= maxAngle) {
+        connected++;
+        v.hp = Math.max(1, v.hp - 3 * dt); // 車両へのダメージは極めて低い
+        this.activeLightningArcs.push({
+          startX: shooter.x,
+          startY: shooter.y,
+          startZ: shooter.z + 0.6,
+          endX: v.x,
+          endY: v.y,
+          endZ: v.z + 0.5,
+        });
+      }
+    }
+  }
+
+  private fireWaterCannon(v: VehicleEntity, dt: number): void {
+    const range = 14;
+    const coneHalfAngle = 0.4;
+    this.recentWaterJets.push({ x: v.x, y: v.y, angle: v.angle, rangeMeters: range });
+    const dirX = Math.cos(v.angle);
+    const dirY = Math.sin(v.angle);
+
+    // 炎上中の歩行者を消火＋押し戻し
+    for (const ped of this.npcManager.pedestrians) {
+      if (!ped.alive) continue;
+      const dx = ped.x - v.x;
+      const dy = ped.y - v.y;
+      const d = Math.hypot(dx, dy);
+      if (d > range || d < 0.5) continue;
+      const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - v.angle), Math.cos(Math.atan2(dy, dx) - v.angle)));
+      if (diff <= coneHalfAngle) {
+        ped.onFire = false;
+        ped.fireTimer = 0;
+        ped.x += dirX * 12 * dt;
+        ped.y += dirY * 12 * dt;
+      }
+    }
+
+    // 炎上中の車両を消火・延命
+    for (const other of this.vehicles.values()) {
+      if (other.exploded || other.id === v.id) continue;
+      const dx = other.x - v.x;
+      const dy = other.y - v.y;
+      const d = Math.hypot(dx, dy);
+      if (d > range) continue;
+      const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - v.angle), Math.cos(Math.atan2(dy, dx) - v.angle)));
+      if (diff <= coneHalfAngle) {
+        other.onFire = false;
+        other.isBurning = false;
+        other.burnGraceTimer = 0;
+        if (other.hp <= other.maxHp * 0.2) {
+          other.hp = Math.ceil(other.maxHp * 0.25);
+        }
+      }
+    }
+
+    // 路面火災ゾーンを消火
+    for (let i = this.fireZones.length - 1; i >= 0; i--) {
+      const fz = this.fireZones[i];
+      const dx = fz.x - v.x;
+      const dy = fz.y - v.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= range) {
+        const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - v.angle), Math.cos(Math.atan2(dy, dx) - v.angle)));
+        if (diff <= coneHalfAngle) {
+          this.fireZones.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  private updateProjectiles(dt: number): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const prj = this.projectiles[i];
+      const prevX = prj.x;
+      const prevY = prj.y;
+      prj.x += prj.vx * dt;
+      prj.y += prj.vy * dt;
+      prj.ttl -= dt;
+
+      if (prj.isThrowable) {
+        const z = (prj.z ?? 0.5) + (prj.vz ?? 0) * dt;
+        let vz = (prj.vz ?? 0) - 16.0 * dt;
+        if (z <= 0) {
+          prj.z = 0;
+          if (prj.weaponId === 'molotov') {
+            this.detonateMolotov(prj.x, prj.y, prj.ownerId);
+            this.projectiles.splice(i, 1);
+            continue;
+          }
+          // 手榴弾は地面バウンド
+          prj.vz = Math.abs(vz) * 0.45;
+          prj.vx *= 0.72;
+          prj.vy *= 0.72;
+        } else {
+          prj.z = z;
+          prj.vz = vz;
+        }
+        if (prj.fuseTimer !== undefined) {
+          prj.fuseTimer -= dt;
+        }
+      }
+
+      let hit = false;
+      let hitWall = false;
+      if (this.isPointBlocked(prj.x, prj.y, 0.15)) {
+        if (prj.weaponId === 'grenade') {
+          // 手榴弾は壁反射して跳ね返る
+          if (this.isPointBlocked(prj.x, prevY, 0.15)) prj.vx = -prj.vx * 0.65;
+          if (this.isPointBlocked(prevX, prj.y, 0.15)) prj.vy = -prj.vy * 0.65;
+          prj.x = prevX;
+          prj.y = prevY;
+        } else {
+          hit = true;
+          hitWall = true;
+          this.recentSparks.push({
+            x: prj.x,
+            y: prj.y,
+            vx: -prj.vx * 0.2,
+            vy: -prj.vy * 0.2,
+            kind: 'bullet_spark',
+          });
+        }
+      } else if (!prj.isThrowable) {
+        for (const p of this.players.values()) {
+          if (!p.alive || p.id === prj.ownerId) continue;
+          if (Math.hypot(p.x - prj.x, p.y - prj.y) < 1.0) {
+            if (prj.weaponId === 'flamethrower') {
+              p.onFire = true;
+              p.fireTimer = 5.0;
+            }
+            if (prj.explosionRadius === 0) {
+              this.damagePlayer(p.id, prj.damage, prj.ownerId, KillCause.WEAPON);
+              const spd = Math.hypot(prj.vx, prj.vy) || 1;
+              this.recentBloodSparks.push({
+                x: p.x,
+                y: p.y,
+                dirX: prj.vx / spd,
+                dirY: prj.vy / spd,
+                isFatal: !p.alive,
+                isCharred: Boolean(p.isCharred),
+              });
+            }
+            hit = true;
+            break;
+          }
+        }
+        if (!hit) {
+          for (const ped of this.npcManager.pedestrians) {
+            if (!ped.alive || ped.downed) continue;
+            if (Math.hypot(ped.x - prj.x, ped.y - prj.y) < 0.9) {
+              if (prj.weaponId === 'flamethrower') {
+                ped.onFire = true;
+                ped.fireTimer = 5.0;
+              }
+              if (prj.explosionRadius === 0) {
+                this.npcManager.damagePedestrian(ped, prj.damage, prj.ownerId);
+                const spd = Math.hypot(prj.vx, prj.vy) || 1;
+                this.recentBloodSparks.push({
+                  x: ped.x,
+                  y: ped.y,
+                  dirX: prj.vx / spd,
+                  dirY: prj.vy / spd,
+                  isFatal: !ped.alive,
+                  isCharred: Boolean(ped.isCharred),
+                });
+              }
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (!hit) {
+          for (const v of this.vehicles.values()) {
+            if (v.exploded) continue;
+            if (v.driverId === prj.ownerId) continue;
+            if (Math.hypot(v.x - prj.x, v.y - prj.y) < 1.6) {
+              if (prj.weaponId === 'flamethrower') {
+                v.onFire = true;
+              }
+              this.recentSparks.push({
+                x: prj.x,
+                y: prj.y,
+                vx: -prj.vx * 0.2,
+                vy: -prj.vy * 0.2,
+                kind: 'bullet_spark',
+              });
+              this.applyVehicleQuadrantDamage(v, prj.x, prj.y);
+              v.hp -= prj.damage;
+              if (prj.ownerId) v.lastDamageBy = prj.ownerId;
+              hit = true;
+              break;
+            }
+          }
+        }
+      }
+
+      const fuseExpired = prj.fuseTimer !== undefined ? prj.fuseTimer <= 0 : prj.ttl <= 0;
+      if (hit || fuseExpired) {
+        if (prj.weaponId === 'molotov') {
+          this.detonateMolotov(prj.x, prj.y, prj.ownerId);
+        } else if (hitWall && prj.weaponId === 'rocket') {
+          this.spawnFireZone(prj.x, prj.y, 1.8, 4.0, prj.ownerId, true);
+        } else if (prj.weaponId === 'flamethrower') {
+          this.spawnFireZone(prj.x, prj.y, 1.2, 2.5, prj.ownerId, false);
+        }
+        if (prj.explosionRadius > 0 && prj.weaponId !== 'molotov') {
+          this.triggerExplosionEvent(
+            prj.x,
+            prj.y,
+            'EXPLODE_NORMAL',
+            prj.damage,
+            prj.ownerId,
+            KillCause.WEAPON,
+            0,
+            prj.explosionRadius
+          );
+        }
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  private detonateMolotov(x: number, y: number, ownerId: string | null): void {
+    const radius = 3.5;
+    this.spawnFireZone(x, y, radius, 5.0, ownerId, false);
+    for (const v of this.vehicles.values()) {
+      if (v.exploded) continue;
+      if (Math.hypot(v.x - x, v.y - y) <= radius) {
+        v.onFire = true;
+      }
+    }
+    for (const ped of this.npcManager.pedestrians) {
+      if (!ped.alive) continue;
+      if (Math.hypot(ped.x - x, ped.y - y) <= radius) {
+        ped.onFire = true;
+        ped.fireTimer = 5.0;
+      }
+    }
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      if (Math.hypot(p.x - x, p.y - y) <= radius) {
+        p.onFire = true;
+        p.fireTimer = 5.0;
+      }
+    }
+  }
+
+  spawnFireZone(
+    x: number,
+    y: number,
+    radius: number,
+    durationSec: number,
+    ownerId: string | null,
+    isWallFire = false
+  ): FireZone {
+    const fz: FireZone = {
+      id: `fire_${this.nextEntitySeq++}`,
+      x,
+      y,
+      z: 0,
+      radius,
+      ttl: durationSec,
+      maxTtl: durationSec,
+      ownerId,
+      isWallFire,
+    };
+    this.fireZones.push(fz);
+    return fz;
+  }
+
+  private updateBurningEntities(dt: number): void {
+    // 歩行者の炎上 DoT・パニック疾走・接触延焼・焼死
+    const peds = this.npcManager.pedestrians;
+    for (const ped of peds) {
+      if (!ped.alive || !ped.onFire) continue;
+      ped.state = 'flee';
+      ped.hp -= 12 * dt;
+      if (ped.fireTimer !== undefined) {
+        ped.fireTimer -= dt;
+        if (ped.fireTimer <= 0) ped.onFire = false;
+      }
+      // 接触延焼: 近接した他歩行者へ火を移す
+      for (const other of peds) {
+        if (!other.alive || other.id === ped.id || other.onFire) continue;
+        if (Math.hypot(other.x - ped.x, other.y - ped.y) <= 1.1) {
+          other.onFire = true;
+          other.fireTimer = 5.0;
+          other.state = 'flee';
+        }
+      }
+      if (ped.hp <= 0) {
+        ped.isCharred = true;
+        ped.onFire = false;
+        this.npcManager.damagePedestrian(ped, ped.hp + 10, null);
+      }
+    }
+
+    // プレイヤーの炎上 DoT・接触延焼
+    for (const p of this.players.values()) {
+      if (!p.alive || !p.onFire) continue;
+      if (p.fireTimer !== undefined) {
+        p.fireTimer -= dt;
+        if (p.fireTimer <= 0) {
+          p.onFire = false;
+          continue;
+        }
+      }
+      this.damagePlayer(p.id, 12 * dt, p.lastDamageBy, KillCause.WEAPON);
+      if (!p.alive) {
+        p.isCharred = true;
+        p.onFire = false;
+      }
+    }
+  }
+
+  private updateFireZones(dt: number): void {
+    for (let i = this.fireZones.length - 1; i >= 0; i--) {
+      const fz = this.fireZones[i];
+      fz.ttl -= dt;
+      if (fz.ttl <= 0) {
+        this.fireZones.splice(i, 1);
+      }
+    }
+  }
+
+  triggerExplosionEvent(
+    x: number,
+    y: number,
+    explosionClass: ExplosionClass,
+    maxDamage: number,
+    ownerId: string | null,
+    cause: KillCause = KillCause.WEAPON,
+    z = 0,
+    overrideRadius?: number
+  ): ExplosionEvent {
+    const spec = EXPLOSION_SPECS[explosionClass];
+    const radius = overrideRadius ?? spec.radiusMeters;
+    const evt: ExplosionEvent = {
+      eventId: this.nextEntitySeq++,
+      x,
+      y,
+      z,
+      radius,
+      explosionClass,
+      attackerId: ownerId,
+    };
+    this.recentExplosions.push(evt);
+    this.npcManager.notifyDangerEvent(x, y, 'explosion', ownerId);
+
+    const impulseBase = explosionClass === 'EXPLODE_LARGE' ? 16 : explosionClass === 'EXPLODE_SMALL' ? 8 : 12;
+
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      const dx = p.x - x;
+      const dy = p.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d <= radius) {
+        const falloff = 1 - d / (radius + 0.5);
+        const dmg = maxDamage * falloff;
+        this.damagePlayer(p.id, dmg, ownerId, cause);
+        const nx = d > 0.001 ? dx / d : 1;
+        const ny = d > 0.001 ? dy / d : 0;
+        p.vx += nx * impulseBase * falloff;
+        p.vy += ny * impulseBase * falloff;
+        p.vz = Math.max(p.vz, 4.0 + 4.5 * falloff);
+      }
+    }
+    for (const ped of this.npcManager.pedestrians) {
+      if (!ped.alive) continue;
+      const d = Math.hypot(ped.x - x, ped.y - y);
+      if (d <= radius) {
+        const dmg = maxDamage * (1 - d / (radius + 0.5));
+        this.npcManager.damagePedestrian(ped, dmg, ownerId);
+      }
+    }
+    for (const v of this.vehicles.values()) {
+      if (v.exploded) continue;
+      const dx = v.x - x;
+      const dy = v.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d <= radius) {
+        const falloff = 1 - d / (radius + 0.5);
+        v.hp -= maxDamage * falloff;
+        if (ownerId) v.lastDamageBy = ownerId;
+        const nx = d > 0.001 ? dx / d : 1;
+        const ny = d > 0.001 ? dy / d : 0;
+        const vehMass = Math.max(0.5, VEHICLES[v.category].massRatio);
+        v.vx += (nx * impulseBase * falloff) / vehMass;
+        v.vy += (ny * impulseBase * falloff) / vehMass;
+        v.vz = Math.max(v.vz, (3.2 + 4.0 * falloff) / vehMass);
+        if (v.hp <= 0 && v.chainExplosionTimer <= 0) {
+          // 仕様 1.3節: 連鎖爆発は 120〜350ms の時間差を挟む
+          v.chainExplosionTimer = 0.12 + ((this.nextEntitySeq++ % 23) * 0.01);
+        }
+      }
+    }
+    return evt;
+  }
+
+  private triggerExplosion(
+    x: number,
+    y: number,
+    radius: number,
+    maxDamage: number,
+    ownerId: string | null,
+    cause: KillCause,
+    explosionClass: ExplosionClass = 'EXPLODE_NORMAL'
+  ): void {
+    this.triggerExplosionEvent(x, y, explosionClass, maxDamage, ownerId, cause, 0, radius);
+  }
+
+  private updatePoliceAI(dt: number): void {
+    this.npcManager.updatePoliceAndMilitary(dt);
+  }
+
+  summonGang(ownerId: string): void {
+    const owner = this.players.get(ownerId);
+    if (!owner || !owner.alive) return;
+    const current = this.guards.filter((g) => g.ownerId === ownerId);
+    const needed = 4 - current.length;
+    for (let i = 0; i < needed; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      this.guards.push({
+        id: `grd_${this.nextEntitySeq++}`,
+        ownerId,
+        x: owner.x + Math.cos(a) * 1.8,
+        y: owner.y + Math.sin(a) * 1.8,
+        hp: 60,
+        fireCooldown: 0,
+      });
+    }
+  }
+
+  private updateGuards(dt: number): void {
+    for (let i = this.guards.length - 1; i >= 0; i--) {
+      const g = this.guards[i];
+      if (g.hp <= 0) {
+        this.guards.splice(i, 1);
+        continue;
+      }
+      const owner = this.players.get(g.ownerId);
+      if (!owner || !owner.alive) {
+        this.guards.splice(i, 1);
+        continue;
+      }
+      if (g.fireCooldown > 0) g.fireCooldown = Math.max(0, g.fireCooldown - dt);
+
+      // オーナー追従
+      const dxO = owner.x - g.x;
+      const dyO = owner.y - g.y;
+      const distO = Math.hypot(dxO, dyO);
+      if (distO > 3.5) {
+        g.x += (dxO / distO) * 5.0 * dt;
+        g.y += (dyO / distO) * 5.0 * dt;
+      }
+
+      // 最寄りの敵プレイヤーを自動攻撃
+      if (g.fireCooldown <= 0) {
+        let target: PlayerEntity | null = null;
+        let bestDist = 18;
+        for (const other of this.players.values()) {
+          if (other.id === g.ownerId || !other.alive) continue;
+          const d = Math.hypot(other.x - g.x, other.y - g.y);
+          if (d < bestDist) {
+            bestDist = d;
+            target = other;
+          }
+        }
+        if (target) {
+          g.fireCooldown = 0.45;
+          const a = Math.atan2(target.y - g.y, target.x - g.x);
+          this.projectiles.push({
+            id: `prj_${this.nextEntitySeq++}`,
+            ownerId: g.ownerId,
+            weaponId: 'pistol',
+            x: g.x + Math.cos(a) * 0.6,
+            y: g.y + Math.sin(a) * 0.6,
+            vx: Math.cos(a) * 42,
+            vy: Math.sin(a) * 42,
+            ttl: 0.6,
+            damage: 20,
+            explosionRadius: 0,
+          });
+        }
+      }
+    }
+  }
+
+  private updateHazards(dt: number): void {
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i];
+      h.ttl -= dt;
+      if (h.armTimer > 0) h.armTimer = Math.max(0, h.armTimer - dt);
+      if (h.ttl <= 0) {
+        this.hazards.splice(i, 1);
+        continue;
+      }
+      if (h.armTimer > 0) continue;
+
+      let consumed = false;
+      for (const v of this.vehicles.values()) {
+        if (v.exploded) continue;
+        if (Math.hypot(v.x - h.x, v.y - h.y) < 2.0) {
+          if (h.kind === 'oil') {
+            // アクセルを離して惰性通過していればスピン回避 (vehicle_physics_spec 4.3節)
+            if (v.throttleActive) {
+              v.angle += 0.45;
+            }
+            consumed = true;
+            break;
+          } else if (h.kind === 'mine') {
+            this.triggerExplosion(h.x, h.y, 5.5, 110, h.ownerId, KillCause.WEAPON, 'EXPLODE_SMALL');
+            consumed = true;
+            break;
+          }
+        }
+      }
+      if (consumed) {
+        this.hazards.splice(i, 1);
+      }
+    }
+  }
+
+  private updatePickups(dt: number): void {
+    for (const pk of this.pickups) {
+      if (pk.respawnTimer > 0) {
+        pk.respawnTimer = Math.max(0, pk.respawnTimer - dt);
+        continue;
+      }
+      for (const p of this.players.values()) {
+        if (!p.alive) continue;
+        if (Math.hypot(p.x - pk.x, p.y - pk.y) < 1.8) {
+          if (pk.kind === 'health') {
+            p.hp = PLAYER_CONFIG.maxHp;
+            pk.respawnTimer = 25;
+            this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: 'Health' });
+          } else if (pk.kind === 'armor') {
+            p.armor = PLAYER_CONFIG.maxArmor;
+            pk.respawnTimer = 25;
+            this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: 'Armor' });
+          } else if (pk.kind === 'bribe') {
+            this.clearWantedLevel(p.id);
+            pk.respawnTimer = 45;
+            this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: 'Police Bribe' });
+          } else if (pk.kind === 'powerup') {
+            if (pk.powerupType === 'invuln') {
+              p.invulnTimer = 15;
+              this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: 'Invulnerability' });
+            }
+            if (pk.powerupType === 'invis') {
+              p.invisTimer = 20;
+              this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: 'Invisibility' });
+            }
+            if (pk.powerupType === 'electro') {
+              p.electroTimer = 15;
+              this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: 'ElectroFingers' });
+            }
+            if (pk.powerupType === 'double_damage') {
+              p.doubleDamageTimer = 15;
+              this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: 'Double Damage' });
+            }
+            if (pk.powerupType === 'fast_reload') {
+              p.fastReloadTimer = 15;
+              this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: 'Fast Reload' });
+            }
+            if (pk.powerupType === 'gang') {
+              this.summonGang(p.id);
+              this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: 'Gang Support' });
+            }
+            pk.respawnTimer = 45;
+          } else if (pk.kind === 'vehicle_weapon' && pk.vehicleWeapon && p.vehicleId) {
+            const v = this.vehicles.get(p.vehicleId);
+            if (v) {
+              v.vehicleWeapon = pk.vehicleWeapon;
+              v.vehicleWeaponAmmo = pk.vehicleWeapon === 'machine_gun' ? 50 : 10;
+              pk.respawnTimer = 25;
+              this.recentHudNotices.push({
+                playerId: p.id,
+                kind: 'pickup',
+                text: pk.vehicleWeapon === 'machine_gun' ? 'Vehicle Machine Guns' : pk.vehicleWeapon,
+              });
+            }
+          } else if (pk.kind === 'weapon' && pk.weaponId) {
+            this.giveWeapon(p, pk.weaponId);
+            pk.respawnTimer = 25;
+            this.recentHudNotices.push({ playerId: p.id, kind: 'pickup', text: WEAPONS[pk.weaponId].name });
+          }
+          if (pk.respawnTimer > 0) {
+            this.recentPickups.push({ playerId: p.id, x: p.x, y: p.y });
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  private giveWeapon(p: PlayerEntity, weaponId: WeaponId): void {
+    const spec = WEAPONS[weaponId];
+    const existing = p.weapons.find((w) => w.id === weaponId);
+    if (existing) {
+      existing.ammo = Math.min(spec.maxAmmo, existing.ammo + spec.pickupAmmo);
+    } else {
+      p.weapons.push({ id: weaponId, ammo: spec.pickupAmmo });
+      p.activeWeaponIndex = p.weapons.length - 1;
+    }
+  }
+
+  private updateTrain(dt: number): void {
+    if (!this.train.active || this.map.trainLoopWaypoints.length < 2) return;
+    const maxSpeed = VEHICLES.train.maxSpeed;
+    if (this.train.speed === undefined) this.train.speed = maxSpeed;
+    if (!this.train.stationPhase) this.train.stationPhase = 'cruise';
+    if (this.train.stationTimer === undefined) this.train.stationTimer = 0;
+
+    const inRect = (r: { x: number; y: number; w: number; h: number }) =>
+      this.train.x >= r.x && this.train.x <= r.x + r.w && this.train.y >= r.y && this.train.y <= r.y + r.h;
+
+    // 駅4段階ゾーン (Entry -> Stop -> Platform -> Exit) の処理
+    for (const st of this.map.trainStations) {
+      if (inRect(st.stop) && this.train.stationPhase === 'entry') {
+        this.train.stationPhase = 'platform';
+        this.train.stationTimer = 2.0;
+        this.train.speed = 0;
+        this.train.currentStationId = st.id;
+      } else if (inRect(st.entry) && this.train.stationPhase === 'cruise') {
+        this.train.stationPhase = 'entry';
+        this.train.currentStationId = st.id;
+      } else if (inRect(st.exit) && (this.train.stationPhase === 'exit' || this.train.stationPhase === 'entry')) {
+        this.train.stationPhase = 'cruise';
+        this.train.currentStationId = null;
+      }
+    }
+
+    if (this.train.stationPhase === 'platform') {
+      this.train.stationTimer -= dt;
+      this.train.speed = 0;
+      if (this.train.stationTimer <= 0) {
+        this.train.stationPhase = 'exit';
+      }
+      return;
+    }
+
+    if (this.train.stationPhase === 'entry') {
+      this.train.speed = Math.max(4, this.train.speed - 14 * dt);
+    } else {
+      this.train.speed = Math.min(maxSpeed, this.train.speed + 12 * dt);
+    }
+
+    const wp = this.map.trainLoopWaypoints[this.train.waypointIndex];
+    const dx = wp.x - this.train.x;
+    const dy = wp.y - this.train.y;
+    const dist = Math.hypot(dx, dy);
+    const speed = this.train.speed;
+    if (dist < speed * dt) {
+      this.train.x = wp.x;
+      this.train.y = wp.y;
+      this.train.waypointIndex = (this.train.waypointIndex + 1) % this.map.trainLoopWaypoints.length;
+    } else {
+      this.train.angle = Math.atan2(dy, dx);
+      this.train.x += (dx / dist) * speed * dt;
+      this.train.y += (dy / dist) * speed * dt;
+    }
+  }
+
+  damagePlayer(
+    victimId: string,
+    amount: number,
+    attackerId: string | null,
+    cause: KillCause = KillCause.WEAPON
+  ): void {
+    const p = this.players.get(victimId);
+    if (!p || !p.alive || p.invulnTimer > 0) return;
+
+    p.lastDamageBy = attackerId;
+    let remaining = amount;
+    if (p.armor > 0) {
+      const absorbed = Math.min(p.armor, remaining);
+      p.armor -= absorbed;
+      remaining -= absorbed;
+    }
+    p.hp = Math.max(0, p.hp - remaining);
+
+    if (p.hp <= 0) {
+      this.killPlayer(p, attackerId, cause);
+    }
+  }
+
+  private killPlayer(victim: PlayerEntity, attackerId: string | null, cause: KillCause): void {
+    victim.alive = false;
+    victim.respawnTimer = PLAYER_CONFIG.respawnWaitSec;
+    victim.pendingExit = false;
+    victim.throwChargeSec = 0;
+    if (victim.vehicleId) {
+      const v = this.vehicles.get(victim.vehicleId);
+      if (v) v.driverId = null;
+      victim.vehicleId = null;
+    }
+    this.clearWantedLevel(victim.id);
+    this.rules.recordKill(attackerId, victim.id, cause);
+
+    if (attackerId && attackerId !== victim.id && cause !== KillCause.SUICIDE_OR_COP) {
+      const pts = cause === KillCause.VEHICLE_RAM ? 1000 : cause === KillCause.CAR_BOMB ? 3000 : 2000;
+      const category =
+        cause === KillCause.VEHICLE_RAM
+          ? 'kill_ram'
+          : cause === KillCause.CAR_BOMB
+            ? 'kill_bomb'
+            : 'kill_weapon';
+      this.recentScorePopups.push({ x: victim.x, y: victim.y, z: victim.z + 1.0, amount: pts, category });
+      const attacker = this.players.get(attackerId);
+      if (attacker) {
+        this.recentHudNotices.push({
+          playerId: attackerId,
+          kind: 'kill',
+          text: `You wasted ${victim.name}`,
+        });
+      }
+      if (this.rules.config.copsEnabled) {
+        this.addCrimeScore(attackerId, 50);
+      }
+    } else {
+      this.recentHudNotices.push({
+        playerId: victim.id,
+        kind: 'kill',
+        text: `${victim.name} committed suicide`,
+      });
+    }
+  }
+
+  private respawnPlayer(p: PlayerEntity): void {
+    const sp = this.map.spawnPoints[Math.floor(this.elapsedSec * 10 + p.deaths) % this.map.spawnPoints.length];
+    p.x = sp.x;
+    p.y = sp.y;
+    p.z = 0;
+    p.vz = 0;
+    p.vx = 0;
+    p.vy = 0;
+    p.stunTimer = 0;
+    p.stunCooldown = 0;
+    p.hp = PLAYER_CONFIG.maxHp;
+    p.armor = 0;
+    p.alive = true;
+    p.invulnTimer = PLAYER_CONFIG.respawnInvulnSec;
+    p.invisTimer = 0;
+    p.electroTimer = 0;
+    p.electroCooldown = 0;
+    p.doubleDamageTimer = 0;
+    p.fastReloadTimer = 0;
+    p.weapons = [{ id: 'fist', ammo: Infinity }];
+    p.activeWeaponIndex = 0;
+    p.botTargetId = null;
+    p.botTargetTimer = 0;
+  }
+
+  addCrimeScore(playerId: string, delta: number): void {
+    const p = this.players.get(playerId);
+    if (!p || !this.rules.config.copsEnabled) return;
+    p.crimeScore += delta;
+    p.wantedCooldownTimer = 0;
+    let newLevel = 0;
+    for (const wl of WANTED_LEVELS) {
+      if (wl.level <= this.rules.config.maxWantedLevel && p.crimeScore >= wl.crimeScoreThreshold) {
+        newLevel = wl.level;
+      }
+    }
+    if (newLevel > p.wantedLevel) {
+      this.recentWantedIncreases.push(playerId);
+    }
+    p.wantedLevel = newLevel;
+  }
+
+  clearWantedLevel(playerId: string): void {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    p.wantedLevel = 0;
+    p.crimeScore = 0;
+    p.wantedCooldownTimer = 0;
+  }
+
+  /**
+   * 停止中の車両からプレイヤーを強制的に引きずり降ろす（SWAT / エージェント用）。
+   */
+  forceExitVehicle(playerId: string): boolean {
+    const p = this.players.get(playerId);
+    if (!p || !p.alive || !p.vehicleId) return false;
+    this.exitVehicle(p);
+    return true;
+  }
+
+  /**
+   * 警察による逮捕（BUSTED）処理。生存を終了し手配度を解除してリスポーン待機にする。
+   */
+  bustPlayer(playerId: string): void {
+    const p = this.players.get(playerId);
+    if (!p || !p.alive) return;
+    if (p.vehicleId) {
+      this.exitVehicle(p);
+    }
+    p.alive = false;
+    p.respawnTimer = PLAYER_CONFIG.respawnWaitSec;
+    p.pendingExit = false;
+    p.throwChargeSec = 0;
+    p.vx = 0;
+    p.vy = 0;
+    this.clearWantedLevel(playerId);
+    this.recentHudNotices.push({
+      playerId: p.id,
+      kind: 'busted',
+      text: 'BUSTED!',
+    });
+  }
+
+  private findNearestAvailableVehicle(px: number, py: number, maxDist: number): VehicleEntity | null {
+    let best: VehicleEntity | null = null;
+    let bestDist = maxDist;
+    for (const v of this.vehicles.values()) {
+      if (v.exploded || v.category === 'train' || v.driverId !== null) continue;
+      const d = Math.hypot(v.x - px, v.y - py);
+      if (d < bestDist) {
+        bestDist = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  private driveBotTowards(bot: PlayerEntity, targetX: number, targetY: number, exitCar = false): PlayerInputState {
+    const v = bot.vehicleId ? this.vehicles.get(bot.vehicleId) : null;
+    const baseAngle = v ? v.angle : bot.angle;
+    const desired = Math.atan2(targetY - bot.y, targetX - bot.x);
+    const diff = Math.atan2(Math.sin(desired - baseAngle), Math.cos(desired - baseAngle));
+    const moveX = Math.max(-1, Math.min(1, diff * 2.0));
+    const actions = exitCar && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
+    return {
+      seq: 0,
+      moveX,
+      moveY: exitCar ? 0 : -1,
+      aimAngle: desired,
+      actions,
+    };
+  }
+
+  private computeBotInput(bot: PlayerEntity, dt = 1 / 60): PlayerInputState {
+    // 武器を所有しているか判定（素手以外で残弾がある武器）
+    const weaponIdx = bot.weapons.findIndex((w) => w.id !== 'fist' && w.ammo > 0);
+    const hasWeapon = weaponIdx >= 0;
+    if (hasWeapon && bot.weapons[bot.activeWeaponIndex]?.id === 'fist') {
+      bot.activeWeaponIndex = weaponIdx;
+    }
+
+    // 生存中の他プレイヤー（人間・BOT含む）を距離順に収集
+    const others: Array<{ player: PlayerEntity; dist: number }> = [];
+    for (const other of this.players.values()) {
+      if (other.id === bot.id || !other.alive) continue;
+      others.push({ player: other, dist: Math.hypot(other.x - bot.x, other.y - bot.y) });
+    }
+    others.sort((a, b) => a.dist - b.dist);
+
+    // 1. 素手の場合: 近くの脅威から逃走（車があれば車で逃げる場合あり） or 武器を探すことを優先
+    if (!hasWeapon) {
+      const nearestThreat = others[0];
+      const fleeThreshold = bot.vehicleId ? 24.0 : 12.0;
+      if (nearestThreat && nearestThreat.dist <= fleeThreshold) {
+        const awayX = bot.x + (bot.x - nearestThreat.player.x);
+        const awayY = bot.y + (bot.y - nearestThreat.player.y);
+
+        if (bot.vehicleId) {
+          return this.driveBotTowards(bot, awayX, awayY, false);
+        }
+
+        // 近くに空き車両があれば乗車して逃げる
+        const escapeCar = this.findNearestAvailableVehicle(bot.x, bot.y, 8.0);
+        if (escapeCar) {
+          const carDist = Math.hypot(escapeCar.x - bot.x, escapeCar.y - bot.y);
+          const angleToCar = Math.atan2(escapeCar.y - bot.y, escapeCar.x - bot.x);
+          const enterAction = carDist <= 3.0 && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
+          return {
+            seq: 0,
+            moveX: Math.cos(angleToCar),
+            moveY: Math.sin(angleToCar),
+            aimAngle: angleToCar,
+            actions: InputAction.SPRINT | enterAction,
+          };
+        }
+
+        const fleeAngle = Math.atan2(bot.y - nearestThreat.player.y, bot.x - nearestThreat.player.x);
+        return {
+          seq: 0,
+          moveX: Math.cos(fleeAngle),
+          moveY: Math.sin(fleeAngle),
+          aimAngle: fleeAngle,
+          actions: InputAction.SPRINT,
+        };
+      }
+
+      // 脅威が近くにいない場合は武器ピックアップを探すことを優先
+      if (bot.vehicleId) {
+        return this.driveBotTowards(bot, bot.x, bot.y, true);
+      }
+
+      let nearestWeapon: PickupEntity | null = null;
+      let bestPickDist = Infinity;
+      for (const pk of this.pickups) {
+        if (pk.kind !== 'weapon' || pk.respawnTimer > 0) continue;
+        const d = Math.hypot(pk.x - bot.x, pk.y - bot.y);
+        if (d < bestPickDist) {
+          bestPickDist = d;
+          nearestWeapon = pk;
+        }
+      }
+      if (nearestWeapon) {
+        const dx = nearestWeapon.x - bot.x;
+        const dy = nearestWeapon.y - bot.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        return {
+          seq: 0,
+          moveX: dx / dist,
+          moveY: dy / dist,
+          aimAngle: Math.atan2(dy, dx),
+          actions: InputAction.SPRINT,
+        };
+      }
+
+      return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
+    }
+
+    // 2. 武器所有時: 一番近いプレイヤー (BOT含む) 2名からランダム選定
+    if (others.length === 0) {
+      return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
+    }
+
+    bot.botTargetTimer = Math.max(0, (bot.botTargetTimer ?? 0) - dt);
+    const currentTarget = bot.botTargetId ? this.players.get(bot.botTargetId) : undefined;
+    if (!currentTarget || !currentTarget.alive || bot.botTargetTimer <= 0) {
+      const candidates = others.slice(0, Math.min(2, others.length));
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)].player;
+      bot.botTargetId = chosen.id;
+      bot.botTargetTimer = 4.0;
+    }
+
+    const target = this.players.get(bot.botTargetId!)!;
+    const dx = target.x - bot.x;
+    const dy = target.y - bot.y;
+    const dist = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+
+    // 乗車中ならターゲット付近で降車、遠ければ車で向かう
+    if (bot.vehicleId) {
+      const shouldExit = dist <= 14.0;
+      return this.driveBotTowards(bot, target.x, target.y, shouldExit);
+    }
+
+    // ターゲットまで距離があるときは一番近い車に乗車して向かう
+    if (dist > 26.0) {
+      const nearCar = this.findNearestAvailableVehicle(bot.x, bot.y, Math.min(24.0, dist * 0.7));
+      if (nearCar) {
+        const carDist = Math.hypot(nearCar.x - bot.x, nearCar.y - bot.y);
+        const angleToCar = Math.atan2(nearCar.y - bot.y, nearCar.x - bot.x);
+        const enterAction = carDist <= 3.0 && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
+        return {
+          seq: 0,
+          moveX: Math.cos(angleToCar),
+          moveY: Math.sin(angleToCar),
+          aimAngle: angleToCar,
+          actions: InputAction.SPRINT | enterAction,
+        };
+      }
+    }
+
+    // 徒歩で接近＆攻撃
+    const activeSlot = bot.weapons[bot.activeWeaponIndex] ?? bot.weapons[0];
+    const range = WEAPONS[activeSlot.id]?.rangeMeters ?? 18;
+    const inRange = dist <= Math.min(22, range);
+    const actions = inRange ? InputAction.FIRE : InputAction.SPRINT;
+    return {
+      seq: 0,
+      moveX: dist > 4 ? dx / dist : 0,
+      moveY: dist > 4 ? dy / dist : 0,
+      aimAngle: angle,
+      actions,
+    };
+  }
+
+  getTileAtWorld(wx: number, wy: number): TileType {
+    const tx = Math.floor(wx / this.map.tileSize);
+    const ty = Math.floor(wy / this.map.tileSize);
+    if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) {
+      return TileType.BUILDING;
+    }
+    return this.map.tiles[ty * this.map.width + tx] as TileType;
+  }
+
+  isPointBlocked(wx: number, wy: number, radius: number): boolean {
+    const samples = [
+      [wx - radius, wy - radius],
+      [wx + radius, wy - radius],
+      [wx - radius, wy + radius],
+      [wx + radius, wy + radius],
+    ];
+    for (const [sx, sy] of samples) {
+      if (this.getTileAtWorld(sx, sy) === TileType.BUILDING) {
+        return true;
+      }
+    }
+    return false;
+  }
+}

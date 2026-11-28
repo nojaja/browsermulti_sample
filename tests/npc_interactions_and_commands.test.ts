@@ -1,0 +1,139 @@
+import { describe, it, expect } from 'vitest';
+import { WorldState } from '../src/game/WorldState';
+
+function makeWorld() {
+  return new WorldState({
+    mode: 'points',
+    mapId: 'shibuya',
+    targetValue: 50000,
+    timeLimitSec: 300,
+    copsEnabled: false,
+    maxWantedLevel: 6,
+  });
+}
+
+describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エンジン制御コマンド', () => {
+  it('歩行者は信号機交差点で車両側が赤信号になるまで横断待ちし、轢殺時は救急車が自動出動する', () => {
+    const world = makeWorld();
+    world.addPlayer('p1', 'Alice', false);
+    const tl = world.map.trafficLightZones[0];
+    // 歩行者を交差点の横断待ち位置に配置
+    const ped = world.npcManager.spawnPedestrian('civilian', tl.x, tl.y);
+    ped.state = 'wait_crosswalk';
+    ped.angle = 0; // 東西方向に横断したい
+
+    // 東西が青（=車両が東西に走っている）の間は待機
+    world.elapsedSec = tl.phaseOffsetSec + 0.5;
+    world.step(1 / 60);
+    expect(ped.state).toBe('wait_crosswalk');
+
+    // 高速車両で轢殺すると救急車が自動出動する
+    const speedCar = world.npcManager.spawnNpcVehicle('sports', tl.x - 1.0, tl.y, 0);
+    speedCar.aiDriver!.aggression = true;
+    speedCar.vx = 25;
+    for (let i = 0; i < 15; i++) world.step(1 / 60);
+
+    expect(ped.downed || !ped.alive).toBe(true);
+    const ambulances = Array.from(world.vehicles.values()).filter(
+      (v) => v.category === 'ambulance' && v.aiDriver?.state === 'responding_emergency'
+    );
+    expect(ambulances.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('カーシーフが勢力車を強奪すると同勢力メンバーが即座に交戦を開始する', () => {
+    const world = makeWorld();
+    world.addPlayer('p1', 'Alice', false);
+    const gz = world.map.gangZones[0];
+
+    const gangCar = world.npcManager.spawnNpcVehicle('gang_car', 30, 30, 0);
+    gangCar.gangId = gz.id;
+    gangCar.aiDriver!.gangId = gz.id;
+    gangCar.vx = 0;
+
+    const ally = world.npcManager.spawnPedestrian('gang_member', 30, 36, gz.id, 'pistol');
+    const thief = world.npcManager.spawnPedestrian('car_thief', 28.5, 30);
+    thief.state = 'steal_car';
+    thief.targetId = gangCar.id;
+
+    for (let i = 0; i < 30; i++) world.step(1 / 60);
+
+    expect(gangCar.driverId).toBe(thief.id);
+    expect(ally.state).toBe('combat');
+    expect(ally.targetId).toBe(thief.id);
+  });
+
+  it('敵対関係にある勢力NPC同士が遭遇するとプレイヤー無関係に銃撃戦へ発展する', () => {
+    const world = makeWorld();
+    world.addPlayer('p1', 'Alice', false);
+    const gzA = world.map.gangZones[0];
+    const gzB = world.map.gangZones.find((g) => gzA.hostileGangIds.includes(g.id))!;
+
+    const memberA = world.npcManager.spawnPedestrian('gang_member', 40, 40, gzA.id, 'smg');
+    const memberB = world.npcManager.spawnPedestrian('gang_member', 46, 40, gzB.id, 'smg');
+
+    for (let i = 0; i < 60; i++) world.step(1 / 60);
+    expect(memberA.state).toBe('combat');
+    expect(memberB.state).toBe('combat');
+    expect(memberA.hp < memberA.maxHp || memberB.hp < memberB.maxHp).toBe(true);
+  });
+
+  it('§6 エンジン制御コマンド: GOTO_AREA, FOLLOW_CAR, STAY_IN_CAR, AGGRESSION, MAX_SPEED, BRAKE, JAMMED_ACCELERATOR が機能する', () => {
+    const world = makeWorld();
+    world.addPlayer('p1', 'Alice', false);
+    const npc = world.npcManager.spawnNpcVehicle('sedan', 20, 20, 0);
+    const target = world.spawnVehicle('sports', 50, 20, 0);
+
+    // GOTO_AREA_IN_CAR
+    world.npcManager.gotoAreaInCar(npc.id, 60, 20);
+    expect(npc.aiDriver?.missionOrder).toBe('goto_area');
+
+    // FOLLOW_CAR_IN_CAR
+    world.npcManager.followCarInCar(npc.id, target.id);
+    expect(npc.aiDriver?.missionOrder).toBe('follow_car');
+    expect(npc.aiDriver?.targetEntityId).toBe(target.id);
+
+    // SET_CHAR_DRIVE_AGGRESSION & SET_CHAR_MAX_DRIVESPEED
+    world.npcManager.setCharDriveAggression(npc.id, true);
+    world.npcManager.setCharMaxDriveSpeed(npc.id, 12);
+    expect(npc.aiDriver?.aggression).toBe(true);
+    expect(world.npcManager.getEffectiveMaxSpeed(npc)).toBe(12);
+
+    // SET_CHAR_TO_STAY_IN_CAR: 炎上しても降車しない
+    world.npcManager.setCharToStayInCar(npc.id, true);
+    npc.hp = npc.maxHp * 0.1;
+    world.step(1 / 60);
+    expect(npc.isBurning).toBe(true);
+    expect(npc.driverId).not.toBeNull();
+
+    // GIVE_DRIVER_AND_BRAKE -> 停止
+    npc.hp = npc.maxHp;
+    npc.isBurning = false;
+    world.npcManager.giveDriverAndBrake(npc.id);
+    for (let i = 0; i < 20; i++) world.step(1 / 60);
+    expect(npc.braking).toBe(true);
+    expect(Math.hypot(npc.vx, npc.vy)).toBeLessThan(1.0);
+
+    // SET_CAR_JAMMED_ACCELERATOR -> アクセル全開暴走
+    world.npcManager.setCarJammedAccelerator(npc.id, true);
+    world.step(1 / 60);
+    expect(Math.hypot(npc.vx, npc.vy)).toBeGreaterThan(5.0);
+
+    // MAKE_CAR_A_DUMMY -> 通常AI交通へ戻す
+    world.npcManager.setCarJammedAccelerator(npc.id, false);
+    world.npcManager.makeCarADummy(npc.id);
+    expect(npc.aiControlMode).toBe('dummy');
+    expect(npc.aiDriver?.state).toBe('patrol');
+  });
+
+  it('§6 エンジン制御コマンド: SET_CHAR_TO_USE_CAR_WEAPON と SET_CHAR_THREAT_SEARCH が機能する', () => {
+    const world = makeWorld();
+    world.addPlayer('p1', 'Alice', false);
+    const tank = world.npcManager.spawnNpcVehicle('tank', 20, 20, 0);
+    world.npcManager.setCharToUseCarWeapon(tank.id, true);
+    world.npcManager.setCharThreatSearch(tank.id, 'line_of_sight', 'attack');
+
+    expect(tank.aiDriver?.useCarWeapon).toBe(true);
+    expect(tank.aiDriver?.threatSearch).toBe('line_of_sight');
+    expect(tank.aiDriver?.threatReaction).toBe('attack');
+  });
+});

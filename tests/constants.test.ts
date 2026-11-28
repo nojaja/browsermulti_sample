@@ -1,0 +1,85 @@
+import { describe, it, expect } from 'vitest';
+import {
+  PLAYER_CONFIG,
+  WEAPONS,
+  VEHICLES,
+  WANTED_LEVELS,
+  MAPS,
+  WeaponId,
+  VehicleCategory,
+} from '../src/game/constants';
+
+describe('マスターデータ仕様 (master_game_spec.md)', () => {
+  it('プレイヤー基本パラメータが仕様通り定義されている', () => {
+    expect(PLAYER_CONFIG.maxHp).toBe(100);
+    expect(PLAYER_CONFIG.maxArmor).toBe(100);
+    expect(PLAYER_CONFIG.walkSpeed).toBe(4.5);
+    expect(PLAYER_CONFIG.sprintSpeed).toBe(7.0);
+    expect(PLAYER_CONFIG.respawnWaitSec).toBe(3.0);
+    expect(PLAYER_CONFIG.respawnInvulnSec).toBe(2.0);
+    expect(PLAYER_CONFIG.tileSizeMeters).toBe(4.0);
+  });
+
+  it('徒歩武器9種がすべて定義され、素手は弾数無限である', () => {
+    const ids: WeaponId[] = [
+      'fist',
+      'pistol',
+      'dual_pistol',
+      'smg',
+      'shotgun',
+      'flamethrower',
+      'rocket',
+      'grenade',
+      'molotov',
+    ];
+    for (const id of ids) {
+      expect(WEAPONS[id]).toBeDefined();
+      expect(WEAPONS[id].damage).toBeGreaterThan(0);
+      expect(WEAPONS[id].fireIntervalSec).toBeGreaterThan(0);
+      expect(WEAPONS[id].rangeMeters).toBeGreaterThan(0);
+    }
+    expect(WEAPONS.fist.maxAmmo).toBe(Infinity);
+    expect(WEAPONS.pistol.damage).toBe(25);
+    expect(WEAPONS.rocket.damage).toBe(120);
+  });
+
+  it('車両9カテゴリが定義されている', () => {
+    const cats: VehicleCategory[] = [
+      'compact',
+      'sedan',
+      'sports',
+      'truck',
+      'police',
+      'ambulance',
+      'firetruck',
+      'swat',
+      'train',
+    ];
+    for (const cat of cats) {
+      expect(VEHICLES[cat]).toBeDefined();
+      expect(VEHICLES[cat].maxSpeed).toBeGreaterThan(0);
+    }
+    expect(VEHICLES.sports.maxSpeed).toBe(34);
+    expect(VEHICLES.train.maxHp).toBe(Infinity);
+  });
+
+  it('手配度 Lv.1〜Lv.6 が定義されている', () => {
+    expect(WANTED_LEVELS).toHaveLength(6);
+    expect(WANTED_LEVELS[0].level).toBe(1);
+    expect(WANTED_LEVELS[0].crimeScoreThreshold).toBe(100);
+    expect(WANTED_LEVELS[5].level).toBe(6);
+    expect(WANTED_LEVELS[5].crimeScoreThreshold).toBe(2400);
+  });
+
+  it('マップ4種（渋谷・新宿・東京・山手線全域）が定義されている', () => {
+    expect(MAPS).toHaveLength(4);
+    const shibuya = MAPS.find((m) => m.id === 'shibuya');
+    expect(shibuya).toBeDefined();
+    expect(shibuya?.width).toBe(96);
+    expect(shibuya?.height).toBe(96);
+
+    const yamanote = MAPS.find((m) => m.id === 'yamanote_full');
+    expect(yamanote?.width).toBe(256);
+    expect(yamanote?.height).toBe(512);
+  });
+});

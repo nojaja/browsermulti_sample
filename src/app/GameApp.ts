@@ -1,0 +1,1208 @@
+import * as THREE from 'three';
+import QRCode from 'qrcode';
+import { MAPS, MapId } from '../game/constants';
+import { GameMode, MatchConfig } from '../game/rules/GameRules';
+import { WorldState } from '../game/WorldState';
+import { ControlPreset, InputAction, InputManager, PlayerInputState } from '../input/InputManager';
+import { TouchOverlay } from '../input/TouchOverlay';
+import { CameraController } from '../engine/CameraController';
+import { ChunkRenderer } from '../engine/ChunkRenderer';
+import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
+import { AudioEngine } from '../engine/AudioEngine';
+import { getTimeOfDayPalette, TimeOfDay } from '../engine/LightingShadowSystem';
+import { TileType } from '../map/MapData';
+import { StorageService, MobileControlMode } from './StorageService';
+import { parseAssetsManifest } from './AssetManifest';
+import {
+  computeRadarIndicators,
+  computeOrbitArrowPositions,
+  computeNameTags,
+} from '../ui/RadarIndicator';
+import {
+  ScoreHudManager,
+  computeHeartCount,
+  resolveActiveWeaponHud,
+  resolveActiveBuffsHud,
+} from '../ui/ScoreHudController';
+import { MatchTimerHud } from '../ui/MatchTimerHud';
+import { NotificationStack } from '../ui/NotificationStack';
+import { FloatingScorePool } from '../ui/FloatingScorePool';
+import { WorldHudRenderer } from '../ui/WorldHudRenderer';
+import { buildResultBoardData } from '../ui/ResultBoard';
+import { ScorePopupCategory } from '../game/WorldState';
+import manifestCsvRaw from '../../assets/assets_manifest.csv?raw';
+import {
+  acceptGuestAnswer,
+  buildInviteUrl,
+  createHostOfferSession,
+  extractOfferFromHash,
+  joinWithOfferToken,
+  PeerConnectionSession,
+} from '../net/ServerlessSignaling';
+import {
+  decodeInputPacket,
+  decodeRadarPositionsPacket,
+  decodeSnapshotPacket,
+  encodeInputPacket,
+  encodeRadarPositionsPacket,
+  encodeSnapshotPacket,
+  filterEntitiesByAOI,
+} from '../net/BinaryProtocol';
+import {
+  applyInterpolatedSnapshot,
+  applyMatchEndPayload,
+  applyRadarPositions,
+  buildHostSnapshotEntities,
+  buildMatchEndPayload,
+  getPlayerColorHex,
+  MatchEndPayload,
+  MatchPlayerInfo,
+  SnapshotInterpolator,
+} from '../net/PeerSync';
+
+/**
+ * アプリケーション全体の画面遷移・ゲームループ・P2P同期を統合管理
+ */
+export class GameApp {
+  private storage = new StorageService();
+  private input = new InputManager();
+  private audio = new AudioEngine();
+  private touchOverlay = new TouchOverlay(this.input);
+
+  private renderer: THREE.WebGLRenderer | null = null;
+  private scene: THREE.Scene | null = null;
+  private cameraCtrl: CameraController | null = null;
+  private chunkRenderer: ChunkRenderer | null = null;
+  private spriteRenderer: SpriteStackRenderer | null = null;
+  private worldHudRenderer: WorldHudRenderer | null = null;
+
+  private scoreHud = new ScoreHudManager();
+  private timerHud = new MatchTimerHud();
+  private noticeStack = new NotificationStack();
+  private floatingPool = new FloatingScorePool();
+
+  private world: WorldState | null = null;
+  private localPlayerId = 'p1';
+  private rafId: number | null = null;
+  private paused = false;
+
+  // WebRTC ホスト/ゲスト状態
+  private hostSessions: Array<{
+    peerId: string;
+    session: PeerConnectionSession;
+    guestName?: string;
+    guestColorIndex?: number;
+  }> = [];
+  private guestStateChannel: RTCDataChannel | null = null;
+  private guestEventChannel: RTCDataChannel | null = null;
+  private guestInterpolator = new SnapshotInterpolator(80);
+  private isGuest = false;
+  private matchEndedSent = false;
+  private lastRadioPressed = false;
+  private lastInVehicle = false;
+  private lastRadioSlotMask = 0;
+
+  private hudLayer: HTMLDivElement | null = null;
+  private overlayLayer: HTMLDivElement | null = null;
+
+  constructor(private container: HTMLElement) {
+    this.bindGlobalInputs();
+  }
+
+  start(): void {
+    const settings = this.storage.loadSettings();
+    if (settings.controlPreset) {
+      this.input.setPreset(settings.controlPreset);
+    }
+    this.touchOverlay.setControlMode(settings.mobileControlMode);
+    const hashOffer = extractOfferFromHash(window.location.hash);
+    if (hashOffer) {
+      this.showGuestJoinScreen(hashOffer);
+    } else {
+      this.showTitleScreen();
+    }
+  }
+
+  private bindGlobalInputs(): void {
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+      this.input.handleKeyDown(e.code);
+    });
+    window.addEventListener('keyup', (e) => {
+      this.input.handleKeyUp(e.code);
+    });
+    window.addEventListener('resize', () => {
+      if (this.renderer && this.cameraCtrl) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        this.renderer.setSize(w, h);
+        this.cameraCtrl.resize(w, h);
+      }
+    });
+  }
+
+  private clearOverlay(): void {
+    if (this.overlayLayer) {
+      this.overlayLayer.remove();
+      this.overlayLayer = null;
+    }
+  }
+
+  private createOverlay(html: string): HTMLDivElement {
+    this.clearOverlay();
+    const div = document.createElement('div');
+    div.className = 'screen-overlay';
+    div.innerHTML = `<div class="card">${html}</div>`;
+    this.container.appendChild(div);
+    this.overlayLayer = div;
+    return div;
+  }
+
+  showTitleScreen(): void {
+    this.stopGameLoop();
+    const profile = this.storage.loadProfile();
+    const stats = this.storage.loadStats();
+
+    const ov = this.createOverlay(`
+      <div class="title-logo">TOKYO 2.5D ACTION</div>
+      <div class="subtitle">完全クライアントサイド / PC・スマホ対応 / 1〜6人マルチプレイ</div>
+      <div class="field" style="margin-bottom:14px">
+        <label>プレイヤー名（戦績: ${stats.totalMatches}戦 / ${stats.totalKills}キル）</label>
+        <input id="inp-name" type="text" maxlength="16" value="${profile.name}" />
+      </div>
+      <div class="btn-stack">
+        <button id="btn-solo" class="btn btn-primary">🚗 すぐ遊ぶ（1人 / Bot対戦）</button>
+        <button id="btn-host" class="btn">📡 ルームを作る（ホスト）</button>
+        <button id="btn-join" class="btn">🔗 ルームに参加（ゲスト）</button>
+        <button id="btn-settings" class="btn">⚙️ 画質・音量・操作設定</button>
+        <button id="btn-credits" class="btn">📜 ライセンス・クレジット</button>
+      </div>
+    `);
+
+    const saveName = () => {
+      const name = (ov.querySelector('#inp-name') as HTMLInputElement).value.trim() || 'Player1';
+      this.storage.saveProfile({ ...profile, name });
+    };
+
+    ov.querySelector('#btn-solo')!.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      saveName();
+      this.showLobbyScreen(false);
+    });
+    ov.querySelector('#btn-host')!.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      saveName();
+      this.showLobbyScreen(true);
+    });
+    ov.querySelector('#btn-join')!.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      saveName();
+      this.showGuestJoinScreen('');
+    });
+    ov.querySelector('#btn-settings')!.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.showSettingsScreen();
+    });
+    ov.querySelector('#btn-credits')!.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.showCreditsScreen();
+    });
+    this.audio.startMenuBgm();
+  }
+
+  private showCreditsScreen(): void {
+    const entries = parseAssetsManifest(manifestCsvRaw);
+    const listHtml = entries
+      .map(
+        (e) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.78rem">
+          <strong>${e.sourceName}</strong> (${e.licenseType}) — ${e.author}
+          <div style="color:#94a3b8">${e.notes}</div>
+        </div>`
+      )
+      .join('');
+    const ov = this.createOverlay(`
+      <h2 style="margin-bottom:10px">📜 クレジット・ライセンス台帳</h2>
+      <div style="max-height:280px;overflow-y:auto;margin-bottom:14px">${listHtml}</div>
+      <button id="btn-back" class="btn btn-primary" style="width:100%">← 戻る</button>
+    `);
+    ov.querySelector('#btn-back')!.addEventListener('click', () => this.showTitleScreen());
+  }
+
+  private showLobbyScreen(isMultiplayerHost: boolean): void {
+    const profile = this.storage.loadProfile();
+    const mapOptions = MAPS.map(
+      (m) => `<option value="${m.id}" ${m.id === profile.lastMapId ? 'selected' : ''}>${m.name}</option>`
+    ).join('');
+
+    const ov = this.createOverlay(`
+      <h2 style="margin-bottom:12px">${isMultiplayerHost ? '📡 ホストロビー設定' : '🚗 マッチ設定（1人 / Bot戦）'}</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label>マップ</label>
+          <select id="sel-map">${mapOptions}</select>
+        </div>
+        <div class="field">
+          <label>ゲームモード</label>
+          <select id="sel-mode">
+            <option value="points">Points（スコア戦）</option>
+            <option value="frag">Frag（キル数戦）</option>
+            <option value="tag">Tag（鬼ごっこ）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>AI Bot 数</label>
+          <select id="sel-bots">
+            <option value="0">0体（完全ソロ）</option>
+            <option value="2" selected>2体</option>
+            <option value="3">3体</option>
+            <option value="5">5体（フル6人）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>制限時間</label>
+          <select id="sel-time">
+            <option value="180">3分</option>
+            <option value="300" selected>5分</option>
+            <option value="600">10分</option>
+            <option value="0">無制限</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>警察（手配度）</label>
+          <select id="sel-cops">
+            <option value="1" selected>ON</option>
+            <option value="0">OFF</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>勝利規定値</label>
+          <input id="inp-target" type="number" value="50000" min="0" step="1000" />
+        </div>
+      </div>
+      ${
+        isMultiplayerHost
+          ? `<div id="invite-area" style="margin-bottom:12px">
+               <button id="btn-gen-invite" class="btn" style="width:100%">🔑 ゲスト招待コード / QR を生成</button>
+               <div id="invite-output"></div>
+             </div>`
+          : ''
+      }
+      <div class="btn-stack">
+        <button id="btn-start-match" class="btn btn-primary">▶ ゲーム開始</button>
+        <button id="btn-back" class="btn">← 戻る</button>
+      </div>
+    `);
+
+    if (isMultiplayerHost) {
+      const out = ov.querySelector('#invite-output') as HTMLDivElement;
+      out.style.maxHeight = '280px';
+      out.style.overflowY = 'auto';
+
+      ov.querySelector('#btn-gen-invite')!.addEventListener('click', async () => {
+        const guestIndex = this.hostSessions.length + 1;
+        const peerId = `guest_${guestIndex}`;
+        const card = document.createElement('div');
+        card.className = 'invite-card';
+        card.dataset.peerId = peerId;
+        card.style.marginTop = '10px';
+        card.style.paddingTop = '10px';
+        card.style.borderTop = '1px solid var(--border)';
+        card.innerHTML = `<p style="font-size:0.8rem">ゲスト #${guestIndex} の ICE 収集中...</p>`;
+        out.appendChild(card);
+
+        const { session, offerToken } = await createHostOfferSession();
+        const hostSession: {
+          peerId: string;
+          session: PeerConnectionSession;
+          guestName?: string;
+          guestColorIndex?: number;
+        } = { peerId, session };
+        session.eventChannel.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data as string);
+            if (msg.type === 'guest_profile') {
+              if (typeof msg.name === 'string' && msg.name.trim()) {
+                hostSession.guestName = msg.name.trim();
+              }
+              if (typeof msg.colorIndex === 'number') {
+                hostSession.guestColorIndex = msg.colorIndex;
+              }
+            }
+          } catch {
+            // ignore invalid event payload
+          }
+        };
+        this.hostSessions.push(hostSession);
+        const url = buildInviteUrl(window.location.href, offerToken);
+        const qrDataUrl = await QRCode.toDataURL(url, { width: 140, margin: 1 });
+
+        const suffix = guestIndex === 1 ? '' : `-${guestIndex}`;
+        card.innerHTML = `
+          <div style="font-size:0.82rem;font-weight:700;margin-bottom:6px">ゲスト #${guestIndex} (${peerId})</div>
+          <div class="qr-box">
+            <img src="${qrDataUrl}" alt="Invite QR ${guestIndex}" />
+            <div style="font-size:0.75rem">招待URLをゲスト #${guestIndex} へ共有後、下の欄に Answer コードを貼付</div>
+          </div>
+          <div class="field">
+            <div style="display:flex;gap:6px;align-items:center">
+              <input id="inp-invite-url${suffix}" class="inp-invite-url" style="flex:1" readonly value="${url}" />
+              <button id="btn-copy-invite${suffix}" class="btn btn-copy-invite" type="button" style="white-space:nowrap">📋 コピー</button>
+            </div>
+            <textarea id="inp-answer${suffix}" class="inp-answer" rows="2" placeholder="ゲスト #${guestIndex} の Answer コードを貼り付け"></textarea>
+            <button id="btn-accept-ans${suffix}" class="btn btn-primary btn-accept-ans">接続を承認 (#${guestIndex})</button>
+          </div>
+        `;
+        const copyInviteBtn = card.querySelector('.btn-copy-invite') as HTMLButtonElement;
+        const inviteInput = card.querySelector('.inp-invite-url') as HTMLInputElement;
+        copyInviteBtn.addEventListener('click', () => {
+          void this.copyWithFeedback(url, copyInviteBtn, inviteInput);
+        });
+        const acceptBtn = card.querySelector('.btn-accept-ans') as HTMLButtonElement;
+        const ansInput = card.querySelector('.inp-answer') as HTMLTextAreaElement;
+        acceptBtn.addEventListener('click', async () => {
+          const ans = ansInput.value.trim();
+          if (!ans) return;
+          await acceptGuestAnswer(session.pc, ans);
+          acceptBtn.textContent = `✅ ゲスト #${guestIndex} 承認済み（接続待機中）`;
+        });
+      });
+    }
+
+    ov.querySelector('#btn-start-match')!.addEventListener('click', () => {
+      const mapId = (ov.querySelector('#sel-map') as HTMLSelectElement).value as MapId;
+      const mode = (ov.querySelector('#sel-mode') as HTMLSelectElement).value as GameMode;
+      const botCount = Number((ov.querySelector('#sel-bots') as HTMLSelectElement).value);
+      const timeLimitSec = Number((ov.querySelector('#sel-time') as HTMLSelectElement).value);
+      const copsEnabled = (ov.querySelector('#sel-cops') as HTMLSelectElement).value === '1';
+      const targetValue = Number((ov.querySelector('#inp-target') as HTMLInputElement).value);
+
+      if (mode === 'tag' && botCount === 0 && this.hostSessions.length === 0) {
+        alert('Tagモードは最低2名（Bot 1体以上またはゲスト）が必要です。');
+        return;
+      }
+
+      this.storage.saveProfile({ ...profile, lastMapId: mapId });
+      this.startMatchAsHost(
+        { mode, mapId, targetValue, timeLimitSec, copsEnabled, maxWantedLevel: 4 },
+        botCount
+      );
+    });
+
+    ov.querySelector('#btn-back')!.addEventListener('click', () => this.showTitleScreen());
+  }
+
+  private showGuestJoinScreen(prefillOffer: string): void {
+    const ov = this.createOverlay(`
+      <h2 style="margin-bottom:12px">🔗 ルームに参加（サーバーレス P2P）</h2>
+      <div class="field" style="margin-bottom:10px">
+        <label>ホストからの招待コード（または招待URL）</label>
+        <textarea id="inp-offer" rows="3" placeholder="Offer コードまたは #offer=... URLを貼り付け">${prefillOffer}</textarea>
+      </div>
+      <button id="btn-make-answer" class="btn btn-primary" style="width:100%;margin-bottom:10px">Answer コードを生成</button>
+      <div id="answer-out"></div>
+      <button id="btn-back" class="btn" style="width:100%;margin-top:8px">← 戻る</button>
+    `);
+
+    ov.querySelector('#btn-make-answer')!.addEventListener('click', async () => {
+      let raw = (ov.querySelector('#inp-offer') as HTMLTextAreaElement).value.trim();
+      if (raw.includes('#offer=')) {
+        raw = raw.split('#offer=')[1];
+      }
+      const out = ov.querySelector('#answer-out') as HTMLDivElement;
+      out.innerHTML = '<p style="font-size:0.8rem">ICE 収集中...</p>';
+      const { answerToken } = await joinWithOfferToken(raw, (stateCh, eventCh) => {
+        this.guestStateChannel = stateCh;
+        this.guestEventChannel = eventCh;
+        this.isGuest = true;
+        this.setupGuestReceivers();
+      });
+      out.innerHTML = `
+        <div class="field">
+          <label>この Answer コードをホストへ送ってください（接続完了で自動開始）</label>
+          <textarea id="inp-answer-out" readonly rows="3">${answerToken}</textarea>
+          <button id="btn-copy-answer" class="btn" type="button" style="width:100%">📋 Answer コードをコピー</button>
+        </div>
+      `;
+      const copyAnswerBtn = out.querySelector('#btn-copy-answer') as HTMLButtonElement;
+      const answerOutEl = out.querySelector('#inp-answer-out') as HTMLTextAreaElement;
+      copyAnswerBtn.addEventListener('click', () => {
+        void this.copyWithFeedback(answerToken, copyAnswerBtn, answerOutEl);
+      });
+    });
+
+    ov.querySelector('#btn-back')!.addEventListener('click', () => this.showTitleScreen());
+  }
+
+  private async copyWithFeedback(
+    text: string,
+    button: HTMLButtonElement,
+    inputEl?: HTMLInputElement | HTMLTextAreaElement
+  ): Promise<void> {
+    const prevLabel = button.textContent ?? 'コピー';
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else if (inputEl) {
+        inputEl.focus();
+        inputEl.select();
+        document.execCommand('copy');
+      }
+      button.textContent = '✅ コピー済み';
+    } catch {
+      if (inputEl) {
+        inputEl.focus();
+        inputEl.select();
+        document.execCommand('copy');
+        button.textContent = '✅ コピー済み';
+      }
+    }
+    window.setTimeout(() => {
+      button.textContent = prevLabel;
+    }, 1500);
+  }
+
+  private showSettingsScreen(): void {
+    const s = this.storage.loadSettings();
+    const curPreset = s.controlPreset ?? 'type1';
+    const curTod = s.timeOfDay ?? 'noon';
+    const ov = this.createOverlay(`
+      <h2 style="margin-bottom:12px">⚙️ 設定</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label>画質プリセット</label>
+          <select id="sel-qual">
+            <option value="low" ${s.quality === 'low' ? 'selected' : ''}>Low（軽量）</option>
+            <option value="medium" ${s.quality === 'medium' ? 'selected' : ''}>Medium（標準）</option>
+            <option value="high" ${s.quality === 'high' ? 'selected' : ''}>High（高画質）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>操作方式（PC）</label>
+          <select id="sel-ctrl">
+            <option value="type1" ${curPreset === 'type1' ? 'selected' : ''}>Type1 (矢印タンク)</option>
+            <option value="type2" ${curPreset === 'type2' ? 'selected' : ''}>Type2 (U/I/Z/X)</option>
+            <option value="wasd_direct" ${curPreset === 'wasd_direct' ? 'selected' : ''}>WASD モダン (8方向)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>時間帯ライティング</label>
+          <select id="sel-tod">
+            <option value="noon" ${curTod === 'noon' ? 'selected' : ''}>Noon（昼・標準）</option>
+            <option value="dusk" ${curTod === 'dusk' ? 'selected' : ''}>Dusk（夕方・ライト点灯）</option>
+            <option value="night" ${curTod === 'night' ? 'selected' : ''}>Night（夜・ヘッドライト）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>モバイル操作</label>
+          <select id="sel-mob">
+            <option value="single_stick" ${s.mobileControlMode === 'single_stick' ? 'selected' : ''}>1スティック</option>
+            <option value="two_pedal" ${s.mobileControlMode === 'two_pedal' ? 'selected' : ''}>2ペダル (車)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>マスター音量 (${Math.round(s.masterVolume * 100)}%)</label>
+          <input id="inp-vol" type="range" min="0" max="1" step="0.1" value="${s.masterVolume}" />
+        </div>
+      </div>
+      <div class="btn-stack">
+        <button id="btn-save" class="btn btn-primary">保存して戻る</button>
+      </div>
+    `);
+    ov.querySelector('#btn-save')!.addEventListener('click', () => {
+      const quality = (ov.querySelector('#sel-qual') as HTMLSelectElement).value as 'low' | 'medium' | 'high';
+      const controlPreset = (ov.querySelector('#sel-ctrl') as HTMLSelectElement).value as ControlPreset;
+      const timeOfDay = (ov.querySelector('#sel-tod') as HTMLSelectElement).value as TimeOfDay;
+      const mobileControlMode = (ov.querySelector('#sel-mob') as HTMLSelectElement).value as MobileControlMode;
+      const masterVolume = Number((ov.querySelector('#inp-vol') as HTMLInputElement).value);
+      this.storage.saveSettings({ ...s, quality, masterVolume, controlPreset, timeOfDay, mobileControlMode });
+      this.input.setPreset(controlPreset);
+      this.touchOverlay.setControlMode(mobileControlMode);
+      this.audio.setVolume(masterVolume);
+      this.showTitleScreen();
+    });
+  }
+
+  private setupGuestReceivers(): void {
+    if (!this.guestEventChannel || !this.guestStateChannel) return;
+    const sendGuestProfile = () => {
+      if (this.guestEventChannel?.readyState !== 'open') return;
+      const profile = this.storage.loadProfile();
+      this.guestEventChannel.send(
+        JSON.stringify({
+          type: 'guest_profile',
+          name: profile.name,
+          colorIndex: profile.colorIndex,
+        })
+      );
+    };
+    if (this.guestEventChannel.readyState === 'open') {
+      sendGuestProfile();
+    } else {
+      this.guestEventChannel.addEventListener('open', sendGuestProfile, { once: true });
+    }
+    this.guestEventChannel.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data as string);
+      if (msg.type === 'match_start') {
+        this.startMatchAsGuest(
+          msg.config as MatchConfig,
+          msg.peerId as string,
+          msg.guestCount as number,
+          msg.players as MatchPlayerInfo[] | undefined
+        );
+      } else if (msg.type === 'match_end' && this.world && msg.payload) {
+        applyMatchEndPayload(this.world, msg.payload as MatchEndPayload);
+        this.showResultScreen();
+      } else if (msg.type === 'SCORE_POPUP') {
+        this.floatingPool.spawn(
+          Number(msg.x ?? 0),
+          Number(msg.y ?? 0),
+          Number(msg.z ?? 0.5),
+          Number(msg.amount ?? 0),
+          (msg.category as ScorePopupCategory) ?? 'minor_hit'
+        );
+      } else if (msg.type === 'HUD_NOTICE') {
+        if (msg.kind === 'vehicle') {
+          this.noticeStack.showVehicleBanner(String(msg.text ?? ''));
+        } else {
+          this.noticeStack.pushCenterNotice(
+            String(msg.text ?? ''),
+            msg.kind === 'pickup' ? 'pickup' : 'kill'
+          );
+        }
+      } else if (msg.type === 'CHAT') {
+        this.noticeStack.pushChatMessage(
+          String(msg.senderId ?? ''),
+          String(msg.senderName ?? 'Player'),
+          String(msg.colorHex ?? '#38bdf8'),
+          String(msg.text ?? '')
+        );
+      }
+    };
+    this.guestStateChannel.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) {
+        if (ev.data.byteLength % 12 !== 6 && this.world) {
+          applyRadarPositions(this.world, decodeRadarPositionsPacket(ev.data));
+        } else {
+          const snap = decodeSnapshotPacket(ev.data);
+          this.guestInterpolator.pushSnapshot(performance.now(), snap.entities);
+        }
+      }
+    };
+  }
+
+  private startMatchAsGuest(
+    config: MatchConfig,
+    assignedId: string,
+    guestCount: number,
+    players?: MatchPlayerInfo[]
+  ): void {
+    this.audio.stopMenuBgm();
+    this.clearOverlay();
+    this.paused = false;
+    this.matchEndedSent = false;
+    this.guestInterpolator = new SnapshotInterpolator(80);
+    this.world = new WorldState(config);
+    if (players && players.length > 0) {
+      for (const p of players) {
+        this.world.addPlayer(p.id, p.name, p.isBot, p.colorIndex);
+      }
+    } else {
+      this.world.addPlayer('p1', 'Host', false, 0);
+      for (let i = 1; i <= guestCount; i++) {
+        this.world.addPlayer(`guest_${i}`, `Guest-${i}`, false, i % 6);
+      }
+    }
+    this.localPlayerId = assignedId;
+    const lp = this.world.players.get(this.localPlayerId) ?? this.world.players.get('p1')!;
+    this.initThreeScene(this.world);
+    this.cameraCtrl?.snapTo(lp.x, lp.y);
+    this.mountHud();
+    this.startGameLoop();
+  }
+
+  private startMatchAsHost(config: MatchConfig, botCount: number): void {
+    this.audio.stopMenuBgm();
+    this.clearOverlay();
+    this.paused = false;
+    this.isGuest = false;
+    this.matchEndedSent = false;
+    this.world = new WorldState(config);
+    const profile = this.storage.loadProfile();
+    this.localPlayerId = 'p1';
+    const localPlayer = this.world.addPlayer(this.localPlayerId, profile.name, false, profile.colorIndex);
+
+    for (let i = 0; i < botCount; i++) {
+      this.world.addPlayer(`bot_${i + 1}`, `Bot-${i + 1}`, true);
+    }
+
+    // 接続済みゲストを WorldState に追加し、全プレイヤー一覧を確定してから開始通知を送る
+    const openGuests = this.hostSessions.filter((hs) => hs.session.eventChannel.readyState === 'open');
+    for (const hs of openGuests) {
+      this.world.addPlayer(
+        hs.peerId,
+        hs.guestName ?? `Guest-${hs.peerId}`,
+        false,
+        hs.guestColorIndex
+      );
+      hs.session.stateChannel.onmessage = (ev) => {
+        if (ev.data instanceof ArrayBuffer) {
+          const inp = decodeInputPacket(ev.data);
+          this.world?.applyInput(hs.peerId, inp);
+        }
+      };
+    }
+
+    const playersPayload: MatchPlayerInfo[] = Array.from(this.world.players.values()).map((p) => ({
+      id: p.id,
+      name: p.name,
+      isBot: p.isBot,
+      colorIndex: p.colorIndex,
+    }));
+
+    for (const hs of openGuests) {
+      hs.session.eventChannel.send(
+        JSON.stringify({
+          type: 'match_start',
+          config,
+          peerId: hs.peerId,
+          guestCount: openGuests.length,
+          players: playersPayload,
+        })
+      );
+    }
+
+    this.initThreeScene(this.world);
+    this.cameraCtrl?.snapTo(localPlayer.x, localPlayer.y);
+    this.mountHud();
+    this.startGameLoop();
+  }
+
+  private initThreeScene(world: WorldState): void {
+    this.container.querySelectorAll('canvas').forEach((c) => c.remove());
+
+    const settings = this.storage.loadSettings();
+    const tod = settings.timeOfDay ?? 'noon';
+    const palette = getTimeOfDayPalette(tod);
+    const maxDpr = settings.quality === 'low' ? 1.0 : settings.quality === 'medium' ? 1.5 : 2.0;
+    const maxDecals = settings.quality === 'low' ? 256 : settings.quality === 'medium' ? 1024 : 2048;
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(palette.skyHex);
+
+    const ambient = new THREE.AmbientLight(palette.ambientHex, palette.ambientIntensity);
+    const dir = new THREE.DirectionalLight(palette.sunHex, palette.sunIntensity);
+    dir.position.set(40, 80, 30);
+    this.scene.add(ambient, dir);
+
+    this.chunkRenderer = new ChunkRenderer(world.map, tod);
+    this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals);
+    this.worldHudRenderer = new WorldHudRenderer();
+    this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
+
+    this.cameraCtrl = new CameraController(window.innerWidth / Math.max(1, window.innerHeight));
+  }
+
+  private mountHud(): void {
+    this.hudLayer?.remove();
+    this.scoreHud = new ScoreHudManager();
+    this.timerHud = new MatchTimerHud();
+    this.noticeStack = new NotificationStack();
+    this.floatingPool = new FloatingScorePool();
+
+    const hud = document.createElement('div');
+    hud.className = 'hud-layer';
+    hud.innerHTML = `
+      <div class="hud-top-left">
+        <div id="hud-ranks" style="display:flex;flex-direction:column;gap:4px"></div>
+        <div id="hud-timer"></div>
+      </div>
+      <div id="hud-center" class="hud-top-center"></div>
+      <div id="hud-wasted"></div>
+      <div id="hud-chat" class="hud-bottom-left"></div>
+      <div class="hud-top-right">
+        <button id="hud-pause" class="hud-pause-btn">⏸ メニュー</button>
+        <div id="hud-self" class="hud-box"></div>
+      </div>
+    `;
+    this.container.appendChild(hud);
+    this.container.appendChild(this.touchOverlay.root);
+    this.hudLayer = hud;
+
+    hud.querySelector('#hud-pause')!.addEventListener('click', () => {
+      this.paused = true;
+      this.showPauseMenu();
+    });
+  }
+
+  private showPauseMenu(): void {
+    const ov = this.createOverlay(`
+      <h2 style="margin-bottom:12px">⏸ ポーズメニュー</h2>
+      <p style="font-size:0.8rem;color:#94a3b8;margin-bottom:14px">
+        Type1: ↑↓←→=移動・旋回 / LeftCtrl=攻撃 / Enter=乗降 / Space=ジャンプ・ハンドブレーキ / Z・X=武器切替 / 1・2・3=武器切替(徒歩)・ラジオ局切替(車) / R=ラジオ切替 / Tab=Special / LeftAlt+方向=カメラ移動
+      </p>
+      <div class="btn-stack">
+        <button id="btn-resume" class="btn btn-primary">▶ ゲームに戻る</button>
+        <button id="btn-finish" class="btn btn-danger">🏁 試合を終了してリザルトへ</button>
+        <button id="btn-quit" class="btn">🏠 タイトルへ戻る</button>
+      </div>
+    `);
+    ov.querySelector('#btn-resume')!.addEventListener('click', () => {
+      this.paused = false;
+      this.clearOverlay();
+    });
+    ov.querySelector('#btn-finish')!.addEventListener('click', () => {
+      this.clearOverlay();
+      this.world?.rules.forceFinish();
+      this.paused = false;
+    });
+    ov.querySelector('#btn-quit')!.addEventListener('click', () => {
+      this.showTitleScreen();
+    });
+  }
+
+  private startGameLoop(): void {
+    this.lastInVehicle = false;
+    this.lastRadioSlotMask = 0;
+    this.lastRadioPressed = false;
+    let lastTime = performance.now();
+    let acc = 0;
+    const fixedDt = 1 / 60;
+    let tickCounter = 0;
+    let lastSampledInput: PlayerInputState | null = null;
+
+    const frame = (now: number) => {
+      this.rafId = requestAnimationFrame(frame);
+      if (!this.world || !this.renderer || !this.scene || !this.cameraCtrl || !this.spriteRenderer) return;
+
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (!this.paused) {
+        acc += rawDt;
+        while (acc >= fixedDt) {
+          const inp = this.input.sampleState();
+          lastSampledInput = inp;
+          if (this.isGuest) {
+            if (this.guestStateChannel?.readyState === 'open') {
+              this.guestStateChannel.send(encodeInputPacket(inp));
+            }
+          } else {
+            this.world.applyInput(this.localPlayerId, inp);
+            this.world.step(fixedDt);
+            const lp = this.world.players.get(this.localPlayerId);
+            const lx = lp?.x ?? 0;
+            const ly = lp?.y ?? 0;
+
+            for (const s of this.world.recentShots) {
+              if (s.playerId === this.localPlayerId || Math.hypot(s.x - lx, s.y - ly) < 35) {
+                this.audio.playShot(s.weaponId);
+              }
+            }
+            for (const exp of this.world.recentExplosions) {
+              this.audio.playExplosion(Math.hypot(exp.x - lx, exp.y - ly));
+              this.cameraCtrl?.triggerExplosionShake(exp.x, exp.y, exp.explosionClass);
+            }
+            for (const col of this.world.recentCollisions) {
+              if (Math.hypot(col.x - lx, col.y - ly) < 40) {
+                this.audio.playCollision(col.speed);
+              }
+            }
+            for (const pk of this.world.recentPickups) {
+              if (pk.playerId === this.localPlayerId) {
+                this.audio.playPickup();
+              }
+            }
+            if (this.world.recentWantedIncreases.includes(this.localPlayerId)) {
+              this.audio.playPoliceRadio();
+            }
+            for (const sp of this.world.recentScorePopups) {
+              this.floatingPool.spawn(sp.x, sp.y, sp.z, sp.amount, sp.category);
+              for (const hs of this.hostSessions) {
+                if (hs.session.eventChannel.readyState === 'open') {
+                  hs.session.eventChannel.send(JSON.stringify({ type: 'SCORE_POPUP', ...sp }));
+                }
+              }
+            }
+            for (const hn of this.world.recentHudNotices) {
+              if (hn.kind === 'kill' || hn.playerId === this.localPlayerId) {
+                if (hn.kind === 'vehicle') {
+                  this.noticeStack.showVehicleBanner(hn.text);
+                } else {
+                  this.noticeStack.pushCenterNotice(hn.text, hn.kind);
+                }
+              }
+              if (hn.kind === 'kill') {
+                for (const hs of this.hostSessions) {
+                  if (hs.session.eventChannel.readyState === 'open') {
+                    hs.session.eventChannel.send(
+                      JSON.stringify({ type: 'HUD_NOTICE', kind: hn.kind, text: hn.text })
+                    );
+                  }
+                }
+              } else {
+                const targetSession = this.hostSessions.find((hs) => hs.peerId === hn.playerId);
+                if (targetSession && targetSession.session.eventChannel.readyState === 'open') {
+                  targetSession.session.eventChannel.send(
+                    JSON.stringify({ type: 'HUD_NOTICE', kind: hn.kind, text: hn.text })
+                  );
+                }
+              }
+            }
+          }
+
+          tickCounter++;
+          // ホスト: 20Hz で接続ゲストへ AOI スナップショット送信
+          if (!this.isGuest && tickCounter % 3 === 0 && this.hostSessions.length > 0) {
+            this.broadcastSnapshots(tickCounter);
+          }
+          // ホスト: 低頻度 (5Hz) で全プレイヤーの粗い座標を配信（AOI 外の方向矢印用）
+          if (!this.isGuest && tickCounter % 12 === 0 && this.hostSessions.length > 0) {
+            const coords = Array.from(this.world.players.values()).map((pl) => ({ x: pl.x, y: pl.y }));
+            const pkt = encodeRadarPositionsPacket(coords);
+            for (const hs of this.hostSessions) {
+              if (hs.session.stateChannel.readyState === 'open') {
+                hs.session.stateChannel.send(pkt);
+              }
+            }
+          }
+          acc -= fixedDt;
+        }
+      }
+
+      if (this.isGuest) {
+        const interpolated = this.guestInterpolator.sample(performance.now());
+        applyInterpolatedSnapshot(this.world, interpolated);
+      }
+
+      const local = this.world.players.get(this.localPlayerId);
+      if (local) {
+        const veh = local.vehicleId ? this.world.vehicles.get(local.vehicleId) : null;
+        const inVeh = Boolean(veh);
+        if (inVeh && !this.lastInVehicle) {
+          this.audio.selectRandomRadioStation();
+        }
+        this.lastInVehicle = inVeh;
+
+        const radioSlotMask = lastSampledInput
+          ? lastSampledInput.actions & (InputAction.WEAPON_1 | InputAction.WEAPON_2 | InputAction.WEAPON_3)
+          : 0;
+        if (inVeh) {
+          const rising = radioSlotMask & ~this.lastRadioSlotMask;
+          if ((rising & InputAction.WEAPON_1) !== 0) {
+            this.audio.selectRadioStation(1);
+          } else if ((rising & InputAction.WEAPON_2) !== 0) {
+            this.audio.selectRadioStation(2);
+          } else if ((rising & InputAction.WEAPON_3) !== 0) {
+            this.audio.selectRadioStation(3);
+          }
+        }
+        this.lastRadioSlotMask = radioSlotMask;
+
+        const radioPressed = lastSampledInput ? (lastSampledInput.actions & InputAction.RADIO) !== 0 : false;
+        if (veh && radioPressed && !this.lastRadioPressed) {
+          this.audio.cycleRadioStation();
+        }
+        this.lastRadioPressed = radioPressed;
+
+        const speed = veh ? Math.hypot(veh.vx, veh.vy) : Math.hypot(local.vx, local.vy);
+        this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category);
+
+        // 空間音響（都市環境音・近接サイレン・山手線電車）
+        let sirenType: 'none' | 'police' | 'ambulance' = 'none';
+        let sirenDist = Infinity;
+        for (const v of this.world.vehicles.values()) {
+          if (!v.sirenActive || v.exploded) continue;
+          const d = Math.hypot(v.x - local.x, v.y - local.y);
+          if (d < sirenDist) {
+            sirenDist = d;
+            sirenType = v.category === 'ambulance' ? 'ambulance' : 'police';
+          }
+        }
+        const trainDist = this.world.train.active
+          ? Math.hypot(this.world.train.x - local.x, this.world.train.y - local.y)
+          : Infinity;
+        this.audio.updateSpatialAmbience({
+          inGame: true,
+          inVehicle: Boolean(veh),
+          sirenType,
+          sirenDistance: sirenDist,
+          trainActive: this.world.train.active,
+          trainSpeed: this.world.train.speed ?? 0,
+          trainDistance: trainDist,
+        });
+        this.touchOverlay.setInVehicle(Boolean(veh));
+        this.noticeStack.setWasted(!local.alive);
+        const isPan = lastSampledInput ? (lastSampledInput.actions & InputAction.CAMERA_PAN) !== 0 : false;
+        const panX = isPan && lastSampledInput ? lastSampledInput.moveX * 16 : 0;
+        const panY = isPan && lastSampledInput ? lastSampledInput.moveY * 16 : 0;
+        this.cameraCtrl.update(
+          local.x,
+          local.y,
+          veh ? veh.vx : local.vx,
+          veh ? veh.vy : local.vy,
+          Boolean(veh),
+          rawDt,
+          panX,
+          panY,
+          !local.alive
+        );
+
+        // See-Through (Bayer ディザ) 用に自機スクリーン座標・遮蔽判定を更新
+        if (this.chunkRenderer) {
+          const ndc = new THREE.Vector3(local.x, local.z + 0.8, local.y).project(this.cameraCtrl.camera);
+          const screenU = (ndc.x + 1) * 0.5;
+          const screenV = (ndc.y + 1) * 0.5;
+          const fragZ = (ndc.z + 1) * 0.5;
+          const southTile = this.world.getTileAtWorld(local.x, local.y + this.world.map.tileSize);
+          const occluded = southTile === TileType.BUILDING;
+          const size = this.renderer.getSize(new THREE.Vector2());
+          const dpr = this.renderer.getPixelRatio();
+          this.chunkRenderer.updateSeeThrough(screenU, screenV, fragZ, size.x * dpr, size.y * dpr, occluded, rawDt);
+        }
+      }
+
+      // HUD ロールアップ・タイマー・通知・フローティングスコア・ワールド空間 UI 更新
+      for (const c of this.world.rules.combatants) {
+        this.scoreHud.setTargetScore(c.id, c.score);
+      }
+      this.scoreHud.update(rawDt);
+      this.timerHud.update(this.world.rules.getRemainingSec(), rawDt);
+      this.noticeStack.update(rawDt);
+      this.floatingPool.update(rawDt);
+
+      if (this.worldHudRenderer && local) {
+        const playersArr = Array.from(this.world.players.values());
+        const indicators = computeRadarIndicators(local, playersArr);
+        const orbitArrows = computeOrbitArrowPositions(
+          local.x,
+          local.y,
+          Boolean(local.vehicleId),
+          indicators
+        );
+        const nameTags = computeNameTags(
+          local.id,
+          playersArr.map((pl) => ({
+            id: pl.id,
+            name: pl.name,
+            x: pl.x,
+            y: pl.y,
+            z: pl.z,
+            alive: pl.alive,
+            invisTimer: pl.invisTimer,
+            colorIndex: pl.colorIndex,
+            inVehicle: Boolean(pl.vehicleId),
+          }))
+        );
+        this.worldHudRenderer.sync(this.floatingPool, orbitArrows, nameTags);
+      }
+
+      this.spriteRenderer.sync(this.world, rawDt, this.localPlayerId);
+      this.renderer.render(this.scene, this.cameraCtrl.camera);
+      this.updateHud();
+
+      if (this.world.rules.isFinished()) {
+        if (!this.isGuest && !this.matchEndedSent) {
+          this.matchEndedSent = true;
+          const payload = buildMatchEndPayload(this.world);
+          for (const hs of this.hostSessions) {
+            if (hs.session.eventChannel.readyState === 'open') {
+              hs.session.eventChannel.send(JSON.stringify({ type: 'match_end', payload }));
+            }
+          }
+        }
+        this.showResultScreen();
+      }
+    };
+    this.rafId = requestAnimationFrame(frame);
+  }
+
+  private broadcastSnapshots(tick: number): void {
+    if (!this.world) return;
+    const all = buildHostSnapshotEntities(this.world);
+    for (const hs of this.hostSessions) {
+      if (hs.session.stateChannel.readyState !== 'open') continue;
+      const gp = this.world.players.get(hs.peerId);
+      const aoi = gp ? filterEntitiesByAOI(all, gp.x, gp.y, 90) : all;
+      hs.session.stateChannel.send(encodeSnapshotPacket(tick, aoi));
+    }
+  }
+
+  private updateHud(): void {
+    if (!this.world || !this.hudLayer) return;
+    const ranksEl = this.hudLayer.querySelector('#hud-ranks') as HTMLDivElement;
+    const timerEl = this.hudLayer.querySelector('#hud-timer') as HTMLDivElement | null;
+    const centerEl = this.hudLayer.querySelector('#hud-center') as HTMLDivElement;
+    const wastedEl = this.hudLayer.querySelector('#hud-wasted') as HTMLDivElement | null;
+    const chatEl = this.hudLayer.querySelector('#hud-chat') as HTMLDivElement | null;
+    const selfEl = this.hudLayer.querySelector('#hud-self') as HTMLDivElement;
+
+    const ranked = this.world.rules.getRankedCombatants().slice(0, 4);
+    const world = this.world;
+    ranksEl.innerHTML = ranked
+      .map((c, idx) => {
+        const col = getPlayerColorHex(world, c.id, idx);
+        const dispScore = this.scoreHud.getDisplayScore(c.id);
+        return `<div class="hud-rank-item" style="border-left-color:${col};color:${col}">
+          ${c.isTagTarget ? '👑 ' : ''}${c.name}: $${dispScore.toLocaleString()} (${c.kills}K)
+        </div>`;
+      })
+      .join('');
+
+    const rem = this.world.rules.getRemainingSec();
+    if (timerEl) {
+      timerEl.innerHTML = this.timerHud.isVisible()
+        ? `<div class="hud-lcd-timer">${this.timerHud.formatTime(rem)}</div>`
+        : '';
+    }
+
+    const lp = this.world.players.get(this.localPlayerId);
+    const stars = lp && lp.wantedLevel > 0 ? '👮'.repeat(lp.wantedLevel) : '';
+    const isSpotting = lp ? (this.world.npcManager.policeSpottingPlayer.get(lp.id) ?? false) : false;
+    const layout = this.noticeStack.getLayoutState();
+    const bannerHtml = layout.vehicleBanner
+      ? `<div class="hud-vehicle-banner">${layout.vehicleBanner.text}</div>`
+      : '';
+    const noticesHtml = layout.centerNotices
+      .map((n) => `<div class="hud-center-notice">${n.text}</div>`)
+      .join('');
+    centerEl.innerHTML = `
+      ${stars ? `<div class="hud-wanted-icons${isSpotting ? ' hud-wanted-spotting' : ''}" style="font-size:1.1rem;text-shadow:0 1px 3px #000">${stars}</div>` : ''}
+      ${bannerHtml}
+      ${noticesHtml}
+    `;
+
+    if (wastedEl) {
+      wastedEl.innerHTML = layout.wastedVisible
+        ? `<div class="hud-wasted-overlay">WASTED!</div>`
+        : '';
+    }
+
+    if (chatEl) {
+      chatEl.innerHTML = layout.chatMessages
+        .map((m) => `<div class="hud-chat-line" style="color:${m.colorHex}">${m.senderName}: ${m.text}</div>`)
+        .join('');
+    }
+
+    if (lp) {
+      const lpCol = getPlayerColorHex(world, lp.id, 0);
+      const heartCount = computeHeartCount(lp.hp, 100);
+      const hearts = heartCount > 0 ? '❤️'.repeat(heartCount) : '💀';
+      const wSlot = lp.weapons[lp.activeWeaponIndex] ?? lp.weapons[0];
+      const veh = lp.vehicleId ? this.world.vehicles.get(lp.vehicleId) ?? null : null;
+      const activeWeapon = resolveActiveWeaponHud(wSlot, veh);
+      const guardCnt = this.world.guards.filter((g) => g.ownerId === lp.id).length;
+      const buffs = resolveActiveBuffsHud({
+        alive: lp.alive,
+        armor: lp.armor,
+        doubleDamageTimer: lp.doubleDamageTimer,
+        fastReloadTimer: lp.fastReloadTimer,
+        electroTimer: lp.electroTimer,
+        invulnTimer: lp.invulnTimer,
+        invisTimer: lp.invisTimer,
+        guardCount: guardCnt,
+      });
+      const buffsHtml = buffs.length
+        ? `<div class="hud-buffs-row">${buffs
+            .map(
+              (b) =>
+                `<div class="hud-buff-item" style="color:${b.color}" title="${b.label}"><span>${b.symbol}</span>${b.valueText ? `<span style="font-size:0.7rem">${b.valueText}</span>` : ''}</div>`
+            )
+            .join('')}</div>`
+        : '';
+      const radioText = lp.vehicleId ? `📻 ${this.audio.getCurrentStation().name}` : '';
+      const selfDisplayScore = this.scoreHud.getDisplayScore(lp.id);
+
+      selfEl.innerHTML = `
+        <div style="color:${lpCol};font-weight:900">${lp.kills}K | $${selfDisplayScore.toLocaleString()}</div>
+        <div style="text-align:left;min-width:110px">${hearts}</div>
+        <div>🔫 ${activeWeapon.label} <span style="color:#22d3ee;font-weight:900">[${activeWeapon.ammoText}]</span></div>
+        ${buffsHtml}
+        ${radioText ? `<div style="font-size:0.72rem;color:#38bdf8">${radioText}</div>` : ''}
+      `;
+    }
+  }
+
+  private showResultScreen(): void {
+    const world = this.world;
+    this.stopGameLoop();
+    if (!world) return;
+
+    const local = world.players.get(this.localPlayerId);
+    if (local) {
+      this.storage.recordMatchResult(world.map.id, local.score, local.kills);
+    }
+
+    const colorMap: Record<string, string> = {};
+    world.rules.combatants.forEach((c, idx) => {
+      colorMap[c.id] = getPlayerColorHex(world, c.id, idx);
+    });
+    const board = buildResultBoardData(world.rules, this.localPlayerId, colorMap);
+
+    const fragsRowsHtml = board.fragsRows
+      .map(
+        (r) => `<tr>
+          <td style="color:${r.colorHex};font-weight:800">#${r.rank} ${r.name}</td>
+          <td>${r.kills}</td>
+          <td>${r.deaths}</td>
+          <td>$${r.score.toLocaleString()}</td>
+        </tr>`
+      )
+      .join('');
+
+    const killsHeaderCols = board.columns
+      .map((c) => `<th style="color:${c.colorHex}">${c.name}</th>`)
+      .join('');
+    const killsMatrixHtml = board.killsMatrix
+      .map((row) => {
+        const cells = board.columns.map((col) => `<td>${row.killsByTarget[col.id] ?? 0}</td>`).join('');
+        return `<tr><td style="color:${row.colorHex};font-weight:800">${row.killerName}</td>${cells}</tr>`;
+      })
+      .join('');
+
+    const ov = this.createOverlay(`
+      <div class="result-ribbon">${board.outcomeLabel}</div>
+      <h2 style="margin-bottom:4px">🏆 GAME OVER!</h2>
+      <div class="subtitle">勝者: ${board.winnerName}</div>
+      <h3 style="font-size:0.85rem;margin-bottom:4px;color:#38bdf8">FRAGS</h3>
+      <table class="result-table">
+        <thead><tr><th>Player</th><th>Frags</th><th>Deaths</th><th>Score</th></tr></thead>
+        <tbody>${fragsRowsHtml}</tbody>
+      </table>
+      <h3 style="font-size:0.85rem;margin-bottom:4px;color:#facc15">KILLS</h3>
+      <table class="result-table">
+        <thead><tr><th>Killer \\ Victim</th>${killsHeaderCols}</tr></thead>
+        <tbody>${killsMatrixHtml}</tbody>
+      </table>
+      <div class="btn-stack">
+        <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
+        <button id="btn-title" class="btn">🏠 タイトルへ戻る</button>
+      </div>
+    `);
+
+    ov.querySelector('#btn-again')!.addEventListener('click', () => this.showLobbyScreen(false));
+    ov.querySelector('#btn-title')!.addEventListener('click', () => this.showTitleScreen());
+  }
+
+  private stopGameLoop(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.audio.stopAllGameLoops();
+    this.hudLayer?.remove();
+    this.hudLayer = null;
+    this.touchOverlay.root.remove();
+  }
+}

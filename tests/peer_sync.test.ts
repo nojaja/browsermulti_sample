@@ -1,0 +1,279 @@
+import { describe, it, expect } from 'vitest';
+import { WorldState } from '../src/game/WorldState';
+import { PLAYER_COLORS } from '../src/game/constants';
+import { computeRadarIndicators } from '../src/ui/RadarIndicator';
+import {
+  applyInterpolatedSnapshot,
+  applyMatchEndPayload,
+  buildHostSnapshotEntities,
+  buildMatchEndPayload,
+  getPlayerColorHex,
+  SnapshotInterpolator,
+} from '../src/net/PeerSync';
+
+describe('PeerSync (ホストスナップショット構築 & ゲスト補間)', () => {
+  it('WorldState からプレイヤーと車両の SnapshotEntity 一覧を構築できる', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.addPlayer('p1', 'Alice', false);
+    const entities = buildHostSnapshotEntities(world);
+
+    // プレイヤー1名 + 初期車両群
+    expect(entities.some((e) => e.kind === 0)).toBe(true);
+    expect(entities.some((e) => e.kind === 1)).toBe(true);
+  });
+
+  it('SnapshotInterpolator は2つのスナップショット間を線形補間・最短角補間する', () => {
+    const interp = new SnapshotInterpolator(80); // 80ms 遅延
+
+    interp.pushSnapshot(1000, [
+      { numericId: 1, kind: 0, x: 10, y: 20, z: 0, angle: 0.1, vx: 0, vy: 0, flags: 1 },
+    ]);
+    interp.pushSnapshot(1100, [
+      { numericId: 1, kind: 0, x: 20, y: 40, z: 2, angle: Math.PI * 2 - 0.1, vx: 0, vy: 0, flags: 1 },
+    ]);
+
+    // renderTime = 1130 - 80 = 1050 (ちょうど中間 alpha = 0.5)
+    const result = interp.sample(1130);
+    expect(result).toHaveLength(1);
+    expect(result[0].x).toBeCloseTo(15, 2);
+    expect(result[0].y).toBeCloseTo(30, 2);
+    expect(result[0].z).toBeCloseTo(1, 2);
+    // 0.1 と 2π-0.1 の最短角中間は 0 (または 2π) 付近
+    const sinA = Math.sin(result[0].angle);
+    expect(Math.abs(sinA)).toBeLessThan(0.01);
+  });
+
+  it('Bot を含むホスト・ゲスト構成でスナップショットが正しいゲストプレイヤーに適用される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    hostWorld.addPlayer('p1', 'Host', false, 0);
+    hostWorld.addPlayer('bot_1', 'Bot-1', true);
+    hostWorld.addPlayer('bot_2', 'Bot-2', true);
+    const hostGuest = hostWorld.addPlayer('guest_1', 'Guest-guest_1', false);
+
+    // ゲスト側も同じプレイヤー順で初期化
+    const guestWorld = new WorldState(cfg);
+    for (const p of hostWorld.players.values()) {
+      guestWorld.addPlayer(p.id, p.name, p.isBot, p.colorIndex);
+    }
+
+    // ホスト側でゲストを移動させる
+    hostGuest.x = 123.4;
+    hostGuest.y = 56.7;
+    hostGuest.angle = 1.25;
+
+    const entities = buildHostSnapshotEntities(hostWorld);
+    applyInterpolatedSnapshot(guestWorld, entities);
+
+    const syncedGuest = guestWorld.players.get('guest_1')!;
+    expect(syncedGuest.x).toBeCloseTo(123.4, 1);
+    expect(syncedGuest.y).toBeCloseTo(56.7, 1);
+    expect(syncedGuest.angle).toBeCloseTo(1.25, 1);
+  });
+
+  it('ホスト側で車両が削除・追加されても車両の位置と車種がズレずに同期される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+
+    // ホスト側で最初の車両を削除し、新しい車両(sports)を動的スポーンする
+    const firstVehId = Array.from(hostWorld.vehicles.keys())[0];
+    hostWorld.vehicles.delete(firstVehId);
+    const secondVeh = Array.from(hostWorld.vehicles.values())[0];
+    secondVeh.x = 210.5;
+    secondVeh.y = 88.2;
+
+    const spawned = hostWorld.spawnVehicle('sports', 155.5, 99.5, 1.0, false);
+
+    const entities = buildHostSnapshotEntities(hostWorld);
+    applyInterpolatedSnapshot(guestWorld, entities);
+
+    // 2番目の車両が1番目の枠にズレて上書きされていないこと
+    const guestSecondVeh = guestWorld.vehicles.get(secondVeh.id)!;
+    expect(guestSecondVeh.x).toBeCloseTo(210.5, 1);
+    expect(guestSecondVeh.y).toBeCloseTo(88.2, 1);
+
+    // 動的スポーンされた車両もゲスト側に生成・同期されていること
+    const guestSpawned = guestWorld.vehicles.get(spawned.id);
+    expect(guestSpawned).toBeDefined();
+    expect(guestSpawned?.category).toBe('sports');
+    expect(guestSpawned?.x).toBeCloseTo(155.5, 1);
+    expect(guestSpawned?.y).toBeCloseTo(99.5, 1);
+  });
+
+  it('プレイヤー固有の colorIndex に基づいてランキング表示色が解決される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const world = new WorldState(cfg);
+    world.addPlayer('p1', 'Host', false, 0);
+    world.addPlayer('guest_1', 'Guest', false, 4);
+
+    expect(getPlayerColorHex(world, 'guest_1', 0)).toBe(PLAYER_COLORS[4]);
+    expect(getPlayerColorHex(world, 'p1', 1)).toBe(PLAYER_COLORS[0]);
+  });
+
+  it('ホストの試合終了ペイロードをゲストへ適用すると勝者・スコア・終了状態が同期される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    hostWorld.addPlayer('p1', 'Host', false, 0);
+    hostWorld.addPlayer('guest_1', 'Guest', false, 1);
+
+    hostWorld.rules.addActionPoints('guest_1', 12000);
+    hostWorld.rules.forceFinish();
+
+    const payload = buildMatchEndPayload(hostWorld);
+
+    const guestWorld = new WorldState(cfg);
+    guestWorld.addPlayer('p1', 'Host', false, 0);
+    guestWorld.addPlayer('guest_1', 'Guest', false, 1);
+
+    applyMatchEndPayload(guestWorld, payload);
+
+    expect(guestWorld.rules.isFinished()).toBe(true);
+    expect(guestWorld.rules.getWinner()?.id).toBe('guest_1');
+    expect(guestWorld.players.get('guest_1')?.score).toBe(12000);
+  });
+
+  it('8種類を超える全車種(taxi, tank, gang_car 等)が正しく同期される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+
+    const taxi = hostWorld.spawnVehicle('taxi', 40, 50, 0);
+    const tank = hostWorld.spawnVehicle('tank', 60, 70, 0);
+    const gangCar = hostWorld.spawnVehicle('gang_car', 80, 90, 0);
+
+    const entities = buildHostSnapshotEntities(hostWorld);
+    applyInterpolatedSnapshot(guestWorld, entities);
+
+    expect(guestWorld.vehicles.get(taxi.id)?.category).toBe('taxi');
+    expect(guestWorld.vehicles.get(tank.id)?.category).toBe('tank');
+    expect(guestWorld.vehicles.get(gangCar.id)?.category).toBe('gang_car');
+  });
+
+  it('他プレイヤーが乗車中の車両に乗り込むと元のプレイヤーを降ろして乗車できる', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const world = new WorldState(cfg);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const p2 = world.addPlayer('p2', 'Bob', false);
+    const car = world.spawnVehicle('sedan', 100, 100, 0);
+
+    // p1 が先に乗車
+    p1.x = 100;
+    p1.y = 100;
+    p1.vehicleId = car.id;
+    car.driverId = p1.id;
+
+    // p2 が近くで乗降アクション (ENTER_EXIT = 2) を実行
+    p2.x = 101;
+    p2.y = 100;
+    world.applyInput('p2', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 1 << 1 });
+    world.step(1 / 60);
+
+    expect(p1.vehicleId).toBeNull();
+    expect(p2.vehicleId).toBe(car.id);
+    expect(car.driverId).toBe(p2.id);
+  });
+
+  it('複数プレイヤーが同じ colorIndex(0) を指定してもプレイヤー毎に重複しない色が割り当てられる', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const world = new WorldState(cfg);
+    const p1 = world.addPlayer('p1', 'Host', false, 0);
+    const g1 = world.addPlayer('guest_1', 'Guest1', false, 0);
+    const g2 = world.addPlayer('guest_2', 'Guest2', false, 0);
+    const b1 = world.addPlayer('bot_1', 'Bot1', true, 0);
+
+    const indices = [p1.colorIndex, g1.colorIndex, g2.colorIndex, b1.colorIndex];
+    expect(new Set(indices).size).toBe(4);
+
+    // レーダー矢印の色も全て異なり、p1自身の色とも重複しないこと
+    const indicators = computeRadarIndicators(p1, Array.from(world.players.values()));
+    const indicatorColors = indicators.map((i) => i.colorHex);
+    expect(new Set(indicatorColors).size).toBe(3);
+    expect(indicatorColors).not.toContain(PLAYER_COLORS[p1.colorIndex % PLAYER_COLORS.length]);
+  });
+
+  it('ホスト側で削除・AOI外になった車両がゲスト側の WorldState からも削除される（空スナップショット時は維持）', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+    hostWorld.addPlayer('p1', 'Host', false, 0);
+    guestWorld.addPlayer('p1', 'Host', false, 0);
+
+    // 初期スナップショットで車両を同期
+    applyInterpolatedSnapshot(guestWorld, buildHostSnapshotEntities(hostWorld));
+    const targetVehId = Array.from(hostWorld.vehicles.keys())[0];
+    expect(guestWorld.vehicles.has(targetVehId)).toBe(true);
+
+    // 空のスナップショット（未受信等）では既存車両を誤削除しない
+    applyInterpolatedSnapshot(guestWorld, []);
+    expect(guestWorld.vehicles.has(targetVehId)).toBe(true);
+
+    // ホスト側で車両を削除してスナップショットを再適用するとゲスト側からも削除される
+    hostWorld.vehicles.delete(targetVehId);
+    applyInterpolatedSnapshot(guestWorld, buildHostSnapshotEntities(hostWorld));
+    expect(guestWorld.vehicles.has(targetVehId)).toBe(false);
+  });
+});

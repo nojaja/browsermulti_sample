@@ -1,0 +1,58 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { StorageService } from '../src/app/StorageService';
+
+describe('StorageService (localStorage 永続化)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('初回読み込み時はデフォルトのプロファイル・設定・戦績を返す', () => {
+    const storage = new StorageService();
+    const profile = storage.loadProfile();
+    const settings = storage.loadSettings();
+    const stats = storage.loadStats();
+
+    expect(profile.name).toBe('Player1');
+    expect(settings.quality).toBe('medium');
+    expect(settings.masterVolume).toBeGreaterThan(0);
+    expect(stats.totalMatches).toBe(0);
+    expect(stats.highScores).toEqual({});
+  });
+
+  it('プロファイルと設定を保存・再読み込みできる', () => {
+    const storage = new StorageService();
+    storage.saveProfile({ name: 'ShibuyaKing', colorIndex: 2, lastMapId: 'shinjuku' });
+    storage.saveSettings({
+      masterVolume: 0.5,
+      seVolume: 0.8,
+      bgmVolume: 0.4,
+      quality: 'high',
+      mobileControlMode: 'two_pedal',
+      joystickSensitivity: 1.2,
+    });
+
+    const storage2 = new StorageService();
+    expect(storage2.loadProfile().name).toBe('ShibuyaKing');
+    expect(storage2.loadProfile().lastMapId).toBe('shinjuku');
+    expect(storage2.loadSettings().quality).toBe('high');
+    expect(storage2.loadSettings().mobileControlMode).toBe('two_pedal');
+  });
+
+  it('マップ別ハイスコアを最大値で更新する', () => {
+    const storage = new StorageService();
+    storage.recordMatchResult('shibuya', 12000, 4);
+    storage.recordMatchResult('shibuya', 8000, 2);
+    storage.recordMatchResult('shibuya', 25000, 7);
+
+    const stats = storage.loadStats();
+    expect(stats.totalMatches).toBe(3);
+    expect(stats.totalKills).toBe(13);
+    expect(stats.highScores['shibuya']).toBe(25000);
+  });
+
+  it('保存キーに urban25d_v1_ 接頭辞が使われている', () => {
+    const storage = new StorageService();
+    storage.saveProfile({ name: 'Test', colorIndex: 0, lastMapId: 'shibuya' });
+    expect(localStorage.getItem('urban25d_v1_profile')).not.toBeNull();
+  });
+});

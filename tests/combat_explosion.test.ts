@@ -1,0 +1,139 @@
+import { describe, it, expect } from 'vitest';
+import { WorldState } from '../src/game/WorldState';
+import { CameraController, computeExplosionShakeAmplitude } from '../src/engine/CameraController';
+import { TileType } from '../src/map/MapData';
+import { InputAction } from '../src/input/InputManager';
+
+function makeWorld() {
+  return new WorldState({
+    mode: 'points',
+    mapId: 'shibuya',
+    targetValue: 50000,
+    timeLimitSec: 300,
+    copsEnabled: false,
+    maxWantedLevel: 4,
+  });
+}
+
+describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理・連鎖爆破', () => {
+  it('1.1 爆発イベントに ExplosionClass (SMALL/NORMAL/LARGE/NO_RING) と座標・攻撃者IDが含まれる', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const car = world.spawnVehicle('sedan', p1.x + 12, p1.y, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+    car.vehicleWeapon = 'mine';
+    car.vehicleWeaponAmmo = 1;
+
+    // 地雷設置 -> 踏ませて EXPLODE_SMALL を確認
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+    const mine = world.hazards.find((h) => h.kind === 'mine')!;
+    mine.armTimer = 0;
+    world.spawnVehicle('compact', mine.x, mine.y, 0);
+    world.step(1 / 60);
+
+    const exp = world.recentExplosions[0];
+    expect(exp).toBeDefined();
+    expect(exp.explosionClass).toBe('EXPLODE_SMALL');
+    expect(exp.attackerId).toBe('p1');
+  });
+
+  it('1.3 距離減衰カメラシェイク式 A = A_class * max(0, 1 - d / d_max)^2 を満たす', () => {
+    expect(computeExplosionShakeAmplitude('EXPLODE_LARGE', 0, 72)).toBeCloseTo(1.2, 3);
+    expect(computeExplosionShakeAmplitude('EXPLODE_NORMAL', 36, 72)).toBeCloseTo(0.8 * 0.25, 3);
+    expect(computeExplosionShakeAmplitude('EXPLODE_SMALL', 80, 72)).toBe(0);
+
+    const cam = new CameraController(16 / 9);
+    cam.snapTo(100, 100);
+    cam.triggerExplosionShake(100, 100, 'EXPLODE_LARGE');
+    cam.update(100, 100, 0, 0, false, 1 / 60);
+    // シェイクによりカメラ位置が基準 (100, y, 101.5) から微小に揺れていること
+    const offset = Math.hypot(cam.camera.position.x - 100, cam.camera.position.z - 101.5);
+    expect(offset).toBeGreaterThan(0);
+
+    // 500ms 経過後はシェイクが収束すること
+    for (let i = 0; i < 35; i++) {
+      cam.update(100, 100, 0, 0, false, 1 / 60);
+    }
+    const settled = Math.hypot(cam.camera.position.x - 100, cam.camera.position.z - 101.5);
+    expect(settled).toBeLessThan(0.05);
+  });
+
+  it('1.3 爆風インパルスで周辺車両・歩行者が爆心から離れる方向かつ Z軸上方向 (vz > 0) へ跳ね上がる', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.invulnTimer = 0;
+    p1.hp = 200; // 生き残る程度
+    const car = world.spawnVehicle('sedan', p1.x + 4, p1.y, 0);
+
+    // ロケット弾で近くに爆発を起こす
+    world.triggerExplosionEvent(p1.x - 2, p1.y, 'EXPLODE_NORMAL', 60, null);
+    expect(p1.vx).toBeGreaterThan(0);
+    expect(p1.vz).toBeGreaterThan(0);
+    expect(car.vx).toBeGreaterThan(0);
+    expect(car.vz).toBeGreaterThan(0);
+  });
+
+  it('1.3 連鎖爆発: 密集車両が爆風で破壊された際、同フレーム全爆破せず 120〜350ms の時間差で連鎖爆破する', () => {
+    const world = makeWorld();
+    const base = { x: 60, y: 60 };
+    const cars = [];
+    for (let i = 0; i < 5; i++) {
+      const v = world.spawnVehicle('compact', base.x + i * 2.2, base.y, 0);
+      v.hp = 20; // 1回の爆風で確実に破壊される耐久値
+      cars.push(v);
+    }
+
+    // 1台目を即爆破
+    world.triggerExplosionEvent(cars[0].x, cars[0].y, 'EXPLODE_LARGE', 150, null);
+
+    // 直後は他の車が即座に exploded = true になっていないこと（連鎖予約状態）
+    const immediateExploded = cars.slice(1).filter((c) => c.exploded).length;
+    expect(immediateExploded).toBe(0);
+
+    // 100ms 経過時点ではまだ全爆破していない
+    for (let i = 0; i < 6; i++) world.step(1 / 60);
+    const midExploded = cars.slice(1).filter((c) => c.exploded).length;
+    expect(midExploded).toBeLessThan(4);
+
+    // 450ms 経過後にはすべて連鎖爆破していること
+    for (let i = 0; i < 25; i++) world.step(1 / 60);
+    expect(cars.slice(1).every((c) => c.exploded)).toBe(true);
+  });
+
+  it('1.3 ロケット弾が建物壁面に直撃した場合、着弾点に局所延焼ゾーン (3〜6秒) が生成される', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    // マップ上の BUILDING タイルを探す
+    let bx = -1;
+    let by = -1;
+    for (let ty = 1; ty < world.map.height - 1; ty++) {
+      for (let tx = 1; tx < world.map.width - 1; tx++) {
+        if (world.map.tiles[ty * world.map.width + tx] === TileType.BUILDING) {
+          if (world.map.tiles[ty * world.map.width + (tx - 1)] !== TileType.BUILDING) {
+            bx = tx * world.map.tileSize;
+            by = (ty + 0.5) * world.map.tileSize;
+            break;
+          }
+        }
+      }
+      if (bx >= 0) break;
+    }
+    expect(bx).toBeGreaterThan(0);
+
+    p1.x = bx - 3.0;
+    p1.y = by;
+    p1.angle = 0;
+    p1.weapons.push({ id: 'rocket', ammo: 3 });
+    p1.activeWeaponIndex = p1.weapons.length - 1;
+
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    for (let i = 0; i < 20; i++) world.step(1 / 60);
+
+    expect(world.fireZones.length).toBeGreaterThanOrEqual(1);
+    const wallFire = world.fireZones[0];
+    expect(wallFire.ttl).toBeGreaterThanOrEqual(2.5);
+    expect(wallFire.ttl).toBeLessThanOrEqual(6.0);
+  });
+});

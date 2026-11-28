@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.local
+public/assets/
+assets_src/4views/
