@@ -153,6 +153,10 @@ export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
   'sfx/ui_click': 'assets/sfx/ui_click.wav',
   'sfx/radio_static': 'assets/sfx/radio_static.wav',
   'sfx/police_radio_squelch': 'assets/sfx/police_radio_squelch.wav',
+  'sfx/player_death_laugh_1': 'assets/sfx/player_death_laugh_1.wav',
+  'sfx/player_death_laugh_2': 'assets/sfx/player_death_laugh_2.wav',
+  'sfx/player_death_laugh_3': 'assets/sfx/player_death_laugh_3.wav',
+  'sfx/player_death_laugh_4': 'assets/sfx/player_death_laugh_4.wav',
   'bgm/radio_kirakira': ['assets/bgm/radio_kirakira.ogg', 'assets/bgm/radio_kirakira.mp3'],
   'bgm/radio_summertime_accel': ['assets/bgm/radio_summertime_accel.ogg', 'assets/bgm/radio_summertime_accel.mp3'],
   'bgm/radio_curiosity': ['assets/bgm/radio_curiosity.ogg', 'assets/bgm/radio_curiosity.mp3'],
@@ -537,6 +541,29 @@ export class AudioEngine {
       osc.start(now);
       osc.stop(now + 0.06);
     });
+  }
+
+  /**
+   * 他プレイヤーを倒したときの死亡時笑い声効果音を4つの分割バリエーションからランダムに1つ再生する。
+   */
+  playPlayerDeathLaugh(rng: () => number = Math.random): void {
+    if (!this.ctx || !this.masterGain) return;
+    const keys = [
+      'sfx/player_death_laugh_1',
+      'sfx/player_death_laugh_2',
+      'sfx/player_death_laugh_3',
+      'sfx/player_death_laugh_4',
+    ] as const;
+    const idx = Math.floor(Math.max(0, Math.min(0.999999, rng())) * keys.length);
+    const chosenKey = keys[idx];
+    if (this.buffers.has(chosenKey)) {
+      this.playBufferOrFallback(chosenKey, 0.45, () => {});
+      return;
+    }
+    const fallbackKey = keys.find((k) => this.buffers.has(k));
+    if (fallbackKey) {
+      this.playBufferOrFallback(fallbackKey, 0.45, () => {});
+    }
   }
 
   /**

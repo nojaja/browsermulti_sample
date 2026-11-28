@@ -359,23 +359,46 @@ export class NpcVehicleManager {
   }
 
   /**
+   * 車両強奪時のドライバー排出処理。警察車両を除き1秒間気絶(knockdown)状態にする。
+   */
+  private ejectDriverForCarjack(
+    v: VehicleEntity,
+    thiefId: string,
+    retaliateTargetId: string | null
+  ): NpcPedestrian | null {
+    const isLawEnforcementVeh = Boolean(VEHICLES[v.category].isLawEnforcement);
+    if (isLawEnforcementVeh) {
+      const role = v.aiDriver?.role;
+      const state: NpcPedestrian['state'] =
+        role === 'police'
+          ? 'arrest'
+          : role === 'swat' || role === 'agent' || role === 'military'
+          ? 'combat'
+          : 'flee';
+      return this.ejectDriverAsPedestrian(v, state, state === 'flee' ? null : thiefId);
+    }
+    const ped = this.ejectDriverAsPedestrian(v, 'knockdown', retaliateTargetId);
+    if (ped) {
+      ped.downed = true;
+      ped.timer = 3.0; // 3秒間気絶後に起き上がって行動開始
+      ped.state = 'knockdown';
+      ped.targetId = retaliateTargetId;
+      ped.fleeOriginX = v.x;
+      ped.fleeOriginY = v.y;
+    }
+    return ped;
+  }
+
+  /**
    * プレイヤー等によるカージャック（強奪）時の元のドライバー排出処理。
    * 警察以外のNPCは車を取り返そうと振る舞う（銃があれば発砲、なければ車を奪い返す）。
    */
   handleCarjack(v: VehicleEntity, thiefId: string): void {
     if (!v.aiDriver) return;
     const role = v.aiDriver.role;
-    const isLawEnforcement =
+    const isLawEnforcementRole =
       role === 'police' || role === 'swat' || role === 'agent' || role === 'military';
-    const ped = this.ejectDriverAsPedestrian(v, 'knockdown', thiefId);
-    if (ped) {
-      ped.timer = 0.8; // 転倒時間後に起き上がって行動開始
-      ped.state = 'knockdown';
-      ped.targetId = isLawEnforcement ? null : thiefId;
-      // 一旦 knockdown 状態にし、timer終了後に発砲 (retaliate) / 車奪還 (reclaim_car) へ遷移させる
-      ped.fleeOriginX = v.x;
-      ped.fleeOriginY = v.y;
-    }
+    this.ejectDriverForCarjack(v, thiefId, isLawEnforcementRole ? null : thiefId);
     v.isNpc = false;
     v.aiDriver = undefined;
     v.aiControlMode = 'physics';
@@ -939,6 +962,33 @@ export class NpcVehicleManager {
         v.vx *= Math.max(0, 1 - 6 * dt);
         v.vy *= Math.max(0, 1 - 6 * dt);
         return;
+      }
+
+      // 左側通行維持: 対向車線（右側）にいる場合は左隣の順方向車線へ寄せる
+      const leftNx = Math.sin(v.angle);
+      const leftNy = -Math.cos(v.angle);
+      const leftTx = Math.floor((v.x + leftNx * map.tileSize) / map.tileSize);
+      const leftTy = Math.floor((v.y + leftNy * map.tileSize) / map.tileSize);
+      if (leftTx >= 0 && leftTy >= 0 && leftTx < map.width && leftTy < map.height) {
+        const leftIdx = leftTy * map.width + leftTx;
+        const curArrow = map.roadArrows[idx];
+        const leftArrow = map.roadArrows[leftIdx];
+        const curAngle = curArrow > 0 ? chooseNextDirectionAngle(curArrow, v.angle, false, 0) : v.angle;
+        const leftAngle = leftArrow > 0 ? chooseNextDirectionAngle(leftArrow, v.angle, false, 0) : v.angle;
+        const curMatches = curArrow > 0 && Math.abs(angleDiff(curAngle, v.angle)) < 0.5;
+        const leftMatches =
+          map.tiles[leftIdx] === TileType.ROAD &&
+          (!map.medianTiles || map.medianTiles[leftIdx] === 0) &&
+          leftArrow > 0 &&
+          Math.abs(angleDiff(leftAngle, v.angle)) < 0.5;
+
+        if (!curMatches && leftMatches) {
+          const targetX = (leftTx + 0.5) * map.tileSize + Math.cos(v.angle) * map.tileSize * 1.2;
+          const targetY = (leftTy + 0.5) * map.tileSize + Math.sin(v.angle) * map.tileSize * 1.2;
+          const mergeAngle = Math.atan2(targetY - v.y, targetX - v.x);
+          this.steerTowards(v, mergeAngle, maxSpd, dt, 1.8);
+          return;
+        }
       }
 
       if (ai.lastTileKey !== tileKey) {
@@ -2004,9 +2054,9 @@ export class NpcVehicleManager {
           } else {
             // 元のドライバーを引きずり降ろして強奪
             if (targetCar.isNpc && targetCar.driverId) {
-              this.ejectDriverAsPedestrian(targetCar, 'flee', ped.id);
+              this.ejectDriverForCarjack(targetCar, ped.id, null);
             } else if (targetCar.driverId) {
-              this.world.forceExitVehicle(targetCar.driverId);
+              this.world.forceExitVehicle(targetCar.driverId, 3.0);
             }
             targetCar.driverId = ped.id;
             targetCar.isNpc = true;
@@ -2122,9 +2172,9 @@ export class NpcVehicleManager {
         } else {
           if (targetCar.driverId) {
             if (this.world.players.has(targetCar.driverId)) {
-              this.world.forceExitVehicle(targetCar.driverId);
+              this.world.forceExitVehicle(targetCar.driverId, 3.0);
             } else if (targetCar.isNpc) {
-              this.ejectDriverAsPedestrian(targetCar, 'flee', ped.id);
+              this.ejectDriverForCarjack(targetCar, ped.id, null);
             }
           }
           targetCar.doorTimer = Math.max(targetCar.doorTimer, 0.4);
