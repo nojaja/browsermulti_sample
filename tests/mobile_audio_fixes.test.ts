@@ -91,6 +91,13 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
         bottom: 100,
         x: 0,
         y: 0,
+        /**
+         * DOMRect の JSON シリアライズモック
+         *
+         * テスト用のダミー DOMRect を JSON 変換する際に空オブジェクトを返す。
+         * DOMRect 型互換性を満たすために定義。
+         * @returns 空のオブジェクト
+         */
         toJSON: () => ({}),
       });
       leftZone.setPointerCapture = vi.fn();
@@ -158,13 +165,45 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
         currentTime: 0,
         destination: {},
         resume: resumeSpy,
+        /**
+         * ゲインノード生成モック
+         *
+         * テスト用のダミー GainNode オブジェクトを生成して返す。
+         * Web Audio API の AudioContext モックとして定義。
+         * @returns ダミーの GainNode オブジェクト
+         */
         createGain: () => ({ gain: { value: 1 }, connect: connectSpy }),
-        createBuffer: () => ({ getChannelData: () => new Float32Array(44100) }),
+        /**
+         * オーディオバッファ生成モック
+         *
+         * チャンネルデータ取得関数を持つダミー AudioBuffer を返す。
+         * iOS Safari 無音アンロック処理のテスト用に定義。
+         * @returns ダミーの AudioBuffer オブジェクト
+         */
+        createBuffer: () => ({
+          /**
+           * チャンネル波形配列取得モック
+           *
+           * 44100 サンプル分の空 Float32Array を返す。
+           * AudioBuffer.getChannelData 互換のために定義。
+           * @returns 空の Float32Array
+           */
+          getChannelData: () => new Float32Array(44100),
+        }),
+        /**
+         * バッファソースノード生成モック
+         *
+         * connect/start スパイを備えたダミー AudioBufferSourceNode を返す。
+         * 無音バッファ再生の呼び出し検証のために定義。
+         * @returns ダミーの AudioBufferSourceNode オブジェクト
+         */
         createBufferSource: () => ({ buffer: null, connect: connectSpy, start: startSpy }),
       };
 
       (globalThis as Record<string, unknown>).AudioContext = undefined;
-      (globalThis as Record<string, unknown>).webkitAudioContext = vi.fn(() => mockCtx);
+      (globalThis as Record<string, unknown>).webkitAudioContext = vi.fn(function () {
+        return mockCtx;
+      });
 
       const audio = new AudioEngine();
       audio.unlock();
@@ -185,16 +224,55 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
         destination: {},
         resume: vi.fn().mockResolvedValue(undefined),
         decodeAudioData: vi.fn().mockResolvedValue(fakeDecodedBuffer),
+        /**
+         * ゲインノード生成モック
+         *
+         * テスト用のダミー GainNode オブジェクトを生成して返す。
+         * Web Audio API の AudioContext モックとして定義。
+         * @returns ダミーの GainNode オブジェクト
+         */
         createGain: () => ({ gain: { value: 1 }, connect: connectSpy }),
-        createBuffer: () => ({ getChannelData: () => new Float32Array(44100) }),
+        /**
+         * オーディオバッファ生成モック
+         *
+         * チャンネルデータ取得関数を持つダミー AudioBuffer を返す。
+         * BGM 自動再生テストのモック環境用に定義。
+         * @returns ダミーの AudioBuffer オブジェクト
+         */
+        createBuffer: () => ({
+          /**
+           * チャンネル波形配列取得モック
+           *
+           * 44100 サンプル分の空 Float32Array を返す。
+           * AudioBuffer.getChannelData 互換のために定義。
+           * @returns 空の Float32Array
+           */
+          getChannelData: () => new Float32Array(44100),
+        }),
+        /**
+         * バッファソースノード生成モック
+         *
+         * ループ・接続・開始スパイを備えたダミー AudioBufferSourceNode を返す。
+         * BGM の自動再生開始をテストで検証するために定義。
+         * @returns ダミーの AudioBufferSourceNode オブジェクト
+         */
         createBufferSource: () => ({ buffer: null, loop: false, connect: connectSpy, start: startSpy }),
       };
 
-      (globalThis as Record<string, unknown>).AudioContext = vi.fn(() => mockCtx);
+      (globalThis as Record<string, unknown>).AudioContext = vi.fn(function () {
+        return mockCtx;
+      });
       vi.stubGlobal(
         'fetch',
         vi.fn().mockResolvedValue({
           ok: true,
+          /**
+           * レスポンス ArrayBuffer 取得モック
+           *
+           * テスト用のダミー音声バイナリとして 8 バイトの ArrayBuffer を返す。
+           * プリロード時の fetch レスポンスを模擬するために定義。
+           * @returns 8 バイトの空 ArrayBuffer
+           */
           arrayBuffer: async () => new ArrayBuffer(8),
         })
       );

@@ -4,6 +4,13 @@ import { WEAPONS } from '../src/game/constants';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * 各種武器の挙動検証で共通の初期ワールドを用意するために定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld() {
   return new WorldState({
     mode: 'points',
@@ -75,6 +82,31 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
     expect(ped2.isCharred).toBe(true);
   });
 
+/**
+ * 建物タイルの西側陸地境界座標検索
+ *
+ * マップ内で左隣が建物でも水タイルでもない BUILDING タイルの西側境界座標を返す。
+ * テストケース内の二重ループと条件分岐を分離して認知的複雑度を抑えるために定義。
+ * @param world - 検索対象の WorldState インスタンス
+ * @returns 見つかった建物壁面のワールド座標。存在しない場合は null
+ */
+function findDryBuildingWestEdge(world: WorldState): { x: number; y: number } | null {
+  for (let ty = 1; ty < world.map.height - 1; ty++) {
+    for (let tx = 1; tx < world.map.width - 1; tx++) {
+      const idx = ty * world.map.width + tx;
+      const leftTile = world.map.tiles[idx - 1];
+      if (
+        world.map.tiles[idx] === TileType.BUILDING &&
+        leftTile !== TileType.BUILDING &&
+        leftTile !== TileType.WATER
+      ) {
+        return { x: tx * world.map.tileSize, y: (ty + 0.5) * world.map.tileSize };
+      }
+    }
+  }
+  return null;
+}
+
   it('2.1 手榴弾はホールドと走行慣性で飛距離が伸び、壁反射とバウンド後に時限起爆する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
@@ -103,27 +135,12 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
     expect(longSpeed).toBeGreaterThan(shortSpeed * 1.4);
 
     // 壁に向かって手榴弾を投げると消滅せず反射し、2.0〜2.5秒後に爆発すること
-    let bx = -1;
-    let by = -1;
-    for (let ty = 1; ty < world.map.height - 1; ty++) {
-      for (let tx = 1; tx < world.map.width - 1; tx++) {
-        const leftTile = world.map.tiles[ty * world.map.width + (tx - 1)];
-        if (
-          world.map.tiles[ty * world.map.width + tx] === TileType.BUILDING &&
-          leftTile !== TileType.BUILDING &&
-          leftTile !== TileType.WATER
-        ) {
-          bx = tx * world.map.tileSize;
-          by = (ty + 0.5) * world.map.tileSize;
-          break;
-        }
-      }
-      if (bx >= 0) break;
-    }
+    const edge = findDryBuildingWestEdge(world);
+    expect(edge).not.toBeNull();
     world.projectiles.length = 0;
     p1.alive = true;
-    p1.x = bx - 2.0;
-    p1.y = by;
+    p1.x = edge!.x - 2.0;
+    p1.y = edge!.y;
     p1.vx = 0;
     p1.vy = 0;
     p1.z = 0;
@@ -143,7 +160,7 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
     // 0.3秒後に壁で跳ね返って vx < 0 になり、まだ爆発していないこと
     for (let i = 0; i < 20; i++) world.step(1 / 60);
     expect(bounceGrenade.vx).toBeLessThan(0);
-    expect(world.recentExplosions.length).toBe(0);
+    expect(world.recentExplosions).toHaveLength(0);
 
     // 合計 2.5 秒経過で時限起爆
     let exploded = false;
@@ -206,6 +223,6 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
     expect(burningCar.isBurning).toBe(false);
     expect(burningPed.onFire).toBe(false);
     expect(burningPed.x).toBeGreaterThan(pedStartX);
-    expect(world.fireZones.length).toBe(0);
+    expect(world.fireZones).toHaveLength(0);
   });
 });

@@ -4,6 +4,13 @@ import { InputAction } from '../src/input/InputManager';
 import { VEHICLES, VehicleCategory } from '../src/game/constants';
 import { TileType } from '../src/map/MapData';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * 車両衝突・ジャンプ挙動の検証で共通の初期環境を用意するために定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function createTestWorld() {
   return new WorldState({
     mode: 'points',
@@ -156,7 +163,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
     }
 
     // 3. 低速正面衝突 vs 高速正面衝突（高速のほうが大ダメージ）
-    let lowSpeedDamage = 0;
+    let lowSpeedDamage: number;
     {
       const world = createTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
@@ -174,7 +181,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
       expect(lowSpeedDamage).toBeLessThan(100); // 低速では即死しない
     }
 
-    let highSpeedDamage = 0;
+    let highSpeedDamage: number;
     {
       const world = createTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
@@ -193,7 +200,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
     }
 
     // 4. 同じ中高速(14 m/s)でも、正面衝突のほうが斜め衝突よりダメージが大きい
-    let headOnDmg = 0;
+    let headOnDmg: number;
     {
       const world = createTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
@@ -208,7 +215,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
       headOnDmg = 100 - p1.hp;
     }
 
-    let obliqueDmg = 0;
+    let obliqueDmg: number;
     {
       const world = createTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
@@ -265,6 +272,14 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
   });
 });
 
+/**
+ * 左側に余白のある建物タイルの検索
+ *
+ * 西側 2 タイルが建物ではない BUILDING タイルの座標を探索して返す。
+ * 車両の壁面衝突テストで進入スペースを確保するために定義。
+ * @param world - 検索対象の WorldState インスタンス
+ * @returns 見つかった建物タイルの座標 (tx, ty)
+ */
 function findBuildingWithLeftClearance(world: WorldState): { tx: number; ty: number } {
   const { width, height, tiles } = world.map;
   for (let ty = 3; ty < height - 3; ty++) {
@@ -280,6 +295,18 @@ function findBuildingWithLeftClearance(world: WorldState): { tx: number; ty: num
   throw new Error('Building with left clearance not found');
 }
 
+/**
+ * 車両 OBB 四隅座標の算出
+ *
+ * 指定された車両の位置・角度・カテゴリから、わずかに内側に寄せた OBB の 4 頂点座標を算出する。
+ * 建物タイル内部へのめり込みが発生していないかテストで検証するために定義。
+ * @param car - 車両の位置・角度・カテゴリ情報
+ * @param car.x - 車両の X 座標
+ * @param car.y - 車両の Y 座標
+ * @param car.angle - 車両の向き（ラジアン）
+ * @param car.category - 車両カテゴリ
+ * @returns 4 頂点の [x, y] 座標配列
+ */
 function getVehicleObbCorners(car: { x: number; y: number; angle: number; category: VehicleCategory }) {
   const spec = VEHICLES[car.category];
   const halfL = spec.lengthMeters * 0.5;

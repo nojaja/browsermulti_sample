@@ -79,6 +79,14 @@ describe('LobbyRoomPanel (ホストロビー・ルーム参加画面の参加者
     const kicked: string[] = [];
     const panel = new LobbyRoomPanel();
     panel.mount(container, () => {}, {
+      /**
+       * キックボタン押下時コールバック
+       *
+       * キック対象のプレイヤー ID をテスト検証用配列へ記録する。
+       * ホスト画面のキック操作発火をテストで検証するために定義。
+       * @param id - キック対象のプレイヤー ID
+       * @returns 記録後の配列長
+       */
       onKick: (id) => kicked.push(id),
     });
 

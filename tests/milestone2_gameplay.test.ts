@@ -2,6 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 
+/**
+ * テスト用ワールド生成
+ *
+ * shibuya マップのテスト用 WorldState を生成する。
+ * 警察追跡 AI などのコアゲームプレイ検証で共通の初期環境を用意するために定義。
+ * @param copsEnabled - 警察システムを有効にするかどうか（省略時は false）
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld(copsEnabled = false) {
   return new WorldState({
     mode: 'points',
@@ -39,7 +47,7 @@ describe('Milestone 2 コアゲームプレイ拡張', () => {
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
     world.step(1 / 60);
 
-    expect(world.projectiles.length).toBe(1);
+    expect(world.projectiles).toHaveLength(1);
     expect(car.vehicleWeaponAmmo).toBe(9);
   });
 

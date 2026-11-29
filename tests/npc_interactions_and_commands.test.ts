@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * NPC インタラクションおよびエンジン制御コマンドの検証用に定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld() {
   return new WorldState({
     mode: 'points',

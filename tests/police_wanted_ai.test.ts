@@ -3,6 +3,163 @@ import { WorldState, computeVehicleObbContact } from '../src/game/WorldState';
 import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game/constants';
 import { TileType } from '../src/map/MapData';
 
+/**
+ * 街区内部の安全タイル中心座標検索
+ *
+ * 車両に轢かれないよう、公園または内側の歩道タイルのワールド中心座標を返す。
+ * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+ * @param map - 検索対象の CityMap
+ * @returns 見つかったタイルのワールド中心座標。存在しない場合は null
+ */
+function findSafeInnerTileCenter(map: WorldState['map']): { x: number; y: number } | null {
+  for (let ty = 8; ty < map.height - 8; ty++) {
+    for (let tx = 8; tx < map.width - 8; tx++) {
+      const i = ty * map.width + tx;
+      if (
+        map.tiles[i] === TileType.PARK ||
+        (map.tiles[i] === TileType.SIDEWALK && map.sidewalkStyles[i] === 0)
+      ) {
+        return { x: (tx + 0.5) * map.tileSize, y: (ty + 0.5) * map.tileSize };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 警察ユニットのプレイヤー視界外退避
+ *
+ * ワールド内の全警察車両と警官・SWAT歩行者をプレイヤーから離れた座標へ移動させる。
+ * テストケース内のループのネストを浅くし認知的複雑度を抑えるために定義。
+ * @param world - 対象の WorldState
+ * @param p1 - 基準となるプレイヤー座標
+ * @param p1.x - プレイヤーの X 座標
+ * @param p1.y - プレイヤーの Y 座標
+ */
+function movePoliceAwayFromPlayer(world: WorldState, p1: { x: number; y: number }): void {
+  for (const v of world.vehicles.values()) {
+    if (v.isPoliceNpc) {
+      v.x = p1.x + 120;
+      v.y = p1.y + 120;
+    }
+  }
+  for (const ped of world.npcManager.pedestrians) {
+    if (ped.role === 'cop' || ped.role === 'swat_trooper') {
+      ped.x = p1.x + 120;
+      ped.y = p1.y + 120;
+    }
+  }
+}
+
+/**
+ * 道路近傍の建物タイルと公道タイルのペア検索
+ *
+ * 東側2タイル先に ROAD が存在する BUILDING タイルの座標ペアを返す。
+ * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+ * @param map - 検索対象の CityMap
+ * @returns 建物座標と道路座標のペア。存在しない場合は null
+ */
+function findBuildingAndNearbyRoad(
+  map: WorldState['map']
+): { bx: number; by: number; rx: number; ry: number } | null {
+  for (let ty = 2; ty < map.height - 2; ty++) {
+    for (let tx = 2; tx < map.width - 3; tx++) {
+      if (
+        map.tiles[ty * map.width + tx] === TileType.BUILDING &&
+        map.tiles[ty * map.width + (tx + 2)] === TileType.ROAD
+      ) {
+        return {
+          bx: (tx + 0.5) * map.tileSize,
+          by: (ty + 0.5) * map.tileSize,
+          rx: (tx + 2.5) * map.tileSize,
+          ry: (ty + 0.5) * map.tileSize,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 指定地点から一定距離以上離れた道路タイルの検索
+ *
+ * 基準座標から minDist 以上離れた位置にある ROAD タイルの中心座標を返す。
+ * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+ * @param map - 検索対象の CityMap
+ * @param originX - 基準 X 座標
+ * @param originY - 基準 Y 座標
+ * @param minDist - 最小距離 (m)
+ * @returns 見つかった道路タイルの中心座標。存在しない場合は null
+ */
+function findRoadTileFarFrom(
+  map: WorldState['map'],
+  originX: number,
+  originY: number,
+  minDist: number
+): { x: number; y: number } | null {
+  for (let ty = 2; ty < map.height - 2; ty++) {
+    for (let tx = 2; tx < map.width - 2; tx++) {
+      if (map.tiles[ty * map.width + tx] === TileType.ROAD) {
+        const cx = (tx + 0.5) * map.tileSize;
+        const cy = (ty + 0.5) * map.tileSize;
+        if (Math.hypot(cx - originX, cy - originY) >= minDist) {
+          return { x: cx, y: cy };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 水平方向4タイル連続道路の開始座標検索
+ *
+ * 東西方向に4タイル以上連続した ROAD 領域の左端中心座標を返す。
+ * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+ * @param map - 検索対象の CityMap
+ * @returns 見つかった道路のワールド中心座標。存在しない場合は null
+ */
+function findHorizontalFourRoadTiles(map: WorldState['map']): { x: number; y: number } | null {
+  for (let ty = 4; ty < map.height - 4; ty++) {
+    for (let tx = 4; tx < map.width - 8; tx++) {
+      if (
+        map.tiles[ty * map.width + tx] === TileType.ROAD &&
+        map.tiles[ty * map.width + tx + 1] === TileType.ROAD &&
+        map.tiles[ty * map.width + tx + 2] === TileType.ROAD &&
+        map.tiles[ty * map.width + tx + 3] === TileType.ROAD
+      ) {
+        return { x: (tx + 0.5) * map.tileSize, y: (ty + 0.5) * map.tileSize };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 指定歩行者以外の NPC 歩行者をすべて除去
+ *
+ * 弾道テスト中にランダムスポーンした他の歩行者を排除するために使用する。
+ * テストケース内のネストループを分離して認知的複雑度を抑えるために定義。
+ * @param world - 対象の WorldState
+ * @param keepId - 残す歩行者の ID
+ */
+function keepOnlyPedestrian(world: WorldState, keepId: string): void {
+  for (let k = world.npcManager.pedestrians.length - 1; k >= 0; k--) {
+    if (world.npcManager.pedestrians[k].id !== keepId) {
+      world.npcManager.pedestrians.splice(k, 1);
+    }
+  }
+}
+
+/**
+ * テスト用ワールド生成
+ *
+ * shibuya マップのテスト用 WorldState を生成する。
+ * 警察警戒レベルおよび追跡 AI の検証で共通の初期環境を用意するために定義。
+ * @param copsEnabled - 警察システムを有効にするかどうか（省略時は true）
+ * @param maxWantedLevel - 最大手配度レベル（省略時は 6）
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld(copsEnabled = true, maxWantedLevel = 6) {
   return new WorldState({
     mode: 'points',
@@ -104,40 +261,17 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
     const p1 = world.addPlayer('p1', 'Alice', false);
     // 一般車両に轢かれないよう街区内部の安全タイル上に配置
     world.vehicles.clear();
-    const map = world.map;
-    for (let ty = 8; ty < map.height - 8; ty++) {
-      let found = false;
-      for (let tx = 8; tx < map.width - 8; tx++) {
-        const i = ty * map.width + tx;
-        if (
-          map.tiles[i] === TileType.PARK ||
-          (map.tiles[i] === TileType.SIDEWALK && map.sidewalkStyles[i] === 0)
-        ) {
-          p1.x = (tx + 0.5) * map.tileSize;
-          p1.y = (ty + 0.5) * map.tileSize;
-          found = true;
-          break;
-        }
-      }
-      if (found) break;
+    const safePos = findSafeInnerTileCenter(world.map);
+    if (safePos) {
+      p1.x = safePos.x;
+      p1.y = safePos.y;
     }
     world.addCrimeScore(p1.id, 350); // Lv.2
     expect(p1.wantedLevel).toBe(2);
 
     // 警察が追いつけない（非視認）状態で 20 秒経過しても Lv.2 が維持される
     for (let i = 0; i < 20 * 60; i++) {
-      for (const v of world.vehicles.values()) {
-        if (v.isPoliceNpc) {
-          v.x = p1.x + 120;
-          v.y = p1.y + 120;
-        }
-      }
-      for (const ped of world.npcManager.pedestrians) {
-        if (ped.role === 'cop' || ped.role === 'swat_trooper') {
-          ped.x = p1.x + 120;
-          ped.y = p1.y + 120;
-        }
-      }
+      movePoliceAwayFromPlayer(world, p1);
       world.step(1 / 60);
     }
     expect(p1.wantedLevel).toBe(2);
@@ -262,7 +396,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
     const oldPoliceOrSwat = Array.from(world.vehicles.values()).filter(
       (v) => v.isNpc && !v.exploded && (v.category === 'police' || v.category === 'swat')
     );
-    expect(oldPoliceOrSwat.length).toBe(0);
+    expect(oldPoliceOrSwat).toHaveLength(0);
   });
 
   it('非手配時(Lv.0)に長時間経過しても通常交通のパトカーが上限を無視して無限にスポーンしない', () => {
@@ -337,27 +471,10 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   it('プレイヤーが進入不可エリア（建物タイル等）にいる間、パトカーは無理に突入せず公道上で待機監視する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    // マップ内で ROAD のすぐ隣にある BUILDING タイルを探す
     const map = world.map;
-    let bx = -1;
-    let by = -1;
-    let rx = -1;
-    let ry = -1;
-    for (let ty = 2; ty < map.height - 2 && bx < 0; ty++) {
-      for (let tx = 2; tx < map.width - 3; tx++) {
-        if (
-          map.tiles[ty * map.width + tx] === TileType.BUILDING &&
-          map.tiles[ty * map.width + (tx + 2)] === TileType.ROAD
-        ) {
-          bx = (tx + 0.5) * map.tileSize;
-          by = (ty + 0.5) * map.tileSize;
-          rx = (tx + 2.5) * map.tileSize;
-          ry = (ty + 0.5) * map.tileSize;
-          break;
-        }
-      }
-    }
-    expect(bx).toBeGreaterThan(0);
+    const pair = findBuildingAndNearbyRoad(map);
+    expect(pair).not.toBeNull();
+    const { bx, by, rx, ry } = pair!;
 
     p1.x = bx;
     p1.y = by;
@@ -374,25 +491,9 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     expect(map.tiles[copTy * map.width + copTx]).not.toBe(TileType.BUILDING);
 
     // プレイヤーが再び公道へ出た瞬間、待機していたパトカーが追撃を再開する
-    // cop は rx, ry にいるので、隣接する公道タイルへ移動させる（または遠方の公道へ）
-    let exitRx = rx;
-    let exitRy = ry;
-    for (let ty = 2; ty < map.height - 2; ty++) {
-      for (let tx = 2; tx < map.width - 2; tx++) {
-        if (map.tiles[ty * map.width + tx] === TileType.ROAD) {
-          const cx = (tx + 0.5) * map.tileSize;
-          const cy = (ty + 0.5) * map.tileSize;
-          if (Math.hypot(cx - cop.x, cy - cop.y) >= 12) {
-            exitRx = cx;
-            exitRy = cy;
-            break;
-          }
-        }
-      }
-      if (exitRx !== rx || exitRy !== ry) break;
-    }
-    p1.x = exitRx;
-    p1.y = exitRy;
+    const farRoad = findRoadTileFarFrom(map, cop.x, cop.y, 12);
+    p1.x = farRoad?.x ?? rx;
+    p1.y = farRoad?.y ?? ry;
     for (let i = 0; i < 10; i++) world.step(1 / 60);
     expect(cop.aiDriver?.state).toBe('pursuing');
     expect(Math.hypot(cop.vx, cop.vy)).toBeGreaterThan(2.0);
@@ -492,7 +593,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     const agents = world.npcManager.pedestrians.filter(
       (ped) => ped.role === 'agent' && ped.sourceVehicleId === agentCar.id
     );
-    expect(agents.length).toBe(2);
+    expect(agents).toHaveLength(2);
     const weaponIds = agents.map((a) => a.weaponId).sort();
     expect(weaponIds).toEqual(['shotgun', 'silenced_smg']);
     // 停止車両から引きずり出されている
@@ -548,7 +649,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     const remainingCops = world.npcManager.pedestrians.filter(
       (ped) => ped.role === 'cop' && ped.sourceVehicleId === copCar.id
     );
-    expect(remainingCops.length).toBe(0);
+    expect(remainingCops).toHaveLength(0);
     expect(world.vehicles.has(copCar.id)).toBe(true);
     expect(copCar.aiDriver?.state).toBe('patrol');
     expect(copCar.sirenActive).toBe(false);
@@ -670,9 +771,9 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     const swats = world.npcManager.pedestrians.filter(
       (ped) => ped.role === 'swat_trooper' && ped.sourceVehicleId === swatVan.id
     );
-    expect(swats.length).toBe(4);
-    expect(swats.filter((s) => s.state === 'arrest').length).toBe(1);
-    expect(swats.filter((s) => s.state === 'combat').length).toBe(3);
+    expect(swats).toHaveLength(4);
+    expect(swats.filter((s) => s.state === 'arrest')).toHaveLength(1);
+    expect(swats.filter((s) => s.state === 'combat')).toHaveLength(3);
 
     // 車両の向き（南向き）に対して車体外側（X方向オフセット）に出ていること（車体内部 x=100 に重ならない）
     for (const s of swats) {
@@ -687,7 +788,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
       world.step(1 / 60);
     }
     const aliveSwats = swats.filter((s) => s.alive);
-    expect(aliveSwats.length).toBe(4);
+    expect(aliveSwats).toHaveLength(4);
     // 先頭から末尾にかけて縦に並んでいる（隣接隊員間の距離が 0.6m 以上 2.5m 以下）
     for (let k = 1; k < aliveSwats.length; k++) {
       const gap = Math.hypot(aliveSwats[k].x - aliveSwats[k - 1].x, aliveSwats[k].y - aliveSwats[k - 1].y);
@@ -700,27 +801,9 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     const world = makeWorld();
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    // 水平方向に開けた道路タイルを探す
-    let baseX = 100;
-    let baseY = 100;
-    const m = world.map;
-    for (let ty = 4; ty < m.height - 4; ty++) {
-      let found = false;
-      for (let tx = 4; tx < m.width - 8; tx++) {
-        if (
-          m.tiles[ty * m.width + tx] === TileType.ROAD &&
-          m.tiles[ty * m.width + tx + 1] === TileType.ROAD &&
-          m.tiles[ty * m.width + tx + 2] === TileType.ROAD &&
-          m.tiles[ty * m.width + tx + 3] === TileType.ROAD
-        ) {
-          baseX = (tx + 0.5) * m.tileSize;
-          baseY = (ty + 0.5) * m.tileSize;
-          found = true;
-          break;
-        }
-      }
-      if (found) break;
-    }
+    const roadPos = findHorizontalFourRoadTiles(world.map) ?? { x: 100, y: 100 };
+    const baseX = roadPos.x;
+    const baseY = roadPos.y;
     p1.x = baseX;
     p1.y = baseY;
     world.addCrimeScore(p1.id, 150);
@@ -868,11 +951,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     // 銃弾がプレイヤーに到達するとダメージを受ける (36m / 45m/s = 0.8s ≒ 48フレーム)
     for (let i = 0; i < 65; i++) {
       // ランダムスポーンした他の歩行者・車両が弾道を遮らないようテスト対象のみ保持
-      for (let k = world.npcManager.pedestrians.length - 1; k >= 0; k--) {
-        if (world.npcManager.pedestrians[k].id !== cop.id) {
-          world.npcManager.pedestrians.splice(k, 1);
-        }
-      }
+      keepOnlyPedestrian(world, cop.id);
       world.vehicles.clear();
       world.step(1 / 60);
       if (p1.hp < initialHp) break;

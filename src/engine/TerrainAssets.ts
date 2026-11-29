@@ -23,6 +23,13 @@ export class TerrainAssets {
   private loadPromise: Promise<void> | null = null;
   ready = false;
 
+  /**
+   * 地形アセット初期化
+   *
+   * 全地形キーに対応する空の THREE.Texture を生成し、必要に応じて非同期読み込みを開始する。
+   * テクスチャ読み込み完了前でもマテリアル参照を安全に維持するため。
+   * @param autoLoad コンストラクタで自動的に画像読み込みを開始するか
+   */
   constructor(autoLoad = true) {
     for (const key of TERRAIN_TEXTURE_KEYS) {
       const tex = new THREE.Texture();
@@ -42,6 +49,13 @@ export class TerrainAssets {
     }
   }
 
+  /**
+   * 全地形テクスチャ読み込み
+   *
+   * 事前ビルド済み PNG 画像を非同期で読み込み、各 THREE.Texture へ割り当てる。
+   * 重複リクエストを防ぎつつ全テクスチャのロード完了を待機可能にするため。
+   * @returns 読み込み完了時に解決する Promise
+   */
   loadAll(): Promise<void> {
     if (this.loadPromise) return this.loadPromise;
     if (typeof window === 'undefined' || typeof Image === 'undefined') {
@@ -53,6 +67,12 @@ export class TerrainAssets {
         (key) =>
           new Promise<void>((resolve) => {
             const img = new Image();
+            /**
+             * 画像読み込み完了ハンドラ
+             *
+             * 読み込んだ画像を対応するテクスチャへ設定し更新フラグを立てる。
+             * 非同期ロード完了を Three.js へ通知するため。
+             */
             img.onload = () => {
               const tex = this.textures.get(key);
               if (tex) {
@@ -61,6 +81,13 @@ export class TerrainAssets {
               }
               resolve();
             };
+            /**
+             * 画像読み込み失敗ハンドラ
+             *
+             * 読み込みエラー時にも Promise を解決して全体の初期化停止を防ぐ。
+             * 一部アセット欠損時でも描画ループを継続可能にするため。
+             * @returns 解決済み Promise
+             */
             img.onerror = () => resolve();
             img.src = `./assets/terrain/${key}.png`;
           })
@@ -72,6 +99,14 @@ export class TerrainAssets {
     return this.loadPromise;
   }
 
+  /**
+   * 地形テクスチャ取得
+   *
+   * 指定キーに対応する THREE.Texture インスタンスを返す。
+   * チャンクレンダラーからキャッシュ済みテクスチャを高速に参照するため。
+   * @param key 地形テクスチャキー
+   * @returns 対応するテクスチャ、未登録の場合は undefined
+   */
   getTexture(key: TerrainTextureKey | string): THREE.Texture | undefined {
     return this.textures.get(key);
   }

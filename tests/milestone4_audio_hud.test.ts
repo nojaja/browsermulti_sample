@@ -15,6 +15,14 @@ import { WorldState } from '../src/game/WorldState';
 import { KillCause } from '../src/game/rules/GameRules';
 import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
 
+/**
+ * WAV ファイルサンプル読み取り
+ *
+ * 指定された WAV ファイルからサンプルレートと正規化済み PCM サンプル配列を読み出す。
+ * 音声アセットのフォーマット・無音チェックをテストで検証するために定義。
+ * @param filePath - 読み取る WAV ファイルの絶対または相対パス
+ * @returns サンプルレートと Float32Array 形式の波形サンプル
+ */
 function readWavSamples(filePath: string): { sampleRate: number; samples: Float32Array } {
   const buf = fs.readFileSync(filePath);
   expect(buf.subarray(0, 4).toString('ascii')).toBe('RIFF');
@@ -57,38 +65,224 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
   it('車両ごとにラジオ局と再生位置が記憶され、初回乗車時はランダム局・ランダム開始位置となり、再乗車時は前回の続きから再生される', () => {
     const startedOffsets: number[] = [];
     const fakeBuffer = { duration: 100 };
-    const connectSpy = { connect: () => connectSpy, gain: { value: 1 }, frequency: { value: 0 }, Q: { value: 0 }, type: 'bandpass' };
+    const connectSpy = {
+      /**
+       * ノード接続モック
+       *
+       * 自身を返すことでメソッドチェーンの接続を模擬する。
+       * Web Audio API ノード間の接続呼び出しをエラーなく通すために定義。
+       * @returns 接続先モックオブジェクト自身
+       */
+      connect: () => connectSpy,
+      gain: { value: 1 },
+      frequency: { value: 0 },
+      Q: { value: 0 },
+      type: 'bandpass',
+    };
     const mockCtx = {
       state: 'running',
       sampleRate: 44100,
       currentTime: 0,
       destination: {},
+      /**
+       * AudioContext 再開モック
+       *
+       * 即時解決する Promise を返す。
+       * unlock 処理内の resume 呼び出しを模擬するために定義。
+       * @returns 解決済み Promise
+       */
       resume: () => Promise.resolve(),
-      createGain: () => ({ gain: { value: 1, setTargetAtTime: () => {} }, connect: () => connectSpy, disconnect: () => {} }),
-      createBiquadFilter: () => ({ type: 'bandpass', frequency: { value: 0, setTargetAtTime: () => {} }, Q: { value: 0 }, connect: () => connectSpy, disconnect: () => {} }),
-      createOscillator: () => ({
-        type: 'sawtooth',
-        frequency: { value: 0, setTargetAtTime: () => {} },
+      /**
+       * GainNode 生成モック
+       *
+       * パラメータ操作および接続メソッドを持つダミー GainNode を返す。
+       * ラジオ・エンジン音の音量制御テスト用に定義。
+       * @returns ダミー GainNode オブジェクト
+       */
+      createGain: () => ({
+        gain: {
+          value: 1,
+          /**
+           * 目標値スケジュールモック
+           *
+           * テスト用の空実装。
+           * AudioParam.setTargetAtTime 互換のために定義。
+           */
+          setTargetAtTime: () => {},
+        },
+        /**
+         * 接続モック
+         *
+         * ダミーの接続先オブジェクトを返す。
+         * Web Audio API のノード接続互換のために定義。
+         * @returns 接続先モックオブジェクト
+         */
         connect: () => connectSpy,
-        start: () => {},
-        stop: () => {},
+        /**
+         * 切断モック
+         *
+         * テスト用の空実装。
+         * AudioNode.disconnect 互換のために定義。
+         */
         disconnect: () => {},
       }),
-      createBuffer: () => ({ getChannelData: () => new Float32Array(44100) }),
+      /**
+       * BiquadFilterNode 生成モック
+       *
+       * フィルタパラメータおよび接続メソッドを持つダミーフィルタノードを返す。
+       * エンジン音フィルタ制御のテスト用に定義。
+       * @returns ダミー BiquadFilterNode オブジェクト
+       */
+      createBiquadFilter: () => ({
+        type: 'bandpass',
+        frequency: {
+          value: 0,
+          /**
+           * 周波数目標値スケジュールモック
+           *
+           * テスト用の空実装。
+           * AudioParam.setTargetAtTime 互換のために定義。
+           */
+          setTargetAtTime: () => {},
+        },
+        Q: { value: 0 },
+        /**
+         * 接続モック
+         *
+         * ダミーの接続先オブジェクトを返す。
+         * Web Audio API のノード接続互換のために定義。
+         * @returns 接続先モックオブジェクト
+         */
+        connect: () => connectSpy,
+        /**
+         * 切断モック
+         *
+         * テスト用の空実装。
+         * AudioNode.disconnect 互換のために定義。
+         */
+        disconnect: () => {},
+      }),
+      /**
+       * OscillatorNode 生成モック
+       *
+       * 発振器パラメータと開始・停止メソッドを持つダミーオシレータを返す。
+       * エンジン音のピッチ変調テスト用に定義。
+       * @returns ダミー OscillatorNode オブジェクト
+       */
+      createOscillator: () => ({
+        type: 'sawtooth',
+        frequency: {
+          value: 0,
+          /**
+           * 周波数目標値スケジュールモック
+           *
+           * テスト用の空実装。
+           * AudioParam.setTargetAtTime 互換のために定義。
+           */
+          setTargetAtTime: () => {},
+        },
+        /**
+         * 接続モック
+         *
+         * ダミーの接続先オブジェクトを返す。
+         * Web Audio API のノード接続互換のために定義。
+         * @returns 接続先モックオブジェクト
+         */
+        connect: () => connectSpy,
+        /**
+         * 発振開始モック
+         *
+         * テスト用の空実装。
+         * OscillatorNode.start 互換のために定義。
+         */
+        start: () => {},
+        /**
+         * 発振停止モック
+         *
+         * テスト用の空実装。
+         * OscillatorNode.stop 互換のために定義。
+         */
+        stop: () => {},
+        /**
+         * 切断モック
+         *
+         * テスト用の空実装。
+         * AudioNode.disconnect 互換のために定義。
+         */
+        disconnect: () => {},
+      }),
+      /**
+       * AudioBuffer 生成モック
+       *
+       * チャンネルデータ取得関数を持つダミー AudioBuffer を返す。
+       * 無音バッファ生成処理のテスト用に定義。
+       * @returns ダミー AudioBuffer オブジェクト
+       */
+      createBuffer: () => ({
+        /**
+         * チャンネル波形配列取得モック
+         *
+         * 44100 サンプル分の空 Float32Array を返す。
+         * AudioBuffer.getChannelData 互換のために定義。
+         * @returns 空の Float32Array
+         */
+        getChannelData: () => new Float32Array(44100),
+      }),
+      /**
+       * AudioBufferSourceNode 生成モック
+       *
+       * 再生開始オフセットを記録できるダミーソースノードを返す。
+       * ラジオ再生位置の記憶・復元を検証するために定義。
+       * @returns ダミー AudioBufferSourceNode オブジェクト
+       */
       createBufferSource: () => ({
         buffer: null,
         loop: false,
+        /**
+         * 接続モック
+         *
+         * ダミーの接続先オブジェクトを返す。
+         * Web Audio API のノード接続互換のために定義。
+         * @returns 接続先モックオブジェクト
+         */
         connect: () => connectSpy,
+        /**
+         * 再生開始モック
+         *
+         * 指定された再生オフセットが数値であれば検証用配列へ記録する。
+         * ラジオの再開位置テストを検証するために定義。
+         * @param _when - 再生開始時刻（未使用）
+         * @param offset - 再生開始オフセット秒
+         */
         start: (_when?: number, offset?: number) => {
           if (typeof offset === 'number') {
             startedOffsets.push(offset);
           }
         },
+        /**
+         * 再生停止モック
+         *
+         * テスト用の空実装。
+         * AudioBufferSourceNode.stop 互換のために定義。
+         */
         stop: () => {},
+        /**
+         * 切断モック
+         *
+         * テスト用の空実装。
+         * AudioNode.disconnect 互換のために定義。
+         */
         disconnect: () => {},
       }),
     };
     const origAudioContext = (globalThis as Record<string, unknown>).AudioContext;
+    /**
+     * グローバル AudioContext モックコンストラクタ
+     *
+     * テスト用モックコンテキストインスタンスを返す。
+     * AudioEngine が生成する AudioContext を差し替えるために定義。
+     * @returns モック AudioContext オブジェクト
+     */
     (globalThis as Record<string, unknown>).AudioContext = function () {
       return mockCtx;
     };
@@ -171,6 +365,35 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     expect(rightFar.pan).toBeGreaterThan(0.5);
   });
 
+/**
+ * WAV 音声アセットの LUFS レンジ検証
+ *
+ * 指定された相対パスの WAV ファイルを読み込み、LUFS が期待範囲内にあるかを検証する。
+ * テストケース内の複数ループを共通化して認知的複雑度を下げるために定義。
+ * @param root - プロジェクトルートディレクトリ
+ * @param rel - `public/` 配下の相対パス
+ * @param minLufs - 許容下限 LUFS
+ * @param maxLufs - 許容上限 LUFS
+ * @param required - ファイル実在を必須とするかどうか
+ */
+function assertWavLufsInRange(
+  root: string,
+  rel: string,
+  minLufs: number,
+  maxLufs: number,
+  required: boolean
+): void {
+  const full = path.join(root, 'public', rel);
+  if (!required && !fs.existsSync(full)) return;
+  if (required) {
+    expect(fs.existsSync(full), `Missing audio: ${rel}`).toBe(true);
+  }
+  const { sampleRate, samples } = readWavSamples(full);
+  const lufs = measureLufs(samples, sampleRate);
+  expect(lufs, `${rel} LUFS`).toBeGreaterThan(minLufs);
+  expect(lufs, `${rel} LUFS`).toBeLessThan(maxLufs);
+}
+
   it('仕様書通り SE (-12 LUFS) と BGM (-18 LUFS) の音声アセットが生成・正規化され台帳に登録されている', () => {
     const root = process.cwd();
     const seFiles = [
@@ -193,12 +416,7 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       'assets/sfx/police_radio_squelch.wav',
     ];
     for (const rel of seFiles) {
-      const full = path.join(root, 'public', rel);
-      expect(fs.existsSync(full), `Missing SE: ${rel}`).toBe(true);
-      const { sampleRate, samples } = readWavSamples(full);
-      const lufs = measureLufs(samples, sampleRate);
-      expect(lufs, `${rel} LUFS`).toBeGreaterThan(-16.0);
-      expect(lufs, `${rel} LUFS`).toBeLessThan(-10.0);
+      assertWavLufsInRange(root, rel, -16.0, -10.0, true);
     }
 
     const externalSeFiles = [
@@ -208,13 +426,7 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       'assets/sfx/player_death_laugh_4.wav',
     ];
     for (const rel of externalSeFiles) {
-      const full = path.join(root, 'public', rel);
-      if (fs.existsSync(full)) {
-        const { sampleRate, samples } = readWavSamples(full);
-        const lufs = measureLufs(samples, sampleRate);
-        expect(lufs, `${rel} LUFS`).toBeGreaterThan(-16.0);
-        expect(lufs, `${rel} LUFS`).toBeLessThan(-10.0);
-      }
+      assertWavLufsInRange(root, rel, -16.0, -10.0, false);
     }
 
     const bgmWavFiles = [
@@ -224,12 +436,7 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       'assets/bgm/radio_akiba_lofi.wav',
     ];
     for (const rel of bgmWavFiles) {
-      const full = path.join(root, 'public', rel);
-      expect(fs.existsSync(full), `Missing BGM: ${rel}`).toBe(true);
-      const { sampleRate, samples } = readWavSamples(full);
-      const lufs = measureLufs(samples, sampleRate);
-      expect(lufs, `${rel} LUFS`).toBeGreaterThan(-20.0);
-      expect(lufs, `${rel} LUFS`).toBeLessThan(-16.0);
+      assertWavLufsInRange(root, rel, -20.0, -16.0, true);
     }
 
     const musmusOggFiles = [
@@ -268,23 +475,142 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
   it('playPlayerDeathLaugh は4種類の事前分割音声からランダムに選択して再生する', () => {
     const startedBuffers: unknown[] = [];
     const origAudioContext = (globalThis as Record<string, unknown>).AudioContext;
+    /**
+     * テスト用 AudioContext モッククラス
+     *
+     * プレイヤー死亡笑い声効果音の再生バッファを記録するためのモック。
+     * Web Audio API 依存を切り離してテストを実行するために定義。
+     */
     class MockAudioContext {
       sampleRate = 22050;
       currentTime = 0;
       destination = {};
+      /**
+       * GainNode 生成モック
+       *
+       * エンベロープ操作メソッドを備えたダミー GainNode を返す。
+       * 効果音再生時のゲイン制御をエラーなく通すために定義。
+       * @returns ダミー GainNode オブジェクト
+       */
       createGain() {
-        return { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} }, connect() { return this; }, disconnect() {} };
+        return {
+          gain: {
+            value: 1,
+            /**
+             * 即時値設定モック
+             *
+             * テスト用の空実装。
+             * AudioParam.setValueAtTime 互換のために定義。
+             */
+            setValueAtTime() {},
+            /**
+             * 指数ランプ遷移モック
+             *
+             * テスト用の空実装。
+             * AudioParam.exponentialRampToValueAtTime 互換のために定義。
+             */
+            exponentialRampToValueAtTime() {},
+            /**
+             * 目標値スケジュールモック
+             *
+             * テスト用の空実装。
+             * AudioParam.setTargetAtTime 互換のために定義。
+             */
+            setTargetAtTime() {},
+          },
+          /**
+           * 接続モック
+           *
+           * 自身を返してチェーン呼び出しを模擬する。
+           * AudioNode.connect 互換のために定義。
+           * @returns 自身
+           */
+          connect() {
+            return this;
+          },
+          /**
+           * 切断モック
+           *
+           * テスト用の空実装。
+           * AudioNode.disconnect 互換のために定義。
+           */
+          disconnect() {},
+        };
       }
+      /**
+       * AudioBuffer 生成モック
+       *
+       * 指定長さとサンプルレートを持つダミー AudioBuffer を返す。
+       * 無音アンロックバッファ生成処理を通すために定義。
+       * @param _c - チャンネル数（未使用）
+       * @param l - サンプル長
+       * @param sr - サンプルレート
+       * @returns ダミー AudioBuffer オブジェクト
+       */
       createBuffer(_c: number, l: number, sr: number) {
-        return { length: l, sampleRate: sr, duration: l / sr, getChannelData: () => new Float32Array(l) };
+        return {
+          length: l,
+          sampleRate: sr,
+          duration: l / sr,
+          /**
+           * チャンネル波形配列取得モック
+           *
+           * 指定長の空 Float32Array を返す。
+           * AudioBuffer.getChannelData 互換のために定義。
+           * @returns 空の Float32Array
+           */
+          getChannelData: () => new Float32Array(l),
+        };
       }
+      /**
+       * AudioBufferSourceNode 生成モック
+       *
+       * 再生開始時に設定されたバッファを検証用配列へ記録するモックノードを返す。
+       * ランダム選出された効果音バッファの検証を行うために定義。
+       * @returns ダミー AudioBufferSourceNode オブジェクト
+       */
       createBufferSource() {
         const node = {
           buffer: null as unknown,
           playbackRate: { value: 1 },
-          connect: () => ({ connect: () => {} }),
-          start: () => { startedBuffers.push(node.buffer); },
+          /**
+           * 接続モック
+           *
+           * ダミーオブジェクトを返す。
+           * AudioNode.connect 互換のために定義。
+           * @returns ダミーの接続オブジェクト
+           */
+          connect: () => ({
+            /**
+             * チェーン接続モック
+             *
+             * テスト用の空実装。
+             * 多段接続呼び出しを通すために定義。
+             */
+            connect: () => {},
+          }),
+          /**
+           * 再生開始モック
+           *
+           * ノードに設定されたバッファを startedBuffers へ記録する。
+           * どの効果音が再生されたか検証するために定義。
+           */
+          start: () => {
+            startedBuffers.push(node.buffer);
+          },
+          /**
+           * 再生停止モック
+           *
+           * テスト用の空実装。
+           * AudioBufferSourceNode.stop 互換のために定義。
+           */
           stop: () => {},
+          /**
+           * 切断モック
+           *
+           * テスト用の空実装。
+           * AudioNode.disconnect 互換のために定義。
+           */
           disconnect: () => {},
         };
         return node;
@@ -338,9 +664,10 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
   });
 
   it('車両轢き効果音 (sfx/vehicle_run_over) がアセット登録され、playVehicleRunOver で再生される', () => {
-    expect(AUDIO_ASSET_PATHS['sfx/vehicle_run_over']).toBe('assets/sfx/vehicle_run_over.mp3');
+    const runOverAssetPath = 'assets/sfx/vehicle_run_over.mp3';
+    expect(AUDIO_ASSET_PATHS['sfx/vehicle_run_over']).toBe(runOverAssetPath);
     // 外部SEは .gitignore 対象のため、ローカル配置または gh-pages 復元後のみ実ファイルと credits.json を検証する
-    const mp3Path = path.join(process.cwd(), 'public', 'assets/sfx/vehicle_run_over.mp3');
+    const mp3Path = path.join(process.cwd(), 'public', runOverAssetPath);
     if (fs.existsSync(mp3Path)) {
       expect(fs.statSync(mp3Path).size).toBeGreaterThan(0);
       const creditsPath = path.join(process.cwd(), 'public', 'assets', 'credits.json');
@@ -348,35 +675,116 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
         assetPath: string;
         author: string;
       }>;
-      expect(credits.some((c) => c.assetPath === 'assets/sfx/vehicle_run_over.mp3' && c.author === 'Universfield')).toBe(
+      expect(credits.some((c) => c.assetPath === runOverAssetPath && c.author === 'Universfield')).toBe(
         true
       );
     }
 
     const origAudioContext = (globalThis as Record<string, unknown>).AudioContext;
     const startedBuffers: unknown[] = [];
+    /**
+     * テスト用 AudioContext モッククラス
+     *
+     * 車両轢殺効果音の再生バッファを記録するためのモック。
+     * Web Audio API 依存を切り離してテストを実行するために定義。
+     */
     class MockAudioContext {
       state = 'running';
       sampleRate = 22050;
       currentTime = 0;
       destination = {};
+      /**
+       * AudioContext 再開モック
+       *
+       * 即時解決する Promise を返す。
+       * unlock 処理のテストを通すために定義。
+       * @returns 解決済み Promise
+       */
       resume() {
         return Promise.resolve();
       }
+      /**
+       * GainNode 生成モック
+       *
+       * テスト用のダミー GainNode を返す。
+       * 効果音再生時の音量制御を通すために定義。
+       * @returns ダミー GainNode オブジェクト
+       */
       createGain() {
-        return { gain: { value: 1, setTargetAtTime: () => {} }, connect: () => ({}) };
+        return {
+          gain: {
+            value: 1,
+            /**
+             * 目標値スケジュールモック
+             *
+             * テスト用の空実装。
+             * AudioParam.setTargetAtTime 互換のために定義。
+             */
+            setTargetAtTime: () => {},
+          },
+          /**
+           * 接続モック
+           *
+           * 空のオブジェクトを返す。
+           * AudioNode.connect 互換のために定義。
+           * @returns 空のオブジェクト
+           */
+          connect: () => ({}),
+        };
       }
+      /**
+       * AudioBuffer 生成モック
+       *
+       * ダミーの AudioBuffer を返す。
+       * アンロック処理用の無音バッファ生成を通すために定義。
+       * @returns ダミー AudioBuffer オブジェクト
+       */
       createBuffer() {
-        return { getChannelData: () => new Float32Array(100) };
+        return {
+          /**
+           * チャンネル波形配列取得モック
+           *
+           * 100 サンプル分の空 Float32Array を返す。
+           * AudioBuffer.getChannelData 互換のために定義。
+           * @returns 空の Float32Array
+           */
+          getChannelData: () => new Float32Array(100),
+        };
       }
+      /**
+       * AudioBufferSourceNode 生成モック
+       *
+       * 再生開始時に設定されたバッファを検証用配列へ記録するモックノードを返す。
+       * 車両轢殺効果音が正しく再生されたか検証するために定義。
+       * @returns ダミー AudioBufferSourceNode オブジェクト
+       */
       createBufferSource() {
         const node = {
           buffer: null as unknown,
           playbackRate: { value: 1 },
+          /**
+           * 接続モック
+           *
+           * ソースノード自身を返す。
+           * AudioNode.connect 互換のために定義。
+           * @returns ダミーソースノード自身
+           */
           connect: () => node,
+          /**
+           * 再生開始モック
+           *
+           * ノードに設定されたバッファを startedBuffers へ記録する。
+           * 再生された効果音バッファを検証するために定義。
+           */
           start: () => {
             startedBuffers.push(node.buffer);
           },
+          /**
+           * 再生停止モック
+           *
+           * テスト用の空実装。
+           * AudioBufferSourceNode.stop 互換のために定義。
+           */
           stop: () => {},
         };
         return node;

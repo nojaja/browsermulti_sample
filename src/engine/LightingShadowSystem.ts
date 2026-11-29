@@ -60,13 +60,63 @@ const TIME_PALETTES: Record<TimeOfDay, TimeOfDayPalette> = {
   },
 };
 
+/**
+ * 時間帯パレット取得
+ *
+ * 指定された時間帯（昼・夕方・夜）に対応する環境光・太陽光・影色パレットを返す。
+ * 時間帯ごとのライティング設定を一元管理しレンダラーへ供給するため。
+ * @param mode 時間帯モード
+ * @returns 時間帯パレット設定
+ */
 export function getTimeOfDayPalette(mode: TimeOfDay): TimeOfDayPalette {
   return TIME_PALETTES[mode];
 }
 
 /**
- * 仕様 1.2 / 2.2節 Layer 1: 建物による静的 LID Shading (0〜3 の4段階陰影レベル)
- * 太陽方向からのビル高さによる遮蔽を事前ベイクする
+ * 単一タイルの建物LID陰影レベル算出
+ * @param map 都市マップデータ
+ * @param tx タイルX座標
+ * @param ty タイルY座標
+ * @param dx 太陽逆方向単位ベクトルX
+ * @param dy 太陽逆方向単位ベクトルY
+ * @returns 陰影レベル（0〜3）
+ * @description 対象タイルから太陽逆方向へ最大4タイル走査し、周囲建物の高さによる遮蔽レベルを算出する。
+ */
+function computeTileLidShadow(
+  map: CityMapData,
+  tx: number,
+  ty: number,
+  dx: number,
+  dy: number
+): number {
+  let maxShadow = 0;
+  for (let step = 1; step <= 4; step++) {
+    const sx = Math.round(tx + dx * step);
+    const sy = Math.round(ty + dy * step);
+    if (sx < 0 || sy < 0 || sx >= map.width || sy >= map.height) break;
+    const sIdx = sy * map.width + sx;
+    if (map.tiles[sIdx] !== TileType.BUILDING) continue;
+
+    const baseZ = map.baseElevations ? map.baseElevations[sIdx] : 0;
+    const h = map.heights[sIdx] + baseZ * 0.5;
+    if (h >= step * 1.5) {
+      const shadowLevel = Math.max(1, 4 - step);
+      maxShadow = Math.max(maxShadow, shadowLevel);
+    }
+  }
+  return maxShadow;
+}
+
+/**
+ * 建物静的 LID 陰影計算
+ *
+ * 仕様 1.2 / 2.2節 Layer 1 に基づき、太陽方向からのビル高さによる遮蔽を 0〜3 の4段階陰影レベルで事前ベイクする。
+ * 動的なシャドウマップ負荷を抑えつつ都市の立体感と路地の日陰を表現するため。
+ * @param map 都市マップデータ
+ * @param sunDir 太陽光方向ベクトル
+ * @param sunDir.x 太陽光方向 X 成分
+ * @param sunDir.y 太陽光方向 Y 成分
+ * @returns タイルごとの静的陰影レベル配列（0〜3）
  */
 export function computeBuildingLidShading(
   map: CityMapData,
@@ -80,34 +130,26 @@ export function computeBuildingLidShading(
   for (let ty = 0; ty < map.height; ty++) {
     for (let tx = 0; tx < map.width; tx++) {
       const idx = ty * map.width + tx;
-      if (map.tiles[idx] === TileType.BUILDING) {
-        levels[idx] = 0;
-        continue;
-      }
-
-      let maxShadow = 0;
-      for (let step = 1; step <= 4; step++) {
-        const sx = Math.round(tx + dx * step);
-        const sy = Math.round(ty + dy * step);
-        if (sx < 0 || sy < 0 || sx >= map.width || sy >= map.height) break;
-        const sIdx = sy * map.width + sx;
-        if (map.tiles[sIdx] === TileType.BUILDING) {
-          const baseZ = map.baseElevations ? map.baseElevations[sIdx] : 0;
-          const h = map.heights[sIdx] + baseZ * 0.5;
-          if (h >= step * 1.5) {
-            maxShadow = Math.max(maxShadow, step === 1 ? 3 : step === 2 ? 2 : 1);
-          }
-        }
-      }
-      levels[idx] = maxShadow;
+      levels[idx] =
+        map.tiles[idx] === TileType.BUILDING ? 0 : computeTileLidShadow(map, tx, ty, dx, dy);
     }
   }
   return levels;
 }
 
 /**
- * 仕様 2.2節 Layer 2: 動的ドロップシャドウ位置算出
- * p_shadow = p_xy + L_xy * (k0 + k1 * deltaH)
+ * 動的ドロップシャドウ位置算出
+ *
+ * 仕様 2.2節 Layer 2 に基づき、式 p_shadow = p_xy + L_xy * (k0 + k1 * deltaH) でドロップシャドウの地面投影位置を算出する。
+ * エンティティの高度差に応じた影のずれを高速に計算して接地感・浮遊感を表現するため。
+ * @param entityX エンティティ X 座標
+ * @param entityY エンティティ Y 座標
+ * @param entityZ エンティティ高度
+ * @param groundZ 地面高度
+ * @param sunDirXY 太陽光 XY 方向単位ベクトル
+ * @param sunDirXY.x 太陽光 X 方向成分
+ * @param sunDirXY.y 太陽光 Y 方向成分
+ * @returns 投影された影の XY 座標と地面 Y オフセット
  */
 export function computeDropShadowOffset(
   entityX: number,
@@ -128,7 +170,12 @@ export function computeDropShadowOffset(
 }
 
 /**
- * 仕様 2.2節 Layer 3: 6段階バンド量子化によるピクセルアート調光減衰
+ * 6段階バンド調光量子化
+ *
+ * 仕様 2.2節 Layer 3 に基づき、連続的な光強度を6段階の離散バンドへ量子化する。
+ * ピクセルアート調のセルルックな減衰表現をライティングに与えるため。
+ * @param intensity 正規化光強度（0..1）
+ * @returns 量子化された光強度（0..1）
  */
 export function quantizeLightBand(intensity: number): number {
   const clamped = Math.max(0, Math.min(1, intensity));
@@ -137,7 +184,16 @@ export function quantizeLightBand(intensity: number): number {
 }
 
 /**
- * 仕様 2.2節 Layer 3: 2D 壁遮蔽判定（光源と目標点の間に BUILDING タイルがあるか）
+ * 建物壁遮蔽判定
+ *
+ * 仕様 2.2節 Layer 3 に基づき、光源と目標点の線分上に BUILDING タイルが存在するかをレイマーチングで判定する。
+ * 壁の裏側へ爆発光やヘッドライトが貫通するのを防ぐため。
+ * @param map 都市マップデータ
+ * @param originX 光源 X 座標
+ * @param originY 光源 Y 座標
+ * @param targetX 目標点 X 座標
+ * @param targetY 目標点 Y 座標
+ * @returns 建物またはマップ外で遮蔽される場合は true
  */
 export function isLightOccludedByBuilding(
   map: CityMapData,

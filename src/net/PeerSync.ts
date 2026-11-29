@@ -1,8 +1,9 @@
 import { WorldState, VehicleEntity, ProjectileEntity } from '../game/WorldState';
-import { PLAYER_COLORS, VehicleCategory, WEAPONS, WeaponId } from '../game/constants';
-import type { NpcPedestrian, NpcPedRole } from '../game/npc/NpcTypes';
+import { PLAYER_COLORS, TireCoatCode, VehicleCategory, WEAPONS, WeaponId } from '../game/constants';
+import type { NpcPedRole } from '../game/npc/NpcTypes';
+import type { NpcPedestrian } from '../game/WorldTypes';
+import { NpcPedestrianActor } from '../game/CharacterActor';
 import { SnapshotEntity } from './BinaryProtocol';
-import type { TireCoatCode } from '../engine/SkidMarkSystem';
 
 const PED_ROLES: NpcPedRole[] = [
   'civilian',
@@ -18,10 +19,32 @@ const PED_ROLES: NpcPedRole[] = [
   'gang_member',
 ];
 
+/**
+ * ID文字列末尾の数値抽出
+ * ID文字列の末尾に連続する数字列を数値として抽出する。
+ * 正規表現 /(\d+)$/ によるスーパーリニアバックトラッキングを回避し高速化するために実装。
+ * @param id 対象のエンティティID文字列
+ * @returns 末尾の数値、数字が存在しない場合は null
+ */
+function extractTrailingNumber(id: string): number | null {
+  let start = id.length;
+  while (start > 0 && id.charCodeAt(start - 1) >= 48 && id.charCodeAt(start - 1) <= 57) {
+    start--;
+  }
+  return start === id.length ? null : Number(id.slice(start));
+}
+
+/**
+ * 処理名: 歩行者NPC数値ID取得
+ * 処理概要: 歩行者NPCの numericId またはID末尾数値からスナップショット用の数値IDを算出する。
+ * 実装理由: 文字列IDを16ビット整数へマッピングしバイナリ通信のデータ量を削減するため。
+ * @param ped 歩行者NPCエンティティ
+ * @returns 30000番台の数値ID
+ */
 function getPedNumericId(ped: NpcPedestrian): number {
   if (typeof ped.numericId === 'number') return ped.numericId;
-  const m = /(\d+)$/.exec(ped.id);
-  return m ? 30000 + (Number(m[1]) % 29000) : 30000;
+  const num = extractTrailingNumber(ped.id);
+  return num !== null ? 30000 + (num % 29000) : 30000;
 }
 
 const WEAPON_IDS: WeaponId[] = [
@@ -59,34 +82,62 @@ const VEHICLE_CATEGORIES: VehicleCategory[] = [
   'gang_car',
 ];
 
+/**
+ * 処理名: 車両種別コード判定
+ * 処理概要: スナップショットの kind 値が車両エンティティを示す範囲内か判定する。
+ * 実装理由: コンパクトカー(1)と拡張車両カテゴリ(10..)を一括で車両として識別するため。
+ * @param kind エンティティ種別コード
+ * @returns 車両であれば true
+ */
 function isVehicleKind(kind: number): boolean {
   return kind === 1 || (kind >= 10 && kind < 10 + VEHICLE_CATEGORIES.length);
 }
 
+/**
+ * 処理名: 車両カテゴリ復元
+ * 処理概要: スナップショットの kind 値から対応する VehicleCategory 文字列を返す。
+ * 実装理由: バイナリ化された車両種別をゲスト側の描画・物理カテゴリへ復元するため。
+ * @param kind エンティティ種別コード
+ * @returns 車両カテゴリ名
+ */
 function categoryFromKind(kind: number): VehicleCategory {
   const idx = kind === 1 ? 0 : kind - 10;
   return VEHICLE_CATEGORIES[idx] ?? 'sedan';
 }
 
+/**
+ * 処理名: 車両数値ID取得
+ * 処理概要: 車両の numericId またはID末尾数値から 1000番台の数値IDを算出する。
+ * 実装理由: 車両エンティティをバイナリスナップショット上で一意に識別するため。
+ * @param v 車両エンティティ
+ * @returns 1000番台の数値ID
+ */
 function getVehicleNumericId(v: VehicleEntity): number {
   if (typeof v.numericId === 'number') return v.numericId;
-  const m = /(\d+)$/.exec(v.id);
-  return m ? 1000 + Number(m[1]) : 1000;
-}
-
-function getProjectileNumericId(prj: ProjectileEntity): number {
-  const m = /(\d+)$/.exec(prj.id);
-  return m ? 20000 + (Number(m[1]) % 40000) : 20000;
+  const num = extractTrailingNumber(v.id);
+  return num !== null ? 1000 + num : 1000;
 }
 
 /**
- * ホスト側の WorldState から全プレイヤー・車両の SnapshotEntity 一覧を構築する
- * numericId:
- *   - プレイヤー: 1 .. 999
- *   - 車両: 1000 + seq (不変ID)
+ * 処理名: 弾丸数値ID取得
+ * 処理概要: プロジェクタイルのID末尾数値から 20000番台の数値IDを算出する。
+ * 実装理由: 弾丸エンティティをバイナリスナップショット上で識別するため。
+ * @param prj プロジェクタイルエンティティ
+ * @returns 20000番台の数値ID
  */
-export function buildHostSnapshotEntities(world: WorldState): SnapshotEntity[] {
-  const list: SnapshotEntity[] = [];
+function getProjectileNumericId(prj: ProjectileEntity): number {
+  const num = extractTrailingNumber(prj.id);
+  return num !== null ? 20000 + (num % 40000) : 20000;
+}
+
+/**
+ * プレイヤーエンティティのスナップショット構築
+ * ワールド内の全プレイヤー状態をバイナリスナップショット配列へ追加する。
+ * buildHostSnapshotEntitiesの認知的複雑度を下げ、種別ごとの変換を分離するために実装。
+ * @param world ワールド状態
+ * @param list 出力先スナップショット配列
+ */
+function appendPlayerSnapshots(world: WorldState, list: SnapshotEntity[]): void {
   let pIdx = 1;
   for (const p of world.players.values()) {
     list.push({
@@ -105,7 +156,33 @@ export function buildHostSnapshotEntities(world: WorldState): SnapshotEntity[] {
         (!p.alive && p.respawnTimer > 0 ? 8 : 0),
     });
   }
+}
 
+/**
+ * 車両フラグビットマスク生成
+ * 車両の爆発・サイレン・スリップ・タイヤコート・クラクション状態をビットマスクへ変換する。
+ * appendVehicleSnapshotsの認知的複雑度を10以下に抑えるために実装。
+ * @param v 車両エンティティ
+ * @returns 圧縮フラグ整数
+ */
+function buildVehicleFlags(v: VehicleEntity): number {
+  return (
+    (v.exploded ? 0 : 1) |
+    (v.sirenActive ? 2 : 0) |
+    (v.skidding ? 4 : 0) |
+    ((v.tireCoat & 3) << 3) |
+    (v.honking ? 32 : 0)
+  );
+}
+
+/**
+ * 車両エンティティのスナップショット構築
+ * ワールド内の全車両状態をバイナリスナップショット配列へ追加する。
+ * buildHostSnapshotEntitiesの認知的複雑度を下げ、種別ごとの変換を分離するために実装。
+ * @param world ワールド状態
+ * @param list 出力先スナップショット配列
+ */
+function appendVehicleSnapshots(world: WorldState, list: SnapshotEntity[]): void {
   for (const v of world.vehicles.values()) {
     const catIdx = Math.max(0, VEHICLE_CATEGORIES.indexOf(v.category));
     const kind = catIdx === 0 ? 1 : 10 + catIdx;
@@ -118,15 +195,19 @@ export function buildHostSnapshotEntities(world: WorldState): SnapshotEntity[] {
       angle: v.angle,
       vx: v.vx,
       vy: v.vy,
-      flags:
-        (v.exploded ? 0 : 1) |
-        (v.sirenActive ? 2 : 0) |
-        (v.skidding ? 4 : 0) |
-        ((v.tireCoat & 3) << 3) |
-        (v.honking ? 32 : 0),
+      flags: buildVehicleFlags(v),
     });
   }
+}
 
+/**
+ * 弾丸エンティティのスナップショット構築
+ * ワールド内の全プロジェクタイルをバイナリスナップショット配列へ追加する。
+ * buildHostSnapshotEntitiesの認知的複雑度を下げ、種別ごとの変換を分離するために実装。
+ * @param world ワールド状態
+ * @param list 出力先スナップショット配列
+ */
+function appendProjectileSnapshots(world: WorldState, list: SnapshotEntity[]): void {
   for (const prj of world.projectiles) {
     const weaponIdx = Math.max(0, WEAPON_IDS.indexOf(prj.weaponId));
     list.push({
@@ -141,11 +222,36 @@ export function buildHostSnapshotEntities(world: WorldState): SnapshotEntity[] {
       flags: weaponIdx & 0x0f,
     });
   }
+}
 
+/**
+ * 歩行者NPCフラグビットマスク生成
+ * 歩行者NPCの生存・ダウン・ロール・武装有無をビットマスクへ変換する。
+ * appendPedestrianSnapshotsの認知的複雑度を10以下に抑えるために実装。
+ * @param ped 歩行者NPCエンティティ
+ * @returns 圧縮フラグ整数
+ */
+function buildPedestrianFlags(ped: NpcPedestrian): number {
+  const roleIdx = Math.max(0, PED_ROLES.indexOf(ped.role));
+  const hasGun = ped.weaponId !== 'fist' ? 1 : 0;
+  return (
+    (ped.alive ? 1 : 0) |
+    (ped.downed || ped.state === 'dead' ? 2 : 0) |
+    ((roleIdx & 0x0f) << 2) |
+    (hasGun << 6)
+  );
+}
+
+/**
+ * 歩行者NPCエンティティのスナップショット構築
+ * 生存中および死亡演出中の歩行者NPCをバイナリスナップショット配列へ追加する。
+ * buildHostSnapshotEntitiesの認知的複雑度を下げ、種別ごとの変換を分離するために実装。
+ * @param world ワールド状態
+ * @param list 出力先スナップショット配列
+ */
+function appendPedestrianSnapshots(world: WorldState, list: SnapshotEntity[]): void {
   for (const ped of world.npcManager.pedestrians) {
     if (!ped.alive && !(ped.state === 'dead' && ped.timer > 0)) continue;
-    const roleIdx = Math.max(0, PED_ROLES.indexOf(ped.role));
-    const hasGun = ped.weaponId !== 'fist' ? 1 : 0;
     list.push({
       numericId: getPedNumericId(ped),
       kind: 3,
@@ -155,13 +261,24 @@ export function buildHostSnapshotEntities(world: WorldState): SnapshotEntity[] {
       angle: ped.angle,
       vx: ped.vx,
       vy: ped.vy,
-      flags:
-        (ped.alive ? 1 : 0) |
-        ((ped.downed || ped.state === 'dead') ? 2 : 0) |
-        ((roleIdx & 0x0f) << 2) |
-        (hasGun << 6),
+      flags: buildPedestrianFlags(ped),
     });
   }
+}
+
+/**
+ * 処理名: ホストスナップショット構築
+ * 処理概要: ワールド内の全プレイヤー・車両・弾丸・歩行者NPCを SnapshotEntity 配列へ変換する。
+ * 実装理由: ホストからゲストへ定期配信するバイナリスナップショットの元データを生成するため。
+ * @param world ホスト側のワールド状態
+ * @returns 全エンティティのスナップショット配列
+ */
+export function buildHostSnapshotEntities(world: WorldState): SnapshotEntity[] {
+  const list: SnapshotEntity[] = [];
+  appendPlayerSnapshots(world, list);
+  appendVehicleSnapshots(world, list);
+  appendProjectileSnapshots(world, list);
+  appendPedestrianSnapshots(world, list);
   return list;
 }
 
@@ -173,12 +290,13 @@ export interface MatchPlayerInfo {
 }
 
 /**
- * 補間後のスナップショットをゲスト側 WorldState へ反映する
+ * スナップショットからの車両同期
+ * 受信した車両エンティティをゲスト側ワールドへ反映し、存在しない車両を削除する。
+ * applyInterpolatedSnapshotの認知的複雑度を下げ、車両同期責務を分離するために実装。
+ * @param world ワールド状態
+ * @param entities 受信スナップショット配列
  */
-export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotEntity[]): void {
-  if (entities.length === 0) return;
-
-  const playerArray = Array.from(world.players.values());
+function syncVehiclesFromSnapshot(world: WorldState, entities: SnapshotEntity[]): void {
   const vehicleByNumId = new Map<number, VehicleEntity>();
   for (const v of world.vehicles.values()) {
     vehicleByNumId.set(getVehicleNumericId(v), v);
@@ -186,35 +304,34 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
 
   const activeVehicleNumIds = new Set<number>();
   for (const e of entities) {
-    if (isVehicleKind(e.kind)) {
-      activeVehicleNumIds.add(e.numericId);
-      const category = categoryFromKind(e.kind);
-      let v = vehicleByNumId.get(e.numericId);
-      if (!v) {
-        const spawned = world.spawnVehicle(category, e.x, e.y, e.angle);
-        // ホスト側の ID / numericId に合わせて再登録
-        world.vehicles.delete(spawned.id);
-        const syncedId = `veh_${e.numericId - 1000}`;
-        spawned.id = syncedId;
-        spawned.numericId = e.numericId;
-        world.vehicles.set(syncedId, spawned);
-        vehicleByNumId.set(e.numericId, spawned);
-        v = spawned;
-      } else if (v.category !== category) {
-        v.category = category;
-      }
-      v.x = e.x;
-      v.y = e.y;
-      v.z = e.z;
-      v.angle = e.angle;
-      v.vx = e.vx;
-      v.vy = e.vy;
-      v.exploded = (e.flags & 1) === 0;
-      v.sirenActive = (e.flags & 2) !== 0;
-      v.skidding = (e.flags & 4) !== 0;
-      v.tireCoat = ((e.flags >> 3) & 3) as TireCoatCode;
-      v.honking = (e.flags & 32) !== 0;
+    if (!isVehicleKind(e.kind)) continue;
+    activeVehicleNumIds.add(e.numericId);
+    const category = categoryFromKind(e.kind);
+    let v = vehicleByNumId.get(e.numericId);
+    if (!v) {
+      const spawned = world.spawnVehicle(category, e.x, e.y, e.angle);
+      // ホスト側の ID / numericId に合わせて再登録
+      world.vehicles.delete(spawned.id);
+      const syncedId = `veh_${e.numericId - 1000}`;
+      spawned.id = syncedId;
+      spawned.numericId = e.numericId;
+      world.vehicles.set(syncedId, spawned);
+      vehicleByNumId.set(e.numericId, spawned);
+      v = spawned;
+    } else if (v.category !== category) {
+      v.category = category;
     }
+    v.x = e.x;
+    v.y = e.y;
+    v.z = e.z;
+    v.angle = e.angle;
+    v.vx = e.vx;
+    v.vy = e.vy;
+    v.exploded = (e.flags & 1) === 0;
+    v.sirenActive = (e.flags & 2) !== 0;
+    v.skidding = (e.flags & 4) !== 0;
+    v.tireCoat = ((e.flags >> 3) & 3) as TireCoatCode;
+    v.honking = (e.flags & 32) !== 0;
   }
 
   for (const [id, v] of world.vehicles.entries()) {
@@ -222,66 +339,188 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
       world.vehicles.delete(id);
     }
   }
+}
 
-  for (const e of entities) {
-    if (e.kind === 0) {
-      const p = playerArray[e.numericId - 1];
-      if (p) {
-        p.x = e.x;
-        p.y = e.y;
-        p.z = e.z;
-        p.angle = e.angle;
-        p.vx = e.vx;
-        p.vy = e.vy;
-        p.alive = (e.flags & 1) !== 0;
-        const inVehicle = (e.flags & 2) !== 0;
-        const isStunned = (e.flags & 4) !== 0;
-        const isRespawning = (e.flags & 8) !== 0;
-        p.stunTimer = isStunned ? Math.max(p.stunTimer, 0.1) : 0;
-        p.respawnTimer = !p.alive && isRespawning ? Math.max(p.respawnTimer, 0.1) : 0;
-        if (!inVehicle) {
-          p.vehicleId = null;
-        } else {
-          // 乗車中の場合はプレイヤー位置に最も近い未爆発車両を紐付ける
-          let bestId: string | null = p.vehicleId;
-          let bestDist = Infinity;
-          for (const v of world.vehicles.values()) {
-            if (v.exploded) continue;
-            const d = Math.hypot(v.x - p.x, v.y - p.y);
-            if (d < bestDist) {
-              bestDist = d;
-              bestId = v.id;
-            }
-          }
-          p.vehicleId = bestDist < 6 ? bestId : p.vehicleId;
-        }
-      }
+/**
+ * 最近傍の未爆発車両ID検索
+ * 乗車中プレイヤーの座標に最も近い有効車両のIDを特定する。
+ * プレイヤー同期処理内のネストループを解消するために実装。
+ * @param world ワールド状態
+ * @param px プレイヤーX座標
+ * @param py プレイヤーY座標
+ * @param fallbackId 6m以内に車両がない場合のフォールバックID
+ * @returns 紐付けるべき車両ID
+ */
+function findNearestVehicleId(
+  world: WorldState,
+  px: number,
+  py: number,
+  fallbackId: string | null
+): string | null {
+  let bestId: string | null = fallbackId;
+  let bestDist = Infinity;
+  for (const v of world.vehicles.values()) {
+    if (v.exploded) continue;
+    const d = Math.hypot(v.x - px, v.y - py);
+    if (d < bestDist) {
+      bestDist = d;
+      bestId = v.id;
     }
   }
+  return bestDist < 6 ? bestId : fallbackId;
+}
 
-  // プロジェクタイル (kind === 2) を同期
+/**
+ * 単一プレイヤーへのスナップショット反映
+ * 受信したスナップショットエンティティ1件分の座標・生存状態・乗車車両をプレイヤーへ適用する。
+ * syncPlayersFromSnapshotの認知的複雑度を10以下に抑えるために実装。
+ * @param world ワールド状態
+ * @param p 対象プレイヤーオブジェクト
+ * @param e スナップショットエンティティ
+ */
+function applyPlayerSnapshot(
+  world: WorldState,
+  p: NonNullable<ReturnType<WorldState['players']['get']>>,
+  e: SnapshotEntity
+): void {
+  p.x = e.x;
+  p.y = e.y;
+  p.z = e.z;
+  p.angle = e.angle;
+  p.vx = e.vx;
+  p.vy = e.vy;
+  p.alive = (e.flags & 1) !== 0;
+  const inVehicle = (e.flags & 2) !== 0;
+  const isStunned = (e.flags & 4) !== 0;
+  const isRespawning = (e.flags & 8) !== 0;
+  p.stunTimer = isStunned ? Math.max(p.stunTimer, 0.1) : 0;
+  p.respawnTimer = !p.alive && isRespawning ? Math.max(p.respawnTimer, 0.1) : 0;
+  p.vehicleId = inVehicle ? findNearestVehicleId(world, p.x, p.y, p.vehicleId) : null;
+}
+
+/**
+ * スナップショットからのプレイヤー同期
+ * 受信したプレイヤーエンティティの位置・生存状態・乗車車両を反映する。
+ * applyInterpolatedSnapshotの認知的複雑度を下げ、プレイヤー同期責務を分離するために実装。
+ * @param world ワールド状態
+ * @param entities 受信スナップショット配列
+ */
+function syncPlayersFromSnapshot(world: WorldState, entities: SnapshotEntity[]): void {
+  const playerArray = Array.from(world.players.values());
+  for (const e of entities) {
+    if (e.kind !== 0) continue;
+    const p = playerArray[e.numericId - 1];
+    if (p) {
+      applyPlayerSnapshot(world, p, e);
+    }
+  }
+}
+
+/**
+ * スナップショットからのプロジェクタイル同期
+ * 受信した弾丸エンティティでワールド内のプロジェクタイル一覧を再構築する。
+ * applyInterpolatedSnapshotの認知的複雑度を下げ、弾丸同期責務を分離するために実装。
+ * @param world ワールド状態
+ * @param entities 受信スナップショット配列
+ */
+function syncProjectilesFromSnapshot(world: WorldState, entities: SnapshotEntity[]): void {
   world.projectiles.length = 0;
   for (const e of entities) {
-    if (e.kind === 2) {
-      const weaponId = WEAPON_IDS[e.flags & 0x0f] ?? 'pistol';
-      const spec = WEAPONS[weaponId];
-      world.projectiles.push({
-        id: `prj_${e.numericId - 20000}`,
-        ownerId: 'p1',
-        weaponId,
-        x: e.x,
-        y: e.y,
-        z: e.z,
-        vx: e.vx,
-        vy: e.vy,
-        ttl: 1,
-        damage: spec?.damage ?? 0,
-        explosionRadius: spec?.explosionRadius ?? 0,
-      });
-    }
+    if (e.kind !== 2) continue;
+    const weaponId = WEAPON_IDS[e.flags & 0x0f] ?? 'pistol';
+    const spec = WEAPONS[weaponId];
+    world.projectiles.push({
+      id: `prj_${e.numericId - 20000}`,
+      ownerId: 'p1',
+      weaponId,
+      x: e.x,
+      y: e.y,
+      z: e.z,
+      vx: e.vx,
+      vy: e.vy,
+      ttl: 1,
+      damage: spec?.damage ?? 0,
+      explosionRadius: spec?.explosionRadius ?? 0,
+    });
   }
+}
 
-  // 歩行者NPC (kind === 3) を同期
+/**
+ * 歩行者NPC状態の解決
+ * 生存フラグとダウンフラグから対応するNPCステート文字列を返す。
+ * ネストした三項演算子を排除して可読性を保つために実装。
+ * @param alive 生存フラグ
+ * @param downed ダウン状態フラグ
+ * @returns NPCステート文字列
+ */
+function resolvePedestrianState(alive: boolean, downed: boolean): 'walk' | 'knockdown' | 'dead' {
+  if (!alive) return 'dead';
+  return downed ? 'knockdown' : 'walk';
+}
+
+/**
+ * 単一歩行者NPCの生成・更新
+ * スナップショットエンティティ1件から歩行者NPCを新規生成または既存更新する。
+ * syncPedestriansFromSnapshotの認知的複雑度を10以下に抑えるために実装。
+ * @param world ワールド状態
+ * @param pedByNumId 数値IDから歩行者NPCへのマップ
+ * @param e 対象スナップショットエンティティ
+ */
+function upsertPedestrianFromSnapshot(
+  world: WorldState,
+  pedByNumId: Map<number, NpcPedestrian>,
+  e: SnapshotEntity
+): void {
+  const role = PED_ROLES[(e.flags >> 2) & 0x0f] ?? 'civilian';
+  const alive = (e.flags & 1) !== 0;
+  const downed = (e.flags & 2) !== 0;
+  const weaponId: WeaponId = (e.flags & 64) !== 0 ? 'pistol' : 'fist';
+  const ped = pedByNumId.get(e.numericId);
+  if (!ped) {
+    const created = new NpcPedestrianActor({
+      id: `ped_${e.numericId}`,
+      numericId: e.numericId,
+      role,
+      state: alive ? 'walk' : 'dead',
+      x: e.x,
+      y: e.y,
+      z: world.getGroundElevationAt(e.x, e.y),
+      vx: e.vx,
+      vy: e.vy,
+      angle: e.angle,
+      hp: alive ? 60 : 0,
+      maxHp: 60,
+      alive,
+      downed,
+      timer: alive ? 0 : 1,
+      weaponId,
+      fireCooldown: 0,
+    });
+    world.npcManager.pedestrians.push(created);
+    pedByNumId.set(e.numericId, created);
+    return;
+  }
+  ped.role = role;
+  ped.x = e.x;
+  ped.y = e.y;
+  ped.vx = e.vx;
+  ped.vy = e.vy;
+  ped.angle = e.angle;
+  ped.alive = alive;
+  ped.downed = downed;
+  ped.state = resolvePedestrianState(alive, downed);
+  ped.timer = alive ? 0 : 1;
+  ped.weaponId = weaponId;
+}
+
+/**
+ * スナップショットからの歩行者NPC同期
+ * 受信した歩行者エンティティを反映し、消滅した歩行者をリストから除去する。
+ * applyInterpolatedSnapshotの認知的複雑度を下げ、NPC同期責務を分離するために実装。
+ * @param world ワールド状態
+ * @param entities 受信スナップショット配列
+ */
+function syncPedestriansFromSnapshot(world: WorldState, entities: SnapshotEntity[]): void {
   const pedByNumId = new Map<number, NpcPedestrian>();
   for (const ped of world.npcManager.pedestrians) {
     pedByNumId.set(getPedNumericId(ped), ped);
@@ -290,45 +529,7 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
   for (const e of entities) {
     if (e.kind !== 3) continue;
     activePedNumIds.add(e.numericId);
-    const role = PED_ROLES[(e.flags >> 2) & 0x0f] ?? 'civilian';
-    const alive = (e.flags & 1) !== 0;
-    const downed = (e.flags & 2) !== 0;
-    const hasGun = (e.flags & 64) !== 0;
-    let ped = pedByNumId.get(e.numericId);
-    if (!ped) {
-      ped = {
-        id: `ped_${e.numericId}`,
-        numericId: e.numericId,
-        role,
-        state: alive ? 'walk' : 'dead',
-        x: e.x,
-        y: e.y,
-        vx: e.vx,
-        vy: e.vy,
-        angle: e.angle,
-        hp: alive ? 60 : 0,
-        maxHp: 60,
-        alive,
-        downed,
-        timer: alive ? 0 : 1,
-        weaponId: hasGun ? 'pistol' : 'fist',
-        fireCooldown: 0,
-      };
-      world.npcManager.pedestrians.push(ped);
-      pedByNumId.set(e.numericId, ped);
-    } else {
-      ped.role = role;
-      ped.x = e.x;
-      ped.y = e.y;
-      ped.vx = e.vx;
-      ped.vy = e.vy;
-      ped.angle = e.angle;
-      ped.alive = alive;
-      ped.downed = downed;
-      ped.state = alive ? (downed ? 'knockdown' : 'walk') : 'dead';
-      ped.timer = alive ? 0 : 1;
-      ped.weaponId = hasGun ? 'pistol' : 'fist';
-    }
+    upsertPedestrianFromSnapshot(world, pedByNumId, e);
   }
   for (let i = world.npcManager.pedestrians.length - 1; i >= 0; i--) {
     const ped = world.npcManager.pedestrians[i];
@@ -336,6 +537,21 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
       world.npcManager.pedestrians.splice(i, 1);
     }
   }
+}
+
+/**
+ * 処理名: 補間スナップショット適用
+ * 処理概要: 補間後のスナップショットエンティティ配列をゲスト側 WorldState の各エンティティへ反映する。
+ * 実装理由: ゲスト側の描画位置・姿勢をホストの権威状態に同期させるため。
+ * @param world ゲスト側のワールド状態
+ * @param entities 補間済みのスナップショットエンティティ配列
+ */
+export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotEntity[]): void {
+  if (entities.length === 0) return;
+  syncVehiclesFromSnapshot(world, entities);
+  syncPlayersFromSnapshot(world, entities);
+  syncProjectilesFromSnapshot(world, entities);
+  syncPedestriansFromSnapshot(world, entities);
 }
 
 export interface SyncedWeaponSlot {
@@ -388,6 +604,13 @@ export interface WorldSyncPayload {
   playerCorpses?: SyncedPlayerCorpse[];
 }
 
+/**
+ * 処理名: ワールド詳細同期ペイロード構築
+ * 処理概要: プレイヤー詳細・ピックアップ状態・車両武装・戦績・死体情報を同期用JSONペイロードへまとめる。
+ * 実装理由: バイナリスナップショットに含まれない詳細なゲーム状態を低頻度で同期するため。
+ * @param world ホスト側のワールド状態
+ * @returns ワールド詳細同期ペイロード
+ */
 export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
   const players: SyncedPlayerState[] = Array.from(world.players.values()).map((p) => ({
     id: p.id,
@@ -424,14 +647,7 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
       vehicleWeaponAmmo: v.vehicleWeaponAmmo,
     }));
 
-  const combatants: MatchEndCombatant[] = world.rules.combatants.map((c) => ({
-    id: c.id,
-    score: c.score,
-    kills: c.kills,
-    deaths: c.deaths,
-    tagTimeSec: c.tagTimeSec,
-    isTagTarget: c.isTagTarget,
-  }));
+  const combatants: MatchEndCombatant[] = buildSyncedCombatants(world);
 
   const playerCorpses: SyncedPlayerCorpse[] = world.playerCorpses.map((c) => ({
     id: c.id,
@@ -447,8 +663,15 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
   return { players, respawningPickupIds, vehicleWeapons, combatants, playerCorpses };
 }
 
-export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPayload): void {
-  for (const item of payload.players) {
+/**
+ * プレイヤー詳細状態の同期
+ * 同期ペイロードから各プレイヤーの体力・武器・特殊効果タイマーを更新する。
+ * applyWorldSyncPayloadの認知的複雑度を下げるために実装。
+ * @param world ワールド状態
+ * @param players 同期プレイヤー状態配列
+ */
+function syncPlayerDetails(world: WorldState, players: SyncedPlayerState[]): void {
+  for (const item of players) {
     const p = world.players.get(item.id);
     if (!p) continue;
     p.alive = item.alive;
@@ -474,6 +697,41 @@ export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPaylo
     p.doubleDamageTimer = item.doubleDamageTimer;
     p.fastReloadTimer = item.fastReloadTimer;
   }
+}
+
+/**
+ * 車両武装状態の同期
+ * 同期ペイロードから各車両の搭載兵器と残弾数を更新する。
+ * applyWorldSyncPayloadの認知的複雑度を下げるために実装。
+ * @param world ワールド状態
+ * @param vehicleWeapons 同期車両武装配列
+ */
+function syncVehicleWeapons(world: WorldState, vehicleWeapons: SyncedVehicleWeapon[]): void {
+  const vwMap = new Map<string, SyncedVehicleWeapon>();
+  for (const vw of vehicleWeapons) {
+    vwMap.set(vw.id, vw);
+  }
+  for (const v of world.vehicles.values()) {
+    const synced = vwMap.get(v.id);
+    if (synced) {
+      v.vehicleWeapon = synced.vehicleWeapon;
+      v.vehicleWeaponAmmo = synced.vehicleWeaponAmmo;
+    } else {
+      v.vehicleWeapon = null;
+      v.vehicleWeaponAmmo = 0;
+    }
+  }
+}
+
+/**
+ * 処理名: ワールド詳細同期ペイロード適用
+ * 処理概要: 受信したワールド詳細同期ペイロードをゲスト側のワールド状態へ反映する。
+ * 実装理由: HP・武器・ピックアップ・スコア等の状態をホストと一致させるため。
+ * @param world ゲスト側のワールド状態
+ * @param payload ホストから受信した同期ペイロード
+ */
+export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPayload): void {
+  syncPlayerDetails(world, payload.players);
 
   if (Array.isArray(payload.playerCorpses)) {
     world.playerCorpses.length = 0;
@@ -496,22 +754,37 @@ export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPaylo
     pk.respawnTimer = respawningSet.has(pk.id) ? Math.max(pk.respawnTimer, 1) : 0;
   }
 
-  const vwMap = new Map<string, SyncedVehicleWeapon>();
-  for (const vw of payload.vehicleWeapons) {
-    vwMap.set(vw.id, vw);
-  }
-  for (const v of world.vehicles.values()) {
-    const synced = vwMap.get(v.id);
-    if (synced) {
-      v.vehicleWeapon = synced.vehicleWeapon;
-      v.vehicleWeaponAmmo = synced.vehicleWeaponAmmo;
-    } else {
-      v.vehicleWeapon = null;
-      v.vehicleWeaponAmmo = 0;
-    }
-  }
+  syncVehicleWeapons(world, payload.vehicleWeapons);
+  applySyncedCombatants(world, payload.combatants);
+}
 
-  for (const item of payload.combatants) {
+/**
+ * 処理名: 同期用戦闘員データ構築
+ * 処理概要: ルール管理下の全戦闘員のスコア・キル・デス・タッグ状態を配列へ抽出する。
+ * 実装理由: ワールド同期および試合終了ペイロードで共通の戦績フォーマットを使用するため。
+ * @param world ワールド状態
+ * @returns 同期用戦闘員データ配列
+ */
+function buildSyncedCombatants(world: WorldState): MatchEndCombatant[] {
+  return world.rules.combatants.map((c) => ({
+    id: c.id,
+    score: c.score,
+    kills: c.kills,
+    deaths: c.deaths,
+    tagTimeSec: c.tagTimeSec,
+    isTagTarget: c.isTagTarget,
+  }));
+}
+
+/**
+ * 処理名: 同期用戦闘員データ適用
+ * 処理概要: 受信した戦闘員戦績データをゲスト側のルール戦闘員リストへ反映する。
+ * 実装理由: ゲスト側HUDのランキングやリザルト表示をホストと一致させるため。
+ * @param world ゲスト側のワールド状態
+ * @param combatants 受信した戦闘員データ配列
+ */
+function applySyncedCombatants(world: WorldState, combatants: MatchEndCombatant[]): void {
+  for (const item of combatants) {
     const c = world.rules.combatants.find((x) => x.id === item.id);
     if (c) {
       c.score = item.score;
@@ -523,6 +796,15 @@ export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPaylo
   }
 }
 
+/**
+ * 処理名: プレイヤーカラー取得
+ * 処理概要: 指定プレイヤーIDに対応するカラーコード（HEX）を返す。
+ * 実装理由: HUD・チャット・リザルト画面で一貫したプレイヤー識別色を表示するため。
+ * @param world ワールド状態
+ * @param playerId 対象プレイヤーID
+ * @param fallbackIndex プレイヤー未登録時に使用するデフォルトインデックス
+ * @returns カラーコード文字列（HEX）
+ */
 export function getPlayerColorHex(world: WorldState, playerId: string, fallbackIndex = 0): string {
   const colorIndex = world.players.get(playerId)?.colorIndex ?? fallbackIndex;
   return PLAYER_COLORS[colorIndex % PLAYER_COLORS.length];
@@ -542,31 +824,29 @@ export interface MatchEndPayload {
   killsMatrix?: Record<string, Record<string, number>>;
 }
 
+/**
+ * 処理名: 試合終了ペイロード構築
+ * 処理概要: 最終戦績と撃破マトリクスを含む試合終了通知ペイロードを生成する。
+ * 実装理由: ゲスト側へ正確な最終リザルトを伝達して試合を終了させるため。
+ * @param world ホスト側のワールド状態
+ * @returns 試合終了ペイロード
+ */
 export function buildMatchEndPayload(world: WorldState): MatchEndPayload {
   return {
-    combatants: world.rules.combatants.map((c) => ({
-      id: c.id,
-      score: c.score,
-      kills: c.kills,
-      deaths: c.deaths,
-      tagTimeSec: c.tagTimeSec,
-      isTagTarget: c.isTagTarget,
-    })),
+    combatants: buildSyncedCombatants(world),
     killsMatrix: world.rules.killsMatrix,
   };
 }
 
+/**
+ * 処理名: 試合終了ペイロード適用
+ * 処理概要: 受信した最終戦績と撃破マトリクスを反映し、ゲスト側の試合を強制終了状態にする。
+ * 実装理由: ホストと同時にゲスト側もリザルト画面へ遷移させるため。
+ * @param world ゲスト側のワールド状態
+ * @param payload ホストから受信した試合終了ペイロード
+ */
 export function applyMatchEndPayload(world: WorldState, payload: MatchEndPayload): void {
-  for (const item of payload.combatants) {
-    const c = world.rules.combatants.find((x) => x.id === item.id);
-    if (c) {
-      c.score = item.score;
-      c.kills = item.kills;
-      c.deaths = item.deaths;
-      c.tagTimeSec = item.tagTimeSec;
-      c.isTagTarget = item.isTagTarget;
-    }
-  }
+  applySyncedCombatants(world, payload.combatants);
   if (payload.killsMatrix) {
     for (const [k, row] of Object.entries(payload.killsMatrix)) {
       world.rules.killsMatrix[k] = { ...row };
@@ -575,6 +855,13 @@ export function applyMatchEndPayload(world: WorldState, payload: MatchEndPayload
   world.rules.forceFinish();
 }
 
+/**
+ * 処理名: レーダー座標適用
+ * 処理概要: 受信した粗座標配列をゲスト側のプレイヤー座標へ順番に反映する。
+ * 実装理由: AOI外のプレイヤー位置をレーダー表示用に更新するため。
+ * @param world ゲスト側のワールド状態
+ * @param coords 受信したプレイヤー座標配列
+ */
 export function applyRadarPositions(world: WorldState, coords: { x: number; y: number }[]): void {
   const players = Array.from(world.players.values());
   for (let i = 0; i < players.length && i < coords.length; i++) {
@@ -588,19 +875,43 @@ interface TimedSnapshot {
   byId: Map<number, SnapshotEntity>;
 }
 
+/**
+ * 処理名: 最短角度線形補間
+ * 処理概要: 2つの角度（ラジアン）の間を最短回転方向で線形補間する。
+ * 実装理由: 0〜2π境界を跨ぐ際に回転が逆回りする不自然な補間を防ぐため。
+ * @param a 開始角度（ラジアン）
+ * @param b 終了角度（ラジアン）
+ * @param t 補間係数（0.0〜1.0）
+ * @returns 補間された角度（ラジアン）
+ */
 function lerpAngle(a: number, b: number, t: number): number {
   const diff = Math.atan2(Math.sin(b - a), Math.cos(b - a));
   return a + diff * t;
 }
 
 /**
- * エンティティ補間バッファ (Entity Interpolation: 50〜100ms 遅延)
+ * 処理名: エンティティ補間バッファ
+ * 処理概要: 受信したスナップショットを一定遅延（50〜100ms）で保持し、滑らかな補間結果を生成する。
+ * 実装理由: ネットワークジッタによるゲスト側表示のカクつきを吸収するため。
  */
 export class SnapshotInterpolator {
   private buffer: TimedSnapshot[] = [];
 
+  /**
+   * 処理名: コンストラクタ
+   * 処理概要: 補間遅延時間（ミリ秒）を設定してバッファを初期化する。
+   * 実装理由: 通信環境に応じた補間遅延ウィンドウを調整可能にするため。
+   * @param delayMs 補間遅延時間（ミリ秒）
+   */
   constructor(private delayMs = 80) {}
 
+  /**
+   * 処理名: スナップショット追加
+   * 処理概要: 受信時刻とエンティティ群をマップ化してバッファ末尾へ追加し、上限超過分を破棄する。
+   * 実装理由: 補間に必要な直近スナップショット履歴を一定サイズで維持するため。
+   * @param timeMs 受信時刻（ミリ秒）
+   * @param entities 受信したスナップショットエンティティ配列
+   */
   pushSnapshot(timeMs: number, entities: SnapshotEntity[]): void {
     const byId = new Map<number, SnapshotEntity>();
     for (const e of entities) {
@@ -612,6 +923,30 @@ export class SnapshotInterpolator {
     }
   }
 
+  /**
+   * 補間対象時刻を挟む前後スナップショット探索
+   * バッファ内から renderTime を包含する隣接スナップショットのペアを返す。
+   * sampleメソッドの認知的複雑度を下げ、探索ロジックを分離するために実装。
+   * @param renderTime 補間対象の描画時刻（ミリ秒）
+   * @param last バッファ末尾のスナップショット
+   * @returns [直前スナップショット, 直後スナップショット] のタプル
+   */
+  private findBracket(renderTime: number, last: TimedSnapshot): [TimedSnapshot, TimedSnapshot] {
+    for (let i = 0; i < this.buffer.length - 1; i++) {
+      if (this.buffer[i].timeMs <= renderTime && this.buffer[i + 1].timeMs >= renderTime) {
+        return [this.buffer[i], this.buffer[i + 1]];
+      }
+    }
+    return [this.buffer[0], last];
+  }
+
+  /**
+   * 処理名: 補間スナップショットサンプリング
+   * 処理概要: 現在時刻から遅延時間を引いた描画時刻における全エンティティの補間状態を算出する。
+   * 実装理由: フレームレートに応じた滑らかな位置・角度補間をゲスト側へ提供するため。
+   * @param nowMs 現在時刻（ミリ秒）
+   * @returns 補間されたスナップショットエンティティ配列
+   */
   sample(nowMs: number): SnapshotEntity[] {
     if (this.buffer.length === 0) return [];
     const renderTime = nowMs - this.delayMs;
@@ -624,15 +959,7 @@ export class SnapshotInterpolator {
       return Array.from(last.byId.values());
     }
 
-    let prev = this.buffer[0];
-    let next = last;
-    for (let i = 0; i < this.buffer.length - 1; i++) {
-      if (this.buffer[i].timeMs <= renderTime && this.buffer[i + 1].timeMs >= renderTime) {
-        prev = this.buffer[i];
-        next = this.buffer[i + 1];
-        break;
-      }
-    }
+    const [prev, next] = this.findBracket(renderTime, last);
 
     const span = Math.max(1, next.timeMs - prev.timeMs);
     const alpha = Math.max(0, Math.min(1, (renderTime - prev.timeMs) / span));

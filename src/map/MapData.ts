@@ -1,4 +1,4 @@
-import { MapId } from '../game/constants';
+import { MapId } from './MapSpecs';
 import { compileCityMap } from './MapCompiler';
 import {
   BiomeSpawnTable,
@@ -36,8 +36,15 @@ const BUILT_MAP_ASSETS: Record<MapId, BuiltMapAsset> = {
 };
 
 /**
+ * 都市マップ生成
+ *
  * 仕様 (yamanote_map_generation_spec_v2.md & master_game_spec.md) に基づき、
- * npm run map:build で生成された assets/map/<mapId>.json を読み込んで 2.5D 都市マップを構築する
+ * npm run map:build で生成された assets/map/<mapId>.json を読み込んで 2.5D 都市マップを構築する。
+ * ビルド済みアセットに動的なブロック上書き・手動パッチを合成して一貫したマップデータを得るために実装。
+ * @param mapId 読み込むマップの識別子
+ * @param blockOverrides 街区属性の動的オーバーライド設定
+ * @param manualPatches 手動修正パッチ配列
+ * @returns コンパイル済みの都市マップデータ
  */
 export function generateCityMap(
   mapId: MapId,

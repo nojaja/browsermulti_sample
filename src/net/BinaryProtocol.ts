@@ -23,12 +23,11 @@ const SNAPSHOT_HEADER_BYTES = 6;
 const SNAPSHOT_ENTITY_BYTES = 12;
 
 /**
- * Client -> Host 入力パケット (12 bytes 固定長)
- * [0..3]: seq (Uint32)
- * [4..5]: moveX (Int16, * 10000)
- * [6..7]: moveY (Int16, * 10000)
- * [8..9]: aimAngle (Int16, [-PI, PI] -> [-32767, 32767])
- * [10..11]: actions (Uint16)
+ * 処理名: 入力パケットエンコード
+ * 処理概要: Client -> Host のプレイヤー入力状態を 12 bytes 固定長のバイナリへ変換する。
+ * 実装理由: 高頻度で送信する操作入力の通信帯域を最小限に抑えるため。
+ * @param input エンコード対象のプレイヤー入力状態
+ * @returns 12バイトの入力パケットバッファ
  */
 export function encodeInputPacket(input: PlayerInputState): ArrayBuffer {
   const buf = new ArrayBuffer(INPUT_PACKET_BYTES);
@@ -43,6 +42,13 @@ export function encodeInputPacket(input: PlayerInputState): ArrayBuffer {
   return buf;
 }
 
+/**
+ * 処理名: 入力パケットデコード
+ * 処理概要: 12 bytes の入力バイナリパケットをプレイヤー入力状態オブジェクトへ復元する。
+ * 実装理由: ホスト側で受信したゲストの操作入力をシミュレーションへ適用するため。
+ * @param buf 受信した入力パケットバッファ
+ * @returns デコードされたプレイヤー入力状態
+ */
 export function decodeInputPacket(buf: ArrayBuffer): PlayerInputState {
   const view = new DataView(buf);
   return {
@@ -55,10 +61,12 @@ export function decodeInputPacket(buf: ArrayBuffer): PlayerInputState {
 }
 
 /**
- * Host -> Client スナップショットパケット (ヘッダ 6 bytes + 12 bytes / entity)
- * Header: serverTick (Uint32), count (Uint16)
- * Entity: numericId (Uint16), kind (Uint8), z (Uint8), x (Uint16, 0.1m), y (Uint16, 0.1m),
- *         angle (Uint8, 256step), vx (Int8, 0.5m/s), vy (Int8, 0.5m/s), flags (Uint8)
+ * 処理名: スナップショットパケットエンコード
+ * 処理概要: サーバーティック番号とエンティティ配列をバイナリ形式（ヘッダ6B＋各12B）へ圧縮する。
+ * 実装理由: 毎ティック配信するワールド状態の転送量を削減するため。
+ * @param serverTick ホスト側の現在ティック番号
+ * @param entities 同期対象のエンティティ配列
+ * @returns エンコードされたスナップショットバッファ
  */
 export function encodeSnapshotPacket(serverTick: number, entities: SnapshotEntity[]): ArrayBuffer {
   const buf = new ArrayBuffer(SNAPSHOT_HEADER_BYTES + entities.length * SNAPSHOT_ENTITY_BYTES);
@@ -84,6 +92,13 @@ export function encodeSnapshotPacket(serverTick: number, entities: SnapshotEntit
   return buf;
 }
 
+/**
+ * 処理名: スナップショットパケットデコード
+ * 処理概要: 受信したバイナリスナップショットからサーバーティックとエンティティ配列を復元する。
+ * 実装理由: ゲスト側の補間バッファへ最新エンティティ状態を投入するため。
+ * @param buf 受信したスナップショットバッファ
+ * @returns サーバーティックとエンティティ配列
+ */
 export function decodeSnapshotPacket(buf: ArrayBuffer): DecodedSnapshot {
   const view = new DataView(buf);
   const serverTick = view.getUint32(0, true);
@@ -109,7 +124,14 @@ export function decodeSnapshotPacket(buf: ArrayBuffer): DecodedSnapshot {
 }
 
 /**
- * AOI (Area of Interest) カリング: カメラ中心から半径 radiusMeters 以内のエンティティのみ抽出
+ * 処理名: AOIエンティティフィルタ
+ * 処理概要: 指定座標から指定半径（メートル）以内に存在するエンティティのみを抽出する。
+ * 実装理由: 遠方の不要なエンティティ情報を除外しネットワーク帯域を節約するため。
+ * @param entities フィルタ対象のエンティティ配列
+ * @param centerX 関心領域の中心X座標
+ * @param centerY 関心領域の中心Y座標
+ * @param radiusMeters 抽出半径（メートル）
+ * @returns 関心領域内に含まれるエンティティ配列
  */
 export function filterEntitiesByAOI(
   entities: SnapshotEntity[],
@@ -142,13 +164,11 @@ export interface ExplosionPacketData {
 }
 
 /**
- * 仕様 5.1節: 爆発発生パケット (11 bytes 固定長)
- * [0..1]: eventId (Uint16)
- * [2]:    explosionClass (2bit)
- * [3..4]: x (Uint16, 0.1m)
- * [5..6]: y (Uint16, 0.1m)
- * [7..8]: z (Uint16, 0.1m)
- * [9..10]: attackerNumericId (Uint16)
+ * 処理名: 爆発パケットエンコード
+ * 処理概要: 爆発イベント情報を 11 bytes 固定長のバイナリパケットへシリアライズする。
+ * 実装理由: 爆発エフェクトと判定結果を低遅延・低帯域で全ゲストへ通知するため。
+ * @param data 爆発イベントデータ
+ * @returns 11バイトの爆発パケットバッファ
  */
 export function encodeExplosionPacket(data: ExplosionPacketData): ArrayBuffer {
   const buf = new ArrayBuffer(11);
@@ -163,6 +183,13 @@ export function encodeExplosionPacket(data: ExplosionPacketData): ArrayBuffer {
   return buf;
 }
 
+/**
+ * 処理名: 爆発パケットデコード
+ * 処理概要: 11 bytes の爆発バイナリパケットを爆発イベントデータへ復元する。
+ * 実装理由: ゲスト側でホスト発生の爆発エフェクトを正確に再現するため。
+ * @param buf 受信した爆発パケットバッファ
+ * @returns デコードされた爆発イベントデータ
+ */
 export function decodeExplosionPacket(buf: ArrayBuffer): ExplosionPacketData {
   const view = new DataView(buf);
   const clsIdx = view.getUint8(2) & 0x03;
@@ -184,7 +211,11 @@ export interface DamageNotifyPacketData {
 }
 
 /**
- * 仕様 5.1節: 被弾ヒット・ダメージ確定通知 (6 bytes 固定長)
+ * 処理名: 被弾通知パケットエンコード
+ * 処理概要: 被弾エンティティID・残HP・フラグ・被弾方向を 6 bytes バイナリへ変換する。
+ * 実装理由: ホスト権威のダメージ確定結果を軽量に通知するため。
+ * @param data 被弾通知データ
+ * @returns 6バイトの被弾通知パケットバッファ
  */
 export function encodeDamageNotifyPacket(data: DamageNotifyPacketData): ArrayBuffer {
   const buf = new ArrayBuffer(6);
@@ -197,6 +228,13 @@ export function encodeDamageNotifyPacket(data: DamageNotifyPacketData): ArrayBuf
   return buf;
 }
 
+/**
+ * 処理名: 被弾通知パケットデコード
+ * 処理概要: 6 bytes の被弾通知パケットを構造化データへ復元する。
+ * 実装理由: ゲスト側で被弾エフェクトやHP表示を更新するため。
+ * @param buf 受信した被弾通知パケットバッファ
+ * @returns デコードされた被弾通知データ
+ */
 export function decodeDamageNotifyPacket(buf: ArrayBuffer): DamageNotifyPacketData {
   const view = new DataView(buf);
   return {
@@ -214,7 +252,11 @@ export interface VehicleDamageSyncItem {
 }
 
 /**
- * 仕様 5.1節: 車両損傷段階 (0..5) + 4bit 部位破損マスク同期パケット
+ * 処理名: 車両損傷パケットエンコード
+ * 処理概要: 車両のエンジン状態と部位破損マスクを1台あたり3バイトでパッキングする。
+ * 実装理由: 車両の見た目・煙・炎上状態を効率よく同期するため。
+ * @param items 同期対象の車両損傷状態配列
+ * @returns エンコードされた車両損傷パケットバッファ
  */
 export function encodeVehicleStatePacket(items: VehicleDamageSyncItem[]): ArrayBuffer {
   const buf = new ArrayBuffer(2 + items.length * 3);
@@ -230,6 +272,13 @@ export function encodeVehicleStatePacket(items: VehicleDamageSyncItem[]): ArrayB
   return buf;
 }
 
+/**
+ * 処理名: 車両損傷パケットデコード
+ * 処理概要: 車両損傷バイナリパケットから各車両のエンジン状態と部位破損マスクを復元する。
+ * 実装理由: ゲスト側の車両描画に破損表現を反映するため。
+ * @param buf 受信した車両損傷パケットバッファ
+ * @returns デコードされた車両損傷状態配列
+ */
 export function decodeVehicleStatePacket(buf: ArrayBuffer): VehicleDamageSyncItem[] {
   const view = new DataView(buf);
   const count = view.getUint16(0, true);
@@ -254,7 +303,11 @@ export interface RadarPositionCoord {
 }
 
 /**
- * 仕様 4.3: 方向矢印用の遠距離プレイヤー粗座標配信 (1人あたり 4 bytes: Uint16 x, Uint16 y, 0.1m精度)
+ * 処理名: レーダー座標パケットエンコード
+ * 処理概要: 遠距離プレイヤーの粗座標を1人あたり 4 bytes（0.1m精度）へ圧縮する。
+ * 実装理由: AOI外のプレイヤー位置をミニマップ/方向矢印向けに低コストで配信するため。
+ * @param coords プレイヤー座標配列
+ * @returns エンコードされたレーダー座標パケットバッファ
  */
 export function encodeRadarPositionsPacket(coords: RadarPositionCoord[]): ArrayBuffer {
   const buf = new ArrayBuffer(coords.length * 4);
@@ -268,6 +321,13 @@ export function encodeRadarPositionsPacket(coords: RadarPositionCoord[]): ArrayB
   return buf;
 }
 
+/**
+ * 処理名: レーダー座標パケットデコード
+ * 処理概要: 受信したバイナリから遠距離プレイヤーの粗座標配列を復元する。
+ * 実装理由: ゲスト側HUDの方向インジケータ表示を更新するため。
+ * @param buf 受信したレーダー座標パケットバッファ
+ * @returns 復元されたプレイヤー座標配列
+ */
 export function decodeRadarPositionsPacket(buf: ArrayBuffer): RadarPositionCoord[] {
   const view = new DataView(buf);
   const count = Math.floor(buf.byteLength / 4);

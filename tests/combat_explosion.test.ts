@@ -4,6 +4,13 @@ import { CameraController, computeExplosionShakeAmplitude } from '../src/engine/
 import { TileType } from '../src/map/MapData';
 import { InputAction } from '../src/input/InputManager';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * 爆発・爆風物理の検証で共通の初期ワールドを用意するために定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld() {
   return new WorldState({
     mode: 'points',
@@ -138,28 +145,34 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
     expect(cars.slice(1).every((c) => c.exploded)).toBe(true);
   });
 
+/**
+ * 建物タイルの西側境界座標検索
+ *
+ * マップ内の BUILDING タイルで左隣が BUILDING ではないタイルの境界座標を返す。
+ * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+ * @param world - 検索対象の WorldState インスタンス
+ * @returns 見つかった建物壁面のワールド座標。存在しない場合は null
+ */
+function findBuildingWestEdge(world: WorldState): { x: number; y: number } | null {
+  for (let ty = 1; ty < world.map.height - 1; ty++) {
+    for (let tx = 1; tx < world.map.width - 1; tx++) {
+      const idx = ty * world.map.width + tx;
+      if (world.map.tiles[idx] === TileType.BUILDING && world.map.tiles[idx - 1] !== TileType.BUILDING) {
+        return { x: tx * world.map.tileSize, y: (ty + 0.5) * world.map.tileSize };
+      }
+    }
+  }
+  return null;
+}
+
   it('1.3 ロケット弾が建物壁面に直撃した場合、着弾点に局所延焼ゾーン (3〜6秒) が生成される', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    // マップ上の BUILDING タイルを探す
-    let bx = -1;
-    let by = -1;
-    for (let ty = 1; ty < world.map.height - 1; ty++) {
-      for (let tx = 1; tx < world.map.width - 1; tx++) {
-        if (world.map.tiles[ty * world.map.width + tx] === TileType.BUILDING) {
-          if (world.map.tiles[ty * world.map.width + (tx - 1)] !== TileType.BUILDING) {
-            bx = tx * world.map.tileSize;
-            by = (ty + 0.5) * world.map.tileSize;
-            break;
-          }
-        }
-      }
-      if (bx >= 0) break;
-    }
-    expect(bx).toBeGreaterThan(0);
+    const edge = findBuildingWestEdge(world);
+    expect(edge).not.toBeNull();
 
-    p1.x = bx - 3.0;
-    p1.y = by;
+    p1.x = edge!.x - 3.0;
+    p1.y = edge!.y;
     p1.angle = 0;
     p1.weapons.push({ id: 'rocket', ammo: 3 });
     p1.activeWeaponIndex = p1.weapons.length - 1;

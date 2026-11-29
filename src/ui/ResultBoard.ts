@@ -26,7 +26,13 @@ export interface ResultBoardData {
 }
 
 /**
- * 仕様 3.5: 試合終了リザルト（YOU WIN!/YOU LOSE! + FRAGS/KILLS 2段テーブル）構築
+ * 処理名: リザルトボードデータ構築
+ * 処理概要: 勝敗ラベル・勝者名・FRAGS順位表・KILLS撃破マトリクスを試合終了画面向けに整形する。
+ * 実装理由: ロジック層とDOM描画を分離しリザルト集計を単体テスト可能にするため。
+ * @param rules 試合ルールエンジン
+ * @param localPlayerId ローカルプレイヤーID
+ * @param colorMap プレイヤーIDとカラーコードの対応マップ
+ * @returns 描画用のリザルトボードデータ
  */
 export function buildResultBoardData(
   rules: MatchRulesEngine,

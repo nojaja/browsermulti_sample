@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * 各テストケースで共通の初期環境を手軽に用意するために定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function createTestWorld() {
   return new WorldState({
     mode: 'points',
@@ -13,7 +20,12 @@ function createTestWorld() {
 }
 
 /**
- * テスト用に障害物のない平坦な座標を探す（歩道または道路）。
+ * 障害物のない平坦な座標の探索
+ *
+ * テスト用に周囲に障害物のない平坦な座標（歩道または道路）を探索して返す。
+ * アクター同士の衝突や回避行動の検証で安全な配置位置を確保するために定義。
+ * @param world - 探索対象の WorldState インスタンス
+ * @returns 見つかった開放座標。見つからない場合はフォールバック座標
  */
 function findOpenSpot(world: WorldState): { x: number; y: number } {
   const { map } = world;
@@ -58,8 +70,8 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
       world.step(1 / 60);
 
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      // プレイヤー半径 0.45 * 2 = 0.90m 未満にめり込まないこと
-      expect(dist).toBeGreaterThanOrEqual(0.88);
+      // 共通キャラクター半径 0.4 * 2 = 0.80m 未満にめり込まないこと
+      expect(dist).toBeGreaterThanOrEqual(0.78);
     }
 
     // p2 が右方向へ押し出されていること
@@ -83,8 +95,8 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
       world.step(1 / 60);
 
       const dist = Math.hypot(ped.x - p1.x, ped.y - p1.y);
-      // プレイヤー(0.45) + NPC(0.40) = 0.85m 未満に重ならないこと
-      expect(dist).toBeGreaterThanOrEqual(0.83);
+      // 共通キャラクター半径 0.4 + 0.4 = 0.80m 未満に重ならないこと
+      expect(dist).toBeGreaterThanOrEqual(0.78);
     }
 
     // 押されたNPCが右方向へ押し出されていること

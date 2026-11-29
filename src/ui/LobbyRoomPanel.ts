@@ -15,6 +15,13 @@ export interface LobbyChatMessage {
   isSystem?: boolean;
 }
 
+/**
+ * 処理名: HTMLエスケープ
+ * 処理概要: ユーザー入力文字列に含まれるHTML特殊文字を実体参照へ置換する。
+ * 実装理由: チャットメッセージやプレイヤー名を介したXSSインジェクションを防止するため。
+ * @param text エスケープ対象の文字列
+ * @returns エスケープ済みの安全なHTML文字列
+ */
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -34,6 +41,15 @@ export class LobbyRoomPanel {
   private logEl: HTMLElement | null = null;
   private onKick: ((participantId: string) => void) | null = null;
 
+  /**
+   * 処理名: パネルマウント
+   * 処理概要: 指定コンテナ内に参加者一覧とロビーチャットのHTMLを構築し送信イベントを登録する。
+   * 実装理由: ホスト画面・ゲスト画面の双方で共通のロビー通信UIを再利用するため。
+   * @param container 描画先の親HTML要素
+   * @param onSendChat チャット送信時に呼ばれるコールバック
+   * @param options キック機能などのオプション設定
+   * @param options.onKick ゲストキックボタン押下時のコールバック
+   */
   mount(
     container: HTMLElement,
     onSendChat: (text: string) => void,
@@ -64,6 +80,11 @@ export class LobbyRoomPanel {
     const input = container.querySelector('#lobby-chat-input') as HTMLInputElement;
     const sendBtn = container.querySelector('#lobby-chat-send') as HTMLButtonElement;
 
+    /**
+     * 処理名: チャット送信処理
+     * 処理概要: 入力欄のテキストをトリムし、空でなければ入力欄をクリアして送信コールバックを実行する。
+     * 実装理由: 送信ボタンクリックとEnterキー押下で共通の送信ロジックを実行するため。
+     */
     const submit = () => {
       const text = input.value.trim();
       if (!text) return;
@@ -83,15 +104,33 @@ export class LobbyRoomPanel {
     this.renderMessages();
   }
 
+  /**
+   * 処理名: 参加者一覧設定
+   * 処理概要: 最新の参加者リストを保持しDOM表示を再描画する。
+   * 実装理由: プレイヤーの入退出や名前変更をUIへ即座に反映するため。
+   * @param participants 参加プレイヤー情報の配列
+   */
   setParticipants(participants: LobbyParticipant[]): void {
     this.participants = [...participants];
     this.renderParticipants();
   }
 
+  /**
+   * 処理名: 参加者一覧取得
+   * 処理概要: 現在保持している参加者リストのコピーを返す。
+   * 実装理由: 外部から内部配列を直接変更されるのを防ぎつつ状態を参照可能にするため。
+   * @returns 参加プレイヤー情報の配列
+   */
   getParticipants(): LobbyParticipant[] {
     return [...this.participants];
   }
 
+  /**
+   * 処理名: チャットメッセージ追加
+   * 処理概要: メッセージを履歴末尾に追加し（最大50件）、ログ表示を更新する。
+   * 実装理由: 受信または送信したロビーチャットを古い順に保持・表示するため。
+   * @param msg 追加するチャットメッセージ
+   */
   addChatMessage(msg: LobbyChatMessage): void {
     this.messages.push(msg);
     if (this.messages.length > 50) {
@@ -100,6 +139,12 @@ export class LobbyRoomPanel {
     this.renderMessages();
   }
 
+  /**
+   * 処理名: システムメッセージ追加
+   * 処理概要: システム通知用のフォーマットでチャットメッセージを追加する。
+   * 実装理由: 接続完了や入退出などのシステムイベントをチャットログ上で視認しやすくするため。
+   * @param text 表示するシステム通知テキスト
+   */
   addSystemMessage(text: string): void {
     this.addChatMessage({
       senderId: 'system',
@@ -110,10 +155,21 @@ export class LobbyRoomPanel {
     });
   }
 
+  /**
+   * 処理名: チャット履歴取得
+   * 処理概要: 現在保持しているチャットメッセージ履歴のコピーを返す。
+   * 実装理由: テスト検証や外部参照時に不変性を保って履歴を提供するため。
+   * @returns チャットメッセージの配列
+   */
   getMessages(): LobbyChatMessage[] {
     return [...this.messages];
   }
 
+  /**
+   * 処理名: 参加者一覧描画
+   * 処理概要: 参加者数タイトルと各参加者のカラー・ロール・キックボタンをDOMへ描画する。
+   * 実装理由: 現在のロビー参加状況とホストのキック操作UIを最新化するため。
+   */
   private renderParticipants(): void {
     if (this.countEl) {
       this.countEl.textContent = `参加プレイヤー (${this.participants.length}名)`;
@@ -150,6 +206,11 @@ export class LobbyRoomPanel {
     }
   }
 
+  /**
+   * 処理名: チャットログ描画
+   * 処理概要: メッセージ履歴をエスケープしてチャットログ要素へ描画し最下部へスクロールする。
+   * 実装理由: 新着メッセージが常に視界に入るようにしつつ安全なHTML描画を行うため。
+   */
   private renderMessages(): void {
     if (!this.logEl) return;
     if (this.messages.length === 0) {

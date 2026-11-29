@@ -1,0 +1,374 @@
+import { PLAYER_VISIBILITY_RADIUS } from '../constants';
+import {
+  BIOME_LIST,
+  BiomeId,
+  CityMapData,
+  ELEVATION_STEP_METERS,
+  TileType,
+} from '../../map/MapData';
+import type { PlayerActor } from '../CharacterActor';
+
+type SpawnCandidate = { x: number; y: number; minDist: number } | null;
+type SpawnSearchState = { bestOutside: SpawnCandidate; bestFallback: SpawnCandidate };
+
+/**
+ * マップのタイル種別・バイオーム・地面高度・スロープ接続・建物遮蔽および
+ * 安全スポーン地点の探索を担当するクエリクラス。
+ */
+export class MapCollisionQuery {
+  /**
+   * マップ衝突クエリの初期化。
+   * マップデータとプレイヤー一覧取得関数を保持する。
+   * 地形・建物・可視範囲の判定ロジックをワールド状態から分離するため。
+   * @param map 都市マップデータ
+   * @param getPlayers プレイヤー一覧を返すコールバック
+   */
+  constructor(
+    private readonly map: CityMapData,
+    private readonly getPlayers: () => Iterable<PlayerActor>
+  ) {}
+
+  /**
+   * ワールド座標タイル種別取得。
+   * ワールド座標に対応するタイル種別を返し、マップ範囲外は建物タイルとして扱う。
+   * 足元判定や水没・舗装状態の参照を共通化するため。
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @returns 該当位置のタイル種別
+   */
+  getTileAtWorld(wx: number, wy: number): TileType {
+    const tx = Math.floor(wx / this.map.tileSize);
+    const ty = Math.floor(wy / this.map.tileSize);
+    if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) {
+      return TileType.BUILDING;
+    }
+    return this.map.tiles[ty * this.map.width + tx] as TileType;
+  }
+
+  /**
+   * ワールド座標バイオーム取得。
+   * ワールド座標に対応するバイオームIDを返し、範囲外や未設定時はデフォルト値を返す。
+   * 地域ごとの演出や環境判定を統一的に取得するため。
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @returns 該当位置のバイオームID
+   */
+  getBiomeAtWorld(wx: number, wy: number): BiomeId {
+    const tx = Math.floor(wx / this.map.tileSize);
+    const ty = Math.floor(wy / this.map.tileSize);
+    if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) {
+      return 'shibuya_neon';
+    }
+    const bIdx = this.map.biomes ? this.map.biomes[ty * this.map.width + tx] : 2;
+    return BIOME_LIST[bIdx] ?? 'shibuya_neon';
+  }
+
+  /**
+   * ワールド座標地面高度取得。
+   * タイルの基本標高とスロープ傾斜を補間してワールド座標の地面高さ（m）を算出する。
+   * 段差や坂道上のキャラクター・車両の高さ追従を正確に行うため。
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @returns 地面の高さ（メートル）
+   */
+  getGroundElevationAt(wx: number, wy: number): number {
+    const ts = this.map.tileSize;
+    const fx = wx / ts;
+    const fy = wy / ts;
+    const tx = Math.floor(fx);
+    const ty = Math.floor(fy);
+    if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) {
+      return 0;
+    }
+    const i = ty * this.map.width + tx;
+    const baseElev = this.map.baseElevations ? this.map.baseElevations[i] : 0;
+    const slope = this.map.slopeTiles ? this.map.slopeTiles[i] : 0;
+    if (slope === 0) {
+      return baseElev * ELEVATION_STEP_METERS;
+    }
+    const u = Math.max(0, Math.min(1, fx - tx));
+    const v = Math.max(0, Math.min(1, fy - ty));
+    let t = 0;
+    if (slope === 1) t = 1 - v;
+    else if (slope === 2) t = u;
+    else if (slope === 3) t = v;
+    else if (slope === 4) t = 1 - u;
+    return (baseElev + t) * ELEVATION_STEP_METERS;
+  }
+
+  /**
+   * 建物・橋脚タイル判定。
+   * 指定タイル座標がマップ外、建物タイル、または破壊不能な橋脚列であるかを判定する。
+   * 移動や弾丸の遮蔽判定における通行不可タイルの定義を一元化するため。
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @returns 通行不可な建物・橋脚タイルの場合は true
+   */
+  isBuildingTile(tx: number, ty: number): boolean {
+    if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) {
+      return true;
+    }
+    const i = ty * this.map.width + tx;
+    if (this.map.tiles[i] === TileType.BUILDING) return true;
+    // 首都高の橋脚列 (medianTiles === 3) は破壊不能な障害物として扱う
+    if (this.map.medianTiles && this.map.medianTiles[i] === 3) return true;
+    return false;
+  }
+
+  /**
+   * スロープ出口接続判定。
+   * 指定タイルの隣接方向にスロープが存在し、かつ対象領域がそのスロープに重なっているかを判定する。
+   * スロープから高架・段差上へ乗り上げる際の誤った壁衝突を防ぐため。
+   * @param tx 判定対象タイルX座標
+   * @param ty 判定対象タイルY座標
+   * @param refX 判定対象のワールドX座標
+   * @param refY 判定対象のワールドY座標
+   * @param radius 判定対象の衝突半径
+   * @returns スロープと接続して進入可能な場合は true
+   */
+  isSlopeExitConnected(tx: number, ty: number, refX: number, refY: number, radius: number): boolean {
+    if (!this.map.slopeTiles) return false;
+    const ts = this.map.tileSize;
+    const w = this.map.width;
+    const h = this.map.height;
+    /**
+     * 隣接スロープタイル重なり確認。
+     * 指定タイルが期待方向のスロープであり、対象領域と重なっているかを返す。
+     * 4方向の隣接チェックで同じ境界計算を重複させないため。
+     * @param sx 隣接タイルX座標
+     * @param sy 隣接タイルY座標
+     * @param expectedDir 接続に必要なスロープ方向コード
+     * @returns スロープに重なっている場合は true
+     */
+    const checkSlopeTile = (sx: number, sy: number, expectedDir: number) => {
+      if (sx < 0 || sy < 0 || sx >= w || sy >= h) return false;
+      if (this.map.slopeTiles![sy * w + sx] !== expectedDir) return false;
+      // 車両・プレイヤーの領域がそのスロープタイルに重なっているか
+      const minX = sx * ts - radius;
+      const maxX = (sx + 1) * ts + radius;
+      const minY = sy * ts - radius;
+      const maxY = (sy + 1) * ts + radius;
+      return refX >= minX && refX <= maxX && refY >= minY && refY <= maxY;
+    };
+    return (
+      checkSlopeTile(tx - 1, ty, 2) ||
+      checkSlopeTile(tx + 1, ty, 4) ||
+      checkSlopeTile(tx, ty - 1, 3) ||
+      checkSlopeTile(tx, ty + 1, 1)
+    );
+  }
+
+  /**
+   * 高度考慮タイル遮蔽判定。
+   * 建物判定に加え、現在高度より一定以上高いフラットタイルへの進入可否をスロープ接続を考慮して判定する。
+   * 高架下から高架側面へのすり抜けを防ぎつつスロープ経由の進入を許可するため。
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @param currentZ 現在のZ高度
+   * @param refX 判定対象のワールドX座標
+   * @param refY 判定対象のワールドY座標
+   * @param radius 衝突半径
+   * @returns 進入不可の場合は true
+   */
+  isTileBlockedForZ(
+    tx: number,
+    ty: number,
+    currentZ: number,
+    refX?: number,
+    refY?: number,
+    radius = 0.5
+  ): boolean {
+    if (this.isBuildingTile(tx, ty)) return true;
+    const i = ty * this.map.width + tx;
+    const slope = this.map.slopeTiles ? this.map.slopeTiles[i] : 0;
+    if (slope === 0 && this.map.baseElevations) {
+      const tileZ = this.map.baseElevations[i] * ELEVATION_STEP_METERS;
+      if (tileZ > currentZ + 0.65) {
+        return !(refX !== undefined && refY !== undefined && this.isSlopeExitConnected(tx, ty, refX, refY, radius));
+      }
+    }
+    return false;
+  }
+
+  /**
+   * サンプル座標の進入可否判定。
+   * 指定されたサンプル座標1点が建物または段差によって進入不可かを判定する。
+   * isPointBlocked のループ内分岐を分離して複雑度を下げるため切り出している。
+   * @param sx サンプル点のX座標
+   * @param sy サンプル点のY座標
+   * @param wx 基準中心のX座標
+   * @param wy 基準中心のY座標
+   * @param radius 衝突半径
+   * @param currentZ 現在の高さ（省略時は建物判定のみ）
+   * @returns 進入不可の場合は true
+   */
+  private isSamplePointBlocked(
+    sx: number,
+    sy: number,
+    wx: number,
+    wy: number,
+    radius: number,
+    currentZ?: number
+  ): boolean {
+    const tx = Math.floor(sx / this.map.tileSize);
+    const ty = Math.floor(sy / this.map.tileSize);
+    if (currentZ === undefined) {
+      return this.isBuildingTile(tx, ty);
+    }
+    if (this.isTileBlockedForZ(tx, ty, currentZ, wx, wy, radius)) {
+      return true;
+    }
+    const hasSlope = this.map.slopeTiles && this.map.slopeTiles[ty * this.map.width + tx] > 0;
+    return Boolean(hasSlope && this.getGroundElevationAt(sx, sy) > currentZ + 0.65);
+  }
+
+  /**
+   * 矩形四隅遮蔽判定。
+   * 中心座標と半径からなる4頂点について建物や段差による進入可否を判定する。
+   * キャラクターや車両の平面移動時の壁・段差衝突を高速に判定するため。
+   * @param wx 中心ワールドX座標
+   * @param wy 中心ワールドY座標
+   * @param radius 衝突半径
+   * @param currentZ 現在のZ高度（省略時は建物判定のみ）
+   * @returns いずれかの頂点が遮蔽されている場合は true
+   */
+  isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
+    const samples = [
+      [wx - radius, wy - radius],
+      [wx + radius, wy - radius],
+      [wx - radius, wy + radius],
+      [wx + radius, wy + radius],
+    ];
+    for (const [sx, sy] of samples) {
+      if (this.isSamplePointBlocked(sx, sy, wx, wy, radius, currentZ)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 最寄りプレイヤー距離算出。
+   * 指定座標から除外対象を除く全プレイヤーまでの最短水平距離を返す。
+   * 可視範囲外判定や安全スポーン地点の評価に利用するため。
+   * @param x 基準X座標
+   * @param y 基準Y座標
+   * @param excludePlayerId 除外するプレイヤーID
+   * @returns 最短距離（対象がいない場合は Infinity）
+   */
+  minDistanceToPlayers(x: number, y: number, excludePlayerId?: string): number {
+    let minDist = Infinity;
+    for (const other of this.getPlayers()) {
+      if (excludePlayerId && other.id === excludePlayerId) continue;
+      const d = Math.hypot(other.x - x, other.y - y);
+      if (d < minDist) minDist = d;
+    }
+    return minDist;
+  }
+
+  /**
+   * 全プレイヤー可視範囲外判定。
+   * 指定座標がすべてのプレイヤー（生存・リスポーン待機中を含む）の可視範囲外か判定する。
+   * NPCや車両の出現・消滅時にプレイヤーの視界内で突然発生しないようにするため。
+   * @param x 判定X座標
+   * @param y 判定Y座標
+   * @param excludePlayerId 除外するプレイヤーID
+   * @returns 全プレイヤーの可視範囲外であれば true
+   */
+  isOutsideAllPlayersVisibility(x: number, y: number, excludePlayerId?: string): boolean {
+    return this.minDistanceToPlayers(x, y, excludePlayerId) > PLAYER_VISIBILITY_RADIUS;
+  }
+
+  /**
+   * 対象外以外のプレイヤー存在判定。
+   * リスポーン安全地点の探索が必要かどうかを判断するため、他プレイヤーの存在を確認する。
+   * selectSafeSpawnPoint の早期リターン判定を簡潔にするため切り出している。
+   * @param excludePlayerId 除外するプレイヤーID
+   * @returns 他プレイヤーが1人以上存在する場合は true
+   */
+  private hasOtherPlayers(excludePlayerId?: string): boolean {
+    for (const other of this.getPlayers()) {
+      if (other.id !== excludePlayerId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * スポーン候補点の安全度評価更新。
+   * 候補座標と他プレイヤーの最短距離を算出し、可視範囲外・フォールバックの最適候補を更新する。
+   * 固定スポーンと歩道タイルの両方で同一の評価ロジックを共有し重複を防ぐため切り出している。
+   * @param x 候補X座標
+   * @param y 候補Y座標
+   * @param excludePlayerId 除外するプレイヤーID
+   * @param state 現在の最適候補状態
+   */
+  private evaluateSpawnCandidate(
+    x: number,
+    y: number,
+    excludePlayerId: string | undefined,
+    state: SpawnSearchState
+  ): void {
+    const minDist = this.minDistanceToPlayers(x, y, excludePlayerId);
+    if (!state.bestFallback || minDist > state.bestFallback.minDist) {
+      state.bestFallback = { x, y, minDist };
+    }
+    if (minDist > PLAYER_VISIBILITY_RADIUS && (!state.bestOutside || minDist > state.bestOutside.minDist)) {
+      state.bestOutside = { x, y, minDist };
+    }
+  }
+
+  /**
+   * 歩道・公園タイルからの安全スポーン探索。
+   * 固定スポーン地点がすべて可視範囲内の場合にマップ内の歩行可能タイルを走査する。
+   * selectSafeSpawnPoint の二重ループを分離して複雑度を抑えるため切り出している。
+   * @param excludePlayerId 除外するプレイヤーID
+   * @param state 現在の最適候補状態
+   */
+  private searchWalkableTilesForSpawn(
+    excludePlayerId: string | undefined,
+    state: SpawnSearchState
+  ): void {
+    const { width, height, tileSize, tiles } = this.map;
+    for (let ty = 2; ty < height - 2; ty++) {
+      for (let tx = 2; tx < width - 2; tx++) {
+        const tile = tiles[ty * width + tx];
+        if (tile !== TileType.SIDEWALK && tile !== TileType.PARK) continue;
+        this.evaluateSpawnCandidate((tx + 0.5) * tileSize, (ty + 0.5) * tileSize, excludePlayerId, state);
+      }
+    }
+  }
+
+  /**
+   * 安全スポーン地点選択。
+   * すべての他プレイヤーの可視範囲外（> PLAYER_VISIBILITY_RADIUS）かつ最も離れた安全スポーン地点を選択する。
+   * リスポーン直後の不意打ちや視界内出現を防ぐため。
+   * @param excludePlayerId 除外するプレイヤーID
+   * @returns 選択されたスポーン座標
+   */
+  selectSafeSpawnPoint(excludePlayerId?: string): { x: number; y: number } {
+    if (!this.hasOtherPlayers(excludePlayerId)) {
+      return this.map.spawnPoints[0];
+    }
+
+    const state: SpawnSearchState = {
+      bestOutside: null,
+      bestFallback: null,
+    };
+
+    for (const sp of this.map.spawnPoints) {
+      this.evaluateSpawnCandidate(sp.x, sp.y, excludePlayerId, state);
+    }
+
+    if (state.bestOutside) {
+      return { x: state.bestOutside.x, y: state.bestOutside.y };
+    }
+
+    // 固定スポーン候補がすべて可視範囲内の場合はマップ内の歩道・公園タイルから探索
+    this.searchWalkableTilesForSpawn(excludePlayerId, state);
+
+    const resolved = state.bestOutside ?? state.bestFallback;
+    return resolved ? { x: resolved.x, y: resolved.y } : this.map.spawnPoints[0];
+  }
+}
