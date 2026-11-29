@@ -128,4 +128,176 @@ describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライ
     expect(renderer.lightPool.getSortedActiveLights(p1.x, p1.y).length).toBeGreaterThan(0);
     expect(renderer.decals.totalAdded).toBeGreaterThan(0);
   });
+
+  it('4.1 CombatVfxPool はアトラス設定・8フレームUVアニメーション・車両炎上多層エフェクトを生成する', () => {
+    const pool = new CombatVfxPool(2048);
+    const atlasTex = new THREE.DataTexture(new Uint8Array(256 * 128 * 4), 256, 128);
+    pool.setAtlasTexture(atlasTex);
+    expect((pool.additiveMesh.material as THREE.MeshBasicMaterial).map).toBe(atlasTex);
+    expect((pool.alphaMesh.material as THREE.MeshBasicMaterial).map).toBe(atlasTex);
+
+    pool.spawnVehicleFire(10, 20, 8, 0, true);
+    pool.update(0.016);
+    expect(pool.hasActiveKind('fire_plume')).toBe(true);
+    expect(pool.hasActiveKind('fire_puff')).toBe(true);
+    expect(pool.hasActiveKind('smoke_plume')).toBe(true);
+
+    // 初期フレームの UV 矩形を記録し、時間経過でフレームが進行することを確認
+    const uvAttr = pool.additiveMesh.geometry.getAttribute('aUvRect') as THREE.InstancedBufferAttribute;
+    const uvArr = uvAttr.array as Float32Array;
+    const plumeSlotIdx = pool.additivePool.slots.findIndex((s) => s.active && s.kind === 'fire_plume');
+    expect(plumeSlotIdx).toBeGreaterThanOrEqual(0);
+    const firstFrameU = uvArr[plumeSlotIdx * 4];
+    // 1/8 = 0.125 幅であること
+    expect(uvArr[2]).toBeCloseTo(1 / 8, 3);
+    expect(uvArr[3]).toBeCloseTo(1 / 4, 3);
+
+    // 2倍派手化: 車両炎上の炎柱・コア炎のスケールが大型化されていること
+    const psAttr = pool.additiveMesh.geometry.getAttribute('aPosScale') as THREE.InstancedBufferAttribute;
+    const psArr = psAttr.array as Float32Array;
+    let maxScale = 0;
+    for (let i = 0; i < 16; i++) {
+      if (psArr[i * 4 + 3] > maxScale) maxScale = psArr[i * 4 + 3];
+    }
+    expect(maxScale).toBeGreaterThanOrEqual(1.8);
+
+    pool.update(0.2);
+    // 時間経過後にいずれかのスロットで UV オフセットが初期フレームと異なること
+    let changed = false;
+    for (let i = 0; i < 16; i++) {
+      if (uvArr[i * 4] !== firstFrameU && uvArr[i * 4 + 2] > 0) {
+        changed = true;
+        break;
+      }
+    }
+    expect(changed).toBe(true);
+  });
+
+  it('3.1/4.1 SpriteStackRenderer は Stage 4 炎上中の車両を黒焦げ化せず、多層炎上と動的ライトを同期する', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    const renderer = new SpriteStackRenderer('dusk', 512);
+    const normalTex = new THREE.DataTexture(new Uint8Array(22 * 15 * 40 * 4), 22 * 15, 40);
+    const burnedTex = new THREE.DataTexture(new Uint8Array(22 * 15 * 40 * 4), 22 * 15, 40);
+    const assetsAny = renderer.assets as unknown as {
+      ready: boolean;
+      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      textures: Map<string, THREE.Texture>;
+    };
+    assetsAny.meta = {
+      assets: {
+        'vehicles/sedan': { path: 'assets/vehicles/sedan_slices.png', category: 'vehicle', sliceW: 22, sliceH: 40, sliceCount: 15 },
+      },
+    };
+    assetsAny.textures.set('vehicles/sedan', normalTex);
+    assetsAny.textures.set('vehicles/sedan_burned', burnedTex);
+    assetsAny.ready = true;
+
+    const car = world.spawnVehicle('sedan', 80, 80, 0);
+    car.hp = 0;
+    car.isBurning = true;
+    car.exploded = false;
+
+    renderer.sync(world, 1 / 60);
+
+    expect(renderer.vfxPool.hasActiveKind('fire_plume')).toBe(true);
+    expect(renderer.lightPool.getSortedActiveLights(80, 80).some((l) => l.kind === 'fire')).toBe(true);
+
+    // 炎上猶予中は黒焦げテクスチャへ切り替えず、不自然な球体 damageMarker も表示しない
+    const vehicleGroup = renderer.group.children.find(
+      (c) => c instanceof THREE.Group && c.userData.damageMarker !== undefined
+    ) as THREE.Group | undefined;
+    expect(vehicleGroup).toBeDefined();
+    expect(vehicleGroup!.userData.damageState).not.toBe('burned');
+    expect((vehicleGroup!.userData.damageMarker as THREE.Mesh).visible).toBe(false);
+  });
+
+  it('2.1/4.1 SpriteStackRenderer は火炎瓶等の FireZone にも多層炎上VFX (fire_plume) と動的ライトを反映する', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    const renderer = new SpriteStackRenderer('dusk', 512);
+    world.fireZones.push({
+      id: 'fz-1',
+      x: 70,
+      y: 70,
+      z: 0,
+      radius: 1.8,
+      ttl: 4.0,
+      maxTtl: 4.0,
+      ownerId: 'p1',
+      isWallFire: false,
+    });
+
+    renderer.sync(world, 1 / 60);
+
+    expect(renderer.vfxPool.hasActiveKind('fire_plume')).toBe(true);
+    expect(renderer.vfxPool.hasActiveKind('fire_puff')).toBe(true);
+    expect(renderer.lightPool.getSortedActiveLights(70, 70).some((l) => l.kind === 'fire')).toBe(true);
+  });
+
+  it('1.1/1.2 爆発クラス(EXPLODE_SMALL / EXPLODE_NORMAL / EXPLODE_LARGE)に応じて多層火球数がスケールすること', () => {
+    /**
+     * 指定クラスの爆発を生成し、アクティブな fireball 数を計測する。
+     * @param explosionClass 爆発クラス
+     * @param radius 爆風半径
+     * @returns アクティブな fireball 数
+     */
+    const countFireballs = (explosionClass: 'EXPLODE_SMALL' | 'EXPLODE_NORMAL' | 'EXPLODE_LARGE', radius: number) => {
+      const pool = new CombatVfxPool(2048);
+      pool.spawnExplosion({
+        eventId: 1,
+        x: 50,
+        y: 50,
+        z: 0,
+        radius,
+        explosionClass,
+        attackerId: null,
+      });
+      pool.update(0.2);
+      return pool.additivePool.slots.filter((s) => s.active && s.kind === 'fireball').length;
+    };
+
+    const smallCount = countFireballs('EXPLODE_SMALL', 6);
+    const normalCount = countFireballs('EXPLODE_NORMAL', 11);
+    const largeCount = countFireballs('EXPLODE_LARGE', 18);
+
+    expect(normalCount).toBeGreaterThan(smallCount);
+    expect(largeCount).toBeGreaterThan(normalCount);
+    expect(normalCount).toBeGreaterThanOrEqual(9);
+  });
+
+  it('2.1 手榴弾・ロケット弾の爆発半径(4.5〜5.0m)でも2倍派手な爆発エフェクト(火球・衝撃波)が生成されること', () => {
+    const pool = new CombatVfxPool(2048);
+    pool.spawnExplosion({
+      eventId: 10,
+      x: 40,
+      y: 40,
+      z: 0,
+      radius: 4.5,
+      explosionClass: 'EXPLODE_NORMAL',
+      attackerId: 'p1',
+    });
+    pool.update(0.15);
+
+    expect(pool.hasActiveKind('blast_ring')).toBe(true);
+    expect(pool.hasActiveKind('fireball')).toBe(true);
+    const psArr = pool.additiveMesh.geometry.getAttribute('aPosScale').array as Float32Array;
+    let maxScale = 0;
+    for (let i = 0; i < 64; i++) {
+      if (psArr[i * 4 + 3] > maxScale) maxScale = psArr[i * 4 + 3];
+    }
+    expect(maxScale).toBeGreaterThanOrEqual(11.0);
+  });
 });

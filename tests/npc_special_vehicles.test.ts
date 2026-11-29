@@ -389,6 +389,8 @@ function assertNewNpcVehiclesOutsideView(
     const world = makeWorld('shibuya', false);
     const p1 = world.addPlayer('p1', 'Alice', false);
     const busStop = world.map.facilityZones.find((f) => f.kind === 'bus_stop')!;
+    p1.x = busStop.x + 20;
+    p1.y = busStop.y + 20;
     const waitingPed = world.npcManager.spawnPedestrian('civilian', busStop.x + 1, busStop.y);
     const bus = world.npcManager.spawnNpcVehicle('bus', busStop.x, busStop.y, 0);
     bus.vx = 0;

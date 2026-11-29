@@ -9,7 +9,10 @@ import {
 import type { PlayerActor } from '../CharacterActor';
 
 type SpawnCandidate = { x: number; y: number; minDist: number } | null;
-type SpawnSearchState = { bestOutside: SpawnCandidate; bestFallback: SpawnCandidate };
+type SpawnSearchState = {
+  outsideCandidates: Array<{ x: number; y: number }>;
+  bestFallback: SpawnCandidate;
+};
 
 /**
  * マップのタイル種別・バイオーム・地面高度・スロープ接続・建物遮蔽および
@@ -314,8 +317,8 @@ export class MapCollisionQuery {
     if (!state.bestFallback || minDist > state.bestFallback.minDist) {
       state.bestFallback = { x, y, minDist };
     }
-    if (minDist > PLAYER_VISIBILITY_RADIUS && (!state.bestOutside || minDist > state.bestOutside.minDist)) {
-      state.bestOutside = { x, y, minDist };
+    if (minDist > PLAYER_VISIBILITY_RADIUS) {
+      state.outsideCandidates.push({ x, y });
     }
   }
 
@@ -341,19 +344,29 @@ export class MapCollisionQuery {
   }
 
   /**
+   * 候補配列からランダムに1つの座標を選択する。
+   * @param candidates 候補座標配列
+   * @returns ランダムに選ばれた座標
+   */
+  private pickRandomSpawn(candidates: ReadonlyArray<{ x: number; y: number }>): { x: number; y: number } {
+    const idx = Math.floor(Math.random() * candidates.length);
+    return candidates[idx] ?? candidates[0];
+  }
+
+  /**
    * 安全スポーン地点選択。
-   * すべての他プレイヤーの可視範囲外（> PLAYER_VISIBILITY_RADIUS）かつ最も離れた安全スポーン地点を選択する。
-   * リスポーン直後の不意打ちや視界内出現を防ぐため。
+   * 初回スポーンを含め、すべての他プレイヤーの可視範囲外（> PLAYER_VISIBILITY_RADIUS）の安全スポーン地点からランダムに選択する。
+   * 固定地点への偏りやリスポーン直後の不意打ち・視界内出現を防ぐため。
    * @param excludePlayerId 除外するプレイヤーID
    * @returns 選択されたスポーン座標
    */
   selectSafeSpawnPoint(excludePlayerId?: string): { x: number; y: number } {
     if (!this.hasOtherPlayers(excludePlayerId)) {
-      return this.map.spawnPoints[0];
+      return this.pickRandomSpawn(this.map.spawnPoints);
     }
 
     const state: SpawnSearchState = {
-      bestOutside: null,
+      outsideCandidates: [],
       bestFallback: null,
     };
 
@@ -361,14 +374,16 @@ export class MapCollisionQuery {
       this.evaluateSpawnCandidate(sp.x, sp.y, excludePlayerId, state);
     }
 
-    if (state.bestOutside) {
-      return { x: state.bestOutside.x, y: state.bestOutside.y };
+    if (state.outsideCandidates.length > 0) {
+      return this.pickRandomSpawn(state.outsideCandidates);
     }
 
     // 固定スポーン候補がすべて可視範囲内の場合はマップ内の歩道・公園タイルから探索
     this.searchWalkableTilesForSpawn(excludePlayerId, state);
 
-    const resolved = state.bestOutside ?? state.bestFallback;
-    return resolved ? { x: resolved.x, y: resolved.y } : this.map.spawnPoints[0];
+    if (state.outsideCandidates.length > 0) {
+      return this.pickRandomSpawn(state.outsideCandidates);
+    }
+    return state.bestFallback ? { x: state.bestFallback.x, y: state.bestFallback.y } : this.pickRandomSpawn(this.map.spawnPoints);
   }
 }

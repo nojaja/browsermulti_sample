@@ -165,6 +165,8 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   it('前方を車両に塞がれると通常NPCは停車してクラクション (honking) を鳴らす', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 45;
+    p1.y = 45;
     // 道路上に2台を直列配置（前方の車両は停止中）
     world.spawnVehicle('sedan', 20, 20, 0);
     const follower = world.npcManager.spawnNpcVehicle('compact', 15.5, 20, 0);
@@ -227,7 +229,9 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('前方を塞がれた通常NPC車両はクラクション待機後、左右の開いている方へ迂回する', () => {
     const world = makeWorld();
-    world.addPlayer('p1', 'Alice', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 45;
+    p1.y = 45;
     const startY = 20;
     // 前方と左側を停止車両で塞ぎ、右側 (y > 20) を開けておく
     world.spawnVehicle('sedan', 24.5, startY, 0);
@@ -247,7 +251,9 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('前方も左右も塞がれている場合、NPC乗車車両はバックして進行方向を切り替える', () => {
     const world = makeWorld();
-    world.addPlayer('p1', 'Alice', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 45;
+    p1.y = 45;
     const startX = 25;
     const startY = 20;
     // 前方・左斜め前・右斜め前を塞ぎ、後方だけを開ける
@@ -297,7 +303,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('迂回やバックして進行方向を切り替えた後は近くの道路を走るように方向を調整する', () => {
     const world = makeWorld();
-    world.addPlayer('p1', 'Alice', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
     const map = world.map;
 
     // 水平道路タイル（y方向中央付近）を探し、その1タイル上（歩道）に車両が逸れた想定とバック直後を検証
@@ -308,6 +314,8 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
     const roadX = (roadTx + 0.5) * map.tileSize;
     const roadY = (roadTy + 0.5) * map.tileSize;
+    p1.x = roadX + 20;
+    p1.y = roadY + 20;
     // 道路上で前方と左右を塞いでバック切り返しを発生させる
     world.spawnVehicle('truck', roadX + 4.0, roadY, 0);
     world.spawnVehicle('truck', roadX + 2.0, roadY - 2.8, 0);

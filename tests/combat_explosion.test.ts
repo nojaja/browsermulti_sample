@@ -185,4 +185,86 @@ function findBuildingWestEdge(world: WorldState): { x: number; y: number } | nul
     expect(wallFire.ttl).toBeGreaterThanOrEqual(2.5);
     expect(wallFire.ttl).toBeLessThanOrEqual(6.0);
   });
+
+  it('2.1 手榴弾は時限起爆時に EXPLODE_NORMAL の爆発イベントを発行する', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.weapons.push({ id: 'grenade', ammo: 2 });
+    p1.activeWeaponIndex = p1.weapons.length - 1;
+
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+    world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    let sawExplosion = false;
+    for (let i = 0; i < 160; i++) {
+      world.step(1 / 60);
+      if (world.recentExplosions.some((e) => e.explosionClass === 'EXPLODE_NORMAL' && e.attackerId === 'p1')) {
+        sawExplosion = true;
+        break;
+      }
+    }
+    expect(sawExplosion).toBe(true);
+  });
+
+  it('2.1 ロケットランチャーはヒットしたNPC・プレイヤー・車両・建物のいずれでも爆発イベントを発行する', () => {
+    /**
+     * ロケットを発射して一定ステップ内に爆発イベントが発行されるかを検証する。
+     * @param setup ターゲット配置コールバック
+     * @returns 爆発が発生したかどうか
+     */
+    const fireRocketAndCheckExplosion = (setup: (world: ReturnType<typeof makeWorld>, shooter: ReturnType<ReturnType<typeof makeWorld>['addPlayer']>) => void): boolean => {
+      const world = makeWorld();
+      world.vehicles.clear();
+      world.npcManager.pedestrians.length = 0;
+      const shooter = world.addPlayer('p1', 'Alice', false);
+      shooter.angle = 0;
+      shooter.weapons.push({ id: 'rocket', ammo: 2 });
+      shooter.activeWeaponIndex = shooter.weapons.length - 1;
+      setup(world, shooter);
+
+      world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+      for (let i = 0; i < 30; i++) {
+        world.step(1 / 60);
+        if (world.recentExplosions.some((e) => e.explosionClass === 'EXPLODE_NORMAL' && e.attackerId === 'p1')) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // 1. NPC 命中
+    expect(
+      fireRocketAndCheckExplosion((w, s) => {
+        const ped = w.npcManager.spawnPedestrian('civilian', s.x + 5, s.y);
+        ped.downed = true;
+      })
+    ).toBe(true);
+
+    // 2. 他プレイヤー命中
+    expect(
+      fireRocketAndCheckExplosion((w, s) => {
+        const p2 = w.addPlayer('p2', 'Bob', false);
+        p2.x = s.x + 5;
+        p2.y = s.y;
+        p2.invulnTimer = 0;
+      })
+    ).toBe(true);
+
+    // 3. 車両命中
+    expect(
+      fireRocketAndCheckExplosion((w, s) => {
+        w.spawnVehicle('sedan', s.x + 6, s.y, 0);
+      })
+    ).toBe(true);
+
+    // 4. 建物壁面命中
+    expect(
+      fireRocketAndCheckExplosion((w, s) => {
+        const edge = findBuildingWestEdge(w);
+        expect(edge).not.toBeNull();
+        s.x = edge!.x - 3.0;
+        s.y = edge!.y;
+      })
+    ).toBe(true);
+  });
 });

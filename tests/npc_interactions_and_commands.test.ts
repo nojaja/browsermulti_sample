@@ -54,7 +54,9 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
 
   it('カーシーフが勢力車を強奪すると同勢力メンバーが即座に交戦を開始する', () => {
     const world = makeWorld();
-    world.addPlayer('p1', 'Alice', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 60;
+    p1.y = 60;
     const gz = world.map.gangZones[0];
 
     const gangCar = world.npcManager.spawnNpcVehicle('gang_car', 30, 30, 0);
@@ -76,7 +78,9 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
 
   it('敵対関係にある勢力NPC同士が遭遇するとプレイヤー無関係に銃撃戦へ発展する', () => {
     const world = makeWorld();
-    world.addPlayer('p1', 'Alice', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 60;
+    p1.y = 60;
     const gzA = world.map.gangZones[0];
     const gzB = world.map.gangZones.find((g) => gzA.hostileGangIds.includes(g.id))!;
 
@@ -91,7 +95,9 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
 
   it('§6 エンジン制御コマンド: GOTO_AREA, FOLLOW_CAR, STAY_IN_CAR, AGGRESSION, MAX_SPEED, BRAKE, JAMMED_ACCELERATOR が機能する', () => {
     const world = makeWorld();
-    world.addPlayer('p1', 'Alice', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 45;
+    p1.y = 45;
     const npc = world.npcManager.spawnNpcVehicle('sedan', 20, 20, 0);
     const target = world.spawnVehicle('sports', 50, 20, 0);
 

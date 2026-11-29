@@ -25,6 +25,8 @@ describe('ロードブロックの道路限定・車線数対応配置', () => {
   it('プレイヤーが公園・歩道・斜め向きにいてもロードブロック車両は道路タイル上のみに展開される', () => {
     const world = makeWorld('shibuya');
     const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = world.map.spawnPoints[0].x;
+    p1.y = world.map.spawnPoints[0].y;
     // ビルや歩道に向くような斜め角度・位置に設定
     p1.angle = Math.PI / 4;
     p1.vx = 0;

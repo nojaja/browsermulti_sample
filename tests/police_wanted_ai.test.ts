@@ -228,6 +228,8 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   it('Lv.1 は警察に視認されていない間のみ自然解除タイマーが進み、視認中は解除されない', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = world.map.spawnPoints[0].x;
+    p1.y = world.map.spawnPoints[0].y;
     world.addCrimeScore(p1.id, 100);
     expect(p1.wantedLevel).toBe(1);
 
@@ -1011,5 +1013,31 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     }
     expect(p1.hp).toBe(initialHp);
     expect(world.projectiles.some((prj) => prj.ownerId === cop.id)).toBe(false);
+  });
+
+  it('プレイヤーが死亡すると警戒レベル・犯罪スコア・自然解除タイマーが0に初期化され、リスポーン後も0のままであること', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.invulnTimer = 0;
+    world.addCrimeScore(p1.id, 600);
+    p1.wantedCooldownTimer = 8;
+    expect(p1.wantedLevel).toBeGreaterThanOrEqual(2);
+
+    // 爆発等でプレイヤーを死亡させる
+    world.combat.damagePlayer(p1.id, 200, null);
+    expect(p1.alive).toBe(false);
+    expect(p1.wantedLevel).toBe(0);
+    expect(p1.crimeScore).toBe(0);
+    expect(p1.wantedCooldownTimer).toBe(0);
+
+    // 外部要因等で数値が残っていてもリスポーン時に確実に0へ初期化されること
+    p1.wantedLevel = 2;
+    p1.crimeScore = 400;
+    p1.respawnTimer = 0.05;
+    world.step(0.1);
+    expect(p1.alive).toBe(true);
+    expect(p1.wantedLevel).toBe(0);
+    expect(p1.crimeScore).toBe(0);
+    expect(p1.wantedCooldownTimer).toBe(0);
   });
 });

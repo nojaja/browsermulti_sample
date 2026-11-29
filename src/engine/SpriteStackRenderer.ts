@@ -123,6 +123,8 @@ export class SpriteStackRenderer {
   private activeSmokes: Array<{ mesh: THREE.Mesh; ttl: number; maxTtl: number }> = [];
   private enableHeadlights: boolean;
   private stackGeoCache = new Map<string, THREE.BufferGeometry>();
+  private fireZoneVfxAccum = 0.04;
+  private fireZoneSmokeCounter = 0;
 
   /**
    * レンダラー初期化
@@ -299,8 +301,8 @@ export class SpriteStackRenderer {
   /**
    * キャラクターダウン姿勢適用
    *
-   * ダウン・死亡状態に応じて専用ダウンメッシュの表示切替またはフォールバックメッシュの90度倒伏を行う。
-   * スプライトスタック版とフォールバック版の双方で自然な倒伏表現を維持するため。
+   * ダウン・死亡・スタン状態に応じて専用ダウンメッシュの表示切替またはフォールバックメッシュの90度倒伏を行う。
+   * スプライトスタック版とフォールバック版の双方で静止した倒伏表現を維持するため。
    * @param g キャラクターメッシュグループ
    * @param downed ダウン状態かどうか
    */
@@ -353,7 +355,8 @@ export class SpriteStackRenderer {
     const baseKey = mesh.userData.baseKey as string | undefined;
     if (!stackMesh || !baseKey || !this.assets.ready) return;
 
-    const walkIdx = speed > 0.4 ? Math.floor(elapsedSec * 8) % 4 : 0;
+    const walkRate = Math.max(7, speed * 1.8);
+    const walkIdx = speed > 0.4 ? Math.floor(elapsedSec * walkRate) % 4 : 0;
     const weaponKey = WEAPON_PART_FALLBACK[weaponId] ?? 'fist';
     const partKey = `${walkIdx}|${weaponKey}`;
     if (mesh.userData.partKey !== partKey) {
@@ -423,13 +426,15 @@ export class SpriteStackRenderer {
    * @param shadow 接地影メッシュ
    * @param world ワールド状態
    * @param isDownedDead 死亡ダウン状態として表示するか
+   * @param dt 経過時間（秒）
    */
   private syncCharacterActorVisual(
     actor: CharacterActor,
     mesh: THREE.Group,
     shadow: THREE.Mesh | undefined,
     world: WorldState,
-    isDownedDead: boolean
+    isDownedDead: boolean,
+    dt = 0
   ): void {
     this.upgradeCharacterToSpriteStack(mesh);
     const isAliveOnFoot = actor.alive && actor.vehicleId === null;
@@ -440,17 +445,63 @@ export class SpriteStackRenderer {
     if (shadow) shadow.visible = isAliveOnFoot && !isStunnedOrDowned;
     if (!isVisible) return;
 
+    const recoilOffset = this.stepCharacterRecoil(mesh, isDowned, dt);
     const groundZ = world.getGroundElevationAt(actor.x, actor.y);
-    const drawZ = actor.alive ? actor.z : groundZ;
-    mesh.position.set(actor.x, drawZ + RENDER_LAYERS.PED.yOffset, actor.y);
+    const drawZ = isDownedDead ? groundZ : actor.z;
+    mesh.position.set(
+      actor.x - Math.cos(actor.angle) * recoilOffset,
+      drawZ + RENDER_LAYERS.PED.yOffset,
+      actor.y - Math.sin(actor.angle) * recoilOffset
+    );
     mesh.rotation.y = -actor.angle;
-    mesh.scale.setScalar(actor.alive && actor.invisTimer > 0 ? 0.85 : 1.0);
+    mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
     this.applyCharacterDownedPose(mesh, isDowned);
 
     const activeWeaponId = actor.getActiveWeaponSlot().id;
     const speed = isDowned ? 0 : Math.hypot(actor.vx, actor.vy);
     this.updateCharacterTexture(mesh, speed, activeWeaponId, world.elapsedSec);
+    this.applyCharacterWalkMotion(mesh, speed, isDowned, world.elapsedSec);
     this.syncActorShadow(shadow, actor, groundZ, isAliveOnFoot && !isStunnedOrDowned);
+  }
+
+  /**
+   * 発砲リコイルタイマーを減算し、後方引き込みオフセット量を返す。
+   * @param mesh キャラクターメッシュグループ
+   * @param isDowned ダウン中かどうか
+   * @param dt 経過時間（秒）
+   * @returns 後方オフセット量（メートル）
+   */
+  private stepCharacterRecoil(mesh: THREE.Group, isDowned: boolean, dt: number): number {
+    const recoilTimer = typeof mesh.userData.recoilTimer === 'number' ? mesh.userData.recoilTimer : 0;
+    const nextRecoil = recoilTimer > 0 ? Math.max(0, recoilTimer - dt) : 0;
+    mesh.userData.recoilTimer = nextRecoil;
+    return nextRecoil > 0 && !isDowned ? Math.min(0.22, nextRecoil * 0.9) : 0;
+  }
+
+  /**
+   * 歩行速度に応じた軽微な左右ステップ揺れと上下バウンドを適用する。
+   * @param mesh キャラクターメッシュグループ
+   * @param speed 移動速度（m/s）
+   * @param isDowned ダウン中かどうか
+   * @param elapsedSec ワールド経過秒
+   */
+  private applyCharacterWalkMotion(
+    mesh: THREE.Group,
+    speed: number,
+    isDowned: boolean,
+    elapsedSec: number
+  ): void {
+    const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
+    if (!stackMesh || isDowned) return;
+    if (speed > 0.4) {
+      stackMesh.rotation.z = -0.26;
+      stackMesh.rotation.y = Math.sin(elapsedSec * 14) * 0.06;
+      stackMesh.position.y = Math.abs(Math.sin(elapsedSec * 14)) * 0.04;
+    } else {
+      stackMesh.rotation.z = 0;
+      stackMesh.rotation.y = 0;
+      stackMesh.position.y = 0;
+    }
   }
 
   /**
@@ -796,10 +847,13 @@ export class SpriteStackRenderer {
    * @param localPlayerId ローカルプレイヤー ID
    */
   sync(world: WorldState, dt: number, localPlayerId = 'p1'): void {
-    this.syncVehicles(world);
-    this.syncPlayers(world, localPlayerId);
+    if (this.assets.ready) {
+      this.vfxPool.setAtlasTexture(this.assets.getTexture('vfx/combat_vfx_atlas'));
+    }
+    this.syncVehicles(world, dt);
+    this.syncPlayers(world, localPlayerId, dt);
     this.syncPlayerCorpses(world);
-    this.syncPedestrians(world);
+    this.syncPedestrians(world, dt);
     this.syncPickups(world);
     this.syncProjectiles(world);
     this.syncHazards(world);
@@ -816,13 +870,14 @@ export class SpriteStackRenderer {
   /**
    * 車両メッシュ・接地影・損傷表現同期
    * @param world ワールド状態
+   * @param dt 経過時間（秒）
    * @description 全車両の位置・回転・ダメージ状態・ドア開閉・タイヤ痕・接地影を同期する。
    */
-  private syncVehicles(world: WorldState): void {
+  private syncVehicles(world: WorldState, dt: number): void {
     const activeVehicleIds = new Set<string>();
     for (const v of world.vehicles.values()) {
       activeVehicleIds.add(v.id);
-      this.syncSingleVehicle(v, world);
+      this.syncSingleVehicle(v, world, dt);
     }
     for (const [vehId, mesh] of this.vehicleMeshes.entries()) {
       if (activeVehicleIds.has(vehId)) continue;
@@ -841,9 +896,14 @@ export class SpriteStackRenderer {
    * 単一車両ビジュアル同期
    * @param v 車両エンティティ
    * @param world ワールド状態
+   * @param dt 経過時間（秒）
    * @description 1台の車両のメッシュ生成・ダメージ差分・灯火・ドア・影・スキッド更新を行う。
    */
-  private syncSingleVehicle(v: WorldState['vehicles'] extends Map<string, infer V> ? V : never, world: WorldState): void {
+  private syncSingleVehicle(
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    world: WorldState,
+    dt: number
+  ): void {
     let mesh = this.vehicleMeshes.get(v.id);
     let shadow = this.vehicleShadows.get(v.id);
     if (!mesh) {
@@ -861,7 +921,7 @@ export class SpriteStackRenderer {
     mesh.rotation.y = -v.angle;
     mesh.visible = true;
 
-    this.updateVehicleDamageVisuals(mesh, v);
+    this.updateVehicleDamageVisuals(mesh, v, dt);
     this.updateVehicleLightsAndDoor(mesh, v, world.elapsedSec);
 
     if (shadow) {
@@ -880,18 +940,20 @@ export class SpriteStackRenderer {
    * 車両ダメージテクスチャ・フラッシュ・煙/炎演出更新
    * @param mesh 車両グループメッシュ
    * @param v 車両エンティティ
+   * @param dt 経過時間（秒）
    * @description 車両の損傷段階に応じて差分テクスチャを切り替え、被弾発光やエンジン煙を発生させる。
    */
   private updateVehicleDamageVisuals(
     mesh: THREE.Group,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    dt: number
   ): void {
     const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
     if (stackMesh) {
       this.syncVehicleDamageTexture(mesh, stackMesh, v);
       this.syncVehicleDamageEmissive(stackMesh, v);
     }
-    this.emitVehicleDamageVfx(v);
+    this.emitVehicleDamageVfx(mesh, v, dt);
   }
 
   /**
@@ -908,9 +970,9 @@ export class SpriteStackRenderer {
   ): void {
     if (!this.assets.ready) return;
     let desiredState: 'burned' | 'damaged' | 'normal' = 'normal';
-    if (v.exploded || v.isBurning) {
+    if (v.exploded) {
       desiredState = 'burned';
-    } else if (v.isSmoking) {
+    } else if (v.isSmoking || v.isBurning) {
       desiredState = 'damaged';
     }
     if (mesh.userData.damageState === desiredState) return;
@@ -951,20 +1013,66 @@ export class SpriteStackRenderer {
 
   /**
    * 車両エンジン損傷煙・炎パーティクル発生
+   * @param mesh 車両グループメッシュ
    * @param v 車両エンティティ
-   * @description ダメージ段階 2〜4 の未爆発車両のボンネット位置から煙または炎を発生させる。
+   * @param dt 経過時間（秒）
+   * @description ダメージ段階 2〜4 の未爆発車両のボンネット位置から煙または多層炎上VFX・動的ライトを発生させる。
    */
   private emitVehicleDamageVfx(
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    dt: number
   ): void {
     const stage = getVehicleDamageStage(v);
-    if (v.exploded || stage < 2 || stage > 4 || Math.random() >= 0.35) return;
+    if (v.exploded || (stage < 2 && !v.onFire)) return;
+
     const hoodX = v.x + Math.cos(v.angle) * 1.1;
     const hoodY = v.y + Math.sin(v.angle) * 1.1;
-    if (stage === 4 || v.onFire) {
-      this.vfxPool.spawnFirePuff(hoodX, hoodY);
+    const isBurning = stage === 4 || v.onFire;
+    const interval = isBurning ? 0.035 : 0.08;
+    const prevAccum = typeof mesh.userData.vfxEmitAccum === 'number' ? mesh.userData.vfxEmitAccum : interval;
+    const accum = prevAccum + dt;
+    if (accum < interval) {
+      mesh.userData.vfxEmitAccum = accum;
+      return;
+    }
+    mesh.userData.vfxEmitAccum = accum % interval;
+
+    if (isBurning) {
+      this.emitVehicleBurnEffect(mesh, hoodX, hoodY, v.vx, v.vy, dt);
+      return;
+    }
+    this.vfxPool.spawnSmoke(hoodX, hoodY, stage === 3);
+  }
+
+  /**
+   * 車両炎上時の多層炎・随伴黒煙・動的オレンジライト発生
+   * @param mesh 車両グループメッシュ
+   * @param hoodX ボンネット X 座標
+   * @param hoodY ボンネット Y 座標
+   * @param vx 車両 X 速度
+   * @param vy 車両 Y 速度
+   * @param dt 経過時間（秒）
+   */
+  private emitVehicleBurnEffect(
+    mesh: THREE.Group,
+    hoodX: number,
+    hoodY: number,
+    vx: number,
+    vy: number,
+    dt: number
+  ): void {
+    const smokeCounter = typeof mesh.userData.vfxSmokeCount === 'number' ? mesh.userData.vfxSmokeCount : 0;
+    mesh.userData.vfxSmokeCount = smokeCounter + 1;
+    this.vfxPool.spawnVehicleFire(hoodX, hoodY, vx, vy, smokeCounter % 3 === 0);
+
+    const prevLight = typeof mesh.userData.fireLightAccum === 'number' ? mesh.userData.fireLightAccum : 0.08;
+    const lightAccum = prevLight + dt;
+    if (lightAccum >= 0.08) {
+      mesh.userData.fireLightAccum = lightAccum % 0.08;
+      this.lightPool.spawnLight({ x: hoodX, y: hoodY, z: 0.9, kind: 'fire', ttl: 0.14 });
     } else {
-      this.vfxPool.spawnSmoke(hoodX, hoodY, stage === 3);
+      mesh.userData.fireLightAccum = lightAccum;
     }
   }
 
@@ -1012,12 +1120,7 @@ export class SpriteStackRenderer {
 
     const dmgMesh = mesh.userData.damageMarker as THREE.Mesh | undefined;
     if (!dmgMesh) return;
-    dmgMesh.visible = v.isSmoking || v.isBurning;
-    if (dmgMesh.visible) {
-      (dmgMesh.material as THREE.MeshBasicMaterial).color.setHex(
-        v.isBurning ? 0xf97316 : 0x64748b
-      );
-    }
+    dmgMesh.visible = false;
   }
 
   /**
@@ -1072,9 +1175,10 @@ export class SpriteStackRenderer {
    * プレイヤー・接地影・X-Ray メッシュ同期
    * @param world ワールド状態
    * @param localPlayerId ローカルプレイヤーID
+   * @param dt 経過時間（秒）
    * @description 全プレイヤーのビジュアルとローカルプレイヤー用 X-Ray シルエットを同期する。
    */
-  private syncPlayers(world: WorldState, localPlayerId: string): void {
+  private syncPlayers(world: WorldState, localPlayerId: string, dt = 0): void {
     for (const p of world.players.values()) {
       let mesh = this.playerMeshes.get(p.id);
       let shadow = this.playerShadows.get(p.id);
@@ -1089,7 +1193,7 @@ export class SpriteStackRenderer {
         this.playerShadows.set(p.id, shadow);
         this.group.add(shadow);
       }
-      this.syncCharacterActorVisual(p, mesh, shadow, world, !p.alive && p.respawnTimer > 0);
+      this.syncCharacterActorVisual(p, mesh, shadow, world, !p.alive && p.respawnTimer > 0, dt);
 
       if (p.id === localPlayerId) {
         this.xrayMesh.visible = p.alive;
@@ -1137,9 +1241,10 @@ export class SpriteStackRenderer {
   /**
    * NPC 歩行者メッシュ同期
    * @param world ワールド状態
+   * @param dt 経過時間（秒）
    * @description 全NPC歩行者の表示・アニメーション・接地影・破棄を同期する。
    */
-  private syncPedestrians(world: WorldState): void {
+  private syncPedestrians(world: WorldState, dt = 0): void {
     const activePedIds = new Set<string>();
     for (const ped of world.npcManager.pedestrians) {
       activePedIds.add(ped.id);
@@ -1161,7 +1266,8 @@ export class SpriteStackRenderer {
         mesh,
         shadow,
         world,
-        ped.state === 'dead' && ped.timer > 0
+        ped.state === 'dead' && ped.timer > 0,
+        dt
       );
     }
     for (const [pedId, mesh] of this.pedestrianMeshes.entries()) {
@@ -1231,13 +1337,32 @@ export class SpriteStackRenderer {
       this.projectileGroup.remove(this.projectileGroup.children[0]);
     }
     for (const prj of world.projectiles) {
+      const prjGroundZ = world.getGroundElevationAt(prj.x, prj.y);
+      const prjZ = prjGroundZ + (prj.z ?? 0.9);
+      if (prj.weaponId === 'rocket') {
+        const rocketGroup = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.65, 0.2, 0.2),
+          new THREE.MeshBasicMaterial({ color: 0x15803d })
+        );
+        const nose = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 0.22, 0.22),
+          new THREE.MeshBasicMaterial({ color: 0xf97316 })
+        );
+        nose.position.x = 0.35;
+        rocketGroup.add(body, nose);
+        rocketGroup.position.set(prj.x, prjZ, prj.y);
+        rocketGroup.rotation.y = -Math.atan2(prj.vy, prj.vx);
+        this.projectileGroup.add(rocketGroup);
+        this.vfxPool.spawnRocketTrail(prj.x, prj.y, prj.z ?? 0.9, prj.vx, prj.vy);
+        continue;
+      }
       const { color, radius } = this.resolveProjectileStyle(prj.weaponId, prj.explosionRadius);
       const m = new THREE.Mesh(
         new THREE.SphereGeometry(radius, 6, 6),
         new THREE.MeshBasicMaterial({ color })
       );
-      const prjGroundZ = world.getGroundElevationAt(prj.x, prj.y);
-      m.position.set(prj.x, prjGroundZ + (prj.z ?? 0.9), prj.y);
+      m.position.set(prj.x, prjZ, prj.y);
       this.projectileGroup.add(m);
     }
   }
@@ -1315,6 +1440,40 @@ export class SpriteStackRenderer {
   }
 
   /**
+   * 武器IDに応じた発砲VFX・リコイルパラメータを解決する。
+   * @param weaponId 武器ID
+   * @param isSilenced 消音武器フラグ
+   * @returns マズルフラッシュ倍率・リコイル時間・ライト寿命・ライト強度
+   */
+  private resolveShotVfxConfig(
+    weaponId: string,
+    isSilenced: boolean
+  ): { flashScale: number; recoilSec: number; lightTtl: number; lightIntensity: number } {
+    if (weaponId === 'rocket') {
+      return {
+        flashScale: 1.45,
+        recoilSec: 0.24,
+        lightTtl: 0.12,
+        lightIntensity: isSilenced ? 0.25 : 1.4,
+      };
+    }
+    if (weaponId === 'shotgun') {
+      return {
+        flashScale: 1.25,
+        recoilSec: 0.18,
+        lightTtl: 0.08,
+        lightIntensity: isSilenced ? 0.25 : 0.9,
+      };
+    }
+    return {
+      flashScale: 1.0,
+      recoilSec: 0.09,
+      lightTtl: 0.08,
+      lightIntensity: isSilenced ? 0.25 : 0.9,
+    };
+  }
+
+  /**
    * 銃撃マズルフラッシュ・発光同期
    * @param world ワールド状態
    * @description 素手以外の発砲イベントに対してマズルフラッシュと瞬間ライトを生成する。
@@ -1324,14 +1483,23 @@ export class SpriteStackRenderer {
       if (shot.weaponId === 'fist') continue;
       const shooter = world.players.get(shot.playerId);
       const angle = shot.angle ?? shooter?.angle ?? 0;
-      this.vfxPool.spawnMuzzleFlash(shot.x, shot.y, angle, Boolean(shot.isSilenced));
+      const silenced = Boolean(shot.isSilenced);
+      const cfg = this.resolveShotVfxConfig(shot.weaponId, silenced);
+      this.vfxPool.spawnMuzzleFlash(shot.x, shot.y, angle, silenced, cfg.flashScale);
+      if (shot.weaponId === 'rocket') {
+        this.vfxPool.spawnRocketBackblast(shot.x, shot.y, angle);
+      }
+      const actorMesh = this.playerMeshes.get(shot.playerId) ?? this.pedestrianMeshes.get(shot.playerId);
+      if (actorMesh) {
+        actorMesh.userData.recoilTimer = cfg.recoilSec;
+      }
       this.lightPool.spawnLight({
         x: shot.x,
         y: shot.y,
         z: 0.6,
         kind: 'muzzle',
-        ttl: 0.08,
-        intensity: shot.isSilenced ? 0.25 : 0.9,
+        ttl: cfg.lightTtl,
+        intensity: cfg.lightIntensity,
       });
     }
   }
@@ -1352,14 +1520,32 @@ export class SpriteStackRenderer {
     for (const jet of world.recentWaterJets) {
       this.vfxPool.spawnWaterSplash(jet.x, jet.y, jet.angle);
     }
-    for (const fz of world.fireZones) {
-      if (Math.random() < 0.45) {
-        this.vfxPool.spawnFirePuff(fz.x, fz.y);
-      }
-    }
+    this.syncFireZoneVfx(world.fireZones, dt);
     this.lightningRenderer.sync(world.activeLightningArcs, dt);
     for (const sp of world.recentSparks) {
       this.vfxPool.spawnSpark(sp.x, sp.y, sp.vx, sp.vy, sp.paintHex);
+    }
+  }
+
+  /**
+   * 火炎瓶・路面延焼ゾーン (FireZone) の多層炎上VFX・動的ライト同期
+   * @param fireZones アクティブな延焼ゾーン一覧
+   * @param dt 経過時間（秒）
+   */
+  private syncFireZoneVfx(fireZones: WorldState['fireZones'], dt: number): void {
+    if (fireZones.length === 0) return;
+    const interval = 0.04;
+    this.fireZoneVfxAccum += dt;
+    if (this.fireZoneVfxAccum < interval) return;
+    this.fireZoneVfxAccum %= interval;
+
+    const emitSmoke = this.fireZoneSmokeCounter % 3 === 0;
+    this.fireZoneSmokeCounter++;
+    for (const fz of fireZones) {
+      this.vfxPool.spawnFireZoneFlame(fz.x, fz.y, fz.radius, emitSmoke);
+      if (emitSmoke) {
+        this.lightPool.spawnLight({ x: fz.x, y: fz.y, z: 0.7, kind: 'fire', ttl: 0.16 });
+      }
     }
   }
 
