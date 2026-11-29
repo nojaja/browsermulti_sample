@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { InputManager, InputAction } from '../src/input/InputManager';
+import { InputManager, InputAction, isTextInputElement } from '../src/input/InputManager';
 
 describe('InputManager (player_controls_spec.md 準拠)', () => {
   let input: InputManager;
@@ -106,5 +106,62 @@ describe('InputManager (player_controls_spec.md 準拠)', () => {
     input.handleKeyDown('Digit3');
     expect(input.sampleState().actions & InputAction.WEAPON_3).toBeTruthy();
     input.handleKeyUp('Digit3');
+  });
+
+  it('デフォルトダッシュ: Shift未押下時は InputAction.SPRINT が有効で、Shift押下時のみ通常歩行(SPRINT無効)になる', () => {
+    // 何も押していない状態（デフォルト）はダッシュ有効
+    const defaultState = input.sampleState();
+    expect(defaultState.actions & InputAction.SPRINT).toBeTruthy();
+
+    // ShiftLeft 押下中は通常歩行（SPRINT 無効）
+    input.handleKeyDown('ShiftLeft');
+    const walkLeftState = input.sampleState();
+    expect(walkLeftState.actions & InputAction.SPRINT).toBe(0);
+    input.handleKeyUp('ShiftLeft');
+
+    // 離すと再びダッシュ有効
+    expect(input.sampleState().actions & InputAction.SPRINT).toBeTruthy();
+
+    // ShiftRight 押下中も通常歩行（SPRINT 無効）
+    input.handleKeyDown('ShiftRight');
+    expect(input.sampleState().actions & InputAction.SPRINT).toBe(0);
+    input.handleKeyUp('ShiftRight');
+
+    // wasd_direct プリセットでも同様
+    input.setPreset('wasd_direct');
+    expect(input.sampleState().actions & InputAction.SPRINT).toBeTruthy();
+    input.handleKeyDown('ShiftLeft');
+    expect(input.sampleState().actions & InputAction.SPRINT).toBe(0);
+  });
+
+  it('isTextInputElement: INPUT/TEXTAREA/SELECT/contentEditable を判定し、通常要素は false を返す', () => {
+    expect(isTextInputElement(null)).toBe(false);
+    expect(isTextInputElement({ tagName: 'DIV', isContentEditable: false } as unknown as EventTarget)).toBe(false);
+    expect(isTextInputElement({ tagName: 'INPUT', isContentEditable: false } as unknown as EventTarget)).toBe(true);
+    expect(isTextInputElement({ tagName: 'TEXTAREA', isContentEditable: false } as unknown as EventTarget)).toBe(true);
+    expect(isTextInputElement({ tagName: 'SELECT', isContentEditable: false } as unknown as EventTarget)).toBe(true);
+    expect(isTextInputElement({ tagName: 'DIV', isContentEditable: true } as unknown as EventTarget)).toBe(true);
+  });
+
+  it('キー操作ガイドに記載の全キー(WASD, J, F, E等)がデフォルトプリセット(type1)で動作する', () => {
+    expect(input.getPreset()).toBe('type1');
+
+    // WASD 移動
+    input.handleKeyDown('KeyW');
+    input.handleKeyDown('KeyD');
+    const moveState = input.sampleState();
+    expect(moveState.moveY).toBeCloseTo(-1, 2);
+    expect(moveState.moveX).toBeCloseTo(1, 2);
+    input.handleKeyUp('KeyW');
+    input.handleKeyUp('KeyD');
+
+    // J (攻撃), F (乗降), E (特殊)
+    input.handleKeyDown('KeyJ');
+    input.handleKeyDown('KeyF');
+    input.handleKeyDown('KeyE');
+    const actionState = input.sampleState();
+    expect(actionState.actions & InputAction.FIRE).toBeTruthy();
+    expect(actionState.actions & InputAction.ENTER_EXIT).toBeTruthy();
+    expect(actionState.actions & InputAction.SPECIAL).toBeTruthy();
   });
 });

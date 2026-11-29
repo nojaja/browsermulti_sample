@@ -156,11 +156,13 @@ export class CombatSystem {
    * @param damage 歩行者へ与えるダメージ
    */
   private fireFistMelee(p: PlayerEntity, range: number, damage: number): void {
+    p.punchTimer = 0.24;
     this.world.recentShots.push({
       playerId: p.id,
       weaponId: 'fist',
       x: p.x,
       y: p.y,
+      angle: p.angle,
       isSilenced: true,
     });
     this.punchOtherPlayers(p, range);

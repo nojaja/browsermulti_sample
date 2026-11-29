@@ -17,6 +17,21 @@ export enum InputAction {
 
 export type ControlPreset = 'type1' | 'type2' | 'wasd_direct';
 
+/**
+ * テキスト入力要素判定
+ * キーボードイベントのターゲットがテキスト入力欄（INPUT/TEXTAREA/SELECT/contentEditable）かを判定する。
+ * 入力欄フォーカス中に矢印キー等のゲーム操作ショートカットが誤爆・preventDefault されるのを防ぐために使用。
+ * @param target イベントターゲット要素
+ * @returns テキスト入力対象要素であれば true
+ */
+export function isTextInputElement(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el = target as { tagName?: unknown; isContentEditable?: unknown };
+  if (el.isContentEditable === true) return true;
+  const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
 export interface PlayerInputState {
   seq: number;
   moveX: number;
@@ -44,16 +59,16 @@ interface KeyBindingMap {
 
 const PRESETS: Record<ControlPreset, KeyBindingMap> = {
   type1: {
-    up: ['ArrowUp'],
-    down: ['ArrowDown'],
-    left: ['ArrowLeft'],
-    right: ['ArrowRight'],
-    fire: ['ControlLeft', 'ControlRight'],
-    enterExit: ['Enter'],
+    up: ['ArrowUp', 'KeyW'],
+    down: ['ArrowDown', 'KeyS'],
+    left: ['ArrowLeft', 'KeyA'],
+    right: ['ArrowRight', 'KeyD'],
+    fire: ['ControlLeft', 'ControlRight', 'KeyJ'],
+    enterExit: ['Enter', 'KeyF'],
     jumpHandbrake: ['Space'],
     prevWeapon: ['KeyZ'],
     nextWeapon: ['KeyX'],
-    special: ['Tab'],
+    special: ['Tab', 'KeyE'],
     cameraPan: ['AltLeft', 'AltRight'],
     sprint: ['ShiftLeft', 'ShiftRight'],
     radio: ['KeyR'],
@@ -347,12 +362,15 @@ export class InputManager {
       [map.nextWeapon, InputAction.NEXT_WEAPON],
       [map.special, InputAction.SPECIAL],
       [map.cameraPan, InputAction.CAMERA_PAN],
-      [map.sprint, InputAction.SPRINT],
       [map.radio, InputAction.RADIO],
     ];
     let actions = 0;
     for (const [codes, flag] of bindings) {
       if (this.anyPressed(codes)) actions |= flag;
+    }
+    // デフォルトはダッシュ有効、Shift押下時のみ通常歩行（SPRINT解除）
+    if (!this.anyPressed(map.sprint)) {
+      actions |= InputAction.SPRINT;
     }
     if (this.pressedKeys.has('Digit1')) actions |= InputAction.WEAPON_1;
     if (this.pressedKeys.has('Digit2')) actions |= InputAction.WEAPON_2;

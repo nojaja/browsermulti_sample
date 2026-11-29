@@ -442,6 +442,17 @@ export class NpcPedestrianManager {
     const invD = dist > 1e-4 ? 1 / dist : 1;
     const dirX = dist > 1e-4 ? dx * invD : Math.cos(ped.angle);
     const dirY = dist > 1e-4 ? dy * invD : Math.sin(ped.angle);
+    const attackAngle = Math.atan2(dirY, dirX);
+    ped.angle = attackAngle;
+    ped.punchTimer = 0.24;
+    this.world.recentShots.push({
+      playerId: ped.id,
+      weaponId: 'fist',
+      x: ped.x,
+      y: ped.y,
+      angle: attackAngle,
+      isSilenced: true,
+    });
     const killCause = ped.role === 'cop' ? KillCause.SUICIDE_OR_COP : KillCause.WEAPON;
     if (targetPlayer) {
       this.world.damagePlayer(targetPlayer.id, 15, ped.id, killCause);

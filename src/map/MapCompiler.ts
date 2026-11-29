@@ -1617,6 +1617,49 @@ function tryRegisterPickup(
 }
 
 /**
+ * 街区ブロック周囲のピックアップスポーン登録
+ *
+ * ブロック四隅および各辺中点の歩道・公園タイルへ最大4箇所までアイテム出現ポイントを登録する。
+ * placeFacilitiesAndSpawns の認知的複雑度を抑えるために切り出している。
+ * @param ctx コンパイルコンテキスト
+ * @param b 対象街区情報
+ * @param sx ブロック左外周タイルX
+ * @param sy ブロック上外周タイルY
+ * @param usedPickupTiles 使用済みタイル集合
+ * @param pickupSpawns ピックアップスポーン追加先配列
+ */
+function registerBlockPickups(
+  ctx: CompileContext,
+  b: MapBlockInfo,
+  sx: number,
+  sy: number,
+  usedPickupTiles: Set<number>,
+  pickupSpawns: PickupSpawn[]
+): void {
+  const { width, height } = ctx;
+  const rx = Math.min(width - 2, b.tileRect.x + b.tileRect.w);
+  const by = Math.min(height - 2, b.tileRect.y + b.tileRect.h);
+  const midX = Math.min(width - 2, b.tileRect.x + Math.floor(b.tileRect.w * 0.5));
+  const midY = Math.min(height - 2, b.tileRect.y + Math.floor(b.tileRect.h * 0.5));
+  const candidates: Array<[number, number]> = [
+    [rx, by],
+    [rx, sy],
+    [sx, by],
+    [midX, sy],
+    [midX, by],
+    [sx, midY],
+    [rx, midY],
+  ];
+  let registered = 0;
+  for (const [cx, cy] of candidates) {
+    if (tryRegisterPickup(ctx, cx, cy, usedPickupTiles, pickupSpawns)) {
+      registered += 1;
+      if (registered >= 4) break;
+    }
+  }
+}
+
+/**
  * 施設・スポーン・車両・ピックアップ配置
  * @param ctx コンパイルコンテキスト
  * @param blocks 街区情報配列
@@ -1691,12 +1734,7 @@ function placeFacilitiesAndSpawns(
       spawnPoints.push({ x: (sx + 0.5) * tileSize, y: (sy + 0.5) * tileSize });
       usedPickupTiles.add(idx(sx, sy));
     }
-    const rx = Math.min(width - 2, b.tileRect.x + b.tileRect.w);
-    const by = Math.min(height - 2, b.tileRect.y + b.tileRect.h);
-    tryRegisterPickup(ctx, rx, by, usedPickupTiles, pickupSpawns);
-    if (!tryRegisterPickup(ctx, rx, sy, usedPickupTiles, pickupSpawns)) {
-      tryRegisterPickup(ctx, sx, by, usedPickupTiles, pickupSpawns);
-    }
+    registerBlockPickups(ctx, b, sx, sy, usedPickupTiles, pickupSpawns);
   }
 
   const vehicleSpawns = collectVehicleSpawns(ctx, rng);

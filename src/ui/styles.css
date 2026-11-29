@@ -601,3 +601,87 @@ body,
   display: inline-block;
   animation: hudWantedBounce 0.35s ease-in-out infinite;
 }
+
+/* キー操作説明パネル */
+.controls-help-box {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.controls-help-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #38bdf8;
+  margin-bottom: 6px;
+}
+
+.controls-help-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  font-size: 0.76rem;
+  color: #cbd5e1;
+}
+
+.controls-help-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.controls-help-key {
+  color: #facc15;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.result-auto-countdown {
+  text-align: center;
+  font-size: 0.8rem;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+/* スマホ横画面強制オーバーレイ */
+.orientation-lock-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(2, 6, 23, 0.96);
+  color: #f8fafc;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 12px;
+}
+
+.orientation-lock-overlay.is-portrait-locked {
+  display: flex;
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  .orientation-lock-overlay {
+    display: flex;
+  }
+}
+
+.orientation-lock-icon {
+  font-size: 3rem;
+}
+
+.orientation-lock-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.orientation-lock-desc {
+  font-size: 0.88rem;
+  color: #94a3b8;
+  max-width: 280px;
+}

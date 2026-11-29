@@ -353,6 +353,7 @@ export function getVehicleDamageStage(v: VehicleEntity): VehicleDamageStage {
  */
 export class VehiclePhysicsSystem {
   private vehicleDamageCooldowns = new Map<string, number>();
+  private readonly playerSteerSmooth = new Map<string, number>();
 
   /**
    * 車両物理システムの初期化。
@@ -477,19 +478,28 @@ export class VehiclePhysicsSystem {
 
   /**
    * 乗車可能な最寄り車両検索。
-   * プレイヤー位置から3.5m以内で爆発していない非列車車両のうち最も近いものを返す。
-   * tryEnterNearestVehicle の探索ループを分離して複雑度を抑えるため切り出している。
+   * 車体OBB外周から2.2m以内で爆発していない非列車車両のうち最も近いものを返す。
+   * 車体の正面・後面・側面いずれから接近しても乗車できるようにするためOBB表面距離で判定している。
    * @param p 対象プレイヤー
    * @returns 乗車対象の車両（見つからない場合は null）
    */
   private findNearestEnterableVehicle(p: PlayerEntity): VehicleEntity | null {
     let best: VehicleEntity | null = null;
-    let bestDist = 3.5;
+    let bestDist = 2.2;
     for (const v of this.world.vehicles.values()) {
       if (v.exploded || v.category === 'train') continue;
-      const d = Math.hypot(v.x - p.x, v.y - p.y);
-      if (d < bestDist) {
-        bestDist = d;
+      const spec = VEHICLES[v.category];
+      const dxWorld = p.x - v.x;
+      const dyWorld = p.y - v.y;
+      const cos = Math.cos(-v.angle);
+      const sin = Math.sin(-v.angle);
+      const localX = dxWorld * cos - dyWorld * sin;
+      const localY = dxWorld * sin + dyWorld * cos;
+      const dx = Math.max(0, Math.abs(localX) - spec.lengthMeters * 0.5);
+      const dy = Math.max(0, Math.abs(localY) - spec.widthMeters * 0.5);
+      const surfaceDist = Math.hypot(dx, dy);
+      if (surfaceDist < bestDist) {
+        bestDist = surfaceDist;
         best = v;
       }
     }
@@ -724,7 +734,8 @@ export class VehiclePhysicsSystem {
     }
 
     const throttle = -input.moveY;
-    const steer = specialHeld && isWaterCannon ? 0 : input.moveX;
+    const rawSteer = specialHeld && isWaterCannon ? 0 : input.moveX;
+    const steer = this.smoothPlayerSteer(v.id, rawSteer, dt);
     const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
 
     const fwdX = Math.cos(v.angle);
@@ -748,6 +759,31 @@ export class VehiclePhysicsSystem {
       v.vx = (v.vx / clampedSpd) * maxSpd;
       v.vy = (v.vy / clampedSpd) * maxSpd;
     }
+  }
+
+  /**
+   * プレイヤー車両ステアリング立ち上がり平滑化。
+   * 押し始めのステア量を 0.45 倍から滑らかに立ち上げることで、チョン押し時の最小ステア角を倍精度化する。
+   * @param vehicleId 車両ID
+   * @param rawSteer 目標ステアリング入力（-1..1）
+   * @param dt 経過時間（秒）
+   * @returns 平滑化後の実効ステアリング値
+   */
+  private smoothPlayerSteer(vehicleId: string, rawSteer: number, dt: number): number {
+    if (Math.abs(rawSteer) < 0.05) {
+      this.playerSteerSmooth.delete(vehicleId);
+      return 0;
+    }
+    const prev = this.playerSteerSmooth.get(vehicleId) ?? 0;
+    let next: number;
+    if (prev === 0 || prev * rawSteer < 0) {
+      next = rawSteer * 0.45;
+    } else {
+      const diff = rawSteer - prev;
+      next = prev + Math.sign(diff) * Math.min(Math.abs(diff), 4.5 * dt);
+    }
+    this.playerSteerSmooth.set(vehicleId, next);
+    return next;
   }
 
   /**
@@ -1052,7 +1088,7 @@ export class VehiclePhysicsSystem {
     const curSpeed = Math.hypot(v.vx, v.vy);
     const wheelSpin = !v.exploded && v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
     const isSkidCondition =
-      Math.abs(latVel) > spec.skidThreshold * 4.5 ||
+      Math.abs(latVel) > spec.skidThreshold * 2.2 ||
       (v.handbraking && curSpeed > 4.0) ||
       (v.braking && curSpeed > 6.0) ||
       wheelSpin;

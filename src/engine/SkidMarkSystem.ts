@@ -570,9 +570,12 @@ export class SkidMarkSystem {
       coatIntensity
     );
 
+    const wheelGroundZ = world.getGroundElevationAt(wp.x, wp.y);
+    const decalY = wheelGroundZ + RENDER_LAYERS.DECAL.yOffset;
+
     if (slipIntensity <= 0.02) {
       w.isEmitting = false;
-      w.lastPos = { x: wp.x, y: RENDER_LAYERS.DECAL.yOffset, z: wp.y };
+      w.lastPos = { x: wp.x, y: decalY, z: wp.y };
       return;
     }
 
@@ -583,7 +586,7 @@ export class SkidMarkSystem {
       w.isEmitting = false;
     }
 
-    const currPos: Vec3 = { x: wp.x, y: RENDER_LAYERS.DECAL.yOffset, z: wp.y };
+    const currPos: Vec3 = { x: wp.x, y: decalY, z: wp.y };
     if (!w.isEmitting) {
       this.beginWheelRibbon(w, currPos, rightX, rightY, atlas.halfWidth);
       return;

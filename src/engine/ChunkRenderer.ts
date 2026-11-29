@@ -94,6 +94,9 @@ export class ChunkRenderer {
     uResolution: { value: new THREE.Vector2(1280, 720) },
     uOccludedFactor: { value: 0.0 },
   };
+  private readonly terrainAssets: TerrainAssets;
+  private bldgMat: THREE.MeshLambertMaterial | null = null;
+  private lampBulbMat: THREE.MeshBasicMaterial | null = null;
 
   /**
    * チャンクレンダラー初期化
@@ -105,10 +108,11 @@ export class ChunkRenderer {
    * @param terrainAssets 地形テクスチャアセット（省略時は共有インスタンスを使用）
    */
   constructor(map: CityMapData, timeOfDay: TimeOfDay = 'noon', terrainAssets?: TerrainAssets) {
+    this.terrainAssets = terrainAssets ?? getDefaultTerrainAssets();
     const ctx: ChunkBuildContext = {
       map,
       ts: map.tileSize,
-      assets: terrainAssets ?? getDefaultTerrainAssets(),
+      assets: this.terrainAssets,
       palette: getTimeOfDayPalette(timeOfDay),
       lidLevels: computeBuildingLidShading(map, { x: 1, y: 1 }),
       dummy: new THREE.Object3D(),
@@ -577,6 +581,7 @@ export class ChunkRenderer {
     const boxGeo = new THREE.BoxGeometry(ts * 0.96, 1, ts * 0.96);
     const bldgMat = new THREE.MeshLambertMaterial({ map: bldgTex });
     this.attachSeeThroughShader(bldgMat);
+    this.bldgMat = bldgMat;
 
     const bldgMesh = new THREE.InstancedMesh(boxGeo, bldgMat, buildingIndices.length);
     bldgMesh.renderOrder = RENDER_LAYERS.TERRAIN.renderOrder;
@@ -1202,9 +1207,11 @@ export class ChunkRenderer {
       new THREE.MeshLambertMaterial({ color: 0x64748b }),
       lamps.length
     );
+    const bulbMat = new THREE.MeshBasicMaterial({ color: timeOfDay === 'noon' ? 0xcbd5e1 : 0xfef08a });
+    this.lampBulbMat = bulbMat;
     const bulbMesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.45, 0.2, 0.45),
-      new THREE.MeshBasicMaterial({ color: timeOfDay === 'noon' ? 0xcbd5e1 : 0xfef08a }),
+      bulbMat,
       lamps.length
     );
     lamps.forEach((p, k) => {
@@ -1220,6 +1227,25 @@ export class ChunkRenderer {
       bulbMesh.setMatrixAt(k, dummy.matrix);
     });
     this.group.add(poleMesh, bulbMesh);
+  }
+
+  /**
+   * 時間帯ライティングの即時切替
+   * @param timeOfDay 新しい時間帯モード（noon / dusk / night）
+   */
+  setTimeOfDay(timeOfDay: TimeOfDay): void {
+    if (this.bldgMat) {
+      const nextTex = this.terrainAssets.getTexture(
+        timeOfDay === 'noon' ? 'building_window_noon' : 'building_window_night'
+      );
+      if (nextTex) {
+        this.bldgMat.map = nextTex;
+        this.bldgMat.needsUpdate = true;
+      }
+    }
+    if (this.lampBulbMat) {
+      this.lampBulbMat.color.setHex(timeOfDay === 'noon' ? 0xcbd5e1 : 0xfef08a);
+    }
   }
 
   /**
