@@ -779,4 +779,35 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     const steadyDelta = Math.abs(car.angle - prevAngle);
     expect(steadyDelta).toBeGreaterThan(firstFrameDelta * 1.8);
   });
+
+  it('徒歩時の後進/前進トグル(180度回転): 即時に後ろを向かず数フレームかけて滑らかに180度回転する', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.angle = 0;
+
+    // 目標角を 180度反対 (Math.PI) にして1フレーム進める -> 即座に PI にならず途中角度になる
+    world.applyInput('p1', {
+      seq: 1,
+      moveX: 0,
+      moveY: 0,
+      aimAngle: Math.PI,
+      actions: InputAction.TOUCH_REVERSE,
+    });
+    world.step(1 / 60);
+    expect(Math.abs(p1.angle)).toBeGreaterThan(0.05);
+    expect(Math.abs(p1.angle)).toBeLessThan(Math.PI - 0.5);
+
+    // 20フレーム (約0.33秒) 継続すると 180度回転が完了する
+    for (let i = 2; i <= 20; i++) {
+      world.applyInput('p1', {
+        seq: i,
+        moveX: 0,
+        moveY: 0,
+        aimAngle: Math.PI,
+        actions: InputAction.TOUCH_REVERSE,
+      });
+      world.step(1 / 60);
+    }
+    expect(Math.abs(Math.abs(p1.angle) - Math.PI)).toBeLessThan(0.05);
+  });
 });

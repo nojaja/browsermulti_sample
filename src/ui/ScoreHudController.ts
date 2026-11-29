@@ -98,6 +98,77 @@ export interface ActiveWeaponHud {
   isVehicleWeapon: boolean;
 }
 
+export interface HotbarSlotItem {
+  slotIndex: number;
+  weaponKey: string;
+  icon: string;
+  label: string;
+  ammoText: string;
+  selected: boolean;
+  isVehicleWeapon: boolean;
+}
+
+const WEAPON_ICON_MAP: Record<string, string> = {
+  fist: '✊',
+  pistol: '🔫',
+  dual_pistol: '🔫',
+  smg: '🔫',
+  silenced_smg: '🔇',
+  shotgun: '💥',
+  rocket: '🚀',
+  flamethrower: '🔥',
+  electro: '⚡',
+  grenade: '💣',
+  molotov: '🍾',
+  machine_gun: '⚙️',
+  oil_slick: '🛢️',
+  mine: '💣',
+  car_bomb: '⏱️',
+};
+
+/**
+ * 処理名: ホットバー武器インベントリ解決
+ * 処理概要: プレイヤーの所有武器スロット一覧と乗車中車両の搭載兵器から中央下ホットバー表示用配列を構築する。
+ * 実装理由: 所有武器・残弾・選択状態をアイコン付きで一覧表示し、タップ選択に備えるため。
+ * @param weapons 所有武器スロット配列
+ * @param activeWeaponIndex 現在選択中の武器スロット番号
+ * @param vehicle 乗車中の車両情報（徒歩時は null）
+ * @returns ホットバー表示用スロット配列
+ */
+export function resolveHotbarHud(
+  weapons: ReadonlyArray<{ id: WeaponId; ammo: number }>,
+  activeWeaponIndex: number,
+  vehicle: { vehicleWeapon: string | null; vehicleWeaponAmmo: number } | null
+): HotbarSlotItem[] {
+  const hasVehicleWeapon = Boolean(vehicle && vehicle.vehicleWeapon);
+  const items: HotbarSlotItem[] = weapons.map((slot, idx) => {
+    const spec = WEAPONS[slot.id];
+    return {
+      slotIndex: idx,
+      weaponKey: slot.id,
+      icon: WEAPON_ICON_MAP[slot.id] ?? '🔫',
+      label: spec.name,
+      ammoText: Number.isFinite(slot.ammo) ? `${Math.max(0, Math.floor(slot.ammo))}` : '∞',
+      selected: !hasVehicleWeapon && idx === activeWeaponIndex,
+      isVehicleWeapon: false,
+    };
+  });
+
+  if (vehicle && vehicle.vehicleWeapon) {
+    const vw = resolveActiveWeaponHud(weapons[activeWeaponIndex] ?? weapons[0], vehicle);
+    items.push({
+      slotIndex: items.length,
+      weaponKey: vw.weaponKey,
+      icon: WEAPON_ICON_MAP[vw.weaponKey] ?? '🔫',
+      label: vw.label,
+      ammoText: vw.ammoText,
+      selected: true,
+      isVehicleWeapon: true,
+    });
+  }
+  return items;
+}
+
 /**
  * 処理名: アクティブ武器HUD解決
  * 処理概要: 乗車中車両の搭載兵器または徒歩時の装備武器からHUD表示用のラベルと残弾文字列を決定する。

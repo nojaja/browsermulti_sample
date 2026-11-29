@@ -718,6 +718,53 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 車両スロットル・ステアリング入力解決。
+   * モバイル左スティックの直接進行方向指定(TOUCH_DIRECT_STEER)と通常の前後/左右操舵を統一的に変換する。
+   * applyVehicleDriveSteering の認知的複雑度を抑え、モバイル操舵ロジックを分離するため切り出している。
+   * @param v 運転中の車両
+   * @param input プレイヤー入力状態
+   * @param forwardSpeed 車両の前進方向速度成分
+   * @param specialHeld 特殊アクションボタン押下中か否か
+   * @param isWaterCannon 放水砲塔装備車両か否か
+   * @returns スロットル(-1..1)と生ステアリング(-1..1)
+   */
+  private resolveVehicleThrottleAndSteer(
+    v: VehicleEntity,
+    input: PlayerInputState,
+    forwardSpeed: number,
+    specialHeld: boolean,
+    isWaterCannon: boolean
+  ): { throttle: number; rawSteer: number } {
+    const isDirectSteer = (input.actions & InputAction.TOUCH_DIRECT_STEER) !== 0;
+    if (!isDirectSteer) {
+      return {
+        throttle: -input.moveY,
+        rawSteer: specialHeld && isWaterCannon ? 0 : input.moveX,
+      };
+    }
+
+    const mag = Math.min(1, Math.hypot(input.moveX, input.moveY));
+    if (mag < 0.05) {
+      return { throttle: 0, rawSteer: 0 };
+    }
+    if (specialHeld && isWaterCannon) {
+      return { throttle: mag, rawSteer: 0 };
+    }
+
+    const targetAngle = Math.atan2(input.moveY, input.moveX);
+    const isReverse = (input.actions & InputAction.TOUCH_REVERSE) !== 0;
+    const refAngle = isReverse ? v.angle + Math.PI : v.angle;
+    const diff = Math.atan2(Math.sin(targetAngle - refAngle), Math.cos(targetAngle - refAngle));
+    const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
+    const rawSteer = Math.max(-1, Math.min(1, diff / (Math.PI * 0.25))) * dirSign;
+    const turnThrottleScale = Math.max(0.55, Math.cos(diff * 0.5));
+    return {
+      throttle: (isReverse ? -1 : 1) * mag * turnThrottleScale,
+      rawSteer,
+    };
+  }
+
+  /**
    * 車両操舵・加減速適用。
    * 入力からアクセル・ブレーキ・ハンドブレーキ・ステアリング・放水砲塔旋回を算出し速度と角度を更新する。
    * driveVehicle の運転物理ロジックを分離して複雑度を抑えるため切り出している。
@@ -733,14 +780,19 @@ export class VehiclePhysicsSystem {
       v.turretAngle += input.moveX * 2.5 * dt;
     }
 
-    const throttle = -input.moveY;
-    const rawSteer = specialHeld && isWaterCannon ? 0 : input.moveX;
-    const steer = this.smoothPlayerSteer(v.id, rawSteer, dt);
-    const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
-
     const fwdX = Math.cos(v.angle);
     const fwdY = Math.sin(v.angle);
     const forwardSpeed = v.vx * fwdX + v.vy * fwdY;
+    const { throttle, rawSteer } = this.resolveVehicleThrottleAndSteer(
+      v,
+      input,
+      forwardSpeed,
+      specialHeld,
+      isWaterCannon
+    );
+    const steer = this.smoothPlayerSteer(v.id, rawSteer, dt);
+    const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
+
     const { maxSpd, gearMult } = this.resolveVehicleGearAndMaxSpeed(v, spec.maxSpeed);
 
     v.throttleActive = throttle > 0.05;

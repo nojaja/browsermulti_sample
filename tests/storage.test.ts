@@ -28,7 +28,6 @@ describe('StorageService (localStorage 永続化)', () => {
       seVolume: 0.8,
       bgmVolume: 0.4,
       quality: 'high',
-      mobileControlMode: 'two_pedal',
       joystickSensitivity: 1.2,
       cameraMode: 'classic',
     });
@@ -37,7 +36,6 @@ describe('StorageService (localStorage 永続化)', () => {
     expect(storage2.loadProfile().name).toBe('ShibuyaKing');
     expect(storage2.loadProfile().lastMapId).toBe('shinjuku');
     expect(storage2.loadSettings().quality).toBe('high');
-    expect(storage2.loadSettings().mobileControlMode).toBe('two_pedal');
     expect(storage2.loadSettings().cameraMode).toBe('classic');
   });
 
