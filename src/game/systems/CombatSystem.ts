@@ -1789,6 +1789,7 @@ export class CombatSystem {
    */
   respawnPlayer(p: PlayerEntity): void {
     const sp = this.world.mapQuery.selectSafeSpawnPoint(p.id);
+    this.clearWantedLevel(p.id);
     p.x = sp.x;
     p.y = sp.y;
     p.z = this.world.getGroundElevationAt(sp.x, sp.y);

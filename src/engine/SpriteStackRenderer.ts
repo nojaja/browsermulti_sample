@@ -301,19 +301,12 @@ export class SpriteStackRenderer {
   /**
    * キャラクターダウン姿勢適用
    *
-   * ダウン・死亡状態に応じて専用ダウンメッシュの表示切替またはフォールバックメッシュの90度倒伏を行う。
-   * スプライトスタック版とフォールバック版の双方で自然な倒伏表現を維持するため。
+   * ダウン・死亡・スタン状態に応じて専用ダウンメッシュの表示切替またはフォールバックメッシュの90度倒伏を行う。
+   * スプライトスタック版とフォールバック版の双方で静止した倒伏表現を維持するため。
    * @param g キャラクターメッシュグループ
    * @param downed ダウン状態かどうか
-   * @param isStunnedLive 生存中のスタン状態（もがき揺れ有効）かどうか
-   * @param elapsedSec ワールド経過秒
    */
-  private applyCharacterDownedPose(
-    g: THREE.Group,
-    downed: boolean,
-    isStunnedLive = false,
-    elapsedSec = 0
-  ): void {
+  private applyCharacterDownedPose(g: THREE.Group, downed: boolean): void {
     g.userData.isDowned = downed;
     const stackMesh = g.userData.stackMesh as THREE.Mesh | undefined;
     const downedStackMesh = g.userData.downedStackMesh as THREE.Mesh | undefined;
@@ -322,13 +315,8 @@ export class SpriteStackRenderer {
       downedStackMesh.visible = downed;
       stackMesh.rotation.z = 0;
       stackMesh.position.y = 0;
-      if (downed && isStunnedLive) {
-        downedStackMesh.rotation.z = Math.sin(elapsedSec * 28) * 0.14;
-        downedStackMesh.position.y = Math.abs(Math.sin(elapsedSec * 22)) * 0.05;
-      } else {
-        downedStackMesh.rotation.z = 0;
-        downedStackMesh.position.y = 0;
-      }
+      downedStackMesh.rotation.z = 0;
+      downedStackMesh.position.y = 0;
       return;
     }
 
@@ -467,7 +455,7 @@ export class SpriteStackRenderer {
     );
     mesh.rotation.y = -actor.angle;
     mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
-    this.applyCharacterDownedPose(mesh, isDowned, isStunnedOrDowned && !isDownedDead, world.elapsedSec);
+    this.applyCharacterDownedPose(mesh, isDowned);
 
     const activeWeaponId = actor.getActiveWeaponSlot().id;
     const speed = isDowned ? 0 : Math.hypot(actor.vx, actor.vy);

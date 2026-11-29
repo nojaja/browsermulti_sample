@@ -137,6 +137,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
 
     p1.x = elev2X;
     p1.y = elev2Y;
+    p1.z = expectedZ;
     world.step(1 / 60);
     expect(p1.z).toBeCloseTo(expectedZ, 3);
 

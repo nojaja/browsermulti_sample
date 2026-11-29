@@ -400,24 +400,24 @@ class ParticlePoolBuffer {
 }
 
 const EXPLOSION_FIREBALL_COUNTS: Record<ExplosionEvent['explosionClass'], number> = {
-  EXPLODE_SMALL: 3,
-  EXPLODE_NORMAL: 6,
-  EXPLODE_LARGE: 8,
-  EXPLODE_NO_RING: 4,
+  EXPLODE_SMALL: 4,
+  EXPLODE_NORMAL: 8,
+  EXPLODE_LARGE: 12,
+  EXPLODE_NO_RING: 6,
 };
 
 const EXPLOSION_SPARK_COUNTS: Record<ExplosionEvent['explosionClass'], number> = {
-  EXPLODE_SMALL: 8,
-  EXPLODE_NORMAL: 16,
-  EXPLODE_LARGE: 24,
-  EXPLODE_NO_RING: 10,
+  EXPLODE_SMALL: 14,
+  EXPLODE_NORMAL: 26,
+  EXPLODE_LARGE: 36,
+  EXPLODE_NO_RING: 16,
 };
 
 const EXPLOSION_DEBRIS_COUNTS: Record<ExplosionEvent['explosionClass'], number> = {
-  EXPLODE_SMALL: 3,
-  EXPLODE_NORMAL: 6,
-  EXPLODE_LARGE: 8,
-  EXPLODE_NO_RING: 4,
+  EXPLODE_SMALL: 5,
+  EXPLODE_NORMAL: 9,
+  EXPLODE_LARGE: 12,
+  EXPLODE_NO_RING: 6,
 };
 
 /**
@@ -474,7 +474,7 @@ export class CombatVfxPool {
     const spec = EXPLOSION_SPECS[evt.explosionClass];
     const rMax = Math.max(evt.radius || 0, spec.radiusMeters * 0.8);
 
-    // ① 中心白閃光 (0〜80ms)
+    // ① 中心白閃光 (0〜120ms, 2倍派手化)
     this.additivePool.allocate({
       kind: 'core_flash',
       x: evt.x,
@@ -484,9 +484,9 @@ export class CombatVfxPool {
       vy: 0,
       vz: 0,
       delay: 0,
-      ttl: 0.09,
-      startScale: 2.2,
-      endScale: Math.max(3.6, rMax * 0.48),
+      ttl: 0.12,
+      startScale: 4.0,
+      endScale: Math.max(6.8, rMax * 0.98),
       rotation: 0,
       spin: 0,
       startAlpha: 1.0,
@@ -496,7 +496,7 @@ export class CombatVfxPool {
       colorHex: 0xfffbeb,
     });
 
-    // ② 衝撃波リング (0〜260ms)
+    // ② 衝撃波リング (0〜320ms, 2倍派手化)
     if (spec.hasRing) {
       this.additivePool.allocate({
         kind: 'blast_ring',
@@ -507,12 +507,12 @@ export class CombatVfxPool {
         vy: 0,
         vz: 0,
         delay: 0,
-        ttl: 0.26,
-        startScale: 0.6,
-        endScale: rMax * 1.45,
+        ttl: 0.32,
+        startScale: 1.2,
+        endScale: rMax * 2.2,
         rotation: 0,
         spin: 0,
-        startAlpha: 0.88,
+        startAlpha: 0.98,
         horizontal: true,
         gravity: 0,
         bounce: 0,
@@ -520,27 +520,27 @@ export class CombatVfxPool {
       });
     }
 
-    // ③ 多層火球スプライト群 (20〜480ms)
+    // ③ 多層火球スプライト群 (20〜580ms)
     this.spawnExplosionFireballs(evt, rMax);
 
-    // ④ 黒煙プルーム (120〜1400ms)
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
+    // ④ 黒煙プルーム (120〜1500ms, 2倍派手化)
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
       this.alphaPool.allocate({
         kind: 'smoke_plume',
-        x: evt.x + Math.cos(a) * 0.9,
-        y: evt.y + Math.sin(a) * 0.9,
-        z: evt.z + 0.4,
-        vx: Math.cos(a) * 1.2 + 0.4,
-        vy: Math.sin(a) * 1.2,
-        vz: 2.0 + (i % 3) * 0.5,
+        x: evt.x + Math.cos(a) * 1.4,
+        y: evt.y + Math.sin(a) * 1.4,
+        z: evt.z + 0.45,
+        vx: Math.cos(a) * 1.8 + 0.4,
+        vy: Math.sin(a) * 1.8,
+        vz: 2.6 + (i % 3) * 0.6,
         delay: 0.12 + (i % 4) * 0.03,
-        ttl: 1.1,
-        startScale: 1.2,
-        endScale: 3.8,
+        ttl: 1.4,
+        startScale: 2.2,
+        endScale: 6.8,
         rotation: a,
         spin: 0.6,
-        startAlpha: 0.72,
+        startAlpha: 0.8,
         horizontal: false,
         gravity: 0,
         bounce: 0,
@@ -548,12 +548,12 @@ export class CombatVfxPool {
       });
     }
 
-    // ⑤ 飛散破片・火花 (0〜900ms)
+    // ⑤ 飛散破片・火花 (0〜950ms)
     this.spawnExplosionSparksAndDebris(evt);
   }
 
   /**
-   * 爆発の多層火球スプライト群を生成する。
+   * 爆発の多層火球スプライト群を生成する（2倍派手化）。
    * @param evt 爆発イベントデータ
    * @param rMax 最大爆風半径
    */
@@ -562,14 +562,14 @@ export class CombatVfxPool {
       kind: 'fireball',
       x: evt.x,
       y: evt.y,
-      z: evt.z + 0.35,
+      z: evt.z + 0.45,
       vx: 0,
       vy: 0,
-      vz: 0.9,
+      vz: 1.1,
       delay: 0.015,
-      ttl: 0.46,
-      startScale: 1.9,
-      endScale: Math.max(3.2, rMax * 0.62),
+      ttl: 0.56,
+      startScale: 3.6,
+      endScale: Math.max(6.4, rMax * 1.15),
       rotation: 0,
       spin: 1.2,
       startAlpha: 1.0,
@@ -581,22 +581,22 @@ export class CombatVfxPool {
     const subFireballCount = EXPLOSION_FIREBALL_COUNTS[evt.explosionClass];
     for (let i = 0; i < subFireballCount; i++) {
       const a = (i / subFireballCount) * Math.PI * 2 + 0.3;
-      const dist = rMax * (i % 2 === 0 ? 0.2 : 0.28);
+      const dist = rMax * (i % 2 === 0 ? 0.24 : 0.36);
       this.additivePool.allocate({
         kind: 'fireball',
         x: evt.x + Math.cos(a) * dist,
         y: evt.y + Math.sin(a) * dist,
-        z: evt.z + 0.25 + (i % 2) * 0.15,
-        vx: Math.cos(a) * 1.8,
-        vy: Math.sin(a) * 1.8,
-        vz: 1.2 + (i % 3) * 0.25,
-        delay: 0.02 + i * 0.015,
-        ttl: 0.4,
-        startScale: 1.25,
-        endScale: Math.max(2.2, rMax * 0.44),
+        z: evt.z + 0.3 + (i % 2) * 0.25,
+        vx: Math.cos(a) * 2.4,
+        vy: Math.sin(a) * 2.4,
+        vz: 1.5 + (i % 3) * 0.35,
+        delay: 0.015 + i * 0.012,
+        ttl: 0.48,
+        startScale: 2.4,
+        endScale: Math.max(4.4, rMax * 0.85),
         rotation: a,
-        spin: i % 2 === 0 ? 1.4 : -1.5,
-        startAlpha: 0.96,
+        spin: i % 2 === 0 ? 1.5 : -1.6,
+        startAlpha: 0.98,
         horizontal: false,
         gravity: 0,
         bounce: 0,
@@ -606,26 +606,26 @@ export class CombatVfxPool {
   }
 
   /**
-   * 爆発の飛散火花と金属破片を生成する。
+   * 爆発の飛散火花と金属破片を生成する（2倍派手化）。
    * @param evt 爆発イベントデータ
    */
   private spawnExplosionSparksAndDebris(evt: ExplosionEvent): void {
     const sparkCount = EXPLOSION_SPARK_COUNTS[evt.explosionClass];
     for (let i = 0; i < sparkCount; i++) {
       const a = (i / sparkCount) * Math.PI * 2;
-      const spd = 6.5 + (i % 4) * 2.5;
+      const spd = 7.5 + (i % 4) * 3.0;
       this.additivePool.allocate({
         kind: 'spark',
         x: evt.x,
         y: evt.y,
-        z: evt.z + 0.3,
+        z: evt.z + 0.35,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
-        vz: 4.5 + (i % 3) * 1.8,
+        vz: 5.5 + (i % 3) * 2.0,
         delay: 0,
-        ttl: 0.68,
-        startScale: 0.32,
-        endScale: 0.08,
+        ttl: 0.78,
+        startScale: 0.58,
+        endScale: 0.16,
         rotation: a,
         spin: 0,
         startAlpha: 1.0,
@@ -638,22 +638,22 @@ export class CombatVfxPool {
     const debrisCount = EXPLOSION_DEBRIS_COUNTS[evt.explosionClass];
     for (let i = 0; i < debrisCount; i++) {
       const a = (i / debrisCount) * Math.PI * 2 + 0.2;
-      const spd = 4.5 + (i % 4) * 1.2;
+      const spd = 5.5 + (i % 4) * 1.4;
       this.alphaPool.allocate({
         kind: 'debris',
         x: evt.x,
         y: evt.y,
-        z: evt.z + 0.35,
+        z: evt.z + 0.4,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
-        vz: 6.5,
+        vz: 7.2,
         delay: 0,
-        ttl: 0.85,
-        startScale: 0.34,
-        endScale: 0.26,
+        ttl: 0.95,
+        startScale: 0.56,
+        endScale: 0.42,
         rotation: a,
-        spin: 6.0,
-        startAlpha: 0.95,
+        spin: 6.5,
+        startAlpha: 0.98,
         horizontal: false,
         gravity: 18,
         bounce: 0.4,

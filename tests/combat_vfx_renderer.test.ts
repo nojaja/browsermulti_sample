@@ -298,6 +298,6 @@ describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライ
     for (let i = 0; i < 64; i++) {
       if (psArr[i * 4 + 3] > maxScale) maxScale = psArr[i * 4 + 3];
     }
-    expect(maxScale).toBeGreaterThanOrEqual(8.0);
+    expect(maxScale).toBeGreaterThanOrEqual(11.0);
   });
 });
