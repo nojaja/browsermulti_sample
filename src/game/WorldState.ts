@@ -76,6 +76,8 @@ export interface PlayerEntity extends CombatantState {
   isCharred?: boolean;
   botTargetId?: string | null;
   botTargetTimer?: number;
+  botVehiclePhase?: 'ram' | 'exit_attack';
+  botVehicleDecisionTimer?: number;
   vehicleRamCooldown?: number;
 }
 
@@ -2357,6 +2359,7 @@ export class WorldState {
       } else if (!prj.isThrowable) {
         for (const p of this.players.values()) {
           if (!p.alive || p.id === prj.ownerId || p.vehicleId !== null) continue;
+          if (this.isActorJumping(p.x, p.y, p.z, p.vz)) continue;
           if (Math.hypot(p.x - prj.x, p.y - prj.y) < 1.0) {
             if (prj.weaponId === 'flamethrower') {
               p.onFire = true;
@@ -2381,6 +2384,8 @@ export class WorldState {
         if (!hit) {
           for (const ped of this.npcManager.pedestrians) {
             if (!ped.alive || ped.downed || ped.id === prj.ownerId) continue;
+            const pedGroundZ = this.getGroundElevationAt(ped.x, ped.y);
+            if (this.isActorJumping(ped.x, ped.y, ped.z ?? pedGroundZ, ped.vz ?? 0)) continue;
             if (Math.hypot(ped.x - prj.x, ped.y - prj.y) < 0.9) {
               if (prj.weaponId === 'flamethrower') {
                 ped.onFire = true;
@@ -3279,6 +3284,14 @@ export class WorldState {
     };
   }
 
+  /**
+   * 対象がジャンプ中（地上高度より浮いている、または上昇速度がある）か判定する。
+   */
+  private isActorJumping(x: number, y: number, z: number, vz: number): boolean {
+    const groundZ = this.getGroundElevationAt(x, y);
+    return z > groundZ + 0.05 || vz > 0;
+  }
+
   private computeBotInput(bot: PlayerEntity, dt = 1 / 60): PlayerInputState {
     // 武器を所有しているか判定（素手以外で残弾がある武器）
     const weaponIdx = bot.weapons.findIndex((w) => w.id !== 'fist' && w.ammo > 0);
@@ -3295,19 +3308,64 @@ export class WorldState {
     }
     others.sort((a, b) => a.dist - b.dist);
 
+    // 車両に乗っている場合はまず他のプレイヤーを轢き殺そうとし、その後武器所持時は降車攻撃か轢き殺し継続かをランダム選定
+    if (bot.vehicleId) {
+      if (others.length === 0) {
+        if (!hasWeapon) {
+          return this.driveBotTowards(bot, bot.x, bot.y, true);
+        }
+        return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
+      }
+
+      bot.botTargetTimer = Math.max(0, (bot.botTargetTimer ?? 0) - dt);
+      const currentTarget = bot.botTargetId ? this.players.get(bot.botTargetId) : undefined;
+      if (!currentTarget || !currentTarget.alive || bot.botTargetTimer <= 0) {
+        const candidates = others.slice(0, Math.min(2, others.length));
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)].player;
+        bot.botTargetId = chosen.id;
+        bot.botTargetTimer = 4.0;
+      }
+
+      const target = this.players.get(bot.botTargetId!)!;
+      const dist = Math.hypot(target.x - bot.x, target.y - bot.y);
+
+      if (!bot.botVehiclePhase) {
+        bot.botVehiclePhase = 'ram';
+        bot.botVehicleDecisionTimer = 2.0;
+      }
+
+      // ターゲットへ十分接近して轢き殺しを試みた後に次の行動を決める
+      if (dist <= 16.0) {
+        bot.botVehicleDecisionTimer = Math.max(0, (bot.botVehicleDecisionTimer ?? 0) - dt);
+        if (bot.botVehicleDecisionTimer <= 0) {
+          if (hasWeapon) {
+            if (Math.random() < 0.5) {
+              bot.botVehiclePhase = 'exit_attack';
+            } else {
+              bot.botVehiclePhase = 'ram';
+              bot.botVehicleDecisionTimer = 3.0;
+            }
+          } else {
+            bot.botVehiclePhase = 'ram';
+            bot.botVehicleDecisionTimer = 3.0;
+          }
+        }
+      }
+
+      const shouldExit = bot.botVehiclePhase === 'exit_attack' && dist <= 16.0;
+      return this.driveBotTowards(bot, target.x, target.y, shouldExit);
+    }
+
+    // 徒歩時は車両用フェーズをリセット
+    bot.botVehiclePhase = undefined;
+    bot.botVehicleDecisionTimer = 0;
+
     // 1. 素手の場合: 近くの脅威から逃走（車があれば車で逃げる場合あり） or 武器を探すことを優先
     if (!hasWeapon) {
       const nearestThreat = others[0];
-      const fleeThreshold = bot.vehicleId ? 24.0 : 12.0;
+      const fleeThreshold = 12.0;
       if (nearestThreat && nearestThreat.dist <= fleeThreshold) {
-        const awayX = bot.x + (bot.x - nearestThreat.player.x);
-        const awayY = bot.y + (bot.y - nearestThreat.player.y);
-
-        if (bot.vehicleId) {
-          return this.driveBotTowards(bot, awayX, awayY, false);
-        }
-
-        // 近くに空き車両があれば乗車して逃げる
+        // 近くに空き車両があれば乗車する
         const escapeCar = this.findNearestAvailableVehicle(bot.x, bot.y, 8.0);
         if (escapeCar) {
           const carDist = Math.hypot(escapeCar.x - bot.x, escapeCar.y - bot.y);
@@ -3333,10 +3391,6 @@ export class WorldState {
       }
 
       // 脅威が近くにいない場合は武器ピックアップを探すことを優先
-      if (bot.vehicleId) {
-        return this.driveBotTowards(bot, bot.x, bot.y, true);
-      }
-
       let nearestWeapon: PickupEntity | null = null;
       let bestPickDist = Infinity;
       for (const pk of this.pickups) {
@@ -3382,12 +3436,6 @@ export class WorldState {
     const dy = target.y - bot.y;
     const dist = Math.hypot(dx, dy);
     const angle = Math.atan2(dy, dx);
-
-    // 乗車中ならターゲット付近で降車、遠ければ車で向かう
-    if (bot.vehicleId) {
-      const shouldExit = dist <= 14.0;
-      return this.driveBotTowards(bot, target.x, target.y, shouldExit);
-    }
 
     // ターゲットまで距離があるときは一番近い車に乗車して向かう
     if (dist > 26.0) {

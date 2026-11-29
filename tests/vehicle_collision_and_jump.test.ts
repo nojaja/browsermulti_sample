@@ -429,3 +429,79 @@ describe('車両同士の衝突角度に合わせた反作用押し出し仕様'
     expect(npcTarget.x).toBeGreaterThan(startX + 0.6);
   });
 });
+
+describe('ジャンプ中の弾丸回避仕様', () => {
+  it('プレイヤーはジャンプ中の間は銃弾が当たらず、着地後は銃弾が当たる', () => {
+    const world = createTestWorld();
+    const shooter = world.addPlayer('p1', 'Shooter', false);
+    const target = world.addPlayer('p2', 'Jumper', false);
+    shooter.invulnTimer = 0;
+    target.invulnTimer = 0;
+    target.x = shooter.x + 6;
+    target.y = shooter.y;
+    const initialHp = target.hp;
+
+    // ターゲットをジャンプさせる
+    world.applyInput('p2', {
+      seq: 1,
+      moveX: 0,
+      moveY: 0,
+      aimAngle: 0,
+      actions: InputAction.JUMP_HANDBRAKE,
+    });
+    world.step(1 / 60);
+
+    // ジャンプ中にターゲットに向かって弾を発射
+    world.spawnNpcProjectile(shooter.id, 'pistol', shooter.x + 1, shooter.y, 45, 0, 1.0, 25);
+
+    for (let i = 0; i < 15; i++) {
+      world.applyInput('p2', { seq: i + 2, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    // ジャンプ中なのでダメージを受けず無傷であること
+    expect(target.hp).toBe(initialHp);
+
+    // 着地するまでステップを進める
+    for (let i = 0; i < 90; i++) {
+      world.applyInput('p2', { seq: i + 20, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+    expect(target.vz).toBe(0);
+
+    // 地上で銃弾を発射するとヒットしてダメージを受けること
+    world.spawnNpcProjectile(shooter.id, 'pistol', shooter.x + 1, shooter.y, 45, 0, 1.0, 25);
+    for (let i = 0; i < 15; i++) {
+      world.step(1 / 60);
+    }
+    expect(target.hp).toBeLessThan(initialHp);
+  });
+
+  it('NPC歩行者はジャンプ中（空中にいる間）は銃弾が当たらない', () => {
+    const world = createTestWorld();
+    const shooter = world.addPlayer('p1', 'Shooter', false);
+    const ped = world.npcManager.spawnPedestrian('civilian', shooter.x + 6, shooter.y);
+    const initialHp = ped.hp;
+    const groundZ = world.getGroundElevationAt(ped.x, ped.y);
+
+    // ジャンプ状態（空中）にして弾を発射
+    ped.z = groundZ + 1.2;
+    ped.vz = 3.0;
+    world.spawnNpcProjectile(shooter.id, 'pistol', shooter.x + 1, shooter.y, 45, 0, 1.0, 25);
+    for (let i = 0; i < 15; i++) {
+      world.step(1 / 60);
+    }
+    expect(ped.hp).toBe(initialHp);
+
+    // 着地状態に戻して弾を発射するとヒットすること
+    ped.z = groundZ;
+    ped.vz = 0;
+    ped.x = shooter.x + 6;
+    ped.y = shooter.y;
+    world.spawnNpcProjectile(shooter.id, 'pistol', shooter.x + 1, shooter.y, 45, 0, 1.0, 25);
+    for (let i = 0; i < 15; i++) {
+      world.step(1 / 60);
+    }
+    expect(ped.hp).toBeLessThan(initialHp);
+  });
+});

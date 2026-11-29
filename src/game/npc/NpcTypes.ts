@@ -105,6 +105,8 @@ export interface NpcPedestrian {
   state: NpcPedState;
   x: number;
   y: number;
+  z?: number;
+  vz?: number;
   vx: number;
   vy: number;
   angle: number;
