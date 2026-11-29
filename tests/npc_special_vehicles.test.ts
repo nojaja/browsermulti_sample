@@ -74,6 +74,10 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
   it('救急車は負傷NPC現場へ急行し、救命士が5秒ごとに蘇生判定（失敗時は次の判定まで待機）を行い、完了後に救急車に乗って画面外へ移動しデスポーンする', () => {
     const world = makeWorld('shibuya', false);
+    for (const z of world.map.mapZones) {
+      z.car_density = 0;
+      z.ped_density = 0;
+    }
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 20;
     p1.y = 20;
@@ -239,6 +243,10 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     injured1.timer = 20.0;
 
     const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', roadOrigin.x, laneY);
+    for (const z of world.map.mapZones) {
+      z.car_density = 0;
+      z.ped_density = 0;
+    }
     for (const [id] of world.vehicles) {
       if (id !== amb.id) world.vehicles.delete(id);
     }

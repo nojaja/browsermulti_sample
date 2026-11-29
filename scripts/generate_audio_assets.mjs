@@ -468,6 +468,43 @@ export async function generateAllAudioAssets(outAssetsDir) {
     });
   }
 
+  // --- 外部SE: 車両による轢き衝突音 (Pixabay Universfield - Wet Splat Impact) ---
+  {
+    const relPath = 'assets/sfx/vehicle_run_over.mp3';
+    const fullPath = path.join(outAssetsDir, '..', relPath);
+    const srcMp3 = path.join(srcAudioDir, 'universfield-wet-splat-impact-567197.mp3');
+    if (fs.existsSync(srcMp3)) {
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      fs.copyFileSync(srcMp3, fullPath);
+      manifestRows.push({
+        asset_path: relPath,
+        category: 'se',
+        source_name: 'Pixabay (Wet Splat Impact)',
+        source_url: 'https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-wet-splat-impact-567197/',
+        author: 'Universfield',
+        license_type: 'Pixabay Content License',
+        attribution_required: 'false',
+        modification_allowed: 'true',
+        notes: 'NPC/player vehicle run-over impact SFX (MP3)',
+      });
+    } else if (fs.existsSync(fullPath)) {
+      console.log(`Using existing ${relPath} (source mp3 not present)`);
+      manifestRows.push({
+        asset_path: relPath,
+        category: 'se',
+        source_name: 'Pixabay (Wet Splat Impact)',
+        source_url: 'https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-wet-splat-impact-567197/',
+        author: 'Universfield',
+        license_type: 'Pixabay Content License',
+        attribution_required: 'false',
+        modification_allowed: 'true',
+        notes: 'NPC/player vehicle run-over impact SFX (MP3)',
+      });
+    } else {
+      console.warn(`Skipping missing external audio asset: ${relPath}`);
+    }
+  }
+
   // --- BGM / カーラジオ (MusMus OGG ダウンロード) ---
   const musmusTracks = [
     {

@@ -165,6 +165,30 @@ export interface TopologyZone {
   polygon: Array<[number, number]>;
 }
 
+export interface BiomeSpawnConfig {
+  /** 車両出現量 (0〜1000) */
+  car_density: number;
+  /** 歩行者NPC出現量 (0〜1000) */
+  ped_density: number;
+  /** 車両出現倍率 (省略時は 1.0) */
+  car_multiplier?: number;
+  /** 歩行者NPC出現倍率 (省略時は 1.0) */
+  ped_multiplier?: number;
+  /** 車両種別比率 (1000分率, 省略時はゾーン値を使用) */
+  good_car_ratio?: number;
+  bad_car_ratio?: number;
+  police_car_ratio?: number;
+  gang_car_ratio?: number;
+  carthief_ratio?: number;
+  /** 歩行者種別比率 (1000分率, 省略時はゾーン値を使用) */
+  mugger_ratio?: number;
+  elvis_ratio?: number;
+  gang_char_ratio?: number;
+  police_ped_ratio?: number;
+}
+
+export type BiomeSpawnTable = Partial<Record<BiomeId, BiomeSpawnConfig>>;
+
 /**
  * Layer 1: マクロ交通トポロジー (tokyo_topology.json)
  */
@@ -177,6 +201,8 @@ export interface TopologyData {
   roads: TopologyRoad[];
   elevatedNetworks: ElevatedNetwork[];
   zones: TopologyZone[];
+  /** バイオームごとの車両・NPC出現量設定 */
+  biomeSpawns?: BiomeSpawnTable;
 }
 
 export interface BlockOverrideEntry {
@@ -321,6 +347,7 @@ export interface CityMapData {
   crushers: Point2D[];
   trainLoopWaypoints: Point2D[];
   mapZones: MapZone[];
+  biomeSpawns: Record<BiomeId, BiomeSpawnConfig>;
   facilityZones: FacilityZone[];
   trafficLightZones: TrafficLightZone[];
   gangZones: GangZone[];

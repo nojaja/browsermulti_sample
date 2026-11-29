@@ -45,13 +45,20 @@ export class SpriteStackAssets {
           jobs.push(this.loadTextureEntry(key, `./${entry.path}`));
         }
 
-        // 破損・炎上差分テクスチャも先行ロード
+        // 全車種の黒焦げ差分テクスチャと破損差分テクスチャを先行ロード
+        for (const [key, entry] of Object.entries(meta.assets)) {
+          if (entry.category === 'vehicle' && key.startsWith('vehicles/')) {
+            const vehId = key.slice('vehicles/'.length);
+            jobs.push(
+              this.loadTextureEntry(`vehicles/${vehId}_burned`, `./assets/vehicles/${vehId}_burned_slices.png`)
+            );
+          }
+        }
         for (const dmgId of ['sedan', 'sports', 'police', 'truck']) {
           const base = meta.assets[`vehicles/${dmgId}`];
           if (base) {
             jobs.push(
-              this.loadTextureEntry(`vehicles/${dmgId}_damaged`, `./assets/vehicles/${dmgId}_damaged_slices.png`),
-              this.loadTextureEntry(`vehicles/${dmgId}_burned`, `./assets/vehicles/${dmgId}_burned_slices.png`)
+              this.loadTextureEntry(`vehicles/${dmgId}_damaged`, `./assets/vehicles/${dmgId}_damaged_slices.png`)
             );
           }
         }

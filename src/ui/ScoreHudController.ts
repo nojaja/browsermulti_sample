@@ -187,3 +187,10 @@ export function resolveActiveBuffsHud(input: ActiveBuffInput): ActiveBuffHudItem
   }
   return items;
 }
+
+/**
+ * 左上HUDのプレイヤー一覧を人数上限なしでそのまま返す
+ */
+export function resolveHudRankList<T>(combatants: readonly T[]): T[] {
+  return [...combatants];
+}

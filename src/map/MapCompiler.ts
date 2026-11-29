@@ -1,7 +1,10 @@
 import { MAPS, MapId, WeaponId } from '../game/constants';
+import { DEFAULT_BIOME_SPAWNS } from './MapTopology';
 import {
   BIOME_INDEX,
+  BIOME_LIST,
   BiomeId,
+  BiomeSpawnConfig,
   BlockArchetype,
   BlockOverrides,
   CityMapData,
@@ -885,6 +888,36 @@ export function compileCityMap(
   ];
 
   let pickupCounter = 0;
+  const usedPickupTiles = new Set<number>();
+  const tryAddPickupAt = (tx: number, ty: number) => {
+    if (tx < 1 || ty < 1 || tx >= width - 1 || ty >= height - 1) return;
+    const tileIdx = idx(tx, ty);
+    if (usedPickupTiles.has(tileIdx)) return;
+    const pt = tiles[tileIdx];
+    if (pt !== TileType.SIDEWALK && pt !== TileType.PARK) return;
+    usedPickupTiles.add(tileIdx);
+
+    if (pickupCounter % 2 === 0) {
+      pickupSpawns.push({
+        id: `pk_${pickupCounter}`,
+        x: (tx + 0.5) * tileSize,
+        y: (ty + 0.5) * tileSize,
+        kind: 'weapon',
+        weaponId: weaponCycle[(pickupCounter / 2) % weaponCycle.length],
+      });
+    } else {
+      const kind = pickupCounter % 6 === 1 ? 'armor' : pickupCounter % 6 === 3 ? 'health' : 'powerup';
+      pickupSpawns.push({
+        id: `pk_${pickupCounter}`,
+        x: (tx + 0.5) * tileSize,
+        y: (ty + 0.5) * tileSize,
+        kind,
+        powerupType: kind === 'powerup' ? 'invuln' : undefined,
+      });
+    }
+    pickupCounter++;
+  };
+
   for (const b of blocks) {
     // 街区周辺の歩道・公園をスポーン候補に
     const sx = Math.max(1, b.tileRect.x - 1);
@@ -892,37 +925,22 @@ export function compileCityMap(
     const st = tiles[idx(sx, sy)];
     if (st === TileType.SIDEWALK || st === TileType.PARK) {
       spawnPoints.push({ x: (sx + 0.5) * tileSize, y: (sy + 0.5) * tileSize });
+      usedPickupTiles.add(idx(sx, sy));
     }
-    // ピックアップは街区反対側角（スポーン地点と重複しない位置）に配置
-    const px = Math.min(width - 2, b.tileRect.x + b.tileRect.w);
-    const py = Math.min(height - 2, b.tileRect.y + b.tileRect.h);
-    const pt = tiles[idx(px, py)];
-    if (pt === TileType.SIDEWALK || pt === TileType.PARK) {
-      if (pickupCounter % 2 === 0) {
-        pickupSpawns.push({
-          id: `pk_${pickupCounter}`,
-          x: (px + 0.5) * tileSize,
-          y: (py + 0.5) * tileSize,
-          kind: 'weapon',
-          weaponId: weaponCycle[(pickupCounter / 2) % weaponCycle.length],
-        });
-      } else {
-        const kind = pickupCounter % 6 === 1 ? 'armor' : pickupCounter % 6 === 3 ? 'health' : 'powerup';
-        pickupSpawns.push({
-          id: `pk_${pickupCounter}`,
-          x: (px + 0.5) * tileSize,
-          y: (py + 0.5) * tileSize,
-          kind,
-          powerupType: kind === 'powerup' ? 'invuln' : undefined,
-        });
-      }
-      pickupCounter++;
+    // ピックアップは街区の2箇所（右下角および右上角、不可時は左下角）に配置し出現ポイントを約2倍化
+    const rx = Math.min(width - 2, b.tileRect.x + b.tileRect.w);
+    const by = Math.min(height - 2, b.tileRect.y + b.tileRect.h);
+    tryAddPickupAt(rx, by);
+    const beforeCount = pickupCounter;
+    tryAddPickupAt(rx, sy);
+    if (pickupCounter === beforeCount) {
+      tryAddPickupAt(sx, by);
     }
   }
 
-  // 道路上の車両スポーン
-  for (let ty = 4; ty < height - 4; ty += 12) {
-    for (let tx = 4; tx < width - 4; tx += 12) {
+  // 道路上の車両スポーン（駐車車両候補を増やすため 7 タイル間隔）
+  for (let ty = 4; ty < height - 4; ty += 7) {
+    for (let tx = 4; tx < width - 4; tx += 7) {
       const i = idx(tx, ty);
       if (tiles[i] === TileType.ROAD && medianTiles[i] === 0) {
         vehicleSpawns.push({
@@ -1108,6 +1126,14 @@ export function compileCityMap(
     });
   }
 
+  const biomeSpawns = {} as Record<BiomeId, BiomeSpawnConfig>;
+  for (const bId of BIOME_LIST) {
+    biomeSpawns[bId] = {
+      ...DEFAULT_BIOME_SPAWNS[bId],
+      ...(topology.biomeSpawns?.[bId] ?? {}),
+    };
+  }
+
   return {
     id: resolvedMapId,
     width,
@@ -1139,6 +1165,7 @@ export function compileCityMap(
     crushers,
     trainLoopWaypoints,
     mapZones,
+    biomeSpawns,
     facilityZones,
     trafficLightZones,
     gangZones,

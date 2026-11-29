@@ -51,6 +51,39 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
     expect(Math.abs(turned)).toBeGreaterThan(0.1);
   });
 
+  it('信号機のある交差点では道路が続いている方向からランダムに選定し、低確率でUターンも選択する', () => {
+    const fourWay = ROAD_ARROW_UP | ROAD_ARROW_RIGHT | ROAD_ARROW_DOWN | ROAD_ARROW_LEFT;
+    let straightCount = 0;
+    let leftCount = 0;
+    let rightCount = 0;
+    let uturnCount = 0;
+
+    for (let i = 0; i < 100; i++) {
+      const r = i / 100;
+      const chosen = chooseNextDirectionAngle(fourWay, 0, true, r);
+      const diff = Math.atan2(Math.sin(chosen - 0), Math.cos(chosen - 0));
+      if (Math.abs(diff) < 0.1) straightCount++;
+      else if (Math.abs(diff - -Math.PI / 2) < 0.1) leftCount++;
+      else if (Math.abs(diff - Math.PI / 2) < 0.1) rightCount++;
+      else if (Math.abs(Math.abs(diff) - Math.PI) < 0.1) uturnCount++;
+    }
+
+    expect(straightCount).toBeGreaterThan(10);
+    expect(leftCount).toBeGreaterThan(10);
+    expect(rightCount).toBeGreaterThan(10);
+    // 低確率 (1%〜15%) でUターンが選ばれること
+    expect(uturnCount).toBeGreaterThan(0);
+    expect(uturnCount).toBeLessThanOrEqual(15);
+
+    // 後ろ (LEFT) に道路が続いていない3方向交差点ではUターンは選ばれない
+    const threeWayNoBack = ROAD_ARROW_UP | ROAD_ARROW_RIGHT | ROAD_ARROW_DOWN;
+    for (let i = 0; i < 100; i++) {
+      const chosen = chooseNextDirectionAngle(threeWayNoBack, 0, true, i / 100);
+      const diff = Math.abs(Math.atan2(Math.sin(chosen - 0), Math.cos(chosen - 0)));
+      expect(diff).toBeLessThan(Math.PI * 0.75);
+    }
+  });
+
   it('信号機はサイクルに応じて東西方向と南北方向の赤/青を切り替える', () => {
     const map = generateCityMap('shibuya');
     const tl = map.trafficLightZones[0];

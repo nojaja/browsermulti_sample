@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { VEHICLES, WANTED_LEVELS, VehicleCategory, MAX_PARKED_CARS } from '../src/game/constants';
+import { VEHICLES, WANTED_LEVELS, VehicleCategory } from '../src/game/constants';
 import {
   generateCityMap,
   MapZone,
@@ -253,8 +253,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     expect(worldFull.npcManager.pedestrians.length).toBeGreaterThan(0);
   });
 
-  it('固定配置の駐車車両 (PARKED_CAR_DATA) の上限は最大48台である', () => {
-    expect(MAX_PARKED_CARS).toBe(48);
+  it('初期状態では道路にNPC非乗車の固定駐車車両は配置されない', () => {
     const world = new WorldState({
       mode: 'points',
       mapId: 'yamanote_full',
@@ -263,7 +262,42 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       copsEnabled: false,
       maxWantedLevel: 6,
     });
-    expect(world.map.vehicleSpawns.length).toBeGreaterThanOrEqual(48);
-    expect(world.vehicles.size).toBe(48);
+    expect(world.vehicles.size).toBe(0);
+  });
+
+  it('MAPファイルのバイオーム別出現量設定 (biomeSpawns) に従って車両・NPCのスポーン量が制御される', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 6,
+    });
+    expect(world.map.biomeSpawns.shibuya_neon).toBeDefined();
+    expect(world.map.biomeSpawns.marunouchi_cbd).toBeDefined();
+
+    // 全バイオームの出現量を 0 に上書きすると、動的車両も歩行者もスポーンしない
+    for (const key of Object.keys(world.map.biomeSpawns) as Array<keyof typeof world.map.biomeSpawns>) {
+      world.map.biomeSpawns[key].car_density = 0;
+      world.map.biomeSpawns[key].ped_density = 0;
+    }
+    world.addPlayer('p1', 'Alice', false);
+    const initialVehicles = Array.from(world.vehicles.values()).filter(
+      (v) => v.isNpc && v.category !== 'bus'
+    ).length;
+    for (let i = 0; i < 120; i++) world.step(1 / 60);
+    const afterVehicles = Array.from(world.vehicles.values()).filter(
+      (v) => v.isNpc && v.category !== 'bus'
+    ).length;
+    expect(afterVehicles).toBe(initialVehicles);
+    expect(world.npcManager.pedestrians.length).toBe(0);
+  });
+
+  it('マップのアイテム出現ポイント (pickupSpawns) がブロック数以上の十分な数（約2倍）生成される', () => {
+    const shibuya = generateCityMap('shibuya');
+    expect(shibuya.pickupSpawns.length).toBeGreaterThanOrEqual(shibuya.blocks.length * 1.5);
+    const yamanote = generateCityMap('yamanote_full');
+    expect(yamanote.pickupSpawns.length).toBeGreaterThanOrEqual(yamanote.blocks.length * 1.5);
   });
 });

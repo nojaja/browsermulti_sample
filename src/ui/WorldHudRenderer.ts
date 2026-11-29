@@ -59,21 +59,26 @@ function createScoreSpriteTexture(amount: number, topColor: string, bottomColor:
   return tex;
 }
 
+export const NAMETAG_SPRITE_SCALE = {
+  width: 9.0,
+  height: 1.7,
+} as const;
+
 function createNameTagTexture(name: string, colorHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 48;
+  canvas.width = 512;
+  canvas.height = 96;
   const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 256, 48);
+  ctx.clearRect(0, 0, 512, 96);
 
-  ctx.font = 'bold 26px system-ui, sans-serif';
+  ctx.font = 'bold 52px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 12;
   ctx.strokeStyle = '#000000';
-  ctx.strokeText(name, 128, 24);
+  ctx.strokeText(name, 256, 48);
   ctx.fillStyle = colorHex;
-  ctx.fillText(name, 128, 24);
+  ctx.fillText(name, 256, 48);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.minFilter = THREE.LinearFilter;
@@ -208,7 +213,7 @@ export class WorldHudRenderer {
         mat.needsUpdate = true;
       }
       sp.position.set(tag.worldX, tag.worldZ + 0.5, tag.worldY);
-      sp.scale.set(4.5, 0.85, 1);
+      sp.scale.set(NAMETAG_SPRITE_SCALE.width, NAMETAG_SPRITE_SCALE.height, 1);
       sp.visible = true;
     }
   }

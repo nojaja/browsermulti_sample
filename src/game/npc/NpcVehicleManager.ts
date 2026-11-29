@@ -1,5 +1,5 @@
 import { CRIME_SCORE_WEIGHTS, PLAYER_CONFIG, PLAYER_VISIBILITY_RADIUS, VEHICLES, VehicleCategory, WANTED_LEVELS, WeaponId } from '../constants';
-import { MapZone, TileType, GangZone } from '../../map/MapData';
+import { BiomeSpawnConfig, MapZone, TileType, GangZone } from '../../map/MapData';
 import {
   computeVehicleObbContact,
   computeVehiclePedestrianImpactDamage,
@@ -13,14 +13,15 @@ import {
   angleDiff,
   chooseNextDirectionAngle,
   findTrafficLightAt,
+  getSameDirectionLaneInfo,
   getTrafficLightState,
   isTunnelBlockedForVehicle,
   shouldAvoidSidewalk,
   shouldStopAtSignalOrStopLine,
 } from './RoadNavigation';
 
-const MAX_TRAFFIC_NPCS = 18;
-const MAX_AMBIENT_PEDS = 24;
+const MAX_TRAFFIC_NPCS = 54;
+const MAX_AMBIENT_PEDS = 72;
 const DESPAWN_DISTANCE = 140;
 const PED_DESPAWN_DISTANCE = 85;
 const POLICE_DESPAWN_DISTANCE = 140;
@@ -135,6 +136,43 @@ export class NpcVehicleManager {
 
   setRespect(playerId: string, gangId: string, value: number): void {
     this.gangRespect.set(`${playerId}:${gangId}`, Math.max(-100, Math.min(100, value)));
+  }
+
+  /**
+   * ゾーン設定にバイオーム別出現設定をマージした実効ゾーン設定を返す。
+   */
+  private resolveEffectiveZone(zone: MapZone | null, biomeSpawn?: BiomeSpawnConfig): MapZone | null {
+    if (!biomeSpawn) return zone;
+    const base: MapZone = zone ?? {
+      id: 'biome_default',
+      name: 'biome_default',
+      rect: { x: 0, y: 0, w: 0, h: 0 },
+      car_density: biomeSpawn.car_density,
+      good_car_ratio: 350,
+      bad_car_ratio: 400,
+      police_car_ratio: 100,
+      gang_car_ratio: 100,
+      carthief_ratio: 50,
+      ped_density: biomeSpawn.ped_density,
+      mugger_ratio: 50,
+      elvis_ratio: 20,
+      gang_char_ratio: 100,
+      police_ped_ratio: 80,
+    };
+    return {
+      ...base,
+      car_density: base.car_density === 0 ? 0 : biomeSpawn.car_density,
+      ped_density: base.ped_density === 0 ? 0 : biomeSpawn.ped_density,
+      good_car_ratio: biomeSpawn.good_car_ratio ?? base.good_car_ratio,
+      bad_car_ratio: biomeSpawn.bad_car_ratio ?? base.bad_car_ratio,
+      police_car_ratio: biomeSpawn.police_car_ratio ?? base.police_car_ratio,
+      gang_car_ratio: biomeSpawn.gang_car_ratio ?? base.gang_car_ratio,
+      carthief_ratio: biomeSpawn.carthief_ratio ?? base.carthief_ratio,
+      mugger_ratio: biomeSpawn.mugger_ratio ?? base.mugger_ratio,
+      elvis_ratio: biomeSpawn.elvis_ratio ?? base.elvis_ratio,
+      gang_char_ratio: biomeSpawn.gang_char_ratio ?? base.gang_char_ratio,
+      police_ped_ratio: biomeSpawn.police_ped_ratio ?? base.police_ped_ratio,
+    };
   }
 
   /**
@@ -360,28 +398,17 @@ export class NpcVehicleManager {
   }
 
   /**
-   * 車両強奪時のドライバー排出処理。警察車両を除き1秒間気絶(knockdown)状態にする。
+   * 車両強奪時のドライバー排出処理。警察車両を含め2秒間気絶(knockdown)状態にする。
    */
   private ejectDriverForCarjack(
     v: VehicleEntity,
-    thiefId: string,
+    _thiefId: string,
     retaliateTargetId: string | null
   ): NpcPedestrian | null {
-    const isLawEnforcementVeh = Boolean(VEHICLES[v.category].isLawEnforcement);
-    if (isLawEnforcementVeh) {
-      const role = v.aiDriver?.role;
-      const state: NpcPedestrian['state'] =
-        role === 'police'
-          ? 'arrest'
-          : role === 'swat' || role === 'agent' || role === 'military'
-          ? 'combat'
-          : 'flee';
-      return this.ejectDriverAsPedestrian(v, state, state === 'flee' ? null : thiefId);
-    }
     const ped = this.ejectDriverAsPedestrian(v, 'knockdown', retaliateTargetId);
     if (ped) {
       ped.downed = true;
-      ped.timer = 3.0; // 3秒間気絶後に起き上がって行動開始
+      ped.timer = 2.0; // 2秒間気絶後に起き上がって行動開始
       ped.state = 'knockdown';
       ped.targetId = retaliateTargetId;
       ped.fleeOriginX = v.x;
@@ -392,18 +419,46 @@ export class NpcVehicleManager {
 
   /**
    * プレイヤー等によるカージャック（強奪）時の元のドライバー排出処理。
-   * 警察以外のNPCは車を取り返そうと振る舞う（銃があれば発砲、なければ車を奪い返す）。
+   * 警察車両を含め2秒間気絶した後、元の役割に応じた行動へ移行する。
    */
   handleCarjack(v: VehicleEntity, thiefId: string): void {
     if (!v.aiDriver) return;
-    const role = v.aiDriver.role;
-    const isLawEnforcementRole =
-      role === 'police' || role === 'swat' || role === 'agent' || role === 'military';
-    this.ejectDriverForCarjack(v, thiefId, isLawEnforcementRole ? null : thiefId);
+    this.ejectDriverForCarjack(v, thiefId, thiefId);
     v.isNpc = false;
     v.aiDriver = undefined;
     v.aiControlMode = 'physics';
     v.honking = false;
+  }
+
+  /**
+   * 車両が爆発して黒焦げになる際、乗車していたNPC（運転手・乗客）を死亡状態にする。
+   */
+  handleVehicleExploded(v: VehicleEntity): void {
+    if (v.driverId && !this.world.players.has(v.driverId)) {
+      const ped = this.ejectDriverAsPedestrian(v, 'walk', null);
+      if (ped) {
+        ped.x = v.x;
+        ped.y = v.y;
+        ped.isCharred = true;
+        this.killPedestrian(ped);
+      }
+    }
+    if (v.passengersCount && v.passengersCount > 0) {
+      const count = Math.min(v.passengersCount, 8);
+      for (let i = 0; i < count; i++) {
+        const ped = this.spawnPedestrian('civilian', v.x, v.y);
+        ped.sourceVehicleId = v.id;
+        ped.isCharred = true;
+        this.killPedestrian(ped);
+      }
+      v.passengersCount = 0;
+    }
+    v.driverId = null;
+    v.isNpc = false;
+    v.aiDriver = undefined;
+    v.aiControlMode = 'physics';
+    v.honking = false;
+    v.sirenActive = false;
   }
 
   private ejectDriverAsPedestrian(
@@ -494,7 +549,7 @@ export class NpcVehicleManager {
     for (const ped of this.pedestrians) {
       if (!ped.alive) continue;
       for (const v of this.world.vehicles.values()) {
-        if (v.exploded || v.category === 'train') continue;
+        if (v.category === 'train') continue;
         if (ped.sourceVehicleId === v.id) continue;
         const contact = computeVehicleObbContact(ped.x, ped.y, 0.4, v);
         if (!contact.hit) continue;
@@ -520,6 +575,7 @@ export class NpcVehicleManager {
         }
         v.tireCoat = 2; // 血痕付着
         this.damagePedestrian(ped, dmg, v.driverId);
+        this.world.recentVehicleRunOvers.push({ x: ped.x, y: ped.y, speed: Math.hypot(v.vx, v.vy) });
 
         if (ped.hp <= 0 && this.emergencyCooldown <= 0 && !this.hasActiveAmbulanceResponseAt(ped.x, ped.y)) {
           this.dispatchEmergencyVehicle('ambulance', ped.x, ped.y);
@@ -559,15 +615,24 @@ export class NpcVehicleManager {
     const cycleIdx = this.spawnCycleCount++;
     const anchor = players[this.seq % players.length];
     const zone = this.getMapZoneAt(anchor.x, anchor.y);
+    const biome = this.world.getBiomeAtWorld(anchor.x, anchor.y);
     const map = this.world.map;
+    const biomeSpawn = map.biomeSpawns?.[biome];
+    const effectiveZone = this.resolveEffectiveZone(zone, biomeSpawn);
 
-    // 1) 通常NPC車両スポーン（car_density: 0〜1000、最大で1サイクル2台試行）
+    // 1) 通常NPC車両スポーン（car_density: 0〜1000、最大で1サイクル6台試行）
     const maxWanted = Math.max(0, ...players.map((p) => p.wantedLevel));
-    const carDensity = zone ? zone.car_density : 500;
-    const vehicleAttempts = this.getSpawnAttemptsForCycle(carDensity, 2, cycleIdx);
-    const maxZoneCars = carDensity <= 0 ? 0 : Math.max(1, Math.round(MAX_TRAFFIC_NPCS * (carDensity / 1000)));
+    const carMultiplier = Math.max(0, biomeSpawn?.car_multiplier ?? 1);
+    const rawCarDensity = effectiveZone ? effectiveZone.car_density : 500;
+    const carDensity = rawCarDensity <= 0 ? 0 : Math.round(rawCarDensity * carMultiplier);
+    const vehicleAttempts = this.getSpawnAttemptsForCycle(Math.min(1000, carDensity), 6, cycleIdx);
+    const maxZoneCars =
+      carDensity <= 0 ? 0 : Math.min(MAX_TRAFFIC_NPCS, Math.max(1, Math.round(MAX_TRAFFIC_NPCS * (carDensity / 1000))));
     let currentNpcs = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isNpc && !v.exploded && !v.isPoliceNpc
+      (v) => v.isNpc && !v.exploded && !v.isRoadblock && !v.policeTargetId
+    ).length;
+    let ambientPoliceCount = Array.from(this.world.vehicles.values()).filter(
+      (v) => v.isNpc && !v.exploded && !v.isRoadblock && v.isPoliceNpc
     ).length;
 
     for (let vIdx = 0; vIdx < vehicleAttempts && currentNpcs < MAX_TRAFFIC_NPCS && currentNpcs < maxZoneCars; vIdx++) {
@@ -588,9 +653,13 @@ export class NpcVehicleManager {
         const sx = (tx + 0.5) * map.tileSize;
         const sy = (ty + 0.5) * map.tileSize;
         if (!this.isOutsideAllPlayersVisibility(sx, sy)) continue;
-        let cat = this.pickCategoryForZone(zone, (((seed + 1) * 0.37) % 1));
-        if (cat === 'police' && maxWanted >= 5) {
-          cat = maxWanted === 5 ? 'agent_car' : 'sedan';
+        let cat = this.pickCategoryForZone(effectiveZone, (((seed + 1) * 0.37) % 1));
+        if (cat === 'police') {
+          if (maxWanted >= 1 || ambientPoliceCount >= 2) {
+            cat = 'sedan';
+          } else {
+            ambientPoliceCount++;
+          }
         }
         this.spawnNpcVehicle(cat, sx, sy, spawnAngle);
         currentNpcs++;
@@ -598,10 +667,13 @@ export class NpcVehicleManager {
       }
     }
 
-    // 2) 歩行者NPCスポーン（ped_density: 0〜1000、最大で1サイクル3人試行）
-    const pedDensity = zone ? zone.ped_density : 500;
-    const pedAttempts = this.getSpawnAttemptsForCycle(pedDensity, 3, cycleIdx);
-    const maxZonePeds = pedDensity <= 0 ? 0 : Math.max(1, Math.round(MAX_AMBIENT_PEDS * (pedDensity / 1000)));
+    // 2) 歩行者NPCスポーン（ped_density: 0〜1000、最大で1サイクル9人試行）
+    const pedMultiplier = Math.max(0, biomeSpawn?.ped_multiplier ?? 1);
+    const rawPedDensity = effectiveZone ? effectiveZone.ped_density : 500;
+    const pedDensity = rawPedDensity <= 0 ? 0 : Math.round(rawPedDensity * pedMultiplier);
+    const pedAttempts = this.getSpawnAttemptsForCycle(Math.min(1000, pedDensity), 9, cycleIdx);
+    const maxZonePeds =
+      pedDensity <= 0 ? 0 : Math.min(MAX_AMBIENT_PEDS, Math.max(1, Math.round(MAX_AMBIENT_PEDS * (pedDensity / 1000))));
     let currentPeds = this.pedestrians.filter((p) => p.alive).length;
 
     for (let pIdx = 0; pIdx < pedAttempts && currentPeds < MAX_AMBIENT_PEDS && currentPeds < maxZonePeds; pIdx++) {
@@ -620,10 +692,10 @@ export class NpcVehicleManager {
         const sx = (tx + 0.5) * map.tileSize;
         const sy = (ty + 0.5) * map.tileSize;
         if (!this.isOutsideAllPlayersVisibility(sx, sy)) continue;
-        const role = this.pickPedRoleForZone(zone, ((seed * 0.29) % 1));
+        const role = this.pickPedRoleForZone(effectiveZone, ((seed * 0.29) % 1));
         const gz = role === 'gang_member' ? this.getGangZoneAt(sx, sy) : null;
         const weapon: WeaponId = role === 'cop' || role === 'gang_member' ? 'pistol' : 'fist';
-        const ped = this.spawnPedestrian(role, sx, sy, gz?.id ?? zone?.gangId, weapon);
+        const ped = this.spawnPedestrian(role, sx, sy, gz?.id ?? effectiveZone?.gangId, weapon);
         ped.angle = this.pickSidewalkWalkAngle(tx, ty, seed);
         currentPeds++;
         break;
@@ -680,6 +752,13 @@ export class NpcVehicleManager {
     // 1. 車両炎上時は即座に降車して避難（stayInCar フラグがない限り）
     if (v.isBurning && !ai.stayInCar) {
       this.ejectDriverAsPedestrian(v, 'flee', null);
+      return;
+    }
+
+    // 衝突直後の反作用中は物理慣性による押し出し移動を優先する
+    if ((v.collisionRecoilTimer ?? 0) > 0 && ai.avoidanceMode !== 'reverse') {
+      v.throttleActive = false;
+      v.braking = false;
       return;
     }
 
@@ -965,27 +1044,28 @@ export class NpcVehicleManager {
         return;
       }
 
-      // 左側通行維持: 対向車線（右側）にいる場合は左隣の順方向車線へ寄せる
-      const leftNx = Math.sin(v.angle);
-      const leftNy = -Math.cos(v.angle);
-      const leftTx = Math.floor((v.x + leftNx * map.tileSize) / map.tileSize);
-      const leftTy = Math.floor((v.y + leftNy * map.tileSize) / map.tileSize);
-      if (leftTx >= 0 && leftTy >= 0 && leftTx < map.width && leftTy < map.height) {
-        const leftIdx = leftTy * map.width + leftTx;
-        const curArrow = map.roadArrows[idx];
-        const leftArrow = map.roadArrows[leftIdx];
-        const curAngle = curArrow > 0 ? chooseNextDirectionAngle(curArrow, v.angle, false, 0) : v.angle;
-        const leftAngle = leftArrow > 0 ? chooseNextDirectionAngle(leftArrow, v.angle, false, 0) : v.angle;
-        const curMatches = curArrow > 0 && Math.abs(angleDiff(curAngle, v.angle)) < 0.5;
-        const leftMatches =
-          map.tiles[leftIdx] === TileType.ROAD &&
-          (!map.medianTiles || map.medianTiles[leftIdx] === 0) &&
-          leftArrow > 0 &&
-          Math.abs(angleDiff(leftAngle, v.angle)) < 0.5;
+      const arrow = map.roadArrows[idx];
+      const isSingleArrowTile = arrow > 0 && (arrow & (arrow - 1)) === 0;
+      const tileCenterX = (tx + 0.5) * map.tileSize;
+      const tileCenterY = (ty + 0.5) * map.tileSize;
 
-        if (!curMatches && leftMatches) {
-          const targetX = (leftTx + 0.5) * map.tileSize + Math.cos(v.angle) * map.tileSize * 1.2;
-          const targetY = (leftTy + 0.5) * map.tileSize + Math.sin(v.angle) * map.tileSize * 1.2;
+      // 左側通行維持・一番左レーン優先利用:
+      // 対向車線にいる場合、または通常NPC車両で単一方向道路区間の左隣に空いた同方向レーンがある場合は左レーンへ寄せる
+      const laneInfo = getSameDirectionLaneInfo(map, v.x, v.y, v.angle);
+      if (laneInfo.hasLeftLane && laneInfo.leftLaneCenter) {
+        const isNormalTraffic = !ai.aggression && !(v.isPoliceNpc && v.policeTargetId);
+        const shouldPreferLeftmost =
+          isNormalTraffic &&
+          isSingleArrowTile &&
+          map.crosswalks[idx] === 0 &&
+          (ai.avoidanceMode ?? 'none') === 'none' &&
+          laneInfo.laneIndexFromLeft > 0 &&
+          this.isLaneClearForMerge(v, laneInfo.leftLaneCenter, v.angle);
+        if (!laneInfo.onSameDirectionLane || shouldPreferLeftmost) {
+          const fwdX = -laneInfo.leftDy;
+          const fwdY = laneInfo.leftDx;
+          const targetX = laneInfo.leftLaneCenter.x + fwdX * map.tileSize * 1.2;
+          const targetY = laneInfo.leftLaneCenter.y + fwdY * map.tileSize * 1.2;
           const mergeAngle = Math.atan2(targetY - v.y, targetX - v.x);
           this.steerTowards(v, mergeAngle, maxSpd, dt, 1.8);
           return;
@@ -993,17 +1073,24 @@ export class NpcVehicleManager {
       }
 
       if (ai.lastTileKey !== tileKey) {
-        ai.lastTileKey = tileKey;
-        const arrow = map.roadArrows[idx];
         if (arrow > 0) {
           const tl = findTrafficLightAt(map, v.x, v.y);
           const nextAngle = chooseNextDirectionAngle(arrow, v.angle, tl !== null, ((this.seq * 37 + tx * 13 + ty * 7) % 100) / 100);
-          if (v.aiControlMode === 'dummy') {
-            v.angle = nextAngle; // ダミーモードは交差点で鋭角旋回可能
-          } else {
-            this.steerTowards(v, nextAngle, maxSpd, dt);
-            return;
+          const isTurn = Math.abs(angleDiff(nextAngle, v.angle)) > 0.25;
+          const fwdDotCenter = (v.x - tileCenterX) * Math.cos(v.angle) + (v.y - tileCenterY) * Math.sin(v.angle);
+          if (!isTurn || fwdDotCenter >= -0.15) {
+            ai.lastTileKey = tileKey;
+            if (isTurn) {
+              if (v.aiControlMode === 'dummy') {
+                v.angle = nextAngle; // ダミーモードは交差点中心付近で鋭角旋回
+              } else {
+                this.steerTowards(v, nextAngle, maxSpd, dt);
+                return;
+              }
+            }
           }
+        } else {
+          ai.lastTileKey = tileKey;
         }
       }
 
@@ -1015,6 +1102,24 @@ export class NpcVehicleManager {
         isTunnelBlockedForVehicle(map, lookX, lookY, v.category)
       ) {
         v.angle += Math.PI * 0.5 * dt * 2;
+      } else if (laneInfo.onSameDirectionLane && (ai.avoidanceMode ?? 'none') === 'none') {
+        // 現在の車線中心に沿って走行するよう横ズレを補正
+        const fwdX = -laneInfo.leftDy;
+        const fwdY = laneInfo.leftDx;
+        const latOffset = (v.x - tileCenterX) * laneInfo.leftDx + (v.y - tileCenterY) * laneInfo.leftDy;
+        const cardinalAngle = Math.atan2(fwdY, fwdX);
+        if (Math.abs(angleDiff(cardinalAngle, v.angle)) < 0.35) {
+          if (Math.abs(latOffset) > 0.06) {
+            const aimX = tileCenterX + fwdX * map.tileSize * 1.2;
+            const aimY = tileCenterY + fwdY * map.tileSize * 1.2;
+            const laneAngle = Math.atan2(aimY - v.y, aimX - v.x);
+            this.steerTowards(v, laneAngle, maxSpd, dt, 2.0);
+            return;
+          } else if (Math.abs(angleDiff(cardinalAngle, v.angle)) > 0.02) {
+            this.steerTowards(v, cardinalAngle, maxSpd, dt, 2.0);
+            return;
+          }
+        }
       }
     }
 
@@ -1038,10 +1143,10 @@ export class NpcVehicleManager {
       }
       const wlSpec = WANTED_LEVELS[Math.min(WANTED_LEVELS.length - 1, p.wantedLevel - 1)];
 
-      // Lv.5 以上 (replacesPolice=true) なら旧パトカー・SWAT を置換のため撤去
+      // Lv.5 以上 (replacesPolice=true) なら旧パトカー・SWAT を置換のため撤去（巡回・ロードブロックも含む）
       if (wlSpec.replacesPolice) {
         for (const [vid, v] of this.world.vehicles.entries()) {
-          if (v.isPoliceNpc && !v.isRoadblock && v.policeTargetId === p.id) {
+          if (v.isPoliceNpc && (!v.policeTargetId || v.policeTargetId === p.id)) {
             const allowed = wlSpec.deployVehicles.includes(v.category);
             if (!allowed) {
               this.world.vehicles.delete(vid);
@@ -1054,13 +1159,47 @@ export class NpcVehicleManager {
         (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === p.id
       );
 
+      // 付近に未割り当て・未降車の適合巡回パトカーがいれば新規スポーンせず追跡へ転用する
+      if (activeForPlayer.length < wlSpec.maxPoliceCars) {
+        for (const v of this.world.vehicles.values()) {
+          if (activeForPlayer.length >= wlSpec.maxPoliceCars) break;
+          if (
+            v.isPoliceNpc &&
+            !v.isRoadblock &&
+            !v.exploded &&
+            !v.policeTargetId &&
+            !v.aiDriver?.crewDeployed &&
+            wlSpec.deployVehicles.includes(v.category) &&
+            Math.hypot(v.x - p.x, v.y - p.y) < POLICE_DESPAWN_DISTANCE
+          ) {
+            v.policeTargetId = p.id;
+            v.sirenActive = v.category !== 'tank';
+            if (v.aiDriver) {
+              v.aiDriver.targetEntityId = p.id;
+              v.aiDriver.state = 'pursuing';
+            }
+            activeForPlayer.push(v);
+          }
+        }
+      }
+
+      // プレイヤー周囲の非ロードブロック警察車両総数（降車済みで近くに残っている車両も含む）が上限未満か確認
+      const nearbyPoliceCount = Array.from(this.world.vehicles.values()).filter(
+        (v) =>
+          v.isPoliceNpc &&
+          !v.isRoadblock &&
+          !v.exploded &&
+          (!v.policeTargetId || v.policeTargetId === p.id) &&
+          Math.hypot(v.x - p.x, v.y - p.y) < POLICE_DESPAWN_DISTANCE
+      ).length;
+
       // Police Station Zone 付近では出現距離を短縮しつつ全プレイヤー可視範囲外にスポーン
       const nearStation = this.world.map.facilityZones.some(
         (f) => f.kind === 'police_station' && Math.hypot(f.x - p.x, f.y - p.y) <= f.radius
       );
       const spawnRadius = nearStation ? PLAYER_VISIBILITY_RADIUS + 2 : PLAYER_VISIBILITY_RADIUS + 6;
 
-      if (activeForPlayer.length < wlSpec.maxPoliceCars) {
+      if (activeForPlayer.length < wlSpec.maxPoliceCars && nearbyPoliceCount < wlSpec.maxPoliceCars) {
         const pSpd = Math.hypot(p.vx, p.vy);
         // 2台目以降や高速逃走時はプレイヤーの進行方向前方からの迎撃スポーンを優先
         const baseAngle =
@@ -1074,7 +1213,14 @@ export class NpcVehicleManager {
           const sy = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius));
           if (!this.isOutsideAllPlayersVisibility(sx, sy)) continue;
           const pool = wlSpec.deployVehicles;
-          const copCat = pool[activeForPlayer.length % pool.length];
+          let copCat: VehicleCategory;
+          if (pool.includes('police') && pool.includes('swat')) {
+            const currentPolice = activeForPlayer.filter((v) => v.category === 'police').length;
+            const currentSwat = activeForPlayer.filter((v) => v.category === 'swat').length;
+            copCat = currentPolice < 2 ? 'police' : currentSwat < 1 ? 'swat' : 'police';
+          } else {
+            copCat = pool[activeForPlayer.length % pool.length];
+          }
           const role: NpcDriverRole =
             p.wantedLevel >= 6
               ? 'military'
@@ -1574,6 +1720,37 @@ export class NpcVehicleManager {
   }
 
   /**
+   * 隣接レーン中心から進行方向前方に障害物や他車両がないか判定する。
+   */
+  private isLaneClearForMerge(
+    v: VehicleEntity,
+    laneCenter: { x: number; y: number },
+    headingAngle: number,
+    excludeVehicleId?: string | null
+  ): boolean {
+    const cos = Math.cos(headingAngle);
+    const sin = Math.sin(headingAngle);
+    for (const d of [0, 2.5, 5.5]) {
+      const px = laneCenter.x + cos * d;
+      const py = laneCenter.y + sin * d;
+      if (
+        this.world.isPointBlocked(px, py, 0.9) ||
+        this.isRestrictedArea(px, py) ||
+        isTunnelBlockedForVehicle(this.world.map, px, py, v.category)
+      ) {
+        return false;
+      }
+      for (const other of this.world.vehicles.values()) {
+        if (other.id === v.id || other.id === excludeVehicleId) continue;
+        if (Math.hypot(other.x - px, other.y - py) < 2.2) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
    * 指定角度方向の前方が地形・トンネルブロッカー・他車両で塞がれているか判定する。
    */
   private isPathBlocked(
@@ -1581,7 +1758,12 @@ export class NpcVehicleManager {
     angle: number,
     maxDist: number,
     excludeVehicleId?: string | null
-  ): { blocked: boolean; staticOnly: boolean } {
+  ): {
+    blocked: boolean;
+    staticOnly: boolean;
+    occupiedVehicleAhead: boolean;
+    oppositeOccupiedVehicleAhead: boolean;
+  } {
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     const steps = [2.4, 4.0, maxDist].filter((d) => d <= maxDist + 0.01);
@@ -1593,25 +1775,73 @@ export class NpcVehicleManager {
         this.isRestrictedArea(px, py) ||
         isTunnelBlockedForVehicle(this.world.map, px, py, v.category)
       ) {
-        return { blocked: true, staticOnly: true };
+        return {
+          blocked: true,
+          staticOnly: true,
+          occupiedVehicleAhead: false,
+          oppositeOccupiedVehicleAhead: false,
+        };
       }
       for (const other of this.world.vehicles.values()) {
-        if (other.id === v.id || other.exploded || other.id === excludeVehicleId) continue;
+        if (other.id === v.id || other.id === excludeVehicleId) continue;
         if (Math.hypot(other.x - px, other.y - py) < 2.0) {
-          return { blocked: true, staticOnly: false };
+          const occupied = other.driverId !== null;
+          const opposite = occupied && Math.abs(angleDiff(other.angle, v.angle)) > Math.PI * 0.6;
+          return {
+            blocked: true,
+            staticOnly: false,
+            occupiedVehicleAhead: occupied,
+            oppositeOccupiedVehicleAhead: opposite,
+          };
         }
       }
     }
-    return { blocked: false, staticOnly: false };
+    return {
+      blocked: false,
+      staticOnly: false,
+      occupiedVehicleAhead: false,
+      oppositeOccupiedVehicleAhead: false,
+    };
   }
 
   /**
    * 左右で開いている迂回方向 (-1: 左, +1: 右) を探索する。どちらも塞がれている場合は null。
+   * restrictToSameDirectionLanes=true の場合、道路の車線数から反対車線に出ない同方向レーンのみを選択する。
    */
   private findOpenDetourSide(
     v: VehicleEntity,
-    excludeVehicleId?: string | null
-  ): { side: -1 | 1; offsetAngle: number } | null {
+    excludeVehicleId?: string | null,
+    restrictToSameDirectionLanes = false
+  ): { side: -1 | 1; offsetAngle: number; laneCenter?: { x: number; y: number } } | null {
+    if (restrictToSameDirectionLanes) {
+      const laneInfo = getSameDirectionLaneInfo(this.world.map, v.x, v.y, v.angle);
+      if (laneInfo.onSameDirectionLane) {
+        // 一番左レーン優先のため、左側の同方向レーンを先に確認し、次に1つ右の同方向レーンを確認する
+        if (
+          laneInfo.hasLeftLane &&
+          laneInfo.leftLaneCenter &&
+          this.isLaneClearForMerge(v, laneInfo.leftLaneCenter, v.angle, excludeVehicleId)
+        ) {
+          return { side: -1, offsetAngle: 0.55, laneCenter: laneInfo.leftLaneCenter };
+        }
+        if (
+          laneInfo.hasRightLane &&
+          laneInfo.rightLaneCenter &&
+          this.isLaneClearForMerge(v, laneInfo.rightLaneCenter, v.angle, excludeVehicleId)
+        ) {
+          return { side: 1, offsetAngle: 0.55, laneCenter: laneInfo.rightLaneCenter };
+        }
+        return null;
+      }
+      if (
+        laneInfo.hasLeftLane &&
+        laneInfo.leftLaneCenter &&
+        this.isLaneClearForMerge(v, laneInfo.leftLaneCenter, v.angle, excludeVehicleId)
+      ) {
+        return { side: -1, offsetAngle: 0.55, laneCenter: laneInfo.leftLaneCenter };
+      }
+    }
+
     const offsets = [0.55, 0.95, 1.3];
     for (const off of offsets) {
       const leftClear = !this.isPathBlocked(v, v.angle - off, 4.8, excludeVehicleId).blocked;
@@ -1676,7 +1906,16 @@ export class NpcVehicleManager {
       ai.avoidanceTimer = Math.max(0, (ai.avoidanceTimer ?? 0) - dt);
       const dir: -1 | 1 = ai.avoidanceDir ?? 1;
       const baseAngle = ai.avoidanceBaseAngle ?? v.angle;
-      const detourAngle = ai.avoidanceTargetAngle ?? v.angle + dir * 0.65;
+      let detourAngle = ai.avoidanceTargetAngle ?? v.angle + dir * 0.65;
+
+      if (waitHonkBeforeAvoid && ai.avoidanceLaneX !== undefined && ai.avoidanceLaneY !== undefined) {
+        const fx = Math.cos(baseAngle);
+        const fy = Math.sin(baseAngle);
+        const proj = (v.x - ai.avoidanceLaneX) * fx + (v.y - ai.avoidanceLaneY) * fy;
+        const targetX = ai.avoidanceLaneX + fx * (proj + 4.5);
+        const targetY = ai.avoidanceLaneY + fy * (proj + 4.5);
+        detourAngle = Math.atan2(targetY - v.y, targetX - v.x);
+      }
 
       // 後半で元の進行方向が開けていれば早めに戻す
       if (
@@ -1686,6 +1925,8 @@ export class NpcVehicleManager {
         this.steerTowards(v, baseAngle, Math.min(maxSpd, 10), dt);
         if (ai.avoidanceTimer <= 0) {
           ai.avoidanceMode = 'none';
+          ai.avoidanceLaneX = undefined;
+          ai.avoidanceLaneY = undefined;
           ai.blockedTime = 0;
           ai.roadAlignTimer = 2.0;
         }
@@ -1696,21 +1937,27 @@ export class NpcVehicleManager {
         this.steerTowards(v, detourAngle, Math.min(maxSpd, 10), dt, 2.2);
         if (ai.avoidanceTimer <= 0) {
           ai.avoidanceMode = 'none';
+          ai.avoidanceLaneX = undefined;
+          ai.avoidanceLaneY = undefined;
           ai.blockedTime = 0;
           ai.roadAlignTimer = 2.0;
         }
         return true;
       }
       // 迂回中に行き詰まったら再度開いている側を探すかバックへ切替
-      const nextDetour = this.findOpenDetourSide(v, excludeVehicleId);
+      const nextDetour = this.findOpenDetourSide(v, excludeVehicleId, waitHonkBeforeAvoid);
       if (nextDetour) {
         ai.avoidanceDir = nextDetour.side;
         ai.avoidanceTargetAngle = v.angle + nextDetour.side * nextDetour.offsetAngle;
+        ai.avoidanceLaneX = nextDetour.laneCenter?.x;
+        ai.avoidanceLaneY = nextDetour.laneCenter?.y;
         this.steerTowards(v, ai.avoidanceTargetAngle, Math.min(maxSpd, 9), dt, 2.2);
       } else {
         ai.avoidanceMode = 'reverse';
         ai.avoidanceTimer = 0.9;
         ai.avoidanceDir = dir;
+        ai.avoidanceLaneX = undefined;
+        ai.avoidanceLaneY = undefined;
         this.applyReverseTurn(v, dt, maxSpd, dir, excludeVehicleId);
       }
       return true;
@@ -1720,12 +1967,62 @@ export class NpcVehicleManager {
     if (!check.blocked) {
       ai.blockedTime = 0;
       ai.avoidanceMode = 'none';
+      ai.avoidanceLaneX = undefined;
+      ai.avoidanceLaneY = undefined;
       return false;
     }
 
     ai.blockedTime = (ai.blockedTime ?? 0) + dt;
 
-    // 通常運転で他車両に塞がれた直後はまずクラクションを鳴らして待機
+    // 通常NPC車両で進行方向が同じ（または非逆向きの）NPC/プレイヤー乗車車両に塞がれている場合は、
+    // 渋滞や信号待ちと判断して迂回・追い越しは行わず後ろで待機する
+    if (waitHonkBeforeAvoid && check.occupiedVehicleAhead && !check.oppositeOccupiedVehicleAhead) {
+      ai.state = 'blocked_honking';
+      v.honking = ai.blockedTime < 1.2;
+      v.braking = true;
+      v.throttleActive = false;
+      v.vx *= Math.max(0, 1 - 10 * dt);
+      v.vy *= Math.max(0, 1 - 10 * dt);
+      if (Math.hypot(v.vx, v.vy) < 0.25) {
+        v.vx = 0;
+        v.vy = 0;
+      }
+      return true;
+    }
+
+    // 進行方向が逆のNPC/プレイヤー乗車車両に塞がれている場合は待機せず右側から回避を行う
+    if (waitHonkBeforeAvoid && check.oppositeOccupiedVehicleAhead) {
+      const laneInfo = getSameDirectionLaneInfo(this.world.map, v.x, v.y, v.angle);
+      let rightDetour: { side: 1; offsetAngle: number; laneCenter?: { x: number; y: number } } | null = null;
+      if (
+        laneInfo.hasRightLane &&
+        laneInfo.rightLaneCenter &&
+        this.isLaneClearForMerge(v, laneInfo.rightLaneCenter, v.angle, excludeVehicleId)
+      ) {
+        rightDetour = { side: 1, offsetAngle: 0.55, laneCenter: laneInfo.rightLaneCenter };
+      } else {
+        for (const off of [0.55, 0.95, 1.3]) {
+          if (!this.isPathBlocked(v, v.angle + off, 4.8, excludeVehicleId).blocked) {
+            rightDetour = { side: 1, offsetAngle: off };
+            break;
+          }
+        }
+      }
+      if (rightDetour) {
+        ai.avoidanceMode = 'detour';
+        ai.avoidanceDir = 1;
+        ai.avoidanceBaseAngle = v.angle;
+        ai.avoidanceTargetAngle = v.angle + rightDetour.offsetAngle;
+        ai.avoidanceLaneX = rightDetour.laneCenter?.x;
+        ai.avoidanceLaneY = rightDetour.laneCenter?.y;
+        ai.avoidanceTimer = 1.15;
+        if (ai.state === 'blocked_honking') ai.state = 'patrol';
+        this.steerTowards(v, ai.avoidanceTargetAngle, Math.min(maxSpd, 10), dt, 2.2);
+        return true;
+      }
+    }
+
+    // 通常運転で無人車両等に塞がれた直後はまずクラクションを鳴らして待機
     if (waitHonkBeforeAvoid && !check.staticOnly && ai.blockedTime < 0.85) {
       ai.state = 'blocked_honking';
       v.honking = true;
@@ -1735,13 +2032,16 @@ export class NpcVehicleManager {
       return true;
     }
 
-    // 左右で開いている側を探して迂回、どちらも塞がれていればバックで切り返す
-    const detour = this.findOpenDetourSide(v, excludeVehicleId);
+    // 左右（通常NPC車両は反対車線に出ない同方向レーン限定）で開いている側を探して迂回・追い越し、
+    // どちらも塞がれていればバックで切り返す
+    const detour = this.findOpenDetourSide(v, excludeVehicleId, waitHonkBeforeAvoid);
     if (detour) {
       ai.avoidanceMode = 'detour';
       ai.avoidanceDir = detour.side;
       ai.avoidanceBaseAngle = v.angle;
       ai.avoidanceTargetAngle = v.angle + detour.side * detour.offsetAngle;
+      ai.avoidanceLaneX = detour.laneCenter?.x;
+      ai.avoidanceLaneY = detour.laneCenter?.y;
       ai.avoidanceTimer = 1.15;
       if (ai.state === 'blocked_honking') ai.state = 'patrol';
       this.steerTowards(v, ai.avoidanceTargetAngle, Math.min(maxSpd, 10), dt, 2.2);
@@ -1751,6 +2051,8 @@ export class NpcVehicleManager {
       const dir: -1 | 1 = backLeftClear && !backRightClear ? -1 : 1;
       ai.avoidanceMode = 'reverse';
       ai.avoidanceDir = dir;
+      ai.avoidanceLaneX = undefined;
+      ai.avoidanceLaneY = undefined;
       ai.avoidanceTimer = 0.9;
       if (ai.state === 'blocked_honking') ai.state = 'patrol';
       this.applyReverseTurn(v, dt, maxSpd, dir, excludeVehicleId);
@@ -1892,7 +2194,7 @@ export class NpcVehicleManager {
     const lookY = ped.y + Math.sin(baseAngle) * 1.4;
 
     for (const veh of this.world.vehicles.values()) {
-      if (veh.exploded || veh.id === excludeVehicleId) continue;
+      if (veh.id === excludeVehicleId) continue;
       const contact = computeVehicleObbContact(lookX, lookY, 0.55, veh);
       const curContact = computeVehicleObbContact(ped.x, ped.y, 0.55, veh);
       if (contact.surfaceDist <= 0.35 || curContact.surfaceDist <= 0.25) {
@@ -2100,7 +2402,7 @@ export class NpcVehicleManager {
             if (targetCar.isNpc && targetCar.driverId) {
               this.ejectDriverForCarjack(targetCar, ped.id, null);
             } else if (targetCar.driverId) {
-              this.world.forceExitVehicle(targetCar.driverId, 1.5);
+              this.world.forceExitVehicle(targetCar.driverId, 2.0);
             }
             targetCar.driverId = ped.id;
             targetCar.isNpc = true;
@@ -2178,7 +2480,14 @@ export class NpcVehicleManager {
               ped.role === 'swat_trooper' ||
               ped.role === 'agent' ||
               ped.role === 'soldier';
-            if (ped.targetId && ped.sourceVehicleId && !isLawEnforcement) {
+            if (isLawEnforcement) {
+              if (ped.role === 'cop') {
+                ped.state = ped.targetId ? 'arrest' : 'walk';
+              } else {
+                ped.state = ped.targetId ? 'combat' : 'walk';
+              }
+              ped.timer = 5.0;
+            } else if (ped.targetId && ped.sourceVehicleId) {
               // 銃を持っている場合は発砲、ない場合は車を奪う行動をとる
               if (ped.weaponId !== 'fist') {
                 ped.state = 'retaliate';
@@ -2216,7 +2525,7 @@ export class NpcVehicleManager {
         } else {
           if (targetCar.driverId) {
             if (this.world.players.has(targetCar.driverId)) {
-              this.world.forceExitVehicle(targetCar.driverId, 1.5);
+              this.world.forceExitVehicle(targetCar.driverId, 2.0);
             } else if (targetCar.isNpc) {
               this.ejectDriverForCarjack(targetCar, ped.id, null);
             }

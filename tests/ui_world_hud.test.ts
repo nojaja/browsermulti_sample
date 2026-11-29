@@ -9,6 +9,7 @@ import {
   computeOrbitArrowPositions,
   computeNameTags,
 } from '../src/ui/RadarIndicator';
+import { NAMETAG_SPRITE_SCALE } from '../src/ui/WorldHudRenderer';
 import { WorldState } from '../src/game/WorldState';
 import { KillCause } from '../src/game/rules/GameRules';
 import {
@@ -107,6 +108,8 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
     expect(tags).toHaveLength(1);
     expect(tags[0].name).toBe('Enemy');
     expect(tags[0].inVehicle).toBe(true);
+    expect(NAMETAG_SPRITE_SCALE.width).toBeCloseTo(9.0, 2);
+    expect(NAMETAG_SPRITE_SCALE.height).toBeCloseTo(1.7, 2);
   });
 });
 

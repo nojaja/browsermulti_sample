@@ -174,6 +174,109 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
     expect(WANTED_LEVELS[2].maxPoliceCars).toBe(2);
     expect(roadblocks.length).toBe(3);
   });
+
+  it('長時間スポーンサイクルを回しても Lv.1/Lv.2 の警察車両が仕様上限（1台 / 2台）を超えて過剰スポーンしない', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    world.addCrimeScore(p1.id, 120); // Lv.1
+    expect(p1.wantedLevel).toBe(1);
+
+    // 10秒分（スポーンサイクル多数回）ステップを進める（自然解除・逮捕を防ぐためクールダウンをリセットしつつ移動）
+    for (let i = 0; i < 60 * 10; i++) {
+      p1.wantedCooldownTimer = 0;
+      p1.x = 100 + Math.cos(i * 0.05) * 15;
+      p1.y = 100 + Math.sin(i * 0.05) * 15;
+      world.step(1 / 60);
+    }
+
+    const lv1Police = Array.from(world.vehicles.values()).filter(
+      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded
+    );
+    expect(lv1Police.length).toBeLessThanOrEqual(1);
+
+    // Lv.2 へ上昇させてさらに10秒進める
+    world.addCrimeScore(p1.id, 250);
+    expect(p1.wantedLevel).toBe(2);
+    for (let i = 0; i < 60 * 10; i++) {
+      p1.x = 100 + Math.cos(i * 0.05) * 15;
+      p1.y = 100 + Math.sin(i * 0.05) * 15;
+      world.step(1 / 60);
+    }
+
+    const lv2Police = Array.from(world.vehicles.values()).filter(
+      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded
+    );
+    expect(lv2Police.length).toBeLessThanOrEqual(2);
+  });
+
+  it('Lv.4 では通常パトカー最大2台 + SWATバン1台（計3台）に制限され、Lv.5 で旧パトカー・SWATが撤去される', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const pCar = world.spawnVehicle('sports', 100, 100, 0);
+    pCar.driverId = p1.id;
+    p1.vehicleId = pCar.id;
+
+    world.addCrimeScore(p1.id, 1100); // Lv.4
+    expect(p1.wantedLevel).toBe(4);
+
+    for (let i = 0; i < 60 * 10; i++) {
+      // 逮捕されないようマップ中央付近で高速周回を維持
+      const ang = i * 0.05;
+      pCar.x = 120 + Math.cos(ang) * 20;
+      pCar.y = 120 + Math.sin(ang) * 20;
+      pCar.vx = -Math.sin(ang) * 18;
+      pCar.vy = Math.cos(ang) * 18;
+      p1.x = pCar.x;
+      p1.y = pCar.y;
+      p1.vx = pCar.vx;
+      p1.vy = pCar.vy;
+      world.step(1 / 60);
+    }
+
+    expect(p1.wantedLevel).toBe(4);
+    const lv4Pursuers = Array.from(world.vehicles.values()).filter(
+      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === p1.id
+    );
+    const policeCount = lv4Pursuers.filter((v) => v.category === 'police').length;
+    const swatCount = lv4Pursuers.filter((v) => v.category === 'swat').length;
+    expect(policeCount).toBeLessThanOrEqual(2);
+    expect(swatCount).toBeLessThanOrEqual(1);
+    expect(lv4Pursuers.length).toBeLessThanOrEqual(3);
+
+    // Lv.5 へ上昇すると旧パトカー・SWATバン（巡回含む）は撤去され agent_car へ置換される
+    world.addCrimeScore(p1.id, 600);
+    expect(p1.wantedLevel).toBe(5);
+    for (let i = 0; i < 60 * 5; i++) {
+      const ang = i * 0.05;
+      pCar.x = 120 + Math.cos(ang) * 20;
+      pCar.y = 120 + Math.sin(ang) * 20;
+      pCar.vx = -Math.sin(ang) * 18;
+      pCar.vy = Math.cos(ang) * 18;
+      p1.x = pCar.x;
+      p1.y = pCar.y;
+      p1.vx = pCar.vx;
+      p1.vy = pCar.vy;
+      world.step(1 / 60);
+    }
+    const oldPoliceOrSwat = Array.from(world.vehicles.values()).filter(
+      (v) => v.isNpc && !v.exploded && (v.category === 'police' || v.category === 'swat')
+    );
+    expect(oldPoliceOrSwat.length).toBe(0);
+  });
+
+  it('非手配時(Lv.0)に長時間経過しても通常交通のパトカーが上限を無視して無限にスポーンしない', () => {
+    const world = makeWorld();
+    world.addPlayer('p1', 'Alice', false);
+
+    for (let i = 0; i < 60 * 30; i++) {
+      world.step(1 / 60);
+    }
+
+    const npcVehicles = Array.from(world.vehicles.values()).filter((v) => v.isNpc && !v.exploded);
+    const ambientPolice = npcVehicles.filter((v) => v.isPoliceNpc);
+    expect(npcVehicles.length).toBeLessThanOrEqual(54);
+    expect(ambientPolice.length).toBeLessThanOrEqual(2);
+  });
 });
 
 describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・挟み撃ち・進入不可待機）', () => {

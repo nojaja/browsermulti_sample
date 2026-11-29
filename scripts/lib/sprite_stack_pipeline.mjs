@@ -348,13 +348,69 @@ export function viewsToSlices(views, opts) {
  */
 export function createDamagedVariant(sheet, sliceW, sliceH, sliceCount, mode = 'damaged', seed = 1) {
   const out = createCanvas(sheet.width, sheet.height);
-  out.data.set(sheet.data);
 
   let rng = seed >>> 0;
   const nextRand = () => {
     rng = (rng * 1664525 + 1013904223) >>> 0;
     return rng / 4294967296;
   };
+
+  if (mode === 'burned') {
+    // 爆発後の黒焦げ残骸: 高さを約55%へ垂直圧縮し、底面の横広がり・前後左右の凹み・屋根の陥没を強調する
+    const crushedTop = Math.max(3, Math.floor(sliceCount * 0.56));
+    const cx = sliceW * 0.5;
+    const cy = sliceH * 0.5;
+
+    for (let z = 0; z < crushedTop; z++) {
+      const ox = z * sliceW;
+      const zRatio = z / Math.max(1, crushedTop - 1);
+      const srcZ = Math.min(sliceCount - 1, Math.floor((z / crushedTop) * sliceCount));
+      const srcOx = srcZ * sliceW;
+
+      for (let y = 0; y < sliceH; y++) {
+        for (let x = 0; x < sliceW; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+
+          // 下層は潰れてわずかに外へ広がり、上層は内側に歪んで縮む
+          const spreadScale = z <= 1 ? 0.93 : 1.0 + zRatio * 0.08;
+          // 非対称な波による車体のクシャッとした歪み
+          const warpX = Math.round(Math.sin(y * 0.42 + seed + z * 0.5) * (0.6 + zRatio * 0.9));
+          const warpY = Math.round(Math.cos(x * 0.48 + seed * 1.7 + z * 0.4) * (0.6 + zRatio * 0.9));
+
+          const sx = Math.round(cx + dx * spreadScale) + warpX;
+          const sy = Math.round(cy + dy * spreadScale) + warpY;
+          if (sx < 0 || sx >= sliceW || sy < 0 || sy >= sliceH) continue;
+
+          const px = getPixel(sheet, srcOx + sx, sy);
+          if (px[3] < 128) continue;
+
+          // 前後端・四隅の大きな凹み欠損
+          const isEdge = y < 3 || y >= sliceH - 3 || x < 2 || x >= sliceW - 2;
+          if (isEdge && nextRand() < 0.28) continue;
+
+          // 屋根・キャビン中央のベコッと陥没した穴・亀裂
+          const inRoofCenter =
+            Math.abs(dx) < sliceW * 0.26 &&
+            dy > -sliceH * 0.24 &&
+            dy < sliceH * 0.22;
+          if (zRatio >= 0.62 && inRoofCenter && nextRand() < 0.52) continue;
+
+          // 最上層のギザギザ欠損
+          if (z >= crushedTop - 1 && nextRand() < 0.35) continue;
+
+          // 濃い黒焦げ＋煤の陰影ムラ
+          const shade = 0.16 + nextRand() * 0.16 + (1 - zRatio) * 0.04;
+          const lum = Math.floor((px[0] * 0.299 + px[1] * 0.587 + px[2] * 0.114) * shade);
+          const [qr, qg, qb] = quantizeRgbToPalette(lum, lum, lum + 3);
+          setPixel(out, ox + x, y, [qr, qg, qb, 255]);
+        }
+      }
+    }
+    return out;
+  }
+
+  out.data.set(sheet.data);
 
   for (let z = 0; z < sliceCount; z++) {
     const ox = z * sliceW;
@@ -374,15 +430,6 @@ export function createDamagedVariant(sheet, sliceW, sliceH, sliceCount, mode = '
             const [qr, qg, qb] = quantizeRgbToPalette(px[0] * 0.65, px[1] * 0.65, px[2] * 0.65);
             setPixel(out, ox + x, y, [qr, qg, qb, 255]);
           }
-        } else if (mode === 'burned') {
-          // 最上層の一部欠損 + 黒焦げパレット置換
-          if (z >= sliceCount - 2 && nextRand() < 0.3) {
-            setPixel(out, ox + x, y, [0, 0, 0, 0]);
-            continue;
-          }
-          const lum = Math.floor((px[0] * 0.299 + px[1] * 0.587 + px[2] * 0.114) * 0.28);
-          const [qr, qg, qb] = quantizeRgbToPalette(lum, lum, lum + 4);
-          setPixel(out, ox + x, y, [qr, qg, qb, 255]);
         }
       }
     }

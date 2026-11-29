@@ -41,7 +41,7 @@ export const EXPLOSION_SPECS: Record<ExplosionClass, ExplosionClassSpec> = {
   },
 };
 
-export const MAX_PARKED_CARS = 48;
+export const MAX_PARKED_CARS = 144;
 export const PLAYER_VISIBILITY_RADIUS = 28;
 
 export const PLAYER_CONFIG = {
@@ -685,7 +685,7 @@ export const WANTED_LEVELS: WantedLevelSpec[] = [
   {
     level: 4,
     crimeScoreThreshold: 1000,
-    maxPoliceCars: 4,
+    maxPoliceCars: 3, // 通常パトカー最大2台 + SWATバン1台
     cooldownSec: 0,
     deployVehicles: ['police', 'swat'],
     hasRoadblock: true,

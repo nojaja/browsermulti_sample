@@ -226,7 +226,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(p1.throwChargeSec).toBe(0);
   });
 
-  it('Bail Out非対応: 高速走行中に ENTER_EXIT を押しても減速後に降車する', () => {
+  it('車両が停止していなくても走行中に ENTER_EXIT を押すと即座に降車できる', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', p1.x, p1.y, 0);
@@ -236,13 +236,26 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
     world.step(1 / 60);
-    // 高速なので即座には降りない
-    expect(p1.vehicleId).toBe(car.id);
-
-    // 減速し続けると一定速度以下で自動降車
-    world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
-    for (let i = 0; i < 180; i++) world.step(1 / 60);
+    // 高速走行中でも即座に降車する
     expect(p1.vehicleId).toBeNull();
+    expect(car.driverId).toBeNull();
+  });
+
+  it('低速・中速走行中に ENTER_EXIT を押した場合も減速を待たずに即座に降車できる', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+    car.vx = 6;
+
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
+
+    expect(p1.vehicleId).toBeNull();
+    expect(car.driverId).toBeNull();
+    // 車外に配置されていること
+    expect(Math.hypot(p1.x - car.x, p1.y - car.y)).toBeGreaterThan(0.5);
   });
 
   it('警察NPC運転中のパトカーも強奪でき、元のNPCは降車して手配度1が誘発される', () => {
@@ -565,12 +578,12 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(world.recentBloodSparks.length).toBeGreaterThan(0);
   });
 
-  it('警察車両を除き、車両を奪われたプレイヤーは1.5秒間気絶状態になる', () => {
+  it('警察車両を含め、車両を奪われたプレイヤーは2秒間気絶状態になる', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
 
-    // 一般車両を奪われた場合: 1.5秒間気絶 (stunTimer = 1.5)
+    // 一般車両を奪われた場合: 2秒間気絶 (stunTimer = 2.0)
     const sedan = world.spawnVehicle('sedan', 100, 100, 0, false);
     sedan.driverId = p2.id;
     p2.vehicleId = sedan.id;
@@ -584,20 +597,20 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
 
     expect(p1.vehicleId).toBe(sedan.id);
     expect(p2.vehicleId).toBeNull();
-    expect(p2.stunTimer).toBeCloseTo(1.5, 1);
+    expect(p2.stunTimer).toBeCloseTo(2.0, 1);
 
     // 気絶中は移動入力しても動けない
     const stunnedX = p2.x;
     world.applyInput('p2', { seq: 1, moveX: 1, moveY: 0, aimAngle: 0, actions: 0 });
-    world.step(0.75);
+    world.step(1.0);
     expect(p2.x).toBeCloseTo(stunnedX, 3);
-    expect(p2.stunTimer).toBeGreaterThan(0.5);
+    expect(p2.stunTimer).toBeGreaterThan(0.8);
 
-    // 1.5秒経過後に気絶解除
-    world.step(0.8);
+    // 2秒経過後に気絶解除
+    world.step(1.1);
     expect(p2.stunTimer).toBe(0);
 
-    // 警察車両 (police) を奪われた場合: 気絶しない
+    // 警察車両 (police) を奪われた場合も同様に2秒間気絶する
     const copCar = world.spawnVehicle('police', 130, 100, 0, false);
     copCar.driverId = p1.id;
     p1.vehicleId = copCar.id;
@@ -612,10 +625,10 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
 
     expect(p2.vehicleId).toBe(copCar.id);
     expect(p1.vehicleId).toBeNull();
-    expect(p1.stunTimer).toBe(0);
+    expect(p1.stunTimer).toBeCloseTo(2.0, 1);
   });
 
-  it('警察車両を除き、車両を奪われたNPCは3秒間気絶(knockdown/downed)状態になり、警察車両のNPCは気絶しない', () => {
+  it('警察車両を含め、車両を奪われたNPCは2秒間気絶(knockdown/downed)状態になる', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const npcCar = world.npcManager.spawnNpcVehicle('sedan', p1.x + 1.5, p1.y, 0, 'civilian');
@@ -627,19 +640,19 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(ejectedCiv).toBeDefined();
     expect(ejectedCiv!.state).toBe('knockdown');
     expect(ejectedCiv!.downed).toBe(true);
-    expect(ejectedCiv!.timer).toBeCloseTo(3.0, 1);
+    expect(ejectedCiv!.timer).toBeCloseTo(2.0, 1);
 
-    // 1.5秒後はまだ気絶中
-    world.step(1.5);
+    // 1.0秒後はまだ気絶中
+    world.step(1.0);
     expect(ejectedCiv!.state).toBe('knockdown');
     expect(ejectedCiv!.downed).toBe(true);
 
-    // 合計3.1秒経過後に復帰
-    world.step(1.6);
+    // 合計2.1秒経過後に復帰
+    world.step(1.1);
     expect(ejectedCiv!.downed).toBe(false);
     expect(ejectedCiv!.state).not.toBe('knockdown');
 
-    // 警察車両 (police) のNPCは強奪されても気絶しない
+    // 警察車両 (police) のNPCも強奪されると2秒間気絶する
     const world2 = createTestWorld();
     const p2 = world2.addPlayer('p2', 'Bob', false);
     const copCar = world2.npcManager.spawnNpcVehicle('police', p2.x + 1.5, p2.y, 0, 'police');
@@ -648,7 +661,13 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
 
     const ejectedCop = world2.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === copCar.id);
     expect(ejectedCop).toBeDefined();
+    expect(ejectedCop!.state).toBe('knockdown');
+    expect(ejectedCop!.downed).toBe(true);
+    expect(ejectedCop!.timer).toBeCloseTo(2.0, 1);
+
+    // 2.1秒経過後に復帰し、逮捕行動(arrest)へ移行する
+    world2.step(2.1);
     expect(ejectedCop!.downed).toBe(false);
-    expect(ejectedCop!.state).not.toBe('knockdown');
+    expect(ejectedCop!.state).toBe('arrest');
   });
 });

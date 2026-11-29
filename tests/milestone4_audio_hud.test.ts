@@ -336,6 +336,88 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     ]);
     expect(p1.alive).toBe(true);
   });
+
+  it('車両轢き効果音 (sfx/vehicle_run_over) がアセット登録され、playVehicleRunOver で再生される', () => {
+    expect(AUDIO_ASSET_PATHS['sfx/vehicle_run_over']).toBe('assets/sfx/vehicle_run_over.mp3');
+    const mp3Path = path.join(process.cwd(), 'public', 'assets/sfx/vehicle_run_over.mp3');
+    expect(fs.existsSync(mp3Path)).toBe(true);
+
+    const origAudioContext = (globalThis as Record<string, unknown>).AudioContext;
+    const startedBuffers: unknown[] = [];
+    class MockAudioContext {
+      state = 'running';
+      sampleRate = 22050;
+      currentTime = 0;
+      destination = {};
+      resume() {
+        return Promise.resolve();
+      }
+      createGain() {
+        return { gain: { value: 1, setTargetAtTime: () => {} }, connect: () => ({}) };
+      }
+      createBuffer() {
+        return { getChannelData: () => new Float32Array(100) };
+      }
+      createBufferSource() {
+        const node = {
+          buffer: null as unknown,
+          playbackRate: { value: 1 },
+          connect: () => node,
+          start: () => {
+            startedBuffers.push(node.buffer);
+          },
+          stop: () => {},
+        };
+        return node;
+      }
+    }
+    (globalThis as Record<string, unknown>).AudioContext = MockAudioContext;
+    try {
+      const audio = new AudioEngine();
+      audio.unlock();
+      startedBuffers.length = 0;
+      const map = (audio as unknown as { buffers: Map<string, unknown> }).buffers;
+      const runOverBuf = { tag: 'vehicle_run_over', duration: 0.6 };
+      map.set('sfx/vehicle_run_over', runOverBuf);
+
+      audio.playVehicleRunOver(5, 12);
+      expect(startedBuffers).toEqual([runOverBuf]);
+    } finally {
+      (globalThis as Record<string, unknown>).AudioContext = origAudioContext;
+    }
+  });
+
+  it('WorldState: NPC歩行者とプレイヤーが車両に轢かれたときに recentVehicleRunOvers に記録される', () => {
+    const world = new WorldState({
+      mapId: 'tokyo',
+      mode: 'points',
+      targetValue: 50000,
+      timeLimitSec: 180,
+      copsEnabled: false,
+      maxWantedLevel: 6,
+    });
+    const driver = world.addPlayer('driver', 'Driver', false);
+    const victim = world.addPlayer('victim', 'Victim', true);
+    victim.invulnTimer = 0;
+    victim.vehicleRamCooldown = 0;
+
+    const v = world.spawnVehicle('sedan', 120, 120, 0);
+    driver.vehicleId = v.id;
+    v.driverId = driver.id;
+    v.vx = 18;
+    v.vy = 0;
+
+    // 車両の進行方向前方（x = 122 付近）にプレイヤーとNPC歩行者を配置
+    victim.x = 122.0;
+    victim.y = 120;
+    const ped = world.npcManager.spawnPedestrian('civilian', 122.2, 120.2);
+
+    world.step(0.016);
+
+    expect(world.recentVehicleRunOvers.length).toBeGreaterThanOrEqual(2);
+    expect(ped.hp).toBeLessThan(ped.maxHp);
+    expect(victim.hp).toBeLessThan(100);
+  });
 });
 
 describe('Milestone 4: 対戦相手方向矢印 (multiplayer_spec.md 3章・6.2節)', () => {

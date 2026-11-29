@@ -10155,7 +10155,67 @@
           ]
         ]
       }
-    ]
+    ],
+    "biomeSpawns": {
+      "imperial_moat": {
+        "car_density": 500,
+        "ped_density": 450,
+        "car_multiplier": 1,
+        "ped_multiplier": 1,
+        "police_car_ratio": 150,
+        "police_ped_ratio": 130
+      },
+      "marunouchi_cbd": {
+        "car_density": 850,
+        "ped_density": 800,
+        "car_multiplier": 1,
+        "ped_multiplier": 1,
+        "good_car_ratio": 500,
+        "police_car_ratio": 120
+      },
+      "shibuya_neon": {
+        "car_density": 850,
+        "ped_density": 950,
+        "car_multiplier": 1,
+        "ped_multiplier": 1,
+        "gang_car_ratio": 120,
+        "gang_char_ratio": 140
+      },
+      "shinjuku_west": {
+        "car_density": 800,
+        "ped_density": 850,
+        "car_multiplier": 1,
+        "ped_multiplier": 1
+      },
+      "akiba_rail": {
+        "car_density": 650,
+        "ped_density": 850,
+        "car_multiplier": 1,
+        "ped_multiplier": 1
+      },
+      "bunkyo_hill": {
+        "car_density": 450,
+        "ped_density": 500,
+        "car_multiplier": 1,
+        "ped_multiplier": 1
+      },
+      "ueno_shitamachi": {
+        "car_density": 600,
+        "ped_density": 750,
+        "car_multiplier": 1,
+        "ped_multiplier": 1,
+        "mugger_ratio": 90,
+        "gang_char_ratio": 150
+      },
+      "bay_warehouse": {
+        "car_density": 550,
+        "ped_density": 350,
+        "car_multiplier": 1,
+        "ped_multiplier": 1,
+        "bad_car_ratio": 550,
+        "gang_car_ratio": 150
+      }
+    }
   },
   "blockOverrides": {
     "blocks": {}

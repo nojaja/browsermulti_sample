@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { VEHICLES } from '../src/game/constants';
 import { InputAction } from '../src/input/InputManager';
-import { TileType } from '../src/map/MapData';
+import { ROAD_ARROW_RIGHT, ROAD_ARROW_LEFT, TileType } from '../src/map/MapData';
 
 function makeWorld(copsEnabled = false) {
   return new WorldState({
@@ -464,5 +464,291 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     }
     expect(npc.braking).toBe(false);
     expect(npc.x).toBeGreaterThan(stoppedX + 1.5);
+  });
+});
+
+describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機と左側レーン優先・追い越し制限', () => {
+  /**
+   * 連続して east 方向 (ROAD_ARROW_RIGHT) に走行可能な片側2車線（同方向2タイル幅）区間を探すヘルパー。
+   */
+  function findTwoLaneEastRoad(world: WorldState): { x: number; leftTy: number; rightTy: number } | null {
+    const map = world.map;
+    for (let ty = 3; ty < map.height - 5; ty++) {
+      for (let tx = 6; tx < map.width - 12; tx++) {
+        let ok = true;
+        for (let dx = 0; dx < 8; dx++) {
+          const iAbove = (ty - 1) * map.width + (tx + dx);
+          const iLeft = ty * map.width + (tx + dx);
+          const iRight = (ty + 1) * map.width + (tx + dx);
+          const isLeftSame =
+            map.tiles[iLeft] === TileType.ROAD &&
+            map.stopLines[iLeft] === 0 &&
+            (!map.medianTiles || map.medianTiles[iLeft] === 0) &&
+            (map.roadArrows[iLeft] & ROAD_ARROW_RIGHT) !== 0 &&
+            (map.roadArrows[iLeft] & ROAD_ARROW_LEFT) === 0;
+          const isRightSame =
+            map.tiles[iRight] === TileType.ROAD &&
+            map.stopLines[iRight] === 0 &&
+            (!map.medianTiles || map.medianTiles[iRight] === 0) &&
+            (map.roadArrows[iRight] & ROAD_ARROW_RIGHT) !== 0 &&
+            (map.roadArrows[iRight] & ROAD_ARROW_LEFT) === 0;
+          const isAboveNotRight =
+            map.tiles[iAbove] !== TileType.ROAD || (map.roadArrows[iAbove] & ROAD_ARROW_RIGHT) === 0;
+          if (!isLeftSame || !isRightSame || !isAboveNotRight) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          return { x: (tx + 1.5) * map.tileSize, leftTy: ty, rightTy: ty + 1 };
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 片側1車線 (東向き ROAD_ARROW_RIGHT が1タイル幅で、右隣が反対車線または非道路) の区間を探すヘルパー。
+   */
+  function findOneLaneEastRoad(world: WorldState): { x: number; ty: number } | null {
+    const map = world.map;
+    for (let ty = 3; ty < map.height - 4; ty++) {
+      for (let tx = 6; tx < map.width - 10; tx++) {
+        let ok = true;
+        for (let dx = 0; dx < 6; dx++) {
+          const iAbove = (ty - 1) * map.width + (tx + dx);
+          const iCur = ty * map.width + (tx + dx);
+          const iBelow = (ty + 1) * map.width + (tx + dx);
+          const curOk =
+            map.tiles[iCur] === TileType.ROAD &&
+            map.stopLines[iCur] === 0 &&
+            (!map.medianTiles || map.medianTiles[iCur] === 0) &&
+            (map.roadArrows[iCur] & ROAD_ARROW_RIGHT) !== 0;
+          const aboveNotRight =
+            map.tiles[iAbove] !== TileType.ROAD || (map.roadArrows[iAbove] & ROAD_ARROW_RIGHT) === 0;
+          const belowNotRight =
+            map.tiles[iBelow] !== TileType.ROAD ||
+            (map.medianTiles && map.medianTiles[iBelow] > 0) ||
+            (map.roadArrows[iBelow] & ROAD_ARROW_RIGHT) === 0;
+          if (!curOk || !aboveNotRight || !belowNotRight) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          return { x: (tx + 1.5) * map.tileSize, ty };
+        }
+      }
+    }
+    return null;
+  }
+
+  it('前方にNPCが乗っている車両がある場合、通常NPC車両は横が空いていても迂回せず後ろで待機する', () => {
+    const world = makeWorld();
+    const road = findTwoLaneEastRoad(world);
+    expect(road).not.toBeNull();
+    const ts = world.map.tileSize;
+    const laneY = (road!.leftTy + 0.5) * ts;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = road!.x + 60;
+    p1.y = laneY + 60;
+
+    // 前方にNPC乗車車両を配置（信号待ち・渋滞等で停止中を想定）
+    const frontNpc = world.npcManager.spawnNpcVehicle('sedan', road!.x + 5.5, laneY, 0);
+    const follower = world.npcManager.spawnNpcVehicle('compact', road!.x, laneY, 0);
+    follower.vx = 8;
+
+    for (let i = 0; i < 150; i++) {
+      // 前方車両を停止状態に保つ
+      frontNpc.vx = 0;
+      frontNpc.vy = 0;
+      frontNpc.x = road!.x + 5.5;
+      frontNpc.y = laneY;
+      world.step(1 / 60);
+    }
+
+    // 迂回せず同じレーン上で前方車両の後ろに停車して待機していること
+    expect(follower.x).toBeLessThan(frontNpc.x - 1.5);
+    expect(Math.abs(follower.y - laneY)).toBeLessThan(1.0);
+    expect(Math.hypot(follower.vx, follower.vy)).toBeLessThan(1.0);
+  });
+
+  it('前方にプレイヤーが乗っている車両がある場合、通常NPC車両は横が空いていても迂回せず後ろで待機する', () => {
+    const world = makeWorld();
+    const road = findTwoLaneEastRoad(world);
+    expect(road).not.toBeNull();
+    const ts = world.map.tileSize;
+    const laneY = (road!.leftTy + 0.5) * ts;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const playerCar = world.spawnVehicle('sedan', road!.x + 5.5, laneY, 0);
+    playerCar.driverId = p1.id;
+    p1.vehicleId = playerCar.id;
+    p1.x = playerCar.x;
+    p1.y = playerCar.y;
+
+    const follower = world.npcManager.spawnNpcVehicle('compact', road!.x, laneY, 0);
+    follower.vx = 8;
+
+    for (let i = 0; i < 150; i++) {
+      world.step(1 / 60);
+    }
+
+    // 迂回せず後ろで停車待機していること
+    expect(follower.x).toBeLessThan(playerCar.x - 1.5);
+    expect(Math.abs(follower.y - laneY)).toBeLessThan(1.0);
+    expect(Math.hypot(follower.vx, follower.vy)).toBeLessThan(1.0);
+  });
+
+  it('通常NPC車両は道路の一番左レーンを優先利用し、右隣の同方向レーンに居る場合は左レーンへ移動する', () => {
+    const world = makeWorld();
+    const road = findTwoLaneEastRoad(world);
+    expect(road).not.toBeNull();
+    const ts = world.map.tileSize;
+    const leftLaneY = (road!.leftTy + 0.5) * ts;
+    const rightLaneY = (road!.rightTy + 0.5) * ts;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = road!.x + 60;
+    p1.y = leftLaneY + 60;
+
+    // 右側の同方向レーンに配置して走行開始
+    const npc = world.npcManager.spawnNpcVehicle('sedan', road!.x, rightLaneY, 0);
+    npc.vx = 8;
+
+    for (let i = 0; i < 120; i++) {
+      world.step(1 / 60);
+    }
+
+    // 一番左レーン (leftTy) 側へ寄って走行していること
+    expect(npc.y).toBeLessThan(rightLaneY - ts * 0.45);
+    expect(Math.floor(npc.y / ts)).toBe(road!.leftTy);
+  });
+
+  it('一番左レーン前方に無人車両がある場合、1つ横の同方向レーンを使って追い越し、反対車線には出ない', () => {
+    const world = makeWorld();
+    const road = findTwoLaneEastRoad(world);
+    expect(road).not.toBeNull();
+    const ts = world.map.tileSize;
+    const leftLaneY = (road!.leftTy + 0.5) * ts;
+    const rightLaneMaxY = (road!.rightTy + 1) * ts;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = road!.x + 60;
+    p1.y = leftLaneY + 60;
+
+    // 一番左レーンの前方に無人車両（駐車・放置車両）を配置
+    const parked = world.spawnVehicle('sedan', road!.x + 6.0, leftLaneY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', road!.x, leftLaneY, 0);
+    npc.vx = 8;
+
+    let maxY = leftLaneY;
+    for (let i = 0; i < 240; i++) {
+      world.step(1 / 60);
+      if (npc.y > maxY) maxY = npc.y;
+    }
+
+    // 右隣の同方向レーン (y > leftLaneY) を使って追い越していること
+    expect(maxY).toBeGreaterThan(leftLaneY + 1.2);
+    // 反対車線 (rightLaneMaxY 以南) には出ていないこと
+    expect(maxY).toBeLessThan(rightLaneMaxY);
+    expect(npc.x).toBeGreaterThan(parked.x + 2.0);
+  });
+
+  it('片側1車線道路で前方に無人車両がある場合、反対車線には出ずに切り返しを行う', () => {
+    const world = makeWorld();
+    const road = findOneLaneEastRoad(world);
+    expect(road).not.toBeNull();
+    const ts = world.map.tileSize;
+    const laneY = (road!.ty + 0.5) * ts;
+    const oppositeBoundaryY = (road!.ty + 1) * ts;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = road!.x + 60;
+    p1.y = laneY + 60;
+
+    const startX = road!.x;
+    world.spawnVehicle('truck', startX + 5.0, laneY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('sedan', startX, laneY, 0);
+    npc.vx = 8;
+
+    let minX = startX;
+    let maxX = startX;
+    let maxY = laneY;
+    let maxAngleChange = 0;
+    for (let i = 0; i < 180; i++) {
+      world.step(1 / 60);
+      if (npc.x < minX) minX = npc.x;
+      if (npc.x > maxX) maxX = npc.x;
+      if (npc.y > maxY) maxY = npc.y;
+      const absAngle = Math.abs(Math.atan2(Math.sin(npc.angle), Math.cos(npc.angle)));
+      if (absAngle > maxAngleChange) maxAngleChange = absAngle;
+    }
+
+    // 反対車線側にはみ出さず、停車位置からバックして進行方向を切り替えていること
+    expect(maxY).toBeLessThan(oppositeBoundaryY + 0.2);
+    expect(minX).toBeLessThan(maxX - 0.8);
+    expect(maxAngleChange).toBeGreaterThan(0.3);
+  });
+
+  it('前方に進行方向が逆のNPC乗車車両がある場合、通常NPC車両は待機せず右側から回避する', () => {
+    const world = makeWorld();
+    const road = findTwoLaneEastRoad(world);
+    expect(road).not.toBeNull();
+    const ts = world.map.tileSize;
+    const laneY = (road!.leftTy + 0.5) * ts;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = road!.x + 60;
+    p1.y = laneY + 60;
+
+    // 進行方向が逆（西向き: Math.PI）のNPC乗車車両を前方に配置
+    const oncomingNpc = world.npcManager.spawnNpcVehicle('sedan', road!.x + 6.0, laneY, Math.PI);
+    const npc = world.npcManager.spawnNpcVehicle('compact', road!.x, laneY, 0);
+    npc.vx = 8;
+
+    let maxY = laneY;
+    for (let i = 0; i < 180; i++) {
+      oncomingNpc.vx = 0;
+      oncomingNpc.vy = 0;
+      oncomingNpc.x = road!.x + 6.0;
+      oncomingNpc.y = laneY;
+      oncomingNpc.angle = Math.PI;
+      world.step(1 / 60);
+      if (npc.y > maxY) maxY = npc.y;
+    }
+
+    // 進行方向に対して右側 (y > laneY) から回避して通り過ぎること
+    expect(maxY).toBeGreaterThan(laneY + 1.2);
+    expect(npc.x).toBeGreaterThan(oncomingNpc.x + 1.0);
+  });
+
+  it('前方に進行方向が逆のプレイヤー乗車車両がある場合、通常NPC車両は待機せず右側から回避する', () => {
+    const world = makeWorld();
+    const road = findTwoLaneEastRoad(world);
+    expect(road).not.toBeNull();
+    const ts = world.map.tileSize;
+    const laneY = (road!.leftTy + 0.5) * ts;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const playerCar = world.spawnVehicle('sedan', road!.x + 6.0, laneY, Math.PI);
+    playerCar.driverId = p1.id;
+    p1.vehicleId = playerCar.id;
+    p1.x = playerCar.x;
+    p1.y = playerCar.y;
+
+    const npc = world.npcManager.spawnNpcVehicle('compact', road!.x, laneY, 0);
+    npc.vx = 8;
+
+    let maxY = laneY;
+    for (let i = 0; i < 180; i++) {
+      world.step(1 / 60);
+      if (npc.y > maxY) maxY = npc.y;
+    }
+
+    // 進行方向に対して右側 (y > laneY) から回避して通り過ぎること
+    expect(maxY).toBeGreaterThan(laneY + 1.2);
+    expect(npc.x).toBeGreaterThan(playerCar.x + 1.0);
   });
 });

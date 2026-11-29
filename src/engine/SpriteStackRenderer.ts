@@ -565,12 +565,12 @@ export class SpriteStackRenderer {
       this.upgradeVehicleToSpriteStack(mesh, v.category);
       mesh.position.set(v.x, v.z, v.y);
       mesh.rotation.y = -v.angle;
-      mesh.visible = !v.exploded;
+      mesh.visible = true;
 
-      // Sprite Stack 破損・炎上差分テクスチャ切替
+      // Sprite Stack 破損・炎上・黒焦げ差分テクスチャ切替
       const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
       if (stackMesh && this.assets.ready) {
-        const desiredState = v.isBurning ? 'burned' : v.isSmoking ? 'damaged' : 'normal';
+        const desiredState = v.exploded || v.isBurning ? 'burned' : v.isSmoking ? 'damaged' : 'normal';
         if (mesh.userData.damageState !== desiredState) {
           const suffix = desiredState === 'normal' ? '' : `_${desiredState}`;
           const tex =
@@ -615,7 +615,8 @@ export class SpriteStackRenderer {
           vehStackMesh.material.emissive.setHex(0xfef08a);
           vehStackMesh.material.emissiveIntensity = 0.7;
         } else if (v.exploded) {
-          vehStackMesh.material.color.setHex(0x27272a);
+          const hasBurnedTex = Boolean(this.assets.getTexture(`vehicles/${v.category}_burned`));
+          vehStackMesh.material.color.setHex(hasBurnedTex ? 0xffffff : 0x27272a);
           vehStackMesh.material.emissive.setHex(0x000000);
           vehStackMesh.material.emissiveIntensity = 0;
         } else {
@@ -653,7 +654,7 @@ export class SpriteStackRenderer {
         const sPos = computeDropShadowOffset(v.x, v.y, v.z, vGroundZ);
         shadow.position.set(sPos.x, sPos.groundY, sPos.y);
         shadow.rotation.z = -v.angle;
-        shadow.visible = !v.exploded;
+        shadow.visible = true;
       }
 
       this.skidMarks.updateVehicleTrails(v, world, world.elapsedSec);

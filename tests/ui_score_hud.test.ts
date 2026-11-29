@@ -6,6 +6,7 @@ import {
   computeHeartCount,
   resolveActiveWeaponHud,
   resolveActiveBuffsHud,
+  resolveHudRankList,
 } from '../src/ui/ScoreHudController';
 import { MatchTimerHud } from '../src/ui/MatchTimerHud';
 import { NotificationStack } from '../src/ui/NotificationStack';
@@ -189,5 +190,25 @@ describe('UI・HUD 仕様: 自動収納型タイマー・通知スタック・�
 
     const boardLose = buildResultBoardData(engine, 'p2', { p1: '#22c55e', p2: '#facc15' });
     expect(boardLose.outcomeLabel).toBe('YOU LOSE!');
+  });
+
+  it('左上プレイヤー一覧は5人以上参加時でも4人に制限せずすべてのプレイヤーを表示する', () => {
+    const players = Array.from({ length: 7 }, (_, i) => ({
+      id: `p${i + 1}`,
+      name: `Player-${i + 1}`,
+      kills: 7 - i,
+      isTagTarget: i === 0,
+    }));
+    const list = resolveHudRankList(players);
+    expect(list).toHaveLength(7);
+    expect(list.map((p) => p.name)).toEqual([
+      'Player-1',
+      'Player-2',
+      'Player-3',
+      'Player-4',
+      'Player-5',
+      'Player-6',
+      'Player-7',
+    ]);
   });
 });
