@@ -255,10 +255,27 @@ function assertVehicleBlocksBullets(useWreck: boolean): void {
     }
   });
 
+  /**
+   * 対象座標から最も遠いマップスポーン地点を返す。
+   * ランダムな座標オフセットによるマップ外・危険地帯への移動と意図しない死亡リスポーンを防ぐため。
+   * @param world テスト用ワールドインスタンス
+   * @param x 基準X座標
+   * @param y 基準Y座標
+   * @returns 最も遠いスポーン地点の座標
+   */
+  function findFarthestSpawnPoint(world: WorldState, x: number, y: number): { x: number; y: number } {
+    return world.map.spawnPoints.reduce((best, sp) =>
+      Math.hypot(sp.x - x, sp.y - y) > Math.hypot(best.x - x, best.y - y) ? sp : best
+    );
+  }
+
   it('黒焦げ版車両は20秒経過してもプレイヤーが近く(DESPAWN_DISTANCE以内)にいる間は消滅せず、遠方へ離れるとデスポーンする', () => {
     const world = makeWorld();
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
+    const baseSp = world.map.spawnPoints[0];
+    p1.x = baseSp.x;
+    p1.y = baseSp.y;
     const car = world.spawnVehicle('sedan', p1.x + 10, p1.y, 0);
     world.explodeVehicle(car);
     expect(car.exploded).toBe(true);
@@ -270,8 +287,10 @@ function assertVehicleBlocksBullets(useWreck: boolean): void {
     expect(world.vehicles.has(car.id)).toBe(true);
 
     // プレイヤーが DESPAWN_DISTANCE (140m) より遠方へ離れるとデスポーンすること
-    p1.x = car.x + 160;
-    p1.y = car.y + 160;
+    const farSp = findFarthestSpawnPoint(world, car.x, car.y);
+    expect(Math.hypot(farSp.x - car.x, farSp.y - car.y)).toBeGreaterThan(140);
+    p1.x = farSp.x;
+    p1.y = farSp.y;
     world.step(1 / 60);
     expect(world.vehicles.has(car.id)).toBe(false);
   });
@@ -280,14 +299,19 @@ function assertVehicleBlocksBullets(useWreck: boolean): void {
     const world = makeWorld();
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
+    const baseSp = world.map.spawnPoints[0];
+    p1.x = baseSp.x;
+    p1.y = baseSp.y;
     const car = world.spawnVehicle('sedan', p1.x + 10, p1.y, 0);
     // isNpc=true の車両でも爆発後は一定時間(20秒)経過するまで残ること
     car.isNpc = true;
     world.explodeVehicle(car);
 
-    // 爆発直後にプレイヤーが遠方へ離れても、10秒経過時点ではまだ残っている
-    p1.x = car.x + 160;
-    p1.y = car.y + 160;
+    // 爆発直後にプレイヤーが遠方(安全なスポーン地点)へ離れても、10秒経過時点ではまだ残っている
+    const farSp = findFarthestSpawnPoint(world, car.x, car.y);
+    expect(Math.hypot(farSp.x - car.x, farSp.y - car.y)).toBeGreaterThan(140);
+    p1.x = farSp.x;
+    p1.y = farSp.y;
     for (let i = 0; i < 10 * 60; i++) {
       world.step(1 / 60);
     }
