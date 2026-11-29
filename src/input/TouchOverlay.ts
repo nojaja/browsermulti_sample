@@ -1,4 +1,5 @@
 import { InputAction, InputManager } from './InputManager';
+import { mapPointerOffsetToStick } from '../ui/orientation';
 
 const LARGE_BTN_CLASS = 'touch-btn touch-btn-large';
 
@@ -21,6 +22,7 @@ export class TouchOverlay {
   private readonly maxRadius = 52;
   private inVehicle = false;
   private reverseActive = false;
+  private rotated90 = false;
 
   /**
    * 処理名: コンストラクタ
@@ -196,8 +198,9 @@ export class TouchOverlay {
    * @param clientY ポインタのクライアントY座標
    */
   private updateStick(clientX: number, clientY: number): void {
-    const dx = clientX - this.stickCenterX;
-    const dy = clientY - this.stickCenterY;
+    const rawDx = clientX - this.stickCenterX;
+    const rawDy = clientY - this.stickCenterY;
+    const { x: dx, y: dy } = mapPointerOffsetToStick(rawDx, rawDy, this.rotated90);
     const dist = Math.hypot(dx, dy);
     const clamped = Math.min(this.maxRadius, dist);
     const angle = Math.atan2(dy, dx);
@@ -205,6 +208,16 @@ export class TouchOverlay {
     const ky = Math.sin(angle) * clamped;
     this.stickKnob.style.transform = `translate(${kx}px, ${ky}px)`;
     this.input.setTouchStick(kx / this.maxRadius, ky / this.maxRadius);
+  }
+
+  /**
+   * 処理名: 90度回転モード設定
+   * 処理概要: スマホ縦画面の90度回転表示中かどうかのフラグを更新する。
+   * 実装理由: 回転表示中にスティックのドラッグ変位をローカル座標系へ正しく変換するため。
+   * @param rotated 90度回転表示中なら true
+   */
+  setRotated(rotated: boolean): void {
+    this.rotated90 = rotated;
   }
 
   /**
