@@ -20,6 +20,16 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
+    "assetPath": "assets/vehicles/compact_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "13 slices 20x34px burned"
+  },
+  {
     "assetPath": "assets/vehicles/sedan_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -200,6 +210,16 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
+    "assetPath": "assets/vehicles/ambulance_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 24x44px burned"
+  },
+  {
     "assetPath": "assets/vehicles/firetruck_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -218,6 +238,16 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/firetruck_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 24x50px burned"
   },
   {
     "assetPath": "assets/vehicles/swat_slices.png",
@@ -240,6 +270,16 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
+    "assetPath": "assets/vehicles/swat_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "19 slices 26x48px burned"
+  },
+  {
     "assetPath": "assets/vehicles/train_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -258,6 +298,16 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/train_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 28x64px burned"
   },
   {
     "assetPath": "assets/vehicles/bus_slices.png",
@@ -280,6 +330,16 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
+    "assetPath": "assets/vehicles/bus_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "19 slices 24x54px burned"
+  },
+  {
     "assetPath": "assets/vehicles/taxi_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -298,6 +358,16 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/taxi_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "15 slices 22x40px burned"
   },
   {
     "assetPath": "assets/vehicles/tv_van_slices.png",
@@ -320,6 +390,16 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
+    "assetPath": "assets/vehicles/tv_van_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 24x46px burned"
+  },
+  {
     "assetPath": "assets/vehicles/agent_car_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -338,6 +418,16 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/agent_car_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "14 slices 22x42px burned"
   },
   {
     "assetPath": "assets/vehicles/tank_slices.png",
@@ -360,6 +450,16 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
+    "assetPath": "assets/vehicles/tank_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 28x52px burned"
+  },
+  {
     "assetPath": "assets/vehicles/apc_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -378,6 +478,16 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/apc_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 26x48px burned"
   },
   {
     "assetPath": "assets/vehicles/land_roamer_slices.png",
@@ -400,6 +510,16 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
+    "assetPath": "assets/vehicles/land_roamer_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 23x44px burned"
+  },
+  {
     "assetPath": "assets/vehicles/armed_land_roamer_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -420,6 +540,16 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
+    "assetPath": "assets/vehicles/armed_land_roamer_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 23x44px burned"
+  },
+  {
     "assetPath": "assets/vehicles/gang_car_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -438,6 +568,16 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/gang_car_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "14 slices 22x42px burned"
   },
   {
     "assetPath": "assets/characters/player_sky_slices.png",
@@ -1128,6 +1268,16 @@
     "licenseType": "Pixabay Content License",
     "attributionRequired": false,
     "notes": "Player kill/death laugh SFX variation 4/4 (Split & Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/vehicle_run_over.mp3",
+    "category": "se",
+    "sourceName": "Pixabay (Wet Splat Impact)",
+    "sourceUrl": "https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-wet-splat-impact-567197/",
+    "author": "Universfield",
+    "licenseType": "Pixabay Content License",
+    "attributionRequired": false,
+    "notes": "NPC/player vehicle run-over impact SFX (MP3)"
   },
   {
     "assetPath": "assets/bgm/radio_kirakira.ogg",
