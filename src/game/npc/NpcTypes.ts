@@ -64,6 +64,8 @@ export interface NpcDriverAI {
   avoidanceDir?: -1 | 1;
   avoidanceTargetAngle?: number;
   avoidanceBaseAngle?: number;
+  avoidanceLaneX?: number;
+  avoidanceLaneY?: number;
   roadAlignTimer?: number;
 }
 

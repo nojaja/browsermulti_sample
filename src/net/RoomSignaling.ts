@@ -141,6 +141,31 @@ export function extractRoomIdFromHash(hash: string): string | null {
   return normalized.length > 0 ? normalized : null;
 }
 
+export interface HashListenerTarget {
+  location: { hash: string };
+  addEventListener: (type: 'hashchange', listener: () => void) => void;
+  removeEventListener: (type: 'hashchange', listener: () => void) => void;
+}
+
+/**
+ * 既に開いているページで URL ハッシュ (#room=...) が変更されたときに通知する
+ */
+export function bindRoomHashListener(
+  onRoomId: (roomId: string) => void,
+  target: HashListenerTarget = window
+): () => void {
+  const onHashChange = () => {
+    const roomId = extractRoomIdFromHash(target.location.hash);
+    if (roomId) {
+      onRoomId(roomId);
+    }
+  };
+  target.addEventListener('hashchange', onHashChange);
+  return () => {
+    target.removeEventListener('hashchange', onHashChange);
+  };
+}
+
 export interface HostRoomCallbacks {
   onGuestJoin: (peerId: string, session: PeerChannelSession) => void;
   onGuestLeave?: (peerId: string) => void;

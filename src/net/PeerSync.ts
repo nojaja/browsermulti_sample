@@ -98,7 +98,11 @@ export function buildHostSnapshotEntities(world: WorldState): SnapshotEntity[] {
       angle: p.angle,
       vx: p.vx,
       vy: p.vy,
-      flags: (p.alive ? 1 : 0) | (p.vehicleId ? 2 : 0) | (p.stunTimer > 0 ? 4 : 0),
+      flags:
+        (p.alive ? 1 : 0) |
+        (p.vehicleId ? 2 : 0) |
+        (p.stunTimer > 0 ? 4 : 0) |
+        (!p.alive && p.respawnTimer > 0 ? 8 : 0),
     });
   }
 
@@ -232,7 +236,9 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
         p.alive = (e.flags & 1) !== 0;
         const inVehicle = (e.flags & 2) !== 0;
         const isStunned = (e.flags & 4) !== 0;
+        const isRespawning = (e.flags & 8) !== 0;
         p.stunTimer = isStunned ? Math.max(p.stunTimer, 0.1) : 0;
+        p.respawnTimer = !p.alive && isRespawning ? Math.max(p.respawnTimer, 0.1) : 0;
         if (!inVehicle) {
           p.vehicleId = null;
         } else {
@@ -339,6 +345,7 @@ export interface SyncedWeaponSlot {
 
 export interface SyncedPlayerState {
   id: string;
+  alive: boolean;
   hp: number;
   armor: number;
   score: number;
@@ -347,11 +354,24 @@ export interface SyncedPlayerState {
   wantedLevel: number;
   activeWeaponIndex: number;
   weapons: SyncedWeaponSlot[];
+  respawnTimer: number;
+  stunTimer: number;
   invulnTimer: number;
   invisTimer: number;
   electroTimer: number;
   doubleDamageTimer: number;
   fastReloadTimer: number;
+}
+
+export interface SyncedPlayerCorpse {
+  id: string;
+  playerId: string;
+  x: number;
+  y: number;
+  angle: number;
+  colorIndex: number;
+  isCharred: boolean;
+  timer: number;
 }
 
 export interface SyncedVehicleWeapon {
@@ -365,11 +385,13 @@ export interface WorldSyncPayload {
   respawningPickupIds: string[];
   vehicleWeapons: SyncedVehicleWeapon[];
   combatants: MatchEndCombatant[];
+  playerCorpses?: SyncedPlayerCorpse[];
 }
 
 export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
   const players: SyncedPlayerState[] = Array.from(world.players.values()).map((p) => ({
     id: p.id,
+    alive: p.alive,
     hp: p.hp,
     armor: p.armor,
     score: p.score,
@@ -381,6 +403,8 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
       id: w.id,
       ammo: Number.isFinite(w.ammo) ? w.ammo : null,
     })),
+    respawnTimer: p.respawnTimer,
+    stunTimer: p.stunTimer,
     invulnTimer: p.invulnTimer,
     invisTimer: p.invisTimer,
     electroTimer: p.electroTimer,
@@ -409,13 +433,25 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
     isTagTarget: c.isTagTarget,
   }));
 
-  return { players, respawningPickupIds, vehicleWeapons, combatants };
+  const playerCorpses: SyncedPlayerCorpse[] = world.playerCorpses.map((c) => ({
+    id: c.id,
+    playerId: c.playerId,
+    x: c.x,
+    y: c.y,
+    angle: c.angle,
+    colorIndex: c.colorIndex,
+    isCharred: c.isCharred,
+    timer: c.timer,
+  }));
+
+  return { players, respawningPickupIds, vehicleWeapons, combatants, playerCorpses };
 }
 
 export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPayload): void {
   for (const item of payload.players) {
     const p = world.players.get(item.id);
     if (!p) continue;
+    p.alive = item.alive;
     p.hp = item.hp;
     p.armor = item.armor;
     p.score = item.score;
@@ -430,11 +466,29 @@ export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPaylo
       p.weapons = [{ id: 'fist', ammo: Infinity }];
     }
     p.activeWeaponIndex = Math.max(0, Math.min(p.weapons.length - 1, item.activeWeaponIndex));
+    p.respawnTimer = item.respawnTimer;
+    p.stunTimer = item.stunTimer;
     p.invulnTimer = item.invulnTimer;
     p.invisTimer = item.invisTimer;
     p.electroTimer = item.electroTimer;
     p.doubleDamageTimer = item.doubleDamageTimer;
     p.fastReloadTimer = item.fastReloadTimer;
+  }
+
+  if (Array.isArray(payload.playerCorpses)) {
+    world.playerCorpses.length = 0;
+    for (const c of payload.playerCorpses) {
+      world.playerCorpses.push({
+        id: c.id,
+        playerId: c.playerId,
+        x: c.x,
+        y: c.y,
+        angle: c.angle,
+        colorIndex: c.colorIndex,
+        isCharred: Boolean(c.isCharred),
+        timer: c.timer,
+      });
+    }
   }
 
   const respawningSet = new Set(payload.respawningPickupIds);

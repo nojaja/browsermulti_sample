@@ -187,4 +187,109 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
     expect(stopLineLayer).toBeInstanceOf(THREE.InstancedMesh);
     expect(stopLineLayer!.count).toBe(expectedStopCount);
   });
+
+  it('NPC車両は各道路の車線数に合わせて走行し、レーン中心に沿って走ること（1車線・2車線・3車線・交差点旋回後）', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'tokyo',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    const { map } = world;
+    const ts = map.tileSize;
+
+    // プレイヤーを遠方に退避
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 4;
+    p1.y = 4;
+
+    // 1) 片側1車線(R1_2L)および片側2車線以上の東西道路で、レーン中心から1.2mズレた位置から走らせてもレーン中心に収束すること
+    let foundLane: { tx: number; ty: number } | null = null;
+    for (let ty = 4; ty < map.height - 4 && !foundLane; ty++) {
+      for (let tx = 6; tx < map.width - 12; tx++) {
+        let ok = true;
+        for (let k = 0; k < 8; k++) {
+          const i = ty * map.width + (tx + k);
+          if (
+            map.tiles[i] !== TileType.ROAD ||
+            map.roadArrows[i] !== ROAD_ARROW_RIGHT ||
+            map.crosswalks[i] > 0 ||
+            map.medianTiles[i] > 0
+          ) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          foundLane = { tx, ty };
+          break;
+        }
+      }
+    }
+    expect(foundLane).not.toBeNull();
+
+    const startX = (foundLane!.tx + 0.5) * ts;
+    const laneCenterY = (foundLane!.ty + 0.5) * ts;
+    p1.x = startX;
+    p1.y = laneCenterY + 35;
+    const npc = world.npcManager.spawnNpcVehicle('sedan', startX, laneCenterY + 1.2, 0);
+    for (let i = 0; i < 90; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.vehicles.has(npc.id)).toBe(true);
+    // 走行中のタイルの中心線に沿っていること（左レーンへ寄った場合はその左レーンの中心）
+    const curTy = Math.floor(npc.y / ts);
+    const curLaneCenterY = (curTy + 0.5) * ts;
+    expect(Math.abs(npc.y - curLaneCenterY)).toBeLessThan(0.35);
+
+    // 2) ダミーモード車両が交差点タイル進入直後に曲がっても、曲がった先の車線中心から大きくズレないこと
+    world.vehicles.clear();
+    let cornerTile: { tx: number; ty: number } | null = null;
+    for (let ty = 4; ty < map.height - 6 && !cornerTile; ty++) {
+      for (let tx = 4; tx < map.width - 6; tx++) {
+        const i = ty * map.width + tx;
+        const iLeft = ty * map.width + (tx - 1);
+        const iLeftNorth = (ty - 1) * map.width + (tx - 1);
+        const iDown = (ty + 1) * map.width + tx;
+        const iDown2 = (ty + 2) * map.width + tx;
+        const iDownLeft = (ty + 1) * map.width + (tx + 1);
+        if (
+          map.tiles[i] === TileType.ROAD &&
+          map.tiles[iLeft] === TileType.ROAD &&
+          map.tiles[iDown] === TileType.ROAD &&
+          map.tiles[iDown2] === TileType.ROAD &&
+          (map.roadArrows[iLeft] & ROAD_ARROW_RIGHT) !== 0 &&
+          (map.roadArrows[iLeftNorth] & ROAD_ARROW_RIGHT) === 0 &&
+          (map.roadArrows[i] & ROAD_ARROW_DOWN) !== 0 &&
+          map.roadArrows[iDown] === ROAD_ARROW_DOWN &&
+          map.roadArrows[iDown2] === ROAD_ARROW_DOWN &&
+          (map.roadArrows[iDownLeft] & ROAD_ARROW_DOWN) === 0
+        ) {
+          cornerTile = { tx, ty };
+          break;
+        }
+      }
+    }
+    if (cornerTile) {
+      // 交差点の1タイル手前から東向きで進入し、交差点で南向きに曲がるケース
+      const enterX = (cornerTile.tx - 0.5) * ts;
+      const enterY = (cornerTile.ty + 0.5) * ts;
+      p1.x = enterX;
+      p1.y = enterY + 35;
+      const turnNpc = world.npcManager.spawnNpcVehicle('sedan', enterX, enterY, 0);
+      // 強制的に角で南向き(PI/2)に曲がる状況を模擬するため、交差点タイルの矢印を一時的にDOWNのみにするか直進不可にする
+      const cornerIdx = cornerTile.ty * map.width + cornerTile.tx;
+      const origArrow = map.roadArrows[cornerIdx];
+      map.roadArrows[cornerIdx] = ROAD_ARROW_DOWN;
+      for (let i = 0; i < 60; i++) {
+        world.step(1 / 60);
+      }
+      map.roadArrows[cornerIdx] = origArrow;
+      const turnTx = Math.floor(turnNpc.x / ts);
+      const targetLaneCenterX = (turnTx + 0.5) * ts;
+      expect(Math.abs(turnNpc.x - targetLaneCenterX)).toBeLessThan(0.45);
+    }
+  });
 });

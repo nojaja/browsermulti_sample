@@ -99,7 +99,7 @@ function processBlueprint(bp, category, outSubDir, bakeUiIcon = false) {
 }
 
 async function main() {
-  // 1. 車両アセット (全9車種 + 破損・炎上差分)
+  // 1. 車両アセット (全車種 + 破損差分 + 全車種黒焦げ版)
   for (const v of VEHICLE_BLUEPRINTS) {
     const res = processBlueprint(v, 'vehicle', 'vehicles', true);
     if (v.generateDamaged) {
@@ -107,12 +107,12 @@ async function main() {
       const dmgRel = `assets/vehicles/${v.id}_damaged_slices.png`;
       writePng(path.join(OUT_ASSETS_DIR, 'vehicles', `${v.id}_damaged_slices.png`), dmg);
       addManifest(dmgRel, 'vehicle', 'Self-made (Procedural Damage)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px damaged`);
-
-      const burn = createDamagedVariant(res.sheet, res.sliceW, res.sliceH, res.sliceCount, 'burned', 99);
-      const burnRel = `assets/vehicles/${v.id}_burned_slices.png`;
-      writePng(path.join(OUT_ASSETS_DIR, 'vehicles', `${v.id}_burned_slices.png`), burn);
-      addManifest(burnRel, 'vehicle', 'Self-made (Procedural Burned)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px burned`);
     }
+
+    const burn = createDamagedVariant(res.sheet, res.sliceW, res.sliceH, res.sliceCount, 'burned', 99);
+    const burnRel = `assets/vehicles/${v.id}_burned_slices.png`;
+    writePng(path.join(OUT_ASSETS_DIR, 'vehicles', `${v.id}_burned_slices.png`), burn);
+    addManifest(burnRel, 'vehicle', 'Self-made (Procedural Burned)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px burned`);
   }
 
   // 2. 人物アセット (軽量8層スタック素体 + 倒れ状態4層スタック + 歩行脚部差分 + 武器腕部差分)

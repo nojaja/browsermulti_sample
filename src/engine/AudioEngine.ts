@@ -149,6 +149,7 @@ export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
   'sfx/shot_flame': 'assets/sfx/shot_flame.wav',
   'sfx/explosion': 'assets/sfx/explosion.wav',
   'sfx/collision': 'assets/sfx/collision.wav',
+  'sfx/vehicle_run_over': 'assets/sfx/vehicle_run_over.mp3',
   'sfx/pickup': 'assets/sfx/pickup.wav',
   'sfx/ui_click': 'assets/sfx/ui_click.wav',
   'sfx/radio_static': 'assets/sfx/radio_static.wav',
@@ -219,6 +220,7 @@ export class AudioEngine {
   private activeVehicleId: string | null = null;
   private vehicleRadios = new Map<string, VehicleRadioState>();
   private lastCollisionMs = 0;
+  private lastVehicleRunOverMs = 0;
   private lastPoliceRadioMs = 0;
 
   unlock(): void {
@@ -504,6 +506,26 @@ export class AudioEngine {
       0.38 * intensity,
       () => this.playProceduralNoiseBurst(0.15, 420, 0.28 * intensity),
       0.85 + intensity * 0.25
+    );
+  }
+
+  /**
+   * NPCやプレイヤーが車両に轢かれたときの衝撃音を再生する。
+   */
+  playVehicleRunOver(distanceMeters = 0, impactSpeed = 10): void {
+    if (!this.ctx || !this.masterGain) return;
+    const nowMs = Date.now();
+    if (nowMs - this.lastVehicleRunOverMs < 80) return;
+    this.lastVehicleRunOverMs = nowMs;
+
+    const atten = Math.max(0.15, 1 - Math.min(45, distanceMeters) / 50);
+    const speedFactor = Math.max(0.55, Math.min(1.15, 0.55 + impactSpeed / 26));
+    const rate = 0.92 + Math.min(1, Math.max(0, impactSpeed / 30)) * 0.16;
+    this.playBufferOrFallback(
+      'sfx/vehicle_run_over',
+      0.55 * atten * speedFactor,
+      () => this.playProceduralNoiseBurst(0.14, 340, 0.25 * atten),
+      rate
     );
   }
 

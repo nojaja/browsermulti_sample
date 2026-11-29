@@ -10,6 +10,8 @@ export interface LobbyMatchSettings {
   copsEnabled: boolean;
   targetValue: number;
   maxGuests: number;
+  allowMidGameJoin?: boolean;
+  hostSpectator?: boolean;
 }
 
 export interface GuestProfileState {
@@ -59,9 +61,13 @@ export function applyGuestProfileUpdate(
 export function canAcceptGuestJoin(
   activePlayerGuestCount: number,
   maxGuests: number,
-  matchInProgress: boolean
+  matchInProgress: boolean,
+  allowMidGameJoin = false
 ): { allowed: boolean; asSpectator: boolean; reason?: string } {
   if (matchInProgress) {
+    if (allowMidGameJoin && activePlayerGuestCount < maxGuests) {
+      return { allowed: true, asSpectator: false };
+    }
     return { allowed: true, asSpectator: true };
   }
   if (activePlayerGuestCount >= maxGuests) {
@@ -92,7 +98,13 @@ export function formatLobbySettingsRows(
     { label: '警察（手配度）', value: settings.copsEnabled ? 'ON' : 'OFF' },
     { label: '勝利規定値', value: settings.targetValue.toLocaleString() },
     { label: '最大ゲスト数', value: `${settings.maxGuests}名` },
+    { label: '途中参加', value: settings.allowMidGameJoin ? 'ON' : 'OFF' },
+    { label: 'ホスト参加', value: settings.hostSpectator ? '参照モード' : 'プレイヤー' },
   ];
+}
+
+export function formatSpectateBannerText(playerName: string): string {
+  return `👁️ 参照モード | 表示中: ${playerName} (十字キーで切替)`;
 }
 
 export function nextSpectateTargetId(

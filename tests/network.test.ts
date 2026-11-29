@@ -12,6 +12,7 @@ import {
   normalizeRoomId,
   buildInviteUrl,
   extractRoomIdFromHash,
+  bindRoomHashListener,
   createHostRoom,
   joinGuestRoom,
   type RoomFactory,
@@ -422,5 +423,40 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
 
     await hostRoom.leave();
     await guestRoom.leave();
+  });
+
+  it('既にページを開いている状態で hashchange により #room= が入力・変更されたらルームIDを通知する', () => {
+    const listeners = new Map<string, Array<() => void>>();
+    const mockTarget = {
+      location: { hash: '' },
+      addEventListener: (type: string, fn: () => void) => {
+        const list = listeners.get(type) ?? [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        const list = listeners.get(type) ?? [];
+        listeners.set(
+          type,
+          list.filter((x) => x !== fn)
+        );
+      },
+    };
+
+    const detected: string[] = [];
+    const unsub = bindRoomHashListener((roomId) => detected.push(roomId), mockTarget);
+
+    mockTarget.location.hash = '#other=123';
+    listeners.get('hashchange')?.forEach((fn) => fn());
+    expect(detected).toEqual([]);
+
+    mockTarget.location.hash = '#room=ab12cd';
+    listeners.get('hashchange')?.forEach((fn) => fn());
+    expect(detected).toEqual(['AB12CD']);
+
+    unsub();
+    mockTarget.location.hash = '#room=xy99zz';
+    listeners.get('hashchange')?.forEach((fn) => fn());
+    expect(detected).toEqual(['AB12CD']);
   });
 });

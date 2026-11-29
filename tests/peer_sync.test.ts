@@ -25,9 +25,10 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
       maxWantedLevel: 4,
     });
     world.addPlayer('p1', 'Alice', false);
+    world.spawnVehicle('compact', 60, 60, 0);
     const entities = buildHostSnapshotEntities(world);
 
-    // プレイヤー1名 + 初期車両群
+    // プレイヤー1名 + スポーン済み車両
     expect(entities.some((e) => e.kind === 0)).toBe(true);
     expect(entities.some((e) => e.kind === 1)).toBe(true);
   });
@@ -106,6 +107,11 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     };
     const hostWorld = new WorldState(cfg);
     const guestWorld = new WorldState(cfg);
+
+    hostWorld.spawnVehicle('compact', 40, 40, 0);
+    hostWorld.spawnVehicle('taxi', 60, 60, 0);
+    guestWorld.spawnVehicle('compact', 40, 40, 0);
+    guestWorld.spawnVehicle('taxi', 60, 60, 0);
 
     // ホスト側で最初の車両を削除し、新しい車両(sports)を動的スポーンする
     const firstVehId = Array.from(hostWorld.vehicles.keys())[0];
@@ -271,6 +277,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     const guestWorld = new WorldState(cfg);
     hostWorld.addPlayer('p1', 'Host', false, 0);
     guestWorld.addPlayer('p1', 'Host', false, 0);
+    hostWorld.spawnVehicle('sedan', 60, 60, 0);
 
     // 初期スナップショットで車両を同期
     applyInterpolatedSnapshot(guestWorld, buildHostSnapshotEntities(hostWorld));
@@ -425,6 +432,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     };
     const hostWorld = new WorldState(cfg);
     const guestWorld = new WorldState(cfg);
+    hostWorld.addPlayer('p1', 'Host', false, 0);
+    guestWorld.addPlayer('p1', 'Host', false, 0);
 
     const civ = hostWorld.npcManager.spawnPedestrian('civilian', 85.4, 92.6);
     civ.vx = 2.0;
@@ -476,5 +485,48 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     const pkt2 = encodeSnapshotPacket(2, buildHostSnapshotEntities(hostWorld));
     applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pkt2).entities);
     expect(synced!.honking).toBe(false);
+  });
+
+  it('プレイヤーの死亡状態 (alive=false & respawnTimer>0)・気絶 (stunTimer)・死体 (playerCorpses) がゲストへ同期される', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+    const pHost = hostWorld.addPlayer('p1', 'Host', false, 0);
+    hostWorld.addPlayer('guest_1', 'Guest', false, 1);
+    guestWorld.addPlayer('p1', 'Host', false, 0);
+    guestWorld.addPlayer('guest_1', 'Guest', false, 1);
+    pHost.invulnTimer = 0;
+
+    // 1. 死亡時: バイナリスナップショット経由で alive=false かつ respawnTimer>0 が同期されること
+    hostWorld.damagePlayer('p1', 200, null);
+    expect(pHost.alive).toBe(false);
+    expect(pHost.respawnTimer).toBeGreaterThan(0);
+
+    const pktDead = encodeSnapshotPacket(1, buildHostSnapshotEntities(hostWorld));
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pktDead).entities);
+    const syncedHost = guestWorld.players.get('p1')!;
+    expect(syncedHost.alive).toBe(false);
+    expect(syncedHost.respawnTimer).toBeGreaterThan(0);
+
+    // 2. WorldSyncPayload 経由で死体 (playerCorpses) および stunTimer / respawnTimer が同期されること
+    const pGuestHost = hostWorld.players.get('guest_1')!;
+    pGuestHost.stunTimer = 2.0;
+    const syncPayload = buildWorldSyncPayload(hostWorld);
+    applyWorldSyncPayload(guestWorld, syncPayload);
+
+    expect(guestWorld.players.get('guest_1')!.stunTimer).toBeGreaterThan(0);
+    expect(guestWorld.playerCorpses.length).toBeGreaterThan(0);
+
+    // 3. ホスト側で死体が消滅したらゲスト側からも消えること
+    hostWorld.playerCorpses.length = 0;
+    applyWorldSyncPayload(guestWorld, buildWorldSyncPayload(hostWorld));
+    expect(guestWorld.playerCorpses).toHaveLength(0);
   });
 });

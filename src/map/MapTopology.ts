@@ -1,6 +1,7 @@
 import { MAPS, MapId, PLAYER_CONFIG } from '../game/constants';
 import {
   BiomeId,
+  BiomeSpawnConfig,
   ElevatedNetwork,
   MedianStyle,
   RoadProfile,
@@ -10,6 +11,70 @@ import {
   TopologyRoad,
   TopologyZone,
 } from './MapTypes';
+
+/**
+ * バイオームごとのデフォルト車両・NPC出現量設定 (MAPファイルで上書き可能)
+ */
+export const DEFAULT_BIOME_SPAWNS: Record<BiomeId, BiomeSpawnConfig> = {
+  imperial_moat: {
+    car_density: 500,
+    ped_density: 450,
+    car_multiplier: 1.0,
+    ped_multiplier: 1.0,
+    police_car_ratio: 150,
+    police_ped_ratio: 130,
+  },
+  marunouchi_cbd: {
+    car_density: 850,
+    ped_density: 800,
+    car_multiplier: 1.0,
+    ped_multiplier: 1.0,
+    good_car_ratio: 500,
+    police_car_ratio: 120,
+  },
+  shibuya_neon: {
+    car_density: 850,
+    ped_density: 950,
+    car_multiplier: 1.0,
+    ped_multiplier: 1.0,
+    gang_car_ratio: 120,
+    gang_char_ratio: 140,
+  },
+  shinjuku_west: {
+    car_density: 800,
+    ped_density: 850,
+    car_multiplier: 1.0,
+    ped_multiplier: 1.0,
+  },
+  akiba_rail: {
+    car_density: 650,
+    ped_density: 850,
+    car_multiplier: 1.0,
+    ped_multiplier: 1.0,
+  },
+  bunkyo_hill: {
+    car_density: 450,
+    ped_density: 500,
+    car_multiplier: 1.0,
+    ped_multiplier: 1.0,
+  },
+  ueno_shitamachi: {
+    car_density: 600,
+    ped_density: 750,
+    car_multiplier: 1.0,
+    ped_multiplier: 1.0,
+    mugger_ratio: 90,
+    gang_char_ratio: 150,
+  },
+  bay_warehouse: {
+    car_density: 550,
+    ped_density: 350,
+    car_multiplier: 1.0,
+    ped_multiplier: 1.0,
+    bad_car_ratio: 550,
+    gang_car_ratio: 150,
+  },
+};
 
 function determineBiome(
   mapId: MapId,
@@ -316,6 +381,17 @@ export function generateDefaultTopology(mapId: MapId): TopologyData {
     });
   }
 
+  const biomeSpawns: Record<BiomeId, BiomeSpawnConfig> = {
+    imperial_moat: { ...DEFAULT_BIOME_SPAWNS.imperial_moat },
+    marunouchi_cbd: { ...DEFAULT_BIOME_SPAWNS.marunouchi_cbd },
+    shibuya_neon: { ...DEFAULT_BIOME_SPAWNS.shibuya_neon },
+    shinjuku_west: { ...DEFAULT_BIOME_SPAWNS.shinjuku_west },
+    akiba_rail: { ...DEFAULT_BIOME_SPAWNS.akiba_rail },
+    bunkyo_hill: { ...DEFAULT_BIOME_SPAWNS.bunkyo_hill },
+    ueno_shitamachi: { ...DEFAULT_BIOME_SPAWNS.ueno_shitamachi },
+    bay_warehouse: { ...DEFAULT_BIOME_SPAWNS.bay_warehouse },
+  };
+
   return {
     version: '2.0',
     gridSize: { width, height },
@@ -325,5 +401,6 @@ export function generateDefaultTopology(mapId: MapId): TopologyData {
     roads,
     elevatedNetworks,
     zones,
+    biomeSpawns,
   };
 }

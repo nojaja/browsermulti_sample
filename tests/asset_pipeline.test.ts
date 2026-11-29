@@ -60,11 +60,65 @@ describe('Sprite Stacking Asset Pipeline', () => {
     }
   });
 
-  it('全車種 (VEHICLES) のスライスシート・4面図・UIアイコンが揃っていること', () => {
+  it('全車種 (VEHICLES) のスライスシート・4面図・UIアイコン・黒焦げ版が揃っていること', () => {
     for (const category of Object.keys(VEHICLES)) {
       expect(fs.existsSync(path.join(ROOT, 'assets_src', '4views', 'vehicles', `${category}_4view.png`))).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_slices.png`))).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_burned_slices.png`)), `Missing burned asset for ${category}`).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'ui', `icon_${category}.png`))).toBe(true);
+    }
+  });
+
+  it('全車種の黒焦げ版 (_burned_slices.png) は黒焦げ色かつ上部が大きく潰れた形状になっていること', () => {
+    const meta = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf-8')
+    );
+    for (const category of Object.keys(VEHICLES)) {
+      const info = meta.assets[`vehicles/${category}`];
+      expect(info).toBeDefined();
+      const { sliceW, sliceH, sliceCount } = info;
+      const normalPng = PNG.sync.read(
+        fs.readFileSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_slices.png`))
+      );
+      const burnedPng = PNG.sync.read(
+        fs.readFileSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_burned_slices.png`))
+      );
+      expect(burnedPng.width).toBe(normalPng.width);
+      expect(burnedPng.height).toBe(normalPng.height);
+
+      const topStartZ = Math.ceil(sliceCount * 0.72);
+      let normalTopOpaque = 0;
+      let burnedTopOpaque = 0;
+      let normalLumSum = 0;
+      let normalCount = 0;
+      let burnedLumSum = 0;
+      let burnedCount = 0;
+
+      for (let z = 0; z < sliceCount; z++) {
+        const ox = z * sliceW;
+        for (let y = 0; y < sliceH; y++) {
+          for (let x = 0; x < sliceW; x++) {
+            const idx = (y * normalPng.width + (ox + x)) * 4;
+            const na = normalPng.data[idx + 3];
+            const ba = burnedPng.data[idx + 3];
+            if (na >= 128) {
+              if (z >= topStartZ) normalTopOpaque++;
+              normalLumSum += normalPng.data[idx] + normalPng.data[idx + 1] + normalPng.data[idx + 2];
+              normalCount++;
+            }
+            if (ba >= 128) {
+              if (z >= topStartZ) burnedTopOpaque++;
+              burnedLumSum += burnedPng.data[idx] + burnedPng.data[idx + 1] + burnedPng.data[idx + 2];
+              burnedCount++;
+            }
+          }
+        }
+      }
+
+      expect(normalTopOpaque).toBeGreaterThan(0);
+      expect(burnedTopOpaque, `${category} upper slices should be crushed`).toBeLessThanOrEqual(normalTopOpaque * 0.15);
+      expect(burnedCount).toBeGreaterThan(0);
+      expect(burnedLumSum / burnedCount, `${category} should be charred`).toBeLessThan((normalLumSum / normalCount) * 0.45);
     }
   });
 

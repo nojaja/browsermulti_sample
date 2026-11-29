@@ -23,6 +23,7 @@ import {
   computeHeartCount,
   resolveActiveWeaponHud,
   resolveActiveBuffsHud,
+  resolveHudRankList,
 } from '../ui/ScoreHudController';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
 import { NotificationStack } from '../ui/NotificationStack';
@@ -34,6 +35,7 @@ import { ScorePopupCategory } from '../game/WorldState';
 import manifestCsvRaw from '../../assets/assets_manifest.csv?raw';
 import {
   ActiveRoomHandle,
+  bindRoomHashListener,
   buildInviteUrl,
   createHostRoom,
   extractRoomIdFromHash,
@@ -47,6 +49,7 @@ import {
   applyGuestProfileUpdate,
   canAcceptGuestJoin,
   formatLobbySettingsRows,
+  formatSpectateBannerText,
   LobbyMatchSettings,
   nextSpectateTargetId,
 } from '../net/LobbyState';
@@ -118,6 +121,7 @@ export class GameApp {
   private isSpectator = false;
   private spectateTargetId: string | null = null;
   private matchInProgress = false;
+  private allowMidGameJoin = false;
   private activeMatchConfig: MatchConfig | null = null;
   private matchEndedSent = false;
   private lastRadioPressed = false;
@@ -147,6 +151,24 @@ export class GameApp {
     } else {
       this.showTitleScreen();
     }
+    bindRoomHashListener((roomId) => {
+      this.handleRoomHashChange(roomId);
+    });
+  }
+
+  private handleRoomHashChange(roomId: string): void {
+    this.stopGameLoop();
+    this.matchInProgress = false;
+    this.lobbyPanel = null;
+    this.onGuestLobbyConnected = null;
+    this.onGuestSettingsReceived = null;
+    this.onGuestKicked = null;
+    this.hostSessions = [];
+    if (this.activeRoom) {
+      void this.activeRoom.leave();
+      this.activeRoom = null;
+    }
+    this.showGuestJoinScreen(roomId);
   }
 
   private bindGlobalInputs(): void {
@@ -158,7 +180,7 @@ export class GameApp {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) {
         e.preventDefault();
       }
-      if (this.isGuest && this.isSpectator && this.world && !this.paused) {
+      if (this.isSpectator && this.world && !this.paused) {
         if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
           this.spectateTargetId = nextSpectateTargetId(
             Array.from(this.world.players.keys()),
@@ -365,6 +387,20 @@ export class GameApp {
                    <option value="6">6名</option>
                    <option value="7">7名</option>
                  </select>
+               </div>
+               <div class="field">
+                 <label>ホスト参加形態</label>
+                 <select id="sel-host-mode">
+                   <option value="0" selected>プレイヤーとして参加</option>
+                   <option value="1">参照モード（観戦のみ）</option>
+                 </select>
+               </div>
+               <div class="field">
+                 <label>途中参加</label>
+                 <select id="sel-mid-join">
+                   <option value="0" selected>OFF（開始後は参照モード）</option>
+                   <option value="1">ON（途中から即時参加）</option>
+                 </select>
                </div>`
             : ''
         }
@@ -398,7 +434,21 @@ export class GameApp {
         const copsEnabled = (ov.querySelector('#sel-cops') as HTMLSelectElement).value === '1';
         const targetValue = Number((ov.querySelector('#inp-target') as HTMLInputElement).value);
         const maxGuests = Number((ov.querySelector('#sel-max-guests') as HTMLSelectElement).value);
-        return { mapId, mapName, mode, botCount, timeLimitSec, copsEnabled, targetValue, maxGuests };
+        const hostSpectator = (ov.querySelector('#sel-host-mode') as HTMLSelectElement).value === '1';
+        const allowMidGameJoin = (ov.querySelector('#sel-mid-join') as HTMLSelectElement).value === '1';
+        this.allowMidGameJoin = allowMidGameJoin;
+        return {
+          mapId,
+          mapName,
+          mode,
+          botCount,
+          timeLimitSec,
+          copsEnabled,
+          targetValue,
+          maxGuests,
+          allowMidGameJoin,
+          hostSpectator,
+        };
       };
 
       const syncLobbySettings = () => {
@@ -411,8 +461,14 @@ export class GameApp {
       };
 
       const buildParticipants = (): LobbyParticipant[] => {
+        const hostSpectator = (ov.querySelector('#sel-host-mode') as HTMLSelectElement | null)?.value === '1';
         const list: LobbyParticipant[] = [
-          { id: 'p1', name: hostName, colorIndex: profile.colorIndex, role: 'host' },
+          {
+            id: 'p1',
+            name: hostSpectator ? `${hostName} (参照)` : hostName,
+            colorIndex: profile.colorIndex,
+            role: 'host',
+          },
         ];
         for (const hs of this.hostSessions) {
           if (hs.session.eventChannel.readyState === 'open') {
@@ -510,9 +566,12 @@ export class GameApp {
         }
       });
 
-      ['#sel-map', '#sel-mode', '#sel-bots', '#sel-time', '#sel-cops', '#inp-target', '#sel-max-guests'].forEach(
+      ['#sel-map', '#sel-mode', '#sel-bots', '#sel-time', '#sel-cops', '#inp-target', '#sel-max-guests', '#sel-host-mode', '#sel-mid-join'].forEach(
         (selector) => {
-          ov.querySelector(selector)?.addEventListener('change', syncLobbySettings);
+          ov.querySelector(selector)?.addEventListener('change', () => {
+            syncLobbySettings();
+            if (selector === '#sel-host-mode') syncParticipants();
+          });
         }
       );
 
@@ -575,7 +634,8 @@ export class GameApp {
             const joinCheck = canAcceptGuestJoin(
               activePlayerGuests,
               currentSettings.maxGuests,
-              this.matchInProgress
+              this.matchInProgress,
+              this.allowMidGameJoin
             );
             if (!joinCheck.allowed) {
               if (session.eventChannel.readyState === 'open') {
@@ -624,23 +684,72 @@ export class GameApp {
                   if (update.systemMessage) {
                     broadcastSystemMessage(update.systemMessage);
                   }
-                  if (hostSession.isSpectator && this.matchInProgress && this.world && this.activeMatchConfig) {
-                    const playersPayload: MatchPlayerInfo[] = Array.from(this.world.players.values()).map((p) => ({
-                      id: p.id,
-                      name: p.name,
-                      isBot: p.isBot,
-                      colorIndex: p.colorIndex,
-                    }));
-                    session.eventChannel.send(
-                      JSON.stringify({
-                        type: 'match_start',
-                        config: this.activeMatchConfig,
-                        peerId: hostSession.peerId,
-                        isSpectator: true,
-                        guestCount: this.hostSessions.filter((hs) => !hs.isSpectator).length,
-                        players: playersPayload,
-                      })
-                    );
+                  if (this.matchInProgress && this.world && this.activeMatchConfig) {
+                    if (!hostSession.isSpectator) {
+                      if (!this.world.players.has(hostSession.peerId)) {
+                        const joinedPlayer = this.world.addPlayer(
+                          hostSession.peerId,
+                          hostSession.guestName,
+                          false,
+                          hostSession.guestColorIndex
+                        );
+                        session.stateChannel.onmessage = (stateEv) => {
+                          if (stateEv.data instanceof ArrayBuffer) {
+                            const inp = decodeInputPacket(stateEv.data);
+                            this.world?.applyInput(hostSession.peerId, inp);
+                          }
+                        };
+                        const joinedInfo: MatchPlayerInfo = {
+                          id: joinedPlayer.id,
+                          name: joinedPlayer.name,
+                          isBot: false,
+                          colorIndex: joinedPlayer.colorIndex,
+                        };
+                        for (const other of this.hostSessions) {
+                          if (other !== hostSession && other.session.eventChannel.readyState === 'open') {
+                            other.session.eventChannel.send(
+                              JSON.stringify({ type: 'player_joined', player: joinedInfo })
+                            );
+                          }
+                        }
+                      }
+                      const playersPayload: MatchPlayerInfo[] = Array.from(this.world.players.values()).map((p) => ({
+                        id: p.id,
+                        name: p.name,
+                        isBot: p.isBot,
+                        colorIndex: p.colorIndex,
+                      }));
+                      session.eventChannel.send(
+                        JSON.stringify({
+                          type: 'match_start',
+                          config: this.activeMatchConfig,
+                          peerId: hostSession.peerId,
+                          isSpectator: false,
+                          guestCount: this.hostSessions.filter((hs) => !hs.isSpectator).length,
+                          players: playersPayload,
+                        })
+                      );
+                      session.eventChannel.send(
+                        JSON.stringify({ type: 'world_sync', payload: buildWorldSyncPayload(this.world) })
+                      );
+                    } else {
+                      const playersPayload: MatchPlayerInfo[] = Array.from(this.world.players.values()).map((p) => ({
+                        id: p.id,
+                        name: p.name,
+                        isBot: p.isBot,
+                        colorIndex: p.colorIndex,
+                      }));
+                      session.eventChannel.send(
+                        JSON.stringify({
+                          type: 'match_start',
+                          config: this.activeMatchConfig,
+                          peerId: hostSession.peerId,
+                          isSpectator: true,
+                          guestCount: this.hostSessions.filter((hs) => !hs.isSpectator).length,
+                          players: playersPayload,
+                        })
+                      );
+                    }
                   }
                 } else if (msg.type === 'lobby_chat' && typeof msg.text === 'string' && msg.text.trim()) {
                   const gColorIdx = hostSession.guestColorIndex ?? 1;
@@ -689,16 +798,26 @@ export class GameApp {
       const timeLimitSec = Number((ov.querySelector('#sel-time') as HTMLSelectElement).value);
       const copsEnabled = (ov.querySelector('#sel-cops') as HTMLSelectElement).value === '1';
       const targetValue = Number((ov.querySelector('#inp-target') as HTMLInputElement).value);
+      const hostSpectator =
+        isMultiplayerHost && (ov.querySelector('#sel-host-mode') as HTMLSelectElement | null)?.value === '1';
+      this.allowMidGameJoin =
+        isMultiplayerHost && (ov.querySelector('#sel-mid-join') as HTMLSelectElement | null)?.value === '1';
 
-      if (mode === 'tag' && botCount === 0 && this.hostSessions.length === 0) {
-        alert('Tagモードは最低2名（Bot 1体以上またはゲスト）が必要です。');
+      const activeGuestsCount = this.hostSessions.filter((hs) => !hs.isSpectator).length;
+      if (hostSpectator && botCount === 0 && activeGuestsCount === 0) {
+        alert('参照モードでは、ゲスト1名以上または AI Bot 1体以上が必要です。');
+        return;
+      }
+      if (mode === 'tag' && botCount + activeGuestsCount + (hostSpectator ? 0 : 1) < 2) {
+        alert('Tagモードは最低2名のプレイヤーが必要です。');
         return;
       }
 
       this.storage.saveProfile({ ...profile, lastMapId: mapId });
       this.startMatchAsHost(
         { mode, mapId, targetValue, timeLimitSec, copsEnabled, maxWantedLevel: 4 },
-        botCount
+        botCount,
+        hostSpectator
       );
     });
 
@@ -834,10 +953,6 @@ export class GameApp {
     ov.querySelector('#btn-join-room')!.addEventListener('click', () => {
       void connectToRoom();
     });
-
-    if (prefillRoomId.trim()) {
-      void connectToRoom();
-    }
 
     ov.querySelector('#btn-back')!.addEventListener('click', () => {
       this.lobbyPanel = null;
@@ -1006,6 +1121,11 @@ export class GameApp {
           msg.players as MatchPlayerInfo[] | undefined,
           Boolean(msg.isSpectator)
         );
+      } else if (msg.type === 'player_joined' && this.world && msg.player) {
+        const p = msg.player as MatchPlayerInfo;
+        if (!this.world.players.has(p.id)) {
+          this.world.addPlayer(p.id, p.name, p.isBot, p.colorIndex);
+        }
       } else if (msg.type === 'match_end' && this.world && msg.payload) {
         applyMatchEndPayload(this.world, msg.payload as MatchEndPayload);
         this.showResultScreen();
@@ -1095,22 +1215,23 @@ export class GameApp {
     this.startGameLoop();
   }
 
-  private startMatchAsHost(config: MatchConfig, botCount: number): void {
+  private startMatchAsHost(config: MatchConfig, botCount: number, hostSpectator = false): void {
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
     this.audio.stopMenuBgm();
     this.clearOverlay();
     this.paused = false;
     this.isGuest = false;
-    this.isSpectator = false;
-    this.spectateTargetId = null;
+    this.isSpectator = hostSpectator;
     this.matchInProgress = true;
     this.activeMatchConfig = config;
     this.matchEndedSent = false;
     this.world = new WorldState(config);
     const profile = this.storage.loadProfile();
-    this.localPlayerId = 'p1';
-    const localPlayer = this.world.addPlayer(this.localPlayerId, profile.name, false, profile.colorIndex);
+    this.localPlayerId = hostSpectator ? '' : 'p1';
+    const localPlayer = hostSpectator
+      ? null
+      : this.world.addPlayer(this.localPlayerId, profile.name, false, profile.colorIndex);
 
     for (let i = 0; i < botCount; i++) {
       this.world.addPlayer(`bot_${i + 1}`, `Bot-${i + 1}`, true);
@@ -1154,8 +1275,12 @@ export class GameApp {
       );
     }
 
+    const focusTarget = localPlayer ?? Array.from(this.world.players.values())[0];
+    this.spectateTargetId = hostSpectator ? (focusTarget?.id ?? null) : null;
     this.initThreeScene(this.world);
-    this.cameraCtrl?.snapTo(localPlayer.x, localPlayer.y);
+    if (focusTarget) {
+      this.cameraCtrl?.snapTo(focusTarget.x, focusTarget.y);
+    }
     this.mountHud();
     this.startGameLoop();
   }
@@ -1279,7 +1404,9 @@ export class GameApp {
               this.guestStateChannel.send(encodeInputPacket(inp));
             }
           } else {
-            this.world.applyInput(this.localPlayerId, inp);
+            if (!this.isSpectator) {
+              this.world.applyInput(this.localPlayerId, inp);
+            }
             this.world.step(fixedDt);
             const lp = this.world.players.get(this.localPlayerId);
             const lx = lp?.x ?? 0;
@@ -1302,6 +1429,12 @@ export class GameApp {
             for (const col of this.world.recentCollisions) {
               if (Math.hypot(col.x - lx, col.y - ly) < 40) {
                 this.audio.playCollision(col.speed);
+              }
+            }
+            for (const ro of this.world.recentVehicleRunOvers) {
+              const dist = Math.hypot(ro.x - lx, ro.y - ly);
+              if (dist < 45) {
+                this.audio.playVehicleRunOver(dist, ro.speed);
               }
             }
             for (const pk of this.world.recentPickups) {
@@ -1392,6 +1525,9 @@ export class GameApp {
       }
 
       if (this.isGuest) {
+        if (!this.paused) {
+          this.world.elapsedSec += rawDt;
+        }
         const interpolated = this.guestInterpolator.sample(performance.now());
         applyInterpolatedSnapshot(this.world, interpolated);
       }
@@ -1542,7 +1678,11 @@ export class GameApp {
         this.worldHudRenderer.sync(this.floatingPool, orbitArrows, nameTags);
       }
 
-      this.spriteRenderer.sync(this.world, rawDt, this.localPlayerId);
+      this.spriteRenderer.sync(
+        this.world,
+        rawDt,
+        this.isSpectator ? (this.spectateTargetId ?? this.localPlayerId) : this.localPlayerId
+      );
       this.renderer.render(this.scene, this.cameraCtrl.camera);
       this.updateHud();
 
@@ -1586,7 +1726,7 @@ export class GameApp {
     const chatEl = this.hudLayer.querySelector('#hud-chat') as HTMLDivElement | null;
     const selfEl = this.hudLayer.querySelector('#hud-self') as HTMLDivElement;
 
-    const ranked = this.world.rules.getRankedCombatants().slice(0, 4);
+    const ranked = resolveHudRankList(this.world.rules.getRankedCombatants());
     const world = this.world;
     ranksEl.innerHTML = ranked
       .map((c, idx) => {
@@ -1613,7 +1753,7 @@ export class GameApp {
     const layout = this.noticeStack.getLayoutState();
     const spectateBanner =
       this.isSpectator && lp
-        ? `<div class="hud-vehicle-banner" style="background:rgba(15,23,42,0.88);border:1px solid #38bdf8">👁️ 観戦中: ${lp.name} (十字キーで切替)</div>`
+        ? `<div class="hud-vehicle-banner" style="background:rgba(15,23,42,0.88);border:1px solid #38bdf8">${formatSpectateBannerText(lp.name)}</div>`
         : '';
     const bannerHtml = layout.vehicleBanner
       ? `<div class="hud-vehicle-banner">${layout.vehicleBanner.text}</div>`

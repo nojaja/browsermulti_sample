@@ -3,6 +3,7 @@ import {
   applyGuestProfileUpdate,
   canAcceptGuestJoin,
   formatLobbySettingsRows,
+  formatSpectateBannerText,
   nextSpectateTargetId,
   type LobbyMatchSettings,
 } from '../src/net/LobbyState';
@@ -34,17 +35,21 @@ describe('LobbyState (ロビー設定同期・名前変更通知・定員・観�
     expect(same.systemMessage).toBeNull();
   });
 
-  it('最大ゲスト数の上限判定ができ、ゲーム開始後は観戦モードとして受け入れ可能', () => {
+  it('最大ゲスト数の上限判定ができ、途中参加OFF時はゲーム開始後に参照モード、ON時は定員内なら即時参加できる', () => {
     // 待機中: 定員2名で現在1名 -> OK
-    expect(canAcceptGuestJoin(1, 2, false)).toEqual({ allowed: true, asSpectator: false });
+    expect(canAcceptGuestJoin(1, 2, false, false)).toEqual({ allowed: true, asSpectator: false });
     // 待機中: 定員2名で現在2名 -> 拒否
-    expect(canAcceptGuestJoin(2, 2, false)).toEqual({
+    expect(canAcceptGuestJoin(2, 2, false, false)).toEqual({
       allowed: false,
       asSpectator: false,
       reason: 'ルームが満員です（最大ゲスト数: 2名）',
     });
-    // ゲーム進行中 -> 観戦モードで受け入れ
-    expect(canAcceptGuestJoin(2, 2, true)).toEqual({ allowed: true, asSpectator: true });
+    // ゲーム進行中 + 途中参加OFF -> 参照モードで受け入れ
+    expect(canAcceptGuestJoin(1, 2, true, false)).toEqual({ allowed: true, asSpectator: true });
+    // ゲーム進行中 + 途中参加ON (定員内) -> 即時ゲーム参加
+    expect(canAcceptGuestJoin(1, 2, true, true)).toEqual({ allowed: true, asSpectator: false });
+    // ゲーム進行中 + 途中参加ON (定員到達) -> 参照モードで受け入れ
+    expect(canAcceptGuestJoin(2, 2, true, true)).toEqual({ allowed: true, asSpectator: true });
   });
 
   it('ロビー設定をゲスト画面表示用のラベル一覧に整形できる', () => {
@@ -57,12 +62,22 @@ describe('LobbyState (ロビー設定同期・名前変更通知・定員・観�
       copsEnabled: true,
       targetValue: 50000,
       maxGuests: 4,
+      allowMidGameJoin: true,
+      hostSpectator: true,
     };
     const rows = formatLobbySettingsRows(settings);
     expect(rows).toContainEqual({ label: 'マップ', value: '渋谷エリア' });
     expect(rows).toContainEqual({ label: 'ゲームモード', value: 'Points（スコア戦）' });
     expect(rows).toContainEqual({ label: '最大ゲスト数', value: '4名' });
     expect(rows).toContainEqual({ label: '制限時間', value: '5分' });
+    expect(rows).toContainEqual({ label: '途中参加', value: 'ON' });
+    expect(rows).toContainEqual({ label: 'ホスト参加', value: '参照モード' });
+  });
+
+  it('参照モードの画面表示テキストにプレイヤー名と参照モード表記が含まれる', () => {
+    const text = formatSpectateBannerText('Alice');
+    expect(text).toContain('参照モード');
+    expect(text).toContain('Alice');
   });
 
   it('観戦モードで十字キー方向に応じて参加者を循環切り替えできる', () => {

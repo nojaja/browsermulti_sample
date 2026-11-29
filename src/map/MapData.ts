@@ -1,6 +1,12 @@
 import { MapId } from '../game/constants';
 import { compileCityMap } from './MapCompiler';
-import { BlockOverrides, CityMapData, ManualPatches, TopologyData } from './MapTypes';
+import {
+  BiomeSpawnTable,
+  BlockOverrides,
+  CityMapData,
+  ManualPatches,
+  TopologyData,
+} from './MapTypes';
 import shibuyaMapJson from '../../assets/map/shibuya.json';
 import shinjukuMapJson from '../../assets/map/shinjuku.json';
 import tokyoMapJson from '../../assets/map/tokyo.json';
@@ -15,6 +21,7 @@ interface BuiltMapAsset {
   id: string;
   version: string;
   topology: TopologyData;
+  biomeSpawns?: BiomeSpawnTable;
   blockOverrides: BlockOverrides;
   manualPatches: ManualPatches;
 }
@@ -49,5 +56,14 @@ export function generateCityMap(
       ...(manualPatches?.patches ?? []),
     ],
   };
-  return compileCityMap(asset.topology, mergedOverrides, mergedPatches, mapId);
+  const mergedTopology: TopologyData = asset.biomeSpawns
+    ? {
+        ...asset.topology,
+        biomeSpawns: {
+          ...(asset.topology.biomeSpawns ?? {}),
+          ...asset.biomeSpawns,
+        },
+      }
+    : asset.topology;
+  return compileCityMap(mergedTopology, mergedOverrides, mergedPatches, mapId);
 }
