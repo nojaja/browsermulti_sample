@@ -291,6 +291,27 @@
       "sliceH": 16,
       "sliceCount": 2
     },
+    "characters/weapon_fist_w1": {
+      "path": "assets/characters/weapon_fist_w1_slices.png",
+      "category": "character_part",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 2
+    },
+    "characters/weapon_fist_w2": {
+      "path": "assets/characters/weapon_fist_w2_slices.png",
+      "category": "character_part",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 2
+    },
+    "characters/weapon_fist_w3": {
+      "path": "assets/characters/weapon_fist_w3_slices.png",
+      "category": "character_part",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 2
+    },
     "characters/weapon_pistol": {
       "path": "assets/characters/weapon_pistol_slices.png",
       "category": "character_part",

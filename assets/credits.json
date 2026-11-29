@@ -810,6 +810,36 @@
     "notes": "2 slices 16x16px"
   },
   {
+    "assetPath": "assets/characters/weapon_fist_w1_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/weapon_fist_w2_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
+    "assetPath": "assets/characters/weapon_fist_w3_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (Part Stack Arm/Weapon)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "2 slices 16x16px"
+  },
+  {
     "assetPath": "assets/characters/weapon_pistol_slices.png",
     "category": "character",
     "sourceName": "Self-made (Part Stack Arm/Weapon)",
@@ -1448,5 +1478,15 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "64x64 intersection corner curb line overlay"
+  },
+  {
+    "assetPath": "assets/vfx/combat_vfx_atlas.png",
+    "category": "vfx",
+    "sourceName": "Self-made (Procedural Pixel-art VFX Atlas)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "256x128px 8x4 grid (32x32px cells): fire_plume 8F, fireball 6F, smoke_plume 4F, fire_puff, core_flash, blast_ring, spark, muzzle_flash, debris, water_splash"
   }
 ]
