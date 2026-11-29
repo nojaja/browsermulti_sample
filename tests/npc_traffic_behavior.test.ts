@@ -187,6 +187,8 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     const sirenCar = world.spawnVehicle('police', 20, 20, 0);
     sirenCar.driverId = p1.id;
     p1.vehicleId = sirenCar.id;
+    p1.x = sirenCar.x;
+    p1.y = sirenCar.y;
     sirenCar.sirenActive = true;
     sirenCar.vx = 15;
 
