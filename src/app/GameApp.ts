@@ -4,7 +4,7 @@ import { MapId, PLAYER_COLORS } from '../game/constants';
 import { MAPS } from '../map/MapData';
 import { GameMode, MatchConfig } from '../game/rules/GameRules';
 import { WorldState } from '../game/WorldState';
-import { ControlPreset, InputAction, InputManager, PlayerInputState } from '../input/InputManager';
+import { ControlPreset, InputAction, InputManager, isTextInputElement, PlayerInputState } from '../input/InputManager';
 import { TouchOverlay } from '../input/TouchOverlay';
 import { CameraController, CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
@@ -176,6 +176,8 @@ export class GameApp {
 
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
+  private ambientLight: THREE.AmbientLight | null = null;
+  private sunLight: THREE.DirectionalLight | null = null;
   private cameraCtrl: CameraController | null = null;
   private chunkRenderer: ChunkRenderer | null = null;
   private spriteRenderer: SpriteStackRenderer | null = null;
@@ -207,6 +209,10 @@ export class GameApp {
   private matchInProgress = false;
   private allowMidGameJoin = false;
   private activeMatchConfig: MatchConfig | null = null;
+  private lastMatchConfig: MatchConfig | null = null;
+  private lastBotCount = 0;
+  private lastHostSpectator = false;
+  private resultAutoTimerId: number | null = null;
   private matchEndedSent = false;
   private lastRadioPressed = false;
   private lastVehicleId: string | null = null;
@@ -214,6 +220,7 @@ export class GameApp {
 
   private hudLayer: HTMLDivElement | null = null;
   private overlayLayer: HTMLDivElement | null = null;
+  private orientationLockOverlay: HTMLDivElement | null = null;
   private lobbyPanel: LobbyRoomPanel | null = null;
   private onGuestLobbyConnected: (() => void) | null = null;
   private onGuestSettingsReceived: ((settings: LobbyMatchSettings) => void) | null = null;
@@ -226,7 +233,59 @@ export class GameApp {
    * @param container ゲーム画面を描画するルートHTML要素
    */
   constructor(private container: HTMLElement) {
+    this.mountOrientationLockOverlay();
     this.bindGlobalInputs();
+  }
+
+  /**
+   * 処理名: スマホ横画面強制オーバーレイ配置
+   * 処理概要: モバイル縦画面時に表示する回転案内オーバーレイを生成してDOMへ追加する。
+   * 実装理由: スマホ利用時に縦画面での操作をブロックし横表示を強制するため。
+   */
+  private mountOrientationLockOverlay(): void {
+    const el = document.createElement('div');
+    el.id = 'orientation-lock-overlay';
+    el.className = 'orientation-lock-overlay';
+    el.innerHTML = `
+      <div class="orientation-lock-icon">📱🔄</div>
+      <div class="orientation-lock-title">画面を横向きにしてください</div>
+      <div class="orientation-lock-desc">このゲームはスマートフォンでは横画面（ランドスケープ）専用です。端末を横に回転させてプレイしてください。</div>
+    `;
+    document.body.appendChild(el);
+    this.orientationLockOverlay = el;
+    this.updateOrientationLock();
+  }
+
+  /**
+   * 処理名: 横画面強制状態更新
+   * 処理概要: タッチ端末かつ縦画面（高さ＞幅）の場合に回転案内オーバーレイを表示する。
+   * 実装理由: CSSメディアクエリ非対応環境やリサイズ時にも確実に横表示を強制するため。
+   */
+  private updateOrientationLock(): void {
+    if (!this.orientationLockOverlay) return;
+    const isTouchDevice =
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+    const isPortrait = window.innerHeight > window.innerWidth;
+    this.orientationLockOverlay.classList.toggle('is-portrait-locked', isTouchDevice && isPortrait);
+  }
+
+  /**
+   * 処理名: 横向きロック要求
+   * 処理概要: ブラウザが Screen Orientation API をサポートしている場合に横画面ロックを試行する。
+   * 実装理由: Android Chrome 等の対応モバイルブラウザで自動的に横表示へ固定するため。
+   */
+  private tryLockLandscapeOrientation(): void {
+    try {
+      const ori = screen.orientation as { lock?: (orientation: string) => Promise<void> } | undefined;
+      if (ori && typeof ori.lock === 'function') {
+        void ori.lock('landscape').catch(() => {
+          // 非対応ブラウザ・非フルスクリーン時はサイレントに無視し、オーバーレイ表示でフォールバック
+        });
+      }
+    } catch {
+      // ignore
+    }
   }
 
   /**
@@ -240,6 +299,9 @@ export class GameApp {
       this.input.setPreset(settings.controlPreset);
     }
     this.touchOverlay.setControlMode(settings.mobileControlMode);
+    this.audio.setVolume(settings.masterVolume);
+    this.audio.setBgmVolume(settings.bgmVolume);
+    this.audio.setSeVolume(settings.seVolume);
     const hashRoomId = extractRoomIdFromHash(window.location.hash);
     if (hashRoomId) {
       this.showGuestJoinScreen(hashRoomId);
@@ -280,17 +342,27 @@ export class GameApp {
   private bindGlobalInputs(): void {
     /**
      * 処理名: オーディオコンテキスト解除
-     * 処理概要: ユーザー操作を契機に Web Audio API の再生制限を解除する。
+     * 処理概要: ユーザー操作を契機に Web Audio API の再生制限を解除し横画面ロックを試行する。
      * 実装理由: ブラウザの自動再生ポリシーにより初回ジェスチャまで音声出力がブロックされるため。
-     * @returns オーディオ解除処理の結果
      */
-    const unlockAudio = () => this.audio.unlock();
+    const unlockAudio = () => {
+      this.audio.unlock();
+      this.tryLockLandscapeOrientation();
+    };
     window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
     window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
     window.addEventListener('keydown', (e) => {
       this.audio.unlock();
+      if (isTextInputElement(e.target)) {
+        return;
+      }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) {
         e.preventDefault();
+      }
+      if (e.code === 'Escape' && this.matchInProgress) {
+        e.preventDefault();
+        this.togglePauseMenu();
+        return;
       }
       if (this.isSpectator && this.world && !this.paused) {
         if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
@@ -319,6 +391,7 @@ export class GameApp {
       this.touchOverlay.reset();
     });
     window.addEventListener('resize', () => {
+      this.updateOrientationLock();
       if (this.renderer && this.cameraCtrl) {
         const w = window.innerWidth;
         const h = window.innerHeight;
@@ -326,6 +399,45 @@ export class GameApp {
         this.cameraCtrl.resize(w, h);
       }
     });
+    window.addEventListener('orientationchange', () => {
+      this.updateOrientationLock();
+    });
+  }
+
+  /**
+   * 処理名: リザルト自動遷移タイマー解除
+   * 処理概要: リザルト画面の1分自動再戦カウントダウン用インターバルタイマーを停止する。
+   * 実装理由: 画面遷移や手動操作時に不要なタイマー発火やメモリリークを防ぐため。
+   */
+  private clearResultAutoTimer(): void {
+    if (this.resultAutoTimerId !== null) {
+      window.clearInterval(this.resultAutoTimerId);
+      this.resultAutoTimerId = null;
+    }
+  }
+
+  /**
+   * 処理名: キー操作説明HTML生成
+   * 処理概要: マッチ設定画面およびルーム参加画面に表示するPCキー操作ガイドのHTMLを構築する。
+   * 実装理由: プレイヤーが試合開始前に基本操作・通常歩行・パンチ・乗降キーを確認できるようにするため。
+   * @returns キー操作説明ボックスのHTML文字列
+   */
+  private buildKeyControlsHelpHtml(): string {
+    return `
+      <div class="controls-help-box">
+        <div class="controls-help-title">⌨ キー操作ガイド</div>
+        <div class="controls-help-grid">
+          <div class="controls-help-item"><span>移動 / 運転</span><span class="controls-help-key">↑↓←→ / WASD</span></div>
+          <div class="controls-help-item"><span>通常歩行（減速）</span><span class="controls-help-key">Shift（押下中）</span></div>
+          <div class="controls-help-item"><span>攻撃 / パンチ</span><span class="controls-help-key">Ctrl / J</span></div>
+          <div class="controls-help-item"><span>車に乗降</span><span class="controls-help-key">Enter / F</span></div>
+          <div class="controls-help-item"><span>ジャンプ / ブレーキ</span><span class="controls-help-key">Space</span></div>
+          <div class="controls-help-item"><span>武器切替</span><span class="controls-help-key">Z / X / 1-3</span></div>
+          <div class="controls-help-item"><span>特殊 / クラクション</span><span class="controls-help-key">Tab / E</span></div>
+          <div class="controls-help-item"><span>ラジオ / ポーズ</span><span class="controls-help-key">R / Esc</span></div>
+        </div>
+      </div>
+    `;
   }
 
   /**
@@ -334,6 +446,7 @@ export class GameApp {
    * 実装理由: 画面遷移時に古いUI要素やイベントリスナーが残留しないようにするため。
    */
   private clearOverlay(): void {
+    this.clearResultAutoTimer();
     if (this.overlayLayer) {
       this.overlayLayer.remove();
       this.overlayLayer = null;
@@ -481,11 +594,8 @@ export class GameApp {
     const title = isMultiplayerHost ? '📡 ホストロビー設定' : '🚗 マッチ設定（1人 / Bot戦）';
     const hostNameField = isMultiplayerHost
       ? `<div class="field" style="margin-bottom:10px">
-           <label>自分のプレイヤー名</label>
-           <div style="display:flex;gap:6px;align-items:center">
-             <input id="inp-host-name" type="text" maxlength="16" value="${hostName}" style="flex:1" />
-             <button id="btn-host-rename" class="btn" type="button" style="white-space:nowrap">名前変更</button>
-           </div>
+           <label>自分のプレイヤー名（フォーカスアウトで反映）</label>
+           <input id="inp-host-name" type="text" maxlength="16" value="${hostName}" style="width:100%" />
          </div>`
       : '';
     const hostFields = isMultiplayerHost
@@ -564,6 +674,7 @@ export class GameApp {
         ${hostFields}
       </div>
       ${inviteSection}
+      ${this.buildKeyControlsHelpHtml()}
       <div class="btn-stack">
         <button id="btn-start-match" class="btn btn-primary">▶ ゲーム開始</button>
         <button id="btn-back" class="btn">← 戻る</button>
@@ -947,11 +1058,11 @@ export class GameApp {
       syncParticipants();
       broadcastSystemMessage(`${prevName} が名前を ${nextName} に変更しました。`);
     };
-    ov.querySelector('#btn-host-rename')!.addEventListener('click', applyHostRename);
+    hostNameInput.addEventListener('blur', applyHostRename);
     hostNameInput.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') {
         ev.preventDefault();
-        applyHostRename();
+        hostNameInput.blur();
       }
     });
 
@@ -1171,17 +1282,15 @@ export class GameApp {
    * 処理概要: ルームID入力・名前変更・接続状態・ロビーチャットを表示するゲスト参加画面を描画する。
    * 実装理由: ゲストがホストのルームへP2P接続し、開始までの待機と交流を行えるようにするため。
    * @param prefillRoomId 初期入力するルームID（URLハッシュ等から取得）
+   * @param alreadyConnected 既にホストへ接続済みかどうか
    */
-  private showGuestJoinScreen(prefillRoomId: string): void {
+  private showGuestJoinScreen(prefillRoomId: string, alreadyConnected = false): void {
     const profile = this.storage.loadProfile();
     const ov = this.createOverlay(`
       <h2 style="margin-bottom:12px">🔗 ルームに参加（P2P）</h2>
       <div class="field" style="margin-bottom:10px">
-        <label>自分のプレイヤー名</label>
-        <div style="display:flex;gap:6px;align-items:center">
-          <input id="inp-guest-name" type="text" maxlength="16" value="${profile.name}" style="flex:1" />
-          <button id="btn-guest-rename" class="btn" type="button" style="white-space:nowrap">名前変更</button>
-        </div>
+        <label>自分のプレイヤー名（フォーカスアウトで反映）</label>
+        <input id="inp-guest-name" type="text" maxlength="16" value="${profile.name}" style="width:100%" />
       </div>
       <div class="field" style="margin-bottom:10px">
         <label>ホストからのルームID（または招待URL）</label>
@@ -1191,6 +1300,7 @@ export class GameApp {
       <div id="join-status"></div>
       <div id="guest-room-settings" style="display:none;margin-top:8px"></div>
       <div id="guest-lobby-panel" style="display:none;margin-top:10px"></div>
+      ${this.buildKeyControlsHelpHtml()}
       <button id="btn-back" class="btn" style="width:100%;margin-top:8px">← 戻る</button>
     `);
 
@@ -1199,7 +1309,6 @@ export class GameApp {
     const statusEl = ov.querySelector('#join-status') as HTMLDivElement;
     const roomInput = ov.querySelector('#inp-room-id') as HTMLInputElement;
     const guestNameInput = ov.querySelector('#inp-guest-name') as HTMLInputElement;
-    const guestRenameBtn = ov.querySelector('#btn-guest-rename') as HTMLButtonElement;
 
     /**
      * 処理名: ゲスト名変更適用
@@ -1226,11 +1335,11 @@ export class GameApp {
         );
       }
     };
-    guestRenameBtn.addEventListener('click', applyGuestRename);
+    guestNameInput.addEventListener('blur', applyGuestRename);
     guestNameInput.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') {
         ev.preventDefault();
-        applyGuestRename();
+        guestNameInput.blur();
       }
     });
 
@@ -1241,6 +1350,10 @@ export class GameApp {
         this.guestEventChannel.send(JSON.stringify({ type: 'lobby_chat', text }));
       }
     });
+    if (alreadyConnected) {
+      statusEl.innerHTML = '<p style="font-size:0.82rem;color:#4ade80">✅ ホストに接続中！次のゲーム開始を待機中...</p>';
+      guestPanelEl.style.display = 'block';
+    }
     /**
      * 処理名: ゲスト接続完了コールバック
      * 処理概要: ホスト接続完了メッセージを表示し、ロビーチャットパネルを有効化する。
@@ -1434,8 +1547,16 @@ export class GameApp {
           </select>
         </div>
         <div class="field">
-          <label>マスター音量 (${Math.round(s.masterVolume * 100)}%)</label>
+          <label id="lbl-master-vol">マスター音量 (${Math.round(s.masterVolume * 100)}%)</label>
           <input id="inp-vol" type="range" min="0" max="1" step="0.1" value="${s.masterVolume}" />
+        </div>
+        <div class="field">
+          <label id="lbl-bgm-vol">BGM / ラジオ音量 (${Math.round(s.bgmVolume * 100)}%)</label>
+          <input id="inp-bgm-vol" type="range" min="0" max="1" step="0.1" value="${s.bgmVolume}" />
+        </div>
+        <div class="field">
+          <label id="lbl-se-vol">SE（効果音）音量 (${Math.round(s.seVolume * 100)}%)</label>
+          <input id="inp-se-vol" type="range" min="0" max="1" step="0.1" value="${s.seVolume}" />
         </div>
       </div>
       <div class="btn-stack">
@@ -1445,34 +1566,111 @@ export class GameApp {
   }
 
   /**
-   * 処理名: 設定画面表示
-   * 処理概要: 現在の設定を読み込んで設定画面を表示し、保存時に各サブシステムへ反映する。
-   * 実装理由: ユーザーが画質・操作・ライティング・音量をいつでも調整できるようにするため。
+   * 処理名: 時間帯ライティング即時反映
+   * 処理概要: シーン背景色・環境光・太陽光・チャンク建物窓・街灯・車両ヘッドライトを指定時間帯へ即座に切り替える。
+   * 実装理由: ゲーム中の設定画面で時間帯ライティングを変更した瞬間に見た目へ反映するため。
+   * @param tod 適用する時間帯（noon / dusk / night）
    */
-  private showSettingsScreen(): void {
+  private applyTimeOfDay(tod: TimeOfDay): void {
+    const palette = getTimeOfDayPalette(tod);
+    if (this.scene) {
+      this.scene.background = new THREE.Color(palette.skyHex);
+    }
+    if (this.ambientLight) {
+      this.ambientLight.color.setHex(palette.ambientHex);
+      this.ambientLight.intensity = palette.ambientIntensity;
+    }
+    if (this.sunLight) {
+      this.sunLight.color.setHex(palette.sunHex);
+      this.sunLight.intensity = palette.sunIntensity;
+    }
+    this.spriteRenderer?.setTimeOfDay(tod);
+    this.chunkRenderer?.setTimeOfDay(tod);
+    if (this.renderer && this.scene && this.cameraCtrl) {
+      if (this.world) {
+        this.spriteRenderer?.sync(this.world, 0, this.localPlayerId);
+      }
+      this.renderer.render(this.scene, this.cameraCtrl.camera);
+    }
+  }
+
+  /**
+   * 処理名: 設定画面表示
+   * 処理概要: 現在の設定を読み込んで設定画面を表示し、変更時に各サブシステムへ即時反映・保存する。
+   * 実装理由: ユーザーが画質・操作・ライティング・音量をいつでも即座に調整できるようにするため。
+   * @param onBack 保存後に戻る先のコールバック（省略時はタイトル画面へ戻る）
+   */
+  private showSettingsScreen(onBack?: () => void): void {
     const s = this.storage.loadSettings();
     const ov = this.createOverlay(this.buildSettingsHtml(s));
-    ov.querySelector('#btn-save')!.addEventListener('click', () => {
+
+    /**
+     * 処理名: 設定フォーム値の即時適用と保存
+     * 処理概要: 現在のフォーム値から画質・操作方式・モバイル操作・時間帯・カメラ・音量を即座に各システムへ反映し保存する。
+     */
+    const applyCurrentSettings = () => {
       const quality = (ov.querySelector('#sel-qual') as HTMLSelectElement).value as 'low' | 'medium' | 'high';
       const controlPreset = (ov.querySelector('#sel-ctrl') as HTMLSelectElement).value as ControlPreset;
       const timeOfDay = (ov.querySelector('#sel-tod') as HTMLSelectElement).value as TimeOfDay;
       const cameraMode = (ov.querySelector('#sel-cam') as HTMLSelectElement).value as CameraMode;
       const mobileControlMode = (ov.querySelector('#sel-mob') as HTMLSelectElement).value as MobileControlMode;
       const masterVolume = Number((ov.querySelector('#inp-vol') as HTMLInputElement).value);
+      const bgmVolume = Number((ov.querySelector('#inp-bgm-vol') as HTMLInputElement).value);
+      const seVolume = Number((ov.querySelector('#inp-se-vol') as HTMLInputElement).value);
       this.storage.saveSettings({
-        ...s,
+        ...this.storage.loadSettings(),
         quality,
         masterVolume,
+        bgmVolume,
+        seVolume,
         controlPreset,
         timeOfDay,
         cameraMode,
         mobileControlMode,
       });
+      if (this.renderer) {
+        const maxDpr = QUALITY_MAX_DPR[quality] ?? 2.0;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+      }
       this.cameraCtrl?.setMode(cameraMode);
       this.input.setPreset(controlPreset);
       this.touchOverlay.setControlMode(mobileControlMode);
       this.audio.setVolume(masterVolume);
-      this.showTitleScreen();
+      this.audio.setBgmVolume(bgmVolume);
+      this.audio.setSeVolume(seVolume);
+      this.applyTimeOfDay(timeOfDay);
+    };
+
+    /**
+     * 処理名: スライダーラベル即時更新登録
+     * 処理概要: 音量レンジ入力の変更に応じてラベル表示を更新し、即時音量反映を行う。
+     * @param inputId 入力要素のセレクタ
+     * @param labelId ラベル要素のセレクタ
+     * @param prefix ラベル先頭テキスト
+     */
+    const bindRangeLabel = (inputId: string, labelId: string, prefix: string) => {
+      const inp = ov.querySelector(inputId) as HTMLInputElement;
+      const lbl = ov.querySelector(labelId) as HTMLLabelElement;
+      inp.addEventListener('input', () => {
+        lbl.textContent = `${prefix} (${Math.round(Number(inp.value) * 100)}%)`;
+        applyCurrentSettings();
+      });
+    };
+    bindRangeLabel('#inp-vol', '#lbl-master-vol', 'マスター音量');
+    bindRangeLabel('#inp-bgm-vol', '#lbl-bgm-vol', 'BGM / ラジオ音量');
+    bindRangeLabel('#inp-se-vol', '#lbl-se-vol', 'SE（効果音）音量');
+
+    ['#sel-qual', '#sel-ctrl', '#sel-tod', '#sel-cam', '#sel-mob'].forEach((sel) => {
+      ov.querySelector(sel)?.addEventListener('change', applyCurrentSettings);
+    });
+
+    ov.querySelector('#btn-save')!.addEventListener('click', () => {
+      applyCurrentSettings();
+      if (onBack) {
+        onBack();
+      } else {
+        this.showTitleScreen();
+      }
     });
   }
 
@@ -1591,7 +1789,28 @@ export class GameApp {
       );
       return true;
     }
+    if (type === 'return_to_lobby') {
+      this.returnGuestToLobbyScreen();
+      return true;
+    }
+    if (type === 'host_ended_game') {
+      this.stopGameLoop();
+      this.matchInProgress = false;
+      this.showTitleScreen();
+      return true;
+    }
     return false;
+  }
+
+  /**
+   * 処理名: ゲストのロビー復帰処理
+   * 処理概要: ホストとのP2P接続を維持したままゲームループを停止し、ルーム参加画面（接続済みロビー状態）へ戻る。
+   * 実装理由: リザルト画面の「ロビーに戻る」操作やホストのロビー復帰通知に対応するため。
+   */
+  private returnGuestToLobbyScreen(): void {
+    this.matchInProgress = false;
+    this.stopGameLoop();
+    this.showGuestJoinScreen(this.activeRoomId ?? '', true);
   }
 
   /**
@@ -1738,6 +1957,10 @@ export class GameApp {
    * @param hostSpectator ホストが観戦者として参加するか否か
    */
   private startMatchAsHost(config: MatchConfig, botCount: number, hostSpectator = false): void {
+    this.tryLockLandscapeOrientation();
+    this.lastMatchConfig = { ...config };
+    this.lastBotCount = botCount;
+    this.lastHostSpectator = hostSpectator;
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
     this.audio.stopMenuBgm();
@@ -1834,6 +2057,8 @@ export class GameApp {
     const ambient = new THREE.AmbientLight(palette.ambientHex, palette.ambientIntensity);
     const dir = new THREE.DirectionalLight(palette.sunHex, palette.sunIntensity);
     dir.position.set(40, 80, 30);
+    this.ambientLight = ambient;
+    this.sunLight = dir;
     this.scene.add(ambient, dir);
 
     this.chunkRenderer = new ChunkRenderer(world.map, tod);
@@ -1885,6 +2110,21 @@ export class GameApp {
   }
 
   /**
+   * 処理名: ポーズメニュー開閉切替
+   * 処理概要: 試合中に Esc キーが押された際、ポーズ状態のオン・オフとメニュー表示を切り替える。
+   * 実装理由: キーボード操作から即座にポーズ画面・設定画面へアクセスできるようにするため。
+   */
+  private togglePauseMenu(): void {
+    if (this.paused) {
+      this.paused = false;
+      this.clearOverlay();
+    } else {
+      this.paused = true;
+      this.showPauseMenu();
+    }
+  }
+
+  /**
    * 処理名: ポーズメニュー表示
    * 処理概要: タッチ入力をリセットし、再開・強制終了・タイトル戻りのメニューオーバーレイを表示する。
    * 実装理由: プレイヤーが試合中に操作確認や中断操作を行えるようにするため。
@@ -1893,11 +2133,10 @@ export class GameApp {
     this.touchOverlay.reset();
     const ov = this.createOverlay(`
       <h2 style="margin-bottom:12px">⏸ ポーズメニュー</h2>
-      <p style="font-size:0.8rem;color:#94a3b8;margin-bottom:14px">
-        Type1: ↑↓←→=移動・旋回 / LeftCtrl=攻撃 / Enter=乗降 / Space=ジャンプ・ハンドブレーキ / Z・X=武器切替 / 1・2・3=武器切替(徒歩)・ラジオ局切替(車) / R=ラジオ切替 / Tab=Special / LeftAlt+方向=カメラ移動
-      </p>
+      ${this.buildKeyControlsHelpHtml()}
       <div class="btn-stack">
         <button id="btn-resume" class="btn btn-primary">▶ ゲームに戻る</button>
+        <button id="btn-pause-settings" class="btn">⚙️ 画質・音量・操作設定</button>
         <button id="btn-finish" class="btn btn-danger">🏁 試合を終了してリザルトへ</button>
         <button id="btn-quit" class="btn">🏠 タイトルへ戻る</button>
       </div>
@@ -1905,6 +2144,9 @@ export class GameApp {
     ov.querySelector('#btn-resume')!.addEventListener('click', () => {
       this.paused = false;
       this.clearOverlay();
+    });
+    ov.querySelector('#btn-pause-settings')!.addEventListener('click', () => {
+      this.showSettingsScreen(() => this.showPauseMenu());
     });
     ov.querySelector('#btn-finish')!.addEventListener('click', () => {
       this.clearOverlay();
@@ -2691,6 +2933,19 @@ export class GameApp {
       })
       .join('');
 
+    const isGuestView = this.isGuest;
+    const buttonsHtml = isGuestView
+      ? `<div class="btn-stack">
+           <button id="btn-lobby" class="btn btn-primary">📋 ロビーに戻る</button>
+           <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
+         </div>`
+      : `<div id="result-auto-countdown" class="result-auto-countdown">60秒後に自動的に「もう一度遊ぶ」を開始します</div>
+         <div class="btn-stack">
+           <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
+           <button id="btn-lobby" class="btn">📋 ロビーに戻る</button>
+           <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
+         </div>`;
+
     const ov = this.createOverlay(`
       <div class="result-ribbon">${board.outcomeLabel}</div>
       <h2 style="margin-bottom:4px">🏆 GAME OVER!</h2>
@@ -2705,14 +2960,74 @@ export class GameApp {
         <thead><tr><th>Killer \\ Victim</th>${killsHeaderCols}</tr></thead>
         <tbody>${killsMatrixHtml}</tbody>
       </table>
-      <div class="btn-stack">
-        <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
-        <button id="btn-title" class="btn">🏠 タイトルへ戻る</button>
-      </div>
+      ${buttonsHtml}
     `);
 
-    ov.querySelector('#btn-again')!.addEventListener('click', () => this.showLobbyScreen(this.isMultiplayerHost));
-    ov.querySelector('#btn-title')!.addEventListener('click', () => this.showTitleScreen());
+    if (isGuestView) {
+      ov.querySelector('#btn-lobby')!.addEventListener('click', () => {
+        this.returnGuestToLobbyScreen();
+      });
+      ov.querySelector('#btn-quit')!.addEventListener('click', () => {
+        this.showTitleScreen();
+      });
+      return;
+    }
+
+    /**
+     * 処理名: 同設定再戦開始
+     * 処理概要: 自動カウントダウンタイマーを解除し、直前のマッチ設定で再度試合を開始する。
+     * 実装理由: リザルト画面の「もう一度遊ぶ」操作および1分タイムアウト時の自動再戦を共通化するため。
+     */
+    const startAgainWithSameSettings = () => {
+      this.clearResultAutoTimer();
+      const cfg = this.lastMatchConfig ?? this.activeMatchConfig;
+      if (!cfg) {
+        this.showLobbyScreen(this.isMultiplayerHost);
+        return;
+      }
+      this.startMatchAsHost(cfg, this.lastBotCount, this.lastHostSpectator);
+    };
+
+    let remainingSec = 60;
+    const countdownEl = ov.querySelector('#result-auto-countdown') as HTMLDivElement | null;
+    this.resultAutoTimerId = window.setInterval(() => {
+      remainingSec -= 1;
+      if (remainingSec <= 0) {
+        startAgainWithSameSettings();
+        return;
+      }
+      if (countdownEl) {
+        countdownEl.textContent = `${remainingSec}秒後に自動的に「もう一度遊ぶ」を開始します`;
+      }
+    }, 1000);
+
+    /**
+     * 処理名: ホストイベント一斉配信
+     * 処理概要: マルチプレイホスト時に接続中の全ゲストへJSONイベントを送信する。
+     * 実装理由: ロビー復帰・試合終了通知の送信ループを共通化してコード重複を防ぐため。
+     * @param payload 送信するJSONオブジェクト
+     */
+    const broadcastHostEvent = (payload: Record<string, unknown>) => {
+      if (!this.isMultiplayerHost) return;
+      const raw = JSON.stringify(payload);
+      for (const hs of this.hostSessions) {
+        if (hs.session.eventChannel.readyState === 'open') {
+          hs.session.eventChannel.send(raw);
+        }
+      }
+    };
+
+    ov.querySelector('#btn-again')!.addEventListener('click', startAgainWithSameSettings);
+    ov.querySelector('#btn-lobby')!.addEventListener('click', () => {
+      this.clearResultAutoTimer();
+      broadcastHostEvent({ type: 'return_to_lobby' });
+      this.showLobbyScreen(this.isMultiplayerHost);
+    });
+    ov.querySelector('#btn-quit')!.addEventListener('click', () => {
+      this.clearResultAutoTimer();
+      broadcastHostEvent({ type: 'host_ended_game' });
+      this.showTitleScreen();
+    });
   }
 
   /**

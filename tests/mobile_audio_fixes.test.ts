@@ -119,11 +119,11 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       overlay.reset();
       overlay.root.remove();
 
-      // 移動・ペダルがすべて 0 にリセットされていること (TANK_MODE フラグ以外のアクションがない)
+      // 移動・ペダルがすべて 0 にリセットされていること (TANK_MODE / デフォルトSPRINT 以外のアクションがない)
       const afterReset = input.sampleState();
       expect(afterReset.moveX).toBe(0);
       expect(afterReset.moveY).toBe(0);
-      expect(afterReset.actions & ~InputAction.TANK_MODE).toBe(0);
+      expect(afterReset.actions & ~(InputAction.TANK_MODE | InputAction.SPRINT)).toBe(0);
 
       // 再開後: 新しい pointerId でスティックを左 (10, 50) に倒せること
       document.body.appendChild(overlay.root);

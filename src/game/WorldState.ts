@@ -20,6 +20,7 @@ import { KillCause, MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
 import { CharacterActor, PlayerActor, WeaponSlot } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
+import { DESPAWN_DISTANCE } from './config/npcConfig';
 import { MapCollisionQuery } from './systems/MapCollisionQuery';
 import { BotAiController } from './systems/BotAiController';
 import {
@@ -390,12 +391,29 @@ export class WorldState implements IWorldState {
 
     for (const v of this.vehicles.values()) {
       this.vehiclePhysics.updateVehicle(v, dt);
-      if (v.exploded && v.wreckTimer <= 0) {
+      if (this.shouldDespawnExplodedVehicle(v)) {
         this.vehicles.delete(v.id);
       }
     }
 
     this.updatePlayerBiomes();
+  }
+
+  /**
+   * 爆発済み黒焦げ車両のデスポーン判定。
+   * 一定時間(wreckTimer <= 0)経過後、他の車両と同じデスポーン条件（全生存プレイヤーからDESPAWN_DISTANCE超、またはプレイヤー不在）を満たしたときのみ削除する。
+   * @param v 判定対象の車両エンティティ
+   * @returns デスポーンすべき場合は true
+   */
+  private shouldDespawnExplodedVehicle(v: VehicleEntity): boolean {
+    if (!v.exploded || v.wreckTimer > 0) return false;
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      if (Math.hypot(p.x - v.x, p.y - v.y) <= DESPAWN_DISTANCE) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

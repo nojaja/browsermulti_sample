@@ -254,4 +254,49 @@ function assertVehicleBlocksBullets(useWreck: boolean): void {
       assertVehicleBlocksBullets(useWreck);
     }
   });
+
+  it('黒焦げ版車両は20秒経過してもプレイヤーが近く(DESPAWN_DISTANCE以内)にいる間は消滅せず、遠方へ離れるとデスポーンする', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const car = world.spawnVehicle('sedan', p1.x + 10, p1.y, 0);
+    world.explodeVehicle(car);
+    expect(car.exploded).toBe(true);
+
+    // プレイヤーが近くにいる状態で21秒経過してもまだ消滅していないこと
+    for (let i = 0; i < 21 * 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.vehicles.has(car.id)).toBe(true);
+
+    // プレイヤーが DESPAWN_DISTANCE (140m) より遠方へ離れるとデスポーンすること
+    p1.x = car.x + 160;
+    p1.y = car.y + 160;
+    world.step(1 / 60);
+    expect(world.vehicles.has(car.id)).toBe(false);
+  });
+
+  it('黒焦げ版車両は20秒経過する前であればプレイヤーが遠方へ離れてもまだデスポーンしない', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const car = world.spawnVehicle('sedan', p1.x + 10, p1.y, 0);
+    // isNpc=true の車両でも爆発後は一定時間(20秒)経過するまで残ること
+    car.isNpc = true;
+    world.explodeVehicle(car);
+
+    // 爆発直後にプレイヤーが遠方へ離れても、10秒経過時点ではまだ残っている
+    p1.x = car.x + 160;
+    p1.y = car.y + 160;
+    for (let i = 0; i < 10 * 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.vehicles.has(car.id)).toBe(true);
+
+    // 合計21秒経過するとデスポーンすること
+    for (let i = 0; i < 11 * 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.vehicles.has(car.id)).toBe(false);
+  });
 });

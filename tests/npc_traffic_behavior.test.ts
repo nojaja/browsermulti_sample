@@ -823,4 +823,37 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
     expect(maxY).toBeGreaterThan(laneY + 1.2);
     expect(npc.x).toBeGreaterThan(playerCar.x + 1.0);
   });
+
+  it('直線道路に沿って走行するNPC車両がステアリングのオーバーシュートで左右に振動・ブレない', () => {
+    const world = makeWorld();
+    const road = findTwoLaneEastRoad(world);
+    expect(road).not.toBeNull();
+    const ts = world.map.tileSize;
+    const laneY = (road!.leftTy + 0.5) * ts;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = road!.x + 20;
+    p1.y = laneY + 20;
+
+    // 少し角度がズレた状態で直進開始
+    const npc = world.npcManager.spawnNpcVehicle('sedan', road!.x, laneY, 0.05);
+    npc.vx = 10;
+
+    let prevDelta = 0;
+    let signFlips = 0;
+    let prevAngle = npc.angle;
+    for (let i = 0; i < 90; i++) {
+      world.step(1 / 60);
+      const delta = npc.angle - prevAngle;
+      if (Math.abs(delta) > 0.002 && Math.abs(prevDelta) > 0.002 && delta * prevDelta < 0) {
+        signFlips += 1;
+      }
+      prevDelta = delta;
+      prevAngle = npc.angle;
+    }
+
+    // オーバーシュートによる振動（符号反転の繰り返し）が起きず、目標角 0 付近に収束すること
+    expect(signFlips).toBeLessThanOrEqual(1);
+    expect(Math.abs(npc.angle)).toBeLessThan(0.01);
+  });
 });

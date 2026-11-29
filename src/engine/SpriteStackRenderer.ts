@@ -95,6 +95,21 @@ export function getVehicleSkidSize(category: VehicleCategory): SkidSize {
  * - 仕様 2.3節: X-Ray 自機シルエットパス（GreaterDepth）
  * - 仕様 3章: 厳密な renderOrder / yOffset 規約
  */
+/**
+ * 歩行・ダッシュ速度に応じたテクスチャアニメサイクルレート（Hz）を算出する。
+ * ダッシュ走行時に腕振りが過剰に高速化しないよう上限を抑えている。
+ * @param speed 移動速度（m/s）
+ * @returns アニメーションサイクルレート（Hz）
+ */
+export function computeWalkCycleRate(speed: number): number {
+  return Math.min(8.5, Math.max(5.5, speed * 1.15));
+}
+
+/**
+ * SpriteStackRenderer
+ *
+ * ワールド内の地形、道路、建物、キャラクター、車両、爆発・弾道VFXを Three.js シーンへ同期・描画する。
+ */
 export class SpriteStackRenderer {
   readonly group = new THREE.Group();
   readonly decals: DecalParticlePool;
@@ -166,6 +181,20 @@ export class SpriteStackRenderer {
       this.lightningRenderer.group,
       this.xrayMesh
     );
+  }
+
+  /**
+   * 時間帯ライティングに応じたヘッドライト有効化フラグの即時切替
+   * @param timeOfDay 新しい時間帯モード（noon / dusk / night）
+   */
+  setTimeOfDay(timeOfDay: TimeOfDay): void {
+    this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
+    for (const mesh of this.vehicleMeshes.values()) {
+      const cone = mesh.userData.headlights as THREE.Mesh | undefined;
+      if (cone) {
+        cone.visible = this.enableHeadlights;
+      }
+    }
   }
 
   /**
@@ -355,7 +384,7 @@ export class SpriteStackRenderer {
     const baseKey = mesh.userData.baseKey as string | undefined;
     if (!stackMesh || !baseKey || !this.assets.ready) return;
 
-    const walkRate = Math.max(7, speed * 1.8);
+    const walkRate = computeWalkCycleRate(speed);
     const walkIdx = speed > 0.4 ? Math.floor(elapsedSec * walkRate) % 4 : 0;
     const weaponKey = WEAPON_PART_FALLBACK[weaponId] ?? 'fist';
     const partKey = `${walkIdx}|${weaponKey}`;
@@ -446,12 +475,15 @@ export class SpriteStackRenderer {
     if (!isVisible) return;
 
     const recoilOffset = this.stepCharacterRecoil(mesh, isDowned, dt);
+    const punchProgress = this.stepCharacterPunch(mesh, actor.punchTimer, isDowned, dt);
+    const punchForwardOffset = Math.sin(punchProgress * Math.PI) * 0.38;
+    const netForward = punchForwardOffset - recoilOffset;
     const groundZ = world.getGroundElevationAt(actor.x, actor.y);
     const drawZ = isDownedDead ? groundZ : actor.z;
     mesh.position.set(
-      actor.x - Math.cos(actor.angle) * recoilOffset,
+      actor.x + Math.cos(actor.angle) * netForward,
       drawZ + RENDER_LAYERS.PED.yOffset,
-      actor.y - Math.sin(actor.angle) * recoilOffset
+      actor.y + Math.sin(actor.angle) * netForward
     );
     mesh.rotation.y = -actor.angle;
     mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
@@ -459,9 +491,26 @@ export class SpriteStackRenderer {
 
     const activeWeaponId = actor.getActiveWeaponSlot().id;
     const speed = isDowned ? 0 : Math.hypot(actor.vx, actor.vy);
-    this.updateCharacterTexture(mesh, speed, activeWeaponId, world.elapsedSec);
-    this.applyCharacterWalkMotion(mesh, speed, isDowned, world.elapsedSec);
+    const visualSpeed = punchProgress > 0 ? Math.max(speed, 2.0) : speed;
+    this.updateCharacterTexture(mesh, visualSpeed, activeWeaponId, world.elapsedSec);
+    this.applyCharacterWalkMotion(mesh, speed, isDowned, world.elapsedSec, punchProgress);
     this.syncActorShadow(shadow, actor, groundZ, isAliveOnFoot && !isStunnedOrDowned);
+  }
+
+  /**
+   * 素手パンチモーションタイマーを更新し、0〜1 の進行度を返す。
+   * @param mesh キャラクターメッシュグループ
+   * @param actorPunchTimer アクター側のパンチ残時間（秒）
+   * @param isDowned ダウン中かどうか
+   * @param dt 経過時間（秒）
+   * @returns パンチモーション進行度（0 = 非パンチ, 0〜1 = パンチ中）
+   */
+  private stepCharacterPunch(mesh: THREE.Group, actorPunchTimer: number, isDowned: boolean, dt: number): number {
+    const prevTimer = typeof mesh.userData.punchTimer === 'number' ? mesh.userData.punchTimer : 0;
+    const nextTimer = Math.max(actorPunchTimer, prevTimer > 0 ? Math.max(0, prevTimer - dt) : 0);
+    mesh.userData.punchTimer = nextTimer;
+    if (nextTimer <= 0 || isDowned) return 0;
+    return Math.min(1, nextTimer / 0.24);
   }
 
   /**
@@ -484,19 +533,28 @@ export class SpriteStackRenderer {
    * @param speed 移動速度（m/s）
    * @param isDowned ダウン中かどうか
    * @param elapsedSec ワールド経過秒
+   * @param punchProgress パンチモーション進行度
    */
   private applyCharacterWalkMotion(
     mesh: THREE.Group,
     speed: number,
     isDowned: boolean,
-    elapsedSec: number
+    elapsedSec: number,
+    punchProgress = 0
   ): void {
     const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
     if (!stackMesh || isDowned) return;
+    if (punchProgress > 0) {
+      const swing = Math.sin(punchProgress * Math.PI);
+      stackMesh.rotation.z = -0.35 * swing;
+      stackMesh.rotation.y = 0.55 * swing;
+      stackMesh.position.y = 0.05 * swing;
+      return;
+    }
     if (speed > 0.4) {
       stackMesh.rotation.z = -0.26;
-      stackMesh.rotation.y = Math.sin(elapsedSec * 14) * 0.06;
-      stackMesh.position.y = Math.abs(Math.sin(elapsedSec * 14)) * 0.04;
+      stackMesh.rotation.y = Math.sin(elapsedSec * 10) * 0.06;
+      stackMesh.position.y = Math.abs(Math.sin(elapsedSec * 10)) * 0.04;
     } else {
       stackMesh.rotation.z = 0;
       stackMesh.rotation.y = 0;
@@ -626,8 +684,8 @@ export class SpriteStackRenderer {
       g.add(doorPivot);
     }
 
-    // Dusk / Night モード用ヘッドライト光条
-    if (this.enableHeadlights && category !== 'train') {
+    // Dusk / Night モード用ヘッドライト光条（時間帯即時切替のため常に生成し visible で制御）
+    if (category !== 'train') {
       const cone = new THREE.Mesh(
         new THREE.ConeGeometry(2.2, 8.5, 12, 1, true),
         new THREE.MeshBasicMaterial({
@@ -641,6 +699,8 @@ export class SpriteStackRenderer {
       );
       cone.rotation.z = Math.PI / 2;
       cone.position.set(spec.lengthMeters * 0.5 + 4.2, 0.35, 0);
+      cone.visible = this.enableHeadlights;
+      g.userData.headlights = cone;
       g.add(cone);
     }
     return g;
@@ -1480,16 +1540,22 @@ export class SpriteStackRenderer {
    */
   private syncShotMuzzleEvents(world: WorldState): void {
     for (const shot of world.recentShots) {
-      if (shot.weaponId === 'fist') continue;
       const shooter = world.players.get(shot.playerId);
       const angle = shot.angle ?? shooter?.angle ?? 0;
+      const actorMesh = this.playerMeshes.get(shot.playerId) ?? this.pedestrianMeshes.get(shot.playerId);
+      if (shot.weaponId === 'fist') {
+        if (actorMesh) {
+          actorMesh.userData.punchTimer = 0.24;
+        }
+        this.vfxPool.spawnPunchSwing(shot.x, shot.y, angle);
+        continue;
+      }
       const silenced = Boolean(shot.isSilenced);
       const cfg = this.resolveShotVfxConfig(shot.weaponId, silenced);
       this.vfxPool.spawnMuzzleFlash(shot.x, shot.y, angle, silenced, cfg.flashScale);
       if (shot.weaponId === 'rocket') {
         this.vfxPool.spawnRocketBackblast(shot.x, shot.y, angle);
       }
-      const actorMesh = this.playerMeshes.get(shot.playerId) ?? this.pedestrianMeshes.get(shot.playerId);
       if (actorMesh) {
         actorMesh.userData.recoilTimer = cfg.recoilSec;
       }

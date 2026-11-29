@@ -663,6 +663,35 @@ export class CombatVfxPool {
   }
 
   /**
+   * 素手パンチスイング衝撃エフェクト生成
+   * @param x 攻撃者 X 座標
+   * @param y 攻撃者 Y 座標
+   * @param angle パンチ方向（ラジアン）
+   */
+  spawnPunchSwing(x: number, y: number, angle: number): void {
+    this.additivePool.allocate({
+      kind: 'spark',
+      x: x + Math.cos(angle) * 0.75,
+      y: y + Math.sin(angle) * 0.75,
+      z: 0.65,
+      vx: Math.cos(angle) * 2.5,
+      vy: Math.sin(angle) * 2.5,
+      vz: 0,
+      delay: 0,
+      ttl: 0.14,
+      startScale: 0.55,
+      endScale: 0.12,
+      rotation: angle,
+      spin: 0,
+      startAlpha: 0.85,
+      horizontal: true,
+      gravity: 0,
+      bounce: 0,
+      colorHex: 0xfef9c3,
+    });
+  }
+
+  /**
    * マズルフラッシュ生成
    *
    * 銃口前方位置に短寿命の発砲閃光パーティクルを配置する。

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { generateCityMap, TileType } from '../src/map/MapData';
 import { WorldState } from '../src/game/WorldState';
+import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import {
   RENDER_LAYERS,
@@ -137,5 +138,42 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
       shadowMesh!.getWorldQuaternion(new THREE.Quaternion())
     );
     expect(shadowNormal.y).toBeCloseTo(1, 4);
+  });
+
+  it('ChunkRenderer と SpriteStackRenderer は setTimeOfDay で時間帯ライティングを即時切替できる', () => {
+    const map = generateCityMap('shibuya');
+    const chunk = new ChunkRenderer(map, 'noon');
+    const sprite = new SpriteStackRenderer('noon');
+
+    // noon -> night へ即時切替
+    chunk.setTimeOfDay('night');
+    sprite.setTimeOfDay('night');
+
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: true,
+      maxWantedLevel: 4,
+    });
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+    car.throttleActive = true;
+    sprite.sync(world, 1 / 60, 'p1');
+
+    const vehGroup = sprite.group.children.find((c) => Boolean(c.userData.headlights));
+    expect(vehGroup).toBeDefined();
+    const headlightsMesh = vehGroup!.userData.headlights as THREE.Mesh;
+    expect(headlightsMesh).toBeDefined();
+    expect(headlightsMesh.visible).toBe(true);
+
+    // night -> noon へ戻すとヘッドライトが即時消灯する
+    sprite.setTimeOfDay('noon');
+    chunk.setTimeOfDay('noon');
+    sprite.sync(world, 1 / 60, 'p1');
+    expect(headlightsMesh.visible).toBe(false);
   });
 });

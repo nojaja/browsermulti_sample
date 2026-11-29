@@ -79,6 +79,7 @@ export abstract class CharacterActor {
   activeWeaponIndex: number;
   fireCooldown: number;
   throwChargeSec: number;
+  punchTimer: number;
 
   vehicleId: string | null;
   pendingExit: boolean;
@@ -137,6 +138,7 @@ export abstract class CharacterActor {
     this.activeWeaponIndex = init.activeWeaponIndex ?? 0;
     this.fireCooldown = init.fireCooldown ?? 0;
     this.throwChargeSec = 0;
+    this.punchTimer = 0;
 
     this.vehicleId = null;
     this.pendingExit = false;
@@ -215,6 +217,7 @@ export abstract class CharacterActor {
     if (this.stunCooldown > 0) this.stunCooldown = Math.max(0, this.stunCooldown - dt);
     if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     if (this.vehicleRamCooldown > 0) this.vehicleRamCooldown = Math.max(0, this.vehicleRamCooldown - dt);
+    if (this.punchTimer > 0) this.punchTimer = Math.max(0, this.punchTimer - dt);
   }
 
   /**

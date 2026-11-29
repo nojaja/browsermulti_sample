@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createSpriteStackGeometry, createSpriteStackMaterial } from '../src/engine/SpriteStackMesh';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
+import { SpriteStackRenderer, computeWalkCycleRate } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
 import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
 
@@ -641,5 +641,12 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     const playerGroup = findCharacterGroup(renderer, PLAYER_SKY_KEY);
     expect(playerGroup).toBeDefined();
     expect(playerGroup!.userData.recoilTimer).toBeGreaterThan(0);
+  });
+
+  it('プレイヤーのダッシュ走行時の腕振りサイクルレートが過剰に速すぎず緩やかである', () => {
+    const dashSpeed = 7.0;
+    const rate = computeWalkCycleRate(dashSpeed);
+    expect(rate).toBeGreaterThanOrEqual(5.0);
+    expect(rate).toBeLessThanOrEqual(8.5);
   });
 });

@@ -580,6 +580,8 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
 
     world.step(1 / 60);
     expect(p1.hp).toBeLessThan(100);
+    expect(npc.punchTimer).toBeGreaterThan(0.1);
+    expect(world.recentShots.some((s) => s.playerId === npc.id && s.weaponId === 'fist')).toBe(true);
     expect((world as unknown as { recentMeleeHits: unknown[] }).recentMeleeHits?.length ?? 0).toBeGreaterThan(0);
     expect(world.recentSparks.length).toBeGreaterThan(0);
     expect(world.recentBloodSparks.length).toBeGreaterThan(0);
@@ -676,5 +678,66 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     world2.step(2.1);
     expect(ejectedCop!.downed).toBe(false);
     expect(ejectedCop!.state).toBe('arrest');
+  });
+
+  it('車両の正面からでも車に乗車できる（車体OBB外周からの距離判定）', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    // 長い車両（bus: lengthMeters が大きい車両）を角度 0 で配置し、正面バンパー前方にプレイヤーを配置
+    const bus = world.spawnVehicle('bus', p1.x + 10, p1.y, 0);
+    // 車両中心から前方へ 4.5m（バス全長の半分以上）離れた正面位置
+    p1.x = bus.x + 4.5;
+    p1.y = bus.y;
+
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: Math.PI, actions: InputAction.ENTER_EXIT });
+    world.step(1 / 60);
+
+    expect(p1.vehicleId).toBe(bus.id);
+    expect(bus.driverId).toBe(p1.id);
+  });
+
+  it('素手パンチアクション: FIRE入力で punchTimer が設定され、時間経過で減衰し、angle付きでイベント記録される', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.angle = 0.75;
+    expect(p1.punchTimer).toBe(0);
+
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0.75, actions: InputAction.FIRE });
+    world.step(1 / 60);
+
+    expect(p1.punchTimer).toBeGreaterThan(0.1);
+    const fistShot = world.recentShots.find((s) => s.playerId === p1.id && s.weaponId === 'fist');
+    expect(fistShot).toBeDefined();
+    expect(fistShot!.angle).toBeCloseTo(0.75, 2);
+
+    // 0.3秒経過するとパンチモーション終了
+    world.step(0.3);
+    expect(p1.punchTimer).toBe(0);
+  });
+
+  it('プレイヤーの車両ステアリングは押し始めが滑らかに立ち上がり(倍精度微調整)、長押しで最大旋回へ到達する', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+    car.vx = 18; // 十分な前進速度
+
+    // 1フレーム目（押し始め）はフル旋回角 (2.8 / 60 = 0.0467 rad) の半分以下の細かい角度で微調整できること
+    world.applyInput('p1', { seq: 1, moveX: 1, moveY: -1, aimAngle: 0, actions: InputAction.NONE });
+    world.step(1 / 60);
+    const firstFrameDelta = Math.abs(car.angle);
+    expect(firstFrameDelta).toBeGreaterThan(0);
+    expect(firstFrameDelta).toBeLessThanOrEqual((2.8 / 60) * 0.55);
+
+    // 15フレーム（0.25秒）長押しするとフル旋回速度に達していること
+    let prevAngle = car.angle;
+    for (let i = 2; i <= 15; i++) {
+      world.applyInput('p1', { seq: i, moveX: 1, moveY: -1, aimAngle: 0, actions: InputAction.NONE });
+      world.step(1 / 60);
+      prevAngle = i === 14 ? car.angle : prevAngle;
+    }
+    const steadyDelta = Math.abs(car.angle - prevAngle);
+    expect(steadyDelta).toBeGreaterThan(firstFrameDelta * 1.8);
   });
 });

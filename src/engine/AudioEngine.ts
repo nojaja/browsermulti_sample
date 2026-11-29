@@ -140,6 +140,10 @@ interface VehicleRadioState {
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private bgmGain: GainNode | null = null;
+  private seGain: GainNode | null = null;
+  private bgmVolume = 0.5;
+  private seVolume = 0.8;
   private buffers = new Map<string, AudioBuffer>();
   private preloadStarted = false;
   private menuBgmDesired = false;
@@ -227,6 +231,12 @@ export class AudioEngine {
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = this.volume;
     this.masterGain.connect(this.ctx.destination);
+    this.bgmGain = this.ctx.createGain();
+    this.bgmGain.gain.value = this.bgmVolume;
+    this.bgmGain.connect(this.masterGain);
+    this.seGain = this.ctx.createGain();
+    this.seGain.gain.value = this.seVolume;
+    this.seGain.connect(this.masterGain);
     this.noiseBuffer = this.createWhiteNoiseBuffer(this.ctx, 2.0);
   }
 
@@ -293,6 +303,44 @@ export class AudioEngine {
     if (this.masterGain) {
       this.masterGain.gain.value = this.volume;
     }
+  }
+
+  /**
+   * BGM・ラジオ音量設定
+   * @param vol 設定音量（0..1）
+   */
+  setBgmVolume(vol: number): void {
+    this.bgmVolume = Math.max(0, Math.min(1, vol));
+    if (this.bgmGain) {
+      this.bgmGain.gain.value = this.bgmVolume;
+    }
+  }
+
+  /**
+   * BGM・ラジオ音量取得
+   * @returns 現在の BGM 音量（0..1）
+   */
+  getBgmVolume(): number {
+    return this.bgmVolume;
+  }
+
+  /**
+   * SE（効果音・車両音）音量設定
+   * @param vol 設定音量（0..1）
+   */
+  setSeVolume(vol: number): void {
+    this.seVolume = Math.max(0, Math.min(1, vol));
+    if (this.seGain) {
+      this.seGain.gain.value = this.seVolume;
+    }
+  }
+
+  /**
+   * SE（効果音・車両音）音量取得
+   * @returns 現在の SE 音量（0..1）
+   */
+  getSeVolume(): number {
+    return this.seVolume;
   }
 
   /**
@@ -513,7 +561,7 @@ export class AudioEngine {
     }
     gain.gain.setValueAtTime(peakGain, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
-    osc.connect(gain).connect(this.masterGain);
+    osc.connect(gain).connect(this.seGain ?? this.masterGain);
     osc.start(now);
     osc.stop(now + durationSec + 0.01);
   }
@@ -671,7 +719,7 @@ export class AudioEngine {
     src.loop = true;
     const gain = this.ctx.createGain();
     gain.gain.value = 0.22;
-    src.connect(gain).connect(this.masterGain);
+    src.connect(gain).connect(this.seGain ?? this.masterGain);
     src.start();
     this.menuBgmLoop = { key: 'bgm/title_theme', source: src, gain };
   }
@@ -758,7 +806,7 @@ export class AudioEngine {
     this.engineFilter.type = 'lowpass';
     this.engineGain = this.ctx.createGain();
     this.engineGain.gain.value = engineBuf ? 0.16 : 0.06;
-    this.engineFilter.connect(this.engineGain).connect(this.masterGain);
+    this.engineFilter.connect(this.engineGain).connect(this.seGain ?? this.masterGain);
 
     if (engineBuf) {
       this.engineBufSource = this.ctx.createBufferSource();
@@ -1018,7 +1066,7 @@ export class AudioEngine {
 
     const g = this.ctx.createGain();
     g.gain.value = 0.2;
-    src.connect(bp).connect(g).connect(this.masterGain);
+    src.connect(bp).connect(g).connect(this.bgmGain ?? this.masterGain);
     const offset =
       buf.duration > 0 ? ((this.radioPositionSec % buf.duration) + buf.duration) % buf.duration : 0;
     src.start(0, offset);
@@ -1086,7 +1134,7 @@ export class AudioEngine {
     osc.frequency.setValueAtTime(freq, now);
     g.gain.setValueAtTime(0.06, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + beatSec * 0.9);
-    osc.connect(filt).connect(g).connect(this.masterGain);
+    osc.connect(filt).connect(g).connect(this.bgmGain ?? this.masterGain);
     osc.start(now);
     osc.stop(now + beatSec * 0.95);
   }
@@ -1110,7 +1158,7 @@ export class AudioEngine {
       src.playbackRate.value = playbackRate;
       const g = this.ctx.createGain();
       g.gain.value = gainValue;
-      src.connect(g).connect(this.masterGain);
+      src.connect(g).connect(this.bgmGain ?? this.masterGain);
       src.start();
     } else {
       fallback();
@@ -1138,7 +1186,7 @@ export class AudioEngine {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(gainValue, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
-    src.connect(filt).connect(g).connect(this.masterGain);
+    src.connect(filt).connect(g).connect(this.seGain ?? this.masterGain);
     src.start(now);
     src.stop(now + durationSec + 0.01);
   }
@@ -1210,9 +1258,9 @@ export class AudioEngine {
     if (panValue !== undefined && typeof this.ctx!.createStereoPanner === 'function') {
       panner = this.ctx!.createStereoPanner();
       panner.pan.value = Math.max(-1, Math.min(1, panValue));
-      src.connect(gain).connect(panner).connect(this.masterGain!);
+      src.connect(gain).connect(panner).connect((this.seGain ?? this.masterGain)!);
     } else {
-      src.connect(gain).connect(this.masterGain!);
+      src.connect(gain).connect((this.seGain ?? this.masterGain)!);
     }
     src.start();
     return { key, source: src, gain, panner };

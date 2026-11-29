@@ -294,10 +294,10 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     expect(world.npcManager.pedestrians).toHaveLength(0);
   });
 
-  it('マップのアイテム出現ポイント (pickupSpawns) がブロック数以上の十分な数（約2倍）生成される', () => {
+  it('マップのアイテム出現ポイント (pickupSpawns) が従来比2倍（ブロック数の約3〜4倍）生成される', () => {
     const shibuya = generateCityMap('shibuya');
-    expect(shibuya.pickupSpawns.length).toBeGreaterThanOrEqual(shibuya.blocks.length * 1.5);
+    expect(shibuya.pickupSpawns.length).toBeGreaterThanOrEqual(shibuya.blocks.length * 3.0);
     const yamanote = generateCityMap('yamanote_full');
-    expect(yamanote.pickupSpawns.length).toBeGreaterThanOrEqual(yamanote.blocks.length * 1.5);
+    expect(yamanote.pickupSpawns.length).toBeGreaterThanOrEqual(yamanote.blocks.length * 3.0);
   });
 });

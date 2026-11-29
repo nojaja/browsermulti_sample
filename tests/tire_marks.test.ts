@@ -188,4 +188,52 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
     // 公園タイル上の泥汚れテスト用参照チェック
     expect(TileType.PARK).toBeDefined();
   });
+
+  it('高台（groundZ > 0）上でもタイヤ痕Y座標が groundZ + DECAL.yOffset に配置され埋没しない', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: true,
+      maxWantedLevel: 4,
+    });
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+
+    // 高台標高 2.0m をシミュレート
+    const elevatedZ = 2.0;
+    car.z = elevatedZ;
+    const origGetElev = world.getGroundElevationAt.bind(world);
+    /**
+     * 高台標高を返すテスト用スタブ。
+     * @returns 固定標高 2.0m
+     */
+    world.getGroundElevationAt = () => elevatedZ;
+
+    const renderer = new SpriteStackRenderer('noon');
+    car.vx = 18;
+    car.vy = 0;
+
+    for (let i = 0; i < 15; i++) {
+      world.applyInput('p1', {
+        seq: i + 1,
+        moveX: 1,
+        moveY: -1,
+        aimAngle: 0,
+        actions: InputAction.JUMP_HANDBRAKE,
+      });
+      world.step(1 / 60);
+      renderer.sync(world, 1 / 60, 'p1');
+    }
+
+    world.getGroundElevationAt = origGetElev;
+    expect(renderer.skidMarks.getTotalSegmentsPushed()).toBeGreaterThan(0);
+    const states = renderer.skidMarks.getVehicleWheelStates(car.id)!;
+    const activeWheel = states.find((w) => w.isEmitting);
+    expect(activeWheel).toBeDefined();
+    expect(activeWheel!.lastPos.y).toBeCloseTo(elevatedZ + RENDER_LAYERS.DECAL.yOffset, 2);
+  });
 });

@@ -12,11 +12,45 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
     expect(blockMatch![0]).toContain('#ffffff');
   });
 
-  it('GameApp.ts のリザルト「もう一度遊ぶ」ボタンはホスト状態を維持して showLobbyScreen(this.isMultiplayerHost) を呼ぶ', () => {
+  it('GameApp.ts のリザルト画面・ロビーUI・テキスト入力・横画面強制が新仕様に準拠している', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf8');
-    expect(src).toContain('this.showLobbyScreen(this.isMultiplayerHost)');
+    const css = readFileSync(resolve(process.cwd(), 'src/ui/styles.css'), 'utf8');
+
+    // 名前変更ボタンを廃止し、フォーカスアウト (blur) で反映
+    expect(src).not.toContain('btn-host-rename');
+    expect(src).not.toContain('btn-guest-rename');
+    expect(src).toContain("addEventListener('blur'");
+
+    // テキストボックス内での矢印キー保護
+    expect(src).toContain('isTextInputElement');
+
+    // マッチ設定・ルーム参加画面のキー操作説明
+    expect(src).toContain('buildKeyControlsHelpHtml');
+
+    // スマホ横表示強制
+    expect(src).toContain('orientation-lock-overlay');
+    expect(css).toContain('orientation-lock-overlay');
+
+    // リザルト画面: ホスト3ボタン + 1分タイムアウト、ゲスト2ボタン
+    expect(src).toContain('btn-again');
+    expect(src).toContain('btn-lobby');
+    expect(src).toContain('btn-quit');
+    expect(src).toContain('return_to_lobby');
+    expect(src).toContain('60');
     expect(src).toContain('hud-spectate-banner');
     expect(src).toContain('loadHostLobbySettings');
     expect(src).toContain('saveHostLobbySettings');
+
+    // ポーズメニューから設定画面を開ける & Escキー開閉 & BGM/SE個別音量スライダー
+    expect(src).toContain('btn-pause-settings');
+    expect(src).toContain("e.code === 'Escape'");
+    expect(src).toContain('inp-bgm-vol');
+    expect(src).toContain('inp-se-vol');
+    expect(src).toContain('setBgmVolume');
+    expect(src).toContain('setSeVolume');
+
+    // 時間帯ライティング・操作方式・モバイル操作の即時反映
+    expect(src).toContain('applyTimeOfDay');
+    expect(src).toContain("addEventListener('change'");
   });
 });

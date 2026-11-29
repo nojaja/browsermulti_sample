@@ -434,7 +434,7 @@ export class NpcTrafficManager {
    * @returns デスポーンすべきなら true
    */
   private shouldDespawnNpcVehicle(v: VehicleEntity, players: Array<{ x: number; y: number }>): boolean {
-    if (!v.isNpc || v.aiDriver?.state === 'responding_emergency') return false;
+    if (v.exploded || !v.isNpc || v.aiDriver?.state === 'responding_emergency') return false;
     const minDist = Math.min(...players.map((p) => Math.hypot(p.x - v.x, p.y - v.y)));
     const isPoliceUnit =
       v.isPoliceNpc || (v.aiDriver?.role !== undefined && POLICE_DRIVER_ROLES.has(v.aiDriver.role));
@@ -1263,7 +1263,7 @@ export class NpcTrafficManager {
       const fwdY = laneInfo.leftDx;
       const targetX = laneInfo.leftLaneCenter.x + fwdX * this.world.map.tileSize * 1.2;
       const targetY = laneInfo.leftLaneCenter.y + fwdY * this.world.map.tileSize * 1.2;
-      this.steerTowards(v, Math.atan2(targetY - v.y, targetX - v.x), maxSpd, dt, 1.8);
+      this.steerTowards(v, Math.atan2(targetY - v.y, targetX - v.x), maxSpd, dt, 1.5, false);
       return true;
     }
     return false;
@@ -1361,14 +1361,14 @@ export class NpcTrafficManager {
     const cardinalAngle = Math.atan2(fwdY, fwdX);
     if (Math.abs(angleDiff(cardinalAngle, v.angle)) >= 0.35) return false;
 
-    if (Math.abs(latOffset) > 0.06) {
-      const aimX = tileCenterX + fwdX * map.tileSize * 1.2;
-      const aimY = tileCenterY + fwdY * map.tileSize * 1.2;
-      this.steerTowards(v, Math.atan2(aimY - v.y, aimX - v.x), maxSpd, dt, 2.0);
+    if (Math.abs(latOffset) > 0.03) {
+      const aimX = tileCenterX + fwdX * map.tileSize * 1.6;
+      const aimY = tileCenterY + fwdY * map.tileSize * 1.6;
+      this.steerTowards(v, Math.atan2(aimY - v.y, aimX - v.x), maxSpd, dt, 1.5, false);
       return true;
     }
-    if (Math.abs(angleDiff(cardinalAngle, v.angle)) > 0.02) {
-      this.steerTowards(v, cardinalAngle, maxSpd, dt, 2.0);
+    if (Math.abs(angleDiff(cardinalAngle, v.angle)) > 0.005) {
+      this.steerTowards(v, cardinalAngle, maxSpd, dt, 1.5, false);
       return true;
     }
     return false;
@@ -1383,11 +1383,20 @@ export class NpcTrafficManager {
    * @param speed - 目標走行速度
    * @param dt - 経過時間（秒）
    * @param turnBoost - 旋回速度倍率
+   * @param fastGain - 追跡・緊急操舵用の高ゲイン追従を有効にするか（false時はオーバーシュート防止）
    */
-  private steerTowards(v: VehicleEntity, desiredAngle: number, speed: number, dt: number, turnBoost = 1.4): void {
+  private steerTowards(
+    v: VehicleEntity,
+    desiredAngle: number,
+    speed: number,
+    dt: number,
+    turnBoost = 1.4,
+    fastGain = true
+  ): void {
     const diff = angleDiff(desiredAngle, v.angle);
     const maxTurn = VEHICLES[v.category].turnRate * turnBoost * dt;
-    v.angle += Math.max(-maxTurn, Math.min(maxTurn, diff * 3.0));
+    const rawStep = fastGain ? diff * 3.0 : diff;
+    v.angle += Math.max(-maxTurn, Math.min(maxTurn, rawStep));
     v.braking = false;
     v.throttleActive = true;
     v.vx = Math.cos(v.angle) * speed;
