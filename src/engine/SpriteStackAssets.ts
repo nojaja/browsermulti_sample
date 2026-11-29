@@ -27,6 +27,13 @@ export class SpriteStackAssets {
   private loadPromise: Promise<void> | null = null;
   ready = false;
 
+  /**
+   * 全スプライトアセット読み込み
+   *
+   * アトラスメタ JSON を取得し、全スライスシートおよび車両の破損・焼損差分画像を並列ロードする。
+   * 描画開始前にテクスチャをキャッシュし、実行時のフレームドロップを防ぐため。
+   * @returns 全アセット読み込み完了時に解決する Promise
+   */
   loadAll(): Promise<void> {
     if (this.loadPromise) return this.loadPromise;
     if (typeof window === 'undefined' || typeof fetch === 'undefined') {
@@ -73,9 +80,24 @@ export class SpriteStackAssets {
     return this.loadPromise;
   }
 
+  /**
+   * 単一テクスチャエントリー読み込み
+   *
+   * 指定 URL から画像を読み込み、NearestFilter 設定済みの THREE.Texture としてキャッシュする。
+   * ボクセル風ピクセルアートのドット感を維持したまま安全に非同期ロードするため。
+   * @param key アセット識別キー
+   * @param url 画像ファイル URL
+   * @returns 読み込み完了（エラー時含む）時に解決する Promise
+   */
   private loadTextureEntry(key: string, url: string): Promise<void> {
     return new Promise((resolve) => {
       const img = new Image();
+      /**
+       * 画像ロード完了ハンドラ
+       *
+       * 読み込んだ画像から NearestFilter 設定のテクスチャを生成してキャッシュへ登録する。
+       * キャラクタ合成用の元画像も同時に保持するため。
+       */
       img.onload = () => {
         const tex = new THREE.Texture(img);
         tex.magFilter = THREE.NearestFilter;
@@ -87,21 +109,51 @@ export class SpriteStackAssets {
         this.textures.set(key, tex);
         resolve();
       };
+      /**
+       * 画像ロード失敗ハンドラ
+       *
+       * 欠損アセットがあっても全体のロード処理を中断せず完了させる。
+       * フォールバック表示へ安全に切り替えられるようにするため。
+       * @returns 解決済み Promise
+       */
       img.onerror = () => resolve();
       img.src = url;
     });
   }
 
+  /**
+   * アセットメタ情報取得
+   *
+   * 指定キーに対応するスライスサイズ・層数などのメタデータを返す。
+   * メッシュ生成時に正確なジオメトリ寸法を計算するため。
+   * @param key アセット識別キー
+   * @returns メタデータエントリー、未登録の場合は undefined
+   */
   getMeta(key: string): SpriteStackMetaEntry | undefined {
     return this.meta?.assets[key];
   }
 
+  /**
+   * テクスチャ取得
+   *
+   * キャッシュ済みの THREE.Texture を返す。
+   * レンダラーから毎回ロード処理を意識せず参照するため。
+   * @param key アセット識別キー
+   * @returns テクスチャ、未読み込みの場合は undefined
+   */
   getTexture(key: string): THREE.Texture | undefined {
     return this.textures.get(key);
   }
 
   /**
-   * 人物素体(8層) + 歩行脚部(0..3層) + 武器腕部(4..5層) をオフスクリーン合成したスライスシートを返す
+   * キャラクター合成テクスチャ取得
+   *
+   * 人物素体(8層) + 歩行脚部(0..3層) + 武器腕部(4..5層) をオフスクリーン合成したスライスシートを返す。
+   * 歩行アニメと武器持ち替えの組み合わせごとに事前アセットを用意するコストを削減するため。
+   * @param baseKey ベース素体アセットキー
+   * @param walkIndex 歩行フレームインデックス
+   * @param weaponId 装備武器 ID
+   * @returns 合成済みテクスチャ、未ロード時はフォールバックテクスチャまたは undefined
    */
   getComposedCharacterTexture(baseKey: string, walkIndex: number, weaponId: string): THREE.Texture | undefined {
     const cacheKey = `${baseKey}|w${walkIndex}|${weaponId}`;

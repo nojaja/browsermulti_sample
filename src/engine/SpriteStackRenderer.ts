@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PLAYER_COLORS, VEHICLES, VehicleCategory } from '../game/constants';
-import { NpcPedRole } from '../game/npc/NpcTypes';
+import { CharacterActor, PlayerActor } from '../game/CharacterActor';
+import type { ActorRole } from '../game/config/actorConfig';
 import { WorldState } from '../game/WorldState';
 import { TileType } from '../map/MapData';
 import { DecalParticlePool, SkidSize } from './DecalParticlePool';
@@ -17,6 +18,21 @@ import { CombatVfxPool } from './CombatVfxPool';
 import { DynamicLightPool } from './DynamicLightPool';
 import { LightningRenderer } from './LightningBolt';
 import { getVehicleDamageStage } from '../game/WorldState';
+
+const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
+
+const PICKUP_COLORS: Record<string, number> = {
+  health: 0x22c55e,
+  armor: 0x38bdf8,
+  powerup: 0xc084fc,
+};
+
+const PICKUP_ITEM_IDS: Record<string, string> = {
+  health: 'pickup_health',
+  armor: 'pickup_armor',
+  powerup: 'pickup_powerup',
+  weapon: 'pickup_weapon',
+};
 
 const PLAYER_ASSET_IDS = [
   'characters/player_sky',
@@ -60,6 +76,14 @@ const VEHICLE_SKID_SIZE: Record<VehicleCategory, SkidSize> = {
   gang_car: 'medium',
 };
 
+/**
+ * 車両タイヤ痕サイズ取得
+ *
+ * 車両カテゴリに応じたタイヤ痕の幅・長さスケール区分を返す。
+ * 大型車と小型車で路面に残るスキッドマークの太さを適切に変えるため。
+ * @param category 車両カテゴリ
+ * @returns タイヤ痕サイズ区分
+ */
 export function getVehicleSkidSize(category: VehicleCategory): SkidSize {
   return VEHICLE_SKID_SIZE[category] ?? 'medium';
 }
@@ -100,6 +124,14 @@ export class SpriteStackRenderer {
   private enableHeadlights: boolean;
   private stackGeoCache = new Map<string, THREE.BufferGeometry>();
 
+  /**
+   * レンダラー初期化
+   *
+   * デカール・タイヤ痕・VFX・ライティングの各サブシステムと X-Ray シルエットメッシュを初期化しグループへ登録する。
+   * 時間帯に応じたヘッドライト有無を設定し、全描画レイヤーを一括管理するため。
+   * @param timeOfDay 初期時間帯モード
+   * @param maxDecals デカールプールの最大保持数
+   */
   constructor(timeOfDay: TimeOfDay = 'noon', maxDecals = 2048) {
     this.decals = new DecalParticlePool(maxDecals);
     this.skidMarks = new SkidMarkSystem(Math.max(4096, maxDecals));
@@ -134,6 +166,18 @@ export class SpriteStackRenderer {
     );
   }
 
+  /**
+   * スプライトスタックジオメトリ取得・キャッシュ生成
+   *
+   * アセットキーと寸法パラメータをキーとして積層 BufferGeometry をキャッシュから取得または新規生成する。
+   * 同一車種の複数車両やプロップでジオメトリを共有しメモリと生成コストを削減するため。
+   * @param key アセット識別キー
+   * @param widthMeters 横幅（メートル）
+   * @param lengthMeters 奥行き（メートル）
+   * @param heightMeters 高さ（メートル）
+   * @param yBase 基準 Y オフセット
+   * @returns キャッシュ済み BufferGeometry、メタ未ロード時は null
+   */
   private getOrCreateStackGeometry(
     key: string,
     widthMeters: number,
@@ -161,6 +205,14 @@ export class SpriteStackRenderer {
     return geo;
   }
 
+  /**
+   * 車両スプライトスタック昇格
+   *
+   * 仮のボックス積層メッシュで生成された車両グループを、ロード済みスライスシートのメッシュへ差し替える。
+   * 非同期アセットロード完了前でも即座に車両を描画し、準備完了後に高精細モデルへ切り替えるため。
+   * @param g 車両メッシュグループ
+   * @param category 車両カテゴリ
+   */
   private upgradeVehicleToSpriteStack(g: THREE.Group, category: VehicleCategory): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
     const key = `vehicles/${category}`;
@@ -179,18 +231,43 @@ export class SpriteStackRenderer {
       RENDER_LAYERS.VEHICLE.yOffset
     );
     if (!geo) return;
-
-    const bodyGroup = g.userData.bodyGroup as THREE.Group | undefined;
-    if (bodyGroup) g.remove(bodyGroup);
-
-    const stackMesh = new THREE.Mesh(geo, createSpriteStackMaterial(tex));
-    stackMesh.renderOrder = RENDER_LAYERS.VEHICLE.renderOrder;
-    g.add(stackMesh);
-    g.userData.stackMesh = stackMesh;
+    this.attachStackMesh(g, geo, tex, RENDER_LAYERS.VEHICLE.renderOrder);
     g.userData.usingSpriteStack = true;
     g.userData.damageState = 'normal';
   }
 
+  /**
+   * 積層メッシュ差し替え装着
+   *
+   * グループ内のフォールバックボディを削除し、生成したスプライトスタックメッシュを追加する。
+   * 車両・キャラクター・プロップの昇格処理でメッシュ差し替え手順を共通化するため。
+   * @param g 対象メッシュグループ
+   * @param geo 積層ジオメトリ
+   * @param tex スライスシートテクスチャ
+   * @param renderOrder 描画順序
+   */
+  private attachStackMesh(
+    g: THREE.Group,
+    geo: THREE.BufferGeometry,
+    tex: THREE.Texture,
+    renderOrder: number
+  ): void {
+    const bodyGroup = g.userData.bodyGroup as THREE.Group | undefined;
+    if (bodyGroup) g.remove(bodyGroup);
+
+    const stackMesh = new THREE.Mesh(geo, createSpriteStackMaterial(tex));
+    stackMesh.renderOrder = renderOrder;
+    g.add(stackMesh);
+    g.userData.stackMesh = stackMesh;
+  }
+
+  /**
+   * キャラクタースプライトスタック昇格
+   *
+   * フォールバック円柱メッシュのキャラクターグループを、立ち・ダウン状態のスプライトスタックメッシュへ差し替える。
+   * アセット準備完了後にシームレスにピクセルアート積層表現へ移行するため。
+   * @param g キャラクターメッシュグループ
+   */
   private upgradeCharacterToSpriteStack(g: THREE.Group): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
     const baseKey = g.userData.baseKey as string | undefined;
@@ -200,14 +277,7 @@ export class SpriteStackRenderer {
 
     const geo = this.getOrCreateStackGeometry(baseKey, 1.35, 1.35, 1.45, 0);
     if (!geo) return;
-
-    const bodyGroup = g.userData.bodyGroup as THREE.Group | undefined;
-    if (bodyGroup) g.remove(bodyGroup);
-
-    const stackMesh = new THREE.Mesh(geo, createSpriteStackMaterial(tex));
-    stackMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
-    g.add(stackMesh);
-    g.userData.stackMesh = stackMesh;
+    this.attachStackMesh(g, geo, tex, RENDER_LAYERS.PED.renderOrder);
 
     const downedKey = `${baseKey}_downed`;
     const downedTex = this.assets.getTexture(downedKey);
@@ -226,6 +296,14 @@ export class SpriteStackRenderer {
     this.applyCharacterDownedPose(g, Boolean(g.userData.isDowned));
   }
 
+  /**
+   * キャラクターダウン姿勢適用
+   *
+   * ダウン・死亡状態に応じて専用ダウンメッシュの表示切替またはフォールバックメッシュの90度倒伏を行う。
+   * スプライトスタック版とフォールバック版の双方で自然な倒伏表現を維持するため。
+   * @param g キャラクターメッシュグループ
+   * @param downed ダウン状態かどうか
+   */
   private applyCharacterDownedPose(g: THREE.Group, downed: boolean): void {
     g.userData.isDowned = downed;
     const stackMesh = g.userData.stackMesh as THREE.Mesh | undefined;
@@ -254,6 +332,16 @@ export class SpriteStackRenderer {
     }
   }
 
+  /**
+   * キャラクター合成テクスチャ更新
+   *
+   * 移動速度に応じた歩行フレームと装備武器の組み合わせが変わった場合のみ合成テクスチャを再割り当てする。
+   * 毎フレームのマテリアル更新やキャンバス合成を回避し描画負荷を抑えるため。
+   * @param mesh キャラクターメッシュグループ
+   * @param speed 現在の移動速度（m/s）
+   * @param weaponId 装備中武器 ID
+   * @param elapsedSec ワールド経過時間（秒）
+   */
   private updateCharacterTexture(
     mesh: THREE.Group,
     speed: number,
@@ -279,7 +367,34 @@ export class SpriteStackRenderer {
     }
   }
 
-  private getPedestrianAppearance(role: NpcPedRole, id: string): { baseKey: string; fallbackColor: number } {
+  /**
+   * アクター外見情報取得
+   *
+   * プレイヤーまたは NPC アクターの種別・ロールに応じたベースアセットキーとフォールバック色を返す。
+   * プレイヤーと歩行者の描画初期化で外見解決ロジックを一元化するため。
+   * @param actor キャラクターアクター
+   * @returns ベースアセットキーとフォールバック色
+   */
+  private getActorAppearance(actor: CharacterActor): { baseKey: string; fallbackColor: string | number } {
+    if (actor instanceof PlayerActor) {
+      return {
+        baseKey: PLAYER_ASSET_IDS[actor.colorIndex % PLAYER_ASSET_IDS.length],
+        fallbackColor: PLAYER_COLORS[actor.colorIndex % PLAYER_COLORS.length],
+      };
+    }
+    return this.getRoleAppearance(actor.role, actor.id);
+  }
+
+  /**
+   * ロール別外見情報取得
+   *
+   * 警察・救急・消防・ギャング・一般市民などのロールと ID から適切なアセットキーと色を決定する。
+   * 役職ごとの識別性と一般市民のバリエーションを確保するため。
+   * @param role アクターロール
+   * @param id アクター識別子
+   * @returns ベースアセットキーとフォールバック色
+   */
+  private getRoleAppearance(role: ActorRole, id: string): { baseKey: string; fallbackColor: string | number } {
     if (role === 'cop' || role === 'swat_trooper' || role === 'soldier') {
       return { baseKey: 'characters/police_officer', fallbackColor: 0x1e3a8a };
     }
@@ -287,19 +402,88 @@ export class SpriteStackRenderer {
       return { baseKey: 'characters/ped_casual', fallbackColor: 0xf8fafc };
     }
     if (role === 'firefighter') {
-      return { baseKey: 'characters/ped_suit', fallbackColor: 0xdc2626 };
+      return { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0xdc2626 };
     }
     if (role === 'gang_member' || role === 'agent') {
-      return { baseKey: 'characters/ped_suit', fallbackColor: 0x475569 };
+      return { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0x475569 };
     }
     const useSuit = id.charCodeAt(id.length - 1) % 2 === 0;
     return useSuit
-      ? { baseKey: 'characters/ped_suit', fallbackColor: 0x475569 }
+      ? { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0x475569 }
       : { baseKey: 'characters/ped_casual', fallbackColor: 0xf4f4f5 };
   }
 
   /**
-   * 静的プロップをワールド空間 Z 積層メッシュとして配置する (仕様 2.1 / 6節)
+   * キャラクター表示状態同期
+   *
+   * 生存・搭乗・ダウン状態に応じてキャラクターメッシュと接地影の可視性・位置・向き・アニメーションを同期する。
+   * プレイヤーと歩行者で共通のキャラクター描画同期処理を再利用するため。
+   * @param actor キャラクターアクター
+   * @param mesh キャラクターメッシュグループ
+   * @param shadow 接地影メッシュ
+   * @param world ワールド状態
+   * @param isDownedDead 死亡ダウン状態として表示するか
+   */
+  private syncCharacterActorVisual(
+    actor: CharacterActor,
+    mesh: THREE.Group,
+    shadow: THREE.Mesh | undefined,
+    world: WorldState,
+    isDownedDead: boolean
+  ): void {
+    this.upgradeCharacterToSpriteStack(mesh);
+    const isAliveOnFoot = actor.alive && actor.vehicleId === null;
+    const isStunnedOrDowned = isAliveOnFoot && (actor.downed || actor.stunTimer > 0);
+    const isDowned = isDownedDead || isStunnedOrDowned;
+    const isVisible = isAliveOnFoot || isDownedDead;
+    mesh.visible = isVisible;
+    if (shadow) shadow.visible = isAliveOnFoot && !isStunnedOrDowned;
+    if (!isVisible) return;
+
+    const groundZ = world.getGroundElevationAt(actor.x, actor.y);
+    const drawZ = actor.alive ? actor.z : groundZ;
+    mesh.position.set(actor.x, drawZ + RENDER_LAYERS.PED.yOffset, actor.y);
+    mesh.rotation.y = -actor.angle;
+    mesh.scale.setScalar(actor.alive && actor.invisTimer > 0 ? 0.85 : 1.0);
+    this.applyCharacterDownedPose(mesh, isDowned);
+
+    const activeWeaponId = actor.getActiveWeaponSlot().id;
+    const speed = isDowned ? 0 : Math.hypot(actor.vx, actor.vy);
+    this.updateCharacterTexture(mesh, speed, activeWeaponId, world.elapsedSec);
+    this.syncActorShadow(shadow, actor, groundZ, isAliveOnFoot && !isStunnedOrDowned);
+  }
+
+  /**
+   * キャラクター接地影同期
+   * @param shadow 影メッシュ
+   * @param actor キャラクターアクター
+   * @param groundZ 地面標高
+   * @param visible 表示フラグ
+   * @description 歩行状態かつスタン中でない場合に接地影の座標を更新する。
+   */
+  private syncActorShadow(
+    shadow: THREE.Mesh | undefined,
+    actor: CharacterActor,
+    groundZ: number,
+    visible: boolean
+  ): void {
+    if (!shadow || !visible) return;
+    const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ);
+    shadow.position.set(sPos.x, sPos.groundY, sPos.y);
+  }
+
+  /**
+   * 静的プロップ配置
+   *
+   * 仕様 2.1 / 6節に基づき、静的プロップをワールド空間 Z 積層メッシュとして配置する。
+   * 街灯や信号機・ベンチなどの固定配置物を共通パイプラインで立体描画するため。
+   * @param propId プロップ識別子
+   * @param x ワールド X 座標
+   * @param z ワールド Z 高度
+   * @param y ワールド Y 座標
+   * @param angleRad 回転角度（ラジアン）
+   * @param scaleMeters 最大辺の目標サイズ（メートル）
+   * @returns 配置されたプロップメッシュ、アセット未ロード時は null
    */
   addStaticProp(propId: string, x: number, z: number, y: number, angleRad = 0, scaleMeters = 1.8): THREE.Mesh | null {
     const key = `props/${propId}`;
@@ -325,6 +509,14 @@ export class SpriteStackRenderer {
     return mesh;
   }
 
+  /**
+   * 車両メッシュグループ生成
+   *
+   * 指定カテゴリの車両向けにフォールバック積層ボディ・サイレン・ブレーキランプ・運転席ドア・ヘッドライトを構築する。
+   * テクスチャ読み込み前でも即座に描画でき、準備完了後にスプライトスタックへ昇格できるようにするため。
+   * @param category 車両カテゴリ
+   * @returns 構築された車両メッシュグループ
+   */
   private createVehicleStack(category: VehicleCategory): THREE.Group {
     const spec = VEHICLES[category];
     const g = new THREE.Group();
@@ -333,16 +525,7 @@ export class SpriteStackRenderer {
     const baseColor = new THREE.Color(spec.colorHex);
 
     for (let i = 0; i < layers; i++) {
-      const shrink = i >= 4 ? 0.72 : 1.0;
-      const geo = new THREE.BoxGeometry(spec.lengthMeters * shrink, 0.24, spec.widthMeters * (i >= 4 ? 0.82 : 1.0));
-      const c = baseColor.clone().multiplyScalar(0.75 + i * 0.05);
-      if (i === 4 && category !== 'truck') {
-        c.setHex(0x1e293b);
-      }
-      const mat = new THREE.MeshLambertMaterial({ color: c });
-      const slice = new THREE.Mesh(geo, mat);
-      slice.position.y = RENDER_LAYERS.VEHICLE.yOffset + i * 0.24;
-      bodyGroup.add(slice);
+      bodyGroup.add(this.createVehicleFallbackSlice(spec, baseColor, category, i));
     }
     g.add(bodyGroup);
     g.userData.bodyGroup = bodyGroup;
@@ -412,6 +595,48 @@ export class SpriteStackRenderer {
     return g;
   }
 
+  /**
+   * 車両フォールバック層メッシュ生成
+   *
+   * アセット未ロード時に使用する直方体スライス1層分のメッシュを生成する。
+   * 上層キャビンを絞って車両らしいシルエットを仮表現するため。
+   * @param spec 車両スペック定義
+   * @param baseColor 車体基準色
+   * @param category 車両カテゴリ
+   * @param layerIdx 積層インデックス（0〜5）
+   * @returns 1層分のボックスメッシュ
+   */
+  private createVehicleFallbackSlice(
+    spec: (typeof VEHICLES)[VehicleCategory],
+    baseColor: THREE.Color,
+    category: VehicleCategory,
+    layerIdx: number
+  ): THREE.Mesh {
+    const isUpper = layerIdx >= 4;
+    const shrink = isUpper ? 0.72 : 1.0;
+    const widthScale = isUpper ? 0.82 : 1.0;
+    const geo = new THREE.BoxGeometry(
+      spec.lengthMeters * shrink,
+      0.24,
+      spec.widthMeters * widthScale
+    );
+    const c = baseColor.clone().multiplyScalar(0.75 + layerIdx * 0.05);
+    if (layerIdx === 4 && category !== 'truck') {
+      c.setHex(0x1e293b);
+    }
+    const slice = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: c }));
+    slice.position.y = RENDER_LAYERS.VEHICLE.yOffset + layerIdx * 0.24;
+    return slice;
+  }
+
+  /**
+   * 車両接地影メッシュ生成
+   *
+   * 車両の全長・全幅に合わせた半透明の平面シャドウメッシュを生成する。
+   * 車両の立体感と地面への接地感（ジャンプ時の浮遊感）を強調するため。
+   * @param category 車両カテゴリ
+   * @returns 車両用ドロップシャドウメッシュ
+   */
   private createVehicleShadow(category: VehicleCategory): THREE.Mesh {
     const spec = VEHICLES[category];
     const mat = new THREE.MeshBasicMaterial({
@@ -427,6 +652,16 @@ export class SpriteStackRenderer {
     return m;
   }
 
+  /**
+   * キャラクターメッシュ生成
+   *
+   * フォールバック用の簡易人型メッシュを生成し、可能であれば即座にスプライトスタックへ昇格させる。
+   * プレイヤー・歩行者・鬼ごっこターゲットの描画オブジェクト構築を共通化するため。
+   * @param fallbackColor フォールバック時の胴体色
+   * @param baseKey スプライトスタックベースアセットキー
+   * @param isTagTarget 鬼ごっこターゲットリングを付与するか
+   * @returns 構築されたキャラクターメッシュグループ
+   */
   private createCharacterMesh(
     fallbackColor: THREE.ColorRepresentation,
     baseKey: string,
@@ -473,16 +708,17 @@ export class SpriteStackRenderer {
     return g;
   }
 
+  /**
+   * ピックアップオブジェクト生成
+   *
+   * アイテム種別に応じたフォールバックキューブを生成し、アセットロード済みならスプライトスタックへ昇格させる。
+   * 武器や回復アイテムをマップ上で視認しやすく回転表示するため。
+   * @param kind ピックアップ種別
+   * @returns 構築されたピックアップグループ
+   */
   private createPickupObject(kind: string): THREE.Group {
     const g = new THREE.Group();
-    const color =
-      kind === 'health'
-        ? 0x22c55e
-        : kind === 'armor'
-          ? 0x38bdf8
-          : kind === 'powerup'
-            ? 0xc084fc
-            : 0xfacc15;
+    const color = PICKUP_COLORS[kind] ?? 0xfacc15;
     const fallback = new THREE.Mesh(
       new THREE.BoxGeometry(0.9, 0.9, 0.9),
       new THREE.MeshBasicMaterial({ color })
@@ -494,19 +730,17 @@ export class SpriteStackRenderer {
     return g;
   }
 
+  /**
+   * ピックアップスプライトスタック昇格
+   *
+   * フォールバックキューブを削除し、アイテム種別に対応するスライスシートメッシュへ差し替える。
+   * アセット読み込み完了後にアイテムのドット絵立体表現を適用するため。
+   * @param g ピックアップメッシュグループ
+   */
   private upgradePickupToSpriteStack(g: THREE.Group): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
     const kind = (g.userData.kind as string) ?? 'health';
-    const itemId =
-      kind === 'health'
-        ? 'pickup_health'
-        : kind === 'armor'
-          ? 'pickup_armor'
-          : kind === 'powerup'
-            ? 'pickup_powerup'
-            : kind === 'weapon'
-              ? 'pickup_weapon'
-              : 'pickup_money';
+    const itemId = PICKUP_ITEM_IDS[kind] ?? 'pickup_money';
     const key = `items/${itemId}`;
     const tex = this.assets.getTexture(key);
     const meta = this.assets.getMeta(key);
@@ -531,6 +765,13 @@ export class SpriteStackRenderer {
     g.userData.usingSpriteStack = true;
   }
 
+  /**
+   * キャラクター接地影メッシュ生成
+   *
+   * 歩行者・プレイヤー用の円形半透明ドロップシャドウメッシュを生成する。
+   * 人物の足元位置を明確にし、見下ろし視点での距離感を掴みやすくするため。
+   * @returns 円形ドロップシャドウメッシュ
+   */
   private createPlayerShadow(): THREE.Mesh {
     const mat = new THREE.MeshBasicMaterial({
       color: 0x000000,
@@ -545,167 +786,301 @@ export class SpriteStackRenderer {
     return m;
   }
 
+  /**
+   * ワールド描画同期
+   *
+   * 車両・プレイヤー・歩行者・アイテム・弾丸・列車・戦闘イベント・VFX・タイヤ痕をすべて最新状態へ同期する。
+   * ゲームループの毎フレーム描画更新の単一エントリーポイントとして機能させるため。
+   * @param world 現在のワールド状態
+   * @param dt 経過時間（秒）
+   * @param localPlayerId ローカルプレイヤー ID
+   */
   sync(world: WorldState, dt: number, localPlayerId = 'p1'): void {
-    // 1. 車両・接地影同期
+    this.syncVehicles(world);
+    this.syncPlayers(world, localPlayerId);
+    this.syncPlayerCorpses(world);
+    this.syncPedestrians(world);
+    this.syncPickups(world);
+    this.syncProjectiles(world);
+    this.syncHazards(world);
+    this.syncTrain(world);
+    this.syncCombatEvents(world, dt);
+    this.updateTireSmokes(dt);
+
+    const camTarget = localPlayerId ? world.players.get(localPlayerId) : undefined;
+    this.vfxPool.update(dt);
+    this.lightPool.update(dt, camTarget?.x ?? 0, camTarget?.y ?? 0);
+    this.skidMarks.flushToGPU(world.elapsedSec);
+  }
+
+  /**
+   * 車両メッシュ・接地影・損傷表現同期
+   * @param world ワールド状態
+   * @description 全車両の位置・回転・ダメージ状態・ドア開閉・タイヤ痕・接地影を同期する。
+   */
+  private syncVehicles(world: WorldState): void {
     const activeVehicleIds = new Set<string>();
     for (const v of world.vehicles.values()) {
       activeVehicleIds.add(v.id);
-      let mesh = this.vehicleMeshes.get(v.id);
-      let shadow = this.vehicleShadows.get(v.id);
-      if (!mesh) {
-        mesh = this.createVehicleStack(v.category);
-        mesh.renderOrder = RENDER_LAYERS.VEHICLE.renderOrder;
-        this.vehicleMeshes.set(v.id, mesh);
-        this.group.add(mesh);
-
-        shadow = this.createVehicleShadow(v.category);
-        this.vehicleShadows.set(v.id, shadow);
-        this.group.add(shadow);
-      }
-      this.upgradeVehicleToSpriteStack(mesh, v.category);
-      mesh.position.set(v.x, v.z, v.y);
-      mesh.rotation.y = -v.angle;
-      mesh.visible = true;
-
-      // Sprite Stack 破損・炎上・黒焦げ差分テクスチャ切替
-      const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
-      if (stackMesh && this.assets.ready) {
-        const desiredState = v.exploded || v.isBurning ? 'burned' : v.isSmoking ? 'damaged' : 'normal';
-        if (mesh.userData.damageState !== desiredState) {
-          const suffix = desiredState === 'normal' ? '' : `_${desiredState}`;
-          const tex =
-            this.assets.getTexture(`vehicles/${v.category}${suffix}`) ??
-            this.assets.getTexture(`vehicles/${v.category}`);
-          if (tex) {
-            const mat = stackMesh.material as THREE.MeshLambertMaterial;
-            mat.map = tex;
-            mat.needsUpdate = true;
-          }
-          mesh.userData.damageState = desiredState;
-        }
-      }
-
-      // ブレーキランプ・緊急灯火・発煙/炎上表現
-      const brakeMesh = mesh.userData.brakeLight as THREE.Mesh | undefined;
-      if (brakeMesh) brakeMesh.visible = v.braking;
-
-      const sirenMesh = mesh.userData.sirenLight as THREE.Mesh | undefined;
-      if (sirenMesh) {
-        const mat = sirenMesh.material as THREE.MeshBasicMaterial;
-        if (v.sirenActive) {
-          mat.color.setHex(Math.floor(world.elapsedSec * 10) % 2 === 0 ? 0xef4444 : 0x3b82f6);
-        } else {
-          mat.color.setHex(0x991b1b);
-        }
-      }
-
-      const dmgMesh = mesh.userData.damageMarker as THREE.Mesh | undefined;
-      if (dmgMesh) {
-        dmgMesh.visible = v.isSmoking || v.isBurning;
-        if (dmgMesh.visible) {
-          (dmgMesh.material as THREE.MeshBasicMaterial).color.setHex(v.isBurning ? 0xf97316 : 0x64748b);
-        }
-      }
-
-      // 車両ダメージ段階 (Stage 0〜5)・被弾フラッシュ・残骸表現
-      const stage = getVehicleDamageStage(v);
-      const vehStackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
-      if (vehStackMesh && vehStackMesh.material instanceof THREE.MeshLambertMaterial) {
-        if (v.hitFlashTimer > 0) {
-          vehStackMesh.material.emissive.setHex(0xfef08a);
-          vehStackMesh.material.emissiveIntensity = 0.7;
-        } else if (v.exploded) {
-          const hasBurnedTex = Boolean(this.assets.getTexture(`vehicles/${v.category}_burned`));
-          vehStackMesh.material.color.setHex(hasBurnedTex ? 0xffffff : 0x27272a);
-          vehStackMesh.material.emissive.setHex(0x000000);
-          vehStackMesh.material.emissiveIntensity = 0;
-        } else {
-          vehStackMesh.material.color.setHex(0xffffff);
-          vehStackMesh.material.emissive.setHex(0x000000);
-          vehStackMesh.material.emissiveIntensity = 0;
-        }
-      }
-      if (!v.exploded && (stage === 2 || stage === 3 || stage === 4)) {
-        if (Math.random() < 0.35) {
-          const hoodX = v.x + Math.cos(v.angle) * 1.1;
-          const hoodY = v.y + Math.sin(v.angle) * 1.1;
-          if (stage === 4 || v.onFire) {
-            this.vfxPool.spawnFirePuff(hoodX, hoodY);
-          } else {
-            this.vfxPool.spawnSmoke(hoodX, hoodY, stage === 3);
-          }
-        }
-      }
-
-      // 4段階ステップでドア開閉アニメーション (vehicle_physics_spec 5.3節)
-      const doorPivot = mesh.userData.driverDoor as THREE.Group | undefined;
-      if (doorPivot) {
-        if (v.doorTimer > 0) {
-          const ratio = Math.min(1, v.doorTimer / 0.4);
-          const step = Math.ceil(Math.sin(ratio * Math.PI) * 4) / 4;
-          doorPivot.rotation.y = step * (Math.PI / 3);
-        } else {
-          doorPivot.rotation.y = 0;
-        }
-      }
-
-      if (shadow) {
-        const vGroundZ = world.getGroundElevationAt(v.x, v.y);
-        const sPos = computeDropShadowOffset(v.x, v.y, v.z, vGroundZ);
-        shadow.position.set(sPos.x, sPos.groundY, sPos.y);
-        shadow.rotation.z = -v.angle;
-        shadow.visible = true;
-      }
-
-      this.skidMarks.updateVehicleTrails(v, world, world.elapsedSec);
-
-      if (!v.exploded && v.skidding) {
-        const last = this.lastSkidPos.get(v.id);
-        const dist = last ? Math.hypot(v.x - last.x, v.y - last.y) : Infinity;
-        if (dist >= 0.65) {
-          this.lastSkidPos.set(v.id, { x: v.x, y: v.y });
-          const spec = VEHICLES[v.category];
-          const rearOffset = -spec.lengthMeters * 0.34;
-          const trackHalf = spec.widthMeters * 0.36;
-          const cosA = Math.cos(v.angle);
-          const sinA = Math.sin(v.angle);
-
-          const rx = v.x + cosA * rearOffset;
-          const ry = v.y + sinA * rearOffset;
-          const lx1 = rx - sinA * trackHalf;
-          const ly1 = ry + cosA * trackHalf;
-          const lx2 = rx + sinA * trackHalf;
-          const ly2 = ry - cosA * trackHalf;
-
-          const tile = world.getTileAtWorld(v.x, v.y);
-          if (tile !== TileType.PARK) {
-            this.spawnTireSmoke(lx1, ly1);
-            this.spawnTireSmoke(lx2, ly2);
-          }
-        }
-      }
+      this.syncSingleVehicle(v, world);
     }
     for (const [vehId, mesh] of this.vehicleMeshes.entries()) {
-      if (!activeVehicleIds.has(vehId)) {
-        this.group.remove(mesh);
-        this.vehicleMeshes.delete(vehId);
-        this.lastSkidPos.delete(vehId);
-        const shadow = this.vehicleShadows.get(vehId);
-        if (shadow) {
-          this.group.remove(shadow);
-          this.vehicleShadows.delete(vehId);
-        }
+      if (activeVehicleIds.has(vehId)) continue;
+      this.group.remove(mesh);
+      this.vehicleMeshes.delete(vehId);
+      this.lastSkidPos.delete(vehId);
+      const shadow = this.vehicleShadows.get(vehId);
+      if (shadow) {
+        this.group.remove(shadow);
+        this.vehicleShadows.delete(vehId);
       }
     }
+  }
 
-    // 2. プレイヤー・接地影・X-Ray同期
+  /**
+   * 単一車両ビジュアル同期
+   * @param v 車両エンティティ
+   * @param world ワールド状態
+   * @description 1台の車両のメッシュ生成・ダメージ差分・灯火・ドア・影・スキッド更新を行う。
+   */
+  private syncSingleVehicle(v: WorldState['vehicles'] extends Map<string, infer V> ? V : never, world: WorldState): void {
+    let mesh = this.vehicleMeshes.get(v.id);
+    let shadow = this.vehicleShadows.get(v.id);
+    if (!mesh) {
+      mesh = this.createVehicleStack(v.category);
+      mesh.renderOrder = RENDER_LAYERS.VEHICLE.renderOrder;
+      this.vehicleMeshes.set(v.id, mesh);
+      this.group.add(mesh);
+
+      shadow = this.createVehicleShadow(v.category);
+      this.vehicleShadows.set(v.id, shadow);
+      this.group.add(shadow);
+    }
+    this.upgradeVehicleToSpriteStack(mesh, v.category);
+    mesh.position.set(v.x, v.z, v.y);
+    mesh.rotation.y = -v.angle;
+    mesh.visible = true;
+
+    this.updateVehicleDamageVisuals(mesh, v);
+    this.updateVehicleLightsAndDoor(mesh, v, world.elapsedSec);
+
+    if (shadow) {
+      const vGroundZ = world.getGroundElevationAt(v.x, v.y);
+      const sPos = computeDropShadowOffset(v.x, v.y, v.z, vGroundZ);
+      shadow.position.set(sPos.x, sPos.groundY, sPos.y);
+      shadow.rotation.z = -v.angle;
+      shadow.visible = true;
+    }
+
+    this.skidMarks.updateVehicleTrails(v, world, world.elapsedSec);
+    this.emitVehicleTireSmoke(v, world);
+  }
+
+  /**
+   * 車両ダメージテクスチャ・フラッシュ・煙/炎演出更新
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @description 車両の損傷段階に応じて差分テクスチャを切り替え、被弾発光やエンジン煙を発生させる。
+   */
+  private updateVehicleDamageVisuals(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never
+  ): void {
+    const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
+    if (stackMesh) {
+      this.syncVehicleDamageTexture(mesh, stackMesh, v);
+      this.syncVehicleDamageEmissive(stackMesh, v);
+    }
+    this.emitVehicleDamageVfx(v);
+  }
+
+  /**
+   * 車両ダメージ差分テクスチャ同期
+   * @param mesh 車両グループメッシュ
+   * @param stackMesh SpriteStack メッシュ
+   * @param v 車両エンティティ
+   * @description 車両の破損・炎上状態に応じて通常/損傷/黒焦げテクスチャを切り替える。
+   */
+  private syncVehicleDamageTexture(
+    mesh: THREE.Group,
+    stackMesh: THREE.Mesh,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never
+  ): void {
+    if (!this.assets.ready) return;
+    let desiredState: 'burned' | 'damaged' | 'normal' = 'normal';
+    if (v.exploded || v.isBurning) {
+      desiredState = 'burned';
+    } else if (v.isSmoking) {
+      desiredState = 'damaged';
+    }
+    if (mesh.userData.damageState === desiredState) return;
+
+    const suffix = desiredState === 'normal' ? '' : `_${desiredState}`;
+    const tex =
+      this.assets.getTexture(`vehicles/${v.category}${suffix}`) ??
+      this.assets.getTexture(`vehicles/${v.category}`);
+    if (tex) {
+      const mat = stackMesh.material as THREE.MeshLambertMaterial;
+      mat.map = tex;
+      mat.needsUpdate = true;
+    }
+    mesh.userData.damageState = desiredState;
+  }
+
+  /**
+   * 車両被弾フラッシュ・黒焦げ色調更新
+   * @param stackMesh SpriteStack メッシュ
+   * @param v 車両エンティティ
+   * @description 被弾フラッシュタイマーまたは爆発状態に応じてマテリアルの発光色と乗算色を更新する。
+   */
+  private syncVehicleDamageEmissive(
+    stackMesh: THREE.Mesh,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never
+  ): void {
+    if (!(stackMesh.material instanceof THREE.MeshLambertMaterial)) return;
+    if (v.hitFlashTimer > 0) {
+      stackMesh.material.emissive.setHex(0xfef08a);
+      stackMesh.material.emissiveIntensity = 0.7;
+      return;
+    }
+    const hasBurnedTex = Boolean(this.assets.getTexture(`vehicles/${v.category}_burned`));
+    stackMesh.material.color.setHex(v.exploded && !hasBurnedTex ? 0x27272a : 0xffffff);
+    stackMesh.material.emissive.setHex(0x000000);
+    stackMesh.material.emissiveIntensity = 0;
+  }
+
+  /**
+   * 車両エンジン損傷煙・炎パーティクル発生
+   * @param v 車両エンティティ
+   * @description ダメージ段階 2〜4 の未爆発車両のボンネット位置から煙または炎を発生させる。
+   */
+  private emitVehicleDamageVfx(
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never
+  ): void {
+    const stage = getVehicleDamageStage(v);
+    if (v.exploded || stage < 2 || stage > 4 || Math.random() >= 0.35) return;
+    const hoodX = v.x + Math.cos(v.angle) * 1.1;
+    const hoodY = v.y + Math.sin(v.angle) * 1.1;
+    if (stage === 4 || v.onFire) {
+      this.vfxPool.spawnFirePuff(hoodX, hoodY);
+    } else {
+      this.vfxPool.spawnSmoke(hoodX, hoodY, stage === 3);
+    }
+  }
+
+  /**
+   * 車両灯火・ドアアニメーション更新
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param elapsedSec ワールド経過秒
+   * @description ブレーキランプ、緊急車両サイレン灯、損傷マーカーおよび運転席ドアの開閉角を更新する。
+   */
+  private updateVehicleLightsAndDoor(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    elapsedSec: number
+  ): void {
+    const brakeMesh = mesh.userData.brakeLight as THREE.Mesh | undefined;
+    if (brakeMesh) brakeMesh.visible = v.braking;
+
+    this.updateVehicleSirenAndMarker(mesh, v, elapsedSec);
+    this.updateVehicleDriverDoor(mesh, v.doorTimer);
+  }
+
+  /**
+   * サイレン灯・損傷マーカー更新
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param elapsedSec ワールド経過秒
+   * @description サイレン点滅色と発煙/炎上マーカーの可視性・色を更新する。
+   */
+  private updateVehicleSirenAndMarker(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    elapsedSec: number
+  ): void {
+    const sirenMesh = mesh.userData.sirenLight as THREE.Mesh | undefined;
+    if (sirenMesh) {
+      const mat = sirenMesh.material as THREE.MeshBasicMaterial;
+      let sirenColor = 0x991b1b;
+      if (v.sirenActive) {
+        const blinkRed = Math.floor(elapsedSec * 10) % 2 === 0;
+        sirenColor = blinkRed ? 0xef4444 : 0x3b82f6;
+      }
+      mat.color.setHex(sirenColor);
+    }
+
+    const dmgMesh = mesh.userData.damageMarker as THREE.Mesh | undefined;
+    if (!dmgMesh) return;
+    dmgMesh.visible = v.isSmoking || v.isBurning;
+    if (dmgMesh.visible) {
+      (dmgMesh.material as THREE.MeshBasicMaterial).color.setHex(
+        v.isBurning ? 0xf97316 : 0x64748b
+      );
+    }
+  }
+
+  /**
+   * 運転席ドア開閉アニメーション更新
+   * @param mesh 車両グループメッシュ
+   * @param doorTimer ドア開閉タイマー
+   * @description 4段階ステップ量子化によるドア開閉角度を適用する。
+   */
+  private updateVehicleDriverDoor(mesh: THREE.Group, doorTimer: number): void {
+    const doorPivot = mesh.userData.driverDoor as THREE.Group | undefined;
+    if (!doorPivot) return;
+    if (doorTimer <= 0) {
+      doorPivot.rotation.y = 0;
+      return;
+    }
+    const ratio = Math.min(1, doorTimer / 0.4);
+    const step = Math.ceil(Math.sin(ratio * Math.PI) * 4) / 4;
+    doorPivot.rotation.y = step * (Math.PI / 3);
+  }
+
+  /**
+   * 車両スキッド時タイヤ煙発生
+   * @param v 車両エンティティ
+   * @param world ワールド状態
+   * @description スキッド中の後輪位置から一定距離ごとにタイヤスモークを生成する。
+   */
+  private emitVehicleTireSmoke(
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    world: WorldState
+  ): void {
+    if (v.exploded || !v.skidding) return;
+    const last = this.lastSkidPos.get(v.id);
+    const dist = last ? Math.hypot(v.x - last.x, v.y - last.y) : Infinity;
+    if (dist < 0.65) return;
+
+    this.lastSkidPos.set(v.id, { x: v.x, y: v.y });
+    if (world.getTileAtWorld(v.x, v.y) === TileType.PARK) return;
+
+    const spec = VEHICLES[v.category];
+    const rearOffset = -spec.lengthMeters * 0.34;
+    const trackHalf = spec.widthMeters * 0.36;
+    const cosA = Math.cos(v.angle);
+    const sinA = Math.sin(v.angle);
+    const rx = v.x + cosA * rearOffset;
+    const ry = v.y + sinA * rearOffset;
+
+    this.spawnTireSmoke(rx - sinA * trackHalf, ry + cosA * trackHalf);
+    this.spawnTireSmoke(rx + sinA * trackHalf, ry - cosA * trackHalf);
+  }
+
+  /**
+   * プレイヤー・接地影・X-Ray メッシュ同期
+   * @param world ワールド状態
+   * @param localPlayerId ローカルプレイヤーID
+   * @description 全プレイヤーのビジュアルとローカルプレイヤー用 X-Ray シルエットを同期する。
+   */
+  private syncPlayers(world: WorldState, localPlayerId: string): void {
     for (const p of world.players.values()) {
       let mesh = this.playerMeshes.get(p.id);
       let shadow = this.playerShadows.get(p.id);
       if (!mesh) {
-        const col = PLAYER_COLORS[p.colorIndex % PLAYER_COLORS.length];
-        const baseKey = PLAYER_ASSET_IDS[p.colorIndex % PLAYER_ASSET_IDS.length];
-        mesh = this.createCharacterMesh(col, baseKey, p.isTagTarget);
+        const { baseKey, fallbackColor } = this.getActorAppearance(p);
+        mesh = this.createCharacterMesh(fallbackColor, baseKey, p.isTagTarget);
         mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.playerMeshes.set(p.id, mesh);
         this.group.add(mesh);
@@ -714,42 +1089,24 @@ export class SpriteStackRenderer {
         this.playerShadows.set(p.id, shadow);
         this.group.add(shadow);
       }
-      this.upgradeCharacterToSpriteStack(mesh);
-      const isAliveOnFoot = p.alive && p.vehicleId === null;
-      const isDownedDead = !p.alive && p.respawnTimer > 0;
-      const isStunned = isAliveOnFoot && p.stunTimer > 0;
-      const isDowned = isDownedDead || isStunned;
-      const isVisible = isAliveOnFoot || isDownedDead;
-      mesh.visible = isVisible;
-      if (shadow) shadow.visible = isAliveOnFoot && !isStunned;
-
-      if (isVisible) {
-        mesh.position.set(p.x, p.z + RENDER_LAYERS.PED.yOffset, p.y);
-        mesh.rotation.y = -p.angle;
-        mesh.scale.setScalar(p.alive && p.invisTimer > 0 ? 0.85 : 1.0);
-        this.applyCharacterDownedPose(mesh, isDowned);
-
-        const activeWeaponId = p.weapons[p.activeWeaponIndex]?.id ?? 'fist';
-        this.updateCharacterTexture(mesh, isDowned ? 0 : Math.hypot(p.vx, p.vy), activeWeaponId, world.elapsedSec);
-
-        if (shadow && isAliveOnFoot && !isStunned) {
-          const pGroundZ = world.getGroundElevationAt(p.x, p.y);
-          const sPos = computeDropShadowOffset(p.x, p.y, p.z, pGroundZ);
-          shadow.position.set(sPos.x, sPos.groundY, sPos.y);
-        }
-      }
+      this.syncCharacterActorVisual(p, mesh, shadow, world, !p.alive && p.respawnTimer > 0);
 
       if (p.id === localPlayerId) {
         this.xrayMesh.visible = p.alive;
         this.xrayMesh.position.set(p.x, p.z + 0.7, p.y);
       }
     }
+  }
 
-    // 2.2 倒れたプレイヤー死体同期（リスポーン後も死亡地点に20秒間残存）
+  /**
+   * プレイヤー死体メッシュ同期
+   * @param world ワールド状態
+   * @description リスポーン後も一定時間残存するプレイヤー死体の表示と消去を同期する。
+   */
+  private syncPlayerCorpses(world: WorldState): void {
     const activeCorpseIds = new Set<string>();
     for (const corpse of world.playerCorpses) {
       const owner = world.players.get(corpse.playerId);
-      // オーナーがリスポーン待機中の間は playerMeshes 側で倒れた姿を描画するため重複表示しない
       if (owner && !owner.alive && owner.respawnTimer > 0) continue;
       activeCorpseIds.add(corpse.id);
       let cMesh = this.playerCorpseMeshes.get(corpse.id);
@@ -775,15 +1132,21 @@ export class SpriteStackRenderer {
         this.playerCorpseMeshes.delete(cid);
       }
     }
+  }
 
-    // 2.5 NPC歩行者・接地影同期
+  /**
+   * NPC 歩行者メッシュ同期
+   * @param world ワールド状態
+   * @description 全NPC歩行者の表示・アニメーション・接地影・破棄を同期する。
+   */
+  private syncPedestrians(world: WorldState): void {
     const activePedIds = new Set<string>();
     for (const ped of world.npcManager.pedestrians) {
       activePedIds.add(ped.id);
       let mesh = this.pedestrianMeshes.get(ped.id);
       let shadow = this.pedestrianShadows.get(ped.id);
       if (!mesh) {
-        const { baseKey, fallbackColor } = this.getPedestrianAppearance(ped.role, ped.id);
+        const { baseKey, fallbackColor } = this.getActorAppearance(ped);
         mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
         mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.pedestrianMeshes.set(ped.id, mesh);
@@ -793,38 +1156,32 @@ export class SpriteStackRenderer {
         this.pedestrianShadows.set(ped.id, shadow);
         this.group.add(shadow);
       }
-      this.upgradeCharacterToSpriteStack(mesh);
-      const isDowned = ped.downed || ped.state === 'dead';
-      const isVisible = ped.alive || (ped.state === 'dead' && ped.timer > 0);
-      mesh.visible = isVisible;
-      if (shadow) shadow.visible = ped.alive && !isDowned;
-
-      if (isVisible) {
-        const pedGroundZ = world.getGroundElevationAt(ped.x, ped.y);
-        mesh.position.set(ped.x, pedGroundZ + RENDER_LAYERS.PED.yOffset, ped.y);
-        mesh.rotation.y = -ped.angle;
-        this.applyCharacterDownedPose(mesh, isDowned);
-        this.updateCharacterTexture(mesh, isDowned ? 0 : Math.hypot(ped.vx, ped.vy), ped.weaponId, world.elapsedSec);
-
-        if (shadow && ped.alive && !isDowned) {
-          const sPos = computeDropShadowOffset(ped.x, ped.y, pedGroundZ, pedGroundZ);
-          shadow.position.set(sPos.x, sPos.groundY, sPos.y);
-        }
-      }
+      this.syncCharacterActorVisual(
+        ped,
+        mesh,
+        shadow,
+        world,
+        ped.state === 'dead' && ped.timer > 0
+      );
     }
     for (const [pedId, mesh] of this.pedestrianMeshes.entries()) {
-      if (!activePedIds.has(pedId)) {
-        this.group.remove(mesh);
-        this.pedestrianMeshes.delete(pedId);
-        const shadow = this.pedestrianShadows.get(pedId);
-        if (shadow) {
-          this.group.remove(shadow);
-          this.pedestrianShadows.delete(pedId);
-        }
+      if (activePedIds.has(pedId)) continue;
+      this.group.remove(mesh);
+      this.pedestrianMeshes.delete(pedId);
+      const shadow = this.pedestrianShadows.get(pedId);
+      if (shadow) {
+        this.group.remove(shadow);
+        this.pedestrianShadows.delete(pedId);
       }
     }
+  }
 
-    // 3. ピックアップ同期
+  /**
+   * ピックアップアイテム同期
+   * @param world ワールド状態
+   * @description マップ上の回復・武器・マネー等のピックアップの浮遊・回転を同期する。
+   */
+  private syncPickups(world: WorldState): void {
     for (const pk of world.pickups) {
       let mesh = this.pickupMeshes.get(pk.id) as THREE.Group | undefined;
       if (!mesh) {
@@ -839,19 +1196,42 @@ export class SpriteStackRenderer {
       mesh.position.set(pk.x, pkGroundZ + 0.7 + Math.sin(world.elapsedSec * 4) * 0.2, pk.y);
       mesh.rotation.y = world.elapsedSec * 2;
     }
+  }
 
-    // 4. 弾丸描画
+  /**
+   * 弾丸描画スタイル解決
+   * @param weaponId 武器ID
+   * @param explosionRadius 爆発半径
+   * @returns 描画色と球体半径
+   * @description 武器種別と爆発有無に応じた弾丸メッシュの色・サイズを返す。
+   */
+  private resolveProjectileStyle(
+    weaponId: string,
+    explosionRadius: number
+  ): { color: number; radius: number } {
+    if (weaponId === 'electro_gun') {
+      return { color: 0x38bdf8, radius: 0.16 };
+    }
+    if (explosionRadius > 0) {
+      return { color: 0xf97316, radius: 0.35 };
+    }
+    if (weaponId === 'flamethrower') {
+      return { color: 0xf97316, radius: 0.24 };
+    }
+    return { color: 0xfef08a, radius: 0.16 };
+  }
+
+  /**
+   * 弾丸メッシュ同期
+   * @param world ワールド状態
+   * @description 飛翔中の全弾丸を現在の座標・高度で再配置する。
+   */
+  private syncProjectiles(world: WorldState): void {
     while (this.projectileGroup.children.length > 0) {
       this.projectileGroup.remove(this.projectileGroup.children[0]);
     }
     for (const prj of world.projectiles) {
-      const color =
-        prj.weaponId === 'electro_gun'
-          ? 0x38bdf8
-          : prj.weaponId === 'flamethrower' || prj.explosionRadius > 0
-            ? 0xf97316
-            : 0xfef08a;
-      const radius = prj.explosionRadius > 0 ? 0.35 : prj.weaponId === 'flamethrower' ? 0.24 : 0.16;
+      const { color, radius } = this.resolveProjectileStyle(prj.weaponId, prj.explosionRadius);
       const m = new THREE.Mesh(
         new THREE.SphereGeometry(radius, 6, 6),
         new THREE.MeshBasicMaterial({ color })
@@ -860,14 +1240,22 @@ export class SpriteStackRenderer {
       m.position.set(prj.x, prjGroundZ + (prj.z ?? 0.9), prj.y);
       this.projectileGroup.add(m);
     }
+  }
 
-    // 4.5 ハザード（オイル・地雷）描画
+  /**
+   * 路面ハザード（オイル・地雷）同期
+   * @param world ワールド状態
+   * @description 設置されたオイル溜まりや地雷メッシュを再配置する。
+   */
+  private syncHazards(world: WorldState): void {
     while (this.hazardGroup.children.length > 0) {
       this.hazardGroup.remove(this.hazardGroup.children[0]);
     }
     for (const h of world.hazards) {
       const m = new THREE.Mesh(
-        h.kind === 'oil' ? new THREE.CircleGeometry(1.1, 10) : new THREE.CylinderGeometry(0.35, 0.4, 0.2, 8),
+        h.kind === 'oil'
+          ? new THREE.CircleGeometry(1.1, 10)
+          : new THREE.CylinderGeometry(0.35, 0.4, 0.2, 8),
         new THREE.MeshBasicMaterial({ color: h.kind === 'oil' ? 0x09090b : 0xef4444 })
       );
       if (h.kind === 'oil') m.rotation.x = -Math.PI / 2;
@@ -876,20 +1264,43 @@ export class SpriteStackRenderer {
       m.renderOrder = RENDER_LAYERS.DECAL.renderOrder;
       this.hazardGroup.add(m);
     }
+  }
 
-    // 5. 山手線環状列車
-    if (world.train.active) {
-      if (!this.trainGroup) {
-        this.trainGroup = this.createVehicleStack('train');
-        this.group.add(this.trainGroup);
-      }
-      this.upgradeVehicleToSpriteStack(this.trainGroup, 'train');
-      const trGroundZ = world.getGroundElevationAt(world.train.x, world.train.y);
-      this.trainGroup.position.set(world.train.x, trGroundZ + 0.4, world.train.y);
-      this.trainGroup.rotation.y = -world.train.angle;
+  /**
+   * 山手線環状列車同期
+   * @param world ワールド状態
+   * @description 稼働中の環状列車の位置と向きを更新する。
+   */
+  private syncTrain(world: WorldState): void {
+    if (!world.train.active) return;
+    if (!this.trainGroup) {
+      this.trainGroup = this.createVehicleStack('train');
+      this.group.add(this.trainGroup);
     }
+    this.upgradeVehicleToSpriteStack(this.trainGroup, 'train');
+    const trGroundZ = world.getGroundElevationAt(world.train.x, world.train.y);
+    this.trainGroup.position.set(world.train.x, trGroundZ + 0.4, world.train.y);
+    this.trainGroup.rotation.y = -world.train.angle;
+  }
 
-    // 6. 爆発多層エフェクト（ゼロGC InstancedMesh プール + 動的ポイントライト + 焦げ跡）
+  /**
+   * 爆発・銃撃・出血・放水・炎・電撃・火花イベント同期
+   * @param world ワールド状態
+   * @param dt 経過時間（秒）
+   * @description フレーム内に発生した各種戦闘VFX・デカール・動的ライトを発行する。
+   */
+  private syncCombatEvents(world: WorldState, dt: number): void {
+    this.syncExplosionEvents(world);
+    this.syncShotMuzzleEvents(world);
+    this.syncBloodAndEnvEvents(world, dt);
+  }
+
+  /**
+   * 爆発エフェクト・デカール・動的ライト同期
+   * @param world ワールド状態
+   * @description 爆発発生時の焦げ跡デカール・爆風VFX・瞬間ポイントライトを発行する。
+   */
+  private syncExplosionEvents(world: WorldState): void {
     for (const exp of world.recentExplosions) {
       this.decals.addScorchMark(exp.x, exp.y, exp.radius);
       this.vfxPool.spawnExplosion(exp);
@@ -901,8 +1312,14 @@ export class SpriteStackRenderer {
         ttl: 0.45,
       });
     }
+  }
 
-    // 6.5 銃撃マズルフラッシュ・血しぶき・血溜まり・放水・電撃アーク
+  /**
+   * 銃撃マズルフラッシュ・発光同期
+   * @param world ワールド状態
+   * @description 素手以外の発砲イベントに対してマズルフラッシュと瞬間ライトを生成する。
+   */
+  private syncShotMuzzleEvents(world: WorldState): void {
     for (const shot of world.recentShots) {
       if (shot.weaponId === 'fist') continue;
       const shooter = world.players.get(shot.playerId);
@@ -917,6 +1334,15 @@ export class SpriteStackRenderer {
         intensity: shot.isSilenced ? 0.25 : 0.9,
       });
     }
+  }
+
+  /**
+   * 出血・放水・炎・電撃・火花イベント同期
+   * @param world ワールド状態
+   * @param dt 経過時間（秒）
+   * @description 出血・血溜まり・放水・延焼炎・電撃アーク・壁面火花を各VFXシステムへ発行する。
+   */
+  private syncBloodAndEnvEvents(world: WorldState, dt: number): void {
     for (const blood of world.recentBloodSparks) {
       this.vfxPool.spawnBloodSpark(blood.x, blood.y, blood.dirX, blood.dirY);
       if (blood.isFatal && !blood.isCharred) {
@@ -932,8 +1358,17 @@ export class SpriteStackRenderer {
       }
     }
     this.lightningRenderer.sync(world.activeLightningArcs, dt);
+    for (const sp of world.recentSparks) {
+      this.vfxPool.spawnSpark(sp.x, sp.y, sp.vx, sp.vy, sp.paintHex);
+    }
+  }
 
-    // 7. タイヤ煙（WHITE_SKID / スモーク）更新
+  /**
+   * タイヤ煙パーティクル更新
+   * @param dt 経過時間（秒）
+   * @description 発生済みタイヤ煙の拡大・上昇・フェードアウトと寿命破棄を処理する。
+   */
+  private updateTireSmokes(dt: number): void {
     for (let i = this.activeSmokes.length - 1; i >= 0; i--) {
       const s = this.activeSmokes[i];
       s.ttl -= dt;
@@ -946,19 +1381,16 @@ export class SpriteStackRenderer {
         this.activeSmokes.splice(i, 1);
       }
     }
-
-    // 8. 壁面擦過時の火花パーティクル + 塗装片 (SPARK)
-    for (const sp of world.recentSparks) {
-      this.vfxPool.spawnSpark(sp.x, sp.y, sp.vx, sp.vy, sp.paintHex);
-    }
-
-    const camTarget = localPlayerId ? world.players.get(localPlayerId) : undefined;
-    this.vfxPool.update(dt);
-    this.lightPool.update(dt, camTarget?.x ?? 0, camTarget?.y ?? 0);
-
-    this.skidMarks.flushToGPU(world.elapsedSec);
   }
 
+  /**
+   * タイヤ白煙生成
+   *
+   * ドリフトや急ブレーキ中のタイヤ位置に短寿命の白い円形煙メッシュを生成する。
+   * スキッド走行時の視覚的迫力を高めるため。
+   * @param x ワールド X 座標
+   * @param y ワールド Y 座標
+   */
   private spawnTireSmoke(x: number, y: number): void {
     const puff = new THREE.Mesh(
       new THREE.CircleGeometry(0.32, 8),
@@ -976,14 +1408,36 @@ export class SpriteStackRenderer {
     this.activeSmokes.push({ mesh: puff, ttl: 0.35, maxTtl: 0.35 });
   }
 
+  /**
+   * アクティブタイヤ煙数取得
+   *
+   * 現在表示中のタイヤ煙メッシュ数を返す。
+   * テストでのドリフト煙発生検証やデバッグ監視のため。
+   * @returns アクティブなタイヤ煙の数
+   */
   getActiveSmokeCount(): number {
     return this.activeSmokes.length;
   }
 
+  /**
+   * アクティブ火花数取得
+   *
+   * 加算合成 VFX プール内で現在アクティブなパーティクル数を返す。
+   * 衝突・銃撃エフェクトの発生数をテストから検証するため。
+   * @returns アクティブな加算合成パーティクル数
+   */
   getActiveSparkCount(): number {
     return this.vfxPool.getActiveCount('additive');
   }
 
+  /**
+   * 車両ドア開度取得
+   *
+   * 指定車両の運転席ドアピボットの現在の Y 軸回転角（ラジアン）を返す。
+   * 乗り降り時のドア開閉アニメーションをテストから検証するため。
+   * @param vehicleId 車両識別子
+   * @returns ドア回転角度（ラジアン）
+   */
   getVehicleDoorAngle(vehicleId: string): number {
     const mesh = this.vehicleMeshes.get(vehicleId);
     const doorPivot = mesh?.userData.driverDoor as THREE.Group | undefined;

@@ -3,6 +3,15 @@ import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 指定マップと警察有効設定でテスト用 WorldState を生成する。
+ * 特殊車両・緊急車両 AI のテストケースで初期ワールドを構築するために定義。
+ * @param mapId - 使用するマップ ID（省略時は 'shibuya'）
+ * @param copsEnabled - 警察システムを有効にするかどうか（省略時は true）
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld(mapId: 'shibuya' | 'yamanote_full' = 'shibuya', copsEnabled = true) {
   return new WorldState({
     mode: 'points',
@@ -34,7 +43,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     for (let i = 0; i < 20; i++) world.step(1 / 60);
 
     const swatTroopers = world.npcManager.pedestrians.filter((ped) => ped.role === 'swat_trooper');
-    expect(swatTroopers.length).toBe(4);
+    expect(swatTroopers).toHaveLength(4);
   });
 
   it('手配度 Lv.5 で特殊エージェント車に置換され、Lv.6 巡回戦車は自発的にプレイヤーを追跡・砲撃しない', () => {
@@ -49,7 +58,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const normalCops = Array.from(world.vehicles.values()).filter(
       (v) => (v.category === 'police' || v.category === 'swat') && v.isPoliceNpc
     );
-    expect(normalCops.length).toBe(0);
+    expect(normalCops).toHaveLength(0);
 
     // Lv.6 一般巡回戦車（ロードブロックではない）は非攻撃
     const patrolTank = world.npcManager.spawnNpcVehicle('tank', p1.x + 15, p1.y, 0);
@@ -113,7 +122,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       const remainingParamedics = world.npcManager.pedestrians.filter(
         (ped) => ped.role === 'paramedic' && ped.sourceVehicleId === amb.id
       );
-      expect(remainingParamedics.length).toBe(0);
+      expect(remainingParamedics).toHaveLength(0);
       expect(world.vehicles.has(amb.id)).toBe(false);
     } finally {
       randSpy.mockRestore();
@@ -195,6 +204,31 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     expect(world.vehicles.has(amb.id)).toBe(false);
   });
 
+/**
+ * 新規スポーン NPC 車両の可視範囲外配置検証
+ *
+ * 直前ステップから新たに出現した NPC 車両が全プレイヤーから一定距離以上離れていることを検証する。
+ * テストケース内の多重ループを分離して認知的複雑度を抑えるために定義。
+ * @param world - 検証対象の WorldState インスタンス
+ * @param initialIds - テスト開始時点の車両 ID 集合
+ * @param beforeIds - 直前ステップ時点の車両 ID 集合
+ * @param players - 全プレイヤー配列
+ */
+function assertNewNpcVehiclesOutsideView(
+  world: WorldState,
+  initialIds: Set<string>,
+  beforeIds: Set<string>,
+  players: Array<{ x: number; y: number }>
+): void {
+  for (const v of world.vehicles.values()) {
+    if (!beforeIds.has(v.id) && !initialIds.has(v.id) && v.isNpc) {
+      for (const pl of players) {
+        expect(Math.hypot(v.x - pl.x, v.y - pl.y)).toBeGreaterThan(28);
+      }
+    }
+  }
+}
+
   it('警察車両・ロードブロック・バスの新規スポーンもすべてのプレイヤーの可視範囲外 (> 28m) で行われる', () => {
     const world = makeWorld('shibuya', true);
     const p1 = world.addPlayer('p1', 'Alice', false);
@@ -215,13 +249,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     for (let i = 0; i < 180; i++) {
       const beforeIds = new Set(world.vehicles.keys());
       world.step(1 / 60);
-      for (const v of world.vehicles.values()) {
-        if (!beforeIds.has(v.id) && !initialIds.has(v.id) && v.isNpc) {
-          for (const pl of players) {
-            expect(Math.hypot(v.x - pl.x, v.y - pl.y)).toBeGreaterThan(28);
-          }
-        }
-      }
+      assertNewNpcVehiclesOutsideView(world, initialIds, beforeIds, players);
     }
   });
 
@@ -264,7 +292,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     expect(stopDist).toBeGreaterThanOrEqual(2.0);
 
     const paramedics = world.npcManager.pedestrians.filter((ped) => ped.role === 'paramedic');
-    expect(paramedics.length).toBe(2);
+    expect(paramedics).toHaveLength(2);
 
     // 救命士が既にいる現場から 80m 離れた位置（半径 100m 以内）で新たに市民が負傷しても、救急車は追加スポーンしないこと
     const beforeAmbCount = Array.from(world.vehicles.values()).filter((v) => v.category === 'ambulance').length;
@@ -332,7 +360,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const remainingFiremen = world.npcManager.pedestrians.filter(
       (ped) => ped.role === 'firefighter' && ped.sourceVehicleId === ft.id
     );
-    expect(remainingFiremen.length).toBe(0);
+    expect(remainingFiremen).toHaveLength(0);
     expect(world.vehicles.has(ft.id)).toBe(false);
   });
 
@@ -427,7 +455,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       // 到着・降車後 30 ステップ進めても即座に救急車へ帰還消滅していないこと
       for (let i = 0; i < 30; i++) world.step(1 / 60);
       const paramedics = world.npcManager.pedestrians.filter((ped) => ped.role === 'paramedic');
-      expect(paramedics.length).toBe(2);
+      expect(paramedics).toHaveLength(2);
       expect(paramedics.some((med) => med.state === 'reviving')).toBe(true);
 
       // 6秒進めると患者のもとへ到達して蘇生が完了し alive=true になること
@@ -464,7 +492,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     for (let i = 0; i < 300; i++) world.step(1 / 60);
     expect(amb.aiDriver?.crewDeployed).toBe(true);
     const paramedics = world.npcManager.pedestrians.filter((ped) => ped.role === 'paramedic');
-    expect(paramedics.length).toBe(2);
+    expect(paramedics).toHaveLength(2);
   });
 
   it('救急車の重複出動抑制(100m)は目標地点ではなく救命士および出動中救急車の現在位置からの距離で判定される', () => {

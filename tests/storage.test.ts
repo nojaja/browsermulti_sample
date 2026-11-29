@@ -58,4 +58,44 @@ describe('StorageService (localStorage 永続化)', () => {
     storage.saveProfile({ name: 'Test', colorIndex: 0, lastMapId: 'shibuya' });
     expect(localStorage.getItem('urban25d_v1_profile')).not.toBeNull();
   });
+
+  it('ホスト時のロビー設定をデフォルト値で読み込み、保存・再読み込みできる', () => {
+    const storage = new StorageService();
+    const initial = storage.loadHostLobbySettings();
+    expect(initial.mapId).toBe('shibuya');
+    expect(initial.mode).toBe('points');
+    expect(initial.botCount).toBe(2);
+    expect(initial.timeLimitSec).toBe(300);
+    expect(initial.copsEnabled).toBe(true);
+    expect(initial.targetValue).toBe(50000);
+    expect(initial.maxGuests).toBe(5);
+    expect(initial.hostSpectator).toBe(false);
+    expect(initial.allowMidGameJoin).toBe(false);
+
+    storage.saveHostLobbySettings({
+      mapId: 'tokyo',
+      mode: 'frag',
+      botCount: 5,
+      timeLimitSec: 600,
+      copsEnabled: false,
+      targetValue: 20,
+      maxGuests: 7,
+      hostSpectator: true,
+      allowMidGameJoin: true,
+    });
+
+    const reloaded = new StorageService().loadHostLobbySettings();
+    expect(reloaded).toEqual({
+      mapId: 'tokyo',
+      mode: 'frag',
+      botCount: 5,
+      timeLimitSec: 600,
+      copsEnabled: false,
+      targetValue: 20,
+      maxGuests: 7,
+      hostSpectator: true,
+      allowMidGameJoin: true,
+    });
+    expect(localStorage.getItem('urban25d_v1_host_lobby')).not.toBeNull();
+  });
 });

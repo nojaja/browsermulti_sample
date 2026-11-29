@@ -1,6 +1,15 @@
 {
   "id": "test_layers",
   "version": "2.0",
+  "spec": {
+    "id": "test_layers",
+    "name": "テスト区画（坂・段差・3レイヤー検証）",
+    "description": "坂・段差・高架・幹線/生活道路・抜け道を凝縮した検証専用マップ",
+    "width": 96,
+    "height": 96,
+    "seed": 505,
+    "hasCircularTrain": true
+  },
   "topology": {
     "version": "2.0",
     "gridSize": {

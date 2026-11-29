@@ -7,6 +7,13 @@ import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { DecalParticlePool } from '../src/engine/DecalParticlePool';
 import { TileType } from '../src/map/MapData';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * 車両物理パラメータおよびダメージ・ギミックの検証用に定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld() {
   return new WorldState({
     mode: 'points',
@@ -299,25 +306,34 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     expect(renderer.getActiveSmokeCount()).toBeGreaterThan(0);
   });
 
+/**
+ * 左隣が建物でないビルタイル座標検索
+ *
+ * 壁面擦過テスト用に、西側に空きタイルを持つ最初の BUILDING タイル座標を返す。
+ * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+ * @param world - 検索対象の WorldState
+ * @returns 見つかったタイル座標。存在しない場合は null
+ */
+function findBuildingWithWestClearance(world: WorldState): { tx: number; ty: number } | null {
+  for (let ty = 2; ty < world.map.height - 2; ty++) {
+    for (let tx = 2; tx < world.map.width - 2; tx++) {
+      const cur = world.map.tiles[ty * world.map.width + tx];
+      const left = world.map.tiles[ty * world.map.width + (tx - 1)];
+      if (cur === TileType.BUILDING && left !== TileType.BUILDING) {
+        return { tx, ty };
+      }
+    }
+  }
+  return null;
+}
+
   it('5.3: 壁面擦過時に火花イベントと火花パーティクルが発生し、時間で消滅する', () => {
     const world = makeWorld();
     const ts = world.map.tileSize;
-    // 左隣が非ビルであるビルタイルを探す
-    let targetTx = -1;
-    let targetTy = -1;
-    for (let ty = 2; ty < world.map.height - 2; ty++) {
-      for (let tx = 2; tx < world.map.width - 2; tx++) {
-        const cur = world.map.tiles[ty * world.map.width + tx];
-        const left = world.map.tiles[ty * world.map.width + (tx - 1)];
-        if (cur === TileType.BUILDING && left !== TileType.BUILDING) {
-          targetTx = tx;
-          targetTy = ty;
-          break;
-        }
-      }
-      if (targetTx !== -1) break;
-    }
-    expect(targetTx).toBeGreaterThan(0);
+    const found = findBuildingWithWestClearance(world);
+    expect(found).not.toBeNull();
+    const targetTx = found!.tx;
+    const targetTy = found!.ty;
 
     const wallLeftEdge = targetTx * ts;
     const car = world.spawnVehicle('sedan', wallLeftEdge - 1.25, (targetTy + 0.5) * ts, 0);

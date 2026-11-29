@@ -13,112 +13,229 @@ export interface MapLintReport {
 }
 
 /**
- * yamanote_map_generation_spec_v2.md 7.3節: マップ自動検査ツール (Map Linter)
- * - BFS で全道路タイルの連結性を検証し、孤立道路や不正スポーン地点を検出
- * - 短区間中央分離帯・走行可能面積比率・立体交差/高度遷移密度・街区アーキタイプ連続性を検証
+ * 走行可能タイル判定
+ *
+ * 指定タイルが車両で走行可能（中央分離帯のない道路または標準歩道）かを判定する。
+ * マップの走行可能面積比率を算出するために使用。
+ * @param map 都市マップデータ
+ * @param idx 判定対象のタイルインデックス
+ * @returns 走行可能な場合は true
  */
-export function lintCityMap(map: CityMapData): MapLintReport {
-  const { width, height, tiles, tileSize } = map;
+function isDrivableTile(map: CityMapData, idx: number): boolean {
+  const t = map.tiles[idx];
+  if (t === TileType.ROAD) {
+    return !map.medianTiles || map.medianTiles[idx] === 0;
+  }
+  return t === TileType.SIDEWALK && (!map.sidewalkStyles || map.sidewalkStyles[idx] === 0);
+}
+
+/**
+ * 高度遷移タイル判定
+ *
+ * 指定タイルがスロープまたは高架タイルであるかを判定する。
+ * 高度遷移密度（elevationTransitionDensity）を算出するために使用。
+ * @param map 都市マップデータ
+ * @param idx 判定対象のタイルインデックス
+ * @returns 高度遷移タイルの場合は true
+ */
+function isTransitionTile(map: CityMapData, idx: number): boolean {
+  const isSlope = Boolean(map.slopeTiles && map.slopeTiles[idx] > 0);
+  const isElevated = Boolean(map.elevatedTiles && map.elevatedTiles[idx] > 0);
+  return isSlope || isElevated;
+}
+
+/**
+ * タイル統計集計
+ * @param map 都市マップデータ
+ * @returns 道路数・最初の道路インデックス・走行可能タイル数・高度遷移タイル数
+ * @description マップ全タイルを走査して基本統計値を集計する。
+ */
+function collectTileMetrics(map: CityMapData): {
+  totalRoadTiles: number;
+  firstRoadIdx: number;
+  drivableTiles: number;
+  transitionTiles: number;
+} {
+  const { tiles } = map;
   let totalRoadTiles = 0;
   let firstRoadIdx = -1;
   let drivableTiles = 0;
   let transitionTiles = 0;
 
   for (let i = 0; i < tiles.length; i++) {
-    const t = tiles[i];
-    if (t === TileType.ROAD) {
+    if (tiles[i] === TileType.ROAD) {
       totalRoadTiles++;
       if (firstRoadIdx === -1) firstRoadIdx = i;
-      if (!map.medianTiles || map.medianTiles[i] === 0) {
-        drivableTiles++;
-      }
-    } else if (t === TileType.SIDEWALK && (!map.sidewalkStyles || map.sidewalkStyles[i] === 0)) {
-      // 街区内部の中庭・駐車場・裏路地は走行可能領域としてカウント
-      drivableTiles++;
     }
-    if ((map.slopeTiles && map.slopeTiles[i] > 0) || (map.elevatedTiles && map.elevatedTiles[i] > 0)) {
-      transitionTiles++;
-    }
+    if (isDrivableTile(map, i)) drivableTiles++;
+    if (isTransitionTile(map, i)) transitionTiles++;
   }
 
-  let reachableRoadTiles = 0;
-  if (firstRoadIdx !== -1) {
-    const visited = new Uint8Array(tiles.length);
-    const queue: number[] = [firstRoadIdx];
-    visited[firstRoadIdx] = 1;
-    let head = 0;
+  return { totalRoadTiles, firstRoadIdx, drivableTiles, transitionTiles };
+}
 
-    while (head < queue.length) {
-      const cur = queue[head++];
-      reachableRoadTiles++;
-      const tx = cur % width;
-      const ty = Math.floor(cur / width);
-
-      const neighbors = [
-        tx > 0 ? cur - 1 : -1,
-        tx < width - 1 ? cur + 1 : -1,
-        ty > 0 ? cur - width : -1,
-        ty < height - 1 ? cur + width : -1,
-      ];
-      for (const n of neighbors) {
-        if (n !== -1 && !visited[n] && tiles[n] === TileType.ROAD) {
-          visited[n] = 1;
-          queue.push(n);
-        }
-      }
+/**
+ * 道路隣接タイルキュー追加
+ *
+ * 現在タイルの4近傍を走査し、未訪問の道路タイルを BFS キューへ追加する。
+ * 道路ネットワークの連結性検証における探索ステップを分離するために実装。
+ * @param map 都市マップデータ
+ * @param cur 現在のタイルインデックス
+ * @param visited 訪問済みフラグ配列
+ * @param queue BFS 探索キュー
+ */
+function enqueueRoadNeighbors(
+  map: CityMapData,
+  cur: number,
+  visited: Uint8Array,
+  queue: number[]
+): void {
+  const { width, height, tiles } = map;
+  const tx = cur % width;
+  const ty = Math.floor(cur / width);
+  const candidates = [
+    tx > 0 ? cur - 1 : -1,
+    tx < width - 1 ? cur + 1 : -1,
+    ty > 0 ? cur - width : -1,
+    ty < height - 1 ? cur + width : -1,
+  ];
+  for (const n of candidates) {
+    if (n !== -1 && !visited[n] && tiles[n] === TileType.ROAD) {
+      visited[n] = 1;
+      queue.push(n);
     }
   }
+}
 
-  const isolatedRoadTiles = totalRoadTiles - reachableRoadTiles;
+/**
+ * BFS 到達可能道路タイル数計測
+ * @param map 都市マップデータ
+ * @param firstRoadIdx 探索開始道路タイルインデックス
+ * @returns 連結している道路タイル数
+ * @description 最初の道路タイルから4近傍 BFS を行い、到達可能な道路タイル数を数える。
+ */
+function countReachableRoadTiles(map: CityMapData, firstRoadIdx: number): number {
+  if (firstRoadIdx === -1) return 0;
+  const visited = new Uint8Array(map.tiles.length);
+  const queue: number[] = [firstRoadIdx];
+  visited[firstRoadIdx] = 1;
+  let head = 0;
 
-  let invalidSpawns = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    enqueueRoadNeighbors(map, cur, visited, queue);
+  }
+  return queue.length;
+}
+
+/**
+ * 不正スポーン地点数計測
+ * @param map 都市マップデータ
+ * @returns マップ外・建物上・水上のスポーン地点数
+ * @description 全スポーン地点が通行可能タイル上に収まっているかを検査する。
+ */
+function countInvalidSpawns(map: CityMapData): number {
+  const { width, height, tiles, tileSize } = map;
+  let invalid = 0;
   for (const sp of map.spawnPoints) {
     const tx = Math.floor(sp.x / tileSize);
     const ty = Math.floor(sp.y / tileSize);
     if (tx < 0 || ty < 0 || tx >= width || ty >= height) {
-      invalidSpawns++;
+      invalid++;
       continue;
     }
     const t = tiles[ty * width + tx];
     if (t === TileType.BUILDING || t === TileType.WATER) {
-      invalidSpawns++;
+      invalid++;
     }
   }
+  return invalid;
+}
 
-  // 短区間中央分離帯チェック: 距離6タイル未満の R3_4L_MED / R4_6L_MED で分離帯が残っているエッジを検出
-  let shortMedianSegments = 0;
-  if (map.topology && map.medianTiles) {
-    const anchorMap = new Map(map.topology.anchors.map((a) => [a.id, a]));
-    for (const r of map.topology.roads) {
-      if (r.roadProfile !== 'R3_4L_MED' && r.roadProfile !== 'R4_6L_MED') continue;
-      const a = anchorMap.get(r.from);
-      const b = anchorMap.get(r.to);
-      if (!a || !b) continue;
-      const dist = Math.abs(a.gridPos.x - b.gridPos.x) + Math.abs(a.gridPos.y - b.gridPos.y);
-      if (dist < 6) {
-        const mx = Math.floor((a.gridPos.x + b.gridPos.x) / 2);
-        const my = Math.floor((a.gridPos.y + b.gridPos.y) / 2);
-        if (map.medianTiles[my * width + mx] > 0) {
-          shortMedianSegments++;
-        }
-      }
-    }
-  }
+/**
+ * 短区間中央分離帯検出
+ *
+ * R3/R4 道路エッジが距離6タイル未満の短区間にもかかわらず中央分離帯が残存しているかを判定する。
+ * 短区間での不要な分離帯による通行阻害を自動検出するために実装。
+ * @param map 都市マップデータ
+ * @param anchorMap アンカー ID からアンカー情報へのマップ
+ * @param r 検査対象の道路エッジ情報
+ * @returns 短区間中央分離帯が存在する場合は true
+ */
+function hasShortMedianOnRoad(
+  map: CityMapData,
+  anchorMap: Map<string, NonNullable<CityMapData['topology']>['anchors'][number]>,
+  r: NonNullable<CityMapData['topology']>['roads'][number]
+): boolean {
+  if (r.roadProfile !== 'R3_4L_MED' && r.roadProfile !== 'R4_6L_MED') return false;
+  const a = anchorMap.get(r.from);
+  const b = anchorMap.get(r.to);
+  if (!a || !b) return false;
+  const dist = Math.abs(a.gridPos.x - b.gridPos.x) + Math.abs(a.gridPos.y - b.gridPos.y);
+  if (dist >= 6) return false;
 
-  // 街区アーキタイプ連続数チェック
-  let maxConsecutiveArchetype = 0;
-  if (map.blocks && map.blocks.length > 0) {
-    let curRun = 1;
-    maxConsecutiveArchetype = 1;
-    for (let i = 1; i < map.blocks.length; i++) {
-      if (map.blocks[i].archetype === map.blocks[i - 1].archetype) {
-        curRun++;
-        if (curRun > maxConsecutiveArchetype) maxConsecutiveArchetype = curRun;
-      } else {
-        curRun = 1;
-      }
+  const mx = Math.floor((a.gridPos.x + b.gridPos.x) / 2);
+  const my = Math.floor((a.gridPos.y + b.gridPos.y) / 2);
+  return Boolean(map.medianTiles && map.medianTiles[my * map.width + mx] > 0);
+}
+
+/**
+ * 短区間中央分離帯検出数計測
+ * @param map 都市マップデータ
+ * @returns 距離6タイル未満で分離帯が残存している道路エッジ数
+ * @description R3/R4 の短区間エッジに不適切な中央分離帯が残っていないかを検査する。
+ */
+function countShortMedianSegments(map: CityMapData): number {
+  if (!map.topology || !map.medianTiles) return 0;
+  const anchorMap = new Map(map.topology.anchors.map((a) => [a.id, a]));
+  let count = 0;
+
+  for (const r of map.topology.roads) {
+    if (hasShortMedianOnRoad(map, anchorMap, r)) {
+      count++;
     }
   }
+  return count;
+}
+
+/**
+ * 街区アーキタイプ最大連続数算出
+ * @param map 都市マップデータ
+ * @returns 同一アーキタイプが連続する最大長
+ * @description 街区配列内で同じアーキタイプが連続する最大回数を算出する。
+ */
+function computeMaxConsecutiveArchetype(map: CityMapData): number {
+  if (!map.blocks || map.blocks.length === 0) return 0;
+  let curRun = 1;
+  let maxRun = 1;
+  for (let i = 1; i < map.blocks.length; i++) {
+    if (map.blocks[i].archetype === map.blocks[i - 1].archetype) {
+      curRun++;
+      if (curRun > maxRun) maxRun = curRun;
+    } else {
+      curRun = 1;
+    }
+  }
+  return maxRun;
+}
+
+/**
+ * 都市マップ自動検査
+ *
+ * yamanote_map_generation_spec_v2.md 7.3節に基づき、BFS による道路連結性、不正スポーン、
+ * 短区間中央分離帯、走行可能面積比率、高度遷移密度、街区アーキタイプ連続性を検証する。
+ * マップ生成結果の品質とプレイ可能性を自動的に保証するために実装。
+ * @param map 検査対象の都市マップデータ
+ * @returns 検査結果をまとめたレポートオブジェクト
+ */
+export function lintCityMap(map: CityMapData): MapLintReport {
+  const { width, height, tiles } = map;
+  const { totalRoadTiles, firstRoadIdx, drivableTiles, transitionTiles } = collectTileMetrics(map);
+  const reachableRoadTiles = countReachableRoadTiles(map, firstRoadIdx);
+  const isolatedRoadTiles = totalRoadTiles - reachableRoadTiles;
+  const invalidSpawns = countInvalidSpawns(map);
+  const shortMedianSegments = countShortMedianSegments(map);
+  const maxConsecutiveArchetype = computeMaxConsecutiveArchetype(map);
 
   const areaIn100x100 = Math.max(0.01, (width * height) / 10000);
   const drivableRatio = drivableTiles / Math.max(1, tiles.length);

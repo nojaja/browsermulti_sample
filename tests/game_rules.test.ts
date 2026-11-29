@@ -6,6 +6,16 @@ import {
   CombatantState,
 } from '../src/game/rules/GameRules';
 
+/**
+ * テスト用プレイヤー状態生成
+ *
+ * 指定された ID・名前・BOT フラグを持つ初期状態の CombatantState を生成する。
+ * ルールエンジンの各テストケースでプレイヤーデータを簡潔に構築するために定義。
+ * @param id - プレイヤーの一意な ID
+ * @param name - プレイヤーの表示名
+ * @param isBot - BOT プレイヤーかどうか（省略時は false）
+ * @returns 初期化された CombatantState オブジェクト
+ */
 function makePlayer(id: string, name: string, isBot = false): CombatantState {
   return {
     id,
@@ -80,7 +90,7 @@ describe('MatchRulesEngine (Frag / Points / Tag・1〜6人)', () => {
     // 初期状態でどちらか1名が鬼
     const initialTarget = p1.isTagTarget ? p1 : p2;
     const other = p1.isTagTarget ? p2 : p1;
-    expect(p1.isTagTarget !== p2.isTagTarget).toBe(true);
+    expect(p1.isTagTarget).not.toBe(p2.isTagTarget);
 
     engine.tick(10);
     expect(initialTarget.tagTimeSec).toBeCloseTo(10, 5);

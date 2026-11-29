@@ -1,4 +1,19 @@
-import { MapId, WeaponId } from '../game/constants';
+import type { MapId } from './MapSpecs';
+
+export type WeaponId =
+  | 'fist'
+  | 'pistol'
+  | 'dual_pistol'
+  | 'smg'
+  | 'silenced_smg'
+  | 'shotgun'
+  | 'flamethrower'
+  | 'rocket'
+  | 'grenade'
+  | 'molotov'
+  | 'electro_gun';
+
+export const MAP_TILE_SIZE_METERS = 4.0;
 
 export enum TileType {
   SIDEWALK = 0,
@@ -125,11 +140,14 @@ export const BIOME_NAMES: Record<BiomeId, string> = {
 
 export const ELEVATION_STEP_METERS = 1.5;
 
+/** タイルの標高レベル（0: 地上, 1: 中層, 2: 高層） */
+export type ElevationLevel = 0 | 1 | 2;
+
 export interface TopologyAnchor {
   id: string;
   name: string;
   gridPos: { x: number; y: number };
-  elevation: 0 | 1 | 2;
+  elevation: ElevationLevel;
   biome: BiomeId;
   hasTrafficLight: boolean;
   prefabRef?: string;
@@ -143,7 +161,7 @@ export interface TopologyRoad {
   medianStyle: MedianStyle;
   sidewalkLeft: SidewalkPattern;
   sidewalkRight: SidewalkPattern;
-  elevation: 0 | 1 | 2;
+  elevation: ElevationLevel;
   overheadStructure?: string;
   trafficDensity: number;
   routingStyle: 'orthogonal_auto' | 'diagonal_allowed';

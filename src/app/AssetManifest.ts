@@ -16,6 +16,13 @@ export interface ManifestValidationReport {
   attributions: AssetManifestEntry[];
 }
 
+/**
+ * 処理名: CSVマニフェスト解析
+ * 処理概要: アセットマニフェストのCSVテキストを行ごとに解析しエントリ配列を返す。
+ * 実装理由: 外部アセットのライセンス種別や帰属表記要件をプログラムから参照可能にするため。
+ * @param csvText マニフェストCSVの生テキスト
+ * @returns パースされたアセットエントリの配列
+ */
 export function parseAssetsManifest(csvText: string): AssetManifestEntry[] {
   const lines = csvText
     .split(/\r?\n/)
@@ -42,6 +49,13 @@ export function parseAssetsManifest(csvText: string): AssetManifestEntry[] {
   return entries;
 }
 
+/**
+ * 処理名: マニフェスト整合性検証
+ * 処理概要: アセットエントリの必須項目欠落やパスの重複を検証し、帰属表記対象を抽出する。
+ * 実装理由: ビルド前や起動時にアセットライセンス情報の不備を早期検出するため。
+ * @param entries 検証対象のアセットエントリ配列
+ * @returns 検証結果（成否・エラー一覧・帰属表記対象一覧）
+ */
 export function validateManifest(entries: AssetManifestEntry[]): ManifestValidationReport {
   const seen = new Set<string>();
   const errors: string[] = [];

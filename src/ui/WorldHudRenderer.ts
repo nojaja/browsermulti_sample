@@ -3,7 +3,10 @@ import { FloatingScorePool, FLOATING_SCORE_POOL_SIZE } from './FloatingScorePool
 import { OrbitArrowPosition, WorldNameTag } from './RadarIndicator';
 
 /**
- * 単一グレースケール＋黒縁取り矢印テクスチャを生成し、マテリアル color でプレイヤー色へリマップ
+ * 処理名: 方向矢印テクスチャ生成
+ * 処理概要: 単一グレースケール＋黒縁取りのV字矢印テクスチャをCanvasから生成する。
+ * 実装理由: マテリアルの color 指定で全プレイヤー色に動的リマップできるようにするため。
+ * @returns 生成された CanvasTexture
  */
 function createArrowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -32,6 +35,15 @@ function createArrowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * 処理名: スコアスプライトテクスチャ生成
+ * 処理概要: 縦グラデーションと黒縁取りを施したスコア数値の CanvasTexture を生成する。
+ * 実装理由: 浮遊スコアポップアップの視認性と演出効果を高めるため。
+ * @param amount 表示するスコア数値
+ * @param topColor グラデーション上端の色
+ * @param bottomColor グラデーション下端の色
+ * @returns 生成された CanvasTexture
+ */
 function createScoreSpriteTexture(amount: number, topColor: string, bottomColor: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -64,6 +76,14 @@ export const NAMETAG_SPRITE_SCALE = {
   height: 1.7,
 } as const;
 
+/**
+ * 処理名: ネームタグテクスチャ生成
+ * 処理概要: プレイヤー名を指定色＋黒縁取りで描画した CanvasTexture を生成する。
+ * 実装理由: ワールド空間のプレイヤー頭上に視認性の高い名前表示を行うため。
+ * @param name プレイヤー名
+ * @param colorHex 文字色（HEX）
+ * @returns 生成された CanvasTexture
+ */
 function createNameTagTexture(name: string, colorHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -98,10 +118,16 @@ export class WorldHudRenderer {
   private readonly nameSprites: THREE.Sprite[] = [];
   private readonly nameTexCache = new Map<string, THREE.CanvasTexture>();
 
-  constructor() {
-    this.arrowTex = createArrowTexture();
-
-    for (let i = 0; i < FLOATING_SCORE_POOL_SIZE; i++) {
+  /**
+   * 処理名: スプライトプール生成
+   * 処理概要: 指定個数の非表示スプライトを生成し、レンダー順を設定してグループへ追加する。
+   * 実装理由: スコア・ネームタグ用のスプライトを事前確保し描画時のGC発生を防ぐため。
+   * @param count 生成するスプライト数
+   * @param renderOrder 描画優先順位
+   * @param target 格納先のスプライト配列
+   */
+  private createSpritePool(count: number, renderOrder: number, target: THREE.Sprite[]): void {
+    for (let i = 0; i < count; i++) {
       const mat = new THREE.SpriteMaterial({
         transparent: true,
         depthTest: false,
@@ -109,10 +135,15 @@ export class WorldHudRenderer {
       });
       const sp = new THREE.Sprite(mat);
       sp.visible = false;
-      sp.renderOrder = 30;
-      this.scoreSprites.push(sp);
+      sp.renderOrder = renderOrder;
+      target.push(sp);
       this.group.add(sp);
     }
+  }
+
+  constructor() {
+    this.arrowTex = createArrowTexture();
+    this.createSpritePool(FLOATING_SCORE_POOL_SIZE, 30, this.scoreSprites);
 
     for (let i = 0; i < 8; i++) {
       const mat = new THREE.MeshBasicMaterial({
@@ -129,26 +160,34 @@ export class WorldHudRenderer {
       this.group.add(mesh);
     }
 
-    for (let i = 0; i < 8; i++) {
-      const mat = new THREE.SpriteMaterial({
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-      });
-      const sp = new THREE.Sprite(mat);
-      sp.visible = false;
-      sp.renderOrder = 26;
-      this.nameSprites.push(sp);
-      this.group.add(sp);
-    }
+    this.createSpritePool(8, 26, this.nameSprites);
   }
 
+  /**
+   * 処理名: ワールドHUD同期
+   * 処理概要: 浮遊スコア・公転矢印・ネームタグの最新状態をThree.jsの各プールオブジェクトへ反映する。
+   * 実装理由: 毎フレームのゲーム状態変化をワールド空間上のUIメッシュへ即時反映するため。
+   * @param floatingPool 浮遊スコアプール
+   * @param arrows 公転矢印位置配列
+   * @param nameTags ワールドネームタグ配列
+   */
   sync(
     floatingPool: FloatingScorePool,
     arrows: OrbitArrowPosition[],
     nameTags: WorldNameTag[]
   ): void {
-    const activeScores = floatingPool.getActiveItems();
+    this.syncScoreSprites(floatingPool.getActiveItems());
+    this.syncArrowMeshes(arrows);
+    this.syncNameSprites(nameTags);
+  }
+
+  /**
+   * 浮遊スコアポップアップ用スプライトの同期
+   * アクティブなスコアスロットの位置・スケール・テクスチャをスプライトプールへ反映する。
+   * syncメソッドの認知的複雑度を下げ、種別ごとの描画更新を独立させるために実装。
+   * @param activeScores 表示中のスコアスロット一覧
+   */
+  private syncScoreSprites(activeScores: ReturnType<FloatingScorePool['getActiveItems']>): void {
     for (let i = 0; i < this.scoreSprites.length; i++) {
       const sp = this.scoreSprites[i];
       const slot = activeScores[i];
@@ -177,7 +216,15 @@ export class WorldHudRenderer {
       sp.scale.set(w, h, 1);
       sp.visible = true;
     }
+  }
 
+  /**
+   * プレイヤー周囲の方向指示矢印メッシュの同期
+   * 各矢印のワールド座標・回転角・透明度をメッシュプールへ反映する。
+   * syncメソッドの認知的複雑度を下げ、責務を分離するために実装。
+   * @param arrows 表示する矢印位置情報の配列
+   */
+  private syncArrowMeshes(arrows: OrbitArrowPosition[]): void {
     for (let i = 0; i < this.arrowMeshes.length; i++) {
       const mesh = this.arrowMeshes[i];
       const a = arrows[i];
@@ -193,7 +240,15 @@ export class WorldHudRenderer {
       mesh.scale.setScalar(a.scale);
       mesh.visible = true;
     }
+  }
 
+  /**
+   * プレイヤー頭上ネームタグスプライトの同期
+   * ネームタグ文字列と色のキャッシュテクスチャを適用し、座標と可視状態を更新する。
+   * syncメソッドの認知的複雑度を下げ、種別ごとの描画更新を独立させるために実装。
+   * @param nameTags 表示するネームタグ情報の配列
+   */
+  private syncNameSprites(nameTags: WorldNameTag[]): void {
     for (let i = 0; i < this.nameSprites.length; i++) {
       const sp = this.nameSprites[i];
       const tag = nameTags[i];

@@ -3,6 +3,13 @@ import { WorldState, getVehicleDamageStage } from '../src/game/WorldState';
 import { VEHICLES } from '../src/game/constants';
 import { InputAction } from '../src/input/InputManager';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * ダメージ状態遷移の検証で共通の初期ワールドを用意するために定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld() {
   return new WorldState({
     mode: 'points',

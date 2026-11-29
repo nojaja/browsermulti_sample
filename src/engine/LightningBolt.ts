@@ -8,7 +8,15 @@ export interface Vec3Like {
 }
 
 /**
- * 仕様 4.2節: ElectroGun プロシージャル電撃アーク生成 (ミッドポイント変位法)
+ * 電撃アーク頂点生成
+ *
+ * 仕様 4.2節に基づき、ミッドポイント変位法で ElectroGun のプロシージャル電撃アークを生成する。
+ * 毎フレームの GC 負荷を抑えつつ有機的な稲妻の揺らぎを表現するため。
+ * @param start 始点ワールド座標
+ * @param end 終点ワールド座標
+ * @param segments 分割セグメント数
+ * @param jitterAmp 横方向ジッター振幅（メートル）
+ * @param outPoints 結果を書き込む事前確保済み頂点バッファ
  */
 export function buildLightningBolt(
   start: Vec3Like,
@@ -43,6 +51,14 @@ export class LightningRenderer {
   private cachedLines: THREE.Line[] = [];
   private pointsBuffer: Vec3Like[] = Array.from({ length: 9 }, () => ({ x: 0, y: 0, z: 0 }));
 
+  /**
+   * 電撃アーク同期描画
+   *
+   * アクティブな電撃アーク配列を 20Hz で間引き更新し、2重リボン線分としてシーンに反映する。
+   * 高頻度な頂点再生成による負荷を抑えながら視認性の高い電撃エフェクトを維持するため。
+   * @param arcs 描画対象の電撃アーク座標リスト
+   * @param dt 経過時間（秒）
+   */
   sync(
     arcs: Array<{ startX: number; startY: number; startZ: number; endX: number; endY: number; endZ: number }>,
     dt: number

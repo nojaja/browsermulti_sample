@@ -36,10 +36,25 @@ export class NotificationStack {
   private wastedVisible = false;
   private nextId = 1;
 
+  /**
+   * 処理名: 車両バナー表示
+   * 処理概要: 乗車した車両名を一定時間表示するバナー状態を設定する。
+   * 実装理由: プレイヤーがどの車両に乗ったかを画面上部へ分かりやすく表示するため。
+   * @param vehicleName 表示する車両名
+   * @param durationSec 表示継続時間（秒）
+   */
   showVehicleBanner(vehicleName: string, durationSec = 2.6): void {
     this.vehicleBanner = { text: vehicleName, ttl: durationSec };
   }
 
+  /**
+   * 処理名: 中央通知追加
+   * 処理概要: キルログやアイテム取得通知を先頭に追加し、最大4件を超えた古い通知を切り捨てる。
+   * 実装理由: 重要なイベント通知を最新4件に絞って視認性を維持するため。
+   * @param text 通知テキスト
+   * @param kind 通知種別（kill / pickup / busted / biome）
+   * @param durationSec 表示継続時間（秒）
+   */
   pushCenterNotice(text: string, kind: 'kill' | 'pickup' | 'busted' | 'biome', durationSec = 4.0): void {
     this.centerNotices.unshift({ id: this.nextId++, text, kind, ttl: durationSec });
     if (this.centerNotices.length > 4) {
@@ -47,10 +62,26 @@ export class NotificationStack {
     }
   }
 
+  /**
+   * 処理名: WASTED表示設定
+   * 処理概要: WASTEDオーバーレイの表示/非表示フラグを切り替える。
+   * 実装理由: プレイヤーの死亡・リスポーン状態に合わせて演出を制御するため。
+   * @param visible 表示する場合は true
+   */
   setWasted(visible: boolean): void {
     this.wastedVisible = visible;
   }
 
+  /**
+   * 処理名: チャットメッセージ追加
+   * 処理概要: 送信されたチャットメッセージを履歴末尾へ追加し、最大6件を超えた古い行を削除する。
+   * 実装理由: 画面左下のチャットログ領域が肥大化するのを防ぐため。
+   * @param senderId 送信者ID
+   * @param senderName 送信者表示名
+   * @param colorHex 送信者カラーコード
+   * @param text メッセージ本文
+   * @param durationSec 表示継続時間（秒）
+   */
   pushChatMessage(
     senderId: string,
     senderName: string,
@@ -73,6 +104,12 @@ export class NotificationStack {
     }
   }
 
+  /**
+   * 処理名: 通知タイマー更新
+   * 処理概要: 車両バナー・中央通知・チャットメッセージの残存時間を減算し、期限切れの項目を削除する。
+   * 実装理由: 一定時間経過後に通知を自動でフェードアウト・消去するため。
+   * @param dt フレーム経過時間（秒）
+   */
   update(dt: number): void {
     if (this.vehicleBanner) {
       this.vehicleBanner.ttl -= dt;
@@ -96,6 +133,12 @@ export class NotificationStack {
     }
   }
 
+  /**
+   * 処理名: 通知レイアウト状態取得
+   * 処理概要: 現在表示中のバナー・中央通知・WASTED・チャットメッセージのコピーを返す。
+   * 実装理由: 外部から内部状態を破壊されずにHUD描画へ渡せるようにするため。
+   * @returns 現在の通知レイアウト状態
+   */
   getLayoutState(): NotificationLayoutState {
     return {
       vehicleBanner: this.vehicleBanner ? { ...this.vehicleBanner } : null,

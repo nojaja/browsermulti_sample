@@ -1,5 +1,3 @@
-import { WeaponId } from '../constants';
-
 export type AiControlMode = 'dummy' | 'physics';
 
 export type NpcDriverRole =
@@ -97,37 +95,3 @@ export type NpcPedState =
   | 'arrest'
   | 'dead'
   | 'revived';
-
-export interface NpcPedestrian {
-  id: string;
-  numericId?: number;
-  role: NpcPedRole;
-  state: NpcPedState;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  hp: number;
-  maxHp: number;
-  alive: boolean;
-  downed: boolean;
-  timer: number;
-  weaponId: WeaponId;
-  fireCooldown: number;
-  gangId?: string;
-  sourceVehicleId?: string | null;
-  targetId?: string | null;
-  targetX?: number;
-  targetY?: number;
-  fleeOriginX?: number;
-  fleeOriginY?: number;
-  onFire?: boolean;
-  fireTimer?: number;
-  shockProgress?: number;
-  isShockedThisTick?: boolean;
-  isCharred?: boolean;
-  vehicleRamCooldown?: number;
-  avoidSide?: -1 | 1;
-  avoidTimer?: number;
-}

@@ -1,10 +1,12 @@
 import { MapId } from '../game/constants';
+import { GameMode } from '../game/rules/GameRules';
 import { ControlPreset } from '../input/InputManager';
+import type { MobileControlMode } from '../input/TouchOverlay';
+export type { MobileControlMode };
 import { TimeOfDay } from '../engine/LightingShadowSystem';
 import { CameraMode } from '../engine/CameraController';
 
 export type QualityPreset = 'low' | 'medium' | 'high';
-export type MobileControlMode = 'single_stick' | 'two_pedal';
 
 export interface PlayerProfile {
   name: string;
@@ -28,6 +30,18 @@ export interface PlayerStats {
   totalMatches: number;
   totalKills: number;
   highScores: Partial<Record<MapId, number>>;
+}
+
+export interface HostLobbySettings {
+  mapId: MapId;
+  mode: GameMode;
+  botCount: number;
+  timeLimitSec: number;
+  copsEnabled: boolean;
+  targetValue: number;
+  maxGuests: number;
+  hostSpectator: boolean;
+  allowMidGameJoin: boolean;
 }
 
 const KEY_PREFIX = 'urban25d_v1_';
@@ -54,10 +68,32 @@ const DEFAULT_STATS: PlayerStats = {
   highScores: {},
 };
 
+const DEFAULT_HOST_LOBBY_SETTINGS: HostLobbySettings = {
+  mapId: 'shibuya',
+  mode: 'points',
+  botCount: 2,
+  timeLimitSec: 300,
+  copsEnabled: true,
+  targetValue: 50000,
+  maxGuests: 5,
+  hostSpectator: false,
+  allowMidGameJoin: false,
+};
+
 /**
- * localStorage による完全クライアントサイド永続化サービス
+ * 処理名: ローカルストレージ永続化サービス
+ * 処理概要: プレイヤープロフィール、設定、戦績、ホスト設定を localStorage に保存・読込する。
+ * 実装理由: サーバーレスのクライアントサイド環境でユーザー設定と戦績を保持するため。
  */
 export class StorageService {
+  /**
+   * 処理名: JSONデータ読込
+   * 処理概要: 指定キーのJSONを localStorage から取得し、デフォルト値とマージして返す。
+   * 実装理由: 項目追加時の後方互換性を保ちつつ、破損データや非対応環境でも安全にフォールバックするため。
+   * @param key ストレージキー（プレフィックス除く）
+   * @param fallback 読込失敗時や未保存時に使用するデフォルト値
+   * @returns 復元された設定オブジェクト
+   */
   private readJson<T>(key: string, fallback: T): T {
     try {
       const raw = localStorage.getItem(KEY_PREFIX + key);
@@ -68,6 +104,13 @@ export class StorageService {
     }
   }
 
+  /**
+   * 処理名: JSONデータ保存
+   * 処理概要: 指定キーに対してオブジェクトをJSONシリアライズして localStorage へ書き込む。
+   * 実装理由: 容量制限やプライベートブラウズによる例外でゲーム進行が停止するのを防ぐため。
+   * @param key ストレージキー（プレフィックス除く）
+   * @param value 保存するデータオブジェクト
+   */
   private writeJson<T>(key: string, value: T): void {
     try {
       localStorage.setItem(KEY_PREFIX + key, JSON.stringify(value));
@@ -76,26 +119,85 @@ export class StorageService {
     }
   }
 
+  /**
+   * 処理名: プロフィール読込
+   * 処理概要: 保存済みのプレイヤープロフィールを取得する。
+   * 実装理由: 起動時に前回のプレイヤー名・色・選択マップを復元するため。
+   * @returns プレイヤープロフィール
+   */
   loadProfile(): PlayerProfile {
     return this.readJson('profile', DEFAULT_PROFILE);
   }
 
+  /**
+   * 処理名: プロフィール保存
+   * 処理概要: プレイヤープロフィールを localStorage に永続化する。
+   * 実装理由: ロビーで変更したプレイヤー設定を次回起動時にも維持するため。
+   * @param profile 保存するプレイヤープロフィール
+   */
   saveProfile(profile: PlayerProfile): void {
     this.writeJson('profile', profile);
   }
 
+  /**
+   * 処理名: ゲーム設定読込
+   * 処理概要: 保存済みの音量・画質・操作設定を取得する。
+   * 実装理由: ユーザーが調整した各種環境設定をセッション間で維持するため。
+   * @returns ゲーム設定オブジェクト
+   */
   loadSettings(): GameSettings {
     return this.readJson('settings', DEFAULT_SETTINGS);
   }
 
+  /**
+   * 処理名: ゲーム設定保存
+   * 処理概要: 音量・画質・操作設定を localStorage に永続化する。
+   * 実装理由: 設定画面での変更内容を即座に永続化するため。
+   * @param settings 保存するゲーム設定
+   */
   saveSettings(settings: GameSettings): void {
     this.writeJson('settings', settings);
   }
 
+  /**
+   * 処理名: 戦績読込
+   * 処理概要: 保存済みの累計試合数・撃破数・ハイスコアを取得する。
+   * 実装理由: タイトル画面やリザルト画面でプレイヤーの通算戦績を表示するため。
+   * @returns プレイヤー戦績オブジェクト
+   */
   loadStats(): PlayerStats {
     return this.readJson('stats', DEFAULT_STATS);
   }
 
+  /**
+   * 処理名: ホストロビー設定読込
+   * 処理概要: 保存済みのマルチルーム作成用デフォルト設定を取得する。
+   * 実装理由: ホストが毎回同じルールやBot数を設定し直す手間を省くため。
+   * @returns ホストロビー設定オブジェクト
+   */
+  loadHostLobbySettings(): HostLobbySettings {
+    return this.readJson('host_lobby', DEFAULT_HOST_LOBBY_SETTINGS);
+  }
+
+  /**
+   * 処理名: ホストロビー設定保存
+   * 処理概要: マルチルーム作成時の設定を localStorage に永続化する。
+   * 実装理由: 次回ルーム作成時に前回のルール設定を自動復元するため。
+   * @param settings 保存するホスト設定
+   */
+  saveHostLobbySettings(settings: HostLobbySettings): void {
+    this.writeJson('host_lobby', settings);
+  }
+
+  /**
+   * 処理名: 試合結果記録
+   * 処理概要: 試合終了時のスコアと撃破数を累計戦績に加算し、マップ別ハイスコアを更新保存する。
+   * 実装理由: マッチ完了ごとにプレイヤーの成長記録と自己ベストを永続化するため。
+   * @param mapId プレイしたマップID
+   * @param score 獲得スコア
+   * @param kills 獲得撃破数
+   * @returns 更新後のプレイヤー戦績
+   */
   recordMatchResult(mapId: MapId, score: number, kills: number): PlayerStats {
     const stats = this.loadStats();
     stats.totalMatches += 1;

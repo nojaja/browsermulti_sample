@@ -1,6 +1,15 @@
 {
   "id": "shinjuku",
   "version": "2.0",
+  "spec": {
+    "id": "shinjuku",
+    "name": "新宿西口・歌舞伎町エリア",
+    "description": "高層ビル街とネオン路地裏の二面性（2〜6人）",
+    "width": 112,
+    "height": 112,
+    "seed": 202,
+    "hasCircularTrain": false
+  },
   "topology": {
     "version": "2.0",
     "gridSize": {

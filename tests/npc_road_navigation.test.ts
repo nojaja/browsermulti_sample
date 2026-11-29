@@ -142,39 +142,40 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
     expect(shouldStopAtSignalOrStopLine(map, wx, wy, dirAngle, greenTime, true, false)).toBe(false);
   });
 
+/**
+ * 条件に一致するタイル中心座標の検索
+ *
+ * マップを走査して指定された述語を満たす最初のタイルのワールド中心座標を返す。
+ * 歩道およびトンネルブロッカーの探索ループを共通化し認知的複雑度を抑えるために定義。
+ * @param map - 検索対象の CityMap インスタンス
+ * @param predicate - タイルインデックスを受け取る判定関数
+ * @returns 見つかったタイルのワールド中心座標。存在しない場合は null
+ */
+function findTileWorldCenter(
+  map: ReturnType<typeof generateCityMap>,
+  predicate: (idx: number) => boolean
+): { x: number; y: number } | null {
+  for (let ty = 0; ty < map.height; ty++) {
+    for (let tx = 0; tx < map.width; tx++) {
+      if (predicate(ty * map.width + tx)) {
+        return { x: (tx + 0.5) * map.tileSize, y: (ty + 0.5) * map.tileSize };
+      }
+    }
+  }
+  return null;
+}
+
   it('通常AI車両は歩道タイルを回避し、非列車車両はトンネルブロッカーで遮断される', () => {
     const map = generateCityMap('yamanote_full');
-    // 歩道タイルを探す
-    let swX = 0;
-    let swY = 0;
-    for (let ty = 0; ty < map.height; ty++) {
-      for (let tx = 0; tx < map.width; tx++) {
-        if (map.tiles[ty * map.width + tx] === TileType.SIDEWALK) {
-          swX = (tx + 0.5) * map.tileSize;
-          swY = (ty + 0.5) * map.tileSize;
-          break;
-        }
-      }
-      if (swX > 0) break;
-    }
-    expect(shouldAvoidSidewalk(map, swX, swY, false)).toBe(true);
+    const swPos = findTileWorldCenter(map, (idx) => map.tiles[idx] === TileType.SIDEWALK);
+    expect(swPos).not.toBeNull();
+    expect(shouldAvoidSidewalk(map, swPos!.x, swPos!.y, false)).toBe(true);
     // パニック/攻撃的運転時は歩道回避を解除できる
-    expect(shouldAvoidSidewalk(map, swX, swY, true)).toBe(false);
+    expect(shouldAvoidSidewalk(map, swPos!.x, swPos!.y, true)).toBe(false);
 
-    // トンネルブロッカータイルを探す
-    let tbX = 0;
-    let tbY = 0;
-    for (let ty = 0; ty < map.height; ty++) {
-      for (let tx = 0; tx < map.width; tx++) {
-        if (map.tunnelBlockers[ty * map.width + tx] > 0) {
-          tbX = (tx + 0.5) * map.tileSize;
-          tbY = (ty + 0.5) * map.tileSize;
-          break;
-        }
-      }
-      if (tbX > 0) break;
-    }
-    expect(isTunnelBlockedForVehicle(map, tbX, tbY, 'sedan')).toBe(true);
-    expect(isTunnelBlockedForVehicle(map, tbX, tbY, 'train')).toBe(false);
+    const tbPos = findTileWorldCenter(map, (idx) => map.tunnelBlockers[idx] > 0);
+    expect(tbPos).not.toBeNull();
+    expect(isTunnelBlockedForVehicle(map, tbPos!.x, tbPos!.y, 'sedan')).toBe(true);
+    expect(isTunnelBlockedForVehicle(map, tbPos!.x, tbPos!.y, 'train')).toBe(false);
   });
 });

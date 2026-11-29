@@ -4,6 +4,110 @@ import { VEHICLES } from '../src/game/constants';
 import { InputAction } from '../src/input/InputManager';
 import { ROAD_ARROW_RIGHT, ROAD_ARROW_LEFT, TileType } from '../src/map/MapData';
 
+type TestCityMap = WorldState['map'];
+
+/**
+ * 北側が歩道に隣接する水平道路タイルの検索
+ *
+ * 上側が SIDEWALK、右隣が ROAD である道路タイル座標を返す。
+ * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+ * @param map - 検索対象の CityMap
+ * @returns 見つかったタイル座標。存在しない場合は null
+ */
+function findRoadSouthOfSidewalk(map: TestCityMap): { tx: number; ty: number } | null {
+  for (let ty = 4; ty < map.height - 4; ty++) {
+    for (let tx = 6; tx < map.width - 6; tx++) {
+      const idx = ty * map.width + tx;
+      if (
+        map.tiles[idx] === TileType.ROAD &&
+        map.tiles[(ty - 1) * map.width + tx] === TileType.SIDEWALK &&
+        map.tiles[ty * map.width + (tx + 1)] === TileType.ROAD
+      ) {
+        return { tx, ty };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 新規スポーン車両・歩行者の可視範囲外配置検証
+ *
+ * 1ステップで新規生成された NPC 車両と歩行者が、指定された2名のプレイヤーから 28m 超離れていることを検証する。
+ * テストケース内のネストループを分離して認知的複雑度を抑えるために定義。
+ * @param world - 検証対象の WorldState
+ * @param initialVehicleIds - 初期車両 ID 集合
+ * @param beforeV - ステップ前の車両 ID 集合
+ * @param initialPedIds - 初期歩行者 ID 集合
+ * @param beforeP - ステップ前の歩行者 ID 集合
+ * @param p1 - プレイヤー1座標
+ * @param p1.x - プレイヤー1の X 座標
+ * @param p1.y - プレイヤー1の Y 座標
+ * @param p2 - プレイヤー2座標
+ * @param p2.x - プレイヤー2の X 座標
+ * @param p2.y - プレイヤー2の Y 座標
+ */
+function assertStepSpawnsOutsideView(
+  world: WorldState,
+  initialVehicleIds: Set<string>,
+  beforeV: Set<string>,
+  initialPedIds: Set<string>,
+  beforeP: Set<string>,
+  p1: { x: number; y: number },
+  p2: { x: number; y: number }
+): void {
+  for (const v of world.vehicles.values()) {
+    if (!beforeV.has(v.id) && !initialVehicleIds.has(v.id) && v.isNpc) {
+      expect(Math.hypot(v.x - p1.x, v.y - p1.y)).toBeGreaterThan(28);
+      expect(Math.hypot(v.x - p2.x, v.y - p2.y)).toBeGreaterThan(28);
+    }
+  }
+  for (const ped of world.npcManager.pedestrians) {
+    if (!beforeP.has(ped.id) && !initialPedIds.has(ped.id)) {
+      expect(Math.hypot(ped.x - p1.x, ped.y - p1.y)).toBeGreaterThan(28);
+      expect(Math.hypot(ped.x - p2.x, ped.y - p2.y)).toBeGreaterThan(28);
+    }
+  }
+}
+
+/**
+ * 停止線なし・東向き連続道路のワールド座標検索
+ *
+ * 信号停止線がなく東向き矢印を持つ連続3タイルの開始中心座標を返す。
+ * 複数テストで重複していた探索ループを共通化し認知的複雑度を抑えるために定義。
+ * @param map - 検索対象の CityMap
+ * @returns 開始タイルのワールド中心座標（見つからない場合はフォールバック座標）
+ */
+function findClearEastRoadPos(map: TestCityMap): { x: number; y: number } {
+  for (let ty = 4; ty < map.height - 4; ty++) {
+    for (let tx = 4; tx < map.width - 8; tx++) {
+      const i0 = ty * map.width + tx;
+      const i1 = ty * map.width + tx + 1;
+      const i2 = ty * map.width + tx + 2;
+      if (
+        map.tiles[i0] === TileType.ROAD &&
+        map.tiles[i1] === TileType.ROAD &&
+        map.tiles[i2] === TileType.ROAD &&
+        map.stopLines[i0] === 0 &&
+        map.stopLines[i1] === 0 &&
+        map.stopLines[i2] === 0 &&
+        (map.roadArrows[i0] & 2) !== 0
+      ) {
+        return { x: (tx + 0.5) * map.tileSize, y: (ty + 0.5) * map.tileSize };
+      }
+    }
+  }
+  return { x: 30, y: 20 };
+}
+
+/**
+ * テスト用ワールド生成
+ *
+ * shibuya マップのテスト用 WorldState を生成する。
+ * 通常 NPC 車両の交通挙動・車線変更検証で共通の初期環境を用意するために定義。
+ * @param copsEnabled - 警察システムを有効にするかどうか（省略時は false）
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld(copsEnabled = false) {
   return new WorldState({
     mode: 'points',
@@ -197,23 +301,10 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     const map = world.map;
 
     // 水平道路タイル（y方向中央付近）を探し、その1タイル上（歩道）に車両が逸れた想定とバック直後を検証
-    let roadTx = -1;
-    let roadTy = -1;
-    for (let ty = 4; ty < map.height - 4 && roadTx < 0; ty++) {
-      for (let tx = 6; tx < map.width - 6; tx++) {
-        const idx = ty * map.width + tx;
-        if (
-          map.tiles[idx] === TileType.ROAD &&
-          map.tiles[(ty - 1) * map.width + tx] === TileType.SIDEWALK &&
-          map.tiles[ty * map.width + (tx + 1)] === TileType.ROAD
-        ) {
-          roadTx = tx;
-          roadTy = ty;
-          break;
-        }
-      }
-    }
-    expect(roadTx).toBeGreaterThan(0);
+    const roadTile = findRoadSouthOfSidewalk(map);
+    expect(roadTile).not.toBeNull();
+    const roadTx = roadTile!.tx;
+    const roadTy = roadTile!.ty;
 
     const roadX = (roadTx + 0.5) * map.tileSize;
     const roadY = (roadTy + 0.5) * map.tileSize;
@@ -258,19 +349,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
       const beforeV = new Set(world.vehicles.keys());
       const beforeP = new Set(world.npcManager.pedestrians.map((p) => p.id));
       world.step(1 / 60);
-
-      for (const v of world.vehicles.values()) {
-        if (!beforeV.has(v.id) && !initialVehicleIds.has(v.id) && v.isNpc) {
-          expect(Math.hypot(v.x - p1.x, v.y - p1.y)).toBeGreaterThan(28);
-          expect(Math.hypot(v.x - p2.x, v.y - p2.y)).toBeGreaterThan(28);
-        }
-      }
-      for (const ped of world.npcManager.pedestrians) {
-        if (!beforeP.has(ped.id) && !initialPedIds.has(ped.id)) {
-          expect(Math.hypot(ped.x - p1.x, ped.y - p1.y)).toBeGreaterThan(28);
-          expect(Math.hypot(ped.x - p2.x, ped.y - p2.y)).toBeGreaterThan(28);
-        }
-      }
+      assertStepSpawnsOutsideView(world, initialVehicleIds, beforeV, initialPedIds, beforeP, p1, p2);
     }
   });
 
@@ -351,33 +430,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('車両は進行方向の目の前にプレイヤーが居る場合はブレーキをかけて止まり、居なくなったら再び進行する', () => {
     const world = makeWorld();
-    const { map } = world;
-    // 信号なし・右向き (+X) 矢印が連続する見通しの良い道路タイルを探す
-    let roadX = 30;
-    let roadY = 20;
-    for (let ty = 4; ty < map.height - 4; ty++) {
-      let found = false;
-      for (let tx = 4; tx < map.width - 8; tx++) {
-        const i0 = ty * map.width + tx;
-        const i1 = ty * map.width + tx + 1;
-        const i2 = ty * map.width + tx + 2;
-        if (
-          map.tiles[i0] === TileType.ROAD &&
-          map.tiles[i1] === TileType.ROAD &&
-          map.tiles[i2] === TileType.ROAD &&
-          map.stopLines[i0] === 0 &&
-          map.stopLines[i1] === 0 &&
-          map.stopLines[i2] === 0 &&
-          (map.roadArrows[i0] & 2) !== 0 // RIGHT
-        ) {
-          roadX = (tx + 0.5) * map.tileSize;
-          roadY = (ty + 0.5) * map.tileSize;
-          found = true;
-          break;
-        }
-      }
-      if (found) break;
-    }
+    const { x: roadX, y: roadY } = findClearEastRoadPos(world.map);
 
     const p1 = world.addPlayer('p1', 'Alice', false);
     const npc = world.npcManager.spawnNpcVehicle('sedan', roadX, roadY, 0);
@@ -408,32 +461,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('車両は進行方向の目の前に歩行者NPCが居る場合もブレーキをかけて止まり、居なくなったら再び進行する', () => {
     const world = makeWorld();
-    const { map } = world;
-    let roadX = 30;
-    let roadY = 20;
-    for (let ty = 4; ty < map.height - 4; ty++) {
-      let found = false;
-      for (let tx = 4; tx < map.width - 8; tx++) {
-        const i0 = ty * map.width + tx;
-        const i1 = ty * map.width + tx + 1;
-        const i2 = ty * map.width + tx + 2;
-        if (
-          map.tiles[i0] === TileType.ROAD &&
-          map.tiles[i1] === TileType.ROAD &&
-          map.tiles[i2] === TileType.ROAD &&
-          map.stopLines[i0] === 0 &&
-          map.stopLines[i1] === 0 &&
-          map.stopLines[i2] === 0 &&
-          (map.roadArrows[i0] & 2) !== 0
-        ) {
-          roadX = (tx + 0.5) * map.tileSize;
-          roadY = (ty + 0.5) * map.tileSize;
-          found = true;
-          break;
-        }
-      }
-      if (found) break;
-    }
+    const { x: roadX, y: roadY } = findClearEastRoadPos(world.map);
 
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = roadX + 50;
@@ -469,37 +497,54 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
 describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機と左側レーン優先・追い越し制限', () => {
   /**
-   * 連続して east 方向 (ROAD_ARROW_RIGHT) に走行可能な片側2車線（同方向2タイル幅）区間を探すヘルパー。
+   * 連続8タイルの片側2車線東向き道路判定
+   *
+   * 指定した (tx, ty) を起点に東方向8タイルが同方向2車線条件を満たすか判定する。
+   * `findTwoLaneEastRoad` 内の多重ループを分離して認知的複雑度を抑えるために定義。
+   * @param map - 判定対象の CityMap
+   * @param tx - 開始タイル X 座標
+   * @param ty - 左側車線のタイル Y 座標
+   * @returns 条件を満たす場合 true
+   */
+  function isTwoLaneEastSegment(map: TestCityMap, tx: number, ty: number): boolean {
+    for (let dx = 0; dx < 8; dx++) {
+      const iAbove = (ty - 1) * map.width + (tx + dx);
+      const iLeft = ty * map.width + (tx + dx);
+      const iRight = (ty + 1) * map.width + (tx + dx);
+      const isLeftSame =
+        map.tiles[iLeft] === TileType.ROAD &&
+        map.stopLines[iLeft] === 0 &&
+        (!map.medianTiles || map.medianTiles[iLeft] === 0) &&
+        (map.roadArrows[iLeft] & ROAD_ARROW_RIGHT) !== 0 &&
+        (map.roadArrows[iLeft] & ROAD_ARROW_LEFT) === 0;
+      const isRightSame =
+        map.tiles[iRight] === TileType.ROAD &&
+        map.stopLines[iRight] === 0 &&
+        (!map.medianTiles || map.medianTiles[iRight] === 0) &&
+        (map.roadArrows[iRight] & ROAD_ARROW_RIGHT) !== 0 &&
+        (map.roadArrows[iRight] & ROAD_ARROW_LEFT) === 0;
+      const isAboveNotRight =
+        map.tiles[iAbove] !== TileType.ROAD || (map.roadArrows[iAbove] & ROAD_ARROW_RIGHT) === 0;
+      if (!isLeftSame || !isRightSame || !isAboveNotRight) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 片側2車線東向き道路区間の検索
+   *
+   * 連続して east 方向 (ROAD_ARROW_RIGHT) に走行可能な片側2車線（同方向2タイル幅）区間を探す。
+   * テストケース内の車線追従・追い越し検証の開始位置を取得するために定義。
+   * @param world - 検索対象の WorldState インスタンス
+   * @returns 見つかった区間の開始 X 座標と左右車線タイル Y 座標。存在しない場合は null
    */
   function findTwoLaneEastRoad(world: WorldState): { x: number; leftTy: number; rightTy: number } | null {
     const map = world.map;
     for (let ty = 3; ty < map.height - 5; ty++) {
       for (let tx = 6; tx < map.width - 12; tx++) {
-        let ok = true;
-        for (let dx = 0; dx < 8; dx++) {
-          const iAbove = (ty - 1) * map.width + (tx + dx);
-          const iLeft = ty * map.width + (tx + dx);
-          const iRight = (ty + 1) * map.width + (tx + dx);
-          const isLeftSame =
-            map.tiles[iLeft] === TileType.ROAD &&
-            map.stopLines[iLeft] === 0 &&
-            (!map.medianTiles || map.medianTiles[iLeft] === 0) &&
-            (map.roadArrows[iLeft] & ROAD_ARROW_RIGHT) !== 0 &&
-            (map.roadArrows[iLeft] & ROAD_ARROW_LEFT) === 0;
-          const isRightSame =
-            map.tiles[iRight] === TileType.ROAD &&
-            map.stopLines[iRight] === 0 &&
-            (!map.medianTiles || map.medianTiles[iRight] === 0) &&
-            (map.roadArrows[iRight] & ROAD_ARROW_RIGHT) !== 0 &&
-            (map.roadArrows[iRight] & ROAD_ARROW_LEFT) === 0;
-          const isAboveNotRight =
-            map.tiles[iAbove] !== TileType.ROAD || (map.roadArrows[iAbove] & ROAD_ARROW_RIGHT) === 0;
-          if (!isLeftSame || !isRightSame || !isAboveNotRight) {
-            ok = false;
-            break;
-          }
-        }
-        if (ok) {
+        if (isTwoLaneEastSegment(map, tx, ty)) {
           return { x: (tx + 1.5) * map.tileSize, leftTy: ty, rightTy: ty + 1 };
         }
       }
@@ -508,34 +553,51 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   }
 
   /**
-   * 片側1車線 (東向き ROAD_ARROW_RIGHT が1タイル幅で、右隣が反対車線または非道路) の区間を探すヘルパー。
+   * 連続6タイルの片側1車線東向き道路判定
+   *
+   * 指定した (tx, ty) を起点に東方向6タイルが片側1車線条件を満たすか判定する。
+   * `findOneLaneEastRoad` 内の多重ループを分離して認知的複雑度を抑えるために定義。
+   * @param map - 判定対象の CityMap
+   * @param tx - 開始タイル X 座標
+   * @param ty - 車線のタイル Y 座標
+   * @returns 条件を満たす場合 true
+   */
+  function isOneLaneEastSegment(map: TestCityMap, tx: number, ty: number): boolean {
+    for (let dx = 0; dx < 6; dx++) {
+      const iAbove = (ty - 1) * map.width + (tx + dx);
+      const iCur = ty * map.width + (tx + dx);
+      const iBelow = (ty + 1) * map.width + (tx + dx);
+      const curOk =
+        map.tiles[iCur] === TileType.ROAD &&
+        map.stopLines[iCur] === 0 &&
+        (!map.medianTiles || map.medianTiles[iCur] === 0) &&
+        (map.roadArrows[iCur] & ROAD_ARROW_RIGHT) !== 0;
+      const aboveNotRight =
+        map.tiles[iAbove] !== TileType.ROAD || (map.roadArrows[iAbove] & ROAD_ARROW_RIGHT) === 0;
+      const belowNotRight =
+        map.tiles[iBelow] !== TileType.ROAD ||
+        (map.medianTiles && map.medianTiles[iBelow] > 0) ||
+        (map.roadArrows[iBelow] & ROAD_ARROW_RIGHT) === 0;
+      if (!curOk || !aboveNotRight || !belowNotRight) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 片側1車線東向き道路区間の検索
+   *
+   * 東向き ROAD_ARROW_RIGHT が1タイル幅で、右隣が反対車線または非道路の区間を探す。
+   * 追い越し禁止条件のテストで対象区間を取得するために定義。
+   * @param world - 検索対象の WorldState インスタンス
+   * @returns 見つかった区間の開始 X 座標と車線タイル Y 座標。存在しない場合は null
    */
   function findOneLaneEastRoad(world: WorldState): { x: number; ty: number } | null {
     const map = world.map;
     for (let ty = 3; ty < map.height - 4; ty++) {
       for (let tx = 6; tx < map.width - 10; tx++) {
-        let ok = true;
-        for (let dx = 0; dx < 6; dx++) {
-          const iAbove = (ty - 1) * map.width + (tx + dx);
-          const iCur = ty * map.width + (tx + dx);
-          const iBelow = (ty + 1) * map.width + (tx + dx);
-          const curOk =
-            map.tiles[iCur] === TileType.ROAD &&
-            map.stopLines[iCur] === 0 &&
-            (!map.medianTiles || map.medianTiles[iCur] === 0) &&
-            (map.roadArrows[iCur] & ROAD_ARROW_RIGHT) !== 0;
-          const aboveNotRight =
-            map.tiles[iAbove] !== TileType.ROAD || (map.roadArrows[iAbove] & ROAD_ARROW_RIGHT) === 0;
-          const belowNotRight =
-            map.tiles[iBelow] !== TileType.ROAD ||
-            (map.medianTiles && map.medianTiles[iBelow] > 0) ||
-            (map.roadArrows[iBelow] & ROAD_ARROW_RIGHT) === 0;
-          if (!curOk || !aboveNotRight || !belowNotRight) {
-            ok = false;
-            break;
-          }
-        }
-        if (ok) {
+        if (isOneLaneEastSegment(map, tx, ty)) {
           return { x: (tx + 1.5) * map.tileSize, ty };
         }
       }

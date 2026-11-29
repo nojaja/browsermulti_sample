@@ -5,6 +5,23 @@ import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
 import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
 
+const PLAYER_SKY_KEY = 'characters/player_sky';
+const PLAYER_SKY_SLICES_PATH = 'assets/characters/player_sky_slices.png';
+
+/**
+ * レンダラ内の影メッシュ一覧取得
+ *
+ * SpriteStackRenderer のシーングラフから SHADOW レイヤーに属するメッシュを抽出する。
+ * 歩行者テストと車両テストで同一の抽出ロジックを共有し、重複実装を避けるために定義。
+ * @param renderer - 対象の SpriteStackRenderer インスタンス
+ * @returns SHADOW レイヤーに属する Mesh の配列
+ */
+function getShadowMeshes(renderer: SpriteStackRenderer): THREE.Mesh[] {
+  return renderer.group.children.filter(
+    (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
+  ) as THREE.Mesh[];
+}
+
 describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
   it('createSpriteStackGeometry は指定層数分の水平クワッドを Z(Y) 方向に積層し、UV をスライス分割する', () => {
     const geo = createSpriteStackGeometry({
@@ -70,13 +87,13 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     assetsAny.meta = {
       assets: {
         'vehicles/police': { path: 'assets/vehicles/police_slices.png', category: 'vehicle', sliceW: 22, sliceH: 40, sliceCount: 15 },
-        'characters/player_sky': { path: 'assets/characters/player_sky_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+        [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
         'items/pickup_health': { path: 'assets/items/pickup_health_slices.png', category: 'item', sliceW: 12, sliceH: 10, sliceCount: 7 },
       },
     };
     assetsAny.textures.set('vehicles/police', dummyTex);
     assetsAny.textures.set('vehicles/police_damaged', dummyTex);
-    assetsAny.textures.set('characters/player_sky', dummyTex);
+    assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
     assetsAny.textures.set('items/pickup_health', dummyTex);
     assetsAny.ready = true;
 
@@ -128,8 +145,8 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
       (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
     ) as THREE.Mesh[];
 
-    expect(pedMeshes.length).toBe(1);
-    expect(pedShadows.length).toBe(1);
+    expect(pedMeshes).toHaveLength(1);
+    expect(pedShadows).toHaveLength(1);
     expect(pedMeshes[0].visible).toBe(true);
     expect(pedMeshes[0].userData.isDowned).toBe(false);
     expect(pedShadows[0].visible).toBe(true);
@@ -171,17 +188,28 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     const ped = world.npcManager.spawnPedestrian('civilian', 50, 50);
 
     renderer.sync(world, 1 / 60);
+    /**
+     * 歩行者グループ一覧取得
+     *
+     * シーングラフから歩行者レイヤーの Group を抽出する。
+     * 表示状態や倒れフラグのアサーションを簡潔に記述するために定義。
+     * @returns 歩行者レイヤーの THREE.Group 配列
+     */
     const getPedGroups = () =>
       renderer.group.children.filter(
         (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
       ) as THREE.Group[];
-    const getPedShadows = () =>
-      renderer.group.children.filter(
-        (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
-      ) as THREE.Mesh[];
+    /**
+     * 歩行者影メッシュ一覧取得
+     *
+     * レンダラから影レイヤーの Mesh を抽出する。
+     * 歩行者の生死に応じた影の表示切り替えを検証するために定義。
+     * @returns 影レイヤーの THREE.Mesh 配列
+     */
+    const getPedShadows = () => getShadowMeshes(renderer);
 
-    expect(getPedGroups().length).toBe(1);
-    expect(getPedShadows().length).toBe(1);
+    expect(getPedGroups()).toHaveLength(1);
+    expect(getPedShadows()).toHaveLength(1);
     expect(getPedGroups()[0].visible).toBe(true);
     expect(getPedGroups()[0].userData.isDowned).toBe(false);
     expect(getPedShadows()[0].visible).toBe(true);
@@ -198,17 +226,17 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
     // 10秒経過時点ではまだ死体が残っていること
     for (let i = 0; i < 600; i++) world.step(1 / 60);
-    expect(world.npcManager.pedestrians.length).toBe(1);
+    expect(world.npcManager.pedestrians).toHaveLength(1);
     renderer.sync(world, 1 / 60);
-    expect(getPedGroups().length).toBe(1);
+    expect(getPedGroups()).toHaveLength(1);
 
     // 合計20秒以上経過後に消滅
     for (let i = 0; i < 660; i++) world.step(1 / 60);
-    expect(world.npcManager.pedestrians.length).toBe(0);
+    expect(world.npcManager.pedestrians).toHaveLength(0);
 
     renderer.sync(world, 1 / 60);
-    expect(getPedGroups().length).toBe(0);
-    expect(getPedShadows().length).toBe(0);
+    expect(getPedGroups()).toHaveLength(0);
+    expect(getPedShadows()).toHaveLength(0);
   });
 
   it('倒れたプレイヤーの死体もリスポーン後を含め20秒間フィールドに残り、その後消滅する', () => {
@@ -236,18 +264,18 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     // 4秒経過（リスポーン済みだが死亡地点の死体は残っていること）
     for (let i = 0; i < 240; i++) world.step(1 / 60);
     expect(p1.alive).toBe(true);
-    expect(world.playerCorpses.length).toBe(1);
+    expect(world.playerCorpses).toHaveLength(1);
     expect(world.playerCorpses[0].x).toBeCloseTo(deathX, 1);
     expect(world.playerCorpses[0].y).toBeCloseTo(deathY, 1);
 
     // 15秒経過時点でも残っていること
     for (let i = 0; i < 660; i++) world.step(1 / 60);
-    expect(world.playerCorpses.length).toBe(1);
+    expect(world.playerCorpses).toHaveLength(1);
     renderer.sync(world, 1 / 60);
 
     // 合計20秒以上経過後に消滅すること
     for (let i = 0; i < 360; i++) world.step(1 / 60);
-    expect(world.playerCorpses.length).toBe(0);
+    expect(world.playerCorpses).toHaveLength(0);
   });
 
   it('倒れたグラフィック（SpriteStackMesh およびフォールバック）は地面と重ならず PED レイヤー以上に配置される', () => {
@@ -266,13 +294,13 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     };
     assetsAny.meta = {
       assets: {
-        'characters/player_sky': { path: 'assets/characters/player_sky_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+        [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
         'characters/player_sky_downed': { path: 'assets/characters/player_sky_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
         'characters/ped_casual': { path: 'assets/characters/ped_casual_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
         'characters/ped_casual_downed': { path: 'assets/characters/ped_casual_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
       },
     };
-    assetsAny.textures.set('characters/player_sky', dummyTex);
+    assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
     assetsAny.textures.set('characters/player_sky_downed', dummyDownedTex);
     assetsAny.textures.set('characters/ped_casual', dummyTex);
     assetsAny.textures.set('characters/ped_casual_downed', dummyDownedTex);
@@ -303,7 +331,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     const pedGroups = renderer.group.children.filter(
       (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
     ) as THREE.Group[];
-    expect(pedGroups.length).toBe(2);
+    expect(pedGroups).toHaveLength(2);
 
     for (const g of pedGroups) {
       const stackMesh = g.userData.stackMesh as THREE.Mesh;
@@ -318,7 +346,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     // リスポーン後は通常の立ちメッシュに戻る
     for (let i = 0; i < 190; i++) world.step(1 / 60);
     renderer.sync(world, 1 / 60, 'p1');
-    const playerGroup = pedGroups.find((g) => g.userData.baseKey === 'characters/player_sky')!;
+    const playerGroup = pedGroups.find((g) => g.userData.baseKey === PLAYER_SKY_KEY)!;
     expect((playerGroup.userData.stackMesh as THREE.Mesh).visible).toBe(true);
     expect((playerGroup.userData.downedStackMesh as THREE.Mesh).visible).toBe(false);
 
@@ -327,7 +355,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
       (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
     ) as THREE.Group[];
     const corpseGroup = allPedGroupsAfterRespawn.find(
-      (g) => g !== playerGroup && g.userData.baseKey === 'characters/player_sky'
+      (g) => g !== playerGroup && g.userData.baseKey === PLAYER_SKY_KEY
     );
     expect(corpseGroup).toBeDefined();
     expect(corpseGroup!.userData.usingSpriteStack).toBe(true);
@@ -353,24 +381,35 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     const npcCar = world.npcManager.spawnNpcVehicle('sedan', 50, 50, 0);
     renderer.sync(world, 1 / 60);
 
+    /**
+     * 車両グループ一覧取得
+     *
+     * シーングラフから車両レイヤーの Group を抽出する。
+     * 車両の追加・削除に伴う描画オブジェクトの同期を検証するために定義。
+     * @returns 車両レイヤーの THREE.Group 配列
+     */
     const getVehicleGroups = () =>
       renderer.group.children.filter(
         (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder
       ) as THREE.Group[];
-    const getShadows = () =>
-      renderer.group.children.filter(
-        (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
-      ) as THREE.Mesh[];
+    /**
+     * 車両影メッシュ一覧取得
+     *
+     * レンダラから影レイヤーの Mesh を抽出する。
+     * 車両の削除時に影メッシュも除去されることを検証するために定義。
+     * @returns 影レイヤーの THREE.Mesh 配列
+     */
+    const getShadows = () => getShadowMeshes(renderer);
 
-    expect(getVehicleGroups().length).toBe(1);
-    expect(getShadows().length).toBe(1);
+    expect(getVehicleGroups()).toHaveLength(1);
+    expect(getShadows()).toHaveLength(1);
 
     // デスポーン等で world.vehicles から車両を削除
     world.vehicles.delete(npcCar.id);
     renderer.sync(world, 1 / 60);
 
-    expect(getVehicleGroups().length).toBe(0);
-    expect(getShadows().length).toBe(0);
+    expect(getVehicleGroups()).toHaveLength(0);
+    expect(getShadows()).toHaveLength(0);
   });
 
   it('生存中の自プレイヤーが気絶状態 (stunTimer > 0) になると倒れグラフィック (_downed) へ切り替わり、解除後に元に戻る', () => {
@@ -387,11 +426,11 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     };
     assetsAny.meta = {
       assets: {
-        'characters/player_sky': { path: 'assets/characters/player_sky_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+        [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
         'characters/player_sky_downed': { path: 'assets/characters/player_sky_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
       },
     };
-    assetsAny.textures.set('characters/player_sky', dummyTex);
+    assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
     assetsAny.textures.set('characters/player_sky_downed', dummyDownedTex);
     assetsAny.ready = true;
 
@@ -410,9 +449,16 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     const p1 = world.addPlayer('p1', 'Alice', false);
     renderer.sync(world, 1 / 60, 'p1');
 
+    /**
+     * プレイヤーグループ取得
+     *
+     * シーングラフから自プレイヤーに対応する Group を検索して返す。
+     * 気絶状態切り替え時のメッシュ可視性検証を簡潔に記述するために定義。
+     * @returns 自プレイヤーの THREE.Group
+     */
     const getPlayerGroup = () =>
       renderer.group.children.find(
-        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder && c.userData.baseKey === 'characters/player_sky'
+        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder && c.userData.baseKey === PLAYER_SKY_KEY
       ) as THREE.Group;
 
     const g = getPlayerGroup();

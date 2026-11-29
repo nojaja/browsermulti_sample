@@ -1,6 +1,15 @@
 {
   "id": "shibuya",
   "version": "2.0",
+  "spec": {
+    "id": "shibuya",
+    "name": "渋谷スクランブル・アリーナ",
+    "description": "密集商業ビルと交差点での乱戦向き（1〜6人）",
+    "width": 96,
+    "height": 96,
+    "seed": 101,
+    "hasCircularTrain": false
+  },
   "topology": {
     "version": "2.0",
     "gridSize": {

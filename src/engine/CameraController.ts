@@ -2,8 +2,14 @@ import * as THREE from 'three';
 import { EXPLOSION_SPECS, ExplosionClass } from '../game/constants';
 
 /**
- * 仕様 1.3節: 距離減衰カメラシェイク振幅算出
- * A = A_class * max(0, 1 - d / d_max)^2
+ * 爆発カメラシェイク振幅算出
+ *
+ * 仕様 1.3節に基づき、距離の2乗減衰式 A = A_class * max(0, 1 - d / d_max)^2 でシェイク振幅を算出する。
+ * 遠方の爆発は控えめに、至近距離の爆発は強烈にカメラを揺らすため。
+ * @param explosionClass 爆発規模クラス
+ * @param distanceMeters カメラ中心からの距離（メートル）
+ * @param maxDistanceMeters 減衰限界距離（メートル）
+ * @returns 算出されたシェイク振幅
  */
 export function computeExplosionShakeAmplitude(
   explosionClass: ExplosionClass,
@@ -35,30 +41,78 @@ export class CameraController {
   private shakeDuration = 0.35;
   private shakePhase = 0;
 
+  /**
+   * カメラコントローラ初期化
+   *
+   * 透視投影カメラを生成し、北方向を画面上（-Y）とする座標系と初期モードを設定する。
+   * 2.5D 見下ろし視点の座標規約をゲーム全体で統一するため。
+   * @param aspect ビューポートのアスペクト比
+   * @param mode カメラモード（aerial または classic）
+   */
   constructor(aspect: number, mode: CameraMode = 'aerial') {
     this.mode = mode;
     this.camera = new THREE.PerspectiveCamera(48, aspect, 1, 400);
     this.camera.up.set(0, 0, -1); // 画面上が -Y（北）
   }
 
+  /**
+   * カメラモード設定
+   *
+   * 見下ろしチルト角のモード（航空写真風またはクラシック真上）を切り替える。
+   * プレイヤーの好みや状況に応じた視点切替を可能にするため。
+   * @param mode 設定するカメラモード
+   */
   setMode(mode: CameraMode): void {
     this.mode = mode;
   }
 
+  /**
+   * カメラモード取得
+   *
+   * 現在適用されているカメラモードを返す。
+   * UI 表示や設定同期で現在の視点状態を参照するため。
+   * @returns 現在のカメラモード
+   */
   getMode(): CameraMode {
     return this.mode;
   }
 
+  /**
+   * ビューポートリサイズ反映
+   *
+   * 画面サイズ変更に合わせてカメラのアスペクト比と投影行列を更新する。
+   * ウィンドウリサイズ時の画面歪みを防ぐため。
+   * @param width ビューポート幅（ピクセル）
+   * @param height ビューポート高さ（ピクセル）
+   */
   resize(width: number, height: number): void {
     this.camera.aspect = Math.max(0.5, width / Math.max(1, height));
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * カメラ位置即時スナップ
+   *
+   * 補間を行わず、指定ワールド座標へカメラ追従位置を即座に移動する。
+   * リスポーンやマップ切替直後にカメラが遠方からパンするのを防ぐため。
+   * @param x 目標ワールド X 座標
+   * @param y 目標ワールド Y 座標
+   */
   snapTo(x: number, y: number): void {
     this.currentX = x;
     this.currentY = y;
   }
 
+  /**
+   * 爆発シェイク発動
+   *
+   * 爆発座標とクラスに応じた距離減衰振幅を計算し、現在より強い揺れであればシェイクを上書き開始する。
+   * 連続爆発時に弱い揺れで強い揺れが打ち消されないようにするため。
+   * @param expX 爆発発生 X 座標
+   * @param expY 爆発発生 Y 座標
+   * @param explosionClass 爆発規模クラス
+   * @param maxDistanceMeters シェイク到達最大距離（メートル）
+   */
   triggerExplosionShake(
     expX: number,
     expY: number,
@@ -76,6 +130,21 @@ export class CameraController {
     }
   }
 
+  /**
+   * カメラフレーム更新
+   *
+   * 目標座標・速度先読み・死亡時ズーム・爆発シェイクを滑らかに補間し Three.js カメラへ反映する。
+   * 車両高速移動時の視界確保と滑らかなカメラワークを実現するため。
+   * @param targetX 追従対象 X 座標
+   * @param targetY 追従対象 Y 座標
+   * @param vx 追従対象 X 速度
+   * @param vy 追従対象 Y 速度
+   * @param inVehicle 車両搭乗中フラグ
+   * @param dt 経過時間（秒）
+   * @param panX 手動パン X オフセット
+   * @param panY 手動パン Y オフセット
+   * @param isDead プレイヤー死亡状態フラグ
+   */
   update(
     targetX: number,
     targetY: number,
@@ -87,30 +156,23 @@ export class CameraController {
     panY = 0,
     isDead = false
   ): void {
-    const speed = Math.hypot(vx, vy);
-    const lookAheadFactor = isDead ? 0 : inVehicle ? 0.45 : 0.15;
-    const desiredX = targetX + vx * lookAheadFactor + (isDead ? 0 : panX);
-    const desiredY = targetY + vy * lookAheadFactor + (isDead ? 0 : panY);
-
-    const minH = isDead ? 14 : inVehicle ? 36 : 26;
-    const maxH = 64;
-    const desiredHeight = isDead ? 14 : Math.min(maxH, minH + speed * 0.9);
+    const { desiredX, desiredY, desiredHeight } = this.computeDesiredTarget(
+      targetX,
+      targetY,
+      vx,
+      vy,
+      inVehicle,
+      panX,
+      panY,
+      isDead
+    );
 
     const smooth = 1 - Math.exp(-8 * dt);
     this.currentX += (desiredX - this.currentX) * smooth;
     this.currentY += (desiredY - this.currentY) * smooth;
     this.currentHeight += (desiredHeight - this.currentHeight) * (1 - Math.exp(-4 * dt));
 
-    let shakeOffsetX = 0;
-    let shakeOffsetY = 0;
-    if (this.shakeTimer > 0) {
-      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
-      this.shakePhase += dt * 55;
-      const decay = this.shakeTimer / Math.max(0.001, this.shakeDuration);
-      const curAmp = this.shakeAmplitude * decay;
-      shakeOffsetX = Math.sin(this.shakePhase * 1.7) * curAmp;
-      shakeOffsetY = Math.cos(this.shakePhase * 2.3) * curAmp;
-    }
+    const { shakeOffsetX, shakeOffsetY } = this.advanceShake(dt);
 
     // カメラモードに応じた角度とオフセットを算出
     let camY: number;
@@ -131,5 +193,62 @@ export class CameraController {
       this.currentY + camZOffset + shakeOffsetY
     );
     this.camera.lookAt(this.currentX + shakeOffsetX * 0.5, 0, this.currentY + shakeOffsetY * 0.5);
+  }
+
+  /**
+   * 目標カメラ位置・高度算出
+   * @param targetX 注視対象X座標
+   * @param targetY 注視対象Y座標
+   * @param vx 対象X速度
+   * @param vy 対象Y速度
+   * @param inVehicle 車両搭乗中フラグ
+   * @param panX 手動パンXオフセット
+   * @param panY 手動パンYオフセット
+   * @param isDead 死亡状態フラグ
+   * @returns 目標X・Y座標および高度
+   * @description 死亡状態・搭乗状態・速度に応じた先読みオフセットとズーム高度を算出する。
+   */
+  private computeDesiredTarget(
+    targetX: number,
+    targetY: number,
+    vx: number,
+    vy: number,
+    inVehicle: boolean,
+    panX: number,
+    panY: number,
+    isDead: boolean
+  ): { desiredX: number; desiredY: number; desiredHeight: number } {
+    if (isDead) {
+      return { desiredX: targetX, desiredY: targetY, desiredHeight: 14 };
+    }
+    const speed = Math.hypot(vx, vy);
+    const lookAheadFactor = inVehicle ? 0.45 : 0.15;
+    const minH = inVehicle ? 36 : 26;
+    const maxH = 64;
+    return {
+      desiredX: targetX + vx * lookAheadFactor + panX,
+      desiredY: targetY + vy * lookAheadFactor + panY,
+      desiredHeight: Math.min(maxH, minH + speed * 0.9),
+    };
+  }
+
+  /**
+   * カメラシェイクオフセット更新
+   * @param dt 経過時間（秒）
+   * @returns X・Y方向のシェイクオフセット
+   * @description 減衰タイマーに基づきカメラ振動の現在オフセットを算出する。
+   */
+  private advanceShake(dt: number): { shakeOffsetX: number; shakeOffsetY: number } {
+    if (this.shakeTimer <= 0) {
+      return { shakeOffsetX: 0, shakeOffsetY: 0 };
+    }
+    this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    this.shakePhase += dt * 55;
+    const decay = this.shakeTimer / Math.max(0.001, this.shakeDuration);
+    const curAmp = this.shakeAmplitude * decay;
+    return {
+      shakeOffsetX: Math.sin(this.shakePhase * 1.7) * curAmp,
+      shakeOffsetY: Math.cos(this.shakePhase * 2.3) * curAmp,
+    };
   }
 }

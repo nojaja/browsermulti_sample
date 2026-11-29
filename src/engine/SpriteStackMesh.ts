@@ -11,14 +11,13 @@ export interface SpriteStackGeometryOptions {
 }
 
 /**
- * 水平スライスシート用の 3D ワールド空間 Z 積層 BufferGeometry を生成する。
+ * スプライトスタックジオメトリ生成
  *
- * - topdown_25d_engine_spec.md 2.4節準拠:
- *   各スライスを 3D ワールド空間の水平クワッド (squash = 1.0) として高さ yBase + i * Δz に配置。
- *   透視投影カメラの放射状パースと数学的に完全一致させる。
- * - 座標規約:
- *   PlaneGeometry を rotateX(-PI/2) -> rotateY(+PI/2) することで、
- *   画像下端(前方)がローカル +X 軸、画像右端(左側面)が -Z 軸に一致する。
+ * 水平スライスシート用の 3D ワールド空間 Z 積層 BufferGeometry を生成する。
+ * 透視投影カメラの放射状パースと数学的に一致する 2.5D 立体表現を実現するため
+ * （各スライスを yBase + i * Δz に配置し、画像下端が +X 軸、右端が -Z 軸に一致する）。
+ * @param opts ジオメトリ生成オプション
+ * @returns 生成された 3D 積層 BufferGeometry
  */
 export function createSpriteStackGeometry(opts: SpriteStackGeometryOptions): THREE.BufferGeometry {
   const { sliceCount, widthMeters, lengthMeters, heightMeters, yBase = 0 } = opts;
@@ -92,7 +91,12 @@ export function createSpriteStackGeometry(opts: SpriteStackGeometryOptions): THR
 }
 
 /**
- * Sprite Stacking 用の標準マテリアル (NearestFilter + alphaTest + Zバッファ有効)
+ * スプライトスタックマテリアル生成
+ *
+ * Sprite Stacking 用の標準マテリアル (NearestFilter + alphaTest + Zバッファ有効) を生成する。
+ * ピクセルアートの輪郭を鮮明に保ちつつ正確な前後深度判定を行うため。
+ * @param texture スライスシートテクスチャ
+ * @returns 設定済みの MeshLambertMaterial
  */
 export function createSpriteStackMaterial(texture: THREE.Texture): THREE.MeshLambertMaterial {
   return new THREE.MeshLambertMaterial({

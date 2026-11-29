@@ -1,0 +1,84 @@
+{
+  "entries": {
+    "fist": {
+      "tool": "素手",
+      "template": "{attacker}が{tool}で{victim}を殴り倒した"
+    },
+    "pistol": {
+      "tool": "ピストル",
+      "template": "{attacker}が{tool}で{victim}を打ち抜いた"
+    },
+    "dual_pistol": {
+      "tool": "二丁拳銃",
+      "template": "{attacker}が{tool}で{victim}を蜂の巣にした"
+    },
+    "smg": {
+      "tool": "サブマシンガン",
+      "template": "{attacker}が{tool}で{victim}を撃ち倒した"
+    },
+    "silenced_smg": {
+      "tool": "サイレンサーSMG",
+      "template": "{attacker}が{tool}で{victim}を仕留めた"
+    },
+    "shotgun": {
+      "tool": "ショットガン",
+      "template": "{attacker}が{tool}で{victim}を吹き飛ばした"
+    },
+    "flamethrower": {
+      "tool": "火炎放射器",
+      "template": "{attacker}が{tool}で{victim}を焼き払った"
+    },
+    "rocket": {
+      "tool": "ロケットランチャー",
+      "template": "{attacker}が{tool}で{victim}を爆砕した"
+    },
+    "grenade": {
+      "tool": "手榴弾",
+      "template": "{attacker}が{tool}で{victim}を爆破した"
+    },
+    "molotov": {
+      "tool": "火炎瓶",
+      "template": "{attacker}が{tool}で{victim}を炎に包んだ"
+    },
+    "electro_gun": {
+      "tool": "電撃銃",
+      "template": "{attacker}が{tool}で{victim}を感電させた"
+    },
+    "machine_gun": {
+      "tool": "車載マシンガン",
+      "template": "{attacker}が{tool}で{victim}を撃ち抜いた"
+    },
+    "mine": {
+      "tool": "車載地雷",
+      "template": "{attacker}が{tool}で{victim}を吹き飛ばした"
+    },
+    "vehicle_ram": {
+      "tool": "車",
+      "template": "{attacker}が{tool}で{victim}をはね飛ばした"
+    },
+    "car_bomb": {
+      "tool": "車載爆弾",
+      "template": "{attacker}が{tool}で{victim}を爆死させた"
+    },
+    "vehicle_explosion": {
+      "tool": "車両の爆発",
+      "template": "{attacker}が{tool}で{victim}を吹き飛ばした"
+    },
+    "cop": {
+      "tool": "警察",
+      "template": "{victim}が{tool}に倒された"
+    },
+    "water": {
+      "tool": "水没",
+      "template": "{victim}が水中に落ちて溺死した"
+    },
+    "suicide": {
+      "tool": "自爆",
+      "template": "{victim}が自滅した"
+    },
+    "default_kill": {
+      "tool": "武器",
+      "template": "{attacker}が{tool}で{victim}を倒した"
+    }
+  }
+}

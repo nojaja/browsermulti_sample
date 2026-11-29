@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * BOT AI の行動検証で共通の初期ワールドを用意するために定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld() {
   return new WorldState({
     mode: 'points',
@@ -137,5 +144,69 @@ describe('BOT プレイヤー AI 行動仕様', () => {
 
     expect(bot.vehicleId).toBe(car.id);
     expect(bot.x).toBeGreaterThan(startX + 4.0);
+  });
+
+  it('車両に乗っているBOTは武器の有無にかかわらず、まず他のプレイヤーを轢き殺そうと向かう', () => {
+    const world = makeWorld();
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    const target = world.addPlayer('p1', 'Target', false);
+    target.x = bot.x + 12;
+    target.y = bot.y;
+
+    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    car.isNpc = false;
+    car.driverId = bot.id;
+    bot.vehicleId = car.id;
+
+    // 1秒間は降車せず、ターゲット方向(+X)へ車で突っ込んで轢き殺そうとすること
+    for (let i = 0; i < 60; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    expect(bot.vehicleId).toBe(car.id);
+    expect(car.vx).toBeGreaterThan(2.0);
+  });
+
+  it('車両に乗っている武器所有BOTは、轢き殺しを試みた後に降りて武器攻撃か轢き殺し継続をランダム選定する', () => {
+    let sawExitAttack = false;
+    let sawContinueRam = false;
+
+    for (let trial = 0; trial < 30; trial++) {
+      const world = makeWorld();
+      const bot = world.addPlayer('bot1', 'Bot-1', true);
+      bot.weapons.push({ id: 'smg', ammo: 50 });
+      bot.activeWeaponIndex = 1;
+
+      const target = world.addPlayer('p1', 'Target', false);
+      target.invulnTimer = 0;
+      target.x = bot.x + 12;
+      target.y = bot.y;
+
+      const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+      car.isNpc = false;
+      car.driverId = bot.id;
+      bot.vehicleId = car.id;
+      bot.botTargetId = target.id;
+      bot.botTargetTimer = 10.0;
+      bot.botVehiclePhase = 'ram';
+      // すでに接近して轢き殺しを試みた直後のタイミングを再現
+      bot.botVehicleDecisionTimer = 0.05;
+
+      for (let i = 0; i < 10; i++) {
+        world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+        world.step(1 / 60);
+      }
+
+      if (bot.vehicleId === null) {
+        sawExitAttack = true;
+      } else if (bot.botVehiclePhase === 'ram') {
+        sawContinueRam = true;
+      }
+      if (sawExitAttack && sawContinueRam) break;
+    }
+
+    expect(sawExitAttack).toBe(true);
+    expect(sawContinueRam).toBe(true);
   });
 });
