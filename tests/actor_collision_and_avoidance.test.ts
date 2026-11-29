@@ -58,8 +58,8 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
       world.step(1 / 60);
 
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      // プレイヤー半径 0.45 * 2 = 0.90m 未満にめり込まないこと
-      expect(dist).toBeGreaterThanOrEqual(0.88);
+      // 共通キャラクター半径 0.4 * 2 = 0.80m 未満にめり込まないこと
+      expect(dist).toBeGreaterThanOrEqual(0.78);
     }
 
     // p2 が右方向へ押し出されていること
@@ -83,8 +83,8 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
       world.step(1 / 60);
 
       const dist = Math.hypot(ped.x - p1.x, ped.y - p1.y);
-      // プレイヤー(0.45) + NPC(0.40) = 0.85m 未満に重ならないこと
-      expect(dist).toBeGreaterThanOrEqual(0.83);
+      // 共通キャラクター半径 0.4 + 0.4 = 0.80m 未満に重ならないこと
+      expect(dist).toBeGreaterThanOrEqual(0.78);
     }
 
     // 押されたNPCが右方向へ押し出されていること
