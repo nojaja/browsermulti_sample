@@ -27,11 +27,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # .gitignore 対象の外部音声アセット (assets/sfx/*, assets/bgm/* 等) は
+      # 事前に gh-pages ブランチの assets/ 配下へ配置しておくことで自動復元・維持される。
+      # 効果音を追加しても本ワークフローの修正は不要。
       - name: Checkout existing assets from gh-pages (if available)
         uses: actions/checkout@v4
         continue-on-error: true
         with:
           ref: gh-pages
+          fetch-depth: 1
           path: _gh_pages
           sparse-checkout: |
             assets
@@ -43,6 +47,10 @@ jobs:
             mkdir -p public/assets
             rsync -a --exclude='index-*.js' --exclude='index-*.css' _gh_pages/assets/ public/assets/
             echo "Restored assets from gh-pages branch."
+            if [ -d "public/assets/sfx" ]; then
+              echo "Restored SFX files:"
+              ls -1 public/assets/sfx
+            fi
           else
             echo "No pre-placed assets found on gh-pages branch (continuing without them)."
           fi

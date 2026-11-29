@@ -438,71 +438,64 @@ export async function generateAllAudioAssets(outAssetsDir) {
   emitSe('assets/sfx/radio_static.wav', synthRadioStatic(0.22), 'Self-made (Radio Tuning Noise)', 'Car radio tuning static');
   emitSe('assets/sfx/police_radio_squelch.wav', synthPoliceRadioSquelch(0.42), 'Self-made (Police Radio SFX)', 'Police dispatch squelch and tone');
 
-  // --- 外部SE: プレイヤー撃破時の笑い声 (Pixabay chieuk - Laugh Like Crazy, 4分割済みWAVから-12 LUFS正規化) ---
-  const laughClips = [1, 2, 3, 4];
+  // --- 外部SE (assets_src/audio/ から生成・コピー、または gh-pages 等から復元済みの public/assets/sfx/ を利用) ---
   const srcAudioDir = path.join(outAssetsDir, '..', '..', 'assets_src', 'audio');
-  for (const idx of laughClips) {
-    const relPath = `assets/sfx/player_death_laugh_${idx}.wav`;
-    const fullPath = path.join(outAssetsDir, '..', relPath);
-    const srcWav = path.join(srcAudioDir, `player_death_laugh_${idx}.wav`);
-    if (fs.existsSync(srcWav)) {
-      const { samples } = readWav(srcWav);
-      const normalized = normalizeToLufs(samples, SE_TARGET_LUFS, SAMPLE_RATE);
-      writeWav(fullPath, normalized, SAMPLE_RATE, 1);
+  const EXTERNAL_SE_ASSETS = [
+    ...[1, 2, 3, 4].map((idx) => ({
+      relPath: `assets/sfx/player_death_laugh_${idx}.wav`,
+      srcFile: `player_death_laugh_${idx}.wav`,
+      mode: 'normalize_wav',
+      sourceName: 'Pixabay (Laugh Like Crazy)',
+      sourceUrl: 'https://pixabay.com/ja/sound-effects/%E4%BA%BA-laugh-like-crazy-257881/',
+      author: 'chieuk',
+      licenseType: 'Pixabay Content License',
+      attributionRequired: 'false',
+      modificationAllowed: 'true',
+      notes: `Player kill/death laugh SFX variation ${idx}/4 (Split & Normalized -12 LUFS, 22050Hz Mono WAV)`,
+    })),
+    {
+      relPath: 'assets/sfx/vehicle_run_over.mp3',
+      srcFile: 'universfield-wet-splat-impact-567197.mp3',
+      mode: 'copy',
+      sourceName: 'Pixabay (Wet Splat Impact)',
+      sourceUrl: 'https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-wet-splat-impact-567197/',
+      author: 'Universfield',
+      licenseType: 'Pixabay Content License',
+      attributionRequired: 'false',
+      modificationAllowed: 'true',
+      notes: 'NPC/player vehicle run-over impact SFX (MP3)',
+    },
+  ];
+
+  for (const item of EXTERNAL_SE_ASSETS) {
+    const fullPath = path.join(outAssetsDir, '..', item.relPath);
+    const srcPath = path.join(srcAudioDir, item.srcFile);
+    if (fs.existsSync(srcPath)) {
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      if (item.mode === 'normalize_wav') {
+        const { samples } = readWav(srcPath);
+        const normalized = normalizeToLufs(samples, SE_TARGET_LUFS, SAMPLE_RATE);
+        writeWav(fullPath, normalized, SAMPLE_RATE, 1);
+      } else {
+        fs.copyFileSync(srcPath, fullPath);
+      }
     } else if (fs.existsSync(fullPath)) {
-      console.log(`Using existing ${relPath} (source wav not present)`);
+      console.log(`Using existing ${item.relPath} (source file not present)`);
     } else {
-      console.warn(`Skipping missing external audio asset: ${relPath}`);
+      console.warn(`Skipping missing external audio asset: ${item.relPath}`);
       continue;
     }
     manifestRows.push({
-      asset_path: relPath,
+      asset_path: item.relPath,
       category: 'se',
-      source_name: 'Pixabay (Laugh Like Crazy)',
-      source_url: 'https://pixabay.com/ja/sound-effects/%E4%BA%BA-laugh-like-crazy-257881/',
-      author: 'chieuk',
-      license_type: 'Pixabay Content License',
-      attribution_required: 'false',
-      modification_allowed: 'true',
-      notes: `Player kill/death laugh SFX variation ${idx}/4 (Split & Normalized -12 LUFS, 22050Hz Mono WAV)`,
+      source_name: item.sourceName,
+      source_url: item.sourceUrl,
+      author: item.author,
+      license_type: item.licenseType,
+      attribution_required: item.attributionRequired,
+      modification_allowed: item.modificationAllowed,
+      notes: item.notes,
     });
-  }
-
-  // --- 外部SE: 車両による轢き衝突音 (Pixabay Universfield - Wet Splat Impact) ---
-  {
-    const relPath = 'assets/sfx/vehicle_run_over.mp3';
-    const fullPath = path.join(outAssetsDir, '..', relPath);
-    const srcMp3 = path.join(srcAudioDir, 'universfield-wet-splat-impact-567197.mp3');
-    if (fs.existsSync(srcMp3)) {
-      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-      fs.copyFileSync(srcMp3, fullPath);
-      manifestRows.push({
-        asset_path: relPath,
-        category: 'se',
-        source_name: 'Pixabay (Wet Splat Impact)',
-        source_url: 'https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-wet-splat-impact-567197/',
-        author: 'Universfield',
-        license_type: 'Pixabay Content License',
-        attribution_required: 'false',
-        modification_allowed: 'true',
-        notes: 'NPC/player vehicle run-over impact SFX (MP3)',
-      });
-    } else if (fs.existsSync(fullPath)) {
-      console.log(`Using existing ${relPath} (source mp3 not present)`);
-      manifestRows.push({
-        asset_path: relPath,
-        category: 'se',
-        source_name: 'Pixabay (Wet Splat Impact)',
-        source_url: 'https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-wet-splat-impact-567197/',
-        author: 'Universfield',
-        license_type: 'Pixabay Content License',
-        attribution_required: 'false',
-        modification_allowed: 'true',
-        notes: 'NPC/player vehicle run-over impact SFX (MP3)',
-      });
-    } else {
-      console.warn(`Skipping missing external audio asset: ${relPath}`);
-    }
   }
 
   // --- BGM / カーラジオ (MusMus OGG ダウンロード) ---
