@@ -5,6 +5,7 @@ import {
   ScoreHudManager,
   computeHeartCount,
   resolveActiveWeaponHud,
+  resolveHotbarHud,
   resolveActiveBuffsHud,
   resolveHudRankList,
   resolveVehicleHealthHud,
@@ -78,6 +79,32 @@ describe('UI・HUD 仕様: スコアロールアップ & ステータス表示',
     });
     expect(inNormalCar.isVehicleWeapon).toBe(false);
     expect(inNormalCar.ammoText).toBe('24');
+  });
+
+  it('画面中央下インベントリ(resolveHotbarHud): 所有武器アイコン・残弾・選択状態と車載武器を解決する', () => {
+    const slots = [
+      { id: 'fist' as const, ammo: Infinity },
+      { id: 'pistol' as const, ammo: 24 },
+      { id: 'grenade' as const, ammo: 3 },
+    ];
+    const onFoot = resolveHotbarHud(slots, 1, null);
+    expect(onFoot).toHaveLength(3);
+    expect(onFoot[0].selected).toBe(false);
+    expect(onFoot[0].ammoText).toBe('∞');
+    expect(onFoot[1].selected).toBe(true);
+    expect(onFoot[1].ammoText).toBe('24');
+    expect(onFoot[1].icon.length).toBeGreaterThan(0);
+
+    // 車載武器ありの車両に乗車中は車載武器スロットが選択中として追加される
+    const inArmedCar = resolveHotbarHud(slots, 1, {
+      vehicleWeapon: 'machine_gun',
+      vehicleWeaponAmmo: 50,
+    });
+    expect(inArmedCar).toHaveLength(4);
+    expect(inArmedCar[3].isVehicleWeapon).toBe(true);
+    expect(inArmedCar[3].selected).toBe(true);
+    expect(inArmedCar[3].ammoText).toBe('50');
+    expect(inArmedCar[1].selected).toBe(false);
   });
 
   it('アクティブ・パワーアップ＆アーマー列: バフアイコンを返し、死亡時は即座にクリアする', () => {

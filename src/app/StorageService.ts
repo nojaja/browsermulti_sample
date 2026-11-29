@@ -1,8 +1,6 @@
 import { MapId } from '../game/constants';
 import { GameMode } from '../game/rules/GameRules';
 import { ControlPreset } from '../input/InputManager';
-import type { MobileControlMode } from '../input/TouchOverlay';
-export type { MobileControlMode };
 import { TimeOfDay } from '../engine/LightingShadowSystem';
 import { CameraMode } from '../engine/CameraController';
 
@@ -19,7 +17,6 @@ export interface GameSettings {
   seVolume: number;
   bgmVolume: number;
   quality: QualityPreset;
-  mobileControlMode: MobileControlMode;
   joystickSensitivity: number;
   controlPreset?: ControlPreset;
   timeOfDay?: TimeOfDay;
@@ -57,7 +54,6 @@ const DEFAULT_SETTINGS: GameSettings = {
   seVolume: 0.8,
   bgmVolume: 0.5,
   quality: 'medium',
-  mobileControlMode: 'single_stick',
   joystickSensitivity: 1.0,
   cameraMode: 'aerial',
 };

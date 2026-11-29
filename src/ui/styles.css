@@ -390,10 +390,27 @@ body,
   -webkit-touch-callout: none;
 }
 
-.touch-btn-fire {
+.touch-btn-large {
   width: 76px;
   height: 76px;
+}
+
+.touch-btn-fire {
   background: rgba(244, 63, 94, 0.65);
+}
+
+.touch-btn-jump {
+  background: rgba(16, 185, 129, 0.55);
+}
+
+.touch-btn-reverse {
+  background: rgba(51, 65, 85, 0.72);
+}
+
+.touch-btn-reverse.is-active {
+  background: rgba(245, 158, 11, 0.85);
+  border-color: #fde68a;
+  color: #0f172a;
 }
 
 .touch-btn-enter {
@@ -405,6 +422,76 @@ body,
 .touch-btn-small {
   width: 52px;
   height: 52px;
+}
+
+/* Minecraft-style Weapon Hotbar */
+.hud-hotbar {
+  position: fixed;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 2px solid rgba(148, 163, 184, 0.45);
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+  z-index: 20;
+}
+
+.hud-hotbar-slot {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  border: 2px solid rgba(148, 163, 184, 0.4);
+  background: rgba(30, 41, 59, 0.82);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 2px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hud-hotbar-slot.is-selected {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.28);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+}
+
+.hud-hotbar-slot.is-vehicle {
+  border-color: #fb923c;
+  background: rgba(251, 146, 60, 0.28);
+}
+
+.hud-hotbar-icon {
+  font-size: 1.25rem;
+  line-height: 1.1;
+}
+
+.hud-hotbar-ammo {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #22d3ee;
+  line-height: 1;
+}
+
+@media (max-width: 900px) {
+  .hud-hotbar-slot {
+    width: 42px;
+    height: 42px;
+  }
+  .hud-hotbar-icon {
+    font-size: 1.05rem;
+  }
 }
 
 .qr-box {

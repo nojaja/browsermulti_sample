@@ -13,6 +13,8 @@ export enum InputAction {
   WEAPON_1 = 1 << 10,
   WEAPON_2 = 1 << 11,
   WEAPON_3 = 1 << 12,
+  TOUCH_DIRECT_STEER = 1 << 13,
+  TOUCH_REVERSE = 1 << 14,
 }
 
 export type ControlPreset = 'type1' | 'type2' | 'wasd_direct';
@@ -119,9 +121,10 @@ export class InputManager {
   private pressedKeys = new Set<string>();
   private touchMoveX = 0;
   private touchMoveY = 0;
-  private touchPedalY = 0;
+  private touchReverse = false;
   private touchActions = 0;
   private oneShotActions = 0;
+  private queuedWeaponActions: InputAction[] = [];
   private aimAngle = 0;
   private hasExplicitAim = false;
   private seq = 0;
@@ -198,13 +201,46 @@ export class InputManager {
   }
 
   /**
-   * 処理名: タッチペダル入力設定
-   * 処理概要: 2ペダルモード時のアクセル/ブレーキ入力値を -1〜1 にクランプして保持する。
-   * 実装理由: 車両運転時の直感的なペダル操作を移動Y軸へ統合するため。
-   * @param pedalY ペダル入力値（-1=前進/アクセル、1=後退/ブレーキ）
+   * 処理名: タッチ後進モード設定
+   * 処理概要: モバイル操作の後進/前進トグル状態を保持する。
+   * 実装理由: 徒歩時の後ろ歩きや車両乗車時のバック走行をトグルボタンで切り替えるため。
+   * @param reverse 後進モードなら true
    */
-  setTouchPedal(pedalY: number): void {
-    this.touchPedalY = Math.max(-1, Math.min(1, pedalY));
+  setTouchReverse(reverse: boolean): void {
+    if (this.touchReverse === reverse) return;
+    this.touchReverse = reverse;
+    this.aimAngle = Math.atan2(Math.sin(this.aimAngle + Math.PI), Math.cos(this.aimAngle + Math.PI));
+  }
+
+  /**
+   * 処理名: ホットバー武器スロット選択要求
+   * 処理概要: インベントリの任意スロットインデックスに対応する選択アクションを送信キューへ積む。
+   * 実装理由: 画面中央下のホットバーをタッチして直接武器を切り替えられるようにするため。
+   * @param targetIndex 選択したいスロット番号（0始まり）
+   * @param currentIndex 現在のスロット番号
+   * @param totalSlots 所有スロット総数
+   */
+  requestWeaponSlot(targetIndex: number, currentIndex: number, totalSlots: number): void {
+    if (totalSlots <= 1 || targetIndex < 0 || targetIndex >= totalSlots) return;
+    if (targetIndex === 0) {
+      this.triggerOneShotAction(InputAction.WEAPON_1);
+      return;
+    }
+    if (targetIndex === 1) {
+      this.triggerOneShotAction(InputAction.WEAPON_2);
+      return;
+    }
+    if (targetIndex === 2) {
+      this.triggerOneShotAction(InputAction.WEAPON_3);
+      return;
+    }
+    const forwardSteps = (((targetIndex - currentIndex) % totalSlots) + totalSlots) % totalSlots;
+    const backwardSteps = totalSlots - forwardSteps;
+    const action = forwardSteps <= backwardSteps ? InputAction.NEXT_WEAPON : InputAction.PREV_WEAPON;
+    const count = Math.min(forwardSteps, backwardSteps);
+    for (let i = 0; i < count; i++) {
+      this.queuedWeaponActions.push(action);
+    }
   }
 
   /**
@@ -241,9 +277,10 @@ export class InputManager {
     this.pressedKeys.clear();
     this.touchMoveX = 0;
     this.touchMoveY = 0;
-    this.touchPedalY = 0;
+    this.touchReverse = false;
     this.touchActions = 0;
     this.oneShotActions = 0;
+    this.queuedWeaponActions.length = 0;
   }
 
   /**
@@ -270,15 +307,24 @@ export class InputManager {
 
     const usingTouch = Math.abs(this.touchMoveX) > 0 || Math.abs(this.touchMoveY) > 0;
     const moveX = Math.max(-1, Math.min(1, kx + this.touchMoveX + gx));
-    const moveY = Math.max(-1, Math.min(1, ky + this.touchMoveY + this.touchPedalY + gy));
+    const moveY = Math.max(-1, Math.min(1, ky + this.touchMoveY + gy));
 
     if ((!map.isTank || usingTouch) && !this.hasExplicitAim && (Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05)) {
-      this.aimAngle = Math.atan2(moveY, moveX);
+      this.aimAngle =
+        usingTouch && this.touchReverse ? Math.atan2(-moveY, -moveX) : Math.atan2(moveY, moveX);
     }
 
-    let actions = this.touchActions | this.oneShotActions | gActions | this.collectKeyActions(map);
+    const queuedWeaponAction = this.queuedWeaponActions.shift() ?? 0;
+    let actions =
+      this.touchActions | this.oneShotActions | queuedWeaponAction | gActions | this.collectKeyActions(map);
     if (map.isTank && !usingTouch) {
       actions |= InputAction.TANK_MODE;
+    }
+    if (usingTouch) {
+      actions |= InputAction.TOUCH_DIRECT_STEER;
+      if (this.touchReverse) {
+        actions |= InputAction.TOUCH_REVERSE;
+      }
     }
 
     this.oneShotActions = 0;

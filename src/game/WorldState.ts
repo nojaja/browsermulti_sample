@@ -663,6 +663,28 @@ export class WorldState implements IWorldState {
   }
 
   /**
+   * ダイレクト徒歩移動・滑らかな180度旋回適用。
+   * 目標角との差分に応じて角速度上限付きでプレイヤーの向きを回転させる。
+   * processFootMovementの認知的複雑度を10以下に抑えるため切り出している。
+   * @param p 対象プレイヤー
+   * @param input プレイヤー入力状態
+   * @param baseSpeed 移動速度
+   * @param dt 経過時間（秒）
+   */
+  private applyDirectFootMovement(
+    p: PlayerEntity,
+    input: PlayerInputState,
+    baseSpeed: number,
+    dt: number
+  ): void {
+    p.vx = input.moveX * baseSpeed;
+    p.vy = input.moveY * baseSpeed;
+    const diff = Math.atan2(Math.sin(input.aimAngle - p.angle), Math.cos(input.aimAngle - p.angle));
+    const maxTurn = Math.PI * 4.0 * dt;
+    p.angle = Math.abs(diff) <= maxTurn ? input.aimAngle : p.angle + Math.sign(diff) * maxTurn;
+  }
+
+  /**
    * 徒歩移動およびジャンプ入力処理。
    * カメラパン制御・タンク/ダイレクト移動速度設定・ジャンプ開始・水平移動適用を行う。
    * updatePlayer の徒歩物理処理を集約して複雑度を抑制するため切り出している。
@@ -681,9 +703,7 @@ export class WorldState implements IWorldState {
       if ((input.actions & InputAction.TANK_MODE) !== 0) {
         this.applyTankMovement(p, input, baseSpeed, isGrounded, dt);
       } else {
-        p.vx = input.moveX * baseSpeed;
-        p.vy = input.moveY * baseSpeed;
-        p.angle = input.aimAngle;
+        this.applyDirectFootMovement(p, input, baseSpeed, dt);
       }
     } else if (isGrounded) {
       p.vx = 0;

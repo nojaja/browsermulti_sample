@@ -375,4 +375,88 @@ function findBuildingWithWestClearance(world: WorldState): { tx: number; ty: num
     const doorAngle = renderer.getVehicleDoorAngle(car.id);
     expect(Math.abs(doorAngle)).toBeGreaterThan(0);
   });
+
+  it('モバイル左スティック操舵(TOUCH_DIRECT_STEER): 進行方向にスティックを向けると車両がその方向へ旋回して進む', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    // 車両は道路上 (18, 18) に右向き (angle = 0) で配置
+    const car = world.spawnVehicle('sedan', 18, 18, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+
+    // 1. 進行方向と同じ右方向 (moveX = 1, moveY = 0) へスティックを倒す -> 直進加速
+    world.applyInput('p1', {
+      seq: 1,
+      moveX: 1,
+      moveY: 0,
+      aimAngle: 0,
+      actions: InputAction.TOUCH_DIRECT_STEER,
+    });
+    for (let i = 0; i < 30; i++) world.step(1 / 60);
+    expect(car.vx).toBeGreaterThan(3);
+    expect(Math.abs(car.angle)).toBeLessThan(0.1);
+
+    // 2. 下方向 (moveX = 0, moveY = 1, 目標角 +PI/2) へスティックを倒す -> 下向きに旋回して進む
+    world.applyInput('p1', {
+      seq: 2,
+      moveX: 0,
+      moveY: 1,
+      aimAngle: Math.PI / 2,
+      actions: InputAction.TOUCH_DIRECT_STEER,
+    });
+    for (let i = 0; i < 60; i++) world.step(1 / 60);
+    expect(car.angle).toBeGreaterThan(0.8);
+    expect(car.vy).toBeGreaterThan(2);
+
+    // 3. 反対向き (下向き angle = +PI/2) の車両に上方向 (moveX = 0, moveY = -1) へスティックを倒す -> 旋回して上向きに進む
+    car.x = 18;
+    car.y = 18;
+    car.vx = 0;
+    car.vy = 0;
+    car.angle = Math.PI / 2;
+    world.applyInput('p1', {
+      seq: 3,
+      moveX: 0,
+      moveY: -1,
+      aimAngle: -Math.PI / 2,
+      actions: InputAction.TOUCH_DIRECT_STEER,
+    });
+    for (let i = 0; i < 120; i++) world.step(1 / 60);
+    expect(car.vy).toBeLessThan(-2);
+
+    // 4. TOUCH_DIRECT_STEER 無効時（2ペダル/キーボード）は従来の左右ステア＋前後アクセルとして動作
+    car.x = 18;
+    car.y = 18;
+    car.vx = 0;
+    car.vy = 0;
+    car.angle = 0;
+    world.applyInput('p1', {
+      seq: 4,
+      moveX: 1,
+      moveY: -1,
+      aimAngle: 0,
+      actions: 0,
+    });
+    for (let i = 0; i < 40; i++) world.step(1 / 60);
+    expect(car.angle).toBeGreaterThan(0.2);
+    expect(car.vx).toBeGreaterThan(0);
+
+    // 5. TOUCH_REVERSE 有効時はスティックを倒した方向へバックで進む
+    car.x = 18;
+    car.y = 18;
+    car.vx = 0;
+    car.vy = 0;
+    car.angle = 0; // 右向き
+    // 左方向 (moveX = -1, moveY = 0) へ後進スティック -> 車の向き(右=0)のまま左(-X)へバック
+    world.applyInput('p1', {
+      seq: 5,
+      moveX: -1,
+      moveY: 0,
+      aimAngle: 0,
+      actions: InputAction.TOUCH_DIRECT_STEER | InputAction.TOUCH_REVERSE,
+    });
+    for (let i = 0; i < 30; i++) world.step(1 / 60);
+    expect(car.vx).toBeLessThan(-2);
+    expect(Math.abs(car.angle)).toBeLessThan(0.2);
+  });
 });

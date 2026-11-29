@@ -164,4 +164,52 @@ describe('InputManager (player_controls_spec.md 準拠)', () => {
     expect(actionState.actions & InputAction.ENTER_EXIT).toBeTruthy();
     expect(actionState.actions & InputAction.SPECIAL).toBeTruthy();
   });
+
+  it('モバイル左スティック入力時は TOUCH_DIRECT_STEER が有効になり、スティックを離すと無効になる', () => {
+    // ニュートラル時は無効
+    expect(input.sampleState().actions & InputAction.TOUCH_DIRECT_STEER).toBe(0);
+
+    // 左スティックを倒すと有効
+    input.setTouchStick(0, 1);
+    const stickOnly = input.sampleState();
+    expect(stickOnly.actions & InputAction.TOUCH_DIRECT_STEER).toBeTruthy();
+    expect(stickOnly.moveX).toBeCloseTo(0, 2);
+    expect(stickOnly.moveY).toBeCloseTo(1, 2);
+
+    // スティックを離すと無効
+    input.setTouchStick(0, 0);
+    expect(input.sampleState().actions & InputAction.TOUCH_DIRECT_STEER).toBe(0);
+  });
+
+  it('後進トグル ON 時は TOUCH_REVERSE が有効になり、徒歩時の照準角が進行方向の逆向きになる', () => {
+    input.setTouchStick(1, 0); // 右方向へスティックを倒す
+    input.setTouchReverse(true);
+
+    const state = input.sampleState();
+    expect(state.actions & InputAction.TOUCH_DIRECT_STEER).toBeTruthy();
+    expect(state.actions & InputAction.TOUCH_REVERSE).toBeTruthy();
+    // 右(0 rad)へ移動しつつ、向きは左(PI rad)を向く
+    expect(Math.abs(Math.abs(state.aimAngle) - Math.PI)).toBeLessThan(0.01);
+
+    input.setTouchReverse(false);
+    const forwardState = input.sampleState();
+    expect(forwardState.actions & InputAction.TOUCH_REVERSE).toBe(0);
+    expect(Math.abs(forwardState.aimAngle)).toBeLessThan(0.01);
+
+    // 停止中（スティックニュートラル）に後進トグルを押した場合も目標角が180度反転する
+    input.setTouchStick(0, 0);
+    input.setTouchReverse(true);
+    const idleReverseState = input.sampleState();
+    expect(Math.abs(Math.abs(idleReverseState.aimAngle) - Math.PI)).toBeLessThan(0.01);
+  });
+
+  it('requestWeaponSlot でホットバーの任意スロット選択入力を送信できる', () => {
+    input.requestWeaponSlot(1, 0, 4);
+    expect(input.sampleState().actions & InputAction.WEAPON_2).toBeTruthy();
+
+    input.requestWeaponSlot(3, 0, 4);
+    // 0 -> 3 (計4スロット) は PREV_WEAPON 1回で到達
+    expect(input.sampleState().actions & InputAction.PREV_WEAPON).toBeTruthy();
+    expect(input.sampleState().actions & InputAction.PREV_WEAPON).toBe(0);
+  });
 });
