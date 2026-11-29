@@ -4,10 +4,10 @@ import {
   WEAPONS,
   VEHICLES,
   WANTED_LEVELS,
-  MAPS,
   WeaponId,
   VehicleCategory,
 } from '../src/game/constants';
+import { MAPS } from '../src/map/MapData';
 
 describe('マスターデータ仕様 (master_game_spec.md)', () => {
   it('プレイヤー基本パラメータが仕様通り定義されている', () => {

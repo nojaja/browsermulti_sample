@@ -14,6 +14,7 @@ import yamanoteFullMapJson from '../../assets/map/yamanote_full.json';
 import testLayersMapJson from '../../assets/map/test_layers.json';
 
 export * from './MapTypes';
+export * from './MapSpecs';
 export { generateDefaultTopology } from './MapTopology';
 export { compileCityMap } from './MapCompiler';
 

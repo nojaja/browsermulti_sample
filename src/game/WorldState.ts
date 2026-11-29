@@ -23,6 +23,7 @@ import {
 import type { TireCoatCode } from '../engine/SkidMarkSystem';
 import { InputAction, PlayerInputState } from '../input/InputManager';
 import { CombatantState, KillCause, MatchConfig, MatchRulesEngine } from './rules/GameRules';
+import { formatKillMessage } from './rules/KillMessageFormatter';
 import { AiControlMode, NpcDriverAI } from './npc/NpcTypes';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
 
@@ -859,7 +860,7 @@ export class WorldState {
       for (const other of this.players.values()) {
         if (other.id === p.id || !other.alive || other.vehicleId !== null) continue;
         if (Math.hypot(other.x - p.x, other.y - p.y) <= 1.2) {
-          this.damagePlayer(other.id, 50, p.id, KillCause.WEAPON);
+          this.damagePlayer(other.id, 50, p.id, KillCause.WEAPON, 'electro_gun');
           other.stunTimer = 1.5;
           p.electroCooldown = 1.0;
           break;
@@ -1052,7 +1053,7 @@ export class WorldState {
     }
 
     if (p.z <= groundZ + 0.1 && this.getTileAtWorld(p.x, p.y) === TileType.WATER) {
-      this.killPlayer(p, null, KillCause.SUICIDE_OR_COP);
+      this.killPlayer(p, null, KillCause.SUICIDE_OR_COP, 'water');
       return;
     }
 
@@ -1586,7 +1587,7 @@ export class WorldState {
       if (speed > 2.5 && (target.vehicleRamCooldown ?? 0) <= 0) {
         const dmg = computeVehiclePedestrianImpactDamage(v, contact.damageNx, contact.damageNy, target.stunTimer > 0);
         if (dmg > 0) {
-          this.damagePlayer(target.id, dmg, v.driverId, KillCause.VEHICLE_RAM);
+          this.damagePlayer(target.id, dmg, v.driverId, KillCause.VEHICLE_RAM, 'vehicle_ram');
           this.recentVehicleRunOvers.push({ x: target.x, y: target.y, speed });
           target.vehicleRamCooldown = 0.45;
           const kbX = target.x + contact.nx * 0.6;
@@ -1972,7 +1973,7 @@ export class WorldState {
         driver.isCharred = true;
         const killAttacker = culpritId ?? driverId;
         const killCause = culpritId && culpritId !== driverId ? KillCause.WEAPON : KillCause.SUICIDE_OR_COP;
-        this.damagePlayer(driver.id, 999, killAttacker, killCause);
+        this.damagePlayer(driver.id, 999, killAttacker, killCause, 'vehicle_explosion');
       }
     }
     this.npcManager.handleVehicleExploded(v);
@@ -2000,7 +2001,9 @@ export class WorldState {
       120,
       culpritId ?? driverId,
       explosionClass === 'EXPLODE_LARGE' ? KillCause.CAR_BOMB : KillCause.WEAPON,
-      v.z
+      v.z,
+      undefined,
+      explosionClass === 'EXPLODE_LARGE' ? 'car_bomb' : 'vehicle_explosion'
     );
   }
 
@@ -2216,7 +2219,7 @@ export class WorldState {
         });
         if (other.shockProgress >= 2.0) {
           other.isCharred = true;
-          this.damagePlayer(other.id, 999, shooter.id, KillCause.WEAPON);
+          this.damagePlayer(other.id, 999, shooter.id, KillCause.WEAPON, 'electro_gun');
         }
       }
     }
@@ -2353,14 +2356,14 @@ export class WorldState {
         }
       } else if (!prj.isThrowable) {
         for (const p of this.players.values()) {
-          if (!p.alive || p.id === prj.ownerId) continue;
+          if (!p.alive || p.id === prj.ownerId || p.vehicleId !== null) continue;
           if (Math.hypot(p.x - prj.x, p.y - prj.y) < 1.0) {
             if (prj.weaponId === 'flamethrower') {
               p.onFire = true;
               p.fireTimer = 5.0;
             }
             if (prj.explosionRadius === 0) {
-              this.damagePlayer(p.id, prj.damage, prj.ownerId, prj.killCause ?? KillCause.WEAPON);
+              this.damagePlayer(p.id, prj.damage, prj.ownerId, prj.killCause ?? KillCause.WEAPON, prj.weaponId);
               const spd = Math.hypot(prj.vx, prj.vy) || 1;
               this.recentBloodSparks.push({
                 x: p.x,
@@ -2456,7 +2459,8 @@ export class WorldState {
             prj.ownerId,
             KillCause.WEAPON,
             0,
-            prj.explosionRadius
+            prj.explosionRadius,
+            prj.weaponId
           );
         }
         this.projectiles.splice(i, 1);
@@ -2481,7 +2485,7 @@ export class WorldState {
       }
     }
     for (const p of this.players.values()) {
-      if (!p.alive) continue;
+      if (!p.alive || p.vehicleId !== null) continue;
       if (Math.hypot(p.x - x, p.y - y) <= radius) {
         p.onFire = true;
         p.fireTimer = 5.0;
@@ -2541,7 +2545,7 @@ export class WorldState {
 
     // プレイヤーの炎上 DoT・接触延焼
     for (const p of this.players.values()) {
-      if (!p.alive || !p.onFire) continue;
+      if (!p.alive || !p.onFire || p.vehicleId !== null) continue;
       if (p.fireTimer !== undefined) {
         p.fireTimer -= dt;
         if (p.fireTimer <= 0) {
@@ -2575,7 +2579,8 @@ export class WorldState {
     ownerId: string | null,
     cause: KillCause = KillCause.WEAPON,
     z = 0,
-    overrideRadius?: number
+    overrideRadius?: number,
+    detail?: string
   ): ExplosionEvent {
     const spec = EXPLOSION_SPECS[explosionClass];
     const radius = overrideRadius ?? spec.radiusMeters;
@@ -2594,14 +2599,14 @@ export class WorldState {
     const impulseBase = explosionClass === 'EXPLODE_LARGE' ? 16 : explosionClass === 'EXPLODE_SMALL' ? 8 : 12;
 
     for (const p of this.players.values()) {
-      if (!p.alive) continue;
+      if (!p.alive || p.vehicleId !== null) continue;
       const dx = p.x - x;
       const dy = p.y - y;
       const d = Math.hypot(dx, dy);
       if (d <= radius) {
         const falloff = 1 - d / (radius + 0.5);
         const dmg = maxDamage * falloff;
-        this.damagePlayer(p.id, dmg, ownerId, cause);
+        this.damagePlayer(p.id, dmg, ownerId, cause, detail);
         const nx = d > 0.001 ? dx / d : 1;
         const ny = d > 0.001 ? dy / d : 0;
         p.vx += nx * impulseBase * falloff;
@@ -2648,9 +2653,10 @@ export class WorldState {
     maxDamage: number,
     ownerId: string | null,
     cause: KillCause,
-    explosionClass: ExplosionClass = 'EXPLODE_NORMAL'
+    explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
+    detail?: string
   ): void {
-    this.triggerExplosionEvent(x, y, explosionClass, maxDamage, ownerId, cause, 0, radius);
+    this.triggerExplosionEvent(x, y, explosionClass, maxDamage, ownerId, cause, 0, radius, detail);
   }
 
   private updatePoliceAI(dt: number): void {
@@ -2754,7 +2760,7 @@ export class WorldState {
             consumed = true;
             break;
           } else if (h.kind === 'mine') {
-            this.triggerExplosion(h.x, h.y, 5.5, 110, h.ownerId, KillCause.WEAPON, 'EXPLODE_SMALL');
+            this.triggerExplosion(h.x, h.y, 5.5, 110, h.ownerId, KillCause.WEAPON, 'EXPLODE_SMALL', 'mine');
             consumed = true;
             break;
           }
@@ -2911,10 +2917,23 @@ export class WorldState {
     victimId: string,
     amount: number,
     attackerId: string | null,
-    cause: KillCause = KillCause.WEAPON
+    cause: KillCause = KillCause.WEAPON,
+    detail?: string
   ): void {
     const p = this.players.get(victimId);
     if (!p || !p.alive || p.invulnTimer > 0) return;
+
+    // 車両乗車中はプレイヤーが直接ダメージを受けず、車両へダメージを転送する
+    if (p.vehicleId) {
+      const v = this.vehicles.get(p.vehicleId);
+      if (v && !v.exploded) {
+        if (v.category !== 'train') {
+          v.hp -= amount;
+          if (attackerId) v.lastDamageBy = attackerId;
+        }
+        return;
+      }
+    }
 
     p.lastDamageBy = attackerId;
     let remaining = amount;
@@ -2926,7 +2945,7 @@ export class WorldState {
     p.hp = Math.max(0, p.hp - remaining);
 
     if (p.hp <= 0) {
-      this.killPlayer(p, attackerId, cause);
+      this.killPlayer(p, attackerId, cause, detail);
     }
   }
 
@@ -2939,7 +2958,12 @@ export class WorldState {
     }
   }
 
-  private killPlayer(victim: PlayerEntity, attackerId: string | null, cause: KillCause): void {
+  private killPlayer(
+    victim: PlayerEntity,
+    attackerId: string | null,
+    cause: KillCause,
+    detail?: string
+  ): void {
     victim.alive = false;
     victim.respawnTimer = PLAYER_CONFIG.respawnWaitSec;
     victim.pendingExit = false;
@@ -2960,8 +2984,36 @@ export class WorldState {
       victim.vehicleId = null;
     }
     this.clearWantedLevel(victim.id);
-    this.rules.recordKill(attackerId, victim.id, cause);
+    this.rules.recordKill(attackerId, victim.id, cause, detail);
     this.recentKills.push({ attackerId, victimId: victim.id, x: victim.x, y: victim.y });
+
+    const attacker = attackerId ? this.players.get(attackerId) : undefined;
+    let attackerName: string | null = attacker ? attacker.name : null;
+    if (!attackerName && attackerId) {
+      const npcPed = this.npcManager.pedestrians.find((ped) => ped.id === attackerId);
+      if (npcPed) {
+        if (npcPed.role === 'cop') attackerName = '警察';
+        else if (npcPed.role === 'swat_trooper') attackerName = 'SWAT';
+        else if (npcPed.role === 'agent') attackerName = '特殊エージェント';
+        else if (npcPed.role === 'soldier') attackerName = '軍隊';
+        else if (npcPed.role === 'gang_member') attackerName = 'ギャング';
+        else attackerName = '市民';
+      }
+    }
+    if (!attackerName && cause === KillCause.SUICIDE_OR_COP && attackerId !== victim.id && detail !== 'water' && detail !== 'suicide') {
+      attackerName = '警察';
+    }
+    const message = formatKillMessage({
+      attackerName,
+      victimName: victim.name,
+      cause,
+      detail,
+    });
+    this.recentHudNotices.push({
+      playerId: victim.id,
+      kind: 'kill',
+      text: message,
+    });
 
     if (attackerId && attackerId !== victim.id && cause !== KillCause.SUICIDE_OR_COP) {
       const pts = cause === KillCause.VEHICLE_RAM ? 1000 : cause === KillCause.CAR_BOMB ? 3000 : 2000;
@@ -2972,23 +3024,9 @@ export class WorldState {
             ? 'kill_bomb'
             : 'kill_weapon';
       this.recentScorePopups.push({ x: victim.x, y: victim.y, z: victim.z + 1.0, amount: pts, category });
-      const attacker = this.players.get(attackerId);
-      if (attacker) {
-        this.recentHudNotices.push({
-          playerId: attackerId,
-          kind: 'kill',
-          text: `You wasted ${victim.name}`,
-        });
-      }
       if (this.rules.config.copsEnabled) {
         this.addCrimeScore(attackerId, 50);
       }
-    } else {
-      this.recentHudNotices.push({
-        playerId: victim.id,
-        kind: 'kill',
-        text: `${victim.name} committed suicide`,
-      });
     }
   }
 

@@ -1,6 +1,15 @@
 {
   "id": "tokyo",
   "version": "2.0",
+  "spec": {
+    "id": "tokyo",
+    "name": "東京・皇居外苑エリア",
+    "description": "広い大通りとお濠を巡る高速チェイス（2〜6人）",
+    "width": 128,
+    "height": 96,
+    "seed": 303,
+    "hasCircularTrain": false
+  },
   "topology": {
     "version": "2.0",
     "gridSize": {

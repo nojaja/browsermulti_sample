@@ -448,12 +448,51 @@ body,
   letter-spacing: 0.08em;
 }
 
+.hud-spectate-banner {
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid #38bdf8;
+  color: #090d16;
+  text-shadow:
+    -1px -1px 0 #ffffff,
+    1px -1px 0 #ffffff,
+    -1px 1px 0 #ffffff,
+    1px 1px 0 #ffffff,
+    0 0 4px #ffffff;
+}
+
 .hud-center-notice {
   margin-top: 4px;
   font-size: 0.9rem;
   font-weight: 900;
   color: #ef4444;
   text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+}
+
+.hud-vehicle-hp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 4px;
+}
+
+.hud-vehicle-hp-icon {
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.hud-vehicle-hp-bar {
+  flex: 1;
+  min-width: 88px;
+  height: 8px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.hud-vehicle-hp-fill {
+  height: 100%;
+  transition: width 0.1s linear, background-color 0.2s ease;
 }
 
 .hud-wasted-overlay {

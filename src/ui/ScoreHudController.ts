@@ -194,3 +194,29 @@ export function resolveActiveBuffsHud(input: ActiveBuffInput): ActiveBuffHudItem
 export function resolveHudRankList<T>(combatants: readonly T[]): T[] {
   return [...combatants];
 }
+
+export interface VehicleHealthHud {
+  hp: number;
+  maxHp: number;
+  percent: number;
+  color: string;
+}
+
+/**
+ * 車両乗車時のライフゲージバー状態を算出する（非乗車時は null）
+ */
+export function resolveVehicleHealthHud(
+  vehicle: { hp: number; maxHp: number } | null
+): VehicleHealthHud | null {
+  if (!vehicle) return null;
+  const maxHp = Math.max(1, vehicle.maxHp);
+  const hp = Math.max(0, Math.min(maxHp, vehicle.hp));
+  const percent = (hp / maxHp) * 100;
+  let color = '#22c55e';
+  if (percent <= 20) {
+    color = '#ef4444';
+  } else if (percent <= 45) {
+    color = '#facc15';
+  }
+  return { hp, maxHp, percent, color };
+}

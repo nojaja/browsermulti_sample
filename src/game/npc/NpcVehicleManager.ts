@@ -1,5 +1,14 @@
 import { CRIME_SCORE_WEIGHTS, PLAYER_CONFIG, PLAYER_VISIBILITY_RADIUS, VEHICLES, VehicleCategory, WANTED_LEVELS, WeaponId } from '../constants';
-import { BiomeSpawnConfig, MapZone, TileType, GangZone } from '../../map/MapData';
+import {
+  BiomeSpawnConfig,
+  GangZone,
+  MapZone,
+  ROAD_ARROW_DOWN,
+  ROAD_ARROW_LEFT,
+  ROAD_ARROW_RIGHT,
+  ROAD_ARROW_UP,
+  TileType,
+} from '../../map/MapData';
 import {
   computeVehicleObbContact,
   computeVehiclePedestrianImpactDamage,
@@ -20,27 +29,31 @@ import {
   shouldStopAtSignalOrStopLine,
 } from './RoadNavigation';
 
-const MAX_TRAFFIC_NPCS = 54;
-const MAX_AMBIENT_PEDS = 72;
-const DESPAWN_DISTANCE = 140;
-const PED_DESPAWN_DISTANCE = 85;
-const POLICE_DESPAWN_DISTANCE = 140;
-const POLICE_RETURN_VEHICLE_MAX_DIST = 24;
-const EMERGENCY_OFFSCREEN_DESPAWN_DIST = 140;
-const EMERGENCY_SPAWN_DIST_NEAR_FACILITY = 30;
-const EMERGENCY_SPAWN_DIST_DEFAULT = 50;
-const AMBULANCE_SPAWN_DIST = 30;
-const AMBULANCE_STOP_DISTANCE = 5.5;
-const AMBULANCE_APPROACH_SLOW_DISTANCE = 9.5;
-const AMBULANCE_DUPLICATE_SUPPRESS_RADIUS = 100;
-const PARAMEDIC_REVIVE_INTERVAL_SEC = 5.0;
-const PARAMEDIC_REVIVE_SUCCESS_RATE = 0.6;
-const FIREFIGHTER_SCENE_STAY_SEC = 4.0;
-const SPAWN_MIN_DIST = 30;
-const SPAWN_MAX_DIST = 72;
-const PED_SPAWN_MAX_DIST = 58;
-const PED_WALK_SPEED = 2.0;
-export const PEDESTRIAN_CORPSE_DURATION_SEC = 20.0;
+import {
+  AMBULANCE_APPROACH_SLOW_DISTANCE,
+  AMBULANCE_DUPLICATE_SUPPRESS_RADIUS,
+  AMBULANCE_SPAWN_DIST,
+  AMBULANCE_STOP_DISTANCE,
+  DESPAWN_DISTANCE,
+  EMERGENCY_OFFSCREEN_DESPAWN_DIST,
+  EMERGENCY_SPAWN_DIST_DEFAULT,
+  EMERGENCY_SPAWN_DIST_NEAR_FACILITY,
+  FIREFIGHTER_SCENE_STAY_SEC,
+  MAX_AMBIENT_PEDS,
+  MAX_TRAFFIC_NPCS,
+  PARAMEDIC_REVIVE_INTERVAL_SEC,
+  PARAMEDIC_REVIVE_SUCCESS_RATE,
+  PED_DESPAWN_DISTANCE,
+  PED_SPAWN_MAX_DIST,
+  PED_WALK_SPEED,
+  PEDESTRIAN_CORPSE_DURATION_SEC,
+  POLICE_DESPAWN_DISTANCE,
+  POLICE_RETURN_VEHICLE_MAX_DIST,
+  SPAWN_MAX_DIST,
+  SPAWN_MIN_DIST,
+} from '../config/npcConfig';
+
+export { PEDESTRIAN_CORPSE_DURATION_SEC };
 
 export class NpcVehicleManager {
   readonly pedestrians: NpcPedestrian[] = [];
@@ -1239,7 +1252,7 @@ export class NpcVehicleManager {
         }
       }
 
-      // Lv.3+ でロードブロック展開（全プレイヤー可視範囲外の進行方向前方に3台横並び + 警官/エージェント配置）
+      // Lv.3+ でロードブロック展開（道路上限定・車線数に応じた台数配置 + 警官/エージェント配置）
       if (wlSpec.hasRoadblock && this.roadblockSpawnedForLevel.get(p.id) !== p.wantedLevel) {
         const rbCat: VehicleCategory =
           p.wantedLevel >= 6 ? 'tank' : p.wantedLevel === 5 ? 'agent_car' : 'police';
@@ -1247,24 +1260,12 @@ export class NpcVehicleManager {
           p.wantedLevel >= 6 ? 'military' : p.wantedLevel === 5 ? 'agent' : 'police';
         const pSpd = Math.hypot(p.vx, p.vy);
         const dirAngle = pSpd > 1.0 ? Math.atan2(p.vy, p.vx) : p.angle;
-        const rbDist = PLAYER_VISIBILITY_RADIUS + 4;
-        const centerX = Math.max(12, Math.min(this.world.map.width * this.world.map.tileSize - 12, p.x + Math.cos(dirAngle) * rbDist));
-        const centerY = Math.max(12, Math.min(this.world.map.height * this.world.map.tileSize - 12, p.y + Math.sin(dirAngle) * rbDist));
-        const perpAngle = dirAngle + Math.PI / 2;
+        const placement = this.resolveRoadblockPlacement(p, dirAngle);
 
-        const rbOffsets = [-3.2, 0, 3.2];
-        const allRbVisibleOut = rbOffsets.every((offset) => {
-          const rbX = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, centerX + Math.cos(perpAngle) * offset));
-          const rbY = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, centerY + Math.sin(perpAngle) * offset));
-          return this.isOutsideAllPlayersVisibility(rbX, rbY);
-        });
-
-        if (allRbVisibleOut) {
+        if (placement) {
           this.roadblockSpawnedForLevel.set(p.id, p.wantedLevel);
-          for (const offset of rbOffsets) {
-            const rbX = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, centerX + Math.cos(perpAngle) * offset));
-            const rbY = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, centerY + Math.sin(perpAngle) * offset));
-            const rb = this.spawnNpcVehicle(rbCat, rbX, rbY, perpAngle, rbRole);
+          for (const pos of placement.vehiclePositions) {
+            const rb = this.spawnNpcVehicle(rbCat, pos.x, pos.y, placement.rbAngle, rbRole);
             rb.isPoliceNpc = true;
             rb.isRoadblock = true;
             rb.policeTargetId = p.id;
@@ -1273,25 +1274,25 @@ export class NpcVehicleManager {
             rb.aiDriver!.stayInCar = true;
           }
 
-          // ロードブロック防衛人員（警官 / エージェント）を配置
-          if (p.wantedLevel >= 3 && p.wantedLevel <= 4) {
-            for (const offset of [-2.0, 2.0]) {
-              const px = centerX + Math.cos(perpAngle) * offset;
-              const py = centerY + Math.sin(perpAngle) * offset;
-              if (!this.isOutsideAllPlayersVisibility(px, py)) continue;
-              const ped = this.spawnPedestrian('cop', px, py, undefined, 'pistol');
+          // ロードブロック防衛人員（警官 / エージェント）を道路・歩道上のみに配置
+          if (p.wantedLevel >= 3 && p.wantedLevel <= 5) {
+            const pedRole: NpcPedRole = p.wantedLevel === 5 ? 'agent' : 'cop';
+            const pedOffsets = placement.vehiclePositions.slice(0, 2);
+            const fwdX = Math.cos(dirAngle);
+            const fwdY = Math.sin(dirAngle);
+            pedOffsets.forEach((vPos, idx) => {
+              const px = vPos.x + fwdX * 2.4;
+              const py = vPos.y + fwdY * 2.4;
+              const ptx = Math.floor(px / this.world.map.tileSize);
+              const pty = Math.floor(py / this.world.map.tileSize);
+              if (!this.isRoadblockPedTile(ptx, pty)) return;
+              if (!this.isOutsideAllPlayersVisibility(px, py)) return;
+              const weapon: WeaponId =
+                pedRole === 'agent' ? (idx === 0 ? 'shotgun' : 'silenced_smg') : 'pistol';
+              const ped = this.spawnPedestrian(pedRole, px, py, undefined, weapon);
               ped.state = 'combat';
               ped.targetId = p.id;
-            }
-          } else if (p.wantedLevel === 5) {
-            for (const offset of [-2.0, 2.0]) {
-              const px = centerX + Math.cos(perpAngle) * offset;
-              const py = centerY + Math.sin(perpAngle) * offset;
-              if (!this.isOutsideAllPlayersVisibility(px, py)) continue;
-              const ped = this.spawnPedestrian('agent', px, py, undefined, offset < 0 ? 'shotgun' : 'silenced_smg');
-              ped.state = 'combat';
-              ped.targetId = p.id;
-            }
+            });
           }
         }
       }
@@ -3213,5 +3214,125 @@ export class NpcVehicleManager {
     if (!v || !v.aiDriver) return;
     v.aiDriver.threatSearch = searchMode;
     v.aiDriver.threatReaction = reactionMode;
+  }
+
+  private isDrivableRoadTile(tx: number, ty: number): boolean {
+    const { map } = this.world;
+    if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
+    const idx = ty * map.width + tx;
+    if (map.tiles[idx] !== TileType.ROAD) return false;
+    if (map.medianTiles && map.medianTiles[idx] > 0) return false;
+    if (map.tunnelBlockers && map.tunnelBlockers[idx] > 0) return false;
+    return true;
+  }
+
+  private isRoadblockPedTile(tx: number, ty: number): boolean {
+    const { map } = this.world;
+    if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
+    const idx = ty * map.width + tx;
+    const tile = map.tiles[idx];
+    if (tile !== TileType.ROAD && tile !== TileType.SIDEWALK) return false;
+    if (map.medianTiles && map.medianTiles[idx] > 0) return false;
+    if (map.tunnelBlockers && map.tunnelBlockers[idx] > 0) return false;
+    return true;
+  }
+
+  /**
+   * プレイヤー進行方向前方の道路タイルを探索し、車線数に応じたロードブロック車両の配置座標と角度を算出する。
+   */
+  private resolveRoadblockPlacement(
+    p: PlayerEntity,
+    dirAngle: number
+  ): { rbAngle: number; vehiclePositions: Array<{ x: number; y: number }> } | null {
+    const { map } = this.world;
+    const ts = map.tileSize;
+    const rbDist = PLAYER_VISIBILITY_RADIUS + 4;
+    const targetX = Math.max(ts * 2, Math.min(map.width * ts - ts * 2, p.x + Math.cos(dirAngle) * rbDist));
+    const targetY = Math.max(ts * 2, Math.min(map.height * ts - ts * 2, p.y + Math.sin(dirAngle) * rbDist));
+    const targetTx = Math.floor(targetX / ts);
+    const targetTy = Math.floor(targetY / ts);
+
+    // 基準タイル周辺から最も近い「視界外かつ走行可能道路タイル」を探索
+    let bestTile: { tx: number; ty: number; score: number } | null = null;
+    for (let r = 0; r <= 10; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+          const tx = targetTx + dx;
+          const ty = targetTy + dy;
+          if (!this.isDrivableRoadTile(tx, ty)) continue;
+          const cx = (tx + 0.5) * ts;
+          const cy = (ty + 0.5) * ts;
+          if (!this.isOutsideAllPlayersVisibility(cx, cy)) continue;
+          const distToTarget = Math.hypot(cx - targetX, cy - targetY);
+          const forwardDot =
+            (cx - p.x) * Math.cos(dirAngle) + (cy - p.y) * Math.sin(dirAngle);
+          const penalty = forwardDot > 0 ? 0 : 20;
+          const score = distToTarget + penalty;
+          if (!bestTile || score < bestTile.score) {
+            bestTile = { tx, ty, score };
+          }
+        }
+      }
+      if (bestTile) break;
+    }
+
+    const chosenTile = bestTile as { tx: number; ty: number; score: number } | null;
+    if (!chosenTile) return null;
+
+    // 道路の進行軸（東西か南北か）を判定して横断方向を決定
+    const arrowMask = map.roadArrows[chosenTile.ty * map.width + chosenTile.tx] ?? 0;
+    const hasEW = (arrowMask & (ROAD_ARROW_LEFT | ROAD_ARROW_RIGHT)) !== 0;
+    const hasNS = (arrowMask & (ROAD_ARROW_UP | ROAD_ARROW_DOWN)) !== 0;
+    const isEastWestRoad =
+      hasEW && !hasNS
+        ? true
+        : !hasEW && hasNS
+          ? false
+          : Math.abs(Math.cos(dirAngle)) >= Math.abs(Math.sin(dirAngle));
+
+    const perpDx = isEastWestRoad ? 0 : 1;
+    const perpDy = isEastWestRoad ? 1 : 0;
+    const rbAngle = isEastWestRoad ? Math.PI / 2 : 0;
+
+    // 基準タイルから横断方向に連続する道路車線タイルを収集
+    const laneTiles: Array<{ tx: number; ty: number }> = [{ tx: chosenTile.tx, ty: chosenTile.ty }];
+    for (const sign of [-1, 1]) {
+      for (let step = 1; step <= 3; step++) {
+        const ntx = chosenTile.tx + perpDx * step * sign;
+        const nty = chosenTile.ty + perpDy * step * sign;
+        if (!this.isDrivableRoadTile(ntx, nty)) break;
+        laneTiles.push({ tx: ntx, ty: nty });
+      }
+    }
+    laneTiles.sort((a, b) => (isEastWestRoad ? a.ty - b.ty : a.tx - b.tx));
+
+    // 全車線タイルが視界外であることを確認
+    const allLanesVisibleOut = laneTiles.every((t) =>
+      this.isOutsideAllPlayersVisibility((t.tx + 0.5) * ts, (t.ty + 0.5) * ts)
+    );
+    if (!allLanesVisibleOut) return null;
+
+    // 車線数に応じたロードブロック台数と配置位置を決定
+    let vehiclePositions: Array<{ x: number; y: number }>;
+    if (laneTiles.length <= 3) {
+      vehiclePositions = laneTiles.map((t) => ({
+        x: (t.tx + 0.5) * ts,
+        y: (t.ty + 0.5) * ts,
+      }));
+    } else {
+      const first = laneTiles[0];
+      const last = laneTiles[laneTiles.length - 1];
+      const x0 = (first.tx + 0.5) * ts;
+      const y0 = (first.ty + 0.5) * ts;
+      const x1 = (last.tx + 0.5) * ts;
+      const y1 = (last.ty + 0.5) * ts;
+      vehiclePositions = [0, 0.5, 1].map((t) => ({
+        x: x0 + (x1 - x0) * t,
+        y: y0 + (y1 - y0) * t,
+      }));
+    }
+
+    return { rbAngle, vehiclePositions };
   }
 }

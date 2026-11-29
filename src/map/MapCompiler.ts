@@ -1,4 +1,5 @@
-import { MAPS, MapId, WeaponId } from '../game/constants';
+import { WeaponId } from '../game/constants';
+import { MAPS, MapId } from './MapSpecs';
 import { DEFAULT_BIOME_SPAWNS } from './MapTopology';
 import {
   BIOME_INDEX,

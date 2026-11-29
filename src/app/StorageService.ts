@@ -1,4 +1,5 @@
 import { MapId } from '../game/constants';
+import { GameMode } from '../game/rules/GameRules';
 import { ControlPreset } from '../input/InputManager';
 import { TimeOfDay } from '../engine/LightingShadowSystem';
 import { CameraMode } from '../engine/CameraController';
@@ -30,6 +31,18 @@ export interface PlayerStats {
   highScores: Partial<Record<MapId, number>>;
 }
 
+export interface HostLobbySettings {
+  mapId: MapId;
+  mode: GameMode;
+  botCount: number;
+  timeLimitSec: number;
+  copsEnabled: boolean;
+  targetValue: number;
+  maxGuests: number;
+  hostSpectator: boolean;
+  allowMidGameJoin: boolean;
+}
+
 const KEY_PREFIX = 'urban25d_v1_';
 
 const DEFAULT_PROFILE: PlayerProfile = {
@@ -52,6 +65,18 @@ const DEFAULT_STATS: PlayerStats = {
   totalMatches: 0,
   totalKills: 0,
   highScores: {},
+};
+
+const DEFAULT_HOST_LOBBY_SETTINGS: HostLobbySettings = {
+  mapId: 'shibuya',
+  mode: 'points',
+  botCount: 2,
+  timeLimitSec: 300,
+  copsEnabled: true,
+  targetValue: 50000,
+  maxGuests: 5,
+  hostSpectator: false,
+  allowMidGameJoin: false,
 };
 
 /**
@@ -94,6 +119,14 @@ export class StorageService {
 
   loadStats(): PlayerStats {
     return this.readJson('stats', DEFAULT_STATS);
+  }
+
+  loadHostLobbySettings(): HostLobbySettings {
+    return this.readJson('host_lobby', DEFAULT_HOST_LOBBY_SETTINGS);
+  }
+
+  saveHostLobbySettings(settings: HostLobbySettings): void {
+    this.writeJson('host_lobby', settings);
   }
 
   recordMatchResult(mapId: MapId, score: number, kills: number): PlayerStats {

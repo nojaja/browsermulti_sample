@@ -1,6 +1,15 @@
 {
   "id": "yamanote_full",
   "version": "2.0",
+  "spec": {
+    "id": "yamanote_full",
+    "name": "山手線 全域マップ",
+    "description": "環状列車が走るフルスケール都市（4〜6人/探索）",
+    "width": 320,
+    "height": 560,
+    "seed": 404,
+    "hasCircularTrain": true
+  },
   "topology": {
     "version": "2.0",
     "gridSize": {

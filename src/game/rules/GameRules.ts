@@ -2,6 +2,8 @@ import { MapId } from '../constants';
 
 export type GameMode = 'frag' | 'points' | 'tag';
 
+import { formatKillMessage } from './KillMessageFormatter';
+
 export enum KillCause {
   VEHICLE_RAM = 'vehicle_ram',
   WEAPON = 'weapon',
@@ -85,7 +87,7 @@ export class MatchRulesEngine {
     this.checkTargetWin(p);
   }
 
-  recordKill(killerId: string | null, victimId: string, cause: KillCause): void {
+  recordKill(killerId: string | null, victimId: string, cause: KillCause, detail?: string): void {
     if (this.finished) return;
     const victim = this.combatants.find((c) => c.id === victimId);
     if (!victim) return;
@@ -93,7 +95,20 @@ export class MatchRulesEngine {
 
     if (!killerId || killerId === victimId || cause === KillCause.SUICIDE_OR_COP) {
       victim.kills -= 1;
-      this.pushFeed(`${victim.name} committed suicide`);
+      const combatantName = killerId ? (this.combatants.find((c) => c.id === killerId)?.name ?? null) : null;
+      const attackerName =
+        combatantName ??
+        (cause === KillCause.SUICIDE_OR_COP && killerId !== victimId && detail !== 'water' && detail !== 'suicide'
+          ? '警察'
+          : null);
+      this.pushFeed(
+        formatKillMessage({
+          attackerName,
+          victimName: victim.name,
+          cause,
+          detail,
+        })
+      );
 
       if (this.config.mode === 'tag' && victim.isTagTarget && this.combatants.length >= 2) {
         victim.isTagTarget = false;
@@ -114,7 +129,14 @@ export class MatchRulesEngine {
     if (cause === KillCause.CAR_BOMB) pts = 3000;
     killer.score += pts;
 
-    this.pushFeed(`${killer.name} wasted ${victim.name}`);
+    this.pushFeed(
+      formatKillMessage({
+        attackerName: killer.name,
+        victimName: victim.name,
+        cause,
+        detail,
+      })
+    );
 
     if (this.config.mode === 'tag' && victim.isTagTarget) {
       victim.isTagTarget = false;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import QRCode from 'qrcode';
-import { MAPS, MapId, PLAYER_COLORS } from '../game/constants';
+import { MapId, PLAYER_COLORS } from '../game/constants';
+import { MAPS } from '../map/MapData';
 import { GameMode, MatchConfig } from '../game/rules/GameRules';
 import { WorldState } from '../game/WorldState';
 import { ControlPreset, InputAction, InputManager, PlayerInputState } from '../input/InputManager';
@@ -24,6 +25,7 @@ import {
   resolveActiveWeaponHud,
   resolveActiveBuffsHud,
   resolveHudRankList,
+  resolveVehicleHealthHud,
 } from '../ui/ScoreHudController';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
 import { NotificationStack } from '../ui/NotificationStack';
@@ -118,6 +120,10 @@ export class GameApp {
   private guestEventChannel: PeerMessageChannel<string> | null = null;
   private guestInterpolator = new SnapshotInterpolator(80);
   private isGuest = false;
+  private isMultiplayerHost = false;
+  private activeRoomId: string | null = null;
+  private activeInviteUrl: string | null = null;
+  private activeQrDataUrl: string | null = null;
   private isSpectator = false;
   private spectateTargetId: string | null = null;
   private matchInProgress = false;
@@ -235,6 +241,16 @@ export class GameApp {
 
   showTitleScreen(): void {
     this.stopGameLoop();
+    this.isMultiplayerHost = false;
+    this.isGuest = false;
+    this.hostSessions = [];
+    if (this.activeRoom) {
+      void this.activeRoom.leave();
+      this.activeRoom = null;
+    }
+    this.activeRoomId = null;
+    this.activeInviteUrl = null;
+    this.activeQrDataUrl = null;
     const profile = this.storage.loadProfile();
     const stats = this.storage.loadStats();
 
@@ -313,10 +329,22 @@ export class GameApp {
   }
 
   private showLobbyScreen(isMultiplayerHost: boolean): void {
+    this.isMultiplayerHost = isMultiplayerHost;
     const profile = this.storage.loadProfile();
+    const hostSaved = isMultiplayerHost ? this.storage.loadHostLobbySettings() : null;
+    const initialMapId = hostSaved ? hostSaved.mapId : profile.lastMapId;
+    const initialMode = hostSaved ? hostSaved.mode : 'points';
+    const initialBotCount = hostSaved ? hostSaved.botCount : 2;
+    const initialTimeLimit = hostSaved ? hostSaved.timeLimitSec : 300;
+    const initialCops = hostSaved ? hostSaved.copsEnabled : true;
+    const initialTargetValue = hostSaved ? hostSaved.targetValue : 50000;
+    const initialMaxGuests = hostSaved ? hostSaved.maxGuests : 5;
+    const initialHostSpectator = hostSaved ? hostSaved.hostSpectator : false;
+    const initialAllowMidJoin = hostSaved ? hostSaved.allowMidGameJoin : false;
+
     let hostName = profile.name;
     const mapOptions = MAPS.map(
-      (m) => `<option value="${m.id}" ${m.id === profile.lastMapId ? 'selected' : ''}>${m.name}</option>`
+      (m) => `<option value="${m.id}" ${m.id === initialMapId ? 'selected' : ''}>${m.name}</option>`
     ).join('');
 
     const ov = this.createOverlay(`
@@ -340,66 +368,66 @@ export class GameApp {
         <div class="field">
           <label>ゲームモード</label>
           <select id="sel-mode">
-            <option value="points">Points（スコア戦）</option>
-            <option value="frag">Frag（キル数戦）</option>
-            <option value="tag">Tag（鬼ごっこ）</option>
+            <option value="points" ${initialMode === 'points' ? 'selected' : ''}>Points（スコア戦）</option>
+            <option value="frag" ${initialMode === 'frag' ? 'selected' : ''}>Frag（キル数戦）</option>
+            <option value="tag" ${initialMode === 'tag' ? 'selected' : ''}>Tag（鬼ごっこ）</option>
           </select>
         </div>
         <div class="field">
           <label>AI Bot 数</label>
           <select id="sel-bots">
-            <option value="0">0体（完全ソロ）</option>
-            <option value="2" selected>2体</option>
-            <option value="3">3体</option>
-            <option value="5">5体（フル6人）</option>
+            <option value="0" ${initialBotCount === 0 ? 'selected' : ''}>0体（完全ソロ）</option>
+            <option value="2" ${initialBotCount === 2 ? 'selected' : ''}>2体</option>
+            <option value="3" ${initialBotCount === 3 ? 'selected' : ''}>3体</option>
+            <option value="5" ${initialBotCount === 5 ? 'selected' : ''}>5体（フル6人）</option>
           </select>
         </div>
         <div class="field">
           <label>制限時間</label>
           <select id="sel-time">
-            <option value="180">3分</option>
-            <option value="300" selected>5分</option>
-            <option value="600">10分</option>
-            <option value="0">無制限</option>
+            <option value="180" ${initialTimeLimit === 180 ? 'selected' : ''}>3分</option>
+            <option value="300" ${initialTimeLimit === 300 ? 'selected' : ''}>5分</option>
+            <option value="600" ${initialTimeLimit === 600 ? 'selected' : ''}>10分</option>
+            <option value="0" ${initialTimeLimit === 0 ? 'selected' : ''}>無制限</option>
           </select>
         </div>
         <div class="field">
           <label>警察（手配度）</label>
           <select id="sel-cops">
-            <option value="1" selected>ON</option>
-            <option value="0">OFF</option>
+            <option value="1" ${initialCops ? 'selected' : ''}>ON</option>
+            <option value="0" ${!initialCops ? 'selected' : ''}>OFF</option>
           </select>
         </div>
         <div class="field">
           <label>勝利規定値</label>
-          <input id="inp-target" type="number" value="50000" min="0" step="1000" />
+          <input id="inp-target" type="number" value="${initialTargetValue}" min="0" step="1000" />
         </div>
         ${
           isMultiplayerHost
             ? `<div class="field">
                  <label>最大ゲスト数</label>
                  <select id="sel-max-guests">
-                   <option value="1">1名</option>
-                   <option value="2">2名</option>
-                   <option value="3">3名</option>
-                   <option value="4">4名</option>
-                   <option value="5" selected>5名</option>
-                   <option value="6">6名</option>
-                   <option value="7">7名</option>
+                   <option value="1" ${initialMaxGuests === 1 ? 'selected' : ''}>1名</option>
+                   <option value="2" ${initialMaxGuests === 2 ? 'selected' : ''}>2名</option>
+                   <option value="3" ${initialMaxGuests === 3 ? 'selected' : ''}>3名</option>
+                   <option value="4" ${initialMaxGuests === 4 ? 'selected' : ''}>4名</option>
+                   <option value="5" ${initialMaxGuests === 5 ? 'selected' : ''}>5名</option>
+                   <option value="6" ${initialMaxGuests === 6 ? 'selected' : ''}>6名</option>
+                   <option value="7" ${initialMaxGuests === 7 ? 'selected' : ''}>7名</option>
                  </select>
                </div>
                <div class="field">
                  <label>ホスト参加形態</label>
                  <select id="sel-host-mode">
-                   <option value="0" selected>プレイヤーとして参加</option>
-                   <option value="1">参照モード（観戦のみ）</option>
+                   <option value="0" ${!initialHostSpectator ? 'selected' : ''}>プレイヤーとして参加</option>
+                   <option value="1" ${initialHostSpectator ? 'selected' : ''}>参照モード（観戦のみ）</option>
                  </select>
                </div>
                <div class="field">
                  <label>途中参加</label>
                  <select id="sel-mid-join">
-                   <option value="0" selected>OFF（開始後は参照モード）</option>
-                   <option value="1">ON（途中から即時参加）</option>
+                   <option value="0" ${!initialAllowMidJoin ? 'selected' : ''}>OFF（開始後は参照モード）</option>
+                   <option value="1" ${initialAllowMidJoin ? 'selected' : ''}>ON（途中から即時参加）</option>
                  </select>
                </div>`
             : ''
@@ -453,6 +481,17 @@ export class GameApp {
 
       const syncLobbySettings = () => {
         const settings = readLobbySettings();
+        this.storage.saveHostLobbySettings({
+          mapId: settings.mapId,
+          mode: settings.mode,
+          botCount: settings.botCount,
+          timeLimitSec: settings.timeLimitSec,
+          copsEnabled: settings.copsEnabled,
+          targetValue: settings.targetValue,
+          maxGuests: settings.maxGuests,
+          hostSpectator: Boolean(settings.hostSpectator),
+          allowMidGameJoin: Boolean(settings.allowMidGameJoin),
+        });
         for (const hs of this.hostSessions) {
           if (hs.session.eventChannel.readyState === 'open') {
             hs.session.eventChannel.send(JSON.stringify({ type: 'lobby_settings', settings }));
@@ -576,20 +615,9 @@ export class GameApp {
       );
 
       const out = ov.querySelector('#invite-output') as HTMLDivElement;
-      let guestSeq = 0;
+      let guestSeq = this.hostSessions.length;
 
-      const openHostRoom = async () => {
-        if (this.activeRoom) {
-          await this.activeRoom.leave();
-          this.activeRoom = null;
-        }
-        this.hostSessions = [];
-        syncParticipants();
-
-        const roomId = generateRoomId(6);
-        const url = buildInviteUrl(window.location.href, roomId);
-        const qrDataUrl = await QRCode.toDataURL(url, { width: 140, margin: 1 });
-
+      const renderInviteCard = (roomId: string, url: string, qrDataUrl: string) => {
         out.innerHTML = `
           <div class="invite-card" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
             <div class="qr-box">
@@ -626,6 +654,24 @@ export class GameApp {
         copyInviteBtn.addEventListener('click', () => {
           void this.copyWithFeedback(url, copyInviteBtn, inviteInput);
         });
+      };
+
+      const openHostRoom = async () => {
+        if (this.activeRoom) {
+          await this.activeRoom.leave();
+          this.activeRoom = null;
+        }
+        this.hostSessions = [];
+        syncParticipants();
+
+        const roomId = generateRoomId(6);
+        const url = buildInviteUrl(window.location.href, roomId);
+        const qrDataUrl = await QRCode.toDataURL(url, { width: 140, margin: 1 });
+        this.activeRoomId = roomId;
+        this.activeInviteUrl = url;
+        this.activeQrDataUrl = qrDataUrl;
+
+        renderInviteCard(roomId, url, qrDataUrl);
 
         this.activeRoom = createHostRoom(roomId, {
           onGuestJoin: (trysteroPeerId, session) => {
@@ -785,7 +831,13 @@ export class GameApp {
         });
       };
 
-      void openHostRoom();
+      if (this.activeRoom && this.activeRoomId && this.activeInviteUrl && this.activeQrDataUrl) {
+        renderInviteCard(this.activeRoomId, this.activeInviteUrl, this.activeQrDataUrl);
+        syncLobbySettings();
+        syncParticipants();
+      } else {
+        void openHostRoom();
+      }
       ov.querySelector('#btn-gen-invite')!.addEventListener('click', () => {
         void openHostRoom();
       });
@@ -814,6 +866,20 @@ export class GameApp {
       }
 
       this.storage.saveProfile({ ...profile, lastMapId: mapId });
+      if (isMultiplayerHost) {
+        const maxGuests = Number((ov.querySelector('#sel-max-guests') as HTMLSelectElement).value);
+        this.storage.saveHostLobbySettings({
+          mapId,
+          mode,
+          botCount,
+          timeLimitSec,
+          copsEnabled,
+          targetValue,
+          maxGuests,
+          hostSpectator,
+          allowMidGameJoin: this.allowMidGameJoin,
+        });
+      }
       this.startMatchAsHost(
         { mode, mapId, targetValue, timeLimitSec, copsEnabled, maxWantedLevel: 4 },
         botCount,
@@ -1753,7 +1819,7 @@ export class GameApp {
     const layout = this.noticeStack.getLayoutState();
     const spectateBanner =
       this.isSpectator && lp
-        ? `<div class="hud-vehicle-banner" style="background:rgba(15,23,42,0.88);border:1px solid #38bdf8">${formatSpectateBannerText(lp.name)}</div>`
+        ? `<div class="hud-vehicle-banner hud-spectate-banner">${formatSpectateBannerText(lp.name)}</div>`
         : '';
     const bannerHtml = layout.vehicleBanner
       ? `<div class="hud-vehicle-banner">${layout.vehicleBanner.text}</div>`
@@ -1807,11 +1873,21 @@ export class GameApp {
             .join('')}</div>`
         : '';
       const radioText = lp.vehicleId ? `📻 ${this.audio.getCurrentStation().name}` : '';
+      const vehicleHpHud = resolveVehicleHealthHud(veh);
+      const vehicleHpHtml = vehicleHpHud
+        ? `<div class="hud-vehicle-hp" title="Vehicle HP: ${Math.ceil(vehicleHpHud.hp)}/${vehicleHpHud.maxHp}">
+            <span class="hud-vehicle-hp-icon">🚗</span>
+            <div class="hud-vehicle-hp-bar">
+              <div class="hud-vehicle-hp-fill" style="width:${vehicleHpHud.percent.toFixed(1)}%;background:${vehicleHpHud.color}"></div>
+            </div>
+          </div>`
+        : '';
       const selfDisplayScore = this.scoreHud.getDisplayScore(lp.id);
 
       selfEl.innerHTML = `
         <div style="color:${lpCol};font-weight:900">${lp.kills}K | $${selfDisplayScore.toLocaleString()}</div>
         <div style="text-align:left;min-width:110px">${hearts}</div>
+        ${vehicleHpHtml}
         <div>🔫 ${activeWeapon.label} <span style="color:#22d3ee;font-weight:900">[${activeWeapon.ammoText}]</span></div>
         ${buffsHtml}
         ${radioText ? `<div style="font-size:0.72rem;color:#38bdf8">${radioText}</div>` : ''}
@@ -1877,7 +1953,7 @@ export class GameApp {
       </div>
     `);
 
-    ov.querySelector('#btn-again')!.addEventListener('click', () => this.showLobbyScreen(false));
+    ov.querySelector('#btn-again')!.addEventListener('click', () => this.showLobbyScreen(this.isMultiplayerHost));
     ov.querySelector('#btn-title')!.addEventListener('click', () => this.showTitleScreen());
   }
 

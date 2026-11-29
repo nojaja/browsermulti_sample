@@ -7,6 +7,7 @@ import {
   resolveActiveWeaponHud,
   resolveActiveBuffsHud,
   resolveHudRankList,
+  resolveVehicleHealthHud,
 } from '../src/ui/ScoreHudController';
 import { MatchTimerHud } from '../src/ui/MatchTimerHud';
 import { NotificationStack } from '../src/ui/NotificationStack';
@@ -210,5 +211,26 @@ describe('UI・HUD 仕様: 自動収納型タイマー・通知スタック・�
       'Player-6',
       'Player-7',
     ]);
+  });
+
+  it('車両乗車時は追加で車両ライフゲージバーの状態を返し、非乗車時はnullを返す', () => {
+    expect(resolveVehicleHealthHud(null)).toBeNull();
+
+    const full = resolveVehicleHealthHud({ hp: 100, maxHp: 100 });
+    expect(full).not.toBeNull();
+    expect(full!.percent).toBe(100);
+    expect(full!.color).toBe('#22c55e');
+
+    const smoking = resolveVehicleHealthHud({ hp: 40, maxHp: 100 });
+    expect(smoking!.percent).toBe(40);
+    expect(smoking!.color).toBe('#facc15');
+
+    const burning = resolveVehicleHealthHud({ hp: 15, maxHp: 100 });
+    expect(burning!.percent).toBe(15);
+    expect(burning!.color).toBe('#ef4444');
+
+    const zero = resolveVehicleHealthHud({ hp: -20, maxHp: 100 });
+    expect(zero!.percent).toBe(0);
+    expect(zero!.hp).toBe(0);
   });
 });

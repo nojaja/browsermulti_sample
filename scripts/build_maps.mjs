@@ -12,7 +12,7 @@ async function main() {
 
   // TypeScript のマップ生成パイプラインをバンドルして実行
   const entryCode = `
-    export { MAPS } from './src/game/constants';
+    export { MAPS } from './src/map/MapSpecs';
     export { generateDefaultTopology } from './src/map/MapTopology';
     export { compileCityMap } from './src/map/MapCompiler';
     export { lintCityMap } from './src/map/MapLinter';
@@ -52,6 +52,7 @@ async function main() {
       const outData = {
         id: spec.id,
         version: topology.version,
+        spec,
         topology,
         blockOverrides,
         manualPatches,

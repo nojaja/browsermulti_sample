@@ -1,4 +1,5 @@
-import { MAPS, MapId, PLAYER_CONFIG } from '../game/constants';
+import { PLAYER_CONFIG } from '../game/constants';
+import { MAPS, MapId } from './MapSpecs';
 import {
   BiomeId,
   BiomeSpawnConfig,
