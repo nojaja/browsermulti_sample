@@ -12,7 +12,7 @@ import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
 import { AudioEngine, computeSpatialAttenuationAndPan, getHornSoundProfile } from '../engine/AudioEngine';
 import { getTimeOfDayPalette, TimeOfDay } from '../engine/LightingShadowSystem';
 import { TileType } from '../map/MapData';
-import { StorageService, MobileControlMode } from './StorageService';
+import { StorageService } from './StorageService';
 import { parseAssetsManifest } from './AssetManifest';
 import {
   computeRadarIndicators,
@@ -22,7 +22,7 @@ import {
 import {
   ScoreHudManager,
   computeHeartCount,
-  resolveActiveWeaponHud,
+  resolveHotbarHud,
   resolveActiveBuffsHud,
   resolveHudRankList,
   resolveVehicleHealthHud,
@@ -298,7 +298,6 @@ export class GameApp {
     if (settings.controlPreset) {
       this.input.setPreset(settings.controlPreset);
     }
-    this.touchOverlay.setControlMode(settings.mobileControlMode);
     this.audio.setVolume(settings.masterVolume);
     this.audio.setBgmVolume(settings.bgmVolume);
     this.audio.setSeVolume(settings.seVolume);
@@ -1540,13 +1539,6 @@ export class GameApp {
           </select>
         </div>
         <div class="field">
-          <label>モバイル操作</label>
-          <select id="sel-mob">
-            <option value="single_stick" ${selectedAttr(s.mobileControlMode === 'single_stick')}>1スティック</option>
-            <option value="two_pedal" ${selectedAttr(s.mobileControlMode === 'two_pedal')}>2ペダル (車)</option>
-          </select>
-        </div>
-        <div class="field">
           <label id="lbl-master-vol">マスター音量 (${Math.round(s.masterVolume * 100)}%)</label>
           <input id="inp-vol" type="range" min="0" max="1" step="0.1" value="${s.masterVolume}" />
         </div>
@@ -1613,7 +1605,6 @@ export class GameApp {
       const controlPreset = (ov.querySelector('#sel-ctrl') as HTMLSelectElement).value as ControlPreset;
       const timeOfDay = (ov.querySelector('#sel-tod') as HTMLSelectElement).value as TimeOfDay;
       const cameraMode = (ov.querySelector('#sel-cam') as HTMLSelectElement).value as CameraMode;
-      const mobileControlMode = (ov.querySelector('#sel-mob') as HTMLSelectElement).value as MobileControlMode;
       const masterVolume = Number((ov.querySelector('#inp-vol') as HTMLInputElement).value);
       const bgmVolume = Number((ov.querySelector('#inp-bgm-vol') as HTMLInputElement).value);
       const seVolume = Number((ov.querySelector('#inp-se-vol') as HTMLInputElement).value);
@@ -1626,7 +1617,6 @@ export class GameApp {
         controlPreset,
         timeOfDay,
         cameraMode,
-        mobileControlMode,
       });
       if (this.renderer) {
         const maxDpr = QUALITY_MAX_DPR[quality] ?? 2.0;
@@ -1634,7 +1624,6 @@ export class GameApp {
       }
       this.cameraCtrl?.setMode(cameraMode);
       this.input.setPreset(controlPreset);
-      this.touchOverlay.setControlMode(mobileControlMode);
       this.audio.setVolume(masterVolume);
       this.audio.setBgmVolume(bgmVolume);
       this.audio.setSeVolume(seVolume);
@@ -2094,6 +2083,7 @@ export class GameApp {
       <div id="hud-center" class="hud-top-center"></div>
       <div id="hud-wasted"></div>
       <div id="hud-chat" class="hud-bottom-left"></div>
+      <div id="hud-hotbar" class="hud-hotbar"></div>
       <div class="hud-top-right">
         <button id="hud-pause" class="hud-pause-btn">⏸ メニュー</button>
         <div id="hud-self" class="hud-box"></div>
@@ -2102,10 +2092,24 @@ export class GameApp {
     this.container.appendChild(hud);
     this.container.appendChild(this.touchOverlay.root);
     this.hudLayer = hud;
+    this.lastHotbarSignature = '';
 
     hud.querySelector('#hud-pause')!.addEventListener('click', () => {
       this.paused = true;
       this.showPauseMenu();
+    });
+    const hotbarEl = hud.querySelector('#hud-hotbar') as HTMLDivElement;
+    hotbarEl.addEventListener('pointerdown', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest('[data-slot-index]') as HTMLElement | null;
+      if (!btn || !this.world) return;
+      e.preventDefault();
+      const idx = Number(btn.dataset.slotIndex);
+      if (!Number.isInteger(idx)) return;
+      const lp = this.world.players.get(this.localPlayerId);
+      if (!lp || lp.vehicleId) return;
+      if (idx >= 0 && idx < lp.weapons.length) {
+        this.input.requestWeaponSlot(idx, lp.activeWeaponIndex, lp.weapons.length);
+      }
     });
   }
 
@@ -2731,8 +2735,15 @@ export class GameApp {
 
     const lp = this.resolveFocusPlayer();
     this.updateHudCenter(centerEl, wastedEl, chatEl, lp);
+    const hotbarEl = this.hudLayer.querySelector('#hud-hotbar') as HTMLDivElement | null;
     if (lp) {
       this.updateHudSelf(selfEl, lp);
+      if (hotbarEl) {
+        this.updateHudHotbar(hotbarEl, lp);
+      }
+    } else if (hotbarEl) {
+      hotbarEl.innerHTML = '';
+      this.lastHotbarSignature = '';
     }
   }
 
@@ -2817,9 +2828,34 @@ export class GameApp {
     }
   }
 
+  private lastHotbarSignature = '';
+
+  /**
+   * 画面中央下インベントリ（ホットバー）HUDの更新
+   * 所有武器アイコン・残弾・選択中ハイライトを状態変化時のみDOMへ反映する。
+   * @param hotbarEl ホットバー要素
+   * @param lp フォーカス対象プレイヤー
+   */
+  private updateHudHotbar(hotbarEl: HTMLDivElement, lp: PlayerEntity): void {
+    if (!this.world) return;
+    const veh = lp.vehicleId ? (this.world.vehicles.get(lp.vehicleId) ?? null) : null;
+    const items = resolveHotbarHud(lp.weapons, lp.activeWeaponIndex, veh);
+    const sig = items.map((it) => `${it.weaponKey}:${it.ammoText}:${it.selected ? 1 : 0}`).join('|');
+    if (sig === this.lastHotbarSignature) return;
+    this.lastHotbarSignature = sig;
+    hotbarEl.innerHTML = items
+      .map(
+        (it) => `<button type="button" class="hud-hotbar-slot${it.selected ? ' is-selected' : ''}${it.isVehicleWeapon ? ' is-vehicle' : ''}" data-slot-index="${it.slotIndex}" title="${it.label}">
+          <span class="hud-hotbar-icon">${it.icon}</span>
+          <span class="hud-hotbar-ammo">${it.ammoText}</span>
+        </button>`
+      )
+      .join('');
+  }
+
   /**
    * 自機ステータスHUDの更新
-   * キル数・所持金・体力ハート・車両HPバー・装備武器・アクティブバフ・ラジオ局を描画する。
+   * キル数・所持金・体力ハート・車両HPバー・アクティブバフ・ラジオ局を描画する。
    * updateHudの認知的複雑度とネストしたテンプレートリテラルを解消するために実装。
    * @param selfEl 自機ステータス表示要素
    * @param lp フォーカス対象プレイヤー
@@ -2829,9 +2865,7 @@ export class GameApp {
     const lpCol = getPlayerColorHex(this.world, lp.id, 0);
     const heartCount = computeHeartCount(lp.hp, 100);
     const hearts = heartCount > 0 ? '❤️'.repeat(heartCount) : '💀';
-    const wSlot = lp.weapons[lp.activeWeaponIndex] ?? lp.weapons[0];
     const veh = lp.vehicleId ? (this.world.vehicles.get(lp.vehicleId) ?? null) : null;
-    const activeWeapon = resolveActiveWeaponHud(wSlot, veh);
     const buffsHtml = this.buildSelfBuffsHtml(lp);
     const radioHtml = lp.vehicleId
       ? `<div style="font-size:0.72rem;color:#38bdf8">📻 ${this.audio.getCurrentStation().name}</div>`
@@ -2843,7 +2877,6 @@ export class GameApp {
       <div style="color:${lpCol};font-weight:900">${lp.kills}K | $${selfDisplayScore.toLocaleString()}</div>
       <div style="text-align:left;min-width:110px">${hearts}</div>
       ${vehicleHpHtml}
-      <div>🔫 ${activeWeapon.label} <span style="color:#22d3ee;font-weight:900">[${activeWeapon.ammoText}]</span></div>
       ${buffsHtml}
       ${radioHtml}
     `;

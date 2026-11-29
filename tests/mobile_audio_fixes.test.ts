@@ -38,20 +38,20 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       expect(css).toMatch(/\.touch-btn\s*\{[^}]*touch-action:\s*none/);
     });
 
-    it('武器ボタンの touchend / dblclick イベントでデフォルト動作（拡大）が抑止される', () => {
+    it('後進トグルボタンの touchend / dblclick イベントでデフォルト動作（拡大）が抑止される', () => {
       const input = new InputManager();
       const overlay = new TouchOverlay(input);
-      const weaponBtn = Array.from(overlay.root.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('武器')
+      const reverseBtn = Array.from(overlay.root.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('後進')
       );
-      expect(weaponBtn).toBeDefined();
+      expect(reverseBtn).toBeDefined();
 
       const touchendEv = new Event('touchend', { bubbles: true, cancelable: true });
-      weaponBtn!.dispatchEvent(touchendEv);
+      reverseBtn!.dispatchEvent(touchendEv);
       expect(touchendEv.defaultPrevented).toBe(true);
 
       const dblclickEv = new Event('dblclick', { bubbles: true, cancelable: true });
-      weaponBtn!.dispatchEvent(dblclickEv);
+      reverseBtn!.dispatchEvent(dblclickEv);
       expect(dblclickEv.defaultPrevented).toBe(true);
     });
   });
@@ -112,14 +112,14 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       leftZone.dispatchEvent(pd1);
       expect(input.sampleState().moveX).toBeGreaterThan(0.5);
 
-      // ペダルも踏んだ状態にする
-      input.setTouchPedal(-1);
+      // 後進モードも有効化した状態にする
+      input.setTouchReverse(true);
 
       // ゲーム終了時のリセット & DOM 切り離し
       overlay.reset();
       overlay.root.remove();
 
-      // 移動・ペダルがすべて 0 にリセットされていること (TANK_MODE / デフォルトSPRINT 以外のアクションがない)
+      // 移動・後進がすべてリセットされていること (TANK_MODE / デフォルトSPRINT 以外のアクションがない)
       const afterReset = input.sampleState();
       expect(afterReset.moveX).toBe(0);
       expect(afterReset.moveY).toBe(0);

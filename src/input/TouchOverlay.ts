@@ -1,12 +1,10 @@
 import { InputAction, InputManager } from './InputManager';
 
-export type MobileControlMode = 'single_stick' | 'two_pedal';
-
-const SMALL_BTN_CLASS = 'touch-btn touch-btn-small';
+const LARGE_BTN_CLASS = 'touch-btn touch-btn-large';
 
 /**
  * スマートフォン・タブレット向けマルチタッチ仮想コントローラ
- * 徒歩時と車両乗車時で右ボタンの表示を動的に切り替える（1スティック / 2ペダル対応）
+ * 徒歩時と車両乗車時で右ボタンのコンテキストを切り替える（1スティック＋後進トグル対応）
  */
 export class TouchOverlay {
   readonly root: HTMLDivElement;
@@ -14,21 +12,19 @@ export class TouchOverlay {
   private stickKnob: HTMLDivElement;
   private fireBtn: HTMLButtonElement;
   private enterBtn: HTMLButtonElement;
-  private weaponBtn: HTMLButtonElement;
   private jumpBtn: HTMLButtonElement;
-  private accelBtn: HTMLButtonElement;
-  private brakeBtn: HTMLButtonElement;
+  private reverseBtn: HTMLButtonElement;
 
   private stickPointerId: number | null = null;
   private stickCenterX = 0;
   private stickCenterY = 0;
   private readonly maxRadius = 52;
   private inVehicle = false;
-  private controlMode: MobileControlMode = 'single_stick';
+  private reverseActive = false;
 
   /**
    * 処理名: コンストラクタ
-   * 処理概要: 仮想スティック・各種アクションボタン・ペダルボタンを生成しイベントを紐付ける。
+   * 処理概要: 仮想スティック・各種アクションボタン・後進トグルボタンを生成しイベントを紐付ける。
    * 実装理由: モバイル端末でのタッチ操作UIを一括構築して InputManager へ接続するため。
    * @param input 入力状態を反映する InputManager インスタンス
    */
@@ -46,33 +42,31 @@ export class TouchOverlay {
     this.stickBase.appendChild(this.stickKnob);
     leftZone.appendChild(this.stickBase);
 
-    // 右ボタンエリア
+    // 右ボタンエリア（2列×2行: 上段 乗降 / 後進トグル、下段 跳躍・ブレーキ / 攻撃）
     const rightZone = document.createElement('div');
     rightZone.className = 'touch-right-zone';
 
-    this.fireBtn = this.makeHoldBtn('🔫 攻撃', 'touch-btn touch-btn-fire', InputAction.FIRE);
-    this.enterBtn = this.makeTapBtn('🚗 乗降', 'touch-btn touch-btn-enter', InputAction.ENTER_EXIT);
-    this.weaponBtn = document.createElement('button');
-    this.weaponBtn.type = 'button';
-    this.weaponBtn.className = SMALL_BTN_CLASS;
-    this.weaponBtn.textContent = '🔄 武器';
-    this.preventDoubleTapZoom(this.weaponBtn);
-    this.weaponBtn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.input.triggerOneShotAction(this.inVehicle ? InputAction.RADIO : InputAction.NEXT_WEAPON);
+    this.fireBtn = this.makeHoldBtn('🔫 攻撃', `${LARGE_BTN_CLASS} touch-btn-fire`, InputAction.FIRE, 'fire');
+    this.enterBtn = this.makeTapBtn('🚗 乗車', 'touch-btn touch-btn-enter', InputAction.ENTER_EXIT, 'enter');
+    this.jumpBtn = this.makeHoldBtn(
+      '🦘 跳躍',
+      `${LARGE_BTN_CLASS} touch-btn-jump`,
+      InputAction.JUMP_HANDBRAKE,
+      'jump'
+    );
+    this.reverseBtn = this.createBaseButton('↩️ 後進', `${LARGE_BTN_CLASS} touch-btn-reverse`, () => {
+      this.reverseActive = !this.reverseActive;
+      this.input.setTouchReverse(this.reverseActive);
+      this.refreshLayout();
     });
-    this.jumpBtn = this.makeHoldBtn('🦘 跳躍', SMALL_BTN_CLASS, InputAction.JUMP_HANDBRAKE);
+    this.reverseBtn.dataset.action = 'reverse';
 
-    this.accelBtn = this.makePedalBtn('🔼 アクセル', -1, 'accel');
-    this.brakeBtn = this.makePedalBtn('🔽 ブレーキ', 1, 'brake');
-    this.accelBtn.style.display = 'none';
-    this.brakeBtn.style.display = 'none';
-
-    rightZone.append(this.enterBtn, this.weaponBtn, this.jumpBtn, this.fireBtn, this.brakeBtn, this.accelBtn);
+    rightZone.append(this.enterBtn, this.reverseBtn, this.jumpBtn, this.fireBtn);
     this.root.append(leftZone, rightZone);
     this.preventDoubleTapZoom(this.root);
 
     this.bindStickEvents(leftZone);
+    this.refreshLayout();
   }
 
   /**
@@ -85,51 +79,6 @@ export class TouchOverlay {
     el.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
     el.addEventListener('dblclick', (e) => e.preventDefault());
     el.addEventListener('gesturestart', (e) => e.preventDefault());
-  }
-
-  /**
-   * 処理名: ペダルボタン生成
-   * 処理概要: アクセルまたはブレーキ用の押し続けボタンを生成しペダル入力イベントを登録する。
-   * 実装理由: 2ペダル操作モード時に車両の加減速を直感的に操作できるようにするため。
-   * @param label ボタンに表示するラベル文字列
-   * @param pedalY 押下時に設定するペダル入力値
-   * @param kind ペダル種別（accel または brake）
-   * @returns 生成されたボタン要素
-   */
-  private makePedalBtn(label: string, pedalY: number, kind: 'accel' | 'brake'): HTMLButtonElement {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = SMALL_BTN_CLASS;
-    btn.dataset.pedal = kind;
-    btn.textContent = label;
-    this.preventDoubleTapZoom(btn);
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.input.setTouchPedal(pedalY);
-    });
-    /**
-     * 処理名: ペダル解放ハンドラ
-     * 処理概要: 指が離れた際にペダル入力をニュートラル（0）へ戻す。
-     * 実装理由: ボタンから指を離した後に加速やブレーキが効き続けるのを防ぐため。
-     * @returns ペダル入力リセット処理の結果
-     */
-    const up = () => this.input.setTouchPedal(0);
-    btn.addEventListener('pointerup', up);
-    btn.addEventListener('pointercancel', up);
-    btn.addEventListener('pointerleave', up);
-    return btn;
-  }
-
-  /**
-   * 処理名: モバイル操作モード設定
-   * 処理概要: 操作モード（1スティック/2ペダル）を変更しボタンレイアウトを更新する。
-   * 実装理由: 設定変更に応じて車両乗車時のUI表示を即座に切り替えるため。
-   * @param mode 設定するモバイル操作モード
-   */
-  setControlMode(mode: MobileControlMode): void {
-    if (this.controlMode === mode) return;
-    this.controlMode = mode;
-    this.refreshLayout();
   }
 
   /**
@@ -165,10 +114,12 @@ export class TouchOverlay {
    * @param label ボタン表示ラベル
    * @param cls CSSクラス名
    * @param action 紐付ける入力アクション
+   * @param actionKey data-action 属性値
    * @returns 生成されたボタン要素
    */
-  private makeHoldBtn(label: string, cls: string, action: InputAction): HTMLButtonElement {
+  private makeHoldBtn(label: string, cls: string, action: InputAction, actionKey: string): HTMLButtonElement {
     const btn = this.createBaseButton(label, cls, () => this.input.setTouchAction(action, true));
+    btn.dataset.action = actionKey;
     /**
      * 処理名: ホールド解除ハンドラ
      * 処理概要: ポインタ解放時に対象アクションを無効化する。
@@ -189,10 +140,13 @@ export class TouchOverlay {
    * @param label ボタン表示ラベル
    * @param cls CSSクラス名
    * @param action 紐付ける入力アクション
+   * @param actionKey data-action 属性値
    * @returns 生成されたボタン要素
    */
-  private makeTapBtn(label: string, cls: string, action: InputAction): HTMLButtonElement {
-    return this.createBaseButton(label, cls, () => this.input.triggerOneShotAction(action));
+  private makeTapBtn(label: string, cls: string, action: InputAction, actionKey: string): HTMLButtonElement {
+    const btn = this.createBaseButton(label, cls, () => this.input.triggerOneShotAction(action));
+    btn.dataset.action = actionKey;
+    return btn;
   }
 
   /**
@@ -273,27 +227,25 @@ export class TouchOverlay {
   reset(): void {
     this.stickPointerId = null;
     this.stickKnob.style.transform = 'translate(0px, 0px)';
+    this.reverseActive = false;
     this.input.clearAll();
     if (this.inVehicle) {
       this.inVehicle = false;
-      this.refreshLayout();
     }
+    this.refreshLayout();
   }
 
   /**
    * 処理名: レイアウト再描画
-   * 処理概要: 乗車状態と操作モードに応じて各ボタンのラベルと表示/非表示を更新する。
+   * 処理概要: 乗車状態と後進トグル状態に応じて各ボタンのラベルと表示を更新する。
    * 実装理由: コンテキストに応じた最適な操作ボタンをユーザーへ提示するため。
    */
   private refreshLayout(): void {
     const inVehicle = this.inVehicle;
-    const twoPedal = inVehicle && this.controlMode === 'two_pedal';
     this.enterBtn.textContent = inVehicle ? '🚶 降車' : '🚗 乗車';
     this.fireBtn.textContent = inVehicle ? '🚨 特殊/撃' : '🔫 攻撃';
-    this.weaponBtn.textContent = inVehicle ? '📻 ラジオ' : '🔄 武器';
-    this.weaponBtn.style.display = 'flex';
     this.jumpBtn.textContent = inVehicle ? '🛑 ブレーキ' : '🦘 跳躍';
-    this.accelBtn.style.display = twoPedal ? 'flex' : 'none';
-    this.brakeBtn.style.display = twoPedal ? 'flex' : 'none';
+    this.reverseBtn.textContent = this.reverseActive ? '⬆️ 前進' : '↩️ 後進';
+    this.reverseBtn.classList.toggle('is-active', this.reverseActive);
   }
 }
