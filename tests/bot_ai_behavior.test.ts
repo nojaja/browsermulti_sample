@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { TileType } from '../src/map/MapData';
 import { WorldState } from '../src/game/WorldState';
 
 /**
@@ -17,6 +18,44 @@ function makeWorld() {
     copsEnabled: false,
     maxWantedLevel: 4,
   });
+}
+
+/**
+ * 平坦テストアリーナ構築
+ *
+ * 他テストへ影響しないようマップ配列を複製し、指定領域を平坦な通行可能タイルで初期化する。
+ * 建物や車両障害物の迂回テストで決定的な検証環境を用意するため。
+ * @param world 対象ワールド
+ * @param centerTx 中心タイルX
+ * @param centerTy 中心タイルY
+ * @param halfSpan 領域の半径（タイル数）
+ * @param tileType 敷き詰めるタイル種別
+ */
+function prepareFlatTestArena(
+  world: WorldState,
+  centerTx: number,
+  centerTy: number,
+  halfSpan: number,
+  tileType: TileType
+) {
+  const map = world.map;
+  map.tiles = map.tiles.slice();
+  const baseElev = map.baseElevations ? map.baseElevations.slice() : null;
+  const slopes = map.slopeTiles ? map.slopeTiles.slice() : null;
+  const medians = map.medianTiles ? map.medianTiles.slice() : null;
+  if (baseElev) map.baseElevations = baseElev;
+  if (slopes) map.slopeTiles = slopes;
+  if (medians) map.medianTiles = medians;
+
+  for (let dy = -halfSpan; dy <= halfSpan; dy++) {
+    for (let dx = -halfSpan; dx <= halfSpan; dx++) {
+      const idx = (centerTy + dy) * map.width + (centerTx + dx);
+      map.tiles[idx] = tileType;
+      baseElev?.fill(0, idx, idx + 1);
+      slopes?.fill(0, idx, idx + 1);
+      medians?.fill(0, idx, idx + 1);
+    }
+  }
 }
 
 describe('BOT プレイヤー AI 行動仕様', () => {
@@ -208,5 +247,247 @@ describe('BOT プレイヤー AI 行動仕様', () => {
 
     expect(sawExitAttack).toBe(true);
     expect(sawContinueRam).toBe(true);
+  });
+
+  it('武器所有BOTは60m以内のターゲットとの間に建物壁があってもA*で迂回して到達できる', () => {
+    const world = makeWorld();
+    const map = world.map;
+    const baseTx = 20;
+    const baseTy = 20;
+    prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.SIDEWALK);
+
+    // BOTとターゲットの間に横幅12m(3タイル)の建物壁を設置
+    for (let dy = -1; dy <= 1; dy++) {
+      map.tiles[(baseTy + dy) * map.width + baseTx] = TileType.BUILDING;
+    }
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = (baseTx - 3 + 0.5) * map.tileSize;
+    bot.y = (baseTy + 0.5) * map.tileSize;
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = (baseTx + 3 + 0.5) * map.tileSize; // 距離 24m (<= 60m)
+    target.y = (baseTy + 0.5) * map.tileSize;
+
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 30.0;
+
+    // 建物壁を迂回してターゲット近くまで移動できること
+    for (let i = 0; i < 600; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
+    expect(finalDist).toBeLessThan(6.0);
+  });
+
+  it('武器所有BOTはターゲットとの間に車両障害物が並んでいてもA*で迂回して到達できる', () => {
+    const world = makeWorld();
+    const map = world.map;
+    const baseTx = 20;
+    const baseTy = 20;
+    prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.ROAD);
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = (baseTx - 2.5) * map.tileSize;
+    bot.y = (baseTy + 0.5) * map.tileSize;
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = (baseTx + 2.5) * map.tileSize; // 距離 20m (<= 60m)
+    target.y = (baseTy + 0.5) * map.tileSize;
+
+    // 間に大型車両を壁状に配置（乗れないよう exploded にしておく）
+    for (const offsetY of [-4.0, 0.0, 4.0]) {
+      const blocker = world.spawnVehicle('truck', baseTx * map.tileSize, (baseTy + 0.5) * map.tileSize + offsetY, Math.PI / 2);
+      blocker.isNpc = false;
+      blocker.exploded = true;
+    }
+
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 30.0;
+
+    for (let i = 0; i < 600; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
+    expect(finalDist).toBeLessThan(6.0);
+  });
+
+  it('車両に乗っているBOTも60m以内のターゲットとの間に建物壁がある場合に迂回して接近できる', () => {
+    const world = makeWorld();
+    const map = world.map;
+    const baseTx = 25;
+    const baseTy = 25;
+    prepareFlatTestArena(world, baseTx, baseTy, 8, TileType.ROAD);
+
+    for (let dy = -1; dy <= 1; dy++) {
+      map.tiles[(baseTy + dy) * map.width + baseTx] = TileType.BUILDING;
+    }
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.x = (baseTx - 4 + 0.5) * map.tileSize;
+    bot.y = (baseTy + 0.5) * map.tileSize;
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = (baseTx + 4 + 0.5) * map.tileSize; // 距離 32m (<= 60m)
+    target.y = (baseTy + 0.5) * map.tileSize;
+
+    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    car.isNpc = false;
+    car.driverId = bot.id;
+    bot.vehicleId = car.id;
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 30.0;
+    bot.botVehiclePhase = 'ram';
+    bot.botVehicleDecisionTimer = 30.0;
+
+    for (let i = 0; i < 420; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    // 建物壁の反対側 (baseTx * tileSize より東側) まで回り込めていること
+    expect(bot.x).toBeGreaterThan((baseTx + 0.5) * map.tileSize);
+  });
+
+  it('車両に乗りに行く際も間に建物壁があればA*で迂回して搭乗できる', () => {
+    const world = makeWorld();
+    const map = world.map;
+    const baseTx = 20;
+    const baseTy = 20;
+    prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.SIDEWALK);
+
+    // BOTと空き車両の間に建物壁(長さ12m)を設置
+    for (let dy = -1; dy <= 1; dy++) {
+      map.tiles[(baseTy + dy) * map.width + baseTx] = TileType.BUILDING;
+    }
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = (baseTx - 2 + 0.5) * map.tileSize;
+    bot.y = (baseTy + 0.5) * map.tileSize;
+
+    // ターゲットは45m東（> 26m なので車に乗ろうとする）
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = bot.x + 45;
+    target.y = bot.y;
+
+    const car = world.spawnVehicle('sedan', (baseTx + 2 + 0.5) * map.tileSize, bot.y, 0);
+    car.isNpc = false;
+
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 30.0;
+
+    let mounted = false;
+    for (let i = 0; i < 420; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+      if (bot.vehicleId === car.id) {
+        mounted = true;
+        break;
+      }
+    }
+
+    expect(mounted).toBe(true);
+  });
+
+  it('両側を建物に囲まれた幅4mの1タイル道路でも乗車BOTがA*で通過してターゲットに到達できる', () => {
+    const world = makeWorld();
+    const map = world.map;
+    const baseTx = 22;
+    const baseTy = 22;
+    prepareFlatTestArena(world, baseTx, baseTy, 8, TileType.BUILDING);
+
+    // 幅1タイル(4m)のL字道路を切り開く
+    for (let dx = -4; dx <= 0; dx++) {
+      map.tiles[baseTy * map.width + (baseTx + dx)] = TileType.ROAD;
+    }
+    for (let dy = 0; dy <= 4; dy++) {
+      map.tiles[(baseTy + dy) * map.width + baseTx] = TileType.ROAD;
+    }
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.x = (baseTx - 4 + 0.5) * map.tileSize;
+    bot.y = (baseTy + 0.5) * map.tileSize;
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = (baseTx + 0.5) * map.tileSize;
+    target.y = (baseTy + 4 + 0.5) * map.tileSize;
+
+    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    car.isNpc = false;
+    car.driverId = bot.id;
+    bot.vehicleId = car.id;
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 30.0;
+    bot.botVehiclePhase = 'ram';
+    bot.botVehicleDecisionTimer = 30.0;
+
+    for (let i = 0; i < 420; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    expect(Math.hypot(target.x - bot.x, target.y - bot.y)).toBeLessThan(8.0);
+  });
+
+  it('武器所有BOTは段差壁(1.5m)を避けて迂回路またはスロープ経由でターゲットに到達できる', () => {
+    const world = makeWorld();
+    const map = world.map;
+    const baseTx = 20;
+    const baseTy = 20;
+    prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.SIDEWALK);
+    if (!map.baseElevations) map.baseElevations = new Uint8Array(map.width * map.height);
+    if (!map.slopeTiles) map.slopeTiles = new Uint8Array(map.width * map.height);
+
+    // BOTとターゲットの間に登れない段差(標高1 = 1.5m)の壁を設置
+    for (let dy = -1; dy <= 1; dy++) {
+      map.baseElevations[(baseTy + dy) * map.width + baseTx] = 1;
+    }
+    // ターゲット側は段差上の高台(標高1)にし、南側(baseTy + 2)に東向き上りスロープ(slope=2)を配置
+    map.baseElevations[baseTy * map.width + (baseTx + 2)] = 1;
+    map.baseElevations[baseTy * map.width + (baseTx + 3)] = 1;
+    map.slopeTiles[(baseTy + 2) * map.width + baseTx] = 2; // 東(+X)へ登るスロープ
+    map.baseElevations[(baseTy + 2) * map.width + (baseTx + 1)] = 1;
+    map.baseElevations[(baseTy + 1) * map.width + (baseTx + 1)] = 1;
+    map.baseElevations[(baseTy + 1) * map.width + (baseTx + 2)] = 1;
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = (baseTx - 3 + 0.5) * map.tileSize;
+    bot.y = (baseTy + 0.5) * map.tileSize;
+    bot.z = 0;
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = (baseTx + 2 + 0.5) * map.tileSize;
+    target.y = (baseTy + 0.5) * map.tileSize;
+    target.z = 1.5;
+
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 30.0;
+
+    for (let i = 0; i < 600; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
+    expect(finalDist).toBeLessThan(6.0);
+    expect(bot.z).toBeGreaterThanOrEqual(1.4);
   });
 });
