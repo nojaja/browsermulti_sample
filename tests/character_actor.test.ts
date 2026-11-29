@@ -10,7 +10,7 @@ import {
   PlayerActor,
 } from '../src/game/CharacterActor';
 import { WorldState } from '../src/game/WorldState';
-import { TileType } from '../src/map/MapData';
+import { ELEVATION_STEP_METERS, TileType } from '../src/map/MapData';
 
 describe('CharacterActor 共通スーパークラスと役割別設定', () => {
   it('PlayerActor と NpcPedestrianActor は同じ CharacterActor を継承している', () => {
@@ -182,5 +182,62 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
       world.step(1 / 60);
       expect(waterPed.alive).toBe(false);
     }
+  });
+
+  it('NPCもプレイヤーと同様に崖(段差)をジャンプなしで登れず、スロープからは登れる', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    const m = world.map;
+    const ts = m.tileSize;
+    for (let ty = 10; ty <= 14; ty++) {
+      for (let tx = 10; tx <= 15; tx++) {
+        const i = ty * m.width + tx;
+        m.tiles[i] = TileType.SIDEWALK;
+        m.medianTiles[i] = 0;
+        m.slopeTiles[i] = 0;
+        m.baseElevations[i] = tx <= 12 ? 1 : 2;
+      }
+    }
+    // ty=11, tx=12 に東向き上り坂 (slopeTiles = 2) を設置し、ty=13 は坂なしの崖にする
+    m.slopeTiles[11 * m.width + 12] = 2;
+
+    // プレイヤーを崖の向こう側（高い位置）に配置し、NPCが崖下から追跡(combat)して登ろうとするケース
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 14.0 * ts;
+    p1.y = 13.5 * ts;
+    p1.z = 2 * ELEVATION_STEP_METERS;
+    p1.vz = 0;
+
+    const npcCliff = world.npcManager.spawnPedestrian('gang_member', 12.5 * ts, 13.5 * ts, undefined, 'fist');
+    npcCliff.z = 1 * ELEVATION_STEP_METERS;
+    npcCliff.state = 'combat';
+    npcCliff.targetId = p1.id;
+
+    for (let i = 0; i < 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(npcCliff.x).toBeLessThan(13 * ts);
+    expect(npcCliff.z).toBeCloseTo(1 * ELEVATION_STEP_METERS, 2);
+
+    // スロープ側(ty=11)からは低い側(tx=11.5) -> 高い側(tx=13.5)へ歩いて登れる
+    p1.x = 14.0 * ts;
+    p1.y = 11.5 * ts;
+    p1.z = 2 * ELEVATION_STEP_METERS;
+    const npcSlope = world.npcManager.spawnPedestrian('gang_member', 11.5 * ts, 11.5 * ts, undefined, 'fist');
+    npcSlope.z = 1 * ELEVATION_STEP_METERS;
+    npcSlope.state = 'combat';
+    npcSlope.targetId = p1.id;
+
+    for (let i = 0; i < 120; i++) {
+      world.step(1 / 60);
+    }
+    expect(npcSlope.x).toBeGreaterThan(13 * ts);
+    expect(npcSlope.z).toBeCloseTo(2 * ELEVATION_STEP_METERS, 2);
   });
 });

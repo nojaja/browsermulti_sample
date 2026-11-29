@@ -434,12 +434,14 @@ export class NpcPedestrianManager {
     const primaryBlocked = this.world.isPointBlocked(
       ped.x + Math.cos(candPrimary) * 0.9,
       ped.y + Math.sin(candPrimary) * 0.9,
-      0.35
+      ped.radius,
+      ped.z
     );
     const altBlocked = this.world.isPointBlocked(
       ped.x + Math.cos(candAlt) * 0.9,
       ped.y + Math.sin(candAlt) * 0.9,
-      0.35
+      ped.radius,
+      ped.z
     );
 
     const chosenSide: -1 | 1 = primaryBlocked && !altBlocked ? (-preferredSide as -1 | 1) : preferredSide;
@@ -546,8 +548,7 @@ export class NpcPedestrianManager {
           if (dist > 2.2 && surfaceDist > 0.9) {
             const moveAngle = this.steerPedAroundObstacles(ped, targetCar.x, targetCar.y, targetCar.id);
             ped.angle = moveAngle;
-            ped.x += Math.cos(moveAngle) * 6.0 * dt;
-            ped.y += Math.sin(moveAngle) * 6.0 * dt;
+            this.world.moveActorOnFoot(ped, Math.cos(moveAngle) * 6.0 * dt, Math.sin(moveAngle) * 6.0 * dt, false);
           } else {
             // 元のドライバーを引きずり降ろして強奪
             if (targetCar.isNpc && targetCar.driverId) {
@@ -671,8 +672,7 @@ export class NpcPedestrianManager {
         if (dist > 2.2 && surfaceDist > 0.9) {
           const moveAngle = this.steerPedAroundObstacles(ped, targetCar.x, targetCar.y, targetCar.id);
           ped.angle = moveAngle;
-          ped.x += Math.cos(moveAngle) * 6.0 * dt;
-          ped.y += Math.sin(moveAngle) * 6.0 * dt;
+          this.world.moveActorOnFoot(ped, Math.cos(moveAngle) * 6.0 * dt, Math.sin(moveAngle) * 6.0 * dt, false);
         } else {
           if (targetCar.driverId) {
             if (this.world.players.has(targetCar.driverId)) {
@@ -730,8 +730,7 @@ export class NpcPedestrianManager {
           );
           ped.vx = Math.cos(fleeAngle) * spd;
           ped.vy = Math.sin(fleeAngle) * spd;
-          ped.x += ped.vx * dt;
-          ped.y += ped.vy * dt;
+          this.world.moveActorOnFoot(ped, ped.vx * dt, ped.vy * dt, false);
         } else {
           ped.vx = 0;
           ped.vy = 0;
@@ -750,8 +749,7 @@ export class NpcPedestrianManager {
           if (dist > 1.5) {
             const moveAngle = this.steerPedAroundObstacles(ped, target.x, target.y, null, target.id);
             ped.angle = moveAngle;
-            ped.x += Math.cos(moveAngle) * 5.0 * dt;
-            ped.y += Math.sin(moveAngle) * 5.0 * dt;
+            this.world.moveActorOnFoot(ped, Math.cos(moveAngle) * 5.0 * dt, Math.sin(moveAngle) * 5.0 * dt, false);
             ped.timer = PARAMEDIC_REVIVE_INTERVAL_SEC;
           } else if (ped.timer <= 0) {
             const revived = Math.random() < PARAMEDIC_REVIVE_SUCCESS_RATE;
@@ -808,8 +806,7 @@ export class NpcPedestrianManager {
         if (dist > 2.5 && surfaceDist > 1.0) {
           const moveAngle = this.steerPedAroundObstacles(ped, veh.x, veh.y, veh.id);
           ped.angle = moveAngle;
-          ped.x += Math.cos(moveAngle) * 5.5 * dt;
-          ped.y += Math.sin(moveAngle) * 5.5 * dt;
+          this.world.moveActorOnFoot(ped, Math.cos(moveAngle) * 5.5 * dt, Math.sin(moveAngle) * 5.5 * dt, false);
         } else {
           // 車両に乗り込んだため歩行者リストから削除
           this.pedestrians.splice(i, 1);
@@ -863,8 +860,7 @@ export class NpcPedestrianManager {
                 const doorX = playerVeh.x + Math.cos(playerVeh.angle - Math.PI / 2) * 1.1;
                 const doorY = playerVeh.y + Math.sin(playerVeh.angle - Math.PI / 2) * 1.1;
                 ped.angle = this.steerPedAroundObstacles(ped, doorX, doorY, playerVeh.id, targetPlayer.id);
-                ped.x += Math.cos(ped.angle) * moveSpeed * dt;
-                ped.y += Math.sin(ped.angle) * moveSpeed * dt;
+                this.world.moveActorOnFoot(ped, Math.cos(ped.angle) * moveSpeed * dt, Math.sin(ped.angle) * moveSpeed * dt, false);
                 continue;
               }
               // 徒歩逃走時は実際に接触した場合のみ逮捕(BUSTED)（半径合計 0.45 + 0.4 = 0.85m + 接触許容）
@@ -878,8 +874,7 @@ export class NpcPedestrianManager {
               }
               if (dist > footArrestDist) {
                 ped.angle = this.steerPedAroundObstacles(ped, tx, ty, null, targetPlayer.id);
-                ped.x += Math.cos(ped.angle) * moveSpeed * dt;
-                ped.y += Math.sin(ped.angle) * moveSpeed * dt;
+                this.world.moveActorOnFoot(ped, Math.cos(ped.angle) * moveSpeed * dt, Math.sin(ped.angle) * moveSpeed * dt, false);
               }
               // 警官は 35m 以上離れた場合のみ銃を使用し、35m 未満は近距離でパンチ攻撃を行う
               if (dist >= 35.0) {
@@ -900,8 +895,7 @@ export class NpcPedestrianManager {
                   const doorX = playerVeh.x + Math.cos(playerVeh.angle - Math.PI / 2) * 1.1;
                   const doorY = playerVeh.y + Math.sin(playerVeh.angle - Math.PI / 2) * 1.1;
                   ped.angle = this.steerPedAroundObstacles(ped, doorX, doorY, playerVeh.id, targetPlayer.id);
-                  ped.x += Math.cos(ped.angle) * moveSpeed * dt;
-                  ped.y += Math.sin(ped.angle) * moveSpeed * dt;
+                  this.world.moveActorOnFoot(ped, Math.cos(ped.angle) * moveSpeed * dt, Math.sin(ped.angle) * moveSpeed * dt, false);
                 } else {
                   playerVeh.doorTimer = Math.max(playerVeh.doorTimer, 0.6);
                   this.world.forceExitVehicle(targetPlayer.id);
@@ -928,14 +922,12 @@ export class NpcPedestrianManager {
                   if (followDist > 0.35) {
                     ped.angle = this.steerPedAroundObstacles(ped, followX, followY, null, leader.id);
                     const stepSpd = Math.min(moveSpeed, followDist / Math.max(dt, 1 / 60));
-                    ped.x += Math.cos(ped.angle) * stepSpd * dt;
-                    ped.y += Math.sin(ped.angle) * stepSpd * dt;
+                    this.world.moveActorOnFoot(ped, Math.cos(ped.angle) * stepSpd * dt, Math.sin(ped.angle) * stepSpd * dt, false);
                   }
                   ped.angle = Math.atan2(dy, dx);
                 } else if (dist > 5.0) {
                   ped.angle = this.steerPedAroundObstacles(ped, tx, ty, null, targetPlayer.id);
-                  ped.x += Math.cos(ped.angle) * moveSpeed * dt;
-                  ped.y += Math.sin(ped.angle) * moveSpeed * dt;
+                  this.world.moveActorOnFoot(ped, Math.cos(ped.angle) * moveSpeed * dt, Math.sin(ped.angle) * moveSpeed * dt, false);
                 }
                 if (dist <= 16.0 && ped.fireCooldown <= 0 && hasLineOfSightInMap(map, ped.x, ped.y, tx, ty)) {
                   this.fireNpcWeapon(ped, tx, ty, 'smg', 14, 16.0);
@@ -954,15 +946,13 @@ export class NpcPedestrianManager {
                   const doorX = playerVeh.x + Math.cos(playerVeh.angle - Math.PI / 2) * 1.1;
                   const doorY = playerVeh.y + Math.sin(playerVeh.angle - Math.PI / 2) * 1.1;
                   ped.angle = this.steerPedAroundObstacles(ped, doorX, doorY, playerVeh.id, targetPlayer.id);
-                  ped.x += Math.cos(ped.angle) * moveSpeed * dt;
-                  ped.y += Math.sin(ped.angle) * moveSpeed * dt;
+                  this.world.moveActorOnFoot(ped, Math.cos(ped.angle) * moveSpeed * dt, Math.sin(ped.angle) * moveSpeed * dt, false);
                 }
                 continue;
               }
               if (dist > 2.2) {
                 ped.angle = this.steerPedAroundObstacles(ped, tx, ty, null, targetPlayer.id);
-                ped.x += Math.cos(ped.angle) * moveSpeed * dt;
-                ped.y += Math.sin(ped.angle) * moveSpeed * dt;
+                this.world.moveActorOnFoot(ped, Math.cos(ped.angle) * moveSpeed * dt, Math.sin(ped.angle) * moveSpeed * dt, false);
               }
               if (dist <= 14.0 && ped.fireCooldown <= 0 && hasLineOfSightInMap(map, ped.x, ped.y, tx, ty)) {
                 const dmg = ped.weaponId === 'shotgun' ? 28 : 16;
@@ -978,8 +968,7 @@ export class NpcPedestrianManager {
           if (dist > range) {
             const moveAngle = this.steerPedAroundObstacles(ped, tx, ty, null, ped.targetId);
             ped.angle = moveAngle;
-            ped.x += Math.cos(moveAngle) * moveSpeed * dt;
-            ped.y += Math.sin(moveAngle) * moveSpeed * dt;
+            this.world.moveActorOnFoot(ped, Math.cos(moveAngle) * moveSpeed * dt, Math.sin(moveAngle) * moveSpeed * dt, false);
           } else if (ped.fireCooldown <= 0 && hasLineOfSightInMap(map, ped.x, ped.y, tx, ty)) {
             if (isMelee) {
               this.performNpcMeleeHit(ped, dx, dy, dist, targetPlayer, targetPed, targetCar);
@@ -1096,7 +1085,7 @@ export class NpcPedestrianManager {
     const nextTile = nextValid ? map.tiles[nextTy * map.width + nextTx] : TileType.BUILDING;
     const blockedAhead =
       !nextValid ||
-      this.world.isPointBlocked(nextX, nextY, 0.35) ||
+      this.world.isPointBlocked(nextX, nextY, ped.radius, ped.z) ||
       nextTile === TileType.BUILDING ||
       nextTile === TileType.WATER ||
       nextTile === TileType.RAIL;
@@ -1112,7 +1101,7 @@ export class NpcPedestrianManager {
         const cty = Math.floor(cy / tileSize);
         if (ctx < 1 || cty < 1 || ctx >= map.width - 1 || cty >= map.height - 1) continue;
         const ct = map.tiles[cty * map.width + ctx];
-        if (!this.world.isPointBlocked(cx, cy, 0.35) && ct !== TileType.BUILDING && ct !== TileType.WATER && ct !== TileType.RAIL) {
+        if (!this.world.isPointBlocked(cx, cy, ped.radius, ped.z) && ct !== TileType.BUILDING && ct !== TileType.WATER && ct !== TileType.RAIL) {
           chosenAngle = candAngle;
           break;
         }
@@ -1138,7 +1127,7 @@ export class NpcPedestrianManager {
           const cy = ped.y + Math.sin(candAngle) * tileSize * 0.55;
           const ctx = Math.floor(cx / tileSize);
           const cty = Math.floor(cy / tileSize);
-          if (this.isWalkablePedTile(ctx, cty) && !this.world.isPointBlocked(cx, cy, 0.35)) {
+          if (this.isWalkablePedTile(ctx, cty) && !this.world.isPointBlocked(cx, cy, ped.radius, ped.z)) {
             ped.angle = candAngle;
             break;
           }
@@ -1149,13 +1138,14 @@ export class NpcPedestrianManager {
     const walkGoalX = ped.x + Math.cos(ped.angle) * 3.0;
     const walkGoalY = ped.y + Math.sin(ped.angle) * 3.0;
     const moveAngle = this.steerPedAroundObstacles(ped, walkGoalX, walkGoalY, null, null);
-    const moveX = ped.x + Math.cos(moveAngle) * PED_WALK_SPEED * dt;
-    const moveY = ped.y + Math.sin(moveAngle) * PED_WALK_SPEED * dt;
-    if (!this.world.isPointBlocked(moveX, moveY, 0.35)) {
-      ped.vx = Math.cos(moveAngle) * PED_WALK_SPEED;
-      ped.vy = Math.sin(moveAngle) * PED_WALK_SPEED;
-      ped.x = moveX;
-      ped.y = moveY;
+    const dx = Math.cos(moveAngle) * PED_WALK_SPEED * dt;
+    const dy = Math.sin(moveAngle) * PED_WALK_SPEED * dt;
+    const prevX = ped.x;
+    const prevY = ped.y;
+    this.world.moveActorOnFoot(ped, dx, dy, false);
+    if (ped.x !== prevX || ped.y !== prevY) {
+      ped.vx = (ped.x - prevX) / dt;
+      ped.vy = (ped.y - prevY) / dt;
     } else {
       ped.vx = 0;
       ped.vy = 0;

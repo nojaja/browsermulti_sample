@@ -241,6 +241,30 @@ export abstract class CharacterActor {
   }
 
   /**
+   * プレイヤー・NPC 共通の水平移動および壁・段差・車両衝突解決。
+   */
+  moveWithCollision(
+    dx: number,
+    dy: number,
+    isPointBlocked: (x: number, y: number, radius: number, z: number) => boolean,
+    resolveVehicleBlocking?: (actor: CharacterActor, radius: number, z: number) => void
+  ): boolean {
+    let moved = false;
+    const nextX = this.x + dx;
+    const nextY = this.y + dy;
+    if (!isPointBlocked(nextX, this.y, this.radius, this.z)) {
+      this.x = nextX;
+      moved = true;
+    }
+    if (!isPointBlocked(this.x, nextY, this.radius, this.z)) {
+      this.y = nextY;
+      moved = true;
+    }
+    resolveVehicleBlocking?.(this, this.radius, this.z);
+    return moved;
+  }
+
+  /**
    * 現在選択中の武器スロットを返す。
    */
   getActiveWeaponSlot(): WeaponSlot {

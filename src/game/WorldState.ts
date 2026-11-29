@@ -21,7 +21,7 @@ import { KillCause, MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { NpcDriverAI } from './npc/NpcTypes';
 import type { AiControlMode } from './npc/NpcTypes';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
-import { PlayerActor, WeaponSlot } from './CharacterActor';
+import { CharacterActor, PlayerActor, WeaponSlot } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
 import { MapCollisionQuery } from './systems/MapCollisionQuery';
 import { BotAiController } from './systems/BotAiController';
@@ -720,11 +720,7 @@ export class WorldState {
     }
     p.lastJumpPressed = jumpPressed;
 
-    const nextX = p.x + p.vx * dt;
-    const nextY = p.y + p.vy * dt;
-    if (!this.isPointBlocked(nextX, p.y, p.radius, p.z)) p.x = nextX;
-    if (!this.isPointBlocked(p.x, nextY, p.radius, p.z)) p.y = nextY;
-    this.resolveActorVehicleBlocking(p, p.radius, p.z);
+    this.moveActorOnFoot(p, p.vx * dt, p.vy * dt);
 
     // Z軸放物線運動＆地形高度追従（着地点に車両がある場合は着地せず車両上面でジャンプを延長する）
     const groundZ = p.updateZPhysics(
@@ -755,20 +751,38 @@ export class WorldState {
     }
   }
 
-  private tryMoveActorWithBlocking(actor: { x: number; y: number }, radius: number, dx: number, dy: number): boolean {
+  /**
+   * 徒歩アクター（プレイヤー・NPC共通）の水平移動を壁・段差・車両衝突判定付きで実行する。
+   */
+  moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles = true): boolean {
+    return actor.moveWithCollision(
+      dx,
+      dy,
+      (x, y, r, z) => this.isPointBlocked(x, y, r, z),
+      resolveVehicles ? (a, r, z) => this.resolveActorVehicleBlocking(a, r, z) : undefined
+    );
+  }
+
+  private tryMoveActorWithBlocking(
+    actor: { x: number; y: number },
+    radius: number,
+    dx: number,
+    dy: number,
+    actorZ?: number
+  ): boolean {
     const candX = actor.x + dx;
     const candY = actor.y + dy;
-    if (!this.isPointBlocked(candX, candY, radius)) {
+    if (!this.isPointBlocked(candX, candY, radius, actorZ)) {
       actor.x = candX;
       actor.y = candY;
       return true;
     }
     let moved = false;
-    if (Math.abs(dx) > 1e-6 && !this.isPointBlocked(candX, actor.y, radius)) {
+    if (Math.abs(dx) > 1e-6 && !this.isPointBlocked(candX, actor.y, radius, actorZ)) {
       actor.x = candX;
       moved = true;
     }
-    if (Math.abs(dy) > 1e-6 && !this.isPointBlocked(actor.x, candY, radius)) {
+    if (Math.abs(dy) > 1e-6 && !this.isPointBlocked(actor.x, candY, radius, actorZ)) {
       actor.y = candY;
       moved = true;
     }
@@ -791,7 +805,7 @@ export class WorldState {
     }
     for (const g of this.guards) {
       if (g.hp <= 0) continue;
-      actors.push({ ref: g, radius: ACTOR_COLLISION_RADIUS, z: 0, id: g.id });
+      actors.push({ ref: g, radius: ACTOR_COLLISION_RADIUS, z: this.getGroundElevationAt(g.x, g.y), id: g.id });
     }
 
     if (actors.length < 2) return;
@@ -824,14 +838,14 @@ export class WorldState {
 
           const overlap = minDist - dist;
           const halfPush = overlap * 0.5;
-          const pushedA = this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush);
-          const pushedB = this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush);
+          const pushedA = this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush, a.z);
+          const pushedB = this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush, b.z);
 
           // 片方が壁等で動けなかった場合、もう片方を追加で押し出す
           if (!pushedA && pushedB) {
-            this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush);
+            this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush, b.z);
           } else if (pushedA && !pushedB) {
-            this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush);
+            this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush, a.z);
           }
         }
       }
