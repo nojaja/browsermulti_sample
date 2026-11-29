@@ -107,25 +107,28 @@ export class CombatSystem {
 
   /**
    * 素手近接攻撃の対プレイヤー判定。
-   * 射程内の他プレイヤーにスタンを付与し近接ヒットエフェクトを記録する。
+   * 射程内の他プレイヤーへダメージを与え、スタン耐性外であればスタンを付与して近接ヒットエフェクトを記録する。
    * fireFistMelee の認知的複雑度を10以下に抑えるため分離している。
    * @param p 攻撃を行うプレイヤー
    * @param range 攻撃有効射程
+   * @param damage 与えるダメージ量
    */
-  private punchOtherPlayers(p: PlayerEntity, range: number): void {
+  private punchOtherPlayers(p: PlayerEntity, range: number, damage: number): void {
     for (const other of this.world.players.values()) {
-      const canPunch =
+      const canHit =
         other.id !== p.id &&
         other.alive &&
         other.vehicleId === null &&
         other.invulnTimer <= 0 &&
-        other.stunTimer <= 0 &&
-        other.stunCooldown <= 0;
-      if (!canPunch || Math.hypot(other.x - p.x, other.y - p.y) > range) continue;
+        Math.hypot(other.x - p.x, other.y - p.y) <= range;
+      if (!canHit) continue;
 
-      other.stunTimer = 3.0;
+      this.damagePlayer(other.id, damage, p.id, KillCause.WEAPON, 'fist');
+      if (other.alive && other.stunTimer <= 0 && other.stunCooldown <= 0) {
+        other.stunTimer = 3.0;
+      }
       const { dirX, dirY } = this.computeUnitDirection(p.x, p.y, other.x, other.y, p.angle);
-      this.recordMeleeHit(p.id, other.x, other.y, dirX, dirY, false, false, false);
+      this.recordMeleeHit(p.id, other.x, other.y, dirX, dirY, true, !other.alive, Boolean(other.isCharred));
     }
   }
 
@@ -149,13 +152,14 @@ export class CombatSystem {
 
   /**
    * 素手近接攻撃処理。
-   * 周囲の他プレイヤーへのスタン付与および歩行者への近接ダメージとヒットエフェクト記録を行う。
+   * 周囲の他プレイヤーおよび歩行者へ近接ダメージとスタン・ヒットエフェクト記録を行う。
    * fireWeapon の近接分岐を分離して認知的複雑度を下げるため切り出している。
    * @param p 攻撃を行うプレイヤー
    * @param range 攻撃有効射程
-   * @param damage 歩行者へ与えるダメージ
+   * @param damage 基礎ダメージ量
    */
   private fireFistMelee(p: PlayerEntity, range: number, damage: number): void {
+    const actualDamage = p.doubleDamageTimer > 0 ? damage * 2 : damage;
     p.punchTimer = 0.24;
     this.world.recentShots.push({
       playerId: p.id,
@@ -165,8 +169,8 @@ export class CombatSystem {
       angle: p.angle,
       isSilenced: true,
     });
-    this.punchOtherPlayers(p, range);
-    this.punchPedestrians(p, range, damage);
+    this.punchOtherPlayers(p, range, actualDamage);
+    this.punchPedestrians(p, range, actualDamage);
   }
 
   /**

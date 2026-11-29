@@ -78,7 +78,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(p1.alive).toBe(true);
   });
 
-  it('素手攻撃: 相手を殺傷せず 3秒間ノックダウン (stunTimer) させる', () => {
+  it('素手攻撃: 相手を1発で殺傷せずダメージ(15)と 3秒間ノックダウン (stunTimer) を与える', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
@@ -96,7 +96,45 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     world.step(1 / 60);
 
     expect(p2.alive).toBe(true);
+    expect(p2.hp).toBe(85);
     expect(p2.stunTimer).toBeCloseTo(3.0, 1);
+  });
+
+  it('素手攻撃: 連続パンチ（スタン中含む）でダメージが蓄積し相手を撃破できる（倍ダメも有効）', () => {
+    const world = createTestWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const p2 = world.addPlayer('p2', 'Bob', false);
+    p2.invulnTimer = 0;
+    p2.x = p1.x + 1.0;
+    p2.y = p1.y;
+
+    // 1発目: 通常ダメージ15 (HP 100 -> 85) + スタン
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+    expect(p2.hp).toBe(85);
+    expect(p2.stunTimer).toBeCloseTo(3.0, 1);
+
+    // スタン中でもクールダウン明けに追撃するとダメージが入る（スタン時間は延長されない）
+    p1.fireCooldown = 0;
+    p1.doubleDamageTimer = 5.0; // 倍ダメで 30 ダメージ (85 -> 55)
+    world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+    expect(p2.hp).toBe(55);
+    expect(p2.stunTimer).toBeLessThan(3.0);
+
+    // 残りHP55を倍ダメ(30) x 2回で削り切る
+    p1.fireCooldown = 0;
+    world.applyInput('p1', { seq: 3, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+    expect(p2.hp).toBe(25);
+    expect(p2.alive).toBe(true);
+
+    p1.fireCooldown = 0;
+    world.applyInput('p1', { seq: 4, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
+    world.step(1 / 60);
+    expect(p2.hp).toBe(0);
+    expect(p2.alive).toBe(false);
+    expect(world.recentHudNotices.some((n) => n.kind === 'kill' && n.text.includes('素手'))).toBe(true);
   });
 
   it('他プレイヤーと接触し続けても素手スタンの連続上書きで永久フリーズせず復帰して移動できる', () => {
@@ -104,6 +142,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     const p1 = world.addPlayer('p1', 'Alice', false);
     const attacker = world.addPlayer('p2', 'Bob', false);
     p1.invulnTimer = 0;
+    p1.armor = 200; // 連続パンチのダメージで途中死亡せずスタン復帰を検証するため
     attacker.invulnTimer = 0;
     attacker.x = p1.x + 1.0;
     attacker.y = p1.y;
