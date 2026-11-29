@@ -15,11 +15,8 @@ import {
   generateCityMap,
   TileType,
 } from '../map/MapData';
-import type { TireCoatCode } from '../engine/SkidMarkSystem';
 import { InputAction, PlayerInputState } from '../input/InputManager';
 import { KillCause, MatchConfig, MatchRulesEngine } from './rules/GameRules';
-import { NpcDriverAI } from './npc/NpcTypes';
-import type { AiControlMode } from './npc/NpcTypes';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
 import { CharacterActor, PlayerActor, WeaponSlot } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
@@ -42,7 +39,39 @@ import {
 } from './systems/CombatSystem';
 
 export type { WeaponSlot };
-export type PlayerEntity = PlayerActor;
+import type {
+  BloodSparkEvent, CollisionAudioEvent, ExplosionEvent, FireZone, GuardEntity,
+  HazardEntity, HudNoticeEvent, IWorldState, LightningArc, MeleeHitEvent,
+  PickupAudioEvent, PickupEntity, PlayerCorpse, PlayerEntity, PlayerKillEvent,
+  ProjectileEntity, ScorePopupEvent, ShotAudioEvent, SparkEvent, TrainState,
+  VehicleEntity, VehicleRunOverEvent, WaterJetEvent,
+} from './WorldTypes';
+export type {
+  BloodSparkEvent,
+  CollisionAudioEvent,
+  ExplosionEvent,
+  FireZone,
+  GuardEntity,
+  HazardEntity,
+  HudNoticeEvent,
+  IWorldState,
+  LightningArc,
+  MeleeHitEvent,
+  PickupAudioEvent,
+  PickupEntity,
+  PlayerCorpse,
+  PlayerEntity,
+  PlayerKillEvent,
+  ProjectileEntity,
+  ScorePopupCategory,
+  ScorePopupEvent,
+  ShotAudioEvent,
+  SparkEvent,
+  TrainState,
+  VehicleEntity,
+  VehicleRunOverEvent,
+  WaterJetEvent,
+} from './WorldTypes';
 export {
   PLAYER_CORPSE_DURATION_SEC,
   VEHICLE_WRECK_DURATION_SEC,
@@ -53,253 +82,10 @@ export {
 };
 export type { VehicleDamageStage, VehicleObbContact, VehicleObbObbCollision };
 
-export interface VehicleEntity {
-  id: string;
-  numericId?: number;
-  category: VehicleCategory;
-  x: number;
-  y: number;
-  z: number;
-  vz: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  turretAngle: number;
-  gear: 1 | 2 | 3;
-  hp: number;
-  maxHp: number;
-  driverId: string | null;
-  sirenActive: boolean;
-  braking: boolean;
-  handbraking: boolean;
-  skidding: boolean;
-  tireCoat: TireCoatCode;
-  throttleActive: boolean;
-  isSmoking: boolean;
-  isBurning: boolean;
-  onFire: boolean;
-  burnTimer: number;
-  burnGraceTimer: number;
-  bombTimer: number;
-  chainExplosionTimer: number;
-  doorTimer: number;
-  damageMask: number;
-  hitFlashTimer: number;
-  exploded: boolean;
-  wreckTimer: number;
-  isPoliceNpc: boolean;
-  policeTargetId: string | null;
-  vehicleWeapon: 'machine_gun' | 'oil_slick' | 'mine' | 'car_bomb' | null;
-  vehicleWeaponAmmo: number;
-  vehicleFireCooldown: number;
-  isNpc?: boolean;
-  aiControlMode?: AiControlMode;
-  honking?: boolean;
-  antennaAngle?: number;
-  jammedAccelerator?: boolean;
-  gangId?: string;
-  isRoadblock?: boolean;
-  passengersCount?: number;
-  taxiFareTimer?: number;
-  lastDamageBy?: string | null;
-  collisionRecoilTimer?: number;
-  aiDriver?: NpcDriverAI;
-}
-
-export interface HazardEntity {
-  id: string;
-  kind: 'oil' | 'mine';
-  ownerId: string;
-  x: number;
-  y: number;
-  armTimer: number;
-  ttl: number;
-}
-
-export interface PickupEntity {
-  id: string;
-  x: number;
-  y: number;
-  kind: 'weapon' | 'armor' | 'health' | 'powerup' | 'vehicle_weapon' | 'bribe';
-  weaponId?: WeaponId;
-  vehicleWeapon?: 'machine_gun' | 'oil_slick' | 'mine';
-  powerupType?: 'invuln' | 'invis' | 'electro' | 'gang' | 'double_damage' | 'fast_reload';
-  respawnTimer: number;
-}
-
-export interface GuardEntity {
-  id: string;
-  ownerId: string;
-  x: number;
-  y: number;
-  hp: number;
-  fireCooldown: number;
-}
-
-export interface ProjectileEntity {
-  id: string;
-  ownerId: string;
-  weaponId: WeaponId;
-  x: number;
-  y: number;
-  z?: number;
-  vx: number;
-  vy: number;
-  vz?: number;
-  ttl: number;
-  damage: number;
-  explosionRadius: number;
-  isThrowable?: boolean;
-  fuseTimer?: number;
-  killCause?: KillCause;
-}
-
-export interface ExplosionEvent {
-  eventId: number;
-  x: number;
-  y: number;
-  z: number;
-  radius: number;
-  explosionClass: ExplosionClass;
-  attackerId: string | null;
-}
-
-export interface FireZone {
-  id: string;
-  x: number;
-  y: number;
-  z: number;
-  radius: number;
-  ttl: number;
-  maxTtl: number;
-  ownerId: string | null;
-  isWallFire: boolean;
-}
-
-export interface BloodSparkEvent {
-  x: number;
-  y: number;
-  dirX: number;
-  dirY: number;
-  isFatal: boolean;
-  isCharred: boolean;
-}
-
-export interface SparkEvent {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  paintHex?: number;
-  kind?: 'bullet_spark' | 'scrape_spark';
-}
-
-export interface LightningArc {
-  startX: number;
-  startY: number;
-  startZ: number;
-  endX: number;
-  endY: number;
-  endZ: number;
-}
-
-export interface WaterJetEvent {
-  x: number;
-  y: number;
-  angle: number;
-  rangeMeters: number;
-}
-
-export interface CollisionAudioEvent {
-  x: number;
-  y: number;
-  speed: number;
-}
-
-export interface VehicleRunOverEvent {
-  x: number;
-  y: number;
-  speed: number;
-}
-
-export interface ShotAudioEvent {
-  playerId: string;
-  weaponId: WeaponId;
-  x: number;
-  y: number;
-  angle?: number;
-  isSilenced?: boolean;
-}
-
-export interface MeleeHitEvent {
-  attackerId: string;
-  x: number;
-  y: number;
-}
-
-export interface PickupAudioEvent {
-  playerId: string;
-  x: number;
-  y: number;
-}
-
-export interface PlayerKillEvent {
-  attackerId: string | null;
-  victimId: string;
-  x: number;
-  y: number;
-}
-
-export type ScorePopupCategory =
-  | 'kill_weapon'
-  | 'kill_ram'
-  | 'kill_bomb'
-  | 'vehicle_destroy'
-  | 'vehicle_hit'
-  | 'carjack'
-  | 'minor_hit';
-
-export interface ScorePopupEvent {
-  x: number;
-  y: number;
-  z: number;
-  amount: number;
-  category: ScorePopupCategory;
-}
-
-export interface HudNoticeEvent {
-  playerId: string;
-  kind: 'vehicle' | 'pickup' | 'kill' | 'busted' | 'biome';
-  text: string;
-}
-
-export interface TrainState {
-  active: boolean;
-  x: number;
-  y: number;
-  angle: number;
-  waypointIndex: number;
-  speed?: number;
-  stationPhase?: 'cruise' | 'entry' | 'stop' | 'platform' | 'exit';
-  stationTimer?: number;
-  currentStationId?: string | null;
-}
-
-export interface PlayerCorpse {
-  id: string;
-  playerId: string;
-  x: number;
-  y: number;
-  angle: number;
-  colorIndex: number;
-  isCharred: boolean;
-  timer: number;
-}
-
 /**
  * ゲーム全体の権威状態（各専門システムを統括するファサード）
  */
-export class WorldState {
+export class WorldState implements IWorldState {
   readonly map: CityMapData;
   readonly rules: MatchRulesEngine;
   readonly players = new Map<string, PlayerEntity>();
@@ -337,6 +123,12 @@ export class WorldState {
   private lastPlayerBiome = new Map<string, BiomeId>();
   private nextEntitySeq = 1;
 
+  /**
+   * ワールド状態の初期化。
+   * マップ生成、各種サブシステムの構築、ピックアップおよび巡回列車の初期配置を行う。
+   * ゲームシミュレーション全体のルート状態を構築するため。
+   * @param config 試合設定
+   */
   constructor(config: MatchConfig) {
     this.map = generateCityMap(config.mapId);
     this.rules = new MatchRulesEngine(config, []);
@@ -368,14 +160,37 @@ export class WorldState {
     }
   }
 
+  /**
+   * 数値連番ID割り当て。
+   * エンティティ同期用のユニークな数値連番を発行して返す。
+   * バイナリスナップショット等で文字列IDの代わりに軽量な数値識別子を用いるため。
+   * @returns 新しい数値連番
+   */
   allocateNumericSeq(): number {
     return this.nextEntitySeq++;
   }
 
+  /**
+   * 文字列エンティティID割り当て。
+   * 指定プレフィックスと連番を組み合わせた一意なエンティティIDを発行する。
+   * 動的生成される車両・弾丸・NPC等の識別子衝突を防ぐため。
+   * @param prefix IDのプレフィックス文字列
+   * @returns 生成された一意なID文字列
+   */
   allocateEntityId(prefix: string): string {
     return `${prefix}_${this.nextEntitySeq++}`;
   }
 
+  /**
+   * プレイヤー追加。
+   * 安全なスポーン地点と重複しないカラーを選択してプレイヤーアクターを生成・登録する。
+   * 試合開始時や途中参加時にプレイヤーをワールドおよびルール管理へ組み込むため。
+   * @param id プレイヤーID
+   * @param name 表示名
+   * @param isBot BOTプレイヤーの場合は true
+   * @param colorIndex 希望するカラーインデックス（省略時は自動選択）
+   * @returns 生成されたプレイヤーエンティティ
+   */
   addPlayer(id: string, name: string, isBot: boolean, colorIndex?: number): PlayerEntity {
     const idx = this.players.size;
     const sp = this.mapQuery.selectSafeSpawnPoint();
@@ -405,6 +220,17 @@ export class WorldState {
     return p;
   }
 
+  /**
+   * 車両スポーン処理。
+   * 指定カテゴリ・座標・向きの車両エンティティを生成し、ワールドの車両マップへ登録する。
+   * 初期配置・NPC交通生成・警察車両出動の車両生成を統一するため。
+   * @param category 車両カテゴリ
+   * @param x スポーンX座標
+   * @param y スポーンY座標
+   * @param angle 初期向き（ラジアン）
+   * @param isPoliceNpc 警察NPC車両の場合は true
+   * @returns 生成された車両エンティティ
+   */
   spawnVehicle(category: VehicleCategory, x: number, y: number, angle: number, isPoliceNpc = false): VehicleEntity {
     const spec = VEHICLES[category];
     const seq = this.nextEntitySeq++;
@@ -454,13 +280,23 @@ export class WorldState {
     return v;
   }
 
+  /**
+   * プレイヤー入力適用。
+   * 指定プレイヤーの最新入力状態を保持し、次回のシミュレーションティックで使用する。
+   * ネットワーク受信やローカル入力をワールド更新ループと疎結合にするため。
+   * @param playerId 対象プレイヤーID
+   * @param input 最新の入力状態
+   */
   applyInput(playerId: string, input: PlayerInputState): void {
     this.latestInputs.set(playerId, input);
   }
 
-  step(dt: number): void {
-    if (this.rules.isFinished()) return;
-    this.elapsedSec += dt;
+  /**
+   * ティック単位イベント配列のクリア。
+   * 1ティックごとに消費されるエフェクト・通知・ログ配列の長さを0にリセットする。
+   * step() の初期化処理を切り出して可読性と認知的複雑度を改善するため実装している。
+   */
+  private clearTickEvents(): void {
     this.recentExplosions.length = 0;
     this.recentSparks.length = 0;
     this.recentBloodSparks.length = 0;
@@ -475,14 +311,73 @@ export class WorldState {
     this.recentWantedIncreases.length = 0;
     this.activeLightningArcs.length = 0;
     this.recentWaterJets.length = 0;
+  }
 
+  /**
+   * 感電フラグのティック開始時リセット。
+   * 全プレイヤーおよび歩行者の isShockedThisTick を false に戻す。
+   * 感電継続判定を正確に行う前処理として step() から分離している。
+   */
+  private resetShockedFlags(): void {
     for (const p of this.players.values()) {
       p.isShockedThisTick = false;
     }
     for (const ped of this.npcManager.pedestrians) {
       ped.isShockedThisTick = false;
     }
+  }
 
+  /**
+   * 感電蓄積値のリセット処理。
+   * 今ティックで感電しなかったエンティティの shockProgress を 0 に戻す。
+   * step() の後処理を切り出して認知的複雑度を抑えるため実装している。
+   */
+  private clearExpiredShockProgress(): void {
+    for (const p of this.players.values()) {
+      if (!p.isShockedThisTick && p.shockProgress) {
+        p.shockProgress = 0;
+      }
+    }
+    for (const ped of this.npcManager.pedestrians) {
+      if (!ped.isShockedThisTick && ped.shockProgress) {
+        ped.shockProgress = 0;
+      }
+    }
+  }
+
+  /**
+   * プレイヤー・車両およびバイオーム進入更新。
+   * BOT入力計算、全プレイヤー更新、車両更新、バイオーム遷移通知を実行する。
+   * step() 内のループ群を整理し複雑度を低減するため切り出している。
+   * @param dt 経過時間（秒）
+   */
+  /**
+   * プレイヤーのバイオーム進入判定更新。
+   * 生存中プレイヤーの現在バイオームが前回から変化した場合にHUD通知イベントを発行する。
+   * updatePlayersAndVehicles の複雑度を下げるため分離している。
+   */
+  private updatePlayerBiomes(): void {
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      const biome = this.getBiomeAtWorld(p.x, p.y);
+      if (this.lastPlayerBiome.get(p.id) !== biome) {
+        this.lastPlayerBiome.set(p.id, biome);
+        this.recentHudNotices.push({
+          playerId: p.id,
+          kind: 'biome',
+          text: BIOME_NAMES[biome] ?? biome,
+        });
+      }
+    }
+  }
+
+  /**
+   * プレイヤー・車両一括更新。
+   * BOT入力の算出、全プレイヤーの行動更新、全車両の物理更新と残骸削除、バイオーム通知更新を実行する。
+   * step() 内のプレイヤー・車両更新フェーズを切り出して可読性を保つため。
+   * @param dt 経過時間（秒）
+   */
+  private updatePlayersAndVehicles(dt: number): void {
     for (const p of this.players.values()) {
       if (p.isBot && p.alive) {
         this.latestInputs.set(p.id, this.botAi.computeBotInput(p, dt));
@@ -500,19 +395,22 @@ export class WorldState {
       }
     }
 
-    // バイオーム進入判定: エリア境界を跨いだプレイヤーへバイオーム名を通知
-    for (const p of this.players.values()) {
-      if (!p.alive) continue;
-      const biome = this.getBiomeAtWorld(p.x, p.y);
-      if (this.lastPlayerBiome.get(p.id) !== biome) {
-        this.lastPlayerBiome.set(p.id, biome);
-        this.recentHudNotices.push({
-          playerId: p.id,
-          kind: 'biome',
-          text: BIOME_NAMES[biome] ?? biome,
-        });
-      }
-    }
+    this.updatePlayerBiomes();
+  }
+
+  /**
+   * ワールドシミュレーション1ティック更新。
+   * 各種イベントのリセット後、プレイヤー・車両・NPC・戦闘・衝突解決・ルール進行を順次更新する。
+   * 固定タイムステップでワールド全体の状態を整合性を保って進めるため。
+   * @param dt 経過時間（秒）
+   */
+  step(dt: number): void {
+    if (this.rules.isFinished()) return;
+    this.elapsedSec += dt;
+    this.clearTickEvents();
+    this.resetShockedFlags();
+
+    this.updatePlayersAndVehicles(dt);
 
     this.vehiclePhysics.resolveVehicleCollisions();
     this.npcManager.step(dt);
@@ -526,75 +424,63 @@ export class WorldState {
     this.vehiclePhysics.updateTrain(dt);
     this.combat.updatePlayerCorpses(dt);
 
-    // 感電継続が途切れた歩行者・プレイヤーの感電蓄積をリセット
-    for (const p of this.players.values()) {
-      if (!p.isShockedThisTick && p.shockProgress) {
-        p.shockProgress = 0;
-      }
-    }
-    for (const ped of this.npcManager.pedestrians) {
-      if (!ped.isShockedThisTick && ped.shockProgress) {
-        ped.shockProgress = 0;
-      }
-    }
+    this.clearExpiredShockProgress();
 
     this.combat.updateBurningEntities(dt);
 
     this.rules.tick(dt);
   }
 
-  private updatePlayer(p: PlayerEntity, dt: number): void {
-    if (!p.alive) {
-      p.respawnTimer -= dt;
-      if (p.respawnTimer <= 0) {
-        this.combat.respawnPlayer(p);
+  /**
+   * 帯電接触ダメージ判定。
+   * ElectroFingers 効果中のプレイヤーが近接する他プレイヤーへ感電ダメージ・スタンを与える。
+   * updatePlayer の状態異常処理を分離するため切り出している。
+   * @param p 帯電中のプレイヤー
+   */
+  private applyElectroFingersContact(p: PlayerEntity): void {
+    if (p.electroTimer <= 0 || p.electroCooldown > 0 || p.vehicleId !== null) return;
+    for (const other of this.players.values()) {
+      if (other.id === p.id || !other.alive || other.vehicleId !== null) continue;
+      if (Math.hypot(other.x - p.x, other.y - p.y) <= 1.2) {
+        this.damagePlayer(other.id, 50, p.id, KillCause.WEAPON, 'electro_gun');
+        other.stunTimer = 1.5;
+        p.electroCooldown = 1.0;
+        break;
       }
+    }
+  }
+
+  /**
+   * 手配度★1自然減衰タイマー更新。
+   * 警察から視認されていない場合に冷却タイマーを進め、閾値到達で手配度を解除する。
+   * updatePlayer の状態更新を分割して複雑度を抑えるため切り出している。
+   * @param p 対象プレイヤー
+   * @param dt 経過時間（秒）
+   */
+  private updateWantedCooldown(p: PlayerEntity, dt: number): void {
+    if (p.wantedLevel !== 1) return;
+    const spec = WANTED_LEVELS[0];
+    const isSpotted = this.npcManager.policeSpottingPlayer.get(p.id) ?? false;
+    if (isSpotted) {
+      p.wantedCooldownTimer = 0;
       return;
     }
-
-    p.tickTimers(dt);
-
-    // ElectroFingers 接触判定
-    if (p.electroTimer > 0 && p.electroCooldown <= 0 && p.vehicleId === null) {
-      for (const other of this.players.values()) {
-        if (other.id === p.id || !other.alive || other.vehicleId !== null) continue;
-        if (Math.hypot(other.x - p.x, other.y - p.y) <= 1.2) {
-          this.damagePlayer(other.id, 50, p.id, KillCause.WEAPON, 'electro_gun');
-          other.stunTimer = 1.5;
-          p.electroCooldown = 1.0;
-          break;
-        }
+    if (spec.cooldownSec > 0) {
+      p.wantedCooldownTimer += dt;
+      if (p.wantedCooldownTimer >= spec.cooldownSec) {
+        this.clearWantedLevel(p.id);
       }
     }
+  }
 
-    if (p.stunTimer > 0) {
-      p.stunTimer = Math.max(0, p.stunTimer - dt);
-      p.vx = 0;
-      p.vy = 0;
-      if (p.stunTimer === 0) {
-        // スタン復帰直後の連続スタン（永久フリーズ）を防ぐ耐性時間
-        p.stunCooldown = 1.5;
-      }
-      return;
-    }
-
-    if (p.wantedLevel === 1) {
-      const spec = WANTED_LEVELS[0];
-      const isSpotted = this.npcManager.policeSpottingPlayer.get(p.id) ?? false;
-      if (isSpotted) {
-        p.wantedCooldownTimer = 0;
-      } else if (spec.cooldownSec > 0) {
-        p.wantedCooldownTimer += dt;
-        if (p.wantedCooldownTimer >= spec.cooldownSec) {
-          this.clearWantedLevel(p.id);
-        }
-      }
-    }
-
-    const input = this.latestInputs.get(p.id);
-    if (!input) return;
-
-    // 武器双方向切替 (X / Z) および歩行時 1/2/3 ダイレクト切替
+  /**
+   * 武器スロット切替入力処理。
+   * X/Z による前後切替および歩行時の 1/2/3 ダイレクト切替をエッジ検出で処理する。
+   * ネストした三項演算子を避け入力処理を明確化するため切り出している。
+   * @param p 対象プレイヤー
+   * @param input プレイヤー入力状態
+   */
+  private processWeaponSwitchInput(p: PlayerEntity, input: PlayerInputState): void {
     const nextPressed = (input.actions & InputAction.NEXT_WEAPON) !== 0;
     const prevPressed = (input.actions & InputAction.PREV_WEAPON) !== 0;
     if (nextPressed && !p.lastNextWeaponPressed) {
@@ -606,135 +492,120 @@ export class WorldState {
     p.lastNextWeaponPressed = nextPressed;
     p.lastPrevWeaponPressed = prevPressed;
 
-    const slotMask =
-      input.actions & (InputAction.WEAPON_1 | InputAction.WEAPON_2 | InputAction.WEAPON_3);
+    const slotMask = input.actions & (InputAction.WEAPON_1 | InputAction.WEAPON_2 | InputAction.WEAPON_3);
     if (!p.vehicleId) {
       const rising = slotMask & ~p.lastWeaponSlotMask;
-      const targetIndex =
-        (rising & InputAction.WEAPON_1) !== 0
-          ? 0
-          : (rising & InputAction.WEAPON_2) !== 0
-            ? 1
-            : (rising & InputAction.WEAPON_3) !== 0
-              ? 2
-              : -1;
+      const slotFlags = [InputAction.WEAPON_1, InputAction.WEAPON_2, InputAction.WEAPON_3];
+      const targetIndex = slotFlags.findIndex((flag) => (rising & flag) !== 0);
       if (targetIndex >= 0) {
         p.selectWeaponSlot(targetIndex);
       }
     }
     p.lastWeaponSlotMask = slotMask;
+  }
 
-    // 車両乗降エッジ判定
-    const enterPressed = (input.actions & InputAction.ENTER_EXIT) !== 0;
-    if (enterPressed && !p.lastEnterExitPressed) {
-      if (p.vehicleId) {
-        this.vehiclePhysics.exitVehicle(p);
-      } else {
-        this.vehiclePhysics.tryEnterNearestVehicle(p);
-      }
-    }
-    p.lastEnterExitPressed = enterPressed;
+  /**
+   * 塗装・修理ショップ利用判定。
+   * 緊急車両以外の車両でショップ範囲内に進入し、資金が十分な場合に修理と手配度解除を行う。
+   * 運転更新処理のネストを浅く保つため切り出している。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   */
+  private tryUsePaintShop(p: PlayerEntity, v: VehicleEntity): void {
+    const isEmergency = ['police', 'ambulance', 'firetruck', 'swat'].includes(v.category);
+    if (isEmergency || p.score < 1000) return;
 
-    if (p.vehicleId) {
-      const v = this.vehicles.get(p.vehicleId);
-      if (!v || v.exploded) {
-        p.vehicleId = null;
-        p.pendingExit = false;
-      } else if (v.driverId !== p.id) {
-        // 他のドライバーに運転権が移った場合は車内に取り残されないよう安全に降車させる
-        this.vehiclePhysics.placePlayerOutsideVehicle(p, v);
-        p.vehicleId = null;
-        p.pendingExit = false;
-      } else {
-        this.vehiclePhysics.driveVehicle(p, v, input, dt);
-
-        p.x = v.x;
-        p.y = v.y;
-        p.angle = v.angle;
-
-        if (v.category === 'ambulance' && p.hp < PLAYER_CONFIG.maxHp) {
-          p.hp = Math.min(PLAYER_CONFIG.maxHp, p.hp + 5 * dt);
-        }
-        // 緊急車両（パトカー・救急車・消防車・SWAT）は塗装・修理ショップ利用不可
-        const isEmergency = ['police', 'ambulance', 'firetruck', 'swat'].includes(v.category);
-        if (!isEmergency) {
-          for (const shop of this.map.paintShops) {
-            if (Math.hypot(v.x - shop.x, v.y - shop.y) < 4.5 && (p.wantedLevel > 0 || v.hp < v.maxHp)) {
-              if (p.score >= 1000) {
-                p.score -= 1000;
-                v.hp = v.maxHp;
-                v.burnTimer = 0;
-                v.isSmoking = false;
-                v.isBurning = false;
-                this.clearWantedLevel(p.id);
-              }
-            }
-          }
-        }
+    for (const shop of this.map.paintShops) {
+      if (Math.hypot(v.x - shop.x, v.y - shop.y) < 4.5 && (p.wantedLevel > 0 || v.hp < v.maxHp)) {
+        p.score -= 1000;
+        v.hp = v.maxHp;
+        v.burnTimer = 0;
+        v.isSmoking = false;
+        v.isBurning = false;
+        this.clearWantedLevel(p.id);
         return;
       }
     }
+  }
 
-    // カメラパン中はキャラクターの移動を止める
-    const isCameraPan = (input.actions & InputAction.CAMERA_PAN) !== 0;
-
-    const startGroundZ = this.getGroundElevationAt(p.x, p.y);
-    const isGrounded = p.z <= startGroundZ + 0.05 && p.vz <= 0;
-
-    // 徒歩移動（タンク操作 vs ダイレクト操作）
-    if (!isCameraPan) {
-      const isTank = (input.actions & InputAction.TANK_MODE) !== 0;
-      const baseSpeed =
-        (input.actions & InputAction.SPRINT) !== 0 ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed;
-
-      if (isTank) {
-        p.angle += input.moveX * 4.2 * dt;
-        const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
-        if (isGrounded) {
-          const speed = forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65;
-          p.vx = Math.cos(p.angle) * forwardInput * speed;
-          p.vy = Math.sin(p.angle) * forwardInput * speed;
-        } else {
-          // ジャンプ中も方向変換に追従して進行方向を変えられる
-          const speed =
-            forwardInput !== 0
-              ? forwardInput * (forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65)
-              : Math.hypot(p.vx, p.vy);
-          p.vx = Math.cos(p.angle) * speed;
-          p.vy = Math.sin(p.angle) * speed;
-        }
-      } else {
-        p.vx = input.moveX * baseSpeed;
-        p.vy = input.moveY * baseSpeed;
-        p.angle = input.aimAngle;
-      }
-    } else if (isCameraPan && isGrounded) {
-      p.vx = 0;
-      p.vy = 0;
+  /**
+   * 乗車中プレイヤーの運転・状態同期処理。
+   * 車両が消滅・奪取された場合の降車復旧と、運転時の座標同期・救急回復・塗装ショップ判定を行う。
+   * updatePlayer の乗車ブランチを分離するため切り出している。
+   * @param p 対象プレイヤー
+   * @param input プレイヤー入力状態
+   * @param dt 経過時間（秒）
+   * @returns 乗車状態が継続し以降の徒歩処理をスキップする場合は true
+   */
+  private processVehicleDriving(p: PlayerEntity, input: PlayerInputState, dt: number): boolean {
+    if (!p.vehicleId) return false;
+    const v = this.vehicles.get(p.vehicleId);
+    if (!v || v.exploded) {
+      p.vehicleId = null;
+      p.pendingExit = false;
+      return false;
+    }
+    if (v.driverId !== p.id) {
+      // 他のドライバーに運転権が移った場合は車内に取り残されないよう安全に降車させる
+      this.vehiclePhysics.placePlayerOutsideVehicle(p, v);
+      p.vehicleId = null;
+      p.pendingExit = false;
+      return false;
     }
 
-    // ジャンプ開始判定 (Space) - 全車両(最大高さ約2.9m)を飛び越えられる初速(最高高度約3.24m)
-    const jumpPressed = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
-    if (jumpPressed && !p.lastJumpPressed && isGrounded) {
-      p.jump();
+    this.vehiclePhysics.driveVehicle(p, v, input, dt);
+    p.x = v.x;
+    p.y = v.y;
+    p.angle = v.angle;
+
+    if (v.category === 'ambulance' && p.hp < PLAYER_CONFIG.maxHp) {
+      p.hp = Math.min(PLAYER_CONFIG.maxHp, p.hp + 5 * dt);
     }
-    p.lastJumpPressed = jumpPressed;
+    this.tryUsePaintShop(p, v);
+    return true;
+  }
 
-    this.moveActorOnFoot(p, p.vx * dt, p.vy * dt);
+  /**
+   * タンク操作時の速度ベクトル更新。
+   * 旋回入力と前後入力から接地・空中それぞれの速度ベクトルを計算する。
+   * ネストした条件式を排除し移動ロジックを分離するため切り出している。
+   * @param p 対象プレイヤー
+   * @param input プレイヤー入力状態
+   * @param baseSpeed 基本移動速度
+   * @param isGrounded 接地中かどうか
+   * @param dt 経過時間（秒）
+   */
+  private applyTankMovement(
+    p: PlayerEntity,
+    input: PlayerInputState,
+    baseSpeed: number,
+    isGrounded: boolean,
+    dt: number
+  ): void {
+    p.angle += input.moveX * 4.2 * dt;
+    const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
+    const directionalSpeed = forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65;
 
-    // Z軸放物線運動＆地形高度追従（着地点に車両がある場合は着地せず車両上面でジャンプを延長する）
-    const groundZ = p.updateZPhysics(
-      dt,
-      (x, y) => this.getGroundElevationAt(x, y),
-      (x, y, r) => this.getVehicleTopAtPoint(x, y, r)
-    );
-
-    if (p.isWaterSubmerged(groundZ, this.getTileAtWorld(p.x, p.y) === TileType.WATER)) {
-      this.damagePlayer(p.id, 999, null, KillCause.SUICIDE_OR_COP, 'water');
+    if (isGrounded) {
+      p.vx = Math.cos(p.angle) * forwardInput * directionalSpeed;
+      p.vy = Math.sin(p.angle) * forwardInput * directionalSpeed;
       return;
     }
 
-    // 攻撃 / 投擲チャージ処理
+    const airSpeed = forwardInput !== 0 ? forwardInput * directionalSpeed : Math.hypot(p.vx, p.vy);
+    p.vx = Math.cos(p.angle) * airSpeed;
+    p.vy = Math.sin(p.angle) * airSpeed;
+  }
+
+  /**
+   * 攻撃および投擲チャージ入力処理。
+   * 投擲武器の溜め・発射と通常武器のトリガー判定を行う。
+   * updatePlayer の戦闘入力を分離して可読性を保つため切り出している。
+   * @param p 対象プレイヤー
+   * @param input プレイヤー入力状態
+   * @param dt 経過時間（秒）
+   */
+  private processWeaponFireInput(p: PlayerEntity, input: PlayerInputState, dt: number): void {
     const slot = p.weapons[p.activeWeaponIndex] ?? p.weapons[0];
     const spec = WEAPONS[slot.id];
     const firePressed = (input.actions & InputAction.FIRE) !== 0;
@@ -746,13 +617,137 @@ export class WorldState {
         this.combat.fireWeapon(p, p.throwChargeSec);
         p.throwChargeSec = 0;
       }
-    } else if (firePressed && p.fireCooldown <= 0) {
+      return;
+    }
+
+    if (firePressed && p.fireCooldown <= 0) {
       this.combat.fireWeapon(p, 0);
     }
   }
 
   /**
+   * 車両乗降エッジ入力処理。
+   * ENTER_EXIT キーの立ち上がりを検出し、乗車中なら降車、徒歩なら最寄り車両への乗車を試みる。
+   * updatePlayer の乗降分岐を切り出して認知的複雑度を下げるため実装している。
+   * @param p 対象プレイヤー
+   * @param input プレイヤー入力状態
+   */
+  private processVehicleEnterExitInput(p: PlayerEntity, input: PlayerInputState): void {
+    const enterPressed = (input.actions & InputAction.ENTER_EXIT) !== 0;
+    if (enterPressed && !p.lastEnterExitPressed) {
+      if (p.vehicleId) {
+        this.vehiclePhysics.exitVehicle(p);
+      } else {
+        this.vehiclePhysics.tryEnterNearestVehicle(p);
+      }
+    }
+    p.lastEnterExitPressed = enterPressed;
+  }
+
+  /**
+   * 徒歩移動およびジャンプ入力処理。
+   * カメラパン制御・タンク/ダイレクト移動速度設定・ジャンプ開始・水平移動適用を行う。
+   * updatePlayer の徒歩物理処理を集約して複雑度を抑制するため切り出している。
+   * @param p 対象プレイヤー
+   * @param input プレイヤー入力状態
+   * @param dt 経過時間（秒）
+   */
+  private processFootMovement(p: PlayerEntity, input: PlayerInputState, dt: number): void {
+    const isCameraPan = (input.actions & InputAction.CAMERA_PAN) !== 0;
+    const startGroundZ = this.getGroundElevationAt(p.x, p.y);
+    const isGrounded = p.z <= startGroundZ + 0.05 && p.vz <= 0;
+
+    if (!isCameraPan) {
+      const baseSpeed =
+        (input.actions & InputAction.SPRINT) !== 0 ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed;
+      if ((input.actions & InputAction.TANK_MODE) !== 0) {
+        this.applyTankMovement(p, input, baseSpeed, isGrounded, dt);
+      } else {
+        p.vx = input.moveX * baseSpeed;
+        p.vy = input.moveY * baseSpeed;
+        p.angle = input.aimAngle;
+      }
+    } else if (isGrounded) {
+      p.vx = 0;
+      p.vy = 0;
+    }
+
+    const jumpPressed = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
+    if (jumpPressed && !p.lastJumpPressed && isGrounded) {
+      p.jump();
+    }
+    p.lastJumpPressed = jumpPressed;
+
+    this.moveActorOnFoot(p, p.vx * dt, p.vy * dt);
+  }
+
+  /**
+   * 個別プレイヤー更新。
+   * リスポーン待機、各種タイマー減算、スタン処理、入力に基づく移動・乗降・射撃・水没判定を実行する。
+   * プレイヤーごとの1ティック分の状態遷移を完結させるため。
+   * @param p 対象プレイヤーエンティティ
+   * @param dt 経過時間（秒）
+   */
+  private updatePlayer(p: PlayerEntity, dt: number): void {
+    if (!p.alive) {
+      p.respawnTimer -= dt;
+      if (p.respawnTimer <= 0) {
+        this.combat.respawnPlayer(p);
+      }
+      return;
+    }
+
+    p.tickTimers(dt);
+    this.applyElectroFingersContact(p);
+
+    if (p.stunTimer > 0) {
+      p.stunTimer = Math.max(0, p.stunTimer - dt);
+      p.vx = 0;
+      p.vy = 0;
+      if (p.stunTimer === 0) {
+        p.stunCooldown = 1.5;
+      }
+      return;
+    }
+
+    this.updateWantedCooldown(p, dt);
+
+    const input = this.latestInputs.get(p.id);
+    if (!input) return;
+
+    this.processWeaponSwitchInput(p, input);
+    this.processVehicleEnterExitInput(p, input);
+
+    if (this.processVehicleDriving(p, input, dt)) {
+      return;
+    }
+
+    this.processFootMovement(p, input, dt);
+
+    // Z軸放物線運動＆地形高度追従
+    const groundZ = p.updateZPhysics(
+      dt,
+      (x, y) => this.getGroundElevationAt(x, y),
+      (x, y, r) => this.getVehicleTopAtPoint(x, y, r)
+    );
+
+    if (p.isWaterSubmerged(groundZ, this.getTileAtWorld(p.x, p.y) === TileType.WATER)) {
+      this.damagePlayer(p.id, 999, null, KillCause.SUICIDE_OR_COP, 'water');
+      return;
+    }
+
+    this.processWeaponFireInput(p, input, dt);
+  }
+
+  /**
+   * 徒歩アクター水平移動。
    * 徒歩アクター（プレイヤー・NPC共通）の水平移動を壁・段差・車両衝突判定付きで実行する。
+   * 移動と障害物・車両押し戻しの連携を共通インターフェースで提供するため。
+   * @param actor 移動対象のキャラクターアクター
+   * @param dx X軸方向の移動量
+   * @param dy Y軸方向の移動量
+   * @param resolveVehicles 車両との押し戻し解決を行う場合は true
+   * @returns いずれかの軸で移動できた場合は true
    */
   moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles = true): boolean {
     return actor.moveWithCollision(
@@ -763,6 +758,19 @@ export class WorldState {
     );
   }
 
+  /**
+   * 軸分離壁判定付き移動試行。
+   * 目標位置が遮蔽されている場合にX軸・Y軸それぞれ単独での移動を試み、壁沿いの滑りを実現する。
+   * アクター同士の押し出し時に壁へめり込むのを防ぐため。
+   * @param actor 座標を持つ移動対象オブジェクト
+   * @param actor.x 移動対象のX座標
+   * @param actor.y 移動対象のY座標
+   * @param radius 衝突半径
+   * @param dx X軸方向の移動量
+   * @param dy Y軸方向の移動量
+   * @param actorZ アクターの現在Z高度
+   * @returns 移動できた場合は true
+   */
   private tryMoveActorWithBlocking(
     actor: { x: number; y: number },
     radius: number,
@@ -790,9 +798,12 @@ export class WorldState {
   }
 
   /**
-   * すべての徒歩プレイヤー・NPC・ガードがお互いに重ならないよう押し出し解決する。
+   * 衝突判定対象アクター収集。
+   * 地上付近に存在する徒歩プレイヤー・歩行者・ガードをリストアップする。
+   * resolveActorCollisions の収集ループを分離し認知的複雑度を下げるため切り出している。
+   * @returns 衝突解決対象アクター配列
    */
-  resolveActorCollisions(): void {
+  private collectCollidableActors(): Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }> {
     const actors: Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }> = [];
 
     for (const p of this.players.values()) {
@@ -807,49 +818,89 @@ export class WorldState {
       if (g.hp <= 0) continue;
       actors.push({ ref: g, radius: ACTOR_COLLISION_RADIUS, z: this.getGroundElevationAt(g.x, g.y), id: g.id });
     }
+    return actors;
+  }
 
+  /**
+   * 2アクター間の重なり押し出し解決。
+   * 2者が半径合計より近接している場合、法線方向へ均等に押し出し壁衝突時は片側へ補正する。
+   * 多重ループ内の判定・押し出しを分離して複雑度を抑制するため切り出している。
+   * @param a 対象アクターA
+   * @param a.ref アクターAの座標参照
+   * @param a.ref.x アクターAのX座標
+   * @param a.ref.y アクターAのY座標
+   * @param a.radius アクターAの衝突半径
+   * @param a.z アクターAのZ高度
+   * @param b 対象アクターB
+   * @param b.ref アクターBの座標参照
+   * @param b.ref.x アクターBのX座標
+   * @param b.ref.y アクターBのY座標
+   * @param b.radius アクターBの衝突半径
+   * @param b.z アクターBのZ高度
+   * @param i アクターAのインデックス
+   * @param j アクターBのインデックス
+   * @returns 重なりが発生して押し出しを行った場合は true
+   */
+  private resolveActorPairOverlap(
+    a: { ref: { x: number; y: number }; radius: number; z: number },
+    b: { ref: { x: number; y: number }; radius: number; z: number },
+    i: number,
+    j: number
+  ): boolean {
+    const minDist = a.radius + b.radius;
+    const dx = b.ref.x - a.ref.x;
+    const dy = b.ref.y - a.ref.y;
+    if (Math.abs(dx) >= minDist || Math.abs(dy) >= minDist) return false;
+    const dist = Math.hypot(dx, dy);
+    if (dist >= minDist) return false;
+
+    const fallbackAngle = ((i * 7 + j * 13) % 8) * (Math.PI / 4);
+    const nx = dist > 1e-6 ? dx / dist : Math.cos(fallbackAngle);
+    const ny = dist > 1e-6 ? dy / dist : Math.sin(fallbackAngle);
+
+    const halfPush = (minDist - dist) * 0.5;
+    const pushedA = this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush, a.z);
+    const pushedB = this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush, b.z);
+
+    if (!pushedA && pushedB) {
+      this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush, b.z);
+    } else if (pushedA && !pushedB) {
+      this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush, a.z);
+    }
+    return true;
+  }
+
+  /**
+   * 1パス分の全アクター対重なり解決。
+   * すべてのアクターペアを走査して重なりを押し出す。
+   * resolveActorCollisions の多重ループネストを浅く保つため切り出している。
+   * @param actors 衝突解決対象アクター配列
+   * @returns いずれかのペアで押し出しが発生した場合は true
+   */
+  private runCollisionPass(
+    actors: Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }>
+  ): boolean {
+    let anyOverlap = false;
+    for (let i = 0; i < actors.length; i++) {
+      for (let j = i + 1; j < actors.length; j++) {
+        if (this.resolveActorPairOverlap(actors[i], actors[j], i, j)) {
+          anyOverlap = true;
+        }
+      }
+    }
+    return anyOverlap;
+  }
+
+  /**
+   * すべての徒歩プレイヤー・NPC・ガードがお互いに重ならないよう押し出し解決する。
+   */
+  resolveActorCollisions(): void {
+    const actors = this.collectCollidableActors();
     if (actors.length < 2) return;
 
     const iterations = 8;
     for (let iter = 0; iter < iterations; iter++) {
-      let anyOverlap = false;
-      for (let i = 0; i < actors.length; i++) {
-        const a = actors[i];
-        for (let j = i + 1; j < actors.length; j++) {
-          const b = actors[j];
-          const minDist = a.radius + b.radius;
-          const dx = b.ref.x - a.ref.x;
-          const dy = b.ref.y - a.ref.y;
-          if (Math.abs(dx) >= minDist || Math.abs(dy) >= minDist) continue;
-          const dist = Math.hypot(dx, dy);
-          if (dist >= minDist) continue;
-
-          anyOverlap = true;
-          let nx: number;
-          let ny: number;
-          if (dist > 1e-6) {
-            nx = dx / dist;
-            ny = dy / dist;
-          } else {
-            const fallbackAngle = ((i * 7 + j * 13) % 8) * (Math.PI / 4);
-            nx = Math.cos(fallbackAngle);
-            ny = Math.sin(fallbackAngle);
-          }
-
-          const overlap = minDist - dist;
-          const halfPush = overlap * 0.5;
-          const pushedA = this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush, a.z);
-          const pushedB = this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush, b.z);
-
-          // 片方が壁等で動けなかった場合、もう片方を追加で押し出す
-          if (!pushedA && pushedB) {
-            this.tryMoveActorWithBlocking(b.ref, b.radius, nx * halfPush, ny * halfPush, b.z);
-          } else if (pushedA && !pushedB) {
-            this.tryMoveActorWithBlocking(a.ref, a.radius, -nx * halfPush, -ny * halfPush, a.z);
-          }
-        }
-      }
-      if (!anyOverlap) break;
+      if (!this.runCollisionPass(actors)) break;
     }
 
     // 押し出しによって車両内部に入らないよう再補正
@@ -860,14 +911,41 @@ export class WorldState {
 
   // --- 以下、既存呼び出し元向けのファサード委譲メソッド ---
 
+  /**
+   * 車両上面高度取得。
+   * 指定座標・半径に重なる車両の上面Z高度を返す。
+   * 車両の屋根上への着地・跳躍判定をファサード経由で提供するため。
+   * @param x 判定X座標
+   * @param y 判定Y座標
+   * @param radius 判定半径
+   * @returns 車両上面のZ高度（該当車両なしの場合は null）
+   */
   getVehicleTopAtPoint(x: number, y: number, radius = ACTOR_COLLISION_RADIUS): number | null {
     return this.vehiclePhysics.getVehicleTopAtPoint(x, y, radius);
   }
 
+  /**
+   * アクター車両衝突押し戻し。
+   * 徒歩アクターが車両の当たり判定内部に入り込まないよう外周へ押し戻す。
+   * 車両物理システムの衝突解決機能をワールド状態から委譲公開するため。
+   * @param actor 座標を持つ対象アクター
+   * @param actor.x アクターのX座標
+   * @param actor.y アクターのY座標
+   * @param radius アクターの衝突半径
+   * @param actorZ アクターの現在Z高度
+   */
   resolveActorVehicleBlocking(actor: { x: number; y: number }, radius: number, actorZ = 0): void {
     this.vehiclePhysics.resolveActorVehicleBlocking(actor, radius, actorZ);
   }
 
+  /**
+   * 車両爆発処理。
+   * 指定車両を爆発状態にし、周囲への爆風・延焼・乗員ダメージを発生させる。
+   * 戦闘システムやNPC管理から車両爆発を統一的に呼び出すため。
+   * @param v 爆発させる車両エンティティ
+   * @param explosionClass 爆発規模クラス
+   * @param attackerId 爆発を引き起こした攻撃者ID
+   */
   explodeVehicle(
     v: VehicleEntity,
     explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
@@ -876,10 +954,30 @@ export class WorldState {
     this.vehiclePhysics.explodeVehicle(v, explosionClass, attackerId);
   }
 
+  /**
+   * 車両強制降車処理。
+   * 指定プレイヤーを乗車中の車両から強制的に降ろし、必要に応じてスタンを付与する。
+   * 車両爆発時や逮捕時などの降車処理を共通化するため。
+   * @param playerId 対象プレイヤーID
+   * @param stunSec 降車後に付与するスタン秒数
+   * @returns 降車に成功した場合は true
+   */
   forceExitVehicle(playerId: string, stunSec = 0): boolean {
     return this.vehiclePhysics.forceExitVehicle(playerId, stunSec);
   }
 
+  /**
+   * 炎ゾーン生成。
+   * 指定座標に一定時間持続する炎ダメージ領域を生成する。
+   * 火炎瓶や爆発による延焼表現を戦闘システムへ委譲するため。
+   * @param x 中心X座標
+   * @param y 中心Y座標
+   * @param radius 炎の半径
+   * @param durationSec 持続時間（秒）
+   * @param ownerId 発生源のプレイヤーID
+   * @param isWallFire 壁炎エフェクト扱いの場合は true
+   * @returns 生成された炎ゾーンエンティティ
+   */
   spawnFireZone(
     x: number,
     y: number,
@@ -891,24 +989,37 @@ export class WorldState {
     return this.combat.spawnFireZone(x, y, radius, durationSec, ownerId, isWallFire);
   }
 
-  triggerExplosionEvent(
-    x: number,
-    y: number,
-    explosionClass: ExplosionClass,
-    maxDamage: number,
-    ownerId: string | null,
-    cause: KillCause = KillCause.WEAPON,
-    z = 0,
-    overrideRadius?: number,
-    detail?: string
-  ): ExplosionEvent {
-    return this.combat.triggerExplosionEvent(x, y, explosionClass, maxDamage, ownerId, cause, z, overrideRadius, detail);
+  /**
+   * 爆発イベント発生。
+   * 指定パラメータで爆発イベントを生成し、範囲ダメージとエフェクト通知を発生させる。
+   * 車両や武器など多様な爆発要因を戦闘システムの統一処理へ委譲するため。
+   * @param args CombatSystem.triggerExplosionEvent に渡す引数タプル
+   * @returns 生成された爆発イベント
+   */
+  triggerExplosionEvent(...args: Parameters<CombatSystem['triggerExplosionEvent']>): ExplosionEvent {
+    return this.combat.triggerExplosionEvent(...args);
   }
 
+  /**
+   * ギャングNPC召喚。
+   * 指定プレイヤーの味方ギャングメンバーを周囲にスポーンさせる。
+   * 特殊能力やアイテム効果からの召喚処理を戦闘システムへ委譲するため。
+   * @param ownerId 召喚主プレイヤーID
+   */
   summonGang(ownerId: string): void {
     this.combat.summonGang(ownerId);
   }
 
+  /**
+   * プレイヤーダメージ適用。
+   * 指定プレイヤーへダメージを与え、死亡判定・キルログ・手配度更新を連動させる。
+   * 各システムからのプレイヤー被弾処理を単一窓口に集約するため。
+   * @param victimId 被害者プレイヤーID
+   * @param amount ダメージ量
+   * @param attackerId 攻撃者ID（環境ダメージ等は null）
+   * @param cause キル要因
+   * @param detail キル詳細キー
+   */
   damagePlayer(
     victimId: string,
     amount: number,
@@ -919,18 +1030,53 @@ export class WorldState {
     this.combat.damagePlayer(victimId, amount, attackerId, cause, detail);
   }
 
+  /**
+   * 全プレイヤー可視範囲外判定。
+   * 指定座標が除外対象を除く全プレイヤーの視界外にあるかを返す。
+   * マップクエリの可視範囲判定をファサード経由で提供するため。
+   * @param x 判定X座標
+   * @param y 判定Y座標
+   * @param excludePlayerId 除外するプレイヤーID
+   * @returns 全プレイヤーの可視範囲外であれば true
+   */
   isOutsideAllPlayersVisibility(x: number, y: number, excludePlayerId?: string): boolean {
     return this.mapQuery.isOutsideAllPlayersVisibility(x, y, excludePlayerId);
   }
 
+  /**
+   * 犯罪スコア加算。
+   * 指定プレイヤーの犯罪スコアを増減させ、手配度レベルの更新を委譲する。
+   * 犯罪行為のペナルティ反映を戦闘システムへ集約するため。
+   * @param playerId 対象プレイヤーID
+   * @param delta 加算する犯罪スコア
+   */
   addCrimeScore(playerId: string, delta: number): void {
     this.combat.addCrimeScore(playerId, delta);
   }
 
+  /**
+   * 手配度クリア。
+   * 指定プレイヤーの犯罪スコアと手配度レベルを0にリセットする。
+   * リスポーンや賄賂アイテム取得時の手配解除を統一するため。
+   * @param playerId 対象プレイヤーID
+   */
   clearWantedLevel(playerId: string): void {
     this.combat.clearWantedLevel(playerId);
   }
 
+  /**
+   * 近接ヒット演出記録。
+   * 近接攻撃の命中エフェクト情報を戦闘システムのティックイベントへ記録する。
+   * クライアント側のヒット演出同期用データを統一記録するため。
+   * @param attackerId 攻撃者ID
+   * @param targetX 命中X座標
+   * @param targetY 命中Y座標
+   * @param dirX 攻撃方向X成分
+   * @param dirY 攻撃方向Y成分
+   * @param withBlood 出血演出を伴う場合は true
+   * @param isFatal 致命打の場合は true
+   * @param isCharred 焼死状態の場合は true
+   */
   recordMeleeHit(
     attackerId: string,
     targetX: number,
@@ -944,6 +1090,20 @@ export class WorldState {
     this.combat.recordMeleeHit(attackerId, targetX, targetY, dirX, dirY, withBlood, isFatal, isCharred);
   }
 
+  /**
+   * NPC投射物生成。
+   * NPCが発射した弾丸・投射物を戦闘システム経由で生成する。
+   * NPC管理クラスから戦闘システムの弾丸プールへ安全に発射登録するため。
+   * @param ownerId 発射主ID
+   * @param weaponId 武器ID
+   * @param x 発射X座標
+   * @param y 発射Y座標
+   * @param vx X方向速度
+   * @param vy Y方向速度
+   * @param ttl 生存時間（秒）
+   * @param damage 威力
+   * @param killCause キル要因
+   */
   spawnNpcProjectile(
     ownerId: string,
     weaponId: WeaponId,
@@ -958,22 +1118,62 @@ export class WorldState {
     this.combat.spawnNpcProjectile(ownerId, weaponId, x, y, vx, vy, ttl, damage, killCause);
   }
 
+  /**
+   * プレイヤー逮捕処理。
+   * 指定プレイヤーを警察により逮捕状態として撃破処理する。
+   * 警察NPCからの逮捕確定処理を戦闘システムへ委譲するため。
+   * @param playerId 逮捕対象プレイヤーID
+   */
   bustPlayer(playerId: string): void {
     this.combat.bustPlayer(playerId);
   }
 
+  /**
+   * ワールド座標タイル種別取得。
+   * 指定ワールド座標のタイル種別をマップクエリ経由で返す。
+   * 既存呼び出し元向けのファサードメソッドを提供するため。
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @returns タイル種別
+   */
   getTileAtWorld(wx: number, wy: number): TileType {
     return this.mapQuery.getTileAtWorld(wx, wy);
   }
 
+  /**
+   * ワールド座標バイオーム取得。
+   * 指定ワールド座標のバイオームIDをマップクエリ経由で返す。
+   * 既存呼び出し元向けのファサードメソッドを提供するため。
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @returns バイオームID
+   */
   getBiomeAtWorld(wx: number, wy: number): BiomeId {
     return this.mapQuery.getBiomeAtWorld(wx, wy);
   }
 
+  /**
+   * ワールド座標地面高度取得。
+   * 指定ワールド座標の地面高さ（m）をマップクエリ経由で返す。
+   * 既存呼び出し元向けのファサードメソッドを提供するため。
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @returns 地面高度（メートル）
+   */
   getGroundElevationAt(wx: number, wy: number): number {
     return this.mapQuery.getGroundElevationAt(wx, wy);
   }
 
+  /**
+   * 矩形領域遮蔽判定。
+   * 指定座標と半径の領域が建物や段差によって進入不可かをマップクエリ経由で判定する。
+   * 既存呼び出し元向けのファサードメソッドを提供するため。
+   * @param wx 中心ワールドX座標
+   * @param wy 中心ワールドY座標
+   * @param radius 衝突半径
+   * @param currentZ 現在のZ高度
+   * @returns 遮蔽されている場合は true
+   */
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
     return this.mapQuery.isPointBlocked(wx, wy, radius, currentZ);
   }

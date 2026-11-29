@@ -11,6 +11,80 @@ import {
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import { InputAction } from '../src/input/InputManager';
 
+/**
+ * 条件一致タイルのワールド中心座標検索
+ *
+ * マップ全タイルを走査し、指定述語を最初に満たしたタイルのワールド中心座標を返す。
+ * テストケース内の二重ループを共通化して認知的複雑度を抑えるために定義。
+ * @param map - 検索対象の CityMap
+ * @param predicate - タイルインデックスに対する判定関数
+ * @returns 見つかったタイルのワールド中心座標。存在しない場合は null
+ */
+function findMapTileCenter(
+  map: WorldState['map'],
+  predicate: (idx: number) => boolean
+): { x: number; y: number } | null {
+  for (let ty = 0; ty < map.height; ty++) {
+    for (let tx = 0; tx < map.width; tx++) {
+      if (predicate(ty * map.width + tx)) {
+        return { x: (tx + 0.5) * map.tileSize, y: (ty + 0.5) * map.tileSize };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 坂・崖検証用の段差マップ領域セットアップ
+ *
+ * 指定した WorldState の一部領域を平坦な道路に書き換え、
+ * 西側 elev=1、東側 elev=2、ty=11 のみにスロープ、ty=13 に崖を構成する。
+ * テストケース内のマップ書き換えループを分離して認知的複雑度を抑えるために定義。
+ * @param world - 書き換え対象の WorldState
+ */
+function setupSlopeAndCliffPatch(world: WorldState): void {
+  const m = world.map;
+  for (let ty = 10; ty <= 14; ty++) {
+    for (let tx = 10; tx <= 15; tx++) {
+      const i = ty * m.width + tx;
+      m.tiles[i] = TileType.ROAD;
+      m.medianTiles[i] = 0;
+      m.slopeTiles[i] = 0;
+      m.baseElevations[i] = tx <= 12 ? 1 : 2;
+    }
+  }
+  // ty=11, tx=12 に東向き上り坂 (slopeTiles = 2)
+  m.slopeTiles[11 * m.width + 12] = 2;
+}
+
+/**
+ * 連続フレーム入力ステップ実行
+ *
+ * 指定回数だけ同じ入力を適用してワールドを 1/60 秒ずつ進める。
+ * テストケース内の繰り返しループを共通化して認知的複雑度を抑えるために定義。
+ * @param world - 対象の WorldState
+ * @param playerId - 入力を適用するプレイヤー ID
+ * @param steps - 実行フレーム数
+ * @param seqStart - 開始シーケンス番号
+ * @param input - 適用する入力パラメータ
+ * @param input.moveX - 水平方向移動入力
+ * @param input.moveY - 垂直方向移動入力
+ * @param input.aimAngle - 照準角度（ラジアン）
+ * @param input.actions - アクションビットフラグ
+ */
+function stepWithConstantInput(
+  world: WorldState,
+  playerId: string,
+  steps: number,
+  seqStart: number,
+  input: { moveX: number; moveY: number; aimAngle: number; actions: number }
+): void {
+  for (let i = 0; i < steps; i++) {
+    world.applyInput(playerId, { seq: seqStart + i, ...input });
+    world.step(1 / 60);
+  }
+}
+
 describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム通知 & 高さ構造)', () => {
   it('WorldState は baseElevations に基づく地面高度を返し、expressway_pillars 中央分離帯を衝突ブロックとして扱う', () => {
     const world = new WorldState({
@@ -22,29 +96,17 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       maxWantedLevel: 4,
     });
 
-    let elev2X = -1;
-    let elev2Y = -1;
-    let pillarX = -1;
-    let pillarY = -1;
-    for (let ty = 0; ty < world.map.height; ty++) {
-      for (let tx = 0; tx < world.map.width; tx++) {
-        const i = ty * world.map.width + tx;
-        if (elev2X < 0 && world.map.baseElevations[i] === 2 && world.map.tiles[i] === TileType.ROAD) {
-          elev2X = (tx + 0.5) * world.map.tileSize;
-          elev2Y = (ty + 0.5) * world.map.tileSize;
-        }
-        if (pillarX < 0 && world.map.medianTiles[i] === 3) {
-          pillarX = (tx + 0.5) * world.map.tileSize;
-          pillarY = (ty + 0.5) * world.map.tileSize;
-        }
-      }
-    }
+    const elev2Pos = findMapTileCenter(
+      world.map,
+      (i) => world.map.baseElevations[i] === 2 && world.map.tiles[i] === TileType.ROAD
+    );
+    const pillarPos = findMapTileCenter(world.map, (i) => world.map.medianTiles[i] === 3);
 
-    expect(elev2X).toBeGreaterThan(0);
-    expect(world.getGroundElevationAt(elev2X, elev2Y)).toBeCloseTo(2 * ELEVATION_STEP_METERS, 5);
+    expect(elev2Pos).not.toBeNull();
+    expect(world.getGroundElevationAt(elev2Pos!.x, elev2Pos!.y)).toBeCloseTo(2 * ELEVATION_STEP_METERS, 5);
 
-    expect(pillarX).toBeGreaterThan(0);
-    expect(world.isPointBlocked(pillarX, pillarY, 0.45)).toBe(true);
+    expect(pillarPos).not.toBeNull();
+    expect(world.isPointBlocked(pillarPos!.x, pillarPos!.y, 0.45)).toBe(true);
   });
 
   it('プレイヤーと車両の Z 座標は地形の基底高度 (baseElevations) に追従し、台地上でも正しくジャンプ・着地する', () => {
@@ -105,6 +167,14 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     const p1 = world.addPlayer('p1', 'Alice', false);
 
     // 2つの異なるバイオーム位置を探す
+    /**
+     * 指定バイオーム道路座標検索
+     *
+     * 指定されたバイオームインデックスに属する最初の ROAD タイルの中心座標を返す。
+     * バイオーム境界を跨ぐ移動テストの開始・終了地点を取得するために定義。
+     * @param targetIdx - 検索対象のバイオームインデックス
+     * @returns 見つかった道路タイルのワールド中心座標。存在しない場合は null
+     */
     const findBiomePos = (targetIdx: number) => {
       for (let ty = 0; ty < world.map.height; ty++) {
         for (let tx = 0; tx < world.map.width; tx++) {
@@ -167,18 +237,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       copsEnabled: false,
       maxWantedLevel: 4,
     });
-    const m = world.map;
-    for (let ty = 10; ty <= 14; ty++) {
-      for (let tx = 10; tx <= 15; tx++) {
-        const i = ty * m.width + tx;
-        m.tiles[i] = TileType.ROAD;
-        m.medianTiles[i] = 0;
-        m.slopeTiles[i] = 0;
-        m.baseElevations[i] = tx <= 12 ? 1 : 2;
-      }
-    }
-    // ty=11, tx=12 に東向き上り坂 (slopeTiles = 2)
-    m.slopeTiles[11 * m.width + 12] = 2;
+    setupSlopeAndCliffPatch(world);
 
     // 1. スロープタイル (tx=12) 上では線形補間される (左端 1.5m -> 右端 3.0m)
     const slopeLeftZ = world.getGroundElevationAt(12 * ts + 0.1, 11.5 * ts);
@@ -194,10 +253,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     p1.y = 13.5 * ts;
     p1.z = 1 * ELEVATION_STEP_METERS;
     p1.vz = 0;
-    for (let i = 0; i < 40; i++) {
-      world.applyInput('p1', { seq: i + 1, moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
-      world.step(1 / 60);
-    }
+    stepWithConstantInput(world, 'p1', 40, 1, { moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
     expect(p1.x).toBeLessThan(13 * ts);
 
     // 3. 坂(ty=11)からは低い側(tx=11.5) -> 高い側(tx=13.5) へ歩いて登れる
@@ -205,10 +261,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     p1.y = 11.5 * ts;
     p1.z = 1 * ELEVATION_STEP_METERS;
     p1.vz = 0;
-    for (let i = 0; i < 90; i++) {
-      world.applyInput('p1', { seq: 100 + i, moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
-      world.step(1 / 60);
-    }
+    stepWithConstantInput(world, 'p1', 90, 100, { moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
     expect(p1.x).toBeGreaterThan(13 * ts);
     expect(p1.z).toBeCloseTo(2 * ELEVATION_STEP_METERS, 2);
 
@@ -217,10 +270,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     p1.y = 13.5 * ts;
     p1.z = 2 * ELEVATION_STEP_METERS;
     p1.vz = 0;
-    for (let i = 0; i < 90; i++) {
-      world.applyInput('p1', { seq: 200 + i, moveX: -1, moveY: 0, aimAngle: Math.PI, actions: InputAction.SPRINT });
-      world.step(1 / 60);
-    }
+    stepWithConstantInput(world, 'p1', 90, 200, { moveX: -1, moveY: 0, aimAngle: Math.PI, actions: InputAction.SPRINT });
     expect(p1.x).toBeLessThan(13 * ts);
     expect(p1.z).toBeCloseTo(1 * ELEVATION_STEP_METERS, 2);
 
@@ -228,10 +278,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     const car = world.spawnVehicle('sedan', 10.5 * ts, 11.5 * ts, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
-    for (let i = 0; i < 120; i++) {
-      world.applyInput('p1', { seq: 300 + i, moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
-      world.step(1 / 60);
-    }
+    stepWithConstantInput(world, 'p1', 120, 300, { moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
     expect(car.x).toBeGreaterThan(13 * ts);
     expect(car.z).toBeCloseTo(2 * ELEVATION_STEP_METERS, 2);
 
@@ -242,10 +289,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     car.vx = 0;
     car.vy = 0;
     car.angle = 0;
-    for (let i = 0; i < 60; i++) {
-      world.applyInput('p1', { seq: 500 + i, moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
-      world.step(1 / 60);
-    }
+    stepWithConstantInput(world, 'p1', 60, 500, { moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
     expect(car.x).toBeLessThan(13 * ts);
   });
 });

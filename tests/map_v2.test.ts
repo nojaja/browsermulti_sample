@@ -18,12 +18,12 @@ describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
     expect(full.chunkSize).toBe(16);
     expect(full.width / full.chunkSize).toBe(20);
     expect(full.height / full.chunkSize).toBe(35);
-    expect(full.baseElevations.length).toBe(320 * 560);
-    expect(full.elevatedTiles.length).toBe(320 * 560);
-    expect(full.medianTiles.length).toBe(320 * 560);
-    expect(full.sidewalkStyles.length).toBe(320 * 560);
-    expect(full.biomes.length).toBe(320 * 560);
-    expect(full.crosswalks.length).toBe(320 * 560);
+    expect(full.baseElevations).toHaveLength(320 * 560);
+    expect(full.elevatedTiles).toHaveLength(320 * 560);
+    expect(full.medianTiles).toHaveLength(320 * 560);
+    expect(full.sidewalkStyles).toHaveLength(320 * 560);
+    expect(full.biomes).toHaveLength(320 * 560);
+    expect(full.crosswalks).toHaveLength(320 * 560);
   });
 
   it('非破壊3層アーキテクチャ: Layer 1/2/3 を保持し、Layer 2 の街区上書きや Layer 3 の手動パッチで再コンパイルできる', () => {

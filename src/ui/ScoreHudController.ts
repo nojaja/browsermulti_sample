@@ -6,8 +6,11 @@ export interface ScoreUIState {
 }
 
 /**
- * 仕様 4.2.1: スコア・ロールアップ補間（論理値と表示値の分離）
- * 差が大きいほど速く、残りわずかになったら 1 ずつ刻んで目標値へ追従
+ * 処理名: スコア表示値ロールアップ更新
+ * 処理概要: 目標スコアと表示スコアの差に応じて段階的に表示値を目標値へ近づける。
+ * 実装理由: スコア加算時のカウントアップ演出を滑らかに表現するため。
+ * @param state スコア表示状態オブジェクト
+ * @param dt フレーム経過時間（秒）
  */
 export function updateScoreDisplay(state: ScoreUIState, dt: number): void {
   const diff = state.targetScore - state.displayScore;
@@ -23,6 +26,13 @@ export function updateScoreDisplay(state: ScoreUIState, dt: number): void {
 export class ScoreHudManager {
   private readonly states = new Map<string, ScoreUIState>();
 
+  /**
+   * 処理名: 目標スコア設定
+   * 処理概要: 指定プレイヤーの目標スコアを更新する（未登録時は表示値0で初期化する）。
+   * 実装理由: ゲーム内スコア変動をロールアップアニメーションへ反映するため。
+   * @param playerId 対象プレイヤーID
+   * @param targetScore 目標スコア値
+   */
   setTargetScore(playerId: string, targetScore: number): void {
     let st = this.states.get(playerId);
     if (!st) {
@@ -33,14 +43,34 @@ export class ScoreHudManager {
     }
   }
 
+  /**
+   * 処理名: スコア即時反映
+   * 処理概要: 指定プレイヤーの目標スコアと表示スコアを補間なしで即座に一致させる。
+   * 実装理由: 試合開始時やリセット時にロールアップ演出をスキップして初期値を設定するため。
+   * @param playerId 対象プレイヤーID
+   * @param score 設定するスコア値
+   */
   snapScore(playerId: string, score: number): void {
     this.states.set(playerId, { targetScore: score, displayScore: score });
   }
 
+  /**
+   * 処理名: 表示スコア取得
+   * 処理概要: 指定プレイヤーの現在のロールアップ済み表示スコアを返す。
+   * 実装理由: HUD描画時に補間途中のスコア値を参照できるようにするため。
+   * @param playerId 対象プレイヤーID
+   * @returns 現在の表示スコア値
+   */
   getDisplayScore(playerId: string): number {
     return this.states.get(playerId)?.displayScore ?? 0;
   }
 
+  /**
+   * 処理名: 全プレイヤースコア更新
+   * 処理概要: 管理下の全プレイヤーの表示スコアを経過時間に応じて更新する。
+   * 実装理由: 毎フレームのHUD更新でロールアップアニメーションを進行させるため。
+   * @param dt フレーム経過時間（秒）
+   */
   update(dt: number): void {
     for (const st of this.states.values()) {
       updateScoreDisplay(st, dt);
@@ -49,7 +79,12 @@ export class ScoreHudManager {
 }
 
 /**
- * 仕様 3.1: 体力ハート数算出（満タン5個、ダメージで右端から消滅し左詰め維持）
+ * 処理名: 体力ハート数算出
+ * 処理概要: 現在HPと最大HPの比率から表示すべきハートアイコン数（0〜5）を算出する。
+ * 実装理由: 残りHPを直感的な5段階のハート表示へ変換するため。
+ * @param hp 現在の体力値
+ * @param maxHp 最大体力値
+ * @returns 表示するハート数（0〜5）
  */
 export function computeHeartCount(hp: number, maxHp = 100): number {
   if (hp <= 0 || maxHp <= 0) return 0;
@@ -64,7 +99,14 @@ export interface ActiveWeaponHud {
 }
 
 /**
- * 仕様 3.1: 車両乗降時の武器・残弾自動切替
+ * 処理名: アクティブ武器HUD解決
+ * 処理概要: 乗車中車両の搭載兵器または徒歩時の装備武器からHUD表示用のラベルと残弾文字列を決定する。
+ * 実装理由: 乗降状態に応じた武器表示の自動切替ロジックを純粋関数として管理するため。
+ * @param footWeapon 徒歩時の装備武器スロット
+ * @param footWeapon.id 武器ID
+ * @param footWeapon.ammo 残弾数
+ * @param vehicle 乗車中の車両情報（徒歩時は null）
+ * @returns HUD表示用の武器情報
  */
 export function resolveActiveWeaponHud(
   footWeapon: { id: WeaponId; ammo: number },
@@ -122,7 +164,11 @@ export interface ActiveBuffInput {
 }
 
 /**
- * 仕様 3.1: アクティブ・パワーアップ＆アーマー列（死亡時は即座にクリア）
+ * 処理名: アクティブバフHUD解決
+ * 処理概要: 生存中のプレイヤーに付与されているアーマー・パワーアップ・護衛数をHUD表示項目へ変換する。
+ * 実装理由: 現在の強化状態をアイコンと数値で一覧表示し、死亡時は即座に非表示にするため。
+ * @param input バフ状態判定用の入力データ
+ * @returns 表示対象のバフ項目配列
  */
 export function resolveActiveBuffsHud(input: ActiveBuffInput): ActiveBuffHudItem[] {
   if (!input.alive) return [];
@@ -189,7 +235,11 @@ export function resolveActiveBuffsHud(input: ActiveBuffInput): ActiveBuffHudItem
 }
 
 /**
- * 左上HUDのプレイヤー一覧を人数上限なしでそのまま返す
+ * 処理名: HUDランキング一覧解決
+ * 処理概要: 戦闘員リストを人数上限なしでシャローコピーして返す。
+ * 実装理由: 参加人数に関わらず全プレイヤーの順位を左上HUDへ表示するため。
+ * @param combatants ソート済みの戦闘員配列
+ * @returns 表示用の戦闘員配列コピー
  */
 export function resolveHudRankList<T>(combatants: readonly T[]): T[] {
   return [...combatants];
@@ -203,7 +253,11 @@ export interface VehicleHealthHud {
 }
 
 /**
- * 車両乗車時のライフゲージバー状態を算出する（非乗車時は null）
+ * 処理名: 車両耐久ゲージ状態解決
+ * 処理概要: 乗車中車両のHP割合に応じたゲージ幅（%）と色（緑/黄/赤）を算出する。
+ * 実装理由: 車両の残り耐久度と爆発の危険度を視覚的に分かりやすく伝えるため。
+ * @param vehicle 乗車中の車両（徒歩時は null）
+ * @returns 車両HPゲージ表示状態、または非乗車時は null
  */
 export function resolveVehicleHealthHud(
   vehicle: { hp: number; maxHp: number } | null

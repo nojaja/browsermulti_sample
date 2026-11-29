@@ -12,6 +12,13 @@ import {
   computeSlipIntensity,
 } from '../src/engine/SkidMarkSystem';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * タイヤ痕システムの挙動検証で共通の初期環境を用意するために定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld() {
   return new WorldState({
     mode: 'points',
@@ -120,13 +127,12 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
 
     // スリップなし (skidding = false) でも付着距離が残っている間はタイヤ痕が出力される
     car.skidding = false;
-    let pushedWithCoat = 0;
     const startPushed = sys.getTotalSegmentsPushed();
     for (let i = 0; i < 5; i++) {
       car.x += 0.5;
       sys.updateVehicleTrails(car, world, 0.2 + i * 0.05);
     }
-    pushedWithCoat = sys.getTotalSegmentsPushed() - startPushed;
+    const pushedWithCoat = sys.getTotalSegmentsPushed() - startPushed;
     expect(pushedWithCoat).toBeGreaterThan(0);
 
     const states = sys.getVehicleWheelStates(car.id);

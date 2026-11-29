@@ -1,5 +1,3 @@
-import type { NpcPedestrianActor } from '../CharacterActor';
-
 export type AiControlMode = 'dummy' | 'physics';
 
 export type NpcDriverRole =
@@ -97,5 +95,3 @@ export type NpcPedState =
   | 'arrest'
   | 'dead'
   | 'revived';
-
-export type NpcPedestrian = NpcPedestrianActor;

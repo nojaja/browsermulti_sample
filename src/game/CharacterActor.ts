@@ -90,6 +90,12 @@ export abstract class CharacterActor {
   gangId?: string;
   lastDamageBy: string | null;
 
+  /**
+   * キャラクターアクターの初期化。
+   * 役割に応じた基本設定を読み込み、位置・ステータス・タイマー・所持武器を初期化する。
+   * プレイヤーとNPCが共通の基底状態を持つようにするため。
+   * @param init 初期化パラメータ
+   */
   constructor(init: CharacterActorInit) {
     const cfg = getActorRoleConfig(init.role);
     this.id = init.id;
@@ -143,28 +149,61 @@ export abstract class CharacterActor {
     this.lastDamageBy = null;
   }
 
+  /**
+   * 役割設定取得。
+   * 現在のアクター役割に対応する設定オブジェクトを返す。
+   * 移動速度や能力フラグの参照を簡潔にするため。
+   * @returns 役割に対応する設定オブジェクト
+   */
   get roleConfig(): ActorRoleConfig {
     return getActorRoleConfig(this.role);
   }
 
+  /**
+   * プレイヤー操作対象判定。
+   * このアクターが人間プレイヤーまたはBOTとして制御されるかを返す。
+   * NPC歩行者と対戦参加者の処理を区別するため。
+   * @returns プレイヤーまたはBOTの場合は true
+   */
   get isPlayerControlled(): boolean {
     return this.role === 'player' || this.role === 'bot';
   }
 
+  /**
+   * 蘇生可否取得。
+   * 役割設定に基づきこのアクターが蘇生可能かどうかを返す。
+   * 救急隊NPCなどによる蘇生対象の判定に利用するため。
+   * @returns 蘇生可能な場合は true
+   */
   get canBeRevived(): boolean {
     return this.roleConfig.canBeRevived;
   }
 
+  /**
+   * アイテム取得可否取得。
+   * 役割設定に基づきこのアクターがピックアップを取得できるかを返す。
+   * NPCによる意図しないアイテム消費を防ぐため。
+   * @returns アイテム取得可能な場合は true
+   */
   get canPickupItems(): boolean {
     return this.roleConfig.canPickupItems;
   }
 
+  /**
+   * 犯罪スコア加算対象判定。
+   * 役割設定に基づき撃破や攻撃が犯罪スコアに計上されるかを返す。
+   * 手配度上昇ロジックの判定を役割設定へ委譲するため。
+   * @returns 犯罪スコア加算対象の場合は true
+   */
   get countsForCrimeScore(): boolean {
     return this.roleConfig.countsForCrimeScore;
   }
 
   /**
-   * 共通タイマーの減算処理を行う。
+   * 共通タイマー減算処理。
+   * 無敵・透明・電撃・スタン・リロード等の各種クールダウンおよび持続タイマーを減算する。
+   * アクターごとの状態タイマー更新を一元化するため。
+   * @param dt 経過時間（秒）
    */
   tickTimers(dt: number): void {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
@@ -179,8 +218,12 @@ export abstract class CharacterActor {
   }
 
   /**
-   * 無敵判定およびアーマー吸収を考慮して HP を減算する。
-   * 実際に適用されたダメージ総量（アーマー吸収含む）を返す。
+   * ダメージ適用処理。
+   * 無敵判定およびアーマー吸収を考慮して HP を減算し、最終攻撃者IDを記録する。
+   * 全アクター共通のダメージ・アーマー計算を一貫させるため。
+   * @param amount 適用するダメージ量
+   * @param attackerId 攻撃者ID（環境ダメージ等の場合は null）
+   * @returns 実際に適用されたダメージ総量（アーマー吸収含む）
    */
   applyDamage(amount: number, attackerId: string | null): number {
     if (!this.alive || this.invulnTimer > 0 || amount <= 0) return 0;
@@ -196,14 +239,23 @@ export abstract class CharacterActor {
   }
 
   /**
-   * ジャンプ初速を付与する。
+   * ジャンプ初速付与。
+   * 垂直速度に指定された初速を設定して跳躍を開始する。
+   * プレイヤーやNPCのジャンプ挙動を統一するため。
+   * @param impulse 垂直方向の初速（m/s）
    */
   jump(impulse = 10.8): void {
     this.vz = impulse;
   }
 
   /**
+   * Z軸物理更新処理。
    * Z軸の放物線運動・車両上面バウンド・地形高度追従を共通処理する。
+   * 段差や車両屋根上での跳躍・着地挙動をアクター間で共有するため。
+   * @param dt 経過時間（秒）
+   * @param getGroundElevationAt 指定座標の地面高度を取得する関数
+   * @param getVehicleTopAtPoint 指定座標上の車両上面高度を取得する関数
+   * @returns 足元の基準地面高度
    */
   updateZPhysics(
     dt: number,
@@ -211,37 +263,60 @@ export abstract class CharacterActor {
     getVehicleTopAtPoint: (x: number, y: number, radius?: number) => number | null
   ): number {
     const groundZ = getGroundElevationAt(this.x, this.y);
-    if (this.z > groundZ || this.vz !== 0) {
-      this.z += this.vz * dt;
-      this.vz -= 18.0 * dt;
-      const carTopZ = getVehicleTopAtPoint(this.x, this.y, Math.max(0.1, this.radius - 0.05));
-      if (carTopZ !== null && this.vz <= 0 && this.z >= carTopZ - 0.35 && this.z <= carTopZ + 0.05) {
-        this.z = carTopZ + 0.05;
-        this.vz = 4.5;
-      } else if (this.z <= groundZ) {
-        if (carTopZ !== null && carTopZ >= groundZ && this.z >= carTopZ - 0.35) {
-          this.z = carTopZ + 0.05;
-          this.vz = 4.5;
-        } else {
-          this.z = groundZ;
-          this.vz = 0;
-        }
-      }
-    } else {
+    if (this.z <= groundZ && this.vz === 0) {
       this.z = groundZ;
+      return groundZ;
+    }
+
+    this.z += this.vz * dt;
+    this.vz -= 18.0 * dt;
+    const carTopZ = getVehicleTopAtPoint(this.x, this.y, Math.max(0.1, this.radius - 0.05));
+    if (this.shouldBounceOnVehicle(carTopZ, groundZ)) {
+      this.z = (carTopZ as number) + 0.05;
+      this.vz = 4.5;
+    } else if (this.z <= groundZ) {
+      this.z = groundZ;
+      this.vz = 0;
     }
     return groundZ;
   }
 
   /**
+   * 車両上面バウンド判定。
+   * 落下中または着地時に車両屋根の範囲内に接触したかを判定する。
+   * 車両上での跳躍挙動と着地処理の分岐を分離して可読性を保つため切り出している。
+   * @param carTopZ 車両上面の高さ（車両なしの場合は null）
+   * @param groundZ 地面の基準高さ
+   * @returns 車両上面でバウンドする場合は true
+   */
+  private shouldBounceOnVehicle(carTopZ: number | null, groundZ: number): boolean {
+    if (carTopZ === null) return false;
+    const isFallingOntoRoof = this.vz <= 0 && this.z >= carTopZ - 0.35 && this.z <= carTopZ + 0.05;
+    if (isFallingOntoRoof) return true;
+    return this.z <= groundZ && carTopZ >= groundZ && this.z >= carTopZ - 0.35;
+  }
+
+  /**
+   * 水没状態判定。
    * 接地状態で水タイルに入っているか判定する。
+   * 溺死・水没ダメージ判定を共通化するため。
+   * @param groundZ 足元の地面高度
+   * @param isWaterTile 足元が水タイルかどうか
+   * @returns 水没している場合は true
    */
   isWaterSubmerged(groundZ: number, isWaterTile: boolean): boolean {
     return this.z <= groundZ + 0.1 && isWaterTile;
   }
 
   /**
-   * プレイヤー・NPC 共通の水平移動および壁・段差・車両衝突解決。
+   * 衝突付き水平移動処理。
+   * プレイヤー・NPC 共通の水平移動および壁・段差・車両衝突解決を行う。
+   * X軸・Y軸を個別に判定して壁沿い滑りを実現しつつ車両との重なりを解消するため。
+   * @param dx X軸方向の移動量
+   * @param dy Y軸方向の移動量
+   * @param isPointBlocked 指定座標が進入不可か判定する関数
+   * @param resolveVehicleBlocking 車両との押し戻しを解決する任意コールバック
+   * @returns いずれかの軸で移動できた場合は true
    */
   moveWithCollision(
     dx: number,
@@ -265,14 +340,20 @@ export abstract class CharacterActor {
   }
 
   /**
-   * 現在選択中の武器スロットを返す。
+   * 選択中武器スロット取得。
+   * 現在選択中の武器スロットを返し、不正なインデックス時は先頭または素手を返す。
+   * 常に有効な武器スロット参照を保証するため。
+   * @returns 現在選択中の武器スロット
    */
   getActiveWeaponSlot(): WeaponSlot {
     return this.weapons[this.activeWeaponIndex] ?? this.weapons[0] ?? { id: 'fist', ammo: Infinity };
   }
 
   /**
-   * 相対オフセットで武器スロットを切り替える。
+   * 相対武器切り替え。
+   * 相対オフセットで武器スロットを循環切り替えし、投擲チャージをリセットする。
+   * 次・前の武器操作を安全に循環させるため。
+   * @param delta インデックスの移動量
    */
   switchWeapon(delta: number): void {
     if (this.weapons.length <= 1) return;
@@ -282,7 +363,10 @@ export abstract class CharacterActor {
   }
 
   /**
-   * インデックス指定で武器スロットを選択する。
+   * 武器スロット直接選択。
+   * インデックス指定で武器スロットを選択し、投擲チャージをリセットする。
+   * 数字キー等によるダイレクトな武器持ち替えに対応するため。
+   * @param index 選択するスロットインデックス
    */
   selectWeaponSlot(index: number): void {
     if (index >= 0 && index < this.weapons.length) {
@@ -329,6 +413,12 @@ export class PlayerActor extends CharacterActor implements CombatantState {
   botVehiclePhase?: 'ram' | 'exit_attack';
   botVehicleDecisionTimer?: number;
 
+  /**
+   * プレイヤーアクターの初期化。
+   * プレイヤー・BOT共通の対戦用ステータスと入力エッジ検出フラグを初期化する。
+   * スポーン直後の無敵時間やスコア管理状態を正しく開始するため。
+   * @param init プレイヤー初期化パラメータ
+   */
   constructor(init: PlayerActorInit) {
     super({
       id: init.id,
@@ -406,6 +496,12 @@ export class NpcPedestrianActor extends CharacterActor {
   avoidSide?: -1 | 1;
   avoidTimer?: number;
 
+  /**
+   * NPC歩行者アクターの初期化。
+   * 役割・初期行動ステート・武器・追跡目標などのNPC固有プロパティを設定する。
+   * 市民や警官などの多様なNPC種別を統一クラスで扱うため。
+   * @param init NPC歩行者初期化パラメータ
+   */
   constructor(init: NpcPedestrianActorInit) {
     const weaponId: WeaponId = init.weaponId ?? 'fist';
     super({
@@ -438,12 +534,21 @@ export class NpcPedestrianActor extends CharacterActor {
   }
 
   /**
-   * 後方互換プロパティ: 先頭武器スロットの WeaponId を取得/設定する。
+   * 先頭武器ID取得。
+   * 後方互換プロパティとして、先頭武器スロットの WeaponId を返す。
+   * 既存の単一武器参照コードとの互換性を維持するため。
+   * @returns 現在のアクティブ武器ID
    */
   get weaponId(): WeaponId {
     return this.getActiveWeaponSlot().id;
   }
 
+  /**
+   * 先頭武器ID設定。
+   * 後方互換プロパティとして、先頭武器スロットの WeaponId を更新または追加する。
+   * 既存の単一武器代入コードとの互換性を維持するため。
+   * @param id 設定する武器ID
+   */
   set weaponId(id: WeaponId) {
     if (this.weapons.length === 0) {
       this.weapons.push({ id, ammo: Infinity });

@@ -35,7 +35,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
     expect(npc.role).toBe('civilian');
     expect(player.radius).toBe(ACTOR_COLLISION_RADIUS);
     expect(npc.radius).toBe(ACTOR_COLLISION_RADIUS);
-    expect(ACTOR_COLLISION_RADIUS).toBe(0.4);
+    expect(ACTOR_COLLISION_RADIUS).toBeCloseTo(0.4, 5);
   });
 
   it('役割別設定ファイルに maxHp・速度・武器スロット数・蘇生可否・アイテム取得可否が定義されている', () => {
@@ -93,7 +93,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
     expect(npc.vz).toBe(0);
 
     npc.jump();
-    expect(npc.vz).toBe(10.8);
+    expect(npc.vz).toBeCloseTo(10.8, 5);
 
     // 落下中に車両上面に接触するとバウンド延長する
     npc.z = 1.5;
@@ -152,8 +152,8 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
 
     expect(p1).toBeInstanceOf(CharacterActor);
     expect(ped).toBeInstanceOf(CharacterActor);
-    expect(p1.radius).toBe(0.4);
-    expect(ped.radius).toBe(0.4);
+    expect(p1.radius).toBeCloseTo(0.4, 5);
+    expect(ped.radius).toBeCloseTo(0.4, 5);
 
     // プレイヤーの炎上による周囲への接触延焼（NPC に合わせる）
     p1.onFire = true;

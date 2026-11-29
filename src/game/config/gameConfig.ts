@@ -6,7 +6,7 @@ import type {
   WantedLevelSpec,
   WeaponId,
   WeaponSpec,
-} from '../constants';
+} from '../GameTypes';
 
 /**
  * ゲームバランス・マスターデータ外部設定ファイル

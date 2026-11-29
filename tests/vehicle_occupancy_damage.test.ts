@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { KillCause } from '../src/game/rules/GameRules';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * 車両乗車中のダメージ仕様を検証するテスト用に定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function makeWorld() {
   return new WorldState({
     mode: 'points',
@@ -161,6 +168,6 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
     expect(bus.driverId).toBeNull();
     expect(bus.passengersCount).toBe(0);
     const deadPeds = world.npcManager.pedestrians.filter((p) => !p.alive && p.isCharred);
-    expect(deadPeds.length).toBe(3); // 運転手1 + 乗客2
+    expect(deadPeds).toHaveLength(3); // 運転手1 + 乗客2
   });
 });

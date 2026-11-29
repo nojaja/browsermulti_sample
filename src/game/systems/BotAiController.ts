@@ -1,13 +1,28 @@
 import { WEAPONS } from '../constants';
 import { InputAction, PlayerInputState } from '../../input/InputManager';
-import type { PickupEntity, PlayerEntity, VehicleEntity, WorldState } from '../WorldState';
+import type { IWorldState as WorldState, PickupEntity, PlayerEntity, VehicleEntity } from '../WorldTypes';
 
 /**
  * Bot プレイヤーの意思決定（逃走・武器探索・車両搭乗/轢殺・戦闘）と入力生成を担当するコントローラ。
  */
 export class BotAiController {
+  /**
+   * BOT AIコントローラの初期化。
+   * ワールド状態への参照を保持してBOTの周辺探索と入力生成を行えるようにする。
+   * BOT制御ロジックをワールド状態本体から分離するため。
+   * @param world ワールド状態インターフェース
+   */
   constructor(private readonly world: WorldState) {}
 
+  /**
+   * 最寄り搭乗可能車両検索。
+   * 指定座標から最大距離以内にある未爆発かつ無人・非列車の車両のうち最も近いものを返す。
+   * 素手時や移動時の車両確保判断に利用するため。
+   * @param px 基準X座標
+   * @param py 基準Y座標
+   * @param maxDist 探索最大距離
+   * @returns 最寄りの搭乗可能車両（存在しない場合は null）
+   */
   findNearestAvailableVehicle(px: number, py: number, maxDist: number): VehicleEntity | null {
     let best: VehicleEntity | null = null;
     let bestDist = maxDist;
@@ -22,6 +37,16 @@ export class BotAiController {
     return best;
   }
 
+  /**
+   * BOT車両操舵入力生成。
+   * 指定された目標座標へ向かって車両を運転する入力状態を生成し、必要に応じて降車アクションを付与する。
+   * 乗車中の体当たり追跡や敵前での降車遷移を統一的に入力へ変換するため。
+   * @param bot 対象BOTプレイヤー
+   * @param targetX 目標X座標
+   * @param targetY 目標Y座標
+   * @param exitCar 降車入力を行う場合は true
+   * @returns 生成されたプレイヤー入力状態
+   */
   driveBotTowards(bot: PlayerEntity, targetX: number, targetY: number, exitCar = false): PlayerInputState {
     const v = bot.vehicleId ? this.world.vehicles.get(bot.vehicleId) : null;
     const baseAngle = v ? v.angle : bot.angle;
@@ -38,136 +63,234 @@ export class BotAiController {
     };
   }
 
-  computeBotInput(bot: PlayerEntity, dt = 1 / 60): PlayerInputState {
-    // 武器を所有しているか判定（素手以外で残弾がある武器）
-    const weaponIdx = bot.weapons.findIndex((w) => w.id !== 'fist' && w.ammo > 0);
-    const hasWeapon = weaponIdx >= 0;
-    if (hasWeapon && bot.weapons[bot.activeWeaponIndex]?.id === 'fist') {
-      bot.activeWeaponIndex = weaponIdx;
-    }
-
-    // 生存中の他プレイヤー（人間・BOT含む）を距離順に収集
+  /**
+   * 生存中の敵対プレイヤー収集。
+   * BOT 自身を除く生存プレイヤーを距離昇順で返す。
+   * computeBotInput の探索ロジックを分離して可読性を高めるため切り出している。
+   * @param bot 対象BOTプレイヤー
+   * @returns 距離順にソートされた他プレイヤー配列
+   */
+  private collectAliveOpponents(bot: PlayerEntity): Array<{ player: PlayerEntity; dist: number }> {
     const others: Array<{ player: PlayerEntity; dist: number }> = [];
     for (const other of this.world.players.values()) {
       if (other.id === bot.id || !other.alive) continue;
       others.push({ player: other, dist: Math.hypot(other.x - bot.x, other.y - bot.y) });
     }
     others.sort((a, b) => a.dist - b.dist);
+    return others;
+  }
 
-    // 車両に乗っている場合はまず他のプレイヤーを轢き殺そうとし、その後武器所持時は降車攻撃か轢き殺し継続かをランダム選定
+  /**
+   * 乗車中BOTの行動フェーズ更新。
+   * ターゲットへ接近した際に体当たり継続または降車攻撃へフェーズを切り替える。
+   * computeVehicleBotInput のタイマー・フェーズ遷移ロジックを分離するため切り出している。
+   * @param bot 対象BOTプレイヤー
+   * @param dist ターゲットまでの距離
+   * @param hasWeapon 有効武器を所持しているか
+   * @param dt 経過時間（秒）
+   */
+  private updateBotVehiclePhase(bot: PlayerEntity, dist: number, hasWeapon: boolean, dt: number): void {
+    if (!bot.botVehiclePhase) {
+      bot.botVehiclePhase = 'ram';
+      bot.botVehicleDecisionTimer = 2.0;
+    }
+    if (dist > 16.0) return;
+
+    bot.botVehicleDecisionTimer = Math.max(0, (bot.botVehicleDecisionTimer ?? 0) - dt);
+    if (bot.botVehicleDecisionTimer > 0) return;
+
+    const shouldSwitchToExit = hasWeapon && Math.random() < 0.5;
+    bot.botVehiclePhase = shouldSwitchToExit ? 'exit_attack' : 'ram';
+    if (!shouldSwitchToExit) {
+      bot.botVehicleDecisionTimer = 3.0;
+    }
+  }
+
+  /**
+   * 乗車中BOTの入力生成。
+   * 車両での体当たり追跡、接近後の降車攻撃フェーズ遷移、相手不在時の降車判断を行う。
+   * computeBotInput の車両運転ブランチを分離し認知的複雑度を下げるため切り出している。
+   * @param bot 対象BOTプレイヤー
+   * @param others 生存中の他プレイヤー一覧
+   * @param hasWeapon 有効武器を所持しているか
+   * @param dt 経過時間（秒）
+   * @returns BOTの入力状態
+   */
+  private computeVehicleBotInput(
+    bot: PlayerEntity,
+    others: Array<{ player: PlayerEntity; dist: number }>,
+    hasWeapon: boolean,
+    dt: number
+  ): PlayerInputState {
+    if (others.length === 0) {
+      return hasWeapon
+        ? { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 }
+        : this.driveBotTowards(bot, bot.x, bot.y, true);
+    }
+
+    const target = this.selectBotTarget(bot, others, dt);
+    const dist = Math.hypot(target.x - bot.x, target.y - bot.y);
+    this.updateBotVehiclePhase(bot, dist, hasWeapon, dt);
+
+    const shouldExit = bot.botVehiclePhase === 'exit_attack' && dist <= 16.0;
+    return this.driveBotTowards(bot, target.x, target.y, shouldExit);
+  }
+
+  /**
+   * 最寄り武器ピックアップ検索。
+   * リスポーン済みで利用可能な武器ピックアップの中から最も近いものを返す。
+   * 素手BOTの探索処理を分離して認知的複雑度を抑えるため切り出している。
+   * @param x BOTのX座標
+   * @param y BOTのY座標
+   * @returns 最寄りの武器ピックアップ（存在しない場合は null）
+   */
+  private findNearestWeaponPickup(x: number, y: number): PickupEntity | null {
+    let nearestWeapon: PickupEntity | null = null;
+    let bestPickDist = Infinity;
+    for (const pk of this.world.pickups) {
+      if (pk.kind !== 'weapon' || pk.respawnTimer > 0) continue;
+      const d = Math.hypot(pk.x - x, pk.y - y);
+      if (d < bestPickDist) {
+        bestPickDist = d;
+        nearestWeapon = pk;
+      }
+    }
+    return nearestWeapon;
+  }
+
+  /**
+   * 素手BOTの行動入力生成。
+   * 近くの脅威からの逃走（近隣車両への乗車を含む）および武器ピックアップ探索を行う。
+   * computeBotInput の非武装ブランチを分離して複雑度を低減するため切り出している。
+   * @param bot 対象BOTプレイヤー
+   * @param others 生存中の他プレイヤー一覧
+   * @returns BOTの入力状態
+   */
+  private computeUnarmedBotInput(
+    bot: PlayerEntity,
+    others: Array<{ player: PlayerEntity; dist: number }>
+  ): PlayerInputState {
+    const nearestThreat = others[0];
+    if (nearestThreat && nearestThreat.dist <= 12.0) {
+      const escapeCar = this.findNearestAvailableVehicle(bot.x, bot.y, 8.0);
+      if (escapeCar) {
+        return this.buildEnterVehicleInput(bot, escapeCar);
+      }
+      const fleeAngle = Math.atan2(bot.y - nearestThreat.player.y, bot.x - nearestThreat.player.x);
+      return {
+        seq: 0,
+        moveX: Math.cos(fleeAngle),
+        moveY: Math.sin(fleeAngle),
+        aimAngle: fleeAngle,
+        actions: InputAction.SPRINT,
+      };
+    }
+
+    const nearestWeapon = this.findNearestWeaponPickup(bot.x, bot.y);
+    if (nearestWeapon) {
+      const dx = nearestWeapon.x - bot.x;
+      const dy = nearestWeapon.y - bot.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      return {
+        seq: 0,
+        moveX: dx / dist,
+        moveY: dy / dist,
+        aimAngle: Math.atan2(dy, dx),
+        actions: InputAction.SPRINT,
+      };
+    }
+
+    return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
+  }
+
+  /**
+   * 武装BOTの追跡・攻撃入力生成。
+   * ターゲット選定後、遠距離なら車両乗車、射程内なら射撃を行う入力を返す。
+   * computeBotInput の武装戦闘ブランチを分離するため切り出している。
+   * @param bot 対象BOTプレイヤー
+   * @param others 生存中の他プレイヤー一覧
+   * @param dt 経過時間（秒）
+   * @returns BOTの入力状態
+   */
+  private computeArmedBotInput(
+    bot: PlayerEntity,
+    others: Array<{ player: PlayerEntity; dist: number }>,
+    dt: number
+  ): PlayerInputState {
+    if (others.length === 0) {
+      return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
+    }
+
+    const target = this.selectBotTarget(bot, others, dt);
+    const dx = target.x - bot.x;
+    const dy = target.y - bot.y;
+    const dist = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+
+    if (dist > 26.0) {
+      const nearCar = this.findNearestAvailableVehicle(bot.x, bot.y, Math.min(24.0, dist * 0.7));
+      if (nearCar) {
+        return this.buildEnterVehicleInput(bot, nearCar);
+      }
+    }
+
+    const activeSlot = bot.weapons[bot.activeWeaponIndex] ?? bot.weapons[0];
+    const range = WEAPONS[activeSlot.id]?.rangeMeters ?? 18;
+    const actions = dist <= Math.min(22, range) ? InputAction.FIRE : InputAction.SPRINT;
+    return {
+      seq: 0,
+      moveX: dist > 4 ? dx / dist : 0,
+      moveY: dist > 4 ? dy / dist : 0,
+      aimAngle: angle,
+      actions,
+    };
+  }
+
+  /**
+   * BOT入力状態算出。
+   * 所持武器や乗車状態に応じて車両操縦・素手探索・武装戦闘の入力を生成する。
+   * 毎フレームのBOT行動決定を一元的にディスパッチするため。
+   * @param bot 対象BOTプレイヤー
+   * @param dt 経過時間（秒）
+   * @returns 生成されたプレイヤー入力状態
+   */
+  computeBotInput(bot: PlayerEntity, dt = 1 / 60): PlayerInputState {
+    const weaponIdx = bot.weapons.findIndex((w) => w.id !== 'fist' && w.ammo > 0);
+    const hasWeapon = weaponIdx >= 0;
+    if (hasWeapon && bot.weapons[bot.activeWeaponIndex]?.id === 'fist') {
+      bot.activeWeaponIndex = weaponIdx;
+    }
+
+    const others = this.collectAliveOpponents(bot);
+
     if (bot.vehicleId) {
-      if (others.length === 0) {
-        if (!hasWeapon) {
-          return this.driveBotTowards(bot, bot.x, bot.y, true);
-        }
-        return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
-      }
-
-      bot.botTargetTimer = Math.max(0, (bot.botTargetTimer ?? 0) - dt);
-      const currentTarget = bot.botTargetId ? this.world.players.get(bot.botTargetId) : undefined;
-      if (!currentTarget || !currentTarget.alive || bot.botTargetTimer <= 0) {
-        const candidates = others.slice(0, Math.min(2, others.length));
-        const chosen = candidates[Math.floor(Math.random() * candidates.length)].player;
-        bot.botTargetId = chosen.id;
-        bot.botTargetTimer = 4.0;
-      }
-
-      const target = this.world.players.get(bot.botTargetId!)!;
-      const dist = Math.hypot(target.x - bot.x, target.y - bot.y);
-
-      if (!bot.botVehiclePhase) {
-        bot.botVehiclePhase = 'ram';
-        bot.botVehicleDecisionTimer = 2.0;
-      }
-
-      // ターゲットへ十分接近して轢き殺しを試みた後に次の行動を決める
-      if (dist <= 16.0) {
-        bot.botVehicleDecisionTimer = Math.max(0, (bot.botVehicleDecisionTimer ?? 0) - dt);
-        if (bot.botVehicleDecisionTimer <= 0) {
-          if (hasWeapon) {
-            if (Math.random() < 0.5) {
-              bot.botVehiclePhase = 'exit_attack';
-            } else {
-              bot.botVehiclePhase = 'ram';
-              bot.botVehicleDecisionTimer = 3.0;
-            }
-          } else {
-            bot.botVehiclePhase = 'ram';
-            bot.botVehicleDecisionTimer = 3.0;
-          }
-        }
-      }
-
-      const shouldExit = bot.botVehiclePhase === 'exit_attack' && dist <= 16.0;
-      return this.driveBotTowards(bot, target.x, target.y, shouldExit);
+      return this.computeVehicleBotInput(bot, others, hasWeapon, dt);
     }
 
     // 徒歩時は車両用フェーズをリセット
     bot.botVehiclePhase = undefined;
     bot.botVehicleDecisionTimer = 0;
 
-    // 1. 素手の場合: 近くの脅威から逃走（車があれば車で逃げる場合あり） or 武器を探すことを優先
     if (!hasWeapon) {
-      const nearestThreat = others[0];
-      const fleeThreshold = 12.0;
-      if (nearestThreat && nearestThreat.dist <= fleeThreshold) {
-        // 近くに空き車両があれば乗車する
-        const escapeCar = this.findNearestAvailableVehicle(bot.x, bot.y, 8.0);
-        if (escapeCar) {
-          const carDist = Math.hypot(escapeCar.x - bot.x, escapeCar.y - bot.y);
-          const angleToCar = Math.atan2(escapeCar.y - bot.y, escapeCar.x - bot.x);
-          const enterAction = carDist <= 3.0 && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
-          return {
-            seq: 0,
-            moveX: Math.cos(angleToCar),
-            moveY: Math.sin(angleToCar),
-            aimAngle: angleToCar,
-            actions: InputAction.SPRINT | enterAction,
-          };
-        }
-
-        const fleeAngle = Math.atan2(bot.y - nearestThreat.player.y, bot.x - nearestThreat.player.x);
-        return {
-          seq: 0,
-          moveX: Math.cos(fleeAngle),
-          moveY: Math.sin(fleeAngle),
-          aimAngle: fleeAngle,
-          actions: InputAction.SPRINT,
-        };
-      }
-
-      // 脅威が近くにいない場合は武器ピックアップを探すことを優先
-      let nearestWeapon: PickupEntity | null = null;
-      let bestPickDist = Infinity;
-      for (const pk of this.world.pickups) {
-        if (pk.kind !== 'weapon' || pk.respawnTimer > 0) continue;
-        const d = Math.hypot(pk.x - bot.x, pk.y - bot.y);
-        if (d < bestPickDist) {
-          bestPickDist = d;
-          nearestWeapon = pk;
-        }
-      }
-      if (nearestWeapon) {
-        const dx = nearestWeapon.x - bot.x;
-        const dy = nearestWeapon.y - bot.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        return {
-          seq: 0,
-          moveX: dx / dist,
-          moveY: dy / dist,
-          aimAngle: Math.atan2(dy, dx),
-          actions: InputAction.SPRINT,
-        };
-      }
-
-      return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
+      return this.computeUnarmedBotInput(bot, others);
     }
+    return this.computeArmedBotInput(bot, others, dt);
+  }
 
-    // 2. 武器所有時: 一番近いプレイヤー (BOT含む) 2名からランダム選定
-    if (others.length === 0) {
-      return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
-    }
-
+  /**
+   * BOT攻撃ターゲット選択。
+   * 現在のターゲットが生存中かつ切替タイマーが残っていれば維持し、それ以外は上位候補から再抽選する。
+   * ターゲットの頻繁な切り替わりを防ぎつつ複数相手へ自然に反応させるため。
+   * @param bot 対象BOTプレイヤー
+   * @param others 距離順の生存他プレイヤー一覧
+   * @param dt 経過時間（秒）
+   * @returns 選択されたターゲットプレイヤー
+   */
+  private selectBotTarget(
+    bot: PlayerEntity,
+    others: Array<{ player: PlayerEntity; dist: number }>,
+    dt: number
+  ): PlayerEntity {
     bot.botTargetTimer = Math.max(0, (bot.botTargetTimer ?? 0) - dt);
     const currentTarget = bot.botTargetId ? this.world.players.get(bot.botTargetId) : undefined;
     if (!currentTarget || !currentTarget.alive || bot.botTargetTimer <= 0) {
@@ -176,41 +299,27 @@ export class BotAiController {
       bot.botTargetId = chosen.id;
       bot.botTargetTimer = 4.0;
     }
+    return this.world.players.get(bot.botTargetId!)!;
+  }
 
-    const target = this.world.players.get(bot.botTargetId!)!;
-    const dx = target.x - bot.x;
-    const dy = target.y - bot.y;
-    const dist = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-
-    // ターゲットまで距離があるときは一番近い車に乗車して向かう
-    if (dist > 26.0) {
-      const nearCar = this.findNearestAvailableVehicle(bot.x, bot.y, Math.min(24.0, dist * 0.7));
-      if (nearCar) {
-        const carDist = Math.hypot(nearCar.x - bot.x, nearCar.y - bot.y);
-        const angleToCar = Math.atan2(nearCar.y - bot.y, nearCar.x - bot.x);
-        const enterAction = carDist <= 3.0 && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
-        return {
-          seq: 0,
-          moveX: Math.cos(angleToCar),
-          moveY: Math.sin(angleToCar),
-          aimAngle: angleToCar,
-          actions: InputAction.SPRINT | enterAction,
-        };
-      }
-    }
-
-    // 徒歩で接近＆攻撃
-    const activeSlot = bot.weapons[bot.activeWeaponIndex] ?? bot.weapons[0];
-    const range = WEAPONS[activeSlot.id]?.rangeMeters ?? 18;
-    const inRange = dist <= Math.min(22, range);
-    const actions = inRange ? InputAction.FIRE : InputAction.SPRINT;
+  /**
+   * 車両搭乗移動入力生成。
+   * 指定車両に向かって全力走行し、搭乗可能距離に入った際に乗降アクションを入力する。
+   * 素手時や遠距離移動時の車両確保行動を共通化するため。
+   * @param bot 対象BOTプレイヤー
+   * @param car 搭乗対象の車両エンティティ
+   * @returns 生成されたプレイヤー入力状態
+   */
+  private buildEnterVehicleInput(bot: PlayerEntity, car: VehicleEntity): PlayerInputState {
+    const carDist = Math.hypot(car.x - bot.x, car.y - bot.y);
+    const angleToCar = Math.atan2(car.y - bot.y, car.x - bot.x);
+    const enterAction = carDist <= 3.0 && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
     return {
       seq: 0,
-      moveX: dist > 4 ? dx / dist : 0,
-      moveY: dist > 4 ? dy / dist : 0,
-      aimAngle: angle,
-      actions,
+      moveX: Math.cos(angleToCar),
+      moveY: Math.sin(angleToCar),
+      aimAngle: angleToCar,
+      actions: InputAction.SPRINT | enterAction,
     };
   }
 }

@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 
+/**
+ * テスト用ワールド生成
+ *
+ * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * 操作仕様の検証で共通の初期ワールドを用意するために定義。
+ * @returns テスト用に初期化された WorldState インスタンス
+ */
 function createTestWorld() {
   return new WorldState({
     mode: 'points',
@@ -535,7 +542,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
     world.step(1 / 60);
     expect((world as unknown as { recentMeleeHits: unknown[] }).recentMeleeHits?.length ?? 0).toBe(0);
-    expect(world.recentSparks.length).toBe(0);
+    expect(world.recentSparks).toHaveLength(0);
 
     // ボタンを離してクールダウン経過後に p2 へパンチヒット
     world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });

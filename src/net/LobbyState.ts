@@ -26,6 +26,16 @@ export interface GuestProfileUpdateResult {
   systemMessage: string | null;
 }
 
+/**
+ * 処理名: ゲストプロフィール更新適用
+ * 処理概要: 受信したゲストの名前変更や初回参加を判定し、更新後状態とシステム通知メッセージを生成する。
+ * 実装理由: 初回参加通知と改名通知を重複なく一貫したルールで生成するため。
+ * @param current 現在のゲストプロフィール状態
+ * @param incoming 受信したプロフィール更新内容
+ * @param incoming.name 更新後のプレイヤー名
+ * @param incoming.colorIndex 更新後のカラーインデックス
+ * @returns 更新後のゲスト状態と通知メッセージ
+ */
 export function applyGuestProfileUpdate(
   current: GuestProfileState,
   incoming: { name?: string; colorIndex?: number }
@@ -58,6 +68,16 @@ export function applyGuestProfileUpdate(
   };
 }
 
+/**
+ * 処理名: ゲスト参加可否判定
+ * 処理概要: 試合進行中フラグ・途中参加許可・現在人数と最大ゲスト数から参加可否と観戦扱いを判定する。
+ * 実装理由: 定員超過や途中参加設定に応じた入室ルールを純粋関数として明確化するため。
+ * @param activePlayerGuestCount 現在のアクティブプレイヤーゲスト数
+ * @param maxGuests 許可される最大ゲスト数
+ * @param matchInProgress 試合進行中か否か
+ * @param allowMidGameJoin 途中参加を許可するか否か
+ * @returns 参加可否・観戦参加フラグ・拒否理由
+ */
 export function canAcceptGuestJoin(
   activePlayerGuestCount: number,
   maxGuests: number,
@@ -86,6 +106,13 @@ const MODE_LABELS: Record<GameMode, string> = {
   tag: 'Tag（鬼ごっこ）',
 };
 
+/**
+ * 処理名: ロビー設定表示行整形
+ * 処理概要: ロビーマッチ設定をラベルと表示文字列のペア配列へ変換する。
+ * 実装理由: ゲスト側ロビー画面にホストの現在設定を一覧表示するため。
+ * @param settings ロビーマッチ設定オブジェクト
+ * @returns ラベルと値の表示用オブジェクト配列
+ */
 export function formatLobbySettingsRows(
   settings: LobbyMatchSettings
 ): Array<{ label: string; value: string }> {
@@ -103,10 +130,26 @@ export function formatLobbySettingsRows(
   ];
 }
 
+/**
+ * 処理名: 観戦バナー文字列生成
+ * 処理概要: 観戦モード中に画面上部へ表示する対象プレイヤー案内テキストを生成する。
+ * 実装理由: 観戦者が現在誰の視点を見ているかと切替操作を明示するため。
+ * @param playerName 観戦対象プレイヤー名
+ * @returns フォーマットされたバナー文字列
+ */
 export function formatSpectateBannerText(playerName: string): string {
   return `👁️ 参照モード | 表示中: ${playerName} (十字キーで切替)`;
 }
 
+/**
+ * 処理名: 次観戦ターゲットID取得
+ * 処理概要: プレイヤーID一覧から現在ターゲットの前後（+1/-1）のプレイヤーIDを循環取得する。
+ * 実装理由: 観戦モード中の視点切替を配列境界でループさせるため。
+ * @param playerIds 参加プレイヤーID配列
+ * @param currentTargetId 現在の観戦ターゲットID
+ * @param direction 移動方向（1=次、-1=前）
+ * @returns 次の観戦ターゲットID、または対象不在時は null
+ */
 export function nextSpectateTargetId(
   playerIds: string[],
   currentTargetId: string | null,

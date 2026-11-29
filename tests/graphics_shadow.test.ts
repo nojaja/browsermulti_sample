@@ -28,7 +28,7 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
   it('LID Shading は太陽方向の建物によって 0〜3 の 4段階陰影レベルをベイクする', () => {
     const map = generateCityMap('shibuya');
     const lidLevels = computeBuildingLidShading(map, { x: 1, y: 1 });
-    expect(lidLevels.length).toBe(map.width * map.height);
+    expect(lidLevels).toHaveLength(map.width * map.height);
 
     let hasSunlit = false;
     let hasShaded = false;

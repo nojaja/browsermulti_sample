@@ -8,7 +8,7 @@ import { TileType } from '../../map/MapData';
 import { InputAction, PlayerInputState } from '../../input/InputManager';
 import { KillCause } from '../rules/GameRules';
 import { ACTOR_COLLISION_RADIUS } from '../config/actorConfig';
-import type { PlayerEntity, VehicleEntity, WorldState } from '../WorldState';
+import type { IWorldState as WorldState, PlayerEntity, VehicleEntity } from '../WorldTypes';
 
 export const VEHICLE_WRECK_DURATION_SEC = 20.0;
 
@@ -33,14 +33,62 @@ export interface VehicleObbObbCollision {
   contactY: number;
 }
 
+type VehicleObbTarget = Pick<VehicleEntity, 'x' | 'y' | 'angle' | 'category'>;
+
 /**
+ * 車両OBB内部めり込み時のローカル法線・貫通深度算出。
+ * 円中心がOBB内部にある場合、最短脱出軸のローカル法線と貫通量およびダメージ法線を返す。
+ * computeVehicleObbContact の分岐を減らし冗長な代入を排除するため切り出している。
+ * @param localX 車両ローカルX座標
+ * @param localY 車両ローカルY座標
+ * @param halfL 車両半長
+ * @param halfW 車両半幅
+ * @param radius 接触円の半径
+ * @returns ローカル法線・ダメージ法線・貫通深度
+ */
+function computeInteriorObbContact(
+  localX: number,
+  localY: number,
+  halfL: number,
+  halfW: number,
+  radius: number
+): { lnx: number; lny: number; dmgLnx: number; dmgLny: number; penetration: number } {
+  const penX = halfL - Math.abs(localX);
+  const penY = halfW - Math.abs(localY);
+  let lnx = 0;
+  let lny = 0;
+  let penetration: number;
+  if (penX < penY) {
+    lnx = localX >= 0 ? 1 : -1;
+    penetration = penX + radius;
+  } else {
+    lny = localY >= 0 ? 1 : -1;
+    penetration = penY + radius;
+  }
+
+  const ex = localX / Math.max(0.1, halfL);
+  const ey = localY / Math.max(0.1, halfW);
+  const eLen = Math.hypot(ex, ey);
+  const dmgLnx = eLen > 1e-5 ? ex / eLen : lnx;
+  const dmgLny = eLen > 1e-5 ? ey / eLen : lny;
+  return { lnx, lny, dmgLnx, dmgLny, penetration };
+}
+
+/**
+ * 車両OBB円接触判定。
  * 車両の有向境界ボックス(OBB)と円(歩行者/プレイヤー)の接触・外向き法線・表面距離を算出する。
+ * 車両と徒歩アクターの押し出しおよび轢殺時の衝突角度・威力計算に利用するため。
+ * @param x 円中心X座標
+ * @param y 円中心Y座標
+ * @param radius 円の半径
+ * @param v 判定対象の車両OBB情報
+ * @returns 接触判定結果（法線・貫通量・表面距離）
  */
 export function computeVehicleObbContact(
   x: number,
   y: number,
   radius: number,
-  v: Pick<VehicleEntity, 'x' | 'y' | 'angle' | 'category'>
+  v: VehicleObbTarget
 ): VehicleObbContact {
   const spec = VEHICLES[v.category];
   const halfL = spec.lengthMeters * 0.5;
@@ -52,10 +100,8 @@ export function computeVehicleObbContact(
   const localX = dx * cosNeg - dy * sinNeg;
   const localY = dx * sinNeg + dy * cosNeg;
 
-  const clampedX = Math.max(-halfL, Math.min(halfL, localX));
-  const clampedY = Math.max(-halfW, Math.min(halfW, localY));
-  const rx = localX - clampedX;
-  const ry = localY - clampedY;
+  const rx = localX - Math.max(-halfL, Math.min(halfL, localX));
+  const ry = localY - Math.max(-halfW, Math.min(halfW, localY));
   const surfaceDist = Math.hypot(rx, ry);
 
   let lnx = 0;
@@ -63,63 +109,136 @@ export function computeVehicleObbContact(
   let dmgLnx = 0;
   let dmgLny = 0;
   let penetration = 0;
-  let hit = false;
+  const hit = surfaceDist < radius;
 
-  if (surfaceDist < radius) {
-    hit = true;
-    if (surfaceDist > 1e-5) {
-      lnx = rx / surfaceDist;
-      lny = ry / surfaceDist;
-      dmgLnx = lnx;
-      dmgLny = lny;
-      penetration = radius - surfaceDist;
-    } else {
-      const penX = halfL - Math.abs(localX);
-      const penY = halfW - Math.abs(localY);
-      if (penX < penY) {
-        lnx = localX >= 0 ? 1 : -1;
-        lny = 0;
-        penetration = penX + radius;
-      } else {
-        lnx = 0;
-        lny = localY >= 0 ? 1 : -1;
-        penetration = penY + radius;
-      }
-      const ex = localX / Math.max(0.1, halfL);
-      const ey = localY / Math.max(0.1, halfW);
-      const eLen = Math.hypot(ex, ey);
-      if (eLen > 1e-5) {
-        dmgLnx = ex / eLen;
-        dmgLny = ey / eLen;
-      } else {
-        dmgLnx = lnx;
-        dmgLny = lny;
-      }
-    }
-  } else if (surfaceDist > 1e-5) {
+  if (surfaceDist > 1e-5) {
     lnx = rx / surfaceDist;
     lny = ry / surfaceDist;
     dmgLnx = lnx;
     dmgLny = lny;
+    if (hit) penetration = radius - surfaceDist;
+  } else if (hit) {
+    const interior = computeInteriorObbContact(localX, localY, halfL, halfW, radius);
+    lnx = interior.lnx;
+    lny = interior.lny;
+    dmgLnx = interior.dmgLnx;
+    dmgLny = interior.dmgLny;
+    penetration = interior.penetration;
   }
 
   const cosA = Math.cos(v.angle);
   const sinA = Math.sin(v.angle);
-  const nx = lnx * cosA - lny * sinA;
-  const ny = lnx * sinA + lny * cosA;
-  const damageNx = dmgLnx * cosA - dmgLny * sinA;
-  const damageNy = dmgLnx * sinA + dmgLny * cosA;
+  return {
+    hit,
+    nx: lnx * cosA - lny * sinA,
+    ny: lnx * sinA + lny * cosA,
+    damageNx: dmgLnx * cosA - dmgLny * sinA,
+    damageNy: dmgLnx * sinA + dmgLny * cosA,
+    penetration,
+    surfaceDist,
+  };
+}
 
-  return { hit, nx, ny, damageNx, damageNy, penetration, surfaceDist };
+interface ObbSatAxes {
+  dx: number;
+  dy: number;
+  a0x: number;
+  a0y: number;
+  a1x: number;
+  a1y: number;
+  b0x: number;
+  b0y: number;
+  b1x: number;
+  b1y: number;
+  halfLA: number;
+  halfWA: number;
+  halfLB: number;
+  halfWB: number;
 }
 
 /**
+ * 単一SAT軸上のOBB重なり量算出。
+ * 指定軸に対する車両A・Bの投影半径と中心間距離から貫通量および法線候補を返す。
+ * evaluateObbSatAxes の認知的複雑度を10以下に抑えるため切り出している。
+ * @param ux 分離軸X
+ * @param uy 分離軸Y
+ * @param g OBB形状・軸パラメータ
+ * @returns 貫通量と法線候補（分離している場合は null）
+ */
+function computeSingleSatAxisOverlap(
+  ux: number,
+  uy: number,
+  g: ObbSatAxes
+): { overlap: number; nx: number; ny: number } | null {
+  const rA = Math.abs(ux * g.a0x + uy * g.a0y) * g.halfLA + Math.abs(ux * g.a1x + uy * g.a1y) * g.halfWA;
+  const rB = Math.abs(ux * g.b0x + uy * g.b0y) * g.halfLB + Math.abs(ux * g.b1x + uy * g.b1y) * g.halfWB;
+  const overlap = rA + rB - Math.abs(g.dx * ux + g.dy * uy);
+  if (overlap <= 0) return null;
+
+  const sign = g.dx * ux + g.dy * uy >= 0 ? 1 : -1;
+  return { overlap, nx: ux * sign, ny: uy * sign };
+}
+
+/**
+ * 2車両OBB間のSAT分離軸評価。
+ * 4本の分離軸候補を走査し、最小貫通量と法線、および相対速度に基づく接近法線を算出する。
+ * computeVehicleObbObbCollision の認知的複雑度を10以下に抑えるため切り出している。
+ * @param axes 分離軸候補配列
+ * @param g OBB形状・軸パラメータ
+ * @param relVx 相対速度X
+ * @param relVy 相対速度Y
+ * @returns 衝突有無と最小貫通法線（非衝突時は null）
+ */
+function evaluateObbSatAxes(
+  axes: Array<[number, number]>,
+  g: ObbSatAxes,
+  relVx: number,
+  relVy: number
+): { minOverlap: number; bestNx: number; bestNy: number } | null {
+  let minOverlap = Infinity;
+  let bestNx = 1;
+  let bestNy = 0;
+  let minApproachOverlap = Infinity;
+  let bestApproachNx = 1;
+  let bestApproachNy = 0;
+  const hasRelVel = Math.hypot(relVx, relVy) > 0.5;
+
+  for (const [ux, uy] of axes) {
+    const res = computeSingleSatAxisOverlap(ux, uy, g);
+    if (!res) return null;
+
+    if (res.overlap < minOverlap) {
+      minOverlap = res.overlap;
+      bestNx = res.nx;
+      bestNy = res.ny;
+    }
+    if (hasRelVel && relVx * res.nx + relVy * res.ny > 0.5 && res.overlap < minApproachOverlap) {
+      minApproachOverlap = res.overlap;
+      bestApproachNx = res.nx;
+      bestApproachNy = res.ny;
+    }
+  }
+
+  if (hasRelVel && minApproachOverlap <= minOverlap * 1.8) {
+    return { minOverlap: minApproachOverlap, bestNx: bestApproachNx, bestNy: bestApproachNy };
+  }
+  return { minOverlap, bestNx, bestNy };
+}
+
+/**
+ * 車両同士OBB衝突判定。
  * 2台の車両の有向境界ボックス(OBB)同士のSAT(分離軸定理)衝突判定を行い、
  * 最小貫通深度・衝突法線(a -> b)・近似接触点を返す。
+ * 車両間の正確な位置押し戻しと衝突ダメージ・火花位置を算出するため。
+ * @param a 車両AのOBB情報
+ * @param b 車両BのOBB情報
+ * @param relVx 相対速度X成分
+ * @param relVy 相対速度Y成分
+ * @returns OBB同士の衝突判定結果
  */
 export function computeVehicleObbObbCollision(
-  a: Pick<VehicleEntity, 'x' | 'y' | 'angle' | 'category'>,
-  b: Pick<VehicleEntity, 'x' | 'y' | 'angle' | 'category'>,
+  a: VehicleObbTarget,
+  b: VehicleObbTarget,
   relVx = 0,
   relVy = 0
 ): VehicleObbObbCollision {
@@ -139,7 +258,6 @@ export function computeVehicleObbObbCollision(
   const a0y = sinA;
   const a1x = -sinA;
   const a1y = cosA;
-
   const b0x = cosB;
   const b0y = sinB;
   const b1x = -sinB;
@@ -147,7 +265,6 @@ export function computeVehicleObbObbCollision(
 
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-
   const axes: Array<[number, number]> = [
     [a0x, a0y],
     [a1x, a1y],
@@ -155,76 +272,46 @@ export function computeVehicleObbObbCollision(
     [b1x, b1y],
   ];
 
-  let minOverlap = Infinity;
-  let bestNx = 1;
-  let bestNy = 0;
-
-  let minApproachOverlap = Infinity;
-  let bestApproachNx = 1;
-  let bestApproachNy = 0;
-  const hasRelVel = Math.hypot(relVx, relVy) > 0.5;
-
-  for (const [ux, uy] of axes) {
-    const rA = Math.abs(ux * a0x + uy * a0y) * halfLA + Math.abs(ux * a1x + uy * a1y) * halfWA;
-    const rB = Math.abs(ux * b0x + uy * b0y) * halfLB + Math.abs(ux * b1x + uy * b1y) * halfWB;
-    const projDist = Math.abs(dx * ux + dy * uy);
-    const overlap = rA + rB - projDist;
-    if (overlap <= 0) {
-      return { hit: false, nx: 0, ny: 0, penetration: 0, contactX: 0, contactY: 0 };
-    }
-    const sign = dx * ux + dy * uy >= 0 ? 1 : -1;
-    const nxCand = ux * sign;
-    const nyCand = uy * sign;
-    if (overlap < minOverlap) {
-      minOverlap = overlap;
-      bestNx = nxCand;
-      bestNy = nyCand;
-    }
-    if (hasRelVel) {
-      const approachOnAxis = relVx * nxCand + relVy * nyCand;
-      if (approachOnAxis > 0.5 && overlap < minApproachOverlap) {
-        minApproachOverlap = overlap;
-        bestApproachNx = nxCand;
-        bestApproachNy = nyCand;
-      }
-    }
+  const sat = evaluateObbSatAxes(
+    axes,
+    { dx, dy, a0x, a0y, a1x, a1y, b0x, b0y, b1x, b1y, halfLA, halfWA, halfLB, halfWB },
+    relVx,
+    relVy
+  );
+  if (!sat) {
+    return { hit: false, nx: 0, ny: 0, penetration: 0, contactX: 0, contactY: 0 };
   }
 
-  // 深くめり込んでいる初期接触等でも、接近速度のある衝突面法線を優先する
-  if (hasRelVel && Number.isFinite(minApproachOverlap) && minApproachOverlap <= minOverlap * 1.8) {
-    minOverlap = minApproachOverlap;
-    bestNx = bestApproachNx;
-    bestNy = bestApproachNy;
-  }
-
-  // AのOBB上でBの中心に最も近い点と、BのOBB上でAの中心に最も近い点の中点を近似接触点とする
-  const localBx = dx * a0x + dy * a0y;
-  const localBy = dx * a1x + dy * a1y;
-  const cAx = Math.max(-halfLA, Math.min(halfLA, localBx));
-  const cAy = Math.max(-halfWA, Math.min(halfWA, localBy));
+  const cAx = Math.max(-halfLA, Math.min(halfLA, dx * a0x + dy * a0y));
+  const cAy = Math.max(-halfWA, Math.min(halfWA, dx * a1x + dy * a1y));
   const pAx = a.x + cAx * a0x + cAy * a1x;
   const pAy = a.y + cAx * a0y + cAy * a1y;
 
-  const localAx = -dx * b0x - dy * b0y;
-  const localAy = -dx * b1x - dy * b1y;
-  const cBx = Math.max(-halfLB, Math.min(halfLB, localAx));
-  const cBy = Math.max(-halfWB, Math.min(halfWB, localAy));
+  const cBx = Math.max(-halfLB, Math.min(halfLB, -dx * b0x - dy * b0y));
+  const cBy = Math.max(-halfWB, Math.min(halfWB, -dx * b1x - dy * b1y));
   const pBx = b.x + cBx * b0x + cBy * b1x;
   const pBy = b.y + cBx * b0y + cBy * b1y;
 
   return {
     hit: true,
-    nx: bestNx,
-    ny: bestNy,
-    penetration: minOverlap,
+    nx: sat.bestNx,
+    ny: sat.bestNy,
+    penetration: sat.minOverlap,
     contactX: (pAx + pBx) * 0.5,
     contactY: (pAy + pBy) * 0.5,
   };
 }
 
 /**
+ * 車両轢殺・衝突ダメージ算出。
  * 移動中の車両が歩行者/プレイヤーへ与える衝突ダメージを移動速度と衝突角度(法線内積)から算出する。
  * 静止中および進行していない方向(cosθ <= 0)への接触は 0 となる。
+ * 車両の速度と質量に応じた自然な轢殺ダメージを計算するため。
+ * @param v 車両の速度・カテゴリ情報
+ * @param nx 車両から対象への衝突法線X
+ * @param ny 車両から対象への衝突法線Y
+ * @param isDownedOrStunned 対象がダウンまたはスタン中かどうか
+ * @returns 算出された衝突ダメージ量
  */
 export function computeVehiclePedestrianImpactDamage(
   v: Pick<VehicleEntity, 'vx' | 'vy' | 'category'>,
@@ -244,7 +331,11 @@ export function computeVehiclePedestrianImpactDamage(
 }
 
 /**
- * 仕様 3.1節: 車両ダメージの 5 段階遷移 (Stage 0〜5)
+ * 車両ダメージ段階取得。
+ * 仕様 3.1節に基づき、車両HPと状態から 5 段階の損傷ステージ (Stage 0〜5) を判定する。
+ * 白煙・黒煙・炎上・爆発などの視覚演出と速度低下を段階的に制御するため。
+ * @param v 判定対象の車両エンティティ
+ * @returns 車両ダメージステージ（0〜5）
  */
 export function getVehicleDamageStage(v: VehicleEntity): VehicleDamageStage {
   if (v.exploded) return 5;
@@ -263,8 +354,23 @@ export function getVehicleDamageStage(v: VehicleEntity): VehicleDamageStage {
 export class VehiclePhysicsSystem {
   private vehicleDamageCooldowns = new Map<string, number>();
 
+  /**
+   * 車両物理システムの初期化。
+   * ワールド状態への参照を保持して車両の移動・衝突・爆発処理を統括する。
+   * 車両関連の物理計算をワールド状態本体から分離するため。
+   * @param world ワールド状態インターフェース
+   */
   constructor(private readonly world: WorldState) {}
 
+  /**
+   * 車両上面高度取得。
+   * 指定座標・半径に重なる車両のうち、最も高い屋根のZ座標を返す。
+   * プレイヤーやNPCの車両屋根上への跳躍・着地判定に利用するため。
+   * @param x 判定X座標
+   * @param y 判定Y座標
+   * @param radius 判定半径
+   * @returns 車両上面のZ高度（重なる車両がない場合は null）
+   */
   getVehicleTopAtPoint(x: number, y: number, radius = ACTOR_COLLISION_RADIUS): number | null {
     let maxTop: number | null = null;
     for (const v of this.world.vehicles.values()) {
@@ -280,49 +386,103 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 単一車両からのアクター押し出し処理。
+   * 指定車両のOBBとアクターが重なっている場合、壁衝突を考慮して車体外周へ押し出す。
+   * resolveActorVehicleBlocking の認知的複雑度を10以下に抑えるため分離している。
+   * @param actor 対象アクター座標
+   * @param actor.x アクターのX座標
+   * @param actor.y アクターのY座標
+   * @param radius アクター半径
+   * @param actorZ アクター高さ
+   * @param v 対象車両
+   */
+  private pushActorOutOfVehicle(actor: { x: number; y: number }, radius: number, actorZ: number, v: VehicleEntity): void {
+    if (v.category === 'train') return;
+    const carTopZ = v.z + VEHICLES[v.category].heightMeters;
+    if (actorZ >= carTopZ - 0.1) return;
+
+    const contact = computeVehicleObbContact(actor.x, actor.y, radius, v);
+    if (!contact.hit) return;
+
+    const candX = actor.x + contact.nx * contact.penetration;
+    const candY = actor.y + contact.ny * contact.penetration;
+    if (!this.world.isPointBlocked(candX, candY, radius)) {
+      actor.x = candX;
+      actor.y = candY;
+      return;
+    }
+    if (!this.world.isPointBlocked(candX, actor.y, radius)) actor.x = candX;
+    if (!this.world.isPointBlocked(actor.x, candY, radius)) actor.y = candY;
+  }
+
+  /**
+   * アクター車両衝突押し出し。
    * 徒歩プレイヤーやNPCが車両(停止中・黒焦げ残骸含む)をすり抜けないよう車体OBB外周へ押し出す。
+   * 徒歩移動時やアクター押し出し後の車両めり込みを防止するため。
+   * @param actor 対象アクター座標
+   * @param actor.x アクターのX座標
+   * @param actor.y アクターのY座標
+   * @param radius アクターの衝突半径
+   * @param actorZ アクターの現在Z高度
    */
   resolveActorVehicleBlocking(actor: { x: number; y: number }, radius: number, actorZ = 0): void {
     for (const v of this.world.vehicles.values()) {
-      if (v.category === 'train') continue;
-      const carTopZ = v.z + VEHICLES[v.category].heightMeters;
-      if (actorZ >= carTopZ - 0.1) continue;
-      const contact = computeVehicleObbContact(actor.x, actor.y, radius, v);
-      if (!contact.hit) continue;
-      const candX = actor.x + contact.nx * contact.penetration;
-      const candY = actor.y + contact.ny * contact.penetration;
-      if (!this.world.isPointBlocked(candX, candY, radius)) {
-        actor.x = candX;
-        actor.y = candY;
-      } else {
-        if (!this.world.isPointBlocked(candX, actor.y, radius)) actor.x = candX;
-        if (!this.world.isPointBlocked(actor.x, candY, radius)) actor.y = candY;
-      }
+      this.pushActorOutOfVehicle(actor, radius, actorZ, v);
     }
   }
 
-  private hasNearbyPoliceWitness(x: number, y: number, excludeVehicleId: string, radius = 28): boolean {
+  /**
+   * 近隣警察NPC目撃判定。
+   * 指定座標から半径内に生存中の警官系NPCがいるか確認する。
+   * hasNearbyPoliceWitness の認知的複雑度を10以下に抑えるため分離している。
+   * @param x 判定X座標
+   * @param y 判定Y座標
+   * @param radius 探索半径
+   * @returns 警官系NPCが近隣にいる場合は true
+   */
+  private hasNearbyPolicePedestrian(x: number, y: number, radius: number): boolean {
+    const policeRoles = new Set(['cop', 'swat_trooper', 'agent', 'soldier']);
     for (const ped of this.world.npcManager.pedestrians) {
-      if (!ped.alive) continue;
-      if (ped.role === 'cop' || ped.role === 'swat_trooper' || ped.role === 'agent' || ped.role === 'soldier') {
-        if (Math.hypot(ped.x - x, ped.y - y) <= radius) {
-          return true;
-        }
-      }
-    }
-    for (const v of this.world.vehicles.values()) {
-      if (v.id === excludeVehicleId || v.exploded || v.category !== 'police') continue;
-      const isNpcDriver = v.driverId !== null && !this.world.players.has(v.driverId);
-      if (isNpcDriver && (v.isPoliceNpc || v.aiDriver?.role === 'police')) {
-        if (Math.hypot(v.x - x, v.y - y) <= radius) {
-          return true;
-        }
+      if (ped.alive && policeRoles.has(ped.role) && Math.hypot(ped.x - x, ped.y - y) <= radius) {
+        return true;
       }
     }
     return false;
   }
 
-  tryEnterNearestVehicle(p: PlayerEntity): void {
+  /**
+   * 近隣警察目撃判定。
+   * 警察車両強奪などの現場周囲に警察歩行者または警察車両の目撃者がいるかを判定する。
+   * パトカー盗難時の手配度付与条件を判定するため。
+   * @param x 現場X座標
+   * @param y 現場Y座標
+   * @param excludeVehicleId 強奪対象の車両ID（自身を除外）
+   * @param radius 目撃判定半径
+   * @returns 近隣に警察目撃者がいる場合は true
+   */
+  private hasNearbyPoliceWitness(x: number, y: number, excludeVehicleId: string, radius = 28): boolean {
+    if (this.hasNearbyPolicePedestrian(x, y, radius)) {
+      return true;
+    }
+    for (const v of this.world.vehicles.values()) {
+      if (v.id === excludeVehicleId || v.exploded || v.category !== 'police') continue;
+      const isNpcDriver = v.driverId !== null && !this.world.players.has(v.driverId);
+      const isPoliceUnit = isNpcDriver && (v.isPoliceNpc || v.aiDriver?.role === 'police');
+      if (isPoliceUnit && Math.hypot(v.x - x, v.y - y) <= radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 乗車可能な最寄り車両検索。
+   * プレイヤー位置から3.5m以内で爆発していない非列車車両のうち最も近いものを返す。
+   * tryEnterNearestVehicle の探索ループを分離して複雑度を抑えるため切り出している。
+   * @param p 対象プレイヤー
+   * @returns 乗車対象の車両（見つからない場合は null）
+   */
+  private findNearestEnterableVehicle(p: PlayerEntity): VehicleEntity | null {
     let best: VehicleEntity | null = null;
     let bestDist = 3.5;
     for (const v of this.world.vehicles.values()) {
@@ -333,44 +493,78 @@ export class VehiclePhysicsSystem {
         best = v;
       }
     }
-    if (best) {
-      const wasNpcDriver = best.driverId !== null && !this.world.players.has(best.driverId);
-      const wasCopOccupied =
-        best.category === 'police' &&
-        wasNpcDriver &&
-        (best.isPoliceNpc || best.aiDriver?.role === 'police');
-      if ((best.isNpc || wasNpcDriver) && best.driverId !== null) {
-        this.world.npcManager.handleCarjack(best, p.id);
-      } else if (best.driverId !== null && best.driverId !== p.id) {
-        const prevDriver = this.world.players.get(best.driverId);
-        if (prevDriver) {
-          this.exitVehicle(prevDriver);
-          prevDriver.stunTimer = Math.max(prevDriver.stunTimer, 2.0);
-        }
+    return best;
+  }
+
+  /**
+   * 車両既存ドライバー排除処理。
+   * 乗車対象車両にNPCまたは他プレイヤーが乗っている場合、カージャックまたは引きずり降ろしを実行する。
+   * tryEnterNearestVehicle の分岐を分離して複雑度を10以下に抑えるため切り出している。
+   * @param best 乗車対象車両
+   * @param thief 乗車するプレイヤー
+   */
+  private displaceExistingDriver(best: VehicleEntity, thief: PlayerEntity): void {
+    const wasNpcDriver = best.driverId !== null && !this.world.players.has(best.driverId);
+    if ((best.isNpc || wasNpcDriver) && best.driverId !== null) {
+      this.world.npcManager.handleCarjack(best, thief.id);
+      return;
+    }
+    if (best.driverId !== null && best.driverId !== thief.id) {
+      const prevDriver = this.world.players.get(best.driverId);
+      if (prevDriver) {
+        this.exitVehicle(prevDriver);
+        prevDriver.stunTimer = Math.max(prevDriver.stunTimer, 2.0);
       }
-      best.isPoliceNpc = false;
-      best.policeTargetId = null;
-      best.driverId = p.id;
-      best.doorTimer = 0.4;
-      p.vehicleId = best.id;
-      p.pendingExit = false;
-      p.x = best.x;
-      p.y = best.y;
-      if (best.category === 'police' && p.wantedLevel < 1) {
-        if (wasCopOccupied || this.hasNearbyPoliceWitness(p.x, p.y, best.id)) {
-          this.world.addCrimeScore(p.id, WANTED_LEVELS[0].crimeScoreThreshold);
-        }
-      }
-      this.world.rules.addActionPoints(p.id, 50);
-      this.world.recentScorePopups.push({ x: best.x, y: best.y, z: best.z + 0.8, amount: 50, category: 'carjack' });
-      this.world.recentHudNotices.push({
-        playerId: p.id,
-        kind: 'vehicle',
-        text: VEHICLES[best.category].name.toUpperCase(),
-      });
     }
   }
 
+  /**
+   * 最寄り車両搭乗試行。
+   * 搭乗可能な最寄り車両を検索し、既存運転者の引きずり降ろし・乗車状態設定・スコア/手配度更新を行う。
+   * プレイヤーの乗車アクション入力を処理するため。
+   * @param p 搭乗を試みるプレイヤーエンティティ
+   */
+  tryEnterNearestVehicle(p: PlayerEntity): void {
+    const best = this.findNearestEnterableVehicle(p);
+    if (!best) return;
+
+    const wasNpcDriver = best.driverId !== null && !this.world.players.has(best.driverId);
+    const wasCopOccupied =
+      best.category === 'police' && wasNpcDriver && (best.isPoliceNpc || best.aiDriver?.role === 'police');
+
+    this.displaceExistingDriver(best, p);
+
+    best.isPoliceNpc = false;
+    best.policeTargetId = null;
+    best.driverId = p.id;
+    best.doorTimer = 0.4;
+    p.vehicleId = best.id;
+    p.pendingExit = false;
+    p.x = best.x;
+    p.y = best.y;
+
+    const committedPoliceTheft =
+      best.category === 'police' && p.wantedLevel < 1 && (wasCopOccupied || this.hasNearbyPoliceWitness(p.x, p.y, best.id));
+    if (committedPoliceTheft) {
+      this.world.addCrimeScore(p.id, WANTED_LEVELS[0].crimeScoreThreshold);
+    }
+
+    this.world.rules.addActionPoints(p.id, 50);
+    this.world.recentScorePopups.push({ x: best.x, y: best.y, z: best.z + 0.8, amount: 50, category: 'carjack' });
+    this.world.recentHudNotices.push({
+      playerId: p.id,
+      kind: 'vehicle',
+      text: VEHICLES[best.category].name.toUpperCase(),
+    });
+  }
+
+  /**
+   * 車両外降車位置配置。
+   * プレイヤーを車両の運転席側または反対側ドアの外側へ建物衝突を避けて配置する。
+   * 降車時に車両や壁に埋まらない安全な位置へプレイヤーを移動させるため。
+   * @param p 降車するプレイヤーエンティティ
+   * @param v 降車元の車両エンティティ
+   */
   placePlayerOutsideVehicle(p: PlayerEntity, v: VehicleEntity): void {
     const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
     const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
@@ -388,6 +582,12 @@ export class VehiclePhysicsSystem {
     }
   }
 
+  /**
+   * 車両降車処理。
+   * プレイヤーの乗車状態を解除して車外へ配置し、カークラッシャー範囲内であれば車両を解体して報酬を付与する。
+   * 通常降車および車両解体ギミックの処理を統一するため。
+   * @param p 降車するプレイヤーエンティティ
+   */
   exitVehicle(p: PlayerEntity): void {
     const v = p.vehicleId ? this.world.vehicles.get(p.vehicleId) : null;
     if (v) {
@@ -411,6 +611,14 @@ export class VehiclePhysicsSystem {
     p.pendingExit = false;
   }
 
+  /**
+   * 車両強制降車処理。
+   * 指定IDの生存乗車プレイヤーを強制降車させ、必要に応じてスタン秒数を付与する。
+   * 爆発や逮捕・他者からの強奪時に乗車状態を安全に解除するため。
+   * @param playerId 対象プレイヤーID
+   * @param stunSec 付与するスタン秒数
+   * @returns 強制降車を実行した場合は true
+   */
   forceExitVehicle(playerId: string, stunSec = 0): boolean {
     const p = this.world.players.get(playerId);
     if (!p || !p.alive || !p.vehicleId) return false;
@@ -421,6 +629,223 @@ export class VehiclePhysicsSystem {
     return true;
   }
 
+  /**
+   * 車両ギア・速度倍率解決。
+   * 損傷ステージに応じた最大速度倍率と現在速度比に応じたギア段数・加速倍率を算出する。
+   * ネストした三項演算子を排除し driveVehicle の複雑度を低減するため切り出している。
+   * @param v 対象車両
+   * @param maxSpeedBase 車両定義の基本最高速度
+   * @returns 最大速度上限とギア加速倍率
+   */
+  private resolveVehicleGearAndMaxSpeed(
+    v: VehicleEntity,
+    maxSpeedBase: number
+  ): { maxSpd: number; gearMult: number } {
+    const stage = getVehicleDamageStage(v);
+    let speedMult = 1.0;
+    if (stage >= 3) speedMult = 0.78;
+    else if (stage === 2) speedMult = 0.9;
+
+    const maxSpd = maxSpeedBase * speedMult;
+    const ratio = Math.hypot(v.vx, v.vy) / Math.max(1, maxSpd);
+    if (ratio < 0.35) {
+      v.gear = 1;
+      return { maxSpd, gearMult: 1.35 };
+    }
+    if (ratio < 0.7) {
+      v.gear = 2;
+      return { maxSpd, gearMult: 1.0 };
+    }
+    v.gear = 3;
+    return { maxSpd, gearMult: 0.82 };
+  }
+
+  /**
+   * 車両の加速・操舵・速度クランプ更新。
+   * スロットル・ステアリング・ハンドブレーキ入力を車両の速度ベクトルと角度へ適用する。
+   * driveVehicle の物理計算部分を分離して見通しを良くするため切り出している。
+   * @param v 対象車両
+   * @param input プレイヤー入力状態
+   * @param dt 経過時間（秒）
+   */
+  /**
+   * 車両スロットル・ハンドブレーキ速度加減算。
+   * アクセル入力・逆噴射ブレーキ・ハンドブレーキ滑走に応じて車両速度ベクトルを更新する。
+   * applyVehicleDriveSteering の認知的複雑度を10以下に抑えるため分離している。
+   * @param v 対象車両
+   * @param throttle スロットル入力 (-1〜1)
+   * @param forwardSpeed 現在の前進速度
+   * @param gearMult ギア加速倍率
+   * @param handbrake ハンドブレーキ入力有無
+   * @param fwdX 車両前方向X
+   * @param fwdY 車両前方向Y
+   * @param dt 経過時間（秒）
+   */
+  private applyVehicleThrottleAndHandbrake(
+    v: VehicleEntity,
+    throttle: number,
+    forwardSpeed: number,
+    gearMult: number,
+    handbrake: boolean,
+    fwdX: number,
+    fwdY: number,
+    dt: number
+  ): void {
+    const spec = VEHICLES[v.category];
+    if (handbrake) {
+      v.vx *= Math.max(0, 1 - 1.1 * dt);
+      v.vy *= Math.max(0, 1 - 1.1 * dt);
+      return;
+    }
+    if (Math.abs(throttle) <= 0.05) return;
+
+    const accelPower =
+      throttle < 0 && forwardSpeed > 0.5
+        ? spec.accel * (0.45 + spec.brakeFriction * 0.25)
+        : spec.accel * gearMult;
+    v.vx += fwdX * throttle * accelPower * dt;
+    v.vy += fwdY * throttle * accelPower * dt;
+  }
+
+  /**
+   * 車両操舵・加減速適用。
+   * 入力からアクセル・ブレーキ・ハンドブレーキ・ステアリング・放水砲塔旋回を算出し速度と角度を更新する。
+   * driveVehicle の運転物理ロジックを分離して複雑度を抑えるため切り出している。
+   * @param v 運転中の車両
+   * @param input プレイヤー入力状態
+   * @param dt 経過時間（秒）
+   */
+  private applyVehicleDriveSteering(v: VehicleEntity, input: PlayerInputState, dt: number): void {
+    const spec = VEHICLES[v.category];
+    const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
+    const isWaterCannon = spec.specialAction === 'water_cannon';
+    if (specialHeld && isWaterCannon) {
+      v.turretAngle += input.moveX * 2.5 * dt;
+    }
+
+    const throttle = -input.moveY;
+    const steer = specialHeld && isWaterCannon ? 0 : input.moveX;
+    const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
+
+    const fwdX = Math.cos(v.angle);
+    const fwdY = Math.sin(v.angle);
+    const forwardSpeed = v.vx * fwdX + v.vy * fwdY;
+    const { maxSpd, gearMult } = this.resolveVehicleGearAndMaxSpeed(v, spec.maxSpeed);
+
+    v.throttleActive = throttle > 0.05;
+    v.handbraking = handbrake;
+    v.braking = (forwardSpeed > 0.5 && throttle < -0.05) || handbrake;
+
+    this.applyVehicleThrottleAndHandbrake(v, throttle, forwardSpeed, gearMult, handbrake, fwdX, fwdY, dt);
+
+    const speedFactor = Math.min(1, Math.hypot(v.vx, v.vy) / 6);
+    const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
+    const turnMult = handbrake ? 1.0 + spec.handbrakeSlide * 0.8 : 1.0;
+    v.angle += steer * spec.turnRate * turnMult * speedFactor * dirSign * dt;
+
+    const clampedSpd = Math.hypot(v.vx, v.vy);
+    if (clampedSpd > maxSpd) {
+      v.vx = (v.vx / clampedSpd) * maxSpd;
+      v.vy = (v.vy / clampedSpd) * maxSpd;
+    }
+  }
+
+  /**
+   * 車両搭載マシンガン発射処理。
+   * 車両前方から高速弾丸を生成してワールドへ追加する。
+   * fireEquippedVehicleWeapon の認知的複雑度を10以下に抑えるため分離している。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   */
+  private fireVehicleMachineGun(p: PlayerEntity, v: VehicleEntity): void {
+    v.vehicleFireCooldown = 0.1;
+    this.world.projectiles.push({
+      id: this.world.allocateEntityId('prj'),
+      ownerId: p.id,
+      weaponId: 'smg',
+      x: v.x + Math.cos(v.angle) * 2.4,
+      y: v.y + Math.sin(v.angle) * 2.4,
+      vx: Math.cos(v.angle) * 48,
+      vy: Math.sin(v.angle) * 48,
+      ttl: 0.6,
+      damage: 18,
+      explosionRadius: 0,
+    });
+  }
+
+  /**
+   * 車両からのハザード投下処理。
+   * 車両後方へオイルスリックまたは地雷を設置し、武装クールダウンを設定する。
+   * fireEquippedVehicleWeapon の認知的複雑度を10以下に抑えるため分離している。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   * @param isMine 地雷であれば true、オイルスリックなら false
+   */
+  private deployVehicleHazard(p: PlayerEntity, v: VehicleEntity, isMine: boolean): void {
+    v.vehicleFireCooldown = isMine ? 0.6 : 0.5;
+    this.world.hazards.push({
+      id: this.world.allocateEntityId('haz'),
+      kind: isMine ? 'mine' : 'oil',
+      ownerId: p.id,
+      x: v.x - Math.cos(v.angle) * 2.6,
+      y: v.y - Math.sin(v.angle) * 2.6,
+      armTimer: isMine ? 1.0 : 0.3,
+      ttl: isMine ? 40 : 20,
+    });
+  }
+
+  /**
+   * 車両特殊武装発射処理。
+   * 搭載中の車両武装（爆弾・マシンガン・オイル・地雷）を消費してワールドへ生成する。
+   * driveVehicle の武装分岐を分離して認知的複雑度を10以下に抑えるため切り出している。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   */
+  private fireEquippedVehicleWeapon(p: PlayerEntity, v: VehicleEntity): void {
+    v.vehicleWeaponAmmo -= 1;
+    if (v.vehicleWeapon === 'car_bomb') {
+      v.bombTimer = 5.0;
+      v.vehicleFireCooldown = 1.0;
+    } else if (v.vehicleWeapon === 'machine_gun') {
+      this.fireVehicleMachineGun(p, v);
+    } else if (v.vehicleWeapon === 'oil_slick' || v.vehicleWeapon === 'mine') {
+      this.deployVehicleHazard(p, v, v.vehicleWeapon === 'mine');
+    }
+    if (v.vehicleWeaponAmmo <= 0) {
+      v.vehicleWeapon = null;
+    }
+  }
+
+  /**
+   * 放水車による他プレイヤー押し戻し処理。
+   * 放水射撃中に近接する徒歩プレイヤーを放射方向へ押し出す。
+   * driveVehicle のループネストを分離するため切り出している。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の放水車
+   * @param dt 経過時間（秒）
+   */
+  private pushPlayersByWaterCannon(p: PlayerEntity, v: VehicleEntity, dt: number): void {
+    for (const other of this.world.players.values()) {
+      if (other.id === p.id || !other.alive || other.vehicleId) continue;
+      const dx = other.x - v.x;
+      const dy = other.y - v.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 10 && dist > 0.1) {
+        other.x += (dx / dist) * 12 * dt;
+        other.y += (dy / dist) * 12 * dt;
+      }
+    }
+  }
+
+  /**
+   * プレイヤー車両運転処理。
+   * カメラパンや滞空状態の判定後、車両の操舵・サイレン/クラクション・武装発射および放水銃を実行する。
+   * 毎フレームのプレイヤー車両操作入力を車両物理へ反映するため。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   * @param input プレイヤー入力状態
+   * @param dt 経過時間（秒）
+   */
   driveVehicle(p: PlayerEntity, v: VehicleEntity, input: PlayerInputState, dt: number): void {
     if ((input.actions & InputAction.CAMERA_PAN) !== 0) {
       v.honking = false;
@@ -434,227 +859,155 @@ export class VehiclePhysicsSystem {
       return;
     }
 
+    this.applyVehicleDriveSteering(v, input, dt);
+
     const spec = VEHICLES[v.category];
     const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
-
-    if (specialHeld && spec.specialAction === 'water_cannon') {
-      v.turretAngle += input.moveX * 2.5 * dt;
-    }
-
-    const throttle = -input.moveY;
-    const steer = specialHeld && spec.specialAction === 'water_cannon' ? 0 : input.moveX;
-    const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
-
-    const fwdX = Math.cos(v.angle);
-    const fwdY = Math.sin(v.angle);
-    const forwardSpeed = v.vx * fwdX + v.vy * fwdY;
-
-    const stage = getVehicleDamageStage(v);
-    const speedMult = stage >= 3 ? 0.78 : stage === 2 ? 0.9 : 1.0;
-    const maxSpd = spec.maxSpeed * speedMult;
-    const curSpd = Math.hypot(v.vx, v.vy);
-    const ratio = curSpd / Math.max(1, maxSpd);
-    v.gear = ratio < 0.35 ? 1 : ratio < 0.7 ? 2 : 3;
-    const gearMult = v.gear === 1 ? 1.35 : v.gear === 2 ? 1.0 : 0.82;
-
-    v.throttleActive = throttle > 0.05;
-    v.handbraking = handbrake;
-    v.braking = (forwardSpeed > 0.5 && throttle < -0.05) || handbrake;
-
-    if (!handbrake && Math.abs(throttle) > 0.05) {
-      const accelPower =
-        throttle < 0 && forwardSpeed > 0.5
-          ? spec.accel * (0.45 + spec.brakeFriction * 0.25)
-          : spec.accel * gearMult;
-      v.vx += fwdX * throttle * accelPower * dt;
-      v.vy += fwdY * throttle * accelPower * dt;
-    } else if (handbrake) {
-      // ハンドブレーキ時は軽微な縦減速のみ与え、横滑りを維持する
-      v.vx *= Math.max(0, 1 - 1.1 * dt);
-      v.vy *= Math.max(0, 1 - 1.1 * dt);
-    }
-
-    const speedFactor = Math.min(1, Math.hypot(v.vx, v.vy) / 6);
-    const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
-    const turnMult = handbrake ? 1.0 + spec.handbrakeSlide * 0.8 : 1.0;
-    v.angle += steer * spec.turnRate * turnMult * speedFactor * dirSign * dt;
-
-    const clampedSpd = Math.hypot(v.vx, v.vy);
-    if (clampedSpd > maxSpd) {
-      v.vx = (v.vx / clampedSpd) * maxSpd;
-      v.vy = (v.vy / clampedSpd) * maxSpd;
-    }
+    const isSpecialEmergency =
+      spec.specialAction === 'siren' || spec.specialAction === 'siren_heal' || spec.specialAction === 'water_cannon';
 
     if (specialHeld && !p.lastSpecialPressed && (spec.specialAction === 'siren' || spec.specialAction === 'siren_heal')) {
       v.sirenActive = !v.sirenActive;
     }
-    if (spec.specialAction === 'siren' || spec.specialAction === 'siren_heal' || spec.specialAction === 'water_cannon') {
-      v.honking = false;
-    } else {
-      v.honking = specialHeld;
-    }
+    v.honking = isSpecialEmergency ? false : specialHeld;
     p.lastSpecialPressed = specialHeld;
-
-    if ((input.actions & InputAction.FIRE) !== 0 && spec.specialAction === 'water_cannon') {
-      this.world.combat.fireWaterCannon(v, dt);
-    }
 
     if (v.vehicleFireCooldown > 0) {
       v.vehicleFireCooldown = Math.max(0, v.vehicleFireCooldown - dt);
     }
-    if ((input.actions & InputAction.FIRE) !== 0 && v.vehicleWeapon && v.vehicleWeaponAmmo > 0 && v.vehicleFireCooldown <= 0) {
-      v.vehicleWeaponAmmo -= 1;
-      if (v.vehicleWeapon === 'car_bomb') {
-        v.bombTimer = 5.0;
-        v.vehicleFireCooldown = 1.0;
-      } else if (v.vehicleWeapon === 'machine_gun') {
-        v.vehicleFireCooldown = 0.1;
-        this.world.projectiles.push({
-          id: this.world.allocateEntityId('prj'),
-          ownerId: p.id,
-          weaponId: 'smg',
-          x: v.x + Math.cos(v.angle) * 2.4,
-          y: v.y + Math.sin(v.angle) * 2.4,
-          vx: Math.cos(v.angle) * 48,
-          vy: Math.sin(v.angle) * 48,
-          ttl: 0.6,
-          damage: 18,
-          explosionRadius: 0,
-        });
-      } else if (v.vehicleWeapon === 'oil_slick') {
-        v.vehicleFireCooldown = 0.5;
-        this.world.hazards.push({
-          id: this.world.allocateEntityId('haz'),
-          kind: 'oil',
-          ownerId: p.id,
-          x: v.x - Math.cos(v.angle) * 2.6,
-          y: v.y - Math.sin(v.angle) * 2.6,
-          armTimer: 0.3,
-          ttl: 20,
-        });
-      } else if (v.vehicleWeapon === 'mine') {
-        v.vehicleFireCooldown = 0.6;
-        this.world.hazards.push({
-          id: this.world.allocateEntityId('haz'),
-          kind: 'mine',
-          ownerId: p.id,
-          x: v.x - Math.cos(v.angle) * 2.6,
-          y: v.y - Math.sin(v.angle) * 2.6,
-          armTimer: 1.0,
-          ttl: 40,
-        });
-      }
-      if (v.vehicleWeaponAmmo <= 0) {
-        v.vehicleWeapon = null;
-      }
+
+    const fireHeld = (input.actions & InputAction.FIRE) !== 0;
+    if (fireHeld && v.vehicleWeapon && v.vehicleWeaponAmmo > 0 && v.vehicleFireCooldown <= 0) {
+      this.fireEquippedVehicleWeapon(p, v);
     }
 
-    if (spec.specialAction === 'water_cannon' && (input.actions & InputAction.FIRE) !== 0) {
-      for (const other of this.world.players.values()) {
-        if (other.id === p.id || !other.alive || other.vehicleId) continue;
-        const dx = other.x - v.x;
-        const dy = other.y - v.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 10 && dist > 0.1) {
-          other.x += (dx / dist) * 12 * dt;
-          other.y += (dy / dist) * 12 * dt;
-        }
-      }
+    if (fireHeld && spec.specialAction === 'water_cannon') {
+      this.world.combat.fireWaterCannon(v, dt);
+      this.pushPlayersByWaterCannon(p, v, dt);
     }
   }
 
-  updateVehicle(v: VehicleEntity, dt: number): void {
+  /**
+   * 車両タイマー減算およびZ軸重力追従更新。
+   * 爆発状態リセット、各種タイマー減算、滞空落下・地形追従および爆破カウントダウンを処理する。
+   * updateVehicle の前段処理を分離して認知的複雑度を下げるため切り出している。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   * @returns 爆発が発生して以降の物理更新をスキップする場合は true、それ以外は地形高度
+   */
+  /**
+   * 爆発済み残骸状態・タイマー・Z軸重力更新。
+   * 爆発後のフラグクリア、各種タイマー減算、滞空重力落下および地面追従を実行する。
+   * updateVehicleTimersAndExplosion の認知的複雑度を10以下に抑えるため分離している。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   * @returns 車両位置の地面高さ
+   */
+  /**
+   * 爆発済み車両の残骸タイマー更新と状態フラグクリア。
+   * 爆発後の車両について残骸タイマーを減算し、各種駆動・燃焼フラグを無効化する。
+   * updateVehicleStateAndGravity の認知的複雑度を10以下に抑えるため分離している。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   */
+  private resetExplodedVehicleState(v: VehicleEntity, dt: number): void {
+    v.wreckTimer -= dt;
+    v.honking = false;
+    v.sirenActive = false;
+    v.throttleActive = false;
+    v.braking = false;
+    v.handbraking = false;
+    v.skidding = false;
+    v.isSmoking = false;
+    v.isBurning = false;
+    v.onFire = false;
+  }
+
+  /**
+   * 車両Z軸重力落下および地形追従更新。
+   * 滞空中の車両に対して重力落下を適用し、着地時に地面高さへスナップする。
+   * updateVehicleStateAndGravity の認知的複雑度を10以下に抑えるため分離している。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   * @returns 車両位置の地面高さ
+   */
+  private updateVehicleGravity(v: VehicleEntity, dt: number): number {
+    const vehGroundZ = this.world.getGroundElevationAt(v.x, v.y);
+    if (v.z <= vehGroundZ && v.vz === 0) {
+      v.z = vehGroundZ;
+      return vehGroundZ;
+    }
+    v.z += v.vz * dt;
+    v.vz -= 18.0 * dt;
+    if (v.z <= vehGroundZ) {
+      v.z = vehGroundZ;
+      v.vz = 0;
+    }
+    return vehGroundZ;
+  }
+
+  /**
+   * 車両状態・重力更新処理。
+   * 爆発済み車両の状態リセット、タイマー減算、およびZ軸重力落下の更新を行う。
+   * updateVehicleTimersAndExplosion の状態更新フェーズを分離するため。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   * @returns 車両位置の地面高さ
+   */
+  private updateVehicleStateAndGravity(v: VehicleEntity, dt: number): number {
     if (v.exploded) {
-      v.wreckTimer -= dt;
-      v.honking = false;
-      v.sirenActive = false;
-      v.throttleActive = false;
-      v.braking = false;
-      v.handbraking = false;
-      v.skidding = false;
-      v.isSmoking = false;
-      v.isBurning = false;
-      v.onFire = false;
+      this.resetExplodedVehicleState(v, dt);
     } else if (!v.driverId && !v.isNpc) {
       v.honking = false;
     }
-    const spec = VEHICLES[v.category];
 
-    // ドア開閉・被弾フラッシュタイマー減算
-    if (v.doorTimer > 0) {
-      v.doorTimer = Math.max(0, v.doorTimer - dt);
-    }
-    if (v.hitFlashTimer > 0) {
-      v.hitFlashTimer = Math.max(0, v.hitFlashTimer - dt);
-    }
+    if (v.doorTimer > 0) v.doorTimer = Math.max(0, v.doorTimer - dt);
+    if (v.hitFlashTimer > 0) v.hitFlashTimer = Math.max(0, v.hitFlashTimer - dt);
     if (v.collisionRecoilTimer && v.collisionRecoilTimer > 0) {
       v.collisionRecoilTimer = Math.max(0, v.collisionRecoilTimer - dt);
     }
 
-    // 滞空重力落下 & 地形高度追従
-    const vehGroundZ = this.world.getGroundElevationAt(v.x, v.y);
-    if (v.z > vehGroundZ || v.vz !== 0) {
-      v.z += v.vz * dt;
-      v.vz -= 18.0 * dt;
-      if (v.z <= vehGroundZ) {
-        v.z = vehGroundZ;
-        v.vz = 0;
-      }
-    } else {
-      v.z = vehGroundZ;
-    }
+    return this.updateVehicleGravity(v, dt);
+  }
 
-    if (!v.exploded) {
-      // 連鎖爆破カウントダウン（120〜350ms の時間差）
-      if (v.chainExplosionTimer > 0) {
-        v.chainExplosionTimer -= dt;
-        if (v.chainExplosionTimer <= 0) {
-          v.chainExplosionTimer = 0;
-          this.explodeVehicle(v);
-          return;
-        }
-      }
+  /**
+   * 車両タイマー・起爆更新処理。
+   * 状態・重力更新後、誘爆タイマーやカーボムタイマーを進行させ期限到達時に車両を爆発させる。
+   * updateVehicle 内の爆発チェックを分離して早期リターンを明確にするため。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   * @returns 爆発しなかった場合は地面高さ、爆発した場合は null
+   */
+  private updateVehicleTimersAndExplosion(v: VehicleEntity, dt: number): number | null {
+    const vehGroundZ = this.updateVehicleStateAndGravity(v, dt);
+    if (v.exploded) return vehGroundZ;
 
-      // 時限爆弾カウントダウン
-      if (v.bombTimer > 0) {
-        v.bombTimer -= dt;
-        if (v.bombTimer <= 0) {
-          this.explodeVehicle(v, 'EXPLODE_LARGE');
-          return;
-        }
+    if (v.chainExplosionTimer > 0) {
+      v.chainExplosionTimer -= dt;
+      if (v.chainExplosionTimer <= 0) {
+        v.chainExplosionTimer = 0;
+        this.explodeVehicle(v);
+        return null;
       }
     }
-
-    const fwdX = Math.cos(v.angle);
-    const fwdY = Math.sin(v.angle);
-    const rightX = -fwdY;
-    const rightY = fwdX;
-    const fwdVel = v.vx * fwdX + v.vy * fwdY;
-    const latVel = v.vx * rightX + v.vy * rightY;
-    const grip = v.handbraking
-      ? Math.max(0.45, (1.0 - spec.handbrakeSlide) * 2.2)
-      : Math.max(1.8, spec.rearEndStability * 2.0);
-    const dampedLat = latVel * Math.max(0, 1 - grip * dt);
-    // 黒焦げ状態はアクセルを離した運転状態 (0.55) と同じ減衰で惰性走行する
-    const fwdDrag = v.driverId || v.exploded ? 0.55 : 2.5;
-    const dampedFwd = fwdVel * Math.max(0, 1 - fwdDrag * dt);
-
-    v.vx = fwdX * dampedFwd + rightX * dampedLat;
-    v.vy = fwdY * dampedFwd + rightY * dampedLat;
-    const curSpeed = Math.hypot(v.vx, v.vy);
-    const wheelSpin = !v.exploded && v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
-    v.skidding =
-      !v.exploded &&
-      v.z <= vehGroundZ + 0.1 &&
-      (Math.abs(latVel) > spec.skidThreshold * 4.5 ||
-        (v.handbraking && curSpeed > 4.0) ||
-        (v.braking && curSpeed > 6.0) ||
-        wheelSpin);
-    if (!v.driverId || v.exploded) {
-      v.handbraking = false;
-      v.braking = false;
+    if (v.bombTimer > 0) {
+      v.bombTimer -= dt;
+      if (v.bombTimer <= 0) {
+        this.explodeVehicle(v, 'EXPLODE_LARGE');
+        return null;
+      }
     }
+    return vehGroundZ;
+  }
 
+  /**
+   * 車両のサブステップ移動および建物衝突解決。
+   * 高速走行時のすり抜けを防ぐため移動距離に応じた分割ステップで座標更新と建物衝突解決を行う。
+   * updateVehicleMotionAndTireCoat の認知的複雑度を10以下に抑えるため分離している。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   */
+  private stepVehicleSubMovement(v: VehicleEntity, dt: number): void {
     const moveDist = Math.hypot(v.vx * dt, v.vy * dt);
     const subSteps = Math.min(8, Math.max(1, Math.ceil(moveDist / 0.5)));
     const subDt = dt / subSteps;
@@ -663,84 +1016,175 @@ export class VehiclePhysicsSystem {
       v.y += v.vy * subDt;
       if (v.vz === 0) {
         const subGroundZ = this.world.getGroundElevationAt(v.x, v.y);
-        if (v.z <= subGroundZ + 0.05) {
-          v.z = subGroundZ;
-        }
+        if (v.z <= subGroundZ + 0.05) v.z = subGroundZ;
       }
       this.resolveVehicleBuildingCollisions(v);
     }
+  }
+
+  /**
+   * 車両運動・タイヤ痕更新処理。
+   * 横滑り・前進抵抗・スキッド判定を適用してサブステップ移動を行い、路面に応じたタイヤ汚れを更新する。
+   * ドリフト感や路面エフェクトを車両物理ステップ内で一貫して処理するため。
+   * @param v 対象車両
+   * @param vehGroundZ 車両位置の地面高さ
+   * @param dt 経過時間（秒）
+   */
+  private updateVehicleMotionAndTireCoat(v: VehicleEntity, vehGroundZ: number, dt: number): void {
+    const spec = VEHICLES[v.category];
+    const fwdX = Math.cos(v.angle);
+    const fwdY = Math.sin(v.angle);
+    const rightX = -fwdY;
+    const rightY = fwdX;
+    const fwdVel = v.vx * fwdX + v.vy * fwdY;
+    const latVel = v.vx * rightX + v.vy * rightY;
+
+    const grip = v.handbraking
+      ? Math.max(0.45, (1.0 - spec.handbrakeSlide) * 2.2)
+      : Math.max(1.8, spec.rearEndStability * 2.0);
+    const dampedLat = latVel * Math.max(0, 1 - grip * dt);
+    const fwdDrag = v.driverId || v.exploded ? 0.55 : 2.5;
+    const dampedFwd = fwdVel * Math.max(0, 1 - fwdDrag * dt);
+
+    v.vx = fwdX * dampedFwd + rightX * dampedLat;
+    v.vy = fwdY * dampedFwd + rightY * dampedLat;
+
+    const curSpeed = Math.hypot(v.vx, v.vy);
+    const wheelSpin = !v.exploded && v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
+    const isSkidCondition =
+      Math.abs(latVel) > spec.skidThreshold * 4.5 ||
+      (v.handbraking && curSpeed > 4.0) ||
+      (v.braking && curSpeed > 6.0) ||
+      wheelSpin;
+    v.skidding = !v.exploded && v.z <= vehGroundZ + 0.1 && isSkidCondition;
+
+    if (!v.driverId || v.exploded) {
+      v.handbraking = false;
+      v.braking = false;
+    }
+
+    this.stepVehicleSubMovement(v, dt);
 
     const tile = this.world.getTileAtWorld(v.x, v.y);
-    if (tile === TileType.PARK) {
-      v.tireCoat = 1;
-    } else if (tile === TileType.WATER) {
-      v.tireCoat = 3;
-    } else if (v.tireCoat !== 2) {
-      v.tireCoat = 0;
+    if (tile === TileType.PARK) v.tireCoat = 1;
+    else if (tile === TileType.WATER) v.tireCoat = 3;
+    else if (v.tireCoat !== 2) v.tireCoat = 0;
+  }
+
+  /**
+   * 車両と単一プレイヤーの接触・轢殺処理。
+   * OBB接触時にプレイヤーを外周へ押し出し、高速衝突時は轢殺ダメージとノックバックを適用する。
+   * resolveVehiclePlayerRamming の認知的複雑度を10以下に抑えるため分離している。
+   * @param v 対象車両
+   * @param target 対象プレイヤー
+   * @param speed 車両の現在速度
+   * @returns 轢殺ダメージが発生した場合は true
+   */
+  private handleVehiclePlayerContact(v: VehicleEntity, target: PlayerEntity, speed: number): boolean {
+    const contact = computeVehicleObbContact(target.x, target.y, target.radius, v);
+    if (!contact.hit) return false;
+
+    const pushX = target.x + contact.nx * contact.penetration;
+    const pushY = target.y + contact.ny * contact.penetration;
+    if (!this.world.isPointBlocked(pushX, pushY, target.radius)) {
+      target.x = pushX;
+      actorSetPos(target, pushX, pushY);
     }
 
+    if (speed <= 2.5 || (target.vehicleRamCooldown ?? 0) > 0) return false;
+
+    const dmg = computeVehiclePedestrianImpactDamage(v, contact.damageNx, contact.damageNy, target.stunTimer > 0);
+    if (dmg <= 0) return false;
+
+    this.world.damagePlayer(target.id, dmg, v.driverId, KillCause.VEHICLE_RAM, 'vehicle_ram');
+    this.world.recentVehicleRunOvers.push({ x: target.x, y: target.y, speed });
+    target.vehicleRamCooldown = 0.45;
+    const kbX = target.x + contact.nx * 0.6;
+    const kbY = target.y + contact.ny * 0.6;
+    if (!this.world.isPointBlocked(kbX, kbY, target.radius)) {
+      target.x = kbX;
+      target.y = kbY;
+    }
+    v.tireCoat = 2;
+    return true;
+  }
+
+  /**
+   * 車両対プレイヤー轢殺解決。
+   * 車両と各プレイヤーの接触判定・押し出し・轢殺ダメージを実行し、血痕タイヤ汚れを更新する。
+   * 車両走行中の対人衝突処理を1ステップにまとめるため。
+   * @param v 対象車両
+   */
+  private resolveVehiclePlayerRamming(v: VehicleEntity): void {
     const speed = Math.hypot(v.vx, v.vy);
-    const carTopZ = v.z + spec.heightMeters;
+    const carTopZ = v.z + VEHICLES[v.category].heightMeters;
     let rammed = false;
+
     for (const target of this.world.players.values()) {
-      if (!target.alive || target.vehicleId || target.id === v.driverId) continue;
-      if (target.z >= carTopZ - 0.1) continue;
-      const contact = computeVehicleObbContact(target.x, target.y, target.radius, v);
-      if (!contact.hit) continue;
-
-      // 車両(停止中含む)をすり抜けないよう外周へ押し出す
-      const pushX = target.x + contact.nx * contact.penetration;
-      const pushY = target.y + contact.ny * contact.penetration;
-      if (!this.world.isPointBlocked(pushX, pushY, target.radius)) {
-        target.x = pushX;
-        actorSetPos(target, pushX, pushY);
-      }
-
-      if (speed > 2.5 && (target.vehicleRamCooldown ?? 0) <= 0) {
-        const dmg = computeVehiclePedestrianImpactDamage(v, contact.damageNx, contact.damageNy, target.stunTimer > 0);
-        if (dmg > 0) {
-          this.world.damagePlayer(target.id, dmg, v.driverId, KillCause.VEHICLE_RAM, 'vehicle_ram');
-          this.world.recentVehicleRunOvers.push({ x: target.x, y: target.y, speed });
-          target.vehicleRamCooldown = 0.45;
-          const kbX = target.x + contact.nx * 0.6;
-          const kbY = target.y + contact.ny * 0.6;
-          if (!this.world.isPointBlocked(kbX, kbY, target.radius)) {
-            target.x = kbX;
-            target.y = kbY;
-          }
-          v.tireCoat = 2;
-          rammed = true;
-        }
+      if (!target.alive || target.vehicleId || target.id === v.driverId || target.z >= carTopZ - 0.1) continue;
+      if (this.handleVehiclePlayerContact(v, target, speed)) {
+        rammed = true;
       }
     }
+
     if (!rammed && v.tireCoat === 2 && speed > 0.5) {
-      // 血痕は付着トリガー後、通常路面では SkidMarkSystem 側で距離減衰するため次ステップでクリア
       v.tireCoat = 0;
-    }
-
-    if (!v.exploded) {
-      v.isSmoking = v.hp <= v.maxHp * 0.45;
-      v.isBurning = v.hp <= v.maxHp * 0.2 || v.onFire;
-
-      if (v.hp > 0 && v.isBurning) {
-        v.hp -= 5 * dt;
-      }
-      if (v.hp <= 0 && v.chainExplosionTimer <= 0 && v.bombTimer <= 0) {
-        // 仕様 3.1節 Stage 4: 炎上臨界 (2.5〜4.0秒の爆破猶予フェーズ)
-        if (v.burnGraceTimer <= 0) {
-          v.burnGraceTimer = 3.0;
-          v.onFire = true;
-          v.isBurning = true;
-        } else {
-          v.burnGraceTimer -= dt;
-          if (v.burnGraceTimer <= 0) {
-            this.explodeVehicle(v);
-          }
-        }
-      }
     }
   }
 
+  /**
+   * 車両炎上ライフサイクル更新。
+   * HP割合に応じた発煙・炎上状態の更新、炎上スリップダメージ、およびHP0到達後の猶予爆発を処理する。
+   * 車両破壊までの段階的な視覚変化と爆発猶予を実現するため。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   */
+  private updateVehicleBurnLifecycle(v: VehicleEntity, dt: number): void {
+    if (v.exploded) return;
+    v.isSmoking = v.hp <= v.maxHp * 0.45;
+    v.isBurning = v.hp <= v.maxHp * 0.2 || v.onFire;
+
+    if (v.hp > 0 && v.isBurning) {
+      v.hp -= 5 * dt;
+    }
+    if (v.hp > 0 || v.chainExplosionTimer > 0 || v.bombTimer > 0) return;
+
+    if (v.burnGraceTimer <= 0) {
+      v.burnGraceTimer = 3.0;
+      v.onFire = true;
+      v.isBurning = true;
+      return;
+    }
+    v.burnGraceTimer -= dt;
+    if (v.burnGraceTimer <= 0) {
+      this.explodeVehicle(v);
+    }
+  }
+
+  /**
+   * 車両1ティック物理更新。
+   * タイマー・重力・移動・対人轢殺・炎上ライフサイクルを順次更新する。
+   * ワールド内の全車両に共通の物理ステップを適用するため。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   */
+  updateVehicle(v: VehicleEntity, dt: number): void {
+    const vehGroundZ = this.updateVehicleTimersAndExplosion(v, dt);
+    if (vehGroundZ === null) return;
+
+    this.updateVehicleMotionAndTireCoat(v, vehGroundZ, dt);
+    this.resolveVehiclePlayerRamming(v);
+    this.updateVehicleBurnLifecycle(v, dt);
+  }
+
+  /**
+   * 車両部位別損傷マスク更新。
+   * 衝突座標を車両ローカル座標へ変換し、前後左右の該当部位ビットを損傷マスクに記録してヒットフラッシュを発火する。
+   * 車体の衝突箇所に応じた見た目上の凹み・損傷表現を反映するため。
+   * @param v 対象車両
+   * @param hitX 衝突ワールドX座標
+   * @param hitY 衝突ワールドY座標
+   */
   applyVehicleQuadrantDamage(v: VehicleEntity, hitX: number, hitY: number): void {
     const dx = hitX - v.x;
     const dy = hitY - v.y;
@@ -748,33 +1192,204 @@ export class VehiclePhysicsSystem {
     const sin = Math.sin(v.angle);
     const localFwd = dx * cos + dy * sin;
     const localRight = -dx * sin + dy * cos;
-    let bit = 0;
-    if (localFwd >= 0) {
-      bit = localRight < 0 ? 1 : 2; // bit0: 前左, bit1: 前右
-    } else {
-      bit = localRight < 0 ? 4 : 8; // bit2: 後左, bit3: 後右
-    }
+    const baseBit = localFwd >= 0 ? 1 : 4;
+    const bit = localRight < 0 ? baseBit : baseBit * 2;
     v.damageMask |= bit;
     v.hitFlashTimer = 0.05;
+  }
+
+  /**
+   * 建物タイルの内部エッジ判定。
+   * 指定された分離軸方向が隣接建物タイルへ向かう内部エッジであるかを判定し、壁面擦過時の引っかかりを防ぐ。
+   * resolveVehicleBuildingCollisions の複雑度を削減するため切り出している。
+   * @param axisIndex 分離軸インデックス (0:X, 1:Y, 2/3:車両軸)
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @param nx 法線X成分
+   * @param ny 法線Y成分
+   * @returns 内部エッジであれば true
+   */
+  private isInternalBuildingEdge(axisIndex: number, tx: number, ty: number, nx: number, ny: number): boolean {
+    if (axisIndex === 0) {
+      return this.world.mapQuery.isBuildingTile(tx + (nx > 0 ? 1 : -1), ty);
+    }
+    if (axisIndex === 1) {
+      return this.world.mapQuery.isBuildingTile(tx, ty + (ny > 0 ? 1 : -1));
+    }
+    const blockedX = Math.abs(nx) > 0.25 && this.world.mapQuery.isBuildingTile(tx + Math.sign(nx), ty);
+    const blockedY = Math.abs(ny) > 0.25 && this.world.mapQuery.isBuildingTile(tx, ty + Math.sign(ny));
+    return blockedX || blockedY;
+  }
+
+  /**
+   * 車両OBBと単一建物タイルのSAT貫通評価。
+   * 指定タイルとの最小外部貫通深度および脱出法線を算出する。
+   * 多重ループのネストを解消して認知的複雑度を10以下に抑えるため切り出している。
+   * @param v 対象車両
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @param ts タイルサイズ
+   * @param halfL 車両半長
+   * @param halfW 車両半幅
+   * @param fx 車両前方向X
+   * @param fy 車両前方向Y
+   * @param rx 車両右方向X
+   * @param ry 車両右方向Y
+   * @param axes SAT分離軸配列
+   * @returns 貫通量と法線（分離または内部エッジのみの場合は null）
+   */
+  private evaluateTileSatOverlap(
+    v: VehicleEntity,
+    tx: number,
+    ty: number,
+    ts: number,
+    halfL: number,
+    halfW: number,
+    fx: number,
+    fy: number,
+    rx: number,
+    ry: number,
+    axes: ReadonlyArray<readonly [number, number]>
+  ): { overlap: number; nx: number; ny: number } | null {
+    const halfTile = ts * 0.5;
+    const dx = v.x - (tx + 0.5) * ts;
+    const dy = v.y - (ty + 0.5) * ts;
+    let minExteriorOverlap = Infinity;
+    let extNx = 0;
+    let extNy = 0;
+
+    for (let a = 0; a < axes.length; a++) {
+      const [ax, ay] = axes[a];
+      const distProj = dx * ax + dy * ay;
+      const projCar = Math.abs(fx * ax + fy * ay) * halfL + Math.abs(rx * ax + ry * ay) * halfW;
+      const projTile = (Math.abs(ax) + Math.abs(ay)) * halfTile;
+      const overlap = projCar + projTile - Math.abs(distProj);
+      if (overlap <= 0) return null;
+
+      const sign = distProj >= 0 ? 1 : -1;
+      const nx = ax * sign;
+      const ny = ay * sign;
+      if (!this.isInternalBuildingEdge(a, tx, ty, nx, ny) && overlap < minExteriorOverlap) {
+        minExteriorOverlap = overlap;
+        extNx = nx;
+        extNy = ny;
+      }
+    }
+
+    return Number.isFinite(minExteriorOverlap) ? { overlap: minExteriorOverlap, nx: extNx, ny: extNy } : null;
+  }
+
+  /**
+   * 車両周辺建物タイルの最大貫通検出。
+   * 車両のバウンディング範囲内の建物タイルを走査し、最も深い貫通方向を返す。
+   * resolveVehicleBuildingCollisions の走査ループを分離するため切り出している。
+   * @param v 対象車両
+   * @param boundHalfX 車両AABB半幅X
+   * @param boundHalfY 車両AABB半幅Y
+   * @param ts タイルサイズ
+   * @param halfL 車両半長
+   * @param halfW 車両半幅
+   * @param fx 車両前方向X
+   * @param fy 車両前方向Y
+   * @param rx 車両右方向X
+   * @param ry 車両右方向Y
+   * @param axes SAT分離軸配列
+   * @returns 最大貫通量と解決法線
+   */
+  private findDeepestBuildingOverlap(
+    v: VehicleEntity,
+    boundHalfX: number,
+    boundHalfY: number,
+    ts: number,
+    halfL: number,
+    halfW: number,
+    fx: number,
+    fy: number,
+    rx: number,
+    ry: number,
+    axes: ReadonlyArray<readonly [number, number]>
+  ): { deepestOverlap: number; resolveNx: number; resolveNy: number } {
+    const minTx = Math.floor((v.x - boundHalfX) / ts);
+    const maxTx = Math.floor((v.x + boundHalfX) / ts);
+    const minTy = Math.floor((v.y - boundHalfY) / ts);
+    const maxTy = Math.floor((v.y + boundHalfY) / ts);
+    const checkRadius = Math.max(boundHalfX, boundHalfY);
+
+    let deepestOverlap = 0;
+    let resolveNx = 0;
+    let resolveNy = 0;
+
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        if (!this.world.mapQuery.isTileBlockedForZ(tx, ty, v.z, v.x, v.y, checkRadius)) continue;
+        const sat = this.evaluateTileSatOverlap(v, tx, ty, ts, halfL, halfW, fx, fy, rx, ry, axes);
+        if (sat && sat.overlap > deepestOverlap) {
+          deepestOverlap = sat.overlap;
+          resolveNx = sat.nx;
+          resolveNy = sat.ny;
+        }
+      }
+    }
+    return { deepestOverlap, resolveNx, resolveNy };
   }
 
   /**
    * 車両の有向境界ボックス(OBB)と建物タイル(AABB)の衝突をSAT(分離軸定理)で解決し、
    * 建物内へのめり込み・スタックを防ぎつつ壁面擦過スライドと反発・火花・ダメージを適用する。
    */
+  /**
+   * 建物擦過時の火花・部位ダメージ適用。
+   * 一定以上の衝撃速度で壁面へ衝突した際に火花エフェクト・部位損傷・HP減算を実行する。
+   * resolveVehicleBuildingCollisions の認知的複雑度を10以下に抑えるため分離している。
+   * @param v 対象車両
+   * @param maxImpact ステップ内の最大法線衝撃速度
+   * @param hitX 衝突点X座標
+   * @param hitY 衝突点Y座標
+   * @param hitNx 衝突法線X
+   * @param hitNy 衝突法線Y
+   */
+  private emitScrapeImpactEffects(
+    v: VehicleEntity,
+    maxImpact: number,
+    hitX: number,
+    hitY: number,
+    hitNx: number,
+    hitNy: number
+  ): void {
+    if (maxImpact <= 3.0) return;
+    const spec = VEHICLES[v.category];
+    this.world.recentSparks.push({
+      x: hitX,
+      y: hitY,
+      vx: hitNx * maxImpact * 0.35 + v.vx * 0.5,
+      vy: hitNy * maxImpact * 0.35 + v.vy * 0.5,
+      paintHex: spec.colorHex,
+      kind: 'scrape_spark',
+    });
+    this.applyVehicleQuadrantDamage(v, hitX, hitY);
+    if (maxImpact > 12) {
+      v.hp -= maxImpact * 0.8 * spec.antiStrength;
+    }
+  }
+
+  /**
+   * 車両対建物衝突解決。
+   * 車両OBBと建物タイルの重なりを反復SATで解消し、衝突反発と擦過火花・損傷エフェクトを発生させる。
+   * 高速走行時や斜め衝突時でも車両が建物に埋まらず壁沿いに滑るようにするため。
+   * @param v 対象車両
+   * @param emitEffects 火花・損傷エフェクトを発生させる場合は true
+   */
   resolveVehicleBuildingCollisions(v: VehicleEntity, emitEffects = true): void {
     const spec = VEHICLES[v.category];
     const halfL = spec.lengthMeters * 0.5;
     const halfW = spec.widthMeters * 0.5;
     const ts = this.world.map.tileSize;
-    const halfTile = ts * 0.5;
     const fx = Math.cos(v.angle);
     const fy = Math.sin(v.angle);
     const rx = -fy;
     const ry = fx;
     const boundHalfX = Math.abs(fx) * halfL + Math.abs(rx) * halfW;
     const boundHalfY = Math.abs(fy) * halfL + Math.abs(ry) * halfW;
-
     const axes: ReadonlyArray<readonly [number, number]> = [
       [1, 0],
       [0, 1],
@@ -789,218 +1404,267 @@ export class VehiclePhysicsSystem {
     let bestHitNy = 0;
 
     for (let iter = 0; iter < 4; iter++) {
-      const minTx = Math.floor((v.x - boundHalfX) / ts);
-      const maxTx = Math.floor((v.x + boundHalfX) / ts);
-      const minTy = Math.floor((v.y - boundHalfY) / ts);
-      const maxTy = Math.floor((v.y + boundHalfY) / ts);
-
-      let deepestOverlap = 0;
-      let resolveNx = 0;
-      let resolveNy = 0;
-
-      for (let ty = minTy; ty <= maxTy; ty++) {
-        for (let tx = minTx; tx <= maxTx; tx++) {
-          if (!this.world.mapQuery.isTileBlockedForZ(tx, ty, v.z, v.x, v.y, Math.max(boundHalfX, boundHalfY))) continue;
-
-          const tileCx = (tx + 0.5) * ts;
-          const tileCy = (ty + 0.5) * ts;
-          const dx = v.x - tileCx;
-          const dy = v.y - tileCy;
-
-          let separated = false;
-          let minExteriorOverlap = Infinity;
-          let extNx = 0;
-          let extNy = 0;
-
-          for (let a = 0; a < axes.length; a++) {
-            const ax = axes[a][0];
-            const ay = axes[a][1];
-            const distProj = dx * ax + dy * ay;
-            const projCar =
-              Math.abs(fx * ax + fy * ay) * halfL + Math.abs(rx * ax + ry * ay) * halfW;
-            const projTile = (Math.abs(ax) + Math.abs(ay)) * halfTile;
-            const overlap = projCar + projTile - Math.abs(distProj);
-            if (overlap <= 0) {
-              separated = true;
-              break;
-            }
-
-            const sign = distProj >= 0 ? 1 : -1;
-            const nx = ax * sign;
-            const ny = ay * sign;
-
-            // 隣接する建物タイルへ向かう内部エッジ法線を除外し、壁沿い擦過での引っかかりを防ぐ
-            let isInternalEdge = false;
-            if (a === 0) {
-              isInternalEdge = this.world.mapQuery.isBuildingTile(tx + (nx > 0 ? 1 : -1), ty);
-            } else if (a === 1) {
-              isInternalEdge = this.world.mapQuery.isBuildingTile(tx, ty + (ny > 0 ? 1 : -1));
-            } else {
-              if (Math.abs(nx) > 0.25 && this.world.mapQuery.isBuildingTile(tx + Math.sign(nx), ty)) {
-                isInternalEdge = true;
-              }
-              if (Math.abs(ny) > 0.25 && this.world.mapQuery.isBuildingTile(tx, ty + Math.sign(ny))) {
-                isInternalEdge = true;
-              }
-            }
-
-            if (!isInternalEdge && overlap < minExteriorOverlap) {
-              minExteriorOverlap = overlap;
-              extNx = nx;
-              extNy = ny;
-            }
-          }
-
-          if (separated || minExteriorOverlap === Infinity) continue;
-
-          if (minExteriorOverlap > deepestOverlap) {
-            deepestOverlap = minExteriorOverlap;
-            resolveNx = extNx;
-            resolveNy = extNy;
-          }
-        }
-      }
-
+      const { deepestOverlap, resolveNx, resolveNy } = this.findDeepestBuildingOverlap(
+        v, boundHalfX, boundHalfY, ts, halfL, halfW, fx, fy, rx, ry, axes
+      );
       if (deepestOverlap <= 1e-4) break;
 
       v.x += resolveNx * (deepestOverlap + 1e-3);
       v.y += resolveNy * (deepestOverlap + 1e-3);
 
       const vn = v.vx * resolveNx + v.vy * resolveNy;
-      if (vn < 0) {
-        const impact = -vn;
-        if (impact > maxImpactThisStep) {
-          maxImpactThisStep = impact;
-          bestHitNx = resolveNx;
-          bestHitNy = resolveNy;
-          const contactOffset =
-            Math.abs(fx * resolveNx + fy * resolveNy) * halfL +
-            Math.abs(rx * resolveNx + ry * resolveNy) * halfW;
-          bestHitX = v.x - resolveNx * contactOffset;
-          bestHitY = v.y - resolveNy * contactOffset;
-        }
-        v.vx -= 1.3 * vn * resolveNx;
-        v.vy -= 1.3 * vn * resolveNy;
+      if (vn >= 0) continue;
+
+      const impact = -vn;
+      if (impact > maxImpactThisStep) {
+        maxImpactThisStep = impact;
+        bestHitNx = resolveNx;
+        bestHitNy = resolveNy;
+        const contactOffset =
+          Math.abs(fx * resolveNx + fy * resolveNy) * halfL + Math.abs(rx * resolveNx + ry * resolveNy) * halfW;
+        bestHitX = v.x - resolveNx * contactOffset;
+        bestHitY = v.y - resolveNy * contactOffset;
       }
+      v.vx -= 1.3 * vn * resolveNx;
+      v.vy -= 1.3 * vn * resolveNy;
     }
 
-    if (emitEffects && maxImpactThisStep > 3.0) {
-      this.world.recentSparks.push({
-        x: bestHitX,
-        y: bestHitY,
-        vx: bestHitNx * maxImpactThisStep * 0.35 + v.vx * 0.5,
-        vy: bestHitNy * maxImpactThisStep * 0.35 + v.vy * 0.5,
-        paintHex: spec.colorHex,
-        kind: 'scrape_spark',
-      });
-      this.applyVehicleQuadrantDamage(v, bestHitX, bestHitY);
-      if (maxImpactThisStep > 12) {
-        v.hp -= maxImpactThisStep * 0.8 * spec.antiStrength;
-      }
+    if (emitEffects) {
+      this.emitScrapeImpactEffects(v, maxImpactThisStep, bestHitX, bestHitY, bestHitNx, bestHitNy);
     }
   }
 
-  resolveVehicleCollisions(): void {
-    const dtApprox = 1 / 60;
+  /**
+   * 車両間衝突クールダウン減衰処理。
+   * 同一車両ペアの連続ダメージを防ぐクールダウンマップを1ティック分減算する。
+   * resolveVehicleCollisions の複雑度を下げるため分離している。
+   * @param dtApprox 1ティック近似時間（秒）
+   */
+  private decayVehicleDamageCooldowns(dtApprox: number): void {
     for (const [key, cd] of this.vehicleDamageCooldowns.entries()) {
       if (cd <= dtApprox) this.vehicleDamageCooldowns.delete(key);
       else this.vehicleDamageCooldowns.set(key, cd - dtApprox);
     }
+  }
 
+  /**
+   * 車両ペア衝突時の反発・回転トルク適用。
+   * 接近速度に応じた並進反発・車体回転トルク・NPC車両反動タイマーを更新する。
+   * resolveVehicleCollisions の分岐を分離して複雑度を10以下に抑えるため切り出している。
+   * @param a 車両A
+   * @param b 車両B
+   * @param col OBB衝突結果
+   * @param approachSpeed 衝突法線方向の接近速度
+   * @param ratioA 車両Aへの質量配分比
+   * @param ratioB 車両Bへの質量配分比
+   */
+  private applyVehiclePairImpulse(
+    a: VehicleEntity,
+    b: VehicleEntity,
+    col: VehicleObbObbCollision,
+    approachSpeed: number,
+    ratioA: number,
+    ratioB: number
+  ): void {
+    const { nx, ny, contactX, contactY } = col;
+    const impulse = approachSpeed * 1.25;
+    a.vx -= nx * impulse * ratioA;
+    a.vy -= ny * impulse * ratioA;
+    b.vx += nx * impulse * ratioB;
+    b.vy += ny * impulse * ratioB;
+
+    if (approachSpeed > 2.0) {
+      const torqueA = (contactX - a.x) * -ny - (contactY - a.y) * -nx;
+      const torqueB = (contactX - b.x) * ny - (contactY - b.y) * nx;
+      const rotScale = 0.008;
+      a.angle += Math.max(-0.08, Math.min(0.08, torqueA * impulse * ratioA * rotScale));
+      b.angle += Math.max(-0.08, Math.min(0.08, torqueB * impulse * ratioB * rotScale));
+    }
+
+    if (approachSpeed > 0.8) {
+      if (!a.exploded && a.isNpc) a.collisionRecoilTimer = Math.max(a.collisionRecoilTimer ?? 0, 0.16);
+      if (!b.exploded && b.isNpc) b.collisionRecoilTimer = Math.max(b.collisionRecoilTimer ?? 0, 0.16);
+    }
+  }
+
+  /**
+   * 非戦車車両への衝突ダメージ適用。
+   * 車両の進行方向と衝突法線の整合度および車体強度に応じてHPを減算する。
+   * applyVehiclePairDamage の認知的複雑度を10以下に抑えるため分離している。
+   * @param v ダメージを受ける車両
+   * @param dirX 衝突法線X成分（車両から外側向き）
+   * @param dirY 衝突法線Y成分（車両から外側向き）
+   * @param approachSpeed 接近速度
+   * @param massRatio 質量配分比
+   */
+  private applyDirectionalCollisionDamage(
+    v: VehicleEntity,
+    dirX: number,
+    dirY: number,
+    approachSpeed: number,
+    massRatio: number
+  ): void {
+    if (v.category === 'tank') return;
+    const spd = Math.hypot(v.vx, v.vy);
+    const align = spd > 0.1 ? Math.max(0.25, (v.vx * dirX + v.vy * dirY) / spd) : 1.0;
+    v.hp -= approachSpeed * 0.9 * align * massRatio * VEHICLES[v.category].antiStrength;
+  }
+
+  /**
+   * 戦車衝突時の非戦車車両即破処理。
+   * 衝突ペアの一方のみが戦車である場合、相手車両のHPを0にして即座に破壊対象とする。
+   * applyVehiclePairDamage の認知的複雑度を10以下に抑えるため分離している。
+   * @param a 車両A
+   * @param b 車両B
+   * @returns 戦車による即破が適用された場合は true
+   */
+  private tryApplyTankCollisionKill(a: VehicleEntity, b: VehicleEntity): boolean {
+    if (a.category === 'tank' && b.category !== 'tank') {
+      b.hp = 0;
+      return true;
+    }
+    if (b.category === 'tank' && a.category !== 'tank') {
+      a.hp = 0;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 車両ペア衝突時のダメージ・物理モード遷移適用。
+   * 高速衝突時のNPC物理モード切替・ペア別クールダウン管理・戦車即死および通常ダメージを処理する。
+   * resolveVehicleCollisions のダメージ計算を切り出して複雑度を下げるため実装している。
+   * @param a 車両A
+   * @param b 車両B
+   * @param col OBB衝突結果
+   * @param approachSpeed 接近速度
+   * @param ratioA 車両Aの質量配分比
+   * @param ratioB 車両Bの質量配分比
+   */
+  private applyVehiclePairDamage(
+    a: VehicleEntity,
+    b: VehicleEntity,
+    col: VehicleObbObbCollision,
+    approachSpeed: number,
+    ratioA: number,
+    ratioB: number
+  ): void {
+    if (!a.exploded && a.isNpc) a.aiControlMode = 'physics';
+    if (!b.exploded && b.isNpc) b.aiControlMode = 'physics';
+
+    const { nx, ny, contactX, contactY } = col;
+    this.world.recentCollisions.push({ x: contactX, y: contactY, speed: approachSpeed });
+    if (a.exploded || b.exploded) return;
+
+    const pairKey = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+    if (this.vehicleDamageCooldowns.has(pairKey)) return;
+    this.vehicleDamageCooldowns.set(pairKey, 0.25);
+
+    if (this.tryApplyTankCollisionKill(a, b)) return;
+
+    this.applyDirectionalCollisionDamage(a, nx, ny, approachSpeed, ratioA);
+    this.applyDirectionalCollisionDamage(b, -nx, -ny, approachSpeed, ratioB);
+  }
+
+  /**
+   * 車両ペア間のOBB衝突解決。
+   * 広域カリング・SAT判定・質量比押し出し・建物再補正・反発・ダメージを順次実行する。
+   * resolveVehicleCollisions の二重ループ本体を分離して複雑度を抑えるため切り出している。
+   * @param a 車両A
+   * @param b 車両B
+   */
+  private resolveVehiclePair(a: VehicleEntity, b: VehicleEntity): void {
+    if (Math.hypot(b.x - a.x, b.y - a.y) > 9.0) return;
+
+    const col = computeVehicleObbObbCollision(a, b, a.vx - b.vx, a.vy - b.vy);
+    if (!col.hit || col.penetration <= 0.0005) return;
+
+    const approachSpeed = (a.vx - b.vx) * col.nx + (a.vy - b.vy) * col.ny;
+    const massA = VEHICLES[a.category].massRatio;
+    const massB = VEHICLES[b.category].massRatio;
+    const totalMass = massA + massB;
+    const ratioA = massB / totalMass;
+    const ratioB = massA / totalMass;
+
+    a.x -= col.nx * col.penetration * ratioA;
+    a.y -= col.ny * col.penetration * ratioA;
+    b.x += col.nx * col.penetration * ratioB;
+    b.y += col.ny * col.penetration * ratioB;
+    this.resolveVehicleBuildingCollisions(a, false);
+    this.resolveVehicleBuildingCollisions(b, false);
+
+    if (approachSpeed > 0.05) {
+      this.applyVehiclePairImpulse(a, b, col, approachSpeed, ratioA, ratioB);
+    }
+    if (approachSpeed > 3) {
+      this.applyVehiclePairDamage(a, b, col, approachSpeed, ratioA, ratioB);
+    }
+  }
+
+  /**
+   * 全車両間衝突一括解決。
+   * 列車を除く全車両ペアに対してOBB衝突判定・押し出し・反発・ダメージ解決を実行する。
+   * 1ティック内の車両同士の重なりと衝突応答を網羅的に解決するため。
+   */
+  resolveVehicleCollisions(): void {
+    this.decayVehicleDamageCooldowns(1 / 60);
     const list = Array.from(this.world.vehicles.values()).filter((v) => v.category !== 'train');
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
-        const a = list[i];
-        const b = list[j];
-        // 広域カリング（2車の最大半対角線長より遠ければスキップ）
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        if (Math.hypot(dx, dy) > 9.0) continue;
-
-        const col = computeVehicleObbObbCollision(a, b, a.vx - b.vx, a.vy - b.vy);
-        if (!col.hit || col.penetration <= 0.0005) continue;
-
-        const { nx, ny, penetration, contactX, contactY } = col;
-        const relVx = a.vx - b.vx;
-        const relVy = a.vy - b.vy;
-        // 接近速度（離脱方向は <= 0 となりダメージなし）
-        const approachSpeed = relVx * nx + relVy * ny;
-
-        const specA = VEHICLES[a.category];
-        const specB = VEHICLES[b.category];
-        const totalMass = specA.massRatio + specB.massRatio;
-        const ratioA = specB.massRatio / totalMass;
-        const ratioB = specA.massRatio / totalMass;
-
-        // 質量比に応じてOBB法線方向へ押し出し分離する
-        a.x -= nx * penetration * ratioA;
-        a.y -= ny * penetration * ratioA;
-        b.x += nx * penetration * ratioB;
-        b.y += ny * penetration * ratioB;
-        this.resolveVehicleBuildingCollisions(a, false);
-        this.resolveVehicleBuildingCollisions(b, false);
-
-        if (approachSpeed > 0.05) {
-          const restitution = 0.25;
-          const impulse = approachSpeed * (1 + restitution);
-          a.vx -= nx * impulse * ratioA;
-          a.vy -= ny * impulse * ratioA;
-          b.vx += nx * impulse * ratioB;
-          b.vy += ny * impulse * ratioB;
-
-          // 衝突角度・接触点オフセットに応じた車体回転反作用（トルク）
-          if (approachSpeed > 2.0) {
-            const rAx = contactX - a.x;
-            const rAy = contactY - a.y;
-            const rBx = contactX - b.x;
-            const rBy = contactY - b.y;
-            const torqueA = rAx * (-ny) - rAy * (-nx);
-            const torqueB = rBx * ny - rBy * nx;
-            const rotScale = 0.008;
-            a.angle += Math.max(-0.08, Math.min(0.08, torqueA * impulse * ratioA * rotScale));
-            b.angle += Math.max(-0.08, Math.min(0.08, torqueB * impulse * ratioB * rotScale));
-          }
-
-          if (approachSpeed > 0.8) {
-            if (!a.exploded && a.isNpc) {
-              a.collisionRecoilTimer = Math.max(a.collisionRecoilTimer ?? 0, 0.16);
-            }
-            if (!b.exploded && b.isNpc) {
-              b.collisionRecoilTimer = Math.max(b.collisionRecoilTimer ?? 0, 0.16);
-            }
-          }
-        }
-
-        if (approachSpeed > 3) {
-          if (!a.exploded && a.isNpc) a.aiControlMode = 'physics';
-          if (!b.exploded && b.isNpc) b.aiControlMode = 'physics';
-
-          // 衝突角度（進行方向と衝突法線の整合度）と戦車の特殊耐性を反映
-          const spdA = Math.hypot(a.vx, a.vy);
-          const spdB = Math.hypot(b.vx, b.vy);
-          const alignA = spdA > 0.1 ? Math.max(0.25, (a.vx * nx + a.vy * ny) / spdA) : 1.0;
-          const alignB = spdB > 0.1 ? Math.max(0.25, (-b.vx * nx - b.vy * ny) / spdB) : 1.0;
-
-          if (!a.exploded && !b.exploded) {
-            const pairKey = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
-            if (!this.vehicleDamageCooldowns.has(pairKey)) {
-              this.vehicleDamageCooldowns.set(pairKey, 0.25);
-              if (a.category === 'tank' && b.category !== 'tank') {
-                b.hp = 0;
-              } else if (b.category === 'tank' && a.category !== 'tank') {
-                a.hp = 0;
-              } else {
-                if (a.category !== 'tank') a.hp -= approachSpeed * 0.9 * alignA * ratioA * specA.antiStrength;
-                if (b.category !== 'tank') b.hp -= approachSpeed * 0.9 * alignB * ratioB * specB.antiStrength;
-              }
-            }
-          }
-          this.world.recentCollisions.push({ x: contactX, y: contactY, speed: approachSpeed });
-        }
+        this.resolveVehiclePair(list[i], list[j]);
       }
     }
   }
 
+  /**
+   * 車両爆発時の犯罪スコア加算。
+   * 破壊された車両カテゴリに応じた犯罪スコアを犯人プレイヤーへ加算する。
+   * explodeVehicle の分岐と複雑度を削減するため切り出している。
+   * @param v 爆発した車両
+   * @param culpritId 攻撃者ID
+   * @param driverId 運転者ID
+   */
+  private addVehicleExplosionCrimeScore(v: VehicleEntity, culpritId: string | null, driverId: string | null): void {
+    if (!culpritId || culpritId === driverId || !this.world.rules.config.copsEnabled) return;
+
+    const militaryCategories = new Set(['tank', 'apc', 'land_roamer', 'armed_land_roamer']);
+    let score: number = CRIME_SCORE_WEIGHTS.civilianVehicleExplode;
+    if (v.category === 'police') score = CRIME_SCORE_WEIGHTS.policeCarExplode;
+    else if (v.category === 'swat') score = CRIME_SCORE_WEIGHTS.swatVehicleExplode;
+    else if (v.category === 'agent_car') score = CRIME_SCORE_WEIGHTS.agentVehicleExplode;
+    else if (militaryCategories.has(v.category)) score = CRIME_SCORE_WEIGHTS.militaryVehicleExplode;
+
+    this.world.addCrimeScore(culpritId, score);
+  }
+
+  /**
+   * 車両爆発時の乗車ドライバー即死処理。
+   * 爆発時に運転席にいる生存プレイヤーの無敵・アーマーを解除し焦げ状態にして即死させる。
+   * explodeVehicle の認知的複雑度を10以下に抑えるため分離している。
+   * @param driverId 運転者ID
+   * @param culpritId 攻撃者ID
+   */
+  private killDriverOnExplosion(driverId: string | null, culpritId: string | null): void {
+    if (!driverId) return;
+    const driver = this.world.players.get(driverId);
+    if (!driver || !driver.alive) return;
+
+    driver.invulnTimer = 0;
+    driver.armor = 0;
+    driver.isCharred = true;
+    const killAttacker = culpritId ?? driverId;
+    const killCause = culpritId && culpritId !== driverId ? KillCause.WEAPON : KillCause.SUICIDE_OR_COP;
+    this.world.damagePlayer(driver.id, 999, killAttacker, killCause, 'vehicle_explosion');
+  }
+
+  /**
+   * 車両爆発処理。
+   * 指定車両を爆発済み状態へ遷移させ、運転手の即死処理・NPC通知・犯罪スコア加算・爆発イベント発生を行う。
+   * 車両HP0やカーボム起爆などあらゆる車両爆発の最終処理を統一するため。
+   * @param v 爆発させる車両エンティティ
+   * @param explosionClass 爆発規模クラス
+   * @param attackerId 爆発を引き起こした攻撃者ID
+   */
   explodeVehicle(
     v: VehicleEntity,
     explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
@@ -1020,33 +1684,10 @@ export class VehiclePhysicsSystem {
     v.hp = 0;
     const culpritId = attackerId ?? v.lastDamageBy ?? null;
     const driverId = v.driverId;
-    if (driverId) {
-      const driver = this.world.players.get(driverId);
-      if (driver && driver.alive) {
-        driver.invulnTimer = 0;
-        driver.armor = 0;
-        driver.isCharred = true;
-        const killAttacker = culpritId ?? driverId;
-        const killCause = culpritId && culpritId !== driverId ? KillCause.WEAPON : KillCause.SUICIDE_OR_COP;
-        this.world.damagePlayer(driver.id, 999, killAttacker, killCause, 'vehicle_explosion');
-      }
-    }
+    this.killDriverOnExplosion(driverId, culpritId);
     this.world.npcManager.handleVehicleExploded(v);
-    if (culpritId && culpritId !== driverId && this.world.rules.config.copsEnabled) {
-      let score: number = CRIME_SCORE_WEIGHTS.civilianVehicleExplode;
-      if (v.category === 'police') score = CRIME_SCORE_WEIGHTS.policeCarExplode;
-      else if (v.category === 'swat') score = CRIME_SCORE_WEIGHTS.swatVehicleExplode;
-      else if (v.category === 'agent_car') score = CRIME_SCORE_WEIGHTS.agentVehicleExplode;
-      else if (
-        v.category === 'tank' ||
-        v.category === 'apc' ||
-        v.category === 'land_roamer' ||
-        v.category === 'armed_land_roamer'
-      ) {
-        score = CRIME_SCORE_WEIGHTS.militaryVehicleExplode;
-      }
-      this.world.addCrimeScore(culpritId, score);
-    }
+    this.addVehicleExplosionCrimeScore(v, culpritId, driverId);
+
     const resolvedClass: ExplosionClass =
       v.category === 'tank' || v.category === 'truck' ? 'EXPLODE_LARGE' : explosionClass;
     this.world.triggerExplosionEvent(
@@ -1062,18 +1703,27 @@ export class VehiclePhysicsSystem {
     );
   }
 
-  updateTrain(dt: number): void {
-    const train = this.world.train;
-    if (!train.active || this.world.map.trainLoopWaypoints.length < 2) return;
-    const maxSpeed = VEHICLES.train.maxSpeed;
-    if (train.speed === undefined) train.speed = maxSpeed;
-    if (!train.stationPhase) train.stationPhase = 'cruise';
-    if (train.stationTimer === undefined) train.stationTimer = 0;
-
+  /**
+   * 列車の駅進入・停止・発車フェーズ更新。
+   * マップ上の各駅ゾーン判定を行い、列車のステーションフェーズと速度を遷移させる。
+   * updateTrain の認知的複雑度を10以下に抑えるため分離している。
+   * @param train 列車エンティティ
+   */
+  private updateTrainStationPhase(train: WorldState['train']): void {
+    /**
+     * 列車位置の矩形領域内判定。
+     * 列車の現在座標が指定された駅ゾーン矩形の内側に含まれるかを返す。
+     * 進入・停車・発車ゾーンの判定で矩形境界チェックを共通化するため。
+     * @param r 判定対象の矩形領域
+     * @param r.x 矩形左上X座標
+     * @param r.y 矩形左上Y座標
+     * @param r.w 矩形の幅
+     * @param r.h 矩形の高さ
+     * @returns 矩形内に含まれる場合は true
+     */
     const inRect = (r: { x: number; y: number; w: number; h: number }) =>
       train.x >= r.x && train.x <= r.x + r.w && train.y >= r.y && train.y <= r.y + r.h;
 
-    // 駅4段階ゾーン (Entry -> Stop -> Platform -> Exit) の処理
     for (const st of this.world.map.trainStations) {
       if (inRect(st.stop) && train.stationPhase === 'entry') {
         train.stationPhase = 'platform';
@@ -1088,6 +1738,23 @@ export class VehiclePhysicsSystem {
         train.currentStationId = null;
       }
     }
+  }
+
+  /**
+   * 巡回列車運行更新。
+   * 駅での進入減速・プラットフォーム停車・発車加速とウェイポイントに沿った周回移動を更新する。
+   * マップ上の巡回列車ギミックを毎フレーム進行させるため。
+   * @param dt 経過時間（秒）
+   */
+  updateTrain(dt: number): void {
+    const train = this.world.train;
+    if (!train.active || this.world.map.trainLoopWaypoints.length < 2) return;
+    const maxSpeed = VEHICLES.train.maxSpeed;
+    train.speed ??= maxSpeed;
+    train.stationPhase ??= 'cruise';
+    train.stationTimer ??= 0;
+
+    this.updateTrainStationPhase(train);
 
     if (train.stationPhase === 'platform') {
       train.stationTimer -= dt;
@@ -1098,11 +1765,10 @@ export class VehiclePhysicsSystem {
       return;
     }
 
-    if (train.stationPhase === 'entry') {
-      train.speed = Math.max(4, train.speed - 14 * dt);
-    } else {
-      train.speed = Math.min(maxSpeed, train.speed + 12 * dt);
-    }
+    train.speed =
+      train.stationPhase === 'entry'
+        ? Math.max(4, train.speed - 14 * dt)
+        : Math.min(maxSpeed, train.speed + 12 * dt);
 
     const wp = this.world.map.trainLoopWaypoints[train.waypointIndex];
     const dx = wp.x - train.x;
@@ -1121,6 +1787,14 @@ export class VehiclePhysicsSystem {
   }
 }
 
+/**
+ * プレイヤー座標更新ヘルパー。
+ * 対象プレイヤーエンティティのX・Y座標を新しい値で更新する。
+ * 車両との接触押し出し時の座標反映を簡潔に記述するため。
+ * @param target 対象プレイヤーエンティティ
+ * @param x 新しいX座標
+ * @param y 新しいY座標
+ */
 function actorSetPos(target: PlayerEntity, x: number, y: number): void {
   target.x = x;
   target.y = y;

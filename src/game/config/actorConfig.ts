@@ -74,7 +74,11 @@ export const ACTOR_ROLE_CONFIGS: Record<ActorRole, ActorRoleConfig> = {
 };
 
 /**
- * 役割に対応するキャラクター設定を取得する。
+ * 役割別設定取得。
+ * 指定された役割に対応するキャラクター設定を返し、未定義の場合はデフォルト設定を返す。
+ * 役割ごとのステータス参照を一元化し、安全なフォールバックを提供するため。
+ * @param role キャラクターの役割
+ * @returns 対応するキャラクター設定
  */
 export function getActorRoleConfig(role: ActorRole): ActorRoleConfig {
   return ACTOR_ROLE_CONFIGS[role] ?? DEFAULT_NPC_CONFIG;

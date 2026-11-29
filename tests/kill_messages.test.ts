@@ -5,6 +5,8 @@ import { WorldState } from '../src/game/WorldState';
 import { KillCause, MatchRulesEngine } from '../src/game/rules/GameRules';
 import { formatKillMessage } from '../src/game/rules/KillMessageFormatter';
 
+const EXPECTED_PISTOL_KILL_MSG = 'bot1がピストルでbot2を打ち抜いた';
+
 describe('死亡メッセージの外部マスタ化と「誰が何で何をどうしたか」表示', () => {
   it('外部マスタファイル src/game/data/killMessages.json が存在し有効なJSONである', () => {
     const filePath = resolve(process.cwd(), 'src/game/data/killMessages.json');
@@ -23,7 +25,7 @@ describe('死亡メッセージの外部マスタ化と「誰が何で何をど�
         cause: KillCause.WEAPON,
         detail: 'pistol',
       })
-    ).toBe('bot1がピストルでbot2を打ち抜いた');
+    ).toBe(EXPECTED_PISTOL_KILL_MSG);
 
     const rocketMsg = formatKillMessage({
       attackerName: 'Alice',
@@ -101,7 +103,7 @@ describe('死亡メッセージの外部マスタ化と「誰が何で何をど�
     expect(p2.alive).toBe(false);
     const killNotice = world.recentHudNotices.find((n) => n.kind === 'kill');
     expect(killNotice).toBeDefined();
-    expect(killNotice!.text).toBe('bot1がピストルでbot2を打ち抜いた');
+    expect(killNotice!.text).toBe(EXPECTED_PISTOL_KILL_MSG);
     expect(killNotice!.text).not.toContain('You wasted');
   });
 
@@ -122,7 +124,7 @@ describe('死亡メッセージの外部マスタ化と「誰が何で何をど�
     );
 
     engine.recordKill('p1', 'p2', KillCause.WEAPON, 'pistol');
-    expect(engine.killFeed[0].message).toBe('bot1がピストルでbot2を打ち抜いた');
+    expect(engine.killFeed[0].message).toBe(EXPECTED_PISTOL_KILL_MSG);
   });
 
   it('警察がピストルや近接攻撃でプレイヤーを倒したとき、attacker（警察）が欠落せず表示される', () => {

@@ -49,7 +49,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
   it('道路タイルに4方向緑矢印 (roadArrows) と停止線 (stopLines) が生成される', () => {
     const map = generateCityMap('shibuya');
     expect(map.roadArrows).toBeInstanceOf(Uint8Array);
-    expect(map.roadArrows.length).toBe(map.width * map.height);
+    expect(map.roadArrows).toHaveLength(map.width * map.height);
     expect(map.stopLines).toBeInstanceOf(Uint8Array);
     expect(map.tunnelBlockers).toBeInstanceOf(Uint8Array);
 
@@ -234,7 +234,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       (v) => v.isNpc && v.category !== 'bus'
     ).length;
     expect(afterVehicles).toBe(initialVehicles);
-    expect(worldZero.npcManager.pedestrians.length).toBe(0);
+    expect(worldZero.npcManager.pedestrians).toHaveLength(0);
 
     // 密度1000のゾーンでは歩行者NPCもスポーンする
     const worldFull = new WorldState({
@@ -291,7 +291,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       (v) => v.isNpc && v.category !== 'bus'
     ).length;
     expect(afterVehicles).toBe(initialVehicles);
-    expect(world.npcManager.pedestrians.length).toBe(0);
+    expect(world.npcManager.pedestrians).toHaveLength(0);
   });
 
   it('マップのアイテム出現ポイント (pickupSpawns) がブロック数以上の十分な数（約2倍）生成される', () => {

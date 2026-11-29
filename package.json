@@ -10,7 +10,13 @@
     "map:build": "node scripts/build_maps.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:ci": "vitest run --coverage",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint .",
+    "depcruise": "depcruise --config .dependency-cruiser.js src",
+    "cpd": "jscpd src --min-lines 5 --min-tokens 50 --threshold 0",
+    "docs": "typedoc --options typedoc.js"
   },
   "dependencies": {
     "@dimforge/rapier2d-compat": "^0.14.0",
@@ -20,11 +26,24 @@
     "trystero": "^0.27.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/qrcode": "^1.5.5",
     "@types/three": "^0.170.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-jsdoc": "^65.6.1",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "jscpd": "^5.4.3",
     "jsdom": "^25.0.1",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
     "typescript": "^5.7.2",
-    "vite": "^6.0.1",
-    "vitest": "^2.1.6"
+    "typescript-eslint": "^8.74.0",
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "minimatch": "^11.0.9"
   }
 }
