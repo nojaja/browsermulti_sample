@@ -339,8 +339,19 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
 
   it('車両轢き効果音 (sfx/vehicle_run_over) がアセット登録され、playVehicleRunOver で再生される', () => {
     expect(AUDIO_ASSET_PATHS['sfx/vehicle_run_over']).toBe('assets/sfx/vehicle_run_over.mp3');
+    // 外部SEは .gitignore 対象のため、ローカル配置または gh-pages 復元後のみ実ファイルと credits.json を検証する
     const mp3Path = path.join(process.cwd(), 'public', 'assets/sfx/vehicle_run_over.mp3');
-    expect(fs.existsSync(mp3Path)).toBe(true);
+    if (fs.existsSync(mp3Path)) {
+      expect(fs.statSync(mp3Path).size).toBeGreaterThan(0);
+      const creditsPath = path.join(process.cwd(), 'public', 'assets', 'credits.json');
+      const credits = JSON.parse(fs.readFileSync(creditsPath, 'utf-8')) as Array<{
+        assetPath: string;
+        author: string;
+      }>;
+      expect(credits.some((c) => c.assetPath === 'assets/sfx/vehicle_run_over.mp3' && c.author === 'Universfield')).toBe(
+        true
+      );
+    }
 
     const origAudioContext = (globalThis as Record<string, unknown>).AudioContext;
     const startedBuffers: unknown[] = [];
