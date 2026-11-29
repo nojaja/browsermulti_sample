@@ -12,7 +12,7 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
     expect(blockMatch![0]).toContain('#ffffff');
   });
 
-  it('GameApp.ts のリザルト画面・ロビーUI・テキスト入力・横画面強制が新仕様に準拠している', () => {
+  it('GameApp.ts のリザルト画面・ロビーUI・テキスト入力・スマホ縦画面90度回転表示が新仕様に準拠している', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf8');
     const css = readFileSync(resolve(process.cwd(), 'src/ui/styles.css'), 'utf8');
 
@@ -27,9 +27,11 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
     // マッチ設定・ルーム参加画面のキー操作説明
     expect(src).toContain('buildKeyControlsHelpHtml');
 
-    // スマホ横表示強制
-    expect(src).toContain('orientation-lock-overlay');
-    expect(css).toContain('orientation-lock-overlay');
+    // スマホ縦画面時は横表示強制オーバーレイを出さず、90度回転表示にする
+    expect(src).not.toContain('orientation-lock-overlay');
+    expect(css).not.toContain('orientation-lock-overlay');
+    expect(src).toContain('is-portrait-rotated');
+    expect(css).toContain('is-portrait-rotated');
 
     // リザルト画面: ホスト3ボタン + 1分タイムアウト、ゲスト2ボタン
     expect(src).toContain('btn-again');

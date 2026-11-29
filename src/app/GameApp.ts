@@ -33,6 +33,11 @@ import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { buildResultBoardData } from '../ui/ResultBoard';
 import { LobbyChatMessage, LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
+import {
+  computeLogicalViewportSize,
+  detectTouchDevice,
+  shouldRotatePortraitViewport,
+} from '../ui/orientation';
 import { ScorePopupCategory } from '../game/WorldState';
 import manifestCsvRaw from '../../assets/assets_manifest.csv?raw';
 import {
@@ -220,7 +225,7 @@ export class GameApp {
 
   private hudLayer: HTMLDivElement | null = null;
   private overlayLayer: HTMLDivElement | null = null;
-  private orientationLockOverlay: HTMLDivElement | null = null;
+  private isPortraitRotated = false;
   private lobbyPanel: LobbyRoomPanel | null = null;
   private onGuestLobbyConnected: (() => void) | null = null;
   private onGuestSettingsReceived: ((settings: LobbyMatchSettings) => void) | null = null;
@@ -233,41 +238,46 @@ export class GameApp {
    * @param container ゲーム画面を描画するルートHTML要素
    */
   constructor(private container: HTMLElement) {
-    this.mountOrientationLockOverlay();
+    this.updateViewportRotation();
     this.bindGlobalInputs();
   }
 
   /**
-   * 処理名: スマホ横画面強制オーバーレイ配置
-   * 処理概要: モバイル縦画面時に表示する回転案内オーバーレイを生成してDOMへ追加する。
-   * 実装理由: スマホ利用時に縦画面での操作をブロックし横表示を強制するため。
+   * 処理名: 縦画面90度回転状態更新
+   * 処理概要: スマホ縦画面時にルートコンテナへ90度回転クラスを付与し、タッチ入力座標系を同期する。
+   * 実装理由: 横表示強制メッセージを表示せず、描画全体を90度回転させた状態でプレイ可能にするため。
    */
-  private mountOrientationLockOverlay(): void {
-    const el = document.createElement('div');
-    el.id = 'orientation-lock-overlay';
-    el.className = 'orientation-lock-overlay';
-    el.innerHTML = `
-      <div class="orientation-lock-icon">📱🔄</div>
-      <div class="orientation-lock-title">画面を横向きにしてください</div>
-      <div class="orientation-lock-desc">このゲームはスマートフォンでは横画面（ランドスケープ）専用です。端末を横に回転させてプレイしてください。</div>
-    `;
-    document.body.appendChild(el);
-    this.orientationLockOverlay = el;
-    this.updateOrientationLock();
+  private updateViewportRotation(): void {
+    this.isPortraitRotated = shouldRotatePortraitViewport(
+      detectTouchDevice(),
+      window.innerWidth,
+      window.innerHeight
+    );
+    this.container.classList.toggle('is-portrait-rotated', this.isPortraitRotated);
+    this.touchOverlay.setRotated(this.isPortraitRotated);
   }
 
   /**
-   * 処理名: 横画面強制状態更新
-   * 処理概要: タッチ端末かつ縦画面（高さ＞幅）の場合に回転案内オーバーレイを表示する。
-   * 実装理由: CSSメディアクエリ非対応環境やリサイズ時にも確実に横表示を強制するため。
+   * 処理名: 論理ビューポートサイズ取得
+   * 処理概要: 90度回転表示の有無に応じた描画領域の幅と高さを返す。
+   * 実装理由: レンダラーとカメラの初期化・リサイズ処理を共通化するため。
+   * @returns 論理ビューポートの幅と高さ
    */
-  private updateOrientationLock(): void {
-    if (!this.orientationLockOverlay) return;
-    const isTouchDevice =
-      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
-      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
-    const isPortrait = window.innerHeight > window.innerWidth;
-    this.orientationLockOverlay.classList.toggle('is-portrait-locked', isTouchDevice && isPortrait);
+  private getLogicalViewportSize(): { width: number; height: number } {
+    return computeLogicalViewportSize(window.innerWidth, window.innerHeight, this.isPortraitRotated);
+  }
+
+  /**
+   * 処理名: レンダラー・カメラリサイズ
+   * 処理概要: 論理ビューポートサイズに合わせて Three.js レンダラーとカメラのアスペクト比を更新する。
+   * 実装理由: 画面リサイズや端末回転時に描画崩れを防ぐため。
+   */
+  private resizeRendererAndCamera(): void {
+    if (this.renderer && this.cameraCtrl) {
+      const { width, height } = this.getLogicalViewportSize();
+      this.renderer.setSize(width, height);
+      this.cameraCtrl.resize(width, height);
+    }
   }
 
   /**
@@ -390,16 +400,12 @@ export class GameApp {
       this.touchOverlay.reset();
     });
     window.addEventListener('resize', () => {
-      this.updateOrientationLock();
-      if (this.renderer && this.cameraCtrl) {
-        const w = window.innerWidth;
-        const h = window.innerHeight;
-        this.renderer.setSize(w, h);
-        this.cameraCtrl.resize(w, h);
-      }
+      this.updateViewportRotation();
+      this.resizeRendererAndCamera();
     });
     window.addEventListener('orientationchange', () => {
-      this.updateOrientationLock();
+      this.updateViewportRotation();
+      this.resizeRendererAndCamera();
     });
   }
 
@@ -2035,9 +2041,12 @@ export class GameApp {
     const maxDpr = QUALITY_MAX_DPR[settings.quality] ?? 2.0;
     const maxDecals = QUALITY_MAX_DECALS[settings.quality] ?? 2048;
 
+    this.updateViewportRotation();
+    const { width: viewW, height: viewH } = this.getLogicalViewportSize();
+
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(viewW, viewH);
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -2056,7 +2065,7 @@ export class GameApp {
     this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
 
     this.cameraCtrl = new CameraController(
-      window.innerWidth / Math.max(1, window.innerHeight),
+      viewW / Math.max(1, viewH),
       settings.cameraMode ?? 'aerial'
     );
   }

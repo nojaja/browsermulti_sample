@@ -719,7 +719,7 @@ export class AudioEngine {
     src.loop = true;
     const gain = this.ctx.createGain();
     gain.gain.value = 0.22;
-    src.connect(gain).connect(this.seGain ?? this.masterGain);
+    src.connect(gain).connect(this.bgmGain ?? this.masterGain);
     src.start();
     this.menuBgmLoop = { key: 'bgm/title_theme', source: src, gain };
   }
@@ -1158,7 +1158,7 @@ export class AudioEngine {
       src.playbackRate.value = playbackRate;
       const g = this.ctx.createGain();
       g.gain.value = gainValue;
-      src.connect(g).connect(this.bgmGain ?? this.masterGain);
+      src.connect(g).connect(this.seGain ?? this.masterGain);
       src.start();
     } else {
       fallback();
