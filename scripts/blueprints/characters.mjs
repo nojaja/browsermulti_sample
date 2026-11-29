@@ -7,14 +7,33 @@ import {
 } from '../lib/sprite_stack_pipeline.mjs';
 
 const SKIN = hexToRgba('#fed7aa');
+const SKIN_SHADOW = hexToRgba('#d69e70');
 const SHOES = hexToRgba('#09090b');
+const OUTLINE_DARK = hexToRgba('#18181b');
+const GUN_DARK = hexToRgba('#09090b');
 const GUN_METAL = hexToRgba('#27272a');
+const GUN_LIGHT = hexToRgba('#52525b');
 const FLAME_ORANGE = hexToRgba('#f97316');
+const FLAME_DARK = hexToRgba('#7f1d1d');
+const ROCKET_DARK = hexToRgba('#14532d');
 const ROCKET_GREEN = hexToRgba('#15803d');
+const ROCKET_LIGHT = hexToRgba('#22c55e');
+
+/**
+ * RGBA色を暗く（陰影化）した配列を返す。
+ */
+function shadeRgba(rgba, factor) {
+  return [
+    Math.max(0, Math.min(255, Math.round(rgba[0] * factor))),
+    Math.max(0, Math.min(255, Math.round(rgba[1] * factor))),
+    Math.max(0, Math.min(255, Math.round(rgba[2] * factor))),
+    rgba[3],
+  ];
+}
 
 /**
  * 人物素体 4面図ビルダー (16 x 16 x 8 層)
- * 仕様 5.1節準拠: 真上カメラでも頭・肩・武器シルエットを明瞭化
+ * 仕様 5.1節準拠: 真上カメラでも頭・肩・袖・襟・陰影・武器シルエットを明瞭化
  */
 function buildCharacterViews({ id, shirtHex, pantsHex, hairHex, hatHex = null }) {
   const w = 16;
@@ -22,48 +41,73 @@ function buildCharacterViews({ id, shirtHex, pantsHex, hairHex, hatHex = null })
   const h = 8;
 
   const shirt = hexToRgba(shirtHex);
+  const shirtDark = shadeRgba(shirt, 0.65);
+  const shirtLight = shadeRgba(shirt, 1.18);
   const pants = hexToRgba(pantsHex);
+  const pantsDark = shadeRgba(pants, 0.7);
   const hair = hexToRgba(hairHex);
+  const hairLight = shadeRgba(hair, 1.35);
   const hat = hatHex ? hexToRgba(hatHex) : null;
+  const headBase = hat ?? hair;
+  const headHighlight = hat ? shadeRgba(hat, 1.25) : hairLight;
 
   // TOP (16 x 16): +Yが前方
   const top = createCanvas(w, l);
-  // 両肩・胴体 (横長楕円で真上から見分けやすく)
-  fillEllipse(top, 8, 8, 6, 4, shirt);
-  // 両手
-  fillRect(top, 2, 7, 2, 3, SKIN);
-  fillRect(top, 12, 7, 2, 3, SKIN);
-  // 頭部・髪/帽子
-  fillEllipse(top, 8, 8, 3.4, 3.4, hat ?? hair);
-  // 顔（前方+Y側を少し見せる）
+  // 胴体・両肩の濃いベースシルエット（肩パッド風の立体感）
+  fillEllipse(top, 8, 8, 6.4, 4.2, shirtDark);
+  // 両肩・背中のメインシャツ色
+  fillEllipse(top, 8, 8, 5.4, 3.4, shirt);
+  // 肩上部ハイライト（真上からの視認性向上）
+  fillRect(top, 4, 7, 2, 2, shirtLight);
+  fillRect(top, 10, 7, 2, 2, shirtLight);
+  // 両腕・袖＋手
+  fillRect(top, 2, 6, 2, 3, shirtDark);
+  fillRect(top, 12, 6, 2, 3, shirtDark);
+  fillRect(top, 2, 8, 2, 2, SKIN);
+  fillRect(top, 12, 8, 2, 2, SKIN);
+  // 頭部・髪/帽子（後頭部に影、頭頂にハイライト）
+  fillEllipse(top, 8, 8, 3.5, 3.5, OUTLINE_DARK);
+  fillEllipse(top, 8, 8, 3.1, 3.1, headBase);
+  fillRect(top, 6, 6, 4, 2, headHighlight);
+  // 顔（前方+Y側）と鼻先アクセント
   fillRect(top, 6, 10, 4, 2, SKIN);
+  fillRect(top, 7, 11, 2, 1, SKIN_SHADOW);
 
   // SIDE (16 x 8): 左端が前方
   const side = createCanvas(l, h);
-  fillRect(side, 6, 6, 4, 2, SHOES);       // z=0..1 足元
-  fillRect(side, 6, 4, 4, 2, pants);       // z=2..3 脚
-  fillRect(side, 5, 2, 6, 2, shirt);       // z=4..5 胴・腕
-  fillRect(side, 5, 0, 6, 2, hat ?? hair); // z=6..7 頭
-  fillRect(side, 5, 1, 2, 1, SKIN);        // 顔側面
+  fillRect(side, 6, 6, 4, 2, SHOES);         // z=0..1 足元
+  fillRect(side, 6, 4, 4, 2, pants);         // z=2..3 脚
+  fillRect(side, 6, 5, 2, 1, pantsDark);     // 膝陰影
+  fillRect(side, 5, 2, 6, 2, shirtDark);     // z=4..5 胴・腕ベース
+  fillRect(side, 6, 2, 4, 2, shirt);         // 胴体側面
+  fillRect(side, 5, 0, 6, 2, headBase);      // z=6..7 頭
+  fillRect(side, 6, 0, 3, 1, headHighlight); // 頭頂ハイライト
+  fillRect(side, 5, 1, 2, 1, SKIN);          // 顔側面
 
   // FRONT (16 x 8)
   const front = createCanvas(w, h);
   fillRect(front, 5, 6, 2, 2, SHOES);
   fillRect(front, 9, 6, 2, 2, SHOES);
-  fillRect(front, 5, 4, 6, 2, pants);
-  fillRect(front, 3, 2, 10, 2, shirt);
+  fillRect(front, 5, 4, 2, 2, pants);
+  fillRect(front, 9, 4, 2, 2, pants);
+  fillRect(front, 7, 4, 2, 1, OUTLINE_DARK); // ベルトバックル
+  fillRect(front, 3, 2, 10, 2, shirtDark);
+  fillRect(front, 4, 2, 8, 2, shirt);
+  fillRect(front, 7, 2, 2, 1, shirtLight);   // 襟元
   fillRect(front, 2, 3, 2, 1, SKIN);
   fillRect(front, 12, 3, 2, 1, SKIN);
-  fillRect(front, 5, 0, 6, 2, hat ?? hair);
+  fillRect(front, 5, 0, 6, 2, headBase);
   fillRect(front, 6, 1, 4, 1, SKIN);
 
   // BACK (16 x 8)
   const back = createCanvas(w, h);
   fillRect(back, 5, 6, 2, 2, SHOES);
   fillRect(back, 9, 6, 2, 2, SHOES);
-  fillRect(back, 5, 4, 6, 2, pants);
-  fillRect(back, 3, 2, 10, 2, shirt);
-  fillRect(back, 5, 0, 6, 2, hat ?? hair);
+  fillRect(back, 5, 4, 6, 2, pantsDark);
+  fillRect(back, 3, 2, 10, 2, shirtDark);
+  fillRect(back, 4, 2, 8, 2, shirt);
+  fillRect(back, 5, 0, 6, 2, headBase);
+  fillRect(back, 6, 0, 4, 1, headHighlight);
 
   return {
     id,
@@ -78,8 +122,8 @@ function buildCharacterViews({ id, shirtHex, pantsHex, hairHex, hatHex = null })
 }
 
 /**
- * 人物素体 倒れ状態 4面図ビルダー (16 x 20 x 4 層)
- * 地面に仰向けに倒れたシルエット（頭・胴・広げた腕・脚・靴）を生成する。
+ * 人物素体 倒れ・スタン状態 4面図ビルダー (16 x 20 x 4 層)
+ * 参考動画のスタン姿勢のように、地面に大の字に手足を広げたシルエットと陰影を生成する。
  */
 function buildDownedCharacterViews({ id, shirtHex, pantsHex, hairHex, hatHex = null }) {
   const w = 16;
@@ -87,52 +131,64 @@ function buildDownedCharacterViews({ id, shirtHex, pantsHex, hairHex, hatHex = n
   const h = 4;
 
   const shirt = hexToRgba(shirtHex);
+  const shirtDark = shadeRgba(shirt, 0.65);
+  const shirtLight = shadeRgba(shirt, 1.18);
   const pants = hexToRgba(pantsHex);
+  const pantsDark = shadeRgba(pants, 0.7);
   const hair = hexToRgba(hairHex);
   const hat = hatHex ? hexToRgba(hatHex) : null;
+  const headBase = hat ?? hair;
 
   // TOP (16 x 20): +Yが前方（頭側）
   const top = createCanvas(w, l);
-  // 靴（足先: y=0..2）
-  fillRect(top, 4, 0, 3, 2, SHOES);
-  fillRect(top, 9, 0, 3, 2, SHOES);
-  // 脚（少し開いて倒れている: y=2..7）
-  fillRect(top, 5, 2, 2, 6, pants);
-  fillRect(top, 9, 2, 2, 6, pants);
-  // 胴体（y=8..13）
-  fillEllipse(top, 8, 10.5, 4.2, 3.2, shirt);
-  // 左右に投げ出された腕・手
-  fillRect(top, 2, 9, 3, 2, shirt);
+  // 外向きに開いた靴（足先: y=0..2）
+  fillRect(top, 3, 0, 3, 2, SHOES);
+  fillRect(top, 10, 0, 3, 2, SHOES);
+  // 少し開いて倒れた脚（y=2..8）＋膝の陰影
+  fillRect(top, 4, 2, 3, 6, pantsDark);
+  fillRect(top, 5, 3, 2, 4, pants);
+  fillRect(top, 9, 2, 3, 6, pantsDark);
+  fillRect(top, 9, 3, 2, 4, pants);
+  // 腰ベルト
+  fillRect(top, 5, 8, 6, 1, OUTLINE_DARK);
+  // 胴体（y=9..14）肩と胸の立体感
+  fillEllipse(top, 8, 11.2, 4.5, 3.2, shirtDark);
+  fillEllipse(top, 8, 11.2, 3.6, 2.5, shirt);
+  fillRect(top, 6, 10, 4, 2, shirtLight);
+  // 左右に大きく投げ出された腕・袖・手
+  fillRect(top, 2, 9, 3, 2, shirtDark);
   fillRect(top, 1, 10, 2, 2, SKIN);
-  fillRect(top, 11, 8, 3, 2, shirt);
+  fillRect(top, 0, 11, 2, 1, SKIN_SHADOW);
+  fillRect(top, 11, 8, 3, 2, shirtDark);
   fillRect(top, 13, 9, 2, 2, SKIN);
-  // 頭部（y=14..18）
-  fillEllipse(top, 8, 16, 2.8, 2.8, hat ?? hair);
-  // 上を向いた顔
+  fillRect(top, 14, 10, 2, 1, SKIN_SHADOW);
+  // 頭部（y=14..19）
+  fillEllipse(top, 8, 16.2, 3.1, 3.0, OUTLINE_DARK);
+  fillEllipse(top, 8, 16.2, 2.7, 2.6, headBase);
+  // 上を向いた顔と顎影
   fillRect(top, 6, 15, 4, 2, SKIN);
+  fillRect(top, 7, 15, 2, 1, SKIN_SHADOW);
 
   // SIDE (20 x 4): 左端(u=0)が前方(y=19)、下端(v=3)が接地(z=0)
   const side = createCanvas(l, h);
-  // 地面に接する全身 (z=0..1 -> v=2..3)
-  fillRect(side, 2, 2, 18, 2, pants);
-  fillRect(side, 6, 2, 6, 2, shirt);
-  fillRect(side, 18, 2, 2, 2, SHOES);
-  // 頭・胴の厚み (z=2..3 -> v=0..1)
-  fillRect(side, 1, 0, 5, 2, hat ?? hair);
+  fillRect(side, 2, 2, 18, 2, pantsDark);
+  fillRect(side, 6, 2, 6, 2, shirtDark);
+  fillRect(side, 17, 2, 3, 2, SHOES);
+  fillRect(side, 1, 0, 5, 2, headBase);
   fillRect(side, 2, 0, 3, 1, SKIN);
   fillRect(side, 6, 0, 6, 2, shirt);
 
   // FRONT (16 x 4): 頭側から見た断面
   const front = createCanvas(w, h);
-  fillRect(front, 1, 2, 14, 2, shirt);
-  fillRect(front, 5, 0, 6, 2, hat ?? hair);
+  fillRect(front, 1, 2, 14, 2, shirtDark);
+  fillRect(front, 5, 0, 6, 2, headBase);
   fillRect(front, 6, 0, 4, 1, SKIN);
 
   // BACK (16 x 4): 足側から見た断面
   const back = createCanvas(w, h);
-  fillRect(back, 1, 2, 14, 2, pants);
-  fillRect(back, 4, 2, 3, 2, SHOES);
-  fillRect(back, 9, 2, 3, 2, SHOES);
+  fillRect(back, 1, 2, 14, 2, pantsDark);
+  fillRect(back, 3, 2, 3, 2, SHOES);
+  fillRect(back, 10, 2, 3, 2, SHOES);
   fillRect(back, 5, 0, 6, 2, shirt);
 
   return {
@@ -164,23 +220,25 @@ export const DOWNED_CHARACTER_BLUEPRINTS = CHARACTER_SPECS.map(buildDownedCharac
 
 /**
  * 歩行サイクル脚部差分スライス (16 x 16 x 4層: z=0..3)
+ * 4フレームすべて異なる明確なステップ幅と靴先・膝の陰影を持たせる。
  */
 export function buildWalkLegLayers(pantsHex = '#1e293b') {
   const pants = hexToRgba(pantsHex);
+  const pantsDark = shadeRgba(pants, 0.72);
   const frames = [
-    { leftY: 8, rightY: 8 },   // walk_0: 直立
-    { leftY: 11, rightY: 5 },  // walk_1: 左脚前
-    { leftY: 8, rightY: 8 },   // walk_2: 中間
-    { leftY: 5, rightY: 11 },  // walk_3: 右脚前
+    { leftY: 8, rightY: 8, leftLen: 3, rightLen: 3 },    // walk_0: 直立ニュートラル
+    { leftY: 12, rightY: 2, leftLen: 4, rightLen: 4 },   // walk_1: 左脚大きく前、右脚大きく後
+    { leftY: 6, rightY: 10, leftLen: 3, rightLen: 3 },   // walk_2: 中間クロス（右脚前寄り）
+    { leftY: 2, rightY: 12, leftLen: 4, rightLen: 4 },   // walk_3: 右脚大きく前、左脚大きく後
   ];
 
   return frames.map((f, idx) => {
     const sheet = createCanvas(16 * 4, 16);
     for (let z = 0; z < 4; z++) {
       const ox = z * 16;
-      const col = z < 2 ? SHOES : pants;
-      fillRect(sheet, ox + 5, f.leftY - 1, 2, 3, col);
-      fillRect(sheet, ox + 9, f.rightY - 1, 2, 3, col);
+      const col = z < 2 ? SHOES : z === 2 ? pantsDark : pants;
+      fillRect(sheet, ox + 5, f.leftY - 1, 2, f.leftLen, col);
+      fillRect(sheet, ox + 9, f.rightY - 1, 2, f.rightLen, col);
     }
     return { id: `walk_${idx}`, sheet: quantizeCanvas(sheet), sliceW: 16, sliceH: 16, sliceCount: 4 };
   });
@@ -188,16 +246,107 @@ export function buildWalkLegLayers(pantsHex = '#1e293b') {
 
 /**
  * 武器構え腕部差分スライス (16 x 16 x 2層: z=4..5)
+ * 素手・拳銃・SMG・ショットガン・火炎放射器・ロケットランチャーの立体造形ディテール。
  */
 export function buildWeaponArmLayers() {
   const specs = [
-    { id: 'weapon_fist', draw: (s, ox) => { fillRect(s, ox + 3, 9, 2, 3, SKIN); fillRect(s, ox + 11, 9, 2, 3, SKIN); } },
-    { id: 'weapon_pistol', draw: (s, ox) => { fillRect(s, ox + 10, 9, 2, 3, SKIN); fillRect(s, ox + 10, 12, 2, 3, GUN_METAL); } },
-    { id: 'weapon_dual_pistol', draw: (s, ox) => { fillRect(s, ox + 4, 9, 2, 3, SKIN); fillRect(s, ox + 4, 12, 2, 3, GUN_METAL); fillRect(s, ox + 10, 9, 2, 3, SKIN); fillRect(s, ox + 10, 12, 2, 3, GUN_METAL); } },
-    { id: 'weapon_smg', draw: (s, ox) => { fillRect(s, ox + 9, 9, 3, 2, SKIN); fillRect(s, ox + 9, 11, 2, 4, GUN_METAL); } },
-    { id: 'weapon_shotgun', draw: (s, ox) => { fillRect(s, ox + 8, 9, 4, 2, SKIN); fillRect(s, ox + 9, 10, 2, 6, GUN_METAL); } },
-    { id: 'weapon_flamethrower', draw: (s, ox) => { fillRect(s, ox + 8, 9, 4, 2, SKIN); fillRect(s, ox + 9, 10, 3, 6, FLAME_ORANGE); } },
-    { id: 'weapon_rocket', draw: (s, ox) => { fillRect(s, ox + 10, 7, 3, 8, ROCKET_GREEN); fillRect(s, ox + 10, 14, 3, 2, GUN_METAL); } },
+    {
+      id: 'weapon_fist',
+      draw: (s, ox) => {
+        fillRect(s, ox + 2, 8, 2, 3, SKIN_SHADOW);
+        fillRect(s, ox + 2, 9, 2, 2, SKIN);
+        fillRect(s, ox + 12, 8, 2, 3, SKIN_SHADOW);
+        fillRect(s, ox + 12, 9, 2, 2, SKIN);
+      },
+    },
+    {
+      id: 'weapon_fist_w1',
+      draw: (s, ox) => {
+        // 左脚前(walk_1)に合わせて左手後ろ・右手前
+        fillRect(s, ox + 2, 4, 2, 3, SKIN_SHADOW);
+        fillRect(s, ox + 2, 4, 2, 2, SKIN);
+        fillRect(s, ox + 12, 11, 2, 3, SKIN_SHADOW);
+        fillRect(s, ox + 12, 12, 2, 2, SKIN);
+      },
+    },
+    {
+      id: 'weapon_fist_w2',
+      draw: (s, ox) => {
+        // 中間クロス(walk_2)に合わせて左手やや前・右手やや後
+        fillRect(s, ox + 2, 9, 2, 3, SKIN_SHADOW);
+        fillRect(s, ox + 2, 10, 2, 2, SKIN);
+        fillRect(s, ox + 12, 6, 2, 3, SKIN_SHADOW);
+        fillRect(s, ox + 12, 6, 2, 2, SKIN);
+      },
+    },
+    {
+      id: 'weapon_fist_w3',
+      draw: (s, ox) => {
+        // 右脚前(walk_3)に合わせて左手前・右手後ろ
+        fillRect(s, ox + 2, 11, 2, 3, SKIN_SHADOW);
+        fillRect(s, ox + 2, 12, 2, 2, SKIN);
+        fillRect(s, ox + 12, 4, 2, 3, SKIN_SHADOW);
+        fillRect(s, ox + 12, 4, 2, 2, SKIN);
+      },
+    },
+    {
+      id: 'weapon_pistol',
+      draw: (s, ox) => {
+        fillRect(s, ox + 10, 9, 2, 3, SKIN);
+        fillRect(s, ox + 10, 12, 2, 3, GUN_METAL);
+        fillRect(s, ox + 10, 14, 1, 1, GUN_LIGHT);
+      },
+    },
+    {
+      id: 'weapon_dual_pistol',
+      draw: (s, ox) => {
+        fillRect(s, ox + 3, 9, 2, 3, SKIN);
+        fillRect(s, ox + 3, 12, 2, 3, GUN_METAL);
+        fillRect(s, ox + 4, 14, 1, 1, GUN_LIGHT);
+        fillRect(s, ox + 11, 9, 2, 3, SKIN);
+        fillRect(s, ox + 11, 12, 2, 3, GUN_METAL);
+        fillRect(s, ox + 11, 14, 1, 1, GUN_LIGHT);
+      },
+    },
+    {
+      id: 'weapon_smg',
+      draw: (s, ox) => {
+        fillRect(s, ox + 9, 9, 3, 2, SKIN);
+        fillRect(s, ox + 9, 10, 2, 5, GUN_DARK);
+        fillRect(s, ox + 10, 11, 1, 4, GUN_LIGHT);
+      },
+    },
+    {
+      id: 'weapon_shotgun',
+      draw: (s, ox) => {
+        fillRect(s, ox + 8, 9, 4, 2, SKIN);
+        fillRect(s, ox + 9, 9, 2, 7, GUN_DARK);
+        fillRect(s, ox + 10, 11, 1, 4, GUN_LIGHT);
+      },
+    },
+    {
+      id: 'weapon_flamethrower',
+      draw: (s, ox) => {
+        fillRect(s, ox + 8, 9, 4, 2, SKIN);
+        fillRect(s, ox + 9, 10, 3, 5, FLAME_ORANGE);
+        fillRect(s, ox + 9, 10, 1, 4, FLAME_DARK);
+        fillRect(s, ox + 10, 14, 2, 2, GUN_METAL);
+      },
+    },
+    {
+      id: 'weapon_rocket',
+      draw: (s, ox) => {
+        // 肩に担ぐ両手＋緑色バズーカ砲身＋ハイライト＋後端排気フレア・先端弾頭口
+        fillRect(s, ox + 8, 8, 3, 2, SKIN);          // 左添え手
+        fillRect(s, ox + 11, 10, 2, 2, SKIN);         // 右グリップ手
+        fillRect(s, ox + 10, 5, 3, 10, ROCKET_DARK);  // 砲身ベース
+        fillRect(s, ox + 10, 6, 2, 8, ROCKET_GREEN);  // 砲身本体
+        fillRect(s, ox + 11, 7, 1, 6, ROCKET_LIGHT);  // 上面ハイライト
+        fillRect(s, ox + 9, 4, 5, 2, GUN_METAL);      // 後端排気フレア
+        fillRect(s, ox + 10, 14, 3, 2, GUN_DARK);     // 先端発射口
+        fillRect(s, ox + 11, 15, 1, 1, GUN_LIGHT);    // 口元ハイライト
+      },
+    },
   ];
 
   return specs.map((sp) => {

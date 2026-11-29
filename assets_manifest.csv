@@ -80,6 +80,9 @@ assets/characters/walk_1_slices.png,character,Self-made (Part Stack Leg),-,Proje
 assets/characters/walk_2_slices.png,character,Self-made (Part Stack Leg),-,Project Team,Original,false,true,4 slices 16x16px
 assets/characters/walk_3_slices.png,character,Self-made (Part Stack Leg),-,Project Team,Original,false,true,4 slices 16x16px
 assets/characters/weapon_fist_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
+assets/characters/weapon_fist_w1_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
+assets/characters/weapon_fist_w2_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
+assets/characters/weapon_fist_w3_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
 assets/characters/weapon_pistol_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
 assets/characters/weapon_dual_pistol_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
 assets/characters/weapon_smg_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
@@ -144,3 +147,4 @@ assets/terrain/road_stop_line.png,terrain,Self-made (Procedural Terrain/Road Tex
 assets/terrain/road_lane_center_dashed.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 dashed lane divider overlay
 assets/terrain/road_lane_edge.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 road shoulder solid line overlay
 assets/terrain/road_corner_curb.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 intersection corner curb line overlay
+assets/vfx/combat_vfx_atlas.png,vfx,Self-made (Procedural Pixel-art VFX Atlas),-,Project Team,Original,false,true,256x128px 8x4 grid (32x32px cells): fire_plume 8F, fireball 6F, smoke_plume 4F, fire_puff, core_flash, blast_ring, spark, muzzle_flash, debris, water_splash

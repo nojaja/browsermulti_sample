@@ -13,7 +13,42 @@ export type VfxKind =
   | 'muzzle_flash'
   | 'blood_spark'
   | 'fire_puff'
+  | 'fire_plume'
   | 'water_splash';
+
+const ATLAS_COLS = 8;
+const ATLAS_ROWS = 4;
+
+const ATLAS_CELL_MAP: Record<VfxKind, { row: number; col: number; frames: number }> = {
+  fire_plume: { row: 0, col: 0, frames: 8 },
+  fireball: { row: 1, col: 0, frames: 6 },
+  core_flash: { row: 1, col: 6, frames: 1 },
+  blast_ring: { row: 1, col: 7, frames: 1 },
+  smoke_plume: { row: 2, col: 0, frames: 4 },
+  fire_puff: { row: 2, col: 4, frames: 1 },
+  muzzle_flash: { row: 2, col: 5, frames: 1 },
+  spark: { row: 2, col: 6, frames: 1 },
+  blood_spark: { row: 2, col: 7, frames: 1 },
+  debris: { row: 3, col: 0, frames: 1 },
+  water_splash: { row: 3, col: 1, frames: 1 },
+};
+
+/**
+ * VFX種別と寿命進行度 t (0..1) に対応するアトラス UV 矩形 [u, v, w, h] を返す。
+ * @param kind VFX種別
+ * @param t 寿命進行度 (0..1)
+ * @returns [u, v, w, h] 矩形配列
+ */
+function getAtlasUvRect(kind: VfxKind, t: number): [number, number, number, number] {
+  const entry = ATLAS_CELL_MAP[kind];
+  const frameOffset = entry.frames > 1 ? Math.min(entry.frames - 1, Math.floor(t * entry.frames)) : 0;
+  const col = entry.col + frameOffset;
+  const w = 1 / ATLAS_COLS;
+  const h = 1 / ATLAS_ROWS;
+  const u = col * w;
+  const v = 1 - (entry.row + 1) * h;
+  return [u, v, w, h];
+}
 
 interface ParticleSlot {
   active: boolean;
@@ -83,11 +118,32 @@ class ParticlePoolBuffer {
     const mat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: additive ? 0.92 : 0.78,
+      opacity: additive ? 0.95 : 0.82,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    /**
+     * インスタンス単位の UV 矩形とフェードアルファをシェーダへ組み込む。
+     * @param shader Three.js シェーダパラメータ
+     */
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute vec4 aUvRect;\nattribute vec4 aRotAlpha;\nvarying float vInstanceAlpha;'
+        )
+        .replace(
+          '#include <uv_vertex>',
+          `#include <uv_vertex>\nvInstanceAlpha = aRotAlpha.y;\n#ifdef USE_MAP\nvMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vInstanceAlpha;')
+        .replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\ndiffuseColor.a *= vInstanceAlpha;'
+        );
+    };
 
     this.mesh = new THREE.InstancedMesh(geo, mat, maxInstances);
     this.mesh.renderOrder = RENDER_LAYERS.VFX.renderOrder;
@@ -278,7 +334,9 @@ class ParticlePoolBuffer {
     this.dummy.position.set(s.x, RENDER_LAYERS.VFX.yOffset + s.z, s.y);
     const tiltX = s.horizontal ? -Math.PI / 2 : -Math.PI / 3;
     this.dummy.rotation.set(tiltX, 0, s.rotation);
-    this.dummy.scale.set(scale, scale, 1);
+    const aspectY = s.kind === 'fire_plume' ? 1.45 : 1.0;
+    const aspectX = s.kind === 'fire_plume' ? 0.92 : 1.0;
+    this.dummy.scale.set(scale * aspectX, scale * aspectY, 1);
     this.dummy.updateMatrix();
     this.mesh.setMatrixAt(index, this.dummy.matrix);
     this.mesh.setColorAt(index, this.color.setHex(s.colorHex));
@@ -294,10 +352,24 @@ class ParticlePoolBuffer {
     raArr[base + 2] = t;
     raArr[base + 3] = 1;
 
-    uvArr[base + 0] = 0;
-    uvArr[base + 1] = 0;
-    uvArr[base + 2] = 1;
-    uvArr[base + 3] = 1;
+    const [u, v, w, h] = getAtlasUvRect(s.kind, t);
+    uvArr[base + 0] = u;
+    uvArr[base + 1] = v;
+    uvArr[base + 2] = w;
+    uvArr[base + 3] = h;
+  }
+
+  /**
+   * プールマテリアルへ VFX テクスチャアトラスを適用する。
+   * @param tex VFX テクスチャアトラス
+   */
+  setTexture(tex: THREE.Texture | undefined): void {
+    const mat = this.mesh.material as THREE.MeshBasicMaterial;
+    const next = tex ?? null;
+    if (mat.map !== next) {
+      mat.map = next;
+      mat.needsUpdate = true;
+    }
   }
 
   /**
@@ -326,6 +398,27 @@ class ParticlePoolBuffer {
     return false;
   }
 }
+
+const EXPLOSION_FIREBALL_COUNTS: Record<ExplosionEvent['explosionClass'], number> = {
+  EXPLODE_SMALL: 3,
+  EXPLODE_NORMAL: 6,
+  EXPLODE_LARGE: 8,
+  EXPLODE_NO_RING: 4,
+};
+
+const EXPLOSION_SPARK_COUNTS: Record<ExplosionEvent['explosionClass'], number> = {
+  EXPLODE_SMALL: 8,
+  EXPLODE_NORMAL: 16,
+  EXPLODE_LARGE: 24,
+  EXPLODE_NO_RING: 10,
+};
+
+const EXPLOSION_DEBRIS_COUNTS: Record<ExplosionEvent['explosionClass'], number> = {
+  EXPLODE_SMALL: 3,
+  EXPLODE_NORMAL: 6,
+  EXPLODE_LARGE: 8,
+  EXPLODE_NO_RING: 4,
+};
 
 /**
  * 仕様 4.1節: 2プール分離型 InstancedMesh ゼロGC VFX パーティクルエンジン
@@ -379,7 +472,7 @@ export class CombatVfxPool {
    */
   spawnExplosion(evt: ExplosionEvent): void {
     const spec = EXPLOSION_SPECS[evt.explosionClass];
-    const rMax = evt.radius || spec.radiusMeters;
+    const rMax = Math.max(evt.radius || 0, spec.radiusMeters * 0.8);
 
     // ① 中心白閃光 (0〜80ms)
     this.additivePool.allocate({
@@ -391,16 +484,16 @@ export class CombatVfxPool {
       vy: 0,
       vz: 0,
       delay: 0,
-      ttl: 0.08,
-      startScale: 1.8,
-      endScale: 3.4,
+      ttl: 0.09,
+      startScale: 2.2,
+      endScale: Math.max(3.6, rMax * 0.48),
       rotation: 0,
       spin: 0,
       startAlpha: 1.0,
       horizontal: false,
       gravity: 0,
       bounce: 0,
-      colorHex: 0xffffff,
+      colorHex: 0xfffbeb,
     });
 
     // ② 衝撃波リング (0〜260ms)
@@ -416,10 +509,10 @@ export class CombatVfxPool {
         delay: 0,
         ttl: 0.26,
         startScale: 0.6,
-        endScale: rMax * 1.4,
+        endScale: rMax * 1.45,
         rotation: 0,
         spin: 0,
-        startAlpha: 0.85,
+        startAlpha: 0.88,
         horizontal: true,
         gravity: 0,
         bounce: 0,
@@ -428,50 +521,7 @@ export class CombatVfxPool {
     }
 
     // ③ 多層火球スプライト群 (20〜480ms)
-    this.additivePool.allocate({
-      kind: 'fireball',
-      x: evt.x,
-      y: evt.y,
-      z: evt.z + 0.35,
-      vx: 0,
-      vy: 0,
-      vz: 0.8,
-      delay: 0.02,
-      ttl: 0.44,
-      startScale: 1.5,
-      endScale: rMax * 0.55,
-      rotation: 0,
-      spin: 1.2,
-      startAlpha: 0.95,
-      horizontal: false,
-      gravity: 0,
-      bounce: 0,
-      colorHex: 0xf97316,
-    });
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + 0.3;
-      const dist = rMax * 0.22;
-      this.additivePool.allocate({
-        kind: 'fireball',
-        x: evt.x + Math.cos(a) * dist,
-        y: evt.y + Math.sin(a) * dist,
-        z: evt.z + 0.25,
-        vx: Math.cos(a) * 1.5,
-        vy: Math.sin(a) * 1.5,
-        vz: 1.1,
-        delay: 0.02 + i * 0.02,
-        ttl: 0.38,
-        startScale: 1.0,
-        endScale: rMax * 0.38,
-        rotation: a,
-        spin: -1.5,
-        startAlpha: 0.9,
-        horizontal: false,
-        gravity: 0,
-        bounce: 0,
-        colorHex: i % 2 === 0 ? 0xfacc15 : 0xea580c,
-      });
-    }
+    this.spawnExplosionFireballs(evt, rMax);
 
     // ④ 黒煙プルーム (120〜1400ms)
     for (let i = 0; i < 8; i++) {
@@ -499,9 +549,71 @@ export class CombatVfxPool {
     }
 
     // ⑤ 飛散破片・火花 (0〜900ms)
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const spd = 6 + (i % 4) * 2.5;
+    this.spawnExplosionSparksAndDebris(evt);
+  }
+
+  /**
+   * 爆発の多層火球スプライト群を生成する。
+   * @param evt 爆発イベントデータ
+   * @param rMax 最大爆風半径
+   */
+  private spawnExplosionFireballs(evt: ExplosionEvent, rMax: number): void {
+    this.additivePool.allocate({
+      kind: 'fireball',
+      x: evt.x,
+      y: evt.y,
+      z: evt.z + 0.35,
+      vx: 0,
+      vy: 0,
+      vz: 0.9,
+      delay: 0.015,
+      ttl: 0.46,
+      startScale: 1.9,
+      endScale: Math.max(3.2, rMax * 0.62),
+      rotation: 0,
+      spin: 1.2,
+      startAlpha: 1.0,
+      horizontal: false,
+      gravity: 0,
+      bounce: 0,
+      colorHex: 0xfef08a,
+    });
+    const subFireballCount = EXPLOSION_FIREBALL_COUNTS[evt.explosionClass];
+    for (let i = 0; i < subFireballCount; i++) {
+      const a = (i / subFireballCount) * Math.PI * 2 + 0.3;
+      const dist = rMax * (i % 2 === 0 ? 0.2 : 0.28);
+      this.additivePool.allocate({
+        kind: 'fireball',
+        x: evt.x + Math.cos(a) * dist,
+        y: evt.y + Math.sin(a) * dist,
+        z: evt.z + 0.25 + (i % 2) * 0.15,
+        vx: Math.cos(a) * 1.8,
+        vy: Math.sin(a) * 1.8,
+        vz: 1.2 + (i % 3) * 0.25,
+        delay: 0.02 + i * 0.015,
+        ttl: 0.4,
+        startScale: 1.25,
+        endScale: Math.max(2.2, rMax * 0.44),
+        rotation: a,
+        spin: i % 2 === 0 ? 1.4 : -1.5,
+        startAlpha: 0.96,
+        horizontal: false,
+        gravity: 0,
+        bounce: 0,
+        colorHex: i % 2 === 0 ? 0xfacc15 : 0xf97316,
+      });
+    }
+  }
+
+  /**
+   * 爆発の飛散火花と金属破片を生成する。
+   * @param evt 爆発イベントデータ
+   */
+  private spawnExplosionSparksAndDebris(evt: ExplosionEvent): void {
+    const sparkCount = EXPLOSION_SPARK_COUNTS[evt.explosionClass];
+    for (let i = 0; i < sparkCount; i++) {
+      const a = (i / sparkCount) * Math.PI * 2;
+      const spd = 6.5 + (i % 4) * 2.5;
       this.additivePool.allocate({
         kind: 'spark',
         x: evt.x,
@@ -511,8 +623,8 @@ export class CombatVfxPool {
         vy: Math.sin(a) * spd,
         vz: 4.5 + (i % 3) * 1.8,
         delay: 0,
-        ttl: 0.65,
-        startScale: 0.25,
+        ttl: 0.68,
+        startScale: 0.32,
         endScale: 0.08,
         rotation: a,
         spin: 0,
@@ -520,12 +632,13 @@ export class CombatVfxPool {
         horizontal: false,
         gravity: 16,
         bounce: 0.4,
-        colorHex: 0xfde047,
+        colorHex: i % 2 === 0 ? 0xfde047 : 0xfb923c,
       });
     }
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.2;
-      const spd = 4.5 + i * 1.2;
+    const debrisCount = EXPLOSION_DEBRIS_COUNTS[evt.explosionClass];
+    for (let i = 0; i < debrisCount; i++) {
+      const a = (i / debrisCount) * Math.PI * 2 + 0.2;
+      const spd = 4.5 + (i % 4) * 1.2;
       this.alphaPool.allocate({
         kind: 'debris',
         x: evt.x,
@@ -536,7 +649,7 @@ export class CombatVfxPool {
         vz: 6.5,
         delay: 0,
         ttl: 0.85,
-        startScale: 0.32,
+        startScale: 0.34,
         endScale: 0.26,
         rotation: a,
         spin: 6.0,
@@ -558,8 +671,9 @@ export class CombatVfxPool {
    * @param y 発射元 Y 座標
    * @param angle 発射角度（ラジアン）
    * @param silenced サイレンサー装備中かどうか
+   * @param scaleMultiplier フラッシュサイズ倍率
    */
-  spawnMuzzleFlash(x: number, y: number, angle: number, silenced = false): void {
+  spawnMuzzleFlash(x: number, y: number, angle: number, silenced = false, scaleMultiplier = 1.0): void {
     this.additivePool.allocate({
       kind: 'muzzle_flash',
       x: x + Math.cos(angle) * 0.7,
@@ -569,16 +683,125 @@ export class CombatVfxPool {
       vy: 0,
       vz: 0,
       delay: 0,
-      ttl: 0.05,
-      startScale: silenced ? 0.28 : 0.75,
-      endScale: silenced ? 0.15 : 0.35,
+      ttl: 0.055,
+      startScale: (silenced ? 0.28 : 0.75) * scaleMultiplier,
+      endScale: (silenced ? 0.15 : 0.35) * scaleMultiplier,
       rotation: angle,
       spin: 0,
       startAlpha: silenced ? 0.25 : 0.95,
       horizontal: true,
       gravity: 0,
       bounce: 0,
-      colorHex: 0xfef08a,
+      colorHex: scaleMultiplier > 1.2 ? 0xfb923c : 0xfef08a,
+    });
+  }
+
+  /**
+   * ロケットランチャー後方バックブラスト煙生成
+   * @param x 発射元 X 座標
+   * @param y 発射元 Y 座標
+   * @param angle 発射角度（ラジアン）
+   */
+  spawnRocketBackblast(x: number, y: number, angle: number): void {
+    const backAngle = angle + Math.PI;
+    for (let i = -1; i <= 1; i++) {
+      const spreadAngle = backAngle + i * 0.28;
+      this.alphaPool.allocate({
+        kind: 'smoke_plume',
+        x: x + Math.cos(backAngle) * 0.55,
+        y: y + Math.sin(backAngle) * 0.55,
+        z: 0.7,
+        vx: Math.cos(spreadAngle) * (3.2 + Math.abs(i) * 0.5),
+        vy: Math.sin(spreadAngle) * (3.2 + Math.abs(i) * 0.5),
+        vz: 0.9,
+        delay: 0,
+        ttl: 0.45,
+        startScale: 0.5,
+        endScale: 1.65,
+        rotation: spreadAngle,
+        spin: i * 1.2,
+        startAlpha: 0.72,
+        horizontal: false,
+        gravity: 0,
+        bounce: 0,
+        colorHex: 0xcbd5e1,
+      });
+    }
+    this.additivePool.allocate({
+      kind: 'spark',
+      x: x + Math.cos(backAngle) * 0.45,
+      y: y + Math.sin(backAngle) * 0.45,
+      z: 0.7,
+      vx: Math.cos(backAngle) * 5.0,
+      vy: Math.sin(backAngle) * 5.0,
+      vz: 0.5,
+      delay: 0,
+      ttl: 0.14,
+      startScale: 0.42,
+      endScale: 0.12,
+      rotation: backAngle,
+      spin: 0,
+      startAlpha: 0.95,
+      horizontal: false,
+      gravity: 0,
+      bounce: 0,
+      colorHex: 0xf97316,
+    });
+  }
+
+  /**
+   * ロケット弾飛翔中の煙トレイル・尾部火花生成
+   * @param x ロケット現在 X 座標
+   * @param y ロケット現在 Y 座標
+   * @param z ロケット現在 Z 高度
+   * @param vx ロケット X 速度
+   * @param vy ロケット Y 速度
+   */
+  spawnRocketTrail(x: number, y: number, z: number, vx: number, vy: number): void {
+    const speed = Math.hypot(vx, vy) || 1;
+    const dirX = vx / speed;
+    const dirY = vy / speed;
+    const tailX = x - dirX * 0.35;
+    const tailY = y - dirY * 0.35;
+    this.alphaPool.allocate({
+      kind: 'smoke_plume',
+      x: tailX,
+      y: tailY,
+      z,
+      vx: -dirX * 1.2 + (Math.random() - 0.5) * 0.5,
+      vy: -dirY * 1.2 + (Math.random() - 0.5) * 0.5,
+      vz: 0.45,
+      delay: 0,
+      ttl: 0.38,
+      startScale: 0.35,
+      endScale: 1.15,
+      rotation: Math.random() * Math.PI * 2,
+      spin: 1.4,
+      startAlpha: 0.68,
+      horizontal: false,
+      gravity: 0,
+      bounce: 0,
+      colorHex: 0xe2e8f0,
+    });
+    this.additivePool.allocate({
+      kind: 'spark',
+      x: tailX,
+      y: tailY,
+      z,
+      vx: -dirX * 2.5,
+      vy: -dirY * 2.5,
+      vz: 0,
+      delay: 0,
+      ttl: 0.08,
+      startScale: 0.28,
+      endScale: 0.08,
+      rotation: Math.atan2(dirY, dirX),
+      spin: 0,
+      startAlpha: 0.95,
+      horizontal: false,
+      gravity: 0,
+      bounce: 0,
+      colorHex: 0xf97316,
     });
   }
 
@@ -724,16 +947,264 @@ export class CombatVfxPool {
       vz: 1.6,
       delay: 0,
       ttl: 0.28,
-      startScale: 0.7,
-      endScale: 1.2,
+      startScale: 0.75,
+      endScale: 1.25,
       rotation: 0,
       spin: 1.5,
-      startAlpha: 0.9,
+      startAlpha: 0.92,
       horizontal: false,
       gravity: 0,
       bounce: 0,
-      colorHex: 0xf97316,
+      colorHex: 0xffffff,
     });
+  }
+
+  /**
+   * 車両炎上多層エフェクト生成
+   *
+   * 参考動画のように、ボンネットから白〜黄の高輝度コアと立ち昇る大型8フレーム炎柱、
+   * 随伴黒煙・火の粉を複合生成し、車両速度に応じた後流ドリフトを付与する。
+   * @param x ボンネット X 座標
+   * @param y ボンネット Y 座標
+   * @param vx 車両 X 速度
+   * @param vy 車両 Y 速度
+   * @param emitSmoke 随伴黒煙を同時発生させる場合は true
+   */
+  spawnVehicleFire(x: number, y: number, vx = 0, vy = 0, emitSmoke = false): void {
+    const jitterX = (Math.random() - 0.5) * 0.45;
+    const jitterY = (Math.random() - 0.5) * 0.45;
+
+    // 1. ボンネット直上の高輝度コア炎（2倍ボリューム）
+    this.additivePool.allocate({
+      kind: 'fire_puff',
+      x: x + jitterX * 0.4,
+      y: y + jitterY * 0.4,
+      z: 0.65,
+      vx: vx * 0.25,
+      vy: vy * 0.25,
+      vz: 1.2,
+      delay: 0,
+      ttl: 0.24,
+      startScale: 1.75,
+      endScale: 2.55,
+      rotation: (Math.random() - 0.5) * 0.5,
+      spin: 0.8,
+      startAlpha: 0.98,
+      horizontal: false,
+      gravity: 0,
+      bounce: 0,
+      colorHex: 0xfff8dc,
+    });
+
+    // 2. 立ち昇る大型 8 フレームアニメーション主炎柱
+    this.additivePool.allocate({
+      kind: 'fire_plume',
+      x: x + jitterX,
+      y: y + jitterY,
+      z: 1.05,
+      vx: -vx * 0.16 + (Math.random() - 0.5) * 0.9,
+      vy: -vy * 0.16 + (Math.random() - 0.5) * 0.9,
+      vz: 4.2 + Math.random() * 1.2,
+      delay: 0,
+      ttl: 0.42,
+      startScale: 2.3,
+      endScale: 3.6,
+      rotation: (Math.random() - 0.5) * 0.3,
+      spin: (Math.random() - 0.5) * 0.5,
+      startAlpha: 0.98,
+      horizontal: false,
+      gravity: 0,
+      bounce: 0,
+      colorHex: 0xffffff,
+    });
+
+    // 3. 厚みを出す副炎柱
+    this.additivePool.allocate({
+      kind: 'fire_plume',
+      x: x - jitterX * 0.8 + (Math.random() - 0.5) * 0.4,
+      y: y - jitterY * 0.8 + (Math.random() - 0.5) * 0.4,
+      z: 0.9,
+      vx: -vx * 0.18 + (Math.random() - 0.5) * 1.1,
+      vy: -vy * 0.18 + (Math.random() - 0.5) * 1.1,
+      vz: 3.5 + Math.random() * 1.0,
+      delay: 0,
+      ttl: 0.36,
+      startScale: 1.75,
+      endScale: 2.8,
+      rotation: (Math.random() - 0.5) * 0.42,
+      spin: (Math.random() - 0.5) * 0.6,
+      startAlpha: 0.92,
+      horizontal: false,
+      gravity: 0,
+      bounce: 0,
+      colorHex: 0xffedd5,
+    });
+
+    // 4. 先端から勢いよく散る火の粉
+    for (let i = 0; i < 2; i++) {
+      if (Math.random() < 0.7) {
+        this.additivePool.allocate({
+          kind: 'spark',
+          x: x + (Math.random() - 0.5) * 0.6,
+          y: y + (Math.random() - 0.5) * 0.6,
+          z: 1.25,
+          vx: -vx * 0.22 + (Math.random() - 0.5) * 2.8,
+          vy: -vy * 0.22 + (Math.random() - 0.5) * 2.8,
+          vz: 3.8 + Math.random() * 2.0,
+          delay: 0,
+          ttl: 0.34,
+          startScale: 0.38,
+          endScale: 0.1,
+          rotation: Math.random() * Math.PI,
+          spin: 2.5,
+          startAlpha: 0.98,
+          horizontal: false,
+          gravity: 2.5,
+          bounce: 0,
+          colorHex: 0xfde047,
+        });
+      }
+    }
+
+    // 5. 炎の輪郭を引き立てる随伴黒煙
+    if (emitSmoke) {
+      this.alphaPool.allocate({
+        kind: 'smoke_plume',
+        x: x + jitterX,
+        y: y + jitterY,
+        z: 1.6,
+        vx: -vx * 0.24 + (Math.random() - 0.5) * 0.8,
+        vy: -vy * 0.24 + (Math.random() - 0.5) * 0.8,
+        vz: 2.8,
+        delay: 0,
+        ttl: 0.72,
+        startScale: 1.1,
+        endScale: 2.8,
+        rotation: Math.random() * Math.PI * 2,
+        spin: 0.7,
+        startAlpha: 0.62,
+        horizontal: false,
+        gravity: 0,
+        bounce: 0,
+        colorHex: 0x1e293b,
+      });
+    }
+  }
+
+  /**
+   * 火炎瓶・路面延焼ゾーン (FireZone) 向け多層炎エフェクト生成
+   *
+   * 延焼半径内の複数点から車両炎上と同様の高輝度コア炎・8フレーム炎柱・火の粉・黒煙を立ち昇らせる。
+   * @param x ゾーン中心 X 座標
+   * @param y ゾーン中心 Y 座標
+   * @param radius 延焼半径（メートル）
+   * @param emitSmoke 随伴黒煙を発生させる場合は true
+   */
+  spawnFireZoneFlame(x: number, y: number, radius: number, emitSmoke = false): void {
+    const spread = Math.max(0.4, radius * 0.65);
+    for (let i = 0; i < 2; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = Math.random() * spread;
+      const fx = x + Math.cos(ang) * dist;
+      const fy = y + Math.sin(ang) * dist;
+
+      this.additivePool.allocate({
+        kind: 'fire_puff',
+        x: fx,
+        y: fy,
+        z: 0.35,
+        vx: 0,
+        vy: 0,
+        vz: 0.9,
+        delay: 0,
+        ttl: 0.24,
+        startScale: 1.45,
+        endScale: 2.1,
+        rotation: (Math.random() - 0.5) * 0.5,
+        spin: 0.8,
+        startAlpha: 0.95,
+        horizontal: false,
+        gravity: 0,
+        bounce: 0,
+        colorHex: 0xfff8dc,
+      });
+
+      this.additivePool.allocate({
+        kind: 'fire_plume',
+        x: fx,
+        y: fy,
+        z: 0.65,
+        vx: (Math.random() - 0.5) * 0.8,
+        vy: (Math.random() - 0.5) * 0.8,
+        vz: 3.6 + Math.random() * 1.1,
+        delay: 0,
+        ttl: 0.4,
+        startScale: 1.95,
+        endScale: 3.1,
+        rotation: (Math.random() - 0.5) * 0.32,
+        spin: (Math.random() - 0.5) * 0.5,
+        startAlpha: 0.96,
+        horizontal: false,
+        gravity: 0,
+        bounce: 0,
+        colorHex: 0xffffff,
+      });
+    }
+
+    if (Math.random() < 0.6) {
+      this.additivePool.allocate({
+        kind: 'spark',
+        x: x + (Math.random() - 0.5) * spread,
+        y: y + (Math.random() - 0.5) * spread,
+        z: 0.8,
+        vx: (Math.random() - 0.5) * 2.4,
+        vy: (Math.random() - 0.5) * 2.4,
+        vz: 3.4 + Math.random() * 1.6,
+        delay: 0,
+        ttl: 0.32,
+        startScale: 0.34,
+        endScale: 0.1,
+        rotation: Math.random() * Math.PI,
+        spin: 2.2,
+        startAlpha: 0.95,
+        horizontal: false,
+        gravity: 2.4,
+        bounce: 0,
+        colorHex: 0xfde047,
+      });
+    }
+
+    if (emitSmoke) {
+      this.alphaPool.allocate({
+        kind: 'smoke_plume',
+        x: x + (Math.random() - 0.5) * spread,
+        y: y + (Math.random() - 0.5) * spread,
+        z: 1.25,
+        vx: (Math.random() - 0.5) * 0.6,
+        vy: (Math.random() - 0.5) * 0.6,
+        vz: 2.4,
+        delay: 0,
+        ttl: 0.65,
+        startScale: 0.95,
+        endScale: 2.3,
+        rotation: Math.random() * Math.PI * 2,
+        spin: 0.6,
+        startAlpha: 0.52,
+        horizontal: false,
+        gravity: 0,
+        bounce: 0,
+        colorHex: 0x1e293b,
+      });
+    }
+  }
+
+  /**
+   * 両プールへ VFX テクスチャアトラスを適用する。
+   * @param tex VFX テクスチャアトラス
+   */
+  setAtlasTexture(tex: THREE.Texture | undefined): void {
+    this.additivePool.setTexture(tex);
+    this.alphaPool.setTexture(tex);
   }
 
   /**

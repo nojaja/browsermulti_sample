@@ -70,6 +70,11 @@ export class SpriteStackAssets {
           }
         }
 
+        // 戦闘 VFX テクスチャアトラスをロード
+        jobs.push(
+          this.loadTextureEntry('vfx/combat_vfx_atlas', './assets/vfx/combat_vfx_atlas.png')
+        );
+
         await Promise.all(jobs);
         this.ready = true;
       } catch {
@@ -184,7 +189,11 @@ export class SpriteStackAssets {
     }
 
     // 腕・武器差分 (z=4..5) 合成
-    const weaponImg = this.images.get(`characters/weapon_${weaponId}`);
+    const weaponPartKey =
+      weaponId === 'fist' && walkIndex !== 0
+        ? `characters/weapon_fist_w${walkIndex}`
+        : `characters/weapon_${weaponId}`;
+    const weaponImg = this.images.get(weaponPartKey) ?? this.images.get(`characters/weapon_${weaponId}`);
     if (weaponImg) {
       ctx.drawImage(weaponImg, meta.sliceW * 4, 0);
     }

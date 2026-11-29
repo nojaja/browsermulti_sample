@@ -19,6 +19,7 @@ import {
 import { ITEM_BLUEPRINTS, PROP_BLUEPRINTS } from './blueprints/props_items.mjs';
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
 import { generateAllTerrainTextures } from './terrain_textures.mjs';
+import { generateAllVfxTextures } from './vfx_textures.mjs';
 
 const ROOT = process.cwd();
 const SRC_4VIEW_DIR = path.join(ROOT, 'assets_src', '4views');
@@ -166,6 +167,12 @@ async function main() {
   // 4.6. 道路・交差点・地形テクスチャ生成
   const terrainRows = generateAllTerrainTextures(OUT_ASSETS_DIR);
   for (const row of terrainRows) {
+    manifestRows.push(row);
+  }
+
+  // 4.7. 戦闘 VFX テクスチャアトラス生成
+  const vfxRows = generateAllVfxTextures(OUT_ASSETS_DIR);
+  for (const row of vfxRows) {
     manifestRows.push(row);
   }
 

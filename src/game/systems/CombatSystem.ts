@@ -655,6 +655,20 @@ export class CombatSystem {
   }
 
   /**
+   * 歩行者がプロジェクタイルの命中対象かどうかを判定する。
+   * @param ped 対象歩行者
+   * @param prj 対象プロジェクタイル
+   * @returns 命中範囲内の有効なターゲットであれば true
+   */
+  private isPedestrianProjectileTarget(ped: NpcPedestrian, prj: ProjectileEntity): boolean {
+    if (!ped.alive || ped.id === prj.ownerId) return false;
+    if (ped.downed && prj.explosionRadius <= 0) return false;
+    const pedGroundZ = this.world.getGroundElevationAt(ped.x, ped.y);
+    const inAir = this.isActorJumping(ped.x, ped.y, ped.z ?? pedGroundZ, ped.vz ?? 0);
+    return !inAir && Math.hypot(ped.x - prj.x, ped.y - prj.y) < 0.9;
+  }
+
+  /**
    * プロジェクタイルの対歩行者命中判定。
    * 歩行者との距離判定を行い、火炎着火およびダメージを適用する。
    * tryHitProjectileCharacters の認知的複雑度を10以下に抑えるため分離している。
@@ -663,11 +677,7 @@ export class CombatSystem {
    */
   private tryHitProjectilePedestrians(prj: ProjectileEntity): boolean {
     for (const ped of this.world.npcManager.pedestrians) {
-      const isTarget = ped.alive && !ped.downed && ped.id !== prj.ownerId;
-      if (!isTarget) continue;
-      const pedGroundZ = this.world.getGroundElevationAt(ped.x, ped.y);
-      const inAir = this.isActorJumping(ped.x, ped.y, ped.z ?? pedGroundZ, ped.vz ?? 0);
-      if (inAir || Math.hypot(ped.x - prj.x, ped.y - prj.y) >= 0.9) continue;
+      if (!this.isPedestrianProjectileTarget(ped, prj)) continue;
 
       if (prj.weaponId === 'flamethrower') {
         ped.onFire = true;
@@ -799,6 +809,31 @@ export class CombatSystem {
   }
 
   /**
+   * プロジェクタイルの線分補間による壁衝突判定。
+   * 高速弾丸・ロケット弾が薄い壁や角をすり抜けないよう前ティック座標から補間チェックする。
+   * @param prj 対象プロジェクタイル
+   * @param prevX 移動前X座標
+   * @param prevY 移動前Y座標
+   * @returns 壁に衝突し着弾消滅すべき場合は 'hit'、跳ね返りは 'bounce'、非接触は 'none'
+   */
+  private resolveProjectileWallSweep(prj: ProjectileEntity, prevX: number, prevY: number): 'none' | 'bounce' | 'hit' {
+    const segDx = prj.x - prevX;
+    const segDy = prj.y - prevY;
+    const steps = Math.max(1, Math.ceil(Math.hypot(segDx, segDy) / 0.35));
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const sx = prevX + segDx * t;
+      const sy = prevY + segDy * t;
+      if (this.world.isPointBlocked(sx, sy, 0.15)) {
+        prj.x = sx;
+        prj.y = sy;
+        return this.handleProjectileWallHit(prj, prevX, prevY) ? 'hit' : 'bounce';
+      }
+    }
+    return 'none';
+  }
+
+  /**
    * プロジェクタイルの衝突判定解決。
    * 壁衝突または非投擲弾のアクター/車両命中を判定し、着弾時は終端効果を発動する。
    * stepSingleProjectile の認知的複雑度を10以下に抑えるため分離している。
@@ -808,8 +843,9 @@ export class CombatSystem {
    * @returns 着弾して消滅する場合は true
    */
   private resolveProjectileStepCollision(prj: ProjectileEntity, prevX: number, prevY: number): boolean {
-    if (this.world.isPointBlocked(prj.x, prj.y, 0.15)) {
-      if (!this.handleProjectileWallHit(prj, prevX, prevY)) return false;
+    const wallResult = this.resolveProjectileWallSweep(prj, prevX, prevY);
+    if (wallResult === 'bounce') return false;
+    if (wallResult === 'hit') {
       this.triggerProjectileEndEffects(prj, true);
       return true;
     }

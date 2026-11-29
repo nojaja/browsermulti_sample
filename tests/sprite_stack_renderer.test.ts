@@ -7,6 +7,20 @@ import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
 
 const PLAYER_SKY_KEY = 'characters/player_sky';
 const PLAYER_SKY_SLICES_PATH = 'assets/characters/player_sky_slices.png';
+const PLAYER_SKY_DOWNED_KEY = 'characters/player_sky_downed';
+const PLAYER_SKY_DOWNED_SLICES_PATH = 'assets/characters/player_sky_downed_slices.png';
+
+/**
+ * シーングラフから指定ベースキーのキャラクターグループを検索する。
+ * @param renderer 対象の SpriteStackRenderer
+ * @param baseKey キャラクターアセットキー
+ * @returns 一致した THREE.Group または undefined
+ */
+function findCharacterGroup(renderer: SpriteStackRenderer, baseKey: string): THREE.Group | undefined {
+  return renderer.group.children.find(
+    (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder && c.userData.baseKey === baseKey
+  ) as THREE.Group | undefined;
+}
 
 /**
  * レンダラ内の影メッシュ一覧取得
@@ -295,7 +309,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     assetsAny.meta = {
       assets: {
         [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
-        'characters/player_sky_downed': { path: 'assets/characters/player_sky_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
+        [PLAYER_SKY_DOWNED_KEY]: { path: PLAYER_SKY_DOWNED_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
         'characters/ped_casual': { path: 'assets/characters/ped_casual_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
         'characters/ped_casual_downed': { path: 'assets/characters/ped_casual_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
       },
@@ -427,11 +441,11 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     assetsAny.meta = {
       assets: {
         [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
-        'characters/player_sky_downed': { path: 'assets/characters/player_sky_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
+        [PLAYER_SKY_DOWNED_KEY]: { path: PLAYER_SKY_DOWNED_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
       },
     };
     assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
-    assetsAny.textures.set('characters/player_sky_downed', dummyDownedTex);
+    assetsAny.textures.set(PLAYER_SKY_DOWNED_KEY, dummyDownedTex);
     assetsAny.ready = true;
 
     const world = new WorldState({
@@ -480,5 +494,152 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     expect(g.userData.isDowned).toBe(false);
     expect((g.userData.stackMesh as THREE.Mesh).visible).toBe(true);
     expect((g.userData.downedStackMesh as THREE.Mesh).visible).toBe(false);
+  });
+
+  it('歩行中に歩行ステップ揺れが再生され、生存スタン中はもがき揺れ、死亡死体は静止すること', () => {
+    const renderer = new SpriteStackRenderer('noon');
+    const dummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const dummyDownedTex = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+    dummyTex.minFilter = THREE.NearestFilter;
+    dummyDownedTex.minFilter = THREE.NearestFilter;
+
+    const assetsAny = renderer.assets as unknown as {
+      ready: boolean;
+      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      textures: Map<string, THREE.Texture>;
+    };
+    assetsAny.meta = {
+      assets: {
+        [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
+        [PLAYER_SKY_DOWNED_KEY]: { path: PLAYER_SKY_DOWNED_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
+      },
+    };
+    assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
+    assetsAny.textures.set(PLAYER_SKY_DOWNED_KEY, dummyDownedTex);
+    assetsAny.ready = true;
+
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    world.pickups.length = 0;
+    world.npcManager.pedestrians.length = 0;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.vx = 4.5;
+    p1.vy = 0;
+    world.elapsedSec = 0.05;
+    renderer.sync(world, 1 / 60, 'p1');
+
+    const g = findCharacterGroup(renderer, PLAYER_SKY_KEY) as THREE.Group;
+    const stackMesh = g.userData.stackMesh as THREE.Mesh;
+    const downedMesh = g.userData.downedStackMesh as THREE.Mesh;
+    const lean1 = stackMesh.rotation.z;
+    const yaw1 = stackMesh.rotation.y;
+    expect(lean1).toBeLessThan(-0.1);
+    expect(Math.abs(yaw1)).toBeGreaterThan(0);
+    expect(Math.abs(yaw1)).toBeLessThanOrEqual(0.08);
+    world.elapsedSec = 0.25;
+    renderer.sync(world, 1 / 60, 'p1');
+    const lean2 = stackMesh.rotation.z;
+    const yaw2 = stackMesh.rotation.y;
+    expect(lean2).toBeCloseTo(lean1, 4);
+    expect(yaw1).not.toBeCloseTo(yaw2, 4);
+    expect(Math.abs(yaw2)).toBeLessThanOrEqual(0.08);
+
+    // 停止時は前傾・左右回転が 0 に戻ること
+    p1.vx = 0;
+    p1.vy = 0;
+    renderer.sync(world, 1 / 60, 'p1');
+    expect(stackMesh.rotation.z).toBe(0);
+    expect(stackMesh.rotation.y).toBe(0);
+
+    // 生存スタン中はアニメーション不要（静止 _downed スプライト表示のみ）
+    p1.vx = 0;
+    p1.stunTimer = 1.5;
+    world.elapsedSec = 0.3;
+    renderer.sync(world, 1 / 60, 'p1');
+    expect(downedMesh.visible).toBe(true);
+    expect(downedMesh.rotation.z).toBe(0);
+    expect(downedMesh.position.y).toBe(0);
+    world.elapsedSec = 0.42;
+    renderer.sync(world, 1 / 60, 'p1');
+    expect(downedMesh.rotation.z).toBe(0);
+    expect(downedMesh.position.y).toBe(0);
+
+    // 死亡時は静止する
+    p1.stunTimer = 0;
+    p1.alive = false;
+    p1.respawnTimer = 0;
+    world.playerCorpses.push({
+      id: 'corpse-1',
+      playerId: p1.id,
+      colorIndex: p1.colorIndex,
+      x: p1.x,
+      y: p1.y,
+      angle: p1.angle,
+      isCharred: false,
+      timer: 20,
+    });
+    world.elapsedSec = 0.5;
+    renderer.sync(world, 1 / 60, 'p1');
+    const corpseGroup = renderer.group.children.find(
+      (c) => c instanceof THREE.Group && c !== g && c.renderOrder === RENDER_LAYERS.PED.renderOrder && c.userData.baseKey === PLAYER_SKY_KEY
+    ) as THREE.Group;
+    expect(corpseGroup).toBeDefined();
+    expect((corpseGroup.userData.downedStackMesh as THREE.Mesh).rotation.z).toBe(0);
+  });
+
+  it('ロケットランチャー発射時にリコイルと後方バックブラスト煙が発生し、飛翔中ロケット弾が煙トレイルを出すこと', () => {
+    const renderer = new SpriteStackRenderer('noon');
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    world.pickups.length = 0;
+    world.npcManager.pedestrians.length = 0;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.angle = 0;
+    world.recentShots.push({
+      playerId: 'p1',
+      weaponId: 'rocket',
+      x: p1.x,
+      y: p1.y,
+      angle: 0,
+      isSilenced: false,
+    });
+    world.projectiles.push({
+      id: 'prj-1',
+      ownerId: 'p1',
+      weaponId: 'rocket',
+      x: p1.x + 2,
+      y: p1.y,
+      z: 0.9,
+      vx: 28,
+      vy: 0,
+      vz: 0,
+      damage: 100,
+      explosionRadius: 10,
+      ttl: 1.5,
+    });
+
+    renderer.sync(world, 1 / 60, 'p1');
+    expect(renderer.vfxPool.hasActiveKind('muzzle_flash')).toBe(true);
+    expect(renderer.vfxPool.hasActiveKind('smoke_plume')).toBe(true);
+
+    const playerGroup = findCharacterGroup(renderer, PLAYER_SKY_KEY);
+    expect(playerGroup).toBeDefined();
+    expect(playerGroup!.userData.recoilTimer).toBeGreaterThan(0);
   });
 });

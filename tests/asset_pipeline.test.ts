@@ -293,4 +293,134 @@ describe('Sprite Stacking Asset Pipeline', () => {
     }
     expect(edgeWhiteCount).toBeGreaterThanOrEqual(56);
   });
+
+  it('VFXテクスチャアトラス (public/assets/vfx/combat_vfx_atlas.png) が256x128で生成され、8フレーム炎柱と煙を含むこと', () => {
+    const atlasPath = path.join(ROOT, 'public', 'assets', 'vfx', 'combat_vfx_atlas.png');
+    expect(fs.existsSync(atlasPath), 'Missing combat_vfx_atlas.png').toBe(true);
+
+    const png = PNG.sync.read(fs.readFileSync(atlasPath));
+    expect(png.width).toBe(256);
+    expect(png.height).toBe(128);
+
+    const frameSums: number[] = [];
+    let warmPixelCount = 0;
+    for (let f = 0; f < 8; f++) {
+      const stats = measureFirePlumeFrame(png, f);
+      expect(stats.weightedSum).toBeGreaterThan(0);
+      frameSums.push(stats.weightedSum);
+      warmPixelCount += stats.warmCount;
+    }
+    expect(new Set(frameSums).size).toBeGreaterThanOrEqual(4);
+    expect(warmPixelCount).toBeGreaterThan(100);
+  });
+
+  it('人物歩行サイクル4フレーム(walk_0..3)がすべて異なり、ロケットランチャーとダウン素体が十分なディテール色数を持つこと', () => {
+    const walkBuffers = [0, 1, 2, 3].map((idx) =>
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', `walk_${idx}_slices.png`))
+    );
+    const uniqueWalks = new Set(walkBuffers.map((b) => b.toString('base64')));
+    expect(uniqueWalks.size).toBe(4);
+
+    // 素手歩行の腕振り差分 (weapon_fist_w1..3) が生成され、すべて異なること
+    const fistWalkBuffers = [1, 2, 3].map((idx) =>
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', `weapon_fist_w${idx}_slices.png`))
+    );
+    expect(new Set(fistWalkBuffers.map((b) => b.toString('base64'))).size).toBe(3);
+
+    // weapon_rocket は砲身・排気フレア・両手等の複数色 (>= 3色) を持つこと
+    const rocketPng = PNG.sync.read(
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', 'weapon_rocket_slices.png'))
+    );
+    const rocketColors = new Set<string>();
+    for (let i = 0; i < rocketPng.data.length; i += 4) {
+      if (rocketPng.data[i + 3] >= 128) {
+        rocketColors.add(`${rocketPng.data[i]},${rocketPng.data[i + 1]},${rocketPng.data[i + 2]}`);
+      }
+    }
+    expect(rocketColors.size).toBeGreaterThanOrEqual(3);
+
+    // player_green は陰影・肩・顔等のディテールで 4色以上持つこと
+    const playerPng = PNG.sync.read(
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', 'player_green_slices.png'))
+    );
+    const playerColors = new Set<string>();
+    for (let i = 0; i < playerPng.data.length; i += 4) {
+      if (playerPng.data[i + 3] >= 128) {
+        playerColors.add(`${playerPng.data[i]},${playerPng.data[i + 1]},${playerPng.data[i + 2]}`);
+      }
+    }
+    expect(playerColors.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('爆発火球(fireball 6フレーム)が十分なボリュームと白熱コア・オレンジ外縁色を持つこと', () => {
+    const png = PNG.sync.read(
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'vfx', 'combat_vfx_atlas.png'))
+    );
+    const { totalOpaque, brightCorePixels } = measureFireballAtlasStats(png);
+    expect(totalOpaque).toBeGreaterThanOrEqual(1400);
+    expect(brightCorePixels).toBeGreaterThanOrEqual(120);
+  });
 });
+
+/**
+ * VFX アトラス内の単一 fireball フレーム (32x32) の不透明ピクセル数と白熱コアピクセル数を集計する。
+ * @param png VFX アトラス PNG データ
+ * @param frameIdx フレーム番号 (0..5)
+ * @returns 不透明ピクセル数と白熱コアピクセル数
+ */
+function measureSingleFireballFrame(
+  png: PNG,
+  frameIdx: number
+): { opaque: number; brightCore: number } {
+  let opaque = 0;
+  let brightCore = 0;
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const idx = ((32 + y) * png.width + (frameIdx * 32 + x)) * 4;
+      if (png.data[idx + 3] <= 64) continue;
+      opaque++;
+      if (png.data[idx] >= 250 && png.data[idx + 1] >= 240 && png.data[idx + 2] >= 180) {
+        brightCore++;
+      }
+    }
+  }
+  return { opaque, brightCore };
+}
+
+/**
+ * VFX アトラス内の fireball 6フレームの不透明ピクセル数と白熱コアピクセル数を集計する。
+ * @param png VFX アトラス PNG データ
+ * @returns 不透明ピクセル数と白熱コアピクセル数
+ */
+function measureFireballAtlasStats(png: PNG): { totalOpaque: number; brightCorePixels: number } {
+  let totalOpaque = 0;
+  let brightCorePixels = 0;
+  for (let f = 0; f < 6; f++) {
+    const res = measureSingleFireballFrame(png, f);
+    totalOpaque += res.opaque;
+    brightCorePixels += res.brightCore;
+  }
+  return { totalOpaque, brightCorePixels };
+}
+
+/**
+ * VFX アトラス内の指定 fire_plume フレーム (32x32) の不透明分布と暖色ピクセル数を計測する。
+ * @param png VFX アトラス PNG データ
+ * @param frameIdx フレーム番号 (0..7)
+ * @returns 座標重み付き合計と暖色ピクセル数
+ */
+function measureFirePlumeFrame(png: PNG, frameIdx: number): { weightedSum: number; warmCount: number } {
+  let weightedSum = 0;
+  let warmCount = 0;
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const idx = (y * png.width + (frameIdx * 32 + x)) * 4;
+      if (png.data[idx + 3] <= 64) continue;
+      weightedSum += (x + 1) * (y + 1);
+      if (png.data[idx] >= 200 && png.data[idx] >= png.data[idx + 2]) {
+        warmCount++;
+      }
+    }
+  }
+  return { weightedSum, warmCount };
+}

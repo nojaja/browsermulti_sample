@@ -21,6 +21,16 @@ function makeWorld(copsEnabled = true) {
 }
 
 describe('すべてのNPC・プレイヤー・車両のスポーン可視範囲外 (> 28m) ルール', () => {
+  it('初回スポーン位置も固定1点ではなく複数候補からランダムに選択される', () => {
+    const keys = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      const world = makeWorld();
+      const p1 = world.addPlayer('p1', 'Alice', false);
+      keys.add(`${Math.round(p1.x)},${Math.round(p1.y)}`);
+    }
+    expect(keys.size).toBeGreaterThanOrEqual(2);
+  });
+
   it('2人目以降のプレイヤー初期スポーンは既存プレイヤーの可視範囲外 (> 28m) で行われる', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
@@ -44,11 +54,9 @@ describe('すべてのNPC・プレイヤー・車両のスポーン可視範囲�
 
     // 複数回リスポーンしても常に他プレイヤーの可視範囲外であること
     for (let cycle = 0; cycle < 5; cycle++) {
-      // 次のスポーン候補地点のすぐ近くに p2 を移動させる
-      const predictedIdx = Math.floor(world.elapsedSec * 10 + p1.deaths) % world.map.spawnPoints.length;
-      const predictedSp = world.map.spawnPoints[predictedIdx];
-      p2.x = predictedSp.x;
-      p2.y = predictedSp.y;
+      // 他プレイヤーを直前のリスポーン地点の近くに移動させても、次のリスポーンは可視範囲外になること
+      p2.x = p1.x;
+      p2.y = p1.y;
 
       p1.alive = false;
       p1.hp = 0;
@@ -57,7 +65,6 @@ describe('すべてのNPC・プレイヤー・車両のスポーン可視範囲�
 
       expect(p1.alive).toBe(true);
       expect(Math.hypot(p1.x - p2.x, p1.y - p2.y)).toBeGreaterThan(28);
-      p1.deaths++;
     }
   });
 
