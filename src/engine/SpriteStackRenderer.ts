@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PLAYER_COLORS, VEHICLES, VehicleCategory } from '../game/constants';
-import { NpcPedRole } from '../game/npc/NpcTypes';
+import { CharacterActor, PlayerActor } from '../game/CharacterActor';
+import type { ActorRole } from '../game/config/actorConfig';
 import { WorldState } from '../game/WorldState';
 import { TileType } from '../map/MapData';
 import { DecalParticlePool, SkidSize } from './DecalParticlePool';
@@ -279,7 +280,17 @@ export class SpriteStackRenderer {
     }
   }
 
-  private getPedestrianAppearance(role: NpcPedRole, id: string): { baseKey: string; fallbackColor: number } {
+  private getActorAppearance(actor: CharacterActor): { baseKey: string; fallbackColor: string | number } {
+    if (actor instanceof PlayerActor) {
+      return {
+        baseKey: PLAYER_ASSET_IDS[actor.colorIndex % PLAYER_ASSET_IDS.length],
+        fallbackColor: PLAYER_COLORS[actor.colorIndex % PLAYER_COLORS.length],
+      };
+    }
+    return this.getRoleAppearance(actor.role, actor.id);
+  }
+
+  private getRoleAppearance(role: ActorRole, id: string): { baseKey: string; fallbackColor: string | number } {
     if (role === 'cop' || role === 'swat_trooper' || role === 'soldier') {
       return { baseKey: 'characters/police_officer', fallbackColor: 0x1e3a8a };
     }
@@ -296,6 +307,39 @@ export class SpriteStackRenderer {
     return useSuit
       ? { baseKey: 'characters/ped_suit', fallbackColor: 0x475569 }
       : { baseKey: 'characters/ped_casual', fallbackColor: 0xf4f4f5 };
+  }
+
+  private syncCharacterActorVisual(
+    actor: CharacterActor,
+    mesh: THREE.Group,
+    shadow: THREE.Mesh | undefined,
+    world: WorldState,
+    isDownedDead: boolean
+  ): void {
+    this.upgradeCharacterToSpriteStack(mesh);
+    const isAliveOnFoot = actor.alive && actor.vehicleId === null;
+    const isStunnedOrDowned = isAliveOnFoot && (actor.downed || actor.stunTimer > 0);
+    const isDowned = isDownedDead || isStunnedOrDowned;
+    const isVisible = isAliveOnFoot || isDownedDead;
+    mesh.visible = isVisible;
+    if (shadow) shadow.visible = isAliveOnFoot && !isStunnedOrDowned;
+
+    if (isVisible) {
+      const groundZ = world.getGroundElevationAt(actor.x, actor.y);
+      const drawZ = actor.alive ? actor.z : groundZ;
+      mesh.position.set(actor.x, drawZ + RENDER_LAYERS.PED.yOffset, actor.y);
+      mesh.rotation.y = -actor.angle;
+      mesh.scale.setScalar(actor.alive && actor.invisTimer > 0 ? 0.85 : 1.0);
+      this.applyCharacterDownedPose(mesh, isDowned);
+
+      const activeWeaponId = actor.getActiveWeaponSlot().id;
+      this.updateCharacterTexture(mesh, isDowned ? 0 : Math.hypot(actor.vx, actor.vy), activeWeaponId, world.elapsedSec);
+
+      if (shadow && isAliveOnFoot && !isStunnedOrDowned) {
+        const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ);
+        shadow.position.set(sPos.x, sPos.groundY, sPos.y);
+      }
+    }
   }
 
   /**
@@ -703,9 +747,8 @@ export class SpriteStackRenderer {
       let mesh = this.playerMeshes.get(p.id);
       let shadow = this.playerShadows.get(p.id);
       if (!mesh) {
-        const col = PLAYER_COLORS[p.colorIndex % PLAYER_COLORS.length];
-        const baseKey = PLAYER_ASSET_IDS[p.colorIndex % PLAYER_ASSET_IDS.length];
-        mesh = this.createCharacterMesh(col, baseKey, p.isTagTarget);
+        const { baseKey, fallbackColor } = this.getActorAppearance(p);
+        mesh = this.createCharacterMesh(fallbackColor, baseKey, p.isTagTarget);
         mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.playerMeshes.set(p.id, mesh);
         this.group.add(mesh);
@@ -714,30 +757,7 @@ export class SpriteStackRenderer {
         this.playerShadows.set(p.id, shadow);
         this.group.add(shadow);
       }
-      this.upgradeCharacterToSpriteStack(mesh);
-      const isAliveOnFoot = p.alive && p.vehicleId === null;
-      const isDownedDead = !p.alive && p.respawnTimer > 0;
-      const isStunned = isAliveOnFoot && p.stunTimer > 0;
-      const isDowned = isDownedDead || isStunned;
-      const isVisible = isAliveOnFoot || isDownedDead;
-      mesh.visible = isVisible;
-      if (shadow) shadow.visible = isAliveOnFoot && !isStunned;
-
-      if (isVisible) {
-        mesh.position.set(p.x, p.z + RENDER_LAYERS.PED.yOffset, p.y);
-        mesh.rotation.y = -p.angle;
-        mesh.scale.setScalar(p.alive && p.invisTimer > 0 ? 0.85 : 1.0);
-        this.applyCharacterDownedPose(mesh, isDowned);
-
-        const activeWeaponId = p.weapons[p.activeWeaponIndex]?.id ?? 'fist';
-        this.updateCharacterTexture(mesh, isDowned ? 0 : Math.hypot(p.vx, p.vy), activeWeaponId, world.elapsedSec);
-
-        if (shadow && isAliveOnFoot && !isStunned) {
-          const pGroundZ = world.getGroundElevationAt(p.x, p.y);
-          const sPos = computeDropShadowOffset(p.x, p.y, p.z, pGroundZ);
-          shadow.position.set(sPos.x, sPos.groundY, sPos.y);
-        }
-      }
+      this.syncCharacterActorVisual(p, mesh, shadow, world, !p.alive && p.respawnTimer > 0);
 
       if (p.id === localPlayerId) {
         this.xrayMesh.visible = p.alive;
@@ -783,7 +803,7 @@ export class SpriteStackRenderer {
       let mesh = this.pedestrianMeshes.get(ped.id);
       let shadow = this.pedestrianShadows.get(ped.id);
       if (!mesh) {
-        const { baseKey, fallbackColor } = this.getPedestrianAppearance(ped.role, ped.id);
+        const { baseKey, fallbackColor } = this.getActorAppearance(ped);
         mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
         mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.pedestrianMeshes.set(ped.id, mesh);
@@ -793,24 +813,7 @@ export class SpriteStackRenderer {
         this.pedestrianShadows.set(ped.id, shadow);
         this.group.add(shadow);
       }
-      this.upgradeCharacterToSpriteStack(mesh);
-      const isDowned = ped.downed || ped.state === 'dead';
-      const isVisible = ped.alive || (ped.state === 'dead' && ped.timer > 0);
-      mesh.visible = isVisible;
-      if (shadow) shadow.visible = ped.alive && !isDowned;
-
-      if (isVisible) {
-        const pedGroundZ = world.getGroundElevationAt(ped.x, ped.y);
-        mesh.position.set(ped.x, pedGroundZ + RENDER_LAYERS.PED.yOffset, ped.y);
-        mesh.rotation.y = -ped.angle;
-        this.applyCharacterDownedPose(mesh, isDowned);
-        this.updateCharacterTexture(mesh, isDowned ? 0 : Math.hypot(ped.vx, ped.vy), ped.weaponId, world.elapsedSec);
-
-        if (shadow && ped.alive && !isDowned) {
-          const sPos = computeDropShadowOffset(ped.x, ped.y, pedGroundZ, pedGroundZ);
-          shadow.position.set(sPos.x, sPos.groundY, sPos.y);
-        }
-      }
+      this.syncCharacterActorVisual(ped, mesh, shadow, world, ped.state === 'dead' && ped.timer > 0);
     }
     for (const [pedId, mesh] of this.pedestrianMeshes.entries()) {
       if (!activePedIds.has(pedId)) {

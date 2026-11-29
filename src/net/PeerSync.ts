@@ -1,6 +1,7 @@
 import { WorldState, VehicleEntity, ProjectileEntity } from '../game/WorldState';
 import { PLAYER_COLORS, VehicleCategory, WEAPONS, WeaponId } from '../game/constants';
 import type { NpcPedestrian, NpcPedRole } from '../game/npc/NpcTypes';
+import { NpcPedestrianActor } from '../game/CharacterActor';
 import { SnapshotEntity } from './BinaryProtocol';
 import type { TireCoatCode } from '../engine/SkidMarkSystem';
 
@@ -296,13 +297,14 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
     const hasGun = (e.flags & 64) !== 0;
     let ped = pedByNumId.get(e.numericId);
     if (!ped) {
-      ped = {
+      ped = new NpcPedestrianActor({
         id: `ped_${e.numericId}`,
         numericId: e.numericId,
         role,
         state: alive ? 'walk' : 'dead',
         x: e.x,
         y: e.y,
+        z: world.getGroundElevationAt(e.x, e.y),
         vx: e.vx,
         vy: e.vy,
         angle: e.angle,
@@ -313,7 +315,7 @@ export function applyInterpolatedSnapshot(world: WorldState, entities: SnapshotE
         timer: alive ? 0 : 1,
         weaponId: hasGun ? 'pistol' : 'fist',
         fireCooldown: 0,
-      };
+      });
       world.npcManager.pedestrians.push(ped);
       pedByNumId.set(e.numericId, ped);
     } else {

@@ -17,6 +17,7 @@ import {
   type WorldState,
 } from '../WorldState';
 import { KillCause } from '../rules/GameRules';
+import { NpcPedestrianActor } from '../CharacterActor';
 import { NpcDriverRole, NpcPedestrian, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import {
   angleDiff,
@@ -76,25 +77,18 @@ export class NpcVehicleManager {
     weaponId: WeaponId = 'fist'
   ): NpcPedestrian {
     const seqNum = this.seq++;
-    const ped: NpcPedestrian = {
+    const ped = new NpcPedestrianActor({
       id: `ped_${seqNum}`,
       numericId: 30000 + (seqNum % 29000),
       role,
       state: 'walk',
       x,
       y,
-      vx: 0,
-      vy: 0,
+      z: this.world.getGroundElevationAt(x, y),
       angle: ((seqNum * 0.7) % (Math.PI * 2)),
-      hp: role === 'swat_trooper' || role === 'soldier' ? 120 : 60,
-      maxHp: role === 'swat_trooper' || role === 'soldier' ? 120 : 60,
-      alive: true,
-      downed: false,
-      timer: 0,
       weaponId,
-      fireCooldown: 0,
       gangId,
-    };
+    });
     this.pedestrians.push(ped);
     return ped;
   }
@@ -104,7 +98,7 @@ export class NpcVehicleManager {
    */
   damagePedestrian(ped: NpcPedestrian, amount: number, attackerId: string | null = null): void {
     if (!ped.alive || ped.state === 'dead') return;
-    ped.hp = Math.max(0, ped.hp - amount);
+    if (ped.applyDamage(amount, attackerId) === 0) return;
     if (ped.hp <= 0) {
       this.killPedestrian(ped);
       if (attackerId && this.world.players.has(attackerId) && this.world.rules.config.copsEnabled) {
@@ -501,29 +495,23 @@ export class NpcVehicleManager {
     const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
     const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
     const seqNum = this.seq++;
-    const ped: NpcPedestrian = {
+    const ped = new NpcPedestrianActor({
       id: `driver_${v.id}_${seqNum}`,
       numericId: 30000 + (seqNum % 29000),
       role: pedRole,
       state,
       x: sideX,
       y: sideY,
-      vx: 0,
-      vy: 0,
+      z: this.world.getGroundElevationAt(sideX, sideY),
       angle: v.angle + Math.PI / 2,
-      hp: 60,
-      maxHp: 60,
-      alive: true,
-      downed: false,
       timer: state === 'flee' ? 6.0 : 4.0,
       weaponId: pedRole === 'gang_member' ? 'pistol' : 'fist',
-      fireCooldown: 0,
       gangId: v.gangId,
       sourceVehicleId: v.id,
       targetId,
       fleeOriginX: v.x,
       fleeOriginY: v.y,
-    };
+    });
     this.pedestrians.push(ped);
     v.driverId = null;
     v.isNpc = false;
@@ -2363,14 +2351,24 @@ export class NpcVehicleManager {
       }
       const prevTimer = ped.timer;
       ped.timer = Math.max(0, ped.timer - dt);
-      if (ped.fireCooldown > 0) ped.fireCooldown = Math.max(0, ped.fireCooldown - dt);
-      if ((ped.vehicleRamCooldown ?? 0) > 0) ped.vehicleRamCooldown = Math.max(0, (ped.vehicleRamCooldown ?? 0) - dt);
+      ped.tickTimers(dt);
       if ((ped.avoidTimer ?? 0) > 0) ped.avoidTimer = Math.max(0, (ped.avoidTimer ?? 0) - dt);
 
-      // 感電硬直中 (ElectroGun 照射中) は移動不能・痙攣
+      // Z軸物理・地形追従および水没判定（プレイヤーと共通）
+      const pedGroundZ = ped.updateZPhysics(
+        dt,
+        (x, y) => this.world.getGroundElevationAt(x, y),
+        (x, y, r) => this.world.getVehicleTopAtPoint(x, y, r)
+      );
+      if (ped.isWaterSubmerged(pedGroundZ, this.world.getTileAtWorld(ped.x, ped.y) === TileType.WATER)) {
+        this.killPedestrian(ped);
+        continue;
+      }
+
+      // 感電照射中 (ElectroGun) はプレイヤーに合わせて大幅減速する
       if ((ped.shockProgress ?? 0) > 0) {
-        ped.vx = 0;
-        ped.vy = 0;
+        ped.vx *= 0.2;
+        ped.vy *= 0.2;
         continue;
       }
 
@@ -3020,7 +3018,7 @@ export class NpcVehicleManager {
     let best: NpcPedestrian | undefined;
     let bestDist = maxDist;
     for (const other of this.pedestrians) {
-      if (!other.downed) continue;
+      if (!other.downed || !other.canBeRevived) continue;
       if (!other.alive && other.state !== 'dead') continue;
       const d = Math.hypot(other.x - x, other.y - y);
       if (d < bestDist) {

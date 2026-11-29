@@ -22,64 +22,15 @@ import {
 } from '../map/MapData';
 import type { TireCoatCode } from '../engine/SkidMarkSystem';
 import { InputAction, PlayerInputState } from '../input/InputManager';
-import { CombatantState, KillCause, MatchConfig, MatchRulesEngine } from './rules/GameRules';
+import { KillCause, MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { formatKillMessage } from './rules/KillMessageFormatter';
-import { AiControlMode, NpcDriverAI } from './npc/NpcTypes';
+import { AiControlMode, NpcDriverAI, NpcPedestrian } from './npc/NpcTypes';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
+import { CharacterActor, PlayerActor, WeaponSlot } from './CharacterActor';
+import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
 
-export interface WeaponSlot {
-  id: WeaponId;
-  ammo: number;
-}
-
-export interface PlayerEntity extends CombatantState {
-  colorIndex: number;
-  x: number;
-  y: number;
-  z: number;
-  vz: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  hp: number;
-  armor: number;
-  alive: boolean;
-  respawnTimer: number;
-  invulnTimer: number;
-  invisTimer: number;
-  electroTimer: number;
-  electroCooldown: number;
-  doubleDamageTimer: number;
-  fastReloadTimer: number;
-  stunTimer: number;
-  stunCooldown: number;
-  throwChargeSec: number;
-  pendingExit: boolean;
-  wantedLevel: number;
-  crimeScore: number;
-  wantedCooldownTimer: number;
-  vehicleId: string | null;
-  weapons: WeaponSlot[];
-  activeWeaponIndex: number;
-  fireCooldown: number;
-  lastEnterExitPressed: boolean;
-  lastNextWeaponPressed: boolean;
-  lastPrevWeaponPressed: boolean;
-  lastWeaponSlotMask: number;
-  lastJumpPressed: boolean;
-  lastSpecialPressed: boolean;
-  lastDamageBy: string | null;
-  onFire?: boolean;
-  fireTimer?: number;
-  shockProgress?: number;
-  isShockedThisTick?: boolean;
-  isCharred?: boolean;
-  botTargetId?: string | null;
-  botTargetTimer?: number;
-  botVehiclePhase?: 'ram' | 'exit_attack';
-  botVehicleDecisionTimer?: number;
-  vehicleRamCooldown?: number;
-}
+export type { WeaponSlot };
+export type PlayerEntity = PlayerActor;
 
 export interface VehicleEntity {
   id: string;
@@ -649,52 +600,16 @@ export class WorldState {
         }
       }
     }
-    const p: PlayerEntity = {
+    const p = new PlayerActor({
       id,
       name,
       isBot,
       colorIndex: resolvedColor,
-      score: 0,
-      kills: 0,
-      deaths: 0,
-      tagTimeSec: 0,
-      isTagTarget: this.rules.config.mode === 'tag' && idx === 0,
       x: sp.x,
       y: sp.y,
       z: this.getGroundElevationAt(sp.x, sp.y),
-      vz: 0,
-      vx: 0,
-      vy: 0,
-      angle: 0,
-      hp: PLAYER_CONFIG.maxHp,
-      armor: 0,
-      alive: true,
-      respawnTimer: 0,
-      invulnTimer: PLAYER_CONFIG.respawnInvulnSec,
-      invisTimer: 0,
-      electroTimer: 0,
-      electroCooldown: 0,
-      doubleDamageTimer: 0,
-      fastReloadTimer: 0,
-      stunTimer: 0,
-      stunCooldown: 0,
-      throwChargeSec: 0,
-      pendingExit: false,
-      wantedLevel: 0,
-      crimeScore: 0,
-      wantedCooldownTimer: 0,
-      vehicleId: null,
-      weapons: [{ id: 'fist', ammo: Infinity }],
-      activeWeaponIndex: 0,
-      fireCooldown: 0,
-      lastEnterExitPressed: false,
-      lastNextWeaponPressed: false,
-      lastPrevWeaponPressed: false,
-      lastWeaponSlotMask: 0,
-      lastJumpPressed: false,
-      lastSpecialPressed: false,
-      lastDamageBy: null,
-    };
+    });
+    p.isTagTarget = this.rules.config.mode === 'tag' && idx === 0;
     this.players.set(id, p);
     this.rules.combatants.push(p);
     return p;
@@ -847,15 +762,7 @@ export class WorldState {
       return;
     }
 
-    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
-    if (p.invisTimer > 0) p.invisTimer = Math.max(0, p.invisTimer - dt);
-    if (p.electroTimer > 0) p.electroTimer = Math.max(0, p.electroTimer - dt);
-    if (p.electroCooldown > 0) p.electroCooldown = Math.max(0, p.electroCooldown - dt);
-    if (p.doubleDamageTimer > 0) p.doubleDamageTimer = Math.max(0, p.doubleDamageTimer - dt);
-    if (p.fastReloadTimer > 0) p.fastReloadTimer = Math.max(0, p.fastReloadTimer - dt);
-    if (p.stunCooldown > 0) p.stunCooldown = Math.max(0, p.stunCooldown - dt);
-    if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
-    if ((p.vehicleRamCooldown ?? 0) > 0) p.vehicleRamCooldown = Math.max(0, (p.vehicleRamCooldown ?? 0) - dt);
+    p.tickTimers(dt);
 
     // ElectroFingers 接触判定
     if (p.electroTimer > 0 && p.electroCooldown <= 0 && p.vehicleId === null) {
@@ -900,13 +807,11 @@ export class WorldState {
     // 武器双方向切替 (X / Z) および歩行時 1/2/3 ダイレクト切替
     const nextPressed = (input.actions & InputAction.NEXT_WEAPON) !== 0;
     const prevPressed = (input.actions & InputAction.PREV_WEAPON) !== 0;
-    if (nextPressed && !p.lastNextWeaponPressed && p.weapons.length > 1) {
-      p.activeWeaponIndex = (p.activeWeaponIndex + 1) % p.weapons.length;
-      p.throwChargeSec = 0;
+    if (nextPressed && !p.lastNextWeaponPressed) {
+      p.switchWeapon(1);
     }
-    if (prevPressed && !p.lastPrevWeaponPressed && p.weapons.length > 1) {
-      p.activeWeaponIndex = (p.activeWeaponIndex - 1 + p.weapons.length) % p.weapons.length;
-      p.throwChargeSec = 0;
+    if (prevPressed && !p.lastPrevWeaponPressed) {
+      p.switchWeapon(-1);
     }
     p.lastNextWeaponPressed = nextPressed;
     p.lastPrevWeaponPressed = prevPressed;
@@ -923,9 +828,8 @@ export class WorldState {
             : (rising & InputAction.WEAPON_3) !== 0
               ? 2
               : -1;
-      if (targetIndex >= 0 && targetIndex < p.weapons.length) {
-        p.activeWeaponIndex = targetIndex;
-        p.throwChargeSec = 0;
+      if (targetIndex >= 0) {
+        p.selectWeaponSlot(targetIndex);
       }
     }
     p.lastWeaponSlotMask = slotMask;
@@ -1022,39 +926,24 @@ export class WorldState {
     // ジャンプ開始判定 (Space) - 全車両(最大高さ約2.9m)を飛び越えられる初速(最高高度約3.24m)
     const jumpPressed = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
     if (jumpPressed && !p.lastJumpPressed && isGrounded) {
-      p.vz = 10.8;
+      p.jump();
     }
     p.lastJumpPressed = jumpPressed;
 
     const nextX = p.x + p.vx * dt;
     const nextY = p.y + p.vy * dt;
-    if (!this.isPointBlocked(nextX, p.y, 0.45, p.z)) p.x = nextX;
-    if (!this.isPointBlocked(p.x, nextY, 0.45, p.z)) p.y = nextY;
-    this.resolveActorVehicleBlocking(p, 0.45, p.z);
+    if (!this.isPointBlocked(nextX, p.y, p.radius, p.z)) p.x = nextX;
+    if (!this.isPointBlocked(p.x, nextY, p.radius, p.z)) p.y = nextY;
+    this.resolveActorVehicleBlocking(p, p.radius, p.z);
 
     // Z軸放物線運動＆地形高度追従（着地点に車両がある場合は着地せず車両上面でジャンプを延長する）
-    const groundZ = this.getGroundElevationAt(p.x, p.y);
-    if (p.z > groundZ || p.vz !== 0) {
-      p.z += p.vz * dt;
-      p.vz -= 18.0 * dt;
-      const carTopZ = this.getVehicleTopAtPoint(p.x, p.y);
-      if (carTopZ !== null && p.vz <= 0 && p.z <= carTopZ + 0.05) {
-        p.z = carTopZ + 0.05;
-        p.vz = 4.5;
-      } else if (p.z <= groundZ) {
-        if (carTopZ !== null && carTopZ >= groundZ) {
-          p.z = carTopZ + 0.05;
-          p.vz = 4.5;
-        } else {
-          p.z = groundZ;
-          p.vz = 0;
-        }
-      }
-    } else {
-      p.z = groundZ;
-    }
+    const groundZ = p.updateZPhysics(
+      dt,
+      (x, y) => this.getGroundElevationAt(x, y),
+      (x, y, r) => this.getVehicleTopAtPoint(x, y, r)
+    );
 
-    if (p.z <= groundZ + 0.1 && this.getTileAtWorld(p.x, p.y) === TileType.WATER) {
+    if (p.isWaterSubmerged(groundZ, this.getTileAtWorld(p.x, p.y) === TileType.WATER)) {
       this.killPlayer(p, null, KillCause.SUICIDE_OR_COP, 'water');
       return;
     }
@@ -1076,7 +965,7 @@ export class WorldState {
     }
   }
 
-  private getVehicleTopAtPoint(x: number, y: number, radius = 0.4): number | null {
+  getVehicleTopAtPoint(x: number, y: number, radius = ACTOR_COLLISION_RADIUS): number | null {
     let maxTop: number | null = null;
     for (const v of this.vehicles.values()) {
       if (v.category === 'train') continue;
@@ -1140,15 +1029,15 @@ export class WorldState {
 
     for (const p of this.players.values()) {
       if (!p.alive || p.vehicleId !== null || p.z - this.getGroundElevationAt(p.x, p.y) >= 1.0) continue;
-      actors.push({ ref: p, radius: 0.45, z: p.z, id: p.id });
+      actors.push({ ref: p, radius: p.radius, z: p.z, id: p.id });
     }
     for (const ped of this.npcManager.pedestrians) {
-      if (!ped.alive) continue;
-      actors.push({ ref: ped, radius: 0.4, z: 0, id: ped.id });
+      if (!ped.alive || ped.z - this.getGroundElevationAt(ped.x, ped.y) >= 1.0) continue;
+      actors.push({ ref: ped, radius: ped.radius, z: ped.z, id: ped.id });
     }
     for (const g of this.guards) {
       if (g.hp <= 0) continue;
-      actors.push({ ref: g, radius: 0.4, z: 0, id: g.id });
+      actors.push({ ref: g, radius: ACTOR_COLLISION_RADIUS, z: 0, id: g.id });
     }
 
     if (actors.length < 2) return;
@@ -1274,7 +1163,7 @@ export class WorldState {
   private placePlayerOutsideVehicle(p: PlayerEntity, v: VehicleEntity): void {
     const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
     const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
-    if (!this.isPointBlocked(sideX, sideY, 0.45)) {
+    if (!this.isPointBlocked(sideX, sideY, p.radius)) {
       p.x = sideX;
       p.y = sideY;
       return;
@@ -1282,7 +1171,7 @@ export class WorldState {
     // 運転席側が塞がれていれば反対側ドアへ回り込む
     const altX = v.x + Math.cos(v.angle - Math.PI / 2) * 2.0;
     const altY = v.y + Math.sin(v.angle - Math.PI / 2) * 2.0;
-    if (!this.isPointBlocked(altX, altY, 0.45)) {
+    if (!this.isPointBlocked(altX, altY, p.radius)) {
       p.x = altX;
       p.y = altY;
     }
@@ -1575,13 +1464,13 @@ export class WorldState {
     for (const target of this.players.values()) {
       if (!target.alive || target.vehicleId || target.id === v.driverId) continue;
       if (target.z >= carTopZ - 0.1) continue;
-      const contact = computeVehicleObbContact(target.x, target.y, 0.45, v);
+      const contact = computeVehicleObbContact(target.x, target.y, target.radius, v);
       if (!contact.hit) continue;
 
       // 車両(停止中含む)をすり抜けないよう外周へ押し出す
       const pushX = target.x + contact.nx * contact.penetration;
       const pushY = target.y + contact.ny * contact.penetration;
-      if (!this.isPointBlocked(pushX, pushY, 0.45)) {
+      if (!this.isPointBlocked(pushX, pushY, target.radius)) {
         target.x = pushX;
         target.y = pushY;
       }
@@ -1594,7 +1483,7 @@ export class WorldState {
           target.vehicleRamCooldown = 0.45;
           const kbX = target.x + contact.nx * 0.6;
           const kbY = target.y + contact.ny * 0.6;
-          if (!this.isPointBlocked(kbX, kbY, 0.45)) {
+          if (!this.isPointBlocked(kbX, kbY, target.radius)) {
             target.x = kbX;
             target.y = kbY;
           }
@@ -2522,46 +2411,52 @@ export class WorldState {
   }
 
   private updateBurningEntities(dt: number): void {
-    // 歩行者の炎上 DoT・パニック疾走・接触延焼・焼死
+    // 共通キャラクターリスト（NPC歩行者 ＋ 徒歩プレイヤー）で炎上 DoT・接触延焼を統一処理
     const peds = this.npcManager.pedestrians;
+    const actors: CharacterActor[] = [];
     for (const ped of peds) {
-      if (!ped.alive || !ped.onFire) continue;
-      ped.state = 'flee';
-      ped.hp -= 12 * dt;
-      if (ped.fireTimer !== undefined) {
-        ped.fireTimer -= dt;
-        if (ped.fireTimer <= 0) ped.onFire = false;
-      }
-      // 接触延焼: 近接した他歩行者へ火を移す
-      for (const other of peds) {
-        if (!other.alive || other.id === ped.id || other.onFire) continue;
-        if (Math.hypot(other.x - ped.x, other.y - ped.y) <= 1.1) {
-          other.onFire = true;
-          other.fireTimer = 5.0;
-          other.state = 'flee';
-        }
-      }
-      if (ped.hp <= 0) {
-        ped.isCharred = true;
-        ped.onFire = false;
-        this.npcManager.damagePedestrian(ped, ped.hp + 10, null);
-      }
+      if (ped.alive) actors.push(ped);
+    }
+    for (const p of this.players.values()) {
+      if (p.alive && p.vehicleId === null) actors.push(p);
     }
 
-    // プレイヤーの炎上 DoT・接触延焼
-    for (const p of this.players.values()) {
-      if (!p.alive || !p.onFire || p.vehicleId !== null) continue;
-      if (p.fireTimer !== undefined) {
-        p.fireTimer -= dt;
-        if (p.fireTimer <= 0) {
-          p.onFire = false;
+    for (const actor of actors) {
+      if (!actor.alive || !actor.onFire) continue;
+      if (!actor.isPlayerControlled && 'state' in actor) {
+        (actor as { state: string }).state = 'flee';
+      }
+      if (actor.fireTimer > 0) {
+        actor.fireTimer -= dt;
+        if (actor.fireTimer <= 0) {
+          actor.onFire = false;
           continue;
         }
       }
-      this.damagePlayer(p.id, 12 * dt, p.lastDamageBy, KillCause.WEAPON);
-      if (!p.alive) {
-        p.isCharred = true;
-        p.onFire = false;
+      // 接触延焼: 近接した他キャラクター（プレイヤー・NPC問わず）へ火を移す
+      for (const other of actors) {
+        if (!other.alive || other.id === actor.id || other.onFire) continue;
+        if (Math.hypot(other.x - actor.x, other.y - actor.y) <= 1.1) {
+          other.onFire = true;
+          other.fireTimer = 5.0;
+          if (!other.isPlayerControlled && 'state' in other) {
+            (other as { state: string }).state = 'flee';
+          }
+        }
+      }
+      if (actor instanceof PlayerActor) {
+        this.damagePlayer(actor.id, 12 * dt, actor.lastDamageBy, KillCause.WEAPON);
+        if (!actor.alive) {
+          actor.isCharred = true;
+          actor.onFire = false;
+        }
+      } else {
+        actor.hp -= 12 * dt;
+        if (actor.hp <= 0) {
+          actor.isCharred = true;
+          actor.onFire = false;
+          this.npcManager.damagePedestrian(actor as NpcPedestrian, actor.hp + 10, null);
+        }
       }
     }
   }
@@ -2940,14 +2835,7 @@ export class WorldState {
       }
     }
 
-    p.lastDamageBy = attackerId;
-    let remaining = amount;
-    if (p.armor > 0) {
-      const absorbed = Math.min(p.armor, remaining);
-      p.armor -= absorbed;
-      remaining -= absorbed;
-    }
-    p.hp = Math.max(0, p.hp - remaining);
+    if (p.applyDamage(amount, attackerId) === 0) return;
 
     if (p.hp <= 0) {
       this.killPlayer(p, attackerId, cause, detail);
