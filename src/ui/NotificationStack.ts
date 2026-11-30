@@ -82,13 +82,7 @@ export class NotificationStack {
    * @param text メッセージ本文
    * @param durationSec 表示継続時間（秒）
    */
-  pushChatMessage(
-    senderId: string,
-    senderName: string,
-    colorHex: string,
-    text: string,
-    durationSec = 8.0
-  ): void {
+  pushChatMessage(senderId: string, senderName: string, colorHex: string, text: string, durationSec = 8.0): void {
     const trimmed = text.trim();
     if (!trimmed) return;
     this.chatMessages.push({

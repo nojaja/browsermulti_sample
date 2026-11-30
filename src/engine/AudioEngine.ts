@@ -1,4 +1,4 @@
-import { VehicleCategory, WeaponId } from '../game/constants';
+import type { VehicleCategory, WeaponId } from '../game/constants';
 import { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation } from './audioConfig';
 
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
@@ -68,7 +68,7 @@ export function getHornSoundProfile(category?: VehicleCategory): 'car' | 'truck'
 export function computeSpatialAttenuationAndPan(
   dx: number,
   dy: number,
-  maxDistance: number
+  maxDistance: number,
 ): { distance: number; attenuation: number; pan: number } {
   const distance = Math.hypot(dx, dy);
   const attenuation = maxDistance > 0 ? Math.max(0, 1 - distance / maxDistance) : 0;
@@ -107,7 +107,7 @@ const SHOT_PISTOL_KEY = 'sfx/shot_pistol';
 export function computeEnginePitchAndCutoff(
   speedMetersPerSec: number,
   gear: EngineGear,
-  category?: VehicleCategory
+  category?: VehicleCategory,
 ): { pitchHz: number; cutoffHz: number; playbackRate: number } {
   const spd = Math.max(0, Math.min(36, speedMetersPerSec));
   const profile = getEngineSoundProfile(category);
@@ -203,10 +203,7 @@ export class AudioEngine {
    */
   private configureAudioSession(): void {
     try {
-      const nav =
-        typeof navigator !== 'undefined'
-          ? (navigator as { audioSession?: { type?: string } })
-          : undefined;
+      const nav = typeof navigator !== 'undefined' ? (navigator as { audioSession?: { type?: string } }) : undefined;
       if (nav?.audioSession && nav.audioSession.type !== 'playback') {
         nav.audioSession.type = 'playback';
       }
@@ -284,7 +281,7 @@ export class AudioEngine {
             // 次の候補フォーマット、またはプロシージャル合成へフォールバック
           }
         }
-      })
+      }),
     );
     if (this.menuBgmDesired && !this.menuBgmLoop) {
       this.startMenuBgm();
@@ -546,7 +543,7 @@ export class AudioEngine {
     endFreq: number,
     durationSec: number,
     peakGain: number,
-    stepTimeSec?: number
+    stepTimeSec?: number,
   ): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
@@ -608,7 +605,7 @@ export class AudioEngine {
       'sfx/collision',
       0.38 * intensity,
       () => this.playProceduralNoiseBurst(0.15, 420, 0.28 * intensity),
-      0.85 + intensity * 0.25
+      0.85 + intensity * 0.25,
     );
   }
 
@@ -633,7 +630,7 @@ export class AudioEngine {
       'sfx/vehicle_run_over',
       0.55 * atten * speedFactor,
       () => this.playProceduralNoiseBurst(0.14, 340, 0.25 * atten),
-      rate
+      rate,
     );
   }
 
@@ -697,9 +694,7 @@ export class AudioEngine {
     if (nowMs - this.lastPoliceRadioMs < 2500) return;
     this.lastPoliceRadioMs = nowMs;
 
-    this.playBufferOrFallback('sfx/police_radio_squelch', 0.3, () =>
-      this.playProceduralNoiseBurst(0.25, 1350, 0.16)
-    );
+    this.playBufferOrFallback('sfx/police_radio_squelch', 0.3, () => this.playProceduralNoiseBurst(0.25, 1350, 0.16));
   }
 
   /**
@@ -759,7 +754,7 @@ export class AudioEngine {
     speedMetersPerSec: number,
     gear: 1 | 2 | 3 = 1,
     dt = 0.016,
-    category?: VehicleCategory
+    category?: VehicleCategory,
   ): void {
     if (!this.ctx || !this.masterGain) return;
     if (!active) {
@@ -776,11 +771,7 @@ export class AudioEngine {
 
     this.ensureEngineNodes(profile);
 
-    const { pitchHz, cutoffHz, playbackRate } = computeEnginePitchAndCutoff(
-      speedMetersPerSec,
-      gear,
-      category
-    );
+    const { pitchHz, cutoffHz, playbackRate } = computeEnginePitchAndCutoff(speedMetersPerSec, gear, category);
     if (this.engineBufSource) {
       this.engineBufSource.playbackRate.setTargetAtTime(playbackRate, this.ctx.currentTime, 0.05);
     } else if (this.engineOsc) {
@@ -866,7 +857,7 @@ export class AudioEngine {
       params.hornActive ?? false,
       params.hornProfile ?? 'car',
       params.hornDistance ?? Infinity,
-      params.hornPan ?? 0
+      params.hornPan ?? 0,
     );
   }
 
@@ -894,10 +885,7 @@ export class AudioEngine {
    * @param sirenDistance 音源までの距離（m）
    * @description 距離減衰を適用してパトカー・救急車のサイレン音を更新または停止する。
    */
-  private updateSirenLoop(
-    sirenType: 'none' | 'police' | 'ambulance',
-    sirenDistance: number
-  ): void {
+  private updateSirenLoop(sirenType: 'none' | 'police' | 'ambulance', sirenDistance: number): void {
     if (sirenType === 'none' || sirenDistance >= 65) {
       this.sirenLoop = this.clearLoopHandle(this.sirenLoop);
       return;
@@ -916,11 +904,7 @@ export class AudioEngine {
    * @param trainDistance 電車までの距離（m）
    * @description 速度と距離に応じた電車走行音のゲインを更新または停止する。
    */
-  private updateTrainLoop(
-    trainActive: boolean,
-    trainSpeed: number,
-    trainDistance: number
-  ): void {
+  private updateTrainLoop(trainActive: boolean, trainSpeed: number, trainDistance: number): void {
     if (!trainActive || trainSpeed <= 0.5 || trainDistance >= 70) {
       this.trainLoop = this.clearLoopHandle(this.trainLoop);
       return;
@@ -928,8 +912,7 @@ export class AudioEngine {
     const key = 'sfx/train_loop';
     const buf = this.buffers.get(key);
     if (!buf) return;
-    const gainVal =
-      Math.max(0, 1 - trainDistance / 70) * 0.24 * Math.min(1, trainSpeed / 12);
+    const gainVal = Math.max(0, 1 - trainDistance / 70) * 0.24 * Math.min(1, trainSpeed / 12);
     this.trainLoop = this.syncLoopHandle(this.trainLoop, key, buf, gainVal, 0.1);
   }
 
@@ -941,12 +924,7 @@ export class AudioEngine {
    * @param pan ステレオパン値
    * @description 距離減衰とステレオパンニングを適用してクラクション音を更新または停止する。
    */
-  private updateHornLoop(
-    active: boolean,
-    profile: 'car' | 'truck',
-    distance: number,
-    pan: number
-  ): void {
+  private updateHornLoop(active: boolean, profile: 'car' | 'truck', distance: number, pan: number): void {
     if (!active || distance >= 55) {
       this.hornLoop = this.clearLoopHandle(this.hornLoop);
       return;
@@ -988,7 +966,7 @@ export class AudioEngine {
     buf: AudioBuffer,
     gainVal: number,
     timeConstant: number,
-    panVal?: number
+    panVal?: number,
   ): LoopHandle {
     if (!this.ctx) {
       return this.startSimpleLoop(key, buf, gainVal, panVal);
@@ -1066,9 +1044,11 @@ export class AudioEngine {
 
     const g = this.ctx.createGain();
     g.gain.value = 0.2;
-    src.connect(bp).connect(g).connect(this.bgmGain ?? this.masterGain);
-    const offset =
-      buf.duration > 0 ? ((this.radioPositionSec % buf.duration) + buf.duration) % buf.duration : 0;
+    src
+      .connect(bp)
+      .connect(g)
+      .connect(this.bgmGain ?? this.masterGain);
+    const offset = buf.duration > 0 ? ((this.radioPositionSec % buf.duration) + buf.duration) % buf.duration : 0;
     src.start(0, offset);
     this.radioLoop = { key, source: src, gain: g, filter: bp };
 
@@ -1134,7 +1114,10 @@ export class AudioEngine {
     osc.frequency.setValueAtTime(freq, now);
     g.gain.setValueAtTime(0.06, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + beatSec * 0.9);
-    osc.connect(filt).connect(g).connect(this.bgmGain ?? this.masterGain);
+    osc
+      .connect(filt)
+      .connect(g)
+      .connect(this.bgmGain ?? this.masterGain);
     osc.start(now);
     osc.stop(now + beatSec * 0.95);
   }
@@ -1186,7 +1169,10 @@ export class AudioEngine {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(gainValue, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
-    src.connect(filt).connect(g).connect(this.seGain ?? this.masterGain);
+    src
+      .connect(filt)
+      .connect(g)
+      .connect(this.seGain ?? this.masterGain);
     src.start(now);
     src.stop(now + durationSec + 0.01);
   }
@@ -1219,7 +1205,8 @@ export class AudioEngine {
    * @returns ループ再生用 AudioBuffer
    */
   private createProceduralHornBuffer(profile: 'car' | 'truck'): AudioBuffer {
-    const ctx = this.ctx!;
+    const ctx = this.ctx;
+    if (!ctx) throw new Error('AudioContext is not initialized');
     const durationSec = 0.2;
     const len = Math.floor(ctx.sampleRate * durationSec);
     const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -1249,18 +1236,23 @@ export class AudioEngine {
    * @returns 管理用 LoopHandle
    */
   private startSimpleLoop(key: string, buffer: AudioBuffer, gainValue: number, panValue?: number): LoopHandle {
-    const src = this.ctx!.createBufferSource();
+    const ctx = this.ctx;
+    const dest = this.seGain ?? this.masterGain;
+    if (!ctx || !dest) {
+      throw new Error('AudioEngine is not initialized');
+    }
+    const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
-    const gain = this.ctx!.createGain();
+    const gain = ctx.createGain();
     gain.gain.value = gainValue;
     let panner: StereoPannerNode | undefined;
-    if (panValue !== undefined && typeof this.ctx!.createStereoPanner === 'function') {
-      panner = this.ctx!.createStereoPanner();
+    if (panValue !== undefined && typeof ctx.createStereoPanner === 'function') {
+      panner = ctx.createStereoPanner();
       panner.pan.value = Math.max(-1, Math.min(1, panValue));
-      src.connect(gain).connect(panner).connect((this.seGain ?? this.masterGain)!);
+      src.connect(gain).connect(panner).connect(dest);
     } else {
-      src.connect(gain).connect((this.seGain ?? this.masterGain)!);
+      src.connect(gain).connect(dest);
     }
     src.start();
     return { key, source: src, gain, panner };

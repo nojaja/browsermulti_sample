@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { TireCoatCode, VEHICLES, VehicleCategory } from '../game/constants';
+import { type TireCoatCode, VEHICLES, type VehicleCategory } from '../game/constants';
+
 export type { TireCoatCode };
+
+import type { VehicleEntity, IWorldState as WorldState } from '../game/WorldTypes';
 import { TileType } from '../map/MapData';
-import type { IWorldState as WorldState, VehicleEntity } from '../game/WorldTypes';
 import { RENDER_LAYERS } from './LightingShadowSystem';
 
 export type SurfaceType = 'ASPHALT' | 'GRASS_DIRT' | 'WATER_PUDDLE' | 'BLOOD_POOL' | 'OIL_SLICK';
@@ -164,7 +166,7 @@ export function computeWheelPositions(
   y: number,
   angle: number,
   lengthMeters: number,
-  widthMeters: number
+  widthMeters: number,
 ): [Vec2, Vec2, Vec2, Vec2] {
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
@@ -188,9 +190,9 @@ export function computeWheelPositions(
 
   return [
     toWorld(frontX, -halfTrack), // FL
-    toWorld(frontX, halfTrack),  // FR
-    toWorld(rearX, -halfTrack),  // RL
-    toWorld(rearX, halfTrack),   // RR
+    toWorld(frontX, halfTrack), // FR
+    toWorld(rearX, -halfTrack), // RL
+    toWorld(rearX, halfTrack), // RR
   ];
 }
 
@@ -209,7 +211,7 @@ export function computeSlipIntensity(
   latVel: number,
   isBrakeLock: boolean,
   isWheelSpin: boolean,
-  coatIntensity: number
+  coatIntensity: number,
 ): number {
   const vThresh = 2.2;
   const vMax = 12.0;
@@ -344,7 +346,7 @@ export class SkidMarkSystem {
     b: number,
     a: number,
     spawnTime: number,
-    lifetime: number
+    lifetime: number,
   ): void {
     const p3 = vIdx * 3;
     this.positions[p3 + 0] = pos.x;
@@ -401,7 +403,7 @@ export class SkidMarkSystem {
     alpha0: number,
     alpha1: number,
     nowSec: number,
-    lifetimeSec: number
+    lifetimeSec: number,
   ): void {
     const slot = this.writeIndex;
     const vBase = slot * 4;
@@ -460,13 +462,7 @@ export class SkidMarkSystem {
     }
 
     const spec = VEHICLES[v.category];
-    const wheelPositions = computeWheelPositions(
-      v.x,
-      v.y,
-      v.angle,
-      spec.lengthMeters,
-      spec.widthMeters
-    );
+    const wheelPositions = computeWheelPositions(v.x, v.y, v.angle, spec.lengthMeters, spec.widthMeters);
     const atlas = getTireWidthAndAtlas(v.category);
 
     const fwdX = Math.cos(v.angle);
@@ -567,7 +563,7 @@ export class SkidMarkSystem {
       slipEligible ? Math.max(Math.abs(ctx.latVel), 4.0) : 0,
       slipEligible && ctx.isBrakeLock,
       slipEligible && ctx.isWheelSpin,
-      coatIntensity
+      coatIntensity,
     );
 
     const wheelGroundZ = world.getGroundElevationAt(wp.x, wp.y);
@@ -638,7 +634,7 @@ export class SkidMarkSystem {
       }
     }
     if (w.coatType !== null && w.coatMaxDist > 0) {
-      return Math.pow(w.coatRemainingDist / w.coatMaxDist, 1.5);
+      return (w.coatRemainingDist / w.coatMaxDist) ** 1.5;
     }
     return 0;
   }
@@ -652,13 +648,7 @@ export class SkidMarkSystem {
    * @param halfWidth タイヤ半幅
    * @description 新しいタイヤ痕リボンの開始エッジと初期透明度を設定する。
    */
-  private beginWheelRibbon(
-    w: WheelTrailState,
-    currPos: Vec3,
-    rightX: number,
-    rightY: number,
-    halfWidth: number
-  ): void {
+  private beginWheelRibbon(w: WheelTrailState, currPos: Vec3, rightX: number, rightY: number, halfWidth: number): void {
     w.isEmitting = true;
     w.lastPos = currPos;
     w.lastRight = { x: rightX, y: rightY };
@@ -700,7 +690,7 @@ export class SkidMarkSystem {
     tile: TileType,
     slipIntensity: number,
     nowSec: number,
-    atlas: { halfWidth: number; uStart: number; uEnd: number }
+    atlas: { halfWidth: number; uStart: number; uEnd: number },
   ): void {
     const dirX = dx / dist;
     const dirY = dy / dist;
@@ -728,9 +718,7 @@ export class SkidMarkSystem {
     const colorSpec = COLOR_SPECS[colorType];
     const [r, g, b] = colorSpec.rgb;
     const alpha1 =
-      colorType === 'GREY'
-        ? Math.min(0.85, 0.25 + slipIntensity * 0.6)
-        : Math.min(0.72, slipIntensity * 0.72);
+      colorType === 'GREY' ? Math.min(0.85, 0.25 + slipIntensity * 0.6) : Math.min(0.72, slipIntensity * 0.72);
 
     const v0 = w.cumDist;
     const v1 = w.cumDist + dist;
@@ -750,7 +738,7 @@ export class SkidMarkSystem {
       w.lastAlpha,
       alpha1,
       nowSec,
-      colorSpec.lifetime
+      colorSpec.lifetime,
     );
 
     w.lastPos = currPos;

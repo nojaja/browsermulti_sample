@@ -1,19 +1,13 @@
-import {
-  PLAYER_VISIBILITY_RADIUS,
-  VehicleCategory,
-  WANTED_LEVELS,
-  WeaponId,
-} from '../constants';
-import {
-  ROAD_ARROW_DOWN,
-  ROAD_ARROW_LEFT,
-  ROAD_ARROW_RIGHT,
-  ROAD_ARROW_UP,
-  TileType,
-} from '../../map/MapData';
+import { ROAD_ARROW_DOWN, ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, ROAD_ARROW_UP, TileType } from '../../map/MapData';
 import { POLICE_DESPAWN_DISTANCE } from '../config/npcConfig';
+import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory, WANTED_LEVELS, type WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
-import type { INpcVehicleManager as NpcVehicleManager, IWorldState as WorldState, PlayerEntity, VehicleEntity } from '../WorldTypes';
+import type {
+  INpcVehicleManager as NpcVehicleManager,
+  PlayerEntity,
+  VehicleEntity,
+  IWorldState as WorldState,
+} from '../WorldTypes';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
 import { angleDiff, isDrivableRoadTile } from './RoadNavigation';
 
@@ -28,13 +22,7 @@ import { angleDiff, isDrivableRoadTile } from './RoadNavigation';
  * @param y2 - 終点Y座標
  * @returns 建物に遮蔽されず視線が通っていれば true
  */
-export function hasLineOfSightInMap(
-  map: WorldState['map'],
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number
-): boolean {
+export function hasLineOfSightInMap(map: WorldState['map'], x1: number, y1: number, x2: number, y2: number): boolean {
   const dist = Math.hypot(x2 - x1, y2 - y1);
   const steps = Math.max(1, Math.ceil(dist / (map.tileSize * 0.5)));
   for (let i = 1; i < steps; i++) {
@@ -82,7 +70,7 @@ export class PoliceDispatchSystem {
    */
   constructor(
     private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager
+    private readonly manager: NpcVehicleManager,
   ) {}
 
   /**
@@ -168,7 +156,7 @@ export class PoliceDispatchSystem {
    */
   private collectActivePoliceForPlayer(playerId: string): VehicleEntity[] {
     return Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === playerId
+      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === playerId,
     );
   }
 
@@ -183,7 +171,7 @@ export class PoliceDispatchSystem {
   private reassignPatrolPoliceToPlayer(
     p: PlayerEntity,
     wlSpec: (typeof WANTED_LEVELS)[number],
-    activeForPlayer: VehicleEntity[]
+    activeForPlayer: VehicleEntity[],
   ): void {
     for (const v of this.world.vehicles.values()) {
       if (activeForPlayer.length >= wlSpec.maxPoliceCars) break;
@@ -218,7 +206,7 @@ export class PoliceDispatchSystem {
   private trySpawnInterceptPoliceForPlayer(
     p: PlayerEntity,
     wlSpec: (typeof WANTED_LEVELS)[number],
-    activeForPlayer: VehicleEntity[]
+    activeForPlayer: VehicleEntity[],
   ): void {
     const nearbyPoliceCount = Array.from(this.world.vehicles.values()).filter(
       (v) =>
@@ -226,7 +214,7 @@ export class PoliceDispatchSystem {
         !v.isRoadblock &&
         !v.exploded &&
         (!v.policeTargetId || v.policeTargetId === p.id) &&
-        Math.hypot(v.x - p.x, v.y - p.y) < POLICE_DESPAWN_DISTANCE
+        Math.hypot(v.x - p.x, v.y - p.y) < POLICE_DESPAWN_DISTANCE,
     ).length;
 
     if (activeForPlayer.length >= wlSpec.maxPoliceCars || nearbyPoliceCount >= wlSpec.maxPoliceCars) {
@@ -234,7 +222,7 @@ export class PoliceDispatchSystem {
     }
 
     const nearStation = this.world.map.facilityZones.some(
-      (f) => f.kind === 'police_station' && Math.hypot(f.x - p.x, f.y - p.y) <= f.radius
+      (f) => f.kind === 'police_station' && Math.hypot(f.x - p.x, f.y - p.y) <= f.radius,
     );
     const spawnRadius = nearStation ? PLAYER_VISIBILITY_RADIUS + 2 : PLAYER_VISIBILITY_RADIUS + 6;
     const pSpd = Math.hypot(p.vx, p.vy);
@@ -245,8 +233,14 @@ export class PoliceDispatchSystem {
 
     for (let aStep = 0; aStep < 8; aStep++) {
       const angle = baseAngle + this.computeSearchAngleOffset(aStep);
-      const sx = Math.max(8, Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(angle) * spawnRadius));
-      const sy = Math.max(8, Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius));
+      const sx = Math.max(
+        8,
+        Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(angle) * spawnRadius),
+      );
+      const sy = Math.max(
+        8,
+        Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius),
+      );
       if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) continue;
 
       const copCat = this.selectPoliceVehicleCategory(wlSpec.deployVehicles, activeForPlayer);
@@ -255,8 +249,10 @@ export class PoliceDispatchSystem {
       copCar.isPoliceNpc = true;
       copCar.policeTargetId = p.id;
       copCar.sirenActive = copCat !== 'tank';
-      copCar.aiDriver!.targetEntityId = p.id;
-      copCar.aiDriver!.state = 'pursuing';
+      if (copCar.aiDriver) {
+        copCar.aiDriver.targetEntityId = p.id;
+        copCar.aiDriver.state = 'pursuing';
+      }
       break;
     }
   }
@@ -284,7 +280,7 @@ export class PoliceDispatchSystem {
    */
   private selectPoliceVehicleCategory(
     pool: readonly VehicleCategory[],
-    activeForPlayer: VehicleEntity[]
+    activeForPlayer: VehicleEntity[],
   ): VehicleCategory {
     if (pool.includes('police') && pool.includes('swat')) {
       const currentPolice = activeForPlayer.filter((v) => v.category === 'police').length;
@@ -331,9 +327,11 @@ export class PoliceDispatchSystem {
       rb.isPoliceNpc = true;
       rb.isRoadblock = true;
       rb.policeTargetId = p.id;
-      rb.aiDriver!.state = 'braking_stop';
-      rb.aiDriver!.useCarWeapon = rbCat === 'tank';
-      rb.aiDriver!.stayInCar = true;
+      if (rb.aiDriver) {
+        rb.aiDriver.state = 'braking_stop';
+        rb.aiDriver.useCarWeapon = rbCat === 'tank';
+        rb.aiDriver.stayInCar = true;
+      }
     }
 
     if (p.wantedLevel >= 3 && p.wantedLevel <= 5) {
@@ -365,7 +363,7 @@ export class PoliceDispatchSystem {
   private spawnRoadblockDefenders(
     p: PlayerEntity,
     vehiclePositions: Array<{ x: number; y: number }>,
-    dirAngle: number
+    dirAngle: number,
   ): void {
     const pedRole: NpcPedRole = p.wantedLevel === 5 ? 'agent' : 'cop';
     const fwdX = Math.cos(dirAngle);
@@ -407,18 +405,24 @@ export class PoliceDispatchSystem {
    */
   private trySpawnMilitarySoldiers(p: PlayerEntity): void {
     const nearbySoldiers = this.manager.pedestrians.filter(
-      (ped) => ped.alive && ped.role === 'soldier' && ped.targetId === p.id
+      (ped) => ped.alive && ped.role === 'soldier' && ped.targetId === p.id,
     );
     if (nearbySoldiers.length >= 6) return;
 
     const sAngle = (this.world.elapsedSec * 2 + nearbySoldiers.length * 1.1) % (Math.PI * 2);
     const sx = Math.max(
       8,
-      Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(sAngle) * (PLAYER_VISIBILITY_RADIUS + 2))
+      Math.min(
+        this.world.map.width * this.world.map.tileSize - 8,
+        p.x + Math.cos(sAngle) * (PLAYER_VISIBILITY_RADIUS + 2),
+      ),
     );
     const sy = Math.max(
       8,
-      Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(sAngle) * (PLAYER_VISIBILITY_RADIUS + 2))
+      Math.min(
+        this.world.map.height * this.world.map.tileSize - 8,
+        p.y + Math.sin(sAngle) * (PLAYER_VISIBILITY_RADIUS + 2),
+      ),
     );
     if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return;
 
@@ -455,7 +459,7 @@ export class PoliceDispatchSystem {
   private updatePoliceVehicles(
     dt: number,
     pursuersByTarget: Map<string, VehicleEntity[]>,
-    spottedSet: Set<string>
+    spottedSet: Set<string>,
   ): void {
     for (const v of this.world.vehicles.values()) {
       if (!v.isPoliceNpc || v.exploded || !v.policeTargetId) continue;
@@ -476,10 +480,10 @@ export class PoliceDispatchSystem {
     v: VehicleEntity,
     dt: number,
     pursuersByTarget: Map<string, VehicleEntity[]>,
-    spottedSet: Set<string>
+    spottedSet: Set<string>,
   ): void {
-    const target = this.world.players.get(v.policeTargetId!);
-    if (!target || !target.alive || target.wantedLevel <= 0) {
+    const target = v.policeTargetId ? this.world.players.get(v.policeTargetId) : undefined;
+    if (!target?.alive || target.wantedLevel <= 0) {
       this.releaseOrphanedPoliceVehicle(v);
       return;
     }
@@ -545,7 +549,7 @@ export class PoliceDispatchSystem {
     dx: number,
     dy: number,
     dist: number,
-    dt: number
+    dt: number,
   ): void {
     v.vx = 0;
     v.vy = 0;
@@ -689,13 +693,7 @@ export class PoliceDispatchSystem {
       const side = k === 0 ? 1 : -1;
       const sx = v.x + Math.cos(v.angle + (Math.PI / 2) * side) * 1.8;
       const sy = v.y + Math.sin(v.angle + (Math.PI / 2) * side) * 1.8;
-      const ped = this.manager.spawnPedestrian(
-        'agent',
-        sx,
-        sy,
-        undefined,
-        k === 0 ? 'shotgun' : 'silenced_smg'
-      );
+      const ped = this.manager.spawnPedestrian('agent', sx, sy, undefined, k === 0 ? 'shotgun' : 'silenced_smg');
       ped.sourceVehicleId = v.id;
       ped.state = 'combat';
       ped.targetId = target.id;
@@ -719,7 +717,7 @@ export class PoliceDispatchSystem {
     squad: VehicleEntity[],
     dist: number,
     targetSpeed: number,
-    dt: number
+    dt: number,
   ): void {
     if (v.aiDriver && v.aiDriver.state !== 'pursuing') {
       v.aiDriver.state = 'pursuing';
@@ -738,7 +736,7 @@ export class PoliceDispatchSystem {
       isInterceptor,
       squad.length >= 2,
       pDirX,
-      pDirY
+      pDirY,
     );
 
     const desiredAngle = Math.atan2(aimY - v.y, aimX - v.x);
@@ -781,7 +779,7 @@ export class PoliceDispatchSystem {
     targetSpeed: number,
     isInterceptor: boolean,
     pDirX: number,
-    pDirY: number
+    pDirY: number,
   ): boolean {
     if (!isInterceptor || targetSpeed <= 2.5) return false;
     const forwardProj = (v.x - target.x) * pDirX + (v.y - target.y) * pDirY;
@@ -809,7 +807,7 @@ export class PoliceDispatchSystem {
     dist: number,
     diff: number,
     policeMaxSpd: number,
-    dt: number
+    dt: number,
   ): boolean {
     if (shouldBoxInFront || dist <= 10) return false;
     const hasAvoidMode = (v.aiDriver?.avoidanceMode ?? 'none') !== 'none';
@@ -827,12 +825,7 @@ export class PoliceDispatchSystem {
    * @param pDirY - 進行方向単位ベクトルY
    * @returns 迎撃担当車両ID（該当なしなら null）
    */
-  private pickInterceptorId(
-    squad: VehicleEntity[],
-    target: PlayerEntity,
-    pDirX: number,
-    pDirY: number
-  ): string | null {
+  private pickInterceptorId(squad: VehicleEntity[], target: PlayerEntity, pDirX: number, pDirY: number): string | null {
     if (squad.length < 2) return null;
     let interceptorId: string | null = null;
     let bestProj = -Infinity;
@@ -867,7 +860,7 @@ export class PoliceDispatchSystem {
     isInterceptor: boolean,
     hasSquad: boolean,
     pDirX: number,
-    pDirY: number
+    pDirY: number,
   ): { aimX: number; aimY: number } {
     if (targetSpeed <= 2.5) {
       return { aimX: target.x, aimY: target.y };
@@ -903,7 +896,7 @@ export class PoliceDispatchSystem {
     shouldBoxInFront: boolean,
     pHeading: number,
     policeMaxSpd: number,
-    dt: number
+    dt: number,
   ): void {
     if (shouldBoxInFront) {
       const candA = pHeading + Math.PI / 2;
@@ -942,7 +935,7 @@ export class PoliceDispatchSystem {
     for (const ped of this.manager.pedestrians) {
       if (!ped.alive || !ped.targetId || !policeRoles.has(ped.role)) continue;
       const target = this.world.players.get(ped.targetId);
-      if (!target || !target.alive || target.wantedLevel <= 0) continue;
+      if (!target?.alive || target.wantedLevel <= 0) continue;
 
       const d = Math.hypot(target.x - ped.x, target.y - ped.y);
       if (d < 28 && (d < 12 || hasLineOfSightInMap(this.world.map, ped.x, ped.y, target.x, target.y))) {
@@ -992,7 +985,7 @@ export class PoliceDispatchSystem {
    */
   private resolveRoadblockPlacement(
     p: PlayerEntity,
-    dirAngle: number
+    dirAngle: number,
   ): { rbAngle: number; vehiclePositions: Array<{ x: number; y: number }> } | null {
     const { map } = this.world;
     const ts = map.tileSize;
@@ -1010,7 +1003,7 @@ export class PoliceDispatchSystem {
 
     const laneTiles = this.collectRoadblockLaneTiles(chosenTile, perpDx, perpDy, isEastWestRoad);
     const allLanesVisibleOut = laneTiles.every((t) =>
-      this.world.isOutsideAllPlayersVisibility((t.tx + 0.5) * ts, (t.ty + 0.5) * ts)
+      this.world.isOutsideAllPlayersVisibility((t.tx + 0.5) * ts, (t.ty + 0.5) * ts),
     );
     if (!allLanesVisibleOut) return null;
 
@@ -1032,7 +1025,7 @@ export class PoliceDispatchSystem {
     p: PlayerEntity,
     dirAngle: number,
     targetX: number,
-    targetY: number
+    targetY: number,
   ): { tx: number; ty: number } | null {
     const ts = this.world.map.tileSize;
     const targetTx = Math.floor(targetX / ts);
@@ -1065,13 +1058,20 @@ export class PoliceDispatchSystem {
     targetY: number,
     targetTx: number,
     targetTy: number,
-    r: number
+    r: number,
   ): { tx: number; ty: number; score: number } | null {
     let bestTile: { tx: number; ty: number; score: number } | null = null;
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-        const candidate = this.evaluateRoadblockTileCandidate(p, dirAngle, targetX, targetY, targetTx + dx, targetTy + dy);
+        const candidate = this.evaluateRoadblockTileCandidate(
+          p,
+          dirAngle,
+          targetX,
+          targetY,
+          targetTx + dx,
+          targetTy + dy,
+        );
         bestTile = this.pickBetterRoadblockCandidate(bestTile, candidate);
       }
     }
@@ -1088,7 +1088,7 @@ export class PoliceDispatchSystem {
    */
   private pickBetterRoadblockCandidate(
     current: { tx: number; ty: number; score: number } | null,
-    next: { tx: number; ty: number; score: number } | null
+    next: { tx: number; ty: number; score: number } | null,
   ): { tx: number; ty: number; score: number } | null {
     if (!next) return current;
     if (!current || next.score < current.score) return next;
@@ -1113,7 +1113,7 @@ export class PoliceDispatchSystem {
     targetX: number,
     targetY: number,
     tx: number,
-    ty: number
+    ty: number,
   ): { tx: number; ty: number; score: number } | null {
     if (!this.isDrivableRoadTile(tx, ty)) return null;
     const ts = this.world.map.tileSize;
@@ -1163,7 +1163,7 @@ export class PoliceDispatchSystem {
     chosenTile: { tx: number; ty: number },
     perpDx: number,
     perpDy: number,
-    isEastWestRoad: boolean
+    isEastWestRoad: boolean,
   ): Array<{ tx: number; ty: number }> {
     const laneTiles: Array<{ tx: number; ty: number }> = [{ tx: chosenTile.tx, ty: chosenTile.ty }];
     for (const sign of [-1, 1]) {
@@ -1188,7 +1188,7 @@ export class PoliceDispatchSystem {
    */
   private buildRoadblockVehiclePositions(
     laneTiles: Array<{ tx: number; ty: number }>,
-    ts: number
+    ts: number,
   ): Array<{ x: number; y: number }> {
     if (laneTiles.length <= 3) {
       return laneTiles.map((t) => ({

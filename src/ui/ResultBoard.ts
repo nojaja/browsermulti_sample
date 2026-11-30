@@ -1,4 +1,4 @@
-import { MatchRulesEngine } from '../game/rules/GameRules';
+import type { MatchRulesEngine } from '../game/rules/GameRules';
 
 export interface ResultFragRow {
   rank: number;
@@ -37,7 +37,7 @@ export interface ResultBoardData {
 export function buildResultBoardData(
   rules: MatchRulesEngine,
   localPlayerId: string,
-  colorMap: Record<string, string>
+  colorMap: Record<string, string>,
 ): ResultBoardData {
   const ranked = rules.getRankedCombatants();
   const winner = rules.getWinner();

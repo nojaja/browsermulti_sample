@@ -1,8 +1,9 @@
-import { MapId } from '../constants';
+import type { MapId } from '../constants';
 
 export type GameMode = 'frag' | 'points' | 'tag';
 
 import { formatKillMessage, KillCause } from './KillMessageFormatter';
+
 export { KillCause };
 
 export interface MatchConfig {
@@ -139,7 +140,7 @@ export class MatchRulesEngine {
     killerId: string | null,
     victim: CombatantState,
     cause: KillCause,
-    detail?: string
+    detail?: string,
   ): void {
     victim.kills -= 1;
     const combatantName = killerId ? (this.combatants.find((c) => c.id === killerId)?.name ?? null) : null;
@@ -153,7 +154,7 @@ export class MatchRulesEngine {
         victimName: victim.name,
         cause,
         detail,
-      })
+      }),
     );
 
     if (this.config.mode === 'tag' && victim.isTagTarget && this.combatants.length >= 2) {
@@ -172,12 +173,7 @@ export class MatchRulesEngine {
    * @param cause キル要因
    * @param detail キル詳細キー
    */
-  private handleCombatantKill(
-    killer: CombatantState,
-    victim: CombatantState,
-    cause: KillCause,
-    detail?: string
-  ): void {
+  private handleCombatantKill(killer: CombatantState, victim: CombatantState, cause: KillCause, detail?: string): void {
     killer.kills += 1;
     if (!this.killsMatrix[killer.id]) this.killsMatrix[killer.id] = {};
     this.killsMatrix[killer.id][victim.id] = (this.killsMatrix[killer.id][victim.id] ?? 0) + 1;
@@ -189,7 +185,7 @@ export class MatchRulesEngine {
         victimName: victim.name,
         cause,
         detail,
-      })
+      }),
     );
 
     if (this.config.mode === 'tag' && victim.isTagTarget) {

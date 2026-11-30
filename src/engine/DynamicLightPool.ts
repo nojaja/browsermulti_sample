@@ -1,4 +1,4 @@
-import { CityMapData } from '../map/MapData';
+import type { CityMapData } from '../map/MapData';
 import { isLightOccludedByBuilding } from './LightingShadowSystem';
 
 export type DynamicLightKind = 'explosion' | 'fire' | 'electro' | 'muzzle';
@@ -135,12 +135,7 @@ export class DynamicLightPool {
    * @param cameraY カメラ Y 座標
    * @returns ソート順序の比較値
    */
-  private compareLightPriority(
-    a: DynamicLightSlot,
-    b: DynamicLightSlot,
-    cameraX: number,
-    cameraY: number
-  ): number {
+  private compareLightPriority(a: DynamicLightSlot, b: DynamicLightSlot, cameraX: number, cameraY: number): number {
     if (b.priority !== a.priority) return b.priority - a.priority;
     const da = Math.hypot(a.x - cameraX, a.y - cameraY);
     const db = Math.hypot(b.x - cameraX, b.y - cameraY);
@@ -157,9 +152,7 @@ export class DynamicLightPool {
    * @returns ソート済みアクティブライト配列
    */
   getSortedActiveLights(cameraX: number, cameraY: number): DynamicLightSlot[] {
-    return [...this.slots]
-      .sort((a, b) => this.compareLightPriority(a, b, cameraX, cameraY))
-      .slice(0, this.maxLights);
+    return [...this.slots].sort((a, b) => this.compareLightPriority(a, b, cameraX, cameraY)).slice(0, this.maxLights);
   }
 
   /**
@@ -173,14 +166,9 @@ export class DynamicLightPool {
    * @param targetY 評価対象 Y 座標
    * @returns 遮蔽判定後のライト強度
    */
-  computeVisibleIntensityAt(
-    lightIndex: number,
-    map: CityMapData,
-    targetX: number,
-    targetY: number
-  ): number {
+  computeVisibleIntensityAt(lightIndex: number, map: CityMapData, targetX: number, targetY: number): number {
     const light = this.slots[lightIndex];
-    if (!light || !light.active) return 0;
+    if (!light?.active) return 0;
     if (isLightOccludedByBuilding(map, light.x, light.y, targetX, targetY)) {
       return 0;
     }

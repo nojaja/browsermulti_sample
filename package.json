@@ -14,6 +14,8 @@
     "test:ci": "vitest run --coverage",
     "type-check": "tsc --noEmit",
     "lint": "eslint .",
+    "lint:biome": "biome lint src",
+    "check:biome": "biome check src",
     "depcruise": "depcruise --config .dependency-cruiser.js src",
     "cpd": "jscpd src --min-lines 5 --min-tokens 50 --threshold 0",
     "docs": "typedoc --options typedoc.js"
@@ -26,6 +28,7 @@
     "trystero": "^0.27.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
     "@eslint/js": "^10.0.1",
     "@types/qrcode": "^1.5.5",
     "@types/three": "^0.170.0",

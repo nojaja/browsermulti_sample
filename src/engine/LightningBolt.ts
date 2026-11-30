@@ -23,7 +23,7 @@ export function buildLightningBolt(
   end: Vec3Like,
   segments = 8,
   jitterAmp = 0.28,
-  outPoints: Vec3Like[]
+  outPoints: Vec3Like[],
 ): void {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -61,7 +61,7 @@ export class LightningRenderer {
    */
   sync(
     arcs: Array<{ startX: number; startY: number; startZ: number; endX: number; endY: number; endZ: number }>,
-    dt: number
+    dt: number,
   ): void {
     this.refreshAccum += dt;
     if (arcs.length === 0) {
@@ -86,12 +86,10 @@ export class LightningRenderer {
         { x: arc.endX, y: arc.endY, z: arc.endZ },
         8,
         0.28,
-        this.pointsBuffer
+        this.pointsBuffer,
       );
 
-      const verts = this.pointsBuffer.map(
-        (p) => new THREE.Vector3(p.x, RENDER_LAYERS.VFX.yOffset + p.z, p.y)
-      );
+      const verts = this.pointsBuffer.map((p) => new THREE.Vector3(p.x, RENDER_LAYERS.VFX.yOffset + p.z, p.y));
       const geo = new THREE.BufferGeometry().setFromPoints(verts);
 
       // 太いシアン発光コア + 細い純白芯線
@@ -103,7 +101,7 @@ export class LightningRenderer {
           opacity: 0.85,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
-        })
+        }),
       );
       cyanLine.renderOrder = RENDER_LAYERS.VFX.renderOrder;
 
@@ -115,7 +113,7 @@ export class LightningRenderer {
           opacity: 0.95,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
-        })
+        }),
       );
       whiteLine.renderOrder = RENDER_LAYERS.VFX.renderOrder + 1;
 

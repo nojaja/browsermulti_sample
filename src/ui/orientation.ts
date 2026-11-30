@@ -30,11 +30,7 @@ export function detectTouchDevice(): boolean {
  * @param innerHeight ビューポート高さ
  * @returns 90度回転表示すべきなら true
  */
-export function shouldRotatePortraitViewport(
-  isTouchDevice: boolean,
-  innerWidth: number,
-  innerHeight: number
-): boolean {
+export function shouldRotatePortraitViewport(isTouchDevice: boolean, innerWidth: number, innerHeight: number): boolean {
   return isTouchDevice && innerHeight > innerWidth;
 }
 
@@ -50,7 +46,7 @@ export function shouldRotatePortraitViewport(
 export function computeLogicalViewportSize(
   innerWidth: number,
   innerHeight: number,
-  isRotated: boolean
+  isRotated: boolean,
 ): LogicalViewportSize {
   if (isRotated) {
     return { width: innerHeight, height: innerWidth };
@@ -67,11 +63,7 @@ export function computeLogicalViewportSize(
  * @param rotated90 90度回転表示中なら true
  * @returns ローカル座標系での変位ベクトル
  */
-export function mapPointerOffsetToStick(
-  dx: number,
-  dy: number,
-  rotated90: boolean
-): { x: number; y: number } {
+export function mapPointerOffsetToStick(dx: number, dy: number, rotated90: boolean): { x: number; y: number } {
   if (rotated90) {
     return { x: dy, y: -dx };
   }

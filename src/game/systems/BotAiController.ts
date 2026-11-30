@@ -1,7 +1,7 @@
+import { InputAction, type PlayerInputState } from '../../input/InputManager';
 import { WEAPONS } from '../constants';
-import { InputAction, PlayerInputState } from '../../input/InputManager';
-import type { IWorldState as WorldState, PickupEntity, PlayerEntity, VehicleEntity } from '../WorldTypes';
-import { BotPathfinder, PATHFIND_MAX_TARGET_DIST, PathPoint } from './BotPathfinder';
+import type { PickupEntity, PlayerEntity, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import { BotPathfinder, PATHFIND_MAX_TARGET_DIST, type PathPoint } from './BotPathfinder';
 
 interface BotPathState {
   targetId: string;
@@ -10,6 +10,7 @@ interface BotPathState {
   waypoints: PathPoint[];
   waypointIndex: number;
   repathTimer: number;
+  minCooldown: number;
   inVehicle: boolean;
 }
 
@@ -144,7 +145,7 @@ export class BotAiController {
     bot: PlayerEntity,
     others: Array<{ player: PlayerEntity; dist: number }>,
     hasWeapon: boolean,
-    dt: number
+    dt: number,
   ): PlayerInputState {
     if (others.length === 0) {
       return hasWeapon
@@ -195,7 +196,7 @@ export class BotAiController {
   private computeUnarmedBotInput(
     bot: PlayerEntity,
     others: Array<{ player: PlayerEntity; dist: number }>,
-    dt: number
+    dt: number,
   ): PlayerInputState {
     const nearestThreat = others[0];
     if (nearestThreat && nearestThreat.dist <= 12.0) {
@@ -244,7 +245,7 @@ export class BotAiController {
   private computeArmedBotInput(
     bot: PlayerEntity,
     others: Array<{ player: PlayerEntity; dist: number }>,
-    dt: number
+    dt: number,
   ): PlayerInputState {
     if (others.length === 0) {
       return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
@@ -291,7 +292,7 @@ export class BotAiController {
     moveDy: number,
     moveDist: number,
     targetAngle: number,
-    shouldFire: boolean
+    shouldFire: boolean,
   ): PlayerInputState {
     const canMove = dist > 4 && moveDist > 0.1;
     return {
@@ -346,17 +347,18 @@ export class BotAiController {
   private selectBotTarget(
     bot: PlayerEntity,
     others: Array<{ player: PlayerEntity; dist: number }>,
-    dt: number
+    dt: number,
   ): PlayerEntity {
     bot.botTargetTimer = Math.max(0, (bot.botTargetTimer ?? 0) - dt);
     const currentTarget = bot.botTargetId ? this.world.players.get(bot.botTargetId) : undefined;
-    if (!currentTarget || !currentTarget.alive || bot.botTargetTimer <= 0) {
-      const candidates = others.slice(0, Math.min(2, others.length));
-      const chosen = candidates[Math.floor(Math.random() * candidates.length)].player;
-      bot.botTargetId = chosen.id;
-      bot.botTargetTimer = 4.0;
+    if (currentTarget?.alive && bot.botTargetTimer > 0) {
+      return currentTarget;
     }
-    return this.world.players.get(bot.botTargetId!)!;
+    const candidates = others.slice(0, Math.min(2, others.length));
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)].player;
+    bot.botTargetId = chosen.id;
+    bot.botTargetTimer = 4.0;
+    return chosen;
   }
 
   /**
@@ -388,6 +390,7 @@ export class BotAiController {
    * @param goalId 目標エンティティID
    * @param goalX 目標X座標
    * @param goalY 目標Y座標
+   * @param dist 目標までの距離
    * @param inVehicle BOTが車両に乗車中か
    * @returns キャッシュが有効な場合は true
    */
@@ -396,12 +399,15 @@ export class BotAiController {
     goalId: string,
     goalX: number,
     goalY: number,
-    inVehicle: boolean
+    dist: number,
+    inVehicle: boolean,
   ): cache is BotPathState {
     if (!cache) return false;
     if (cache.targetId !== goalId || cache.inVehicle !== inVehicle) return false;
-    if (cache.repathTimer <= 0 || cache.waypointIndex >= cache.waypoints.length) return false;
-    return Math.hypot(goalX - cache.goalX, goalY - cache.goalY) < 2.5;
+    if (cache.repathTimer <= 0) return false;
+    if (cache.minCooldown > 0) return true;
+    const moveThreshold = Math.max(2.5, dist * 0.15);
+    return Math.hypot(goalX - cache.goalX, goalY - cache.goalY) < moveThreshold;
   }
 
   /**
@@ -413,13 +419,47 @@ export class BotAiController {
    * @param dt 経過時間（秒）
    * @returns 次に目指すべき移動先座標
    */
-  private resolveMoveTargetPoint(
-    bot: PlayerEntity,
-    target: PlayerEntity,
-    dist: number,
-    dt: number
-  ): PathPoint {
+  private resolveMoveTargetPoint(bot: PlayerEntity, target: PlayerEntity, dist: number, dt: number): PathPoint {
     return this.resolvePathWaypoint(bot, target.id, target.x, target.y, dist, dt, bot.vehicleId);
+  }
+
+  /**
+   * BOT用の A* 経路を再計算し、キャッシュへ保存する。
+   * @param bot 対象BOTプレイヤー
+   * @param goalId 目標識別子
+   * @param goalX 目標X座標
+   * @param goalY 目標Y座標
+   * @param inVehicle BOTが車両に乗車中か
+   * @param excludeVehicleId 経路探索時に除外する車両ID
+   * @returns 更新された経路キャッシュ状態
+   */
+  private recomputeBotPath(
+    bot: PlayerEntity,
+    goalId: string,
+    goalX: number,
+    goalY: number,
+    inVehicle: boolean,
+    excludeVehicleId?: string | null,
+  ): BotPathState {
+    const clearanceRadius = inVehicle ? 0.85 : 0.5;
+    const waypoints = this.pathfinder.findPath(bot.x, bot.y, goalX, goalY, {
+      clearanceRadius,
+      currentZ: bot.z,
+      excludeVehicleId,
+    });
+    const repathDelay = waypoints.length === 0 ? 0.55 + Math.random() * 0.25 : 0.35 + Math.random() * 0.15;
+    const cache: BotPathState = {
+      targetId: goalId,
+      goalX,
+      goalY,
+      waypoints,
+      waypointIndex: 0,
+      repathTimer: repathDelay,
+      minCooldown: 0.15,
+      inVehicle,
+    };
+    this.pathCache.set(bot.id, cache);
+    return cache;
   }
 
   /**
@@ -440,7 +480,7 @@ export class BotAiController {
     goalY: number,
     dist: number,
     dt: number,
-    excludeVehicleId?: string | null
+    excludeVehicleId?: string | null,
   ): PathPoint {
     if (dist > PATHFIND_MAX_TARGET_DIST) {
       this.pathCache.delete(bot.id);
@@ -451,25 +491,11 @@ export class BotAiController {
     let cache = this.pathCache.get(bot.id);
     if (cache) {
       cache.repathTimer -= dt;
+      cache.minCooldown = Math.max(0, cache.minCooldown - dt);
     }
 
-    if (!this.isPathCacheValid(cache, goalId, goalX, goalY, inVehicle)) {
-      const clearanceRadius = inVehicle ? 0.85 : 0.5;
-      const waypoints = this.pathfinder.findPath(bot.x, bot.y, goalX, goalY, {
-        clearanceRadius,
-        currentZ: bot.z,
-        excludeVehicleId,
-      });
-      cache = {
-        targetId: goalId,
-        goalX,
-        goalY,
-        waypoints,
-        waypointIndex: 0,
-        repathTimer: 0.35,
-        inVehicle,
-      };
-      this.pathCache.set(bot.id, cache);
+    if (!this.isPathCacheValid(cache, goalId, goalX, goalY, dist, inVehicle)) {
+      cache = this.recomputeBotPath(bot, goalId, goalX, goalY, inVehicle, excludeVehicleId);
     }
 
     const reachThreshold = inVehicle ? 2.6 : 1.2;

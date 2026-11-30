@@ -23,11 +23,7 @@ export interface LobbyChatMessage {
  * @returns エスケープ済みの安全なHTML文字列
  */
 function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /**
@@ -53,7 +49,7 @@ export class LobbyRoomPanel {
   mount(
     container: HTMLElement,
     onSendChat: (text: string) => void,
-    options?: { onKick?: (participantId: string) => void }
+    options?: { onKick?: (participantId: string) => void },
   ): void {
     this.onKick = options?.onKick ?? null;
     container.innerHTML = `
@@ -221,7 +217,7 @@ export class LobbyRoomPanel {
       .map((m) =>
         m.isSystem
           ? `<div class="lobby-chat-line lobby-chat-system">[${escapeHtml(m.senderName)}] ${escapeHtml(m.text)}</div>`
-          : `<div class="lobby-chat-line"><span style="color:${m.colorHex};font-weight:700">${escapeHtml(m.senderName)}:</span> ${escapeHtml(m.text)}</div>`
+          : `<div class="lobby-chat-line"><span style="color:${m.colorHex};font-weight:700">${escapeHtml(m.senderName)}:</span> ${escapeHtml(m.text)}</div>`,
       )
       .join('');
     this.logEl.scrollTop = this.logEl.scrollHeight;

@@ -16,10 +16,7 @@ export class MatchTimerHud {
    * @param milestonesSec 強制表示する残り時間の節目配列（秒）
    * @param displayDurationSec 1回の表示継続時間（秒）
    */
-  constructor(
-    milestonesSec: number[] = [600, 300, 120, 60, 30, 10],
-    displayDurationSec = 10
-  ) {
+  constructor(milestonesSec: number[] = [600, 300, 120, 60, 30, 10], displayDurationSec = 10) {
     this.milestonesSec = milestonesSec;
     this.displayDurationSec = displayDurationSec;
   }

@@ -1,4 +1,4 @@
-import { ScorePopupCategory } from '../game/WorldState';
+import type { ScorePopupCategory } from '../game/WorldState';
 
 export const FLOATING_SCORE_POOL_SIZE = 32;
 
@@ -115,14 +115,7 @@ export class FloatingScorePool {
    * @param category スコアポップアップのカテゴリ
    * @param duration 表示時間（秒）
    */
-  spawn(
-    x: number,
-    y: number,
-    z: number,
-    amount: number,
-    category: ScorePopupCategory,
-    duration = 0.95
-  ): void {
+  spawn(x: number, y: number, z: number, amount: number, category: ScorePopupCategory, duration = 0.95): void {
     let target = this.slots.find((s) => !s.active);
     if (!target) {
       // 上限超過時は最古スロット（seq 最小）を再利用

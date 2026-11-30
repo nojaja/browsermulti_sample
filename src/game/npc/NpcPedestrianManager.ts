@@ -1,5 +1,5 @@
-import { CRIME_SCORE_WEIGHTS, PLAYER_CONFIG, VEHICLES, WeaponId } from '../constants';
-import { MapZone, TileType } from '../../map/MapData';
+import { type MapZone, TileType } from '../../map/MapData';
+import { NpcPedestrianActor } from '../CharacterActor';
 import {
   PARAMEDIC_REVIVE_INTERVAL_SEC,
   PARAMEDIC_REVIVE_SUCCESS_RATE,
@@ -9,13 +9,19 @@ import {
   POLICE_DESPAWN_DISTANCE,
   POLICE_RETURN_VEHICLE_MAX_DIST,
 } from '../config/npcConfig';
+import { CRIME_SCORE_WEIGHTS, PLAYER_CONFIG, VEHICLES, type WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
-import { NpcPedestrianActor } from '../CharacterActor';
 import { computeVehicleObbContact, computeVehiclePedestrianImpactDamage } from '../systems/VehiclePhysicsSystem';
-import type { INpcVehicleManager as NpcVehicleManager, IWorldState as WorldState, NpcPedestrian, PlayerEntity, VehicleEntity } from '../WorldTypes';
+import type {
+  NpcPedestrian,
+  INpcVehicleManager as NpcVehicleManager,
+  PlayerEntity,
+  VehicleEntity,
+  IWorldState as WorldState,
+} from '../WorldTypes';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
-import { angleDiff, findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
 import { hasLineOfSightInMap } from './PoliceDispatchSystem';
+import { angleDiff, findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
 
 const DRIVER_TO_PED_ROLE: Partial<Record<NpcDriverRole, NpcPedRole>> = {
   gang: 'gang_member',
@@ -78,7 +84,7 @@ export class NpcPedestrianManager {
    */
   constructor(
     private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager
+    private readonly manager: NpcVehicleManager,
   ) {}
 
   /**
@@ -92,13 +98,7 @@ export class NpcPedestrianManager {
    * @param weaponId - 初期装備武器ID
    * @returns 生成された歩行者エンティティ
    */
-  spawnPedestrian(
-    role: NpcPedRole,
-    x: number,
-    y: number,
-    gangId?: string,
-    weaponId: WeaponId = 'fist'
-  ): NpcPedestrian {
+  spawnPedestrian(role: NpcPedRole, x: number, y: number, gangId?: string, weaponId: WeaponId = 'fist'): NpcPedestrian {
     const seqNum = this.manager.allocateSeq();
     const ped = new NpcPedestrianActor({
       id: `ped_${seqNum}`,
@@ -108,7 +108,7 @@ export class NpcPedestrianManager {
       x,
       y,
       z: this.world.getGroundElevationAt(x, y),
-      angle: ((seqNum * 0.7) % (Math.PI * 2)),
+      angle: (seqNum * 0.7) % (Math.PI * 2),
       weaponId,
       gangId,
     });
@@ -237,7 +237,7 @@ export class NpcPedestrianManager {
     if (open.length > 0) {
       return open[Math.abs(Math.floor(seed)) % open.length].angle;
     }
-    return ((seed * 0.7) % (Math.PI * 2));
+    return (seed * 0.7) % (Math.PI * 2);
   }
 
   /**
@@ -249,11 +249,7 @@ export class NpcPedestrianManager {
    * @param retaliateTargetId - 反撃・逃走の対象ID（任意）
    * @returns 生成された歩行者エンティティ（ドライバー不在時は null）
    */
-  ejectDriverForCarjack(
-    v: VehicleEntity,
-    _thiefId: string,
-    retaliateTargetId: string | null
-  ): NpcPedestrian | null {
+  ejectDriverForCarjack(v: VehicleEntity, _thiefId: string, retaliateTargetId: string | null): NpcPedestrian | null {
     const ped = this.ejectDriverAsPedestrian(v, 'knockdown', retaliateTargetId);
     if (ped) {
       ped.downed = true;
@@ -278,7 +274,7 @@ export class NpcPedestrianManager {
   ejectDriverAsPedestrian(
     v: VehicleEntity,
     state: NpcPedestrian['state'],
-    targetId: string | null
+    targetId: string | null,
   ): NpcPedestrian | null {
     if (!v.driverId) return null;
     const role = v.aiDriver?.role ?? 'civilian';
@@ -380,15 +376,12 @@ export class NpcPedestrianManager {
     ty: number,
     weaponId: WeaponId,
     damage: number,
-    rangeMeters: number
+    rangeMeters: number,
   ): void {
     const angle = Math.atan2(ty - ped.y, tx - ped.x);
     ped.angle = angle;
     const isLawEnforcement =
-      ped.role === 'cop' ||
-      ped.role === 'swat_trooper' ||
-      ped.role === 'agent' ||
-      ped.role === 'soldier';
+      ped.role === 'cop' || ped.role === 'swat_trooper' || ped.role === 'agent' || ped.role === 'soldier';
     const killCause = isLawEnforcement ? KillCause.SUICIDE_OR_COP : KillCause.WEAPON;
     const pellets = weaponId === 'shotgun' ? 3 : 1;
     const perPelletDamage = damage / pellets;
@@ -405,7 +398,7 @@ export class NpcPedestrianManager {
         Math.sin(a) * speed,
         rangeMeters / speed,
         perPelletDamage,
-        killCause
+        killCause,
       );
     }
     this.world.recentShots.push({
@@ -437,7 +430,7 @@ export class NpcPedestrianManager {
     dist: number,
     targetPlayer: PlayerEntity | undefined,
     targetPed: NpcPedestrian | null | undefined,
-    targetCar: VehicleEntity | null | undefined
+    targetCar: VehicleEntity | null | undefined,
   ): void {
     const invD = dist > 1e-4 ? 1 / dist : 1;
     const dirX = dist > 1e-4 ? dx * invD : Math.cos(ped.angle);
@@ -464,7 +457,7 @@ export class NpcPedestrianManager {
         dirY,
         true,
         !targetPlayer.alive,
-        Boolean(targetPlayer.isCharred)
+        Boolean(targetPlayer.isCharred),
       );
     } else if (targetPed) {
       this.damagePedestrian(targetPed, 15, ped.id);
@@ -476,7 +469,7 @@ export class NpcPedestrianManager {
         dirY,
         true,
         !targetPed.alive,
-        Boolean(targetPed.isCharred)
+        Boolean(targetPed.isCharred),
       );
     } else if (targetCar) {
       targetCar.hp = Math.max(0, targetCar.hp - 12);
@@ -500,7 +493,7 @@ export class NpcPedestrianManager {
     goalX: number,
     goalY: number,
     excludeVehicleId?: string | null,
-    excludeActorId?: string | null
+    excludeActorId?: string | null,
   ): number {
     const baseAngle = Math.atan2(goalY - ped.y, goalX - ped.x);
     const goalDist = Math.hypot(goalX - ped.x, goalY - ped.y);
@@ -531,7 +524,7 @@ export class NpcPedestrianManager {
     ped: NpcPedestrian,
     baseAngle: number,
     goalDist: number,
-    excludeVehicleId?: string | null
+    excludeVehicleId?: string | null,
   ): VehicleEntity | null {
     let closestVeh: VehicleEntity | null = null;
     let closestDist = Math.min(goalDist, 3.2);
@@ -586,7 +579,7 @@ export class NpcPedestrianManager {
     ped: NpcPedestrian,
     baseAngle: number,
     goalDist: number,
-    excludeActorId?: string | null
+    excludeActorId?: string | null,
   ): { dist: number; relAngle: number } | null {
     const candidates = this.collectBlockingActorCandidates();
     let closestActorDist = Math.min(goalDist + 0.6, 2.8);
@@ -646,7 +639,7 @@ export class NpcPedestrianManager {
     ped: NpcPedestrian,
     baseAngle: number,
     closestActorDist: number,
-    closestRelAngle: number
+    closestRelAngle: number,
   ): number {
     let preferredSide: -1 | 1;
     if ((ped.avoidTimer ?? 0) > 0 && ped.avoidSide) {
@@ -665,13 +658,13 @@ export class NpcPedestrianManager {
       ped.x + Math.cos(candPrimary) * 0.9,
       ped.y + Math.sin(candPrimary) * 0.9,
       ped.radius,
-      ped.z
+      ped.z,
     );
     const altBlocked = this.world.isPointBlocked(
       ped.x + Math.cos(candAlt) * 0.9,
       ped.y + Math.sin(candAlt) * 0.9,
       ped.radius,
-      ped.z
+      ped.z,
     );
 
     const chosenSide: -1 | 1 = primaryBlocked && !altBlocked ? (-preferredSide as -1 | 1) : preferredSide;
@@ -727,12 +720,7 @@ export class NpcPedestrianManager {
    * @param dt - 経過時間（秒）
    * @param alivePlayers - 生存プレイヤー一覧
    */
-  private updateSinglePedestrian(
-    ped: NpcPedestrian,
-    index: number,
-    dt: number,
-    alivePlayers: PlayerEntity[]
-  ): void {
+  private updateSinglePedestrian(ped: NpcPedestrian, index: number, dt: number, alivePlayers: PlayerEntity[]): void {
     if (this.shouldDespawnPedestrian(ped, alivePlayers)) {
       this.pedestrians.splice(index, 1);
       return;
@@ -750,7 +738,7 @@ export class NpcPedestrianManager {
     const pedGroundZ = ped.updateZPhysics(
       dt,
       (x, y) => this.world.getGroundElevationAt(x, y),
-      (x, y, r) => this.world.getVehicleTopAtPoint(x, y, r)
+      (x, y, r) => this.world.getVehicleTopAtPoint(x, y, r),
     );
     if (ped.isWaterSubmerged(pedGroundZ, this.world.getTileAtWorld(ped.x, ped.y) === TileType.WATER)) {
       this.killPedestrian(ped);
@@ -784,9 +772,7 @@ export class NpcPedestrianManager {
       return minDist >= POLICE_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y);
     }
     return (
-      !isBusyEmergency &&
-      minDist >= PED_DESPAWN_DISTANCE &&
-      this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
+      !isBusyEmergency && minDist >= PED_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
     );
   }
 
@@ -821,7 +807,7 @@ export class NpcPedestrianManager {
     index: number,
     prevTimer: number,
     dt: number,
-    alivePlayers: PlayerEntity[]
+    alivePlayers: PlayerEntity[],
   ): void {
     if (ped.role === 'gang_member' && ped.gangId && ped.state === 'walk') {
       this.checkGangHostilityEncounter(ped);
@@ -984,7 +970,7 @@ export class NpcPedestrianManager {
         other.role === 'gang_member' &&
         other.gangId &&
         gz.hostileGangIds.includes(other.gangId) &&
-        Math.hypot(other.x - ped.x, other.y - ped.y) < 20
+        Math.hypot(other.x - ped.x, other.y - ped.y) < 20,
     );
     if (enemy) {
       ped.state = 'combat';
@@ -1114,7 +1100,7 @@ export class NpcPedestrianManager {
       const fleeAngle = this.steerPedAroundObstacles(
         ped,
         ped.x + Math.cos(ped.angle) * 3.0,
-        ped.y + Math.sin(ped.angle) * 3.0
+        ped.y + Math.sin(ped.angle) * 3.0,
       );
       ped.vx = Math.cos(fleeAngle) * spd;
       ped.vy = Math.sin(fleeAngle) * spd;
@@ -1234,7 +1220,19 @@ export class NpcPedestrianManager {
       return;
     }
 
-    this.executeGenericCombatAction(ped, tx, ty, dx, dy, dist, moveSpeed, dt, resolved.targetPlayer, resolved.targetPed, resolved.targetCar);
+    this.executeGenericCombatAction(
+      ped,
+      tx,
+      ty,
+      dx,
+      dy,
+      dist,
+      moveSpeed,
+      dt,
+      resolved.targetPlayer,
+      resolved.targetPed,
+      resolved.targetCar,
+    );
   }
 
   /**
@@ -1311,7 +1309,7 @@ export class NpcPedestrianManager {
     dy: number,
     dist: number,
     moveSpeed: number,
-    dt: number
+    dt: number,
   ): void {
     const playerVeh = targetPlayer.vehicleId ? (this.world.vehicles.get(targetPlayer.vehicleId) ?? null) : null;
     const vehSpeed = playerVeh ? Math.hypot(playerVeh.vx, playerVeh.vy) : 0;
@@ -1345,8 +1343,7 @@ export class NpcPedestrianManager {
     }
 
     const footArrestDist = 0.95;
-    const isGroundedTarget =
-      targetPlayer.z - this.world.getGroundElevationAt(targetPlayer.x, targetPlayer.y) < 1.0;
+    const isGroundedTarget = targetPlayer.z - this.world.getGroundElevationAt(targetPlayer.x, targetPlayer.y) < 1.0;
     if (!playerVeh && canArrest && isGroundedTarget && dist <= footArrestDist) {
       this.world.bustPlayer(targetPlayer.id);
       this.tryReturnPoliceToVehicle(ped);
@@ -1377,7 +1374,7 @@ export class NpcPedestrianManager {
     canArrest: boolean,
     carSurfaceDist: number,
     moveSpeed: number,
-    dt: number
+    dt: number,
   ): void {
     if (canArrest && carSurfaceDist <= 0.48) {
       playerVeh.doorTimer = Math.max(playerVeh.doorTimer, 0.6);
@@ -1416,7 +1413,7 @@ export class NpcPedestrianManager {
     ty: number,
     dx: number,
     dy: number,
-    dist: number
+    dist: number,
   ): void {
     if (ped.fireCooldown > 0 || !hasLos) return;
     if (dist >= 35.0) {
@@ -1475,7 +1472,7 @@ export class NpcPedestrianManager {
     dy: number,
     dist: number,
     moveSpeed: number,
-    dt: number
+    dt: number,
   ): void {
     const squad = ped.sourceVehicleId
       ? this.pedestrians.filter(
@@ -1484,7 +1481,7 @@ export class NpcPedestrianManager {
             other.role === 'swat_trooper' &&
             other.sourceVehicleId === ped.sourceVehicleId &&
             other.state === 'combat' &&
-            other.targetId === ped.targetId
+            other.targetId === ped.targetId,
         )
       : [ped];
     const squadIdx = squad.indexOf(ped);
@@ -1531,7 +1528,7 @@ export class NpcPedestrianManager {
     ty: number,
     dist: number,
     moveSpeed: number,
-    dt: number
+    dt: number,
   ): void {
     if (playerVeh && vehSpeed < 2.5) {
       this.tryApproachCarDoorAndEject(ped, playerVeh, targetPlayer.id, dist, carSurfaceDist, moveSpeed, dt);
@@ -1574,7 +1571,7 @@ export class NpcPedestrianManager {
     dt: number,
     targetPlayer: PlayerEntity | undefined,
     targetPed: NpcPedestrian | null,
-    targetCar: VehicleEntity | null
+    targetCar: VehicleEntity | null,
   ): void {
     const isMelee = ped.weaponId === 'fist' || (ped.role === 'cop' && dist < 35.0);
     let range = 14.0;
@@ -1587,7 +1584,12 @@ export class NpcPedestrianManager {
     if (dist > range) {
       const moveAngle = this.steerPedAroundObstacles(ped, tx, ty, null, ped.targetId);
       ped.angle = moveAngle;
-      this.world.moveActorOnFoot(ped, Math.cos(moveAngle) * moveSpeed * dt, Math.sin(moveAngle) * moveSpeed * dt, false);
+      this.world.moveActorOnFoot(
+        ped,
+        Math.cos(moveAngle) * moveSpeed * dt,
+        Math.sin(moveAngle) * moveSpeed * dt,
+        false,
+      );
     } else if (ped.fireCooldown <= 0 && hasLineOfSightInMap(this.world.map, ped.x, ped.y, tx, ty)) {
       if (isMelee) {
         this.performNpcMeleeHit(ped, dx, dy, dist, targetPlayer, targetPed, targetCar);
@@ -1609,7 +1611,14 @@ export class NpcPedestrianManager {
   private updateWalkingPedestrian(
     ped: NpcPedestrian,
     dt: number,
-    alivePlayers: Array<{ id: string; x: number; y: number; wantedLevel: number; invisTimer: number; vehicleId: string | null }>
+    alivePlayers: Array<{
+      id: string;
+      x: number;
+      y: number;
+      wantedLevel: number;
+      invisTimer: number;
+      vehicleId: string | null;
+    }>,
   ): void {
     if (this.tryTransitionWalkingRole(ped, dt, alivePlayers)) {
       return;
@@ -1649,7 +1658,14 @@ export class NpcPedestrianManager {
   private tryTransitionWalkingRole(
     ped: NpcPedestrian,
     dt: number,
-    alivePlayers: Array<{ id: string; x: number; y: number; wantedLevel: number; invisTimer: number; vehicleId: string | null }>
+    alivePlayers: Array<{
+      id: string;
+      x: number;
+      y: number;
+      wantedLevel: number;
+      invisTimer: number;
+      vehicleId: string | null;
+    }>,
   ): boolean {
     if (ped.role === 'car_thief') return this.tryFindCarToSteal(ped);
     if (ped.role === 'cop') return this.tryAlertWalkingCop(ped, alivePlayers);
@@ -1694,14 +1710,14 @@ export class NpcPedestrianManager {
    */
   private tryAlertWalkingCop(
     ped: NpcPedestrian,
-    alivePlayers: Array<{ id: string; x: number; y: number; wantedLevel: number; invisTimer: number }>
+    alivePlayers: Array<{ id: string; x: number; y: number; wantedLevel: number; invisTimer: number }>,
   ): boolean {
     const target = alivePlayers.find(
       (p) =>
         p.wantedLevel > 0 &&
         p.invisTimer <= 0 &&
         Math.hypot(p.x - ped.x, p.y - ped.y) < 20 &&
-        hasLineOfSightInMap(this.world.map, ped.x, ped.y, p.x, p.y)
+        hasLineOfSightInMap(this.world.map, ped.x, ped.y, p.x, p.y),
     );
     if (!target) return false;
     ped.state = 'arrest';
@@ -1719,14 +1735,16 @@ export class NpcPedestrianManager {
    */
   private tryAlertWalkingGang(
     ped: NpcPedestrian,
-    alivePlayers: Array<{ id: string; x: number; y: number; invisTimer: number }>
+    alivePlayers: Array<{ id: string; x: number; y: number; invisTimer: number }>,
   ): boolean {
+    const gangId = ped.gangId;
+    if (!gangId) return false;
     const hostilePlayer = alivePlayers.find(
       (p) =>
         p.invisTimer <= 0 &&
-        this.manager.getRespect(p.id, ped.gangId!) < 0 &&
+        this.manager.getRespect(p.id, gangId) < 0 &&
         Math.hypot(p.x - ped.x, p.y - ped.y) < 18 &&
-        hasLineOfSightInMap(this.world.map, ped.x, ped.y, p.x, p.y)
+        hasLineOfSightInMap(this.world.map, ped.x, ped.y, p.x, p.y),
     );
     if (!hostilePlayer) return false;
     ped.state = 'combat';
@@ -1744,14 +1762,14 @@ export class NpcPedestrianManager {
    */
   private tryAlertWalkingMugger(
     ped: NpcPedestrian,
-    alivePlayers: Array<{ id: string; x: number; y: number; invisTimer: number; vehicleId: string | null }>
+    alivePlayers: Array<{ id: string; x: number; y: number; invisTimer: number; vehicleId: string | null }>,
   ): boolean {
     const victim = alivePlayers.find(
       (p) =>
         !p.vehicleId &&
         p.invisTimer <= 0 &&
         Math.hypot(p.x - ped.x, p.y - ped.y) < 9 &&
-        hasLineOfSightInMap(this.world.map, ped.x, ped.y, p.x, p.y)
+        hasLineOfSightInMap(this.world.map, ped.x, ped.y, p.x, p.y),
     );
     if (!victim) return false;
     ped.state = 'retaliate';
@@ -1773,7 +1791,7 @@ export class NpcPedestrianManager {
         other.alive &&
         other.role === 'elvis' &&
         other.state === 'walk' &&
-        Math.hypot(other.x - ped.x, other.y - ped.y) < 8
+        Math.hypot(other.x - ped.x, other.y - ped.y) < 8,
     );
     if (leader && leader.id < ped.id) {
       const diff = angleDiff(leader.angle, ped.angle);
@@ -1877,7 +1895,8 @@ export class NpcPedestrianManager {
    */
   private tryTurnAlongSidewalk(ped: NpcPedestrian): void {
     const tileSize = this.world.map.tileSize;
-    const sideTurn = ((this.manager.peekSeq() + Math.floor(this.world.elapsedSec * 10)) % 2 === 0 ? 1 : -1) * (Math.PI / 2);
+    const sideTurn =
+      ((this.manager.peekSeq() + Math.floor(this.world.elapsedSec * 10)) % 2 === 0 ? 1 : -1) * (Math.PI / 2);
     for (const offset of [sideTurn, -sideTurn]) {
       const candAngle = ped.angle + offset;
       const cx = ped.x + Math.cos(candAngle) * tileSize * 0.55;
@@ -1934,7 +1953,7 @@ export class NpcPedestrianManager {
     moveSpeed: number,
     dt: number,
     ignoreVehicleId: string | null = null,
-    ignorePlayerId: string | null = null
+    ignorePlayerId: string | null = null,
   ): void {
     ped.angle = this.steerPedAroundObstacles(ped, tx, ty, ignoreVehicleId, ignorePlayerId);
     this.world.moveActorOnFoot(ped, Math.cos(ped.angle) * moveSpeed * dt, Math.sin(ped.angle) * moveSpeed * dt, false);
@@ -1960,7 +1979,7 @@ export class NpcPedestrianManager {
     dist: number,
     carSurfaceDist: number,
     moveSpeed: number,
-    dt: number
+    dt: number,
   ): boolean {
     if (dist <= 2.4 || carSurfaceDist <= 1.1) {
       playerVeh.doorTimer = Math.max(playerVeh.doorTimer, 0.6);

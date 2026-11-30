@@ -1,5 +1,5 @@
-import { InputAction, InputManager } from './InputManager';
 import { mapPointerOffsetToStick } from '../ui/orientation';
+import { InputAction, type InputManager } from './InputManager';
 
 const LARGE_BTN_CLASS = 'touch-btn touch-btn-large';
 
@@ -50,12 +50,7 @@ export class TouchOverlay {
 
     this.fireBtn = this.makeHoldBtn('🔫 攻撃', `${LARGE_BTN_CLASS} touch-btn-fire`, InputAction.FIRE, 'fire');
     this.enterBtn = this.makeTapBtn('🚗 乗車', 'touch-btn touch-btn-enter', InputAction.ENTER_EXIT, 'enter');
-    this.jumpBtn = this.makeHoldBtn(
-      '🦘 跳躍',
-      `${LARGE_BTN_CLASS} touch-btn-jump`,
-      InputAction.JUMP_HANDBRAKE,
-      'jump'
-    );
+    this.jumpBtn = this.makeHoldBtn('🦘 跳躍', `${LARGE_BTN_CLASS} touch-btn-jump`, InputAction.JUMP_HANDBRAKE, 'jump');
     this.reverseBtn = this.createBaseButton('↩️ 後進', `${LARGE_BTN_CLASS} touch-btn-reverse`, () => {
       this.reverseActive = !this.reverseActive;
       this.input.setTouchReverse(this.reverseActive);
@@ -92,11 +87,7 @@ export class TouchOverlay {
    * @param onPointerDown pointerdown時に実行するコールバック
    * @returns 生成されたボタン要素
    */
-  private createBaseButton(
-    label: string,
-    cls: string,
-    onPointerDown: () => void
-  ): HTMLButtonElement {
+  private createBaseButton(label: string, cls: string, onPointerDown: () => void): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = cls;

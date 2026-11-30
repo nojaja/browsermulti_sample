@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { TileType } from '../src/map/MapData';
 import { WorldState } from '../src/game/WorldState';
 
@@ -489,5 +489,48 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
     expect(finalDist).toBeLessThan(6.0);
     expect(bot.z).toBeGreaterThanOrEqual(1.4);
+  });
+
+  it('到達不能なターゲットに対してもキャッシュのクールダウンにより毎フレームA*を再実行しない', () => {
+    const world = makeWorld();
+    const map = world.map;
+    const baseTx = 20;
+    const baseTy = 20;
+    prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.SIDEWALK);
+
+    // ターゲットの周囲を完全に建物で囲い到達不能にする
+    const targetTx = baseTx + 3;
+    const targetTy = baseTy;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        map.tiles[(targetTy + dy) * map.width + (targetTx + dx)] = TileType.BUILDING;
+      }
+    }
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = (baseTx - 2 + 0.5) * map.tileSize;
+    bot.y = (baseTy + 0.5) * map.tileSize;
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = (targetTx + 0.5) * map.tileSize;
+    target.y = (targetTy + 0.5) * map.tileSize;
+
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 30.0;
+
+    const pathfinder = (world.botAi as unknown as { pathfinder: { findPath: (...args: unknown[]) => unknown[] } }).pathfinder;
+    const spy = vi.spyOn(pathfinder, 'findPath');
+
+    for (let i = 0; i < 60; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    // 1秒間 (60フレーム) でクールダウンが効き、再探索は3回以下に抑えられること
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(3);
   });
 });

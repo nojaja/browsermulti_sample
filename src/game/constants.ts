@@ -1,23 +1,22 @@
+export {
+  CRIME_SCORE_WEIGHTS,
+  EXPLOSION_SPECS,
+  MAX_PARKED_CARS,
+  PLAYER_COLORS,
+  PLAYER_CONFIG,
+  PLAYER_VISIBILITY_RADIUS,
+  VEHICLES,
+  WANTED_LEVELS,
+  WEAPONS,
+} from './config/gameConfig';
 export type {
-  MapId,
-  WeaponId,
-  TireCoatCode,
   ExplosionClass,
   ExplosionClassSpec,
-  WeaponSpec,
+  MapId,
+  TireCoatCode,
   VehicleCategory,
   VehicleSpec,
   WantedLevelSpec,
+  WeaponId,
+  WeaponSpec,
 } from './GameTypes';
-
-export {
-  EXPLOSION_SPECS,
-  MAX_PARKED_CARS,
-  PLAYER_VISIBILITY_RADIUS,
-  PLAYER_CONFIG,
-  WEAPONS,
-  VEHICLES,
-  CRIME_SCORE_WEIGHTS,
-  WANTED_LEVELS,
-  PLAYER_COLORS,
-} from './config/gameConfig';

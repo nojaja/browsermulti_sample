@@ -1,14 +1,9 @@
-import {
-  CRIME_SCORE_WEIGHTS,
-  ExplosionClass,
-  VEHICLES,
-  WANTED_LEVELS,
-} from '../constants';
+import { InputAction, type PlayerInputState } from '../../input/InputManager';
 import { TileType } from '../../map/MapData';
-import { InputAction, PlayerInputState } from '../../input/InputManager';
-import { KillCause } from '../rules/GameRules';
 import { ACTOR_COLLISION_RADIUS } from '../config/actorConfig';
-import type { IWorldState as WorldState, PlayerEntity, VehicleEntity } from '../WorldTypes';
+import { CRIME_SCORE_WEIGHTS, type ExplosionClass, VEHICLES, WANTED_LEVELS } from '../constants';
+import { KillCause } from '../rules/GameRules';
+import type { PlayerEntity, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
 
 export const VEHICLE_WRECK_DURATION_SEC = 20.0;
 
@@ -51,7 +46,7 @@ function computeInteriorObbContact(
   localY: number,
   halfL: number,
   halfW: number,
-  radius: number
+  radius: number,
 ): { lnx: number; lny: number; dmgLnx: number; dmgLny: number; penetration: number } {
   const penX = halfL - Math.abs(localX);
   const penY = halfW - Math.abs(localY);
@@ -84,12 +79,7 @@ function computeInteriorObbContact(
  * @param v 判定対象の車両OBB情報
  * @returns 接触判定結果（法線・貫通量・表面距離）
  */
-export function computeVehicleObbContact(
-  x: number,
-  y: number,
-  radius: number,
-  v: VehicleObbTarget
-): VehicleObbContact {
+export function computeVehicleObbContact(x: number, y: number, radius: number, v: VehicleObbTarget): VehicleObbContact {
   const spec = VEHICLES[v.category];
   const halfL = spec.lengthMeters * 0.5;
   const halfW = spec.widthMeters * 0.5;
@@ -168,7 +158,7 @@ interface ObbSatAxes {
 function computeSingleSatAxisOverlap(
   ux: number,
   uy: number,
-  g: ObbSatAxes
+  g: ObbSatAxes,
 ): { overlap: number; nx: number; ny: number } | null {
   const rA = Math.abs(ux * g.a0x + uy * g.a0y) * g.halfLA + Math.abs(ux * g.a1x + uy * g.a1y) * g.halfWA;
   const rB = Math.abs(ux * g.b0x + uy * g.b0y) * g.halfLB + Math.abs(ux * g.b1x + uy * g.b1y) * g.halfWB;
@@ -193,7 +183,7 @@ function evaluateObbSatAxes(
   axes: Array<[number, number]>,
   g: ObbSatAxes,
   relVx: number,
-  relVy: number
+  relVy: number,
 ): { minOverlap: number; bestNx: number; bestNy: number } | null {
   let minOverlap = Infinity;
   let bestNx = 1;
@@ -240,7 +230,7 @@ export function computeVehicleObbObbCollision(
   a: VehicleObbTarget,
   b: VehicleObbTarget,
   relVx = 0,
-  relVy = 0
+  relVy = 0,
 ): VehicleObbObbCollision {
   const specA = VEHICLES[a.category];
   const specB = VEHICLES[b.category];
@@ -276,7 +266,7 @@ export function computeVehicleObbObbCollision(
     axes,
     { dx, dy, a0x, a0y, a1x, a1y, b0x, b0y, b1x, b1y, halfLA, halfWA, halfLB, halfWB },
     relVx,
-    relVy
+    relVy,
   );
   if (!sat) {
     return { hit: false, nx: 0, ny: 0, penetration: 0, contactX: 0, contactY: 0 };
@@ -317,7 +307,7 @@ export function computeVehiclePedestrianImpactDamage(
   v: Pick<VehicleEntity, 'vx' | 'vy' | 'category'>,
   nx: number,
   ny: number,
-  isDownedOrStunned: boolean
+  isDownedOrStunned: boolean,
 ): number {
   const speed = Math.hypot(v.vx, v.vy);
   if (speed <= 0.001) return 0;
@@ -397,7 +387,12 @@ export class VehiclePhysicsSystem {
    * @param actorZ アクター高さ
    * @param v 対象車両
    */
-  private pushActorOutOfVehicle(actor: { x: number; y: number }, radius: number, actorZ: number, v: VehicleEntity): void {
+  private pushActorOutOfVehicle(
+    actor: { x: number; y: number },
+    radius: number,
+    actorZ: number,
+    v: VehicleEntity,
+  ): void {
     if (v.category === 'train') return;
     const carTopZ = v.z + VEHICLES[v.category].heightMeters;
     if (actorZ >= carTopZ - 0.1) return;
@@ -554,7 +549,9 @@ export class VehiclePhysicsSystem {
     p.y = best.y;
 
     const committedPoliceTheft =
-      best.category === 'police' && p.wantedLevel < 1 && (wasCopOccupied || this.hasNearbyPoliceWitness(p.x, p.y, best.id));
+      best.category === 'police' &&
+      p.wantedLevel < 1 &&
+      (wasCopOccupied || this.hasNearbyPoliceWitness(p.x, p.y, best.id));
     if (committedPoliceTheft) {
       this.world.addCrimeScore(p.id, WANTED_LEVELS[0].crimeScoreThreshold);
     }
@@ -631,7 +628,7 @@ export class VehiclePhysicsSystem {
    */
   forceExitVehicle(playerId: string, stunSec = 0): boolean {
     const p = this.world.players.get(playerId);
-    if (!p || !p.alive || !p.vehicleId) return false;
+    if (!p?.alive || !p.vehicleId) return false;
     this.exitVehicle(p);
     if (stunSec > 0) {
       p.stunTimer = Math.max(p.stunTimer, stunSec);
@@ -647,10 +644,7 @@ export class VehiclePhysicsSystem {
    * @param maxSpeedBase 車両定義の基本最高速度
    * @returns 最大速度上限とギア加速倍率
    */
-  private resolveVehicleGearAndMaxSpeed(
-    v: VehicleEntity,
-    maxSpeedBase: number
-  ): { maxSpd: number; gearMult: number } {
+  private resolveVehicleGearAndMaxSpeed(v: VehicleEntity, maxSpeedBase: number): { maxSpd: number; gearMult: number } {
     const stage = getVehicleDamageStage(v);
     let speedMult = 1.0;
     if (stage >= 3) speedMult = 0.78;
@@ -699,7 +693,7 @@ export class VehiclePhysicsSystem {
     handbrake: boolean,
     fwdX: number,
     fwdY: number,
-    dt: number
+    dt: number,
   ): void {
     const spec = VEHICLES[v.category];
     if (handbrake) {
@@ -710,9 +704,7 @@ export class VehiclePhysicsSystem {
     if (Math.abs(throttle) <= 0.05) return;
 
     const accelPower =
-      throttle < 0 && forwardSpeed > 0.5
-        ? spec.accel * (0.45 + spec.brakeFriction * 0.25)
-        : spec.accel * gearMult;
+      throttle < 0 && forwardSpeed > 0.5 ? spec.accel * (0.45 + spec.brakeFriction * 0.25) : spec.accel * gearMult;
     v.vx += fwdX * throttle * accelPower * dt;
     v.vy += fwdY * throttle * accelPower * dt;
   }
@@ -733,7 +725,7 @@ export class VehiclePhysicsSystem {
     input: PlayerInputState,
     forwardSpeed: number,
     specialHeld: boolean,
-    isWaterCannon: boolean
+    isWaterCannon: boolean,
   ): { throttle: number; rawSteer: number } {
     const isDirectSteer = (input.actions & InputAction.TOUCH_DIRECT_STEER) !== 0;
     if (!isDirectSteer) {
@@ -788,7 +780,7 @@ export class VehiclePhysicsSystem {
       input,
       forwardSpeed,
       specialHeld,
-      isWaterCannon
+      isWaterCannon,
     );
     const steer = this.smoothPlayerSteer(v.id, rawSteer, dt);
     const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
@@ -954,7 +946,11 @@ export class VehiclePhysicsSystem {
     const isSpecialEmergency =
       spec.specialAction === 'siren' || spec.specialAction === 'siren_heal' || spec.specialAction === 'water_cannon';
 
-    if (specialHeld && !p.lastSpecialPressed && (spec.specialAction === 'siren' || spec.specialAction === 'siren_heal')) {
+    if (
+      specialHeld &&
+      !p.lastSpecialPressed &&
+      (spec.specialAction === 'siren' || spec.specialAction === 'siren_heal')
+    ) {
       v.sirenActive = !v.sirenActive;
     }
     v.honking = isSpecialEmergency ? false : specialHeld;
@@ -1337,7 +1333,7 @@ export class VehiclePhysicsSystem {
     fy: number,
     rx: number,
     ry: number,
-    axes: ReadonlyArray<readonly [number, number]>
+    axes: ReadonlyArray<readonly [number, number]>,
   ): { overlap: number; nx: number; ny: number } | null {
     const halfTile = ts * 0.5;
     const dx = v.x - (tx + 0.5) * ts;
@@ -1395,7 +1391,7 @@ export class VehiclePhysicsSystem {
     fy: number,
     rx: number,
     ry: number,
-    axes: ReadonlyArray<readonly [number, number]>
+    axes: ReadonlyArray<readonly [number, number]>,
   ): { deepestOverlap: number; resolveNx: number; resolveNy: number } {
     const minTx = Math.floor((v.x - boundHalfX) / ts);
     const maxTx = Math.floor((v.x + boundHalfX) / ts);
@@ -1442,7 +1438,7 @@ export class VehiclePhysicsSystem {
     hitX: number,
     hitY: number,
     hitNx: number,
-    hitNy: number
+    hitNy: number,
   ): void {
     if (maxImpact <= 3.0) return;
     const spec = VEHICLES[v.category];
@@ -1493,7 +1489,17 @@ export class VehiclePhysicsSystem {
 
     for (let iter = 0; iter < 4; iter++) {
       const { deepestOverlap, resolveNx, resolveNy } = this.findDeepestBuildingOverlap(
-        v, boundHalfX, boundHalfY, ts, halfL, halfW, fx, fy, rx, ry, axes
+        v,
+        boundHalfX,
+        boundHalfY,
+        ts,
+        halfL,
+        halfW,
+        fx,
+        fy,
+        rx,
+        ry,
+        axes,
       );
       if (deepestOverlap <= 1e-4) break;
 
@@ -1552,7 +1558,7 @@ export class VehiclePhysicsSystem {
     col: VehicleObbObbCollision,
     approachSpeed: number,
     ratioA: number,
-    ratioB: number
+    ratioB: number,
   ): void {
     const { nx, ny, contactX, contactY } = col;
     const impulse = approachSpeed * 1.25;
@@ -1590,7 +1596,7 @@ export class VehiclePhysicsSystem {
     dirX: number,
     dirY: number,
     approachSpeed: number,
-    massRatio: number
+    massRatio: number,
   ): void {
     if (v.category === 'tank') return;
     const spd = Math.hypot(v.vx, v.vy);
@@ -1635,7 +1641,7 @@ export class VehiclePhysicsSystem {
     col: VehicleObbObbCollision,
     approachSpeed: number,
     ratioA: number,
-    ratioB: number
+    ratioB: number,
   ): void {
     if (!a.exploded && a.isNpc) a.aiControlMode = 'physics';
     if (!b.exploded && b.isNpc) b.aiControlMode = 'physics';
@@ -1735,7 +1741,7 @@ export class VehiclePhysicsSystem {
   private killDriverOnExplosion(driverId: string | null, culpritId: string | null): void {
     if (!driverId) return;
     const driver = this.world.players.get(driverId);
-    if (!driver || !driver.alive) return;
+    if (!driver?.alive) return;
 
     driver.invulnTimer = 0;
     driver.armor = 0;
@@ -1756,7 +1762,7 @@ export class VehiclePhysicsSystem {
   explodeVehicle(
     v: VehicleEntity,
     explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
-    attackerId: string | null = null
+    attackerId: string | null = null,
   ): void {
     if (v.exploded) return;
     v.exploded = true;
@@ -1787,7 +1793,7 @@ export class VehiclePhysicsSystem {
       explosionClass === 'EXPLODE_LARGE' ? KillCause.CAR_BOMB : KillCause.WEAPON,
       v.z,
       undefined,
-      explosionClass === 'EXPLODE_LARGE' ? 'car_bomb' : 'vehicle_explosion'
+      explosionClass === 'EXPLODE_LARGE' ? 'car_bomb' : 'vehicle_explosion',
     );
   }
 
@@ -1854,9 +1860,7 @@ export class VehiclePhysicsSystem {
     }
 
     train.speed =
-      train.stationPhase === 'entry'
-        ? Math.max(4, train.speed - 14 * dt)
-        : Math.min(maxSpeed, train.speed + 12 * dt);
+      train.stationPhase === 'entry' ? Math.max(4, train.speed - 14 * dt) : Math.min(maxSpeed, train.speed + 12 * dt);
 
     const wp = this.world.map.trainLoopWaypoints[train.waypointIndex];
     const dx = wp.x - train.x;

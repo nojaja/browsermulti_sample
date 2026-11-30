@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  CityMapData,
+  type CityMapData,
   ELEVATION_STEP_METERS,
   ROAD_ARROW_DOWN,
   ROAD_ARROW_LEFT,
@@ -8,12 +8,7 @@ import {
   ROAD_ARROW_UP,
   TileType,
 } from '../map/MapData';
-import {
-  computeBuildingLidShading,
-  getTimeOfDayPalette,
-  RENDER_LAYERS,
-  TimeOfDay,
-} from './LightingShadowSystem';
+import { computeBuildingLidShading, getTimeOfDayPalette, RENDER_LAYERS, type TimeOfDay } from './LightingShadowSystem';
 import { TerrainAssets } from './TerrainAssets';
 
 let sharedTerrainAssets: TerrainAssets | null = null;
@@ -75,7 +70,7 @@ const BIOME_PALETTE: ReadonlyArray<[number, number, number]> = [
   [0.78, 0.65, 0.85], // 2: shibuya_neon
   [0.62, 0.75, 0.92], // 3: shinjuku_west
   [0.78, 0.68, 0.62], // 4: akiba_rail
-  [0.82, 0.78, 0.70], // 5: bunkyo_hill
+  [0.82, 0.78, 0.7], // 5: bunkyo_hill
   [0.82, 0.72, 0.65], // 6: ueno_shitamachi
   [0.68, 0.72, 0.75], // 7: bay_warehouse
 ];
@@ -211,12 +206,7 @@ export class ChunkRenderer {
    * @param outColor 出力先カラー
    * @description 事前ベイクされた建物の静的陰影レベルと時間帯シャドウティントを乗算する。
    */
-  private applyLidTint(
-    ctx: ChunkBuildContext,
-    baseHex: number,
-    tileIdx: number,
-    outColor: THREE.Color
-  ): void {
+  private applyLidTint(ctx: ChunkBuildContext, baseHex: number, tileIdx: number, outColor: THREE.Color): void {
     outColor.setHex(baseHex);
     const lvl = ctx.lidLevels[tileIdx];
     if (lvl <= 0) return;
@@ -265,7 +255,7 @@ export class ChunkRenderer {
     indices: number[],
     material: THREE.Material,
     baseHex: number,
-    yOffset: number
+    yOffset: number,
   ): void {
     if (indices.length === 0) return;
     const { map, ts, dummy, color } = ctx;
@@ -300,7 +290,7 @@ export class ChunkRenderer {
       roadIndices,
       new THREE.MeshLambertMaterial({ map: roadTex, color: 0xffffff }),
       0xffffff,
-      0.01
+      0.01,
     );
   }
 
@@ -320,13 +310,7 @@ export class ChunkRenderer {
       [buckets.crusher, 0x9333ea, 0.02],
     ];
     for (const [indices, hex, yOffset] of layers) {
-      this.addFlatInstancedLayer(
-        ctx,
-        indices,
-        new THREE.MeshLambertMaterial({ color: 0xffffff }),
-        hex,
-        yOffset
-      );
+      this.addFlatInstancedLayer(ctx, indices, new THREE.MeshLambertMaterial({ color: 0xffffff }), hex, yOffset);
     }
   }
 
@@ -349,7 +333,7 @@ export class ChunkRenderer {
     slopeGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     const slopeMesh = new THREE.Mesh(
       slopeGeo,
-      new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide })
+      new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide }),
     );
     slopeMesh.renderOrder = RENDER_LAYERS.TERRAIN.renderOrder;
     this.group.add(slopeMesh);
@@ -364,13 +348,7 @@ export class ChunkRenderer {
    * @param normals 法線出力配列
    * @description スロープ方向コード（1..4）に応じた4隅の高さを算出し、2枚の三角形頂点を追加する。
    */
-  private appendSlopeQuad(
-    map: CityMapData,
-    ts: number,
-    idx: number,
-    positions: number[],
-    normals: number[]
-  ): void {
+  private appendSlopeQuad(map: CityMapData, ts: number, idx: number, positions: number[], normals: number[]): void {
     const tx = idx % map.width;
     const ty = Math.floor(idx / map.width);
     const x0 = tx * ts;
@@ -422,7 +400,7 @@ export class ChunkRenderer {
       lowY: number,
       highY: number,
       nx: number,
-      nz: number
+      nz: number,
     ) => {
       wallPos.push(ax, lowY, az, bx, lowY, bz, ax, highY, az, ax, highY, az, bx, lowY, bz, bx, highY, bz);
       for (let k = 0; k < 6; k++) wallNorm.push(nx, 0, nz);
@@ -440,7 +418,7 @@ export class ChunkRenderer {
     wallGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wallNorm, 3));
     const wallMesh = new THREE.Mesh(
       wallGeo,
-      new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide })
+      new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide }),
     );
     wallMesh.renderOrder = RENDER_LAYERS.TERRAIN.renderOrder;
     this.group.add(wallMesh);
@@ -468,8 +446,8 @@ export class ChunkRenderer {
       lowY: number,
       highY: number,
       nx: number,
-      nz: number
-    ) => void
+      nz: number,
+    ) => void,
   ): void {
     const i = ty * map.width + tx;
     const elevs = map.baseElevations;
@@ -490,10 +468,50 @@ export class ChunkRenderer {
       nx: number;
       nz: number;
     }> = [
-      { cond: tx > 0, nIdx: i - 1, skipSlope: 2, ax: tx * ts, az: ty * ts, bx: tx * ts, bz: (ty + 1) * ts, nx: -1, nz: 0 },
-      { cond: tx < map.width - 1, nIdx: i + 1, skipSlope: 4, ax: (tx + 1) * ts, az: (ty + 1) * ts, bx: (tx + 1) * ts, bz: ty * ts, nx: 1, nz: 0 },
-      { cond: ty > 0, nIdx: i - map.width, skipSlope: 3, ax: (tx + 1) * ts, az: ty * ts, bx: tx * ts, bz: ty * ts, nx: 0, nz: -1 },
-      { cond: ty < map.height - 1, nIdx: i + map.width, skipSlope: 1, ax: tx * ts, az: (ty + 1) * ts, bx: (tx + 1) * ts, bz: (ty + 1) * ts, nx: 0, nz: 1 },
+      {
+        cond: tx > 0,
+        nIdx: i - 1,
+        skipSlope: 2,
+        ax: tx * ts,
+        az: ty * ts,
+        bx: tx * ts,
+        bz: (ty + 1) * ts,
+        nx: -1,
+        nz: 0,
+      },
+      {
+        cond: tx < map.width - 1,
+        nIdx: i + 1,
+        skipSlope: 4,
+        ax: (tx + 1) * ts,
+        az: (ty + 1) * ts,
+        bx: (tx + 1) * ts,
+        bz: ty * ts,
+        nx: 1,
+        nz: 0,
+      },
+      {
+        cond: ty > 0,
+        nIdx: i - map.width,
+        skipSlope: 3,
+        ax: (tx + 1) * ts,
+        az: ty * ts,
+        bx: tx * ts,
+        bz: ty * ts,
+        nx: 0,
+        nz: -1,
+      },
+      {
+        cond: ty < map.height - 1,
+        nIdx: i + map.width,
+        skipSlope: 1,
+        ax: tx * ts,
+        az: (ty + 1) * ts,
+        bx: (tx + 1) * ts,
+        bz: (ty + 1) * ts,
+        nx: 0,
+        nz: 1,
+      },
     ];
 
     for (const edge of edges) {
@@ -544,21 +562,12 @@ export class ChunkRenderer {
       lowY: number,
       highY: number,
       nx: number,
-      nz: number
-    ) => void
+      nz: number,
+    ) => void,
   ): void {
     if (!edge.cond || elevs[edge.nIdx] >= e) return;
     if (slopes && slopes[edge.nIdx] === edge.skipSlope) return;
-    pushWall(
-      edge.ax,
-      edge.az,
-      edge.bx,
-      edge.bz,
-      elevs[edge.nIdx] * ELEVATION_STEP_METERS,
-      highY,
-      edge.nx,
-      edge.nz
-    );
+    pushWall(edge.ax, edge.az, edge.bx, edge.bz, elevs[edge.nIdx] * ELEVATION_STEP_METERS, highY, edge.nx, edge.nz);
   }
 
   /**
@@ -568,16 +577,10 @@ export class ChunkRenderer {
    * @param timeOfDay 時間帯
    * @description 窓テクスチャと自機透視用のカスタムシェーダを適用した建物 InstancedMesh を生成する。
    */
-  private buildBuildingLayer(
-    ctx: ChunkBuildContext,
-    buildingIndices: number[],
-    timeOfDay: TimeOfDay
-  ): void {
+  private buildBuildingLayer(ctx: ChunkBuildContext, buildingIndices: number[], timeOfDay: TimeOfDay): void {
     if (buildingIndices.length === 0) return;
     const { map, ts, assets, dummy, color } = ctx;
-    const bldgTex = assets.getTexture(
-      timeOfDay === 'noon' ? 'building_window_noon' : 'building_window_night'
-    );
+    const bldgTex = assets.getTexture(timeOfDay === 'noon' ? 'building_window_noon' : 'building_window_night');
     const boxGeo = new THREE.BoxGeometry(ts * 0.96, 1, ts * 0.96);
     const bldgMat = new THREE.MeshLambertMaterial({ map: bldgTex });
     this.attachSeeThroughShader(bldgMat);
@@ -665,7 +668,7 @@ export class ChunkRenderer {
             }
           }
           #include <dithering_fragment>
-          `
+          `,
         );
     };
   }
@@ -684,7 +687,7 @@ export class ChunkRenderer {
     name: string,
     texKey: string,
     placements: RoadMarkingPlacement[],
-    yOffset: number
+    yOffset: number,
   ): void {
     if (placements.length === 0) return;
     const { map, ts, assets, dummy } = ctx;
@@ -704,7 +707,7 @@ export class ChunkRenderer {
       dummy.position.set(
         (tx + 0.5) * ts + (p.offsetX ?? 0),
         yOffset + this.getElevY(map, p.idx),
-        (ty + 0.5) * ts + (p.offsetZ ?? 0)
+        (ty + 0.5) * ts + (p.offsetZ ?? 0),
       );
       dummy.rotation.set(-Math.PI / 2, 0, p.rotZ);
       dummy.scale.set(1, 1, 1);
@@ -726,13 +729,7 @@ export class ChunkRenderer {
    * @returns 道路タイルの場合は true
    */
   private isRoadAt(map: CityMapData, tx: number, ty: number): boolean {
-    return (
-      tx >= 0 &&
-      ty >= 0 &&
-      tx < map.width &&
-      ty < map.height &&
-      map.tiles[ty * map.width + tx] === TileType.ROAD
-    );
+    return tx >= 0 && ty >= 0 && tx < map.width && ty < map.height && map.tiles[ty * map.width + tx] === TileType.ROAD;
   }
 
   /**
@@ -780,13 +777,7 @@ export class ChunkRenderer {
     }
 
     this.addRoadMarkingLayer(ctx, 'road_lane_edge_layer', 'road_lane_edge', laneEdges, 0.018);
-    this.addRoadMarkingLayer(
-      ctx,
-      'road_lane_dashed_layer',
-      'road_lane_center_dashed',
-      laneDashed,
-      0.019
-    );
+    this.addRoadMarkingLayer(ctx, 'road_lane_dashed_layer', 'road_lane_center_dashed', laneDashed, 0.019);
     this.addRoadMarkingLayer(ctx, 'road_corner_curb_layer', 'road_corner_curb', cornerCurbs, 0.02);
   }
 
@@ -814,7 +805,7 @@ export class ChunkRenderer {
     rS: boolean,
     rW: boolean,
     laneEdges: RoadMarkingPlacement[],
-    cornerCurbs: RoadMarkingPlacement[]
+    cornerCurbs: RoadMarkingPlacement[],
   ): void {
     this.collectLaneEdgeMarkings(idx, rN, rE, rS, rW, laneEdges);
     this.collectCornerCurbMarkings(map, idx, tx, ty, rN, rE, rS, rW, cornerCurbs);
@@ -836,7 +827,7 @@ export class ChunkRenderer {
     rE: boolean,
     rS: boolean,
     rW: boolean,
-    laneEdges: RoadMarkingPlacement[]
+    laneEdges: RoadMarkingPlacement[],
   ): void {
     const edgeChecks: Array<[boolean, number]> = [
       [rW, 0],
@@ -871,7 +862,7 @@ export class ChunkRenderer {
     rE: boolean,
     rS: boolean,
     rW: boolean,
-    cornerCurbs: RoadMarkingPlacement[]
+    cornerCurbs: RoadMarkingPlacement[],
   ): void {
     const cornerChecks: Array<[boolean, number, number, number]> = [
       [rN && rW, tx - 1, ty - 1, 0],
@@ -910,7 +901,7 @@ export class ChunkRenderer {
     rE: boolean,
     rS: boolean,
     rW: boolean,
-    out: RoadMarkingPlacement[]
+    out: RoadMarkingPlacement[],
   ): void {
     const isCw = this.isCrosswalkAt(map, tx, ty);
     const hasMed = Boolean(map.medianTiles && map.medianTiles[idx] > 0);
@@ -1013,7 +1004,7 @@ export class ChunkRenderer {
     const medMesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(ts * 0.45, 0.8, ts * 0.45),
       new THREE.MeshLambertMaterial({ color: 0xffffff }),
-      medianIndices.length
+      medianIndices.length,
     );
     medianIndices.forEach((idx, k) => {
       const tx = idx % map.width;
@@ -1043,7 +1034,7 @@ export class ChunkRenderer {
   private buildCrosswalksAndStopLines(
     ctx: ChunkBuildContext,
     crosswalkIndices: number[],
-    stopLineIndices: number[]
+    stopLineIndices: number[],
   ): void {
     const { map, ts } = ctx;
     /**
@@ -1082,15 +1073,11 @@ export class ChunkRenderer {
         const isEW = cwVert && !cwHoriz;
         if (!isEW) {
           const coreNorth =
-            this.isRoadAt(map, tx, ty - 1) &&
-            this.isRoadAt(map, tx - 1, ty - 1) &&
-            this.isRoadAt(map, tx + 1, ty - 1);
+            this.isRoadAt(map, tx, ty - 1) && this.isRoadAt(map, tx - 1, ty - 1) && this.isRoadAt(map, tx + 1, ty - 1);
           return { idx, rotZ: coreNorth ? Math.PI : 0, offsetZ: coreNorth ? ts * 0.28 : -ts * 0.28 };
         }
         const coreWest =
-          this.isRoadAt(map, tx - 1, ty) &&
-          this.isRoadAt(map, tx - 1, ty - 1) &&
-          this.isRoadAt(map, tx - 1, ty + 1);
+          this.isRoadAt(map, tx - 1, ty) && this.isRoadAt(map, tx - 1, ty - 1) && this.isRoadAt(map, tx - 1, ty + 1);
         return {
           idx,
           rotZ: coreWest ? -Math.PI / 2 : Math.PI / 2,
@@ -1113,7 +1100,7 @@ export class ChunkRenderer {
     const elevMesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(ts * 0.96, 0.35, ts * 0.96),
       new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
-      elevatedIndices.length
+      elevatedIndices.length,
     );
     elevatedIndices.forEach((idx, k) => {
       const tx = idx % map.width;
@@ -1153,10 +1140,7 @@ export class ChunkRenderer {
     const getPropElev = (px: number, py: number) => {
       const tx = Math.floor(px / ctx.ts);
       const ty = Math.floor(py / ctx.ts);
-      return this.getElevY(
-        ctx.map,
-        Math.max(0, Math.min(ctx.map.tiles.length - 1, ty * ctx.map.width + tx))
-      );
+      return this.getElevY(ctx.map, Math.max(0, Math.min(ctx.map.tiles.length - 1, ty * ctx.map.width + tx)));
     };
     this.buildLampMeshes(ctx.dummy, lamps, timeOfDay, getPropElev);
     this.buildVendingMeshes(ctx.dummy, vendings, getPropElev);
@@ -1171,7 +1155,7 @@ export class ChunkRenderer {
    */
   private collectStreetPropPositions(
     map: CityMapData,
-    ts: number
+    ts: number,
   ): { lamps: Array<{ x: number; y: number }>; vendings: Array<{ x: number; y: number }> } {
     const lamps: Array<{ x: number; y: number }> = [];
     const vendings: Array<{ x: number; y: number }> = [];
@@ -1199,21 +1183,17 @@ export class ChunkRenderer {
     dummy: THREE.Object3D,
     lamps: Array<{ x: number; y: number }>,
     timeOfDay: TimeOfDay,
-    getPropElev: (px: number, py: number) => number
+    getPropElev: (px: number, py: number) => number,
   ): void {
     if (lamps.length === 0) return;
     const poleMesh = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.1, 0.12, 3.2, 6),
       new THREE.MeshLambertMaterial({ color: 0x64748b }),
-      lamps.length
+      lamps.length,
     );
     const bulbMat = new THREE.MeshBasicMaterial({ color: timeOfDay === 'noon' ? 0xcbd5e1 : 0xfef08a });
     this.lampBulbMat = bulbMat;
-    const bulbMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.45, 0.2, 0.45),
-      bulbMat,
-      lamps.length
-    );
+    const bulbMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.2, 0.45), bulbMat, lamps.length);
     lamps.forEach((p, k) => {
       const ez = getPropElev(p.x, p.y);
       dummy.position.set(p.x, 1.6 + ez, p.y);
@@ -1236,7 +1216,7 @@ export class ChunkRenderer {
   setTimeOfDay(timeOfDay: TimeOfDay): void {
     if (this.bldgMat) {
       const nextTex = this.terrainAssets.getTexture(
-        timeOfDay === 'noon' ? 'building_window_noon' : 'building_window_night'
+        timeOfDay === 'noon' ? 'building_window_noon' : 'building_window_night',
       );
       if (nextTex) {
         this.bldgMat.map = nextTex;
@@ -1258,13 +1238,13 @@ export class ChunkRenderer {
   private buildVendingMeshes(
     dummy: THREE.Object3D,
     vendings: Array<{ x: number; y: number }>,
-    getPropElev: (px: number, py: number) => number
+    getPropElev: (px: number, py: number) => number,
   ): void {
     if (vendings.length === 0) return;
     const vendMesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.85, 1.6, 0.6),
       new THREE.MeshBasicMaterial({ color: 0x0ea5e9 }),
-      vendings.length
+      vendings.length,
     );
     vendings.forEach((p, k) => {
       const ez = getPropElev(p.x, p.y);
@@ -1297,7 +1277,7 @@ export class ChunkRenderer {
     resW: number,
     resH: number,
     occluded: boolean,
-    dt: number
+    dt: number,
   ): void {
     this.bldgUniforms.uPlayerScreenPos.value.set(screenU, screenV);
     this.bldgUniforms.uPlayerDepth.value = playerFragZ;

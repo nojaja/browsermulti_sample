@@ -35,7 +35,7 @@ const master: KillMessagesMaster = killMessagesData;
  */
 function resolveKillKeyAndAttacker(
   params: FormatKillMessageParams,
-  entries: Record<string, KillMessageEntry>
+  entries: Record<string, KillMessageEntry>,
 ): { key: string; resolvedAttacker: string | null } {
   const { attackerName, victimName, cause, detail } = params;
   if (detail === 'water') {

@@ -1,6 +1,6 @@
 import type { BiomeId, CityMapData, GangZone, MapZone, TileType } from '../map/MapData';
-import type { ExplosionClass, TireCoatCode, VehicleCategory, WeaponId } from './GameTypes';
 import type { CharacterActor, NpcPedestrianActor, PlayerActor } from './CharacterActor';
+import type { ExplosionClass, TireCoatCode, VehicleCategory, WeaponId } from './GameTypes';
 import type { AiControlMode, NpcDriverAI, NpcDriverRole, NpcPedRole, NpcPedState } from './npc/NpcTypes';
 import type { KillCause, MatchRulesEngine } from './rules/GameRules';
 import type { MapCollisionQuery } from './systems/MapCollisionQuery';
@@ -29,18 +29,12 @@ export interface INpcVehicleManager {
       dt: number,
       maxSpd: number,
       ignoreEntityId?: string | null,
-      allowReversing?: boolean
+      allowReversing?: boolean,
     ): boolean;
   };
   allocateSeq(): number;
   peekSeq(): number;
-  spawnPedestrian(
-    role: NpcPedRole,
-    x: number,
-    y: number,
-    gangId?: string,
-    weaponId?: WeaponId
-  ): NpcPedestrian;
+  spawnPedestrian(role: NpcPedRole, x: number, y: number, gangId?: string, weaponId?: WeaponId): NpcPedestrian;
   damagePedestrian(ped: NpcPedestrian, amount: number, attackerId?: string | null): void;
   killPedestrian(ped: NpcPedestrian, corpseDurationSec?: number): void;
   getRespect(playerId: string, gangId: string): number;
@@ -55,7 +49,7 @@ export interface INpcVehicleManager {
     x: number,
     y: number,
     angle: number,
-    roleOverride?: NpcDriverRole
+    roleOverride?: NpcDriverRole,
   ): VehicleEntity;
   getEffectiveMaxSpeed(v: VehicleEntity): number;
   notifyDangerEvent(x: number, y: number, kind: 'gunshot' | 'explosion' | 'fire', sourceId?: string | null): void;
@@ -357,7 +351,7 @@ export interface IWorldState {
     radius: number,
     durationSec: number,
     ownerId: string | null,
-    isWallFire?: boolean
+    isWallFire?: boolean,
   ): FireZone;
   triggerExplosionEvent(
     x: number,
@@ -368,16 +362,10 @@ export interface IWorldState {
     cause?: KillCause,
     z?: number,
     overrideRadius?: number,
-    detail?: string
+    detail?: string,
   ): ExplosionEvent;
   summonGang(ownerId: string): void;
-  damagePlayer(
-    victimId: string,
-    amount: number,
-    attackerId: string | null,
-    cause?: KillCause,
-    detail?: string
-  ): void;
+  damagePlayer(victimId: string, amount: number, attackerId: string | null, cause?: KillCause, detail?: string): void;
   isOutsideAllPlayersVisibility(x: number, y: number, excludePlayerId?: string): boolean;
   addCrimeScore(playerId: string, delta: number): void;
   clearWantedLevel(playerId: string): void;
@@ -389,7 +377,7 @@ export interface IWorldState {
     dirY: number,
     withBlood: boolean,
     isFatal: boolean,
-    isCharred: boolean
+    isCharred: boolean,
   ): void;
   spawnNpcProjectile(
     ownerId: string,
@@ -400,7 +388,7 @@ export interface IWorldState {
     vy: number,
     ttl: number,
     damage: number,
-    killCause?: KillCause
+    killCause?: KillCause,
   ): void;
   bustPlayer(playerId: string): void;
   getTileAtWorld(wx: number, wy: number): TileType;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EXPLOSION_SPECS, ExplosionClass } from '../game/constants';
+import { EXPLOSION_SPECS, type ExplosionClass } from '../game/constants';
 
 /**
  * 爆発カメラシェイク振幅算出
@@ -14,7 +14,7 @@ import { EXPLOSION_SPECS, ExplosionClass } from '../game/constants';
 export function computeExplosionShakeAmplitude(
   explosionClass: ExplosionClass,
   distanceMeters: number,
-  maxDistanceMeters = 72
+  maxDistanceMeters = 72,
 ): number {
   const baseAmp = EXPLOSION_SPECS[explosionClass].shakeAmplitude;
   const falloff = Math.max(0, 1 - distanceMeters / Math.max(0.001, maxDistanceMeters));
@@ -113,12 +113,7 @@ export class CameraController {
    * @param explosionClass 爆発規模クラス
    * @param maxDistanceMeters シェイク到達最大距離（メートル）
    */
-  triggerExplosionShake(
-    expX: number,
-    expY: number,
-    explosionClass: ExplosionClass,
-    maxDistanceMeters = 72
-  ): void {
+  triggerExplosionShake(expX: number, expY: number, explosionClass: ExplosionClass, maxDistanceMeters = 72): void {
     const dist = Math.hypot(expX - this.currentX, expY - this.currentY);
     const amp = computeExplosionShakeAmplitude(explosionClass, dist, maxDistanceMeters);
     if (amp <= 0.001) return;
@@ -154,7 +149,7 @@ export class CameraController {
     dt: number,
     panX = 0,
     panY = 0,
-    isDead = false
+    isDead = false,
   ): void {
     const { desiredX, desiredY, desiredHeight } = this.computeDesiredTarget(
       targetX,
@@ -164,7 +159,7 @@ export class CameraController {
       inVehicle,
       panX,
       panY,
-      isDead
+      isDead,
     );
 
     const smooth = 1 - Math.exp(-8 * dt);
@@ -187,11 +182,7 @@ export class CameraController {
     }
 
     // Three.js 空間: X=worldX, Y=高度(Z), Z=worldY
-    this.camera.position.set(
-      this.currentX + shakeOffsetX,
-      camY,
-      this.currentY + camZOffset + shakeOffsetY
-    );
+    this.camera.position.set(this.currentX + shakeOffsetX, camY, this.currentY + camZOffset + shakeOffsetY);
     this.camera.lookAt(this.currentX + shakeOffsetX * 0.5, 0, this.currentY + shakeOffsetY * 0.5);
   }
 
@@ -216,7 +207,7 @@ export class CameraController {
     inVehicle: boolean,
     panX: number,
     panY: number,
-    isDead: boolean
+    isDead: boolean,
   ): { desiredX: number; desiredY: number; desiredHeight: number } {
     if (isDead) {
       return { desiredX: targetX, desiredY: targetY, desiredHeight: 14 };

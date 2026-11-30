@@ -1,22 +1,21 @@
-import { WeaponId } from './MapTypes';
-import { MAPS, MapId } from './MapSpecs';
+import { MAPS, type MapId } from './MapSpecs';
 import { DEFAULT_BIOME_SPAWNS } from './MapTopology';
 import {
   BIOME_INDEX,
   BIOME_LIST,
-  BiomeId,
-  BiomeSpawnConfig,
-  BlockArchetype,
-  BlockOverrides,
-  CityMapData,
-  FacilityZone,
-  GangZone,
-  ManualPatches,
-  MapBlockInfo,
-  MapZone,
+  type BiomeId,
+  type BiomeSpawnConfig,
+  type BlockArchetype,
+  type BlockOverrides,
+  type CityMapData,
+  type FacilityZone,
+  type GangZone,
+  type ManualPatches,
+  type MapBlockInfo,
+  type MapZone,
   MEDIAN_STYLE_CODE,
-  PickupSpawn,
-  Point2D,
+  type PickupSpawn,
+  type Point2D,
   ROAD_ARROW_DOWN,
   ROAD_ARROW_LEFT,
   ROAD_ARROW_RIGHT,
@@ -25,10 +24,11 @@ import {
   SIDEWALK_STYLE_CODE,
   SIDEWALK_WIDTH,
   TileType,
-  TopologyAnchor,
-  TopologyData,
-  TrafficLightZone,
-  TrainStationZones,
+  type TopologyAnchor,
+  type TopologyData,
+  type TrafficLightZone,
+  type TrainStationZones,
+  type WeaponId,
 } from './MapTypes';
 
 /**
@@ -113,12 +113,7 @@ interface RoadRasterTargets {
  * @param swCode 歩道スタイルコード
  * @description 道路でない対象タイルに歩道属性を設定し、アーケードの場合は高架屋根も付与する。
  */
-function paintSidewalkTile(
-  targets: RoadRasterTargets,
-  tx: number,
-  ty: number,
-  swCode: number
-): void {
+function paintSidewalkTile(targets: RoadRasterTargets, tx: number, ty: number, swCode: number): void {
   const { width, height, tiles, heights, sidewalkStyles, elevatedTiles, elevatedHeights } = targets;
   if (tx < 0 || ty < 0 || tx >= width || ty >= height) return;
   const i = ty * width + tx;
@@ -153,7 +148,7 @@ function paintRoadLaneTile(
   allowMedian: boolean,
   medianCode: number,
   negArrow: number,
-  posArrow: number
+  posArrow: number,
 ): void {
   const { width, height, tiles, heights, medianTiles, roadArrows } = targets;
   if (tx < 0 || ty < 0 || tx >= width || ty >= height) return;
@@ -207,7 +202,7 @@ function paintSidewalkSide(
   baseCoord: number,
   stepDir: -1 | 1,
   swWidth: number,
-  swCode: number
+  swCode: number,
 ): void {
   for (let s = 1; s <= swWidth; s++) {
     const sideCoord = baseCoord + stepDir * s;
@@ -231,16 +226,7 @@ function rasterizeRoadSlice(p: RoadSliceParams): void {
   for (let d = -halfNeg; d <= halfPos; d++) {
     const tx = isHorizontal ? c : fixedCoord + d;
     const ty = isHorizontal ? fixedCoord + d : c;
-    paintRoadLaneTile(
-      targets,
-      tx,
-      ty,
-      d,
-      p.allowMedian,
-      p.effMedianCode,
-      p.negArrow,
-      p.posArrow
-    );
+    paintRoadLaneTile(targets, tx, ty, d, p.allowMedian, p.effMedianCode, p.negArrow, p.posArrow);
   }
 }
 
@@ -263,7 +249,7 @@ function resolveSidewalkOrder(
   swLeftWidth: number,
   swLeftCode: number,
   swRightWidth: number,
-  swRightCode: number
+  swRightCode: number,
 ): { negSwW: number; negSwCode: number; posSwW: number; posSwCode: number } {
   const useLeftAsNeg = isHorizontal ? dir > 0 : dir < 0;
   if (useLeftAsNeg) {
@@ -320,7 +306,7 @@ function rasterizeRoadSegment(
   medianTiles: Uint8Array,
   elevatedTiles: Uint8Array,
   elevatedHeights: Uint8Array,
-  roadArrows: Uint8Array
+  roadArrows: Uint8Array,
 ): void {
   const targets: RoadRasterTargets = {
     width,
@@ -352,7 +338,7 @@ function rasterizeRoadSegment(
     swLeftWidth,
     swLeftCode,
     swRightWidth,
-    swRightCode
+    swRightCode,
   );
   const negArrow = isHorizontal ? ROAD_ARROW_RIGHT : ROAD_ARROW_UP;
   const posArrow = isHorizontal ? ROAD_ARROW_LEFT : ROAD_ARROW_DOWN;
@@ -411,7 +397,7 @@ function drawElevatedLine(
   elevatedTiles: Uint8Array,
   elevatedHeights: Uint8Array,
   alsoSetRailTile: boolean,
-  tiles: Uint8Array
+  tiles: Uint8Array,
 ): void {
   const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
   for (let s = 0; s <= steps; s++) {
@@ -453,11 +439,7 @@ type ArchetypeTileFiller = (ctx: ArchetypeTileContext) => void;
  * @param isBuilding 建物タイルとするか
  * @param buildingHeight 建物高さレベル
  */
-function setBlockBuildingOrSidewalk(
-  ctx: ArchetypeTileContext,
-  isBuilding: boolean,
-  buildingHeight: number
-): void {
+function setBlockBuildingOrSidewalk(ctx: ArchetypeTileContext, isBuilding: boolean, buildingHeight: number): void {
   ctx.tiles[ctx.i] = isBuilding ? TileType.BUILDING : TileType.SIDEWALK;
   ctx.heights[ctx.i] = isBuilding ? buildingHeight : 0;
 }
@@ -471,8 +453,7 @@ const ARCHETYPE_FILLERS: Record<BlockArchetype, ArchetypeTileFiller> = {
    * @param ctx アーキタイプタイル充填コンテキスト
    */
   park_moat: (ctx) => {
-    const isBorder =
-      ctx.lx === 0 || ctx.ly === 0 || ctx.lx === ctx.w - 1 || ctx.ly === ctx.h - 1;
+    const isBorder = ctx.lx === 0 || ctx.ly === 0 || ctx.lx === ctx.w - 1 || ctx.ly === ctx.h - 1;
     ctx.tiles[ctx.i] = ctx.biome === 'imperial_moat' && isBorder ? TileType.WATER : TileType.PARK;
     ctx.heights[ctx.i] = 0;
   },
@@ -487,8 +468,7 @@ const ARCHETYPE_FILLERS: Record<BlockArchetype, ArchetypeTileFiller> = {
     const inCenter = ctx.lx >= 2 && ctx.lx <= ctx.w - 3 && ctx.ly >= 2 && ctx.ly <= ctx.h - 3;
     const midX = Math.floor(ctx.w / 2);
     if (inCenter) {
-      ctx.tiles[ctx.i] =
-        ctx.lx === midX && ctx.ly === Math.floor(ctx.h / 2) ? TileType.PARK : TileType.SIDEWALK;
+      ctx.tiles[ctx.i] = ctx.lx === midX && ctx.ly === Math.floor(ctx.h / 2) ? TileType.PARK : TileType.SIDEWALK;
       ctx.heights[ctx.i] = 0;
     } else if (ctx.lx === midX && ctx.ly === 0) {
       setBlockBuildingOrSidewalk(ctx, false, 0);
@@ -570,8 +550,7 @@ const ARCHETYPE_FILLERS: Record<BlockArchetype, ArchetypeTileFiller> = {
       ctx.heights[ctx.i] = 0;
       return;
     }
-    const isWarehouse =
-      ctx.lx >= 1 && ctx.lx <= ctx.w - 2 && ctx.ly >= 1 && ctx.ly <= ctx.h - 3 && ctx.lx % 3 !== 0;
+    const isWarehouse = ctx.lx >= 1 && ctx.lx <= ctx.w - 2 && ctx.ly >= 1 && ctx.ly <= ctx.h - 3 && ctx.lx % 3 !== 0;
     setBlockBuildingOrSidewalk(ctx, isWarehouse, 2);
   },
   /**
@@ -617,7 +596,7 @@ function fillBlockWithArchetype(
   heights: Uint8Array,
   sidewalkStyles: Uint8Array,
   elevatedTiles: Uint8Array,
-  elevatedHeights: Uint8Array
+  elevatedHeights: Uint8Array,
 ): void {
   const { tileRect, archetype, biome, seed, heightBias } = block;
   const rng = createRng(seed);
@@ -778,7 +757,7 @@ function fillSubGridBiome(
   elevation: number,
   bIdx: number,
   baseElevations: Uint8Array,
-  biomes: Uint8Array
+  biomes: Uint8Array,
 ): void {
   for (let dy = 0; dy < step && cy + dy < height; dy++) {
     for (let dx = 0; dx < step && cx + dx < width; dx++) {
@@ -802,7 +781,7 @@ function fillSubGridBiome(
 function computePolygonBounds(
   polygon: Array<[number, number]>,
   width: number,
-  height: number
+  height: number,
 ): { minX: number; maxX: number; minY: number; maxY: number } {
   let minX = width;
   let maxX = 0;
@@ -867,7 +846,7 @@ function applyTopologyZones(ctx: CompileContext, zones: TopologyData['zones']): 
  */
 function applyShortMedianFallback(
   r: TopologyData['roads'][number],
-  anchorById: Map<string, TopologyAnchor>
+  anchorById: Map<string, TopologyAnchor>,
 ): TopologyData['roads'][number] {
   const a = anchorById.get(r.from);
   const b = anchorById.get(r.to);
@@ -889,7 +868,7 @@ function applyShortMedianFallback(
  */
 function resolveRoadsAndNodeBoxes(
   topology: TopologyData,
-  anchorById: Map<string, TopologyAnchor>
+  anchorById: Map<string, TopologyAnchor>,
 ): {
   resolvedRoads: TopologyData['roads'];
   nodeBox: Map<string, { wBox: number; hBox: number }>;
@@ -906,8 +885,9 @@ function resolveRoadsAndNodeBoxes(
     if (!a || !b) continue;
     const rw = ROAD_PROFILE_WIDTH[r.roadProfile];
     const isH = Math.abs(a.gridPos.x - b.gridPos.x) >= Math.abs(a.gridPos.y - b.gridPos.y);
-    const boxA = nodeBox.get(a.id)!;
-    const boxB = nodeBox.get(b.id)!;
+    const boxA = nodeBox.get(a.id);
+    const boxB = nodeBox.get(b.id);
+    if (!boxA || !boxB) continue;
     if (isH) {
       boxA.hBox = Math.max(boxA.hBox, rw);
       boxB.hBox = Math.max(boxB.hBox, rw);
@@ -934,13 +914,14 @@ function rasterizeSingleTopologyRoad(
   ctx: CompileContext,
   r: TopologyData['roads'][number],
   anchorById: Map<string, TopologyAnchor>,
-  nodeBox: Map<string, { wBox: number; hBox: number }>
+  nodeBox: Map<string, { wBox: number; hBox: number }>,
 ): void {
   const a = anchorById.get(r.from);
   const b = anchorById.get(r.to);
   if (!a || !b) return;
 
-  const { width, height, tiles, heights, sidewalkStyles, medianTiles, elevatedTiles, elevatedHeights, roadArrows } = ctx;
+  const { width, height, tiles, heights, sidewalkStyles, medianTiles, elevatedTiles, elevatedHeights, roadArrows } =
+    ctx;
   const rw = ROAD_PROFILE_WIDTH[r.roadProfile];
   const medCode = MEDIAN_STYLE_CODE[r.medianStyle];
   const swLW = SIDEWALK_WIDTH[r.sidewalkLeft];
@@ -948,8 +929,9 @@ function rasterizeSingleTopologyRoad(
   const swRW = SIDEWALK_WIDTH[r.sidewalkRight];
   const swRC = SIDEWALK_STYLE_CODE[r.sidewalkRight];
 
-  const boxA = nodeBox.get(a.id)!;
-  const boxB = nodeBox.get(b.id)!;
+  const boxA = nodeBox.get(a.id);
+  const boxB = nodeBox.get(b.id);
+  if (!boxA || !boxB) return;
   const isH = Math.abs(a.gridPos.x - b.gridPos.x) >= Math.abs(a.gridPos.y - b.gridPos.y);
   const coreStartHalf = isH ? Math.ceil(boxA.wBox / 2) : Math.ceil(boxA.hBox / 2);
   const coreEndHalf = isH ? Math.ceil(boxB.wBox / 2) : Math.ceil(boxB.hBox / 2);
@@ -984,7 +966,7 @@ function rasterizeSingleTopologyRoad(
       medianTiles,
       elevatedTiles,
       elevatedHeights,
-      roadArrows
+      roadArrows,
     );
   }
 }
@@ -1001,7 +983,7 @@ function rasterizeAllRoads(
   ctx: CompileContext,
   resolvedRoads: TopologyData['roads'],
   anchorById: Map<string, TopologyAnchor>,
-  nodeBox: Map<string, { wBox: number; hBox: number }>
+  nodeBox: Map<string, { wBox: number; hBox: number }>,
 ): void {
   for (const r of resolvedRoads) {
     rasterizeSingleTopologyRoad(ctx, r, anchorById, nodeBox);
@@ -1024,7 +1006,7 @@ function paintIntersectionCoreAndCrosswalks(
   minX: number,
   maxX: number,
   minY: number,
-  maxY: number
+  maxY: number,
 ): void {
   const { width, height, tiles, heights, medianTiles, crosswalks, stopLines, roadArrows } = ctx;
   /**
@@ -1088,13 +1070,14 @@ function paintIntersectionCoreAndCrosswalks(
 function buildIntersectionsAndTrafficLights(
   ctx: CompileContext,
   anchors: TopologyAnchor[],
-  nodeBox: Map<string, { wBox: number; hBox: number }>
+  nodeBox: Map<string, { wBox: number; hBox: number }>,
 ): TrafficLightZone[] {
   const { width, height, tileSize } = ctx;
   const trafficLightZones: TrafficLightZone[] = [];
 
   for (const a of anchors) {
-    const box = nodeBox.get(a.id)!;
+    const box = nodeBox.get(a.id);
+    if (!box) continue;
     const minX = Math.max(1, a.gridPos.x - Math.floor(box.wBox / 2));
     const maxX = Math.min(width - 2, minX + box.wBox - 1);
     const minY = Math.max(1, a.gridPos.y - Math.floor(box.hBox / 2));
@@ -1188,11 +1171,7 @@ function computeRoadMasksAndSlopes(ctx: CompileContext): void {
  * @param isBlocked 指定座標が道路・歩道で塞がれているかの判定関数
  * @returns 縮小後の開始・終了座標ペア
  */
-function shrinkAxisRange(
-  start: number,
-  end: number,
-  isBlocked: (coord: number) => boolean
-): [number, number] {
+function shrinkAxisRange(start: number, end: number, isBlocked: (coord: number) => boolean): [number, number] {
   let a = start;
   let b = end;
   while (a < b && isBlocked(a)) a++;
@@ -1217,7 +1196,7 @@ function shrinkBlockRect(
   x1: number,
   y0: number,
   y1: number,
-  isRoadOrSw: (tx: number, ty: number) => boolean
+  isRoadOrSw: (tx: number, ty: number) => boolean,
 ): { x: number; y: number; w: number; h: number } | null {
   const midY = Math.floor((y0 + y1) / 2);
   const midX = Math.floor((x0 + x1) / 2);
@@ -1245,7 +1224,7 @@ function hasArchetypeRepeat(
   archetype: BlockArchetype,
   prevArch: BlockArchetype | null,
   sameRun: number,
-  blocks: MapBlockInfo[]
+  blocks: MapBlockInfo[],
 ): boolean {
   if (archetype === prevArch && sameRun >= 1) return true;
   const lastBlockArch = blocks.length > 0 ? blocks[blocks.length - 1].archetype : null;
@@ -1276,7 +1255,7 @@ function pickBlockArchetype(
   prevArch: BlockArchetype | null,
   sameRun: number,
   prevRow: BlockArchetype | undefined,
-  blocks: MapBlockInfo[]
+  blocks: MapBlockInfo[],
 ): BlockArchetype {
   if (overrideArch) return overrideArch;
   const archetype = candidates[(c + r) % candidates.length];
@@ -1291,13 +1270,8 @@ function pickBlockArchetype(
    * @param cand 候補アーキタイプ
    * @returns 重複しない場合は true
    */
-  const isValidAlt = (cand: BlockArchetype) =>
-    cand !== prevArch && cand !== prevRow && cand !== lastBlockArch;
-  return (
-    candidates.find(isValidAlt) ??
-    candidates.find((cand) => cand !== lastBlockArch) ??
-    candidates[0]
-  );
+  const isValidAlt = (cand: BlockArchetype) => cand !== prevArch && cand !== prevRow && cand !== lastBlockArch;
+  return candidates.find(isValidAlt) ?? candidates.find((cand) => cand !== lastBlockArch) ?? candidates[0];
 }
 
 /**
@@ -1333,7 +1307,7 @@ function buildCityBlockFromCell(
   prevArch: BlockArchetype | null,
   sameRun: number,
   prevRow: BlockArchetype | undefined,
-  blocks: MapBlockInfo[]
+  blocks: MapBlockInfo[],
 ): MapBlockInfo {
   const { width, height, tiles, heights, sidewalkStyles, biomes, elevatedTiles, elevatedHeights } = ctx;
   const centerI = Math.floor(rect.y + rect.h / 2) * width + Math.floor(rect.x + rect.w / 2);
@@ -1341,21 +1315,12 @@ function buildCityBlockFromCell(
   const blockId = `blk_${resolvedMapId}_${c}_${r}`;
   const override = blockOverrides.blocks[blockId];
   const candidates = BIOME_PREFERRED_ARCHETYPES[override?.biome ?? biome];
-  const archetype = pickBlockArchetype(
-    candidates,
-    override?.archetype,
-    c,
-    r,
-    prevArch,
-    sameRun,
-    prevRow,
-    blocks
-  );
+  const archetype = pickBlockArchetype(candidates, override?.archetype, c, r, prevArch, sameRun, prevRow, blocks);
   const blockInfo: MapBlockInfo = {
     id: blockId,
     biome: override?.biome ?? biome,
     archetype,
-    seed: override?.seed ?? (specSeed + c * 31 + r * 97),
+    seed: override?.seed ?? specSeed + c * 31 + r * 97,
     heightBias: override?.heightBias ?? 0,
     tileRect: rect,
   };
@@ -1378,7 +1343,7 @@ function compileCityBlocks(
   anchors: TopologyAnchor[],
   blockOverrides: BlockOverrides,
   specSeed: number,
-  resolvedMapId: MapId
+  resolvedMapId: MapId,
 ): MapBlockInfo[] {
   const { width, tiles, sidewalkStyles } = ctx;
   /**
@@ -1410,7 +1375,7 @@ function compileCityBlocks(
         uniqueXs[c + 1] - 1,
         uniqueYs[r] + 1,
         uniqueYs[r + 1] - 1,
-        isRoadOrSw
+        isRoadOrSw,
       );
       if (!rect) continue;
 
@@ -1425,7 +1390,7 @@ function compileCityBlocks(
         prevArch,
         sameRun,
         prevRowArch[c],
-        blocks
+        blocks,
       );
       blocks.push(blockInfo);
       sameRun = blockInfo.archetype === prevArch ? sameRun + 1 : 1;
@@ -1448,7 +1413,7 @@ function compileCityBlocks(
 function applySingleElevatedNetwork(
   ctx: CompileContext,
   net: TopologyData['elevatedNetworks'][number],
-  trainLoopWaypoints: Point2D[]
+  trainLoopWaypoints: Point2D[],
 ): void {
   const { width, height, tileSize, tiles, elevatedTiles, elevatedHeights } = ctx;
   const elevType = net.type === 'expressway_2l' ? 1 : 2;
@@ -1475,7 +1440,7 @@ function applySingleElevatedNetwork(
       elevatedTiles,
       elevatedHeights,
       Boolean(isLoopRail),
-      tiles
+      tiles,
     );
   }
 }
@@ -1487,10 +1452,7 @@ function applySingleElevatedNetwork(
  * @returns 環状列車ウェイポイント配列
  * @description 高架路線および首都高を立体タイルへ描画し、環状鉄道のウェイポイントを収集する。
  */
-function applyElevatedNetworks(
-  ctx: CompileContext,
-  networks: TopologyData['elevatedNetworks']
-): Point2D[] {
+function applyElevatedNetworks(ctx: CompileContext, networks: TopologyData['elevatedNetworks']): Point2D[] {
   const trainLoopWaypoints: Point2D[] = [];
   for (const net of networks) {
     applySingleElevatedNetwork(ctx, net, trainLoopWaypoints);
@@ -1506,10 +1468,7 @@ function applyElevatedNetworks(
  * @param ctx コンパイルコンテキスト
  * @param p 手動パッチ定義
  */
-function applySingleManualPatch(
-  ctx: CompileContext,
-  p: ManualPatches['patches'][number]
-): void {
+function applySingleManualPatch(ctx: CompileContext, p: ManualPatches['patches'][number]): void {
   const { width, height, tiles, heights, baseElevations, elevatedTiles, medianTiles } = ctx;
   if (p.x < 0 || p.y < 0 || p.x >= width || p.y >= height) return;
   const i = p.y * width + p.x;
@@ -1558,12 +1517,7 @@ function resolveSupportPickupKind(counter: number): 'armor' | 'health' | 'poweru
  * @param tileSize 1タイルのワールドサイズ（メートル）
  * @returns ピックアップスポーン定義
  */
-function createPickupSpawnEntry(
-  counter: number,
-  tx: number,
-  ty: number,
-  tileSize: number
-): PickupSpawn {
+function createPickupSpawnEntry(counter: number, tx: number, ty: number, tileSize: number): PickupSpawn {
   const x = (tx + 0.5) * tileSize;
   const y = (ty + 0.5) * tileSize;
   if (counter % 2 === 0) {
@@ -1602,7 +1556,7 @@ function tryRegisterPickup(
   tx: number,
   ty: number,
   usedPickupTiles: Set<number>,
-  pickupSpawns: PickupSpawn[]
+  pickupSpawns: PickupSpawn[],
 ): boolean {
   const { width, height, tileSize, tiles } = ctx;
   if (tx < 1 || ty < 1 || tx >= width - 1 || ty >= height - 1) return false;
@@ -1634,7 +1588,7 @@ function registerBlockPickups(
   sx: number,
   sy: number,
   usedPickupTiles: Set<number>,
-  pickupSpawns: PickupSpawn[]
+  pickupSpawns: PickupSpawn[],
 ): void {
   const { width, height } = ctx;
   const rx = Math.min(width - 2, b.tileRect.x + b.tileRect.w);
@@ -1670,7 +1624,7 @@ function registerBlockPickups(
 function placeFacilitiesAndSpawns(
   ctx: CompileContext,
   blocks: MapBlockInfo[],
-  rng: () => number
+  rng: () => number,
 ): {
   paintShops: Point2D[];
   crushers: Point2D[];
@@ -1715,12 +1669,8 @@ function placeFacilitiesAndSpawns(
     return { x: (cx + 1) * tileSize, y: (cy + 1) * tileSize };
   };
 
-  const paintShops = [
-    placeFacility2x2(Math.min(width - 6, 18), Math.min(height - 6, 18), TileType.PAINT_SHOP),
-  ];
-  const crushers = [
-    placeFacility2x2(Math.min(width - 6, 38), Math.min(height - 6, 18), TileType.CRUSHER),
-  ];
+  const paintShops = [placeFacility2x2(Math.min(width - 6, 18), Math.min(height - 6, 18), TileType.PAINT_SHOP)];
+  const crushers = [placeFacility2x2(Math.min(width - 6, 38), Math.min(height - 6, 18), TileType.CRUSHER)];
 
   const spawnPoints: Point2D[] = [];
   const pickupSpawns: PickupSpawn[] = [];
@@ -1751,10 +1701,7 @@ function placeFacilitiesAndSpawns(
  * @param rng 乱数生成器
  * @returns 向き付きの車両スポーン座標配列
  */
-function collectVehicleSpawns(
-  ctx: CompileContext,
-  rng: () => number
-): Array<{ x: number; y: number; angle: number }> {
+function collectVehicleSpawns(ctx: CompileContext, rng: () => number): Array<{ x: number; y: number; angle: number }> {
   const { width, height, tileSize, tiles, medianTiles } = ctx;
   const vehicleSpawns: Array<{ x: number; y: number; angle: number }> = [];
   for (let ty = 4; ty < height - 4; ty += 7) {
@@ -1825,7 +1772,7 @@ function markTunnelBlockerPatch(ctx: CompileContext, cx: number, cy: number): vo
 function buildTrainStations(
   ctx: CompileContext,
   hasCircularTrain: boolean,
-  trainLoopWaypoints: Point2D[]
+  trainLoopWaypoints: Point2D[],
 ): TrainStationZones[] {
   if (!hasCircularTrain || trainLoopWaypoints.length < 4) return [];
   const { width, height, tileSize } = ctx;
@@ -1881,7 +1828,7 @@ export function compileCityMap(
   topology: TopologyData,
   blockOverrides: BlockOverrides = { blocks: {} },
   manualPatches: ManualPatches = { patches: [] },
-  mapId?: MapId
+  mapId?: MapId,
 ): CityMapData {
   const spec = MAPS.find((m) => m.id === mapId) ?? MAPS[0];
   const resolvedMapId = mapId ?? spec.id;
@@ -1927,8 +1874,7 @@ export function compileCityMap(
   const trainLoopWaypoints = applyElevatedNetworks(ctx, topology.elevatedNetworks);
   applyManualPatches(ctx, manualPatches);
 
-  const { paintShops, crushers, spawnPoints, vehicleSpawns, pickupSpawns } =
-    placeFacilitiesAndSpawns(ctx, blocks, rng);
+  const { paintShops, crushers, spawnPoints, vehicleSpawns, pickupSpawns } = placeFacilitiesAndSpawns(ctx, blocks, rng);
 
   const worldW = width * tileSize;
   const worldH = height * tileSize;

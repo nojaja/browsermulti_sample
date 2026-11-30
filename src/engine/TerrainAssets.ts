@@ -90,8 +90,8 @@ export class TerrainAssets {
              */
             img.onerror = () => resolve();
             img.src = `./assets/terrain/${key}.png`;
-          })
-      )
+          }),
+      ),
     ).then(() => {
       this.ready = true;
     });

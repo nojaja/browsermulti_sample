@@ -1,22 +1,16 @@
-import { MapId } from './MapSpecs';
-import { compileCityMap } from './MapCompiler';
-import {
-  BiomeSpawnTable,
-  BlockOverrides,
-  CityMapData,
-  ManualPatches,
-  TopologyData,
-} from './MapTypes';
 import shibuyaMapJson from '../../assets/map/shibuya.json';
 import shinjukuMapJson from '../../assets/map/shinjuku.json';
+import testLayersMapJson from '../../assets/map/test_layers.json';
 import tokyoMapJson from '../../assets/map/tokyo.json';
 import yamanoteFullMapJson from '../../assets/map/yamanote_full.json';
-import testLayersMapJson from '../../assets/map/test_layers.json';
+import { compileCityMap } from './MapCompiler';
+import type { MapId } from './MapSpecs';
+import type { BiomeSpawnTable, BlockOverrides, CityMapData, ManualPatches, TopologyData } from './MapTypes';
 
-export * from './MapTypes';
+export { compileCityMap } from './MapCompiler';
 export * from './MapSpecs';
 export { generateDefaultTopology } from './MapTopology';
-export { compileCityMap } from './MapCompiler';
+export * from './MapTypes';
 
 interface BuiltMapAsset {
   id: string;
@@ -49,7 +43,7 @@ const BUILT_MAP_ASSETS: Record<MapId, BuiltMapAsset> = {
 export function generateCityMap(
   mapId: MapId,
   blockOverrides?: BlockOverrides,
-  manualPatches?: ManualPatches
+  manualPatches?: ManualPatches,
 ): CityMapData {
   const asset = BUILT_MAP_ASSETS[mapId] ?? BUILT_MAP_ASSETS.shibuya;
   const mergedOverrides: BlockOverrides = {
@@ -59,10 +53,7 @@ export function generateCityMap(
     },
   };
   const mergedPatches: ManualPatches = {
-    patches: [
-      ...(asset.manualPatches?.patches ?? []),
-      ...(manualPatches?.patches ?? []),
-    ],
+    patches: [...(asset.manualPatches?.patches ?? []), ...(manualPatches?.patches ?? [])],
   };
   const mergedTopology: TopologyData = asset.biomeSpawns
     ? {

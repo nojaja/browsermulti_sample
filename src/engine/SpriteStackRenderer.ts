@@ -1,23 +1,17 @@
 import * as THREE from 'three';
-import { PLAYER_COLORS, VEHICLES, VehicleCategory } from '../game/constants';
-import { CharacterActor, PlayerActor } from '../game/CharacterActor';
+import { type CharacterActor, PlayerActor } from '../game/CharacterActor';
 import type { ActorRole } from '../game/config/actorConfig';
-import { WorldState } from '../game/WorldState';
+import { PLAYER_COLORS, VEHICLES, type VehicleCategory } from '../game/constants';
+import { getVehicleDamageStage, type WorldState } from '../game/WorldState';
 import { TileType } from '../map/MapData';
-import { DecalParticlePool, SkidSize } from './DecalParticlePool';
+import { CombatVfxPool } from './CombatVfxPool';
+import { DecalParticlePool, type SkidSize } from './DecalParticlePool';
+import { DynamicLightPool } from './DynamicLightPool';
+import { computeDropShadowOffset, getTimeOfDayPalette, RENDER_LAYERS, type TimeOfDay } from './LightingShadowSystem';
+import { LightningRenderer } from './LightningBolt';
 import { SkidMarkSystem } from './SkidMarkSystem';
-import {
-  computeDropShadowOffset,
-  getTimeOfDayPalette,
-  RENDER_LAYERS,
-  TimeOfDay,
-} from './LightingShadowSystem';
 import { SpriteStackAssets } from './SpriteStackAssets';
 import { createSpriteStackGeometry, createSpriteStackMaterial } from './SpriteStackMesh';
-import { CombatVfxPool } from './CombatVfxPool';
-import { DynamicLightPool } from './DynamicLightPool';
-import { LightningRenderer } from './LightningBolt';
-import { getVehicleDamageStage } from '../game/WorldState';
 
 const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
 
@@ -179,7 +173,7 @@ export class SpriteStackRenderer {
       this.sparkGroup,
       this.vfxPool.group,
       this.lightningRenderer.group,
-      this.xrayMesh
+      this.xrayMesh,
     );
   }
 
@@ -214,7 +208,7 @@ export class SpriteStackRenderer {
     widthMeters: number,
     lengthMeters: number,
     heightMeters: number,
-    yBase = 0
+    yBase = 0,
   ): THREE.BufferGeometry | null {
     const cacheKey = `${key}|${widthMeters}|${lengthMeters}|${heightMeters}|${yBase}`;
     const cached = this.stackGeoCache.get(cacheKey);
@@ -259,7 +253,7 @@ export class SpriteStackRenderer {
       spec.widthMeters,
       spec.lengthMeters,
       heightMeters,
-      RENDER_LAYERS.VEHICLE.yOffset
+      RENDER_LAYERS.VEHICLE.yOffset,
     );
     if (!geo) return;
     this.attachStackMesh(g, geo, tex, RENDER_LAYERS.VEHICLE.renderOrder);
@@ -277,12 +271,7 @@ export class SpriteStackRenderer {
    * @param tex スライスシートテクスチャ
    * @param renderOrder 描画順序
    */
-  private attachStackMesh(
-    g: THREE.Group,
-    geo: THREE.BufferGeometry,
-    tex: THREE.Texture,
-    renderOrder: number
-  ): void {
+  private attachStackMesh(g: THREE.Group, geo: THREE.BufferGeometry, tex: THREE.Texture, renderOrder: number): void {
     const bodyGroup = g.userData.bodyGroup as THREE.Group | undefined;
     if (bodyGroup) g.remove(bodyGroup);
 
@@ -312,9 +301,7 @@ export class SpriteStackRenderer {
 
     const downedKey = `${baseKey}_downed`;
     const downedTex = this.assets.getTexture(downedKey);
-    const downedGeo = downedTex
-      ? this.getOrCreateStackGeometry(downedKey, 1.35, 1.68, 0.45, 0)
-      : null;
+    const downedGeo = downedTex ? this.getOrCreateStackGeometry(downedKey, 1.35, 1.68, 0.45, 0) : null;
     if (downedTex && downedGeo) {
       const downedMesh = new THREE.Mesh(downedGeo, createSpriteStackMaterial(downedTex));
       downedMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
@@ -349,9 +336,7 @@ export class SpriteStackRenderer {
       return;
     }
 
-    const visual =
-      (stackMesh as THREE.Object3D | undefined) ??
-      (g.userData.bodyGroup as THREE.Object3D | undefined);
+    const visual = (stackMesh as THREE.Object3D | undefined) ?? (g.userData.bodyGroup as THREE.Object3D | undefined);
     if (!visual) return;
     if (downed) {
       visual.rotation.z = Math.PI / 2;
@@ -373,12 +358,7 @@ export class SpriteStackRenderer {
    * @param weaponId 装備中武器 ID
    * @param elapsedSec ワールド経過時間（秒）
    */
-  private updateCharacterTexture(
-    mesh: THREE.Group,
-    speed: number,
-    weaponId: string,
-    elapsedSec: number
-  ): void {
+  private updateCharacterTexture(mesh: THREE.Group, speed: number, weaponId: string, elapsedSec: number): void {
     if (mesh.userData.isDowned) return;
     const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
     const baseKey = mesh.userData.baseKey as string | undefined;
@@ -463,7 +443,7 @@ export class SpriteStackRenderer {
     shadow: THREE.Mesh | undefined,
     world: WorldState,
     isDownedDead: boolean,
-    dt = 0
+    dt = 0,
   ): void {
     this.upgradeCharacterToSpriteStack(mesh);
     const isAliveOnFoot = actor.alive && actor.vehicleId === null;
@@ -483,7 +463,7 @@ export class SpriteStackRenderer {
     mesh.position.set(
       actor.x + Math.cos(actor.angle) * netForward,
       drawZ + RENDER_LAYERS.PED.yOffset,
-      actor.y + Math.sin(actor.angle) * netForward
+      actor.y + Math.sin(actor.angle) * netForward,
     );
     mesh.rotation.y = -actor.angle;
     mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
@@ -540,7 +520,7 @@ export class SpriteStackRenderer {
     speed: number,
     isDowned: boolean,
     elapsedSec: number,
-    punchProgress = 0
+    punchProgress = 0,
   ): void {
     const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
     if (!stackMesh || isDowned) return;
@@ -574,7 +554,7 @@ export class SpriteStackRenderer {
     shadow: THREE.Mesh | undefined,
     actor: CharacterActor,
     groundZ: number,
-    visible: boolean
+    visible: boolean,
   ): void {
     if (!shadow || !visible) return;
     const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ);
@@ -606,7 +586,7 @@ export class SpriteStackRenderer {
       meta.sliceW * pxToMeters,
       meta.sliceH * pxToMeters,
       meta.sliceCount * pxToMeters * 1.15,
-      0
+      0,
     );
     if (!geo) return null;
 
@@ -644,7 +624,7 @@ export class SpriteStackRenderer {
     if (category === 'police' || category === 'ambulance' || category === 'firetruck') {
       const light = new THREE.Mesh(
         new THREE.BoxGeometry(0.4, 0.22, 0.9),
-        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+        new THREE.MeshBasicMaterial({ color: 0xef4444 }),
       );
       light.position.y = 1.65;
       g.userData.sirenLight = light;
@@ -655,7 +635,7 @@ export class SpriteStackRenderer {
     if (category !== 'train') {
       const brake = new THREE.Mesh(
         new THREE.BoxGeometry(0.15, 0.2, spec.widthMeters * 0.72),
-        new THREE.MeshBasicMaterial({ color: 0xff1e42 })
+        new THREE.MeshBasicMaterial({ color: 0xff1e42 }),
       );
       brake.position.set(-spec.lengthMeters * 0.5, 0.55, 0);
       brake.visible = false;
@@ -664,7 +644,7 @@ export class SpriteStackRenderer {
 
       const damageMarker = new THREE.Mesh(
         new THREE.SphereGeometry(0.45, 6, 6),
-        new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.75 })
+        new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.75 }),
       );
       damageMarker.position.set(spec.lengthMeters * 0.25, 1.5, 0);
       damageMarker.visible = false;
@@ -676,7 +656,7 @@ export class SpriteStackRenderer {
       doorPivot.position.set(spec.lengthMeters * 0.15, 0.58, spec.widthMeters * 0.5);
       const doorPanel = new THREE.Mesh(
         new THREE.BoxGeometry(spec.lengthMeters * 0.28, 0.42, 0.12),
-        new THREE.MeshLambertMaterial({ color: baseColor.clone().multiplyScalar(0.9) })
+        new THREE.MeshLambertMaterial({ color: baseColor.clone().multiplyScalar(0.9) }),
       );
       doorPanel.position.set(-spec.lengthMeters * 0.14, 0, 0);
       doorPivot.add(doorPanel);
@@ -695,7 +675,7 @@ export class SpriteStackRenderer {
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           side: THREE.DoubleSide,
-        })
+        }),
       );
       cone.rotation.z = Math.PI / 2;
       cone.position.set(spec.lengthMeters * 0.5 + 4.2, 0.35, 0);
@@ -721,16 +701,12 @@ export class SpriteStackRenderer {
     spec: (typeof VEHICLES)[VehicleCategory],
     baseColor: THREE.Color,
     category: VehicleCategory,
-    layerIdx: number
+    layerIdx: number,
   ): THREE.Mesh {
     const isUpper = layerIdx >= 4;
     const shrink = isUpper ? 0.72 : 1.0;
     const widthScale = isUpper ? 0.82 : 1.0;
-    const geo = new THREE.BoxGeometry(
-      spec.lengthMeters * shrink,
-      0.24,
-      spec.widthMeters * widthScale
-    );
+    const geo = new THREE.BoxGeometry(spec.lengthMeters * shrink, 0.24, spec.widthMeters * widthScale);
     const c = baseColor.clone().multiplyScalar(0.75 + layerIdx * 0.05);
     if (layerIdx === 4 && category !== 'truck') {
       c.setHex(0x1e293b);
@@ -776,28 +752,28 @@ export class SpriteStackRenderer {
   private createCharacterMesh(
     fallbackColor: THREE.ColorRepresentation,
     baseKey: string,
-    isTagTarget = false
+    isTagTarget = false,
   ): THREE.Group {
     const g = new THREE.Group();
     const bodyGroup = new THREE.Group();
 
     const body = new THREE.Mesh(
       new THREE.CylinderGeometry(0.42, 0.48, 1.1, 8),
-      new THREE.MeshLambertMaterial({ color: fallbackColor })
+      new THREE.MeshLambertMaterial({ color: fallbackColor }),
     );
     body.position.y = 0.65;
     bodyGroup.add(body);
 
     const head = new THREE.Mesh(
       new THREE.SphereGeometry(0.32, 8, 8),
-      new THREE.MeshLambertMaterial({ color: 0xfde68a })
+      new THREE.MeshLambertMaterial({ color: 0xfde68a }),
     );
     head.position.y = 1.35;
     bodyGroup.add(head);
 
     const gun = new THREE.Mesh(
       new THREE.BoxGeometry(0.65, 0.18, 0.18),
-      new THREE.MeshLambertMaterial({ color: 0x0f172a })
+      new THREE.MeshLambertMaterial({ color: 0x0f172a }),
     );
     gun.position.set(0.45, 0.9, 0.15);
     bodyGroup.add(gun);
@@ -810,7 +786,7 @@ export class SpriteStackRenderer {
     if (isTagTarget) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.7, 0.95, 16),
-        new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide }),
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.08;
@@ -830,10 +806,7 @@ export class SpriteStackRenderer {
   private createPickupObject(kind: string): THREE.Group {
     const g = new THREE.Group();
     const color = PICKUP_COLORS[kind] ?? 0xfacc15;
-    const fallback = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.9, 0.9),
-      new THREE.MeshBasicMaterial({ color })
-    );
+    const fallback = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.MeshBasicMaterial({ color }));
     g.add(fallback);
     g.userData.fallback = fallback;
     g.userData.kind = kind;
@@ -863,7 +836,7 @@ export class SpriteStackRenderer {
       meta.sliceW * pxToMeters,
       meta.sliceH * pxToMeters,
       meta.sliceCount * pxToMeters * 1.15,
-      -0.35
+      -0.35,
     );
     if (!geo) return;
 
@@ -962,7 +935,7 @@ export class SpriteStackRenderer {
   private syncSingleVehicle(
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
     world: WorldState,
-    dt: number
+    dt: number,
   ): void {
     let mesh = this.vehicleMeshes.get(v.id);
     let shadow = this.vehicleShadows.get(v.id);
@@ -1006,7 +979,7 @@ export class SpriteStackRenderer {
   private updateVehicleDamageVisuals(
     mesh: THREE.Group,
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    dt: number
+    dt: number,
   ): void {
     const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
     if (stackMesh) {
@@ -1026,7 +999,7 @@ export class SpriteStackRenderer {
   private syncVehicleDamageTexture(
     mesh: THREE.Group,
     stackMesh: THREE.Mesh,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
   ): void {
     if (!this.assets.ready) return;
     let desiredState: 'burned' | 'damaged' | 'normal' = 'normal';
@@ -1039,8 +1012,7 @@ export class SpriteStackRenderer {
 
     const suffix = desiredState === 'normal' ? '' : `_${desiredState}`;
     const tex =
-      this.assets.getTexture(`vehicles/${v.category}${suffix}`) ??
-      this.assets.getTexture(`vehicles/${v.category}`);
+      this.assets.getTexture(`vehicles/${v.category}${suffix}`) ?? this.assets.getTexture(`vehicles/${v.category}`);
     if (tex) {
       const mat = stackMesh.material as THREE.MeshLambertMaterial;
       mat.map = tex;
@@ -1057,7 +1029,7 @@ export class SpriteStackRenderer {
    */
   private syncVehicleDamageEmissive(
     stackMesh: THREE.Mesh,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
   ): void {
     if (!(stackMesh.material instanceof THREE.MeshLambertMaterial)) return;
     if (v.hitFlashTimer > 0) {
@@ -1081,7 +1053,7 @@ export class SpriteStackRenderer {
   private emitVehicleDamageVfx(
     mesh: THREE.Group,
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    dt: number
+    dt: number,
   ): void {
     const stage = getVehicleDamageStage(v);
     if (v.exploded || (stage < 2 && !v.onFire)) return;
@@ -1120,7 +1092,7 @@ export class SpriteStackRenderer {
     hoodY: number,
     vx: number,
     vy: number,
-    dt: number
+    dt: number,
   ): void {
     const smokeCounter = typeof mesh.userData.vfxSmokeCount === 'number' ? mesh.userData.vfxSmokeCount : 0;
     mesh.userData.vfxSmokeCount = smokeCounter + 1;
@@ -1146,7 +1118,7 @@ export class SpriteStackRenderer {
   private updateVehicleLightsAndDoor(
     mesh: THREE.Group,
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    elapsedSec: number
+    elapsedSec: number,
   ): void {
     const brakeMesh = mesh.userData.brakeLight as THREE.Mesh | undefined;
     if (brakeMesh) brakeMesh.visible = v.braking;
@@ -1165,7 +1137,7 @@ export class SpriteStackRenderer {
   private updateVehicleSirenAndMarker(
     mesh: THREE.Group,
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    elapsedSec: number
+    elapsedSec: number,
   ): void {
     const sirenMesh = mesh.userData.sirenLight as THREE.Mesh | undefined;
     if (sirenMesh) {
@@ -1209,7 +1181,7 @@ export class SpriteStackRenderer {
    */
   private emitVehicleTireSmoke(
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    world: WorldState
+    world: WorldState,
   ): void {
     if (v.exploded || !v.skidding) return;
     const last = this.lastSkidPos.get(v.id);
@@ -1321,14 +1293,7 @@ export class SpriteStackRenderer {
         this.pedestrianShadows.set(ped.id, shadow);
         this.group.add(shadow);
       }
-      this.syncCharacterActorVisual(
-        ped,
-        mesh,
-        shadow,
-        world,
-        ped.state === 'dead' && ped.timer > 0,
-        dt
-      );
+      this.syncCharacterActorVisual(ped, mesh, shadow, world, ped.state === 'dead' && ped.timer > 0, dt);
     }
     for (const [pedId, mesh] of this.pedestrianMeshes.entries()) {
       if (activePedIds.has(pedId)) continue;
@@ -1371,10 +1336,7 @@ export class SpriteStackRenderer {
    * @returns 描画色と球体半径
    * @description 武器種別と爆発有無に応じた弾丸メッシュの色・サイズを返す。
    */
-  private resolveProjectileStyle(
-    weaponId: string,
-    explosionRadius: number
-  ): { color: number; radius: number } {
+  private resolveProjectileStyle(weaponId: string, explosionRadius: number): { color: number; radius: number } {
     if (weaponId === 'electro_gun') {
       return { color: 0x38bdf8, radius: 0.16 };
     }
@@ -1403,11 +1365,11 @@ export class SpriteStackRenderer {
         const rocketGroup = new THREE.Group();
         const body = new THREE.Mesh(
           new THREE.BoxGeometry(0.65, 0.2, 0.2),
-          new THREE.MeshBasicMaterial({ color: 0x15803d })
+          new THREE.MeshBasicMaterial({ color: 0x15803d }),
         );
         const nose = new THREE.Mesh(
           new THREE.BoxGeometry(0.22, 0.22, 0.22),
-          new THREE.MeshBasicMaterial({ color: 0xf97316 })
+          new THREE.MeshBasicMaterial({ color: 0xf97316 }),
         );
         nose.position.x = 0.35;
         rocketGroup.add(body, nose);
@@ -1418,10 +1380,7 @@ export class SpriteStackRenderer {
         continue;
       }
       const { color, radius } = this.resolveProjectileStyle(prj.weaponId, prj.explosionRadius);
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(radius, 6, 6),
-        new THREE.MeshBasicMaterial({ color })
-      );
+      const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 6, 6), new THREE.MeshBasicMaterial({ color }));
       m.position.set(prj.x, prjZ, prj.y);
       this.projectileGroup.add(m);
     }
@@ -1438,10 +1397,8 @@ export class SpriteStackRenderer {
     }
     for (const h of world.hazards) {
       const m = new THREE.Mesh(
-        h.kind === 'oil'
-          ? new THREE.CircleGeometry(1.1, 10)
-          : new THREE.CylinderGeometry(0.35, 0.4, 0.2, 8),
-        new THREE.MeshBasicMaterial({ color: h.kind === 'oil' ? 0x09090b : 0xef4444 })
+        h.kind === 'oil' ? new THREE.CircleGeometry(1.1, 10) : new THREE.CylinderGeometry(0.35, 0.4, 0.2, 8),
+        new THREE.MeshBasicMaterial({ color: h.kind === 'oil' ? 0x09090b : 0xef4444 }),
       );
       if (h.kind === 'oil') m.rotation.x = -Math.PI / 2;
       const hGroundZ = world.getGroundElevationAt(h.x, h.y);
@@ -1507,7 +1464,7 @@ export class SpriteStackRenderer {
    */
   private resolveShotVfxConfig(
     weaponId: string,
-    isSilenced: boolean
+    isSilenced: boolean,
   ): { flashScale: number; recoilSec: number; lightTtl: number; lightIntensity: number } {
     if (weaponId === 'rocket') {
       return {
@@ -1651,7 +1608,7 @@ export class SpriteStackRenderer {
         transparent: true,
         opacity: 0.55,
         depthWrite: false,
-      })
+      }),
     );
     puff.rotation.x = -Math.PI / 2;
     puff.position.set(x, RENDER_LAYERS.VFX.yOffset, y);

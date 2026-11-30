@@ -1,12 +1,13 @@
 import { TileType } from '../../map/MapData';
-import type { IWorldState as WorldState, VehicleEntity } from '../WorldTypes';
-import { computeVehicleObbContact } from './VehiclePhysicsSystem';
+import { VEHICLES } from '../constants';
+import type { VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
 
 export const PATHFIND_CELL_SIZE = 2.0;
 export const PATHFIND_MAX_TARGET_DIST = 60.0;
 const PATHFIND_MARGIN_METERS = 36.0;
-const PATHFIND_MAX_ITERATIONS = 5000;
-const LOS_STEP_METERS = 0.5;
+const PATHFIND_MAX_ITERATIONS = 2000;
+const LOS_STEP_METERS = 0.65;
+const HEURISTIC_TIE_BREAK = 1.001;
 
 const STEP_DIRS: ReadonlyArray<readonly [number, number, number]> = [
   [1, 0, 1],
@@ -37,13 +38,24 @@ interface GridBounds {
   rows: number;
 }
 
+interface VehicleObstacleProxy {
+  x: number;
+  y: number;
+  cosNeg: number;
+  sinNeg: number;
+  halfL: number;
+  halfW: number;
+  boundRadius: number;
+}
+
 interface AStarSearchContext {
   bounds: GridBounds;
   startIdx: number;
   goalIdx: number;
   options: PathfinderOptions;
-  nearbyVehicles: VehicleEntity[];
+  vehicles: VehicleObstacleProxy[];
   blockedCache: Int8Array;
+  elevCache: Float32Array;
   gScore: Float32Array;
   cameFrom: Int32Array;
   closed: Uint8Array;
@@ -67,6 +79,14 @@ class MinScoreHeap {
   }
 
   /**
+   * ヒープを空にリセットする（内部配列は再利用する）。
+   */
+  clear(): void {
+    this.indices.length = 0;
+    this.scores.length = 0;
+  }
+
+  /**
    * 要素をヒープへ追加する。
    * @param index グリッドセルインデックス
    * @param score 推定総コスト fScore
@@ -82,11 +102,12 @@ class MinScoreHeap {
    * @returns 最小スコアのセルインデックス（空の場合は -1）
    */
   pop(): number {
-    if (this.indices.length === 0) return -1;
+    const len = this.indices.length;
+    if (len === 0) return -1;
     const top = this.indices[0];
-    const lastIdx = this.indices.pop()!;
-    const lastScore = this.scores.pop()!;
-    if (this.indices.length > 0) {
+    const lastIdx = this.indices.pop() ?? -1;
+    const lastScore = this.scores.pop() ?? 0;
+    if (len > 1) {
       this.indices[0] = lastIdx;
       this.scores[0] = lastScore;
       this.sinkDown(0);
@@ -139,9 +160,57 @@ class MinScoreHeap {
 }
 
 /**
+ * 車両エンティティから高速OBB判定用プロキシを生成する。
+ * @param v 車両エンティティ
+ * @returns 事前計算済み障害物プロキシ
+ */
+function buildVehicleProxy(v: VehicleEntity): VehicleObstacleProxy {
+  const spec = VEHICLES[v.category];
+  const halfL = spec.lengthMeters * 0.5;
+  const halfW = spec.widthMeters * 0.5;
+  return {
+    x: v.x,
+    y: v.y,
+    cosNeg: Math.cos(-v.angle),
+    sinNeg: Math.sin(-v.angle),
+    halfL,
+    halfW,
+    boundRadius: Math.hypot(halfL, halfW),
+  };
+}
+
+/**
+ * 指定円と事前計算済み車両OBBプロキシが接触しているか判定する。
+ * @param wx 判定中心X座標
+ * @param wy 判定中心Y座標
+ * @param radius 衝突半径
+ * @param v 車両プロキシ
+ * @returns 接触している場合は true
+ */
+function isVehicleProxyHit(wx: number, wy: number, radius: number, v: VehicleObstacleProxy): boolean {
+  const dx = wx - v.x;
+  const dy = wy - v.y;
+  const maxR = v.boundRadius + radius;
+  if (dx * dx + dy * dy >= maxR * maxR) return false;
+
+  const localX = dx * v.cosNeg - dy * v.sinNeg;
+  const localY = dx * v.sinNeg + dy * v.cosNeg;
+  const rx = localX - Math.max(-v.halfL, Math.min(v.halfL, localX));
+  const ry = localY - Math.max(-v.halfW, Math.min(v.halfW, localY));
+  return rx * rx + ry * ry < radius * radius;
+}
+
+/**
  * ワールド状態を参照し、建物・橋脚・段差・水・車両を回避する A* 経路探索を提供するクラス。
  */
 export class BotPathfinder {
+  private gScoreBuf = new Float32Array(0);
+  private cameFromBuf = new Int32Array(0);
+  private closedBuf = new Uint8Array(0);
+  private blockedCacheBuf = new Int8Array(0);
+  private elevCacheBuf = new Float32Array(0);
+  private readonly sharedHeap = new MinScoreHeap();
+
   /**
    * 経路探索器の初期化。
    * @param world ワールド状態インターフェース
@@ -158,27 +227,11 @@ export class BotPathfinder {
    * @param options クリアランスや除外車両などのオプション
    * @returns 目標までのウェイポイント配列（到達不能時は空配列）
    */
-  findPath(
-    startX: number,
-    startY: number,
-    goalX: number,
-    goalY: number,
-    options: PathfinderOptions
-  ): PathPoint[] {
+  findPath(startX: number, startY: number, goalX: number, goalY: number, options: PathfinderOptions): PathPoint[] {
     const bounds = this.computeGridBounds(startX, startY, goalX, goalY);
-    const nearbyVehicles = this.collectNearbyVehicles(bounds, options.excludeVehicleId);
+    const vehicles = this.collectNearbyVehicles(bounds, options.excludeVehicleId);
 
-    if (
-      this.hasLineOfSight(
-        startX,
-        startY,
-        goalX,
-        goalY,
-        options.clearanceRadius,
-        nearbyVehicles,
-        options.currentZ
-      )
-    ) {
+    if (this.hasLineOfSightFast(startX, startY, goalX, goalY, options.clearanceRadius, vehicles, options.currentZ)) {
       return [{ x: goalX, y: goalY }];
     }
 
@@ -186,7 +239,7 @@ export class BotPathfinder {
     const startCy = this.worldToCell(startY);
     const goalCx = this.worldToCell(goalX);
     const goalCy = this.worldToCell(goalY);
-    const rawPath = this.runAStar(bounds, startCx, startCy, goalCx, goalCy, options, nearbyVehicles);
+    const rawPath = this.runAStar(bounds, startCx, startCy, goalCx, goalCy, options, vehicles);
     if (rawPath.length === 0) return [];
 
     // ゴールセルに到達できた場合のみ最終点を正確なゴール座標に補正する
@@ -194,12 +247,12 @@ export class BotPathfinder {
     if (Math.hypot(goalX - lastPt.x, goalY - lastPt.y) <= PATHFIND_CELL_SIZE * 1.5) {
       rawPath[rawPath.length - 1] = { x: goalX, y: goalY };
     }
-    return this.smoothPath(startX, startY, rawPath, options.clearanceRadius, nearbyVehicles, options.currentZ);
+    const pruned = this.pruneCollinearPoints(startX, startY, rawPath);
+    return this.smoothPath(startX, startY, pruned, options.clearanceRadius, vehicles, options.currentZ);
   }
 
   /**
    * 2点間に障害物・段差のない見通し線が存在するか判定する。
-   * 0.5m刻みで地面高度を追従しながら MapCollisionQuery の段差・スロープ・壁判定を実行する。
    * @param x1 始点X座標
    * @param y1 始点Y座標
    * @param x2 終点X座標
@@ -216,7 +269,31 @@ export class BotPathfinder {
     y2: number,
     clearanceRadius: number,
     nearbyVehicles: VehicleEntity[],
-    initialZ?: number
+    initialZ?: number,
+  ): boolean {
+    const proxies = nearbyVehicles.map(buildVehicleProxy);
+    return this.hasLineOfSightFast(x1, y1, x2, y2, clearanceRadius, proxies, initialZ);
+  }
+
+  /**
+   * 事前計算済み車両プロキシを用いて高速に見通し線を判定する。
+   * @param x1 始点X座標
+   * @param y1 始点Y座標
+   * @param x2 終点X座標
+   * @param y2 終点Y座標
+   * @param clearanceRadius 衝突余裕半径
+   * @param vehicles 事前計算済み車両プロキシ配列
+   * @param initialZ 始点のZ高度（省略時は地面高度）
+   * @returns 見通し線が通る場合は true
+   */
+  private hasLineOfSightFast(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    clearanceRadius: number,
+    vehicles: VehicleObstacleProxy[],
+    initialZ?: number,
   ): boolean {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -229,7 +306,7 @@ export class BotPathfinder {
       const t = i / steps;
       const wx = x1 + dx * t;
       const wy = y1 + dy * t;
-      if (this.isWorldPosBlocked(wx, wy, clearanceRadius, nearbyVehicles, prevZ)) {
+      if (this.isWorldPosBlockedFast(wx, wy, clearanceRadius, vehicles, prevZ)) {
         return false;
       }
       prevZ = this.world.getGroundElevationAt(wx, wy);
@@ -242,16 +319,16 @@ export class BotPathfinder {
    * @param wx ワールドX座標
    * @param wy ワールドY座標
    * @param clearanceRadius 衝突余裕半径
-   * @param nearbyVehicles 周辺の車両リスト
+   * @param vehicles 事前計算済み車両プロキシ配列
    * @param currentZ 現在高度（省略時は段差判定をスキップ）
    * @returns 遮蔽されている場合は true
    */
-  private isWorldPosBlocked(
+  private isWorldPosBlockedFast(
     wx: number,
     wy: number,
     clearanceRadius: number,
-    nearbyVehicles: VehicleEntity[],
-    currentZ?: number
+    vehicles: VehicleObstacleProxy[],
+    currentZ?: number,
   ): boolean {
     if (this.world.getTileAtWorld(wx, wy) === TileType.WATER) {
       return true;
@@ -259,8 +336,8 @@ export class BotPathfinder {
     if (this.world.isPointBlocked(wx, wy, clearanceRadius, currentZ)) {
       return true;
     }
-    for (const v of nearbyVehicles) {
-      if (computeVehicleObbContact(wx, wy, clearanceRadius, v).hit) {
+    for (let i = 0; i < vehicles.length; i++) {
+      if (isVehicleProxyHit(wx, wy, clearanceRadius, vehicles[i])) {
         return true;
       }
     }
@@ -292,21 +369,21 @@ export class BotPathfinder {
   }
 
   /**
-   * 探索境界内に存在する障害物車両を収集する。
+   * 探索境界内に存在する障害物車両をプロキシ化して収集する。
    * @param bounds グリッド境界
    * @param excludeVehicleId 除外する車両ID
-   * @returns 境界内の車両配列
+   * @returns 境界内の車両プロキシ配列
    */
-  private collectNearbyVehicles(bounds: GridBounds, excludeVehicleId?: string | null): VehicleEntity[] {
+  private collectNearbyVehicles(bounds: GridBounds, excludeVehicleId?: string | null): VehicleObstacleProxy[] {
     const minX = bounds.minCx * PATHFIND_CELL_SIZE - 6;
     const minY = bounds.minCy * PATHFIND_CELL_SIZE - 6;
     const maxX = (bounds.minCx + bounds.cols) * PATHFIND_CELL_SIZE + 6;
     const maxY = (bounds.minCy + bounds.rows) * PATHFIND_CELL_SIZE + 6;
-    const list: VehicleEntity[] = [];
+    const list: VehicleObstacleProxy[] = [];
     for (const v of this.world.vehicles.values()) {
       if (v.id === excludeVehicleId) continue;
       if (v.x >= minX && v.x <= maxX && v.y >= minY && v.y <= maxY) {
-        list.push(v);
+        list.push(buildVehicleProxy(v));
       }
     }
     return list;
@@ -331,6 +408,26 @@ export class BotPathfinder {
   }
 
   /**
+   * 探索用 TypedArray バッファを必要サイズで確保・初期化する。
+   * @param total 必要セル総数
+   */
+  private ensureSearchBuffers(total: number): void {
+    if (this.gScoreBuf.length < total) {
+      this.gScoreBuf = new Float32Array(total);
+      this.cameFromBuf = new Int32Array(total);
+      this.closedBuf = new Uint8Array(total);
+      this.blockedCacheBuf = new Int8Array(total);
+      this.elevCacheBuf = new Float32Array(total);
+    }
+    this.gScoreBuf.fill(Infinity, 0, total);
+    this.cameFromBuf.fill(-1, 0, total);
+    this.closedBuf.fill(0, 0, total);
+    this.blockedCacheBuf.fill(-1, 0, total);
+    this.elevCacheBuf.fill(Number.NaN, 0, total);
+    this.sharedHeap.clear();
+  }
+
+  /**
    * A* 探索を実行し、開始セルから目標セルまでのワールド座標列を返す。
    * @param bounds グリッド境界
    * @param startCx 開始セルX
@@ -338,7 +435,7 @@ export class BotPathfinder {
    * @param goalCx 目標セルX
    * @param goalCy 目標セルY
    * @param options 探索オプション
-   * @param nearbyVehicles 周辺車両リスト
+   * @param vehicles 周辺車両プロキシリスト
    * @returns ウェイポイント配列
    */
   private runAStar(
@@ -348,7 +445,7 @@ export class BotPathfinder {
     goalCx: number,
     goalCy: number,
     options: PathfinderOptions,
-    nearbyVehicles: VehicleEntity[]
+    vehicles: VehicleObstacleProxy[],
   ): PathPoint[] {
     const total = bounds.cols * bounds.rows;
     const clampedGoal = this.clampCellToBounds(bounds, goalCx, goalCy);
@@ -356,28 +453,25 @@ export class BotPathfinder {
     const startIdx = (clampedStart.cy - bounds.minCy) * bounds.cols + (clampedStart.cx - bounds.minCx);
     const goalIdx = (clampedGoal.cy - bounds.minCy) * bounds.cols + (clampedGoal.cx - bounds.minCx);
 
-    const gScore = new Float32Array(total).fill(Infinity);
-    const cameFrom = new Int32Array(total).fill(-1);
-    const closed = new Uint8Array(total);
-    const blockedCache = new Int8Array(total).fill(-1);
-    blockedCache[startIdx] = 0;
-    blockedCache[goalIdx] = 0;
+    this.ensureSearchBuffers(total);
+    this.blockedCacheBuf[startIdx] = 0;
+    this.blockedCacheBuf[goalIdx] = 0;
 
-    const heap = new MinScoreHeap();
-    gScore[startIdx] = 0;
-    heap.push(startIdx, this.heuristic(clampedStart.cx, clampedStart.cy, clampedGoal.cx, clampedGoal.cy));
+    this.gScoreBuf[startIdx] = 0;
+    this.sharedHeap.push(startIdx, this.heuristic(clampedStart.cx, clampedStart.cy, clampedGoal.cx, clampedGoal.cy));
 
     const ctx: AStarSearchContext = {
       bounds,
       startIdx,
       goalIdx,
       options,
-      nearbyVehicles,
-      blockedCache,
-      gScore,
-      cameFrom,
-      closed,
-      heap,
+      vehicles,
+      blockedCache: this.blockedCacheBuf,
+      elevCache: this.elevCacheBuf,
+      gScore: this.gScoreBuf,
+      cameFrom: this.cameFromBuf,
+      closed: this.closedBuf,
+      heap: this.sharedHeap,
     };
 
     return this.executeAStarLoop(ctx, clampedGoal.cx, clampedGoal.cy);
@@ -397,13 +491,13 @@ export class BotPathfinder {
     let bestH = Infinity;
 
     while (!ctx.heap.isEmpty && iterations < PATHFIND_MAX_ITERATIONS) {
-      iterations++;
       const currIdx = ctx.heap.pop();
       if (currIdx === ctx.goalIdx) {
         return this.reconstructPath(ctx.bounds, ctx.cameFrom, currIdx);
       }
       if (ctx.closed[currIdx]) continue;
       ctx.closed[currIdx] = 1;
+      iterations++;
 
       const currCx = ctx.bounds.minCx + (currIdx % ctx.bounds.cols);
       const currCy = ctx.bounds.minCy + Math.floor(currIdx / ctx.bounds.cols);
@@ -429,14 +523,12 @@ export class BotPathfinder {
     const { bounds } = ctx;
     const localX = currIdx % bounds.cols;
     const localY = Math.floor(currIdx / bounds.cols);
-    const cx = bounds.minCx + localX;
-    const cy = bounds.minCy + localY;
-    const currWx = this.cellToWorld(cx);
-    const currWy = this.cellToWorld(cy);
+    const currWx = this.cellToWorld(bounds.minCx + localX);
+    const currWy = this.cellToWorld(bounds.minCy + localY);
     const currZ =
       currIdx === ctx.startIdx && ctx.options.currentZ !== undefined
         ? ctx.options.currentZ
-        : this.world.getGroundElevationAt(currWx, currWy);
+        : this.getCellElevationCached(ctx, currIdx, currWx, currWy);
 
     for (const [dx, dy, stepCost] of STEP_DIRS) {
       this.tryRelaxNeighbor(ctx, currIdx, localX, localY, currWx, currWy, currZ, dx, dy, stepCost, goalCx, goalCy);
@@ -470,7 +562,7 @@ export class BotPathfinder {
     dy: number,
     stepCost: number,
     goalCx: number,
-    goalCy: number
+    goalCy: number,
   ): void {
     const { bounds } = ctx;
     const nLx = localX + dx;
@@ -482,7 +574,7 @@ export class BotPathfinder {
 
     const nWx = this.cellToWorld(bounds.minCx + nLx);
     const nWy = this.cellToWorld(bounds.minCy + nLy);
-    if (!this.hasLineOfSight(currWx, currWy, nWx, nWy, ctx.options.clearanceRadius, ctx.nearbyVehicles, currZ)) {
+    if (this.isStepTransitionBlocked(ctx, nIdx, currWx, currWy, currZ, nWx, nWy)) {
       return;
     }
 
@@ -496,6 +588,39 @@ export class BotPathfinder {
   }
 
   /**
+   * 隣接セル間の移動において中間点遮蔽および段差・スロープ遷移の可否を判定する。
+   * @param ctx 探索コンテキスト
+   * @param nIdx 隣接セルインデックス
+   * @param currWx 現在ワールドX
+   * @param currWy 現在ワールドY
+   * @param currZ 現在高度
+   * @param nWx 隣接ワールドX
+   * @param nWy 隣接ワールドY
+   * @returns 遷移が遮蔽されている場合は true
+   */
+  private isStepTransitionBlocked(
+    ctx: AStarSearchContext,
+    nIdx: number,
+    currWx: number,
+    currWy: number,
+    currZ: number,
+    nWx: number,
+    nWy: number,
+  ): boolean {
+    const midX = (currWx + nWx) * 0.5;
+    const midY = (currWy + nWy) * 0.5;
+    if (this.isWorldPosBlockedFast(midX, midY, ctx.options.clearanceRadius, ctx.vehicles, currZ)) {
+      return true;
+    }
+    const nextZ = this.getCellElevationCached(ctx, nIdx, nWx, nWy);
+    if (nextZ > currZ + 0.65) {
+      const midZ = this.world.getGroundElevationAt(midX, midY);
+      return this.world.isPointBlocked(nWx, nWy, ctx.options.clearanceRadius, midZ);
+    }
+    return false;
+  }
+
+  /**
    * 斜め移動時に角抜けが発生しないか隣接2セルの通行可否を確認する。
    * @param ctx 探索コンテキスト
    * @param localX 現在ローカルX
@@ -504,17 +629,24 @@ export class BotPathfinder {
    * @param dy Y移動量
    * @returns 斜め移動可能な場合は true
    */
-  private canStepDiagonally(
-    ctx: AStarSearchContext,
-    localX: number,
-    localY: number,
-    dx: number,
-    dy: number
-  ): boolean {
-    return (
-      !this.isCellBlockedCached(ctx, localX + dx, localY) &&
-      !this.isCellBlockedCached(ctx, localX, localY + dy)
-    );
+  private canStepDiagonally(ctx: AStarSearchContext, localX: number, localY: number, dx: number, dy: number): boolean {
+    return !this.isCellBlockedCached(ctx, localX + dx, localY) && !this.isCellBlockedCached(ctx, localX, localY + dy);
+  }
+
+  /**
+   * キャッシュを参照してローカルセルの地面高度を取得する。
+   * @param ctx 探索コンテキスト
+   * @param idx セルインデックス
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @returns 地面高度（m）
+   */
+  private getCellElevationCached(ctx: AStarSearchContext, idx: number, wx: number, wy: number): number {
+    const cached = ctx.elevCache[idx];
+    if (!Number.isNaN(cached)) return cached;
+    const elev = this.world.getGroundElevationAt(wx, wy);
+    ctx.elevCache[idx] = elev;
+    return elev;
   }
 
   /**
@@ -530,7 +662,7 @@ export class BotPathfinder {
     if (cached !== -1) return cached === 1;
     const wx = this.cellToWorld(ctx.bounds.minCx + localX);
     const wy = this.cellToWorld(ctx.bounds.minCy + localY);
-    const blocked = this.isWorldPosBlocked(wx, wy, ctx.options.clearanceRadius, ctx.nearbyVehicles);
+    const blocked = this.isWorldPosBlockedFast(wx, wy, ctx.options.clearanceRadius, ctx.vehicles);
     ctx.blockedCache[idx] = blocked ? 1 : 0;
     return blocked;
   }
@@ -550,7 +682,7 @@ export class BotPathfinder {
   }
 
   /**
-   * オクタイル距離（8方向移動用の許容ヒューリスティック）を返す。
+   * オクタイル距離（タイブレーク付き許容ヒューリスティック）を返す。
    * @param ax 始点セルX
    * @param ay 始点セルY
    * @param bx 終点セルX
@@ -562,7 +694,7 @@ export class BotPathfinder {
     const dy = Math.abs(ay - by);
     const minD = Math.min(dx, dy);
     const maxD = Math.max(dx, dy);
-    return minD * Math.SQRT2 + (maxD - minD);
+    return (minD * Math.SQRT2 + (maxD - minD)) * HEURISTIC_TIE_BREAK;
   }
 
   /**
@@ -591,12 +723,38 @@ export class BotPathfinder {
   }
 
   /**
+   * 連続する同方向（共線）の中間ポイントを間引き、見通し線スムージングの負荷を軽減する。
+   * @param startX 開始X座標
+   * @param startY 開始Y座標
+   * @param rawPath 生のウェイポイント列
+   * @returns 共線間引き後のウェイポイント列
+   */
+  private pruneCollinearPoints(startX: number, startY: number, rawPath: PathPoint[]): PathPoint[] {
+    if (rawPath.length <= 2) return rawPath;
+    const pruned: PathPoint[] = [];
+    let prevX = startX;
+    let prevY = startY;
+    for (let i = 0; i < rawPath.length - 1; i++) {
+      const curr = rawPath[i];
+      const next = rawPath[i + 1];
+      const cross = (curr.x - prevX) * (next.y - curr.y) - (curr.y - prevY) * (next.x - curr.x);
+      if (Math.abs(cross) > 1e-3) {
+        pruned.push(curr);
+        prevX = curr.x;
+        prevY = curr.y;
+      }
+    }
+    pruned.push(rawPath[rawPath.length - 1]);
+    return pruned;
+  }
+
+  /**
    * 見通し線（String Pulling）を用いて冗長な中間ウェイポイントを間引く。
    * @param startX 開始X座標
    * @param startY 開始Y座標
-   * @param rawPath A* で得られた生のウェイポイント列
+   * @param rawPath A* で得られたウェイポイント列
    * @param clearanceRadius 衝突余裕半径
-   * @param nearbyVehicles 周辺車両リスト
+   * @param vehicles 周辺車両プロキシリスト
    * @param initialZ 開始点のZ高度
    * @returns スムージングされたウェイポイント配列
    */
@@ -605,8 +763,8 @@ export class BotPathfinder {
     startY: number,
     rawPath: PathPoint[],
     clearanceRadius: number,
-    nearbyVehicles: VehicleEntity[],
-    initialZ?: number
+    vehicles: VehicleObstacleProxy[],
+    initialZ?: number,
   ): PathPoint[] {
     if (rawPath.length <= 1) return rawPath;
     const smoothed: PathPoint[] = [];
@@ -619,14 +777,14 @@ export class BotPathfinder {
       let furthest = cursor;
       for (let next = rawPath.length - 1; next > cursor; next--) {
         if (
-          this.hasLineOfSight(
+          this.hasLineOfSightFast(
             anchorX,
             anchorY,
             rawPath[next].x,
             rawPath[next].y,
             clearanceRadius,
-            nearbyVehicles,
-            anchorZ
+            vehicles,
+            anchorZ,
           )
         ) {
           furthest = next;
