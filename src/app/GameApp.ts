@@ -2248,11 +2248,19 @@ export class GameApp {
       this.paused = false;
     });
     ov.querySelector('#btn-quit')?.addEventListener('click', () => {
-      if (this.guestEventChannel && this.guestEventChannel.readyState === 'open') {
-        this.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
-      }
-      this.showTitleScreen();
+      this.leaveAndReturnToTitle();
     });
+  }
+
+  /**
+   * ゲスト退出通知送信＋タイトル画面復帰
+   * ポーズ画面・リザルト画面からタイトルへ戻る際、ゲスト接続中であればホストへ退出イベントを通知してからタイトル画面へ遷移する。
+   */
+  private leaveAndReturnToTitle(): void {
+    if (this.guestEventChannel && this.guestEventChannel.readyState === 'open') {
+      this.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
+    }
+    this.showTitleScreen();
   }
 
   /**
@@ -3095,10 +3103,7 @@ export class GameApp {
         this.returnGuestToLobbyScreen();
       });
       ov.querySelector('#btn-quit')?.addEventListener('click', () => {
-        if (this.guestEventChannel && this.guestEventChannel.readyState === 'open') {
-          this.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
-        }
-        this.showTitleScreen();
+        this.leaveAndReturnToTitle();
       });
       return;
     }
