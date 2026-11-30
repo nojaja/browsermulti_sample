@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
+import { MapEditorStore } from '../../editor/MapEditorStore';
+
+function createEditorProject(): MapProject {
+  return {
+    version: '3.0',
+    seed: 100,
+    chunksX: 5,
+    chunksY: 5,
+    nodes: [
+      { id: 'n1', x: 400, y: 400, z: 0 },
+      { id: 'n2', x: 600, y: 400, z: 0 },
+    ],
+    edges: [
+      {
+        id: 'e1',
+        kind: 'road',
+        from: 'n1',
+        to: 'n2',
+        geometryType: 'line',
+        controlPoints: [],
+        elevationMode: 'ground',
+        roadProfile: 'R2_4L',
+        medianStyle: 'none',
+        sidewalkLeft: 'S1_STANDARD',
+        sidewalkRight: 'S1_STANDARD',
+      },
+    ],
+    zoningAreas: [],
+    terrainCells: Array.from({ length: 5 * 5 * 64 }, () => ({
+      z: 0,
+      slopeEast: true,
+      slopeSouth: true,
+    })),
+    manualStamps: [
+      { id: 'st1', x: 450, y: 450, z: 0, rotationRad: 0, assetId: 'building-a' },
+    ],
+  };
+}
+
+describe('マップエディタ・プレビュー連携 (map_architecture_and_editor_spec 第5章)', () => {
+  it('Undo / Redo 履歴でノード・ゾーニング編集を完全に復元できる', () => {
+    const store = new MapEditorStore(createEditorProject());
+    expect(store.getProject().nodes).toHaveLength(2);
+
+    store.applyCommand({
+      execute(p) {
+        return { ...p, nodes: [...p.nodes, { id: 'n3', x: 600, y: 600, z: 0 }] };
+      },
+      undo(p) {
+        return { ...p, nodes: p.nodes.filter((n) => n.id !== 'n3') };
+      },
+    });
+    expect(store.getProject().nodes).toHaveLength(3);
+
+    expect(store.undo()).toBe(true);
+    expect(store.getProject().nodes).toHaveLength(2);
+
+    expect(store.redo()).toBe(true);
+    expect(store.getProject().nodes).toHaveLength(3);
+  });
+
+  it('3D簡易プレビューモードがカメラ周辺 3x3 チャンクのみをカラーボックス＋簡易道路リボンで生成する', () => {
+    const store = new MapEditorStore(createEditorProject());
+    const manifest: AssetManifest = {
+      version: '1.0',
+      items: {
+        'building-a': {
+          assetId: 'building-a',
+          renderMode: 'mesh_3d',
+          boundsMeters: [10, 24, 10],
+          spanBlocks: [1, 1],
+          previewColor: '#64748b',
+          sourceHash: 'abc',
+        },
+      },
+    };
+
+    const preview = store.buildSimple3DPreview(2, 2, manifest);
+    expect(preview.chunks).toHaveLength(9);
+    expect(preview.boxes.some((b) => b.color === '#64748b')).toBe(true);
+    expect(preview.roadRibbons.length).toBeGreaterThan(0);
+  });
+
+  it('JSON エクスポート／インポートの往復変換が一致する', () => {
+    const store = new MapEditorStore(createEditorProject());
+    const raw = store.exportJson();
+    const restored = MapEditorStore.importJson(raw);
+    expect(restored).toEqual(store.getProject());
+  });
+
+  it('IndexedDB 自動ドラフト保存と BroadcastChannel プレビュー送信が呼び出せる', async () => {
+    const store = new MapEditorStore(createEditorProject());
+    await store.saveDraftToIndexedDb('test-editor-drafts');
+    const loaded = await MapEditorStore.loadDraftFromIndexedDb('test-editor-drafts');
+    expect(loaded).toEqual(store.getProject());
+
+    expect(() => store.broadcastPreview('map-preview-channel', 2, 2)).not.toThrow();
+  });
+});
