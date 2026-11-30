@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 
@@ -33,9 +33,7 @@ function createEditorProject(): MapProject {
       slopeEast: true,
       slopeSouth: true,
     })),
-    manualStamps: [
-      { id: 'st1', x: 450, y: 450, z: 0, rotationRad: 0, assetId: 'building-a' },
-    ],
+    manualStamps: [{ id: 'st1', x: 450, y: 450, z: 0, rotationRad: 0, assetId: 'building-a' }],
   };
 }
 
@@ -91,11 +89,62 @@ describe('マップエディタ・プレビュー連携 (map_architecture_and_ed
   });
 
   it('IndexedDB 自動ドラフト保存と BroadcastChannel プレビュー送信が呼び出せる', async () => {
-    const store = new MapEditorStore(createEditorProject());
-    await store.saveDraftToIndexedDb('test-editor-drafts');
-    const loaded = await MapEditorStore.loadDraftFromIndexedDb('test-editor-drafts');
-    expect(loaded).toEqual(store.getProject());
+    const memStore = new Map<string, unknown>();
+    const fakeIdb = {
+      open: () => {
+        const db = {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => ({}),
+          transaction: () => ({
+            objectStore: () => ({
+              put: (val: unknown, key: string) => {
+                memStore.set(key, val);
+                const req: { onsuccess?: () => void } = {};
+                queueMicrotask(() => req.onsuccess?.());
+                return req;
+              },
+              get: (key: string) => {
+                const req: { result?: unknown; onsuccess?: () => void } = {
+                  result: memStore.get(key),
+                };
+                queueMicrotask(() => req.onsuccess?.());
+                return req;
+              },
+            }),
+          }),
+          close: () => {},
+        };
+        const req: { result: typeof db; onupgradeneeded?: () => void; onsuccess?: () => void } = {
+          result: db,
+        };
+        queueMicrotask(() => {
+          req.onupgradeneeded?.();
+          req.onsuccess?.();
+        });
+        return req;
+      },
+    };
 
-    expect(() => store.broadcastPreview('map-preview-channel', 2, 2)).not.toThrow();
+    const posted: unknown[] = [];
+    class FakeBroadcastChannel {
+      postMessage(msg: unknown) {
+        posted.push(msg);
+      }
+      close() {}
+    }
+
+    vi.stubGlobal('indexedDB', fakeIdb);
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+    try {
+      const store = new MapEditorStore(createEditorProject());
+      await store.saveDraftToIndexedDb('test-editor-drafts');
+      const loaded = await MapEditorStore.loadDraftFromIndexedDb('test-editor-drafts');
+      expect(loaded).toEqual(store.getProject());
+
+      store.broadcastPreview('map-preview-channel', 2, 2);
+      expect(posted).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

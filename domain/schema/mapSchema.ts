@@ -26,6 +26,7 @@ export interface AssetManifestItem {
   previewColor: string;
   alignToRoad?: boolean;
   foundationSkirtMeters?: number;
+  scaleFactor?: number;
   sourceHash: string;
 }
 

@@ -20,14 +20,15 @@ describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / 
     expect(first.processedCount).toBeGreaterThan(0);
     expect(Object.keys(first.manifest.items).length).toBeGreaterThan(0);
 
-    // 建物アセットに基礎スカート (3〜5m) と spanBlocks が付与されていること
-    const buildingItem = Object.values(first.manifest.items).find((item) =>
-      item.assetId.includes('building'),
-    );
+    // 建物アセットに基礎スカート (3〜5m) と spanBlocks と実メートル正規化スケールが付与されていること
+    const buildingItem = Object.values(first.manifest.items).find((item) => item.assetId === 'building-a');
     expect(buildingItem).toBeDefined();
     expect(buildingItem?.renderMode).toBe('mesh_3d');
     expect(buildingItem?.foundationSkirtMeters).toBeGreaterThanOrEqual(3);
     expect(buildingItem?.foundationSkirtMeters).toBeLessThanOrEqual(5);
+    expect(buildingItem?.boundsMeters[0]).toBeGreaterThanOrEqual(8);
+    expect(buildingItem?.boundsMeters[1]).toBeGreaterThanOrEqual(10);
+    expect(buildingItem?.scaleFactor).toBeGreaterThan(1);
 
     // 2回目はハッシュベース差分ビルドによりスキップされること
     const second = await runBuildAssets(options);
@@ -41,9 +42,7 @@ describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / 
         { id: 'osm_1', lat: 35.658, lon: 139.701 },
         { id: 'osm_2', lat: 35.662, lon: 139.705 },
       ],
-      ways: [
-        { id: 'way_1', nodeIds: ['osm_1', 'osm_2'], highway: 'primary', lanes: 4 },
-      ],
+      ways: [{ id: 'way_1', nodeIds: ['osm_1', 'osm_2'], highway: 'primary', lanes: 4 }],
     };
 
     const baseProject = runImportMap({ osmInput: sampleOsm });
@@ -60,7 +59,7 @@ describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / 
     const merged = runImportMap({
       osmInput: partialOsm,
       existingProject: baseProject,
-      mergeBounds: { minX: 2000, minY: 2000, maxX: 3000, maxY: 3000 },
+      mergeBounds: { minX: 2500, minY: 1200, maxX: 4000, maxY: 2500 },
     });
     expect(merged.nodes.length).toBeGreaterThan(baseProject.nodes.length);
   });
@@ -78,9 +77,7 @@ describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / 
       edges: [],
       zoningAreas: [],
       terrainCells: Array.from({ length: 128 }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
-      manualStamps: [
-        { id: 's1', x: 50, y: 50, z: 0, rotationRad: 0, assetId: 'missing_asset_id' },
-      ],
+      manualStamps: [{ id: 's1', x: 50, y: 50, z: 0, rotationRad: 0, assetId: 'missing_asset_id' }],
     };
     const emptyManifest: AssetManifest = { version: '1.0', items: {} };
 

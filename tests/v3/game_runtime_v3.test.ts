@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AssetManifest, MapEdge, MapProject } from '../../domain/schema/mapSchema';
 import {
   AbstractNpcRunner,
+  buildPreviewSceneDescriptor,
   canEntitiesCollideByLayer,
   RegionStreamManager,
   receiveEditorPreviewSync,
@@ -92,19 +93,107 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
   });
 
   it('同一平面座標でも高架・地上・トンネルの高度バンドが異なれば物理衝突しない', () => {
-    expect(canEntitiesCollideByLayer(0, 0)).toBe(true);   // 地上同士
-    expect(canEntitiesCollideByLayer(1, 1)).toBe(true);   // 高架同士
-    expect(canEntitiesCollideByLayer(0, 1)).toBe(false);  // 地上と高架
+    expect(canEntitiesCollideByLayer(0, 0)).toBe(true); // 地上同士
+    expect(canEntitiesCollideByLayer(1, 1)).toBe(true); // 高架同士
+    expect(canEntitiesCollideByLayer(0, 1)).toBe(false); // 地上と高架
     expect(canEntitiesCollideByLayer(-1, 0)).toBe(false); // トンネルと地上
   });
 
   it('別タブエディタからの BroadcastChannel プレビュー受信でプロジェクトを更新できる', () => {
-    let received: MapProject | null = null;
-    const dispose = receiveEditorPreviewSync('map-preview-channel', (payload) => {
-      received = payload.project;
-    });
-    expect(typeof dispose).toBe('function');
-    expect(received).toBeNull();
-    dispose();
+    class FakeBroadcastChannel {
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      close() {}
+    }
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+    try {
+      let received: MapProject | null = null;
+      const dispose = receiveEditorPreviewSync('map-preview-channel', (payload) => {
+        received = payload.project;
+      });
+      expect(typeof dispose).toBe('function');
+      expect(received).toBeNull();
+      dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('実ゲームプレビューシーン構築で道路(地面より上)と建物・沿道プロップの3Dアセット配置が生成される', () => {
+    const project: MapProject = {
+      version: '3.0',
+      seed: 1,
+      chunksX: 1,
+      chunksY: 1,
+      nodes: [
+        { id: 'n1', x: 20, y: 100, z: 0, hasTrafficLight: true },
+        { id: 'n2', x: 180, y: 100, z: 0, hasTrafficLight: true },
+      ],
+      edges: [
+        {
+          id: 'e1',
+          kind: 'road',
+          from: 'n1',
+          to: 'n2',
+          geometryType: 'line',
+          controlPoints: [],
+          elevationMode: 'ground',
+          roadProfile: 'R2_4L',
+          medianStyle: 'none',
+          sidewalkLeft: 'S1_STANDARD',
+          sidewalkRight: 'S1_STANDARD',
+        },
+      ],
+      zoningAreas: [
+        {
+          id: 'z1',
+          priority: 10,
+          biome: 'shibuya_neon',
+          archetype: 'commercial',
+          heightMultiplier: 1,
+          density: 1,
+          seed: 10,
+          polygon: [
+            [0, 0],
+            [200, 0],
+            [200, 200],
+            [0, 200],
+          ],
+        },
+      ],
+      terrainCells: Array.from({ length: 64 }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
+      manualStamps: [{ id: 'st1', x: 60, y: 40, z: 0, rotationRad: 0, assetId: 'building-a' }],
+    };
+    const manifest: AssetManifest = {
+      version: '1.0',
+      items: {
+        'building-a': {
+          assetId: 'building-a',
+          renderMode: 'mesh_3d',
+          modelPath: 'models/building-a.glb',
+          boundsMeters: [10, 12, 10],
+          spanBlocks: [1, 1],
+          previewColor: '#64748b',
+          alignToRoad: true,
+          scaleFactor: 5,
+          sourceHash: 'h1',
+        },
+        'light-square': {
+          assetId: 'light-square',
+          renderMode: 'mesh_3d',
+          modelPath: 'models/light-square.glb',
+          boundsMeters: [2, 5, 2],
+          spanBlocks: [1, 1],
+          previewColor: '#94a3b8',
+          scaleFactor: 2.5,
+          sourceHash: 'h2',
+        },
+      },
+    };
+
+    const desc = buildPreviewSceneDescriptor(project, manifest);
+    expect(desc.roadVertices.length).toBeGreaterThan(0);
+    expect(desc.roadVertices[1]).toBeGreaterThan(0.04);
+    expect(desc.modelInstances.length).toBeGreaterThan(1);
+    expect(desc.modelInstances.some((m) => m.assetId === 'building-a' && m.scale === 5)).toBe(true);
   });
 });

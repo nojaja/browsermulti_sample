@@ -24,10 +24,11 @@ import {
 } from '../../domain/schema/mapSchema';
 
 function createMinimalProject(): MapProject {
-  const cells: TerrainCell[] = Array.from(
-    { length: TERRAIN_CELLS_PER_CHUNK * TERRAIN_CELLS_PER_CHUNK },
-    () => ({ z: 0, slopeEast: true, slopeSouth: true }),
-  );
+  const cells: TerrainCell[] = Array.from({ length: TERRAIN_CELLS_PER_CHUNK * TERRAIN_CELLS_PER_CHUNK }, () => ({
+    z: 0,
+    slopeEast: true,
+    slopeSouth: true,
+  }));
   return {
     version: '3.0',
     seed: 12345,
