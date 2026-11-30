@@ -44,7 +44,7 @@ export class TouchOverlay {
     this.stickBase.appendChild(this.stickKnob);
     leftZone.appendChild(this.stickBase);
 
-    // 右ボタンエリア（2列×2行: 上段 乗降 / 後進トグル、下段 跳躍・ブレーキ / 攻撃）
+    // 右ボタンエリア（2列×2行: 上段 乗降 / 後進トグル、下段 攻撃・特殊 / 跳躍・ブレーキ）
     const rightZone = document.createElement('div');
     rightZone.className = 'touch-right-zone';
 
@@ -58,7 +58,7 @@ export class TouchOverlay {
     });
     this.reverseBtn.dataset.action = 'reverse';
 
-    rightZone.append(this.enterBtn, this.reverseBtn, this.jumpBtn, this.fireBtn);
+    rightZone.append(this.enterBtn, this.reverseBtn, this.fireBtn, this.jumpBtn);
     this.root.append(leftZone, rightZone);
     this.preventDoubleTapZoom(this.root);
 

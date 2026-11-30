@@ -199,13 +199,13 @@ export class AudioEngine {
 
   /**
    * AudioSession 種別設定
-   * @description iOS 等の navigator.audioSession が利用可能な場合に再生モードへ設定する。
+   * @description iOS 等の navigator.audioSession が利用可能な場合に ambient モードへ設定し、マナーモード時は消音されるようにする。
    */
   private configureAudioSession(): void {
     try {
       const nav = typeof navigator !== 'undefined' ? (navigator as { audioSession?: { type?: string } }) : undefined;
-      if (nav?.audioSession && nav.audioSession.type !== 'playback') {
-        nav.audioSession.type = 'playback';
+      if (nav?.audioSession && nav.audioSession.type !== 'ambient') {
+        nav.audioSession.type = 'ambient';
       }
     } catch {
       // ignore unsupported audioSession

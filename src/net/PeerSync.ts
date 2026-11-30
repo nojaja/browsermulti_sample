@@ -772,6 +772,12 @@ function buildSyncedCombatants(world: WorldState): MatchEndCombatant[] {
  * @param combatants 受信した戦闘員データ配列
  */
 function applySyncedCombatants(world: WorldState, combatants: MatchEndCombatant[]): void {
+  const activeIds = new Set(combatants.map((item) => item.id));
+  for (const existingId of Array.from(world.players.keys())) {
+    if (!activeIds.has(existingId)) {
+      world.removePlayer(existingId);
+    }
+  }
   for (const item of combatants) {
     const c = world.rules.combatants.find((x) => x.id === item.id);
     if (c) {

@@ -55,7 +55,7 @@ export class NotificationStack {
    * @param kind 通知種別（kill / pickup / busted / biome）
    * @param durationSec 表示継続時間（秒）
    */
-  pushCenterNotice(text: string, kind: 'kill' | 'pickup' | 'busted' | 'biome', durationSec = 4.0): void {
+  pushCenterNotice(text: string, kind: 'kill' | 'pickup' | 'busted' | 'biome', durationSec = 7.0): void {
     this.centerNotices.unshift({ id: this.nextId++, text, kind, ttl: durationSec });
     if (this.centerNotices.length > 4) {
       this.centerNotices.length = 4;

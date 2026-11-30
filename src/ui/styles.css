@@ -508,6 +508,11 @@ body,
   border-radius: 10px;
 }
 
+.qr-box[hidden],
+.field input[hidden] {
+  display: none;
+}
+
 /* HUD 拡張 */
 .hud-lcd-timer {
   margin-top: 6px;
