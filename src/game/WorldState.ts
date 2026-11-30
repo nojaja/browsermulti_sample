@@ -233,6 +233,31 @@ export class WorldState implements IWorldState {
   }
 
   /**
+   * プレイヤー削除処理。
+   * 指定IDのプレイヤーをワールドのプレイヤーマップと戦闘員リストから削除し、乗車中の車両があれば解放する。
+   * ゲストの途中退出時にプレイヤー一覧から即座に除外するため。
+   * @param id 削除するプレイヤーID
+   * @returns 削除されたプレイヤーエンティティ（未存在時は undefined）
+   */
+  removePlayer(id: string): PlayerEntity | undefined {
+    const p = this.players.get(id);
+    if (!p) return undefined;
+    if (p.vehicleId) {
+      const veh = this.vehicles.get(p.vehicleId);
+      if (veh && veh.driverId === id) {
+        veh.driverId = null;
+      }
+      p.vehicleId = null;
+    }
+    this.players.delete(id);
+    const cIdx = this.rules.combatants.findIndex((c) => c.id === id);
+    if (cIdx >= 0) {
+      this.rules.combatants.splice(cIdx, 1);
+    }
+    return p;
+  }
+
+  /**
    * 車両スポーン処理。
    * 指定カテゴリ・座標・向きの車両エンティティを生成し、ワールドの車両マップへ登録する。
    * 初期配置・NPC交通生成・警察車両出動の車両生成を統一するため。

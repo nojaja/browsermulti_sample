@@ -111,6 +111,49 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
     expect(NAMETAG_SPRITE_SCALE.width).toBeCloseTo(9.0, 2);
     expect(NAMETAG_SPRITE_SCALE.height).toBeCloseTo(1.7, 2);
   });
+
+  it('ズーム状態に関わらず、プレイヤー名と方向矢印がカメラ高度に応じたスケール補正で一定サイズに保たれる', async () => {
+    const { CameraController } = await import('../src/engine/CameraController');
+    const { WorldHudRenderer } = await import('../src/ui/WorldHudRenderer');
+    const { FloatingScorePool } = await import('../src/ui/FloatingScorePool');
+
+    const camCtrl = new CameraController(16 / 9);
+    // 静止時は基準高度付近、高速移動でズームアウトすると getHudZoomScale() が大きくなる
+    camCtrl.update(0, 0, 0, 0, false, 10);
+    const baseZoomScale = camCtrl.getHudZoomScale();
+    camCtrl.update(0, 0, 30, 0, true, 10);
+    const zoomedOutScale = camCtrl.getHudZoomScale();
+    expect(zoomedOutScale).toBeGreaterThan(baseZoomScale * 1.4);
+
+    const renderer = new WorldHudRenderer();
+    const pool = new FloatingScorePool();
+    renderer.sync(
+      pool,
+      [
+        {
+          id: 'p2',
+          worldX: 10,
+          worldY: 10,
+          angleRad: 0,
+          colorHex: '#facc15',
+          alpha: 1,
+          scale: 1,
+          distanceMeters: 20,
+          isTagTarget: false,
+        },
+      ],
+      [{ id: 'p2', name: 'Enemy', worldX: 20, worldY: 20, worldZ: 0, colorHex: '#facc15', inVehicle: false }],
+      2.0,
+    );
+
+    const internal = renderer as unknown as {
+      arrowMeshes: Array<{ scale: { x: number; y: number } }>;
+      nameSprites: Array<{ scale: { x: number; y: number } }>;
+    };
+    expect(internal.arrowMeshes[0].scale.x).toBeCloseTo(2.0, 2);
+    expect(internal.nameSprites[0].scale.x).toBeCloseTo(NAMETAG_SPRITE_SCALE.width * 2.0, 2);
+    expect(internal.nameSprites[0].scale.y).toBeCloseTo(NAMETAG_SPRITE_SCALE.height * 2.0, 2);
+  });
 });
 
 describe('WorldState & WebRTC UI 同期仕様', () => {

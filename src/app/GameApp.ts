@@ -605,7 +605,6 @@ export class GameApp {
     const inviteSection = isMultiplayerHost
       ? `<div id="host-lobby-panel"></div>
          <div id="invite-area" style="margin-bottom:12px">
-           <button id="btn-gen-invite" class="btn" style="width:100%">🔄 新しいルームIDを生成</button>
            <div id="invite-output"></div>
          </div>`
       : '';
@@ -661,7 +660,7 @@ export class GameApp {
       ${this.buildKeyControlsHelpHtml()}
       <div class="btn-stack">
         <button id="btn-start-match" class="btn btn-primary">▶ ゲーム開始</button>
-        <button id="btn-back" class="btn">← 戻る</button>
+        <button id="btn-back" class="btn">${isMultiplayerHost ? '🚪 ルームを解散' : '← 戻る'}</button>
       </div>
     `;
   }
@@ -720,7 +719,7 @@ export class GameApp {
 
   /**
    * 招待カードHTMLの描画とコピーイベント紐付け
-   * 生成されたルームID・招待URL・QRコードを画面に表示し、コピーボタンを有効化する。
+   * ルームID（デフォルト '***' 固定表示＋表示切替ボタン）・IDコピー・URLコピー・QRコード表示ボタンを描画する。
    * setupHostLobbyControlsのネストを減らすために実装。
    * @param out 出力先コンテナ要素
    * @param roomId ルームID
@@ -730,39 +729,51 @@ export class GameApp {
   private renderLobbyInviteCard(out: HTMLDivElement, roomId: string, url: string, qrDataUrl: string): void {
     out.innerHTML = `
       <div class="invite-card" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
-        <div class="qr-box">
+        <div class="field" style="margin-bottom:8px">
+          <label>ルームID</label>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input id="inp-room-id-out" style="flex:1;min-width:120px;font-family:monospace;font-size:1.1rem;font-weight:700;letter-spacing:0.15em;text-align:center" readonly value="***" />
+            <button id="btn-toggle-room-id" class="btn" type="button" style="white-space:nowrap">👁️ 表示</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          <button id="btn-copy-room-id" class="btn" type="button" style="flex:1;white-space:nowrap">📋 IDコピー</button>
+          <button id="btn-copy-invite" class="btn btn-copy-invite" type="button" style="flex:1;white-space:nowrap">📋 URLコピー</button>
+          <button id="btn-toggle-qr" class="btn" type="button" style="flex:1;white-space:nowrap">📱 QRコード</button>
+        </div>
+        <div id="invite-qr-box" class="qr-box" hidden>
           <img src="${qrDataUrl}" alt="Invite QR" />
           <div style="font-size:0.75rem">
             このルームIDまたはURLを共有すると、複数人がそのまま参加できます（アンサーコード不要）
           </div>
         </div>
-        <div class="field" style="margin-bottom:6px">
-          <label>ルームID</label>
-          <div style="display:flex;gap:6px;align-items:center">
-            <input id="inp-room-id-out" style="flex:1;font-family:monospace;font-size:1.1rem;font-weight:700;letter-spacing:0.15em;text-align:center" readonly value="${roomId}" />
-            <button id="btn-copy-room-id" class="btn" type="button" style="white-space:nowrap">📋 IDコピー</button>
-          </div>
-        </div>
-        <div class="field">
-          <label>招待URL</label>
-          <div style="display:flex;gap:6px;align-items:center">
-            <input id="inp-invite-url" class="inp-invite-url" style="flex:1" readonly value="${url}" />
-            <button id="btn-copy-invite" class="btn btn-copy-invite" type="button" style="white-space:nowrap">📋 URLコピー</button>
-          </div>
-        </div>
       </div>
     `;
 
-    const copyRoomBtn = out.querySelector('#btn-copy-room-id') as HTMLButtonElement;
+    let roomIdVisible = false;
     const roomIdInput = out.querySelector('#inp-room-id-out') as HTMLInputElement;
+    const toggleRoomBtn = out.querySelector('#btn-toggle-room-id') as HTMLButtonElement;
+    toggleRoomBtn.addEventListener('click', () => {
+      roomIdVisible = !roomIdVisible;
+      roomIdInput.value = roomIdVisible ? roomId : '***';
+      toggleRoomBtn.textContent = roomIdVisible ? '🙈 非表示' : '👁️ 表示';
+    });
+
+    const copyRoomBtn = out.querySelector('#btn-copy-room-id') as HTMLButtonElement;
     copyRoomBtn.addEventListener('click', () => {
       void this.copyWithFeedback(roomId, copyRoomBtn, roomIdInput);
     });
 
     const copyInviteBtn = out.querySelector('#btn-copy-invite') as HTMLButtonElement;
-    const inviteInput = out.querySelector('#inp-invite-url') as HTMLInputElement;
     copyInviteBtn.addEventListener('click', () => {
-      void this.copyWithFeedback(url, copyInviteBtn, inviteInput);
+      void this.copyWithFeedback(url, copyInviteBtn);
+    });
+
+    const qrBox = out.querySelector('#invite-qr-box') as HTMLDivElement;
+    const toggleQrBtn = out.querySelector('#btn-toggle-qr') as HTMLButtonElement;
+    toggleQrBtn.addEventListener('click', () => {
+      qrBox.hidden = !qrBox.hidden;
+      toggleQrBtn.textContent = qrBox.hidden ? '📱 QRコード' : '🙈 QRを隠す';
     });
   }
 
@@ -824,6 +835,23 @@ export class GameApp {
   }
 
   /**
+   * 試合中のゲスト退出処理
+   * ゲストが「ゲームを終わる」や切断により試合から抜けた際、ワールドとプレイヤーリストから削除しキルログへ通知する。
+   * 退出時の即時リスト削除と全プレイヤーへの退出通知を統一するため。
+   * @param hostSession 退出したゲストのホストセッション情報
+   */
+  private handleGuestMatchDeparture(hostSession: HostSessionEntry): void {
+    if (!this.world) return;
+    const removedPlayer = this.world.removePlayer(hostSession.peerId);
+    if (!removedPlayer) return;
+    const guestName = hostSession.guestName ?? removedPlayer.name ?? hostSession.peerId;
+    const noticeText = `${guestName} が退出しました`;
+    this.noticeStack.pushCenterNotice(noticeText, 'kill');
+    this.sendToOpenGuests({ type: 'HUD_NOTICE', kind: 'kill', text: noticeText }, hostSession.peerId);
+    this.sendToOpenGuests({ type: 'PLAYER_LEFT', peerId: hostSession.peerId }, hostSession.peerId);
+  }
+
+  /**
    * ホスト側ゲストイベントメッセージ処理
    * ゲストから受信したプロフィール更新やチャットメッセージを処理し、必要に応じ途中参加を案内する。
    * onmessageコールバックの認知的複雑度を10以下に抑えるために実装。
@@ -845,29 +873,9 @@ export class GameApp {
     try {
       const msg = JSON.parse(rawData as string) as Record<string, unknown>;
       if (msg.type === 'guest_profile') {
-        const update = applyGuestProfileUpdate(
-          {
-            peerId: hostSession.peerId,
-            guestName: hostSession.guestName,
-            announcedJoin: hostSession.announcedJoin,
-          },
-          { name: msg.name as string | undefined, colorIndex: msg.colorIndex as number | undefined },
-        );
-        hostSession.guestName = update.guestName;
-        hostSession.announcedJoin = update.announcedJoin;
-        if (typeof msg.colorIndex === 'number') {
-          hostSession.guestColorIndex = msg.colorIndex;
-        }
-        syncParticipants();
-        if (!hostSession.isSpectator) {
-          hostSession.session.eventChannel.send(
-            JSON.stringify({ type: 'lobby_settings', settings: this.readHostLobbySettings(ov) }),
-          );
-        }
-        if (update.systemMessage) {
-          broadcastSystemMessage(update.systemMessage);
-        }
-        this.handleMidGameGuestJoin(hostSession);
+        this.applyHostGuestProfileMessage(ov, hostSession, msg, syncParticipants, broadcastSystemMessage);
+      } else if (msg.type === 'guest_left_game') {
+        this.handleGuestMatchDeparture(hostSession);
       } else if (msg.type === 'lobby_chat' && typeof msg.text === 'string' && msg.text.trim()) {
         const gColorIdx = hostSession.guestColorIndex ?? 1;
         broadcastLobbyChat({
@@ -880,6 +888,48 @@ export class GameApp {
     } catch {
       // ignore invalid event payload
     }
+  }
+
+  /**
+   * ゲストプロフィール更新メッセージ適用
+   * 受信した名前・カラーをセッションへ反映し、ロビー設定同期と途中参加案内を行う。
+   * handleHostGuestMessageの認知的複雑度を10以下に抑えるために実装。
+   * @param ov ロビーオーバーレイ要素
+   * @param hostSession 対象ゲストセッション
+   * @param msg 受信メッセージ
+   * @param syncParticipants 参加者一覧同期コールバック
+   * @param broadcastSystemMessage システムメッセージ配信コールバック
+   */
+  private applyHostGuestProfileMessage(
+    ov: HTMLDivElement,
+    hostSession: HostSessionEntry,
+    msg: Record<string, unknown>,
+    syncParticipants: () => void,
+    broadcastSystemMessage: (text: string) => void,
+  ): void {
+    const update = applyGuestProfileUpdate(
+      {
+        peerId: hostSession.peerId,
+        guestName: hostSession.guestName,
+        announcedJoin: hostSession.announcedJoin,
+      },
+      { name: msg.name as string | undefined, colorIndex: msg.colorIndex as number | undefined },
+    );
+    hostSession.guestName = update.guestName;
+    hostSession.announcedJoin = update.announcedJoin;
+    if (typeof msg.colorIndex === 'number') {
+      hostSession.guestColorIndex = msg.colorIndex;
+    }
+    syncParticipants();
+    if (!hostSession.isSpectator) {
+      hostSession.session.eventChannel.send(
+        JSON.stringify({ type: 'lobby_settings', settings: this.readHostLobbySettings(ov) }),
+      );
+    }
+    if (update.systemMessage) {
+      broadcastSystemMessage(update.systemMessage);
+    }
+    this.handleMidGameGuestJoin(hostSession);
   }
 
   /**
@@ -1153,6 +1203,7 @@ export class GameApp {
           if (idx >= 0) {
             const removed = this.hostSessions[idx];
             this.hostSessions.splice(idx, 1);
+            this.handleGuestMatchDeparture(removed);
             syncParticipants();
             if (removed.announcedJoin) {
               broadcastSystemMessage(`${removed.guestName ?? removed.peerId} が退出しました。`);
@@ -1169,9 +1220,6 @@ export class GameApp {
     } else {
       void openHostRoom();
     }
-    ov.querySelector('#btn-gen-invite')?.addEventListener('click', () => {
-      void openHostRoom();
-    });
   }
 
   /**
@@ -1277,7 +1325,7 @@ export class GameApp {
       <div id="guest-room-settings" style="display:none;margin-top:8px"></div>
       <div id="guest-lobby-panel" style="display:none;margin-top:10px"></div>
       ${this.buildKeyControlsHelpHtml()}
-      <button id="btn-back" class="btn" style="width:100%;margin-top:8px">← 戻る</button>
+      <button id="btn-back" class="btn" style="width:100%;margin-top:8px">🏠 タイトルへ戻る</button>
     `);
 
     const guestPanelEl = ov.querySelector('#guest-lobby-panel') as HTMLDivElement;
@@ -1836,6 +1884,11 @@ export class GameApp {
           this.audio.playPlayerDeathLaugh();
         }
         break;
+      case 'PLAYER_LEFT':
+        if (typeof msg.peerId === 'string') {
+          this.world?.removePlayer(msg.peerId);
+        }
+        break;
       case 'CHAT':
         this.noticeStack.pushChatMessage(
           String(msg.senderId ?? ''),
@@ -2132,6 +2185,9 @@ export class GameApp {
       this.paused = false;
     });
     ov.querySelector('#btn-quit')?.addEventListener('click', () => {
+      if (this.guestEventChannel && this.guestEventChannel.readyState === 'open') {
+        this.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
+      }
       this.showTitleScreen();
     });
   }
@@ -2634,7 +2690,7 @@ export class GameApp {
           inVehicle: Boolean(pl.vehicleId),
         })),
       );
-      this.worldHudRenderer.sync(this.floatingPool, orbitArrows, nameTags);
+      this.worldHudRenderer.sync(this.floatingPool, orbitArrows, nameTags, this.cameraCtrl.getHudZoomScale());
     }
 
     this.spriteRenderer.sync(
@@ -2967,6 +3023,9 @@ export class GameApp {
         this.returnGuestToLobbyScreen();
       });
       ov.querySelector('#btn-quit')?.addEventListener('click', () => {
+        if (this.guestEventChannel && this.guestEventChannel.readyState === 'open') {
+          this.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
+        }
         this.showTitleScreen();
       });
       return;

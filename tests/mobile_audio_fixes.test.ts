@@ -54,6 +54,24 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       reverseBtn!.dispatchEvent(dblclickEv);
       expect(dblclickEv.defaultPrevented).toBe(true);
     });
+
+    it('右側ボタンの下段は徒歩時に「攻撃」「跳躍」、乗車時に「特殊/撃」「ブレーキ」の順（入れ替え済み）で配置される', () => {
+      const input = new InputManager();
+      const overlay = new TouchOverlay(input);
+      const rightZone = overlay.root.querySelector('.touch-right-zone') as HTMLElement;
+      const buttons = Array.from(rightZone.querySelectorAll('button'));
+      expect(buttons).toHaveLength(4);
+      // 下段左 (index 2) が攻撃/特殊、下段右 (index 3) が跳躍/ブレーキ
+      overlay.setInVehicle(false);
+      expect(buttons[2].dataset.action).toBe('fire');
+      expect(buttons[2].textContent).toContain('攻撃');
+      expect(buttons[3].dataset.action).toBe('jump');
+      expect(buttons[3].textContent).toContain('跳躍');
+
+      overlay.setInVehicle(true);
+      expect(buttons[2].textContent).toContain('特殊/撃');
+      expect(buttons[3].textContent).toContain('ブレーキ');
+    });
   });
 
   describe('3. モバイルモードではタップ（スティック操作）した方向を向く', () => {
@@ -287,6 +305,60 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       await new Promise((r) => setTimeout(r, 20));
       // タイトルテーマのループ再生が開始されていること（無音アンロック1回 + BGM1回 = 2回以上）
       expect(startSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('マナーモード時にマスターボリュームに関係なく音を鳴らさないよう navigator.audioSession.type を ambient に設定する', () => {
+      const origDescriptor = Object.getOwnPropertyDescriptor(navigator, 'audioSession');
+      const mockAudioSession = { type: 'playback' };
+      Object.defineProperty(navigator, 'audioSession', {
+        configurable: true,
+        value: mockAudioSession,
+      });
+
+      const mockCtx = {
+        state: 'running',
+        sampleRate: 44100,
+        currentTime: 0,
+        destination: {},
+        resume: vi.fn().mockResolvedValue(undefined),
+        /**
+         * ゲインノード生成モック
+         * @returns ダミーの GainNode
+         */
+        createGain: () => ({ gain: { value: 1 }, connect: vi.fn().mockReturnThis() }),
+        /**
+         * オーディオバッファ生成モック
+         * @returns ダミーの AudioBuffer
+         */
+        createBuffer: () => ({
+          /**
+           * チャンネルデータ取得モック
+           * @returns 空の波形配列
+           */
+          getChannelData: () => new Float32Array(1),
+        }),
+        /**
+         * バッファソースノード生成モック
+         * @returns ダミーの AudioBufferSourceNode
+         */
+        createBufferSource: () => ({ buffer: null, connect: vi.fn().mockReturnThis(), start: vi.fn() }),
+      };
+      (globalThis as Record<string, unknown>).AudioContext = vi.fn(function () {
+        return mockCtx;
+      });
+
+      try {
+        const audio = new AudioEngine();
+        audio.setVolume(1.0);
+        audio.unlock();
+        expect(mockAudioSession.type).toBe('ambient');
+      } finally {
+        if (origDescriptor) {
+          Object.defineProperty(navigator, 'audioSession', origDescriptor);
+        } else {
+          delete (navigator as unknown as Record<string, unknown>).audioSession;
+        }
+      }
     });
   });
 });

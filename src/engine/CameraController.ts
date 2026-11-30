@@ -78,6 +78,16 @@ export class CameraController {
   }
 
   /**
+   * ワールドHUD用ズーム補正倍率取得
+   *
+   * 現在のカメラ高度と基準高度（32m）の比率を返し、ズーム状態に関わらずワールド上のネームタグ・方向矢印を一定の見かけサイズに保つ。
+   * @returns HUD スケール補正倍率
+   */
+  getHudZoomScale(): number {
+    return Math.max(0.4, this.currentHeight / 32);
+  }
+
+  /**
    * ビューポートリサイズ反映
    *
    * 画面サイズ変更に合わせてカメラのアスペクト比と投影行列を更新する。

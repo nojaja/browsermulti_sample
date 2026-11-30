@@ -260,4 +260,13 @@ describe('UI・HUD 仕様: 自動収納型タイマー・通知スタック・�
     expect(zero!.percent).toBe(0);
     expect(zero!.hp).toBe(0);
   });
+
+  it('キルログの表示時間は 7.0 秒以上に延長されており、5秒経過後も表示され続ける', () => {
+    const stack = new NotificationStack();
+    stack.pushCenterNotice('PlayerA が退出しました', 'kill');
+    stack.update(5.0);
+    const notices = stack.getLayoutState().centerNotices;
+    expect(notices).toHaveLength(1);
+    expect(notices[0].ttl).toBeGreaterThanOrEqual(2.0);
+  });
 });
