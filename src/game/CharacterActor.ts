@@ -1,10 +1,5 @@
-import { PLAYER_CONFIG, WeaponId } from './constants';
-import {
-  ACTOR_COLLISION_RADIUS,
-  ActorRole,
-  ActorRoleConfig,
-  getActorRoleConfig,
-} from './config/actorConfig';
+import { ACTOR_COLLISION_RADIUS, type ActorRole, type ActorRoleConfig, getActorRoleConfig } from './config/actorConfig';
+import { PLAYER_CONFIG, type WeaponId } from './constants';
 import type { NpcPedRole, NpcPedState } from './npc/NpcTypes';
 import type { CombatantState } from './rules/GameRules';
 
@@ -263,7 +258,7 @@ export abstract class CharacterActor {
   updateZPhysics(
     dt: number,
     getGroundElevationAt: (x: number, y: number) => number,
-    getVehicleTopAtPoint: (x: number, y: number, radius?: number) => number | null
+    getVehicleTopAtPoint: (x: number, y: number, radius?: number) => number | null,
   ): number {
     const groundZ = getGroundElevationAt(this.x, this.y);
     if (this.z <= groundZ && this.vz === 0) {
@@ -325,7 +320,7 @@ export abstract class CharacterActor {
     dx: number,
     dy: number,
     isPointBlocked: (x: number, y: number, radius: number, z: number) => boolean,
-    resolveVehicleBlocking?: (actor: CharacterActor, radius: number, z: number) => void
+    resolveVehicleBlocking?: (actor: CharacterActor, radius: number, z: number) => void,
   ): boolean {
     let moved = false;
     const nextX = this.x + dx;

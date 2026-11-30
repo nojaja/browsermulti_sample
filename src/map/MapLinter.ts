@@ -1,4 +1,4 @@
-import { CityMapData, TileType } from './MapData';
+import { type CityMapData, TileType } from './MapData';
 
 export interface MapLintReport {
   ok: boolean;
@@ -84,12 +84,7 @@ function collectTileMetrics(map: CityMapData): {
  * @param visited 訪問済みフラグ配列
  * @param queue BFS 探索キュー
  */
-function enqueueRoadNeighbors(
-  map: CityMapData,
-  cur: number,
-  visited: Uint8Array,
-  queue: number[]
-): void {
+function enqueueRoadNeighbors(map: CityMapData, cur: number, visited: Uint8Array, queue: number[]): void {
   const { width, height, tiles } = map;
   const tx = cur % width;
   const ty = Math.floor(cur / width);
@@ -165,7 +160,7 @@ function countInvalidSpawns(map: CityMapData): number {
 function hasShortMedianOnRoad(
   map: CityMapData,
   anchorMap: Map<string, NonNullable<CityMapData['topology']>['anchors'][number]>,
-  r: NonNullable<CityMapData['topology']>['roads'][number]
+  r: NonNullable<CityMapData['topology']>['roads'][number],
 ): boolean {
   if (r.roadProfile !== 'R3_4L_MED' && r.roadProfile !== 'R4_6L_MED') return false;
   const a = anchorMap.get(r.from);
@@ -242,11 +237,7 @@ export function lintCityMap(map: CityMapData): MapLintReport {
   const elevationTransitionDensity = transitionTiles / areaIn100x100;
 
   return {
-    ok:
-      isolatedRoadTiles === 0 &&
-      invalidSpawns === 0 &&
-      shortMedianSegments === 0 &&
-      totalRoadTiles > 0,
+    ok: isolatedRoadTiles === 0 && invalidSpawns === 0 && shortMedianSegments === 0 && totalRoadTiles > 0,
     totalRoadTiles,
     reachableRoadTiles,
     isolatedRoadTiles,

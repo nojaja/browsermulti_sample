@@ -1,52 +1,63 @@
+import { InputAction, type PlayerInputState } from '../input/InputManager';
+import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../map/MapData';
+import { type CharacterActor, PlayerActor, type WeaponSlot } from './CharacterActor';
+import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
+import { DESPAWN_DISTANCE } from './config/npcConfig';
 import {
-  ExplosionClass,
+  type ExplosionClass,
   PLAYER_COLORS,
   PLAYER_CONFIG,
   VEHICLES,
-  VehicleCategory,
+  type VehicleCategory,
   WANTED_LEVELS,
   WEAPONS,
-  WeaponId,
+  type WeaponId,
 } from './constants';
-import {
-  BIOME_NAMES,
-  BiomeId,
-  CityMapData,
-  generateCityMap,
-  TileType,
-} from '../map/MapData';
-import { InputAction, PlayerInputState } from '../input/InputManager';
-import { KillCause, MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
-import { CharacterActor, PlayerActor, WeaponSlot } from './CharacterActor';
-import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
-import { DESPAWN_DISTANCE } from './config/npcConfig';
-import { MapCollisionQuery } from './systems/MapCollisionQuery';
+import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { BotAiController } from './systems/BotAiController';
+import { CombatSystem, PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
+import { MapCollisionQuery } from './systems/MapCollisionQuery';
 import {
-  VEHICLE_WRECK_DURATION_SEC,
-  VehicleDamageStage,
-  VehicleObbContact,
-  VehicleObbObbCollision,
-  VehiclePhysicsSystem,
   computeVehicleObbContact,
   computeVehicleObbObbCollision,
   computeVehiclePedestrianImpactDamage,
   getVehicleDamageStage,
+  VEHICLE_WRECK_DURATION_SEC,
+  type VehicleDamageStage,
+  type VehicleObbContact,
+  type VehicleObbObbCollision,
+  VehiclePhysicsSystem,
 } from './systems/VehiclePhysicsSystem';
-import {
-  CombatSystem,
-  PLAYER_CORPSE_DURATION_SEC,
-} from './systems/CombatSystem';
 
 export type { WeaponSlot };
+
 import type {
-  BloodSparkEvent, CollisionAudioEvent, ExplosionEvent, FireZone, GuardEntity,
-  HazardEntity, HudNoticeEvent, IWorldState, LightningArc, MeleeHitEvent,
-  PickupAudioEvent, PickupEntity, PlayerCorpse, PlayerEntity, PlayerKillEvent,
-  ProjectileEntity, ScorePopupEvent, ShotAudioEvent, SparkEvent, TrainState,
-  VehicleEntity, VehicleRunOverEvent, WaterJetEvent,
+  BloodSparkEvent,
+  CollisionAudioEvent,
+  ExplosionEvent,
+  FireZone,
+  GuardEntity,
+  HazardEntity,
+  HudNoticeEvent,
+  IWorldState,
+  LightningArc,
+  MeleeHitEvent,
+  PickupAudioEvent,
+  PickupEntity,
+  PlayerCorpse,
+  PlayerEntity,
+  PlayerKillEvent,
+  ProjectileEntity,
+  ScorePopupEvent,
+  ShotAudioEvent,
+  SparkEvent,
+  TrainState,
+  VehicleEntity,
+  VehicleRunOverEvent,
+  WaterJetEvent,
 } from './WorldTypes';
+
 export type {
   BloodSparkEvent,
   CollisionAudioEvent,
@@ -73,15 +84,15 @@ export type {
   VehicleRunOverEvent,
   WaterJetEvent,
 } from './WorldTypes';
+export type { VehicleDamageStage, VehicleObbContact, VehicleObbObbCollision };
 export {
-  PLAYER_CORPSE_DURATION_SEC,
-  VEHICLE_WRECK_DURATION_SEC,
   computeVehicleObbContact,
   computeVehicleObbObbCollision,
   computeVehiclePedestrianImpactDamage,
   getVehicleDamageStage,
+  PLAYER_CORPSE_DURATION_SEC,
+  VEHICLE_WRECK_DURATION_SEC,
 };
-export type { VehicleDamageStage, VehicleObbContact, VehicleObbObbCollision };
 
 /**
  * ゲーム全体の権威状態（各専門システムを統括するファサード）
@@ -598,7 +609,7 @@ export class WorldState implements IWorldState {
     input: PlayerInputState,
     baseSpeed: number,
     isGrounded: boolean,
-    dt: number
+    dt: number,
   ): void {
     p.angle += input.moveX * 4.2 * dt;
     const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
@@ -671,12 +682,7 @@ export class WorldState implements IWorldState {
    * @param baseSpeed 移動速度
    * @param dt 経過時間（秒）
    */
-  private applyDirectFootMovement(
-    p: PlayerEntity,
-    input: PlayerInputState,
-    baseSpeed: number,
-    dt: number
-  ): void {
+  private applyDirectFootMovement(p: PlayerEntity, input: PlayerInputState, baseSpeed: number, dt: number): void {
     p.vx = input.moveX * baseSpeed;
     p.vy = input.moveY * baseSpeed;
     const diff = Math.atan2(Math.sin(input.aimAngle - p.angle), Math.cos(input.aimAngle - p.angle));
@@ -766,7 +772,7 @@ export class WorldState implements IWorldState {
     const groundZ = p.updateZPhysics(
       dt,
       (x, y) => this.getGroundElevationAt(x, y),
-      (x, y, r) => this.getVehicleTopAtPoint(x, y, r)
+      (x, y, r) => this.getVehicleTopAtPoint(x, y, r),
     );
 
     if (p.isWaterSubmerged(groundZ, this.getTileAtWorld(p.x, p.y) === TileType.WATER)) {
@@ -792,7 +798,7 @@ export class WorldState implements IWorldState {
       dx,
       dy,
       (x, y, r, z) => this.isPointBlocked(x, y, r, z),
-      resolveVehicles ? (a, r, z) => this.resolveActorVehicleBlocking(a, r, z) : undefined
+      resolveVehicles ? (a, r, z) => this.resolveActorVehicleBlocking(a, r, z) : undefined,
     );
   }
 
@@ -814,7 +820,7 @@ export class WorldState implements IWorldState {
     radius: number,
     dx: number,
     dy: number,
-    actorZ?: number
+    actorZ?: number,
   ): boolean {
     const candX = actor.x + dx;
     const candY = actor.y + dy;
@@ -883,7 +889,7 @@ export class WorldState implements IWorldState {
     a: { ref: { x: number; y: number }; radius: number; z: number },
     b: { ref: { x: number; y: number }; radius: number; z: number },
     i: number,
-    j: number
+    j: number,
   ): boolean {
     const minDist = a.radius + b.radius;
     const dx = b.ref.x - a.ref.x;
@@ -916,7 +922,7 @@ export class WorldState implements IWorldState {
    * @returns いずれかのペアで押し出しが発生した場合は true
    */
   private runCollisionPass(
-    actors: Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }>
+    actors: Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }>,
   ): boolean {
     let anyOverlap = false;
     for (let i = 0; i < actors.length; i++) {
@@ -987,7 +993,7 @@ export class WorldState implements IWorldState {
   explodeVehicle(
     v: VehicleEntity,
     explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
-    attackerId: string | null = null
+    attackerId: string | null = null,
   ): void {
     this.vehiclePhysics.explodeVehicle(v, explosionClass, attackerId);
   }
@@ -1022,7 +1028,7 @@ export class WorldState implements IWorldState {
     radius: number,
     durationSec: number,
     ownerId: string | null,
-    isWallFire = false
+    isWallFire = false,
   ): FireZone {
     return this.combat.spawnFireZone(x, y, radius, durationSec, ownerId, isWallFire);
   }
@@ -1063,7 +1069,7 @@ export class WorldState implements IWorldState {
     amount: number,
     attackerId: string | null,
     cause: KillCause = KillCause.WEAPON,
-    detail?: string
+    detail?: string,
   ): void {
     this.combat.damagePlayer(victimId, amount, attackerId, cause, detail);
   }
@@ -1123,7 +1129,7 @@ export class WorldState implements IWorldState {
     dirY: number,
     withBlood: boolean,
     isFatal: boolean,
-    isCharred: boolean
+    isCharred: boolean,
   ): void {
     this.combat.recordMeleeHit(attackerId, targetX, targetY, dirX, dirY, withBlood, isFatal, isCharred);
   }
@@ -1151,7 +1157,7 @@ export class WorldState implements IWorldState {
     vy: number,
     ttl: number,
     damage: number,
-    killCause: KillCause = KillCause.WEAPON
+    killCause: KillCause = KillCause.WEAPON,
   ): void {
     this.combat.spawnNpcProjectile(ownerId, weaponId, x, y, vx, vy, ttl, damage, killCause);
   }

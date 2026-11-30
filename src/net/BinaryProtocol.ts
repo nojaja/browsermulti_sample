@@ -1,5 +1,5 @@
-import { PlayerInputState } from '../input/InputManager';
-import { ExplosionClass } from '../game/constants';
+import type { ExplosionClass } from '../game/constants';
+import type { PlayerInputState } from '../input/InputManager';
 
 export interface SnapshotEntity {
   numericId: number;
@@ -137,7 +137,7 @@ export function filterEntitiesByAOI(
   entities: SnapshotEntity[],
   centerX: number,
   centerY: number,
-  radiusMeters: number
+  radiusMeters: number,
 ): SnapshotEntity[] {
   const r2 = radiusMeters * radiusMeters;
   return entities.filter((e) => {
@@ -147,12 +147,7 @@ export function filterEntitiesByAOI(
   });
 }
 
-const EXPLOSION_CLASS_LIST: ExplosionClass[] = [
-  'EXPLODE_SMALL',
-  'EXPLODE_NORMAL',
-  'EXPLODE_LARGE',
-  'EXPLODE_NO_RING',
-];
+const EXPLOSION_CLASS_LIST: ExplosionClass[] = ['EXPLODE_SMALL', 'EXPLODE_NORMAL', 'EXPLODE_LARGE', 'EXPLODE_NO_RING'];
 
 export interface ExplosionPacketData {
   eventId: number;

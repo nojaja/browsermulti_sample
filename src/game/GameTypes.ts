@@ -5,11 +5,7 @@ export type { MapId, WeaponId };
 
 export type TireCoatCode = 0 | 1 | 2 | 3; // 0=None, 1=Mud, 2=Blood, 3=Water
 
-export type ExplosionClass =
-  | 'EXPLODE_SMALL'
-  | 'EXPLODE_NORMAL'
-  | 'EXPLODE_LARGE'
-  | 'EXPLODE_NO_RING';
+export type ExplosionClass = 'EXPLODE_SMALL' | 'EXPLODE_NORMAL' | 'EXPLODE_LARGE' | 'EXPLODE_NO_RING';
 
 export interface ExplosionClassSpec {
   radiusMeters: number;

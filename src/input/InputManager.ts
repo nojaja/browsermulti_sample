@@ -310,13 +310,11 @@ export class InputManager {
     const moveY = Math.max(-1, Math.min(1, ky + this.touchMoveY + gy));
 
     if ((!map.isTank || usingTouch) && !this.hasExplicitAim && (Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05)) {
-      this.aimAngle =
-        usingTouch && this.touchReverse ? Math.atan2(-moveY, -moveX) : Math.atan2(moveY, moveX);
+      this.aimAngle = usingTouch && this.touchReverse ? Math.atan2(-moveY, -moveX) : Math.atan2(moveY, moveX);
     }
 
     const queuedWeaponAction = this.queuedWeaponActions.shift() ?? 0;
-    let actions =
-      this.touchActions | this.oneShotActions | queuedWeaponAction | gActions | this.collectKeyActions(map);
+    let actions = this.touchActions | this.oneShotActions | queuedWeaponAction | gActions | this.collectKeyActions(map);
     if (map.isTank && !usingTouch) {
       actions |= InputAction.TANK_MODE;
     }

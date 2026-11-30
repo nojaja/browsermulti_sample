@@ -1,9 +1,9 @@
-import { WorldState, VehicleEntity, ProjectileEntity } from '../game/WorldState';
-import { PLAYER_COLORS, TireCoatCode, VehicleCategory, WEAPONS, WeaponId } from '../game/constants';
-import type { NpcPedRole } from '../game/npc/NpcTypes';
-import type { NpcPedestrian } from '../game/WorldTypes';
 import { NpcPedestrianActor } from '../game/CharacterActor';
-import { SnapshotEntity } from './BinaryProtocol';
+import { PLAYER_COLORS, type TireCoatCode, type VehicleCategory, WEAPONS, type WeaponId } from '../game/constants';
+import type { NpcPedRole } from '../game/npc/NpcTypes';
+import type { ProjectileEntity, VehicleEntity, WorldState } from '../game/WorldState';
+import type { NpcPedestrian } from '../game/WorldTypes';
+import type { SnapshotEntity } from './BinaryProtocol';
 
 const PED_ROLES: NpcPedRole[] = [
   'civilian',
@@ -234,12 +234,7 @@ function appendProjectileSnapshots(world: WorldState, list: SnapshotEntity[]): v
 function buildPedestrianFlags(ped: NpcPedestrian): number {
   const roleIdx = Math.max(0, PED_ROLES.indexOf(ped.role));
   const hasGun = ped.weaponId !== 'fist' ? 1 : 0;
-  return (
-    (ped.alive ? 1 : 0) |
-    (ped.downed || ped.state === 'dead' ? 2 : 0) |
-    ((roleIdx & 0x0f) << 2) |
-    (hasGun << 6)
-  );
+  return (ped.alive ? 1 : 0) | (ped.downed || ped.state === 'dead' ? 2 : 0) | ((roleIdx & 0x0f) << 2) | (hasGun << 6);
 }
 
 /**
@@ -351,12 +346,7 @@ function syncVehiclesFromSnapshot(world: WorldState, entities: SnapshotEntity[])
  * @param fallbackId 6m以内に車両がない場合のフォールバックID
  * @returns 紐付けるべき車両ID
  */
-function findNearestVehicleId(
-  world: WorldState,
-  px: number,
-  py: number,
-  fallbackId: string | null
-): string | null {
+function findNearestVehicleId(world: WorldState, px: number, py: number, fallbackId: string | null): string | null {
   let bestId: string | null = fallbackId;
   let bestDist = Infinity;
   for (const v of world.vehicles.values()) {
@@ -381,7 +371,7 @@ function findNearestVehicleId(
 function applyPlayerSnapshot(
   world: WorldState,
   p: NonNullable<ReturnType<WorldState['players']['get']>>,
-  e: SnapshotEntity
+  e: SnapshotEntity,
 ): void {
   p.x = e.x;
   p.y = e.y;
@@ -469,7 +459,7 @@ function resolvePedestrianState(alive: boolean, downed: boolean): 'walk' | 'knoc
 function upsertPedestrianFromSnapshot(
   world: WorldState,
   pedByNumId: Map<number, NpcPedestrian>,
-  e: SnapshotEntity
+  e: SnapshotEntity,
 ): void {
   const role = PED_ROLES[(e.flags >> 2) & 0x0f] ?? 'civilian';
   const alive = (e.flags & 1) !== 0;
@@ -635,9 +625,7 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
     fastReloadTimer: p.fastReloadTimer,
   }));
 
-  const respawningPickupIds = world.pickups
-    .filter((pk) => pk.respawnTimer > 0)
-    .map((pk) => pk.id);
+  const respawningPickupIds = world.pickups.filter((pk) => pk.respawnTimer > 0).map((pk) => pk.id);
 
   const vehicleWeapons: SyncedVehicleWeapon[] = Array.from(world.vehicles.values())
     .filter((v) => v.vehicleWeapon !== null)

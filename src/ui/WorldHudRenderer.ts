@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { FloatingScorePool, FLOATING_SCORE_POOL_SIZE } from './FloatingScorePool';
-import { OrbitArrowPosition, WorldNameTag } from './RadarIndicator';
+import { FLOATING_SCORE_POOL_SIZE, type FloatingScorePool } from './FloatingScorePool';
+import type { OrbitArrowPosition, WorldNameTag } from './RadarIndicator';
 
 /**
  * 処理名: 方向矢印テクスチャ生成
@@ -12,7 +12,8 @@ function createArrowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
   ctx.clearRect(0, 0, 64, 64);
 
   // 鋭角 V 字矢印（上向き = +Y）
@@ -48,7 +49,8 @@ function createScoreSpriteTexture(amount: number, topColor: string, bottomColor:
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
   ctx.clearRect(0, 0, 256, 96);
 
   const text = `${amount}`;
@@ -88,7 +90,8 @@ function createNameTagTexture(name: string, colorHex: string): THREE.CanvasTextu
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
   ctx.clearRect(0, 0, 512, 96);
 
   ctx.font = 'bold 52px system-ui, sans-serif';
@@ -171,11 +174,7 @@ export class WorldHudRenderer {
    * @param arrows 公転矢印位置配列
    * @param nameTags ワールドネームタグ配列
    */
-  sync(
-    floatingPool: FloatingScorePool,
-    arrows: OrbitArrowPosition[],
-    nameTags: WorldNameTag[]
-  ): void {
+  sync(floatingPool: FloatingScorePool, arrows: OrbitArrowPosition[], nameTags: WorldNameTag[]): void {
     this.syncScoreSprites(floatingPool.getActiveItems());
     this.syncArrowMeshes(arrows);
     this.syncNameSprites(nameTags);

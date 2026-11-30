@@ -1,15 +1,15 @@
+import { type CharacterActor, PlayerActor } from '../CharacterActor';
 import {
   EXPLOSION_SPECS,
-  ExplosionClass,
+  type ExplosionClass,
   PLAYER_CONFIG,
   VEHICLES,
   WANTED_LEVELS,
   WEAPONS,
-  WeaponId,
+  type WeaponId,
 } from '../constants';
 import { KillCause } from '../rules/GameRules';
 import { formatKillMessage } from '../rules/KillMessageFormatter';
-import { CharacterActor, PlayerActor } from '../CharacterActor';
 import type {
   ExplosionEvent,
   FireZone,
@@ -94,7 +94,7 @@ export class CombatSystem {
     fromY: number,
     toX: number,
     toY: number,
-    fallbackAngle: number
+    fallbackAngle: number,
   ): { dirX: number; dirY: number } {
     const dx = toX - fromX;
     const dy = toY - fromY;
@@ -205,7 +205,7 @@ export class CombatSystem {
     p: PlayerEntity,
     spec: (typeof WEAPONS)[WeaponId],
     baseAngle: number,
-    chargeSec: number
+    chargeSec: number,
   ): void {
     const throwSpeed = 8 + chargeSec * 12;
     this.world.projectiles.push({
@@ -334,7 +334,7 @@ export class CombatSystem {
     targetY: number,
     range: number,
     halfAngle: number,
-    minDist = 0
+    minDist = 0,
   ): boolean {
     const dx = targetX - originX;
     const dy = targetY - originY;
@@ -359,7 +359,7 @@ export class CombatSystem {
     target: CharacterActor,
     endZ: number,
     dt: number,
-    onCharred: () => void
+    onCharred: () => void,
   ): void {
     target.isShockedThisTick = true;
     target.shockProgress = (target.shockProgress ?? 0) + dt;
@@ -399,7 +399,7 @@ export class CombatSystem {
     maxAngle: number,
     dt: number,
     connected: number,
-    maxTargets: number
+    maxTargets: number,
   ): number {
     let count = connected;
     for (const ped of this.world.npcManager.pedestrians) {
@@ -434,7 +434,7 @@ export class CombatSystem {
     maxAngle: number,
     dt: number,
     connected: number,
-    maxTargets: number
+    maxTargets: number,
   ): number {
     let count = connected;
     for (const other of this.world.players.values()) {
@@ -613,7 +613,7 @@ export class CombatSystem {
     targetX: number,
     targetY: number,
     isFatal: boolean,
-    isCharred: boolean
+    isCharred: boolean,
   ): void {
     const spd = Math.hypot(prj.vx, prj.vy) || 1;
     this.world.recentBloodSparks.push({
@@ -809,7 +809,7 @@ export class CombatSystem {
         KillCause.WEAPON,
         0,
         prj.explosionRadius,
-        prj.weaponId
+        prj.weaponId,
       );
     }
   }
@@ -880,7 +880,8 @@ export class CombatSystem {
     prj.y += prj.vy * dt;
     prj.ttl -= dt;
 
-    const hitOrThrownDone = this.stepThrowablePhysics(prj, dt) || this.resolveProjectileStepCollision(prj, prevX, prevY);
+    const hitOrThrownDone =
+      this.stepThrowablePhysics(prj, dt) || this.resolveProjectileStepCollision(prj, prevX, prevY);
     if (hitOrThrownDone) {
       return true;
     }
@@ -953,7 +954,7 @@ export class CombatSystem {
     radius: number,
     durationSec: number,
     ownerId: string | null,
-    isWallFire = false
+    isWallFire = false,
   ): FireZone {
     const fz: FireZone = {
       id: this.world.allocateEntityId('fire'),
@@ -1102,7 +1103,7 @@ export class CombatSystem {
     impulseBase: number,
     ownerId: string | null,
     cause: KillCause,
-    detail?: string
+    detail?: string,
   ): void {
     for (const p of this.world.players.values()) {
       if (!p.alive || p.vehicleId !== null) continue;
@@ -1140,7 +1141,7 @@ export class CombatSystem {
     radius: number,
     maxDamage: number,
     impulseBase: number,
-    ownerId: string | null
+    ownerId: string | null,
   ): void {
     const dx = v.x - x;
     const dy = v.y - y;
@@ -1179,7 +1180,7 @@ export class CombatSystem {
     radius: number,
     maxDamage: number,
     impulseBase: number,
-    ownerId: string | null
+    ownerId: string | null,
   ): void {
     for (const v of this.world.vehicles.values()) {
       if (v.exploded) continue;
@@ -1211,7 +1212,7 @@ export class CombatSystem {
     cause: KillCause = KillCause.WEAPON,
     z = 0,
     overrideRadius?: number,
-    detail?: string
+    detail?: string,
   ): ExplosionEvent {
     const spec = EXPLOSION_SPECS[explosionClass];
     const radius = overrideRadius ?? spec.radiusMeters;
@@ -1268,7 +1269,7 @@ export class CombatSystem {
     ownerId: string | null,
     cause: KillCause,
     explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
-    detail?: string
+    detail?: string,
   ): void {
     this.triggerExplosionEvent(x, y, explosionClass, maxDamage, ownerId, cause, 0, radius, detail);
   }
@@ -1281,7 +1282,7 @@ export class CombatSystem {
    */
   summonGang(ownerId: string): void {
     const owner = this.world.players.get(ownerId);
-    if (!owner || !owner.alive) return;
+    if (!owner?.alive) return;
     const current = this.world.guards.filter((g) => g.ownerId === ownerId);
     const needed = 4 - current.length;
     for (let i = 0; i < needed; i++) {
@@ -1390,12 +1391,7 @@ export class CombatSystem {
    * @param h.ownerId 設置者プレイヤーID
    * @returns 車両と接触して消費された場合は true
    */
-  private tryTriggerHazardOnVehicle(h: {
-    kind: string;
-    x: number;
-    y: number;
-    ownerId: string | null;
-  }): boolean {
+  private tryTriggerHazardOnVehicle(h: { kind: string; x: number; y: number; ownerId: string | null }): boolean {
     for (const v of this.world.vehicles.values()) {
       if (v.exploded || Math.hypot(v.x - h.x, v.y - h.y) >= 2.0) continue;
       if (h.kind === 'oil') {
@@ -1448,32 +1444,44 @@ export class CombatSystem {
       invuln: {
         text: 'Invulnerability',
         /** 無敵タイマーを付与する。 */
-        apply: () => { p.invulnTimer = 15; },
+        apply: () => {
+          p.invulnTimer = 15;
+        },
       },
       invis: {
         text: 'Invisibility',
         /** 透明タイマーを付与する。 */
-        apply: () => { p.invisTimer = 20; },
+        apply: () => {
+          p.invisTimer = 20;
+        },
       },
       electro: {
         text: 'ElectroFingers',
         /** 帯電タイマーを付与する。 */
-        apply: () => { p.electroTimer = 15; },
+        apply: () => {
+          p.electroTimer = 15;
+        },
       },
       double_damage: {
         text: 'Double Damage',
         /** ダメージ2倍タイマーを付与する。 */
-        apply: () => { p.doubleDamageTimer = 15; },
+        apply: () => {
+          p.doubleDamageTimer = 15;
+        },
       },
       fast_reload: {
         text: 'Fast Reload',
         /** 高速リロードタイマーを付与する。 */
-        apply: () => { p.fastReloadTimer = 15; },
+        apply: () => {
+          p.fastReloadTimer = 15;
+        },
       },
       gang: {
         text: 'Gang Support',
         /** ギャング支援を召喚する。 */
-        apply: () => { this.summonGang(p.id); },
+        apply: () => {
+          this.summonGang(p.id);
+        },
       },
     };
     const entry = powerupType ? handlers[powerupType] : undefined;
@@ -1513,19 +1521,25 @@ export class CombatSystem {
         respawn: 25,
         text: 'Health',
         /** プレイヤーHPを最大値まで回復する。 */
-        apply: () => { p.hp = PLAYER_CONFIG.maxHp; },
+        apply: () => {
+          p.hp = PLAYER_CONFIG.maxHp;
+        },
       },
       armor: {
         respawn: 25,
         text: 'Armor',
         /** プレイヤーアーマーを最大値まで付与する。 */
-        apply: () => { p.armor = PLAYER_CONFIG.maxArmor; },
+        apply: () => {
+          p.armor = PLAYER_CONFIG.maxArmor;
+        },
       },
       bribe: {
         respawn: 45,
         text: 'Police Bribe',
         /** プレイヤーの手配度を解除する。 */
-        apply: () => { this.clearWantedLevel(p.id); },
+        apply: () => {
+          this.clearWantedLevel(p.id);
+        },
       },
     };
     const simple = simpleHandlers[pk.kind];
@@ -1635,10 +1649,10 @@ export class CombatSystem {
     amount: number,
     attackerId: string | null,
     cause: KillCause = KillCause.WEAPON,
-    detail?: string
+    detail?: string,
   ): void {
     const p = this.world.players.get(victimId);
-    if (!p || !p.alive || p.invulnTimer > 0) return;
+    if (!p?.alive || p.invulnTimer > 0) return;
 
     if (this.tryTransferDamageToVehicle(p, amount, attackerId)) {
       return;
@@ -1680,7 +1694,7 @@ export class CombatSystem {
     attackerId: string | null,
     victimId: string,
     cause: KillCause,
-    detail?: string
+    detail?: string,
   ): string | null {
     const attacker = attackerId ? this.world.players.get(attackerId) : undefined;
     if (attacker) return attacker.name;
@@ -1715,7 +1729,9 @@ export class CombatSystem {
   private recordKillPopupAndCrime(victim: PlayerEntity, attackerId: string | null, cause: KillCause): void {
     if (!attackerId || attackerId === victim.id || cause === KillCause.SUICIDE_OR_COP) return;
 
-    const rewardByCause: Partial<Record<KillCause, { pts: number; category: 'kill_ram' | 'kill_bomb' | 'kill_weapon' }>> = {
+    const rewardByCause: Partial<
+      Record<KillCause, { pts: number; category: 'kill_ram' | 'kill_bomb' | 'kill_weapon' }>
+    > = {
       [KillCause.VEHICLE_RAM]: { pts: 1000, category: 'kill_ram' },
       [KillCause.CAR_BOMB]: { pts: 3000, category: 'kill_bomb' },
     };
@@ -1742,12 +1758,7 @@ export class CombatSystem {
    * @param cause キル要因
    * @param detail キル詳細キー
    */
-  private killPlayer(
-    victim: PlayerEntity,
-    attackerId: string | null,
-    cause: KillCause,
-    detail?: string
-  ): void {
+  private killPlayer(victim: PlayerEntity, attackerId: string | null, cause: KillCause, detail?: string): void {
     victim.alive = false;
     victim.respawnTimer = PLAYER_CONFIG.respawnWaitSec;
     victim.pendingExit = false;
@@ -1878,7 +1889,7 @@ export class CombatSystem {
     dirY: number,
     withBlood: boolean,
     isFatal: boolean,
-    isCharred: boolean
+    isCharred: boolean,
   ): void {
     this.world.recentMeleeHits.push({ attackerId, x: targetX, y: targetY });
     this.world.recentSparks.push({
@@ -1924,7 +1935,7 @@ export class CombatSystem {
     vy: number,
     ttl: number,
     damage: number,
-    killCause: KillCause = KillCause.WEAPON
+    killCause: KillCause = KillCause.WEAPON,
   ): void {
     this.world.projectiles.push({
       id: this.world.allocateEntityId('prj'),
@@ -1949,7 +1960,7 @@ export class CombatSystem {
    */
   bustPlayer(playerId: string): void {
     const p = this.world.players.get(playerId);
-    if (!p || !p.alive) return;
+    if (!p?.alive) return;
     if (p.vehicleId) {
       this.world.vehiclePhysics.exitVehicle(p);
     }

@@ -1,12 +1,6 @@
-import { PLAYER_VISIBILITY_RADIUS } from '../constants';
-import {
-  BIOME_LIST,
-  BiomeId,
-  CityMapData,
-  ELEVATION_STEP_METERS,
-  TileType,
-} from '../../map/MapData';
+import { BIOME_LIST, type BiomeId, type CityMapData, ELEVATION_STEP_METERS, TileType } from '../../map/MapData';
 import type { PlayerActor } from '../CharacterActor';
+import { PLAYER_VISIBILITY_RADIUS } from '../constants';
 
 type SpawnCandidate = { x: number; y: number; minDist: number } | null;
 type SpawnSearchState = {
@@ -28,7 +22,7 @@ export class MapCollisionQuery {
    */
   constructor(
     private readonly map: CityMapData,
-    private readonly getPlayers: () => Iterable<PlayerActor>
+    private readonly getPlayers: () => Iterable<PlayerActor>,
   ) {}
 
   /**
@@ -130,7 +124,8 @@ export class MapCollisionQuery {
    * @returns スロープと接続して進入可能な場合は true
    */
   isSlopeExitConnected(tx: number, ty: number, refX: number, refY: number, radius: number): boolean {
-    if (!this.map.slopeTiles) return false;
+    const slopeTiles = this.map.slopeTiles;
+    if (!slopeTiles) return false;
     const ts = this.map.tileSize;
     const w = this.map.width;
     const h = this.map.height;
@@ -145,7 +140,7 @@ export class MapCollisionQuery {
      */
     const checkSlopeTile = (sx: number, sy: number, expectedDir: number) => {
       if (sx < 0 || sy < 0 || sx >= w || sy >= h) return false;
-      if (this.map.slopeTiles![sy * w + sx] !== expectedDir) return false;
+      if (slopeTiles[sy * w + sx] !== expectedDir) return false;
       // 車両・プレイヤーの領域がそのスロープタイルに重なっているか
       const minX = sx * ts - radius;
       const maxX = (sx + 1) * ts + radius;
@@ -173,14 +168,7 @@ export class MapCollisionQuery {
    * @param radius 衝突半径
    * @returns 進入不可の場合は true
    */
-  isTileBlockedForZ(
-    tx: number,
-    ty: number,
-    currentZ: number,
-    refX?: number,
-    refY?: number,
-    radius = 0.5
-  ): boolean {
+  isTileBlockedForZ(tx: number, ty: number, currentZ: number, refX?: number, refY?: number, radius = 0.5): boolean {
     if (this.isBuildingTile(tx, ty)) return true;
     const i = ty * this.map.width + tx;
     const slope = this.map.slopeTiles ? this.map.slopeTiles[i] : 0;
@@ -211,7 +199,7 @@ export class MapCollisionQuery {
     wx: number,
     wy: number,
     radius: number,
-    currentZ?: number
+    currentZ?: number,
   ): boolean {
     const tx = Math.floor(sx / this.map.tileSize);
     const ty = Math.floor(sy / this.map.tileSize);
@@ -236,18 +224,12 @@ export class MapCollisionQuery {
    * @returns いずれかの頂点が遮蔽されている場合は true
    */
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
-    const samples = [
-      [wx - radius, wy - radius],
-      [wx + radius, wy - radius],
-      [wx - radius, wy + radius],
-      [wx + radius, wy + radius],
-    ];
-    for (const [sx, sy] of samples) {
-      if (this.isSamplePointBlocked(sx, sy, wx, wy, radius, currentZ)) {
-        return true;
-      }
-    }
-    return false;
+    return (
+      this.isSamplePointBlocked(wx - radius, wy - radius, wx, wy, radius, currentZ) ||
+      this.isSamplePointBlocked(wx + radius, wy - radius, wx, wy, radius, currentZ) ||
+      this.isSamplePointBlocked(wx - radius, wy + radius, wx, wy, radius, currentZ) ||
+      this.isSamplePointBlocked(wx + radius, wy + radius, wx, wy, radius, currentZ)
+    );
   }
 
   /**
@@ -311,7 +293,7 @@ export class MapCollisionQuery {
     x: number,
     y: number,
     excludePlayerId: string | undefined,
-    state: SpawnSearchState
+    state: SpawnSearchState,
   ): void {
     const minDist = this.minDistanceToPlayers(x, y, excludePlayerId);
     if (!state.bestFallback || minDist > state.bestFallback.minDist) {
@@ -329,10 +311,7 @@ export class MapCollisionQuery {
    * @param excludePlayerId 除外するプレイヤーID
    * @param state 現在の最適候補状態
    */
-  private searchWalkableTilesForSpawn(
-    excludePlayerId: string | undefined,
-    state: SpawnSearchState
-  ): void {
+  private searchWalkableTilesForSpawn(excludePlayerId: string | undefined, state: SpawnSearchState): void {
     const { width, height, tileSize, tiles } = this.map;
     for (let ty = 2; ty < height - 2; ty++) {
       for (let tx = 2; tx < width - 2; tx++) {
@@ -384,6 +363,8 @@ export class MapCollisionQuery {
     if (state.outsideCandidates.length > 0) {
       return this.pickRandomSpawn(state.outsideCandidates);
     }
-    return state.bestFallback ? { x: state.bestFallback.x, y: state.bestFallback.y } : this.pickRandomSpawn(this.map.spawnPoints);
+    return state.bestFallback
+      ? { x: state.bestFallback.x, y: state.bestFallback.y }
+      : this.pickRandomSpawn(this.map.spawnPoints);
   }
 }

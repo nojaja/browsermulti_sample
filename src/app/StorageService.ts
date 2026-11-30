@@ -1,8 +1,8 @@
-import { MapId } from '../game/constants';
-import { GameMode } from '../game/rules/GameRules';
-import { ControlPreset } from '../input/InputManager';
-import { TimeOfDay } from '../engine/LightingShadowSystem';
-import { CameraMode } from '../engine/CameraController';
+import type { CameraMode } from '../engine/CameraController';
+import type { TimeOfDay } from '../engine/LightingShadowSystem';
+import type { MapId } from '../game/constants';
+import type { GameMode } from '../game/rules/GameRules';
+import type { ControlPreset } from '../input/InputManager';
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 

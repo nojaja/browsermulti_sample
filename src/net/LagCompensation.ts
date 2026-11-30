@@ -85,7 +85,7 @@ export class LagCompensationBuffer {
     a: LagFrame,
     b: LagFrame,
     entityId: string,
-    targetTimeSec: number
+    targetTimeSec: number,
   ): { x: number; y: number } | null {
     const pa = a.positions.get(entityId);
     const pb = b.positions.get(entityId);

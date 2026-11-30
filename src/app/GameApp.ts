@@ -1,65 +1,25 @@
-import * as THREE from 'three';
 import QRCode from 'qrcode';
-import { MapId, PLAYER_COLORS } from '../game/constants';
-import { MAPS } from '../map/MapData';
-import { GameMode, MatchConfig } from '../game/rules/GameRules';
-import { WorldState } from '../game/WorldState';
-import { ControlPreset, InputAction, InputManager, isTextInputElement, PlayerInputState } from '../input/InputManager';
-import { TouchOverlay } from '../input/TouchOverlay';
-import { CameraController, CameraMode } from '../engine/CameraController';
-import { ChunkRenderer } from '../engine/ChunkRenderer';
-import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
-import { AudioEngine, computeSpatialAttenuationAndPan, getHornSoundProfile } from '../engine/AudioEngine';
-import { getTimeOfDayPalette, TimeOfDay } from '../engine/LightingShadowSystem';
-import { TileType } from '../map/MapData';
-import { StorageService } from './StorageService';
-import { parseAssetsManifest } from './AssetManifest';
-import {
-  computeRadarIndicators,
-  computeOrbitArrowPositions,
-  computeNameTags,
-} from '../ui/RadarIndicator';
-import {
-  ScoreHudManager,
-  computeHeartCount,
-  resolveHotbarHud,
-  resolveActiveBuffsHud,
-  resolveHudRankList,
-  resolveVehicleHealthHud,
-} from '../ui/ScoreHudController';
-import { MatchTimerHud } from '../ui/MatchTimerHud';
-import { NotificationStack } from '../ui/NotificationStack';
-import { FloatingScorePool } from '../ui/FloatingScorePool';
-import { WorldHudRenderer } from '../ui/WorldHudRenderer';
-import { buildResultBoardData } from '../ui/ResultBoard';
-import { LobbyChatMessage, LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
-import {
-  computeLogicalViewportSize,
-  detectTouchDevice,
-  shouldRotatePortraitViewport,
-} from '../ui/orientation';
-import { ScorePopupCategory } from '../game/WorldState';
+import * as THREE from 'three';
 import manifestCsvRaw from '../../assets/assets_manifest.csv?raw';
+import { AudioEngine, computeSpatialAttenuationAndPan, getHornSoundProfile } from '../engine/AudioEngine';
+import { CameraController, type CameraMode } from '../engine/CameraController';
+import { ChunkRenderer } from '../engine/ChunkRenderer';
+import { getTimeOfDayPalette, type TimeOfDay } from '../engine/LightingShadowSystem';
+import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
+import { type MapId, PLAYER_COLORS } from '../game/constants';
+import type { GameMode, MatchConfig } from '../game/rules/GameRules';
+import type { VehicleEntity } from '../game/WorldState';
+import { type ScorePopupCategory, WorldState } from '../game/WorldState';
+import type { PlayerEntity } from '../game/WorldTypes';
 import {
-  ActiveRoomHandle,
-  bindRoomHashListener,
-  buildInviteUrl,
-  createHostRoom,
-  extractRoomIdFromHash,
-  generateRoomId,
-  joinGuestRoom,
-  normalizeRoomId,
-  PeerChannelSession,
-  PeerMessageChannel,
-} from '../net/RoomSignaling';
-import {
-  applyGuestProfileUpdate,
-  canAcceptGuestJoin,
-  formatLobbySettingsRows,
-  formatSpectateBannerText,
-  LobbyMatchSettings,
-  nextSpectateTargetId,
-} from '../net/LobbyState';
+  type ControlPreset,
+  InputAction,
+  InputManager,
+  isTextInputElement,
+  type PlayerInputState,
+} from '../input/InputManager';
+import { TouchOverlay } from '../input/TouchOverlay';
+import { MAPS, TileType } from '../map/MapData';
 import {
   decodeInputPacket,
   decodeRadarPositionsPacket,
@@ -70,6 +30,14 @@ import {
   filterEntitiesByAOI,
 } from '../net/BinaryProtocol';
 import {
+  applyGuestProfileUpdate,
+  canAcceptGuestJoin,
+  formatLobbySettingsRows,
+  formatSpectateBannerText,
+  type LobbyMatchSettings,
+  nextSpectateTargetId,
+} from '../net/LobbyState';
+import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
   applyRadarPositions,
@@ -78,14 +46,42 @@ import {
   buildMatchEndPayload,
   buildWorldSyncPayload,
   getPlayerColorHex,
-  MatchEndPayload,
-  MatchPlayerInfo,
+  type MatchEndPayload,
+  type MatchPlayerInfo,
   SnapshotInterpolator,
-  WorldSyncPayload,
+  type WorldSyncPayload,
 } from '../net/PeerSync';
+import {
+  type ActiveRoomHandle,
+  bindRoomHashListener,
+  buildInviteUrl,
+  createHostRoom,
+  extractRoomIdFromHash,
+  generateRoomId,
+  joinGuestRoom,
+  normalizeRoomId,
+  type PeerChannelSession,
+  type PeerMessageChannel,
+} from '../net/RoomSignaling';
+import { FloatingScorePool } from '../ui/FloatingScorePool';
+import { type LobbyChatMessage, type LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
+import { MatchTimerHud } from '../ui/MatchTimerHud';
+import { NotificationStack } from '../ui/NotificationStack';
+import { computeLogicalViewportSize, detectTouchDevice, shouldRotatePortraitViewport } from '../ui/orientation';
+import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../ui/RadarIndicator';
+import { buildResultBoardData } from '../ui/ResultBoard';
+import {
+  computeHeartCount,
+  resolveActiveBuffsHud,
+  resolveHotbarHud,
+  resolveHudRankList,
+  resolveVehicleHealthHud,
+  ScoreHudManager,
+} from '../ui/ScoreHudController';
+import { WorldHudRenderer } from '../ui/WorldHudRenderer';
+import { parseAssetsManifest } from './AssetManifest';
 import type { HostLobbySettings } from './StorageService';
-import type { PlayerEntity } from '../game/WorldTypes';
-import type { VehicleEntity } from '../game/WorldState';
+import { StorageService } from './StorageService';
 
 const SEL_MAX_GUESTS = '#sel-max-guests';
 const SEL_HOST_MODE = '#sel-host-mode';
@@ -160,12 +156,7 @@ function buildMaxGuestOptionsHtml(initialMaxGuests: number): string {
  * @param b.valueText 残り時間等の値テキスト
  * @returns バフ項目のHTML文字列
  */
-function formatBuffItemHtml(b: {
-  color: string;
-  label: string;
-  symbol: string;
-  valueText?: string;
-}): string {
+function formatBuffItemHtml(b: { color: string; label: string; symbol: string; valueText?: string }): string {
   const valSpan = b.valueText ? `<span style="font-size:0.7rem">${b.valueText}</span>` : '';
   return `<div class="hud-buff-item" style="color:${b.color}" title="${b.label}"><span>${b.symbol}</span>${valSpan}</div>`;
 }
@@ -248,11 +239,7 @@ export class GameApp {
    * 実装理由: 横表示強制メッセージを表示せず、描画全体を90度回転させた状態でプレイ可能にするため。
    */
   private updateViewportRotation(): void {
-    this.isPortraitRotated = shouldRotatePortraitViewport(
-      detectTouchDevice(),
-      window.innerWidth,
-      window.innerHeight
-    );
+    this.isPortraitRotated = shouldRotatePortraitViewport(detectTouchDevice(), window.innerWidth, window.innerHeight);
     this.container.classList.toggle('is-portrait-rotated', this.isPortraitRotated);
     this.touchOverlay.setRotated(this.isPortraitRotated);
   }
@@ -375,18 +362,14 @@ export class GameApp {
       }
       if (this.isSpectator && this.world && !this.paused) {
         if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
-          this.spectateTargetId = nextSpectateTargetId(
-            Array.from(this.world.players.keys()),
-            this.spectateTargetId,
-            1
-          );
+          this.spectateTargetId = nextSpectateTargetId(Array.from(this.world.players.keys()), this.spectateTargetId, 1);
           return;
         }
         if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
           this.spectateTargetId = nextSpectateTargetId(
             Array.from(this.world.players.keys()),
             this.spectateTargetId,
-            -1
+            -1,
           );
           return;
         }
@@ -521,30 +504,30 @@ export class GameApp {
       this.storage.saveProfile({ ...profile, name });
     };
 
-    ov.querySelector('#btn-solo')!.addEventListener('click', () => {
+    ov.querySelector('#btn-solo')?.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.playUiClick();
       saveName();
       this.showLobbyScreen(false);
     });
-    ov.querySelector('#btn-host')!.addEventListener('click', () => {
+    ov.querySelector('#btn-host')?.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.playUiClick();
       saveName();
       this.showLobbyScreen(true);
     });
-    ov.querySelector('#btn-join')!.addEventListener('click', () => {
+    ov.querySelector('#btn-join')?.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.playUiClick();
       saveName();
       this.showGuestJoinScreen('');
     });
-    ov.querySelector('#btn-settings')!.addEventListener('click', () => {
+    ov.querySelector('#btn-settings')?.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.playUiClick();
       this.showSettingsScreen();
     });
-    ov.querySelector('#btn-credits')!.addEventListener('click', () => {
+    ov.querySelector('#btn-credits')?.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.playUiClick();
       this.showCreditsScreen();
@@ -564,7 +547,7 @@ export class GameApp {
         (e) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.78rem">
           <strong>${e.sourceName}</strong> (${e.licenseType}) — ${e.author}
           <div style="color:#94a3b8">${e.notes}</div>
-        </div>`
+        </div>`,
       )
       .join('');
     const ov = this.createOverlay(`
@@ -572,7 +555,7 @@ export class GameApp {
       <div style="max-height:280px;overflow-y:auto;margin-bottom:14px">${listHtml}</div>
       <button id="btn-back" class="btn btn-primary" style="width:100%">← 戻る</button>
     `);
-    ov.querySelector('#btn-back')!.addEventListener('click', () => {
+    ov.querySelector('#btn-back')?.addEventListener('click', () => {
       this.lobbyPanel = null;
       this.onGuestLobbyConnected = null;
       this.showTitleScreen();
@@ -588,13 +571,9 @@ export class GameApp {
    * @param hostName ホストのプレイヤー名
    * @returns ロビー画面のHTML文字列
    */
-  private buildLobbyOverlayHtml(
-    isMultiplayerHost: boolean,
-    initial: HostLobbySettings,
-    hostName: string
-  ): string {
+  private buildLobbyOverlayHtml(isMultiplayerHost: boolean, initial: HostLobbySettings, hostName: string): string {
     const mapOptions = MAPS.map(
-      (m) => `<option value="${m.id}" ${selectedAttr(m.id === initial.mapId)}>${m.name}</option>`
+      (m) => `<option value="${m.id}" ${selectedAttr(m.id === initial.mapId)}>${m.name}</option>`,
     ).join('');
     const title = isMultiplayerHost ? '📡 ホストロビー設定' : '🚗 マッチ設定（1人 / Bot戦）';
     const hostNameField = isMultiplayerHost
@@ -802,7 +781,7 @@ export class GameApp {
         hostSession.peerId,
         hostSession.guestName ?? `Guest-${hostSession.peerId}`,
         false,
-        hostSession.guestColorIndex
+        hostSession.guestColorIndex,
       );
       /**
        * 処理名: ゲスト入力パケット受信処理
@@ -837,12 +816,10 @@ export class GameApp {
         isSpectator,
         guestCount: this.hostSessions.filter((hs) => !hs.isSpectator).length,
         players: this.buildMatchPlayersPayload(),
-      })
+      }),
     );
     if (!isSpectator) {
-      session.eventChannel.send(
-        JSON.stringify({ type: 'world_sync', payload: buildWorldSyncPayload(this.world) })
-      );
+      session.eventChannel.send(JSON.stringify({ type: 'world_sync', payload: buildWorldSyncPayload(this.world) }));
     }
   }
 
@@ -863,7 +840,7 @@ export class GameApp {
     rawData: unknown,
     syncParticipants: () => void,
     broadcastSystemMessage: (text: string) => void,
-    broadcastLobbyChat: (chatMsg: LobbyChatMessage) => void
+    broadcastLobbyChat: (chatMsg: LobbyChatMessage) => void,
   ): void {
     try {
       const msg = JSON.parse(rawData as string) as Record<string, unknown>;
@@ -874,7 +851,7 @@ export class GameApp {
             guestName: hostSession.guestName,
             announcedJoin: hostSession.announcedJoin,
           },
-          { name: msg.name as string | undefined, colorIndex: msg.colorIndex as number | undefined }
+          { name: msg.name as string | undefined, colorIndex: msg.colorIndex as number | undefined },
         );
         hostSession.guestName = update.guestName;
         hostSession.announcedJoin = update.announcedJoin;
@@ -884,7 +861,7 @@ export class GameApp {
         syncParticipants();
         if (!hostSession.isSpectator) {
           hostSession.session.eventChannel.send(
-            JSON.stringify({ type: 'lobby_settings', settings: this.readHostLobbySettings(ov) })
+            JSON.stringify({ type: 'lobby_settings', settings: this.readHostLobbySettings(ov) }),
           );
         }
         if (update.systemMessage) {
@@ -913,11 +890,7 @@ export class GameApp {
    * @param initialHostName 初期ホスト名
    * @param profileColorIndex ホストのカラーインデックス
    */
-  private setupHostLobbyControls(
-    ov: HTMLDivElement,
-    initialHostName: string,
-    profileColorIndex: number
-  ): void {
+  private setupHostLobbyControls(ov: HTMLDivElement, initialHostName: string, profileColorIndex: number): void {
     let hostName = initialHostName;
     const lobbyPanelEl = ov.querySelector('#host-lobby-panel') as HTMLDivElement;
     const lobbyPanel = new LobbyRoomPanel();
@@ -1024,9 +997,7 @@ export class GameApp {
       const target = this.hostSessions[idx];
       const targetName = target.guestName ?? target.peerId;
       if (target.session.eventChannel.readyState === 'open') {
-        target.session.eventChannel.send(
-          JSON.stringify({ type: 'kicked', reason: 'ホストによりキックされました。' })
-        );
+        target.session.eventChannel.send(JSON.stringify({ type: 'kicked', reason: 'ホストによりキックされました。' }));
       }
       this.hostSessions.splice(idx, 1);
       this.activeRoom?.kickPeer?.(target.trysteroPeerId);
@@ -1040,7 +1011,7 @@ export class GameApp {
         const hostColor = PLAYER_COLORS[profileColorIndex % PLAYER_COLORS.length];
         broadcastLobbyChat({ senderId: 'p1', senderName: hostName, colorHex: hostColor, text });
       },
-      { onKick: kickGuestById }
+      { onKick: kickGuestById },
     );
     syncParticipants();
 
@@ -1128,12 +1099,12 @@ export class GameApp {
             activePlayerGuests,
             currentSettings.maxGuests,
             this.matchInProgress,
-            this.allowMidGameJoin
+            this.allowMidGameJoin,
           );
           if (!joinCheck.allowed) {
             if (session.eventChannel.readyState === 'open') {
               session.eventChannel.send(
-                JSON.stringify({ type: 'room_full', reason: joinCheck.reason ?? 'ルームが満員です。' })
+                JSON.stringify({ type: 'room_full', reason: joinCheck.reason ?? 'ルームが満員です。' }),
               );
             }
             this.activeRoom?.kickPeer?.(trysteroPeerId);
@@ -1161,7 +1132,7 @@ export class GameApp {
               ev.data,
               syncParticipants,
               broadcastSystemMessage,
-              broadcastLobbyChat
+              broadcastLobbyChat,
             );
           };
 
@@ -1198,7 +1169,7 @@ export class GameApp {
     } else {
       void openHostRoom();
     }
-    ov.querySelector('#btn-gen-invite')!.addEventListener('click', () => {
+    ov.querySelector('#btn-gen-invite')?.addEventListener('click', () => {
       void openHostRoom();
     });
   }
@@ -1231,7 +1202,7 @@ export class GameApp {
       this.setupHostLobbyControls(ov, profile.name, profile.colorIndex);
     }
 
-    ov.querySelector('#btn-start-match')!.addEventListener('click', () => {
+    ov.querySelector('#btn-start-match')?.addEventListener('click', () => {
       const { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue } = this.readBaseSetupValues(ov);
       const hostSpectator =
         isMultiplayerHost && (ov.querySelector(SEL_HOST_MODE) as HTMLSelectElement | null)?.value === '1';
@@ -1266,11 +1237,11 @@ export class GameApp {
       this.startMatchAsHost(
         { mode, mapId, targetValue, timeLimitSec, copsEnabled, maxWantedLevel: 4 },
         botCount,
-        hostSpectator
+        hostSpectator,
       );
     });
 
-    ov.querySelector('#btn-back')!.addEventListener('click', () => {
+    ov.querySelector('#btn-back')?.addEventListener('click', () => {
       this.lobbyPanel = null;
       this.onGuestLobbyConnected = null;
       this.hostSessions = [];
@@ -1336,7 +1307,7 @@ export class GameApp {
             type: 'guest_profile',
             name: nextName,
             colorIndex: latest.colorIndex,
-          })
+          }),
         );
       }
     };
@@ -1356,7 +1327,8 @@ export class GameApp {
       }
     });
     if (alreadyConnected) {
-      statusEl.innerHTML = '<p style="font-size:0.82rem;color:#4ade80">✅ ホストに接続中！次のゲーム開始を待機中...</p>';
+      statusEl.innerHTML =
+        '<p style="font-size:0.82rem;color:#4ade80">✅ ホストに接続中！次のゲーム開始を待機中...</p>';
       guestPanelEl.style.display = 'block';
     }
     /**
@@ -1365,7 +1337,8 @@ export class GameApp {
      * 実装理由: ゲストにP2P接続成功を視覚的にフィードバックするため。
      */
     this.onGuestLobbyConnected = () => {
-      statusEl.innerHTML = '<p style="font-size:0.82rem;color:#4ade80">✅ ホストに接続しました！ゲーム開始を待機中...</p>';
+      statusEl.innerHTML =
+        '<p style="font-size:0.82rem;color:#4ade80">✅ ホストに接続しました！ゲーム開始を待機中...</p>';
       guestPanelEl.style.display = 'block';
       lobbyPanel.addSystemMessage('ホストとの接続に成功しました！ロビーチャットが利用できます。');
     };
@@ -1446,11 +1419,11 @@ export class GameApp {
       });
     };
 
-    ov.querySelector('#btn-join-room')!.addEventListener('click', () => {
+    ov.querySelector('#btn-join-room')?.addEventListener('click', () => {
       void connectToRoom();
     });
 
-    ov.querySelector('#btn-back')!.addEventListener('click', () => {
+    ov.querySelector('#btn-back')?.addEventListener('click', () => {
       this.lobbyPanel = null;
       this.onGuestLobbyConnected = null;
       this.onGuestSettingsReceived = null;
@@ -1474,7 +1447,7 @@ export class GameApp {
   private async copyWithFeedback(
     text: string,
     button: HTMLButtonElement,
-    inputEl?: HTMLInputElement | HTMLTextAreaElement
+    inputEl?: HTMLInputElement | HTMLTextAreaElement,
   ): Promise<void> {
     const prevLabel = button.textContent ?? 'コピー';
     try {
@@ -1659,7 +1632,7 @@ export class GameApp {
       ov.querySelector(sel)?.addEventListener('change', applyCurrentSettings);
     });
 
-    ov.querySelector('#btn-save')!.addEventListener('click', () => {
+    ov.querySelector('#btn-save')?.addEventListener('click', () => {
       applyCurrentSettings();
       if (onBack) {
         onBack();
@@ -1690,7 +1663,7 @@ export class GameApp {
           type: 'guest_profile',
           name: profile.name,
           colorIndex: profile.colorIndex,
-        })
+        }),
       );
       if (!connectedNotified) {
         connectedNotified = true;
@@ -1780,7 +1753,7 @@ export class GameApp {
         msg.peerId as string,
         msg.guestCount as number,
         msg.players as MatchPlayerInfo[] | undefined,
-        Boolean(msg.isSpectator)
+        Boolean(msg.isSpectator),
       );
       return true;
     }
@@ -1852,7 +1825,7 @@ export class GameApp {
           Number(msg.y ?? 0),
           Number(msg.z ?? 0.5),
           Number(msg.amount ?? 0),
-          (msg.category as ScorePopupCategory) ?? 'minor_hit'
+          (msg.category as ScorePopupCategory) ?? 'minor_hit',
         );
         break;
       case 'HUD_NOTICE':
@@ -1868,7 +1841,7 @@ export class GameApp {
           String(msg.senderId ?? ''),
           String(msg.senderName ?? 'Player'),
           String(msg.colorHex ?? '#38bdf8'),
-          String(msg.text ?? '')
+          String(msg.text ?? ''),
         );
         break;
       default:
@@ -1906,7 +1879,7 @@ export class GameApp {
     assignedId: string,
     guestCount: number,
     players?: MatchPlayerInfo[],
-    isSpectator = false
+    isSpectator = false,
   ): void {
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
@@ -1932,9 +1905,7 @@ export class GameApp {
     this.localPlayerId = assignedId;
     const firstPlayer = Array.from(this.world.players.values())[0];
     this.spectateTargetId = isSpectator ? (firstPlayer?.id ?? 'p1') : null;
-    const lp = isSpectator
-      ? firstPlayer
-      : (this.world.players.get(this.localPlayerId) ?? firstPlayer);
+    const lp = isSpectator ? firstPlayer : (this.world.players.get(this.localPlayerId) ?? firstPlayer);
     this.initThreeScene(this.world);
     if (lp) {
       this.cameraCtrl?.snapTo(lp.x, lp.y);
@@ -1979,15 +1950,10 @@ export class GameApp {
 
     // 接続済みゲストを WorldState に追加し、全プレイヤー一覧を確定してから開始通知を送る
     const openGuests = this.hostSessions.filter(
-      (hs) => hs.session.eventChannel.readyState === 'open' && !hs.isSpectator
+      (hs) => hs.session.eventChannel.readyState === 'open' && !hs.isSpectator,
     );
     for (const hs of openGuests) {
-      this.world.addPlayer(
-        hs.peerId,
-        hs.guestName ?? `Guest-${hs.peerId}`,
-        false,
-        hs.guestColorIndex
-      );
+      this.world.addPlayer(hs.peerId, hs.guestName ?? `Guest-${hs.peerId}`, false, hs.guestColorIndex);
       /**
        * 処理名: ゲスト入力パケット受信処理
        * 処理概要: ゲストから受信したバイナリ入力パケットをデコードしてワールドへ適用する。
@@ -2012,7 +1978,7 @@ export class GameApp {
           peerId: hs.peerId,
           guestCount: openGuests.length,
           players: playersPayload,
-        })
+        }),
       );
     }
 
@@ -2033,7 +1999,9 @@ export class GameApp {
    * @param world 描画対象のワールド状態
    */
   private initThreeScene(world: WorldState): void {
-    this.container.querySelectorAll('canvas').forEach((c) => c.remove());
+    for (const c of this.container.querySelectorAll('canvas')) {
+      c.remove();
+    }
 
     const settings = this.storage.loadSettings();
     const tod = settings.timeOfDay ?? 'noon';
@@ -2064,10 +2032,7 @@ export class GameApp {
     this.worldHudRenderer = new WorldHudRenderer();
     this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
 
-    this.cameraCtrl = new CameraController(
-      viewW / Math.max(1, viewH),
-      settings.cameraMode ?? 'aerial'
-    );
+    this.cameraCtrl = new CameraController(viewW / Math.max(1, viewH), settings.cameraMode ?? 'aerial');
   }
 
   /**
@@ -2103,7 +2068,7 @@ export class GameApp {
     this.hudLayer = hud;
     this.lastHotbarSignature = '';
 
-    hud.querySelector('#hud-pause')!.addEventListener('click', () => {
+    hud.querySelector('#hud-pause')?.addEventListener('click', () => {
       this.paused = true;
       this.showPauseMenu();
     });
@@ -2154,19 +2119,19 @@ export class GameApp {
         <button id="btn-quit" class="btn">🏠 タイトルへ戻る</button>
       </div>
     `);
-    ov.querySelector('#btn-resume')!.addEventListener('click', () => {
+    ov.querySelector('#btn-resume')?.addEventListener('click', () => {
       this.paused = false;
       this.clearOverlay();
     });
-    ov.querySelector('#btn-pause-settings')!.addEventListener('click', () => {
+    ov.querySelector('#btn-pause-settings')?.addEventListener('click', () => {
       this.showSettingsScreen(() => this.showPauseMenu());
     });
-    ov.querySelector('#btn-finish')!.addEventListener('click', () => {
+    ov.querySelector('#btn-finish')?.addEventListener('click', () => {
       this.clearOverlay();
       this.world?.rules.forceFinish();
       this.paused = false;
     });
-    ov.querySelector('#btn-quit')!.addEventListener('click', () => {
+    ov.querySelector('#btn-quit')?.addEventListener('click', () => {
       this.showTitleScreen();
     });
   }
@@ -2457,7 +2422,7 @@ export class GameApp {
   private updateLocalPlayerPresentation(
     local: PlayerEntity,
     rawDt: number,
-    lastSampledInput: PlayerInputState | null
+    lastSampledInput: PlayerInputState | null,
   ): void {
     if (!this.world) return;
     const veh = local.vehicleId ? (this.world.vehicles.get(local.vehicleId) ?? null) : null;
@@ -2574,11 +2539,7 @@ export class GameApp {
    * @param local フォーカス対象プレイヤー
    * @param state 最短音響状態を保持する集約オブジェクト
    */
-  private accumulateVehicleAudio(
-    v: VehicleEntity,
-    local: PlayerEntity,
-    state: NearbyVehicleAudioState
-  ): void {
+  private accumulateVehicleAudio(v: VehicleEntity, local: PlayerEntity, state: NearbyVehicleAudioState): void {
     const dx = v.x - local.x;
     const dy = v.y - local.y;
     const d = Math.hypot(dx, dy);
@@ -2607,7 +2568,7 @@ export class GameApp {
     local: PlayerEntity,
     veh: VehicleEntity | null,
     rawDt: number,
-    lastSampledInput: PlayerInputState | null
+    lastSampledInput: PlayerInputState | null,
   ): void {
     if (!this.world || !this.cameraCtrl || !this.renderer) return;
     const isPan = lastSampledInput ? (lastSampledInput.actions & InputAction.CAMERA_PAN) !== 0 : false;
@@ -2622,7 +2583,7 @@ export class GameApp {
       rawDt,
       panX,
       panY,
-      !local.alive
+      !local.alive,
     );
 
     if (this.chunkRenderer) {
@@ -2671,7 +2632,7 @@ export class GameApp {
           invisTimer: pl.invisTimer,
           colorIndex: pl.colorIndex,
           inVehicle: Boolean(pl.vehicleId),
-        }))
+        })),
       );
       this.worldHudRenderer.sync(this.floatingPool, orbitArrows, nameTags);
     }
@@ -2679,7 +2640,7 @@ export class GameApp {
     this.spriteRenderer.sync(
       this.world,
       rawDt,
-      this.isSpectator ? (this.spectateTargetId ?? this.localPlayerId) : this.localPlayerId
+      this.isSpectator ? (this.spectateTargetId ?? this.localPlayerId) : this.localPlayerId,
     );
     this.renderer.render(this.scene, this.cameraCtrl.camera);
     this.updateHud();
@@ -2691,7 +2652,7 @@ export class GameApp {
    * frame関数の認知的複雑度を10以下に抑えるために実装。
    */
   private handleMatchEndIfFinished(): void {
-    if (!this.world || !this.world.rules.isFinished()) return;
+    if (!this.world?.rules.isFinished()) return;
     if (!this.isGuest && !this.matchEndedSent) {
       this.matchEndedSent = true;
       this.sendToOpenGuests({ type: 'match_end', payload: buildMatchEndPayload(this.world) });
@@ -2790,7 +2751,7 @@ export class GameApp {
     centerEl: HTMLDivElement,
     wastedEl: HTMLDivElement | null,
     chatEl: HTMLDivElement | null,
-    lp: PlayerEntity | undefined
+    lp: PlayerEntity | undefined,
   ): void {
     if (!this.world) return;
     const stars = lp && lp.wantedLevel > 0 ? '👮'.repeat(lp.wantedLevel) : '';
@@ -2804,12 +2765,8 @@ export class GameApp {
     const wantedHtml = stars
       ? `<div class="hud-wanted-icons${spottingCls}" style="font-size:1.1rem;text-shadow:0 1px 3px #000">${stars}</div>`
       : '';
-    const bannerHtml = layout.vehicleBanner
-      ? `<div class="hud-vehicle-banner">${layout.vehicleBanner.text}</div>`
-      : '';
-    const noticesHtml = layout.centerNotices
-      .map((n) => `<div class="hud-center-notice">${n.text}</div>`)
-      .join('');
+    const bannerHtml = layout.vehicleBanner ? `<div class="hud-vehicle-banner">${layout.vehicleBanner.text}</div>` : '';
+    const noticesHtml = layout.centerNotices.map((n) => `<div class="hud-center-notice">${n.text}</div>`).join('');
     centerEl.innerHTML = `${spectateBanner}${wantedHtml}${bannerHtml}${noticesHtml}`;
     this.updateHudWastedAndChat(wastedEl, chatEl, layout);
   }
@@ -2825,7 +2782,7 @@ export class GameApp {
   private updateHudWastedAndChat(
     wastedEl: HTMLDivElement | null,
     chatEl: HTMLDivElement | null,
-    layout: ReturnType<NotificationStack['getLayoutState']>
+    layout: ReturnType<NotificationStack['getLayoutState']>,
   ): void {
     if (wastedEl) {
       wastedEl.innerHTML = layout.wastedVisible ? `<div class="hud-wasted-overlay">WASTED!</div>` : '';
@@ -2854,10 +2811,12 @@ export class GameApp {
     this.lastHotbarSignature = sig;
     hotbarEl.innerHTML = items
       .map(
-        (it) => `<button type="button" class="hud-hotbar-slot${it.selected ? ' is-selected' : ''}${it.isVehicleWeapon ? ' is-vehicle' : ''}" data-slot-index="${it.slotIndex}" title="${it.label}">
+        (
+          it,
+        ) => `<button type="button" class="hud-hotbar-slot${it.selected ? ' is-selected' : ''}${it.isVehicleWeapon ? ' is-vehicle' : ''}" data-slot-index="${it.slotIndex}" title="${it.label}">
           <span class="hud-hotbar-icon">${it.icon}</span>
           <span class="hud-hotbar-ammo">${it.ammoText}</span>
-        </button>`
+        </button>`,
       )
       .join('');
   }
@@ -2961,13 +2920,11 @@ export class GameApp {
           <td>${r.kills}</td>
           <td>${r.deaths}</td>
           <td>$${r.score.toLocaleString()}</td>
-        </tr>`
+        </tr>`,
       )
       .join('');
 
-    const killsHeaderCols = board.columns
-      .map((c) => `<th style="color:${c.colorHex}">${c.name}</th>`)
-      .join('');
+    const killsHeaderCols = board.columns.map((c) => `<th style="color:${c.colorHex}">${c.name}</th>`).join('');
     const killsMatrixHtml = board.killsMatrix
       .map((row) => {
         const cells = board.columns.map((col) => `<td>${row.killsByTarget[col.id] ?? 0}</td>`).join('');
@@ -3006,10 +2963,10 @@ export class GameApp {
     `);
 
     if (isGuestView) {
-      ov.querySelector('#btn-lobby')!.addEventListener('click', () => {
+      ov.querySelector('#btn-lobby')?.addEventListener('click', () => {
         this.returnGuestToLobbyScreen();
       });
-      ov.querySelector('#btn-quit')!.addEventListener('click', () => {
+      ov.querySelector('#btn-quit')?.addEventListener('click', () => {
         this.showTitleScreen();
       });
       return;
@@ -3059,13 +3016,13 @@ export class GameApp {
       }
     };
 
-    ov.querySelector('#btn-again')!.addEventListener('click', startAgainWithSameSettings);
-    ov.querySelector('#btn-lobby')!.addEventListener('click', () => {
+    ov.querySelector('#btn-again')?.addEventListener('click', startAgainWithSameSettings);
+    ov.querySelector('#btn-lobby')?.addEventListener('click', () => {
       this.clearResultAutoTimer();
       broadcastHostEvent({ type: 'return_to_lobby' });
       this.showLobbyScreen(this.isMultiplayerHost);
     });
-    ov.querySelector('#btn-quit')!.addEventListener('click', () => {
+    ov.querySelector('#btn-quit')?.addEventListener('click', () => {
       this.clearResultAutoTimer();
       broadcastHostEvent({ type: 'host_ended_game' });
       this.showTitleScreen();

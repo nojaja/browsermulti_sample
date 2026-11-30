@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { EXPLOSION_SPECS } from '../game/constants';
-import { ExplosionEvent } from '../game/WorldState';
+import type { ExplosionEvent } from '../game/WorldState';
 import { RENDER_LAYERS } from './LightingShadowSystem';
 
 export type VfxKind =
@@ -131,18 +131,15 @@ class ParticlePoolBuffer {
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nattribute vec4 aUvRect;\nattribute vec4 aRotAlpha;\nvarying float vInstanceAlpha;'
+          '#include <common>\nattribute vec4 aUvRect;\nattribute vec4 aRotAlpha;\nvarying float vInstanceAlpha;',
         )
         .replace(
           '#include <uv_vertex>',
-          `#include <uv_vertex>\nvInstanceAlpha = aRotAlpha.y;\n#ifdef USE_MAP\nvMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`
+          `#include <uv_vertex>\nvInstanceAlpha = aRotAlpha.y;\n#ifdef USE_MAP\nvMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vInstanceAlpha;')
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\ndiffuseColor.a *= vInstanceAlpha;'
-        );
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vInstanceAlpha;');
     };
 
     this.mesh = new THREE.InstancedMesh(geo, mat, maxInstances);
@@ -265,7 +262,7 @@ class ParticlePoolBuffer {
     dt: number,
     psArr: Float32Array,
     raArr: Float32Array,
-    uvArr: Float32Array
+    uvArr: Float32Array,
   ): 'skip' | 'expired' | 'active' {
     if (!s.active) return 'skip';
 
@@ -324,10 +321,10 @@ class ParticlePoolBuffer {
     index: number,
     psArr: Float32Array,
     raArr: Float32Array,
-    uvArr: Float32Array
+    uvArr: Float32Array,
   ): void {
     const t = Math.min(1, s.age / Math.max(0.001, s.ttl));
-    const eased = s.kind === 'blast_ring' ? 1 - Math.pow(1 - t, 3) : t;
+    const eased = s.kind === 'blast_ring' ? 1 - (1 - t) ** 3 : t;
     const scale = s.startScale + (s.endScale - s.startScale) * eased;
     const alpha = s.startAlpha * (1 - t);
 

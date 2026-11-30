@@ -42,8 +42,7 @@ export type RoomFactory = (config: { appId: string }, roomId: string) => Tryster
  * @param roomId 参加または開設するルームID
  * @returns Trystero ルームハンドル
  */
-const defaultRoomFactory: RoomFactory = (config, roomId) =>
-  joinRoom(config, roomId) as unknown as TrysteroRoomLike;
+const defaultRoomFactory: RoomFactory = (config, roomId) => joinRoom(config, roomId) as unknown as TrysteroRoomLike;
 
 /**
  * 処理名: ArrayBuffer正規化
@@ -191,7 +190,10 @@ export function generateRoomId(length = 6): string {
  * @returns 正規化されたルームID文字列
  */
 export function normalizeRoomId(raw: string): string {
-  return raw.replace(/[\s-]+/g, '').trim().toUpperCase();
+  return raw
+    .replace(/[\s-]+/g, '')
+    .trim()
+    .toUpperCase();
 }
 
 /**
@@ -239,7 +241,7 @@ export interface HashListenerTarget {
  */
 export function bindRoomHashListener(
   onRoomId: (roomId: string) => void,
-  target: HashListenerTarget = window
+  target: HashListenerTarget = window,
 ): () => void {
   /**
    * 処理名: ハッシュ変更イベントハンドラ
@@ -311,7 +313,7 @@ function sendActionSafely<T>(action: RoomActionLike<T>, data: T, target: string)
 export function createHostRoom(
   roomId: string,
   callbacks: HostRoomCallbacks,
-  roomFactory: RoomFactory = defaultRoomFactory
+  roomFactory: RoomFactory = defaultRoomFactory,
 ): ActiveRoomHandle {
   const { normalizedId, room, stateAction, eventAction } = openSignalingRoom(roomId, roomFactory);
 
@@ -325,12 +327,8 @@ export function createHostRoom(
 
   room.onPeerJoin(({ peerId }) => {
     if (peers.has(peerId)) return;
-    const stateChannel = new TrysteroChannelAdapter<ArrayBuffer>((buf) =>
-      sendActionSafely(stateAction, buf, peerId)
-    );
-    const eventChannel = new TrysteroChannelAdapter<string>((text) =>
-      sendActionSafely(eventAction, text, peerId)
-    );
+    const stateChannel = new TrysteroChannelAdapter<ArrayBuffer>((buf) => sendActionSafely(stateAction, buf, peerId));
+    const eventChannel = new TrysteroChannelAdapter<string>((text) => sendActionSafely(eventAction, text, peerId));
     peers.set(peerId, { stateChannel, eventChannel });
     sendActionSafely(eventAction, JSON.stringify({ type: '__host_hello__' }), peerId);
     callbacks.onGuestJoin(peerId, { stateChannel, eventChannel });
@@ -389,10 +387,7 @@ export function createHostRoom(
 }
 
 export interface GuestRoomCallbacks {
-  onHostConnected: (
-    stateChannel: PeerMessageChannel<ArrayBuffer>,
-    eventChannel: PeerMessageChannel<string>
-  ) => void;
+  onHostConnected: (stateChannel: PeerMessageChannel<ArrayBuffer>, eventChannel: PeerMessageChannel<string>) => void;
   onHostDisconnected?: () => void;
 }
 
@@ -408,7 +403,7 @@ export interface GuestRoomCallbacks {
 export function joinGuestRoom(
   roomId: string,
   callbacks: GuestRoomCallbacks,
-  roomFactory: RoomFactory = defaultRoomFactory
+  roomFactory: RoomFactory = defaultRoomFactory,
 ): ActiveRoomHandle {
   const { normalizedId, room, stateAction, eventAction } = openSignalingRoom(roomId, roomFactory);
 
@@ -425,12 +420,8 @@ export function joinGuestRoom(
             return;
           }
           hostPeerId = peerId;
-          stateChannel = new TrysteroChannelAdapter<ArrayBuffer>((buf) =>
-            sendActionSafely(stateAction, buf, peerId)
-          );
-          eventChannel = new TrysteroChannelAdapter<string>((text) =>
-            sendActionSafely(eventAction, text, peerId)
-          );
+          stateChannel = new TrysteroChannelAdapter<ArrayBuffer>((buf) => sendActionSafely(stateAction, buf, peerId));
+          eventChannel = new TrysteroChannelAdapter<string>((text) => sendActionSafely(eventAction, text, peerId));
           callbacks.onHostConnected(stateChannel, eventChannel);
           return;
         }

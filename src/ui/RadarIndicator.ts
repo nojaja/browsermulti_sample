@@ -60,7 +60,7 @@ export interface WorldNameTag {
  */
 export function computeRadarIndicators(
   self: { id: string; x: number; y: number },
-  others: RadarTargetInput[]
+  others: RadarTargetInput[],
 ): RadarIndicator[] {
   const out: RadarIndicator[] = [];
   for (const o of others) {
@@ -94,7 +94,7 @@ export function computeOrbitArrowPositions(
   selfY: number,
   inVehicle: boolean,
   indicators: RadarIndicator[],
-  proximityThresholdMeters = 6.0
+  proximityThresholdMeters = 6.0,
 ): OrbitArrowPosition[] {
   const ringBlocks = inVehicle ? 1.1 : 0.7;
   const ringMeters = ringBlocks * PLAYER_CONFIG.tileSizeMeters;

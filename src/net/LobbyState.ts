@@ -38,12 +38,12 @@ export interface GuestProfileUpdateResult {
  */
 export function applyGuestProfileUpdate(
   current: GuestProfileState,
-  incoming: { name?: string; colorIndex?: number }
+  incoming: { name?: string; colorIndex?: number },
 ): GuestProfileUpdateResult {
   const nextName =
     typeof incoming.name === 'string' && incoming.name.trim()
       ? incoming.name.trim().slice(0, 16)
-      : current.guestName ?? `Guest-${current.peerId}`;
+      : (current.guestName ?? `Guest-${current.peerId}`);
 
   if (!current.announcedJoin) {
     return {
@@ -82,7 +82,7 @@ export function canAcceptGuestJoin(
   activePlayerGuestCount: number,
   maxGuests: number,
   matchInProgress: boolean,
-  allowMidGameJoin = false
+  allowMidGameJoin = false,
 ): { allowed: boolean; asSpectator: boolean; reason?: string } {
   if (matchInProgress) {
     if (allowMidGameJoin && activePlayerGuestCount < maxGuests) {
@@ -113,9 +113,7 @@ const MODE_LABELS: Record<GameMode, string> = {
  * @param settings ロビーマッチ設定オブジェクト
  * @returns ラベルと値の表示用オブジェクト配列
  */
-export function formatLobbySettingsRows(
-  settings: LobbyMatchSettings
-): Array<{ label: string; value: string }> {
+export function formatLobbySettingsRows(settings: LobbyMatchSettings): Array<{ label: string; value: string }> {
   const timeLabel = settings.timeLimitSec === 0 ? '無制限' : `${Math.round(settings.timeLimitSec / 60)}分`;
   return [
     { label: 'マップ', value: settings.mapName },
@@ -153,7 +151,7 @@ export function formatSpectateBannerText(playerName: string): string {
 export function nextSpectateTargetId(
   playerIds: string[],
   currentTargetId: string | null,
-  direction: 1 | -1
+  direction: 1 | -1,
 ): string | null {
   if (playerIds.length === 0) return null;
   const idx = currentTargetId ? playerIds.indexOf(currentTargetId) : -1;

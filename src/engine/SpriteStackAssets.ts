@@ -57,7 +57,7 @@ export class SpriteStackAssets {
           if (entry.category === 'vehicle' && key.startsWith('vehicles/')) {
             const vehId = key.slice('vehicles/'.length);
             jobs.push(
-              this.loadTextureEntry(`vehicles/${vehId}_burned`, `./assets/vehicles/${vehId}_burned_slices.png`)
+              this.loadTextureEntry(`vehicles/${vehId}_burned`, `./assets/vehicles/${vehId}_burned_slices.png`),
             );
           }
         }
@@ -65,15 +65,13 @@ export class SpriteStackAssets {
           const base = meta.assets[`vehicles/${dmgId}`];
           if (base) {
             jobs.push(
-              this.loadTextureEntry(`vehicles/${dmgId}_damaged`, `./assets/vehicles/${dmgId}_damaged_slices.png`)
+              this.loadTextureEntry(`vehicles/${dmgId}_damaged`, `./assets/vehicles/${dmgId}_damaged_slices.png`),
             );
           }
         }
 
         // 戦闘 VFX テクスチャアトラスをロード
-        jobs.push(
-          this.loadTextureEntry('vfx/combat_vfx_atlas', './assets/vfx/combat_vfx_atlas.png')
-        );
+        jobs.push(this.loadTextureEntry('vfx/combat_vfx_atlas', './assets/vfx/combat_vfx_atlas.png'));
 
         await Promise.all(jobs);
         this.ready = true;
@@ -190,9 +188,7 @@ export class SpriteStackAssets {
 
     // 腕・武器差分 (z=4..5) 合成
     const weaponPartKey =
-      weaponId === 'fist' && walkIndex !== 0
-        ? `characters/weapon_fist_w${walkIndex}`
-        : `characters/weapon_${weaponId}`;
+      weaponId === 'fist' && walkIndex !== 0 ? `characters/weapon_fist_w${walkIndex}` : `characters/weapon_${weaponId}`;
     const weaponImg = this.images.get(weaponPartKey) ?? this.images.get(`characters/weapon_${weaponId}`);
     if (weaponImg) {
       ctx.drawImage(weaponImg, meta.sliceW * 4, 0);

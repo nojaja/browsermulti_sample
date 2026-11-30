@@ -48,12 +48,7 @@ export const ROAD_ARROW_LEFT = 8;
 
 export type RoadProfile = 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
 export type MedianStyle = 'none' | 'planted_trees' | 'guardrail_lights' | 'expressway_pillars';
-export type SidewalkPattern =
-  | 'S1_STANDARD'
-  | 'S2_BOULEVARD'
-  | 'S3_COMMERCIAL'
-  | 'S4_ARCADE'
-  | 'S5_WATERFRONT';
+export type SidewalkPattern = 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';
 
 export type BiomeId =
   | 'imperial_moat'
@@ -288,12 +283,7 @@ export interface MapZone {
   gangId?: string;
 }
 
-export type FacilityZoneKind =
-  | 'police_station'
-  | 'fire_station'
-  | 'hospital'
-  | 'bus_stop'
-  | 'church';
+export type FacilityZoneKind = 'police_station' | 'fire_station' | 'hospital' | 'bus_stop' | 'church';
 
 export interface FacilityZone {
   id: string;

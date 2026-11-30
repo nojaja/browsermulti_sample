@@ -1,5 +1,4 @@
-import { VEHICLES, VehicleCategory, WeaponId } from '../constants';
-import { BiomeSpawnConfig, MapZone, TileType } from '../../map/MapData';
+import { type BiomeSpawnConfig, type MapZone, TileType } from '../../map/MapData';
 import {
   AMBULANCE_APPROACH_SLOW_DISTANCE,
   AMBULANCE_STOP_DISTANCE,
@@ -14,8 +13,10 @@ import {
   SPAWN_MAX_DIST,
   SPAWN_MIN_DIST,
 } from '../config/npcConfig';
-import type { INpcVehicleManager as NpcVehicleManager, IWorldState as WorldState, VehicleEntity } from '../WorldTypes';
-import { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
+import { VEHICLES, type VehicleCategory, type WeaponId } from '../constants';
+import type { INpcVehicleManager as NpcVehicleManager, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import type { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
+import { isRestrictedRoadArea } from './PoliceDispatchSystem';
 import {
   angleDiff,
   chooseNextDirectionAngle,
@@ -25,7 +26,6 @@ import {
   shouldAvoidSidewalk,
   shouldStopAtSignalOrStopLine,
 } from './RoadNavigation';
-import { isRestrictedRoadArea } from './PoliceDispatchSystem';
 
 const CATEGORY_DEFAULT_DRIVER_ROLE: Partial<Record<VehicleCategory, NpcDriverRole>> = {
   police: 'police',
@@ -61,7 +61,7 @@ export class NpcTrafficManager {
    */
   constructor(
     private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager
+    private readonly manager: NpcVehicleManager,
   ) {}
 
   /**
@@ -162,12 +162,11 @@ export class NpcTrafficManager {
    */
   pickCategoryForZone(zone: MapZone | null, roll: number): VehicleCategory {
     if (!zone) return 'sedan';
-    const total =
-      zone.good_car_ratio + zone.bad_car_ratio + zone.police_car_ratio + zone.gang_car_ratio;
+    const total = zone.good_car_ratio + zone.bad_car_ratio + zone.police_car_ratio + zone.gang_car_ratio;
     if (total <= 0) return 'sedan';
     let r = (roll % 1) * total;
     if (r < zone.good_car_ratio) {
-      return roll * 10 % 2 < 1 ? 'sports' : 'taxi';
+      return (roll * 10) % 2 < 1 ? 'sports' : 'taxi';
     }
     r -= zone.good_car_ratio;
     if (r < zone.bad_car_ratio) {
@@ -213,11 +212,10 @@ export class NpcTrafficManager {
     x: number,
     y: number,
     angle: number,
-    roleOverride?: NpcDriverRole
+    roleOverride?: NpcDriverRole,
   ): VehicleEntity {
     const isPoliceRole =
-      (roleOverride !== undefined && POLICE_DRIVER_ROLES.has(roleOverride)) ||
-      POLICE_VEHICLE_CATEGORIES.has(category);
+      (roleOverride !== undefined && POLICE_DRIVER_ROLES.has(roleOverride)) || POLICE_VEHICLE_CATEGORIES.has(category);
 
     const v = this.world.spawnVehicle(category, x, y, angle, isPoliceRole);
     v.isNpc = true;
@@ -236,7 +234,7 @@ export class NpcTrafficManager {
       maxDriveSpeed: null,
       stayInCar: false,
       useCarWeapon: false,
-      isAggressivePersonality: (seq % 5) === 0,
+      isAggressivePersonality: seq % 5 === 0,
       isDummyTraffic: !isPoliceRole,
       gangId: gz?.id,
       targetEntityId: null,
@@ -316,7 +314,8 @@ export class NpcTrafficManager {
    * @param sourceId - イベント発生源ID
    */
   private applyDangerReactionToVehicle(v: VehicleEntity, sourceId: string | null): void {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return;
     if (ai.role === 'gang') {
       v.aiControlMode = 'physics';
       this.manager.pedManager.ejectDriverAsPedestrian(v, 'combat', sourceId);
@@ -326,7 +325,7 @@ export class NpcTrafficManager {
 
     v.aiControlMode = 'physics';
     ai.aggression = true;
-    if ((this.manager.allocateSeq() % 2) === 0) {
+    if (this.manager.allocateSeq() % 2 === 0) {
       ai.state = 'panic_drive';
       ai.stateTimer = 5.0;
     } else {
@@ -436,8 +435,7 @@ export class NpcTrafficManager {
   private shouldDespawnNpcVehicle(v: VehicleEntity, players: Array<{ x: number; y: number }>): boolean {
     if (v.exploded || !v.isNpc || v.aiDriver?.state === 'responding_emergency') return false;
     const minDist = Math.min(...players.map((p) => Math.hypot(p.x - v.x, p.y - v.y)));
-    const isPoliceUnit =
-      v.isPoliceNpc || (v.aiDriver?.role !== undefined && POLICE_DRIVER_ROLES.has(v.aiDriver.role));
+    const isPoliceUnit = v.isPoliceNpc || (v.aiDriver?.role !== undefined && POLICE_DRIVER_ROLES.has(v.aiDriver.role));
     if (isPoliceUnit) {
       return minDist >= POLICE_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(v.x, v.y);
     }
@@ -461,7 +459,7 @@ export class NpcTrafficManager {
     effectiveZone: MapZone | null,
     biomeSpawn: BiomeSpawnConfig | undefined,
     cycleIdx: number,
-    maxWanted: number
+    maxWanted: number,
   ): void {
     const carMultiplier = Math.max(0, biomeSpawn?.car_multiplier ?? 1);
     const rawCarDensity = effectiveZone ? effectiveZone.car_density : 500;
@@ -470,10 +468,10 @@ export class NpcTrafficManager {
     const maxZoneCars =
       carDensity <= 0 ? 0 : Math.min(MAX_TRAFFIC_NPCS, Math.max(1, Math.round(MAX_TRAFFIC_NPCS * (carDensity / 1000))));
     let currentNpcs = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isNpc && !v.exploded && !v.isRoadblock && !v.policeTargetId
+      (v) => v.isNpc && !v.exploded && !v.isRoadblock && !v.policeTargetId,
     ).length;
     let ambientPoliceCount = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isNpc && !v.exploded && !v.isRoadblock && v.isPoliceNpc
+      (v) => v.isNpc && !v.exploded && !v.isRoadblock && v.isPoliceNpc,
     ).length;
 
     for (let vIdx = 0; vIdx < vehicleAttempts && currentNpcs < MAX_TRAFFIC_NPCS && currentNpcs < maxZoneCars; vIdx++) {
@@ -502,7 +500,7 @@ export class NpcTrafficManager {
     effectiveZone: MapZone | null,
     vIdx: number,
     maxWanted: number,
-    ambientPoliceCount: number
+    ambientPoliceCount: number,
   ): VehicleCategory | null {
     const map = this.world.map;
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -542,7 +540,7 @@ export class NpcTrafficManager {
     anchor: { x: number; y: number },
     effectiveZone: MapZone | null,
     biomeSpawn: BiomeSpawnConfig | undefined,
-    cycleIdx: number
+    cycleIdx: number,
   ): void {
     const pedMultiplier = Math.max(0, biomeSpawn?.ped_multiplier ?? 1);
     const rawPedDensity = effectiveZone ? effectiveZone.ped_density : 500;
@@ -573,7 +571,7 @@ export class NpcTrafficManager {
   private trySpawnSingleAmbientPedestrian(
     anchor: { x: number; y: number },
     effectiveZone: MapZone | null,
-    pIdx: number
+    pIdx: number,
   ): boolean {
     for (let attempt = 0; attempt < 16; attempt++) {
       const seed = this.manager.peekSeq() + pIdx * 23 + attempt + 5;
@@ -604,7 +602,7 @@ export class NpcTrafficManager {
   private findWalkableSpawnPoint(
     anchor: { x: number; y: number },
     seed: number,
-    attempt: number
+    attempt: number,
   ): { tx: number; ty: number; sx: number; sy: number } | null {
     const map = this.world.map;
     const coord = this.pickRandomTileAroundAnchor(anchor, seed, attempt, 2.399, 11, 5, PED_SPAWN_MAX_DIST);
@@ -625,7 +623,7 @@ export class NpcTrafficManager {
   private trySpawnBusNearBusStop(): void {
     const players = Array.from(this.world.players.values()).filter((p) => p.alive);
     const activeBuses = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.category === 'bus' && !v.exploded
+      (v) => v.category === 'bus' && !v.exploded,
     ).length;
     if (activeBuses >= 2) return;
 
@@ -669,7 +667,11 @@ export class NpcTrafficManager {
    * @param radius - 走査半径
    * @returns スポーン座標・角度（見つからない場合は null）
    */
-  private findBusSpawnTileOnRing(tx: number, ty: number, radius: number): { x: number; y: number; angle: number } | null {
+  private findBusSpawnTileOnRing(
+    tx: number,
+    ty: number,
+    radius: number,
+  ): { x: number; y: number; angle: number } | null {
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
         if (Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
@@ -707,7 +709,8 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    */
   private updateNpcVehicle(v: VehicleEntity, dt: number): void {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return;
     ai.stateTimer = Math.max(0, ai.stateTimer - dt);
     if (ai.stopLineCooldown > 0) ai.stopLineCooldown = Math.max(0, ai.stopLineCooldown - dt);
 
@@ -742,7 +745,8 @@ export class NpcTrafficManager {
    * @returns このフレームの更新を終了すべきなら true
    */
   private shouldSkipNormalAiDrive(v: VehicleEntity): boolean {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return true;
     if (v.isBurning && !ai.stayInCar) {
       this.manager.pedManager.ejectDriverAsPedestrian(v, 'flee', null);
       return true;
@@ -764,7 +768,8 @@ export class NpcTrafficManager {
    * @returns 専用状態として処理完了した場合は true
    */
   private handleSpecialAiStates(v: VehicleEntity, dt: number): boolean {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return false;
     if (ai.state === 'leaving_scene') {
       this.updateLeavingSceneVehicle(v, dt);
       return true;
@@ -825,8 +830,9 @@ export class NpcTrafficManager {
    * @returns 車両を停止または徐行制御した場合は true
    */
   private updateRespondingEmergencyVehicle(v: VehicleEntity, dt: number): boolean {
-    const ai = v.aiDriver!;
-    const distToTarget = Math.hypot(ai.targetX! - v.x, ai.targetY! - v.y);
+    const ai = v.aiDriver;
+    if (!ai) return false;
+    const distToTarget = Math.hypot((ai.targetX ?? v.x) - v.x, (ai.targetY ?? v.y) - v.y);
     const stopDist = v.category === 'ambulance' ? AMBULANCE_STOP_DISTANCE : 5.5;
     let shouldDeployHere = distToTarget < stopDist || ai.crewDeployed;
 
@@ -838,24 +844,34 @@ export class NpcTrafficManager {
 
     if (!shouldDeployHere) return false;
 
+    this.deployOrLeaveEmergencyScene(v, ai, dt);
+    return true;
+  }
+
+  /**
+   * 現場へ到着した緊急車両の隊員展開および任務完了後の撤収遷移を行う
+   * @param v - 緊急車両
+   * @param ai - AIドライバー状態
+   * @param dt - 経過時間（秒）
+   */
+  private deployOrLeaveEmergencyScene(v: VehicleEntity, ai: NonNullable<VehicleEntity['aiDriver']>, dt: number): void {
     v.braking = true;
     v.vx *= Math.max(0, 1 - 12 * dt);
     v.vy *= Math.max(0, 1 - 12 * dt);
     if (!ai.crewDeployed) {
       ai.crewDeployed = true;
       this.deployEmergencyVehicleCrew(v);
-      return true;
+      return;
     }
 
     const deployedCrew = this.manager.pedestrians.filter(
-      (ped) => ped.alive && ped.sourceVehicleId === v.id && (ped.role === 'paramedic' || ped.role === 'firefighter')
+      (ped) => ped.alive && ped.sourceVehicleId === v.id && (ped.role === 'paramedic' || ped.role === 'firefighter'),
     );
     if (deployedCrew.length === 0) {
       ai.state = 'leaving_scene';
       v.sirenActive = false;
       v.braking = false;
     }
-    return true;
   }
 
   /**
@@ -872,14 +888,15 @@ export class NpcTrafficManager {
     v: VehicleEntity,
     distToTarget: number,
     stopDist: number,
-    dt: number
+    dt: number,
   ): 'none' | 'slowing' | 'deploy' {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai || ai.targetX === undefined || ai.targetY === undefined) return 'none';
     if (distToTarget >= AMBULANCE_APPROACH_SLOW_DISTANCE + 3.5 && (ai.emergencyApproachTimer ?? 0) <= 0) {
       return 'none';
     }
     ai.emergencyApproachTimer = (ai.emergencyApproachTimer ?? 0) + dt;
-    const targetAngle = Math.atan2(ai.targetY! - v.y, ai.targetX! - v.x);
+    const targetAngle = Math.atan2(ai.targetY - v.y, ai.targetX - v.x);
     const blockedToTarget = this.isPathBlocked(v, targetAngle, 3.6, null).blocked;
     if ((distToTarget < AMBULANCE_APPROACH_SLOW_DISTANCE && blockedToTarget) || ai.emergencyApproachTimer >= 1.8) {
       return 'deploy';
@@ -900,7 +917,8 @@ export class NpcTrafficManager {
    * @param v - 緊急車両
    */
   private deployEmergencyVehicleCrew(v: VehicleEntity): void {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return;
     if (v.category === 'ambulance') {
       this.spawnEmergencyCrewPair(v, 'paramedic', 'reviving', PARAMEDIC_REVIVE_INTERVAL_SEC, ai.targetX, ai.targetY);
       return;
@@ -927,7 +945,7 @@ export class NpcTrafficManager {
     state: 'reviving' | 'firefighting',
     timer: number,
     targetX?: number,
-    targetY?: number
+    targetY?: number,
   ): void {
     for (const sideOffset of [Math.PI / 2, -Math.PI / 2]) {
       const sideAngle = v.angle + sideOffset;
@@ -983,7 +1001,7 @@ export class NpcTrafficManager {
    */
   private resolveGangWeaponByRespect(
     respect: number,
-    weapons: { basic: WeaponId; angry: WeaponId; hate: WeaponId }
+    weapons: { basic: WeaponId; angry: WeaponId; hate: WeaponId },
   ): WeaponId {
     if (respect <= -75) return weapons.hate;
     if (respect <= -45) return weapons.angry;
@@ -1013,13 +1031,14 @@ export class NpcTrafficManager {
    * @returns 停止状態を維持した場合は true
    */
   private updateBrakingStopVehicle(v: VehicleEntity, dt: number): boolean {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return false;
     if (v.isPoliceNpc && !v.isRoadblock && ai.crewDeployed && !v.policeTargetId) {
       const remainingDeployed = this.manager.pedestrians.some(
         (ped) =>
           ped.alive &&
           ped.sourceVehicleId === v.id &&
-          (ped.role === 'cop' || ped.role === 'swat_trooper' || ped.role === 'agent')
+          (ped.role === 'cop' || ped.role === 'swat_trooper' || ped.role === 'agent'),
       );
       if (!remainingDeployed) {
         ai.crewDeployed = false;
@@ -1049,8 +1068,8 @@ export class NpcTrafficManager {
    * @returns 減速待機した場合は true
    */
   private shouldYieldToNearbySiren(v: VehicleEntity, dt: number): boolean {
-    const ai = v.aiDriver!;
-    if (ai.aggression || v.category === 'ambulance' || v.category === 'firetruck' || v.isPoliceNpc) {
+    const ai = v.aiDriver;
+    if (!ai || ai.aggression || v.category === 'ambulance' || v.category === 'firetruck' || v.isPoliceNpc) {
       return false;
     }
     let sirenNear = false;
@@ -1082,7 +1101,8 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    */
   private driveNpcVehicleForward(v: VehicleEntity, dt: number): void {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return;
     v.honking = false;
     const maxSpd = this.getEffectiveMaxSpeed(v);
     const isActivePolice = Boolean(v.isPoliceNpc && v.policeTargetId);
@@ -1121,7 +1141,8 @@ export class NpcTrafficManager {
    * @returns 操舵を完了した場合は true
    */
   private tryRoadAlignmentOrMissionSteer(v: VehicleEntity, maxSpd: number, dt: number): boolean {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return false;
     if ((ai.roadAlignTimer ?? 0) > 0) {
       ai.roadAlignTimer = Math.max(0, (ai.roadAlignTimer ?? 0) - dt);
       if (this.alignVehicleToNearestRoad(v, dt, maxSpd)) {
@@ -1154,7 +1175,8 @@ export class NpcTrafficManager {
    * @returns ミッション操舵を実行した場合は true
    */
   private trySteerByMissionOrder(v: VehicleEntity, maxSpd: number, dt: number): boolean {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return false;
     if (ai.missionOrder === 'goto_area' && ai.targetX !== undefined && ai.targetY !== undefined) {
       const dx = ai.targetX - v.x;
       const dy = ai.targetY - v.y;
@@ -1192,7 +1214,8 @@ export class NpcTrafficManager {
    */
   private followRoadTrafficNavigation(v: VehicleEntity, maxSpd: number, dt: number): boolean {
     const map = this.world.map;
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return false;
     const tx = Math.floor(v.x / map.tileSize);
     const ty = Math.floor(v.y / map.tileSize);
     if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
@@ -1244,10 +1267,11 @@ export class NpcTrafficManager {
     arrow: number,
     idx: number,
     maxSpd: number,
-    dt: number
+    dt: number,
   ): boolean {
     if (!laneInfo.hasLeftLane || !laneInfo.leftLaneCenter) return false;
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return false;
     const isSingleArrowTile = arrow > 0 && (arrow & (arrow - 1)) === 0;
     const isNormalTraffic = !ai.aggression && !(v.isPoliceNpc && v.policeTargetId);
     const shouldPreferLeftmost =
@@ -1293,10 +1317,10 @@ export class NpcTrafficManager {
     tileCenterX: number,
     tileCenterY: number,
     maxSpd: number,
-    dt: number
+    dt: number,
   ): boolean {
-    const ai = v.aiDriver!;
-    if (ai.lastTileKey === tileKey) return false;
+    const ai = v.aiDriver;
+    if (!ai || ai.lastTileKey === tileKey) return false;
     if (arrow <= 0) {
       ai.lastTileKey = tileKey;
       return false;
@@ -1337,10 +1361,11 @@ export class NpcTrafficManager {
     tileCenterX: number,
     tileCenterY: number,
     maxSpd: number,
-    dt: number
+    dt: number,
   ): boolean {
     const map = this.world.map;
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return false;
     const lookX = v.x + Math.cos(v.angle) * map.tileSize * 0.8;
     const lookY = v.y + Math.sin(v.angle) * map.tileSize * 0.8;
     if (
@@ -1391,7 +1416,7 @@ export class NpcTrafficManager {
     speed: number,
     dt: number,
     turnBoost = 1.4,
-    fastGain = true
+    fastGain = true,
   ): void {
     const diff = angleDiff(desiredAngle, v.angle);
     const maxTurn = VEHICLES[v.category].turnRate * turnBoost * dt;
@@ -1415,12 +1440,17 @@ export class NpcTrafficManager {
     const sin = Math.sin(v.angle);
 
     for (const p of this.world.players.values()) {
-      if (p.alive && !p.vehicleId && Math.abs(p.z - v.z) <= 1.5 && this.isPointInVehicleCorridor(v, p.x, p.y, cos, sin)) {
+      if (
+        p.alive &&
+        !p.vehicleId &&
+        Math.abs(p.z - v.z) <= 1.5 &&
+        this.isPointInVehicleCorridor(v, p.x, p.y, cos, sin)
+      ) {
         return true;
       }
     }
     return this.manager.pedestrians.some(
-      (ped) => ped.alive && !ped.downed && this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin)
+      (ped) => ped.alive && !ped.downed && this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin),
     );
   }
 
@@ -1459,7 +1489,7 @@ export class NpcTrafficManager {
     px: number,
     py: number,
     minDist: number,
-    excludeVehicleId?: string | null
+    excludeVehicleId?: string | null,
   ): VehicleEntity | null {
     for (const other of this.world.vehicles.values()) {
       if (other.id === v.id || other.id === excludeVehicleId) continue;
@@ -1486,7 +1516,7 @@ export class NpcTrafficManager {
     v: VehicleEntity,
     laneCenter: { x: number; y: number },
     headingAngle: number,
-    excludeVehicleId?: string | null
+    excludeVehicleId?: string | null,
   ): boolean {
     const cos = Math.cos(headingAngle);
     const sin = Math.sin(headingAngle);
@@ -1513,7 +1543,7 @@ export class NpcTrafficManager {
     v: VehicleEntity,
     angle: number,
     maxDist: number,
-    excludeVehicleId?: string | null
+    excludeVehicleId?: string | null,
   ): {
     blocked: boolean;
     staticOnly: boolean;
@@ -1566,7 +1596,7 @@ export class NpcTrafficManager {
   private findOpenDetourSide(
     v: VehicleEntity,
     excludeVehicleId?: string | null,
-    restrictToSameDirectionLanes = false
+    restrictToSameDirectionLanes = false,
   ): { side: -1 | 1; offsetAngle: number; laneCenter?: { x: number; y: number } } | null {
     if (restrictToSameDirectionLanes) {
       const laneInfo = getSameDirectionLaneInfo(this.world.map, v.x, v.y, v.angle);
@@ -1589,7 +1619,7 @@ export class NpcTrafficManager {
   private findSameDirectionLaneDetour(
     v: VehicleEntity,
     laneInfo: ReturnType<typeof getSameDirectionLaneInfo>,
-    excludeVehicleId?: string | null
+    excludeVehicleId?: string | null,
   ): { side: -1 | 1; offsetAngle: number; laneCenter?: { x: number; y: number } } | null {
     if (
       laneInfo.hasLeftLane &&
@@ -1619,7 +1649,7 @@ export class NpcTrafficManager {
    */
   private findAngledDetourSide(
     v: VehicleEntity,
-    excludeVehicleId?: string | null
+    excludeVehicleId?: string | null,
   ): { side: -1 | 1; offsetAngle: number } | null {
     for (const off of [0.55, 0.95, 1.3]) {
       const leftClear = !this.isPathBlocked(v, v.angle - off, 4.8, excludeVehicleId).blocked;
@@ -1644,7 +1674,7 @@ export class NpcTrafficManager {
     v: VehicleEntity,
     leftClear: boolean,
     rightClear: boolean,
-    offsetAngle: number
+    offsetAngle: number,
   ): { side: -1 | 1; offsetAngle: number } | null {
     if (!leftClear && !rightClear) return null;
     if (leftClear && !rightClear) return { side: -1, offsetAngle };
@@ -1668,7 +1698,7 @@ export class NpcTrafficManager {
     dt: number,
     maxSpd: number,
     dir: -1 | 1,
-    excludeVehicleId?: string | null
+    excludeVehicleId?: string | null,
   ): void {
     const backBlocked = this.isPathBlocked(v, v.angle + Math.PI, 2.5, excludeVehicleId).blocked;
     const revSpeed = backBlocked ? 0 : Math.min(maxSpd * 0.55, 7.5);
@@ -1696,7 +1726,7 @@ export class NpcTrafficManager {
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
-    waitHonkBeforeAvoid: boolean
+    waitHonkBeforeAvoid: boolean,
   ): boolean {
     const ai = v.aiDriver;
     if (!ai) return false;
@@ -1736,9 +1766,10 @@ export class NpcTrafficManager {
     v: VehicleEntity,
     dt: number,
     maxSpd: number,
-    excludeVehicleId: string | null | undefined
+    excludeVehicleId: string | null | undefined,
   ): boolean {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return false;
     ai.avoidanceTimer = Math.max(0, (ai.avoidanceTimer ?? 0) - dt);
     const dir: -1 | 1 = ai.avoidanceDir ?? 1;
     this.applyReverseTurn(v, dt, maxSpd, dir, excludeVehicleId);
@@ -1765,9 +1796,10 @@ export class NpcTrafficManager {
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
-    waitHonkBeforeAvoid: boolean
+    waitHonkBeforeAvoid: boolean,
   ): void {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return;
     ai.avoidanceTimer = Math.max(0, (ai.avoidanceTimer ?? 0) - dt);
     const dir: -1 | 1 = ai.avoidanceDir ?? 1;
     const baseAngle = ai.avoidanceBaseAngle ?? v.angle;
@@ -1805,9 +1837,10 @@ export class NpcTrafficManager {
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
-    waitHonkBeforeAvoid: boolean
+    waitHonkBeforeAvoid: boolean,
   ): void {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return;
     const nextDetour = this.findOpenDetourSide(v, excludeVehicleId, waitHonkBeforeAvoid);
     if (nextDetour) {
       ai.avoidanceDir = nextDetour.side;
@@ -1840,9 +1873,10 @@ export class NpcTrafficManager {
     v: VehicleEntity,
     baseAngle: number,
     dir: -1 | 1,
-    waitHonkBeforeAvoid: boolean
+    waitHonkBeforeAvoid: boolean,
   ): number {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return v.angle;
     if (waitHonkBeforeAvoid && ai.avoidanceLaneX !== undefined && ai.avoidanceLaneY !== undefined) {
       const fx = Math.cos(baseAngle);
       const fy = Math.sin(baseAngle);
@@ -1861,7 +1895,7 @@ export class NpcTrafficManager {
    * @param ai - AIドライバー状態
    */
   private finishDetourIfExpired(ai: NonNullable<VehicleEntity['aiDriver']>): void {
-    if (ai.avoidanceTimer! > 0) return;
+    if ((ai.avoidanceTimer ?? 0) > 0) return;
     ai.avoidanceMode = 'none';
     ai.avoidanceLaneX = undefined;
     ai.avoidanceLaneY = undefined;
@@ -1895,9 +1929,10 @@ export class NpcTrafficManager {
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
-    waitHonkBeforeAvoid: boolean
+    waitHonkBeforeAvoid: boolean,
   ): void {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return;
     ai.blockedTime = (ai.blockedTime ?? 0) + dt;
 
     if (waitHonkBeforeAvoid && check.occupiedVehicleAhead && !check.oppositeOccupiedVehicleAhead) {
@@ -1932,7 +1967,28 @@ export class NpcTrafficManager {
 
     const backLeftClear = !this.isPathBlocked(v, v.angle + Math.PI - 0.6, 3.5, excludeVehicleId).blocked;
     const backRightClear = !this.isPathBlocked(v, v.angle + Math.PI + 0.6, 3.5, excludeVehicleId).blocked;
-    const dir: -1 | 1 = backLeftClear && !backRightClear ? -1 : 1;
+    this.beginReverseAvoidance(v, ai, backLeftClear && !backRightClear ? -1 : 1, dt, maxSpd, excludeVehicleId);
+  }
+
+  /**
+   * バック切り返し回避モードを開始し初期旋回を適用する
+   * 概要: aiDriver の回避状態を reverse に設定して後退旋回を開始する
+   * 理由: handleNewlyBlockedVehicle の認知的複雑度を下げるため
+   * @param v - 自車両
+   * @param ai - AIドライバー状態
+   * @param dir - 後退旋回の左右符号
+   * @param dt - 経過時間（秒）
+   * @param maxSpd - 最大速度
+   * @param excludeVehicleId - 除外する車両ID
+   */
+  private beginReverseAvoidance(
+    v: VehicleEntity,
+    ai: NonNullable<VehicleEntity['aiDriver']>,
+    dir: -1 | 1,
+    dt: number,
+    maxSpd: number,
+    excludeVehicleId: string | null | undefined,
+  ): void {
     ai.avoidanceMode = 'reverse';
     ai.avoidanceDir = dir;
     ai.avoidanceLaneX = undefined;
@@ -1956,7 +2012,7 @@ export class NpcTrafficManager {
     v: VehicleEntity,
     dt: number,
     maxSpd: number,
-    excludeVehicleId: string | null | undefined
+    excludeVehicleId: string | null | undefined,
   ): boolean {
     const laneInfo = getSameDirectionLaneInfo(this.world.map, v.x, v.y, v.angle);
     if (
@@ -1993,9 +2049,10 @@ export class NpcTrafficManager {
     offsetAngle: number,
     laneCenter: { x: number; y: number } | undefined,
     maxSpd: number,
-    dt: number
+    dt: number,
   ): void {
-    const ai = v.aiDriver!;
+    const ai = v.aiDriver;
+    if (!ai) return;
     ai.avoidanceMode = 'detour';
     ai.avoidanceDir = side;
     ai.avoidanceBaseAngle = v.angle;
@@ -2055,7 +2112,7 @@ export class NpcTrafficManager {
     tx: number,
     ty: number,
     dt: number,
-    maxSpd: number
+    maxSpd: number,
   ): boolean | null {
     const map = this.world.map;
     if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return null;
@@ -2070,7 +2127,9 @@ export class NpcTrafficManager {
         return true;
       }
     }
-    v.aiDriver!.roadAlignTimer = 0;
+    if (v.aiDriver) {
+      v.aiDriver.roadAlignTimer = 0;
+    }
     return false;
   }
 
@@ -2083,11 +2142,7 @@ export class NpcTrafficManager {
    * @param ty - 現在タイルY座標
    * @returns 最寄り道路タイルの中心座標（見つからない場合は null）
    */
-  private findNearestRoadCenterForAlign(
-    v: VehicleEntity,
-    tx: number,
-    ty: number
-  ): { x: number; y: number } | null {
+  private findNearestRoadCenterForAlign(v: VehicleEntity, tx: number, ty: number): { x: number; y: number } | null {
     for (let r = 1; r <= 8; r++) {
       const bestOnRing = this.findBestRoadTileOnAlignRing(v, tx, ty, r);
       if (bestOnRing) return bestOnRing;
@@ -2109,7 +2164,7 @@ export class NpcTrafficManager {
     v: VehicleEntity,
     tx: number,
     ty: number,
-    r: number
+    r: number,
   ): { x: number; y: number } | null {
     let best: { x: number; y: number; dist: number } | null = null;
     for (let dy = -r; dy <= r; dy++) {
@@ -2132,7 +2187,7 @@ export class NpcTrafficManager {
    */
   private pickCloserRoadAlignCandidate(
     current: { x: number; y: number; dist: number } | null,
-    next: { x: number; y: number; dist: number } | null
+    next: { x: number; y: number; dist: number } | null,
   ): { x: number; y: number; dist: number } | null {
     if (!next) return current;
     if (!current || next.dist < current.dist) return next;
@@ -2151,7 +2206,7 @@ export class NpcTrafficManager {
   private evaluateRoadAlignTile(
     v: VehicleEntity,
     rx: number,
-    ry: number
+    ry: number,
   ): { x: number; y: number; dist: number } | null {
     const map = this.world.map;
     if (rx < 1 || ry < 1 || rx >= map.width - 1 || ry >= map.height - 1) return null;
@@ -2185,11 +2240,7 @@ export class NpcTrafficManager {
    * @param church - 教会施設ゾーン
    * @param dt - 経過時間（秒）
    */
-  private updateSingleSpecialVehicle(
-    v: VehicleEntity,
-    church: { x: number; y: number } | undefined,
-    dt: number
-  ): void {
+  private updateSingleSpecialVehicle(v: VehicleEntity, church: { x: number; y: number } | undefined, dt: number): void {
     if (v.category === 'tv_van' && church) {
       v.antennaAngle = Math.atan2(church.y - v.y, church.x - v.x);
     }
@@ -2210,7 +2261,7 @@ export class NpcTrafficManager {
    */
   private tryBoardBusPassenger(v: VehicleEntity): void {
     const atBusStop = this.world.map.facilityZones.some(
-      (f) => f.kind === 'bus_stop' && Math.hypot(f.x - v.x, f.y - v.y) <= f.radius
+      (f) => f.kind === 'bus_stop' && Math.hypot(f.x - v.x, f.y - v.y) <= f.radius,
     );
     if (!atBusStop) return;
     const ped = this.findNearbyBoardableCivilian(v.x, v.y, 6.0);
@@ -2241,7 +2292,9 @@ export class NpcTrafficManager {
     if (v.taxiFareTimer <= 0) {
       v.passengersCount = 0;
       v.taxiFareTimer = 0;
-      this.world.rules.addActionPoints(v.driverId!, 150);
+      if (v.driverId) {
+        this.world.rules.addActionPoints(v.driverId, 150);
+      }
     }
   }
 
@@ -2310,7 +2363,7 @@ export class NpcTrafficManager {
    */
   gotoAreaInCar(vehicleId: string, x: number, y: number): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.aiControlMode = 'physics';
     v.aiDriver.state = 'goto_area';
     v.aiDriver.missionOrder = 'goto_area';
@@ -2327,7 +2380,7 @@ export class NpcTrafficManager {
    */
   followCarInCar(vehicleId: string, targetVehicleId: string): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.aiControlMode = 'physics';
     v.aiDriver.state = 'follow_car';
     v.aiDriver.missionOrder = 'follow_car';
@@ -2343,7 +2396,7 @@ export class NpcTrafficManager {
    */
   setCharToStayInCar(vehicleId: string, stay: boolean): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.aiDriver.stayInCar = stay;
   }
 
@@ -2356,7 +2409,7 @@ export class NpcTrafficManager {
    */
   setCharDriveAggression(vehicleId: string, aggression: boolean): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.aiDriver.aggression = aggression;
   }
 
@@ -2369,7 +2422,7 @@ export class NpcTrafficManager {
    */
   setCharMaxDriveSpeed(vehicleId: string, maxSpeed: number | null): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.aiDriver.maxDriveSpeed = maxSpeed;
   }
 
@@ -2382,7 +2435,7 @@ export class NpcTrafficManager {
    */
   setCharToUseCarWeapon(vehicleId: string, enable: boolean): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.aiDriver.useCarWeapon = enable;
   }
 
@@ -2394,7 +2447,7 @@ export class NpcTrafficManager {
    */
   makeCarADummy(vehicleId: string): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.isNpc = true;
     v.aiControlMode = 'dummy';
     v.aiDriver.state = 'patrol';
@@ -2411,7 +2464,7 @@ export class NpcTrafficManager {
    */
   makeCarDriveAway(vehicleId: string): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.aiDriver.state = 'panic_drive';
     v.aiDriver.missionOrder = 'drive_away';
     v.aiDriver.aggression = true;
@@ -2425,7 +2478,7 @@ export class NpcTrafficManager {
    */
   giveDriverAndBrake(vehicleId: string): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.aiDriver.state = 'braking_stop';
     v.aiDriver.missionOrder = null;
   }
@@ -2451,13 +2504,9 @@ export class NpcTrafficManager {
    * @param searchMode - 脅威探索モード
    * @param reactionMode - 脅威反応モード
    */
-  setCharThreatSearch(
-    vehicleId: string,
-    searchMode: ThreatSearchMode,
-    reactionMode: ThreatReactionMode
-  ): void {
+  setCharThreatSearch(vehicleId: string, searchMode: ThreatSearchMode, reactionMode: ThreatReactionMode): void {
     const v = this.ensureAiDriver(vehicleId);
-    if (!v || !v.aiDriver) return;
+    if (!v?.aiDriver) return;
     v.aiDriver.threatSearch = searchMode;
     v.aiDriver.threatReaction = reactionMode;
   }
@@ -2484,7 +2533,7 @@ export class NpcTrafficManager {
     angleMul: number,
     distMulSeed: number,
     distMulAttempt: number,
-    maxDist: number
+    maxDist: number,
   ): { tx: number; ty: number; idx: number } | null {
     const { map } = this.world;
     const a = (seed * angleMul) % (Math.PI * 2);

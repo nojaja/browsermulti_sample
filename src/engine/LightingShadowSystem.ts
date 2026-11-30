@@ -1,4 +1,4 @@
-import { CityMapData, TileType } from '../map/MapData';
+import { type CityMapData, TileType } from '../map/MapData';
 
 /**
  * 仕様 3章: Zファイティング完全防止のための描画パス・深度オフセット規約
@@ -55,7 +55,7 @@ const TIME_PALETTES: Record<TimeOfDay, TimeOfDayPalette> = {
     ambientIntensity: 0.25,
     sunHex: 0x38bdf8,
     sunIntensity: 0.3,
-    shadowTintRgb: [0.35, 0.40, 0.60],
+    shadowTintRgb: [0.35, 0.4, 0.6],
     enableHeadlights: true,
   },
 };
@@ -82,13 +82,7 @@ export function getTimeOfDayPalette(mode: TimeOfDay): TimeOfDayPalette {
  * @returns 陰影レベル（0〜3）
  * @description 対象タイルから太陽逆方向へ最大4タイル走査し、周囲建物の高さによる遮蔽レベルを算出する。
  */
-function computeTileLidShadow(
-  map: CityMapData,
-  tx: number,
-  ty: number,
-  dx: number,
-  dy: number
-): number {
+function computeTileLidShadow(map: CityMapData, tx: number, ty: number, dx: number, dy: number): number {
   let maxShadow = 0;
   for (let step = 1; step <= 4; step++) {
     const sx = Math.round(tx + dx * step);
@@ -120,7 +114,7 @@ function computeTileLidShadow(
  */
 export function computeBuildingLidShading(
   map: CityMapData,
-  sunDir: { x: number; y: number } = { x: 1, y: 1 }
+  sunDir: { x: number; y: number } = { x: 1, y: 1 },
 ): Uint8Array {
   const levels = new Uint8Array(map.width * map.height);
   const len = Math.hypot(sunDir.x, sunDir.y) || 1;
@@ -130,8 +124,7 @@ export function computeBuildingLidShading(
   for (let ty = 0; ty < map.height; ty++) {
     for (let tx = 0; tx < map.width; tx++) {
       const idx = ty * map.width + tx;
-      levels[idx] =
-        map.tiles[idx] === TileType.BUILDING ? 0 : computeTileLidShadow(map, tx, ty, dx, dy);
+      levels[idx] = map.tiles[idx] === TileType.BUILDING ? 0 : computeTileLidShadow(map, tx, ty, dx, dy);
     }
   }
   return levels;
@@ -156,7 +149,7 @@ export function computeDropShadowOffset(
   entityY: number,
   entityZ: number,
   groundZ = 0,
-  sunDirXY: { x: number; y: number } = { x: 0.707, y: 0.707 }
+  sunDirXY: { x: number; y: number } = { x: Math.SQRT1_2, y: Math.SQRT1_2 },
 ): { x: number; y: number; groundY: number } {
   const deltaH = Math.max(0, entityZ - groundZ);
   const k0 = 0.28;
@@ -180,7 +173,7 @@ export function computeDropShadowOffset(
 export function quantizeLightBand(intensity: number): number {
   const clamped = Math.max(0, Math.min(1, intensity));
   if (clamped <= 0) return 0;
-  return Math.ceil(Math.pow(clamped, 0.8) * 6.0) / 6.0;
+  return Math.ceil(clamped ** 0.8 * 6.0) / 6.0;
 }
 
 /**
@@ -200,7 +193,7 @@ export function isLightOccludedByBuilding(
   originX: number,
   originY: number,
   targetX: number,
-  targetY: number
+  targetY: number,
 ): boolean {
   const dist = Math.hypot(targetX - originX, targetY - originY);
   if (dist < 0.1) return false;

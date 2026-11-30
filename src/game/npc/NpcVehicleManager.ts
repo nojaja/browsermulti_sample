@@ -1,18 +1,13 @@
-import { VehicleCategory, WeaponId } from '../constants';
-import { GangZone, MapZone } from '../../map/MapData';
-import type { IWorldState as WorldState, NpcPedestrian, VehicleEntity } from '../WorldTypes';
-import {
-  NpcDriverRole,
-  NpcPedRole,
-  ThreatReactionMode,
-  ThreatSearchMode,
-} from './NpcTypes';
+import type { GangZone, MapZone } from '../../map/MapData';
 import { PEDESTRIAN_CORPSE_DURATION_SEC } from '../config/npcConfig';
-import { GangSystem } from './GangSystem';
+import type { VehicleCategory, WeaponId } from '../constants';
+import type { NpcPedestrian, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
 import { EmergencyServiceManager } from './EmergencyServiceManager';
-import { PoliceDispatchSystem } from './PoliceDispatchSystem';
+import { GangSystem } from './GangSystem';
 import { NpcPedestrianManager } from './NpcPedestrianManager';
 import { NpcTrafficManager } from './NpcTrafficManager';
+import type { NpcDriverRole, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
+import { PoliceDispatchSystem } from './PoliceDispatchSystem';
 
 export { PEDESTRIAN_CORPSE_DURATION_SEC };
 
@@ -93,13 +88,7 @@ export class NpcVehicleManager {
    * @param weaponId - 初期装備武器ID
    * @returns 生成された歩行者エンティティ
    */
-  spawnPedestrian(
-    role: NpcPedRole,
-    x: number,
-    y: number,
-    gangId?: string,
-    weaponId: WeaponId = 'fist'
-  ): NpcPedestrian {
+  spawnPedestrian(role: NpcPedRole, x: number, y: number, gangId?: string, weaponId: WeaponId = 'fist'): NpcPedestrian {
     return this.pedManager.spawnPedestrian(role, x, y, gangId, weaponId);
   }
 
@@ -227,7 +216,7 @@ export class NpcVehicleManager {
     x: number,
     y: number,
     angle: number,
-    roleOverride?: NpcDriverRole
+    roleOverride?: NpcDriverRole,
   ): VehicleEntity {
     return this.trafficManager.spawnNpcVehicle(category, x, y, angle, roleOverride);
   }
@@ -431,11 +420,7 @@ export class NpcVehicleManager {
    * @param searchMode - 脅威探索モード
    * @param reactionMode - 脅威反応モード
    */
-  setCharThreatSearch(
-    vehicleId: string,
-    searchMode: ThreatSearchMode,
-    reactionMode: ThreatReactionMode
-  ): void {
+  setCharThreatSearch(vehicleId: string, searchMode: ThreatSearchMode, reactionMode: ThreatReactionMode): void {
     this.trafficManager.setCharThreatSearch(vehicleId, searchMode, reactionMode);
   }
 }

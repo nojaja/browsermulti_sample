@@ -1,4 +1,4 @@
-import { WEAPONS, WeaponId } from '../game/constants';
+import { WEAPONS, type WeaponId } from '../game/constants';
 
 export interface ScoreUIState {
   targetScore: number;
@@ -138,9 +138,9 @@ const WEAPON_ICON_MAP: Record<string, string> = {
 export function resolveHotbarHud(
   weapons: ReadonlyArray<{ id: WeaponId; ammo: number }>,
   activeWeaponIndex: number,
-  vehicle: { vehicleWeapon: string | null; vehicleWeaponAmmo: number } | null
+  vehicle: { vehicleWeapon: string | null; vehicleWeaponAmmo: number } | null,
 ): HotbarSlotItem[] {
-  const hasVehicleWeapon = Boolean(vehicle && vehicle.vehicleWeapon);
+  const hasVehicleWeapon = Boolean(vehicle?.vehicleWeapon);
   const items: HotbarSlotItem[] = weapons.map((slot, idx) => {
     const spec = WEAPONS[slot.id];
     return {
@@ -154,7 +154,7 @@ export function resolveHotbarHud(
     };
   });
 
-  if (vehicle && vehicle.vehicleWeapon) {
+  if (vehicle?.vehicleWeapon) {
     const vw = resolveActiveWeaponHud(weapons[activeWeaponIndex] ?? weapons[0], vehicle);
     items.push({
       slotIndex: items.length,
@@ -181,9 +181,9 @@ export function resolveHotbarHud(
  */
 export function resolveActiveWeaponHud(
   footWeapon: { id: WeaponId; ammo: number },
-  vehicle: { vehicleWeapon: string | null; vehicleWeaponAmmo: number } | null
+  vehicle: { vehicleWeapon: string | null; vehicleWeaponAmmo: number } | null,
 ): ActiveWeaponHud {
-  if (vehicle && vehicle.vehicleWeapon) {
+  if (vehicle?.vehicleWeapon) {
     const labelMap: Record<string, string> = {
       machine_gun: 'Vehicle Machine Guns',
       oil_slick: 'Oil Slick',
@@ -193,7 +193,9 @@ export function resolveActiveWeaponHud(
     return {
       weaponKey: vehicle.vehicleWeapon,
       label: labelMap[vehicle.vehicleWeapon] ?? vehicle.vehicleWeapon,
-      ammoText: Number.isFinite(vehicle.vehicleWeaponAmmo) ? `${Math.max(0, Math.floor(vehicle.vehicleWeaponAmmo))}` : '∞',
+      ammoText: Number.isFinite(vehicle.vehicleWeaponAmmo)
+        ? `${Math.max(0, Math.floor(vehicle.vehicleWeaponAmmo))}`
+        : '∞',
       isVehicleWeapon: true,
     };
   }
@@ -206,14 +208,7 @@ export function resolveActiveWeaponHud(
   };
 }
 
-export type ActiveBuffType =
-  | 'armor'
-  | 'double_damage'
-  | 'fast_reload'
-  | 'electro'
-  | 'invuln'
-  | 'invis'
-  | 'gang';
+export type ActiveBuffType = 'armor' | 'double_damage' | 'fast_reload' | 'electro' | 'invuln' | 'invis' | 'gang';
 
 export interface ActiveBuffHudItem {
   type: ActiveBuffType;
@@ -330,9 +325,7 @@ export interface VehicleHealthHud {
  * @param vehicle 乗車中の車両（徒歩時は null）
  * @returns 車両HPゲージ表示状態、または非乗車時は null
  */
-export function resolveVehicleHealthHud(
-  vehicle: { hp: number; maxHp: number } | null
-): VehicleHealthHud | null {
+export function resolveVehicleHealthHud(vehicle: { hp: number; maxHp: number } | null): VehicleHealthHud | null {
   if (!vehicle) return null;
   const maxHp = Math.max(1, vehicle.maxHp);
   const hp = Math.max(0, Math.min(maxHp, vehicle.hp));

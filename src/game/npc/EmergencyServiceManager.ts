@@ -5,7 +5,12 @@ import {
   EMERGENCY_SPAWN_DIST_DEFAULT,
   EMERGENCY_SPAWN_DIST_NEAR_FACILITY,
 } from '../config/npcConfig';
-import type { INpcVehicleManager as NpcVehicleManager, IWorldState as WorldState, NpcPedestrian, VehicleEntity } from '../WorldTypes';
+import type {
+  NpcPedestrian,
+  INpcVehicleManager as NpcVehicleManager,
+  VehicleEntity,
+  IWorldState as WorldState,
+} from '../WorldTypes';
 
 /**
  * 救急車・消防車の緊急出動判定、重複出動抑止、最寄り負傷者検索を担当するマネージャー。
@@ -22,7 +27,7 @@ export class EmergencyServiceManager {
    */
   constructor(
     private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager
+    private readonly manager: NpcVehicleManager,
   ) {}
 
   /**
@@ -100,7 +105,7 @@ export class EmergencyServiceManager {
       (ped) =>
         ped.alive &&
         ped.role === 'paramedic' &&
-        Math.hypot(ped.x - x, ped.y - y) <= AMBULANCE_DUPLICATE_SUPPRESS_RADIUS
+        Math.hypot(ped.x - x, ped.y - y) <= AMBULANCE_DUPLICATE_SUPPRESS_RADIUS,
     );
     if (hasParamedicNearby) return true;
 
@@ -129,7 +134,7 @@ export class EmergencyServiceManager {
       return AMBULANCE_SPAWN_DIST;
     }
     const nearFacility = this.world.map.facilityZones.some(
-      (f) => f.kind === 'fire_station' && Math.hypot(f.x - targetX, f.y - targetY) <= f.radius * 1.5
+      (f) => f.kind === 'fire_station' && Math.hypot(f.x - targetX, f.y - targetY) <= f.radius * 1.5,
     );
     return nearFacility ? EMERGENCY_SPAWN_DIST_NEAR_FACILITY : EMERGENCY_SPAWN_DIST_DEFAULT;
   }
@@ -146,7 +151,7 @@ export class EmergencyServiceManager {
   private findEmergencyRoadSpawnPoint(
     targetX: number,
     targetY: number,
-    spawnDist: number
+    spawnDist: number,
   ): { x: number; y: number } | null {
     const map = this.world.map;
     let bestOutside: { x: number; y: number; err: number } | null = null;
@@ -183,7 +188,7 @@ export class EmergencyServiceManager {
     ty: number,
     targetX: number,
     targetY: number,
-    spawnDist: number
+    spawnDist: number,
   ): { x: number; y: number; err: number; outsideVisibility: boolean } | null {
     const map = this.world.map;
     const idx = ty * map.width + tx;
@@ -207,7 +212,7 @@ export class EmergencyServiceManager {
    */
   private pickCloserSpawnCandidate(
     current: { x: number; y: number; err: number } | null,
-    next: { x: number; y: number; err: number }
+    next: { x: number; y: number; err: number },
   ): { x: number; y: number; err: number } {
     if (!current || next.err < current.err) {
       return { x: next.x, y: next.y, err: next.err };
@@ -231,11 +236,19 @@ export class EmergencyServiceManager {
     const sx = chosen ? chosen.x : Math.max(8, Math.min(map.width * map.tileSize - 8, targetX - spawnDist));
     const sy = chosen ? chosen.y : Math.max(8, Math.min(map.height * map.tileSize - 8, targetY));
     const spawnAngle = Math.atan2(targetY - sy, targetX - sx);
-    const veh = this.manager.spawnNpcVehicle(kind, sx, sy, spawnAngle, kind === 'ambulance' ? 'paramedic' : 'firefighter');
-    veh.aiDriver!.state = 'responding_emergency';
-    veh.aiDriver!.missionOrder = 'goto_area';
-    veh.aiDriver!.targetX = targetX;
-    veh.aiDriver!.targetY = targetY;
+    const veh = this.manager.spawnNpcVehicle(
+      kind,
+      sx,
+      sy,
+      spawnAngle,
+      kind === 'ambulance' ? 'paramedic' : 'firefighter',
+    );
+    if (veh.aiDriver) {
+      veh.aiDriver.state = 'responding_emergency';
+      veh.aiDriver.missionOrder = 'goto_area';
+      veh.aiDriver.targetX = targetX;
+      veh.aiDriver.targetY = targetY;
+    }
     veh.sirenActive = true;
     return veh;
   }

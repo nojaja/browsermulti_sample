@@ -1,13 +1,13 @@
-import { VehicleCategory } from '../constants';
 import {
-  CityMapData,
+  type CityMapData,
   ROAD_ARROW_DOWN,
   ROAD_ARROW_LEFT,
   ROAD_ARROW_RIGHT,
   ROAD_ARROW_UP,
   TileType,
-  TrafficLightZone,
+  type TrafficLightZone,
 } from '../../map/MapData';
+import type { VehicleCategory } from '../constants';
 
 const DIR_ANGLES: Array<{ bit: number; angle: number }> = [
   { bit: ROAD_ARROW_RIGHT, angle: 0 },
@@ -112,7 +112,7 @@ export function chooseNextDirectionAngle(
   arrowMask: number,
   currentAngle: number,
   hasTrafficLight: boolean,
-  randomVal: number
+  randomVal: number,
 ): number {
   const candidates = extractCandidateAngles(arrowMask);
   if (candidates.length === 0) return currentAngle;
@@ -132,11 +132,7 @@ export function chooseNextDirectionAngle(
  * @param headingAngle - 車両の進行方向角（ラジアン）
  * @returns 信号状態（'green' または 'red'）
  */
-export function getTrafficLightState(
-  tl: TrafficLightZone,
-  elapsedSec: number,
-  headingAngle: number
-): 'green' | 'red' {
+export function getTrafficLightState(tl: TrafficLightZone, elapsedSec: number, headingAngle: number): 'green' | 'red' {
   const cycle = Math.max(2, tl.cycleSec);
   const phase = (((elapsedSec - tl.phaseOffsetSec) % cycle) + cycle) % cycle;
   const isEastWestGreen = phase < cycle * 0.5;
@@ -153,11 +149,7 @@ export function getTrafficLightState(
  * @param y - Y座標
  * @returns 該当する信号機ゾーン（範囲外の場合は null）
  */
-export function findTrafficLightAt(
-  map: CityMapData,
-  x: number,
-  y: number
-): TrafficLightZone | null {
+export function findTrafficLightAt(map: CityMapData, x: number, y: number): TrafficLightZone | null {
   for (const tl of map.trafficLightZones) {
     if (Math.hypot(tl.x - x, tl.y - y) <= tl.radius) {
       return tl;
@@ -186,7 +178,7 @@ export function shouldStopAtSignalOrStopLine(
   headingAngle: number,
   elapsedSec: number,
   aggression: boolean,
-  stopLineHandled: boolean
+  stopLineHandled: boolean,
 ): boolean {
   if (aggression) return false;
 
@@ -216,12 +208,7 @@ export function shouldStopAtSignalOrStopLine(
  * @param allowOffroad - 歩道・オフロード走行を許可するかどうか
  * @returns 回避すべきであれば true
  */
-export function shouldAvoidSidewalk(
-  map: CityMapData,
-  x: number,
-  y: number,
-  allowOffroad: boolean
-): boolean {
+export function shouldAvoidSidewalk(map: CityMapData, x: number, y: number, allowOffroad: boolean): boolean {
   if (allowOffroad) return false;
   const tx = Math.floor(x / map.tileSize);
   const ty = Math.floor(y / map.tileSize);
@@ -239,12 +226,7 @@ export function shouldAvoidSidewalk(
  * @param category - 車両カテゴリ
  * @returns 進入が遮断される場合は true
  */
-export function isTunnelBlockedForVehicle(
-  map: CityMapData,
-  x: number,
-  y: number,
-  category: VehicleCategory
-): boolean {
+export function isTunnelBlockedForVehicle(map: CityMapData, x: number, y: number, category: VehicleCategory): boolean {
   if (category === 'train') return false;
   const tx = Math.floor(x / map.tileSize);
   const ty = Math.floor(y / map.tileSize);
@@ -328,12 +310,7 @@ export function isDrivableRoadTile(map: CityMapData, tx: number, ty: number): bo
  * @param arrowBit - 進行方向矢印ビット
  * @returns 同方向の走行可能道路タイルであれば true
  */
-function isSameDirectionRoadTile(
-  map: CityMapData,
-  tx: number,
-  ty: number,
-  arrowBit: number
-): boolean {
+function isSameDirectionRoadTile(map: CityMapData, tx: number, ty: number, arrowBit: number): boolean {
   if (!isDrivableRoadTile(map, tx, ty)) return false;
   const idx = ty * map.width + tx;
   return (map.roadArrows[idx] & arrowBit) !== 0;
@@ -357,7 +334,7 @@ function findNearestLeftLaneStep(
   ty: number,
   leftDx: number,
   leftDy: number,
-  arrowBit: number
+  arrowBit: number,
 ): number {
   for (let step = 2; step <= 6; step++) {
     if (isSameDirectionRoadTile(map, tx + leftDx * step, ty + leftDy * step, arrowBit)) {
@@ -385,7 +362,7 @@ function countConsecutiveSameDirectionLanes(
   ty: number,
   dx: number,
   dy: number,
-  arrowBit: number
+  arrowBit: number,
 ): number {
   let count = 0;
   for (let step = 1; step <= 6; step++) {
@@ -409,7 +386,7 @@ export function getSameDirectionLaneInfo(
   map: CityMapData,
   x: number,
   y: number,
-  headingAngle: number
+  headingAngle: number,
 ): SameDirectionLaneInfo {
   const tx = Math.floor(x / map.tileSize);
   const ty = Math.floor(y / map.tileSize);
@@ -426,9 +403,7 @@ export function getSameDirectionLaneInfo(
     nearestLeftStep = findNearestLeftLaneStep(map, tx, ty, leftDx, leftDy, arrowBit);
   }
 
-  const leftCount = onSameDirectionLane
-    ? countConsecutiveSameDirectionLanes(map, tx, ty, leftDx, leftDy, arrowBit)
-    : 0;
+  const leftCount = onSameDirectionLane ? countConsecutiveSameDirectionLanes(map, tx, ty, leftDx, leftDy, arrowBit) : 0;
   const rightCount = onSameDirectionLane
     ? countConsecutiveSameDirectionLanes(map, tx, ty, rightDx, rightDy, arrowBit)
     : 0;
