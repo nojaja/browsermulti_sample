@@ -41,9 +41,10 @@ src/
 │   ├── MapLoader.ts            # map_chunks.bin パーサー・エリア切り出し
 │   └── RoadGraph.ts            # レーン・信号・ナビゲーションパス
 ├── net/
-│   ├── ServerlessSignaling.ts  # Vanilla ICE + SDP圧縮 + QR/URL交換
-│   ├── PeerHost.ts             # ホスト権威同期・AOIカリング・バイナリパック
-│   └── PeerClient.ts           # クライアント予測・リコンシリエーション・補間
+│   ├── RoomSignaling.ts        # Trystero (Nostrリレー) ルームID共有・hashchange監視
+│   ├── LobbyState.ts           # ロビー設定同期・定員・名前変更・参照モード制御
+│   ├── BinaryProtocol.ts       # バイナリパケット圧縮・AOIカリング
+│   └── PeerSync.ts             # ホスト権威同期・スナップショット補間・WorldSync
 ├── input/
 │   ├── InputManager.ts         # 統一入力抽象化（Keyboard/Mouse/Gamepad/Touch）
 │   └── TouchOverlay.ts         # モバイル仮想スティック・コンテキストボタン
@@ -54,29 +55,24 @@ src/
 
 ---
 
-## 2. 完全サーバーレス WebRTC マルチプレイ接続仕様
+## 2. 完全サーバーレス WebRTC マルチプレイ接続仕様（Trystero ルームID方式）
 
-`topdown_25d_engine_spec.md` 4.2 節の「WebSocket シグナリングサーバ」を廃止し、**サーバーレス手動シグナリング（Vanilla ICE + 圧縮 SDP 交換）**を採用する。
+`topdown_25d_engine_spec.md` 4.2 節の「自前 WebSocket シグナリングサーバ」を置かず、**Trystero（Nostr 公開リレー経由のサーバーレス WebRTC シグナリング）**を採用する。
 
 ### 2.1 ソロプレイ時の動作（ゼロレイテンシ起動）
-* タイトル画面で「すぐ遊ぶ（ソロ / Bot戦）」を選択した場合、WebRTC（`RTCPeerConnection`）を一切生成せず、ローカルの `PeerHost` のみを起動して即座にゲームを開始する。
+* タイトル画面で「すぐ遊ぶ（ソロ / Bot戦）」を選択した場合、WebRTC（`RTCPeerConnection`）を一切生成せず、ローカルの `WorldState` のみを起動して即座にゲームを開始する。
 
 ### 2.2 P2P 接続確立フロー（ホスト ⇔ ゲスト）
-Trickle ICE（通信中の逐次候補送信）はサーバー中継が必要なため使用せず、**ICE Gathering 完了まで待機して全 Candidate を内包した完全な SDP（Vanilla ICE）**を生成・圧縮して交換する。
-
-1. **ホスト側の招待コード（Offer）生成**:
-   * ホストが参加予定のゲストスロットに対して `RTCPeerConnection` と DataChannel（`realtime_state`, `reliable_events`）を作成。
-   * `createOffer()` → `setLocalDescription()` 実行後、`iceGatheringState === 'complete'`（またはタイムアウト 3 秒）を待つ。
-   * 完成した SDP JSON を **Deflate 圧縮（`fflate` 等）＋ Base64URL エンコード**し、短い文字列（または招待URL：`https://<host>/#offer=<compressed>`）および **QRコード** として画面に表示する。
-2. **ゲスト側の接続と応答コード（Answer）生成**:
-   * ゲストは招待URLを開くか、参加画面で **「カメラでQRスキャン」** または **「招待コードを貼り付け」** を実行する。
-   * ゲスト側で `setRemoteDescription(offer)` → `createAnswer()` → ICE Gathering 完了を待ち、圧縮 Answer 文字列（＋QRコード）を生成する。
-   * ゲストはこの Answer コード（またはQR）をチャットツール（LINE / Discord 等）または対面でホストへ渡す。
-3. **ホスト側の承認と通信開始**:
-   * ホストがゲストの Answer コードを「スキャン / 貼り付け」で取り込み、`setRemoteDescription(answer)` を実行した瞬間に P2P DataChannel が開通し、ロビーへゲストが参加する。
-   * 接続成功後、ホストの「ホストロビー設定」画面およびゲストの「ルームに参加」画面の双方に**参加済みプレイヤー一覧**を表示し、`reliable_events` チャネル経由でロビーチャット（接続成功通知メッセージ含む）を送受信できる。
-4. **3人以上の参加時**:
-   * スター型トポロジのため、ホストは追加ゲストごとに独立した招待スロット（Slot 2〜5）を生成し、同様の手順で各ゲストと接続する。ゲスト同士の直接接続は不要。
+1. **ホスト側のルームID生成**:
+   * 「ホストロビー設定」画面を開くと、視認性の高い6文字の英数字ルームID（紛らわしい `0/O/1/I/L` を除外）を自動生成し、招待URL（`https://<host>/#room=<ROOM_ID>`）および **QRコード** を表示する。
+   * 1つのルームIDで複数人のゲストを同時に招待でき、**アンサーコードの交換・承認手順は不要**。
+2. **ゲスト側の接続（「ルームに参加」画面）**:
+   * ゲストは招待URL（`#room=<ROOM_ID>`）を開くか、参加画面でルームID（またはURL）を入力し、**ユーザーが「ルームに参加」ボタンを押下して**接続を開始する（URLパラメータ付きで開いた場合も即自動接続はせず、入力欄へ反映してユーザー操作を待つ）。
+   * 既にページを開いている状態でも `window` の `hashchange` イベントを監視し、アドレスバー等で `#room=...` が入力・変更された場合は参加画面へ遷移してルームIDを反映する。
+   * Trystero ルーム内でホストからの `__host_hello__` を受信した時点で、ホスト宛の `state`（バイナリ） / `event`（JSON）チャネルを確立する（受信バイナリの `Uint8Array` は `byteOffset` を考慮して `ArrayBuffer` へ正規化する）。
+3. **ロビー機能・UI スクロール**:
+   * 接続成功後、ホスト・ゲスト双方に**参加済みプレイヤー一覧**、**現在のゲーム設定**、**ロビーチャット**を表示する。
+   * オーバーレイ画面（`.screen-overlay` / `.card`）は `align-items: flex-start` と `margin: auto` を組み合わせ、画面高さを超える場合でも最上部から最下部まで確実にスクロールできること。
 
 ### 2.3 サーバーレス環境の制約とフォールバック
 * **TURN サーバーなしの前提**: 完全クライアントサイド（無料・サーバーレス）では自前 TURN サーバーを置かないため、対称型 NAT（一部企業内ネットワークや厳格なモバイルキャリア NAT）間では P2P 接続がタイムアウトする可能性がある。
