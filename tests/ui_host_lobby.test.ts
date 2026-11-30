@@ -91,19 +91,19 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
         }
       ).renderLobbyInviteCard(out, 'K7M2P9', 'https://example.com/#room=K7M2P9', 'data:image/png;base64,AAA');
 
-      // 1. ルームIDは固定表示でデフォルト '***'、横に表示ボタンがある
+      // 1. ルームIDは固定表示でデフォルト '******'（*マスク）、横に表示ボタンがある
       const roomIdInput = out.querySelector('#inp-room-id-out') as HTMLInputElement | null;
       const toggleRoomBtn = out.querySelector('#btn-toggle-room-id') as HTMLButtonElement | null;
       expect(roomIdInput).not.toBeNull();
       expect(toggleRoomBtn).not.toBeNull();
       expect(roomIdInput!.hidden).toBe(false);
-      expect(roomIdInput!.value).toBe('***');
+      expect(roomIdInput!.value).toBe('******');
       expect(roomIdInput!.nextElementSibling).toBe(toggleRoomBtn);
 
       toggleRoomBtn!.click();
       expect(roomIdInput!.value).toBe('K7M2P9');
       toggleRoomBtn!.click();
-      expect(roomIdInput!.value).toBe('***');
+      expect(roomIdInput!.value).toBe('******');
 
       // 2. IDコピー・URLコピー・QRコードのボタンが同じ行に並んで表示され、QRコードはデフォルト非表示
       const copyRoomBtn = out.querySelector('#btn-copy-room-id') as HTMLButtonElement | null;
@@ -130,6 +130,103 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
       await Promise.resolve();
       expect(writeTextSpy).toHaveBeenCalledWith('K7M2P9');
       expect(writeTextSpy).toHaveBeenCalledWith('https://example.com/#room=K7M2P9');
+    });
+  });
+
+  describe('ゲスト参加画面のマスク・既接続/切断制御とソロリザルト画面', () => {
+    beforeEach(() => {
+      document.body.innerHTML = '<div id="app"></div>';
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      document.body.innerHTML = '';
+    });
+
+    it('既接続時はルームIDが*マスク表示・表示ボタンで解除でき、ルームに参加ボタンは非表示になる', () => {
+      const container = document.getElementById('app')!;
+      const app = new GameApp(container);
+      (
+        app as unknown as { showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void }
+      ).showGuestJoinScreen('K7M2P9', true);
+
+      const roomInput = container.querySelector('#inp-room-id') as HTMLInputElement;
+      const toggleBtn = container.querySelector('#btn-toggle-join-room-id') as HTMLButtonElement | null;
+      const joinBtn = container.querySelector('#btn-join-room') as HTMLButtonElement;
+
+      expect(toggleBtn).not.toBeNull();
+      expect(roomInput.value).toBe('******');
+      expect(roomInput.readOnly).toBe(true);
+      expect(joinBtn.hidden).toBe(true);
+
+      toggleBtn!.click();
+      expect(roomInput.value).toBe('K7M2P9');
+      toggleBtn!.click();
+      expect(roomInput.value).toBe('******');
+    });
+
+    it('ホスト切断時はロビーチャットにも切断メッセージを出力し、ルームに参加ボタンとID入力を再有効化する', () => {
+      const container = document.getElementById('app')!;
+      const app = new GameApp(container);
+      const internal = app as unknown as {
+        showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void;
+        handleGuestHostDisconnected: (
+          statusEl: HTMLDivElement,
+          joinBtn: HTMLButtonElement,
+          roomInput: HTMLInputElement,
+        ) => void;
+        lobbyPanel: { getMessages: () => Array<{ text: string; isSystem?: boolean }> } | null;
+      };
+
+      internal.showGuestJoinScreen('K7M2P9', true);
+      const statusEl = container.querySelector('#join-status') as HTMLDivElement;
+      const joinBtn = container.querySelector('#btn-join-room') as HTMLButtonElement;
+      const roomInput = container.querySelector('#inp-room-id') as HTMLInputElement;
+      expect(joinBtn.hidden).toBe(true);
+
+      internal.handleGuestHostDisconnected(statusEl, joinBtn, roomInput);
+
+      expect(statusEl.textContent).toContain('ホストから切断されました');
+      const msgs = internal.lobbyPanel!.getMessages();
+      expect(msgs.some((m) => m.text.includes('ホストから切断されました'))).toBe(true);
+      expect(joinBtn.hidden).toBe(false);
+      expect(roomInput.readOnly).toBe(false);
+    });
+
+    it('ひとりで遊ぶのリザルト画面は「ロビーに戻る」ボタンと自動開始カウントダウンを表示・実行しない', async () => {
+      const { WorldState } = await import('../src/game/WorldState');
+      const container = document.getElementById('app')!;
+      const app = new GameApp(container);
+      const world = new WorldState({
+        mode: 'points',
+        mapId: 'shibuya',
+        targetValue: 50000,
+        timeLimitSec: 300,
+        copsEnabled: false,
+        maxWantedLevel: 4,
+      });
+      world.addPlayer('p1', 'Player1', false);
+
+      const internal = app as unknown as {
+        world: InstanceType<typeof WorldState> | null;
+        localPlayerId: string;
+        isMultiplayerHost: boolean;
+        isGuest: boolean;
+        resultAutoTimerId: number | null;
+        showResultScreen: () => void;
+      };
+      internal.world = world;
+      internal.localPlayerId = 'p1';
+      internal.isMultiplayerHost = false;
+      internal.isGuest = false;
+
+      internal.showResultScreen();
+
+      expect(container.querySelector('#btn-lobby')).toBeNull();
+      expect(container.querySelector('#result-auto-countdown')).toBeNull();
+      expect(internal.resultAutoTimerId).toBeNull();
+      expect(container.querySelector('#btn-again')).not.toBeNull();
+      expect(container.querySelector('#btn-quit')).not.toBeNull();
     });
   });
 });
