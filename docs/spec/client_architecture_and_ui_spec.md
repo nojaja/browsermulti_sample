@@ -14,32 +14,42 @@
   * そのため、`SharedArrayBuffer` を必要とするマルチスレッド版 WASM は使用せず、**シングルスレッド版 Rapier2D（`@dimforge/rapier2d-compat`）**を採用する。
 * **外部通信の限定**:
   * ゲーム実行中の必須通信は、マルチプレイ接続時におけるパブリック STUN サーバー（例：`stun:stun.l.google.com:19302` 等）への ICE Candidate 解決、およびピア間の直接 WebRTC DataChannel 通信のみとする。
-  * アセット（画像・音声・マップバイナリ）はすべて `public/` または Vite バンドルに含め、オフライン（1人プレイ）時は外部ネットワーク接続なしで動作する。
+  * アセット（画像・音声・`asset-manifest.json`・マップ常駐データおよびリージョン単位分割バイナリ）はすべて静的配信（`public/` または Vite バンドル）に含め、オフライン（1人プレイ）時は外部ネットワーク接続なしで動作する。
+  * ゲームクライアントは [map_architecture_and_editor_spec.md](./map_architecture_and_editor_spec.md) 第 5 章に基づく**実ゲーム画面プレビューモード**を備え、別タブのマップエディタから **IndexedDB / BroadcastChannel** 経由で受け取った編集中のプロジェクトデータと注目チャンク座標を即座にロード・試走できること。
 
-### 1.2 推奨ディレクトリ構成（Vite + TypeScript）
+### 1.2 推奨ディレクトリ構成（4 実行単位分離・共通ドメイン単一ソース化）
+
+[map_architecture_and_editor_spec.md](./map_architecture_and_editor_spec.md) 第 7 章に基づき、**「共通ドメインロジック」「ゲーム本体 兼 実ゲームプレビュー」「マップエディタ」「TypeScript 変換 CLI 群」**の 4 実行単位を明確に分離し、DOM / Node.js API 非依存の共通ドメインロジックを単一ソース化する。
 
 ```text
-src/
-├── main.ts                     # エントリポイント・初期化
+domain/                         # 【共通ドメインロジック】DOM / Node.js API 非依存・単一ソース
+├── schema/                     # プロジェクトJSON・asset-manifest.json・リージョンバイナリ型定義
+├── math/                       # 決定論的PRNG (Mulberry32) / Rendezvous Hashing / スプライン展開
+├── road/                       # 4レイヤー道路断面展開・交差点自動トリム・縦断カーブ計算
+└── placement/                  # 25m地形補間・多角形ゾーニング・10mマルチブロック衝突判定
+
+src/                            # 【ゲーム本体 兼 実ゲームプレビュー】
+├── main.ts                     # エントリポイント（本番モード / プレビューモード切替）
 ├── app/
 │   ├── GameApp.ts              # 全体ライフサイクル・画面遷移管理
+│   ├── PreviewBridge.ts        # IndexedDB / BroadcastChannel 経由のエディタ連携受信
 │   └── StorageService.ts       # localStorage による設定・戦績保存
 ├── engine/
 │   ├── Loop.ts                 # Fixed Timestep (60Hz) + rAF レンダリングループ
-│   ├── PhysicsWorld.ts         # Rapier2D (WASM) + Z軸高さ・スロープソルバー
+│   ├── PhysicsWorld.ts         # Rapier2D (WASM) + 高度バンド別多層コリジョンフィルタ
 │   ├── CameraController.ts     # 透視投影追従・速度連動ズーム・先読み
-│   ├── ChunkRenderer.ts        # Three.js 3D地形チャンクメッシュ描画
+│   ├── ChunkRenderer.ts        # 3段階ロードリング対応 3D構造物・4レイヤー道路・地形描画
 │   ├── SpriteStackRenderer.ts  # InstancedMesh 積層描画 + FBO アウトラインパス
 │   ├── DecalParticlePool.ts    # リングバッファ（GCゼロ）デカール・VFX
 │   └── AudioEngine.ts          # Web Audio API 空間音響・エンジンピッチ変調・ラジオ
 ├── game/
-│   ├── WorldState.ts           # ECS / TypedArray ベースのエンティティ管理
+│   ├── WorldState.ts           # ECS / TypedArray ベースのエンティティ管理・非ロード周回NPC抽象運行
 │   ├── rules/                  # Frag / Points / Tag 勝利判定・スコアリング
 │   ├── entities/               # Player, Vehicle, Projectile, Pickup, Train
 │   └── ai/                     # 市民・警察・AI Bot プレイヤーロジック
 ├── map/
-│   ├── MapLoader.ts            # map_chunks.bin パーサー・エリア切り出し
-│   └── RoadGraph.ts            # レーン・信号・ナビゲーションパス
+│   ├── RegionStreamer.ts       # 常駐データ(global-graph/chunk-summaries) + 4x4リージョンLRUストリーミング
+│   └── RoadNavigation.ts       # ベクターグラフ進行度 t ベース車両AI・レーン追従
 ├── net/
 │   ├── RoomSignaling.ts        # Trystero (Nostrリレー) ルームID共有・hashchange監視
 │   ├── LobbyState.ts           # ロビー設定同期・定員・名前変更・参照モード制御
@@ -51,6 +61,17 @@ src/
 └── ui/
     ├── screens/                # Title, Lobby, Join, Result, Settings
     └── hud/                    # HUD（HP, スコア, 武器, 方向矢印, ログ）
+
+editor/                         # 【マップエディタ】完全ローカル静的Webアプリ
+├── main.ts                     # 2D簡易編集(60fps) / 3D簡易プレビュー(3x3) / Linterパネル
+├── io/                         # File System Access API / ZIP・JSONフォールバック / IndexedDB自動ドラフト
+└── bridge/                     # 別タブ実ゲームプレビュー送信 (IndexedDB / BroadcastChannel)
+
+scripts/                        # 【TypeScript 変換 CLI 群】npm run から単体/一括実行
+├── build_assets.ts             # 外部3Dモデル正規化・基礎スカート・asset-manifest.json出力 (build:assets)
+├── import_map.ts               # OSM/DEM 抽出・圧縮投影・エディタJSON出力 (import:map)
+├── lint_map.ts                 # マップ静的検証 (lint:map)
+└── build_map.ts                # リージョンバイナリ分割・常駐データ生成 (build:map)
 ```
 
 ---
