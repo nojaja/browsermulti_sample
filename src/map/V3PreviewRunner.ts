@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { evaluateTerrainElevation } from '../../domain/index';
-import { type AssetManifest, CHUNK_METERS, type MapProject } from '../../domain/schema/mapSchema';
+import { CHUNK_METERS, type MapProject } from '../../domain/schema/mapSchema';
 import { MapEditorStore } from '../../editor/MapEditorStore';
-import { buildPreviewSceneDescriptor, RegionStreamManager, receiveEditorPreviewSync } from './V3RuntimeBridge';
+import { RegionStreamManager, receiveEditorPreviewSync } from './V3RuntimeBridge';
+import { loadV3AssetManifest, populateV3SceneGroup } from './V3SceneBuilder';
 
 /**
  * 別タブのマップエディタと連携する実ゲームプレビューモードを起動する (?preview=1)
+ * 共通ドメイン (25m地形メッシュ・4レイヤープロシージャル道路・10m配置ブロック・resolveWorldObjects) により
+ * 2D編集・3D簡易プレビューと完全に一致した実3Dアセット表示を行う。
  */
 export async function startV3PreviewMode(root: HTMLElement): Promise<void> {
   root.innerHTML = '';
@@ -17,15 +18,11 @@ export async function startV3PreviewMode(root: HTMLElement): Promise<void> {
 
   const hud = document.createElement('div');
   hud.style.cssText =
-    'position:fixed;top:12px;left:12px;z-index:20;background:rgba(15,23,42,0.88);color:#f8fafc;padding:10px 14px;border-radius:6px;font:12px/1.5 system-ui,sans-serif;border:1px solid #334155;';
+    'position:fixed;top:12px;left:12px;z-index:20;background:rgba(15,23,42,0.88);color:#f8fafc;padding:10px 14px;border-radius:6px;font:12px/1.5 system-ui,sans-serif;border:1px solid #334155;pointer-events:none;';
   hud.textContent = 'TOKYO 2.5D 実ゲームプレビューモード 起動中...';
   root.appendChild(hud);
 
-  const manifestRes = await fetch('./assets/v3/asset-manifest.json');
-  if (!manifestRes.ok) {
-    throw new Error(`asset-manifest.json の読込に失敗しました (HTTP ${manifestRes.status})`);
-  }
-  const manifest = (await manifestRes.json()) as AssetManifest;
+  const manifest = await loadV3AssetManifest();
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -35,87 +32,49 @@ export async function startV3PreviewMode(root: HTMLElement): Promise<void> {
   scene.background = new THREE.Color(0x0f172a);
   const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 3000);
   scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.1));
-  const sun = new THREE.DirectionalLight(0xfffbeb, 1.2);
+  const sun = new THREE.DirectionalLight(0xfffbeb, 1.1);
   sun.position.set(150, 350, 180);
   scene.add(sun);
 
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
-  const loader = new GLTFLoader();
-  const gltfCache = new Map<string, Promise<THREE.Object3D>>();
   const streamer = new RegionStreamManager({ maxCachedRegions: 16 });
 
-  let camX = 550;
-  let camY = 500;
-  let camHeight = 120;
+  let camX = 200;
+  let camY = 200;
+  let camHeight = 160;
   const keys = new Set<string>();
   window.addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 
+  let dragging = false;
+  let dragStart = { x: 0, y: 0, camX: 0, camY: 0 };
+  renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+  renderer.domElement.addEventListener('mousedown', (e) => {
+    dragging = true;
+    dragStart = { x: e.clientX, y: e.clientY, camX, camY };
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const scale = camHeight / 400;
+    camX = dragStart.camX - (e.clientX - dragStart.x) * scale;
+    camY = dragStart.camY - (e.clientY - dragStart.y) * scale;
+  });
+  window.addEventListener('mouseup', () => {
+    dragging = false;
+  });
   renderer.domElement.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      camHeight = Math.max(40, Math.min(500, camHeight * (e.deltaY > 0 ? 1.12 : 0.89)));
+      camHeight = Math.max(40, Math.min(800, camHeight * (e.deltaY > 0 ? 1.12 : 0.89)));
     },
     { passive: false },
   );
 
-  const loadModelProto = (modelPath: string): Promise<THREE.Object3D> => {
-    let cached = gltfCache.get(modelPath);
-    if (!cached) {
-      cached = loader.loadAsync(`./assets/v3/${modelPath}`).then((gltf) => gltf.scene);
-      gltfCache.set(modelPath, cached);
-    }
-    return cached;
-  };
-
-  const rebuildScene = async (project: MapProject) => {
-    while (worldGroup.children.length > 0) {
-      worldGroup.remove(worldGroup.children[0]);
-    }
-
-    const groundMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    for (let cy = 0; cy < project.chunksY; cy++) {
-      for (let cx = 0; cx < project.chunksX; cx++) {
-        const elev = evaluateTerrainElevation(
-          project.terrainCells,
-          project.chunksX,
-          (cx + 0.5) * CHUNK_METERS,
-          (cy + 0.5) * CHUNK_METERS,
-        );
-        const tile = new THREE.Mesh(new THREE.BoxGeometry(CHUNK_METERS - 0.5, 0.5, CHUNK_METERS - 0.5), groundMat);
-        tile.position.set((cx + 0.5) * CHUNK_METERS, elev.z - 0.25, (cy + 0.5) * CHUNK_METERS);
-        worldGroup.add(tile);
-      }
-    }
-
-    const desc = buildPreviewSceneDescriptor(project, manifest);
-    if (desc.roadVertices.length > 0) {
-      const geo1 = new THREE.BufferGeometry();
-      geo1.setAttribute('position', new THREE.BufferAttribute(desc.roadVertices, 3));
-      geo1.computeVertexNormals();
-      worldGroup.add(new THREE.Mesh(geo1, new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide })));
-    }
-    if (desc.lineVertices.length > 0) {
-      const geo2 = new THREE.BufferGeometry();
-      geo2.setAttribute('position', new THREE.BufferAttribute(desc.lineVertices, 3));
-      geo2.computeVertexNormals();
-      worldGroup.add(new THREE.Mesh(geo2, new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide })));
-    }
-
-    await Promise.all(
-      desc.modelInstances.map(async (inst) => {
-        const proto = await loadModelProto(inst.modelPath);
-        const clone = proto.clone();
-        clone.position.set(inst.x, inst.z, inst.y);
-        clone.rotation.y = inst.rotationRad;
-        clone.scale.setScalar(inst.scale);
-        worldGroup.add(clone);
-      }),
-    );
-  };
+  const rebuildScene = (project: MapProject) =>
+    populateV3SceneGroup(worldGroup, project, manifest, { includePickupMarkers: true });
 
   const initialDraft = await MapEditorStore.loadDraftFromIndexedDb();
   if (!initialDraft) {
@@ -150,10 +109,10 @@ export async function startV3PreviewMode(root: HTMLElement): Promise<void> {
     const cx = Math.floor(camX / CHUNK_METERS);
     const cy = Math.floor(camY / CHUNK_METERS);
     hud.innerHTML =
-      `<b>実ゲームプレビュー (?preview=1)</b><br/>` +
+      `<b>実ゲームプレビュー (?preview=1 / 4レイヤー道路・25m地形統一)</b><br/>` +
       `カメラ: (${Math.round(camX)}m, ${Math.round(camY)}m) | 高度: ${Math.round(camHeight)}m | チャンク: (${cx}, ${cy}) [${streamer.getChunkRingState(cx, cy)}]<br/>` +
       `キャッシュリージョン: ${streamer.getLoadedRegionKeys().join(', ')}<br/>` +
-      `操作: WASD / 矢印キーで移動, ホイールでズーム`;
+      `操作: マウスドラッグで移動 / ホイールでズーム`;
 
     camera.position.set(camX, camHeight, camY + camHeight * 0.65);
     camera.lookAt(camX, 0, camY);

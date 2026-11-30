@@ -1,6 +1,5 @@
 import QRCode from 'qrcode';
 import * as THREE from 'three';
-import manifestCsvRaw from '../../assets/assets_manifest.csv?raw';
 import { AudioEngine, computeSpatialAttenuationAndPan, getHornSoundProfile } from '../engine/AudioEngine';
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
@@ -19,7 +18,9 @@ import {
   type PlayerInputState,
 } from '../input/InputManager';
 import { TouchOverlay } from '../input/TouchOverlay';
-import { MAPS, TileType } from '../map/MapData';
+import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
+import { getCachedV3MapProject } from '../map/V3RuntimeBridge';
+import { loadV3AssetManifest, populateV3SceneGroup } from '../map/V3SceneBuilder';
 import {
   decodeInputPacket,
   decodeRadarPositionsPacket,
@@ -176,6 +177,7 @@ export class GameApp {
   private sunLight: THREE.DirectionalLight | null = null;
   private cameraCtrl: CameraController | null = null;
   private chunkRenderer: ChunkRenderer | null = null;
+  private v3WorldGroup: THREE.Group | null = null;
   private spriteRenderer: SpriteStackRenderer | null = null;
   private worldHudRenderer: WorldHudRenderer | null = null;
 
@@ -540,8 +542,12 @@ export class GameApp {
    * 処理概要: アセットマニフェストを解析してライセンス一覧をオーバーレイ表示する。
    * 実装理由: 使用している外部アセットの著作権表示・帰属表記要件を満たすため。
    */
-  private showCreditsScreen(): void {
-    const entries = parseAssetsManifest(manifestCsvRaw);
+  private async showCreditsScreen(): Promise<void> {
+    const res = await fetch('./assets/assets_manifest.csv');
+    if (!res.ok) {
+      throw new Error(`assets_manifest.csv の読込に失敗しました (HTTP ${res.status})`);
+    }
+    const entries = parseAssetsManifest(await res.text());
     const listHtml = entries
       .map(
         (e) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.78rem">
@@ -1246,6 +1252,14 @@ export class GameApp {
     };
 
     const ov = this.createOverlay(this.buildLobbyOverlayHtml(isMultiplayerHost, initial, profile.name));
+    void loadMapCatalog().then((catalog) => {
+      const sel = ov.querySelector('#sel-map') as HTMLSelectElement | null;
+      if (!sel) return;
+      const prev = sel.value || initial.mapId;
+      sel.innerHTML = catalog
+        .map((m) => `<option value="${m.id}" ${selectedAttr(m.id === prev)}>${m.name}</option>`)
+        .join('');
+    });
 
     if (isMultiplayerHost) {
       this.setupHostLobbyControls(ov, profile.name, profile.colorIndex);
@@ -1990,13 +2004,14 @@ export class GameApp {
    * @param players 参加プレイヤー情報一覧
    * @param isSpectator 観戦モードとして参加するか否か
    */
-  private startMatchAsGuest(
+  private async startMatchAsGuest(
     config: MatchConfig,
     assignedId: string,
     guestCount: number,
     players?: MatchPlayerInfo[],
     isSpectator = false,
-  ): void {
+  ): Promise<void> {
+    await loadV3MapProject(config.mapId);
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
     this.onGuestSettingsReceived = null;
@@ -2038,7 +2053,8 @@ export class GameApp {
    * @param botCount 生成するAI Bot数
    * @param hostSpectator ホストが観戦者として参加するか否か
    */
-  private startMatchAsHost(config: MatchConfig, botCount: number, hostSpectator = false): void {
+  private async startMatchAsHost(config: MatchConfig, botCount: number, hostSpectator = false): Promise<void> {
+    await loadV3MapProject(config.mapId);
     this.tryLockLandscapeOrientation();
     this.lastMatchConfig = { ...config };
     this.lastBotCount = botCount;
@@ -2143,10 +2159,22 @@ export class GameApp {
     this.sunLight = dir;
     this.scene.add(ambient, dir);
 
-    this.chunkRenderer = new ChunkRenderer(world.map, tod);
+    const v3Project = getCachedV3MapProject(world.map.id);
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals);
     this.worldHudRenderer = new WorldHudRenderer();
-    this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
+    if (v3Project) {
+      this.chunkRenderer = null;
+      this.v3WorldGroup = new THREE.Group();
+      this.scene.add(this.v3WorldGroup, this.spriteRenderer.group, this.worldHudRenderer.group);
+      const targetGroup = this.v3WorldGroup;
+      void loadV3AssetManifest().then((manifest) =>
+        populateV3SceneGroup(targetGroup, v3Project, manifest, { includePickupMarkers: false }),
+      );
+    } else {
+      this.v3WorldGroup = null;
+      this.chunkRenderer = new ChunkRenderer(world.map, tod);
+      this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
+    }
 
     this.cameraCtrl = new CameraController(viewW / Math.max(1, viewH), settings.cameraMode ?? 'aerial');
   }

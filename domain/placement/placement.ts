@@ -2,6 +2,7 @@ import { selectBlueprintRendezvous } from '../math/prng';
 import {
   type BlueprintSlot,
   CHUNK_METERS,
+  type MapEdge,
   type MapNode,
   type MapProject,
   PLACEMENT_BLOCK_METERS,
@@ -20,11 +21,71 @@ export interface BlockPlacementResult {
 }
 
 const ROAD_CLEARANCE_HALF_METERS: Record<RoadProfileId, number> = {
-  R1_2L: 6.5,
-  R2_4L: 10.5,
-  R3_4L_MED: 12.5,
-  R4_6L_MED: 16.0,
+  R1_2L: 8.5,
+  R2_4L: 12.0,
+  R3_4L_MED: 14.0,
+  R4_6L_MED: 17.5,
 };
+
+function expandEdgeCenterlinePoints(edge: MapEdge, nA: MapNode, nB: MapNode): Array<[number, number]> {
+  if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
+    const ctrl = edge.controlPoints[0];
+    const pts: Array<[number, number]> = [];
+    const steps = 12;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const inv = 1 - t;
+      pts.push([
+        inv * inv * nA.x + 2 * inv * t * ctrl[0] + t * t * nB.x,
+        inv * inv * nA.y + 2 * inv * t * ctrl[1] + t * t * nB.y,
+      ]);
+    }
+    return pts;
+  }
+  return [[nA.x, nA.y], ...edge.controlPoints, [nB.x, nB.y]];
+}
+
+/**
+ * 指定ワールド座標 (wx, wy) が道路グラフ占有領域と衝突するか判定する（スプライン曲線対応）
+ */
+export function isWorldPointBlockedByGraph(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  wx: number,
+  wy: number,
+): { blocked: boolean; minRoadDist: number; minClearance: number; bestNormal: { nx: number; ny: number } } {
+  let blocked = false;
+  let minRoadDist = Infinity;
+  let minClearance = 0;
+  let bestNormal = { nx: 0, ny: 1 };
+
+  for (const edge of project.edges) {
+    if (edge.elevationMode === 'custom') {
+      const groundZ =
+        project.terrainCells.length > 0
+          ? evaluateTerrainElevation(project.terrainCells, project.chunksX, wx, wy).z
+          : 0;
+      if ((edge.customHeightMeters ?? 0) - groundZ <= -2.0) continue;
+    }
+    const nA = nodeMap.get(edge.from);
+    const nB = nodeMap.get(edge.to);
+    if (!nA || !nB) continue;
+    const pts = expandEdgeCenterlinePoints(edge, nA, nB);
+    const clearance = ROAD_CLEARANCE_HALF_METERS[edge.roadProfile];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const hit = closestPointOnSegment(wx, wy, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+      if (hit.dist < clearance) {
+        blocked = true;
+      }
+      if (hit.dist < minRoadDist) {
+        minRoadDist = hit.dist;
+        minClearance = clearance;
+        bestNormal = { nx: hit.nx, ny: hit.ny };
+      }
+    }
+  }
+  return { blocked, minRoadDist, minClearance, bestNormal };
+}
 
 function pointInPolygon(x: number, y: number, poly: Array<[number, number]>): boolean {
   let inside = false;
@@ -111,35 +172,20 @@ export function placeChunkBlocks(
 
   for (let by = 0; by < N; by++) {
     for (let bx = 0; bx < N; bx++) {
+      const globalBx = cx * N + bx;
+      const globalBy = cy * N + by;
       const wx = cx * CHUNK_METERS + (bx + 0.5) * PLACEMENT_BLOCK_METERS;
       const wy = cy * CHUNK_METERS + (by + 0.5) * PLACEMENT_BLOCK_METERS;
-      let minRoadDist = Infinity;
-      let minClearance = 0;
-      let bestNormal = { nx: 0, ny: 1 };
-
-      for (const edge of project.edges) {
-        if (edge.elevationMode === 'tunnel') continue;
-        const nA = nodeMap.get(edge.from);
-        const nB = nodeMap.get(edge.to);
-        if (!nA || !nB) continue;
-        const pts: Array<[number, number]> = [[nA.x, nA.y], ...edge.controlPoints, [nB.x, nB.y]];
-        const clearance = ROAD_CLEARANCE_HALF_METERS[edge.roadProfile];
-        for (let i = 0; i < pts.length - 1; i++) {
-          const hit = closestPointOnSegment(wx, wy, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
-          if (hit.dist < clearance) {
-            blocked[by][bx] = true;
-          }
-          if (hit.dist < minRoadDist) {
-            minRoadDist = hit.dist;
-            minClearance = clearance;
-            bestNormal = { nx: hit.nx, ny: hit.ny };
-          }
-        }
-      }
-      if (!blocked[by][bx] && minRoadDist < minClearance + PLACEMENT_BLOCK_METERS * 1.5) {
+      const res = isWorldPointBlockedByGraph(project, nodeMap, wx, wy);
+      const explicitRole = project.tileRoles?.[`${globalBx},${globalBy}`];
+      const hasExplicitTileRoles = project.tileRoles !== undefined;
+      const effectiveRole = explicitRole ?? (hasExplicitTileRoles ? 'park' : undefined);
+      const isNonBuildingRole = effectiveRole === 'park' || effectiveRole === 'water';
+      blocked[by][bx] = res.blocked || isNonBuildingRole;
+      if (!blocked[by][bx] && res.minRoadDist < res.minClearance + PLACEMENT_BLOCK_METERS * 1.5) {
         nearRoad[by][bx] = true;
       }
-      roadDir[by][bx] = bestNormal;
+      roadDir[by][bx] = res.bestNormal;
     }
   }
 

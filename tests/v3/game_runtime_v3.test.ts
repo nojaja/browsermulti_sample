@@ -4,6 +4,7 @@ import {
   AbstractNpcRunner,
   buildPreviewSceneDescriptor,
   canEntitiesCollideByLayer,
+  compileV3ProjectToCityMap,
   RegionStreamManager,
   receiveEditorPreviewSync,
   resolveRenderModeForAsset,
@@ -193,7 +194,57 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
     const desc = buildPreviewSceneDescriptor(project, manifest);
     expect(desc.roadVertices.length).toBeGreaterThan(0);
     expect(desc.roadVertices[1]).toBeGreaterThan(0.04);
+    expect(desc.crosswalkDecals.length).toBeGreaterThan(0);
     expect(desc.modelInstances.length).toBeGreaterThan(1);
     expect(desc.modelInstances.some((m) => m.assetId === 'building-a' && m.scale === 5)).toBe(true);
+
+    // zoningAreas が空のプロジェクトでも建物が自動配置されること
+    const noZoneProject = { ...project, zoningAreas: [], manualStamps: [] };
+    const noZoneDesc = buildPreviewSceneDescriptor(noZoneProject, manifest);
+    expect(noZoneDesc.modelInstances.some((m) => m.assetId === 'building-a')).toBe(true);
+  });
+
+  it('spline エッジの制御点カーブと object レイヤー配置物が compileV3ProjectToCityMap へ反映される', () => {
+    const project: MapProject = {
+      version: '3.0',
+      seed: 1,
+      chunksX: 1,
+      chunksY: 1,
+      nodes: [
+        { id: 'n1', x: 20, y: 40, z: 0 },
+        { id: 'n2', x: 180, y: 40, z: 0 },
+      ],
+      edges: [
+        {
+          id: 'e_spline',
+          kind: 'road',
+          from: 'n1',
+          to: 'n2',
+          geometryType: 'spline',
+          controlPoints: [[100, 160]], // y=160 側へ大きく膨らむカーブ
+          elevationMode: 'ground',
+          roadProfile: 'R2_4L',
+          medianStyle: 'none',
+          sidewalkLeft: 'S1_STANDARD',
+          sidewalkRight: 'S1_STANDARD',
+        },
+      ],
+      zoningAreas: [],
+      terrainCells: Array.from({ length: 64 }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
+      manualStamps: [],
+      objects: [
+        { id: 'obj_pk', kind: 'pickup_weapon', x: 50, y: 50, z: 0 },
+        { id: 'obj_ps', kind: 'paint_shop', x: 140, y: 140, z: 0 },
+      ],
+    };
+
+    const cityMap = compileV3ProjectToCityMap(project, 'shibuya');
+    // スプライン頂点付近 (x=100m -> tx=25, y=100m -> ty=25) が道路としてラスタライズされていること
+    const tx = Math.round(100 / cityMap.tileSize);
+    const ty = Math.round(100 / cityMap.tileSize);
+    expect(cityMap.roadMask[ty * cityMap.width + tx]).toBeGreaterThan(0);
+    // object レイヤー配置物が反映されていること
+    expect(cityMap.pickupSpawns.some((p) => p.id === 'obj_pk')).toBe(true);
+    expect(cityMap.paintShops.some((p) => Math.abs(p.x - 140) < 1 && Math.abs(p.y - 140) < 1)).toBe(true);
   });
 });

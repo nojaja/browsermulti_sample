@@ -135,7 +135,20 @@
       <button id="btn-load-draft">ドラフト読込 (IDB)</button>
       <button id="btn-export-json">JSON 保存</button>
       <button id="btn-import-json">JSON 読込</button>
+      <select id="preset-v3-select">
+        <option value="">v3変換済マップを開く...</option>
+        <option value="shibuya">shibuya (渋谷)</option>
+        <option value="shinjuku">shinjuku (新宿)</option>
+        <option value="tokyo">tokyo (東京・皇居)</option>
+        <option value="yamanote_full">yamanote_full (山手線全域)</option>
+        <option value="test_layers">test_layers (テスト区画)</option>
+      </select>
       <input id="file-import" type="file" accept=".json" style="display:none" />
+      <span style="font-size:11px;color:#94a3b8;margin-left:4px;">サイズ(チャンク):</span>
+      <input id="map-size-x" type="number" min="1" max="16" value="6" style="width:42px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:3px 4px;font-size:11px;" />
+      <span style="font-size:11px;color:#94a3b8;">×</span>
+      <input id="map-size-y" type="number" min="1" max="16" value="6" style="width:42px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:3px 4px;font-size:11px;" />
+      <button id="btn-resize-map">サイズ適用</button>
       <button id="btn-open-preview" class="primary">実ゲームプレビューを開く (別タブ)</button>
     </header>
 
@@ -144,6 +157,7 @@
       <button id="layer-graph" class="active">Graph (交通網)</button>
       <button id="layer-tile">Tile (区画役割)</button>
       <button id="layer-elevation">Elevation (地形標高)</button>
+      <button id="layer-object">Object (配置物)</button>
       <span style="color:#475569;">|</span>
       <button id="tool-select-move">選択・移動</button>
       <button id="tool-draw" class="active">描画 / 配置</button>
@@ -156,8 +170,10 @@
       <span id="toolbar-elevation" style="display:none;gap:4px;align-items:center;">
         <button data-elev-shape="ellipse" class="active">円錐(楕円)ブラシ</button>
         <button data-elev-shape="rect">矩形ブラシ</button>
+        <button id="btn-elev-fill-mode" data-fill-mode="gradient">グラデーション</button>
+        <button id="btn-elev-polarity" data-polarity="left">山型 (+)</button>
         <span id="elev-radius-label">半径: 50m</span>
-        <span style="color:#94a3b8;">左: 山型 / 右: すり鉢型</span>
+        <span style="color:#94a3b8;">左: 標高適用 / 右ドラッグ: 移動</span>
       </span>
       <span style="margin-left:auto;color:#94a3b8;">ホイール: ズーム / Ctrl+ホイール: ペン・ブラシサイズ</span>
     </div>
@@ -179,17 +195,41 @@
             <option value="R3_4L_MED">4車線+分離帯 (R3: 16.0m)</option>
             <option value="R4_6L_MED">6車線+分離帯 (R4: 22.5m)</option>
           </select>
+          <h2>標高モード (追随・高さ指定)</h2>
+          <select id="edge-elevation-select" style="width:100%;">
+            <option value="ground" selected>地上 (タイル標高に追随)</option>
+            <option value="viaduct">高架橋 (タイル+10m)</option>
+            <option value="custom">高さ指定 (差分でトンネル/崖自動判別)</option>
+          </select>
+          <div id="edge-custom-height-wrap" style="display:none;margin-top:6px;font-size:12px;">
+            指定高さ(m): <input id="edge-custom-height" type="number" value="0" min="-64" max="64" style="width:68px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 4px;" />
+          </div>
         </div>
 
         <div id="left-tile-roles" style="display:none;">
           <h2>区画役割 (ワンクリック切替)</h2>
           <div class="role-grid">
-            <button data-tile-role="residential" class="active">住宅</button>
-            <button data-tile-role="commercial">商業</button>
-            <button data-tile-role="office">オフィス</button>
-            <button data-tile-role="park">公園・緑地</button>
-            <button data-tile-role="water">水域</button>
-            <button data-tile-role="industrial">工業・倉庫</button>
+            <button data-tile-role="residential" style="border-left:6px solid #64748b;">住宅</button>
+            <button data-tile-role="commercial" style="border-left:6px solid #ec4899;">商業</button>
+            <button data-tile-role="office" style="border-left:6px solid #38bdf8;">オフィス</button>
+            <button data-tile-role="park" class="active" style="border-left:6px solid #22c55e;">公園・緑地</button>
+            <button data-tile-role="water" style="border-left:6px solid #2563eb;">水域</button>
+            <button data-tile-role="industrial" style="border-left:6px solid #a855f7;">工業・倉庫</button>
+          </div>
+        </div>
+
+        <div id="left-object-tools" style="display:none;">
+          <h2>配置オブジェクト種別</h2>
+          <div class="role-grid">
+            <button data-obj-kind="pickup_weapon" class="active" style="border-color:#ef4444;">武器アイテム</button>
+            <button data-obj-kind="pickup_health" style="border-color:#22c55e;">回復アイテム</button>
+            <button data-obj-kind="pickup_armor" style="border-color:#38bdf8;">アーマー</button>
+            <button data-obj-kind="pickup_powerup" style="border-color:#a855f7;">パワーアップ</button>
+            <button data-obj-kind="lamp" style="border-color:#facc15;">街灯</button>
+            <button data-obj-kind="vending" style="border-color:#0ea5e9;">自販機</button>
+            <button data-obj-kind="traffic_light" style="border-color:#f97316;">信号機</button>
+            <button data-obj-kind="paint_shop" style="border-color:#eab308;">塗装修理</button>
+            <button data-obj-kind="crusher" style="border-color:#dc2626;">クラッシャー</button>
           </div>
         </div>
 

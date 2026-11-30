@@ -1,4 +1,6 @@
+import { evaluateTerrainElevation } from '../../../domain/terrain/terrain';
 import { BIOME_LIST, type BiomeId, type CityMapData, ELEVATION_STEP_METERS, TileType } from '../../map/MapData';
+import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import type { PlayerActor } from '../CharacterActor';
 import { PLAYER_VISIBILITY_RADIUS } from '../constants';
 
@@ -69,6 +71,10 @@ export class MapCollisionQuery {
    * @returns 地面の高さ（メートル）
    */
   getGroundElevationAt(wx: number, wy: number): number {
+    const v3Proj = getCachedV3MapProject(this.map.id);
+    if (v3Proj && v3Proj.terrainCells.length > 0) {
+      return evaluateTerrainElevation(v3Proj.terrainCells, v3Proj.chunksX, wx, wy).z;
+    }
     const ts = this.map.tileSize;
     const fx = wx / ts;
     const fy = wy / ts;
@@ -170,6 +176,15 @@ export class MapCollisionQuery {
    */
   isTileBlockedForZ(tx: number, ty: number, currentZ: number, refX?: number, refY?: number, radius = 0.5): boolean {
     if (this.isBuildingTile(tx, ty)) return true;
+    const v3Proj = getCachedV3MapProject(this.map.id);
+    if (v3Proj && v3Proj.terrainCells.length > 0) {
+      const ts = this.map.tileSize;
+      const evalRes = evaluateTerrainElevation(v3Proj.terrainCells, v3Proj.chunksX, (tx + 0.5) * ts, (ty + 0.5) * ts);
+      if (evalRes.isCliffEdge && evalRes.z > currentZ + 0.65) {
+        return true;
+      }
+      return false;
+    }
     const i = ty * this.map.width + tx;
     const slope = this.map.slopeTiles ? this.map.slopeTiles[i] : 0;
     if (slope === 0 && this.map.baseElevations) {

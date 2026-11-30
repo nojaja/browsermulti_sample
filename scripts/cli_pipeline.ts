@@ -96,6 +96,70 @@ function parseGlbMetadata(glbBytes: Uint8Array): GlbMetadata {
   };
 }
 
+function buildBoxGlb(w: number, h: number, d: number, rgb: [number, number, number]): Uint8Array {
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  // 8 corners of a box grounded at y=0..h
+  const positions = new Float32Array([
+    -hw, 0, -hd, hw, 0, -hd, hw, h, -hd, -hw, h, -hd,
+    -hw, 0, hd, hw, 0, hd, hw, h, hd, -hw, h, hd,
+  ]);
+  const indices = new Uint16Array([
+    0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7,
+    0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6,
+    0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5,
+  ]);
+  const binLen = positions.byteLength + indices.byteLength;
+  const binPad = (4 - (binLen % 4)) % 4;
+  const binChunkLen = binLen + binPad;
+
+  const gltfJson = JSON.stringify({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorFactor: [rgb[0], rgb[1], rgb[2], 1] } }],
+    buffers: [{ byteLength: binLen }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: positions.byteLength, target: 34962 },
+      { buffer: 0, byteOffset: positions.byteLength, byteLength: indices.byteLength, target: 34963 },
+    ],
+    accessors: [
+      {
+        bufferView: 0,
+        componentType: 5126,
+        count: 8,
+        type: 'VEC3',
+        min: [-hw, 0, -hd],
+        max: [hw, h, hd],
+      },
+      { bufferView: 1, componentType: 5123, count: 36, type: 'SCALAR' },
+    ],
+  });
+  const jsonBytesRaw = new TextEncoder().encode(gltfJson);
+  const jsonPad = (4 - (jsonBytesRaw.byteLength % 4)) % 4;
+  const jsonChunkLen = jsonBytesRaw.byteLength + jsonPad;
+  const totalLen = 12 + 8 + jsonChunkLen + 8 + binChunkLen;
+
+  const out = new Uint8Array(totalLen);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, 0x46546c67, true); // glTF
+  view.setUint32(4, 2, true);
+  view.setUint32(8, totalLen, true);
+  view.setUint32(12, jsonChunkLen, true);
+  view.setUint32(16, 0x4e4f534a, true); // JSON
+  out.set(jsonBytesRaw, 20);
+  for (let i = 0; i < jsonPad; i++) out[20 + jsonBytesRaw.byteLength + i] = 0x20;
+
+  const binHeaderOffset = 20 + jsonChunkLen;
+  view.setUint32(binHeaderOffset, binChunkLen, true);
+  view.setUint32(binHeaderOffset + 4, 0x004e4942, true); // BIN
+  out.set(new Uint8Array(positions.buffer), binHeaderOffset + 8);
+  out.set(new Uint8Array(indices.buffer), binHeaderOffset + 8 + positions.byteLength);
+  return out;
+}
+
 /**
  * 外部アセット事前変換ツール (`build:assets`)
  * Kenney ZIP 内の GLB モデルを正規化し、基礎スカート・AABB計測・ハッシュキャッシュ付きで asset-manifest.json を出力する。
@@ -175,6 +239,49 @@ export async function runBuildAssets(options: BuildAssetsOptions): Promise<Build
       cache[assetId] = item;
       processedCount++;
     }
+  }
+
+  // v2 固有 3D プロップ（自販機・信号機・施設ゲート・クラッシャー）を有効な GLB ファイルとして出力
+  const v2CustomProps: Array<{
+    assetId: string;
+    bounds: [number, number, number];
+    color: [number, number, number];
+    previewColor: string;
+  }> = [
+    { assetId: 'vending_machine', bounds: [1.4, 2.2, 1.0], color: [0.15, 0.55, 0.95], previewColor: '#2563eb' },
+    { assetId: 'traffic_light_standard', bounds: [0.6, 4.5, 0.6], color: [0.25, 0.3, 0.38], previewColor: '#475569' },
+    { assetId: 'paint_shop_gate', bounds: [8.0, 5.0, 8.0], color: [0.95, 0.65, 0.1], previewColor: '#f59e0b' },
+    { assetId: 'car_crusher_unit', bounds: [8.0, 4.5, 8.0], color: [0.85, 0.25, 0.25], previewColor: '#ef4444' },
+  ];
+
+  for (const prop of v2CustomProps) {
+    const glbBytes = buildBoxGlb(prop.bounds[0], prop.bounds[1], prop.bounds[2], prop.color);
+    const sourceHash = crypto.createHash('sha256').update(glbBytes).digest('hex');
+    const cached = cache[prop.assetId];
+    if (cached && cached.sourceHash === sourceHash) {
+      items[prop.assetId] = cached;
+      skippedCount++;
+      continue;
+    }
+    fs.writeFileSync(path.join(modelsOutDir, `${prop.assetId}.glb`), glbBytes);
+    const item: AssetManifestItem = {
+      assetId: prop.assetId,
+      renderMode: 'mesh_3d',
+      modelPath: `models/${prop.assetId}.glb`,
+      boundsMeters: prop.bounds,
+      spanBlocks: [
+        Math.max(1, Math.ceil(prop.bounds[0] / PLACEMENT_BLOCK_METERS)),
+        Math.max(1, Math.ceil(prop.bounds[2] / PLACEMENT_BLOCK_METERS)),
+      ],
+      previewColor: prop.previewColor,
+      alignToRoad: false,
+      foundationSkirtMeters: 0,
+      scaleFactor: 1.0,
+      sourceHash,
+    };
+    items[prop.assetId] = item;
+    cache[prop.assetId] = item;
+    processedCount++;
   }
 
   const manifest: AssetManifest = { version: '1.0', items };
@@ -440,5 +547,197 @@ export function runBuildMap(project: MapProject, manifest: AssetManifest): Build
     globalGraphBin,
     chunkSummariesBin,
     regions,
+  };
+}
+
+interface V2MapJson {
+  id: string;
+  spec?: {
+    id?: string;
+    name?: string;
+    description?: string;
+    width?: number;
+    height?: number;
+    seed?: number;
+    hasCircularTrain?: boolean;
+  };
+  topology: {
+    gridSize: { width: number; height: number };
+    tileMeters?: number;
+    anchors: Array<{
+      id: string;
+      gridPos: { x: number; y: number };
+      elevation: number;
+      biome: string;
+      hasTrafficLight: boolean;
+    }>;
+    roads: Array<{
+      id: string;
+      from: string;
+      to: string;
+      roadProfile: RoadProfileId;
+      medianStyle: 'none' | 'planted_trees' | 'guardrail_lights' | 'expressway_pillars';
+      sidewalkLeft: 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';
+      sidewalkRight: 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';
+      routingStyle?: string;
+    }>;
+    elevatedNetworks?: Array<{
+      id: string;
+      type: string;
+      elevationOffset: number;
+      waypoints: Array<[number, number]>;
+    }>;
+    zones?: Array<{
+      id: string;
+      biome: string;
+      baseElevation: number;
+      polygon: Array<[number, number]>;
+    }>;
+  };
+}
+
+/**
+ * 既存 v2 マップ JSON (TopologyData) を v3 MapProject (200mチャンク/メートル座標) へ変換する
+ */
+export function convertV2MapToV3Project(v2: V2MapJson): MapProject {
+  const topo = v2.topology;
+  const tileMeters = topo.tileMeters ?? 4;
+  const worldW = topo.gridSize.width * tileMeters;
+  const worldH = topo.gridSize.height * tileMeters;
+  const chunksX = Math.max(1, Math.ceil(worldW / CHUNK_METERS));
+  const chunksY = Math.max(1, Math.ceil(worldH / CHUNK_METERS));
+
+  const nodes: MapNode[] = topo.anchors.map((a) => ({
+    id: a.id,
+    x: Math.round(a.gridPos.x * tileMeters),
+    y: Math.round(a.gridPos.y * tileMeters),
+    z: a.elevation * 1.5,
+    hasTrafficLight: a.hasTrafficLight,
+  }));
+
+  const edges: MapEdge[] = topo.roads.map((r) => ({
+    id: r.id,
+    kind: 'road',
+    from: r.from,
+    to: r.to,
+    geometryType: r.routingStyle === 'diagonal_allowed' ? 'line' : 'orthogonal',
+    controlPoints: [],
+    elevationMode: 'ground',
+    roadProfile: r.roadProfile,
+    medianStyle: r.medianStyle,
+    sidewalkLeft: r.sidewalkLeft,
+    sidewalkRight: r.sidewalkRight,
+  }));
+
+  for (const elev of topo.elevatedNetworks ?? []) {
+    if (elev.waypoints.length < 2) continue;
+    const isRail = elev.type.includes('railway');
+    for (let i = 0; i < elev.waypoints.length; i++) {
+      const [wx, wy] = elev.waypoints[i];
+      nodes.push({
+        id: `${elev.id}_wp_${i}`,
+        x: Math.round(wx * tileMeters),
+        y: Math.round(wy * tileMeters),
+        z: elev.elevationOffset * 1.5,
+      });
+      if (i > 0) {
+        edges.push({
+          id: `${elev.id}_seg_${i - 1}`,
+          kind: isRail ? 'rail' : 'road',
+          from: `${elev.id}_wp_${i - 1}`,
+          to: `${elev.id}_wp_${i}`,
+          geometryType: 'line',
+          controlPoints: [],
+          elevationMode: 'viaduct',
+          roadProfile: 'R1_2L',
+          medianStyle: 'none',
+          sidewalkLeft: 'S1_STANDARD',
+          sidewalkRight: 'S1_STANDARD',
+        });
+      }
+    }
+  }
+
+  const zoningAreas = (topo.zones ?? []).map((z, idx) => ({
+    id: z.id,
+    priority: 10 + idx,
+    biome: z.biome,
+    archetype: 'commercial',
+    heightMultiplier: 1.2,
+    density: 0.85,
+    seed: (v2.spec?.seed ?? 100) + idx,
+    polygon: z.polygon.map(([px, py]): [number, number] => [
+      Math.round(px * tileMeters),
+      Math.round(py * tileMeters),
+    ]),
+  }));
+
+  if (zoningAreas.length === 0) {
+    const defaultBiome = topo.anchors[0]?.biome ?? 'shibuya_neon';
+    zoningAreas.push({
+      id: 'default_world_zone',
+      priority: 1,
+      biome: defaultBiome,
+      archetype: 'commercial',
+      heightMultiplier: 1.2,
+      density: 0.85,
+      seed: v2.spec?.seed ?? 101,
+      polygon: [
+        [0, 0],
+        [chunksX * CHUNK_METERS, 0],
+        [chunksX * CHUNK_METERS, chunksY * CHUNK_METERS],
+        [0, chunksY * CHUNK_METERS],
+      ],
+    });
+  }
+
+  const cols = chunksX * TERRAIN_CELLS_PER_CHUNK;
+  const rows = chunksY * TERRAIN_CELLS_PER_CHUNK;
+  const terrainCells = Array.from({ length: cols * rows }, (_, idx) => {
+    const rx = idx % cols;
+    const ry = Math.floor(idx / cols);
+    const wx = (rx + 0.5) * TERRAIN_CELL_METERS;
+    const wy = (ry + 0.5) * TERRAIN_CELL_METERS;
+    let nearestZ = 0;
+    let bestDist = Infinity;
+    for (const n of nodes) {
+      const d = Math.hypot(n.x - wx, n.y - wy);
+      if (d < bestDist) {
+        bestDist = d;
+        nearestZ = n.z;
+      }
+    }
+    return {
+      z: nearestZ,
+      slopeEast: true,
+      slopeSouth: true,
+    };
+  });
+
+  const resolvedId = v2.id ?? v2.spec?.id ?? 'converted_map';
+  const resolvedSpec = v2.spec
+    ? {
+        name: v2.spec.name ?? resolvedId,
+        description: v2.spec.description ?? '',
+        width: v2.spec.width ?? topo.gridSize.width,
+        height: v2.spec.height ?? topo.gridSize.height,
+        seed: v2.spec.seed ?? 101,
+        hasCircularTrain: Boolean(v2.spec.hasCircularTrain),
+      }
+    : undefined;
+
+  return {
+    version: '3.0',
+    id: resolvedId,
+    ...(resolvedSpec ? { spec: resolvedSpec } : {}),
+    seed: v2.spec?.seed ?? 101,
+    chunksX,
+    chunksY,
+    style: { buildingStyle: 'v2_window_box' },
+    nodes,
+    edges,
+    zoningAreas,
+    terrainCells,
+    manualStamps: [],
   };
 }

@@ -13,7 +13,7 @@ export type RoadProfileId = 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
 export type MedianStyleId = 'none' | 'planted_trees' | 'guardrail_lights' | 'expressway_pillars';
 export type SidewalkPatternId = 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';
 export type EdgeGeometryKind = 'line' | 'spline' | 'orthogonal';
-export type EdgeElevationMode = 'ground' | 'cliff' | 'viaduct' | 'tunnel';
+export type EdgeElevationMode = 'ground' | 'viaduct' | 'custom';
 export type AssetRenderMode = 'mesh_3d' | 'sprite_stack';
 
 export interface AssetManifestItem {
@@ -60,6 +60,7 @@ export interface MapEdge {
   geometryType: EdgeGeometryKind;
   controlPoints: Array<[number, number]>;
   elevationMode: EdgeElevationMode;
+  customHeightMeters?: number;
   roadProfile: RoadProfileId;
   medianStyle: MedianStyleId;
   sidewalkLeft: SidewalkPatternId;
@@ -93,16 +94,53 @@ export interface ManualStamp {
   assetId: string;
 }
 
+export type MapObjectKind =
+  | 'pickup_weapon'
+  | 'pickup_health'
+  | 'pickup_armor'
+  | 'pickup_powerup'
+  | 'lamp'
+  | 'vending'
+  | 'traffic_light'
+  | 'paint_shop'
+  | 'crusher';
+
+export interface MapObjectPlacement {
+  id: string;
+  kind: MapObjectKind;
+  x: number;
+  y: number;
+  z: number;
+  subKind?: string;
+}
+
+export interface MapSpecMeta {
+  name: string;
+  description: string;
+  width: number;
+  height: number;
+  seed: number;
+  hasCircularTrain: boolean;
+}
+
 export interface MapProject {
   version: string;
+  id?: string;
+  spec?: MapSpecMeta;
   seed: number;
   chunksX: number;
   chunksY: number;
+  style?: {
+    buildingStyle?: 'v2_window_box' | 'v3_glb';
+  };
   nodes: MapNode[];
   edges: MapEdge[];
   zoningAreas: ZoningArea[];
   terrainCells: TerrainCell[];
   manualStamps: ManualStamp[];
+  objects?: MapObjectPlacement[];
+  suppressedObjectIds?: string[];
+  tileRoles?: Record<string, string>;
 }
 
 export interface ChunkSummary {

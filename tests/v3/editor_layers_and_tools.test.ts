@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { CHUNK_METERS, type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../domain/schema/mapSchema';
-import { EDGE_KIND_COLORS, EditorLayerController, elevationToGrayscaleCss } from '../../editor/EditorLayerController';
+import { placeChunkBlocks, resolveWorldObjects } from '../../domain/index';
+import {
+  type BlueprintSlot,
+  CHUNK_METERS,
+  type MapProject,
+  TERRAIN_CELLS_PER_CHUNK,
+} from '../../domain/schema/mapSchema';
+import {
+  describeAssetItem,
+  EDGE_KIND_COLORS,
+  EditorLayerController,
+  elevationToGrayscaleCss,
+} from '../../editor/EditorLayerController';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 
 function createLayerTestProject(): MapProject {
@@ -89,9 +100,10 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(edge?.controlPoints[0]).toEqual([200, 180]);
   });
 
-  it('3. タイル層のペン太さホイール調整・矩形一括・4近傍塗りつぶしが動作する', () => {
+  it('3. タイル層の初期値はparkであり、ペン太さホイール調整・矩形一括・4近傍塗りつぶしが動作する', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
+    expect(ctrl.getTileRoleAt(0, 0)).toBe('park');
     ctrl.setActiveLayer('tile');
 
     // ホイール上下でペン半径調整
@@ -104,20 +116,21 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     ctrl.setTileRole('commercial');
     ctrl.paintTileRect(0, 0, 2, 2);
     expect(ctrl.getTileRoleAt(1, 1)).toBe('commercial');
-    expect(ctrl.getTileRoleAt(3, 3)).not.toBe('commercial');
+    expect(ctrl.getTileRoleAt(3, 3)).toBe('park');
 
     // 塗りつぶし (4近傍同属性置換)
     ctrl.setTileBrushMode('fill');
-    ctrl.setTileRole('park');
+    ctrl.setTileRole('office');
     const filled = ctrl.floodFillTile(1, 1);
     expect(filled).toBe(9); // (0..2) x (0..2) = 9セル
-    expect(ctrl.getTileRoleAt(0, 0)).toBe('park');
-    expect(ctrl.getTileRoleAt(2, 2)).toBe('park');
+    expect(ctrl.getTileRoleAt(0, 0)).toBe('office');
+    expect(ctrl.getTileRoleAt(2, 2)).toBe('office');
   });
 
-  it('4. 標高層のグレースケール変換・楕円/矩形ブラシ・左右クリック山型/すり鉢型グラデーション・ホイール昇降', () => {
-    expect(elevationToGrayscaleCss(-10, -10, 20)).toBe('rgb(0, 0, 0)');
-    expect(elevationToGrayscaleCss(20, -10, 20)).toBe('rgb(255, 255, 255)');
+  it('4. 標高層の絶対値グレースケール(最大64)・楕円/矩形(25mグリッド)ブラシ・グラデーション/一括切替・山型/すり鉢型', () => {
+    expect(elevationToGrayscaleCss(0)).toBe('rgb(0, 0, 0)');
+    expect(elevationToGrayscaleCss(64)).toBe('rgb(255, 255, 255)');
+    expect(elevationToGrayscaleCss(32)).toBe('rgb(128, 128, 128)');
 
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
@@ -138,25 +151,38 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const pitRimZ = ctrl.getTerrainCellZAtWorld(150, 100);
     expect(pitCenterZ).toBeLessThan(pitRimZ);
 
-    // 範囲内ホイール昇降は廃止し、代わりにブラシ半径の Ctrl+ホイール変更が機能すること
-    const beforeR = ctrl.getElevationBrushRadiusMeters();
-    ctrl.adjustElevationBrushRadiusMeters(25);
-    expect(ctrl.getElevationBrushRadiusMeters()).toBe(beforeR + 25);
+    // 矩形ブラシ：グリッド(25m)単位でのサイズ変更と一括モード
+    ctrl.setElevationBrushShape('rect');
+    ctrl.setElevationBrushGridCells(2); // 2x2 = 50m
+    expect(ctrl.getElevationBrushGridCells()).toBe(2);
+    ctrl.adjustElevationBrushSize(1);
+    expect(ctrl.getElevationBrushGridCells()).toBe(3); // 3x3 = 75m
+    ctrl.setElevationBrushFillMode('flat');
+    ctrl.setElevationBrushGridCells(2);
+    const zBefore = ctrl.getTerrainCellZAtWorld(12, 12);
+    ctrl.applyElevationBrush(12, 12, 'left');
+    expect(ctrl.getTerrainCellZAtWorld(12, 12)).toBeCloseTo(zBefore + 10, 1);
+    expect(ctrl.getTerrainCellZAtWorld(37, 37)).toBeCloseTo(ctrl.getTerrainCellZAtWorld(12, 12), 1);
   });
 
-  it('5. 2D編集でノードや建物スタンプを選択して詳細取得・移動でき、Undo/Redoできる', () => {
+  it('5. 2D編集でノードや建物スタンプを選択して詳細取得・移動でき、Undo/Redoできる (レイヤー排他)', () => {
     const proj = createLayerTestProject();
     proj.manualStamps = [{ id: 'st_1', x: 150, y: 150, z: 0, rotationRad: 0, assetId: 'building-a' }];
     const store = new MapEditorStore(proj);
     const ctrl = new EditorLayerController(store);
 
-    // ノード選択と移動
+    // graph レイヤーではノードは選択できるが、スタンプやタイルは選択できない
+    ctrl.setActiveLayer('graph');
     const selNode = ctrl.selectAtWorld(102, 98, 20);
     expect(selNode).toMatchObject({ kind: 'node', id: 'n1', x: 100, y: 100 });
+    expect(ctrl.selectAtWorld(152, 148, 20)).toBeNull();
+    expect(ctrl.selectAtWorld(102, 98, 20)).toMatchObject({ kind: 'node', id: 'n1' });
     expect(ctrl.moveSelectedTo(140, 130)).toBe(true);
     expect(store.getProject().nodes.find((n) => n.id === 'n1')).toMatchObject({ x: 140, y: 130 });
 
-    // スタンプ選択と移動
+    // object レイヤーではスタンプ・自動/手動オブジェクトが選択できるが、ノードやエッジは選択できない
+    ctrl.setActiveLayer('object');
+    expect(ctrl.selectAtWorld(140, 130, 20)).toBeNull();
     const selStamp = ctrl.selectAtWorld(152, 148, 20);
     expect(selStamp).toMatchObject({ kind: 'stamp', id: 'st_1', assetId: 'building-a' });
     expect(ctrl.moveSelectedTo(220, 210)).toBe(true);
@@ -171,5 +197,214 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
       x: 150,
       y: 150,
     });
+  });
+
+  it('6. グラフレイヤーで線(エッジ)をクリック選択して詳細を取得でき、アセットの日本語説明が得られる', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('graph');
+
+    // (100,100)-(300,100) 上の中間点 (200,104) をクリックしてエッジ選択
+    const selEdge = ctrl.selectAtWorld(200, 104, 15);
+    expect(selEdge).toMatchObject({
+      kind: 'edge',
+      id: 'e1',
+      edgeKind: 'road',
+      roadProfile: 'R2_4L',
+    });
+
+    const bldgDesc = describeAssetItem({
+      assetId: 'building-a',
+      renderMode: 'mesh_3d',
+      boundsMeters: [10, 11.45, 10],
+      spanBlocks: [1, 1],
+      previewColor: '#64748b',
+      sourceHash: 'h',
+    });
+    expect(bldgDesc.category).toBe('商業ビル');
+    expect(bldgDesc.label).toContain('商業ビル');
+
+    const vendDesc = describeAssetItem({
+      assetId: 'vending_machine',
+      renderMode: 'mesh_3d',
+      boundsMeters: [1.4, 2.2, 1.0],
+      spanBlocks: [1, 1],
+      previewColor: '#2563eb',
+      sourceHash: 'h',
+    });
+    expect(vendDesc.category).toBe('自販機');
+  });
+
+  it('7. object レイヤーでアイテム・街灯・自販機・信号機を配置・選択・移動できる', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+
+    // graph レイヤー時は object 配置が拒否されること
+    expect(ctrl.placeObject(120, 120, 'vending')).toBeNull();
+
+    ctrl.setActiveLayer('object');
+    const placed = ctrl.placeObject(120, 120, 'pickup_weapon');
+    expect(placed).not.toBeNull();
+    expect(placed?.kind).toBe('pickup_weapon');
+    expect(store.getProject().objects?.length).toBe(1);
+
+    const sel = ctrl.selectAtWorld(122, 118, 20);
+    expect(sel).toMatchObject({ kind: 'object', objectKind: 'pickup_weapon' });
+    expect(ctrl.moveSelectedTo(180, 190)).toBe(true);
+    expect(store.getProject().objects?.[0]).toMatchObject({ x: 180, y: 190 });
+  });
+
+  it('8. tile / elevation レイヤーでそれぞれのセルのみが選択でき、グラフ・オブジェクト等は選択できない', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+
+    // tile レイヤー：タイルセルのみ選択可能、ノードは選択不可
+    ctrl.setActiveLayer('tile');
+    const tileSel = ctrl.selectAtWorld(55, 55, 20);
+    expect(tileSel).toMatchObject({ kind: 'tile_cell', bx: 5, by: 5, role: 'park' });
+    // ノード (100, 100) 上をクリックしてもタイルセルが選ばれ、ノードは選ばれない
+    const tileOnNode = ctrl.selectAtWorld(100, 100, 20);
+    expect(tileOnNode?.kind).toBe('tile_cell');
+
+    // elevation レイヤー：標高セルのみ選択可能
+    ctrl.setActiveLayer('elevation');
+    const elevSel = ctrl.selectAtWorld(100, 100, 20);
+    expect(elevSel).toMatchObject({ kind: 'elevation_cell', rx: 4, ry: 4, z: 0 });
+  });
+
+  it('9. resizeMap でマップサイズ (chunksX, chunksY) を変更でき、terrainCells 整合と Undo/Redo が効くこと', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+    expect(store.getProject().chunksX).toBe(2);
+    expect(store.getProject().chunksY).toBe(2);
+
+    ctrl.resizeMap(4, 3);
+    expect(store.getProject().chunksX).toBe(4);
+    expect(store.getProject().chunksY).toBe(3);
+    // 4チャンク*8=32, 3チャンク*8=24 -> 768セル
+    expect(store.getProject().terrainCells.length).toBe(4 * 8 * (3 * 8));
+
+    store.undo();
+    expect(store.getProject().chunksX).toBe(2);
+    expect(store.getProject().chunksY).toBe(2);
+  });
+
+  it('10. ドラッグ操作 (beginDrag -> 複数回移動 -> commitDrag) は 1 回の Undo でドラッグ開始前に戻ること', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('graph');
+
+    ctrl.beginDrag();
+    ctrl.dragSplineControlPoint('e1', 150, 80);
+    ctrl.dragSplineControlPoint('e1', 150, 60);
+    ctrl.dragSplineControlPoint('e1', 150, 40);
+    ctrl.commitDrag();
+
+    expect(store.getProject().edges[0].geometryType).toBe('spline');
+    expect(store.getProject().edges[0].controlPoints[0]).toEqual([150, 40]);
+
+    store.undo();
+    expect(store.getProject().edges[0].geometryType).toBe('line');
+    expect(store.getProject().edges[0].controlPoints).toEqual([]);
+  });
+
+  it('11. 自動生成オブジェクトを移動してもコピーされず、元の自動生成オブジェクトが消えること', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('object');
+
+    const before = resolveWorldObjects(store.getProject());
+    const lamp = before.find((o) => o.id.startsWith('auto_lamp_'));
+    if (!lamp) throw new Error('lamp not found');
+
+    const sel = ctrl.selectAtWorld(lamp.x, lamp.y, 15);
+    expect(sel?.kind).toBe('object');
+    ctrl.moveSelectedTo(280, 280);
+
+    const after = resolveWorldObjects(store.getProject());
+    expect(after.some((o) => o.id === lamp.id)).toBe(false);
+    expect(after.some((o) => o.kind === 'lamp' && o.x === 280 && o.y === 280)).toBe(true);
+    expect(after.length).toBe(before.length);
+  });
+
+  it('12. タイルレイヤーで park に設定されたブロックには placeChunkBlocks が建物を配置しないこと', () => {
+    const proj = createLayerTestProject();
+    // テストプロジェクトではデフォルトが park だが、明示的に commercial へ塗った場所だけ建物が建ち、park は建たない
+    const store = new MapEditorStore(proj);
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('tile');
+    ctrl.setTileRole('commercial');
+    ctrl.paintTileCell(0, 0);
+
+    const pool: BlueprintSlot[] = [{ assetId: 'building-a', weight: 1, span: [1, 1], alignToRoad: false }];
+    const placed = placeChunkBlocks(store.getProject(), 0, 0, pool);
+    expect(placed.some((b) => b.bx === 0 && b.by === 0)).toBe(true);
+    // (1, 1) は park のままなので建物は配置されない
+    expect(placed.some((b) => b.bx === 1 && b.by === 1)).toBe(false);
+  });
+
+  it('13. グラフレイヤーで標高モード設定および選択中エッジの太さ・標高モード変更が Undo/Redo 対応でできること', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('graph');
+
+    ctrl.setGraphElevationMode('viaduct');
+    const created = ctrl.dragCreateEdge(100, 100, 100, 260);
+    expect(created?.elevationMode).toBe('viaduct');
+
+    const sel = ctrl.selectAtWorld(200, 100, 20);
+    expect(sel?.kind).toBe('edge');
+    expect(ctrl.updateSelectedEdge({ roadProfile: 'R4_6L_MED', elevationMode: 'custom', customHeightMeters: -6 })).toBe(
+      true,
+    );
+
+    const updated = store.getProject().edges.find((e) => e.id === 'e1');
+    expect(updated?.roadProfile).toBe('R4_6L_MED');
+    expect(updated?.elevationMode).toBe('custom');
+    expect(updated?.customHeightMeters).toBe(-6);
+
+    store.undo();
+    const reverted = store.getProject().edges.find((e) => e.id === 'e1');
+    expect(reverted?.roadProfile).toBe('R2_4L');
+    expect(reverted?.elevationMode).toBe('ground');
+  });
+
+  it('14. タイル/標高レイヤーの範囲選択で共通項目のみ表示(混在時はnull)し、一括更新とUndo/Redoができること', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+
+    // タイル範囲選択：混在時は commonRole === null、一括変更で全セル更新
+    ctrl.setActiveLayer('tile');
+    ctrl.setTileRole('commercial');
+    ctrl.paintTileCell(0, 0); // (0,0)=commercial, (1,0)=park
+    const tileRange = ctrl.selectTileRange(0, 0, 15, 5);
+    expect(tileRange).toMatchObject({ kind: 'tile_range', minBx: 0, maxBx: 1, minBy: 0, maxBy: 0, commonRole: null });
+    expect(ctrl.updateSelectedTileRole('office')).toBe(true);
+    expect(ctrl.getTileRoleAt(0, 0)).toBe('office');
+    expect(ctrl.getTileRoleAt(1, 0)).toBe('office');
+    expect((ctrl.getSelectedItem() as { commonRole?: string | null })?.commonRole).toBe('office');
+
+    // 標高範囲選択：zが異なるとき commonZ === null、slopeEast は共通 true
+    ctrl.setActiveLayer('elevation');
+    ctrl.setElevationBrushShape('rect');
+    ctrl.setElevationBrushGridCells(1);
+    ctrl.setElevationPeakDelta(10);
+    ctrl.applyElevationBrush(12, 12, 'left'); // (0,0) だけ z=10
+    const elevRange = ctrl.selectElevationRange(5, 5, 35, 15);
+    expect(elevRange).toMatchObject({
+      kind: 'elevation_range',
+      minRx: 0,
+      maxRx: 1,
+      minRy: 0,
+      maxRy: 0,
+      commonZ: null,
+      commonSlopeEast: true,
+      commonSlopeSouth: true,
+    });
+    expect(ctrl.updateSelectedElevation({ z: 24, slopeEast: false })).toBe(true);
+    expect(ctrl.getTerrainCellZAtWorld(12, 12)).toBe(24);
+    expect(ctrl.getTerrainCellZAtWorld(37, 12)).toBe(24);
+    store.undo();
+    expect(ctrl.getTerrainCellZAtWorld(37, 12)).toBe(0);
   });
 });

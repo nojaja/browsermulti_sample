@@ -1,8 +1,63 @@
 import {
+  type MapProject,
   TERRAIN_CELL_METERS,
   TERRAIN_CELLS_PER_CHUNK,
   type TerrainCell,
 } from '../schema/mapSchema';
+
+/**
+ * 指定チャンクの 25m 地形グリッド（スロープ補間＋崖スカート）の 3D 頂点配列を生成する
+ */
+export function buildTerrainChunkMeshVertices(project: MapProject, cx: number, cy: number): Float32Array {
+  const cols = project.chunksX * TERRAIN_CELLS_PER_CHUNK;
+  const rows = project.chunksY * TERRAIN_CELLS_PER_CHUNK;
+  const verts: number[] = [];
+  const baseRx = cx * TERRAIN_CELLS_PER_CHUNK;
+  const baseRy = cy * TERRAIN_CELLS_PER_CHUNK;
+
+  const getZ = (rx: number, ry: number): number => {
+    const crx = Math.max(0, Math.min(cols - 1, rx));
+    const cry = Math.max(0, Math.min(rows - 1, ry));
+    return project.terrainCells[cry * cols + crx]?.z ?? 0;
+  };
+
+  for (let dy = 0; dy < TERRAIN_CELLS_PER_CHUNK; dy++) {
+    for (let dx = 0; dx < TERRAIN_CELLS_PER_CHUNK; dx++) {
+      const rx = baseRx + dx;
+      const ry = baseRy + dy;
+      if (rx >= cols || ry >= rows) continue;
+      const cell = project.terrainCells[ry * cols + rx];
+      const z00 = cell?.z ?? 0;
+      const z10 = cell?.slopeEast ? getZ(rx + 1, ry) : z00;
+      const z01 = cell?.slopeSouth ? getZ(rx, ry + 1) : z00;
+      const z11 = cell?.slopeEast && cell?.slopeSouth ? getZ(rx + 1, ry + 1) : z00;
+
+      const x0 = rx * TERRAIN_CELL_METERS;
+      const x1 = (rx + 1) * TERRAIN_CELL_METERS;
+      const y0 = ry * TERRAIN_CELL_METERS;
+      const y1 = (ry + 1) * TERRAIN_CELL_METERS;
+
+      verts.push(x0, z00, y0, x1, z10, y0, x1, z11, y1);
+      verts.push(x0, z00, y0, x1, z11, y1, x0, z01, y1);
+
+      if (cell && !cell.slopeEast) {
+        const ez = getZ(rx + 1, ry);
+        if (Math.abs(ez - z00) > 0.05) {
+          verts.push(x1, z00, y0, x1, ez, y0, x1, ez, y1);
+          verts.push(x1, z00, y0, x1, ez, y1, x1, z00, y1);
+        }
+      }
+      if (cell && !cell.slopeSouth) {
+        const sz = getZ(rx, ry + 1);
+        if (Math.abs(sz - z00) > 0.05) {
+          verts.push(x0, z00, y1, x1, z00, y1, x1, sz, y1);
+          verts.push(x0, z00, y1, x1, sz, y1, x0, sz, y1);
+        }
+      }
+    }
+  }
+  return new Float32Array(verts);
+}
 
 /**
  * 25m 地形グリッドの標高・傾斜・崖境界を評価する

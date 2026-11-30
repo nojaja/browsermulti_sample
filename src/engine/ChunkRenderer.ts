@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   type CityMapData,
   ELEVATION_STEP_METERS,
@@ -126,6 +127,9 @@ export class ChunkRenderer {
     this.buildCrosswalksAndStopLines(ctx, buckets.crosswalk, buckets.stopLine);
     this.buildElevatedLayer(ctx, buckets.elevated);
     this.buildStreetProps(ctx, timeOfDay);
+    this.group.traverse((obj) => {
+      obj.frustumCulled = false;
+    });
   }
 
   /**
@@ -1180,33 +1184,22 @@ export class ChunkRenderer {
    * @description 街灯の支柱と発光ヘッドの InstancedMesh を生成する。
    */
   private buildLampMeshes(
-    dummy: THREE.Object3D,
+    _dummy: THREE.Object3D,
     lamps: Array<{ x: number; y: number }>,
-    timeOfDay: TimeOfDay,
+    _timeOfDay: TimeOfDay,
     getPropElev: (px: number, py: number) => number,
   ): void {
-    if (lamps.length === 0) return;
-    const poleMesh = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.1, 0.12, 3.2, 6),
-      new THREE.MeshLambertMaterial({ color: 0x64748b }),
-      lamps.length,
-    );
-    const bulbMat = new THREE.MeshBasicMaterial({ color: timeOfDay === 'noon' ? 0xcbd5e1 : 0xfef08a });
-    this.lampBulbMat = bulbMat;
-    const bulbMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.2, 0.45), bulbMat, lamps.length);
-    lamps.forEach((p, k) => {
-      const ez = getPropElev(p.x, p.y);
-      dummy.position.set(p.x, 1.6 + ez, p.y);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      poleMesh.setMatrixAt(k, dummy.matrix);
-
-      dummy.position.set(p.x, 3.25 + ez, p.y);
-      dummy.updateMatrix();
-      bulbMesh.setMatrixAt(k, dummy.matrix);
+    if (lamps.length === 0 || typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    const loader = new GLTFLoader();
+    void loader.loadAsync('./assets/v3/models/light-square.glb').then((gltf) => {
+      for (const p of lamps) {
+        const ez = getPropElev(p.x, p.y);
+        const clone = gltf.scene.clone();
+        clone.position.set(p.x, ez, p.y);
+        clone.scale.setScalar(2.0);
+        this.group.add(clone);
+      }
     });
-    this.group.add(poleMesh, bulbMesh);
   }
 
   /**
@@ -1236,25 +1229,20 @@ export class ChunkRenderer {
    * @description 自動販売機ボックスの InstancedMesh を生成する。
    */
   private buildVendingMeshes(
-    dummy: THREE.Object3D,
+    _dummy: THREE.Object3D,
     vendings: Array<{ x: number; y: number }>,
     getPropElev: (px: number, py: number) => number,
   ): void {
-    if (vendings.length === 0) return;
-    const vendMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.85, 1.6, 0.6),
-      new THREE.MeshBasicMaterial({ color: 0x0ea5e9 }),
-      vendings.length,
-    );
-    vendings.forEach((p, k) => {
-      const ez = getPropElev(p.x, p.y);
-      dummy.position.set(p.x, 0.8 + ez, p.y);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      vendMesh.setMatrixAt(k, dummy.matrix);
+    if (vendings.length === 0 || typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    const loader = new GLTFLoader();
+    void loader.loadAsync('./assets/v3/models/vending_machine.glb').then((gltf) => {
+      for (const p of vendings) {
+        const ez = getPropElev(p.x, p.y);
+        const clone = gltf.scene.clone();
+        clone.position.set(p.x, ez, p.y);
+        this.group.add(clone);
+      }
     });
-    this.group.add(vendMesh);
   }
 
   /**

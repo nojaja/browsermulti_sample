@@ -73,7 +73,8 @@
 | 対象 | 旧仕様・旧実装 | 新仕様での扱い（切り捨て・置換） |
 | :--- | :--- | :--- |
 | **マップ座標・スケール** | 1 タイル $= 4.0\text{m}$、$320 \times 560$ タイル | メートル基準（$200\text{m}$ チャンク、$25\text{m}$ 地形、$10\text{m}$ 配置ブロック、環七 $4,000\text{m} \times 6,000\text{m}$）へ置換 |
-| **マップ配信形式** | `assets/map/*.json` 全量バンドル / `map_chunks.bin` 単一ファイル | 常駐データ（`global-graph.bin`, `chunk-summaries.bin`, `world-meta.json`）＋リージョン単位（$4 \times 4$ チャンク）分割バイナリへ置換 |
+| **マップ配信形式** | `assets/map/*.json` 全量バンドル / `map_chunks.bin` 単一ファイル | 常駐データ（`global-graph.bin`, `chunk-summaries.bin`, `world-meta.json`）＋リージョン単位（$4 \times 4$ チャンク）分割バイナリへ置換（v2 マップは `convert:v2` で v3 へ変換） |
+| **ソース内埋め込みアセット** | `MapData.ts` での JSON 静的 import、`GameApp.ts` の CSV `?raw` import、`ChunkRenderer.ts` 内の街灯・自販機・建物ハードコード 3D 形状 | すべて `public/assets/v3/models/*.glb` + `asset-manifest.json` および `public/maps/v3/` の外部ファイルへ移行し、ソース内埋め込みをゼロ化 |
 | **道路表現** | `TileType.ROAD` + `ROAD_ARROW_*` ビットマスク + $4\text{m}$ 矩形 | ベクターグラフ（直線/スプライン/直角）＋ 4 レイヤープロシージャルメッシュ ＋ 交差点自動トリムへ置換 |
 | **建物・構造物表現** | プロシージャル立方体ブロック（`heights[]`） | 正規化済み外部 3D モデル（`assetId` + `asset-manifest.json` 抽象化）＋ 多角形ゾーニング決定論的配置へ置換 |
 | **地図インポート言語** | Python CLI（OSMnx 等）併用案 | TypeScript CLI（`npm run import:map` / `lint:map` / `build:map` / `build:assets`）へ完全統一 |

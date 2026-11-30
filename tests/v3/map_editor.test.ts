@@ -79,6 +79,8 @@ describe('マップエディタ・プレビュー連携 (map_architecture_and_ed
     expect(preview.chunks).toHaveLength(9);
     expect(preview.boxes.some((b) => b.color === '#64748b')).toBe(true);
     expect(preview.roadRibbons.length).toBeGreaterThan(0);
+    // 簡易プレビューにも街灯/自販機/アイテム配置マーカーが含まれること
+    expect(preview.boxes.some((b) => b.kind === 'prop' || b.kind === 'pickup')).toBe(true);
   });
 
   it('JSON エクスポート／インポートの往復変換が一致する', () => {
