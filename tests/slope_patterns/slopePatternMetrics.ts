@@ -240,7 +240,8 @@ function insideQuad(pts: Array<[number, number]>, x: number, y: number): boolean
 }
 
 export interface SlopeMeasureInput {
-  road: ProceduralRoadMeshData;
+  /** 道路メッシュ。路面標示の描画メッシュ（layer3DecalVertices）があればデカールはそれで計測する */
+  road: ProceduralRoadMeshData & { layer3DecalVertices?: Float32Array };
   terrainVertices: Float32Array;
   cells: TerrainCell[];
   chunksX: number;
@@ -264,6 +265,10 @@ export function measureSlopePattern(input: SlopeMeasureInput): {
   terrain.addTriangles(input.terrainVertices);
   road.addTriangles(input.road.layer1RoadVertices);
   sidewalk.addTriangles(input.road.layer1SidewalkVertices);
+  // 路面標示メッシュがあれば、配置情報から作る水平な箱ではなく実際の描画面の高さで埋没を判定する
+  const decalMesh = input.road.layer3DecalVertices;
+  const decalRaster = decalMesh && decalMesh.length > 0 ? new HeightRaster(bounds) : null;
+  decalRaster?.addTriangles(decalMesh as Float32Array);
   const ideal = idealGround(input.cells, input.chunksX);
   const size = road.cols * road.rows;
   const { cols } = road;
@@ -337,9 +342,14 @@ export function measureSlopePattern(input: SlopeMeasureInput): {
       for (let y = Math.min(...ys); y <= Math.max(...ys); y += CELL) {
         for (let x = Math.min(...xs); x <= Math.max(...xs); x += CELL) {
           const k = road.index(x, y);
-          if (k < 0 || !insideQuad(r.pts, x, y)) continue;
+          if (k < 0) continue;
+          // 描画メッシュで測るときは、ラスタと同じくセル中心で内外を判定する（縁のセルの誤検知を防ぐ）
+          const qx = decalRaster ? road.cx(k % cols) : x;
+          const qy = decalRaster ? road.cy(Math.floor(k / cols)) : y;
+          if (!insideQuad(r.pts, qx, qy)) continue;
           const surface = Math.max(road.count[k] ? road.top[k] : -Infinity, terrain.count[k] ? terrain.top[k] : -Infinity);
-          if (r.top < surface + 0.005 && !decalBuried[k]) {
+          const top = decalRaster ? (decalRaster.count[k] > 0 ? decalRaster.top[k] : -Infinity) : r.top;
+          if (top < surface + 0.005 && !decalBuried[k]) {
             decalBuried[k] = 1;
             nBuried++;
             buriedHere++;

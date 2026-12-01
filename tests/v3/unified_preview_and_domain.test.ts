@@ -242,11 +242,13 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
 
     project.edges[0].elevationMode = 'viaduct';
     const viaductRoad = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX);
-    let maxViaductY = -Infinity;
-    for (let i = 1; i < viaductRoad.layer1RoadVertices.length; i += 3) {
-      if (viaductRoad.layer1RoadVertices[i] > maxViaductY) maxViaductY = viaductRoad.layer1RoadVertices[i];
+    // 地上道路は地形メッシュに密着して山頂を正確に通る一方、高架は頂点ごとに地形 +10m を取る現行規則のまま
+    // （terrain_elevation_and_road_draping_spec §1・§6.1）。最大値どうしの比較は成り立たないため、各頂点で +10m を確認する
+    const v = viaductRoad.layer1RoadVertices;
+    for (let i = 0; i < v.length; i += 3) {
+      const ground = evaluateTerrainElevation(project.terrainCells, project.chunksX, v[i], v[i + 2]).z;
+      expect(v[i + 1]).toBeCloseTo(ground + 10 + 0.25, 3); // +10m 高架（路面オフセット 0.25m）
     }
-    expect(maxViaductY).toBeGreaterThan(maxRoadY + 9); // +10m 高架
 
     // custom 高さ指定とタイル標高との差で自動判別
     expect(resolveEdgeEffectiveMode({ elevationMode: 'custom', customHeightMeters: -5 }, 0)).toBe('tunnel');

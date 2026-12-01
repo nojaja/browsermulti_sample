@@ -1,4 +1,4 @@
-import { evaluateTerrainElevation } from '../../../domain/terrain/terrain';
+import { getProjectTerrainSurface } from '../../../domain/road/roadCorridor';
 import { BIOME_LIST, type BiomeId, type CityMapData, ELEVATION_STEP_METERS, TileType } from '../../map/MapData';
 import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import type { PlayerActor } from '../CharacterActor';
@@ -73,7 +73,7 @@ export class MapCollisionQuery {
   getGroundElevationAt(wx: number, wy: number): number {
     const v3Proj = getCachedV3MapProject(this.map.id);
     if (v3Proj && v3Proj.terrainCells.length > 0) {
-      return evaluateTerrainElevation(v3Proj.terrainCells, v3Proj.chunksX, wx, wy).z;
+      return getProjectTerrainSurface(v3Proj).evaluate(wx, wy).z;
     }
     const ts = this.map.tileSize;
     const fx = wx / ts;
@@ -179,7 +179,7 @@ export class MapCollisionQuery {
     const v3Proj = getCachedV3MapProject(this.map.id);
     if (v3Proj && v3Proj.terrainCells.length > 0) {
       const ts = this.map.tileSize;
-      const evalRes = evaluateTerrainElevation(v3Proj.terrainCells, v3Proj.chunksX, (tx + 0.5) * ts, (ty + 0.5) * ts);
+      const evalRes = getProjectTerrainSurface(v3Proj).evaluate((tx + 0.5) * ts, (ty + 0.5) * ts);
       if (evalRes.isCliffEdge && evalRes.z > currentZ + 0.65) {
         return true;
       }

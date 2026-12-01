@@ -12,7 +12,7 @@ import {
 } from '../schema/mapSchema';
 import { evaluateEdgeCenterline } from '../road/centerline';
 import { getCachedRoadLayout } from '../road/roadLayout';
-import { evaluateTerrainElevation } from '../terrain/terrain';
+import { getProjectTerrainSurface } from '../road/roadCorridor';
 
 export interface BlockPlacementResult {
   bx: number;
@@ -50,7 +50,7 @@ type CandidateBlock = { bx: number; by: number; priority: number };
 function isUndergroundCustomEdge(project: MapProject, edge: MapEdge, wx: number, wy: number): boolean {
   if (edge.elevationMode !== 'custom') return false;
   const groundZ =
-    project.terrainCells.length > 0 ? evaluateTerrainElevation(project.terrainCells, project.chunksX, wx, wy).z : 0;
+    project.terrainCells.length > 0 ? getProjectTerrainSurface(project).evaluate(wx, wy).z : 0;
   return (edge.customHeightMeters ?? 0) - groundZ <= -2.0;
 }
 
@@ -483,7 +483,7 @@ function selectFittingPrimaryBlueprint(
 ): BlueprintSlot | undefined {
   const { project } = ctx;
   const [wx, wy] = blockCenter(ctx.cx, ctx.cy, bx, by);
-  if (evaluateTerrainElevation(project.terrainCells, project.chunksX, wx, wy).slopeRadians > 0.45) return undefined;
+  if (getProjectTerrainSurface(project).evaluate(wx, wy).slopeRadians > 0.45) return undefined;
   const area = findTopPriorityArea(project.zoningAreas, wx, wy);
   const areaSeed = area ? project.seed ^ area.seed : project.seed;
   const chosen = choosePrimaryBlueprint(area, primaryPool, wx, wy, areaSeed);

@@ -3,6 +3,14 @@ export { resolveWorldObjects } from './placement/objects';
 export { type BlockPlacementResult, isWorldPointBlockedByGraph, placeChunkBlocks } from './placement/placement';
 export { evaluateEdgeCenterline, quadraticBezierPoint, type Vec2 } from './road/centerline';
 export { type EdgeCrossing, findEdgeCrossings, splitEdgesAtCrossings } from './road/graphNormalize';
-export { buildRoadNetworkGeometry, type ProceduralRoadMeshData } from './road/roadNetwork';
+export { buildProjectTerrainSurface, collectGroundCorridors, getProjectTerrainSurface } from './road/roadCorridor';
+export { buildRoadNetworkGeometry, type ProceduralRoadMeshData, roadWarningSeverity } from './road/roadNetwork';
 export { type JunctionKind, type RoadLayout, resolveRoadLayout } from './road/roadLayout';
 export { buildTerrainChunkMeshVertices, evaluateTerrainElevation } from './terrain/terrain';
+export {
+  buildTerrainSurface,
+  type CliffRamp,
+  type RoadCorridor,
+  TERRAIN_SUBDIVISIONS,
+  type TerrainSurface,
+} from './terrain/terrainSurface';

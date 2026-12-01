@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildRoadNetworkGeometry } from '../domain/index';
+import { buildRoadNetworkGeometry, getProjectTerrainSurface, roadWarningSeverity } from '../domain/index';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { mountPreviewCameraModeSelect } from '../src/ui/PreviewCameraModeSelect';
 import {
@@ -278,9 +278,13 @@ async function bootEditor(): Promise<void> {
         issues.push({ severity: 'warning', code: 'DISCONNECTED_NODE', msg: `未接続ノード: ${n.id}`, x: n.x, y: n.y });
       }
     }
-    const road = buildRoadNetworkGeometry(p.nodes, p.edges);
+    // 地形がある場合は崖のスロープ化（CLIFF_RAMP / STEEP_CLIFF_RAMP）も報告する
+    const road =
+      p.terrainCells.length > 0
+        ? buildRoadNetworkGeometry(p.nodes, p.edges, p.terrainCells, p.chunksX, getProjectTerrainSurface(p))
+        : buildRoadNetworkGeometry(p.nodes, p.edges);
     for (const w of road.warnings) {
-      issues.push({ severity: 'warning', code: w.code, msg: `道路警告: ${w.code}`, x: w.x, y: w.y });
+      issues.push({ severity: roadWarningSeverity(w.code), code: w.code, msg: `道路警告: ${w.code}`, x: w.x, y: w.y });
     }
     linterList.innerHTML = issues.length === 0 ? '<div style="color:#10b981;">問題なし</div>' : '';
     for (const issue of issues) {

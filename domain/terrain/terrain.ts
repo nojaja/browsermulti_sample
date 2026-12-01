@@ -1,59 +1,123 @@
-import {
-  type MapProject,
-  TERRAIN_CELL_METERS,
-  TERRAIN_CELLS_PER_CHUNK,
-  type TerrainCell,
-} from '../schema/mapSchema';
+import { type MapProject, TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../schema/mapSchema';
+import { buildTerrainSurface, SUB_CELL_METERS, TERRAIN_SUBDIVISIONS, type TerrainSurface } from './terrainSurface';
+
+/** 擁壁スカートを立てる標高の食い違い（m, terrain_elevation_and_road_draping_spec §4.2） */
+const SKIRT_EPS = 0.05;
 
 /**
- * 指定チャンクの 25m 地形グリッド（スロープ補間＋崖スカート）の 3D 頂点配列を生成する
+ * 道路帯なしの地形表面（地形セルが空なら標高 0 の平坦な地面）
+ * @param project マッププロジェクト
+ * @returns 地形表面
  */
-export function buildTerrainChunkMeshVertices(project: MapProject, cx: number, cy: number): Float32Array {
-  const cols = project.chunksX * TERRAIN_CELLS_PER_CHUNK;
-  const rows = project.chunksY * TERRAIN_CELLS_PER_CHUNK;
+function defaultSurface(project: MapProject): TerrainSurface {
+  if (project.terrainCells.length > 0) return buildTerrainSurface({ cells: project.terrainCells, chunksX: project.chunksX });
+  const cells: TerrainCell[] = [];
+  const total = project.chunksX * project.chunksY * TERRAIN_CELLS_PER_CHUNK * TERRAIN_CELLS_PER_CHUNK;
+  for (let i = 0; i < total; i++) cells.push({ z: 0, slopeEast: true, slopeSouth: true });
+  return buildTerrainSurface({ cells, chunksX: project.chunksX });
+}
+
+/**
+ * サブ区画の東辺・南辺で、隣のサブ区画と標高が食い違えば垂直のスカートを積む（西・北辺は隣が受け持つ）
+ * @param surface 地形表面
+ * @param sx サブ区画の列
+ * @param sy サブ区画の行
+ * @param corners このサブ区画の四隅 [北西, 北東, 南西, 南東]
+ * @param verts 出力先
+ * @param sides 調べる辺（east = 東辺のみ、south = 南辺のみ、both = 両方）
+ */
+function pushSkirts(surface: TerrainSurface, sx: number, sy: number, corners: number[], verts: number[], sides: 'east' | 'south' | 'both'): void {
+  const [, ne, sw, se] = corners;
+  const s = SUB_CELL_METERS;
+  const x0 = sx * s;
+  const x1 = x0 + s;
+  const y0 = sy * s;
+  const y1 = y0 + s;
+  if (sides !== 'south' && sx + 1 < surface.cols * TERRAIN_SUBDIVISIONS) {
+    const [enw, , esw] = surface.subQuadCorners(sx + 1, sy);
+    if (Math.abs(ne - enw) > SKIRT_EPS || Math.abs(se - esw) > SKIRT_EPS) {
+      verts.push(x1, ne, y0, x1, enw, y0, x1, esw, y1, x1, ne, y0, x1, esw, y1, x1, se, y1);
+    }
+  }
+  if (sides !== 'east' && sy + 1 < surface.rows * TERRAIN_SUBDIVISIONS) {
+    const [snw, sne] = surface.subQuadCorners(sx, sy + 1);
+    if (Math.abs(sw - snw) > SKIRT_EPS || Math.abs(se - sne) > SKIRT_EPS) {
+      verts.push(x0, sw, y1, x1, se, y1, x1, sne, y1, x0, sw, y1, x1, sne, y1, x0, snw, y1);
+    }
+  }
+}
+
+/**
+ * 平面のセルを 2 三角形にまとめて積み、隣と食い違うセル外周（東列・南行のサブ区画の辺）にだけスカートを立てる
+ * （平面なのでサブ区画の三角形と同じ面になり、セル内部の辺では食い違わない）
+ * @param surface 地形表面
+ * @param rx セル列
+ * @param ry セル行
+ * @param verts 出力先
+ */
+function pushPlanarCell(surface: TerrainSurface, rx: number, ry: number, verts: number[]): void {
+  const n = TERRAIN_SUBDIVISIONS;
+  const sx0 = rx * n;
+  const sy0 = ry * n;
+  const nw = surface.subQuadCorners(sx0, sy0)[0];
+  const ne = surface.subQuadCorners(sx0 + n - 1, sy0)[1];
+  const sw = surface.subQuadCorners(sx0, sy0 + n - 1)[2];
+  const se = surface.subQuadCorners(sx0 + n - 1, sy0 + n - 1)[3];
+  const x0 = rx * TERRAIN_CELL_METERS;
+  const y0 = ry * TERRAIN_CELL_METERS;
+  const s = TERRAIN_CELL_METERS;
+  verts.push(x0, nw, y0, x0 + s, ne, y0, x0 + s, se, y0 + s, x0, nw, y0, x0 + s, se, y0 + s, x0, sw, y0 + s);
+  for (let k = 0; k < n; k++) {
+    pushSkirts(surface, sx0 + n - 1, sy0 + k, surface.subQuadCorners(sx0 + n - 1, sy0 + k), verts, 'east');
+    pushSkirts(surface, sx0 + k, sy0 + n - 1, surface.subQuadCorners(sx0 + k, sy0 + n - 1), verts, 'south');
+  }
+}
+
+/**
+ * ねじれのあるセル（またはスロープ化区画を含むセル）をサブ区画ごとに 2 三角形で積み、スカートを立てる
+ * @param surface 地形表面
+ * @param rx セル列
+ * @param ry セル行
+ * @param verts 出力先
+ */
+function pushSubdividedCell(surface: TerrainSurface, rx: number, ry: number, verts: number[]): void {
+  const s = SUB_CELL_METERS;
+  for (let sy = ry * TERRAIN_SUBDIVISIONS; sy < (ry + 1) * TERRAIN_SUBDIVISIONS; sy++) {
+    for (let sx = rx * TERRAIN_SUBDIVISIONS; sx < (rx + 1) * TERRAIN_SUBDIVISIONS; sx++) {
+      const corners = surface.subQuadCorners(sx, sy);
+      const [nw, ne, sw, se] = corners;
+      const x0 = sx * s;
+      const y0 = sy * s;
+      verts.push(x0, nw, y0, x0 + s, ne, y0, x0 + s, se, y0 + s, x0, nw, y0, x0 + s, se, y0 + s, x0, sw, y0 + s);
+      pushSkirts(surface, sx, sy, corners, verts, 'both');
+    }
+  }
+}
+
+/**
+ * 指定チャンクの地形メッシュの 3D 頂点配列（[x, 高さ, y] の三角形列）を生成する
+ * （terrain_elevation_and_road_draping_spec §4）。
+ * セルを 6.25m のサブ格子に分け、各サブ区画の四隅に双線形の標高を与えて北西-南東の対角線で 2 三角形にする（平面のセルは 2 三角形にまとめる）。
+ * 隣り合うサブ区画の共有辺で標高が食い違う箇所（崖・フラグ混在のコーナー・崖のスロープ化の境目）には垂直のスカートを立てる。
+ * @param project マッププロジェクト
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param surface 地形表面（省略時は道路帯なし = 崖のスロープ化なしで構築する。地形セルが空なら平坦な地面）
+ * @returns 頂点配列
+ */
+export function buildTerrainChunkMeshVertices(
+  project: MapProject,
+  cx: number,
+  cy: number,
+  surface: TerrainSurface = defaultSurface(project),
+): Float32Array {
   const verts: number[] = [];
-  const baseRx = cx * TERRAIN_CELLS_PER_CHUNK;
-  const baseRy = cy * TERRAIN_CELLS_PER_CHUNK;
-
-  const getZ = (rx: number, ry: number): number => {
-    const crx = Math.max(0, Math.min(cols - 1, rx));
-    const cry = Math.max(0, Math.min(rows - 1, ry));
-    return project.terrainCells[cry * cols + crx]?.z ?? 0;
-  };
-
-  for (let dy = 0; dy < TERRAIN_CELLS_PER_CHUNK; dy++) {
-    for (let dx = 0; dx < TERRAIN_CELLS_PER_CHUNK; dx++) {
-      const rx = baseRx + dx;
-      const ry = baseRy + dy;
-      if (rx >= cols || ry >= rows) continue;
-      const cell = project.terrainCells[ry * cols + rx];
-      const z00 = cell?.z ?? 0;
-      const z10 = cell?.slopeEast ? getZ(rx + 1, ry) : z00;
-      const z01 = cell?.slopeSouth ? getZ(rx, ry + 1) : z00;
-      const z11 = cell?.slopeEast && cell?.slopeSouth ? getZ(rx + 1, ry + 1) : z00;
-
-      const x0 = rx * TERRAIN_CELL_METERS;
-      const x1 = (rx + 1) * TERRAIN_CELL_METERS;
-      const y0 = ry * TERRAIN_CELL_METERS;
-      const y1 = (ry + 1) * TERRAIN_CELL_METERS;
-
-      verts.push(x0, z00, y0, x1, z10, y0, x1, z11, y1);
-      verts.push(x0, z00, y0, x1, z11, y1, x0, z01, y1);
-
-      if (cell && !cell.slopeEast) {
-        const ez = getZ(rx + 1, ry);
-        if (Math.abs(ez - z00) > 0.05) {
-          verts.push(x1, z00, y0, x1, ez, y0, x1, ez, y1);
-          verts.push(x1, z00, y0, x1, ez, y1, x1, z00, y1);
-        }
-      }
-      if (cell && !cell.slopeSouth) {
-        const sz = getZ(rx, ry + 1);
-        if (Math.abs(sz - z00) > 0.05) {
-          verts.push(x0, z00, y1, x1, z00, y1, x1, sz, y1);
-          verts.push(x0, z00, y1, x1, sz, y1, x0, sz, y1);
-        }
-      }
+  const ryEnd = Math.min(surface.rows, (cy + 1) * TERRAIN_CELLS_PER_CHUNK);
+  const rxEnd = Math.min(surface.cols, (cx + 1) * TERRAIN_CELLS_PER_CHUNK);
+  for (let ry = cy * TERRAIN_CELLS_PER_CHUNK; ry < ryEnd; ry++) {
+    for (let rx = cx * TERRAIN_CELLS_PER_CHUNK; rx < rxEnd; rx++) {
+      if (surface.isPlanarCell(rx, ry)) pushPlanarCell(surface, rx, ry, verts);
+      else pushSubdividedCell(surface, rx, ry, verts);
     }
   }
   return new Float32Array(verts);
@@ -86,6 +150,12 @@ export function evaluateTerrainElevation(
   const u = gx - ix;
   const v = gy - iy;
 
+  /**
+   * 範囲外は端のセルへ寄せたセル番号
+   * @param x セル列
+   * @param y セル行
+   * @returns セル番号
+   */
   const idx = (x: number, y: number) =>
     Math.min(rows - 1, Math.max(0, y)) * cols + Math.min(cols - 1, Math.max(0, x));
 

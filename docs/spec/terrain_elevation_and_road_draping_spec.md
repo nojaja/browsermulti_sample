@@ -4,7 +4,7 @@
 * **関連**: [road_geometry_and_junction_spec.md](./road_geometry_and_junction_spec.md)（平面形状。本仕様は高さを定める）、[map_e2e_test_and_edge_cases.md](./map_e2e_test_and_edge_cases.md)（E2E-ELEV、EC-RD-05・EC-RD-11〜12、EC-ZN-05・EC-ZN-09）
 * **調査・比較**: 計測と撮影は `docs/slope_patterns/`（修正案 `fix_proposal.md`）、フィクスチャと計測は `tests/slope_patterns/`
 * **実装（単一ソース）**: `domain/terrain/`（地形表面・地形メッシュ）、`domain/road/roadNetwork.ts`（道路の地形密着）、`src/map/V3SceneBuilder.ts`（描画）
-* **状態**: 仕様確定・未実装
+* **状態**: 実装済み（2026-12-01）。計測と撮影の before / after は `docs/slope_patterns/`
 
 ---
 
@@ -57,20 +57,38 @@ $$h_c(u, v) = (z_{00}(1-u) + z_{10}u)(1-v) + (z_{01}(1-u) + z_{11}u)v$$
 
 ### 3.2 地形表面関数 `TerrainSurface`
 
-`domain/terrain/` に、プロジェクトから一度だけ構築する地形表面オブジェクトを追加する。
+`domain/terrain/terrainSurface.ts` に、プロジェクトから一度だけ構築する地形表面オブジェクトを置く。道路帯（§5.1）は道路側（`domain/road/roadCorridor.ts`）で求めて渡す（地形モジュールは道路モジュールに依存しない）。
 
 ```ts
 interface TerrainSurface {
+  readonly cols: number; // セルの列数
+  readonly rows: number; // セルの行数
   /** 地形表面の標高（§3.1 の双線形。崖スロープ化（§5）を反映） */
   heightAt(x: number, y: number): number;
   /** 勾配（rad）と崖判定（崖スロープ化された場所では崖ではない） */
   evaluate(x: number, y: number): { z: number; slopeRadians: number; isCliffEdge: boolean };
+  /** 地形メッシュ（§4.1 のサブ区画の 2 三角形）の上面の高さ */
+  meshHeightAt(x: number, y: number): number;
+  /** サブ区画の四隅の高さ [北西, 北東, 南西, 南東]（範囲外は端の値で延長） */
+  subQuadCorners(sx: number, sy: number): [number, number, number, number];
+  /** サブ区画がスロープ化区画か（§5.2） */
+  isRamp(sx: number, sy: number): boolean;
+  /** セルが平面か（§4.1-3） */
+  isPlanarCell(rx: number, ry: number): boolean;
+  /** サブ区画の矩形範囲の地形メッシュが 1 枚の平面ならその平面（§6.2-6） */
+  planeOver(sx0: number, sy0: number, sx1: number, sy1: number): { c: number; gx: number; gy: number } | null;
   /** 崖スロープ化の一覧（Linter・警告用） */
   readonly cliffRamps: CliffRamp[];
 }
-function buildTerrainSurface(project: MapProject): TerrainSurface;
+// domain/terrain/terrainSurface.ts
+function buildTerrainSurface(input: { cells: TerrainCell[]; chunksX: number; corridors?: RoadCorridor[] }): TerrainSurface;
+// domain/road/roadCorridor.ts
+function collectGroundCorridors(nodes: MapNode[], edges: MapEdge[], layout?: RoadLayout): RoadCorridor[];
+function buildProjectTerrainSurface(project: MapProject): TerrainSurface; // 全ての地上道路の道路帯を反映
+function getProjectTerrainSurface(project: MapProject): TerrainSurface; // 同上（キャッシュ付き）
 ```
 
+* `getProjectTerrainSurface` は、同じプロジェクトオブジェクトで `terrainCells`・`chunksX`・`nodes`・`edges` が変わっていなければ前回の表面を返す（エディタは編集のたびに配列を差し替えるため、編集後は作り直される）。
 * `evaluateTerrainElevation(cells, chunksX, x, y)` は、道路を考慮しないセルだけの評価として残す。崖スロープ化を含む表面が必要な処理は `TerrainSurface` を使う（§8）。
 * `isCliffEdge` は、その点のセルの実効境界フラグに崖が 1 つでもあれば `true` とする（現行と同じ判定を実効フラグで行う）。
 
@@ -82,7 +100,9 @@ function buildTerrainSurface(project: MapProject): TerrainSurface;
 
 1. 各セルを $N \times N$ のサブ区画に分け、各サブ区画の 4 隅に `heightAt` と同じ双線形の値（そのサブ区画が属するセル・実効フラグで計算した値）を与える。
 2. サブ区画は北西-南東の対角線で 2 三角形に分ける（現行のセル分割と同じ向き）。
-3. 三角形数はチャンクあたり $64 \times N^2 \times 2 = 2{,}048$（擁壁スカートを除く）。
+3. **平面のセル**（ねじれ $\tau < 10^{-6}$ で、スロープ化区画を含まないセル）は、サブ区画に分けずにセル全体を 2 三角形にまとめる。サブ区画の三角形と同じ面になるので、形状と高さは変わらない。三角形数を減らすためである。
+4. 三角形数（擁壁スカートを除く）は、平面のセルが 2、それ以外のセルが $N^2 \times 2 = 32$ になる。平坦なチャンクは 128、全セルがねじれたチャンクは 2,048 である。
+5. 平面のセルの辺に隣のセルのサブ区画の頂点が並んでも、双線形はセルの辺の上で線形なので、その頂点は辺上にあり隙間はできない。
 
 双線形表面と平面三角形の差は、セルのねじれ $\tau = |z_{00} + z_{11} - z_{10} - z_{01}|$ に対して最大 $\tau / (4N^2) = \tau / 64$ になる。$\tau \le 6.4\text{m}$ なら 0.1m 以内に収まる。既存マップは 0 / 1.5 / 3m の段なので $\tau \le 3\text{m}$ である。
 
@@ -142,6 +162,7 @@ function buildTerrainSurface(project: MapProject): TerrainSurface;
 3. これにより、どの位置でも層の上面は地形メッシュから層オフセットだけ上にある。地形が路面を突き抜けることは、原理的に起きない。
 4. 交差点舗装は、外周多角形を耳刈りで三角形分割した後に同じ切り分けを行う。これで内部にも頂点ができ、突起や丘の頂上でも舗装が地形に沿う。
 5. 層オフセットは現行のまま（車道 +0.25m、歩道 +0.32m、区画線 +0.35m）とする。
+6. 三角形の外接矩形が覆うサブ区画の地形がすべて同じ 1 枚の平面（平坦・一様な坂）なら、切り分けずにその平面 + 層オフセットへ載せる。結果は切り分けた場合と同じ面で、三角形数を増やさない。
 
 ### 6.3 平面形状への影響
 
@@ -195,24 +216,25 @@ function buildTerrainSurface(project: MapProject): TerrainSurface;
 
 指標の定義は `tests/slope_patterns/slopePatternMetrics.ts` を参照する。理想地表は入力の地形セルから仕様（§3.1、道路を考慮しない双線形）で独立に計算する。
 
-| 指標 | before 合計 | 目標 | 例外 |
-|---|---:|---|---|
-| 車道上に地形 | 3,693 m² | 0 | なし |
-| 歩道上に地形 | 152 m² | 0 | なし |
-| 地形の突き出し最大 | 1.93 m | 0 | なし |
-| デカール埋没 | 83 m²（30 個） | 0 | なし |
-| 路面の浮き（地形から 0.75m 超） | 613 m² | 0 | なし |
-| 路面の段差（隣接 0.25m で 0.2m 超） | 15 m² | 0 | なし |
-| 路面の段差・食い違い（同じ位置の車道三角形の高さの差 0.05m 超） | 0 | 0 | なし |
-| 地形の裂け目 | 0 | 0 | なし |
-| 地形 ≠ 理想地表（±0.1m 超） | 8,218 m² | ≤ 5 m² / ケース | 崖ケース（S07・J06）の道路帯内（崖スロープ化は意図した変化） |
-| 路面高さ ≠ 理想（±0.2m 超） | 5,742 m² | ≤ 5 m² / ケース | 同上 |
-| 車道欠け（平面） | 38.8 m² | before と同じ | C04 の 38.4 m² は平坦時と同じ既知の丸め差 |
+| 指標 | before 合計 | 目標 | after 合計 | 例外 |
+|---|---:|---|---:|---|
+| 車道上に地形 | 5,314 m² | 0 | 0 | なし |
+| 歩道上に地形 | 262 m² | 0 | 0 | なし |
+| 地形の突き出し最大 | 4.11 m | 0 | 0 | なし |
+| デカール埋没 | 98 m²（36 個） | 0 | 0 | なし |
+| 路面の浮き（地形から 0.75m 超） | 730 m² | 0 | 0 | なし |
+| 路面の段差（隣接 0.25m で 0.2m 超） | 38 m² | 0 | 0 | なし |
+| 路面の段差・食い違い（同じ位置の車道三角形の高さの差 0.05m 超） | 0 | 0 | 0 | なし |
+| 地形の裂け目 | 0 | 0 | 0 | なし |
+| 地形 ≠ 理想地表（±0.1m 超） | 16,401 m² | ≤ 5 m² / ケース | 4,752 m²（崖ケースのみ） | 崖ケース（S07・S09・S10・S11・J06）の道路帯内（崖スロープ化は意図した変化） |
+| 路面高さ ≠ 理想（±0.2m 超） | 7,581 m² | ≤ 5 m² / ケース | 2,330 m²（崖ケースのみ） | 同上 |
+| 車道欠け（平面） | 38.8 m² | before と同じ | 38.8 m² | C04 の 38.4 m² は平坦時と同じ既知の丸め差 |
 
 * 崖ケースの例外は、理想地表を「道路を考慮しない双線形」と定義しているためである。崖スロープ化は §5 の意図した形状なので、道路帯の内側では理想から外れる。崖ケースでは、上の「車道上に地形」「路面の浮き」「路面の段差」「地形の裂け目」が 0 であることで正しさを確認する。
-* デカールの計測は、`layer3DecalVertices` があればそのメッシュの上面高さで、無ければ従来どおり配置情報から水平な箱を作って行う。before の値は変わらない。
+* before 合計は §10.3 の 4 ケースを加えた 26 ケースの値である（22 ケース時点の値は `docs/slope_patterns/fix_proposal.md` §1）。
+* デカールの計測は、`layer3DecalVertices` があればそのメッシュの上面高さで、無ければ従来どおり配置情報から水平な箱を作って行う。メッシュで計測するときは、ラスタと同じくセル中心で縞の内外を判定する（縞の縁のセルで「判定点は内側だがセル中心は外側」になる誤検知を防ぐため）。before の値は変わらない。
 
-### 10.3 追加するパターン（実装着手時、プロダクトコード変更前に before を取り直す）
+### 10.3 追加したパターン（プロダクトコード変更前に before を取り直し済み）
 
 | ID | 内容 | 確認観点 |
 |---|---|---|
@@ -226,3 +248,17 @@ function buildTerrainSurface(project: MapProject): TerrainSurface;
 * 平坦時の退行: `docs/road_patterns` の全指標が after と一致する（`tests/road_patterns/road_patterns.test.ts`）。
 * 目視: `node scripts/slope_pattern_report.mjs after` → `node scripts/road_pattern_capture.mjs after --dir docs/slope_patterns` → `node scripts/road_pattern_compare.mjs before after --dir docs/slope_patterns`。カメラ「標準」の画像を最優先で確認する。
 * 既存マップ（`assets/map/v3/*.json`）全件で生成し、NaN が無いこと、`CLIFF_RAMP` / `STEEP_CLIFF_RAMP` の件数、生成時間を記録する。生成時間の目安は現行の 2 倍以内とする（切り分けで頂点数が増えるため）。
+
+実装時の記録（2026-12-01、yamanote_full.json = 7×12 チャンク・571 エッジ）:
+
+| 項目 | 実装前 | 実装後 |
+|---|---:|---:|
+| 道路生成時間（地形表面の構築を含む） | 211 ms | 275〜307 ms |
+| 地形メッシュ生成時間（全チャンク） | 3 ms | 33〜71 ms |
+| 車道三角形数 | 29,312 | 33,305 |
+| 地形三角形数 | 10,752 | 109,962 |
+| 路面標示 | 縞・停止線ごとに 1 メッシュ | 1 メッシュ（24,104 三角形） |
+| NaN | 0 | 0 |
+| `CLIFF_RAMP` / `STEEP_CLIFF_RAMP` | — | 0 / 0（既存マップは全セルがスロープ） |
+
+* 地形三角形数の増加は、0 / 1.5 / 3m の段の角でねじれるセルを 4×4 に分けるためである。セルごとの分割数をねじれに応じて変える（2×2 など）と減らせるが、隣のセルとの辺で頂点が食い違わないようにする必要があり、今回は行っていない。

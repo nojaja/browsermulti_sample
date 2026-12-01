@@ -108,32 +108,12 @@ export async function populateV3SceneGroup(
   }
 
   // 3. Layer 3 ゼブラ横断歩道・停止線・スクランブル横断歩道デカール
-  const decalMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
-  const stripeGeo = new THREE.BoxGeometry(2.4, 0.04, 0.48);
-  const stopLineGeo = new THREE.BoxGeometry(0.45, 0.04, 1);
-  for (const decal of desc.crosswalkDecals) {
-    if (decal.kind === 'stop_line') {
-      const sl = new THREE.Mesh(stopLineGeo, decalMat);
-      sl.scale.set(1, 1, decal.width ?? 4.0);
-      sl.position.set(decal.x, decal.z + 0.36, decal.y);
-      sl.rotation.y = -decal.angle;
-      worldGroup.add(sl);
-      continue;
-    }
-    // ゼブラストライプ横断歩道
-    const cwGroup = new THREE.Group();
-    const totalW = decal.width ?? 6.0;
-    const pitch = 1.05;
-    const count = Math.max(3, Math.floor(totalW / pitch));
-    for (let i = 0; i < count; i++) {
-      const offset = (i - (count - 1) * 0.5) * pitch;
-      const stripe = new THREE.Mesh(stripeGeo, decalMat);
-      stripe.position.set(0, 0, offset);
-      cwGroup.add(stripe);
-    }
-    cwGroup.position.set(decal.x, decal.z + 0.36, decal.y);
-    cwGroup.rotation.y = -decal.angle;
-    worldGroup.add(cwGroup);
+  // 坂で片側が沈まないよう、ドメインが地形に密着させたメッシュをそのまま描く（terrain_elevation_and_road_draping_spec §7）
+  if (desc.decalVertices.length > 0) {
+    const geoDecal = new THREE.BufferGeometry();
+    geoDecal.setAttribute('position', new THREE.BufferAttribute(desc.decalVertices, 3));
+    geoDecal.computeVertexNormals();
+    worldGroup.add(new THREE.Mesh(geoDecal, new THREE.MeshBasicMaterial({ color: 0xf1f5f9, side: THREE.DoubleSide })));
   }
 
   // 4. v2 変換マップ用ビル群 (building_window_noon テクスチャ付き InstancedMesh)

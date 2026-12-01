@@ -408,6 +408,63 @@ const CASES: SlopeCaseDef[] = [
      */
     build: (b) => radial(b, [90, 180, 270]),
   },
+  {
+    id: 'S09_straight_cliff_diag',
+    title: '斜め直線・崖越え（3m 段差、非補間）',
+    focus: '斜めに崖を横切る道路。道路帯だけのスロープ化と、両脇の擁壁（階段状）',
+    terrain: 'x≧中心が 3m、x=中心で崖',
+    height: terrace(3),
+    flags: cliffAtCenterX,
+    /**
+     * @param b ケースビルダー
+     */
+    build: (b) => radial(b, [225, 45]),
+  },
+  {
+    id: 'S10_straight_cliff_steep',
+    title: '直線・高い崖越え（6m 段差、非補間）',
+    focus: '6m の崖をスロープ化すると勾配 24%（STEEP_CLIFF_RAMP）',
+    terrain: 'x≧中心が 6m、x=中心で崖',
+    height: terrace(6),
+    flags: cliffAtCenterX,
+    /**
+     * @param b ケースビルダー
+     */
+    build: (b) => radial(b, [180, 0]),
+  },
+  {
+    id: 'S11_mixed_flag_corner',
+    title: '直線・崖とスロープが混在する角',
+    focus: '南東だけ 3m。東西の境界は崖、南北の境界はスロープ（EC-ZN-05）。角を通る道路の密着と裂け目',
+    terrain: '南東 4 分の 1 が 3m。x=中心（南側）は崖、y=中心（東側）はスロープ',
+    /**
+     * @param dx 格子 x
+     * @param dy 格子 y
+     * @returns 標高
+     */
+    height: (dx, dy) => (dx >= 0 && dy >= 0 ? 3 : 0),
+    /**
+     * @param i セル x
+     * @param j セル y
+     * @returns 境界フラグ
+     */
+    flags: (i, j) => ({ slopeEast: !(i === 3 && j >= 4), slopeSouth: true }),
+    /**
+     * @param b ケースビルダー
+     */
+    build: (b) => radial(b, [180, 0]),
+  },
+  {
+    id: 'J11_cross_steep_hill',
+    title: '十字・急な丘の中腹（12m）',
+    focus: 'ねじれの大きいセル（渋谷マップ相当の急な丘）。地形メッシュの誤差と路面標示の密着',
+    terrain: 'ガウス丘 12m（σ=1.2 セル、中心 (+1,0) セル）',
+    height: hill(12, 1.2, 1, 0),
+    /**
+     * @param b ケースビルダー
+     */
+    build: (b) => radial(b, [0, 90, 180, 270]),
+  },
 ];
 
 /** ケース一覧（配置チャンク付き） */

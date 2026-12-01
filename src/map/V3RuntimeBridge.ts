@@ -1,7 +1,7 @@
 import {
   buildRoadNetworkGeometry,
   buildTerrainChunkMeshVertices,
-  evaluateTerrainElevation,
+  getProjectTerrainSurface,
   placeChunkBlocks,
   quadraticBezierPoint,
   resolveWorldObjects,
@@ -235,6 +235,7 @@ export interface PreviewSceneDescriptor {
   roadVertices: Float32Array;
   sidewalkVertices: Float32Array;
   lineVertices: Float32Array;
+  decalVertices: Float32Array;
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
   modelInstances: PreviewModelInstance[];
@@ -245,20 +246,22 @@ export interface PreviewSceneDescriptor {
  * 実ゲームプレビュー用の 25m 地形・4レイヤー道路・建物・沿道プロップ・アイテム配置記述子を生成する
  */
 export function buildPreviewSceneDescriptor(project: MapProject, manifest: AssetManifest): PreviewSceneDescriptor {
+  // 地形メッシュ・道路・配置は同じ地形表面（地上道路の道路帯で崖をスロープ化したもの）を参照する
+  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
   const terrainVertices: Float32Array[] = [];
   for (let cy = 0; cy < project.chunksY; cy++) {
     for (let cx = 0; cx < project.chunksX; cx++) {
-      terrainVertices.push(buildTerrainChunkMeshVertices(project, cx, cy));
+      terrainVertices.push(buildTerrainChunkMeshVertices(project, cx, cy, surface));
     }
   }
 
-  const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX);
+  const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX, surface);
   const modelInstances: PreviewModelInstance[] = [];
 
   for (const st of project.manualStamps) {
     const item = manifest.items[st.assetId];
     if (!item?.modelPath) continue;
-    const groundZ = evaluateTerrainElevation(project.terrainCells, project.chunksX, st.x, st.y).z;
+    const groundZ = getProjectTerrainSurface(project).evaluate(st.x, st.y).z;
     modelInstances.push({
       assetId: st.assetId,
       modelPath: item.modelPath,
@@ -291,7 +294,7 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
         for (const b of placed) {
           const wx = cx * CHUNK_METERS + (b.bx + 0.5) * PLACEMENT_BLOCK_METERS;
           const wy = cy * CHUNK_METERS + (b.by + 0.5) * PLACEMENT_BLOCK_METERS;
-          const groundZ = evaluateTerrainElevation(project.terrainCells, project.chunksX, wx, wy).z;
+          const groundZ = getProjectTerrainSurface(project).evaluate(wx, wy).z;
           const hash = Math.abs((cx * 16 + b.bx) * 17 + (cy * 16 + b.by) * 31 + project.seed);
           const h = 10 + (hash % 7) * 4.5;
           v2Buildings.push({
@@ -315,7 +318,7 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
           if (!item?.modelPath) continue;
           const wx = cx * CHUNK_METERS + (b.bx + 0.5) * PLACEMENT_BLOCK_METERS;
           const wy = cy * CHUNK_METERS + (b.by + 0.5) * PLACEMENT_BLOCK_METERS;
-          const groundZ = evaluateTerrainElevation(project.terrainCells, project.chunksX, wx, wy).z;
+          const groundZ = getProjectTerrainSurface(project).evaluate(wx, wy).z;
           modelInstances.push({
             assetId: b.assetId,
             modelPath: item.modelPath,
@@ -364,6 +367,7 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     roadVertices: road.layer1RoadVertices,
     sidewalkVertices: road.layer1SidewalkVertices,
     lineVertices: road.layer2LineVertices,
+    decalVertices: road.layer3DecalVertices,
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,
     modelInstances,
@@ -478,7 +482,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
   const anchors: TopologyAnchor[] = project.nodes
     .filter((n) => !n.id.includes('_wp_'))
     .map((n) => {
-      const elev = evaluateTerrainElevation(project.terrainCells, project.chunksX, n.x, n.y);
+      const elev = getProjectTerrainSurface(project).evaluate(n.x, n.y);
       const elevLevel = Math.max(0, Math.min(2, Math.round((n.z || elev.z) / ELEVATION_STEP_METERS))) as ElevationLevel;
       return {
         id: n.id,
@@ -505,10 +509,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
     const toNode = nodeMap.get(e.to);
     if (!fromAnchor || !toAnchor || !fromNode || !toNode) continue;
     if (e.elevationMode === 'custom' && project.terrainCells.length > 0) {
-      const midGroundZ = evaluateTerrainElevation(
-        project.terrainCells,
-        project.chunksX,
-        (fromNode.x + toNode.x) * 0.5,
+      const midGroundZ = getProjectTerrainSurface(project).evaluate((fromNode.x + toNode.x) * 0.5,
         (fromNode.y + toNode.y) * 0.5,
       ).z;
       if ((e.customHeightMeters ?? 0) - midGroundZ <= -2.0) continue;
@@ -646,7 +647,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
       for (let tx = 0; tx < cityMap.width; tx++) {
         const wx = (tx + 0.5) * ts;
         const wy = (ty + 0.5) * ts;
-        const elev = evaluateTerrainElevation(project.terrainCells, project.chunksX, wx, wy).z;
+        const elev = getProjectTerrainSurface(project).evaluate(wx, wy).z;
         cityMap.baseElevations[ty * cityMap.width + tx] = Math.max(
           0,
           Math.min(255, Math.round(elev / ELEVATION_STEP_METERS)),

@@ -2,7 +2,7 @@ import { pointAtDistance, polylineLength } from '../road/centerline';
 import { ROAD_WIDTH_METERS } from '../road/profiles';
 import { getCachedRoadLayout } from '../road/roadLayout';
 import type { MapObjectPlacement, MapProject } from '../schema/mapSchema';
-import { evaluateTerrainElevation } from '../terrain/terrain';
+import { getProjectTerrainSurface } from '../road/roadCorridor';
 
 type RoadLayout = ReturnType<typeof getCachedRoadLayout>;
 
@@ -20,7 +20,7 @@ type RoadLayout = ReturnType<typeof getCachedRoadLayout>;
  * @returns 地面標高 (m)
  */
 function groundZAt(project: MapProject, x: number, y: number): number {
-  return project.terrainCells.length > 0 ? evaluateTerrainElevation(project.terrainCells, project.chunksX, x, y).z : 0;
+  return project.terrainCells.length > 0 ? getProjectTerrainSurface(project).evaluate(x, y).z : 0;
 }
 
 /**

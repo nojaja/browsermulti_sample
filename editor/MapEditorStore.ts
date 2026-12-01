@@ -1,7 +1,7 @@
 import {
   buildTerrainChunkMeshVertices,
   evaluateEdgeCenterline,
-  evaluateTerrainElevation,
+  getProjectTerrainSurface,
   placeChunkBlocks,
   resolveWorldObjects,
 } from '../domain/index';
@@ -251,7 +251,7 @@ export class MapEditorStore {
    */
   private groundZ(x: number, y: number): number {
     return this.project.terrainCells.length > 0
-      ? evaluateTerrainElevation(this.project.terrainCells, this.project.chunksX, x, y).z
+      ? getProjectTerrainSurface(this.project).evaluate(x, y).z
       : 0;
   }
 
@@ -265,7 +265,12 @@ export class MapEditorStore {
     const chunks: Simple3DPreviewSceneData['chunks'] = [];
     for (let cy = Math.max(0, centerCy - 1); cy <= Math.min(this.project.chunksY - 1, centerCy + 1); cy++) {
       for (let cx = Math.max(0, centerCx - 1); cx <= Math.min(this.project.chunksX - 1, centerCx + 1); cx++) {
-        chunks.push({ cx, cy, terrainVertices: buildTerrainChunkMeshVertices(this.project, cx, cy) });
+        chunks.push({ cx, cy, terrainVertices: buildTerrainChunkMeshVertices(
+            this.project,
+            cx,
+            cy,
+            this.project.terrainCells.length > 0 ? getProjectTerrainSurface(this.project) : undefined,
+          ) });
       }
     }
     return chunks;

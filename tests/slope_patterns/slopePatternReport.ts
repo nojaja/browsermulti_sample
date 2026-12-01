@@ -1,22 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildRoadNetworkGeometry, type ProceduralRoadMeshData } from '../../domain/road/roadNetwork';
+import type { ProceduralRoadMeshData } from '../../domain/road/roadNetwork';
 import { CHUNK_METERS, type MapEdge, type MapNode, TERRAIN_CELL_METERS } from '../../domain/schema/mapSchema';
-import { buildTerrainChunkMeshVertices } from '../../domain/terrain/terrain';
-import { pickCase } from '../road_patterns/roadPatternFixture';
-import { idealEdgesWithBends } from '../road_patterns/roadPatternIdeal';
-import { type Bounds, idealCenterline, measureRoadPattern } from '../road_patterns/roadPatternMetrics';
+import { type Bounds, idealCenterline } from '../road_patterns/roadPatternMetrics';
 import { buildSlopePatternProject, SLOPE_PATTERN_CASES, type SlopePatternCase } from './slopePatternFixture';
 import {
-  measureSlopePattern,
   sampleProfile,
   type SlopePatternMasks,
   type SlopePatternMetrics,
   type SlopeProfile,
 } from './slopePatternMetrics';
+import { runSlopeCase, SLOPE_VIEW_HALF, slopePatternSurface } from './slopePatternRun';
 
-/** 計測・SVG の範囲（チャンク中心から ±m）。チャンク端のセル（隣チャンクとの継ぎ目）は含めない */
-const VIEW_HALF = 75;
+const VIEW_HALF = SLOPE_VIEW_HALF;
 
 /** 比較 HTML（scripts/road_pattern_compare.mjs）に渡す指標定義 */
 const METRIC_DEFS: Array<[keyof SlopePatternMetrics | 'carriagewayHolesM2', string]> = [
@@ -300,23 +296,15 @@ export function writeSlopePatternReport(label: string, outDir: string): SlopePat
   fs.writeFileSync(path.join(outDir, 'fixture.json'), JSON.stringify(project, null, 2));
 
   const results: SlopePatternCaseResult[] = [];
+  const surface = slopePatternSurface(project);
   for (const c of SLOPE_PATTERN_CASES) {
-    const { nodes, edges } = pickCase(project, c.id);
     // 道路はケース単体で、地形はプロジェクト全体（実ゲームと同じ）で生成する
-    const mesh = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.chunksX);
-    const terrainVerts = buildTerrainChunkMeshVertices(project, c.cx, c.cy);
+    const run = runSlopeCase(project, c, surface);
+    const { mesh, terrainVerts, nodes, bounds } = run;
+    const ideal = run.idealEdges;
+    const { metrics, masks, rasters } = run.measured;
     const cx = c.cx * CHUNK_METERS + CHUNK_METERS / 2;
     const cy = c.cy * CHUNK_METERS + CHUNK_METERS / 2;
-    const bounds = { x0: cx - VIEW_HALF, y0: cy - VIEW_HALF, x1: cx + VIEW_HALF, y1: cy + VIEW_HALF };
-    const ideal = idealEdgesWithBends(nodes, edges).edges;
-    const flat = measureRoadPattern(mesh, nodes, ideal, bounds).metrics;
-    const { metrics, masks, rasters } = measureSlopePattern({
-      road: mesh,
-      terrainVertices: terrainVerts,
-      cells: project.terrainCells,
-      chunksX: project.chunksX,
-      bounds,
-    });
     const d: CaseData = { c, mesh, terrainVerts, nodes, edges: ideal, bounds };
     fs.writeFileSync(path.join(outDir, 'svg', `${c.id}.svg`), caseSvg(d, null, rasters.ideal));
     fs.writeFileSync(path.join(outDir, 'svg', `${c.id}_diag.svg`), caseSvg(d, masks, rasters.ideal));
@@ -335,7 +323,7 @@ export function writeSlopePatternReport(label: string, outDir: string): SlopePat
 
     results.push({
       ...c,
-      metrics: { ...metrics, carriagewayHolesM2: flat.carriagewayHolesM2, warnings: mesh.warnings.map((w) => w.code) },
+      metrics: { ...metrics, carriagewayHolesM2: run.carriagewayHolesM2, warnings: mesh.warnings.map((w) => w.code) },
     });
   }
 

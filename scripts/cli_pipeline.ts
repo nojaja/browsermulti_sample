@@ -2,7 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
-import { buildRoadNetworkGeometry, findEdgeCrossings, placeChunkBlocks } from '../domain/index';
+import {
+  buildRoadNetworkGeometry,
+  findEdgeCrossings,
+  getProjectTerrainSurface,
+  placeChunkBlocks,
+  roadWarningSeverity,
+} from '../domain/index';
 import {
   type AssetManifest,
   type AssetManifestItem,
@@ -408,7 +414,7 @@ export function runImportMap(options: ImportMapOptions): MapProject {
 }
 
 export interface LintIssue {
-  severity: 'error' | 'warning';
+  severity: 'error' | 'warning' | 'info';
   code: string;
   message: string;
   x: number;
@@ -461,10 +467,14 @@ export function runLintMap(project: MapProject, manifest: AssetManifest): LintIs
     });
   }
 
-  const roadMesh = buildRoadNetworkGeometry(project.nodes, project.edges);
+  // 地形がある場合は地形表面（崖のスロープ化を含む）で生成し、CLIFF_RAMP / STEEP_CLIFF_RAMP も報告する
+  const hasTerrain = project.terrainCells.length > 0;
+  const roadMesh = hasTerrain
+    ? buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX, getProjectTerrainSurface(project))
+    : buildRoadNetworkGeometry(project.nodes, project.edges);
   for (const w of roadMesh.warnings) {
     issues.push({
-      severity: 'warning',
+      severity: roadWarningSeverity(w.code),
       code: w.code,
       message: `Road geometry warning (${w.code})`,
       x: w.x,

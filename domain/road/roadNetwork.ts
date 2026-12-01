@@ -1,7 +1,11 @@
 import type { MapEdge, MapNode, TerrainCell } from '../schema/mapSchema';
 import { evaluateTerrainElevation } from '../terrain/terrain';
+import { drapeTriangle } from '../terrain/terrainDrape';
+import { buildTerrainSurface, type TerrainSurface } from '../terrain/terrainSurface';
 import { densifyPolyline, offsetPolyline, pointAtDistance, polylineLength, trimPolyline, type Vec2 } from './centerline';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from './profiles';
+import { collectGroundCorridors } from './roadCorridor';
+import { emitDecalMesh } from './roadDecals';
 import {
   type JunctionKind,
   type LayoutArm,
@@ -15,6 +19,8 @@ export interface ProceduralRoadMeshData {
   layer1RoadVertices: Float32Array;
   layer1SidewalkVertices: Float32Array;
   layer2LineVertices: Float32Array;
+  /** 地形に密着させた路面標示メッシュ（terrain_elevation_and_road_draping_spec §7） */
+  layer3DecalVertices: Float32Array;
   layer3DecalPlacements: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   layer4PropPlacements: Array<{ assetId: string; x: number; y: number; z: number; angle: number }>;
   intersectionCores: Array<{ nodeId: string; polygon: Array<[number, number]> }>;
@@ -72,7 +78,12 @@ export function resolveEdgeEffectiveMode(
 interface TerrainRef {
   cells?: TerrainCell[];
   chunksX?: number;
+  /** 地形表面（地上の層はこれに密着させる。terrain_elevation_and_road_draping_spec §6） */
+  surface?: TerrainSurface;
 }
+
+/** 崖のスロープ化を急勾配として警告する勾配（terrain_elevation_and_road_draping_spec §5.4、暫定値） */
+const STEEP_CLIFF_RAMP_GRADE = 0.15;
 
 /**
  * 地形標高
@@ -83,6 +94,7 @@ interface TerrainRef {
  * @returns 標高
  */
 function groundZ(terrain: TerrainRef, x: number, y: number, fallbackZ: number): number {
+  if (terrain.surface) return terrain.surface.heightAt(x, y);
   return terrain.cells && terrain.chunksX ? evaluateTerrainElevation(terrain.cells, terrain.chunksX, x, y).z : fallbackZ;
 }
 
@@ -158,12 +170,18 @@ class TriangleSink {
    * @param o1 他方の境界のオフセット
    * @param zOffset 路面からの高さ
    * @param z 境界点 p（中心線の i 番目に対応）の路面標高
+   * @param drape 指定すると z を使わず地形メッシュに密着させる
    */
-  ribbon(pts: Vec2[], o0: number, o1: number, zOffset: number, z: (p: Vec2, i: number) => number): void {
+  ribbon(pts: Vec2[], o0: number, o1: number, zOffset: number, z: (p: Vec2, i: number) => number, drape?: TerrainSurface): void {
     if (pts.length < 2) return;
     const l = holdBackwards(pts, offsetPolyline(pts, o0));
     const r = holdBackwards(pts, offsetPolyline(pts, o1));
     for (let i = 0; i < pts.length - 1; i++) {
+      if (drape) {
+        drapeTriangle(drape, l[i], r[i], l[i + 1], zOffset, this.data);
+        drapeTriangle(drape, r[i], r[i + 1], l[i + 1], zOffset, this.data);
+        continue;
+      }
       const zl0 = z(l[i], i) + zOffset;
       const zl1 = z(l[i + 1], i + 1) + zOffset;
       const zr0 = z(r[i], i) + zOffset;
@@ -207,15 +225,16 @@ function sliceByDistance(pts: Vec2[], cum: number[], s0: number, s1: number): Ve
  * @param off 線の中心オフセット
  * @param halfW 線の半幅
  * @param z 位置 → 路面標高
+ * @param drape 指定すると地形メッシュに密着させる
  */
-function addDashedLine(sink: TriangleSink, pts: Vec2[], off: number, halfW: number, z: (p: Vec2) => number): void {
+function addDashedLine(sink: TriangleSink, pts: Vec2[], off: number, halfW: number, z: (p: Vec2) => number, drape?: TerrainSurface): void {
   const dash = 3;
   const gap = 3;
   const line = offsetPolyline(pts, off);
   const cum = cumulativeLengths(line);
   const len = cum[cum.length - 1];
   for (let s = 0; s + 0.05 < len; s += dash + gap) {
-    sink.ribbon(sliceByDistance(line, cum, s, Math.min(len, s + dash)), -halfW, halfW, LINE_SURFACE_OFFSET, (p) => z(p));
+    sink.ribbon(sliceByDistance(line, cum, s, Math.min(len, s + dash)), -halfW, halfW, LINE_SURFACE_OFFSET, (p) => z(p), drape);
   }
 }
 
@@ -296,6 +315,7 @@ interface Sinks {
   road: TriangleSink;
   sidewalk: TriangleSink;
   lines: TriangleSink;
+  decals: TriangleSink;
 }
 
 /**
@@ -360,26 +380,28 @@ function buildEdgeRibbons(
     return zAt(p, best);
   };
 
+  // 地上エッジは地形メッシュに密着させる（高架・指定高さは標高モードの高さのまま）
+  const drape = edge.elevationMode === 'ground' ? terrain.surface : undefined;
   const h = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5;
-  sinks.road.ribbon(pts, -h, h, ROAD_SURFACE_OFFSET, zAt);
-  sinks.sidewalk.ribbon(pts, h, h + SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_SURFACE_OFFSET, zAt);
-  sinks.sidewalk.ribbon(pts, -(h + SIDEWALK_WIDTH_METERS[edge.sidewalkRight]), -h, SIDEWALK_SURFACE_OFFSET, zAt);
+  sinks.road.ribbon(pts, -h, h, ROAD_SURFACE_OFFSET, zAt, drape);
+  sinks.sidewalk.ribbon(pts, h, h + SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_SURFACE_OFFSET, zAt, drape);
+  sinks.sidewalk.ribbon(pts, -(h + SIDEWALK_WIDTH_METERS[edge.sidewalkRight]), -h, SIDEWALK_SURFACE_OFFSET, zAt, drape);
 
   const edgeLine = Math.max(1.2, h - 0.35);
-  sinks.lines.ribbon(pts, edgeLine - 0.09, edgeLine + 0.09, LINE_SURFACE_OFFSET, zAt);
-  sinks.lines.ribbon(pts, -edgeLine - 0.09, -edgeLine + 0.09, LINE_SURFACE_OFFSET, zAt);
+  sinks.lines.ribbon(pts, edgeLine - 0.09, edgeLine + 0.09, LINE_SURFACE_OFFSET, zAt, drape);
+  sinks.lines.ribbon(pts, -edgeLine - 0.09, -edgeLine + 0.09, LINE_SURFACE_OFFSET, zAt, drape);
   if (MEDIAN_PROFILES.has(edge.roadProfile)) {
-    sinks.lines.ribbon(pts, 0.45, 0.65, LINE_SURFACE_OFFSET, zAt);
-    sinks.lines.ribbon(pts, -0.65, -0.45, LINE_SURFACE_OFFSET, zAt);
+    sinks.lines.ribbon(pts, 0.45, 0.65, LINE_SURFACE_OFFSET, zAt, drape);
+    sinks.lines.ribbon(pts, -0.65, -0.45, LINE_SURFACE_OFFSET, zAt, drape);
   }
   // 横断歩道のある端では、車線破線が縞の下から覗かないよう横断歩道の先から始める
   const len = cum[cum.length - 1];
   if (len - dashSetback[0] - dashSetback[1] < 1) return;
   const dashPts = trimPolyline(pts, dashSetback[0], dashSetback[1]);
-  if (!MEDIAN_PROFILES.has(edge.roadProfile)) addDashedLine(sinks.lines, dashPts, 0, 0.1, nearestZ);
+  if (!MEDIAN_PROFILES.has(edge.roadProfile)) addDashedLine(sinks.lines, dashPts, 0, 0.1, nearestZ, drape);
   if (edge.roadProfile !== 'R1_2L') {
-    addDashedLine(sinks.lines, dashPts, h * 0.5, 0.08, nearestZ);
-    addDashedLine(sinks.lines, dashPts, -h * 0.5, 0.08, nearestZ);
+    addDashedLine(sinks.lines, dashPts, h * 0.5, 0.08, nearestZ, drape);
+    addDashedLine(sinks.lines, dashPts, -h * 0.5, 0.08, nearestZ, drape);
   }
 }
 
@@ -399,8 +421,13 @@ function dashSetbackAt(ln: LayoutNode | undefined, node: MapNode): number {
  * @param ln レイアウトノード
  * @param jz 位置 → 交差点の路面標高
  * @param sinks 出力先
+ * @param drape 指定すると地形メッシュに密着させる（内部にも頂点ができる）
  */
-function buildJunctionSurfaces(ln: LayoutNode, jz: (p: Vec2) => number, sinks: Sinks): void {
+function buildJunctionSurfaces(ln: LayoutNode, jz: (p: Vec2) => number, sinks: Sinks, drape?: TerrainSurface): void {
+  if (drape) {
+    drapeJunctionSurfaces(ln, drape, sinks);
+    return;
+  }
   const poly = ln.carriageway;
   for (const [i0, i1, i2] of triangulate(poly)) {
     const z: [number, number, number] = [poly[i0], poly[i1], poly[i2]].map((p) => jz(p) + ROAD_SURFACE_OFFSET) as [
@@ -416,6 +443,24 @@ function buildJunctionSurfaces(ln: LayoutNode, jz: (p: Vec2) => number, sinks: S
       const [zi0, zi1, zo0, zo1] = [i0, i1, o0, o1].map((p) => jz(p) + SIDEWALK_SURFACE_OFFSET);
       sinks.sidewalk.tri(i0, o0, i1, [zi0, zo0, zi1]);
       sinks.sidewalk.tri(o0, o1, i1, [zo0, zo1, zi1]);
+    }
+  }
+}
+
+/**
+ * 交差点の車道舗装と隅の歩道を地形メッシュに密着させる（terrain_elevation_and_road_draping_spec §6.2）
+ * @param ln レイアウトノード
+ * @param drape 地形表面
+ * @param sinks 出力先
+ */
+function drapeJunctionSurfaces(ln: LayoutNode, drape: TerrainSurface, sinks: Sinks): void {
+  const poly = ln.carriageway;
+  for (const [i0, i1, i2] of triangulate(poly)) drapeTriangle(drape, poly[i0], poly[i1], poly[i2], ROAD_SURFACE_OFFSET, sinks.road.data);
+  for (const corner of ln.sidewalkCorners) {
+    for (let k = 0; k < corner.inner.length - 1; k++) {
+      const [i0, i1, o0, o1] = [corner.inner[k], corner.inner[k + 1], corner.outer[k], corner.outer[k + 1]];
+      drapeTriangle(drape, i0, o0, i1, SIDEWALK_SURFACE_OFFSET, sinks.sidewalk.data);
+      drapeTriangle(drape, o0, o1, i1, SIDEWALK_SURFACE_OFFSET, sinks.sidewalk.data);
     }
   }
 }
@@ -532,16 +577,41 @@ function buildNodeOutputs(
    * @returns 標高
    */
   const jz = (p: Vec2): number => junctionSurfaceZ(armEdges, terrain, p, node.z);
+  // 全枝が高架・全枝が指定高さ以外の交差点は地形を基準にするので、地形メッシュに密着させる
+  const elevated =
+    armEdges.length > 0 && (armEdges.every((e) => e.elevationMode === 'viaduct') || armEdges.every((e) => e.elevationMode === 'custom'));
+  const drape = elevated ? undefined : terrain.surface;
   let core: ProceduralRoadMeshData['intersectionCores'][number] | null = null;
   if (ln.carriageway.length >= 3) {
     core = { nodeId: node.id, polygon: ln.carriageway };
-    buildJunctionSurfaces(ln, jz, sinks);
+    buildJunctionSurfaces(ln, jz, sinks, drape);
   }
   const decals = junctionDecals(ln, node, layoutEdges, jz);
   if (node.override === 'scramble') {
-    decals.unshift({ kind: 'scramble_crosswalk', x: node.x, y: node.y, z: node.z + 0.03, angle: 0 });
+    decals.unshift({ kind: 'scramble_crosswalk', x: node.x, y: node.y, z: jz([node.x, node.y]), angle: 0 });
   }
+  emitDecalMesh(decals, sinks.decals.data, drape);
   return { core, decals, props: junctionSignals(ln, node, jz) };
+}
+
+/**
+ * 地形表面が渡されなかったときに、地形セルとこのグラフの地上道路の道路帯から地形表面を作る
+ * @param nodes ノード
+ * @param edges エッジ
+ * @param layout 道路レイアウト
+ * @param terrainCells 地形セル
+ * @param chunksX 地形の横チャンク数
+ * @returns 地形表面（地形セルが無ければ undefined = 平坦・ノード標高補間）
+ */
+function ownSurface(
+  nodes: MapNode[],
+  edges: MapEdge[],
+  layout: ReturnType<typeof resolveRoadLayout>,
+  terrainCells?: TerrainCell[],
+  chunksX?: number,
+): TerrainSurface | undefined {
+  if (!terrainCells || terrainCells.length === 0 || !chunksX) return undefined;
+  return buildTerrainSurface({ cells: terrainCells, chunksX, corridors: collectGroundCorridors(nodes, edges, layout) });
 }
 
 /**
@@ -551,6 +621,7 @@ function buildNodeOutputs(
  * @param edges 道路エッジ配列
  * @param terrainCells 地形セル（省略時は平坦＝ノード標高補間）
  * @param chunksX 地形の横チャンク数
+ * @param surface 地形表面（省略時は terrainCells と、このグラフの地上道路の道路帯から構築する）
  * @returns 4レイヤーメッシュ・デカール・プロップ・交差点コア・警告一覧
  */
 export function buildRoadNetworkGeometry(
@@ -558,13 +629,14 @@ export function buildRoadNetworkGeometry(
   edges: MapEdge[],
   terrainCells?: TerrainCell[],
   chunksX?: number,
+  surface?: TerrainSurface,
 ): ProceduralRoadMeshData {
   const nodeMap = new Map<string, MapNode>(nodes.map((n) => [n.id, n]));
   const edgeMap = new Map<string, MapEdge>(edges.map((e) => [e.id, e]));
-  const terrain: TerrainRef = { cells: terrainCells, chunksX };
   const layout = resolveRoadLayout(nodes, edges);
-  const warnings: ProceduralRoadMeshData['warnings'] = [...layout.warnings];
-  const sinks: Sinks = { road: new TriangleSink(), sidewalk: new TriangleSink(), lines: new TriangleSink() };
+  const terrain: TerrainRef = { cells: terrainCells, chunksX, surface: surface ?? ownSurface(nodes, edges, layout, terrainCells, chunksX) };
+  const warnings: ProceduralRoadMeshData['warnings'] = [...layout.warnings, ...cliffRampWarnings(terrain.surface, nodes, edges)];
+  const sinks: Sinks = { road: new TriangleSink(), sidewalk: new TriangleSink(), lines: new TriangleSink(), decals: new TriangleSink() };
   const decals: Decal[] = [];
   const props: Prop[] = [];
   const intersectionCores: ProceduralRoadMeshData['intersectionCores'] = [];
@@ -595,6 +667,7 @@ export function buildRoadNetworkGeometry(
     layer1RoadVertices: new Float32Array(sinks.road.data),
     layer1SidewalkVertices: new Float32Array(sinks.sidewalk.data),
     layer2LineVertices: new Float32Array(sinks.lines.data),
+    layer3DecalVertices: new Float32Array(sinks.decals.data),
     layer3DecalPlacements: decals,
     layer4PropPlacements: props,
     intersectionCores,
@@ -605,4 +678,32 @@ export function buildRoadNetworkGeometry(
     })),
     warnings,
   };
+}
+
+/**
+ * 道路生成警告の重大度（CLIFF_RAMP は情報、それ以外は警告）
+ * @param code 警告コード
+ * @returns 重大度
+ */
+export function roadWarningSeverity(code: string): 'info' | 'warning' {
+  return code === 'CLIFF_RAMP' ? 'info' : 'warning';
+}
+
+/**
+ * 地形表面の崖スロープ化のうち、このグラフの道路帯が原因のものを警告にする（§5.4）
+ * @param surface 地形表面
+ * @param nodes ノード
+ * @param edges エッジ
+ * @returns 警告
+ */
+function cliffRampWarnings(surface: TerrainSurface | undefined, nodes: MapNode[], edges: MapEdge[]): ProceduralRoadMeshData['warnings'] {
+  if (!surface) return [];
+  const ids = new Set<string>([...nodes.map((n) => n.id), ...edges.map((e) => e.id)]);
+  const out: ProceduralRoadMeshData['warnings'] = [];
+  for (const r of surface.cliffRamps) {
+    if (!r.sourceIds.some((id) => ids.has(id))) continue;
+    out.push({ code: 'CLIFF_RAMP', x: r.x, y: r.y });
+    if (r.grade > STEEP_CLIFF_RAMP_GRADE) out.push({ code: 'STEEP_CLIFF_RAMP', x: r.x, y: r.y });
+  }
+  return out;
 }

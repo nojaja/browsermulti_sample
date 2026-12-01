@@ -87,17 +87,22 @@
   * 坂道交差点の縦断カーブ補間は採用しないことにした。交差点も地形に密着させる（課題 9）。
 
 ### 課題 9：標高（スロープ・崖）上の道路・交差点・地形の破綻（`domain/terrain/` / `domain/road/roadNetwork.ts` / `V3SceneBuilder.ts`）
-* **現状の実装**（計測と撮影は `docs/slope_patterns/before/`、原因の分析は `docs/slope_patterns/fix_proposal.md`）:
+* **従来の実装**（計測と撮影は `docs/slope_patterns/before/`、原因の分析は `docs/slope_patterns/fix_proposal.md`）:
   * 車道は幅方向を左右の縁の 2 頂点で張る。交差点舗装は外周の頂点だけで三角形分割する。そのため尾根・突起・丘の上では、地形が路面を突き抜けたり、交差点全体を覆ったりする（22 ケース合計 3,693 m²、最大 1.93m）。
   * 地形メッシュは 1 セル 2 三角形なのに、道路・車両・建物は双線形補間の標高を使う。非平面セルでは最大 0.75m 食い違う。
   * 横断歩道・停止線は、水平な箱を中心 1 点の高さに置く。坂では片側が路面に沈む（30 / 106 個）。
   * 地上道路は崖を考慮せず、崖に刺さる、または宙に浮く。
-* **対応方針**（[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md)、仕様確定・未実装）:
-  * 地形表面の正を双線形とし、地形メッシュを 6.25m のサブ格子で一致させる。`TerrainSurface` を、描画・道路・車両・建物配置・エディタで共通に使う。
-  * 道路・交差点・路面標示を地形メッシュの三角形で切り分け、地形に密着させる。横断方向も地形に沿って傾けてよい。
-  * 地上道路が崖を横切る箇所は、道路帯の範囲だけ坂にし、両脇を擁壁で閉じる（`CLIFF_RAMP` / `STEEP_CLIFF_RAMP`）。
-  * セル標高の意味（北西角の標高）は変えない。
-* **影響**: 車両の接地（`MapCollisionQuery`）、建物配置（`domain/placement/`）、ランタイム物理マップの標高同期（`V3RuntimeBridge`）が参照する標高関数が `TerrainSurface` に変わる。生成順は「道路レイアウト → 地形表面 → 各メッシュ・配置」とする。
+* **対応**（[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md)、2026-12-01 実装済み）:
+  * 地形表面の正を双線形とし、地形メッシュを 6.25m のサブ格子で一致させた（`terrainSurface.ts`。平面のセルは 2 三角形にまとめる）。`TerrainSurface` を、描画・道路・車両・建物配置・エディタ・`lint:map` で共通に使う。
+  * 道路・交差点・路面標示を地形メッシュの三角形で切り分け、地形に密着させた（`terrainDrape.ts`、路面標示は `roadDecals.ts` の `layer3DecalVertices`）。横断方向も地形に沿って傾く。
+  * 地上道路が崖を横切る箇所は、道路帯の範囲だけ坂にし、両脇を擁壁で閉じた（`roadCorridor.ts`、`CLIFF_RAMP` / `STEEP_CLIFF_RAMP`）。
+  * セル標高の意味（北西角の標高）は変えていない。
+  * 26 ケースの計測で、地形の突き抜け・路面標示の埋没・路面の浮き・段差はすべて 0 になった（`docs/slope_patterns/after/`）。
+* **影響**: 車両の接地（`MapCollisionQuery`）、建物配置（`domain/placement/`）、ランタイム物理マップの標高同期（`V3RuntimeBridge`）が参照する標高関数は `TerrainSurface` に変わった。生成順は「道路レイアウト → 地形表面 → 各メッシュ・配置」である。
+* **残課題**:
+  * 地形の三角形数（yamanote_full で 1.1 万 → 11 万）。ねじれに応じてセルごとの分割数を変えると減らせる。
+  * `STEEP_CLIFF_RAMP` の閾値 15% は暫定値で、車両物理の登坂能力に合わせて調整する。
+  * エディタの 3D 簡易プレビューの道路リボン（`MapEditorStore.buildRoadRibbons`）は、中心線の点の高さで描く簡易表示のまま（地形密着の対象外）。
 
 ---
 
