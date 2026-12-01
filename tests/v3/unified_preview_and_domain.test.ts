@@ -15,6 +15,12 @@ import {
 import { MapEditorStore } from '../../editor/MapEditorStore';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 
+const BUILDING_ASSET_ID = 'building-a';
+
+/**
+ * 統一プレビュー検証用プロジェクト生成
+ * @returns テスト用 MapProject
+ */
 function createUnifiedTestProject(): MapProject {
   const cells = Array.from({ length: TERRAIN_CELLS_PER_CHUNK * TERRAIN_CELLS_PER_CHUNK }, (_, i) => ({
     z: i === 18 ? 12 : 0, // (rx=2, ry=2) セルを標高 12m の山にする
@@ -72,8 +78,8 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
   const manifest: AssetManifest = {
     version: '1.0',
     items: {
-      'building-a': {
-        assetId: 'building-a',
+      [BUILDING_ASSET_ID]: {
+        assetId: BUILDING_ASSET_ID,
         renderMode: 'mesh_3d',
         modelPath: 'models/building-a.glb',
         boundsMeters: [10, 12, 10],
@@ -114,13 +120,13 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     const simple = store.buildSimple3DPreview(0, 0, manifest);
     const real = buildPreviewSceneDescriptor(project, manifest);
 
-    const pool: BlueprintSlot[] = [{ assetId: 'building-a', weight: 1, span: [1, 1], alignToRoad: true }];
+    const pool: BlueprintSlot[] = [{ assetId: BUILDING_ASSET_ID, weight: 1, span: [1, 1], alignToRoad: true }];
     const domainBuildings = placeChunkBlocks(project, 0, 0, pool);
     const simpleBuildings = simple.boxes.filter((b) => b.kind === 'building');
-    const realBuildings = real.modelInstances.filter((m) => m.assetId === 'building-a');
+    const realBuildings = real.modelInstances.filter((m) => m.assetId === BUILDING_ASSET_ID);
 
-    expect(simpleBuildings.length).toBe(domainBuildings.length);
-    expect(realBuildings.length).toBe(domainBuildings.length);
+    expect(simpleBuildings).toHaveLength(domainBuildings.length);
+    expect(realBuildings).toHaveLength(domainBuildings.length);
 
     // スプライン曲線上の頂点 (100, 70) 付近に建物が衝突配置されていないこと
     const onSplineCurve = domainBuildings.filter((b) => {
@@ -133,7 +139,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     // オブジェクト解決も 2D / 簡易プレビュー / 実ゲームプレビューで一致すること
     const resolvedObjects = resolveWorldObjects(project);
     expect(resolvedObjects.some((o) => o.id === 'obj_custom_1')).toBe(true);
-    expect(simple.boxes.filter((b) => b.kind === 'prop' || b.kind === 'pickup').length).toBe(resolvedObjects.length);
+    expect(simple.boxes.filter((b) => b.kind === 'prop' || b.kind === 'pickup')).toHaveLength(resolvedObjects.length);
   });
 
   it('4. 直線道路の4レイヤー生成で歩道分離・路肩実線＋車線破線・ゼブラ横断歩道＆停止線が出力される', () => {

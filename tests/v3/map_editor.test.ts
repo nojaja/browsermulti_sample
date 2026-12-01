@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 
+/**
+ * エディタテスト用プロジェクト生成
+ * @returns 2 ノード・1 エッジの MapProject
+ */
 function createEditorProject(): MapProject {
   return {
     version: '3.0',
@@ -43,9 +47,19 @@ describe('マップエディタ・プレビュー連携 (map_architecture_and_ed
     expect(store.getProject().nodes).toHaveLength(2);
 
     store.applyCommand({
+      /**
+       * ノード n3 を追加する
+       * @param p 適用前プロジェクト
+       * @returns 適用後プロジェクト
+       */
       execute(p) {
         return { ...p, nodes: [...p.nodes, { id: 'n3', x: 600, y: 600, z: 0 }] };
       },
+      /**
+       * ノード n3 を取り除く
+       * @param p 取り消し前プロジェクト
+       * @returns 取り消し後プロジェクト
+       */
       undo(p) {
         return { ...p, nodes: p.nodes.filter((n) => n.id !== 'n3') };
       },
@@ -93,18 +107,51 @@ describe('マップエディタ・プレビュー連携 (map_architecture_and_ed
   it('IndexedDB 自動ドラフト保存と BroadcastChannel プレビュー送信が呼び出せる', async () => {
     const memStore = new Map<string, unknown>();
     const fakeIdb = {
+      /**
+       * メモリ上の DB を開く IDBOpenDBRequest スタブ
+       * @returns onupgradeneeded / onsuccess を非同期に呼ぶリクエスト
+       */
       open: () => {
         const db = {
-          objectStoreNames: { contains: () => true },
+          objectStoreNames: {
+            /**
+             * ストア存在確認（常に存在）
+             * @returns true
+             */
+            contains: () => true,
+          },
+          /**
+           * ストア作成（何もしない）
+           * @returns 空オブジェクト
+           */
           createObjectStore: () => ({}),
+          /**
+           * トランザクション開始
+           * @returns objectStore を返すトランザクションスタブ
+           */
           transaction: () => ({
+            /**
+             * オブジェクトストア取得
+             * @returns put / get を持つメモリストア
+             */
             objectStore: () => ({
+              /**
+               * 値を保存する
+               * @param val 保存値
+               * @param key キー
+               * @returns onsuccess を非同期に呼ぶリクエスト
+               */
               put: (val: unknown, key: string) => {
                 memStore.set(key, val);
                 const req: { onsuccess?: () => void } = {};
                 queueMicrotask(() => req.onsuccess?.());
                 return req;
               },
+              /**
+               * 値を取得する
+               * @param key キー
+               * @returns result と onsuccess を持つリクエスト
+               */
               get: (key: string) => {
                 const req: { result?: unknown; onsuccess?: () => void } = {
                   result: memStore.get(key),
@@ -114,6 +161,7 @@ describe('マップエディタ・プレビュー連携 (map_architecture_and_ed
               },
             }),
           }),
+          /** DB を閉じる（何もしない） */
           close: () => {},
         };
         const req: { result: typeof db; onupgradeneeded?: () => void; onsuccess?: () => void } = {
@@ -128,10 +176,16 @@ describe('マップエディタ・プレビュー連携 (map_architecture_and_ed
     };
 
     const posted: unknown[] = [];
+    /** 送信内容を記録する BroadcastChannel スタブ */
     class FakeBroadcastChannel {
+      /**
+       * 送信メッセージを記録する
+       * @param msg 送信メッセージ
+       */
       postMessage(msg: unknown) {
         posted.push(msg);
       }
+      /** チャンネルを閉じる（何もしない） */
       close() {}
     }
 

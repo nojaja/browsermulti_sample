@@ -25,8 +25,9 @@
 domain/                         # 【共通ドメインロジック】DOM / Node.js API 非依存・単一ソース
 ├── schema/                     # プロジェクトJSON・asset-manifest.json・リージョンバイナリ型定義
 ├── math/                       # 決定論的PRNG (Mulberry32) / Rendezvous Hashing / スプライン展開
-├── road/                       # 4レイヤー道路断面展開・交差点自動トリム・縦断カーブ計算
-└── placement/                  # 25m地形補間・多角形ゾーニング・10mマルチブロック衝突判定
+├── road/                       # 4レイヤー道路断面展開・交差点自動トリム・地形密着（地形三角形での切り分け）
+├── terrain/                    # 25m地形表面（双線形・TerrainSurface）・サブ格子地形メッシュ・崖のスロープ化
+└── placement/                  # 多角形ゾーニング・10mマルチブロック衝突判定（標高は TerrainSurface を参照）
 
 src/                            # 【ゲーム本体 兼 実ゲームプレビュー】
 ├── main.ts                     # エントリポイント（本番モード / プレビューモード切替）

@@ -10,6 +10,8 @@ import {
   resolveRenderModeForAsset,
 } from '../../src/map/V3RuntimeBridge';
 
+const BUILDING_ASSET_ID = 'building-a';
+
 describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC・多層物理・描画抽象化)', () => {
   it('3段階ロードリング (Active 3x3 / Visual 5x5 / Summary Only) とリージョンLRUキャッシュが機能する', () => {
     const streamer = new RegionStreamManager({ maxCachedRegions: 4 });
@@ -101,8 +103,10 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
   });
 
   it('別タブエディタからの BroadcastChannel プレビュー受信でプロジェクトを更新できる', () => {
+    /** 受信専用の BroadcastChannel スタブ */
     class FakeBroadcastChannel {
       onmessage: ((ev: MessageEvent) => void) | null = null;
+      /** チャンネルを閉じる（何もしない） */
       close() {}
     }
     vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
@@ -162,13 +166,13 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
         },
       ],
       terrainCells: Array.from({ length: 64 }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
-      manualStamps: [{ id: 'st1', x: 60, y: 40, z: 0, rotationRad: 0, assetId: 'building-a' }],
+      manualStamps: [{ id: 'st1', x: 60, y: 40, z: 0, rotationRad: 0, assetId: BUILDING_ASSET_ID }],
     };
     const manifest: AssetManifest = {
       version: '1.0',
       items: {
-        'building-a': {
-          assetId: 'building-a',
+        [BUILDING_ASSET_ID]: {
+          assetId: BUILDING_ASSET_ID,
           renderMode: 'mesh_3d',
           modelPath: 'models/building-a.glb',
           boundsMeters: [10, 12, 10],
@@ -201,12 +205,12 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
     expect(desc.roadVertices[1]).toBeGreaterThan(0.04);
     expect(desc.crosswalkDecals.length).toBeGreaterThan(0);
     expect(desc.modelInstances.length).toBeGreaterThan(1);
-    expect(desc.modelInstances.some((m) => m.assetId === 'building-a' && m.scale === 5)).toBe(true);
+    expect(desc.modelInstances.some((m) => m.assetId === BUILDING_ASSET_ID && m.scale === 5)).toBe(true);
 
     // zoningAreas が空のプロジェクトでも建物が自動配置されること
     const noZoneProject = { ...project, zoningAreas: [], manualStamps: [] };
     const noZoneDesc = buildPreviewSceneDescriptor(noZoneProject, manifest);
-    expect(noZoneDesc.modelInstances.some((m) => m.assetId === 'building-a')).toBe(true);
+    expect(noZoneDesc.modelInstances.some((m) => m.assetId === BUILDING_ASSET_ID)).toBe(true);
   });
 
   it('spline エッジの制御点カーブと object レイヤー配置物が compileV3ProjectToCityMap へ反映される', () => {

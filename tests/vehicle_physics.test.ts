@@ -6,6 +6,7 @@ import { InputAction } from '../src/input/InputManager';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { DecalParticlePool } from '../src/engine/DecalParticlePool';
 import { TileType } from '../src/map/MapData';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * テスト用ワールド生成
@@ -70,8 +71,11 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
 
   it('車両同士の衝突で質量比に応じた押し出しと双方への衝突ダメージが発生する', () => {
     const world = makeWorld();
-    const truck = world.spawnVehicle('truck', 60, 60, 0);
-    const compact = world.spawnVehicle('compact', 62.5, 60, Math.PI);
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 3, halfHeightTiles: 2 });
+    expect(spot).not.toBeNull();
+    const { x, y } = spot!;
+    const truck = world.spawnVehicle('truck', x - 1.25, y, 0);
+    const compact = world.spawnVehicle('compact', x + 1.25, y, Math.PI);
     truck.vx = 18;
     compact.vx = -18;
 

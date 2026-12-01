@@ -14,6 +14,12 @@ import {
 } from '../../editor/EditorLayerController';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 
+const BUILDING_ASSET_ID = 'building-a';
+
+/**
+ * レイヤー編集テスト用プロジェクト生成
+ * @returns テスト用 MapProject
+ */
 function createLayerTestProject(): MapProject {
   const chunksX = 2;
   const chunksY = 2;
@@ -167,7 +173,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
 
   it('5. 2D編集でノードや建物スタンプを選択して詳細取得・移動でき、Undo/Redoできる (レイヤー排他)', () => {
     const proj = createLayerTestProject();
-    proj.manualStamps = [{ id: 'st_1', x: 150, y: 150, z: 0, rotationRad: 0, assetId: 'building-a' }];
+    proj.manualStamps = [{ id: 'st_1', x: 150, y: 150, z: 0, rotationRad: 0, assetId: BUILDING_ASSET_ID }];
     const store = new MapEditorStore(proj);
     const ctrl = new EditorLayerController(store);
 
@@ -184,7 +190,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     ctrl.setActiveLayer('object');
     expect(ctrl.selectAtWorld(140, 130, 20)).toBeNull();
     const selStamp = ctrl.selectAtWorld(152, 148, 20);
-    expect(selStamp).toMatchObject({ kind: 'stamp', id: 'st_1', assetId: 'building-a' });
+    expect(selStamp).toMatchObject({ kind: 'stamp', id: 'st_1', assetId: BUILDING_ASSET_ID });
     expect(ctrl.moveSelectedTo(220, 210)).toBe(true);
     expect(store.getProject().manualStamps.find((s) => s.id === 'st_1')).toMatchObject({
       x: 220,
@@ -214,7 +220,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     });
 
     const bldgDesc = describeAssetItem({
-      assetId: 'building-a',
+      assetId: BUILDING_ASSET_ID,
       renderMode: 'mesh_3d',
       boundsMeters: [10, 11.45, 10],
       spanBlocks: [1, 1],
@@ -282,7 +288,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(store.getProject().chunksX).toBe(4);
     expect(store.getProject().chunksY).toBe(3);
     // 4チャンク*8=32, 3チャンク*8=24 -> 768セル
-    expect(store.getProject().terrainCells.length).toBe(4 * 8 * (3 * 8));
+    expect(store.getProject().terrainCells).toHaveLength(4 * 8 * (3 * 8));
 
     store.undo();
     expect(store.getProject().chunksX).toBe(2);
@@ -324,7 +330,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const after = resolveWorldObjects(store.getProject());
     expect(after.some((o) => o.id === lamp.id)).toBe(false);
     expect(after.some((o) => o.kind === 'lamp' && o.x === 280 && o.y === 280)).toBe(true);
-    expect(after.length).toBe(before.length);
+    expect(after).toHaveLength(before.length);
   });
 
   it('12. タイルレイヤーで park に設定されたブロックには placeChunkBlocks が建物を配置しないこと', () => {
@@ -336,7 +342,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     ctrl.setTileRole('commercial');
     ctrl.paintTileCell(0, 0);
 
-    const pool: BlueprintSlot[] = [{ assetId: 'building-a', weight: 1, span: [1, 1], alignToRoad: false }];
+    const pool: BlueprintSlot[] = [{ assetId: BUILDING_ASSET_ID, weight: 1, span: [1, 1], alignToRoad: false }];
     const placed = placeChunkBlocks(store.getProject(), 0, 0, pool);
     expect(placed.some((b) => b.bx === 0 && b.by === 0)).toBe(true);
     // (1, 1) は park のままなので建物は配置されない

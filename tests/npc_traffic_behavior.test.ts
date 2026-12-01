@@ -9,22 +9,30 @@ type TestCityMap = WorldState['map'];
 /**
  * 北側が歩道に隣接する水平道路タイルの検索
  *
- * 上側が SIDEWALK、右隣が ROAD である道路タイル座標を返す。
- * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+ * 前後 6 タイルにわたり上側が SIDEWALK、自身と下側が ROAD の直線区間にある道路タイル座標を返す。
+ * v3 マップの不規則な交差部を避けて直線の水平道路を選ぶため、区間長と下側車線も条件に含める。
  * @param map - 検索対象の CityMap
  * @returns 見つかったタイル座標。存在しない場合は null
  */
 function findRoadSouthOfSidewalk(map: TestCityMap): { tx: number; ty: number } | null {
+  /**
+   * 直線歩道沿い判定
+   * @param tx - 中心タイル X
+   * @param ty - 中心タイル Y
+   * @returns 前後 6 タイルが上側歩道・自身と下側道路の場合 true
+   */
+  const isStraightEdge = (tx: number, ty: number): boolean => {
+    for (let dx = -6; dx <= 6; dx++) {
+      const x = tx + dx;
+      if (map.tiles[(ty - 1) * map.width + x] !== TileType.SIDEWALK) return false;
+      if (map.tiles[ty * map.width + x] !== TileType.ROAD) return false;
+      if (map.tiles[(ty + 1) * map.width + x] !== TileType.ROAD) return false;
+    }
+    return true;
+  };
   for (let ty = 4; ty < map.height - 4; ty++) {
-    for (let tx = 6; tx < map.width - 6; tx++) {
-      const idx = ty * map.width + tx;
-      if (
-        map.tiles[idx] === TileType.ROAD &&
-        map.tiles[(ty - 1) * map.width + tx] === TileType.SIDEWALK &&
-        map.tiles[ty * map.width + (tx + 1)] === TileType.ROAD
-      ) {
-        return { tx, ty };
-      }
+    for (let tx = 8; tx < map.width - 8; tx++) {
+      if (isStraightEdge(tx, ty)) return { tx, ty };
     }
   }
   return null;
@@ -73,28 +81,38 @@ function assertStepSpawnsOutsideView(
 /**
  * 停止線なし・東向き連続道路のワールド座標検索
  *
- * 信号停止線がなく東向き矢印を持つ連続3タイルの開始中心座標を返す。
- * 複数テストで重複していた探索ループを共通化し認知的複雑度を抑えるために定義。
+ * 信号停止線がなく東向き矢印を持つ道路が東へ 10 タイル続き、30m 以内に信号ゾーンが無い開始中心座標を返す。
+ * 停止・再発進の検証中に交差点・道路終端・赤信号へ達しないよう、十分な直線区間を確保する。
  * @param map - 検索対象の CityMap
  * @returns 開始タイルのワールド中心座標（見つからない場合はフォールバック座標）
  */
 function findClearEastRoadPos(map: TestCityMap): { x: number; y: number } {
+  /**
+   * 東向き直線区間判定
+   * @param tx - 開始タイル X
+   * @param ty - 開始タイル Y
+   * @returns 東へ 10 タイル停止線なしの東向き道路が続く場合 true
+   */
+  const isClearEastRun = (tx: number, ty: number): boolean => {
+    for (let dx = 0; dx < 10; dx++) {
+      const i = ty * map.width + tx + dx;
+      if (map.tiles[i] !== TileType.ROAD || map.stopLines[i] !== 0 || (map.roadArrows[i] & 2) === 0) return false;
+    }
+    return true;
+  };
+  /**
+   * 信号ゾーン離隔判定
+   * @param x - ワールド X
+   * @param y - ワールド Y
+   * @returns 全信号ゾーンから 30m 超離れている場合 true
+   */
+  const isFarFromSignals = (x: number, y: number): boolean =>
+    map.trafficLightZones.every((z) => Math.hypot(z.x - x, z.y - y) > 30);
   for (let ty = 4; ty < map.height - 4; ty++) {
-    for (let tx = 4; tx < map.width - 8; tx++) {
-      const i0 = ty * map.width + tx;
-      const i1 = ty * map.width + tx + 1;
-      const i2 = ty * map.width + tx + 2;
-      if (
-        map.tiles[i0] === TileType.ROAD &&
-        map.tiles[i1] === TileType.ROAD &&
-        map.tiles[i2] === TileType.ROAD &&
-        map.stopLines[i0] === 0 &&
-        map.stopLines[i1] === 0 &&
-        map.stopLines[i2] === 0 &&
-        (map.roadArrows[i0] & 2) !== 0
-      ) {
-        return { x: (tx + 0.5) * map.tileSize, y: (ty + 0.5) * map.tileSize };
-      }
+    for (let tx = 4; tx < map.width - 14; tx++) {
+      const x = (tx + 0.5) * map.tileSize;
+      const y = (ty + 0.5) * map.tileSize;
+      if (isClearEastRun(tx, ty) && isFarFromSignals(x, y)) return { x, y };
     }
   }
   return { x: 30, y: 20 };
@@ -365,6 +383,13 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('プレイヤーに車から降ろされた警察以外のNPCは銃を持たない場合、車を奪い返す行動をとる', () => {
     const world = makeWorld();
+    // 周囲の歩行者（カーシーフ等）が先に車を奪わないよう、NPC の発生を止めて既存 NPC を除く
+    for (const z of world.map.mapZones) {
+      z.car_density = 0;
+      z.ped_density = 0;
+    }
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
     const p1 = world.addPlayer('p1', 'Alice', false);
     const npcCar = world.npcManager.spawnNpcVehicle('sedan', p1.x + 1.5, p1.y, 0, 'civilian');
     npcCar.aiDriver!.isAggressivePersonality = false;

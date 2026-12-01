@@ -1177,9 +1177,9 @@ export class ChunkRenderer {
 
   /**
    * 街灯 InstancedMesh 構築
-   * @param dummy 行列計算用ダミーオブジェクト
+   * @param _dummy 行列計算用ダミーオブジェクト（未使用）
    * @param lamps 街灯座標配列
-   * @param timeOfDay 時間帯
+   * @param _timeOfDay 時間帯（未使用）
    * @param getPropElev 標高取得コールバック
    * @description 街灯の支柱と発光ヘッドの InstancedMesh を生成する。
    */
@@ -1189,17 +1189,43 @@ export class ChunkRenderer {
     _timeOfDay: TimeOfDay,
     getPropElev: (px: number, py: number) => number,
   ): void {
-    if (lamps.length === 0 || typeof window === 'undefined' || typeof fetch === 'undefined') return;
-    const loader = new GLTFLoader();
-    void loader.loadAsync('./assets/v3/models/light-square.glb').then((gltf) => {
-      for (const p of lamps) {
-        const ez = getPropElev(p.x, p.y);
-        const clone = gltf.scene.clone();
-        clone.position.set(p.x, ez, p.y);
-        clone.scale.setScalar(2.0);
-        this.group.add(clone);
-      }
-    });
+    this.placePropModelInstances('./assets/v3/models/light-square.glb', lamps, getPropElev, 2.0);
+  }
+
+  /**
+   * 処理名: 外部 GLB 小物の配置
+   *
+   * 処理概要:
+   * GLB を非同期に読み込み、各座標の地面標高へ複製を配置する。読み込みに失敗した場合は警告を出して小物を省略する
+   *
+   * 実装理由:
+   * 街灯・自販機は外部アセット化されており、配信環境やテスト環境で取得できなくても
+   * 未処理の Promise 拒否にせず、マップ描画を継続するため
+   * @param url GLB の URL
+   * @param points 配置座標
+   * @param getPropElev 標高取得コールバック
+   * @param scale 拡大率
+   */
+  private placePropModelInstances(
+    url: string,
+    points: Array<{ x: number; y: number }>,
+    getPropElev: (px: number, py: number) => number,
+    scale = 1.0,
+  ): void {
+    if (points.length === 0 || typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    new GLTFLoader()
+      .loadAsync(url)
+      .then((gltf) => {
+        for (const p of points) {
+          const clone = gltf.scene.clone();
+          clone.position.set(p.x, getPropElev(p.x, p.y), p.y);
+          clone.scale.setScalar(scale);
+          this.group.add(clone);
+        }
+      })
+      .catch((err: unknown) => {
+        console.warn(`[ChunkRenderer] 小物モデルを読み込めないため省略します: ${url}`, err);
+      });
   }
 
   /**
@@ -1223,7 +1249,7 @@ export class ChunkRenderer {
 
   /**
    * 自動販売機 InstancedMesh 構築
-   * @param dummy 行列計算用ダミーオブジェクト
+   * @param _dummy 行列計算用ダミーオブジェクト（未使用）
    * @param vendings 自販機座標配列
    * @param getPropElev 標高取得コールバック
    * @description 自動販売機ボックスの InstancedMesh を生成する。
@@ -1233,16 +1259,7 @@ export class ChunkRenderer {
     vendings: Array<{ x: number; y: number }>,
     getPropElev: (px: number, py: number) => number,
   ): void {
-    if (vendings.length === 0 || typeof window === 'undefined' || typeof fetch === 'undefined') return;
-    const loader = new GLTFLoader();
-    void loader.loadAsync('./assets/v3/models/vending_machine.glb').then((gltf) => {
-      for (const p of vendings) {
-        const ez = getPropElev(p.x, p.y);
-        const clone = gltf.scene.clone();
-        clone.position.set(p.x, ez, p.y);
-        this.group.add(clone);
-      }
-    });
+    this.placePropModelInstances('./assets/v3/models/vending_machine.glb', vendings, getPropElev);
   }
 
   /**

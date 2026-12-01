@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { WorldState, computeVehicleObbContact } from '../src/game/WorldState';
 import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game/constants';
 import { TileType } from '../src/map/MapData';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * 街区内部の安全タイル中心座標検索
@@ -24,6 +25,25 @@ function findSafeInnerTileCenter(map: WorldState['map']): { x: number; y: number
     }
   }
   return null;
+}
+
+/**
+ * 徒歩警官のプレイヤー接触防止
+ *
+ * 警官・SWAT 歩行者だけをプレイヤーから離れた座標へ移動させ、パトカーの追跡は継続させる。
+ * 台数上限の検証中に徒歩警官の接触で BUSTED となり手配度がリセットされるのを防ぐために定義。
+ * @param world - 対象の WorldState
+ * @param p1 - 基準となるプレイヤー座標
+ * @param p1.x - プレイヤーの X 座標
+ * @param p1.y - プレイヤーの Y 座標
+ */
+function keepFootCopsAwayFromPlayer(world: WorldState, p1: { x: number; y: number }): void {
+  for (const ped of world.npcManager.pedestrians) {
+    if (ped.role === 'cop' || ped.role === 'swat_trooper') {
+      ped.x = p1.x + 120;
+      ped.y = p1.y + 120;
+    }
+  }
 }
 
 /**
@@ -228,8 +248,11 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   it('Lv.1 は警察に視認されていない間のみ自然解除タイマーが進み、視認中は解除されない', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = world.map.spawnPoints[0].x;
-    p1.y = world.map.spawnPoints[0].y;
+    // パトカー (+10m) との間に建物や段差が無い直線道路上にプレイヤーを置く
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 4, halfHeightTiles: 1 });
+    expect(spot).not.toBeNull();
+    p1.x = spot!.x - 5;
+    p1.y = spot!.y;
     world.addCrimeScore(p1.id, 100);
     expect(p1.wantedLevel).toBe(1);
 
@@ -323,6 +346,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
       p1.wantedCooldownTimer = 0;
       p1.x = 100 + Math.cos(i * 0.05) * 15;
       p1.y = 100 + Math.sin(i * 0.05) * 15;
+      keepFootCopsAwayFromPlayer(world, p1);
       world.step(1 / 60);
     }
 
@@ -337,6 +361,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
     for (let i = 0; i < 60 * 10; i++) {
       p1.x = 100 + Math.cos(i * 0.05) * 15;
       p1.y = 100 + Math.sin(i * 0.05) * 15;
+      keepFootCopsAwayFromPlayer(world, p1);
       world.step(1 / 60);
     }
 
@@ -367,6 +392,9 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
       p1.y = pCar.y;
       p1.vx = pCar.vx;
       p1.vy = pCar.vy;
+      // 台数上限の検証中にパトカーの体当たりで自車が爆発して手配が解除されないよう耐久を維持する
+      pCar.hp = pCar.maxHp;
+      keepFootCopsAwayFromPlayer(world, p1);
       world.step(1 / 60);
     }
 
@@ -894,15 +922,18 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('停止車両に乗車時、警官が車両の近くにいるが車体に接触していない状態ではBUSTEDにならず、車体に接触してからBUSTEDになる', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
+    expect(spot).not.toBeNull();
+    const { x, y } = spot!;
+    const pCar = world.spawnVehicle('sedan', x, y, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = x;
+    p1.y = y;
     world.addCrimeScore(p1.id, 150); // Lv.1
 
-    // sedan の幅は 1.9m (半幅 0.95m)。y = 98.2 なら carSurfaceDist は 100 - 0.95 - 98.2 = 0.85m あり接触していない (半径 0.4m)
-    const cop = world.npcManager.spawnPedestrian('cop', 100, 98.2, undefined, 'pistol');
+    // sedan の幅は 1.9m (半幅 0.95m)。y - 1.8 なら carSurfaceDist は 1.8 - 0.95 = 0.85m あり接触していない (半径 0.4m)
+    const cop = world.npcManager.spawnPedestrian('cop', x, y - 1.8, undefined, 'pistol');
     cop.state = 'arrest';
     cop.targetId = p1.id;
 

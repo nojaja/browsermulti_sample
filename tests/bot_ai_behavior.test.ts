@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TileType } from '../src/map/MapData';
 import { WorldState } from '../src/game/WorldState';
+import { paveArea, sculptStepWithRamp } from './helpers/v3Terrain';
 
 /**
  * テスト用ワールド生成
@@ -446,49 +447,50 @@ describe('BOT プレイヤー AI 行動仕様', () => {
 
   it('武器所有BOTは段差壁(1.5m)を避けて迂回路またはスロープ経由でターゲットに到達できる', () => {
     const world = makeWorld();
-    const map = world.map;
-    const baseTx = 20;
-    const baseTy = 20;
-    prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.SIDEWALK);
-    if (!map.baseElevations) map.baseElevations = new Uint8Array(map.width * map.height);
-    if (!map.slopeTiles) map.slopeTiles = new Uint8Array(map.width * map.height);
+    // v3 の段差は 25m 地形セルで決まるため、低台と高台の間を 1.5m の崖とし、北側の帯だけスロープで繋ぐ
+    const { layout, restore } = sculptStepWithRamp(world);
+    try {
+      const { stepX, lowZ, highZ } = layout;
+      const cliffY = (layout.cliffY0 + layout.cliffY1) / 2;
+      paveArea(world, 0, layout.rampY0, stepX + 20, layout.cliffY1, TileType.SIDEWALK);
+      // スロープ帯の南縁は低台セルとの継ぎ目で段差になるため建物で塞ぎ、スロープへは西側の低台からのみ入れるようにする
+      paveArea(world, layout.rampStartX, layout.rampY1 - 1, stepX - 0.5, layout.rampY1 + 1, TileType.BUILDING);
+      for (const z of world.map.mapZones) {
+        z.car_density = 0;
+        z.ped_density = 0;
+      }
+      world.vehicles.clear();
+      world.npcManager.pedestrians.length = 0;
 
-    // BOTとターゲットの間に登れない段差(標高1 = 1.5m)の壁を設置
-    for (let dy = -1; dy <= 1; dy++) {
-      map.baseElevations[(baseTy + dy) * map.width + baseTx] = 1;
+      const bot = world.addPlayer('bot1', 'Bot-1', true);
+      bot.weapons.push({ id: 'pistol', ammo: 30 });
+      bot.activeWeaponIndex = 1;
+      bot.x = stepX - 12;
+      bot.y = cliffY;
+      bot.z = lowZ;
+
+      // ターゲットは崖の上の高台に置き、崖を直登できない BOT はスロープ帯を経由する必要がある
+      const target = world.addPlayer('p1', 'Target', false);
+      target.invulnTimer = 999;
+      target.x = stepX + 6;
+      target.y = cliffY;
+      target.z = highZ;
+
+      bot.botTargetId = target.id;
+      bot.botTargetTimer = 30.0;
+
+      // 到達後は戦闘挙動で動き回るため、6m 以内へ到達した時点で判定する
+      for (let i = 0; i < 1200 && Math.hypot(target.x - bot.x, target.y - bot.y) >= 6.0; i++) {
+        world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+        world.step(1 / 60);
+      }
+
+      const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
+      expect(finalDist).toBeLessThan(6.0);
+      expect(bot.z).toBeGreaterThanOrEqual(highZ - 0.1);
+    } finally {
+      restore();
     }
-    // ターゲット側は段差上の高台(標高1)にし、南側(baseTy + 2)に東向き上りスロープ(slope=2)を配置
-    map.baseElevations[baseTy * map.width + (baseTx + 2)] = 1;
-    map.baseElevations[baseTy * map.width + (baseTx + 3)] = 1;
-    map.slopeTiles[(baseTy + 2) * map.width + baseTx] = 2; // 東(+X)へ登るスロープ
-    map.baseElevations[(baseTy + 2) * map.width + (baseTx + 1)] = 1;
-    map.baseElevations[(baseTy + 1) * map.width + (baseTx + 1)] = 1;
-    map.baseElevations[(baseTy + 1) * map.width + (baseTx + 2)] = 1;
-
-    const bot = world.addPlayer('bot1', 'Bot-1', true);
-    bot.weapons.push({ id: 'pistol', ammo: 30 });
-    bot.activeWeaponIndex = 1;
-    bot.x = (baseTx - 3 + 0.5) * map.tileSize;
-    bot.y = (baseTy + 0.5) * map.tileSize;
-    bot.z = 0;
-
-    const target = world.addPlayer('p1', 'Target', false);
-    target.invulnTimer = 999;
-    target.x = (baseTx + 2 + 0.5) * map.tileSize;
-    target.y = (baseTy + 0.5) * map.tileSize;
-    target.z = 1.5;
-
-    bot.botTargetId = target.id;
-    bot.botTargetTimer = 30.0;
-
-    for (let i = 0; i < 600; i++) {
-      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
-      world.step(1 / 60);
-    }
-
-    const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
-    expect(finalDist).toBeLessThan(6.0);
-    expect(bot.z).toBeGreaterThanOrEqual(1.4);
   });
 
   it('到達不能なターゲットに対してもキャッシュのクールダウンにより毎フレームA*を再実行しない', () => {

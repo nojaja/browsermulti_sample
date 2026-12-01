@@ -400,6 +400,73 @@ export async function loadV3MapProject(mapId: string): Promise<MapProject> {
   return project;
 }
 
+const WAYPOINT_MARKER = '_wp_';
+
+/**
+ * 処理名: 高架経由点の路線別グルーピング
+ *
+ * 処理概要:
+ * `<路線ID>_wp_<連番>` ノードを路線 ID ごとにまとめ、連番順に並べる（路線 ID が空のノードは対象外）
+ *
+ * 実装理由:
+ * convert:v2 が高架ネットワークを経由点ノードへ展開しているため、路線単位の順序付き経由点列へ戻す必要がある
+ * @param nodes v3 マップの全ノード
+ * @returns 路線 ID から連番順ノード配列への対応
+ */
+function groupWaypointNodesByLine(nodes: MapProject['nodes']): Map<string, MapProject['nodes']> {
+  const lines = new Map<string, { index: number; node: MapProject['nodes'][number] }[]>();
+  for (const node of nodes) {
+    const markerAt = node.id.lastIndexOf(WAYPOINT_MARKER);
+    if (markerAt <= 0) continue;
+    const lineId = node.id.slice(0, markerAt);
+    const points = lines.get(lineId) ?? [];
+    points.push({ index: Number(node.id.slice(markerAt + WAYPOINT_MARKER.length)), node });
+    lines.set(lineId, points);
+  }
+  const sorted = new Map<string, MapProject['nodes']>();
+  for (const [lineId, points] of lines) {
+    sorted.set(lineId, points.sort((a, b) => a.index - b.index).map((p) => p.node));
+  }
+  return sorted;
+}
+
+/**
+ * 処理名: 高架ネットワーク復元
+ *
+ * 処理概要:
+ * 路線ごとの経由点列を高架ネットワークへ戻す。
+ * 経由エッジが rail なら鉄道、road なら首都高とし、路線 ID が `_loop` で終わる鉄道は外周環状線として扱う。
+ *
+ * 実装理由:
+ * convert:v2 は v2 の elevatedNetworks を路線単位の経由点ノードと viaduct エッジへ展開して保存する。
+ * 全経由点を 1 本の環状鉄道へ連結すると、中央線や首都高が地上の線路として道路を分断するため、路線単位で復元する
+ * @param project v3 マップ
+ * @param ts 1 タイルのメートル数
+ * @returns 本体コンパイラ向けの高架ネットワーク配列
+ * @internal
+ */
+export function buildElevatedNetworks(project: MapProject, ts: number): ElevatedNetwork[] {
+  const railNodeIds = new Set(
+    project.edges.filter((e) => e.kind === 'rail').flatMap((e) => [e.from, e.to]),
+  );
+  const networks: ElevatedNetwork[] = [];
+  for (const [lineId, points] of groupWaypointNodesByLine(project.nodes)) {
+    if (points.length < 2) continue;
+    const isRail = points.some((node) => railNodeIds.has(node.id));
+    const isLoop = isRail && lineId.endsWith('_loop');
+    let type: ElevatedNetwork['type'] = 'expressway_2l';
+    if (isRail) type = isLoop ? 'railway_loop' : 'railway_line';
+    networks.push({
+      id: lineId,
+      type,
+      elevationOffset: Math.max(1, Math.round(points[0].z / ELEVATION_STEP_METERS)),
+      isOuterBoundary: isLoop,
+      waypoints: points.map((node): [number, number] => [Math.round(node.x / ts), Math.round(node.y / ts)]),
+    });
+  }
+  return networks;
+}
+
 /**
  * v3 MapProject を本体ランタイム用 CityMapData へコンパイルする
  */
@@ -550,19 +617,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
     }
   }
 
-  const elevatedNetworks: ElevatedNetwork[] = [];
-  const railWaypoints = project.nodes
-    .filter((n) => n.id.includes('_wp_'))
-    .map((n): [number, number] => [Math.round(n.x / ts), Math.round(n.y / ts)]);
-  if (railWaypoints.length >= 2) {
-    elevatedNetworks.push({
-      id: 'v3_elevated_net',
-      type: 'railway_loop',
-      elevationOffset: 2,
-      isOuterBoundary: mapId === 'yamanote_full',
-      waypoints: railWaypoints,
-    });
-  }
+  const elevatedNetworks = buildElevatedNetworks(project, ts);
 
   const zones: TopologyZone[] = project.zoningAreas.map((z) => ({
     id: z.id,

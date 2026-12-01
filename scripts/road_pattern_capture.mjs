@@ -1,5 +1,6 @@
 // 曲線道路・交差点パターンを実ゲームプレビュー (?preview=1) で撮影する
-// 使い方: node scripts/road_pattern_capture.mjs [label=before]
+// 使い方: node scripts/road_pattern_capture.mjs [label=before] [--dir docs/<調査名>]（既定 docs/road_patterns）
+//   道路以外の調査でも、<dir>/<label>/fixture.json（MapProject）と metrics.json（cases[].id/cx/cy）があれば撮影できる。
 //   事前に node scripts/road_pattern_report.mjs <label> で fixture.json を生成しておくこと。
 //   出力: docs/road_patterns/<label>/preview_classic/*.png（カメラ「標準」）
 //         docs/road_patterns/<label>/preview_overview/*.png（自由俯瞰・標準角度 = 同じ真上視点で全景）
@@ -12,8 +13,11 @@ import { pathToFileURL } from 'node:url';
 import { createServer } from 'vite';
 
 const ROOT = process.cwd();
-const label = process.argv[2] ?? 'before';
-const outDir = path.join(ROOT, 'docs', 'road_patterns', label);
+const args = process.argv.slice(2);
+const dirFlag = args.indexOf('--dir');
+const baseDir = dirFlag >= 0 ? args.splice(dirFlag, 2)[1] : path.join('docs', 'road_patterns');
+const label = args[0] ?? 'before';
+const outDir = path.resolve(ROOT, baseDir, label);
 const fixturePath = path.join(outDir, 'fixture.json');
 if (!fs.existsSync(fixturePath)) {
   console.error(`fixture.json がありません: ${fixturePath}\n先に node scripts/road_pattern_report.mjs ${label} を実行してください。`);

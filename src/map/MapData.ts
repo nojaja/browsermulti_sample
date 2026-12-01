@@ -14,6 +14,17 @@ export { generateDefaultTopology } from './MapTopology';
 export * from './MapTypes';
 export { loadV3MapProject, registerV3MapProject };
 
+/**
+ * 処理名: Node 環境での v3 マップ同期読み込み
+ *
+ * 処理概要:
+ * Node.js の fs / path が使える環境でのみ public/maps/v3/<mapId>.json を同期的に読み込む
+ *
+ * 実装理由:
+ * テストや CLI では fetch による非同期ロードを待たずにマップを構築したいため。ブラウザでは undefined を返す
+ * @param mapId 読み込むマップ ID
+ * @returns 読み込んだ v3 マップ（読み込めない環境・ファイル無しの場合は undefined）
+ */
 function tryLoadV3ProjectFromNodeFs(mapId: MapId): MapProject | undefined {
   const proc = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
   const fsMod = proc?.getBuiltinModule?.('node:fs') as
@@ -29,6 +40,10 @@ function tryLoadV3ProjectFromNodeFs(mapId: MapId): MapProject | undefined {
 /**
  * 変換済み v3 マップ JSON (public/maps/v3/<mapId>.json) を用いて都市マップを構築する。
  * ソースコード内への静的マップ JSON バンドルは完全に廃止済み。
+ * @param mapId 構築するマップ ID
+ * @param _blockOverrides 旧 v2 の街区上書き（v3 では未使用）
+ * @param _manualPatches 旧 v2 の手動パッチ（v3 では未使用）
+ * @returns 本体ランタイム用の都市マップ
  */
 export function generateCityMap(
   mapId: MapId,

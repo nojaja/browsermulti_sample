@@ -10,7 +10,8 @@ import {
   PlayerActor,
 } from '../src/game/CharacterActor';
 import { WorldState } from '../src/game/WorldState';
-import { ELEVATION_STEP_METERS, TileType } from '../src/map/MapData';
+import { TileType } from '../src/map/MapData';
+import { paveArea, sculptStepWithRamp } from './helpers/v3Terrain';
 
 describe('CharacterActor 共通スーパークラスと役割別設定', () => {
   it('PlayerActor と NpcPedestrianActor は同じ CharacterActor を継承している', () => {
@@ -193,51 +194,54 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
       copsEnabled: false,
       maxWantedLevel: 4,
     });
-    const m = world.map;
-    const ts = m.tileSize;
-    for (let ty = 10; ty <= 14; ty++) {
-      for (let tx = 10; tx <= 15; tx++) {
-        const i = ty * m.width + tx;
-        m.tiles[i] = TileType.SIDEWALK;
-        m.medianTiles[i] = 0;
-        m.slopeTiles[i] = 0;
-        m.baseElevations[i] = tx <= 12 ? 1 : 2;
+    // v3 の段差は 25m 地形セルで決まるため、地形セルで低台・高台・スロープ帯・崖帯を造成する
+    const { layout, restore } = sculptStepWithRamp(world);
+    try {
+      const { stepX, rampStartX, lowZ, highZ } = layout;
+      const rampY = (layout.rampY0 + layout.rampY1) / 2;
+      const cliffY = (layout.cliffY0 + layout.cliffY1) / 2;
+      paveArea(world, 0, layout.rampY0, stepX + 20, layout.cliffY1, TileType.SIDEWALK);
+      for (const z of world.map.mapZones) {
+        z.car_density = 0;
+        z.ped_density = 0;
       }
+      world.vehicles.clear();
+      world.npcManager.pedestrians.length = 0;
+
+      // プレイヤーを崖の向こう側（高い位置）に配置し、NPCが崖下から追跡(combat)して登ろうとするケース
+      const p1 = world.addPlayer('p1', 'Alice', false);
+      p1.x = stepX + 2;
+      p1.y = cliffY;
+      p1.z = highZ;
+      p1.vz = 0;
+
+      const npcCliff = world.npcManager.spawnPedestrian('gang_member', stepX - 2, cliffY, undefined, 'fist');
+      npcCliff.z = lowZ;
+      npcCliff.state = 'combat';
+      npcCliff.targetId = p1.id;
+
+      for (let i = 0; i < 60; i++) {
+        world.step(1 / 60);
+      }
+      expect(npcCliff.x).toBeLessThan(stepX);
+      expect(npcCliff.z).toBeCloseTo(lowZ, 2);
+
+      // スロープ帯からは低い側 -> 高い側へ歩いて登れる
+      p1.x = stepX + 6;
+      p1.y = rampY;
+      p1.z = highZ;
+      const npcSlope = world.npcManager.spawnPedestrian('gang_member', rampStartX + 2, rampY, undefined, 'fist');
+      npcSlope.z = world.getGroundElevationAt(npcSlope.x, npcSlope.y);
+      npcSlope.state = 'combat';
+      npcSlope.targetId = p1.id;
+
+      for (let i = 0; i < 600 && npcSlope.x <= stepX; i++) {
+        world.step(1 / 60);
+      }
+      expect(npcSlope.x).toBeGreaterThan(stepX);
+      expect(npcSlope.z).toBeCloseTo(highZ, 2);
+    } finally {
+      restore();
     }
-    // ty=11, tx=12 に東向き上り坂 (slopeTiles = 2) を設置し、ty=13 は坂なしの崖にする
-    m.slopeTiles[11 * m.width + 12] = 2;
-
-    // プレイヤーを崖の向こう側（高い位置）に配置し、NPCが崖下から追跡(combat)して登ろうとするケース
-    const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 14.0 * ts;
-    p1.y = 13.5 * ts;
-    p1.z = 2 * ELEVATION_STEP_METERS;
-    p1.vz = 0;
-
-    const npcCliff = world.npcManager.spawnPedestrian('gang_member', 12.5 * ts, 13.5 * ts, undefined, 'fist');
-    npcCliff.z = 1 * ELEVATION_STEP_METERS;
-    npcCliff.state = 'combat';
-    npcCliff.targetId = p1.id;
-
-    for (let i = 0; i < 60; i++) {
-      world.step(1 / 60);
-    }
-    expect(npcCliff.x).toBeLessThan(13 * ts);
-    expect(npcCliff.z).toBeCloseTo(1 * ELEVATION_STEP_METERS, 2);
-
-    // スロープ側(ty=11)からは低い側(tx=11.5) -> 高い側(tx=13.5)へ歩いて登れる
-    p1.x = 14.0 * ts;
-    p1.y = 11.5 * ts;
-    p1.z = 2 * ELEVATION_STEP_METERS;
-    const npcSlope = world.npcManager.spawnPedestrian('gang_member', 11.5 * ts, 11.5 * ts, undefined, 'fist');
-    npcSlope.z = 1 * ELEVATION_STEP_METERS;
-    npcSlope.state = 'combat';
-    npcSlope.targetId = p1.id;
-
-    for (let i = 0; i < 120; i++) {
-      world.step(1 / 60);
-    }
-    expect(npcSlope.x).toBeGreaterThan(13 * ts);
-    expect(npcSlope.z).toBeCloseTo(2 * ELEVATION_STEP_METERS, 2);
   });
 });

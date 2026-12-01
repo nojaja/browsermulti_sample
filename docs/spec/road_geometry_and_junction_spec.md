@@ -1,7 +1,7 @@
 # 道路ジオメトリ・交差点生成 詳細仕様書
 
 * **上位仕様**: [map_architecture_and_editor_spec.md](./map_architecture_and_editor_spec.md) §3.2〜§3.3、§5.1（グラフ層）
-* **関連**: [map_e2e_test_and_edge_cases.md](./map_e2e_test_and_edge_cases.md)（EC-RD 系）、比較用フィクスチャと計測 `tests/road_patterns/`、計測・撮影結果 `docs/road_patterns/`
+* **関連**: [terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md)（標高上の高さ・地形密着・崖のスロープ化。本仕様は平面形状を定める）、[map_e2e_test_and_edge_cases.md](./map_e2e_test_and_edge_cases.md)（EC-RD 系）、比較用フィクスチャと計測 `tests/road_patterns/`、計測・撮影結果 `docs/road_patterns/`
 * **参考実装**: codevember-2026/04（`net.ts` の `offset` / `fillet` / `junctionTrim` / `trim`、`geo.ts` の口元ハル舗装）
 * **実装（単一ソース）**: `domain/road/`（`centerline.ts` / `roadLayout.ts` / `roadNetwork.ts` / `graphNormalize.ts` / `profiles.ts`）
 
@@ -28,7 +28,7 @@
 | `line` / `orthogonal`（制御点あり） | ノード→制御点列→ノードの折れ線。各折れ点を半径 $R_{\text{fillet}} = \max(7, h + 1)$ m（$h$ は車道半幅）の 2 次ベジェで丸める。丸めの半径は隣接区間長の 1/2 を上限とする |
 | `line`（制御点なし） | 2 点の直線 |
 
-地形追従のため、メッシュ生成時は中心線を 6m 以下の間隔に細分化し、頂点ごとに標高を解決する（現行の斜面追従規則を維持）。
+メッシュ生成時は中心線を 6m 以下の間隔に細分化する。高さは中心線の点ごとには決めない。生成した三角形を地形メッシュの三角形で切り分け、地形に密着させる（[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §6）。
 
 ## 3. 帯（リボン）生成 — 曲線の破綻防止
 
@@ -36,7 +36,7 @@
 2. オフセットは前後区間の法線を平均したマイター結合とし、倍率は 2 倍で頭打ちにする（尖りの抑制）。
 3. 曲率半径が帯の幅より小さいカーブ内側では、境界線が逆走した点（前の点からの移動ベクトルが中心線の進行方向と逆向き）を直前の点に留めて折り返しを防ぐ。このようなカーブには従来どおり `SHARP_CURVE` 警告を出す。
 4. 破線（車線境界 3m 塗り / 3m 空白）はオフセット後の線に沿って弧長で切り出す。
-5. 各層の高さ（地形またはエッジ標高からのオフセット）は現行を維持する。
+5. 各層の高さ（地形またはエッジ標高からのオフセット）は現行を維持する。地上の層は地形メッシュに密着させ、どの位置でも地形からこのオフセットだけ上にする（[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §6.2）。
 
 | 層 | 高さ | 備考 |
 |---|---|---|
@@ -100,7 +100,7 @@
   * 2 本の縁石線が平行に近い（直進側）
   * $P$ がどちらかの口元より外側（ノードから遠い側）にある
   * $\theta \ge \pi$ で、$P$ がノードから $\max(t_i, t_j) + 2\max(h_i, h_j)$ より遠い
-* 交差点の車道舗装は、閉多角形 $B_0, A_0, (\text{隅曲線}), B_1, A_1, \dots$ を耳刈り法で三角形分割した 1 枚のメッシュとする（出力 `intersectionCores` の多角形と一致する）。
+* 交差点の車道舗装は、閉多角形 $B_0, A_0, (\text{隅曲線}), B_1, A_1, \dots$ を耳刈り法で三角形分割した 1 枚のメッシュとする（出力 `intersectionCores` の多角形と一致する）。地上の交差点では、さらに地形メッシュの三角形で切り分けて内部にも頂点を持たせ、坂・突起・丘でも地形に沿わせる（[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §6.2）。
 * 隅の歩道は、縁石曲線（内側）と、同じ構成を歩道外縁 $w$ で作った外側曲線の間の帯とする。隅の歩道は口元で各枝の歩道帯と継ぎ目なく接続する。
 * 枝の車道帯・歩道帯・区画線は口元より先（交差点側）には生成しない。そのため、交差点内で区画線が貫通することも、歩道が他道路の車道上に載ることもない。
 
@@ -116,6 +116,7 @@
 * 横断歩道・停止線は、その枝のトリム後の残り長（エッジ長 − 両端のトリム）が 8m 以上ある場合に限り生成する。
 * 横断歩道を置く端（`junction` / `pedestrian_crossing`。`no_crosswalk` を除く）では、車線破線・中央破線を口元から 3.4m（横断歩道の縞の外側）後退させて始める。縞の下から破線が覗かないようにするためである。路肩実線と中央分離帯の実線は口元まで引く。
 * 行き止まり（度数 1）と `waypoint` には生成しない。
+* 高さ: 横断歩道の縞・停止線・スクランブル表示は平面の四角形として生成し、地形に密着させた三角形メッシュ（`layer3DecalVertices`、路面 +0.37m）として出力する。水平な箱を中心 1 点の高さに置く従来の方式は、坂で片側が沈むため廃止する（[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §7）。
 
 ## 6. 出力（`ProceduralRoadMeshData`）
 
@@ -124,11 +125,12 @@
 * `layer1RoadVertices`: 枝の車道帯＋交差点舗装（重なりなし）
 * `layer1SidewalkVertices`: 枝の歩道帯＋交差点隅の歩道
 * `layer2LineVertices`: 口元までの路肩実線・車線破線・中央線
-* `layer3DecalPlacements`: §5 の横断歩道・停止線、スクランブル表示
+* `layer3DecalPlacements`: §5 の横断歩道・停止線、スクランブル表示の配置情報
+* `layer3DecalVertices`（追加）: 地形に密着させた路面標示メッシュ（[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §7）
 * `layer4PropPlacements`: 信号機・歩行者用信号
 * `intersectionCores`: 度数 2 以上のノードの交差点舗装多角形
 * `junctions`（追加）: ノードごとの種別と枝（エッジ ID・トリム距離・ノードでの角度・曲げの有無）
-* `warnings`: `ACUTE_INTERSECTION` / `SHALLOW_ARM_BENT`（追加）/ `SHARP_CURVE` / `SHORT_MEDIAN_FALLBACK` / `SELF_LOOP_EDGE`
+* `warnings`: `ACUTE_INTERSECTION` / `SHALLOW_ARM_BENT`（追加）/ `SHARP_CURVE` / `SHORT_MEDIAN_FALLBACK` / `SELF_LOOP_EDGE` / `CLIFF_RAMP`・`STEEP_CLIFF_RAMP`（追加。[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §5.4）
 
 ## 7. グラフ正規化：ノード無し交差の自動ノード化
 
@@ -162,4 +164,5 @@
 
 屈曲の例外は、外角を丸めることで、角が尖った理想形状との差が出るためである（欠けではなく意図した丸め）。ヘアピンの例外は、曲率半径が帯幅より小さいため、内側の歩道が反対側の車道へ重なることによる。
 
+* 標高上の検証（地形密着・路面標示・崖のスロープ化）は、[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §10 に従い `tests/slope_patterns/` と `docs/slope_patterns/` で行う。
 * 目視確認: `node scripts/road_pattern_report.mjs after` → `node scripts/road_pattern_capture.mjs after` → `node scripts/road_pattern_compare.mjs before after`（実ゲームプレビューのカメラ「標準」で撮影）

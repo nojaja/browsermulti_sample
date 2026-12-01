@@ -30,7 +30,7 @@ export interface RoadPatternCase {
 /** フィクスチャの横方向チャンク数（1 行 4 ケース） */
 export const ROAD_PATTERN_CHUNKS = 4;
 
-interface CaseBuilder {
+export interface CaseBuilder {
   node(id: string, dx: number, dy: number): void;
   edge(id: string, from: string, to: string, opts?: Partial<MapEdge>): void;
   /** チャンク中心からの相対座標をワールド座標へ変換する */
@@ -51,7 +51,7 @@ interface CaseDef {
  * @param deg
  * @param len
  */
-function polar(deg: number, len: number): [number, number] {
+export function polar(deg: number, len: number): [number, number] {
   const r = (deg * Math.PI) / 180;
   return [Math.round(Math.cos(r) * len * 10) / 10, Math.round(Math.sin(r) * len * 10) / 10];
 }
@@ -63,7 +63,7 @@ function polar(deg: number, len: number): [number, number] {
  * @param len
  * @param profiles
  */
-function radial(b: CaseBuilder, angles: number[], len = 70, profiles?: RoadProfileId[]): void {
+export function radial(b: CaseBuilder, angles: number[], len = 70, profiles?: RoadProfileId[]): void {
   b.node('c', 0, 0);
   angles.forEach((deg, i) => {
     const [x, y] = polar(deg, len);

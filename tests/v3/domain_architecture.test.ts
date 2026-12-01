@@ -23,6 +23,10 @@ import {
   type TerrainCell,
 } from '../../domain/schema/mapSchema';
 
+/**
+ * 1 チャンク・全面スロープの最小テストプロジェクト生成
+ * @returns テスト用 MapProject
+ */
 function createMinimalProject(): MapProject {
   const cells: TerrainCell[] = Array.from({ length: TERRAIN_CELLS_PER_CHUNK * TERRAIN_CELLS_PER_CHUNK }, () => ({
     z: 0,

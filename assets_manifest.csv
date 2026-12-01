@@ -134,10 +134,6 @@ assets/bgm/radio_kirakira.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus
 assets/bgm/radio_summertime_accel.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-192.ogg,watson,MusMus Free License,true,true,Radio CH2: サマータイム・アクセル (Fusion / MusMus)
 assets/bgm/radio_curiosity.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-132.ogg,watson,MusMus Free License,true,true,Radio CH3: キュリオシティ (Organic Jazz / MusMus)
 assets/bgm/title_theme.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-191.ogg,watson,MusMus Free License,true,true,Title BGM "Obsidian Case File" (MusMus)
-assets/bgm/radio_shibuya_fm.wav,bgm,Self-made (FM SHIBUYA Synth),-,Project Team,Original,false,true,City Pop / Synthwave radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)
-assets/bgm/radio_tokyo_synth.wav,bgm,Self-made (TOKYO SYNTH),-,Project Team,Original,false,true,Electro / Synthwave radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)
-assets/bgm/radio_shinjuku_rock.wav,bgm,Self-made (SHINJUKU ROCK),-,Project Team,Original,false,true,Rock radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)
-assets/bgm/radio_akiba_lofi.wav,bgm,Self-made (AKIBA LO-FI),-,Project Team,Original,false,true,Lo-Fi Hip-Hop radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)
 assets/terrain/ground_base.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 sidewalk & base ground tile
 assets/terrain/road_asphalt.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 asphalt road surface tile
 assets/terrain/building_window_noon.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 daytime building facade

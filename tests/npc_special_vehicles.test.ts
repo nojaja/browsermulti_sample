@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * テスト用ワールド生成
@@ -87,10 +88,14 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       z.car_density = 0;
       z.ped_density = 0;
     }
+    // 救急車・救命士・負傷者が建物や段差に阻まれない開けた道路上で現場を構成する
+    const scene = findOpenFlatArea(world, { halfWidthTiles: 3, halfHeightTiles: 2 });
+    expect(scene).not.toBeNull();
+    const { x: sx, y: sy } = scene!;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 20;
-    p1.y = 20;
-    const injured = world.npcManager.spawnPedestrian('civilian', 40, 40);
+    p1.x = sx - 20;
+    p1.y = sy - 20;
+    const injured = world.npcManager.spawnPedestrian('civilian', sx, sy);
     injured.downed = true;
     injured.alive = true;
     injured.hp = 0;
@@ -100,9 +105,9 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     // 1回目の蘇生判定（2名分）は失敗(0.9)、2回目は成功(0.1)を返すようにモック
     const randSpy = vi.spyOn(Math, 'random').mockReturnValueOnce(0.9).mockReturnValueOnce(0.9).mockReturnValue(0.1);
     try {
-      const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40);
-      amb.x = 38;
-      amb.y = 40;
+      const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', sx, sy);
+      amb.x = sx - 2;
+      amb.y = sy;
 
       // 3秒経過時点ではまだ蘇生していない（5秒ごとに判定するため）
       for (let i = 0; i < 180; i++) world.step(1 / 60);
@@ -499,24 +504,28 @@ function assertNewNpcVehiclesOutsideView(
 
   it('救急車の重複出動抑制(100m)は目標地点ではなく救命士および出動中救急車の現在位置からの距離で判定される', () => {
     const world = makeWorld('shibuya', false);
+    // 轢き逃げで確実に負傷させるため、事故地点 (vx, vy) は開けた平坦な道路上に取る。以降の座標は事故地点からの相対で配置する
+    const site = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
+    expect(site).not.toBeNull();
+    const { x: vx, y: vy } = site!;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 10;
-    p1.y = 10;
+    p1.x = vx - 30;
+    p1.y = vy - 30;
 
-    // 救急車の現在位置は (160, 40)、目標地点は (120, 40)
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 120, 40);
+    // 救急車の現在位置は事故地点 +120m、目標地点は事故地点 +80m
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', vx + 80, vy);
     for (const [id] of world.vehicles) {
       if (id !== amb.id) world.vehicles.delete(id);
     }
-    amb.x = 160;
-    amb.y = 40;
+    amb.x = vx + 120;
+    amb.y = vy;
     amb.vx = 0;
     amb.vy = 0;
 
-    // 1) 目標地点 (120, 40) からは 80m（100m以内）だが、救急車現在位置 (160, 40) からは 120m（100m超）の地点 (40, 40) で負傷発生
+    // 1) 目標地点からは 80m（100m以内）だが、救急車現在位置からは 120m（100m超）の事故地点で負傷発生
     // -> 救急車（搭乗中の救急士）の現在位置から 100m を超えているため追加の救急車が出動すること
-    const victimFarFromAmb = world.npcManager.spawnPedestrian('civilian', 40, 40);
-    const ramCar = world.spawnVehicle('sedan', 39.0, 40, 0);
+    const victimFarFromAmb = world.npcManager.spawnPedestrian('civilian', vx, vy);
+    const ramCar = world.spawnVehicle('sedan', vx - 1, vy, 0);
     ramCar.vx = 25;
     ramCar.driverId = p1.id;
     world.step(1 / 60);
@@ -524,22 +533,22 @@ function assertNewNpcVehiclesOutsideView(
     const ambCountAfterFar = Array.from(world.vehicles.values()).filter((v) => v.category === 'ambulance').length;
     expect(ambCountAfterFar).toBe(2);
 
-    // 2) 別のワールドで救急車現在位置を (120, 40)、目標地点を (250, 40)（100m超）にした状態で、現在位置から 80m の地点 (40, 40) で負傷発生
+    // 2) 別のワールドで救急車現在位置を事故地点 +80m、目標地点を事故地点 +210m（100m超）にした状態で、事故地点で負傷発生
     // -> 救急車現在位置から 100m 以内のため追加の救急車は出動しないこと
     const world2 = makeWorld('shibuya', false);
     const p2 = world2.addPlayer('p2', 'Bob', false);
-    p2.x = 10;
-    p2.y = 10;
-    const amb2 = world2.npcManager.dispatchEmergencyVehicle('ambulance', 250, 40);
+    p2.x = vx - 30;
+    p2.y = vy - 30;
+    const amb2 = world2.npcManager.dispatchEmergencyVehicle('ambulance', vx + 210, vy);
     for (const [id] of world2.vehicles) {
       if (id !== amb2.id) world2.vehicles.delete(id);
     }
-    amb2.x = 120;
-    amb2.y = 40;
+    amb2.x = vx + 80;
+    amb2.y = vy;
     amb2.vx = 0;
     amb2.vy = 0;
-    const victimNearAmb = world2.npcManager.spawnPedestrian('civilian', 40, 40);
-    const ramCar2 = world2.spawnVehicle('sedan', 39.0, 40, 0);
+    const victimNearAmb = world2.npcManager.spawnPedestrian('civilian', vx, vy);
+    const ramCar2 = world2.spawnVehicle('sedan', vx - 1, vy, 0);
     ramCar2.vx = 25;
     ramCar2.driverId = p2.id;
     world2.step(1 / 60);

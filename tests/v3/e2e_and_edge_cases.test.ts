@@ -23,6 +23,12 @@ import {
   resolveRenderModeForAsset,
 } from '../../src/map/V3RuntimeBridge';
 
+/**
+ * 空のテストプロジェクト生成
+ * @param chunksX X 方向チャンク数
+ * @param chunksY Y 方向チャンク数
+ * @returns ノード・エッジ無しの MapProject
+ */
 function createEmptyProject(chunksX = 2, chunksY = 2): MapProject {
   const cols = chunksX * TERRAIN_CELLS_PER_CHUNK;
   const rows = chunksY * TERRAIN_CELLS_PER_CHUNK;

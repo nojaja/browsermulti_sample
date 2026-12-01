@@ -10,18 +10,20 @@ import { runLintMap } from '../../scripts/cli_pipeline';
 /** road_geometry_and_junction_spec.md §7 ノード無し交差の自動ノード化 */
 
 /**
- *
+ * テスト用ノード生成
  * @param id
  * @param x
  * @param y
+ * @returns 指定座標のノード
  */
 const node = (id: string, x: number, y: number): MapNode => ({ id, x, y, z: 0 });
 /**
- *
+ * テスト用エッジ生成
  * @param id
  * @param from
  * @param to
  * @param extra
+ * @returns 指定ノード間の直線エッジ
  */
 const edge = (id: string, from: string, to: string, extra: Partial<MapEdge> = {}): MapEdge => ({
   id,
@@ -41,6 +43,7 @@ const edge = (id: string, from: string, to: string, extra: Partial<MapEdge> = {}
 /**
  * 東西 h と南北 v の X 字
  * @param vExtra
+ * @returns X 字グラフのノードとエッジ
  */
 function crossGraph(vExtra: Partial<MapEdge> = {}) {
   return {
@@ -50,9 +53,10 @@ function crossGraph(vExtra: Partial<MapEdge> = {}) {
 }
 
 /**
- *
+ * グラフのエッジ総延長
  * @param nodes
  * @param edges
+ * @returns 全エッジの直線長の合計 (m)
  */
 const lengthOf = (nodes: MapNode[], edges: MapEdge[]) => {
   const m = new Map(nodes.map((n) => [n.id, n]));
@@ -159,7 +163,8 @@ describe('splitEdgesAtCrossings', () => {
 });
 
 /**
- *
+ * エディタ用の 2x2 チャンクテストプロジェクト
+ * @returns テスト用 MapProject
  */
 function editorProject(): MapProject {
   const cols = 2 * TERRAIN_CELLS_PER_CHUNK;

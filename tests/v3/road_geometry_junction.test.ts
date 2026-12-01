@@ -16,19 +16,21 @@ import type { MapEdge, MapNode, MapProject, RoadProfileId } from '../../domain/s
 /** road_geometry_and_junction_spec.md の単体テスト */
 
 /**
- *
+ * テスト用ノード生成
  * @param id
  * @param x
  * @param y
  * @param extra
+ * @returns 指定座標のノード
  */
 const node = (id: string, x: number, y: number, extra: Partial<MapNode> = {}): MapNode => ({ id, x, y, z: 0, ...extra });
 /**
- *
+ * テスト用エッジ生成
  * @param id
  * @param from
  * @param to
  * @param extra
+ * @returns 指定ノード間の直線エッジ
  */
 const edge = (id: string, from: string, to: string, extra: Partial<MapEdge> = {}): MapEdge => ({
   id,
@@ -50,6 +52,7 @@ const edge = (id: string, from: string, to: string, extra: Partial<MapEdge> = {}
  * @param angles
  * @param len
  * @param profiles
+ * @returns 放射状グラフのノードとエッジ
  */
 function radial(angles: number[], len = 70, profiles?: RoadProfileId[]): { nodes: MapNode[]; edges: MapEdge[] } {
   const nodes = [node('c', 0, 0)];
@@ -63,14 +66,16 @@ function radial(angles: number[], len = 70, profiles?: RoadProfileId[]): { nodes
 }
 
 /**
- *
+ * ラジアンから度への変換
  * @param rad
+ * @returns 度数
  */
 const deg = (rad: number) => (rad * 180) / Math.PI;
 /**
  * 2 角度の差（0〜180°）
  * @param a
  * @param b
+ * @returns 角度差（度）
  */
 const angleDiffDeg = (a: number, b: number) => {
   let d = Math.abs(deg(a) - deg(b)) % 360;
@@ -78,9 +83,10 @@ const angleDiffDeg = (a: number, b: number) => {
   return d;
 };
 /**
- *
+ * ポリライン頂点の折れ角
  * @param pts
  * @param i
+ * @returns 頂点 i で進行方向が変わる角度（度）
  */
 const turnDeg = (pts: Vec2[], i: number) => {
   const a = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]);
@@ -88,8 +94,9 @@ const turnDeg = (pts: Vec2[], i: number) => {
   return angleDiffDeg(a, b);
 };
 /**
- *
+ * 多角形の面積
  * @param poly
+ * @returns 多角形の面積 (m²)
  */
 const polygonArea = (poly: Vec2[]) => {
   let a = 0;
@@ -193,7 +200,7 @@ describe('§4 道路レイアウト', () => {
     }
     expect(polygonArea(c?.carriageway ?? [])).toBeGreaterThan(13 * 13);
     expect(c?.sidewalkCorners).toHaveLength(4);
-    for (const corner of c?.sidewalkCorners ?? []) expect(corner.inner.length).toBe(corner.outer.length);
+    for (const corner of c?.sidewalkCorners ?? []) expect(corner.inner).toHaveLength(corner.outer.length);
   });
 
   it('スプライン枝の向きはノード間の弦ではなく実接線から求める', () => {
@@ -247,11 +254,12 @@ describe('§4 道路レイアウト', () => {
 
 describe('§5〜§6 デカール・プロップ・出力', () => {
   /**
-   *
+   * 指定地点付近の横断歩道デカール抽出
    * @param mesh
    * @param x
    * @param y
    * @param r
+   * @returns 中心 (x, y) から半径 r 未満の横断歩道デカール
    */
   const crosswalksNear = (mesh: ReturnType<typeof buildRoadNetworkGeometry>, x: number, y: number, r: number) =>
     mesh.layer3DecalPlacements.filter((d) => d.kind === 'crosswalk' && Math.hypot(d.x - x, d.y - y) < r);
@@ -355,8 +363,9 @@ describe('§1 占有判定は見た目と同じレイアウトを使う', () => 
     const cl = layout.edges.get('e2')?.centerline ?? [];
     // 元の直線（-20°）から十分離れた、曲げた経路上の点
     /**
-     *
+     * 回転前座標系での道路中心線からの横方向距離
      * @param p
+     * @returns -20° 回転した中心線からの距離 (m)
      */
     const original = (p: Vec2) => {
       const r = (-20 * Math.PI) / 180;

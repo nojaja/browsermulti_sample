@@ -10,7 +10,6 @@ import {
 
 const SAMPLE_RATE = 22050;
 const SE_TARGET_LUFS = -12;
-const BGM_TARGET_LUFS = -18;
 
 function synthEngineLoop(baseHz, durationSec, harmonicProfile, seed) {
   const len = Math.floor(SAMPLE_RATE * durationSec);
@@ -259,92 +258,6 @@ function synthPoliceRadioSquelch(durationSec = 0.42) {
 }
 
 /**
- * 16ステップシーケンサーによる BGM / カーラジオ用ループ生成
- */
-function synthRadioTrack({ bpm, chords, bassNotes, leadNotes, kickPattern, snarePattern, hatPattern, seed, leadWave = 'saw' }) {
-  const steps = 32; // 2小節 (16分音符 x 32)
-  const stepSec = 60 / bpm / 4;
-  const totalSec = steps * stepSec;
-  const len = Math.floor(SAMPLE_RATE * totalSec);
-  const buf = new Float32Array(len);
-  const rng = createRng(seed);
-
-  for (let s = 0; s < steps; s++) {
-    const startIdx = Math.floor(s * stepSec * SAMPLE_RATE);
-    const stepLen = Math.floor(stepSec * SAMPLE_RATE);
-
-    const chord = chords[Math.floor(s / 8) % chords.length];
-    const bassFreq = bassNotes[s % bassNotes.length];
-    const leadFreq = leadNotes[s % leadNotes.length];
-    const hasKick = kickPattern[s % kickPattern.length] === 1;
-    const hasSnare = snarePattern[s % snarePattern.length] === 1;
-    const hasHat = hatPattern[s % hatPattern.length] === 1;
-
-    for (let j = 0; j < stepLen; j++) {
-      const idx = startIdx + j;
-      if (idx >= len) break;
-      const t = j / SAMPLE_RATE;
-      const norm = j / stepLen;
-      let sample = 0;
-
-      // パッド/コード
-      if (chord) {
-        let cSum = 0;
-        for (const f of chord) {
-          cSum += Math.sin(2 * Math.PI * f * (idx / SAMPLE_RATE));
-        }
-        sample += (cSum / chord.length) * 0.22;
-      }
-
-      // ベース
-      if (bassFreq > 0) {
-        const bEnv = Math.exp(-norm * 3.5);
-        const phase = (bassFreq * (idx / SAMPLE_RATE)) % 1;
-        const saw = phase * 2 - 1;
-        sample += (saw * 0.35 + Math.sin(2 * Math.PI * bassFreq * (idx / SAMPLE_RATE)) * 0.65) * 0.3 * bEnv;
-      }
-
-      // リード
-      if (leadFreq > 0) {
-        const lEnv = Math.exp(-norm * 3.0) * Math.min(1, norm * 16);
-        const gt = idx / SAMPLE_RATE;
-        let osc = 0;
-        if (leadWave === 'square') {
-          osc = Math.sin(2 * Math.PI * leadFreq * gt) >= 0 ? 0.7 : -0.7;
-        } else if (leadWave === 'sine') {
-          osc = Math.sin(2 * Math.PI * leadFreq * gt);
-        } else {
-          osc = ((leadFreq * gt) % 1) * 2 - 1;
-        }
-        sample += osc * 0.22 * lEnv;
-      }
-
-      // キック
-      if (hasKick) {
-        const kEnv = Math.exp(-norm * 10);
-        const kFreq = 130 * Math.exp(-norm * 12) + 45;
-        sample += Math.sin(2 * Math.PI * kFreq * t) * 0.55 * kEnv;
-      }
-
-      // スネア
-      if (hasSnare) {
-        const sEnv = Math.exp(-norm * 11);
-        sample += (rng() * 0.6 + Math.sin(2 * Math.PI * 190 * t) * 0.3) * 0.35 * sEnv;
-      }
-
-      // ハイハット
-      if (hasHat) {
-        const hEnv = Math.exp(-norm * 18);
-        sample += rng() * 0.16 * hEnv;
-      }
-
-      buf[idx] += sample;
-    }
-  }
-  return makeSeamlessLoop(buf, 256);
-}
-
-/**
  * 全音声アセットを生成して public/assets/{sfx,bgm} に保存し、マニフェスト行配列を返す
  * @param {string} outAssetsDir 例: path.join(ROOT, 'public', 'assets')
  */
@@ -392,23 +305,6 @@ export async function generateAllAudioAssets(outAssetsDir) {
       attribution_required: 'false',
       modification_allowed: 'true',
       notes: `${notes} (Normalized -12 LUFS, 22050Hz Mono WAV)`,
-    });
-  };
-
-  const emitBgm = (relPath, rawSamples, sourceName, notes, meta = {}) => {
-    const normalized = normalizeToLufs(rawSamples, BGM_TARGET_LUFS, SAMPLE_RATE);
-    const fullPath = path.join(outAssetsDir, '..', relPath);
-    writeWav(fullPath, normalized, SAMPLE_RATE, 1);
-    manifestRows.push({
-      asset_path: relPath,
-      category: 'bgm',
-      source_name: sourceName,
-      source_url: meta.sourceUrl ?? '-',
-      author: meta.author ?? 'Project Team',
-      license_type: meta.licenseType ?? 'Original',
-      attribution_required: meta.attributionRequired ?? 'false',
-      modification_allowed: 'true',
-      notes: `${notes} (Normalized -18 LUFS, Mono Radio Stream WAV)`,
     });
   };
 
@@ -551,94 +447,6 @@ export async function generateAllAudioAssets(outAssetsDir) {
       notes: track.notes,
     });
   }
-
-  emitBgm(
-    'assets/bgm/radio_shibuya_fm.wav',
-    synthRadioTrack({
-      bpm: 112,
-      chords: [
-        [261.63, 329.63, 392.0, 493.88],
-        [220.0, 261.63, 329.63, 392.0],
-        [174.61, 220.0, 261.63, 329.63],
-        [196.0, 246.94, 293.66, 392.0],
-      ],
-      bassNotes: [130.81, 0, 130.81, 146.83, 110.0, 0, 110.0, 130.81, 87.31, 0, 87.31, 98.0, 98.0, 0, 123.47, 98.0],
-      leadNotes: [523.25, 0, 659.25, 587.33, 523.25, 493.88, 440.0, 0, 392.0, 440.0, 523.25, 0, 587.33, 523.25, 493.88, 392.0],
-      kickPattern: [1, 0, 0, 0, 1, 0, 0, 0],
-      snarePattern: [0, 0, 0, 0, 1, 0, 0, 0],
-      hatPattern: [0, 0, 1, 0, 0, 0, 1, 0],
-      seed: 101,
-      leadWave: 'sine',
-    }),
-    'Self-made (FM SHIBUYA Synth)',
-    'City Pop / Synthwave radio stream'
-  );
-
-  emitBgm(
-    'assets/bgm/radio_tokyo_synth.wav',
-    synthRadioTrack({
-      bpm: 128,
-      chords: [
-        [220.0, 261.63, 329.63],
-        [174.61, 220.0, 261.63],
-        [196.0, 246.94, 293.66],
-        [164.81, 196.0, 246.94],
-      ],
-      bassNotes: [110, 110, 220, 110, 87.31, 87.31, 174.61, 87.31, 98, 98, 196, 98, 82.41, 82.41, 164.81, 98],
-      leadNotes: [440, 523.25, 659.25, 523.25, 440, 523.25, 659.25, 783.99, 392, 493.88, 587.33, 493.88, 329.63, 392, 493.88, 587.33],
-      kickPattern: [1, 0, 0, 0, 1, 0, 0, 0],
-      snarePattern: [0, 0, 0, 0, 1, 0, 0, 1],
-      hatPattern: [1, 0, 1, 0, 1, 0, 1, 1],
-      seed: 202,
-      leadWave: 'saw',
-    }),
-    'Self-made (TOKYO SYNTH)',
-    'Electro / Synthwave radio stream'
-  );
-
-  emitBgm(
-    'assets/bgm/radio_shinjuku_rock.wav',
-    synthRadioTrack({
-      bpm: 140,
-      chords: [
-        [164.81, 246.94, 329.63],
-        [196.0, 293.66, 392.0],
-        [220.0, 329.63, 440.0],
-        [146.83, 220.0, 293.66],
-      ],
-      bassNotes: [82.41, 82.41, 82.41, 98, 98, 98, 98, 110, 110, 110, 110, 98, 73.42, 73.42, 82.41, 98],
-      leadNotes: [329.63, 0, 392, 440, 493.88, 0, 440, 392, 329.63, 293.66, 329.63, 0, 392, 329.63, 293.66, 246.94],
-      kickPattern: [1, 0, 1, 0, 0, 0, 1, 0],
-      snarePattern: [0, 0, 0, 0, 1, 0, 0, 0],
-      hatPattern: [1, 1, 1, 1, 1, 1, 1, 1],
-      seed: 303,
-      leadWave: 'square',
-    }),
-    'Self-made (SHINJUKU ROCK)',
-    'Rock radio stream'
-  );
-
-  emitBgm(
-    'assets/bgm/radio_akiba_lofi.wav',
-    synthRadioTrack({
-      bpm: 92,
-      chords: [
-        [293.66, 349.23, 440.0, 523.25],
-        [246.94, 293.66, 349.23, 440.0],
-        [261.63, 329.63, 392.0, 493.88],
-        [220.0, 261.63, 329.63, 392.0],
-      ],
-      bassNotes: [146.83, 0, 0, 146.83, 123.47, 0, 0, 123.47, 130.81, 0, 0, 130.81, 110.0, 0, 98.0, 110.0],
-      leadNotes: [587.33, 0, 523.25, 0, 440.0, 523.25, 0, 392.0, 349.23, 0, 392.0, 440.0, 0, 329.63, 293.66, 0],
-      kickPattern: [1, 0, 0, 1, 0, 0, 1, 0],
-      snarePattern: [0, 0, 0, 0, 1, 0, 0, 0],
-      hatPattern: [1, 0, 1, 0, 1, 0, 1, 0],
-      seed: 404,
-      leadWave: 'sine',
-    }),
-    'Self-made (AKIBA LO-FI)',
-    'Lo-Fi Hip-Hop radio stream'
-  );
 
   return manifestRows;
 }

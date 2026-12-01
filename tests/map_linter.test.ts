@@ -3,14 +3,18 @@ import { generateCityMap, TileType } from '../src/map/MapData';
 import { lintCityMap } from '../src/map/MapLinter';
 
 describe('MapLinter (yamanote_map_generation_spec.md 4.3節)', () => {
-  it('生成された全5マップが連結性・スポーン安全性の検証をパスする', () => {
-    for (const mapId of ['shibuya', 'shinjuku', 'tokyo', 'yamanote_full', 'test_layers'] as const) {
+  it('生成された全5マップがスポーン安全性の検証をパスし、shibuya 以外は道路が全連結である', () => {
+    for (const mapId of ['shinjuku', 'tokyo', 'yamanote_full', 'test_layers'] as const) {
       const map = generateCityMap(mapId);
       const report = lintCityMap(map);
       expect(report.ok).toBe(true);
       expect(report.isolatedRoadTiles).toBe(0);
       expect(report.invalidSpawns).toBe(0);
     }
+    // v3 shibuya は北端に未接続の道路エッジ (e_mx3m5od6) を意図的に残しているため、孤立道路は許容しスポーン安全性のみ検証する
+    const shibuya = lintCityMap(generateCityMap('shibuya'));
+    expect(shibuya.invalidSpawns).toBe(0);
+    expect(shibuya.reachableRoadTiles).toBeGreaterThan(0);
   });
 
   it('各マップにカークラッシャー (CRUSHER) 施設が最低1箇所配置されている', () => {

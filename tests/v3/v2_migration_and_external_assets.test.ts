@@ -8,9 +8,11 @@ import { convertV2MapToV3Project, runBuildAssets, runLintMap } from '../../scrip
 import { WorldState } from '../../src/game/WorldState';
 import { compileV3ProjectToCityMap, loadV3MapProject, registerV3MapProject } from '../../src/map/V3RuntimeBridge';
 
+const V2_SHIBUYA_PATH = 'assets/map/shibuya.json';
+
 describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3動作 (TDD)', () => {
   it('1. 既存 v2 マップ (shibuya.json 等) を v3 MapProject へ変換し、エディタで開けること', () => {
-    const v2Raw = JSON.parse(fs.readFileSync(path.resolve('assets/map/shibuya.json'), 'utf8'));
+    const v2Raw = JSON.parse(fs.readFileSync(path.resolve(V2_SHIBUYA_PATH), 'utf8'));
     const v3Project: MapProject = convertV2MapToV3Project(v2Raw);
 
     expect(v3Project.version).toBe('3.0');
@@ -25,7 +27,7 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     // エディタストアでそのまま読み込み・3D簡易プレビュー生成できること
     const restored = MapEditorStore.importJson(JSON.stringify(v3Project));
     const store = new MapEditorStore(restored);
-    expect(store.getProject().nodes.length).toBe(v3Project.nodes.length);
+    expect(store.getProject().nodes).toHaveLength(v3Project.nodes.length);
   });
 
   it('2. build:assets が v2 固有 3D プロップ (自販機・信号機・施設等) も有効な GLB ファイルとして出力し manifest 登録すること', async () => {
@@ -48,7 +50,7 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
       expect(header.getUint32(0, true)).toBe(0x46546c67); // 'glTF' magic
     }
 
-    const v2Raw = JSON.parse(fs.readFileSync(path.resolve('assets/map/shibuya.json'), 'utf8'));
+    const v2Raw = JSON.parse(fs.readFileSync(path.resolve(V2_SHIBUYA_PATH), 'utf8'));
     const v3Project = convertV2MapToV3Project(v2Raw);
     const issues = runLintMap(v3Project, res.manifest);
     expect(issues.filter((i) => i.severity === 'error')).toHaveLength(0);
@@ -66,7 +68,7 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
   });
 
   it('4. 本体側が外部 v3 マップ JSON を読み込み、compileV3ProjectToCityMap 経由で WorldState を動作させられること', async () => {
-    const v2Raw = JSON.parse(fs.readFileSync(path.resolve('assets/map/shibuya.json'), 'utf8'));
+    const v2Raw = JSON.parse(fs.readFileSync(path.resolve(V2_SHIBUYA_PATH), 'utf8'));
     const v3Project = convertV2MapToV3Project(v2Raw);
 
     const cityMap = compileV3ProjectToCityMap(v3Project, 'shibuya');
