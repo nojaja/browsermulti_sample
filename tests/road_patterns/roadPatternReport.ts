@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { decalQuads } from '../../domain/road/roadDecals';
 import { buildRoadNetworkGeometry, type ProceduralRoadMeshData } from '../../domain/road/roadNetwork';
 import { CHUNK_METERS, type MapEdge, type MapNode } from '../../domain/schema/mapSchema';
 import { buildRoadPatternProject, pickCase, ROAD_PATTERN_CASES, type RoadPatternCase } from './roadPatternFixture';
@@ -10,15 +11,26 @@ import { type Bounds, idealCenterline, measureRoadPattern, type RoadPatternMasks
 const VIEW_HALF = 80;
 
 /**
- *
- * @param v
+ * SVG 座標用に 0.01 単位へ丸める
+ * @param v 値
+ * @returns 丸めた値
  */
 const f1 = (v: number) => Math.round(v * 100) / 100;
 
 /**
+ * 点列を SVG の points 属性の文字列へ
+ * @param pts 点列
+ * @returns "x,y x,y ..."
+ */
+function pointsAttr(pts: Array<[number, number]>): string {
+  return pts.map(([x, y]) => [f1(x), f1(y)].join(',')).join(' ');
+}
+
+/**
  * [x,h,y] 三角形配列を 1 本の path データへ
- * @param verts
- * @param b
+ * @param verts 三角形頂点
+ * @param b 描く範囲（外の三角形は除く）
+ * @returns path データ
  */
 function trianglesPath(verts: Float32Array, b: Bounds): string {
   const parts: string[] = [];
@@ -33,8 +45,9 @@ function trianglesPath(verts: Float32Array, b: Bounds): string {
 
 /**
  * マスクを横方向ランの矩形列へ
- * @param mask
- * @param m
+ * @param mask マスク
+ * @param m マスクの格子情報
+ * @returns path データ
  */
 function maskPath(mask: Uint8Array, m: RoadPatternMasks): string {
   const parts: string[] = [];
@@ -56,47 +69,59 @@ function maskPath(mask: Uint8Array, m: RoadPatternMasks): string {
 }
 
 /**
- * V3SceneBuilder と同じ規則で横断歩道・停止線の矩形を描く
- * @param mesh
+ * 描画と同じ寸法（domain/road/roadDecals.ts）で横断歩道・停止線の矩形を描く
+ * @param mesh 道路メッシュ
+ * @returns SVG 要素列
  */
 function decalsSvg(mesh: ProceduralRoadMeshData): string {
-  /**
-   *
-   * @param cx
-   * @param cy
-   * @param ang
-   * @param along
-   * @param across
-   * @param off
-   */
-  const rect = (cx: number, cy: number, ang: number, along: number, across: number, off: number) => {
-    const c = Math.cos(ang), s = Math.sin(ang);
-    const pts = [
-      [-along / 2, off - across / 2],
-      [along / 2, off - across / 2],
-      [along / 2, off + across / 2],
-      [-along / 2, off + across / 2],
-    ].map(([u, v]) => `${f1(cx + u * c - v * s)},${f1(cy + u * s + v * c)}`);
-    return `<polygon points="${pts.join(' ')}"/>`;
-  };
   const out: string[] = [];
   for (const d of mesh.layer3DecalPlacements) {
-    if (d.kind === 'stop_line') out.push(rect(d.x, d.y, d.angle, 0.45, d.width ?? 4, 0));
-    else if (d.kind === 'crosswalk') {
-      const count = Math.max(3, Math.floor((d.width ?? 6) / 1.05));
-      for (let i = 0; i < count; i++) out.push(rect(d.x, d.y, d.angle, 2.4, 0.48, (i - (count - 1) / 2) * 1.05));
-    }
+    if (d.kind !== 'stop_line' && d.kind !== 'crosswalk') continue;
+    for (const quad of decalQuads(d)) out.push(`<polygon points="${pointsAttr(quad)}"/>`);
   }
   return out.join('');
 }
 
 /**
- *
- * @param c
- * @param mesh
- * @param nodes
- * @param edges
- * @param masks
+ * 診断オーバーレイ（破綻マスク・理想中心線・交差点コア・ノード）
+ * @param mesh 道路メッシュ
+ * @param nodes ケースのノード
+ * @param edges 理想形状のエッジ
+ * @param masks 破綻マスク
+ * @returns SVG 要素列
+ */
+function diagOverlay(mesh: ProceduralRoadMeshData, nodes: MapNode[], edges: MapEdge[], masks: RoadPatternMasks): string[] {
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const body: string[] = [];
+  const layers: Array<[Uint8Array, string]> = [
+    [masks.holes, '#ef4444'],
+    [masks.sidewalkOnRoad, '#d946ef'],
+    [masks.markingsInJunction, '#facc15'],
+    [masks.overshoot, '#f97316'],
+    [masks.sidewalkHoles, '#22d3ee'],
+  ];
+  for (const [m, color] of layers) body.push(`<path d="${maskPath(m, masks)}" fill="${color}" fill-opacity="0.75"/>`);
+  for (const e of edges) {
+    const a = nodeMap.get(e.from);
+    const z = nodeMap.get(e.to);
+    if (!a || !z) continue;
+    body.push(`<polyline points="${pointsAttr(idealCenterline(e, a, z))}" fill="none" stroke="#84cc16" stroke-width="0.35" stroke-dasharray="2 1.5"/>`);
+  }
+  for (const core of mesh.intersectionCores) {
+    if (nodeMap.has(core.nodeId)) body.push(`<polygon points="${pointsAttr(core.polygon)}" fill="none" stroke="#fb923c" stroke-width="0.4"/>`);
+  }
+  for (const n of nodes) body.push(`<circle cx="${n.x}" cy="${n.y}" r="0.9" fill="#ef4444"/>`);
+  return body;
+}
+
+/**
+ * ケース中心 ±80m の上面図（masks を渡すと診断オーバーレイを重ねる）
+ * @param c ケース
+ * @param mesh 道路メッシュ
+ * @param nodes ケースのノード
+ * @param edges 理想形状のエッジ
+ * @param masks 破綻マスク（null なら素の上面図）
+ * @returns SVG
  */
 function caseSvg(
   c: RoadPatternCase,
@@ -108,7 +133,6 @@ function caseSvg(
   const cx = c.cx * CHUNK_METERS + CHUNK_METERS / 2;
   const cy = c.cy * CHUNK_METERS + CHUNK_METERS / 2;
   const b = { x0: cx - VIEW_HALF, y0: cy - VIEW_HALF, x1: cx + VIEW_HALF, y1: cy + VIEW_HALF };
-  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const body: string[] = [
     `<rect x="${b.x0}" y="${b.y0}" width="${VIEW_HALF * 2}" height="${VIEW_HALF * 2}" fill="#24382c"/>`,
     `<path d="${trianglesPath(mesh.layer1RoadVertices, b)}" fill="#262b33"/>`,
@@ -116,30 +140,7 @@ function caseSvg(
     `<path d="${trianglesPath(mesh.layer2LineVertices, b)}" fill="#f8fafc"/>`,
     `<g fill="#f1f5f9">${decalsSvg(mesh)}</g>`,
   ];
-  if (masks) {
-    const layers: Array<[Uint8Array, string]> = [
-      [masks.holes, '#ef4444'],
-      [masks.sidewalkOnRoad, '#d946ef'],
-      [masks.markingsInJunction, '#facc15'],
-      [masks.overshoot, '#f97316'],
-      [masks.sidewalkHoles, '#22d3ee'],
-    ];
-    for (const [m, color] of layers) body.push(`<path d="${maskPath(m, masks)}" fill="${color}" fill-opacity="0.75"/>`);
-    for (const e of edges) {
-      const a = nodeMap.get(e.from);
-      const z = nodeMap.get(e.to);
-      if (!a || !z) continue;
-      const pts = idealCenterline(e, a, z).map(([x, y]) => `${f1(x)},${f1(y)}`);
-      body.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="#84cc16" stroke-width="0.35" stroke-dasharray="2 1.5"/>`);
-    }
-    for (const core of mesh.intersectionCores) {
-      if (!nodeMap.has(core.nodeId)) continue;
-      body.push(
-        `<polygon points="${core.polygon.map(([x, y]) => `${f1(x)},${f1(y)}`).join(' ')}" fill="none" stroke="#fb923c" stroke-width="0.4"/>`,
-      );
-    }
-    for (const n of nodes) body.push(`<circle cx="${n.x}" cy="${n.y}" r="0.9" fill="#ef4444"/>`);
-  }
+  if (masks) body.push(...diagOverlay(mesh, nodes, edges, masks));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x0} ${b.y0} ${VIEW_HALF * 2} ${VIEW_HALF * 2}" width="800" height="800">${body.join('')}</svg>`;
 }
 
@@ -189,8 +190,9 @@ export function writeRoadPatternReport(label: string, outDir: string): RoadPatte
     return `| ${r.id} | ${r.title} | ${m.carriagewayHolesM2} | ${m.sidewalkOnCarriagewayM2} | ${m.markingsInJunctionM2} | ${m.roadOvershootM2} | ${m.sidewalkHolesM2} | ${m.roadOverdrawM2} | ${m.misplacedDecals}/${m.decals.crosswalk + m.decals.stopLine} | ${[...new Set(m.warnings)].join(', ')} |`;
   });
   /**
-   *
-   * @param k
+   * 指標の全ケース合計（0.1 単位）
+   * @param k 指標キー
+   * @returns 合計
    */
   const sum = (k: keyof RoadPatternMetrics) =>
     Math.round(results.reduce((a, r) => a + (r.metrics[k] as number), 0) * 10) / 10;

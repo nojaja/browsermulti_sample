@@ -68,26 +68,8 @@ jobs:
       - name: Generate assets
         run: npm run assets:build
 
-      - name: Typecheck
-        run: npm run type-check
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Dependency Cruiser
-        run: npm run depcruise
-
-      - name: Duplicate Code Check
-        run: npm run cpd
-
-      - name: Run tests with coverage
-        run: npm run test:ci
-
-      - name: Generate API docs
-        run: npm run docs
-
-      - name: Build frontend
-        run: npm run build
+      - name: Run CI quality gates
+        run: npm run qa:ci
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4

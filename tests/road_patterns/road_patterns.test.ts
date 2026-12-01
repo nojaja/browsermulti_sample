@@ -14,6 +14,16 @@ const BEND = new Set(['C04_polyline_corner', 'C05_degree2_corner_90', 'C09_waypo
 /** 曲率半径が帯幅未満（SHARP_CURVE 警告）のヘアピンは、内側歩道が反対側の車道へ重なる分を許容する */
 const SHARP = new Set(['C03_hairpin_spline']);
 
+/**
+ * 「歩道が車道上」の許容面積（屈曲 40m²、ヘアピン 5m²、その他 1m²）
+ * @param id ケース ID
+ * @returns 許容面積（m²）
+ */
+function sidewalkOnRoadLimit(id: string): number {
+  if (BEND.has(id)) return 40;
+  return SHARP.has(id) ? 5 : 1;
+}
+
 const project = buildRoadPatternProject();
 const results = ROAD_PATTERN_CASES.map((c) => {
   const { nodes, edges } = pickCase(project, c.id);
@@ -35,7 +45,7 @@ describe('曲線道路・交差点パターンの破綻指標', () => {
   });
 
   it.each(cases)('%s: 歩道が車道上に載らず、交差点内に区画線がない', (id, m) => {
-    const limit = BEND.has(id) ? 40 : SHARP.has(id) ? 5 : 1;
+    const limit = sidewalkOnRoadLimit(id);
     expect(m.sidewalkOnCarriagewayM2).toBeLessThanOrEqual(limit);
     expect(m.markingsInJunctionM2).toBeLessThanOrEqual(0.5);
   });

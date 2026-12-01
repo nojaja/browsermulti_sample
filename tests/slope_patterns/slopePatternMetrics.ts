@@ -79,6 +79,19 @@ export interface SlopeProfile {
   sidewalk: number[];
 }
 
+/** 三角形 1 枚（[x, 高さ, y] × 3） */
+interface Tri3 {
+  ax: number;
+  az: number;
+  ay: number;
+  bx: number;
+  bz: number;
+  by: number;
+  cx: number;
+  cz: number;
+  cy: number;
+}
+
 /** 高さ付きラスタ（セルごとの最上面・最下面・被覆数） */
 export class HeightRaster {
   readonly cols: number;
@@ -96,11 +109,17 @@ export class HeightRaster {
     this.bottom = new Float32Array(this.cols * this.rows).fill(Infinity);
     this.count = new Uint8Array(this.cols * this.rows);
   }
-  /** @param i 列 */
+  /**
+   * @param i 列
+   * @returns セル中心の X
+   */
   cx(i: number): number {
     return this.b.x0 + (i + 0.5) * CELL;
   }
-  /** @param j 行 */
+  /**
+   * @param j 行
+   * @returns セル中心の Y
+   */
   cy(j: number): number {
     return this.b.y0 + (j + 0.5) * CELL;
   }
@@ -121,31 +140,54 @@ export class HeightRaster {
    */
   addTriangles(verts: Float32Array): void {
     for (let t = 0; t + 8 < verts.length; t += 9) {
-      const ax = verts[t], az = verts[t + 1], ay = verts[t + 2];
-      const bx = verts[t + 3], bz = verts[t + 4], by = verts[t + 5];
-      const cx = verts[t + 6], cz = verts[t + 7], cy = verts[t + 8];
-      const minX = Math.min(ax, bx, cx), maxX = Math.max(ax, bx, cx), minY = Math.min(ay, by, cy), maxY = Math.max(ay, by, cy);
-      if (maxX < this.b.x0 || minX > this.b.x1 || maxY < this.b.y0 || minY > this.b.y1) continue;
-      const det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-      if (Math.abs(det) < 1e-6) continue;
-      const i0 = Math.max(0, Math.floor((minX - this.b.x0) / CELL)), i1 = Math.min(this.cols - 1, Math.floor((maxX - this.b.x0) / CELL));
-      const j0 = Math.max(0, Math.floor((minY - this.b.y0) / CELL)), j1 = Math.min(this.rows - 1, Math.floor((maxY - this.b.y0) / CELL));
-      for (let j = j0; j <= j1; j++) {
-        const py = this.cy(j);
-        for (let i = i0; i <= i1; i++) {
-          const px = this.cx(i);
-          const l1 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / det;
-          const l2 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / det;
-          const l3 = 1 - l1 - l2;
-          if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
-          const z = l1 * az + l2 * bz + l3 * cz;
-          const k = j * this.cols + i;
-          if (z > this.top[k]) this.top[k] = z;
-          if (z < this.bottom[k]) this.bottom[k] = z;
-          if (this.count[k] < 255) this.count[k]++;
-        }
-      }
+      this.addTriangle({
+        ax: verts[t],
+        az: verts[t + 1],
+        ay: verts[t + 2],
+        bx: verts[t + 3],
+        bz: verts[t + 4],
+        by: verts[t + 5],
+        cx: verts[t + 6],
+        cz: verts[t + 7],
+        cy: verts[t + 8],
+      });
     }
+  }
+  /**
+   * 三角形 1 枚を、重なるセルの中心で重心座標補間してラスタへ書き込む
+   * @param t 三角形
+   */
+  private addTriangle(t: Tri3): void {
+    const minX = Math.min(t.ax, t.bx, t.cx), maxX = Math.max(t.ax, t.bx, t.cx);
+    const minY = Math.min(t.ay, t.by, t.cy), maxY = Math.max(t.ay, t.by, t.cy);
+    if (maxX < this.b.x0 || minX > this.b.x1 || maxY < this.b.y0 || minY > this.b.y1) return;
+    const det = (t.by - t.cy) * (t.ax - t.cx) + (t.cx - t.bx) * (t.ay - t.cy);
+    if (Math.abs(det) < 1e-6) return;
+    const i0 = Math.max(0, Math.floor((minX - this.b.x0) / CELL)), i1 = Math.min(this.cols - 1, Math.floor((maxX - this.b.x0) / CELL));
+    const j0 = Math.max(0, Math.floor((minY - this.b.y0) / CELL)), j1 = Math.min(this.rows - 1, Math.floor((maxY - this.b.y0) / CELL));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) this.sampleCell(t, det, i, j);
+    }
+  }
+  /**
+   * セル中心が三角形の内側なら、その高さで最上面・最下面・被覆数を更新する
+   * @param t 三角形
+   * @param det 重心座標の行列式
+   * @param i 列
+   * @param j 行
+   */
+  private sampleCell(t: Tri3, det: number, i: number, j: number): void {
+    const px = this.cx(i);
+    const py = this.cy(j);
+    const l1 = ((t.by - t.cy) * (px - t.cx) + (t.cx - t.bx) * (py - t.cy)) / det;
+    const l2 = ((t.cy - t.ay) * (px - t.cx) + (t.ax - t.cx) * (py - t.cy)) / det;
+    const l3 = 1 - l1 - l2;
+    if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) return;
+    const z = l1 * t.az + l2 * t.bz + l3 * t.cz;
+    const k = j * this.cols + i;
+    if (z > this.top[k]) this.top[k] = z;
+    if (z < this.bottom[k]) this.bottom[k] = z;
+    if (this.count[k] < 255) this.count[k]++;
   }
   /**
    * 位置の最上面高さ（無ければ NaN）
@@ -156,6 +198,14 @@ export class HeightRaster {
   topAt(x: number, y: number): number {
     const k = this.index(x, y);
     return k >= 0 && this.count[k] > 0 ? this.top[k] : NaN;
+  }
+  /**
+   * セルの最上面（被覆が無ければ -Infinity）
+   * @param k セル番号
+   * @returns 高さ
+   */
+  topOrNone(k: number): number {
+    return this.count[k] > 0 ? this.top[k] : -Infinity;
   }
 }
 
@@ -170,9 +220,10 @@ export function idealGround(cells: TerrainCell[], chunksX: number): (x: number, 
   const cols = chunksX * TERRAIN_CELLS_PER_CHUNK;
   const rows = Math.floor(cells.length / cols);
   /**
-   *
-   * @param rx
-   * @param ry
+   * 範囲外は端へ寄せたセル参照
+   * @param rx セル列
+   * @param ry セル行
+   * @returns 地形セル
    */
   const at = (rx: number, ry: number) =>
     cells[Math.max(0, Math.min(rows - 1, ry)) * cols + Math.max(0, Math.min(cols - 1, rx))];
@@ -189,33 +240,47 @@ export function idealGround(cells: TerrainCell[], chunksX: number): (x: number, 
   };
 }
 
+type DecalPlacement = ProceduralRoadMeshData['layer3DecalPlacements'][number];
+/** 路面標示の矩形 1 枚（4 頂点と、配置情報から求めた上面高さ） */
+interface DecalRect {
+  pts: Array<[number, number]>;
+  top: number;
+}
+
+/**
+ * 配置の中心・角度に置いた矩形
+ * @param decal 配置
+ * @param along angle 方向の長さ
+ * @param across 法線方向の幅
+ * @param off 法線方向のずらし
+ * @returns 矩形
+ */
+function placedRect(decal: DecalPlacement, along: number, across: number, off: number): DecalRect {
+  const c = Math.cos(decal.angle), s = Math.sin(decal.angle);
+  const local: Array<[number, number]> = [
+    [-along / 2, off - across / 2],
+    [along / 2, off - across / 2],
+    [along / 2, off + across / 2],
+    [-along / 2, off + across / 2],
+  ];
+  return {
+    top: decal.z + DECAL_LIFT + DECAL_HALF_THICK,
+    pts: local.map(([u, v]): [number, number] => [decal.x + u * c - v * s, decal.y + u * s + v * c]),
+  };
+}
+
 /**
  * 横断歩道の縞・停止線を、描画と同じ寸法の矩形（上面高さ付き）へ展開する
  * @param decal デカール
  * @returns 矩形（4 頂点）と上面高さ
  */
-function decalRects(decal: ProceduralRoadMeshData['layer3DecalPlacements'][number]): Array<{ pts: Array<[number, number]>; top: number }> {
-  const top = decal.z + DECAL_LIFT + DECAL_HALF_THICK;
-  const c = Math.cos(decal.angle), s = Math.sin(decal.angle);
-  /**
-   *
-   * @param along
-   * @param across
-   * @param off
-   */
-  const rect = (along: number, across: number, off: number) => ({
-    top,
-    pts: [
-      [-along / 2, off - across / 2],
-      [along / 2, off - across / 2],
-      [along / 2, off + across / 2],
-      [-along / 2, off + across / 2],
-    ].map(([u, v]): [number, number] => [decal.x + u * c - v * s, decal.y + u * s + v * c]),
-  });
-  if (decal.kind === 'stop_line') return [rect(0.45, decal.width ?? 4, 0)];
+function decalRects(decal: DecalPlacement): DecalRect[] {
+  if (decal.kind === 'stop_line') return [placedRect(decal, 0.45, decal.width ?? 4, 0)];
   if (decal.kind !== 'crosswalk') return [];
   const count = Math.max(3, Math.floor((decal.width ?? 6) / 1.05));
-  return Array.from({ length: count }, (_, i) => rect(2.4, 0.48, (i - (count - 1) / 2) * 1.05));
+  const out: DecalRect[] = [];
+  for (let i = 0; i < count; i++) out.push(placedRect(decal, 2.4, 0.48, (i - (count - 1) / 2) * 1.05));
+  return out;
 }
 
 /**
@@ -248,6 +313,259 @@ export interface SlopeMeasureInput {
   bounds: Bounds;
 }
 
+/** 計測ラスタ一式 */
+export interface SlopeRasters {
+  terrain: HeightRaster;
+  road: HeightRaster;
+  sidewalk: HeightRaster;
+  ideal: (x: number, y: number) => number;
+}
+
+/** 計測中のセル数・最大値 */
+interface Counters {
+  pokeRoad: number;
+  pokeSidewalk: number;
+  float: number;
+  seam: number;
+  step: number;
+  roadSpec: number;
+  terrainSpec: number;
+  crack: number;
+  buried: number;
+  maxPoke: number;
+  maxTerrainSpec: number;
+}
+
+/**
+ * セル数（0.25m 四方）を面積 m²（0.1 単位）へ
+ * @param n セル数
+ * @returns 面積
+ */
+function toM2(n: number): number {
+  return Math.round(n * CELL * CELL * 10) / 10;
+}
+
+/**
+ * 0.01 単位へ丸める
+ * @param v 値
+ * @returns 丸めた値
+ */
+function round2(v: number): number {
+  return Math.round(v * 100) / 100;
+}
+
+/** 1 ケース分の計測（ラスタとマスクを持ち、セル単位・路面標示単位で判定する） */
+class SlopeMeasurement {
+  readonly rasters: SlopeRasters;
+  readonly masks: SlopePatternMasks;
+  private readonly decalRaster: HeightRaster | null;
+  private readonly c: Counters = {
+    pokeRoad: 0,
+    pokeSidewalk: 0,
+    float: 0,
+    seam: 0,
+    step: 0,
+    roadSpec: 0,
+    terrainSpec: 0,
+    crack: 0,
+    buried: 0,
+    maxPoke: 0,
+    maxTerrainSpec: 0,
+  };
+  private buriedDecals = 0;
+  private decalTotal = 0;
+
+  /**
+   * @param input 道路メッシュ・地形メッシュ・地形セル・計測範囲
+   */
+  constructor(private readonly input: SlopeMeasureInput) {
+    const { bounds } = input;
+    const terrain = new HeightRaster(bounds);
+    const road = new HeightRaster(bounds);
+    const sidewalk = new HeightRaster(bounds);
+    terrain.addTriangles(input.terrainVertices);
+    road.addTriangles(input.road.layer1RoadVertices);
+    sidewalk.addTriangles(input.road.layer1SidewalkVertices);
+    // 路面標示メッシュがあれば、配置情報から作る水平な箱ではなく実際の描画面の高さで埋没を判定する
+    const decalMesh = input.road.layer3DecalVertices;
+    this.decalRaster = decalMesh && decalMesh.length > 0 ? new HeightRaster(bounds) : null;
+    if (decalMesh && this.decalRaster) this.decalRaster.addTriangles(decalMesh);
+    this.rasters = { terrain, road, sidewalk, ideal: idealGround(input.cells, input.chunksX) };
+    const size = road.cols * road.rows;
+    this.masks = {
+      bounds,
+      cols: road.cols,
+      rows: road.rows,
+      cell: CELL,
+      terrainOverRoad: new Uint8Array(size),
+      terrainOverSidewalk: new Uint8Array(size),
+      decalBuried: new Uint8Array(size),
+      roadSeam: new Uint8Array(size),
+      roadFloat: new Uint8Array(size),
+      terrainCracks: new Uint8Array(size),
+    };
+  }
+
+  /**
+   * 全セルと全路面標示を計測する
+   * @returns 指標
+   */
+  run(): SlopePatternMetrics {
+    const { road } = this.rasters;
+    for (let j = 0; j < road.rows; j++) {
+      for (let i = 0; i < road.cols; i++) this.measureCell(i, j);
+    }
+    for (const d of this.input.road.layer3DecalPlacements) this.measureDecal(d);
+    const c = this.c;
+    return {
+      terrainOverRoadM2: toM2(c.pokeRoad),
+      terrainOverSidewalkM2: toM2(c.pokeSidewalk),
+      maxTerrainOverRoadM: round2(c.maxPoke),
+      decalBuriedM2: toM2(c.buried),
+      buriedDecals: this.buriedDecals,
+      decalTotal: this.decalTotal,
+      roadFloatM2: toM2(c.float),
+      roadSeamM2: toM2(c.seam),
+      roadStepM2: toM2(c.step),
+      roadOffSpecM2: toM2(c.roadSpec),
+      terrainOffSpecM2: toM2(c.terrainSpec),
+      maxTerrainOffSpecM: round2(c.maxTerrainSpec),
+      terrainCracksM2: toM2(c.crack),
+    };
+  }
+
+  /**
+   * 1 セル分の地形・車道・歩道を判定する
+   * @param i 列
+   * @param j 行
+   */
+  private measureCell(i: number, j: number): void {
+    const { road, sidewalk, terrain, ideal } = this.rasters;
+    const k = j * road.cols + i;
+    const g = ideal(road.cx(i), road.cy(j));
+    this.measureTerrainCell(k, g);
+    if (road.count[k] > 0) this.measureRoadCell(i, j, k, g);
+    else if (sidewalk.count[k] > 0 && terrain.count[k] > 0 && terrain.top[k] - sidewalk.top[k] >= -POKE_EPS) {
+      this.masks.terrainOverSidewalk[k] = 1;
+      this.c.pokeSidewalk++;
+    }
+  }
+
+  /**
+   * 地形の裂け目と、地形メッシュと理想地表の差
+   * @param k セル番号
+   * @param g 理想地表の高さ
+   */
+  private measureTerrainCell(k: number, g: number): void {
+    const { terrain } = this.rasters;
+    if (terrain.count[k] === 0) {
+      this.masks.terrainCracks[k] = 1;
+      this.c.crack++;
+      return;
+    }
+    const d = Math.abs(terrain.top[k] - g);
+    if (d > SPEC_TOL) this.c.terrainSpec++;
+    if (d > this.c.maxTerrainSpec) this.c.maxTerrainSpec = d;
+  }
+
+  /**
+   * 車道のあるセル: 地形の突き抜け・浮き・重なりの食い違い・隣接段差・理想との差
+   * @param i 列
+   * @param j 行
+   * @param k セル番号
+   * @param g 理想地表の高さ
+   */
+  private measureRoadCell(i: number, j: number, k: number, g: number): void {
+    const { road, terrain } = this.rasters;
+    const rt = road.top[k];
+    if (terrain.count[k] > 0) this.measureRoadOverTerrain(k, rt);
+    if (road.top[k] - road.bottom[k] > SEAM_LIMIT) {
+      this.masks.roadSeam[k] = 1;
+      this.c.seam++;
+    }
+    // 右・下の隣接セルとの段差
+    const right = i + 1 < road.cols ? k + 1 : -1;
+    const below = j + 1 < road.rows ? k + road.cols : -1;
+    for (const n of [right, below]) {
+      if (n >= 0 && road.count[n] > 0 && Math.abs(road.top[n] - rt) > STEP_LIMIT) {
+        this.masks.roadSeam[k] = 1;
+        this.c.step++;
+      }
+    }
+    if (Math.abs(rt - (g + ROAD_OFFSET)) > ROAD_SPEC_TOL) this.c.roadSpec++;
+  }
+
+  /**
+   * 車道と地形の上下関係（突き抜け・浮き）
+   * @param k セル番号
+   * @param rt 車道の上面
+   */
+  private measureRoadOverTerrain(k: number, rt: number): void {
+    const over = this.rasters.terrain.top[k] - rt;
+    if (over > this.c.maxPoke) this.c.maxPoke = over;
+    if (over >= -POKE_EPS) {
+      this.masks.terrainOverRoad[k] = 1;
+      this.c.pokeRoad++;
+    }
+    if (-over > FLOAT_LIMIT) {
+      this.masks.roadFloat[k] = 1;
+      this.c.float++;
+    }
+  }
+
+  /**
+   * 横断歩道・停止線 1 件: 上面が路面・地形の上面より下なら埋没
+   * @param d 配置
+   */
+  private measureDecal(d: DecalPlacement): void {
+    const { bounds } = this.input;
+    if (d.x < bounds.x0 || d.x > bounds.x1 || d.y < bounds.y0 || d.y > bounds.y1) return;
+    const rects = decalRects(d);
+    if (rects.length === 0) return;
+    this.decalTotal++;
+    let buriedHere = 0;
+    for (const r of rects) buriedHere += this.measureRect(r);
+    if (buriedHere > 0) this.buriedDecals++;
+  }
+
+  /**
+   * 矩形 1 枚の埋没セルを数える
+   * @param r 矩形
+   * @returns 新たに埋没と判定したセル数
+   */
+  private measureRect(r: DecalRect): number {
+    const xs = r.pts.map((p) => p[0]), ys = r.pts.map((p) => p[1]);
+    let n = 0;
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += CELL) {
+      for (let x = Math.min(...xs); x <= Math.max(...xs); x += CELL) n += this.measureRectSample(r, x, y);
+    }
+    return n;
+  }
+
+  /**
+   * 矩形内の 1 サンプル点のセルが埋没なら記録する
+   * @param r 矩形
+   * @param x サンプル X
+   * @param y サンプル Y
+   * @returns 新たに埋没と判定したら 1
+   */
+  private measureRectSample(r: DecalRect, x: number, y: number): number {
+    const { road, terrain } = this.rasters;
+    const k = road.index(x, y);
+    if (k < 0) return 0;
+    // 描画メッシュで測るときは、ラスタと同じくセル中心で内外を判定する（縁のセルの誤検知を防ぐ）
+    const qx = this.decalRaster ? road.cx(k % road.cols) : x;
+    const qy = this.decalRaster ? road.cy(Math.floor(k / road.cols)) : y;
+    if (!insideQuad(r.pts, qx, qy)) return 0;
+    const surface = Math.max(road.topOrNone(k), terrain.topOrNone(k));
+    const top = this.decalRaster ? this.decalRaster.topOrNone(k) : r.top;
+    if (top >= surface + 0.005 || this.masks.decalBuried[k]) return 0;
+    this.masks.decalBuried[k] = 1;
+    this.c.buried++;
+    return 1;
+  }
+}
+
 /**
  * 1 ケース分を計測する
  * @param input 道路メッシュ・地形メッシュ・地形セル・計測範囲
@@ -256,140 +574,11 @@ export interface SlopeMeasureInput {
 export function measureSlopePattern(input: SlopeMeasureInput): {
   metrics: SlopePatternMetrics;
   masks: SlopePatternMasks;
-  rasters: { terrain: HeightRaster; road: HeightRaster; sidewalk: HeightRaster; ideal: (x: number, y: number) => number };
+  rasters: SlopeRasters;
 } {
-  const { bounds } = input;
-  const terrain = new HeightRaster(bounds);
-  const road = new HeightRaster(bounds);
-  const sidewalk = new HeightRaster(bounds);
-  terrain.addTriangles(input.terrainVertices);
-  road.addTriangles(input.road.layer1RoadVertices);
-  sidewalk.addTriangles(input.road.layer1SidewalkVertices);
-  // 路面標示メッシュがあれば、配置情報から作る水平な箱ではなく実際の描画面の高さで埋没を判定する
-  const decalMesh = input.road.layer3DecalVertices;
-  const decalRaster = decalMesh && decalMesh.length > 0 ? new HeightRaster(bounds) : null;
-  decalRaster?.addTriangles(decalMesh as Float32Array);
-  const ideal = idealGround(input.cells, input.chunksX);
-  const size = road.cols * road.rows;
-  const { cols } = road;
-
-  const terrainOverRoad = new Uint8Array(size);
-  const terrainOverSidewalk = new Uint8Array(size);
-  const decalBuried = new Uint8Array(size);
-  const roadSeam = new Uint8Array(size);
-  const roadFloat = new Uint8Array(size);
-  const terrainCracks = new Uint8Array(size);
-  let nPokeRoad = 0, nPokeSw = 0, nFloat = 0, nSeam = 0, nStep = 0, nRoadSpec = 0, nTerrSpec = 0, nCrack = 0;
-  let maxPoke = 0, maxTerrSpec = 0;
-
-  for (let j = 0; j < road.rows; j++) {
-    for (let i = 0; i < cols; i++) {
-      const k = j * cols + i;
-      const px = road.cx(i), py = road.cy(j);
-      const g = ideal(px, py);
-      const hasT = terrain.count[k] > 0;
-      if (!hasT) {
-        terrainCracks[k] = 1;
-        nCrack++;
-      } else {
-        const d = Math.abs(terrain.top[k] - g);
-        if (d > SPEC_TOL) nTerrSpec++;
-        if (d > maxTerrSpec) maxTerrSpec = d;
-      }
-      if (road.count[k] > 0) {
-        const rt = road.top[k];
-        if (hasT) {
-          const over = terrain.top[k] - rt;
-          if (over > maxPoke) maxPoke = over;
-          if (over >= -POKE_EPS) {
-            terrainOverRoad[k] = 1;
-            nPokeRoad++;
-          }
-          if (rt - terrain.top[k] > FLOAT_LIMIT) {
-            roadFloat[k] = 1;
-            nFloat++;
-          }
-        }
-        if (road.top[k] - road.bottom[k] > SEAM_LIMIT) {
-          roadSeam[k] = 1;
-          nSeam++;
-        }
-        // 右・下の隣接セルとの段差
-        for (const n of [i + 1 < cols ? k + 1 : -1, j + 1 < road.rows ? k + cols : -1]) {
-          if (n >= 0 && road.count[n] > 0 && Math.abs(road.top[n] - rt) > STEP_LIMIT) {
-            roadSeam[k] = 1;
-            nStep++;
-          }
-        }
-        if (Math.abs(rt - (g + ROAD_OFFSET)) > ROAD_SPEC_TOL) nRoadSpec++;
-      } else if (sidewalk.count[k] > 0 && hasT && terrain.top[k] - sidewalk.top[k] >= -POKE_EPS) {
-        terrainOverSidewalk[k] = 1;
-        nPokeSw++;
-      }
-    }
-  }
-
-  // 横断歩道・停止線: 上面が路面・地形の上面より下なら埋没
-  let nBuried = 0, buriedDecals = 0, decalTotal = 0;
-  for (const d of input.road.layer3DecalPlacements) {
-    if (d.x < bounds.x0 || d.x > bounds.x1 || d.y < bounds.y0 || d.y > bounds.y1) continue;
-    const rects = decalRects(d);
-    if (rects.length === 0) continue;
-    decalTotal++;
-    let buriedHere = 0;
-    for (const r of rects) {
-      const xs = r.pts.map((p) => p[0]), ys = r.pts.map((p) => p[1]);
-      for (let y = Math.min(...ys); y <= Math.max(...ys); y += CELL) {
-        for (let x = Math.min(...xs); x <= Math.max(...xs); x += CELL) {
-          const k = road.index(x, y);
-          if (k < 0) continue;
-          // 描画メッシュで測るときは、ラスタと同じくセル中心で内外を判定する（縁のセルの誤検知を防ぐ）
-          const qx = decalRaster ? road.cx(k % cols) : x;
-          const qy = decalRaster ? road.cy(Math.floor(k / cols)) : y;
-          if (!insideQuad(r.pts, qx, qy)) continue;
-          const surface = Math.max(road.count[k] ? road.top[k] : -Infinity, terrain.count[k] ? terrain.top[k] : -Infinity);
-          const top = decalRaster ? (decalRaster.count[k] > 0 ? decalRaster.top[k] : -Infinity) : r.top;
-          if (top < surface + 0.005 && !decalBuried[k]) {
-            decalBuried[k] = 1;
-            nBuried++;
-            buriedHere++;
-          }
-        }
-      }
-    }
-    if (buriedHere > 0) buriedDecals++;
-  }
-
-  const a = CELL * CELL;
-  /**
-   *
-   * @param n
-   */
-  const m2 = (n: number) => Math.round(n * a * 10) / 10;
-  /**
-   *
-   * @param v
-   */
-  const r2 = (v: number) => Math.round(v * 100) / 100;
-  return {
-    metrics: {
-      terrainOverRoadM2: m2(nPokeRoad),
-      terrainOverSidewalkM2: m2(nPokeSw),
-      maxTerrainOverRoadM: r2(maxPoke),
-      decalBuriedM2: m2(nBuried),
-      buriedDecals,
-      decalTotal,
-      roadFloatM2: m2(nFloat),
-      roadSeamM2: m2(nSeam),
-      roadStepM2: m2(nStep),
-      roadOffSpecM2: m2(nRoadSpec),
-      terrainOffSpecM2: m2(nTerrSpec),
-      maxTerrainOffSpecM: r2(maxTerrSpec),
-      terrainCracksM2: m2(nCrack),
-    },
-    masks: { bounds, cols, rows: road.rows, cell: CELL, terrainOverRoad, terrainOverSidewalk, decalBuried, roadSeam, roadFloat, terrainCracks },
-    rasters: { terrain, road, sidewalk, ideal },
-  };
+  const m = new SlopeMeasurement(input);
+  const metrics = m.run();
+  return { metrics, masks: m.masks, rasters: m.rasters };
 }
 
 /**

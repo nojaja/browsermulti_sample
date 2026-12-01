@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { decalQuads } from '../../domain/road/roadDecals';
 import type { ProceduralRoadMeshData } from '../../domain/road/roadNetwork';
 import { CHUNK_METERS, type MapEdge, type MapNode, TERRAIN_CELL_METERS } from '../../domain/schema/mapSchema';
 import { type Bounds, idealCenterline } from '../road_patterns/roadPatternMetrics';
@@ -39,9 +40,24 @@ const LEGEND: Array<[string, string]> = [
   ['#84cc16', '理想中心線'],
 ];
 
+/** summary.md の診断色の凡例 */
+const LEGEND_TEXT = LEGEND.map(([c, n]) => `${n}=${c}`).join(' / ');
+
 /**
- *
- * @param v
+ * summary.md の表の 1 セル（埋没デカール数は「埋没数/総数」）
+ * @param r ケースの結果
+ * @param k 指標キー
+ * @returns セルの文字列
+ */
+function metricCell(r: SlopePatternCaseResult, k: string): string {
+  if (k === 'buriedDecals') return `${r.metrics.buriedDecals}/${r.metrics.decalTotal}`;
+  return String((r.metrics as unknown as Record<string, number>)[k]);
+}
+
+/**
+ * SVG 座標用に 0.01 単位へ丸める
+ * @param v 値
+ * @returns 丸めた値
  */
 const f1 = (v: number) => Math.round(v * 100) / 100;
 
@@ -121,31 +137,13 @@ function maskPath(mask: Uint8Array, m: SlopePatternMasks): string {
  * @returns SVG 要素列
  */
 function decalsSvg(mesh: ProceduralRoadMeshData): string {
-  /**
-   *
-   * @param cx
-   * @param cy
-   * @param ang
-   * @param along
-   * @param across
-   * @param off
-   */
-  const rect = (cx: number, cy: number, ang: number, along: number, across: number, off: number) => {
-    const c = Math.cos(ang), s = Math.sin(ang);
-    const pts = [
-      [-along / 2, off - across / 2],
-      [along / 2, off - across / 2],
-      [along / 2, off + across / 2],
-      [-along / 2, off + across / 2],
-    ].map(([u, v]) => `${f1(cx + u * c - v * s)},${f1(cy + u * s + v * c)}`);
-    return `<polygon points="${pts.join(' ')}"/>`;
-  };
   const out: string[] = [];
   for (const d of mesh.layer3DecalPlacements) {
-    if (d.kind === 'stop_line') out.push(rect(d.x, d.y, d.angle, 0.45, d.width ?? 4, 0));
-    else if (d.kind === 'crosswalk') {
-      const count = Math.max(3, Math.floor((d.width ?? 6) / 1.05));
-      for (let i = 0; i < count; i++) out.push(rect(d.x, d.y, d.angle, 2.4, 0.48, (i - (count - 1) / 2) * 1.05));
+    if (d.kind !== 'stop_line' && d.kind !== 'crosswalk') continue;
+    // 描画と同じ寸法の四角形（domain/road/roadDecals.ts）
+    for (const quad of decalQuads(d)) {
+      const points = quad.map(([x, y]) => [f1(x), f1(y)].join(',')).join(' ');
+      out.push(`<polygon points="${points}"/>`);
     }
   }
   return out.join('');
@@ -242,13 +240,15 @@ function profileSvg(profiles: SlopeProfile[]): string {
     const span = Math.max(1, hi - lo);
     const sMax = p.s[p.s.length - 1] || 1;
     /**
-     *
-     * @param s
+     * 距離 → 図の横座標
+     * @param s 距離（m）
+     * @returns 横座標
      */
     const X = (s: number) => PAD + (s / sMax) * (W - PAD * 2);
     /**
-     *
-     * @param z
+     * 高さ → 図の縦座標（縦方向を拡大）
+     * @param z 高さ（m）
+     * @returns 縦座標
      */
     const Y = (z: number) => y0 + PH - 30 - ((z - lo) / span) * (PH - 50);
     parts.push(`<text x="${PAD}" y="${y0 + 8}" font-size="12" font-family="sans-serif">${p.name}（縦 ${f1(lo)}〜${f1(hi)}m を拡大）</text>`);
@@ -265,7 +265,8 @@ function profileSvg(profiles: SlopeProfile[]): string {
         d += `${pen ? 'L' : 'M'}${f1(X(p.s[i]))} ${f1(Y(v))}`;
         pen = true;
       });
-      parts.push(`<path d="${d}" fill="none" stroke="${color}" stroke-width="${key === 'road' ? 1.6 : 1.2}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`);
+      const dashAttr = dash ? `stroke-dasharray="${dash}"` : '';
+      parts.push(`<path d="${d}" fill="none" stroke="${color}" stroke-width="${key === 'road' ? 1.6 : 1.2}" ${dashAttr}/>`);
     }
     // 地形が路面より上に出ている区間を赤で塗る
     p.road.forEach((v, i) => {
@@ -347,13 +348,11 @@ export function writeSlopePatternReport(label: string, outDir: string): SlopePat
   );
 
   const header = METRIC_DEFS.map(([, n]) => n).join(' | ');
-  const rows = results.map(
-    (r) =>
-      `| ${r.id} | ${r.title} | ${METRIC_DEFS.map(([k]) => (k === 'buriedDecals' ? `${r.metrics.buriedDecals}/${r.metrics.decalTotal}` : r.metrics[k])).join(' | ')} |`,
-  );
+  const rows = results.map((r) => `| ${r.id} | ${r.title} | ${METRIC_DEFS.map(([k]) => metricCell(r, k)).join(' | ')} |`);
   /**
-   *
-   * @param k
+   * 指標の全ケース合計（0.1 単位）
+   * @param k 指標キー
+   * @returns 合計
    */
   const sum = (k: string) =>
     Math.round(results.reduce((a, r) => a + ((r.metrics as unknown as Record<string, number>)[k] ?? 0), 0) * 10) / 10;
@@ -367,7 +366,7 @@ export function writeSlopePatternReport(label: string, outDir: string): SlopePat
     ...rows,
     `| **合計** | | ${METRIC_DEFS.map(([k]) => (k === 'maxTerrainOverRoadM' ? Math.max(...results.map((r) => r.metrics.maxTerrainOverRoadM)) : sum(k))).join(' | ')} |`,
     '',
-    `診断SVG（\`svg/*_diag.svg\`）の色: ${LEGEND.map(([c, n]) => `${n}=${c}`).join(' / ')}。格子線は 25m 地形セル、数値は格子点の標高。`,
+    `診断SVG（\`svg/*_diag.svg\`）の色: ${LEGEND_TEXT}。格子線は 25m 地形セル、数値は格子点の標高。`,
     '断面SVG（`svg/*_profile.svg`）: 黒=車道上面 / 灰=歩道上面 / 茶=地形メッシュ上面 / 緑破線=理想地表 / 赤印=地形が車道以上',
     '',
   ].join('\n');

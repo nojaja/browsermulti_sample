@@ -178,13 +178,32 @@ export class MapCollisionQuery {
     if (this.isBuildingTile(tx, ty)) return true;
     const v3Proj = getCachedV3MapProject(this.map.id);
     if (v3Proj && v3Proj.terrainCells.length > 0) {
+      // v3 地形: 崖（崖スロープ化された道路帯を除く）の上段だけを壁とみなす
       const ts = this.map.tileSize;
       const evalRes = getProjectTerrainSurface(v3Proj).evaluate((tx + 0.5) * ts, (ty + 0.5) * ts);
-      if (evalRes.isCliffEdge && evalRes.z > currentZ + 0.65) {
-        return true;
-      }
-      return false;
+      return evalRes.isCliffEdge && evalRes.z > currentZ + 0.65;
     }
+    return this.isLegacyStepBlocked(tx, ty, currentZ, refX, refY, radius);
+  }
+
+  /**
+   * 旧タイル地形の段差判定（スロープの出口とつながっていれば進入できる）
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @param currentZ 現在のZ高度
+   * @param refX 判定対象のワールドX座標
+   * @param refY 判定対象のワールドY座標
+   * @param radius 衝突半径
+   * @returns 進入不可の場合は true
+   */
+  private isLegacyStepBlocked(
+    tx: number,
+    ty: number,
+    currentZ: number,
+    refX: number | undefined,
+    refY: number | undefined,
+    radius: number,
+  ): boolean {
     const i = ty * this.map.width + tx;
     const slope = this.map.slopeTiles ? this.map.slopeTiles[i] : 0;
     if (slope === 0 && this.map.baseElevations) {
