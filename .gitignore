@@ -11,3 +11,5 @@ assets_src/audio/
 .mutator/
 docs/typedoc-md/
 .mutator/
+*.zip
+*.mp3

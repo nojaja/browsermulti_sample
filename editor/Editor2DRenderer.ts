@@ -18,6 +18,15 @@ import {
   type SelectedItemDetail,
   TILE_ROLE_COLORS,
 } from './EditorLayerController';
+import {
+  defaultConnectorControlPoints,
+  edgeHandlePosition,
+  edgeHandleShape,
+  type GraphHoverTarget,
+  type HandleShape,
+  HOVER_COLOR,
+  NEW_EDGE_ROAD_PROFILE,
+} from './GraphEditOps';
 import { OBJECT_KIND_META } from './objectKindMeta';
 
 const PROFILE_PX_WIDTH: Record<RoadProfileId, number> = {
@@ -35,9 +44,9 @@ export type EditorDragMode =
   | 'move_selected'
   | 'range_select'
   | 'edge_create'
-  | 'spline_ctrl'
   | 'tile_paint'
   | 'tile_rect'
+  | 'tile_circle'
   | 'elev_brush';
 
 export type EditorSubTool = 'select' | 'draw' | 'stamp';
@@ -59,6 +68,8 @@ export interface Editor2DFrame {
   dragCurrWorld: { x: number; y: number };
   hoverWx: number;
   hoverWy: number;
+  /** 〇〇配置中にカーソルが当たっている既存のノード・線（接続候補） */
+  hoverTarget: GraphHoverTarget | null;
 }
 
 /** 描画中に共有する派生値 */
@@ -294,9 +305,14 @@ function drawGraph(dc: DrawContext): void {
  */
 function drawNodes(dc: DrawContext): void {
   const { ctx } = dc;
+  // 選択中の線の末端も選択色で表示する
+  const selectedEnds = dc.sel?.kind === 'edge' ? new Set([dc.sel.from, dc.sel.to]) : new Set<string>();
   for (const node of dc.project.nodes) {
     const [sx, sy] = dc.toScreen(node.x, node.y);
-    ctx.fillStyle = dc.sel?.kind === 'node' && dc.sel.id === node.id ? SELECTED_COLOR : '#f8fafc';
+    const isHovered = dc.hoverTarget?.kind === 'node' && dc.hoverTarget.id === node.id;
+    const isSelected = (dc.sel?.kind === 'node' && dc.sel.id === node.id) || selectedEnds.has(node.id);
+    const baseColor = isHovered ? HOVER_COLOR : '#f8fafc';
+    ctx.fillStyle = isSelected ? SELECTED_COLOR : baseColor;
     ctx.beginPath();
     ctx.arc(sx, sy, Math.max(4, 6 * dc.zoom), 0, Math.PI * 2);
     ctx.fill();
@@ -317,32 +333,89 @@ function drawEdge(
   b: MapProject['nodes'][number],
 ): void {
   const { ctx } = dc;
+  const isSelectedEdge = dc.sel?.kind === 'edge' && dc.sel.id === edge.id;
+  const isHovered = dc.hoverTarget?.kind === 'edge' && dc.hoverTarget.id === edge.id;
+  const baseColor = isHovered ? HOVER_COLOR : EDGE_KIND_COLORS[fromSchemaEdgeKind(edge.kind)];
+  ctx.strokeStyle = isSelectedEdge ? SELECTED_COLOR : baseColor;
+  ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[edge.roadProfile] * dc.zoom) + (isSelectedEdge || isHovered ? 4 : 0);
+  strokeConnector(dc, edge.geometryType, a, b, edge.controlPoints);
+
+  if (dc.activeLayer === 'graph') {
+    const handle = edgeHandlePosition(edge, a, b);
+    const [hsx, hsy] = dc.toScreen(handle.x, handle.y);
+    ctx.fillStyle = isSelectedEdge ? SELECTED_COLOR : '#ffffff';
+    fillHandle(ctx, edgeHandleShape(edge), hsx, hsy);
+  }
+}
+
+/**
+ * 処理名: 操作点の描画（丸: 直線 / 四角: カギ線 / ひし形: 曲線）
+ * @param ctx 描画先
+ * @param shape 操作点の形
+ * @param x 画面 X
+ * @param y 画面 Y
+ */
+function fillHandle(ctx: CanvasRenderingContext2D, shape: HandleShape, x: number, y: number): void {
+  const r = 5;
+  ctx.beginPath();
+  if (shape === 'square') {
+    ctx.rect(x - r, y - r, r * 2, r * 2);
+  } else if (shape === 'diamond') {
+    ctx.moveTo(x, y - r - 1);
+    ctx.lineTo(x + r + 1, y);
+    ctx.lineTo(x, y + r + 1);
+    ctx.lineTo(x - r - 1, y);
+    ctx.closePath();
+  } else {
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+/**
+ * 処理名: コネクタ形状の線描画
+ *
+ * 処理概要:
+ * 曲線は 2 次ベジェ、カギ線などの折れ線は制御点を順に結び、制御点の無い線は直線で描く
+ *
+ * 実装理由:
+ * 既存エッジと配置中プレビューで同じ形状を描くため
+ * @param dc 描画コンテキスト
+ * @param type 描画方式
+ * @param a 始点
+ * @param a.x 始点 X
+ * @param a.y 始点 Y
+ * @param b 終点
+ * @param b.x 終点 X
+ * @param b.y 終点 Y
+ * @param controlPoints 制御点
+ */
+function strokeConnector(
+  dc: DrawContext,
+  type: MapProject['edges'][number]['geometryType'],
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  controlPoints: Array<[number, number]>,
+): void {
+  const { ctx } = dc;
   const [ax, ay] = dc.toScreen(a.x, a.y);
   const [bx, by] = dc.toScreen(b.x, b.y);
-  const isSelectedEdge = dc.sel?.kind === 'edge' && dc.sel.id === edge.id;
-  ctx.strokeStyle = isSelectedEdge ? SELECTED_COLOR : EDGE_KIND_COLORS[fromSchemaEdgeKind(edge.kind)];
-  ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[edge.roadProfile] * dc.zoom) + (isSelectedEdge ? 4 : 0);
   ctx.beginPath();
   ctx.moveTo(ax, ay);
-  let hx = (a.x + b.x) * 0.5;
-  let hy = (a.y + b.y) * 0.5;
-  if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
-    hx = edge.controlPoints[0][0];
-    hy = edge.controlPoints[0][1];
-    const [cx, cy] = dc.toScreen(hx, hy);
+  if (type === 'spline' && controlPoints.length > 0) {
+    const [cx, cy] = dc.toScreen(controlPoints[0][0], controlPoints[0][1]);
     ctx.quadraticCurveTo(cx, cy, bx, by);
   } else {
+    for (const [px, py] of controlPoints) {
+      const [sx, sy] = dc.toScreen(px, py);
+      ctx.lineTo(sx, sy);
+    }
     ctx.lineTo(bx, by);
   }
   ctx.stroke();
-
-  if (dc.activeLayer === 'graph') {
-    const [hsx, hsy] = dc.toScreen(hx, hy);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(hsx, hsy, 5, 0, Math.PI * 2);
-    ctx.fill();
-  }
 }
 
 /**
@@ -400,14 +473,19 @@ function drawDragPreview(dc: DrawContext): void {
   const [ax, ay] = dc.toScreen(dc.dragStartWorld.x, dc.dragStartWorld.y);
   const [bx, by] = dc.toScreen(dc.dragCurrWorld.x, dc.dragCurrWorld.y);
   if (dragMode === 'edge_create') {
+    // 離した位置が既存線に当たっていれば接続位置まで描く
+    const end = dc.hoverTarget ?? dc.dragCurrWorld;
+    const type = layerCtrl.getGraphConnectorType();
     ctx.strokeStyle = EDGE_KIND_COLORS[layerCtrl.getGraphEdgeKind()];
-    ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[layerCtrl.getGraphRoadProfile()] * dc.zoom);
+    ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[NEW_EDGE_ROAD_PROFILE] * dc.zoom);
     ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(ax, ay);
-    ctx.lineTo(bx, by);
-    ctx.stroke();
+    strokeConnector(dc, type, dc.dragStartWorld, end, defaultConnectorControlPoints(type, dc.dragStartWorld, end));
     ctx.setLineDash([]);
+  } else if (dragMode === 'tile_circle') {
+    ctx.strokeStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(ax, ay, Math.hypot(bx - ax, by - ay), 0, Math.PI * 2);
+    ctx.stroke();
   } else if (dragMode === 'tile_rect' || dragMode === 'range_select') {
     const isRange = dragMode === 'range_select';
     ctx.strokeStyle = isRange ? SELECTED_COLOR : '#f8fafc';

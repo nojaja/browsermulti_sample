@@ -201,11 +201,12 @@ describe('エディタ: エッジ確定時の自動ノード化', () => {
     expect(store.getProject().edges).toEqual(before.edges);
   });
 
-  it('高架モードで横切る場合はノードを挿入しない', () => {
-    const store = new MapEditorStore(editorProject());
+  it('高架の既存線を横切る場合はノードを挿入しない', () => {
+    const p = editorProject();
+    p.edges = [edge('e1', 'n1', 'n2', { elevationMode: 'viaduct' })];
+    const store = new MapEditorStore(p);
     const ctrl = new EditorLayerController(store);
     ctrl.setActiveLayer('graph');
-    ctrl.setGraphElevationMode('viaduct');
     ctrl.dragCreateEdge(200, 100, 200, 300);
     expect(store.getProject().edges).toHaveLength(2);
   });

@@ -52,6 +52,23 @@
       button:hover { background: #475569; }
       button.active { background: #0284c7; border-color: #38bdf8; }
       button.primary { background: #059669; border-color: #10b981; }
+      .graph-place { position: relative; display: inline-block; }
+      .connector-menu {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        z-index: 20;
+        display: none;
+        flex-direction: column;
+        min-width: 150px;
+        margin-top: 2px;
+        padding: 4px;
+        background: #0f172a;
+        border: 1px solid #475569;
+        border-radius: 4px;
+      }
+      .connector-menu.open { display: flex; }
+      .connector-menu button { text-align: left; margin: 1px 0; }
       .workspace {
         display: flex;
         flex: 1;
@@ -160,14 +177,36 @@
       <button id="layer-elevation">Elevation (地形標高)</button>
       <button id="layer-object">Object (配置物)</button>
       <span style="color:#475569;">|</span>
-      <button id="tool-select-move">選択・移動</button>
-      <button id="tool-draw" class="active">描画 / 配置</button>
+      <button id="tool-select-move" class="active">選択・移動</button>
+      <button id="tool-draw" style="display:none;">描画 / 配置</button>
+      <span id="toolbar-graph" style="display:flex;gap:4px;align-items:center;">
+        <span class="graph-place"><button data-place-kind="road" style="border-color:#06b6d4;">道路配置</button></span>
+        <span class="graph-place"><button data-place-kind="sidewalk" style="border-color:#10b981;">歩道配置</button></span>
+        <span class="graph-place"><button data-place-kind="railway" style="border-color:#f59e0b;">鉄道配置</button></span>
+        <span class="graph-place"><button data-place-kind="river" style="border-color:#3b82f6;">河川配置</button></span>
+        <span id="graph-place-label" style="color:#94a3b8;"></span>
+      </span>
+      <div id="connector-menu" class="connector-menu">
+        <button data-connector="line">直線コネクタ</button>
+        <button data-connector="orthogonal">カギ線コネクタ</button>
+        <button data-connector="spline">曲線コネクタ</button>
+      </div>
       <span id="toolbar-tile" style="display:none;gap:4px;align-items:center;">
-        <button data-tile-mode="pen" class="active">ペン</button>
-        <button data-tile-mode="rect">矩形一括</button>
-        <button data-tile-mode="fill">塗りつぶし</button>
+        <span class="graph-place"><button data-place-role="residential" style="border-left:6px solid #64748b;">住宅</button></span>
+        <span class="graph-place"><button data-place-role="commercial" style="border-left:6px solid #ec4899;">商業</button></span>
+        <span class="graph-place"><button data-place-role="office" style="border-left:6px solid #38bdf8;">オフィス</button></span>
+        <span class="graph-place"><button data-place-role="park" style="border-left:6px solid #22c55e;">公園・緑地</button></span>
+        <span class="graph-place"><button data-place-role="water" style="border-left:6px solid #2563eb;">水域</button></span>
+        <span class="graph-place"><button data-place-role="industrial" style="border-left:6px solid #a855f7;">工業・倉庫</button></span>
+        <span id="tile-place-label" style="color:#94a3b8;"></span>
         <span id="tile-radius-label">ペン半径: 1ブロック</span>
       </span>
+      <div id="tile-mode-menu" class="connector-menu">
+        <button data-tile-mode="pen">ペン</button>
+        <button data-tile-mode="rect">矩形塗りつぶし</button>
+        <button data-tile-mode="circle">円錐塗りつぶし</button>
+        <button data-tile-mode="fill">塗りつぶし</button>
+      </div>
       <span id="toolbar-elevation" style="display:none;gap:4px;align-items:center;">
         <button data-elev-shape="ellipse" class="active">円錐(楕円)ブラシ</button>
         <button data-elev-shape="rect">矩形ブラシ</button>
@@ -182,40 +221,19 @@
     <div class="workspace">
       <aside id="left-panel" class="left-panel">
         <div id="left-graph-tools">
-          <h2>グラフ線種別</h2>
-          <div class="role-grid">
-            <button data-edge-kind="road" class="active" style="border-color:#06b6d4;">道路</button>
-            <button data-edge-kind="sidewalk" style="border-color:#10b981;">歩道</button>
-            <button data-edge-kind="railway" style="border-color:#f59e0b;">鉄道</button>
-            <button data-edge-kind="river" style="border-color:#3b82f6;">河川</button>
-          </div>
-          <h2>線の太さ (車線・規模)</h2>
-          <select id="edge-profile-select" style="width:100%;">
-            <option value="R1_2L">2車線 (R1: 6.5m)</option>
-            <option value="R2_4L" selected>4車線 (R2: 13.0m)</option>
-            <option value="R3_4L_MED">4車線+分離帯 (R3: 16.0m)</option>
-            <option value="R4_6L_MED">6車線+分離帯 (R4: 22.5m)</option>
-          </select>
-          <h2>標高モード (追随・高さ指定)</h2>
-          <select id="edge-elevation-select" style="width:100%;">
-            <option value="ground" selected>地上 (タイル標高に追随)</option>
-            <option value="viaduct">高架橋 (タイル+10m)</option>
-            <option value="custom">高さ指定 (差分でトンネル/崖自動判別)</option>
-          </select>
-          <div id="edge-custom-height-wrap" style="display:none;margin-top:6px;font-size:12px;">
-            指定高さ(m): <input id="edge-custom-height" type="number" value="0" min="-64" max="64" style="width:68px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 4px;" />
+          <h2>グラフ線の配置</h2>
+          <div style="color:#94a3b8;line-height:1.6;">
+            上部の「道路配置」「歩道配置」「鉄道配置」「河川配置」から線の描画方式（直線／カギ線／曲線コネクタ）を選び、ドラッグで線を描きます。<br/>
+            既存の線にカーソルを当てると色が変わり、その位置へ接続して描き始め・描き終えます。<br/>
+            新規配置の太さは 2車線 (R1)・標高モードは地上で固定です。変更は「選択・移動」で線を選択して右パネルから行います。
           </div>
         </div>
 
         <div id="left-tile-roles" style="display:none;">
-          <h2>区画役割 (ワンクリック切替)</h2>
-          <div class="role-grid">
-            <button data-tile-role="residential" style="border-left:6px solid #64748b;">住宅</button>
-            <button data-tile-role="commercial" style="border-left:6px solid #ec4899;">商業</button>
-            <button data-tile-role="office" style="border-left:6px solid #38bdf8;">オフィス</button>
-            <button data-tile-role="park" class="active" style="border-left:6px solid #22c55e;">公園・緑地</button>
-            <button data-tile-role="water" style="border-left:6px solid #2563eb;">水域</button>
-            <button data-tile-role="industrial" style="border-left:6px solid #a855f7;">工業・倉庫</button>
+          <h2>区画役割の配置</h2>
+          <div style="color:#94a3b8;line-height:1.6;">
+            上部の区画役割ボタン（住宅〜工業・倉庫）から描画方式（ペン／矩形塗りつぶし／円錐塗りつぶし／塗りつぶし）を選んで塗ります。<br/>
+            矩形塗りつぶしは対角ドラッグ、円錐塗りつぶしは中心から半径をドラッグ、塗りつぶしは同じ役割が続く領域をクリックで塗ります。
           </div>
         </div>
 

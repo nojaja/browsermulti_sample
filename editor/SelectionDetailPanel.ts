@@ -5,6 +5,7 @@ import {
   type SelectedItemDetail,
   type TileRole,
 } from './EditorLayerController';
+import { CONNECTOR_LABELS, type ConnectorType } from './GraphEditOps';
 import { OBJECT_KIND_META } from './objectKindMeta';
 
 type TileSel = Extract<SelectedItemDetail, { kind: 'tile_cell' | 'tile_range' }>;
@@ -180,7 +181,7 @@ function bindElevationDetail(layerCtrl: EditorLayerController, onEdited: () => v
 /**
  * 処理名: エッジ詳細 HTML
  * @param sel エッジの選択
- * @returns 接続・車線規模・標高モード・指定高さ・歩道の HTML
+ * @returns 接続・描画方式・車線規模・標高モード・指定高さ・歩道の HTML
  */
 function edgeDetailHtml(sel: EdgeSel): string {
   const customHeightHtml =
@@ -189,6 +190,12 @@ function edgeDetailHtml(sel: EdgeSel): string {
       : '';
   return (
     `<b>種別:</b> グラフ線 (${sel.edgeKind})<br/><b>ID:</b> ${sel.id}<br/><b>接続:</b> ${sel.from} → ${sel.to}<br/>` +
+    `<b>線の描画方式:</b><br/>` +
+    `<select id="detail-edge-geometry" style="${SELECT_STYLE}">` +
+    (Object.keys(CONNECTOR_LABELS) as ConnectorType[])
+      .map((t) => optionHtml(t, CONNECTOR_LABELS[t], sel.geometryType === t))
+      .join('') +
+    `</select><br/>` +
     `<b>線の太さ (車線規模):</b><br/>` +
     `<select id="detail-edge-profile" style="${SELECT_STYLE}">` +
     optionHtml('R1_2L', '2車線 (R1: 6.5m)', sel.roadProfile === 'R1_2L') +
@@ -213,6 +220,11 @@ function edgeDetailHtml(sel: EdgeSel): string {
  * @param onEdited 編集後の再描画処理
  */
 function bindEdgeDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
+  const geomSel = document.getElementById('detail-edge-geometry') as HTMLSelectElement | null;
+  geomSel?.addEventListener('change', () => {
+    layerCtrl.updateSelectedEdge({ geometryType: geomSel.value as ConnectorType });
+    onEdited();
+  });
   const profSel = document.getElementById('detail-edge-profile') as HTMLSelectElement | null;
   profSel?.addEventListener('change', () => {
     layerCtrl.updateSelectedEdge({ roadProfile: profSel.value as RoadProfileId });

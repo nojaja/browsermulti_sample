@@ -74,7 +74,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(ctrl.dragCreateEdge(50, 50, 150, 50)).toBeNull();
   });
 
-  it('2a. グラフ層の種別別色分け (road/sidewalk/railway/river) と線ドラッグ配置・既存ノードスナップ・太さ反映', () => {
+  it('2a. グラフ層の種別別色分け (road/sidewalk/railway/river) と線ドラッグ配置・同じ種類の既存ノードスナップ・新規配置は最小太さ固定', () => {
     expect(EDGE_KIND_COLORS.road).toBe('#06b6d4');
     expect(EDGE_KIND_COLORS.sidewalk).toBe('#10b981');
     expect(EDGE_KIND_COLORS.railway).toBe('#f59e0b');
@@ -83,15 +83,14 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
     ctrl.setActiveLayer('graph');
-    ctrl.setGraphEdgeKind('railway');
-    ctrl.setGraphRoadProfile('R4_6L_MED');
-
     // 始点 (104, 102) は既存ノード n1 (100, 100) にスナップし、終点 (100, 250) は新規ノード作成
+    // (線は同じ種類同士でのみ接続するため、道路ノード n1 へは道路で接続する)
+    ctrl.setGraphEdgeKind('road');
     const createdEdge = ctrl.dragCreateEdge(104, 102, 100, 250);
     expect(createdEdge).not.toBeNull();
-    expect(createdEdge?.kind).toBe('railway');
+    expect(createdEdge?.kind).toBe('road');
     expect(createdEdge?.from).toBe('n1');
-    expect(createdEdge?.roadProfile).toBe('R4_6L_MED');
+    expect(createdEdge?.roadProfile).toBe('R1_2L');
     expect(store.getProject().nodes).toHaveLength(3);
   });
 
@@ -349,14 +348,13 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(placed.some((b) => b.bx === 1 && b.by === 1)).toBe(false);
   });
 
-  it('13. グラフレイヤーで標高モード設定および選択中エッジの太さ・標高モード変更が Undo/Redo 対応でできること', () => {
+  it('13. グラフレイヤーの新規配置は標高モード ground 固定で、選択中エッジの太さ・標高モード変更が Undo/Redo 対応でできること', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
     ctrl.setActiveLayer('graph');
 
-    ctrl.setGraphElevationMode('viaduct');
     const created = ctrl.dragCreateEdge(100, 100, 100, 260);
-    expect(created?.elevationMode).toBe('viaduct');
+    expect(created?.elevationMode).toBe('ground');
 
     const sel = ctrl.selectAtWorld(200, 100, 20);
     expect(sel?.kind).toBe('edge');
@@ -373,6 +371,24 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const reverted = store.getProject().edges.find((e) => e.id === 'e1');
     expect(reverted?.roadProfile).toBe('R2_4L');
     expect(reverted?.elevationMode).toBe('ground');
+  });
+
+  it('15. タイル層の円錐塗りつぶしは中心からの半径内にブロック中心がある区画だけを塗り、1 回の Undo で戻る', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('tile');
+    ctrl.setTileBrushMode('circle');
+    expect(ctrl.getTileBrushMode()).toBe('circle');
+    ctrl.setTileRole('office');
+    // 中心 (50, 50)・半径 12m: ブロック (4,4)(5,4)(4,5)(5,5) の中心は約 7.1m、(4,3) の中心は約 15.8m
+    expect(ctrl.paintTileCircle(50, 50, 12)).toBe(true);
+    expect(ctrl.getTileRoleAt(4, 4)).toBe('office');
+    expect(ctrl.getTileRoleAt(5, 5)).toBe('office');
+    expect(ctrl.getTileRoleAt(4, 3)).toBe('park');
+    store.undo();
+    expect(ctrl.getTileRoleAt(4, 4)).toBe('park');
+    ctrl.setActiveLayer('graph');
+    expect(ctrl.paintTileCircle(50, 50, 12)).toBe(false);
   });
 
   it('14. タイル/標高レイヤーの範囲選択で共通項目のみ表示(混在時はnull)し、一括更新とUndo/Redoができること', () => {

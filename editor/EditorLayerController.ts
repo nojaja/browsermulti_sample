@@ -1,4 +1,4 @@
-import { resolveWorldObjects, splitEdgesAtCrossings } from '../domain/index';
+import { nearestPointOnEdge, resolveWorldObjects, splitEdgeAtPoint, splitEdgesAtCrossings } from '../domain/index';
 import {
   type AssetManifestItem,
   type EdgeElevationMode,
@@ -15,12 +15,31 @@ import {
   TERRAIN_CELLS_PER_CHUNK,
   type TerrainCell,
 } from '../domain/schema/mapSchema';
+import {
+  type ConnectorType,
+  defaultConnectorControlPoints,
+  edgeHandlePosition,
+  type GraphHoverTarget,
+  moveCrankHandle,
+  type GraphItemRef,
+  NEW_EDGE_ELEVATION_MODE,
+  NEW_EDGE_ROAD_PROFILE,
+  refitOrthogonalEdges,
+} from './GraphEditOps';
 import type { EditorCommand, MapEditorStore } from './MapEditorStore';
 
 export type EditorLayer = 'graph' | 'tile' | 'elevation' | 'object';
 export type EdgeKind = 'road' | 'sidewalk' | 'railway' | 'river';
 export type TileRole = 'residential' | 'commercial' | 'office' | 'park' | 'water' | 'industrial';
-export type TileBrushMode = 'pen' | 'rect' | 'fill';
+export type TileBrushMode = 'pen' | 'rect' | 'circle' | 'fill';
+
+/** タイル層の描画方式の表示名（ペン / 矩形塗りつぶし / 円錐塗りつぶし / 塗りつぶし） */
+export const TILE_BRUSH_LABELS: Record<TileBrushMode, string> = {
+  pen: 'ペン',
+  rect: '矩形塗りつぶし',
+  circle: '円錐塗りつぶし',
+  fill: '塗りつぶし',
+};
 export type ElevationBrushShape = 'ellipse' | 'rect';
 export type ElevationBrushFillMode = 'gradient' | 'flat';
 export const MAX_ELEVATION_METERS = 64;
@@ -93,6 +112,7 @@ export type SelectedItemDetail =
       kind: 'edge';
       id: string;
       edgeKind: EdgeKind;
+      geometryType: ConnectorType;
       roadProfile: RoadProfileId;
       from: string;
       to: string;
@@ -179,78 +199,179 @@ export function describeAssetItem(item: AssetManifestItem): AssetDescription {
   };
 }
 
-/**
- * 点と線分の最短距離
- * @param px 点 X
- * @param py 点 Y
- * @param ax 線分始点 X
- * @param ay 線分始点 Y
- * @param bx 線分終点 X
- * @param by 線分終点 Y
- * @returns 最短距離
- */
-function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const vx = bx - ax;
-  const vy = by - ay;
-  const lenSq = vx * vx + vy * vy;
-  const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq)) : 0;
-  return Math.hypot(px - (ax + vx * t), py - (ay + vy * t));
-}
+/** 選択・移動ドラッグの対象 */
+type SelectDragTarget =
+  | { type: 'handle'; edgeId: string }
+  | { type: 'node'; nodeId: string; hitRadius: number }
+  | { type: 'edge'; edgeId: string; startX: number; startY: number; origin: Pick<MapProject, 'nodes' | 'edges'> }
+  | { type: 'item' };
+
+/** beginSelectDrag の結果（handle: 操作点 / node: 接続点 / edge: 線全体 / item: その他の要素） */
+export type SelectDragKind = SelectDragTarget['type'];
 
 /**
- * 処理名: エッジのヒット判定
+ * 処理名: グラフ要素のヒット判定
  *
  * 処理概要:
- * スプラインは 8 分割した折れ線、それ以外は端点間の線分として、点からの距離が半径以内かを判定する
+ * 判定半径内で最も近いノードを優先し、無ければ最も近いエッジ上の最近点を返す。
+ * 種別を指定した場合は、同じ種別の線と、その種別の線が接続している（または何も接続していない）ノードだけを対象にする
  *
  * 実装理由:
- * 2D 編集でクリック位置に最も近い道路を選択できるようにするため
- * @param edge 判定対象エッジ
- * @param a 始点ノード
- * @param b 終点ノード
- * @param wx クリック X
- * @param wy クリック Y
- * @param hitRadius 判定半径
- * @returns ヒットした場合は true
+ * 選択・配置時の接続先判定・ホバー表示で同じ判定を使い、見た目と結果を一致させるため。線は同じ種類同士でのみ接続する
+ * @param p ノードとエッジ
+ * @param wx 対象 X
+ * @param wy 対象 Y
+ * @param hitRadius 判定半径（境界を含む）
+ * @param kind 接続相手を絞り込むエッジ種別（省略時はすべて）
+ * @returns ヒットした要素と接続位置（無い場合は null）
  */
-function isEdgeHit(edge: MapEdge, a: MapNode, b: MapNode, wx: number, wy: number, hitRadius: number): boolean {
-  if (edge.geometryType !== 'spline' || edge.controlPoints.length === 0) {
-    return distanceToSegment(wx, wy, a.x, a.y, b.x, b.y) <= hitRadius;
-  }
-  const ctrl = edge.controlPoints[0];
-  let prevX = a.x;
-  let prevY = a.y;
-  for (let i = 1; i <= 8; i++) {
-    const t = i / 8;
-    const inv = 1 - t;
-    const sx = inv * inv * a.x + 2 * inv * t * ctrl[0] + t * t * b.x;
-    const sy = inv * inv * a.y + 2 * inv * t * ctrl[1] + t * t * b.y;
-    if (distanceToSegment(wx, wy, prevX, prevY, sx, sy) <= hitRadius) return true;
-    prevX = sx;
-    prevY = sy;
-  }
-  return false;
+function hitGraph(
+  p: Pick<MapProject, 'nodes' | 'edges'>,
+  wx: number,
+  wy: number,
+  hitRadius: number,
+  kind?: MapEdge['kind'],
+): GraphHoverTarget | null {
+  const accepts = kind ? new Set(acceptingNodeIds(p, kind)) : null;
+  const nodes = accepts ? p.nodes.filter((n) => accepts.has(n.id)) : p.nodes;
+  return hitNode(nodes, wx, wy, hitRadius) ?? hitEdge(p, wx, wy, hitRadius, kind);
 }
 
 /**
- * 処理名: スナップ先ノード検索
- * @param nodes 全ノード
- * @param x 対象 X
- * @param y 対象 Y
- * @param snapRadius スナップ半径（境界を含む・同距離は後のノードを優先）
- * @returns スナップ先ノード ID（無い場合は null）
+ * 処理名: 最寄りノードのヒット判定
+ * @param nodes 判定対象ノード
+ * @param wx 対象 X
+ * @param wy 対象 Y
+ * @param hitRadius 判定半径（境界を含む・同距離は後のノードを優先）
+ * @returns 最も近いノード（無い場合は null）
  */
-function findSnapNodeId(nodes: MapNode[], x: number, y: number, snapRadius: number): string | null {
-  let bestId: string | null = null;
-  let bestDist = snapRadius;
+function hitNode(nodes: MapNode[], wx: number, wy: number, hitRadius: number): GraphHoverTarget | null {
+  let best: GraphHoverTarget | null = null;
+  let bestDist = hitRadius;
   for (const n of nodes) {
-    const d = Math.hypot(n.x - x, n.y - y);
+    const d = Math.hypot(n.x - wx, n.y - wy);
     if (d <= bestDist) {
       bestDist = d;
-      bestId = n.id;
+      best = { kind: 'node', id: n.id, x: n.x, y: n.y };
     }
   }
-  return bestId;
+  return best;
+}
+
+/**
+ * 処理名: 最寄りエッジのヒット判定
+ * @param p ノードとエッジ
+ * @param wx 対象 X
+ * @param wy 対象 Y
+ * @param hitRadius 判定半径（境界を含む）
+ * @param kind 対象を絞り込むエッジ種別（省略時はすべて）
+ * @returns 最も近いエッジ上の最近点（無い場合は null）
+ */
+function hitEdge(
+  p: Pick<MapProject, 'nodes' | 'edges'>,
+  wx: number,
+  wy: number,
+  hitRadius: number,
+  kind?: MapEdge['kind'],
+): GraphHoverTarget | null {
+  let best: GraphHoverTarget | null = null;
+  let bestDist = hitRadius;
+  const nodeMap = new Map(p.nodes.map((n) => [n.id, n]));
+  for (const e of p.edges) {
+    const a = nodeMap.get(e.from);
+    const b = nodeMap.get(e.to);
+    if (!a || !b || (kind && e.kind !== kind)) continue;
+    const hit = nearestPointOnEdge(e, a, b, [wx, wy]);
+    if (hit.distance <= bestDist) {
+      bestDist = hit.distance;
+      best = { kind: 'edge', id: e.id, x: hit.point[0], y: hit.point[1] };
+    }
+  }
+  return best;
+}
+
+/**
+ * 指定種別の線を接続できるノード（その種別の線が接続している、または何も接続していないノード）
+ * @param p ノードとエッジ
+ * @param kind エッジ種別
+ * @returns 接続できるノード ID
+ */
+function acceptingNodeIds(p: Pick<MapProject, 'nodes' | 'edges'>, kind: MapEdge['kind']): string[] {
+  const used = new Set<string>();
+  const same = new Set<string>();
+  for (const e of p.edges) {
+    for (const id of [e.from, e.to]) {
+      used.add(id);
+      if (e.kind === kind) same.add(id);
+    }
+  }
+  return p.nodes.filter((n) => same.has(n.id) || !used.has(n.id)).map((n) => n.id);
+}
+
+/**
+ * 処理名: 線端の接続先解決
+ *
+ * 処理概要:
+ * ノードに当たればそのノード、線に当たればその位置で線を分割した接続ノード、どちらでもなければ新規の末端ノードを返す
+ *
+ * 実装理由:
+ * 〇〇配置で「既存線にホバー中は接続・それ以外は接続無しの末端」を始点・終点で共通に扱うため
+ * @param g 解決中のノード・エッジ
+ * @param g.nodes ノード
+ * @param g.edges エッジ
+ * @param x 端点 X
+ * @param y 端点 Y
+ * @param hitRadius 判定半径
+ * @param newNodeId 新規ノードを作る場合の ID
+ * @param kind 配置する線の種別（同じ種別の線・ノードにだけ接続する）
+ * @returns 更新後のノード・エッジと端点ノード ID
+ */
+function resolveEndpoint(
+  g: Pick<MapProject, 'nodes' | 'edges'>,
+  x: number,
+  y: number,
+  hitRadius: number,
+  newNodeId: string,
+  kind: MapEdge['kind'],
+): Pick<MapProject, 'nodes' | 'edges'> & { nodeId: string } {
+  const hit = hitGraph(g, x, y, hitRadius, kind);
+  if (hit?.kind === 'node') return { ...g, nodeId: hit.id };
+  if (hit?.kind === 'edge') {
+    const split = splitEdgeAtPoint(g, hit.id, [hit.x, hit.y], newNodeId);
+    if (split) return split;
+  }
+  return { nodes: [...g.nodes, { id: newNodeId, x: Math.round(x), y: Math.round(y), z: 0 }], edges: g.edges, nodeId: newNodeId };
+}
+
+/**
+ * 処理名: エッジ選択詳細
+ * @param edge エッジ
+ * @returns 右パネル表示用の選択アイテム
+ */
+function edgeDetail(edge: MapEdge): SelectedItemDetail {
+  return {
+    kind: 'edge',
+    id: edge.id,
+    edgeKind: fromSchemaEdgeKind(edge.kind),
+    geometryType: edge.geometryType,
+    roadProfile: edge.roadProfile,
+    from: edge.from,
+    to: edge.to,
+    elevationMode: edge.elevationMode,
+    customHeightMeters: edge.customHeightMeters,
+    sidewalkLeft: edge.sidewalkLeft,
+    sidewalkRight: edge.sidewalkRight,
+  };
+}
+
+/**
+ * 処理名: グラフ差し替えコマンド
+ * @param prev 取り消し時に戻すノード・エッジ
+ * @param next 実行時に設定するノード・エッジ
+ * @returns 編集コマンド
+ */
+function replaceGraphCommand(prev: Pick<MapProject, 'nodes' | 'edges'>, next: Pick<MapProject, 'nodes' | 'edges'>): EditorCommand {
+  return replaceFieldsCommand({ nodes: prev.nodes, edges: prev.edges }, { nodes: next.nodes, edges: next.edges });
 }
 
 /**
@@ -507,9 +628,8 @@ function updateByIdCommand<K extends IdListKey>(
 export class EditorLayerController {
   private activeLayer: EditorLayer = 'graph';
   private graphEdgeKind: EdgeKind = 'road';
-  private graphRoadProfile: RoadProfileId = 'R2_4L';
-  private graphElevationMode: EdgeElevationMode = 'ground';
-  private graphCustomHeightMeters = 0;
+  private graphConnectorType: ConnectorType = 'line';
+  private selectDrag: SelectDragTarget | null = null;
   private tileBrushRadius = 1;
   private tileBrushMode: TileBrushMode = 'pen';
   private tileRole: TileRole = 'park';
@@ -542,7 +662,59 @@ export class EditorLayerController {
    * @returns 変更があり Undo 履歴に積んだ場合は true
    */
   commitDrag(): boolean {
+    const target = this.getDragConnectTarget();
+    const drag = this.selectDrag;
+    if (target && drag?.type === 'node') this.mergeNodeInto(drag.nodeId, target.id);
+    this.selectDrag = null;
     return this.store.commitDragTransaction();
+  }
+
+  /**
+   * 処理名: 末端ドラッグの接続先
+   *
+   * 処理概要:
+   * 接続点ドラッグ中、その点が未接続の末端（線 1 本だけが接続）なら、判定半径内で最も近い同じ種類の線のノードを返す
+   *
+   * 実装理由:
+   * 末端を他の末端へ接触させて離すと接続する操作で、ホバー表示と確定時の接続先を一致させるため
+   * @returns 接続先ノード（無い場合は null）
+   */
+  getDragConnectTarget(): GraphHoverTarget | null {
+    const drag = this.selectDrag;
+    if (drag?.type !== 'node') return null;
+    const p = this.store.getProject();
+    const attached = p.edges.filter((e) => e.from === drag.nodeId || e.to === drag.nodeId);
+    const node = p.nodes.find((n) => n.id === drag.nodeId);
+    if (attached.length !== 1 || !node) return null;
+    const edge = attached[0];
+    const other = edge.from === drag.nodeId ? edge.to : edge.from;
+    const candidates = { nodes: p.nodes.filter((n) => n.id !== drag.nodeId && n.id !== other), edges: p.edges };
+    const hit = hitGraph({ nodes: candidates.nodes, edges: [] }, node.x, node.y, drag.hitRadius);
+    if (!hit || !acceptingNodeIds(candidates, edge.kind).includes(hit.id)) return null;
+    return hit;
+  }
+
+  /**
+   * 処理名: ノードの統合
+   * @param fromId 取り除くノード ID（接続していた線は intoId へ付け替える）
+   * @param intoId 残すノード ID
+   */
+  private mergeNodeInto(fromId: string, intoId: string): void {
+    this.store.applyTransient((proj) => ({
+      ...proj,
+      nodes: proj.nodes.filter((n) => n.id !== fromId),
+      edges: proj.edges.map((e) => ({
+        ...e,
+        from: e.from === fromId ? intoId : e.from,
+        to: e.to === fromId ? intoId : e.to,
+      })),
+    }));
+    const sel = this.selectedItem;
+    if (sel?.kind === 'node' && sel.id === fromId) {
+      this.selectGraphItemById({ kind: 'node', id: intoId });
+    } else if (sel?.kind === 'edge') {
+      this.selectGraphItemById({ kind: 'edge', id: sel.id });
+    }
   }
 
   /**
@@ -590,69 +762,40 @@ export class EditorLayerController {
   }
 
   /**
-   * 新規エッジの道路プロファイル
-   * @returns 道路プロファイル
+   * 新規エッジの描画方式
+   * @returns 描画方式
    */
-  getGraphRoadProfile(): RoadProfileId {
-    return this.graphRoadProfile;
+  getGraphConnectorType(): ConnectorType {
+    return this.graphConnectorType;
   }
 
   /**
-   * 新規エッジの道路プロファイルを設定する
-   * @param profile 道路プロファイル
+   * 新規エッジの描画方式（直線 / カギ線 / 曲線コネクタ）を設定する
+   * @param type 描画方式
    */
-  setGraphRoadProfile(profile: RoadProfileId): void {
-    this.graphRoadProfile = profile;
+  setGraphConnectorType(type: ConnectorType): void {
+    this.graphConnectorType = type;
   }
 
   /**
-   * 新規エッジの高さモード
-   * @returns 高さモード
-   */
-  getGraphElevationMode(): EdgeElevationMode {
-    return this.graphElevationMode;
-  }
-
-  /**
-   * 新規エッジの高さモードを設定する
-   * @param mode 高さモード
-   */
-  setGraphElevationMode(mode: EdgeElevationMode): void {
-    this.graphElevationMode = mode;
-  }
-
-  /**
-   * 新規エッジのカスタム高さ
-   * @returns カスタム高さ (m)
-   */
-  getGraphCustomHeightMeters(): number {
-    return this.graphCustomHeightMeters;
-  }
-
-  /**
-   * 新規エッジのカスタム高さを -64m〜MAX_ELEVATION_METERS に収めて設定する
-   * @param heightMeters カスタム高さ (m)
-   */
-  setGraphCustomHeightMeters(heightMeters: number): void {
-    this.graphCustomHeightMeters = Math.max(-64, Math.min(MAX_ELEVATION_METERS, heightMeters));
-  }
-
-  /**
-   * 選択中エッジの道路プロファイル・高さモード・カスタム高さを変更する
+   * 選択中エッジの描画方式・道路プロファイル・高さモード・カスタム高さを変更する
    * @param patch 変更する属性
+   * @param patch.geometryType 描画方式（変更時は制御点を既定値で作り直す）
    * @param patch.roadProfile 道路プロファイル
    * @param patch.elevationMode 高さモード
    * @param patch.customHeightMeters カスタム高さ (m)
    * @returns 変更した場合は true
    */
   updateSelectedEdge(patch: {
+    geometryType?: ConnectorType;
     roadProfile?: RoadProfileId;
     elevationMode?: EdgeElevationMode;
     customHeightMeters?: number;
   }): boolean {
     if (this.activeLayer !== 'graph' || this.selectedItem?.kind !== 'edge') return false;
     const edgeId = this.selectedItem.id;
-    const prevEdge = this.store.getProject().edges.find((e) => e.id === edgeId);
+    const proj = this.store.getProject();
+    const prevEdge = proj.edges.find((e) => e.id === edgeId);
     if (!prevEdge) return false;
     const snapshot = structuredClone(prevEdge);
     const nextEdge: MapEdge = {
@@ -661,6 +804,12 @@ export class EditorLayerController {
       elevationMode: patch.elevationMode ?? prevEdge.elevationMode,
       customHeightMeters: patch.customHeightMeters ?? prevEdge.customHeightMeters,
     };
+    const a = proj.nodes.find((n) => n.id === prevEdge.from);
+    const b = proj.nodes.find((n) => n.id === prevEdge.to);
+    if (patch.geometryType && patch.geometryType !== prevEdge.geometryType && a && b) {
+      nextEdge.geometryType = patch.geometryType;
+      nextEdge.controlPoints = defaultConnectorControlPoints(patch.geometryType, a, b);
+    }
 
     this.store.applyCommand(
       updateByIdCommand(
@@ -671,85 +820,66 @@ export class EditorLayerController {
       ),
     );
 
-    this.selectedItem = {
-      ...this.selectedItem,
-      roadProfile: nextEdge.roadProfile,
-      elevationMode: nextEdge.elevationMode,
-      customHeightMeters: nextEdge.customHeightMeters,
-    };
+    this.selectedItem = edgeDetail(nextEdge);
     return true;
   }
 
   /**
-   * グラフ層: 始点から終点へ線をドラッグして既存ノードスナップまたは新規ノード生成＋エッジ接続を行う
+   * グラフ層: 配置中にカーソルが当たっている既存のノード・線を調べる
+   * @param wx カーソル X
+   * @param wy カーソル Y
+   * @param hitRadius 判定半径
+   * @returns ノード（優先）または線と接続位置（無い場合・グラフ層以外は null）
+   */
+  findGraphHoverTarget(wx: number, wy: number, hitRadius = 16): GraphHoverTarget | null {
+    if (this.activeLayer !== 'graph') return null;
+    return hitGraph(this.store.getProject(), wx, wy, hitRadius, toSchemaEdgeKind(this.graphEdgeKind));
+  }
+
+  /**
+   * 処理名: 〇〇配置の線ドラッグ確定
+   *
+   * 処理概要:
+   * 始点・終点がノードに当たればそのノードへ、線に当たればその位置で線を分割して接続し、どちらでもなければ末端ノードを作る。
+   * 線種・描画方式は配置モードの設定、太さは最小・標高モードは地上で固定する。ノード無し平面交差は交点ノードで分割する
+   *
+   * 実装理由:
+   * 既存線へのホバー接続と接続無しの末端を 1 回の Undo で扱うため
    * @param startX 始点 X
    * @param startY 始点 Y
    * @param endX 終点 X
    * @param endY 終点 Y
+   * @param hitRadius 既存ノード・線への接続判定半径
    * @returns 作成したエッジ（グラフ層以外・同一ノードの場合は null）
    */
-  dragCreateEdge(startX: number, startY: number, endX: number, endY: number): MapEdge | null {
+  dragCreateEdge(startX: number, startY: number, endX: number, endY: number, hitRadius = 16): MapEdge | null {
     if (this.activeLayer !== 'graph') return null;
 
-    const snapRadius = 16;
+    const stamp = Date.now().toString(36);
     const proj = this.store.getProject();
-    const existingFrom = findSnapNodeId(proj.nodes, startX, startY, snapRadius);
-    const existingTo = findSnapNodeId(proj.nodes, endX, endY, snapRadius);
-    const createdNodes: MapProject['nodes'] = [];
-
-    const fromId = existingFrom ?? `n_${Date.now().toString(36)}_a`;
-    if (!existingFrom) {
-      createdNodes.push({ id: fromId, x: Math.round(startX), y: Math.round(startY), z: 0 });
-    }
-
-    const toId = existingTo ?? `n_${Date.now().toString(36)}_b`;
-    if (!existingTo) {
-      createdNodes.push({ id: toId, x: Math.round(endX), y: Math.round(endY), z: 0 });
-    }
-
-    if (fromId === toId) return null;
-
+    const kind = toSchemaEdgeKind(this.graphEdgeKind);
+    const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, kind);
+    const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, kind);
+    if (start.nodeId === end.nodeId) return null;
+    const a = end.nodes.find((n) => n.id === start.nodeId)!;
+    const b = end.nodes.find((n) => n.id === end.nodeId)!;
     const newEdge: MapEdge = {
-      id: `e_${Date.now().toString(36)}`,
-      kind: toSchemaEdgeKind(this.graphEdgeKind),
-      from: fromId,
-      to: toId,
-      geometryType: 'line',
-      controlPoints: [],
-      elevationMode: this.graphElevationMode,
-      customHeightMeters: this.graphElevationMode === 'custom' ? this.graphCustomHeightMeters : undefined,
-      roadProfile: this.graphRoadProfile,
+      id: `e_${stamp}`,
+      kind,
+      from: a.id,
+      to: b.id,
+      geometryType: this.graphConnectorType,
+      controlPoints: defaultConnectorControlPoints(this.graphConnectorType, a, b),
+      elevationMode: NEW_EDGE_ELEVATION_MODE,
+      roadProfile: NEW_EDGE_ROAD_PROFILE,
       medianStyle: 'none',
       sidewalkLeft: 'S1_STANDARD',
       sidewalkRight: 'S1_STANDARD',
     };
-
     // 既存エッジとノード無しで同一平面交差する箇所には交点ノードを挿入して分割する
-    // (road_geometry_and_junction_spec §7)。Undo では追加前のノード・エッジへ完全に戻す
-    let previous: Pick<MapProject, 'nodes' | 'edges'> | null = null;
-    this.store.applyCommand({
-      /**
-       * ノード・エッジを追加し、ノード無し交差を分割する
-       * @param p 適用前プロジェクト
-       * @returns 適用後プロジェクト
-       */
-      execute(p) {
-        previous = { nodes: p.nodes, edges: p.edges };
-        const normalized = splitEdgesAtCrossings(
-          { nodes: [...p.nodes, ...createdNodes], edges: [...p.edges, newEdge] },
-          { edgeIds: [newEdge.id] },
-        );
-        return { ...p, nodes: normalized.nodes, edges: normalized.edges };
-      },
-      /**
-       * 追加前のノード・エッジへ戻す
-       * @param p 取り消し前プロジェクト
-       * @returns 取り消し後プロジェクト
-       */
-      undo(p) {
-        return previous ? { ...p, nodes: previous.nodes, edges: previous.edges } : p;
-      },
-    });
+    // (road_geometry_and_junction_spec §7)。端点の接続分割も含めて 1 回の Undo で追加前へ戻す
+    const normalized = splitEdgesAtCrossings({ nodes: end.nodes, edges: [...end.edges, newEdge] }, { edgeIds: [newEdge.id] });
+    this.store.applyCommand(replaceGraphCommand(proj, normalized));
 
     // テストや呼び出し側が期待する EdgeKind 表記で返却しつつスキーマにも保存
     return { ...newEdge, kind: this.graphEdgeKind as MapEdge['kind'] };
@@ -777,6 +907,197 @@ export class EditorLayerController {
       ),
     );
     return true;
+  }
+
+  /**
+   * グラフ層: 操作点ハンドルのドラッグ（カギ線は中間区間を平行移動、それ以外は spline 制御点編集）
+   * @param edgeId 対象エッジ ID
+   * @param wx カーソル X
+   * @param wy カーソル Y
+   * @returns 変更した場合は true
+   */
+  dragEdgeHandle(edgeId: string, wx: number, wy: number): boolean {
+    const p = this.store.getProject();
+    const edge = p.edges.find((e) => e.id === edgeId);
+    const a = edge && p.nodes.find((n) => n.id === edge.from);
+    const b = edge && p.nodes.find((n) => n.id === edge.to);
+    if (edge?.geometryType !== 'orthogonal' || !a || !b) return this.dragSplineControlPoint(edgeId, wx, wy);
+    if (this.activeLayer !== 'graph') return false;
+    const snapshot = structuredClone(edge);
+    const controlPoints = moveCrankHandle(edge.controlPoints, a, b, wx, wy);
+    this.applyOrTransient(
+      updateByIdCommand(
+        'edges',
+        edgeId,
+        (e) => ({ ...e, controlPoints }),
+        () => snapshot,
+      ),
+    );
+    return true;
+  }
+
+  /**
+   * 処理名: 選択・移動ドラッグの開始
+   *
+   * 処理概要:
+   * graph レイヤーでは操作点ハンドル → 選択中の線の端点（他の線と共有していれば切り離し用にノードを複製）→ 選択中の線本体 → 通常選択の順に判定する。
+   * それ以外のレイヤーは通常選択し、ヒットすればドラッグを開始する
+   *
+   * 実装理由:
+   * 線の選択有無で接続点・線の移動の振る舞いを切り替え、ドラッグ全体を 1 回の Undo にまとめるため
+   * @param wx 押下 X
+   * @param wy 押下 Y
+   * @param hitRadius 判定半径
+   * @returns ドラッグ対象の種類（何も無い場合は null）
+   */
+  beginSelectDrag(wx: number, wy: number, hitRadius = 18): SelectDragKind | null {
+    if (this.activeLayer === 'graph') {
+      this.selectDrag = this.pickGraphDragTarget(wx, wy, hitRadius);
+    } else {
+      this.selectDrag = this.selectAtWorld(wx, wy, hitRadius) ? { type: 'item' } : null;
+    }
+    if (!this.selectDrag) return null;
+    this.store.beginDragTransaction();
+    if (this.selectDrag.type === 'node') this.detachSelectedEdgeEnd(this.selectDrag);
+    return this.selectDrag.type;
+  }
+
+  /**
+   * 処理名: グラフ層のドラッグ対象判定
+   * @param wx 押下 X
+   * @param wy 押下 Y
+   * @param hitRadius 判定半径
+   * @returns ドラッグ対象（何も無い場合は null。選択状態も更新する）
+   */
+  private pickGraphDragTarget(wx: number, wy: number, hitRadius: number): SelectDragTarget | null {
+    const p = this.store.getProject();
+    const nodeMap = new Map(p.nodes.map((n) => [n.id, n]));
+    const handleEdge = p.edges.find((e) => {
+      const a = nodeMap.get(e.from);
+      const b = nodeMap.get(e.to);
+      if (!a || !b) return false;
+      const h = edgeHandlePosition(e, a, b);
+      return Math.hypot(wx - h.x, wy - h.y) <= hitRadius * 0.8;
+    });
+    if (handleEdge) {
+      this.selectedItem = edgeDetail(handleEdge);
+      return { type: 'handle', edgeId: handleEdge.id };
+    }
+    const sel = this.selectedItem;
+    const selEdge = sel?.kind === 'edge' ? p.edges.find((e) => e.id === sel.id) : undefined;
+    const hit = hitGraph(p, wx, wy, hitRadius);
+    if (selEdge && hit?.kind === 'node' && (hit.id === selEdge.from || hit.id === selEdge.to)) {
+      return { type: 'node', nodeId: hit.id, hitRadius };
+    }
+    if (selEdge && hit?.kind === 'edge' && hit.id === selEdge.id) {
+      return { type: 'edge', edgeId: selEdge.id, startX: wx, startY: wy, origin: { nodes: p.nodes, edges: p.edges } };
+    }
+    const selected = this.selectAtWorld(wx, wy, hitRadius);
+    if (selected?.kind === 'node') return { type: 'node', nodeId: selected.id, hitRadius };
+    if (selected?.kind === 'edge') {
+      return { type: 'edge', edgeId: selected.id, startX: wx, startY: wy, origin: { nodes: p.nodes, edges: p.edges } };
+    }
+    return null;
+  }
+
+  /**
+   * 処理名: 選択中の線の端点切り離し
+   *
+   * 処理概要:
+   * 線を選択した状態で端点をつかみ、その端点を他の線も使っている場合は、ノードを複製して選択中の線だけを付け替える
+   *
+   * 実装理由:
+   * 「線を選択した状態で接続点を移動すると他の線との接続を切る」操作をドラッグ開始時に 1 度だけ行うため
+   * @param target 接続点ドラッグの対象（複製した場合はノード ID を書き換える）
+   */
+  private detachSelectedEdgeEnd(target: Extract<SelectDragTarget, { type: 'node' }>): void {
+    const sel = this.selectedItem;
+    if (sel?.kind !== 'edge') return;
+    const p = this.store.getProject();
+    const shared = p.edges.some((e) => e.id !== sel.id && (e.from === target.nodeId || e.to === target.nodeId));
+    const orig = p.nodes.find((n) => n.id === target.nodeId);
+    if (!shared || !orig) return;
+    const used = new Set(p.nodes.map((n) => n.id));
+    let n = 1;
+    while (used.has(`${orig.id}_d${n}`)) n++;
+    const newId = `${orig.id}_d${n}`;
+    const edges = p.edges.map((e) => {
+      if (e.id !== sel.id) return e;
+      return { ...e, from: e.from === orig.id ? newId : e.from, to: e.to === orig.id ? newId : e.to };
+    });
+    this.store.applyTransient((proj) => ({ ...proj, nodes: [...proj.nodes, { ...orig, id: newId }], edges }));
+    target.nodeId = newId;
+    const detached = edges.find((e) => e.id === sel.id);
+    if (detached) this.selectedItem = edgeDetail(detached);
+  }
+
+  /**
+   * 選択・移動ドラッグの移動（操作点・接続点・線全体・その他の要素）
+   * @param wx カーソル X
+   * @param wy カーソル Y
+   * @returns 変更した場合は true
+   */
+  updateSelectDrag(wx: number, wy: number): boolean {
+    const t = this.selectDrag;
+    if (!t) return false;
+    if (t.type === 'handle') return this.dragEdgeHandle(t.edgeId, wx, wy);
+    if (t.type === 'node') return this.moveNodeTo(t.nodeId, Math.round(wx), Math.round(wy));
+    if (t.type === 'item') return this.moveSelectedTo(wx, wy);
+    this.translateEdge(t, Math.round(wx - t.startX), Math.round(wy - t.startY));
+    return true;
+  }
+
+  /**
+   * 処理名: 線全体の平行移動
+   * @param t 線ドラッグの対象（ドラッグ開始時のノード・エッジを保持）
+   * @param dx 移動量 X
+   * @param dy 移動量 Y
+   */
+  private translateEdge(t: Extract<SelectDragTarget, { type: 'edge' }>, dx: number, dy: number): void {
+    const edge = t.origin.edges.find((e) => e.id === t.edgeId);
+    if (!edge) return;
+    const ends = new Set([edge.from, edge.to]);
+    const nodes = t.origin.nodes.map((n) => (ends.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n));
+    const moved = t.origin.edges.map((e) =>
+      e.id === edge.id ? { ...e, controlPoints: e.controlPoints.map(([x, y]): [number, number] => [x + dx, y + dy]) } : e,
+    );
+    const edges = refitOrthogonalEdges(t.origin.nodes, nodes, moved).map((e) => (e.id === edge.id ? moved.find((m) => m.id === e.id)! : e));
+    this.applyOrTransient(replaceGraphCommand(this.store.getProject(), { nodes, edges }));
+  }
+
+  /**
+   * 処理名: ノード移動（接続するカギ線の折れ点を追従）
+   * @param nodeId 対象ノード ID
+   * @param nx 移動先 X
+   * @param ny 移動先 Y
+   * @returns 移動した場合は true
+   */
+  private moveNodeTo(nodeId: string, nx: number, ny: number): boolean {
+    const p = this.store.getProject();
+    if (!p.nodes.some((n) => n.id === nodeId)) return false;
+    const nodes = p.nodes.map((n) => (n.id === nodeId ? { ...n, x: nx, y: ny } : n));
+    this.applyOrTransient(replaceGraphCommand(p, { nodes, edges: refitOrthogonalEdges(p.nodes, nodes, p.edges) }));
+    const sel = this.selectedItem;
+    if (sel?.kind === 'node' && sel.id === nodeId) this.selectedItem = { ...sel, x: nx, y: ny };
+    return true;
+  }
+
+  /**
+   * グラフ層: ID 指定でノード・エッジを選択する（静的検証パネルからの選択用）
+   * @param ref 選択する要素
+   * @returns 選択したアイテム（グラフ層以外・存在しない場合は null）
+   */
+  selectGraphItemById(ref: GraphItemRef): SelectedItemDetail | null {
+    if (this.activeLayer !== 'graph') return null;
+    const p = this.store.getProject();
+    if (ref.kind === 'node') {
+      const node = p.nodes.find((n) => n.id === ref.id);
+      this.selectedItem = node ? { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z } : null;
+    } else {
+      const edge = p.edges.find((e) => e.id === ref.id);
+      this.selectedItem = edge ? edgeDetail(edge) : null;
+    }
+    return this.selectedItem;
   }
 
   /**
@@ -887,6 +1208,31 @@ export class EditorLayerController {
       clampGridRange(bx0, by0, bx1, by1, this.getTileCols(), this.getTileRows()),
       this.tileRole,
     );
+  }
+
+  /**
+   * タイル層: 中心から半径内にブロック中心がある区画へ現在のロールを塗る（円錐塗りつぶし）
+   * @param wx 中心 X
+   * @param wy 中心 Y
+   * @param radiusMeters 半径 (m)
+   * @returns 塗った場合は true
+   */
+  paintTileCircle(wx: number, wy: number, radiusMeters: number): boolean {
+    if (this.activeLayer !== 'tile') return false;
+    const r = Math.ceil(radiusMeters / PLACEMENT_BLOCK_METERS);
+    const cbx = Math.floor(wx / PLACEMENT_BLOCK_METERS);
+    const cby = Math.floor(wy / PLACEMENT_BLOCK_METERS);
+    const range = clampGridRange(cbx - r, cby - r, cbx + r, cby + r, this.getTileCols(), this.getTileRows());
+    const prevRoles = { ...(this.store.getProject().tileRoles ?? {}) };
+    const nextRoles = { ...prevRoles };
+    for (let y = range.minY; y <= range.maxY; y++) {
+      for (let x = range.minX; x <= range.maxX; x++) {
+        const d = Math.hypot((x + 0.5) * PLACEMENT_BLOCK_METERS - wx, (y + 0.5) * PLACEMENT_BLOCK_METERS - wy);
+        if (d <= radiusMeters) nextRoles[`${x},${y}`] = this.tileRole;
+      }
+    }
+    this.applyOrTransient(replaceFieldsCommand({ tileRoles: prevRoles }, { tileRoles: nextRoles }));
+    return true;
   }
 
   /**
@@ -1306,27 +1652,13 @@ export class EditorLayerController {
    * @returns ヒットしたノード（優先）またはエッジ（無い場合は null）
    */
   private findGraphItemAt(p: MapProject, wx: number, wy: number, hitRadius: number): SelectedItemDetail | null {
-    const node = p.nodes.find((n) => Math.hypot(n.x - wx, n.y - wy) <= hitRadius);
-    if (node) return { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z };
-    const nodeMap = new Map(p.nodes.map((n) => [n.id, n]));
-    const edge = p.edges.find((e) => {
-      const a = nodeMap.get(e.from);
-      const b = nodeMap.get(e.to);
-      return Boolean(a && b && isEdgeHit(e, a, b, wx, wy, hitRadius));
-    });
-    if (!edge) return null;
-    return {
-      kind: 'edge',
-      id: edge.id,
-      edgeKind: fromSchemaEdgeKind(edge.kind),
-      roadProfile: edge.roadProfile,
-      from: edge.from,
-      to: edge.to,
-      elevationMode: edge.elevationMode,
-      customHeightMeters: edge.customHeightMeters,
-      sidewalkLeft: edge.sidewalkLeft,
-      sidewalkRight: edge.sidewalkRight,
-    };
+    const hit = hitGraph(p, wx, wy, hitRadius);
+    if (hit?.kind === 'node') {
+      const node = p.nodes.find((n) => n.id === hit.id)!;
+      return { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z };
+    }
+    const edge = hit && p.edges.find((e) => e.id === hit.id);
+    return edge ? edgeDetail(edge) : null;
   }
 
   /**
@@ -1340,7 +1672,7 @@ export class EditorLayerController {
     if (!sel) return false;
     const nx = Math.round(wx);
     const ny = Math.round(wy);
-    if (sel.kind === 'node') return this.moveListItem('nodes', sel, nx, ny);
+    if (sel.kind === 'node') return this.moveNodeTo(sel.id, nx, ny);
     if (sel.kind === 'stamp') return this.moveListItem('manualStamps', sel, nx, ny);
     if (sel.kind !== 'object') return false;
     this.moveObject(sel, nx, ny);
@@ -1348,7 +1680,7 @@ export class EditorLayerController {
   }
 
   /**
-   * 処理名: ノード・スタンプ・手動オブジェクトの移動
+   * 処理名: スタンプ・手動オブジェクトの移動
    * @param key 対象リスト
    * @param sel 選択アイテム
    * @param nx 移動先 X
@@ -1356,8 +1688,8 @@ export class EditorLayerController {
    * @returns 移動した場合は true（対象が見つからない場合は false）
    */
   private moveListItem(
-    key: 'nodes' | 'manualStamps' | 'objects',
-    sel: Extract<SelectedItemDetail, { kind: 'node' | 'stamp' | 'object' }>,
+    key: 'manualStamps' | 'objects',
+    sel: Extract<SelectedItemDetail, { kind: 'stamp' | 'object' }>,
     nx: number,
     ny: number,
   ): boolean {

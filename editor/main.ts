@@ -1,15 +1,12 @@
 import * as THREE from 'three';
-import { buildRoadNetworkGeometry, getProjectTerrainSurface, roadWarningSeverity } from '../domain/index';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { mountPreviewCameraModeSelect } from '../src/ui/PreviewCameraModeSelect';
 import {
   type AssetManifest,
   CHUNK_METERS,
-  type EdgeElevationMode,
   type MapObjectKind,
   type MapProject,
   PLACEMENT_BLOCK_METERS,
-  type RoadProfileId,
   TERRAIN_CELL_METERS,
   TERRAIN_CELLS_PER_CHUNK,
 } from '../domain/schema/mapSchema';
@@ -20,10 +17,19 @@ import {
   EditorLayerController,
   type ElevationBrushFillMode,
   type ElevationBrushShape,
+  TILE_BRUSH_LABELS,
   type TileBrushMode,
   type TileRole,
 } from './EditorLayerController';
 import { createEditorPreviewCameraRig, renderEditorPreviewCamera } from './EditorPreviewCamera';
+import {
+  CONNECTOR_LABELS,
+  type ConnectorType,
+  collectLinterIssues,
+  computeMapCenter,
+  type GraphHoverTarget,
+  type LinterIssue,
+} from './GraphEditOps';
 import { type EditorCommand, MapEditorStore } from './MapEditorStore';
 import { renderSelectionDetail } from './SelectionDetailPanel';
 
@@ -191,6 +197,52 @@ function bindExclusiveButtons(attr: string, onSelect: (value: string) => void): 
 }
 
 /**
+ * 処理名: 〇〇配置ボタンとサブメニューの配線
+ *
+ * 処理概要:
+ * 配置ボタンを押すとそのボタンの下にサブメニューを開き（同じボタンをもう一度押すと閉じる）、項目を選ぶと配置対象と項目を通知して閉じる
+ *
+ * 実装理由:
+ * グラフ層（線種 × 描画方式）とタイル層（区画役割 × 描画方式）で同じ操作体系を共有するため
+ * @param placeAttr 配置ボタンの data 属性名（値が配置対象）
+ * @param menu サブメニュー要素
+ * @param itemAttr サブメニュー項目の data 属性名（値が描画方式）
+ * @param onChoose 選んだ配置対象と描画方式を受け取る処理
+ * @returns サブメニューを閉じる関数
+ */
+function bindPlaceMenu(
+  placeAttr: string,
+  menu: HTMLElement,
+  itemAttr: string,
+  onChoose: (place: string, item: string) => void,
+): () => void {
+  let current = '';
+  /** サブメニューを閉じる */
+  const close = () => {
+    menu.classList.remove('open');
+  };
+  document.querySelectorAll<HTMLButtonElement>(`[${placeAttr}]`).forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const place = btn.getAttribute(placeAttr) ?? '';
+      const open = !(menu.classList.contains('open') && current === place);
+      current = place;
+      btn.parentElement?.appendChild(menu);
+      menu.classList.toggle('open', open);
+    });
+  });
+  menu.querySelectorAll<HTMLButtonElement>(`[${itemAttr}]`).forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      close();
+      onChoose(current, btn.getAttribute(itemAttr) ?? '');
+    });
+  });
+  document.addEventListener('click', close);
+  return close;
+}
+
+/**
  * 処理名: エディタ起動
  *
  * 処理概要:
@@ -247,7 +299,7 @@ async function bootEditor(): Promise<void> {
   assetSelect.addEventListener('change', updateAssetInfo);
 
   let mode: '2d' | '3d' = '2d';
-  let subTool: EditorSubTool = 'draw';
+  let subTool: EditorSubTool = 'select';
   let camX = 550;
   let camY = 500;
   let zoom = 0.8;
@@ -264,38 +316,30 @@ async function bootEditor(): Promise<void> {
     store.broadcastPreview(CHANNEL_NAME, focusCx, focusCy);
   };
 
-  /** 未接続ノードと道路生成警告を静的検証パネルへ列挙する（クリックで該当位置へ移動） */
+  /**
+   * 静的検証の指摘をクリックしたとき、該当座標へ移動し、対象のノード・線を選択状態にする
+   * @param issue 指摘
+   */
+  const focusLinterIssue = (issue: LinterIssue) => {
+    camX = issue.x;
+    camY = issue.y;
+    if (issue.target) {
+      switchLayer('graph');
+      setSubTool('select');
+      layerCtrl.selectGraphItemById(issue.target);
+    }
+    render2D();
+  };
+
+  /** 未接続ノードと道路生成警告を静的検証パネルへ列挙する（クリックで該当位置へ移動・該当要素を選択） */
   const renderLinter = () => {
-    const p = store.getProject();
-    const issues: Array<{ severity: string; code: string; msg: string; x: number; y: number }> = [];
-    const connected = new Set<string>();
-    for (const e of p.edges) {
-      connected.add(e.from);
-      connected.add(e.to);
-    }
-    for (const n of p.nodes) {
-      if (!connected.has(n.id)) {
-        issues.push({ severity: 'warning', code: 'DISCONNECTED_NODE', msg: `未接続ノード: ${n.id}`, x: n.x, y: n.y });
-      }
-    }
-    // 地形がある場合は崖のスロープ化（CLIFF_RAMP / STEEP_CLIFF_RAMP）も報告する
-    const road =
-      p.terrainCells.length > 0
-        ? buildRoadNetworkGeometry(p.nodes, p.edges, p.terrainCells, p.chunksX, getProjectTerrainSurface(p))
-        : buildRoadNetworkGeometry(p.nodes, p.edges);
-    for (const w of road.warnings) {
-      issues.push({ severity: roadWarningSeverity(w.code), code: w.code, msg: `道路警告: ${w.code}`, x: w.x, y: w.y });
-    }
+    const issues = collectLinterIssues(store.getProject());
     linterList.innerHTML = issues.length === 0 ? '<div style="color:#10b981;">問題なし</div>' : '';
     for (const issue of issues) {
       const div = document.createElement('div');
       div.className = `linter-item ${issue.severity}`;
       div.textContent = `[${issue.code}] ${issue.msg} (${Math.round(issue.x)}, ${Math.round(issue.y)})`;
-      div.addEventListener('click', () => {
-        camX = issue.x;
-        camY = issue.y;
-        render2D();
-      });
+      div.addEventListener('click', () => focusLinterIssue(issue));
       linterList.appendChild(div);
     }
   };
@@ -370,7 +414,7 @@ async function bootEditor(): Promise<void> {
   let dragStartWorld = { x: 0, y: 0 };
   let dragCurrWorld = { x: 0, y: 0 };
   let dragStartScreen = { x: 0, y: 0, camX: 0, camY: 0 };
-  let activeSplineEdgeId: string | null = null;
+  let hoverTarget: GraphHoverTarget | null = null;
   let elevMouseBtn: 'left' | 'right' = 'left';
 
   /** 2D キャンバス・選択詳細・静的検証を現在の状態で描き直す */
@@ -396,6 +440,7 @@ async function bootEditor(): Promise<void> {
       dragCurrWorld,
       hoverWx,
       hoverWy,
+      hoverTarget,
     });
     renderSelectionDetail(selectionDetail, layerCtrl.getSelectedItem(), manifest, layerCtrl, refresh);
     renderLinter();
@@ -448,6 +493,7 @@ async function bootEditor(): Promise<void> {
     object: document.getElementById('layer-object')!,
   };
   const toolbars = {
+    graph: document.getElementById('toolbar-graph')!,
     tile: document.getElementById('toolbar-tile')!,
     elevation: document.getElementById('toolbar-elevation')!,
   };
@@ -464,6 +510,13 @@ async function bootEditor(): Promise<void> {
     for (const k of ['graph', 'tile', 'elevation', 'object'] as const) {
       layerButtons[k].classList.toggle('active', k === layer);
     }
+    toolbars.graph.style.display = layer === 'graph' ? 'flex' : 'none';
+    // graph・tile は〇〇配置ボタンで描画するため汎用の「描画 / 配置」は表示しない
+    btnDraw.style.display = layer === 'graph' || layer === 'tile' ? 'none' : '';
+    closeConnectorMenu();
+    closeTileModeMenu();
+    // レイヤー表示時の初期モードは「選択・移動」
+    setSubTool('select');
     toolbars.tile.style.display = layer === 'tile' ? 'flex' : 'none';
     toolbars.elevation.style.display = layer === 'elevation' ? 'flex' : 'none';
     leftGraphTools.style.display = layer === 'graph' ? 'block' : 'none';
@@ -480,35 +533,55 @@ async function bootEditor(): Promise<void> {
   const btnSelectMove = document.getElementById('tool-select-move')!;
   const btnDraw = document.getElementById('tool-draw')!;
   const btnStampMode = document.getElementById('btn-stamp-mode')!;
+  const placeButtons = document.querySelectorAll<HTMLButtonElement>('[data-place-kind]');
+  const tilePlaceButtons = document.querySelectorAll<HTMLButtonElement>('[data-place-role]');
+  const graphPlaceLabel = document.getElementById('graph-place-label')!;
+  const tilePlaceLabel = document.getElementById('tile-place-label')!;
+
+  /** サブツール・配置モードに合わせてボタンの選択表示を更新する */
+  const updateSubToolButtons = () => {
+    const active = layerCtrl.getActiveLayer();
+    const isGraphDraw = active === 'graph' && subTool === 'draw';
+    const isTileDraw = active === 'tile' && subTool === 'draw';
+    btnSelectMove.classList.toggle('active', subTool === 'select');
+    btnDraw.classList.toggle('active', subTool === 'draw');
+    btnStampMode.classList.toggle('active', subTool === 'stamp');
+    placeButtons.forEach((b) => {
+      b.classList.toggle('active', isGraphDraw && b.dataset.placeKind === layerCtrl.getGraphEdgeKind());
+    });
+    tilePlaceButtons.forEach((b) => {
+      b.classList.toggle('active', isTileDraw && b.dataset.placeRole === layerCtrl.getTileRole());
+    });
+    graphPlaceLabel.textContent = isGraphDraw ? `描画方式: ${CONNECTOR_LABELS[layerCtrl.getGraphConnectorType()]}` : '';
+    tilePlaceLabel.textContent = isTileDraw ? `描画方式: ${TILE_BRUSH_LABELS[layerCtrl.getTileBrushMode()]}` : '';
+  };
+
   /**
    * サブツール（選択・描画・スタンプ）を切り替える
    * @param t 切替先サブツール
    */
   const setSubTool = (t: EditorSubTool) => {
     subTool = t;
-    btnSelectMove.classList.toggle('active', t === 'select');
-    btnDraw.classList.toggle('active', t === 'draw');
-    btnStampMode.classList.toggle('active', t === 'stamp');
+    hoverTarget = null;
+    updateSubToolButtons();
   };
   btnSelectMove.addEventListener('click', () => setSubTool('select'));
   btnDraw.addEventListener('click', () => setSubTool('draw'));
   btnStampMode.addEventListener('click', () => setSubTool('stamp'));
 
-  bindExclusiveButtons('data-edge-kind', (v) => layerCtrl.setGraphEdgeKind(v as EdgeKind));
-  document.getElementById('edge-profile-select')!.addEventListener('change', (e) => {
-    layerCtrl.setGraphRoadProfile((e.target as HTMLSelectElement).value as RoadProfileId);
+  // 〇〇配置: クリックで描画方式のサブメニューを開き、選んだ方式で配置モードに入る
+  const closeConnectorMenu = bindPlaceMenu('data-place-kind', document.getElementById('connector-menu')!, 'data-connector', (kind, connector) => {
+    layerCtrl.setGraphEdgeKind(kind as EdgeKind);
+    layerCtrl.setGraphConnectorType(connector as ConnectorType);
+    setSubTool('draw');
   });
-  document.getElementById('edge-elevation-select')!.addEventListener('change', (e) => {
-    const modeVal = (e.target as HTMLSelectElement).value as EdgeElevationMode;
-    layerCtrl.setGraphElevationMode(modeVal);
-    document.getElementById('edge-custom-height-wrap')!.style.display = modeVal === 'custom' ? 'block' : 'none';
-  });
-  document.getElementById('edge-custom-height')!.addEventListener('change', (e) => {
-    layerCtrl.setGraphCustomHeightMeters(Number((e.target as HTMLInputElement).value));
+  const closeTileModeMenu = bindPlaceMenu('data-place-role', document.getElementById('tile-mode-menu')!, 'data-tile-mode', (role, brush) => {
+    layerCtrl.setTileRole(role as TileRole);
+    layerCtrl.setTileBrushMode(brush as TileBrushMode);
+    setSubTool('draw');
+    render2D();
   });
 
-  bindExclusiveButtons('data-tile-mode', (v) => layerCtrl.setTileBrushMode(v as TileBrushMode));
-  bindExclusiveButtons('data-tile-role', (v) => layerCtrl.setTileRole(v as TileRole));
   bindExclusiveButtons('data-elev-shape', (v) => {
     layerCtrl.setElevationBrushShape(v as ElevationBrushShape);
     updateElevSizeLabel();
@@ -540,7 +613,7 @@ async function bootEditor(): Promise<void> {
   };
 
   /**
-   * 選択ツールのマウス押下: タイル・標高は範囲選択、それ以外はアイテム選択（空振りなら視点移動）
+   * 選択ツールのマウス押下: タイル・標高は範囲選択、それ以外はアイテム選択とドラッグ開始（空振りなら視点移動）
    * @param e マウスイベント
    * @param wx ワールド X
    * @param wy ワールド Y
@@ -549,8 +622,8 @@ async function bootEditor(): Promise<void> {
     const active = layerCtrl.getActiveLayer();
     if (active === 'tile' || active === 'elevation') {
       dragMode = 'range_select';
-    } else if (layerCtrl.selectAtWorld(wx, wy, 18 / zoom)) {
-      layerCtrl.beginDrag();
+    } else if (layerCtrl.beginSelectDrag(wx, wy, 18 / zoom)) {
+      // graph は操作点・接続点・線全体、object は配置物をドラッグ移動する
       dragMode = 'move_selected';
     } else {
       startPan(e);
@@ -587,28 +660,13 @@ async function bootEditor(): Promise<void> {
   };
 
   /**
-   * グラフ層の描画ツール押下: 制御点ハンドル上ならスプライン編集、それ以外はエッジ作成を開始する
+   * グラフ層の〇〇配置の押下: 既存線にホバー中ならその接続位置から、それ以外は押した位置から線の描画を開始する
    * @param wx ワールド X
    * @param wy ワールド Y
    */
   const onGraphDrawDown = (wx: number, wy: number) => {
-    const p = store.getProject();
-    const nodeMap = new Map(p.nodes.map((n) => [n.id, n]));
-    const handleEdge = p.edges.find((edge) => {
-      const a = nodeMap.get(edge.from);
-      const b = nodeMap.get(edge.to);
-      if (!a || !b) return false;
-      const ctrl = edge.geometryType === 'spline' ? edge.controlPoints[0] : undefined;
-      const hx = ctrl ? ctrl[0] : (a.x + b.x) * 0.5;
-      const hy = ctrl ? ctrl[1] : (a.y + b.y) * 0.5;
-      return Math.hypot(wx - hx, wy - hy) < 14 / zoom;
-    });
-    if (handleEdge) {
-      layerCtrl.beginDrag();
-      dragMode = 'spline_ctrl';
-      activeSplineEdgeId = handleEdge.id;
-      return;
-    }
+    hoverTarget = layerCtrl.findGraphHoverTarget(wx, wy, 18 / zoom);
+    dragStartWorld = hoverTarget ? { x: hoverTarget.x, y: hoverTarget.y } : { x: wx, y: wy };
     dragMode = 'edge_create';
   };
 
@@ -626,6 +684,8 @@ async function bootEditor(): Promise<void> {
       refresh();
     } else if (brushMode === 'rect') {
       dragMode = 'tile_rect';
+    } else if (brushMode === 'circle') {
+      dragMode = 'tile_circle';
     } else {
       layerCtrl.beginDrag();
       dragMode = 'tile_paint';
@@ -696,14 +756,28 @@ async function bootEditor(): Promise<void> {
       camX = dragStartScreen.camX - (e.clientX - dragStartScreen.x) / zoom;
       camY = dragStartScreen.camY - (e.clientY - dragStartScreen.y) / zoom;
     } else if (dragMode === 'move_selected') {
-      layerCtrl.moveSelectedTo(wx, wy);
-    } else if (dragMode === 'spline_ctrl' && activeSplineEdgeId) {
-      layerCtrl.dragSplineControlPoint(activeSplineEdgeId, wx, wy);
+      layerCtrl.updateSelectDrag(wx, wy);
+      // 未接続の末端を他の末端へ接触させると接続先をホバー色で示す
+      hoverTarget = layerCtrl.getDragConnectTarget();
     } else if (dragMode === 'tile_paint') {
       layerCtrl.paintTileCell(Math.floor(wx / PLACEMENT_BLOCK_METERS), Math.floor(wy / PLACEMENT_BLOCK_METERS));
     } else if (dragMode === 'elev_brush') {
       layerCtrl.applyElevationBrush(wx, wy, elevMouseBtn);
     }
+  };
+
+  /**
+   * 〇〇配置中にカーソルが当たっている既存線（接続候補）を更新する
+   * @param wx ワールド X
+   * @param wy ワールド Y
+   * @returns 接続候補が変わった場合は true
+   */
+  const updateHoverTarget = (wx: number, wy: number): boolean => {
+    const prev = hoverTarget;
+    if (dragMode === 'move_selected') return prev?.id !== hoverTarget?.id;
+    const placing = subTool === 'draw' && layerCtrl.getActiveLayer() === 'graph' && dragMode !== 'pan';
+    hoverTarget = placing ? layerCtrl.findGraphHoverTarget(wx, wy, 18 / zoom) : null;
+    return prev?.id !== hoverTarget?.id || prev?.kind !== hoverTarget?.kind;
   };
 
   window.addEventListener('mousemove', (e) => {
@@ -713,11 +787,12 @@ async function bootEditor(): Promise<void> {
     hoverWy = wy;
     dragCurrWorld = { x: wx, y: wy };
     statusCoords.textContent = `x: ${Math.round(wx)}m, y: ${Math.round(wy)}m | chunk: (${Math.floor(wx / CHUNK_METERS)}, ${Math.floor(wy / CHUNK_METERS)})`;
-    const isDragging = dragMode !== 'none' && !(dragMode === 'spline_ctrl' && !activeSplineEdgeId);
-    const showsBrushCursor =
-      subTool === 'draw' && (layerCtrl.getActiveLayer() === 'elevation' || layerCtrl.getActiveLayer() === 'tile');
+    const isDragging = dragMode !== 'none';
+    const active = layerCtrl.getActiveLayer();
+    const showsBrushCursor = subTool === 'draw' && (active === 'elevation' || active === 'tile');
     if (isDragging) onDragMove(e, wx, wy);
-    if (isDragging || showsBrushCursor) render2D();
+    const hoverChanged = updateHoverTarget(wx, wy);
+    if (isDragging || showsBrushCursor || hoverChanged) render2D();
   });
 
   /** 範囲選択ドラッグを確定する（短いドラッグは単一選択） */
@@ -734,10 +809,11 @@ async function bootEditor(): Promise<void> {
     render2D();
   };
 
-  /** エッジ作成ドラッグを確定する（8m 以下のドラッグは無視） */
+  /** エッジ作成ドラッグを確定する（既存線にホバー中ならその接続位置で終える。8m 以下のドラッグは無視） */
   const finishEdgeCreate = () => {
-    if (Math.hypot(dragCurrWorld.x - dragStartWorld.x, dragCurrWorld.y - dragStartWorld.y) <= 8) return;
-    layerCtrl.dragCreateEdge(dragStartWorld.x, dragStartWorld.y, dragCurrWorld.x, dragCurrWorld.y);
+    const end = hoverTarget ?? dragCurrWorld;
+    if (Math.hypot(end.x - dragStartWorld.x, end.y - dragStartWorld.y) <= 8) return;
+    layerCtrl.dragCreateEdge(dragStartWorld.x, dragStartWorld.y, end.x, end.y, 18 / zoom);
     refresh();
   };
 
@@ -752,21 +828,28 @@ async function bootEditor(): Promise<void> {
     refresh();
   };
 
-  const COMMIT_ON_RELEASE: ReadonlySet<EditorDragMode> = new Set(['spline_ctrl', 'elev_brush', 'move_selected', 'tile_paint']);
+  const COMMIT_ON_RELEASE: ReadonlySet<EditorDragMode> = new Set(['elev_brush', 'move_selected', 'tile_paint']);
   window.addEventListener('mouseup', () => {
     if (mode !== '2d') return;
     if (dragMode === 'edge_create') {
       finishEdgeCreate();
     } else if (dragMode === 'tile_rect') {
       finishTileRect();
+    } else if (dragMode === 'tile_circle') {
+      layerCtrl.paintTileCircle(
+        dragStartWorld.x,
+        dragStartWorld.y,
+        Math.hypot(dragCurrWorld.x - dragStartWorld.x, dragCurrWorld.y - dragStartWorld.y),
+      );
+      refresh();
     } else if (dragMode === 'range_select') {
       finishRangeSelect();
     } else if (COMMIT_ON_RELEASE.has(dragMode)) {
       layerCtrl.commitDrag();
+      hoverTarget = null;
       refresh();
     }
     dragMode = 'none';
-    activeSplineEdgeId = null;
   });
 
   /**
@@ -823,6 +906,19 @@ async function bootEditor(): Promise<void> {
   btn2d.addEventListener('click', () => setMode('2d'));
   btn3d.addEventListener('click', () => setMode('3d'));
 
+  /**
+   * 読み込んだプロジェクトへ差し替え、カメラをマップ中央へ移動する
+   * @param loaded 読み込んだプロジェクト
+   */
+  const loadIntoEditor = (loaded: MapProject) => {
+    store.applyCommand(loadProjectCommand(loaded, store));
+    const center = computeMapCenter(loaded);
+    camX = center.x;
+    camY = center.y;
+    hoverTarget = null;
+    refresh();
+  };
+
   document.getElementById('btn-undo')!.addEventListener('click', () => {
     store.undo();
     refresh();
@@ -841,8 +937,7 @@ async function bootEditor(): Promise<void> {
       statusInfo.textContent = '保存されたドラフトがありません';
       return;
     }
-    store.applyCommand(loadProjectCommand(loaded, store));
-    refresh();
+    loadIntoEditor(loaded);
   });
   document.getElementById('btn-export-json')!.addEventListener('click', () => {
     const blob = new Blob([store.exportJson()], { type: 'application/json' });
@@ -856,8 +951,7 @@ async function bootEditor(): Promise<void> {
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     if (!file) return;
-    store.applyCommand(loadProjectCommand(MapEditorStore.importJson(await file.text()), store));
-    refresh();
+    loadIntoEditor(MapEditorStore.importJson(await file.text()));
   });
   const presetSelect = document.getElementById('preset-v3-select') as HTMLSelectElement;
   if (typeof fetch === 'function') {
@@ -879,13 +973,7 @@ async function bootEditor(): Promise<void> {
       statusInfo.textContent = `マップ ${mapId} の読込に失敗しました (HTTP ${res.status})`;
       return;
     }
-    const loaded = MapEditorStore.importJson(await res.text());
-    store.applyCommand(loadProjectCommand(loaded, store));
-    if (loaded.nodes.length > 0) {
-      camX = loaded.nodes[0].x;
-      camY = loaded.nodes[0].y;
-    }
-    refresh();
+    loadIntoEditor(MapEditorStore.importJson(await res.text()));
     statusInfo.textContent = `v3変換済マップ (${mapId}) を読み込みました`;
   });
   document.getElementById('btn-open-preview')!.addEventListener('click', async () => {

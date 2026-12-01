@@ -293,3 +293,71 @@ export function splitEdgesAtCrossings(
   }
   return { nodes: state.nodes, edges: state.edges, insertedNodeIds };
 }
+
+/** エッジ上の最近点 */
+export interface EdgePointHit {
+  point: Vec2;
+  /** 分割位置のパラメータ（spline は t、折れ線は「区間番号 + 区間内比率」） */
+  param: number;
+  distance: number;
+}
+
+/**
+ * 点に最も近いエッジ上の点（角丸め前の生形状で判定）
+ * @param edge エッジ
+ * @param a 始点ノード
+ * @param b 終点ノード
+ * @param p 対象点
+ * @returns 最近点・パラメータ・距離
+ */
+export function nearestPointOnEdge(edge: MapEdge, a: MapNode, b: MapNode, p: Vec2): EdgePointHit {
+  const pts = rawSamples(edge, a, b);
+  let best: EdgePointHit = { point: pts[0].p, param: pts[0].param, distance: Math.hypot(p[0] - pts[0].p[0], p[1] - pts[0].p[1]) };
+  for (let i = 1; i < pts.length; i++) {
+    const s = pts[i - 1];
+    const e = pts[i];
+    const vx = e.p[0] - s.p[0];
+    const vy = e.p[1] - s.p[1];
+    const lenSq = vx * vx + vy * vy;
+    const u = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((p[0] - s.p[0]) * vx + (p[1] - s.p[1]) * vy) / lenSq)) : 0;
+    const q: Vec2 = [s.p[0] + vx * u, s.p[1] + vy * u];
+    const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (d < best.distance) best = { point: q, param: s.param + (e.param - s.param) * u, distance: d };
+  }
+  return best;
+}
+
+/**
+ * エッジ上の点（最近点へ射影）にノードを挿入して 2 本に分割する（前半は元 ID を保持）
+ * @param graph ノードとエッジ
+ * @param graph.nodes ノード
+ * @param graph.edges エッジ
+ * @param edgeId 分割するエッジ ID
+ * @param point 分割したい位置（エッジ上の最近点へ射影する）
+ * @param nodeId 挿入ノードの基準 ID（重複時は連番を付ける）
+ * @returns 分割後のノード・エッジと挿入ノード ID（エッジが無い・端点に一致する場合は null）
+ */
+export function splitEdgeAtPoint(
+  graph: { nodes: MapNode[]; edges: MapEdge[] },
+  edgeId: string,
+  point: Vec2,
+  nodeId: string,
+): { nodes: MapNode[]; edges: MapEdge[]; nodeId: string } | null {
+  const target = graph.edges.find((e) => e.id === edgeId);
+  const a = target && graph.nodes.find((n) => n.id === target.from);
+  const b = target && graph.nodes.find((n) => n.id === target.to);
+  if (!target || !a || !b) return null;
+  const hit = nearestPointOnEdge(target, a, b, point);
+  const nearEnd = [a, b].some((n) => Math.hypot(n.x - hit.point[0], n.y - hit.point[1]) <= ENDPOINT_TOLERANCE);
+  if (nearEnd) return null;
+  const mid: MapNode = {
+    id: uniqueId(nodeId, new Set(graph.nodes.map((n) => n.id)), true),
+    x: hit.point[0],
+    y: hit.point[1],
+    z: zAt(target, a, b, hit.param),
+  };
+  const secondId = uniqueId(`${target.id}_p`, new Set(graph.edges.map((e) => e.id)), false);
+  const edges = [...graph.edges];
+  edges.splice(edges.indexOf(target), 1, ...splitEdge(target, a, b, hit.param, mid, secondId));
+  return { nodes: [...graph.nodes, mid], edges, nodeId: mid.id };
+}
