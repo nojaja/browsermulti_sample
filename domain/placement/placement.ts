@@ -2,7 +2,6 @@ import { selectBlueprintRendezvous } from '../math/prng';
 import {
   type BlueprintSlot,
   CHUNK_METERS,
-  type MapEdge,
   type MapNode,
   type MapProject,
   PLACEMENT_BLOCK_METERS,
@@ -10,6 +9,8 @@ import {
   type RoadProfileId,
   type ZoningArea,
 } from '../schema/mapSchema';
+import { evaluateEdgeCenterline } from '../road/centerline';
+import { getCachedRoadLayout } from '../road/roadLayout';
 import { evaluateTerrainElevation } from '../terrain/terrain';
 
 export interface BlockPlacementResult {
@@ -27,24 +28,6 @@ const ROAD_CLEARANCE_HALF_METERS: Record<RoadProfileId, number> = {
   R4_6L_MED: 17.5,
 };
 
-function expandEdgeCenterlinePoints(edge: MapEdge, nA: MapNode, nB: MapNode): Array<[number, number]> {
-  if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
-    const ctrl = edge.controlPoints[0];
-    const pts: Array<[number, number]> = [];
-    const steps = 12;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const inv = 1 - t;
-      pts.push([
-        inv * inv * nA.x + 2 * inv * t * ctrl[0] + t * t * nB.x,
-        inv * inv * nA.y + 2 * inv * t * ctrl[1] + t * t * nB.y,
-      ]);
-    }
-    return pts;
-  }
-  return [[nA.x, nA.y], ...edge.controlPoints, [nB.x, nB.y]];
-}
-
 /**
  * 指定ワールド座標 (wx, wy) が道路グラフ占有領域と衝突するか判定する（スプライン曲線対応）
  */
@@ -58,6 +41,8 @@ export function isWorldPointBlockedByGraph(
   let minRoadDist = Infinity;
   let minClearance = 0;
   let bestNormal = { nx: 0, ny: 1 };
+  // 見た目の道路と同じ中心線（角丸め・浅角度の L 字曲げ適用後）で占有を判定する
+  const layout = getCachedRoadLayout(project.nodes, project.edges);
 
   for (const edge of project.edges) {
     if (edge.elevationMode === 'custom') {
@@ -70,7 +55,7 @@ export function isWorldPointBlockedByGraph(
     const nA = nodeMap.get(edge.from);
     const nB = nodeMap.get(edge.to);
     if (!nA || !nB) continue;
-    const pts = expandEdgeCenterlinePoints(edge, nA, nB);
+    const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
     const clearance = ROAD_CLEARANCE_HALF_METERS[edge.roadProfile];
     for (let i = 0; i < pts.length - 1; i++) {
       const hit = closestPointOnSegment(wx, wy, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);

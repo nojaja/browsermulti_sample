@@ -1,6 +1,2779 @@
 {
+  "version": "3.0",
+  "seed": 101,
+  "chunksX": 2,
+  "chunksY": 2,
+  "nodes": [
+    {
+      "id": "node_0_0",
+      "x": 32,
+      "y": 32,
+      "z": 1.5,
+      "hasTrafficLight": true
+    },
+    {
+      "id": "node_1_0",
+      "x": 112,
+      "y": 32,
+      "z": 1.5,
+      "hasTrafficLight": false
+    },
+    {
+      "id": "node_2_0",
+      "x": 192,
+      "y": 32,
+      "z": 1.5,
+      "hasTrafficLight": true
+    },
+    {
+      "id": "node_3_0",
+      "x": 315,
+      "y": 28,
+      "z": 1.5,
+      "hasTrafficLight": false
+    },
+    {
+      "id": "node_0_1",
+      "x": 32,
+      "y": 112,
+      "z": 1.5,
+      "hasTrafficLight": false
+    },
+    {
+      "id": "node_1_1",
+      "x": 112,
+      "y": 112,
+      "z": 1.5,
+      "hasTrafficLight": true
+    },
+    {
+      "id": "node_2_1",
+      "x": 212,
+      "y": 92,
+      "z": 1.5,
+      "hasTrafficLight": false
+    },
+    {
+      "id": "node_3_1",
+      "x": 295,
+      "y": 85,
+      "z": 1.5,
+      "hasTrafficLight": true
+    },
+    {
+      "id": "node_0_2",
+      "x": 24,
+      "y": 200,
+      "z": 1.5,
+      "hasTrafficLight": true
+    },
+    {
+      "id": "node_1_2",
+      "x": 119,
+      "y": 202,
+      "z": 1.5,
+      "hasTrafficLight": false
+    },
+    {
+      "id": "node_2_2",
+      "x": 207,
+      "y": 174,
+      "z": 1.5,
+      "hasTrafficLight": true
+    },
+    {
+      "id": "node_3_2",
+      "x": 272,
+      "y": 192,
+      "z": 1.5,
+      "hasTrafficLight": false
+    },
+    {
+      "id": "node_0_3",
+      "x": 46,
+      "y": 272,
+      "z": 3,
+      "hasTrafficLight": false
+    },
+    {
+      "id": "node_1_3",
+      "x": 112,
+      "y": 272,
+      "z": 3,
+      "hasTrafficLight": true
+    },
+    {
+      "id": "node_2_3",
+      "x": 192,
+      "y": 272,
+      "z": 1.5,
+      "hasTrafficLight": false
+    },
+    {
+      "id": "node_3_3",
+      "x": 272,
+      "y": 272,
+      "z": 1.5,
+      "hasTrafficLight": true
+    },
+    {
+      "id": "shuto_local_line_wp_0",
+      "x": 16,
+      "y": 132,
+      "z": 3
+    },
+    {
+      "id": "shuto_local_line_wp_1",
+      "x": 364,
+      "y": 132,
+      "z": 3
+    },
+    {
+      "id": "n_mx3m5od6_a",
+      "x": 23,
+      "y": 301,
+      "z": 0
+    },
+    {
+      "id": "n_mx3m5od6_b",
+      "x": 101,
+      "y": 378,
+      "z": 0
+    },
+    {
+      "id": "n_mx49od70_b",
+      "x": 300,
+      "y": 380,
+      "z": 0
+    },
+    {
+      "id": "e_mx49o1qo_x_e_mx49od70",
+      "x": 217.02361636668263,
+      "y": 317.9450005421058,
+      "z": 1.0419396489413124
+    },
+    {
+      "id": "n_mx49q0h3_b",
+      "x": 372,
+      "y": 270,
+      "z": 0
+    }
+  ],
+  "edges": [
+    {
+      "id": "road_h_0_0",
+      "kind": "road",
+      "from": "node_0_0",
+      "to": "node_1_0",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          69,
+          11
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S3_COMMERCIAL"
+    },
+    {
+      "id": "road_v_0_0",
+      "kind": "road",
+      "from": "node_0_0",
+      "to": "node_0_1",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          15,
+          71
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S3_COMMERCIAL"
+    },
+    {
+      "id": "road_h_1_0",
+      "kind": "road",
+      "from": "node_1_0",
+      "to": "node_2_0",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          152,
+          54
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S3_COMMERCIAL"
+    },
+    {
+      "id": "road_v_1_0",
+      "kind": "road",
+      "from": "node_1_0",
+      "to": "node_1_1",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_h_2_0",
+      "kind": "road",
+      "from": "node_2_0",
+      "to": "node_3_0",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S3_COMMERCIAL"
+    },
+    {
+      "id": "road_v_2_0",
+      "kind": "road",
+      "from": "node_2_0",
+      "to": "node_2_1",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R3_4L_MED",
+      "medianStyle": "planted_trees",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_v_3_0",
+      "kind": "road",
+      "from": "node_3_0",
+      "to": "node_3_1",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
+    },
+    {
+      "id": "road_h_0_1",
+      "kind": "road",
+      "from": "node_0_1",
+      "to": "node_1_1",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_v_0_1",
+      "kind": "road",
+      "from": "node_0_1",
+      "to": "node_0_2",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S3_COMMERCIAL"
+    },
+    {
+      "id": "road_h_1_1",
+      "kind": "road",
+      "from": "node_1_1",
+      "to": "node_2_1",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_v_1_1",
+      "kind": "road",
+      "from": "node_1_1",
+      "to": "node_1_2",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_h_2_1",
+      "kind": "road",
+      "from": "node_2_1",
+      "to": "node_3_1",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R3_4L_MED",
+      "medianStyle": "planted_trees",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_v_2_1",
+      "kind": "road",
+      "from": "node_2_1",
+      "to": "node_2_2",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R3_4L_MED",
+      "medianStyle": "guardrail_lights",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_v_3_1",
+      "kind": "road",
+      "from": "node_3_1",
+      "to": "node_3_2",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
+    },
+    {
+      "id": "road_h_0_2",
+      "kind": "road",
+      "from": "node_0_2",
+      "to": "node_1_2",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_v_0_2",
+      "kind": "road",
+      "from": "node_0_2",
+      "to": "node_0_3",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S3_COMMERCIAL"
+    },
+    {
+      "id": "road_h_1_2",
+      "kind": "road",
+      "from": "node_1_2",
+      "to": "node_2_2",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R3_4L_MED",
+      "medianStyle": "guardrail_lights",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_v_1_2",
+      "kind": "road",
+      "from": "node_1_2",
+      "to": "node_1_3",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "planted_trees",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_h_2_2",
+      "kind": "road",
+      "from": "node_2_2",
+      "to": "node_3_2",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R4_6L_MED",
+      "medianStyle": "expressway_pillars",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_v_2_2",
+      "kind": "road",
+      "from": "node_2_2",
+      "to": "node_2_3",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R4_6L_MED",
+      "medianStyle": "expressway_pillars",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_v_3_2",
+      "kind": "road",
+      "from": "node_3_2",
+      "to": "node_3_3",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_h_0_3",
+      "kind": "road",
+      "from": "node_0_3",
+      "to": "node_1_3",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_h_1_3",
+      "kind": "road",
+      "from": "node_1_3",
+      "to": "node_2_3",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_h_2_3",
+      "kind": "road",
+      "from": "node_2_3",
+      "to": "node_3_3",
+      "geometryType": "orthogonal",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S3_COMMERCIAL"
+    },
+    {
+      "id": "shuto_local_line_seg_0",
+      "kind": "road",
+      "from": "shuto_local_line_wp_0",
+      "to": "shuto_local_line_wp_1",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "viaduct",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx3m5od6",
+      "kind": "road",
+      "from": "n_mx3m5od6_a",
+      "to": "n_mx3m5od6_b",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          36,
+          367
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49o1qo",
+      "kind": "road",
+      "from": "n_mx3m5od6_b",
+      "to": "e_mx49o1qo_x_e_mx49od70",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          155.8754881775758,
+          363.4128449148216
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49o1qo_p1",
+      "kind": "road",
+      "from": "e_mx49o1qo_x_e_mx49od70",
+      "to": "node_3_3",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          243.90563180173382,
+          297.956753226659
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49od70",
+      "kind": "road",
+      "from": "node_2_3",
+      "to": "e_mx49o1qo_x_e_mx49od70",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49od70_p1",
+      "kind": "road",
+      "from": "e_mx49o1qo_x_e_mx49od70",
+      "to": "n_mx49od70_b",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          241,
+          372
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R2_4L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49pa38",
+      "kind": "road",
+      "from": "n_mx3m5od6_a",
+      "to": "node_0_3",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49q0h3",
+      "kind": "road",
+      "from": "node_3_3",
+      "to": "n_mx49q0h3_b",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49q49z",
+      "kind": "road",
+      "from": "n_mx49q0h3_b",
+      "to": "shuto_local_line_wp_1",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49qa8u",
+      "kind": "road",
+      "from": "shuto_local_line_wp_1",
+      "to": "node_3_0",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          375,
+          54
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49qeq8",
+      "kind": "road",
+      "from": "n_mx49q0h3_b",
+      "to": "n_mx49od70_b",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          363,
+          350
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_mx49rcqw",
+      "kind": "road",
+      "from": "node_3_2",
+      "to": "n_mx49q0h3_b",
+      "geometryType": "spline",
+      "controlPoints": [
+        [
+          331,
+          207
+        ]
+      ],
+      "elevationMode": "ground",
+      "roadProfile": "R3_4L_MED",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    }
+  ],
+  "zoningAreas": [
+    {
+      "id": "default_world_zone",
+      "priority": 1,
+      "biome": "shibuya_neon",
+      "archetype": "commercial",
+      "heightMultiplier": 1.2,
+      "density": 0.85,
+      "seed": 101,
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          400,
+          0
+        ],
+        [
+          400,
+          400
+        ],
+        [
+          0,
+          400
+        ]
+      ]
+    }
+  ],
+  "terrainCells": [
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.38,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.38,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.55,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.55,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.89,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.89,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 6.04,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.96,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.9,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 6.1,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 6.09,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.91,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 8.14,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 7.23,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 8.48,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 7.18,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 7.13,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 7.13,
+      "slopeEast": false,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.86,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.52,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.52,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 7.18,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 8.33,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.67,
+      "slopeEast": false,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 10.26,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.52,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.05,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.2,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.61,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 11.22,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.2,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.52,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 10,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 11.62,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.2,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 7.13,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 6.43,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.2,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.2,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 11.62,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 9.2,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 5.44,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    }
+  ],
+  "manualStamps": [],
+  "style": {
+    "buildingStyle": "v2_window_box"
+  },
+  "suppressedObjectIds": [
+    "auto_vend_road_v_0_0",
+    "auto_lamp_road_v_0_0",
+    "auto_pk_road_v_0_0",
+    "auto_lamp_road_h_0_0",
+    "auto_pk_road_h_0_0",
+    "auto_lamp_road_v_1_0",
+    "auto_lamp_road_h_1_0",
+    "auto_lamp_road_v_3_0",
+    "auto_lamp_road_h_0_1",
+    "auto_pk_road_h_0_1",
+    "auto_tl_node_2_2",
+    "auto_lamp_road_v_2_1",
+    "auto_pk_road_v_2_1",
+    "auto_vend_road_v_2_1",
+    "auto_lamp_road_h_1_1",
+    "auto_lamp_road_v_1_1"
+  ],
+  "objects": [
+    {
+      "id": "moved_auto_vend_road_v_0_0",
+      "kind": "vending",
+      "x": 43,
+      "y": 66,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_lamp_road_v_0_0",
+      "kind": "lamp",
+      "x": 14,
+      "y": 54,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_pk_road_v_0_0",
+      "kind": "pickup_weapon",
+      "x": 13,
+      "y": 82,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_lamp_road_h_0_0",
+      "kind": "lamp",
+      "x": 61,
+      "y": 35,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_pk_road_h_0_0",
+      "kind": "pickup_weapon",
+      "x": 79,
+      "y": 31,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_lamp_road_v_1_0",
+      "kind": "lamp",
+      "x": 102,
+      "y": 87,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_lamp_road_h_1_0",
+      "kind": "lamp",
+      "x": 142,
+      "y": 51,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_lamp_road_v_3_0",
+      "kind": "lamp",
+      "x": 283,
+      "y": 75,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_lamp_road_h_0_1",
+      "kind": "lamp",
+      "x": 40,
+      "y": 100,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_pk_road_h_0_1",
+      "kind": "pickup_weapon",
+      "x": 87,
+      "y": 104,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_tl_node_2_2",
+      "kind": "traffic_light",
+      "x": 219,
+      "y": 193,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_lamp_road_v_2_1",
+      "kind": "lamp",
+      "x": 198,
+      "y": 124,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_pk_road_v_2_1",
+      "kind": "pickup_weapon",
+      "x": 197,
+      "y": 139,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_vend_road_v_2_1",
+      "kind": "vending",
+      "x": 220,
+      "y": 139,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_lamp_road_h_1_1",
+      "kind": "lamp",
+      "x": 158,
+      "y": 114,
+      "z": 1.5
+    },
+    {
+      "id": "moved_auto_lamp_road_v_1_1",
+      "kind": "lamp",
+      "x": 106,
+      "y": 152,
+      "z": 1.5
+    }
+  ],
+  "tileRoles": {
+    "3,3": "commercial",
+    "4,3": "commercial",
+    "5,3": "commercial",
+    "6,3": "commercial",
+    "7,3": "commercial",
+    "8,3": "commercial",
+    "9,3": "commercial",
+    "3,4": "commercial",
+    "4,4": "commercial",
+    "5,4": "commercial",
+    "6,4": "commercial",
+    "7,4": "commercial",
+    "8,4": "commercial",
+    "9,4": "commercial",
+    "3,5": "commercial",
+    "4,5": "commercial",
+    "5,5": "commercial",
+    "6,5": "commercial",
+    "7,5": "commercial",
+    "8,5": "commercial",
+    "9,5": "commercial",
+    "3,6": "commercial",
+    "4,6": "commercial",
+    "5,6": "commercial",
+    "6,6": "park",
+    "7,6": "park",
+    "8,6": "park",
+    "9,6": "park",
+    "3,7": "commercial",
+    "4,7": "commercial",
+    "5,7": "commercial",
+    "6,7": "park",
+    "7,7": "commercial",
+    "8,7": "commercial",
+    "9,7": "commercial",
+    "3,8": "commercial",
+    "4,8": "commercial",
+    "5,8": "commercial",
+    "6,8": "park",
+    "7,8": "commercial",
+    "8,8": "commercial",
+    "9,8": "commercial",
+    "3,9": "commercial",
+    "4,9": "commercial",
+    "5,9": "commercial",
+    "6,9": "park",
+    "7,9": "commercial",
+    "8,9": "commercial",
+    "9,9": "commercial",
+    "12,1": "office",
+    "13,1": "office",
+    "14,1": "office",
+    "15,1": "office",
+    "16,1": "office",
+    "17,1": "office",
+    "18,1": "office",
+    "19,1": "office",
+    "20,1": "office",
+    "21,1": "office",
+    "22,1": "office",
+    "23,1": "office",
+    "24,1": "office",
+    "25,1": "office",
+    "26,1": "office",
+    "12,2": "office",
+    "13,2": "office",
+    "14,2": "office",
+    "15,2": "office",
+    "16,2": "office",
+    "17,2": "office",
+    "18,2": "office",
+    "19,2": "office",
+    "20,2": "office",
+    "21,2": "office",
+    "22,2": "office",
+    "23,2": "office",
+    "24,2": "office",
+    "25,2": "office",
+    "26,2": "office",
+    "12,3": "office",
+    "13,3": "office",
+    "14,3": "office",
+    "15,3": "office",
+    "16,3": "office",
+    "17,3": "office",
+    "18,3": "office",
+    "19,3": "office",
+    "20,3": "office",
+    "21,3": "office",
+    "22,3": "office",
+    "23,3": "office",
+    "24,3": "office",
+    "25,3": "office",
+    "26,3": "office",
+    "12,4": "office",
+    "13,4": "office",
+    "14,4": "office",
+    "15,4": "office",
+    "16,4": "office",
+    "17,4": "office",
+    "18,4": "office",
+    "19,4": "office",
+    "20,4": "office",
+    "21,4": "office",
+    "22,4": "office",
+    "23,4": "office",
+    "24,4": "office",
+    "25,4": "office",
+    "26,4": "office",
+    "12,5": "office",
+    "13,5": "office",
+    "14,5": "office",
+    "15,5": "office",
+    "16,5": "office",
+    "17,5": "office",
+    "18,5": "office",
+    "19,5": "office",
+    "20,5": "office",
+    "21,5": "office",
+    "22,5": "office",
+    "23,5": "office",
+    "24,5": "office",
+    "25,5": "office",
+    "26,5": "office",
+    "12,6": "office",
+    "13,6": "office",
+    "14,6": "office",
+    "15,6": "office",
+    "16,6": "office",
+    "17,6": "office",
+    "18,6": "office",
+    "19,6": "office",
+    "20,6": "office",
+    "21,6": "park",
+    "22,6": "park",
+    "23,6": "park",
+    "24,6": "park",
+    "25,6": "park",
+    "26,6": "park",
+    "12,7": "office",
+    "13,7": "office",
+    "14,7": "office",
+    "15,7": "office",
+    "16,7": "office",
+    "17,7": "office",
+    "18,7": "office",
+    "19,7": "office",
+    "20,7": "office",
+    "21,7": "office",
+    "22,7": "office",
+    "23,7": "office",
+    "24,7": "office",
+    "25,7": "office",
+    "26,7": "office",
+    "12,8": "office",
+    "13,8": "office",
+    "14,8": "office",
+    "15,8": "office",
+    "16,8": "office",
+    "17,8": "office",
+    "18,8": "office",
+    "19,8": "office",
+    "20,8": "office",
+    "21,8": "office",
+    "22,8": "office",
+    "23,8": "office",
+    "24,8": "office",
+    "25,8": "office",
+    "26,8": "office",
+    "12,9": "office",
+    "13,9": "office",
+    "14,9": "office",
+    "15,9": "office",
+    "16,9": "office",
+    "17,9": "office",
+    "18,9": "office",
+    "19,9": "office",
+    "20,9": "office",
+    "21,9": "office",
+    "22,9": "office",
+    "23,9": "office",
+    "24,9": "office",
+    "25,9": "office",
+    "26,9": "office",
+    "12,10": "office",
+    "13,10": "office",
+    "14,10": "office",
+    "15,10": "office",
+    "16,10": "office",
+    "17,10": "office",
+    "18,10": "office",
+    "19,10": "office",
+    "20,10": "office",
+    "21,10": "office",
+    "22,10": "office",
+    "23,10": "office",
+    "24,10": "office",
+    "25,10": "office",
+    "26,10": "office",
+    "12,11": "office",
+    "13,11": "office",
+    "14,11": "office",
+    "15,11": "office",
+    "16,11": "office",
+    "17,11": "office",
+    "18,11": "office",
+    "19,11": "office",
+    "20,11": "office",
+    "21,11": "office",
+    "22,11": "office",
+    "23,11": "office",
+    "24,11": "office",
+    "25,11": "office",
+    "26,11": "office",
+    "12,12": "office",
+    "13,12": "office",
+    "14,12": "office",
+    "15,12": "office",
+    "16,12": "office",
+    "17,12": "office",
+    "18,12": "office",
+    "19,12": "office",
+    "20,12": "office",
+    "21,12": "office",
+    "22,12": "office",
+    "23,12": "office",
+    "24,12": "office",
+    "25,12": "office",
+    "26,12": "office",
+    "12,13": "office",
+    "13,13": "office",
+    "14,13": "office",
+    "15,13": "office",
+    "16,13": "office",
+    "17,13": "office",
+    "18,13": "office",
+    "19,13": "office",
+    "20,13": "office",
+    "21,13": "office",
+    "22,13": "office",
+    "23,13": "office",
+    "24,13": "office",
+    "25,13": "office",
+    "26,13": "office",
+    "12,14": "office",
+    "13,14": "office",
+    "14,14": "office",
+    "15,14": "office",
+    "16,14": "office",
+    "17,14": "office",
+    "18,14": "office",
+    "19,14": "office",
+    "20,14": "office",
+    "21,14": "office",
+    "22,14": "office",
+    "23,14": "office",
+    "24,14": "office",
+    "25,14": "office",
+    "26,14": "office",
+    "12,15": "office",
+    "13,15": "office",
+    "14,15": "office",
+    "15,15": "office",
+    "16,15": "office",
+    "17,15": "office",
+    "18,15": "office",
+    "19,15": "office",
+    "20,15": "office",
+    "21,15": "office",
+    "22,15": "office",
+    "23,15": "office",
+    "24,15": "office",
+    "25,15": "office",
+    "26,15": "office",
+    "12,16": "office",
+    "13,16": "office",
+    "14,16": "office",
+    "15,16": "office",
+    "16,16": "office",
+    "17,16": "office",
+    "18,16": "office",
+    "19,16": "office",
+    "20,16": "office",
+    "21,16": "office",
+    "22,16": "office",
+    "23,16": "office",
+    "24,16": "office",
+    "25,16": "office",
+    "26,16": "office",
+    "4,20": "office",
+    "5,20": "office",
+    "6,20": "office",
+    "7,20": "office",
+    "8,20": "office",
+    "9,20": "office",
+    "4,21": "office",
+    "5,21": "office",
+    "6,21": "office",
+    "7,21": "office",
+    "8,21": "office",
+    "9,21": "office",
+    "4,22": "office",
+    "5,22": "office",
+    "6,22": "office",
+    "7,22": "office",
+    "8,22": "office",
+    "9,22": "office",
+    "4,23": "office",
+    "5,23": "office",
+    "6,23": "office",
+    "7,23": "office",
+    "8,23": "office",
+    "9,23": "office",
+    "4,24": "office",
+    "5,24": "office",
+    "6,24": "office",
+    "7,24": "office",
+    "8,24": "office",
+    "9,24": "office",
+    "4,25": "office",
+    "5,25": "office",
+    "6,25": "office",
+    "7,25": "office",
+    "8,25": "office",
+    "9,25": "office",
+    "4,14": "commercial",
+    "5,14": "commercial",
+    "6,14": "commercial",
+    "7,14": "commercial",
+    "8,14": "commercial",
+    "9,14": "commercial",
+    "4,15": "commercial",
+    "5,15": "commercial",
+    "6,15": "commercial",
+    "7,15": "commercial",
+    "8,15": "commercial",
+    "9,15": "commercial",
+    "4,16": "commercial",
+    "5,16": "commercial",
+    "6,16": "commercial",
+    "7,16": "commercial",
+    "8,16": "commercial",
+    "9,16": "commercial",
+    "4,17": "commercial",
+    "5,17": "commercial",
+    "6,17": "commercial",
+    "7,17": "commercial",
+    "8,17": "commercial",
+    "9,17": "commercial",
+    "31,8": "water",
+    "32,8": "water",
+    "33,8": "water",
+    "34,8": "water",
+    "35,8": "water",
+    "36,8": "water",
+    "37,8": "water",
+    "31,9": "water",
+    "32,9": "water",
+    "33,9": "water",
+    "34,9": "water",
+    "35,9": "water",
+    "36,9": "water",
+    "37,9": "water",
+    "31,10": "water",
+    "32,10": "water",
+    "33,10": "water",
+    "34,10": "water",
+    "35,10": "water",
+    "36,10": "water",
+    "37,10": "water",
+    "31,11": "commercial",
+    "32,11": "commercial",
+    "33,11": "commercial",
+    "34,11": "water",
+    "35,11": "water",
+    "36,11": "water",
+    "37,11": "water",
+    "12,20": "office",
+    "13,20": "office",
+    "12,21": "office",
+    "13,21": "office",
+    "12,22": "office",
+    "13,22": "office",
+    "12,23": "office",
+    "13,23": "office",
+    "12,24": "office",
+    "13,24": "office",
+    "12,25": "office",
+    "13,25": "office",
+    "16,20": "office",
+    "17,20": "office",
+    "16,21": "office",
+    "17,21": "office",
+    "16,22": "office",
+    "17,22": "office",
+    "16,23": "office",
+    "17,23": "office",
+    "16,24": "office",
+    "17,24": "office",
+    "16,25": "office",
+    "17,25": "office",
+    "21,21": "office",
+    "22,21": "office",
+    "23,21": "office",
+    "24,21": "office",
+    "25,21": "office",
+    "23,22": "office",
+    "23,23": "office",
+    "23,24": "office",
+    "10,6": "park",
+    "34,15": "industrial",
+    "35,15": "industrial",
+    "36,15": "industrial",
+    "37,15": "industrial",
+    "34,16": "industrial",
+    "35,16": "industrial",
+    "36,16": "industrial",
+    "37,16": "industrial",
+    "34,17": "industrial",
+    "35,17": "industrial",
+    "36,17": "industrial",
+    "37,17": "industrial",
+    "34,18": "industrial",
+    "35,18": "industrial",
+    "36,18": "industrial",
+    "37,18": "industrial",
+    "34,19": "industrial",
+    "35,19": "industrial",
+    "36,19": "industrial",
+    "37,19": "industrial",
+    "34,20": "industrial",
+    "35,20": "industrial",
+    "36,20": "industrial",
+    "37,20": "industrial",
+    "28,21": "residential",
+    "29,21": "residential",
+    "30,21": "residential",
+    "31,21": "residential",
+    "28,22": "residential",
+    "29,22": "residential",
+    "30,22": "residential",
+    "31,22": "residential",
+    "28,23": "residential",
+    "29,23": "residential",
+    "30,23": "residential",
+    "31,23": "residential",
+    "4,28": "office",
+    "5,28": "office",
+    "6,28": "office",
+    "7,28": "office",
+    "8,28": "office",
+    "9,28": "office",
+    "10,28": "office",
+    "11,28": "office",
+    "12,28": "office",
+    "4,29": "office",
+    "5,29": "office",
+    "6,29": "office",
+    "7,29": "office",
+    "8,29": "office",
+    "9,29": "office",
+    "10,29": "office",
+    "11,29": "office",
+    "12,29": "office",
+    "4,30": "office",
+    "5,30": "office",
+    "6,30": "office",
+    "7,30": "office",
+    "8,30": "office",
+    "9,30": "office",
+    "10,30": "office",
+    "11,30": "office",
+    "12,30": "office",
+    "4,31": "office",
+    "5,31": "office",
+    "6,31": "office",
+    "7,31": "office",
+    "8,31": "office",
+    "9,31": "office",
+    "10,31": "office",
+    "11,31": "office",
+    "12,31": "office",
+    "26,30": "office",
+    "27,30": "office",
+    "28,30": "office",
+    "29,30": "office",
+    "30,30": "office",
+    "31,30": "office",
+    "32,30": "office",
+    "33,30": "office",
+    "34,30": "office",
+    "35,30": "office",
+    "36,30": "office",
+    "37,30": "office",
+    "26,31": "office",
+    "27,31": "office",
+    "28,31": "office",
+    "29,31": "office",
+    "30,31": "office",
+    "31,31": "office",
+    "32,31": "office",
+    "33,31": "office",
+    "34,31": "office",
+    "35,31": "office",
+    "36,31": "office",
+    "37,31": "office",
+    "26,32": "office",
+    "27,32": "office",
+    "28,32": "office",
+    "29,32": "office",
+    "30,32": "office",
+    "31,32": "office",
+    "32,32": "office",
+    "33,32": "office",
+    "34,32": "office",
+    "35,32": "office",
+    "36,32": "office",
+    "37,32": "office",
+    "26,33": "office",
+    "27,33": "office",
+    "28,33": "office",
+    "29,33": "office",
+    "30,33": "office",
+    "31,33": "office",
+    "32,33": "office",
+    "33,33": "office",
+    "34,33": "office",
+    "35,33": "office",
+    "36,33": "office",
+    "37,33": "office",
+    "26,34": "office",
+    "27,34": "office",
+    "28,34": "office",
+    "29,34": "office",
+    "30,34": "office",
+    "31,34": "office",
+    "32,34": "office",
+    "33,34": "office",
+    "34,34": "office",
+    "35,34": "office",
+    "36,34": "office",
+    "37,34": "office",
+    "26,35": "office",
+    "27,35": "office",
+    "28,35": "office",
+    "29,35": "office",
+    "30,35": "office",
+    "31,35": "office",
+    "32,35": "office",
+    "33,35": "office",
+    "34,35": "office",
+    "35,35": "office",
+    "36,35": "office",
+    "37,35": "office",
+    "26,36": "office",
+    "27,36": "office",
+    "28,36": "office",
+    "29,36": "office",
+    "30,36": "office",
+    "31,36": "office",
+    "32,36": "office",
+    "33,36": "office",
+    "34,36": "office",
+    "35,36": "office",
+    "36,36": "office",
+    "37,36": "office",
+    "26,37": "office",
+    "27,37": "office",
+    "28,37": "office",
+    "29,37": "office",
+    "30,37": "office",
+    "31,37": "office",
+    "32,37": "office",
+    "33,37": "office",
+    "34,37": "office",
+    "35,37": "office",
+    "36,37": "office",
+    "37,37": "office",
+    "11,33": "office",
+    "12,33": "office",
+    "13,33": "office",
+    "14,33": "office",
+    "15,33": "office",
+    "16,33": "office",
+    "17,33": "office",
+    "18,33": "office",
+    "19,33": "office",
+    "20,33": "office",
+    "11,34": "office",
+    "12,34": "office",
+    "13,34": "office",
+    "14,34": "office",
+    "15,34": "office",
+    "16,34": "office",
+    "17,34": "office",
+    "18,34": "office",
+    "19,34": "office",
+    "20,34": "office",
+    "11,35": "office",
+    "12,35": "office",
+    "13,35": "office",
+    "14,35": "office",
+    "15,35": "office",
+    "16,35": "office",
+    "17,35": "office",
+    "18,35": "office",
+    "19,35": "office",
+    "20,35": "office",
+    "11,36": "office",
+    "12,36": "office",
+    "13,36": "office",
+    "14,36": "office",
+    "15,36": "office",
+    "16,36": "office",
+    "17,36": "office",
+    "18,36": "office",
+    "19,36": "office",
+    "20,36": "office",
+    "11,37": "office",
+    "12,37": "office",
+    "13,37": "office",
+    "14,37": "office",
+    "15,37": "office",
+    "16,37": "office",
+    "17,37": "office",
+    "18,37": "office",
+    "19,37": "office",
+    "20,37": "office",
+    "31,6": "commercial",
+    "32,6": "commercial",
+    "33,6": "commercial",
+    "31,7": "commercial",
+    "32,7": "commercial",
+    "33,7": "commercial",
+    "30,11": "commercial",
+    "29,14": "industrial",
+    "30,14": "industrial",
+    "29,15": "industrial",
+    "30,15": "industrial",
+    "29,16": "industrial",
+    "30,16": "industrial",
+    "29,17": "industrial",
+    "30,17": "industrial",
+    "29,18": "industrial",
+    "30,18": "industrial"
+  },
   "id": "shibuya",
-  "version": "2.0",
   "spec": {
     "id": "shibuya",
     "name": "渋谷スクランブル・アリーナ",
@@ -9,568 +2782,5 @@
     "height": 96,
     "seed": 101,
     "hasCircularTrain": false
-  },
-  "topology": {
-    "version": "2.0",
-    "gridSize": {
-      "width": 96,
-      "height": 96
-    },
-    "chunkSize": 16,
-    "tileMeters": 4,
-    "anchors": [
-      {
-        "id": "node_0_0",
-        "name": "shibuya_neon_0_0",
-        "gridPos": {
-          "x": 8,
-          "y": 8
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": true
-      },
-      {
-        "id": "node_1_0",
-        "name": "shibuya_neon_1_0",
-        "gridPos": {
-          "x": 28,
-          "y": 8
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": false
-      },
-      {
-        "id": "node_2_0",
-        "name": "shibuya_neon_2_0",
-        "gridPos": {
-          "x": 48,
-          "y": 8
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": true
-      },
-      {
-        "id": "node_3_0",
-        "name": "marunouchi_cbd_3_0",
-        "gridPos": {
-          "x": 68,
-          "y": 8
-        },
-        "elevation": 1,
-        "biome": "marunouchi_cbd",
-        "hasTrafficLight": false
-      },
-      {
-        "id": "node_0_1",
-        "name": "shibuya_neon_0_1",
-        "gridPos": {
-          "x": 8,
-          "y": 28
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": false
-      },
-      {
-        "id": "node_1_1",
-        "name": "shibuya_neon_1_1",
-        "gridPos": {
-          "x": 28,
-          "y": 28
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": true
-      },
-      {
-        "id": "node_2_1",
-        "name": "shibuya_neon_2_1",
-        "gridPos": {
-          "x": 48,
-          "y": 28
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": false
-      },
-      {
-        "id": "node_3_1",
-        "name": "marunouchi_cbd_3_1",
-        "gridPos": {
-          "x": 68,
-          "y": 28
-        },
-        "elevation": 1,
-        "biome": "marunouchi_cbd",
-        "hasTrafficLight": true
-      },
-      {
-        "id": "node_0_2",
-        "name": "shibuya_neon_0_2",
-        "gridPos": {
-          "x": 8,
-          "y": 48
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": true
-      },
-      {
-        "id": "node_1_2",
-        "name": "shibuya_neon_1_2",
-        "gridPos": {
-          "x": 28,
-          "y": 48
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": false
-      },
-      {
-        "id": "node_2_2",
-        "name": "shibuya_neon_2_2",
-        "gridPos": {
-          "x": 48,
-          "y": 48
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": true
-      },
-      {
-        "id": "node_3_2",
-        "name": "shibuya_neon_3_2",
-        "gridPos": {
-          "x": 68,
-          "y": 48
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": false
-      },
-      {
-        "id": "node_0_3",
-        "name": "bunkyo_hill_0_3",
-        "gridPos": {
-          "x": 8,
-          "y": 68
-        },
-        "elevation": 2,
-        "biome": "bunkyo_hill",
-        "hasTrafficLight": false
-      },
-      {
-        "id": "node_1_3",
-        "name": "bunkyo_hill_1_3",
-        "gridPos": {
-          "x": 28,
-          "y": 68
-        },
-        "elevation": 2,
-        "biome": "bunkyo_hill",
-        "hasTrafficLight": true
-      },
-      {
-        "id": "node_2_3",
-        "name": "shibuya_neon_2_3",
-        "gridPos": {
-          "x": 48,
-          "y": 68
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": false
-      },
-      {
-        "id": "node_3_3",
-        "name": "shibuya_neon_3_3",
-        "gridPos": {
-          "x": 68,
-          "y": 68
-        },
-        "elevation": 1,
-        "biome": "shibuya_neon",
-        "hasTrafficLight": true
-      }
-    ],
-    "roads": [
-      {
-        "id": "road_h_0_0",
-        "from": "node_0_0",
-        "to": "node_1_0",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S1_STANDARD",
-        "sidewalkRight": "S3_COMMERCIAL",
-        "elevation": 1,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_0_0",
-        "from": "node_0_0",
-        "to": "node_0_1",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S1_STANDARD",
-        "sidewalkRight": "S3_COMMERCIAL",
-        "elevation": 1,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_1_0",
-        "from": "node_1_0",
-        "to": "node_2_0",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S1_STANDARD",
-        "sidewalkRight": "S3_COMMERCIAL",
-        "elevation": 1,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_1_0",
-        "from": "node_1_0",
-        "to": "node_1_1",
-        "roadProfile": "R2_4L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.6,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_2_0",
-        "from": "node_2_0",
-        "to": "node_3_0",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S1_STANDARD",
-        "sidewalkRight": "S3_COMMERCIAL",
-        "elevation": 1,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_2_0",
-        "from": "node_2_0",
-        "to": "node_2_1",
-        "roadProfile": "R3_4L_MED",
-        "medianStyle": "planted_trees",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.75,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_3_0",
-        "from": "node_3_0",
-        "to": "node_3_1",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S2_BOULEVARD",
-        "sidewalkRight": "S2_BOULEVARD",
-        "elevation": 1,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_0_1",
-        "from": "node_0_1",
-        "to": "node_1_1",
-        "roadProfile": "R2_4L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.6,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_0_1",
-        "from": "node_0_1",
-        "to": "node_0_2",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S1_STANDARD",
-        "sidewalkRight": "S3_COMMERCIAL",
-        "elevation": 1,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_1_1",
-        "from": "node_1_1",
-        "to": "node_2_1",
-        "roadProfile": "R2_4L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.6,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_1_1",
-        "from": "node_1_1",
-        "to": "node_1_2",
-        "roadProfile": "R2_4L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.6,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_2_1",
-        "from": "node_2_1",
-        "to": "node_3_1",
-        "roadProfile": "R3_4L_MED",
-        "medianStyle": "planted_trees",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.75,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_2_1",
-        "from": "node_2_1",
-        "to": "node_2_2",
-        "roadProfile": "R3_4L_MED",
-        "medianStyle": "guardrail_lights",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.75,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_3_1",
-        "from": "node_3_1",
-        "to": "node_3_2",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S2_BOULEVARD",
-        "sidewalkRight": "S2_BOULEVARD",
-        "elevation": 1,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_0_2",
-        "from": "node_0_2",
-        "to": "node_1_2",
-        "roadProfile": "R2_4L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.6,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_0_2",
-        "from": "node_0_2",
-        "to": "node_0_3",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S1_STANDARD",
-        "sidewalkRight": "S3_COMMERCIAL",
-        "elevation": 1,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_1_2",
-        "from": "node_1_2",
-        "to": "node_2_2",
-        "roadProfile": "R3_4L_MED",
-        "medianStyle": "guardrail_lights",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.75,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_1_2",
-        "from": "node_1_2",
-        "to": "node_1_3",
-        "roadProfile": "R3_4L_MED",
-        "medianStyle": "planted_trees",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.75,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_2_2",
-        "from": "node_2_2",
-        "to": "node_3_2",
-        "roadProfile": "R4_6L_MED",
-        "medianStyle": "expressway_pillars",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "overheadStructure": "shuto_expwy_z3",
-        "trafficDensity": 0.9,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_2_2",
-        "from": "node_2_2",
-        "to": "node_2_3",
-        "roadProfile": "R4_6L_MED",
-        "medianStyle": "expressway_pillars",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "overheadStructure": "shuto_expwy_z3",
-        "trafficDensity": 0.9,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_v_3_2",
-        "from": "node_3_2",
-        "to": "node_3_3",
-        "roadProfile": "R2_4L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S3_COMMERCIAL",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 1,
-        "trafficDensity": 0.6,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_0_3",
-        "from": "node_0_3",
-        "to": "node_1_3",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S1_STANDARD",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 2,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_1_3",
-        "from": "node_1_3",
-        "to": "node_2_3",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S1_STANDARD",
-        "sidewalkRight": "S1_STANDARD",
-        "elevation": 2,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      },
-      {
-        "id": "road_h_2_3",
-        "from": "node_2_3",
-        "to": "node_3_3",
-        "roadProfile": "R1_2L",
-        "medianStyle": "none",
-        "sidewalkLeft": "S1_STANDARD",
-        "sidewalkRight": "S3_COMMERCIAL",
-        "elevation": 1,
-        "trafficDensity": 0.35,
-        "routingStyle": "orthogonal_auto"
-      }
-    ],
-    "elevatedNetworks": [
-      {
-        "id": "shuto_local_line",
-        "type": "expressway_2l",
-        "elevationOffset": 2,
-        "waypoints": [
-          [
-            4,
-            33
-          ],
-          [
-            91,
-            33
-          ]
-        ]
-      }
-    ],
-    "zones": [],
-    "biomeSpawns": {
-      "imperial_moat": {
-        "car_density": 500,
-        "ped_density": 450,
-        "car_multiplier": 1,
-        "ped_multiplier": 1,
-        "police_car_ratio": 150,
-        "police_ped_ratio": 130
-      },
-      "marunouchi_cbd": {
-        "car_density": 850,
-        "ped_density": 800,
-        "car_multiplier": 1,
-        "ped_multiplier": 1,
-        "good_car_ratio": 500,
-        "police_car_ratio": 120
-      },
-      "shibuya_neon": {
-        "car_density": 850,
-        "ped_density": 950,
-        "car_multiplier": 1,
-        "ped_multiplier": 1,
-        "gang_car_ratio": 120,
-        "gang_char_ratio": 140
-      },
-      "shinjuku_west": {
-        "car_density": 800,
-        "ped_density": 850,
-        "car_multiplier": 1,
-        "ped_multiplier": 1
-      },
-      "akiba_rail": {
-        "car_density": 650,
-        "ped_density": 850,
-        "car_multiplier": 1,
-        "ped_multiplier": 1
-      },
-      "bunkyo_hill": {
-        "car_density": 450,
-        "ped_density": 500,
-        "car_multiplier": 1,
-        "ped_multiplier": 1
-      },
-      "ueno_shitamachi": {
-        "car_density": 600,
-        "ped_density": 750,
-        "car_multiplier": 1,
-        "ped_multiplier": 1,
-        "mugger_ratio": 90,
-        "gang_char_ratio": 150
-      },
-      "bay_warehouse": {
-        "car_density": 550,
-        "ped_density": 350,
-        "car_multiplier": 1,
-        "ped_multiplier": 1,
-        "bad_car_ratio": 550,
-        "gang_car_ratio": 150
-      }
-    }
-  },
-  "blockOverrides": {
-    "blocks": {}
-  },
-  "manualPatches": {
-    "patches": []
   }
 }

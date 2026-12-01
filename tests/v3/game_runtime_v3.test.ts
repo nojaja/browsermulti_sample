@@ -191,6 +191,11 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
       },
     };
 
+    // 行き止まりには横断歩道を出さない仕様（road_geometry_and_junction_spec §4.1）のため、
+    // 道路中央に度数2ノード（歩行者横断）を挿入して横断歩道を生成させる
+    project.nodes.push({ id: 'n_mid', x: 100, y: 100, z: 0 });
+    project.edges.push({ ...project.edges[0], id: 'e1b', from: 'n_mid', to: 'n2' });
+    project.edges[0] = { ...project.edges[0], to: 'n_mid' };
     const desc = buildPreviewSceneDescriptor(project, manifest);
     expect(desc.roadVertices.length).toBeGreaterThan(0);
     expect(desc.roadVertices[1]).toBeGreaterThan(0.04);

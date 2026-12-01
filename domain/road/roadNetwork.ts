@@ -1,5 +1,15 @@
-import type { MapEdge, MapNode, RoadProfileId, SidewalkPatternId, TerrainCell } from '../schema/mapSchema';
+import type { MapEdge, MapNode, TerrainCell } from '../schema/mapSchema';
 import { evaluateTerrainElevation } from '../terrain/terrain';
+import { densifyPolyline, offsetPolyline, pointAtDistance, polylineLength, trimPolyline, type Vec2 } from './centerline';
+import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from './profiles';
+import {
+  type JunctionKind,
+  type LayoutArm,
+  type LayoutEdge,
+  type LayoutNode,
+  resolveRoadLayout,
+  STRAIGHT_TOLERANCE,
+} from './roadLayout';
 
 export interface ProceduralRoadMeshData {
   layer1RoadVertices: Float32Array;
@@ -8,28 +18,41 @@ export interface ProceduralRoadMeshData {
   layer3DecalPlacements: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   layer4PropPlacements: Array<{ assetId: string; x: number; y: number; z: number; angle: number }>;
   intersectionCores: Array<{ nodeId: string; polygon: Array<[number, number]> }>;
+  junctions: Array<{
+    nodeId: string;
+    kind: JunctionKind;
+    arms: Array<{ edgeId: string; trim: number; angle: number; bent: boolean }>;
+  }>;
   warnings: Array<{ code: string; nodeId?: string; edgeId?: string; x: number; y: number }>;
 }
 
-const ROAD_WIDTH_METERS: Record<RoadProfileId, number> = {
-  R1_2L: 6.5,
-  R2_4L: 13.0,
-  R3_4L_MED: 16.0,
-  R4_6L_MED: 22.5,
-};
-
-const SIDEWALK_WIDTH_METERS: Record<SidewalkPatternId, number> = {
-  S1_STANDARD: 2.5,
-  S2_BOULEVARD: 4.5,
-  S3_COMMERCIAL: 4.5,
-  S4_ARCADE: 3.5,
-  S5_WATERFRONT: 3.0,
-};
+type Decal = ProceduralRoadMeshData['layer3DecalPlacements'][number];
+type Prop = ProceduralRoadMeshData['layer4PropPlacements'][number];
 
 export const VIADUCT_HEIGHT_OFFSET_METERS = 10.0;
 
+/** 層の高さ（road_geometry_and_junction_spec §3） */
+const ROAD_SURFACE_OFFSET = 0.25;
+const SIDEWALK_SURFACE_OFFSET = 0.32;
+const LINE_SURFACE_OFFSET = 0.35;
+/** 地形追従のための細分化間隔（m） */
+const TERRAIN_FOLLOW_STEP = 6;
+/** 横断歩道中心・停止線の口元からの距離（§5） */
+const CROSSWALK_FROM_MOUTH = 2.0;
+const STOP_LINE_FROM_CROSSWALK = 3.2;
+/** 横断歩道・停止線を置くのに必要なトリム後の残り長（m） */
+const MIN_MARKED_LENGTH = 8;
+/** 横断歩道を置く端で、車線破線を横断歩道の先（縞の外側）から始める距離（口元から, m） */
+const DASH_SETBACK_FROM_MOUTH = CROSSWALK_FROM_MOUTH + 1.4;
+const TRAFFIC_LIGHT_ASSET_ID = 'traffic_light_standard';
+const PEDESTRIAN_SIGNAL_ASSET_ID = 'traffic-light-object-vertical';
+const MEDIAN_PROFILES = new Set(['R3_4L_MED', 'R4_6L_MED']);
+
 /**
  * エッジの標高モードと各地点のタイル標高から実効モード（ground / viaduct / tunnel / cliff）を判定する
+ * @param edge エッジの標高設定
+ * @param groundZ その地点の地形標高
+ * @returns 実効モード
  */
 export function resolveEdgeEffectiveMode(
   edge: Pick<MapEdge, 'elevationMode' | 'customHeightMeters'>,
@@ -45,168 +68,489 @@ export function resolveEdgeEffectiveMode(
   return 'ground';
 }
 
-function sampleEdgePoints(
-  edge: MapEdge,
-  fromNode: MapNode,
-  toNode: MapNode,
-  terrainCells?: TerrainCell[],
-  chunksX?: number,
-): Array<[number, number, number]> {
-  const resolveZ = (x: number, y: number, fallbackZ: number) => {
-    const groundZ = terrainCells && chunksX ? evaluateTerrainElevation(terrainCells, chunksX, x, y).z : fallbackZ;
-    if (edge.elevationMode === 'viaduct') return groundZ + VIADUCT_HEIGHT_OFFSET_METERS;
-    if (edge.elevationMode === 'custom') return edge.customHeightMeters ?? fallbackZ;
-    return groundZ;
-  };
-
-  if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
-    const ctrl = edge.controlPoints[0];
-    const pts: Array<[number, number, number]> = [];
-    const steps = 16;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const inv = 1 - t;
-      const x = inv * inv * fromNode.x + 2 * inv * t * ctrl[0] + t * t * toNode.x;
-      const y = inv * inv * fromNode.y + 2 * inv * t * ctrl[1] + t * t * toNode.y;
-      const z = resolveZ(x, y, fromNode.z + (toNode.z - fromNode.z) * t);
-      pts.push([x, y, z]);
-    }
-    return pts;
-  }
-
-  const rawWaypoints: Array<[number, number, number]> = [[fromNode.x, fromNode.y, fromNode.z]];
-  for (let i = 0; i < edge.controlPoints.length; i++) {
-    const t = (i + 1) / (edge.controlPoints.length + 1);
-    const [cx, cy] = edge.controlPoints[i];
-    rawWaypoints.push([cx, cy, fromNode.z + (toNode.z - fromNode.z) * t]);
-  }
-  rawWaypoints.push([toNode.x, toNode.y, toNode.z]);
-
-  // 直線・折れ線でも途中の地形標高に追従するよう 10m 間隔で細分化サンプリングする
-  const pts: Array<[number, number, number]> = [];
-  for (let w = 0; w < rawWaypoints.length - 1; w++) {
-    const [ax, ay, az] = rawWaypoints[w];
-    const [bx, by, bz] = rawWaypoints[w + 1];
-    const segLen = Math.hypot(bx - ax, by - ay);
-    const steps = Math.max(2, Math.ceil(segLen / 6));
-    const startIdx = w === 0 ? 0 : 1;
-    for (let s = startIdx; s <= steps; s++) {
-      const t = s / steps;
-      const x = ax + (bx - ax) * t;
-      const y = ay + (by - ay) * t;
-      const z = resolveZ(x, y, az + (bz - az) * t);
-      pts.push([x, y, z]);
-    }
-  }
-  return pts;
+/** 地形の参照情報（省略時は平坦＝ノード標高補間） */
+interface TerrainRef {
+  cells?: TerrainCell[];
+  chunksX?: number;
 }
 
-type VertexZResolver = (wx: number, wy: number, fallbackZ: number) => number;
-
-function pushOffsetQuad(
-  arr: number[],
-  ax: number,
-  ay: number,
-  az: number,
-  bx: number,
-  by: number,
-  bz: number,
-  offsetCenter: number,
-  halfW: number,
-  zOffset = 0,
-  resolveZ?: VertexZResolver,
-): void {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = -dy / len;
-  const uy = dx / len;
-  const ox = ux * offsetCenter;
-  const oy = uy * offsetCenter;
-  const nx = ux * halfW;
-  const ny = uy * halfW;
-
-  const axL = ax + ox + nx;
-  const ayL = ay + oy + ny;
-  const axR = ax + ox - nx;
-  const ayR = ay + oy - ny;
-  const bxL = bx + ox + nx;
-  const byL = by + oy + ny;
-  const bxR = bx + ox - nx;
-  const byR = by + oy - ny;
-
-  const zAL = (resolveZ ? resolveZ(axL, ayL, az) : az) + zOffset;
-  const zAR = (resolveZ ? resolveZ(axR, ayR, az) : az) + zOffset;
-  const zBL = (resolveZ ? resolveZ(bxL, byL, bz) : bz) + zOffset;
-  const zBR = (resolveZ ? resolveZ(bxR, byR, bz) : bz) + zOffset;
-
-  arr.push(axL, zAL, ayL, axR, zAR, ayR, bxL, zBL, byL);
-  arr.push(axR, zAR, ayR, bxR, zBR, byR, bxL, zBL, byL);
+/**
+ * 地形標高
+ * @param terrain 地形
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @param fallbackZ 地形が無い場合の標高
+ * @returns 標高
+ */
+function groundZ(terrain: TerrainRef, x: number, y: number, fallbackZ: number): number {
+  return terrain.cells && terrain.chunksX ? evaluateTerrainElevation(terrain.cells, terrain.chunksX, x, y).z : fallbackZ;
 }
 
-function pushQuad(
-  arr: number[],
-  ax: number,
-  ay: number,
-  az: number,
-  bx: number,
-  by: number,
-  bz: number,
-  halfW: number,
-  zOffset = 0,
-  resolveZ?: VertexZResolver,
-): void {
-  pushOffsetQuad(arr, ax, ay, az, bx, by, bz, 0, halfW, zOffset, resolveZ);
+/**
+ * エッジの路面標高（標高モードを反映）
+ * @param edge エッジ
+ * @param terrain 地形
+ * @param p 位置
+ * @param fallbackZ 地形が無い場合の標高
+ * @returns 路面標高
+ */
+function edgeSurfaceZ(edge: MapEdge, terrain: TerrainRef, p: Vec2, fallbackZ: number): number {
+  if (edge.elevationMode === 'viaduct') return groundZ(terrain, p[0], p[1], fallbackZ) + VIADUCT_HEIGHT_OFFSET_METERS;
+  if (edge.elevationMode === 'custom') return edge.customHeightMeters ?? fallbackZ;
+  return groundZ(terrain, p[0], p[1], fallbackZ);
 }
 
-function pushDashedLine(
-  arr: number[],
-  pts: Array<[number, number, number]>,
-  offsetCenter: number,
-  halfW: number,
-  zOffset: number,
-  dashLen = 3.0,
-  gapLen = 3.0,
-  resolveZ?: VertexZResolver,
-): void {
-  const cycle = dashLen + gapLen;
-  let distAcc = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, ay, az] = pts[i];
-    const [bx, by, bz] = pts[i + 1];
-    const segLen = Math.hypot(bx - ax, by - ay);
-    if (segLen < 0.05) continue;
-    let cursor = 0;
-    while (cursor < segLen) {
-      const phase = (distAcc + cursor) % cycle;
-      const stepEnd = Math.min(segLen, cursor + (phase < dashLen ? dashLen - phase : cycle - phase));
-      if (phase < dashLen && stepEnd > cursor + 0.05) {
-        const t0 = cursor / segLen;
-        const t1 = stepEnd / segLen;
-        pushOffsetQuad(
-          arr,
-          ax + (bx - ax) * t0,
-          ay + (by - ay) * t0,
-          az + (bz - az) * t0,
-          ax + (bx - ax) * t1,
-          ay + (by - ay) * t1,
-          az + (bz - az) * t1,
-          offsetCenter,
-          halfW,
-          zOffset,
-          resolveZ,
-        );
-      }
-      cursor = stepEnd;
+/**
+ * 交差点舗装の路面標高（全枝が高架なら高架、全枝が指定高さなら平均、それ以外は地形）
+ * @param armEdges 交差点に接続するエッジ
+ * @param terrain 地形
+ * @param p 位置
+ * @param fallbackZ 地形が無い場合の標高
+ * @returns 路面標高
+ */
+function junctionSurfaceZ(armEdges: MapEdge[], terrain: TerrainRef, p: Vec2, fallbackZ: number): number {
+  if (armEdges.length > 0 && armEdges.every((e) => e.elevationMode === 'viaduct')) {
+    return groundZ(terrain, p[0], p[1], fallbackZ) + VIADUCT_HEIGHT_OFFSET_METERS;
+  }
+  if (armEdges.length > 0 && armEdges.every((e) => e.elevationMode === 'custom')) {
+    return armEdges.reduce((s, e) => s + (e.customHeightMeters ?? fallbackZ), 0) / armEdges.length;
+  }
+  return groundZ(terrain, p[0], p[1], fallbackZ);
+}
+
+/**
+ * 中心線と逆向きに進んだオフセット点を直前の点に留める（急カーブ内側の折り返し防止）
+ * @param center 中心線
+ * @param edge オフセット線
+ * @returns 補正後のオフセット線
+ */
+function holdBackwards(center: Vec2[], edge: Vec2[]): Vec2[] {
+  const out = edge.map((p): Vec2 => [p[0], p[1]]);
+  for (let i = 1; i < out.length; i++) {
+    const dx = out[i][0] - out[i - 1][0];
+    const dy = out[i][1] - out[i - 1][1];
+    const cx = center[i][0] - center[i - 1][0];
+    const cy = center[i][1] - center[i - 1][1];
+    if (dx * cx + dy * cy < 0) out[i] = out[i - 1];
+  }
+  return out;
+}
+
+/** 三角形頂点を [x, 高さ, y] で積むバッファ */
+class TriangleSink {
+  readonly data: number[] = [];
+
+  /**
+   * 三角形を 1 枚追加する
+   * @param a 頂点 A
+   * @param b 頂点 B
+   * @param c 頂点 C
+   * @param z 各頂点の高さ [A, B, C]
+   */
+  tri(a: Vec2, b: Vec2, c: Vec2, z: [number, number, number]): void {
+    this.data.push(a[0], z[0], a[1], b[0], z[1], b[1], c[0], z[2], c[1]);
+  }
+
+  /**
+   * 中心線の左右オフセット o0〜o1 の間を連続帯で埋める（§3）
+   * @param pts 中心線
+   * @param o0 一方の境界のオフセット
+   * @param o1 他方の境界のオフセット
+   * @param zOffset 路面からの高さ
+   * @param z 境界点 p（中心線の i 番目に対応）の路面標高
+   */
+  ribbon(pts: Vec2[], o0: number, o1: number, zOffset: number, z: (p: Vec2, i: number) => number): void {
+    if (pts.length < 2) return;
+    const l = holdBackwards(pts, offsetPolyline(pts, o0));
+    const r = holdBackwards(pts, offsetPolyline(pts, o1));
+    for (let i = 0; i < pts.length - 1; i++) {
+      const zl0 = z(l[i], i) + zOffset;
+      const zl1 = z(l[i + 1], i + 1) + zOffset;
+      const zr0 = z(r[i], i) + zOffset;
+      const zr1 = z(r[i + 1], i + 1) + zOffset;
+      this.tri(l[i], r[i], l[i + 1], [zl0, zr0, zl1]);
+      this.tri(r[i], r[i + 1], l[i + 1], [zr0, zr1, zl1]);
     }
-    distAcc += segLen;
   }
 }
 
 /**
+ * ポリラインの累積弧長
+ * @param pts ポリライン
+ * @returns 各点までの弧長
+ */
+function cumulativeLengths(pts: Vec2[]): number[] {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return cum;
+}
+
+/**
+ * ポリラインを弧長 [s0, s1] で切り出す
+ * @param pts ポリライン
+ * @param cum 累積弧長
+ * @param s0 開始弧長
+ * @param s1 終了弧長
+ * @returns 切り出したポリライン
+ */
+function sliceByDistance(pts: Vec2[], cum: number[], s0: number, s1: number): Vec2[] {
+  const out: Vec2[] = [pointAtDistance(pts, s0).point];
+  for (let i = 1; i < pts.length - 1; i++) if (cum[i] > s0 + 0.05 && cum[i] < s1 - 0.05) out.push(pts[i]);
+  out.push(pointAtDistance(pts, s1).point);
+  return out;
+}
+
+/**
+ * 破線（実距離基準 3m 塗り / 3m 空白）。オフセット後の線に沿って弧長で切り出す
+ * @param sink 出力先
+ * @param pts 中心線
+ * @param off 線の中心オフセット
+ * @param halfW 線の半幅
+ * @param z 位置 → 路面標高
+ */
+function addDashedLine(sink: TriangleSink, pts: Vec2[], off: number, halfW: number, z: (p: Vec2) => number): void {
+  const dash = 3;
+  const gap = 3;
+  const line = offsetPolyline(pts, off);
+  const cum = cumulativeLengths(line);
+  const len = cum[cum.length - 1];
+  for (let s = 0; s + 0.05 < len; s += dash + gap) {
+    sink.ribbon(sliceByDistance(line, cum, s, Math.min(len, s + dash)), -halfW, halfW, LINE_SURFACE_OFFSET, (p) => z(p));
+  }
+}
+
+/**
+ * 外積 (b−a)×(c−a)
+ * @param a 点 A
+ * @param b 点 B
+ * @param c 点 C
+ * @returns 外積
+ */
+function cross(a: Vec2, b: Vec2, c: Vec2): number {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
+/**
+ * 多角形の向き（反時計回りなら +1）
+ * @param poly 多角形
+ * @returns +1 / −1
+ */
+function orientation(poly: Vec2[]): number {
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    area += p[0] * q[1] - q[0] * p[1];
+  }
+  return area >= 0 ? 1 : -1;
+}
+
+/**
+ * 残り頂点列の k 番目が耳か
+ * @param poly 多角形
+ * @param idx 残り頂点のインデックス列
+ * @param k 判定位置
+ * @param sign 多角形の向き
+ * @returns 耳なら true
+ */
+function isEar(poly: Vec2[], idx: number[], k: number, sign: number): boolean {
+  const i0 = idx[(k + idx.length - 1) % idx.length];
+  const i1 = idx[k];
+  const i2 = idx[(k + 1) % idx.length];
+  const [a, b, c] = [poly[i0], poly[i1], poly[i2]];
+  if (cross(a, b, c) * sign <= 1e-12) return false;
+  return !idx.some(
+    (j) =>
+      j !== i0 &&
+      j !== i1 &&
+      j !== i2 &&
+      cross(a, b, poly[j]) * sign >= -1e-9 &&
+      cross(b, c, poly[j]) * sign >= -1e-9 &&
+      cross(c, a, poly[j]) * sign >= -1e-9,
+  );
+}
+
+/**
+ * 単純多角形を耳刈り法で三角形分割する（耳が見つからない場合は扇形分割）
+ * @param poly 多角形
+ * @returns 三角形の頂点インデックス
+ */
+function triangulate(poly: Vec2[]): Array<[number, number, number]> {
+  const n = poly.length;
+  if (n < 3) return [];
+  const sign = orientation(poly);
+  const idx = poly.map((_, i) => i);
+  const tris: Array<[number, number, number]> = [];
+  while (idx.length > 3) {
+    const k = idx.findIndex((_, kk) => isEar(poly, idx, kk, sign));
+    if (k < 0) break;
+    tris.push([idx[(k + idx.length - 1) % idx.length], idx[k], idx[(k + 1) % idx.length]]);
+    idx.splice(k, 1);
+  }
+  if (idx.length === 3) return [...tris, [idx[0], idx[1], idx[2]]];
+  return Array.from({ length: n - 2 }, (_, i): [number, number, number] => [0, i + 1, i + 2]);
+}
+
+/** メッシュ出力先 */
+interface Sinks {
+  road: TriangleSink;
+  sidewalk: TriangleSink;
+  lines: TriangleSink;
+}
+
+/**
+ * エッジ単位の形状警告（短い分離帯・急カーブ）
+ * @param edge エッジ
+ * @param a 始点ノード
+ * @param b 終点ノード
+ * @param warnings 警告の出力先
+ */
+function pushEdgeWarnings(edge: MapEdge, a: MapNode, b: MapNode, warnings: ProceduralRoadMeshData['warnings']): void {
+  if (MEDIAN_PROFILES.has(edge.roadProfile) && edge.medianStyle !== 'none' && Math.hypot(b.x - a.x, b.y - a.y) < 20) {
+    warnings.push({ code: 'SHORT_MEDIAN_FALLBACK', edgeId: edge.id, x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 });
+  }
+  if (edge.geometryType !== 'spline' || edge.controlPoints.length === 0) return;
+  const ctrl = edge.controlPoints[0];
+  const minRadius = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5 + 3.0;
+  if (Math.hypot(ctrl[0] - a.x, ctrl[1] - a.y) < minRadius || Math.hypot(b.x - ctrl[0], b.y - ctrl[1]) < minRadius) {
+    warnings.push({ code: 'SHARP_CURVE', edgeId: edge.id, x: ctrl[0], y: ctrl[1] });
+  }
+}
+
+/**
+ * 枝の車道・歩道・区画線を口元から口元まで連続帯で生成する
+ * @param edge エッジ
+ * @param ends 始点・終点ノード
+ * @param le レイアウトエッジ
+ * @param terrain 地形
+ * @param sinks 出力先
+ * @param dashSetback 始点側・終点側で車線破線を口元から後退させる距離
+ */
+function buildEdgeRibbons(
+  edge: MapEdge,
+  ends: [MapNode, MapNode],
+  le: LayoutEdge,
+  terrain: TerrainRef,
+  sinks: Sinks,
+  dashSetback: [number, number],
+): void {
+  const [a, b] = ends;
+  const pts = densifyPolyline(le.base, TERRAIN_FOLLOW_STEP);
+  if (polylineLength(pts) < 0.05) return;
+  const cum = cumulativeLengths(pts);
+  const totalLen = polylineLength(le.centerline) || 1;
+  /**
+   * 中心線の i 番目に対応する路面標高（地形が無い場合は両端ノード標高を全長比で補間）
+   * @param p 位置
+   * @param i 中心線上のインデックス
+   * @returns 路面標高
+   */
+  const zAt = (p: Vec2, i: number): number =>
+    edgeSurfaceZ(edge, terrain, p, a.z + (b.z - a.z) * Math.min(1, (le.trimStart + cum[i]) / totalLen));
+  /**
+   * 任意位置の路面標高（最寄りの中心線点で補間値を取る）
+   * @param p 位置
+   * @returns 路面標高
+   */
+  const nearestZ = (p: Vec2): number => {
+    let best = 0;
+    pts.forEach((q, i) => {
+      if (Math.hypot(q[0] - p[0], q[1] - p[1]) < Math.hypot(pts[best][0] - p[0], pts[best][1] - p[1])) best = i;
+    });
+    return zAt(p, best);
+  };
+
+  const h = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5;
+  sinks.road.ribbon(pts, -h, h, ROAD_SURFACE_OFFSET, zAt);
+  sinks.sidewalk.ribbon(pts, h, h + SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_SURFACE_OFFSET, zAt);
+  sinks.sidewalk.ribbon(pts, -(h + SIDEWALK_WIDTH_METERS[edge.sidewalkRight]), -h, SIDEWALK_SURFACE_OFFSET, zAt);
+
+  const edgeLine = Math.max(1.2, h - 0.35);
+  sinks.lines.ribbon(pts, edgeLine - 0.09, edgeLine + 0.09, LINE_SURFACE_OFFSET, zAt);
+  sinks.lines.ribbon(pts, -edgeLine - 0.09, -edgeLine + 0.09, LINE_SURFACE_OFFSET, zAt);
+  if (MEDIAN_PROFILES.has(edge.roadProfile)) {
+    sinks.lines.ribbon(pts, 0.45, 0.65, LINE_SURFACE_OFFSET, zAt);
+    sinks.lines.ribbon(pts, -0.65, -0.45, LINE_SURFACE_OFFSET, zAt);
+  }
+  // 横断歩道のある端では、車線破線が縞の下から覗かないよう横断歩道の先から始める
+  const len = cum[cum.length - 1];
+  if (len - dashSetback[0] - dashSetback[1] < 1) return;
+  const dashPts = trimPolyline(pts, dashSetback[0], dashSetback[1]);
+  if (!MEDIAN_PROFILES.has(edge.roadProfile)) addDashedLine(sinks.lines, dashPts, 0, 0.1, nearestZ);
+  if (edge.roadProfile !== 'R1_2L') {
+    addDashedLine(sinks.lines, dashPts, h * 0.5, 0.08, nearestZ);
+    addDashedLine(sinks.lines, dashPts, -h * 0.5, 0.08, nearestZ);
+  }
+}
+
+/**
+ * 端の車線破線を口元からどれだけ後退させるか（横断歩道を置く端のみ）
+ * @param ln 端のレイアウトノード
+ * @param node 端のノード
+ * @returns 後退量（m）
+ */
+function dashSetbackAt(ln: LayoutNode | undefined, node: MapNode): number {
+  if (!ln || node.override === 'no_crosswalk') return 0;
+  return ln.kind === 'junction' || ln.kind === 'pedestrian_crossing' ? DASH_SETBACK_FROM_MOUTH : 0;
+}
+
+/**
+ * 交差点の車道舗装（三角形分割）と隅の歩道を生成する
+ * @param ln レイアウトノード
+ * @param jz 位置 → 交差点の路面標高
+ * @param sinks 出力先
+ */
+function buildJunctionSurfaces(ln: LayoutNode, jz: (p: Vec2) => number, sinks: Sinks): void {
+  const poly = ln.carriageway;
+  for (const [i0, i1, i2] of triangulate(poly)) {
+    const z: [number, number, number] = [poly[i0], poly[i1], poly[i2]].map((p) => jz(p) + ROAD_SURFACE_OFFSET) as [
+      number,
+      number,
+      number,
+    ];
+    sinks.road.tri(poly[i0], poly[i1], poly[i2], z);
+  }
+  for (const corner of ln.sidewalkCorners) {
+    for (let k = 0; k < corner.inner.length - 1; k++) {
+      const [i0, i1, o0, o1] = [corner.inner[k], corner.inner[k + 1], corner.outer[k], corner.outer[k + 1]];
+      const [zi0, zi1, zo0, zo1] = [i0, i1, o0, o1].map((p) => jz(p) + SIDEWALK_SURFACE_OFFSET);
+      sinks.sidewalk.tri(i0, o0, i1, [zi0, zo0, zi1]);
+      sinks.sidewalk.tri(o0, o1, i1, [zo0, zo1, zi1]);
+    }
+  }
+}
+
+/**
+ * 2 枝の向きの差（0〜π）
+ * @param a 枝 A
+ * @param b 枝 B
+ * @returns 差（rad）
+ */
+function armAngleDiff(a: LayoutArm, b: LayoutArm): number {
+  const d = Math.abs(a.angle - b.angle) % (Math.PI * 2);
+  return d > Math.PI ? Math.PI * 2 - d : d;
+}
+
+/**
+ * 枝上でノードから弧長 d の位置・向き・+n 法線
+ * @param arm 枝
+ * @param d ノードからの弧長
+ * @returns 位置・角度・法線
+ */
+function alongArm(arm: LayoutArm, d: number): { p: Vec2; angle: number; n: Vec2 } {
+  const at = pointAtDistance(arm.outward, d);
+  return { p: at.point, angle: Math.atan2(at.tangent[1], at.tangent[0]), n: [-at.tangent[1], at.tangent[0]] };
+}
+
+/**
+ * 停止線デカール（枝上 d、−n 側へ 0.48h）
+ * @param arm 枝
+ * @param d ノードからの弧長
+ * @param jz 位置 → 路面標高
+ * @returns デカール
+ */
+function stopLineAt(arm: LayoutArm, d: number, jz: (p: Vec2) => number): Decal {
+  const at = alongArm(arm, d);
+  const off = arm.halfWidth * 0.48;
+  const p: Vec2 = [at.p[0] - at.n[0] * off, at.p[1] - at.n[1] * off];
+  return { kind: 'stop_line', x: p[0], y: p[1], z: jz(p), angle: at.angle, width: arm.halfWidth * 0.85 };
+}
+
+/**
+ * 横断歩道・停止線を口元基準で配置する（§5）
+ * @param ln レイアウトノード
+ * @param node ノード
+ * @param layoutEdges レイアウトエッジ
+ * @param jz 位置 → 路面標高
+ * @returns デカール
+ */
+function junctionDecals(ln: LayoutNode, node: MapNode, layoutEdges: Map<string, LayoutEdge>, jz: (p: Vec2) => number): Decal[] {
+  if (ln.kind === 'dead_end' || ln.kind === 'waypoint' || node.override === 'no_crosswalk') return [];
+  const roomy = ln.arms.filter((arm) => polylineLength(layoutEdges.get(arm.edgeId)?.base ?? []) >= MIN_MARKED_LENGTH);
+  const straight = ln.kind === 'pedestrian_crossing' && armAngleDiff(ln.arms[0], ln.arms[1]) >= Math.PI - STRAIGHT_TOLERANCE;
+  if (straight) {
+    // 単路の歩行者横断はノード中心に 1 本、停止線は両側
+    if (roomy.length < ln.arms.length) return [];
+    const maxH = Math.max(...ln.arms.map((a) => a.halfWidth));
+    const center: Vec2 = [node.x, node.y];
+    return [
+      { kind: 'crosswalk', x: node.x, y: node.y, z: jz(center), angle: ln.arms[0].angle, width: maxH * 1.9 },
+      ...ln.arms.map((arm) => stopLineAt(arm, STOP_LINE_FROM_CROSSWALK, jz)),
+    ];
+  }
+  return roomy.flatMap((arm) => {
+    const cw = alongArm(arm, arm.trim + CROSSWALK_FROM_MOUTH);
+    return [
+      { kind: 'crosswalk', x: cw.p[0], y: cw.p[1], z: jz(cw.p), angle: cw.angle, width: arm.halfWidth * 1.9 },
+      stopLineAt(arm, arm.trim + CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK, jz),
+    ];
+  });
+}
+
+/**
+ * 信号機（交差点 + hasTrafficLight）・歩行者用信号（歩行者横断）を各枝の口元 +n 側歩道に置く
+ * @param ln レイアウトノード
+ * @param node ノード
+ * @param jz 位置 → 路面標高
+ * @returns プロップ
+ */
+function junctionSignals(ln: LayoutNode, node: MapNode, jz: (p: Vec2) => number): Prop[] {
+  let assetId: string | null = null;
+  if (ln.kind === 'pedestrian_crossing' && node.override !== 'no_crosswalk') assetId = PEDESTRIAN_SIGNAL_ASSET_ID;
+  if (ln.kind === 'junction' && node.hasTrafficLight) assetId = TRAFFIC_LIGHT_ASSET_ID;
+  if (!assetId) return [];
+  const id = assetId;
+  return ln.arms.map((arm) => {
+    const off = arm.halfWidth + arm.sidewalkPlus * 0.5;
+    const p: Vec2 = [arm.mouth[0] - arm.dir[1] * off, arm.mouth[1] + arm.dir[0] * off];
+    return { assetId: id, x: p[0], y: p[1], z: jz(p), angle: Math.atan2(arm.dir[1], arm.dir[0]) };
+  });
+}
+
+/**
+ * ノード 1 つ分の交差点舗装・隅の歩道・デカール・信号を生成する
+ * @param ln レイアウトノード
+ * @param node ノード
+ * @param edgeMap エッジ ID → エッジ
+ * @param layoutEdges レイアウトエッジ
+ * @param terrain 地形
+ * @param sinks メッシュ出力先
+ * @returns 交差点コア・デカール・プロップ
+ */
+function buildNodeOutputs(
+  ln: LayoutNode,
+  node: MapNode,
+  edgeMap: Map<string, MapEdge>,
+  layoutEdges: Map<string, LayoutEdge>,
+  terrain: TerrainRef,
+  sinks: Sinks,
+): { core: ProceduralRoadMeshData['intersectionCores'][number] | null; decals: Decal[]; props: Prop[] } {
+  const armEdges = ln.arms.map((arm) => edgeMap.get(arm.edgeId)).filter((e): e is MapEdge => !!e);
+  /**
+   * 交差点の路面標高
+   * @param p 位置
+   * @returns 標高
+   */
+  const jz = (p: Vec2): number => junctionSurfaceZ(armEdges, terrain, p, node.z);
+  let core: ProceduralRoadMeshData['intersectionCores'][number] | null = null;
+  if (ln.carriageway.length >= 3) {
+    core = { nodeId: node.id, polygon: ln.carriageway };
+    buildJunctionSurfaces(ln, jz, sinks);
+  }
+  const decals = junctionDecals(ln, node, layoutEdges, jz);
+  if (node.override === 'scramble') {
+    decals.unshift({ kind: 'scramble_crosswalk', x: node.x, y: node.y, z: node.z + 0.03, angle: 0 });
+  }
+  return { core, decals, props: junctionSignals(ln, node, jz) };
+}
+
+/**
  * ベクター道路グラフから 4 レイヤープロシージャル道路メッシュと交差点コアを生成する
+ * （road_geometry_and_junction_spec.md）
  * @param nodes 交差点ノード配列
  * @param edges 道路エッジ配列
+ * @param terrainCells 地形セル（省略時は平坦＝ノード標高補間）
+ * @param chunksX 地形の横チャンク数
  * @returns 4レイヤーメッシュ・デカール・プロップ・交差点コア・警告一覧
  */
 export function buildRoadNetworkGeometry(
@@ -216,280 +560,49 @@ export function buildRoadNetworkGeometry(
   chunksX?: number,
 ): ProceduralRoadMeshData {
   const nodeMap = new Map<string, MapNode>(nodes.map((n) => [n.id, n]));
-  const adj = new Map<string, Array<{ edge: MapEdge; angle: number }>>();
-  for (const node of nodes) {
-    adj.set(node.id, []);
-  }
-
-  for (const edge of edges) {
-    const a = nodeMap.get(edge.from);
-    const b = nodeMap.get(edge.to);
-    if (!a || !b) continue;
-    adj.get(a.id)?.push({ edge, angle: Math.atan2(b.y - a.y, b.x - a.x) });
-    adj.get(b.id)?.push({ edge, angle: Math.atan2(a.y - b.y, a.x - b.x) });
-  }
-
-  const warnings: ProceduralRoadMeshData['warnings'] = [];
+  const edgeMap = new Map<string, MapEdge>(edges.map((e) => [e.id, e]));
+  const terrain: TerrainRef = { cells: terrainCells, chunksX };
+  const layout = resolveRoadLayout(nodes, edges);
+  const warnings: ProceduralRoadMeshData['warnings'] = [...layout.warnings];
+  const sinks: Sinks = { road: new TriangleSink(), sidewalk: new TriangleSink(), lines: new TriangleSink() };
+  const decals: Decal[] = [];
+  const props: Prop[] = [];
   const intersectionCores: ProceduralRoadMeshData['intersectionCores'] = [];
 
-  for (const node of nodes) {
-    const list = adj.get(node.id) ?? [];
-    if (list.length < 2) continue;
-    list.sort((a, b) => a.angle - b.angle);
-
-    let maxHalf = 0;
-    for (let i = 0; i < list.length; i++) {
-      const cur = list[i];
-      const next = list[(i + 1) % list.length];
-      let diff = next.angle - cur.angle;
-      if (diff <= 0) diff += Math.PI * 2;
-      if (diff < Math.PI / 6) {
-        warnings.push({
-          code: 'ACUTE_INTERSECTION',
-          nodeId: node.id,
-          x: node.x,
-          y: node.y,
-        });
-      }
-      const w = ROAD_WIDTH_METERS[cur.edge.roadProfile] * 0.5 + SIDEWALK_WIDTH_METERS[cur.edge.sidewalkLeft];
-      if (w > maxHalf) maxHalf = w;
-    }
-
-    const poly: Array<[number, number]> = [];
-    for (const item of list) {
-      poly.push([
-        node.x + Math.cos(item.angle) * maxHalf,
-        node.y + Math.sin(item.angle) * maxHalf,
-      ]);
-    }
-    intersectionCores.push({ nodeId: node.id, polygon: poly });
+  for (const [edgeId, le] of layout.edges) {
+    const edge = edgeMap.get(edgeId);
+    const a = edge && nodeMap.get(edge.from);
+    const b = edge && nodeMap.get(edge.to);
+    if (!edge || !a || !b) continue;
+    pushEdgeWarnings(edge, a, b, warnings);
+    const setback: [number, number] = [
+      dashSetbackAt(layout.nodes.get(edge.from), a),
+      dashSetbackAt(layout.nodes.get(edge.to), b),
+    ];
+    buildEdgeRibbons(edge, [a, b], le, terrain, sinks, setback);
   }
 
-  const roadVerts: number[] = [];
-  const sidewalkVerts: number[] = [];
-  const lineVerts: number[] = [];
-  const decals: ProceduralRoadMeshData['layer3DecalPlacements'] = [];
-  const props: ProceduralRoadMeshData['layer4PropPlacements'] = [];
-
-  // 交差点コアポリゴンを三角形分割して Layer 1 へ追加（交差点でのメッシュ破綻を防止）
-  for (const core of intersectionCores) {
-    const centerNode = nodeMap.get(core.nodeId);
-    if (!centerNode || core.polygon.length < 3) continue;
-    const connectedEdges = adj.get(centerNode.id) ?? [];
-    const allViaduct = connectedEdges.length > 0 && connectedEdges.every((c) => c.edge.elevationMode === 'viaduct');
-    const groundZ =
-      terrainCells && chunksX ? evaluateTerrainElevation(terrainCells, chunksX, centerNode.x, centerNode.y).z : centerNode.z;
-    const cz = groundZ + (allViaduct ? VIADUCT_HEIGHT_OFFSET_METERS : 0) + 0.26;
-    for (let i = 0; i < core.polygon.length; i++) {
-      const p1 = core.polygon[i];
-      const p2 = core.polygon[(i + 1) % core.polygon.length];
-      roadVerts.push(centerNode.x, cz, centerNode.y, p1[0], cz, p1[1], p2[0], cz, p2[1]);
-    }
-  }
-
-  for (const node of nodes) {
-    if (node.override === 'scramble') {
-      decals.push({
-        kind: 'scramble_crosswalk',
-        x: node.x,
-        y: node.y,
-        z: node.z + 0.03,
-        angle: 0,
-      });
-    }
-  }
-
-  for (const edge of edges) {
-    const a = nodeMap.get(edge.from);
-    const b = nodeMap.get(edge.to);
-    if (!a || !b) continue;
-
-    if (edge.from === edge.to) {
-      warnings.push({
-        code: 'SELF_LOOP_EDGE',
-        edgeId: edge.id,
-        x: a.x,
-        y: a.y,
-      });
-      continue;
-    }
-
-    const chordLen = Math.hypot(b.x - a.x, b.y - a.y);
-    if (
-      (edge.roadProfile === 'R3_4L_MED' || edge.roadProfile === 'R4_6L_MED') &&
-      edge.medianStyle !== 'none' &&
-      chordLen < 20
-    ) {
-      warnings.push({
-        code: 'SHORT_MEDIAN_FALLBACK',
-        edgeId: edge.id,
-        x: (a.x + b.x) * 0.5,
-        y: (a.y + b.y) * 0.5,
-      });
-    }
-
-    if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
-      const ctrl = edge.controlPoints[0];
-      const v1x = ctrl[0] - a.x;
-      const v1y = ctrl[1] - a.y;
-      const v2x = b.x - ctrl[0];
-      const v2y = b.y - ctrl[1];
-      const l1 = Math.hypot(v1x, v1y);
-      const l2 = Math.hypot(v2x, v2y);
-      const minRadius = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5 + 3.0;
-      if (l1 < minRadius || l2 < minRadius) {
-        warnings.push({
-          code: 'SHARP_CURVE',
-          edgeId: edge.id,
-          x: ctrl[0],
-          y: ctrl[1],
-        });
-      }
-    }
-
-    const pts = sampleEdgePoints(edge, a, b, terrainCells, chunksX);
-    const roadHalfW = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5;
-    const swLeftW = SIDEWALK_WIDTH_METERS[edge.sidewalkLeft];
-    const swRightW = SIDEWALK_WIDTH_METERS[edge.sidewalkRight];
-    const totalHalfW = roadHalfW + Math.max(swLeftW, swRightW);
-
-    const resolveSurfaceZ: VertexZResolver = (wx, wy, fallbackZ) => {
-      const groundZ = terrainCells && chunksX ? evaluateTerrainElevation(terrainCells, chunksX, wx, wy).z : fallbackZ;
-      if (edge.elevationMode === 'viaduct') return groundZ + VIADUCT_HEIGHT_OFFSET_METERS;
-      if (edge.elevationMode === 'custom') return edge.customHeightMeters ?? fallbackZ;
-      return groundZ;
-    };
-
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [ax, ay, az] = pts[i];
-      const [bx, by, bz] = pts[i + 1];
-      // Layer 1: 車道本体 (4頂点それぞれが斜面標高に追従し +0.25m で地形埋没を防止)
-      pushQuad(roadVerts, ax, ay, az, bx, by, bz, roadHalfW, 0.25, resolveSurfaceZ);
-      // Layer 1b: 左右歩道（縁石段差 +0.32m）
-      pushOffsetQuad(
-        sidewalkVerts,
-        ax,
-        ay,
-        az,
-        bx,
-        by,
-        bz,
-        roadHalfW + swLeftW * 0.5,
-        swLeftW * 0.5,
-        0.32,
-        resolveSurfaceZ,
-      );
-      pushOffsetQuad(
-        sidewalkVerts,
-        ax,
-        ay,
-        az,
-        bx,
-        by,
-        bz,
-        -(roadHalfW + swRightW * 0.5),
-        swRightW * 0.5,
-        0.32,
-        resolveSurfaceZ,
-      );
-
-      // Layer 2: 左右路肩実線 (+0.35m)
-      const edgeLineOffset = Math.max(1.2, roadHalfW - 0.35);
-      pushOffsetQuad(lineVerts, ax, ay, az, bx, by, bz, edgeLineOffset, 0.09, 0.35, resolveSurfaceZ);
-      pushOffsetQuad(lineVerts, ax, ay, az, bx, by, bz, -edgeLineOffset, 0.09, 0.35, resolveSurfaceZ);
-
-      // R3/R4 中央分離帯付きの場合は中央に複線実線
-      if (edge.roadProfile === 'R3_4L_MED' || edge.roadProfile === 'R4_6L_MED') {
-        pushOffsetQuad(lineVerts, ax, ay, az, bx, by, bz, 0.55, 0.1, 0.35, resolveSurfaceZ);
-        pushOffsetQuad(lineVerts, ax, ay, az, bx, by, bz, -0.55, 0.1, 0.35, resolveSurfaceZ);
-      }
-    }
-
-    // Layer 2: 中央車線破線・複数車線破線
-    if (edge.roadProfile === 'R1_2L' || edge.roadProfile === 'R2_4L') {
-      pushDashedLine(lineVerts, pts, 0, 0.1, 0.35, 3.0, 3.0, resolveSurfaceZ);
-    }
-    if (edge.roadProfile === 'R2_4L' || edge.roadProfile === 'R3_4L_MED' || edge.roadProfile === 'R4_6L_MED') {
-      const laneOff = roadHalfW * 0.5;
-      pushDashedLine(lineVerts, pts, laneOff, 0.08, 0.35, 3.0, 3.0, resolveSurfaceZ);
-      pushDashedLine(lineVerts, pts, -laneOff, 0.08, 0.35, 3.0, 3.0, resolveSurfaceZ);
-    }
-
-    const startAngle = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
-    const endIdx = pts.length - 1;
-    const endAngle = Math.atan2(pts[endIdx - 1][1] - pts[endIdx][1], pts[endIdx - 1][0] - pts[endIdx][0]);
-    const edgeLen = Math.hypot(b.x - a.x, b.y - a.y);
-
-    if (a.override !== 'no_crosswalk' && edgeLen > roadHalfW * 2 + 8) {
-      const cwDist = roadHalfW + 2.2;
-      const cwX = a.x + Math.cos(startAngle) * cwDist;
-      const cwY = a.y + Math.sin(startAngle) * cwDist;
-      decals.push({
-        kind: 'crosswalk',
-        x: cwX,
-        y: cwY,
-        z: resolveSurfaceZ(cwX, cwY, a.z),
-        angle: startAngle,
-        width: roadHalfW * 1.9,
-      });
-      const slDist = cwDist + 3.2;
-      const leftOffset = roadHalfW * 0.48;
-      const slX = a.x + Math.cos(startAngle) * slDist + Math.cos(startAngle - Math.PI / 2) * leftOffset;
-      const slY = a.y + Math.sin(startAngle) * slDist + Math.sin(startAngle - Math.PI / 2) * leftOffset;
-      decals.push({
-        kind: 'stop_line',
-        x: slX,
-        y: slY,
-        z: resolveSurfaceZ(slX, slY, a.z),
-        angle: startAngle,
-        width: roadHalfW * 0.85,
-      });
-    }
-
-    if (b.override !== 'no_crosswalk' && edgeLen > roadHalfW * 2 + 8) {
-      const cwDist = roadHalfW + 2.2;
-      const cwX = b.x + Math.cos(endAngle) * cwDist;
-      const cwY = b.y + Math.sin(endAngle) * cwDist;
-      decals.push({
-        kind: 'crosswalk',
-        x: cwX,
-        y: cwY,
-        z: resolveSurfaceZ(cwX, cwY, b.z),
-        angle: endAngle,
-        width: roadHalfW * 1.9,
-      });
-      const slDist = cwDist + 3.2;
-      const leftOffset = roadHalfW * 0.48;
-      const slX = b.x + Math.cos(endAngle) * slDist + Math.cos(endAngle - Math.PI / 2) * leftOffset;
-      const slY = b.y + Math.sin(endAngle) * slDist + Math.sin(endAngle - Math.PI / 2) * leftOffset;
-      decals.push({
-        kind: 'stop_line',
-        x: slX,
-        y: slY,
-        z: resolveSurfaceZ(slX, slY, b.z),
-        angle: endAngle,
-        width: roadHalfW * 0.85,
-      });
-    }
-
-    if (a.hasTrafficLight) {
-      props.push({
-        assetId: 'traffic_light_standard',
-        x: a.x + Math.cos(startAngle + Math.PI / 2) * totalHalfW,
-        y: a.y + Math.sin(startAngle + Math.PI / 2) * totalHalfW,
-        z: a.z,
-        angle: startAngle,
-      });
-    }
+  for (const [nodeId, ln] of layout.nodes) {
+    const node = nodeMap.get(nodeId);
+    if (!node) continue;
+    const out = buildNodeOutputs(ln, node, edgeMap, layout.edges, terrain, sinks);
+    if (out.core) intersectionCores.push(out.core);
+    decals.push(...out.decals);
+    props.push(...out.props);
   }
 
   return {
-    layer1RoadVertices: new Float32Array(roadVerts),
-    layer1SidewalkVertices: new Float32Array(sidewalkVerts),
-    layer2LineVertices: new Float32Array(lineVerts),
+    layer1RoadVertices: new Float32Array(sinks.road.data),
+    layer1SidewalkVertices: new Float32Array(sinks.sidewalk.data),
+    layer2LineVertices: new Float32Array(sinks.lines.data),
     layer3DecalPlacements: decals,
     layer4PropPlacements: props,
     intersectionCores,
+    junctions: [...layout.nodes.values()].map((ln) => ({
+      nodeId: ln.nodeId,
+      kind: ln.kind,
+      arms: ln.arms.map((arm) => ({ edgeId: arm.edgeId, trim: arm.trim, angle: arm.angle, bent: arm.bent })),
+    })),
     warnings,
   };
 }

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
-import { buildRoadNetworkGeometry, placeChunkBlocks } from '../domain/index';
+import { buildRoadNetworkGeometry, findEdgeCrossings, placeChunkBlocks } from '../domain/index';
 import {
   type AssetManifest,
   type AssetManifestItem,
@@ -448,6 +448,17 @@ export function runLintMap(project: MapProject, manifest: AssetManifest): LintIs
         y: stamp.y,
       });
     }
+  }
+
+  // ノード無しの平面交差（エディタでは確定時に自動ノード化される。road_geometry_and_junction_spec §7）
+  for (const x of findEdgeCrossings(project.nodes, project.edges)) {
+    issues.push({
+      severity: 'warning',
+      code: 'UNNODED_CROSSING',
+      message: `Edges ${x.edgeA} and ${x.edgeB} cross without a junction node`,
+      x: x.point[0],
+      y: x.point[1],
+    });
   }
 
   const roadMesh = buildRoadNetworkGeometry(project.nodes, project.edges);

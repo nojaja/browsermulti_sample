@@ -1,12 +1,8 @@
-import type { MapObjectPlacement, MapProject, RoadProfileId } from '../schema/mapSchema';
+import { pointAtDistance, polylineLength } from '../road/centerline';
+import { ROAD_WIDTH_METERS } from '../road/profiles';
+import { getCachedRoadLayout } from '../road/roadLayout';
+import type { MapObjectPlacement, MapProject } from '../schema/mapSchema';
 import { evaluateTerrainElevation } from '../terrain/terrain';
-
-const ROAD_WIDTH_METERS: Record<RoadProfileId, number> = {
-  R1_2L: 6.5,
-  R2_4L: 13.0,
-  R3_4L_MED: 16.0,
-  R4_6L_MED: 22.5,
-};
 
 /**
  * 2D 編集・3D 簡易プレビュー・実ゲームプレビューの 3 環境で共有する
@@ -40,26 +36,21 @@ export function resolveWorldObjects(project: MapProject): MapObjectPlacement[] {
     }
   }
 
+  const layout = getCachedRoadLayout(project.nodes, project.edges);
   for (const edge of project.edges) {
     if (edge.kind !== 'road' || edge.elevationMode === 'viaduct') continue;
     const a = nodeMap.get(edge.from);
     const b = nodeMap.get(edge.to);
     if (!a || !b) continue;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy);
-    if (len < 15) continue;
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 15) continue;
+    const centerline = layout.edges.get(edge.id)?.centerline;
+    if (!centerline) continue;
 
-    const nx = -dy / len;
-    const ny = dx / len;
-    const midX =
-      edge.geometryType === 'spline' && edge.controlPoints.length > 0
-        ? 0.25 * a.x + 0.5 * edge.controlPoints[0][0] + 0.25 * b.x
-        : (a.x + b.x) * 0.5;
-    const midY =
-      edge.geometryType === 'spline' && edge.controlPoints.length > 0
-        ? 0.25 * a.y + 0.5 * edge.controlPoints[0][1] + 0.25 * b.y
-        : (a.y + b.y) * 0.5;
+    // 見た目の道路と同じ中心線（単一ソース）の弧長中点と、その位置の法線に沿って配置する
+    const mid = pointAtDistance(centerline, polylineLength(centerline) * 0.5);
+    const [midX, midY] = mid.point;
+    const nx = -mid.tangent[1];
+    const ny = mid.tangent[0];
     const offset = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5 + 2.0;
 
     const lx = Math.round(midX + nx * offset);

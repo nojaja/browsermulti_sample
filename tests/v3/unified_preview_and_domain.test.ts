@@ -140,6 +140,12 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     const project = createUnifiedTestProject();
     project.edges[0].geometryType = 'line';
     project.edges[0].controlPoints = [];
+    // 行き止まりには横断歩道・停止線を出さない仕様（road_geometry_and_junction_spec §4.1）のため、
+    // 道路中央に度数2ノード（歩行者横断）を挿入する
+    const mid = { id: 'n_mid', x: 100, y: 100, z: 0 };
+    project.nodes.push(mid);
+    project.edges.push({ ...project.edges[0], id: 'e_line_b', from: mid.id, to: project.edges[0].to });
+    project.edges[0] = { ...project.edges[0], to: mid.id };
     const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX);
 
     // 歩道頂点と車道頂点が分離されていること

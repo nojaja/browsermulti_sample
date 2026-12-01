@@ -11,6 +11,7 @@
 | **1（必読）** | [master_game_spec.md](./master_game_spec.md) | **統合ゲーム仕様書**。1〜6人マルチプレイ専用のスコープ定義、Bot戦仕様、画面遷移、武器・車両・手配度のマスターデータ、環七全域・アリーナ構成。 | 本プロジェクトのゲームルール基準。 |
 | **2（必読）** | [client_architecture_and_ui_spec.md](./client_architecture_and_ui_spec.md) | **クライアント完結・UI/UX仕様書**。4実行単位分離構成、サーバーレスWebRTC接続（Trystero）、PC・スマホ操作、モバイル最適化、`localStorage` 保存。 | `topdown_25d_engine_spec.md` のサーバー依存部分を上書き。 |
 | **3（必読）** | [map_architecture_and_editor_spec.md](./map_architecture_and_editor_spec.md) | **マップ生成アーキテクチャ・エディタ技術仕様書**。200mチャンク＋4×4リージョンストリーミング、25m地形・多角形ゾーニング・10m配置ブロック、ベクター道路4レイヤー生成、`assetId` 抽象化、マップエディタ、TypeScript変換CLI群。 | **マップ・空間・パイプラインの最上位正仕様**。 |
+| **3a** | [road_geometry_and_junction_spec.md](./road_geometry_and_junction_spec.md) | **道路ジオメトリ・交差点生成 詳細仕様書**。中心線の単一ソース（スプライン適応分割・折れ点の角丸め）、連続帯生成、交差点トリムと縁石曲線、度数別ノード種別（歩行者横断・経由点）、浅角度枝の L 字曲げ、横断歩道・停止線配置、ノード無し交差の自動ノード化。 | [3] §3.2〜§3.3・§5.1 グラフ層の詳細。 |
 | **4** | [map_architecture_migration_issues.md](./map_architecture_migration_issues.md) | **マップ新アーキテクチャ移行課題・現状実装ギャップ分析書**。現状実装からの技術課題および下位互換切り捨てによる破壊的変更一覧。 | 実装フェーズの設計・移行指針。 |
 | **5** | [topdown_25d_engine_spec.md](./topdown_25d_engine_spec.md) | **エンジン技術仕様書**。Three.js 3D地形・構造物＋Sprite Stacking インスタンシング、カメラ、Rapier2D 多層物理、Web Audio、WebRTC バイナリ同期。 | 4.2節のシグナリングサーバー記述は [2] で上書き。 |
 | **6** | [yamanote_map_generation_spec_v2.md](./yamanote_map_generation_spec_v2.md) | **東京・環七エリア マップ生成適用仕様書（v2）**。OSM/PLATEAU/DEM データソース、道路プロファイル分類、東京8バイオーム・街区アーキタイプ定義。 | [3] の基盤上で東京固有パラメータを補完。 |

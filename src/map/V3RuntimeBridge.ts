@@ -3,6 +3,7 @@ import {
   buildTerrainChunkMeshVertices,
   evaluateTerrainElevation,
   placeChunkBlocks,
+  quadraticBezierPoint,
   resolveWorldObjects,
 } from '../../domain/index';
 import {
@@ -451,10 +452,8 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
       const steps = 6;
       let prevId = e.from;
       for (let i = 1; i < steps; i++) {
-        const t = i / steps;
-        const inv = 1 - t;
-        const sx = inv * inv * fromNode.x + 2 * inv * t * ctrl[0] + t * t * toNode.x;
-        const sy = inv * inv * fromNode.y + 2 * inv * t * ctrl[1] + t * t * toNode.y;
+        // スプライン評価は道路メッシュと同じ共通ドメイン関数を使う
+        const [sx, sy] = quadraticBezierPoint([fromNode.x, fromNode.y], [ctrl[0], ctrl[1]], [toNode.x, toNode.y], i / steps);
         const subId = `${e.id}_sp_${i}`;
         anchors.push({
           id: subId,

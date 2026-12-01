@@ -1,4 +1,4 @@
-import { resolveWorldObjects } from '../domain/index';
+import { resolveWorldObjects, splitEdgesAtCrossings } from '../domain/index';
 import {
   type AssetManifestItem,
   type EdgeElevationMode,
@@ -338,21 +338,20 @@ export class EditorLayerController {
       sidewalkRight: 'S1_STANDARD',
     };
 
-    const createdNodeIds = new Set(createdNodes.map((n) => n.id));
+    // 既存エッジとノード無しで同一平面交差する箇所には交点ノードを挿入して分割する
+    // (road_geometry_and_junction_spec §7)。Undo では追加前のノード・エッジへ完全に戻す
+    let previous: Pick<MapProject, 'nodes' | 'edges'> | null = null;
     this.store.applyCommand({
       execute(p) {
-        return {
-          ...p,
-          nodes: [...p.nodes, ...createdNodes],
-          edges: [...p.edges, newEdge],
-        };
+        previous = { nodes: p.nodes, edges: p.edges };
+        const normalized = splitEdgesAtCrossings(
+          { nodes: [...p.nodes, ...createdNodes], edges: [...p.edges, newEdge] },
+          { edgeIds: [newEdge.id] },
+        );
+        return { ...p, nodes: normalized.nodes, edges: normalized.edges };
       },
       undo(p) {
-        return {
-          ...p,
-          nodes: p.nodes.filter((n) => !createdNodeIds.has(n.id)),
-          edges: p.edges.filter((e) => e.id !== newEdge.id),
-        };
+        return previous ? { ...p, nodes: previous.nodes, edges: previous.edges } : p;
       },
     });
 

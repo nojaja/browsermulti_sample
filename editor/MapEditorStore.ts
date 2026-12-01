@@ -1,16 +1,17 @@
 import {
   buildTerrainChunkMeshVertices,
+  evaluateEdgeCenterline,
   evaluateTerrainElevation,
   placeChunkBlocks,
   resolveWorldObjects,
 } from '../domain/index';
+import { ROAD_WIDTH_METERS } from '../domain/road/profiles';
 import {
   type AssetManifest,
   type BlueprintSlot,
   CHUNK_METERS,
   type MapProject,
   PLACEMENT_BLOCK_METERS,
-  type RoadProfileId,
 } from '../domain/schema/mapSchema';
 import { OBJECT_KIND_META } from './EditorLayerController';
 
@@ -33,13 +34,6 @@ export interface Simple3DPreviewSceneData {
   }>;
   roadRibbons: Array<{ points: Array<[number, number, number]>; width: number }>;
 }
-
-const ROAD_RIBBON_WIDTH: Record<RoadProfileId, number> = {
-  R1_2L: 6.5,
-  R2_4L: 13.0,
-  R3_4L_MED: 16.0,
-  R4_6L_MED: 22.5,
-};
 
 const DRAFT_STORE_NAME = 'drafts';
 const DRAFT_KEY = 'current_project';
@@ -185,26 +179,15 @@ export class MapEditorStore {
         (b.x >= minX && b.x <= maxX && b.y >= minY && b.y <= maxY);
       if (!inRange) continue;
 
-      const points: Array<[number, number, number]> = [];
-      if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
-        const ctrl = edge.controlPoints[0];
-        for (let i = 0; i <= 12; i++) {
-          const t = i / 12;
-          const inv = 1 - t;
-          const px = inv * inv * a.x + 2 * inv * t * ctrl[0] + t * t * b.x;
-          const py = inv * inv * a.y + 2 * inv * t * ctrl[1] + t * t * b.y;
-          points.push([px, py, Math.max(a.z + (b.z - a.z) * t, getGroundZ(px, py))]);
-        }
-      } else {
-        points.push([a.x, a.y, Math.max(a.z, getGroundZ(a.x, a.y))]);
-        for (const pt of edge.controlPoints) {
-          points.push([pt[0], pt[1], getGroundZ(pt[0], pt[1])]);
-        }
-        points.push([b.x, b.y, Math.max(b.z, getGroundZ(b.x, b.y))]);
-      }
+      // 中心線は道路メッシュと同じ共通ドメイン関数で評価する（単一ソース）
+      const centerline = evaluateEdgeCenterline(edge, a, b);
+      const points: Array<[number, number, number]> = centerline.map(([px, py], i) => {
+        const t = centerline.length > 1 ? i / (centerline.length - 1) : 0;
+        return [px, py, Math.max(a.z + (b.z - a.z) * t, getGroundZ(px, py))];
+      });
       roadRibbons.push({
         points,
-        width: ROAD_RIBBON_WIDTH[edge.roadProfile],
+        width: ROAD_WIDTH_METERS[edge.roadProfile],
       });
     }
 
