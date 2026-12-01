@@ -119,6 +119,9 @@ export function computeEnginePitchAndCutoff(
   return { pitchHz, cutoffHz, playbackRate };
 }
 
+/** カーラジオ背景ホワイトノイズのゲイン */
+const RADIO_NOISE_GAIN = 0.012;
+
 interface LoopHandle {
   key: string;
   source: AudioBufferSourceNode;
@@ -172,6 +175,7 @@ export class AudioEngine {
   private radioStep = 0;
   private radioTimer = 0;
   private radioPositionSec = 0;
+  private radioFilterEnabled = true;
   private activeVehicleId: string | null = null;
   private vehicleRadios = new Map<string, VehicleRadioState>();
   private lastCollisionMs = 0;
@@ -338,6 +342,41 @@ export class AudioEngine {
    */
   getSeVolume(): number {
     return this.seVolume;
+  }
+
+  /**
+   * ラジオ帯域フィルタ ON/OFF 切替
+   *
+   * カーラジオのバンドパスフィルタと背景ノイズの有効状態を反転し、再生中のループへ即時反映する。
+   * ラジオ質感エフェクトの有無を聴き比べられるようにするため。
+   * @returns 切替後にフィルタが有効なら true
+   */
+  toggleRadioFilter(): boolean {
+    this.radioFilterEnabled = !this.radioFilterEnabled;
+    if (this.radioLoop?.filter) {
+      this.applyRadioFilterType(this.radioLoop.filter);
+    }
+    if (this.radioNoiseGain) {
+      this.radioNoiseGain.gain.value = this.radioFilterEnabled ? RADIO_NOISE_GAIN : 0;
+    }
+    return this.radioFilterEnabled;
+  }
+
+  /**
+   * ラジオ帯域フィルタ有効状態取得
+   * @returns フィルタが有効なら true
+   */
+  isRadioFilterEnabled(): boolean {
+    return this.radioFilterEnabled;
+  }
+
+  /**
+   * ラジオ帯域フィルタ種別適用
+   * @param filter 対象のフィルタノード
+   * @description 有効時は bandpass、無効時は振幅特性がフラットな allpass にしてノード接続を変えずにバイパスする。
+   */
+  private applyRadioFilterType(filter: BiquadFilterNode): void {
+    filter.type = this.radioFilterEnabled ? 'bandpass' : 'allpass';
   }
 
   /**
@@ -1038,9 +1077,9 @@ export class AudioEngine {
 
     // 仕様§8: バンドパスフィルタ (300Hz〜3,400Hz 中心) + 軽微なホワイトノイズ
     const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass';
+    this.applyRadioFilterType(bp);
     bp.frequency.value = 1150;
-    bp.Q.value = 0.75;
+    bp.Q.value = 0.38;
 
     const g = this.ctx.createGain();
     g.gain.value = 0.2;
@@ -1057,7 +1096,7 @@ export class AudioEngine {
       ns.buffer = this.noiseBuffer;
       ns.loop = true;
       const ng = this.ctx.createGain();
-      ng.gain.value = 0.012;
+      ng.gain.value = this.radioFilterEnabled ? RADIO_NOISE_GAIN : 0;
       ns.connect(ng).connect(bp);
       ns.start();
       this.radioNoiseSource = ns;
@@ -1107,7 +1146,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const filt = this.ctx.createBiquadFilter();
-    filt.type = 'bandpass';
+    this.applyRadioFilterType(filt);
     filt.frequency.value = 1200;
     const g = this.ctx.createGain();
     osc.type = 'triangle';

@@ -1,12 +1,39 @@
 import './ui/styles.css';
 import { GameApp } from './app/GameApp';
+import { PREVIEW_CAMERA_MODE_OPTIONS, PreviewCameraRig, parsePreviewCameraMode } from './engine/PreviewCameraRig';
 import { startV3PreviewMode } from './map/V3PreviewRunner';
+import { mountPreviewCameraModeSelect } from './ui/PreviewCameraModeSelect';
 
 const root = document.getElementById('app');
 if (root) {
   const params = new URLSearchParams(window.location.search);
   if (params.get('preview') === '1') {
-    startV3PreviewMode(root).catch((err) => {
+    // カメラモード: ?cam=classic|aerial|free-classic|free-aerial|free（未指定は従来互換の自由俯瞰・斜め約33°）
+    const rig = new PreviewCameraRig(1, parsePreviewCameraMode(params.get('cam')));
+    startV3PreviewMode(root, {
+      /**
+       * カメラリグ生成（アスペクト比を反映して共有インスタンスを返す）
+       * @param aspect ビューポートのアスペクト比
+       * @returns プレビューカメラリグ
+       */
+      createCameraRig: (aspect) => {
+        rig.resize(aspect, 1);
+        return rig;
+      },
+      /**
+       * カメラモード選択 UI の配置
+       * @param container 追加先の親要素
+       */
+      mountCameraControls: (container) => {
+        mountPreviewCameraModeSelect(container, rig);
+      },
+      /**
+       * HUD 表示用の現在カメラモード名取得
+       * @returns カメラモードの表示ラベル
+       */
+      describeCameraMode: () =>
+        PREVIEW_CAMERA_MODE_OPTIONS.find((o) => o.value === rig.getMode())?.label ?? rig.getMode(),
+    }).catch((err) => {
       root.innerHTML = `<pre style="color:#ef4444;padding:24px;">Preview Error: ${String(err)}</pre>`;
       console.error(err);
     });

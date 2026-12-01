@@ -357,9 +357,7 @@ export class GameApp {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) {
         e.preventDefault();
       }
-      if (e.code === 'Escape' && this.matchInProgress) {
-        e.preventDefault();
-        this.togglePauseMenu();
+      if (this.handleMatchShortcutKey(e)) {
         return;
       }
       if (this.isSpectator && this.world && !this.paused) {
@@ -392,6 +390,26 @@ export class GameApp {
       this.updateViewportRotation();
       this.resizeRendererAndCamera();
     });
+  }
+
+  /**
+   * 処理名: 試合中ショートカットキー処理
+   * 処理概要: Escape でポーズメニューを開閉し、B でラジオのバンドパスフィルタを ON/OFF して状態を中央通知で表示する。
+   * 実装理由: プレイヤー入力へ流さないシステム系キーを keydown ハンドラから分離し、認知的複雑度を抑えるため。
+   * @param e キーボードイベント
+   * @returns キーを消費した場合は true
+   */
+  private handleMatchShortcutKey(e: KeyboardEvent): boolean {
+    if (!this.matchInProgress) return false;
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      this.togglePauseMenu();
+      return true;
+    }
+    if (e.code !== 'KeyB' || e.repeat || this.paused) return false;
+    const enabled = this.audio.toggleRadioFilter();
+    this.noticeStack.pushCenterNotice(`RADIO FILTER: ${enabled ? 'ON' : 'OFF'}`, 'pickup', 1.5);
+    return true;
   }
 
   /**

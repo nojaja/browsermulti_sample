@@ -27,6 +27,55 @@ export const CAMERA_TILT_RAD = (15 * Math.PI) / 180;
 /** カメラモード: aerial = 航空写真風(15°チルト), classic = 元の角度(真上) */
 export type CameraMode = 'aerial' | 'classic';
 
+/** ゲーム本体カメラの垂直視野角（度） */
+export const GAME_CAMERA_FOV_DEG = 48;
+
+/** ゲーム本体カメラの遠クリップ距離（メートル） */
+export const GAME_CAMERA_FAR = 400;
+
+/** classic モードで注視点から南（+Y）へずらすカメラ固定オフセット（メートル） */
+const CLASSIC_SOUTH_OFFSET = 1.5;
+
+/** Three.js 空間座標（X=worldX, Y=高度, Z=worldY） */
+export interface CameraVec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** カメラ位置と注視点の組 */
+export interface CameraPose {
+  position: CameraVec3;
+  lookAt: CameraVec3;
+}
+
+/**
+ * カメラモード別姿勢算出
+ *
+ * 注視点とカメラ〜注視点距離（高度）から、カメラモードに応じたカメラ位置と注視点を算出する。
+ * ゲーム本体と実ゲームプレビューで同一の視点ロジックを単一ソースとして共有するため。
+ * @param mode カメラモード
+ * @param centerX 注視点ワールド X 座標
+ * @param centerY 注視点ワールド Y 座標
+ * @param height カメラ〜注視点距離（メートル）
+ * @returns Three.js 空間のカメラ位置と注視点
+ */
+export function computeCameraPose(mode: CameraMode, centerX: number, centerY: number, height: number): CameraPose {
+  const lookAt = { x: centerX, y: 0, z: centerY };
+  if (mode === 'classic') {
+    return { position: { x: centerX, y: height, z: centerY + CLASSIC_SOUTH_OFFSET }, lookAt };
+  }
+  // 現在のズーム具合（カメラ〜注視点の距離 = height）を維持したままチルト角を適用
+  return {
+    position: {
+      x: centerX,
+      y: height * Math.cos(CAMERA_TILT_RAD),
+      z: centerY + height * Math.sin(CAMERA_TILT_RAD),
+    },
+    lookAt,
+  };
+}
+
 /**
  * 速度連動ダイナミックズーム & 先読み (Look-ahead) & 爆発シェイク付き 2.5D 透視投影カメラ
  */
@@ -51,7 +100,7 @@ export class CameraController {
    */
   constructor(aspect: number, mode: CameraMode = 'aerial') {
     this.mode = mode;
-    this.camera = new THREE.PerspectiveCamera(48, aspect, 1, 400);
+    this.camera = new THREE.PerspectiveCamera(GAME_CAMERA_FOV_DEG, aspect, 1, GAME_CAMERA_FAR);
     this.camera.up.set(0, 0, -1); // 画面上が -Y（北）
   }
 
@@ -180,20 +229,22 @@ export class CameraController {
     const { shakeOffsetX, shakeOffsetY } = this.advanceShake(dt);
 
     // カメラモードに応じた角度とオフセットを算出
-    let camY: number;
-    let camZOffset: number;
-    if (this.mode === 'classic') {
-      camY = this.currentHeight;
-      camZOffset = 1.5;
-    } else {
-      // 現在のズーム具合（カメラ〜注視点の距離 = currentHeight）を維持したままチルト角を適用
-      camY = this.currentHeight * Math.cos(CAMERA_TILT_RAD);
-      camZOffset = this.currentHeight * Math.sin(CAMERA_TILT_RAD);
-    }
+    const { position, lookAt } = computeCameraPose(this.mode, this.currentX, this.currentY, this.currentHeight);
 
     // Three.js 空間: X=worldX, Y=高度(Z), Z=worldY
-    this.camera.position.set(this.currentX + shakeOffsetX, camY, this.currentY + camZOffset + shakeOffsetY);
-    this.camera.lookAt(this.currentX + shakeOffsetX * 0.5, 0, this.currentY + shakeOffsetY * 0.5);
+    this.camera.position.set(position.x + shakeOffsetX, position.y, position.z + shakeOffsetY);
+    this.camera.lookAt(lookAt.x + shakeOffsetX * 0.5, lookAt.y, lookAt.z + shakeOffsetY * 0.5);
+  }
+
+  /**
+   * 現在のカメラ高度取得
+   *
+   * 補間中のカメラ〜注視点距離（メートル）を返す。
+   * プレビュー HUD 等でゲーム本体と同一のズーム状態を表示するため。
+   * @returns 現在のカメラ高度（メートル）
+   */
+  getHeight(): number {
+    return this.currentHeight;
   }
 
   /**

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildRoadNetworkGeometry, isWorldPointBlockedByGraph, placeChunkBlocks, resolveWorldObjects } from '../domain/index';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
+import { mountPreviewCameraModeSelect } from '../src/ui/PreviewCameraModeSelect';
 import {
   type AssetManifest,
   type BlueprintSlot,
@@ -27,6 +28,7 @@ import {
   type TileBrushMode,
   type TileRole,
 } from './EditorLayerController';
+import { createEditorPreviewCameraRig, renderEditorPreviewCamera } from './EditorPreviewCamera';
 import { MapEditorStore } from './MapEditorStore';
 
 const CHANNEL_NAME = 'map-preview-channel';
@@ -184,7 +186,6 @@ async function bootEditor(): Promise<void> {
   let camX = 550;
   let camY = 500;
   let zoom = 0.8;
-  let cam3dHeight = 260;
   let hoverWx = 550;
   let hoverWy = 500;
 
@@ -361,12 +362,12 @@ async function bootEditor(): Promise<void> {
     }
   };
 
-  // 3D 簡易プレビュー (マウス移動 + ホイールズーム対応)
+  // 3D 簡易プレビュー (マウス移動 + ホイールズーム + 実ゲームプレビューと共通のカメラモード切替)
   const renderer3d = new THREE.WebGLRenderer({ antialias: true });
   container3d.appendChild(renderer3d.domElement);
   const scene3d = new THREE.Scene();
   scene3d.background = new THREE.Color(0x0f172a);
-  const camera3d = new THREE.PerspectiveCamera(45, 1, 1, 3000);
+  const cameraRig3d = createEditorPreviewCameraRig(4 / 3);
   scene3d.add(new THREE.AmbientLight(0xffffff, 0.7));
   const sun3d = new THREE.DirectionalLight(0xffffff, 0.8);
   sun3d.position.set(100, 300, 150);
@@ -378,14 +379,10 @@ async function bootEditor(): Promise<void> {
     const w = container3d.clientWidth || 800;
     const h = container3d.clientHeight || 600;
     renderer3d.setSize(w, h);
-    camera3d.aspect = w / h;
-    camera3d.updateProjectionMatrix();
-    camera3d.position.set(camX, cam3dHeight, camY + cam3dHeight * 0.65);
-    camera3d.lookAt(camX, 0, camY);
-    renderer3d.render(scene3d, camera3d);
+    renderer3d.render(scene3d, renderEditorPreviewCamera(cameraRig3d, camX, camY, w, h));
     const focusCx = Math.max(0, Math.floor(camX / CHUNK_METERS));
     const focusCy = Math.max(0, Math.floor(camY / CHUNK_METERS));
-    statusInfo.textContent = `3Dプレビュー (共通レンダラ): チャンク (${focusCx}, ${focusCy}) | 右/左ドラッグで移動・ホイールでズーム`;
+    statusInfo.textContent = `3Dプレビュー (共通レンダラ): チャンク (${focusCx}, ${focusCy}) | 高度 ${Math.round(cameraRig3d.getHeight())}m | 右/左ドラッグで移動・ホイールでズーム（自由俯瞰系のみ）`;
   };
 
   const render3DSimple = () => {
@@ -395,16 +392,23 @@ async function bootEditor(): Promise<void> {
     update3DCamera();
   };
 
+  mountPreviewCameraModeSelect(container3d, cameraRig3d, () => update3DCamera(), {
+    id: 'editor-camera-mode',
+    position: 'absolute',
+  });
+
   let drag3d = false;
   let drag3dStart = { x: 0, y: 0, camX: 0, camY: 0 };
   container3d.addEventListener('contextmenu', (e) => e.preventDefault());
   container3d.addEventListener('mousedown', (e) => {
+    // カメラモード選択 UI 上の操作では視点ドラッグを開始しない
+    if (e.target !== renderer3d.domElement) return;
     drag3d = true;
     drag3dStart = { x: e.clientX, y: e.clientY, camX, camY };
   });
   window.addEventListener('mousemove', (e) => {
     if (!drag3d || mode !== '3d') return;
-    const scale = cam3dHeight / 400;
+    const scale = cameraRig3d.getDragScale();
     camX = drag3dStart.camX - (e.clientX - drag3dStart.x) * scale;
     camY = drag3dStart.camY - (e.clientY - drag3dStart.y) * scale;
     update3DCamera();
@@ -416,7 +420,7 @@ async function bootEditor(): Promise<void> {
     'wheel',
     (e) => {
       e.preventDefault();
-      cam3dHeight = Math.max(60, Math.min(800, cam3dHeight * (e.deltaY > 0 ? 1.12 : 0.89)));
+      cameraRig3d.zoom(e.deltaY);
       update3DCamera();
     },
     { passive: false },

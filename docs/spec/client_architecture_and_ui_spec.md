@@ -37,7 +37,8 @@ src/                            # 【ゲーム本体 兼 実ゲームプレビ�
 ├── engine/
 │   ├── Loop.ts                 # Fixed Timestep (60Hz) + rAF レンダリングループ
 │   ├── PhysicsWorld.ts         # Rapier2D (WASM) + 高度バンド別多層コリジョンフィルタ
-│   ├── CameraController.ts     # 透視投影追従・速度連動ズーム・先読み
+│   ├── CameraController.ts     # 透視投影追従・速度連動ズーム・先読み・カメラモード（標準/航空写真）姿勢算出 computeCameraPose
+│   ├── PreviewCameraRig.ts     # プレビュー用カメラ（実ゲームプレビュー/エディタ3D簡易プレビュー共用。標準・航空写真=CameraController、自由俯瞰3種）
 │   ├── ChunkRenderer.ts        # 3段階ロードリング対応 3D構造物・4レイヤー道路・地形描画
 │   ├── SpriteStackRenderer.ts  # InstancedMesh 積層描画 + FBO アウトラインパス
 │   ├── DecalParticlePool.ts    # リングバッファ（GCゼロ）デカール・VFX
@@ -49,7 +50,8 @@ src/                            # 【ゲーム本体 兼 実ゲームプレビ�
 │   └── ai/                     # 市民・警察・AI Bot プレイヤーロジック
 ├── map/
 │   ├── RegionStreamer.ts       # 常駐データ(global-graph/chunk-summaries) + 4x4リージョンLRUストリーミング
-│   └── RoadNavigation.ts       # ベクターグラフ進行度 t ベース車両AI・レーン追従
+│   ├── RoadNavigation.ts       # ベクターグラフ進行度 t ベース車両AI・レーン追従
+│   └── V3PreviewRunner.ts      # 実ゲームプレビュー (?preview=1) 起動。カメラリグは main.ts から注入（map→engine 依存禁止のため）
 ├── net/
 │   ├── RoomSignaling.ts        # Trystero (Nostrリレー) ルームID共有・hashchange監視
 │   ├── LobbyState.ts           # ロビー設定同期・定員・名前変更・参照モード制御
@@ -59,11 +61,13 @@ src/                            # 【ゲーム本体 兼 実ゲームプレビ�
 │   ├── InputManager.ts         # 統一入力抽象化（Keyboard/Mouse/Gamepad/Touch）
 │   └── TouchOverlay.ts         # モバイル仮想スティック・コンテキストボタン
 └── ui/
+    ├── PreviewCameraModeSelect.ts # プレビューのカメラモード選択 UI（実ゲームプレビュー/エディタ3D簡易プレビュー）
     ├── screens/                # Title, Lobby, Join, Result, Settings
     └── hud/                    # HUD（HP, スコア, 武器, 方向矢印, ログ）
 
 editor/                         # 【マップエディタ】完全ローカル静的Webアプリ
 ├── main.ts                     # 2D簡易編集(60fps) / 3D簡易プレビュー(3x3) / Linterパネル
+├── EditorPreviewCamera.ts      # 3D簡易プレビュー用カメラリグ生成・オンデマンド描画用の即時姿勢反映
 ├── io/                         # File System Access API / ZIP・JSONフォールバック / IndexedDB自動ドラフト
 └── bridge/                     # 別タブ実ゲームプレビュー送信 (IndexedDB / BroadcastChannel)
 
@@ -136,6 +140,7 @@ interface PlayerInputState {
 | **サイレン・放水・クラクション** | `H` / `E` | `E` | `X` ボタン / `L3` |
 | **武器切替** | `Z` / `X` / `Q` または `1 / 2 / 3`（歩行時） | マウスホイール | `LB` / `RB` |
 | **ラジオ局切替** | `1 / 2 / 3`（乗車時） / `R`（乗車時にランダム再生開始） | `R` | 十字キー左右 |
+| **ラジオ帯域フィルタ ON/OFF** | `B`（全プリセット共通。バンドパスフィルタと背景ノイズを切替） | `B` | — |
 
 ### 3.3 スマートフォン 操作マッピング（マルチタッチ UI）
 
@@ -197,7 +202,7 @@ interface PlayerInputState {
 * `multiplayer_spec.md` 第3章の HUD 要素（左上：相手スコア、右上：自機HP・スコア、中央下：武器インベントリ、中央上：手配度・キルログ、自機周囲：方向矢印、フィールド：ネームタグ）を踏襲する。
 * スマートフォン（画面幅 850px 未満等）ではフォントサイズとパディングを縮小し、相手スコア一覧は「上位3名＋自分の順位」のコンパクト表示に自動折りたたみ可能とする。
 * 画面上部に**設定・ポーズアイコン（歯車/一時停止）**を常時配置し、モバイルでも即座にポーズメニューを開けるようにする。
-* **ゲーム中からの設定変更と即時反映**: ポーズメニューから「画質・音量・操作設定」画面を開き、ゲームを終了せずに画質・操作プリセット・時間帯ライティング・カメラモード・**マスター音量・BGM音量・SE音量**を調整できる。設定UI上の各項目を変更した時点で（保存ボタン押下前でも）入力プリセット・音量・時間帯ライティング（空色・環境光・太陽光・車両ヘッドライト・建物窓・街灯）を即時に反映する。
+* **ゲーム中からの設定変更と即時反映**: ポーズメニューから「画質・音量・操作設定」画面を開き、ゲームを終了せずに画質・操作プリセット・時間帯ライティング・カメラモード（「航空写真（斜め15°）」/「標準（真上）」）・**マスター音量・BGM音量・SE音量**を調整できる。設定UI上の各項目を変更した時点で（保存ボタン押下前でも）入力プリセット・音量・時間帯ライティング（空色・環境光・太陽光・車両ヘッドライト・建物窓・街灯）を即時に反映する。
 
 ### 4.2 モバイル向け品質スケーリング（Quality Preset）
 端末の GPU 性能や画面サイズに応じて、設定画面から 3 段階（デフォルトは UA/GPU 判定で自動選択）に切り替え可能とする。
