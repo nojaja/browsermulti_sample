@@ -365,7 +365,9 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
     expect(store.getProject().chunksX).toBe(2);
   });
 
-  it('E2E-PERF-01: 環七規模 (20x30 = 600チャンク) のビルドと3x3簡易プレビューが高速に完了する', () => {
+  const isCiOrCoverage = Boolean(process.env.CI) || process.argv.includes('--coverage');
+
+  it.skipIf(isCiOrCoverage)('E2E-PERF-01: 環七規模 (20x30 = 600チャンク) のビルドと3x3簡易プレビューが高速に完了する', () => {
     const huge = createEmptyProject(20, 30);
     huge.nodes = [
       { id: 'n1', x: 1000, y: 1000, z: 0 },

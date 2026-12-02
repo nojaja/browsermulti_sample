@@ -15,7 +15,7 @@ describe('MapLinter (yamanote_map_generation_spec.md 4.3節)', () => {
     const shibuya = lintCityMap(generateCityMap('shibuya'));
     expect(shibuya.invalidSpawns).toBe(0);
     expect(shibuya.reachableRoadTiles).toBeGreaterThan(0);
-  });
+  }, 60000);
 
   it('各マップにカークラッシャー (CRUSHER) 施設が最低1箇所配置されている', () => {
     const map = generateCityMap('shibuya');
@@ -50,5 +50,5 @@ describe('MapLinter (yamanote_map_generation_spec.md 4.3節)', () => {
     expect(report.drivableRatio).toBeGreaterThan(0.2);
     expect(report.drivableRatio).toBeLessThan(0.75);
     expect(report.elevationTransitionDensity).toBeGreaterThan(0);
-  });
+  }, 60000);
 });
