@@ -30,7 +30,7 @@
       "track": "bgm/甘露で決まり！夢の高収入ライフ",
       "when": "always",
       "volume": 0.3,
-      "refDistance": 6,
+      "refDistance": 16,
       "rolloff": 1,
       "maxDistance": 60
     }

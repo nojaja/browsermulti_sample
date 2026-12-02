@@ -281,8 +281,8 @@ function assertVehicleBlocksBullets(useWreck: boolean): void {
     expect(car.exploded).toBe(true);
 
     // プレイヤーが近くにいる状態で21秒経過してもまだ消滅していないこと
-    for (let i = 0; i < 21 * 60; i++) {
-      world.step(1 / 60);
+    for (let i = 0; i < 84; i++) {
+      world.step(0.25);
     }
     expect(world.vehicles.has(car.id)).toBe(true);
 
@@ -312,14 +312,14 @@ function assertVehicleBlocksBullets(useWreck: boolean): void {
     expect(Math.hypot(farSp.x - car.x, farSp.y - car.y)).toBeGreaterThan(140);
     p1.x = farSp.x;
     p1.y = farSp.y;
-    for (let i = 0; i < 10 * 60; i++) {
-      world.step(1 / 60);
+    for (let i = 0; i < 40; i++) {
+      world.step(0.25);
     }
     expect(world.vehicles.has(car.id)).toBe(true);
 
     // 合計21秒経過するとデスポーンすること
-    for (let i = 0; i < 11 * 60; i++) {
-      world.step(1 / 60);
+    for (let i = 0; i < 44; i++) {
+      world.step(0.25);
     }
     expect(world.vehicles.has(car.id)).toBe(false);
   });

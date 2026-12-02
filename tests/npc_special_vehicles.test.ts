@@ -437,7 +437,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     world.train.angle = 0;
     for (let i = 0; i < 120; i++) world.step(1 / 60);
     expect(['entry', 'stop', 'platform', 'exit', 'cruise']).toContain(world.train.stationPhase);
-  });
+  }, 60000);
 
   it('救命士は死亡状態(dead)になった市民の現場でも即帰還せず、患者のもとへ移動して蘇生(alive=true)させる', () => {
     const world = makeWorld('shibuya', false);

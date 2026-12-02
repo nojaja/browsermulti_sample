@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SRC_V3_MAPS_DIR = path.join(ROOT, 'assets', 'map', 'v3');
@@ -50,4 +51,6 @@ export function buildV3MapCatalog() {
   console.log(`[build:v3-maps] copied ${files.length} maps and generated public/maps/v3/index.json`);
 }
 
-buildV3MapCatalog();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  buildV3MapCatalog();
+}
