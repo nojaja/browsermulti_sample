@@ -651,7 +651,7 @@ export class GameApp {
     const stats = this.storage.loadStats();
 
     const ov = this.createOverlay(`
-      <div class="title-logo">TOKYO 2.5D ACTION</div>
+      <div class="title-logo">Tokyo Car Thief</div>
       <div class="subtitle">完全クライアントサイド / PC・スマホ対応 / 1〜6人マルチプレイ</div>
       <div class="field" style="margin-bottom:14px">
         <label>プレイヤー名（戦績: ${stats.totalMatches}戦 / ${stats.totalKills}キル）</label>
