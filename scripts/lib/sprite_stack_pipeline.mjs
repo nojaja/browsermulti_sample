@@ -224,16 +224,28 @@ export function stripOuterOutline(canvas, maxLuminance = 28) {
   return out;
 }
 
+/** 2×2 4面図シートの象限配置 [[上部, 横], [正面, 背面]] (col, row) */
+const FOUR_VIEW_LAYOUT = [
+  { name: 'top', col: 0, row: 0 },
+  { name: 'side', col: 1, row: 0 },
+  { name: 'front', col: 0, row: 1 },
+  { name: 'back', col: 1, row: 1 },
+];
+
 /**
- * 1x4 正投影 4面図シート (TOP | SIDE | FRONT | BACK) を結合出力する。
+ * 2×2 正投影 4面図シート [[TOP, SIDE], [FRONT, BACK]] を結合出力する。
+ * セルは全ビューの最大幅 × 最大高さとし、各ビューをセル中央へ配置する。
+ * @param {{ top: object, side: object, front: object, back: object }} views
  */
-export function composeFourViewSheet(views, cellW, cellH) {
-  const sheet = createCanvas(cellW * 4, cellH);
-  const order = [views.top, views.side, views.front, views.back];
-  for (let idx = 0; idx < 4; idx++) {
+export function composeFourViewSheet(views) {
+  const order = FOUR_VIEW_LAYOUT.map((q) => views[q.name]);
+  const cellW = Math.max(...order.map((v) => v.width));
+  const cellH = Math.max(...order.map((v) => v.height));
+  const sheet = createCanvas(cellW * 2, cellH * 2);
+  FOUR_VIEW_LAYOUT.forEach((q, idx) => {
     const v = order[idx];
-    const ox = idx * cellW + Math.floor((cellW - v.width) / 2);
-    const oy = Math.floor((cellH - v.height) / 2);
+    const ox = q.col * cellW + Math.floor((cellW - v.width) / 2);
+    const oy = q.row * cellH + Math.floor((cellH - v.height) / 2);
     for (let y = 0; y < v.height; y++) {
       for (let x = 0; x < v.width; x++) {
         const px = getPixel(v, x, y);
@@ -242,32 +254,157 @@ export function composeFourViewSheet(views, cellW, cellH) {
         }
       }
     }
-  }
+  });
   return sheet;
 }
 
 /**
- * SpriteCook 方式 Visual-Hull カービング (views_to_slices)
- *
- * 座標規約 (仕様 2.1 / 2.2節):
- * - top   (W x L): +Y(下)が前方、+X(右)が右側面
- * - side  (L x H): 左端(u=0)が前方(y=L-1)、下端(v=H-1)が接地(z=0)
- * - front (W x H): 幅W、下端(v=H-1)が接地(z=0)
- * - back  (W x H): 幅W、下端(v=H-1)が接地(z=0)
- *
- * @param {{ top: object, side: object, front: object, back: object }} views
- * @param {{ width: number, length: number, height: number, sliceW?: number, sliceH?: number, carveVoxel?: (x:number,y:number,z:number)=>boolean }} opts
+ * 不透明ピクセル (α>=128) の外接矩形計測
+ * @param {{ width: number, height: number, data: Uint8Array }} canvas 計測対象
+ * @param {{ x: number, y: number, width: number, height: number }} [region] 計測範囲 (省略時は全体)
+ * @returns {{ x: number, y: number, width: number, height: number } | null} 範囲内座標系ではなくキャンバス座標系の矩形。不透明ピクセルが無ければ null
  */
-export function viewsToSlices(views, opts) {
-  const W = opts.width;
-  const L = opts.length;
-  const H = opts.height;
-  const sliceW = opts.sliceW ?? W;
-  const sliceH = opts.sliceH ?? L;
-  const padX = Math.floor((sliceW - W) / 2);
-  const padY = Math.floor((sliceH - L) / 2);
+export function measureOpaqueBounds(canvas, region = { x: 0, y: 0, width: canvas.width, height: canvas.height }) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = region.y; y < region.y + region.height; y++) {
+    for (let x = region.x; x < region.x + region.width; x++) {
+      if (getPixel(canvas, x, y)[3] < 128) continue;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  if (maxX < 0) return null;
+  return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+}
 
-  // 1. Visual-Hull 交差判定
+/**
+ * 矩形領域の切り出し
+ * @param {{ width: number, height: number, data: Uint8Array }} canvas 切り出し元
+ * @param {{ x: number, y: number, width: number, height: number }} rect 切り出し矩形
+ */
+function cropCanvas(canvas, rect) {
+  const out = createCanvas(rect.width, rect.height);
+  for (let y = 0; y < rect.height; y++) {
+    for (let x = 0; x < rect.width; x++) {
+      setPixel(out, x, y, getPixel(canvas, rect.x + x, rect.y + y));
+    }
+  }
+  return out;
+}
+
+/**
+ * 2×2 4面図シートの各ビューの外接矩形
+ * 画像を縦横2等分した各象限で、不透明部分の外接矩形を測る（シート座標）。
+ * 灯火マスクなど、4面図と同じ配置の画像を同じ矩形で切り出すためにも使う。
+ * @param {{ width: number, height: number, data: Uint8Array }} sheet [[TOP, SIDE], [FRONT, BACK]] シート
+ * @returns {{ top: object, side: object, front: object, back: object }} ビューごとの矩形 { x, y, width, height }
+ * @throws 画像の幅・高さが奇数、または不透明ピクセルの無い象限がある場合
+ */
+export function measureFourViewRects(sheet) {
+  if (sheet.width % 2 !== 0 || sheet.height % 2 !== 0) {
+    throw new Error(`4面図シートの幅・高さは偶数である必要があります: ${sheet.width}x${sheet.height}`);
+  }
+  const cellW = sheet.width / 2;
+  const cellH = sheet.height / 2;
+  const rects = {};
+  for (const q of FOUR_VIEW_LAYOUT) {
+    const bounds = measureOpaqueBounds(sheet, { x: q.col * cellW, y: q.row * cellH, width: cellW, height: cellH });
+    if (!bounds) {
+      throw new Error(`4面図シートの ${q.name} 象限に不透明ピクセルがありません`);
+    }
+    rects[q.name] = bounds;
+  }
+  return rects;
+}
+
+/**
+ * 2×2 4面図シートの分割
+ * 画像を縦横2等分した各象限から、不透明部分の外接矩形でビューを切り出す。
+ * 外部提供画像のサイズ・セル内配置が可変でも、寸法を画像から一意に決めるため。
+ * @param {{ width: number, height: number, data: Uint8Array }} sheet [[TOP, SIDE], [FRONT, BACK]] シート
+ * @returns {{ top: object, side: object, front: object, back: object }} 外接矩形で切り出した各ビュー
+ * @throws 画像の幅・高さが奇数、または不透明ピクセルの無い象限がある場合
+ */
+export function splitFourViewSheet(sheet) {
+  const rects = measureFourViewRects(sheet);
+  return Object.fromEntries(FOUR_VIEW_LAYOUT.map((q) => [q.name, cropCanvas(sheet, rects[q.name])]));
+}
+
+/**
+ * 最近傍リサイズ
+ * @param {{ width: number, height: number, data: Uint8Array }} canvas 入力
+ * @param {number} width 出力幅
+ * @param {number} height 出力高さ
+ */
+function resizeNearest(canvas, width, height) {
+  const out = createCanvas(width, height);
+  for (let y = 0; y < height; y++) {
+    const sy = Math.floor(((y + 0.5) * canvas.height) / height);
+    for (let x = 0; x < width; x++) {
+      setPixel(out, x, y, getPixel(canvas, Math.floor(((x + 0.5) * canvas.width) / width), sy));
+    }
+  }
+  return out;
+}
+
+/**
+ * 上部ビュー基準の寸法合わせ (SpriteCook views_to_slices の fit 準拠)
+ * 上部ビューの W×L を正とし、高さを H = round(side.height × L / side.width) で求めて、
+ * 横を L×H、正面・背面を W×H へ最近傍リサイズする。
+ * 各ビューが異なる縮尺で描かれた4面図 (生成AI出力など) も、寸法整合した4面図として取り込むため。
+ * @param {{ top: object, side: object, front: object, back: object }} views 外接矩形で切り出し済みのビュー
+ * @returns {{ top: object, side: object, front: object, back: object }} top はそのまま、他はリサイズ済み
+ */
+export function fitViewsToTop(views) {
+  const W = views.top.width;
+  const L = views.top.height;
+  const H = Math.max(1, Math.round((views.side.height * L) / views.side.width));
+  return {
+    top: views.top,
+    side: resizeNearest(views.side, L, H),
+    front: resizeNearest(views.front, W, H),
+    back: resizeNearest(views.back, W, H),
+  };
+}
+
+/**
+ * 4面図ビュー寸法からのボクセル寸法導出と整合チェック
+ * W = top.width, L = top.height, H = side.height とし、他ビューとの一致を検証する。
+ * @param {{ top: object, side: object, front: object, back: object }} views 分割済みビュー
+ * @param {number} [tolerance=0] 許容するずれ [px]
+ * @returns {{ dims: { width: number, length: number, height: number }, issues: string[] }} 寸法と不整合の一覧
+ */
+export function deriveFourViewDims(views, tolerance = 0) {
+  const dims = { width: views.top.width, length: views.top.height, height: views.side.height };
+  const checks = [
+    ['front.width', views.front.width, 'top.width', dims.width],
+    ['back.width', views.back.width, 'top.width', dims.width],
+    ['side.width', views.side.width, 'top.height', dims.length],
+    ['front.height', views.front.height, 'side.height', dims.height],
+    ['back.height', views.back.height, 'side.height', dims.height],
+  ];
+  const issues = checks
+    .filter(([, actual, , expected]) => Math.abs(actual - expected) > tolerance)
+    .map(([name, actual, refName, expected]) => `${name}(${actual}) != ${refName}(${expected})`);
+  return { dims, issues };
+}
+
+/**
+ * Visual-Hull 交差判定
+ * 4面図すべてで不透明 (α>=128) となるボクセルを立体とみなす。
+ * @param {{ top: object, side: object, front: object, back: object }} views 座標規約は viewsToSlices と同じ
+ * @param {{ width: number, length: number, height: number }} dims ボクセル寸法
+ * @returns {(x: number, y: number, z: number) => boolean} 範囲外は false を返す立体判定関数
+ */
+function carveVisualHull(views, dims) {
+  const W = dims.width;
+  const L = dims.length;
+  const H = dims.height;
   const solid = new Uint8Array(W * L * H);
   const idx3 = (x, y, z) => (z * L + y) * W + x;
 
@@ -281,20 +418,81 @@ export function viewsToSlices(views, opts) {
         const f = getPixel(views.front, x, vz);
         const b = getPixel(views.back, x, vz);
         if (t[3] >= 128 && s[3] >= 128 && f[3] >= 128 && b[3] >= 128) {
-          if (!opts.carveVoxel || opts.carveVoxel(x, y, z)) {
-            solid[idx3(x, y, z)] = 1;
-          }
+          solid[idx3(x, y, z)] = 1;
         }
       }
     }
   }
 
-  // 2. 水平スライスシート (左端 z=0 -> 右端 z=H-1) 生成 + 外周 2px エッジ色サンプリング
-  const sheet = createCanvas(sliceW * H, sliceH);
-  const isSolid = (x, y, z) => {
+  return (x, y, z) => {
     if (x < 0 || y < 0 || z < 0 || x >= W || y >= L || z >= H) return false;
     return solid[idx3(x, y, z)] === 1;
   };
+}
+
+/**
+ * 4面図の Visual-Hull 投影への整合化
+ * 各ビューから、立体の投影に含まれないピクセル (他ビューで削られ立体に寄与しない部分) を透明化する。
+ * 正投影として整合した4面図 (各ビューの外接矩形が W/L/H で一致) を得て、寸法なしで分割・再生成可能にするため。
+ * 立体判定・エッジ色サンプリングは投影内のピクセルしか参照しないため、viewsToSlices の結果は変わらない。
+ * @param {{ top: object, side: object, front: object, back: object }} views 座標規約は viewsToSlices と同じ
+ * @param {{ width: number, length: number, height: number }} dims ボクセル寸法
+ * @returns {{ top: object, side: object, front: object, back: object }} 整合化した4面図
+ */
+export function conformViewsToHull(views, dims) {
+  const W = dims.width;
+  const L = dims.length;
+  const H = dims.height;
+  const isSolid = carveVisualHull(views, dims);
+  const out = {
+    top: createCanvas(views.top.width, views.top.height),
+    side: createCanvas(views.side.width, views.side.height),
+    front: createCanvas(views.front.width, views.front.height),
+    back: createCanvas(views.back.width, views.back.height),
+  };
+  const copy = (name, x, y) => setPixel(out[name], x, y, getPixel(views[name], x, y));
+
+  for (let z = 0; z < H; z++) {
+    const vz = H - 1 - z;
+    for (let y = 0; y < L; y++) {
+      for (let x = 0; x < W; x++) {
+        if (!isSolid(x, y, z)) continue;
+        copy('top', x, y);
+        copy('side', L - 1 - y, vz);
+        copy('front', x, vz);
+        copy('back', x, vz);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * SpriteCook 方式 Visual-Hull カービング (views_to_slices)
+ *
+ * 座標規約 (仕様 2.1 / 2.2節):
+ * - top   (W x L): +Y(下)が前方、+X(右)が右側面
+ * - side  (L x H): 左端(u=0)が前方(y=L-1)、下端(v=H-1)が接地(z=0)
+ * - front (W x H): 幅W、下端(v=H-1)が接地(z=0)
+ * - back  (W x H): 幅W、下端(v=H-1)が接地(z=0)
+ *
+ * @param {{ top: object, side: object, front: object, back: object }} views
+ * @param {{ width: number, length: number, height: number, sliceW?: number, sliceH?: number }} opts
+ */
+export function viewsToSlices(views, opts) {
+  const W = opts.width;
+  const L = opts.length;
+  const H = opts.height;
+  const sliceW = opts.sliceW ?? W;
+  const sliceH = opts.sliceH ?? L;
+  const padX = Math.floor((sliceW - W) / 2);
+  const padY = Math.floor((sliceH - L) / 2);
+
+  // 1. Visual-Hull 交差判定
+  const isSolid = carveVisualHull(views, opts);
+
+  // 2. 水平スライスシート (左端 z=0 -> 右端 z=H-1) 生成 + 外周 2px エッジ色サンプリング
+  const sheet = createCanvas(sliceW * H, sliceH);
 
   for (let z = 0; z < H; z++) {
     const vz = H - 1 - z;

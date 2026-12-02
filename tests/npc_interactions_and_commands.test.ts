@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * テスト用ワールド生成
@@ -78,14 +79,18 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
 
   it('敵対関係にある勢力NPC同士が遭遇するとプレイヤー無関係に銃撃戦へ発展する', () => {
     const world = makeWorld();
+    // 互いの射線が建物や段差で遮られない開けた平坦地で遭遇させる
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
+    expect(spot).not.toBeNull();
+    const { x, y } = spot!;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 60;
-    p1.y = 60;
+    p1.x = x + 20;
+    p1.y = y + 20;
     const gzA = world.map.gangZones[0];
     const gzB = world.map.gangZones.find((g) => gzA.hostileGangIds.includes(g.id))!;
 
-    const memberA = world.npcManager.spawnPedestrian('gang_member', 40, 40, gzA.id, 'smg');
-    const memberB = world.npcManager.spawnPedestrian('gang_member', 46, 40, gzB.id, 'smg');
+    const memberA = world.npcManager.spawnPedestrian('gang_member', x - 3, y, gzA.id, 'smg');
+    const memberB = world.npcManager.spawnPedestrian('gang_member', x + 3, y, gzB.id, 'smg');
 
     for (let i = 0; i < 60; i++) world.step(1 / 60);
     expect(memberA.state).toBe('combat');

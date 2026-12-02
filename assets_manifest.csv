@@ -1,7 +1,45 @@
 asset_path,category,source_name,source_url,author,license_type,attribution_required,modification_allowed,notes
+assets/vehicles/adtruck_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,35 slices 30x79px outline-stripped
+assets/ui/icon_adtruck.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/adtruck_damaged_slices.png,vehicle,Self-made (Procedural Damage),-,Project Team,Original,false,true,35 slices 30x79px damaged
+assets/vehicles/adtruck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,35 slices 30x79px burned
+assets/vehicles/agent_car_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 22x42px outline-stripped
+assets/ui/icon_agent_car.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/agent_car_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,14 slices 22x42px burned
+assets/vehicles/ambulance_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x43px outline-stripped
+assets/ui/icon_ambulance.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/ambulance_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x43px burned
+assets/vehicles/apc_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 26x48px outline-stripped
+assets/ui/icon_apc.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/apc_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 26x48px burned
+assets/vehicles/armed_land_roamer_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 23x44px outline-stripped
+assets/ui/icon_armed_land_roamer.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/armed_land_roamer_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 23x44px burned
+assets/vehicles/bus_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,19 slices 24x54px outline-stripped
+assets/ui/icon_bus.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/bus_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,19 slices 24x54px burned
 assets/vehicles/compact_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,13 slices 20x34px outline-stripped
 assets/ui/icon_compact.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/compact_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,13 slices 20x34px burned
+assets/vehicles/firetruck_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 24x50px outline-stripped
+assets/ui/icon_firetruck.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/firetruck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 24x50px burned
+assets/vehicles/gang_car_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 22x42px outline-stripped
+assets/ui/icon_gang_car.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/gang_car_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,14 slices 22x42px burned
+assets/vehicles/kei_truck_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x44px outline-stripped
+assets/ui/icon_kei_truck.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/kei_truck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x44px burned
+assets/vehicles/land_roamer_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x45px outline-stripped
+assets/ui/icon_land_roamer.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/land_roamer_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x45px burned
+assets/vehicles/police_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x43px outline-stripped
+assets/ui/icon_police.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/police_damaged_slices.png,vehicle,Self-made (Procedural Damage),-,Project Team,Original,false,true,17 slices 26x43px damaged
+assets/vehicles/police_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x43px burned
+assets/vehicles/postvan_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x43px outline-stripped
+assets/ui/icon_postvan.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/postvan_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x43px burned
 assets/vehicles/sedan_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 22x40px outline-stripped
 assets/ui/icon_sedan.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/sedan_damaged_slices.png,vehicle,Self-made (Procedural Damage),-,Project Team,Original,false,true,14 slices 22x40px damaged
@@ -10,71 +48,58 @@ assets/vehicles/sports_slices.png,vehicle,Self-made (SpriteCook 4-view + views_t
 assets/ui/icon_sports.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/sports_damaged_slices.png,vehicle,Self-made (Procedural Damage),-,Project Team,Original,false,true,12 slices 22x40px damaged
 assets/vehicles/sports_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,12 slices 22x40px burned
+assets/vehicles/swat_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,19 slices 26x48px outline-stripped
+assets/ui/icon_swat.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/swat_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,19 slices 26x48px burned
+assets/vehicles/tank_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 28x52px outline-stripped
+assets/ui/icon_tank.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/tank_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 28x52px burned
+assets/vehicles/taxi_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,15 slices 22x40px outline-stripped
+assets/ui/icon_taxi.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/taxi_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,15 slices 22x40px burned
+assets/vehicles/train_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,20 slices 28x64px outline-stripped
+assets/ui/icon_train.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/train_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,20 slices 28x64px burned
 assets/vehicles/truck_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 24x48px outline-stripped
 assets/ui/icon_truck.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/truck_damaged_slices.png,vehicle,Self-made (Procedural Damage),-,Project Team,Original,false,true,18 slices 24x48px damaged
 assets/vehicles/truck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 24x48px burned
-assets/vehicles/police_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,15 slices 22x40px outline-stripped
-assets/ui/icon_police.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/police_damaged_slices.png,vehicle,Self-made (Procedural Damage),-,Project Team,Original,false,true,15 slices 22x40px damaged
-assets/vehicles/police_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,15 slices 22x40px burned
-assets/vehicles/ambulance_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,17 slices 24x44px outline-stripped
-assets/ui/icon_ambulance.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/ambulance_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 24x44px burned
-assets/vehicles/firetruck_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 24x50px outline-stripped
-assets/ui/icon_firetruck.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/firetruck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 24x50px burned
-assets/vehicles/swat_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,19 slices 26x48px outline-stripped
-assets/ui/icon_swat.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/swat_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,19 slices 26x48px burned
-assets/vehicles/train_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,20 slices 28x64px outline-stripped
-assets/ui/icon_train.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/train_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,20 slices 28x64px burned
-assets/vehicles/bus_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,19 slices 24x54px outline-stripped
-assets/ui/icon_bus.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/bus_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,19 slices 24x54px burned
-assets/vehicles/taxi_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,15 slices 22x40px outline-stripped
-assets/ui/icon_taxi.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/taxi_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,15 slices 22x40px burned
 assets/vehicles/tv_van_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 24x46px outline-stripped
 assets/ui/icon_tv_van.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/tv_van_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 24x46px burned
-assets/vehicles/agent_car_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 22x42px outline-stripped
-assets/ui/icon_agent_car.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/agent_car_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,14 slices 22x42px burned
-assets/vehicles/tank_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 28x52px outline-stripped
-assets/ui/icon_tank.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/tank_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 28x52px burned
-assets/vehicles/apc_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 26x48px outline-stripped
-assets/ui/icon_apc.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/apc_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 26x48px burned
-assets/vehicles/land_roamer_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,17 slices 23x44px outline-stripped
-assets/ui/icon_land_roamer.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/land_roamer_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 23x44px burned
-assets/vehicles/armed_land_roamer_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 23x44px outline-stripped
-assets/ui/icon_armed_land_roamer.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/armed_land_roamer_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 23x44px burned
-assets/vehicles/gang_car_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 22x42px outline-stripped
-assets/ui/icon_gang_car.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/gang_car_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,14 slices 22x42px burned
-assets/characters/player_sky_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
-assets/characters/player_rose_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
-assets/characters/player_green_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
-assets/characters/player_yellow_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
-assets/characters/player_purple_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
-assets/characters/player_orange_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
-assets/characters/ped_suit_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
 assets/characters/ped_casual_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
-assets/characters/police_officer_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
-assets/characters/player_sky_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
-assets/characters/player_rose_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
-assets/characters/player_green_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
-assets/characters/player_yellow_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
-assets/characters/player_purple_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
-assets/characters/player_orange_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
-assets/characters/ped_suit_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
 assets/characters/ped_casual_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/ped_suit_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
+assets/characters/ped_suit_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_green_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
+assets/characters/player_green_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_orange_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
+assets/characters/player_orange_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_purple_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
+assets/characters/player_purple_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_rose_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
+assets/characters/player_rose_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_sky_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
+assets/characters/player_sky_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/player_yellow_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
+assets/characters/player_yellow_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/characters/police_officer_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
 assets/characters/police_officer_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/props/guard_rail_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x6px outline-stripped
+assets/props/street_tree_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,16 slices 16x16px outline-stripped
+assets/props/traffic_light_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,16 slices 10x10px outline-stripped
+assets/props/trash_bin_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,10 slices 10x10px outline-stripped
+assets/props/vending_machine_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 14x12px outline-stripped
+assets/items/pickup_armor_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 12x10px outline-stripped
+assets/ui/icon_pickup_armor.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/items/pickup_health_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,7 slices 12x10px outline-stripped
+assets/ui/icon_pickup_health.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/items/pickup_money_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,6 slices 12x8px outline-stripped
+assets/ui/icon_pickup_money.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/items/pickup_powerup_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 10x10px outline-stripped
+assets/ui/icon_pickup_powerup.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/items/pickup_weapon_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,7 slices 12x10px outline-stripped
+assets/ui/icon_pickup_weapon.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/characters/walk_0_slices.png,character,Self-made (Part Stack Leg),-,Project Team,Original,false,true,4 slices 16x16px
 assets/characters/walk_1_slices.png,character,Self-made (Part Stack Leg),-,Project Team,Original,false,true,4 slices 16x16px
 assets/characters/walk_2_slices.png,character,Self-made (Part Stack Leg),-,Project Team,Original,false,true,4 slices 16x16px
@@ -89,21 +114,6 @@ assets/characters/weapon_smg_slices.png,character,Self-made (Part Stack Arm/Weap
 assets/characters/weapon_shotgun_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
 assets/characters/weapon_flamethrower_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
 assets/characters/weapon_rocket_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,2 slices 16x16px
-assets/props/vending_machine_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 14x12px outline-stripped
-assets/props/traffic_light_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,16 slices 10x10px outline-stripped
-assets/props/street_tree_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,16 slices 16x16px outline-stripped
-assets/props/guard_rail_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x6px outline-stripped
-assets/props/trash_bin_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,10 slices 10x10px outline-stripped
-assets/items/pickup_health_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,7 slices 12x10px outline-stripped
-assets/ui/icon_pickup_health.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/items/pickup_armor_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 12x10px outline-stripped
-assets/ui/icon_pickup_armor.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/items/pickup_powerup_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 10x10px outline-stripped
-assets/ui/icon_pickup_powerup.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/items/pickup_money_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,6 slices 12x8px outline-stripped
-assets/ui/icon_pickup_money.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/items/pickup_weapon_slices.png,item,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,7 slices 12x10px outline-stripped
-assets/ui/icon_pickup_weapon.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/sfx/engine_sedan.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Sedan/Compact seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/engine_sports.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Sports car seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/engine_truck.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Truck/Heavy vehicle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
@@ -134,10 +144,6 @@ assets/bgm/radio_kirakira.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus
 assets/bgm/radio_summertime_accel.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-192.ogg,watson,MusMus Free License,true,true,Radio CH2: サマータイム・アクセル (Fusion / MusMus)
 assets/bgm/radio_curiosity.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-132.ogg,watson,MusMus Free License,true,true,Radio CH3: キュリオシティ (Organic Jazz / MusMus)
 assets/bgm/title_theme.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-191.ogg,watson,MusMus Free License,true,true,Title BGM "Obsidian Case File" (MusMus)
-assets/bgm/radio_shibuya_fm.wav,bgm,Self-made (FM SHIBUYA Synth),-,Project Team,Original,false,true,City Pop / Synthwave radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)
-assets/bgm/radio_tokyo_synth.wav,bgm,Self-made (TOKYO SYNTH),-,Project Team,Original,false,true,Electro / Synthwave radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)
-assets/bgm/radio_shinjuku_rock.wav,bgm,Self-made (SHINJUKU ROCK),-,Project Team,Original,false,true,Rock radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)
-assets/bgm/radio_akiba_lofi.wav,bgm,Self-made (AKIBA LO-FI),-,Project Team,Original,false,true,Lo-Fi Hip-Hop radio stream (Normalized -18 LUFS, Mono Radio Stream WAV)
 assets/terrain/ground_base.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 sidewalk & base ground tile
 assets/terrain/road_asphalt.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 asphalt road surface tile
 assets/terrain/building_window_noon.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 daytime building facade

@@ -10,10 +10,78 @@ import { DynamicLightPool } from './DynamicLightPool';
 import { computeDropShadowOffset, getTimeOfDayPalette, RENDER_LAYERS, type TimeOfDay } from './LightingShadowSystem';
 import { LightningRenderer } from './LightningBolt';
 import { SkidMarkSystem } from './SkidMarkSystem';
-import { SpriteStackAssets } from './SpriteStackAssets';
-import { createSpriteStackGeometry, createSpriteStackMaterial } from './SpriteStackMesh';
+import { SpriteStackAssets, type SpriteStackMetaEntry } from './SpriteStackAssets';
+import {
+  createSpriteStackGeometry,
+  createSpriteStackMaterial,
+  resolveStackDisplaySize,
+  type StackDisplaySize,
+} from './SpriteStackMesh';
+import { computeVehicleGroundPose } from './VehicleGroundPose';
+import {
+  computeSirenState,
+  resolveVehicleLightLayout,
+  SIREN_OFF_COLOR,
+  SIREN_ON_COLOR,
+  type SirenPattern,
+  type VehicleLightLayout,
+} from './VehicleLights';
 
 const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
+/** 回転灯を付ける車両 */
+const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
+/** X-Ray シルエット: 半径・頭の高さ（足元から）・地面を調べる距離と方向数・地面からの隙間・最小の高さ [m] */
+const XRAY_RADIUS = 0.55;
+const XRAY_TOP = 1.35;
+const XRAY_GROUND_RING = 0.7;
+const XRAY_GROUND_SAMPLES = 12;
+const XRAY_GROUND_CLEARANCE = 0.1;
+const XRAY_MIN_HEIGHT = 0.3;
+/** 前照灯から光条の中心までの距離 [m]（光条の長さの半分） */
+const HEADLIGHT_CONE_REACH = 4.2;
+/** 前照灯 1 灯の光条の先端の半径 [m] */
+const HEADLIGHT_CONE_RADIUS = 1.5;
+/** 回転灯の光の帯の長さ [m]・広がり [rad]・不透明度 */
+const SIREN_BEAM_LENGTH = 3.2;
+const SIREN_BEAM_SPREAD = 0.35;
+const SIREN_BEAM_OPACITY = 0.35;
+
+/**
+ * 回転灯の光の帯 (VFX)
+ * 灯から水平に反対向きへ伸びる 2 枚の扇形を加算合成で描く。親の回転灯の rotation.y で回す。
+ * @returns 光の帯
+ */
+function createSirenBeam(): THREE.Mesh {
+  const verts: number[] = [];
+  for (const dir of [0, Math.PI]) {
+    const a0 = dir - SIREN_BEAM_SPREAD / 2;
+    const a1 = dir + SIREN_BEAM_SPREAD / 2;
+    verts.push(
+      0,
+      0,
+      0,
+      Math.cos(a0) * SIREN_BEAM_LENGTH,
+      0,
+      Math.sin(a0) * SIREN_BEAM_LENGTH,
+      Math.cos(a1) * SIREN_BEAM_LENGTH,
+      0,
+      Math.sin(a1) * SIREN_BEAM_LENGTH,
+    );
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  return new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({
+      color: SIREN_ON_COLOR,
+      transparent: true,
+      opacity: SIREN_BEAM_OPACITY,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+}
 
 const PICKUP_COLORS: Record<string, number> = {
   health: 0x22c55e,
@@ -68,6 +136,10 @@ const VEHICLE_SKID_SIZE: Record<VehicleCategory, SkidSize> = {
   land_roamer: 'big',
   armed_land_roamer: 'big',
   gang_car: 'medium',
+  // 提供車種は類似車種と同じ規模（宣伝トラック=truck、軽トラック=compact、郵便配達バン=tv_van）
+  adtruck: 'huge',
+  kei_truck: 'small',
+  postvan: 'big',
 };
 
 /**
@@ -97,6 +169,20 @@ export function getVehicleSkidSize(category: VehicleCategory): SkidSize {
  */
 export function computeWalkCycleRate(speed: number): number {
   return Math.min(8.5, Math.max(5.5, speed * 1.15));
+}
+
+/**
+ * 表示幅から決めた縮尺でのスタック表示サイズ（静的プロップ・アイテム用）
+ * @param meta スライスシートのメタ情報
+ * @param pxToMeters 1px あたりの長さ [m]
+ * @returns 表示サイズ（<id>.json の display で上書き可能）
+ */
+function scaledDisplaySize(meta: SpriteStackMetaEntry, pxToMeters: number): StackDisplaySize {
+  return resolveStackDisplaySize(meta, {
+    widthMeters: meta.sliceW * pxToMeters,
+    lengthMeters: meta.sliceH * pxToMeters,
+    heightMeters: meta.sliceCount * pxToMeters,
+  });
 }
 
 /**
@@ -158,7 +244,8 @@ export class SpriteStackRenderer {
       depthFunc: THREE.GreaterDepth,
       depthWrite: false,
     });
-    this.xrayMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.3, 10), xrayMat);
+    // 高さ 1m の円柱を自機の足元の地面から頭までの長さに伸縮して使う（placeXraySilhouette）
+    this.xrayMesh = new THREE.Mesh(new THREE.CylinderGeometry(XRAY_RADIUS, XRAY_RADIUS, 1, 10), xrayMat);
     this.xrayMesh.renderOrder = RENDER_LAYERS.XRAY.renderOrder;
     this.xrayMesh.visible = false;
 
@@ -184,10 +271,8 @@ export class SpriteStackRenderer {
   setTimeOfDay(timeOfDay: TimeOfDay): void {
     this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
     for (const mesh of this.vehicleMeshes.values()) {
-      const cone = mesh.userData.headlights as THREE.Mesh | undefined;
-      if (cone) {
+      for (const cone of (mesh.userData.headlights as THREE.Mesh[] | undefined) ?? [])
         cone.visible = this.enableHeadlights;
-      }
     }
   }
 
@@ -197,19 +282,12 @@ export class SpriteStackRenderer {
    * アセットキーと寸法パラメータをキーとして積層 BufferGeometry をキャッシュから取得または新規生成する。
    * 同一車種の複数車両やプロップでジオメトリを共有しメモリと生成コストを削減するため。
    * @param key アセット識別キー
-   * @param widthMeters 横幅（メートル）
-   * @param lengthMeters 奥行き（メートル）
-   * @param heightMeters 高さ（メートル）
+   * @param size 表示サイズ（幅・奥行き・高さ [m]）
    * @param yBase 基準 Y オフセット
    * @returns キャッシュ済み BufferGeometry、メタ未ロード時は null
    */
-  private getOrCreateStackGeometry(
-    key: string,
-    widthMeters: number,
-    lengthMeters: number,
-    heightMeters: number,
-    yBase = 0,
-  ): THREE.BufferGeometry | null {
+  private getOrCreateStackGeometry(key: string, size: StackDisplaySize, yBase = 0): THREE.BufferGeometry | null {
+    const { widthMeters, lengthMeters, heightMeters } = size;
     const cacheKey = `${key}|${widthMeters}|${lengthMeters}|${heightMeters}|${yBase}`;
     const cached = this.stackGeoCache.get(cacheKey);
     if (cached) return cached;
@@ -231,6 +309,21 @@ export class SpriteStackRenderer {
   }
 
   /**
+   * 人物スタックの表示サイズ
+   *
+   * 幅 1.35m の枠に引き伸ばし、高さは同じピクセル縮尺（1 スライス = 1px）で積む。<id>.json の display で上書きできる。
+   * @param key アセット識別キー
+   * @param lengthMeters 奥行き [m]（立ち姿 1.35m / ダウン姿 1.68m）
+   * @returns 表示サイズ（メタ未ロード時は高さ 0）
+   */
+  private characterDisplaySize(key: string, lengthMeters: number): StackDisplaySize {
+    const meta = this.assets.getMeta(key);
+    const widthMeters = 1.35;
+    const base = { widthMeters, lengthMeters, heightMeters: meta ? (meta.sliceCount * widthMeters) / meta.sliceW : 0 };
+    return meta ? resolveStackDisplaySize(meta, base) : base;
+  }
+
+  /**
    * 車両スプライトスタック昇格
    *
    * 仮のボックス積層メッシュで生成された車両グループを、ロード済みスライスシートのメッシュへ差し替える。
@@ -245,18 +338,14 @@ export class SpriteStackRenderer {
     const meta = this.assets.getMeta(key);
     if (!tex || !meta) return;
 
-    const spec = VEHICLES[category];
-    const pxToMeters = spec.lengthMeters / meta.sliceH;
-    const heightMeters = meta.sliceCount * pxToMeters * 1.15;
-    const geo = this.getOrCreateStackGeometry(
-      key,
-      spec.widthMeters,
-      spec.lengthMeters,
-      heightMeters,
-      RENDER_LAYERS.VEHICLE.yOffset,
-    );
+    // 全アセット共通の 1px = STACK_METERS_PER_PX の正方ピクセルで描き、1 スライス = 1px 持ち上げる (SpriteCook 方式)
+    // 表示サイズは絵のピクセル数（1px = 0.1m）が既定。<id>.json の display で上書きできる
+    const size = resolveStackDisplaySize(meta);
+    const geo = this.getOrCreateStackGeometry(key, size, RENDER_LAYERS.VEHICLE.yOffset);
     if (!geo) return;
     this.attachStackMesh(g, geo, tex, RENDER_LAYERS.VEHICLE.renderOrder);
+    this.placeVehicleLights(g, category, resolveVehicleLightLayout(meta.lights, size, RENDER_LAYERS.VEHICLE.yOffset));
+    g.userData.displaySize = size;
     g.userData.usingSpriteStack = true;
     g.userData.damageState = 'normal';
   }
@@ -295,13 +384,15 @@ export class SpriteStackRenderer {
     const tex = this.assets.getTexture(baseKey);
     if (!tex) return;
 
-    const geo = this.getOrCreateStackGeometry(baseKey, 1.35, 1.35, 1.45, 0);
+    const geo = this.getOrCreateStackGeometry(baseKey, this.characterDisplaySize(baseKey, 1.35), 0);
     if (!geo) return;
     this.attachStackMesh(g, geo, tex, RENDER_LAYERS.PED.renderOrder);
 
     const downedKey = `${baseKey}_downed`;
     const downedTex = this.assets.getTexture(downedKey);
-    const downedGeo = downedTex ? this.getOrCreateStackGeometry(downedKey, 1.35, 1.68, 0.45, 0) : null;
+    const downedGeo = downedTex
+      ? this.getOrCreateStackGeometry(downedKey, this.characterDisplaySize(downedKey, 1.68), 0)
+      : null;
     if (downedTex && downedGeo) {
       const downedMesh = new THREE.Mesh(downedGeo, createSpriteStackMaterial(downedTex));
       downedMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
@@ -581,13 +672,7 @@ export class SpriteStackRenderer {
     if (!tex || !meta) return null;
 
     const pxToMeters = scaleMeters / Math.max(meta.sliceW, meta.sliceH);
-    const geo = this.getOrCreateStackGeometry(
-      key,
-      meta.sliceW * pxToMeters,
-      meta.sliceH * pxToMeters,
-      meta.sliceCount * pxToMeters * 1.15,
-      0,
-    );
+    const geo = this.getOrCreateStackGeometry(key, scaledDisplaySize(meta, pxToMeters), 0);
     if (!geo) return null;
 
     const mesh = new THREE.Mesh(geo, createSpriteStackMaterial(tex));
@@ -619,29 +704,11 @@ export class SpriteStackRenderer {
     g.add(bodyGroup);
     g.userData.bodyGroup = bodyGroup;
     g.userData.category = category;
+    // 灯火はテクスチャ読み込み前は物理寸法の前面・後面・屋根に置き、スプライトスタック昇格時にメタの位置へ置き直す
+    this.placeVehicleLights(g, category, resolveVehicleLightLayout(undefined, spec, 0));
     this.upgradeVehicleToSpriteStack(g, category);
 
-    if (category === 'police' || category === 'ambulance' || category === 'firetruck') {
-      const light = new THREE.Mesh(
-        new THREE.BoxGeometry(0.4, 0.22, 0.9),
-        new THREE.MeshBasicMaterial({ color: 0xef4444 }),
-      );
-      light.position.y = 1.65;
-      g.userData.sirenLight = light;
-      g.add(light);
-    }
-
-    // ブレーキランプ (vehicle_physics_spec 5.3節)
     if (category !== 'train') {
-      const brake = new THREE.Mesh(
-        new THREE.BoxGeometry(0.15, 0.2, spec.widthMeters * 0.72),
-        new THREE.MeshBasicMaterial({ color: 0xff1e42 }),
-      );
-      brake.position.set(-spec.lengthMeters * 0.5, 0.55, 0);
-      brake.visible = false;
-      g.userData.brakeLight = brake;
-      g.add(brake);
-
       const damageMarker = new THREE.Mesh(
         new THREE.SphereGeometry(0.45, 6, 6),
         new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.75 }),
@@ -663,27 +730,88 @@ export class SpriteStackRenderer {
       g.userData.driverDoor = doorPivot;
       g.add(doorPivot);
     }
+    return g;
+  }
 
-    // Dusk / Night モード用ヘッドライト光条（時間帯即時切替のため常に生成し visible で制御）
-    if (category !== 'train') {
+  /**
+   * 車両の灯火（回転灯・ブレーキランプ・ヘッドライト光条）の配置
+   *
+   * 既存の灯火を取り除き、灯火位置ごとに作り直す。回転灯は緊急車両だけ、ブレーキランプと光条は電車以外に付ける。
+   * 灯火位置は 4面図と灯火マスクからアセットパイプラインが求め、atlas メタの lights に入っている。
+   * @param g 車両グループ
+   * @param category 車両カテゴリ
+   * @param layout 灯火のローカル位置
+   */
+  private placeVehicleLights(g: THREE.Group, category: VehicleCategory, layout: VehicleLightLayout): void {
+    const old = [
+      ...((g.userData.sirenLights as THREE.Mesh[] | undefined) ?? []),
+      ...((g.userData.brakeLights as THREE.Mesh[] | undefined) ?? []),
+      ...((g.userData.headlights as THREE.Mesh[] | undefined) ?? []),
+    ];
+    for (const m of old) {
+      g.remove(m);
+      m.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      });
+    }
+    g.userData.sirenLights = [];
+    g.userData.brakeLights = [];
+    g.userData.headlights = [];
+
+    if (SIREN_CATEGORIES.has(category)) {
+      // 回転灯は描かれた灯の範囲に重ねる。回転タイプは光の帯 (VFX) を子に持つ
+      g.userData.sirenLights = layout.siren.map((l) => {
+        const light = new THREE.Mesh(
+          new THREE.BoxGeometry(l.size.x, l.size.y, l.size.z),
+          new THREE.MeshBasicMaterial({ color: SIREN_OFF_COLOR }),
+        );
+        light.position.copy(l.position);
+        light.userData.pattern = l.pattern;
+        if (l.pattern === 'rotate') {
+          const beam = createSirenBeam();
+          beam.visible = false;
+          light.add(beam);
+          light.userData.beam = beam;
+        }
+        g.add(light);
+        return light;
+      });
+    }
+    if (category === 'train') return;
+
+    // ブレーキランプ (vehicle_physics_spec 5.3節)。尾灯の範囲に重ねる
+    g.userData.brakeLights = layout.tail.map((l) => {
+      const brake = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.max(l.size.x, 0.05), Math.max(l.size.y, 0.05), Math.max(l.size.z, 0.05)),
+        new THREE.MeshBasicMaterial({ color: 0xff1e42 }),
+      );
+      brake.position.copy(l.position);
+      brake.visible = false;
+      g.add(brake);
+      return brake;
+    });
+
+    // Dusk / Night モード用ヘッドライト光条（時間帯即時切替のため常に生成し visible で制御）。前照灯ごとに 1 本、その灯から前方へ伸ばす
+    g.userData.headlights = layout.head.map((l) => {
       const cone = new THREE.Mesh(
-        new THREE.ConeGeometry(2.2, 8.5, 12, 1, true),
+        new THREE.ConeGeometry(HEADLIGHT_CONE_RADIUS, HEADLIGHT_CONE_REACH * 2, 12, 1, true),
         new THREE.MeshBasicMaterial({
           color: 0xfef9c3,
           transparent: true,
-          opacity: 0.22,
+          opacity: 0.18,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           side: THREE.DoubleSide,
         }),
       );
       cone.rotation.z = Math.PI / 2;
-      cone.position.set(spec.lengthMeters * 0.5 + 4.2, 0.35, 0);
+      cone.position.set(l.position.x + HEADLIGHT_CONE_REACH, l.position.y, l.position.z);
       cone.visible = this.enableHeadlights;
-      g.userData.headlights = cone;
       g.add(cone);
-    }
-    return g;
+      return cone;
+    });
   }
 
   /**
@@ -733,6 +861,7 @@ export class SpriteStackRenderer {
       depthTest: true,
       depthWrite: false,
     });
+    // 車体と同じく南北方向へ squash して足元に一致させる
     const m = new THREE.Mesh(new THREE.PlaneGeometry(spec.lengthMeters * 1.02, spec.widthMeters * 1.02), mat);
     m.rotation.x = -Math.PI / 2;
     m.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
@@ -831,13 +960,7 @@ export class SpriteStackRenderer {
     if (!tex || !meta) return;
 
     const pxToMeters = 1.05 / Math.max(meta.sliceW, meta.sliceH);
-    const geo = this.getOrCreateStackGeometry(
-      key,
-      meta.sliceW * pxToMeters,
-      meta.sliceH * pxToMeters,
-      meta.sliceCount * pxToMeters * 1.15,
-      -0.35,
-    );
+    const geo = this.getOrCreateStackGeometry(key, scaledDisplaySize(meta, pxToMeters), -0.35);
     if (!geo) return;
 
     const fallback = g.userData.fallback as THREE.Mesh | undefined;
@@ -950,8 +1073,19 @@ export class SpriteStackRenderer {
       this.group.add(shadow);
     }
     this.upgradeVehicleToSpriteStack(mesh, v.category);
-    mesh.position.set(v.x, v.z, v.y);
-    mesh.rotation.y = -v.angle;
+    // 坂道では地面の傾きに合わせて描く（水平のままだと上り側の車体が地面に埋まる）
+    const displaySize = (mesh.userData.displaySize as StackDisplaySize | undefined) ?? VEHICLES[v.category];
+    const pose = computeVehicleGroundPose(
+      (gx, gy) => world.getGroundElevationAt(gx, gy),
+      v.x,
+      v.y,
+      v.angle,
+      displaySize,
+      v.z,
+    );
+    mesh.position.set(v.x, pose.y, v.y);
+    // 向き (Y) → 縦の傾き (Z) → 横の傾き (X) の順にローカル軸で回す
+    mesh.rotation.set(pose.roll, -v.angle, pose.pitch, 'YZX');
     mesh.visible = true;
 
     this.updateVehicleDamageVisuals(mesh, v, dt);
@@ -1120,8 +1254,7 @@ export class SpriteStackRenderer {
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
     elapsedSec: number,
   ): void {
-    const brakeMesh = mesh.userData.brakeLight as THREE.Mesh | undefined;
-    if (brakeMesh) brakeMesh.visible = v.braking;
+    for (const brake of (mesh.userData.brakeLights as THREE.Mesh[] | undefined) ?? []) brake.visible = v.braking;
 
     this.updateVehicleSirenAndMarker(mesh, v, elapsedSec);
     this.updateVehicleDriverDoor(mesh, v.doorTimer);
@@ -1139,16 +1272,17 @@ export class SpriteStackRenderer {
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
     elapsedSec: number,
   ): void {
-    const sirenMesh = mesh.userData.sirenLight as THREE.Mesh | undefined;
-    if (sirenMesh) {
-      const mat = sirenMesh.material as THREE.MeshBasicMaterial;
-      let sirenColor = 0x991b1b;
-      if (v.sirenActive) {
-        const blinkRed = Math.floor(elapsedSec * 10) % 2 === 0;
-        sirenColor = blinkRed ? 0xef4444 : 0x3b82f6;
+    const sirens = (mesh.userData.sirenLights as THREE.Mesh[] | undefined) ?? [];
+    sirens.forEach((siren, i) => {
+      // 日本式の赤一色（点滅タイプは短い 2 回点灯、回転タイプは光の帯が回る）
+      const state = computeSirenState(siren.userData.pattern as SirenPattern, i, elapsedSec, v.sirenActive);
+      (siren.material as THREE.MeshBasicMaterial).color.setHex(state.color);
+      const beam = siren.userData.beam as THREE.Object3D | undefined;
+      if (beam) {
+        beam.visible = state.beamVisible;
+        beam.rotation.y = state.beamAngle;
       }
-      mat.color.setHex(sirenColor);
-    }
+    });
 
     const dmgMesh = mesh.userData.damageMarker as THREE.Mesh | undefined;
     if (!dmgMesh) return;
@@ -1229,9 +1363,34 @@ export class SpriteStackRenderer {
 
       if (p.id === localPlayerId) {
         this.xrayMesh.visible = p.alive;
-        this.xrayMesh.position.set(p.x, p.z + 0.7, p.y);
+        this.placeXraySilhouette(world, p.x, p.y, p.z);
       }
     }
+  }
+
+  /**
+   * X-Ray シルエットの配置
+   * 下端は自機の周り（円柱の半径より少し外）の地面の最高点より上に置く。坂道では上り側の地面が足元より高く、
+   * 円柱の下端が地面に埋まると、その地面が手前の遮蔽物として GreaterDepth を通り、遮蔽されていないのにシルエットが出るため。
+   * 上端は頭の高さ（足元 +1.35m）のまま。
+   * @param world ワールド状態
+   * @param x 自機のワールド X
+   * @param y 自機のワールド Y
+   * @param z 自機の足元の高さ
+   */
+  private placeXraySilhouette(world: WorldState, x: number, y: number, z: number): void {
+    let ground = world.getGroundElevationAt(x, y);
+    for (let i = 0; i < XRAY_GROUND_SAMPLES; i++) {
+      const a = (i / XRAY_GROUND_SAMPLES) * Math.PI * 2;
+      ground = Math.max(
+        ground,
+        world.getGroundElevationAt(x + Math.cos(a) * XRAY_GROUND_RING, y + Math.sin(a) * XRAY_GROUND_RING),
+      );
+    }
+    const top = z + XRAY_TOP;
+    const bottom = Math.min(Math.max(z, ground) + XRAY_GROUND_CLEARANCE, top - XRAY_MIN_HEIGHT);
+    this.xrayMesh.scale.set(1, top - bottom, 1);
+    this.xrayMesh.position.set(x, (top + bottom) / 2, y);
   }
 
   /**
@@ -1444,7 +1603,7 @@ export class SpriteStackRenderer {
    */
   private syncExplosionEvents(world: WorldState): void {
     for (const exp of world.recentExplosions) {
-      this.decals.addScorchMark(exp.x, exp.y, exp.radius);
+      this.decals.addScorchMark(exp.x, exp.y, exp.radius, world.getGroundElevationAt(exp.x, exp.y));
       this.vfxPool.spawnExplosion(exp);
       this.lightPool.spawnLight({
         x: exp.x,
@@ -1537,7 +1696,7 @@ export class SpriteStackRenderer {
     for (const blood of world.recentBloodSparks) {
       this.vfxPool.spawnBloodSpark(blood.x, blood.y, blood.dirX, blood.dirY);
       if (blood.isFatal && !blood.isCharred) {
-        this.decals.addBloodPool(blood.x, blood.y);
+        this.decals.addBloodPool(blood.x, blood.y, world.getGroundElevationAt(blood.x, blood.y));
       }
     }
     for (const jet of world.recentWaterJets) {

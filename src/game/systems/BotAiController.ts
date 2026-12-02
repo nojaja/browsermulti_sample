@@ -124,7 +124,7 @@ export class BotAiController {
     bot.botVehicleDecisionTimer = Math.max(0, (bot.botVehicleDecisionTimer ?? 0) - dt);
     if (bot.botVehicleDecisionTimer > 0) return;
 
-    const shouldSwitchToExit = hasWeapon && Math.random() < 0.5;
+    const shouldSwitchToExit = hasWeapon && this.world.random.next() < 0.5;
     bot.botVehiclePhase = shouldSwitchToExit ? 'exit_attack' : 'ram';
     if (!shouldSwitchToExit) {
       bot.botVehicleDecisionTimer = 3.0;
@@ -355,7 +355,7 @@ export class BotAiController {
       return currentTarget;
     }
     const candidates = others.slice(0, Math.min(2, others.length));
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)].player;
+    const chosen = candidates[Math.floor(this.world.random.next() * candidates.length)].player;
     bot.botTargetId = chosen.id;
     bot.botTargetTimer = 4.0;
     return chosen;
@@ -447,7 +447,8 @@ export class BotAiController {
       currentZ: bot.z,
       excludeVehicleId,
     });
-    const repathDelay = waypoints.length === 0 ? 0.55 + Math.random() * 0.25 : 0.35 + Math.random() * 0.15;
+    const repathDelay =
+      waypoints.length === 0 ? 0.55 + this.world.random.next() * 0.25 : 0.35 + this.world.random.next() * 0.15;
     const cache: BotPathState = {
       targetId: goalId,
       goalX,

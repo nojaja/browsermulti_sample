@@ -209,6 +209,7 @@ export class NpcVehicleManager {
    * @param y - スポーンY座標
    * @param angle - 初期向き（ラジアン）
    * @param roleOverride - ドライバーロールの明示指定（任意）
+   * @param placeOnLane - 最寄りの車線の上へ寄せるか（既定 true。ロードブロックは false）
    * @returns 生成された車両エンティティ
    */
   spawnNpcVehicle(
@@ -217,8 +218,9 @@ export class NpcVehicleManager {
     y: number,
     angle: number,
     roleOverride?: NpcDriverRole,
+    placeOnLane = false,
   ): VehicleEntity {
-    return this.trafficManager.spawnNpcVehicle(category, x, y, angle, roleOverride);
+    return this.trafficManager.spawnNpcVehicle(category, x, y, angle, roleOverride, placeOnLane);
   }
 
   /**
@@ -243,6 +245,8 @@ export class NpcVehicleManager {
    */
   notifyDangerEvent(x: number, y: number, kind: 'gunshot' | 'explosion' | 'fire', sourceId?: string | null): void {
     this.trafficManager.notifyDangerEvent(x, y, kind, sourceId);
+    // 周りの市民も逃げ出す（npc_vehicle_ai_spec.md §7.6）
+    this.pedManager.alertPedestriansToDanger(x, y);
   }
 
   /**

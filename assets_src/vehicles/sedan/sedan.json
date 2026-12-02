@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 22,
+      "sliceH": 40,
+      "sliceCount": 14,
+      "zOffset": 0
+    },
+    "generateDamaged": true,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "東京タクシー / セダン",
+    "maxSpeed": 26,
+    "accel": 16,
+    "turnRate": 2.8,
+    "maxHp": 130,
+    "massRatio": 1,
+    "rearEndStability": 2.2,
+    "brakeFriction": 2,
+    "handbrakeSlide": 0.55,
+    "skidThreshold": 0.5,
+    "antiStrength": 1,
+    "colorHex": "#facc15",
+    "widthMeters": 1.9,
+    "lengthMeters": 4.3,
+    "heightMeters": 1.7,
+    "specialAction": "none"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

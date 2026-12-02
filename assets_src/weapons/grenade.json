@@ -1,0 +1,14 @@
+{
+  "spec": {
+    "name": "手榴弾",
+    "damage": 110,
+    "pellets": 1,
+    "fireIntervalSec": 0.8,
+    "rangeMeters": 16,
+    "pickupAmmo": 6,
+    "maxAmmo": 20,
+    "explosionRadius": 4.5,
+    "isThrowable": true,
+    "appliesBurn": false
+  }
+}

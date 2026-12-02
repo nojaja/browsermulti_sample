@@ -1,0 +1,153 @@
+export const CHUNK_METERS = 200;
+export const REGION_CHUNKS = 4;
+export const REGION_METERS = CHUNK_METERS * REGION_CHUNKS;
+export const TERRAIN_CELL_METERS = 25;
+export const TERRAIN_CELLS_PER_CHUNK = CHUNK_METERS / TERRAIN_CELL_METERS;
+export const PLACEMENT_BLOCK_METERS = 10;
+export const PLACEMENT_BLOCKS_PER_CHUNK = CHUNK_METERS / PLACEMENT_BLOCK_METERS;
+
+export const DEFAULT_WORLD_CHUNKS_X = 20;
+export const DEFAULT_WORLD_CHUNKS_Y = 30;
+
+export type RoadProfileId = 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
+export type MedianStyleId = 'none' | 'planted_trees' | 'guardrail_lights' | 'expressway_pillars';
+export type SidewalkPatternId = 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';
+export type EdgeGeometryKind = 'line' | 'spline' | 'orthogonal';
+export type EdgeElevationMode = 'ground' | 'viaduct' | 'custom';
+export type AssetRenderMode = 'mesh_3d' | 'sprite_stack';
+
+export interface AssetManifestItem {
+  assetId: string;
+  renderMode: AssetRenderMode;
+  modelPath?: string;
+  spriteSheetPath?: string;
+  boundsMeters: [number, number, number];
+  spanBlocks: [number, number];
+  previewColor: string;
+  alignToRoad?: boolean;
+  foundationSkirtMeters?: number;
+  scaleFactor?: number;
+  sourceHash: string;
+}
+
+export interface AssetManifest {
+  version: string;
+  items: Record<string, AssetManifestItem>;
+}
+
+export interface BlueprintSlot {
+  assetId: string;
+  weight: number;
+  span: [number, number];
+  alignToRoad: boolean;
+  isFallback?: boolean;
+}
+
+export interface MapNode {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  hasTrafficLight?: boolean;
+  override?: 'scramble' | 'roundabout' | 'no_crosswalk';
+}
+
+export interface MapEdge {
+  id: string;
+  kind: 'road' | 'rail' | 'sidewalk' | 'river';
+  from: string;
+  to: string;
+  geometryType: EdgeGeometryKind;
+  controlPoints: Array<[number, number]>;
+  elevationMode: EdgeElevationMode;
+  customHeightMeters?: number;
+  roadProfile: RoadProfileId;
+  medianStyle: MedianStyleId;
+  sidewalkLeft: SidewalkPatternId;
+  sidewalkRight: SidewalkPatternId;
+}
+
+export interface ZoningArea {
+  id: string;
+  priority: number;
+  biome: string;
+  archetype: string;
+  heightMultiplier: number;
+  density: number;
+  seed: number;
+  polygon: Array<[number, number]>;
+  fixedBlueprintId?: string;
+}
+
+export interface TerrainCell {
+  z: number;
+  slopeEast: boolean;
+  slopeSouth: boolean;
+}
+
+export interface ManualStamp {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  rotationRad: number;
+  assetId: string;
+}
+
+export type MapObjectKind =
+  | 'pickup_weapon'
+  | 'pickup_health'
+  | 'pickup_armor'
+  | 'pickup_powerup'
+  | 'lamp'
+  | 'vending'
+  | 'traffic_light'
+  | 'paint_shop'
+  | 'crusher';
+
+export interface MapObjectPlacement {
+  id: string;
+  kind: MapObjectKind;
+  x: number;
+  y: number;
+  z: number;
+  subKind?: string;
+}
+
+export interface MapSpecMeta {
+  name: string;
+  description: string;
+  width: number;
+  height: number;
+  seed: number;
+  hasCircularTrain: boolean;
+}
+
+export interface MapProject {
+  version: string;
+  id?: string;
+  spec?: MapSpecMeta;
+  seed: number;
+  chunksX: number;
+  chunksY: number;
+  style?: {
+    buildingStyle?: 'v2_window_box' | 'v3_glb';
+  };
+  nodes: MapNode[];
+  edges: MapEdge[];
+  zoningAreas: ZoningArea[];
+  terrainCells: TerrainCell[];
+  manualStamps: ManualStamp[];
+  objects?: MapObjectPlacement[];
+  suppressedObjectIds?: string[];
+  tileRoles?: Record<string, string>;
+}
+
+export interface ChunkSummary {
+  cx: number;
+  cy: number;
+  biome: string;
+  avgElevation: number;
+  congestionFactor: number;
+  lastUpdatedTick: number;
+}

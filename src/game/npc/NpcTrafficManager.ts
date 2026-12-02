@@ -15,6 +15,7 @@ import {
 } from '../config/npcConfig';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../constants';
 import type { INpcVehicleManager as NpcVehicleManager, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import { LaneDriver, snapToLane } from './LaneDriving';
 import type { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { isRestrictedRoadArea } from './PoliceDispatchSystem';
 import {
@@ -51,6 +52,8 @@ export class NpcTrafficManager {
   private spawnTimer = 0;
   private spawnCycleCount = 0;
   private busSpawnTimer = 0;
+  /** 車線走行（v3 マップの通常交通） */
+  private readonly laneDriver: LaneDriver;
 
   /**
    * NpcTrafficManager インスタンスの初期化
@@ -62,7 +65,12 @@ export class NpcTrafficManager {
   constructor(
     private readonly world: WorldState,
     private readonly manager: NpcVehicleManager,
-  ) {}
+  ) {
+    // 車線走行はオーバーシュートしない減衰追従で操舵する（§2.2 の高精度レーン追従）
+    this.laneDriver = new LaneDriver(world, (v, angle, speed, dt) =>
+      this.steerTowards(v, angle, speed, dt, 1.4, false),
+    );
+  }
 
   /**
    * 交通シミュレーションの1フレーム更新
@@ -170,7 +178,7 @@ export class NpcTrafficManager {
     }
     r -= zone.good_car_ratio;
     if (r < zone.bad_car_ratio) {
-      const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van'];
+      const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van', 'adtruck', 'kei_truck', 'postvan'];
       return badPool[Math.floor((roll * 100) % badPool.length)];
     }
     r -= zone.bad_car_ratio;
@@ -205,6 +213,7 @@ export class NpcTrafficManager {
    * @param y - スポーンY座標
    * @param angle - 初期向き（ラジアン）
    * @param roleOverride - ドライバーロールの明示指定（任意）
+   * @param placeOnLane - 最寄りの車線の上へ寄せるか（既定 true。ロードブロックは道路を塞ぐ向きに置くため false）
    * @returns 生成された車両エンティティ
    */
   spawnNpcVehicle(
@@ -213,7 +222,15 @@ export class NpcTrafficManager {
     y: number,
     angle: number,
     roleOverride?: NpcDriverRole,
+    placeOnLane = false,
   ): VehicleEntity {
+    // 車両は車道の車線の上にだけ出現させる（npc_vehicle_ai_spec.md §7.5。ロードブロックは道路を塞ぐ向きに置くため除く）
+    const snapped = placeOnLane && this.world.laneNetwork ? snapToLane(this.world.laneNetwork, x, y) : null;
+    if (snapped) {
+      x = snapped.x;
+      y = snapped.y;
+      angle = snapped.angle;
+    }
     const isPoliceRole =
       (roleOverride !== undefined && POLICE_DRIVER_ROLES.has(roleOverride)) || POLICE_VEHICLE_CATEGORIES.has(category);
 
@@ -249,6 +266,7 @@ export class NpcTrafficManager {
       avoidanceMode: 'none',
       avoidanceTimer: 0,
       avoidanceDir: 1,
+      laneId: snapped?.path.id ?? null,
     };
 
     if (category === 'ambulance' || category === 'firetruck') {
@@ -495,6 +513,63 @@ export class NpcTrafficManager {
    * @param ambientPoliceCount - 現在の巡回パトカー数
    * @returns スポーンした車両カテゴリ（失敗時は null）
    */
+  /**
+   * 巡回車両スポーンの 1 回分の座標・車線試行を行う
+   * @param anchor - 基準プレイヤー座標
+   * @param anchor.x - 基準X座標
+   * @param anchor.y - 基準Y座標
+   * @param effectiveZone - 実効ゾーン設定
+   * @param vIdx - スポーンインデックス
+   * @param attempt - 試行回数
+   * @param maxWanted - プレイヤー最大手配度
+   * @param ambientPoliceCount - 現在の巡回パトカー数
+   * @returns スポーンした車両カテゴリ（失敗時は null）
+   */
+  private trySpawnAmbientAttempt(
+    anchor: { x: number; y: number },
+    effectiveZone: MapZone | null,
+    vIdx: number,
+    attempt: number,
+    maxWanted: number,
+    ambientPoliceCount: number,
+  ): VehicleCategory | null {
+    const map = this.world.map;
+    const seed = this.manager.peekSeq() + vIdx * 17 + attempt;
+    const coord = this.pickRandomTileAroundAnchor(anchor, seed, attempt, 1.618, 13, 7, SPAWN_MAX_DIST);
+    if (!coord) return null;
+    const { tx, ty, idx } = coord;
+    if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) return null;
+
+    // v3 マップは車線の中心線上へ寄せてから可視範囲外を確かめる（車道限定のスポーン §7.5）
+    const lanePos = this.world.laneNetwork
+      ? snapToLane(this.world.laneNetwork, (tx + 0.5) * map.tileSize, (ty + 0.5) * map.tileSize)
+      : null;
+    const sx = lanePos?.x ?? (tx + 0.5) * map.tileSize;
+    const sy = lanePos?.y ?? (ty + 0.5) * map.tileSize;
+    if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return null;
+
+    const spawnAngle = lanePos?.angle ?? chooseNextDirectionAngle(map.roadArrows[idx], 0, false, 0.2);
+    let cat = this.pickCategoryForZone(effectiveZone, ((seed + 1) * 0.37) % 1);
+    if (cat === 'police' && (maxWanted >= 1 || ambientPoliceCount >= 2)) {
+      cat = 'sedan';
+    }
+    this.spawnNpcVehicle(cat, sx, sy, spawnAngle, undefined, lanePos !== null);
+    return cat;
+  }
+
+  /**
+   * 周囲道路タイルへ巡回用NPC車両を1台スポーン試行する
+   * 概要: 最大8回の座標サンプリングで視界外の道路タイルを見つけ、ゾーンに応じた車両を生成する
+   * 理由: 車両スポーン試行ループを分離し manageTrafficPopulation の複雑度を下げるため
+   * @param anchor - 基準プレイヤー座標
+   * @param anchor.x - 基準X座標
+   * @param anchor.y - 基準Y座標
+   * @param effectiveZone - 実効ゾーン設定
+   * @param vIdx - スポーンインデックス
+   * @param maxWanted - プレイヤー最大手配度
+   * @param ambientPoliceCount - 現在の巡回パトカー数
+   * @returns スポーンした車両カテゴリ（失敗時は null）
+   */
   private trySpawnSingleAmbientVehicle(
     anchor: { x: number; y: number },
     effectiveZone: MapZone | null,
@@ -502,25 +577,9 @@ export class NpcTrafficManager {
     maxWanted: number,
     ambientPoliceCount: number,
   ): VehicleCategory | null {
-    const map = this.world.map;
     for (let attempt = 0; attempt < 8; attempt++) {
-      const seed = this.manager.peekSeq() + vIdx * 17 + attempt;
-      const coord = this.pickRandomTileAroundAnchor(anchor, seed, attempt, 1.618, 13, 7, SPAWN_MAX_DIST);
-      if (!coord) continue;
-      const { tx, ty, idx } = coord;
-      if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) continue;
-
-      const sx = (tx + 0.5) * map.tileSize;
-      const sy = (ty + 0.5) * map.tileSize;
-      if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) continue;
-
-      const spawnAngle = chooseNextDirectionAngle(map.roadArrows[idx], 0, false, 0.2);
-      let cat = this.pickCategoryForZone(effectiveZone, ((seed + 1) * 0.37) % 1);
-      if (cat === 'police' && (maxWanted >= 1 || ambientPoliceCount >= 2)) {
-        cat = 'sedan';
-      }
-      this.spawnNpcVehicle(cat, sx, sy, spawnAngle);
-      return cat;
+      const cat = this.trySpawnAmbientAttempt(anchor, effectiveZone, vIdx, attempt, maxWanted, ambientPoliceCount);
+      if (cat) return cat;
     }
     return null;
   }
@@ -634,7 +693,7 @@ export class NpcTrafficManager {
 
       const spawn = this.findBusSpawnPointNearStop(fac.x, fac.y);
       if (spawn) {
-        this.spawnNpcVehicle('bus', spawn.x, spawn.y, spawn.angle, 'bus_driver');
+        this.spawnNpcVehicle('bus', spawn.x, spawn.y, spawn.angle, 'bus_driver', true);
         return;
       }
     }
@@ -1100,6 +1159,32 @@ export class NpcTrafficManager {
    * @param v - NPC車両
    * @param dt - 経過時間（秒）
    */
+  /**
+   * 障害物回避および道路アライメント・矢印巡回操舵を実行する
+   * @param v - NPC車両
+   * @param maxSpd - 実効最大速度
+   * @param dt - 経過時間（秒）
+   * @param isActivePolice - 追跡中の警察車両か
+   * @returns いずれかの操舵制御で処理完了した場合は true
+   */
+  private driveFallbackSteer(v: VehicleEntity, maxSpd: number, dt: number, isActivePolice: boolean): boolean {
+    const ai = v.aiDriver;
+    if (!ai) return false;
+    const excludeVehicleId = this.resolveExcludeVehicleId(ai.targetEntityId);
+    if (!isActivePolice && this.tryObstacleAvoidance(v, dt, maxSpd, excludeVehicleId, !ai.aggression)) {
+      return true;
+    }
+    if (ai.state === 'blocked_honking') {
+      ai.state = 'patrol';
+    }
+    return this.tryRoadAlignmentOrMissionSteer(v, maxSpd, dt) || this.followRoadTrafficNavigation(v, maxSpd, dt);
+  }
+
+  /**
+   * NPC車両の通常前進走行を制御する
+   * @param v - NPC車両
+   * @param dt - 経過時間（秒）
+   */
   private driveNpcVehicleForward(v: VehicleEntity, dt: number): void {
     const ai = v.aiDriver;
     if (!ai) return;
@@ -1111,17 +1196,13 @@ export class NpcTrafficManager {
       this.applyBrakingStop(v, dt);
       return;
     }
-    const excludeVehicleId = this.resolveExcludeVehicleId(ai.targetEntityId);
-    if (!isActivePolice && this.tryObstacleAvoidance(v, dt, maxSpd, excludeVehicleId, !ai.aggression)) {
+    ai.laneFallbackTimer = Math.max(0, (ai.laneFallbackTimer ?? 0) - dt);
+    // v3 マップの通常走行は車線に沿う（左側通行。npc_vehicle_ai_spec.md §7）
+    if (this.canDriveOnLane(v) && this.laneDriver.drive(v, maxSpd, dt)) {
+      if (ai.state === 'blocked_honking') ai.state = 'patrol';
       return;
     }
-    if (ai.state === 'blocked_honking') {
-      ai.state = 'patrol';
-    }
-    if (this.tryRoadAlignmentOrMissionSteer(v, maxSpd, dt)) {
-      return;
-    }
-    if (this.followRoadTrafficNavigation(v, maxSpd, dt)) {
+    if (this.driveFallbackSteer(v, maxSpd, dt, isActivePolice)) {
       return;
     }
 
@@ -1129,6 +1210,20 @@ export class NpcTrafficManager {
     v.throttleActive = true;
     v.vx = Math.cos(v.angle) * maxSpd;
     v.vy = Math.sin(v.angle) * maxSpd;
+  }
+
+  /**
+   * 車線走行の対象か（v3 マップの通常巡回のみ。攻撃的運転・追跡・命令・回避・道路復帰中は従来の操舵）
+   * @param v - NPC車両
+   * @returns 車線に沿って走らせるなら true
+   */
+  private canDriveOnLane(v: VehicleEntity): boolean {
+    const ai = v.aiDriver;
+    if (!this.world.laneNetwork || !ai || ai.aggression || v.jammedAccelerator) return false;
+    if (v.isPoliceNpc && v.policeTargetId) return false;
+    if (ai.missionOrder || (ai.state !== 'patrol' && ai.state !== 'blocked_honking')) return false;
+    if ((ai.roadAlignTimer ?? 0) > 0 || (ai.avoidanceMode ?? 'none') !== 'none') return false;
+    return (ai.laneFallbackTimer ?? 0) <= 0;
   }
 
   /**

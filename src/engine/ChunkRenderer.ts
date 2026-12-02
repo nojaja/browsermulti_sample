@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   type CityMapData,
   ELEVATION_STEP_METERS,
@@ -8,6 +9,13 @@ import {
   ROAD_ARROW_UP,
   TileType,
 } from '../map/MapData';
+import {
+  attachSeeThroughShader,
+  createSeeThroughUniforms,
+  type SeeThroughState,
+  type SeeThroughUniforms,
+  updateSeeThroughUniforms,
+} from '../map/SeeThroughShader';
 import { computeBuildingLidShading, getTimeOfDayPalette, RENDER_LAYERS, type TimeOfDay } from './LightingShadowSystem';
 import { TerrainAssets } from './TerrainAssets';
 
@@ -82,13 +90,7 @@ const BIOME_PALETTE: ReadonlyArray<[number, number, number]> = [
  */
 export class ChunkRenderer {
   readonly group = new THREE.Group();
-  private bldgUniforms = {
-    uPlayerScreenPos: { value: new THREE.Vector2(0.5, 0.5) },
-    uPlayerDepth: { value: 1.0 },
-    uCutoutRadiusPx: { value: 64.0 },
-    uResolution: { value: new THREE.Vector2(1280, 720) },
-    uOccludedFactor: { value: 0.0 },
-  };
+  private bldgUniforms: SeeThroughUniforms = createSeeThroughUniforms();
   private readonly terrainAssets: TerrainAssets;
   private bldgMat: THREE.MeshLambertMaterial | null = null;
   private lampBulbMat: THREE.MeshBasicMaterial | null = null;
@@ -126,6 +128,9 @@ export class ChunkRenderer {
     this.buildCrosswalksAndStopLines(ctx, buckets.crosswalk, buckets.stopLine);
     this.buildElevatedLayer(ctx, buckets.elevated);
     this.buildStreetProps(ctx, timeOfDay);
+    this.group.traverse((obj) => {
+      obj.frustumCulled = false;
+    });
   }
 
   /**
@@ -583,7 +588,7 @@ export class ChunkRenderer {
     const bldgTex = assets.getTexture(timeOfDay === 'noon' ? 'building_window_noon' : 'building_window_night');
     const boxGeo = new THREE.BoxGeometry(ts * 0.96, 1, ts * 0.96);
     const bldgMat = new THREE.MeshLambertMaterial({ map: bldgTex });
-    this.attachSeeThroughShader(bldgMat);
+    attachSeeThroughShader(bldgMat, this.bldgUniforms);
     this.bldgMat = bldgMat;
 
     const bldgMesh = new THREE.InstancedMesh(boxGeo, bldgMat, buildingIndices.length);
@@ -607,70 +612,6 @@ export class ChunkRenderer {
     bldgMesh.instanceMatrix.needsUpdate = true;
     if (bldgMesh.instanceColor) bldgMesh.instanceColor.needsUpdate = true;
     this.group.add(bldgMesh);
-  }
-
-  /**
-   * 建物マテリアルへ Bayer ディザ透視シェーダ注入
-   * @param bldgMat 建物用 MeshLambertMaterial
-   * @description プレイヤー背面にある建物のスクリーン領域を Bayer 4x4 ディザで透過する。
-   */
-  private attachSeeThroughShader(bldgMat: THREE.MeshLambertMaterial): void {
-    /**
-     * シェーダーコンパイル前フック
-     *
-     * 標準の MeshLambertMaterial フラグメントシェーダーへ Bayer 4x4 ディザ・カットアウト処理を注入する。
-     * 建物に隠れたプレイヤー周囲を網点状に透視可能にするため。
-     * @param shader Three.js シェーダーパラメータオブジェクト
-     */
-    bldgMat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.bldgUniforms);
-      shader.fragmentShader =
-        `
-        uniform vec2 uPlayerScreenPos;
-        uniform float uPlayerDepth;
-        uniform float uCutoutRadiusPx;
-        uniform vec2 uResolution;
-        uniform float uOccludedFactor;
-        float bayer4x4(vec2 p) {
-          int x = int(mod(p.x, 4.0));
-          int y = int(mod(p.y, 4.0));
-          int idx = y * 4 + x;
-          if (idx == 0) return 0.0/16.0;
-          if (idx == 1) return 8.0/16.0;
-          if (idx == 2) return 2.0/16.0;
-          if (idx == 3) return 10.0/16.0;
-          if (idx == 4) return 12.0/16.0;
-          if (idx == 5) return 4.0/16.0;
-          if (idx == 6) return 14.0/16.0;
-          if (idx == 7) return 6.0/16.0;
-          if (idx == 8) return 3.0/16.0;
-          if (idx == 9) return 11.0/16.0;
-          if (idx == 10) return 1.0/16.0;
-          if (idx == 11) return 9.0/16.0;
-          if (idx == 12) return 15.0/16.0;
-          if (idx == 13) return 7.0/16.0;
-          if (idx == 14) return 13.0/16.0;
-          return 5.0/16.0;
-        }
-        ` +
-        shader.fragmentShader.replace(
-          '#include <dithering_fragment>',
-          `
-          if (uOccludedFactor > 0.001 && gl_FragCoord.z < uPlayerDepth) {
-            vec2 playerPx = uPlayerScreenPos * uResolution;
-            float dist = distance(gl_FragCoord.xy, playerPx);
-            if (dist < uCutoutRadiusPx) {
-              float normDist = dist / uCutoutRadiusPx;
-              float fade = (1.0 - smoothstep(0.35, 1.0, normDist)) * uOccludedFactor * 0.85;
-              if (fade > bayer4x4(gl_FragCoord.xy)) {
-                discard;
-              }
-            }
-          }
-          #include <dithering_fragment>
-          `,
-        );
-    };
   }
 
   /**
@@ -1173,40 +1114,55 @@ export class ChunkRenderer {
 
   /**
    * 街灯 InstancedMesh 構築
-   * @param dummy 行列計算用ダミーオブジェクト
+   * @param _dummy 行列計算用ダミーオブジェクト（未使用）
    * @param lamps 街灯座標配列
-   * @param timeOfDay 時間帯
+   * @param _timeOfDay 時間帯（未使用）
    * @param getPropElev 標高取得コールバック
    * @description 街灯の支柱と発光ヘッドの InstancedMesh を生成する。
    */
   private buildLampMeshes(
-    dummy: THREE.Object3D,
+    _dummy: THREE.Object3D,
     lamps: Array<{ x: number; y: number }>,
-    timeOfDay: TimeOfDay,
+    _timeOfDay: TimeOfDay,
     getPropElev: (px: number, py: number) => number,
   ): void {
-    if (lamps.length === 0) return;
-    const poleMesh = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.1, 0.12, 3.2, 6),
-      new THREE.MeshLambertMaterial({ color: 0x64748b }),
-      lamps.length,
-    );
-    const bulbMat = new THREE.MeshBasicMaterial({ color: timeOfDay === 'noon' ? 0xcbd5e1 : 0xfef08a });
-    this.lampBulbMat = bulbMat;
-    const bulbMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.2, 0.45), bulbMat, lamps.length);
-    lamps.forEach((p, k) => {
-      const ez = getPropElev(p.x, p.y);
-      dummy.position.set(p.x, 1.6 + ez, p.y);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      poleMesh.setMatrixAt(k, dummy.matrix);
+    this.placePropModelInstances('./assets/v3/models/light-square.glb', lamps, getPropElev, 2.0);
+  }
 
-      dummy.position.set(p.x, 3.25 + ez, p.y);
-      dummy.updateMatrix();
-      bulbMesh.setMatrixAt(k, dummy.matrix);
-    });
-    this.group.add(poleMesh, bulbMesh);
+  /**
+   * 処理名: 外部 GLB 小物の配置
+   *
+   * 処理概要:
+   * GLB を非同期に読み込み、各座標の地面標高へ複製を配置する。読み込みに失敗した場合は警告を出して小物を省略する
+   *
+   * 実装理由:
+   * 街灯・自販機は外部アセット化されており、配信環境やテスト環境で取得できなくても
+   * 未処理の Promise 拒否にせず、マップ描画を継続するため
+   * @param url GLB の URL
+   * @param points 配置座標
+   * @param getPropElev 標高取得コールバック
+   * @param scale 拡大率
+   */
+  private placePropModelInstances(
+    url: string,
+    points: Array<{ x: number; y: number }>,
+    getPropElev: (px: number, py: number) => number,
+    scale = 1.0,
+  ): void {
+    if (points.length === 0 || typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    new GLTFLoader()
+      .loadAsync(url)
+      .then((gltf) => {
+        for (const p of points) {
+          const clone = gltf.scene.clone();
+          clone.position.set(p.x, getPropElev(p.x, p.y), p.y);
+          clone.scale.setScalar(scale);
+          this.group.add(clone);
+        }
+      })
+      .catch((err: unknown) => {
+        console.warn(`[ChunkRenderer] 小物モデルを読み込めないため省略します: ${url}`, err);
+      });
   }
 
   /**
@@ -1230,31 +1186,17 @@ export class ChunkRenderer {
 
   /**
    * 自動販売機 InstancedMesh 構築
-   * @param dummy 行列計算用ダミーオブジェクト
+   * @param _dummy 行列計算用ダミーオブジェクト（未使用）
    * @param vendings 自販機座標配列
    * @param getPropElev 標高取得コールバック
    * @description 自動販売機ボックスの InstancedMesh を生成する。
    */
   private buildVendingMeshes(
-    dummy: THREE.Object3D,
+    _dummy: THREE.Object3D,
     vendings: Array<{ x: number; y: number }>,
     getPropElev: (px: number, py: number) => number,
   ): void {
-    if (vendings.length === 0) return;
-    const vendMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.85, 1.6, 0.6),
-      new THREE.MeshBasicMaterial({ color: 0x0ea5e9 }),
-      vendings.length,
-    );
-    vendings.forEach((p, k) => {
-      const ez = getPropElev(p.x, p.y);
-      dummy.position.set(p.x, 0.8 + ez, p.y);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      vendMesh.setMatrixAt(k, dummy.matrix);
-    });
-    this.group.add(vendMesh);
+    this.placePropModelInstances('./assets/v3/models/vending_machine.glb', vendings, getPropElev);
   }
 
   /**
@@ -1262,28 +1204,10 @@ export class ChunkRenderer {
    *
    * ビル裏に自機がいる場合の Bayer ディザ・カットアウト用ユニフォームを更新する。
    * プレイヤーのスクリーン座標と遮蔽状態に追従して滑らかにカットアウトをフェードさせるため。
-   * @param screenU プレイヤーのスクリーン U 座標（0..1）
-   * @param screenV プレイヤーのスクリーン V 座標（0..1）
-   * @param playerFragZ プレイヤーのクリップ空間深度
-   * @param resW ビューポート幅（ピクセル）
-   * @param resH ビューポート高さ（ピクセル）
-   * @param occluded 自機が建物に遮蔽されているか
+   * @param state 自機の画面位置・深度・解像度・透かし窓の半径・遮蔽状態
    * @param dt 経過時間（秒）
    */
-  updateSeeThrough(
-    screenU: number,
-    screenV: number,
-    playerFragZ: number,
-    resW: number,
-    resH: number,
-    occluded: boolean,
-    dt: number,
-  ): void {
-    this.bldgUniforms.uPlayerScreenPos.value.set(screenU, screenV);
-    this.bldgUniforms.uPlayerDepth.value = playerFragZ;
-    this.bldgUniforms.uResolution.value.set(resW, resH);
-    const target = occluded ? 1.0 : 0.0;
-    const cur = this.bldgUniforms.uOccludedFactor.value;
-    this.bldgUniforms.uOccludedFactor.value += (target - cur) * Math.min(1, dt * 12);
+  updateSeeThrough(state: SeeThroughState, dt: number): void {
+    updateSeeThroughUniforms(this.bldgUniforms, state, dt);
   }
 }

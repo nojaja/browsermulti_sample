@@ -1,0 +1,17 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 12,
+      "sliceH": 10,
+      "sliceCount": 7,
+      "zOffset": 0
+    },
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

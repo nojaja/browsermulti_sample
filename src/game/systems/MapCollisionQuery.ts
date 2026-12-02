@@ -1,6 +1,18 @@
+import type { WalkSurfaceIndex } from '../../../domain/road/walkSurface';
+import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
 import { BIOME_LIST, type BiomeId, type CityMapData, ELEVATION_STEP_METERS, TileType } from '../../map/MapData';
 import type { PlayerActor } from '../CharacterActor';
 import { PLAYER_VISIBILITY_RADIUS } from '../constants';
+
+/** MapCollisionQuery の生成オプション */
+export interface MapCollisionQueryOptions {
+  /** v3 マップの地形面（旧タイルマップは null） */
+  terrain: TerrainSurface | null;
+  /** v3 マップの地上の車道・歩道の上面（地形より上に貼られた描画面。旧タイルマップや道路なしは null） */
+  walkSurface?: WalkSurfaceIndex | null;
+  /** [0, 1) の乱数源（ワールドのシード付き乱数） */
+  random: () => number;
+}
 
 type SpawnCandidate = { x: number; y: number; minDist: number } | null;
 type SpawnSearchState = {
@@ -15,14 +27,17 @@ type SpawnSearchState = {
 export class MapCollisionQuery {
   /**
    * マップ衝突クエリの初期化。
-   * マップデータとプレイヤー一覧取得関数を保持する。
+   * マップデータ・プレイヤー一覧取得関数・地形面・乱数源を保持する。
    * 地形・建物・可視範囲の判定ロジックをワールド状態から分離するため。
+   * 地形面と乱数源は生成時に受け取り、グローバルなキャッシュや Math.random を参照しない（冪等性のため）。
    * @param map 都市マップデータ
    * @param getPlayers プレイヤー一覧を返すコールバック
+   * @param options 地形面 (v3 マップ。無ければ旧タイル標高) と [0,1) の乱数源
    */
   constructor(
     private readonly map: CityMapData,
     private readonly getPlayers: () => Iterable<PlayerActor>,
+    private readonly options: MapCollisionQueryOptions,
   ) {}
 
   /**
@@ -62,13 +77,21 @@ export class MapCollisionQuery {
 
   /**
    * ワールド座標地面高度取得。
-   * タイルの基本標高とスロープ傾斜を補間してワールド座標の地面高さ（m）を算出する。
-   * 段差や坂道上のキャラクター・車両の高さ追従を正確に行うため。
+   * v3 マップでは描画している地形メッシュ（サブ区画の 2 三角形・崖のスロープ化を含む）と同じ高さを返す。
+   * 地上の車道・歩道の上では、地形より上に貼られた描画面（車道 +0.25m・歩道 +0.32m）の高さを返す（高架の床版は除く）。
+   * 旧タイルマップではタイルの基本標高とスロープ傾斜を補間する。
+   * 段差や坂道上のキャラクター・車両・アイテムの高さを、見えている地面と一致させるため。
    * @param wx ワールドX座標
    * @param wy ワールドY座標
    * @returns 地面の高さ（メートル）
    */
   getGroundElevationAt(wx: number, wy: number): number {
+    const { terrain } = this.options;
+    if (terrain) {
+      const ground = terrain.meshHeightAt(wx, wy);
+      const paved = this.options.walkSurface?.heightAt(wx, wy) ?? null;
+      return paved !== null && paved > ground ? paved : ground;
+    }
     const ts = this.map.tileSize;
     const fx = wx / ts;
     const fy = wy / ts;
@@ -85,12 +108,8 @@ export class MapCollisionQuery {
     }
     const u = Math.max(0, Math.min(1, fx - tx));
     const v = Math.max(0, Math.min(1, fy - ty));
-    let t = 0;
-    if (slope === 1) t = 1 - v;
-    else if (slope === 2) t = u;
-    else if (slope === 3) t = v;
-    else if (slope === 4) t = 1 - u;
-    return (baseElev + t) * ELEVATION_STEP_METERS;
+    const slopeOffsets: Record<number, number> = { 1: 1 - v, 2: u, 3: v, 4: 1 - u };
+    return (baseElev + (slopeOffsets[slope] ?? 0)) * ELEVATION_STEP_METERS;
   }
 
   /**
@@ -170,6 +189,34 @@ export class MapCollisionQuery {
    */
   isTileBlockedForZ(tx: number, ty: number, currentZ: number, refX?: number, refY?: number, radius = 0.5): boolean {
     if (this.isBuildingTile(tx, ty)) return true;
+    const { terrain } = this.options;
+    if (terrain) {
+      // v3 地形: 崖（崖スロープ化された道路帯を除く）の上段だけを壁とみなす
+      const ts = this.map.tileSize;
+      const evalRes = terrain.evaluate((tx + 0.5) * ts, (ty + 0.5) * ts);
+      return evalRes.isCliffEdge && evalRes.z > currentZ + 0.65;
+    }
+    return this.isLegacyStepBlocked(tx, ty, currentZ, refX, refY, radius);
+  }
+
+  /**
+   * 旧タイル地形の段差判定（スロープの出口とつながっていれば進入できる）
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @param currentZ 現在のZ高度
+   * @param refX 判定対象のワールドX座標
+   * @param refY 判定対象のワールドY座標
+   * @param radius 衝突半径
+   * @returns 進入不可の場合は true
+   */
+  private isLegacyStepBlocked(
+    tx: number,
+    ty: number,
+    currentZ: number,
+    refX: number | undefined,
+    refY: number | undefined,
+    radius: number,
+  ): boolean {
     const i = ty * this.map.width + tx;
     const slope = this.map.slopeTiles ? this.map.slopeTiles[i] : 0;
     if (slope === 0 && this.map.baseElevations) {
@@ -328,7 +375,7 @@ export class MapCollisionQuery {
    * @returns ランダムに選ばれた座標
    */
   private pickRandomSpawn(candidates: ReadonlyArray<{ x: number; y: number }>): { x: number; y: number } {
-    const idx = Math.floor(Math.random() * candidates.length);
+    const idx = Math.floor(this.options.random() * candidates.length);
     return candidates[idx] ?? candidates[0];
   }
 

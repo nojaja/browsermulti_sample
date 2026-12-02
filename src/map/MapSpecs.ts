@@ -71,3 +71,28 @@ export const MAPS: MapSpec[] = [
     hasCircularTrain: true,
   },
 ];
+
+let catalogLoadPromise: Promise<MapSpec[]> | null = null;
+
+/**
+ * ビルド時に生成された public/maps/v3/index.json からマップ一覧を読み込み MAPS を更新する
+ * @returns 読み込み後のマップ一覧（同時呼び出しは同じ Promise を共有する）
+ */
+export function loadMapCatalog(): Promise<MapSpec[]> {
+  if (typeof fetch !== 'function') {
+    return Promise.resolve(MAPS);
+  }
+  if (!catalogLoadPromise) {
+    catalogLoadPromise = fetch('./maps/v3/index.json')
+      .then(async (res) => {
+        if (!res.ok) return MAPS;
+        const list = (await res.json()) as Array<MapSpec & { file?: string }>;
+        if (Array.isArray(list) && list.length > 0) {
+          MAPS.splice(0, MAPS.length, ...list);
+        }
+        return MAPS;
+      })
+      .catch(() => MAPS);
+  }
+  return catalogLoadPromise;
+}

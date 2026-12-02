@@ -48,7 +48,10 @@ export type VehicleCategory =
   | 'apc'
   | 'land_roamer'
   | 'armed_land_roamer'
-  | 'gang_car';
+  | 'gang_car'
+  | 'adtruck'
+  | 'kei_truck'
+  | 'postvan';
 
 export interface VehicleSpec {
   category: VehicleCategory;
@@ -70,6 +73,24 @@ export interface VehicleSpec {
   heightMeters: number;
   specialAction: 'none' | 'siren' | 'siren_heal' | 'water_cannon' | 'armored' | 'rail' | 'cannon' | 'turret';
   isLawEnforcement?: boolean;
+  /** 車両の周囲に流す BGM（宣伝トラックの宣伝曲など） */
+  music?: VehicleMusicSpec;
+}
+
+/** 車両の周囲に流す BGM の設定（assets_src/vehicles/<id>/<id>.json の spec.music） */
+export interface VehicleMusicSpec {
+  /** 曲の音声アセットキー（'bgm/<assets_src/bgm の mp3 のファイル名（小文字）>'） */
+  track: string;
+  /** 流すタイミング: always = 常時、siren = サイレン作動中、driven = 運転者がいるとき */
+  when: 'always' | 'siren' | 'driven';
+  /** 基礎音量（0..1。基準距離以内での音量） */
+  volume: number;
+  /** 基準距離 [m]（ここまでは基礎音量のまま） */
+  refDistance: number;
+  /** 減衰率（基準距離より先の逆距離減衰の強さ。大きいほど早く小さくなる） */
+  rolloff: number;
+  /** 可聴距離 [m]（ここで 0 になる） */
+  maxDistance: number;
 }
 
 export interface WantedLevelSpec {

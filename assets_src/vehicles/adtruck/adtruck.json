@@ -1,0 +1,38 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "generateDamaged": true,
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "リソース作成チーム",
+    "license": "Internal",
+    "attributionRequired": false
+  },
+  "spec": {
+    "name": "宣伝トラック",
+    "maxSpeed": 20,
+    "accel": 11,
+    "turnRate": 2,
+    "maxHp": 200,
+    "massRatio": 2.4,
+    "rearEndStability": 2.8,
+    "brakeFriction": 1.2,
+    "handbrakeSlide": 0.35,
+    "skidThreshold": 0.65,
+    "antiStrength": 0.65,
+    "colorHex": "#f1f5f9",
+    "widthMeters": 3,
+    "lengthMeters": 7.9,
+    "heightMeters": 3.5,
+    "specialAction": "none",
+    "music": {
+      "track": "bgm/甘露で決まり！夢の高収入ライフ",
+      "when": "always",
+      "volume": 0.3,
+      "refDistance": 6,
+      "rolloff": 1,
+      "maxDistance": 60
+    }
+  }
+}

@@ -6,6 +6,8 @@ export default defineConfig({
     environment: 'jsdom',
     testTimeout: 30000,
     include: ['tests/**/*.test.ts'],
+    // assets_src のパラメータ JSON を src/game/data へ集約してからテストする
+    globalSetup: ['./tests/setup/buildGameData.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],

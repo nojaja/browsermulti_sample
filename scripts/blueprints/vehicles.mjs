@@ -21,6 +21,21 @@ const SILVER = hexToRgba('#d4d4d8');
 const DARK_METAL = hexToRgba('#52525b');
 
 /**
+ * 前面・背面図の左右タイヤ描画
+ * 接地面 (最下段) だけを 2px 幅に絞り、Visual-Hull 交差でタイヤ接地点のみが z=0 層に残るようにする。
+ * シャーシを地面から 1px 浮かせる表現を 4面図だけで成立させるため (旧 carveVoxel の代替)。
+ * @param {{width:number,height:number,data:Uint8Array}} canvas 描画先の前面または背面図 (W x H)
+ * @param {number} w 車幅 [px]
+ * @param {number} h 車高 [px]
+ */
+function drawEndViewTires(canvas, w, h) {
+  fillRect(canvas, 1, h - 2, 3, 1, TIRE);
+  fillRect(canvas, w - 4, h - 2, 3, 1, TIRE);
+  fillRect(canvas, 1, h - 1, 2, 1, TIRE);
+  fillRect(canvas, w - 3, h - 1, 2, 1, TIRE);
+}
+
+/**
  * 汎用車両 4面図ビルダー
  * TOP(+Y=下方向が前方) / SIDE(左が前方) / FRONT / BACK
  */
@@ -144,10 +159,7 @@ function buildVehicleViews(cfg) {
   fillRect(front, 1, h - 5, 3, 2, HEADLIGHT);
   fillRect(front, w - 4, h - 5, 3, 2, HEADLIGHT);
   fillRect(front, Math.floor(w / 2) - 3, h - 5, 6, 2, DARK_METAL);
-  if (!isTrain) {
-    fillRect(front, 1, h - 2, 3, 2, TIRE);
-    fillRect(front, w - 4, h - 2, 3, 2, TIRE);
-  }
+  if (!isTrain) drawEndViewTires(front, w, h);
   if (roofEquip === 'siren') {
     fillRect(front, 4, 0, Math.floor((w - 8) / 2), 2, SIREN_RED);
     fillRect(front, Math.floor(w / 2), 0, Math.floor((w - 8) / 2), 2, SIREN_BLUE);
@@ -164,23 +176,7 @@ function buildVehicleViews(cfg) {
   fillRect(back, 1, h - 5, 3, 2, TAILLIGHT);
   fillRect(back, w - 4, h - 5, 3, 2, TAILLIGHT);
   fillRect(back, Math.floor(w / 2) - 2, h - 4, 4, 1, WHITE);
-  if (!isTrain) {
-    fillRect(back, 1, h - 2, 3, 2, TIRE);
-    fillRect(back, w - 4, h - 2, 3, 2, TIRE);
-  }
-
-  // オーバーハング/タイヤハウス削り込み (タイヤと地面の隙間)
-  const carveVoxel = (x, y, z) => {
-    if (!isTrain && z === 0) {
-      const inFrontWheel = Math.abs(y - wfY) <= wheelRadius;
-      const inRearWheel = Math.abs(y - wrY) <= wheelRadius;
-      const isWheelX = x <= 2 || x >= w - 3;
-      if (!((inFrontWheel || inRearWheel) && isWheelX)) {
-        return false; // シャーシ底面を地面から 1px 浮かせる
-      }
-    }
-    return true;
-  };
+  if (!isTrain) drawEndViewTires(back, w, h);
 
   return {
     views: {
@@ -189,7 +185,7 @@ function buildVehicleViews(cfg) {
       front: quantizeCanvas(front),
       back: quantizeCanvas(back),
     },
-    dims: { width: w, length: l, height: h, carveVoxel },
+    dims: { width: w, length: l, height: h },
   };
 }
 

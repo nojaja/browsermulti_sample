@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { VehicleLights } from './VehicleLights';
 
 export interface SpriteStackMetaEntry {
   path: string;
@@ -6,6 +7,33 @@ export interface SpriteStackMetaEntry {
   sliceW: number;
   sliceH: number;
   sliceCount: number;
+  /** 表示サイズの上書き [m]（assets_src/<cat>/<id>/<id>.json の display） */
+  display?: { widthMeters?: number; lengthMeters?: number; heightMeters?: number };
+  /** 破損差分 (<id>_damaged_slices.png) を生成した車両か */
+  hasDamaged?: boolean;
+  /** 車両の灯火位置（4面図と灯火マスク <id>_lights.png から求めた、描画枠に対する割合） */
+  lights?: VehicleLights;
+}
+
+/**
+ * 車両の差分テクスチャ一覧
+ * 全車両の黒焦げ差分と、atlas メタで hasDamaged の車両の破損差分を返す。
+ * 車種を追加しても読み込み対象の固定リストを直さずに済むよう、メタだけから決める。
+ * @param assets atlas メタのアセット一覧
+ * @returns 読み込むテクスチャのキーと URL（黒焦げ差分 → 破損差分の順）
+ */
+export function listVehicleVariantTextures(
+  assets: Record<string, SpriteStackMetaEntry>,
+): Array<{ key: string; url: string }> {
+  const vehicles = Object.entries(assets).filter(([key, e]) => e.category === 'vehicle' && key.startsWith('vehicles/'));
+  const ids = vehicles.map(([key]) => key.slice('vehicles/'.length));
+  return [
+    ...ids.map((id) => ({ key: `vehicles/${id}_burned`, url: `./assets/vehicles/${id}_burned_slices.png` })),
+    ...vehicles
+      .filter(([, e]) => e.hasDamaged)
+      .map(([key]) => key.slice('vehicles/'.length))
+      .map((id) => ({ key: `vehicles/${id}_damaged`, url: `./assets/vehicles/${id}_damaged_slices.png` })),
+  ];
 }
 
 export interface SpriteStackAtlasMeta {
@@ -52,22 +80,9 @@ export class SpriteStackAssets {
           jobs.push(this.loadTextureEntry(key, `./${entry.path}`));
         }
 
-        // 全車種の黒焦げ差分テクスチャと破損差分テクスチャを先行ロード
-        for (const [key, entry] of Object.entries(meta.assets)) {
-          if (entry.category === 'vehicle' && key.startsWith('vehicles/')) {
-            const vehId = key.slice('vehicles/'.length);
-            jobs.push(
-              this.loadTextureEntry(`vehicles/${vehId}_burned`, `./assets/vehicles/${vehId}_burned_slices.png`),
-            );
-          }
-        }
-        for (const dmgId of ['sedan', 'sports', 'police', 'truck']) {
-          const base = meta.assets[`vehicles/${dmgId}`];
-          if (base) {
-            jobs.push(
-              this.loadTextureEntry(`vehicles/${dmgId}_damaged`, `./assets/vehicles/${dmgId}_damaged_slices.png`),
-            );
-          }
+        // 全車種の黒焦げ差分テクスチャと、破損差分を持つ車種の破損差分テクスチャを先行ロード
+        for (const { key, url } of listVehicleVariantTextures(meta.assets)) {
+          jobs.push(this.loadTextureEntry(key, url));
         }
 
         // 戦闘 VFX テクスチャアトラスをロード

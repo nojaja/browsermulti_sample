@@ -1,0 +1,744 @@
+{
+  "label": "before",
+  "generatedAt": "2026-12-01T08:39:10.928Z",
+  "title": "標高上の曲線道路・交差点パターン比較",
+  "description": "計測は 0.25m グリッド、単位 m²（個数・m 表記を除く）。理想地表は地形セルから仕様どおり双線形補間で独立に計算。値は小さいほど良い。",
+  "metricDefs": [
+    [
+      "terrainOverRoadM2",
+      "車道上に地形"
+    ],
+    [
+      "terrainOverSidewalkM2",
+      "歩道上に地形"
+    ],
+    [
+      "maxTerrainOverRoadM",
+      "地形突き出し最大(m)"
+    ],
+    [
+      "decalBuriedM2",
+      "デカール埋没"
+    ],
+    [
+      "buriedDecals",
+      "埋没デカール数"
+    ],
+    [
+      "roadSeamM2",
+      "路面の段差・食い違い"
+    ],
+    [
+      "roadStepM2",
+      "路面の段差(隣接)"
+    ],
+    [
+      "roadFloatM2",
+      "路面の浮き"
+    ],
+    [
+      "roadOffSpecM2",
+      "路面高さ≠理想"
+    ],
+    [
+      "terrainOffSpecM2",
+      "地形≠理想(双線形)"
+    ],
+    [
+      "terrainCracksM2",
+      "地形の裂け目"
+    ],
+    [
+      "carriagewayHolesM2",
+      "車道欠け(平面)"
+    ]
+  ],
+  "legend": [
+    [
+      "#ef4444",
+      "車道上に地形"
+    ],
+    [
+      "#d946ef",
+      "歩道上に地形"
+    ],
+    [
+      "#facc15",
+      "デカール埋没"
+    ],
+    [
+      "#22d3ee",
+      "路面の段差・食い違い"
+    ],
+    [
+      "#3b82f6",
+      "路面の浮き"
+    ],
+    [
+      "#ffffff",
+      "地形の裂け目"
+    ],
+    [
+      "#84cc16",
+      "理想中心線"
+    ]
+  ],
+  "extraImages": [
+    [
+      "断面プロファイル",
+      "svg/{id}_profile.svg"
+    ]
+  ],
+  "cases": [
+    {
+      "id": "S01_straight_ramp_long",
+      "title": "直線・縦断勾配 6%",
+      "focus": "道路方向に一様な坂。平面なので破綻しないはずの基準ケース",
+      "terrain": "x 方向 1.5m/セル",
+      "cx": 0,
+      "cy": 0,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 3,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S02_straight_ramp_cross",
+      "title": "直線・横断勾配 6%",
+      "focus": "道路と直交する坂（横断方向の傾き）。平面なので基準ケース",
+      "terrain": "y 方向 1.5m/セル",
+      "cx": 1,
+      "cy": 0,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 5.1,
+        "buriedDecals": 3,
+        "decalTotal": 3,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S03_straight_over_crest",
+      "title": "直線・峠越え（道路直交の尾根）",
+      "focus": "縦断方向の凸折れ目（セル境界）を道路が越える",
+      "terrain": "x=中心を頂とする尾根 6m、両側 1.5m/セル",
+      "cx": 2,
+      "cy": 0,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 3,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S04_straight_along_ridge",
+      "title": "直線・尾根筋（道路直下に尾根）",
+      "focus": "横断方向の凸折れ目が道路中心線の直下を通る（車道幅を 2 頂点で張るため弦が地形に潜る）",
+      "terrain": "y=中心を頂とする尾根 6m、両側 1.5m/セル",
+      "cx": 3,
+      "cy": 0,
+      "metrics": {
+        "terrainOverRoadM2": 770,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0.13,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 3,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 910,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S05_straight_terrace",
+      "title": "直線・段丘（0→1.5m）",
+      "focus": "既存マップに多い 0/1.5m 段のスロープを直線道路が上る",
+      "terrain": "x≧中心が 1.5m（x=75〜100m で 0→1.5m のスロープ）",
+      "cx": 0,
+      "cy": 1,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 3,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S06_straight_single_peak",
+      "title": "直線・1 タイル持ち上げ（3m）",
+      "focus": "1 タイルだけ標高を上げた四角錐状の突起を道路が通る（非平面セル）",
+      "terrain": "中心の格子点のみ 3m",
+      "cx": 1,
+      "cy": 1,
+      "metrics": {
+        "terrainOverRoadM2": 307.6,
+        "terrainOverSidewalkM2": 67.5,
+        "maxTerrainOverRoadM": 0.67,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 3,
+        "roadFloatM2": 2.6,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 258,
+        "terrainOffSpecM2": 1770.5,
+        "maxTerrainOffSpecM": 0.75,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S07_straight_cliff",
+      "title": "直線・崖越え（3m 段差、非補間）",
+      "focus": "崖（slopeEast=false）を地上道路が横切る",
+      "terrain": "x≧中心が 3m、x=中心で崖",
+      "cx": 2,
+      "cy": 1,
+      "metrics": {
+        "terrainOverRoadM2": 8.5,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 1.93,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 3,
+        "roadFloatM2": 11.1,
+        "roadSeamM2": 0,
+        "roadStepM2": 14.4,
+        "roadOffSpecM2": 22.9,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S08_straight_diag_hill",
+      "title": "斜め直線・丘越え（ブラシ丘 6m）",
+      "focus": "エディタのブラシで盛った丘を斜めに越える（渋谷マップ相当の勾配）",
+      "terrain": "中心にガウス丘 6m（σ=1.5 セル）",
+      "cx": 3,
+      "cy": 1,
+      "metrics": {
+        "terrainOverRoadM2": 67.4,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0.17,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 3,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 54.6,
+        "terrainOffSpecM2": 1909.5,
+        "maxTerrainOffSpecM": 0.22,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "C01_spline_ramp",
+      "title": "緩やかなスプライン・縦断勾配 6%",
+      "focus": "曲線区間が一様な坂を上る（平面なので基準ケース）",
+      "terrain": "x 方向 1.5m/セル",
+      "cx": 0,
+      "cy": 2,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 0,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0.1,
+        "warnings": []
+      }
+    },
+    {
+      "id": "C02_spline90_hill",
+      "title": "急カーブ（約90°）・丘の中腹",
+      "focus": "曲線の内側と外側で標高が違う（横断方向の傾きが回転する）",
+      "terrain": "ガウス丘 4.5m（中心 (+1,+1) セル）",
+      "cx": 1,
+      "cy": 2,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 0,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 618,
+        "maxTerrainOffSpecM": 0.17,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "C03_hairpin_steep",
+      "title": "ヘアピン・急勾配 12%",
+      "focus": "つづら折り（ヘアピン）を急斜面に置く。曲線外側の歩道・横断方向の傾き",
+      "terrain": "y 方向 3m/セル",
+      "cx": 2,
+      "cy": 2,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 0,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "C04_L_corner_terrace",
+      "title": "度数2の L 字・段丘の縁",
+      "focus": "L 字の継ぎ目がスロープの折れ目（格子点）に乗る",
+      "terrain": "x≧中心が 1.5m",
+      "cx": 3,
+      "cy": 2,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 4,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 38.4,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J01_cross_ramp",
+      "title": "十字・縦断勾配 6%",
+      "focus": "平面の坂の上の交差点。横断歩道・停止線（水平な箱）の埋没",
+      "terrain": "x 方向 1.5m/セル",
+      "cx": 0,
+      "cy": 3,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 9.5,
+        "buriedDecals": 4,
+        "decalTotal": 8,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J02_cross_ramp_diag",
+      "title": "十字・斜め勾配",
+      "focus": "全枝が傾く平面の坂。交差点コアと枝の継ぎ目",
+      "terrain": "斜め方向（x+y）1.5m/セル",
+      "cx": 1,
+      "cy": 3,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 18,
+        "buriedDecals": 8,
+        "decalTotal": 8,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J03_cross_single_peak",
+      "title": "十字・1 タイル持ち上げの頂点",
+      "focus": "交差点中心が四角錐の頂点。コアの三角形分割と地形の食い違い",
+      "terrain": "中心の格子点のみ 3m",
+      "cx": 2,
+      "cy": 3,
+      "metrics": {
+        "terrainOverRoadM2": 556.5,
+        "terrainOverSidewalkM2": 84.8,
+        "maxTerrainOverRoadM": 1.47,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 8,
+        "roadFloatM2": 5.3,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 498.3,
+        "terrainOffSpecM2": 1770.5,
+        "maxTerrainOffSpecM": 0.75,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J04_cross_ridge",
+      "title": "十字・尾根上（南北に尾根）",
+      "focus": "交差点を尾根が貫く（東西枝は峠越え、南北枝は尾根筋）",
+      "terrain": "x=中心を頂とする尾根 4.5m",
+      "cx": 3,
+      "cy": 3,
+      "metrics": {
+        "terrainOverRoadM2": 802.3,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0.24,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 8,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 945.1,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J05_tee_valley",
+      "title": "T字・谷底",
+      "focus": "谷筋（凹折れ目）上の T 字。地形が道路面より浮くか",
+      "terrain": "y=中心を底とする谷 1.5m/セル",
+      "cx": 0,
+      "cy": 4,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 33.3,
+        "buriedDecals": 4,
+        "decalTotal": 6,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 947.5,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J06_cross_cliff",
+      "title": "十字・崖上（3m 段差、非補間）",
+      "focus": "交差点の中心を崖が通る",
+      "terrain": "x≧中心が 3m、x=中心で崖",
+      "cx": 1,
+      "cy": 4,
+      "metrics": {
+        "terrainOverRoadM2": 822.6,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 1.64,
+        "decalBuriedM2": 2.9,
+        "buriedDecals": 1,
+        "decalTotal": 8,
+        "roadFloatM2": 593.7,
+        "roadSeamM2": 0,
+        "roadStepM2": 0.4,
+        "roadOffSpecM2": 1661.3,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J07_mixed_width_steep",
+      "title": "異幅十字・急勾配 12%",
+      "focus": "広幅（R4_6L_MED）×狭幅の交差点を急坂に置く。広い横断歩道の埋没",
+      "terrain": "x 方向 3m/セル",
+      "cx": 2,
+      "cy": 4,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 9.3,
+        "buriedDecals": 6,
+        "decalTotal": 8,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J08_curve_cross_hill",
+      "title": "曲線枝を含む十字・丘の中腹",
+      "focus": "スプライン枝＋交差点を渋谷相当の丘（6m）の斜面に置く",
+      "terrain": "ガウス丘 6m（中心 (+1,-1) セル）",
+      "cx": 3,
+      "cy": 4,
+      "metrics": {
+        "terrainOverRoadM2": 68.8,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0.12,
+        "decalBuriedM2": 4.9,
+        "buriedDecals": 4,
+        "decalTotal": 8,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 120.3,
+        "terrainOffSpecM2": 1413.1,
+        "maxTerrainOffSpecM": 0.22,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0.3,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J09_five_way_hilltop",
+      "title": "5叉路・丘の頂上",
+      "focus": "多枝交差点を丘の頂に置く（全枝が下り）",
+      "terrain": "中心にガウス丘 4.5m",
+      "cx": 0,
+      "cy": 5,
+      "metrics": {
+        "terrainOverRoadM2": 289.6,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0.39,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 10,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 324.2,
+        "terrainOffSpecM2": 736,
+        "maxTerrainOffSpecM": 0.17,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J10_tee_terrace_edge",
+      "title": "T字・段丘の縁（0→1.5m）",
+      "focus": "交差点がスロープ上端の折れ目に乗る（既存マップで頻出）",
+      "terrain": "x≧中心が 1.5m",
+      "cx": 1,
+      "cy": 5,
+      "metrics": {
+        "terrainOverRoadM2": 0,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 0,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 6,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 0,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S09_straight_cliff_diag",
+      "title": "斜め直線・崖越え（3m 段差、非補間）",
+      "focus": "斜めに崖を横切る道路。道路帯だけのスロープ化と、両脇の擁壁（階段状）",
+      "terrain": "x≧中心が 3m、x=中心で崖",
+      "cx": 2,
+      "cy": 5,
+      "metrics": {
+        "terrainOverRoadM2": 83.9,
+        "terrainOverSidewalkM2": 22.4,
+        "maxTerrainOverRoadM": 1.98,
+        "decalBuriedM2": 2.9,
+        "buriedDecals": 1,
+        "decalTotal": 3,
+        "roadFloatM2": 67.2,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 172.1,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S10_straight_cliff_steep",
+      "title": "直線・高い崖越え（6m 段差、非補間）",
+      "focus": "6m の崖をスロープ化すると勾配 24%（STEEP_CLIFF_RAMP）",
+      "terrain": "x≧中心が 6m、x=中心で崖",
+      "cx": 3,
+      "cy": 5,
+      "metrics": {
+        "terrainOverRoadM2": 9.4,
+        "terrainOverSidewalkM2": 0,
+        "maxTerrainOverRoadM": 4.11,
+        "decalBuriedM2": 0,
+        "buriedDecals": 0,
+        "decalTotal": 3,
+        "roadFloatM2": 13.5,
+        "roadSeamM2": 0,
+        "roadStepM2": 15.9,
+        "roadOffSpecM2": 24.1,
+        "terrainOffSpecM2": 0,
+        "maxTerrainOffSpecM": 0,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "S11_mixed_flag_corner",
+      "title": "直線・崖とスロープが混在する角",
+      "focus": "南東だけ 3m。東西の境界は崖、南北の境界はスロープ（EC-ZN-05）。角を通る道路の密着と裂け目",
+      "terrain": "南東 4 分の 1 が 3m。x=中心（南側）は崖、y=中心（東側）はスロープ",
+      "cx": 0,
+      "cy": 6,
+      "metrics": {
+        "terrainOverRoadM2": 516.6,
+        "terrainOverSidewalkM2": 33.8,
+        "maxTerrainOverRoadM": 2.13,
+        "decalBuriedM2": 2.8,
+        "buriedDecals": 1,
+        "decalTotal": 3,
+        "roadFloatM2": 36.8,
+        "roadSeamM2": 0,
+        "roadStepM2": 7.1,
+        "roadOffSpecM2": 652.3,
+        "terrainOffSpecM2": 442.6,
+        "maxTerrainOffSpecM": 0.75,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "J11_cross_steep_hill",
+      "title": "十字・急な丘の中腹（12m）",
+      "focus": "ねじれの大きいセル（渋谷マップ相当の急な丘）。地形メッシュの誤差と路面標示の密着",
+      "terrain": "ガウス丘 12m（σ=1.2 セル、中心 (+1,0) セル）",
+      "cx": 1,
+      "cy": 6,
+      "metrics": {
+        "terrainOverRoadM2": 1010.9,
+        "terrainOverSidewalkM2": 53.9,
+        "maxTerrainOverRoadM": 1.05,
+        "decalBuriedM2": 9.7,
+        "buriedDecals": 4,
+        "decalTotal": 8,
+        "roadFloatM2": 0,
+        "roadSeamM2": 0,
+        "roadStepM2": 0,
+        "roadOffSpecM2": 990.2,
+        "terrainOffSpecM2": 7740.3,
+        "maxTerrainOffSpecM": 0.63,
+        "terrainCracksM2": 0,
+        "carriagewayHolesM2": 0,
+        "warnings": []
+      }
+    }
+  ]
+}

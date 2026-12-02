@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 20,
+      "sliceH": 34,
+      "sliceCount": 13,
+      "zOffset": 0
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "コンパクトカー",
+    "maxSpeed": 22,
+    "accel": 18,
+    "turnRate": 3.4,
+    "maxHp": 100,
+    "massRatio": 0.8,
+    "rearEndStability": 1.8,
+    "brakeFriction": 2.2,
+    "handbrakeSlide": 0.65,
+    "skidThreshold": 0.45,
+    "antiStrength": 1.4,
+    "colorHex": "#38bdf8",
+    "widthMeters": 1.8,
+    "lengthMeters": 3.6,
+    "heightMeters": 1.5,
+    "specialAction": "none"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

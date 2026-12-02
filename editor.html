@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TOKYO 2.5D - Map Editor</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        overflow: hidden;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        padding: 8px 12px;
+        background: #1e293b;
+        border-bottom: 1px solid #334155;
+      }
+      header h1 {
+        font-size: 14px;
+        margin: 0 8px 0 0;
+        color: #38bdf8;
+      }
+      .layer-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 12px;
+        background: #0f172a;
+        border-bottom: 1px solid #334155;
+        font-size: 12px;
+      }
+      button, select {
+        background: #334155;
+        color: #f8fafc;
+        border: 1px solid #475569;
+        border-radius: 4px;
+        padding: 4px 10px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      button:hover { background: #475569; }
+      button.active { background: #0284c7; border-color: #38bdf8; }
+      button.primary { background: #059669; border-color: #10b981; }
+      .graph-place { position: relative; display: inline-block; }
+      .connector-menu {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        z-index: 20;
+        display: none;
+        flex-direction: column;
+        min-width: 150px;
+        margin-top: 2px;
+        padding: 4px;
+        background: #0f172a;
+        border: 1px solid #475569;
+        border-radius: 4px;
+      }
+      .connector-menu.open { display: flex; }
+      .connector-menu button { text-align: left; margin: 1px 0; }
+      .workspace {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+      }
+      .viewport {
+        position: relative;
+        flex: 1;
+        background: #020617;
+      }
+      #canvas-2d, #canvas-3d {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #canvas-3d { display: none; }
+      aside.left-panel {
+        width: 260px;
+        background: #1e293b;
+        border-right: 1px solid #334155;
+        padding: 10px;
+        overflow-y: auto;
+        font-size: 12px;
+      }
+      aside.right-panel {
+        width: 290px;
+        background: #1e293b;
+        border-left: 1px solid #334155;
+        padding: 10px;
+        overflow-y: auto;
+        font-size: 12px;
+      }
+      aside h2 {
+        font-size: 13px;
+        margin: 10px 0 6px;
+        border-bottom: 1px solid #334155;
+        padding-bottom: 4px;
+      }
+      .role-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px;
+        margin-bottom: 8px;
+      }
+      .linter-item {
+        padding: 6px;
+        margin-bottom: 4px;
+        background: #0f172a;
+        border-left: 3px solid #f59e0b;
+        cursor: pointer;
+      }
+      .linter-item.error { border-left-color: #ef4444; }
+      .linter-item.info { border-left-color: #38bdf8; }
+      .detail-box {
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 4px;
+        padding: 8px;
+        line-height: 1.6;
+      }
+      .status-bar {
+        padding: 4px 12px;
+        background: #0f172a;
+        border-top: 1px solid #334155;
+        font-size: 11px;
+        color: #94a3b8;
+        display: flex;
+        justify-content: space-between;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>TOKYO 2.5D Map Editor</h1>
+      <button id="btn-mode-2d" class="active">2D 編集</button>
+      <button id="btn-mode-3d">3D 簡易プレビュー (3x3)</button>
+      <button id="btn-undo">Undo</button>
+      <button id="btn-redo">Redo</button>
+      <button id="btn-save-draft">ドラフト保存 (IDB)</button>
+      <button id="btn-load-draft">ドラフト読込 (IDB)</button>
+      <button id="btn-export-json">JSON 保存</button>
+      <button id="btn-import-json">JSON 読込</button>
+      <select id="preset-v3-select">
+        <option value="">v3変換済マップを開く...</option>
+        <option value="shibuya">shibuya (渋谷)</option>
+        <option value="shinjuku">shinjuku (新宿)</option>
+        <option value="tokyo">tokyo (東京・皇居)</option>
+        <option value="yamanote_full">yamanote_full (山手線全域)</option>
+        <option value="test_layers">test_layers (テスト区画)</option>
+      </select>
+      <input id="file-import" type="file" accept=".json" style="display:none" />
+      <span style="font-size:11px;color:#94a3b8;margin-left:4px;">サイズ(チャンク):</span>
+      <input id="map-size-x" type="number" min="1" max="16" value="6" style="width:42px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:3px 4px;font-size:11px;" />
+      <span style="font-size:11px;color:#94a3b8;">×</span>
+      <input id="map-size-y" type="number" min="1" max="16" value="6" style="width:42px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:3px 4px;font-size:11px;" />
+      <button id="btn-resize-map">サイズ適用</button>
+      <button id="btn-open-preview" class="primary">実ゲームプレビューを開く (別タブ)</button>
+    </header>
+
+    <div id="layer-bar" class="layer-bar">
+      <span>編集レイヤー:</span>
+      <button id="layer-graph" class="active">Graph (交通網)</button>
+      <button id="layer-tile">Tile (区画役割)</button>
+      <button id="layer-elevation">Elevation (地形標高)</button>
+      <button id="layer-object">Object (配置物)</button>
+      <span style="color:#475569;">|</span>
+      <button id="tool-select-move" class="active">選択・移動</button>
+      <button id="tool-draw" style="display:none;">描画 / 配置</button>
+      <span id="toolbar-graph" style="display:flex;gap:4px;align-items:center;">
+        <span class="graph-place"><button data-place-kind="road" style="border-color:#06b6d4;">道路配置</button></span>
+        <span class="graph-place"><button data-place-kind="sidewalk" style="border-color:#10b981;">歩道配置</button></span>
+        <span class="graph-place"><button data-place-kind="railway" style="border-color:#f59e0b;">鉄道配置</button></span>
+        <span class="graph-place"><button data-place-kind="river" style="border-color:#3b82f6;">河川配置</button></span>
+        <span id="graph-place-label" style="color:#94a3b8;"></span>
+      </span>
+      <div id="connector-menu" class="connector-menu">
+        <button data-connector="line">直線コネクタ</button>
+        <button data-connector="orthogonal">カギ線コネクタ</button>
+        <button data-connector="spline">曲線コネクタ</button>
+      </div>
+      <span id="toolbar-tile" style="display:none;gap:4px;align-items:center;">
+        <span class="graph-place"><button data-place-role="residential" style="border-left:6px solid #64748b;">住宅</button></span>
+        <span class="graph-place"><button data-place-role="commercial" style="border-left:6px solid #ec4899;">商業</button></span>
+        <span class="graph-place"><button data-place-role="office" style="border-left:6px solid #38bdf8;">オフィス</button></span>
+        <span class="graph-place"><button data-place-role="park" style="border-left:6px solid #22c55e;">公園・緑地</button></span>
+        <span class="graph-place"><button data-place-role="water" style="border-left:6px solid #2563eb;">水域</button></span>
+        <span class="graph-place"><button data-place-role="industrial" style="border-left:6px solid #a855f7;">工業・倉庫</button></span>
+        <span id="tile-place-label" style="color:#94a3b8;"></span>
+        <span id="tile-radius-label">ペン半径: 1ブロック</span>
+      </span>
+      <div id="tile-mode-menu" class="connector-menu">
+        <button data-tile-mode="pen">ペン</button>
+        <button data-tile-mode="rect">矩形塗りつぶし</button>
+        <button data-tile-mode="circle">円錐塗りつぶし</button>
+        <button data-tile-mode="fill">塗りつぶし</button>
+      </div>
+      <span id="toolbar-elevation" style="display:none;gap:4px;align-items:center;">
+        <button data-elev-shape="ellipse" class="active">円錐(楕円)ブラシ</button>
+        <button data-elev-shape="rect">矩形ブラシ</button>
+        <button id="btn-elev-fill-mode" data-fill-mode="gradient">グラデーション</button>
+        <button id="btn-elev-polarity" data-polarity="left">山型 (+)</button>
+        <span id="elev-radius-label">半径: 50m</span>
+        <span style="color:#94a3b8;">左: 標高適用 / 右ドラッグ: 移動</span>
+      </span>
+      <span style="margin-left:auto;color:#94a3b8;">ホイール: ズーム / Ctrl+ホイール: ペン・ブラシサイズ</span>
+    </div>
+
+    <div class="workspace">
+      <aside id="left-panel" class="left-panel">
+        <div id="left-graph-tools">
+          <h2>グラフ線の配置</h2>
+          <div style="color:#94a3b8;line-height:1.6;">
+            上部の「道路配置」「歩道配置」「鉄道配置」「河川配置」から線の描画方式（直線／カギ線／曲線コネクタ）を選び、ドラッグで線を描きます。<br/>
+            既存の線にカーソルを当てると色が変わり、その位置へ接続して描き始め・描き終えます。<br/>
+            新規配置の太さは 2車線 (R1)・標高モードは地上で固定です。変更は「選択・移動」で線を選択して右パネルから行います。
+          </div>
+        </div>
+
+        <div id="left-tile-roles" style="display:none;">
+          <h2>区画役割の配置</h2>
+          <div style="color:#94a3b8;line-height:1.6;">
+            上部の区画役割ボタン（住宅〜工業・倉庫）から描画方式（ペン／矩形塗りつぶし／円錐塗りつぶし／塗りつぶし）を選んで塗ります。<br/>
+            矩形塗りつぶしは対角ドラッグ、円錐塗りつぶしは中心から半径をドラッグ、塗りつぶしは同じ役割が続く領域をクリックで塗ります。
+          </div>
+        </div>
+
+        <div id="left-object-tools" style="display:none;">
+          <h2>配置オブジェクト種別</h2>
+          <div class="role-grid">
+            <button data-obj-kind="pickup_weapon" class="active" style="border-color:#ef4444;">武器アイテム</button>
+            <button data-obj-kind="pickup_health" style="border-color:#22c55e;">回復アイテム</button>
+            <button data-obj-kind="pickup_armor" style="border-color:#38bdf8;">アーマー</button>
+            <button data-obj-kind="pickup_powerup" style="border-color:#a855f7;">パワーアップ</button>
+            <button data-obj-kind="lamp" style="border-color:#facc15;">街灯</button>
+            <button data-obj-kind="vending" style="border-color:#0ea5e9;">自販機</button>
+            <button data-obj-kind="traffic_light" style="border-color:#f97316;">信号機</button>
+            <button data-obj-kind="paint_shop" style="border-color:#eab308;">塗装修理</button>
+            <button data-obj-kind="crusher" style="border-color:#dc2626;">クラッシャー</button>
+          </div>
+        </div>
+
+        <h2>配置アセット (asset-manifest.json)</h2>
+        <select id="asset-select" style="width:100%"></select>
+        <div id="asset-info" style="margin-top:6px;color:#94a3b8;"></div>
+        <button id="btn-stamp-mode" style="margin-top:6px;width:100%;">建物スタンプ配置モード</button>
+      </aside>
+
+      <div class="viewport">
+        <canvas id="canvas-2d"></canvas>
+        <div id="canvas-3d"></div>
+      </div>
+
+      <aside id="right-panel" class="right-panel">
+        <h2>選択オブジェクト詳細</h2>
+        <div id="selection-detail" class="detail-box">未選択（「選択・移動」ツールでノードや建物をクリック）</div>
+        <h2>静的検証 (Linter)</h2>
+        <div id="linter-list"></div>
+      </aside>
+    </div>
+
+    <div class="status-bar">
+      <span id="status-coords">x: 0m, y: 0m | chunk: (0, 0)</span>
+      <span id="status-info">Ready</span>
+    </div>
+    <script type="module" src="/editor/main.ts"></script>
+  </body>
+</html>

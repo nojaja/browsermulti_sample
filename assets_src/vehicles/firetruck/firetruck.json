@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 24,
+      "sliceH": 50,
+      "sliceCount": 18,
+      "zOffset": 0
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "ポンプ消防車",
+    "maxSpeed": 23,
+    "accel": 12,
+    "turnRate": 2.1,
+    "maxHp": 240,
+    "massRatio": 2.2,
+    "rearEndStability": 3,
+    "brakeFriction": 1.4,
+    "handbrakeSlide": 0.35,
+    "skidThreshold": 0.65,
+    "antiStrength": 0.55,
+    "colorHex": "#dc2626",
+    "widthMeters": 2.3,
+    "lengthMeters": 5.8,
+    "heightMeters": 2.2,
+    "specialAction": "water_cannon"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

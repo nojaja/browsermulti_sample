@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 28,
+      "sliceH": 64,
+      "sliceCount": 20,
+      "zOffset": 1
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "山手線 E235系",
+    "maxSpeed": 28,
+    "accel": 10,
+    "turnRate": 0,
+    "maxHp": null,
+    "massRatio": null,
+    "rearEndStability": 4,
+    "brakeFriction": 4,
+    "handbrakeSlide": 0,
+    "skidThreshold": 1,
+    "antiStrength": 0,
+    "colorHex": "#84cc16",
+    "widthMeters": 2.9,
+    "lengthMeters": 12,
+    "heightMeters": 2.6,
+    "specialAction": "rail"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

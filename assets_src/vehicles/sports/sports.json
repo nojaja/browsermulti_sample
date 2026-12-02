@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 22,
+      "sliceH": 40,
+      "sliceCount": 12,
+      "zOffset": 0
+    },
+    "generateDamaged": true,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "スポーツクーペ",
+    "maxSpeed": 34,
+    "accel": 24,
+    "turnRate": 3.3,
+    "maxHp": 100,
+    "massRatio": 0.9,
+    "rearEndStability": 1.4,
+    "brakeFriction": 3,
+    "handbrakeSlide": 0.8,
+    "skidThreshold": 0.3,
+    "antiStrength": 1.2,
+    "colorHex": "#ef4444",
+    "widthMeters": 1.9,
+    "lengthMeters": 4.2,
+    "heightMeters": 1.45,
+    "specialAction": "none"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

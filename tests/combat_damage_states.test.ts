@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { WorldState, getVehicleDamageStage } from '../src/game/WorldState';
 import { VEHICLES } from '../src/game/constants';
 import { InputAction } from '../src/input/InputManager';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * テスト用ワールド生成
@@ -24,8 +25,17 @@ function makeWorld() {
 describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異常', () => {
   it('3.1 車両ダメージの Stage 0〜5 状態遷移と速度低下・炎上臨界猶予 (2.5〜4.0秒) を満たす', () => {
     const world = makeWorld();
+    // 走行中に NPC 車・建物・段差へ衝突して炎上猶予に入らないよう、NPC 交通を止め、
+    // 約 200m の平坦な直線道路の西端から東向きに走らせる（4 秒で約 100m 進む）
+    for (const z of world.map.mapZones) {
+      z.car_density = 0;
+      z.ped_density = 0;
+    }
+    world.vehicles.clear();
+    const road = findOpenFlatArea(world, { halfWidthTiles: 25, halfHeightTiles: 1 });
+    expect(road).not.toBeNull();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sports', p1.x, p1.y, 0);
+    const car = world.spawnVehicle('sports', road!.x - 96, road!.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 

@@ -1,0 +1,14 @@
+{
+  "spec": {
+    "name": "火炎放射器",
+    "damage": 8,
+    "pellets": 1,
+    "fireIntervalSec": 0.08,
+    "rangeMeters": 9,
+    "pickupAmmo": 40,
+    "maxAmmo": 100,
+    "explosionRadius": 0,
+    "isThrowable": false,
+    "appliesBurn": true
+  }
+}

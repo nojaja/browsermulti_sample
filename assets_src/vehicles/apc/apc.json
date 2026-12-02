@@ -1,0 +1,37 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 26,
+      "sliceH": 48,
+      "sliceCount": 18,
+      "zOffset": 0
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "装甲輸送車",
+    "maxSpeed": 22,
+    "accel": 12,
+    "turnRate": 2,
+    "maxHp": 480,
+    "massRatio": 3.8,
+    "rearEndStability": 3.5,
+    "brakeFriction": 2,
+    "handbrakeSlide": 0.25,
+    "skidThreshold": 0.75,
+    "antiStrength": 0.25,
+    "colorHex": "#4d7c0f",
+    "widthMeters": 2.5,
+    "lengthMeters": 5.8,
+    "heightMeters": 2.3,
+    "specialAction": "armored",
+    "isLawEnforcement": true
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

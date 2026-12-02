@@ -1,0 +1,15 @@
+{
+  "spec": {
+    "name": "サイレンサーSMG",
+    "damage": 14,
+    "pellets": 1,
+    "fireIntervalSec": 0.1,
+    "rangeMeters": 22,
+    "pickupAmmo": 50,
+    "maxAmmo": 200,
+    "explosionRadius": 0,
+    "isThrowable": false,
+    "appliesBurn": false,
+    "isSilenced": true
+  }
+}

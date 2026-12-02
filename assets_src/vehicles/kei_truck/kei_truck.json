@@ -1,0 +1,30 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "リソース作成チーム",
+    "license": "Internal",
+    "attributionRequired": false
+  },
+  "spec": {
+    "name": "軽トラック",
+    "maxSpeed": 22,
+    "accel": 18,
+    "turnRate": 3.4,
+    "maxHp": 100,
+    "massRatio": 0.8,
+    "rearEndStability": 1.8,
+    "brakeFriction": 2.2,
+    "handbrakeSlide": 0.65,
+    "skidThreshold": 0.45,
+    "antiStrength": 1.4,
+    "colorHex": "#374151",
+    "widthMeters": 2.6,
+    "lengthMeters": 4.4,
+    "heightMeters": 1.7,
+    "specialAction": "none"
+  }
+}
