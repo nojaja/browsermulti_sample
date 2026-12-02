@@ -9,22 +9,25 @@ import { WorldState } from '../src/game/WorldState';
  * @param copsEnabled - 警察システムを有効にするかどうか（省略時は true）
  * @returns テスト用に初期化された WorldState インスタンス
  */
-function makeWorld(copsEnabled = true) {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled,
-    maxWantedLevel: 6,
-  });
+/**
+ * テスト用ワールド生成
+ * @param copsEnabled - 警察を有効にするか
+ * @param seed - 乱数シード（未指定は既定シード）
+ * @returns ワールド
+ */
+function makeWorld(copsEnabled = true, seed?: number) {
+  return new WorldState(
+    { mode: 'points', mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled, maxWantedLevel: 6 },
+    { seed },
+  );
 }
 
 describe('すべてのNPC・プレイヤー・車両のスポーン可視範囲外 (> 28m) ルール', () => {
   it('初回スポーン位置も固定1点ではなく複数候補からランダムに選択される', () => {
     const keys = new Set<string>();
+    // シードごとに候補から選ばれる地点が変わる（同じシードなら同じ地点）
     for (let i = 0; i < 20; i++) {
-      const world = makeWorld();
+      const world = makeWorld(true, i + 1);
       const p1 = world.addPlayer('p1', 'Alice', false);
       keys.add(`${Math.round(p1.x)},${Math.round(p1.y)}`);
     }

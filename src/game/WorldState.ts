@@ -1,5 +1,8 @@
+import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
+import type { MapProject } from '../../domain/schema/mapSchema';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
 import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../map/MapData';
+import { compileV3ProjectToCityMap, getCachedV3MapProject } from '../map/V3RuntimeBridge';
 import { type CharacterActor, PlayerActor, type WeaponSlot } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
 import { DESPAWN_DISTANCE } from './config/npcConfig';
@@ -13,6 +16,7 @@ import {
   WEAPONS,
   type WeaponId,
 } from './constants';
+import { DEFAULT_WORLD_SEED, GameRandom } from './GameRandom';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
 import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { BotAiController } from './systems/BotAiController';
@@ -94,6 +98,14 @@ export {
   VEHICLE_WRECK_DURATION_SEC,
 };
 
+/** WorldState の生成オプション */
+export interface WorldStateOptions {
+  /** 乱数シード（32bit 符号なし整数。未指定は DEFAULT_WORLD_SEED） */
+  seed?: number;
+  /** 使用する v3 マップ（未指定はロード済みの config.mapId のマップ）。グローバルなキャッシュを書き換えずに差し替えるため */
+  project?: MapProject;
+}
+
 /**
  * ゲーム全体の権威状態（各専門システムを統括するファサード）
  */
@@ -124,6 +136,8 @@ export class WorldState implements IWorldState {
   readonly recentWaterJets: WaterJetEvent[] = [];
   readonly train: TrainState = { active: false, x: 0, y: 0, angle: 0, waypointIndex: 0 };
 
+  /** ワールド専用のシード付き乱数（ロジックは Math.random ではなくこれを使う） */
+  readonly random: GameRandom;
   readonly mapQuery: MapCollisionQuery;
   readonly botAi: BotAiController;
   readonly vehiclePhysics: VehiclePhysicsSystem;
@@ -139,13 +153,26 @@ export class WorldState implements IWorldState {
    * ワールド状態の初期化。
    * マップ生成、各種サブシステムの構築、ピックアップおよび巡回列車の初期配置を行う。
    * ゲームシミュレーション全体のルート状態を構築するため。
+   * 乱数はシード付きでワールドごとに独立させ、地形面は生成時に 1 度だけ確定する（同じシード・入力なら同じ結果）。
    * @param config 試合設定
+   * @param options seed: 乱数シード（未指定は DEFAULT_WORLD_SEED） / project: 使用する v3 マップ
    */
-  constructor(config: MatchConfig) {
-    this.map = generateCityMap(config.mapId);
+  constructor(config: MatchConfig, options: WorldStateOptions = {}) {
+    this.map = options.project
+      ? compileV3ProjectToCityMap(options.project, config.mapId)
+      : generateCityMap(config.mapId);
     this.rules = new MatchRulesEngine(config, []);
+    this.random = new GameRandom(options.seed ?? DEFAULT_WORLD_SEED);
 
-    this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values());
+    const v3Project = options.project ?? getCachedV3MapProject(config.mapId);
+    this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values(), {
+      terrain: v3Project && v3Project.terrainCells.length > 0 ? getProjectTerrainSurface(v3Project) : null,
+      /**
+       * ワールドのシード付き乱数
+       * @returns [0, 1) の乱数
+       */
+      random: () => this.random.next(),
+    });
     this.botAi = new BotAiController(this);
     this.vehiclePhysics = new VehiclePhysicsSystem(this);
     this.combat = new CombatSystem(this);

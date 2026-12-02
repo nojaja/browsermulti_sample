@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TileType } from '../src/map/MapData';
 import { WorldState } from '../src/game/WorldState';
-import { paveArea, sculptStepWithRamp } from './helpers/v3Terrain';
+import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 /**
  * テスト用ワールド生成
@@ -10,15 +10,16 @@ import { paveArea, sculptStepWithRamp } from './helpers/v3Terrain';
  * BOT AI の行動検証で共通の初期ワールドを用意するために定義。
  * @returns テスト用に初期化された WorldState インスタンス
  */
-function makeWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+/**
+ * テスト用ワールド生成
+ * @param seed - 乱数シード（未指定は既定シード）
+ * @returns ワールド
+ */
+function makeWorld(seed?: number) {
+  return new WorldState(
+    { mode: 'points', mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4 },
+    { seed },
+  );
 }
 
 /**
@@ -212,8 +213,9 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     let sawExitAttack = false;
     let sawContinueRam = false;
 
+    // 試行ごとにシードを変え、乱数による行動選択の両方が起こることを決定的に確かめる
     for (let trial = 0; trial < 30; trial++) {
-      const world = makeWorld();
+      const world = makeWorld(trial + 1);
       const bot = world.addPlayer('bot1', 'Bot-1', true);
       bot.weapons.push({ id: 'smg', ammo: 50 });
       bot.activeWeaponIndex = 1;
@@ -446,10 +448,9 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('武器所有BOTは段差壁(1.5m)を避けて迂回路またはスロープ経由でターゲットに到達できる', () => {
-    const world = makeWorld();
     // v3 の段差は 25m 地形セルで決まるため、低台と高台の間を 1.5m の崖とし、北側の帯だけスロープで繋ぐ
-    const { layout, restore } = sculptStepWithRamp(world);
-    try {
+    const { world, layout } = createWorldWithStepAndRamp(makeWorld().rules.config);
+    {
       const { stepX, lowZ, highZ } = layout;
       const cliffY = (layout.cliffY0 + layout.cliffY1) / 2;
       paveArea(world, 0, layout.rampY0, stepX + 20, layout.cliffY1, TileType.SIDEWALK);
@@ -488,8 +489,6 @@ describe('BOT プレイヤー AI 行動仕様', () => {
       const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
       expect(finalDist).toBeLessThan(6.0);
       expect(bot.z).toBeGreaterThanOrEqual(highZ - 0.1);
-    } finally {
-      restore();
     }
   });
 

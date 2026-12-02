@@ -1138,7 +1138,7 @@ export class NpcPedestrianManager {
     }
     if (ped.timer > 0) return;
 
-    if (Math.random() < PARAMEDIC_REVIVE_SUCCESS_RATE) {
+    if (this.world.random.next() < PARAMEDIC_REVIVE_SUCCESS_RATE) {
       target.alive = true;
       target.downed = false;
       target.hp = target.maxHp;

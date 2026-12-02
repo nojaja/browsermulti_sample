@@ -1,8 +1,15 @@
-import { getProjectTerrainSurface } from '../../../domain/road/roadCorridor';
+import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
 import { BIOME_LIST, type BiomeId, type CityMapData, ELEVATION_STEP_METERS, TileType } from '../../map/MapData';
-import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import type { PlayerActor } from '../CharacterActor';
 import { PLAYER_VISIBILITY_RADIUS } from '../constants';
+
+/** MapCollisionQuery の生成オプション */
+export interface MapCollisionQueryOptions {
+  /** v3 マップの地形面（旧タイルマップは null） */
+  terrain: TerrainSurface | null;
+  /** [0, 1) の乱数源（ワールドのシード付き乱数） */
+  random: () => number;
+}
 
 type SpawnCandidate = { x: number; y: number; minDist: number } | null;
 type SpawnSearchState = {
@@ -17,14 +24,17 @@ type SpawnSearchState = {
 export class MapCollisionQuery {
   /**
    * マップ衝突クエリの初期化。
-   * マップデータとプレイヤー一覧取得関数を保持する。
+   * マップデータ・プレイヤー一覧取得関数・地形面・乱数源を保持する。
    * 地形・建物・可視範囲の判定ロジックをワールド状態から分離するため。
+   * 地形面と乱数源は生成時に受け取り、グローバルなキャッシュや Math.random を参照しない（冪等性のため）。
    * @param map 都市マップデータ
    * @param getPlayers プレイヤー一覧を返すコールバック
+   * @param options 地形面 (v3 マップ。無ければ旧タイル標高) と [0,1) の乱数源
    */
   constructor(
     private readonly map: CityMapData,
     private readonly getPlayers: () => Iterable<PlayerActor>,
+    private readonly options: MapCollisionQueryOptions,
   ) {}
 
   /**
@@ -64,16 +74,17 @@ export class MapCollisionQuery {
 
   /**
    * ワールド座標地面高度取得。
-   * タイルの基本標高とスロープ傾斜を補間してワールド座標の地面高さ（m）を算出する。
-   * 段差や坂道上のキャラクター・車両の高さ追従を正確に行うため。
+   * v3 マップでは描画している地形メッシュ（サブ区画の 2 三角形・崖のスロープ化を含む）と同じ高さを返し、
+   * 旧タイルマップではタイルの基本標高とスロープ傾斜を補間する。
+   * 段差や坂道上のキャラクター・車両・アイテムの高さを、見えている地面と一致させるため。
    * @param wx ワールドX座標
    * @param wy ワールドY座標
    * @returns 地面の高さ（メートル）
    */
   getGroundElevationAt(wx: number, wy: number): number {
-    const v3Proj = getCachedV3MapProject(this.map.id);
-    if (v3Proj && v3Proj.terrainCells.length > 0) {
-      return getProjectTerrainSurface(v3Proj).evaluate(wx, wy).z;
+    const { terrain } = this.options;
+    if (terrain) {
+      return terrain.meshHeightAt(wx, wy);
     }
     const ts = this.map.tileSize;
     const fx = wx / ts;
@@ -176,11 +187,11 @@ export class MapCollisionQuery {
    */
   isTileBlockedForZ(tx: number, ty: number, currentZ: number, refX?: number, refY?: number, radius = 0.5): boolean {
     if (this.isBuildingTile(tx, ty)) return true;
-    const v3Proj = getCachedV3MapProject(this.map.id);
-    if (v3Proj && v3Proj.terrainCells.length > 0) {
+    const { terrain } = this.options;
+    if (terrain) {
       // v3 地形: 崖（崖スロープ化された道路帯を除く）の上段だけを壁とみなす
       const ts = this.map.tileSize;
-      const evalRes = getProjectTerrainSurface(v3Proj).evaluate((tx + 0.5) * ts, (ty + 0.5) * ts);
+      const evalRes = terrain.evaluate((tx + 0.5) * ts, (ty + 0.5) * ts);
       return evalRes.isCliffEdge && evalRes.z > currentZ + 0.65;
     }
     return this.isLegacyStepBlocked(tx, ty, currentZ, refX, refY, radius);
@@ -362,7 +373,7 @@ export class MapCollisionQuery {
    * @returns ランダムに選ばれた座標
    */
   private pickRandomSpawn(candidates: ReadonlyArray<{ x: number; y: number }>): { x: number; y: number } {
-    const idx = Math.floor(Math.random() * candidates.length);
+    const idx = Math.floor(this.options.random() * candidates.length);
     return candidates[idx] ?? candidates[0];
   }
 

@@ -1,0 +1,14 @@
+{
+  "spec": {
+    "name": "ピストル",
+    "damage": 25,
+    "pellets": 1,
+    "fireIntervalSec": 0.3,
+    "rangeMeters": 24,
+    "pickupAmmo": 24,
+    "maxAmmo": 99,
+    "explosionRadius": 0,
+    "isThrowable": false,
+    "appliesBurn": false
+  }
+}

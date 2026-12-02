@@ -9,7 +9,9 @@ if (root) {
   const params = new URLSearchParams(window.location.search);
   if (params.get('preview') === '1') {
     // カメラモード: ?cam=classic|aerial|free-classic|free-aerial|free（未指定は従来互換の自由俯瞰・斜め約33°）
-    const rig = new PreviewCameraRig(1, parsePreviewCameraMode(params.get('cam')));
+    // 自由俯瞰系の初期高度: ?h=<m>（撮影スクリプト等で視野を固定するため。未指定は既定の 160m）
+    const freeHeight = Number(params.get('h')) || undefined;
+    const rig = new PreviewCameraRig(1, parsePreviewCameraMode(params.get('cam')), { freeHeight });
     startV3PreviewMode(root, {
       /**
        * カメラリグ生成（アスペクト比を反映して共有インスタンスを返す）

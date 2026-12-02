@@ -166,6 +166,58 @@ function buildBoxGlb(w: number, h: number, d: number, rgb: [number, number, numb
   return out;
 }
 
+/** Kenney ZIP 内の GLB モデルの格納パス */
+const GLB_ENTRY_PREFIX = 'Models/GLB format/';
+/** GLB が相対参照する外部テクスチャの格納パス */
+const GLB_TEXTURE_PREFIX = `${GLB_ENTRY_PREFIX}Textures/`;
+
+/**
+ * キットの外部テクスチャ展開
+ * GLB が相対 URI (Textures/colormap.png) で参照するテクスチャを、そのキットの GLB と同じディレクトリ配下へ書き出す。
+ * GLB 本体だけを出力すると実行時にテクスチャが 404 になり、モデルが無地で描画されるため。
+ * @param entries ZIP の展開結果
+ * @param kitOutDir キットの GLB 出力ディレクトリ
+ */
+function writeKitTextures(entries: Record<string, Uint8Array>, kitOutDir: string): void {
+  fs.mkdirSync(kitOutDir, { recursive: true });
+  for (const [entryPath, bytes] of Object.entries(entries)) {
+    if (!entryPath.startsWith(GLB_TEXTURE_PREFIX) || entryPath.endsWith('/')) continue;
+    const outPath = path.join(kitOutDir, 'Textures', entryPath.slice(GLB_TEXTURE_PREFIX.length));
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, bytes);
+  }
+}
+
+/**
+ * 古いモデルファイルの削除
+ * models/ 配下のうち、manifest が参照する GLB とキットのテクスチャ (models/<kit>/Textures/) 以外を削除する。
+ * 出力レイアウトの変更（キット別サブディレクトリ化）などで参照されなくなったファイルが残り続けないようにするため。
+ * @param outDir 出力ディレクトリ
+ * @param manifest 生成した manifest
+ * @param kitDirs キットのサブディレクトリ名
+ */
+function pruneStaleModels(outDir: string, manifest: AssetManifest, kitDirs: string[]): void {
+  const keep = new Set(Object.values(manifest.items).flatMap((item) => (item.modelPath ? [path.normalize(item.modelPath)] : [])));
+  const textureDirs = kitDirs.map((kit) => path.normalize(path.join('models', kit, 'Textures')) + path.sep);
+  /**
+   * ディレクトリを再帰的に走査し、不要ファイルと空ディレクトリを削除する
+   * @param dir 走査するディレクトリ
+   */
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      const rel = path.relative(outDir, full);
+      if (entry.isDirectory()) {
+        walk(full);
+        if (fs.readdirSync(full).length === 0) fs.rmdirSync(full);
+      } else if (!keep.has(rel) && !textureDirs.some((d) => rel.startsWith(d))) {
+        fs.unlinkSync(full);
+      }
+    }
+  };
+  walk(path.join(outDir, 'models'));
+}
+
 /**
  * 外部アセット事前変換ツール (`build:assets`)
  * Kenney ZIP 内の GLB モデルを正規化し、基礎スカート・AABB計測・ハッシュキャッシュ付きで asset-manifest.json を出力する。
@@ -191,24 +243,31 @@ export async function runBuildAssets(options: BuildAssetsOptions): Promise<Build
   let processedCount = 0;
   let skippedCount = 0;
 
+  // キットごとにサブディレクトリへ出力する。両キットの GLB は同じ相対パス Textures/colormap.png で
+  // 中身の異なるテクスチャを参照するため、同じディレクトリに置くと一方のテクスチャで上書きされる
   const zipSources = [
-    { zipPath: options.roadZipPath, category: 'road_prop' },
-    { zipPath: options.commercialZipPath, category: 'building' },
+    { zipPath: options.roadZipPath, category: 'road_prop', kitDir: 'roads' },
+    { zipPath: options.commercialZipPath, category: 'building', kitDir: 'commercial' },
   ];
 
   for (const src of zipSources) {
     const zipBuffer = fs.readFileSync(src.zipPath);
     const entries = unzipSync(new Uint8Array(zipBuffer));
 
+    const kitOutDir = path.join(modelsOutDir, src.kitDir);
+    writeKitTextures(entries, kitOutDir);
+
     for (const [entryPath, bytes] of Object.entries(entries)) {
-      if (!entryPath.startsWith('Models/GLB format/') || !entryPath.endsWith('.glb')) {
+      if (!entryPath.startsWith(GLB_ENTRY_PREFIX) || !entryPath.endsWith('.glb')) {
         continue;
       }
       const assetId = path.basename(entryPath, '.glb');
       const sourceHash = crypto.createHash('sha256').update(bytes).digest('hex');
 
+      const modelPath = `models/${src.kitDir}/${assetId}.glb`;
+      const outGlbPath = path.join(options.outDir, modelPath);
       const cached = cache[assetId];
-      if (cached && cached.sourceHash === sourceHash) {
+      if (cached && cached.sourceHash === sourceHash && cached.modelPath === modelPath && fs.existsSync(outGlbPath)) {
         items[assetId] = cached;
         skippedCount++;
         continue;
@@ -225,13 +284,12 @@ export async function runBuildAssets(options: BuildAssetsOptions): Promise<Build
       const spanW = Math.max(1, Math.ceil(scaledBounds[0] / PLACEMENT_BLOCK_METERS));
       const spanD = Math.max(1, Math.ceil(scaledBounds[2] / PLACEMENT_BLOCK_METERS));
 
-      const outGlbPath = path.join(modelsOutDir, `${assetId}.glb`);
       fs.writeFileSync(outGlbPath, bytes);
 
       const item: AssetManifestItem = {
         assetId,
         renderMode: 'mesh_3d',
-        modelPath: `models/${assetId}.glb`,
+        modelPath,
         boundsMeters: scaledBounds,
         spanBlocks: [spanW, spanD],
         previewColor: meta.previewColor,
@@ -291,6 +349,7 @@ export async function runBuildAssets(options: BuildAssetsOptions): Promise<Build
   }
 
   const manifest: AssetManifest = { version: '1.0', items };
+  pruneStaleModels(options.outDir, manifest, zipSources.map((src) => src.kitDir));
   fs.writeFileSync(path.join(options.outDir, 'asset-manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
   fs.writeFileSync(options.cacheFilePath, JSON.stringify(cache, null, 2), 'utf8');
 

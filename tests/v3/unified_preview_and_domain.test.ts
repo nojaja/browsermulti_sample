@@ -15,6 +15,14 @@ import {
 import { MapEditorStore } from '../../editor/MapEditorStore';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 
+/**
+ * 固定乱数源
+ * @returns 常に 0
+ */
+function fixedRandom(): number {
+  return 0;
+}
+
 const BUILDING_ASSET_ID = 'building-a';
 
 /**
@@ -186,7 +194,8 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
   });
 
   it('7. スポーン位置が建物タイル上に生成されず、v3 地形の連続標高とスロープ通行判定が機能する', async () => {
-    const { compileV3ProjectToCityMap, registerV3MapProject } = await import('../../src/map/V3RuntimeBridge');
+    const { compileV3ProjectToCityMap } = await import('../../src/map/V3RuntimeBridge');
+    const { getProjectTerrainSurface } = await import('../../domain/road/roadCorridor');
     const { MapCollisionQuery } = await import('../../src/game/systems/MapCollisionQuery');
     const { TileType } = await import('../../src/map/MapTypes');
 
@@ -199,9 +208,8 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
       }
     }
     project.tileRoles['5,5'] = 'park'; // (50, 50) スロープ頂点ブロックを公園にして建物判定を外す
-    registerV3MapProject('shibuya', project);
     const cityMap = compileV3ProjectToCityMap(project, 'shibuya');
-    const query = new MapCollisionQuery(cityMap, () => []);
+    const query = new MapCollisionQuery(cityMap, () => [], { terrain: getProjectTerrainSurface(project), random: fixedRandom });
 
     expect(cityMap.spawnPoints.length).toBeGreaterThan(0);
     for (const sp of cityMap.spawnPoints) {

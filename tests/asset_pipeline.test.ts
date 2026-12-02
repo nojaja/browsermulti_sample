@@ -152,7 +152,7 @@ describe('Sprite Stacking Asset Pipeline', () => {
 
   it('全車種 (VEHICLES) のスライスシート・4面図・UIアイコン・黒焦げ版が揃っていること', () => {
     for (const category of Object.keys(VEHICLES)) {
-      expect(fs.existsSync(path.join(ROOT, 'assets_src', '4views', 'vehicles', `${category}_4view.png`))).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, 'assets_src', 'vehicles', category, `${category}_4view.png`))).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_slices.png`))).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_burned_slices.png`)), `Missing burned asset for ${category}`).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'ui', `icon_${category}.png`))).toBe(true);
@@ -205,9 +205,9 @@ describe('Sprite Stacking Asset Pipeline', () => {
       'police_officer',
     ];
     for (const id of charIds) {
-      expect(fs.existsSync(path.join(ROOT, 'assets_src', '4views', 'characters', `${id}_4view.png`))).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, 'assets_src', 'characters', id, `${id}_4view.png`))).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'characters', `${id}_slices.png`))).toBe(true);
-      expect(fs.existsSync(path.join(ROOT, 'assets_src', '4views', 'characters', `${id}_downed_4view.png`))).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, 'assets_src', 'characters', `${id}_downed`, `${id}_downed_4view.png`))).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'characters', `${id}_downed_slices.png`))).toBe(true);
       expect(meta.assets[`characters/${id}`]).toBeDefined();
       expect(meta.assets[`characters/${id}_downed`]).toBeDefined();

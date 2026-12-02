@@ -10,8 +10,13 @@ import { DynamicLightPool } from './DynamicLightPool';
 import { computeDropShadowOffset, getTimeOfDayPalette, RENDER_LAYERS, type TimeOfDay } from './LightingShadowSystem';
 import { LightningRenderer } from './LightningBolt';
 import { SkidMarkSystem } from './SkidMarkSystem';
-import { SpriteStackAssets } from './SpriteStackAssets';
-import { createSpriteStackGeometry, createSpriteStackMaterial } from './SpriteStackMesh';
+import { SpriteStackAssets, type SpriteStackMetaEntry } from './SpriteStackAssets';
+import {
+  createSpriteStackGeometry,
+  createSpriteStackMaterial,
+  resolveStackDisplaySize,
+  type StackDisplaySize,
+} from './SpriteStackMesh';
 
 const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
 
@@ -97,6 +102,20 @@ export function getVehicleSkidSize(category: VehicleCategory): SkidSize {
  */
 export function computeWalkCycleRate(speed: number): number {
   return Math.min(8.5, Math.max(5.5, speed * 1.15));
+}
+
+/**
+ * 表示幅から決めた縮尺でのスタック表示サイズ（静的プロップ・アイテム用）
+ * @param meta スライスシートのメタ情報
+ * @param pxToMeters 1px あたりの長さ [m]
+ * @returns 表示サイズ（<id>.json の display で上書き可能）
+ */
+function scaledDisplaySize(meta: SpriteStackMetaEntry, pxToMeters: number): StackDisplaySize {
+  return resolveStackDisplaySize(meta, {
+    widthMeters: meta.sliceW * pxToMeters,
+    lengthMeters: meta.sliceH * pxToMeters,
+    heightMeters: meta.sliceCount * pxToMeters,
+  });
 }
 
 /**
@@ -197,19 +216,12 @@ export class SpriteStackRenderer {
    * アセットキーと寸法パラメータをキーとして積層 BufferGeometry をキャッシュから取得または新規生成する。
    * 同一車種の複数車両やプロップでジオメトリを共有しメモリと生成コストを削減するため。
    * @param key アセット識別キー
-   * @param widthMeters 横幅（メートル）
-   * @param lengthMeters 奥行き（メートル）
-   * @param heightMeters 高さ（メートル）
+   * @param size 表示サイズ（幅・奥行き・高さ [m]）
    * @param yBase 基準 Y オフセット
    * @returns キャッシュ済み BufferGeometry、メタ未ロード時は null
    */
-  private getOrCreateStackGeometry(
-    key: string,
-    widthMeters: number,
-    lengthMeters: number,
-    heightMeters: number,
-    yBase = 0,
-  ): THREE.BufferGeometry | null {
+  private getOrCreateStackGeometry(key: string, size: StackDisplaySize, yBase = 0): THREE.BufferGeometry | null {
+    const { widthMeters, lengthMeters, heightMeters } = size;
     const cacheKey = `${key}|${widthMeters}|${lengthMeters}|${heightMeters}|${yBase}`;
     const cached = this.stackGeoCache.get(cacheKey);
     if (cached) return cached;
@@ -231,6 +243,21 @@ export class SpriteStackRenderer {
   }
 
   /**
+   * 人物スタックの表示サイズ
+   *
+   * 幅 1.35m の枠に引き伸ばし、高さは同じピクセル縮尺（1 スライス = 1px）で積む。<id>.json の display で上書きできる。
+   * @param key アセット識別キー
+   * @param lengthMeters 奥行き [m]（立ち姿 1.35m / ダウン姿 1.68m）
+   * @returns 表示サイズ（メタ未ロード時は高さ 0）
+   */
+  private characterDisplaySize(key: string, lengthMeters: number): StackDisplaySize {
+    const meta = this.assets.getMeta(key);
+    const widthMeters = 1.35;
+    const base = { widthMeters, lengthMeters, heightMeters: meta ? (meta.sliceCount * widthMeters) / meta.sliceW : 0 };
+    return meta ? resolveStackDisplaySize(meta, base) : base;
+  }
+
+  /**
    * 車両スプライトスタック昇格
    *
    * 仮のボックス積層メッシュで生成された車両グループを、ロード済みスライスシートのメッシュへ差し替える。
@@ -245,16 +272,9 @@ export class SpriteStackRenderer {
     const meta = this.assets.getMeta(key);
     if (!tex || !meta) return;
 
-    const spec = VEHICLES[category];
-    const pxToMeters = spec.lengthMeters / meta.sliceH;
-    const heightMeters = meta.sliceCount * pxToMeters * 1.15;
-    const geo = this.getOrCreateStackGeometry(
-      key,
-      spec.widthMeters,
-      spec.lengthMeters,
-      heightMeters,
-      RENDER_LAYERS.VEHICLE.yOffset,
-    );
+    // 全アセット共通の 1px = STACK_METERS_PER_PX の正方ピクセルで描き、1 スライス = 1px 持ち上げる (SpriteCook 方式)
+    // 表示サイズは絵のピクセル数（1px = 0.1m）が既定。<id>.json の display で上書きできる
+    const geo = this.getOrCreateStackGeometry(key, resolveStackDisplaySize(meta), RENDER_LAYERS.VEHICLE.yOffset);
     if (!geo) return;
     this.attachStackMesh(g, geo, tex, RENDER_LAYERS.VEHICLE.renderOrder);
     g.userData.usingSpriteStack = true;
@@ -295,13 +315,15 @@ export class SpriteStackRenderer {
     const tex = this.assets.getTexture(baseKey);
     if (!tex) return;
 
-    const geo = this.getOrCreateStackGeometry(baseKey, 1.35, 1.35, 1.45, 0);
+    const geo = this.getOrCreateStackGeometry(baseKey, this.characterDisplaySize(baseKey, 1.35), 0);
     if (!geo) return;
     this.attachStackMesh(g, geo, tex, RENDER_LAYERS.PED.renderOrder);
 
     const downedKey = `${baseKey}_downed`;
     const downedTex = this.assets.getTexture(downedKey);
-    const downedGeo = downedTex ? this.getOrCreateStackGeometry(downedKey, 1.35, 1.68, 0.45, 0) : null;
+    const downedGeo = downedTex
+      ? this.getOrCreateStackGeometry(downedKey, this.characterDisplaySize(downedKey, 1.68), 0)
+      : null;
     if (downedTex && downedGeo) {
       const downedMesh = new THREE.Mesh(downedGeo, createSpriteStackMaterial(downedTex));
       downedMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
@@ -581,13 +603,7 @@ export class SpriteStackRenderer {
     if (!tex || !meta) return null;
 
     const pxToMeters = scaleMeters / Math.max(meta.sliceW, meta.sliceH);
-    const geo = this.getOrCreateStackGeometry(
-      key,
-      meta.sliceW * pxToMeters,
-      meta.sliceH * pxToMeters,
-      meta.sliceCount * pxToMeters * 1.15,
-      0,
-    );
+    const geo = this.getOrCreateStackGeometry(key, scaledDisplaySize(meta, pxToMeters), 0);
     if (!geo) return null;
 
     const mesh = new THREE.Mesh(geo, createSpriteStackMaterial(tex));
@@ -733,6 +749,7 @@ export class SpriteStackRenderer {
       depthTest: true,
       depthWrite: false,
     });
+    // 車体と同じく南北方向へ squash して足元に一致させる
     const m = new THREE.Mesh(new THREE.PlaneGeometry(spec.lengthMeters * 1.02, spec.widthMeters * 1.02), mat);
     m.rotation.x = -Math.PI / 2;
     m.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
@@ -831,13 +848,7 @@ export class SpriteStackRenderer {
     if (!tex || !meta) return;
 
     const pxToMeters = 1.05 / Math.max(meta.sliceW, meta.sliceH);
-    const geo = this.getOrCreateStackGeometry(
-      key,
-      meta.sliceW * pxToMeters,
-      meta.sliceH * pxToMeters,
-      meta.sliceCount * pxToMeters * 1.15,
-      -0.35,
-    );
+    const geo = this.getOrCreateStackGeometry(key, scaledDisplaySize(meta, pxToMeters), -0.35);
     if (!geo) return;
 
     const fallback = g.userData.fallback as THREE.Mesh | undefined;

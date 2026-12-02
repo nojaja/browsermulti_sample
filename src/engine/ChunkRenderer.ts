@@ -9,6 +9,12 @@ import {
   ROAD_ARROW_UP,
   TileType,
 } from '../map/MapData';
+import {
+  attachSeeThroughShader,
+  createSeeThroughUniforms,
+  type SeeThroughUniforms,
+  updateSeeThroughUniforms,
+} from '../map/SeeThroughShader';
 import { computeBuildingLidShading, getTimeOfDayPalette, RENDER_LAYERS, type TimeOfDay } from './LightingShadowSystem';
 import { TerrainAssets } from './TerrainAssets';
 
@@ -83,13 +89,7 @@ const BIOME_PALETTE: ReadonlyArray<[number, number, number]> = [
  */
 export class ChunkRenderer {
   readonly group = new THREE.Group();
-  private bldgUniforms = {
-    uPlayerScreenPos: { value: new THREE.Vector2(0.5, 0.5) },
-    uPlayerDepth: { value: 1.0 },
-    uCutoutRadiusPx: { value: 64.0 },
-    uResolution: { value: new THREE.Vector2(1280, 720) },
-    uOccludedFactor: { value: 0.0 },
-  };
+  private bldgUniforms: SeeThroughUniforms = createSeeThroughUniforms();
   private readonly terrainAssets: TerrainAssets;
   private bldgMat: THREE.MeshLambertMaterial | null = null;
   private lampBulbMat: THREE.MeshBasicMaterial | null = null;
@@ -587,7 +587,7 @@ export class ChunkRenderer {
     const bldgTex = assets.getTexture(timeOfDay === 'noon' ? 'building_window_noon' : 'building_window_night');
     const boxGeo = new THREE.BoxGeometry(ts * 0.96, 1, ts * 0.96);
     const bldgMat = new THREE.MeshLambertMaterial({ map: bldgTex });
-    this.attachSeeThroughShader(bldgMat);
+    attachSeeThroughShader(bldgMat, this.bldgUniforms);
     this.bldgMat = bldgMat;
 
     const bldgMesh = new THREE.InstancedMesh(boxGeo, bldgMat, buildingIndices.length);
@@ -611,70 +611,6 @@ export class ChunkRenderer {
     bldgMesh.instanceMatrix.needsUpdate = true;
     if (bldgMesh.instanceColor) bldgMesh.instanceColor.needsUpdate = true;
     this.group.add(bldgMesh);
-  }
-
-  /**
-   * 建物マテリアルへ Bayer ディザ透視シェーダ注入
-   * @param bldgMat 建物用 MeshLambertMaterial
-   * @description プレイヤー背面にある建物のスクリーン領域を Bayer 4x4 ディザで透過する。
-   */
-  private attachSeeThroughShader(bldgMat: THREE.MeshLambertMaterial): void {
-    /**
-     * シェーダーコンパイル前フック
-     *
-     * 標準の MeshLambertMaterial フラグメントシェーダーへ Bayer 4x4 ディザ・カットアウト処理を注入する。
-     * 建物に隠れたプレイヤー周囲を網点状に透視可能にするため。
-     * @param shader Three.js シェーダーパラメータオブジェクト
-     */
-    bldgMat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.bldgUniforms);
-      shader.fragmentShader =
-        `
-        uniform vec2 uPlayerScreenPos;
-        uniform float uPlayerDepth;
-        uniform float uCutoutRadiusPx;
-        uniform vec2 uResolution;
-        uniform float uOccludedFactor;
-        float bayer4x4(vec2 p) {
-          int x = int(mod(p.x, 4.0));
-          int y = int(mod(p.y, 4.0));
-          int idx = y * 4 + x;
-          if (idx == 0) return 0.0/16.0;
-          if (idx == 1) return 8.0/16.0;
-          if (idx == 2) return 2.0/16.0;
-          if (idx == 3) return 10.0/16.0;
-          if (idx == 4) return 12.0/16.0;
-          if (idx == 5) return 4.0/16.0;
-          if (idx == 6) return 14.0/16.0;
-          if (idx == 7) return 6.0/16.0;
-          if (idx == 8) return 3.0/16.0;
-          if (idx == 9) return 11.0/16.0;
-          if (idx == 10) return 1.0/16.0;
-          if (idx == 11) return 9.0/16.0;
-          if (idx == 12) return 15.0/16.0;
-          if (idx == 13) return 7.0/16.0;
-          if (idx == 14) return 13.0/16.0;
-          return 5.0/16.0;
-        }
-        ` +
-        shader.fragmentShader.replace(
-          '#include <dithering_fragment>',
-          `
-          if (uOccludedFactor > 0.001 && gl_FragCoord.z < uPlayerDepth) {
-            vec2 playerPx = uPlayerScreenPos * uResolution;
-            float dist = distance(gl_FragCoord.xy, playerPx);
-            if (dist < uCutoutRadiusPx) {
-              float normDist = dist / uCutoutRadiusPx;
-              float fade = (1.0 - smoothstep(0.35, 1.0, normDist)) * uOccludedFactor * 0.85;
-              if (fade > bayer4x4(gl_FragCoord.xy)) {
-                discard;
-              }
-            }
-          }
-          #include <dithering_fragment>
-          `,
-        );
-    };
   }
 
   /**
@@ -1284,11 +1220,6 @@ export class ChunkRenderer {
     occluded: boolean,
     dt: number,
   ): void {
-    this.bldgUniforms.uPlayerScreenPos.value.set(screenU, screenV);
-    this.bldgUniforms.uPlayerDepth.value = playerFragZ;
-    this.bldgUniforms.uResolution.value.set(resW, resH);
-    const target = occluded ? 1.0 : 0.0;
-    const cur = this.bldgUniforms.uOccludedFactor.value;
-    this.bldgUniforms.uOccludedFactor.value += (target - cur) * Math.min(1, dt * 12);
+    updateSeeThroughUniforms(this.bldgUniforms, { screenU, screenV, fragZ: playerFragZ, resW, resH, occluded }, dt);
   }
 }

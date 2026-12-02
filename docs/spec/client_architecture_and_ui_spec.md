@@ -34,6 +34,7 @@ src/                            # 【ゲーム本体 兼 実ゲームプレビ�
 ├── app/
 │   ├── GameApp.ts              # 全体ライフサイクル・画面遷移管理
 │   ├── PreviewBridge.ts        # IndexedDB / BroadcastChannel 経由のエディタ連携受信
+│   ├── DebugSeed.ts            # 試合シードの決定（ホスト配信 → ?seed= → 新規）・再現用URL（F8 / gameDebug）
 │   └── StorageService.ts       # localStorage による設定・戦績保存
 ├── engine/
 │   ├── Loop.ts                 # Fixed Timestep (60Hz) + rAF レンダリングループ
@@ -46,17 +47,22 @@ src/                            # 【ゲーム本体 兼 実ゲームプレビ�
 │   └── AudioEngine.ts          # Web Audio API 空間音響・エンジンピッチ変調・ラジオ
 ├── game/
 │   ├── WorldState.ts           # ECS / TypedArray ベースのエンティティ管理・非ロード周回NPC抽象運行
+│   ├── GameRandom.ts           # ワールドごとのシード付き乱数（ロジックは Math.random を使わない）
+│   ├── config/                 # ゲームパラメータの型付き定数（data/*.json をビルド時 import して変換）
+│   ├── data/                   # assets_src から集約したパラメータ JSON（npm run assets:data で生成・git 管理外）
 │   ├── rules/                  # Frag / Points / Tag 勝利判定・スコアリング
 │   ├── entities/               # Player, Vehicle, Projectile, Pickup, Train
 │   └── ai/                     # 市民・警察・AI Bot プレイヤーロジック
 ├── map/
 │   ├── RegionStreamer.ts       # 常駐データ(global-graph/chunk-summaries) + 4x4リージョンLRUストリーミング
 │   ├── RoadNavigation.ts       # ベクターグラフ進行度 t ベース車両AI・レーン追従
+│   ├── SeeThroughShader.ts     # 建物・高架の手前を Bayer ディザで透かす See-Through（v3 ワールド・旧タイル描画共通）
 │   └── V3PreviewRunner.ts      # 実ゲームプレビュー (?preview=1) 起動。カメラリグは main.ts から注入（map→engine 依存禁止のため）
 ├── net/
 │   ├── RoomSignaling.ts        # Trystero (Nostrリレー) ルームID共有・hashchange監視
 │   ├── LobbyState.ts           # ロビー設定同期・定員・名前変更・参照モード制御
 │   ├── BinaryProtocol.ts       # バイナリパケット圧縮・AOIカリング
+│   ├── SeedSync.ts             # 試合シード配信パケット（match_seed）
 │   └── PeerSync.ts             # ホスト権威同期・スナップショット補間・WorldSync
 ├── input/
 │   ├── InputManager.ts         # 統一入力抽象化（Keyboard/Mouse/Gamepad/Touch）
@@ -73,6 +79,9 @@ editor/                         # 【マップエディタ】完全ローカル�
 └── bridge/                     # 別タブ実ゲームプレビュー送信 (IndexedDB / BroadcastChannel)
 
 scripts/                        # 【TypeScript 変換 CLI 群】npm run から単体/一括実行
+├── generate_assets.mjs         # assets_src/<category>/<id>/ からスプライト・UIアイコン・台帳を生成 (assets:generate)
+├── build_game_data.mjs         # ゲームパラメータ JSON を src/game/data へ集約 (assets:data)
+├── export_blueprints.mjs       # blueprint の絵を assets_src へ書き出す (assets:export-blueprints)
 ├── build_assets.ts             # 外部3Dモデル正規化・基礎スカート・asset-manifest.json出力 (build:assets)
 ├── import_map.ts               # OSM/DEM 抽出・圧縮投影・エディタJSON出力 (import:map)
 ├── lint_map.ts                 # マップ静的検証 (lint:map)

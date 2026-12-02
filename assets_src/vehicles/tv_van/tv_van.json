@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 24,
+      "sliceH": 46,
+      "sliceCount": 18,
+      "zOffset": 0
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "TV中継車",
+    "maxSpeed": 22,
+    "accel": 13,
+    "turnRate": 2.2,
+    "maxHp": 180,
+    "massRatio": 1.8,
+    "rearEndStability": 2.6,
+    "brakeFriction": 1.6,
+    "handbrakeSlide": 0.4,
+    "skidThreshold": 0.6,
+    "antiStrength": 0.8,
+    "colorHex": "#94a3b8",
+    "widthMeters": 2.2,
+    "lengthMeters": 5,
+    "heightMeters": 2,
+    "specialAction": "none"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

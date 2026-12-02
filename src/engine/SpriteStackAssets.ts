@@ -6,6 +6,8 @@ export interface SpriteStackMetaEntry {
   sliceW: number;
   sliceH: number;
   sliceCount: number;
+  /** 表示サイズの上書き [m]（assets_src/<cat>/<id>/<id>.json の display） */
+  display?: { widthMeters?: number; lengthMeters?: number; heightMeters?: number };
 }
 
 export interface SpriteStackAtlasMeta {

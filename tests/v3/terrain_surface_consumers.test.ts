@@ -2,8 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { buildProjectTerrainSurface, getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
 import { MapCollisionQuery } from '../../src/game/systems/MapCollisionQuery';
-import { buildPreviewSceneDescriptor, compileV3ProjectToCityMap, registerV3MapProject } from '../../src/map/V3RuntimeBridge';
+import { buildPreviewSceneDescriptor, compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
 import { pickCase } from '../road_patterns/roadPatternFixture';
+
+/**
+ * 固定乱数源
+ * @returns 常に 0
+ */
+function fixedRandom(): number {
+  return 0;
+}
 import { buildSlopePatternProject, SLOPE_PATTERN_CASES } from '../slope_patterns/slopePatternFixture';
 
 /**
@@ -44,8 +52,10 @@ describe('地形表面の共有（§8）', () => {
   });
 
   it('車両の接地高さはスロープ化した道路上で坂に沿い、崖の壁判定も出ない', () => {
-    registerV3MapProject('shibuya', project);
-    const query = new MapCollisionQuery(compileV3ProjectToCityMap(project, 'shibuya'), () => []);
+    const query = new MapCollisionQuery(compileV3ProjectToCityMap(project, 'shibuya'), () => [], {
+      terrain: getProjectTerrainSurface(project),
+      random: fixedRandom,
+    });
     expect(query.getGroundElevationAt(...onRamp)).toBeCloseTo(1.8, 3);
     expect(query.getGroundElevationAt(...offRamp)).toBeCloseTo(0, 3);
   });

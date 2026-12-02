@@ -354,7 +354,8 @@ function pushStampInstances(project: MapProject, manifest: AssetManifest, out: P
   for (const st of project.manualStamps) {
     const item = manifest.items[st.assetId];
     if (!item?.modelPath) continue;
-    const groundZ = getProjectTerrainSurface(project).evaluate(st.x, st.y).z;
+    // 描画している地形メッシュの上面に接地させる（エンティティの接地高さと同じ基準）
+    const groundZ = getProjectTerrainSurface(project).meshHeightAt(st.x, st.y);
     out.push({
       assetId: st.assetId,
       modelPath: item.modelPath,
@@ -380,7 +381,7 @@ function v2BuildingBoxes(project: MapProject): PreviewV2Building[] {
     out.push({
       x: wx,
       y: wy,
-      z: getProjectTerrainSurface(project).evaluate(wx, wy).z,
+      z: getProjectTerrainSurface(project).meshHeightAt(wx, wy),
       w: PLACEMENT_BLOCK_METERS * 0.94,
       d: PLACEMENT_BLOCK_METERS * 0.94,
       h: 10 + (hash % 7) * 4.5,
@@ -415,7 +416,7 @@ function pushBlueprintInstances(project: MapProject, manifest: AssetManifest, ou
       modelPath: item.modelPath,
       x: wx,
       y: wy,
-      z: getProjectTerrainSurface(project).evaluate(wx, wy).z,
+      z: getProjectTerrainSurface(project).meshHeightAt(wx, wy),
       rotationRad: b.rotationRad,
       scale: item.scaleFactor ?? 1.0,
     });

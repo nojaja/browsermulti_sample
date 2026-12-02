@@ -10,7 +10,7 @@ import {
 } from '../src/map/MapData';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import { InputAction } from '../src/input/InputManager';
-import { paveArea, sculptStepWithRamp } from './helpers/v3Terrain';
+import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 /**
  * 条件一致タイルのワールド中心座標検索
@@ -201,7 +201,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
   it('坂(スロープ)からは低い場所から高い場所へ登れ、坂以外(崖)からは登れないが、高い場所からは坂でも坂以外でも降りられる', () => {
     // v3 の地面標高は 25m 地形セルから評価されるため、地形セルで低台 (x < 50m) と高台 (x >= 50m) を造成し、
     // y 25〜50m の帯だけスロープ、y 50〜75m の帯はスロープ無しの崖にする
-    const world = new WorldState({
+    const { world, layout } = createWorldWithStepAndRamp({
       mode: 'points',
       mapId: 'shibuya',
       targetValue: 50000,
@@ -209,8 +209,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       copsEnabled: false,
       maxWantedLevel: 4,
     });
-    const { layout, restore } = sculptStepWithRamp(world);
-    try {
+    {
       const { stepX, rampStartX, lowZ, highZ } = layout;
       const rampY = (layout.rampY0 + layout.rampY1) / 2;
       const cliffY = (layout.cliffY0 + layout.cliffY1) / 2;
@@ -272,8 +271,6 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       car.angle = 0;
       stepWithConstantInput(world, 'p1', 90, 1200, { moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
       expect(car.x).toBeLessThan(stepX);
-    } finally {
-      restore();
     }
   });
 });

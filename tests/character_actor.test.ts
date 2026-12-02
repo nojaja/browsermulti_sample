@@ -11,7 +11,7 @@ import {
 } from '../src/game/CharacterActor';
 import { WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
-import { paveArea, sculptStepWithRamp } from './helpers/v3Terrain';
+import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 describe('CharacterActor 共通スーパークラスと役割別設定', () => {
   it('PlayerActor と NpcPedestrianActor は同じ CharacterActor を継承している', () => {
@@ -186,7 +186,8 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
   });
 
   it('NPCもプレイヤーと同様に崖(段差)をジャンプなしで登れず、スロープからは登れる', () => {
-    const world = new WorldState({
+    // v3 の段差は 25m 地形セルで決まるため、地形セルで低台・高台・スロープ帯・崖帯を造成したワールドを作る
+    const { world, layout } = createWorldWithStepAndRamp({
       mode: 'points',
       mapId: 'shibuya',
       targetValue: 50000,
@@ -194,9 +195,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
       copsEnabled: false,
       maxWantedLevel: 4,
     });
-    // v3 の段差は 25m 地形セルで決まるため、地形セルで低台・高台・スロープ帯・崖帯を造成する
-    const { layout, restore } = sculptStepWithRamp(world);
-    try {
+    {
       const { stepX, rampStartX, lowZ, highZ } = layout;
       const rampY = (layout.rampY0 + layout.rampY1) / 2;
       const cliffY = (layout.cliffY0 + layout.cliffY1) / 2;
@@ -240,8 +239,6 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
       }
       expect(npcSlope.x).toBeGreaterThan(stepX);
       expect(npcSlope.z).toBeCloseTo(highZ, 2);
-    } finally {
-      restore();
     }
   });
 });

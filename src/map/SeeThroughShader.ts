@@ -1,0 +1,211 @@
+import * as THREE from 'three';
+
+/**
+ * See-Through（建物・高架の裏に隠れた自機の視認性確保）
+ *
+ * 自機より手前（カメラ側）にある遮蔽物の画素のうち、自機の画面位置から半径内のものを Bayer 4×4 ディザで discard し、
+ * ドット絵調の透かし窓を作る（topdown_25d_graphics_shadow_occlusion_spec.md 2.3 節）。
+ * 旧タイル描画 (ChunkRenderer) と v3 マップ描画 (V3SceneBuilder のワールドグループ) で共通に使う。
+ */
+
+/** 透かし窓の半径 [px] */
+const CUTOUT_RADIUS_PX = 64;
+/** 遮蔽度の補間速度 [1/秒] */
+const OCCLUSION_FADE_RATE = 12;
+/** 遮蔽判定で自機より手前とみなす距離の余裕 [m]（自機自身・足元の面を誤検出しないため） */
+const OCCLUSION_MARGIN_METERS = 0.5;
+
+/** See-Through シェーダのユニフォーム（全マテリアルで共有する） */
+export interface SeeThroughUniforms {
+  uPlayerScreenPos: { value: THREE.Vector2 };
+  uPlayerDepth: { value: number };
+  uCutoutRadiusPx: { value: number };
+  uResolution: { value: THREE.Vector2 };
+  uOccludedFactor: { value: number };
+}
+
+/** 毎フレームの自機の画面上の状態 */
+export interface SeeThroughState {
+  /** 自機の画面 U 座標 (0..1) */
+  screenU: number;
+  /** 自機の画面 V 座標 (0..1) */
+  screenV: number;
+  /** 自機のウィンドウ深度 (0..1) */
+  fragZ: number;
+  /** 描画解像度 [px] */
+  resW: number;
+  resH: number;
+  /** 自機が遮蔽物に隠れているか */
+  occluded: boolean;
+}
+
+/**
+ * ユニフォームの生成
+ * @returns 初期状態（非遮蔽）のユニフォーム
+ */
+export function createSeeThroughUniforms(): SeeThroughUniforms {
+  return {
+    uPlayerScreenPos: { value: new THREE.Vector2(0.5, 0.5) },
+    uPlayerDepth: { value: 1.0 },
+    uCutoutRadiusPx: { value: CUTOUT_RADIUS_PX },
+    uResolution: { value: new THREE.Vector2(1280, 720) },
+    uOccludedFactor: { value: 0.0 },
+  };
+}
+
+/** フラグメントシェーダ先頭に追加する宣言と Bayer 4×4 閾値 */
+const SEE_THROUGH_HEADER = `
+uniform vec2 uPlayerScreenPos;
+uniform float uPlayerDepth;
+uniform float uCutoutRadiusPx;
+uniform vec2 uResolution;
+uniform float uOccludedFactor;
+float bayer4x4(vec2 p) {
+  int x = int(mod(p.x, 4.0));
+  int y = int(mod(p.y, 4.0));
+  int idx = y * 4 + x;
+  if (idx == 0) return 0.0/16.0;
+  if (idx == 1) return 8.0/16.0;
+  if (idx == 2) return 2.0/16.0;
+  if (idx == 3) return 10.0/16.0;
+  if (idx == 4) return 12.0/16.0;
+  if (idx == 5) return 4.0/16.0;
+  if (idx == 6) return 14.0/16.0;
+  if (idx == 7) return 6.0/16.0;
+  if (idx == 8) return 3.0/16.0;
+  if (idx == 9) return 11.0/16.0;
+  if (idx == 10) return 1.0/16.0;
+  if (idx == 11) return 9.0/16.0;
+  if (idx == 12) return 15.0/16.0;
+  if (idx == 13) return 7.0/16.0;
+  if (idx == 14) return 13.0/16.0;
+  return 5.0/16.0;
+}
+`;
+
+/**
+ * 透かし窓の抜き量（シェーダと同じ式の参照実装）
+ * 中心から半径 35% までは遮蔽度そのまま（完全遮蔽なら全画素を抜き、自機に遮蔽物の点が残らない）、
+ * 外周へ向かって 0 まで滑らかに下げ、Bayer 4×4 の閾値と比べてディザ状に抜く。
+ * @param normDist 自機の画面位置からの距離 ÷ 半径 (0..1)
+ * @param occludedFactor 遮蔽度 (0..1)
+ * @returns 抜き量 (0..1)。Bayer 閾値 (0〜15/16) を超えた画素を discard する
+ */
+export function computeCutoutFade(normDist: number, occludedFactor: number): number {
+  const t = Math.min(1, Math.max(0, (normDist - 0.35) / 0.65));
+  const smooth = t * t * (3 - 2 * t);
+  return (1 - smooth) * occludedFactor;
+}
+
+/** dithering_fragment の前に差し込む透かし窓の discard 処理（自機より手前の画素だけを抜く） */
+const SEE_THROUGH_CUTOUT = `
+if (uOccludedFactor > 0.001 && gl_FragCoord.z < uPlayerDepth) {
+  vec2 playerPx = uPlayerScreenPos * uResolution;
+  float dist = distance(gl_FragCoord.xy, playerPx);
+  if (dist < uCutoutRadiusPx) {
+    float normDist = dist / uCutoutRadiusPx;
+    float fade = (1.0 - smoothstep(0.35, 1.0, normDist)) * uOccludedFactor;
+    if (fade > bayer4x4(gl_FragCoord.xy)) {
+      discard;
+    }
+  }
+}
+#include <dithering_fragment>
+`;
+
+/**
+ * マテリアルへの See-Through 処理の差し込み
+ * 適用時に needsUpdate で再コンパイルを要求するため、描画開始後に適用しても反映される。
+ * @param material 対象マテリアル（dithering_fragment を含む標準マテリアル）
+ * @param uniforms 共有ユニフォーム
+ */
+export function attachSeeThroughShader(material: THREE.Material, uniforms: SeeThroughUniforms): void {
+  /**
+   * フラグメントシェーダへの透かし窓処理の注入
+   * @param shader コンパイル前のシェーダー
+   */
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.fragmentShader =
+      SEE_THROUGH_HEADER + shader.fragmentShader.replace('#include <dithering_fragment>', SEE_THROUGH_CUTOUT);
+  };
+  /**
+   * See-Through 版を別プログラムとしてキャッシュする
+   * @returns プログラムキャッシュキー
+   */
+  material.customProgramCacheKey = () => 'see-through';
+  // 既に描画されてシェーダーがコンパイル済みのマテリアルにも反映させるため、再コンパイルを要求する
+  // （v3 ワールドは地形・道路を先に描画し、モデルの読み込み完了後に適用するため必須）
+  material.needsUpdate = true;
+}
+
+/**
+ * グループ内の全メッシュへの See-Through 適用
+ * 建物・高架道路・歩道・モデルなどのワールドジオメトリをまとめて透かし窓の対象にする。
+ * 自機より手前の画素しか抜かないため、足元の道路や地面は抜けない。
+ * @param group 対象グループ
+ * @param uniforms 共有ユニフォーム
+ */
+export function applySeeThroughToGroup(group: THREE.Object3D, uniforms: SeeThroughUniforms): void {
+  group.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) attachSeeThroughShader(material, uniforms);
+  });
+}
+
+/**
+ * 自機の画面位置と深度
+ * シェーダの gl_FragCoord と比較できるよう、画面位置は 0..1 の UV、深度は 0..1 のウィンドウ深度（(NDC.z + 1) / 2）で返す。
+ * @param camera 描画カメラ
+ * @param head 自機の判定点（頭付近のワールド座標）
+ * @returns 画面 U・V と深度
+ */
+export function computePlayerScreenState(
+  camera: THREE.Camera,
+  head: THREE.Vector3,
+): Pick<SeeThroughState, 'screenU' | 'screenV' | 'fragZ'> {
+  const ndc = head.clone().project(camera);
+  return { screenU: (ndc.x + 1) * 0.5, screenV: (ndc.y + 1) * 0.5, fragZ: (ndc.z + 1) * 0.5 };
+}
+
+const occlusionRay = new THREE.Raycaster();
+const occlusionDir = new THREE.Vector3();
+
+/**
+ * カメラから自機までの遮蔽判定
+ * カメラ→自機の線分上に、自機より手前で交差する面があれば遮蔽とみなす。
+ * 南隣が建物タイルかどうかだけでは判定できない、高架の床版や建物の張り出しの下も検出するため。
+ * @param cameraPos カメラのワールド位置
+ * @param target 自機の判定点（頭付近）
+ * @param occluders 遮蔽物の候補（ワールドジオメトリのグループ）
+ * @returns 遮蔽されていれば true
+ */
+export function detectCameraOcclusion(
+  cameraPos: THREE.Vector3,
+  target: THREE.Vector3,
+  occluders: THREE.Object3D,
+): boolean {
+  const dist = occlusionDir.subVectors(target, cameraPos).length();
+  if (dist <= OCCLUSION_MARGIN_METERS) return false;
+  occlusionRay.set(cameraPos, occlusionDir.normalize());
+  occlusionRay.far = dist - OCCLUSION_MARGIN_METERS;
+  return occlusionRay.intersectObject(occluders, true).length > 0;
+}
+
+/**
+ * ユニフォームの毎フレーム更新
+ * 自機の画面位置・深度・解像度を反映し、遮蔽度を遮蔽状態へ滑らかに補間する。
+ * @param uniforms 共有ユニフォーム
+ * @param state 自機の画面上の状態
+ * @param dt 経過時間 [秒]
+ */
+export function updateSeeThroughUniforms(uniforms: SeeThroughUniforms, state: SeeThroughState, dt: number): void {
+  uniforms.uPlayerScreenPos.value.set(state.screenU, state.screenV);
+  uniforms.uPlayerDepth.value = state.fragZ;
+  uniforms.uResolution.value.set(state.resW, state.resH);
+  const target = state.occluded ? 1.0 : 0.0;
+  const cur = uniforms.uOccludedFactor.value;
+  uniforms.uOccludedFactor.value = cur + (target - cur) * Math.min(1, dt * OCCLUSION_FADE_RATE);
+}

@@ -102,8 +102,8 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     injured.state = 'knockdown';
     injured.timer = 20.0;
 
-    // 1回目の蘇生判定（2名分）は失敗(0.9)、2回目は成功(0.1)を返すようにモック
-    const randSpy = vi.spyOn(Math, 'random').mockReturnValueOnce(0.9).mockReturnValueOnce(0.9).mockReturnValue(0.1);
+    // 1回目の蘇生判定（2名分）は失敗(0.9)、2回目は成功(0.1)を返すようにワールドの乱数をモック
+    const randSpy = vi.spyOn(world.random, 'next').mockReturnValueOnce(0.9).mockReturnValueOnce(0.9).mockReturnValue(0.1);
     try {
       const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', sx, sy);
       amb.x = sx - 2;
@@ -450,7 +450,7 @@ function assertNewNpcVehiclesOutsideView(
     expect(victim.downed).toBe(true);
     expect(victim.state).toBe('dead');
 
-    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    const randSpy = vi.spyOn(world.random, 'next').mockReturnValue(0.1);
     try {
       const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40);
       for (const [id] of world.vehicles) {

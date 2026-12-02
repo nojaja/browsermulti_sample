@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 24,
+      "sliceH": 54,
+      "sliceCount": 19,
+      "zOffset": 0
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "都営バス",
+    "maxSpeed": 19,
+    "accel": 10,
+    "turnRate": 1.9,
+    "maxHp": 260,
+    "massRatio": 2.6,
+    "rearEndStability": 3,
+    "brakeFriction": 1.3,
+    "handbrakeSlide": 0.3,
+    "skidThreshold": 0.7,
+    "antiStrength": 0.6,
+    "colorHex": "#22c55e",
+    "widthMeters": 2.4,
+    "lengthMeters": 7.2,
+    "heightMeters": 2.9,
+    "specialAction": "none"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

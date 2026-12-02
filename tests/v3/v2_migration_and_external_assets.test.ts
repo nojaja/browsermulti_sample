@@ -6,7 +6,7 @@ import type { MapProject } from '../../domain/schema/mapSchema';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 import { convertV2MapToV3Project, runBuildAssets, runLintMap } from '../../scripts/cli_pipeline';
 import { WorldState } from '../../src/game/WorldState';
-import { compileV3ProjectToCityMap, loadV3MapProject, registerV3MapProject } from '../../src/map/V3RuntimeBridge';
+import { compileV3ProjectToCityMap, loadV3MapProject } from '../../src/map/V3RuntimeBridge';
 
 const V2_SHIBUYA_PATH = 'assets/map/shibuya.json';
 
@@ -76,15 +76,11 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     expect(cityMap.width).toBeGreaterThan(0);
     expect(cityMap.height).toBeGreaterThan(0);
 
-    registerV3MapProject('shibuya', v3Project);
-    const world = new WorldState({
-      mode: 'points',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-      mapId: 'shibuya',
-    });
+    // グローバルなマップキャッシュを書き換えず、変換したマップをこのワールドにだけ渡す
+    const world = new WorldState(
+      { mode: 'points', targetValue: 50000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4, mapId: 'shibuya' },
+      { project: v3Project },
+    );
     world.addPlayer('p1', 'Tester', true);
     world.step(1 / 60);
     expect(world.players.get('p1')).toBeDefined();

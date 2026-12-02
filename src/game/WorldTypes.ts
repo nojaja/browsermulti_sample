@@ -1,5 +1,6 @@
 import type { BiomeId, CityMapData, GangZone, MapZone, TileType } from '../map/MapData';
 import type { CharacterActor, NpcPedestrianActor, PlayerActor } from './CharacterActor';
+import type { GameRandom } from './GameRandom';
 import type { ExplosionClass, TireCoatCode, VehicleCategory, WeaponId } from './GameTypes';
 import type { AiControlMode, NpcDriverAI, NpcDriverRole, NpcPedRole, NpcPedState } from './npc/NpcTypes';
 import type { KillCause, MatchRulesEngine } from './rules/GameRules';
@@ -302,6 +303,8 @@ export interface PlayerCorpse {
 
 export interface IWorldState {
   readonly map: CityMapData;
+  /** ワールド専用のシード付き乱数 */
+  readonly random: GameRandom;
   readonly rules: MatchRulesEngine;
   readonly players: Map<string, PlayerEntity>;
   readonly vehicles: Map<string, VehicleEntity>;

@@ -1,6 +1,7 @@
 import { TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../../domain/schema/mapSchema';
-import type { WorldState } from '../../src/game/WorldState';
-import { TileType } from '../../src/map/MapData';
+import type { MatchConfig } from '../../src/game/rules/GameRules';
+import { WorldState } from '../../src/game/WorldState';
+import { generateCityMap, TileType } from '../../src/map/MapData';
 import { getCachedV3MapProject } from '../../src/map/V3RuntimeBridge';
 
 /** 段差＋スロープ地形のワールド座標レイアウト (m) */
@@ -21,47 +22,38 @@ export interface StepWithRampLayout {
 }
 
 /**
- * 処理名: 段差＋スロープ地形の造成
+ * 処理名: 段差＋スロープ地形のワールド生成
  *
  * 処理概要:
- * キャッシュ済み v3 マップの 25m 地形セルを、x < 50m の低台 (1.5m) と x >= 50m の高台 (3.0m) に置き換え、
- * y 25〜50m の帯だけ低台→高台のスロープセルにする。それ以外の境界はスロープ無しの崖になる
+ * v3 マップの複製を作り、25m 地形セルを x < 50m の低台 (1.5m) と x >= 50m の高台 (3.0m) に置き換え、
+ * y 25〜50m の帯だけ低台→高台のスロープセルにする（それ以外の境界はスロープ無しの崖）。
+ * その複製をこのワールドにだけ渡して生成する
  *
  * 実装理由:
- * v3 ランタイムの地面標高・崖判定は 25m 地形セルから評価され、タイル単位の baseElevations / slopeTiles は使われない。
- * 段差・坂の挙動を検証するテストは地形セル側でシナリオを組み立てる必要があるため
- * @param world 対象ワールド（v3 マップがキャッシュ済みであること）
- * @returns レイアウトと、元の地形へ戻す restore 関数
+ * v3 ランタイムの地面標高・崖判定は 25m 地形セルから評価されるため、段差・坂の挙動はセル側でシナリオを組む必要がある。
+ * 共有キャッシュのマップを書き換えると同じファイル内の他テストやワールドに影響するため、複製を渡して隔離する
+ * @param config 試合設定
+ * @returns 造成した地形のワールドとレイアウト
  */
-export function sculptStepWithRamp(world: WorldState): { layout: StepWithRampLayout; restore: () => void } {
-  const project = getCachedV3MapProject(world.map.id);
-  if (!project) throw new Error(`v3 map "${world.map.id}" is not cached`);
-  const cols = project.chunksX * TERRAIN_CELLS_PER_CHUNK;
+export function createWorldWithStepAndRamp(config: MatchConfig): { world: WorldState; layout: StepWithRampLayout } {
+  generateCityMap(config.mapId);
+  const base = getCachedV3MapProject(config.mapId);
+  if (!base) throw new Error(`v3 map "${config.mapId}" is not loaded`);
+  const cols = base.chunksX * TERRAIN_CELLS_PER_CHUNK;
   const lowZ = 1.5;
   const highZ = 3.0;
   const stepCol = 2;
   const rampRow = 1;
-  const original = project.terrainCells;
-  project.terrainCells = original.map((_, i): TerrainCell => {
+  const terrainCells = base.terrainCells.map((_, i): TerrainCell => {
     const cx = i % cols;
     const cy = Math.floor(i / cols);
     const isRamp = cx === stepCol - 1 && cy === rampRow;
     return { z: cx < stepCol ? lowZ : highZ, slopeEast: isRamp, slopeSouth: isRamp };
   });
-  /**
-   * 処理名: 地形復元
-   *
-   * 処理概要:
-   * 造成前の地形セル配列をキャッシュ済み v3 マップへ戻す
-   *
-   * 実装理由:
-   * v3 マップのキャッシュはテストファイル内で共有されるため、後続テストへ造成地形を持ち越さないため
-   */
-  const restore = (): void => {
-    project.terrainCells = original;
-  };
+  const world = new WorldState(config, { project: { ...base, terrainCells } });
   const c = TERRAIN_CELL_METERS;
   return {
+    world,
     layout: {
       stepX: stepCol * c,
       rampStartX: (stepCol - 1) * c,
@@ -72,7 +64,6 @@ export function sculptStepWithRamp(world: WorldState): { layout: StepWithRampLay
       lowZ,
       highZ,
     },
-    restore,
   };
 }
 

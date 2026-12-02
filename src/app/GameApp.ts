@@ -1,3 +1,11 @@
+/** イベントチャネルの送信口（文字列メッセージを送れるもの） */
+interface EventMessageSender {
+  send(data: string): void;
+}
+
+/** v3 マップの See-Through 遮蔽判定（レイキャスト）の間隔 [秒] */
+const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
+
 import QRCode from 'qrcode';
 import * as THREE from 'three';
 import { AudioEngine, computeSpatialAttenuationAndPan, getHornSoundProfile } from '../engine/AudioEngine';
@@ -19,6 +27,15 @@ import {
 } from '../input/InputManager';
 import { TouchOverlay } from '../input/TouchOverlay';
 import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
+import {
+  applySeeThroughToGroup,
+  computePlayerScreenState,
+  createSeeThroughUniforms,
+  detectCameraOcclusion,
+  type SeeThroughState,
+  type SeeThroughUniforms,
+  updateSeeThroughUniforms,
+} from '../map/SeeThroughShader';
 import { getCachedV3MapProject } from '../map/V3RuntimeBridge';
 import { loadV3AssetManifest, populateV3SceneGroup } from '../map/V3SceneBuilder';
 import {
@@ -64,6 +81,7 @@ import {
   type PeerChannelSession,
   type PeerMessageChannel,
 } from '../net/RoomSignaling';
+import { buildMatchSeedMessage, parseMatchSeedMessage } from '../net/SeedSync';
 import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { type LobbyChatMessage, type LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
@@ -81,6 +99,7 @@ import {
 } from '../ui/ScoreHudController';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { parseAssetsManifest } from './AssetManifest';
+import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
 import type { HostLobbySettings } from './StorageService';
 import { StorageService } from './StorageService';
 
@@ -178,6 +197,11 @@ export class GameApp {
   private cameraCtrl: CameraController | null = null;
   private chunkRenderer: ChunkRenderer | null = null;
   private v3WorldGroup: THREE.Group | null = null;
+  /** v3 ワールド（建物・高架・歩道・モデル）の See-Through ユニフォーム */
+  private v3SeeThrough: SeeThroughUniforms | null = null;
+  /** v3 遮蔽判定（レイキャスト）の間引き用経過時間と直近の判定結果 */
+  private v3OcclusionTimer = 0;
+  private v3Occluded = false;
   private spriteRenderer: SpriteStackRenderer | null = null;
   private worldHudRenderer: WorldHudRenderer | null = null;
 
@@ -212,6 +236,10 @@ export class GameApp {
   private lastHostSpectator = false;
   private resultAutoTimerId: number | null = null;
   private matchEndedSent = false;
+  /** 現在の試合のシード（デバッグ: F8 / gameDebug.seed() で取得、?seed= で再現） */
+  private matchSeed: number | null = null;
+  /** ホストから配信された試合シード（ゲストのみ。match_start より先に届く） */
+  private hostDistributedSeed: number | null = null;
   private lastRadioPressed = false;
   private lastVehicleId: string | null = null;
   private lastRadioSlotMask = 0;
@@ -233,6 +261,75 @@ export class GameApp {
   constructor(private container: HTMLElement) {
     this.updateViewportRotation();
     this.bindGlobalInputs();
+    this.exposeDebugConsoleApi();
+  }
+
+  /**
+   * 処理名: デバッグコンソール API 公開
+   * 処理概要: ブラウザのデバッグコンソールから window.gameDebug.seed() / reproUrl() で現在の試合シードと再現用 URL を取得できるようにする。
+   * 実装理由: 表示不具合などが起きたときに、その試合を ?seed= で再現するため（読み取り専用でゲーム状態は変更しない）。
+   */
+  private exposeDebugConsoleApi(): void {
+    Object.defineProperty(window, 'gameDebug', {
+      configurable: true,
+      value: Object.freeze({
+        /**
+         * 現在の試合シード
+         * @returns シード（試合外は null）
+         */
+        seed: () => this.matchSeed,
+        /**
+         * 再現用 URL
+         * @returns ?seed= を付けた現在の URL（試合外は null）
+         */
+        reproUrl: () => (this.matchSeed === null ? null : buildSeedReproUrl(window.location.href, this.matchSeed)),
+        /**
+         * 自機状態のスナップショット
+         * @returns 座標・接地高さ・状態（試合外は null）
+         */
+        localPlayer: () => this.describeLocalPlayerForDebug(),
+      }),
+    });
+  }
+
+  /**
+   * 処理名: 自機状態のデバッグ取得
+   * 処理概要: 自機の座標・高さ・接地高さ・生存/乗車/ダウン状態・See-Through の遮蔽判定のコピーを返す（ゲーム状態は変更しない）。
+   * 実装理由: 表示不具合の発生時に、自機が地面に対してどこにいるかをデバッグコンソールから確認するため。
+   * @returns 自機状態のスナップショット（試合外・観戦時は null）
+   */
+  private describeLocalPlayerForDebug(): Record<string, unknown> | null {
+    const p = this.world?.players.get(this.localPlayerId);
+    if (!this.world || !p) return null;
+    return {
+      id: p.id,
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      groundZ: this.world.getGroundElevationAt(p.x, p.y),
+      alive: p.alive,
+      downed: p.downed,
+      vehicleId: p.vehicleId,
+      hp: p.hp,
+      // See-Through の遮蔽判定（v3 マップ: カメラ→自機のレイキャスト結果）と透かしの強さ
+      occluded: this.v3Occluded,
+      seeThroughFactor: this.v3SeeThrough?.uOccludedFactor.value ?? 0,
+    };
+  }
+
+  /**
+   * 処理名: 試合ワールド生成
+   * 処理概要: ホストからの配信シード → URL の ?seed= の順に試合シードを決め、そのシードでワールドを生成してコンソールへ記録する。
+   * 実装理由: ゲームロジックの乱数をシード付きにし、不具合発生時に同じシードで再現できるようにするため。
+   * @param config 試合設定
+   * @returns 生成したワールド
+   */
+  private createMatchWorld(config: MatchConfig): WorldState {
+    const seed = resolveMatchSeed(window.location.search, Math.random, this.hostDistributedSeed);
+    this.hostDistributedSeed = null;
+    this.matchSeed = seed;
+    console.info(`[debug] match seed=${seed} 再現: ${buildSeedReproUrl(window.location.href, seed)}`);
+    return new WorldState(config, { seed });
   }
 
   /**
@@ -394,7 +491,7 @@ export class GameApp {
 
   /**
    * 処理名: 試合中ショートカットキー処理
-   * 処理概要: Escape でポーズメニューを開閉し、B でラジオのバンドパスフィルタを ON/OFF して状態を中央通知で表示する。
+   * 処理概要: Escape でポーズメニューを開閉し、F8 で試合シードを表示 (デバッグ)、B でラジオのバンドパスフィルタを ON/OFF して状態を中央通知で表示する。
    * 実装理由: プレイヤー入力へ流さないシステム系キーを keydown ハンドラから分離し、認知的複雑度を抑えるため。
    * @param e キーボードイベント
    * @returns キーを消費した場合は true
@@ -406,10 +503,28 @@ export class GameApp {
       this.togglePauseMenu();
       return true;
     }
+    if (e.code === 'F8' && !e.repeat) {
+      e.preventDefault();
+      this.showMatchSeed();
+      return true;
+    }
     if (e.code !== 'KeyB' || e.repeat || this.paused) return false;
     const enabled = this.audio.toggleRadioFilter();
     this.noticeStack.pushCenterNotice(`RADIO FILTER: ${enabled ? 'ON' : 'OFF'}`, 'pickup', 1.5);
     return true;
+  }
+
+  /**
+   * 処理名: 試合シード表示 (デバッグ)
+   * 処理概要: F8 押下で現在の試合シードを中央通知とコンソールに表示し、再現用 URL をクリップボードへコピーする。
+   * 実装理由: 不具合が起きた瞬間にシードを控え、?seed= で同じ試合を再現するため。
+   */
+  private showMatchSeed(): void {
+    if (this.matchSeed === null) return;
+    const url = buildSeedReproUrl(window.location.href, this.matchSeed);
+    this.noticeStack.pushCenterNotice(formatSeedNotice(this.matchSeed), 'pickup', 3);
+    console.info(`[debug] match seed=${this.matchSeed} 再現: ${url}`);
+    navigator.clipboard?.writeText(url).catch(() => undefined);
   }
 
   /**
@@ -844,6 +959,7 @@ export class GameApp {
     }
 
     const isSpectator = Boolean(hostSession.isSpectator);
+    this.sendMatchSeed(session.eventChannel);
     session.eventChannel.send(
       JSON.stringify({
         type: 'match_start',
@@ -1890,6 +2006,11 @@ export class GameApp {
       });
       return true;
     }
+    const hostSeed = parseMatchSeedMessage(msg);
+    if (hostSeed !== null) {
+      this.hostDistributedSeed = hostSeed;
+      return true;
+    }
     if (type === 'match_start') {
       this.startMatchAsGuest(
         msg.config as MatchConfig,
@@ -2040,7 +2161,7 @@ export class GameApp {
     this.isSpectator = isSpectator;
     this.matchEndedSent = false;
     this.guestInterpolator = new SnapshotInterpolator(80);
-    this.world = new WorldState(config);
+    this.world = this.createMatchWorld(config);
     if (players && players.length > 0) {
       for (const p of players) {
         this.world.addPlayer(p.id, p.name, p.isBot, p.colorIndex);
@@ -2087,7 +2208,7 @@ export class GameApp {
     this.matchInProgress = true;
     this.activeMatchConfig = config;
     this.matchEndedSent = false;
-    this.world = new WorldState(config);
+    this.world = this.createMatchWorld(config);
     const profile = this.storage.loadProfile();
     this.localPlayerId = hostSpectator ? '' : 'p1';
     const localPlayer = hostSpectator
@@ -2121,6 +2242,7 @@ export class GameApp {
     const playersPayload = this.buildMatchPlayersPayload();
 
     for (const hs of openGuests) {
+      this.sendMatchSeed(hs.session.eventChannel);
       hs.session.eventChannel.send(
         JSON.stringify({
           type: 'match_start',
@@ -2185,11 +2307,15 @@ export class GameApp {
       this.v3WorldGroup = new THREE.Group();
       this.scene.add(this.v3WorldGroup, this.spriteRenderer.group, this.worldHudRenderer.group);
       const targetGroup = this.v3WorldGroup;
-      void loadV3AssetManifest().then((manifest) =>
-        populateV3SceneGroup(targetGroup, v3Project, manifest, { includePickupMarkers: false }),
-      );
+      const seeThrough = createSeeThroughUniforms();
+      this.v3SeeThrough = seeThrough;
+      void loadV3AssetManifest()
+        .then((manifest) => populateV3SceneGroup(targetGroup, v3Project, manifest, { includePickupMarkers: false }))
+        // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
+        .then(() => applySeeThroughToGroup(targetGroup, seeThrough));
     } else {
       this.v3WorldGroup = null;
+      this.v3SeeThrough = null;
       this.chunkRenderer = new ChunkRenderer(world.map, tod);
       this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
     }
@@ -2759,17 +2885,45 @@ export class GameApp {
       !local.alive,
     );
 
+    const head = new THREE.Vector3(local.x, local.z + 0.8, local.y);
+    const { screenU, screenV, fragZ } = computePlayerScreenState(this.cameraCtrl.camera, head);
+    const size = this.renderer.getSize(new THREE.Vector2());
+    const dpr = this.renderer.getPixelRatio();
     if (this.chunkRenderer) {
-      const ndc = new THREE.Vector3(local.x, local.z + 0.8, local.y).project(this.cameraCtrl.camera);
-      const screenU = (ndc.x + 1) * 0.5;
-      const screenV = (ndc.y + 1) * 0.5;
-      const fragZ = (ndc.z + 1) * 0.5;
       const southTile = this.world.getTileAtWorld(local.x, local.y + this.world.map.tileSize);
       const occluded = southTile === TileType.BUILDING;
-      const size = this.renderer.getSize(new THREE.Vector2());
-      const dpr = this.renderer.getPixelRatio();
       this.chunkRenderer.updateSeeThrough(screenU, screenV, fragZ, size.x * dpr, size.y * dpr, occluded, rawDt);
+    } else {
+      this.updateV3SeeThrough(head, { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr }, rawDt);
     }
+  }
+
+  /**
+   * 処理名: v3 ワールドの See-Through 更新
+   * 処理概要: カメラ→自機のレイキャストで遮蔽を判定し（0.1 秒ごと）、透かし窓のユニフォームを更新する。
+   * 実装理由: 南隣の建物タイルだけでは判定できない高架の床版・建物の張り出しの下でも、自機周りを透かすため。
+   * @param head 自機の判定点（頭付近のワールド座標）
+   * @param screen 自機の画面位置・深度・描画解像度
+   * @param rawDt 経過時間（秒）
+   */
+  private updateV3SeeThrough(head: THREE.Vector3, screen: Omit<SeeThroughState, 'occluded'>, rawDt: number): void {
+    if (!this.v3SeeThrough || !this.v3WorldGroup || !this.cameraCtrl) return;
+    this.v3OcclusionTimer -= rawDt;
+    if (this.v3OcclusionTimer <= 0) {
+      this.v3OcclusionTimer = V3_OCCLUSION_CHECK_INTERVAL_SEC;
+      this.v3Occluded = detectCameraOcclusion(this.cameraCtrl.camera.position, head, this.v3WorldGroup);
+    }
+    updateSeeThroughUniforms(this.v3SeeThrough, { ...screen, occluded: this.v3Occluded }, rawDt);
+  }
+
+  /**
+   * 処理名: 試合シードの配信
+   * 処理概要: 現在の試合シードを match_seed パケットでゲストへ送る（match_start より先に送る）。
+   * 実装理由: ゲストのワールドをホストと同じシードで生成させ、乱数で決まる要素を揃えるため。
+   * @param channel ゲストのイベントチャネル
+   */
+  private sendMatchSeed(channel: EventMessageSender): void {
+    if (this.matchSeed !== null) channel.send(JSON.stringify(buildMatchSeedMessage(this.matchSeed)));
   }
 
   /**

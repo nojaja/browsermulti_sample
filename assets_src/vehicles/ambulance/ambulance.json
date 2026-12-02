@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 24,
+      "sliceH": 44,
+      "sliceCount": 17,
+      "zOffset": 0
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "救急車",
+    "maxSpeed": 26,
+    "accel": 15,
+    "turnRate": 2.5,
+    "maxHp": 170,
+    "massRatio": 1.4,
+    "rearEndStability": 2.5,
+    "brakeFriction": 1.8,
+    "handbrakeSlide": 0.45,
+    "skidThreshold": 0.55,
+    "antiStrength": 0.8,
+    "colorHex": "#f8fafc",
+    "widthMeters": 2.1,
+    "lengthMeters": 4.8,
+    "heightMeters": 2,
+    "specialAction": "siren_heal"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

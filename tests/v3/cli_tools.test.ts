@@ -3,15 +3,32 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
+import { unzipSync } from 'fflate';
 import { runBuildAssets, runBuildMap, runImportMap, runLintMap } from '../../scripts/cli_pipeline';
+
+/** Kenney 道路キット ZIP */
+const ROAD_ZIP = path.resolve('assets_src/kenney_city-kit-roads.zip');
+/** Kenney 商業キット ZIP */
+const COMMERCIAL_ZIP = path.resolve('assets_src/kenney_city-kit-commercial_2.1.zip');
+
+/**
+ * GLB の JSON チャンクから外部画像 URI を取り出す
+ * @param buf - GLB バイト列
+ * @returns images[].uri の一覧
+ */
+function glbImageUris(buf: Buffer): string[] {
+  const len = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + len).toString('utf8')) as { images?: Array<{ uri?: string }> };
+  return (json.images ?? []).flatMap((img) => (img.uri ? [img.uri] : []));
+}
 
 describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / build:map)', () => {
   it('build:assets が Kenney Roads / Commercial zip を正規化し asset-manifest.json と差分キャッシュを生成する', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'b3d-assets-'));
     const cacheFile = path.join(tmpDir, 'asset-cache.json');
     const options = {
-      roadZipPath: path.resolve('assets_src/kenney_city-kit-roads.zip'),
-      commercialZipPath: path.resolve('assets_src/kenney_city-kit-commercial_2.1.zip'),
+      roadZipPath: ROAD_ZIP,
+      commercialZipPath: COMMERCIAL_ZIP,
       outDir: tmpDir,
       cacheFilePath: cacheFile,
     };
@@ -34,6 +51,58 @@ describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / 
     const second = await runBuildAssets(options);
     expect(second.processedCount).toBe(0);
     expect(second.skippedCount).toBe(first.processedCount);
+  });
+
+  it('build:assets は GLB が参照する外部テクスチャを、そのモデルと同じキットのものとして隣に配置する', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'b3d-textures-'));
+    const roadZip = ROAD_ZIP;
+    const commercialZip = COMMERCIAL_ZIP;
+    const res = await runBuildAssets({ roadZipPath: roadZip, commercialZipPath: commercialZip, outDir: tmpDir, cacheFilePath: path.join(tmpDir, 'cache.json') });
+    /**
+     * キット ZIP のテクスチャ
+     * @param zip - ZIP パス
+     * @returns colormap.png のバイト列
+     */
+    const kitTexture = (zip: string) => Buffer.from(unzipSync(new Uint8Array(fs.readFileSync(zip)))['Models/GLB format/Textures/colormap.png']);
+    // ZIP の展開は重いため、キットごとに 1 回だけ読む
+    const roadTexture = kitTexture(roadZip);
+    const commercialTexture = kitTexture(commercialZip);
+
+    let checked = 0;
+    for (const item of Object.values(res.manifest.items)) {
+      if (!item.modelPath) continue;
+      const glbPath = path.join(tmpDir, item.modelPath);
+      for (const uri of glbImageUris(fs.readFileSync(glbPath))) {
+        const texPath = path.join(path.dirname(glbPath), uri);
+        expect(fs.existsSync(texPath), `${item.modelPath} → ${uri}`).toBe(true);
+        const expected = item.modelPath.startsWith('models/commercial/') ? commercialTexture : roadTexture;
+        expect(fs.readFileSync(texPath).equals(expected), `${item.modelPath} のテクスチャが別キットのもの`).toBe(true);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(res.manifest.items['building-a']?.modelPath).toBe('models/commercial/building-a.glb');
+  });
+
+  it('build:assets は manifest から参照されない古いモデル・テクスチャを models/ から削除する', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'b3d-prune-'));
+    const modelsDir = path.join(tmpDir, 'models');
+    fs.mkdirSync(path.join(modelsDir, 'Textures'), { recursive: true });
+    // 出力先をキット別に分ける前の平置きファイル
+    fs.writeFileSync(path.join(modelsDir, 'building-a.glb'), 'stale');
+    fs.writeFileSync(path.join(modelsDir, 'Textures', 'colormap.png'), 'stale');
+    const res = await runBuildAssets({
+      roadZipPath: ROAD_ZIP,
+      commercialZipPath: COMMERCIAL_ZIP,
+      outDir: tmpDir,
+      cacheFilePath: path.join(tmpDir, 'cache.json'),
+    });
+    expect(fs.existsSync(path.join(modelsDir, 'building-a.glb'))).toBe(false);
+    expect(fs.existsSync(path.join(modelsDir, 'Textures'))).toBe(false);
+    for (const item of Object.values(res.manifest.items)) {
+      if (item.modelPath) expect(fs.existsSync(path.join(tmpDir, item.modelPath)), item.modelPath).toBe(true);
+    }
+    expect(fs.existsSync(path.join(modelsDir, 'commercial', 'Textures', 'colormap.png'))).toBe(true);
   });
 
   it('import:map が OSM/DEM 入力からエディタ JSON を生成し、矩形エリアの部分マージを行える', () => {
