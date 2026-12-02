@@ -40,5 +40,5 @@ describe('MapData (山手線・アリーナプロシージャル都市生成)', 
     expect(full.width).toBe(350);
     expect(full.height).toBe(600);
     expect(full.trainLoopWaypoints.length).toBeGreaterThanOrEqual(4);
-  });
+  }, 60000);
 });

@@ -49,12 +49,16 @@ function createEmptyProject(chunksX = 2, chunksY = 2): MapProject {
   };
 }
 
+const ROAD_ZIP_PATH = path.resolve('assets_src/kenney_city-kit-roads.zip');
+const COMMERCIAL_ZIP_PATH = path.resolve('assets_src/kenney_city-kit-commercial_2.1.zip');
+const HAS_KENNEY_ZIPS = fs.existsSync(ROAD_ZIP_PATH) && fs.existsSync(COMMERCIAL_ZIP_PATH);
+
 describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_edge_cases.md)', () => {
-  it('E2E-PIPE-01 & E2E-PIPE-03: フルビルド一気通貫と 3 環境共通ドメイン結果一致', async () => {
+  it.skipIf(!HAS_KENNEY_ZIPS)('E2E-PIPE-01 & E2E-PIPE-03: フルビルド一気通貫と 3 環境共通ドメイン結果一致', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-pipe-'));
     const assetRes = await runBuildAssets({
-      roadZipPath: path.resolve('assets_src/kenney_city-kit-roads.zip'),
-      commercialZipPath: path.resolve('assets_src/kenney_city-kit-commercial_2.1.zip'),
+      roadZipPath: ROAD_ZIP_PATH,
+      commercialZipPath: COMMERCIAL_ZIP_PATH,
       outDir: tmpDir,
       cacheFilePath: path.join(tmpDir, 'cache.json'),
     });

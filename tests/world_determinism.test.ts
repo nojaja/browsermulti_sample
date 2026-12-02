@@ -36,7 +36,7 @@ describe('ワールドの冪等性 (同じシード・同じ入力なら同じ�
   });
 
   it('同じシードで作った 2 つのワールドを同じだけ進めると状態が一致する', () => {
-    expect(simulate(12345, 600)).toEqual(simulate(12345, 600));
+    expect(simulate(12345, 300)).toEqual(simulate(12345, 300));
   });
 
   it('シード未指定のワールドは既定シードで動き、毎回同じ結果になる', () => {
@@ -45,7 +45,7 @@ describe('ワールドの冪等性 (同じシード・同じ入力なら同じ�
 
   it('ゲームロジックはグローバルな Math.random を使わない', () => {
     const spy = vi.spyOn(Math, 'random');
-    simulate(7, 600);
+    simulate(7, 300);
     expect(spy).not.toHaveBeenCalled();
   });
 

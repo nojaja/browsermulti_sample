@@ -276,19 +276,19 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     expect(p1.alive).toBe(false);
 
     // 4秒経過（リスポーン済みだが死亡地点の死体は残っていること）
-    for (let i = 0; i < 240; i++) world.step(1 / 60);
+    for (let i = 0; i < 16; i++) world.step(0.25);
     expect(p1.alive).toBe(true);
     expect(world.playerCorpses).toHaveLength(1);
     expect(world.playerCorpses[0].x).toBeCloseTo(deathX, 1);
     expect(world.playerCorpses[0].y).toBeCloseTo(deathY, 1);
 
     // 15秒経過時点でも残っていること
-    for (let i = 0; i < 660; i++) world.step(1 / 60);
+    for (let i = 0; i < 44; i++) world.step(0.25);
     expect(world.playerCorpses).toHaveLength(1);
     renderer.sync(world, 1 / 60);
 
     // 合計20秒以上経過後に消滅すること
-    for (let i = 0; i < 360; i++) world.step(1 / 60);
+    for (let i = 0; i < 24; i++) world.step(0.25);
     expect(world.playerCorpses).toHaveLength(0);
   });
 

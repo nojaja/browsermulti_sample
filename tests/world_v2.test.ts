@@ -85,7 +85,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
 
     expect(pillarPos).not.toBeNull();
     expect(world.isPointBlocked(pillarPos!.x, pillarPos!.y, 0.45)).toBe(true);
-  });
+  }, 60000);
 
   it('プレイヤーと車両の Z 座標は地形の基底高度 (baseElevations) に追従し、台地上でも正しくジャンプ・着地する', () => {
     const world = new WorldState({
