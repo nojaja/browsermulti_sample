@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   applySeeThroughToGroup,
-  computeCutoutFade,
-  computePlayerScreenState,
   attachSeeThroughShader,
+  computeCutoutFade,
+  computeCutoutRadiusPx,
+  computePlayerScreenState,
   createSeeThroughUniforms,
   detectCameraOcclusion,
+  SEE_THROUGH_RADIUS_METERS,
   updateSeeThroughUniforms,
 } from '../src/map/SeeThroughShader';
 
@@ -90,7 +92,7 @@ describe('See-Through (建物・高架の手前を Bayer ディザで抜く)', (
     expect(shader.fragmentShader).toContain('float fade = (1.0 - smoothstep(0.35, 1.0, normDist)) * uOccludedFactor;');
   });
 
-  it('透かし窓の半径は描画バッファの実ピクセルで 64px、初期状態は非遮蔽', () => {
+  it('透かし窓の半径の初期値は 64px (毎フレーム 10m の投影値で上書き)、初期状態は非遮蔽', () => {
     const uniforms = createSeeThroughUniforms();
     expect(uniforms.uCutoutRadiusPx.value).toBe(64);
     expect(uniforms.uOccludedFactor.value).toBe(0);
@@ -107,7 +109,10 @@ describe('See-Through (建物・高架の手前を Bayer ディザで抜く)', (
     const uniforms = createSeeThroughUniforms();
     const group = new THREE.Group();
     const a = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial());
-    const b = new THREE.Mesh(new THREE.BoxGeometry(), [new THREE.MeshStandardMaterial(), new THREE.MeshBasicMaterial()]);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(), [
+      new THREE.MeshStandardMaterial(),
+      new THREE.MeshBasicMaterial(),
+    ]);
     const inner = new THREE.Group();
     inner.add(b);
     group.add(a, inner);
@@ -162,7 +167,9 @@ describe('See-Through (建物・高架の手前を Bayer ディザで抜く)', (
     const occluders = new THREE.Group();
     occluders.add(deck(1.5));
     expect(detectCameraOcclusion(topDownCamera().position, new THREE.Vector3(0, 2.3, 0), occluders)).toBe(false);
-    expect(detectCameraOcclusion(topDownCamera().position, new THREE.Vector3(0, 2.3, 0), new THREE.Group())).toBe(false);
+    expect(detectCameraOcclusion(topDownCamera().position, new THREE.Vector3(0, 2.3, 0), new THREE.Group())).toBe(
+      false,
+    );
   });
 
   it('自機の画面位置は 0..1 の UV、深度は gl_FragCoord.z と同じ 0..1 のウィンドウ深度で求める', () => {
@@ -180,16 +187,55 @@ describe('See-Through (建物・高架の手前を Bayer ディザで抜く)', (
 
   it('遮蔽度は遮蔽状態へ時間で補間し、画面位置・深度・解像度を反映する', () => {
     const uniforms = createSeeThroughUniforms();
-    updateSeeThroughUniforms(uniforms, { screenU: 0.4, screenV: 0.6, fragZ: 0.9, resW: 1280, resH: 720, occluded: true }, 1 / 60);
+    updateSeeThroughUniforms(
+      uniforms,
+      { screenU: 0.4, screenV: 0.6, fragZ: 0.9, resW: 1280, resH: 720, occluded: true },
+      1 / 60,
+    );
     const first = uniforms.uOccludedFactor.value;
     expect(first).toBeGreaterThan(0);
     expect(first).toBeLessThan(1);
-    updateSeeThroughUniforms(uniforms, { screenU: 0.4, screenV: 0.6, fragZ: 0.9, resW: 1280, resH: 720, occluded: true }, 1);
+    updateSeeThroughUniforms(
+      uniforms,
+      { screenU: 0.4, screenV: 0.6, fragZ: 0.9, resW: 1280, resH: 720, occluded: true },
+      1,
+    );
     expect(uniforms.uOccludedFactor.value).toBeCloseTo(1, 6);
     expect(uniforms.uPlayerScreenPos.value.toArray()).toEqual([0.4, 0.6]);
     expect(uniforms.uPlayerDepth.value).toBeCloseTo(0.9, 9);
     expect(uniforms.uResolution.value.toArray()).toEqual([1280, 720]);
-    updateSeeThroughUniforms(uniforms, { screenU: 0.4, screenV: 0.6, fragZ: 0.9, resW: 1280, resH: 720, occluded: false }, 1);
+    updateSeeThroughUniforms(
+      uniforms,
+      { screenU: 0.4, screenV: 0.6, fragZ: 0.9, resW: 1280, resH: 720, occluded: false },
+      1,
+    );
     expect(uniforms.uOccludedFactor.value).toBeCloseTo(0, 6);
+  });
+
+  it('透かし窓の半径は自機の周囲 10m (自機の深度で 10m を画面へ投影した実ピクセル数)', () => {
+    expect(SEE_THROUGH_RADIUS_METERS).toBe(10);
+    const cam = topDownCamera();
+    const head = new THREE.Vector3(0, 0, 0);
+    // 透視投影: 距離 d の 10m は画面高さの半分 (resH / 2) に対し 10 / (d * tan(fov / 2)) の比率
+    const d = cam.position.length();
+    const expected = (10 / (d * Math.tan((cam.fov * Math.PI) / 360))) * (720 / 2);
+    expect(computeCutoutRadiusPx(cam, head, 1280, 720)).toBeCloseTo(expected, 0);
+    // 解像度 (devicePixelRatio 込み) に比例し、カメラが近いほど大きい
+    expect(computeCutoutRadiusPx(cam, head, 2560, 1440)).toBeCloseTo(expected * 2, 0);
+    const near = new THREE.PerspectiveCamera(48, 16 / 9, 1, 400);
+    near.position.set(0, 13, 0.75);
+    near.lookAt(0, 0, 0);
+    near.updateMatrixWorld();
+    expect(computeCutoutRadiusPx(near, head, 1280, 720)).toBeGreaterThan(expected * 1.9);
+  });
+
+  it('毎フレームの更新で半径 [px] を反映する', () => {
+    const uniforms = createSeeThroughUniforms();
+    updateSeeThroughUniforms(
+      uniforms,
+      { screenU: 0.5, screenV: 0.5, fragZ: 0.9, resW: 1280, resH: 720, radiusPx: 311, occluded: true },
+      1 / 60,
+    );
+    expect(uniforms.uCutoutRadiusPx.value).toBe(311);
   });
 });

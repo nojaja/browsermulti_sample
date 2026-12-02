@@ -298,6 +298,31 @@ function cropCanvas(canvas, rect) {
 }
 
 /**
+ * 2×2 4面図シートの各ビューの外接矩形
+ * 画像を縦横2等分した各象限で、不透明部分の外接矩形を測る（シート座標）。
+ * 灯火マスクなど、4面図と同じ配置の画像を同じ矩形で切り出すためにも使う。
+ * @param {{ width: number, height: number, data: Uint8Array }} sheet [[TOP, SIDE], [FRONT, BACK]] シート
+ * @returns {{ top: object, side: object, front: object, back: object }} ビューごとの矩形 { x, y, width, height }
+ * @throws 画像の幅・高さが奇数、または不透明ピクセルの無い象限がある場合
+ */
+export function measureFourViewRects(sheet) {
+  if (sheet.width % 2 !== 0 || sheet.height % 2 !== 0) {
+    throw new Error(`4面図シートの幅・高さは偶数である必要があります: ${sheet.width}x${sheet.height}`);
+  }
+  const cellW = sheet.width / 2;
+  const cellH = sheet.height / 2;
+  const rects = {};
+  for (const q of FOUR_VIEW_LAYOUT) {
+    const bounds = measureOpaqueBounds(sheet, { x: q.col * cellW, y: q.row * cellH, width: cellW, height: cellH });
+    if (!bounds) {
+      throw new Error(`4面図シートの ${q.name} 象限に不透明ピクセルがありません`);
+    }
+    rects[q.name] = bounds;
+  }
+  return rects;
+}
+
+/**
  * 2×2 4面図シートの分割
  * 画像を縦横2等分した各象限から、不透明部分の外接矩形でビューを切り出す。
  * 外部提供画像のサイズ・セル内配置が可変でも、寸法を画像から一意に決めるため。
@@ -306,20 +331,8 @@ function cropCanvas(canvas, rect) {
  * @throws 画像の幅・高さが奇数、または不透明ピクセルの無い象限がある場合
  */
 export function splitFourViewSheet(sheet) {
-  if (sheet.width % 2 !== 0 || sheet.height % 2 !== 0) {
-    throw new Error(`4面図シートの幅・高さは偶数である必要があります: ${sheet.width}x${sheet.height}`);
-  }
-  const cellW = sheet.width / 2;
-  const cellH = sheet.height / 2;
-  const views = {};
-  for (const q of FOUR_VIEW_LAYOUT) {
-    const bounds = measureOpaqueBounds(sheet, { x: q.col * cellW, y: q.row * cellH, width: cellW, height: cellH });
-    if (!bounds) {
-      throw new Error(`4面図シートの ${q.name} 象限に不透明ピクセルがありません`);
-    }
-    views[q.name] = cropCanvas(sheet, bounds);
-  }
-  return views;
+  const rects = measureFourViewRects(sheet);
+  return Object.fromEntries(FOUR_VIEW_LAYOUT.map((q) => [q.name, cropCanvas(sheet, rects[q.name])]));
 }
 
 /**

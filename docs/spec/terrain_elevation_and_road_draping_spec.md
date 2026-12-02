@@ -187,10 +187,17 @@ function getProjectTerrainSurface(project: MapProject): TerrainSurface; // 同�
 |---|---|---|
 | 地形メッシュ（`buildTerrainChunkMeshVertices`） | 1 セル 2 三角形 | §4（サブ格子・擁壁スカート・崖スロープ化） |
 | 道路・交差点・路面標示（`buildRoadNetworkGeometry`） | 中心線の点ごとに `evaluateTerrainElevation` | §6〜§7（地形メッシュに密着） |
-| 車両の接地・崖の壁判定（`MapCollisionQuery`） | `evaluateTerrainElevation` | `TerrainSurface.evaluate`（崖スロープ化した道路を走れる） |
+| 車両の接地・崖の壁判定（`MapCollisionQuery`） | `evaluateTerrainElevation` | `TerrainSurface.meshHeightAt`（描画している地形メッシュと同じ高さ。崖スロープ化した道路を走れる）。地上の車道・歩道の上では §8.1 の接地面 |
 | 建物・オブジェクトの配置（`domain/placement/`） | `evaluateTerrainElevation` | `TerrainSurface.heightAt` / `evaluate` |
 | ランタイム物理マップへの標高同期（`V3RuntimeBridge`） | `evaluateTerrainElevation` | `TerrainSurface.heightAt` |
 | エディタの地面高さ（`MapEditorStore`） | `evaluateTerrainElevation` | `TerrainSurface.heightAt` |
+
+### 8.1 接地面（地上の車道・歩道の上面）
+
+1. 車道・歩道は地形メッシュより層オフセット（車道 +0.25m・歩道 +0.32m）だけ上に描画されるため、エンティティ（プレイヤー・NPC・車両・アイテム）の接地高さ `getGroundElevationAt(x, y)` は「地形メッシュの高さ」と「その点を覆う地上の車道・歩道の三角形の上面の高さ」の大きい方とする（`domain/road/walkSurface.ts`）。
+2. 接地面に使うのは、3 頂点とも地形メッシュから 1.0m 以内の三角形だけとする（`WALK_SURFACE_MAX_LIFT`）。高架の床版（地形 +10m）や指定高さの道路は接地面にせず、その下を歩ける。
+3. 三角形は描画と同じ `buildRoadNetworkGeometry` の `layer1RoadVertices` / `layer1SidewalkVertices` を使い、プロジェクトごとに 1 回だけ 8m 格子へ登録する（地形表面と同じく、地形セル・ノード・エッジが変わったら作り直す）。区画線・路面標示（+0.35m / +0.37m）は塗装なので接地面にしない。
+4. タイヤ痕・焦げ跡・血痕のデカールは接地面 + `DECAL.yOffset`（0.04m）に描く。車道の上では車道面より上、区画線（+0.35m）より下になる。
 
 * `TerrainSurface` は道路グラフに依存するため、生成順は「道路レイアウト → 地形表面 → 地形メッシュ・道路メッシュ・配置」とする。
 * プロジェクトの地形または道路グラフが変わったら作り直す。

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildWalkLegLayers, buildWeaponArmLayers } from './blueprints/characters.mjs';
-import { buildSlicesFromSheet, readSpriteSources } from './lib/sprite_source.mjs';
+import { buildSlicesFromSheet, buildVehicleLights, readSpriteSources } from './lib/sprite_source.mjs';
 import { bakeUiIconFromSlices, createDamagedVariant, writePng } from './lib/sprite_stack_pipeline.mjs';
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
 import { generateAllTerrainTextures } from './terrain_textures.mjs';
@@ -93,7 +93,14 @@ async function main() {
   // 1. スプライト (assets_src/<cat>/<id>/ の 4面図 + <id>.json) と車両の破損・黒焦げ差分
   for (const source of readSpriteSources(SRC_DIR, Object.keys(SPRITE_CATEGORIES))) {
     const res = processSource(source);
-    if (source.category === 'vehicles') processVehicleVariants(source.id, res, source.config.generateDamaged);
+    if (source.category === 'vehicles') {
+      processVehicleVariants(source.id, res, source.config.generateDamaged);
+      const entry = atlasMeta.assets[`vehicles/${source.id}`];
+      // 破損差分の有無をメタに記録し、ゲーム側は車種の固定リストを持たずにメタから読み込む
+      if (source.config.generateDamaged) entry.hasDamaged = true;
+      // 灯火位置（灯火マスク <id>_lights.png の塗り。無い種類は立体の前面・後面・屋根から自動）
+      entry.lights = buildVehicleLights(source.sheet, source.config, source.lightsMask);
+    }
   }
 
   // 2. 人物のパーツ差分 (歩行脚部・武器腕部は手続き生成)

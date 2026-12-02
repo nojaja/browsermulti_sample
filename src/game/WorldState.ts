@@ -1,4 +1,5 @@
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
+import { getProjectWalkSurface } from '../../domain/road/walkSurface';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
 import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../map/MapData';
@@ -167,6 +168,7 @@ export class WorldState implements IWorldState {
     const v3Project = options.project ?? getCachedV3MapProject(config.mapId);
     this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values(), {
       terrain: v3Project && v3Project.terrainCells.length > 0 ? getProjectTerrainSurface(v3Project) : null,
+      walkSurface: v3Project && v3Project.terrainCells.length > 0 ? getProjectWalkSurface(v3Project) : null,
       /**
        * ワールドのシード付き乱数
        * @returns [0, 1) の乱数
@@ -635,8 +637,11 @@ export class WorldState implements IWorldState {
     }
 
     this.vehiclePhysics.driveVehicle(p, v, input, dt);
+    // 乗車中の自機は車両と同じ位置・高さに置く（高さを合わせないと、坂を上った車内で自機が地面に埋まり、
+    // X-Ray シルエットや See-Through の遮蔽判定が地面に反応する）
     p.x = v.x;
     p.y = v.y;
+    p.z = v.z;
     p.angle = v.angle;
 
     if (v.category === 'ambulance' && p.hp < PLAYER_CONFIG.maxHp) {

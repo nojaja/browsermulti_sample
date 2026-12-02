@@ -170,7 +170,7 @@ export class NpcTrafficManager {
     }
     r -= zone.good_car_ratio;
     if (r < zone.bad_car_ratio) {
-      const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van'];
+      const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van', 'adtruck', 'kei_truck', 'postvan'];
       return badPool[Math.floor((roll * 100) % badPool.length)];
     }
     r -= zone.bad_car_ratio;

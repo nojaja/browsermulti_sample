@@ -76,6 +76,13 @@ export const RADIO_STATIONS: RadioStation[] = [
     notesHz: [164.81, 196.0, 220.0, 246.94, 220.0, 196.0, 164.81, 146.83],
     assetKey: 'bgm/warehouse_pressure',
   },
+  {
+    id: 'catch_the_fire',
+    name: 'CH9: Catch The Fire (Gemini)',
+    tempoBpm: 132,
+    notesHz: [220.0, 277.18, 329.63, 440.0, 392.0, 329.63, 277.18, 246.94],
+    assetKey: 'bgm/catch_the_fire',
+  },
 ];
 
 /**
@@ -117,5 +124,22 @@ export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
   'bgm/midnight_velocity': 'assets/bgm/midnight_velocity.ogg',
   'bgm/no_return_on_this_flight': 'assets/bgm/no_return_on_this_flight.ogg',
   'bgm/warehouse_pressure': 'assets/bgm/warehouse_pressure.ogg',
+  'bgm/catch_the_fire': 'assets/bgm/catch_the_fire.ogg',
+  // 車両の周囲 BGM（宣伝トラック。assets_src/vehicles/adtruck/adtruck.json の spec.music）
+  'bgm/甘露で決まり！夢の高収入ライフ': 'assets/bgm/甘露で決まり！夢の高収入ライフ.ogg',
   'bgm/title_theme': ['assets/bgm/title_theme.ogg', 'assets/bgm/title_theme.mp3'],
 };
+
+/** 起動時に読み込む BGM（タイトル画面ですぐ流すため） */
+const EAGER_BGM_KEYS: ReadonlySet<string> = new Set(['bgm/title_theme']);
+
+/**
+ * 遅延読み込みする音声か
+ * ラジオ曲・車両 BGM（タイトル BGM 以外の bgm/*）は容量が大きいため起動時には読み込まず、選局したときや
+ * 車両の BGM が聞こえる距離に入ったときに取得する。効果音とタイトル BGM は起動時に読み込む。
+ * @param key 音声アセットキー
+ * @returns 遅延読み込みなら true
+ */
+export function isLazyAudioKey(key: string): boolean {
+  return key.startsWith('bgm/') && !EAGER_BGM_KEYS.has(key);
+}

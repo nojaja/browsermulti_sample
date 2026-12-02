@@ -1,0 +1,149 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AudioEngine } from '../src/engine/AudioEngine';
+import { AUDIO_ASSET_PATHS, isLazyAudioKey } from '../src/engine/audioConfig';
+import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../src/engine/VehicleMusic';
+import { parseVehicleSpecs, VEHICLES } from '../src/game/config/gameConfig';
+import type { VehicleMusicSpec } from '../src/game/GameTypes';
+import { type FakeAudio, flushPromises, installFakeAudio } from './helpers/fakeAudio';
+
+const MUSIC: VehicleMusicSpec = {
+  track: 'bgm/test_song',
+  when: 'always',
+  volume: 0.6,
+  refDistance: 6,
+  rolloff: 1,
+  maxDistance: 60,
+};
+
+describe('車両の周囲 BGM (<id>.json の spec.music)', () => {
+  it('基礎音量は基準距離までそのまま、離れるほど減衰率に従って小さくなり、可聴距離で 0', () => {
+    expect(computeVehicleMusicGain(MUSIC, 0)).toBeCloseTo(0.6, 9);
+    expect(computeVehicleMusicGain(MUSIC, 6)).toBeCloseTo(0.6, 9);
+    const g20 = computeVehicleMusicGain(MUSIC, 20);
+    const g40 = computeVehicleMusicGain(MUSIC, 40);
+    expect(g20).toBeLessThan(0.6);
+    expect(g40).toBeLessThan(g20);
+    expect(g40).toBeGreaterThan(0);
+    expect(computeVehicleMusicGain(MUSIC, 60)).toBe(0);
+    expect(computeVehicleMusicGain(MUSIC, 80)).toBe(0);
+    // 減衰率が大きいほど同じ距離で小さい
+    expect(computeVehicleMusicGain({ ...MUSIC, rolloff: 3 }, 20)).toBeLessThan(g20);
+  });
+
+  it('流すタイミング: always は常時、siren はサイレン作動中、driven は運転者がいるとき。爆発した車両は鳴らさない', () => {
+    const v = { exploded: false, sirenActive: false, driverId: null as string | null };
+    expect(isVehicleMusicPlaying(MUSIC, v)).toBe(true);
+    expect(isVehicleMusicPlaying({ ...MUSIC, when: 'siren' }, v)).toBe(false);
+    expect(isVehicleMusicPlaying({ ...MUSIC, when: 'siren' }, { ...v, sirenActive: true })).toBe(true);
+    expect(isVehicleMusicPlaying({ ...MUSIC, when: 'driven' }, v)).toBe(false);
+    expect(isVehicleMusicPlaying({ ...MUSIC, when: 'driven' }, { ...v, driverId: 'npc_1' })).toBe(true);
+    expect(isVehicleMusicPlaying(MUSIC, { ...v, exploded: true })).toBe(false);
+  });
+
+  it('不正な設定は読み込み時にエラー', () => {
+    const base = { colorHex: '#ffffff' };
+    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, when: 'sometimes' } } })).toThrow(/music/);
+    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, volume: 2 } } })).toThrow(/music/);
+    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, maxDistance: 3 } } })).toThrow(/music/);
+    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, track: 'radio' } } })).toThrow(/music/);
+    expect(
+      (parseVehicleSpecs({ a: { ...base, music: MUSIC } }) as Record<string, { music?: unknown }>).a.music,
+    ).toEqual(MUSIC);
+  });
+
+  it('宣伝トラックは「甘露で決まり！夢の高収入ライフ」を常に流し、曲は ogg に変換して登録してある', () => {
+    const music = VEHICLES.adtruck.music;
+    expect(music?.track).toBe('bgm/甘露で決まり！夢の高収入ライフ');
+    expect(music?.when).toBe('always');
+    const url = AUDIO_ASSET_PATHS[music?.track ?? ''];
+    expect(url).toBe('assets/bgm/甘露で決まり！夢の高収入ライフ.ogg');
+    expect(fs.existsSync(path.resolve('public', String(url)))).toBe(true);
+  });
+});
+
+describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
+  let fake: FakeAudio | null = null;
+  afterEach(() => {
+    fake?.restore();
+    fake = null;
+  });
+
+  it('ラジオ曲・車両 BGM は遅延読み込み、効果音とタイトル BGM は起動時に読み込む', () => {
+    expect(isLazyAudioKey('bgm/radio_kirakira')).toBe(true);
+    expect(isLazyAudioKey('bgm/catch_the_fire')).toBe(true);
+    expect(isLazyAudioKey('bgm/甘露で決まり！夢の高収入ライフ')).toBe(true);
+    expect(isLazyAudioKey('bgm/title_theme')).toBe(false);
+    expect(isLazyAudioKey('sfx/radio_static')).toBe(false);
+  });
+
+  it('起動時の一括読み込みではラジオ曲を取得しない', async () => {
+    fake = installFakeAudio();
+    const audio = new AudioEngine();
+    audio.unlock();
+    await flushPromises();
+    expect(fake.fetched).toContain('assets/sfx/radio_static.wav');
+    expect(fake.fetched).toContain('assets/bgm/title_theme.ogg');
+    expect(fake.fetched.some((u) => u.includes('radio_kirakira') || u.includes('catch_the_fire'))).toBe(false);
+  });
+
+  it('選局した局の曲をその時に取得し、読み込むまではラジオノイズを流して、読み込んだら曲に切り替える', async () => {
+    fake = installFakeAudio((url) => url.includes('radio_kirakira'));
+    const audio = new AudioEngine();
+    audio.unlock();
+    await flushPromises();
+    audio.selectRadioStation(1);
+    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+    expect(fake.fetched.filter((u) => u.includes('radio_kirakira'))).toHaveLength(1);
+    const playing = () => (fake?.sources ?? []).filter((s) => s.started && !s.stopped && s.loop);
+    expect(playing().some((s) => s.buffer?.url === 'assets/sfx/radio_static.wav')).toBe(true);
+    expect(playing().some((s) => s.buffer?.url?.includes('radio_kirakira'))).toBe(false);
+
+    fake.release('assets/bgm/radio_kirakira.ogg');
+    await flushPromises();
+    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+    expect(playing().some((s) => s.buffer?.url?.includes('radio_kirakira'))).toBe(true);
+    expect(playing().some((s) => s.buffer?.url === 'assets/sfx/radio_static.wav')).toBe(false);
+  });
+
+  it('車両 BGM は聞こえる距離に入ったら取得して、読み込み後に距離に応じた音量でループ再生する', async () => {
+    fake = installFakeAudio((url) => url.includes('radio_curiosity'));
+    const audio = new AudioEngine();
+    audio.unlock();
+    await flushPromises();
+    const play = () =>
+      audio.updateSpatialAmbience({
+        inGame: true,
+        inVehicle: false,
+        sirenType: 'none',
+        sirenDistance: Infinity,
+        trainActive: false,
+        trainSpeed: 0,
+        trainDistance: Infinity,
+        vehicleMusic: [{ track: 'bgm/radio_curiosity', gain: 0.3, pan: 0 }],
+      });
+    play();
+    expect(fake.fetched.filter((u) => u.includes('radio_curiosity'))).toHaveLength(1);
+    fake.release('assets/bgm/radio_curiosity.ogg');
+    await flushPromises();
+    play();
+    const loops = fake.sources.filter(
+      (s) => s.started && !s.stopped && s.loop && s.buffer?.url?.includes('radio_curiosity'),
+    );
+    expect(loops).toHaveLength(1);
+    // 範囲外になったら止める
+    audio.updateSpatialAmbience({
+      inGame: true,
+      inVehicle: false,
+      sirenType: 'none',
+      sirenDistance: Infinity,
+      trainActive: false,
+      trainSpeed: 0,
+      trainDistance: Infinity,
+      vehicleMusic: [],
+    });
+    expect(loops[0].stopped).toBe(true);
+  });
+});

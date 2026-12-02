@@ -9,6 +9,7 @@ import {
   placeSlicesInFrame,
   readSpriteSources,
   resolveSpriteConfig,
+  shouldExportBlueprint,
 } from '../scripts/lib/sprite_source.mjs';
 import {
   type Canvas,
@@ -172,8 +173,8 @@ describe('assets_src/<cat>/<id>/ から生成したスライスは public/assets
     assets: Record<string, { path: string; sliceW: number; sliceH: number; sliceCount: number }>;
   };
 
-  it('blueprint 由来の全 46 スプライトがソース化されている', () => {
-    expect(sources).toHaveLength(46);
+  it('blueprint 由来のスプライト (提供 4面図で置き換えた ambulance / land_roamer / police を除く 43 体) がソース化されている', () => {
+    expect(sources).toHaveLength(43);
   });
 
   it.each(sources.map((s) => [`${s.category}/${s.id}`, s] as const))('%s', (key, source) => {
@@ -182,5 +183,16 @@ describe('assets_src/<cat>/<id>/ から生成したスライスは public/assets
     const built = buildSlicesFromSheet(source.sheet, source.config);
     expect([built.sliceW, built.sliceH, built.sliceCount]).toEqual([m.sliceW, m.sliceH, m.sliceCount]);
     expect(Buffer.from(built.sheet.data).equals(Buffer.from(expected.data))).toBe(true);
+  });
+});
+
+describe('blueprint の書き出しは提供された 4面図 (cook) を上書きしない', () => {
+  it.each([
+    [undefined, true],
+    [{ sprite: { slicer: 'legacy' } }, true],
+    [{ spec: { name: 'x' } }, true],
+    [{ sprite: { slicer: 'cook' } }, false],
+  ])('%j → %s', (json, expected) => {
+    expect(shouldExportBlueprint(json)).toBe(expected);
   });
 });

@@ -1,7 +1,7 @@
 import { TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../../domain/schema/mapSchema';
 import type { MatchConfig } from '../../src/game/rules/GameRules';
 import { WorldState } from '../../src/game/WorldState';
-import { generateCityMap, TileType } from '../../src/map/MapData';
+import { generateCityMap, type TileType } from '../../src/map/MapData';
 import { getCachedV3MapProject } from '../../src/map/V3RuntimeBridge';
 
 /** 段差＋スロープ地形のワールド座標レイアウト (m) */
@@ -50,7 +50,8 @@ export function createWorldWithStepAndRamp(config: MatchConfig): { world: WorldS
     const isRamp = cx === stepCol - 1 && cy === rampRow;
     return { z: cx < stepCol ? lowZ : highZ, slopeEast: isRamp, slopeSouth: isRamp };
   });
-  const world = new WorldState(config, { project: { ...base, terrainCells } });
+  // 地形の段差・坂だけを検証するため道路グラフは外す（地上の車道・歩道は地形より上に貼られ、接地面が嵩上げされる）
+  const world = new WorldState(config, { project: { ...base, terrainCells, nodes: [], edges: [] } });
   const c = TERRAIN_CELL_METERS;
   return {
     world,

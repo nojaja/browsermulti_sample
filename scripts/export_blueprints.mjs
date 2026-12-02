@@ -8,7 +8,7 @@ import path from 'node:path';
 import { CHARACTER_BLUEPRINTS, DOWNED_CHARACTER_BLUEPRINTS } from './blueprints/characters.mjs';
 import { ITEM_BLUEPRINTS, PROP_BLUEPRINTS } from './blueprints/props_items.mjs';
 import { VEHICLE_BLUEPRINTS } from './blueprints/vehicles.mjs';
-import { buildBlueprintSource } from './lib/sprite_source.mjs';
+import { buildBlueprintSource, shouldExportBlueprint } from './lib/sprite_source.mjs';
 import { writePng } from './lib/sprite_stack_pipeline.mjs';
 
 const ROOT = process.cwd();
@@ -23,15 +23,21 @@ const TARGETS = [
   ...ITEM_BLUEPRINTS.map((bp) => ({ bp, category: 'items', options: { bakeUiIcon: true } })),
 ];
 
+let skipped = 0;
 for (const { bp, category, options } of TARGETS) {
   const dir = path.join(SRC_DIR, category, bp.id);
+  const jsonPath = path.join(dir, `${bp.id}.json`);
+  const json = fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPath, 'utf8')) : {};
+  // 提供された 4面図 (cook) は blueprint の絵で上書きしない
+  if (!shouldExportBlueprint(json)) {
+    skipped++;
+    continue;
+  }
   fs.mkdirSync(dir, { recursive: true });
   const { sheet, sprite } = buildBlueprintSource(bp, { ...options, hasOutline: bp.hasOutline });
   writePng(path.join(dir, `${bp.id}_4view.png`), sheet);
-  const jsonPath = path.join(dir, `${bp.id}.json`);
-  const json = fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPath, 'utf8')) : {};
   const next = { sprite, ...Object.fromEntries(Object.entries(json).filter(([k]) => k !== 'sprite')) };
   next.credit ??= DEFAULT_CREDIT;
   fs.writeFileSync(jsonPath, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
 }
-console.log(`[export-blueprints] ${TARGETS.length} sprites -> assets_src/<category>/<id>/`);
+console.log(`[export-blueprints] ${TARGETS.length - skipped} sprites -> assets_src/<category>/<id>/ (提供 4面図のため対象外: ${skipped})`);

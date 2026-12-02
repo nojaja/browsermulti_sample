@@ -256,6 +256,15 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
     world.addCrimeScore(p1.id, 100);
     expect(p1.wantedLevel).toBe(1);
 
+    // 検証対象（警察の視認と自然解除）と無関係な交通・歩行者の生成を止め、32 秒分のシミュレーションを軽くする
+    // （負荷の高い並列実行でもテスト制限時間内に確実に終わり、他の車両の干渉も受けないようにするため）
+    for (const z of world.map.mapZones) {
+      z.car_density = 0;
+      z.ped_density = 0;
+    }
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
+
     // パトカーを至近距離に配置して視認状態にする
     const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 10, p1.y, Math.PI, 'police');
     copCar.isPoliceNpc = true;
@@ -373,6 +382,14 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
 
   it('Lv.4 では通常パトカー最大2台 + SWATバン1台（計3台）に制限され、Lv.5 で旧パトカー・SWATが撤去される', () => {
     const world = makeWorld();
+    // 検証対象（警察の出動台数）と無関係な一般交通・歩行者を止める
+    // （自車を奪う車泥棒や、降ろされた後の一般車との接触で手配が解除され、交通の乱数次第で結果が変わらないようにするため）
+    for (const z of world.map.mapZones) {
+      z.car_density = 0;
+      z.ped_density = 0;
+    }
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('sports', 100, 100, 0);
     pCar.driverId = p1.id;

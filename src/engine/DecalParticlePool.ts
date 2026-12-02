@@ -106,9 +106,10 @@ export class DecalParticlePool {
    * @param x ワールド X 座標
    * @param y ワールド Y 座標
    * @param radius 爆発半径（メートル）
+   * @param groundZ 接地面の高さ（メートル。車道・歩道の上面を含む）
    */
-  addScorchMark(x: number, y: number, radius: number): void {
-    this.putDecal(x, y, 0, radius * 1.4, radius * 4.5, 0x18181b);
+  addScorchMark(x: number, y: number, radius: number, groundZ = 0): void {
+    this.putDecal(x, y, 0, radius * 1.4, radius * 4.5, 0x18181b, groundZ);
   }
 
   /**
@@ -118,9 +119,10 @@ export class DecalParticlePool {
    * 戦闘結果の視覚的フィードバックを路面に残すため。
    * @param x ワールド X 座標
    * @param y ワールド Y 座標
+   * @param groundZ 接地面の高さ（メートル。車道・歩道の上面を含む）
    */
-  addBloodPool(x: number, y: number): void {
-    this.putDecal(x, y, (this.totalAdded * 0.7) % Math.PI, 0.9, 2.8, 0x991b1b);
+  addBloodPool(x: number, y: number, groundZ = 0): void {
+    this.putDecal(x, y, (this.totalAdded * 0.7) % Math.PI, 0.9, 2.8, 0x991b1b, groundZ);
   }
 
   /**
@@ -134,13 +136,14 @@ export class DecalParticlePool {
    * @param sx X スケール倍率
    * @param sy Y スケール倍率
    * @param hex カラーコード（16進数）
+   * @param groundZ 接地面の高さ（メートル）
    */
-  private putDecal(x: number, y: number, angle: number, sx: number, sy: number, hex: number): void {
+  private putDecal(x: number, y: number, angle: number, sx: number, sy: number, hex: number, groundZ = 0): void {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % this.maxDecals;
     this.totalAdded += 1;
 
-    this.dummy.position.set(x, RENDER_LAYERS.DECAL.yOffset, y);
+    this.dummy.position.set(x, groundZ + RENDER_LAYERS.DECAL.yOffset, y);
     this.dummy.rotation.set(-Math.PI / 2, 0, -angle);
     this.dummy.scale.set(sx, sy, 1);
     this.dummy.updateMatrix();

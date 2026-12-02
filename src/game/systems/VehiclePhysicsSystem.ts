@@ -575,18 +575,19 @@ export class VehiclePhysicsSystem {
   placePlayerOutsideVehicle(p: PlayerEntity, v: VehicleEntity): void {
     const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
     const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
+    // 運転席側が塞がれていれば反対側ドアへ回り込む（両側とも塞がれていれば車両の位置のまま）
+    const altX = v.x + Math.cos(v.angle - Math.PI / 2) * 2.0;
+    const altY = v.y + Math.sin(v.angle - Math.PI / 2) * 2.0;
     if (!this.world.isPointBlocked(sideX, sideY, p.radius)) {
       p.x = sideX;
       p.y = sideY;
-      return;
-    }
-    // 運転席側が塞がれていれば反対側ドアへ回り込む
-    const altX = v.x + Math.cos(v.angle - Math.PI / 2) * 2.0;
-    const altY = v.y + Math.sin(v.angle - Math.PI / 2) * 2.0;
-    if (!this.world.isPointBlocked(altX, altY, p.radius)) {
+    } else if (!this.world.isPointBlocked(altX, altY, p.radius)) {
       p.x = altX;
       p.y = altY;
     }
+    // 降りた地点の接地面に立たせる（坂道では車両の高さのままだと地面に埋まる・浮く）
+    p.z = this.world.getGroundElevationAt(p.x, p.y);
+    p.vz = 0;
   }
 
   /**

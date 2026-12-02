@@ -8,12 +8,18 @@ const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 
 import QRCode from 'qrcode';
 import * as THREE from 'three';
-import { AudioEngine, computeSpatialAttenuationAndPan, getHornSoundProfile } from '../engine/AudioEngine';
+import {
+  AudioEngine,
+  computeSpatialAttenuationAndPan,
+  getHornSoundProfile,
+  type VehicleMusicPlayback,
+} from '../engine/AudioEngine';
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
 import { getTimeOfDayPalette, type TimeOfDay } from '../engine/LightingShadowSystem';
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
-import { type MapId, PLAYER_COLORS } from '../game/constants';
+import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../engine/VehicleMusic';
+import { type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
 import type { GameMode, MatchConfig } from '../game/rules/GameRules';
 import type { VehicleEntity } from '../game/WorldState';
 import { type ScorePopupCategory, WorldState } from '../game/WorldState';
@@ -29,6 +35,7 @@ import { TouchOverlay } from '../input/TouchOverlay';
 import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
 import {
   applySeeThroughToGroup,
+  computeCutoutRadiusPx,
   computePlayerScreenState,
   createSeeThroughUniforms,
   detectCameraOcclusion,
@@ -129,6 +136,8 @@ interface NearbyVehicleAudioState {
   hornProfile: HornKind;
   hornDistance: number;
   hornPan: number;
+  /** 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両） */
+  vehicleMusic: VehicleMusicPlayback[];
 }
 
 interface HostSessionEntry {
@@ -288,8 +297,36 @@ export class GameApp {
          * @returns 座標・接地高さ・状態（試合外は null）
          */
         localPlayer: () => this.describeLocalPlayerForDebug(),
+        /**
+         * 自機の瞬間移動（場所に依存する表示不具合の再現用。ソロ・ホストのみ）
+         * @param x - ワールド X [m]
+         * @param y - ワールド Y [m]
+         * @returns 移動後の自機状態（ゲスト・試合外は null）
+         */
+        teleport: (x: number, y: number) => this.teleportLocalPlayerForDebug(x, y),
       }),
     });
+  }
+
+  /**
+   * 処理名: 自機の瞬間移動（デバッグ）
+   * 処理概要: 自機（乗車中は降車させて）を指定座標の接地面へ移動する。ワールドを持つソロ・ホストだけで有効。
+   * 実装理由: 坂道・高台など特定の場所でだけ起きる表示不具合を、その場所へ直接移動して再現・確認するため。
+   * @param x ワールド X [m]
+   * @param y ワールド Y [m]
+   * @returns 移動後の自機状態（ゲスト・試合外は null）
+   */
+  private teleportLocalPlayerForDebug(x: number, y: number): Record<string, unknown> | null {
+    const p = this.world?.players.get(this.localPlayerId);
+    if (this.isGuest || !this.world || !p || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (p.vehicleId) this.world.forceExitVehicle(p.id, 0);
+    p.x = x;
+    p.y = y;
+    p.z = this.world.getGroundElevationAt(x, y);
+    p.vx = 0;
+    p.vy = 0;
+    p.vz = 0;
+    return this.describeLocalPlayerForDebug();
   }
 
   /**
@@ -2819,6 +2856,7 @@ export class GameApp {
       hornProfile: 'car',
       hornDistance: Infinity,
       hornPan: 0,
+      vehicleMusic: [],
     };
     if (!this.world) return state;
 
@@ -2845,6 +2883,15 @@ export class GameApp {
     if (v.sirenActive && d < state.sirenDistance) {
       state.sirenDistance = d;
       state.sirenType = v.category === 'ambulance' ? 'ambulance' : 'police';
+    }
+    const music = VEHICLES[v.category]?.music;
+    if (music && isVehicleMusicPlaying(music, v)) {
+      // 曲ごとに最も大きく聞こえる車両の音量・定位で流す
+      const gain = computeVehicleMusicGain(music, d);
+      const current = state.vehicleMusic.find((m) => m.track === music.track);
+      const pan = computeSpatialAttenuationAndPan(dx, dy, music.maxDistance).pan;
+      if (gain > 0 && !current) state.vehicleMusic.push({ track: music.track, gain, pan });
+      else if (current && gain > current.gain) Object.assign(current, { gain, pan });
     }
     if (v.honking && d < state.hornDistance) {
       state.hornActive = true;
@@ -2883,18 +2930,27 @@ export class GameApp {
       panX,
       panY,
       !local.alive,
+      veh ? veh.z : local.z,
     );
 
     const head = new THREE.Vector3(local.x, local.z + 0.8, local.y);
     const { screenU, screenV, fragZ } = computePlayerScreenState(this.cameraCtrl.camera, head);
     const size = this.renderer.getSize(new THREE.Vector2());
     const dpr = this.renderer.getPixelRatio();
+    const radiusPx = computeCutoutRadiusPx(this.cameraCtrl.camera, head, size.x * dpr, size.y * dpr);
     if (this.chunkRenderer) {
       const southTile = this.world.getTileAtWorld(local.x, local.y + this.world.map.tileSize);
       const occluded = southTile === TileType.BUILDING;
-      this.chunkRenderer.updateSeeThrough(screenU, screenV, fragZ, size.x * dpr, size.y * dpr, occluded, rawDt);
+      this.chunkRenderer.updateSeeThrough(
+        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx, occluded },
+        rawDt,
+      );
     } else {
-      this.updateV3SeeThrough(head, { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr }, rawDt);
+      this.updateV3SeeThrough(
+        head,
+        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx },
+        rawDt,
+      );
     }
   }
 

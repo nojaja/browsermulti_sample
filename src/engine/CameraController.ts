@@ -58,18 +58,25 @@ export interface CameraPose {
  * @param centerX 注視点ワールド X 座標
  * @param centerY 注視点ワールド Y 座標
  * @param height カメラ〜注視点距離（メートル）
+ * @param baseZ 注視点の高さ（自機の標高 [m]。坂道・高台でもカメラと自機の距離を保つため）
  * @returns Three.js 空間のカメラ位置と注視点
  */
-export function computeCameraPose(mode: CameraMode, centerX: number, centerY: number, height: number): CameraPose {
-  const lookAt = { x: centerX, y: 0, z: centerY };
+export function computeCameraPose(
+  mode: CameraMode,
+  centerX: number,
+  centerY: number,
+  height: number,
+  baseZ = 0,
+): CameraPose {
+  const lookAt = { x: centerX, y: baseZ, z: centerY };
   if (mode === 'classic') {
-    return { position: { x: centerX, y: height, z: centerY + CLASSIC_SOUTH_OFFSET }, lookAt };
+    return { position: { x: centerX, y: baseZ + height, z: centerY + CLASSIC_SOUTH_OFFSET }, lookAt };
   }
   // 現在のズーム具合（カメラ〜注視点の距離 = height）を維持したままチルト角を適用
   return {
     position: {
       x: centerX,
-      y: height * Math.cos(CAMERA_TILT_RAD),
+      y: baseZ + height * Math.cos(CAMERA_TILT_RAD),
       z: centerY + height * Math.sin(CAMERA_TILT_RAD),
     },
     lookAt,
@@ -85,6 +92,8 @@ export class CameraController {
   private currentX = 0;
   private currentY = 0;
   private currentHeight = 32;
+  /** 注視点の高さ（自機の標高を平滑化したもの） */
+  private currentZ: number | null = null;
   private shakeAmplitude = 0;
   private shakeTimer = 0;
   private shakeDuration = 0.35;
@@ -198,6 +207,7 @@ export class CameraController {
    * @param panX 手動パン X オフセット
    * @param panY 手動パン Y オフセット
    * @param isDead プレイヤー死亡状態フラグ
+   * @param targetZ 追従対象の標高 [m]（自機・搭乗車両の z）
    */
   update(
     targetX: number,
@@ -209,6 +219,7 @@ export class CameraController {
     panX = 0,
     panY = 0,
     isDead = false,
+    targetZ = 0,
   ): void {
     const { desiredX, desiredY, desiredHeight } = this.computeDesiredTarget(
       targetX,
@@ -225,11 +236,19 @@ export class CameraController {
     this.currentX += (desiredX - this.currentX) * smooth;
     this.currentY += (desiredY - this.currentY) * smooth;
     this.currentHeight += (desiredHeight - this.currentHeight) * (1 - Math.exp(-4 * dt));
+    // 注視点の高さは自機の標高へ追従させる（初回はそのまま。坂道の上り下りで画面が揺れないよう平滑化する）
+    this.currentZ = this.currentZ === null ? targetZ : this.currentZ + (targetZ - this.currentZ) * smooth;
 
     const { shakeOffsetX, shakeOffsetY } = this.advanceShake(dt);
 
     // カメラモードに応じた角度とオフセットを算出
-    const { position, lookAt } = computeCameraPose(this.mode, this.currentX, this.currentY, this.currentHeight);
+    const { position, lookAt } = computeCameraPose(
+      this.mode,
+      this.currentX,
+      this.currentY,
+      this.currentHeight,
+      this.currentZ,
+    );
 
     // Three.js 空間: X=worldX, Y=高度(Z), Z=worldY
     this.camera.position.set(position.x + shakeOffsetX, position.y, position.z + shakeOffsetY);

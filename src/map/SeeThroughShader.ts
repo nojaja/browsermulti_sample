@@ -8,7 +8,9 @@ import * as THREE from 'three';
  * 旧タイル描画 (ChunkRenderer) と v3 マップ描画 (V3SceneBuilder のワールドグループ) で共通に使う。
  */
 
-/** 透かし窓の半径 [px] */
+/** 透かし窓の半径 [m]（自機の周囲この範囲を見せる） */
+export const SEE_THROUGH_RADIUS_METERS = 10;
+/** 透かし窓の半径の初期値 [px]（毎フレーム computeCutoutRadiusPx の値で上書きする） */
 const CUTOUT_RADIUS_PX = 64;
 /** 遮蔽度の補間速度 [1/秒] */
 const OCCLUSION_FADE_RATE = 12;
@@ -35,6 +37,8 @@ export interface SeeThroughState {
   /** 描画解像度 [px] */
   resW: number;
   resH: number;
+  /** 透かし窓の半径 [px]（省略時は前回の値のまま） */
+  radiusPx?: number;
   /** 自機が遮蔽物に隠れているか */
   occluded: boolean;
 }
@@ -170,6 +174,37 @@ export function computePlayerScreenState(
   return { screenU: (ndc.x + 1) * 0.5, screenV: (ndc.y + 1) * 0.5, fragZ: (ndc.z + 1) * 0.5 };
 }
 
+const radiusCenter = new THREE.Vector3();
+const radiusEdge = new THREE.Vector3();
+
+/**
+ * 透かし窓の半径 [px]
+ * 自機の位置からカメラの右方向へ radiusMeters 離れた点を画面へ投影し、自機との画面上の距離を実ピクセルで返す。
+ * カメラモード（距離・仰角）や解像度が変わっても、自機の周囲が同じ実寸で見えるようにするため。
+ * @param camera 描画カメラ
+ * @param head 自機の判定点（頭付近のワールド座標）
+ * @param resW 描画バッファの幅 [px]（devicePixelRatio 込み）
+ * @param resH 描画バッファの高さ [px]
+ * @param radiusMeters 見せる半径 [m]
+ * @returns 半径 [px]
+ */
+export function computeCutoutRadiusPx(
+  camera: THREE.Camera,
+  head: THREE.Vector3,
+  resW: number,
+  resH: number,
+  radiusMeters = SEE_THROUGH_RADIUS_METERS,
+): number {
+  radiusEdge
+    .setFromMatrixColumn(camera.matrixWorld, 0)
+    .normalize()
+    .multiplyScalar(radiusMeters)
+    .add(head)
+    .project(camera);
+  radiusCenter.copy(head).project(camera);
+  return Math.hypot(((radiusEdge.x - radiusCenter.x) / 2) * resW, ((radiusEdge.y - radiusCenter.y) / 2) * resH);
+}
+
 const occlusionRay = new THREE.Raycaster();
 const occlusionDir = new THREE.Vector3();
 
@@ -205,6 +240,7 @@ export function updateSeeThroughUniforms(uniforms: SeeThroughUniforms, state: Se
   uniforms.uPlayerScreenPos.value.set(state.screenU, state.screenV);
   uniforms.uPlayerDepth.value = state.fragZ;
   uniforms.uResolution.value.set(state.resW, state.resH);
+  if (state.radiusPx !== undefined) uniforms.uCutoutRadiusPx.value = state.radiusPx;
   const target = state.occluded ? 1.0 : 0.0;
   const cur = uniforms.uOccludedFactor.value;
   uniforms.uOccludedFactor.value = cur + (target - cur) * Math.min(1, dt * OCCLUSION_FADE_RATE);

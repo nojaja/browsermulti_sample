@@ -1,3 +1,4 @@
+import type { WalkSurfaceIndex } from '../../../domain/road/walkSurface';
 import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
 import { BIOME_LIST, type BiomeId, type CityMapData, ELEVATION_STEP_METERS, TileType } from '../../map/MapData';
 import type { PlayerActor } from '../CharacterActor';
@@ -7,6 +8,8 @@ import { PLAYER_VISIBILITY_RADIUS } from '../constants';
 export interface MapCollisionQueryOptions {
   /** v3 マップの地形面（旧タイルマップは null） */
   terrain: TerrainSurface | null;
+  /** v3 マップの地上の車道・歩道の上面（地形より上に貼られた描画面。旧タイルマップや道路なしは null） */
+  walkSurface?: WalkSurfaceIndex | null;
   /** [0, 1) の乱数源（ワールドのシード付き乱数） */
   random: () => number;
 }
@@ -74,7 +77,8 @@ export class MapCollisionQuery {
 
   /**
    * ワールド座標地面高度取得。
-   * v3 マップでは描画している地形メッシュ（サブ区画の 2 三角形・崖のスロープ化を含む）と同じ高さを返し、
+   * v3 マップでは描画している地形メッシュ（サブ区画の 2 三角形・崖のスロープ化を含む）と同じ高さを返す。
+   * 地上の車道・歩道の上では、地形より上に貼られた描画面（車道 +0.25m・歩道 +0.32m）の高さを返す（高架の床版は除く）。
    * 旧タイルマップではタイルの基本標高とスロープ傾斜を補間する。
    * 段差や坂道上のキャラクター・車両・アイテムの高さを、見えている地面と一致させるため。
    * @param wx ワールドX座標
@@ -84,7 +88,9 @@ export class MapCollisionQuery {
   getGroundElevationAt(wx: number, wy: number): number {
     const { terrain } = this.options;
     if (terrain) {
-      return terrain.meshHeightAt(wx, wy);
+      const ground = terrain.meshHeightAt(wx, wy);
+      const paved = this.options.walkSurface?.heightAt(wx, wy) ?? null;
+      return paved !== null && paved > ground ? paved : ground;
     }
     const ts = this.map.tileSize;
     const fx = wx / ts;

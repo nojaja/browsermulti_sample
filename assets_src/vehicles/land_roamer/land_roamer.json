@@ -1,12 +1,6 @@
 {
   "sprite": {
-    "slicer": "legacy",
-    "frame": {
-      "sliceW": 23,
-      "sliceH": 44,
-      "sliceCount": 17,
-      "zOffset": 0
-    },
+    "slicer": "cook",
     "generateDamaged": false,
     "bakeUiIcon": true
   },
@@ -30,8 +24,8 @@
     "isLawEnforcement": true
   },
   "credit": {
-    "author": "Project Team",
-    "license": "Original",
+    "author": "リソース作成チーム",
+    "license": "Internal",
     "attributionRequired": false
   }
 }

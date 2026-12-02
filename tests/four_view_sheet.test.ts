@@ -226,16 +226,25 @@ function fourViewPath(key: string): string {
   return path.join(process.cwd(), 'assets_src', cat, id, `${id}_4view.png`);
 }
 
+/**
+ * 提供された 4面図（<id>.json の sprite.slicer が cook）か
+ * @param key - atlas メタのキー (<cat>/<id>)
+ * @returns 提供 4面図なら true
+ */
+function isDeliveredSheet(key: string): boolean {
+  const jsonPath = fourViewPath(key).replace(/_4view.png$/, '.json');
+  return fs.existsSync(jsonPath) && JSON.parse(fs.readFileSync(jsonPath, 'utf8')).sprite?.slicer === 'cook';
+}
+
 describe('assets_src/<cat>/<id>/ の 4面図から寸法なしで現行スライスを再現できる', () => {
   const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8')) as {
     assets: Record<string, { path: string; sliceW: number; sliceH: number; sliceCount: number }>;
   };
-  const targets = Object.entries(meta.assets).filter(([key]) =>
-    fs.existsSync(fourViewPath(key))
-  );
+  // blueprint 由来 (legacy スライサー) のソースだけが対象。提供された 4面図 (cook) は着色規則が異なる
+  const targets = Object.entries(meta.assets).filter(([key]) => fs.existsSync(fourViewPath(key)) && !isDeliveredSheet(key));
 
   it('対象の 4面図が存在する', () => {
-    expect(targets.length).toBeGreaterThanOrEqual(46);
+    expect(targets.length).toBeGreaterThanOrEqual(43);
   });
 
   it.each(targets)('%s', (key, m) => {

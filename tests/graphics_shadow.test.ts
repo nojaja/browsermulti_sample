@@ -108,10 +108,10 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
 
     // decals, hazardGroup, projectileGroup, explosionGroup, xrayMesh, vehicleGroup, vehicleShadow
     const vehicleMesh = renderer.group.children.find(
-      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder,
     );
     const shadowMesh = renderer.group.children.find(
-      (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
+      (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder,
     );
 
     expect(vehicleMesh).toBeDefined();
@@ -119,23 +119,25 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
 
     // ローカル +X 軸（車体の長手・進行方向）のワールド空間ベクトルを比較
     const vehicleForward = new THREE.Vector3(1, 0, 0).applyQuaternion(
-      vehicleMesh!.getWorldQuaternion(new THREE.Quaternion())
+      vehicleMesh!.getWorldQuaternion(new THREE.Quaternion()),
     );
     const shadowForward = new THREE.Vector3(1, 0, 0).applyQuaternion(
-      shadowMesh!.getWorldQuaternion(new THREE.Quaternion())
+      shadowMesh!.getWorldQuaternion(new THREE.Quaternion()),
     );
 
-    expect(vehicleForward.x).toBeCloseTo(Math.cos(angle), 4);
-    expect(vehicleForward.z).toBeCloseTo(Math.sin(angle), 4);
+    // 車体は地面の傾きに合わせて傾くことがあるため、水平面での向きで比べる
+    const vehicleHeading = new THREE.Vector3(vehicleForward.x, 0, vehicleForward.z).normalize();
+    expect(vehicleHeading.x).toBeCloseTo(Math.cos(angle), 4);
+    expect(vehicleHeading.z).toBeCloseTo(Math.sin(angle), 4);
 
     // 影の長手方向も車両実態と同じ向きであること
-    expect(shadowForward.x).toBeCloseTo(vehicleForward.x, 4);
+    expect(shadowForward.x).toBeCloseTo(vehicleHeading.x, 4);
     expect(shadowForward.y).toBeCloseTo(0, 4);
-    expect(shadowForward.z).toBeCloseTo(vehicleForward.z, 4);
+    expect(shadowForward.z).toBeCloseTo(vehicleHeading.z, 4);
 
     // 影の法線（ローカル +Z 軸）が上向き (+Y) であること
     const shadowNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(
-      shadowMesh!.getWorldQuaternion(new THREE.Quaternion())
+      shadowMesh!.getWorldQuaternion(new THREE.Quaternion()),
     );
     expect(shadowNormal.y).toBeCloseTo(1, 4);
   });
@@ -166,14 +168,15 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
 
     const vehGroup = sprite.group.children.find((c) => Boolean(c.userData.headlights));
     expect(vehGroup).toBeDefined();
-    const headlightsMesh = vehGroup!.userData.headlights as THREE.Mesh;
-    expect(headlightsMesh).toBeDefined();
-    expect(headlightsMesh.visible).toBe(true);
+    // 光条は前照灯ごとに 1 本
+    const headlightCones = vehGroup!.userData.headlights as THREE.Mesh[];
+    expect(headlightCones.length).toBeGreaterThan(0);
+    expect(headlightCones.every((c) => c.visible)).toBe(true);
 
     // night -> noon へ戻すとヘッドライトが即時消灯する
     sprite.setTimeOfDay('noon');
     chunk.setTimeOfDay('noon');
     sprite.sync(world, 1 / 60, 'p1');
-    expect(headlightsMesh.visible).toBe(false);
+    expect(headlightCones.every((c) => !c.visible)).toBe(true);
   });
 });

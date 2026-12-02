@@ -49,6 +49,8 @@ export function composeFourViewSheet(views: FourViews): Canvas;
 
 export function measureOpaqueBounds(canvas: Canvas, region?: Rect): Rect | null;
 
+export function measureFourViewRects(sheet: Canvas): Record<keyof FourViews, Rect>;
+
 export function splitFourViewSheet(sheet: Canvas): FourViews;
 
 export function fitViewsToTop(views: FourViews): FourViews;

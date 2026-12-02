@@ -80,7 +80,9 @@ describe('ゲーム側のパラメータ読み込み (src/game/data の JSON →
   });
 
   it('集約済みデータから全車種・全武器が読み込まれている', () => {
-    expect(Object.keys(VEHICLES)).toHaveLength(18);
+    // 車種数は assets_src/vehicles/ のディレクトリ数と一致する（車種を追加しても期待値の手直しが不要）
+    const vehicleDirs = fs.readdirSync(path.join(process.cwd(), 'assets_src', 'vehicles'), { withFileTypes: true }).filter((e) => e.isDirectory());
+    expect(Object.keys(VEHICLES)).toHaveLength(vehicleDirs.length);
     expect(VEHICLES.sedan.colorHex).toBe(0xfacc15);
     expect(WEAPONS.fist.maxAmmo).toBe(Infinity);
   });

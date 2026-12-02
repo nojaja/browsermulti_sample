@@ -80,6 +80,10 @@ const VEHICLE_CATEGORIES: VehicleCategory[] = [
   'land_roamer',
   'armed_land_roamer',
   'gang_car',
+  // 追加車種は末尾に足す（既存車種のスナップショット種別コードを変えないため）
+  'adtruck',
+  'kei_truck',
+  'postvan',
 ];
 
 /**

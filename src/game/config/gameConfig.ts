@@ -5,6 +5,7 @@ import type {
   ExplosionClass,
   ExplosionClassSpec,
   VehicleCategory,
+  VehicleMusicSpec,
   VehicleSpec,
   WantedLevelSpec,
   WeaponId,
@@ -33,6 +34,33 @@ function restoreInfinity(spec: Record<string, unknown>): Record<string, unknown>
   return Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v === null ? Infinity : v]));
 }
 
+/** 車両 BGM の流すタイミング */
+const MUSIC_TIMINGS: ReadonlyArray<VehicleMusicSpec['when']> = ['always', 'siren', 'driven'];
+
+/**
+ * 車両 BGM 設定の検証
+ * @param id 車両 ID
+ * @param music spec.music
+ * @returns 検証済みの設定
+ * @throws 曲・タイミング・音量・距離が不正な場合
+ */
+function parseVehicleMusic(id: string, music: unknown): VehicleMusicSpec {
+  const m = music as Partial<Record<keyof VehicleMusicSpec, unknown>>;
+  const num = (v: unknown, min: number) => typeof v === 'number' && Number.isFinite(v) && v >= min;
+  const errors = [
+    typeof m.track === 'string' && m.track.startsWith('bgm/') ? '' : 'track は "bgm/<曲名>"',
+    MUSIC_TIMINGS.includes(m.when as VehicleMusicSpec['when']) ? '' : `when は ${MUSIC_TIMINGS.join(' / ')}`,
+    num(m.volume, 0) && (m.volume as number) <= 1 ? '' : 'volume は 0〜1',
+    num(m.refDistance, 0) && (m.refDistance as number) > 0 ? '' : 'refDistance は正の数',
+    num(m.rolloff, 0) ? '' : 'rolloff は 0 以上',
+    num(m.maxDistance, 0) && (m.maxDistance as number) > (m.refDistance as number)
+      ? ''
+      : 'maxDistance は refDistance より大きい数',
+  ].filter(Boolean);
+  if (errors.length > 0) throw new Error(`vehicles/${id}: music の設定が不正です（${errors.join('、')}）`);
+  return m as VehicleMusicSpec;
+}
+
 /**
  * 車両スペックの変換
  * JSON の色 "#rrggbb" を数値へ、無限大 (null) を Infinity へ戻し、ID を category として補う。
@@ -50,6 +78,7 @@ export function parseVehicleSpecs(raw: Record<string, Record<string, unknown>>):
       ...restoreInfinity(spec),
       category: id,
       colorHex: Number.parseInt(color.slice(1), 16),
+      ...(spec.music === undefined ? {} : { music: parseVehicleMusic(id, spec.music) }),
     } as unknown as VehicleSpec;
   }
   return out as Record<VehicleCategory, VehicleSpec>;

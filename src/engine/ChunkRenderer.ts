@@ -12,6 +12,7 @@ import {
 import {
   attachSeeThroughShader,
   createSeeThroughUniforms,
+  type SeeThroughState,
   type SeeThroughUniforms,
   updateSeeThroughUniforms,
 } from '../map/SeeThroughShader';
@@ -1203,23 +1204,10 @@ export class ChunkRenderer {
    *
    * ビル裏に自機がいる場合の Bayer ディザ・カットアウト用ユニフォームを更新する。
    * プレイヤーのスクリーン座標と遮蔽状態に追従して滑らかにカットアウトをフェードさせるため。
-   * @param screenU プレイヤーのスクリーン U 座標（0..1）
-   * @param screenV プレイヤーのスクリーン V 座標（0..1）
-   * @param playerFragZ プレイヤーのクリップ空間深度
-   * @param resW ビューポート幅（ピクセル）
-   * @param resH ビューポート高さ（ピクセル）
-   * @param occluded 自機が建物に遮蔽されているか
+   * @param state 自機の画面位置・深度・解像度・透かし窓の半径・遮蔽状態
    * @param dt 経過時間（秒）
    */
-  updateSeeThrough(
-    screenU: number,
-    screenV: number,
-    playerFragZ: number,
-    resW: number,
-    resH: number,
-    occluded: boolean,
-    dt: number,
-  ): void {
-    updateSeeThroughUniforms(this.bldgUniforms, { screenU, screenV, fragZ: playerFragZ, resW, resH, occluded }, dt);
+  updateSeeThrough(state: SeeThroughState, dt: number): void {
+    updateSeeThroughUniforms(this.bldgUniforms, state, dt);
   }
 }
