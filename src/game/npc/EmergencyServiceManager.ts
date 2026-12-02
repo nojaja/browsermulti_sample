@@ -13,12 +13,12 @@ import type {
   IWorldState as WorldState,
 } from '../WorldTypes';
 
+/** 緊急車両のスポーン位置を車線上で探す間隔 [m] */
+const EMERGENCY_LANE_SAMPLE_STEP = 2;
+
 /**
  * 救急車・消防車の緊急出動判定、重複出動抑止、最寄り負傷者検索を担当するマネージャー。
  */
-
-/** 緊急車両のスポーン位置を車線上で探す間隔 [m] */
-const EMERGENCY_LANE_SAMPLE_STEP = 2;
 export class EmergencyServiceManager {
   emergencyCooldown = 0;
 
@@ -144,6 +144,42 @@ export class EmergencyServiceManager {
   }
 
   /**
+   * 道路タイルの 1 行分から緊急車両スポーン候補を走査する
+   * @param ty - タイル Y 座標
+   * @param width - マップ幅
+   * @param targetX - 現場 X 座標
+   * @param targetY - 現場 Y 座標
+   * @param spawnDist - 目標スポーン距離
+   * @param bestOutside - 視界外の最良候補
+   * @param bestAnyRoad - 全体の最良候補
+   * @returns 更新後の最良候補ペア
+   */
+  private scanEmergencyRoadRow(
+    ty: number,
+    width: number,
+    targetX: number,
+    targetY: number,
+    spawnDist: number,
+    bestOutside: { x: number; y: number; err: number } | null,
+    bestAnyRoad: { x: number; y: number; err: number } | null,
+  ): {
+    bestOutside: { x: number; y: number; err: number } | null;
+    bestAnyRoad: { x: number; y: number; err: number } | null;
+  } {
+    let outside = bestOutside;
+    let anyRoad = bestAnyRoad;
+    for (let tx = 1; tx < width - 1; tx++) {
+      const candidate = this.evaluateEmergencyRoadTile(tx, ty, targetX, targetY, spawnDist);
+      if (!candidate) continue;
+      anyRoad = this.pickCloserSpawnCandidate(anyRoad, candidate);
+      if (candidate.outsideVisibility) {
+        outside = this.pickCloserSpawnCandidate(outside, candidate);
+      }
+    }
+    return { bestOutside: outside, bestAnyRoad: anyRoad };
+  }
+
+  /**
    * 緊急車両のスポーンに適した道路タイル座標を探索する
    * 概要: 道路かつトンネル非遮断タイルから目標距離に最も近い座標（可視範囲外優先）を返す
    * 理由: 探索ループを分離して dispatchEmergencyVehicle の認知的複雑度を下げるため
@@ -164,18 +200,55 @@ export class EmergencyServiceManager {
     let bestAnyRoad: { x: number; y: number; err: number } | null = null;
 
     for (let ty = 1; ty < map.height - 1; ty++) {
-      for (let tx = 1; tx < map.width - 1; tx++) {
-        const candidate = this.evaluateEmergencyRoadTile(tx, ty, targetX, targetY, spawnDist);
-        if (!candidate) continue;
-        bestAnyRoad = this.pickCloserSpawnCandidate(bestAnyRoad, candidate);
-        if (candidate.outsideVisibility) {
-          bestOutside = this.pickCloserSpawnCandidate(bestOutside, candidate);
-        }
-      }
+      ({ bestOutside, bestAnyRoad } = this.scanEmergencyRoadRow(
+        ty,
+        map.width,
+        targetX,
+        targetY,
+        spawnDist,
+        bestOutside,
+        bestAnyRoad,
+      ));
     }
 
     const chosen = bestOutside ?? bestAnyRoad;
     return chosen ? { x: chosen.x, y: chosen.y } : null;
+  }
+
+  /**
+   * 1 本の車線上で緊急車両のスポーン候補点を走査する
+   * @param lane - 車線パス
+   * @param targetX - 現場 X 座標
+   * @param targetY - 現場 Y 座標
+   * @param spawnDist - 目標スポーン距離
+   * @param bestOutside - 視界外の最良候補
+   * @param bestAny - 全体の最良候補
+   * @returns 更新後の最良候補ペア
+   */
+  private scanLaneForEmergencySpawn(
+    lane: NonNullable<WorldState['laneNetwork']>['paths'] extends Map<string, infer T> ? T : never,
+    targetX: number,
+    targetY: number,
+    spawnDist: number,
+    bestOutside: { x: number; y: number; err: number } | null,
+    bestAny: { x: number; y: number; err: number } | null,
+  ): {
+    bestOutside: { x: number; y: number; err: number } | null;
+    bestAny: { x: number; y: number; err: number } | null;
+  } {
+    let outside = bestOutside;
+    let any = bestAny;
+    for (let s = 1; s < lane.length - 1; s += EMERGENCY_LANE_SAMPLE_STEP) {
+      const p = lanePointAt(lane, s);
+      // 現場へ向かう向きの車線だけを候補にする
+      if (Math.cos(p.heading - Math.atan2(targetY - p.y, targetX - p.x)) <= 0) continue;
+      const candidate = { x: p.x, y: p.y, err: Math.abs(Math.hypot(p.x - targetX, p.y - targetY) - spawnDist) };
+      any = this.pickCloserSpawnCandidate(any, candidate);
+      if (this.world.isOutsideAllPlayersVisibility(p.x, p.y)) {
+        outside = this.pickCloserSpawnCandidate(outside, candidate);
+      }
+    }
+    return { bestOutside: outside, bestAny: any };
   }
 
   /**
@@ -197,15 +270,14 @@ export class EmergencyServiceManager {
     let bestAny: { x: number; y: number; err: number } | null = null;
     for (const lane of net.paths.values()) {
       if (lane.kind !== 'lane') continue;
-      for (let s = 1; s < lane.length - 1; s += EMERGENCY_LANE_SAMPLE_STEP) {
-        const p = lanePointAt(lane, s);
-        // 現場へ向かう向きの車線だけを候補にする
-        if (Math.cos(p.heading - Math.atan2(targetY - p.y, targetX - p.x)) <= 0) continue;
-        const candidate = { x: p.x, y: p.y, err: Math.abs(Math.hypot(p.x - targetX, p.y - targetY) - spawnDist) };
-        bestAny = this.pickCloserSpawnCandidate(bestAny, candidate);
-        if (this.world.isOutsideAllPlayersVisibility(p.x, p.y))
-          bestOutside = this.pickCloserSpawnCandidate(bestOutside, candidate);
-      }
+      ({ bestOutside, bestAny } = this.scanLaneForEmergencySpawn(
+        lane,
+        targetX,
+        targetY,
+        spawnDist,
+        bestOutside,
+        bestAny,
+      ));
     }
     const chosen = bestOutside ?? bestAny;
     return chosen ? { x: chosen.x, y: chosen.y } : null;

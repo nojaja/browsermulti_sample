@@ -29,7 +29,7 @@ function spawnCar(world: WorldState, x: number, y: number, angle: number, prefer
 
 describe('右車線を好む車両は中確率 (30%)', () => {
   it('シード付き乱数で 3 割前後が右車線を好む', () => {
-    expect(PREFER_RIGHT_LANE_PROBABILITY).toBe(0.3);
+    expect(PREFER_RIGHT_LANE_PROBABILITY).toBeCloseTo(0.3, 10);
     const rng = new GameRandom(7);
     let n = 0;
     for (let i = 0; i < 2000; i++) if (decidePreferRightLane(() => rng.next())) n++;

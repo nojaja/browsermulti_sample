@@ -38,25 +38,42 @@ function restoreInfinity(spec: Record<string, unknown>): Record<string, unknown>
 const MUSIC_TIMINGS: ReadonlyArray<VehicleMusicSpec['when']> = ['always', 'siren', 'driven'];
 
 /**
+ * 値が min 以上の有限数値であるかを判定する
+ * @param v 検査対象の値
+ * @param min 最小値
+ * @returns min 以上の有限数値であれば true
+ */
+function isFiniteMin(v: unknown, min: number): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= min;
+}
+
+/**
+ * 車両 BGM 設定の検証エラー一覧を収集する
+ * @param m spec.music オブジェクト
+ * @returns エラーメッセージ配列
+ */
+function collectVehicleMusicErrors(m: Partial<Record<keyof VehicleMusicSpec, unknown>>): string[] {
+  const errors: string[] = [];
+  if (typeof m.track !== 'string' || !m.track.startsWith('bgm/')) errors.push('track は "bgm/<曲名>"');
+  if (!MUSIC_TIMINGS.includes(m.when as VehicleMusicSpec['when'])) errors.push(`when は ${MUSIC_TIMINGS.join(' / ')}`);
+  if (!isFiniteMin(m.volume, 0) || m.volume > 1) errors.push('volume は 0〜1');
+  if (!isFiniteMin(m.refDistance, 0) || m.refDistance <= 0) errors.push('refDistance は正の数');
+  if (!isFiniteMin(m.rolloff, 0)) errors.push('rolloff は 0 以上');
+  const maxOk = isFiniteMin(m.maxDistance, 0) && isFiniteMin(m.refDistance, 0) && m.maxDistance > m.refDistance;
+  if (!maxOk) errors.push('maxDistance は refDistance より大きい数');
+  return errors;
+}
+
+/**
  * 車両 BGM 設定の検証
  * @param id 車両 ID
  * @param music spec.music
  * @returns 検証済みの設定
- * @throws 曲・タイミング・音量・距離が不正な場合
+ * @throws {Error} 曲・タイミング・音量・距離が不正な場合
  */
 function parseVehicleMusic(id: string, music: unknown): VehicleMusicSpec {
   const m = music as Partial<Record<keyof VehicleMusicSpec, unknown>>;
-  const num = (v: unknown, min: number) => typeof v === 'number' && Number.isFinite(v) && v >= min;
-  const errors = [
-    typeof m.track === 'string' && m.track.startsWith('bgm/') ? '' : 'track は "bgm/<曲名>"',
-    MUSIC_TIMINGS.includes(m.when as VehicleMusicSpec['when']) ? '' : `when は ${MUSIC_TIMINGS.join(' / ')}`,
-    num(m.volume, 0) && (m.volume as number) <= 1 ? '' : 'volume は 0〜1',
-    num(m.refDistance, 0) && (m.refDistance as number) > 0 ? '' : 'refDistance は正の数',
-    num(m.rolloff, 0) ? '' : 'rolloff は 0 以上',
-    num(m.maxDistance, 0) && (m.maxDistance as number) > (m.refDistance as number)
-      ? ''
-      : 'maxDistance は refDistance より大きい数',
-  ].filter(Boolean);
+  const errors = collectVehicleMusicErrors(m);
   if (errors.length > 0) throw new Error(`vehicles/${id}: music の設定が不正です（${errors.join('、')}）`);
   return m as VehicleMusicSpec;
 }

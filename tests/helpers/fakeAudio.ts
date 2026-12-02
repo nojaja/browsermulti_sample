@@ -11,18 +11,33 @@ export interface FakeSource {
   stopped: boolean;
 }
 
-/** AudioParam の代用 */
+/**
+ * AudioParam の代用
+ * @param value - 初期値
+ * @returns パラメータ代用オブジェクト
+ */
 function param(value = 0) {
   return {
     value,
+    /**
+     * 目標値への遷移を設定する
+     * @param v - 目標値
+     */
     setTargetAtTime(v: number) {
       this.value = v;
     },
+    /**
+     * 指定時刻の値を設定する
+     * @param v - 設定値
+     */
     setValueAtTime(v: number) {
       this.value = v;
     },
+    /** 線形ランプ（モック） */
     linearRampToValueAtTime() {},
+    /** 指数ランプ（モック） */
     exponentialRampToValueAtTime() {},
+    /** スケジュール取り消し（モック） */
     cancelScheduledValues() {},
   };
 }
@@ -34,9 +49,15 @@ function param(value = 0) {
  */
 function node<T extends object>(extra: T) {
   return Object.assign(extra, {
+    /**
+     * 接続先ノードを返す
+     * @param n - 接続先ノード
+     * @returns 接続先ノード
+     */
     connect<N>(n: N): N {
       return n;
     },
+    /** 切断（モック） */
     disconnect() {},
   });
 }
@@ -88,7 +109,14 @@ export function installFakeAudio(deferred: (url: string) => boolean = () => fals
     }
     /** @returns オシレータ */
     createOscillator() {
-      return node({ type: 'sine', frequency: param(), start() {}, stop() {} });
+      return node({
+        type: 'sine',
+        frequency: param(),
+        /** 再生開始（モック） */
+        start() {},
+        /** 再生停止（モック） */
+        stop() {},
+      });
     }
     /** @returns 音源 */
     createBufferSource() {
@@ -97,9 +125,11 @@ export function installFakeAudio(deferred: (url: string) => boolean = () => fals
       return node(
         Object.assign(s, {
           playbackRate: param(1),
+          /** 再生開始を記録する */
           start() {
             s.started = true;
           },
+          /** 再生停止を記録する */
           stop() {
             s.stopped = true;
           },
@@ -118,11 +148,13 @@ export function installFakeAudio(deferred: (url: string) => boolean = () => fals
         length: len,
         sampleRate: rate,
         numberOfChannels: 1,
+        /** @returns チャンネルデータ */
         getChannelData: () => new Float32Array(len),
       };
     }
     /**
      * @param arr - fetch した内容（URL を持つ）
+     * @param arr.url - 取得元 URL
      * @returns デコード結果
      */
     decodeAudioData(arr: { url: string }) {
@@ -131,19 +163,33 @@ export function installFakeAudio(deferred: (url: string) => boolean = () => fals
   }
 
   g.AudioContext = FakeAudioContext;
+  /**
+   * fetch のモック実装
+   * @param url - 取得対象 URL
+   * @returns レスポンス Promise
+   */
   g.fetch = (url: string) => {
     fetched.push(url);
-    const res = { ok: true, arrayBuffer: async () => ({ url }) };
+    const res = {
+      ok: true,
+      /** @returns URL 付きダミーバッファ */
+      arrayBuffer: async () => ({ url }),
+    };
     if (!deferred(url)) return Promise.resolve(res);
     return new Promise((resolve) => pending.set(url, () => resolve(res)));
   };
   return {
     sources,
     fetched,
+    /**
+     * 保留中の URL 読み込みを完了させる
+     * @param url - 完了させる URL
+     */
     release(url: string) {
       pending.get(url)?.();
       pending.delete(url);
     },
+    /** グローバル差し替えを元に戻す */
     restore() {
       g.AudioContext = origCtx;
       g.fetch = origFetch;

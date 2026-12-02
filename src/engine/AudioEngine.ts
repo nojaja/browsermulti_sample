@@ -5,6 +5,9 @@ export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
 
 export type EngineProfile = 'sedan' | 'sports' | 'truck' | 'emergency';
 
+/** 選局ノイズの効果音アセットキー */
+const SFX_RADIO_STATIC = 'sfx/radio_static';
+
 /**
  * エンジン音プロファイル判定
  *
@@ -466,7 +469,7 @@ export class AudioEngine {
     }
     this.stopRadioLoop();
     if (withStatic) {
-      this.playBufferOrFallback('sfx/radio_static', 0.25, () => this.playProceduralNoiseBurst(0.18, 1200, 0.14));
+      this.playBufferOrFallback(SFX_RADIO_STATIC, 0.25, () => this.playProceduralNoiseBurst(0.18, 1200, 0.14));
     }
     return this.getCurrentStation();
   }
@@ -953,18 +956,25 @@ export class AudioEngine {
   }
 
   /**
+   * 再生対象から外れた車両 BGM ループを停止する
+   * @param wanted 再生継続する曲キーの集合
+   */
+  private stopUnusedVehicleMusicLoops(wanted: Set<string>): void {
+    for (const [track, handle] of this.vehicleMusicLoops) {
+      if (wanted.has(track)) continue;
+      this.stopLoopHandle(handle);
+      this.vehicleMusicLoops.delete(track);
+    }
+  }
+
+  /**
    * 車両 BGM ループ更新
    * 指定された曲を取得し（遅延読み込み。読み込むまでは無音）、読み込み後は距離に応じた音量・ステレオパンでループ再生する。
    * 指定から外れた曲（聞こえる範囲の外・流すタイミング外）は止める。
    * @param list 曲ごとの音量・ステレオパン
    */
   private updateVehicleMusicLoops(list: ReadonlyArray<VehicleMusicPlayback>): void {
-    const wanted = new Set(list.map((m) => m.track));
-    for (const [track, handle] of this.vehicleMusicLoops) {
-      if (wanted.has(track)) continue;
-      this.stopLoopHandle(handle);
-      this.vehicleMusicLoops.delete(track);
-    }
+    this.stopUnusedVehicleMusicLoops(new Set(list.map((m) => m.track)));
     for (const m of list) {
       if (this.requestBuffer(m.track) !== 'loaded') continue;
       const buf = this.buffers.get(m.track);
@@ -1154,7 +1164,7 @@ export class AudioEngine {
    */
   private startRadioStaticLoop(): void {
     if (this.radioStaticLoop || !this.ctx || !this.masterGain) return;
-    const buf = this.buffers.get('sfx/radio_static') ?? this.noiseBuffer;
+    const buf = this.buffers.get(SFX_RADIO_STATIC) ?? this.noiseBuffer;
     if (!buf) return;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
@@ -1170,7 +1180,7 @@ export class AudioEngine {
       .connect(g)
       .connect(this.bgmGain ?? this.masterGain);
     src.start();
-    this.radioStaticLoop = { key: 'sfx/radio_static', source: src, gain: g, filter: bp };
+    this.radioStaticLoop = { key: SFX_RADIO_STATIC, source: src, gain: g, filter: bp };
   }
 
   /**

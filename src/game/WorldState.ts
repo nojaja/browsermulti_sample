@@ -108,12 +108,12 @@ export interface WorldStateOptions {
   project?: MapProject;
 }
 
+/** 交通専用乱数のシードをワールドのシードから作るための定数 */
+const TRAFFIC_RANDOM_SALT = 0x5bd1e995;
+
 /**
  * ゲーム全体の権威状態（各専門システムを統括するファサード）
  */
-
-/** 交通専用乱数のシードをワールドのシードから作るための定数 */
-const TRAFFIC_RANDOM_SALT = 0x5bd1e995;
 export class WorldState implements IWorldState {
   readonly map: CityMapData;
   readonly rules: MatchRulesEngine;

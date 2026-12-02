@@ -42,6 +42,12 @@ export function computeVehicleGroundPose(
   const fx = Math.cos(angle);
   const fy = Math.sin(angle);
   // 右方向 = 前方を 90° 回した (-sin, cos)
+  /**
+   * 車両ローカル座標系での地面高さを返す
+   * @param f 前後方向比率（-1..1）
+   * @param r 左右方向比率（-1..1）
+   * @returns 地面の高さ [m]
+   */
   const at = (f: number, r: number) => groundAt(x + fx * f * hl - fy * r * hw, y + fy * f * hl + fx * r * hw);
   const fl = at(1, -1);
   const fr = at(1, 1);

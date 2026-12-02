@@ -19,6 +19,11 @@ describe('車両は坂道で地面の傾きに合わせて描く（車体の四�
 
   it('前後方向の坂では縦に傾け (pitch)、左右方向の坂では横に傾ける (roll)', () => {
     // 東 (+x) へ上る勾配 0.2 の坂
+    /**
+     * 勾配 0.2 の坂の地面高さ
+     * @param x - X 座標
+     * @returns 地面の高さ
+     */
     const ground = (x: number) => 0.2 * x;
     const east = computeVehicleGroundPose((x) => ground(x), 10, 0, 0, size, ground(10));
     expect(east.pitch).toBeCloseTo(Math.atan(0.2), 6);
@@ -31,6 +36,12 @@ describe('車両は坂道で地面の傾きに合わせて描く（車体の四�
   });
 
   it('ねじれた地面でも、どの隅も地面より下にならない高さに置く', () => {
+    /**
+     * ねじれた地面の高さ関数
+     * @param x - X 座標
+     * @param y - Y 座標
+     * @returns 地面の高さ
+     */
     const twisted = (x: number, y: number) => 0.1 * x * y;
     const pose = computeVehicleGroundPose(twisted, 0, 0, 0, size, 0);
     const corners = [

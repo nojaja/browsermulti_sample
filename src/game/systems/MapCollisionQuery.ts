@@ -108,12 +108,8 @@ export class MapCollisionQuery {
     }
     const u = Math.max(0, Math.min(1, fx - tx));
     const v = Math.max(0, Math.min(1, fy - ty));
-    let t = 0;
-    if (slope === 1) t = 1 - v;
-    else if (slope === 2) t = u;
-    else if (slope === 3) t = v;
-    else if (slope === 4) t = 1 - u;
-    return (baseElev + t) * ELEVATION_STEP_METERS;
+    const slopeOffsets: Record<number, number> = { 1: 1 - v, 2: u, 3: v, 4: 1 - u };
+    return (baseElev + (slopeOffsets[slope] ?? 0)) * ELEVATION_STEP_METERS;
   }
 
   /**

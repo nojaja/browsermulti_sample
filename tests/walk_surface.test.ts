@@ -46,6 +46,26 @@ function groundCentroids(verts: Float32Array, limit: number): Array<{ x: number;
 }
 
 /**
+ * 三角形1つにおける (x, y) の補間高さを返す
+ * @param v 頂点配列
+ * @param i 三角形開始インデックス
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @returns 描画面の高さ（三角形外または高架なら null）
+ */
+function triangleRenderedHeightAt(v: Float32Array, i: number, x: number, y: number): number | null {
+  const [ax, ah, ay, bx, bh, by, cx, ch, cy] = v.subarray(i, i + 9);
+  const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+  if (Math.abs(d) < 1e-12) return null;
+  const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d;
+  const l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d;
+  const l3 = 1 - l1 - l2;
+  if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) return null;
+  const h = l1 * ah + l2 * bh + l3 * ch;
+  return h - terrain.meshHeightAt(x, y) < 1 ? h : null;
+}
+
+/**
  * 描画している地上の道路・歩道三角形の (x, y) での最大高さ（全三角形の総当たり。テストの基準値）
  * @param x ワールド X
  * @param y ワールド Y
@@ -55,15 +75,8 @@ function renderedSurfaceAt(x: number, y: number): number {
   let best = Number.NEGATIVE_INFINITY;
   for (const v of [road.layer1RoadVertices, road.layer1SidewalkVertices]) {
     for (let i = 0; i + 9 <= v.length; i += 9) {
-      const [ax, ah, ay, bx, bh, by, cx, ch, cy] = v.subarray(i, i + 9);
-      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-      if (Math.abs(d) < 1e-12) continue;
-      const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d;
-      const l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d;
-      const l3 = 1 - l1 - l2;
-      if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
-      const h = l1 * ah + l2 * bh + l3 * ch;
-      if (h - terrain.meshHeightAt(x, y) < 1) best = Math.max(best, h);
+      const h = triangleRenderedHeightAt(v, i, x, y);
+      if (h !== null) best = Math.max(best, h);
     }
   }
   return best;
@@ -90,7 +103,13 @@ describe('接地面 = 描画している地上の道路・歩道の上面 (地�
 
   it('高架の床版 (地形 +10m) は接地面にしない (高架下を歩ける)', () => {
     const verts = new Float32Array([0, 10.25, 0, 10, 10.25, 0, 0, 10.25, 10]);
-    const flat = { meshHeightAt: () => 0 };
+    const flat = {
+      /**
+       * 平坦地形スタブの高さ関数
+       * @returns 常に 0
+       */
+      meshHeightAt: () => 0,
+    };
     const index = buildWalkSurfaceIndex([verts], flat);
     expect(index.heightAt(2, 2)).toBeNull();
     const ground = buildWalkSurfaceIndex([new Float32Array([0, 0.25, 0, 10, 0.25, 0, 0, 0.25, 10])], flat);
@@ -119,7 +138,7 @@ describe('タイヤ痕は描画中の車道面より上に描く (地形 + 0.04m
       sys.updateVehicleTrails(car, w, 0.1 + i * 0.016);
     }
     const states = sys.getVehicleWheelStates(car.id) ?? [];
-    expect(states.length).toBe(4);
+    expect(states).toHaveLength(4);
     for (const s of states) {
       const surface = renderedSurfaceAt(s.lastPos?.x ?? 0, s.lastPos?.z ?? 0);
       expect(surface).toBeGreaterThan(Number.NEGATIVE_INFINITY);

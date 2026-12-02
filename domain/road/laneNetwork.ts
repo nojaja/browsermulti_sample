@@ -345,6 +345,79 @@ function laneMapping(turn: LaneTurn, nIn: number, nOut: number, degree2: boolean
 }
 
 /**
+ * 1組の車線同士を接続路または直接リンクで結ぶ
+ * @param nodeId ノード ID
+ * @param a 流入車線
+ * @param b 流出車線
+ * @param turn 旋回種別
+ * @param laneIndex 流出側車線番号
+ * @param paths 追加先
+ */
+function connectLanePair(
+  nodeId: string,
+  a: LanePath,
+  b: LanePath,
+  turn: LaneTurn,
+  laneIndex: number,
+  paths: Map<string, LanePath>,
+): void {
+  const p0 = a.points[a.points.length - 1];
+  const p3 = b.points[0];
+  if (Math.hypot(p3[0] - p0[0], p3[1] - p0[1]) < 0.05) {
+    a.next.push(b.id);
+    return;
+  }
+  const c = makePath(
+    {
+      id: `${a.id}@${nodeId}>${b.id}`,
+      kind: 'connector',
+      edgeId: null,
+      nodeId,
+      fromNodeId: nodeId,
+      toNodeId: nodeId,
+      laneIndex,
+      laneCount: b.laneCount,
+      next: [b.id],
+      stopS: null,
+      turn,
+      leftId: null,
+      rightId: null,
+    },
+    connectorPoints(p0, endTangent(a.points, true), p3, endTangent(b.points, false)),
+  );
+  paths.set(c.id, c);
+  a.next.push(c.id);
+}
+
+/**
+ * 流入アプローチと流出アプローチを接続する
+ * @param nodeId ノード ID
+ * @param inc 流入アプローチ
+ * @param out 流出アプローチ
+ * @param isDeadEnd 行き止まり折り返しか
+ * @param degree2 流出先が 2 方向か
+ * @param paths 追加先
+ */
+function connectApproachPair(
+  nodeId: string,
+  inc: Approach,
+  out: Approach,
+  isDeadEnd: boolean,
+  degree2: boolean,
+  paths: Map<string, LanePath>,
+): void {
+  if (out.edge.id === inc.edge.id && !isDeadEnd) return;
+  const tin = endTangent(inc.lanes[0].points, true);
+  const tout = endTangent(out.lanes[0].points, false);
+  const delta = wrap(Math.atan2(tout[1], tout[0]) - Math.atan2(tin[1], tin[0]));
+  const turn: LaneTurn = isDeadEnd ? 'uturn' : classifyTurn(delta);
+  if (!isDeadEnd && Math.abs(delta) > MAX_TURN) return;
+  for (const [i, j] of laneMapping(turn, inc.lanes.length, out.lanes.length, degree2 && !isDeadEnd)) {
+    connectLanePair(nodeId, inc.lanes[i], out.lanes[j], turn, j, paths);
+  }
+}
+
+/**
  * ノードの接続路
  * @param nodeId ノード ID
  * @param incoming ノードへ向かう方向の車線群
@@ -356,42 +429,7 @@ function connectNode(nodeId: string, incoming: Approach[], outgoing: Approach[],
   for (const inc of incoming) {
     const isDeadEnd = outgoing.length === 1 && outgoing[0].edge.id === inc.edge.id;
     for (const out of outgoing) {
-      if (out.edge.id === inc.edge.id && !isDeadEnd) continue;
-      const tin = endTangent(inc.lanes[0].points, true);
-      const tout = endTangent(out.lanes[0].points, false);
-      const delta = wrap(Math.atan2(tout[1], tout[0]) - Math.atan2(tin[1], tin[0]));
-      const turn: LaneTurn = isDeadEnd ? 'uturn' : classifyTurn(delta);
-      if (!isDeadEnd && Math.abs(delta) > MAX_TURN) continue;
-      for (const [i, j] of laneMapping(turn, inc.lanes.length, out.lanes.length, degree2 && !isDeadEnd)) {
-        const a = inc.lanes[i];
-        const b = out.lanes[j];
-        const p0 = a.points[a.points.length - 1];
-        const p3 = b.points[0];
-        if (Math.hypot(p3[0] - p0[0], p3[1] - p0[1]) < 0.05) {
-          a.next.push(b.id);
-          continue;
-        }
-        const c = makePath(
-          {
-            id: `${a.id}@${nodeId}>${b.id}`,
-            kind: 'connector',
-            edgeId: null,
-            nodeId,
-            fromNodeId: nodeId,
-            toNodeId: nodeId,
-            laneIndex: j,
-            laneCount: b.laneCount,
-            next: [b.id],
-            stopS: null,
-            turn,
-            leftId: null,
-            rightId: null,
-          },
-          connectorPoints(p0, endTangent(a.points, true), p3, endTangent(b.points, false)),
-        );
-        paths.set(c.id, c);
-        a.next.push(c.id);
-      }
+      connectApproachPair(nodeId, inc, out, isDeadEnd, degree2, paths);
     }
   }
 }
@@ -420,15 +458,15 @@ function buildGrid(lanes: LanePath[]): Map<string, Array<[LanePath, number]>> {
 }
 
 /**
- * 車線ネットワークの構築
+ * 全地上道路エッジからアプローチと車線を収集する
  * @param nodes ノード
- * @param edges エッジ（地上の車道だけを使う）
- * @returns 車線ネットワーク
+ * @param edges エッジ
+ * @param paths 車線マップ
+ * @returns アプローチ配列
  */
-export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwork {
+function collectApproaches(nodes: MapNode[], edges: MapEdge[], paths: Map<string, LanePath>): Approach[] {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const layout = resolveRoadLayout(nodes, edges);
-  const paths = new Map<string, LanePath>();
   const approaches: Approach[] = [];
   for (const edge of edges) {
     if (edge.kind !== 'road' || edge.elevationMode !== 'ground') continue;
@@ -439,6 +477,79 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
       for (const l of ap.lanes) paths.set(l.id, l);
     }
   }
+  return approaches;
+}
+
+/**
+ * 格子セル内の候補からより近い車線を選ぶ
+ * @param entries セル内の (車線, 区間番号) 配列
+ * @param x X 座標
+ * @param y Y 座標
+ * @param heading 進行方向フィルタ
+ * @param includeConnectors 接続路を含めるか
+ * @param currentBest 現在の最良候補
+ * @returns 更新後の最良候補
+ */
+function pickBetterHitInCell(
+  entries: Array<[LanePath, number]>,
+  x: number,
+  y: number,
+  heading: number | undefined,
+  includeConnectors: boolean,
+  currentBest: LaneHit | null,
+): LaneHit | null {
+  let best = currentBest;
+  for (const [lane, i] of entries) {
+    if (lane.kind === 'connector' && !includeConnectors) continue;
+    const [a, b] = [lane.points[i], lane.points[i + 1]];
+    if (heading !== undefined && Math.cos(Math.atan2(b[1] - a[1], b[0] - a[0]) - heading) <= 0) continue;
+    const hit = projectOnSegment(lane, i, x, y);
+    if (!best || hit.dist < best.dist) best = { path: lane, s: hit.s, dist: hit.dist };
+  }
+  return best;
+}
+
+/**
+ * 指定半径の格子リング内から最寄り車線を探索する
+ * @param grid 空間格子
+ * @param x X 座標
+ * @param y Y 座標
+ * @param r 格子半径
+ * @param heading 進行方向フィルタ
+ * @param includeConnectors 接続路を含めるか
+ * @returns 最良ヒット
+ */
+function searchGridRing(
+  grid: Map<string, Array<[LanePath, number]>>,
+  x: number,
+  y: number,
+  r: number,
+  heading: number | undefined,
+  includeConnectors: boolean,
+): LaneHit | null {
+  let best: LaneHit | null = null;
+  const gx0 = Math.floor(x / GRID);
+  const gy0 = Math.floor(y / GRID);
+  for (let gy = gy0 - r; gy <= gy0 + r; gy++) {
+    for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
+      const entries = grid.get(`${gx},${gy}`);
+      if (entries) {
+        best = pickBetterHitInCell(entries, x, y, heading, includeConnectors, best);
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * 車線ネットワークの構築
+ * @param nodes ノード
+ * @param edges エッジ（地上の車道だけを使う）
+ * @returns 車線ネットワーク
+ */
+export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwork {
+  const paths = new Map<string, LanePath>();
+  const approaches = collectApproaches(nodes, edges, paths);
   for (const node of nodes) {
     const incoming = approaches.filter((a) => a.toNodeId === node.id);
     const outgoing = approaches.filter((a) => a.fromNodeId === node.id);
@@ -457,22 +568,18 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
     paths,
     crosswalks,
     nodes: new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, hasTrafficLight: Boolean(n.hasTrafficLight) }])),
+    /**
+     * 指定座標から最寄りの車線を返す
+     * @param x X 座標
+     * @param y Y 座標
+     * @param heading 進行方向フィルタ
+     * @param includeConnectors 接続路を含めるか
+     * @returns 最寄り車線ヒット
+     */
     nearestLane(x: number, y: number, heading?: number, includeConnectors = false): LaneHit | null {
       let best: LaneHit | null = null;
       for (let r = 0; r <= 3 && !best; r++) {
-        const gx0 = Math.floor(x / GRID);
-        const gy0 = Math.floor(y / GRID);
-        for (let gy = gy0 - r; gy <= gy0 + r; gy++) {
-          for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
-            for (const [lane, i] of grid.get(`${gx},${gy}`) ?? []) {
-              if (lane.kind === 'connector' && !includeConnectors) continue;
-              const [a, b] = [lane.points[i], lane.points[i + 1]];
-              if (heading !== undefined && Math.cos(Math.atan2(b[1] - a[1], b[0] - a[0]) - heading) <= 0) continue;
-              const hit = projectOnSegment(lane, i, x, y);
-              if (!best || hit.dist < best.dist) best = { path: lane, s: hit.s, dist: hit.dist };
-            }
-          }
-        }
+        best = searchGridRing(grid, x, y, r, heading, includeConnectors);
       }
       return best;
     },

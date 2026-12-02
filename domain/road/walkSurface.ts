@@ -69,6 +69,27 @@ function isGroundTriangle(v: Float32Array, i: number, terrain: WalkSurfaceTerrai
 }
 
 /**
+ * 三角形1つを該当する空間格子セルに登録する
+ * @param cells 空間格子マップ
+ * @param v 頂点配列
+ * @param i 三角形の開始インデックス
+ */
+function registerTriangleToCells(cells: Map<string, Array<[Float32Array, number]>>, v: Float32Array, i: number): void {
+  const gx0 = Math.floor(Math.min(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
+  const gx1 = Math.floor(Math.max(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
+  const gy0 = Math.floor(Math.min(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
+  const gy1 = Math.floor(Math.max(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
+  for (let gy = gy0; gy <= gy1; gy++) {
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const key = `${gx},${gy}`;
+      const list = cells.get(key);
+      if (list) list.push([v, i]);
+      else cells.set(key, [[v, i]]);
+    }
+  }
+}
+
+/**
  * 描画用の三角形頂点（x, 高さ, y）から地上の路面の高さ参照を作る。
  * 生成時に一度だけ空間格子へ登録し、以後は読み取り専用（冪等）。
  * @param layers 三角形頂点の配列（車道・歩道）
@@ -79,22 +100,18 @@ export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfa
   const cells = new Map<string, Array<[Float32Array, number]>>();
   for (const v of layers) {
     for (let i = 0; i + 9 <= v.length; i += 9) {
-      if (!isGroundTriangle(v, i, terrain)) continue;
-      const gx0 = Math.floor(Math.min(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
-      const gx1 = Math.floor(Math.max(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
-      const gy0 = Math.floor(Math.min(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
-      const gy1 = Math.floor(Math.max(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
-      for (let gy = gy0; gy <= gy1; gy++) {
-        for (let gx = gx0; gx <= gx1; gx++) {
-          const key = `${gx},${gy}`;
-          const list = cells.get(key);
-          if (list) list.push([v, i]);
-          else cells.set(key, [[v, i]]);
-        }
+      if (isGroundTriangle(v, i, terrain)) {
+        registerTriangleToCells(cells, v, i);
       }
     }
   }
   return {
+    /**
+     * 指定座標における路面の高さを返す
+     * @param x X 座標
+     * @param y Y 座標
+     * @returns 路面の高さ（該当なしなら null）
+     */
     heightAt(x: number, y: number): number | null {
       const list = cells.get(`${Math.floor(x / GRID_METERS)},${Math.floor(y / GRID_METERS)}`);
       if (!list) return null;
@@ -164,7 +181,19 @@ function projectSurfaces(project: WalkProject): CacheEntry {
   const roadOnly = buildWalkSurfaceIndex([road.layer1RoadVertices], terrain);
   const sidewalk = buildWalkSurfaceIndex([road.layer1SidewalkVertices], terrain);
   const surfaces: RoadSurfaceQuery = {
+    /**
+     * 指定座標が歩道に重ならない車道かどうかを判定する
+     * @param x X 座標
+     * @param y Y 座標
+     * @returns 車道なら true
+     */
     isRoad: (x, y) => roadOnly.heightAt(x, y) !== null && sidewalk.heightAt(x, y) === null,
+    /**
+     * 指定座標が歩道かどうかを判定する
+     * @param x X 座標
+     * @param y Y 座標
+     * @returns 歩道なら true
+     */
     isSidewalk: (x, y) => sidewalk.heightAt(x, y) !== null,
   };
   const entry = { terrainCells: project.terrainCells, chunksX: project.chunksX, nodes: project.nodes, edges: project.edges, index, surfaces };

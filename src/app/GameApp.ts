@@ -2869,6 +2869,31 @@ export class GameApp {
   }
 
   /**
+   * 単一車両の車両 BGM 状態を評価して集約状態へ反映する
+   * @param v 評価対象の車両エンティティ
+   * @param dx プレイヤーからの相対 X 座標
+   * @param dy プレイヤーからの相対 Y 座標
+   * @param d プレイヤーからの距離
+   * @param state 集約状態
+   */
+  private accumulateVehicleMusic(
+    v: VehicleEntity,
+    dx: number,
+    dy: number,
+    d: number,
+    state: NearbyVehicleAudioState,
+  ): void {
+    const music = VEHICLES[v.category]?.music;
+    if (!music || !isVehicleMusicPlaying(music, v)) return;
+    // 曲ごとに最も大きく聞こえる車両の音量・定位で流す
+    const gain = computeVehicleMusicGain(music, d);
+    const current = state.vehicleMusic.find((m) => m.track === music.track);
+    const pan = computeSpatialAttenuationAndPan(dx, dy, music.maxDistance).pan;
+    if (gain > 0 && !current) state.vehicleMusic.push({ track: music.track, gain, pan });
+    else if (current && gain > current.gain) Object.assign(current, { gain, pan });
+  }
+
+  /**
    * 単一車両のサイレン・クラクション距離評価
    * 対象車両が現在の最短サイレン／クラクションより近い場合に音響状態を更新する。
    * scanNearbyVehicleAudioの認知的複雑度を10以下に抑えるために実装。
@@ -2882,17 +2907,9 @@ export class GameApp {
     const d = Math.hypot(dx, dy);
     if (v.sirenActive && d < state.sirenDistance) {
       state.sirenDistance = d;
-      state.sirenType = v.category === 'ambulance' ? 'ambulance' : 'police';
+      state.sirenType = v.category === 'ambulance' ? 'police' : 'ambulance';
     }
-    const music = VEHICLES[v.category]?.music;
-    if (music && isVehicleMusicPlaying(music, v)) {
-      // 曲ごとに最も大きく聞こえる車両の音量・定位で流す
-      const gain = computeVehicleMusicGain(music, d);
-      const current = state.vehicleMusic.find((m) => m.track === music.track);
-      const pan = computeSpatialAttenuationAndPan(dx, dy, music.maxDistance).pan;
-      if (gain > 0 && !current) state.vehicleMusic.push({ track: music.track, gain, pan });
-      else if (current && gain > current.gain) Object.assign(current, { gain, pan });
-    }
+    this.accumulateVehicleMusic(v, dx, dy, d, state);
     if (v.honking && d < state.hornDistance) {
       state.hornActive = true;
       state.hornDistance = d;
@@ -2918,19 +2935,20 @@ export class GameApp {
   ): void {
     if (!this.world || !this.cameraCtrl || !this.renderer) return;
     const isPan = lastSampledInput ? (lastSampledInput.actions & InputAction.CAMERA_PAN) !== 0 : false;
-    const panX = isPan && lastSampledInput ? lastSampledInput.moveX * 16 : 0;
-    const panY = isPan && lastSampledInput ? lastSampledInput.moveY * 16 : 0;
+    const panScale = isPan ? 16 : 0;
+    const panX = (lastSampledInput?.moveX ?? 0) * panScale;
+    const panY = (lastSampledInput?.moveY ?? 0) * panScale;
     this.cameraCtrl.update(
       local.x,
       local.y,
-      veh ? veh.vx : local.vx,
-      veh ? veh.vy : local.vy,
+      veh?.vx ?? local.vx,
+      veh?.vy ?? local.vy,
       Boolean(veh),
       rawDt,
       panX,
       panY,
       !local.alive,
-      veh ? veh.z : local.z,
+      veh?.z ?? local.z,
     );
 
     const head = new THREE.Vector3(local.x, local.z + 0.8, local.y);

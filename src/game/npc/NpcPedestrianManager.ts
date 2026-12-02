@@ -94,6 +94,10 @@ function isGunshot(weaponId: WeaponId, isSilenced?: boolean): boolean {
   const spec = WEAPONS[weaponId];
   return weaponId !== 'fist' && !isSilenced && !spec?.isSilenced && !spec?.isThrowable;
 }
+
+/**
+ * 歩行者NPCのスポーン・AI更新・衝突・負傷/蘇生判定を管理するマネージャー
+ */
 export class NpcPedestrianManager {
   readonly pedestrians: NpcPedestrian[] = [];
 
@@ -1884,40 +1888,14 @@ export class NpcPedestrianManager {
   }
 
   /**
-   * 歩行NPCの前方障害物回避および横断歩道待機・歩道沿い旋回を解決する
-   * 概要: 前方が建物等なら旋回し、歩道から車道へ出る際は信号待機または歩道方向へ曲がる
-   * 理由: タイル判定と旋回ロジックを分離し updateWalkingPedestrian の複雑度を下げるため
+   * タイルマップ上で歩道から車道へ出る際の信号待機または歩道沿い旋回を処理する
    * @param ped - 歩行NPC
+   * @param nextX - 前方確認 X 座標
+   * @param nextY - 前方確認 Y 座標
    * @returns 信号待ちで停止する場合は true
    */
-  private resolveWalkingCrosswalkOrTurn(ped: NpcPedestrian): boolean {
-    const map = this.world.map;
-    const tileSize = map.tileSize;
-    const curTx = Math.floor(ped.x / tileSize);
-    const curTy = Math.floor(ped.y / tileSize);
-    const curIdx = curTy >= 0 && curTx >= 0 && curTx < map.width && curTy < map.height ? curTy * map.width + curTx : -1;
-    const curTile = curIdx >= 0 ? map.tiles[curIdx] : TileType.SIDEWALK;
-    const onWalkableTile = curTile === TileType.SIDEWALK || curTile === TileType.PARK;
-
-    const lookDist = 1.1;
-    const nextX = ped.x + Math.cos(ped.angle) * lookDist;
-    const nextY = ped.y + Math.sin(ped.angle) * lookDist;
-    const nextTx = Math.floor(nextX / tileSize);
-    const nextTy = Math.floor(nextY / tileSize);
-    const nextValid = nextTx >= 1 && nextTy >= 1 && nextTx < map.width - 1 && nextTy < map.height - 1;
-    const nextTile = nextValid ? map.tiles[nextTy * map.width + nextTx] : TileType.BUILDING;
-    const blockedAhead = !nextValid || this.isBlockedPedTerrain(nextX, nextY, nextTile, ped.radius, ped.z);
-
-    if (blockedAhead) {
-      ped.angle = this.findUnblockedWalkAngle(ped, lookDist);
-      return false;
-    }
-    const net = this.world.laneNetwork;
-    const surfaces = this.world.roadSurfaces;
-    if (net && surfaces) return this.resolveV3RoadWalk(ped, net, surfaces);
-    if (!onWalkableTile || nextTile !== TileType.ROAD) return false;
-
-    const tl = findTrafficLightAt(map, nextX, nextY);
+  private handleTileRoadCrossing(ped: NpcPedestrian, nextX: number, nextY: number): boolean {
+    const tl = findTrafficLightAt(this.world.map, nextX, nextY);
     if (tl) {
       if (getTrafficLightState(tl, this.world.elapsedSec, ped.angle) !== 'red') {
         ped.state = 'wait_crosswalk';
@@ -1929,6 +1907,41 @@ export class NpcPedestrianManager {
     }
     this.tryTurnAlongSidewalk(ped);
     return false;
+  }
+
+  /**
+   * 歩行NPCの前方障害物回避および横断歩道待機・歩道沿い旋回を解決する
+   * 概要: 前方が建物等なら旋回し、歩道から車道へ出る際は信号待機または歩道方向へ曲がる
+   * 理由: タイル判定と旋回ロジックを分離し updateWalkingPedestrian の複雑度を下げるため
+   * @param ped - 歩行NPC
+   * @returns 信号待ちで停止する場合は true
+   */
+  private resolveWalkingCrosswalkOrTurn(ped: NpcPedestrian): boolean {
+    const map = this.world.map;
+    const tileSize = map.tileSize;
+    const curTx = Math.floor(ped.x / tileSize);
+    const curTy = Math.floor(ped.y / tileSize);
+    const curValid = curTy >= 0 && curTx >= 0 && curTx < map.width && curTy < map.height;
+    const curTile = curValid ? map.tiles[curTy * map.width + curTx] : TileType.SIDEWALK;
+    const onWalkableTile = curTile === TileType.SIDEWALK || curTile === TileType.PARK;
+
+    const lookDist = 1.1;
+    const nextX = ped.x + Math.cos(ped.angle) * lookDist;
+    const nextY = ped.y + Math.sin(ped.angle) * lookDist;
+    const nextTx = Math.floor(nextX / tileSize);
+    const nextTy = Math.floor(nextY / tileSize);
+    const nextValid = nextTx >= 1 && nextTy >= 1 && nextTx < map.width - 1 && nextTy < map.height - 1;
+    const nextTile = nextValid ? map.tiles[nextTy * map.width + nextTx] : TileType.BUILDING;
+
+    if (!nextValid || this.isBlockedPedTerrain(nextX, nextY, nextTile, ped.radius, ped.z)) {
+      ped.angle = this.findUnblockedWalkAngle(ped, lookDist);
+      return false;
+    }
+    const net = this.world.laneNetwork;
+    const surfaces = this.world.roadSurfaces;
+    if (net && surfaces) return this.resolveV3RoadWalk(ped, net, surfaces);
+    if (!onWalkableTile || nextTile !== TileType.ROAD) return false;
+    return this.handleTileRoadCrossing(ped, nextX, nextY);
   }
 
   /**

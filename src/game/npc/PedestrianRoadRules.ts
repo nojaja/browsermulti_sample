@@ -47,6 +47,26 @@ function crossingHeading(cw: CrosswalkArea, heading: number): number {
 }
 
 /**
+ * 指定半径の円周上で歩道または車道外の向きを探す
+ * @param surfaces 車道・歩道の範囲
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @param r 探索半径
+ * @returns 見つかった向き（無ければ null）
+ */
+function searchOffRoadAtRadius(surfaces: RoadSurfaceQuery, x: number, y: number, r: number): number | null {
+  let offRoad: number | null = null;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const px = x + Math.cos(a) * r;
+    const py = y + Math.sin(a) * r;
+    if (surfaces.isSidewalk(px, py)) return a;
+    if (offRoad === null && !surfaces.isRoad(px, py)) offRoad = a;
+  }
+  return offRoad;
+}
+
+/**
  * 車道から出る向き（近い順に周囲を探して最初に見つかった歩道へ。歩道が無ければ車道でない所へ）
  * @param surfaces 車道・歩道の範囲
  * @param x ワールド X
@@ -54,16 +74,9 @@ function crossingHeading(cw: CrosswalkArea, heading: number): number {
  * @returns 向き（見つからなければ null）
  */
 function headingOffRoad(surfaces: RoadSurfaceQuery, x: number, y: number): number | null {
-  let offRoad: number | null = null;
   for (let r = 1; r <= SIDEWALK_SEARCH_RADIUS; r++) {
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const px = x + Math.cos(a) * r;
-      const py = y + Math.sin(a) * r;
-      if (surfaces.isSidewalk(px, py)) return a;
-      if (offRoad === null && !surfaces.isRoad(px, py)) offRoad = a;
-    }
-    if (offRoad !== null) return offRoad;
+    const dir = searchOffRoadAtRadius(surfaces, x, y, r);
+    if (dir !== null) return dir;
   }
   return null;
 }
@@ -90,6 +103,53 @@ export function turnAlongSidewalk(ped: NpcPedestrian, surfaces: RoadSurfaceQuery
 export type WalkDecision = 'continue' | 'wait' | 'turn_along_sidewalk';
 
 /**
+ * 車道上にいる歩行者の向き調整（横断歩道なら渡り切り、そうでなければ車道外へ戻る）
+ * @param ped 歩行者
+ * @param net 車線ネットワーク
+ * @param surfaces 車道・歩道の範囲
+ */
+function steerPedestrianOutOfRoad(ped: NpcPedestrian, net: LaneNetwork, surfaces: RoadSurfaceQuery): void {
+  const here = net.crosswalks.find((c) => isInCrosswalk(c, ped.x, ped.y));
+  if (here) {
+    ped.crossingAngle = crossingHeading(here, ped.angle);
+    ped.angle = ped.crossingAngle;
+    return;
+  }
+  const back = headingOffRoad(surfaces, ped.x, ped.y);
+  if (back !== null) ped.angle = back;
+}
+
+/**
+ * 歩道から車道へ踏み出す際の横断判断
+ * @param ped 歩行者
+ * @param net 車線ネットワーク
+ * @param map マップ
+ * @param elapsedSec 経過秒
+ * @param nx 次の一歩の X 座標
+ * @param ny 次の一歩の Y 座標
+ * @returns 判断
+ */
+function decideRoadEntry(
+  ped: NpcPedestrian,
+  net: LaneNetwork,
+  map: CityMapData,
+  elapsedSec: number,
+  nx: number,
+  ny: number,
+): WalkDecision {
+  const cw = net.crosswalks.find((c) => isInCrosswalk(c, nx, ny, 0.3));
+  if (cw) {
+    const heading = crossingHeading(cw, ped.angle);
+    if (Math.cos(heading - ped.angle) >= CROSSING_ALIGN_MIN_COS) {
+      ped.crossingAngle = heading;
+      ped.angle = heading;
+      return isPedestrianGreen(map, cw, elapsedSec) ? 'continue' : 'wait';
+    }
+  }
+  return 'turn_along_sidewalk';
+}
+
+/**
  * 平常歩行の歩行者の道路での判断（v3 マップ）
  * 横断中は横断歩道の向きにまっすぐ進み、向こう側の歩道に着いたら横断を終える。車道に出ていたら最寄りの歩道へ向かう。
  * 次の一歩が車道なら、横断歩道で渡る向きなら（歩行者用の青なら）渡り始め、赤なら待つ。横断歩道でなければ歩道沿いに向きを変える。
@@ -114,29 +174,13 @@ export function decidePedestrianRoadWalk(
     return 'continue';
   }
   if (surfaces.isRoad(ped.x, ped.y)) {
-    const here = net.crosswalks.find((c) => isInCrosswalk(c, ped.x, ped.y));
-    if (here) {
-      ped.crossingAngle = crossingHeading(here, ped.angle);
-      ped.angle = ped.crossingAngle;
-      return 'continue';
-    }
-    const back = headingOffRoad(surfaces, ped.x, ped.y);
-    if (back !== null) ped.angle = back;
+    steerPedestrianOutOfRoad(ped, net, surfaces);
     return 'continue';
   }
   const nx = ped.x + Math.cos(ped.angle) * LOOK_AHEAD;
   const ny = ped.y + Math.sin(ped.angle) * LOOK_AHEAD;
   if (!surfaces.isRoad(nx, ny)) return 'continue';
-  const cw = net.crosswalks.find((c) => isInCrosswalk(c, nx, ny, 0.3));
-  if (cw) {
-    const heading = crossingHeading(cw, ped.angle);
-    if (Math.cos(heading - ped.angle) >= CROSSING_ALIGN_MIN_COS) {
-      ped.crossingAngle = heading;
-      ped.angle = heading;
-      return isPedestrianGreen(map, cw, elapsedSec) ? 'continue' : 'wait';
-    }
-  }
-  return 'turn_along_sidewalk';
+  return decideRoadEntry(ped, net, map, elapsedSec, nx, ny);
 }
 
 /**

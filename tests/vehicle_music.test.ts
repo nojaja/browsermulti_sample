@@ -8,6 +8,9 @@ import { parseVehicleSpecs, VEHICLES } from '../src/game/config/gameConfig';
 import type { VehicleMusicSpec } from '../src/game/GameTypes';
 import { type FakeAudio, flushPromises, installFakeAudio } from './helpers/fakeAudio';
 
+/** ラジオ選局ノイズのアセット URL */
+const RADIO_STATIC_URL = 'assets/sfx/radio_static.wav';
+
 const MUSIC: VehicleMusicSpec = {
   track: 'bgm/test_song',
   when: 'always',
@@ -83,7 +86,7 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
     const audio = new AudioEngine();
     audio.unlock();
     await flushPromises();
-    expect(fake.fetched).toContain('assets/sfx/radio_static.wav');
+    expect(fake.fetched).toContain(RADIO_STATIC_URL);
     expect(fake.fetched).toContain('assets/bgm/title_theme.ogg');
     expect(fake.fetched.some((u) => u.includes('radio_kirakira') || u.includes('catch_the_fire'))).toBe(false);
   });
@@ -97,15 +100,16 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
     audio.updateEngine(true, 10, 1, 0.016, 'sedan');
     audio.updateEngine(true, 10, 1, 0.016, 'sedan');
     expect(fake.fetched.filter((u) => u.includes('radio_kirakira'))).toHaveLength(1);
+    /** @returns 現在ループ再生中の音源一覧 */
     const playing = () => (fake?.sources ?? []).filter((s) => s.started && !s.stopped && s.loop);
-    expect(playing().some((s) => s.buffer?.url === 'assets/sfx/radio_static.wav')).toBe(true);
+    expect(playing().some((s) => s.buffer?.url === RADIO_STATIC_URL)).toBe(true);
     expect(playing().some((s) => s.buffer?.url?.includes('radio_kirakira'))).toBe(false);
 
     fake.release('assets/bgm/radio_kirakira.ogg');
     await flushPromises();
     audio.updateEngine(true, 10, 1, 0.016, 'sedan');
     expect(playing().some((s) => s.buffer?.url?.includes('radio_kirakira'))).toBe(true);
-    expect(playing().some((s) => s.buffer?.url === 'assets/sfx/radio_static.wav')).toBe(false);
+    expect(playing().some((s) => s.buffer?.url === RADIO_STATIC_URL)).toBe(false);
   });
 
   it('車両 BGM は聞こえる距離に入ったら取得して、読み込み後に距離に応じた音量でループ再生する', async () => {
@@ -113,7 +117,8 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
     const audio = new AudioEngine();
     audio.unlock();
     await flushPromises();
-    const play = () =>
+    /** 空間環境音を更新する */
+    const play = (): void => {
       audio.updateSpatialAmbience({
         inGame: true,
         inVehicle: false,
@@ -124,6 +129,7 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
         trainDistance: Infinity,
         vehicleMusic: [{ track: 'bgm/radio_curiosity', gain: 0.3, pan: 0 }],
       });
+    };
     play();
     expect(fake.fetched.filter((u) => u.includes('radio_curiosity'))).toHaveLength(1);
     fake.release('assets/bgm/radio_curiosity.ogg');

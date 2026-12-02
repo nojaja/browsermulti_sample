@@ -17,19 +17,19 @@ import type { MapEdge, MapNode, MapProject, RoadProfileId } from '../../domain/s
 
 /**
  * テスト用ノード生成
- * @param id
- * @param x
- * @param y
- * @param extra
+ * @param id ノード ID
+ * @param x X 座標
+ * @param y Y 座標
+ * @param extra 追加プロパティ
  * @returns 指定座標のノード
  */
 const node = (id: string, x: number, y: number, extra: Partial<MapNode> = {}): MapNode => ({ id, x, y, z: 0, ...extra });
 /**
  * テスト用エッジ生成
- * @param id
- * @param from
- * @param to
- * @param extra
+ * @param id エッジ ID
+ * @param from 始点ノード ID
+ * @param to 終点ノード ID
+ * @param extra 追加プロパティ
  * @returns 指定ノード間の直線エッジ
  */
 const edge = (id: string, from: string, to: string, extra: Partial<MapEdge> = {}): MapEdge => ({
@@ -49,9 +49,9 @@ const edge = (id: string, from: string, to: string, extra: Partial<MapEdge> = {}
 
 /**
  * 中心 (0,0) から角度 deg（0=東, 90=南）方向へ長さ len の放射状グラフ
- * @param angles
- * @param len
- * @param profiles
+ * @param angles 放射角度配列（度）
+ * @param len エッジ長
+ * @param profiles 道路プロファイル配列
  * @returns 放射状グラフのノードとエッジ
  */
 function radial(angles: number[], len = 70, profiles?: RoadProfileId[]): { nodes: MapNode[]; edges: MapEdge[] } {
@@ -67,14 +67,14 @@ function radial(angles: number[], len = 70, profiles?: RoadProfileId[]): { nodes
 
 /**
  * ラジアンから度への変換
- * @param rad
+ * @param rad 角度（ラジアン）
  * @returns 度数
  */
 const deg = (rad: number) => (rad * 180) / Math.PI;
 /**
  * 2 角度の差（0〜180°）
- * @param a
- * @param b
+ * @param a 角度 A（ラジアン）
+ * @param b 角度 B（ラジアン）
  * @returns 角度差（度）
  */
 const angleDiffDeg = (a: number, b: number) => {
@@ -84,8 +84,8 @@ const angleDiffDeg = (a: number, b: number) => {
 };
 /**
  * ポリライン頂点の折れ角
- * @param pts
- * @param i
+ * @param pts 頂点配列
+ * @param i 頂点インデックス
  * @returns 頂点 i で進行方向が変わる角度（度）
  */
 const turnDeg = (pts: Vec2[], i: number) => {
@@ -95,7 +95,7 @@ const turnDeg = (pts: Vec2[], i: number) => {
 };
 /**
  * 多角形の面積
- * @param poly
+ * @param poly 多角形頂点配列
  * @returns 多角形の面積 (m²)
  */
 const polygonArea = (poly: Vec2[]) => {
@@ -255,10 +255,10 @@ describe('§4 道路レイアウト', () => {
 describe('§5〜§6 デカール・プロップ・出力', () => {
   /**
    * 指定地点付近の横断歩道デカール抽出
-   * @param mesh
-   * @param x
-   * @param y
-   * @param r
+   * @param mesh 道路ネットワークジオメトリ
+   * @param x 中心 X 座標
+   * @param y 中心 Y 座標
+   * @param r 抽出半径
    * @returns 中心 (x, y) から半径 r 未満の横断歩道デカール
    */
   const crosswalksNear = (mesh: ReturnType<typeof buildRoadNetworkGeometry>, x: number, y: number, r: number) =>
@@ -364,7 +364,7 @@ describe('§1 占有判定は見た目と同じレイアウトを使う', () => 
     // 元の直線（-20°）から十分離れた、曲げた経路上の点
     /**
      * 回転前座標系での道路中心線からの横方向距離
-     * @param p
+     * @param p 対象座標
      * @returns -20° 回転した中心線からの距離 (m)
      */
     const original = (p: Vec2) => {

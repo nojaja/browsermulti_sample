@@ -464,11 +464,11 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
 
     // 10秒経過ではまだ復活しない
     p1.x = weaponPk.x + 10;
-    for (let i = 0; i < 600; i++) world.step(1 / 60);
+    for (let i = 0; i < 40; i++) world.step(0.25);
     expect(weaponPk.respawnTimer).toBeGreaterThan(0);
 
     // 合計25秒以上経過で復活し、再取得可能になる
-    for (let i = 0; i < 950; i++) world.step(1 / 60);
+    for (let i = 0; i < 64; i++) world.step(0.25);
     expect(weaponPk.respawnTimer).toBe(0);
 
     const prevAmmo = p1.weapons.find((w) => w.id === weaponPk.weaponId)?.ammo ?? 0;

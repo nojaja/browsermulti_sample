@@ -81,6 +81,11 @@ export function resolveVehicleLightLayout(
   yBase: number,
 ): VehicleLightLayout {
   const src = lights ?? FALLBACK_LIGHTS;
+  /**
+   * アンカー定義を車両ローカル座標の配置へ変換する
+   * @param a ライトアンカー定義
+   * @returns 配置情報
+   */
   const place = (a: VehicleLightAnchor): VehicleLightPlacement => ({
     position: new THREE.Vector3(
       a.forward * size.lengthMeters,

@@ -233,40 +233,68 @@ export class PoliceDispatchSystem {
         : (this.world.elapsedSec + activeForPlayer.length) % (Math.PI * 2);
 
     for (let aStep = 0; aStep < 8; aStep++) {
-      const angle = baseAngle + this.computeSearchAngleOffset(aStep);
-      const rx = Math.max(
-        8,
-        Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(angle) * spawnRadius),
-      );
-      const ry = Math.max(
-        8,
-        Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius),
-      );
-      // v3 マップは車線の中心線上へ寄せてから可視範囲外を確かめる（車道限定のスポーン。npc_vehicle_ai_spec.md §7.5）
-      const lanePos = this.world.laneNetwork ? snapToLane(this.world.laneNetwork, rx, ry, angle + Math.PI) : null;
-      const sx = lanePos?.x ?? rx;
-      const sy = lanePos?.y ?? ry;
-      if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) continue;
-
-      const copCat = this.selectPoliceVehicleCategory(wlSpec.deployVehicles, activeForPlayer);
-      const role = this.resolvePoliceDriverRole(p.wantedLevel, copCat);
-      const copCar = this.manager.spawnNpcVehicle(
-        copCat,
-        sx,
-        sy,
-        lanePos?.angle ?? angle + Math.PI,
-        role,
-        lanePos !== null,
-      );
-      copCar.isPoliceNpc = true;
-      copCar.policeTargetId = p.id;
-      copCar.sirenActive = copCat !== 'tank';
-      if (copCar.aiDriver) {
-        copCar.aiDriver.targetEntityId = p.id;
-        copCar.aiDriver.state = 'pursuing';
+      if (
+        this.trySpawnPoliceAtAngle(
+          p,
+          wlSpec,
+          activeForPlayer,
+          baseAngle + this.computeSearchAngleOffset(aStep),
+          spawnRadius,
+        )
+      ) {
+        break;
       }
-      break;
     }
+  }
+
+  /**
+   * 指定角度・半径の位置に迎撃用警察車両を 1 台スポーン試行する
+   * @param p - 対象プレイヤー
+   * @param wlSpec - 手配度スペック
+   * @param activeForPlayer - 現在追跡中の車両配列
+   * @param angle - 探索角度
+   * @param spawnRadius - スポーン半径
+   * @returns スポーン成功時は true
+   */
+  private trySpawnPoliceAtAngle(
+    p: PlayerEntity,
+    wlSpec: (typeof WANTED_LEVELS)[number],
+    activeForPlayer: VehicleEntity[],
+    angle: number,
+    spawnRadius: number,
+  ): boolean {
+    const rx = Math.max(
+      8,
+      Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(angle) * spawnRadius),
+    );
+    const ry = Math.max(
+      8,
+      Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius),
+    );
+    // v3 マップは車線の中心線上へ寄せてから可視範囲外を確かめる（車道限定のスポーン。npc_vehicle_ai_spec.md §7.5）
+    const lanePos = this.world.laneNetwork ? snapToLane(this.world.laneNetwork, rx, ry, angle + Math.PI) : null;
+    const sx = lanePos?.x ?? rx;
+    const sy = lanePos?.y ?? ry;
+    if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return false;
+
+    const copCat = this.selectPoliceVehicleCategory(wlSpec.deployVehicles, activeForPlayer);
+    const role = this.resolvePoliceDriverRole(p.wantedLevel, copCat);
+    const copCar = this.manager.spawnNpcVehicle(
+      copCat,
+      sx,
+      sy,
+      lanePos?.angle ?? angle + Math.PI,
+      role,
+      lanePos !== null,
+    );
+    copCar.isPoliceNpc = true;
+    copCar.policeTargetId = p.id;
+    copCar.sirenActive = copCat !== 'tank';
+    if (copCar.aiDriver) {
+      copCar.aiDriver.targetEntityId = p.id;
+      copCar.aiDriver.state = 'pursuing';
+    }
+    return true;
   }
 
   /**

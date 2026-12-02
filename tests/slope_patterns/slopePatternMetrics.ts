@@ -586,10 +586,10 @@ export function measureSlopePattern(input: SlopeMeasureInput): {
  * @param name 表示名
  * @param pts 折れ線
  * @param r 計測ラスタ
- * @param r.terrain
- * @param r.road
- * @param r.sidewalk
- * @param r.ideal
+ * @param r.terrain 地形高さラスタ
+ * @param r.road 車道高さラスタ
+ * @param r.sidewalk 歩道高さラスタ
+ * @param r.ideal 理想高さ関数
  * @returns プロファイル
  */
 export function sampleProfile(

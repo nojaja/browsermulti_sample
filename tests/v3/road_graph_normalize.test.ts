@@ -11,18 +11,18 @@ import { runLintMap } from '../../scripts/cli_pipeline';
 
 /**
  * テスト用ノード生成
- * @param id
- * @param x
- * @param y
+ * @param id ノード ID
+ * @param x X 座標
+ * @param y Y 座標
  * @returns 指定座標のノード
  */
 const node = (id: string, x: number, y: number): MapNode => ({ id, x, y, z: 0 });
 /**
  * テスト用エッジ生成
- * @param id
- * @param from
- * @param to
- * @param extra
+ * @param id エッジ ID
+ * @param from 始点ノード ID
+ * @param to 終点ノード ID
+ * @param extra 追加プロパティ
  * @returns 指定ノード間の直線エッジ
  */
 const edge = (id: string, from: string, to: string, extra: Partial<MapEdge> = {}): MapEdge => ({
@@ -42,7 +42,7 @@ const edge = (id: string, from: string, to: string, extra: Partial<MapEdge> = {}
 
 /**
  * 東西 h と南北 v の X 字
- * @param vExtra
+ * @param vExtra 垂直エッジへの追加プロパティ
  * @returns X 字グラフのノードとエッジ
  */
 function crossGraph(vExtra: Partial<MapEdge> = {}) {
@@ -54,8 +54,8 @@ function crossGraph(vExtra: Partial<MapEdge> = {}) {
 
 /**
  * グラフのエッジ総延長
- * @param nodes
- * @param edges
+ * @param nodes ノード配列
+ * @param edges エッジ配列
  * @returns 全エッジの直線長の合計 (m)
  */
 const lengthOf = (nodes: MapNode[], edges: MapEdge[]) => {
