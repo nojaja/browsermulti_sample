@@ -1,0 +1,62 @@
+[
+  {
+    "id": "shibuya",
+    "name": "渋谷スクランブル・アリーナ",
+    "description": "密集商業ビルと交差点での乱戦向き（1〜6人）",
+    "width": 96,
+    "height": 96,
+    "seed": 101,
+    "hasCircularTrain": false,
+    "file": "shibuya.json"
+  },
+  {
+    "id": "shibuya_1",
+    "name": "渋谷エリア (カスタム1)",
+    "description": "渋谷エリアのカスタムマップ",
+    "width": 96,
+    "height": 96,
+    "seed": 101,
+    "hasCircularTrain": false,
+    "file": "shibuya_1.json"
+  },
+  {
+    "id": "shinjuku",
+    "name": "新宿西口・歌舞伎町エリア",
+    "description": "高層ビル街とネオン路地裏の二面性（2〜6人）",
+    "width": 112,
+    "height": 112,
+    "seed": 202,
+    "hasCircularTrain": false,
+    "file": "shinjuku.json"
+  },
+  {
+    "id": "test_layers",
+    "name": "テスト区画（坂・段差・3レイヤー検証）",
+    "description": "坂・段差・高架・幹線/生活道路・抜け道を凝縮した検証専用マップ",
+    "width": 96,
+    "height": 96,
+    "seed": 505,
+    "hasCircularTrain": true,
+    "file": "test_layers.json"
+  },
+  {
+    "id": "tokyo",
+    "name": "東京・皇居外苑エリア",
+    "description": "広い大通りとお濠を巡る高速チェイス（2〜6人）",
+    "width": 128,
+    "height": 96,
+    "seed": 303,
+    "hasCircularTrain": false,
+    "file": "tokyo.json"
+  },
+  {
+    "id": "yamanote_full",
+    "name": "山手線 全域マップ",
+    "description": "環状列車が走るフルスケール都市（4〜6人/探索）",
+    "width": 320,
+    "height": 560,
+    "seed": 404,
+    "hasCircularTrain": true,
+    "file": "yamanote_full.json"
+  }
+]

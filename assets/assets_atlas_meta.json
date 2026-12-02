@@ -4,180 +4,1256 @@
   "squashWorld": 1,
   "squashUiBake": 0.75,
   "assets": {
-    "vehicles/compact": {
-      "path": "assets/vehicles/compact_slices.png",
+    "vehicles/adtruck": {
+      "path": "assets/vehicles/adtruck_slices.png",
       "category": "vehicle",
-      "sliceW": 20,
-      "sliceH": 34,
-      "sliceCount": 13
-    },
-    "vehicles/sedan": {
-      "path": "assets/vehicles/sedan_slices.png",
-      "category": "vehicle",
-      "sliceW": 22,
-      "sliceH": 40,
-      "sliceCount": 14
-    },
-    "vehicles/sports": {
-      "path": "assets/vehicles/sports_slices.png",
-      "category": "vehicle",
-      "sliceW": 22,
-      "sliceH": 40,
-      "sliceCount": 12
-    },
-    "vehicles/truck": {
-      "path": "assets/vehicles/truck_slices.png",
-      "category": "vehicle",
-      "sliceW": 24,
-      "sliceH": 48,
-      "sliceCount": 18
-    },
-    "vehicles/police": {
-      "path": "assets/vehicles/police_slices.png",
-      "category": "vehicle",
-      "sliceW": 22,
-      "sliceH": 40,
-      "sliceCount": 15
-    },
-    "vehicles/ambulance": {
-      "path": "assets/vehicles/ambulance_slices.png",
-      "category": "vehicle",
-      "sliceW": 24,
-      "sliceH": 44,
-      "sliceCount": 17
-    },
-    "vehicles/firetruck": {
-      "path": "assets/vehicles/firetruck_slices.png",
-      "category": "vehicle",
-      "sliceW": 24,
-      "sliceH": 50,
-      "sliceCount": 18
-    },
-    "vehicles/swat": {
-      "path": "assets/vehicles/swat_slices.png",
-      "category": "vehicle",
-      "sliceW": 26,
-      "sliceH": 48,
-      "sliceCount": 19
-    },
-    "vehicles/train": {
-      "path": "assets/vehicles/train_slices.png",
-      "category": "vehicle",
-      "sliceW": 28,
-      "sliceH": 64,
-      "sliceCount": 20
-    },
-    "vehicles/bus": {
-      "path": "assets/vehicles/bus_slices.png",
-      "category": "vehicle",
-      "sliceW": 24,
-      "sliceH": 54,
-      "sliceCount": 19
-    },
-    "vehicles/taxi": {
-      "path": "assets/vehicles/taxi_slices.png",
-      "category": "vehicle",
-      "sliceW": 22,
-      "sliceH": 40,
-      "sliceCount": 15
-    },
-    "vehicles/tv_van": {
-      "path": "assets/vehicles/tv_van_slices.png",
-      "category": "vehicle",
-      "sliceW": 24,
-      "sliceH": 46,
-      "sliceCount": 18
+      "sliceW": 30,
+      "sliceH": 79,
+      "sliceCount": 35,
+      "hasDamaged": true,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.487342,
+            "right": 0.3,
+            "up": 0.271429,
+            "length": 0.025316,
+            "width": 0.2,
+            "height": 0.028571
+          },
+          {
+            "forward": 0.487342,
+            "right": -0.3,
+            "up": 0.271429,
+            "length": 0.025316,
+            "width": 0.2,
+            "height": 0.028571
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.493671,
+            "right": 0.333333,
+            "up": 0.328571,
+            "length": 0.012658,
+            "width": 0.133333,
+            "height": 0.028571
+          },
+          {
+            "forward": -0.493671,
+            "right": -0.333333,
+            "up": 0.328571,
+            "length": 0.012658,
+            "width": 0.133333,
+            "height": 0.028571
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.006329,
+            "right": -0.016667,
+            "up": 1.028571,
+            "length": 0.101266,
+            "width": 0.366667,
+            "height": 0.057143,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
     "vehicles/agent_car": {
       "path": "assets/vehicles/agent_car_slices.png",
       "category": "vehicle",
       "sliceW": 22,
       "sliceH": 42,
-      "sliceCount": 14
+      "sliceCount": 14,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.488095,
+            "right": 0.386364,
+            "up": 0.285714,
+            "length": 0.02381,
+            "width": 0.136364,
+            "height": 0.142857
+          },
+          {
+            "forward": 0.488095,
+            "right": -0.386364,
+            "up": 0.285714,
+            "length": 0.02381,
+            "width": 0.136364,
+            "height": 0.142857
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.488095,
+            "right": 0.386364,
+            "up": 0.285714,
+            "length": 0.02381,
+            "width": 0.136364,
+            "height": 0.142857
+          },
+          {
+            "forward": -0.488095,
+            "right": -0.386364,
+            "up": 0.285714,
+            "length": 0.02381,
+            "width": 0.136364,
+            "height": 0.142857
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": 0,
+            "up": 1,
+            "length": 0.095238,
+            "width": 0.363636,
+            "height": 0.142857,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
-    "vehicles/tank": {
-      "path": "assets/vehicles/tank_slices.png",
+    "vehicles/ambulance": {
+      "path": "assets/vehicles/ambulance_slices.png",
       "category": "vehicle",
-      "sliceW": 28,
-      "sliceH": 52,
-      "sliceCount": 18
+      "sliceW": 26,
+      "sliceH": 43,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.476744,
+            "right": 0.346154,
+            "up": 0.411765,
+            "length": 0.046512,
+            "width": 0.153846,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.476744,
+            "right": -0.346154,
+            "up": 0.411765,
+            "length": 0.046512,
+            "width": 0.153846,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.476744,
+            "right": 0.384615,
+            "up": 0.441176,
+            "length": 0.046512,
+            "width": 0.076923,
+            "height": 0.176471
+          },
+          {
+            "forward": -0.476744,
+            "right": -0.384615,
+            "up": 0.441176,
+            "length": 0.046512,
+            "width": 0.076923,
+            "height": 0.176471
+          }
+        ],
+        "siren": [
+          {
+            "forward": -0.418605,
+            "right": 0.173077,
+            "up": 0.970588,
+            "length": 0.069767,
+            "width": 0.269231,
+            "height": 0.058824,
+            "pattern": "flash"
+          },
+          {
+            "forward": 0.209302,
+            "right": 0.173077,
+            "up": 0.970588,
+            "length": 0.116279,
+            "width": 0.269231,
+            "height": 0.058824,
+            "pattern": "flash"
+          },
+          {
+            "forward": -0.418605,
+            "right": -0.173077,
+            "up": 0.970588,
+            "length": 0.069767,
+            "width": 0.269231,
+            "height": 0.058824,
+            "pattern": "flash"
+          },
+          {
+            "forward": 0.209302,
+            "right": -0.173077,
+            "up": 0.970588,
+            "length": 0.116279,
+            "width": 0.269231,
+            "height": 0.058824,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
     "vehicles/apc": {
       "path": "assets/vehicles/apc_slices.png",
       "category": "vehicle",
       "sliceW": 26,
       "sliceH": 48,
-      "sliceCount": 18
-    },
-    "vehicles/land_roamer": {
-      "path": "assets/vehicles/land_roamer_slices.png",
-      "category": "vehicle",
-      "sliceW": 23,
-      "sliceH": 44,
-      "sliceCount": 17
+      "sliceCount": 18,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.489583,
+            "right": 0.403846,
+            "up": 0.222222,
+            "length": 0.020833,
+            "width": 0.115385,
+            "height": 0.111111
+          },
+          {
+            "forward": 0.489583,
+            "right": -0.403846,
+            "up": 0.222222,
+            "length": 0.020833,
+            "width": 0.115385,
+            "height": 0.111111
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.489583,
+            "right": 0.403846,
+            "up": 0.222222,
+            "length": 0.020833,
+            "width": 0.115385,
+            "height": 0.111111
+          },
+          {
+            "forward": -0.489583,
+            "right": -0.403846,
+            "up": 0.222222,
+            "length": 0.020833,
+            "width": 0.115385,
+            "height": 0.111111
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.010417,
+            "right": -0.019231,
+            "up": 1,
+            "length": 0.104167,
+            "width": 0.346154,
+            "height": 0.111111,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
     "vehicles/armed_land_roamer": {
       "path": "assets/vehicles/armed_land_roamer_slices.png",
       "category": "vehicle",
       "sliceW": 23,
       "sliceH": 44,
-      "sliceCount": 18
+      "sliceCount": 18,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.488636,
+            "right": 0.391304,
+            "up": 0.222222,
+            "length": 0.022727,
+            "width": 0.130435,
+            "height": 0.111111
+          },
+          {
+            "forward": 0.488636,
+            "right": -0.391304,
+            "up": 0.222222,
+            "length": 0.022727,
+            "width": 0.130435,
+            "height": 0.111111
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.488636,
+            "right": 0.391304,
+            "up": 0.222222,
+            "length": 0.022727,
+            "width": 0.130435,
+            "height": 0.111111
+          },
+          {
+            "forward": -0.488636,
+            "right": -0.391304,
+            "up": 0.222222,
+            "length": 0.022727,
+            "width": 0.130435,
+            "height": 0.111111
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.021739,
+            "up": 1,
+            "length": 0.090909,
+            "width": 0.347826,
+            "height": 0.111111,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/bus": {
+      "path": "assets/vehicles/bus_slices.png",
+      "category": "vehicle",
+      "sliceW": 24,
+      "sliceH": 54,
+      "sliceCount": 19,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.490741,
+            "right": 0.395833,
+            "up": 0.210526,
+            "length": 0.018519,
+            "width": 0.125,
+            "height": 0.105263
+          },
+          {
+            "forward": 0.490741,
+            "right": -0.395833,
+            "up": 0.210526,
+            "length": 0.018519,
+            "width": 0.125,
+            "height": 0.105263
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.490741,
+            "right": 0.395833,
+            "up": 0.210526,
+            "length": 0.018519,
+            "width": 0.125,
+            "height": 0.105263
+          },
+          {
+            "forward": -0.490741,
+            "right": -0.395833,
+            "up": 0.210526,
+            "length": 0.018519,
+            "width": 0.125,
+            "height": 0.105263
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.009259,
+            "right": 0,
+            "up": 1,
+            "length": 0.092593,
+            "width": 0.333333,
+            "height": 0.105263,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/compact": {
+      "path": "assets/vehicles/compact_slices.png",
+      "category": "vehicle",
+      "sliceW": 20,
+      "sliceH": 34,
+      "sliceCount": 13,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.485294,
+            "right": 0.375,
+            "up": 0.307692,
+            "length": 0.029412,
+            "width": 0.15,
+            "height": 0.153846
+          },
+          {
+            "forward": 0.485294,
+            "right": -0.375,
+            "up": 0.307692,
+            "length": 0.029412,
+            "width": 0.15,
+            "height": 0.153846
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.485294,
+            "right": 0.375,
+            "up": 0.307692,
+            "length": 0.029412,
+            "width": 0.15,
+            "height": 0.153846
+          },
+          {
+            "forward": -0.485294,
+            "right": -0.375,
+            "up": 0.307692,
+            "length": 0.029412,
+            "width": 0.15,
+            "height": 0.153846
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.014706,
+            "right": -0.025,
+            "up": 1,
+            "length": 0.088235,
+            "width": 0.35,
+            "height": 0.153846,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/firetruck": {
+      "path": "assets/vehicles/firetruck_slices.png",
+      "category": "vehicle",
+      "sliceW": 24,
+      "sliceH": 50,
+      "sliceCount": 18,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.49,
+            "right": 0.395833,
+            "up": 0.222222,
+            "length": 0.02,
+            "width": 0.125,
+            "height": 0.111111
+          },
+          {
+            "forward": 0.49,
+            "right": -0.395833,
+            "up": 0.222222,
+            "length": 0.02,
+            "width": 0.125,
+            "height": 0.111111
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.49,
+            "right": 0.395833,
+            "up": 0.222222,
+            "length": 0.02,
+            "width": 0.125,
+            "height": 0.111111
+          },
+          {
+            "forward": -0.49,
+            "right": -0.395833,
+            "up": 0.222222,
+            "length": 0.02,
+            "width": 0.125,
+            "height": 0.111111
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.4,
+            "right": 0.208333,
+            "up": 0.916667,
+            "length": 0.04,
+            "width": 0.25,
+            "height": 0.055556,
+            "pattern": "flash"
+          },
+          {
+            "forward": 0.4,
+            "right": -0.208333,
+            "up": 0.916667,
+            "length": 0.04,
+            "width": 0.25,
+            "height": 0.055556,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
     "vehicles/gang_car": {
       "path": "assets/vehicles/gang_car_slices.png",
       "category": "vehicle",
       "sliceW": 22,
       "sliceH": 42,
-      "sliceCount": 14
+      "sliceCount": 14,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.488095,
+            "right": 0.386364,
+            "up": 0.285714,
+            "length": 0.02381,
+            "width": 0.136364,
+            "height": 0.142857
+          },
+          {
+            "forward": 0.488095,
+            "right": -0.386364,
+            "up": 0.285714,
+            "length": 0.02381,
+            "width": 0.136364,
+            "height": 0.142857
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.488095,
+            "right": 0.386364,
+            "up": 0.285714,
+            "length": 0.02381,
+            "width": 0.136364,
+            "height": 0.142857
+          },
+          {
+            "forward": -0.488095,
+            "right": -0.386364,
+            "up": 0.285714,
+            "length": 0.02381,
+            "width": 0.136364,
+            "height": 0.142857
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": 0,
+            "up": 1,
+            "length": 0.095238,
+            "width": 0.363636,
+            "height": 0.142857,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
-    "characters/player_sky": {
-      "path": "assets/characters/player_sky_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 8
+    "vehicles/kei_truck": {
+      "path": "assets/vehicles/kei_truck_slices.png",
+      "category": "vehicle",
+      "sliceW": 26,
+      "sliceH": 44,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.488636,
+            "right": 0.211538,
+            "up": 0.294118,
+            "length": 0.022727,
+            "width": 0.192308,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.488636,
+            "right": -0.211538,
+            "up": 0.294118,
+            "length": 0.022727,
+            "width": 0.192308,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.488636,
+            "right": 0.326923,
+            "up": 0.323529,
+            "length": 0.022727,
+            "width": 0.115385,
+            "height": 0.058824
+          },
+          {
+            "forward": -0.488636,
+            "right": -0.326923,
+            "up": 0.323529,
+            "length": 0.022727,
+            "width": 0.115385,
+            "height": 0.058824
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.019231,
+            "up": 0.705882,
+            "length": 0.090909,
+            "width": 0.346154,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
-    "characters/player_rose": {
-      "path": "assets/characters/player_rose_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 8
+    "vehicles/land_roamer": {
+      "path": "assets/vehicles/land_roamer_slices.png",
+      "category": "vehicle",
+      "sliceW": 26,
+      "sliceH": 45,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.477778,
+            "right": 0.346154,
+            "up": 0.441176,
+            "length": 0.044444,
+            "width": 0.153846,
+            "height": 0.176471
+          },
+          {
+            "forward": 0.477778,
+            "right": -0.346154,
+            "up": 0.441176,
+            "length": 0.044444,
+            "width": 0.153846,
+            "height": 0.176471
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.466667,
+            "right": 0.346154,
+            "up": 0.441176,
+            "length": 0.022222,
+            "width": 0.076923,
+            "height": 0.176471
+          },
+          {
+            "forward": -0.466667,
+            "right": -0.346154,
+            "up": 0.441176,
+            "length": 0.022222,
+            "width": 0.076923,
+            "height": 0.176471
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.019231,
+            "up": 1.058824,
+            "length": 0.111111,
+            "width": 0.346154,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
-    "characters/player_green": {
-      "path": "assets/characters/player_green_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 8
+    "vehicles/police": {
+      "path": "assets/vehicles/police_slices.png",
+      "category": "vehicle",
+      "sliceW": 26,
+      "sliceH": 43,
+      "sliceCount": 17,
+      "hasDamaged": true,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.476744,
+            "right": 0.326923,
+            "up": 0.441176,
+            "length": 0.046512,
+            "width": 0.192308,
+            "height": 0.176471
+          },
+          {
+            "forward": 0.476744,
+            "right": -0.326923,
+            "up": 0.441176,
+            "length": 0.046512,
+            "width": 0.192308,
+            "height": 0.176471
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.476744,
+            "right": 0.346154,
+            "up": 0.411765,
+            "length": 0.046512,
+            "width": 0.153846,
+            "height": 0.117647
+          },
+          {
+            "forward": -0.476744,
+            "right": -0.346154,
+            "up": 0.411765,
+            "length": 0.046512,
+            "width": 0.153846,
+            "height": 0.117647
+          }
+        ],
+        "siren": [
+          {
+            "forward": -0.069767,
+            "right": 0.173077,
+            "up": 0.970588,
+            "length": 0.069767,
+            "width": 0.115385,
+            "height": 0.058824,
+            "pattern": "rotate"
+          },
+          {
+            "forward": -0.046512,
+            "right": 0,
+            "up": 0.970588,
+            "length": 0.069767,
+            "width": 0.230769,
+            "height": 0.058824,
+            "pattern": "flash"
+          },
+          {
+            "forward": -0.069767,
+            "right": -0.173077,
+            "up": 0.970588,
+            "length": 0.069767,
+            "width": 0.115385,
+            "height": 0.058824,
+            "pattern": "rotate"
+          }
+        ]
+      }
     },
-    "characters/player_yellow": {
-      "path": "assets/characters/player_yellow_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 8
+    "vehicles/postvan": {
+      "path": "assets/vehicles/postvan_slices.png",
+      "category": "vehicle",
+      "sliceW": 26,
+      "sliceH": 43,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.476744,
+            "right": 0.326923,
+            "up": 0.529412,
+            "length": 0.046512,
+            "width": 0.192308,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.476744,
+            "right": -0.326923,
+            "up": 0.529412,
+            "length": 0.046512,
+            "width": 0.192308,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.476744,
+            "right": 0.384615,
+            "up": 0.441176,
+            "length": 0.046512,
+            "width": 0.076923,
+            "height": 0.176471
+          },
+          {
+            "forward": -0.476744,
+            "right": -0.384615,
+            "up": 0.441176,
+            "length": 0.046512,
+            "width": 0.076923,
+            "height": 0.176471
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.011628,
+            "right": -0.019231,
+            "up": 1.058824,
+            "length": 0.093023,
+            "width": 0.346154,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
-    "characters/player_purple": {
-      "path": "assets/characters/player_purple_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 8
+    "vehicles/sedan": {
+      "path": "assets/vehicles/sedan_slices.png",
+      "category": "vehicle",
+      "sliceW": 22,
+      "sliceH": 40,
+      "sliceCount": 14,
+      "hasDamaged": true,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.4875,
+            "right": 0.386364,
+            "up": 0.285714,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.142857
+          },
+          {
+            "forward": 0.4875,
+            "right": -0.386364,
+            "up": 0.285714,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.142857
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.4875,
+            "right": 0.386364,
+            "up": 0.285714,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.142857
+          },
+          {
+            "forward": -0.4875,
+            "right": -0.386364,
+            "up": 0.285714,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.142857
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": 0,
+            "up": 1,
+            "length": 0.1,
+            "width": 0.363636,
+            "height": 0.142857,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
-    "characters/player_orange": {
-      "path": "assets/characters/player_orange_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 8
+    "vehicles/sports": {
+      "path": "assets/vehicles/sports_slices.png",
+      "category": "vehicle",
+      "sliceW": 22,
+      "sliceH": 40,
+      "sliceCount": 12,
+      "hasDamaged": true,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.4875,
+            "right": 0.386364,
+            "up": 0.333333,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.166667
+          },
+          {
+            "forward": 0.4875,
+            "right": -0.386364,
+            "up": 0.333333,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.166667
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.4875,
+            "right": 0.386364,
+            "up": 0.333333,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.166667
+          },
+          {
+            "forward": -0.4875,
+            "right": -0.386364,
+            "up": 0.333333,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.166667
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": 0,
+            "up": 1,
+            "length": 0.1,
+            "width": 0.363636,
+            "height": 0.166667,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
-    "characters/ped_suit": {
-      "path": "assets/characters/ped_suit_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 8
+    "vehicles/swat": {
+      "path": "assets/vehicles/swat_slices.png",
+      "category": "vehicle",
+      "sliceW": 26,
+      "sliceH": 48,
+      "sliceCount": 19,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.489583,
+            "right": 0.403846,
+            "up": 0.210526,
+            "length": 0.020833,
+            "width": 0.115385,
+            "height": 0.105263
+          },
+          {
+            "forward": 0.489583,
+            "right": -0.403846,
+            "up": 0.210526,
+            "length": 0.020833,
+            "width": 0.115385,
+            "height": 0.105263
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.489583,
+            "right": 0.403846,
+            "up": 0.210526,
+            "length": 0.020833,
+            "width": 0.115385,
+            "height": 0.105263
+          },
+          {
+            "forward": -0.489583,
+            "right": -0.403846,
+            "up": 0.210526,
+            "length": 0.020833,
+            "width": 0.115385,
+            "height": 0.105263
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.010417,
+            "right": -0.019231,
+            "up": 1,
+            "length": 0.104167,
+            "width": 0.346154,
+            "height": 0.105263,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/tank": {
+      "path": "assets/vehicles/tank_slices.png",
+      "category": "vehicle",
+      "sliceW": 28,
+      "sliceH": 52,
+      "sliceCount": 18,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.490385,
+            "right": 0.410714,
+            "up": 0.222222,
+            "length": 0.019231,
+            "width": 0.107143,
+            "height": 0.111111
+          },
+          {
+            "forward": 0.490385,
+            "right": -0.410714,
+            "up": 0.222222,
+            "length": 0.019231,
+            "width": 0.107143,
+            "height": 0.111111
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.490385,
+            "right": 0.410714,
+            "up": 0.222222,
+            "length": 0.019231,
+            "width": 0.107143,
+            "height": 0.111111
+          },
+          {
+            "forward": -0.490385,
+            "right": -0.410714,
+            "up": 0.222222,
+            "length": 0.019231,
+            "width": 0.107143,
+            "height": 0.111111
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.009615,
+            "right": 0,
+            "up": 1,
+            "length": 0.096154,
+            "width": 0.357143,
+            "height": 0.111111,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/taxi": {
+      "path": "assets/vehicles/taxi_slices.png",
+      "category": "vehicle",
+      "sliceW": 22,
+      "sliceH": 40,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.4875,
+            "right": 0.386364,
+            "up": 0.266667,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.4875,
+            "right": -0.386364,
+            "up": 0.266667,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.4875,
+            "right": 0.386364,
+            "up": 0.266667,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.133333
+          },
+          {
+            "forward": -0.4875,
+            "right": -0.386364,
+            "up": 0.266667,
+            "length": 0.025,
+            "width": 0.136364,
+            "height": 0.133333
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": 0,
+            "up": 1,
+            "length": 0.1,
+            "width": 0.363636,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/train": {
+      "path": "assets/vehicles/train_slices.png",
+      "category": "vehicle",
+      "sliceW": 28,
+      "sliceH": 64,
+      "sliceCount": 20,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.460938,
+            "right": 0.303571,
+            "up": 0.425,
+            "length": 0.015625,
+            "width": 0.107143,
+            "height": 0.05
+          },
+          {
+            "forward": 0.492188,
+            "right": 0.303571,
+            "up": 0.375,
+            "length": 0.015625,
+            "width": 0.107143,
+            "height": 0.05
+          },
+          {
+            "forward": 0.460938,
+            "right": -0.303571,
+            "up": 0.425,
+            "length": 0.015625,
+            "width": 0.107143,
+            "height": 0.05
+          },
+          {
+            "forward": 0.492188,
+            "right": -0.303571,
+            "up": 0.375,
+            "length": 0.015625,
+            "width": 0.107143,
+            "height": 0.05
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.484375,
+            "right": 0.303571,
+            "up": 0.4,
+            "length": 0.03125,
+            "width": 0.107143,
+            "height": 0.1
+          },
+          {
+            "forward": -0.484375,
+            "right": -0.303571,
+            "up": 0.4,
+            "length": 0.03125,
+            "width": 0.107143,
+            "height": 0.1
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": 0,
+            "up": 1,
+            "length": 0.09375,
+            "width": 0.357143,
+            "height": 0.1,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/truck": {
+      "path": "assets/vehicles/truck_slices.png",
+      "category": "vehicle",
+      "sliceW": 24,
+      "sliceH": 48,
+      "sliceCount": 18,
+      "hasDamaged": true,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.489583,
+            "right": 0.395833,
+            "up": 0.222222,
+            "length": 0.020833,
+            "width": 0.125,
+            "height": 0.111111
+          },
+          {
+            "forward": 0.489583,
+            "right": -0.395833,
+            "up": 0.222222,
+            "length": 0.020833,
+            "width": 0.125,
+            "height": 0.111111
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.489583,
+            "right": 0.395833,
+            "up": 0.222222,
+            "length": 0.020833,
+            "width": 0.125,
+            "height": 0.111111
+          },
+          {
+            "forward": -0.489583,
+            "right": -0.395833,
+            "up": 0.222222,
+            "length": 0.020833,
+            "width": 0.125,
+            "height": 0.111111
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.010417,
+            "right": 0,
+            "up": 1,
+            "length": 0.104167,
+            "width": 0.333333,
+            "height": 0.111111,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/tv_van": {
+      "path": "assets/vehicles/tv_van_slices.png",
+      "category": "vehicle",
+      "sliceW": 24,
+      "sliceH": 46,
+      "sliceCount": 18,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.48913,
+            "right": 0.395833,
+            "up": 0.222222,
+            "length": 0.021739,
+            "width": 0.125,
+            "height": 0.111111
+          },
+          {
+            "forward": 0.48913,
+            "right": -0.395833,
+            "up": 0.222222,
+            "length": 0.021739,
+            "width": 0.125,
+            "height": 0.111111
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.48913,
+            "right": 0.395833,
+            "up": 0.222222,
+            "length": 0.021739,
+            "width": 0.125,
+            "height": 0.111111
+          },
+          {
+            "forward": -0.48913,
+            "right": -0.395833,
+            "up": 0.222222,
+            "length": 0.021739,
+            "width": 0.125,
+            "height": 0.111111
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.01087,
+            "right": 0,
+            "up": 1,
+            "length": 0.108696,
+            "width": 0.333333,
+            "height": 0.111111,
+            "pattern": "flash"
+          }
+        ]
+      }
     },
     "characters/ped_casual": {
       "path": "assets/characters/ped_casual_slices.png",
@@ -186,8 +1262,85 @@
       "sliceH": 16,
       "sliceCount": 8
     },
-    "characters/police_officer": {
-      "path": "assets/characters/police_officer_slices.png",
+    "characters/ped_casual_downed": {
+      "path": "assets/characters/ped_casual_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/ped_suit": {
+      "path": "assets/characters/ped_suit_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 8
+    },
+    "characters/ped_suit_downed": {
+      "path": "assets/characters/ped_suit_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_green": {
+      "path": "assets/characters/player_green_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 8
+    },
+    "characters/player_green_downed": {
+      "path": "assets/characters/player_green_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_orange": {
+      "path": "assets/characters/player_orange_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 8
+    },
+    "characters/player_orange_downed": {
+      "path": "assets/characters/player_orange_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_purple": {
+      "path": "assets/characters/player_purple_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 8
+    },
+    "characters/player_purple_downed": {
+      "path": "assets/characters/player_purple_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_rose": {
+      "path": "assets/characters/player_rose_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 8
+    },
+    "characters/player_rose_downed": {
+      "path": "assets/characters/player_rose_downed_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4
+    },
+    "characters/player_sky": {
+      "path": "assets/characters/player_sky_slices.png",
       "category": "character",
       "sliceW": 16,
       "sliceH": 16,
@@ -200,19 +1353,12 @@
       "sliceH": 20,
       "sliceCount": 4
     },
-    "characters/player_rose_downed": {
-      "path": "assets/characters/player_rose_downed_slices.png",
+    "characters/player_yellow": {
+      "path": "assets/characters/player_yellow_slices.png",
       "category": "character",
       "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
-    },
-    "characters/player_green_downed": {
-      "path": "assets/characters/player_green_downed_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
+      "sliceH": 16,
+      "sliceCount": 8
     },
     "characters/player_yellow_downed": {
       "path": "assets/characters/player_yellow_downed_slices.png",
@@ -221,33 +1367,12 @@
       "sliceH": 20,
       "sliceCount": 4
     },
-    "characters/player_purple_downed": {
-      "path": "assets/characters/player_purple_downed_slices.png",
+    "characters/police_officer": {
+      "path": "assets/characters/police_officer_slices.png",
       "category": "character",
       "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
-    },
-    "characters/player_orange_downed": {
-      "path": "assets/characters/player_orange_downed_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
-    },
-    "characters/ped_suit_downed": {
-      "path": "assets/characters/ped_suit_downed_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
-    },
-    "characters/ped_casual_downed": {
-      "path": "assets/characters/ped_casual_downed_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
+      "sliceH": 16,
+      "sliceCount": 8
     },
     "characters/police_officer_downed": {
       "path": "assets/characters/police_officer_downed_slices.png",
@@ -255,6 +1380,76 @@
       "sliceW": 16,
       "sliceH": 20,
       "sliceCount": 4
+    },
+    "props/guard_rail": {
+      "path": "assets/props/guard_rail_slices.png",
+      "category": "prop",
+      "sliceW": 16,
+      "sliceH": 6,
+      "sliceCount": 8
+    },
+    "props/street_tree": {
+      "path": "assets/props/street_tree_slices.png",
+      "category": "prop",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 16
+    },
+    "props/traffic_light": {
+      "path": "assets/props/traffic_light_slices.png",
+      "category": "prop",
+      "sliceW": 10,
+      "sliceH": 10,
+      "sliceCount": 16
+    },
+    "props/trash_bin": {
+      "path": "assets/props/trash_bin_slices.png",
+      "category": "prop",
+      "sliceW": 10,
+      "sliceH": 10,
+      "sliceCount": 10
+    },
+    "props/vending_machine": {
+      "path": "assets/props/vending_machine_slices.png",
+      "category": "prop",
+      "sliceW": 14,
+      "sliceH": 12,
+      "sliceCount": 14
+    },
+    "items/pickup_armor": {
+      "path": "assets/items/pickup_armor_slices.png",
+      "category": "item",
+      "sliceW": 12,
+      "sliceH": 10,
+      "sliceCount": 8
+    },
+    "items/pickup_health": {
+      "path": "assets/items/pickup_health_slices.png",
+      "category": "item",
+      "sliceW": 12,
+      "sliceH": 10,
+      "sliceCount": 7
+    },
+    "items/pickup_money": {
+      "path": "assets/items/pickup_money_slices.png",
+      "category": "item",
+      "sliceW": 12,
+      "sliceH": 8,
+      "sliceCount": 6
+    },
+    "items/pickup_powerup": {
+      "path": "assets/items/pickup_powerup_slices.png",
+      "category": "item",
+      "sliceW": 10,
+      "sliceH": 10,
+      "sliceCount": 8
+    },
+    "items/pickup_weapon": {
+      "path": "assets/items/pickup_weapon_slices.png",
+      "category": "item",
+      "sliceW": 12,
+      "sliceH": 10,
+      "sliceCount": 7
     },
     "characters/walk_0": {
       "path": "assets/characters/walk_0_slices.png",
@@ -353,76 +1548,6 @@
       "sliceW": 16,
       "sliceH": 16,
       "sliceCount": 2
-    },
-    "props/vending_machine": {
-      "path": "assets/props/vending_machine_slices.png",
-      "category": "prop",
-      "sliceW": 14,
-      "sliceH": 12,
-      "sliceCount": 14
-    },
-    "props/traffic_light": {
-      "path": "assets/props/traffic_light_slices.png",
-      "category": "prop",
-      "sliceW": 10,
-      "sliceH": 10,
-      "sliceCount": 16
-    },
-    "props/street_tree": {
-      "path": "assets/props/street_tree_slices.png",
-      "category": "prop",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 16
-    },
-    "props/guard_rail": {
-      "path": "assets/props/guard_rail_slices.png",
-      "category": "prop",
-      "sliceW": 16,
-      "sliceH": 6,
-      "sliceCount": 8
-    },
-    "props/trash_bin": {
-      "path": "assets/props/trash_bin_slices.png",
-      "category": "prop",
-      "sliceW": 10,
-      "sliceH": 10,
-      "sliceCount": 10
-    },
-    "items/pickup_health": {
-      "path": "assets/items/pickup_health_slices.png",
-      "category": "item",
-      "sliceW": 12,
-      "sliceH": 10,
-      "sliceCount": 7
-    },
-    "items/pickup_armor": {
-      "path": "assets/items/pickup_armor_slices.png",
-      "category": "item",
-      "sliceW": 12,
-      "sliceH": 10,
-      "sliceCount": 8
-    },
-    "items/pickup_powerup": {
-      "path": "assets/items/pickup_powerup_slices.png",
-      "category": "item",
-      "sliceW": 10,
-      "sliceH": 10,
-      "sliceCount": 8
-    },
-    "items/pickup_money": {
-      "path": "assets/items/pickup_money_slices.png",
-      "category": "item",
-      "sliceW": 12,
-      "sliceH": 8,
-      "sliceCount": 6
-    },
-    "items/pickup_weapon": {
-      "path": "assets/items/pickup_weapon_slices.png",
-      "category": "item",
-      "sliceW": 12,
-      "sliceH": 10,
-      "sliceCount": 7
     }
   }
 }
