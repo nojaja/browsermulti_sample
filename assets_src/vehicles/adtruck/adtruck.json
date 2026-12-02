@@ -32,7 +32,8 @@
       "volume": 0.3,
       "refDistance": 16,
       "rolloff": 1,
-      "maxDistance": 60
+      "maxDistance": 60,
+      "randomStart": true
     }
   }
 }

@@ -145,6 +145,8 @@ export interface VehicleMusicPlayback {
   gain: number;
   /** ステレオパン（-1..1） */
   pan: number;
+  /** true のとき再生開始時に曲中のランダムな位置から再生する */
+  randomStart?: boolean;
 }
 
 interface VehicleRadioState {
@@ -968,6 +970,25 @@ export class AudioEngine {
   }
 
   /**
+   * 単一の車両 BGM ループを同期・開始する
+   * @param m 車両 BGM の音量・パン・再生設定
+   */
+  private syncVehicleMusicLoop(m: VehicleMusicPlayback): void {
+    if (this.requestBuffer(m.track) !== 'loaded') return;
+    const buf = this.buffers.get(m.track);
+    if (!buf || !this.ctx) return;
+    const pan = Math.max(-0.85, Math.min(0.85, m.pan));
+    const handle = this.vehicleMusicLoops.get(m.track);
+    if (handle) {
+      handle.gain.gain.setTargetAtTime(m.gain, this.ctx.currentTime, 0.1);
+      handle.panner?.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.1);
+      return;
+    }
+    const offsetSec = m.randomStart && buf.duration > 0 ? Math.random() * buf.duration : undefined;
+    this.vehicleMusicLoops.set(m.track, this.startSimpleLoop(m.track, buf, m.gain, pan, this.bgmGain, offsetSec));
+  }
+
+  /**
    * 車両 BGM ループ更新
    * 指定された曲を取得し（遅延読み込み。読み込むまでは無音）、読み込み後は距離に応じた音量・ステレオパンでループ再生する。
    * 指定から外れた曲（聞こえる範囲の外・流すタイミング外）は止める。
@@ -976,17 +997,7 @@ export class AudioEngine {
   private updateVehicleMusicLoops(list: ReadonlyArray<VehicleMusicPlayback>): void {
     this.stopUnusedVehicleMusicLoops(new Set(list.map((m) => m.track)));
     for (const m of list) {
-      if (this.requestBuffer(m.track) !== 'loaded') continue;
-      const buf = this.buffers.get(m.track);
-      if (!buf || !this.ctx) continue;
-      const pan = Math.max(-0.85, Math.min(0.85, m.pan));
-      const handle = this.vehicleMusicLoops.get(m.track);
-      if (handle) {
-        handle.gain.gain.setTargetAtTime(m.gain, this.ctx.currentTime, 0.1);
-        handle.panner?.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.1);
-      } else {
-        this.vehicleMusicLoops.set(m.track, this.startSimpleLoop(m.track, buf, m.gain, pan, this.bgmGain));
-      }
+      this.syncVehicleMusicLoop(m);
     }
   }
 
@@ -1403,6 +1414,7 @@ export class AudioEngine {
    * @param gainValue 初期ゲイン
    * @param panValue ステレオパン値（-1..1、省略時はパンナーなし）
    * @param output 出力先（省略時は効果音バス。BGM は BGM バス）
+   * @param offsetSec 再生開始位置 [秒]（省略時は先頭から再生）
    * @returns 管理用 LoopHandle
    */
   private startSimpleLoop(
@@ -1411,6 +1423,7 @@ export class AudioEngine {
     gainValue: number,
     panValue?: number,
     output?: GainNode | null,
+    offsetSec?: number,
   ): LoopHandle {
     const ctx = this.ctx;
     const dest = output ?? this.seGain ?? this.masterGain;
@@ -1430,7 +1443,11 @@ export class AudioEngine {
     } else {
       src.connect(gain).connect(dest);
     }
-    src.start();
+    if (offsetSec !== undefined && offsetSec > 0) {
+      src.start(0, offsetSec);
+    } else {
+      src.start();
+    }
     return { key, source: src, gain, panner };
   }
 

@@ -147,11 +147,11 @@ function assertSpawnsOutsideView(
     p2.x = 80;
     p2.y = 80;
 
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 50, 50);
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 50, 50)!;
     expect(Math.hypot(amb.x - p1.x, amb.y - p1.y)).toBeGreaterThan(28);
     expect(Math.hypot(amb.x - p2.x, amb.y - p2.y)).toBeGreaterThan(28);
 
-    const ft = world.npcManager.dispatchEmergencyVehicle('firetruck', 80, 80);
+    const ft = world.npcManager.dispatchEmergencyVehicle('firetruck', 80, 80)!;
     expect(Math.hypot(ft.x - p1.x, ft.y - p1.y)).toBeGreaterThan(28);
     expect(Math.hypot(ft.x - p2.x, ft.y - p2.y)).toBeGreaterThan(28);
   });

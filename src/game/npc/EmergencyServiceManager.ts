@@ -1,5 +1,4 @@
 import { lanePointAt } from '../../../domain/road/laneNetwork';
-import { TileType } from '../../map/MapData';
 import {
   AMBULANCE_DUPLICATE_SUPPRESS_RADIUS,
   AMBULANCE_SPAWN_DIST,
@@ -15,6 +14,9 @@ import type {
 
 /** 緊急車両のスポーン位置を車線上で探す間隔 [m] */
 const EMERGENCY_LANE_SAMPLE_STEP = 2;
+
+/** マップ全体での救急車・消防車それぞれの最大同時存在数 */
+const MAX_EMERGENCY_VEHICLES_PER_KIND = 3;
 
 /**
  * 救急車・消防車の緊急出動判定、重複出動抑止、最寄り負傷者検索を担当するマネージャー。
@@ -55,8 +57,9 @@ export class EmergencyServiceManager {
    */
   tryDispatchFiretruck(x: number, y: number): void {
     if (this.emergencyCooldown > 0) return;
-    this.dispatchEmergencyVehicle('firetruck', x, y);
-    this.emergencyCooldown = 4.0;
+    if (this.dispatchEmergencyVehicle('firetruck', x, y)) {
+      this.emergencyCooldown = 4.0;
+    }
   }
 
   /**
@@ -68,8 +71,22 @@ export class EmergencyServiceManager {
    */
   tryDispatchAmbulance(x: number, y: number): void {
     if (this.emergencyCooldown > 0 || this.hasActiveAmbulanceResponseAt(x, y)) return;
-    this.dispatchEmergencyVehicle('ambulance', x, y);
-    this.emergencyCooldown = 4.0;
+    if (this.dispatchEmergencyVehicle('ambulance', x, y)) {
+      this.emergencyCooldown = 4.0;
+    }
+  }
+
+  /**
+   * 指定種別の未爆破緊急車両のマップ全体台数を数える
+   * @param kind - 緊急車両種別
+   * @returns 存在する未爆破車両の台数
+   */
+  private countActiveEmergencyVehicles(kind: 'ambulance' | 'firetruck'): number {
+    let count = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (!v.exploded && v.category === kind) count++;
+    }
+    return count;
   }
 
   /**
@@ -144,78 +161,6 @@ export class EmergencyServiceManager {
   }
 
   /**
-   * 道路タイルの 1 行分から緊急車両スポーン候補を走査する
-   * @param ty - タイル Y 座標
-   * @param width - マップ幅
-   * @param targetX - 現場 X 座標
-   * @param targetY - 現場 Y 座標
-   * @param spawnDist - 目標スポーン距離
-   * @param bestOutside - 視界外の最良候補
-   * @param bestAnyRoad - 全体の最良候補
-   * @returns 更新後の最良候補ペア
-   */
-  private scanEmergencyRoadRow(
-    ty: number,
-    width: number,
-    targetX: number,
-    targetY: number,
-    spawnDist: number,
-    bestOutside: { x: number; y: number; err: number } | null,
-    bestAnyRoad: { x: number; y: number; err: number } | null,
-  ): {
-    bestOutside: { x: number; y: number; err: number } | null;
-    bestAnyRoad: { x: number; y: number; err: number } | null;
-  } {
-    let outside = bestOutside;
-    let anyRoad = bestAnyRoad;
-    for (let tx = 1; tx < width - 1; tx++) {
-      const candidate = this.evaluateEmergencyRoadTile(tx, ty, targetX, targetY, spawnDist);
-      if (!candidate) continue;
-      anyRoad = this.pickCloserSpawnCandidate(anyRoad, candidate);
-      if (candidate.outsideVisibility) {
-        outside = this.pickCloserSpawnCandidate(outside, candidate);
-      }
-    }
-    return { bestOutside: outside, bestAnyRoad: anyRoad };
-  }
-
-  /**
-   * 緊急車両のスポーンに適した道路タイル座標を探索する
-   * 概要: 道路かつトンネル非遮断タイルから目標距離に最も近い座標（可視範囲外優先）を返す
-   * 理由: 探索ループを分離して dispatchEmergencyVehicle の認知的複雑度を下げるため
-   * @param targetX - 現場X座標
-   * @param targetY - 現場Y座標
-   * @param spawnDist - 目標スポーン距離
-   * @returns 最適な道路タイル中心座標（見つからない場合は null）
-   */
-  private findEmergencyRoadSpawnPoint(
-    targetX: number,
-    targetY: number,
-    spawnDist: number,
-  ): { x: number; y: number } | null {
-    const onLane = this.findEmergencyLaneSpawnPoint(targetX, targetY, spawnDist);
-    if (onLane) return onLane;
-    const map = this.world.map;
-    let bestOutside: { x: number; y: number; err: number } | null = null;
-    let bestAnyRoad: { x: number; y: number; err: number } | null = null;
-
-    for (let ty = 1; ty < map.height - 1; ty++) {
-      ({ bestOutside, bestAnyRoad } = this.scanEmergencyRoadRow(
-        ty,
-        map.width,
-        targetX,
-        targetY,
-        spawnDist,
-        bestOutside,
-        bestAnyRoad,
-      ));
-    }
-
-    const chosen = bestOutside ?? bestAnyRoad;
-    return chosen ? { x: chosen.x, y: chosen.y } : null;
-  }
-
-  /**
    * 1 本の車線上で緊急車両のスポーン候補点を走査する
    * @param lane - 車線パス
    * @param targetX - 現場 X 座標
@@ -284,33 +229,6 @@ export class EmergencyServiceManager {
   }
 
   /**
-   * 指定タイルが緊急車両のスポーン候補になり得るか評価する
-   * 概要: 道路かつ非トンネル遮断タイルであれば中心座標・距離誤差・視界外フラグを返す
-   * 理由: 2重ループ内の条件分岐を抽出し認知的複雑度を下げるため
-   * @param tx - タイルX座標
-   * @param ty - タイルY座標
-   * @param targetX - 現場X座標
-   * @param targetY - 現場Y座標
-   * @param spawnDist - 目標スポーン距離
-   * @returns 候補情報（不適格なら null）
-   */
-  private evaluateEmergencyRoadTile(
-    tx: number,
-    ty: number,
-    targetX: number,
-    targetY: number,
-    spawnDist: number,
-  ): { x: number; y: number; err: number; outsideVisibility: boolean } | null {
-    const map = this.world.map;
-    const idx = ty * map.width + tx;
-    if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) return null;
-    const x = (tx + 0.5) * map.tileSize;
-    const y = (ty + 0.5) * map.tileSize;
-    const err = Math.abs(Math.hypot(x - targetX, y - targetY) - spawnDist);
-    return { x, y, err, outsideVisibility: this.world.isOutsideAllPlayersVisibility(x, y) };
-  }
-
-  /**
    * 2つのスポーン候補から誤差の小さい方を返す
    * 概要: 既存最良候補と新規候補の誤差を比較して小さい方を返す
    * 理由: 最良候補更新の条件分岐を共通化し複雑度を下げるため
@@ -333,24 +251,24 @@ export class EmergencyServiceManager {
 
   /**
    * 緊急車両のスポーンと出動指令
-   * 概要: 指定された種別の緊急車両を現場周辺の道路上にスポーンさせ、現場への出動状態を設定する
-   * 理由: プレイヤーの視界外かつ到達しやすい道路位置からサイレンを鳴らして急行させるため
+   * 概要: 指定された種別の緊急車両を現場周辺の車線上にスポーンさせ、現場への出動状態を設定する
+   * 理由: 車線ネットワーク存在・上限台数（MAP全体3台）を満たす場合のみサイレンを鳴らして急行させるため
    * @param kind - 緊急車両の種別（救急車または消防車）
    * @param targetX - 現場X座標
    * @param targetY - 現場Y座標
-   * @returns スポーンされた緊急車両エンティティ
+   * @returns スポーンされた緊急車両エンティティ（条件を満たさない場合は null）
    */
-  dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity {
-    const map = this.world.map;
+  dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity | null {
+    if (!this.world.laneNetwork) return null;
+    if (this.countActiveEmergencyVehicles(kind) >= MAX_EMERGENCY_VEHICLES_PER_KIND) return null;
     const spawnDist = this.resolveEmergencySpawnDistance(kind, targetX, targetY);
-    const chosen = this.findEmergencyRoadSpawnPoint(targetX, targetY, spawnDist);
-    const sx = chosen ? chosen.x : Math.max(8, Math.min(map.width * map.tileSize - 8, targetX - spawnDist));
-    const sy = chosen ? chosen.y : Math.max(8, Math.min(map.height * map.tileSize - 8, targetY));
-    const spawnAngle = Math.atan2(targetY - sy, targetX - sx);
+    const chosen = this.findEmergencyLaneSpawnPoint(targetX, targetY, spawnDist);
+    if (!chosen) return null;
+    const spawnAngle = Math.atan2(targetY - chosen.y, targetX - chosen.x);
     const veh = this.manager.spawnNpcVehicle(
       kind,
-      sx,
-      sy,
+      chosen.x,
+      chosen.y,
       spawnAngle,
       kind === 'ambulance' ? 'paramedic' : 'firefighter',
       true,

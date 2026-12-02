@@ -521,6 +521,32 @@ export class CombatVfxPool {
     this.spawnExplosionFireballs(evt, rMax);
 
     // ④ 黒煙プルーム (120〜1500ms, 2倍派手化)
+    this.spawnExplosionSmokePlumes(evt);
+
+    // ⑤ 飛散破片・火花 (0〜950ms)
+    this.spawnExplosionSparksAndDebris(evt);
+  }
+
+  /**
+   * 爆発の二次エフェクト（黒煙プルーム・飛散破片・バウンス火花）を生成する。
+   *
+   * プロシージャルGLSL爆発VFX（火球・衝撃波・GPU火花・照り返し）と併用し、
+   * 物理バウンスする破片と黒煙プルームのみをプールから発行するため。
+   * @param evt 爆発イベントデータ
+   */
+  spawnExplosionSecondary(evt: ExplosionEvent): void {
+    this.spawnExplosionSmokePlumes(evt);
+    this.spawnExplosionDebris(evt);
+    // 地面バウンス表現用の少数の物理火花を補助発行する
+    const bounceSparks = Math.min(6, EXPLOSION_SPARK_COUNTS[evt.explosionClass]);
+    this.spawnExplosionSparks(evt, bounceSparks);
+  }
+
+  /**
+   * 爆発の黒煙プルーム群を生成する。
+   * @param evt 爆発イベントデータ
+   */
+  private spawnExplosionSmokePlumes(evt: ExplosionEvent): void {
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       this.alphaPool.allocate({
@@ -544,9 +570,6 @@ export class CombatVfxPool {
         colorHex: 0x1e293b,
       });
     }
-
-    // ⑤ 飛散破片・火花 (0〜950ms)
-    this.spawnExplosionSparksAndDebris(evt);
   }
 
   /**
@@ -607,7 +630,16 @@ export class CombatVfxPool {
    * @param evt 爆発イベントデータ
    */
   private spawnExplosionSparksAndDebris(evt: ExplosionEvent): void {
-    const sparkCount = EXPLOSION_SPARK_COUNTS[evt.explosionClass];
+    this.spawnExplosionSparks(evt, EXPLOSION_SPARK_COUNTS[evt.explosionClass]);
+    this.spawnExplosionDebris(evt);
+  }
+
+  /**
+   * 爆発の飛散火花を生成する。
+   * @param evt 爆発イベントデータ
+   * @param sparkCount 生成数
+   */
+  private spawnExplosionSparks(evt: ExplosionEvent, sparkCount: number): void {
     for (let i = 0; i < sparkCount; i++) {
       const a = (i / sparkCount) * Math.PI * 2;
       const spd = 7.5 + (i % 4) * 3.0;
@@ -632,6 +664,13 @@ export class CombatVfxPool {
         colorHex: i % 2 === 0 ? 0xfde047 : 0xfb923c,
       });
     }
+  }
+
+  /**
+   * 爆発の金属破片を生成する。
+   * @param evt 爆発イベントデータ
+   */
+  private spawnExplosionDebris(evt: ExplosionEvent): void {
     const debrisCount = EXPLOSION_DEBRIS_COUNTS[evt.explosionClass];
     for (let i = 0; i < debrisCount; i++) {
       const a = (i / debrisCount) * Math.PI * 2 + 0.2;
@@ -730,49 +769,72 @@ export class CombatVfxPool {
    */
   spawnRocketBackblast(x: number, y: number, angle: number): void {
     const backAngle = angle + Math.PI;
-    for (let i = -1; i <= 1; i++) {
-      const spreadAngle = backAngle + i * 0.28;
+    for (let i = -2; i <= 2; i++) {
+      const spreadAngle = backAngle + i * 0.22;
       this.alphaPool.allocate({
         kind: 'smoke_plume',
-        x: x + Math.cos(backAngle) * 0.55,
-        y: y + Math.sin(backAngle) * 0.55,
-        z: 0.7,
-        vx: Math.cos(spreadAngle) * (3.2 + Math.abs(i) * 0.5),
-        vy: Math.sin(spreadAngle) * (3.2 + Math.abs(i) * 0.5),
-        vz: 0.9,
+        x: x + Math.cos(backAngle) * 0.65,
+        y: y + Math.sin(backAngle) * 0.65,
+        z: 0.72,
+        vx: Math.cos(spreadAngle) * (4.2 + Math.abs(i) * 0.6),
+        vy: Math.sin(spreadAngle) * (4.2 + Math.abs(i) * 0.6),
+        vz: 1.1,
         delay: 0,
-        ttl: 0.45,
-        startScale: 0.5,
-        endScale: 1.65,
+        ttl: 0.62,
+        startScale: 0.75,
+        endScale: 2.5,
         rotation: spreadAngle,
-        spin: i * 1.2,
-        startAlpha: 0.72,
+        spin: i * 1.4,
+        startAlpha: 0.85,
         horizontal: false,
         gravity: 0,
         bounce: 0,
-        colorHex: 0xcbd5e1,
+        colorHex: 0xe2e8f0,
       });
     }
     this.additivePool.allocate({
-      kind: 'spark',
-      x: x + Math.cos(backAngle) * 0.45,
-      y: y + Math.sin(backAngle) * 0.45,
-      z: 0.7,
-      vx: Math.cos(backAngle) * 5.0,
-      vy: Math.sin(backAngle) * 5.0,
-      vz: 0.5,
+      kind: 'core_flash',
+      x: x + Math.cos(backAngle) * 0.5,
+      y: y + Math.sin(backAngle) * 0.5,
+      z: 0.75,
+      vx: Math.cos(backAngle) * 1.5,
+      vy: Math.sin(backAngle) * 1.5,
+      vz: 0.2,
       delay: 0,
       ttl: 0.14,
-      startScale: 0.42,
-      endScale: 0.12,
+      startScale: 1.35,
+      endScale: 2.2,
       rotation: backAngle,
       spin: 0,
       startAlpha: 0.95,
-      horizontal: false,
+      horizontal: true,
       gravity: 0,
       bounce: 0,
-      colorHex: 0xf97316,
+      colorHex: 0xfef08a,
     });
+    for (let i = -2; i <= 2; i++) {
+      const sparkAngle = backAngle + i * 0.16;
+      this.additivePool.allocate({
+        kind: 'spark',
+        x: x + Math.cos(backAngle) * 0.45,
+        y: y + Math.sin(backAngle) * 0.45,
+        z: 0.7,
+        vx: Math.cos(sparkAngle) * (6.5 + Math.abs(i) * 0.8),
+        vy: Math.sin(sparkAngle) * (6.5 + Math.abs(i) * 0.8),
+        vz: 0.7,
+        delay: 0,
+        ttl: 0.22,
+        startScale: 0.62,
+        endScale: 0.16,
+        rotation: sparkAngle,
+        spin: 0,
+        startAlpha: 1.0,
+        horizontal: false,
+        gravity: 0,
+        bounce: 0,
+        colorHex: i === 0 ? 0xfef08a : 0xf97316,
+      });
+    }
   }
 
   /**

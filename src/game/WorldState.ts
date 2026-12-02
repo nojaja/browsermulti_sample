@@ -126,6 +126,7 @@ export class WorldState implements IWorldState {
   readonly guards: GuardEntity[] = [];
   readonly playerCorpses: PlayerCorpse[] = [];
   readonly recentExplosions: ExplosionEvent[] = [];
+  readonly recentMolotovImpacts: Array<{ x: number; y: number }> = [];
   readonly recentSparks: SparkEvent[] = [];
   readonly recentBloodSparks: BloodSparkEvent[] = [];
   readonly recentCollisions: CollisionAudioEvent[] = [];
@@ -325,6 +326,7 @@ export class WorldState implements IWorldState {
       vx: 0,
       vy: 0,
       angle,
+      omega: 0,
       turretAngle: angle,
       gear: 1,
       hp: spec.maxHp,
@@ -377,6 +379,7 @@ export class WorldState implements IWorldState {
    */
   private clearTickEvents(): void {
     this.recentExplosions.length = 0;
+    this.recentMolotovImpacts.length = 0;
     this.recentSparks.length = 0;
     this.recentBloodSparks.length = 0;
     this.recentCollisions.length = 0;
@@ -796,6 +799,74 @@ export class WorldState implements IWorldState {
   }
 
   /**
+   * 吹っ飛び中の死亡プレイヤー位置・角度を最新の死体レコードへ反映する。
+   * 空中吹っ飛び後に着地した位置へリスポーン後の死体を一致させるため。
+   * @param p 対象プレイヤー
+   */
+  private syncLatestPlayerCorpseTransform(p: PlayerEntity): void {
+    for (let i = this.playerCorpses.length - 1; i >= 0; i--) {
+      const corpse = this.playerCorpses[i];
+      if (corpse.playerId === p.id) {
+        corpse.x = p.x;
+        corpse.y = p.y;
+        corpse.angle = p.angle;
+        return;
+      }
+    }
+  }
+
+  /**
+   * キャラクターアクターの空中放物線物理を1ステップ進める共通ヘルパー。
+   * jscpd 重複回避のため updateDeadPlayer と updatePendingExplosionPlayer で共用する。
+   * @param actor 対象キャラクターアクター
+   * @param dt 経過時間（秒）
+   * @returns 空中で移動または落下処理が進行した場合は true
+   */
+  private stepActorAirborneCorpse(actor: CharacterActor, dt: number): boolean {
+    return actor.stepAirborneCorpsePhysics(
+      dt,
+      (x, y) => this.getGroundElevationAt(x, y),
+      (x, y, r) => this.getVehicleTopAtPoint(x, y, r),
+      (dx, dy) => {
+        this.moveActorOnFoot(actor, dx, dy);
+      },
+    );
+  }
+
+  /**
+   * 死亡中プレイヤーのリスポーン待機および空中吹っ飛び物理更新。
+   * updatePlayer の認知的複雑度を10以下に抑えるため分離している。
+   * @param p 死亡中のプレイヤーエンティティ
+   * @param dt 経過時間（秒）
+   */
+  private updateDeadPlayer(p: PlayerEntity, dt: number): void {
+    const moved = this.stepActorAirborneCorpse(p, dt);
+    if (moved) {
+      this.syncLatestPlayerCorpseTransform(p);
+    }
+    p.respawnTimer -= dt;
+    if (p.respawnTimer <= 0) {
+      this.combat.respawnPlayer(p);
+    }
+  }
+
+  /**
+   * 爆心吹っ飛び中プレイヤーの空中物理更新および着地時即死確定処理。
+   * updatePlayer の認知的複雑度を10以下に抑えるため分離している。
+   * @param p 吹っ飛び中のプレイヤーエンティティ
+   * @param dt 経過時間（秒）
+   */
+  private updatePendingExplosionPlayer(p: PlayerEntity, dt: number): void {
+    this.stepActorAirborneCorpse(p, dt);
+    const groundZ = this.getGroundElevationAt(p.x, p.y);
+    const isLanded = p.vz === 0 && p.z <= groundZ;
+    const isSubmerged = p.isWaterSubmerged(groundZ, this.getTileAtWorld(p.x, p.y) === TileType.WATER);
+    if (isLanded || isSubmerged) {
+      this.combat.finalizePendingExplosionKill(p);
+    }
+  }
+
+  /**
    * 個別プレイヤー更新。
    * リスポーン待機、各種タイマー減算、スタン処理、入力に基づく移動・乗降・射撃・水没判定を実行する。
    * プレイヤーごとの1ティック分の状態遷移を完結させるため。
@@ -804,10 +875,11 @@ export class WorldState implements IWorldState {
    */
   private updatePlayer(p: PlayerEntity, dt: number): void {
     if (!p.alive) {
-      p.respawnTimer -= dt;
-      if (p.respawnTimer <= 0) {
-        this.combat.respawnPlayer(p);
-      }
+      this.updateDeadPlayer(p, dt);
+      return;
+    }
+    if (p.pendingExplosionKill) {
+      this.updatePendingExplosionPlayer(p, dt);
       return;
     }
 

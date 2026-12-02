@@ -15,7 +15,7 @@ export interface INpcVehicleManager {
   readonly pedestrians: NpcPedestrian[];
   readonly policeSpottingPlayer: Map<string, boolean>;
   readonly emergencyManager: {
-    dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity;
+    dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity | null;
     tryDispatchAmbulance(x: number, y: number): void;
     tryDispatchFiretruck(x: number, y: number): void;
     findNearestRevivablePatient(x: number, y: number, maxDist: number): NpcPedestrian | undefined;
@@ -72,6 +72,7 @@ export interface VehicleEntity {
   vx: number;
   vy: number;
   angle: number;
+  omega: number;
   turretAngle: number;
   gear: 1 | 2 | 3;
   hp: number;
@@ -170,6 +171,7 @@ export interface ExplosionEvent {
   radius: number;
   explosionClass: ExplosionClass;
   attackerId: string | null;
+  detail?: string;
 }
 
 export interface FireZone {
@@ -182,6 +184,7 @@ export interface FireZone {
   maxTtl: number;
   ownerId: string | null;
   isWallFire: boolean;
+  source?: 'molotov' | 'rocket' | 'flamethrower' | 'fire';
 }
 
 export interface BloodSparkEvent {
@@ -320,6 +323,7 @@ export interface IWorldState {
   readonly guards: GuardEntity[];
   readonly playerCorpses: PlayerCorpse[];
   readonly recentExplosions: ExplosionEvent[];
+  readonly recentMolotovImpacts: Array<{ x: number; y: number }>;
   readonly recentSparks: SparkEvent[];
   readonly recentBloodSparks: BloodSparkEvent[];
   readonly recentCollisions: CollisionAudioEvent[];
