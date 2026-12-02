@@ -12,3 +12,4 @@
 | lint 比較で作業ツリーの状態が不安になった | 比較のために `git stash` を使った | `git show HEAD:<f> \| npx eslint --stdin --stdin-filename <f>` で HEAD 版を lint し、stash は使わない |
 | 全体テストの失敗が今回の変更のせいか判別できない | 既存の失敗が多い（26 件） | 着手前にベースラインの失敗一覧を保存し、終了時にテスト名で差分を取る |
 | 既存マップの度数 2 ノードに横断歩道が大量に出そうになった | v2 変換由来の経由点（ID に `_wp_`）も度数 2 だった | 既存データを `assets/map/v3/*.json` で集計し（度数分布・ID パターン）、例外規則を仕様に入れる |
+| SVG の PNG 化で `page.screenshot` がタイムアウトし続けた | Edge ヘッドレスで `file://` の SVG を開いて全画面撮影すると、描画完了を待ったまま止まることがあった（撮影スクリプトと並行実行時に発生） | `page.setContent('<body>' + svg + '</body>')` で HTML に埋め込み、`svg` 要素を `elementHandle.screenshot()` で撮る |
