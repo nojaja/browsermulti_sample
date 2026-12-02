@@ -1,0 +1,16 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4,
+      "zOffset": 0
+    }
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

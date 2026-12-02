@@ -36,7 +36,11 @@ function verifyStopLineOppositeLane(map: CompiledCityMap, tx: number, ty: number
     expect(map.stopLines[i - 1]).toBe(0);
     checked++;
   }
-  if ((arrow & ROAD_ARROW_RIGHT) !== 0 && (map.roadArrows[i + map.width] & ROAD_ARROW_LEFT) !== 0 && map.crosswalks[i + map.width] > 0) {
+  if (
+    (arrow & ROAD_ARROW_RIGHT) !== 0 &&
+    (map.roadArrows[i + map.width] & ROAD_ARROW_LEFT) !== 0 &&
+    map.crosswalks[i + map.width] > 0
+  ) {
     // 西側横断歩道: 北側(RIGHT)が進入側(stopLine=1)、南側(LEFT)は流出側(stopLine=0)
     expect(map.stopLines[i + map.width]).toBe(0);
     checked++;
@@ -311,14 +315,12 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
     p1.x = startX;
     p1.y = laneCenterY + 35;
     const npc = world.npcManager.spawnNpcVehicle('sedan', startX, laneCenterY + 1.2, 0);
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 180; i++) {
       world.step(1 / 60);
     }
     expect(world.vehicles.has(npc.id)).toBe(true);
-    // 走行中のタイルの中心線に沿っていること（左レーンへ寄った場合はその左レーンの中心）
-    const curTy = Math.floor(npc.y / ts);
-    const curLaneCenterY = (curTy + 0.5) * ts;
-    expect(Math.abs(npc.y - curLaneCenterY)).toBeLessThan(0.35);
+    // 車線の中心に沿っていること（車線は車線ネットワークの定義。npc_vehicle_ai_spec.md §7.1）
+    expect(world.laneNetwork?.nearestLane(npc.x, npc.y, npc.angle)?.dist ?? Infinity).toBeLessThan(0.35);
 
     // 2) ダミーモード車両が交差点タイル進入直後に曲がっても、曲がった先の車線中心から大きくズレないこと
     world.vehicles.clear();

@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 24,
+      "sliceH": 48,
+      "sliceCount": 18,
+      "zOffset": 0
+    },
+    "generateDamaged": true,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "配送トラック",
+    "maxSpeed": 20,
+    "accel": 11,
+    "turnRate": 2,
+    "maxHp": 200,
+    "massRatio": 2.4,
+    "rearEndStability": 2.8,
+    "brakeFriction": 1.2,
+    "handbrakeSlide": 0.35,
+    "skidThreshold": 0.65,
+    "antiStrength": 0.65,
+    "colorHex": "#e2e8f0",
+    "widthMeters": 2.3,
+    "lengthMeters": 5.4,
+    "heightMeters": 2.35,
+    "specialAction": "none"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

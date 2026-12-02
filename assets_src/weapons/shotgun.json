@@ -1,0 +1,14 @@
+{
+  "spec": {
+    "name": "ショットガン",
+    "damage": 18,
+    "pellets": 6,
+    "fireIntervalSec": 0.85,
+    "rangeMeters": 14,
+    "pickupAmmo": 12,
+    "maxAmmo": 50,
+    "explosionRadius": 0,
+    "isThrowable": false,
+    "appliesBurn": false
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "spec": {
+    "name": "二丁拳銃",
+    "damage": 25,
+    "pellets": 2,
+    "fireIntervalSec": 0.25,
+    "rangeMeters": 24,
+    "pickupAmmo": 40,
+    "maxAmmo": 120,
+    "explosionRadius": 0,
+    "isThrowable": false,
+    "appliesBurn": false
+  }
+}

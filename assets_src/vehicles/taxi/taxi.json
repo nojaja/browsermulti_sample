@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 22,
+      "sliceH": 40,
+      "sliceCount": 15,
+      "zOffset": 0
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "タクシー",
+    "maxSpeed": 27,
+    "accel": 17,
+    "turnRate": 2.9,
+    "maxHp": 130,
+    "massRatio": 1,
+    "rearEndStability": 2.2,
+    "brakeFriction": 2.1,
+    "handbrakeSlide": 0.55,
+    "skidThreshold": 0.48,
+    "antiStrength": 1,
+    "colorHex": "#facc15",
+    "widthMeters": 1.9,
+    "lengthMeters": 4.3,
+    "heightMeters": 1.75,
+    "specialAction": "none"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

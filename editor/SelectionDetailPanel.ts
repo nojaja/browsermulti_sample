@@ -1,0 +1,243 @@
+import type { AssetManifest, EdgeElevationMode, RoadProfileId } from '../domain/schema/mapSchema';
+import {
+  describeAssetItem,
+  type EditorLayerController,
+  type SelectedItemDetail,
+  type TileRole,
+} from './EditorLayerController';
+import { CONNECTOR_LABELS, type ConnectorType } from './GraphEditOps';
+import { OBJECT_KIND_META } from './objectKindMeta';
+
+type TileSel = Extract<SelectedItemDetail, { kind: 'tile_cell' | 'tile_range' }>;
+type ElevSel = Extract<SelectedItemDetail, { kind: 'elevation_cell' | 'elevation_range' }>;
+type EdgeSel = Extract<SelectedItemDetail, { kind: 'edge' }>;
+
+const SELECT_STYLE = 'width:100%;margin:4px 0;';
+
+/**
+ * <option> 要素の HTML
+ * @param value 値
+ * @param label 表示ラベル
+ * @param selected 選択状態
+ * @returns option タグ
+ */
+function optionHtml(value: string, label: string, selected: boolean): string {
+  return `<option value="${value}"${selected ? ' selected' : ''}>${label}</option>`;
+}
+
+/**
+ * 処理名: 選択詳細パネルの描画
+ *
+ * 処理概要:
+ * 選択アイテムの種別に応じた詳細 HTML をパネルへ描き、編集用入力欄へ変更ハンドラを結び付ける
+ *
+ * 実装理由:
+ * 種別ごとの表示・編集 UI をエディタ本体から分離し、個別に読めるようにするため
+ * @param panel 描画先要素
+ * @param sel 選択アイテム（未選択は null）
+ * @param manifest アセットマニフェスト
+ * @param layerCtrl 編集コントローラ
+ * @param onEdited 入力欄で編集したあとに呼ぶ再描画処理
+ */
+export function renderSelectionDetail(
+  panel: HTMLElement,
+  sel: SelectedItemDetail | null,
+  manifest: AssetManifest,
+  layerCtrl: EditorLayerController,
+  onEdited: () => void,
+): void {
+  if (!sel) {
+    panel.innerHTML = '未選択（「選択・移動」ツールでノード・線・建物をクリック）';
+    return;
+  }
+  if (sel.kind === 'node') {
+    panel.innerHTML = `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)`;
+  } else if (sel.kind === 'stamp') {
+    const item = manifest.items[sel.assetId];
+    const desc = item ? describeAssetItem(item) : null;
+    panel.innerHTML = `<b>種別:</b> ${desc?.category ?? '配置スタンプ'}<br/><b>ID:</b> ${sel.id}<br/><b>assetId:</b> ${sel.assetId}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m)<br/><b>寸法:</b> ${item?.boundsMeters.join(' x ') ?? '-'}m`;
+  } else if (sel.kind === 'object') {
+    const meta = OBJECT_KIND_META[sel.objectKind];
+    panel.innerHTML = `<b>種別:</b> 配置オブジェクト (${meta.label})<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)`;
+  } else if (sel.kind === 'tile_cell' || sel.kind === 'tile_range') {
+    panel.innerHTML = tileDetailHtml(sel);
+    bindTileDetail(layerCtrl, onEdited);
+  } else if (sel.kind === 'elevation_cell' || sel.kind === 'elevation_range') {
+    panel.innerHTML = elevationDetailHtml(sel);
+    bindElevationDetail(layerCtrl, onEdited);
+  } else {
+    panel.innerHTML = edgeDetailHtml(sel);
+    bindEdgeDetail(layerCtrl, onEdited);
+  }
+}
+
+/**
+ * 処理名: タイル詳細 HTML
+ * @param sel タイルセル・範囲の選択
+ * @returns 範囲と区画役割セレクトの HTML
+ */
+function tileDetailHtml(sel: TileSel): string {
+  const countText =
+    sel.kind === 'tile_cell'
+      ? `(${sel.bx}, ${sel.by})`
+      : `(${sel.minBx}..${sel.maxBx}, ${sel.minBy}..${sel.maxBy}) [${(sel.maxBx - sel.minBx + 1) * (sel.maxBy - sel.minBy + 1)}件]`;
+  const curRole = sel.kind === 'tile_cell' ? sel.role : sel.commonRole;
+  return (
+    `<b>種別:</b> 区画タイル (10m)<br/><b>範囲:</b> ${countText}<br/>` +
+    `<b>区画役割 (一括変更):</b><br/>` +
+    `<select id="detail-tile-role" style="${SELECT_STYLE}">` +
+    optionHtml('', '', curRole === null) +
+    optionHtml('residential', '住宅', curRole === 'residential') +
+    optionHtml('commercial', '商業', curRole === 'commercial') +
+    optionHtml('office', 'オフィス', curRole === 'office') +
+    optionHtml('park', '公園・緑地', curRole === 'park') +
+    optionHtml('water', '水域', curRole === 'water') +
+    optionHtml('industrial', '工業・倉庫', curRole === 'industrial') +
+    `</select>`
+  );
+}
+
+/**
+ * 処理名: タイル詳細の入力配線
+ * @param layerCtrl 編集コントローラ
+ * @param onEdited 編集後の再描画処理
+ */
+function bindTileDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
+  const roleSel = document.getElementById('detail-tile-role') as HTMLSelectElement | null;
+  roleSel?.addEventListener('change', () => {
+    if (!roleSel.value) return;
+    layerCtrl.updateSelectedTileRole(roleSel.value as TileRole);
+    onEdited();
+  });
+}
+
+/**
+ * 処理名: スロープ有無セレクトの HTML
+ * @param id 要素 ID
+ * @param current 現在値（混在は null）
+ * @returns select タグ
+ */
+function slopeSelectHtml(id: string, current: boolean | null): string {
+  return (
+    `<select id="${id}" style="${SELECT_STYLE}">` +
+    optionHtml('', '', current === null) +
+    optionHtml('true', '有効 (スロープ)', current === true) +
+    optionHtml('false', '無効 (崖)', current === false) +
+    `</select>`
+  );
+}
+
+/**
+ * 処理名: 標高詳細 HTML
+ * @param sel 標高セル・範囲の選択
+ * @returns 範囲・標高入力・スロープセレクトの HTML
+ */
+function elevationDetailHtml(sel: ElevSel): string {
+  const isCell = sel.kind === 'elevation_cell';
+  const countText = isCell
+    ? `(${sel.rx}, ${sel.ry})`
+    : `(${sel.minRx}..${sel.maxRx}, ${sel.minRy}..${sel.maxRy}) [${(sel.maxRx - sel.minRx + 1) * (sel.maxRy - sel.minRy + 1)}件]`;
+  const curZ = isCell ? sel.z : sel.commonZ;
+  const curSE = isCell ? sel.slopeEast : sel.commonSlopeEast;
+  const curSS = isCell ? sel.slopeSouth : sel.commonSlopeSouth;
+  return (
+    `<b>種別:</b> 標高セル (25m)<br/><b>範囲:</b> ${countText}<br/>` +
+    `<b>標高 (m / 最大64):</b><br/>` +
+    `<input id="detail-elev-z" type="number" min="-64" max="64" step="1" value="${curZ ?? ''}" style="width:100%;margin:4px 0;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:3px 6px;" /><br/>` +
+    `<b>東側スロープ:</b><br/>` +
+    slopeSelectHtml('detail-elev-se', curSE) +
+    `<br/>` +
+    `<b>南側スロープ:</b><br/>` +
+    slopeSelectHtml('detail-elev-ss', curSS)
+  );
+}
+
+/**
+ * 処理名: 標高詳細の入力配線
+ * @param layerCtrl 編集コントローラ
+ * @param onEdited 編集後の再描画処理
+ */
+function bindElevationDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
+  const zInput = document.getElementById('detail-elev-z') as HTMLInputElement | null;
+  zInput?.addEventListener('change', () => {
+    if (zInput.value === '') return;
+    layerCtrl.updateSelectedElevation({ z: Number(zInput.value) });
+    onEdited();
+  });
+  const seSel = document.getElementById('detail-elev-se') as HTMLSelectElement | null;
+  seSel?.addEventListener('change', () => {
+    if (seSel.value === '') return;
+    layerCtrl.updateSelectedElevation({ slopeEast: seSel.value === 'true' });
+    onEdited();
+  });
+  const ssSel = document.getElementById('detail-elev-ss') as HTMLSelectElement | null;
+  ssSel?.addEventListener('change', () => {
+    if (ssSel.value === '') return;
+    layerCtrl.updateSelectedElevation({ slopeSouth: ssSel.value === 'true' });
+    onEdited();
+  });
+}
+
+/**
+ * 処理名: エッジ詳細 HTML
+ * @param sel エッジの選択
+ * @returns 接続・描画方式・車線規模・標高モード・指定高さ・歩道の HTML
+ */
+function edgeDetailHtml(sel: EdgeSel): string {
+  const customHeightHtml =
+    sel.elevationMode === 'custom'
+      ? `<b>指定高さ (m):</b> <input id="detail-edge-custom-height" type="number" value="${sel.customHeightMeters ?? 0}" min="-64" max="64" style="width:72px;margin:4px 0;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 4px;" /><br/>`
+      : '';
+  return (
+    `<b>種別:</b> グラフ線 (${sel.edgeKind})<br/><b>ID:</b> ${sel.id}<br/><b>接続:</b> ${sel.from} → ${sel.to}<br/>` +
+    `<b>線の描画方式:</b><br/>` +
+    `<select id="detail-edge-geometry" style="${SELECT_STYLE}">` +
+    (Object.keys(CONNECTOR_LABELS) as ConnectorType[])
+      .map((t) => optionHtml(t, CONNECTOR_LABELS[t], sel.geometryType === t))
+      .join('') +
+    `</select><br/>` +
+    `<b>線の太さ (車線規模):</b><br/>` +
+    `<select id="detail-edge-profile" style="${SELECT_STYLE}">` +
+    optionHtml('R1_2L', '2車線 (R1: 6.5m)', sel.roadProfile === 'R1_2L') +
+    optionHtml('R2_4L', '4車線 (R2: 13.0m)', sel.roadProfile === 'R2_4L') +
+    optionHtml('R3_4L_MED', '4車線+分離帯 (R3: 16.0m)', sel.roadProfile === 'R3_4L_MED') +
+    optionHtml('R4_6L_MED', '6車線+分離帯 (R4: 22.5m)', sel.roadProfile === 'R4_6L_MED') +
+    `</select><br/>` +
+    `<b>標高モード:</b><br/>` +
+    `<select id="detail-edge-elev" style="${SELECT_STYLE}">` +
+    optionHtml('ground', '地上 (タイル標高に追随)', sel.elevationMode === 'ground') +
+    optionHtml('viaduct', '高架橋 (タイル+10m)', sel.elevationMode === 'viaduct') +
+    optionHtml('custom', '高さ指定 (差分でトンネル/崖自動判別)', sel.elevationMode === 'custom') +
+    `</select><br/>` +
+    customHeightHtml +
+    `<b>歩道(左/右):</b> ${sel.sidewalkLeft} / ${sel.sidewalkRight}`
+  );
+}
+
+/**
+ * 処理名: エッジ詳細の入力配線
+ * @param layerCtrl 編集コントローラ
+ * @param onEdited 編集後の再描画処理
+ */
+function bindEdgeDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
+  const geomSel = document.getElementById('detail-edge-geometry') as HTMLSelectElement | null;
+  geomSel?.addEventListener('change', () => {
+    layerCtrl.updateSelectedEdge({ geometryType: geomSel.value as ConnectorType });
+    onEdited();
+  });
+  const profSel = document.getElementById('detail-edge-profile') as HTMLSelectElement | null;
+  profSel?.addEventListener('change', () => {
+    layerCtrl.updateSelectedEdge({ roadProfile: profSel.value as RoadProfileId });
+    onEdited();
+  });
+  const elevSel = document.getElementById('detail-edge-elev') as HTMLSelectElement | null;
+  elevSel?.addEventListener('change', () => {
+    layerCtrl.updateSelectedEdge({ elevationMode: elevSel.value as EdgeElevationMode });
+    onEdited();
+  });
+  const customHeightInput = document.getElementById('detail-edge-custom-height') as HTMLInputElement | null;
+  customHeightInput?.addEventListener('change', () => {
+    layerCtrl.updateSelectedEdge({ customHeightMeters: Number(customHeightInput.value) });
+    onEdited();
+  });
+}

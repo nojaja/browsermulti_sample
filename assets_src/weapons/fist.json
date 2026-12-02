@@ -1,0 +1,14 @@
+{
+  "spec": {
+    "name": "素手",
+    "damage": 15,
+    "pellets": 1,
+    "fireIntervalSec": 0.4,
+    "rangeMeters": 1.8,
+    "pickupAmmo": null,
+    "maxAmmo": null,
+    "explosionRadius": 0,
+    "isThrowable": false,
+    "appliesBurn": false
+  }
+}

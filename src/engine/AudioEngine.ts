@@ -1,9 +1,12 @@
 import type { VehicleCategory, WeaponId } from '../game/constants';
-import { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation } from './audioConfig';
+import { AUDIO_ASSET_PATHS, isLazyAudioKey, RADIO_STATIONS, type RadioStation } from './audioConfig';
 
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
 
 export type EngineProfile = 'sedan' | 'sports' | 'truck' | 'emergency';
+
+/** 選局ノイズの効果音アセットキー */
+const SFX_RADIO_STATIC = 'sfx/radio_static';
 
 /**
  * エンジン音プロファイル判定
@@ -18,6 +21,7 @@ export function getEngineSoundProfile(category?: VehicleCategory): EngineProfile
   if (category === 'sports' || category === 'agent_car') return 'sports';
   if (
     category === 'truck' ||
+    category === 'adtruck' ||
     category === 'bus' ||
     category === 'tank' ||
     category === 'apc' ||
@@ -43,6 +47,7 @@ export function getEngineSoundProfile(category?: VehicleCategory): EngineProfile
 export function getHornSoundProfile(category?: VehicleCategory): 'car' | 'truck' {
   if (
     category === 'truck' ||
+    category === 'adtruck' ||
     category === 'bus' ||
     category === 'swat' ||
     category === 'apc' ||
@@ -119,12 +124,27 @@ export function computeEnginePitchAndCutoff(
   return { pitchHz, cutoffHz, playbackRate };
 }
 
+/** カーラジオ背景ホワイトノイズのゲイン */
+const RADIO_NOISE_GAIN = 0.012;
+/** 曲の読み込み中に流すラジオノイズのゲイン */
+const RADIO_STATIC_LOOP_GAIN = 0.08;
+
 interface LoopHandle {
   key: string;
   source: AudioBufferSourceNode;
   gain: GainNode;
   filter?: BiquadFilterNode;
   panner?: StereoPannerNode;
+}
+
+/** 車両 BGM 1 曲の再生指定 */
+export interface VehicleMusicPlayback {
+  /** 音声アセットキー */
+  track: string;
+  /** 音量（距離減衰後） */
+  gain: number;
+  /** ステレオパン（-1..1） */
+  pan: number;
 }
 
 interface VehicleRadioState {
@@ -145,6 +165,9 @@ export class AudioEngine {
   private bgmVolume = 0.5;
   private seVolume = 0.8;
   private buffers = new Map<string, AudioBuffer>();
+  /** 遅延読み込み中・取得に失敗した音声アセットキー */
+  private loadingKeys = new Set<string>();
+  private failedKeys = new Set<string>();
   private preloadStarted = false;
   private menuBgmDesired = false;
   private silentUnlocked = false;
@@ -159,6 +182,9 @@ export class AudioEngine {
 
   // ループチャンネル群
   private radioLoop: LoopHandle | null = null;
+  private radioStaticLoop: LoopHandle | null = null;
+  /** 車両 BGM のループ（曲ごと） */
+  private vehicleMusicLoops = new Map<string, LoopHandle>();
   private radioNoiseSource: AudioBufferSourceNode | null = null;
   private radioNoiseGain: GainNode | null = null;
   private menuBgmLoop: LoopHandle | null = null;
@@ -172,6 +198,7 @@ export class AudioEngine {
   private radioStep = 0;
   private radioTimer = 0;
   private radioPositionSec = 0;
+  private radioFilterEnabled = true;
   private activeVehicleId: string | null = null;
   private vehicleRadios = new Map<string, VehicleRadioState>();
   private lastCollisionMs = 0;
@@ -264,28 +291,57 @@ export class AudioEngine {
    */
   async preloadAssets(): Promise<void> {
     if (!this.ctx || typeof fetch === 'undefined') return;
-    const entries = Object.entries(AUDIO_ASSET_PATHS);
-    await Promise.allSettled(
-      entries.map(async ([key, urlOrUrls]) => {
-        if (this.buffers.has(key) || !this.ctx) return;
-        const candidates = Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls];
-        for (const url of candidates) {
-          try {
-            const res = await fetch(url);
-            if (!res.ok) continue;
-            const arr = await res.arrayBuffer();
-            const decoded = await this.ctx.decodeAudioData(arr);
-            this.buffers.set(key, decoded);
-            return;
-          } catch {
-            // 次の候補フォーマット、またはプロシージャル合成へフォールバック
-          }
-        }
-      }),
-    );
+    // ラジオ曲・車両 BGM は遅延読み込み（requestBuffer）
+    const keys = Object.keys(AUDIO_ASSET_PATHS).filter((key) => !isLazyAudioKey(key));
+    await Promise.allSettled(keys.map((key) => this.loadBuffer(key)));
     if (this.menuBgmDesired && !this.menuBgmLoop) {
       this.startMenuBgm();
     }
+  }
+
+  /**
+   * 音源 1 件の取得・デコード
+   * 候補 URL を順に試し、最初に成功したものをバッファへキャッシュする。
+   * @param key 音声アセットキー
+   * @returns 読み込めたら true
+   */
+  private async loadBuffer(key: string): Promise<boolean> {
+    const urlOrUrls = AUDIO_ASSET_PATHS[key];
+    if (this.buffers.has(key)) return true;
+    if (!this.ctx || !urlOrUrls || typeof fetch === 'undefined') return false;
+    const candidates = Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const arr = await res.arrayBuffer();
+        const decoded = await this.ctx.decodeAudioData(arr);
+        this.buffers.set(key, decoded);
+        return true;
+      } catch {
+        // 次の候補フォーマット、またはプロシージャル合成へフォールバック
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 遅延読み込み音源の取得要求
+   * 未取得なら 1 度だけ取得を始める（読み込み中・失敗済みは何もしない）。完了後の再生は次フレームの更新で行う。
+   * @param key 音声アセットキー
+   * @returns 読み込み状態（loaded: 再生可能、loading: 読み込み中、failed: 取得できなかった）
+   */
+  private requestBuffer(key: string): 'loaded' | 'loading' | 'failed' {
+    if (this.buffers.has(key)) return 'loaded';
+    if (this.failedKeys.has(key)) return 'failed';
+    if (!this.loadingKeys.has(key)) {
+      this.loadingKeys.add(key);
+      void this.loadBuffer(key).then((ok) => {
+        this.loadingKeys.delete(key);
+        if (!ok) this.failedKeys.add(key);
+      });
+    }
+    return 'loading';
   }
 
   /**
@@ -341,6 +397,41 @@ export class AudioEngine {
   }
 
   /**
+   * ラジオ帯域フィルタ ON/OFF 切替
+   *
+   * カーラジオのバンドパスフィルタと背景ノイズの有効状態を反転し、再生中のループへ即時反映する。
+   * ラジオ質感エフェクトの有無を聴き比べられるようにするため。
+   * @returns 切替後にフィルタが有効なら true
+   */
+  toggleRadioFilter(): boolean {
+    this.radioFilterEnabled = !this.radioFilterEnabled;
+    if (this.radioLoop?.filter) {
+      this.applyRadioFilterType(this.radioLoop.filter);
+    }
+    if (this.radioNoiseGain) {
+      this.radioNoiseGain.gain.value = this.radioFilterEnabled ? RADIO_NOISE_GAIN : 0;
+    }
+    return this.radioFilterEnabled;
+  }
+
+  /**
+   * ラジオ帯域フィルタ有効状態取得
+   * @returns フィルタが有効なら true
+   */
+  isRadioFilterEnabled(): boolean {
+    return this.radioFilterEnabled;
+  }
+
+  /**
+   * ラジオ帯域フィルタ種別適用
+   * @param filter 対象のフィルタノード
+   * @description 有効時は bandpass、無効時は振幅特性がフラットな allpass にしてノード接続を変えずにバイパスする。
+   */
+  private applyRadioFilterType(filter: BiquadFilterNode): void {
+    filter.type = this.radioFilterEnabled ? 'bandpass' : 'allpass';
+  }
+
+  /**
    * 現在のラジオ局取得
    *
    * 選択中のラジオ局定義オブジェクトを返す。
@@ -378,7 +469,7 @@ export class AudioEngine {
     }
     this.stopRadioLoop();
     if (withStatic) {
-      this.playBufferOrFallback('sfx/radio_static', 0.25, () => this.playProceduralNoiseBurst(0.18, 1200, 0.14));
+      this.playBufferOrFallback(SFX_RADIO_STATIC, 0.25, () => this.playProceduralNoiseBurst(0.18, 1200, 0.14));
     }
     return this.getCurrentStation();
   }
@@ -830,6 +921,7 @@ export class AudioEngine {
    * @param params.trainActive 山手線列車アクティブフラグ
    * @param params.trainSpeed 山手線列車速度（m/s）
    * @param params.trainDistance 山手線列車距離（メートル）
+   * @param params.vehicleMusic 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両の音量・ステレオパン）
    */
   updateSpatialAmbience(params: {
     inGame: boolean;
@@ -843,6 +935,7 @@ export class AudioEngine {
     trainActive: boolean;
     trainSpeed: number;
     trainDistance: number;
+    vehicleMusic?: ReadonlyArray<VehicleMusicPlayback>;
   }): void {
     if (!this.ctx || !this.masterGain) return;
     if (!params.inGame) {
@@ -859,6 +952,42 @@ export class AudioEngine {
       params.hornDistance ?? Infinity,
       params.hornPan ?? 0,
     );
+    this.updateVehicleMusicLoops(params.vehicleMusic ?? []);
+  }
+
+  /**
+   * 再生対象から外れた車両 BGM ループを停止する
+   * @param wanted 再生継続する曲キーの集合
+   */
+  private stopUnusedVehicleMusicLoops(wanted: Set<string>): void {
+    for (const [track, handle] of this.vehicleMusicLoops) {
+      if (wanted.has(track)) continue;
+      this.stopLoopHandle(handle);
+      this.vehicleMusicLoops.delete(track);
+    }
+  }
+
+  /**
+   * 車両 BGM ループ更新
+   * 指定された曲を取得し（遅延読み込み。読み込むまでは無音）、読み込み後は距離に応じた音量・ステレオパンでループ再生する。
+   * 指定から外れた曲（聞こえる範囲の外・流すタイミング外）は止める。
+   * @param list 曲ごとの音量・ステレオパン
+   */
+  private updateVehicleMusicLoops(list: ReadonlyArray<VehicleMusicPlayback>): void {
+    this.stopUnusedVehicleMusicLoops(new Set(list.map((m) => m.track)));
+    for (const m of list) {
+      if (this.requestBuffer(m.track) !== 'loaded') continue;
+      const buf = this.buffers.get(m.track);
+      if (!buf || !this.ctx) continue;
+      const pan = Math.max(-0.85, Math.min(0.85, m.pan));
+      const handle = this.vehicleMusicLoops.get(m.track);
+      if (handle) {
+        handle.gain.gain.setTargetAtTime(m.gain, this.ctx.currentTime, 0.1);
+        handle.panner?.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.1);
+      } else {
+        this.vehicleMusicLoops.set(m.track, this.startSimpleLoop(m.track, buf, m.gain, pan, this.bgmGain));
+      }
+    }
   }
 
   /**
@@ -1009,6 +1138,8 @@ export class AudioEngine {
       return;
     }
 
+    // 局の曲は選局したときに取得し（遅延読み込み）、読み込むまではラジオノイズを流す
+    const status = st.assetKey ? this.requestBuffer(st.assetKey) : 'failed';
     const buf = st.assetKey ? this.buffers.get(st.assetKey) : undefined;
     if (buf) {
       if (!this.radioLoop || this.radioLoop.key !== st.assetKey) {
@@ -1017,9 +1148,47 @@ export class AudioEngine {
       this.advanceRadioPosition(dt, buf.duration);
       return;
     }
+    if (status === 'loading') {
+      this.startRadioStaticLoop();
+      return;
+    }
 
-    // フォールバック: プロシージャルステップ再生
+    // フォールバック（曲を取得できなかった局）: プロシージャルステップ再生
+    this.stopRadioStaticLoop();
     this.stepProceduralRadio(st, dt);
+  }
+
+  /**
+   * 曲の読み込み中に流すラジオノイズのループ開始（再生中なら何もしない）
+   * @description 選局ノイズ（sfx/radio_static）、未読み込みならホワイトノイズをバンドパスで絞ってループ再生する。
+   */
+  private startRadioStaticLoop(): void {
+    if (this.radioStaticLoop || !this.ctx || !this.masterGain) return;
+    const buf = this.buffers.get(SFX_RADIO_STATIC) ?? this.noiseBuffer;
+    if (!buf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const bp = this.ctx.createBiquadFilter();
+    this.applyRadioFilterType(bp);
+    bp.frequency.value = 1200;
+    bp.Q.value = 0.5;
+    const g = this.ctx.createGain();
+    g.gain.value = RADIO_STATIC_LOOP_GAIN;
+    src
+      .connect(bp)
+      .connect(g)
+      .connect(this.bgmGain ?? this.masterGain);
+    src.start();
+    this.radioStaticLoop = { key: SFX_RADIO_STATIC, source: src, gain: g, filter: bp };
+  }
+
+  /**
+   * ラジオノイズのループ停止
+   */
+  private stopRadioStaticLoop(): void {
+    this.stopLoopHandle(this.radioStaticLoop);
+    this.radioStaticLoop = null;
   }
 
   /**
@@ -1038,9 +1207,9 @@ export class AudioEngine {
 
     // 仕様§8: バンドパスフィルタ (300Hz〜3,400Hz 中心) + 軽微なホワイトノイズ
     const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass';
+    this.applyRadioFilterType(bp);
     bp.frequency.value = 1150;
-    bp.Q.value = 0.75;
+    bp.Q.value = 0.38;
 
     const g = this.ctx.createGain();
     g.gain.value = 0.2;
@@ -1057,7 +1226,7 @@ export class AudioEngine {
       ns.buffer = this.noiseBuffer;
       ns.loop = true;
       const ng = this.ctx.createGain();
-      ng.gain.value = 0.012;
+      ng.gain.value = this.radioFilterEnabled ? RADIO_NOISE_GAIN : 0;
       ns.connect(ng).connect(bp);
       ns.start();
       this.radioNoiseSource = ns;
@@ -1107,7 +1276,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const filt = this.ctx.createBiquadFilter();
-    filt.type = 'bandpass';
+    this.applyRadioFilterType(filt);
     filt.frequency.value = 1200;
     const g = this.ctx.createGain();
     osc.type = 'triangle';
@@ -1233,11 +1402,18 @@ export class AudioEngine {
    * @param buffer 再生する AudioBuffer
    * @param gainValue 初期ゲイン
    * @param panValue ステレオパン値（-1..1、省略時はパンナーなし）
+   * @param output 出力先（省略時は効果音バス。BGM は BGM バス）
    * @returns 管理用 LoopHandle
    */
-  private startSimpleLoop(key: string, buffer: AudioBuffer, gainValue: number, panValue?: number): LoopHandle {
+  private startSimpleLoop(
+    key: string,
+    buffer: AudioBuffer,
+    gainValue: number,
+    panValue?: number,
+    output?: GainNode | null,
+  ): LoopHandle {
     const ctx = this.ctx;
-    const dest = this.seGain ?? this.masterGain;
+    const dest = output ?? this.seGain ?? this.masterGain;
     if (!ctx || !dest) {
       throw new Error('AudioEngine is not initialized');
     }
@@ -1311,6 +1487,7 @@ export class AudioEngine {
   private stopRadioLoop(): void {
     this.stopLoopHandle(this.radioLoop);
     this.radioLoop = null;
+    this.stopRadioStaticLoop();
     if (this.radioNoiseSource) {
       try {
         this.radioNoiseSource.stop();
@@ -1339,5 +1516,7 @@ export class AudioEngine {
     this.hornLoop = null;
     this.stopLoopHandle(this.trainLoop);
     this.trainLoop = null;
+    for (const handle of this.vehicleMusicLoops.values()) this.stopLoopHandle(handle);
+    this.vehicleMusicLoops.clear();
   }
 }

@@ -1,0 +1,15 @@
+{
+  "spec": {
+    "name": "エレクトロガン",
+    "damage": 40,
+    "pellets": 1,
+    "fireIntervalSec": 0.05,
+    "rangeMeters": 14,
+    "pickupAmmo": 100,
+    "maxAmmo": 200,
+    "explosionRadius": 0,
+    "isThrowable": false,
+    "appliesBurn": false,
+    "isElectro": true
+  }
+}

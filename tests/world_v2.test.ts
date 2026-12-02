@@ -10,6 +10,7 @@ import {
 } from '../src/map/MapData';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import { InputAction } from '../src/input/InputManager';
+import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 /**
  * 条件一致タイルのワールド中心座標検索
@@ -32,29 +33,6 @@ function findMapTileCenter(
     }
   }
   return null;
-}
-
-/**
- * 坂・崖検証用の段差マップ領域セットアップ
- *
- * 指定した WorldState の一部領域を平坦な道路に書き換え、
- * 西側 elev=1、東側 elev=2、ty=11 のみにスロープ、ty=13 に崖を構成する。
- * テストケース内のマップ書き換えループを分離して認知的複雑度を抑えるために定義。
- * @param world - 書き換え対象の WorldState
- */
-function setupSlopeAndCliffPatch(world: WorldState): void {
-  const m = world.map;
-  for (let ty = 10; ty <= 14; ty++) {
-    for (let tx = 10; tx <= 15; tx++) {
-      const i = ty * m.width + tx;
-      m.tiles[i] = TileType.ROAD;
-      m.medianTiles[i] = 0;
-      m.slopeTiles[i] = 0;
-      m.baseElevations[i] = tx <= 12 ? 1 : 2;
-    }
-  }
-  // ty=11, tx=12 に東向き上り坂 (slopeTiles = 2)
-  m.slopeTiles[11 * m.width + 12] = 2;
 }
 
 /**
@@ -221,16 +199,9 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
   });
 
   it('坂(スロープ)からは低い場所から高い場所へ登れ、坂以外(崖)からは登れないが、高い場所からは坂でも坂以外でも降りられる', () => {
-    // テスト用の小さな段差マップを作成: 左半分(x<16)は elev=1, 右半分(x>=16)は elev=2
-    // y=16 の道路だけ x=15 がスロープ (elev 1 -> 2), y=24 はスロープなしの崖
-    const topo = generateDefaultTopology('shibuya');
-    const baseMap = compileCityMap(topo, { blocks: {} }, { patches: [] }, 'shibuya');
-    const ts = baseMap.tileSize;
-
-    // 明確なテスト環境をパッチで構成する:
-    // tx=10..15, ty=10..15 を平坦な ROAD にして、tx=10..12 を elev=1, tx=13..15 を elev=2 にする
-    // ty=11 のみ tx=12 に東向き上り坂 (slopeTiles = 2) を設定し、ty=13 は崖（坂なし）にする
-    const world = new WorldState({
+    // v3 の地面標高は 25m 地形セルから評価されるため、地形セルで低台 (x < 50m) と高台 (x >= 50m) を造成し、
+    // y 25〜50m の帯だけスロープ、y 50〜75m の帯はスロープ無しの崖にする
+    const { world, layout } = createWorldWithStepAndRamp({
       mode: 'points',
       mapId: 'shibuya',
       targetValue: 50000,
@@ -238,59 +209,68 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       copsEnabled: false,
       maxWantedLevel: 4,
     });
-    setupSlopeAndCliffPatch(world);
+    {
+      const { stepX, rampStartX, lowZ, highZ } = layout;
+      const rampY = (layout.rampY0 + layout.rampY1) / 2;
+      const cliffY = (layout.cliffY0 + layout.cliffY1) / 2;
+      paveArea(world, 0, layout.rampY0, stepX + 20, layout.cliffY1, TileType.ROAD);
+      // 舗装した道路に NPC 車両・歩行者が湧いて進路を塞がないよう交通を止める
+      for (const z of world.map.mapZones) {
+        z.car_density = 0;
+        z.ped_density = 0;
+      }
+      world.vehicles.clear();
+      world.npcManager.pedestrians.length = 0;
 
-    // 1. スロープタイル (tx=12) 上では線形補間される (左端 1.5m -> 右端 3.0m)
-    const slopeLeftZ = world.getGroundElevationAt(12 * ts + 0.1, 11.5 * ts);
-    const slopeMidZ = world.getGroundElevationAt(12.5 * ts, 11.5 * ts);
-    const slopeRightZ = world.getGroundElevationAt(13 * ts - 0.1, 11.5 * ts);
-    expect(slopeLeftZ).toBeCloseTo(1 * ELEVATION_STEP_METERS, 1);
-    expect(slopeMidZ).toBeCloseTo(1.5 * ELEVATION_STEP_METERS, 1);
-    expect(slopeRightZ).toBeCloseTo(2 * ELEVATION_STEP_METERS, 1);
+      // 1. スロープ上では線形補間される (左端 1.5m -> 右端 3.0m)
+      expect(world.getGroundElevationAt(rampStartX + 0.1, rampY)).toBeCloseTo(lowZ, 1);
+      expect(world.getGroundElevationAt((rampStartX + stepX) / 2, rampY)).toBeCloseTo((lowZ + highZ) / 2, 1);
+      expect(world.getGroundElevationAt(stepX - 0.1, rampY)).toBeCloseTo(highZ, 1);
 
-    // 2. 坂以外(崖: ty=13)からは低い側(tx=12) -> 高い側(tx=13) へ歩いて登れない
-    const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 12.5 * ts;
-    p1.y = 13.5 * ts;
-    p1.z = 1 * ELEVATION_STEP_METERS;
-    p1.vz = 0;
-    stepWithConstantInput(world, 'p1', 40, 1, { moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
-    expect(p1.x).toBeLessThan(13 * ts);
+      // 2. 坂以外(崖)からは低い側 -> 高い側へ歩いて登れない
+      const p1 = world.addPlayer('p1', 'Alice', false);
+      p1.x = stepX - 6;
+      p1.y = cliffY;
+      p1.z = lowZ;
+      p1.vz = 0;
+      stepWithConstantInput(world, 'p1', 60, 1, { moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
+      expect(p1.x).toBeLessThan(stepX);
 
-    // 3. 坂(ty=11)からは低い側(tx=11.5) -> 高い側(tx=13.5) へ歩いて登れる
-    p1.x = 11.5 * ts;
-    p1.y = 11.5 * ts;
-    p1.z = 1 * ELEVATION_STEP_METERS;
-    p1.vz = 0;
-    stepWithConstantInput(world, 'p1', 90, 100, { moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
-    expect(p1.x).toBeGreaterThan(13 * ts);
-    expect(p1.z).toBeCloseTo(2 * ELEVATION_STEP_METERS, 2);
+      // 3. 坂からは低い側 -> 高い側へ歩いて登れる
+      p1.x = rampStartX - 4;
+      p1.y = rampY;
+      p1.z = lowZ;
+      p1.vz = 0;
+      stepWithConstantInput(world, 'p1', 420, 100, { moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
+      expect(p1.x).toBeGreaterThan(stepX);
+      expect(p1.z).toBeCloseTo(highZ, 2);
 
-    // 4. 高い側(tx=13.5)から坂以外(崖: ty=13)へ降りると、落下して低い側(tx=12.5)へ着地できる
-    p1.x = 13.5 * ts;
-    p1.y = 13.5 * ts;
-    p1.z = 2 * ELEVATION_STEP_METERS;
-    p1.vz = 0;
-    stepWithConstantInput(world, 'p1', 90, 200, { moveX: -1, moveY: 0, aimAngle: Math.PI, actions: InputAction.SPRINT });
-    expect(p1.x).toBeLessThan(13 * ts);
-    expect(p1.z).toBeCloseTo(1 * ELEVATION_STEP_METERS, 2);
+      // 4. 高い側から坂以外(崖)へ降りると、落下して低い側へ着地できる
+      p1.x = stepX + 4;
+      p1.y = cliffY;
+      p1.z = highZ;
+      p1.vz = 0;
+      stepWithConstantInput(world, 'p1', 120, 600, { moveX: -1, moveY: 0, aimAngle: Math.PI, actions: InputAction.SPRINT });
+      expect(p1.x).toBeLessThan(stepX);
+      expect(p1.z).toBeCloseTo(lowZ, 2);
 
-    // 5. 車両でも坂(ty=11)からは低い側(tx=10.5) -> 高い側(tx=13.5) へ運転して登れる
-    const car = world.spawnVehicle('sedan', 10.5 * ts, 11.5 * ts, 0);
-    car.driverId = p1.id;
-    p1.vehicleId = car.id;
-    stepWithConstantInput(world, 'p1', 120, 300, { moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
-    expect(car.x).toBeGreaterThan(13 * ts);
-    expect(car.z).toBeCloseTo(2 * ELEVATION_STEP_METERS, 2);
+      // 5. 車両でも坂からは低い側 -> 高い側へ運転して登れる
+      const car = world.spawnVehicle('sedan', rampStartX - 8, rampY, 0);
+      car.driverId = p1.id;
+      p1.vehicleId = car.id;
+      stepWithConstantInput(world, 'p1', 300, 800, { moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
+      expect(car.x).toBeGreaterThan(stepX);
+      expect(car.z).toBeCloseTo(highZ, 2);
 
-    // 6. 車両でも坂以外(崖: ty=13)からは低い側 -> 高い側へ登れない
-    car.x = 11.5 * ts;
-    car.y = 13.5 * ts;
-    car.z = 1 * ELEVATION_STEP_METERS;
-    car.vx = 0;
-    car.vy = 0;
-    car.angle = 0;
-    stepWithConstantInput(world, 'p1', 60, 500, { moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
-    expect(car.x).toBeLessThan(13 * ts);
+      // 6. 車両でも坂以外(崖)からは低い側 -> 高い側へ登れない
+      car.x = stepX - 8;
+      car.y = cliffY;
+      car.z = lowZ;
+      car.vx = 0;
+      car.vy = 0;
+      car.angle = 0;
+      stepWithConstantInput(world, 'p1', 90, 1200, { moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
+      expect(car.x).toBeLessThan(stepX);
+    }
   });
 });

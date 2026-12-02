@@ -2,7 +2,18 @@ node_modules/
 dist/
 coverage/
 .vite/
+.cache/
 *.local
 public/assets/
-assets_src/4views/
+public/maps/v3/
 assets_src/audio/
+.mutator/
+docs/typedoc-md/
+.mutator/
+*.zip
+*.mp3
+# assets_src から集約するゲームパラメータ (npm run assets:data で生成)
+src/game/data/vehicles.json
+src/game/data/weapons.json
+src/game/data/game.json
+src/game/data/npc.json

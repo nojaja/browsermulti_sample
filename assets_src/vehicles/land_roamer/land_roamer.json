@@ -1,0 +1,31 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "ランドローマー",
+    "maxSpeed": 27,
+    "accel": 17,
+    "turnRate": 2.7,
+    "maxHp": 240,
+    "massRatio": 1.7,
+    "rearEndStability": 2.6,
+    "brakeFriction": 2.2,
+    "handbrakeSlide": 0.45,
+    "skidThreshold": 0.5,
+    "antiStrength": 0.65,
+    "colorHex": "#65a30d",
+    "widthMeters": 2.1,
+    "lengthMeters": 4.6,
+    "heightMeters": 2,
+    "specialAction": "armored",
+    "isLawEnforcement": true
+  },
+  "credit": {
+    "author": "リソース作成チーム",
+    "license": "Internal",
+    "attributionRequired": false
+  }
+}

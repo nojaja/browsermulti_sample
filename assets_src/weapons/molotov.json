@@ -1,0 +1,14 @@
+{
+  "spec": {
+    "name": "火炎瓶",
+    "damage": 50,
+    "pellets": 1,
+    "fireIntervalSec": 0.8,
+    "rangeMeters": 16,
+    "pickupAmmo": 6,
+    "maxAmmo": 20,
+    "explosionRadius": 3.5,
+    "isThrowable": true,
+    "appliesBurn": true
+  }
+}

@@ -14,6 +14,7 @@ import { computeRadarIndicators } from '../src/ui/RadarIndicator';
 import { WorldState } from '../src/game/WorldState';
 import { KillCause } from '../src/game/rules/GameRules';
 import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * WAV ファイルサンプル読み取り
@@ -326,14 +327,13 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     }
   });
 
-  it('BGM・ラジオのアセットパスは wav ではなく ogg 優先・mp3 フォールバックで定義されている', () => {
+  it('BGM・ラジオのアセットパスは wav ではなく ogg 優先（候補配列の場合は mp3 フォールバック）で定義されている', () => {
     const bgmEntries = Object.entries(AUDIO_ASSET_PATHS).filter(([key]) => key.startsWith('bgm/'));
     expect(bgmEntries.length).toBeGreaterThanOrEqual(8);
     for (const [, candidates] of bgmEntries) {
-      expect(Array.isArray(candidates)).toBe(true);
-      const list = candidates as string[];
+      const list = Array.isArray(candidates) ? candidates : [candidates];
       expect(list[0].endsWith('.ogg')).toBe(true);
-      expect(list[1].endsWith('.mp3')).toBe(true);
+      expect(list.slice(1).every((p) => p.endsWith('.mp3'))).toBe(true);
       expect(list.some((p) => p.endsWith('.wav'))).toBe(false);
     }
   });
@@ -394,7 +394,7 @@ function assertWavLufsInRange(
   expect(lufs, `${rel} LUFS`).toBeLessThan(maxLufs);
 }
 
-  it('仕様書通り SE (-12 LUFS) と BGM (-18 LUFS) の音声アセットが生成・正規化され台帳に登録されている', () => {
+  it('仕様書通り SE (-12 LUFS) が生成・正規化され、BGM (OGG) とともに台帳に登録されている', () => {
     const root = process.cwd();
     const seFiles = [
       'assets/sfx/engine_sedan.wav',
@@ -427,16 +427,6 @@ function assertWavLufsInRange(
     ];
     for (const rel of externalSeFiles) {
       assertWavLufsInRange(root, rel, -16.0, -10.0, false);
-    }
-
-    const bgmWavFiles = [
-      'assets/bgm/radio_shibuya_fm.wav',
-      'assets/bgm/radio_tokyo_synth.wav',
-      'assets/bgm/radio_shinjuku_rock.wav',
-      'assets/bgm/radio_akiba_lofi.wav',
-    ];
-    for (const rel of bgmWavFiles) {
-      assertWavLufsInRange(root, rel, -20.0, -16.0, true);
     }
 
     const musmusOggFiles = [
@@ -820,16 +810,20 @@ function assertWavLufsInRange(
     victim.invulnTimer = 0;
     victim.vehicleRamCooldown = 0;
 
-    const v = world.spawnVehicle('sedan', 120, 120, 0);
+    // 建物や段差で衝突前に押し戻されない開けた平坦な道路上で轢かせる
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
+    expect(spot).not.toBeNull();
+    const { x, y } = spot!;
+    const v = world.spawnVehicle('sedan', x - 1, y, 0);
     driver.vehicleId = v.id;
     v.driverId = driver.id;
     v.vx = 18;
     v.vy = 0;
 
-    // 車両の進行方向前方（x = 122 付近）にプレイヤーとNPC歩行者を配置
-    victim.x = 122.0;
-    victim.y = 120;
-    const ped = world.npcManager.spawnPedestrian('civilian', 122.2, 120.2);
+    // 車両の進行方向前方（2m 先付近）にプレイヤーとNPC歩行者を配置
+    victim.x = x + 1;
+    victim.y = y;
+    const ped = world.npcManager.spawnPedestrian('civilian', x + 1.2, y + 0.2);
 
     world.step(0.016);
 

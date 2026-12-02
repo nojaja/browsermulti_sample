@@ -14,43 +14,78 @@
   * そのため、`SharedArrayBuffer` を必要とするマルチスレッド版 WASM は使用せず、**シングルスレッド版 Rapier2D（`@dimforge/rapier2d-compat`）**を採用する。
 * **外部通信の限定**:
   * ゲーム実行中の必須通信は、マルチプレイ接続時におけるパブリック STUN サーバー（例：`stun:stun.l.google.com:19302` 等）への ICE Candidate 解決、およびピア間の直接 WebRTC DataChannel 通信のみとする。
-  * アセット（画像・音声・マップバイナリ）はすべて `public/` または Vite バンドルに含め、オフライン（1人プレイ）時は外部ネットワーク接続なしで動作する。
+  * アセット（画像・音声・`asset-manifest.json`・マップ常駐データおよびリージョン単位分割バイナリ）はすべて静的配信（`public/` または Vite バンドル）に含め、オフライン（1人プレイ）時は外部ネットワーク接続なしで動作する。
+  * ゲームクライアントは [map_architecture_and_editor_spec.md](./map_architecture_and_editor_spec.md) 第 5 章に基づく**実ゲーム画面プレビューモード**を備え、別タブのマップエディタから **IndexedDB / BroadcastChannel** 経由で受け取った編集中のプロジェクトデータと注目チャンク座標を即座にロード・試走できること。
 
-### 1.2 推奨ディレクトリ構成（Vite + TypeScript）
+### 1.2 推奨ディレクトリ構成（4 実行単位分離・共通ドメイン単一ソース化）
+
+[map_architecture_and_editor_spec.md](./map_architecture_and_editor_spec.md) 第 7 章に基づき、**「共通ドメインロジック」「ゲーム本体 兼 実ゲームプレビュー」「マップエディタ」「TypeScript 変換 CLI 群」**の 4 実行単位を明確に分離し、DOM / Node.js API 非依存の共通ドメインロジックを単一ソース化する。
 
 ```text
-src/
-├── main.ts                     # エントリポイント・初期化
+domain/                         # 【共通ドメインロジック】DOM / Node.js API 非依存・単一ソース
+├── schema/                     # プロジェクトJSON・asset-manifest.json・リージョンバイナリ型定義
+├── math/                       # 決定論的PRNG (Mulberry32) / Rendezvous Hashing / スプライン展開
+├── road/                       # 4レイヤー道路断面展開・交差点自動トリム・地形密着（地形三角形での切り分け）
+├── terrain/                    # 25m地形表面（双線形・TerrainSurface）・サブ格子地形メッシュ・崖のスロープ化
+└── placement/                  # 多角形ゾーニング・10mマルチブロック衝突判定（標高は TerrainSurface を参照）
+
+src/                            # 【ゲーム本体 兼 実ゲームプレビュー】
+├── main.ts                     # エントリポイント（本番モード / プレビューモード切替）
 ├── app/
 │   ├── GameApp.ts              # 全体ライフサイクル・画面遷移管理
+│   ├── PreviewBridge.ts        # IndexedDB / BroadcastChannel 経由のエディタ連携受信
+│   ├── DebugSeed.ts            # 試合シードの決定（ホスト配信 → ?seed= → 新規）・再現用URL（F8 / gameDebug）
 │   └── StorageService.ts       # localStorage による設定・戦績保存
 ├── engine/
 │   ├── Loop.ts                 # Fixed Timestep (60Hz) + rAF レンダリングループ
-│   ├── PhysicsWorld.ts         # Rapier2D (WASM) + Z軸高さ・スロープソルバー
-│   ├── CameraController.ts     # 透視投影追従・速度連動ズーム・先読み
-│   ├── ChunkRenderer.ts        # Three.js 3D地形チャンクメッシュ描画
+│   ├── PhysicsWorld.ts         # Rapier2D (WASM) + 高度バンド別多層コリジョンフィルタ
+│   ├── CameraController.ts     # 透視投影追従・速度連動ズーム・先読み・カメラモード（標準/航空写真）姿勢算出 computeCameraPose
+│   ├── PreviewCameraRig.ts     # プレビュー用カメラ（実ゲームプレビュー/エディタ3D簡易プレビュー共用。標準・航空写真=CameraController、自由俯瞰3種）
+│   ├── ChunkRenderer.ts        # 3段階ロードリング対応 3D構造物・4レイヤー道路・地形描画
 │   ├── SpriteStackRenderer.ts  # InstancedMesh 積層描画 + FBO アウトラインパス
 │   ├── DecalParticlePool.ts    # リングバッファ（GCゼロ）デカール・VFX
 │   └── AudioEngine.ts          # Web Audio API 空間音響・エンジンピッチ変調・ラジオ
 ├── game/
-│   ├── WorldState.ts           # ECS / TypedArray ベースのエンティティ管理
+│   ├── WorldState.ts           # ECS / TypedArray ベースのエンティティ管理・非ロード周回NPC抽象運行
+│   ├── GameRandom.ts           # ワールドごとのシード付き乱数（ロジックは Math.random を使わない）
+│   ├── config/                 # ゲームパラメータの型付き定数（data/*.json をビルド時 import して変換）
+│   ├── data/                   # assets_src から集約したパラメータ JSON（npm run assets:data で生成・git 管理外）
 │   ├── rules/                  # Frag / Points / Tag 勝利判定・スコアリング
 │   ├── entities/               # Player, Vehicle, Projectile, Pickup, Train
 │   └── ai/                     # 市民・警察・AI Bot プレイヤーロジック
 ├── map/
-│   ├── MapLoader.ts            # map_chunks.bin パーサー・エリア切り出し
-│   └── RoadGraph.ts            # レーン・信号・ナビゲーションパス
+│   ├── RegionStreamer.ts       # 常駐データ(global-graph/chunk-summaries) + 4x4リージョンLRUストリーミング
+│   ├── RoadNavigation.ts       # ベクターグラフ進行度 t ベース車両AI・レーン追従
+│   ├── SeeThroughShader.ts     # 建物・高架の手前を Bayer ディザで透かす See-Through（v3 ワールド・旧タイル描画共通）
+│   └── V3PreviewRunner.ts      # 実ゲームプレビュー (?preview=1) 起動。カメラリグは main.ts から注入（map→engine 依存禁止のため）
 ├── net/
 │   ├── RoomSignaling.ts        # Trystero (Nostrリレー) ルームID共有・hashchange監視
 │   ├── LobbyState.ts           # ロビー設定同期・定員・名前変更・参照モード制御
 │   ├── BinaryProtocol.ts       # バイナリパケット圧縮・AOIカリング
+│   ├── SeedSync.ts             # 試合シード配信パケット（match_seed）
 │   └── PeerSync.ts             # ホスト権威同期・スナップショット補間・WorldSync
 ├── input/
 │   ├── InputManager.ts         # 統一入力抽象化（Keyboard/Mouse/Gamepad/Touch）
 │   └── TouchOverlay.ts         # モバイル仮想スティック・コンテキストボタン
 └── ui/
+    ├── PreviewCameraModeSelect.ts # プレビューのカメラモード選択 UI（実ゲームプレビュー/エディタ3D簡易プレビュー）
     ├── screens/                # Title, Lobby, Join, Result, Settings
     └── hud/                    # HUD（HP, スコア, 武器, 方向矢印, ログ）
+
+editor/                         # 【マップエディタ】完全ローカル静的Webアプリ
+├── main.ts                     # 2D簡易編集(60fps) / 3D簡易プレビュー(3x3) / Linterパネル
+├── EditorPreviewCamera.ts      # 3D簡易プレビュー用カメラリグ生成・オンデマンド描画用の即時姿勢反映
+├── io/                         # File System Access API / ZIP・JSONフォールバック / IndexedDB自動ドラフト
+└── bridge/                     # 別タブ実ゲームプレビュー送信 (IndexedDB / BroadcastChannel)
+
+scripts/                        # 【TypeScript 変換 CLI 群】npm run から単体/一括実行
+├── generate_assets.mjs         # assets_src/<category>/<id>/ からスプライト・UIアイコン・台帳を生成 (assets:generate)
+├── build_game_data.mjs         # ゲームパラメータ JSON を src/game/data へ集約 (assets:data)
+├── export_blueprints.mjs       # blueprint の絵を assets_src へ書き出す (assets:export-blueprints)
+├── build_assets.ts             # 外部3Dモデル正規化・基礎スカート・asset-manifest.json出力 (build:assets)
+├── import_map.ts               # OSM/DEM 抽出・圧縮投影・エディタJSON出力 (import:map)
+├── lint_map.ts                 # マップ静的検証 (lint:map)
+└── build_map.ts                # リージョンバイナリ分割・常駐データ生成 (build:map)
 ```
 
 ---
@@ -115,6 +150,7 @@ interface PlayerInputState {
 | **サイレン・放水・クラクション** | `H` / `E` | `E` | `X` ボタン / `L3` |
 | **武器切替** | `Z` / `X` / `Q` または `1 / 2 / 3`（歩行時） | マウスホイール | `LB` / `RB` |
 | **ラジオ局切替** | `1 / 2 / 3`（乗車時） / `R`（乗車時にランダム再生開始） | `R` | 十字キー左右 |
+| **ラジオ帯域フィルタ ON/OFF** | `B`（全プリセット共通。バンドパスフィルタと背景ノイズを切替） | `B` | — |
 
 ### 3.3 スマートフォン 操作マッピング（マルチタッチ UI）
 
@@ -176,7 +212,7 @@ interface PlayerInputState {
 * `multiplayer_spec.md` 第3章の HUD 要素（左上：相手スコア、右上：自機HP・スコア、中央下：武器インベントリ、中央上：手配度・キルログ、自機周囲：方向矢印、フィールド：ネームタグ）を踏襲する。
 * スマートフォン（画面幅 850px 未満等）ではフォントサイズとパディングを縮小し、相手スコア一覧は「上位3名＋自分の順位」のコンパクト表示に自動折りたたみ可能とする。
 * 画面上部に**設定・ポーズアイコン（歯車/一時停止）**を常時配置し、モバイルでも即座にポーズメニューを開けるようにする。
-* **ゲーム中からの設定変更と即時反映**: ポーズメニューから「画質・音量・操作設定」画面を開き、ゲームを終了せずに画質・操作プリセット・時間帯ライティング・カメラモード・**マスター音量・BGM音量・SE音量**を調整できる。設定UI上の各項目を変更した時点で（保存ボタン押下前でも）入力プリセット・音量・時間帯ライティング（空色・環境光・太陽光・車両ヘッドライト・建物窓・街灯）を即時に反映する。
+* **ゲーム中からの設定変更と即時反映**: ポーズメニューから「画質・音量・操作設定」画面を開き、ゲームを終了せずに画質・操作プリセット・時間帯ライティング・カメラモード（「航空写真（斜め15°）」/「標準（真上）」）・**マスター音量・BGM音量・SE音量**を調整できる。設定UI上の各項目を変更した時点で（保存ボタン押下前でも）入力プリセット・音量・時間帯ライティング（空色・環境光・太陽光・車両ヘッドライト・建物窓・街灯）を即時に反映する。
 
 ### 4.2 モバイル向け品質スケーリング（Quality Preset）
 端末の GPU 性能や画面サイズに応じて、設定画面から 3 段階（デフォルトは UA/GPU 判定で自動選択）に切り替え可能とする。

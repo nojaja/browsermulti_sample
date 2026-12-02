@@ -1,28 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  bakeUiIconFromSlices,
-  composeFourViewSheet,
-  createDamagedVariant,
-  quantizeCanvas,
-  stripOuterOutline,
-  viewsToSlices,
-  writePng,
-} from './lib/sprite_stack_pipeline.mjs';
-import { VEHICLE_BLUEPRINTS } from './blueprints/vehicles.mjs';
-import {
-  buildWalkLegLayers,
-  buildWeaponArmLayers,
-  CHARACTER_BLUEPRINTS,
-  DOWNED_CHARACTER_BLUEPRINTS,
-} from './blueprints/characters.mjs';
-import { ITEM_BLUEPRINTS, PROP_BLUEPRINTS } from './blueprints/props_items.mjs';
+import { buildWalkLegLayers, buildWeaponArmLayers } from './blueprints/characters.mjs';
+import { buildSlicesFromSheet, buildVehicleLights, readSpriteSources } from './lib/sprite_source.mjs';
+import { bakeUiIconFromSlices, createDamagedVariant, writePng } from './lib/sprite_stack_pipeline.mjs';
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
 import { generateAllTerrainTextures } from './terrain_textures.mjs';
 import { generateAllVfxTextures } from './vfx_textures.mjs';
 
 const ROOT = process.cwd();
-const SRC_4VIEW_DIR = path.join(ROOT, 'assets_src', '4views');
+const SRC_DIR = path.join(ROOT, 'assets_src');
+/** スプライトのカテゴリ（assets_src / public/assets のディレクトリ名 → atlas メタのカテゴリ） */
+const SPRITE_CATEGORIES = { vehicles: 'vehicle', characters: 'character', props: 'prop', items: 'item' };
 const OUT_ASSETS_DIR = path.join(ROOT, 'public', 'assets');
 
 const manifestRows = [];
@@ -34,95 +22,88 @@ const atlasMeta = {
   assets: {},
 };
 
-function addManifest(assetPath, category, sourceName, notes) {
+function addManifest(assetPath, category, sourceName, notes, credit = null) {
   manifestRows.push({
     asset_path: assetPath,
     category,
     source_name: sourceName,
-    source_url: '-',
-    author: 'Project Team',
-    license_type: 'Original',
-    attribution_required: 'false',
+    source_url: credit?.sourceUrl ?? '-',
+    author: credit?.author ?? 'Project Team',
+    license_type: credit?.license ?? 'Original',
+    attribution_required: String(Boolean(credit?.attributionRequired)),
     modification_allowed: 'true',
     notes,
   });
 }
 
-function processBlueprint(bp, category, outSubDir, bakeUiIcon = false) {
-  // 1. 4面図シート (1x4) 保存
-  const cellW = Math.max(bp.dims.width, bp.dims.length);
-  const cellH = Math.max(bp.dims.length, bp.dims.height);
-  const fourViewSheet = composeFourViewSheet(bp.views, cellW, cellH);
-  writePng(path.join(SRC_4VIEW_DIR, outSubDir, `${bp.id}_4view.png`), fourViewSheet);
+/**
+ * スプライトソース 1 件の処理
+ * assets_src/<cat>/<id>/ の 4面図と <id>.json から、スライスシート・UI アイコン・atlas メタ・台帳行を出力する。
+ * @param {ReturnType<typeof readSpriteSources>[number]} source スプライトソース
+ * @returns {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }} 出力したスライス
+ */
+function processSource(source) {
+  const { category: dir, id, config } = source;
+  const category = SPRITE_CATEGORIES[dir];
+  const res = buildSlicesFromSheet(source.sheet, config);
+  const { sheet, sliceW, sliceH, sliceCount } = res;
 
-  // 2. 外部アウトライン付き素材の場合は除去 & Visual-Hull スライス変換 (views_to_slices)
-  const cleanViews = bp.hasOutline
-    ? {
-        top: stripOuterOutline(bp.views.top),
-        side: stripOuterOutline(bp.views.side),
-        front: stripOuterOutline(bp.views.front),
-        back: stripOuterOutline(bp.views.back),
-      }
-    : bp.views;
-  const { sheet, sliceW, sliceH, sliceCount } = viewsToSlices(cleanViews, bp.dims);
-  const quantizedSheet = quantizeCanvas(sheet);
-
-  const relPath = `assets/${outSubDir}/${bp.id}_slices.png`;
-  writePng(path.join(OUT_ASSETS_DIR, outSubDir, `${bp.id}_slices.png`), quantizedSheet);
-  addManifest(
-    relPath,
-    category,
-    'Self-made (SpriteCook 4-view + views_to_slices)',
-    `${sliceCount} slices ${sliceW}x${sliceH}px outline-stripped`
-  );
-  atlasMeta.assets[`${outSubDir}/${bp.id}`] = {
+  const relPath = `assets/${dir}/${id}_slices.png`;
+  writePng(path.join(OUT_ASSETS_DIR, dir, `${id}_slices.png`), sheet);
+  const sourceName =
+    config.slicer === 'legacy' ? 'Self-made (SpriteCook 4-view + views_to_slices)' : '4-view (SpriteCook-compatible carve)';
+  addManifest(relPath, category, sourceName, `${sliceCount} slices ${sliceW}x${sliceH}px outline-stripped`, config.credit);
+  atlasMeta.assets[`${dir}/${id}`] = {
     path: relPath,
     category,
     sliceW,
     sliceH,
     sliceCount,
+    // 表示サイズの上書き（<id>.json の display。省略時はゲーム側がピクセル数から決める）
+    ...(config.display ? { display: config.display } : {}),
   };
 
-  // 3. UIアイコン用途限定の斜め俯瞰事前ベイク (squash=0.75, spacing=1.0)
-  if (bakeUiIcon) {
-    const icon = bakeUiIconFromSlices(quantizedSheet, sliceW, sliceH, sliceCount, 32);
-    const uiRel = `assets/ui/icon_${bp.id}.png`;
-    writePng(path.join(OUT_ASSETS_DIR, 'ui', `icon_${bp.id}.png`), icon);
-    addManifest(
-      uiRel,
-      'ui',
-      'Self-made (Baked from Sprite Stack)',
-      `32x32px UI icon squash=0.75 spacing=1.0`
-    );
+  // UIアイコン用途限定の斜め俯瞰事前ベイク (squash=0.75, spacing=1.0)
+  if (config.bakeUiIcon) {
+    const icon = bakeUiIconFromSlices(sheet, sliceW, sliceH, sliceCount, 32);
+    writePng(path.join(OUT_ASSETS_DIR, 'ui', `icon_${id}.png`), icon);
+    addManifest(`assets/ui/icon_${id}.png`, 'ui', 'Self-made (Baked from Sprite Stack)', '32x32px UI icon squash=0.75 spacing=1.0');
   }
+  return res;
+}
 
-  return { sheet: quantizedSheet, sliceW, sliceH, sliceCount };
+/**
+ * 車両の破損・黒焦げ差分の出力
+ * @param {string} id 車両 ID
+ * @param {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }} res 通常スライス
+ * @param {boolean} generateDamaged 破損差分を作るか（黒焦げ差分は全車種で作る）
+ */
+function processVehicleVariants(id, res, generateDamaged) {
+  if (generateDamaged) {
+    const dmg = createDamagedVariant(res.sheet, res.sliceW, res.sliceH, res.sliceCount, 'damaged', 42);
+    writePng(path.join(OUT_ASSETS_DIR, 'vehicles', `${id}_damaged_slices.png`), dmg);
+    addManifest(`assets/vehicles/${id}_damaged_slices.png`, 'vehicle', 'Self-made (Procedural Damage)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px damaged`);
+  }
+  const burn = createDamagedVariant(res.sheet, res.sliceW, res.sliceH, res.sliceCount, 'burned', 99);
+  writePng(path.join(OUT_ASSETS_DIR, 'vehicles', `${id}_burned_slices.png`), burn);
+  addManifest(`assets/vehicles/${id}_burned_slices.png`, 'vehicle', 'Self-made (Procedural Burned)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px burned`);
 }
 
 async function main() {
-  // 1. 車両アセット (全車種 + 破損差分 + 全車種黒焦げ版)
-  for (const v of VEHICLE_BLUEPRINTS) {
-    const res = processBlueprint(v, 'vehicle', 'vehicles', true);
-    if (v.generateDamaged) {
-      const dmg = createDamagedVariant(res.sheet, res.sliceW, res.sliceH, res.sliceCount, 'damaged', 42);
-      const dmgRel = `assets/vehicles/${v.id}_damaged_slices.png`;
-      writePng(path.join(OUT_ASSETS_DIR, 'vehicles', `${v.id}_damaged_slices.png`), dmg);
-      addManifest(dmgRel, 'vehicle', 'Self-made (Procedural Damage)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px damaged`);
+  // 1. スプライト (assets_src/<cat>/<id>/ の 4面図 + <id>.json) と車両の破損・黒焦げ差分
+  for (const source of readSpriteSources(SRC_DIR, Object.keys(SPRITE_CATEGORIES))) {
+    const res = processSource(source);
+    if (source.category === 'vehicles') {
+      processVehicleVariants(source.id, res, source.config.generateDamaged);
+      const entry = atlasMeta.assets[`vehicles/${source.id}`];
+      // 破損差分の有無をメタに記録し、ゲーム側は車種の固定リストを持たずにメタから読み込む
+      if (source.config.generateDamaged) entry.hasDamaged = true;
+      // 灯火位置（灯火マスク <id>_lights.png の塗り。無い種類は立体の前面・後面・屋根から自動）
+      entry.lights = buildVehicleLights(source.sheet, source.config, source.lightsMask);
     }
-
-    const burn = createDamagedVariant(res.sheet, res.sliceW, res.sliceH, res.sliceCount, 'burned', 99);
-    const burnRel = `assets/vehicles/${v.id}_burned_slices.png`;
-    writePng(path.join(OUT_ASSETS_DIR, 'vehicles', `${v.id}_burned_slices.png`), burn);
-    addManifest(burnRel, 'vehicle', 'Self-made (Procedural Burned)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px burned`);
   }
 
-  // 2. 人物アセット (軽量8層スタック素体 + 倒れ状態4層スタック + 歩行脚部差分 + 武器腕部差分)
-  for (const ch of CHARACTER_BLUEPRINTS) {
-    processBlueprint(ch, 'character', 'characters', false);
-  }
-  for (const dch of DOWNED_CHARACTER_BLUEPRINTS) {
-    processBlueprint(dch, 'character', 'characters', false);
-  }
+  // 2. 人物のパーツ差分 (歩行脚部・武器腕部は手続き生成)
   for (const walk of buildWalkLegLayers()) {
     const rel = `assets/characters/${walk.id}_slices.png`;
     writePng(path.join(OUT_ASSETS_DIR, 'characters', `${walk.id}_slices.png`), walk.sheet);
@@ -146,16 +127,6 @@ async function main() {
       sliceH: wpn.sliceH,
       sliceCount: wpn.sliceCount,
     };
-  }
-
-  // 3. 静的プロップ (静的 InstancedMesh 用スライスシート)
-  for (const prop of PROP_BLUEPRINTS) {
-    processBlueprint(prop, 'prop', 'props', false);
-  }
-
-  // 4. ピックアップアイテム (回転浮遊スタック + UI アイコン事前ベイク)
-  for (const item of ITEM_BLUEPRINTS) {
-    processBlueprint(item, 'item', 'items', true);
   }
 
   // 4.5. 効果音 (SE) & BGM・カーラジオ音声アセット生成 (LUFS 正規化 + MusMus OGG 取得)

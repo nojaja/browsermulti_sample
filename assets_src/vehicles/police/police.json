@@ -1,0 +1,31 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "generateDamaged": true,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "警視庁パトカー",
+    "maxSpeed": 30,
+    "accel": 20,
+    "turnRate": 3.1,
+    "maxHp": 150,
+    "massRatio": 1.15,
+    "rearEndStability": 2.6,
+    "brakeFriction": 3.2,
+    "handbrakeSlide": 0.6,
+    "skidThreshold": 0.4,
+    "antiStrength": 0.85,
+    "colorHex": "#1e293b",
+    "widthMeters": 1.9,
+    "lengthMeters": 4.4,
+    "heightMeters": 1.85,
+    "specialAction": "siren",
+    "isLawEnforcement": true
+  },
+  "credit": {
+    "author": "リソース作成チーム",
+    "license": "Internal",
+    "attributionRequired": false
+  }
+}

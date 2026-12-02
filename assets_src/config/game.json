@@ -1,0 +1,137 @@
+{
+  "EXPLOSION_SPECS": {
+    "EXPLODE_SMALL": {
+      "radiusMeters": 6.5,
+      "hasRing": true,
+      "shakeAmplitude": 0.45,
+      "shakeDurationSec": 0.28
+    },
+    "EXPLODE_NORMAL": {
+      "radiusMeters": 11,
+      "hasRing": true,
+      "shakeAmplitude": 0.8,
+      "shakeDurationSec": 0.36
+    },
+    "EXPLODE_LARGE": {
+      "radiusMeters": 18,
+      "hasRing": true,
+      "shakeAmplitude": 1.2,
+      "shakeDurationSec": 0.45
+    },
+    "EXPLODE_NO_RING": {
+      "radiusMeters": 7,
+      "hasRing": false,
+      "shakeAmplitude": 0.3,
+      "shakeDurationSec": 0.25
+    }
+  },
+  "MAX_PARKED_CARS": 144,
+  "PLAYER_VISIBILITY_RADIUS": 28,
+  "PLAYER_CONFIG": {
+    "maxHp": 100,
+    "maxArmor": 100,
+    "walkSpeed": 4.5,
+    "sprintSpeed": 7,
+    "respawnWaitSec": 3,
+    "respawnInvulnSec": 2,
+    "tileSizeMeters": 4
+  },
+  "CRIME_SCORE_WEIGHTS": {
+    "civilianKill": 25,
+    "civilianVehicleExplode": 100,
+    "copKill": 180,
+    "policeCarExplode": 250,
+    "swatKill": 220,
+    "swatVehicleExplode": 350,
+    "agentKill": 300,
+    "agentVehicleExplode": 450,
+    "militaryKill": 350,
+    "militaryVehicleExplode": 500
+  },
+  "WANTED_LEVELS": [
+    {
+      "level": 1,
+      "crimeScoreThreshold": 100,
+      "maxPoliceCars": 1,
+      "cooldownSec": 15,
+      "deployVehicles": [
+        "police"
+      ],
+      "hasRoadblock": false,
+      "arrestAllowed": true,
+      "replacesPolice": false
+    },
+    {
+      "level": 2,
+      "crimeScoreThreshold": 300,
+      "maxPoliceCars": 2,
+      "cooldownSec": 0,
+      "deployVehicles": [
+        "police"
+      ],
+      "hasRoadblock": false,
+      "arrestAllowed": true,
+      "replacesPolice": false
+    },
+    {
+      "level": 3,
+      "crimeScoreThreshold": 600,
+      "maxPoliceCars": 2,
+      "cooldownSec": 0,
+      "deployVehicles": [
+        "police"
+      ],
+      "hasRoadblock": true,
+      "arrestAllowed": true,
+      "replacesPolice": false
+    },
+    {
+      "level": 4,
+      "crimeScoreThreshold": 1000,
+      "maxPoliceCars": 3,
+      "cooldownSec": 0,
+      "deployVehicles": [
+        "police",
+        "swat"
+      ],
+      "hasRoadblock": true,
+      "arrestAllowed": true,
+      "replacesPolice": false
+    },
+    {
+      "level": 5,
+      "crimeScoreThreshold": 1600,
+      "maxPoliceCars": 5,
+      "cooldownSec": 0,
+      "deployVehicles": [
+        "agent_car"
+      ],
+      "hasRoadblock": true,
+      "arrestAllowed": false,
+      "replacesPolice": true
+    },
+    {
+      "level": 6,
+      "crimeScoreThreshold": 2400,
+      "maxPoliceCars": 6,
+      "cooldownSec": 0,
+      "deployVehicles": [
+        "land_roamer",
+        "apc",
+        "tank",
+        "armed_land_roamer"
+      ],
+      "hasRoadblock": true,
+      "arrestAllowed": false,
+      "replacesPolice": true
+    }
+  ],
+  "PLAYER_COLORS": [
+    "#38bdf8",
+    "#f43f5e",
+    "#22c55e",
+    "#facc15",
+    "#c084fc",
+    "#fb923c"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "spec": {
+    "name": "ロケットランチャー",
+    "damage": 120,
+    "pellets": 1,
+    "fireIntervalSec": 1.2,
+    "rangeMeters": 36,
+    "pickupAmmo": 5,
+    "maxAmmo": 20,
+    "explosionRadius": 5,
+    "isThrowable": false,
+    "appliesBurn": false
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 26,
+      "sliceH": 48,
+      "sliceCount": 19,
+      "zOffset": 0
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "SWAT 装甲車",
+    "maxSpeed": 24,
+    "aiMaxSpeed": 30,
+    "accel": 13,
+    "turnRate": 2,
+    "maxHp": 350,
+    "massRatio": 2.8,
+    "rearEndStability": 3.4,
+    "brakeFriction": 1.8,
+    "handbrakeSlide": 0.3,
+    "skidThreshold": 0.7,
+    "antiStrength": 0.35,
+    "colorHex": "#334155",
+    "widthMeters": 2.4,
+    "lengthMeters": 5.6,
+    "heightMeters": 2.55,
+    "specialAction": "armored",
+    "isLawEnforcement": true
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

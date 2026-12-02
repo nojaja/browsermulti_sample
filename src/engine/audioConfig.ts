@@ -42,32 +42,46 @@ export const RADIO_STATIONS: RadioStation[] = [
     assetKey: 'bgm/radio_curiosity',
   },
   {
-    id: 'shibuya_fm',
-    name: 'FM SHIBUYA (City Pop)',
-    tempoBpm: 112,
-    notesHz: [261.63, 329.63, 392.0, 493.88, 440.0, 392.0, 349.23, 329.63],
-    assetKey: 'bgm/radio_shibuya_fm',
+    id: 'full_throttle',
+    name: 'CH4: Full Throttle (Gemini)',
+    tempoBpm: 142,
+    notesHz: [220.0, 261.63, 329.63, 392.0, 329.63, 261.63, 220.0, 196.0],
+    assetKey: 'bgm/full_throttle',
   },
   {
-    id: 'tokyo_synth',
-    name: 'TOKYO SYNTH (Electro)',
-    tempoBpm: 128,
-    notesHz: [220.0, 220.0, 261.63, 329.63, 293.66, 261.63, 246.94, 196.0],
-    assetKey: 'bgm/radio_tokyo_synth',
-  },
-  {
-    id: 'shinjuku_rock',
-    name: 'SHINJUKU ROCK',
-    tempoBpm: 140,
-    notesHz: [164.81, 196.0, 220.0, 246.94, 220.0, 196.0, 164.81, 146.83],
-    assetKey: 'bgm/radio_shinjuku_rock',
-  },
-  {
-    id: 'akiba_lofi',
-    name: 'AKIBA LO-FI (Hip-Hop)',
-    tempoBpm: 92,
+    id: 'keys_to_an_empty_hallway',
+    name: 'CH5: Keys to an Empty Hallway (Gemini)',
+    tempoBpm: 98,
     notesHz: [293.66, 349.23, 440.0, 392.0, 349.23, 329.63, 293.66, 261.63],
-    assetKey: 'bgm/radio_akiba_lofi',
+    assetKey: 'bgm/keys_to_an_empty_hallway',
+  },
+  {
+    id: 'midnight_velocity',
+    name: 'CH6: Midnight Velocity (Gemini)',
+    tempoBpm: 132,
+    notesHz: [246.94, 293.66, 369.99, 440.0, 369.99, 293.66, 246.94, 220.0],
+    assetKey: 'bgm/midnight_velocity',
+  },
+  {
+    id: 'no_return_on_this_flight',
+    name: 'CH7: No Return On This Flight (Gemini)',
+    tempoBpm: 126,
+    notesHz: [196.0, 246.94, 293.66, 392.0, 349.23, 293.66, 246.94, 196.0],
+    assetKey: 'bgm/no_return_on_this_flight',
+  },
+  {
+    id: 'warehouse_pressure',
+    name: 'CH8: Warehouse Pressure (Gemini)',
+    tempoBpm: 138,
+    notesHz: [164.81, 196.0, 220.0, 246.94, 220.0, 196.0, 164.81, 146.83],
+    assetKey: 'bgm/warehouse_pressure',
+  },
+  {
+    id: 'catch_the_fire',
+    name: 'CH9: Catch The Fire (Gemini)',
+    tempoBpm: 132,
+    notesHz: [220.0, 277.18, 329.63, 440.0, 392.0, 329.63, 277.18, 246.94],
+    assetKey: 'bgm/catch_the_fire',
   },
 ];
 
@@ -105,9 +119,27 @@ export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
   'bgm/radio_kirakira': ['assets/bgm/radio_kirakira.ogg', 'assets/bgm/radio_kirakira.mp3'],
   'bgm/radio_summertime_accel': ['assets/bgm/radio_summertime_accel.ogg', 'assets/bgm/radio_summertime_accel.mp3'],
   'bgm/radio_curiosity': ['assets/bgm/radio_curiosity.ogg', 'assets/bgm/radio_curiosity.mp3'],
-  'bgm/radio_shibuya_fm': ['assets/bgm/radio_shibuya_fm.ogg', 'assets/bgm/radio_shibuya_fm.mp3'],
-  'bgm/radio_tokyo_synth': ['assets/bgm/radio_tokyo_synth.ogg', 'assets/bgm/radio_tokyo_synth.mp3'],
-  'bgm/radio_shinjuku_rock': ['assets/bgm/radio_shinjuku_rock.ogg', 'assets/bgm/radio_shinjuku_rock.mp3'],
-  'bgm/radio_akiba_lofi': ['assets/bgm/radio_akiba_lofi.ogg', 'assets/bgm/radio_akiba_lofi.mp3'],
+  'bgm/full_throttle': 'assets/bgm/full_throttle.ogg',
+  'bgm/keys_to_an_empty_hallway': 'assets/bgm/keys_to_an_empty_hallway.ogg',
+  'bgm/midnight_velocity': 'assets/bgm/midnight_velocity.ogg',
+  'bgm/no_return_on_this_flight': 'assets/bgm/no_return_on_this_flight.ogg',
+  'bgm/warehouse_pressure': 'assets/bgm/warehouse_pressure.ogg',
+  'bgm/catch_the_fire': 'assets/bgm/catch_the_fire.ogg',
+  // 車両の周囲 BGM（宣伝トラック。assets_src/vehicles/adtruck/adtruck.json の spec.music）
+  'bgm/甘露で決まり！夢の高収入ライフ': 'assets/bgm/甘露で決まり！夢の高収入ライフ.ogg',
   'bgm/title_theme': ['assets/bgm/title_theme.ogg', 'assets/bgm/title_theme.mp3'],
 };
+
+/** 起動時に読み込む BGM（タイトル画面ですぐ流すため） */
+const EAGER_BGM_KEYS: ReadonlySet<string> = new Set(['bgm/title_theme']);
+
+/**
+ * 遅延読み込みする音声か
+ * ラジオ曲・車両 BGM（タイトル BGM 以外の bgm/*）は容量が大きいため起動時には読み込まず、選局したときや
+ * 車両の BGM が聞こえる距離に入ったときに取得する。効果音とタイトル BGM は起動時に読み込む。
+ * @param key 音声アセットキー
+ * @returns 遅延読み込みなら true
+ */
+export function isLazyAudioKey(key: string): boolean {
+  return key.startsWith('bgm/') && !EAGER_BGM_KEYS.has(key);
+}

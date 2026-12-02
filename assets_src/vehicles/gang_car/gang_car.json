@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "legacy",
+    "frame": {
+      "sliceW": 22,
+      "sliceH": 42,
+      "sliceCount": 14,
+      "zOffset": 0
+    },
+    "generateDamaged": false,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "勢力専用車",
+    "maxSpeed": 30,
+    "accel": 20,
+    "turnRate": 3.1,
+    "maxHp": 150,
+    "massRatio": 1.1,
+    "rearEndStability": 2.2,
+    "brakeFriction": 2.5,
+    "handbrakeSlide": 0.65,
+    "skidThreshold": 0.4,
+    "antiStrength": 0.9,
+    "colorHex": "#9333ea",
+    "widthMeters": 1.95,
+    "lengthMeters": 4.4,
+    "heightMeters": 1.65,
+    "specialAction": "none"
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

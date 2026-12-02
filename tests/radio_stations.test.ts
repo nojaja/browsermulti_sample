@@ -1,0 +1,26 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { AUDIO_ASSET_PATHS, RADIO_STATIONS } from '../src/engine/audioConfig';
+import { VEHICLES } from '../src/game/config/gameConfig';
+
+describe('ラジオ局・車両 BGM (assets_src/bgm/*.mp3 の追加曲)', () => {
+  const mp3s = fs.readdirSync(path.resolve('assets_src/bgm')).filter((f) => f.toLowerCase().endsWith('.mp3'));
+  const keys = mp3s.map((f) => `bgm/${path.basename(f, path.extname(f)).toLowerCase()}`);
+
+  it('assets_src/bgm の全曲がラジオ局か車両 BGM として音声アセットに登録され、変換済みの .ogg がある', () => {
+    expect(keys).toContain('bgm/catch_the_fire');
+    for (const key of keys) {
+      const used =
+        RADIO_STATIONS.some((s) => s.assetKey === key) || Object.values(VEHICLES).some((v) => v.music?.track === key);
+      expect(used, key).toBe(true);
+      expect(AUDIO_ASSET_PATHS[key], key).toBe(`assets/${key}.ogg`);
+      expect(fs.existsSync(path.resolve('public', 'assets', `${key}.ogg`)), key).toBe(true);
+    }
+  });
+
+  it('局 ID は一意で、チャンネル番号は局の並び順と一致する', () => {
+    expect(new Set(RADIO_STATIONS.map((s) => s.id)).size).toBe(RADIO_STATIONS.length);
+    for (const [i, s] of RADIO_STATIONS.slice(1).entries()) expect(s.name.startsWith(`CH${i + 1}:`), s.name).toBe(true);
+  });
+});

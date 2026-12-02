@@ -56,7 +56,9 @@ describe('ロードブロックの道路限定・車線数対応配置', () => {
       const tx = Math.floor(ped.x / world.map.tileSize);
       const ty = Math.floor(ped.y / world.map.tileSize);
       const tile = world.map.tiles[ty * world.map.width + tx];
-      expect(tile === TileType.ROAD || tile === TileType.SIDEWALK).toBe(true);
+      // 徒歩の警官は道路・歩道・公園など歩行可能な地面に立ち、建物や水面には入らない
+      expect(tile).not.toBe(TileType.BUILDING);
+      expect(tile).not.toBe(TileType.WATER);
     }
   });
 
