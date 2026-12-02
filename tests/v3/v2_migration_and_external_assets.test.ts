@@ -9,6 +9,9 @@ import { WorldState } from '../../src/game/WorldState';
 import { compileV3ProjectToCityMap, loadV3MapProject } from '../../src/map/V3RuntimeBridge';
 
 const V2_SHIBUYA_PATH = 'assets/map/shibuya.json';
+const ROAD_ZIP_PATH = path.resolve('assets_src/kenney_city-kit-roads.zip');
+const COMMERCIAL_ZIP_PATH = path.resolve('assets_src/kenney_city-kit-commercial_2.1.zip');
+const HAS_KENNEY_ZIPS = fs.existsSync(ROAD_ZIP_PATH) && fs.existsSync(COMMERCIAL_ZIP_PATH);
 
 describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3動作 (TDD)', () => {
   it('1. 既存 v2 マップ (shibuya.json 等) を v3 MapProject へ変換し、エディタで開けること', () => {
@@ -30,11 +33,11 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     expect(store.getProject().nodes).toHaveLength(v3Project.nodes.length);
   });
 
-  it('2. build:assets が v2 固有 3D プロップ (自販機・信号機・施設等) も有効な GLB ファイルとして出力し manifest 登録すること', async () => {
+  it.skipIf(!HAS_KENNEY_ZIPS)('2. build:assets が v2 固有 3D プロップ (自販機・信号機・施設等) も有効な GLB ファイルとして出力し manifest 登録すること', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'v3-v2props-'));
     const res = await runBuildAssets({
-      roadZipPath: path.resolve('assets_src/kenney_city-kit-roads.zip'),
-      commercialZipPath: path.resolve('assets_src/kenney_city-kit-commercial_2.1.zip'),
+      roadZipPath: ROAD_ZIP_PATH,
+      commercialZipPath: COMMERCIAL_ZIP_PATH,
       outDir: tmpDir,
       cacheFilePath: path.join(tmpDir, 'cache.json'),
     });

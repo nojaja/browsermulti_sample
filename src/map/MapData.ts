@@ -32,8 +32,12 @@ function tryLoadV3ProjectFromNodeFs(mapId: MapId): MapProject | undefined {
     | undefined;
   const pathMod = proc?.getBuiltinModule?.('node:path') as { resolve: (...parts: string[]) => string } | undefined;
   if (!fsMod || !pathMod) return undefined;
-  const v3Path = pathMod.resolve('.', 'public', 'maps', 'v3', `${mapId}.json`);
-  if (!fsMod.existsSync(v3Path)) return undefined;
+  const candidates = [
+    pathMod.resolve('.', 'public', 'maps', 'v3', `${mapId}.json`),
+    pathMod.resolve('.', 'assets', 'map', 'v3', `${mapId}.json`),
+  ];
+  const v3Path = candidates.find((p) => fsMod.existsSync(p));
+  if (!v3Path) return undefined;
   return JSON.parse(fsMod.readFileSync(v3Path, 'utf8')) as MapProject;
 }
 

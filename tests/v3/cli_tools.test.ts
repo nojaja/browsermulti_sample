@@ -10,6 +10,8 @@ import { runBuildAssets, runBuildMap, runImportMap, runLintMap } from '../../scr
 const ROAD_ZIP = path.resolve('assets_src/kenney_city-kit-roads.zip');
 /** Kenney 商業キット ZIP */
 const COMMERCIAL_ZIP = path.resolve('assets_src/kenney_city-kit-commercial_2.1.zip');
+/** Kenney ZIP リソースが存在するか（git 管理外のため CI では省略可） */
+const HAS_KENNEY_ZIPS = fs.existsSync(ROAD_ZIP) && fs.existsSync(COMMERCIAL_ZIP);
 
 /**
  * GLB の JSON チャンクから外部画像 URI を取り出す
@@ -23,7 +25,7 @@ function glbImageUris(buf: Buffer): string[] {
 }
 
 describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / build:map)', () => {
-  it('build:assets が Kenney Roads / Commercial zip を正規化し asset-manifest.json と差分キャッシュを生成する', async () => {
+  it.skipIf(!HAS_KENNEY_ZIPS)('build:assets が Kenney Roads / Commercial zip を正規化し asset-manifest.json と差分キャッシュを生成する', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'b3d-assets-'));
     const cacheFile = path.join(tmpDir, 'asset-cache.json');
     const options = {
@@ -53,7 +55,7 @@ describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / 
     expect(second.skippedCount).toBe(first.processedCount);
   });
 
-  it('build:assets は GLB が参照する外部テクスチャを、そのモデルと同じキットのものとして隣に配置する', async () => {
+  it.skipIf(!HAS_KENNEY_ZIPS)('build:assets は GLB が参照する外部テクスチャを、そのモデルと同じキットのものとして隣に配置する', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'b3d-textures-'));
     const roadZip = ROAD_ZIP;
     const commercialZip = COMMERCIAL_ZIP;
@@ -84,7 +86,7 @@ describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / 
     expect(res.manifest.items['building-a']?.modelPath).toBe('models/commercial/building-a.glb');
   });
 
-  it('build:assets は manifest から参照されない古いモデル・テクスチャを models/ から削除する', async () => {
+  it.skipIf(!HAS_KENNEY_ZIPS)('build:assets は manifest から参照されない古いモデル・テクスチャを models/ から削除する', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'b3d-prune-'));
     const modelsDir = path.join(tmpDir, 'models');
     fs.mkdirSync(path.join(modelsDir, 'Textures'), { recursive: true });

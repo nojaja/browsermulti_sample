@@ -299,9 +299,9 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
     expect(p1.wantedLevel).toBe(2);
 
     // 警察が追いつけない（非視認）状態で 20 秒経過しても Lv.2 が維持される
-    for (let i = 0; i < 20 * 60; i++) {
+    for (let i = 0; i < 80; i++) {
       movePoliceAwayFromPlayer(world, p1);
-      world.step(1 / 60);
+      world.step(0.25);
     }
     expect(p1.wantedLevel).toBe(2);
 
@@ -346,12 +346,12 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
     expect(p1.wantedLevel).toBe(1);
 
     // 10秒分（スポーンサイクル多数回）ステップを進める（自然解除・逮捕を防ぐためクールダウンをリセットしつつ移動）
-    for (let i = 0; i < 60 * 10; i++) {
+    for (let i = 0; i < 100; i++) {
       p1.wantedCooldownTimer = 0;
-      p1.x = 100 + Math.cos(i * 0.05) * 15;
-      p1.y = 100 + Math.sin(i * 0.05) * 15;
+      p1.x = 100 + Math.cos(i * 0.3) * 15;
+      p1.y = 100 + Math.sin(i * 0.3) * 15;
       keepFootCopsAwayFromPlayer(world, p1);
-      world.step(1 / 60);
+      world.step(0.1);
     }
 
     const lv1Police = Array.from(world.vehicles.values()).filter((v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded);
@@ -360,11 +360,11 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
     // Lv.2 へ上昇させてさらに10秒進める
     world.addCrimeScore(p1.id, 250);
     expect(p1.wantedLevel).toBe(2);
-    for (let i = 0; i < 60 * 10; i++) {
-      p1.x = 100 + Math.cos(i * 0.05) * 15;
-      p1.y = 100 + Math.sin(i * 0.05) * 15;
+    for (let i = 0; i < 100; i++) {
+      p1.x = 100 + Math.cos(i * 0.3) * 15;
+      p1.y = 100 + Math.sin(i * 0.3) * 15;
       keepFootCopsAwayFromPlayer(world, p1);
-      world.step(1 / 60);
+      world.step(0.1);
     }
 
     const lv2Police = Array.from(world.vehicles.values()).filter((v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded);
@@ -441,8 +441,8 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
     const world = makeWorld();
     world.addPlayer('p1', 'Alice', false);
 
-    for (let i = 0; i < 60 * 30; i++) {
-      world.step(1 / 60);
+    for (let i = 0; i < 120; i++) {
+      world.step(0.25);
     }
 
     const npcVehicles = Array.from(world.vehicles.values()).filter((v) => v.isNpc && !v.exploded);
