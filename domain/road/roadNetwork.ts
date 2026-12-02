@@ -1,3 +1,4 @@
+import { edgeLineOffset, laneDashOffsets } from './roadLanes';
 import type { MapEdge, MapNode, TerrainCell } from '../schema/mapSchema';
 import { evaluateTerrainElevation } from '../terrain/terrain';
 import { drapeTriangle } from '../terrain/terrainDrape';
@@ -387,7 +388,7 @@ function buildEdgeRibbons(
   sinks.sidewalk.ribbon(pts, h, h + SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_SURFACE_OFFSET, zAt, drape);
   sinks.sidewalk.ribbon(pts, -(h + SIDEWALK_WIDTH_METERS[edge.sidewalkRight]), -h, SIDEWALK_SURFACE_OFFSET, zAt, drape);
 
-  const edgeLine = Math.max(1.2, h - 0.35);
+  const edgeLine = edgeLineOffset(edge.roadProfile);
   sinks.lines.ribbon(pts, edgeLine - 0.09, edgeLine + 0.09, LINE_SURFACE_OFFSET, zAt, drape);
   sinks.lines.ribbon(pts, -edgeLine - 0.09, -edgeLine + 0.09, LINE_SURFACE_OFFSET, zAt, drape);
   if (MEDIAN_PROFILES.has(edge.roadProfile)) {
@@ -399,9 +400,10 @@ function buildEdgeRibbons(
   if (len - dashSetback[0] - dashSetback[1] < 1) return;
   const dashPts = trimPolyline(pts, dashSetback[0], dashSetback[1]);
   if (!MEDIAN_PROFILES.has(edge.roadProfile)) addDashedLine(sinks.lines, dashPts, 0, 0.1, nearestZ, drape);
-  if (edge.roadProfile !== 'R1_2L') {
-    addDashedLine(sinks.lines, dashPts, h * 0.5, 0.08, nearestZ, drape);
-    addDashedLine(sinks.lines, dashPts, -h * 0.5, 0.08, nearestZ, drape);
+  // 車線破線は車線の境界に引く（npc_vehicle_ai_spec.md §7.1。6 車線は片側 2 本）
+  for (const d of laneDashOffsets(edge.roadProfile)) {
+    addDashedLine(sinks.lines, dashPts, d, 0.08, nearestZ, drape);
+    addDashedLine(sinks.lines, dashPts, -d, 0.08, nearestZ, drape);
   }
 }
 
@@ -488,7 +490,7 @@ function alongArm(arm: LayoutArm, d: number): { p: Vec2; angle: number; n: Vec2 
 }
 
 /**
- * 停止線デカール（枝上 d、−n 側へ 0.48h）
+ * 停止線デカール（枝上 d、+n 側 = 左側通行の進入車線の側へ 0.48h）
  * @param arm 枝
  * @param d ノードからの弧長
  * @param jz 位置 → 路面標高
@@ -497,7 +499,8 @@ function alongArm(arm: LayoutArm, d: number): { p: Vec2; angle: number; n: Vec2 
 function stopLineAt(arm: LayoutArm, d: number, jz: (p: Vec2) => number): Decal {
   const at = alongArm(arm, d);
   const off = arm.halfWidth * 0.48;
-  const p: Vec2 = [at.p[0] - at.n[0] * off, at.p[1] - at.n[1] * off];
+  // 左側通行: ノードへ進入する車線は枝の +n 側（npc_vehicle_ai_spec.md §7.2）
+  const p: Vec2 = [at.p[0] + at.n[0] * off, at.p[1] + at.n[1] * off];
   return { kind: 'stop_line', x: p[0], y: p[1], z: jz(p), angle: at.angle, width: arm.halfWidth * 0.85 };
 }
 

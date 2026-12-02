@@ -65,6 +65,24 @@ export interface NpcDriverAI {
   avoidanceLaneX?: number;
   avoidanceLaneY?: number;
   roadAlignTimer?: number;
+  /** 車線走行（v3 マップ。npc_vehicle_ai_spec.md §7）: 走っている車線・接続路と、次に進む経路 */
+  laneId?: string | null;
+  laneNextId?: string | null;
+  /** 次の交差点で使う車線番号（左折は 0、右折は右端。null は通常の車線選択） */
+  laneRouteIndex?: number | null;
+  /** 次の交差点で進む枝（エッジ ID）と曲がり方 */
+  laneRouteEdgeId?: string | null;
+  laneRouteTurn?: 'straight' | 'left' | 'right' | 'uturn' | null;
+  /** 右車線（追い越し車線）を好む車両か（生成時に 30% で決める） */
+  preferRightLane?: boolean;
+  /** 追い越し中の残り時間（この間は右車線に留まる） */
+  laneOvertakeTimer?: number;
+  /** 信号の無い停止線で一時停止を済ませた車線 */
+  laneStopDoneId?: string | null;
+  laneStopTimer?: number;
+  /** 前方の車両に塞がれて止まっている時間（長く続いたら従来の回避へ切り替える） */
+  laneBlockedTimer?: number;
+  laneFallbackTimer?: number;
 }
 
 export type NpcPedRole =

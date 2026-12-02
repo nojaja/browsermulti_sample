@@ -1,5 +1,6 @@
+import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
-import { getProjectWalkSurface } from '../../domain/road/walkSurface';
+import { getProjectRoadSurfaces, getProjectWalkSurface, type RoadSurfaceQuery } from '../../domain/road/walkSurface';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
 import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../map/MapData';
@@ -110,6 +111,9 @@ export interface WorldStateOptions {
 /**
  * ゲーム全体の権威状態（各専門システムを統括するファサード）
  */
+
+/** 交通専用乱数のシードをワールドのシードから作るための定数 */
+const TRAFFIC_RANDOM_SALT = 0x5bd1e995;
 export class WorldState implements IWorldState {
   readonly map: CityMapData;
   readonly rules: MatchRulesEngine;
@@ -139,7 +143,13 @@ export class WorldState implements IWorldState {
 
   /** ワールド専用のシード付き乱数（ロジックは Math.random ではなくこれを使う） */
   readonly random: GameRandom;
+  /** 交通（車線の選択・交差点の進路）専用のシード付き乱数（戦闘・蘇生などの乱数の並びを乱さないため分ける） */
+  readonly trafficRandom: GameRandom;
   readonly mapQuery: MapCollisionQuery;
+  /** v3 マップの車線ネットワーク（NPC 車両の通常走行が沿う。旧タイルマップは null） */
+  readonly laneNetwork: LaneNetwork | null;
+  /** v3 マップの地上の車道・歩道の範囲（歩行者の判定。旧タイルマップは null） */
+  readonly roadSurfaces: RoadSurfaceQuery | null;
   readonly botAi: BotAiController;
   readonly vehiclePhysics: VehiclePhysicsSystem;
   readonly combat: CombatSystem;
@@ -164,8 +174,11 @@ export class WorldState implements IWorldState {
       : generateCityMap(config.mapId);
     this.rules = new MatchRulesEngine(config, []);
     this.random = new GameRandom(options.seed ?? DEFAULT_WORLD_SEED);
+    this.trafficRandom = new GameRandom((options.seed ?? DEFAULT_WORLD_SEED) ^ TRAFFIC_RANDOM_SALT);
 
     const v3Project = options.project ?? getCachedV3MapProject(config.mapId);
+    this.laneNetwork = v3Project ? getProjectLaneNetwork(v3Project) : null;
+    this.roadSurfaces = v3Project && v3Project.terrainCells.length > 0 ? getProjectRoadSurfaces(v3Project) : null;
     this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values(), {
       terrain: v3Project && v3Project.terrainCells.length > 0 ? getProjectTerrainSurface(v3Project) : null,
       walkSurface: v3Project && v3Project.terrainCells.length > 0 ? getProjectWalkSurface(v3Project) : null,

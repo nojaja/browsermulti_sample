@@ -8,6 +8,7 @@ import type {
   VehicleEntity,
   IWorldState as WorldState,
 } from '../WorldTypes';
+import { snapToLane } from './LaneDriving';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
 import { angleDiff, isDrivableRoadTile } from './RoadNavigation';
 
@@ -233,19 +234,30 @@ export class PoliceDispatchSystem {
 
     for (let aStep = 0; aStep < 8; aStep++) {
       const angle = baseAngle + this.computeSearchAngleOffset(aStep);
-      const sx = Math.max(
+      const rx = Math.max(
         8,
         Math.min(this.world.map.width * this.world.map.tileSize - 8, p.x + Math.cos(angle) * spawnRadius),
       );
-      const sy = Math.max(
+      const ry = Math.max(
         8,
         Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius),
       );
+      // v3 マップは車線の中心線上へ寄せてから可視範囲外を確かめる（車道限定のスポーン。npc_vehicle_ai_spec.md §7.5）
+      const lanePos = this.world.laneNetwork ? snapToLane(this.world.laneNetwork, rx, ry, angle + Math.PI) : null;
+      const sx = lanePos?.x ?? rx;
+      const sy = lanePos?.y ?? ry;
       if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) continue;
 
       const copCat = this.selectPoliceVehicleCategory(wlSpec.deployVehicles, activeForPlayer);
       const role = this.resolvePoliceDriverRole(p.wantedLevel, copCat);
-      const copCar = this.manager.spawnNpcVehicle(copCat, sx, sy, angle + Math.PI, role);
+      const copCar = this.manager.spawnNpcVehicle(
+        copCat,
+        sx,
+        sy,
+        lanePos?.angle ?? angle + Math.PI,
+        role,
+        lanePos !== null,
+      );
       copCar.isPoliceNpc = true;
       copCar.policeTargetId = p.id;
       copCar.sirenActive = copCat !== 'tank';
@@ -323,7 +335,7 @@ export class PoliceDispatchSystem {
 
     this.roadblockSpawnedForLevel.set(p.id, p.wantedLevel);
     for (const pos of placement.vehiclePositions) {
-      const rb = this.manager.spawnNpcVehicle(rbCat, pos.x, pos.y, placement.rbAngle, rbRole);
+      const rb = this.manager.spawnNpcVehicle(rbCat, pos.x, pos.y, placement.rbAngle, rbRole, false);
       rb.isPoliceNpc = true;
       rb.isRoadblock = true;
       rb.policeTargetId = p.id;

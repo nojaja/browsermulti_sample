@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
@@ -57,7 +57,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const agents = Array.from(world.vehicles.values()).filter((v) => v.category === 'agent_car');
     expect(agents.length).toBeGreaterThan(0);
     const normalCops = Array.from(world.vehicles.values()).filter(
-      (v) => (v.category === 'police' || v.category === 'swat') && v.isPoliceNpc
+      (v) => (v.category === 'police' || v.category === 'swat') && v.isPoliceNpc,
     );
     expect(normalCops).toHaveLength(0);
 
@@ -103,11 +103,17 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     injured.timer = 20.0;
 
     // 1回目の蘇生判定（2名分）は失敗(0.9)、2回目は成功(0.1)を返すようにワールドの乱数をモック
-    const randSpy = vi.spyOn(world.random, 'next').mockReturnValueOnce(0.9).mockReturnValueOnce(0.9).mockReturnValue(0.1);
+    const randSpy = vi
+      .spyOn(world.random, 'next')
+      .mockReturnValueOnce(0.9)
+      .mockReturnValueOnce(0.9)
+      .mockReturnValue(0.1);
     try {
       const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', sx, sy);
       amb.x = sx - 2;
       amb.y = sy;
+      // 現場の手前に停めた向き（負傷者に背を向ける。撤収時に蘇生した負傷者を轢かないため）
+      amb.angle = Math.PI;
 
       // 3秒経過時点ではまだ蘇生していない（5秒ごとに判定するため）
       for (let i = 0; i < 180; i++) world.step(1 / 60);
@@ -125,7 +131,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       // さらに時間を進めると救命士が救急車に乗り込み、救急車が画面外へ移動してデスポーンする
       for (let i = 0; i < 2400 && world.vehicles.has(amb.id); i++) world.step(1 / 60);
       const remainingParamedics = world.npcManager.pedestrians.filter(
-        (ped) => ped.role === 'paramedic' && ped.sourceVehicleId === amb.id
+        (ped) => ped.role === 'paramedic' && ped.sourceVehicleId === amb.id,
       );
       expect(remainingParamedics).toHaveLength(0);
       expect(world.vehicles.has(amb.id)).toBe(false);
@@ -173,9 +179,8 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const ftFar = world.npcManager.dispatchEmergencyVehicle('firetruck', farX, farY);
     const farDist = Math.hypot(farX - ftFar.x, farY - ftFar.y);
     expect(Math.abs(farDist - 50)).toBeLessThanOrEqual(map.tileSize * 1.5);
-    const farTx = Math.floor(ftFar.x / map.tileSize);
-    const farTy = Math.floor(ftFar.y / map.tileSize);
-    expect(map.tiles[farTy * map.width + farTx]).toBe(TileType.ROAD);
+    // 車道の車線の上に出現する（npc_vehicle_ai_spec.md §7.5）
+    expect(world.laneNetwork?.nearestLane(ftFar.x, ftFar.y, undefined, true)?.dist ?? Infinity).toBeLessThan(0.5);
 
     // 消防署ゾーン付近では約 30m 離れて道路上にスポーンすること
     if (fireStation) {
@@ -184,9 +189,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       const ftNear = world.npcManager.dispatchEmergencyVehicle('firetruck', fx, fy);
       const nearDist = Math.hypot(fx - ftNear.x, fy - ftNear.y);
       expect(Math.abs(nearDist - 30)).toBeLessThanOrEqual(map.tileSize * 1.5);
-      const nearTx = Math.floor(ftNear.x / map.tileSize);
-      const nearTy = Math.floor(ftNear.y / map.tileSize);
-      expect(map.tiles[nearTy * map.width + nearTx]).toBe(TileType.ROAD);
+      expect(world.laneNetwork?.nearestLane(ftNear.x, ftNear.y, undefined, true)?.dist ?? Infinity).toBeLessThan(0.5);
     }
   });
 
@@ -209,30 +212,30 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     expect(world.vehicles.has(amb.id)).toBe(false);
   });
 
-/**
- * 新規スポーン NPC 車両の可視範囲外配置検証
- *
- * 直前ステップから新たに出現した NPC 車両が全プレイヤーから一定距離以上離れていることを検証する。
- * テストケース内の多重ループを分離して認知的複雑度を抑えるために定義。
- * @param world - 検証対象の WorldState インスタンス
- * @param initialIds - テスト開始時点の車両 ID 集合
- * @param beforeIds - 直前ステップ時点の車両 ID 集合
- * @param players - 全プレイヤー配列
- */
-function assertNewNpcVehiclesOutsideView(
-  world: WorldState,
-  initialIds: Set<string>,
-  beforeIds: Set<string>,
-  players: Array<{ x: number; y: number }>
-): void {
-  for (const v of world.vehicles.values()) {
-    if (!beforeIds.has(v.id) && !initialIds.has(v.id) && v.isNpc) {
-      for (const pl of players) {
-        expect(Math.hypot(v.x - pl.x, v.y - pl.y)).toBeGreaterThan(28);
+  /**
+   * 新規スポーン NPC 車両の可視範囲外配置検証
+   *
+   * 直前ステップから新たに出現した NPC 車両が全プレイヤーから一定距離以上離れていることを検証する。
+   * テストケース内の多重ループを分離して認知的複雑度を抑えるために定義。
+   * @param world - 検証対象の WorldState インスタンス
+   * @param initialIds - テスト開始時点の車両 ID 集合
+   * @param beforeIds - 直前ステップ時点の車両 ID 集合
+   * @param players - 全プレイヤー配列
+   */
+  function assertNewNpcVehiclesOutsideView(
+    world: WorldState,
+    initialIds: Set<string>,
+    beforeIds: Set<string>,
+    players: Array<{ x: number; y: number }>,
+  ): void {
+    for (const v of world.vehicles.values()) {
+      if (!beforeIds.has(v.id) && !initialIds.has(v.id) && v.isNpc) {
+        for (const pl of players) {
+          expect(Math.hypot(v.x - pl.x, v.y - pl.y)).toBeGreaterThan(28);
+        }
       }
     }
   }
-}
 
   it('警察車両・ロードブロック・バスの新規スポーンもすべてのプレイヤーの可視範囲外 (> 28m) で行われる', () => {
     const world = makeWorld('shibuya', true);
@@ -363,7 +366,7 @@ function assertNewNpcVehiclesOutsideView(
     // しばらく現場に滞在した後は再び消防車に乗り込み、画面外へ移動してデスポーンする
     for (let i = 0; i < 2400 && world.vehicles.has(ft.id); i++) world.step(1 / 60);
     const remainingFiremen = world.npcManager.pedestrians.filter(
-      (ped) => ped.role === 'firefighter' && ped.sourceVehicleId === ft.id
+      (ped) => ped.role === 'firefighter' && ped.sourceVehicleId === ft.id,
     );
     expect(remainingFiremen).toHaveLength(0);
     expect(world.vehicles.has(ft.id)).toBe(false);
@@ -383,9 +386,7 @@ function assertNewNpcVehiclesOutsideView(
     gangCar.aiDriver!.gangId = gz.id;
     for (let i = 0; i < 15; i++) world.step(1 / 60);
 
-    const gangMember = world.npcManager.pedestrians.find(
-      (ped) => ped.role === 'gang_member' && ped.gangId === gz.id
-    );
+    const gangMember = world.npcManager.pedestrians.find((ped) => ped.role === 'gang_member' && ped.gangId === gz.id);
     expect(gangMember).toBeDefined();
     expect(gangMember!.weaponId).toBe(gz.weapons.hate);
   });
@@ -443,6 +444,12 @@ function assertNewNpcVehiclesOutsideView(
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 20;
     p1.y = 20;
+    // 周りの交通・歩行者を止める（蘇生後に別の死体を見て逃げ出さないよう現場を隔離する。§7.6）
+    for (const z of world.map.mapZones) {
+      z.car_density = 0;
+      z.ped_density = 0;
+    }
+    world.npcManager.pedestrians.length = 0;
 
     const victim = world.npcManager.spawnPedestrian('civilian', 40, 40);
     world.npcManager.killPedestrian(victim);

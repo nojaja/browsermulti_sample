@@ -1,0 +1,183 @@
+import { type CrosswalkArea, isInCrosswalk, type LaneNetwork } from '../../../domain/road/laneNetwork';
+import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
+import type { CityMapData } from '../../map/MapData';
+import type { NpcPedestrian } from '../WorldTypes';
+import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
+
+/**
+ * 歩行者の道路の歩き方と市民の逃走（npc_vehicle_ai_spec.md §7.6）
+ * 車道を避けて歩道を歩き、車道は横断歩道でだけ渡る（信号があれば歩行者用の青を待つ）。
+ * 市民は銃声・爆発・死体・被弾で危険から遠ざかる向きに逃げ、逃走開始地点から離れたら通常の歩行に戻る。
+ */
+
+/** 銃声・爆発に反応する半径 [m]・死体に気付く半径 [m] */
+export const DANGER_NOTICE_RADIUS = 20;
+export const CORPSE_NOTICE_RADIUS = 12;
+/** 逃走開始地点からこの距離離れたら通常の歩行に戻る [m] */
+export const FLEE_RECOVER_DISTANCE = 30;
+/** 逃走の速さ [m/s] */
+export const FLEE_SPEED = 6.5;
+/** 先読み距離 [m]・車道から戻る歩道の探索半径 [m] */
+const LOOK_AHEAD = 1.1;
+const SIDEWALK_SEARCH_RADIUS = 10;
+/** 横断歩道の向きとして受け入れる、進行方向との向きの差（cos の下限） */
+const CROSSING_ALIGN_MIN_COS = 0.5;
+
+/**
+ * 横断歩道の歩行者用信号が青か（横切る車道の車両側が赤）
+ * @param map マップ
+ * @param cw 横断歩道
+ * @param elapsedSec 経過秒
+ * @returns 青（または信号が無い）なら true
+ */
+export function isPedestrianGreen(map: CityMapData, cw: CrosswalkArea, elapsedSec: number): boolean {
+  const tl = findTrafficLightAt(map, cw.x, cw.y);
+  return !tl || getTrafficLightState(tl, elapsedSec, cw.angle) === 'red';
+}
+
+/**
+ * 横断歩道を渡る向き（枝と直交する 2 方向のうち、進行方向に近い方）
+ * @param cw 横断歩道
+ * @param heading 進行方向
+ * @returns 向き [rad]
+ */
+function crossingHeading(cw: CrosswalkArea, heading: number): number {
+  const a = cw.angle + Math.PI / 2;
+  return Math.cos(a - heading) >= 0 ? a : a + Math.PI;
+}
+
+/**
+ * 車道から出る向き（近い順に周囲を探して最初に見つかった歩道へ。歩道が無ければ車道でない所へ）
+ * @param surfaces 車道・歩道の範囲
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @returns 向き（見つからなければ null）
+ */
+function headingOffRoad(surfaces: RoadSurfaceQuery, x: number, y: number): number | null {
+  let offRoad: number | null = null;
+  for (let r = 1; r <= SIDEWALK_SEARCH_RADIUS; r++) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (surfaces.isSidewalk(px, py)) return a;
+      if (offRoad === null && !surfaces.isRoad(px, py)) offRoad = a;
+    }
+    if (offRoad !== null) return offRoad;
+  }
+  return null;
+}
+
+/**
+ * 車道の手前で歩道沿いに向きを変える（左右のうち車道でない方。どちらも車道なら引き返す）
+ * @param ped 歩行者
+ * @param surfaces 車道・歩道の範囲
+ */
+export function turnAlongSidewalk(ped: NpcPedestrian, surfaces: RoadSurfaceQuery): void {
+  // 左右どちらを先に試すかは歩行者ごとに固定（乱数を使わず、同じ歩行者は同じ向きへ曲がる）
+  const first = ped.id.length % 2 === 0 ? 1 : -1;
+  for (const side of [first, -first]) {
+    const a = ped.angle + (side * Math.PI) / 2;
+    if (!surfaces.isRoad(ped.x + Math.cos(a) * LOOK_AHEAD * 1.5, ped.y + Math.sin(a) * LOOK_AHEAD * 1.5)) {
+      ped.angle = a;
+      return;
+    }
+  }
+  ped.angle += Math.PI;
+}
+
+/** 歩行者の 1 フレームの判断 */
+export type WalkDecision = 'continue' | 'wait' | 'turn_along_sidewalk';
+
+/**
+ * 平常歩行の歩行者の道路での判断（v3 マップ）
+ * 横断中は横断歩道の向きにまっすぐ進み、向こう側の歩道に着いたら横断を終える。車道に出ていたら最寄りの歩道へ向かう。
+ * 次の一歩が車道なら、横断歩道で渡る向きなら（歩行者用の青なら）渡り始め、赤なら待つ。横断歩道でなければ歩道沿いに向きを変える。
+ * @param ped 歩行者
+ * @param net 車線ネットワーク（横断歩道）
+ * @param surfaces 車道・歩道の範囲
+ * @param map マップ（信号）
+ * @param elapsedSec 経過秒
+ * @returns 判断（wait = 歩道で待つ、turn_along_sidewalk = 歩道沿いに向きを変える）
+ */
+export function decidePedestrianRoadWalk(
+  ped: NpcPedestrian,
+  net: LaneNetwork,
+  surfaces: RoadSurfaceQuery,
+  map: CityMapData,
+  elapsedSec: number,
+): WalkDecision {
+  if (ped.crossingAngle !== undefined && ped.crossingAngle !== null) {
+    ped.angle = ped.crossingAngle;
+    const onCrosswalk = net.crosswalks.some((c) => isInCrosswalk(c, ped.x, ped.y, 0.5));
+    if (!onCrosswalk && !surfaces.isRoad(ped.x, ped.y)) ped.crossingAngle = null;
+    return 'continue';
+  }
+  if (surfaces.isRoad(ped.x, ped.y)) {
+    const here = net.crosswalks.find((c) => isInCrosswalk(c, ped.x, ped.y));
+    if (here) {
+      ped.crossingAngle = crossingHeading(here, ped.angle);
+      ped.angle = ped.crossingAngle;
+      return 'continue';
+    }
+    const back = headingOffRoad(surfaces, ped.x, ped.y);
+    if (back !== null) ped.angle = back;
+    return 'continue';
+  }
+  const nx = ped.x + Math.cos(ped.angle) * LOOK_AHEAD;
+  const ny = ped.y + Math.sin(ped.angle) * LOOK_AHEAD;
+  if (!surfaces.isRoad(nx, ny)) return 'continue';
+  const cw = net.crosswalks.find((c) => isInCrosswalk(c, nx, ny, 0.3));
+  if (cw) {
+    const heading = crossingHeading(cw, ped.angle);
+    if (Math.cos(heading - ped.angle) >= CROSSING_ALIGN_MIN_COS) {
+      ped.crossingAngle = heading;
+      ped.angle = heading;
+      return isPedestrianGreen(map, cw, elapsedSec) ? 'continue' : 'wait';
+    }
+  }
+  return 'turn_along_sidewalk';
+}
+
+/**
+ * 横断待ちの歩行者が渡り始めてよいか（待っている横断歩道の歩行者用の青）
+ * @param ped 歩行者（crossingAngle = 渡る向き）
+ * @param net 車線ネットワーク
+ * @param map マップ
+ * @param elapsedSec 経過秒
+ * @returns 渡ってよければ true
+ */
+export function canStartCrossing(ped: NpcPedestrian, net: LaneNetwork, map: CityMapData, elapsedSec: number): boolean {
+  const heading = ped.crossingAngle ?? ped.angle;
+  const nx = ped.x + Math.cos(heading) * LOOK_AHEAD * 2;
+  const ny = ped.y + Math.sin(heading) * LOOK_AHEAD * 2;
+  const cw = net.crosswalks.find((c) => isInCrosswalk(c, nx, ny, 0.6));
+  return !cw || isPedestrianGreen(map, cw, elapsedSec);
+}
+
+/**
+ * 市民の逃走開始（危険の発生地点から遠ざかる向き）
+ * @param ped 歩行者
+ * @param fromX 危険の X
+ * @param fromY 危険の Y
+ */
+export function startCivilianFlee(ped: NpcPedestrian, fromX: number, fromY: number): void {
+  ped.state = 'flee';
+  ped.fleeOriginX = ped.x;
+  ped.fleeOriginY = ped.y;
+  ped.crossingAngle = null;
+  const dx = ped.x - fromX;
+  const dy = ped.y - fromY;
+  if (Math.hypot(dx, dy) > 0.01) ped.angle = Math.atan2(dy, dx);
+}
+
+/**
+ * 危険に反応して逃げる市民か（平常歩行・横断待ちの生きている市民だけ）
+ * @param ped 歩行者
+ * @returns 逃げるなら true
+ */
+export function canCivilianFlee(ped: NpcPedestrian): boolean {
+  return (
+    ped.role === 'civilian' && ped.alive && !ped.downed && (ped.state === 'walk' || ped.state === 'wait_crosswalk')
+  );
+}

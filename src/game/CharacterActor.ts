@@ -491,6 +491,8 @@ export class NpcPedestrianActor extends CharacterActor {
   targetY?: number;
   fleeOriginX?: number;
   fleeOriginY?: number;
+  /** 横断歩道を渡っている（渡ろうとしている）向き [rad]（npc_vehicle_ai_spec.md §7.6） */
+  crossingAngle?: number | null;
   avoidSide?: -1 | 1;
   avoidTimer?: number;
 

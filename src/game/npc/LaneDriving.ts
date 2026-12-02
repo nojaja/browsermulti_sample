@@ -1,0 +1,469 @@
+import { type LaneNetwork, type LanePath, lanePointAt, projectOnLane } from '../../../domain/road/laneNetwork';
+import type { TrafficLightZone } from '../../map/MapData';
+import { VEHICLES } from '../constants';
+import type { VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
+
+/**
+ * 車線走行（v3 マップの通常交通。npc_vehicle_ai_spec.md §7.2〜§7.5）
+ * 左側通行の車線・接続路に沿って、追従点の先読みで操舵し、前の車・信号・停止線・曲がり角に合わせて速度を決める。
+ */
+
+/** 右車線（追い越し車線）を好む車両の割合（中確率） */
+export const PREFER_RIGHT_LANE_PROBABILITY = 0.3;
+/** 追従点の先読み距離の最小値 [m] と速度倍率 [s] */
+const LOOKAHEAD_MIN = 4;
+const LOOKAHEAD_PER_SPEED = 0.45;
+/** これより車線から離れていたら車線を探し直す [m] */
+const SNAP_MAX_DIST = 6;
+/** 交差点の何 m 手前で進路を決め、曲がる方向の車線へ寄せるか */
+const ROUTE_DECIDE_DIST = 40;
+/** 前の車を見る距離 [m]・車間 [m] */
+const FOLLOW_SCAN = 14;
+const FOLLOW_GAP = 2.5;
+/** 前の車がこの割合より遅ければ追い越す */
+const OVERTAKE_SPEED_RATIO = 0.6;
+/** 追い越し後、右車線に留まる時間 [s] */
+const OVERTAKE_HOLD_SEC = 2.5;
+/** 停止線のこの手前では追い越しを始めない [m] */
+const NO_OVERTAKE_BEFORE_STOP = 25;
+/** 車線変更先の空きを確かめる範囲（後ろ・前）[m] */
+const LANE_CHANGE_CLEAR_BEHIND = 8;
+const LANE_CHANGE_CLEAR_AHEAD = 10;
+/** 曲がるときの速度（巡航速度の倍率・最低値 [m/s]） */
+const TURN_SPEED_RATIO = 0.5;
+const MIN_TURN_SPEED = 5;
+/** 加速度・減速度 [m/s²] */
+const ACCEL = 6;
+const DECEL = 9;
+/** 停止線の手前の余裕 [m]・信号の無い停止線での一時停止 [s] */
+const STOP_MARGIN = 0.5;
+const STOP_SIGN_SEC = 0.8;
+/** 前の車に塞がれてこの時間止まったら従来の回避へ切り替える [s] */
+const BLOCKED_FALLBACK_SEC = 8;
+const FALLBACK_SEC = 4;
+/** ノードに信号機ゾーンが無いときの信号サイクル（ノードの hasTrafficLight のみの場合） */
+const DEFAULT_SIGNAL: Omit<TrafficLightZone, 'x' | 'y'> = { id: 'node', radius: 14, cycleSec: 12, phaseOffsetSec: 0 };
+
+/**
+ * 右車線を好む車両か（生成時に決める）
+ * @param random [0, 1) の乱数源（ワールドのシード付き乱数）
+ * @returns 好むなら true
+ */
+export function decidePreferRightLane(random: () => number): boolean {
+  return random() < PREFER_RIGHT_LANE_PROBABILITY;
+}
+
+/**
+ * 候補位置を最寄りの車線の中心線上へ寄せる（車両のスポーンは車道の上だけ。§7.5）
+ * @param net 車線ネットワーク
+ * @param x 候補 X
+ * @param y 候補 Y
+ * @param heading 望ましい向き（無ければ向きを問わず最寄り）
+ * @returns 車線上の位置・向き・車線（車線が無ければ null）
+ */
+export function snapToLane(
+  net: LaneNetwork,
+  x: number,
+  y: number,
+  heading?: number,
+): { x: number; y: number; angle: number; path: LanePath; s: number } | null {
+  // 交差点の中（接続路の上）も車道なので候補に含める
+  const hit = net.nearestLane(x, y, heading, true) ?? net.nearestLane(x, y, undefined, true);
+  if (!hit) return null;
+  const s = Math.max(0.5, Math.min(hit.path.length - 0.5, hit.s));
+  const p = lanePointAt(hit.path, s);
+  return { x: p.x, y: p.y, angle: p.heading, path: hit.path, s };
+}
+
+/** 前方の車両 */
+interface AheadVehicle {
+  gap: number;
+  speed: number;
+  /** 運転者のいない車両（駐車車両など） */
+  unmanned: boolean;
+}
+
+/**
+ * 車線走行の制御
+ */
+export class LaneDriver {
+  /**
+   * @param world ワールド（車線ネットワーク・車両・信号・乱数）
+   * @param steer 操舵（向き・速度を車両へ反映する）
+   */
+  constructor(
+    private readonly world: WorldState,
+    private readonly steer: (v: VehicleEntity, angle: number, speed: number, dt: number) => void,
+  ) {}
+
+  /**
+   * 車線に沿って 1 フレーム走らせる
+   * @param v 車両
+   * @param maxSpd 巡航速度 [m/s]
+   * @param dt 経過時間 [s]
+   * @returns 車線走行を行った場合は true（車線から外れていれば false で従来の操舵に任せる）
+   */
+  drive(v: VehicleEntity, maxSpd: number, dt: number): boolean {
+    const net = this.world.laneNetwork;
+    const ai = v.aiDriver;
+    if (!net || !ai) return false;
+    const found = this.ensurePath(v, net);
+    if (!found) return false;
+    let path: LanePath = found;
+    let s = projectOnLane(path, v.x, v.y).s;
+    for (let i = 0; i < 3 && s >= path.length - 0.3; i++) {
+      const nextId = ai.laneNextId ?? this.pickNext(v, path);
+      const next = nextId ? net.paths.get(nextId) : undefined;
+      if (!next) break;
+      path = next;
+      ai.laneId = next.id;
+      ai.laneNextId = null;
+      if (next.kind === 'lane') this.clearRoute(v);
+      s = projectOnLane(path, v.x, v.y).s;
+    }
+    if (path.kind === 'lane' && !ai.laneRouteEdgeId && path.length - s < ROUTE_DECIDE_DIST)
+      this.decideRoute(v, net, path);
+    ai.laneOvertakeTimer = Math.max(0, (ai.laneOvertakeTimer ?? 0) - dt);
+
+    ({ path, s } = this.selectLane(v, net, path, s, maxSpd));
+    if (path.kind === 'lane' && !ai.laneNextId && path.length - s < ROUTE_DECIDE_DIST)
+      ai.laneNextId = this.pickNext(v, path);
+
+    const ahead = this.findVehicleAhead(v, net, path, s);
+    const speed = this.targetSpeed(v, net, path, s, maxSpd, ahead, dt);
+    this.trackBlocked(v, speed, ahead, dt);
+    const cur = Math.hypot(v.vx, v.vy);
+    const next = speed < cur ? speed : Math.min(speed, cur + ACCEL * dt);
+    const target = this.pointAhead(v, net, path, s + Math.max(LOOKAHEAD_MIN, LOOKAHEAD_PER_SPEED * next));
+    this.steer(v, Math.atan2(target.y - v.y, target.x - v.x), next, dt);
+    if (next < 0.05) {
+      v.vx = 0;
+      v.vy = 0;
+      v.braking = true;
+      v.throttleActive = false;
+    }
+    return true;
+  }
+
+  /**
+   * 走っている経路（無い・離れすぎなら最寄りの同じ向きの車線を探す）
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @returns 経路（近くに車線が無ければ null）
+   */
+  private ensurePath(v: VehicleEntity, net: LaneNetwork): LanePath | null {
+    const ai = v.aiDriver;
+    if (!ai) return null;
+    const cur = ai.laneId ? net.paths.get(ai.laneId) : undefined;
+    if (cur && projectOnLane(cur, v.x, v.y).dist <= SNAP_MAX_DIST) return cur;
+    const hit = net.nearestLane(v.x, v.y, v.angle);
+    if (!hit || hit.dist > SNAP_MAX_DIST) {
+      ai.laneId = null;
+      return null;
+    }
+    ai.laneId = hit.path.id;
+    ai.laneNextId = null;
+    this.clearRoute(v);
+    return hit.path;
+  }
+
+  /**
+   * 交差点の進路の取り消し
+   * @param v 車両
+   */
+  private clearRoute(v: VehicleEntity): void {
+    const ai = v.aiDriver;
+    if (!ai) return;
+    ai.laneRouteEdgeId = null;
+    ai.laneRouteTurn = null;
+    ai.laneRouteIndex = null;
+  }
+
+  /**
+   * 同じ方向の車線（0 番から順）
+   * @param net 車線ネットワーク
+   * @param path 車線
+   * @returns 車線
+   */
+  private siblings(net: LaneNetwork, path: LanePath): LanePath[] {
+    let first = path;
+    while (first.leftId) first = net.paths.get(first.leftId) ?? first;
+    const out = [first];
+    while (out[out.length - 1].rightId) {
+      const r = net.paths.get(out[out.length - 1].rightId ?? '');
+      if (!r) break;
+      out.push(r);
+    }
+    return out;
+  }
+
+  /**
+   * 次の交差点での進路を決める（信号付きは乱数、信号無しは直進優先。§7.2）
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @param path 車線
+   */
+  private decideRoute(v: VehicleEntity, net: LaneNetwork, path: LanePath): void {
+    const ai = v.aiDriver;
+    if (!ai) return;
+    const options = new Map<string, { edgeId: string; turn: LanePath['turn']; laneIndex: number }>();
+    for (const lane of this.siblings(net, path)) {
+      for (const id of lane.next) {
+        const c = net.paths.get(id);
+        const out = c?.kind === 'connector' ? net.paths.get(c.next[0]) : c;
+        if (!c || !out?.edgeId) continue;
+        const key = `${out.edgeId}|${c.turn}`;
+        if (!options.has(key)) options.set(key, { edgeId: out.edgeId, turn: c.turn, laneIndex: lane.laneIndex });
+      }
+    }
+    const list = [...options.values()];
+    if (list.length === 0) return;
+    const straight = list.filter((o) => o.turn === 'straight');
+    const pool = this.signalZone(net, path) || straight.length === 0 ? list : straight;
+    const pick = pool[Math.min(pool.length - 1, Math.floor(this.world.trafficRandom.next() * pool.length))];
+    ai.laneRouteEdgeId = pick.edgeId;
+    ai.laneRouteTurn = pick.turn;
+    ai.laneRouteIndex = pick.turn === 'left' || pick.turn === 'right' ? pick.laneIndex : null;
+  }
+
+  /**
+   * 車線の終点から次に進む経路（決めた進路の枝 → 直進 → 先頭の順）
+   * @param v 車両
+   * @param path 車線または接続路
+   * @returns 経路 ID（無ければ null）
+   */
+  private pickNext(v: VehicleEntity, path: LanePath): string | null {
+    const net = this.world.laneNetwork;
+    if (!net || path.next.length === 0) return null;
+    if (path.kind === 'connector') return path.next[0];
+    const route = v.aiDriver?.laneRouteEdgeId;
+    const outEdge = (id: string) => {
+      const c = net.paths.get(id);
+      return c?.kind === 'connector' ? net.paths.get(c.next[0])?.edgeId : c?.edgeId;
+    };
+    return (
+      path.next.find((id) => route && outEdge(id) === route) ??
+      path.next.find((id) => net.paths.get(id)?.turn === 'straight') ??
+      path.next[0]
+    );
+  }
+
+  /**
+   * 走る車線を選ぶ（通常は 0 番、右車線を好む車両は右端、曲がる交差点の手前は曲がる方向の車線、追い越し中は今の車線）
+   * 空いていれば隣の車線へ 1 本ずつ移る。前の遅い車は右車線へ移って追い越す。
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @param path 経路
+   * @param s 弧長
+   * @param maxSpd 巡航速度
+   * @returns 移った後の経路と弧長
+   */
+  private selectLane(
+    v: VehicleEntity,
+    net: LaneNetwork,
+    path: LanePath,
+    s: number,
+    maxSpd: number,
+  ): { path: LanePath; s: number } {
+    const ai = v.aiDriver;
+    if (!ai || path.kind !== 'lane' || path.length - s < 6) return { path, s };
+    const remaining = path.length - s;
+    // 右車線を好むかは最初に車線を走るときに決める（スポーンで乱数を消費しないため）
+    if (ai.preferRightLane === undefined)
+      ai.preferRightLane = decidePreferRightLane(() => this.world.trafficRandom.next());
+    let desired = ai.preferRightLane ? path.laneCount - 1 : 0;
+    if (ai.laneRouteIndex !== null && ai.laneRouteIndex !== undefined && remaining < ROUTE_DECIDE_DIST) {
+      desired = ai.laneRouteIndex;
+    } else if ((ai.laneOvertakeTimer ?? 0) > 0) {
+      desired = path.laneIndex;
+    }
+    const ahead = this.findVehicleAhead(v, net, path, s);
+    const beforeStop = path.stopS === null || path.stopS - s > NO_OVERTAKE_BEFORE_STOP;
+    if (ahead && ahead.gap < FOLLOW_SCAN && ahead.speed < maxSpd * OVERTAKE_SPEED_RATIO && beforeStop && path.rightId) {
+      desired = Math.max(desired, path.laneIndex + 1);
+    }
+    if (desired === path.laneIndex) return { path, s };
+    const targetId = desired > path.laneIndex ? path.rightId : path.leftId;
+    const target = targetId ? net.paths.get(targetId) : undefined;
+    if (!target || !this.isLaneClear(v, target)) return { path, s };
+    if (desired > path.laneIndex && ahead && ahead.gap < FOLLOW_SCAN) ai.laneOvertakeTimer = OVERTAKE_HOLD_SEC;
+    ai.laneId = target.id;
+    ai.laneNextId = null;
+    return { path: target, s: projectOnLane(target, v.x, v.y).s };
+  }
+
+  /**
+   * 車線変更先が前後とも空いているか
+   * @param v 車両
+   * @param lane 車線変更先
+   * @returns 空いていれば true
+   */
+  private isLaneClear(v: VehicleEntity, lane: LanePath): boolean {
+    const s = projectOnLane(lane, v.x, v.y).s;
+    for (const o of this.world.vehicles.values()) {
+      if (o.id === v.id || Math.hypot(o.x - v.x, o.y - v.y) > 25) continue;
+      const hit = projectOnLane(lane, o.x, o.y);
+      if (hit.dist < 2 && hit.s - s > -LANE_CHANGE_CLEAR_BEHIND && hit.s - s < LANE_CHANGE_CLEAR_AHEAD) return false;
+    }
+    return true;
+  }
+
+  /**
+   * 同じ経路（と次の経路）の前方の最も近い車両
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @param path 経路
+   * @param s 弧長
+   * @returns 車間と前の車の速度（いなければ null）
+   */
+  private findVehicleAhead(v: VehicleEntity, net: LaneNetwork, path: LanePath, s: number): AheadVehicle | null {
+    const myHalf = VEHICLES[v.category].lengthMeters / 2;
+    const nextId = v.aiDriver?.laneNextId ?? path.next[0];
+    const next = nextId ? net.paths.get(nextId) : undefined;
+    let best: AheadVehicle | null = null;
+    for (const o of this.world.vehicles.values()) {
+      if (o.id === v.id || o.exploded || Math.hypot(o.x - v.x, o.y - v.y) > FOLLOW_SCAN + 12) continue;
+      const half = myHalf + VEHICLES[o.category].lengthMeters / 2;
+      const hit = projectOnLane(path, o.x, o.y);
+      let gap = hit.dist < 1.8 && hit.s > s ? hit.s - s - half : Infinity;
+      if (next && !Number.isFinite(gap)) {
+        const h2 = projectOnLane(next, o.x, o.y);
+        if (h2.dist < 1.8) gap = path.length - s + h2.s - half;
+      }
+      if (gap < (best?.gap ?? Infinity)) best = { gap, speed: Math.hypot(o.vx, o.vy), unmanned: !o.driverId };
+    }
+    return best;
+  }
+
+  /**
+   * 目標速度（巡航・曲がり角・前の車・停止線）
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @param path 経路
+   * @param s 弧長
+   * @param maxSpd 巡航速度
+   * @param ahead 前の車
+   * @param dt 経過時間
+   * @returns 目標速度 [m/s]
+   */
+  private targetSpeed(
+    v: VehicleEntity,
+    net: LaneNetwork,
+    path: LanePath,
+    s: number,
+    maxSpd: number,
+    ahead: AheadVehicle | null,
+    dt: number,
+  ): number {
+    const ai = v.aiDriver;
+    let speed = maxSpd;
+    const turning =
+      (path.kind === 'connector' && path.turn !== 'straight') ||
+      (path.kind === 'lane' && ai?.laneRouteTurn && ai.laneRouteTurn !== 'straight' && path.length - s < 15);
+    if (turning) speed = Math.min(speed, Math.max(MIN_TURN_SPEED, maxSpd * TURN_SPEED_RATIO));
+    if (ahead && ahead.gap < FOLLOW_SCAN) speed = Math.min(speed, Math.max(0, ahead.speed + (ahead.gap - FOLLOW_GAP)));
+    return Math.min(speed, this.stopLineSpeed(v, net, path, s, dt));
+  }
+
+  /**
+   * 停止線の手前で止まる速度（赤信号・信号の無い停止線の一時停止。停止線を越えたら制限しない）
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @param path 経路
+   * @param s 弧長
+   * @param dt 経過時間
+   * @returns 速度の上限 [m/s]
+   */
+  private stopLineSpeed(v: VehicleEntity, net: LaneNetwork, path: LanePath, s: number, dt: number): number {
+    const ai = v.aiDriver;
+    if (!ai || path.kind !== 'lane' || path.stopS === null) return Infinity;
+    const front = s + VEHICLES[v.category].lengthMeters / 2;
+    if (front > path.stopS + 0.05) return Infinity;
+    const zone = this.signalZone(net, path);
+    let mustStop: boolean;
+    if (zone) {
+      const heading = lanePointAt(path, path.stopS).heading;
+      mustStop = getTrafficLightState(zone, this.world.elapsedSec, heading) === 'red';
+    } else {
+      mustStop = ai.laneStopDoneId !== path.id;
+    }
+    if (!mustStop) return Infinity;
+    const dist = path.stopS - STOP_MARGIN - front;
+    if (!zone && dist < 1.0 && Math.hypot(v.vx, v.vy) < 0.3) {
+      ai.laneStopTimer = (ai.laneStopTimer ?? 0) + dt;
+      if (ai.laneStopTimer >= STOP_SIGN_SEC) {
+        ai.laneStopDoneId = path.id;
+        ai.laneStopTimer = 0;
+      }
+    }
+    if (dist <= 0) return 0;
+    return Math.min(Math.sqrt(2 * DECEL * dist), dist / Math.max(dt, 1e-3));
+  }
+
+  /**
+   * 車線の終点ノードの信号（無ければ null）
+   * @param net 車線ネットワーク
+   * @param path 車線
+   * @returns 信号機ゾーン
+   */
+  private signalZone(net: LaneNetwork, path: LanePath): TrafficLightZone | null {
+    const node = path.toNodeId ? net.nodes.get(path.toNodeId) : undefined;
+    if (!node) return null;
+    const zone = findTrafficLightAt(this.world.map, node.x, node.y);
+    if (zone) return zone;
+    return node.hasTrafficLight ? { ...DEFAULT_SIGNAL, x: node.x, y: node.y } : null;
+  }
+
+  /**
+   * 前の車に塞がれて止まっている時間を数え、長ければ従来の回避へ切り替える
+   * @param v 車両
+   * @param speed 目標速度
+   * @param ahead 前の車
+   * @param dt 経過時間
+   */
+  private trackBlocked(v: VehicleEntity, speed: number, ahead: AheadVehicle | null, dt: number): void {
+    const ai = v.aiDriver;
+    if (!ai) return;
+    const blocked = speed < 0.2 && ahead !== null && ahead.gap < FOLLOW_GAP + 1 && ahead.speed < 0.2;
+    ai.laneBlockedTimer = blocked ? (ai.laneBlockedTimer ?? 0) + dt : 0;
+    // 無人の車両に塞がれ、移れる同方向の車線も無ければすぐに切り返し（§3）。運転者のいる車両は待つ
+    const unmannedDeadEnd = blocked && ahead?.unmanned && !this.hasFreeSideLane(v);
+    if (unmannedDeadEnd || (ai.laneBlockedTimer ?? 0) > BLOCKED_FALLBACK_SEC) {
+      ai.laneBlockedTimer = 0;
+      ai.laneFallbackTimer = FALLBACK_SEC;
+    }
+  }
+
+  /**
+   * 今の車線の隣に空いている同方向の車線があるか
+   * @param v 車両
+   * @returns あれば true
+   */
+  private hasFreeSideLane(v: VehicleEntity): boolean {
+    const net = this.world.laneNetwork;
+    const path = v.aiDriver?.laneId ? net?.paths.get(v.aiDriver.laneId) : undefined;
+    if (!net || !path || path.kind !== 'lane') return false;
+    return [path.rightId, path.leftId].some((id) => {
+      const lane = id ? net.paths.get(id) : undefined;
+      return lane !== undefined && this.isLaneClear(v, lane);
+    });
+  }
+
+  /**
+   * 経路上の弧長 s の点（経路の終点を越えたら次の経路へ続ける）
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @param path 経路
+   * @param s 弧長
+   * @returns 点
+   */
+  private pointAhead(v: VehicleEntity, net: LaneNetwork, path: LanePath, s: number): { x: number; y: number } {
+    if (s <= path.length) return lanePointAt(path, s);
+    const nextId = v.aiDriver?.laneNextId ?? this.pickNext(v, path);
+    const next = nextId ? net.paths.get(nextId) : undefined;
+    if (!next) return lanePointAt(path, path.length);
+    if (v.aiDriver && path.kind === 'lane') v.aiDriver.laneNextId = next.id;
+    return lanePointAt(next, Math.min(next.length, s - path.length));
+  }
+}

@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game/constants';
+import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
-import { ROAD_ARROW_RIGHT, ROAD_ARROW_LEFT, TileType } from '../src/map/MapData';
+import { ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, TileType } from '../src/map/MapData';
+import { CROSS_CENTER, crossRoads, gedge, gnode, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 
 type TestCityMap = WorldState['map'];
 
@@ -62,7 +63,7 @@ function assertStepSpawnsOutsideView(
   initialPedIds: Set<string>,
   beforeP: Set<string>,
   p1: { x: number; y: number },
-  p2: { x: number; y: number }
+  p2: { x: number; y: number },
 ): void {
   for (const v of world.vehicles.values()) {
     if (!beforeV.has(v.id) && !initialVehicleIds.has(v.id) && v.isNpc) {
@@ -224,7 +225,9 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
     expect(npc.isBurning).toBe(true);
     expect(npc.driverId).toBeNull();
-    const evacuatedPed = world.npcManager.pedestrians.find((ped) => ped.id === `driver_${npc.id}` || ped.state === 'flee');
+    const evacuatedPed = world.npcManager.pedestrians.find(
+      (ped) => ped.id === `driver_${npc.id}` || ped.state === 'flee',
+    );
     expect(evacuatedPed).toBeDefined();
   });
 
@@ -558,8 +561,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
         (!map.medianTiles || map.medianTiles[iRight] === 0) &&
         (map.roadArrows[iRight] & ROAD_ARROW_RIGHT) !== 0 &&
         (map.roadArrows[iRight] & ROAD_ARROW_LEFT) === 0;
-      const isAboveNotRight =
-        map.tiles[iAbove] !== TileType.ROAD || (map.roadArrows[iAbove] & ROAD_ARROW_RIGHT) === 0;
+      const isAboveNotRight = map.tiles[iAbove] !== TileType.ROAD || (map.roadArrows[iAbove] & ROAD_ARROW_RIGHT) === 0;
       if (!isLeftSame || !isRightSame || !isAboveNotRight) {
         return false;
       }
@@ -581,59 +583,6 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
       for (let tx = 6; tx < map.width - 12; tx++) {
         if (isTwoLaneEastSegment(map, tx, ty)) {
           return { x: (tx + 1.5) * map.tileSize, leftTy: ty, rightTy: ty + 1 };
-        }
-      }
-    }
-    return null;
-  }
-
-  /**
-   * 連続6タイルの片側1車線東向き道路判定
-   *
-   * 指定した (tx, ty) を起点に東方向6タイルが片側1車線条件を満たすか判定する。
-   * `findOneLaneEastRoad` 内の多重ループを分離して認知的複雑度を抑えるために定義。
-   * @param map - 判定対象の CityMap
-   * @param tx - 開始タイル X 座標
-   * @param ty - 車線のタイル Y 座標
-   * @returns 条件を満たす場合 true
-   */
-  function isOneLaneEastSegment(map: TestCityMap, tx: number, ty: number): boolean {
-    for (let dx = 0; dx < 6; dx++) {
-      const iAbove = (ty - 1) * map.width + (tx + dx);
-      const iCur = ty * map.width + (tx + dx);
-      const iBelow = (ty + 1) * map.width + (tx + dx);
-      const curOk =
-        map.tiles[iCur] === TileType.ROAD &&
-        map.stopLines[iCur] === 0 &&
-        (!map.medianTiles || map.medianTiles[iCur] === 0) &&
-        (map.roadArrows[iCur] & ROAD_ARROW_RIGHT) !== 0;
-      const aboveNotRight =
-        map.tiles[iAbove] !== TileType.ROAD || (map.roadArrows[iAbove] & ROAD_ARROW_RIGHT) === 0;
-      const belowNotRight =
-        map.tiles[iBelow] !== TileType.ROAD ||
-        (map.medianTiles && map.medianTiles[iBelow] > 0) ||
-        (map.roadArrows[iBelow] & ROAD_ARROW_RIGHT) === 0;
-      if (!curOk || !aboveNotRight || !belowNotRight) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /**
-   * 片側1車線東向き道路区間の検索
-   *
-   * 東向き ROAD_ARROW_RIGHT が1タイル幅で、右隣が反対車線または非道路の区間を探す。
-   * 追い越し禁止条件のテストで対象区間を取得するために定義。
-   * @param world - 検索対象の WorldState インスタンス
-   * @returns 見つかった区間の開始 X 座標と車線タイル Y 座標。存在しない場合は null
-   */
-  function findOneLaneEastRoad(world: WorldState): { x: number; ty: number } | null {
-    const map = world.map;
-    for (let ty = 3; ty < map.height - 4; ty++) {
-      for (let tx = 6; tx < map.width - 10; tx++) {
-        if (isOneLaneEastSegment(map, tx, ty)) {
-          return { x: (tx + 1.5) * map.tileSize, ty };
         }
       }
     }
@@ -699,28 +648,13 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   });
 
   it('通常NPC車両は道路の一番左レーンを優先利用し、右隣の同方向レーンに居る場合は左レーンへ移動する', () => {
-    const world = makeWorld();
-    const road = findTwoLaneEastRoad(world);
-    expect(road).not.toBeNull();
-    const ts = world.map.tileSize;
-    const leftLaneY = (road!.leftTy + 0.5) * ts;
-    const rightLaneY = (road!.rightTy + 0.5) * ts;
-
-    const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = road!.x + 60;
-    p1.y = leftLaneY + 60;
-
-    // 右側の同方向レーンに配置して走行開始
-    const npc = world.npcManager.spawnNpcVehicle('sedan', road!.x, rightLaneY, 0);
-    npc.vx = 8;
-
-    for (let i = 0; i < 120; i++) {
-      world.step(1 / 60);
-    }
-
-    // 一番左レーン (leftTy) 側へ寄って走行していること
-    expect(npc.y).toBeLessThan(rightLaneY - ts * 0.45);
-    expect(Math.floor(npc.y / ts)).toBe(road!.leftTy);
+    // 車線の位置は車線ネットワーク（左側通行。npc_vehicle_ai_spec.md §7）で決まる
+    const { world } = makeRoadGraphWorld(crossRoads(false));
+    const npc = world.npcManager.spawnNpcVehicle('sedan', CROSS_CENTER - 130, CROSS_CENTER - 1.625, 0);
+    if (npc.aiDriver) npc.aiDriver.preferRightLane = false;
+    runWorld(world, 4);
+    // 東向き 0 番 (左) 車線 = 道路の北側 4.7m
+    expect(Math.abs(npc.y - (CROSS_CENTER - 4.7))).toBeLessThan(0.4);
   });
 
   it('一番左レーン前方に無人車両がある場合、1つ横の同方向レーンを使って追い越し、反対車線には出ない', () => {
@@ -754,37 +688,27 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   });
 
   it('片側1車線道路で前方に無人車両がある場合、反対車線には出ずに切り返しを行う', () => {
-    const world = makeWorld();
-    const road = findOneLaneEastRoad(world);
-    expect(road).not.toBeNull();
-    const ts = world.map.tileSize;
-    const laneY = (road!.ty + 0.5) * ts;
-    const oppositeBoundaryY = (road!.ty + 1) * ts;
-
-    const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = road!.x + 60;
-    p1.y = laneY + 60;
-
-    const startX = road!.x;
-    world.spawnVehicle('truck', startX + 5.0, laneY, 0);
-    const npc = world.npcManager.spawnNpcVehicle('sedan', startX, laneY, 0);
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B', { roadProfile: 'R1_2L' })],
+    });
+    // 東向きの車線 = 道路の北側 1.45m（反対車線は中心線 y = 200 より南）
+    const laneY = 200 - 1.45;
+    world.spawnVehicle('truck', 105, laneY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('sedan', 90, laneY, 0);
     npc.vx = 8;
-
-    let minX = startX;
-    let maxX = startX;
+    let minX = npc.x;
+    let maxX = npc.x;
     let maxY = laneY;
     let maxAngleChange = 0;
-    for (let i = 0; i < 180; i++) {
-      world.step(1 / 60);
-      if (npc.x < minX) minX = npc.x;
-      if (npc.x > maxX) maxX = npc.x;
-      if (npc.y > maxY) maxY = npc.y;
-      const absAngle = Math.abs(Math.atan2(Math.sin(npc.angle), Math.cos(npc.angle)));
-      if (absAngle > maxAngleChange) maxAngleChange = absAngle;
-    }
-
+    runWorld(world, 6, () => {
+      minX = Math.min(minX, npc.x);
+      maxX = Math.max(maxX, npc.x);
+      maxY = Math.max(maxY, npc.y);
+      maxAngleChange = Math.max(maxAngleChange, Math.abs(Math.atan2(Math.sin(npc.angle), Math.cos(npc.angle))));
+    });
     // 反対車線側にはみ出さず、停車位置からバックして進行方向を切り替えていること
-    expect(maxY).toBeLessThan(oppositeBoundaryY + 0.2);
+    expect(maxY).toBeLessThan(200 + 0.2);
     expect(minX).toBeLessThan(maxX - 0.8);
     expect(maxAngleChange).toBeGreaterThan(0.3);
   });
@@ -850,33 +774,21 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   });
 
   it('直線道路に沿って走行するNPC車両がステアリングのオーバーシュートで左右に振動・ブレない', () => {
-    const world = makeWorld();
-    const road = findTwoLaneEastRoad(world);
-    expect(road).not.toBeNull();
-    const ts = world.map.tileSize;
-    const laneY = (road!.leftTy + 0.5) * ts;
-
-    const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = road!.x + 20;
-    p1.y = laneY + 20;
-
-    // 少し角度がズレた状態で直進開始
-    const npc = world.npcManager.spawnNpcVehicle('sedan', road!.x, laneY, 0.05);
+    const { world } = makeRoadGraphWorld(crossRoads(false));
+    // 少し角度がズレた状態で 0 番車線を直進開始
+    const npc = world.npcManager.spawnNpcVehicle('sedan', CROSS_CENTER - 130, CROSS_CENTER - 4.7, 0.05);
+    if (npc.aiDriver) npc.aiDriver.preferRightLane = false;
     npc.vx = 10;
-
     let prevDelta = 0;
     let signFlips = 0;
     let prevAngle = npc.angle;
     for (let i = 0; i < 90; i++) {
       world.step(1 / 60);
       const delta = npc.angle - prevAngle;
-      if (Math.abs(delta) > 0.002 && Math.abs(prevDelta) > 0.002 && delta * prevDelta < 0) {
-        signFlips += 1;
-      }
+      if (Math.abs(delta) > 0.002 && Math.abs(prevDelta) > 0.002 && delta * prevDelta < 0) signFlips += 1;
       prevDelta = delta;
       prevAngle = npc.angle;
     }
-
     // オーバーシュートによる振動（符号反転の繰り返し）が起きず、目標角 0 付近に収束すること
     expect(signFlips).toBeLessThanOrEqual(1);
     expect(Math.abs(npc.angle)).toBeLessThan(0.01);

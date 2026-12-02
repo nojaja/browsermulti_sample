@@ -1,3 +1,4 @@
+import { lanePointAt } from '../../../domain/road/laneNetwork';
 import { TileType } from '../../map/MapData';
 import {
   AMBULANCE_DUPLICATE_SUPPRESS_RADIUS,
@@ -15,6 +16,9 @@ import type {
 /**
  * 救急車・消防車の緊急出動判定、重複出動抑止、最寄り負傷者検索を担当するマネージャー。
  */
+
+/** 緊急車両のスポーン位置を車線上で探す間隔 [m] */
+const EMERGENCY_LANE_SAMPLE_STEP = 2;
 export class EmergencyServiceManager {
   emergencyCooldown = 0;
 
@@ -153,6 +157,8 @@ export class EmergencyServiceManager {
     targetY: number,
     spawnDist: number,
   ): { x: number; y: number } | null {
+    const onLane = this.findEmergencyLaneSpawnPoint(targetX, targetY, spawnDist);
+    if (onLane) return onLane;
     const map = this.world.map;
     let bestOutside: { x: number; y: number; err: number } | null = null;
     let bestAnyRoad: { x: number; y: number; err: number } | null = null;
@@ -169,6 +175,39 @@ export class EmergencyServiceManager {
     }
 
     const chosen = bestOutside ?? bestAnyRoad;
+    return chosen ? { x: chosen.x, y: chosen.y } : null;
+  }
+
+  /**
+   * v3 マップの緊急車両のスポーン位置（現場へ向かう向きの車線の中心線上で、目標距離に最も近い点。可視範囲外を優先）
+   * 車道限定のスポーン（npc_vehicle_ai_spec.md §7.5）のため、タイルではなく車線上の点から選ぶ。
+   * @param targetX - 現場X座標
+   * @param targetY - 現場Y座標
+   * @param spawnDist - 目標スポーン距離
+   * @returns 車線上の点（車線ネットワークが無ければ null）
+   */
+  private findEmergencyLaneSpawnPoint(
+    targetX: number,
+    targetY: number,
+    spawnDist: number,
+  ): { x: number; y: number } | null {
+    const net = this.world.laneNetwork;
+    if (!net) return null;
+    let bestOutside: { x: number; y: number; err: number } | null = null;
+    let bestAny: { x: number; y: number; err: number } | null = null;
+    for (const lane of net.paths.values()) {
+      if (lane.kind !== 'lane') continue;
+      for (let s = 1; s < lane.length - 1; s += EMERGENCY_LANE_SAMPLE_STEP) {
+        const p = lanePointAt(lane, s);
+        // 現場へ向かう向きの車線だけを候補にする
+        if (Math.cos(p.heading - Math.atan2(targetY - p.y, targetX - p.x)) <= 0) continue;
+        const candidate = { x: p.x, y: p.y, err: Math.abs(Math.hypot(p.x - targetX, p.y - targetY) - spawnDist) };
+        bestAny = this.pickCloserSpawnCandidate(bestAny, candidate);
+        if (this.world.isOutsideAllPlayersVisibility(p.x, p.y))
+          bestOutside = this.pickCloserSpawnCandidate(bestOutside, candidate);
+      }
+    }
+    const chosen = bestOutside ?? bestAny;
     return chosen ? { x: chosen.x, y: chosen.y } : null;
   }
 
@@ -242,6 +281,7 @@ export class EmergencyServiceManager {
       sy,
       spawnAngle,
       kind === 'ambulance' ? 'paramedic' : 'firefighter',
+      true,
     );
     if (veh.aiDriver) {
       veh.aiDriver.state = 'responding_emergency';

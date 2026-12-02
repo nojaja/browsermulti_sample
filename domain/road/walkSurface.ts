@@ -110,12 +110,21 @@ export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfa
 
 type WalkProject = Pick<MapProject, 'terrainCells' | 'chunksX' | 'nodes' | 'edges'>;
 
+/** 地上の車道・歩道の範囲（歩行者が車道か歩道かを見分ける。npc_vehicle_ai_spec.md §7.6） */
+export interface RoadSurfaceQuery {
+  /** 車道（歩道に重ならない車道・交差点舗装）か */
+  isRoad(x: number, y: number): boolean;
+  /** 歩道か */
+  isSidewalk(x: number, y: number): boolean;
+}
+
 interface CacheEntry {
   terrainCells: MapProject['terrainCells'];
   chunksX: number;
   nodes: MapProject['nodes'];
   edges: MapProject['edges'];
   index: WalkSurfaceIndex;
+  surfaces: RoadSurfaceQuery;
 }
 const cache = new WeakMap<object, CacheEntry>();
 
@@ -126,13 +135,39 @@ const cache = new WeakMap<object, CacheEntry>();
  * @returns 路面の高さ参照
  */
 export function getProjectWalkSurface(project: WalkProject): WalkSurfaceIndex {
+  return projectSurfaces(project).index;
+}
+
+/**
+ * プロジェクトの地上の車道・歩道の範囲（描画と同じ三角形。キャッシュ付き）
+ * タイルマップは 4m 格子で歩道（幅 2.5m〜）を表せないため、歩行者の車道・歩道の判定はこちらを使う。
+ * @param project プロジェクト（terrainCells が空でないこと）
+ * @returns 車道・歩道の範囲
+ */
+export function getProjectRoadSurfaces(project: WalkProject): RoadSurfaceQuery {
+  return projectSurfaces(project).surfaces;
+}
+
+/**
+ * プロジェクトの接地面・車道・歩道（キャッシュ付き。地形セル・ノード・エッジが差し替わったら作り直す）
+ * @param project プロジェクト
+ * @returns キャッシュ
+ */
+function projectSurfaces(project: WalkProject): CacheEntry {
   const hit = cache.get(project);
   if (hit && hit.terrainCells === project.terrainCells && hit.chunksX === project.chunksX && hit.nodes === project.nodes && hit.edges === project.edges) {
-    return hit.index;
+    return hit;
   }
   const terrain = getProjectTerrainSurface(project);
   const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX, terrain);
   const index = buildWalkSurfaceIndex([road.layer1RoadVertices, road.layer1SidewalkVertices], terrain);
-  cache.set(project, { terrainCells: project.terrainCells, chunksX: project.chunksX, nodes: project.nodes, edges: project.edges, index });
-  return index;
+  const roadOnly = buildWalkSurfaceIndex([road.layer1RoadVertices], terrain);
+  const sidewalk = buildWalkSurfaceIndex([road.layer1SidewalkVertices], terrain);
+  const surfaces: RoadSurfaceQuery = {
+    isRoad: (x, y) => roadOnly.heightAt(x, y) !== null && sidewalk.heightAt(x, y) === null,
+    isSidewalk: (x, y) => sidewalk.heightAt(x, y) !== null,
+  };
+  const entry = { terrainCells: project.terrainCells, chunksX: project.chunksX, nodes: project.nodes, edges: project.edges, index, surfaces };
+  cache.set(project, entry);
+  return entry;
 }

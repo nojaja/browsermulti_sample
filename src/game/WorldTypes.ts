@@ -1,3 +1,5 @@
+import type { LaneNetwork } from '../../domain/road/laneNetwork';
+import type { RoadSurfaceQuery } from '../../domain/road/walkSurface';
 import type { BiomeId, CityMapData, GangZone, MapZone, TileType } from '../map/MapData';
 import type { CharacterActor, NpcPedestrianActor, PlayerActor } from './CharacterActor';
 import type { GameRandom } from './GameRandom';
@@ -51,6 +53,7 @@ export interface INpcVehicleManager {
     y: number,
     angle: number,
     roleOverride?: NpcDriverRole,
+    placeOnLane?: boolean,
   ): VehicleEntity;
   getEffectiveMaxSpeed(v: VehicleEntity): number;
   notifyDangerEvent(x: number, y: number, kind: 'gunshot' | 'explosion' | 'fire', sourceId?: string | null): void;
@@ -305,6 +308,8 @@ export interface IWorldState {
   readonly map: CityMapData;
   /** ワールド専用のシード付き乱数 */
   readonly random: GameRandom;
+  /** 交通（車線の選択・交差点の進路）専用のシード付き乱数（戦闘・蘇生などの乱数の並びを乱さないため分ける） */
+  readonly trafficRandom: GameRandom;
   readonly rules: MatchRulesEngine;
   readonly players: Map<string, PlayerEntity>;
   readonly vehicles: Map<string, VehicleEntity>;
@@ -330,6 +335,10 @@ export interface IWorldState {
   readonly recentWaterJets: WaterJetEvent[];
   readonly train: TrainState;
   readonly mapQuery: MapCollisionQuery;
+  /** v3 マップの車線ネットワーク（旧タイルマップは null） */
+  readonly laneNetwork: LaneNetwork | null;
+  /** v3 マップの地上の車道・歩道の範囲（歩行者の判定。旧タイルマップは null） */
+  readonly roadSurfaces: RoadSurfaceQuery | null;
   readonly npcManager: INpcVehicleManager;
   readonly vehiclePhysics: {
     applyVehicleQuadrantDamage(v: VehicleEntity, hitX: number, hitY: number): void;

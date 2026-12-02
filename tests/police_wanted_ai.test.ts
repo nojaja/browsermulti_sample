@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { WorldState, computeVehicleObbContact } from '../src/game/WorldState';
+import { describe, expect, it } from 'vitest';
 import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game/constants';
+import { computeVehicleObbContact, WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
 
@@ -16,10 +16,7 @@ function findSafeInnerTileCenter(map: WorldState['map']): { x: number; y: number
   for (let ty = 8; ty < map.height - 8; ty++) {
     for (let tx = 8; tx < map.width - 8; tx++) {
       const i = ty * map.width + tx;
-      if (
-        map.tiles[i] === TileType.PARK ||
-        (map.tiles[i] === TileType.SIDEWALK && map.sidewalkStyles[i] === 0)
-      ) {
+      if (map.tiles[i] === TileType.PARK || (map.tiles[i] === TileType.SIDEWALK && map.sidewalkStyles[i] === 0)) {
         return { x: (tx + 0.5) * map.tileSize, y: (ty + 0.5) * map.tileSize };
       }
     }
@@ -79,9 +76,7 @@ function movePoliceAwayFromPlayer(world: WorldState, p1: { x: number; y: number 
  * @param map - 検索対象の CityMap
  * @returns 建物座標と道路座標のペア。存在しない場合は null
  */
-function findBuildingAndNearbyRoad(
-  map: WorldState['map']
-): { bx: number; by: number; rx: number; ry: number } | null {
+function findBuildingAndNearbyRoad(map: WorldState['map']): { bx: number; by: number; rx: number; ry: number } | null {
   for (let ty = 2; ty < map.height - 2; ty++) {
     for (let tx = 2; tx < map.width - 3; tx++) {
       if (
@@ -115,7 +110,7 @@ function findRoadTileFarFrom(
   map: WorldState['map'],
   originX: number,
   originY: number,
-  minDist: number
+  minDist: number,
 ): { x: number; y: number } | null {
   for (let ty = 2; ty < map.height - 2; ty++) {
     for (let tx = 2; tx < map.width - 2; tx++) {
@@ -333,10 +328,10 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
     for (let i = 0; i < 60; i++) world.step(1 / 60);
 
     const pursuers = Array.from(world.vehicles.values()).filter(
-      (v) => v.isPoliceNpc && !v.isRoadblock && v.policeTargetId === p1.id
+      (v) => v.isPoliceNpc && !v.isRoadblock && v.policeTargetId === p1.id,
     );
     const roadblocks = Array.from(world.vehicles.values()).filter(
-      (v) => v.isPoliceNpc && v.isRoadblock && v.policeTargetId === p1.id
+      (v) => v.isPoliceNpc && v.isRoadblock && v.policeTargetId === p1.id,
     );
     expect(pursuers.length).toBeLessThanOrEqual(2);
     expect(WANTED_LEVELS[2].maxPoliceCars).toBe(2);
@@ -359,9 +354,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
       world.step(1 / 60);
     }
 
-    const lv1Police = Array.from(world.vehicles.values()).filter(
-      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded
-    );
+    const lv1Police = Array.from(world.vehicles.values()).filter((v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded);
     expect(lv1Police.length).toBeLessThanOrEqual(1);
 
     // Lv.2 へ上昇させてさらに10秒進める
@@ -374,9 +367,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
       world.step(1 / 60);
     }
 
-    const lv2Police = Array.from(world.vehicles.values()).filter(
-      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded
-    );
+    const lv2Police = Array.from(world.vehicles.values()).filter((v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded);
     expect(lv2Police.length).toBeLessThanOrEqual(2);
   });
 
@@ -417,7 +408,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
 
     expect(p1.wantedLevel).toBe(4);
     const lv4Pursuers = Array.from(world.vehicles.values()).filter(
-      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === p1.id
+      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === p1.id,
     );
     const policeCount = lv4Pursuers.filter((v) => v.category === 'police').length;
     const swatCount = lv4Pursuers.filter((v) => v.category === 'swat').length;
@@ -441,7 +432,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
       world.step(1 / 60);
     }
     const oldPoliceOrSwat = Array.from(world.vehicles.values()).filter(
-      (v) => v.isNpc && !v.exploded && (v.category === 'police' || v.category === 'swat')
+      (v) => v.isNpc && !v.exploded && (v.category === 'police' || v.category === 'swat'),
     );
     expect(oldPoliceOrSwat).toHaveLength(0);
   });
@@ -618,7 +609,9 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     // 逮捕 (BUSTED) が成立し、プレイヤーはリスポーン待機・手配度解除される
     expect(p1.alive).toBe(false);
     expect(p1.wantedLevel).toBe(0);
-    expect(world.recentHudNotices.some((n) => n.playerId === p1.id && n.text.includes('BUSTED')) || p1.respawnTimer > 0).toBe(true);
+    expect(
+      world.recentHudNotices.some((n) => n.playerId === p1.id && n.text.includes('BUSTED')) || p1.respawnTimer > 0,
+    ).toBe(true);
   });
 
   it('特殊エージェント車はショットガン1名と消音SMG1名が降車し、停止車両から引きずり出して射殺を試みる', () => {
@@ -638,7 +631,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     for (let i = 0; i < 40; i++) world.step(1 / 60);
 
     const agents = world.npcManager.pedestrians.filter(
-      (ped) => ped.role === 'agent' && ped.sourceVehicleId === agentCar.id
+      (ped) => ped.role === 'agent' && ped.sourceVehicleId === agentCar.id,
     );
     expect(agents).toHaveLength(2);
     const weaponIds = agents.map((a) => a.weaponId).sort();
@@ -694,7 +687,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     // 逮捕後、警官が乗ってきたパトカーに戻って乗り込み、パトカーが通常巡回 (patrol) で走行すること
     for (let i = 0; i < 180; i++) world.step(1 / 60);
     const remainingCops = world.npcManager.pedestrians.filter(
-      (ped) => ped.role === 'cop' && ped.sourceVehicleId === copCar.id
+      (ped) => ped.role === 'cop' && ped.sourceVehicleId === copCar.id,
     );
     expect(remainingCops).toHaveLength(0);
     expect(world.vehicles.has(copCar.id)).toBe(true);
@@ -754,7 +747,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     world.step(1 / 60);
     expect(copCar.aiDriver?.crewDeployed).toBe(true);
     const deployedCops = world.npcManager.pedestrians.filter(
-      (ped) => ped.role === 'cop' && ped.sourceVehicleId === copCar.id
+      (ped) => ped.role === 'cop' && ped.sourceVehicleId === copCar.id,
     );
     expect(deployedCops.length).toBeGreaterThanOrEqual(1);
 
@@ -816,7 +809,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
     world.step(1 / 60);
     const swats = world.npcManager.pedestrians.filter(
-      (ped) => ped.role === 'swat_trooper' && ped.sourceVehicleId === swatVan.id
+      (ped) => ped.role === 'swat_trooper' && ped.sourceVehicleId === swatVan.id,
     );
     expect(swats).toHaveLength(4);
     expect(swats.filter((s) => s.state === 'arrest')).toHaveLength(1);
@@ -973,6 +966,9 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('警官は距離35m以上離れた場合のみ射撃し、直接体力減少せず銃弾(Projectile)と発砲イベントを生成して命中時のみダメージが入る', () => {
     const world = makeWorld();
     world.vehicles.clear();
+    // 弾道上に一般車・バスが出現して銃弾を遮らないよう、交通とバスの生成を止める（車線は道路グラフのまま残るため）
+    for (const z of world.map.mapZones) z.car_density = 0;
+    world.map.facilityZones = world.map.facilityZones.filter((f) => f.kind !== 'bus_stop');
     const ts = world.map.tileSize;
     for (let tx = 20; tx <= 35; tx++) {
       const idx = 25 * world.map.width + tx;
@@ -991,6 +987,8 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     const cop = world.npcManager.spawnPedestrian('cop', 29 * ts + 2.0, 25 * ts + 2.0, undefined, 'pistol');
     cop.state = 'combat';
     cop.targetId = p1.id;
+    // 検証対象は徒歩の警官の射撃のため、パトカーの出動（車線上に出て弾道を遮る）を止める
+    (world.rules.config as { copsEnabled: boolean }).copsEnabled = false;
 
     // 1フレーム目：発砲した瞬間は銃弾が飛んでいる最中なのでまだHPは減らず、projectiles と recentShots に記録される
     world.step(1 / 60);

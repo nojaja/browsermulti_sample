@@ -9,7 +9,7 @@ import {
   POLICE_DESPAWN_DISTANCE,
   POLICE_RETURN_VEHICLE_MAX_DIST,
 } from '../config/npcConfig';
-import { CRIME_SCORE_WEIGHTS, PLAYER_CONFIG, VEHICLES, type WeaponId } from '../constants';
+import { CRIME_SCORE_WEIGHTS, PLAYER_CONFIG, VEHICLES, WEAPONS, type WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
 import { computeVehicleObbContact, computeVehiclePedestrianImpactDamage } from '../systems/VehiclePhysicsSystem';
 import type {
@@ -20,6 +20,17 @@ import type {
   IWorldState as WorldState,
 } from '../WorldTypes';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
+import {
+  CORPSE_NOTICE_RADIUS,
+  canCivilianFlee,
+  canStartCrossing,
+  DANGER_NOTICE_RADIUS,
+  decidePedestrianRoadWalk,
+  FLEE_RECOVER_DISTANCE,
+  FLEE_SPEED,
+  startCivilianFlee,
+  turnAlongSidewalk,
+} from './PedestrianRoadRules';
 import { hasLineOfSightInMap } from './PoliceDispatchSystem';
 import { angleDiff, findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
 
@@ -72,6 +83,17 @@ interface LawVsPlayerContext {
 /**
  * 歩行者NPCの生成・AI行動・戦闘・車両衝突を管理するマネージャー。
  */
+
+/**
+ * 銃声か（銃の発砲。素手・投擲武器・消音銃は銃声にならない）
+ * @param weaponId - 武器
+ * @param isSilenced - 消音で撃ったか
+ * @returns 銃声なら true
+ */
+function isGunshot(weaponId: WeaponId, isSilenced?: boolean): boolean {
+  const spec = WEAPONS[weaponId];
+  return weaponId !== 'fist' && !isSilenced && !spec?.isSilenced && !spec?.isThrowable;
+}
 export class NpcPedestrianManager {
   readonly pedestrians: NpcPedestrian[] = [];
 
@@ -135,6 +157,54 @@ export class NpcPedestrianManager {
     if (attackerId && ped.state !== 'combat' && RETALIATE_PED_ROLES.has(ped.role)) {
       ped.state = 'retaliate';
       ped.targetId = attackerId;
+      return;
+    }
+    // 市民はダメージを受けたら攻撃者から（分からなければ今の向きへ）逃げる（npc_vehicle_ai_spec.md §7.6）
+    if (canCivilianFlee(ped) || (ped.role === 'civilian' && ped.state === 'flee')) {
+      const attacker = attackerId ? this.findActorPosition(attackerId) : null;
+      startCivilianFlee(ped, attacker?.x ?? ped.x - Math.cos(ped.angle), attacker?.y ?? ped.y - Math.sin(ped.angle));
+    }
+  }
+
+  /**
+   * プレイヤー・歩行者の位置
+   * @param id - アクター ID
+   * @returns 位置（見つからなければ null）
+   */
+  private findActorPosition(id: string): { x: number; y: number } | null {
+    const p = this.world.players.get(id);
+    if (p) return { x: p.x, y: p.y };
+    const ped = this.pedestrians.find((q) => q.id === id);
+    return ped ? { x: ped.x, y: ped.y } : null;
+  }
+
+  /**
+   * 銃声・爆発の周りの市民を逃がす（半径 20m。npc_vehicle_ai_spec.md §7.6）
+   * @param x - 発生X座標
+   * @param y - 発生Y座標
+   */
+  alertPedestriansToDanger(x: number, y: number): void {
+    for (const ped of this.pedestrians) {
+      if (canCivilianFlee(ped) && Math.hypot(ped.x - x, ped.y - y) <= DANGER_NOTICE_RADIUS)
+        startCivilianFlee(ped, x, y);
+    }
+  }
+
+  /**
+   * このフレームの銃声（銃の発砲。消音銃・素手・投擲を除く）・爆発と、近くの死体に市民を反応させる
+   * 概要: 戦闘・NPC の発砲で記録されたイベントを 1 か所でまとめて読み、市民の逃走を始める
+   */
+  private reactToFrameDangers(): void {
+    for (const shot of this.world.recentShots) {
+      if (isGunshot(shot.weaponId, shot.isSilenced)) this.alertPedestriansToDanger(shot.x, shot.y);
+    }
+    for (const exp of this.world.recentExplosions) this.alertPedestriansToDanger(exp.x, exp.y);
+    const corpses = [...this.pedestrians.filter((p) => !p.alive || p.state === 'dead'), ...this.world.playerCorpses];
+    if (corpses.length === 0) return;
+    for (const ped of this.pedestrians) {
+      if (!canCivilianFlee(ped)) continue;
+      const seen = corpses.find((c) => c !== ped && Math.hypot(c.x - ped.x, c.y - ped.y) <= CORPSE_NOTICE_RADIUS);
+      if (seen) startCivilianFlee(ped, seen.x, seen.y);
     }
   }
 
@@ -709,6 +779,7 @@ export class NpcPedestrianManager {
       const ped = this.pedestrians[i];
       this.updateSinglePedestrian(ped, i, dt, alivePlayers);
     }
+    this.reactToFrameDangers();
   }
 
   /**
@@ -871,6 +942,12 @@ export class NpcPedestrianManager {
   private updateWaitCrosswalkPedestrian(ped: NpcPedestrian): void {
     ped.vx = 0;
     ped.vy = 0;
+    const net = this.world.laneNetwork;
+    if (net && ped.crossingAngle !== undefined && ped.crossingAngle !== null) {
+      // v3 マップ: 待っている横断歩道の歩行者用の青（横切る車道の車両側が赤）になったら渡る（§7.6）
+      if (canStartCrossing(ped, net, this.world.map, this.world.elapsedSec)) ped.state = 'walk';
+      return;
+    }
     const tl = findTrafficLightAt(this.world.map, ped.x, ped.y);
     if (!tl || getTrafficLightState(tl, this.world.elapsedSec, ped.angle) === 'red') {
       ped.state = 'walk';
@@ -1095,20 +1172,27 @@ export class NpcPedestrianManager {
     const originX = ped.fleeOriginX ?? ped.x;
     const originY = ped.fleeOriginY ?? ped.y;
     const fleeDist = Math.hypot(ped.x - originX, ped.y - originY);
-    if (fleeDist < this.world.map.tileSize * 6) {
-      const spd = 6.5;
-      const fleeAngle = this.steerPedAroundObstacles(
-        ped,
-        ped.x + Math.cos(ped.angle) * 3.0,
-        ped.y + Math.sin(ped.angle) * 3.0,
-      );
-      ped.vx = Math.cos(fleeAngle) * spd;
-      ped.vy = Math.sin(fleeAngle) * spd;
-      this.world.moveActorOnFoot(ped, ped.vx * dt, ped.vy * dt, false);
-    } else {
+    // 逃走開始地点から十分離れたら通常の歩行へ戻る（§7.6）
+    if (fleeDist >= FLEE_RECOVER_DISTANCE) {
+      ped.state = 'walk';
       ped.vx = 0;
       ped.vy = 0;
+      ped.fleeOriginX = undefined;
+      ped.fleeOriginY = undefined;
+      return;
     }
+    // 車道も歩道も同じ優先度で通る（横断歩道・信号を気にしない）。建物などの障害物だけ避ける
+    const fleeAngle = this.steerPedAroundObstacles(
+      ped,
+      ped.x + Math.cos(ped.angle) * 3.0,
+      ped.y + Math.sin(ped.angle) * 3.0,
+    );
+    ped.vx = Math.cos(fleeAngle) * FLEE_SPEED;
+    ped.vy = Math.sin(fleeAngle) * FLEE_SPEED;
+    const prevX = ped.x;
+    const prevY = ped.y;
+    this.world.moveActorOnFoot(ped, ped.vx * dt, ped.vy * dt, false);
+    if (ped.x === prevX && ped.y === prevY) ped.angle = this.findUnblockedWalkAngle(ped, 1.1);
   }
 
   /**
@@ -1828,6 +1912,9 @@ export class NpcPedestrianManager {
       ped.angle = this.findUnblockedWalkAngle(ped, lookDist);
       return false;
     }
+    const net = this.world.laneNetwork;
+    const surfaces = this.world.roadSurfaces;
+    if (net && surfaces) return this.resolveV3RoadWalk(ped, net, surfaces);
     if (!onWalkableTile || nextTile !== TileType.ROAD) return false;
 
     const tl = findTrafficLightAt(map, nextX, nextY);
@@ -1841,6 +1928,29 @@ export class NpcPedestrianManager {
       return false;
     }
     this.tryTurnAlongSidewalk(ped);
+    return false;
+  }
+
+  /**
+   * v3 マップの平常歩行の道路ルール（車道を避ける・横断歩道でだけ渡る・信号を待つ。npc_vehicle_ai_spec.md §7.6）
+   * @param ped - 歩行NPC
+   * @param net - 車線ネットワーク（横断歩道）
+   * @param surfaces - 車道・歩道の範囲
+   * @returns 横断待ちで歩行を止める場合は true
+   */
+  private resolveV3RoadWalk(
+    ped: NpcPedestrian,
+    net: NonNullable<WorldState['laneNetwork']>,
+    surfaces: NonNullable<WorldState['roadSurfaces']>,
+  ): boolean {
+    const decision = decidePedestrianRoadWalk(ped, net, surfaces, this.world.map, this.world.elapsedSec);
+    if (decision === 'wait') {
+      ped.state = 'wait_crosswalk';
+      ped.vx = 0;
+      ped.vy = 0;
+      return true;
+    }
+    if (decision === 'turn_along_sidewalk') turnAlongSidewalk(ped, surfaces);
     return false;
   }
 
