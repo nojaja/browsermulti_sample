@@ -207,7 +207,8 @@ export class CameraController {
    * @param panX 手動パン X オフセット
    * @param panY 手動パン Y オフセット
    * @param isDead プレイヤー死亡状態フラグ
-   * @param targetZ 追従対象の標高 [m]（自機・搭乗車両の z）
+   * @param targetZ 追従対象の基準標高 [m]（地面標高・搭乗車両の z）
+   * @param airHeight 地面からの空中高度 [m]（吹っ飛び・跳躍時）
    */
   update(
     targetX: number,
@@ -220,7 +221,10 @@ export class CameraController {
     panY = 0,
     isDead = false,
     targetZ = 0,
+    airHeight = 0,
   ): void {
+    const speed = Math.hypot(vx, vy);
+    const isAirborneOrMovingFast = airHeight > 0.1 || speed > 0.5;
     const { desiredX, desiredY, desiredHeight } = this.computeDesiredTarget(
       targetX,
       targetY,
@@ -230,13 +234,16 @@ export class CameraController {
       panX,
       panY,
       isDead,
+      airHeight,
     );
 
-    const smooth = 1 - Math.exp(-8 * dt);
+    const kFollow = isDead && isAirborneOrMovingFast ? 5.5 : 8;
+    const kZoom = isDead && isAirborneOrMovingFast ? 3.2 : 4;
+    const smooth = 1 - Math.exp(-kFollow * dt);
     this.currentX += (desiredX - this.currentX) * smooth;
     this.currentY += (desiredY - this.currentY) * smooth;
-    this.currentHeight += (desiredHeight - this.currentHeight) * (1 - Math.exp(-4 * dt));
-    // 注視点の高さは自機の標高へ追従させる（初回はそのまま。坂道の上り下りで画面が揺れないよう平滑化する）
+    this.currentHeight += (desiredHeight - this.currentHeight) * (1 - Math.exp(-kZoom * dt));
+    // 注視点の高さは基準標高へ追従させる（初回はそのまま。坂道の上り下りで画面が揺れないよう平滑化する）
     this.currentZ = this.currentZ === null ? targetZ : this.currentZ + (targetZ - this.currentZ) * smooth;
 
     const { shakeOffsetX, shakeOffsetY } = this.advanceShake(dt);
@@ -276,8 +283,9 @@ export class CameraController {
    * @param panX 手動パンXオフセット
    * @param panY 手動パンYオフセット
    * @param isDead 死亡状態フラグ
+   * @param airHeight 地面からの空中高度 [m]
    * @returns 目標X・Y座標および高度
-   * @description 死亡状態・搭乗状態・速度に応じた先読みオフセットとズーム高度を算出する。
+   * @description 死亡状態・搭乗状態・速度・空中高度に応じた先読みオフセットとズーム高度を算出する。
    */
   private computeDesiredTarget(
     targetX: number,
@@ -288,18 +296,24 @@ export class CameraController {
     panX: number,
     panY: number,
     isDead: boolean,
+    airHeight = 0,
   ): { desiredX: number; desiredY: number; desiredHeight: number } {
-    if (isDead) {
+    const speed = Math.hypot(vx, vy);
+    const isAirborneOrMovingFast = airHeight > 0.1 || speed > 0.5;
+    if (isDead && !isAirborneOrMovingFast) {
       return { desiredX: targetX, desiredY: targetY, desiredHeight: 14 };
     }
-    const speed = Math.hypot(vx, vy);
-    const lookAheadFactor = inVehicle ? 0.45 : 0.15;
+    let lookAheadFactor = inVehicle ? 0.45 : 0.15;
+    if (isDead) {
+      lookAheadFactor = 0.05;
+    }
     const minH = inVehicle ? 36 : 26;
     const maxH = 64;
+    const heightZoom = Math.max(0, airHeight) * 0.45;
     return {
       desiredX: targetX + vx * lookAheadFactor + panX,
       desiredY: targetY + vy * lookAheadFactor + panY,
-      desiredHeight: Math.min(maxH, minH + speed * 0.9),
+      desiredHeight: Math.min(maxH, minH + speed * 0.9 + heightZoom),
     };
   }
 

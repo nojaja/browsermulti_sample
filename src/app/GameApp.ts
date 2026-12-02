@@ -2593,6 +2593,10 @@ export class GameApp {
       this.audio.playExplosion(Math.hypot(exp.x - lx, exp.y - ly));
       this.cameraCtrl?.triggerExplosionShake(exp.x, exp.y, exp.explosionClass);
     }
+    for (const impact of this.world.recentMolotovImpacts) {
+      this.audio.playExplosion(Math.hypot(impact.x - lx, impact.y - ly));
+      this.cameraCtrl?.triggerExplosionShake(impact.x, impact.y, 'EXPLODE_SMALL');
+    }
   }
 
   /**
@@ -2889,8 +2893,14 @@ export class GameApp {
     const gain = computeVehicleMusicGain(music, d);
     const current = state.vehicleMusic.find((m) => m.track === music.track);
     const pan = computeSpatialAttenuationAndPan(dx, dy, music.maxDistance).pan;
-    if (gain > 0 && !current) state.vehicleMusic.push({ track: music.track, gain, pan });
-    else if (current && gain > current.gain) Object.assign(current, { gain, pan });
+    if (gain > 0 && !current) {
+      state.vehicleMusic.push({
+        track: music.track,
+        gain,
+        pan,
+        ...(music.randomStart ? { randomStart: true } : {}),
+      });
+    } else if (current && gain > current.gain) Object.assign(current, { gain, pan });
   }
 
   /**
@@ -2938,6 +2948,9 @@ export class GameApp {
     const panScale = isPan ? 16 : 0;
     const panX = (lastSampledInput?.moveX ?? 0) * panScale;
     const panY = (lastSampledInput?.moveY ?? 0) * panScale;
+    const groundZ = this.world.getGroundElevationAt(local.x, local.y);
+    const cameraTargetZ = veh ? veh.z : groundZ;
+    const airHeight = veh ? 0 : Math.max(0, local.z - groundZ);
     this.cameraCtrl.update(
       local.x,
       local.y,
@@ -2948,7 +2961,8 @@ export class GameApp {
       panX,
       panY,
       !local.alive,
-      veh?.z ?? local.z,
+      cameraTargetZ,
+      airHeight,
     );
 
     const head = new THREE.Vector3(local.x, local.z + 0.8, local.y);

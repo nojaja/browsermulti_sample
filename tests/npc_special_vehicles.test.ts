@@ -109,7 +109,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       .mockReturnValueOnce(0.9)
       .mockReturnValue(0.1);
     try {
-      const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', sx, sy);
+      const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', sx, sy)!;
       amb.x = sx - 2;
       amb.y = sy;
       // 現場の手前に停めた向き（負傷者に背を向ける。撤収時に蘇生した負傷者を轢かないため）
@@ -148,7 +148,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     // 施設ゾーンから十分離れた場所でも約 30m 離れて道路上にスポーンすること
     const farX = 160;
     const farY = 160;
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', farX, farY);
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', farX, farY)!;
     const farDist = Math.hypot(farX - amb.x, farY - amb.y);
     expect(Math.abs(farDist - 30)).toBeLessThanOrEqual(map.tileSize * 1.5);
     const ambTx = Math.floor(amb.x / map.tileSize);
@@ -159,7 +159,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     if (hosp) {
       const hx = hosp.x;
       const hy = hosp.y;
-      const ambNear = world.npcManager.dispatchEmergencyVehicle('ambulance', hx, hy);
+      const ambNear = world.npcManager.dispatchEmergencyVehicle('ambulance', hx, hy)!;
       const nearDist = Math.hypot(hx - ambNear.x, hy - ambNear.y);
       expect(Math.abs(nearDist - 30)).toBeLessThanOrEqual(map.tileSize * 1.5);
       const nearTx = Math.floor(ambNear.x / map.tileSize);
@@ -176,7 +176,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     // 施設ゾーンから十分離れた場所では約 50m 離れて道路上にスポーンすること
     const farX = 160;
     const farY = 160;
-    const ftFar = world.npcManager.dispatchEmergencyVehicle('firetruck', farX, farY);
+    const ftFar = world.npcManager.dispatchEmergencyVehicle('firetruck', farX, farY)!;
     const farDist = Math.hypot(farX - ftFar.x, farY - ftFar.y);
     expect(Math.abs(farDist - 50)).toBeLessThanOrEqual(map.tileSize * 1.5);
     // 車道の車線の上に出現する（npc_vehicle_ai_spec.md §7.5）
@@ -186,7 +186,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     if (fireStation) {
       const fx = fireStation.x;
       const fy = fireStation.y;
-      const ftNear = world.npcManager.dispatchEmergencyVehicle('firetruck', fx, fy);
+      const ftNear = world.npcManager.dispatchEmergencyVehicle('firetruck', fx, fy)!;
       const nearDist = Math.hypot(fx - ftNear.x, fy - ftNear.y);
       expect(Math.abs(nearDist - 30)).toBeLessThanOrEqual(map.tileSize * 1.5);
       expect(world.laneNetwork?.nearestLane(ftNear.x, ftNear.y, undefined, true)?.dist ?? Infinity).toBeLessThan(0.5);
@@ -278,7 +278,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     injured1.state = 'knockdown';
     injured1.timer = 20.0;
 
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', roadOrigin.x, laneY);
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', roadOrigin.x, laneY)!;
     for (const z of world.map.mapZones) {
       z.car_density = 0;
       z.ped_density = 0;
@@ -328,7 +328,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
   it('救急車は現場から 9.5m 未満で減速を開始し、11m 地点ではまだ減速しない', () => {
     const world = makeWorld('shibuya', false);
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 100, 100);
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 100, 100)!;
     for (const [id] of world.vehicles) {
       if (id !== amb.id) world.vehicles.delete(id);
     }
@@ -355,7 +355,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     p1.y = 20;
     const tlMid = world.map.trafficLightZones[Math.floor(world.map.trafficLightZones.length / 2)];
     const roadOrigin = tlMid ?? { x: 34, y: 34 };
-    const ft = world.npcManager.dispatchEmergencyVehicle('firetruck', roadOrigin.x, roadOrigin.y);
+    const ft = world.npcManager.dispatchEmergencyVehicle('firetruck', roadOrigin.x, roadOrigin.y)!;
     ft.x = roadOrigin.x - 2;
     ft.y = roadOrigin.y;
     for (let i = 0; i < 30; i++) world.step(1 / 60);
@@ -459,7 +459,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
     const randSpy = vi.spyOn(world.random, 'next').mockReturnValue(0.1);
     try {
-      const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40);
+      const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40)!;
       for (const [id] of world.vehicles) {
         if (id !== amb.id) world.vehicles.delete(id);
       }
@@ -494,7 +494,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const blocker = world.spawnVehicle('truck', 34, 40, 0);
     blocker.isNpc = false;
 
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40);
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40)!;
     for (const [id] of world.vehicles) {
       if (id !== amb.id && id !== blocker.id) world.vehicles.delete(id);
     }
@@ -520,7 +520,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     p1.y = vy - 30;
 
     // 救急車の現在位置は事故地点 +120m、目標地点は事故地点 +80m
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', vx + 80, vy);
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', vx + 80, vy)!;
     for (const [id] of world.vehicles) {
       if (id !== amb.id) world.vehicles.delete(id);
     }
@@ -546,7 +546,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const p2 = world2.addPlayer('p2', 'Bob', false);
     p2.x = vx - 30;
     p2.y = vy - 30;
-    const amb2 = world2.npcManager.dispatchEmergencyVehicle('ambulance', vx + 210, vy);
+    const amb2 = world2.npcManager.dispatchEmergencyVehicle('ambulance', vx + 210, vy)!;
     for (const [id] of world2.vehicles) {
       if (id !== amb2.id) world2.vehicles.delete(id);
     }
@@ -631,5 +631,64 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     expect(p1.vehicleId).toBeNull();
     expect(p1.pendingExit).toBe(false);
     expect(bus.driverId).toBe('npc_other');
+  });
+
+  it('救急車・消防車は車線ネットワークが無い場合はスポーンしない', () => {
+    const world = makeWorld('shibuya', false);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 50;
+    p1.y = 50;
+    (world as { laneNetwork: typeof world.laneNetwork }).laneNetwork = null;
+
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 150, 150);
+    const ft = world.npcManager.dispatchEmergencyVehicle('firetruck', 200, 200);
+    expect(amb).toBeNull();
+    expect(ft).toBeNull();
+
+    world.npcManager.emergencyManager.tryDispatchAmbulance(150, 150);
+    world.npcManager.emergencyManager.tryDispatchFiretruck(200, 200);
+    const emergencyVehicles = Array.from(world.vehicles.values()).filter(
+      (v) => v.category === 'ambulance' || v.category === 'firetruck',
+    );
+    expect(emergencyVehicles).toHaveLength(0);
+  });
+
+  it('救急車・消防車はそれぞれMAP全体で最大3台までしかスポーンしない', () => {
+    const world = makeWorld('shibuya', false);
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 20;
+    p1.y = 20;
+
+    // 救急車を3台スポーン
+    const a1 = world.npcManager.dispatchEmergencyVehicle('ambulance', 100, 100);
+    const a2 = world.npcManager.dispatchEmergencyVehicle('ambulance', 250, 100);
+    const a3 = world.npcManager.dispatchEmergencyVehicle('ambulance', 100, 250);
+    expect(a1).not.toBeNull();
+    expect(a2).not.toBeNull();
+    expect(a3).not.toBeNull();
+
+    // 4台目はスポーンしない
+    const a4 = world.npcManager.dispatchEmergencyVehicle('ambulance', 250, 250);
+    expect(a4).toBeNull();
+    expect(Array.from(world.vehicles.values()).filter((v) => v.category === 'ambulance' && !v.exploded)).toHaveLength(3);
+
+    // 消防車を3台スポーン
+    const f1 = world.npcManager.dispatchEmergencyVehicle('firetruck', 100, 100);
+    const f2 = world.npcManager.dispatchEmergencyVehicle('firetruck', 250, 100);
+    const f3 = world.npcManager.dispatchEmergencyVehicle('firetruck', 100, 250);
+    expect(f1).not.toBeNull();
+    expect(f2).not.toBeNull();
+    expect(f3).not.toBeNull();
+
+    // 4台目はスポーンしない
+    const f4 = world.npcManager.dispatchEmergencyVehicle('firetruck', 250, 250);
+    expect(f4).toBeNull();
+    expect(Array.from(world.vehicles.values()).filter((v) => v.category === 'firetruck' && !v.exploded)).toHaveLength(3);
+
+    // 1台が爆破されれば新たに1台スポーンできる
+    a1!.exploded = true;
+    const a5 = world.npcManager.dispatchEmergencyVehicle('ambulance', 250, 250);
+    expect(a5).not.toBeNull();
   });
 });

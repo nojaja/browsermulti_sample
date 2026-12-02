@@ -300,9 +300,9 @@ export class NpcVehicleManager {
    * @param kind - 緊急車両種別（'ambulance' | 'firetruck'）
    * @param targetX - 現場X座標
    * @param targetY - 現場Y座標
-   * @returns 出動させた車両エンティティ
+   * @returns 出動させた車両エンティティ（条件を満たさない場合は null）
    */
-  dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity {
+  dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity | null {
     return this.emergencyManager.dispatchEmergencyVehicle(kind, targetX, targetY);
   }
 

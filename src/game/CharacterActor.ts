@@ -1,7 +1,13 @@
 import { ACTOR_COLLISION_RADIUS, type ActorRole, type ActorRoleConfig, getActorRoleConfig } from './config/actorConfig';
 import { PLAYER_CONFIG, type WeaponId } from './constants';
 import type { NpcPedRole, NpcPedState } from './npc/NpcTypes';
-import type { CombatantState } from './rules/GameRules';
+import type { CombatantState, KillCause } from './rules/GameRules';
+
+export interface PendingExplosionKill {
+  attackerId: string | null;
+  cause: KillCause;
+  detail?: string;
+}
 
 export interface WeaponSlot {
   id: WeaponId;
@@ -85,6 +91,7 @@ export abstract class CharacterActor {
 
   gangId?: string;
   lastDamageBy: string | null;
+  pendingExplosionKill: PendingExplosionKill | null;
 
   /**
    * キャラクターアクターの初期化。
@@ -128,6 +135,7 @@ export abstract class CharacterActor {
     this.shockProgress = 0;
     this.isShockedThisTick = false;
     this.isCharred = false;
+    this.pendingExplosionKill = null;
 
     this.weapons = init.weapons ? init.weapons.map((w) => ({ ...w })) : [{ id: 'fist', ammo: Infinity }];
     this.activeWeaponIndex = init.activeWeaponIndex ?? 0;
@@ -277,6 +285,43 @@ export abstract class CharacterActor {
       this.vz = 0;
     }
     return groundZ;
+  }
+
+  /**
+   * 死亡・吹っ飛び中の空中放物線物理およびスピン更新処理。
+   * 爆発等で空中に吹っ飛んで死亡したプレイヤー・NPCの3D放物線落下と回転・着地を共通処理する。
+   * プレイヤーとNPCで死亡後の吹っ飛び挙動とコード重複をなくすため。
+   * @param dt 経過時間（秒）
+   * @param getGroundElevationAt 指定座標の地面高度を取得する関数
+   * @param getVehicleTopAtPoint 指定座標上の車両上面高度を取得する関数
+   * @param moveOnFoot 衝突付き水平移動を実行する関数
+   * @returns 空中で移動または落下処理が進行した場合は true
+   */
+  stepAirborneCorpsePhysics(
+    dt: number,
+    getGroundElevationAt: (x: number, y: number) => number,
+    getVehicleTopAtPoint: (x: number, y: number, radius?: number) => number | null,
+    moveOnFoot: (dx: number, dy: number) => void,
+  ): boolean {
+    const initialGroundZ = getGroundElevationAt(this.x, this.y);
+    if (this.vz === 0 && this.z <= initialGroundZ) {
+      this.z = initialGroundZ;
+      this.vx = 0;
+      this.vy = 0;
+      return false;
+    }
+
+    if (this.vx !== 0 || this.vy !== 0) {
+      moveOnFoot(this.vx * dt, this.vy * dt);
+    }
+    const groundZ = this.updateZPhysics(dt, getGroundElevationAt, getVehicleTopAtPoint);
+    if (this.vz === 0 && this.z <= groundZ) {
+      this.vx = 0;
+      this.vy = 0;
+    } else {
+      this.angle += Math.PI * 4 * dt;
+    }
+    return true;
   }
 
   /**

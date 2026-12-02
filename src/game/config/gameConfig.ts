@@ -61,6 +61,7 @@ function collectVehicleMusicErrors(m: Partial<Record<keyof VehicleMusicSpec, unk
   if (!isFiniteMin(m.rolloff, 0)) errors.push('rolloff は 0 以上');
   const maxOk = isFiniteMin(m.maxDistance, 0) && isFiniteMin(m.refDistance, 0) && m.maxDistance > m.refDistance;
   if (!maxOk) errors.push('maxDistance は refDistance より大きい数');
+  if (m.randomStart !== undefined && typeof m.randomStart !== 'boolean') errors.push('randomStart は boolean');
   return errors;
 }
 

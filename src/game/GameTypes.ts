@@ -91,6 +91,8 @@ export interface VehicleMusicSpec {
   rolloff: number;
   /** 可聴距離 [m]（ここで 0 になる） */
   maxDistance: number;
+  /** true のとき再生開始時に曲中のランダムな位置から再生する（省略時は false） */
+  randomStart?: boolean;
 }
 
 export interface WantedLevelSpec {

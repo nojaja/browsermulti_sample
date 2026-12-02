@@ -531,6 +531,67 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     expect(npc.braking).toBe(false);
     expect(npc.x).toBeGreaterThan(stoppedX + 1.5);
   });
+
+  it('通常交通の巡回パトカーは車線ネットワークが無い場合はスポーンしない', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const roadPos = findClearEastRoadPos(world.map);
+    p1.x = roadPos.x;
+    p1.y = roadPos.y;
+
+    for (const z of world.map.mapZones) {
+      z.car_density = 1000;
+      z.good_car_ratio = 0;
+      z.bad_car_ratio = 0;
+      z.police_car_ratio = 1000;
+      z.gang_car_ratio = 0;
+    }
+    (world as { laneNetwork: typeof world.laneNetwork }).laneNetwork = null;
+
+    for (let i = 0; i < 180; i++) {
+      world.step(1 / 60);
+    }
+    const policeCars = Array.from(world.vehicles.values()).filter((v) => v.category === 'police');
+    expect(policeCars).toHaveLength(0);
+    expect(world.vehicles.size).toBeGreaterThan(0);
+  });
+
+  it('宣伝トラック (adtruck) は既存車両から200m未満にはスポーンせず、MAP全体で最大2台まで', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const roadPos = findClearEastRoadPos(world.map);
+    p1.x = roadPos.x;
+    p1.y = roadPos.y;
+
+    for (const z of world.map.mapZones) {
+      z.car_density = 1000;
+      z.good_car_ratio = 0;
+      z.bad_car_ratio = 1000;
+      z.police_car_ratio = 0;
+      z.gang_car_ratio = 0;
+    }
+
+    // プレイヤー付近に adtruck を1台配置（スポーン範囲72m以内なので、周囲はすべて200m未満になる）
+    const ad1 = world.spawnVehicle('adtruck', p1.x, p1.y, 0);
+    for (let i = 0; i < 240; i++) {
+      world.step(1 / 60);
+    }
+    const adtrucksNear = Array.from(world.vehicles.values()).filter((v) => v.category === 'adtruck' && !v.exploded);
+    expect(adtrucksNear).toHaveLength(1);
+
+    // 1台目を300m以上離れた場所へ移動し、2台目も遠方に配置（MAP全体で2台）
+    ad1.x = p1.x + 300;
+    ad1.y = p1.y + 300;
+    world.spawnVehicle('adtruck', p1.x + 350, p1.y + 350, 0);
+
+    for (let i = 0; i < 240; i++) {
+      world.step(1 / 60);
+    }
+    const adtrucksTotal = Array.from(world.vehicles.values()).filter((v) => v.category === 'adtruck' && !v.exploded);
+    expect(adtrucksTotal).toHaveLength(2);
+  });
 });
 
 describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機と左側レーン優先・追い越し制限', () => {

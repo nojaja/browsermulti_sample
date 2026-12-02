@@ -28,14 +28,14 @@ const LIGHT_DEFAULT_COLOR: Record<DynamicLightKind, number> = {
   explosion: 0xff9933,
   fire: 0xf97316,
   electro: 0x00ccff,
-  muzzle: 0xfef08a,
+  muzzle: 0xff8822,
 };
 
 const LIGHT_BASE_INTENSITY: Record<DynamicLightKind, number> = {
   explosion: 2.5,
   fire: 1.2,
   electro: 1.4,
-  muzzle: 0.9,
+  muzzle: 1.4,
 };
 
 /**
@@ -112,6 +112,9 @@ export class DynamicLightPool {
       if (s.kind === 'explosion') {
         // 仕様 1.2節: 指数減衰 I(t) = I0 * e^(-t / 0.14)
         s.intensity = s.baseIntensity * Math.exp(-s.age / 0.14);
+      } else if (s.kind === 'muzzle') {
+        // 発射瞬間にスパイクし数フレームで急減衰させてフリッカー感を演出する
+        s.intensity = s.baseIntensity * Math.exp(-s.age / Math.max(0.012, s.ttl * 0.45));
       } else {
         s.intensity = s.baseIntensity * Math.max(0, 1 - s.age / Math.max(0.001, s.ttl));
       }

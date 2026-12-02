@@ -7,8 +7,13 @@ import { TileType } from '../map/MapData';
 import { CombatVfxPool } from './CombatVfxPool';
 import { DecalParticlePool, type SkidSize } from './DecalParticlePool';
 import { DynamicLightPool } from './DynamicLightPool';
+import { ExplosionVfxManager } from './ExplosionVfx';
+import { FlamethrowerVfx } from './FlamethrowerVfx';
 import { computeDropShadowOffset, getTimeOfDayPalette, RENDER_LAYERS, type TimeOfDay } from './LightingShadowSystem';
 import { LightningRenderer } from './LightningBolt';
+import { type MolotovFireZoneSample, type MolotovProjectileSample, MolotovVfxManager } from './MolotovVfx';
+import { MuzzleVfxManager, type MuzzleWeaponKind, type TracerSample } from './MuzzleVfx';
+import { type RocketProjectileSample, RocketTrailVfx } from './RocketTrailVfx';
 import { SkidMarkSystem } from './SkidMarkSystem';
 import { SpriteStackAssets, type SpriteStackMetaEntry } from './SpriteStackAssets';
 import {
@@ -196,8 +201,17 @@ export class SpriteStackRenderer {
   readonly skidMarks: SkidMarkSystem;
   readonly assets = new SpriteStackAssets();
   readonly vfxPool = new CombatVfxPool(2048);
+  readonly explosionVfx = new ExplosionVfxManager();
+  readonly muzzleVfx = new MuzzleVfxManager();
+  readonly rocketTrailVfx = new RocketTrailVfx();
+  readonly molotovVfx = new MolotovVfxManager();
+  readonly flamethrowerVfx = new FlamethrowerVfx(512);
   readonly lightPool = new DynamicLightPool(16);
   readonly lightningRenderer = new LightningRenderer();
+  private readonly dynamicPointLights: THREE.PointLight[] = [];
+  private readonly flamethrowerEmitTimers = new Map<string, number>();
+  private readonly flameOriginTmp = new THREE.Vector3();
+  private readonly flameDirTmp = new THREE.Vector3();
   private lastSkidPos = new Map<string, { x: number; y: number }>();
   private vehicleMeshes = new Map<string, THREE.Group>();
   private vehicleShadows = new Map<string, THREE.Mesh>();
@@ -259,9 +273,20 @@ export class SpriteStackRenderer {
       this.smokeGroup,
       this.sparkGroup,
       this.vfxPool.group,
+      this.explosionVfx.group,
+      this.muzzleVfx.group,
+      this.rocketTrailVfx.group,
+      this.molotovVfx.group,
+      this.flamethrowerVfx.group,
       this.lightningRenderer.group,
       this.xrayMesh,
     );
+
+    for (let i = 0; i < 6; i++) {
+      const pointLight = new THREE.PointLight(0xff8822, 0, 8.5, 2.0);
+      this.dynamicPointLights.push(pointLight);
+      this.group.add(pointLight);
+    }
   }
 
   /**
@@ -542,15 +567,16 @@ export class SpriteStackRenderer {
     const isDowned = isDownedDead || isStunnedOrDowned;
     const isVisible = isAliveOnFoot || isDownedDead;
     mesh.visible = isVisible;
-    if (shadow) shadow.visible = isAliveOnFoot && !isStunnedOrDowned;
+    const groundZ = world.getGroundElevationAt(actor.x, actor.y);
+    const showShadow = (isAliveOnFoot && !isStunnedOrDowned) || (isVisible && actor.z > groundZ + 0.05);
+    if (shadow) shadow.visible = showShadow;
     if (!isVisible) return;
 
     const recoilOffset = this.stepCharacterRecoil(mesh, isDowned, dt);
     const punchProgress = this.stepCharacterPunch(mesh, actor.punchTimer, isDowned, dt);
     const punchForwardOffset = Math.sin(punchProgress * Math.PI) * 0.38;
     const netForward = punchForwardOffset - recoilOffset;
-    const groundZ = world.getGroundElevationAt(actor.x, actor.y);
-    const drawZ = isDownedDead ? groundZ : actor.z;
+    const drawZ = isDownedDead ? Math.max(groundZ, actor.z) : actor.z;
     mesh.position.set(
       actor.x + Math.cos(actor.angle) * netForward,
       drawZ + RENDER_LAYERS.PED.yOffset,
@@ -565,7 +591,30 @@ export class SpriteStackRenderer {
     const visualSpeed = punchProgress > 0 ? Math.max(speed, 2.0) : speed;
     this.updateCharacterTexture(mesh, visualSpeed, activeWeaponId, world.elapsedSec);
     this.applyCharacterWalkMotion(mesh, speed, isDowned, world.elapsedSec, punchProgress);
-    this.syncActorShadow(shadow, actor, groundZ, isAliveOnFoot && !isStunnedOrDowned);
+    this.syncActorShadow(shadow, actor, groundZ, showShadow);
+    this.emitCharacterFireVfx(actor, mesh, dt);
+  }
+
+  /**
+   * 炎上中のプレイヤー・NPC の体から延焼炎・動的ライトを発生させる。
+   * @param actor 対象キャラクター
+   * @param mesh キャラクターメッシュグループ
+   * @param dt 経過時間（秒）
+   */
+  private emitCharacterFireVfx(actor: CharacterActor, mesh: THREE.Group, dt: number): void {
+    if (!actor.alive || !actor.onFire || dt <= 0) {
+      mesh.userData.fireVfxAccum = 0.07;
+      return;
+    }
+    const prev = typeof mesh.userData.fireVfxAccum === 'number' ? mesh.userData.fireVfxAccum : 0.07;
+    const accum = prev + dt;
+    if (accum < 0.07) {
+      mesh.userData.fireVfxAccum = accum;
+      return;
+    }
+    mesh.userData.fireVfxAccum = accum % 0.07;
+    this.vfxPool.spawnFireZoneFlame(actor.x, actor.y, 0.35, false);
+    this.lightPool.spawnLight({ x: actor.x, y: actor.y, z: 0.8, kind: 'fire', ttl: 0.14 });
   }
 
   /**
@@ -650,6 +699,9 @@ export class SpriteStackRenderer {
     if (!shadow || !visible) return;
     const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ);
     shadow.position.set(sPos.x, sPos.groundY, sPos.y);
+    const heightAboveGround = Math.max(0, actor.z - groundZ);
+    const shadowFactor = Math.max(0.4, 1 - (heightAboveGround / 18.0) * 0.5);
+    shadow.scale.set(shadowFactor, shadowFactor, 1);
   }
 
   /**
@@ -1011,15 +1063,24 @@ export class SpriteStackRenderer {
     this.syncPlayerCorpses(world);
     this.syncPedestrians(world, dt);
     this.syncPickups(world);
-    this.syncProjectiles(world);
+    this.syncProjectiles(world, dt);
     this.syncHazards(world);
     this.syncTrain(world);
     this.syncCombatEvents(world, dt);
+    this.syncFlamethrowerStream(world, dt);
     this.updateTireSmokes(dt);
 
     const camTarget = localPlayerId ? world.players.get(localPlayerId) : undefined;
+    const camX = camTarget?.x ?? 0;
+    const camY = camTarget?.y ?? 0;
     this.vfxPool.update(dt);
-    this.lightPool.update(dt, camTarget?.x ?? 0, camTarget?.y ?? 0);
+    this.explosionVfx.update(dt);
+    this.muzzleVfx.update(dt);
+    this.rocketTrailVfx.update(dt);
+    this.molotovVfx.update(dt);
+    this.flamethrowerVfx.update(dt, (wx, wy) => world.isPointBlocked(wx, wy, 0.15, world.getGroundElevationAt(wx, wy)));
+    this.lightPool.update(dt, camX, camY);
+    this.syncDynamicPointLights(camX, camY);
     this.skidMarks.flushToGPU(world.elapsedSec);
   }
 
@@ -1511,38 +1572,58 @@ export class SpriteStackRenderer {
   /**
    * 弾丸メッシュ同期
    * @param world ワールド状態
-   * @description 飛翔中の全弾丸を現在の座標・高度で再配置する。
+   * @param dt 経過時間（秒）
+   * @description 飛翔中の全弾丸を現在の座標・高度で再配置し、ロケット弾は専用VFXシステムへ同期する。
    */
-  private syncProjectiles(world: WorldState): void {
+  private syncProjectiles(world: WorldState, dt: number): void {
     while (this.projectileGroup.children.length > 0) {
       this.projectileGroup.remove(this.projectileGroup.children[0]);
     }
+    const rocketSamples: RocketProjectileSample[] = [];
+    const molotovSamples: MolotovProjectileSample[] = [];
+    const tracerSamples: TracerSample[] = [];
     for (const prj of world.projectiles) {
-      const prjGroundZ = world.getGroundElevationAt(prj.x, prj.y);
-      const prjZ = prjGroundZ + (prj.z ?? 0.9);
-      if (prj.weaponId === 'rocket') {
-        const rocketGroup = new THREE.Group();
-        const body = new THREE.Mesh(
-          new THREE.BoxGeometry(0.65, 0.2, 0.2),
-          new THREE.MeshBasicMaterial({ color: 0x15803d }),
-        );
-        const nose = new THREE.Mesh(
-          new THREE.BoxGeometry(0.22, 0.22, 0.22),
-          new THREE.MeshBasicMaterial({ color: 0xf97316 }),
-        );
-        nose.position.x = 0.35;
-        rocketGroup.add(body, nose);
-        rocketGroup.position.set(prj.x, prjZ, prj.y);
-        rocketGroup.rotation.y = -Math.atan2(prj.vy, prj.vx);
-        this.projectileGroup.add(rocketGroup);
-        this.vfxPool.spawnRocketTrail(prj.x, prj.y, prj.z ?? 0.9, prj.vx, prj.vy);
-        continue;
-      }
-      const { color, radius } = this.resolveProjectileStyle(prj.weaponId, prj.explosionRadius);
-      const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 6, 6), new THREE.MeshBasicMaterial({ color }));
-      m.position.set(prj.x, prjZ, prj.y);
-      this.projectileGroup.add(m);
+      this.collectProjectileVisual(world, prj, rocketSamples, molotovSamples, tracerSamples);
     }
+    this.muzzleVfx.syncTracers(tracerSamples);
+    this.rocketTrailVfx.syncRockets(rocketSamples, dt);
+    this.molotovVfx.syncProjectiles(molotovSamples, dt);
+  }
+
+  /**
+   * 個別弾丸の種別に応じた描画サンプルまたはメッシュを振り分ける。
+   * @param world ワールド状態
+   * @param prj 弾丸エンティティ
+   * @param rocketSamples ロケットサンプル配列
+   * @param molotovSamples 火炎瓶サンプル配列
+   * @param tracerSamples トレーサーサンプル配列
+   */
+  private collectProjectileVisual(
+    world: WorldState,
+    prj: WorldState['projectiles'][number],
+    rocketSamples: RocketProjectileSample[],
+    molotovSamples: MolotovProjectileSample[],
+    tracerSamples: TracerSample[],
+  ): void {
+    const prjGroundZ = world.getGroundElevationAt(prj.x, prj.y);
+    const prjZ = prjGroundZ + (prj.z ?? 0.9);
+    if (prj.weaponId === 'rocket') {
+      rocketSamples.push({ id: prj.id, x: prj.x, y: prj.y, z: prjZ, vx: prj.vx, vy: prj.vy });
+      return;
+    }
+    if (prj.weaponId === 'molotov') {
+      molotovSamples.push({ id: prj.id, x: prj.x, y: prj.y, z: prj.z ?? 0.6, groundZ: prjGroundZ });
+      return;
+    }
+    if (prj.weaponId === 'flamethrower') return;
+    if (prj.explosionRadius <= 0 && prj.weaponId !== 'electro_gun') {
+      tracerSamples.push({ x: prj.x, y: prj.y, z: prjZ - 0.15, vx: prj.vx, vy: prj.vy });
+      return;
+    }
+    const { color, radius } = this.resolveProjectileStyle(prj.weaponId, prj.explosionRadius);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 6, 6), new THREE.MeshBasicMaterial({ color }));
+    m.position.set(prj.x, prjZ, prj.y);
+    this.projectileGroup.add(m);
   }
 
   /**
@@ -1603,8 +1684,20 @@ export class SpriteStackRenderer {
    */
   private syncExplosionEvents(world: WorldState): void {
     for (const exp of world.recentExplosions) {
-      this.decals.addScorchMark(exp.x, exp.y, exp.radius, world.getGroundElevationAt(exp.x, exp.y));
-      this.vfxPool.spawnExplosion(exp);
+      const groundZ = world.getGroundElevationAt(exp.x, exp.y);
+      if (exp.detail === 'grenade') {
+        this.molotovVfx.spawnSmallExplosion({
+          x: exp.x,
+          y: exp.y,
+          groundZ,
+          radius: Math.max(3.2, exp.radius * 0.65),
+          withPatches: false,
+        });
+      } else {
+        this.decals.addScorchMark(exp.x, exp.y, exp.radius, groundZ);
+        this.explosionVfx.spawn(exp);
+        this.vfxPool.spawnExplosionSecondary(exp);
+      }
       this.lightPool.spawnLight({
         x: exp.x,
         y: exp.y,
@@ -1617,72 +1710,243 @@ export class SpriteStackRenderer {
 
   /**
    * 武器IDに応じた発砲VFX・リコイルパラメータを解決する。
+   * サイレンサー付き武器でも通常武器と同等の発砲VFX・照り返し強度を使用する。
    * @param weaponId 武器ID
    * @param isSilenced 消音武器フラグ
-   * @returns マズルフラッシュ倍率・リコイル時間・ライト寿命・ライト強度
+   * @returns プロシージャルフラッシュ種別・二丁拳銃フラグ・マズルフラッシュ倍率・リコイル時間・ライト寿命・ライト強度
    */
   private resolveShotVfxConfig(
     weaponId: string,
     isSilenced: boolean,
-  ): { flashScale: number; recoilSec: number; lightTtl: number; lightIntensity: number } {
-    if (weaponId === 'rocket') {
-      return {
-        flashScale: 1.45,
-        recoilSec: 0.24,
-        lightTtl: 0.12,
-        lightIntensity: isSilenced ? 0.25 : 1.4,
-      };
-    }
-    if (weaponId === 'shotgun') {
-      return {
-        flashScale: 1.25,
+  ): {
+    muzzleKind: MuzzleWeaponKind | null;
+    dualBarrel: boolean;
+    flashScale: number;
+    recoilSec: number;
+    lightTtl: number;
+    lightIntensity: number;
+  } {
+    const presets: Record<
+      string,
+      {
+        muzzleKind: MuzzleWeaponKind | null;
+        dualBarrel?: boolean;
+        flashScale: number;
+        recoilSec: number;
+        lightTtl: number;
+        loudIntensity: number;
+        silencedIntensity?: number;
+      }
+    > = {
+      rocket: {
+        muzzleKind: null,
+        flashScale: 2.2,
+        recoilSec: 0.28,
+        lightTtl: 0.18,
+        loudIntensity: 2.4,
+        silencedIntensity: 0.25,
+      },
+      flamethrower: {
+        muzzleKind: null,
+        flashScale: 0,
+        recoilSec: 0.05,
+        lightTtl: 0,
+        loudIntensity: 0,
+      },
+      dual_pistol: {
+        muzzleKind: 'pistol',
+        dualBarrel: true,
+        flashScale: 1.0,
+        recoilSec: 0.085,
+        lightTtl: 0.075,
+        loudIntensity: 2.5,
+      },
+      smg: {
+        muzzleKind: 'machinegun',
+        flashScale: 1.05,
+        recoilSec: 0.06,
+        lightTtl: 0.06,
+        loudIntensity: 2.6,
+      },
+      silenced_smg: {
+        muzzleKind: 'machinegun',
+        flashScale: 1.05,
+        recoilSec: 0.06,
+        lightTtl: 0.06,
+        loudIntensity: 2.6,
+      },
+      shotgun: {
+        muzzleKind: 'machinegun',
+        flashScale: 1.3,
         recoilSec: 0.18,
-        lightTtl: 0.08,
-        lightIntensity: isSilenced ? 0.25 : 0.9,
-      };
-    }
-    return {
+        lightTtl: 0.09,
+        loudIntensity: 2.4,
+      },
+    };
+    const preset = presets[weaponId] ?? {
+      muzzleKind: 'pistol' as const,
       flashScale: 1.0,
-      recoilSec: 0.09,
-      lightTtl: 0.08,
-      lightIntensity: isSilenced ? 0.25 : 0.9,
+      recoilSec: 0.085,
+      lightTtl: 0.075,
+      loudIntensity: 2.2,
+    };
+    return {
+      muzzleKind: preset.muzzleKind,
+      dualBarrel: Boolean(preset.dualBarrel),
+      flashScale: preset.flashScale,
+      recoilSec: preset.recoilSec,
+      lightTtl: preset.lightTtl,
+      lightIntensity:
+        isSilenced && preset.silencedIntensity !== undefined ? preset.silencedIntensity : preset.loudIntensity,
     };
   }
 
   /**
    * 銃撃マズルフラッシュ・発光同期
    * @param world ワールド状態
-   * @description 素手以外の発砲イベントに対してマズルフラッシュと瞬間ライトを生成する。
+   * @description 素手以外の発砲イベントに対してプロシージャルマズルフラッシュと瞬間ライトを生成する。
    */
   private syncShotMuzzleEvents(world: WorldState): void {
     for (const shot of world.recentShots) {
-      const shooter = world.players.get(shot.playerId);
-      const angle = shot.angle ?? shooter?.angle ?? 0;
-      const actorMesh = this.playerMeshes.get(shot.playerId) ?? this.pedestrianMeshes.get(shot.playerId);
-      if (shot.weaponId === 'fist') {
-        if (actorMesh) {
-          actorMesh.userData.punchTimer = 0.24;
+      this.emitSingleShotVfx(world, shot);
+    }
+  }
+
+  /**
+   * 単一発砲イベントに対するVFX・リコイル・動的ライトを発行する。
+   * @param world ワールド状態
+   * @param shot 発砲イベント
+   */
+  private emitSingleShotVfx(world: WorldState, shot: WorldState['recentShots'][number]): void {
+    const shooter = world.players.get(shot.playerId);
+    const angle = shot.angle ?? shooter?.angle ?? 0;
+    const actorMesh = this.playerMeshes.get(shot.playerId) ?? this.pedestrianMeshes.get(shot.playerId);
+    if (shot.weaponId === 'fist') {
+      if (actorMesh) actorMesh.userData.punchTimer = 0.24;
+      this.vfxPool.spawnPunchSwing(shot.x, shot.y, angle);
+      return;
+    }
+    const silenced = Boolean(shot.isSilenced);
+    const cfg = this.resolveShotVfxConfig(shot.weaponId, silenced);
+    if (shot.weaponId === 'flamethrower') {
+      this.flamethrowerEmitTimers.set(shot.playerId, 0.13);
+      if (actorMesh) actorMesh.userData.recoilTimer = cfg.recoilSec;
+      return;
+    }
+    const groundZ = world.getGroundElevationAt(shot.x, shot.y);
+    this.emitShotMuzzleFlash(shot.x, shot.y, groundZ, angle, silenced, cfg);
+    if (shot.weaponId === 'rocket') {
+      this.vfxPool.spawnRocketBackblast(shot.x, shot.y, angle);
+    }
+    if (actorMesh) actorMesh.userData.recoilTimer = cfg.recoilSec;
+    this.lightPool.spawnLight({
+      x: shot.x + Math.cos(angle) * 0.75,
+      y: shot.y + Math.sin(angle) * 0.75,
+      z: groundZ + 0.75,
+      kind: 'muzzle',
+      ttl: cfg.lightTtl,
+      intensity: cfg.lightIntensity,
+      colorHex: 0xff8822,
+    });
+  }
+
+  /**
+   * 武器種別に応じたマズルフラッシュ（プロシージャルGLSLまたはアトラスVFX）を発生する。
+   * @param x 発砲位置 X 座標
+   * @param y 発砲位置 Y 座標
+   * @param groundZ 地面標高
+   * @param angle 発射角度（ラジアン）
+   * @param silenced 消音武器フラグ
+   * @param cfg 解決済み発砲VFX設定
+   */
+  private emitShotMuzzleFlash(
+    x: number,
+    y: number,
+    groundZ: number,
+    angle: number,
+    silenced: boolean,
+    cfg: ReturnType<SpriteStackRenderer['resolveShotVfxConfig']>,
+  ): void {
+    if (cfg.muzzleKind) {
+      if (cfg.dualBarrel) {
+        const sideX = -Math.sin(angle) * 0.22;
+        const sideY = Math.cos(angle) * 0.22;
+        for (const sign of [-1, 1] as const) {
+          this.muzzleVfx.spawnMuzzleFlash({
+            x: x + sideX * sign,
+            y: y + sideY * sign,
+            z: groundZ + 0.65,
+            angle: angle + sign * 0.05,
+            weaponKind: cfg.muzzleKind,
+            silenced,
+            scale: cfg.flashScale,
+          });
         }
-        this.vfxPool.spawnPunchSwing(shot.x, shot.y, angle);
+        return;
+      }
+      this.muzzleVfx.spawnMuzzleFlash({
+        x,
+        y,
+        z: groundZ + 0.65,
+        angle,
+        weaponKind: cfg.muzzleKind,
+        silenced,
+        scale: cfg.flashScale,
+      });
+      return;
+    }
+    this.vfxPool.spawnMuzzleFlash(x, y, angle, silenced, cfg.flashScale);
+  }
+
+  /**
+   * 火炎放射器の連続放射ストリーム同期
+   * @param world ワールド状態
+   * @param dt 経過時間（秒）
+   * @description 射撃タイマーが残存するプレイヤーの銃口から毎フレーム高密度な炎パーティクルを放射する。
+   */
+  private syncFlamethrowerStream(world: WorldState, dt: number): void {
+    for (const [playerId, remaining] of this.flamethrowerEmitTimers.entries()) {
+      const nextRemaining = remaining - dt;
+      const shooter = world.players.get(playerId);
+      const activeSlot = shooter ? (shooter.weapons[shooter.activeWeaponIndex] ?? shooter.weapons[0]) : undefined;
+      if (
+        nextRemaining <= 0 ||
+        !shooter ||
+        !shooter.alive ||
+        shooter.vehicleId !== null ||
+        activeSlot?.id !== 'flamethrower'
+      ) {
+        this.flamethrowerEmitTimers.delete(playerId);
+        this.flamethrowerVfx.endStream(playerId);
         continue;
       }
-      const silenced = Boolean(shot.isSilenced);
-      const cfg = this.resolveShotVfxConfig(shot.weaponId, silenced);
-      this.vfxPool.spawnMuzzleFlash(shot.x, shot.y, angle, silenced, cfg.flashScale);
-      if (shot.weaponId === 'rocket') {
-        this.vfxPool.spawnRocketBackblast(shot.x, shot.y, angle);
+      this.flamethrowerEmitTimers.set(playerId, nextRemaining);
+      const dirX = Math.cos(shooter.angle);
+      const dirZ = Math.sin(shooter.angle);
+      const groundZ = world.getGroundElevationAt(shooter.x, shooter.y);
+      this.flameOriginTmp.set(shooter.x + dirX * 0.75, groundZ + 0.65, shooter.y + dirZ * 0.75);
+      this.flameDirTmp.set(dirX, 0, dirZ);
+      this.flamethrowerVfx.emit(this.flameOriginTmp, this.flameDirTmp, dt, playerId);
+    }
+  }
+
+  /**
+   * 動的ポイントライトをシーン内の THREE.PointLight プールへ同期する。
+   * @param camX カメラ基準 X 座標
+   * @param camY カメラ基準 Y 座標
+   */
+  private syncDynamicPointLights(camX: number, camY: number): void {
+    const active = this.lightPool.getSortedActiveLights(camX, camY);
+    for (let i = 0; i < this.dynamicPointLights.length; i++) {
+      const pt = this.dynamicPointLights[i];
+      if (i < active.length) {
+        const src = active[i];
+        pt.position.set(src.x, src.z, src.y);
+        pt.color.setHex(src.colorHex);
+        pt.intensity = src.intensity;
+      } else {
+        pt.intensity = 0;
       }
-      if (actorMesh) {
-        actorMesh.userData.recoilTimer = cfg.recoilSec;
-      }
-      this.lightPool.spawnLight({
-        x: shot.x,
-        y: shot.y,
-        z: 0.6,
-        kind: 'muzzle',
-        ttl: cfg.lightTtl,
-        intensity: cfg.lightIntensity,
-      });
     }
   }
 
@@ -1702,7 +1966,7 @@ export class SpriteStackRenderer {
     for (const jet of world.recentWaterJets) {
       this.vfxPool.spawnWaterSplash(jet.x, jet.y, jet.angle);
     }
-    this.syncFireZoneVfx(world.fireZones, dt);
+    this.syncFireZoneVfx(world, dt);
     this.lightningRenderer.sync(world.activeLightningArcs, dt);
     for (const sp of world.recentSparks) {
       this.vfxPool.spawnSpark(sp.x, sp.y, sp.vx, sp.vy, sp.paintHex);
@@ -1711,11 +1975,27 @@ export class SpriteStackRenderer {
 
   /**
    * 火炎瓶・路面延焼ゾーン (FireZone) の多層炎上VFX・動的ライト同期
-   * @param fireZones アクティブな延焼ゾーン一覧
+   * @param world ワールド状態
    * @param dt 経過時間（秒）
    */
-  private syncFireZoneVfx(fireZones: WorldState['fireZones'], dt: number): void {
-    if (fireZones.length === 0) return;
+  private syncFireZoneVfx(world: WorldState, dt: number): void {
+    const molotovZones: MolotovFireZoneSample[] = [];
+    for (const fz of world.fireZones) {
+      if (fz.source === 'molotov') {
+        molotovZones.push({
+          id: fz.id,
+          x: fz.x,
+          y: fz.y,
+          groundZ: world.getGroundElevationAt(fz.x, fz.y),
+          radius: fz.radius,
+          ttl: fz.ttl,
+          maxTtl: fz.maxTtl,
+        });
+      }
+    }
+    this.molotovVfx.syncFireZones(molotovZones);
+
+    if (world.fireZones.length === 0) return;
     const interval = 0.04;
     this.fireZoneVfxAccum += dt;
     if (this.fireZoneVfxAccum < interval) return;
@@ -1723,8 +2003,10 @@ export class SpriteStackRenderer {
 
     const emitSmoke = this.fireZoneSmokeCounter % 3 === 0;
     this.fireZoneSmokeCounter++;
-    for (const fz of fireZones) {
-      this.vfxPool.spawnFireZoneFlame(fz.x, fz.y, fz.radius, emitSmoke);
+    for (const fz of world.fireZones) {
+      if (fz.source !== 'molotov') {
+        this.vfxPool.spawnFireZoneFlame(fz.x, fz.y, fz.radius, emitSmoke);
+      }
       if (emitSmoke) {
         this.lightPool.spawnLight({ x: fz.x, y: fz.y, z: 0.7, kind: 'fire', ttl: 0.16 });
       }
