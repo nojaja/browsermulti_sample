@@ -48,7 +48,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   const hud = document.createElement('div');
   hud.style.cssText =
     'position:fixed;top:12px;left:12px;z-index:20;background:rgba(15,23,42,0.88);color:#f8fafc;padding:10px 14px;border-radius:6px;font:12px/1.5 system-ui,sans-serif;border:1px solid #334155;pointer-events:none;';
-  hud.textContent = 'TOKYO 2.5D 実ゲームプレビューモード 起動中...';
+  hud.textContent = 'Tokyo Car Thief 実ゲームプレビューモード 起動中...';
   root.appendChild(hud);
 
   const manifest = await loadV3AssetManifest();
