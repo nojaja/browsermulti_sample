@@ -44,6 +44,12 @@ const POLICE_DRIVER_ROLES = new Set<NpcDriverRole>(['police', 'swat', 'agent', '
 const POLICE_VEHICLE_CATEGORIES = new Set<VehicleCategory>(['police', 'swat', 'agent_car']);
 const CIVILIAN_PANIC_DRIVER_ROLES = new Set<NpcDriverRole>(['civilian', 'taxi_driver', 'tv_crew', 'bus_driver']);
 
+/** マップ全体での宣伝トラック最大同時存在数 */
+const MAX_ADTRUCK_COUNT = 2;
+
+/** 宣伝トラック同士を離す最小距離 [m] */
+const ADTRUCK_MIN_DISTANCE = 200;
+
 /**
  * 通常交通車両の動的スポーン/デスポーン、道路ナビゲーション操舵・障害物回避、
  * バス・タクシー・TVバンの特殊動作および AI 制御コマンドを担当するマネージャー。
@@ -550,11 +556,31 @@ export class NpcTrafficManager {
 
     const spawnAngle = lanePos?.angle ?? chooseNextDirectionAngle(map.roadArrows[idx], 0, false, 0.2);
     let cat = this.pickCategoryForZone(effectiveZone, ((seed + 1) * 0.37) % 1);
-    if (cat === 'police' && (maxWanted >= 1 || ambientPoliceCount >= 2)) {
+    if (cat === 'police' && (maxWanted >= 1 || ambientPoliceCount >= 2 || !this.world.laneNetwork)) {
+      cat = 'sedan';
+    }
+    if (cat === 'adtruck' && !this.canSpawnAdtruckAt(sx, sy)) {
       cat = 'sedan';
     }
     this.spawnNpcVehicle(cat, sx, sy, spawnAngle, undefined, lanePos !== null);
     return cat;
+  }
+
+  /**
+   * 指定座標に宣伝トラック (adtruck) を新規スポーン可能か判定する
+   * @param x - スポーン候補 X 座標
+   * @param y - スポーン候補 Y 座標
+   * @returns MAP全体2台未満かつ既存車両から200m以上離れていれば true
+   */
+  private canSpawnAdtruckAt(x: number, y: number): boolean {
+    let count = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (v.exploded || v.category !== 'adtruck') continue;
+      count++;
+      if (count >= MAX_ADTRUCK_COUNT) return false;
+      if (Math.hypot(v.x - x, v.y - y) < ADTRUCK_MIN_DISTANCE) return false;
+    }
+    return true;
   }
 
   /**

@@ -7,6 +7,12 @@ import type { PlayerEntity, VehicleEntity, IWorldState as WorldState } from '../
 
 export const VEHICLE_WRECK_DURATION_SEC = 20.0;
 
+const VEHICLE_COLLISION_RESTITUTION = 0.4;
+const VEHICLE_COLLISION_FRICTION = 0.3;
+const VEHICLE_POSITIONAL_SLOP = 0.01;
+const VEHICLE_POSITIONAL_PERCENT = 0.8;
+const VEHICLE_ANGULAR_DAMPING = 4.2;
+
 export type VehicleDamageStage = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface VehicleObbContact {
@@ -216,10 +222,70 @@ function evaluateObbSatAxes(
 }
 
 /**
+ * OBB 4頂点座標の算出。
+ * 中心座標とローカル軸・半長・半幅からワールド空間の4隅座標配列を返す。
+ * computeVehicleObbObbCollision で接触候補点（support points）を抽出するために切り出している。
+ * @param cx 中心X座標
+ * @param cy 中心Y座標
+ * @param ax 前方単位ベクトルX
+ * @param ay 前方単位ベクトルY
+ * @param sx 横方向単位ベクトルX
+ * @param sy 横方向単位ベクトルY
+ * @param halfL 半長
+ * @param halfW 半幅
+ * @returns 4頂点の座標配列
+ */
+function getObbCorners(
+  cx: number,
+  cy: number,
+  ax: number,
+  ay: number,
+  sx: number,
+  sy: number,
+  halfL: number,
+  halfW: number,
+): Array<{ x: number; y: number }> {
+  return [
+    { x: cx + ax * halfL + sx * halfW, y: cy + ay * halfL + sy * halfW },
+    { x: cx + ax * halfL - sx * halfW, y: cy + ay * halfL - sy * halfW },
+    { x: cx - ax * halfL - sx * halfW, y: cy - ay * halfL - sy * halfW },
+    { x: cx - ax * halfL + sx * halfW, y: cy - ay * halfL + sy * halfW },
+  ];
+}
+
+/**
+ * 侵入極値頂点（support points）の収集。
+ * 法線方向への投影が極値付近にある頂点を抽出して配列へ追加する。
+ * computeVehicleObbObbCollision の認知的複雑度を10以下に抑えるため切り出している。
+ * @param corners 頂点配列
+ * @param nx 法線X
+ * @param ny 法線Y
+ * @param sign 極値方向（+1 で最大値、-1 で最小値）
+ * @param out 出力先配列
+ */
+function collectExtremeSupportPoints(
+  corners: Array<{ x: number; y: number }>,
+  nx: number,
+  ny: number,
+  sign: 1 | -1,
+  out: Array<{ x: number; y: number }>,
+): void {
+  let extreme = -Infinity;
+  for (const c of corners) {
+    const d = (c.x * nx + c.y * ny) * sign;
+    if (d > extreme) extreme = d;
+  }
+  for (const c of corners) {
+    const d = (c.x * nx + c.y * ny) * sign;
+    if (Math.abs(d - extreme) < 0.25) out.push(c);
+  }
+}
+
+/**
  * 車両同士OBB衝突判定。
  * 2台の車両の有向境界ボックス(OBB)同士のSAT(分離軸定理)衝突判定を行い、
- * 最小貫通深度・衝突法線(a -> b)・近似接触点を返す。
- * 車両間の正確な位置押し戻しと衝突ダメージ・火花位置を算出するため。
+ * 最小貫通深度・衝突法線(a -> b)・侵入頂点群に基づく接触点を返す。
+ * 車両間の正確な位置押し戻しと力積・トルク・衝突ダメージ位置を算出するため。
  * @param a 車両AのOBB情報
  * @param b 車両BのOBB情報
  * @param relVx 相対速度X成分
@@ -272,23 +338,27 @@ export function computeVehicleObbObbCollision(
     return { hit: false, nx: 0, ny: 0, penetration: 0, contactX: 0, contactY: 0 };
   }
 
-  const cAx = Math.max(-halfLA, Math.min(halfLA, dx * a0x + dy * a0y));
-  const cAy = Math.max(-halfWA, Math.min(halfWA, dx * a1x + dy * a1y));
-  const pAx = a.x + cAx * a0x + cAy * a1x;
-  const pAy = a.y + cAx * a0y + cAy * a1y;
+  const cornersA = getObbCorners(a.x, a.y, a0x, a0y, a1x, a1y, halfLA, halfWA);
+  const cornersB = getObbCorners(b.x, b.y, b0x, b0y, b1x, b1y, halfLB, halfWB);
+  const supportPoints: Array<{ x: number; y: number }> = [];
+  collectExtremeSupportPoints(cornersA, sat.bestNx, sat.bestNy, 1, supportPoints);
+  collectExtremeSupportPoints(cornersB, sat.bestNx, sat.bestNy, -1, supportPoints);
 
-  const cBx = Math.max(-halfLB, Math.min(halfLB, -dx * b0x - dy * b0y));
-  const cBy = Math.max(-halfWB, Math.min(halfWB, -dx * b1x - dy * b1y));
-  const pBx = b.x + cBx * b0x + cBy * b1x;
-  const pBy = b.y + cBx * b0y + cBy * b1y;
+  let sumX = 0;
+  let sumY = 0;
+  for (const p of supportPoints) {
+    sumX += p.x;
+    sumY += p.y;
+  }
+  const count = Math.max(1, supportPoints.length);
 
   return {
     hit: true,
     nx: sat.bestNx,
     ny: sat.bestNy,
     penetration: sat.minOverlap,
-    contactX: (pAx + pBx) * 0.5,
-    contactY: (pAy + pBy) * 0.5,
+    contactX: sumX / count,
+    contactY: sumY / count,
   };
 }
 
@@ -1108,6 +1178,33 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 車両角速度の積分および減衰処理。
+   * 衝突等で生じた角速度を車体角度へ積分し、指数減衰で収束させる。
+   * updateVehicleMotionAndTireCoat の認知的複雑度を10以下に抑えるため切り出している。
+   * @param v 対象車両
+   * @param dt 経過時間（秒）
+   */
+  private integrateVehicleAngularMotion(v: VehicleEntity, dt: number): void {
+    if (v.omega === 0) return;
+    v.angle += v.omega * dt;
+    v.omega *= Math.exp(-VEHICLE_ANGULAR_DAMPING * dt);
+    if (Math.abs(v.omega) < 1e-4) v.omega = 0;
+  }
+
+  /**
+   * 路面タイルに応じたタイヤ汚れ更新。
+   * 公園・水面タイル通過時にタイヤ汚れコードを付与し、通常路面では血痕以外の汚れをリセットする。
+   * updateVehicleMotionAndTireCoat の認知的複雑度を10以下に抑えるため切り出している。
+   * @param v 対象車両
+   */
+  private updateVehicleTireCoat(v: VehicleEntity): void {
+    const tile = this.world.getTileAtWorld(v.x, v.y);
+    if (tile === TileType.PARK) v.tireCoat = 1;
+    else if (tile === TileType.WATER) v.tireCoat = 3;
+    else if (v.tireCoat !== 2) v.tireCoat = 0;
+  }
+
+  /**
    * 車両運動・タイヤ痕更新処理。
    * 横滑り・前進抵抗・スキッド判定を適用してサブステップ移動を行い、路面に応じたタイヤ汚れを更新する。
    * ドリフト感や路面エフェクトを車両物理ステップ内で一貫して処理するため。
@@ -1124,15 +1221,17 @@ export class VehiclePhysicsSystem {
     const fwdVel = v.vx * fwdX + v.vy * fwdY;
     const latVel = v.vx * rightX + v.vy * rightY;
 
-    const grip = v.handbraking
+    const kLat = v.handbraking
       ? Math.max(0.45, (1.0 - spec.handbrakeSlide) * 2.2)
-      : Math.max(1.8, spec.rearEndStability * 2.0);
-    const dampedLat = latVel * Math.max(0, 1 - grip * dt);
-    const fwdDrag = v.driverId || v.exploded ? 0.55 : 2.5;
-    const dampedFwd = fwdVel * Math.max(0, 1 - fwdDrag * dt);
+      : Math.max(4.5, spec.rearEndStability * 2.2);
+    const dampedLat = latVel * Math.exp(-kLat * dt);
+    const kFwd = v.driverId || v.exploded ? 0.55 : 2.5;
+    const dampedFwd = fwdVel * Math.exp(-kFwd * dt);
 
     v.vx = fwdX * dampedFwd + rightX * dampedLat;
     v.vy = fwdY * dampedFwd + rightY * dampedLat;
+
+    this.integrateVehicleAngularMotion(v, dt);
 
     const curSpeed = Math.hypot(v.vx, v.vy);
     const wheelSpin = !v.exploded && v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
@@ -1149,11 +1248,7 @@ export class VehiclePhysicsSystem {
     }
 
     this.stepVehicleSubMovement(v, dt);
-
-    const tile = this.world.getTileAtWorld(v.x, v.y);
-    if (tile === TileType.PARK) v.tireCoat = 1;
-    else if (tile === TileType.WATER) v.tireCoat = 3;
-    else if (v.tireCoat !== 2) v.tireCoat = 0;
+    this.updateVehicleTireCoat(v);
   }
 
   /**
@@ -1543,40 +1638,70 @@ export class VehiclePhysicsSystem {
   }
 
   /**
-   * 車両ペア衝突時の反発・回転トルク適用。
-   * 接近速度に応じた並進反発・車体回転トルク・NPC車両反動タイマーを更新する。
+   * 車両ペア衝突時の力積・回転角速度適用。
+   * 接触点での相対速度から法線力積（反発）と接線力積（クーロン摩擦）を算出し、
+   * 質量・慣性モーメントに応じて両車両の速度および角速度(omega)を更新する。
    * resolveVehicleCollisions の分岐を分離して複雑度を10以下に抑えるため切り出している。
    * @param a 車両A
    * @param b 車両B
    * @param col OBB衝突結果
-   * @param approachSpeed 衝突法線方向の接近速度
-   * @param ratioA 車両Aへの質量配分比
-   * @param ratioB 車両Bへの質量配分比
+   * @param massA 車両Aの質量
+   * @param massB 車両Bの質量
    */
   private applyVehiclePairImpulse(
     a: VehicleEntity,
     b: VehicleEntity,
     col: VehicleObbObbCollision,
-    approachSpeed: number,
-    ratioA: number,
-    ratioB: number,
+    massA: number,
+    massB: number,
   ): void {
     const { nx, ny, contactX, contactY } = col;
-    const impulse = approachSpeed * 1.25;
-    a.vx -= nx * impulse * ratioA;
-    a.vy -= ny * impulse * ratioA;
-    b.vx += nx * impulse * ratioB;
-    b.vy += ny * impulse * ratioB;
+    const rAx = contactX - a.x;
+    const rAy = contactY - a.y;
+    const rBx = contactX - b.x;
+    const rBy = contactY - b.y;
 
-    if (approachSpeed > 2.0) {
-      const torqueA = (contactX - a.x) * -ny - (contactY - a.y) * -nx;
-      const torqueB = (contactX - b.x) * ny - (contactY - b.y) * nx;
-      const rotScale = 0.008;
-      a.angle += Math.max(-0.08, Math.min(0.08, torqueA * impulse * ratioA * rotScale));
-      b.angle += Math.max(-0.08, Math.min(0.08, torqueB * impulse * ratioB * rotScale));
-    }
+    const vContactAx = a.vx - a.omega * rAy;
+    const vContactAy = a.vy + a.omega * rAx;
+    const vContactBx = b.vx - b.omega * rBy;
+    const vContactBy = b.vy + b.omega * rBx;
 
-    if (approachSpeed > 0.8) {
+    const rvx = vContactBx - vContactAx;
+    const rvy = vContactBy - vContactAy;
+    const vn = rvx * nx + rvy * ny;
+    if (vn >= -0.05) return;
+
+    const specA = VEHICLES[a.category];
+    const specB = VEHICLES[b.category];
+    const invMassA = 1 / massA;
+    const invMassB = 1 / massB;
+    const invInertiaA = 12 / (massA * (specA.lengthMeters ** 2 + specA.widthMeters ** 2));
+    const invInertiaB = 12 / (massB * (specB.lengthMeters ** 2 + specB.widthMeters ** 2));
+
+    const rACrossN = rAx * ny - rAy * nx;
+    const rBCrossN = rBx * ny - rBy * nx;
+    const denomN = invMassA + invMassB + rACrossN * rACrossN * invInertiaA + rBCrossN * rBCrossN * invInertiaB;
+    const jn = (-(1 + VEHICLE_COLLISION_RESTITUTION) * vn) / denomN;
+
+    const tx = -ny;
+    const ty = nx;
+    const vt = rvx * tx + rvy * ty;
+    const rACrossT = rAx * ty - rAy * tx;
+    const rBCrossT = rBx * ty - rBy * tx;
+    const denomT = invMassA + invMassB + rACrossT * rACrossT * invInertiaA + rBCrossT * rBCrossT * invInertiaB;
+    const maxJt = VEHICLE_COLLISION_FRICTION * jn;
+    const jt = Math.max(-maxJt, Math.min(maxJt, -vt / denomT));
+
+    const jx = jn * nx + jt * tx;
+    const jy = jn * ny + jt * ty;
+    a.vx -= jx * invMassA;
+    a.vy -= jy * invMassA;
+    b.vx += jx * invMassB;
+    b.vy += jy * invMassB;
+    a.omega -= (rAx * jy - rAy * jx) * invInertiaA;
+    b.omega += (rBx * jy - rBy * jx) * invInertiaB;
+
+    if (-vn > 0.8) {
       if (!a.exploded && a.isNpc) a.collisionRecoilTimer = Math.max(a.collisionRecoilTimer ?? 0, 0.16);
       if (!b.exploded && b.isNpc) b.collisionRecoilTimer = Math.max(b.collisionRecoilTimer ?? 0, 0.16);
     }
@@ -1677,20 +1802,22 @@ export class VehiclePhysicsSystem {
     const approachSpeed = (a.vx - b.vx) * col.nx + (a.vy - b.vy) * col.ny;
     const massA = VEHICLES[a.category].massRatio;
     const massB = VEHICLES[b.category].massRatio;
+    const invMassA = 1 / massA;
+    const invMassB = 1 / massB;
     const totalMass = massA + massB;
     const ratioA = massB / totalMass;
     const ratioB = massA / totalMass;
 
-    a.x -= col.nx * col.penetration * ratioA;
-    a.y -= col.ny * col.penetration * ratioA;
-    b.x += col.nx * col.penetration * ratioB;
-    b.y += col.ny * col.penetration * ratioB;
+    const corrMag =
+      (Math.max(col.penetration - VEHICLE_POSITIONAL_SLOP, 0) / (invMassA + invMassB)) * VEHICLE_POSITIONAL_PERCENT;
+    a.x -= col.nx * corrMag * invMassA;
+    a.y -= col.ny * corrMag * invMassA;
+    b.x += col.nx * corrMag * invMassB;
+    b.y += col.ny * corrMag * invMassB;
     this.resolveVehicleBuildingCollisions(a, false);
     this.resolveVehicleBuildingCollisions(b, false);
 
-    if (approachSpeed > 0.05) {
-      this.applyVehiclePairImpulse(a, b, col, approachSpeed, ratioA, ratioB);
-    }
+    this.applyVehiclePairImpulse(a, b, col, massA, massB);
     if (approachSpeed > 3) {
       this.applyVehiclePairDamage(a, b, col, approachSpeed, ratioA, ratioB);
     }

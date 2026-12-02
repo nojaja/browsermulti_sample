@@ -267,4 +267,110 @@ function findBuildingWestEdge(world: WorldState): { x: number; y: number } | nul
       })
     ).toBe(true);
   });
+
+  it('プレイヤーが爆発または小爆発のほぼ中心に居た場合、アーマー貫通で即死し真上へ放物線吹っ飛び・回転・着地する', () => {
+    for (const explosionClass of ['EXPLODE_SMALL', 'EXPLODE_NORMAL'] as const) {
+      const world = makeWorld();
+      world.vehicles.clear();
+      const p1 = world.addPlayer('p1', 'Alice', false);
+      p1.invulnTimer = 0;
+      p1.hp = 100;
+      p1.armor = 100;
+      const startGroundZ = world.getGroundElevationAt(p1.x, p1.y);
+      const startAngle = p1.angle;
+
+      world.triggerExplosionEvent(p1.x + 0.5, p1.y, explosionClass, 50, null);
+      // 爆発直撃時はまだ生存・吹っ飛び中であり、死亡判定は行われない
+      expect(p1.alive).toBe(true);
+      expect(p1.downed).toBe(true);
+      expect(p1.pendingExplosionKill).not.toBeNull();
+      expect(p1.vx).toBe(0);
+      expect(p1.vy).toBe(0);
+      expect(p1.vz).toBeGreaterThanOrEqual(25);
+
+      let maxZ = p1.z;
+      for (let i = 0; i < 90; i++) {
+        world.step(1 / 60);
+        maxZ = Math.max(maxZ, p1.z);
+      }
+      expect(p1.alive).toBe(true);
+      expect(maxZ).toBeGreaterThan(startGroundZ + 15.0);
+      expect(p1.angle).not.toBeCloseTo(startAngle, 2);
+
+      // 着地後に死亡判定が行われること
+      for (let i = 0; i < 85; i++) {
+        world.step(1 / 60);
+      }
+      expect(p1.alive).toBe(false);
+      expect(p1.hp).toBe(0);
+      expect(p1.armor).toBe(0);
+      expect(p1.z).toBeCloseTo(startGroundZ, 3);
+      expect(p1.vz).toBe(0);
+    }
+  });
+
+  it('NPC歩行者が爆発または小爆発のほぼ中心に居た場合、即死し真上へ放物線吹っ飛び・回転・着地する', () => {
+    for (const explosionClass of ['EXPLODE_SMALL', 'EXPLODE_NORMAL'] as const) {
+      const world = makeWorld();
+      world.vehicles.clear();
+      world.npcManager.pedestrians.length = 0;
+      const p1 = world.addPlayer('p1', 'Alice', false);
+      const ped = world.npcManager.spawnPedestrian('civilian', p1.x + 8, p1.y);
+      ped.hp = 200;
+      ped.armor = 50;
+      const startGroundZ = world.getGroundElevationAt(ped.x, ped.y);
+      const startAngle = ped.angle;
+
+      world.triggerExplosionEvent(ped.x, ped.y + 0.4, explosionClass, 40, p1.id);
+      // 爆発直撃時はまだ生存・吹っ飛び中であり、着地後に死亡判定が行われる
+      expect(ped.alive).toBe(true);
+      expect(ped.downed).toBe(true);
+      expect(ped.pendingExplosionKill).not.toBeNull();
+      expect(ped.vz).toBeGreaterThanOrEqual(25);
+
+      let maxZ = ped.z;
+      for (let i = 0; i < 90; i++) {
+        world.step(1 / 60);
+        maxZ = Math.max(maxZ, ped.z);
+      }
+      expect(ped.alive).toBe(true);
+      expect(maxZ).toBeGreaterThan(startGroundZ + 15.0);
+      expect(ped.angle).not.toBeCloseTo(startAngle, 2);
+
+      for (let i = 0; i < 85; i++) {
+        world.step(1 / 60);
+      }
+      expect(ped.alive).toBe(false);
+      expect(ped.state).toBe('dead');
+      expect(ped.hp).toBe(0);
+      expect(ped.z).toBeCloseTo(startGroundZ, 3);
+      expect(ped.vz).toBe(0);
+    }
+  });
+
+  it('自プレイヤーの吹っ飛び中はカメラが一次遅れ追従と高度・速度連動ズームアウトを行い、着地静止後に死亡ズームインする', () => {
+    const cam = new CameraController(16 / 9, 'classic');
+    cam.snapTo(100, 100);
+    for (let i = 0; i < 120; i++) {
+      cam.update(100, 100, 0, 0, false, 1 / 60, 0, 0, false, 0, 0);
+    }
+    const baseHeight = cam.getHeight();
+    expect(baseHeight).toBeCloseTo(26, 1);
+
+    // 死亡して真上・斜めに吹っ飛んでいる最中（airHeight = 8m, 水平速度 = 10 m/s）
+    // 一次遅れ追従により即座には目標点へワープせず、かつ高度・速度に応じてズームアウトすること
+    for (let i = 0; i < 15; i++) {
+      cam.update(100 + (i + 1) * 0.16, 100, 10, 0, false, 1 / 60, 0, 0, true, 0, 8);
+    }
+    const airborneHeight = cam.getHeight();
+    expect(airborneHeight).toBeGreaterThan(baseHeight);
+    expect(cam.camera.position.x).toBeGreaterThan(100);
+    expect(cam.camera.position.x).toBeLessThan(102.4);
+
+    // 着地して静止した後は死亡演出のズームイン (14m) へ収束すること
+    for (let i = 0; i < 120; i++) {
+      cam.update(102.4, 100, 0, 0, false, 1 / 60, 0, 0, true, 0, 0);
+    }
+    expect(cam.getHeight()).toBeCloseTo(14, 1);
+  });
 });

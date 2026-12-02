@@ -180,8 +180,8 @@ describe('車両は車道の上にだけ出現する（緊急車両を含む）'
 
   it('救急車・消防車・パトカーも車線の上に出現する', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', C + 30, C + 30);
-    const fire = world.npcManager.dispatchEmergencyVehicle('firetruck', C - 20, C + 40);
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', C + 30, C + 30)!;
+    const fire = world.npcManager.dispatchEmergencyVehicle('firetruck', C - 20, C + 40)!;
     expect(laneDist(world, amb)).toBeLessThan(0.5);
     expect(laneDist(world, fire)).toBeLessThan(0.5);
   });

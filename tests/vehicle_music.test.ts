@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine } from '../src/engine/AudioEngine';
 import { AUDIO_ASSET_PATHS, isLazyAudioKey } from '../src/engine/audioConfig';
 import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../src/engine/VehicleMusic';
@@ -10,6 +10,10 @@ import { type FakeAudio, flushPromises, installFakeAudio } from './helpers/fakeA
 
 /** ラジオ選局ノイズのアセット URL */
 const RADIO_STATIC_URL = 'assets/sfx/radio_static.wav';
+
+/** テスト用トラックキー */
+const TRACK_KIRAKIRA = 'bgm/radio_kirakira';
+const TRACK_CURIOSITY = 'bgm/radio_curiosity';
 
 const MUSIC: VehicleMusicSpec = {
   track: 'bgm/test_song',
@@ -51,15 +55,21 @@ describe('車両の周囲 BGM (<id>.json の spec.music)', () => {
     expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, volume: 2 } } })).toThrow(/music/);
     expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, maxDistance: 3 } } })).toThrow(/music/);
     expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, track: 'radio' } } })).toThrow(/music/);
+    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, randomStart: 'yes' } } })).toThrow(/music/);
+    expect(
+      (parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, randomStart: true } } }) as Record<string, { music?: unknown }>)
+        .a.music,
+    ).toEqual({ ...MUSIC, randomStart: true });
     expect(
       (parseVehicleSpecs({ a: { ...base, music: MUSIC } }) as Record<string, { music?: unknown }>).a.music,
     ).toEqual(MUSIC);
   });
 
-  it('宣伝トラックは「甘露で決まり！夢の高収入ライフ」を常に流し、曲は ogg に変換して登録してある', () => {
+  it('宣伝トラックは「甘露で決まり！夢の高収入ライフ」を常に流し、ランダム再生位置 ON で曲は ogg に変換して登録してある', () => {
     const music = VEHICLES.adtruck.music;
     expect(music?.track).toBe('bgm/甘露で決まり！夢の高収入ライフ');
     expect(music?.when).toBe('always');
+    expect(music?.randomStart).toBe(true);
     const url = AUDIO_ASSET_PATHS[music?.track ?? ''];
     expect(url).toBe('assets/bgm/甘露で決まり！夢の高収入ライフ.ogg');
     expect(fs.existsSync(path.resolve('public', String(url)))).toBe(true);
@@ -74,7 +84,7 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
   });
 
   it('ラジオ曲・車両 BGM は遅延読み込み、効果音とタイトル BGM は起動時に読み込む', () => {
-    expect(isLazyAudioKey('bgm/radio_kirakira')).toBe(true);
+    expect(isLazyAudioKey(TRACK_KIRAKIRA)).toBe(true);
     expect(isLazyAudioKey('bgm/catch_the_fire')).toBe(true);
     expect(isLazyAudioKey('bgm/甘露で決まり！夢の高収入ライフ')).toBe(true);
     expect(isLazyAudioKey('bgm/title_theme')).toBe(false);
@@ -127,7 +137,7 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
         trainActive: false,
         trainSpeed: 0,
         trainDistance: Infinity,
-        vehicleMusic: [{ track: 'bgm/radio_curiosity', gain: 0.3, pan: 0 }],
+        vehicleMusic: [{ track: TRACK_CURIOSITY, gain: 0.3, pan: 0 }],
       });
     };
     play();
@@ -151,5 +161,56 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
       vehicleMusic: [],
     });
     expect(loops[0].stopped).toBe(true);
+  });
+
+  it('randomStart が true の車両 BGM は曲中のランダムな再生位置から開始し、false/未指定なら先頭から開始する', async () => {
+    fake = installFakeAudio();
+    const audio = new AudioEngine();
+    audio.unlock();
+    await flushPromises();
+
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      audio.updateSpatialAmbience({
+        inGame: true,
+        inVehicle: false,
+        sirenType: 'none',
+        sirenDistance: Infinity,
+        trainActive: false,
+        trainSpeed: 0,
+        trainDistance: Infinity,
+        vehicleMusic: [
+          { track: TRACK_CURIOSITY, gain: 0.3, pan: 0, randomStart: true },
+          { track: TRACK_KIRAKIRA, gain: 0.3, pan: 0, randomStart: false },
+        ],
+      });
+      await flushPromises();
+      audio.updateSpatialAmbience({
+        inGame: true,
+        inVehicle: false,
+        sirenType: 'none',
+        sirenDistance: Infinity,
+        trainActive: false,
+        trainSpeed: 0,
+        trainDistance: Infinity,
+        vehicleMusic: [
+          { track: TRACK_CURIOSITY, gain: 0.3, pan: 0, randomStart: true },
+          { track: TRACK_KIRAKIRA, gain: 0.3, pan: 0, randomStart: false },
+        ],
+      });
+
+      const randomLoops = fake.sources.filter(
+        (s) => s.started && !s.stopped && s.loop && s.buffer?.url?.includes('radio_curiosity'),
+      );
+      const normalLoops = fake.sources.filter(
+        (s) => s.started && !s.stopped && s.loop && s.buffer?.url?.includes('radio_kirakira'),
+      );
+      expect(randomLoops).toHaveLength(1);
+      expect(randomLoops[0].startOffset).toBeCloseTo(15, 5);
+      expect(normalLoops).toHaveLength(1);
+      expect(normalLoops[0].startOffset ?? 0).toBe(0);
+    } finally {
+      randSpy.mockRestore();
+    }
   });
 });

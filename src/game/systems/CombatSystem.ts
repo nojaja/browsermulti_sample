@@ -24,6 +24,32 @@ type ProjectileEntity = WorldState['projectiles'][number];
 
 export const PLAYER_CORPSE_DURATION_SEC = 20.0;
 
+/** 爆発・小爆発の「ほぼ中心」とみなす最大半径 [m] */
+const EXPLOSION_CORE_RADIUS_MAX = 1.5;
+/** 爆発半径に対する中心即死圏の比率 */
+const EXPLOSION_CORE_RADIUS_RATIO = 0.3;
+/** 爆心直撃時に真上へ吹っ飛ばす鉛直初速 [m/s]（重力 18.0 m/s² で最高高度約 18.1m / 滞空約 2.83s） */
+const EXPLOSION_CORE_LAUNCH_VZ = 25.5;
+
+/**
+ * 爆発半径から中心即死・真上吹っ飛び判定半径を算出する。
+ * @param radius 爆発半径 [m]
+ * @returns 爆心直撃とみなす距離しきい値 [m]
+ */
+function computeExplosionCoreRadius(radius: number): number {
+  return Math.min(EXPLOSION_CORE_RADIUS_MAX, radius * EXPLOSION_CORE_RADIUS_RATIO);
+}
+
+/**
+ * 爆心直撃したアクターを真上へ吹っ飛ばす。
+ * @param actor 対象キャラクターアクター
+ */
+function launchActorFromExplosionCore(actor: CharacterActor): void {
+  actor.vx = 0;
+  actor.vy = 0;
+  actor.vz = Math.max(actor.vz, EXPLOSION_CORE_LAUNCH_VZ);
+}
+
 /**
  * 銃器・近接・特殊武器・投擲・弾丸・火災・爆発・ダメージ/キル・ピックアップ・ガードを担当する戦闘システム。
  */
@@ -242,9 +268,11 @@ export class CombatSystem {
     const speed = speedByWeapon[spec.id] ?? 45;
     const damage = p.doubleDamageTimer > 0 ? spec.damage * 2 : spec.damage;
 
+    const isAutoSmg = spec.id === 'smg' || spec.id === 'silenced_smg';
     for (let i = 0; i < spec.pellets; i++) {
-      const spread = spec.pellets > 1 ? (i - (spec.pellets - 1) / 2) * 0.1 : 0;
-      const a = baseAngle + spread;
+      const pelletSpread = spec.pellets > 1 ? (i - (spec.pellets - 1) / 2) * 0.1 : 0;
+      const autoSpread = isAutoSmg ? (this.world.random.next() - 0.5) * 0.064 : 0;
+      const a = baseAngle + pelletSpread + autoSpread;
       this.world.projectiles.push({
         id: this.world.allocateEntityId('prj'),
         ownerId: p.id,
@@ -634,19 +662,51 @@ export class CombatSystem {
    * @returns いずれかのアクターに命中した場合は true
    */
   /**
+   * 点と線分の最短距離および線分上の最近接点を算出する。
+   * 高速プロジェクタイルの対プレイヤー・対歩行者スウィープ命中判定ですり抜けを防ぐため。
+   * @param px 判定点のX座標
+   * @param py 判定点のY座標
+   * @param ax 線分始点のX座標
+   * @param ay 線分始点のY座標
+   * @param bx 線分終点のX座標
+   * @param by 線分終点のY座標
+   * @returns 最短距離と最近接点座標
+   */
+  private closestPointOnSegment(
+    px: number,
+    py: number,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+  ): { x: number; y: number; dist: number } {
+    const abx = bx - ax;
+    const aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    const t = lenSq > 1e-8 ? Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq)) : 0;
+    const cx = ax + abx * t;
+    const cy = ay + aby * t;
+    return { x: cx, y: cy, dist: Math.hypot(px - cx, py - cy) };
+  }
+
+  /**
    * プロジェクタイルの対プレイヤー命中判定。
-   * 徒歩プレイヤーとの距離判定を行い、火炎着火およびダメージを適用する。
+   * 移動線分上の最近接距離から徒歩プレイヤーとの接触を判定し、着火・ダメージを適用する。
    * tryHitProjectileCharacters の認知的複雑度を10以下に抑えるため分離している。
    * @param prj 対象プロジェクタイル
+   * @param prevX 移動前X座標
+   * @param prevY 移動前Y座標
    * @returns いずれかのプレイヤーに命中した場合は true
    */
-  private tryHitProjectilePlayers(prj: ProjectileEntity): boolean {
+  private tryHitProjectilePlayers(prj: ProjectileEntity, prevX: number, prevY: number): boolean {
     for (const p of this.world.players.values()) {
       const isTarget = p.alive && p.id !== prj.ownerId && p.vehicleId === null;
-      if (!isTarget || this.isActorJumping(p.x, p.y, p.z, p.vz) || Math.hypot(p.x - prj.x, p.y - prj.y) >= 1.0) {
-        continue;
-      }
+      if (!isTarget || this.isActorJumping(p.x, p.y, p.z, p.vz)) continue;
+      const hit = this.closestPointOnSegment(p.x, p.y, prevX, prevY, prj.x, prj.y);
+      if (hit.dist >= 1.0) continue;
 
+      prj.x = hit.x;
+      prj.y = hit.y;
       if (prj.weaponId === 'flamethrower') {
         p.onFire = true;
         p.fireTimer = 5.0;
@@ -661,30 +721,44 @@ export class CombatSystem {
   }
 
   /**
-   * 歩行者がプロジェクタイルの命中対象かどうかを判定する。
+   * 歩行者がプロジェクタイルの命中対象かどうかを判定し、命中時は着弾座標を返す。
    * @param ped 対象歩行者
    * @param prj 対象プロジェクタイル
-   * @returns 命中範囲内の有効なターゲットであれば true
+   * @param prevX 移動前X座標
+   * @param prevY 移動前Y座標
+   * @returns 命中座標（非命中の場合は null）
    */
-  private isPedestrianProjectileTarget(ped: NpcPedestrian, prj: ProjectileEntity): boolean {
-    if (!ped.alive || ped.id === prj.ownerId) return false;
-    if (ped.downed && prj.explosionRadius <= 0) return false;
+  private findPedestrianProjectileHit(
+    ped: NpcPedestrian,
+    prj: ProjectileEntity,
+    prevX: number,
+    prevY: number,
+  ): { x: number; y: number } | null {
+    if (!ped.alive || ped.id === prj.ownerId) return null;
+    if (ped.downed && prj.explosionRadius <= 0) return null;
     const pedGroundZ = this.world.getGroundElevationAt(ped.x, ped.y);
     const inAir = this.isActorJumping(ped.x, ped.y, ped.z ?? pedGroundZ, ped.vz ?? 0);
-    return !inAir && Math.hypot(ped.x - prj.x, ped.y - prj.y) < 0.9;
+    if (inAir) return null;
+    const hit = this.closestPointOnSegment(ped.x, ped.y, prevX, prevY, prj.x, prj.y);
+    return hit.dist < 0.9 ? { x: hit.x, y: hit.y } : null;
   }
 
   /**
    * プロジェクタイルの対歩行者命中判定。
-   * 歩行者との距離判定を行い、火炎着火およびダメージを適用する。
+   * 歩行者との線分距離判定を行い、火炎着火およびダメージを適用する。
    * tryHitProjectileCharacters の認知的複雑度を10以下に抑えるため分離している。
    * @param prj 対象プロジェクタイル
+   * @param prevX 移動前X座標
+   * @param prevY 移動前Y座標
    * @returns いずれかの歩行者に命中した場合は true
    */
-  private tryHitProjectilePedestrians(prj: ProjectileEntity): boolean {
+  private tryHitProjectilePedestrians(prj: ProjectileEntity, prevX: number, prevY: number): boolean {
     for (const ped of this.world.npcManager.pedestrians) {
-      if (!this.isPedestrianProjectileTarget(ped, prj)) continue;
+      const hitPos = this.findPedestrianProjectileHit(ped, prj, prevX, prevY);
+      if (!hitPos) continue;
 
+      prj.x = hitPos.x;
+      prj.y = hitPos.y;
       if (prj.weaponId === 'flamethrower') {
         ped.onFire = true;
         ped.fireTimer = 5.0;
@@ -700,13 +774,15 @@ export class CombatSystem {
 
   /**
    * プロジェクタイル対キャラクター命中判定。
-   * プレイヤーおよび歩行者に対する弾丸の命中判定を順に実行する。
+   * プレイヤーおよび歩行者に対する弾丸の線分スウィープ命中判定を順に実行する。
    * 対人判定の2段階チェックを1メソッドにまとめるため。
    * @param prj 判定対象プロジェクタイル
+   * @param prevX 移動前X座標
+   * @param prevY 移動前Y座標
    * @returns いずれかのキャラクターに命中した場合は true
    */
-  private tryHitProjectileCharacters(prj: ProjectileEntity): boolean {
-    return this.tryHitProjectilePlayers(prj) || this.tryHitProjectilePedestrians(prj);
+  private tryHitProjectileCharacters(prj: ProjectileEntity, prevX: number, prevY: number): boolean {
+    return this.tryHitProjectilePlayers(prj, prevX, prevY) || this.tryHitProjectilePedestrians(prj, prevX, prevY);
   }
 
   /**
@@ -800,6 +876,7 @@ export class CombatSystem {
     }
 
     if (prj.explosionRadius > 0 && prj.weaponId !== 'molotov') {
+      const groundZ = this.world.getGroundElevationAt(prj.x, prj.y);
       this.triggerExplosionEvent(
         prj.x,
         prj.y,
@@ -807,7 +884,7 @@ export class CombatSystem {
         prj.damage,
         prj.ownerId,
         KillCause.WEAPON,
-        0,
+        groundZ,
         prj.explosionRadius,
         prj.weaponId,
       );
@@ -826,11 +903,12 @@ export class CombatSystem {
     const segDx = prj.x - prevX;
     const segDy = prj.y - prevY;
     const steps = Math.max(1, Math.ceil(Math.hypot(segDx, segDy) / 0.35));
+    const prevZ = this.world.getGroundElevationAt(prevX, prevY);
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
       const sx = prevX + segDx * t;
       const sy = prevY + segDy * t;
-      if (this.world.isPointBlocked(sx, sy, 0.15)) {
+      if (this.world.isPointBlocked(sx, sy, 0.15, prevZ)) {
         prj.x = sx;
         prj.y = sy;
         return this.handleProjectileWallHit(prj, prevX, prevY) ? 'hit' : 'bounce';
@@ -856,7 +934,8 @@ export class CombatSystem {
       return true;
     }
     if (!prj.isThrowable) {
-      const hitEntity = this.tryHitProjectileCharacters(prj) || this.tryHitProjectileVehicles(prj, prevX, prevY);
+      const hitEntity =
+        this.tryHitProjectileCharacters(prj, prevX, prevY) || this.tryHitProjectileVehicles(prj, prevX, prevY);
       if (hitEntity) {
         this.triggerProjectileEndEffects(prj, false);
         return true;
@@ -918,7 +997,8 @@ export class CombatSystem {
    */
   private detonateMolotov(x: number, y: number, ownerId: string | null): void {
     const radius = 3.5;
-    this.spawnFireZone(x, y, radius, 5.0, ownerId, false);
+    this.world.recentMolotovImpacts.push({ x, y });
+    this.spawnFireZone(x, y, radius, 5.0, ownerId, false, 'molotov');
     for (const v of this.world.vehicles.values()) {
       if (!v.exploded && Math.hypot(v.x - x, v.y - y) <= radius) {
         v.onFire = true;
@@ -946,6 +1026,7 @@ export class CombatSystem {
    * @param durationSec 持続時間（秒）
    * @param ownerId 発生源プレイヤーID
    * @param isWallFire 壁炎エフェクト扱いの場合は true
+   * @param source 発生源種別（既定 `'fire'`）
    * @returns 生成された炎ゾーンエンティティ
    */
   spawnFireZone(
@@ -955,6 +1036,7 @@ export class CombatSystem {
     durationSec: number,
     ownerId: string | null,
     isWallFire = false,
+    source: FireZone['source'] = 'fire',
   ): FireZone {
     const fz: FireZone = {
       id: this.world.allocateEntityId('fire'),
@@ -966,6 +1048,7 @@ export class CombatSystem {
       maxTtl: durationSec,
       ownerId,
       isWallFire,
+      source,
     };
     this.world.fireZones.push(fz);
     return fz;
@@ -1067,14 +1150,16 @@ export class CombatSystem {
   }
 
   /**
-   * 炎ゾーン寿命更新。
+   * 炎ゾーン寿命・接触着火更新。
    * ワールド上に配置された全炎ゾーンの残り時間を減算し、期限切れのものを削除する。
-   * 火災エフェクトとダメージ領域が一定時間後に消滅するようにするため。
+   * 同時に、延焼ゾーンへ接触・進入したプレイヤー・NPC・車両へ着火して継続ダメージと逃走を発生させる。
    * @param dt 経過時間（秒）
    */
   updateFireZones(dt: number): void {
+    const actors = this.world.fireZones.length > 0 ? this.collectBurnableActors() : [];
     for (let i = this.world.fireZones.length - 1; i >= 0; i--) {
       const fz = this.world.fireZones[i];
+      this.igniteEntitiesInFireZone(fz, actors);
       fz.ttl -= dt;
       if (fz.ttl <= 0) {
         this.world.fireZones.splice(i, 1);
@@ -1083,7 +1168,112 @@ export class CombatSystem {
   }
 
   /**
+   * 延焼ゾーン範囲内のアクター・車両への着火処理。
+   * 炎上ゾーンに触れた徒歩プレイヤー・NPC歩行者・車両へ着火状態と攻撃者クレジットを付与する。
+   * @param fz 対象炎ゾーン
+   * @param actors 延焼判定対象の生存アクター一覧
+   */
+  private igniteEntitiesInFireZone(fz: FireZone, actors: CharacterActor[]): void {
+    this.igniteActorsInFireZone(fz, actors);
+    this.igniteVehiclesInFireZone(fz);
+  }
+
+  /**
+   * 延焼ゾーン範囲内の徒歩プレイヤーおよび NPC 歩行者へ着火する。
+   * @param fz 対象炎ゾーン
+   * @param actors 延焼判定対象の生存アクター一覧
+   */
+  private igniteActorsInFireZone(fz: FireZone, actors: CharacterActor[]): void {
+    for (const actor of actors) {
+      if (!actor.alive || Math.hypot(actor.x - fz.x, actor.y - fz.y) > fz.radius) continue;
+      actor.onFire = true;
+      actor.fireTimer = Math.max(actor.fireTimer, 5.0);
+      if (fz.ownerId) actor.lastDamageBy = fz.ownerId;
+      this.setNpcFleeStateIfApplicable(actor);
+    }
+  }
+
+  /**
+   * 延焼ゾーン範囲内の未爆発車両へ着火する。
+   * @param fz 対象炎ゾーン
+   */
+  private igniteVehiclesInFireZone(fz: FireZone): void {
+    for (const v of this.world.vehicles.values()) {
+      if (v.exploded || v.onFire) continue;
+      if (Math.hypot(v.x - fz.x, v.y - fz.y) > fz.radius) continue;
+      v.onFire = true;
+      if (fz.ownerId && !v.lastDamageBy) v.lastDamageBy = fz.ownerId;
+    }
+  }
+
+  /**
    * 爆風による徒歩プレイヤーへのダメージ・吹き飛び適用。
+   * 爆心地からの距離減衰を計算し、HPダメージとノックバック速度を加算する。
+   * triggerExplosionEvent の対象別ループを分離して認知的複雑度を下げるため切り出している。
+   * @param x 爆心地X座標
+   * @param y 爆心地Y座標
+   * @param radius 爆発半径
+   * @param maxDamage 最大ダメージ
+   * @param impulseBase 吹き飛び基準速度
+   * @param ownerId 起爆者ID
+   * @param cause キル要因
+   * @param detail キル詳細キー
+   */
+  /**
+   * 単一プレイヤーへの爆風ダメージ・吹き飛び適用。
+   * applyExplosionToPlayers の認知的複雑度を10以下に抑えるため分離している。
+   * @param p 対象プレイヤー
+   * @param x 爆心地X座標
+   * @param y 爆心地Y座標
+   * @param radius 爆発半径
+   * @param coreRadius 爆心即死・真上吹っ飛び半径
+   * @param maxDamage 最大ダメージ
+   * @param impulseBase 吹き飛び基準速度
+   * @param ownerId 起爆者ID
+   * @param cause キル要因
+   * @param detail キル詳細キー
+   */
+  private applyExplosionToSinglePlayer(
+    p: PlayerEntity,
+    x: number,
+    y: number,
+    radius: number,
+    coreRadius: number,
+    maxDamage: number,
+    impulseBase: number,
+    ownerId: string | null,
+    cause: KillCause,
+    detail?: string,
+  ): void {
+    if (!p.alive || p.vehicleId !== null) return;
+    const dx = p.x - x;
+    const dy = p.y - y;
+    const d = Math.hypot(dx, dy);
+    if (d > radius) return;
+
+    if (d <= coreRadius) {
+      if (p.invulnTimer <= 0 && !p.pendingExplosionKill) {
+        p.armor = 0;
+        p.hp = 0;
+        p.downed = true;
+        p.lastDamageBy = ownerId;
+        p.pendingExplosionKill = { attackerId: ownerId, cause, detail };
+        launchActorFromExplosionCore(p);
+      }
+      return;
+    }
+
+    const falloff = 1 - d / (radius + 0.5);
+    this.damagePlayer(p.id, maxDamage * falloff, ownerId, cause, detail);
+    const nx = d > 0.001 ? dx / d : 1;
+    const ny = d > 0.001 ? dy / d : 0;
+    p.vx += nx * impulseBase * falloff;
+    p.vy += ny * impulseBase * falloff;
+    p.vz = Math.max(p.vz, 4.0 + 4.5 * falloff);
+  }
+
+  /**
+   * 爆風によるプレイヤーへのダメージ・吹き飛び適用。
    * 爆心地からの距離減衰を計算し、HPダメージとノックバック速度を加算する。
    * triggerExplosionEvent の対象別ループを分離して認知的複雑度を下げるため切り出している。
    * @param x 爆心地X座標
@@ -1105,20 +1295,47 @@ export class CombatSystem {
     cause: KillCause,
     detail?: string,
   ): void {
+    const coreRadius = computeExplosionCoreRadius(radius);
     for (const p of this.world.players.values()) {
-      if (!p.alive || p.vehicleId !== null) continue;
-      const dx = p.x - x;
-      const dy = p.y - y;
-      const d = Math.hypot(dx, dy);
+      this.applyExplosionToSinglePlayer(p, x, y, radius, coreRadius, maxDamage, impulseBase, ownerId, cause, detail);
+    }
+  }
+
+  /**
+   * 爆風によるNPC歩行者へのダメージ・吹っ飛び適用。
+   * 爆心付近に居た場合は即死ダメージと真上吹っ飛びを付与し、周囲には距離減衰ダメージを与える。
+   * @param x 爆心地X座標
+   * @param y 爆心地Y座標
+   * @param radius 爆発半径
+   * @param maxDamage 最大ダメージ
+   * @param ownerId 起爆者ID
+   */
+  private applyExplosionToPedestrians(
+    x: number,
+    y: number,
+    radius: number,
+    maxDamage: number,
+    ownerId: string | null,
+  ): void {
+    const coreRadius = computeExplosionCoreRadius(radius);
+    for (const ped of this.world.npcManager.pedestrians) {
+      if (!ped.alive) continue;
+      const d = Math.hypot(ped.x - x, ped.y - y);
       if (d > radius) continue;
 
-      const falloff = 1 - d / (radius + 0.5);
-      this.damagePlayer(p.id, maxDamage * falloff, ownerId, cause, detail);
-      const nx = d > 0.001 ? dx / d : 1;
-      const ny = d > 0.001 ? dy / d : 0;
-      p.vx += nx * impulseBase * falloff;
-      p.vy += ny * impulseBase * falloff;
-      p.vz = Math.max(p.vz, 4.0 + 4.5 * falloff);
+      if (d <= coreRadius) {
+        if (!ped.pendingExplosionKill) {
+          ped.armor = 0;
+          ped.hp = 0;
+          ped.downed = true;
+          ped.lastDamageBy = ownerId;
+          ped.pendingExplosionKill = { attackerId: ownerId, cause: KillCause.WEAPON };
+          launchActorFromExplosionCore(ped);
+        }
+        continue;
+      }
+
+      this.world.npcManager.damagePedestrian(ped, maxDamage * (1 - d / (radius + 0.5)), ownerId);
     }
   }
 
@@ -1224,6 +1441,7 @@ export class CombatSystem {
       radius,
       explosionClass,
       attackerId: ownerId,
+      detail,
     };
     this.world.recentExplosions.push(evt);
     this.world.npcManager.notifyDangerEvent(x, y, 'explosion', ownerId);
@@ -1237,13 +1455,7 @@ export class CombatSystem {
     const impulseBase = impulseByClass[explosionClass];
 
     this.applyExplosionToPlayers(x, y, radius, maxDamage, impulseBase, ownerId, cause, detail);
-    for (const ped of this.world.npcManager.pedestrians) {
-      if (!ped.alive) continue;
-      const d = Math.hypot(ped.x - x, ped.y - y);
-      if (d <= radius) {
-        this.world.npcManager.damagePedestrian(ped, maxDamage * (1 - d / (radius + 0.5)), ownerId);
-      }
-    }
+    this.applyExplosionToPedestrians(x, y, radius, maxDamage, ownerId);
     this.applyExplosionToVehicles(x, y, radius, maxDamage, impulseBase, ownerId);
     return evt;
   }
@@ -1652,7 +1864,7 @@ export class CombatSystem {
     detail?: string,
   ): void {
     const p = this.world.players.get(victimId);
-    if (!p?.alive || p.invulnTimer > 0) return;
+    if (!p?.alive || p.invulnTimer > 0 || p.pendingExplosionKill) return;
 
     if (this.tryTransferDamageToVehicle(p, amount, attackerId)) {
       return;
@@ -1799,6 +2011,20 @@ export class CombatSystem {
   }
 
   /**
+   * 爆心吹っ飛びによる着地時即死の確定処理。
+   * 空中吹っ飛び中は生存扱いのまま放物線を描き、地面着地時に死亡判定を確定させるため。
+   * @param p 対象プレイヤーエンティティ
+   */
+  finalizePendingExplosionKill(p: PlayerEntity): void {
+    const pending = p.pendingExplosionKill;
+    if (!pending || !p.alive) return;
+    p.pendingExplosionKill = null;
+    p.armor = 0;
+    p.hp = 0;
+    this.killPlayer(p, pending.attackerId, pending.cause, pending.detail);
+  }
+
+  /**
    * プレイヤーリスポーン処理。
    * 安全なスポーン地点を選択し、HP・無敵時間・初期武器（素手）・各種状態タイマーをリセットして復帰させる。
    * 死亡待機時間終了後の公平な戦場復帰を実現するため。
@@ -1813,6 +2039,8 @@ export class CombatSystem {
     p.vz = 0;
     p.vx = 0;
     p.vy = 0;
+    p.downed = false;
+    p.pendingExplosionKill = null;
     p.stunTimer = 0;
     p.stunCooldown = 0;
     p.hp = PLAYER_CONFIG.maxHp;

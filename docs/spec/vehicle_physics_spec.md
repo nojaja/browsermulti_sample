@@ -195,6 +195,31 @@
    * 2車両 A, B の中心間単位法線 $\hat{n}_{AB}$（A → B）に対し、接近速度 $v_{\text{approach}} = \max\left(0,\; (\vec{v}_A - \vec{v}_B) \cdot \hat{n}_{AB}\right)$ を用いる。離脱方向（$(\vec{v}_A - \vec{v}_B) \cdot \hat{n}_{AB} \le 0$）や低速接触（$v_{\text{approach}} \le 3.0\text{ m/s}$）ではダメージ **$0$**。
    * 各車両の進行方向と法線の角度係数（能動衝突側は $\max(0.25, \cos\theta)$、停止側への被突入は相対接近速度を基準）および質量比 `ratio`、脆弱性係数 `antiStrength` を乗じて算出する。戦車（`tank`）は他車両との衝突ダメージを受けず（$D_{\text{tank}} = 0$）、接触した一般車両へ即死級の大ダメージを与える。
 
+#### 車両同士の衝突物理モデル（2D OBB 力積ベース剛体衝突と異方性摩擦）
+参考ゲームの衝突挙動（衝突直後に進行方向と逆向きへ短く跳ね返り、ピンボールのように弾け飛ばずすぐに減速して踏みとどまり、衝突点オフセットに応じて小さなヨー回転が生じる）を再現するため、以下の 2D OBB 剛体衝突モデルと異方性摩擦減衰を採用する。
+
+1. **状態変数と慣性モーメント**:
+   * 各車両 $i \in \{A, B\}$ は位置 $(x_i, y_i)$、速度 $\mathbf{v}_i = (v_{ix}, v_{iy})$、車体角 $\theta_i$、角速度 $\omega_i$、質量 $m_i$（`massRatio`）、全長 $L_i$（`lengthMeters`）、全幅 $W_i$（`widthMeters`）を持つ。
+   * 慣性モーメントは一様矩形剛体として $I_i = \frac{1}{12} m_i (L_i^2 + W_i^2)$ とする。
+2. **SAT による OBB 衝突判定と接触点**:
+   * SAT（分離軸定理）で貫通深度 $d$、衝突法線 $\mathbf{n}$（$A \to B$ 向き、単位ベクトル）を求め、両 OBB の侵入頂点（support points）から接触点 $\mathbf{c}$ を算出する。
+   * 重心から接触点へのベクトルを $\mathbf{r}_A = \mathbf{c} - \mathbf{p}_A$、$\mathbf{r}_B = \mathbf{c} - \mathbf{p}_B$ とし、接触点速度を $\mathbf{v}_{ci} = \mathbf{v}_i + \omega_i \times \mathbf{r}_i = (v_{ix} - \omega_i r_{iy},\; v_{iy} + \omega_i r_{ix})$ とする。
+   * 接触点相対速度 $\mathbf{v}_{rel} = \mathbf{v}_{cB} - \mathbf{v}_{cA}$ の法線成分 $v_n = \mathbf{v}_{rel} \cdot \mathbf{n}$ が $v_n < 0$（接近中）のときのみ衝突力積を適用する。
+3. **法線力積（跳ね返り）と接線力積（こすれ摩擦）**:
+   * 反発係数 $e = 0.40$、クーロン摩擦係数 $\mu = 0.30$、接線単位ベクトル $\mathbf{t} = (-n_y, n_x)$ とする。
+   * 法線力積:
+     $$j_n = \frac{-(1 + e)\, v_n}{\frac{1}{m_A} + \frac{1}{m_B} + \frac{(\mathbf{r}_A \times \mathbf{n})^2}{I_A} + \frac{(\mathbf{r}_B \times \mathbf{n})^2}{I_B}}$$
+   * 接線力積（クーロン摩擦クランプ）:
+     $$j_t^{\text{raw}} = \frac{-(\mathbf{v}_{rel} \cdot \mathbf{t})}{\frac{1}{m_A} + \frac{1}{m_B} + \frac{(\mathbf{r}_A \times \mathbf{t})^2}{I_A} + \frac{(\mathbf{r}_B \times \mathbf{t})^2}{I_B}}, \quad j_t = \operatorname{clamp}(j_t^{\text{raw}}, -\mu j_n, \mu j_n)$$
+4. **速度・角速度の更新とめり込み補正**:
+   * 合成力積 $\mathbf{J} = j_n \mathbf{n} + j_t \mathbf{t}$ により速度・角速度を更新する。
+     $$\mathbf{v}_A \leftarrow \mathbf{v}_A - \frac{\mathbf{J}}{m_A}, \quad \omega_A \leftarrow \omega_A - \frac{\mathbf{r}_A \times \mathbf{J}}{I_A}, \quad \mathbf{v}_B \leftarrow \mathbf{v}_B + \frac{\mathbf{J}}{m_B}, \quad \omega_B \leftarrow \omega_B + \frac{\mathbf{r}_B \times \mathbf{J}}{I_B}$$
+   * めり込み補正は質量逆数比で押し戻す（$\beta = 0.8$、許容誤差 $\text{slop} = 0.01\text{ m}$）。
+     $$\Delta \mathbf{p} = \frac{\max(d - \text{slop}, 0)}{\frac{1}{m_A} + \frac{1}{m_B}} \beta \, \mathbf{n}, \quad \mathbf{p}_A \leftarrow \mathbf{p}_A - \frac{\Delta \mathbf{p}}{m_A}, \quad \mathbf{p}_B \leftarrow \mathbf{p}_B + \frac{\Delta \mathbf{p}}{m_B}$$
+5. **衝突後の異方性摩擦および角速度減衰**:
+   * 毎フレーム、速度を車体前方 $\mathbf{f} = (\cos\theta, \sin\theta)$ と横方向 $\mathbf{s} = (-\sin\theta, \cos\theta)$ に分解し、指数減衰 $e^{-k_{\text{fwd}}\Delta t}$・$e^{-k_{\text{lat}}\Delta t}$（$k_{\text{lat}} > k_{\text{fwd}}$）を適用することで、衝突後の横滑りを素早く収束させタイヤの踏ん張りを再現する。
+   * 角速度 $\omega$ についても $\theta \leftarrow \theta + \omega \Delta t$ で積分し、指数減衰 $\omega \leftarrow \omega \cdot e^{-k_\omega \Delta t}$（$k_\omega = 4.2$）を適用する。
+
 ---
 
 ## 7. 車両の特殊機能一覧

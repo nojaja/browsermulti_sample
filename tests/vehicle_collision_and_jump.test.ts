@@ -457,6 +457,135 @@ describe('車両同士の衝突角度に合わせた反作用押し出し仕様'
   });
 });
 
+describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () => {
+  it('完全正面衝突では回転(omega)が生じず、逆向きに短く跳ね返ったあと減速して踏みとどまる', () => {
+    const world = createTestWorld();
+    world.vehicles.clear();
+
+    const a = world.spawnVehicle('sedan', 46, 50, 0);
+    const b = world.spawnVehicle('sedan', 54, 50, Math.PI);
+    a.vx = 18;
+    a.vy = 0;
+    b.vx = -18;
+    b.vy = 0;
+
+    let collided = false;
+    let reboundVxA = 0;
+    let reboundVxB = 0;
+    for (let i = 0; i < 30; i++) {
+      world.step(1 / 60);
+      if (!collided && a.vx < 0 && b.vx > 0) {
+        collided = true;
+        reboundVxA = a.vx;
+        reboundVxB = b.vx;
+      }
+    }
+
+    expect(collided).toBe(true);
+    // 反発係数 e ≈ 0.40 相当で、初速 18 m/s に対し跳ね返り初速は約 -7.2 m/s 付近（ピンボールのように弾け飛ばない）
+    expect(reboundVxA).toBeLessThan(-4.0);
+    expect(reboundVxA).toBeGreaterThan(-10.0);
+    expect(reboundVxB).toBeGreaterThan(4.0);
+    expect(reboundVxB).toBeLessThan(10.0);
+    // 完全正面なので回転は起きない
+    expect(Math.abs(a.omega)).toBeLessThan(1e-4);
+    expect(Math.abs(b.omega)).toBeLessThan(1e-4);
+    expect(Math.abs(a.angle)).toBeLessThan(1e-4);
+
+    // その後さらに時間を進めると減速して踏みとどまる
+    for (let i = 0; i < 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(Math.abs(a.vx)).toBeLessThan(Math.abs(reboundVxA) * 0.4);
+    expect(Math.abs(b.vx)).toBeLessThan(Math.abs(reboundVxB) * 0.4);
+  });
+
+  it('オフセット正面衝突では接触点ズレにより角速度omegaと小さなヨー角変化が生じ、その後収束する', () => {
+    const world = createTestWorld();
+    world.vehicles.clear();
+
+    // わずかに Y 軸がズレた状態で正面衝突
+    const a = world.spawnVehicle('sedan', 46, 50, 0);
+    const b = world.spawnVehicle('sedan', 54, 50.65, Math.PI);
+    a.vx = 18;
+    a.vy = 0;
+    b.vx = -18;
+    b.vy = 0;
+
+    let maxAbsOmega = 0;
+    for (let i = 0; i < 30; i++) {
+      world.step(1 / 60);
+      maxAbsOmega = Math.max(maxAbsOmega, Math.abs(a.omega));
+    }
+
+    expect(maxAbsOmega).toBeGreaterThan(0.2);
+    expect(Math.abs(a.angle)).toBeGreaterThan(0.01);
+
+    // 減衰により角速度はやがて収束する
+    const omegaAfter30 = Math.abs(a.omega);
+    for (let i = 0; i < 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(Math.abs(a.omega)).toBeLessThan(omegaAfter30 * 0.25);
+  });
+
+  it('斜め衝突では接線摩擦と回転モーメントにより角速度が生じ、横滑りは異方性摩擦で素早く減衰する', () => {
+    const world = createTestWorld();
+    world.vehicles.clear();
+
+    const a = world.spawnVehicle('sedan', 46, 50, 0);
+    const angleB = (145 * Math.PI) / 180;
+    const b = world.spawnVehicle('sedan', 50 - Math.cos(angleB) * 4.5, 50.5 - Math.sin(angleB) * 4.5, angleB);
+    a.vx = 18;
+    a.vy = 0;
+    b.vx = Math.cos(angleB) * 15;
+    b.vy = Math.sin(angleB) * 15;
+
+    let peakOmegaA = 0;
+    let peakLatVelA = 0;
+    for (let i = 0; i < 30; i++) {
+      world.step(1 / 60);
+      peakOmegaA = Math.max(peakOmegaA, Math.abs(a.omega));
+      const lat = Math.abs(-Math.sin(a.angle) * a.vx + Math.cos(a.angle) * a.vy);
+      peakLatVelA = Math.max(peakLatVelA, lat);
+    }
+
+    expect(peakOmegaA).toBeGreaterThan(0.3);
+    expect(peakLatVelA).toBeGreaterThan(0.5);
+
+    for (let i = 0; i < 45; i++) {
+      world.step(1 / 60);
+    }
+    const finalLatA = Math.abs(-Math.sin(a.angle) * a.vx + Math.cos(a.angle) * a.vy);
+    expect(finalLatA).toBeLessThan(peakLatVelA * 0.25);
+  });
+
+  it('質量差のある正面衝突では軽い車が大きく跳ね返され、重い車は押し戻されにくい', () => {
+    const world = createTestWorld();
+    world.vehicles.clear();
+
+    const light = world.spawnVehicle('compact', 45, 50, 0);
+    const heavy = world.spawnVehicle('truck', 55, 50, Math.PI);
+    light.vx = 16;
+    heavy.vx = -16;
+
+    let reboundLightVx = 0;
+    let reboundHeavyVx = 0;
+    for (let i = 0; i < 20; i++) {
+      world.step(1 / 60);
+      if (reboundLightVx === 0 && light.vx < 0) {
+        reboundLightVx = light.vx;
+        reboundHeavyVx = heavy.vx;
+      }
+    }
+
+    // 軽い車は大きく負方向(-X)へ弾かれ、重い車は負方向(-X)への前進を維持する
+    expect(reboundLightVx).toBeLessThan(-8);
+    expect(reboundHeavyVx).toBeLessThan(0);
+    expect(Math.abs(reboundLightVx)).toBeGreaterThan(Math.abs(reboundHeavyVx));
+  });
+});
+
 describe('ジャンプ中の弾丸回避仕様', () => {
   it('プレイヤーはジャンプ中の間は銃弾が当たらず、着地後は銃弾が当たる', () => {
     const world = createTestWorld();

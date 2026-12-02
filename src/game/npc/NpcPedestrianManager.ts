@@ -151,7 +151,7 @@ export class NpcPedestrianManager {
    * @param attackerId - 攻撃者ID（任意）
    */
   damagePedestrian(ped: NpcPedestrian, amount: number, attackerId: string | null = null): void {
-    if (!ped.alive || ped.state === 'dead') return;
+    if (!ped.alive || ped.state === 'dead' || ped.pendingExplosionKill) return;
     if (ped.applyDamage(amount, attackerId) === 0) return;
     if (ped.hp <= 0) {
       this.killPedestrian(ped);
@@ -804,6 +804,10 @@ export class NpcPedestrianManager {
       this.updateDeadPedestrian(ped, index, dt);
       return;
     }
+    if (ped.pendingExplosionKill) {
+      this.updatePendingExplosionPedestrian(ped, dt);
+      return;
+    }
 
     const prevTimer = ped.timer;
     ped.timer = Math.max(0, ped.timer - dt);
@@ -852,6 +856,22 @@ export class NpcPedestrianManager {
   }
 
   /**
+   * 歩行NPCの空中放物線物理を1ステップ進める共通ヘルパー。
+   * @param ped - 対象歩行NPC
+   * @param dt - 経過時間（秒）
+   */
+  private stepPedAirborneCorpse(ped: NpcPedestrian, dt: number): void {
+    ped.stepAirborneCorpsePhysics(
+      dt,
+      (x, y) => this.world.getGroundElevationAt(x, y),
+      (x, y, r) => this.world.getVehicleTopAtPoint(x, y, r),
+      (dx, dy) => {
+        this.world.moveActorOnFoot(ped, dx, dy);
+      },
+    );
+  }
+
+  /**
    * 死亡状態歩行NPCの死体残存タイマーを更新する
    * 概要: dead 状態のタイマーを減算し、時間切れで配列から削除する
    * 理由: 死亡タイマー処理を分離し複雑度を下げるため
@@ -861,9 +881,31 @@ export class NpcPedestrianManager {
    */
   private updateDeadPedestrian(ped: NpcPedestrian, index: number, dt: number): void {
     if (ped.state !== 'dead') return;
+    this.stepPedAirborneCorpse(ped, dt);
     ped.timer -= dt;
     if (ped.timer <= 0) {
       this.pedestrians.splice(index, 1);
+    }
+  }
+
+  /**
+   * 爆心吹っ飛び中NPC歩行者の空中物理更新および着地時即死確定処理。
+   * updateSinglePedestrian の認知的複雑度を10以下に抑えるため分離している。
+   * @param ped - 吹っ飛び中の歩行NPC
+   * @param dt - 経過時間（秒）
+   */
+  private updatePendingExplosionPedestrian(ped: NpcPedestrian, dt: number): void {
+    this.stepPedAirborneCorpse(ped, dt);
+    const groundZ = this.world.getGroundElevationAt(ped.x, ped.y);
+    const isLanded = ped.vz === 0 && ped.z <= groundZ;
+    const isSubmerged = ped.isWaterSubmerged(groundZ, this.world.getTileAtWorld(ped.x, ped.y) === TileType.WATER);
+    if (isLanded || isSubmerged) {
+      const pending = ped.pendingExplosionKill;
+      ped.pendingExplosionKill = null;
+      ped.hp = 0;
+      ped.armor = 0;
+      this.killPedestrian(ped);
+      this.recordPedKillCrimeScore(ped.role, pending?.attackerId ?? null);
     }
   }
 

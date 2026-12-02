@@ -9,6 +9,7 @@ export interface FakeSource {
   loop: boolean;
   started: boolean;
   stopped: boolean;
+  startOffset?: number;
 }
 
 /**
@@ -125,9 +126,14 @@ export function installFakeAudio(deferred: (url: string) => boolean = () => fals
       return node(
         Object.assign(s, {
           playbackRate: param(1),
-          /** 再生開始を記録する */
-          start() {
+          /**
+           * 再生開始を記録する
+           * @param _when - 開始時刻
+           * @param offset - 再生開始オフセット
+           */
+          start(_when?: number, offset?: number) {
             s.started = true;
+            s.startOffset = offset;
           },
           /** 再生停止を記録する */
           stop() {
