@@ -342,6 +342,26 @@ class GridTerrainSurface implements TerrainSurface {
   }
 
   /**
+   * セル東境界が補間スロープ有効か判定する
+   * @param rx セル列
+   * @param ry セル行
+   * @returns 有効な場合 true
+   */
+  private isEastEdgeSlope(rx: number, ry: number): boolean {
+    return this.cellAt(rx, ry).slopeEast && (this.cellAt(rx + 1, ry).slopeWest ?? true);
+  }
+
+  /**
+   * セル南境界が補間スロープ有効か判定する
+   * @param rx セル列
+   * @param ry セル行
+   * @returns 有効な場合 true
+   */
+  private isSouthEdgeSlope(rx: number, ry: number): boolean {
+    return this.cellAt(rx, ry).slopeSouth && (this.cellAt(rx, ry + 1).slopeNorth ?? true);
+  }
+
+  /**
    * セルの四隅の標高（§3.1）。ramp なら東・南の境界を補間として扱う
    * @param rx セル列
    * @param ry セル行
@@ -350,8 +370,8 @@ class GridTerrainSurface implements TerrainSurface {
    */
   private corners(rx: number, ry: number, ramp: boolean): CellCorners {
     const c = this.cellAt(rx, ry);
-    const east = ramp || c.slopeEast;
-    const south = ramp || c.slopeSouth;
+    const east = ramp || this.isEastEdgeSlope(rx, ry);
+    const south = ramp || this.isSouthEdgeSlope(rx, ry);
     const z00 = c.z;
     return {
       z00,
@@ -451,8 +471,8 @@ class GridTerrainSurface implements TerrainSurface {
     const ry = Math.floor(sy / TERRAIN_SUBDIVISIONS);
     const c = this.cellAt(rx, ry);
     const ramp = this.mask.has(sx, sy);
-    const east = ramp || c.slopeEast;
-    const south = ramp || c.slopeSouth;
+    const east = ramp || this.isEastEdgeSlope(rx, ry);
+    const south = ramp || this.isSouthEdgeSlope(rx, ry);
     const z00 = c.z;
     const z10 = east ? this.cellAt(rx + 1, ry).z : z00;
     const z01 = south ? this.cellAt(rx, ry + 1).z : z00;
@@ -557,7 +577,9 @@ class GridTerrainSurface implements TerrainSurface {
     const east = side === 'east';
     const edgeIndex = east ? sx : sy;
     if (edgeIndex % TERRAIN_SUBDIVISIONS !== TERRAIN_SUBDIVISIONS - 1) return null;
-    if (east ? c.slopeEast || rx + 1 >= this.cols : c.slopeSouth || ry + 1 >= this.rows) return null;
+    if (east ? this.isEastEdgeSlope(rx, ry) || rx + 1 >= this.cols : this.isSouthEdgeSlope(rx, ry) || ry + 1 >= this.rows) {
+      return null;
+    }
     const drop = Math.abs((east ? this.cellAt(rx + 1, ry) : this.cellAt(rx, ry + 1)).z - c.z);
     if (drop <= CLIFF_EPS) return null;
     const t = east ? sy : sx;

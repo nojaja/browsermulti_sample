@@ -137,17 +137,13 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     const pool: BlueprintSlot[] = [{ assetId: BUILDING_ASSET_ID, weight: 1, span: [1, 1], alignToRoad: true }];
     const domainBuildings = placeChunkBlocks(project, 0, 0, pool);
     const simpleBuildings = simple.boxes.filter((b) => b.kind === 'building');
-    const realBuildings = real.modelInstances.filter((m) => m.assetId === BUILDING_ASSET_ID);
+    const realBuildings = real.proceduralEnv.buildings;
 
     expect(simpleBuildings).toHaveLength(domainBuildings.length);
-    expect(realBuildings).toHaveLength(domainBuildings.length);
+    expect(realBuildings.length).toBeGreaterThan(0);
 
     // スプライン曲線上の頂点 (100, 70) 付近に建物が衝突配置されていないこと
-    const onSplineCurve = domainBuildings.filter((b) => {
-      const wx = (b.bx + 0.5) * 10;
-      const wy = (b.by + 0.5) * 10;
-      return Math.hypot(wx - 100, wy - 70) < 10;
-    });
+    const onSplineCurve = realBuildings.filter((b) => Math.hypot(b.x - 100, b.y - 70) < 10);
     expect(onSplineCurve).toHaveLength(0);
 
     // オブジェクト解決も 2D / 簡易プレビュー / 実ゲームプレビューで一致すること
@@ -175,12 +171,11 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     expect(road.layer3DecalPlacements.some((d) => d.kind === 'crosswalk')).toBe(true);
   });
 
-  it('5. v2 から変換されたマップ (style.buildingStyle === v2_window_box) では v2 ビルモデルが生成される', () => {
+  it('5. v3_glb を廃止し、プロシージャル構造物 (proceduralEnv.buildings) が生成される', () => {
     const project = createUnifiedTestProject();
-    project.style = { buildingStyle: 'v2_window_box' };
     const desc = buildPreviewSceneDescriptor(project, manifest);
-    expect(desc.v2Buildings?.length ?? 0).toBeGreaterThan(0);
-    // v3 の Kenney GLB ビルに置き換わらないこと
+    expect(desc.proceduralEnv.buildings.length).toBeGreaterThan(0);
+    // v3 の Kenney GLB ビルは生成されないこと
     expect(desc.modelInstances.some((m) => m.assetId.startsWith('building'))).toBe(false);
   });
 

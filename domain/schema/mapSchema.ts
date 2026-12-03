@@ -81,8 +81,10 @@ export interface ZoningArea {
 
 export interface TerrainCell {
   z: number;
+  slopeNorth?: boolean;
   slopeEast: boolean;
   slopeSouth: boolean;
+  slopeWest?: boolean;
 }
 
 export interface ManualStamp {
@@ -155,9 +157,6 @@ export interface MapProject {
   version: string;
   id?: string;
   spec: MapSpecMeta;
-  style?: {
-    buildingStyle?: 'v2_window_box' | 'v3_glb';
-  };
   nodes: MapNode[];
   edges: MapEdge[];
   zoningAreas: ZoningArea[];

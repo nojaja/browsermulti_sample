@@ -3,6 +3,16 @@ import { buildTerrainSurface, SUB_CELL_METERS, TERRAIN_SUBDIVISIONS, type Terrai
 
 /** 擁壁スカートを立てる標高の食い違い（m, terrain_elevation_and_road_draping_spec §4.2） */
 const SKIRT_EPS = 0.05;
+const CLIFF_SLOPE_TAN = Math.tan((20 * Math.PI) / 180);
+
+/**
+ * 崖の高さ差に対する 20 度法面の水平張り出し幅 (m)
+ * @param dz 標高差 (m)
+ * @returns 水平張り出し幅 (m)
+ */
+function cliffBatterRun(dz: number): number {
+  return dz > 0 ? dz / CLIFF_SLOPE_TAN : 0;
+}
 
 /**
  * 道路帯なしの地形表面（地形セルが空なら標高 0 の平坦な地面）
@@ -19,7 +29,69 @@ function defaultSurface(project: MapProject): TerrainSurface {
 }
 
 /**
- * サブ区画の東辺・南辺で、隣のサブ区画と標高が食い違えば垂直のスカートを積む（西・北辺は隣が受け持つ）
+ * 東辺に斜度 20 度の法面スカート（低い側へ張り出した 2 三角形）を追加する
+ * @param surface 地形表面
+ * @param sx サブ区画の列
+ * @param sy サブ区画の行
+ * @param ne 西側北東標高
+ * @param se 西側南東標高
+ * @param verts 出力先
+ */
+function pushEastSkirt(
+  surface: TerrainSurface,
+  sx: number,
+  sy: number,
+  ne: number,
+  se: number,
+  verts: number[],
+): void {
+  if (sx + 1 >= surface.cols * TERRAIN_SUBDIVISIONS) return;
+  const [enw, , esw] = surface.subQuadCorners(sx + 1, sy);
+  if (Math.abs(ne - enw) <= SKIRT_EPS && Math.abs(se - esw) <= SKIRT_EPS) return;
+  const s = SUB_CELL_METERS;
+  const x1 = (sx + 1) * s;
+  const y0 = sy * s;
+  const y1 = y0 + s;
+  const xNe = x1 - cliffBatterRun(enw - ne);
+  const xEnw = x1 + cliffBatterRun(ne - enw);
+  const xSe = x1 - cliffBatterRun(esw - se);
+  const xEsw = x1 + cliffBatterRun(se - esw);
+  verts.push(xNe, ne, y0, xEnw, enw, y0, xEsw, esw, y1, xNe, ne, y0, xEsw, esw, y1, xSe, se, y1);
+}
+
+/**
+ * 南辺に斜度 20 度の法面スカート（低い側へ張り出した 2 三角形）を追加する
+ * @param surface 地形表面
+ * @param sx サブ区画の列
+ * @param sy サブ区画の行
+ * @param sw 北側南西標高
+ * @param se 北側南東標高
+ * @param verts 出力先
+ */
+function pushSouthSkirt(
+  surface: TerrainSurface,
+  sx: number,
+  sy: number,
+  sw: number,
+  se: number,
+  verts: number[],
+): void {
+  if (sy + 1 >= surface.rows * TERRAIN_SUBDIVISIONS) return;
+  const [snw, sne] = surface.subQuadCorners(sx, sy + 1);
+  if (Math.abs(sw - snw) <= SKIRT_EPS && Math.abs(se - sne) <= SKIRT_EPS) return;
+  const s = SUB_CELL_METERS;
+  const x0 = sx * s;
+  const x1 = x0 + s;
+  const y1 = (sy + 1) * s;
+  const ySw = y1 - cliffBatterRun(snw - sw);
+  const ySnw = y1 + cliffBatterRun(sw - snw);
+  const ySe = y1 - cliffBatterRun(sne - se);
+  const ySne = y1 + cliffBatterRun(se - sne);
+  verts.push(x0, sw, ySw, x1, se, ySe, x1, sne, ySne, x0, sw, ySw, x1, sne, ySne, x0, snw, ySnw);
+}
+
+/**
+ * サブ区画の東辺・南辺で、隣のサブ区画と標高が食い違えば斜度 20 度の法面スカートを積む（西・北辺は隣が受け持つ）
  * @param surface 地形表面
  * @param sx サブ区画の列
  * @param sy サブ区画の行
@@ -29,23 +101,8 @@ function defaultSurface(project: MapProject): TerrainSurface {
  */
 function pushSkirts(surface: TerrainSurface, sx: number, sy: number, corners: number[], verts: number[], sides: 'east' | 'south' | 'both'): void {
   const [, ne, sw, se] = corners;
-  const s = SUB_CELL_METERS;
-  const x0 = sx * s;
-  const x1 = x0 + s;
-  const y0 = sy * s;
-  const y1 = y0 + s;
-  if (sides !== 'south' && sx + 1 < surface.cols * TERRAIN_SUBDIVISIONS) {
-    const [enw, , esw] = surface.subQuadCorners(sx + 1, sy);
-    if (Math.abs(ne - enw) > SKIRT_EPS || Math.abs(se - esw) > SKIRT_EPS) {
-      verts.push(x1, ne, y0, x1, enw, y0, x1, esw, y1, x1, ne, y0, x1, esw, y1, x1, se, y1);
-    }
-  }
-  if (sides !== 'east' && sy + 1 < surface.rows * TERRAIN_SUBDIVISIONS) {
-    const [snw, sne] = surface.subQuadCorners(sx, sy + 1);
-    if (Math.abs(sw - snw) > SKIRT_EPS || Math.abs(se - sne) > SKIRT_EPS) {
-      verts.push(x0, sw, y1, x1, se, y1, x1, sne, y1, x0, sw, y1, x1, sne, y1, x0, snw, y1);
-    }
-  }
+  if (sides !== 'south') pushEastSkirt(surface, sx, sy, ne, se, verts);
+  if (sides !== 'east') pushSouthSkirt(surface, sx, sy, sw, se, verts);
 }
 
 /**
@@ -165,9 +222,11 @@ export function evaluateTerrainElevation(
   const c01 = cells[idx(ix, iy + 1)];
   const c11 = cells[idx(ix + 1, iy + 1)];
 
-  const zEast = c00.slopeEast ? c10.z : c00.z;
-  const zSouth = c00.slopeSouth ? c01.z : c00.z;
-  const zSE = c00.slopeEast && c00.slopeSouth ? c11.z : c00.z;
+  const eastOk = c00.slopeEast && (c10.slopeWest ?? true);
+  const southOk = c00.slopeSouth && (c01.slopeNorth ?? true);
+  const zEast = eastOk ? c10.z : c00.z;
+  const zSouth = southOk ? c01.z : c00.z;
+  const zSE = eastOk && southOk ? c11.z : c00.z;
 
   const zTop = c00.z * (1 - u) + zEast * u;
   const zBot = zSouth * (1 - u) + zSE * u;
@@ -176,7 +235,7 @@ export function evaluateTerrainElevation(
   const dzDx = (zEast - c00.z) / TERRAIN_CELL_METERS;
   const dzDy = (zSouth - c00.z) / TERRAIN_CELL_METERS;
   const slopeRadians = Math.atan(Math.hypot(dzDx, dzDy));
-  const isCliffEdge = !c00.slopeEast || !c00.slopeSouth;
+  const isCliffEdge = !eastOk || !southOk;
 
   return { z, slopeRadians, isCliffEdge };
 }

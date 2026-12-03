@@ -82,20 +82,6 @@ function rasterize(verts: Float32Array): HeightRaster {
   return r;
 }
 
-/**
- * 上から見て面積 0 の三角形（擁壁スカート）
- * @param verts 地形メッシュ
- * @returns スカート三角形の [x, 高さ, y]×3 配列
- */
-function skirtTriangles(verts: Float32Array): number[][] {
-  const out: number[][] = [];
-  for (let t = 0; t + 8 < verts.length; t += 9) {
-    const [ax, ay, bx, by, cx, cy] = [verts[t], verts[t + 2], verts[t + 3], verts[t + 5], verts[t + 6], verts[t + 8]];
-    if (Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) < 1e-6) out.push(Array.from(verts.slice(t, t + 9)));
-  }
-  return out;
-}
-
 describe('地形表面（§3）', () => {
   it('道路帯が無ければ heightAt / evaluate は evaluateTerrainElevation と一致する', () => {
     const rand = rng(7);
@@ -145,7 +131,11 @@ describe('地形メッシュ（§4）', () => {
   });
 
   it('一様な坂（ねじれ 0）のセルも 2 三角形、ねじれのあるセルだけサブ格子 4×4 × 2 = 32 三角形に分ける', () => {
-    const ramp = buildTerrainChunkMeshVertices(terrainProject((i) => ({ z: i * 1.5, slopeEast: true, slopeSouth: true })), 0, 0);
+    const ramp = buildTerrainChunkMeshVertices(
+      terrainProject((i) => ({ z: i * 1.5, slopeEast: true, slopeSouth: true })),
+      0,
+      0,
+    );
     expect(ramp.length / 9).toBe(64 * 2);
     // 格子点 (4,4) を持ち上げると、その点を角に持つ 4 セルだけがねじれる
     const peak = buildTerrainChunkMeshVertices(
@@ -172,13 +162,16 @@ describe('地形メッシュ（§4）', () => {
       for (let i = 0; i < raster.cols; i += 3) {
         const x = raster.cx(i);
         const y = raster.cy(j);
-        maxDiff = Math.max(maxDiff, Math.abs(raster.topAt(x, y) - evaluateTerrainElevation(project.terrainCells, 1, x, y).z));
+        maxDiff = Math.max(
+          maxDiff,
+          Math.abs(raster.topAt(x, y) - evaluateTerrainElevation(project.terrainCells, 1, x, y).z),
+        );
       }
     }
     expect(maxDiff).toBeLessThanOrEqual(3 / 64 + 1e-3);
   });
 
-  it('崖とスロープが混在するコーナーでも上から見た裂け目が無く、崖にはスカートが立つ', () => {
+  it('崖とスロープが混在するコーナーでも上から見た裂け目が無く、崖には斜度20度の法面スカートが立つ', () => {
     const project = terrainProject((i, j) => ({
       z: i >= 4 && j >= 4 ? 3 : 0,
       slopeEast: !(i === 3 && j >= 4),
@@ -189,24 +182,68 @@ describe('地形メッシュ（§4）', () => {
     let holes = 0;
     for (let k = 0; k < raster.count.length; k++) if (raster.count[k] === 0) holes++;
     expect(holes).toBe(0);
-    const skirts = skirtTriangles(verts);
-    // x=100m（崖）に沿ったスカートがある
-    expect(skirts.some((t) => Math.abs(t[0] - 100) < 1e-6 && Math.abs(t[3] - 100) < 1e-6 && Math.abs(t[6] - 100) < 1e-6)).toBe(true);
+    // x=100m（崖上端）と低い側へ張り出した 20 度法面三角形がある
+    const expectedRun = 3 / Math.tan((20 * Math.PI) / 180);
+    let has20DegSlopeTri = false;
+    for (let t = 0; t + 8 < verts.length; t += 9) {
+      const xs = [verts[t], verts[t + 3], verts[t + 6]];
+      const zs = [verts[t + 1], verts[t + 4], verts[t + 7]];
+      if (
+        Math.max(...xs) <= 100 + 1e-4 &&
+        Math.min(...xs) >= 100 - expectedRun - 1e-4 &&
+        Math.max(...zs) > 2.9 &&
+        Math.min(...zs) < 0.1
+      ) {
+        if (Math.abs(Math.max(...xs) - Math.min(...xs) - expectedRun) < 0.1) {
+          has20DegSlopeTri = true;
+          break;
+        }
+      }
+    }
+    expect(has20DegSlopeTri).toBe(true);
   });
 
-  it('崖スカートは側面の隙間を閉じる（崖の上段と下段の高さを結ぶ）', () => {
+  it('崖法面は側面の隙間を閉じ、崖の上段と下段の高さを斜度20度で結ぶ', () => {
     const verts = buildTerrainChunkMeshVertices(cliffProject(3), 0, 0);
-    const skirts = skirtTriangles(verts).filter((t) => Math.abs(t[0] - 100) < 1e-6);
-    expect(skirts.length).toBeGreaterThan(0);
-    const heights = skirts.flatMap((t) => [t[1], t[4], t[7]]);
-    expect(Math.min(...heights)).toBeCloseTo(0, 6);
-    expect(Math.max(...heights)).toBeCloseTo(3, 6);
+    const expectedRun = 3 / Math.tan((20 * Math.PI) / 180);
+    let found = false;
+    for (let t = 0; t + 8 < verts.length; t += 9) {
+      const xs = [verts[t], verts[t + 3], verts[t + 6]];
+      const zs = [verts[t + 1], verts[t + 4], verts[t + 7]];
+      if (Math.abs(Math.max(...xs) - 100) < 1e-4 && Math.abs(Math.min(...xs) - (100 - expectedRun)) < 1e-2) {
+        expect(Math.min(...zs)).toBeCloseTo(0, 6);
+        expect(Math.max(...zs)).toBeCloseTo(3, 6);
+        found = true;
+      }
+    }
+    expect(found).toBe(true);
+  });
+
+  it('slopeNorth / slopeWest により 4 方向独立して崖とスロープを設定できる', () => {
+    const project = terrainProject((i, j) => ({
+      z: i === 4 && j === 4 ? 3 : 0,
+      slopeNorth: !(i === 4 && j === 4),
+      slopeEast: true,
+      slopeSouth: true,
+      slopeWest: !(i === 4 && j === 4),
+    }));
+    const surface = buildTerrainSurface({ cells: project.terrainCells, chunksX: 1 });
+    // 北・西は崖（スロープ無効）
+    expect(surface.evaluate(90, 110).isCliffEdge).toBe(true);
+    expect(surface.evaluate(110, 90).isCliffEdge).toBe(true);
+    // (4,4) の東・南はスロープ有効
+    expect(surface.evaluate(110, 110).isCliffEdge).toBe(false);
+    expect(surface.heightAt(112.5, 112.5)).toBeGreaterThan(0.5);
   });
 });
 
 describe('地上道路が崖を横切る箇所のスロープ化（§5）', () => {
   it('道路帯の中だけ崖の上流セルが坂になり、外側は崖のまま', () => {
-    const surface = buildTerrainSurface({ cells: cliffProject(3).terrainCells, chunksX: 1, corridors: [eastWestCorridor] });
+    const surface = buildTerrainSurface({
+      cells: cliffProject(3).terrainCells,
+      chunksX: 1,
+      corridors: [eastWestCorridor],
+    });
     // セル 3（x=75〜100）の u=0.6 で 0→3m の 60%
     expect(surface.heightAt(90, 100)).toBeCloseTo(1.8, 6);
     expect(surface.evaluate(90, 100).isCliffEdge).toBe(false);
@@ -218,7 +255,11 @@ describe('地上道路が崖を横切る箇所のスロープ化（§5）', () =
   });
 
   it('スロープ化した区画は道路帯（半幅 + サブ区画の半対角線）をすべて含み、それより外は含まない', () => {
-    const surface = buildTerrainSurface({ cells: cliffProject(3).terrainCells, chunksX: 1, corridors: [eastWestCorridor] });
+    const surface = buildTerrainSurface({
+      cells: cliffProject(3).terrainCells,
+      chunksX: 1,
+      corridors: [eastWestCorridor],
+    });
     const sub = 200 / (N * TERRAIN_SUBDIVISIONS);
     const reach = eastWestCorridor.halfWidth + (sub * Math.SQRT2) / 2;
     for (let sy = 0; sy < N * TERRAIN_SUBDIVISIONS; sy++) {
@@ -238,28 +279,53 @@ describe('地上道路が崖を横切る箇所のスロープ化（§5）', () =
     let holes = 0;
     for (let k = 0; k < raster.count.length; k++) if (raster.count[k] === 0) holes++;
     expect(holes).toBe(0);
-    // セル 3 の中で、x 方向に延びる（y 一定の）擁壁が道路帯の北側と南側にある
-    const walls = skirtTriangles(verts).filter(
-      (t) => Math.abs(t[2] - t[5]) < 1e-6 && Math.abs(t[2] - t[8]) < 1e-6 && Math.min(t[0], t[3], t[6]) >= 75 - 1e-6 && Math.max(t[0], t[3], t[6]) <= 100 + 1e-6,
-    );
-    expect(walls.some((t) => t[2] < 100)).toBe(true);
-    expect(walls.some((t) => t[2] > 100)).toBe(true);
+    // セル 3 の中で、x 方向に延びる斜度 20 度の擁壁法面が道路帯の北側と南側にある
+    const slopeTris: number[][] = [];
+    for (let t = 0; t + 8 < verts.length; t += 9) {
+      const minX = Math.min(verts[t], verts[t + 3], verts[t + 6]);
+      const maxX = Math.max(verts[t], verts[t + 3], verts[t + 6]);
+      const dy =
+        Math.max(verts[t + 2], verts[t + 5], verts[t + 8]) - Math.min(verts[t + 2], verts[t + 5], verts[t + 8]);
+      const dz =
+        Math.max(verts[t + 1], verts[t + 4], verts[t + 7]) - Math.min(verts[t + 1], verts[t + 4], verts[t + 7]);
+      if (minX >= 75 - 1e-4 && maxX <= 100 + 1e-4 && dz > 0.2 && dy > 0.2 && dy < 10) {
+        slopeTris.push(Array.from(verts.slice(t, t + 9)));
+      }
+    }
+    expect(slopeTris.some((t) => t[2] < 100)).toBe(true);
+    expect(slopeTris.some((t) => t[2] > 100)).toBe(true);
   });
 
   it('cliffRamps に横切った崖の位置と勾配を記録する（3m = 12%、6m = 24%）', () => {
-    const r3 = buildTerrainSurface({ cells: cliffProject(3).terrainCells, chunksX: 1, corridors: [eastWestCorridor] }).cliffRamps;
+    const r3 = buildTerrainSurface({
+      cells: cliffProject(3).terrainCells,
+      chunksX: 1,
+      corridors: [eastWestCorridor],
+    }).cliffRamps;
     expect(r3).toHaveLength(1);
     expect(r3[0]).toMatchObject({ cellX: 3, cellY: 4, side: 'east', sourceIds: ['road'] });
     expect(r3[0].x).toBeCloseTo(100, 6);
     expect(Math.abs(r3[0].y - 100)).toBeLessThanOrEqual(12.5);
     expect(r3[0].dropMeters).toBeCloseTo(3, 6);
     expect(r3[0].grade).toBeCloseTo(0.12, 6);
-    const r6 = buildTerrainSurface({ cells: cliffProject(6).terrainCells, chunksX: 1, corridors: [eastWestCorridor] }).cliffRamps;
+    const r6 = buildTerrainSurface({
+      cells: cliffProject(6).terrainCells,
+      chunksX: 1,
+      corridors: [eastWestCorridor],
+    }).cliffRamps;
     expect(r6[0].grade).toBeCloseTo(0.24, 6);
   });
 
   it('崖を横切らない道路帯（崖と平行で離れている）ではスロープ化を記録しない', () => {
-    const corridor: RoadCorridor = { kind: 'band', sourceId: 'far', pts: [[30, 20], [30, 180]], halfWidth: 10 };
+    const corridor: RoadCorridor = {
+      kind: 'band',
+      sourceId: 'far',
+      pts: [
+        [30, 20],
+        [30, 180],
+      ],
+      halfWidth: 10,
+    };
     const surface = buildTerrainSurface({ cells: cliffProject(3).terrainCells, chunksX: 1, corridors: [corridor] });
     expect(surface.cliffRamps).toHaveLength(0);
     expect(surface.heightAt(30, 100)).toBeCloseTo(0, 6);

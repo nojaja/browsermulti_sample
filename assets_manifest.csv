@@ -85,6 +85,7 @@ assets/characters/player_yellow_slices.png,character,Self-made (SpriteCook 4-vie
 assets/characters/player_yellow_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
 assets/characters/police_officer_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x16px outline-stripped
 assets/characters/police_officer_downed_slices.png,character,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,4 slices 16x20px outline-stripped
+assets/props/grass_clump_slices.png,prop,4-view (SpriteCook-compatible carve),-,Project Team,Original,false,true,10 slices 16x16px outline-stripped
 assets/props/guard_rail_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,8 slices 16x6px outline-stripped
 assets/props/street_tree_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,16 slices 16x16px outline-stripped
 assets/props/traffic_light_slices.png,prop,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,16 slices 10x10px outline-stripped
@@ -145,6 +146,7 @@ assets/bgm/radio_summertime_accel.ogg,bgm,MusMus,https://musmus.main.jp/music/og
 assets/bgm/radio_curiosity.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-132.ogg,watson,MusMus Free License,true,true,Radio CH3: キュリオシティ (Organic Jazz / MusMus)
 assets/bgm/title_theme.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-191.ogg,watson,MusMus Free License,true,true,Title BGM "Obsidian Case File" (MusMus)
 assets/terrain/ground_base.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 sidewalk & base ground tile
+assets/terrain/plaza_pavement.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 station plaza tiled stone pavement
 assets/terrain/road_asphalt.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 asphalt road surface tile
 assets/terrain/building_window_noon.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 daytime building facade
 assets/terrain/building_window_night.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 nighttime building facade
@@ -154,3 +156,5 @@ assets/terrain/road_lane_center_dashed.png,terrain,Self-made (Procedural Terrain
 assets/terrain/road_lane_edge.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 road shoulder solid line overlay
 assets/terrain/road_corner_curb.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 intersection corner curb line overlay
 assets/vfx/combat_vfx_atlas.png,vfx,Self-made (Procedural Pixel-art VFX Atlas),-,Project Team,Original,false,true,256x128px 8x4 grid (32x32px cells): fire_plume 8F, fireball 6F, smoke_plume 4F, fire_puff, core_flash, blast_ring, spark, muzzle_flash, debris, water_splash
+assets/buildings/building_atlas.png,building,Self-made (Procedural 4-view Building Module Atlas),-,Project Team,Original,false,true,128x416 packed 4-view building modules (13 modules)
+assets/terrain/grass_shells.png,terrain,Self-made (Procedural Grass Shell Cross-Section),-,Project Team,Original,false,true,16x32x32 grass shell cross-section strip

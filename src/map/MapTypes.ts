@@ -324,6 +324,13 @@ export interface TrainStationZones {
   exit: ZoneRect;
 }
 
+export interface BuildingCollisionBox {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
 export interface CityMapData {
   id: MapId;
   width: number;
@@ -331,6 +338,7 @@ export interface CityMapData {
   chunkSize: number;
   tileSize: number;
   tiles: Uint8Array;
+  buildingBoxes?: BuildingCollisionBox[];
   heights: Uint8Array;
   baseElevations: Uint8Array;
   slopeTiles: Uint8Array;

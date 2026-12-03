@@ -929,7 +929,6 @@ export function runImportMap(options: ImportMapOptions): MapProject {
       hasCircularTrain: importedEdges.some((e) => e.kind === 'rail'),
       biomes: defaultBiomes,
     },
-    style: { buildingStyle: 'v3_glb' },
     nodes: importedNodes,
     edges: importedEdges,
     zoningAreas: [
@@ -1305,7 +1304,6 @@ export function convertV2MapToV3Project(v2: V2MapJson): MapProject {
         pedMultiplier: 1.0,
       })),
     },
-    style: { buildingStyle: 'v2_window_box' },
     nodes,
     edges,
     zoningAreas,

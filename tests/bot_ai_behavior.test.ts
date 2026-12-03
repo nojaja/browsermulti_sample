@@ -58,6 +58,15 @@ function prepareFlatTestArena(
       medians?.fill(0, idx, idx + 1);
     }
   }
+  if (map.buildingBoxes) {
+    const xMin = (centerTx - halfSpan) * map.tileSize;
+    const xMax = (centerTx + halfSpan + 1) * map.tileSize;
+    const yMin = (centerTy - halfSpan) * map.tileSize;
+    const yMax = (centerTy + halfSpan + 1) * map.tileSize;
+    map.buildingBoxes = map.buildingBoxes.filter(
+      (b) => b.maxX <= xMin || b.minX >= xMax || b.maxY <= yMin || b.minY >= yMax,
+    );
+  }
 }
 
 describe('BOT プレイヤー AI 行動仕様', () => {

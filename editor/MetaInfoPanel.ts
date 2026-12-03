@@ -43,8 +43,7 @@ export function renderMetaInfoPanel(
   layerCtrl: EditorLayerController,
   onChanged: () => void,
 ): void {
-  const { spec, style } = project;
-  const buildingStyle = style?.buildingStyle ?? '';
+  const { spec } = project;
   container.innerHTML =
     `<h2 style="margin:0 0 12px;color:#38bdf8;">マップメタ情報編集</h2>` +
     `<div style="${CARD_STYLE}">` +
@@ -60,11 +59,6 @@ export function renderMetaInfoPanel(
     `</div>` +
     `<label>ワールドシード (seed):</label><input id="meta-spec-seed" type="number" value="${spec.seed}" style="${FIELD_INPUT}width:160px;" />` +
     `<label>環状鉄道 (hasCircularTrain):</label><input id="meta-spec-train" type="checkbox"${spec.hasCircularTrain ? ' checked' : ''} style="width:18px;height:18px;" />` +
-    `<label>描画スタイル (style):</label><select id="meta-style-building" style="${FIELD_INPUT}width:220px;">` +
-    `<option value=""${buildingStyle === '' ? ' selected' : ''}>未指定 (デフォルト: v3_glb)</option>` +
-    `<option value="v3_glb"${buildingStyle === 'v3_glb' ? ' selected' : ''}>v3_glb (3Dモデル)</option>` +
-    `<option value="v2_window_box"${buildingStyle === 'v2_window_box' ? ' selected' : ''}>v2_window_box (窓付き箱ビル)</option>` +
-    `</select>` +
     `</div></div>` +
     `<div style="${CARD_STYLE}">` +
     `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">` +
@@ -127,11 +121,6 @@ function bindMetaInputs(
   });
   byId('meta-spec-train')?.addEventListener('change', (e) => {
     layerCtrl.updateMetaSpec({ hasCircularTrain: (e.target as HTMLInputElement).checked });
-    onChanged();
-  });
-  byId('meta-style-building')?.addEventListener('change', (e) => {
-    const v = (e.target as HTMLSelectElement).value;
-    layerCtrl.updateMetaStyle(v ? (v as 'v2_window_box' | 'v3_glb') : undefined);
     onChanged();
   });
   bindBiomeListInputs(container, project, layerCtrl, onChanged);

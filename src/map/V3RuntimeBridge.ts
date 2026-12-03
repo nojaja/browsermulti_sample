@@ -1,22 +1,21 @@
 import {
+  buildProceduralEnvironment,
   buildRoadNetworkGeometry,
   buildTerrainChunkMeshVertices,
   evaluateEdgeCenterline,
   getProjectTerrainSurface,
-  placeChunkBlocks,
+  type ProceduralEnvironmentResult,
   resolveWorldObjects,
   type TerrainSurface,
 } from '../../domain/index';
 import {
   type AssetManifest,
   type AssetRenderMode,
-  type BlueprintSlot,
   CHUNK_METERS,
   type ChunkSummary,
   type MapEdge,
   type MapNode,
   type MapProject,
-  PLACEMENT_BLOCK_METERS,
   REGION_CHUNKS,
 } from '../../domain/schema/mapSchema';
 import { compileCityMap } from './MapCompiler';
@@ -291,16 +290,6 @@ export interface PreviewModelInstance {
   scale: number;
 }
 
-export interface PreviewV2Building {
-  x: number;
-  y: number;
-  z: number;
-  w: number;
-  d: number;
-  h: number;
-  colorHex: number;
-}
-
 export interface PreviewSceneDescriptor {
   terrainVertices: Float32Array[];
   roadVertices: Float32Array;
@@ -310,7 +299,7 @@ export interface PreviewSceneDescriptor {
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
   modelInstances: PreviewModelInstance[];
-  v2Buildings: PreviewV2Building[];
+  proceduralEnv: ProceduralEnvironmentResult;
 }
 
 /** ワールドオブジェクトの種類 → 描画アセット ID */
@@ -321,86 +310,6 @@ const WORLD_OBJECT_ASSETS: Record<string, string> = {
   paint_shop: 'paint_shop_gate',
   crusher: 'car_crusher_unit',
 };
-/** v2 変換マップのビル色 */
-const V2_PALETTE = [0x94a3b8, 0xa5b4fc, 0x99f6e4, 0xcbd5e1, 0x93c5fd];
-
-/**
- * 全チャンクについて配置ブロックの中心（ワールド座標）ごとに処理する
- * @param project マッププロジェクト
- * @param slots 配置に使うブループリント
- * @param visit ブロックごとの処理
- */
-function forEachPlacedBlock(
-  project: MapProject,
-  slots: BlueprintSlot[],
-  visit: (b: ReturnType<typeof placeChunkBlocks>[number], cx: number, cy: number, wx: number, wy: number) => void,
-): void {
-  const { chunksX, chunksY } = project.spec;
-  for (let cy = 0; cy < chunksY; cy++) {
-    for (let cx = 0; cx < chunksX; cx++) {
-      for (const b of placeChunkBlocks(project, cx, cy, slots)) {
-        const wx = cx * CHUNK_METERS + (b.bx + 0.5) * PLACEMENT_BLOCK_METERS;
-        const wy = cy * CHUNK_METERS + (b.by + 0.5) * PLACEMENT_BLOCK_METERS;
-        visit(b, cx, cy, wx, wy);
-      }
-    }
-  }
-}
-
-/**
- * v2 変換マップ用の箱ビル（配置ブロックごとに高さと色を決定論的に決める）
- * @param project マッププロジェクト
- * @returns 箱ビル
- */
-function v2BuildingBoxes(project: MapProject): PreviewV2Building[] {
-  const out: PreviewV2Building[] = [];
-  const v2Slot: BlueprintSlot[] = [{ assetId: 'v2_building_box', weight: 1, span: [1, 1], alignToRoad: false }];
-  forEachPlacedBlock(project, v2Slot, (b, cx, cy, wx, wy) => {
-    const hash = Math.abs((cx * 16 + b.bx) * 17 + (cy * 16 + b.by) * 31 + project.spec.seed);
-    out.push({
-      x: wx,
-      y: wy,
-      z: getProjectTerrainSurface(project).meshHeightAt(wx, wy),
-      w: PLACEMENT_BLOCK_METERS * 0.94,
-      d: PLACEMENT_BLOCK_METERS * 0.94,
-      h: 10 + (hash % 7) * 4.5,
-      colorHex: V2_PALETTE[hash % V2_PALETTE.length],
-    });
-  });
-  return out;
-}
-
-/**
- * マニフェストの建物ブループリントで配置ブロックを埋め、モデル配置を積む
- * @param project マッププロジェクト
- * @param manifest アセットマニフェスト
- * @param out 出力先
- */
-function pushBlueprintInstances(project: MapProject, manifest: AssetManifest, out: PreviewModelInstance[]): void {
-  const buildingPool: BlueprintSlot[] = Object.values(manifest.items)
-    .filter((item) => item.assetId.startsWith('building'))
-    .slice(0, 12)
-    .map((item) => ({
-      assetId: item.assetId,
-      weight: 1,
-      span: item.spanBlocks,
-      alignToRoad: Boolean(item.alignToRoad),
-    }));
-  if (buildingPool.length === 0) return;
-  forEachPlacedBlock(project, buildingPool, (b, _cx, _cy, wx, wy) => {
-    const item = manifest.items[b.assetId];
-    if (!item?.modelPath) return;
-    out.push({
-      assetId: b.assetId,
-      modelPath: item.modelPath,
-      x: wx,
-      y: wy,
-      z: getProjectTerrainSurface(project).meshHeightAt(wx, wy),
-      rotationRad: b.rotationRad,
-      scale: item.scaleFactor ?? 1.0,
-    });
-  });
-}
 
 /**
  * 配置オブジェクトのワールド標高 Z を解決する
@@ -487,9 +396,7 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     surface,
   );
   const modelInstances: PreviewModelInstance[] = [];
-  const isV2Buildings = project.style?.buildingStyle === 'v2_window_box';
-  const v2Buildings = isV2Buildings ? v2BuildingBoxes(project) : [];
-  if (!isV2Buildings) pushBlueprintInstances(project, manifest, modelInstances);
+  const proceduralEnv = buildProceduralEnvironment(project);
   const pickupMarkers = collectWorldObjects(project, manifest, modelInstances);
   return {
     terrainVertices,
@@ -500,7 +407,7 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,
     modelInstances,
-    v2Buildings,
+    proceduralEnv,
   };
 }
 
@@ -836,18 +743,105 @@ function applyBlockCollisions(cityMap: CityMapData, project: MapProject, ts: num
   for (let i = 0; i < cityMap.tiles.length; i++) {
     if (cityMap.tiles[i] === TileType.BUILDING) cityMap.tiles[i] = TileType.PARK;
   }
-  const collisionSlot: BlueprintSlot[] = [{ assetId: 'collision_block', weight: 1, span: [1, 1], alignToRoad: false }];
-  forEachPlacedBlock(project, collisionSlot, (_b, _cx, _cy, wx, wy) => {
-    const x0 = wx - PLACEMENT_BLOCK_METERS * 0.5;
-    const y0 = wy - PLACEMENT_BLOCK_METERS * 0.5;
-    const tx0 = Math.max(0, Math.floor(x0 / ts));
-    const ty0 = Math.max(0, Math.floor(y0 / ts));
-    const tx1 = Math.min(cityMap.width - 1, Math.floor((x0 + PLACEMENT_BLOCK_METERS - 0.1) / ts));
-    const ty1 = Math.min(cityMap.height - 1, Math.floor((y0 + PLACEMENT_BLOCK_METERS - 0.1) / ts));
-    for (let ty = ty0; ty <= ty1; ty++) {
-      for (let tx = tx0; tx <= tx1; tx++) markBuildingTile(cityMap, ty * cityMap.width + tx);
-    }
+  const { buildings, waterPads } = buildProceduralEnvironment(project, {
+    includeVisualDetails: false,
   });
+  for (const w of waterPads) {
+    markRectTiles(cityMap, w.x, w.y, w.w, w.d, ts, TileType.WATER);
+  }
+  cityMap.buildingBoxes = buildings.flatMap((b) =>
+    b.collisionParts.map((p) => ({
+      minX: p.x - p.w * 0.5,
+      maxX: p.x + p.w * 0.5,
+      minY: p.y - p.d * 0.5,
+      maxY: p.y + p.d * 0.5,
+    })),
+  );
+  for (const b of buildings) {
+    for (const p of b.collisionParts) {
+      markRectTiles(cityMap, p.x, p.y, p.w, p.d, ts, TileType.BUILDING);
+      const centerTx = Math.max(0, Math.min(cityMap.width - 1, Math.floor(p.x / ts)));
+      const centerTy = Math.max(0, Math.min(cityMap.height - 1, Math.floor(p.y / ts)));
+      markBuildingTile(cityMap, centerTy * cityMap.width + centerTx);
+    }
+  }
+}
+
+/**
+ * 1 タイルを指定タイル種別へ更新する（道路上は上書きしない）
+ * @param cityMap コンパイル済みマップ
+ * @param idx タイルインデックス
+ * @param tileType 設定するタイル種別
+ */
+function applyTileKind(cityMap: CityMapData, idx: number, tileType: TileType): void {
+  if (tileType === TileType.BUILDING) {
+    markBuildingTile(cityMap, idx);
+    return;
+  }
+  if (cityMap.tiles[idx] === TileType.SIDEWALK || cityMap.tiles[idx] === TileType.PARK) {
+    cityMap.tiles[idx] = tileType;
+  }
+}
+
+/**
+ * タイル座標軸が矩形範囲内に含まれるか判定する
+ * @param tileIdx タイル座標 (tx または ty)
+ * @param ts タイルサイズ (m)
+ * @param minBound 矩形最小端
+ * @param maxBound 矩形最大端
+ * @param requireFullContain タイル全体の内包を要求するか
+ * @returns 含まれる場合 true
+ */
+function isTileAxisInside(
+  tileIdx: number,
+  ts: number,
+  minBound: number,
+  maxBound: number,
+  requireFullContain: boolean,
+): boolean {
+  const tileMin = tileIdx * ts;
+  if (requireFullContain) return tileMin >= minBound && tileMin + ts <= maxBound;
+  const center = tileMin + ts * 0.5;
+  return center >= minBound && center <= maxBound;
+}
+
+/**
+ * 矩形領域の中心が含まれるタイルを指定タイル種別へ更新する（道路上は上書きしない）
+ * @param cityMap コンパイル済みマップ
+ * @param cx 中心 X
+ * @param cy 中心 Y
+ * @param w 幅
+ * @param d 奥行
+ * @param ts 1 タイルのメートル数
+ * @param tileType 設定するタイル種別
+ */
+function markRectTiles(
+  cityMap: CityMapData,
+  cx: number,
+  cy: number,
+  w: number,
+  d: number,
+  ts: number,
+  tileType: TileType,
+): void {
+  const minX = cx - w * 0.5;
+  const maxX = cx + w * 0.5;
+  const minY = cy - d * 0.5;
+  const maxY = cy + d * 0.5;
+  const tx0 = Math.max(0, Math.floor(minX / ts));
+  const ty0 = Math.max(0, Math.floor(minY / ts));
+  const tx1 = Math.min(cityMap.width - 1, Math.floor(maxX / ts));
+  const ty1 = Math.min(cityMap.height - 1, Math.floor(maxY / ts));
+  const fullContain = tileType === TileType.BUILDING;
+
+  for (let ty = ty0; ty <= ty1; ty++) {
+    if (!isTileAxisInside(ty, ts, minY, maxY, fullContain)) continue;
+    for (let tx = tx0; tx <= tx1; tx++) {
+      if (isTileAxisInside(tx, ts, minX, maxX, fullContain)) {
+        applyTileKind(cityMap, ty * cityMap.width + tx, tileType);
+      }
+    }
+  }
 }
 
 /**

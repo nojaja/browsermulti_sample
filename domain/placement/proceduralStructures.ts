@@ -1,0 +1,1587 @@
+import {
+  CHUNK_METERS,
+  type MapNode,
+  type MapProject,
+  PLACEMENT_BLOCK_METERS,
+  PLACEMENT_BLOCKS_PER_CHUNK,
+  TERRAIN_CELL_METERS,
+  TERRAIN_CELLS_PER_CHUNK,
+} from '../schema/mapSchema';
+import { getProjectTerrainSurface } from '../road/roadCorridor';
+import { TERRAIN_SUBDIVISIONS, type TerrainSurface } from '../terrain/terrainSurface';
+import {
+  blockCenter,
+  findTopPriorityArea,
+  isWorldPointBlockedByGraph,
+  snapAngleTo90Deg,
+} from './placement';
+
+/** 屋根形状プリセット */
+export type RoofShape = 'flat_parapet' | 'gable' | 'hip' | 'shed' | 'stepped_crown';
+
+/** 建物の平面形状パターン */
+export type FootprintShape =
+  | 'box'
+  | 'rounded_barrel'
+  | 'triangular'
+  | 'tetromino_l'
+  | 'tetromino_t'
+  | 'tetromino_z';
+
+/** プロシージャル構造物の種別 */
+export type StructureKind =
+  | 'office_building'
+  | 'commercial_building'
+  | 'apartment_building'
+  | 'mansion_building'
+  | 'warehouse'
+  | 'detached_house'
+  | 'park_greenery'
+  | 'plaza_pavement';
+
+/** 建物1層分のモジュール記述子 */
+export interface ProceduralBuildingLayer {
+  role: 'base' | 'ground' | 'lower' | 'mid' | 'crown';
+  moduleId: string;
+  zBottom: number;
+  height: number;
+  repeatY: number;
+  insetMeters: number;
+}
+
+/** 建物の物理当たり判定用構成矩形 */
+export interface BuildingCollisionPart {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+}
+
+/** プロシージャル建物の記述子 */
+export interface ProceduralBuildingDescriptor {
+  kind: BuildingKind;
+  footprintShape: FootprintShape;
+  cx: number;
+  cy: number;
+  bx: number;
+  by: number;
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  baseZ: number;
+  facingRad: number;
+  colorHex: number;
+  roofShape: RoofShape;
+  roofHeight: number;
+  roofColorHex: number;
+  layers: ProceduralBuildingLayer[];
+  collisionParts: BuildingCollisionPart[];
+}
+
+/** 緑地・庭の草パッチ */
+export interface GrassClumpPlacement {
+  x: number;
+  y: number;
+  z: number;
+  rotationRad: number;
+  scale: number;
+  scaleY: number;
+}
+
+/** 公園・緑地・広場・水域の地面パッド記述子 */
+export interface ParkPadDescriptor {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  d: number;
+  colorHex: number;
+  zNW?: number;
+  zNE?: number;
+  zSW?: number;
+  zSE?: number;
+}
+
+/** 崖・急段差・護岸の擁壁記述子 */
+export interface RetainingWallDescriptor {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  zBottom: number;
+  zTop: number;
+  batterX: number;
+  batterY: number;
+}
+
+/** 水域と緑地をカーブでなだらかに接続する岸辺スロープ記述子 */
+export interface WaterShoreCurveDescriptor {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  dirX: number;
+  dirY: number;
+  zLand: number;
+  zWater: number;
+  widthMeters: number;
+}
+
+/** Dual-Grid 方式による水域境界セル記述子 (4隅ビットマスク 1..14) */
+export interface DualWaterCellDescriptor {
+  cx: number;
+  cy: number;
+  size: number;
+  mask: number;
+  mode: 'park_curve' | 'plaza_wall';
+  zLand: number;
+  zWater: number;
+}
+
+/** プロシージャル環境全体の生成結果 */
+export interface ProceduralEnvironmentResult {
+  buildings: ProceduralBuildingDescriptor[];
+  parkPads: ParkPadDescriptor[];
+  plazaPads: ParkPadDescriptor[];
+  waterPads: ParkPadDescriptor[];
+  waterShoreCurves: WaterShoreCurveDescriptor[];
+  dualWaterCells: DualWaterCellDescriptor[];
+  grassClumps: GrassClumpPlacement[];
+  retainingWalls: RetainingWallDescriptor[];
+}
+
+interface WeightedOption<T> {
+  value: T;
+  weight: number;
+}
+
+type ZoneRole = 'office' | 'commercial' | 'residential' | 'industrial' | 'park' | 'plaza' | 'water';
+type SurfaceKind = 'park' | 'plaza' | 'water';
+type BuildingKind = Exclude<StructureKind, 'park_greenery' | 'plaza_pavement'>;
+
+interface ChunkGridContext {
+  blocked: boolean[][];
+  graphBlocked: boolean[][];
+  steepSlope: boolean[][];
+  occupied: boolean[][];
+  roles: ZoneRole[][];
+  zoneIds: string[][];
+  heightMults: number[][];
+  facings: number[][];
+  surfaceKinds: SurfaceKind[][];
+}
+
+/** buildProceduralEnvironment の実行オプション */
+export interface ProceduralEnvironmentOptions {
+  /** 草パッチ・広場/公園パッド・Dual-Grid 水際・擁壁などの視覚専用要素を生成するか (既定: true) */
+  includeVisualDetails?: boolean;
+}
+
+interface EnvOutputAccumulator {
+  includeVisualDetails: boolean;
+  intersectionPoints: Array<{ x: number; y: number }>;
+  buildings: ProceduralBuildingDescriptor[];
+  parkPads: ParkPadDescriptor[];
+  plazaPads: ParkPadDescriptor[];
+  waterPads: ParkPadDescriptor[];
+  waterShoreCurves: WaterShoreCurveDescriptor[];
+  dualWaterCells: DualWaterCellDescriptor[];
+  grassClumps: GrassClumpPlacement[];
+  retainingWalls: RetainingWallDescriptor[];
+}
+
+const ROLE_STRUCTURE_WEIGHTS: Record<Exclude<ZoneRole, 'water'>, WeightedOption<StructureKind>[]> = {
+  office: [
+    { value: 'office_building', weight: 62 },
+    { value: 'commercial_building', weight: 23 },
+    { value: 'plaza_pavement', weight: 8 },
+    { value: 'park_greenery', weight: 7 },
+  ],
+  commercial: [
+    { value: 'commercial_building', weight: 58 },
+    { value: 'office_building', weight: 18 },
+    { value: 'mansion_building', weight: 10 },
+    { value: 'plaza_pavement', weight: 7 },
+    { value: 'park_greenery', weight: 7 },
+  ],
+  residential: [
+    { value: 'detached_house', weight: 50 },
+    { value: 'apartment_building', weight: 25 },
+    { value: 'mansion_building', weight: 15 },
+    { value: 'park_greenery', weight: 10 },
+  ],
+  industrial: [
+    { value: 'warehouse', weight: 70 },
+    { value: 'office_building', weight: 20 },
+    { value: 'park_greenery', weight: 10 },
+  ],
+  park: [{ value: 'park_greenery', weight: 100 }],
+  plaza: [{ value: 'plaza_pavement', weight: 100 }],
+};
+
+const ROOF_WEIGHTS: Record<BuildingKind, WeightedOption<RoofShape>[]> = {
+  office_building: [
+    { value: 'flat_parapet', weight: 75 },
+    { value: 'stepped_crown', weight: 25 },
+  ],
+  commercial_building: [
+    { value: 'flat_parapet', weight: 85 },
+    { value: 'shed', weight: 15 },
+  ],
+  apartment_building: [
+    { value: 'gable', weight: 50 },
+    { value: 'hip', weight: 30 },
+    { value: 'shed', weight: 20 },
+  ],
+  mansion_building: [
+    { value: 'flat_parapet', weight: 85 },
+    { value: 'stepped_crown', weight: 15 },
+  ],
+  warehouse: [
+    { value: 'gable', weight: 55 },
+    { value: 'shed', weight: 45 },
+  ],
+  detached_house: [
+    { value: 'gable', weight: 45 },
+    { value: 'hip', weight: 35 },
+    { value: 'shed', weight: 20 },
+  ],
+};
+
+const BUILDING_PALETTES: Record<BuildingKind, number[]> = {
+  office_building: [0x94a3b8, 0x93c5fd, 0xa5b4fc, 0xcbd5e1, 0x7dd3fc],
+  commercial_building: [0xe2e8f0, 0xfde68a, 0xfca5a5, 0xbae6fd, 0xd8b4fe],
+  apartment_building: [0xe7e5e4, 0xfef3c7, 0xdbeafe, 0xd6d3d1],
+  mansion_building: [0xd6d3d1, 0xcbd5e1, 0xfde68a, 0xe2e8f0],
+  warehouse: [0x9ca3af, 0x94a3b8, 0x64748b, 0xa8a29e],
+  detached_house: [0xfef9c3, 0xfde68a, 0xe7e5e4, 0xdbf4ff, 0xfecdd3],
+};
+
+const ROOF_COLORS: Record<RoofShape, number[]> = {
+  flat_parapet: [0x64748b, 0x475569],
+  stepped_crown: [0x475569, 0x334155],
+  gable: [0x9a3412, 0x374151, 0x1e3a8a, 0x14532d],
+  hip: [0x7c2d12, 0x334155, 0x3f6212],
+  shed: [0x475569, 0x57534e, 0x1e40af],
+};
+
+const ROOF_HEIGHTS: Record<RoofShape, number> = {
+  gable: 2.4,
+  hip: 2.4,
+  shed: 1.8,
+  stepped_crown: 2.2,
+  flat_parapet: 0.4,
+};
+
+/**
+ * 決定論的整数ハッシュを計算する
+ * @param a 入力値 A
+ * @param b 入力値 B
+ * @param c 入力値 C
+ * @param seed シード値
+ * @returns 符号なし 32bit ハッシュ
+ */
+function hashInt(a: number, b: number, c: number, seed: number): number {
+  let h = (a * 374761393 + b * 668265263 + c * 1442695041 + seed * 2147483647) | 0;
+  h = ((h ^ (h >> 13)) * 1274126177) | 0;
+  return (h ^ (h >> 16)) >>> 0;
+}
+
+/**
+ * 重み付きオプション配列から決定論的に 1 つ選ぶ
+ * @param options 重み付き候補配列
+ * @param hash ハッシュ値
+ * @returns 選ばれた値
+ */
+function pickWeighted<T>(options: WeightedOption<T>[], hash: number): T {
+  const total = options.reduce((s, o) => s + o.weight, 0);
+  let r = hash % total;
+  for (const o of options) {
+    if (r < o.weight) return o.value;
+    r -= o.weight;
+  }
+  return options[0].value;
+}
+
+/**
+ * 文字列のアーキタイプ/ロールを正規化ロールへ変換する
+ * @param raw 生ロール文字列
+ * @returns 正規化ロール
+ */
+function normalizeArchetype(raw: string | undefined): ZoneRole {
+  const lower = (raw ?? '').toLowerCase();
+  if (lower.includes('plaza') || lower.includes('square')) return 'plaza';
+  if (lower.includes('park') || lower.includes('green')) return 'park';
+  if (lower.includes('water') || lower.includes('river')) return 'water';
+  if (lower.includes('res') || lower.includes('house') || lower.includes('suburb')) return 'residential';
+  if (lower.includes('ind') || lower.includes('ware') || lower.includes('factory')) return 'industrial';
+  if (lower.includes('com') || lower.includes('shop') || lower.includes('retail')) return 'commercial';
+  if (lower.includes('off') || lower.includes('down') || lower.includes('cbd')) return 'office';
+  return 'commercial';
+}
+
+/**
+ * 指定ブロックの街区役割・ゾーニングID・高さ倍率を解決する
+ * @param project マッププロジェクト
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param wx ワールド X
+ * @param wy ワールド Y
+ * @returns ロール、ゾーニングID、高さ倍率
+ */
+function resolveZoneRole(
+  project: MapProject,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  wx: number,
+  wy: number,
+): { role: ZoneRole; zoneId: string; heightMultiplier: number } {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const gx = cx * N + bx;
+  const gy = cy * N + by;
+  const area = findTopPriorityArea(project.zoningAreas, wx, wy);
+  const heightMultiplier = Math.max(0.4, area?.heightMultiplier ?? 1.0);
+  const zoneId = area?.id ?? '';
+
+  if (project.tileRoles !== undefined) {
+    const rawTile = project.tileRoles[`${gx},${gy}`] ?? 'park';
+    return { role: normalizeArchetype(rawTile), zoneId, heightMultiplier };
+  }
+  if (area) {
+    return { role: normalizeArchetype(area.archetype), zoneId, heightMultiplier };
+  }
+  return { role: 'commercial', zoneId, heightMultiplier };
+}
+
+/**
+ * 矩形内の最低・最高・中心地形標高をサンプリングする
+ * @param surface 地形表面
+ * @param cx 中心 X
+ * @param cy 中心 Y
+ * @param w 幅
+ * @param d 奥行
+ * @returns 標高統計
+ */
+function sampleRectTerrainMinMax(
+  surface: TerrainSurface | undefined,
+  cx: number,
+  cy: number,
+  w: number,
+  d: number,
+): { minZ: number; maxZ: number; centerZ: number } {
+  if (!surface) return { minZ: 0, maxZ: 0, centerZ: 0 };
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const pts: Array<[number, number]> = [
+    [cx, cy],
+    [cx - hw, cy - hd],
+    [cx + hw, cy - hd],
+    [cx - hw, cy + hd],
+    [cx + hw, cy + hd],
+  ];
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const [px, py] of pts) {
+    const z = surface.meshHeightAt(px, py);
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  return { minZ, maxZ, centerZ: surface.meshHeightAt(cx, cy) };
+}
+
+/**
+ * 1階部分のモジュールIDを解決する
+ * @param kind 建物種別
+ * @returns モジュール ID
+ */
+function resolveGroundModuleId(kind: BuildingKind): string {
+  if (kind === 'detached_house' || kind === 'apartment_building') return 'ground_house';
+  if (kind === 'office_building') return 'ground_lobby';
+  return 'ground_shop';
+}
+
+/**
+ * 建物の種別と高さ倍率から中層階の階数・モジュールIDを決める
+ * @param kind 建物種別
+ * @param heightMultiplier 高さ倍率
+ * @param hash ハッシュ値
+ * @returns 階数とモジュール ID
+ */
+function resolveMidSpec(kind: BuildingKind, heightMultiplier: number, hash: number): { floors: number; moduleId: string } {
+  const mult = Math.max(0.5, Math.min(2.5, heightMultiplier));
+  if (kind === 'office_building') {
+    return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)), moduleId: 'mid_office' };
+  }
+  if (kind === 'commercial_building') {
+    return { floors: Math.max(1, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_office' };
+  }
+  if (kind === 'mansion_building') {
+    return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_apartment' };
+  }
+  if (kind === 'apartment_building') {
+    return { floors: 1, moduleId: 'mid_apartment' };
+  }
+  if (kind === 'warehouse') {
+    return { floors: 1, moduleId: 'mid_warehouse' };
+  }
+  return { floors: hash % 2 === 0 ? 1 : 0, moduleId: 'mid_house' };
+}
+
+/**
+ * 建物の 5 層（基礎・1F・低層・中層・屋上）を構築する
+ * @param kind 建物種別
+ * @param roofShape 屋根形状
+ * @param minZ 敷地最低標高
+ * @param baseZ 接地標高
+ * @param heightMultiplier 高さ倍率
+ * @param hash ハッシュ値
+ * @returns 層記述子配列
+ */
+function buildBuildingLayers(
+  kind: BuildingKind,
+  roofShape: RoofShape,
+  minZ: number,
+  baseZ: number,
+  heightMultiplier: number,
+  hash: number,
+): ProceduralBuildingLayer[] {
+  const layers: ProceduralBuildingLayer[] = [];
+  const isRes = kind === 'detached_house' || kind === 'apartment_building' || kind === 'mansion_building';
+  const baseModule = isRes ? 'base_stone' : 'base_concrete';
+  const zSkirtBottom = Math.min(minZ - 2.0, baseZ - 1.2);
+  layers.push({
+    role: 'base',
+    moduleId: baseModule,
+    zBottom: zSkirtBottom,
+    height: baseZ - zSkirtBottom,
+    repeatY: 1,
+    insetMeters: 0,
+  });
+
+  const groundH = kind === 'detached_house' || kind === 'apartment_building' ? 3.2 : 4.0;
+  let cursorZ = baseZ;
+  layers.push({
+    role: 'ground',
+    moduleId: resolveGroundModuleId(kind),
+    zBottom: cursorZ,
+    height: groundH,
+    repeatY: 1,
+    insetMeters: 0,
+  });
+  cursorZ += groundH;
+
+  if (kind === 'office_building' || kind === 'commercial_building') {
+    const lowerFloors = hash % 3 === 0 ? 2 : 1;
+    const lowerH = lowerFloors * 3.4;
+    layers.push({
+      role: 'lower',
+      moduleId: 'lower_sign',
+      zBottom: cursorZ,
+      height: lowerH,
+      repeatY: lowerFloors,
+      insetMeters: 0.12,
+    });
+    cursorZ += lowerH;
+  }
+
+  const midSpec = resolveMidSpec(kind, heightMultiplier, hash);
+  const midH = midSpec.floors * 3.2;
+  layers.push({
+    role: 'mid',
+    moduleId: midSpec.moduleId,
+    zBottom: cursorZ,
+    height: midH,
+    repeatY: midSpec.floors,
+    insetMeters: kind === 'office_building' ? 0.2 : 0.1,
+  });
+  cursorZ += midH;
+
+  if (roofShape === 'flat_parapet' || roofShape === 'stepped_crown') {
+    layers.push({
+      role: 'crown',
+      moduleId: 'crown_parapet',
+      zBottom: cursorZ,
+      height: 1.2,
+      repeatY: 1,
+      insetMeters: roofShape === 'stepped_crown' ? 0.65 : 0.15,
+    });
+  }
+  return layers;
+}
+
+/**
+ * 歩道・車道を避けて矩形内に草パッチを決定論的に散布する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param out 出力先配列
+ * @param surface 地形表面
+ * @param cx 中心 X
+ * @param cy 中心 Y
+ * @param w 幅
+ * @param d 奥行
+ * @param count 配置試行数
+ * @param seed シード値
+ */
+function pushGrassClumpsInRect(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  out: GrassClumpPlacement[],
+  surface: TerrainSurface | undefined,
+  cx: number,
+  cy: number,
+  w: number,
+  d: number,
+  count: number,
+  seed: number,
+): void {
+  const hasEdges = project.edges.length > 0;
+  for (let i = 0; i < count; i++) {
+    const hx = hashInt(i, Math.round(cx), Math.round(cy), seed + 11);
+    const hy = hashInt(i, Math.round(cy), Math.round(cx), seed + 29);
+    const gx = cx + ((hx % 1000) / 1000 - 0.5) * (w - 0.8);
+    const gy = cy + ((hy % 1000) / 1000 - 0.5) * (d - 0.8);
+    if (hasEdges) {
+      const hit = isWorldPointBlockedByGraph(project, nodeMap, gx, gy);
+      if (hit.blocked || hit.minRoadDist < hit.minClearance + 0.9) continue;
+    }
+    out.push({
+      x: gx,
+      y: gy,
+      z: surface ? surface.meshHeightAt(gx, gy) : 0,
+      rotationRad: ((hx % 360) * Math.PI) / 180,
+      scale: 0.6 + (hy % 80) / 100,
+      scaleY: 0.4 + ((hx >> 8) % 200) / 100,
+    });
+  }
+}
+
+/**
+ * 指定スパンが空きブロックに収まるか判定する
+ * @param ctx チャンクグリッド文脈
+ * @param bx 左上ブロック X
+ * @param by 左上ブロック Y
+ * @param role 要求ロール
+ * @param zoneId ゾーニング ID
+ * @param sw 幅スパン
+ * @param sh 奥行スパン
+ * @returns 収まる場合 true
+ */
+function canFitMergeSpan(
+  ctx: ChunkGridContext,
+  bx: number,
+  by: number,
+  role: ZoneRole,
+  zoneId: string,
+  sw: number,
+  sh: number,
+): boolean {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  if (bx + sw > N || by + sh > N) return false;
+  for (let dy = 0; dy < sh; dy++) {
+    for (let dx = 0; dx < sw; dx++) {
+      if (
+        ctx.blocked[by + dy][bx + dx] ||
+        ctx.occupied[by + dy][bx + dx] ||
+        ctx.roles[by + dy][bx + dx] !== role ||
+        ctx.zoneIds[by + dy][bx + dx] !== zoneId
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * ロールとハッシュ値から結合スパン候補列を決定する
+ * @param role ロール
+ * @param hash ハッシュ値
+ * @returns 候補スパン配列
+ */
+function resolveMergeCandidates(role: ZoneRole, hash: number): Array<[number, number]> {
+  if (role === 'office') {
+    if (hash % 3 !== 0) return [[2, 2], [2, 1], [1, 2]];
+    if (hash % 6 === 0) return [[2, 1], [1, 2]];
+    return [];
+  }
+  if (hash % 3 === 0) return [[2, 2], [2, 1], [1, 2]];
+  if (hash % 2 === 0) return [[2, 1], [1, 2]];
+  return [];
+}
+
+/**
+ * 高密度ゾーンで隣接ブロック結合（2x2 / 2x1 / 1x2）を試行する
+ * @param ctx チャンクグリッド文脈
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param role ロール
+ * @param hash ハッシュ値
+ * @returns 決定された [sw, sh] スパン
+ */
+function tryMergeSpan(ctx: ChunkGridContext, bx: number, by: number, role: ZoneRole, hash: number): [number, number] {
+  if (role !== 'office' && role !== 'commercial' && role !== 'industrial') return [1, 1];
+  const zoneId = ctx.zoneIds[by][bx];
+  for (const [sw, sh] of resolveMergeCandidates(role, hash)) {
+    if (canFitMergeSpan(ctx, bx, by, role, zoneId, sw, sh)) return [sw, sh];
+  }
+  return [1, 1];
+}
+
+const SQUARE2_SHAPES: readonly FootprintShape[] = [
+  'tetromino_l',
+  'tetromino_l',
+  'tetromino_t',
+  'tetromino_t',
+  'tetromino_z',
+  'rounded_barrel',
+  'rounded_barrel',
+  'box',
+  'box',
+  'box',
+];
+
+const RECT_SHAPES: readonly FootprintShape[] = [
+  'rounded_barrel',
+  'rounded_barrel',
+  'box',
+  'box',
+  'box',
+  'box',
+  'box',
+  'box',
+  'box',
+  'box',
+];
+
+/**
+ * 建物種別・スパン・交差点近接から平面形状パターンを決定する
+ * @param kind 建物種別
+ * @param span 占有スパン
+ * @param hash ハッシュ値
+ * @param nearIntersection 交差点に面しているか
+ * @returns 平面形状パターン
+ */
+function resolveFootprintShape(
+  kind: BuildingKind,
+  span: [number, number],
+  hash: number,
+  nearIntersection: boolean,
+): FootprintShape {
+  if (kind !== 'office_building' && kind !== 'commercial_building') return 'box';
+  const [sw, sh] = span;
+  const pick = (hash >> 6) % 10;
+  if ((sw > 1 || sh > 1) && nearIntersection && pick < 5) {
+    return 'triangular';
+  }
+  return sw === 2 && sh === 2 ? SQUARE2_SHAPES[pick] : RECT_SHAPES[pick];
+}
+
+/**
+ * テトリスミノ形状の構成矩形配列を返す
+ * @param cx 中心 X
+ * @param cy 中心 Y
+ * @param w 全体幅
+ * @param d 全体奥行
+ * @param shape 平面形状
+ * @returns 構成矩形配列
+ */
+function buildCollisionParts(
+  cx: number,
+  cy: number,
+  w: number,
+  d: number,
+  shape: FootprintShape,
+): BuildingCollisionPart[] {
+  const hw = w * 0.25;
+  const hd = d * 0.25;
+  if (shape === 'tetromino_l') {
+    return [
+      { x: cx - hw, y: cy, w: w * 0.5, d },
+      { x: cx + hw, y: cy + hd, w: w * 0.5, d: d * 0.5 },
+    ];
+  }
+  if (shape === 'tetromino_t') {
+    return [
+      { x: cx, y: cy - hd, w, d: d * 0.5 },
+      { x: cx, y: cy + hd, w: w * 0.5, d: d * 0.5 },
+    ];
+  }
+  if (shape === 'tetromino_z') {
+    return [
+      { x: cx - hw, y: cy - hd, w: w * 0.5, d: d * 0.5 },
+      { x: cx + hw, y: cy + hd, w: w * 0.5, d: d * 0.5 },
+      { x: cx, y: cy, w: w * 0.5, d: d * 0.5 },
+    ];
+  }
+  return [{ x: cx, y: cy, w, d }];
+}
+
+/**
+ * 建物種別に応じたフットプリント中心とサイズを算出する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param surface 地形表面
+ * @param centerX ブロック中心 X
+ * @param centerY ブロック中心 Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param sw 幅スパン
+ * @param sh 奥行スパン
+ * @param kind 建物種別
+ * @param hash ハッシュ値
+ * @param grassOut 草パッチ出力先
+ * @returns 座標・幅・奥行
+ */
+function resolveBuildingDimensions(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  surface: TerrainSurface | undefined,
+  centerX: number,
+  centerY: number,
+  bx: number,
+  by: number,
+  sw: number,
+  sh: number,
+  kind: BuildingKind,
+  hash: number,
+  grassOut: GrassClumpPlacement[] | undefined,
+): { x: number; y: number; w: number; d: number } {
+  if (kind === 'detached_house') {
+    const bxPos = centerX + (((hash >> 8) % 3) - 1) * 0.6;
+    const byPos = centerY + (((hash >> 10) % 3) - 1) * 0.6;
+    if (grassOut) {
+      pushGrassClumpsInRect(
+        project,
+        nodeMap,
+        grassOut,
+        surface,
+        centerX,
+        centerY,
+        PLACEMENT_BLOCK_METERS * 0.94,
+        PLACEMENT_BLOCK_METERS * 0.94,
+        20 + (hash % 21),
+        project.spec.seed + bx * 13 + by * 37,
+      );
+    }
+    return { x: bxPos, y: byPos, w: 5.4 + (hash % 15) * 0.1, d: 5.4 + ((hash >> 4) % 15) * 0.1 };
+  }
+  if (kind === 'apartment_building') {
+    return { x: centerX, y: centerY, w: 8.4, d: 5.8 };
+  }
+  return {
+    x: centerX,
+    y: centerY,
+    w: sw * PLACEMENT_BLOCK_METERS * 0.92,
+    d: sh * PLACEMENT_BLOCK_METERS * 0.92,
+  };
+}
+
+/**
+ * スパンに対応する建物記述子を生成する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param surface 地形表面
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param span 占有スパン
+ * @param kind 建物種別
+ * @param heightMultiplier 高さ倍率
+ * @param facingRad 正面向き
+ * @param hash ハッシュ値
+ * @param nearIntersection 交差点に面しているか
+ * @param grassOut 草パッチ出力先
+ * @returns 建物記述子
+ */
+function createBuildingForSpan(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  surface: TerrainSurface | undefined,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  span: [number, number],
+  kind: BuildingKind,
+  heightMultiplier: number,
+  facingRad: number,
+  hash: number,
+  nearIntersection: boolean,
+  grassOut: GrassClumpPlacement[] | undefined,
+): ProceduralBuildingDescriptor {
+  const [sw, sh] = span;
+  const centerX = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
+  const centerY = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
+  const { x: bxPos, y: byPos, w, d } = resolveBuildingDimensions(
+    project,
+    nodeMap,
+    surface,
+    centerX,
+    centerY,
+    bx,
+    by,
+    sw,
+    sh,
+    kind,
+    hash,
+    grassOut,
+  );
+
+  const { minZ, centerZ } = sampleRectTerrainMinMax(surface, bxPos, byPos, w, d);
+  const footprintShape = resolveFootprintShape(kind, span, hash, nearIntersection);
+  const roofShape =
+    footprintShape === 'box' ? pickWeighted(ROOF_WEIGHTS[kind], hash >> 3) : 'flat_parapet';
+  const palette = BUILDING_PALETTES[kind];
+  const roofPalette = ROOF_COLORS[roofShape];
+  const layers = buildBuildingLayers(kind, roofShape, minZ, centerZ, heightMultiplier, hash).filter(
+    (l) => l.height > 0.05,
+  );
+
+  return {
+    kind,
+    footprintShape,
+    cx,
+    cy,
+    bx,
+    by,
+    x: bxPos,
+    y: byPos,
+    w,
+    d,
+    baseZ: centerZ,
+    facingRad,
+    colorHex: palette[hash % palette.length],
+    roofShape,
+    roofHeight: ROOF_HEIGHTS[roofShape],
+    roofColorHex: roofPalette[(hash >> 5) % roofPalette.length],
+    layers,
+    collisionParts: buildCollisionParts(bxPos, byPos, w, d, footprintShape),
+  };
+}
+
+/**
+ * セル東側境界の擁壁サブセグメントを収集する
+ * @param walls 擁壁出力先
+ * @param surface 地形表面
+ * @param cellZ 自セル標高
+ * @param rightZ 右セル標高
+ * @param cx セル X
+ * @param cy セル Y
+ * @param subStep サブ分割幅
+ */
+function collectEastBoundaryWalls(
+  walls: RetainingWallDescriptor[],
+  surface: TerrainSurface,
+  cellZ: number,
+  rightZ: number,
+  cx: number,
+  cy: number,
+  subStep: number,
+): void {
+  const diff = Math.abs(cellZ - rightZ);
+  if (diff < 0.5) return;
+  const xEdge = (cx + 1) * TERRAIN_CELL_METERS;
+  const y0 = cy * TERRAIN_CELL_METERS;
+  const sxL = cx * TERRAIN_SUBDIVISIONS + TERRAIN_SUBDIVISIONS - 1;
+  const sxR = (cx + 1) * TERRAIN_SUBDIVISIONS;
+  const batter = Math.min(2.2, Math.max(0.6, diff * 0.35));
+  const dirX = cellZ > rightZ ? 1 : -1;
+  for (let sub = 0; sub < TERRAIN_SUBDIVISIONS; sub++) {
+    const sy = cy * TERRAIN_SUBDIVISIONS + sub;
+    if (surface.isRamp(sxL, sy) || surface.isRamp(sxR, sy)) continue;
+    walls.push({
+      x0: xEdge,
+      y0: y0 + sub * subStep,
+      x1: xEdge,
+      y1: y0 + (sub + 1) * subStep,
+      zBottom: Math.min(cellZ, rightZ),
+      zTop: Math.max(cellZ, rightZ),
+      batterX: dirX * batter,
+      batterY: 0,
+    });
+  }
+}
+
+/**
+ * セル南側境界の擁壁サブセグメントを収集する
+ * @param walls 擁壁出力先
+ * @param surface 地形表面
+ * @param cellZ 自セル標高
+ * @param bottomZ 下セル標高
+ * @param cx セル X
+ * @param cy セル Y
+ * @param subStep サブ分割幅
+ */
+function collectSouthBoundaryWalls(
+  walls: RetainingWallDescriptor[],
+  surface: TerrainSurface,
+  cellZ: number,
+  bottomZ: number,
+  cx: number,
+  cy: number,
+  subStep: number,
+): void {
+  const diff = Math.abs(cellZ - bottomZ);
+  if (diff < 0.5) return;
+  const x0 = cx * TERRAIN_CELL_METERS;
+  const yEdge = (cy + 1) * TERRAIN_CELL_METERS;
+  const syT = cy * TERRAIN_SUBDIVISIONS + TERRAIN_SUBDIVISIONS - 1;
+  const syB = (cy + 1) * TERRAIN_SUBDIVISIONS;
+  const batter = Math.min(2.2, Math.max(0.6, diff * 0.35));
+  const dirY = cellZ > bottomZ ? 1 : -1;
+  for (let sub = 0; sub < TERRAIN_SUBDIVISIONS; sub++) {
+    const sx = cx * TERRAIN_SUBDIVISIONS + sub;
+    if (surface.isRamp(sx, syT) || surface.isRamp(sx, syB)) continue;
+    walls.push({
+      x0: x0 + sub * subStep,
+      y0: yEdge,
+      x1: x0 + (sub + 1) * subStep,
+      y1: yEdge,
+      zBottom: Math.min(cellZ, bottomZ),
+      zTop: Math.max(cellZ, bottomZ),
+      batterX: 0,
+      batterY: dirY * batter,
+    });
+  }
+}
+
+/**
+ * 1 セル分の東・南境界の擁壁を収集する
+ * @param walls 擁壁出力先
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param cx セル X
+ * @param cy セル Y
+ * @param totalCellsX X 方向総セル数
+ * @param totalCellsY Y 方向総セル数
+ * @param subStep サブ分割幅
+ */
+function collectCellBoundaryWalls(
+  walls: RetainingWallDescriptor[],
+  project: MapProject,
+  surface: TerrainSurface,
+  cx: number,
+  cy: number,
+  totalCellsX: number,
+  totalCellsY: number,
+  subStep: number,
+): void {
+  const idx = cy * totalCellsX + cx;
+  const cell = project.terrainCells[idx];
+  if (!cell) return;
+  if (cx + 1 < totalCellsX && !cell.slopeEast) {
+    const right = project.terrainCells[idx + 1];
+    if (right) collectEastBoundaryWalls(walls, surface, cell.z, right.z, cx, cy, subStep);
+  }
+  if (cy + 1 < totalCellsY && !cell.slopeSouth) {
+    const bottom = project.terrainCells[idx + totalCellsX];
+    if (bottom) collectSouthBoundaryWalls(walls, surface, cell.z, bottom.z, cx, cy, subStep);
+  }
+}
+
+/**
+ * 25m 地形セルの非スロープ急段差境界から擁壁記述子を生成する
+ * @param project マッププロジェクト
+ * @param surface 地形表面（未定義時は空配列）
+ * @returns 擁壁記述子配列
+ */
+export function collectRetainingWalls(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+): RetainingWallDescriptor[] {
+  if (!surface || project.terrainCells.length === 0) return [];
+  const totalCellsX = project.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
+  const totalCellsY = project.spec.chunksY * TERRAIN_CELLS_PER_CHUNK;
+  const subStep = TERRAIN_CELL_METERS / TERRAIN_SUBDIVISIONS;
+  const walls: RetainingWallDescriptor[] = [];
+
+  for (let cy = 0; cy < totalCellsY; cy++) {
+    for (let cx = 0; cx < totalCellsX; cx++) {
+      collectCellBoundaryWalls(walls, project, surface, cx, cy, totalCellsX, totalCellsY, subStep);
+    }
+  }
+  return walls;
+}
+
+/**
+ * 2色の 16 進カラーを係数 t (0..1) で線形補間する
+ * @param hexA 色 A
+ * @param hexB 色 B
+ * @param t 補間係数 (0..1)
+ * @returns 補間後の 16 進カラー
+ */
+function lerpColorHex(hexA: number, hexB: number, t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const r = Math.round(((hexA >> 16) & 0xff) * (1 - c) + ((hexB >> 16) & 0xff) * c);
+  const g = Math.round(((hexA >> 8) & 0xff) * (1 - c) + ((hexB >> 8) & 0xff) * c);
+  const b = Math.round((hexA & 0xff) * (1 - c) + (hexB & 0xff) * c);
+  return (r << 16) | (g << 8) | b;
+}
+
+/**
+ * 座標に基づく連続的な緑地カラーを返す（隣接タイル間の色差を抑える）
+ * @param wx ワールド X
+ * @param wy ワールド Y
+ * @param seed シード値
+ * @returns 16 進カラー
+ */
+function smoothGreenColor(wx: number, wy: number, seed: number): number {
+  const wave = 0.5 + 0.5 * Math.sin(wx * 0.03 + (seed % 17)) * Math.cos(wy * 0.03 - (seed % 13));
+  return lerpColorHex(0x3f6212, 0x4d7c0f, wave);
+}
+
+/**
+ * 座標に基づく連続的な広場舗装カラーを返す
+ * @param wx ワールド X
+ * @param wy ワールド Y
+ * @param seed シード値
+ * @returns 16 進カラー
+ */
+function smoothPlazaColor(wx: number, wy: number, seed: number): number {
+  const wave = 0.5 + 0.5 * Math.sin(wx * 0.04 + (seed % 11)) * Math.cos(wy * 0.04 + (seed % 7));
+  return lerpColorHex(0xcbd5e1, 0xe2e8f0, wave);
+}
+
+/**
+ * 地面パッド四隅の標高をサンプリングする（地形に埋まらないよう四隅追随させる）
+ * @param surface 地形表面
+ * @param cx 中心 X
+ * @param cy 中心 Y
+ * @param w 幅
+ * @param d 奥行
+ * @param zOffset 高さオフセット
+ * @returns 四隅標高と中心標高
+ */
+function samplePadCorners(
+  surface: TerrainSurface | undefined,
+  cx: number,
+  cy: number,
+  w: number,
+  d: number,
+  zOffset: number,
+): { z: number; zNW: number; zNE: number; zSW: number; zSE: number } {
+  if (!surface) return { z: zOffset, zNW: zOffset, zNE: zOffset, zSW: zOffset, zSE: zOffset };
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  return {
+    z: surface.meshHeightAt(cx, cy) + zOffset,
+    zNW: surface.meshHeightAt(cx - hw, cy - hd) + zOffset,
+    zNE: surface.meshHeightAt(cx + hw, cy - hd) + zOffset,
+    zSW: surface.meshHeightAt(cx - hw, cy + hd) + zOffset,
+    zSE: surface.meshHeightAt(cx + hw, cy + hd) + zOffset,
+  };
+}
+
+/**
+ * スロープや起伏上のパッドを 2.5m サブグリッドに細分割して地形へ密着させる
+ * @param surface 地形表面
+ * @param out 出力先パッド配列
+ * @param wx 中心 X
+ * @param wy 中心 Y
+ * @param w 幅
+ * @param d 奥行
+ * @param zOffset 高さオフセット
+ * @param colorHex 表示色
+ */
+function pushAdaptiveSurfacePads(
+  surface: TerrainSurface | undefined,
+  out: ParkPadDescriptor[],
+  wx: number,
+  wy: number,
+  w: number,
+  d: number,
+  zOffset: number,
+  colorHex: number,
+): void {
+  const base = samplePadCorners(surface, wx, wy, w, d, zOffset);
+  const spread = Math.max(base.zNW, base.zNE, base.zSW, base.zSE) - Math.min(base.zNW, base.zNE, base.zSW, base.zSE);
+  if (!surface || spread <= 0.05) {
+    out.push({ x: wx, y: wy, ...base, w, d, colorHex });
+    return;
+  }
+  const subX = Math.max(1, Math.round(w / 2.5));
+  const subY = Math.max(1, Math.round(d / 2.5));
+  const sw = w / subX;
+  const sd = d / subY;
+  const x0 = wx - w * 0.5;
+  const y0 = wy - d * 0.5;
+  for (let iy = 0; iy < subY; iy++) {
+    for (let ix = 0; ix < subX; ix++) {
+      const sx = x0 + (ix + 0.5) * sw;
+      const sy = y0 + (iy + 0.5) * sd;
+      const c = samplePadCorners(surface, sx, sy, sw, sd, zOffset + 0.04);
+      out.push({ x: sx, y: sy, ...c, w: sw, d: sd, colorHex });
+    }
+  }
+}
+
+/**
+ * 指定ブロックがスロープ有効かつ建物が建てられない急傾斜か判定する
+ * @param surface 地形表面
+ * @param wx 中心 X
+ * @param wy 中心 Y
+ * @returns 急傾斜なら true
+ */
+function isBlockSteepSlope(surface: TerrainSurface | undefined, wx: number, wy: number): boolean {
+  if (!surface) return false;
+  if (surface.evaluate(wx, wy).slopeRadians > 0.25) return true;
+  const { minZ, maxZ } = sampleRectTerrainMinMax(surface, wx, wy, PLACEMENT_BLOCK_METERS * 0.9, PLACEMENT_BLOCK_METERS * 0.9);
+  return maxZ - minZ >= 1.5;
+}
+
+/**
+ * チャンク内のブロックマスク・ゾーニング役割・道路向きを構築する
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param nodeMap ノード辞書
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @returns チャンクグリッド文脈
+ */
+function buildChunkGridContext(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+  nodeMap: Map<string, MapNode>,
+  cx: number,
+  cy: number,
+): ChunkGridContext {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const blocked: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
+  const graphBlocked: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
+  const steepSlope: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
+  const occupied: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
+  const roles: ZoneRole[][] = Array.from({ length: N }, () => Array(N).fill('commercial'));
+  const zoneIds: string[][] = Array.from({ length: N }, () => Array(N).fill(''));
+  const heightMults: number[][] = Array.from({ length: N }, () => Array(N).fill(1.0));
+  const facings: number[][] = Array.from({ length: N }, () => Array(N).fill(0));
+  const surfaceKinds: SurfaceKind[][] = Array.from({ length: N }, () => Array(N).fill('plaza'));
+
+  for (let by = 0; by < N; by++) {
+    for (let bx = 0; bx < N; bx++) {
+      const [wx, wy] = blockCenter(cx, cy, bx, by);
+      const graphHit = isWorldPointBlockedByGraph(project, nodeMap, wx, wy);
+      const isSteep = isBlockSteepSlope(surface, wx, wy);
+      const zr = resolveZoneRole(project, cx, cy, bx, by, wx, wy);
+      roles[by][bx] = zr.role;
+      zoneIds[by][bx] = zr.zoneId;
+      heightMults[by][bx] = zr.heightMultiplier;
+      graphBlocked[by][bx] = graphHit.blocked;
+      steepSlope[by][bx] = isSteep;
+      blocked[by][bx] = graphHit.blocked || (zr.role !== 'water' && zr.role !== 'plaza' && isSteep);
+      facings[by][bx] = snapAngleTo90Deg(graphHit.bestNormal.nx, graphHit.bestNormal.ny);
+    }
+  }
+  return { blocked, graphBlocked, steepSlope, occupied, roles, zoneIds, heightMults, facings, surfaceKinds };
+}
+
+/**
+ * 公園ブロックと草パッチ（10倍密度・歩道除外）を隙間なく配置する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param surface 地形表面
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param hash ハッシュ値
+ * @param out 出力先アキュムレータ
+ */
+function placeParkBlock(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  surface: TerrainSurface | undefined,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  hash: number,
+  out: EnvOutputAccumulator,
+): void {
+  ctx.occupied[by][bx] = true;
+  ctx.surfaceKinds[by][bx] = 'park';
+  if (!out.includeVisualDetails) return;
+  const [wx, wy] = blockCenter(cx, cy, bx, by);
+  pushAdaptiveSurfacePads(
+    surface,
+    out.parkPads,
+    wx,
+    wy,
+    PLACEMENT_BLOCK_METERS,
+    PLACEMENT_BLOCK_METERS,
+    0.03,
+    smoothGreenColor(wx, wy, project.spec.seed),
+  );
+  pushGrassClumpsInRect(
+    project,
+    nodeMap,
+    out.grassClumps,
+    surface,
+    wx,
+    wy,
+    PLACEMENT_BLOCK_METERS * 0.96,
+    PLACEMENT_BLOCK_METERS * 0.96,
+    40 + (hash % 31),
+    project.spec.seed + bx * 17 + by * 31,
+  );
+}
+
+/**
+ * 歩行可能な舗装広場パッドをスパン範囲に敷き詰める
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param span [sw, sh]
+ * @param out 出力先アキュムレータ
+ */
+function placePlazaSpan(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  span: [number, number],
+  out: EnvOutputAccumulator,
+): void {
+  if (!out.includeVisualDetails) return;
+  const [sw, sh] = span;
+  const w = sw * PLACEMENT_BLOCK_METERS;
+  const d = sh * PLACEMENT_BLOCK_METERS;
+  const wx = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
+  const wy = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
+  pushAdaptiveSurfacePads(surface, out.plazaPads, wx, wy, w, d, 0.02, smoothPlazaColor(wx, wy, project.spec.seed));
+}
+
+/**
+ * 水域パッドを隙間なく配置する
+ * @param surface 地形表面
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param out 出力先アキュムレータ
+ */
+function placeWaterBlock(
+  surface: TerrainSurface | undefined,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  out: EnvOutputAccumulator,
+): void {
+  ctx.occupied[by][bx] = true;
+  ctx.surfaceKinds[by][bx] = 'water';
+  const [wx, wy] = blockCenter(cx, cy, bx, by);
+  pushAdaptiveSurfacePads(surface, out.waterPads, wx, wy, PLACEMENT_BLOCK_METERS, PLACEMENT_BLOCK_METERS, 0.02, 0x0284c7);
+}
+
+/**
+ * 指定スパンを占有済みとしてマークし、地表種別を記録する
+ * @param ctx チャンクグリッド文脈
+ * @param bx 左上ブロック X
+ * @param by 左上ブロック Y
+ * @param span [sw, sh]
+ * @param surfaceKind 地表種別
+ */
+function markSpanOccupied(
+  ctx: ChunkGridContext,
+  bx: number,
+  by: number,
+  span: [number, number],
+  surfaceKind: SurfaceKind,
+): void {
+  for (let dy = 0; dy < span[1]; dy++) {
+    for (let dx = 0; dx < span[0]; dx++) {
+      ctx.occupied[by + dy][bx + dx] = true;
+      ctx.surfaceKinds[by + dy][bx + dx] = surfaceKind;
+    }
+  }
+}
+
+/**
+ * スパン中心が交差点（3本以上接続ノード）に面しているか判定する
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param span 占有スパン
+ * @param intersections 交差点座標リスト
+ * @returns 交差点に面している場合 true
+ */
+function isSpanNearIntersection(
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  span: [number, number],
+  intersections: Array<{ x: number; y: number }>,
+): boolean {
+  if (intersections.length === 0) return false;
+  const [sw, sh] = span;
+  const wx = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
+  const wy = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
+  const maxDist = Math.hypot(sw * 5, sh * 5) + 26;
+  return intersections.some((p) => Math.hypot(p.x - wx, p.y - wy) <= maxDist);
+}
+
+/**
+ * 1 ブロックに水域・広場・公園・建物を配置する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param surface 地形表面
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param out 出力先アキュムレータ
+ */
+function placeSingleBlock(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  surface: TerrainSurface | undefined,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  out: EnvOutputAccumulator,
+): void {
+  if (ctx.occupied[by][bx]) return;
+  const role = ctx.roles[by][bx];
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const hash = hashInt(cx * N + bx, cy * N + by, role.length, project.spec.seed);
+
+  if (role === 'water' && !ctx.graphBlocked[by][bx]) {
+    placeWaterBlock(surface, ctx, cx, cy, bx, by, out);
+    return;
+  }
+  if (ctx.graphBlocked[by][bx]) {
+    markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
+    placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
+    return;
+  }
+  if (ctx.steepSlope[by][bx] && role !== 'water') {
+    placeParkBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, hash, out);
+    return;
+  }
+
+  const kind = pickWeighted(ROLE_STRUCTURE_WEIGHTS[role === 'water' ? 'plaza' : role], hash);
+  if (kind === 'park_greenery') {
+    placeParkBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, hash, out);
+    return;
+  }
+  if (kind === 'plaza_pavement') {
+    markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
+    placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
+    return;
+  }
+
+  const span = tryMergeSpan(ctx, bx, by, role, hash);
+  markSpanOccupied(ctx, bx, by, span, 'plaza');
+  placePlazaSpan(project, surface, cx, cy, bx, by, span, out);
+  const nearInter = isSpanNearIntersection(cx, cy, bx, by, span, out.intersectionPoints);
+  out.buildings.push(
+    createBuildingForSpan(
+      project,
+      nodeMap,
+      surface,
+      cx,
+      cy,
+      bx,
+      by,
+      span,
+      kind,
+      ctx.heightMults[by][bx],
+      ctx.facings[by][bx],
+      hash,
+      nearInter,
+      out.includeVisualDetails ? out.grassClumps : undefined,
+    ),
+  );
+}
+
+/**
+ * Dual-Grid 格子点 (dx, dy) の 4隅の地表種別を参照する（範囲外は端でクランプ）
+ * @param ctx チャンクグリッド文脈
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @returns 地表種別
+ */
+function sampleSurfaceKindClamped(ctx: ChunkGridContext, bx: number, by: number): SurfaceKind {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const cx = Math.max(0, Math.min(N - 1, bx));
+  const cy = Math.max(0, Math.min(N - 1, by));
+  return ctx.surfaceKinds[cy][cx];
+}
+
+/**
+ * Dual-Grid 1 セル分の水域境界判定を行い、境界セルなら記述子を返す
+ * @param surface 地形表面
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param dx Dual-Grid X
+ * @param dy Dual-Grid Y
+ * @returns Dual-Grid セル記述子（境界でなければ null）
+ */
+function buildDualWaterCellAt(
+  surface: TerrainSurface | undefined,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): DualWaterCellDescriptor | null {
+  const corners: SurfaceKind[] = [
+    sampleSurfaceKindClamped(ctx, dx, dy),
+    sampleSurfaceKindClamped(ctx, dx + 1, dy),
+    sampleSurfaceKindClamped(ctx, dx, dy + 1),
+    sampleSurfaceKindClamped(ctx, dx + 1, dy + 1),
+  ];
+  let mask = 0;
+  let hasPark = false;
+  for (let i = 0; i < 4; i++) {
+    if (corners[i] === 'water') mask |= 1 << i;
+    else if (corners[i] === 'park') hasPark = true;
+  }
+  if (mask === 0 || mask === 15) return null;
+
+  const cellCx = cx * CHUNK_METERS + (dx + 1) * PLACEMENT_BLOCK_METERS;
+  const cellCy = cy * CHUNK_METERS + (dy + 1) * PLACEMENT_BLOCK_METERS;
+  const baseZ = surface ? surface.meshHeightAt(cellCx, cellCy) : 0;
+  return {
+    cx: cellCx,
+    cy: cellCy,
+    size: PLACEMENT_BLOCK_METERS,
+    mask,
+    mode: hasPark ? 'park_curve' : 'plaza_wall',
+    zLand: baseZ + 0.14,
+    zWater: baseZ + 0.02,
+  };
+}
+
+/**
+ * Dual-Grid 方式でチャンク内の水域境界セル（16パターン）を収集する
+ * @param surface 地形表面
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param out 出力先アキュムレータ
+ */
+function collectDualWaterCells(
+  surface: TerrainSurface | undefined,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  out: EnvOutputAccumulator,
+): void {
+  if (!out.includeVisualDetails) return;
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  for (let dy = -1; dy < N; dy++) {
+    for (let dx = -1; dx < N; dx++) {
+      const cell = buildDualWaterCellAt(surface, ctx, cx, cy, dx, dy);
+      if (cell) out.dualWaterCells.push(cell);
+    }
+  }
+}
+
+/**
+ * 1 チャンク分の構造物と緑地・広場・水域・Dual-Grid 境界を配置する
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param nodeMap ノード辞書
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param out 出力先アキュムレータ
+ */
+function populateChunk(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+  nodeMap: Map<string, MapNode>,
+  cx: number,
+  cy: number,
+  out: EnvOutputAccumulator,
+): void {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const ctx = buildChunkGridContext(project, surface, nodeMap, cx, cy);
+  for (let by = 0; by < N; by++) {
+    for (let bx = 0; bx < N; bx++) {
+      placeSingleBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, out);
+    }
+  }
+  collectDualWaterCells(surface, ctx, cx, cy, out);
+}
+
+/**
+ * 道路エッジが 3 本以上接続する交差点ノード座標を収集する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @returns 交差点座標配列
+ */
+function collectIntersectionPoints(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+): Array<{ x: number; y: number }> {
+  const deg = new Map<string, number>();
+  for (const e of project.edges) {
+    if (e.kind !== 'road') continue;
+    deg.set(e.from, (deg.get(e.from) ?? 0) + 1);
+    deg.set(e.to, (deg.get(e.to) ?? 0) + 1);
+  }
+  const pts: Array<{ x: number; y: number }> = [];
+  for (const [id, count] of deg) {
+    if (count < 3) continue;
+    const n = nodeMap.get(id);
+    if (n) pts.push({ x: n.x, y: n.y });
+  }
+  return pts;
+}
+
+/**
+ * チャンク単位でプロシージャル構造物・公園緑地・広場・水域・草パッチ・擁壁を生成する
+ * @param project マッププロジェクト
+ * @param options 生成オプション
+ * @returns プロシージャル環境記述子
+ */
+export function buildProceduralEnvironment(
+  project: MapProject,
+  options?: ProceduralEnvironmentOptions,
+): ProceduralEnvironmentResult {
+  const includeVisualDetails = options?.includeVisualDetails ?? true;
+  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
+  const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
+  const out: EnvOutputAccumulator = {
+    includeVisualDetails,
+    intersectionPoints: collectIntersectionPoints(project, nodeMap),
+    buildings: [],
+    parkPads: [],
+    plazaPads: [],
+    waterPads: [],
+    waterShoreCurves: [],
+    dualWaterCells: [],
+    grassClumps: [],
+    retainingWalls: includeVisualDetails ? collectRetainingWalls(project, surface) : [],
+  };
+
+  for (let cy = 0; cy < project.spec.chunksY; cy++) {
+    for (let cx = 0; cx < project.spec.chunksX; cx++) {
+      populateChunk(project, surface, nodeMap, cx, cy, out);
+    }
+  }
+
+  return out;
+}

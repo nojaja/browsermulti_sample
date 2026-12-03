@@ -211,13 +211,13 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
     expect(desc.roadVertices.length).toBeGreaterThan(0);
     expect(desc.roadVertices[1]).toBeGreaterThan(0.04);
     expect(desc.crosswalkDecals.length).toBeGreaterThan(0);
-    expect(desc.modelInstances.length).toBeGreaterThan(1);
-    expect(desc.modelInstances.some((m) => m.assetId === BUILDING_ASSET_ID && m.scale === 5)).toBe(true);
+    expect(desc.proceduralEnv.buildings.length).toBeGreaterThan(0);
+    expect(desc.modelInstances.length).toBeGreaterThanOrEqual(1);
 
-    // zoningAreas が空のプロジェクトでも建物が自動配置されること
+    // zoningAreas が空のプロジェクトでもプロシージャル建物が自動配置されること
     const noZoneProject = { ...project, zoningAreas: [], objects: [] };
     const noZoneDesc = buildPreviewSceneDescriptor(noZoneProject, manifest);
-    expect(noZoneDesc.modelInstances.some((m) => m.assetId === BUILDING_ASSET_ID)).toBe(true);
+    expect(noZoneDesc.proceduralEnv.buildings.length).toBeGreaterThan(0);
   });
 
   it('spline エッジの制御点カーブと object レイヤー配置物が compileV3ProjectToCityMap へ反映される', () => {

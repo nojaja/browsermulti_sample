@@ -485,17 +485,16 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(store.getProject().objects).toHaveLength(1);
   });
 
-  it('17. メタ情報 (spec / style) を更新でき、Undo で戻せること', () => {
+  it('17. メタ情報 (spec) を更新でき、Undo で戻せること', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
+    const prevName = store.getProject().spec.name;
     ctrl.updateMetaSpec({ name: '新マップ', seed: 999, hasCircularTrain: true });
-    ctrl.updateMetaStyle('v2_window_box');
     expect(store.getProject().spec.name).toBe('新マップ');
     expect(store.getProject().spec.seed).toBe(999);
     expect(store.getProject().spec.hasCircularTrain).toBe(true);
-    expect(store.getProject().style?.buildingStyle).toBe('v2_window_box');
     store.undo();
-    expect(store.getProject().style).toBeUndefined();
+    expect(store.getProject().spec.name).toBe(prevName);
   });
 
   it('18. グラフの線を削除したとき、どこにも接続されていない交差点ノードも同時に削除され Undo で復元できること', () => {

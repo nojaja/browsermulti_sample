@@ -90,6 +90,7 @@ import {
 } from '../net/RoomSignaling';
 import { buildMatchSeedMessage, parseMatchSeedMessage } from '../net/SeedSync';
 import { FloatingScorePool } from '../ui/FloatingScorePool';
+import { FpsGraphOverlay } from '../ui/FpsMonitor';
 import { type LobbyChatMessage, type LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
 import { NotificationStack } from '../ui/NotificationStack';
@@ -222,6 +223,8 @@ export class GameApp {
   private world: WorldState | null = null;
   private localPlayerId = 'p1';
   private rafId: number | null = null;
+  private fpsOverlay: FpsGraphOverlay | null = null;
+  private fpsKeyHandler: ((e: KeyboardEvent) => void) | null = null;
   private paused = false;
 
   // WebRTC ホスト/ゲスト状態 (Trystero ルームシグナリング)
@@ -2478,9 +2481,22 @@ export class GameApp {
    * 実装理由: フレームレートに依存しない安定した物理・ゲーム進行と滑らかな描画を実現するため。
    */
   private startGameLoop(): void {
+    this.cleanupFpsOverlay();
     this.lastVehicleId = null;
     this.lastRadioSlotMask = 0;
     this.lastRadioPressed = false;
+    this.fpsOverlay = new FpsGraphOverlay(document.body, { initiallyVisible: false, topPx: 8, rightPx: 8 });
+    /**
+     * F3 キーで FPS オーバーレイの表示を切り替える
+     * @param e キーボードイベント
+     */
+    this.fpsKeyHandler = (e: KeyboardEvent) => {
+      if (e.key === 'F3') {
+        e.preventDefault();
+        this.fpsOverlay?.toggle();
+      }
+    };
+    window.addEventListener('keydown', this.fpsKeyHandler);
     let lastTime = performance.now();
     let acc = 0;
     const fixedDt = 1 / 60;
@@ -2497,8 +2513,10 @@ export class GameApp {
       this.rafId = requestAnimationFrame(frame);
       if (!this.world || !this.renderer || !this.scene || !this.cameraCtrl || !this.spriteRenderer) return;
 
-      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDtMs = Math.max(0.5, now - lastTime);
+      const rawDt = Math.min(0.05, rawDtMs / 1000);
       lastTime = now;
+      this.fpsOverlay?.update(rawDtMs);
 
       if (!this.paused) {
         acc += rawDt;
@@ -3465,11 +3483,30 @@ export class GameApp {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.cleanupFpsOverlay();
     this.audio.stopAllGameLoops();
     this.hudLayer?.remove();
     this.hudLayer = null;
     this.touchOverlay.reset();
     this.touchOverlay.root.remove();
+  }
+
+  /**
+   * FPS オーバーレイと F3 キーリスナを解放する
+   */
+  private cleanupFpsOverlay(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.fpsKeyHandler) {
+      window.removeEventListener('keydown', this.fpsKeyHandler);
+      this.fpsKeyHandler = null;
+    }
+    if (this.fpsOverlay) {
+      this.fpsOverlay.dispose();
+      this.fpsOverlay = null;
+    }
   }
 
   /**

@@ -1,26 +1,86 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
+import {
+  type BuildingAtlasMeta,
+  buildDualWaterBoundaryMeshes,
+  buildGrassClumpGroup,
+  buildParkPadsMesh,
+  buildPlazaPadsMesh,
+  buildProceduralBuildingsMesh,
+  buildProceduralRoofsMesh,
+  buildRetainingWallsMesh,
+  buildWaterPadsMesh,
+  buildWaterShoreCurvesMesh,
+} from './ProceduralMeshBuilder';
 import { buildPreviewSceneDescriptor } from './V3RuntimeBridge';
 
 let cachedManifestPromise: Promise<AssetManifest> | null = null;
 const sharedLoader = new GLTFLoader();
 const sharedTextureLoader = new THREE.TextureLoader();
 const sharedGltfCache = new Map<string, Promise<THREE.Object3D>>();
-let cachedV2WindowTexture: THREE.Texture | null = null;
+let cachedBuildingAtlasPromise: Promise<{ meta: BuildingAtlasMeta | null; tex: THREE.Texture | null }> | null = null;
+let cachedGrassShellTex: THREE.Texture | null = null;
+let cachedPlazaTex: THREE.Texture | null = null;
 
 /**
- * v2 変換マップのビル窓テクスチャ（初回だけ読み込んでキャッシュする）
- * @returns テクスチャ
+ * ピクセルアート調テクスチャのフィルタと色空間を設定する
+ * @param tex 対象テクスチャ
+ * @returns 設定済みテクスチャ
  */
-function getV2WindowTexture(): THREE.Texture {
-  if (!cachedV2WindowTexture) {
-    cachedV2WindowTexture = sharedTextureLoader.load('./assets/terrain/building_window_noon.png');
-    cachedV2WindowTexture.magFilter = THREE.NearestFilter;
-    cachedV2WindowTexture.minFilter = THREE.NearestFilter;
-    cachedV2WindowTexture.colorSpace = THREE.SRGBColorSpace;
+function configurePixelTexture(tex: THREE.Texture): THREE.Texture {
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * 4面図建物アトラス (building_atlas.png + building_atlas_meta.json) を読み込んでキャッシュする
+ * @returns メタデータとテクスチャ（取得不可時は null）
+ */
+function loadBuildingAtlas(): Promise<{ meta: BuildingAtlasMeta | null; tex: THREE.Texture | null }> {
+  if (!cachedBuildingAtlasPromise) {
+    cachedBuildingAtlasPromise = (async () => {
+      try {
+        if (typeof fetch === 'undefined') return { meta: null, tex: null };
+        const res = await fetch('./assets/buildings/building_atlas_meta.json');
+        if (!res.ok) return { meta: null, tex: null };
+        const meta = (await res.json()) as BuildingAtlasMeta;
+        const tex = configurePixelTexture(sharedTextureLoader.load('./assets/buildings/building_atlas.png'));
+        return { meta, tex };
+      } catch {
+        return { meta: null, tex: null };
+      }
+    })();
   }
-  return cachedV2WindowTexture;
+  return cachedBuildingAtlasPromise;
+}
+
+/**
+ * 草シェル断面テクスチャ (grass_shells.png) を取得する
+ * @returns テクスチャ（ブラウザ外では null）
+ */
+function getGrassShellTexture(): THREE.Texture | null {
+  if (typeof Image === 'undefined') return null;
+  if (!cachedGrassShellTex) {
+    cachedGrassShellTex = configurePixelTexture(sharedTextureLoader.load('./assets/terrain/grass_shells.png'));
+  }
+  return cachedGrassShellTex;
+}
+
+/**
+ * 駅前広場タイル舗装テクスチャ (plaza_pavement.png) を取得する
+ * @returns テクスチャ（ブラウザ外では null）
+ */
+function getPlazaTexture(): THREE.Texture | null {
+  if (typeof Image === 'undefined') return null;
+  if (!cachedPlazaTex) {
+    cachedPlazaTex = configurePixelTexture(sharedTextureLoader.load('./assets/terrain/plaza_pavement.png'));
+    cachedPlazaTex.wrapS = THREE.RepeatWrapping;
+    cachedPlazaTex.wrapT = THREE.RepeatWrapping;
+  }
+  return cachedPlazaTex;
 }
 
 /**
@@ -128,31 +188,38 @@ function addRoadLayers(worldGroup: THREE.Group, desc: PreviewSceneDescriptor): v
 }
 
 /**
- * v2 変換マップ用ビル群（building_window_noon テクスチャ付き InstancedMesh）
+ * プロシージャル構造物（5層箱ビル・屋根・公園・草スタック・擁壁）をシーンへ追加する
  * @param worldGroup 追加先
- * @param buildings ビル
+ * @param env プロシージャル環境記述子
  */
-function addV2Buildings(worldGroup: THREE.Group, buildings: PreviewSceneDescriptor['v2Buildings']): void {
-  if (buildings.length === 0) return;
-  const instMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshLambertMaterial({ map: getV2WindowTexture() }),
-    buildings.length,
-  );
-  const dummy = new THREE.Object3D();
-  const color = new THREE.Color();
-  buildings.forEach((b, idx) => {
-    dummy.position.set(b.x, b.z + b.h * 0.5, b.y);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(b.w, b.h, b.d);
-    dummy.updateMatrix();
-    instMesh.setMatrixAt(idx, dummy.matrix);
-    color.setHex(b.colorHex);
-    instMesh.setColorAt(idx, color);
+async function addProceduralEnvironment(
+  worldGroup: THREE.Group,
+  env: PreviewSceneDescriptor['proceduralEnv'],
+): Promise<void> {
+  const { meta, tex } = await loadBuildingAtlas();
+  const bldgMesh = buildProceduralBuildingsMesh(env.buildings, meta, tex);
+  if (bldgMesh) worldGroup.add(bldgMesh);
+  const roofMesh = buildProceduralRoofsMesh(env.buildings, meta, tex);
+  if (roofMesh) worldGroup.add(roofMesh);
+  const parkMesh = buildParkPadsMesh(env.parkPads);
+  if (parkMesh) worldGroup.add(parkMesh);
+  const plazaMesh = buildPlazaPadsMesh(env.plazaPads, getPlazaTexture());
+  if (plazaMesh) worldGroup.add(plazaMesh);
+  const waterMesh = buildWaterPadsMesh(env.waterPads);
+  if (waterMesh) worldGroup.add(waterMesh);
+  const shoreMesh = buildWaterShoreCurvesMesh(env.waterShoreCurves);
+  if (shoreMesh) worldGroup.add(shoreMesh);
+  const dualMeshes = buildDualWaterBoundaryMeshes(env.dualWaterCells, meta, tex);
+  if (dualMeshes.shoreMesh) worldGroup.add(dualMeshes.shoreMesh);
+  if (dualMeshes.wallMesh) worldGroup.add(dualMeshes.wallMesh);
+  const wallMesh = buildRetainingWallsMesh(env.retainingWalls, meta, tex);
+  if (wallMesh) worldGroup.add(wallMesh);
+  const grassGroup = buildGrassClumpGroup(env.grassClumps, getGrassShellTexture(), {
+    sliceCount: 16,
+    widthMeters: 1.4,
+    heightMeters: 0.65,
   });
-  instMesh.instanceMatrix.needsUpdate = true;
-  if (instMesh.instanceColor) instMesh.instanceColor.needsUpdate = true;
-  worldGroup.add(instMesh);
+  if (grassGroup) worldGroup.add(grassGroup);
 }
 
 /**
@@ -212,7 +279,7 @@ export async function populateV3SceneGroup(
   const desc = buildPreviewSceneDescriptor(project, manifest);
   addTerrainMeshes(worldGroup, desc.terrainVertices);
   addRoadLayers(worldGroup, desc);
-  addV2Buildings(worldGroup, desc.v2Buildings);
+  await addProceduralEnvironment(worldGroup, desc.proceduralEnv);
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
   await addModelInstances(worldGroup, desc.modelInstances);
   worldGroup.traverse((obj) => {

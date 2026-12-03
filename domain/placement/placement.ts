@@ -192,7 +192,7 @@ function closestPointOnSegment(
  * @param y 点 Y
  * @returns 該当領域（無い場合は undefined）
  */
-function findTopPriorityArea(areas: ZoningArea[], x: number, y: number): ZoningArea | undefined {
+export function findTopPriorityArea(areas: ZoningArea[], x: number, y: number): ZoningArea | undefined {
   let best: ZoningArea | undefined;
   for (const area of areas) {
     if (!pointInPolygon(x, y, area.polygon)) continue;
@@ -215,7 +215,7 @@ function findTopPriorityArea(areas: ZoningArea[], x: number, y: number): ZoningA
  * @param ny 法線 Y
  * @returns 回転角 (rad)
  */
-function snapAngleTo90Deg(nx: number, ny: number): number {
+export function snapAngleTo90Deg(nx: number, ny: number): number {
   const raw = Math.atan2(-ny, -nx);
   return Math.round(raw / (Math.PI / 2)) * (Math.PI / 2);
 }
@@ -228,7 +228,7 @@ function snapAngleTo90Deg(nx: number, ny: number): number {
  * @param by チャンク内ブロック Y
  * @returns ブロック中心 [wx, wy] (m)
  */
-function blockCenter(cx: number, cy: number, bx: number, by: number): [number, number] {
+export function blockCenter(cx: number, cy: number, bx: number, by: number): [number, number] {
   return [
     cx * CHUNK_METERS + (bx + 0.5) * PLACEMENT_BLOCK_METERS,
     cy * CHUNK_METERS + (by + 0.5) * PLACEMENT_BLOCK_METERS,
@@ -251,7 +251,7 @@ function blockCenter(cx: number, cy: number, bx: number, by: number): [number, n
 function isNonBuildingRole(project: MapProject, globalBx: number, globalBy: number): boolean {
   if (project.tileRoles === undefined) return false;
   const role = project.tileRoles[`${globalBx},${globalBy}`] ?? 'park';
-  return role === 'park' || role === 'water';
+  return role === 'park' || role === 'plaza' || role === 'water';
 }
 
 /**

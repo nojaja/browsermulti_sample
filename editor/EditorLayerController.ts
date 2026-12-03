@@ -37,7 +37,7 @@ import type { EditorCommand, MapEditorStore } from './MapEditorStore';
 
 export type EditorLayer = 'graph' | 'chunk' | 'tile' | 'elevation' | 'object';
 export type EdgeKind = 'road' | 'sidewalk' | 'railway' | 'river';
-export type TileRole = 'residential' | 'commercial' | 'office' | 'park' | 'water' | 'industrial';
+export type TileRole = 'residential' | 'commercial' | 'office' | 'park' | 'plaza' | 'water' | 'industrial';
 export type TileBrushMode = 'pen' | 'rect' | 'circle' | 'fill';
 
 /** タイル層の描画方式の表示名（ペン / 矩形塗りつぶし / 円錐塗りつぶし / 塗りつぶし） */
@@ -63,6 +63,7 @@ export const TILE_ROLE_COLORS: Record<TileRole, string> = {
   commercial: '#ec4899',
   office: '#38bdf8',
   park: '#22c55e',
+  plaza: '#cbd5e1',
   water: '#2563eb',
   industrial: '#a855f7',
 };
@@ -116,7 +117,16 @@ export type SelectedItemDetail =
   | { kind: 'chunk_range'; minCx: number; maxCx: number; minCy: number; maxCy: number; commonBiomeId: string | null }
   | { kind: 'tile_cell'; bx: number; by: number; role: TileRole }
   | { kind: 'tile_range'; minBx: number; maxBx: number; minBy: number; maxBy: number; commonRole: TileRole | null }
-  | { kind: 'elevation_cell'; rx: number; ry: number; z: number; slopeEast: boolean; slopeSouth: boolean }
+  | {
+      kind: 'elevation_cell';
+      rx: number;
+      ry: number;
+      z: number;
+      slopeNorth: boolean;
+      slopeEast: boolean;
+      slopeSouth: boolean;
+      slopeWest: boolean;
+    }
   | {
       kind: 'elevation_range';
       minRx: number;
@@ -124,8 +134,10 @@ export type SelectedItemDetail =
       minRy: number;
       maxRy: number;
       commonZ: number | null;
+      commonSlopeNorth: boolean | null;
       commonSlopeEast: boolean | null;
       commonSlopeSouth: boolean | null;
+      commonSlopeWest: boolean | null;
     }
   | {
       kind: 'edge';
@@ -155,7 +167,13 @@ interface GridRange {
   maxY: number;
 }
 
-type ElevationPatch = { z?: number; slopeEast?: boolean; slopeSouth?: boolean };
+type ElevationPatch = {
+  z?: number;
+  slopeNorth?: boolean;
+  slopeEast?: boolean;
+  slopeSouth?: boolean;
+  slopeWest?: boolean;
+};
 type IdListKey = 'nodes' | 'edges' | 'objects';
 type IdListItem<K extends IdListKey> = NonNullable<MapProject[K]>[number];
 
@@ -440,16 +458,26 @@ function summarizeTerrainRange(
   cells: TerrainCell[],
   cols: number,
   r: GridRange,
-): { commonZ: number | null; commonSlopeEast: boolean | null; commonSlopeSouth: boolean | null } {
+): {
+  commonZ: number | null;
+  commonSlopeNorth: boolean | null;
+  commonSlopeEast: boolean | null;
+  commonSlopeSouth: boolean | null;
+  commonSlopeWest: boolean | null;
+} {
   const inRange = cells.filter((_, idx) => inGridRange(r, idx % cols, Math.floor(idx / cols)));
   const first = cells[r.minY * cols + r.minX];
   const firstZ = first?.z ?? 0;
+  const firstNorth = first?.slopeNorth ?? true;
   const firstEast = first?.slopeEast ?? true;
   const firstSouth = first?.slopeSouth ?? true;
+  const firstWest = first?.slopeWest ?? true;
   return {
     commonZ: inRange.every((c) => c.z === firstZ) ? firstZ : null,
+    commonSlopeNorth: inRange.every((c) => (c.slopeNorth ?? true) === firstNorth) ? firstNorth : null,
     commonSlopeEast: inRange.every((c) => c.slopeEast === firstEast) ? firstEast : null,
     commonSlopeSouth: inRange.every((c) => c.slopeSouth === firstSouth) ? firstSouth : null,
+    commonSlopeWest: inRange.every((c) => (c.slopeWest ?? true) === firstWest) ? firstWest : null,
   };
 }
 
@@ -463,8 +491,10 @@ function summarizeTerrainRange(
 function patchTerrainCell(c: TerrainCell, z: number | undefined, patch: ElevationPatch): TerrainCell {
   return {
     z: z ?? c.z,
+    slopeNorth: patch.slopeNorth ?? c.slopeNorth ?? true,
     slopeEast: patch.slopeEast ?? c.slopeEast,
     slopeSouth: patch.slopeSouth ?? c.slopeSouth,
+    slopeWest: patch.slopeWest ?? c.slopeWest ?? true,
   };
 }
 
@@ -507,8 +537,10 @@ function patchElevationSelection(
   return {
     ...sel,
     commonZ: z ?? sel.commonZ,
+    commonSlopeNorth: patch.slopeNorth ?? sel.commonSlopeNorth,
     commonSlopeEast: patch.slopeEast ?? sel.commonSlopeEast,
     commonSlopeSouth: patch.slopeSouth ?? sel.commonSlopeSouth,
+    commonSlopeWest: patch.slopeWest ?? sel.commonSlopeWest,
   };
 }
 
@@ -2072,8 +2104,10 @@ export class EditorLayerController {
       rx,
       ry,
       z: cell?.z ?? 0,
+      slopeNorth: cell?.slopeNorth ?? true,
       slopeEast: cell?.slopeEast ?? true,
       slopeSouth: cell?.slopeSouth ?? true,
+      slopeWest: cell?.slopeWest ?? true,
     };
   }
 
@@ -2291,7 +2325,7 @@ export class EditorLayerController {
       const rx = idx % newCols;
       const ry = Math.floor(idx / newCols);
       const prev = rx < oldCols && ry < oldRows ? proj.terrainCells[ry * oldCols + rx] : undefined;
-      return prev ? { ...prev } : { z: 0, slopeEast: true, slopeSouth: true };
+      return prev ? { ...prev } : { z: 0, slopeNorth: true, slopeEast: true, slopeSouth: true, slopeWest: true };
     });
 
     const prevSpec = structuredClone(proj.spec);
@@ -2323,16 +2357,5 @@ export class EditorLayerController {
       chunksY: nextChunksY,
     };
     this.store.applyCommand(replaceFieldsCommand({ spec: prevSpec, id: latest.id }, { spec: nextSpec, id: nextSpec.id ?? latest.id }));
-  }
-
-  /**
-   * メタ情報 (style) を更新する
-   * @param buildingStyle 建物スタイル（未指定は undefined）
-   */
-  updateMetaStyle(buildingStyle: 'v2_window_box' | 'v3_glb' | undefined): void {
-    const proj = this.store.getProject();
-    const prevStyle = proj.style ? { ...proj.style } : undefined;
-    const nextStyle = buildingStyle ? { buildingStyle } : undefined;
-    this.store.applyCommand(replaceFieldsCommand({ style: prevStyle }, { style: nextStyle }));
   }
 }

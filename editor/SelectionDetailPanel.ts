@@ -250,6 +250,7 @@ function tileDetailHtml(sel: TileSel): string {
     optionHtml('commercial', '商業', curRole === 'commercial') +
     optionHtml('office', 'オフィス', curRole === 'office') +
     optionHtml('park', '公園・緑地', curRole === 'park') +
+    optionHtml('plaza', '広場', curRole === 'plaza') +
     optionHtml('water', '水域', curRole === 'water') +
     optionHtml('industrial', '工業・倉庫', curRole === 'industrial') +
     `</select>`
@@ -297,17 +298,25 @@ function elevationDetailHtml(sel: ElevSel): string {
     ? `(${sel.rx}, ${sel.ry})`
     : `(${sel.minRx}..${sel.maxRx}, ${sel.minRy}..${sel.maxRy}) [${(sel.maxRx - sel.minRx + 1) * (sel.maxRy - sel.minRy + 1)}件]`;
   const curZ = isCell ? sel.z : sel.commonZ;
+  const curSN = isCell ? sel.slopeNorth : sel.commonSlopeNorth;
   const curSE = isCell ? sel.slopeEast : sel.commonSlopeEast;
   const curSS = isCell ? sel.slopeSouth : sel.commonSlopeSouth;
+  const curSW = isCell ? sel.slopeWest : sel.commonSlopeWest;
   return (
     `<b>種別:</b> 標高セル (25m)<br/><b>範囲:</b> ${countText}<br/>` +
     `<b>標高 (m / 最大64):</b><br/>` +
     `<input id="detail-elev-z" type="number" min="-64" max="64" step="0.5" value="${curZ ?? ''}" style="${INPUT_STYLE}" /><br/>` +
+    `<b>北側スロープ:</b><br/>` +
+    slopeSelectHtml('detail-elev-sn', curSN) +
+    `<br/>` +
     `<b>東側スロープ:</b><br/>` +
     slopeSelectHtml('detail-elev-se', curSE) +
     `<br/>` +
     `<b>南側スロープ:</b><br/>` +
-    slopeSelectHtml('detail-elev-ss', curSS)
+    slopeSelectHtml('detail-elev-ss', curSS) +
+    `<br/>` +
+    `<b>西側スロープ:</b><br/>` +
+    slopeSelectHtml('detail-elev-sw', curSW)
   );
 }
 
@@ -323,6 +332,12 @@ function bindElevationDetail(layerCtrl: EditorLayerController, onEdited: () => v
     layerCtrl.updateSelectedElevation({ z: Number(zInput.value) });
     onEdited();
   });
+  const snSel = document.getElementById('detail-elev-sn') as HTMLSelectElement | null;
+  snSel?.addEventListener('change', () => {
+    if (snSel.value === '') return;
+    layerCtrl.updateSelectedElevation({ slopeNorth: snSel.value === 'true' });
+    onEdited();
+  });
   const seSel = document.getElementById('detail-elev-se') as HTMLSelectElement | null;
   seSel?.addEventListener('change', () => {
     if (seSel.value === '') return;
@@ -333,6 +348,12 @@ function bindElevationDetail(layerCtrl: EditorLayerController, onEdited: () => v
   ssSel?.addEventListener('change', () => {
     if (ssSel.value === '') return;
     layerCtrl.updateSelectedElevation({ slopeSouth: ssSel.value === 'true' });
+    onEdited();
+  });
+  const swSel = document.getElementById('detail-elev-sw') as HTMLSelectElement | null;
+  swSel?.addEventListener('change', () => {
+    if (swSel.value === '') return;
+    layerCtrl.updateSelectedElevation({ slopeWest: swSel.value === 'true' });
     onEdited();
   });
 }

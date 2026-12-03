@@ -339,8 +339,12 @@ function findBuildingWithWestClearance(world: WorldState): { tx: number; ty: num
     const targetTx = found!.tx;
     const targetTy = found!.ty;
 
-    const wallLeftEdge = targetTx * ts;
-    const car = world.spawnVehicle('sedan', wallLeftEdge - 1.25, (targetTy + 0.5) * ts, 0);
+    const centerY = (targetTy + 0.5) * ts;
+    const hitBox = world.map.buildingBoxes?.find(
+      (b) => centerY >= b.minY && centerY <= b.maxY && targetTx * ts >= b.minX && targetTx * ts <= b.maxX,
+    );
+    const wallLeftEdge = hitBox ? hitBox.minX : targetTx * ts;
+    const car = world.spawnVehicle('sedan', wallLeftEdge - 1.25, centerY, 0);
     car.vx = 18;
     car.vy = 8;
 
