@@ -183,6 +183,19 @@ function scaledDisplaySize(meta: SpriteStackMetaEntry, pxToMeters: number): Stac
 const RENDER_CULL_RANGE_METERS = 160;
 
 /**
+ * 描画範囲外（カメラから 160m 超）かどうかを判定する
+ * @param x 対象 X
+ * @param y 対象 Y
+ * @param camX カメラ中心 X
+ * @param camY カメラ中心 Y
+ * @param hasCam カメラ対象が存在するか
+ * @returns 範囲外の場合 true
+ */
+function isOutOfRenderRange(x: number, y: number, camX: number, camY: number, hasCam: boolean): boolean {
+  return hasCam && (Math.abs(x - camX) > RENDER_CULL_RANGE_METERS || Math.abs(y - camY) > RENDER_CULL_RANGE_METERS);
+}
+
+/**
  * 描画範囲外（カメラから 160m 超）の場合にメッシュと影を非表示にして true を返す
  * @param x 対象 X
  * @param y 対象 Y
@@ -202,17 +215,52 @@ function hideIfOutOfRenderRange(
   mesh: THREE.Object3D | undefined,
   shadow?: THREE.Object3D | undefined,
 ): boolean {
-  if (
-    !mesh ||
-    !hasCam ||
-    (Math.abs(x - camX) <= RENDER_CULL_RANGE_METERS && Math.abs(y - camY) <= RENDER_CULL_RANGE_METERS)
-  ) {
+  if (!mesh || !isOutOfRenderRange(x, y, camX, camY, hasCam)) {
     return false;
   }
   mesh.visible = false;
   if (shadow) shadow.visible = false;
   return true;
 }
+
+const MAX_TIRE_SMOKES = 256;
+const TIRE_SMOKE_VERT = /* glsl */ `
+uniform float uTime;
+attribute vec3 aOrigin;
+attribute vec2 aTiming;
+varying float vAlpha;
+
+void main() {
+  float spawnTime = aTiming.x;
+  float maxTtl = aTiming.y;
+  float elapsed = uTime - spawnTime;
+  float progress = maxTtl > 0.0 ? elapsed / maxTtl : 1.0;
+
+  if (spawnTime < 0.0 || progress < 0.0 || progress >= 1.0) {
+    vAlpha = 0.0;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  float scale = 1.0 + progress * 1.4;
+  vec3 worldPos = vec3(
+    aOrigin.x + position.x * scale,
+    aOrigin.y + elapsed * 0.7 + position.y * scale,
+    aOrigin.z + position.z * scale
+  );
+  vAlpha = max(0.0, 0.55 * (1.0 - progress));
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(worldPos, 1.0);
+}
+`;
+
+const TIRE_SMOKE_FRAG = /* glsl */ `
+varying float vAlpha;
+
+void main() {
+  if (vAlpha <= 0.01) discard;
+  gl_FragColor = vec4(0.945, 0.961, 0.976, vAlpha);
+}
+`;
 
 /**
  * SpriteStackRenderer
@@ -258,7 +306,26 @@ export class SpriteStackRenderer {
   private sparkGroup = new THREE.Group();
   private staticPropGroup = new THREE.Group();
   private trainGroup: THREE.Group | null = null;
-  private activeSmokes: Array<{ mesh: THREE.Mesh; ttl: number; maxTtl: number }> = [];
+  private readonly smokeMesh: THREE.InstancedMesh;
+  private readonly smokeMat: THREE.ShaderMaterial;
+  private readonly smokeOrigins = new Float32Array(MAX_TIRE_SMOKES * 3);
+  private readonly smokeTimings = new Float32Array(MAX_TIRE_SMOKES * 2);
+  private readonly smokeOriginAttr: THREE.InstancedBufferAttribute;
+  private readonly smokeTimingAttr: THREE.InstancedBufferAttribute;
+  private smokeCursor = 0;
+  private smokeElapsed = 0;
+  private readonly hazardMeshes = new Map<string, THREE.Mesh>();
+  private readonly oilHazardGeo = new THREE.CircleGeometry(1.1, 10);
+  private readonly mineHazardGeo = new THREE.CylinderGeometry(0.35, 0.4, 0.2, 8);
+  private readonly oilHazardMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+  private readonly mineHazardMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  private readonly projectileSpherePool: THREE.Mesh[] = [];
+  private readonly projectileSphereGeo = new THREE.SphereGeometry(1, 6, 6);
+  private readonly projectileSphereMatMap = new Map<number, THREE.MeshBasicMaterial>();
+  private readonly rocketSamplesBuf: RocketProjectileSample[] = [];
+  private readonly molotovSamplesBuf: MolotovProjectileSample[] = [];
+  private readonly tracerSamplesBuf: TracerSample[] = [];
+  private readonly molotovZonesBuf: MolotovFireZoneSample[] = [];
   private enableHeadlights: boolean;
   private stackGeoCache = new Map<string, THREE.BufferGeometry>();
   private fireZoneVfxAccum = 0.04;
@@ -302,6 +369,36 @@ export class SpriteStackRenderer {
     this.xrayMesh = new THREE.Mesh(new THREE.PlaneGeometry(XRAY_PLANE_WIDTH, XRAY_PLANE_HEIGHT), xrayMat);
     this.xrayMesh.renderOrder = RENDER_LAYERS.XRAY.renderOrder;
     this.xrayMesh.visible = false;
+
+    this.oilHazardGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
+      this.smokeTimings[i * 2] = -1;
+      this.smokeTimings[i * 2 + 1] = 0.35;
+    }
+    const smokeGeo = new THREE.CircleGeometry(0.32, 8);
+    smokeGeo.rotateX(-Math.PI / 2);
+    this.smokeOriginAttr = new THREE.InstancedBufferAttribute(this.smokeOrigins, 3);
+    this.smokeTimingAttr = new THREE.InstancedBufferAttribute(this.smokeTimings, 2);
+    this.smokeOriginAttr.setUsage(THREE.DynamicDrawUsage);
+    this.smokeTimingAttr.setUsage(THREE.DynamicDrawUsage);
+    smokeGeo.setAttribute('aOrigin', this.smokeOriginAttr);
+    smokeGeo.setAttribute('aTiming', this.smokeTimingAttr);
+    this.smokeMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: TIRE_SMOKE_VERT,
+      fragmentShader: TIRE_SMOKE_FRAG,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.smokeMesh = new THREE.InstancedMesh(smokeGeo, this.smokeMat, MAX_TIRE_SMOKES);
+    this.smokeMesh.frustumCulled = false;
+    this.smokeMesh.renderOrder = RENDER_LAYERS.VFX.renderOrder;
+    const identityMat = new THREE.Matrix4();
+    for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
+      this.smokeMesh.setMatrixAt(i, identityMat);
+    }
+    this.smokeMesh.instanceMatrix.needsUpdate = true;
+    this.smokeGroup.add(this.smokeMesh);
 
     this.group.add(
       this.decals.mesh,
@@ -1256,15 +1353,15 @@ export class SpriteStackRenderer {
     const hasCam = camTarget !== undefined;
 
     this.syncVehicles(world, dt, camX, camY, hasCam);
-    this.syncPlayers(world, localPlayerId, dt);
+    this.syncPlayers(world, localPlayerId, dt, camX, camY, hasCam);
     this.syncPlayerCorpses(world, camX, camY, hasCam);
     this.syncPedestrians(world, dt, camX, camY, hasCam);
     this.syncPickups(world, camX, camY, hasCam);
-    this.syncProjectiles(world, dt);
-    this.syncHazards(world);
-    this.syncTrain(world);
-    this.syncCombatEvents(world, dt);
-    this.syncFlamethrowerStream(world, dt);
+    this.syncProjectiles(world, dt, camX, camY, hasCam);
+    this.syncHazards(world, camX, camY, hasCam);
+    this.syncTrain(world, camX, camY, hasCam);
+    this.syncCombatEvents(world, dt, camX, camY, hasCam);
+    this.syncFlamethrowerStream(world, dt, camX, camY, hasCam);
     this.updateTireSmokes(dt);
 
     this.vfxPool.update(dt);
@@ -1643,29 +1740,59 @@ export class SpriteStackRenderer {
    * @param world ワールド状態
    * @param localPlayerId ローカルプレイヤーID
    * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description 全プレイヤーのビジュアルとローカルプレイヤー用 X-Ray シルエットを同期する。
    */
-  private syncPlayers(world: WorldState, localPlayerId: string, dt = 0): void {
+  private syncPlayers(world: WorldState, localPlayerId: string, dt = 0, camX = 0, camY = 0, hasCam = false): void {
     for (const p of world.players.values()) {
-      let mesh = this.playerMeshes.get(p.id);
-      let shadow = this.playerShadows.get(p.id);
-      if (!mesh) {
-        const { baseKey, fallbackColor } = this.getActorAppearance(p);
-        mesh = this.createCharacterMesh(fallbackColor, baseKey, p.isTagTarget);
-        mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
-        this.playerMeshes.set(p.id, mesh);
-        this.group.add(mesh);
+      this.syncSinglePlayer(p, world, localPlayerId, dt, camX, camY, hasCam);
+    }
+  }
 
-        shadow = this.createPlayerShadow();
-        this.playerShadows.set(p.id, shadow);
-        this.group.add(shadow);
-      }
-      this.syncCharacterActorVisual(p, mesh, shadow, world, !p.alive && p.respawnTimer > 0, dt);
+  /**
+   * 単一プレイヤーのビジュアル・影・X-Ray 同期
+   * @param p プレイヤーアクター
+   * @param world ワールド状態
+   * @param localPlayerId ローカルプレイヤーID
+   * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   */
+  private syncSinglePlayer(
+    p: PlayerActor,
+    world: WorldState,
+    localPlayerId: string,
+    dt: number,
+    camX: number,
+    camY: number,
+    hasCam: boolean,
+  ): void {
+    let mesh = this.playerMeshes.get(p.id);
+    let shadow = this.playerShadows.get(p.id);
+    if (p.id !== localPlayerId && isOutOfRenderRange(p.x, p.y, camX, camY, hasCam)) {
+      if (mesh) mesh.visible = false;
+      if (shadow) shadow.visible = false;
+      return;
+    }
+    if (!mesh) {
+      const { baseKey, fallbackColor } = this.getActorAppearance(p);
+      mesh = this.createCharacterMesh(fallbackColor, baseKey, p.isTagTarget);
+      mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+      this.playerMeshes.set(p.id, mesh);
+      this.group.add(mesh);
 
-      if (p.id === localPlayerId) {
-        this.xrayMesh.visible = p.alive;
-        this.placeXraySilhouette(world, p.x, p.y, p.z);
-      }
+      shadow = this.createPlayerShadow();
+      this.playerShadows.set(p.id, shadow);
+      this.group.add(shadow);
+    }
+    this.syncCharacterActorVisual(p, mesh, shadow, world, !p.alive && p.respawnTimer > 0, dt);
+
+    if (p.id === localPlayerId) {
+      this.xrayMesh.visible = p.alive;
+      this.placeXraySilhouette(world, p.x, p.y, p.z);
     }
   }
 
@@ -1871,21 +1998,63 @@ export class SpriteStackRenderer {
    * 弾丸メッシュ同期
    * @param world ワールド状態
    * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description 飛翔中の全弾丸を現在の座標・高度で再配置し、ロケット弾は専用VFXシステムへ同期する。
    */
-  private syncProjectiles(world: WorldState, dt: number): void {
-    while (this.projectileGroup.children.length > 0) {
-      this.projectileGroup.remove(this.projectileGroup.children[0]);
-    }
-    const rocketSamples: RocketProjectileSample[] = [];
-    const molotovSamples: MolotovProjectileSample[] = [];
-    const tracerSamples: TracerSample[] = [];
+  private syncProjectiles(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
+    const rocketSamples = this.rocketSamplesBuf;
+    const molotovSamples = this.molotovSamplesBuf;
+    const tracerSamples = this.tracerSamplesBuf;
+    rocketSamples.length = 0;
+    molotovSamples.length = 0;
+    tracerSamples.length = 0;
+    let sphereIdx = 0;
+
     for (const prj of world.projectiles) {
-      this.collectProjectileVisual(world, prj, rocketSamples, molotovSamples, tracerSamples);
+      if (isOutOfRenderRange(prj.x, prj.y, camX, camY, hasCam)) continue;
+      sphereIdx = this.collectProjectileVisual(world, prj, rocketSamples, molotovSamples, tracerSamples, sphereIdx);
+    }
+    for (let i = sphereIdx; i < this.projectileSpherePool.length; i++) {
+      this.projectileSpherePool[i].visible = false;
     }
     this.muzzleVfx.syncTracers(tracerSamples);
     this.rocketTrailVfx.syncRockets(rocketSamples, dt);
     this.molotovVfx.syncProjectiles(molotovSamples, dt);
+  }
+
+  /**
+   * 弾丸球メッシュ用共有マテリアルを取得または生成する
+   * @param colorHex 色コード
+   * @returns マテリアル
+   */
+  private getProjectileSphereMaterial(colorHex: number): THREE.MeshBasicMaterial {
+    let mat = this.projectileSphereMatMap.get(colorHex);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      this.projectileSphereMatMap.set(colorHex, mat);
+    }
+    return mat;
+  }
+
+  /**
+   * プールから弾丸球メッシュを取得または拡張する
+   * @param index プールインデックス
+   * @param colorHex 色コード
+   * @returns 球メッシュ
+   */
+  private acquireProjectileSphere(index: number, colorHex: number): THREE.Mesh {
+    const mat = this.getProjectileSphereMaterial(colorHex);
+    while (this.projectileSpherePool.length <= index) {
+      const m = new THREE.Mesh(this.projectileSphereGeo, mat);
+      m.visible = false;
+      this.projectileGroup.add(m);
+      this.projectileSpherePool.push(m);
+    }
+    const mesh = this.projectileSpherePool[index];
+    if (mesh.material !== mat) mesh.material = mat;
+    return mesh;
   }
 
   /**
@@ -1895,6 +2064,8 @@ export class SpriteStackRenderer {
    * @param rocketSamples ロケットサンプル配列
    * @param molotovSamples 火炎瓶サンプル配列
    * @param tracerSamples トレーサーサンプル配列
+   * @param sphereIdx 球メッシュプール利用インデックス
+   * @returns 更新後の球メッシュプール利用インデックス
    */
   private collectProjectileVisual(
     world: WorldState,
@@ -1902,62 +2073,109 @@ export class SpriteStackRenderer {
     rocketSamples: RocketProjectileSample[],
     molotovSamples: MolotovProjectileSample[],
     tracerSamples: TracerSample[],
-  ): void {
+    sphereIdx: number,
+  ): number {
     const prjGroundZ = world.getGroundElevationAt(prj.x, prj.y);
     const prjZ = prjGroundZ + (prj.z ?? 0.9);
     if (prj.weaponId === 'rocket') {
       rocketSamples.push({ id: prj.id, x: prj.x, y: prj.y, z: prjZ, vx: prj.vx, vy: prj.vy });
-      return;
+      return sphereIdx;
     }
     if (prj.weaponId === 'molotov') {
       molotovSamples.push({ id: prj.id, x: prj.x, y: prj.y, z: prj.z ?? 0.6, groundZ: prjGroundZ });
-      return;
+      return sphereIdx;
     }
-    if (prj.weaponId === 'flamethrower') return;
+    if (prj.weaponId === 'flamethrower') return sphereIdx;
     if (prj.explosionRadius <= 0 && prj.weaponId !== 'electro_gun') {
       tracerSamples.push({ x: prj.x, y: prj.y, z: prjZ - 0.15, vx: prj.vx, vy: prj.vy });
-      return;
+      return sphereIdx;
     }
     const { color, radius } = this.resolveProjectileStyle(prj.weaponId, prj.explosionRadius);
-    const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 6, 6), new THREE.MeshBasicMaterial({ color }));
+    const m = this.acquireProjectileSphere(sphereIdx, color);
+    m.scale.setScalar(radius);
     m.position.set(prj.x, prjZ, prj.y);
-    this.projectileGroup.add(m);
+    m.visible = true;
+    return sphereIdx + 1;
   }
 
   /**
    * 路面ハザード（オイル・地雷）同期
    * @param world ワールド状態
-   * @description 設置されたオイル溜まりや地雷メッシュを再配置する。
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   * @description 設置されたオイル溜まりや地雷メッシュをプール再利用・範囲外カリング付きで同期する。
    */
-  private syncHazards(world: WorldState): void {
-    while (this.hazardGroup.children.length > 0) {
-      this.hazardGroup.remove(this.hazardGroup.children[0]);
-    }
+  private syncHazards(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
+    const activeIds = this.activeIdsBuf;
+    activeIds.clear();
     for (const h of world.hazards) {
-      const m = new THREE.Mesh(
-        h.kind === 'oil' ? new THREE.CircleGeometry(1.1, 10) : new THREE.CylinderGeometry(0.35, 0.4, 0.2, 8),
-        new THREE.MeshBasicMaterial({ color: h.kind === 'oil' ? 0x09090b : 0xef4444 }),
+      activeIds.add(h.id);
+      this.syncSingleHazard(h, world, camX, camY, hasCam);
+    }
+    for (const [id, mesh] of this.hazardMeshes.entries()) {
+      if (activeIds.has(id)) continue;
+      this.hazardGroup.remove(mesh);
+      this.hazardMeshes.delete(id);
+    }
+  }
+
+  /**
+   * 単一ハザード（オイル・地雷）のプール同期・範囲外カリング
+   * @param h ハザードエンティティ
+   * @param world ワールド状態
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   */
+  private syncSingleHazard(
+    h: WorldState['hazards'][number],
+    world: WorldState,
+    camX: number,
+    camY: number,
+    hasCam: boolean,
+  ): void {
+    let m = this.hazardMeshes.get(h.id);
+    if (isOutOfRenderRange(h.x, h.y, camX, camY, hasCam)) {
+      if (m) m.visible = false;
+      return;
+    }
+    if (!m) {
+      m = new THREE.Mesh(
+        h.kind === 'oil' ? this.oilHazardGeo : this.mineHazardGeo,
+        h.kind === 'oil' ? this.oilHazardMat : this.mineHazardMat,
       );
-      if (h.kind === 'oil') m.rotation.x = -Math.PI / 2;
-      const hGroundZ = world.getGroundElevationAt(h.x, h.y);
-      m.position.set(h.x, hGroundZ + RENDER_LAYERS.DECAL.yOffset + 0.02, h.y);
       m.renderOrder = RENDER_LAYERS.DECAL.renderOrder;
+      this.hazardMeshes.set(h.id, m);
       this.hazardGroup.add(m);
     }
+    if (!m.visible || m.position.x !== h.x || m.position.z !== h.y) {
+      const hGroundZ = world.getGroundElevationAt(h.x, h.y);
+      m.position.set(h.x, hGroundZ + RENDER_LAYERS.DECAL.yOffset + 0.02, h.y);
+    }
+    m.visible = true;
   }
 
   /**
    * 山手線環状列車同期
    * @param world ワールド状態
-   * @description 稼働中の環状列車の位置と向きを更新する。
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   * @description 稼働中の環状列車の位置と向きを更新する（範囲外は非表示）。
    */
-  private syncTrain(world: WorldState): void {
+  private syncTrain(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     if (!world.train.active) return;
+    if (isOutOfRenderRange(world.train.x, world.train.y, camX, camY, hasCam)) {
+      if (this.trainGroup) this.trainGroup.visible = false;
+      return;
+    }
     if (!this.trainGroup) {
       this.trainGroup = this.createVehicleStack('train');
       this.group.add(this.trainGroup);
     }
     this.upgradeVehicleToSpriteStack(this.trainGroup, 'train');
+    this.trainGroup.visible = true;
     const trGroundZ = world.getGroundElevationAt(world.train.x, world.train.y);
     this.trainGroup.position.set(world.train.x, trGroundZ + 0.4, world.train.y);
     this.trainGroup.rotation.y = -world.train.angle;
@@ -1967,21 +2185,28 @@ export class SpriteStackRenderer {
    * 爆発・銃撃・出血・放水・炎・電撃・火花イベント同期
    * @param world ワールド状態
    * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description フレーム内に発生した各種戦闘VFX・デカール・動的ライトを発行する。
    */
-  private syncCombatEvents(world: WorldState, dt: number): void {
-    this.syncExplosionEvents(world);
-    this.syncShotMuzzleEvents(world);
-    this.syncBloodAndEnvEvents(world, dt);
+  private syncCombatEvents(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
+    this.syncExplosionEvents(world, camX, camY, hasCam);
+    this.syncShotMuzzleEvents(world, camX, camY, hasCam);
+    this.syncBloodAndEnvEvents(world, dt, camX, camY, hasCam);
   }
 
   /**
    * 爆発エフェクト・デカール・動的ライト同期
    * @param world ワールド状態
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description 爆発発生時の焦げ跡デカール・爆風VFX・瞬間ポイントライトを発行する。
    */
-  private syncExplosionEvents(world: WorldState): void {
+  private syncExplosionEvents(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     for (const exp of world.recentExplosions) {
+      if (isOutOfRenderRange(exp.x, exp.y, camX, camY, hasCam)) continue;
       const groundZ = world.getGroundElevationAt(exp.x, exp.y);
       if (exp.detail === 'grenade') {
         this.molotovVfx.spawnSmallExplosion({
@@ -2102,10 +2327,14 @@ export class SpriteStackRenderer {
   /**
    * 銃撃マズルフラッシュ・発光同期
    * @param world ワールド状態
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description 素手以外の発砲イベントに対してプロシージャルマズルフラッシュと瞬間ライトを生成する。
    */
-  private syncShotMuzzleEvents(world: WorldState): void {
+  private syncShotMuzzleEvents(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     for (const shot of world.recentShots) {
+      if (isOutOfRenderRange(shot.x, shot.y, camX, camY, hasCam)) continue;
       this.emitSingleShotVfx(world, shot);
     }
   }
@@ -2200,9 +2429,12 @@ export class SpriteStackRenderer {
    * 火炎放射器の連続放射ストリーム同期
    * @param world ワールド状態
    * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description 射撃タイマーが残存するプレイヤーの銃口から毎フレーム高密度な炎パーティクルを放射する。
    */
-  private syncFlamethrowerStream(world: WorldState, dt: number): void {
+  private syncFlamethrowerStream(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
     for (const [playerId, remaining] of this.flamethrowerEmitTimers.entries()) {
       const nextRemaining = remaining - dt;
       const shooter = world.players.get(playerId);
@@ -2212,7 +2444,8 @@ export class SpriteStackRenderer {
         !shooter ||
         !shooter.alive ||
         shooter.vehicleId !== null ||
-        activeSlot?.id !== 'flamethrower'
+        activeSlot?.id !== 'flamethrower' ||
+        isOutOfRenderRange(shooter.x, shooter.y, camX, camY, hasCam)
       ) {
         this.flamethrowerEmitTimers.delete(playerId);
         this.flamethrowerVfx.endStream(playerId);
@@ -2252,22 +2485,39 @@ export class SpriteStackRenderer {
    * 出血・放水・炎・電撃・火花イベント同期
    * @param world ワールド状態
    * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description 出血・血溜まり・放水・延焼炎・電撃アーク・壁面火花を各VFXシステムへ発行する。
    */
-  private syncBloodAndEnvEvents(world: WorldState, dt: number): void {
+  private syncBloodAndEnvEvents(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
+    this.emitBloodAndWaterEvents(world, camX, camY, hasCam);
+    this.syncFireZoneVfx(world, dt, camX, camY, hasCam);
+    this.lightningRenderer.sync(world.activeLightningArcs, dt);
+    for (const sp of world.recentSparks) {
+      if (isOutOfRenderRange(sp.x, sp.y, camX, camY, hasCam)) continue;
+      this.vfxPool.spawnSpark(sp.x, sp.y, sp.vx, sp.vy, sp.paintHex);
+    }
+  }
+
+  /**
+   * 出血・血溜まり・放水イベントを範囲外カリング付きで発行する
+   * @param world ワールド状態
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   */
+  private emitBloodAndWaterEvents(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     for (const blood of world.recentBloodSparks) {
+      if (isOutOfRenderRange(blood.x, blood.y, camX, camY, hasCam)) continue;
       this.vfxPool.spawnBloodSpark(blood.x, blood.y, blood.dirX, blood.dirY);
       if (blood.isFatal && !blood.isCharred) {
         this.decals.addBloodPool(blood.x, blood.y, world.getGroundElevationAt(blood.x, blood.y));
       }
     }
     for (const jet of world.recentWaterJets) {
+      if (isOutOfRenderRange(jet.x, jet.y, camX, camY, hasCam)) continue;
       this.vfxPool.spawnWaterSplash(jet.x, jet.y, jet.angle);
-    }
-    this.syncFireZoneVfx(world, dt);
-    this.lightningRenderer.sync(world.activeLightningArcs, dt);
-    for (const sp of world.recentSparks) {
-      this.vfxPool.spawnSpark(sp.x, sp.y, sp.vx, sp.vy, sp.paintHex);
     }
   }
 
@@ -2275,11 +2525,15 @@ export class SpriteStackRenderer {
    * 火炎瓶・路面延焼ゾーン (FireZone) の多層炎上VFX・動的ライト同期
    * @param world ワールド状態
    * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    */
-  private syncFireZoneVfx(world: WorldState, dt: number): void {
-    const molotovZones: MolotovFireZoneSample[] = [];
+  private syncFireZoneVfx(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
+    const molotovZones = this.molotovZonesBuf;
+    molotovZones.length = 0;
     for (const fz of world.fireZones) {
-      if (fz.source === 'molotov') {
+      if (fz.source === 'molotov' && !isOutOfRenderRange(fz.x, fz.y, camX, camY, hasCam)) {
         molotovZones.push({
           id: fz.id,
           x: fz.x,
@@ -2301,7 +2555,26 @@ export class SpriteStackRenderer {
 
     const emitSmoke = this.fireZoneSmokeCounter % 3 === 0;
     this.fireZoneSmokeCounter++;
-    for (const fz of world.fireZones) {
+    this.emitFireZoneParticles(world.fireZones, emitSmoke, camX, camY, hasCam);
+  }
+
+  /**
+   * 非火炎瓶の延焼ゾーンパーティクルと火炎ライトを範囲外カリング付きで発行する
+   * @param fireZones 延焼ゾーン一覧
+   * @param emitSmoke 煙を同時生成するか
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   */
+  private emitFireZoneParticles(
+    fireZones: WorldState['fireZones'],
+    emitSmoke: boolean,
+    camX: number,
+    camY: number,
+    hasCam: boolean,
+  ): void {
+    for (const fz of fireZones) {
+      if (isOutOfRenderRange(fz.x, fz.y, camX, camY, hasCam)) continue;
       if (fz.source !== 'molotov') {
         this.vfxPool.spawnFireZoneFlame(fz.x, fz.y, fz.radius, emitSmoke);
       }
@@ -2312,59 +2585,54 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * タイヤ煙パーティクル更新
+   * タイヤ煙パーティクル GPU 時間更新
    * @param dt 経過時間（秒）
-   * @description 発生済みタイヤ煙の拡大・上昇・フェードアウトと寿命破棄を処理する。
+   * @description 経過時間を GPU シェーダ uniform へ渡す（毎フレームの CPU ループ・行列転送ゼロ）。
    */
   private updateTireSmokes(dt: number): void {
-    for (let i = this.activeSmokes.length - 1; i >= 0; i--) {
-      const s = this.activeSmokes[i];
-      s.ttl -= dt;
-      const progress = 1 - s.ttl / s.maxTtl;
-      s.mesh.scale.setScalar(1 + progress * 1.4);
-      s.mesh.position.y += dt * 0.7;
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.55 * (1 - progress));
-      if (s.ttl <= 0) {
-        this.smokeGroup.remove(s.mesh);
-        this.activeSmokes.splice(i, 1);
-      }
-    }
+    this.smokeElapsed += dt;
+    this.smokeMat.uniforms.uTime.value = this.smokeElapsed;
   }
 
   /**
    * タイヤ白煙生成
    *
-   * ドリフトや急ブレーキ中のタイヤ位置に短寿命の白い円形煙メッシュを生成する。
-   * スキッド走行時の視覚的迫力を高めるため。
+   * ドリフトや急ブレーキ中のタイヤ位置に GPU インスタンスリングバッファへ白煙を登録する。
+   * メッシュ・マテリアル生成や GC スパイクを完全に排除するため。
    * @param x ワールド X 座標
    * @param y ワールド Y 座標
    */
   private spawnTireSmoke(x: number, y: number): void {
-    const puff = new THREE.Mesh(
-      new THREE.CircleGeometry(0.32, 8),
-      new THREE.MeshBasicMaterial({
-        color: 0xf1f5f9,
-        transparent: true,
-        opacity: 0.55,
-        depthWrite: false,
-      }),
-    );
-    puff.rotation.x = -Math.PI / 2;
-    puff.position.set(x, RENDER_LAYERS.VFX.yOffset, y);
-    puff.renderOrder = RENDER_LAYERS.VFX.renderOrder;
-    this.smokeGroup.add(puff);
-    this.activeSmokes.push({ mesh: puff, ttl: 0.35, maxTtl: 0.35 });
+    const i = this.smokeCursor;
+    this.smokeCursor = (this.smokeCursor + 1) % MAX_TIRE_SMOKES;
+    const i3 = i * 3;
+    const i2 = i * 2;
+    this.smokeOrigins[i3] = x;
+    this.smokeOrigins[i3 + 1] = RENDER_LAYERS.VFX.yOffset;
+    this.smokeOrigins[i3 + 2] = y;
+    this.smokeTimings[i2] = this.smokeElapsed;
+    this.smokeTimings[i2 + 1] = 0.35;
+    this.smokeOriginAttr.needsUpdate = true;
+    this.smokeTimingAttr.needsUpdate = true;
   }
 
   /**
    * アクティブタイヤ煙数取得
    *
-   * 現在表示中のタイヤ煙メッシュ数を返す。
+   * 現在表示中のタイヤ煙インスタンス数を返す。
    * テストでのドリフト煙発生検証やデバッグ監視のため。
    * @returns アクティブなタイヤ煙の数
    */
   getActiveSmokeCount(): number {
-    return this.activeSmokes.length;
+    let count = 0;
+    for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
+      const spawnTime = this.smokeTimings[i * 2];
+      const maxTtl = this.smokeTimings[i * 2 + 1];
+      if (spawnTime >= 0 && this.smokeElapsed - spawnTime < maxTtl) {
+        count++;
+      }
+    }
+    return count;
   }
 
   /**

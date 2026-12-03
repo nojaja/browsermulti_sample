@@ -153,6 +153,25 @@ export interface MapSpecMeta {
   biomes: BiomeDefinition[];
 }
 
+export interface MapPrecomputedData {
+  /** 地形に沿う配置オブジェクトの z 座標が事前解決済みか */
+  objectZPrebaked?: boolean;
+  /** 事前抽出済みの道路線分リスト */
+  roadSegments?: Array<{ x0: number; y0: number; x1: number; y1: number }>;
+  /** 事前計算済みの Dual-Grid 水域セル */
+  dualWaterCells?: Array<{
+    cx: number;
+    cy: number;
+    size: number;
+    mask: number;
+    mode: 'park_curve' | 'plaza_wall';
+    zLand: number;
+    zWater: number;
+    zCorners: [number, number, number, number];
+    landColorHex: number;
+  }>;
+}
+
 export interface MapProject {
   version: string;
   id?: string;
@@ -164,6 +183,7 @@ export interface MapProject {
   objects?: MapObjectPlacement[];
   chunkBiomes?: Record<string, string>;
   tileRoles?: Record<string, string>;
+  precomputed?: MapPrecomputedData;
 }
 
 export interface ChunkSummary {

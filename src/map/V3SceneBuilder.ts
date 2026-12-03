@@ -139,14 +139,92 @@ export interface PopulateV3SceneOptions {
 type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
 
 /**
+ * チャンクバケット辞書またはエントリ辞書から (cx, cy) のレンダリングエントリを取得・作成する
+ * @param entries エントリ辞書
+ * @param worldGroup 親グループ
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @returns V3ChunkRenderEntry
+ */
+function ensureChunkEntry(
+  entries: Map<string, V3ChunkRenderEntry>,
+  worldGroup: THREE.Group,
+  cx: number,
+  cy: number,
+): V3ChunkRenderEntry {
+  const key = `${cx},${cy}`;
+  let entry = entries.get(key);
+  if (!entry) {
+    const group = new THREE.Group();
+    worldGroup.add(group);
+    entry = {
+      cx,
+      cy,
+      centerX: (cx + 0.5) * CHUNK_SIZE_METERS,
+      centerY: (cy + 0.5) * CHUNK_SIZE_METERS,
+      group,
+      grassGroup: null,
+    };
+    entries.set(key, entry);
+  }
+  return entry;
+}
+
+/**
+ * 三角形頂点配列 (9要素/三角形) をチャンク (cx, cy) ごとに分割する
+ * @param verts 三角形頂点列 ([x, y, z, ...])
+ * @returns チャンク座標と Float32Array のリスト
+ */
+function splitTrianglesByChunk(verts: Float32Array): Array<{ cx: number; cy: number; verts: Float32Array }> {
+  if (verts.length === 0) return [];
+  const buckets = new Map<string, { cx: number; cy: number; arr: number[] }>();
+  for (let i = 0; i + 8 < verts.length; i += 9) {
+    const cx = toChunkIdx((verts[i] + verts[i + 3] + verts[i + 6]) / 3);
+    const cy = toChunkIdx((verts[i + 2] + verts[i + 5] + verts[i + 8]) / 3);
+    const key = `${cx},${cy}`;
+    let b = buckets.get(key);
+    if (!b) {
+      b = { cx, cy, arr: [] };
+      buckets.set(key, b);
+    }
+    b.arr.push(
+      verts[i],
+      verts[i + 1],
+      verts[i + 2],
+      verts[i + 3],
+      verts[i + 4],
+      verts[i + 5],
+      verts[i + 6],
+      verts[i + 7],
+      verts[i + 8],
+    );
+  }
+  const out: Array<{ cx: number; cy: number; verts: Float32Array }> = [];
+  for (const b of buckets.values()) {
+    out.push({ cx: b.cx, cy: b.cy, verts: new Float32Array(b.arr) });
+  }
+  return out;
+}
+
+/**
  * 25m 連続スロープ＆崖地形メッシュ（標高に応じた頂点カラーで起伏を視認しやすくする）
  * @param worldGroup 追加先
  * @param terrainVertices チャンクごとの地形頂点
+ * @param chunksX 横チャンク数
+ * @param chunkEntries チャンクエントリ辞書
  */
-function addTerrainMeshes(worldGroup: THREE.Group, terrainVertices: Float32Array[]): void {
+function addTerrainMeshes(
+  worldGroup: THREE.Group,
+  terrainVertices: Float32Array[],
+  chunksX: number,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+): void {
   const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  for (const verts of terrainVertices) {
+  for (let idx = 0; idx < terrainVertices.length; idx++) {
+    const verts = terrainVertices[idx];
     if (verts.length === 0) continue;
+    const cx = idx % chunksX;
+    const cy = Math.floor(idx / chunksX);
     const tGeo = new THREE.BufferGeometry();
     tGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
     const colors = new Float32Array(verts.length);
@@ -158,50 +236,71 @@ function addTerrainMeshes(worldGroup: THREE.Group, terrainVertices: Float32Array
     }
     tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     tGeo.computeVertexNormals();
-    worldGroup.add(new THREE.Mesh(tGeo, terrainMat));
+    ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(new THREE.Mesh(tGeo, terrainMat));
   }
 }
 
 /**
- * 三角形頂点列を 1 枚のメッシュとして追加する（空なら何もしない）
+ * 三角形頂点列をチャンク分割してメッシュを追加する（空なら何もしない）
  * @param worldGroup 追加先
  * @param verts 三角形頂点（[x, 高さ, y]）
  * @param material マテリアル
+ * @param chunkEntries チャンクエントリ辞書
+ * @param userDataTag 任意の userData フラグ名
  */
-function addTriangleMesh(worldGroup: THREE.Group, verts: Float32Array, material: THREE.Material): void {
+function addChunkedTriangleMesh(
+  worldGroup: THREE.Group,
+  verts: Float32Array,
+  material: THREE.Material,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+  userDataTag?: string,
+): void {
   if (verts.length === 0) return;
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-  geo.computeVertexNormals();
-  worldGroup.add(new THREE.Mesh(geo, material));
+  for (const part of splitTrianglesByChunk(verts)) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(part.verts, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, material);
+    if (userDataTag) mesh.userData[userDataTag] = true;
+    ensureChunkEntry(chunkEntries, worldGroup, part.cx, part.cy).group.add(mesh);
+  }
 }
 
 /**
  * 4 レイヤー道路（車道・歩道・区画線）と路面標示（横断歩道・停止線・スクランブル表示）
  * @param worldGroup 追加先
  * @param desc シーン記述子
+ * @param chunkEntries チャンクエントリ辞書
  */
-function addRoadLayers(worldGroup: THREE.Group, desc: PreviewSceneDescriptor): void {
-  addTriangleMesh(
+function addRoadLayers(
+  worldGroup: THREE.Group,
+  desc: PreviewSceneDescriptor,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+): void {
+  addChunkedTriangleMesh(
     worldGroup,
     desc.roadVertices,
     new THREE.MeshLambertMaterial({ color: 0x262b33, side: THREE.DoubleSide }),
+    chunkEntries,
   );
-  addTriangleMesh(
+  addChunkedTriangleMesh(
     worldGroup,
     desc.sidewalkVertices,
     new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }),
+    chunkEntries,
   );
-  addTriangleMesh(
+  addChunkedTriangleMesh(
     worldGroup,
     desc.lineVertices,
     new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide }),
+    chunkEntries,
   );
   // 坂で片側が沈まないよう、ドメインが地形に密着させたメッシュをそのまま描く（terrain_elevation_and_road_draping_spec §7）
-  addTriangleMesh(
+  addChunkedTriangleMesh(
     worldGroup,
     desc.decalVertices,
     new THREE.MeshBasicMaterial({ color: 0xf1f5f9, side: THREE.DoubleSide }),
+    chunkEntries,
   );
 }
 
@@ -213,15 +312,22 @@ const ELEVATED_SHADOW_MIN_HEIGHT = 2;
  * @param worldGroup 追加先
  * @param desc シーン記述子
  * @param groundAt 地面の高さ
+ * @param chunkEntries チャンクエントリ辞書
  */
-function addElevatedShadows(worldGroup: THREE.Group, desc: PreviewSceneDescriptor, groundAt: GroundHeightFn): void {
+function addElevatedShadows(
+  worldGroup: THREE.Group,
+  desc: PreviewSceneDescriptor,
+  groundAt: GroundHeightFn,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+): void {
   for (const verts of [desc.roadVertices, desc.sidewalkVertices]) {
-    const mesh = buildShadowTrianglesMesh(
-      projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT),
-    );
-    if (!mesh) continue;
-    mesh.userData.elevatedShadow = true;
-    worldGroup.add(mesh);
+    const projected = projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
+    for (const part of splitTrianglesByChunk(projected)) {
+      const mesh = buildShadowTrianglesMesh(part.verts);
+      if (!mesh) continue;
+      mesh.userData.elevatedShadow = true;
+      ensureChunkEntry(chunkEntries, worldGroup, part.cx, part.cy).group.add(mesh);
+    }
   }
 }
 
@@ -366,11 +472,16 @@ const GRASS_HEIGHT_METERS = 0.65;
  * 1 チャンク分のプロシージャル構造物メッシュ群を構築する
  * @param bucket チャンク環境バケット
  * @param assets 共有アセット（アトラス・テクスチャ・風 uniform・地面の高さ）
+ * @param entry チャンク可視制御エントリ
  * @returns チャンク可視制御エントリ
  */
-function buildChunkEnvGroup(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): V3ChunkRenderEntry {
+function buildChunkEnvGroup(
+  bucket: ChunkEnvBucket,
+  assets: ChunkEnvAssets,
+  entry: V3ChunkRenderEntry,
+): V3ChunkRenderEntry {
   const { meta, tex, plazaTex, grassTex, windUniform, groundAt, shadowField } = assets;
-  const group = new THREE.Group();
+  const group = entry.group;
   const candidates: Array<THREE.Object3D | null> = [
     buildProceduralBuildingsMesh(bucket.buildings, meta, tex),
     buildProceduralRoofsMesh(bucket.buildings, meta, tex),
@@ -412,14 +523,8 @@ function buildChunkEnvGroup(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): V3C
   for (const obj of candidates) {
     if (obj) group.add(obj);
   }
-  return {
-    cx: bucket.cx,
-    cy: bucket.cy,
-    centerX: (bucket.cx + 0.5) * CHUNK_SIZE_METERS,
-    centerY: (bucket.cy + 0.5) * CHUNK_SIZE_METERS,
-    group,
-    grassGroup,
-  };
+  entry.grassGroup = grassGroup;
+  return entry;
 }
 
 /**
@@ -428,12 +533,14 @@ function buildChunkEnvGroup(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): V3C
  * @param env プロシージャル環境記述子
  * @param groundAt 地面の高さ（影を貼る面）
  * @param shadowField 建物・高架の影の場（影の中の草を暗くする）
+ * @param chunkEntries チャンクエントリ辞書
  */
 async function addProceduralEnvironment(
   worldGroup: THREE.Group,
   env: PreviewSceneDescriptor['proceduralEnv'],
   groundAt: GroundHeightFn,
   shadowField: ShadowField,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
 ): Promise<void> {
   const { meta, tex } = await loadBuildingAtlas();
   const windUniform = { value: 0 };
@@ -447,13 +554,10 @@ async function addProceduralEnvironment(
     shadowField,
   };
   const buckets = splitEnvByChunk(env);
-  const entries: V3ChunkRenderEntry[] = [];
   for (const bucket of buckets.values()) {
-    const entry = buildChunkEnvGroup(bucket, assets);
-    worldGroup.add(entry.group);
-    entries.push(entry);
+    const entry = ensureChunkEntry(chunkEntries, worldGroup, bucket.cx, bucket.cy);
+    buildChunkEnvGroup(bucket, assets, entry);
   }
-  worldGroup.userData.v3ChunkEntries = entries;
   worldGroup.userData.gpuWindUniform = windUniform;
 }
 
@@ -494,31 +598,45 @@ function addPickupMarkers(worldGroup: THREE.Group, markers: PreviewSceneDescript
 }
 
 /**
- * 正規化済み 3D モデル（建物・街灯・自販機・信号機・施設）
+ * 正規化済み 3D モデル（建物・街灯・自販機・信号機・施設）をチャンク別に配置する
  * @param worldGroup 追加先
  * @param instances モデルの配置
  * @param groundAt 地面の高さ（影を貼る面）
+ * @param chunkEntries チャンクエントリ辞書
  */
 async function addModelInstances(
   worldGroup: THREE.Group,
   instances: PreviewSceneDescriptor['modelInstances'],
   groundAt: GroundHeightFn,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
 ): Promise<void> {
-  const casters = await Promise.all(
+  const chunkCasters = new Map<string, Array<ReturnType<typeof computeModelShadowCaster>>>();
+  await Promise.all(
     instances.map(async (inst) => {
       const proto = await loadV3ModelPrototype(inst.modelPath);
       const clone = proto.clone();
       clone.position.set(inst.x, inst.z, inst.y);
       clone.rotation.y = inst.rotationRad;
       clone.scale.setScalar(inst.scale);
-      worldGroup.add(clone);
+      const cx = toChunkIdx(inst.x);
+      const cy = toChunkIdx(inst.y);
+      ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(clone);
       clone.updateMatrixWorld(true);
-      return computeModelShadowCaster(clone, inst.z);
+      const key = `${cx},${cy}`;
+      let list = chunkCasters.get(key);
+      if (!list) {
+        list = [];
+        chunkCasters.set(key, list);
+      }
+      list.push(computeModelShadowCaster(clone, inst.z));
     }),
   );
-  // 配置オブジェクト（街灯・自販機・信号機など）の投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
-  const shadow = buildShadowCastersMesh(casters, groundAt);
-  if (shadow) worldGroup.add(shadow);
+  // 配置オブジェクト（街灯・自販機・信号機など）の投影シャドウをチャンクごとに構築
+  for (const [key, casters] of chunkCasters.entries()) {
+    const [cxStr, cyStr] = key.split(',');
+    const shadow = buildShadowCastersMesh(casters, groundAt);
+    if (shadow) ensureChunkEntry(chunkEntries, worldGroup, Number(cxStr), Number(cyStr)).group.add(shadow);
+  }
 }
 
 /**
@@ -539,17 +657,16 @@ export async function populateV3SceneGroup(
   while (worldGroup.children.length > 0) {
     worldGroup.remove(worldGroup.children[0]);
   }
+  const chunkEntries = new Map<string, V3ChunkRenderEntry>();
   const desc = buildPreviewSceneDescriptor(project, manifest);
-  addTerrainMeshes(worldGroup, desc.terrainVertices);
-  addRoadLayers(worldGroup, desc);
+  addTerrainMeshes(worldGroup, desc.terrainVertices, project.spec.chunksX, chunkEntries);
+  addRoadLayers(worldGroup, desc, chunkEntries);
   const groundAt = createShadowGroundFn(project);
-  addElevatedShadows(worldGroup, desc, groundAt);
+  addElevatedShadows(worldGroup, desc, groundAt, chunkEntries);
   const shadowField = buildSceneShadowField(desc, groundAt);
   worldGroup.userData.shadowField = shadowField;
-  await addProceduralEnvironment(worldGroup, desc.proceduralEnv, groundAt, shadowField);
+  await addProceduralEnvironment(worldGroup, desc.proceduralEnv, groundAt, shadowField, chunkEntries);
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
-  await addModelInstances(worldGroup, desc.modelInstances, groundAt);
-  worldGroup.traverse((obj) => {
-    obj.frustumCulled = false;
-  });
+  await addModelInstances(worldGroup, desc.modelInstances, groundAt, chunkEntries);
+  worldGroup.userData.v3ChunkEntries = Array.from(chunkEntries.values());
 }

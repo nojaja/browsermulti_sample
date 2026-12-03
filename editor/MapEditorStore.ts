@@ -3,6 +3,7 @@ import {
   evaluateEdgeCenterline,
   getProjectTerrainSurface,
   placeChunkBlocks,
+  precomputeMapProject,
   resolveWorldObjects,
 } from '../domain/index';
 import { ROAD_WIDTH_METERS } from '../domain/road/profiles';
@@ -390,6 +391,14 @@ export class MapEditorStore {
    */
   exportJson(): string {
     return JSON.stringify(this.project, null, 2);
+  }
+
+  /**
+   * 事前計算メタデータ（オブジェクト標高・道路線分・水域セル）を付与して整形 JSON にする
+   * @returns 事前計算済み JSON 文字列
+   */
+  exportPrecompiledJson(): string {
+    return JSON.stringify(precomputeMapProject(this.project), null, 2);
   }
 
   /**

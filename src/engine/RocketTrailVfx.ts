@@ -50,17 +50,46 @@ void main() {
 `;
 
 const TRAIL_VERTEX_SHADER = /* glsl */ `
-attribute float aAge;
+uniform float uTime;
+attribute vec3 aStartPos;
+attribute vec3 aVelocity;
+attribute vec2 aTiming;
 attribute float aSeed;
+attribute float aSize;
 varying vec2 vUv;
 varying float vAge;
 varying float vSeed;
 
 void main() {
   vUv = uv;
-  vAge = aAge;
   vSeed = aSeed;
-  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  float spawnTime = aTiming.x;
+  float lifetime = aTiming.y;
+  float elapsed = uTime - spawnTime;
+  float age = lifetime > 0.0 ? elapsed / lifetime : 1.0;
+  vAge = age;
+
+  if (spawnTime < 0.0 || age < 0.0 || age >= 1.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  // 空気抵抗 drag = exp(-4.0 * t) の解析積分による GPU 位置計算
+  float dragIntegral = (1.0 - exp(-4.0 * elapsed)) * 0.25;
+  vec3 worldPos = vec3(
+    aStartPos.x + aVelocity.x * dragIntegral,
+    aStartPos.y + aVelocity.y * elapsed,
+    aStartPos.z + aVelocity.z * dragIntegral
+  );
+
+  float scale = aSize * (0.55 + age * 1.35);
+  float angle = aSeed * 6.2831853;
+  float c = cos(angle);
+  float s = sin(angle);
+  vec3 scaled = position * scale;
+  vec3 rotated = vec3(scaled.x * c + scaled.z * s, scaled.y, -scaled.x * s + scaled.z * c);
+
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(worldPos + rotated, 1.0);
 }
 `;
 
@@ -157,15 +186,20 @@ export class RocketTrailVfx {
   readonly maxParticles: number;
   readonly maxRockets: number;
 
-  private readonly positions: Float32Array;
+  private readonly startPositions: Float32Array;
   private readonly velocities: Float32Array;
+  private readonly timings: Float32Array;
   private readonly ages: Float32Array;
-  private readonly lifetimes: Float32Array;
   private readonly seeds: Float32Array;
   private readonly sizes: Float32Array;
 
+  private readonly startPosAttr: THREE.InstancedBufferAttribute;
+  private readonly velocityAttr: THREE.InstancedBufferAttribute;
+  private readonly timingAttr: THREE.InstancedBufferAttribute;
   private readonly ageAttr: THREE.InstancedBufferAttribute;
   private readonly seedAttr: THREE.InstancedBufferAttribute;
+  private readonly sizeAttr: THREE.InstancedBufferAttribute;
+  private readonly trailMat: THREE.ShaderMaterial;
   private readonly dummy = new THREE.Object3D();
 
   private readonly bodyGeo: THREE.CylinderGeometry;
@@ -190,24 +224,42 @@ export class RocketTrailVfx {
     this.maxParticles = maxParticles;
     this.maxRockets = maxRockets;
 
-    this.positions = new Float32Array(maxParticles * 3);
+    this.startPositions = new Float32Array(maxParticles * 3);
     this.velocities = new Float32Array(maxParticles * 3);
+    this.timings = new Float32Array(maxParticles * 2);
+    for (let i = 0; i < maxParticles; i++) {
+      this.timings[i * 2] = -1.0;
+      this.timings[i * 2 + 1] = 0.42;
+    }
     this.ages = new Float32Array(maxParticles).fill(1.0);
-    this.lifetimes = new Float32Array(maxParticles).fill(0.42);
     this.seeds = new Float32Array(maxParticles);
     this.sizes = new Float32Array(maxParticles).fill(1.0);
 
     const quadGeo = new THREE.PlaneGeometry(1, 1);
     quadGeo.rotateX(-Math.PI / 2);
 
+    this.startPosAttr = new THREE.InstancedBufferAttribute(this.startPositions, 3);
+    this.velocityAttr = new THREE.InstancedBufferAttribute(this.velocities, 3);
+    this.timingAttr = new THREE.InstancedBufferAttribute(this.timings, 2);
     this.ageAttr = new THREE.InstancedBufferAttribute(this.ages, 1);
     this.seedAttr = new THREE.InstancedBufferAttribute(this.seeds, 1);
-    this.ageAttr.setUsage(THREE.DynamicDrawUsage);
+    this.sizeAttr = new THREE.InstancedBufferAttribute(this.sizes, 1);
+
+    this.startPosAttr.setUsage(THREE.DynamicDrawUsage);
+    this.velocityAttr.setUsage(THREE.DynamicDrawUsage);
+    this.timingAttr.setUsage(THREE.DynamicDrawUsage);
     this.seedAttr.setUsage(THREE.DynamicDrawUsage);
+    this.sizeAttr.setUsage(THREE.DynamicDrawUsage);
+
+    quadGeo.setAttribute('aStartPos', this.startPosAttr);
+    quadGeo.setAttribute('aVelocity', this.velocityAttr);
+    quadGeo.setAttribute('aTiming', this.timingAttr);
     quadGeo.setAttribute('aAge', this.ageAttr);
     quadGeo.setAttribute('aSeed', this.seedAttr);
+    quadGeo.setAttribute('aSize', this.sizeAttr);
 
-    const trailMat = new THREE.ShaderMaterial({
+    this.trailMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
       transparent: true,
       depthWrite: false,
       blending: THREE.CustomBlending,
@@ -218,10 +270,9 @@ export class RocketTrailVfx {
       fragmentShader: TRAIL_FRAGMENT_SHADER,
     });
 
-    this.particleMesh = new THREE.InstancedMesh(quadGeo, trailMat, maxParticles);
+    this.particleMesh = new THREE.InstancedMesh(quadGeo, this.trailMat, maxParticles);
     this.particleMesh.frustumCulled = false;
     this.particleMesh.renderOrder = RENDER_LAYERS.VFX.renderOrder;
-    this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.initParticleMatrices();
     this.group.add(this.particleMesh);
 
@@ -257,7 +308,9 @@ export class RocketTrailVfx {
    * 初期状態の全パーティクル行列をゼロスケールで初期化する。
    */
   private initParticleMatrices(): void {
-    this.dummy.scale.setScalar(0);
+    this.dummy.position.set(0, 0, 0);
+    this.dummy.rotation.set(0, 0, 0);
+    this.dummy.scale.setScalar(1);
     this.dummy.updateMatrix();
     for (let i = 0; i < this.maxParticles; i++) {
       this.particleMesh.setMatrixAt(i, this.dummy.matrix);
@@ -398,75 +451,37 @@ export class RocketTrailVfx {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % this.maxParticles;
     const idx3 = i * 3;
+    const idx2 = i * 2;
 
     const jitter = 0.14;
-    this.positions[idx3] = worldX - dirX * 0.42 + (Math.random() - 0.5) * jitter;
-    this.positions[idx3 + 1] = worldY + 0.02 + Math.random() * 0.06;
-    this.positions[idx3 + 2] = worldZ - dirZ * 0.42 + (Math.random() - 0.5) * jitter;
+    this.startPositions[idx3] = worldX - dirX * 0.42 + (Math.random() - 0.5) * jitter;
+    this.startPositions[idx3 + 1] = worldY + 0.02 + Math.random() * 0.06;
+    this.startPositions[idx3 + 2] = worldZ - dirZ * 0.42 + (Math.random() - 0.5) * jitter;
 
     const kick = 1.8 + Math.random() * 1.1;
     this.velocities[idx3] = -dirX * kick + (Math.random() - 0.5) * 0.85;
     this.velocities[idx3 + 1] = 0.48;
     this.velocities[idx3 + 2] = -dirZ * kick + (Math.random() - 0.5) * 0.85;
 
-    this.ages[i] = 0.0;
-    this.lifetimes[i] = 0.48 + Math.random() * 0.22;
+    this.timings[idx2] = this.elapsedTime;
+    this.timings[idx2 + 1] = 0.48 + Math.random() * 0.22;
     this.seeds[i] = Math.random();
     this.sizes[i] = 0.95 + Math.random() * 0.45;
+
+    this.startPosAttr.needsUpdate = true;
+    this.velocityAttr.needsUpdate = true;
+    this.timingAttr.needsUpdate = true;
     this.seedAttr.needsUpdate = true;
+    this.sizeAttr.needsUpdate = true;
   }
 
   /**
-   * 全トレイルパーティクルの寿命・位置・膨張スケールを更新し GPU バッファへ転送する。
+   * 経過時間を更新して GPU シェーダへ渡す（毎フレームの CPU 行列再計算・転送ゼロ）。
    * @param dt 経過時間（秒）
    */
   update(dt: number): void {
-    let dirty = false;
-    const drag = Math.max(0, 1.0 - dt * 4.0);
-
-    for (let i = 0; i < this.maxParticles; i++) {
-      if (this.ages[i] >= 1.0) continue;
-
-      dirty = true;
-      this.ages[i] += dt / this.lifetimes[i];
-      if (this.ages[i] >= 1.0) {
-        this.ages[i] = 1.0;
-        this.dummy.scale.setScalar(0);
-        this.dummy.updateMatrix();
-        this.particleMesh.setMatrixAt(i, this.dummy.matrix);
-        continue;
-      }
-
-      this.stepParticle(i, dt, drag);
-    }
-
-    if (dirty) {
-      this.particleMesh.instanceMatrix.needsUpdate = true;
-      this.ageAttr.needsUpdate = true;
-    }
-  }
-
-  /**
-   * 単一パーティクルの移動・減速・膨張と変換行列を更新する。
-   * @param index パーティクルインデックス
-   * @param dt 経過時間（秒）
-   * @param drag 空気抵抗減衰係数
-   */
-  private stepParticle(index: number, dt: number, drag: number): void {
-    const idx3 = index * 3;
-    this.positions[idx3] += this.velocities[idx3] * dt;
-    this.positions[idx3 + 1] += this.velocities[idx3 + 1] * dt;
-    this.positions[idx3 + 2] += this.velocities[idx3 + 2] * dt;
-
-    this.velocities[idx3] *= drag;
-    this.velocities[idx3 + 2] *= drag;
-
-    const scale = this.sizes[index] * (0.55 + this.ages[index] * 1.35);
-    this.dummy.position.set(this.positions[idx3], this.positions[idx3 + 1], this.positions[idx3 + 2]);
-    this.dummy.rotation.set(0, this.seeds[index] * Math.PI * 2, 0);
-    this.dummy.scale.setScalar(scale);
-    this.dummy.updateMatrix();
-    this.particleMesh.setMatrixAt(index, this.dummy.matrix);
+    this.elapsedTime += dt;
+    this.trailMat.uniforms.uTime.value = this.elapsedTime;
   }
 
   /**
@@ -476,7 +491,11 @@ export class RocketTrailVfx {
   getActiveParticleCount(): number {
     let count = 0;
     for (let i = 0; i < this.maxParticles; i++) {
-      if (this.ages[i] < 1.0) count++;
+      const spawnTime = this.timings[i * 2];
+      const life = this.timings[i * 2 + 1];
+      if (spawnTime >= 0 && this.elapsedTime - spawnTime < life) {
+        count++;
+      }
     }
     return count;
   }

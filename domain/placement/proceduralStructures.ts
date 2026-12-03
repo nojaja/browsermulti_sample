@@ -1768,15 +1768,16 @@ export function buildProceduralEnvironment(
   const includeVisualDetails = options?.includeVisualDetails ?? true;
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
   const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
+  const precomputed = project.precomputed;
   const out: EnvOutputAccumulator = {
     includeVisualDetails,
-    roadSegments: collectRoadSegments(project, nodeMap),
+    roadSegments: precomputed?.roadSegments ?? collectRoadSegments(project, nodeMap),
     buildings: [],
     parkPads: [],
     plazaPads: [],
     waterPads: [],
     waterShoreCurves: [],
-    dualWaterCells: [],
+    dualWaterCells: precomputed?.dualWaterCells ? precomputed.dualWaterCells.slice() : [],
     grassClumps: [],
     retainingWalls: includeVisualDetails ? collectRetainingWalls(project, surface) : [],
     surfaceGrid: includeVisualDetails
@@ -1791,9 +1792,37 @@ export function buildProceduralEnvironment(
       populateChunk(project, surface, nodeMap, cx, cy, out);
     }
   }
-  collectDualWaterCells(project, surface, out);
+  if (!precomputed?.dualWaterCells) {
+    collectDualWaterCells(project, surface, out);
+  }
   // 判定用の全体格子は結果に含めない
   out.surfaceGrid = null;
 
   return out;
+}
+
+/**
+ * マップエディタ保存・出力時に、データ量が爆発しない範囲で事前計算メタデータを付与する。
+ * 配置オブジェクトの地形標高 Z・道路線分・Dual-Grid 水域セルを事前解決してランタイム負荷を軽減する。
+ * @param project 元のマッププロジェクト
+ * @returns 事前計算メタデータ付きのマッププロジェクト
+ */
+export function precomputeMapProject(project: MapProject): MapProject {
+  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
+  const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
+  const roadSegments = collectRoadSegments(project, nodeMap);
+  const env = buildProceduralEnvironment({ ...project, precomputed: undefined });
+  const objects = project.objects?.map((obj) =>
+    obj.heightMode === 'manual' || !surface ? obj : { ...obj, z: surface.meshHeightAt(obj.x, obj.y) },
+  );
+
+  return {
+    ...project,
+    ...(objects ? { objects } : {}),
+    precomputed: {
+      objectZPrebaked: true,
+      roadSegments,
+      dualWaterCells: env.dualWaterCells,
+    },
+  };
 }

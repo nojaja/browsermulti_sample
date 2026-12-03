@@ -145,6 +145,7 @@ export class FlamethrowerVfx {
   private nextSeq = 1;
   private activeCount = 0;
   private elapsedTime = 0;
+  private wasIdle = true;
 
   /** 炎の初速 (m/s) */
   speed = 19.0;
@@ -343,7 +344,15 @@ export class FlamethrowerVfx {
     }
 
     this.activeCount = count;
-    this.rebuildRibbonGeometry();
+    if (count === 0) {
+      if (!this.wasIdle) {
+        this.mesh.geometry.setDrawRange(0, 0);
+        this.wasIdle = true;
+      }
+    } else {
+      this.wasIdle = false;
+      this.rebuildRibbonGeometry();
+    }
     this.updateLight(count, avgX, avgY, avgZ);
   }
 

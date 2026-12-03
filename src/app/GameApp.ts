@@ -3079,9 +3079,9 @@ export class GameApp {
       airHeight,
     );
 
-    const head = new THREE.Vector3(local.x, local.z + 0.8, local.y);
+    const head = this.seeThroughHeadTmp.set(local.x, local.z + 0.8, local.y);
     const { screenU, screenV, fragZ } = computePlayerScreenState(this.cameraCtrl.camera, head);
-    const size = this.renderer.getSize(new THREE.Vector2());
+    const size = this.renderer.getSize(this.rendererSizeTmp);
     const dpr = this.renderer.getPixelRatio();
     const radiusPx = computeCutoutRadiusPx(this.cameraCtrl.camera, head, size.x * dpr, size.y * dpr);
     if (this.chunkRenderer) {
@@ -3228,9 +3228,13 @@ export class GameApp {
     this.updateHudRanks(ranksEl);
     if (timerEl) {
       const rem = this.world.rules.getRemainingSec();
-      timerEl.innerHTML = this.timerHud.isVisible()
+      const nextTimerHtml = this.timerHud.isVisible()
         ? `<div class="hud-lcd-timer">${this.timerHud.formatTime(rem)}</div>`
         : '';
+      if (nextTimerHtml !== this.lastTimerHtml) {
+        this.lastTimerHtml = nextTimerHtml;
+        timerEl.innerHTML = nextTimerHtml;
+      }
     }
 
     const lp = this.resolveFocusPlayer();
@@ -3325,6 +3329,9 @@ export class GameApp {
   }
 
   private lastHotbarSignature = '';
+  private lastTimerHtml = '';
+  private readonly seeThroughHeadTmp = new THREE.Vector3();
+  private readonly rendererSizeTmp = new THREE.Vector2();
 
   /**
    * 画面中央下インベントリ（ホットバー）HUDの更新

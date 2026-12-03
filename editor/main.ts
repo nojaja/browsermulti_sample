@@ -1033,7 +1033,7 @@ let mode: EditorMode = '2d';
     loadIntoEditor(loaded);
   });
   document.getElementById('btn-export-json')!.addEventListener('click', () => {
-    const blob = new Blob([store.exportJson()], { type: 'application/json' });
+    const blob = new Blob([store.exportPrecompiledJson()], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'map_project_v3.json';

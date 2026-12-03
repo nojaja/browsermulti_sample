@@ -316,15 +316,17 @@ const WORLD_OBJECT_ASSETS: Record<string, string> = {
  * @param project マッププロジェクト
  * @param obj 配置オブジェクト
  * @param hasTerrain 地形セルがあるか
+ * @param surface 事前計算済みの地形表面（任意）
  * @returns 標高 (m)
  */
 function resolveObjectZ(
   project: MapProject,
   obj: ReturnType<typeof resolveWorldObjects>[number],
   hasTerrain: boolean,
+  surface?: TerrainSurface,
 ): number {
-  if (obj.heightMode === 'manual' || !hasTerrain) return obj.z;
-  return getProjectTerrainSurface(project).meshHeightAt(obj.x, obj.y);
+  if (obj.heightMode === 'manual' || !hasTerrain || project.precomputed?.objectZPrebaked) return obj.z;
+  return (surface ?? getProjectTerrainSurface(project)).meshHeightAt(obj.x, obj.y);
 }
 
 /**
@@ -332,17 +334,19 @@ function resolveObjectZ(
  * @param project マッププロジェクト
  * @param manifest アセットマニフェスト
  * @param models モデル配置の出力先
+ * @param surface 事前計算済みの地形表面（任意）
  * @returns アイテム配置位置マーカー
  */
 function collectWorldObjects(
   project: MapProject,
   manifest: AssetManifest,
   models: PreviewModelInstance[],
+  surface?: TerrainSurface,
 ): PreviewSceneDescriptor['pickupMarkers'] {
   const pickupMarkers: PreviewSceneDescriptor['pickupMarkers'] = [];
   const hasTerrain = project.terrainCells.length > 0;
   for (const obj of resolveWorldObjects(project)) {
-    const resolvedZ = resolveObjectZ(project, obj, hasTerrain);
+    const resolvedZ = resolveObjectZ(project, obj, hasTerrain, surface);
     if (obj.kind.startsWith('pickup')) {
       pickupMarkers.push({ id: obj.id, kind: obj.kind, x: obj.x, y: obj.y, z: resolvedZ });
       continue;
@@ -397,7 +401,7 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
   );
   const modelInstances: PreviewModelInstance[] = [];
   const proceduralEnv = buildProceduralEnvironment(project);
-  const pickupMarkers = collectWorldObjects(project, manifest, modelInstances);
+  const pickupMarkers = collectWorldObjects(project, manifest, modelInstances, surface);
   return {
     terrainVertices,
     roadVertices: road.layer1RoadVertices,

@@ -9,6 +9,7 @@ export {
   type FootprintShape,
   type GrassClumpPlacement,
   type ParkPadDescriptor,
+  precomputeMapProject,
   type ProceduralBuildingDescriptor,
   type ProceduralBuildingLayer,
   type ProceduralEnvironmentResult,
