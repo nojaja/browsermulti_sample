@@ -67,23 +67,23 @@ interface AStarSearchContext {
  * グリッドインデックスと推定総コスト(fScore)のペアを O(log N) で管理する。
  */
 class MinScoreHeap {
-  private indices: number[] = [];
-  private scores: number[] = [];
+  private indices = new Int32Array(256);
+  private scores = new Float64Array(256);
+  private size = 0;
 
   /**
    * ヒープが空かどうかを返す。
    * @returns 空の場合は true
    */
   get isEmpty(): boolean {
-    return this.indices.length === 0;
+    return this.size === 0;
   }
 
   /**
-   * ヒープを空にリセットする（内部配列は再利用する）。
+   * ヒープを空にリセットする（内部 TypedArray バッファは再利用する）。
    */
   clear(): void {
-    this.indices.length = 0;
-    this.scores.length = 0;
+    this.size = 0;
   }
 
   /**
@@ -92,9 +92,19 @@ class MinScoreHeap {
    * @param score 推定総コスト fScore
    */
   push(index: number, score: number): void {
-    this.indices.push(index);
-    this.scores.push(score);
-    this.bubbleUp(this.indices.length - 1);
+    if (this.size === this.indices.length) {
+      const nextCap = this.indices.length * 2;
+      const nextIndices = new Int32Array(nextCap);
+      nextIndices.set(this.indices);
+      this.indices = nextIndices;
+      const nextScores = new Float64Array(nextCap);
+      nextScores.set(this.scores);
+      this.scores = nextScores;
+    }
+    const pos = this.size++;
+    this.indices[pos] = index;
+    this.scores[pos] = score;
+    this.bubbleUp(pos);
   }
 
   /**
@@ -102,14 +112,12 @@ class MinScoreHeap {
    * @returns 最小スコアのセルインデックス（空の場合は -1）
    */
   pop(): number {
-    const len = this.indices.length;
-    if (len === 0) return -1;
+    if (this.size === 0) return -1;
     const top = this.indices[0];
-    const lastIdx = this.indices.pop() ?? -1;
-    const lastScore = this.scores.pop() ?? 0;
-    if (len > 1) {
-      this.indices[0] = lastIdx;
-      this.scores[0] = lastScore;
+    const lastPos = --this.size;
+    if (lastPos > 0) {
+      this.indices[0] = this.indices[lastPos];
+      this.scores[0] = this.scores[lastPos];
       this.sinkDown(0);
     }
     return top;
@@ -138,7 +146,7 @@ class MinScoreHeap {
    * @param pos 開始インデックス
    */
   private sinkDown(pos: number): void {
-    const len = this.indices.length;
+    const len = this.size;
     const idx = this.indices[pos];
     const score = this.scores[pos];
     while (true) {

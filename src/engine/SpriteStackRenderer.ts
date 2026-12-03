@@ -326,6 +326,7 @@ export class SpriteStackRenderer {
   private readonly molotovSamplesBuf: MolotovProjectileSample[] = [];
   private readonly tracerSamplesBuf: TracerSample[] = [];
   private readonly molotovZonesBuf: MolotovFireZoneSample[] = [];
+  private readonly molotovZonePool: MolotovFireZoneSample[] = [];
   private enableHeadlights: boolean;
   private stackGeoCache = new Map<string, THREE.BufferGeometry>();
   private fireZoneVfxAccum = 0.04;
@@ -2532,17 +2533,33 @@ export class SpriteStackRenderer {
   private syncFireZoneVfx(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
     const molotovZones = this.molotovZonesBuf;
     molotovZones.length = 0;
+    let poolIdx = 0;
     for (const fz of world.fireZones) {
       if (fz.source === 'molotov' && !isOutOfRenderRange(fz.x, fz.y, camX, camY, hasCam)) {
-        molotovZones.push({
-          id: fz.id,
-          x: fz.x,
-          y: fz.y,
-          groundZ: world.getGroundElevationAt(fz.x, fz.y),
-          radius: fz.radius,
-          ttl: fz.ttl,
-          maxTtl: fz.maxTtl,
-        });
+        const groundZ = world.getGroundElevationAt(fz.x, fz.y);
+        let sample = this.molotovZonePool[poolIdx];
+        if (!sample) {
+          sample = {
+            id: fz.id,
+            x: fz.x,
+            y: fz.y,
+            groundZ,
+            radius: fz.radius,
+            ttl: fz.ttl,
+            maxTtl: fz.maxTtl,
+          };
+          this.molotovZonePool.push(sample);
+        } else {
+          sample.id = fz.id;
+          sample.x = fz.x;
+          sample.y = fz.y;
+          sample.groundZ = groundZ;
+          sample.radius = fz.radius;
+          sample.ttl = fz.ttl;
+          sample.maxTtl = fz.maxTtl;
+        }
+        poolIdx++;
+        molotovZones.push(sample);
       }
     }
     this.molotovVfx.syncFireZones(molotovZones);

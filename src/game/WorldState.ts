@@ -361,6 +361,17 @@ export class WorldState implements IWorldState {
       vehicleWeapon: null,
       vehicleWeaponAmmo: 0,
       vehicleFireCooldown: 0,
+      isNpc: undefined,
+      aiControlMode: undefined,
+      antennaAngle: undefined,
+      jammedAccelerator: undefined,
+      gangId: undefined,
+      isRoadblock: undefined,
+      passengersCount: undefined,
+      taxiFareTimer: undefined,
+      lastDamageBy: undefined,
+      collisionRecoilTimer: undefined,
+      aiDriver: undefined,
     };
     this.vehicles.set(id, v);
     return v;

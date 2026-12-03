@@ -167,15 +167,15 @@ type SurfaceKind = 'park' | 'plaza' | 'water';
 type BuildingKind = Exclude<StructureKind, 'park_greenery' | 'plaza_pavement'>;
 
 interface ChunkGridContext {
-  blocked: boolean[][];
-  graphBlocked: boolean[][];
-  steepSlope: boolean[][];
-  occupied: boolean[][];
-  roles: ZoneRole[][];
-  zoneIds: string[][];
-  heightMults: number[][];
-  facings: number[][];
-  surfaceKinds: SurfaceKind[][];
+  blocked: Uint8Array;
+  graphBlocked: Uint8Array;
+  steepSlope: Uint8Array;
+  occupied: Uint8Array;
+  roles: ZoneRole[];
+  zoneIds: string[];
+  heightMults: Float32Array;
+  facings: Float32Array;
+  surfaceKinds: SurfaceKind[];
 }
 
 /** buildProceduralEnvironment の実行オプション */
@@ -599,13 +599,10 @@ function canFitMergeSpan(
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   if (bx + sw > N || by + sh > N) return false;
   for (let dy = 0; dy < sh; dy++) {
+    const rowOff = (by + dy) * N + bx;
     for (let dx = 0; dx < sw; dx++) {
-      if (
-        ctx.blocked[by + dy][bx + dx] ||
-        ctx.occupied[by + dy][bx + dx] ||
-        ctx.roles[by + dy][bx + dx] !== role ||
-        ctx.zoneIds[by + dy][bx + dx] !== zoneId
-      ) {
+      const idx = rowOff + dx;
+      if (ctx.blocked[idx] || ctx.occupied[idx] || ctx.roles[idx] !== role || ctx.zoneIds[idx] !== zoneId) {
         return false;
       }
     }
@@ -641,7 +638,7 @@ function resolveMergeCandidates(role: ZoneRole, hash: number): Array<[number, nu
  */
 function tryMergeSpan(ctx: ChunkGridContext, bx: number, by: number, role: ZoneRole, hash: number): [number, number] {
   if (role !== 'office' && role !== 'commercial' && role !== 'industrial') return [1, 1];
-  const zoneId = ctx.zoneIds[by][bx];
+  const zoneId = ctx.zoneIds[by * PLACEMENT_BLOCKS_PER_CHUNK + bx];
   for (const [sw, sh] of resolveMergeCandidates(role, hash)) {
     if (canFitMergeSpan(ctx, bx, by, role, zoneId, sw, sh)) return [sw, sh];
   }
@@ -1165,8 +1162,8 @@ function blockDriveInFacilities(
   project: MapProject,
   cx: number,
   cy: number,
-  blocked: boolean[][],
-  graphBlocked: boolean[][],
+  blocked: Uint8Array,
+  graphBlocked: Uint8Array,
 ): void {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const B = PLACEMENT_BLOCK_METERS;
@@ -1178,9 +1175,10 @@ function blockDriveInFacilities(
     const by0 = Math.max(0, Math.floor((obj.y - r) / B) - cy * N);
     const by1 = Math.min(N - 1, Math.floor((obj.y + r) / B) - cy * N);
     for (let by = by0; by <= by1; by++) {
+      const rowOff = by * N;
       for (let bx = bx0; bx <= bx1; bx++) {
-        blocked[by][bx] = true;
-        graphBlocked[by][bx] = true;
+        blocked[rowOff + bx] = 1;
+        graphBlocked[rowOff + bx] = 1;
       }
     }
   }
@@ -1188,6 +1186,50 @@ function blockDriveInFacilities(
 
 /**
  * チャンク内のブロックマスク・ゾーニング役割・道路向きを構築する
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param nodeMap ノード辞書
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @returns チャンクグリッド文脈
+ */
+/**
+ * 1ブロック分のチャンクグリッド情報を計算して書き込む。
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param nodeMap ノード辞書
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param ctx 書き込み先チャンクグリッド文脈
+ */
+function populateChunkBlockContext(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+  nodeMap: Map<string, MapNode>,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  ctx: ChunkGridContext,
+): void {
+  const idx = by * PLACEMENT_BLOCKS_PER_CHUNK + bx;
+  const [wx, wy] = blockCenter(cx, cy, bx, by);
+  const graphHit = isWorldPointBlockedByGraph(project, nodeMap, wx, wy);
+  const isSteep = isBlockSteepSlope(surface, wx, wy);
+  const zr = resolveZoneRole(project, cx, cy, bx, by, wx, wy);
+  ctx.roles[idx] = zr.role;
+  ctx.zoneIds[idx] = zr.zoneId;
+  ctx.heightMults[idx] = zr.heightMultiplier;
+  ctx.graphBlocked[idx] = graphHit.blocked ? 1 : 0;
+  ctx.steepSlope[idx] = isSteep ? 1 : 0;
+  ctx.blocked[idx] = graphHit.blocked || (zr.role !== 'water' && zr.role !== 'plaza' && isSteep) ? 1 : 0;
+  ctx.facings[idx] = snapAngleTo90Deg(graphHit.bestNormal.nx, graphHit.bestNormal.ny);
+}
+
+/**
+ * チャンク内のブロックマスク・ゾーニング役割・道路向きを構築する。
  * @param project マッププロジェクト
  * @param surface 地形表面
  * @param nodeMap ノード辞書
@@ -1203,33 +1245,26 @@ function buildChunkGridContext(
   cy: number,
 ): ChunkGridContext {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
-  const blocked: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
-  const graphBlocked: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
-  const steepSlope: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
-  const occupied: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
-  const roles: ZoneRole[][] = Array.from({ length: N }, () => Array(N).fill('commercial'));
-  const zoneIds: string[][] = Array.from({ length: N }, () => Array(N).fill(''));
-  const heightMults: number[][] = Array.from({ length: N }, () => Array(N).fill(1.0));
-  const facings: number[][] = Array.from({ length: N }, () => Array(N).fill(0));
-  const surfaceKinds: SurfaceKind[][] = Array.from({ length: N }, () => Array(N).fill('plaza'));
+  const total = N * N;
+  const ctx: ChunkGridContext = {
+    blocked: new Uint8Array(total),
+    graphBlocked: new Uint8Array(total),
+    steepSlope: new Uint8Array(total),
+    occupied: new Uint8Array(total),
+    roles: new Array<ZoneRole>(total).fill('commercial'),
+    zoneIds: new Array<string>(total).fill(''),
+    heightMults: new Float32Array(total),
+    facings: new Float32Array(total),
+    surfaceKinds: new Array<SurfaceKind>(total).fill('plaza'),
+  };
 
   for (let by = 0; by < N; by++) {
     for (let bx = 0; bx < N; bx++) {
-      const [wx, wy] = blockCenter(cx, cy, bx, by);
-      const graphHit = isWorldPointBlockedByGraph(project, nodeMap, wx, wy);
-      const isSteep = isBlockSteepSlope(surface, wx, wy);
-      const zr = resolveZoneRole(project, cx, cy, bx, by, wx, wy);
-      roles[by][bx] = zr.role;
-      zoneIds[by][bx] = zr.zoneId;
-      heightMults[by][bx] = zr.heightMultiplier;
-      graphBlocked[by][bx] = graphHit.blocked;
-      steepSlope[by][bx] = isSteep;
-      blocked[by][bx] = graphHit.blocked || (zr.role !== 'water' && zr.role !== 'plaza' && isSteep);
-      facings[by][bx] = snapAngleTo90Deg(graphHit.bestNormal.nx, graphHit.bestNormal.ny);
+      populateChunkBlockContext(project, surface, nodeMap, cx, cy, bx, by, ctx);
     }
   }
-  blockDriveInFacilities(project, cx, cy, blocked, graphBlocked);
-  return { blocked, graphBlocked, steepSlope, occupied, roles, zoneIds, heightMults, facings, surfaceKinds };
+  blockDriveInFacilities(project, cx, cy, ctx.blocked, ctx.graphBlocked);
+  return ctx;
 }
 
 /**
@@ -1257,8 +1292,9 @@ function placeParkBlock(
   hash: number,
   out: EnvOutputAccumulator,
 ): void {
-  ctx.occupied[by][bx] = true;
-  ctx.surfaceKinds[by][bx] = 'park';
+  const idx = by * PLACEMENT_BLOCKS_PER_CHUNK + bx;
+  ctx.occupied[idx] = 1;
+  ctx.surfaceKinds[idx] = 'park';
   if (!out.includeVisualDetails) return;
   const [wx, wy] = blockCenter(cx, cy, bx, by);
   pushAdaptiveSurfacePads(
@@ -1334,8 +1370,9 @@ function placeWaterBlock(
   by: number,
   out: EnvOutputAccumulator,
 ): void {
-  ctx.occupied[by][bx] = true;
-  ctx.surfaceKinds[by][bx] = 'water';
+  const idx = by * PLACEMENT_BLOCKS_PER_CHUNK + bx;
+  ctx.occupied[idx] = 1;
+  ctx.surfaceKinds[idx] = 'water';
   const [wx, wy] = blockCenter(cx, cy, bx, by);
   pushAdaptiveSurfacePads(surface, out.waterPads, wx, wy, PLACEMENT_BLOCK_METERS, PLACEMENT_BLOCK_METERS, 0.02, 0x0284c7);
 }
@@ -1355,10 +1392,12 @@ function markSpanOccupied(
   span: [number, number],
   surfaceKind: SurfaceKind,
 ): void {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
   for (let dy = 0; dy < span[1]; dy++) {
+    const rowOff = (by + dy) * N + bx;
     for (let dx = 0; dx < span[0]; dx++) {
-      ctx.occupied[by + dy][bx + dx] = true;
-      ctx.surfaceKinds[by + dy][bx + dx] = surfaceKind;
+      ctx.occupied[rowOff + dx] = 1;
+      ctx.surfaceKinds[rowOff + dx] = surfaceKind;
     }
   }
 }
@@ -1522,21 +1561,22 @@ function placeSingleBlock(
   by: number,
   out: EnvOutputAccumulator,
 ): void {
-  if (ctx.occupied[by][bx]) return;
-  const role = ctx.roles[by][bx];
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const idx = by * N + bx;
+  if (ctx.occupied[idx]) return;
+  const role = ctx.roles[idx];
   const hash = hashInt(cx * N + bx, cy * N + by, role.length, project.spec.seed);
 
-  if (role === 'water' && !ctx.graphBlocked[by][bx]) {
+  if (role === 'water' && !ctx.graphBlocked[idx]) {
     placeWaterBlock(surface, ctx, cx, cy, bx, by, out);
     return;
   }
-  if (ctx.graphBlocked[by][bx]) {
+  if (ctx.graphBlocked[idx]) {
     markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
     placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
     return;
   }
-  if (ctx.steepSlope[by][bx] && role !== 'water') {
+  if (ctx.steepSlope[idx] && role !== 'water') {
     placeParkBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, hash, out);
     return;
   }
@@ -1566,8 +1606,8 @@ function placeSingleBlock(
       by,
       span,
       kind,
-      ctx.heightMults[by][bx],
-      ctx.facings[by][bx],
+      ctx.heightMults[idx],
+      ctx.facings[idx],
       hash,
       out.roadSegments,
       out.includeVisualDetails ? out.grassClumps : undefined,
@@ -1699,7 +1739,9 @@ function copyChunkSurfaceKinds(ctx: ChunkGridContext, cx: number, cy: number, ou
   if (!grid) return;
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   for (let by = 0; by < N; by++) {
-    for (let bx = 0; bx < N; bx++) grid[cy * N + by][cx * N + bx] = ctx.surfaceKinds[by][bx];
+    const rowOff = by * N;
+    const dstRow = grid[cy * N + by];
+    for (let bx = 0; bx < N; bx++) dstRow[cx * N + bx] = ctx.surfaceKinds[rowOff + bx];
   }
 }
 

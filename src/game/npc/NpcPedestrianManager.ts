@@ -1722,8 +1722,13 @@ export class NpcPedestrianManager {
     if (targetPed) {
       return { targetPlayer: undefined, targetPed, targetCar: null, coords: { tx: targetPed.x, ty: targetPed.y } };
     }
-    const targetCar =
-      Array.from(this.world.vehicles.values()).find((veh) => veh.driverId === targetId && !veh.exploded) ?? null;
+    let targetCar: VehicleEntity | null = null;
+    for (const veh of this.world.vehicles.values()) {
+      if (veh.driverId === targetId && !veh.exploded) {
+        targetCar = veh;
+        break;
+      }
+    }
     const coords = targetCar ? { tx: targetCar.x, ty: targetCar.y } : null;
     return { targetPlayer: undefined, targetPed: null, targetCar, coords };
   }

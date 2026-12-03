@@ -438,6 +438,9 @@ export function findVehicleTopInList(
   return maxTop;
 }
 
+/** 軍用車両として扱うカテゴリ集合 */
+const MILITARY_VEHICLE_CATEGORIES = new Set(['tank', 'apc', 'land_roamer', 'armed_land_roamer']);
+
 /**
  * 車両の運転物理・OBB衝突（車両同士/建物/歩行者）・乗降・列車運行・車両爆発を担当するシステム。
  */
@@ -455,6 +458,7 @@ export class VehiclePhysicsSystem {
     VehicleEntity,
     { x: number; y: number; z: number; angle: number }
   >();
+  private readonly nonTrainVehiclesBuf: VehicleEntity[] = [];
 
   /**
    * 車両物理システムの初期化。
@@ -1984,7 +1988,9 @@ export class VehiclePhysicsSystem {
    * @param b 車両B
    */
   private resolveVehiclePair(a: VehicleEntity, b: VehicleEntity): void {
-    if (Math.hypot(b.x - a.x, b.y - a.y) > 9.0) return;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    if (dx * dx + dy * dy > 81.0) return;
 
     const col = computeVehicleObbObbCollision(a, b, a.vx - b.vx, a.vy - b.vy);
     if (!col.hit || col.penetration <= 0.0005) return;
@@ -2014,16 +2020,43 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 車両配列を X 座標昇順で挿入ソートする（フレーム間でほぼ整列済みのため O(N) に近い）。
+   * @param list ソート対象の車両配列
+   */
+  private sortVehiclesByX(list: VehicleEntity[]): void {
+    for (let i = 1; i < list.length; i++) {
+      const key = list[i];
+      const kx = key.x;
+      let j = i - 1;
+      while (j >= 0 && list[j].x > kx) {
+        list[j + 1] = list[j];
+        j--;
+      }
+      list[j + 1] = key;
+    }
+  }
+
+  /**
    * 全車両間衝突一括解決。
-   * 列車を除く全車両ペアに対してOBB衝突判定・押し出し・反発・ダメージ解決を実行する。
-   * 1ティック内の車両同士の重なりと衝突応答を網羅的に解決するため。
+   * 列車を除く全車両を X 軸ソート＋スイープ法で絞り込み、近傍ペアに対してOBB衝突判定・押し出し・反発・ダメージ解決を実行する。
+   * 1ティック内の車両同士の重なりと衝突応答を O(N^2) を避けつつ解決するため。
    */
   resolveVehicleCollisions(): void {
     this.decayVehicleDamageCooldowns(1 / 60);
-    const list = Array.from(this.world.vehicles.values()).filter((v) => v.category !== 'train');
+    const list = this.nonTrainVehiclesBuf;
+    list.length = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (v.category !== 'train') list.push(v);
+    }
+    if (list.length < 2) return;
+    this.sortVehiclesByX(list);
     for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      const maxX = a.x + 9.0;
       for (let j = i + 1; j < list.length; j++) {
-        this.resolveVehiclePair(list[i], list[j]);
+        const b = list[j];
+        if (b.x > maxX) break;
+        this.resolveVehiclePair(a, b);
       }
     }
   }
@@ -2039,12 +2072,11 @@ export class VehiclePhysicsSystem {
   private addVehicleExplosionCrimeScore(v: VehicleEntity, culpritId: string | null, driverId: string | null): void {
     if (!culpritId || culpritId === driverId || !this.world.rules.config.copsEnabled) return;
 
-    const militaryCategories = new Set(['tank', 'apc', 'land_roamer', 'armed_land_roamer']);
     let score: number = CRIME_SCORE_WEIGHTS.civilianVehicleExplode;
     if (v.category === 'police') score = CRIME_SCORE_WEIGHTS.policeCarExplode;
     else if (v.category === 'swat') score = CRIME_SCORE_WEIGHTS.swatVehicleExplode;
     else if (v.category === 'agent_car') score = CRIME_SCORE_WEIGHTS.agentVehicleExplode;
-    else if (militaryCategories.has(v.category)) score = CRIME_SCORE_WEIGHTS.militaryVehicleExplode;
+    else if (MILITARY_VEHICLE_CATEGORIES.has(v.category)) score = CRIME_SCORE_WEIGHTS.militaryVehicleExplode;
 
     this.world.addCrimeScore(culpritId, score);
   }

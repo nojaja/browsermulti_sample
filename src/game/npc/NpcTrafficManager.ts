@@ -14,7 +14,12 @@ import {
   SPAWN_MIN_DIST,
 } from '../config/npcConfig';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../constants';
-import type { INpcVehicleManager as NpcVehicleManager, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import type {
+  INpcVehicleManager as NpcVehicleManager,
+  PlayerEntity,
+  VehicleEntity,
+  IWorldState as WorldState,
+} from '../WorldTypes';
 import { LaneDriver, snapToLane } from './LaneDriving';
 import type { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { isRestrictedRoadArea } from './PoliceDispatchSystem';
@@ -532,6 +537,31 @@ export class NpcTrafficManager {
    * @param cycleIdx - スポーンサイクル番号
    * @param maxWanted - プレイヤー最大手配度
    */
+  /**
+   * 現在の通常NPC車両数と周囲警察車両数を集計する。
+   * @returns 通常NPC車両数と警察車両数の組
+   */
+  private countAmbientVehiclePopulation(): { currentNpcs: number; ambientPoliceCount: number } {
+    let currentNpcs = 0;
+    let ambientPoliceCount = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (!v.isNpc || v.exploded || v.isRoadblock) continue;
+      if (!v.policeTargetId) currentNpcs++;
+      if (v.isPoliceNpc) ambientPoliceCount++;
+    }
+    return { currentNpcs, ambientPoliceCount };
+  }
+
+  /**
+   * ゾーン密度に応じた通常NPC車両のスポーン試行
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @param effectiveZone 実効ゾーン設定
+   * @param biomeSpawn バイオーム出現倍率設定
+   * @param cycleIdx スポーンサイクル番号
+   * @param maxWanted 最大手配度
+   */
   private spawnAmbientNpcVehicles(
     anchor: { x: number; y: number },
     effectiveZone: MapZone | null,
@@ -545,12 +575,7 @@ export class NpcTrafficManager {
     const vehicleAttempts = this.getSpawnAttemptsForCycle(Math.min(1000, carDensity), 6, cycleIdx);
     const maxZoneCars =
       carDensity <= 0 ? 0 : Math.min(MAX_TRAFFIC_NPCS, Math.max(1, Math.round(MAX_TRAFFIC_NPCS * (carDensity / 1000))));
-    let currentNpcs = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isNpc && !v.exploded && !v.isRoadblock && !v.policeTargetId,
-    ).length;
-    let ambientPoliceCount = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isNpc && !v.exploded && !v.isRoadblock && v.isPoliceNpc,
-    ).length;
+    let { currentNpcs, ambientPoliceCount } = this.countAmbientVehiclePopulation();
 
     for (let vIdx = 0; vIdx < vehicleAttempts && currentNpcs < MAX_TRAFFIC_NPCS && currentNpcs < maxZoneCars; vIdx++) {
       const spawnedCat = this.trySpawnSingleAmbientVehicle(anchor, effectiveZone, vIdx, maxWanted, ambientPoliceCount);
@@ -759,17 +784,44 @@ export class NpcTrafficManager {
    * 概要: 生存プレイヤーがバス停に接近しており、稼働バスが上限未満であれば付近の道路へバスを出現させる
    * 理由: バス停周辺でバス利用の機会を自然に演出するため
    */
+  /**
+   * 稼働中の路線バス台数を数える。
+   * @returns 未爆発のバス台数
+   */
+  private countActiveBuses(): number {
+    let activeBuses = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (v.category === 'bus' && !v.exploded) activeBuses++;
+    }
+    return activeBuses;
+  }
+
+  /**
+   * 指定座標から半径以内に生存プレイヤーが存在するか判定する。
+   * @param x 中心X座標
+   * @param y 中心Y座標
+   * @param radiusSq 半径の2乗
+   * @returns 存在すれば true
+   */
+  private hasAlivePlayerNear(x: number, y: number, radiusSq: number): boolean {
+    for (const p of this.world.players.values()) {
+      if (!p.alive) continue;
+      const dx = p.x - x;
+      const dy = p.y - y;
+      if (dx * dx + dy * dy < radiusSq) return true;
+    }
+    return false;
+  }
+
+  /**
+   * バス停付近への路線バス動的スポーン試行
+   */
   private trySpawnBusNearBusStop(): void {
-    const players = Array.from(this.world.players.values()).filter((p) => p.alive);
-    const activeBuses = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.category === 'bus' && !v.exploded,
-    ).length;
-    if (activeBuses >= 2) return;
+    if (this.countActiveBuses() >= 2) return;
 
     for (const fac of this.world.map.facilityZones) {
       if (fac.kind !== 'bus_stop') continue;
-      const nearPlayer = players.some((p) => Math.hypot(p.x - fac.x, p.y - fac.y) < 55);
-      if (!nearPlayer) continue;
+      if (!this.hasAlivePlayerNear(fac.x, fac.y, 55 * 55)) continue;
 
       const spawn = this.findBusSpawnPointNearStop(fac.x, fac.y);
       if (spawn) {
@@ -929,21 +981,23 @@ export class NpcTrafficManager {
   private updateLeavingSceneVehicle(v: VehicleEntity, dt: number): void {
     v.sirenActive = false;
     v.braking = false;
-    const alivePlayers = Array.from(this.world.players.values()).filter((p) => p.alive);
-    if (alivePlayers.length === 0) {
+    let nearestPlayer: PlayerEntity | null = null;
+    let minDistSq = Number.POSITIVE_INFINITY;
+    for (const p of this.world.players.values()) {
+      if (!p.alive) continue;
+      const dx = p.x - v.x;
+      const dy = p.y - v.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < minDistSq) {
+        minDistSq = dSq;
+        nearestPlayer = p;
+      }
+    }
+    if (!nearestPlayer) {
       this.world.vehicles.delete(v.id);
       return;
     }
-
-    let nearestPlayer = alivePlayers[0];
-    let minDist = Math.hypot(nearestPlayer.x - v.x, nearestPlayer.y - v.y);
-    for (let k = 1; k < alivePlayers.length; k++) {
-      const d = Math.hypot(alivePlayers[k].x - v.x, alivePlayers[k].y - v.y);
-      if (d < minDist) {
-        minDist = d;
-        nearestPlayer = alivePlayers[k];
-      }
-    }
+    const minDist = Math.sqrt(minDistSq);
 
     const mapMaxX = this.world.map.width * this.world.map.tileSize;
     const mapMaxY = this.world.map.height * this.world.map.tileSize;

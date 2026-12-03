@@ -209,6 +209,8 @@ export function applySeeThroughToGroup(group: THREE.Object3D, uniforms: SeeThrou
   });
 }
 
+const screenStateTmp = new THREE.Vector3();
+
 /**
  * 自機の画面位置と深度
  * シェーダの gl_FragCoord と比較できるよう、画面位置は 0..1 の UV、深度は 0..1 のウィンドウ深度（(NDC.z + 1) / 2）で返す。
@@ -220,7 +222,7 @@ export function computePlayerScreenState(
   camera: THREE.Camera,
   head: THREE.Vector3,
 ): Pick<SeeThroughState, 'screenU' | 'screenV' | 'fragZ'> {
-  const ndc = head.clone().project(camera);
+  const ndc = screenStateTmp.copy(head).project(camera);
   return { screenU: (ndc.x + 1) * 0.5, screenV: (ndc.y + 1) * 0.5, fragZ: (ndc.z + 1) * 0.5 };
 }
 
@@ -257,6 +259,7 @@ export function computeCutoutRadiusPx(
 
 const occlusionRay = new THREE.Raycaster();
 const occlusionDir = new THREE.Vector3();
+const occlusionHitsBuf: THREE.Intersection[] = [];
 
 /**
  * カメラから自機までの遮蔽判定
@@ -276,7 +279,11 @@ export function detectCameraOcclusion(
   if (dist <= OCCLUSION_MARGIN_METERS) return false;
   occlusionRay.set(cameraPos, occlusionDir.normalize());
   occlusionRay.far = dist - OCCLUSION_MARGIN_METERS;
-  return occlusionRay.intersectObject(occluders, true).length > 0;
+  occlusionHitsBuf.length = 0;
+  occlusionRay.intersectObject(occluders, true, occlusionHitsBuf);
+  const hit = occlusionHitsBuf.length > 0;
+  occlusionHitsBuf.length = 0;
+  return hit;
 }
 
 /**

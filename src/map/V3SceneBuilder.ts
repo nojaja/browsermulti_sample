@@ -535,12 +535,36 @@ function buildChunkEnvGroup(
  * @param shadowField 建物・高架の影の場（影の中の草を暗くする）
  * @param chunkEntries チャンクエントリ辞書
  */
+const SCENE_BUILD_YIELD_BUDGET_MS = 12;
+
+/**
+ * 連続処理時間がバジェットを超えた場合のみイベントループへ制御を返し、メインスレッドの長時間ブロッキングを防ぐ。
+ * @param state 現在のタイムスライス開始時刻を保持するオブジェクト
+ * @param state.sliceStart タイムスライス開始時刻（ms）
+ */
+async function maybeYieldToMain(state: { sliceStart: number }): Promise<void> {
+  if (performance.now() - state.sliceStart < SCENE_BUILD_YIELD_BUDGET_MS) return;
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  state.sliceStart = performance.now();
+}
+
+/**
+ * チャンク単位でプロシージャル環境（建物・公園・草・広場・水際）をシーンへ追加する。
+ * @param worldGroup 構築先グループ
+ * @param env プロシージャル環境データ
+ * @param groundAt 地面高度取得関数
+ * @param shadowField 建物・高架の影フィールド
+ * @param chunkEntries チャンクエントリ辞書
+ * @param sliceState タイムスライス管理状態
+ * @param sliceState.sliceStart タイムスライス開始時刻（ms）
+ */
 async function addProceduralEnvironment(
   worldGroup: THREE.Group,
   env: PreviewSceneDescriptor['proceduralEnv'],
   groundAt: GroundHeightFn,
   shadowField: ShadowField,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
+  sliceState: { sliceStart: number },
 ): Promise<void> {
   const { meta, tex } = await loadBuildingAtlas();
   const windUniform = { value: 0 };
@@ -557,6 +581,7 @@ async function addProceduralEnvironment(
   for (const bucket of buckets.values()) {
     const entry = ensureChunkEntry(chunkEntries, worldGroup, bucket.cx, bucket.cy);
     buildChunkEnvGroup(bucket, assets, entry);
+    await maybeYieldToMain(sliceState);
   }
   worldGroup.userData.gpuWindUniform = windUniform;
 }
@@ -657,15 +682,20 @@ export async function populateV3SceneGroup(
   while (worldGroup.children.length > 0) {
     worldGroup.remove(worldGroup.children[0]);
   }
+  const sliceState = { sliceStart: performance.now() };
   const chunkEntries = new Map<string, V3ChunkRenderEntry>();
   const desc = buildPreviewSceneDescriptor(project, manifest);
+  await maybeYieldToMain(sliceState);
   addTerrainMeshes(worldGroup, desc.terrainVertices, project.spec.chunksX, chunkEntries);
+  await maybeYieldToMain(sliceState);
   addRoadLayers(worldGroup, desc, chunkEntries);
+  await maybeYieldToMain(sliceState);
   const groundAt = createShadowGroundFn(project);
   addElevatedShadows(worldGroup, desc, groundAt, chunkEntries);
   const shadowField = buildSceneShadowField(desc, groundAt);
   worldGroup.userData.shadowField = shadowField;
-  await addProceduralEnvironment(worldGroup, desc.proceduralEnv, groundAt, shadowField, chunkEntries);
+  await maybeYieldToMain(sliceState);
+  await addProceduralEnvironment(worldGroup, desc.proceduralEnv, groundAt, shadowField, chunkEntries, sliceState);
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
   await addModelInstances(worldGroup, desc.modelInstances, groundAt, chunkEntries);
   worldGroup.userData.v3ChunkEntries = Array.from(chunkEntries.values());

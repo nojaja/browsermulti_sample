@@ -3147,23 +3147,10 @@ export class GameApp {
     this.floatingPool.update(rawDt);
 
     if (this.worldHudRenderer && local) {
-      const playersArr = Array.from(this.world.players.values());
-      const indicators = computeRadarIndicators(local, playersArr);
+      this.fillHudPlayerBuffers();
+      const indicators = computeRadarIndicators(local, this.radarPlayersBuf);
       const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
-      const nameTags = computeNameTags(
-        local.id,
-        playersArr.map((pl) => ({
-          id: pl.id,
-          name: pl.name,
-          x: pl.x,
-          y: pl.y,
-          z: pl.z,
-          alive: pl.alive,
-          invisTimer: pl.invisTimer,
-          colorIndex: pl.colorIndex,
-          inVehicle: Boolean(pl.vehicleId),
-        })),
-      );
+      const nameTags = computeNameTags(local.id, this.nameTagInputsBuf);
       this.worldHudRenderer.sync(this.floatingPool, orbitArrows, nameTags, this.cameraCtrl.getHudZoomScale());
     }
 
@@ -3332,6 +3319,49 @@ export class GameApp {
   private lastTimerHtml = '';
   private readonly seeThroughHeadTmp = new THREE.Vector3();
   private readonly rendererSizeTmp = new THREE.Vector2();
+  private readonly radarPlayersBuf: PlayerEntity[] = [];
+  private readonly nameTagInputsBuf: Parameters<typeof computeNameTags>[1] = [];
+  private readonly nameTagPool: Parameters<typeof computeNameTags>[1] = [];
+
+  /**
+   * ワールドHUD描画用のプレイヤー配列・ネームタグ入力バッファを毎フレーム再利用更新する。
+   */
+  private fillHudPlayerBuffers(): void {
+    this.radarPlayersBuf.length = 0;
+    this.nameTagInputsBuf.length = 0;
+    if (!this.world) return;
+    let idx = 0;
+    for (const pl of this.world.players.values()) {
+      this.radarPlayersBuf.push(pl);
+      let entry = this.nameTagPool[idx];
+      if (!entry) {
+        entry = {
+          id: pl.id,
+          name: pl.name,
+          x: pl.x,
+          y: pl.y,
+          z: pl.z,
+          alive: pl.alive,
+          invisTimer: pl.invisTimer,
+          colorIndex: pl.colorIndex,
+          inVehicle: Boolean(pl.vehicleId),
+        };
+        this.nameTagPool.push(entry);
+      } else {
+        entry.id = pl.id;
+        entry.name = pl.name;
+        entry.x = pl.x;
+        entry.y = pl.y;
+        entry.z = pl.z;
+        entry.alive = pl.alive;
+        entry.invisTimer = pl.invisTimer;
+        entry.colorIndex = pl.colorIndex;
+        entry.inVehicle = Boolean(pl.vehicleId);
+      }
+      idx++;
+      this.nameTagInputsBuf.push(entry);
+    }
+  }
 
   /**
    * 画面中央下インベントリ（ホットバー）HUDの更新

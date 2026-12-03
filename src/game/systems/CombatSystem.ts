@@ -30,6 +30,11 @@ const EXPLOSION_CORE_RADIUS_MAX = 1.5;
 const EXPLOSION_CORE_RADIUS_RATIO = 0.3;
 /** 爆心直撃時に真上へ吹っ飛ばす鉛直初速 [m/s]（重力 18.0 m/s² で最高高度約 18.1m / 滞空約 2.83s） */
 const EXPLOSION_CORE_LAUNCH_VZ = 25.5;
+/** 弾丸の武器種別ごとの初速 [m/s] */
+const BULLET_SPEED_BY_WEAPON: Partial<Record<WeaponId, number>> = {
+  rocket: 28,
+  flamethrower: 16,
+};
 
 /**
  * 爆発半径から中心即死・真上吹っ飛び判定半径を算出する。
@@ -249,6 +254,7 @@ export class CombatSystem {
       explosionRadius: spec.explosionRadius,
       isThrowable: true,
       fuseTimer: spec.id === 'grenade' ? 2.2 : undefined,
+      killCause: undefined,
     });
   }
 
@@ -261,11 +267,7 @@ export class CombatSystem {
    * @param baseAngle 発射基準角（ラジアン）
    */
   private spawnBulletProjectiles(p: PlayerEntity, spec: (typeof WEAPONS)[WeaponId], baseAngle: number): void {
-    const speedByWeapon: Partial<Record<WeaponId, number>> = {
-      rocket: 28,
-      flamethrower: 16,
-    };
-    const speed = speedByWeapon[spec.id] ?? 45;
+    const speed = BULLET_SPEED_BY_WEAPON[spec.id] ?? 45;
     const damage = p.doubleDamageTimer > 0 ? spec.damage * 2 : spec.damage;
 
     const isAutoSmg = spec.id === 'smg' || spec.id === 'silenced_smg';
@@ -279,11 +281,16 @@ export class CombatSystem {
         weaponId: spec.id,
         x: p.x + Math.cos(a) * 0.8,
         y: p.y + Math.sin(a) * 0.8,
+        z: undefined,
         vx: Math.cos(a) * speed,
         vy: Math.sin(a) * speed,
+        vz: undefined,
         ttl: spec.rangeMeters / speed,
         damage,
         explosionRadius: spec.explosionRadius,
+        isThrowable: undefined,
+        fuseTimer: undefined,
+        killCause: undefined,
       });
     }
   }
@@ -995,6 +1002,41 @@ export class CombatSystem {
    * @param y 炸裂Y座標
    * @param ownerId 投擲者プレイヤーID
    */
+  /**
+   * 火炎瓶炸裂範囲内のアクター（歩行者・徒歩プレイヤー）へ延焼を適用する。
+   * @param x 炸裂X座標
+   * @param y 炸裂Y座標
+   * @param radiusSq 延焼半径の2乗
+   */
+  private igniteMolotovActors(x: number, y: number, radiusSq: number): void {
+    for (const ped of this.world.npcManager.pedestrians) {
+      if (!ped.alive) continue;
+      const dx = ped.x - x;
+      const dy = ped.y - y;
+      if (dx * dx + dy * dy <= radiusSq) {
+        ped.onFire = true;
+        ped.fireTimer = 5.0;
+      }
+    }
+    for (const p of this.world.players.values()) {
+      if (!p.alive || p.vehicleId !== null) continue;
+      const dx = p.x - x;
+      const dy = p.y - y;
+      if (dx * dx + dy * dy <= radiusSq) {
+        p.onFire = true;
+        p.fireTimer = 5.0;
+      }
+    }
+  }
+
+  /**
+   * 火炎瓶の炸裂処理。
+   * 炎ゾーンを生成し、範囲内の車両および徒歩アクターへ延焼を適用する。
+   * 投擲物爆発処理から火炎瓶固有の延焼ロジックを分離するため。
+   * @param x 炸裂X座標
+   * @param y 炸裂Y座標
+   * @param ownerId 投擲者プレイヤーID
+   */
   private detonateMolotov(x: number, y: number, ownerId: string | null): void {
     const radius = 3.5;
     this.world.recentMolotovImpacts.push({ x, y });
@@ -1004,16 +1046,7 @@ export class CombatSystem {
         v.onFire = true;
       }
     }
-    const candidates: CharacterActor[] = [
-      ...this.world.npcManager.pedestrians.filter((ped) => ped.alive),
-      ...[...this.world.players.values()].filter((p) => p.alive && p.vehicleId === null),
-    ];
-    for (const actor of candidates) {
-      if (Math.hypot(actor.x - x, actor.y - y) <= radius) {
-        actor.onFire = true;
-        actor.fireTimer = 5.0;
-      }
-    }
+    this.igniteMolotovActors(x, y, radius * radius);
   }
 
   /**
