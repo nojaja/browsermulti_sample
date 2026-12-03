@@ -263,6 +263,16 @@ export class SpriteStackRenderer {
   private stackGeoCache = new Map<string, THREE.BufferGeometry>();
   private fireZoneVfxAccum = 0.04;
   private fireZoneSmokeCounter = 0;
+  private readonly activeIdsBuf = new Set<string>();
+  private elevQueryWorld: WorldState | null = null;
+  /**
+   * 地形高度クエリの事前バインド関数（クロージャ生成回避用）
+   * @param gx ワールド X 座標
+   * @param gy ワールド Y 座標
+   * @returns 地面高度（メートル）
+   */
+  private readonly boundGroundElevFn = (gx: number, gy: number): number =>
+    this.elevQueryWorld?.getGroundElevationAt(gx, gy) ?? 0;
 
   /**
    * レンダラー初期化
@@ -462,6 +472,7 @@ export class SpriteStackRenderer {
     }
 
     g.userData.usingSpriteStack = true;
+    g.userData.lastAppliedShade = undefined;
     this.applyCharacterDownedPose(g, Boolean(g.userData.isDowned));
   }
 
@@ -577,6 +588,24 @@ export class SpriteStackRenderer {
   }
 
   /**
+   * アクター位置の地面高度をキャッシュ付きで取得する
+   * @param actor キャラクターアクター
+   * @param mesh キャラクターメッシュグループ
+   * @param world ワールド状態
+   * @returns 地面高度（メートル）
+   */
+  private resolveActorGroundZ(actor: CharacterActor, mesh: THREE.Group, world: WorldState): number {
+    if (mesh.userData.lastGroundX === actor.x && mesh.userData.lastGroundY === actor.y) {
+      return mesh.userData.lastGroundZ as number;
+    }
+    const groundZ = world.getGroundElevationAt(actor.x, actor.y);
+    mesh.userData.lastGroundX = actor.x;
+    mesh.userData.lastGroundY = actor.y;
+    mesh.userData.lastGroundZ = groundZ;
+    return groundZ;
+  }
+
+  /**
    * キャラクター表示状態同期
    *
    * 生存・搭乗・ダウン状態に応じてキャラクターメッシュと接地影の可視性・位置・向き・アニメーションを同期する。
@@ -602,12 +631,12 @@ export class SpriteStackRenderer {
     const isDowned = isDownedDead || isStunnedOrDowned;
     const isVisible = isAliveOnFoot || isDownedDead;
     mesh.visible = isVisible;
-    const groundZ = world.getGroundElevationAt(actor.x, actor.y);
+    const groundZ = this.resolveActorGroundZ(actor, mesh, world);
     const showShadow = (isAliveOnFoot && !isStunnedOrDowned) || (isVisible && actor.z > groundZ + 0.05);
     if (shadow) shadow.visible = showShadow;
     if (!isVisible) return;
 
-    this.applyCharacterShade(mesh, this.stepActorShade(actor.id, [[actor.x, actor.y]], dt));
+    this.applyCharacterShade(mesh, this.stepSinglePointShade(actor.id, actor.x, actor.y, dt));
     const recoilOffset = this.stepCharacterRecoil(mesh, isDowned, dt);
     const punchProgress = this.stepCharacterPunch(mesh, actor.punchTimer, isDowned, dt);
     const punchForwardOffset = Math.sin(punchProgress * Math.PI) * 0.38;
@@ -1018,9 +1047,14 @@ export class SpriteStackRenderer {
    * @param dt 経過時間 [秒]
    * @returns 更新後の明るさ係数
    */
-  private stepActorShade(id: string, samples: ReadonlyArray<[number, number]>, dt: number): number {
-    const field = this.shadowField;
-    const coverage = field ? samples.filter(([x, y]) => field.isShadowedAt(x, y)).length / samples.length : 0;
+  /**
+   * 影割合（0〜1）から車両・人物の明るさ係数を更新して返す。
+   * @param id 車両またはキャラクターの ID
+   * @param coverage 影の割合 (0〜1)
+   * @param dt 経過時間 [秒]
+   * @returns 更新後の明るさ係数
+   */
+  private advanceActorShade(id: string, coverage: number, dt: number): number {
     const target = 1 - (1 - IN_SHADOW_BRIGHTNESS) * coverage;
     const cur = this.actorShades.get(id) ?? target;
     const next = cur + (target - cur) * Math.min(1, dt * ACTOR_SHADE_RATE);
@@ -1029,11 +1063,48 @@ export class SpriteStackRenderer {
   }
 
   /**
+   * 単一点（人物用）の影サンプリングと明るさ係数更新（ゼロアロケーション）
+   * @param id キャラクターの ID
+   * @param x ワールド X
+   * @param y ワールド Y
+   * @param dt 経過時間 [秒]
+   * @returns 更新後の明るさ係数
+   */
+  private stepSinglePointShade(id: string, x: number, y: number, dt: number): number {
+    const field = this.shadowField;
+    const coverage = field?.isShadowedAt(x, y) ? 1 : 0;
+    return this.advanceActorShade(id, coverage, dt);
+  }
+
+  /**
+   * 3点（車両中心・前端・後端）の影サンプリングと明るさ係数更新（ゼロアロケーション）
+   * @param id 車両の ID
+   * @param x 車両中心 X
+   * @param y 車両中心 Y
+   * @param fx 前後オフセット X
+   * @param fy 前後オフセット Y
+   * @param dt 経過時間 [秒]
+   * @returns 更新後の明るさ係数
+   */
+  private stepVehicleShade(id: string, x: number, y: number, fx: number, fy: number, dt: number): number {
+    const field = this.shadowField;
+    if (!field) return this.advanceActorShade(id, 0, dt);
+    let hits = 0;
+    if (field.isShadowedAt(x, y)) hits++;
+    if (field.isShadowedAt(x + fx, y + fy)) hits++;
+    if (field.isShadowedAt(x - fx, y - fy)) hits++;
+    return this.advanceActorShade(id, hits / 3, dt);
+  }
+
+  /**
    * キャラクターの積層マテリアルへ明るさ係数を掛ける（立ち・ダウンの両メッシュ）
    * @param mesh キャラクターメッシュグループ
    * @param shade 明るさ係数
    */
   private applyCharacterShade(mesh: THREE.Group, shade: number): void {
+    const prevShade = mesh.userData.lastAppliedShade as number | undefined;
+    if (prevShade !== undefined && Math.abs(prevShade - shade) < 1e-4) return;
+    mesh.userData.lastAppliedShade = shade;
     mesh.traverse((o) => {
       const m = (o as THREE.Mesh).material;
       if (m instanceof THREE.MeshLambertMaterial && m.map) m.color.setScalar(shade);
@@ -1175,6 +1246,7 @@ export class SpriteStackRenderer {
    * @param localPlayerId ローカルプレイヤー ID
    */
   sync(world: WorldState, dt: number, localPlayerId = 'p1'): void {
+    this.elevQueryWorld = world;
     if (this.assets.ready) {
       this.vfxPool.setAtlasTexture(this.assets.getTexture('vfx/combat_vfx_atlas'));
     }
@@ -1216,7 +1288,8 @@ export class SpriteStackRenderer {
    * @description 全車両の位置・回転・ダメージ状態・ドア開閉・タイヤ痕・接地影を同期する。
    */
   private syncVehicles(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
-    const activeVehicleIds = new Set<string>();
+    const activeVehicleIds = this.activeIdsBuf;
+    activeVehicleIds.clear();
     for (const v of world.vehicles.values()) {
       activeVehicleIds.add(v.id);
       if (
@@ -1275,37 +1348,34 @@ export class SpriteStackRenderer {
     this.upgradeVehicleToSpriteStack(mesh, v.category);
     // 坂道では地面の傾きに合わせて描く（水平のままだと上り側の車体が地面に埋まる）
     const displaySize = (mesh.userData.displaySize as StackDisplaySize | undefined) ?? VEHICLES[v.category];
-    const pose = computeVehicleGroundPose(
-      (gx, gy) => world.getGroundElevationAt(gx, gy),
-      v.x,
-      v.y,
-      v.angle,
-      displaySize,
-      v.z,
-    );
-    mesh.position.set(v.x, pose.y, v.y);
-    // 向き (Y) → 縦の傾き (Z) → 横の傾き (X) の順にローカル軸で回す
-    mesh.rotation.set(pose.roll, -v.angle, pose.pitch, 'YZX');
+    const poseChanged =
+      mesh.userData.lastPoseX !== v.x ||
+      mesh.userData.lastPoseY !== v.y ||
+      mesh.userData.lastPoseZ !== v.z ||
+      mesh.userData.lastPoseAngle !== v.angle ||
+      mesh.userData.lastPoseSize !== displaySize;
+    if (poseChanged) {
+      const pose = computeVehicleGroundPose(this.boundGroundElevFn, v.x, v.y, v.angle, displaySize, v.z);
+      mesh.position.set(v.x, pose.y, v.y);
+      // 向き (Y) → 縦の傾き (Z) → 横の傾き (X) の順にローカル軸で回す
+      mesh.rotation.set(pose.roll, -v.angle, pose.pitch, 'YZX');
+      mesh.userData.lastPoseX = v.x;
+      mesh.userData.lastPoseY = v.y;
+      mesh.userData.lastPoseZ = v.z;
+      mesh.userData.lastPoseAngle = v.angle;
+      mesh.userData.lastPoseSize = displaySize;
+      if (shadow) this.updateVehicleShadow(shadow, v, displaySize, world.getGroundElevationAt(v.x, v.y));
+    }
     mesh.visible = true;
     // 建物・高架の影の中なら暗くする（中心・前端・後端の 3 点の影の割合）
     const fx = Math.cos(v.angle) * displaySize.lengthMeters * 0.4;
     const fy = Math.sin(v.angle) * displaySize.lengthMeters * 0.4;
-    const shade = this.stepActorShade(
-      v.id,
-      [
-        [v.x, v.y],
-        [v.x + fx, v.y + fy],
-        [v.x - fx, v.y - fy],
-      ],
-      dt,
-    );
+    const shade = this.stepVehicleShade(v.id, v.x, v.y, fx, fy, dt);
     const shadedStack = mesh.userData.stackMesh as THREE.Mesh | undefined;
     if (shadedStack) shadedStack.userData.shade = shade;
 
     this.updateVehicleDamageVisuals(mesh, v, dt);
     this.updateVehicleLightsAndDoor(mesh, v, world.elapsedSec);
-
-    if (shadow) this.updateVehicleShadow(shadow, v, displaySize, world.getGroundElevationAt(v.x, v.y));
 
     this.skidMarks.updateVehicleTrails(v, world, world.elapsedSec);
     this.emitVehicleTireSmoke(v, world);
@@ -1667,7 +1737,8 @@ export class SpriteStackRenderer {
    * @description リスポーン後も一定時間残存するプレイヤー死体の表示と消去を同期する。
    */
   private syncPlayerCorpses(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
-    const activeCorpseIds = new Set<string>();
+    const activeCorpseIds = this.activeIdsBuf;
+    activeCorpseIds.clear();
     for (const corpse of world.playerCorpses) {
       const owner = world.players.get(corpse.playerId);
       if (owner && !owner.alive && owner.respawnTimer > 0) continue;
@@ -1705,7 +1776,8 @@ export class SpriteStackRenderer {
    * @description 全NPC歩行者の表示・アニメーション・接地影・破棄を同期する。
    */
   private syncPedestrians(world: WorldState, dt = 0, camX = 0, camY = 0, hasCam = false): void {
-    const activePedIds = new Set<string>();
+    const activePedIds = this.activeIdsBuf;
+    activePedIds.clear();
     for (const ped of world.npcManager.pedestrians) {
       activePedIds.add(ped.id);
       if (
@@ -1760,8 +1832,16 @@ export class SpriteStackRenderer {
         this.group.add(mesh);
       }
       this.upgradePickupToSpriteStack(mesh);
-      mesh.visible = pk.respawnTimer <= 0;
-      const pkGroundZ = world.getGroundElevationAt(pk.x, pk.y);
+      if (pk.respawnTimer > 0) {
+        mesh.visible = false;
+        continue;
+      }
+      mesh.visible = true;
+      let pkGroundZ = mesh.userData.cachedGroundZ as number | undefined;
+      if (pkGroundZ === undefined) {
+        pkGroundZ = world.getGroundElevationAt(pk.x, pk.y);
+        mesh.userData.cachedGroundZ = pkGroundZ;
+      }
       mesh.position.set(pk.x, pkGroundZ + 0.7 + Math.sin(world.elapsedSec * 4) * 0.2, pk.y);
       mesh.rotation.y = world.elapsedSec * 2;
     }

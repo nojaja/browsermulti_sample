@@ -88,6 +88,8 @@ interface AheadVehicle {
  * 車線走行の制御
  */
 export class LaneDriver {
+  private sortedVehicles: readonly VehicleEntity[] | null = null;
+
   /**
    * @param world ワールド（車線ネットワーク・車両・信号・乱数）
    * @param steer 操舵（向き・速度を車両へ反映する）
@@ -96,6 +98,31 @@ export class LaneDriver {
     private readonly world: WorldState,
     private readonly steer: (v: VehicleEntity, angle: number, speed: number, dt: number) => void,
   ) {}
+
+  /**
+   * フレーム内のX座標ソート済み車両リストをセットする（二分探索＋スイープ用）。
+   * @param vehicles X座標昇順の車両配列（解除時は null）
+   */
+  setSortedVehicles(vehicles: readonly VehicleEntity[] | null): void {
+    this.sortedVehicles = vehicles;
+  }
+
+  /**
+   * ソート済み車両配列から minX 以上の先頭インデックスを二分探索する。
+   * @param list X座標昇順の車両配列
+   * @param minX 探索下限X座標
+   * @returns minX 以上の先頭インデックス
+   */
+  private lowerBoundX(list: readonly VehicleEntity[], minX: number): number {
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (list[mid].x < minX) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
 
   /**
    * 車線の終端に近ければ次の接続路/車線へ経路を進める
@@ -141,12 +168,14 @@ export class LaneDriver {
     }
     ai.laneOvertakeTimer = Math.max(0, (ai.laneOvertakeTimer ?? 0) - dt);
 
-    ({ path, s } = this.selectLane(v, net, path, s, maxSpd));
+    const sel = this.selectLane(v, net, path, s, maxSpd);
+    path = sel.path;
+    s = sel.s;
     if (path.kind === 'lane' && !ai.laneNextId && path.length - s < ROUTE_DECIDE_DIST) {
       ai.laneNextId = this.pickNext(v, path);
     }
 
-    const ahead = this.findVehicleAhead(v, net, path, s);
+    const ahead = !sel.laneChanged && sel.ahead !== undefined ? sel.ahead : this.findVehicleAhead(v, net, path, s);
     const speed = this.targetSpeed(v, net, path, s, maxSpd, ahead, dt);
     this.trackBlocked(v, speed, ahead, dt);
     const cur = Math.hypot(v.vx, v.vy);
@@ -349,19 +378,19 @@ export class LaneDriver {
     path: LanePath,
     s: number,
     maxSpd: number,
-  ): { path: LanePath; s: number } {
+  ): { path: LanePath; s: number; laneChanged: boolean; ahead?: AheadVehicle | null } {
     const ai = v.aiDriver;
-    if (!ai || path.kind !== 'lane' || path.length - s < 6) return { path, s };
+    if (!ai || path.kind !== 'lane' || path.length - s < 6) return { path, s, laneChanged: false };
     const ahead = this.findVehicleAhead(v, net, path, s);
     const desired = this.resolveDesiredLaneIndex(v, path, s, maxSpd, ahead);
-    if (desired === path.laneIndex) return { path, s };
+    if (desired === path.laneIndex) return { path, s, laneChanged: false, ahead };
     const targetId = desired > path.laneIndex ? path.rightId : path.leftId;
     const target = targetId ? net.paths.get(targetId) : undefined;
-    if (!target || !this.isLaneClear(v, target)) return { path, s };
+    if (!target || !this.isLaneClear(v, target)) return { path, s, laneChanged: false, ahead };
     if (desired > path.laneIndex && ahead && ahead.gap < FOLLOW_SCAN) ai.laneOvertakeTimer = OVERTAKE_HOLD_SEC;
     ai.laneId = target.id;
     ai.laneNextId = null;
-    return { path: target, s: projectOnLane(target, v.x, v.y).s };
+    return { path: target, s: projectOnLane(target, v.x, v.y).s, laneChanged: true };
   }
 
   /**
@@ -370,14 +399,67 @@ export class LaneDriver {
    * @param lane 車線変更先
    * @returns 空いていれば true
    */
+  /**
+   * 車線変更先が前後とも空いているか
+   * @param v 車両
+   * @param lane 車線変更先
+   * @returns 空いていれば true
+   */
   private isLaneClear(v: VehicleEntity, lane: LanePath): boolean {
     const s = projectOnLane(lane, v.x, v.y).s;
+    const maxR = 25;
+    const maxRSq = maxR * maxR;
+    const sorted = this.sortedVehicles;
+    if (sorted) {
+      return this.isLaneClearSorted(v, lane, s, maxR, maxRSq, sorted);
+    }
     for (const o of this.world.vehicles.values()) {
-      if (o.id === v.id || Math.hypot(o.x - v.x, o.y - v.y) > 25) continue;
-      const hit = projectOnLane(lane, o.x, o.y);
-      if (hit.dist < 2 && hit.s - s > -LANE_CHANGE_CLEAR_BEHIND && hit.s - s < LANE_CHANGE_CLEAR_AHEAD) return false;
+      if (o.id === v.id || Math.hypot(o.x - v.x, o.y - v.y) > maxR) continue;
+      if (this.isVehicleBlockingLane(lane, s, o)) return false;
     }
     return true;
+  }
+
+  /**
+   * ソート済み車両リストを用いて車線変更先の空きを確認する
+   * @param v 対象車両
+   * @param lane 車線変更先
+   * @param s 自車の車線上弧長
+   * @param maxR 探索半径
+   * @param maxRSq 探索半径の2乗
+   * @param sorted X座標昇順車両リスト
+   * @returns 空いていれば true
+   */
+  private isLaneClearSorted(
+    v: VehicleEntity,
+    lane: LanePath,
+    s: number,
+    maxR: number,
+    maxRSq: number,
+    sorted: readonly VehicleEntity[],
+  ): boolean {
+    const maxX = v.x + maxR;
+    for (let i = this.lowerBoundX(sorted, v.x - maxR); i < sorted.length && sorted[i].x <= maxX; i++) {
+      const o = sorted[i];
+      if (o.id === v.id) continue;
+      const dx = o.x - v.x;
+      const dy = o.y - v.y;
+      if (Math.abs(dy) > maxR || dx * dx + dy * dy > maxRSq) continue;
+      if (this.isVehicleBlockingLane(lane, s, o)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * 他車両が車線変更先の安全クリアランスを塞いでいるか判定する
+   * @param lane 車線変更先
+   * @param s 自車の車線上弧長
+   * @param other 他車両
+   * @returns 塞いでいれば true
+   */
+  private isVehicleBlockingLane(lane: LanePath, s: number, other: VehicleEntity): boolean {
+    const hit = projectOnLane(lane, other.x, other.y);
+    return hit.dist < 2 && hit.s - s > -LANE_CHANGE_CLEAR_BEHIND && hit.s - s < LANE_CHANGE_CLEAR_AHEAD;
   }
 
   /**
@@ -416,9 +498,51 @@ export class LaneDriver {
     const myHalf = VEHICLES[v.category].lengthMeters / 2;
     const nextId = v.aiDriver?.laneNextId ?? path.next[0];
     const next = nextId ? net.paths.get(nextId) : undefined;
+    const maxR = FOLLOW_SCAN + 12;
+    const maxRSq = maxR * maxR;
+    const sorted = this.sortedVehicles;
+    if (sorted) {
+      return this.findVehicleAheadSorted(v, path, next, s, myHalf, maxR, maxRSq, sorted);
+    }
     let best: AheadVehicle | null = null;
     for (const o of this.world.vehicles.values()) {
-      if (o.id === v.id || o.exploded || Math.hypot(o.x - v.x, o.y - v.y) > FOLLOW_SCAN + 12) continue;
+      if (o.id === v.id || o.exploded || Math.hypot(o.x - v.x, o.y - v.y) > maxR) continue;
+      const gap = this.measureAheadGap(o, path, next, s, myHalf);
+      if (gap < (best?.gap ?? Infinity)) best = { gap, speed: Math.hypot(o.vx, o.vy), unmanned: !o.driverId };
+    }
+    return best;
+  }
+
+  /**
+   * ソート済み車両リストを用いて同じ車線の前方の車を探索する
+   * @param v 対象車両
+   * @param path 現在の経路
+   * @param next 次の経路
+   * @param s 自車の弧長
+   * @param myHalf 自車半長
+   * @param maxR 探索半径
+   * @param maxRSq 探索半径の2乗
+   * @param sorted X座標昇順車両リスト
+   * @returns 車間と前の車の速度（いなければ null）
+   */
+  private findVehicleAheadSorted(
+    v: VehicleEntity,
+    path: LanePath,
+    next: LanePath | undefined,
+    s: number,
+    myHalf: number,
+    maxR: number,
+    maxRSq: number,
+    sorted: readonly VehicleEntity[],
+  ): AheadVehicle | null {
+    let best: AheadVehicle | null = null;
+    const maxX = v.x + maxR;
+    for (let i = this.lowerBoundX(sorted, v.x - maxR); i < sorted.length && sorted[i].x <= maxX; i++) {
+      const o = sorted[i];
+      if (o.id === v.id || o.exploded) continue;
+      const dx = o.x - v.x;
+      const dy = o.y - v.y;
+      if (Math.abs(dy) > maxR || dx * dx + dy * dy > maxRSq) continue;
       const gap = this.measureAheadGap(o, path, next, s, myHalf);
       if (gap < (best?.gap ?? Infinity)) best = { gap, speed: Math.hypot(o.vx, o.vy), unmanned: !o.driverId };
     }

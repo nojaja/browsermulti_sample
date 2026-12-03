@@ -23,6 +23,79 @@ const SIDEWALK_SEARCH_RADIUS = 10;
 /** 横断歩道の向きとして受け入れる、進行方向との向きの差（cos の下限） */
 const CROSSING_ALIGN_MIN_COS = 0.5;
 
+const OFFROAD_DIRS: ReadonlyArray<readonly [number, number, number]> = Array.from({ length: 16 }, (_, i) => {
+  const a = (i / 16) * Math.PI * 2;
+  return [a, Math.cos(a), Math.sin(a)] as const;
+});
+
+const CW_GRID_CELL = 16;
+const INV_CW_GRID_CELL = 1 / CW_GRID_CELL;
+const crosswalkGridCache = new WeakMap<LaneNetwork, Map<number, CrosswalkArea[]>>();
+
+/**
+ * 横断歩道空間グリッドの整数キーを計算する
+ * @param gx セル X
+ * @param gy セル Y
+ * @returns 整数キー
+ */
+function cwGridKey(gx: number, gy: number): number {
+  return (gx + 32768) * 65536 + (gy + 32768);
+}
+
+/**
+ * 横断歩道1件を空間グリッドの重なるセルへ登録する
+ * @param grid 空間グリッド
+ * @param cw 横断歩道
+ */
+function registerCrosswalkToGrid(grid: Map<number, CrosswalkArea[]>, cw: CrosswalkArea): void {
+  const pad = Math.max(cw.width, cw.depth) * 0.5 + 1.0;
+  const gx0 = Math.floor((cw.x - pad) * INV_CW_GRID_CELL);
+  const gx1 = Math.floor((cw.x + pad) * INV_CW_GRID_CELL);
+  const gy0 = Math.floor((cw.y - pad) * INV_CW_GRID_CELL);
+  const gy1 = Math.floor((cw.y + pad) * INV_CW_GRID_CELL);
+  for (let gy = gy0; gy <= gy1; gy++) {
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const key = cwGridKey(gx, gy);
+      const list = grid.get(key);
+      if (list) list.push(cw);
+      else grid.set(key, [cw]);
+    }
+  }
+}
+
+/**
+ * LaneNetwork の横断歩道空間グリッドを取得または構築する
+ * @param net 車線ネットワーク
+ * @returns 空間グリッド
+ */
+function getCrosswalkGrid(net: LaneNetwork): Map<number, CrosswalkArea[]> {
+  let grid = crosswalkGridCache.get(net);
+  if (grid) return grid;
+  grid = new Map<number, CrosswalkArea[]>();
+  for (const cw of net.crosswalks) {
+    registerCrosswalkToGrid(grid, cw);
+  }
+  crosswalkGridCache.set(net, grid);
+  return grid;
+}
+
+/**
+ * 指定座標を含む横断歩道を空間グリッドで高速検索する
+ * @param net 車線ネットワーク
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @param margin 許容余白
+ * @returns 該当する横断歩道（なければ undefined）
+ */
+function findCrosswalkAt(net: LaneNetwork, x: number, y: number, margin = 0): CrosswalkArea | undefined {
+  const list = getCrosswalkGrid(net).get(cwGridKey(Math.floor(x * INV_CW_GRID_CELL), Math.floor(y * INV_CW_GRID_CELL)));
+  if (!list) return undefined;
+  for (const c of list) {
+    if (isInCrosswalk(c, x, y, margin)) return c;
+  }
+  return undefined;
+}
+
 /**
  * 横断歩道の歩行者用信号が青か（横切る車道の車両側が赤）
  * @param map マップ
@@ -56,10 +129,9 @@ function crossingHeading(cw: CrosswalkArea, heading: number): number {
  */
 function searchOffRoadAtRadius(surfaces: RoadSurfaceQuery, x: number, y: number, r: number): number | null {
   let offRoad: number | null = null;
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const px = x + Math.cos(a) * r;
-    const py = y + Math.sin(a) * r;
+  for (const [a, cosA, sinA] of OFFROAD_DIRS) {
+    const px = x + cosA * r;
+    const py = y + sinA * r;
     if (surfaces.isSidewalk(px, py)) return a;
     if (offRoad === null && !surfaces.isRoad(px, py)) offRoad = a;
   }
@@ -102,6 +174,8 @@ export function turnAlongSidewalk(ped: NpcPedestrian, surfaces: RoadSurfaceQuery
 /** 歩行者の 1 フレームの判断 */
 export type WalkDecision = 'continue' | 'wait' | 'turn_along_sidewalk';
 
+const offRoadDirCache = new WeakMap<NpcPedestrian, { x: number; y: number; dir: number | null }>();
+
 /**
  * 車道上にいる歩行者の向き調整（横断歩道なら渡り切り、そうでなければ車道外へ戻る）
  * @param ped 歩行者
@@ -109,13 +183,25 @@ export type WalkDecision = 'continue' | 'wait' | 'turn_along_sidewalk';
  * @param surfaces 車道・歩道の範囲
  */
 function steerPedestrianOutOfRoad(ped: NpcPedestrian, net: LaneNetwork, surfaces: RoadSurfaceQuery): void {
-  const here = net.crosswalks.find((c) => isInCrosswalk(c, ped.x, ped.y));
+  const here = findCrosswalkAt(net, ped.x, ped.y);
   if (here) {
     ped.crossingAngle = crossingHeading(here, ped.angle);
     ped.angle = ped.crossingAngle;
     return;
   }
+  const cached = offRoadDirCache.get(ped);
+  if (cached && Math.abs(ped.x - cached.x) < 0.35 && Math.abs(ped.y - cached.y) < 0.35) {
+    if (cached.dir !== null) ped.angle = cached.dir;
+    return;
+  }
   const back = headingOffRoad(surfaces, ped.x, ped.y);
+  if (cached) {
+    cached.x = ped.x;
+    cached.y = ped.y;
+    cached.dir = back;
+  } else {
+    offRoadDirCache.set(ped, { x: ped.x, y: ped.y, dir: back });
+  }
   if (back !== null) ped.angle = back;
 }
 
@@ -137,7 +223,7 @@ function decideRoadEntry(
   nx: number,
   ny: number,
 ): WalkDecision {
-  const cw = net.crosswalks.find((c) => isInCrosswalk(c, nx, ny, 0.3));
+  const cw = findCrosswalkAt(net, nx, ny, 0.3);
   if (cw) {
     const heading = crossingHeading(cw, ped.angle);
     if (Math.cos(heading - ped.angle) >= CROSSING_ALIGN_MIN_COS) {
@@ -169,7 +255,7 @@ export function decidePedestrianRoadWalk(
 ): WalkDecision {
   if (ped.crossingAngle !== undefined && ped.crossingAngle !== null) {
     ped.angle = ped.crossingAngle;
-    const onCrosswalk = net.crosswalks.some((c) => isInCrosswalk(c, ped.x, ped.y, 0.5));
+    const onCrosswalk = findCrosswalkAt(net, ped.x, ped.y, 0.5) !== undefined;
     if (!onCrosswalk && !surfaces.isRoad(ped.x, ped.y)) ped.crossingAngle = null;
     return 'continue';
   }
@@ -195,7 +281,7 @@ export function canStartCrossing(ped: NpcPedestrian, net: LaneNetwork, map: City
   const heading = ped.crossingAngle ?? ped.angle;
   const nx = ped.x + Math.cos(heading) * LOOK_AHEAD * 2;
   const ny = ped.y + Math.sin(heading) * LOOK_AHEAD * 2;
-  const cw = net.crosswalks.find((c) => isInCrosswalk(c, nx, ny, 0.6));
+  const cw = findCrosswalkAt(net, nx, ny, 0.6);
   return !cw || isPedestrianGreen(map, cw, elapsedSec);
 }
 

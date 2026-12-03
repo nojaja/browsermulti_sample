@@ -28,6 +28,12 @@ export interface WalkSurfaceIndex {
    * @returns 地上の路面の最大高さ（路面の外なら null）
    */
   heightAt(x: number, y: number): number | null;
+  /**
+   * @param x ワールド X [m]
+   * @param y ワールド Y [m]
+   * @returns いずれかの路面三角形の内部なら true
+   */
+  contains?(x: number, y: number): boolean;
 }
 
 /**
@@ -132,6 +138,20 @@ export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfa
       }
       return best;
     },
+    /**
+     * 指定座標がいずれかの路面三角形に含まれるか（早期終了版）
+     * @param x X 座標
+     * @param y Y 座標
+     * @returns 路面内なら true
+     */
+    contains(x: number, y: number): boolean {
+      const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
+      if (!list) return false;
+      for (const [v, i] of list) {
+        if (triangleHeightAt(v, i, x, y) !== null) return true;
+      }
+      return false;
+    },
   };
 }
 
@@ -205,14 +225,14 @@ function projectSurfaces(project: WalkProject): CacheEntry {
      * @param y Y 座標
      * @returns 車道なら true
      */
-    isRoad: (x, y) => roadOnly.heightAt(x, y) !== null && sidewalk.heightAt(x, y) === null,
+    isRoad: (x, y) => !(sidewalk.contains?.(x, y) ?? false) && (roadOnly.contains?.(x, y) ?? false),
     /**
      * 指定座標が歩道かどうかを判定する
      * @param x X 座標
      * @param y Y 座標
      * @returns 歩道なら true
      */
-    isSidewalk: (x, y) => sidewalk.heightAt(x, y) !== null,
+    isSidewalk: (x, y) => sidewalk.contains?.(x, y) ?? false,
   };
   const entry = {
     terrainCells: project.terrainCells,

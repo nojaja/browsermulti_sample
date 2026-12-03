@@ -88,6 +88,8 @@ export class MapCollisionQuery {
   private v3CliffZ: Float32Array | null = null;
   /** v3 建物連続矩形の空間バケットキャッシュ */
   private buildingBuckets: Map<number, BuildingCollisionBox[]> | null = null;
+  private readonly boxSeenBuf = new Set<BuildingCollisionBox>();
+  private readonly boxResultBuf: BuildingCollisionBox[] = [];
   private cachedBoxesRef: BuildingCollisionBox[] | undefined = undefined;
 
   /**
@@ -178,8 +180,22 @@ export class MapCollisionQuery {
     }
     const u = Math.max(0, Math.min(1, fx - tx));
     const v = Math.max(0, Math.min(1, fy - ty));
-    const slopeOffsets: Record<number, number> = { 1: 1 - v, 2: u, 3: v, 4: 1 - u };
-    return (baseElev + (slopeOffsets[slope] ?? 0)) * ELEVATION_STEP_METERS;
+    return (baseElev + this.computeSlopeOffset(slope, u, v)) * ELEVATION_STEP_METERS;
+  }
+
+  /**
+   * スロープ方向コードに応じたタイル内標高オフセットを返す
+   * @param slope スロープ方向コード (1..4)
+   * @param u タイル内正規化 X 座標 (0..1)
+   * @param v タイル内正規化 Y 座標 (0..1)
+   * @returns 標高オフセット比 (0..1)
+   */
+  private computeSlopeOffset(slope: number, u: number, v: number): number {
+    if (slope === 1) return 1 - v;
+    if (slope === 2) return u;
+    if (slope === 3) return v;
+    if (slope === 4) return 1 - u;
+    return 0;
   }
 
   /**
@@ -221,8 +237,56 @@ export class MapCollisionQuery {
    * @param maxY AABB 最大 Y
    * @returns 建物矩形と重なる場合 true
    */
+  /**
+   * 単一バケット内の建物矩形が指定 AABB と交差するか判定する
+   * @param list バケット内建物矩形配列
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @returns 建物矩形と重なる場合 true
+   */
+  private bucketHitsBuildingBox(
+    list: BuildingCollisionBox[] | undefined,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+  ): boolean {
+    if (!list) return false;
+    for (const box of list) {
+      if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
+      if (this.getTileAtWorld((box.minX + box.maxX) * 0.5, (box.minY + box.maxY) * 0.5) === TileType.BUILDING) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 連続矩形の建物当たり判定と交差するか調べる（ボックス中心が BUILDING である箇所のみ有効）
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @returns 建物矩形と重なる場合 true
+   */
   private hitsBuildingBox(minX: number, maxX: number, minY: number, maxY: number): boolean {
-    return this.getActiveBuildingBoxesNear(minX, maxX, minY, maxY).length > 0;
+    this.syncBuildingBuckets();
+    if (!this.buildingBuckets) return false;
+    const invBucket = 1 / BOX_BUCKET_METERS;
+    const bx0 = Math.floor(minX * invBucket);
+    const bx1 = Math.floor(maxX * invBucket);
+    const by0 = Math.floor(minY * invBucket);
+    const by1 = Math.floor(maxY * invBucket);
+    for (let by = by0; by <= by1; by++) {
+      for (let bx = bx0; bx <= bx1; bx++) {
+        if (this.bucketHitsBuildingBox(this.buildingBuckets.get(encodeBucketKey(bx, by)), minX, maxX, minY, maxY)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -265,22 +329,23 @@ export class MapCollisionQuery {
   getActiveBuildingBoxesNear(minX: number, maxX: number, minY: number, maxY: number): BuildingCollisionBox[] {
     this.syncBuildingBuckets();
     if (!this.buildingBuckets) return EMPTY_BUILDING_BOXES;
-    let seen: Set<BuildingCollisionBox> | null = null;
-    let result: BuildingCollisionBox[] | null = null;
-    const bx0 = Math.floor(minX / BOX_BUCKET_METERS);
-    const bx1 = Math.floor(maxX / BOX_BUCKET_METERS);
-    const by0 = Math.floor(minY / BOX_BUCKET_METERS);
-    const by1 = Math.floor(maxY / BOX_BUCKET_METERS);
+    const seen = this.boxSeenBuf;
+    const result = this.boxResultBuf;
+    seen.clear();
+    result.length = 0;
+    const invBucket = 1 / BOX_BUCKET_METERS;
+    const bx0 = Math.floor(minX * invBucket);
+    const bx1 = Math.floor(maxX * invBucket);
+    const by0 = Math.floor(minY * invBucket);
+    const by1 = Math.floor(maxY * invBucket);
     for (let by = by0; by <= by1; by++) {
       for (let bx = bx0; bx <= bx1; bx++) {
         const list = this.buildingBuckets.get(encodeBucketKey(bx, by));
         if (!list) continue;
-        seen ??= new Set<BuildingCollisionBox>();
-        result ??= [];
         this.collectActiveBoxesInBucket(list, minX, maxX, minY, maxY, seen, result);
       }
     }
-    return result ?? EMPTY_BUILDING_BOXES;
+    return result.length > 0 ? result : EMPTY_BUILDING_BOXES;
   }
 
   /**
@@ -505,7 +570,14 @@ export class MapCollisionQuery {
    * @returns 全プレイヤーの可視範囲外であれば true
    */
   isOutsideAllPlayersVisibility(x: number, y: number, excludePlayerId?: string): boolean {
-    return this.minDistanceToPlayers(x, y, excludePlayerId) > PLAYER_VISIBILITY_RADIUS;
+    const rSq = PLAYER_VISIBILITY_RADIUS * PLAYER_VISIBILITY_RADIUS;
+    for (const other of this.getPlayers()) {
+      if (excludePlayerId && other.id === excludePlayerId) continue;
+      const dx = other.x - x;
+      const dy = other.y - y;
+      if (dx * dx + dy * dy <= rSq) return false;
+    }
+    return true;
   }
 
   /**

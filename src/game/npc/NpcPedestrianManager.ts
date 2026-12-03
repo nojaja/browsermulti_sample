@@ -103,6 +103,9 @@ const ACTOR_GRID_CELL = 4;
 const INV_ACTOR_GRID_CELL = 1 / ACTOR_GRID_CELL;
 const VEH_GRID_CELL = 8;
 const INV_VEH_GRID_CELL = 1 / VEH_GRID_CELL;
+const DODGE_OFFSETS_POS = [0.42 * Math.PI, -0.42 * Math.PI, 0.72 * Math.PI, -0.72 * Math.PI] as const;
+const DODGE_OFFSETS_NEG = [-0.42 * Math.PI, 0.42 * Math.PI, -0.72 * Math.PI, 0.72 * Math.PI] as const;
+const TURN_CANDIDATES = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI] as const;
 
 interface ActorCandidate {
   id: string;
@@ -132,6 +135,11 @@ export class NpcPedestrianManager {
   private readonly vehicleGrid = new Map<number, VehicleEntity[]>();
   private readonly vehicleGridActiveKeys: number[] = [];
   private readonly alivePlayersBuf: PlayerEntity[] = [];
+  private readonly corpsesBuf: Array<{ x: number; y: number }> = [];
+  private bestActorDist = 0;
+  private bestActorDistSq = 0;
+  private bestActorRelAngle = 0;
+  private bestActorFound = false;
   private gridsBuiltForTick = false;
   /**
    * 地面高度クエリの事前バインド関数
@@ -256,12 +264,55 @@ export class NpcPedestrianManager {
       if (isGunshot(shot.weaponId, shot.isSilenced)) this.alertPedestriansToDanger(shot.x, shot.y);
     }
     for (const exp of this.world.recentExplosions) this.alertPedestriansToDanger(exp.x, exp.y);
-    const corpses = [...this.pedestrians.filter((p) => !p.alive || p.state === 'dead'), ...this.world.playerCorpses];
+    const corpses = this.collectFrameCorpses();
     if (corpses.length === 0) return;
+    const noticeRadiusSq = CORPSE_NOTICE_RADIUS * CORPSE_NOTICE_RADIUS;
     for (const ped of this.pedestrians) {
-      if (!canCivilianFlee(ped)) continue;
-      const seen = corpses.find((c) => c !== ped && Math.hypot(c.x - ped.x, c.y - ped.y) <= CORPSE_NOTICE_RADIUS);
-      if (seen) startCivilianFlee(ped, seen.x, seen.y);
+      if (canCivilianFlee(ped)) {
+        this.fleeFromNearbyCorpse(ped, corpses, noticeRadiusSq);
+      }
+    }
+  }
+
+  /**
+   * フレーム内の死体座標一覧を再利用バッファへ収集する
+   * @returns 死体座標配列
+   */
+  private collectFrameCorpses(): Array<{ x: number; y: number }> {
+    const corpses = this.corpsesBuf;
+    corpses.length = 0;
+    for (const p of this.pedestrians) {
+      if (!p.alive || p.state === 'dead') corpses.push(p);
+    }
+    for (const pc of this.world.playerCorpses) {
+      corpses.push(pc);
+    }
+    return corpses;
+  }
+
+  /**
+   * 近くの死体を目撃した市民を逃走状態へ遷移させる
+   * @param ped 対象歩行者
+   * @param corpses 死体座標配列
+   * @param noticeRadiusSq 認知半径の2乗
+   */
+  private fleeFromNearbyCorpse(
+    ped: NpcPedestrian,
+    corpses: ReadonlyArray<{ x: number; y: number }>,
+    noticeRadiusSq: number,
+  ): void {
+    for (const c of corpses) {
+      if (c === ped) continue;
+      const dx = c.x - ped.x;
+      const dy = c.y - ped.y;
+      if (
+        Math.abs(dx) <= CORPSE_NOTICE_RADIUS &&
+        Math.abs(dy) <= CORPSE_NOTICE_RADIUS &&
+        dx * dx + dy * dy <= noticeRadiusSq
+      ) {
+        startCivilianFlee(ped, c.x, c.y);
+        return;
+      }
     }
   }
 
@@ -758,10 +809,10 @@ export class NpcPedestrianManager {
       return buildingAngle;
     }
 
-    const blockingActor = this.findNearestBlockingActor(ped, baseAngle, goalDist, excludeActorId);
-    if (!blockingActor) return baseAngle;
+    const blockingActorFound = this.findNearestBlockingActor(ped, baseAngle, goalDist, excludeActorId);
+    if (!blockingActorFound) return baseAngle;
 
-    return this.resolveActorDodgeAngle(ped, baseAngle, blockingActor.dist, blockingActor.relAngle);
+    return this.resolveActorDodgeAngle(ped, baseAngle, this.bestActorDist, this.bestActorRelAngle);
   }
 
   /**
@@ -782,7 +833,7 @@ export class NpcPedestrianManager {
     if (!frontBlocked) return null;
 
     const pref: 1 | -1 = (ped.avoidTimer ?? 0) > 0 && ped.avoidSide ? ped.avoidSide : 1;
-    const offsets = [pref * 0.42 * Math.PI, -pref * 0.42 * Math.PI, pref * 0.72 * Math.PI, -pref * 0.72 * Math.PI];
+    const offsets = pref > 0 ? DODGE_OFFSETS_POS : DODGE_OFFSETS_NEG;
     for (const off of offsets) {
       const cand = baseAngle + off;
       const blocked = this.world.isPointBlocked(
@@ -822,9 +873,10 @@ export class NpcPedestrianManager {
     const spec = VEHICLES[veh.category];
     const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + 2.3;
     if (Math.abs(ped.x - veh.x) > bound || Math.abs(ped.y - veh.y) > bound) return false;
-    const contact = computeVehicleObbContact(lookX, lookY, 0.55, veh);
-    const curContact = computeVehicleObbContact(ped.x, ped.y, 0.55, veh);
-    return contact.surfaceDist <= 0.35 || curContact.surfaceDist <= 0.25;
+    return (
+      computeVehicleObbContact(lookX, lookY, 0.55, veh).surfaceDist <= 0.35 ||
+      computeVehicleObbContact(ped.x, ped.y, 0.55, veh).surfaceDist <= 0.25
+    );
   }
 
   /**
@@ -846,16 +898,19 @@ export class NpcPedestrianManager {
     if (!nearby || nearby.length === 0) return null;
 
     let closestVeh: VehicleEntity | null = null;
-    let closestDist = Math.min(goalDist, 3.2);
+    const maxDist = Math.min(goalDist, 3.2);
+    let closestDistSq = maxDist * maxDist;
     const lookX = ped.x + Math.cos(baseAngle) * 1.4;
     const lookY = ped.y + Math.sin(baseAngle) * 1.4;
 
     for (const veh of nearby) {
       if (veh.id === excludeVehicleId) continue;
       if (!this.isVehicleBlockingAhead(ped, veh, lookX, lookY)) continue;
-      const d = Math.hypot(veh.x - ped.x, veh.y - ped.y);
-      if (d < closestDist) {
-        closestDist = d;
+      const dx = veh.x - ped.x;
+      const dy = veh.y - ped.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < closestDistSq) {
+        closestDistSq = dSq;
         closestVeh = veh;
       }
     }
@@ -898,30 +953,27 @@ export class NpcPedestrianManager {
    * @param baseAngle 目標方向角
    * @param bucket セル内のアクター候補配列
    * @param excludeActorId 除外するアクターID
-   * @param best 現在の最寄り結果（更新される）
-   * @param best.dist 最寄り距離
-   * @param best.relAngle 最寄り相対角
-   * @param best.found 見つかったか
    */
   private scanActorBucketForBlocker(
     ped: NpcPedestrian,
     baseAngle: number,
     bucket: ActorCandidate[],
     excludeActorId: string | null | undefined,
-    best: { dist: number; relAngle: number; found: boolean },
   ): void {
     for (const a of bucket) {
       if (a.id === ped.id || a.id === excludeActorId) continue;
       const dx = a.x - ped.x;
       const dy = a.y - ped.y;
-      if (Math.abs(dx) >= best.dist || Math.abs(dy) >= best.dist) continue;
-      const d = Math.hypot(dx, dy);
-      if (d <= 1e-4 || d >= best.dist) continue;
+      if (Math.abs(dx) >= this.bestActorDist || Math.abs(dy) >= this.bestActorDist) continue;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= 1e-8 || dSq >= this.bestActorDistSq) continue;
+      const d = Math.sqrt(dSq);
       const rel = angleDiff(baseAngle, Math.atan2(dy, dx));
       if (Math.abs(rel) <= Math.PI * 0.42 && Math.abs(Math.sin(rel) * d) < 0.4 + a.radius + 0.15) {
-        best.dist = d;
-        best.relAngle = rel;
-        best.found = true;
+        this.bestActorDist = d;
+        this.bestActorDistSq = dSq;
+        this.bestActorRelAngle = rel;
+        this.bestActorFound = true;
       }
     }
   }
@@ -932,28 +984,35 @@ export class NpcPedestrianManager {
    * @param baseAngle 目標方向角
    * @param goalDist 目標までの距離
    * @param excludeActorId 除外するアクターID
-   * @returns 最寄り遮蔽アクターの距離と相対角（なければ null）
+   * @returns 遮蔽アクターが見つかった場合は true（結果は bestActorDist/bestActorRelAngle に格納）
    */
   private findNearestBlockingActor(
     ped: NpcPedestrian,
     baseAngle: number,
     goalDist: number,
     excludeActorId?: string | null,
-  ): { dist: number; relAngle: number } | null {
-    const best = { dist: Math.min(goalDist + 0.6, 2.8), relAngle: 0, found: false };
-    const cgx = Math.floor(ped.x * INV_ACTOR_GRID_CELL);
-    const cgy = Math.floor(ped.y * INV_ACTOR_GRID_CELL);
+  ): boolean {
+    const maxDist = Math.min(goalDist + 0.6, 2.8);
+    this.bestActorDist = maxDist;
+    this.bestActorDistSq = maxDist * maxDist;
+    this.bestActorRelAngle = 0;
+    this.bestActorFound = false;
 
-    for (let gy = cgy - 1; gy <= cgy + 1; gy++) {
-      for (let gx = cgx - 1; gx <= cgx + 1; gx++) {
+    const gx0 = Math.floor((ped.x - maxDist) * INV_ACTOR_GRID_CELL);
+    const gx1 = Math.floor((ped.x + maxDist) * INV_ACTOR_GRID_CELL);
+    const gy0 = Math.floor((ped.y - maxDist) * INV_ACTOR_GRID_CELL);
+    const gy1 = Math.floor((ped.y + maxDist) * INV_ACTOR_GRID_CELL);
+
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
         const bucket = this.actorGrid.get(spatialGridKey(gx, gy));
         if (bucket && bucket.length > 0) {
-          this.scanActorBucketForBlocker(ped, baseAngle, bucket, excludeActorId, best);
+          this.scanActorBucketForBlocker(ped, baseAngle, bucket, excludeActorId);
         }
       }
     }
 
-    return best.found ? { dist: best.dist, relAngle: best.relAngle } : null;
+    return this.bestActorFound;
   }
 
   /**
@@ -991,14 +1050,16 @@ export class NpcPedestrianManager {
       ped.radius,
       ped.z,
     );
-    const altBlocked = this.world.isPointBlocked(
-      ped.x + Math.cos(candAlt) * 0.9,
-      ped.y + Math.sin(candAlt) * 0.9,
-      ped.radius,
-      ped.z,
-    );
-
-    const chosenSide: -1 | 1 = primaryBlocked && !altBlocked ? (-preferredSide as -1 | 1) : preferredSide;
+    let chosenSide: -1 | 1 = preferredSide;
+    if (primaryBlocked) {
+      const altBlocked = this.world.isPointBlocked(
+        ped.x + Math.cos(candAlt) * 0.9,
+        ped.y + Math.sin(candAlt) * 0.9,
+        ped.radius,
+        ped.z,
+      );
+      if (!altBlocked) chosenSide = -preferredSide as -1 | 1;
+    }
     ped.avoidSide = chosenSide;
     ped.avoidTimer = 0.45;
     return baseAngle + chosenSide * steerOffset;
@@ -1109,16 +1170,19 @@ export class NpcPedestrianManager {
       const dSq = dx * dx + dy * dy;
       if (dSq < minDistSq) minDistSq = dSq;
     }
-    const minDist = Math.sqrt(minDistSq);
     const isPolicePed = POLICE_PED_ROLES.has(ped.role);
+    if (isPolicePed) {
+      return (
+        minDistSq >= POLICE_DESPAWN_DISTANCE * POLICE_DESPAWN_DISTANCE &&
+        this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
+      );
+    }
     const isBusyEmergency =
       ped.state === 'reviving' || ped.state === 'firefighting' || ped.state === 'returning_to_vehicle';
-
-    if (isPolicePed) {
-      return minDist >= POLICE_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y);
-    }
     return (
-      !isBusyEmergency && minDist >= PED_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
+      !isBusyEmergency &&
+      minDistSq >= PED_DESPAWN_DISTANCE * PED_DESPAWN_DISTANCE &&
+      this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
     );
   }
 
@@ -2288,8 +2352,8 @@ export class NpcPedestrianManager {
    * @returns 進入不可なら true
    */
   private isBlockedPedTerrain(x: number, y: number, tile: TileType, radius: number, z: number): boolean {
-    if (this.world.isPointBlocked(x, y, radius, z)) return true;
-    return tile === TileType.BUILDING || tile === TileType.WATER || tile === TileType.RAIL;
+    if (tile === TileType.BUILDING || tile === TileType.WATER || tile === TileType.RAIL) return true;
+    return this.world.isPointBlocked(x, y, radius, z);
   }
 
   /**
@@ -2303,8 +2367,7 @@ export class NpcPedestrianManager {
   private findUnblockedWalkAngle(ped: NpcPedestrian, lookDist: number): number {
     const map = this.world.map;
     const tileSize = map.tileSize;
-    const turnCandidates = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI];
-    for (const offset of turnCandidates) {
+    for (const offset of TURN_CANDIDATES) {
       const candAngle = ped.angle + offset;
       const cx = ped.x + Math.cos(candAngle) * lookDist;
       const cy = ped.y + Math.sin(candAngle) * lookDist;

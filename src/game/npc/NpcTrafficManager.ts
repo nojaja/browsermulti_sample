@@ -62,6 +62,14 @@ export class NpcTrafficManager {
   private readonly laneDriver: LaneDriver;
   private readonly sirenVehiclesBuf: VehicleEntity[] = [];
   private readonly sortedVehiclesBuf: VehicleEntity[] = [];
+  private readonly sortedPedsBuf: Array<NpcVehicleManager['pedestrians'][number]> = [];
+  private readonly alivePlayersBuf: Array<{
+    id: string;
+    x: number;
+    y: number;
+    alive: boolean;
+    wantedLevel: number;
+  }> = [];
   private frameCachesReady = false;
 
   /**
@@ -101,6 +109,24 @@ export class NpcTrafficManager {
     }
 
     // 3. 各NPC車両のAI操縦前にフレームキャッシュを構築
+    this.buildSortedFrameCaches();
+    this.frameCachesReady = true;
+
+    for (const v of this.world.vehicles.values()) {
+      if (!v.isNpc || v.exploded || !v.aiDriver) continue;
+      this.updateNpcVehicle(v, dt);
+    }
+    this.frameCachesReady = false;
+    this.laneDriver.setSortedVehicles(null);
+
+    // 4. タクシー・TVバン等の特殊動作（プレイヤー乗車中含む）
+    this.updateSpecialVehicleFeatures(dt);
+  }
+
+  /**
+   * 車両・サイレン車・歩行者のX座標ソート済みフレームキャッシュを構築する
+   */
+  private buildSortedFrameCaches(): void {
     this.sirenVehiclesBuf.length = 0;
     this.sortedVehiclesBuf.length = 0;
     for (const v of this.world.vehicles.values()) {
@@ -110,16 +136,15 @@ export class NpcTrafficManager {
       }
     }
     this.sortedVehiclesBuf.sort((a, b) => a.x - b.x);
-    this.frameCachesReady = true;
+    this.laneDriver.setSortedVehicles(this.sortedVehiclesBuf);
 
-    for (const v of this.world.vehicles.values()) {
-      if (!v.isNpc || v.exploded || !v.aiDriver) continue;
-      this.updateNpcVehicle(v, dt);
+    this.sortedPedsBuf.length = 0;
+    for (const ped of this.manager.pedestrians) {
+      if (ped.alive && !ped.downed) {
+        this.sortedPedsBuf.push(ped);
+      }
     }
-    this.frameCachesReady = false;
-
-    // 4. タクシー・TVバン等の特殊動作（プレイヤー乗車中含む）
-    this.updateSpecialVehicleFeatures(dt);
+    this.sortedPedsBuf.sort((a, b) => a.x - b.x);
   }
 
   /**
@@ -428,7 +453,11 @@ export class NpcTrafficManager {
    * 理由: プレイヤーの移動に合わせて自然な交通密度を保ちつつエンティティ数の肥大化を防ぐため
    */
   private manageTrafficPopulation(): void {
-    const players = Array.from(this.world.players.values()).filter((p) => p.alive);
+    const players = this.alivePlayersBuf;
+    players.length = 0;
+    for (const p of this.world.players.values()) {
+      if (p.alive) players.push(p);
+    }
     if (players.length === 0) return;
 
     this.despawnDistantNpcVehicles(players);
@@ -443,7 +472,10 @@ export class NpcTrafficManager {
     const biome = this.world.getBiomeAtWorld(anchor.x, anchor.y);
     const biomeSpawn = this.world.map.biomeSpawns?.[biome];
     const effectiveZone = this.resolveEffectiveZone(zone, biomeSpawn);
-    const maxWanted = Math.max(0, ...players.map((p) => p.wantedLevel));
+    let maxWanted = 0;
+    for (const p of players) {
+      if (p.wantedLevel > maxWanted) maxWanted = p.wantedLevel;
+    }
 
     this.spawnAmbientNpcVehicles(anchor, effectiveZone, biomeSpawn, cycleIdx, maxWanted);
     this.spawnAmbientPedestrians(anchor, effectiveZone, biomeSpawn, cycleIdx);
@@ -473,7 +505,14 @@ export class NpcTrafficManager {
    */
   private shouldDespawnNpcVehicle(v: VehicleEntity, players: Array<{ x: number; y: number }>): boolean {
     if (v.exploded || !v.isNpc || v.aiDriver?.state === 'responding_emergency') return false;
-    const minDist = Math.min(...players.map((p) => Math.hypot(p.x - v.x, p.y - v.y)));
+    let minDistSq = Infinity;
+    for (const p of players) {
+      const dx = p.x - v.x;
+      const dy = p.y - v.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < minDistSq) minDistSq = dSq;
+    }
+    const minDist = Math.sqrt(minDistSq);
     const isPoliceUnit = v.isPoliceNpc || (v.aiDriver?.role !== undefined && POLICE_DRIVER_ROLES.has(v.aiDriver.role));
     if (isPoliceUnit) {
       return minDist >= POLICE_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(v.x, v.y);
@@ -1588,9 +1627,34 @@ export class NpcTrafficManager {
         return true;
       }
     }
-    return this.manager.pedestrians.some(
-      (ped) => ped.alive && !ped.downed && this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin),
-    );
+    return this.hasPedestrianAhead(v, cos, sin);
+  }
+
+  /**
+   * 車両前方コリドー内に生存歩行者がいるかをX座標ソート済み配列で探索する
+   * @param v 対象車両
+   * @param cos 車両角の cos
+   * @param sin 車両角の sin
+   * @returns 歩行者がいれば true
+   */
+  private hasPedestrianAhead(v: VehicleEntity, cos: number, sin: number): boolean {
+    const peds = this.sortedPedsBuf;
+    let lo = 0;
+    let hi = peds.length;
+    const minX = v.x - 6.5;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (peds[mid].x < minX) lo = mid + 1;
+      else hi = mid;
+    }
+    const maxX = v.x + 6.5;
+    for (let i = lo; i < peds.length && peds[i].x <= maxX; i++) {
+      const ped = peds[i];
+      if (Math.abs(ped.y - v.y) <= 6.5 && this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

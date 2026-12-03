@@ -444,6 +444,17 @@ export function findVehicleTopInList(
 export class VehiclePhysicsSystem {
   private vehicleDamageCooldowns = new Map<string, number>();
   private readonly playerSteerSmooth = new Map<string, number>();
+  private readonly satAxesBuf: [[number, number], [number, number], [number, number], [number, number]] = [
+    [1, 0],
+    [0, 1],
+    [0, 0],
+    [0, 0],
+  ];
+  private readonly bestSatBuf = { deepestOverlap: 0, resolveNx: 0, resolveNy: 0 };
+  private readonly cleanBuildingPoseCache = new WeakMap<
+    VehicleEntity,
+    { x: number; y: number; z: number; angle: number }
+  >();
 
   /**
    * 車両物理システムの初期化。
@@ -1382,12 +1393,16 @@ export class VehiclePhysicsSystem {
    * @param v 対象車両
    */
   private resolveVehiclePlayerRamming(v: VehicleEntity): void {
-    const speed = Math.hypot(v.vx, v.vy);
-    const carTopZ = v.z + VEHICLES[v.category].heightMeters;
+    const speedSq = v.vx * v.vx + v.vy * v.vy;
+    const speed = speedSq > 0 ? Math.sqrt(speedSq) : 0;
+    const spec = VEHICLES[v.category];
+    const carTopZ = v.z + spec.heightMeters;
+    const boundPad = (spec.lengthMeters + spec.widthMeters) * 0.5 + 1.0;
     let rammed = false;
 
     for (const target of this.world.players.values()) {
       if (!target.alive || target.vehicleId || target.id === v.driverId || target.z >= carTopZ - 0.1) continue;
+      if (Math.abs(target.x - v.x) > boundPad || Math.abs(target.y - v.y) > boundPad) continue;
       if (this.handleVehiclePlayerContact(v, target, speed)) {
         rammed = true;
       }
@@ -1518,8 +1533,8 @@ export class VehiclePhysicsSystem {
    * @param rx 車両右方向 X
    * @param ry 車両右方向 Y
    * @param axes SAT 分離軸配列
-   * @param tileCoords 4m グリッドタイルの場合のタイル座標 (内部エッジ除去用)
-   * @returns 貫通量と法線（分離または内部エッジのみの場合は null）
+   * @param tileTx 4m グリッドタイルの場合の X 座標 (内部エッジ除去用, -1 で無効)
+   * @param tileTy 4m グリッドタイルの場合の Y 座標 (内部エッジ除去用, -1 で無効)
    */
   private evaluateBoxSatOverlap(
     v: VehicleEntity,
@@ -1534,8 +1549,9 @@ export class VehiclePhysicsSystem {
     rx: number,
     ry: number,
     axes: ReadonlyArray<readonly [number, number]>,
-    tileCoords?: readonly [number, number],
-  ): { overlap: number; nx: number; ny: number } | null {
+    tileTx = -1,
+    tileTy = -1,
+  ): void {
     const dx = v.x - boxCx;
     const dy = v.y - boxCy;
     let minExteriorOverlap = Infinity;
@@ -1548,20 +1564,34 @@ export class VehiclePhysicsSystem {
       const projCar = Math.abs(fx * ax + fy * ay) * halfL + Math.abs(rx * ax + ry * ay) * halfW;
       const projBox = Math.abs(ax) * boxHalfW + Math.abs(ay) * boxHalfD;
       const overlap = projCar + projBox - Math.abs(distProj);
-      if (overlap <= 0) return null;
+      if (overlap <= 0) return;
 
       const sign = distProj >= 0 ? 1 : -1;
       const nx = ax * sign;
       const ny = ay * sign;
-      const ignored = tileCoords !== undefined && this.isInternalBuildingEdge(a, tileCoords[0], tileCoords[1], nx, ny);
-      if (!ignored && overlap < minExteriorOverlap) {
+      if (tileTx >= 0 && this.isInternalBuildingEdge(a, tileTx, tileTy, nx, ny)) continue;
+      if (overlap < minExteriorOverlap) {
         minExteriorOverlap = overlap;
         extNx = nx;
         extNy = ny;
       }
     }
 
-    return Number.isFinite(minExteriorOverlap) ? { overlap: minExteriorOverlap, nx: extNx, ny: extNy } : null;
+    this.recordDeeperSatOverlap(minExteriorOverlap, extNx, extNy);
+  }
+
+  /**
+   * 検出された最小外部貫通が現在の最大貫通を上回る場合に記録する
+   * @param overlap 最小外部貫通量
+   * @param nx 法線 X
+   * @param ny 法線 Y
+   */
+  private recordDeeperSatOverlap(overlap: number, nx: number, ny: number): void {
+    if (overlap > this.bestSatBuf.deepestOverlap && Number.isFinite(overlap)) {
+      this.bestSatBuf.deepestOverlap = overlap;
+      this.bestSatBuf.resolveNx = nx;
+      this.bestSatBuf.resolveNy = ny;
+    }
   }
 
   /**
@@ -1600,12 +1630,14 @@ export class VehiclePhysicsSystem {
     const maxTy = Math.floor((v.y + boundHalfY) / ts);
     const checkRadius = Math.max(boundHalfX, boundHalfY);
 
-    let best = { deepestOverlap: 0, resolveNx: 0, resolveNy: 0 };
+    this.bestSatBuf.deepestOverlap = 0;
+    this.bestSatBuf.resolveNx = 0;
+    this.bestSatBuf.resolveNy = 0;
     const halfTile = ts * 0.5;
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
         if (!this.world.mapQuery.isTileBlockedForZ(tx, ty, v.z, v.x, v.y, checkRadius)) continue;
-        const sat = this.evaluateBoxSatOverlap(
+        this.evaluateBoxSatOverlap(
           v,
           (tx + 0.5) * ts,
           (ty + 0.5) * ts,
@@ -1618,9 +1650,9 @@ export class VehiclePhysicsSystem {
           rx,
           ry,
           axes,
-          [tx, ty],
+          tx,
+          ty,
         );
-        best = this.pickDeeperSat(best, sat);
       }
     }
     const boxes = this.world.mapQuery.getActiveBuildingBoxesNear(
@@ -1630,7 +1662,7 @@ export class VehiclePhysicsSystem {
       v.y + boundHalfY,
     );
     for (const box of boxes) {
-      const sat = this.evaluateBoxSatOverlap(
+      this.evaluateBoxSatOverlap(
         v,
         (box.minX + box.maxX) * 0.5,
         (box.minY + box.maxY) * 0.5,
@@ -1644,31 +1676,8 @@ export class VehiclePhysicsSystem {
         ry,
         axes,
       );
-      best = this.pickDeeperSat(best, sat);
     }
-    return best;
-  }
-
-  /**
-   * 2 つの SAT 結果からより深い貫通を採用する
-   * @param best 現在の最大貫通状態
-   * @param best.deepestOverlap 最大貫通量
-   * @param best.resolveNx 解決法線 X
-   * @param best.resolveNy 解決法線 Y
-   * @param sat 候補 SAT 結果
-   * @param sat.overlap 候補貫通量
-   * @param sat.nx 候補法線 X
-   * @param sat.ny 候補法線 Y
-   * @returns 更新後の最大貫通状態
-   */
-  private pickDeeperSat(
-    best: { deepestOverlap: number; resolveNx: number; resolveNy: number },
-    sat: { overlap: number; nx: number; ny: number } | null,
-  ): { deepestOverlap: number; resolveNx: number; resolveNy: number } {
-    if (sat && sat.overlap > best.deepestOverlap) {
-      return { deepestOverlap: sat.overlap, resolveNx: sat.nx, resolveNy: sat.ny };
-    }
-    return best;
+    return this.bestSatBuf;
   }
 
   /**
@@ -1718,6 +1727,10 @@ export class VehiclePhysicsSystem {
    * @param emitEffects 火花・損傷エフェクトを発生させる場合は true
    */
   resolveVehicleBuildingCollisions(v: VehicleEntity, emitEffects = true): void {
+    const cached = this.cleanBuildingPoseCache.get(v);
+    if (cached && cached.x === v.x && cached.y === v.y && cached.z === v.z && cached.angle === v.angle) {
+      return;
+    }
     const spec = VEHICLES[v.category];
     const halfL = spec.lengthMeters * 0.5;
     const halfW = spec.widthMeters * 0.5;
@@ -1728,12 +1741,11 @@ export class VehiclePhysicsSystem {
     const ry = fx;
     const boundHalfX = Math.abs(fx) * halfL + Math.abs(rx) * halfW;
     const boundHalfY = Math.abs(fy) * halfL + Math.abs(ry) * halfW;
-    const axes: ReadonlyArray<readonly [number, number]> = [
-      [1, 0],
-      [0, 1],
-      [fx, fy],
-      [rx, ry],
-    ];
+    const axes = this.satAxesBuf;
+    axes[2][0] = fx;
+    axes[2][1] = fy;
+    axes[3][0] = rx;
+    axes[3][1] = ry;
 
     let maxImpactThisStep = 0;
     let bestHitX = v.x;
@@ -1779,6 +1791,26 @@ export class VehiclePhysicsSystem {
 
     if (emitEffects) {
       this.emitScrapeImpactEffects(v, maxImpactThisStep, bestHitX, bestHitY, bestHitNx, bestHitNy);
+    }
+    this.updateCleanBuildingPoseCache(v, cached);
+  }
+
+  /**
+   * 建物衝突解決済み車両の座標・姿勢キャッシュを更新する
+   * @param v 対象車両
+   * @param cached 既存キャッシュエントリ（未登録時は undefined）
+   */
+  private updateCleanBuildingPoseCache(
+    v: VehicleEntity,
+    cached: { x: number; y: number; z: number; angle: number } | undefined,
+  ): void {
+    if (cached) {
+      cached.x = v.x;
+      cached.y = v.y;
+      cached.z = v.z;
+      cached.angle = v.angle;
+    } else {
+      this.cleanBuildingPoseCache.set(v, { x: v.x, y: v.y, z: v.z, angle: v.angle });
     }
   }
 
