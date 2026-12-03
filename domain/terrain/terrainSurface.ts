@@ -436,7 +436,36 @@ class GridTerrainSurface implements TerrainSurface {
     const sy = Math.floor(fy0);
     const fx = fx0 - sx;
     const fy = fy0 - sy;
-    const [nw, ne, sw, se] = this.subQuadCorners(sx, sy);
+    if (sx < 0 || sy < 0 || sx >= this.subCols || sy >= this.subRows) {
+      const x0 = sx * SUB_CELL_METERS;
+      const y0 = sy * SUB_CELL_METERS;
+      const x1 = x0 + SUB_CELL_METERS;
+      const y1 = y0 + SUB_CELL_METERS;
+      const nw = this.heightAt(x0, y0);
+      const ne = this.heightAt(x1, y0);
+      const sw = this.heightAt(x0, y1);
+      const se = this.heightAt(x1, y1);
+      return fy <= fx ? nw + (ne - nw) * fx + (se - ne) * fy : nw + (sw - nw) * fy + (se - sw) * fx;
+    }
+    const rx = Math.floor(sx / TERRAIN_SUBDIVISIONS);
+    const ry = Math.floor(sy / TERRAIN_SUBDIVISIONS);
+    const c = this.cellAt(rx, ry);
+    const ramp = this.mask.has(sx, sy);
+    const east = ramp || c.slopeEast;
+    const south = ramp || c.slopeSouth;
+    const z00 = c.z;
+    const z10 = east ? this.cellAt(rx + 1, ry).z : z00;
+    const z01 = south ? this.cellAt(rx, ry + 1).z : z00;
+    const z11 = east && south ? this.cellAt(rx + 1, ry + 1).z : z00;
+    const invSub = 1 / TERRAIN_SUBDIVISIONS;
+    const u0 = (sx - rx * TERRAIN_SUBDIVISIONS) * invSub;
+    const v0 = (sy - ry * TERRAIN_SUBDIVISIONS) * invSub;
+    const u1 = u0 + invSub;
+    const v1 = v0 + invSub;
+    const nw = z00 * (1 - u0) * (1 - v0) + z10 * u0 * (1 - v0) + z01 * (1 - u0) * v0 + z11 * u0 * v0;
+    const ne = z00 * (1 - u1) * (1 - v0) + z10 * u1 * (1 - v0) + z01 * (1 - u1) * v0 + z11 * u1 * v0;
+    const sw = z00 * (1 - u0) * (1 - v1) + z10 * u0 * (1 - v1) + z01 * (1 - u0) * v1 + z11 * u0 * v1;
+    const se = z00 * (1 - u1) * (1 - v1) + z10 * u1 * (1 - v1) + z01 * (1 - u1) * v1 + z11 * u1 * v1;
     // 北西-南東の対角線で分けた 2 三角形（地形メッシュと同じ）
     return fy <= fx ? nw + (ne - nw) * fx + (se - ne) * fy : nw + (sw - nw) * fy + (se - sw) * fx;
   }

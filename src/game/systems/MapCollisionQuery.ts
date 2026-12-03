@@ -25,6 +25,11 @@ type SpawnSearchState = {
  * 安全スポーン地点の探索を担当するクエリクラス。
  */
 export class MapCollisionQuery {
+  /** v3 地形の崖タイル判定キャッシュ（0: 未計算, 1: 崖なし, 2: 崖あり） */
+  private v3CliffState: Uint8Array | null = null;
+  /** v3 地形の崖タイル標高キャッシュ */
+  private v3CliffZ: Float32Array | null = null;
+
   /**
    * マップ衝突クエリの初期化。
    * マップデータ・プレイヤー一覧取得関数・地形面・乱数源を保持する。
@@ -176,6 +181,36 @@ export class MapCollisionQuery {
   }
 
   /**
+   * v3 地形の崖タイル遮蔽判定（タイルごとに計算結果をキャッシュ）。
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @param currentZ 現在のZ高度
+   * @param terrain v3 地形サーフェス
+   * @returns 進入不可の場合は true
+   */
+  private isV3CliffBlocked(tx: number, ty: number, currentZ: number, terrain: TerrainSurface): boolean {
+    const idx = ty * this.map.width + tx;
+    let cliffState = this.v3CliffState;
+    let cliffZ = this.v3CliffZ;
+    if (!cliffState || !cliffZ) {
+      const len = this.map.width * this.map.height;
+      cliffState = new Uint8Array(len);
+      cliffZ = new Float32Array(len);
+      this.v3CliffState = cliffState;
+      this.v3CliffZ = cliffZ;
+    }
+    let state = cliffState[idx];
+    if (state === 0) {
+      const ts = this.map.tileSize;
+      const evalRes = terrain.evaluate((tx + 0.5) * ts, (ty + 0.5) * ts);
+      state = evalRes.isCliffEdge ? 2 : 1;
+      if (evalRes.isCliffEdge) cliffZ[idx] = evalRes.z;
+      cliffState[idx] = state;
+    }
+    return state === 2 && cliffZ[idx] > currentZ + 0.65;
+  }
+
+  /**
    * 高度考慮タイル遮蔽判定。
    * 建物判定に加え、現在高度より一定以上高いフラットタイルへの進入可否をスロープ接続を考慮して判定する。
    * 高架下から高架側面へのすり抜けを防ぎつつスロープ経由の進入を許可するため。
@@ -191,10 +226,7 @@ export class MapCollisionQuery {
     if (this.isBuildingTile(tx, ty)) return true;
     const { terrain } = this.options;
     if (terrain) {
-      // v3 地形: 崖（崖スロープ化された道路帯を除く）の上段だけを壁とみなす
-      const ts = this.map.tileSize;
-      const evalRes = terrain.evaluate((tx + 0.5) * ts, (ty + 0.5) * ts);
-      return evalRes.isCliffEdge && evalRes.z > currentZ + 0.65;
+      return this.isV3CliffBlocked(tx, ty, currentZ, terrain);
     }
     return this.isLegacyStepBlocked(tx, ty, currentZ, refX, refY, radius);
   }
@@ -271,6 +303,21 @@ export class MapCollisionQuery {
    * @returns いずれかの頂点が遮蔽されている場合は true
    */
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
+    const invTs = 1 / this.map.tileSize;
+    const tx0 = Math.floor((wx - radius) * invTs);
+    const tx1 = Math.floor((wx + radius) * invTs);
+    const ty0 = Math.floor((wy - radius) * invTs);
+    const ty1 = Math.floor((wy + radius) * invTs);
+    if (tx0 === tx1 && ty0 === ty1) {
+      if (currentZ === undefined) {
+        return this.isBuildingTile(tx0, ty0);
+      }
+      if (this.isTileBlockedForZ(tx0, ty0, currentZ, wx, wy, radius)) {
+        return true;
+      }
+      const hasSlope = this.map.slopeTiles && this.map.slopeTiles[ty0 * this.map.width + tx0] > 0;
+      if (!hasSlope) return false;
+    }
     return (
       this.isSamplePointBlocked(wx - radius, wy - radius, wx, wy, radius, currentZ) ||
       this.isSamplePointBlocked(wx + radius, wy - radius, wx, wy, radius, currentZ) ||

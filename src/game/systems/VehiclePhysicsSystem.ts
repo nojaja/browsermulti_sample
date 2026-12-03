@@ -409,6 +409,36 @@ export function getVehicleDamageStage(v: VehicleEntity): VehicleDamageStage {
 }
 
 /**
+ * 車両イテラブルから指定座標・半径に重なる車両上面の最大Z高度を返す。
+ * @param x 判定X座標
+ * @param y 判定Y座標
+ * @param radius 判定半径
+ * @param vehicles 判定対象車両群
+ * @returns 車両上面のZ高度（重なる車両がない場合は null）
+ */
+export function findVehicleTopInList(
+  x: number,
+  y: number,
+  radius: number,
+  vehicles: Iterable<VehicleEntity>,
+): number | null {
+  let maxTop: number | null = null;
+  for (const v of vehicles) {
+    if (v.category === 'train') continue;
+    const spec = VEHICLES[v.category];
+    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + radius;
+    if (Math.abs(x - v.x) > bound || Math.abs(y - v.y) > bound) continue;
+    if (computeVehicleObbContact(x, y, radius, v).hit) {
+      const topZ = v.z + spec.heightMeters;
+      if (maxTop === null || topZ > maxTop) {
+        maxTop = topZ;
+      }
+    }
+  }
+  return maxTop;
+}
+
+/**
  * 車両の運転物理・OBB衝突（車両同士/建物/歩行者）・乗降・列車運行・車両爆発を担当するシステム。
  */
 export class VehiclePhysicsSystem {
@@ -433,17 +463,7 @@ export class VehiclePhysicsSystem {
    * @returns 車両上面のZ高度（重なる車両がない場合は null）
    */
   getVehicleTopAtPoint(x: number, y: number, radius = ACTOR_COLLISION_RADIUS): number | null {
-    let maxTop: number | null = null;
-    for (const v of this.world.vehicles.values()) {
-      if (v.category === 'train') continue;
-      if (computeVehicleObbContact(x, y, radius, v).hit) {
-        const topZ = v.z + VEHICLES[v.category].heightMeters;
-        if (maxTop === null || topZ > maxTop) {
-          maxTop = topZ;
-        }
-      }
-    }
-    return maxTop;
+    return findVehicleTopInList(x, y, radius, this.world.vehicles.values());
   }
 
   /**
@@ -464,7 +484,10 @@ export class VehiclePhysicsSystem {
     v: VehicleEntity,
   ): void {
     if (v.category === 'train') return;
-    const carTopZ = v.z + VEHICLES[v.category].heightMeters;
+    const spec = VEHICLES[v.category];
+    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + radius;
+    if (Math.abs(actor.x - v.x) > bound || Math.abs(actor.y - v.y) > bound) return;
+    const carTopZ = v.z + spec.heightMeters;
     if (actorZ >= carTopZ - 0.1) return;
 
     const contact = computeVehicleObbContact(actor.x, actor.y, radius, v);
@@ -494,6 +517,68 @@ export class VehiclePhysicsSystem {
   resolveActorVehicleBlocking(actor: { x: number; y: number }, radius: number, actorZ = 0): void {
     for (const v of this.world.vehicles.values()) {
       this.pushActorOutOfVehicle(actor, radius, actorZ, v);
+    }
+  }
+
+  /**
+   * X座標ソート済みアクター配列から minX 以上の先頭インデックスを二分探索する。
+   * @param sortedActors X座標昇順のアクター配列
+   * @param minX 探索下限X座標
+   * @returns minX 以上の先頭インデックス
+   */
+  private findActorLowerBoundX(sortedActors: ReadonlyArray<{ ref: { x: number; y: number } }>, minX: number): number {
+    let lo = 0;
+    let hi = sortedActors.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (sortedActors[mid].ref.x < minX) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  /**
+   * 単一車両のX範囲内にあるソート済みアクターのみ押し戻し判定する。
+   * @param sortedActors X座標昇順のアクター配列
+   * @param v 対象車両
+   * @param maxActorRadius アクター最大半径
+   */
+  private pushSortedActorsOutOfVehicle(
+    sortedActors: ReadonlyArray<{ ref: { x: number; y: number }; radius: number; z: number }>,
+    v: VehicleEntity,
+    maxActorRadius: number,
+  ): void {
+    const spec = VEHICLES[v.category];
+    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + maxActorRadius;
+    const maxX = v.x + bound;
+    const start = this.findActorLowerBoundX(sortedActors, v.x - bound);
+
+    for (let i = start; i < sortedActors.length; i++) {
+      const a = sortedActors[i];
+      if (a.ref.x > maxX) break;
+      if (Math.abs(a.ref.y - v.y) <= bound) {
+        this.pushActorOutOfVehicle(a.ref, a.radius, a.z, v);
+      }
+    }
+  }
+
+  /**
+   * X座標ソート済みアクター配列に対する車両押し戻し一括処理。
+   * 車両ごとのX範囲で二分探索し、近傍アクターのみ押し戻し判定を行うことで O(V log N) に抑える。
+   * @param sortedActors X座標昇順のアクター配列
+   */
+  resolveSortedActorsVehicleBlocking(
+    sortedActors: ReadonlyArray<{ ref: { x: number; y: number }; radius: number; z: number }>,
+  ): void {
+    if (sortedActors.length === 0) return;
+    let maxActorRadius = 0;
+    for (let i = 0; i < sortedActors.length; i++) {
+      if (sortedActors[i].radius > maxActorRadius) maxActorRadius = sortedActors[i].radius;
+    }
+
+    for (const v of this.world.vehicles.values()) {
+      if (v.category === 'train') continue;
+      this.pushSortedActorsOutOfVehicle(sortedActors, v, maxActorRadius);
     }
   }
 

@@ -69,19 +69,29 @@ function isGroundTriangle(v: Float32Array, i: number, terrain: WalkSurfaceTerrai
 }
 
 /**
+ * 空間格子座標を単一整数キーへエンコードする（文字列アロケーション回避）
+ * @param gx 格子 X インデックス
+ * @param gy 格子 Y インデックス
+ * @returns エンコードされた整数キー
+ */
+function gridKey(gx: number, gy: number): number {
+  return (gx + 32768) * 65536 + (gy + 32768);
+}
+
+/**
  * 三角形1つを該当する空間格子セルに登録する
  * @param cells 空間格子マップ
  * @param v 頂点配列
  * @param i 三角形の開始インデックス
  */
-function registerTriangleToCells(cells: Map<string, Array<[Float32Array, number]>>, v: Float32Array, i: number): void {
+function registerTriangleToCells(cells: Map<number, Array<[Float32Array, number]>>, v: Float32Array, i: number): void {
   const gx0 = Math.floor(Math.min(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
   const gx1 = Math.floor(Math.max(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
   const gy0 = Math.floor(Math.min(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
   const gy1 = Math.floor(Math.max(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
   for (let gy = gy0; gy <= gy1; gy++) {
     for (let gx = gx0; gx <= gx1; gx++) {
-      const key = `${gx},${gy}`;
+      const key = gridKey(gx, gy);
       const list = cells.get(key);
       if (list) list.push([v, i]);
       else cells.set(key, [[v, i]]);
@@ -97,7 +107,7 @@ function registerTriangleToCells(cells: Map<string, Array<[Float32Array, number]
  * @returns 路面の高さ参照
  */
 export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfaceTerrain): WalkSurfaceIndex {
-  const cells = new Map<string, Array<[Float32Array, number]>>();
+  const cells = new Map<number, Array<[Float32Array, number]>>();
   for (const v of layers) {
     for (let i = 0; i + 9 <= v.length; i += 9) {
       if (isGroundTriangle(v, i, terrain)) {
@@ -113,7 +123,7 @@ export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfa
      * @returns 路面の高さ（該当なしなら null）
      */
     heightAt(x: number, y: number): number | null {
-      const list = cells.get(`${Math.floor(x / GRID_METERS)},${Math.floor(y / GRID_METERS)}`);
+      const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
       if (!list) return null;
       let best: number | null = null;
       for (const [v, i] of list) {

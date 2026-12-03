@@ -60,6 +60,9 @@ export class NpcTrafficManager {
   private busSpawnTimer = 0;
   /** 車線走行（v3 マップの通常交通） */
   private readonly laneDriver: LaneDriver;
+  private readonly sirenVehiclesBuf: VehicleEntity[] = [];
+  private readonly sortedVehiclesBuf: VehicleEntity[] = [];
+  private frameCachesReady = false;
 
   /**
    * NpcTrafficManager インスタンスの初期化
@@ -97,11 +100,23 @@ export class NpcTrafficManager {
       this.trySpawnBusNearBusStop();
     }
 
-    // 3. 各NPC車両のAI操縦
+    // 3. 各NPC車両のAI操縦前にフレームキャッシュを構築
+    this.sirenVehiclesBuf.length = 0;
+    this.sortedVehiclesBuf.length = 0;
+    for (const v of this.world.vehicles.values()) {
+      this.sortedVehiclesBuf.push(v);
+      if (!v.exploded && v.sirenActive) {
+        this.sirenVehiclesBuf.push(v);
+      }
+    }
+    this.sortedVehiclesBuf.sort((a, b) => a.x - b.x);
+    this.frameCachesReady = true;
+
     for (const v of this.world.vehicles.values()) {
       if (!v.isNpc || v.exploded || !v.aiDriver) continue;
       this.updateNpcVehicle(v, dt);
     }
+    this.frameCachesReady = false;
 
     // 4. タクシー・TVバン等の特殊動作（プレイヤー乗車中含む）
     this.updateSpecialVehicleFeatures(dt);
@@ -1158,9 +1173,12 @@ export class NpcTrafficManager {
       return false;
     }
     let sirenNear = false;
-    for (const other of this.world.vehicles.values()) {
+    const sirens = this.frameCachesReady ? this.sirenVehiclesBuf : this.world.vehicles.values();
+    for (const other of sirens) {
       if (other.id === v.id || other.exploded || !other.sirenActive) continue;
-      if (Math.hypot(other.x - v.x, other.y - v.y) < 18) {
+      const dx = other.x - v.x;
+      const dy = other.y - v.y;
+      if (Math.abs(dx) < 18 && Math.abs(dy) < 18 && dx * dx + dy * dy < 324) {
         sirenNear = true;
         break;
       }
@@ -1605,6 +1623,66 @@ export class NpcTrafficManager {
    * @param excludeVehicleId - 除外する車両ID
    * @returns 接触する他車両（なければ null）
    */
+  /**
+   * X座標ソート済み車両配列から minX 以上の先頭インデックスを二分探索する。
+   * @param minX 探索下限X座標
+   * @returns minX 以上の先頭インデックス
+   */
+  private findSortedVehicleLowerBoundX(minX: number): number {
+    const list = this.sortedVehiclesBuf;
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (list[mid].x < minX) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  /**
+   * X座標ソート済み車両配列から指定座標の近傍車両を二分探索で検索する。
+   * @param v 自車両
+   * @param px 判定X座標
+   * @param py 判定Y座標
+   * @param minDist 判定距離閾値
+   * @param minDistSq 判定距離の2乗
+   * @param excludeVehicleId 除外車両ID
+   * @returns 接触する他車両（なければ null）
+   */
+  private findBlockingVehicleInSorted(
+    v: VehicleEntity,
+    px: number,
+    py: number,
+    minDist: number,
+    minDistSq: number,
+    excludeVehicleId?: string | null,
+  ): VehicleEntity | null {
+    const list = this.sortedVehiclesBuf;
+    const maxX = px + minDist;
+    const start = this.findSortedVehicleLowerBoundX(px - minDist);
+    for (let i = start; i < list.length; i++) {
+      const other = list[i];
+      if (other.x > maxX) break;
+      if (other.id === v.id || other.id === excludeVehicleId) continue;
+      const dy = other.y - py;
+      const dx = other.x - px;
+      if (Math.abs(dy) < minDist && dx * dx + dy * dy < minDistSq) {
+        return other;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 指定座標の近傍にいる他車両を探索する。
+   * @param v 自車両
+   * @param px 判定X座標
+   * @param py 判定Y座標
+   * @param minDist 判定距離閾値
+   * @param excludeVehicleId 除外車両ID
+   * @returns 接触する他車両（なければ null）
+   */
   private findBlockingVehicleNear(
     v: VehicleEntity,
     px: number,
@@ -1612,9 +1690,16 @@ export class NpcTrafficManager {
     minDist: number,
     excludeVehicleId?: string | null,
   ): VehicleEntity | null {
+    const minDistSq = minDist * minDist;
+    if (this.frameCachesReady) {
+      return this.findBlockingVehicleInSorted(v, px, py, minDist, minDistSq, excludeVehicleId);
+    }
+
     for (const other of this.world.vehicles.values()) {
       if (other.id === v.id || other.id === excludeVehicleId) continue;
-      if (Math.hypot(other.x - px, other.y - py) < minDist) {
+      const dx = other.x - px;
+      const dy = other.y - py;
+      if (Math.abs(dx) < minDist && Math.abs(dy) < minDist && dx * dx + dy * dy < minDistSq) {
         return other;
       }
     }
