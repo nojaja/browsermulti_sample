@@ -45,8 +45,26 @@ function createEditorProject(): MapProject {
       slopeSouth: true,
     })),
     objects: [
-      { id: 'st1', kind: 'other_asset', x: 450, y: 450, z: 0, rotationRad: 0, heightMode: 'terrain', assetId: 'building-a' },
-      { id: 'pk1', kind: 'pickup_weapon', x: 420, y: 420, z: 0, rotationRad: 0, heightMode: 'terrain', weaponId: 'pistol' },
+      {
+        id: 'st1',
+        kind: 'other_asset',
+        x: 450,
+        y: 450,
+        z: 0,
+        rotationRad: 0,
+        heightMode: 'terrain',
+        assetId: 'building-a',
+      },
+      {
+        id: 'pk1',
+        kind: 'pickup_weapon',
+        x: 420,
+        y: 420,
+        z: 0,
+        rotationRad: 0,
+        heightMode: 'terrain',
+        weaponId: 'pistol',
+      },
     ],
   };
 }

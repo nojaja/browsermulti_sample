@@ -12,7 +12,6 @@ import {
   buildRetainingWallsMesh,
   buildWaterPadsMesh,
   buildWaterShoreCurvesMesh,
-  buildDualWaterBoundaryMeshes,
 } from '../../src/map/ProceduralMeshBuilder';
 
 /**
@@ -126,10 +125,12 @@ describe('ProceduralMeshBuilder (建物・屋根・公園・草スタック・�
     ];
     const group = buildGrassClumpGroup(clumps, null, { sliceCount: 10, widthMeters: 1.2, heightMeters: 0.7 });
     expect(group).toBeInstanceOf(THREE.Group);
-    expect(group!.children).toHaveLength(10);
-    const firstSlice = group!.children[0] as THREE.InstancedMesh;
-    expect(firstSlice.isInstancedMesh).toBe(true);
-    expect(firstSlice.count).toBe(2);
+    // 全層を 1 ジオメトリへ結合した InstancedMesh 1 個 (env_water_grass_and_emergency_vfx_spec §1)
+    expect(group!.children).toHaveLength(1);
+    const merged = group!.children[0] as THREE.InstancedMesh;
+    expect(merged.isInstancedMesh).toBe(true);
+    expect(merged.count).toBe(2);
+    expect(merged.geometry.getAttribute('position').count).toBe(10 * 4);
   });
 
   it('90度回転した非正方形ビルでも頂点が実フットプリント (w × d) からはみ出さない', () => {
@@ -184,16 +185,7 @@ describe('ProceduralMeshBuilder (建物・屋根・公園・草スタック・�
     const plazaMesh = buildPlazaPadsMesh([{ x: 5, y: 5, z: 0.02, w: 10, d: 10, colorHex: 0xcbd5e1 }], null);
     expect(plazaMesh).toBeInstanceOf(THREE.Mesh);
 
-    const dualMeshes = buildDualWaterBoundaryMeshes(
-      [
-        { cx: 10, cy: 10, size: 10, mask: 1, mode: 'park_curve', zLand: 0.03, zWater: -0.45 },
-        { cx: 20, cy: 10, size: 10, mask: 3, mode: 'plaza_wall', zLand: 0.03, zWater: -0.45 },
-      ],
-      meta,
-      null,
-    );
-    expect(dualMeshes.shoreMesh).toBeInstanceOf(THREE.Mesh);
-    expect(dualMeshes.wallMesh).toBeInstanceOf(THREE.Mesh);
+    // Dual-Grid 水域の岸・水面・擁壁メッシュは tests/v3/dual_grid_water.test.ts で検証する（WaterSurfaceBuilder へ移設）
 
     const specialBuildings = buildProceduralBuildingsMesh(
       [
@@ -219,7 +211,7 @@ describe('ProceduralMeshBuilder (建物・屋根・公園・草スタック・�
         },
         {
           kind: 'office_building',
-          footprintShape: 'triangular',
+          footprintShape: 'box',
           cx: 0,
           cy: 0,
           bx: 1,
@@ -236,11 +228,54 @@ describe('ProceduralMeshBuilder (建物・屋根・公園・草スタック・�
           roofColorHex: 0x64748b,
           layers: [{ role: 'mid', moduleId: 'mid_office', zBottom: 0, height: 6, repeatY: 2, insetMeters: 0 }],
           collisionParts: [{ x: 25, y: 15, w: 9.2, d: 9.2 }],
+          footprintPolygon: [
+            [20.4, 19.6],
+            [29.6, 19.6],
+            [29.6, 12.2],
+            [26.0, 10.4],
+            [20.4, 10.4],
+          ],
         },
       ],
       meta,
       null,
     );
     expect(specialBuildings).toBeInstanceOf(THREE.Mesh);
+
+    const trapezoidOnly = buildProceduralBuildingsMesh(
+      [
+        {
+          kind: 'office_building',
+          footprintShape: 'box',
+          cx: 0,
+          cy: 0,
+          bx: 1,
+          by: 0,
+          x: 25,
+          y: 15,
+          w: 9.2,
+          d: 9.2,
+          baseZ: 0,
+          facingRad: 0,
+          colorHex: 0xffffff,
+          roofShape: 'flat_parapet',
+          roofHeight: 0.4,
+          roofColorHex: 0x64748b,
+          layers: [{ role: 'mid', moduleId: 'mid_office', zBottom: 0, height: 6, repeatY: 2, insetMeters: 0 }],
+          collisionParts: [{ x: 25, y: 15, w: 9.2, d: 9.2 }],
+          footprintPolygon: [
+            [20.4, 19.6],
+            [29.6, 19.6],
+            [29.6, 13.0],
+            [20.4, 10.4],
+          ],
+        },
+      ],
+      meta,
+      null,
+    );
+    expect(trapezoidOnly).toBeInstanceOf(THREE.Mesh);
+    // 台形 4 角形（repeatY=2 の側壁 4*6*2=48 + キャップ 4*3=12 = 60 頂点）
+    expect(trapezoidOnly!.geometry.getAttribute('position').count).toBe(60);
   });
 });

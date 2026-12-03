@@ -753,10 +753,51 @@ export class NpcPedestrianManager {
       return this.computeVehicleDodgeAngle(ped, closestVeh, baseAngle);
     }
 
+    const buildingAngle = this.resolveBuildingDodgeAngle(ped, baseAngle, goalDist);
+    if (buildingAngle !== null) {
+      return buildingAngle;
+    }
+
     const blockingActor = this.findNearestBlockingActor(ped, baseAngle, goalDist, excludeActorId);
     if (!blockingActor) return baseAngle;
 
     return this.resolveActorDodgeAngle(ped, baseAngle, blockingActor.dist, blockingActor.relAngle);
+  }
+
+  /**
+   * 進行方向前方の建物・壁を事前検知し、衝突前に左右の空き方向へ回避する
+   * @param ped 歩行NPC
+   * @param baseAngle 目標方向角
+   * @param goalDist 目標までの距離
+   * @returns 回避角度（前方開放時は null）
+   */
+  private resolveBuildingDodgeAngle(ped: NpcPedestrian, baseAngle: number, goalDist: number): number | null {
+    const checkDist = Math.min(goalDist, 1.35);
+    const frontBlocked = this.world.isPointBlocked(
+      ped.x + Math.cos(baseAngle) * checkDist,
+      ped.y + Math.sin(baseAngle) * checkDist,
+      0.55,
+      ped.z,
+    );
+    if (!frontBlocked) return null;
+
+    const pref: 1 | -1 = (ped.avoidTimer ?? 0) > 0 && ped.avoidSide ? ped.avoidSide : 1;
+    const offsets = [pref * 0.42 * Math.PI, -pref * 0.42 * Math.PI, pref * 0.72 * Math.PI, -pref * 0.72 * Math.PI];
+    for (const off of offsets) {
+      const cand = baseAngle + off;
+      const blocked = this.world.isPointBlocked(
+        ped.x + Math.cos(cand) * 1.4,
+        ped.y + Math.sin(cand) * 1.4,
+        0.45,
+        ped.z,
+      );
+      if (!blocked) {
+        ped.avoidSide = off >= 0 ? 1 : -1;
+        ped.avoidTimer = 0.55;
+        return cand;
+      }
+    }
+    return null;
   }
 
   /**

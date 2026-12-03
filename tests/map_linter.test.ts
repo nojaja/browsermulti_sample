@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { generateCityMap, TileType } from '../src/map/MapData';
 import { lintCityMap } from '../src/map/MapLinter';
 

@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game/rules/GameRules';
+import { WorldState } from '../src/game/WorldState';
 
 /**
  * テスト用ワールド生成

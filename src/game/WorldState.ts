@@ -143,6 +143,7 @@ export class WorldState implements IWorldState {
   readonly activeLightningArcs: LightningArc[] = [];
   readonly recentWaterJets: WaterJetEvent[] = [];
   readonly train: TrainState = { active: false, x: 0, y: 0, angle: 0, waypointIndex: 0 };
+  controlPreset: 'type1' | 'casual' = 'type1';
 
   /** ワールド専用のシード付き乱数（ロジックは Math.random ではなくこれを使う） */
   readonly random: GameRandom;
@@ -595,16 +596,12 @@ export class WorldState implements IWorldState {
     p.lastNextWeaponPressed = nextPressed;
     p.lastPrevWeaponPressed = prevPressed;
 
-    const slotMask = input.actions & (InputAction.WEAPON_1 | InputAction.WEAPON_2 | InputAction.WEAPON_3);
-    if (!p.vehicleId) {
-      const rising = slotMask & ~p.lastWeaponSlotMask;
-      const slotFlags = [InputAction.WEAPON_1, InputAction.WEAPON_2, InputAction.WEAPON_3];
-      const targetIndex = slotFlags.findIndex((flag) => (rising & flag) !== 0);
-      if (targetIndex >= 0) {
-        p.selectWeaponSlot(targetIndex);
-      }
+    // 数字キー 1〜0 の武器スロットは押した瞬間だけ選ぶ（乗車中はラジオ選局に使うため選ばない）
+    const slot = input.weaponSlot ?? 0;
+    if (!p.vehicleId && slot > 0 && slot !== p.lastWeaponSlot) {
+      p.selectWeaponSlot(slot - 1);
     }
-    p.lastWeaponSlotMask = slotMask;
+    p.lastWeaponSlot = slot;
   }
 
   /**
@@ -762,6 +759,11 @@ export class WorldState implements IWorldState {
   private applyDirectFootMovement(p: PlayerEntity, input: PlayerInputState, baseSpeed: number, dt: number): void {
     p.vx = input.moveX * baseSpeed;
     p.vy = input.moveY * baseSpeed;
+    // カジュアル操作のマウス照準は旋回なしで即座に向く（shadow_sfx_and_casual_controls_spec §3.2）
+    if ((input.actions & InputAction.MOUSE_AIM) !== 0) {
+      p.angle = input.aimAngle;
+      return;
+    }
     const diff = Math.atan2(Math.sin(input.aimAngle - p.angle), Math.cos(input.aimAngle - p.angle));
     const maxTurn = Math.PI * 4.0 * dt;
     p.angle = Math.abs(diff) <= maxTurn ? input.aimAngle : p.angle + Math.sign(diff) * maxTurn;
@@ -861,9 +863,14 @@ export class WorldState implements IWorldState {
    * @param dt 経過時間（秒）
    */
   private updatePendingExplosionPlayer(p: PlayerEntity, dt: number): void {
+    const fallingVz = p.vz;
     this.stepActorAirborneCorpse(p, dt);
     const groundZ = this.getGroundElevationAt(p.x, p.y);
-    const isLanded = p.vz === 0 && p.z <= groundZ;
+    // 車両の屋根へ落ちて跳ね返った瞬間も着地とみなす（屋根で跳ね続けて死亡が確定しないのを防ぐ）
+    const roofZ = this.getVehicleTopAtPoint(p.x, p.y, Math.max(0.1, p.radius - 0.05));
+    const isOnRoof =
+      roofZ !== null && roofZ > groundZ + 0.5 && fallingVz < 0 && p.vz >= 0 && Math.abs(p.z - roofZ) < 0.8;
+    const isLanded = (p.vz === 0 && p.z <= groundZ) || isOnRoof;
     const isSubmerged = p.isWaterSubmerged(groundZ, this.getTileAtWorld(p.x, p.y) === TileType.WATER);
     if (isLanded || isSubmerged) {
       this.combat.finalizePendingExplosionKill(p);

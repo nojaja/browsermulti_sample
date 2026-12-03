@@ -12,6 +12,7 @@ import { pickCase } from '../road_patterns/roadPatternFixture';
 function fixedRandom(): number {
   return 0;
 }
+
 import { buildSlopePatternProject, SLOPE_PATTERN_CASES } from '../slope_patterns/slopePatternFixture';
 
 /**
@@ -46,7 +47,13 @@ describe('地形表面の共有（§8）', () => {
     const chunk = desc.terrainVertices[s07.cy * project.spec.chunksX + s07.cx];
     let hasRampVertex = false;
     for (let i = 0; i < chunk.length; i += 3) {
-      if (Math.abs(chunk[i] - onRamp[0]) < 4 && Math.abs(chunk[i + 2] - onRamp[1]) < 4 && chunk[i + 1] > 1 && chunk[i + 1] < 2.9) hasRampVertex = true;
+      if (
+        Math.abs(chunk[i] - onRamp[0]) < 4 &&
+        Math.abs(chunk[i + 2] - onRamp[1]) < 4 &&
+        chunk[i + 1] > 1 &&
+        chunk[i + 1] < 2.9
+      )
+        hasRampVertex = true;
     }
     expect(hasRampVertex).toBe(true);
   });

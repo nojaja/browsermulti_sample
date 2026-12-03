@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { WorldState, getVehicleDamageStage } from '../src/game/WorldState';
+import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game/constants';
+import { getVehicleDamageStage, WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { findOpenFlatArea } from './helpers/openArea';
 

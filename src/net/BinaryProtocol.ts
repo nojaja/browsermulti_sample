@@ -18,16 +18,17 @@ export interface DecodedSnapshot {
   entities: SnapshotEntity[];
 }
 
-const INPUT_PACKET_BYTES = 12;
+/** 入力パケット長（末尾 1 バイトは武器スロット番号。shadow_sfx_and_casual_controls_spec §3.3） */
+const INPUT_PACKET_BYTES = 13;
 const SNAPSHOT_HEADER_BYTES = 6;
 const SNAPSHOT_ENTITY_BYTES = 12;
 
 /**
  * 処理名: 入力パケットエンコード
- * 処理概要: Client -> Host のプレイヤー入力状態を 12 bytes 固定長のバイナリへ変換する。
+ * 処理概要: Client -> Host のプレイヤー入力状態を 13 bytes 固定長のバイナリへ変換する。
  * 実装理由: 高頻度で送信する操作入力の通信帯域を最小限に抑えるため。
  * @param input エンコード対象のプレイヤー入力状態
- * @returns 12バイトの入力パケットバッファ
+ * @returns 13バイトの入力パケットバッファ
  */
 export function encodeInputPacket(input: PlayerInputState): ArrayBuffer {
   const buf = new ArrayBuffer(INPUT_PACKET_BYTES);
@@ -39,12 +40,13 @@ export function encodeInputPacket(input: PlayerInputState): ArrayBuffer {
   const normAngle = Math.atan2(Math.sin(input.aimAngle), Math.cos(input.aimAngle));
   view.setInt16(8, Math.round((normAngle / Math.PI) * 32767), true);
   view.setUint16(10, input.actions & 0xffff, true);
+  view.setUint8(12, Math.max(0, Math.min(255, input.weaponSlot ?? 0)));
   return buf;
 }
 
 /**
  * 処理名: 入力パケットデコード
- * 処理概要: 12 bytes の入力バイナリパケットをプレイヤー入力状態オブジェクトへ復元する。
+ * 処理概要: 13 bytes の入力バイナリパケットをプレイヤー入力状態オブジェクトへ復元する。
  * 実装理由: ホスト側で受信したゲストの操作入力をシミュレーションへ適用するため。
  * @param buf 受信した入力パケットバッファ
  * @returns デコードされたプレイヤー入力状態
@@ -57,6 +59,7 @@ export function decodeInputPacket(buf: ArrayBuffer): PlayerInputState {
     moveY: view.getInt16(6, true) / 10000,
     aimAngle: (view.getInt16(8, true) / 32767) * Math.PI,
     actions: view.getUint16(10, true),
+    weaponSlot: view.byteLength > 12 ? view.getUint8(12) : 0,
   };
 }
 

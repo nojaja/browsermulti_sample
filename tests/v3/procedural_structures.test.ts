@@ -234,8 +234,8 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
     expect(Math.hypot(walls[0].batterX, walls[0].batterY)).toBeGreaterThan(0);
   });
 
-  it('緑地の草が10倍密度かつ長さバリエーション付きで歩道に発生せず、急斜面は緑地になる', () => {
-    // 1ブロックだけの公園で草密度 (40〜70個) と scaleY バリエーションを確認
+  it('緑地の草が長さバリエーション付きで歩道に発生せず、急斜面は緑地になる', () => {
+    // 1ブロックだけの公園で草密度 (18〜30個。collision_dent_shadow_and_vehicle_tuning_spec §4) と scale バリエーションを確認
     const singleParkRoles: Record<string, string> = {};
     for (let by = 0; by < 20; by++) {
       for (let bx = 0; bx < 20; bx++) {
@@ -244,11 +244,14 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
     }
     const parkOnly = makeBaseProject({ nodes: [], edges: [], tileRoles: singleParkRoles });
     const parkRes = buildProceduralEnvironment(parkOnly);
-    expect(parkRes.grassClumps.length).toBeGreaterThanOrEqual(40);
-    expect(parkRes.grassClumps.length).toBeLessThanOrEqual(75);
+    expect(parkRes.grassClumps.length).toBeGreaterThanOrEqual(18);
+    expect(parkRes.grassClumps.length).toBeLessThanOrEqual(30);
+    const scales = parkRes.grassClumps.map((g) => g.scale);
+    expect(Math.min(...scales)).toBeGreaterThanOrEqual(0.8);
+    expect(Math.max(...scales)).toBeLessThanOrEqual(1.6);
     const scaleYs = parkRes.grassClumps.map((g) => g.scaleY);
-    expect(Math.min(...scaleYs)).toBeLessThan(0.65);
-    expect(Math.max(...scaleYs)).toBeGreaterThan(1.8);
+    expect(Math.min(...scaleYs)).toBeLessThan(0.9);
+    expect(Math.max(...scaleYs)).toBeGreaterThan(1.6);
 
     // 道路・歩道上 (y=100 付近) に草が発生しないこと
     const roadProj = makeBaseProject();
@@ -368,10 +371,11 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
     expect(subPlaza.length).toBeGreaterThanOrEqual(16);
   });
 
-  it('三角平面ビルは複合タイルかつ交差点に面している場合のみ生成され、オフィスは高確率で複合ビルになる', () => {
+  it('三角平面ビルは廃止され、斜め道路に面したビルは道路角度に沿う台形・多角形になり、オフィスは高確率で複合ビルになる', () => {
     const noInterProj = makeBaseProject({ nodes: [], edges: [] });
     const noInterRes = buildProceduralEnvironment(noInterProj);
-    expect(noInterRes.buildings.some((b) => b.footprintShape === 'triangular')).toBe(false);
+    expect(noInterRes.buildings.some((b) => (b.footprintShape as string) === 'triangular')).toBe(false);
+    expect(noInterRes.buildings.some((b) => Boolean(b.footprintPolygon))).toBe(false);
 
     // オフィス区画の複合タイル比率 (70% 以上が複合タイル、1x1 のみのビルより多い)
     const officeProj = makeBaseProject({
@@ -450,8 +454,8 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
       ],
     });
     const yRes = buildProceduralEnvironment(yProj);
-    const triBuildings = yRes.buildings.filter((b) => b.footprintShape === 'triangular');
-    expect(triBuildings.length).toBeGreaterThan(0);
-    expect(triBuildings.every((b) => b.w > 10 || b.d > 10)).toBe(true);
+    expect(yRes.buildings.some((b) => (b.footprintShape as string) === 'triangular')).toBe(false);
+    const alignedBuildings = yRes.buildings.filter((b) => Array.isArray(b.footprintPolygon) && b.footprintPolygon.length >= 4);
+    expect(alignedBuildings.length).toBeGreaterThan(0);
   });
 });

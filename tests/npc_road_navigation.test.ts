@@ -1,4 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import {
+  chooseNextDirectionAngle,
+  getTrafficLightState,
+  isTunnelBlockedForVehicle,
+  shouldAvoidSidewalk,
+  shouldStopAtSignalOrStopLine,
+} from '../src/game/npc/RoadNavigation';
 import {
   generateCityMap,
   ROAD_ARROW_DOWN,
@@ -7,13 +14,6 @@ import {
   ROAD_ARROW_UP,
   TileType,
 } from '../src/map/MapData';
-import {
-  chooseNextDirectionAngle,
-  getTrafficLightState,
-  isTunnelBlockedForVehicle,
-  shouldAvoidSidewalk,
-  shouldStopAtSignalOrStopLine,
-} from '../src/game/npc/RoadNavigation';
 
 describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ルール', () => {
   it('緑矢印の方向に従って進行角度を決定し、新方向矢印へ進入すると自動追従する', () => {
@@ -109,12 +109,8 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
     const redTime = tl.phaseOffsetSec + tl.cycleSec * 0.6;
 
     // 赤信号時: 通常運転は停止、攻撃的運転は無視
-    expect(
-      shouldStopAtSignalOrStopLine(map, tl.x, tl.y, 0, redTime, false, false)
-    ).toBe(true);
-    expect(
-      shouldStopAtSignalOrStopLine(map, tl.x, tl.y, 0, redTime, true, false)
-    ).toBe(false);
+    expect(shouldStopAtSignalOrStopLine(map, tl.x, tl.y, 0, redTime, false, false)).toBe(true);
+    expect(shouldStopAtSignalOrStopLine(map, tl.x, tl.y, 0, redTime, true, false)).toBe(false);
 
     // 停止線タイル上: stopLineHandled=false かつ通常運転なら一時停止、攻撃的運転なら無視
     let stopTx = 0;
@@ -132,9 +128,7 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
     const wx = (stopTx + 0.5) * map.tileSize;
     const wy = (stopTy + 0.5) * map.tileSize;
     // 信号が青または信号なしの時間帯で停止線のみの判定を検証
-    const stopTl = map.trafficLightZones.find(
-      (z) => Math.hypot(z.x - wx, z.y - wy) <= z.radius
-    );
+    const stopTl = map.trafficLightZones.find((z) => Math.hypot(z.x - wx, z.y - wy) <= z.radius);
     const greenTime = stopTl ? stopTl.phaseOffsetSec + 0.5 : 0;
     const dirAngle = 0; // greenTime では東西が青
     expect(shouldStopAtSignalOrStopLine(map, wx, wy, dirAngle, greenTime, false, false)).toBe(true);
@@ -142,28 +136,28 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
     expect(shouldStopAtSignalOrStopLine(map, wx, wy, dirAngle, greenTime, true, false)).toBe(false);
   });
 
-/**
- * 条件に一致するタイル中心座標の検索
- *
- * マップを走査して指定された述語を満たす最初のタイルのワールド中心座標を返す。
- * 歩道およびトンネルブロッカーの探索ループを共通化し認知的複雑度を抑えるために定義。
- * @param map - 検索対象の CityMap インスタンス
- * @param predicate - タイルインデックスを受け取る判定関数
- * @returns 見つかったタイルのワールド中心座標。存在しない場合は null
- */
-function findTileWorldCenter(
-  map: ReturnType<typeof generateCityMap>,
-  predicate: (idx: number) => boolean
-): { x: number; y: number } | null {
-  for (let ty = 0; ty < map.height; ty++) {
-    for (let tx = 0; tx < map.width; tx++) {
-      if (predicate(ty * map.width + tx)) {
-        return { x: (tx + 0.5) * map.tileSize, y: (ty + 0.5) * map.tileSize };
+  /**
+   * 条件に一致するタイル中心座標の検索
+   *
+   * マップを走査して指定された述語を満たす最初のタイルのワールド中心座標を返す。
+   * 歩道およびトンネルブロッカーの探索ループを共通化し認知的複雑度を抑えるために定義。
+   * @param map - 検索対象の CityMap インスタンス
+   * @param predicate - タイルインデックスを受け取る判定関数
+   * @returns 見つかったタイルのワールド中心座標。存在しない場合は null
+   */
+  function findTileWorldCenter(
+    map: ReturnType<typeof generateCityMap>,
+    predicate: (idx: number) => boolean,
+  ): { x: number; y: number } | null {
+    for (let ty = 0; ty < map.height; ty++) {
+      for (let tx = 0; tx < map.width; tx++) {
+        if (predicate(ty * map.width + tx)) {
+          return { x: (tx + 0.5) * map.tileSize, y: (ty + 0.5) * map.tileSize };
+        }
       }
     }
+    return null;
   }
-  return null;
-}
 
   it('通常AI車両は歩道タイルを回避し、非列車車両はトンネルブロッカーで遮断される', () => {
     const map = generateCityMap('yamanote_full');

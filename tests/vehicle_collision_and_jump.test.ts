@@ -526,10 +526,16 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
   it('オフセット正面衝突では接触点ズレにより角速度omegaと小さなヨー角変化が生じ、その後収束する', () => {
     const world = createTestWorld();
     world.vehicles.clear();
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 3,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
+    if (!area) throw new Error();
 
     // わずかに Y 軸がズレた状態で正面衝突
-    const a = world.spawnVehicle('sedan', 46, 50, 0);
-    const b = world.spawnVehicle('sedan', 54, 50.65, Math.PI);
+    const a = world.spawnVehicle('sedan', area.x - 4, area.y, 0);
+    const b = world.spawnVehicle('sedan', area.x + 4, area.y + 0.65, Math.PI);
     a.vx = 18;
     a.vy = 0;
     b.vx = -18;
@@ -555,10 +561,16 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
   it('斜め衝突では接線摩擦と回転モーメントにより角速度が生じ、横滑りは異方性摩擦で素早く減衰する', () => {
     const world = createTestWorld();
     world.vehicles.clear();
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 3,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
+    if (!area) throw new Error();
 
-    const a = world.spawnVehicle('sedan', 46, 50, 0);
+    const a = world.spawnVehicle('sedan', area.x - 4, area.y, 0);
     const angleB = (145 * Math.PI) / 180;
-    const b = world.spawnVehicle('sedan', 50 - Math.cos(angleB) * 4.5, 50.5 - Math.sin(angleB) * 4.5, angleB);
+    const b = world.spawnVehicle('sedan', area.x - Math.cos(angleB) * 4.5, area.y + 0.5 - Math.sin(angleB) * 4.5, angleB);
     a.vx = 18;
     a.vy = 0;
     b.vx = Math.cos(angleB) * 15;
@@ -622,6 +634,7 @@ describe('ジャンプ中の弾丸回避仕様', () => {
       halfHeightTiles: 3,
       allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
     });
+    if (!area) throw new Error();
     const shooter = world.addPlayer('p1', 'Shooter', false);
     const target = world.addPlayer('p2', 'Jumper', false);
     shooter.invulnTimer = 0;

@@ -210,7 +210,10 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     }
     project.tileRoles['5,5'] = 'park'; // (50, 50) スロープ頂点ブロックを公園にして建物判定を外す
     const cityMap = compileV3ProjectToCityMap(project, 'shibuya');
-    const query = new MapCollisionQuery(cityMap, () => [], { terrain: getProjectTerrainSurface(project), random: fixedRandom });
+    const query = new MapCollisionQuery(cityMap, () => [], {
+      terrain: getProjectTerrainSurface(project),
+      random: fixedRandom,
+    });
 
     expect(cityMap.spawnPoints.length).toBeGreaterThan(0);
     for (const sp of cityMap.spawnPoints) {
@@ -242,7 +245,12 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     project.edges[0].controlPoints = [];
     project.edges[0].elevationMode = 'ground';
 
-    const groundRoad = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX);
+    const groundRoad = buildRoadNetworkGeometry(
+      project.nodes,
+      project.edges,
+      project.terrainCells,
+      project.spec.chunksX,
+    );
     let maxRoadY = -Infinity;
     for (let i = 1; i < groundRoad.layer1RoadVertices.length; i += 3) {
       if (groundRoad.layer1RoadVertices[i] > maxRoadY) maxRoadY = groundRoad.layer1RoadVertices[i];
@@ -250,7 +258,12 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     expect(maxRoadY).toBeGreaterThan(8); // 直線でも途中の山 (z=12) に追従すること
 
     project.edges[0].elevationMode = 'viaduct';
-    const viaductRoad = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX);
+    const viaductRoad = buildRoadNetworkGeometry(
+      project.nodes,
+      project.edges,
+      project.terrainCells,
+      project.spec.chunksX,
+    );
     // 地上道路は地形メッシュに密着して山頂を正確に通る一方、高架は頂点ごとに地形 +10m を取る現行規則のまま
     // （terrain_elevation_and_road_draping_spec §1・§6.1）。最大値どうしの比較は成り立たないため、各頂点で +10m を確認する
     const v = viaductRoad.layer1RoadVertices;

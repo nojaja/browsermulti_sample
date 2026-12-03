@@ -1001,8 +1001,9 @@ export class VehiclePhysicsSystem {
       weaponId: 'smg',
       x: v.x + Math.cos(v.angle) * 2.4,
       y: v.y + Math.sin(v.angle) * 2.4,
-      vx: Math.cos(v.angle) * 48,
-      vy: Math.sin(v.angle) * 48,
+      // 車両の速度を加えて撃ち出す（最高速が弾速に近く、自分の弾を追い越さないように。collision_dent_shadow_and_vehicle_tuning_spec §5）
+      vx: Math.cos(v.angle) * 48 + v.vx,
+      vy: Math.sin(v.angle) * 48 + v.vy,
       ttl: 0.6,
       damage: 18,
       explosionRadius: 0,
@@ -1503,11 +1504,29 @@ export class VehiclePhysicsSystem {
    * @param axes SAT分離軸配列
    * @returns 貫通量と法線（分離または内部エッジのみの場合は null）
    */
-  private evaluateTileSatOverlap(
+  /**
+   * 車両 OBB と軸平行矩形の SAT 貫通量と押し出し法線を評価する
+   * @param v 対象車両
+   * @param boxCx 矩形中心 X
+   * @param boxCy 矩形中心 Y
+   * @param boxHalfW 矩形半幅
+   * @param boxHalfD 矩形半奥行
+   * @param halfL 車両半長
+   * @param halfW 車両半幅
+   * @param fx 車両前方向 X
+   * @param fy 車両前方向 Y
+   * @param rx 車両右方向 X
+   * @param ry 車両右方向 Y
+   * @param axes SAT 分離軸配列
+   * @param tileCoords 4m グリッドタイルの場合のタイル座標 (内部エッジ除去用)
+   * @returns 貫通量と法線（分離または内部エッジのみの場合は null）
+   */
+  private evaluateBoxSatOverlap(
     v: VehicleEntity,
-    tx: number,
-    ty: number,
-    ts: number,
+    boxCx: number,
+    boxCy: number,
+    boxHalfW: number,
+    boxHalfD: number,
     halfL: number,
     halfW: number,
     fx: number,
@@ -1515,10 +1534,10 @@ export class VehiclePhysicsSystem {
     rx: number,
     ry: number,
     axes: ReadonlyArray<readonly [number, number]>,
+    tileCoords?: readonly [number, number],
   ): { overlap: number; nx: number; ny: number } | null {
-    const halfTile = ts * 0.5;
-    const dx = v.x - (tx + 0.5) * ts;
-    const dy = v.y - (ty + 0.5) * ts;
+    const dx = v.x - boxCx;
+    const dy = v.y - boxCy;
     let minExteriorOverlap = Infinity;
     let extNx = 0;
     let extNy = 0;
@@ -1527,14 +1546,15 @@ export class VehiclePhysicsSystem {
       const [ax, ay] = axes[a];
       const distProj = dx * ax + dy * ay;
       const projCar = Math.abs(fx * ax + fy * ay) * halfL + Math.abs(rx * ax + ry * ay) * halfW;
-      const projTile = (Math.abs(ax) + Math.abs(ay)) * halfTile;
-      const overlap = projCar + projTile - Math.abs(distProj);
+      const projBox = Math.abs(ax) * boxHalfW + Math.abs(ay) * boxHalfD;
+      const overlap = projCar + projBox - Math.abs(distProj);
       if (overlap <= 0) return null;
 
       const sign = distProj >= 0 ? 1 : -1;
       const nx = ax * sign;
       const ny = ay * sign;
-      if (!this.isInternalBuildingEdge(a, tx, ty, nx, ny) && overlap < minExteriorOverlap) {
+      const ignored = tileCoords !== undefined && this.isInternalBuildingEdge(a, tileCoords[0], tileCoords[1], nx, ny);
+      if (!ignored && overlap < minExteriorOverlap) {
         minExteriorOverlap = overlap;
         extNx = nx;
         extNy = ny;
@@ -1580,22 +1600,75 @@ export class VehiclePhysicsSystem {
     const maxTy = Math.floor((v.y + boundHalfY) / ts);
     const checkRadius = Math.max(boundHalfX, boundHalfY);
 
-    let deepestOverlap = 0;
-    let resolveNx = 0;
-    let resolveNy = 0;
-
+    let best = { deepestOverlap: 0, resolveNx: 0, resolveNy: 0 };
+    const halfTile = ts * 0.5;
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
         if (!this.world.mapQuery.isTileBlockedForZ(tx, ty, v.z, v.x, v.y, checkRadius)) continue;
-        const sat = this.evaluateTileSatOverlap(v, tx, ty, ts, halfL, halfW, fx, fy, rx, ry, axes);
-        if (sat && sat.overlap > deepestOverlap) {
-          deepestOverlap = sat.overlap;
-          resolveNx = sat.nx;
-          resolveNy = sat.ny;
-        }
+        const sat = this.evaluateBoxSatOverlap(
+          v,
+          (tx + 0.5) * ts,
+          (ty + 0.5) * ts,
+          halfTile,
+          halfTile,
+          halfL,
+          halfW,
+          fx,
+          fy,
+          rx,
+          ry,
+          axes,
+          [tx, ty],
+        );
+        best = this.pickDeeperSat(best, sat);
       }
     }
-    return { deepestOverlap, resolveNx, resolveNy };
+    const boxes = this.world.mapQuery.getActiveBuildingBoxesNear(
+      v.x - boundHalfX,
+      v.x + boundHalfX,
+      v.y - boundHalfY,
+      v.y + boundHalfY,
+    );
+    for (const box of boxes) {
+      const sat = this.evaluateBoxSatOverlap(
+        v,
+        (box.minX + box.maxX) * 0.5,
+        (box.minY + box.maxY) * 0.5,
+        (box.maxX - box.minX) * 0.5,
+        (box.maxY - box.minY) * 0.5,
+        halfL,
+        halfW,
+        fx,
+        fy,
+        rx,
+        ry,
+        axes,
+      );
+      best = this.pickDeeperSat(best, sat);
+    }
+    return best;
+  }
+
+  /**
+   * 2 つの SAT 結果からより深い貫通を採用する
+   * @param best 現在の最大貫通状態
+   * @param best.deepestOverlap 最大貫通量
+   * @param best.resolveNx 解決法線 X
+   * @param best.resolveNy 解決法線 Y
+   * @param sat 候補 SAT 結果
+   * @param sat.overlap 候補貫通量
+   * @param sat.nx 候補法線 X
+   * @param sat.ny 候補法線 Y
+   * @returns 更新後の最大貫通状態
+   */
+  private pickDeeperSat(
+    best: { deepestOverlap: number; resolveNx: number; resolveNy: number },
+    sat: { overlap: number; nx: number; ny: number } | null,
+  ): { deepestOverlap: number; resolveNx: number; resolveNy: number } {
+    if (sat && sat.overlap > best.deepestOverlap) {
+      return { deepestOverlap: sat.overlap, resolveNx: sat.nx, resolveNy: sat.ny };
+    }
+    return best;
   }
 
   /**

@@ -488,7 +488,8 @@ export function buildSlopePatternProject(): MapProject {
   const rows = Math.ceil(CASES.length / SLOPE_PATTERN_CHUNKS);
   const cols = SLOPE_PATTERN_CHUNKS * TERRAIN_CELLS_PER_CHUNK;
   const terrainCells: TerrainCell[] = [];
-  for (let k = 0; k < cols * rows * TERRAIN_CELLS_PER_CHUNK; k++) terrainCells.push({ z: 0, slopeEast: true, slopeSouth: true });
+  for (let k = 0; k < cols * rows * TERRAIN_CELLS_PER_CHUNK; k++)
+    terrainCells.push({ z: 0, slopeEast: true, slopeSouth: true });
   const nodes: MapNode[] = [];
   const edges: MapEdge[] = [];
 

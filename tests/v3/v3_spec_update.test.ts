@@ -46,7 +46,18 @@ function createBaseProject(): MapProject {
     ],
     zoningAreas: [],
     terrainCells: Array.from({ length: 2 * 2 * 64 }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
-    objects: [{ id: 'obj1', kind: 'pickup_weapon', x: 50, y: 50, z: 0, rotationRad: Math.PI / 2, heightMode: 'terrain', weaponId: 'smg' }],
+    objects: [
+      {
+        id: 'obj1',
+        kind: 'pickup_weapon',
+        x: 50,
+        y: 50,
+        z: 0,
+        rotationRad: Math.PI / 2,
+        heightMode: 'terrain',
+        weaponId: 'smg',
+      },
+    ],
   };
 }
 

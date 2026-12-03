@@ -1,15 +1,15 @@
-import { describe, it, expect } from 'vitest';
-import { VEHICLES, WANTED_LEVELS, VehicleCategory } from '../src/game/constants';
+import { describe, expect, it } from 'vitest';
+import { VEHICLES, type VehicleCategory, WANTED_LEVELS } from '../src/game/constants';
+import { WorldState } from '../src/game/WorldState';
 import {
   generateCityMap,
-  MapZone,
-  TileType,
-  ROAD_ARROW_UP,
-  ROAD_ARROW_RIGHT,
+  type MapZone,
   ROAD_ARROW_DOWN,
   ROAD_ARROW_LEFT,
+  ROAD_ARROW_RIGHT,
+  ROAD_ARROW_UP,
+  TileType,
 } from '../src/map/MapData';
-import { WorldState } from '../src/game/WorldState';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
 
 describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路緑矢印・機能ゾーン', () => {
@@ -140,8 +140,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
         expect(r).toBeLessThanOrEqual(1000);
         expect(Number.isInteger(r)).toBe(true);
       }
-      const pedSpecialSum =
-        z.mugger_ratio + z.carthief_ratio + z.elvis_ratio + z.gang_char_ratio + z.police_ped_ratio;
+      const pedSpecialSum = z.mugger_ratio + z.carthief_ratio + z.elvis_ratio + z.gang_char_ratio + z.police_ped_ratio;
       expect(pedSpecialSum).toBeLessThanOrEqual(1000);
       // 1000分率スケール（従来の0.xx小数のままではないこと）
       expect(z.good_car_ratio + z.bad_car_ratio).toBeGreaterThan(100);
@@ -228,12 +227,10 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     }
     worldZero.addPlayer('p1', 'Alice', false);
     const initialVehicles = Array.from(worldZero.vehicles.values()).filter(
-      (v) => v.isNpc && v.category !== 'bus'
+      (v) => v.isNpc && v.category !== 'bus',
     ).length;
     for (let i = 0; i < 120; i++) worldZero.step(1 / 60);
-    const afterVehicles = Array.from(worldZero.vehicles.values()).filter(
-      (v) => v.isNpc && v.category !== 'bus'
-    ).length;
+    const afterVehicles = Array.from(worldZero.vehicles.values()).filter((v) => v.isNpc && v.category !== 'bus').length;
     expect(afterVehicles).toBe(initialVehicles);
     expect(worldZero.npcManager.pedestrians).toHaveLength(0);
 
@@ -284,13 +281,9 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       world.map.biomeSpawns[key].ped_density = 0;
     }
     world.addPlayer('p1', 'Alice', false);
-    const initialVehicles = Array.from(world.vehicles.values()).filter(
-      (v) => v.isNpc && v.category !== 'bus'
-    ).length;
+    const initialVehicles = Array.from(world.vehicles.values()).filter((v) => v.isNpc && v.category !== 'bus').length;
     for (let i = 0; i < 120; i++) world.step(1 / 60);
-    const afterVehicles = Array.from(world.vehicles.values()).filter(
-      (v) => v.isNpc && v.category !== 'bus'
-    ).length;
+    const afterVehicles = Array.from(world.vehicles.values()).filter((v) => v.isNpc && v.category !== 'bus').length;
     expect(afterVehicles).toBe(initialVehicles);
     expect(world.npcManager.pedestrians).toHaveLength(0);
   });

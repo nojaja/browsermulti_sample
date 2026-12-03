@@ -182,9 +182,9 @@ describe('地形メッシュ（§4）', () => {
     let holes = 0;
     for (let k = 0; k < raster.count.length; k++) if (raster.count[k] === 0) holes++;
     expect(holes).toBe(0);
-    // x=100m（崖上端）と低い側へ張り出した 20 度法面三角形がある
-    const expectedRun = 3 / Math.tan((20 * Math.PI) / 180);
-    let has20DegSlopeTri = false;
+    // x=100m（崖上端）と低い側へ周囲1タイル分 (25m) 張り出した法面三角形がある
+    const expectedRun = 25;
+    let hasOneCellSlopeTri = false;
     for (let t = 0; t + 8 < verts.length; t += 9) {
       const xs = [verts[t], verts[t + 3], verts[t + 6]];
       const zs = [verts[t + 1], verts[t + 4], verts[t + 7]];
@@ -195,28 +195,54 @@ describe('地形メッシュ（§4）', () => {
         Math.min(...zs) < 0.1
       ) {
         if (Math.abs(Math.max(...xs) - Math.min(...xs) - expectedRun) < 0.1) {
-          has20DegSlopeTri = true;
+          hasOneCellSlopeTri = true;
           break;
         }
       }
     }
-    expect(has20DegSlopeTri).toBe(true);
+    expect(hasOneCellSlopeTri).toBe(true);
   });
 
-  it('崖法面は側面の隙間を閉じ、崖の上段と下段の高さを斜度20度で結ぶ', () => {
+  it('崖法面は側面の隙間を閉じ、崖の上段と下段の高さを周囲1タイル分 (25m) の斜度で結ぶ', () => {
     const verts = buildTerrainChunkMeshVertices(cliffProject(3), 0, 0);
-    const expectedRun = 3 / Math.tan((20 * Math.PI) / 180);
+    const expectedRun = 25;
     let found = false;
     for (let t = 0; t + 8 < verts.length; t += 9) {
       const xs = [verts[t], verts[t + 3], verts[t + 6]];
       const zs = [verts[t + 1], verts[t + 4], verts[t + 7]];
-      if (Math.abs(Math.max(...xs) - 100) < 1e-4 && Math.abs(Math.min(...xs) - (100 - expectedRun)) < 1e-2) {
+      if (
+        Math.abs(Math.max(...xs) - 100) < 1e-4 &&
+        Math.abs(Math.min(...xs) - (100 - expectedRun)) < 1e-2 &&
+        Math.max(...zs) > 0.1
+      ) {
         expect(Math.min(...zs)).toBeCloseTo(0, 6);
         expect(Math.max(...zs)).toBeCloseTo(3, 6);
         found = true;
       }
     }
     expect(found).toBe(true);
+  });
+
+  it('標高27のセルでもスロープ有効時は4隅に隙間がなく、スロープ無効時は周囲1タイル分 (25m) で結ぶ', () => {
+    const slope27 = terrainProject((i, j) => ({
+      z: i === 4 && j === 4 ? 27 : 0,
+      slopeNorth: true,
+      slopeEast: true,
+      slopeSouth: true,
+      slopeWest: true,
+    }));
+    const vertsSlope = buildTerrainChunkMeshVertices(slope27, 0, 0);
+    const rasterSlope = rasterize(vertsSlope);
+    let holesSlope = 0;
+    for (let k = 0; k < rasterSlope.count.length; k++) if (rasterSlope.count[k] === 0) holesSlope++;
+    expect(holesSlope).toBe(0);
+
+    const cliff27 = cliffProject(27);
+    const vertsCliff = buildTerrainChunkMeshVertices(cliff27, 0, 0);
+    const rasterCliff = rasterize(vertsCliff);
+    let holesCliff = 0;
+    for (let k = 0; k < rasterCliff.count.length; k++) if (rasterCliff.count[k] === 0) holesCliff++;
+    expect(holesCliff).toBe(0);
   });
 
   it('slopeNorth / slopeWest により 4 方向独立して崖とスロープを設定できる', () => {

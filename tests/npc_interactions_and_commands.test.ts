@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { findOpenFlatArea } from './helpers/openArea';
 
@@ -25,7 +25,8 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     const world = makeWorld();
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const tl = world.map.trafficLightZones[Math.floor(world.map.trafficLightZones.length / 2)] ?? world.map.trafficLightZones[0];
+    const tl =
+      world.map.trafficLightZones[Math.floor(world.map.trafficLightZones.length / 2)] ?? world.map.trafficLightZones[0];
     p1.x = tl.x - 15;
     p1.y = tl.y - 15;
     // 歩行者を交差点の横断待ち位置に配置
@@ -48,7 +49,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
 
     expect(ped.downed || !ped.alive).toBe(true);
     const ambulances = Array.from(world.vehicles.values()).filter(
-      (v) => v.category === 'ambulance' && v.aiDriver?.state === 'responding_emergency'
+      (v) => v.category === 'ambulance' && v.aiDriver?.state === 'responding_emergency',
     );
     expect(ambulances.length).toBeGreaterThanOrEqual(1);
   });

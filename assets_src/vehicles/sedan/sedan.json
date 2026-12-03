@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "東京タクシー / セダン",
-    "maxSpeed": 26,
-    "accel": 16,
+    "maxSpeed": 36,
+    "accel": 27,
     "turnRate": 2.8,
-    "maxHp": 130,
+    "maxHp": 260,
     "massRatio": 1,
     "rearEndStability": 2.2,
     "brakeFriction": 2,

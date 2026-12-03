@@ -90,7 +90,8 @@ function setup(p: MapProject = project()): { store: MapEditorStore; ctrl: Editor
  * @param id ノード ID
  * @returns ノード
  */
-const nodeOf = (store: MapEditorStore, id: string): MapNode | undefined => store.getProject().nodes.find((n) => n.id === id);
+const nodeOf = (store: MapEditorStore, id: string): MapNode | undefined =>
+  store.getProject().nodes.find((n) => n.id === id);
 
 /**
  * ID 指定でエッジを取得する
@@ -98,7 +99,8 @@ const nodeOf = (store: MapEditorStore, id: string): MapNode | undefined => store
  * @param id エッジ ID
  * @returns エッジ
  */
-const edgeOf = (store: MapEditorStore, id: string): MapEdge | undefined => store.getProject().edges.find((e) => e.id === id);
+const edgeOf = (store: MapEditorStore, id: string): MapEdge | undefined =>
+  store.getProject().edges.find((e) => e.id === id);
 
 /**
  * ノードの接続数
@@ -229,7 +231,9 @@ describe('グラフ層: 選択・移動モード', () => {
     expect(ctrl.updateSelectedEdge({ geometryType: 'spline' })).toBe(true);
     const spline = edgeOf(store, 'e2');
     expect(spline?.geometryType).toBe('spline');
-    expect(spline?.controlPoints).toEqual(defaultConnectorControlPoints('spline', { x: 300, y: 100 }, { x: 400, y: 200 }));
+    expect(spline?.controlPoints).toEqual(
+      defaultConnectorControlPoints('spline', { x: 300, y: 100 }, { x: 400, y: 200 }),
+    );
 
     expect(ctrl.updateSelectedEdge({ geometryType: 'line' })).toBe(true);
     expect(edgeOf(store, 'e2')).toMatchObject({ geometryType: 'line', controlPoints: [] });

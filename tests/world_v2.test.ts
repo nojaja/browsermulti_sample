@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import { WorldState } from '../src/game/WorldState';
+import { InputAction } from '../src/input/InputManager';
 import {
   BIOME_LIST,
   BIOME_NAMES,
@@ -8,8 +10,6 @@ import {
   generateDefaultTopology,
   TileType,
 } from '../src/map/MapData';
-import { ChunkRenderer } from '../src/engine/ChunkRenderer';
-import { InputAction } from '../src/input/InputManager';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 /**
@@ -23,7 +23,7 @@ import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
  */
 function findMapTileCenter(
   map: WorldState['map'],
-  predicate: (idx: number) => boolean
+  predicate: (idx: number) => boolean,
 ): { x: number; y: number } | null {
   for (let ty = 0; ty < map.height; ty++) {
     for (let tx = 0; tx < map.width; tx++) {
@@ -55,7 +55,7 @@ function stepWithConstantInput(
   playerId: string,
   steps: number,
   seqStart: number,
-  input: { moveX: number; moveY: number; aimAngle: number; actions: number }
+  input: { moveX: number; moveY: number; aimAngle: number; actions: number },
 ): void {
   for (let i = 0; i < steps; i++) {
     world.applyInput(playerId, { seq: seqStart + i, ...input });
@@ -76,7 +76,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
 
     const elev2Pos = findMapTileCenter(
       world.map,
-      (i) => world.map.baseElevations[i] === 6 && world.map.tiles[i] === TileType.ROAD
+      (i) => world.map.baseElevations[i] === 6 && world.map.tiles[i] === TileType.ROAD,
     );
     const pillarPos = findMapTileCenter(world.map, (i) => world.map.medianTiles[i] === 3);
 
@@ -250,7 +250,12 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       p1.y = cliffY;
       p1.z = highZ;
       p1.vz = 0;
-      stepWithConstantInput(world, 'p1', 120, 600, { moveX: -1, moveY: 0, aimAngle: Math.PI, actions: InputAction.SPRINT });
+      stepWithConstantInput(world, 'p1', 120, 600, {
+        moveX: -1,
+        moveY: 0,
+        aimAngle: Math.PI,
+        actions: InputAction.SPRINT,
+      });
       expect(p1.x).toBeLessThan(stepX);
       expect(p1.z).toBeCloseTo(lowZ, 2);
 

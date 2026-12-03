@@ -74,6 +74,9 @@ function buildBuildingSpatialIndex(boxes: BuildingCollisionBox[]): Map<number, B
   return buckets;
 }
 
+/** 空配列の共有定数（不要な配列アロケーション回避用） */
+const EMPTY_BUILDING_BOXES: BuildingCollisionBox[] = [];
+
 /**
  * マップのタイル種別・バイオーム・地面高度・スロープ接続・建物遮蔽および
  * 安全スポーン地点の探索を担当するクエリクラス。
@@ -211,33 +214,6 @@ export class MapCollisionQuery {
   }
 
   /**
-   * バケット内の建物矩形リストと AABB が重なるか判定する
-   * @param list 建物矩形リスト
-   * @param minX AABB 最小 X
-   * @param maxX AABB 最大 X
-   * @param minY AABB 最小 Y
-   * @param maxY AABB 最大 Y
-   * @returns 重なる場合 true
-   */
-  private overlapsActiveBoxList(
-    list: BuildingCollisionBox[] | undefined,
-    minX: number,
-    maxX: number,
-    minY: number,
-    maxY: number,
-  ): boolean {
-    if (!list) return false;
-    for (const box of list) {
-      if (maxX > box.minX && minX < box.maxX && maxY > box.minY && minY < box.maxY) {
-        if (this.getTileAtWorld((box.minX + box.maxX) * 0.5, (box.minY + box.maxY) * 0.5) === TileType.BUILDING) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  /**
    * 連続矩形の建物当たり判定と交差するか調べる（ボックス中心が BUILDING である箇所のみ有効）
    * @param minX AABB 最小 X
    * @param maxX AABB 最大 X
@@ -246,20 +222,65 @@ export class MapCollisionQuery {
    * @returns 建物矩形と重なる場合 true
    */
   private hitsBuildingBox(minX: number, maxX: number, minY: number, maxY: number): boolean {
+    return this.getActiveBuildingBoxesNear(minX, maxX, minY, maxY).length > 0;
+  }
+
+  /**
+   * 1 つの空間バケット内の有効な建物矩形を結果配列へ収集する
+   * @param list バケット内矩形配列
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @param seen 重複判定集合
+   * @param result 出力配列
+   */
+  private collectActiveBoxesInBucket(
+    list: BuildingCollisionBox[] | undefined,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    seen: Set<BuildingCollisionBox>,
+    result: BuildingCollisionBox[],
+  ): void {
+    if (!list) return;
+    for (const box of list) {
+      if (seen.has(box)) continue;
+      if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
+      if (this.getTileAtWorld((box.minX + box.maxX) * 0.5, (box.minY + box.maxY) * 0.5) !== TileType.BUILDING) continue;
+      seen.add(box);
+      result.push(box);
+    }
+  }
+
+  /**
+   * 指定 AABB に重なる有効な連続建物矩形リストを取得する（車両 SAT 当たり判定用）
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @returns 重なる建物矩形の配列（重複除去済み）
+   */
+  getActiveBuildingBoxesNear(minX: number, maxX: number, minY: number, maxY: number): BuildingCollisionBox[] {
     this.syncBuildingBuckets();
-    if (!this.buildingBuckets) return false;
+    if (!this.buildingBuckets) return EMPTY_BUILDING_BOXES;
+    let seen: Set<BuildingCollisionBox> | null = null;
+    let result: BuildingCollisionBox[] | null = null;
     const bx0 = Math.floor(minX / BOX_BUCKET_METERS);
     const bx1 = Math.floor(maxX / BOX_BUCKET_METERS);
     const by0 = Math.floor(minY / BOX_BUCKET_METERS);
     const by1 = Math.floor(maxY / BOX_BUCKET_METERS);
     for (let by = by0; by <= by1; by++) {
       for (let bx = bx0; bx <= bx1; bx++) {
-        if (this.overlapsActiveBoxList(this.buildingBuckets.get(encodeBucketKey(bx, by)), minX, maxX, minY, maxY)) {
-          return true;
-        }
+        const list = this.buildingBuckets.get(encodeBucketKey(bx, by));
+        if (!list) continue;
+        seen ??= new Set<BuildingCollisionBox>();
+        result ??= [];
+        this.collectActiveBoxesInBucket(list, minX, maxX, minY, maxY, seen, result);
       }
     }
-    return false;
+    return result ?? EMPTY_BUILDING_BOXES;
   }
 
   /**

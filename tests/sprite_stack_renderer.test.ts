@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createSpriteStackGeometry, createSpriteStackMaterial } from '../src/engine/SpriteStackMesh';
-import { SpriteStackRenderer, computeWalkCycleRate } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
 import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
+import { createSpriteStackGeometry, createSpriteStackMaterial } from '../src/engine/SpriteStackMesh';
+import { computeWalkCycleRate, SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
+import { WorldState } from '../src/game/WorldState';
 
 const PLAYER_SKY_KEY = 'characters/player_sky';
 const PLAYER_SKY_SLICES_PATH = 'assets/characters/player_sky_slices.png';
@@ -18,7 +18,8 @@ const PLAYER_SKY_DOWNED_SLICES_PATH = 'assets/characters/player_sky_downed_slice
  */
 function findCharacterGroup(renderer: SpriteStackRenderer, baseKey: string): THREE.Group | undefined {
   return renderer.group.children.find(
-    (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder && c.userData.baseKey === baseKey
+    (c) =>
+      c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder && c.userData.baseKey === baseKey,
   ) as THREE.Group | undefined;
 }
 
@@ -32,7 +33,7 @@ function findCharacterGroup(renderer: SpriteStackRenderer, baseKey: string): THR
  */
 function getShadowMeshes(renderer: SpriteStackRenderer): THREE.Mesh[] {
   return renderer.group.children.filter(
-    (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
+    (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder,
   ) as THREE.Mesh[];
 }
 
@@ -95,14 +96,34 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     // テスト用に assets を手動注入
     const assetsAny = renderer.assets as unknown as {
       ready: boolean;
-      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      meta: {
+        assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }>;
+      };
       textures: Map<string, THREE.Texture>;
     };
     assetsAny.meta = {
       assets: {
-        'vehicles/police': { path: 'assets/vehicles/police_slices.png', category: 'vehicle', sliceW: 22, sliceH: 40, sliceCount: 15 },
-        [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
-        'items/pickup_health': { path: 'assets/items/pickup_health_slices.png', category: 'item', sliceW: 12, sliceH: 10, sliceCount: 7 },
+        'vehicles/police': {
+          path: 'assets/vehicles/police_slices.png',
+          category: 'vehicle',
+          sliceW: 22,
+          sliceH: 40,
+          sliceCount: 15,
+        },
+        [PLAYER_SKY_KEY]: {
+          path: PLAYER_SKY_SLICES_PATH,
+          category: 'character',
+          sliceW: 16,
+          sliceH: 16,
+          sliceCount: 8,
+        },
+        'items/pickup_health': {
+          path: 'assets/items/pickup_health_slices.png',
+          category: 'item',
+          sliceW: 12,
+          sliceH: 10,
+          sliceCount: 7,
+        },
       },
     };
     assetsAny.textures.set('vehicles/police', dummyTex);
@@ -128,7 +149,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     renderer.sync(world, 1 / 60, 'p1');
 
     const vehicleGroup = renderer.group.children.find(
-      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder,
     ) as THREE.Group;
     expect(vehicleGroup).toBeDefined();
     expect(vehicleGroup.userData.usingSpriteStack).toBe(true);
@@ -153,10 +174,10 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
     renderer.sync(world, 1 / 60, 'p1');
     const pedMeshes = renderer.group.children.filter(
-      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder,
     ) as THREE.Group[];
     const pedShadows = renderer.group.children.filter(
-      (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder
+      (c) => c instanceof THREE.Mesh && c.renderOrder === RENDER_LAYERS.SHADOW.renderOrder,
     ) as THREE.Mesh[];
 
     expect(pedMeshes).toHaveLength(1);
@@ -211,7 +232,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
      */
     const getPedGroups = () =>
       renderer.group.children.filter(
-        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
+        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder,
       ) as THREE.Group[];
     /**
      * 歩行者影メッシュ一覧取得
@@ -303,15 +324,41 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
     const assetsAny = renderer.assets as unknown as {
       ready: boolean;
-      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      meta: {
+        assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }>;
+      };
       textures: Map<string, THREE.Texture>;
     };
     assetsAny.meta = {
       assets: {
-        [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
-        [PLAYER_SKY_DOWNED_KEY]: { path: PLAYER_SKY_DOWNED_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
-        'characters/ped_casual': { path: 'assets/characters/ped_casual_slices.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
-        'characters/ped_casual_downed': { path: 'assets/characters/ped_casual_downed_slices.png', category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
+        [PLAYER_SKY_KEY]: {
+          path: PLAYER_SKY_SLICES_PATH,
+          category: 'character',
+          sliceW: 16,
+          sliceH: 16,
+          sliceCount: 8,
+        },
+        [PLAYER_SKY_DOWNED_KEY]: {
+          path: PLAYER_SKY_DOWNED_SLICES_PATH,
+          category: 'character',
+          sliceW: 16,
+          sliceH: 20,
+          sliceCount: 4,
+        },
+        'characters/ped_casual': {
+          path: 'assets/characters/ped_casual_slices.png',
+          category: 'character',
+          sliceW: 16,
+          sliceH: 16,
+          sliceCount: 8,
+        },
+        'characters/ped_casual_downed': {
+          path: 'assets/characters/ped_casual_downed_slices.png',
+          category: 'character',
+          sliceW: 16,
+          sliceH: 20,
+          sliceCount: 4,
+        },
       },
     };
     assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
@@ -343,7 +390,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     renderer.group.updateMatrixWorld(true);
 
     const pedGroups = renderer.group.children.filter(
-      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder,
     ) as THREE.Group[];
     expect(pedGroups).toHaveLength(2);
 
@@ -366,10 +413,10 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
     // リスポーン後も死亡地点に残るプレイヤー死体が、フォールバック3Dポリゴンではなく downed スプライトで表示され続けること
     const allPedGroupsAfterRespawn = renderer.group.children.filter(
-      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder,
     ) as THREE.Group[];
     const corpseGroup = allPedGroupsAfterRespawn.find(
-      (g) => g !== playerGroup && g.userData.baseKey === PLAYER_SKY_KEY
+      (g) => g !== playerGroup && g.userData.baseKey === PLAYER_SKY_KEY,
     );
     expect(corpseGroup).toBeDefined();
     expect(corpseGroup!.userData.usingSpriteStack).toBe(true);
@@ -404,7 +451,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
      */
     const getVehicleGroups = () =>
       renderer.group.children.filter(
-        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder
+        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder,
       ) as THREE.Group[];
     /**
      * 車両影メッシュ一覧取得
@@ -435,13 +482,27 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
     const assetsAny = renderer.assets as unknown as {
       ready: boolean;
-      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      meta: {
+        assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }>;
+      };
       textures: Map<string, THREE.Texture>;
     };
     assetsAny.meta = {
       assets: {
-        [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
-        [PLAYER_SKY_DOWNED_KEY]: { path: PLAYER_SKY_DOWNED_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
+        [PLAYER_SKY_KEY]: {
+          path: PLAYER_SKY_SLICES_PATH,
+          category: 'character',
+          sliceW: 16,
+          sliceH: 16,
+          sliceCount: 8,
+        },
+        [PLAYER_SKY_DOWNED_KEY]: {
+          path: PLAYER_SKY_DOWNED_SLICES_PATH,
+          category: 'character',
+          sliceW: 16,
+          sliceH: 20,
+          sliceCount: 4,
+        },
       },
     };
     assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
@@ -472,7 +533,10 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
      */
     const getPlayerGroup = () =>
       renderer.group.children.find(
-        (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder && c.userData.baseKey === PLAYER_SKY_KEY
+        (c) =>
+          c instanceof THREE.Group &&
+          c.renderOrder === RENDER_LAYERS.PED.renderOrder &&
+          c.userData.baseKey === PLAYER_SKY_KEY,
       ) as THREE.Group;
 
     const g = getPlayerGroup();
@@ -505,13 +569,27 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
     const assetsAny = renderer.assets as unknown as {
       ready: boolean;
-      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      meta: {
+        assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }>;
+      };
       textures: Map<string, THREE.Texture>;
     };
     assetsAny.meta = {
       assets: {
-        [PLAYER_SKY_KEY]: { path: PLAYER_SKY_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 8 },
-        [PLAYER_SKY_DOWNED_KEY]: { path: PLAYER_SKY_DOWNED_SLICES_PATH, category: 'character', sliceW: 16, sliceH: 20, sliceCount: 4 },
+        [PLAYER_SKY_KEY]: {
+          path: PLAYER_SKY_SLICES_PATH,
+          category: 'character',
+          sliceW: 16,
+          sliceH: 16,
+          sliceCount: 8,
+        },
+        [PLAYER_SKY_DOWNED_KEY]: {
+          path: PLAYER_SKY_DOWNED_SLICES_PATH,
+          category: 'character',
+          sliceW: 16,
+          sliceH: 20,
+          sliceCount: 4,
+        },
       },
     };
     assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
@@ -589,7 +667,11 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     world.elapsedSec = 0.5;
     renderer.sync(world, 1 / 60, 'p1');
     const corpseGroup = renderer.group.children.find(
-      (c) => c instanceof THREE.Group && c !== g && c.renderOrder === RENDER_LAYERS.PED.renderOrder && c.userData.baseKey === PLAYER_SKY_KEY
+      (c) =>
+        c instanceof THREE.Group &&
+        c !== g &&
+        c.renderOrder === RENDER_LAYERS.PED.renderOrder &&
+        c.userData.baseKey === PLAYER_SKY_KEY,
     ) as THREE.Group;
     expect(corpseGroup).toBeDefined();
     expect((corpseGroup.userData.downedStackMesh as THREE.Mesh).rotation.z).toBe(0);

@@ -309,6 +309,8 @@ export interface PlayerCorpse {
 
 export interface IWorldState {
   readonly map: CityMapData;
+  /** 操作プリセット（Bot の操作性同期に使用） */
+  controlPreset?: 'type1' | 'casual';
   /** ワールド専用のシード付き乱数 */
   readonly random: GameRandom;
   /** 交通（車線の選択・交差点の進路）専用のシード付き乱数（戦闘・蘇生などの乱数の並びを乱さないため分ける） */

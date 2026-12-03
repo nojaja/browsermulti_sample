@@ -26,8 +26,11 @@ export interface NotificationLayoutState {
   chatMessages: ChatMessageItem[];
 }
 
+/** 死亡時中央オーバーレイ文言 */
+export const WASTED_OVERLAY_TEXT = 'おだぶつだ！';
+
 /**
- * 仕様 3.3 & 1: 上部中央通知スタック（車両名プレートバナー・キルログ／アイテム取得・WASTED!）と左下チャットログ
+ * 仕様 3.3 & 1: 上部中央通知スタック（車両名プレートバナー・キルログ／アイテム取得・おだぶつだ！）と左下チャットログ
  */
 export class NotificationStack {
   private vehicleBanner: VehicleBannerState | null = null;

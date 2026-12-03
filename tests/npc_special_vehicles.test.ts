@@ -673,7 +673,9 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     // 4台目はスポーンしない
     const a4 = world.npcManager.dispatchEmergencyVehicle('ambulance', 250, 250);
     expect(a4).toBeNull();
-    expect(Array.from(world.vehicles.values()).filter((v) => v.category === 'ambulance' && !v.exploded)).toHaveLength(3);
+    expect(Array.from(world.vehicles.values()).filter((v) => v.category === 'ambulance' && !v.exploded)).toHaveLength(
+      3,
+    );
 
     // 消防車を3台スポーン
     const f1 = world.npcManager.dispatchEmergencyVehicle('firetruck', 100, 100);
@@ -686,7 +688,9 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     // 4台目はスポーンしない
     const f4 = world.npcManager.dispatchEmergencyVehicle('firetruck', 250, 250);
     expect(f4).toBeNull();
-    expect(Array.from(world.vehicles.values()).filter((v) => v.category === 'firetruck' && !v.exploded)).toHaveLength(3);
+    expect(Array.from(world.vehicles.values()).filter((v) => v.category === 'firetruck' && !v.exploded)).toHaveLength(
+      3,
+    );
 
     // 1台が爆破されれば新たに1台スポーンできる
     a1!.exploded = true;

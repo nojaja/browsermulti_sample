@@ -471,7 +471,9 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const obj = ctrl.placeObject(120, 120, 'pickup_weapon');
     expect(obj).not.toBeNull();
     ctrl.selectAtWorld(120, 120, 20);
-    expect(ctrl.updateSelectedObject({ rotationRad: Math.PI / 2, heightMode: 'manual', z: 5, weaponId: 'rocket' })).toBe(true);
+    expect(
+      ctrl.updateSelectedObject({ rotationRad: Math.PI / 2, heightMode: 'manual', z: 5, weaponId: 'rocket' }),
+    ).toBe(true);
     expect(store.getProject().objects?.[0]).toMatchObject({
       rotationRad: Math.PI / 2,
       heightMode: 'manual',

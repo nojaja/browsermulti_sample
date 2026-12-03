@@ -1,11 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   PLAYER_CONFIG,
-  WEAPONS,
   VEHICLES,
+  type VehicleCategory,
   WANTED_LEVELS,
-  WeaponId,
-  VehicleCategory,
+  WEAPONS,
+  type WeaponId,
 } from '../src/game/constants';
 import { MAPS } from '../src/map/MapData';
 
@@ -59,7 +59,8 @@ describe('マスターデータ仕様 (master_game_spec.md)', () => {
       expect(VEHICLES[cat]).toBeDefined();
       expect(VEHICLES[cat].maxSpeed).toBeGreaterThan(0);
     }
-    expect(VEHICLES.sports.maxSpeed).toBe(34);
+    // 車体と街区のスケールに合わせて見直した値 (collision_dent_shadow_and_vehicle_tuning_spec §5)
+    expect(VEHICLES.sports.maxSpeed).toBe(48);
     expect(VEHICLES.train.maxHp).toBe(Infinity);
   });
 

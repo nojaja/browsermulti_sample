@@ -1,18 +1,18 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   applyGuestProfileUpdate,
   canAcceptGuestJoin,
   formatLobbySettingsRows,
   formatSpectateBannerText,
-  nextSpectateTargetId,
   type LobbyMatchSettings,
+  nextSpectateTargetId,
 } from '../src/net/LobbyState';
 
 describe('LobbyState (ロビー設定同期・名前変更通知・定員・観戦切替)', () => {
   it('初回ゲストプロフィール受信時は guest_1 ではなくプレイヤー名で参加メッセージを生成する', () => {
     const first = applyGuestProfileUpdate(
       { peerId: 'guest_1', guestName: undefined, announcedJoin: false },
-      { name: 'Taro', colorIndex: 2 }
+      { name: 'Taro', colorIndex: 2 },
     );
     expect(first.guestName).toBe('Taro');
     expect(first.announcedJoin).toBe(true);
@@ -22,7 +22,7 @@ describe('LobbyState (ロビー設定同期・名前変更通知・定員・観�
   it('既に接続済みのゲストが名前を変更した場合は名前変更メッセージを生成する', () => {
     const renamed = applyGuestProfileUpdate(
       { peerId: 'guest_1', guestName: 'Taro', announcedJoin: true },
-      { name: 'Jiro', colorIndex: 2 }
+      { name: 'Jiro', colorIndex: 2 },
     );
     expect(renamed.guestName).toBe('Jiro');
     expect(renamed.systemMessage).toBe('Taro が名前を Jiro に変更しました。');
@@ -30,7 +30,7 @@ describe('LobbyState (ロビー設定同期・名前変更通知・定員・観�
     // 同じ名前ならメッセージなし
     const same = applyGuestProfileUpdate(
       { peerId: 'guest_1', guestName: 'Jiro', announcedJoin: true },
-      { name: 'Jiro', colorIndex: 3 }
+      { name: 'Jiro', colorIndex: 3 },
     );
     expect(same.systemMessage).toBeNull();
   });

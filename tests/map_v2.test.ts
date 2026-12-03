@@ -1,13 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  generateCityMap,
-  TileType,
+  type BiomeId,
+  type BlockArchetype,
+  type BlockOverrides,
   compileCityMap,
-  BiomeId,
-  BlockArchetype,
-  TopologyData,
-  BlockOverrides,
-  ManualPatches,
+  generateCityMap,
+  type ManualPatches,
+  TileType,
+  type TopologyData,
 } from '../src/map/MapData';
 
 describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
@@ -33,8 +33,7 @@ describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
     expect(baseMap.blocks.length).toBeGreaterThan(0);
 
     const targetBlock = baseMap.blocks[0];
-    const newArchetype: BlockArchetype =
-      targetBlock.archetype === 'parking_lot' ? 'courtyard' : 'parking_lot';
+    const newArchetype: BlockArchetype = targetBlock.archetype === 'parking_lot' ? 'courtyard' : 'parking_lot';
 
     const overrides: BlockOverrides = {
       blocks: {
@@ -70,12 +69,40 @@ describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
       chunkSize: 16,
       tileMeters: 4,
       anchors: [
-        { id: 'a1', name: 'A1', gridPos: { x: 16, y: 16 }, elevation: 1, biome: 'marunouchi_cbd', hasTrafficLight: true },
-        { id: 'a2', name: 'A2', gridPos: { x: 48, y: 16 }, elevation: 1, biome: 'marunouchi_cbd', hasTrafficLight: true },
+        {
+          id: 'a1',
+          name: 'A1',
+          gridPos: { x: 16, y: 16 },
+          elevation: 1,
+          biome: 'marunouchi_cbd',
+          hasTrafficLight: true,
+        },
+        {
+          id: 'a2',
+          name: 'A2',
+          gridPos: { x: 48, y: 16 },
+          elevation: 1,
+          biome: 'marunouchi_cbd',
+          hasTrafficLight: true,
+        },
         { id: 'a3', name: 'A3', gridPos: { x: 16, y: 48 }, elevation: 2, biome: 'bunkyo_hill', hasTrafficLight: true },
-        { id: 'a4', name: 'A4', gridPos: { x: 48, y: 48 }, elevation: 1, biome: 'shibuya_neon', hasTrafficLight: false },
+        {
+          id: 'a4',
+          name: 'A4',
+          gridPos: { x: 48, y: 48 },
+          elevation: 1,
+          biome: 'shibuya_neon',
+          hasTrafficLight: false,
+        },
         // 短区間テスト用 (距離 5 タイル < 6)
-        { id: 's1', name: 'S1', gridPos: { x: 48, y: 53 }, elevation: 1, biome: 'shibuya_neon', hasTrafficLight: false },
+        {
+          id: 's1',
+          name: 'S1',
+          gridPos: { x: 48, y: 53 },
+          elevation: 1,
+          biome: 'shibuya_neon',
+          hasTrafficLight: false,
+        },
       ],
       roads: [
         {

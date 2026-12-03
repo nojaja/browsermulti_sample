@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
+import {
+  createSpriteStackGeometry,
+  createSpriteStackMaterial,
+  resolveStackDisplaySize,
+} from '../src/engine/SpriteStackMesh';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
-import { createSpriteStackGeometry, createSpriteStackMaterial, resolveStackDisplaySize } from '../src/engine/SpriteStackMesh';
 
 /**
  * 1×1 の白テクスチャ
@@ -62,7 +66,10 @@ describe('resolveStackDisplaySize (表示サイズ: 既定はピクセル数、<
   it('カテゴリ固有の既定サイズ (人物・プロップ等) を渡した場合はそれを既定にし、display で上書きする', () => {
     const base = { widthMeters: 1.35, lengthMeters: 1.35, heightMeters: 0.675 };
     expect(resolveStackDisplaySize(meta, base)).toEqual(base);
-    expect(resolveStackDisplaySize({ ...meta, display: { heightMeters: 1.7 } }, base)).toEqual({ ...base, heightMeters: 1.7 });
+    expect(resolveStackDisplaySize({ ...meta, display: { heightMeters: 1.7 } }, base)).toEqual({
+      ...base,
+      heightMeters: 1.7,
+    });
   });
 });
 
@@ -78,15 +85,32 @@ describe('レンダラーの車両スタックは atlas メタの display で表
   function vehicleStackSize(display?: DisplayOverride) {
     const renderer = new SpriteStackRenderer('noon');
     const tex = new THREE.DataTexture(new Uint8Array(4), 1, 1);
-    const assets = renderer.assets as unknown as { ready: boolean; meta: unknown; textures: Map<string, THREE.Texture> };
-    assets.meta = { assets: { 'vehicles/police': { path: 'p', category: 'vehicle', sliceW: 22, sliceH: 40, sliceCount: 15, display } } };
+    const assets = renderer.assets as unknown as {
+      ready: boolean;
+      meta: unknown;
+      textures: Map<string, THREE.Texture>;
+    };
+    assets.meta = {
+      assets: {
+        'vehicles/police': { path: 'p', category: 'vehicle', sliceW: 22, sliceH: 40, sliceCount: 15, display },
+      },
+    };
     assets.textures.set('vehicles/police', tex);
     assets.ready = true;
-    const world = new WorldState({ mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 });
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 0,
+      timeLimitSec: 0,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
     world.vehicles.clear();
     world.spawnVehicle('police', 80, 80, 0);
     renderer.sync(world, 1 / 60, 'none');
-    const group = renderer.group.children.find((c) => c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder) as THREE.Group;
+    const group = renderer.group.children.find(
+      (c) => c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder,
+    ) as THREE.Group;
     const stack = group.userData.stackMesh as THREE.Mesh;
     stack.geometry.computeBoundingBox();
     const size = stack.geometry.boundingBox?.getSize(new THREE.Vector3()) ?? new THREE.Vector3();

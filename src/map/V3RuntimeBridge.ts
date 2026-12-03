@@ -844,13 +844,27 @@ function markRectTiles(
   }
 }
 
+/** 建物で上書きしてよいタイル種別（道路は旧コンパイラが斜め道路を L 字にタイル化した偽の道路） */
+const BUILDING_OVERWRITABLE_TILES: ReadonlySet<TileType> = new Set([TileType.SIDEWALK, TileType.PARK, TileType.ROAD]);
+
 /**
- * 歩道・公園タイルを建物タイルにする（道路・水域などは変えない）
+ * 建物の下のタイルを建物タイルにする（水域・線路・施設は変えない）
+ * v3 マップでは建物はグラフ（道路・歩道）を避けて実形状で配置するため、建物の下の ROAD タイルは
+ * 旧コンパイラが routingStyle: 'diagonal_allowed' を読まずに斜め道路を L 字経路でタイル化した誤りであり、
+ * 上書きしないと当たり矩形の中心タイルが ROAD のまま残って当たり判定が無効になる
+ * （collision_dent_shadow_and_vehicle_tuning_spec §1）。
  * @param cityMap コンパイル済みマップ
  * @param idx タイル番号
  */
 function markBuildingTile(cityMap: CityMapData, idx: number): void {
-  if (cityMap.tiles[idx] !== TileType.SIDEWALK && cityMap.tiles[idx] !== TileType.PARK) return;
+  if (!BUILDING_OVERWRITABLE_TILES.has(cityMap.tiles[idx] as TileType)) return;
+  if (cityMap.tiles[idx] === TileType.ROAD) {
+    // 偽の道路に付いた車線矢印・停止線・横断歩道・道路マスクも消す（建物タイルに道路の情報を残さない）
+    cityMap.roadArrows[idx] = 0;
+    cityMap.stopLines[idx] = 0;
+    cityMap.crosswalks[idx] = 0;
+    cityMap.roadMask[idx] = 0;
+  }
   cityMap.tiles[idx] = TileType.BUILDING;
   cityMap.heights[idx] = Math.max(2, cityMap.heights[idx]);
 }

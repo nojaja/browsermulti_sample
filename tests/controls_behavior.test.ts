@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 
@@ -231,24 +231,25 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     p1.weapons.push({ id: 'pistol', ammo: 20 }, { id: 'smg', ammo: 50 });
     p1.activeWeaponIndex = 0;
 
+    // 数字キーは入力の weaponSlot（1〜10）で送る (shadow_sfx_and_casual_controls_spec §3.3)
     // 歩行時: 2 -> 3 -> 1
-    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.WEAPON_2 });
+    world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0, weaponSlot: 2 });
     world.step(1 / 60);
     expect(p1.activeWeaponIndex).toBe(1);
 
-    world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.WEAPON_3 });
+    world.applyInput('p1', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: 0, weaponSlot: 3 });
     world.step(1 / 60);
     expect(p1.activeWeaponIndex).toBe(2);
 
-    world.applyInput('p1', { seq: 3, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.WEAPON_1 });
+    world.applyInput('p1', { seq: 3, moveX: 0, moveY: 0, aimAngle: 0, actions: 0, weaponSlot: 1 });
     world.step(1 / 60);
     expect(p1.activeWeaponIndex).toBe(0);
 
-    // 乗車中: WEAPON_2 を送っても変わらない
+    // 乗車中: スロット 2 を送っても変わらない
     const car = world.spawnVehicle('sedan', p1.x + 2, p1.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
-    world.applyInput('p1', { seq: 4, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.WEAPON_2 });
+    world.applyInput('p1', { seq: 4, moveX: 0, moveY: 0, aimAngle: 0, actions: 0, weaponSlot: 2 });
     world.step(1 / 60);
     expect(p1.activeWeaponIndex).toBe(0);
   });

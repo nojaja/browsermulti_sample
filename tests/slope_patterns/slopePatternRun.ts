@@ -46,7 +46,12 @@ export function runSlopeCase(project: MapProject, c: SlopePatternCase, surface: 
   const terrainVerts = buildTerrainChunkMeshVertices(project, c.cx, c.cy, surface);
   const cx = c.cx * CHUNK_METERS + CHUNK_METERS / 2;
   const cy = c.cy * CHUNK_METERS + CHUNK_METERS / 2;
-  const bounds = { x0: cx - SLOPE_VIEW_HALF, y0: cy - SLOPE_VIEW_HALF, x1: cx + SLOPE_VIEW_HALF, y1: cy + SLOPE_VIEW_HALF };
+  const bounds = {
+    x0: cx - SLOPE_VIEW_HALF,
+    y0: cy - SLOPE_VIEW_HALF,
+    x1: cx + SLOPE_VIEW_HALF,
+    y1: cy + SLOPE_VIEW_HALF,
+  };
   const idealEdges = idealEdgesWithBends(nodes, edges).edges;
   const carriagewayHolesM2 = measureRoadPattern(mesh, nodes, idealEdges, bounds).metrics.carriagewayHolesM2;
   const measured = measureSlopePattern({

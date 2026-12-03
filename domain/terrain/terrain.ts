@@ -3,15 +3,14 @@ import { buildTerrainSurface, SUB_CELL_METERS, TERRAIN_SUBDIVISIONS, type Terrai
 
 /** 擁壁スカートを立てる標高の食い違い（m, terrain_elevation_and_road_draping_spec §4.2） */
 const SKIRT_EPS = 0.05;
-const CLIFF_SLOPE_TAN = Math.tan((20 * Math.PI) / 180);
 
 /**
- * 崖の高さ差に対する 20 度法面の水平張り出し幅 (m)
+ * 崖の高さ差に対する周囲 1 タイル分（TERRAIN_CELL_METERS）の法面張り出し幅 (m)
  * @param dz 標高差 (m)
  * @returns 水平張り出し幅 (m)
  */
 function cliffBatterRun(dz: number): number {
-  return dz > 0 ? dz / CLIFF_SLOPE_TAN : 0;
+  return dz > SKIRT_EPS ? TERRAIN_CELL_METERS : 0;
 }
 
 /**

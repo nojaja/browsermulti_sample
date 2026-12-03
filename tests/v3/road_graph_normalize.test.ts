@@ -92,7 +92,10 @@ describe('findEdgeCrossings', () => {
   });
 
   it('端点を共有する接続や、端点から 1m 以内の接触は交差としない', () => {
-    const shared = { nodes: [node('a', 0, 0), node('b', 50, 0), node('c', 0, 50)], edges: [edge('ab', 'a', 'b'), edge('ac', 'a', 'c')] };
+    const shared = {
+      nodes: [node('a', 0, 0), node('b', 50, 0), node('c', 0, 50)],
+      edges: [edge('ab', 'a', 'b'), edge('ac', 'a', 'c')],
+    };
     expect(findEdgeCrossings(shared.nodes, shared.edges)).toHaveLength(0);
     const touch = {
       nodes: [node('w', -50, 0), node('e', 50, 0), node('t', 0, -0.5), node('n', 0, -50)],
@@ -102,7 +105,14 @@ describe('findEdgeCrossings', () => {
   });
 
   it('edgeIds 指定時はそのエッジが関わる交差だけを返す', () => {
-    const nodes = [node('w', -50, 0), node('e', 50, 0), node('n', 0, -50), node('s', 0, 50), node('w2', -50, 20), node('e2', 50, 20)];
+    const nodes = [
+      node('w', -50, 0),
+      node('e', 50, 0),
+      node('n', 0, -50),
+      node('s', 0, 50),
+      node('w2', -50, 20),
+      node('e2', 50, 20),
+    ];
     const edges = [edge('h', 'w', 'e'), edge('v', 'n', 's'), edge('h2', 'w2', 'e2')];
     expect(findEdgeCrossings(nodes, edges)).toHaveLength(2);
     const only = findEdgeCrossings(nodes, edges, { edgeIds: ['h2'] });
@@ -153,7 +163,14 @@ describe('splitEdgesAtCrossings', () => {
   });
 
   it('1 本が 2 本と交差する場合は 2 ノードを挿入し、そのエッジは 3 本になる', () => {
-    const nodes = [node('w', -50, 0), node('e', 50, 0), node('a1', -20, -50), node('a2', -20, 50), node('b1', 20, -50), node('b2', 20, 50)];
+    const nodes = [
+      node('w', -50, 0),
+      node('e', 50, 0),
+      node('a1', -20, -50),
+      node('a2', -20, 50),
+      node('b1', 20, -50),
+      node('b2', 20, 50),
+    ];
     const edges = [edge('h', 'w', 'e'), edge('va', 'a1', 'a2'), edge('vb', 'b1', 'b2')];
     const out = splitEdgesAtCrossings({ nodes, edges }, { edgeIds: ['h'] });
     expect(out.insertedNodeIds).toHaveLength(2);

@@ -158,13 +158,17 @@ export class HeightRaster {
    * @param t 三角形
    */
   private addTriangle(t: Tri3): void {
-    const minX = Math.min(t.ax, t.bx, t.cx), maxX = Math.max(t.ax, t.bx, t.cx);
-    const minY = Math.min(t.ay, t.by, t.cy), maxY = Math.max(t.ay, t.by, t.cy);
+    const minX = Math.min(t.ax, t.bx, t.cx),
+      maxX = Math.max(t.ax, t.bx, t.cx);
+    const minY = Math.min(t.ay, t.by, t.cy),
+      maxY = Math.max(t.ay, t.by, t.cy);
     if (maxX < this.b.x0 || minX > this.b.x1 || maxY < this.b.y0 || minY > this.b.y1) return;
     const det = (t.by - t.cy) * (t.ax - t.cx) + (t.cx - t.bx) * (t.ay - t.cy);
     if (Math.abs(det) < 1e-6) return;
-    const i0 = Math.max(0, Math.floor((minX - this.b.x0) / CELL)), i1 = Math.min(this.cols - 1, Math.floor((maxX - this.b.x0) / CELL));
-    const j0 = Math.max(0, Math.floor((minY - this.b.y0) / CELL)), j1 = Math.min(this.rows - 1, Math.floor((maxY - this.b.y0) / CELL));
+    const i0 = Math.max(0, Math.floor((minX - this.b.x0) / CELL)),
+      i1 = Math.min(this.cols - 1, Math.floor((maxX - this.b.x0) / CELL));
+    const j0 = Math.max(0, Math.floor((minY - this.b.y0) / CELL)),
+      j1 = Math.min(this.rows - 1, Math.floor((maxY - this.b.y0) / CELL));
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) this.sampleCell(t, det, i, j);
     }
@@ -230,8 +234,10 @@ export function idealGround(cells: TerrainCell[], chunksX: number): (x: number, 
   return (x, y) => {
     const gx = Math.max(0, Math.min(cols - 1e-6, x / TERRAIN_CELL_METERS));
     const gy = Math.max(0, Math.min(rows - 1e-6, y / TERRAIN_CELL_METERS));
-    const rx = Math.floor(gx), ry = Math.floor(gy);
-    const u = gx - rx, v = gy - ry;
+    const rx = Math.floor(gx),
+      ry = Math.floor(gy);
+    const u = gx - rx,
+      v = gy - ry;
     const c = at(rx, ry);
     const ne = c.slopeEast ? at(rx + 1, ry).z : c.z;
     const sw = c.slopeSouth ? at(rx, ry + 1).z : c.z;
@@ -256,7 +262,8 @@ interface DecalRect {
  * @returns 矩形
  */
 function placedRect(decal: DecalPlacement, along: number, across: number, off: number): DecalRect {
-  const c = Math.cos(decal.angle), s = Math.sin(decal.angle);
+  const c = Math.cos(decal.angle),
+    s = Math.sin(decal.angle);
   const local: Array<[number, number]> = [
     [-along / 2, off - across / 2],
     [along / 2, off - across / 2],
@@ -534,7 +541,8 @@ class SlopeMeasurement {
    * @returns 新たに埋没と判定したセル数
    */
   private measureRect(r: DecalRect): number {
-    const xs = r.pts.map((p) => p[0]), ys = r.pts.map((p) => p[1]);
+    const xs = r.pts.map((p) => p[0]),
+      ys = r.pts.map((p) => p[1]);
     let n = 0;
     for (let y = Math.min(...ys); y <= Math.max(...ys); y += CELL) {
       for (let x = Math.min(...xs); x <= Math.max(...xs); x += CELL) n += this.measureRectSample(r, x, y);
@@ -605,7 +613,8 @@ export function sampleProfile(
     const len = Math.hypot(bx - ax, by - ay);
     const n = Math.max(1, Math.ceil(len / 0.5));
     for (let q = k === 0 ? 0 : 1; q <= n; q++) {
-      const x = ax + ((bx - ax) * q) / n, y = ay + ((by - ay) * q) / n;
+      const x = ax + ((bx - ax) * q) / n,
+        y = ay + ((by - ay) * q) / n;
       out.s.push(s + (len * q) / n);
       out.terrain.push(r.terrain.topAt(x, y));
       out.ideal.push(r.ideal(x, y));

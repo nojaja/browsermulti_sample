@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "タクシー",
-    "maxSpeed": 27,
-    "accel": 17,
+    "maxSpeed": 38,
+    "accel": 29,
     "turnRate": 2.9,
-    "maxHp": 130,
+    "maxHp": 260,
     "massRatio": 1,
     "rearEndStability": 2.2,
     "brakeFriction": 2.1,

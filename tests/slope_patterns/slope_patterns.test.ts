@@ -44,10 +44,13 @@ describe('標高上の曲線道路・交差点パターンの破綻指標', () =
     expect(m.terrainCracksM2).toBe(0);
   });
 
-  it.each(cases.filter(([id]) => !CLIFF_RAMP_CASES.has(id)))('%s: 地形メッシュ・路面高さが理想（双線形）に一致する', (_id, m) => {
-    expect(m.terrainOffSpecM2).toBeLessThanOrEqual(5);
-    expect(m.roadOffSpecM2).toBeLessThanOrEqual(5);
-  });
+  it.each(cases.filter(([id]) => !CLIFF_RAMP_CASES.has(id)))(
+    '%s: 地形メッシュ・路面高さが理想（双線形）に一致する',
+    (_id, m) => {
+      expect(m.terrainOffSpecM2).toBeLessThanOrEqual(5);
+      expect(m.roadOffSpecM2).toBeLessThanOrEqual(5);
+    },
+  );
 
   it.each(cases)('%s: 平面の車道欠けは平坦時と同じ', (id, m) => {
     expect(m.carriagewayHolesM2).toBeLessThanOrEqual(BEND_CASES.has(id) ? 40 : 1);

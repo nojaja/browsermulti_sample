@@ -8,29 +8,34 @@ const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 
 import QRCode from 'qrcode';
 import * as THREE from 'three';
+import type { ShadowField } from '../../domain/placement/projectedShadow';
 import {
   AudioEngine,
   computeSpatialAttenuationAndPan,
   getHornSoundProfile,
+  isPlayerBlownAirborne,
   type VehicleMusicPlayback,
 } from '../engine/AudioEngine';
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
 import { getTimeOfDayPalette, type TimeOfDay } from '../engine/LightingShadowSystem';
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
-import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../engine/VehicleMusic';
+import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/VehicleMusic';
 import { type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
 import type { GameMode, MatchConfig } from '../game/rules/GameRules';
 import type { VehicleEntity } from '../game/WorldState';
 import { type ScorePopupCategory, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
+import { getControlHelpRows } from '../input/controlHelp';
 import {
   type ControlPreset,
   InputAction,
   InputManager,
   isTextInputElement,
+  normalizeControlPreset,
   type PlayerInputState,
 } from '../input/InputManager';
+import { computeMouseAimAngle } from '../input/mouseAim';
 import { TouchOverlay } from '../input/TouchOverlay';
 import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
 import {
@@ -93,7 +98,7 @@ import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { FpsGraphOverlay } from '../ui/FpsMonitor';
 import { type LobbyChatMessage, type LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
-import { NotificationStack } from '../ui/NotificationStack';
+import { NotificationStack, WASTED_OVERLAY_TEXT } from '../ui/NotificationStack';
 import { computeLogicalViewportSize, detectTouchDevice, shouldRotatePortraitViewport } from '../ui/orientation';
 import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../ui/RadarIndicator';
 import { buildResultBoardData } from '../ui/ResultBoard';
@@ -253,6 +258,10 @@ export class GameApp {
   /** ホストから配信された試合シード（ゲストのみ。match_start より先に届く） */
   private hostDistributedSeed: number | null = null;
   private lastRadioPressed = false;
+  /** 吹き飛び中のプレイヤー ID（悲鳴を吹き飛んだ瞬間に 1 回だけ鳴らすため） */
+  private readonly blownPlayerIds = new Set<string>();
+  /** カーソル位置（描画キャンバスの正規化デバイス座標。未取得なら null） */
+  private mouseNdc: { x: number; y: number } | null = null;
   private lastVehicleId: string | null = null;
   private lastRadioSlotMask = 0;
 
@@ -431,9 +440,8 @@ export class GameApp {
    */
   start(): void {
     const settings = this.storage.loadSettings();
-    if (settings.controlPreset) {
-      this.input.setPreset(settings.controlPreset);
-    }
+    // 廃止したプリセット（type2 / wasd_direct）は読み替える（shadow_sfx_and_casual_controls_spec §3.1）
+    this.input.setPreset(normalizeControlPreset(settings.controlPreset));
     this.audio.setVolume(settings.masterVolume);
     this.audio.setBgmVolume(settings.bgmVolume);
     this.audio.setSeVolume(settings.seVolume);
@@ -530,6 +538,52 @@ export class GameApp {
   }
 
   /**
+   * 処理名: マウス入力の登録（カジュアル操作）
+   * 処理概要: 描画キャンバス上のカーソル位置・左右クリック・ホイールを InputManager へ渡し、右クリックのメニューを抑止する。
+   * 実装理由: カジュアル操作の左クリック攻撃・右クリック特殊・ホイール武器切替・マウス照準のため（shadow_sfx_and_casual_controls_spec §3.2）。
+   * @param canvas 描画キャンバス
+   */
+  private bindMouseInput(canvas: HTMLCanvasElement): void {
+    canvas.addEventListener('pointermove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      this.mouseNdc = {
+        x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        y: -(((e.clientY - rect.top) / rect.height) * 2 - 1),
+      };
+    });
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') this.input.handleMouseButton(e.button, true);
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse') this.input.handleMouseButton(e.button, false);
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.matchInProgress && !this.isGuest) return;
+        e.preventDefault();
+        this.input.handleWheel(e.deltaY);
+      },
+      { passive: false },
+    );
+  }
+
+  /**
+   * 処理名: マウス照準の更新（カジュアル操作）
+   * 処理概要: カーソル位置から自機の足元の高さの水平面への交点を求め、照準角として InputManager へ渡す。
+   * 実装理由: 徒歩のキャラクターの向きをマウスの方向へ即座に合わせるため。
+   */
+  private updateMouseAim(): void {
+    if (this.input.getPreset() !== 'casual' || !this.mouseNdc || !this.cameraCtrl || !this.world) return;
+    const p = this.world.players.get(this.localPlayerId);
+    if (!p) return;
+    const angle = computeMouseAimAngle(this.cameraCtrl.camera, this.mouseNdc.x, this.mouseNdc.y, p.x, p.y, p.z);
+    if (angle !== null) this.input.setMouseAim(angle);
+  }
+
+  /**
    * 処理名: 試合中ショートカットキー処理
    * 処理概要: Escape でポーズメニューを開閉し、F8 で試合シードを表示 (デバッグ)、B でラジオのバンドパスフィルタを ON/OFF して状態を中央通知で表示する。
    * 実装理由: プレイヤー入力へ流さないシステム系キーを keydown ハンドラから分離し、認知的複雑度を抑えるため。
@@ -590,14 +644,12 @@ export class GameApp {
       <div class="controls-help-box">
         <div class="controls-help-title">⌨ キー操作ガイド</div>
         <div class="controls-help-grid">
-          <div class="controls-help-item"><span>移動 / 運転</span><span class="controls-help-key">↑↓←→ / WASD</span></div>
-          <div class="controls-help-item"><span>通常歩行（減速）</span><span class="controls-help-key">Shift（押下中）</span></div>
-          <div class="controls-help-item"><span>攻撃 / パンチ</span><span class="controls-help-key">Ctrl / J</span></div>
-          <div class="controls-help-item"><span>車に乗降</span><span class="controls-help-key">Enter / F</span></div>
-          <div class="controls-help-item"><span>ジャンプ / ブレーキ</span><span class="controls-help-key">Space</span></div>
-          <div class="controls-help-item"><span>武器切替</span><span class="controls-help-key">Z / X / 1-3</span></div>
-          <div class="controls-help-item"><span>特殊 / クラクション</span><span class="controls-help-key">Tab / E</span></div>
-          <div class="controls-help-item"><span>ラジオ / ポーズ</span><span class="controls-help-key">R / Esc</span></div>
+          ${getControlHelpRows(this.input.getPreset())
+            .map(
+              ([label, keys]) =>
+                `<div class="controls-help-item"><span>${label}</span><span class="controls-help-key">${keys}</span></div>`,
+            )
+            .join('')}
         </div>
       </div>
     `;
@@ -1779,7 +1831,7 @@ export class GameApp {
    * @returns 設定画面のHTML文字列
    */
   private buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>): string {
-    const curPreset = s.controlPreset ?? 'type1';
+    const curPreset = normalizeControlPreset(s.controlPreset);
     const curTod = s.timeOfDay ?? 'noon';
     const curCamMode: CameraMode = s.cameraMode ?? 'aerial';
     return `
@@ -1797,8 +1849,7 @@ export class GameApp {
           <label>操作方式（PC）</label>
           <select id="sel-ctrl">
             <option value="type1" ${selectedAttr(curPreset === 'type1')}>Type1 (矢印タンク)</option>
-            <option value="type2" ${selectedAttr(curPreset === 'type2')}>Type2 (U/I/Z/X)</option>
-            <option value="wasd_direct" ${selectedAttr(curPreset === 'wasd_direct')}>WASD モダン (8方向)</option>
+            <option value="casual" ${selectedAttr(curPreset === 'casual')}>カジュアル (WASD + マウス)</option>
           </select>
         </div>
         <div class="field">
@@ -1901,7 +1952,9 @@ export class GameApp {
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
       }
       this.cameraCtrl?.setMode(cameraMode);
+      this.spriteRenderer?.setCameraMode(cameraMode);
       this.input.setPreset(controlPreset);
+      if (this.world) this.world.controlPreset = controlPreset;
       this.audio.setVolume(masterVolume);
       this.audio.setBgmVolume(bgmVolume);
       this.audio.setSeVolume(seVolume);
@@ -2324,10 +2377,11 @@ export class GameApp {
     this.updateViewportRotation();
     const { width: viewW, height: viewH } = this.getLogicalViewportSize();
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(viewW, viewH);
     this.container.appendChild(this.renderer.domElement);
+    this.bindMouseInput(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(palette.skyHex);
@@ -2341,6 +2395,8 @@ export class GameApp {
 
     const v3Project = getCachedV3MapProject(world.map.id);
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals);
+    this.spriteRenderer.setCameraMode(settings.cameraMode ?? 'aerial');
+    world.controlPreset = normalizeControlPreset(settings.controlPreset);
     this.worldHudRenderer = new WorldHudRenderer();
     if (v3Project) {
       this.chunkRenderer = null;
@@ -2352,7 +2408,11 @@ export class GameApp {
       void loadV3AssetManifest()
         .then((manifest) => populateV3SceneGroup(targetGroup, v3Project, manifest, { includePickupMarkers: false }))
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
-        .then(() => applySeeThroughToGroup(targetGroup, seeThrough));
+        .then(() => {
+          applySeeThroughToGroup(targetGroup, seeThrough);
+          // 建物・高架の影の中の車両・人物を暗くする（shadow_sfx_and_casual_controls_spec §1.4）
+          this.spriteRenderer?.setShadowField((targetGroup.userData.shadowField as ShadowField | undefined) ?? null);
+        });
     } else {
       this.v3WorldGroup = null;
       this.v3SeeThrough = null;
@@ -2482,6 +2542,9 @@ export class GameApp {
    */
   private startGameLoop(): void {
     this.cleanupFpsOverlay();
+    // 試合開始の拍手（shadow_sfx_and_casual_controls_spec §2.2）
+    this.blownPlayerIds.clear();
+    this.audio.playMatchStartApplause();
     this.lastVehicleId = null;
     this.lastRadioSlotMask = 0;
     this.lastRadioPressed = false;
@@ -2555,6 +2618,7 @@ export class GameApp {
    * @returns サンプリングされたローカル入力状態
    */
   private stepSimulationTick(fixedDt: number, tickCounter: number): PlayerInputState {
+    this.updateMouseAim();
     const inp = this.input.sampleState();
     if (this.isGuest) {
       if (!this.isSpectator && this.guestStateChannel?.readyState === 'open') {
@@ -2796,48 +2860,39 @@ export class GameApp {
   }
 
   /**
+   * 乗車車両 ID に応じた車載ラジオの入退場同期
+   * @param currentVehicleId ラジオ再生が許可された乗車車両 ID（無効時は null）
+   */
+  private syncVehicleRadioPresence(currentVehicleId: string | null): void {
+    if (currentVehicleId === this.lastVehicleId) return;
+    if (this.lastVehicleId) this.audio.exitVehicleRadio(this.lastVehicleId);
+    if (currentVehicleId) this.audio.enterVehicleRadio(currentVehicleId);
+    this.lastVehicleId = currentVehicleId;
+  }
+
+  /**
    * 乗車車両ラジオ状態の更新
-   * 乗降時のラジオ切替および数字キー(1〜3)／ラジオボタンによる局変更を処理する。
+   * 乗降時のラジオ切替および数字キー(1〜3。入力の weaponSlot)／ラジオボタンによる局変更を処理する。
    * updateLocalPlayerPresentationの認知的複雑度を下げるために実装。
    * @param veh 乗車中の車両（徒歩時は null）
    * @param lastSampledInput 直近の入力状態
    */
   private updateVehicleRadioState(veh: VehicleEntity | null, lastSampledInput: PlayerInputState | null): void {
-    const currentVehicleId = veh ? veh.id : null;
-    if (currentVehicleId !== this.lastVehicleId) {
-      if (this.lastVehicleId) this.audio.exitVehicleRadio(this.lastVehicleId);
-      if (currentVehicleId) this.audio.enterVehicleRadio(currentVehicleId);
-      this.lastVehicleId = currentVehicleId;
-    }
+    const radioAllowed = Boolean(veh && isVehicleRadioAllowed(VEHICLES[veh.category]));
+    this.syncVehicleRadioPresence(radioAllowed && veh ? veh.id : null);
 
     const actions = lastSampledInput?.actions ?? 0;
-    const radioSlotMask = actions & (InputAction.WEAPON_1 | InputAction.WEAPON_2 | InputAction.WEAPON_3);
-    if (veh) {
-      this.applyRadioSlotRisingEdge(radioSlotMask & ~this.lastRadioSlotMask);
-    }
-    this.lastRadioSlotMask = radioSlotMask;
-
+    const radioSlot = lastSampledInput?.weaponSlot ?? 0;
     const radioPressed = (actions & InputAction.RADIO) !== 0;
-    if (veh && radioPressed && !this.lastRadioPressed) {
-      this.audio.cycleRadioStation();
+    if (radioAllowed) {
+      // 乗車中は数字キー 1〜3 がラジオ局の選択（押した瞬間だけ）
+      if (radioSlot >= 1 && radioSlot <= 3 && radioSlot !== this.lastRadioSlotMask) {
+        this.audio.selectRadioStation(radioSlot);
+      }
+      if (radioPressed && !this.lastRadioPressed) this.audio.cycleRadioStation();
     }
+    this.lastRadioSlotMask = radioSlot;
     this.lastRadioPressed = radioPressed;
-  }
-
-  /**
-   * ラジオ局数字キー入力の立ち上がり適用
-   * 1〜3キーの押下立ち上がりビットに応じて対応するラジオ局を選択する。
-   * updateVehicleRadioStateの認知的複雑度を10以下に抑えるために実装。
-   * @param rising 立ち上がり検出されたアクションビットマスク
-   */
-  private applyRadioSlotRisingEdge(rising: number): void {
-    if ((rising & InputAction.WEAPON_1) !== 0) {
-      this.audio.selectRadioStation(1);
-    } else if ((rising & InputAction.WEAPON_2) !== 0) {
-      this.audio.selectRadioStation(2);
-    } else if ((rising & InputAction.WEAPON_3) !== 0) {
-      this.audio.selectRadioStation(3);
-    }
   }
 
   /**
@@ -2857,10 +2912,51 @@ export class GameApp {
       inGame: true,
       inVehicle,
       ...vehicleAudio,
+      ...this.findNearestRocketAudio(local),
       trainActive: this.world.train.active,
       trainSpeed: this.world.train.speed ?? 0,
       trainDistance: trainDist,
     });
+    this.playBlownPlayerScreams(local);
+  }
+
+  /**
+   * 処理名: 最も近い飛行中のロケット弾の距離・定位
+   * 処理概要: 飛行中のロケット弾（weaponId === 'rocket'）のうち自機に最も近いものの距離とステレオパンを返す。
+   * 実装理由: ロケット飛行音のループを最も近いロケットで鳴らすため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * @param local フォーカス対象プレイヤー
+   * @returns 距離とパン（ロケットが無ければ距離は Infinity）
+   */
+  private findNearestRocketAudio(local: PlayerEntity): { rocketDistance: number; rocketPan: number } {
+    let rocketDistance = Number.POSITIVE_INFINITY;
+    let rocketPan = 0;
+    for (const prj of this.world?.projectiles ?? []) {
+      if (prj.weaponId !== 'rocket') continue;
+      const spatial = computeSpatialAttenuationAndPan(prj.x - local.x, prj.y - local.y, 80);
+      if (spatial.distance < rocketDistance) {
+        rocketDistance = spatial.distance;
+        rocketPan = spatial.pan;
+      }
+    }
+    return { rocketDistance, rocketPan };
+  }
+
+  /**
+   * 処理名: 吹き飛んだプレイヤーの悲鳴
+   * 処理概要: 爆発で吹き飛んだ瞬間（吹き飛び状態になった最初のフレーム）のプレイヤーごとに悲鳴を 1 回鳴らす。
+   * 実装理由: 爆発で吹き飛ぶ演出を音でも強調するため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * @param local フォーカス対象プレイヤー（距離減衰の基準）
+   */
+  private playBlownPlayerScreams(local: PlayerEntity): void {
+    if (!this.world) return;
+    for (const p of this.world.players.values()) {
+      const blown = isPlayerBlownAirborne(p, this.world.getGroundElevationAt(p.x, p.y));
+      if (blown && !this.blownPlayerIds.has(p.id)) {
+        this.audio.playPlayerBlownScream(Math.hypot(p.x - local.x, p.y - local.y));
+      }
+      if (blown) this.blownPlayerIds.add(p.id);
+      else this.blownPlayerIds.delete(p.id);
+    }
   }
 
   /**
@@ -2992,13 +3088,13 @@ export class GameApp {
       const southTile = this.world.getTileAtWorld(local.x, local.y + this.world.map.tileSize);
       const occluded = southTile === TileType.BUILDING;
       this.chunkRenderer.updateSeeThrough(
-        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx, occluded },
+        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx, occluded, headWorldY: head.y },
         rawDt,
       );
     } else {
       this.updateV3SeeThrough(
         head,
-        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx },
+        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx, headWorldY: head.y },
         rawDt,
       );
     }
@@ -3219,7 +3315,7 @@ export class GameApp {
     layout: ReturnType<NotificationStack['getLayoutState']>,
   ): void {
     if (wastedEl) {
-      wastedEl.innerHTML = layout.wastedVisible ? `<div class="hud-wasted-overlay">WASTED!</div>` : '';
+      wastedEl.innerHTML = layout.wastedVisible ? `<div class="hud-wasted-overlay">${WASTED_OVERLAY_TEXT}</div>` : '';
     }
     if (chatEl) {
       chatEl.innerHTML = layout.chatMessages
@@ -3269,9 +3365,10 @@ export class GameApp {
     const hearts = heartCount > 0 ? '❤️'.repeat(heartCount) : '💀';
     const veh = lp.vehicleId ? (this.world.vehicles.get(lp.vehicleId) ?? null) : null;
     const buffsHtml = this.buildSelfBuffsHtml(lp);
-    const radioHtml = lp.vehicleId
-      ? `<div style="font-size:0.72rem;color:#38bdf8">📻 ${this.audio.getCurrentStation().name}</div>`
-      : '';
+    const radioHtml =
+      veh && isVehicleRadioAllowed(VEHICLES[veh.category])
+        ? `<div style="font-size:0.72rem;color:#38bdf8">📻 ${this.audio.getCurrentStation().name}</div>`
+        : '';
     const vehicleHpHtml = this.buildVehicleHpHtml(veh);
     const selfDisplayScore = this.scoreHud.getDisplayScore(lp.id);
 

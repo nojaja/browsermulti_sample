@@ -9,7 +9,12 @@ import type { MapEdge, MapNode, RoadProfileId, SidewalkPatternId } from '../../d
  */
 
 /** 理想形状の判定に使う車道半幅（スキーマ上の規定値） */
-export const IDEAL_ROAD_WIDTH: Record<RoadProfileId, number> = { R1_2L: 6.5, R2_4L: 13, R3_4L_MED: 16, R4_6L_MED: 22.5 };
+export const IDEAL_ROAD_WIDTH: Record<RoadProfileId, number> = {
+  R1_2L: 6.5,
+  R2_4L: 13,
+  R3_4L_MED: 16,
+  R4_6L_MED: 22.5,
+};
 /** 理想形状の判定に使う歩道幅 */
 export const IDEAL_SIDEWALK_WIDTH: Record<SidewalkPatternId, number> = {
   S1_STANDARD: 2.5,
@@ -177,7 +182,10 @@ class Grid {
   rasterTriangles(verts: Float32Array, out: Uint8Array): number {
     let count = 0;
     for (let t = 0; t + 8 < verts.length; t += 9) {
-      if (this.rasterTriangle([verts[t], verts[t + 2]], [verts[t + 3], verts[t + 5]], [verts[t + 6], verts[t + 8]], out)) count++;
+      if (
+        this.rasterTriangle([verts[t], verts[t + 2]], [verts[t + 3], verts[t + 5]], [verts[t + 6], verts[t + 8]], out)
+      )
+        count++;
     }
     return count;
   }
@@ -190,15 +198,18 @@ class Grid {
    * @returns 計測範囲にかかっていれば true
    */
   private rasterTriangle(a: P, b: P, c: P, out: Uint8Array): boolean {
-    const minX = Math.min(a[0], b[0], c[0]), maxX = Math.max(a[0], b[0], c[0]);
-    const minY = Math.min(a[1], b[1], c[1]), maxY = Math.max(a[1], b[1], c[1]);
+    const minX = Math.min(a[0], b[0], c[0]),
+      maxX = Math.max(a[0], b[0], c[0]);
+    const minY = Math.min(a[1], b[1], c[1]),
+      maxY = Math.max(a[1], b[1], c[1]);
     if (maxX < this.b.x0 || minX > this.b.x1 || maxY < this.b.y0 || minY > this.b.y1) return false;
     const det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
     if (Math.abs(det) < 1e-9) return true;
     const r = this.span(minX, maxX, minY, maxY);
     for (let j = r.j0; j <= r.j1; j++) {
       for (let i = r.i0; i <= r.i1; i++) {
-        const px = this.cx(i), py = this.cy(j);
+        const px = this.cx(i),
+          py = this.cy(j);
         const l1 = ((b[1] - c[1]) * (px - c[0]) + (c[0] - b[0]) * (py - c[1])) / det;
         const l2 = ((c[1] - a[1]) * (px - c[0]) + (a[0] - c[0]) * (py - c[1])) / det;
         const k = j * this.cols + i;
@@ -215,7 +226,12 @@ class Grid {
    * @param capEnd 終点側を角の丸みとして含めるか
    * @returns 距離場と向き
    */
-  distanceField(pts: P[], reach: number, capStart: boolean, capEnd: boolean): { dist: Float32Array; dir: Float32Array } {
+  distanceField(
+    pts: P[],
+    reach: number,
+    capStart: boolean,
+    capEnd: boolean,
+  ): { dist: Float32Array; dir: Float32Array } {
     const dist = new Float32Array(this.size).fill(Infinity);
     const dir = new Float32Array(this.size);
     // 行き止まり端の先（丸いキャップ）は理想形状に含めない。交差点・継ぎ目側の端は角の丸みとして含める
@@ -242,13 +258,20 @@ class Grid {
    * @param dir 向き
    */
   private fieldSegment(a: P, b: P, reach: number, clip: EndClip, dist: Float32Array, dir: Float32Array): void {
-    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1];
     const l2 = dx * dx + dy * dy || 1;
     const ang = Math.atan2(dy, dx);
-    const r = this.span(Math.min(a[0], b[0]) - reach, Math.max(a[0], b[0]) + reach, Math.min(a[1], b[1]) - reach, Math.max(a[1], b[1]) + reach);
+    const r = this.span(
+      Math.min(a[0], b[0]) - reach,
+      Math.max(a[0], b[0]) + reach,
+      Math.min(a[1], b[1]) - reach,
+      Math.max(a[1], b[1]) + reach,
+    );
     for (let j = r.j0; j <= r.j1; j++) {
       for (let i = r.i0; i <= r.i1; i++) {
-        const px = this.cx(i), py = this.cy(j);
+        const px = this.cx(i),
+          py = this.cy(j);
         if (beyondEnds(clip, px, py)) continue;
         const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l2));
         const d = Math.hypot(a[0] + dx * t - px, a[1] + dy * t - py);

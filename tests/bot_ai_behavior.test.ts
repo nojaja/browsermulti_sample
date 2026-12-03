@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
-import { TileType } from '../src/map/MapData';
+import { describe, expect, it, vi } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
+import { TileType } from '../src/map/MapData';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 /**
@@ -38,7 +38,7 @@ function prepareFlatTestArena(
   centerTx: number,
   centerTy: number,
   halfSpan: number,
-  tileType: TileType
+  tileType: TileType,
 ) {
   const map = world.map;
   map.tiles = map.tiles.slice();
@@ -90,7 +90,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     });
 
     const startX = bot.x;
-    for (let i = 0; i < 30; i++) world.step(1 / 60);
+    for (let i = 0; i < 60; i++) world.step(1 / 60);
 
     // 東の敵ではなく、西 (-X) の武器ピックアップへ向かって移動していること
     expect(bot.x).toBeLessThan(startX - 1.0);
@@ -115,7 +115,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     });
 
     const startDist = Math.hypot(threat.x - bot.x, threat.y - bot.y);
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
       world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
     }
@@ -317,7 +317,12 @@ describe('BOT プレイヤー AI 行動仕様', () => {
 
     // 間に大型車両を壁状に配置（乗れないよう exploded にしておく）
     for (const offsetY of [-4.0, 0.0, 4.0]) {
-      const blocker = world.spawnVehicle('truck', baseTx * map.tileSize, (baseTy + 0.5) * map.tileSize + offsetY, Math.PI / 2);
+      const blocker = world.spawnVehicle(
+        'truck',
+        baseTx * map.tileSize,
+        (baseTy + 0.5) * map.tileSize + offsetY,
+        Math.PI / 2,
+      );
       blocker.isNpc = false;
       blocker.exploded = true;
     }
@@ -532,7 +537,8 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     bot.botTargetId = target.id;
     bot.botTargetTimer = 30.0;
 
-    const pathfinder = (world.botAi as unknown as { pathfinder: { findPath: (...args: unknown[]) => unknown[] } }).pathfinder;
+    const pathfinder = (world.botAi as unknown as { pathfinder: { findPath: (...args: unknown[]) => unknown[] } })
+      .pathfinder;
     const spy = vi.spyOn(pathfinder, 'findPath');
 
     for (let i = 0; i < 60; i++) {
@@ -542,5 +548,76 @@ describe('BOT プレイヤー AI 行動仕様', () => {
 
     // 1秒間 (60フレーム) でクールダウンが効き、再探索は3回以下に抑えられること
     expect(spy.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it('Type1 操作モード時は Bot が方向転換時に旋回を行ってから前進する', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    paveArea(world, 30, 30, 80, 80, TileType.SIDEWALK);
+    world.controlPreset = 'type1';
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.x = 60;
+    bot.y = 60;
+    bot.angle = 0; // 東向き
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = 40; // 西側（180度逆方向）に配置
+    target.y = 60;
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 10;
+
+    // 数ステップ進めても即座に 180 度反転せず、徐々に旋回すること
+    const angles: number[] = [];
+    for (let i = 0; i < 15; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+      angles.push(Math.abs(bot.angle));
+    }
+    expect(angles[0]).toBeLessThan(0.5);
+    expect(angles[angles.length - 1]).toBeGreaterThan(angles[0] + 0.5);
+  });
+
+  it('正面に建物がある場合、Bot と NPC 歩行者は衝突前に左右へ方向転換してスタックしない', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    paveArea(world, 40, 40, 100, 100, TileType.SIDEWALK);
+    world.controlPreset = 'casual';
+
+    // x=68..76, y=56..64 に建物壁を配置
+    const ts = world.map.tileSize;
+    for (let ty = Math.floor(56 / ts); ty <= Math.floor(64 / ts); ty++) {
+      for (let tx = Math.floor(68 / ts); tx <= Math.floor(76 / ts); tx++) {
+        world.map.tiles[ty * world.map.width + tx] = TileType.BUILDING;
+      }
+    }
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.x = 66.0;
+    bot.y = 60.0;
+    bot.angle = 0;
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = 90.0;
+    target.y = 60.0;
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 10;
+
+    const ped = world.npcManager.spawnPedestrian('civilian', 66.0, 60.0);
+    ped.state = 'flee';
+    ped.timer = 10;
+    ped.fleeOriginX = 50;
+    ped.fleeOriginY = 60;
+
+    for (let i = 0; i < 45; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    // 正面の建物を避けて Y 方向に大きく迂回していること
+    expect(Math.abs(bot.y - 60)).toBeGreaterThan(1.5);
+    expect(Math.abs(ped.y - 60)).toBeGreaterThan(1.0);
   });
 });

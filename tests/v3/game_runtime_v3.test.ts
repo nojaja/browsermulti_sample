@@ -173,7 +173,18 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
         },
       ],
       terrainCells: Array.from({ length: 64 }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
-      objects: [{ id: 'st1', kind: 'other_asset', x: 60, y: 40, z: 0, rotationRad: 0, heightMode: 'terrain', assetId: BUILDING_ASSET_ID }],
+      objects: [
+        {
+          id: 'st1',
+          kind: 'other_asset',
+          x: 60,
+          y: 40,
+          z: 0,
+          rotationRad: 0,
+          heightMode: 'terrain',
+          assetId: BUILDING_ASSET_ID,
+        },
+      ],
     };
     const manifest: AssetManifest = {
       version: '1.0',

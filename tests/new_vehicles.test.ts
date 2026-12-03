@@ -5,8 +5,8 @@ import { getEngineSoundProfile, getHornSoundProfile } from '../src/engine/AudioE
 import { listVehicleVariantTextures } from '../src/engine/SpriteStackAssets';
 import { VEHICLES } from '../src/game/constants';
 import type { VehicleCategory } from '../src/game/GameTypes';
-import type { MapZone } from '../src/map/MapData';
 import { WorldState } from '../src/game/WorldState';
+import type { MapZone } from '../src/map/MapData';
 import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/net/PeerSync';
 
 const ROOT = process.cwd();
@@ -17,7 +17,14 @@ const NEW_VEHICLES = ['adtruck', 'kei_truck', 'postvan'] as const;
  * @returns ワールド
  */
 function makeWorld(): WorldState {
-  return new WorldState({ mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 });
+  return new WorldState({
+    mode: 'points',
+    mapId: 'shibuya',
+    targetValue: 0,
+    timeLimitSec: 0,
+    copsEnabled: false,
+    maxWantedLevel: 4,
+  });
 }
 
 describe('リソース作成チーム提供の新車種 (宣伝トラック・軽トラック・郵便配達バン)', () => {
@@ -30,15 +37,22 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
     const baseSpec = VEHICLES[base];
     expect(spec.name).toBe(name);
     expect(spec.category).toBe(id);
-    for (const key of ['maxSpeed', 'accel', 'turnRate', 'maxHp', 'massRatio', 'brakeFriction', 'handbrakeSlide'] as const) {
+    for (const key of [
+      'maxSpeed',
+      'accel',
+      'turnRate',
+      'maxHp',
+      'massRatio',
+      'brakeFriction',
+      'handbrakeSlide',
+    ] as const) {
       expect(spec[key]).toBe(baseSpec[key]);
     }
   });
 
   it.each(NEW_VEHICLES)('%s の物理寸法は提供された 4面図の寸法 (1px = 0.1m) に合わせる', (id) => {
-    const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8')).assets[
-      `vehicles/${id}`
-    ];
+    const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8'))
+      .assets[`vehicles/${id}`];
     const spec = VEHICLES[id as VehicleCategory];
     expect(spec.widthMeters).toBeCloseTo(meta.sliceW / 10, 6);
     expect(spec.lengthMeters).toBeCloseTo(meta.sliceH / 10, 6);
@@ -56,7 +70,12 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
 
   it('一般車両の交通スポーン候補に含まれる', () => {
     const world = makeWorld();
-    const zone = { good_car_ratio: 0, bad_car_ratio: 1000, police_car_ratio: 0, gang_car_ratio: 0 } as unknown as MapZone;
+    const zone = {
+      good_car_ratio: 0,
+      bad_car_ratio: 1000,
+      police_car_ratio: 0,
+      gang_car_ratio: 0,
+    } as unknown as MapZone;
     const picked = new Set<VehicleCategory>();
     for (let i = 0; i < 1000; i++) picked.add(world.npcManager.pickCategoryForZone(zone, i / 1000));
     for (const id of NEW_VEHICLES) expect(picked.has(id as VehicleCategory)).toBe(true);
@@ -88,11 +107,15 @@ describe('車両の破損・黒焦げ差分テクスチャは atlas メタから
   });
 
   it('生成した atlas メタには破損差分を作った車種に hasDamaged が付く', () => {
-    const assets = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8')).assets;
+    const assets = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8'),
+    ).assets;
     for (const [key, entry] of Object.entries<{ hasDamaged?: boolean }>(assets)) {
       if (!key.startsWith('vehicles/')) continue;
       const id = key.slice('vehicles/'.length);
-      expect(Boolean(entry.hasDamaged), id).toBe(fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${id}_damaged_slices.png`)));
+      expect(Boolean(entry.hasDamaged), id).toBe(
+        fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${id}_damaged_slices.png`)),
+      );
     }
     expect(assets['vehicles/adtruck'].hasDamaged).toBe(true);
     expect(assets['vehicles/sedan'].hasDamaged).toBe(true);

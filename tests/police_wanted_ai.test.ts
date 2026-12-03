@@ -81,6 +81,8 @@ function findBuildingAndNearbyRoad(map: WorldState['map']): { bx: number; by: nu
     for (let tx = 2; tx < map.width - 3; tx++) {
       if (
         map.tiles[ty * map.width + tx] === TileType.BUILDING &&
+        // 建物と道路の間に歩道を挟む典型的な沿道（建物で上書きした旧タイルの偽道路の隣を選ばないため）
+        map.tiles[ty * map.width + (tx + 1)] === TileType.SIDEWALK &&
         map.tiles[ty * map.width + (tx + 2)] === TileType.ROAD
       ) {
         return {
@@ -846,7 +848,8 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('徒歩逃走時、警官NPCは進路上の車両を迂回してプレイヤーへ向かう', () => {
-    const world = makeWorld();
+    // 徒歩の迂回だけを見るため、手配で出動するパトカー（警官を轢くことがある）は出さない
+    const world = makeWorld(false);
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const roadPos = findHorizontalFourRoadTiles(world.map) ?? { x: 100, y: 100 };

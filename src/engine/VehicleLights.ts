@@ -98,17 +98,23 @@ export function resolveVehicleLightLayout(
   return { head: src.head.map(place), tail: src.tail.map(place), siren: src.siren.map(place) };
 }
 
-/** 回転灯の点灯色（赤）と消灯色（暗い赤） */
+/** 回転灯の点灯色（赤）・消灯色（暗い赤）・ピーク時の白熱した中心色 */
 export const SIREN_ON_COLOR = 0xff1a1a;
 export const SIREN_OFF_COLOR = 0x4a0b0b;
-/** 点滅タイプ: 周期 [秒] と、周期内の点灯区間（2 回の短い点灯） */
-const FLASH_PERIOD_SEC = 0.8;
+export const SIREN_HOT_COLOR = 0xff9a8a;
+/**
+ * 点滅タイプ（日本の LED 警光灯のダブルフラッシュ）: 周期 [秒] と、周期内の点灯区間（周期に対する割合）
+ * 各半周期の頭で 2 回点灯し（0〜72ms・132〜204ms）、奇数番目の灯は半周期ずらして左右交互に点灯させる。
+ */
+const FLASH_PERIOD_SEC = 0.6;
 const FLASH_ON_WINDOWS: ReadonlyArray<[number, number]> = [
-  [0, 0.1],
-  [0.2, 0.3],
+  [0, 0.12],
+  [0.22, 0.34],
 ];
-/** 回転タイプ: 1 秒あたりの回転数 */
-const ROTATE_HZ = 1.5;
+/** 回転タイプ（反射鏡式回転灯）: 1 秒あたりの回転数（毎分 132 回） */
+const ROTATE_HZ = 2.2;
+/** フレアの鋭さ（光束がカメラを向いた瞬間だけ強く光らせる指数） */
+const FLARE_SHARPNESS = 8;
 
 /** 回転灯の 1 フレームの状態 */
 export interface SirenState {
@@ -118,24 +124,41 @@ export interface SirenState {
   beamAngle: number;
   /** 光の帯を表示するか */
   beamVisible: boolean;
+  /** 発光の強さ 0..1（消灯・停止中は 0） */
+  intensity: number;
 }
 
 /**
  * 回転灯の状態（日本式の赤一色）
- * 点滅タイプは短い 2 回点灯を繰り返し、回転タイプは常時点灯で光の帯が回る。
+ * 点滅タイプは 0.6 秒周期のダブルフラッシュ（左右交互）、回転タイプは常時点灯で光の帯が毎秒 2.2 回転する。
  * 複数灯は 1 灯ごとに位相を半周期ずらす。作動していなければ消灯。
  * @param pattern 点灯パターン
  * @param index 車両内での灯の番号
  * @param timeSec ワールド経過秒
  * @param active サイレン作動中か
- * @returns 色と光の帯の状態
+ * @returns 色・光の帯・発光の強さ
  */
 export function computeSirenState(pattern: SirenPattern, index: number, timeSec: number, active: boolean): SirenState {
-  if (!active) return { color: SIREN_OFF_COLOR, beamAngle: 0, beamVisible: false };
+  if (!active) return { color: SIREN_OFF_COLOR, beamAngle: 0, beamVisible: false, intensity: 0 };
   if (pattern === 'rotate') {
-    return { color: SIREN_ON_COLOR, beamAngle: timeSec * ROTATE_HZ * Math.PI * 2 + index * Math.PI, beamVisible: true };
+    return {
+      color: SIREN_ON_COLOR,
+      beamAngle: timeSec * ROTATE_HZ * Math.PI * 2 + index * Math.PI,
+      beamVisible: true,
+      intensity: 1,
+    };
   }
   const phase = (((timeSec / FLASH_PERIOD_SEC + index * 0.5) % 1) + 1) % 1;
   const lit = FLASH_ON_WINDOWS.some(([a, b]) => phase >= a && phase < b);
-  return { color: lit ? SIREN_ON_COLOR : SIREN_OFF_COLOR, beamAngle: 0, beamVisible: false };
+  return { color: lit ? SIREN_ON_COLOR : SIREN_OFF_COLOR, beamAngle: 0, beamVisible: lit, intensity: lit ? 1 : 0 };
+}
+
+/**
+ * 回転灯の光束がカメラ側（南 = +Z）を向いている度合い（フレアの強さ）
+ * 光束は灯の局所 +X と -X の 2 本で、rotation.y = θ のとき (cos θ, 0, -sin θ) を向くため、|sin θ| が 1 で正対する。
+ * @param worldBeamYaw 光束のワールドでの回転角 [rad]（車両の向き + 光束角）
+ * @returns 0..1（正対で 1、横向きで 0）
+ */
+export function computeSirenFlare(worldBeamYaw: number): number {
+  return Math.abs(Math.sin(worldBeamYaw)) ** FLARE_SHARPNESS;
 }

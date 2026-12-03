@@ -49,12 +49,12 @@ float ribbonHash(vec2 p) {
 float ribbonNoise(vec2 p) {
   vec2 cell = floor(p);
   vec2 frac = fract(p);
-  vec2 smooth = frac * frac * (3.0 - 2.0 * frac);
+  vec2 fade = frac * frac * (3.0 - 2.0 * frac);
   float a = ribbonHash(cell);
   float b = ribbonHash(cell + vec2(1.0, 0.0));
   float c = ribbonHash(cell + vec2(0.0, 1.0));
   float d = ribbonHash(cell + vec2(1.0, 1.0));
-  return mix(mix(a, b, smooth.x), mix(c, d, smooth.x), smooth.y);
+  return mix(mix(a, b, fade.x), mix(c, d, fade.x), fade.y);
 }
 
 float ribbonFbm(vec2 p) {

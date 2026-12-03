@@ -14,6 +14,8 @@ export const SEE_THROUGH_RADIUS_METERS = 10;
 const CUTOUT_RADIUS_PX = 64;
 /** 遮蔽度の補間速度 [1/秒] */
 const OCCLUSION_FADE_RATE = 12;
+/** 頭の高さ条件を無効にする値（旧タイル描画など頭の高さを渡さない場合は従来の深度だけの判定） */
+const HEAD_Y_DISABLED = -1e9;
 /** 遮蔽判定で自機より手前とみなす距離の余裕 [m]（自機自身・足元の面を誤検出しないため） */
 const OCCLUSION_MARGIN_METERS = 0.5;
 
@@ -24,6 +26,8 @@ export interface SeeThroughUniforms {
   uCutoutRadiusPx: { value: number };
   uResolution: { value: THREE.Vector2 };
   uOccludedFactor: { value: number };
+  /** 自機の頭のワールド高さ [m]（これより上の画素だけを抜く。既定は条件無効の -1e9） */
+  uPlayerHeadY: { value: number };
 }
 
 /** 毎フレームの自機の画面上の状態 */
@@ -41,6 +45,8 @@ export interface SeeThroughState {
   radiusPx?: number;
   /** 自機が遮蔽物に隠れているか */
   occluded: boolean;
+  /** 自機の頭のワールド高さ [m]（省略時は前回の値のまま） */
+  headWorldY?: number;
 }
 
 /**
@@ -54,6 +60,7 @@ export function createSeeThroughUniforms(): SeeThroughUniforms {
     uCutoutRadiusPx: { value: CUTOUT_RADIUS_PX },
     uResolution: { value: new THREE.Vector2(1280, 720) },
     uOccludedFactor: { value: 0.0 },
+    uPlayerHeadY: { value: HEAD_Y_DISABLED },
   };
 }
 
@@ -64,6 +71,8 @@ uniform float uPlayerDepth;
 uniform float uCutoutRadiusPx;
 uniform vec2 uResolution;
 uniform float uOccludedFactor;
+uniform float uPlayerHeadY;
+varying float vSeeThroughWorldY;
 float bayer4x4(vec2 p) {
   int x = int(mod(p.x, 4.0));
   int y = int(mod(p.y, 4.0));
@@ -101,9 +110,41 @@ export function computeCutoutFade(normDist: number, occludedFactor: number): num
   return (1 - smooth) * occludedFactor;
 }
 
-/** dithering_fragment の前に差し込む透かし窓の discard 処理（自機より手前の画素だけを抜く） */
+/**
+ * 透かし窓で抜く画素か（シェーダと同じ式の参照実装。Bayer ディザの前段の判定）
+ * 深度が自機の頭より手前で、かつワールド高さが頭より上の画素だけを抜く。
+ * 深度だけだと「頭と同じ深度」の面が視線に垂直な平面になり、航空写真カメラ（15° 傾斜）では
+ * 自機の約 3m 南で地面と交わって、そこより南の地面・道路まで抜けて窓の下半分が欠けるため。
+ * @param fragDepth 画素の深度 (0..1)
+ * @param fragWorldY 画素のワールド高さ [m]
+ * @param playerDepth 自機の頭の深度 (0..1)
+ * @param playerHeadY 自機の頭のワールド高さ [m]
+ * @returns 抜く対象なら true
+ */
+export function shouldSeeThroughDiscard(
+  fragDepth: number,
+  fragWorldY: number,
+  playerDepth: number,
+  playerHeadY: number,
+): boolean {
+  return fragDepth < playerDepth && fragWorldY > playerHeadY;
+}
+
+/** 頂点シェーダ: ワールド高さを渡す（InstancedMesh は instanceMatrix 込み） */
+const SEE_THROUGH_VERTEX_HEADER = `
+varying float vSeeThroughWorldY;
+`;
+const SEE_THROUGH_VERTEX_WORLD_Y = `#include <project_vertex>
+vec4 seeThroughWorld = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+seeThroughWorld = instanceMatrix * seeThroughWorld;
+#endif
+vSeeThroughWorldY = (modelMatrix * seeThroughWorld).y;
+`;
+
+/** dithering_fragment の前に差し込む透かし窓の discard 処理（自機より手前かつ頭より上の画素だけを抜く） */
 const SEE_THROUGH_CUTOUT = `
-if (uOccludedFactor > 0.001 && gl_FragCoord.z < uPlayerDepth) {
+if (uOccludedFactor > 0.001 && gl_FragCoord.z < uPlayerDepth && vSeeThroughWorldY > uPlayerHeadY) {
   vec2 playerPx = uPlayerScreenPos * uResolution;
   float dist = distance(gl_FragCoord.xy, playerPx);
   if (dist < uCutoutRadiusPx) {
@@ -124,20 +165,29 @@ if (uOccludedFactor > 0.001 && gl_FragCoord.z < uPlayerDepth) {
  * @param uniforms 共有ユニフォーム
  */
 export function attachSeeThroughShader(material: THREE.Material, uniforms: SeeThroughUniforms): void {
+  if (material.userData.seeThroughAttached) return;
+  material.userData.seeThroughAttached = true;
+  // 草の風揺れ・水面など既存の差し込みを消さないよう、先に呼んでから透かし窓を足す（env_water_grass_and_emergency_vfx_spec §1.3）
+  const prevOnBeforeCompile = material.onBeforeCompile.bind(material);
+  const prevCacheKey = material.customProgramCacheKey.bind(material);
   /**
-   * フラグメントシェーダへの透かし窓処理の注入
+   * 頂点・フラグメントシェーダへの透かし窓処理の注入
    * @param shader コンパイル前のシェーダー
+   * @param renderer レンダラー
    */
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader, renderer) => {
+    prevOnBeforeCompile(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader =
+      SEE_THROUGH_VERTEX_HEADER + shader.vertexShader.replace('#include <project_vertex>', SEE_THROUGH_VERTEX_WORLD_Y);
     shader.fragmentShader =
       SEE_THROUGH_HEADER + shader.fragmentShader.replace('#include <dithering_fragment>', SEE_THROUGH_CUTOUT);
   };
   /**
-   * See-Through 版を別プログラムとしてキャッシュする
+   * See-Through 版を別プログラムとしてキャッシュする（既存のキーと連結して誤共有を防ぐ）
    * @returns プログラムキャッシュキー
    */
-  material.customProgramCacheKey = () => 'see-through';
+  material.customProgramCacheKey = () => `${prevCacheKey()}|see-through`;
   // 既に描画されてシェーダーがコンパイル済みのマテリアルにも反映させるため、再コンパイルを要求する
   // （v3 ワールドは地形・道路を先に描画し、モデルの読み込み完了後に適用するため必須）
   material.needsUpdate = true;
@@ -241,6 +291,7 @@ export function updateSeeThroughUniforms(uniforms: SeeThroughUniforms, state: Se
   uniforms.uPlayerDepth.value = state.fragZ;
   uniforms.uResolution.value.set(state.resW, state.resH);
   if (state.radiusPx !== undefined) uniforms.uCutoutRadiusPx.value = state.radiusPx;
+  if (state.headWorldY !== undefined) uniforms.uPlayerHeadY.value = state.headWorldY;
   const target = state.occluded ? 1.0 : 0.0;
   const cur = uniforms.uOccludedFactor.value;
   uniforms.uOccludedFactor.value = cur + (target - cur) * Math.min(1, dt * OCCLUSION_FADE_RATE);

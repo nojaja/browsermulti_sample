@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "TV中継車",
-    "maxSpeed": 22,
-    "accel": 13,
+    "maxSpeed": 31,
+    "accel": 24,
     "turnRate": 2.2,
-    "maxHp": 180,
+    "maxHp": 360,
     "massRatio": 1.8,
     "rearEndStability": 2.6,
     "brakeFriction": 1.6,

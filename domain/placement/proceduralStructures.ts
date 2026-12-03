@@ -9,6 +9,7 @@ import {
 } from '../schema/mapSchema';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { TERRAIN_SUBDIVISIONS, type TerrainSurface } from '../terrain/terrainSurface';
+import { computeDualGridMask } from './dualGridWater';
 import {
   blockCenter,
   findTopPriorityArea,
@@ -23,7 +24,6 @@ export type RoofShape = 'flat_parapet' | 'gable' | 'hip' | 'shed' | 'stepped_cro
 export type FootprintShape =
   | 'box'
   | 'rounded_barrel'
-  | 'triangular'
   | 'tetromino_l'
   | 'tetromino_t'
   | 'tetromino_z';
@@ -77,6 +77,8 @@ export interface ProceduralBuildingDescriptor {
   roofColorHex: number;
   layers: ProceduralBuildingLayer[];
   collisionParts: BuildingCollisionPart[];
+  /** 斜め道路に面した際の道路角度追従フットプリント多角形（台形等） */
+  footprintPolygon?: Array<[number, number]>;
 }
 
 /** 緑地・庭の草パッチ */
@@ -128,7 +130,7 @@ export interface WaterShoreCurveDescriptor {
   widthMeters: number;
 }
 
-/** Dual-Grid 方式による水域境界セル記述子 (4隅ビットマスク 1..14) */
+/** Dual-Grid 方式による水域の表示格子セル記述子 (4隅ビットマスク 1..15。15 = 全面水) */
 export interface DualWaterCellDescriptor {
   cx: number;
   cy: number;
@@ -137,6 +139,10 @@ export interface DualWaterCellDescriptor {
   mode: 'park_curve' | 'plaza_wall';
   zLand: number;
   zWater: number;
+  /** 各隅 [NW, NE, SW, SE]（= ワールドブロック中心）の地形表面高さ。隣接セルで共有し段差を出さない */
+  zCorners: [number, number, number, number];
+  /** 陸側の隅の地面色（公園は緑地色、広場は舗装色。全面水は緑地色） */
+  landColorHex: number;
 }
 
 /** プロシージャル環境全体の生成結果 */
@@ -178,9 +184,16 @@ export interface ProceduralEnvironmentOptions {
   includeVisualDetails?: boolean;
 }
 
+interface RoadSegmentRef {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
 interface EnvOutputAccumulator {
   includeVisualDetails: boolean;
-  intersectionPoints: Array<{ x: number; y: number }>;
+  roadSegments: RoadSegmentRef[];
   buildings: ProceduralBuildingDescriptor[];
   parkPads: ParkPadDescriptor[];
   plazaPads: ParkPadDescriptor[];
@@ -189,6 +202,8 @@ interface EnvOutputAccumulator {
   dualWaterCells: DualWaterCellDescriptor[];
   grassClumps: GrassClumpPlacement[];
   retainingWalls: RetainingWallDescriptor[];
+  /** マップ全体の配置ブロックの地表種別 [gy][gx]（Dual-Grid をチャンク境界をまたいで求めるため） */
+  surfaceGrid: SurfaceKind[][] | null;
 }
 
 const ROLE_STRUCTURE_WEIGHTS: Record<Exclude<ZoneRole, 'water'>, WeightedOption<StructureKind>[]> = {
@@ -554,7 +569,8 @@ function pushGrassClumpsInRect(
       y: gy,
       z: surface ? surface.meshHeightAt(gx, gy) : 0,
       rotationRad: ((hx % 360) * Math.PI) / 180,
-      scale: 0.6 + (hy % 80) / 100,
+      // 数を減らした分を大きさで補う（0.8〜1.6。collision_dent_shadow_and_vehicle_tuning_spec §4）
+      scale: 0.8 + (hy % 81) / 100,
       scaleY: 0.4 + ((hx >> 8) % 200) / 100,
     });
   }
@@ -659,25 +675,16 @@ const RECT_SHAPES: readonly FootprintShape[] = [
 ];
 
 /**
- * 建物種別・スパン・交差点近接から平面形状パターンを決定する
+ * 建物種別・スパンから平面形状パターンを決定する
  * @param kind 建物種別
  * @param span 占有スパン
  * @param hash ハッシュ値
- * @param nearIntersection 交差点に面しているか
  * @returns 平面形状パターン
  */
-function resolveFootprintShape(
-  kind: BuildingKind,
-  span: [number, number],
-  hash: number,
-  nearIntersection: boolean,
-): FootprintShape {
+function resolveFootprintShape(kind: BuildingKind, span: [number, number], hash: number): FootprintShape {
   if (kind !== 'office_building' && kind !== 'commercial_building') return 'box';
   const [sw, sh] = span;
   const pick = (hash >> 6) % 10;
-  if ((sw > 1 || sh > 1) && nearIntersection && pick < 5) {
-    return 'triangular';
-  }
   return sw === 2 && sh === 2 ? SQUARE2_SHAPES[pick] : RECT_SHAPES[pick];
 }
 
@@ -764,7 +771,7 @@ function resolveBuildingDimensions(
         centerY,
         PLACEMENT_BLOCK_METERS * 0.94,
         PLACEMENT_BLOCK_METERS * 0.94,
-        20 + (hash % 21),
+        8 + (hash % 7),
         project.spec.seed + bx * 13 + by * 37,
       );
     }
@@ -795,7 +802,7 @@ function resolveBuildingDimensions(
  * @param heightMultiplier 高さ倍率
  * @param facingRad 正面向き
  * @param hash ハッシュ値
- * @param nearIntersection 交差点に面しているか
+ * @param roadSegments 道路線分配列
  * @param grassOut 草パッチ出力先
  * @returns 建物記述子
  */
@@ -812,7 +819,7 @@ function createBuildingForSpan(
   heightMultiplier: number,
   facingRad: number,
   hash: number,
-  nearIntersection: boolean,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
   grassOut: GrassClumpPlacement[] | undefined,
 ): ProceduralBuildingDescriptor {
   const [sw, sh] = span;
@@ -834,9 +841,13 @@ function createBuildingForSpan(
   );
 
   const { minZ, centerZ } = sampleRectTerrainMinMax(surface, bxPos, byPos, w, d);
-  const footprintShape = resolveFootprintShape(kind, span, hash, nearIntersection);
+  const footprintShape = resolveFootprintShape(kind, span, hash);
+  const footprintPolygon =
+    footprintShape === 'box' && kind !== 'detached_house'
+      ? computeRoadAlignedPolygon(bxPos, byPos, w, d, roadSegments)
+      : undefined;
   const roofShape =
-    footprintShape === 'box' ? pickWeighted(ROOF_WEIGHTS[kind], hash >> 3) : 'flat_parapet';
+    footprintShape === 'box' && !footprintPolygon ? pickWeighted(ROOF_WEIGHTS[kind], hash >> 3) : 'flat_parapet';
   const palette = BUILDING_PALETTES[kind];
   const roofPalette = ROOF_COLORS[roofShape];
   const layers = buildBuildingLayers(kind, roofShape, minZ, centerZ, heightMultiplier, hash).filter(
@@ -862,6 +873,7 @@ function createBuildingForSpan(
     roofColorHex: roofPalette[(hash >> 5) % roofPalette.length],
     layers,
     collisionParts: buildCollisionParts(bxPos, byPos, w, d, footprintShape),
+    ...(footprintPolygon ? { footprintPolygon } : {}),
   };
 }
 
@@ -890,7 +902,7 @@ function collectEastBoundaryWalls(
   const y0 = cy * TERRAIN_CELL_METERS;
   const sxL = cx * TERRAIN_SUBDIVISIONS + TERRAIN_SUBDIVISIONS - 1;
   const sxR = (cx + 1) * TERRAIN_SUBDIVISIONS;
-  const batter = Math.min(2.2, Math.max(0.6, diff * 0.35));
+  const batter = TERRAIN_CELL_METERS;
   const dirX = cellZ > rightZ ? 1 : -1;
   for (let sub = 0; sub < TERRAIN_SUBDIVISIONS; sub++) {
     const sy = cy * TERRAIN_SUBDIVISIONS + sub;
@@ -933,7 +945,7 @@ function collectSouthBoundaryWalls(
   const yEdge = (cy + 1) * TERRAIN_CELL_METERS;
   const syT = cy * TERRAIN_SUBDIVISIONS + TERRAIN_SUBDIVISIONS - 1;
   const syB = (cy + 1) * TERRAIN_SUBDIVISIONS;
-  const batter = Math.min(2.2, Math.max(0.6, diff * 0.35));
+  const batter = TERRAIN_CELL_METERS;
   const dirY = cellZ > bottomZ ? 1 : -1;
   for (let sub = 0; sub < TERRAIN_SUBDIVISIONS; sub++) {
     const sx = cx * TERRAIN_SUBDIVISIONS + sub;
@@ -1115,7 +1127,7 @@ function pushAdaptiveSurfacePads(
     for (let ix = 0; ix < subX; ix++) {
       const sx = x0 + (ix + 0.5) * sw;
       const sy = y0 + (iy + 0.5) * sd;
-      const c = samplePadCorners(surface, sx, sy, sw, sd, zOffset + 0.04);
+      const c = samplePadCorners(surface, sx, sy, sw, sd, zOffset + 0.12);
       out.push({ x: sx, y: sy, ...c, w: sw, d: sd, colorHex });
     }
   }
@@ -1133,6 +1145,45 @@ function isBlockSteepSlope(surface: TerrainSurface | undefined, wx: number, wy: 
   if (surface.evaluate(wx, wy).slopeRadians > 0.25) return true;
   const { minZ, maxZ } = sampleRectTerrainMinMax(surface, wx, wy, PLACEMENT_BLOCK_METERS * 0.9, PLACEMENT_BLOCK_METERS * 0.9);
   return maxZ - minZ >= 1.5;
+}
+
+/** 乗り入れる施設（建物を重ねない配置オブジェクト）の種類と、建物を生成しない半径 [m] */
+const DRIVE_IN_FACILITY_KINDS: ReadonlySet<string> = new Set(['paint_shop', 'crusher']);
+const FACILITY_CLEARANCE_METERS = 6;
+
+/**
+ * 乗り入れる施設の周囲に掛かるブロックを建物不可にする（グラフに塞がれたブロックと同じく広場にする）
+ * 施設と建物が重なると、後から置く施設タイルで建物の当たり判定が無効になり、施設にも入れなくなるため
+ * （collision_dent_shadow_and_vehicle_tuning_spec §1）。
+ * @param project マッププロジェクト
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param blocked 建物不可マスク（書き換える。結合スパンの判定用）
+ * @param graphBlocked 広場にするマスク（書き換える。単一ブロックの判定用）
+ */
+function blockDriveInFacilities(
+  project: MapProject,
+  cx: number,
+  cy: number,
+  blocked: boolean[][],
+  graphBlocked: boolean[][],
+): void {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const B = PLACEMENT_BLOCK_METERS;
+  const r = FACILITY_CLEARANCE_METERS;
+  for (const obj of project.objects ?? []) {
+    if (!DRIVE_IN_FACILITY_KINDS.has(obj.kind)) continue;
+    const bx0 = Math.max(0, Math.floor((obj.x - r) / B) - cx * N);
+    const bx1 = Math.min(N - 1, Math.floor((obj.x + r) / B) - cx * N);
+    const by0 = Math.max(0, Math.floor((obj.y - r) / B) - cy * N);
+    const by1 = Math.min(N - 1, Math.floor((obj.y + r) / B) - cy * N);
+    for (let by = by0; by <= by1; by++) {
+      for (let bx = bx0; bx <= bx1; bx++) {
+        blocked[by][bx] = true;
+        graphBlocked[by][bx] = true;
+      }
+    }
+  }
 }
 
 /**
@@ -1177,6 +1228,7 @@ function buildChunkGridContext(
       facings[by][bx] = snapAngleTo90Deg(graphHit.bestNormal.nx, graphHit.bestNormal.ny);
     }
   }
+  blockDriveInFacilities(project, cx, cy, blocked, graphBlocked);
   return { blocked, graphBlocked, steepSlope, occupied, roles, zoneIds, heightMults, facings, surfaceKinds };
 }
 
@@ -1228,7 +1280,7 @@ function placeParkBlock(
     wy,
     PLACEMENT_BLOCK_METERS * 0.96,
     PLACEMENT_BLOCK_METERS * 0.96,
-    40 + (hash % 31),
+    18 + (hash % 13),
     project.spec.seed + bx * 17 + by * 31,
   );
 }
@@ -1312,29 +1364,139 @@ function markSpanOccupied(
 }
 
 /**
- * スパン中心が交差点（3本以上接続ノード）に面しているか判定する
- * @param cx チャンク X
- * @param cy チャンク Y
- * @param bx ブロック X
- * @param by ブロック Y
- * @param span 占有スパン
- * @param intersections 交差点座標リスト
- * @returns 交差点に面している場合 true
+ * 点 (px, py) から線分への最近接点座標を返す
+ * @param px 点 X
+ * @param py 点 Y
+ * @param seg 線分
+ * @returns 最近接点と距離
  */
-function isSpanNearIntersection(
-  cx: number,
-  cy: number,
+function closestPointOnSegment(px: number, py: number, seg: RoadSegmentRef): { x: number; y: number; dist: number } {
+  const vx = seg.x1 - seg.x0;
+  const vy = seg.y1 - seg.y0;
+  const lenSq = vx * vx + vy * vy;
+  const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - seg.x0) * vx + (py - seg.y0) * vy) / lenSq)) : 0;
+  const x = seg.x0 + vx * t;
+  const y = seg.y0 + vy * t;
+  return { x, y, dist: Math.hypot(px - x, py - y) };
+}
+
+/**
+ * 2D 多角形を半平面 (p - origin) · normal <= maxProj でクリッピングする (Sutherland-Hodgman)
+ * @param poly 元多角形
+ * @param ox 基準点 X
+ * @param oy 基準点 Y
+ * @param nx 法線 X
+ * @param ny 法線 Y
+ * @param maxProj 許容最大射影値
+ * @returns クリップ後多角形
+ */
+function clipPolygonHalfPlane(
+  poly: ReadonlyArray<[number, number]>,
+  ox: number,
+  oy: number,
+  nx: number,
+  ny: number,
+  maxProj: number,
+): Array<[number, number]> {
+  const res: Array<[number, number]> = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const da = (a[0] - ox) * nx + (a[1] - oy) * ny - maxProj;
+    const db = (b[0] - ox) * nx + (b[1] - oy) * ny - maxProj;
+    if (da <= 0) res.push(a);
+    if ((da <= 0 && db > 0) || (da > 0 && db <= 0)) {
+      const t = da / (da - db);
+      res.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return res;
+}
+
+/**
+ * 2D 多角形の面積を靴紐の公式で計算する
+ * @param poly 多角形頂点列
+ * @returns 面積 (m^2)
+ */
+function polygonArea(poly: ReadonlyArray<[number, number]>): number {
+  let sum = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, y0] = poly[i];
+    const [x1, y1] = poly[(i + 1) % poly.length];
+    sum += x0 * y1 - x1 * y0;
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+/**
+ * 建物中心から最も近い斜め道路を検索する
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param maxReach 探索最大距離 (m)
+ * @param roadSegments 道路線分列
+ * @returns 最寄り斜め道路への単位法線と距離（該当なし時は null）
+ */
+function findNearestDiagonalRoadNormal(
   bx: number,
   by: number,
-  span: [number, number],
-  intersections: Array<{ x: number; y: number }>,
-): boolean {
-  if (intersections.length === 0) return false;
-  const [sw, sh] = span;
-  const wx = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
-  const wy = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
-  const maxDist = Math.hypot(sw * 5, sh * 5) + 26;
-  return intersections.some((p) => Math.hypot(p.x - wx, p.y - wy) <= maxDist);
+  maxReach: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): { nx: number; ny: number } | null {
+  let bestDist = maxReach;
+  let bestNx = 0;
+  let bestNy = 0;
+  for (const seg of roadSegments) {
+    const len = Math.hypot(seg.x1 - seg.x0, seg.y1 - seg.y0);
+    if (len < 1) continue;
+    const ux = (seg.x1 - seg.x0) / len;
+    const uy = (seg.y1 - seg.y0) / len;
+    if (Math.abs(ux) <= 0.12 || Math.abs(uy) <= 0.12) continue;
+    const cp = closestPointOnSegment(bx, by, seg);
+    if (cp.dist >= bestDist || cp.dist < 0.5) continue;
+    bestDist = cp.dist;
+    bestNx = (cp.x - bx) / cp.dist;
+    bestNy = (cp.y - by) / cp.dist;
+  }
+  return bestNx !== 0 || bestNy !== 0 ? { nx: bestNx, ny: bestNy } : null;
+}
+
+/**
+ * 斜め道路に面したビルを道路角度に沿う台形・多角形フットプリントへクリップする
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param w 矩形幅
+ * @param d 矩形奥行
+ * @param roadSegments 道路線分列
+ * @returns 道路角度追従の多角形頂点列（斜め道路に面していない場合は undefined）
+ */
+function computeRoadAlignedPolygon(
+  bx: number,
+  by: number,
+  w: number,
+  d: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): Array<[number, number]> | undefined {
+  const normal = findNearestDiagonalRoadNormal(bx, by, Math.max(w, d) * 0.5 + 18, roadSegments);
+  if (!normal) return undefined;
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const rect: Array<[number, number]> = [
+    [bx - hw, by + hd],
+    [bx + hw, by + hd],
+    [bx + hw, by - hd],
+    [bx - hw, by - hd],
+  ];
+  let sMin = Infinity;
+  let sMax = -Infinity;
+  for (const [px, py] of rect) {
+    const s = (px - bx) * normal.nx + (py - by) * normal.ny;
+    sMin = Math.min(sMin, s);
+    sMax = Math.max(sMax, s);
+  }
+  const sClip = sMax - Math.min(3.8, (sMax - sMin) * 0.35);
+  const clipped = clipPolygonHalfPlane(rect, bx, by, normal.nx, normal.ny, sClip);
+  if (clipped.length < 3 || polygonArea(clipped) < w * d * 0.45) return undefined;
+  return clipped;
 }
 
 /**
@@ -1393,7 +1555,6 @@ function placeSingleBlock(
   const span = tryMergeSpan(ctx, bx, by, role, hash);
   markSpanOccupied(ctx, bx, by, span, 'plaza');
   placePlazaSpan(project, surface, cx, cy, bx, by, span, out);
-  const nearInter = isSpanNearIntersection(cx, cy, bx, by, span, out.intersectionPoints);
   out.buildings.push(
     createBuildingForSpan(
       project,
@@ -1408,94 +1569,137 @@ function placeSingleBlock(
       ctx.heightMults[by][bx],
       ctx.facings[by][bx],
       hash,
-      nearInter,
+      out.roadSegments,
       out.includeVisualDetails ? out.grassClumps : undefined,
     ),
   );
 }
 
 /**
- * Dual-Grid 格子点 (dx, dy) の 4隅の地表種別を参照する（範囲外は端でクランプ）
- * @param ctx チャンクグリッド文脈
- * @param bx ブロック X
- * @param by ブロック Y
+ * マップ全体の格子から地表種別を参照する（マップ外は最寄りの端のブロック。端まで続く水域に偽の岸を作らない）
+ * @param grid マップ全体の地表種別 [gy][gx]
+ * @param gx グローバルブロック X
+ * @param gy グローバルブロック Y
  * @returns 地表種別
  */
-function sampleSurfaceKindClamped(ctx: ChunkGridContext, bx: number, by: number): SurfaceKind {
-  const N = PLACEMENT_BLOCKS_PER_CHUNK;
-  const cx = Math.max(0, Math.min(N - 1, bx));
-  const cy = Math.max(0, Math.min(N - 1, by));
-  return ctx.surfaceKinds[cy][cx];
+function sampleSurfaceGrid(grid: SurfaceKind[][], gx: number, gy: number): SurfaceKind {
+  const y = Math.max(0, Math.min(grid.length - 1, gy));
+  const row = grid[y];
+  return row[Math.max(0, Math.min(row.length - 1, gx))];
 }
 
 /**
- * Dual-Grid 1 セル分の水域境界判定を行い、境界セルなら記述子を返す
+ * 地表種別ごとの地面色（Dual-Grid の岸・陸側の塗り用。パッドと同じ空間ノイズ色）
+ * @param kind 地表種別
+ * @param wx ワールド X
+ * @param wy ワールド Y
+ * @param seed シード値
+ * @returns 16 進カラー
+ */
+function surfaceGroundColor(kind: SurfaceKind, wx: number, wy: number, seed: number): number {
+  return kind === 'plaza' ? smoothPlazaColor(wx, wy, seed) : smoothGreenColor(wx, wy, seed);
+}
+
+/**
+ * Dual-Grid 表示格子の 1 セル分を判定し、水を含むセルなら記述子を返す
+ * @param project マッププロジェクト
  * @param surface 地形表面
- * @param ctx チャンクグリッド文脈
- * @param cx チャンク X
- * @param cy チャンク Y
- * @param dx Dual-Grid X
- * @param dy Dual-Grid Y
- * @returns Dual-Grid セル記述子（境界でなければ null）
+ * @param grid マップ全体の地表種別
+ * @param dx 表示格子 X（セルの隅 = グローバルブロック dx, dx+1）
+ * @param dy 表示格子 Y
+ * @returns セル記述子（水を含まなければ null）
  */
 function buildDualWaterCellAt(
+  project: MapProject,
   surface: TerrainSurface | undefined,
-  ctx: ChunkGridContext,
-  cx: number,
-  cy: number,
+  grid: SurfaceKind[][],
   dx: number,
   dy: number,
 ): DualWaterCellDescriptor | null {
-  const corners: SurfaceKind[] = [
-    sampleSurfaceKindClamped(ctx, dx, dy),
-    sampleSurfaceKindClamped(ctx, dx + 1, dy),
-    sampleSurfaceKindClamped(ctx, dx, dy + 1),
-    sampleSurfaceKindClamped(ctx, dx + 1, dy + 1),
+  const kinds: SurfaceKind[] = [
+    sampleSurfaceGrid(grid, dx, dy),
+    sampleSurfaceGrid(grid, dx + 1, dy),
+    sampleSurfaceGrid(grid, dx, dy + 1),
+    sampleSurfaceGrid(grid, dx + 1, dy + 1),
   ];
-  let mask = 0;
-  let hasPark = false;
-  for (let i = 0; i < 4; i++) {
-    if (corners[i] === 'water') mask |= 1 << i;
-    else if (corners[i] === 'park') hasPark = true;
-  }
-  if (mask === 0 || mask === 15) return null;
+  const mask = computeDualGridMask(
+    kinds[0] === 'water',
+    kinds[1] === 'water',
+    kinds[2] === 'water',
+    kinds[3] === 'water',
+  );
+  if (mask === 0) return null;
 
-  const cellCx = cx * CHUNK_METERS + (dx + 1) * PLACEMENT_BLOCK_METERS;
-  const cellCy = cy * CHUNK_METERS + (dy + 1) * PLACEMENT_BLOCK_METERS;
-  const baseZ = surface ? surface.meshHeightAt(cellCx, cellCy) : 0;
+  const B = PLACEMENT_BLOCK_METERS;
+  const cellCx = (dx + 1) * B;
+  const cellCy = (dy + 1) * B;
+  const h = B * 0.5;
+  const cornerXY: Array<[number, number]> = [
+    [cellCx - h, cellCy - h],
+    [cellCx + h, cellCy - h],
+    [cellCx - h, cellCy + h],
+    [cellCx + h, cellCy + h],
+  ];
+  /**
+   * 地形表面の高さ（地形無しは 0）
+   * @param x ワールド X
+   * @param y ワールド Y
+   * @returns 高さ [m]
+   */
+  const zAt = (x: number, y: number) => (surface ? surface.meshHeightAt(x, y) : 0);
+  const zCorners = cornerXY.map(([x, y]) => zAt(x, y)) as [number, number, number, number];
+  const landIdx = kinds.findIndex((k) => k !== 'water');
+  const landColorHex =
+    landIdx >= 0
+      ? surfaceGroundColor(kinds[landIdx], cornerXY[landIdx][0], cornerXY[landIdx][1], project.spec.seed)
+      : smoothGreenColor(cellCx, cellCy, project.spec.seed);
+  const baseZ = zAt(cellCx, cellCy);
   return {
     cx: cellCx,
     cy: cellCy,
-    size: PLACEMENT_BLOCK_METERS,
+    size: B,
     mask,
-    mode: hasPark ? 'park_curve' : 'plaza_wall',
+    mode: kinds.includes('park') ? 'park_curve' : 'plaza_wall',
     zLand: baseZ + 0.14,
     zWater: baseZ + 0.02,
+    zCorners,
+    landColorHex,
   };
 }
 
 /**
- * Dual-Grid 方式でチャンク内の水域境界セル（16パターン）を収集する
+ * Dual-Grid 方式でマップ全体の水域の表示格子セル（マスク 1〜15）を収集する
+ * チャンク単位ではなくマップ全体の格子で判定し、チャンク境界をまたぐ水域も正しく繋ぐ（env_water_grass_and_emergency_vfx_spec §3）。
+ * @param project マッププロジェクト
  * @param surface 地形表面
+ * @param out 出力先アキュムレータ
+ */
+function collectDualWaterCells(project: MapProject, surface: TerrainSurface | undefined, out: EnvOutputAccumulator): void {
+  const grid = out.surfaceGrid;
+  if (!grid || grid.length === 0) return;
+  const W = grid[0].length;
+  const H = grid.length;
+  for (let dy = -1; dy < H; dy++) {
+    for (let dx = -1; dx < W; dx++) {
+      const cell = buildDualWaterCellAt(project, surface, grid, dx, dy);
+      if (cell) out.dualWaterCells.push(cell);
+    }
+  }
+}
+
+/**
+ * チャンクの地表種別をマップ全体の格子へ書き写す
  * @param ctx チャンクグリッド文脈
  * @param cx チャンク X
  * @param cy チャンク Y
  * @param out 出力先アキュムレータ
  */
-function collectDualWaterCells(
-  surface: TerrainSurface | undefined,
-  ctx: ChunkGridContext,
-  cx: number,
-  cy: number,
-  out: EnvOutputAccumulator,
-): void {
-  if (!out.includeVisualDetails) return;
+function copyChunkSurfaceKinds(ctx: ChunkGridContext, cx: number, cy: number, out: EnvOutputAccumulator): void {
+  const grid = out.surfaceGrid;
+  if (!grid) return;
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
-  for (let dy = -1; dy < N; dy++) {
-    for (let dx = -1; dx < N; dx++) {
-      const cell = buildDualWaterCellAt(surface, ctx, cx, cy, dx, dy);
-      if (cell) out.dualWaterCells.push(cell);
-    }
+  for (let by = 0; by < N; by++) {
+    for (let bx = 0; bx < N; bx++) grid[cy * N + by][cx * N + bx] = ctx.surfaceKinds[by][bx];
   }
 }
 
@@ -1523,32 +1727,32 @@ function populateChunk(
       placeSingleBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, out);
     }
   }
-  collectDualWaterCells(surface, ctx, cx, cy, out);
+  copyChunkSurfaceKinds(ctx, cx, cy, out);
 }
 
 /**
- * 道路エッジが 3 本以上接続する交差点ノード座標を収集する
+ * プロジェクト内の道路エッジ線分列を収集する
  * @param project マッププロジェクト
  * @param nodeMap ノード辞書
- * @returns 交差点座標配列
+ * @returns 道路線分配列
  */
-function collectIntersectionPoints(
-  project: MapProject,
-  nodeMap: Map<string, MapNode>,
-): Array<{ x: number; y: number }> {
-  const deg = new Map<string, number>();
+function collectRoadSegments(project: MapProject, nodeMap: Map<string, MapNode>): RoadSegmentRef[] {
+  const segs: RoadSegmentRef[] = [];
   for (const e of project.edges) {
     if (e.kind !== 'road') continue;
-    deg.set(e.from, (deg.get(e.from) ?? 0) + 1);
-    deg.set(e.to, (deg.get(e.to) ?? 0) + 1);
+    const a = nodeMap.get(e.from);
+    const b = nodeMap.get(e.to);
+    if (!a || !b) continue;
+    const pts: Array<{ x: number; y: number }> = [
+      { x: a.x, y: a.y },
+      ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })),
+      { x: b.x, y: b.y },
+    ];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      segs.push({ x0: pts[i].x, y0: pts[i].y, x1: pts[i + 1].x, y1: pts[i + 1].y });
+    }
   }
-  const pts: Array<{ x: number; y: number }> = [];
-  for (const [id, count] of deg) {
-    if (count < 3) continue;
-    const n = nodeMap.get(id);
-    if (n) pts.push({ x: n.x, y: n.y });
-  }
-  return pts;
+  return segs;
 }
 
 /**
@@ -1566,7 +1770,7 @@ export function buildProceduralEnvironment(
   const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
   const out: EnvOutputAccumulator = {
     includeVisualDetails,
-    intersectionPoints: collectIntersectionPoints(project, nodeMap),
+    roadSegments: collectRoadSegments(project, nodeMap),
     buildings: [],
     parkPads: [],
     plazaPads: [],
@@ -1575,6 +1779,11 @@ export function buildProceduralEnvironment(
     dualWaterCells: [],
     grassClumps: [],
     retainingWalls: includeVisualDetails ? collectRetainingWalls(project, surface) : [],
+    surfaceGrid: includeVisualDetails
+      ? Array.from({ length: project.spec.chunksY * PLACEMENT_BLOCKS_PER_CHUNK }, () =>
+          Array<SurfaceKind>(project.spec.chunksX * PLACEMENT_BLOCKS_PER_CHUNK).fill('plaza'),
+        )
+      : null,
   };
 
   for (let cy = 0; cy < project.spec.chunksY; cy++) {
@@ -1582,6 +1791,9 @@ export function buildProceduralEnvironment(
       populateChunk(project, surface, nodeMap, cx, cy, out);
     }
   }
+  collectDualWaterCells(project, surface, out);
+  // 判定用の全体格子は結果に含めない
+  out.surfaceGrid = null;
 
   return out;
 }

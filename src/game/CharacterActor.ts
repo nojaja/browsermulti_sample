@@ -447,7 +447,8 @@ export class PlayerActor extends CharacterActor implements CombatantState {
   lastEnterExitPressed: boolean;
   lastNextWeaponPressed: boolean;
   lastPrevWeaponPressed: boolean;
-  lastWeaponSlotMask: number;
+  /** 前回の入力の武器スロット番号（0 = 押していない） */
+  lastWeaponSlot: number;
   lastJumpPressed: boolean;
   lastSpecialPressed: boolean;
 
@@ -490,7 +491,7 @@ export class PlayerActor extends CharacterActor implements CombatantState {
     this.lastEnterExitPressed = false;
     this.lastNextWeaponPressed = false;
     this.lastPrevWeaponPressed = false;
-    this.lastWeaponSlotMask = 0;
+    this.lastWeaponSlot = 0;
     this.lastJumpPressed = false;
     this.lastSpecialPressed = false;
   }

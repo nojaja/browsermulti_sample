@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type {
-  DualWaterCellDescriptor,
   GrassClumpPlacement,
   ParkPadDescriptor,
   ProceduralBuildingDescriptor,
@@ -8,6 +7,7 @@ import type {
   RetainingWallDescriptor,
   WaterShoreCurveDescriptor,
 } from '../../domain/index';
+import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../../domain/placement/projectedShadow';
 
 /** 1 面分の UV 領域 */
 export interface FaceUvRect {
@@ -34,9 +34,16 @@ export interface BuildingAtlasMeta {
 
 /** 草スタック/シェル設定 */
 export interface GrassSliceOptions {
+  /** 描画するシェル層数 */
   sliceCount: number;
   widthMeters: number;
   heightMeters: number;
+  /** 断面テクスチャに並ぶ断面の枚数（既定 16） */
+  textureSliceCount?: number;
+  /** 描画する草パッチの上限（省略時は無制限） */
+  maxInstances?: number;
+  /** 建物・高架の影の場（影の中の草パッチを暗くする。shadow_sfx_and_casual_controls_spec §1.4） */
+  shadowField?: ShadowField;
 }
 
 type Vec3 = [number, number, number];
@@ -81,6 +88,20 @@ class GeometryBufferBuilder {
   pushQuad(bl: Vec3, br: Vec3, tr: Vec3, tl: Vec3, rect: FaceUvRect, rgb: Rgb): void {
     this.pushTri(bl, br, tr, [rect.u0, rect.v0], [rect.u1, rect.v0], [rect.u1, rect.v1], rgb);
     this.pushTri(bl, tr, tl, [rect.u0, rect.v0], [rect.u1, rect.v1], [rect.u0, rect.v1], rgb);
+  }
+
+  /**
+   * 四角形（左下・右下・右上・左上）を地形メッシュと同じ NW-SE 対角線分割で追加する
+   * @param bl 左下
+   * @param br 右下
+   * @param tr 右上
+   * @param tl 左上
+   * @param rect UV 領域
+   * @param rgb 頂点カラー
+   */
+  pushQuadNwSe(bl: Vec3, br: Vec3, tr: Vec3, tl: Vec3, rect: FaceUvRect, rgb: Rgb): void {
+    this.pushTri(tl, bl, br, [rect.u0, rect.v1], [rect.u0, rect.v0], [rect.u1, rect.v0], rgb);
+    this.pushTri(tl, br, tr, [rect.u0, rect.v1], [rect.u1, rect.v0], [rect.u1, rect.v1], rgb);
   }
 
   /**
@@ -208,13 +229,6 @@ function emitPrismRing(
 function buildFootprintRing(cx: number, cy: number, w: number, d: number, shape: string): Vec2[] {
   const hw = w * 0.5;
   const hd = d * 0.5;
-  if (shape === 'triangular') {
-    return [
-      [cx - hw, cy + hd],
-      [cx + hw, cy + hd],
-      [cx, cy - hd],
-    ];
-  }
   if (shape === 'rounded_barrel') {
     const r = Math.min(hw, hd) * 0.45;
     return [
@@ -234,6 +248,28 @@ function buildFootprintRing(cx: number, cy: number, w: number, d: number, shape:
     [cx + hw, cy - hd],
     [cx - hw, cy - hd],
   ];
+}
+
+/**
+ * 多角形リングを重心方向へ指定メートル分インセット（縮小）する
+ * @param poly 多角形頂点列
+ * @param insetMeters 縮小量 (m)
+ * @returns 縮小後の 2D 頂点列
+ */
+function insetPolygonRing(poly: ReadonlyArray<[number, number]>, insetMeters: number): Vec2[] {
+  if (insetMeters <= 0.001) return poly.map(([x, y]) => [x, y]);
+  let cx = 0;
+  let cy = 0;
+  for (const [x, y] of poly) {
+    cx += x;
+    cy += y;
+  }
+  cx /= poly.length;
+  cy /= poly.length;
+  let maxDist = 0.5;
+  for (const [x, y] of poly) maxDist = Math.max(maxDist, Math.hypot(x - cx, y - cy));
+  const scale = Math.max(0.25, 1 - insetMeters / maxDist);
+  return poly.map(([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale]);
 }
 
 /**
@@ -264,7 +300,10 @@ function emitBuildingLayer(
   for (const part of parts) {
     const lw = Math.max(1.2, part.w - layer.insetMeters * 2);
     const ld = Math.max(1.2, part.d - layer.insetMeters * 2);
-    const ring = buildFootprintRing(part.x, part.y, lw, ld, b.footprintShape);
+    const ring =
+      b.footprintPolygon && b.footprintPolygon.length >= 3
+        ? insetPolygonRing(b.footprintPolygon, layer.insetMeters)
+        : buildFootprintRing(part.x, part.y, lw, ld, b.footprintShape);
     for (let s = 0; s < segs; s++) {
       const zb = layer.zBottom + s * segH;
       emitPrismRing(builder, ring, zb, zb + segH, faces, rgb, capRgb, capUv, s === segs - 1);
@@ -480,7 +519,7 @@ function buildPadsMesh(
             v1: (pad.y + hd) / uvRepeatMeters,
           }
         : DEFAULT_UV;
-    builder.pushQuad(cSW, cSE, cNE, cNW, uvRect, hexToRgb(pad.colorHex));
+    builder.pushQuadNwSe(cSW, cSE, cNE, cNW, uvRect, hexToRgb(pad.colorHex));
   }
   const geo = builder.build();
   if (!geo) return null;
@@ -557,7 +596,14 @@ export function buildRetainingWallsMesh(
   for (const w of walls) emitSingleRetainingWall(builder, w, wallUv);
   const geo = builder.build();
   if (!geo) return null;
-  return new THREE.Mesh(geo, makeTexturedMat(atlasTex));
+  return new THREE.Mesh(
+    geo,
+    makeTexturedMat(atlasTex, {
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
 }
 
 /**
@@ -606,181 +652,93 @@ export function buildWaterShoreCurvesMesh(curves: WaterShoreCurveDescriptor[]): 
   return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 }
 
-interface DualSegment {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  nx: number;
-  ny: number;
-}
-
-/**
- * 四半円弧の境界セグメント列を生成する
- * @param cx 円弧中心 X
- * @param cy 円弧中心 Y
- * @param r 半径
- * @param a0 開始角
- * @param a1 終了角
- * @param outwardSign 法線向き (+1 or -1)
- * @returns 境界セグメント配列
- */
-function buildArcSegments(
-  cx: number,
-  cy: number,
-  r: number,
-  a0: number,
-  a1: number,
-  outwardSign: number,
-): DualSegment[] {
-  const steps = 3;
-  const out: DualSegment[] = [];
-  for (let i = 0; i < steps; i++) {
-    const t0 = a0 + ((a1 - a0) * i) / steps;
-    const t1 = a0 + ((a1 - a0) * (i + 1)) / steps;
-    const tm = (t0 + t1) * 0.5;
-    out.push({
-      x0: cx + Math.cos(t0) * r,
-      y0: cy + Math.sin(t0) * r,
-      x1: cx + Math.cos(t1) * r,
-      y1: cy + Math.sin(t1) * r,
-      nx: Math.cos(tm) * outwardSign,
-      ny: Math.sin(tm) * outwardSign,
-    });
-  }
-  return out;
-}
-
-interface DualArcSpec {
-  ox: number;
-  oy: number;
-  a0: number;
-  a1: number;
-  sign: number;
-}
-
-const DUAL_STRAIGHT_SPECS: Record<number, { x0: number; y0: number; x1: number; y1: number; nx: number; ny: number }> =
-  {
-    3: { x0: -1, y0: 0, x1: 1, y1: 0, nx: 0, ny: -1 },
-    12: { x0: -1, y0: 0, x1: 1, y1: 0, nx: 0, ny: 1 },
-    5: { x0: 0, y0: -1, x1: 0, y1: 1, nx: -1, ny: 0 },
-    10: { x0: 0, y0: -1, x1: 0, y1: 1, nx: 1, ny: 0 },
-  };
-
-const DUAL_ARC_SPECS: Record<number, DualArcSpec[]> = {
-  1: [{ ox: -1, oy: -1, a0: 0, a1: Math.PI / 2, sign: -1 }],
-  14: [{ ox: -1, oy: -1, a0: 0, a1: Math.PI / 2, sign: 1 }],
-  2: [{ ox: 1, oy: -1, a0: Math.PI / 2, a1: Math.PI, sign: -1 }],
-  13: [{ ox: 1, oy: -1, a0: Math.PI / 2, a1: Math.PI, sign: 1 }],
-  4: [{ ox: -1, oy: 1, a0: -Math.PI / 2, a1: 0, sign: -1 }],
-  11: [{ ox: -1, oy: 1, a0: -Math.PI / 2, a1: 0, sign: 1 }],
-  8: [{ ox: 1, oy: 1, a0: Math.PI, a1: (Math.PI * 3) / 2, sign: -1 }],
-  7: [{ ox: 1, oy: 1, a0: Math.PI, a1: (Math.PI * 3) / 2, sign: 1 }],
-  6: [
-    { ox: 1, oy: -1, a0: Math.PI / 2, a1: Math.PI, sign: -1 },
-    { ox: -1, oy: 1, a0: -Math.PI / 2, a1: 0, sign: -1 },
-  ],
-  9: [
-    { ox: -1, oy: -1, a0: 0, a1: Math.PI / 2, sign: -1 },
-    { ox: 1, oy: 1, a0: Math.PI, a1: (Math.PI * 3) / 2, sign: -1 },
-  ],
-};
-
-/**
- * Dual-Grid 4bit マスク (1..14) に対応する境界セグメント列を返す
- * @param c Dual-Grid セル記述子
- * @returns 境界セグメント配列
- */
-function resolveDualCellSegments(c: DualWaterCellDescriptor): DualSegment[] {
-  const h = c.size * 0.5;
-  const straight = DUAL_STRAIGHT_SPECS[c.mask];
-  if (straight) {
-    return [
-      {
-        x0: c.cx + straight.x0 * h,
-        y0: c.cy + straight.y0 * h,
-        x1: c.cx + straight.x1 * h,
-        y1: c.cy + straight.y1 * h,
-        nx: straight.nx,
-        ny: straight.ny,
-      },
-    ];
-  }
-  const arcs = DUAL_ARC_SPECS[c.mask] ?? [];
-  return arcs.flatMap((a) => buildArcSegments(c.cx + a.ox * h, c.cy + a.oy * h, h, a.a0, a.a1, a.sign));
-}
-
-/**
- * Dual-Grid 水域境界セル群から、緑地カーブ Mesh と広場護岸擁壁 Mesh を生成する
- * @param cells Dual-Grid 水域セル配列
- * @param meta アトラスメタデータ
- * @param atlasTex アトラステクスチャ
- * @returns 岸辺カーブ Mesh と護岸擁壁 Mesh
- */
-export function buildDualWaterBoundaryMeshes(
-  cells: DualWaterCellDescriptor[],
-  meta: BuildingAtlasMeta | null,
-  atlasTex: THREE.Texture | null,
-): { shoreMesh: THREE.Mesh | null; wallMesh: THREE.Mesh | null } {
-  const shoreBuilder = new GeometryBufferBuilder();
-  const wallBuilder = new GeometryBufferBuilder();
-  const wallUv = resolveModuleFaces(meta, 'retaining_wall').front;
-
-  for (const c of cells) {
-    for (const seg of resolveDualCellSegments(c)) {
-      if (c.mode === 'park_curve') {
-        emitShoreCurveSegment(shoreBuilder, {
-          x0: seg.x0,
-          y0: seg.y0,
-          x1: seg.x1,
-          y1: seg.y1,
-          dirX: seg.nx,
-          dirY: seg.ny,
-          zLand: c.zLand,
-          zWater: c.zWater,
-          widthMeters: 2.5,
-        });
-      } else {
-        emitSingleRetainingWall(
-          wallBuilder,
-          {
-            x0: seg.x0,
-            y0: seg.y0,
-            x1: seg.x1,
-            y1: seg.y1,
-            zBottom: c.zWater - 0.04,
-            zTop: c.zWater + 0.35,
-            batterX: seg.nx * 0.25,
-            batterY: seg.ny * 0.25,
-          },
-          wallUv,
-        );
-      }
-    }
-  }
-
-  const shoreGeo = shoreBuilder.build();
-  const wallGeo = wallBuilder.build();
-  return {
-    shoreMesh: shoreGeo
-      ? new THREE.Mesh(shoreGeo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }))
-      : null,
-    wallMesh: wallGeo ? new THREE.Mesh(wallGeo, makeTexturedMat(atlasTex)) : null,
-  };
-}
-
 /** GPU 風揺れ用経過時間 uniform */
 export interface WindUniform {
   value: number;
 }
 
+/** 草シェルの層数（collision_dent_shadow_and_vehicle_tuning_spec §4） */
+export const GRASS_SHELL_LAYERS = 4;
+/** 1 チャンクで描く草パッチの上限（超過分は決定論的に間引く） */
+export const GRASS_MAX_INSTANCES_PER_CHUNK = 1500;
+/** grass_shells.png に並ぶ断面の枚数 */
+const GRASS_TEXTURE_SLICES = 16;
+/** 間引いたときの水平スケール補正の上限 */
+const GRASS_THINNING_MAX_SCALE = 1.6;
+
 /**
- * 草シェルマテリアルへ GPU 頂点シェーダ風揺れアニメーションを組み込む
+ * 1 チャンクの草パッチを描画上限まで決定論的に間引く
+ * 配列順に n / max 間隔で選び（乱数を使わず全体から均等に選ぶ）、被覆率の低下を和らげるため水平スケールを
+ * min(1.6, sqrt(n / max)) 倍する。上限以下なら入力をそのまま返す。
+ * @param clumps 草パッチ配置
+ * @param maxCount 上限
+ * @returns 描画する草パッチ（入力は書き換えない）
+ */
+export function selectGrassInstancesForBudget(clumps: GrassClumpPlacement[], maxCount: number): GrassClumpPlacement[] {
+  const n = clumps.length;
+  if (n <= maxCount || maxCount <= 0) return clumps;
+  const step = n / maxCount;
+  const scaleFix = Math.min(GRASS_THINNING_MAX_SCALE, Math.sqrt(step));
+  const out: GrassClumpPlacement[] = [];
+  for (let i = 0; i < maxCount; i++) {
+    const c = clumps[Math.floor(i * step)];
+    out.push({ ...c, scale: c.scale * scaleFix });
+  }
+  return out;
+}
+
+/**
+ * 全シェル層を 1 つにまとめたジオメトリ（層ごとの UV 断面・暗化カラー・高さ比 aShellT を頂点に持つ）
+ * @param opts シェル層設定
+ * @param textured 断面テクスチャを貼るか（無ければ緑の単色で暗化）
+ * @returns 結合ジオメトリ
+ */
+function createMergedGrassShellGeometry(opts: GrassSliceOptions, textured: boolean): THREE.BufferGeometry {
+  const layers = Math.max(1, opts.sliceCount);
+  const texSlices = opts.textureSliceCount ?? GRASS_TEXTURE_SLICES;
+  const hw = opts.widthMeters * 0.5;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const shellT: number[] = [];
+  const index: number[] = [];
+  for (let l = 0; l < layers; l++) {
+    const t = layers <= 1 ? 0 : l / (layers - 1);
+    const y = (0.05 + t * 0.95) * opts.heightMeters;
+    const slice = Math.round(t * (texSlices - 1));
+    const u0 = slice / texSlices;
+    const u1 = (slice + 1) / texSlices;
+    // 根元に影を残すため下層ほど暗くする
+    const shade = 0.35 + 0.65 * t;
+    const rgb: Rgb = textured ? [shade, shade, shade] : [0.25 * shade, 0.72 * shade, 0.25 * shade];
+    const base = l * 4;
+    pos.push(-hw, y, hw, hw, y, hw, hw, y, -hw, -hw, y, -hw);
+    uv.push(u0, 0, u1, 0, u1, 1, u0, 1);
+    for (let k = 0; k < 4; k++) {
+      col.push(rgb[0], rgb[1], rgb[2]);
+      shellT.push(t);
+    }
+    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  // 水平な層の法線はすべて上向き
+  const normal = new Float32Array(pos.length);
+  for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
+  geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('aShellT', new THREE.Float32BufferAttribute(shellT, 1));
+  geo.setIndex(index);
+  return geo;
+}
+
+/**
+ * 草シェルマテリアルへ GPU 頂点シェーダ風揺れアニメーションを組み込む（揺れ幅は層の高さ比 aShellT の 2 乗）
  * @param mat 対象マテリアル
  * @param windUniform 共有経過時間 uniform
- * @param t2 高さ比率の2乗 (t^2)
  */
-function attachGrassWindShader(mat: THREE.MeshLambertMaterial, windUniform: WindUniform, t2: number): void {
+function attachGrassWindShader(mat: THREE.MeshLambertMaterial, windUniform: WindUniform): void {
   mat.userData.gpuWindUniform = windUniform;
   /**
    * 頂点シェーダへ風揺れ変位を注入する
@@ -788,29 +746,72 @@ function attachGrassWindShader(mat: THREE.MeshLambertMaterial, windUniform: Wind
    */
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = windUniform;
-    shader.uniforms.uWindAmp = { value: t2 * 0.14 };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nuniform float uWindAmp;')
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nattribute float aShellT;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         #ifdef USE_INSTANCING
           float wPhase = instanceMatrix[3][0] * 0.15 + instanceMatrix[3][2] * 0.15 + uWindTime * 2.2;
-          transformed.x += cos(wPhase) * uWindAmp;
-          transformed.z += sin(wPhase * 0.85) * uWindAmp;
+          float wAmp = aShellT * aShellT * 0.14;
+          transformed.x += cos(wPhase) * wAmp;
+          transformed.z += sin(wPhase * 0.85) * wAmp;
         #endif`,
       );
   };
+  /**
+   * 草シェル用のプログラムキャッシュキー
+   * @returns キャッシュキー
+   */
+  mat.customProgramCacheKey = () => 'grass-shell';
+}
+
+const grassMaterialCache = new WeakMap<WindUniform, Map<THREE.Texture | null, THREE.MeshLambertMaterial>>();
+
+/**
+ * 風 uniform とテクスチャごとに 1 個の草シェルマテリアルを共有して返す（全チャンクで 1 プログラム）
+ * @param shellTex 断面テクスチャ（無ければ null）
+ * @param windUniform 共有経過時間 uniform
+ * @returns マテリアル
+ */
+function getSharedGrassMaterial(shellTex: THREE.Texture | null, windUniform: WindUniform): THREE.MeshLambertMaterial {
+  let byTex = grassMaterialCache.get(windUniform);
+  if (!byTex) {
+    byTex = new Map();
+    grassMaterialCache.set(windUniform, byTex);
+  }
+  let mat = byTex.get(shellTex);
+  if (!mat) {
+    mat = makeTexturedMat(shellTex, { vertexColors: true, alphaTest: 0.35, transparent: false });
+    attachGrassWindShader(mat, windUniform);
+    byTex.set(shellTex, mat);
+  }
+  return mat;
 }
 
 /**
- * 多層シェルテクスチャリングによる草パッチ InstancedMesh グループを生成する
- * 根元ほど暗くし、葉先に向かって t^2 で GPU 頂点シェーダにより風になびく形状を構成する
+ * 建物・高架の影の中にある草パッチのインスタンスカラーを暗くする（影の外は白 = 元の色）
+ * @param inst 草の InstancedMesh
+ * @param clumps インスタンスと同じ順の草パッチ
+ * @param field 影の場
+ */
+function applyGrassShadowShade(inst: THREE.InstancedMesh, clumps: GrassClumpPlacement[], field: ShadowField): void {
+  const lit = new THREE.Color(1, 1, 1);
+  const shaded = new THREE.Color(IN_SHADOW_BRIGHTNESS, IN_SHADOW_BRIGHTNESS, IN_SHADOW_BRIGHTNESS);
+  clumps.forEach((c, i) => {
+    inst.setColorAt(i, field.isShadowedAt(c.x, c.y) ? shaded : lit);
+  });
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+}
+
+/**
+ * 多層シェルテクスチャリングによる草パッチを、全層を結合した InstancedMesh 1 個（1 ドローコール）で生成する
+ * 根元ほど暗くし、葉先に向かって t^2 で GPU 頂点シェーダにより風になびく。パッチ数は opts.maxInstances まで間引く。
  * @param clumps 草パッチ配置配列
  * @param shellTex grass_shells.png テクスチャ（未ロード時は null）
  * @param opts シェル層設定
  * @param sharedWindUniform チャンク間で共有する風時間 uniform（省略時は新規作成）
- * @returns シェル層ごとの InstancedMesh をまとめた Group（0 件時は null）
+ * @returns InstancedMesh を 1 個持つ Group（0 件時は null）
  */
 export function buildGrassClumpGroup(
   clumps: GrassClumpPlacement[],
@@ -819,51 +820,24 @@ export function buildGrassClumpGroup(
   sharedWindUniform?: WindUniform,
 ): THREE.Group | null {
   if (clumps.length === 0 || opts.sliceCount <= 0) return null;
+  const selected = selectGrassInstancesForBudget(clumps, opts.maxInstances ?? Number.POSITIVE_INFINITY);
   const group = new THREE.Group();
   const windUniform = sharedWindUniform ?? { value: 0 };
   group.userData.gpuWindUniform = windUniform;
+  const geo = createMergedGrassShellGeometry(opts, shellTex !== null);
+  const inst = new THREE.InstancedMesh(geo, getSharedGrassMaterial(shellTex, windUniform), selected.length);
   const dummy = new THREE.Object3D();
-
-  for (let s = 0; s < opts.sliceCount; s++) {
-    const t = opts.sliceCount <= 1 ? 0 : s / (opts.sliceCount - 1);
-    const geo = new THREE.PlaneGeometry(opts.widthMeters, opts.widthMeters);
-    geo.rotateX(-Math.PI / 2);
-    const uvAttr = geo.getAttribute('uv');
-    const u0 = s / opts.sliceCount;
-    const u1 = (s + 1) / opts.sliceCount;
-    for (let i = 0; i < uvAttr.count; i++) {
-      const u = uvAttr.getX(i);
-      uvAttr.setX(i, u0 + u * (u1 - u0));
-    }
-    uvAttr.needsUpdate = true;
-
-    // 根元に影を残すため下層ほど暗くする
-    const shade = 0.35 + 0.65 * t;
-    const baseColor = shellTex
-      ? new THREE.Color(shade, shade, shade)
-      : new THREE.Color(0.25 * shade, 0.72 * shade, 0.25 * shade);
-    const mat = makeTexturedMat(shellTex, {
-      vertexColors: false,
-      color: baseColor,
-      alphaTest: 0.35,
-      transparent: false,
-    });
-    attachGrassWindShader(mat, windUniform, t * t);
-
-    const inst = new THREE.InstancedMesh(geo, mat, clumps.length);
-    const hRatio = 0.05 + t * 0.95;
-    for (let idx = 0; idx < clumps.length; idx++) {
-      const c = clumps[idx];
-      const sy = c.scaleY ?? c.scale;
-      dummy.position.set(c.x, c.z + hRatio * opts.heightMeters * sy, c.y);
-      dummy.rotation.set(0, c.rotationRad, 0);
-      dummy.scale.set(c.scale, sy, c.scale);
-      dummy.updateMatrix();
-      inst.setMatrixAt(idx, dummy.matrix);
-    }
-    inst.instanceMatrix.needsUpdate = true;
-    inst.computeBoundingSphere();
-    group.add(inst);
+  for (let idx = 0; idx < selected.length; idx++) {
+    const c = selected[idx];
+    dummy.position.set(c.x, c.z, c.y);
+    dummy.rotation.set(0, c.rotationRad, 0);
+    dummy.scale.set(c.scale, c.scaleY ?? c.scale, c.scale);
+    dummy.updateMatrix();
+    inst.setMatrixAt(idx, dummy.matrix);
   }
+  inst.instanceMatrix.needsUpdate = true;
+  if (opts.shadowField) applyGrassShadowShade(inst, selected, opts.shadowField);
+  inst.computeBoundingSphere();
+  group.add(inst);
   return group;
 }

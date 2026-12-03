@@ -23,6 +23,8 @@ describe('ChunkRenderer 自動プロップ配置の廃止', () => {
     const map = compileCityMap(generateDefaultTopology('shibuya'), { blocks: {} }, { patches: [] }, 'shibuya');
     const renderer = new ChunkRenderer(map, 'noon', new TerrainAssets());
     expect(loadAsync).not.toHaveBeenCalled();
-    expect(renderer.group.children.some((c) => c.name.includes('light-square') || c.name.includes('vending_machine'))).toBe(false);
+    expect(
+      renderer.group.children.some((c) => c.name.includes('light-square') || c.name.includes('vending_machine')),
+    ).toBe(false);
   });
 });

@@ -1,10 +1,10 @@
-import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { DecalParticlePool } from '../src/engine/DecalParticlePool';
+import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { VEHICLES } from '../src/game/constants';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { DecalParticlePool } from '../src/engine/DecalParticlePool';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
 
@@ -164,10 +164,11 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     const copCar = world.spawnVehicle('police', shop.x, shop.y, 0);
     copCar.driverId = p1.id;
     p1.vehicleId = copCar.id;
-    copCar.hp = 50;
+    // 発火域（耐久 20% 以下）の自然減少と区別するため、耐久の半分にする（耐久値は車種ごとに変わる）
+    copCar.hp = copCar.maxHp * 0.5;
 
     world.step(1 / 60);
-    expect(copCar.hp).toBe(50);
+    expect(copCar.hp).toBe(copCar.maxHp * 0.5);
     expect(p1.score).toBe(5000);
   });
 
@@ -310,26 +311,26 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     expect(renderer.getActiveSmokeCount()).toBeGreaterThan(0);
   });
 
-/**
- * 左隣が建物でないビルタイル座標検索
- *
- * 壁面擦過テスト用に、西側に空きタイルを持つ最初の BUILDING タイル座標を返す。
- * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
- * @param world - 検索対象の WorldState
- * @returns 見つかったタイル座標。存在しない場合は null
- */
-function findBuildingWithWestClearance(world: WorldState): { tx: number; ty: number } | null {
-  for (let ty = 2; ty < world.map.height - 2; ty++) {
-    for (let tx = 2; tx < world.map.width - 2; tx++) {
-      const cur = world.map.tiles[ty * world.map.width + tx];
-      const left = world.map.tiles[ty * world.map.width + (tx - 1)];
-      if (cur === TileType.BUILDING && left !== TileType.BUILDING) {
-        return { tx, ty };
+  /**
+   * 左隣が建物でないビルタイル座標検索
+   *
+   * 壁面擦過テスト用に、西側に空きタイルを持つ最初の BUILDING タイル座標を返す。
+   * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+   * @param world - 検索対象の WorldState
+   * @returns 見つかったタイル座標。存在しない場合は null
+   */
+  function findBuildingWithWestClearance(world: WorldState): { tx: number; ty: number } | null {
+    for (let ty = 2; ty < world.map.height - 2; ty++) {
+      for (let tx = 2; tx < world.map.width - 2; tx++) {
+        const cur = world.map.tiles[ty * world.map.width + tx];
+        const left = world.map.tiles[ty * world.map.width + (tx - 1)];
+        if (cur === TileType.BUILDING && left !== TileType.BUILDING) {
+          return { tx, ty };
+        }
       }
     }
+    return null;
   }
-  return null;
-}
 
   it('5.3: 壁面擦過時に火花イベントと火花パーティクルが発生し、時間で消滅する', () => {
     const world = makeWorld();

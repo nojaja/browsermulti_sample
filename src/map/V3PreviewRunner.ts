@@ -55,7 +55,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
 
   const manifest = await loadV3AssetManifest();
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
   root.appendChild(renderer.domElement);
 

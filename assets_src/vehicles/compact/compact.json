@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "コンパクトカー",
-    "maxSpeed": 22,
-    "accel": 18,
+    "maxSpeed": 31,
+    "accel": 24,
     "turnRate": 3.4,
-    "maxHp": 100,
+    "maxHp": 200,
     "massRatio": 0.8,
     "rearEndStability": 1.8,
     "brakeFriction": 2.2,

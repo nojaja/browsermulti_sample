@@ -77,7 +77,12 @@ function networksById(p: MapProject) {
 describe('V3RuntimeBridge.buildElevatedNetworks: convert:v2 の経由点ノードから高架ネットワークを路線単位で復元する', () => {
   it('経由点は連番の数値順（文字列順ではない）に並び、座標はタイル単位へ変換される', () => {
     const p = project(
-      [wp('jr_a_loop_wp_10', 400, 40), wp('jr_a_loop_wp_2', 80, 40), wp('jr_a_loop_wp_0', 0, 40), wp('jr_a_loop_wp_1', 40, 40)],
+      [
+        wp('jr_a_loop_wp_10', 400, 40),
+        wp('jr_a_loop_wp_2', 80, 40),
+        wp('jr_a_loop_wp_0', 0, 40),
+        wp('jr_a_loop_wp_1', 40, 40),
+      ],
       [viaduct('jr_a_loop_wp_0', 'jr_a_loop_wp_1', 'rail')],
     );
     expect(networksById(p).get('jr_a_loop')?.waypoints).toEqual([

@@ -1,11 +1,11 @@
-import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
 import { CombatVfxPool } from '../src/engine/CombatVfxPool';
-import { buildLightningBolt } from '../src/engine/LightningBolt';
 import { DynamicLightPool } from '../src/engine/DynamicLightPool';
-import { generateCityMap, TileType } from '../src/map/MapData';
+import { buildLightningBolt } from '../src/engine/LightningBolt';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
+import { generateCityMap, TileType } from '../src/map/MapData';
 
 describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライトプール', () => {
   it('4.1 CombatVfxPool は Additive と Alpha の 2 つの InstancedMesh (各2048枠) のみで構成される', () => {
@@ -187,12 +187,20 @@ describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライ
     const burnedTex = new THREE.DataTexture(new Uint8Array(22 * 15 * 40 * 4), 22 * 15, 40);
     const assetsAny = renderer.assets as unknown as {
       ready: boolean;
-      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      meta: {
+        assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }>;
+      };
       textures: Map<string, THREE.Texture>;
     };
     assetsAny.meta = {
       assets: {
-        'vehicles/sedan': { path: 'assets/vehicles/sedan_slices.png', category: 'vehicle', sliceW: 22, sliceH: 40, sliceCount: 15 },
+        'vehicles/sedan': {
+          path: 'assets/vehicles/sedan_slices.png',
+          category: 'vehicle',
+          sliceW: 22,
+          sliceH: 40,
+          sliceCount: 15,
+        },
       },
     };
     assetsAny.textures.set('vehicles/sedan', normalTex);
@@ -211,7 +219,7 @@ describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライ
 
     // 炎上猶予中は黒焦げテクスチャへ切り替えず、不自然な球体 damageMarker も表示しない
     const vehicleGroup = renderer.group.children.find(
-      (c) => c instanceof THREE.Group && c.userData.damageMarker !== undefined
+      (c) => c instanceof THREE.Group && c.userData.damageMarker !== undefined,
     ) as THREE.Group | undefined;
     expect(vehicleGroup).toBeDefined();
     expect(vehicleGroup!.userData.damageState).not.toBe('burned');
