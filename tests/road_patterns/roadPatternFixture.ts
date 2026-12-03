@@ -409,14 +409,20 @@ export function buildRoadPatternProject(): MapProject {
   return {
     version: '3.0',
     id: 'road_patterns',
-    seed: 1,
-    chunksX: ROAD_PATTERN_CHUNKS,
-    chunksY: rows,
+    spec: {
+      id: 'road_patterns',
+      name: 'road_patterns',
+      description: 'road_patterns',
+      chunksX: ROAD_PATTERN_CHUNKS,
+      chunksY: rows,
+      seed: 1,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes,
     edges,
     zoningAreas: [],
     terrainCells: flatCells(cols * cellRows),
-    manualStamps: [],
     objects: [],
   };
 }

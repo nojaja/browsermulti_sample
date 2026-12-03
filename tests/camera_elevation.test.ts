@@ -38,7 +38,7 @@ function groundGroup(): THREE.Group {
     project?.nodes ?? [],
     project?.edges ?? [],
     project?.terrainCells,
-    project?.chunksX,
+    project?.spec.chunksX,
     terrain,
   );
   const desc = { terrainVertices: buildPreviewSceneDescriptorTerrain(), road };

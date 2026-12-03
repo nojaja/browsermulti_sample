@@ -19,8 +19,8 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     const v3Project: MapProject = convertV2MapToV3Project(v2Raw);
 
     expect(v3Project.version).toBe('3.0');
-    expect(v3Project.chunksX).toBeGreaterThanOrEqual(2);
-    expect(v3Project.chunksY).toBeGreaterThanOrEqual(2);
+    expect(v3Project.spec.chunksX).toBeGreaterThanOrEqual(2);
+    expect(v3Project.spec.chunksY).toBeGreaterThanOrEqual(2);
     expect(v3Project.nodes.length).toBeGreaterThanOrEqual(v2Raw.topology.anchors.length);
     expect(v3Project.edges.length).toBeGreaterThanOrEqual(v2Raw.topology.roads.length);
     expect(v3Project.zoningAreas.length).toBeGreaterThanOrEqual(1);

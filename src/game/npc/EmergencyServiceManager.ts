@@ -1,4 +1,5 @@
 import { lanePointAt } from '../../../domain/road/laneNetwork';
+import { TileType } from '../../map/MapData';
 import {
   AMBULANCE_DUPLICATE_SUPPRESS_RADIUS,
   AMBULANCE_SPAWN_DIST,
@@ -183,8 +184,13 @@ export class EmergencyServiceManager {
   } {
     let outside = bestOutside;
     let any = bestAny;
+    const map = this.world.map;
     for (let s = 1; s < lane.length - 1; s += EMERGENCY_LANE_SAMPLE_STEP) {
       const p = lanePointAt(lane, s);
+      const tx = Math.floor(p.x / map.tileSize);
+      const ty = Math.floor(p.y / map.tileSize);
+      if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) continue;
+      if (map.tiles[ty * map.width + tx] !== TileType.ROAD) continue;
       // 現場へ向かう向きの車線だけを候補にする
       if (Math.cos(p.heading - Math.atan2(targetY - p.y, targetX - p.x)) <= 0) continue;
       const candidate = { x: p.x, y: p.y, err: Math.abs(Math.hypot(p.x - targetX, p.y - targetY) - spawnDist) };

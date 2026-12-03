@@ -193,7 +193,7 @@ function uniqueId(base: string, used: Set<string>, firstPlain: boolean): string 
  * @returns 前半・後半のエッジ
  */
 function splitEdge(edge: MapEdge, a: MapNode, b: MapNode, param: number, mid: MapNode, secondId: string): [MapEdge, MapEdge] {
-  if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
+  if (edge.geometryType === 'spline' && edge.controlPoints.length === 1) {
     const [cx, cy] = edge.controlPoints[0];
     const t = Math.min(1, Math.max(0, param));
     const c1: [number, number] = [a.x + (cx - a.x) * t, a.y + (cy - a.y) * t];
@@ -203,10 +203,11 @@ function splitEdge(edge: MapEdge, a: MapNode, b: MapNode, param: number, mid: Ma
       { ...edge, id: secondId, from: mid.id, controlPoints: [c2] },
     ];
   }
-  const k = Math.floor(param);
+  const k = Math.max(0, Math.min(edge.controlPoints.length, Math.round(param * edge.controlPoints.length)));
+  const splitIndex = edge.geometryType === 'spline' ? k : Math.floor(param);
   return [
-    { ...edge, to: mid.id, controlPoints: edge.controlPoints.slice(0, k).map((p): [number, number] => [p[0], p[1]]) },
-    { ...edge, id: secondId, from: mid.id, controlPoints: edge.controlPoints.slice(k).map((p): [number, number] => [p[0], p[1]]) },
+    { ...edge, to: mid.id, controlPoints: edge.controlPoints.slice(0, splitIndex).map((p): [number, number] => [p[0], p[1]]) },
+    { ...edge, id: secondId, from: mid.id, controlPoints: edge.controlPoints.slice(splitIndex).map((p): [number, number] => [p[0], p[1]]) },
   ];
 }
 

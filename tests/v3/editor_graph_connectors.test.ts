@@ -55,14 +55,20 @@ function project(e2Extra: Partial<MapEdge> = {}): MapProject {
   const cols = 3 * TERRAIN_CELLS_PER_CHUNK;
   return {
     version: '3.0',
-    seed: 1,
-    chunksX: 3,
-    chunksY: 3,
+    spec: {
+      id: 'connectors_test',
+      name: 'connectors_test',
+      description: '',
+      chunksX: 3,
+      chunksY: 3,
+      seed: 1,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes: [node('n1', 100, 100), node('n2', 300, 100), node('n3', 400, 200)],
     edges: [edge('e1', 'n1', 'n2'), edge('e2', 'n2', 'n3', e2Extra)],
     zoningAreas: [],
     terrainCells: Array.from({ length: cols * cols }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
-    manualStamps: [],
   };
 }
 
@@ -104,9 +110,9 @@ const degree = (store: MapEditorStore, id: string): number =>
   store.getProject().edges.filter((e) => e.from === id || e.to === id).length;
 
 describe('ファイル読み込み後の表示位置', () => {
-  it('マップ中央 (chunksX*200/2, chunksY*200/2) を返す', () => {
-    expect(computeMapCenter({ chunksX: 2, chunksY: 3 })).toEqual({ x: 200, y: 300 });
-    expect(computeMapCenter({ chunksX: 6, chunksY: 6 })).toEqual({ x: 600, y: 600 });
+  it('マップ中央 (spec.chunksX*200/2, spec.chunksY*200/2) を返す', () => {
+    expect(computeMapCenter({ spec: { chunksX: 2, chunksY: 3 } })).toEqual({ x: 200, y: 300 });
+    expect(computeMapCenter({ spec: { chunksX: 6, chunksY: 6 } })).toEqual({ x: 600, y: 600 });
   });
 });
 
@@ -134,13 +140,13 @@ describe('静的検証 (Linter) クリックで該当要素を選択', () => {
 });
 
 describe('グラフ層: 選択・移動モード', () => {
-  it('操作点ハンドル（直線の中間点）は選択・移動のドラッグで spline 化でき、1 回の Undo で戻る', () => {
+  it('操作点ハンドル（直線の中間点）は選択・移動のドラッグで折れ線化でき、1 回の Undo で戻る', () => {
     const { store, ctrl } = setup();
     expect(ctrl.beginSelectDrag(200, 100, 18)).toBe('handle');
     ctrl.updateSelectDrag(200, 150);
     ctrl.updateSelectDrag(200, 180);
     expect(ctrl.commitDrag()).toBe(true);
-    expect(edgeOf(store, 'e1')).toMatchObject({ geometryType: 'spline', controlPoints: [[200, 180]] });
+    expect(edgeOf(store, 'e1')).toMatchObject({ geometryType: 'line', controlPoints: [[200, 180]] });
     expect(ctrl.getSelectedItem()).toMatchObject({ kind: 'edge', id: 'e1' });
     store.undo();
     expect(edgeOf(store, 'e1')).toMatchObject({ geometryType: 'line', controlPoints: [] });
@@ -196,10 +202,10 @@ describe('グラフ層: 選択・移動モード', () => {
       ...p,
       edges: p.edges.map((e) => (e.id === 'e1' ? { ...e, geometryType: 'spline', controlPoints: [[200, 60]] } : e)),
     }));
-    expect(ctrl.selectAtWorld(150, 90, 18)).toMatchObject({ kind: 'edge', id: 'e1' });
-    expect(ctrl.beginSelectDrag(150, 90, 18)).toBe('edge');
-    ctrl.updateSelectDrag(160, 100);
-    ctrl.updateSelectDrag(170, 120);
+    expect(ctrl.selectAtWorld(200, 80, 18)).toMatchObject({ kind: 'edge', id: 'e1' });
+    expect(ctrl.beginSelectDrag(200, 80, 18)).toBe('edge');
+    ctrl.updateSelectDrag(210, 90);
+    ctrl.updateSelectDrag(220, 110);
     expect(ctrl.commitDrag()).toBe(true);
     expect(nodeOf(store, 'n1')).toMatchObject({ x: 120, y: 130 });
     expect(nodeOf(store, 'n2')).toMatchObject({ x: 320, y: 130 });
@@ -217,19 +223,9 @@ describe('グラフ層: 選択・移動モード', () => {
     expect(ctrl.getSelectedItem()).toBeNull();
   });
 
-  it('線の選択中に右パネルから描画方式（直線/カギ線/曲線）を変更でき、Undo で戻る', () => {
+  it('線の選択中に右パネルから描画方式（直線/曲線）を変更でき、Undo で戻る', () => {
     const { store, ctrl } = setup();
     ctrl.selectGraphItemById({ kind: 'edge', id: 'e2' });
-    expect(ctrl.updateSelectedEdge({ geometryType: 'orthogonal' })).toBe(true);
-    expect(edgeOf(store, 'e2')).toMatchObject({
-      geometryType: 'orthogonal',
-      controlPoints: [
-        [350, 100],
-        [350, 200],
-      ],
-    });
-    expect(ctrl.getSelectedItem()).toMatchObject({ kind: 'edge', geometryType: 'orthogonal' });
-
     expect(ctrl.updateSelectedEdge({ geometryType: 'spline' })).toBe(true);
     const spline = edgeOf(store, 'e2');
     expect(spline?.geometryType).toBe('spline');
@@ -242,63 +238,28 @@ describe('グラフ層: 選択・移動モード', () => {
     expect(edgeOf(store, 'e2')?.geometryType).toBe('spline');
   });
 
-  it('カギ線（折れ点 2 つのクランク）は端点ノードの移動に追従し、向きと中間区間の比率を保つ', () => {
-    const hvh = project({
-      geometryType: 'orthogonal',
-      controlPoints: [
-        [325, 100],
-        [325, 200],
-      ],
-    });
-    const { store, ctrl } = setup(hvh);
-    ctrl.beginSelectDrag(400, 200, 18);
-    ctrl.updateSelectDrag(500, 250);
+  it('直線の半透明中間操作点をドラッグすると実操作点として追加され、さらに間をドラッグして複数点折れ線にできる', () => {
+    const { store, ctrl } = setup();
+    // e1: (100, 100) -> (300, 100) の中点 (200, 100) の半透明点をドラッグ
+    expect(ctrl.beginSelectDrag(200, 100, 18)).toBe('handle');
+    ctrl.updateSelectDrag(200, 160);
     ctrl.commitDrag();
-    // 中間区間の位置 25% を維持: 300 + 0.25 * 200 = 350
-    expect(edgeOf(store, 'e2')?.controlPoints).toEqual([
-      [350, 100],
-      [350, 250],
+    expect(edgeOf(store, 'e1')).toMatchObject({
+      geometryType: 'line',
+      controlPoints: [[200, 160]],
+    });
+
+    // さらに (100, 100) と (200, 160) の中点 (150, 130) の半透明点をドラッグして 2 点目を追加
+    expect(ctrl.beginSelectDrag(150, 130, 18)).toBe('handle');
+    ctrl.updateSelectDrag(140, 180);
+    ctrl.commitDrag();
+    expect(edgeOf(store, 'e1')?.controlPoints).toEqual([
+      [140, 180],
+      [200, 160],
     ]);
 
-    // 垂直→水平→垂直のクランクはその向きを保つ
-    const v = setup(
-      project({
-        geometryType: 'orthogonal',
-        controlPoints: [
-          [300, 150],
-          [400, 150],
-        ],
-      }),
-    );
-    v.ctrl.beginSelectDrag(400, 200, 18);
-    v.ctrl.updateSelectDrag(450, 300);
-    v.ctrl.commitDrag();
-    expect(edgeOf(v.store, 'e2')?.controlPoints).toEqual([
-      [300, 200],
-      [450, 200],
-    ]);
-  });
-
-  it('カギ線の操作点（中間区間の中点）をドラッグすると中間区間だけが平行移動する', () => {
-    const { store, ctrl } = setup(
-      project({
-        geometryType: 'orthogonal',
-        controlPoints: [
-          [350, 100],
-          [350, 200],
-        ],
-      }),
-    );
-    expect(ctrl.beginSelectDrag(350, 150, 18)).toBe('handle');
-    ctrl.updateSelectDrag(380, 120);
-    ctrl.commitDrag();
-    expect(edgeOf(store, 'e2')).toMatchObject({
-      geometryType: 'orthogonal',
-      controlPoints: [
-        [380, 100],
-        [380, 200],
-      ],
-    });
+    store.undo();
+    expect(edgeOf(store, 'e1')?.controlPoints).toEqual([[200, 160]]);
   });
 
   it('未接続の末端を同じ種類の線の末端へドラッグして離すと接続される（1 回の Undo で戻る）', () => {
@@ -341,20 +302,10 @@ describe('グラフ層: 選択・移動モード', () => {
 });
 
 describe('コネクタ既定制御点', () => {
-  it('直線は制御点なし、カギ線は長い軸から折れる 2 点クランク、曲線は中点から法線へ 25%', () => {
+  it('直線は制御点なし、曲線は中点から法線へ 25%', () => {
     const a = { x: 0, y: 0 };
     const b = { x: 100, y: 0 };
     expect(defaultConnectorControlPoints('line', a, { x: 50, y: 80 })).toEqual([]);
-    // 縦長: 垂直→水平→垂直
-    expect(defaultConnectorControlPoints('orthogonal', a, { x: 50, y: 80 })).toEqual([
-      [0, 40],
-      [50, 40],
-    ]);
-    // 横長: 水平→垂直→水平
-    expect(defaultConnectorControlPoints('orthogonal', a, { x: 100, y: 30 })).toEqual([
-      [50, 0],
-      [50, 30],
-    ]);
     expect(defaultConnectorControlPoints('spline', a, b)).toEqual([[50, 25]]);
   });
 });
@@ -365,16 +316,12 @@ describe('グラフ層: 〇〇配置モード', () => {
     expect(NEW_EDGE_ELEVATION_MODE).toBe('ground');
     const { store, ctrl } = setup();
     ctrl.setGraphEdgeKind('river');
-    ctrl.setGraphConnectorType('orthogonal');
-    expect(ctrl.getGraphConnectorType()).toBe('orthogonal');
+    ctrl.setGraphConnectorType('spline');
+    expect(ctrl.getGraphConnectorType()).toBe('spline');
     const created = ctrl.dragCreateEdge(100, 400, 300, 500);
     expect(created).toMatchObject({
       kind: 'river',
-      geometryType: 'orthogonal',
-      controlPoints: [
-        [200, 400],
-        [200, 500],
-      ],
+      geometryType: 'spline',
       roadProfile: 'R1_2L',
       elevationMode: 'ground',
     });
@@ -462,10 +409,10 @@ describe('ドメイン: 点でのエッジ分割', () => {
     expect(splitEdgeAtPoint({ nodes: [a, b], edges: [s] }, 'none', [50, 30], 'mid')).toBeNull();
   });
 
-  it('折れ線（カギ線）は折れ点を含む区間で分割する', () => {
+  it('折れ線 (line) は折れ点を含む区間で分割する', () => {
     const a = node('a', 0, 0);
     const b = node('b', 100, 100);
-    const o = edge('o', 'a', 'b', { geometryType: 'orthogonal', controlPoints: [[100, 0]] });
+    const o = edge('o', 'a', 'b', { geometryType: 'line', controlPoints: [[100, 0]] });
     const out = splitEdgeAtPoint({ nodes: [a, b], edges: [o] }, 'o', [100, 50], 'm');
     expect(out?.nodes.find((n) => n.id === 'm')).toMatchObject({ x: 100, y: 50 });
     expect(out?.edges[0].controlPoints).toEqual([[100, 0]]);

@@ -3,6 +3,7 @@ import { WorldState } from '../src/game/WorldState';
 import { WEAPONS } from '../src/game/constants';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * テスト用ワールド生成
@@ -177,6 +178,16 @@ function findDryBuildingWestEdge(world: WorldState): { x: number; y: number } | 
   it('2.1 火炎瓶は着弾と同時に炎上ゾーンを展開し、車両・歩行者を即時着火する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 3,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
+    if (area) {
+      p1.x = area.x;
+      p1.y = area.y;
+      p1.z = world.getGroundElevationAt(p1.x, p1.y);
+    }
     p1.weapons.push({ id: 'molotov', ammo: 3 });
     p1.activeWeaponIndex = p1.weapons.length - 1;
     p1.angle = 0;

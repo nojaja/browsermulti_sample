@@ -20,7 +20,7 @@ import {
 } from './EditorLayerController';
 import {
   defaultConnectorControlPoints,
-  edgeHandlePosition,
+  edgeHandles,
   edgeHandleShape,
   type GraphHoverTarget,
   type HandleShape,
@@ -49,7 +49,7 @@ export type EditorDragMode =
   | 'tile_circle'
   | 'elev_brush';
 
-export type EditorSubTool = 'select' | 'draw' | 'stamp';
+export type EditorSubTool = 'select' | 'draw';
 
 /** 2D 描画 1 フレーム分の入力 */
 export interface Editor2DFrame {
@@ -105,6 +105,8 @@ export function drawEditor2D(frame: Editor2DFrame): void {
      */
     toScreen: (wx, wy) => [(wx - frame.camX) * frame.zoom + frame.width * 0.5, (wy - frame.camY) * frame.zoom + frame.height * 0.5],
   };
+  // チャンクレイヤー: チャンク別バイオーム色表示
+  if (dc.activeLayer === 'chunk') drawChunkBiomes(dc);
   // 標高レイヤー: 絶対値ベース (0m=黒, MAX_ELEVATION_METERS=白) のグレースケール表示
   if (dc.activeLayer === 'elevation') drawElevationCells(dc);
   // タイルレイヤー: 10m配置ブロックの区画役割表示 + 共通ドメイン自動配置ビルのシルエット表示
@@ -114,7 +116,6 @@ export function drawEditor2D(frame: Editor2DFrame): void {
   }
   drawChunkGrid(dc);
   drawGraph(dc);
-  drawStamps(dc);
   // 配置オブジェクト (object レイヤー編集時のみ表示し、graph レイヤー等で道路と混同しないようにする)
   if (dc.activeLayer === 'object') drawObjects(dc);
   drawDragPreview(dc);
@@ -149,13 +150,56 @@ function isSelectedTileBlock(sel: SelectedItemDetail | null, bx: number, by: num
 }
 
 /**
+ * チャンクセルが選択範囲に含まれるか
+ * @param sel 選択アイテム
+ * @param cx チャンク列
+ * @param cy チャンク行
+ * @returns 単一選択・範囲選択に含まれる場合は true
+ */
+function isSelectedChunkCell(sel: SelectedItemDetail | null, cx: number, cy: number): boolean {
+  if (sel?.kind === 'chunk_cell') return sel.cx === cx && sel.cy === cy;
+  if (sel?.kind === 'chunk_range') return cx >= sel.minCx && cx <= sel.maxCx && cy >= sel.minCy && cy <= sel.maxCy;
+  return false;
+}
+
+/**
+ * 処理名: チャンク別バイオーム描画
+ * @param dc 描画コンテキスト
+ */
+function drawChunkBiomes(dc: DrawContext): void {
+  const { ctx, project: p, layerCtrl, zoom } = dc;
+  const { chunksX, chunksY, biomes } = p.spec;
+  const biomeMap = new Map(biomes.map((b) => [b.id, b]));
+  const chunkPx = CHUNK_METERS * zoom;
+  for (let cy = 0; cy < chunksY; cy++) {
+    for (let cx = 0; cx < chunksX; cx++) {
+      const bId = layerCtrl.getChunkBiomeAt(cx, cy);
+      const bDef = biomeMap.get(bId);
+      const [sx, sy] = dc.toScreen(cx * CHUNK_METERS, cy * CHUNK_METERS);
+      ctx.fillStyle = bDef?.color ?? '#64748b';
+      ctx.globalAlpha = 0.45;
+      ctx.fillRect(sx, sy, chunkPx, chunkPx);
+      ctx.globalAlpha = 1.0;
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(bDef?.name ?? bId, sx + 6, sy + 16);
+      if (isSelectedChunkCell(dc.sel, cx, cy)) {
+        ctx.strokeStyle = SELECTED_COLOR;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(sx, sy, chunkPx, chunkPx);
+      }
+    }
+  }
+}
+
+/**
  * 処理名: 標高セル描画
  * @param dc 描画コンテキスト
  */
 function drawElevationCells(dc: DrawContext): void {
   const { ctx, project: p, zoom } = dc;
-  const cols = p.chunksX * TERRAIN_CELLS_PER_CHUNK;
-  const rows = p.chunksY * TERRAIN_CELLS_PER_CHUNK;
+  const cols = p.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
+  const rows = p.spec.chunksY * TERRAIN_CELLS_PER_CHUNK;
   const cellPx = TERRAIN_CELL_METERS * zoom;
   for (let ry = 0; ry < rows; ry++) {
     for (let rx = 0; rx < cols; rx++) {
@@ -216,8 +260,8 @@ function drawAutoBuildingSilhouettes(dc: DrawContext): void {
       alignToRoad: Boolean(item.alignToRoad),
     }));
   if (bldgPool.length > 0) {
-    for (let cy = 0; cy < p.chunksY; cy++) {
-      for (let cx = 0; cx < p.chunksX; cx++) {
+    for (let cy = 0; cy < p.spec.chunksY; cy++) {
+      for (let cx = 0; cx < p.spec.chunksX; cx++) {
         drawChunkSilhouettes(dc, cx, cy, bldgPool);
       }
     }
@@ -256,19 +300,20 @@ function drawChunkSilhouettes(dc: DrawContext, cx: number, cy: number, bldgPool:
  */
 function drawChunkGrid(dc: DrawContext): void {
   const { ctx, project: p } = dc;
+  const { chunksX, chunksY } = p.spec;
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
   ctx.lineWidth = 1;
-  for (let cx = 0; cx <= p.chunksX; cx++) {
+  for (let cx = 0; cx <= chunksX; cx++) {
     const [sx, sy0] = dc.toScreen(cx * CHUNK_METERS, 0);
-    const [, sy1] = dc.toScreen(cx * CHUNK_METERS, p.chunksY * CHUNK_METERS);
+    const [, sy1] = dc.toScreen(cx * CHUNK_METERS, chunksY * CHUNK_METERS);
     ctx.beginPath();
     ctx.moveTo(sx, sy0);
     ctx.lineTo(sx, sy1);
     ctx.stroke();
   }
-  for (let cy = 0; cy <= p.chunksY; cy++) {
+  for (let cy = 0; cy <= chunksY; cy++) {
     const [sx0, sy] = dc.toScreen(0, cy * CHUNK_METERS);
-    const [sx1] = dc.toScreen(p.chunksX * CHUNK_METERS, cy * CHUNK_METERS);
+    const [sx1] = dc.toScreen(chunksX * CHUNK_METERS, cy * CHUNK_METERS);
     ctx.beginPath();
     ctx.moveTo(sx0, sy);
     ctx.lineTo(sx1, sy);
@@ -326,6 +371,40 @@ function drawNodes(dc: DrawContext): void {
  * @param a 始点ノード
  * @param b 終点ノード
  */
+/**
+ * 処理名: エッジ操作点群の描画
+ * @param dc 描画コンテキスト
+ * @param edge エッジ
+ * @param a 始点ノード
+ * @param b 終点ノード
+ * @param isSelectedEdge 選択中フラグ
+ */
+function drawEdgeHandles(
+  dc: DrawContext,
+  edge: MapProject['edges'][number],
+  a: MapProject['nodes'][number],
+  b: MapProject['nodes'][number],
+  isSelectedEdge: boolean,
+): void {
+  const { ctx } = dc;
+  const shape = edgeHandleShape(edge);
+  for (const handle of edgeHandles(edge, a, b)) {
+    const [hsx, hsy] = dc.toScreen(handle.x, handle.y);
+    ctx.save();
+    ctx.globalAlpha = handle.isVirtual ? 0.45 : 1.0;
+    ctx.fillStyle = isSelectedEdge && !handle.isVirtual ? SELECTED_COLOR : '#ffffff';
+    fillHandle(ctx, shape, hsx, hsy);
+    ctx.restore();
+  }
+}
+
+/**
+ * 処理名: エッジ 1 本の描画
+ * @param dc 描画コンテキスト
+ * @param edge エッジ
+ * @param a 始点ノード
+ * @param b 終点ノード
+ */
 function drawEdge(
   dc: DrawContext,
   edge: MapProject['edges'][number],
@@ -339,17 +418,11 @@ function drawEdge(
   ctx.strokeStyle = isSelectedEdge ? SELECTED_COLOR : baseColor;
   ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[edge.roadProfile] * dc.zoom) + (isSelectedEdge || isHovered ? 4 : 0);
   strokeConnector(dc, edge.geometryType, a, b, edge.controlPoints);
-
-  if (dc.activeLayer === 'graph') {
-    const handle = edgeHandlePosition(edge, a, b);
-    const [hsx, hsy] = dc.toScreen(handle.x, handle.y);
-    ctx.fillStyle = isSelectedEdge ? SELECTED_COLOR : '#ffffff';
-    fillHandle(ctx, edgeHandleShape(edge), hsx, hsy);
-  }
+  if (dc.activeLayer === 'graph') drawEdgeHandles(dc, edge, a, b, isSelectedEdge);
 }
 
 /**
- * 処理名: 操作点の描画（丸: 直線 / 四角: カギ線 / ひし形: 曲線）
+ * 処理名: 操作点の描画（丸: 直線 / ひし形: 曲線）
  * @param ctx 描画先
  * @param shape 操作点の形
  * @param x 画面 X
@@ -358,9 +431,7 @@ function drawEdge(
 function fillHandle(ctx: CanvasRenderingContext2D, shape: HandleShape, x: number, y: number): void {
   const r = 5;
   ctx.beginPath();
-  if (shape === 'square') {
-    ctx.rect(x - r, y - r, r * 2, r * 2);
-  } else if (shape === 'diamond') {
+  if (shape === 'diamond') {
     ctx.moveTo(x, y - r - 1);
     ctx.lineTo(x + r + 1, y);
     ctx.lineTo(x, y + r + 1);
@@ -376,10 +447,30 @@ function fillHandle(ctx: CanvasRenderingContext2D, shape: HandleShape, x: number
 }
 
 /**
+ * 処理名: スプライン曲線のパス描画
+ * @param dc 描画コンテキスト
+ * @param bx 終点画面 X
+ * @param by 終点画面 Y
+ * @param controlPoints 制御点列
+ */
+function strokeSpline(dc: DrawContext, bx: number, by: number, controlPoints: Array<[number, number]>): void {
+  const { ctx } = dc;
+  for (let i = 0; i < controlPoints.length; i++) {
+    const [cx, cy] = dc.toScreen(controlPoints[i][0], controlPoints[i][1]);
+    if (i === controlPoints.length - 1) {
+      ctx.quadraticCurveTo(cx, cy, bx, by);
+    } else {
+      const [nx, ny] = dc.toScreen(controlPoints[i + 1][0], controlPoints[i + 1][1]);
+      ctx.quadraticCurveTo(cx, cy, (cx + nx) * 0.5, (cy + ny) * 0.5);
+    }
+  }
+}
+
+/**
  * 処理名: コネクタ形状の線描画
  *
  * 処理概要:
- * 曲線は 2 次ベジェ、カギ線などの折れ線は制御点を順に結び、制御点の無い線は直線で描く
+ * 曲線は 2 次ベジェ（複数点は区分的 2 次ベジェ）、直線は制御点を順に結び、制御点の無い線は直線で描く
  *
  * 実装理由:
  * 既存エッジと配置中プレビューで同じ形状を描くため
@@ -406,8 +497,7 @@ function strokeConnector(
   ctx.beginPath();
   ctx.moveTo(ax, ay);
   if (type === 'spline' && controlPoints.length > 0) {
-    const [cx, cy] = dc.toScreen(controlPoints[0][0], controlPoints[0][1]);
-    ctx.quadraticCurveTo(cx, cy, bx, by);
+    strokeSpline(dc, bx, by, controlPoints);
   } else {
     for (const [px, py] of controlPoints) {
       const [sx, sy] = dc.toScreen(px, py);
@@ -419,24 +509,62 @@ function strokeConnector(
 }
 
 /**
- * 処理名: 建物スタンプ描画
- * @param dc 描画コンテキスト
+ * 処理名: オブジェクトの向き矢印描画
+ * @param ctx 描画コンテキスト
+ * @param sx 中心 X
+ * @param sy 中心 Y
+ * @param radius 矢印長
+ * @param rad 向き（ラジアン）
  */
-function drawStamps(dc: DrawContext): void {
-  const { ctx, project: p, manifest, zoom } = dc;
-  for (const st of p.manualStamps) {
-    const item = manifest.items[st.assetId];
-    const w = (item?.boundsMeters[0] ?? 10) * zoom;
-    const d = (item?.boundsMeters[2] ?? 10) * zoom;
-    const [sx, sy] = dc.toScreen(st.x, st.y);
-    ctx.fillStyle = item?.previewColor ?? '#94a3b8';
-    ctx.fillRect(sx - w * 0.5, sy - d * 0.5, w, d);
-    if (dc.sel?.kind === 'stamp' && dc.sel.id === st.id) {
-      ctx.strokeStyle = SELECTED_COLOR;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(sx - w * 0.5 - 2, sy - d * 0.5 - 2, w + 4, d + 4);
-    }
-  }
+function drawFacingArrow(ctx: CanvasRenderingContext2D, sx: number, sy: number, radius: number, rad: number): void {
+  const tipX = sx + Math.cos(rad) * radius;
+  const tipY = sy + Math.sin(rad) * radius;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+  const headLen = Math.max(4, radius * 0.35);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(tipX - Math.cos(rad - 0.5) * headLen, tipY - Math.sin(rad - 0.5) * headLen);
+  ctx.lineTo(tipX - Math.cos(rad + 0.5) * headLen, tipY - Math.sin(rad + 0.5) * headLen);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * 処理名: その他アセット配置オブジェクトの描画
+ * @param dc 描画コンテキスト
+ * @param obj 配置オブジェクト
+ * @param sx 画面 X
+ * @param sy 画面 Y
+ * @param isSelected 選択中フラグ
+ */
+function drawOtherAssetObject(
+  dc: DrawContext,
+  obj: MapProject['objects'] extends Array<infer T> | undefined ? T : never,
+  sx: number,
+  sy: number,
+  isSelected: boolean,
+): void {
+  const { ctx, manifest, zoom } = dc;
+  const item = obj.assetId ? manifest.items[obj.assetId] : undefined;
+  const w = (item?.boundsMeters[0] ?? 10) * zoom;
+  const d = (item?.boundsMeters[2] ?? 10) * zoom;
+  const rad = obj.rotationRad ?? 0;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(rad);
+  ctx.fillStyle = item?.previewColor ?? '#94a3b8';
+  ctx.fillRect(-w * 0.5, -d * 0.5, w, d);
+  ctx.strokeStyle = isSelected ? SELECTED_COLOR : '#0f172a';
+  ctx.lineWidth = isSelected ? 2.5 : 1;
+  ctx.strokeRect(-w * 0.5, -d * 0.5, w, d);
+  ctx.restore();
+  drawFacingArrow(ctx, sx, sy, Math.max(10, Math.min(w, d) * 0.45), rad);
 }
 
 /**
@@ -444,17 +572,23 @@ function drawStamps(dc: DrawContext): void {
  * @param dc 描画コンテキスト
  */
 function drawObjects(dc: DrawContext): void {
-  const { ctx } = dc;
+  const { ctx, zoom } = dc;
   for (const obj of resolveWorldObjects(dc.project)) {
     const [sx, sy] = dc.toScreen(obj.x, obj.y);
     const isSelected = dc.sel?.kind === 'object' && dc.sel.id === obj.id;
+    if (obj.kind === 'other_asset' && obj.assetId) {
+      drawOtherAssetObject(dc, obj, sx, sy, isSelected);
+      continue;
+    }
+    const r = Math.max(6, 5 * zoom);
     ctx.fillStyle = OBJECT_KIND_META[obj.kind].color;
     ctx.beginPath();
-    ctx.arc(sx, sy, Math.max(5, 4 * dc.zoom), 0, Math.PI * 2);
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = isSelected ? SELECTED_COLOR : '#0f172a';
     ctx.lineWidth = isSelected ? 2.5 : 1;
     ctx.stroke();
+    drawFacingArrow(ctx, sx, sy, r + 6, obj.rotationRad ?? 0);
   }
 }
 
@@ -521,6 +655,13 @@ function drawBrushCursor(dc: DrawContext): void {
       const hPx = (bounds.maxRy - bounds.minRy + 1) * TERRAIN_CELL_METERS * zoom;
       ctx.rect(rx0, ry0, wPx, hPx);
     }
+    ctx.stroke();
+  } else if (dc.activeLayer === 'chunk' && layerCtrl.getChunkBrushMode() === 'pen') {
+    const rPx = (layerCtrl.getChunkBrushRadius() - 0.5) * CHUNK_METERS * zoom;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(hx, hy, Math.max(8, rPx), 0, Math.PI * 2);
     ctx.stroke();
   } else if (dc.activeLayer === 'tile' && layerCtrl.getTileBrushMode() === 'pen') {
     const rPx = (layerCtrl.getTileBrushRadius() - 0.5) * PLACEMENT_BLOCK_METERS * zoom;

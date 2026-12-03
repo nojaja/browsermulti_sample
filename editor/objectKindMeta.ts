@@ -20,4 +20,5 @@ export const OBJECT_KIND_META: Record<MapObjectKind, { label: string; color: str
   traffic_light: { label: '信号機', color: '#f97316' },
   paint_shop: { label: '塗装修理ショップ', color: '#eab308' },
   crusher: { label: 'カークラッシャー', color: '#dc2626' },
+  other_asset: { label: 'その他アセット', color: '#94a3b8' },
 };

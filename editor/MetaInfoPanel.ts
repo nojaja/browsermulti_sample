@@ -1,0 +1,188 @@
+import type { BiomeDefinition, MapProject } from '../domain/schema/mapSchema';
+import type { EditorLayerController } from './EditorLayerController';
+
+const FIELD_INPUT =
+  'width:100%;background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:6px 8px;font-size:12px;';
+const CARD_STYLE = 'background:#1e293b;border:1px solid #334155;border-radius:6px;padding:14px;margin-bottom:16px;max-width:860px;';
+
+/**
+ * 処理名: バイオーム行の HTML 生成
+ * @param b バイオーム定義
+ * @param idx インデックス
+ * @returns 行 HTML
+ */
+function biomeRowHtml(b: BiomeDefinition, idx: number): string {
+  return (
+    `<div data-biome-idx="${idx}" style="display:grid;grid-template-columns:130px 1fr 70px 80px 80px 60px;gap:6px;align-items:center;margin-bottom:6px;">` +
+    `<input class="meta-biome-id" value="${b.id}" placeholder="id" style="${FIELD_INPUT}" />` +
+    `<input class="meta-biome-name" value="${b.name}" placeholder="表示名" style="${FIELD_INPUT}" />` +
+    `<input class="meta-biome-color" type="color" value="${b.color ?? '#64748b'}" style="width:100%;height:30px;background:#0f172a;border:1px solid #334155;border-radius:4px;" />` +
+    `<input class="meta-biome-car" type="number" value="${b.carDensity ?? 600}" title="車両密度" style="${FIELD_INPUT}" />` +
+    `<input class="meta-biome-ped" type="number" value="${b.pedDensity ?? 600}" title="歩行者密度" style="${FIELD_INPUT}" />` +
+    `<button type="button" class="meta-biome-del" data-del-idx="${idx}" style="background:#991b1b;border-color:#ef4444;">削除</button>` +
+    `</div>`
+  );
+}
+
+/**
+ * 処理名: メタ情報編集パネルの描画と配線
+ *
+ * 処理概要:
+ * マップの spec（id・名称・説明・chunksX/Y・seed・環状列車・バイオーム定義一覧）および style を編集する UI を描画する
+ *
+ * 実装理由:
+ * メタ情報編集ビューをエディタ本体から分離し、見通しよく Undo 可能な編集を行うため
+ * @param container 描画先コンテナ
+ * @param project 現在のプロジェクト
+ * @param layerCtrl 編集コントローラ
+ * @param onChanged 変更後の再描画コールバック
+ */
+export function renderMetaInfoPanel(
+  container: HTMLElement,
+  project: MapProject,
+  layerCtrl: EditorLayerController,
+  onChanged: () => void,
+): void {
+  const { spec, style } = project;
+  const buildingStyle = style?.buildingStyle ?? '';
+  container.innerHTML =
+    `<h2 style="margin:0 0 12px;color:#38bdf8;">マップメタ情報編集</h2>` +
+    `<div style="${CARD_STYLE}">` +
+    `<h3 style="margin:0 0 10px;font-size:14px;">基本仕様 (spec)</h3>` +
+    `<div style="display:grid;grid-template-columns:160px 1fr;gap:8px 12px;align-items:center;">` +
+    `<label>マップ ID:</label><input id="meta-spec-id" value="${spec.id ?? project.id ?? ''}" style="${FIELD_INPUT}" />` +
+    `<label>マップ名:</label><input id="meta-spec-name" value="${spec.name}" style="${FIELD_INPUT}" />` +
+    `<label>説明:</label><input id="meta-spec-desc" value="${spec.description}" style="${FIELD_INPUT}" />` +
+    `<label>チャンクサイズ (X × Y):</label><div style="display:flex;gap:8px;align-items:center;">` +
+    `<input id="meta-spec-cx" type="number" min="1" max="16" value="${spec.chunksX}" style="${FIELD_INPUT}width:90px;" />` +
+    `<span>×</span>` +
+    `<input id="meta-spec-cy" type="number" min="1" max="16" value="${spec.chunksY}" style="${FIELD_INPUT}width:90px;" />` +
+    `</div>` +
+    `<label>ワールドシード (seed):</label><input id="meta-spec-seed" type="number" value="${spec.seed}" style="${FIELD_INPUT}width:160px;" />` +
+    `<label>環状鉄道 (hasCircularTrain):</label><input id="meta-spec-train" type="checkbox"${spec.hasCircularTrain ? ' checked' : ''} style="width:18px;height:18px;" />` +
+    `<label>描画スタイル (style):</label><select id="meta-style-building" style="${FIELD_INPUT}width:220px;">` +
+    `<option value=""${buildingStyle === '' ? ' selected' : ''}>未指定 (デフォルト: v3_glb)</option>` +
+    `<option value="v3_glb"${buildingStyle === 'v3_glb' ? ' selected' : ''}>v3_glb (3Dモデル)</option>` +
+    `<option value="v2_window_box"${buildingStyle === 'v2_window_box' ? ' selected' : ''}>v2_window_box (窓付き箱ビル)</option>` +
+    `</select>` +
+    `</div></div>` +
+    `<div style="${CARD_STYLE}">` +
+    `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">` +
+    `<h3 style="margin:0;font-size:14px;">バイオーム定義 (spec.biomes)</h3>` +
+    `<button id="meta-biome-add" type="button" class="primary">+ バイオーム追加</button>` +
+    `</div>` +
+    `<div style="display:grid;grid-template-columns:130px 1fr 70px 80px 80px 60px;gap:6px;font-size:11px;color:#94a3b8;margin-bottom:4px;">` +
+    `<span>ID</span><span>名称</span><span>色</span><span>車両密度</span><span>歩行者密度</span><span>操作</span></div>` +
+    `<div id="meta-biome-list">${spec.biomes.map((b, i) => biomeRowHtml(b, i)).join('')}</div>` +
+    `</div>`;
+
+  bindMetaInputs(container, project, layerCtrl, onChanged);
+}
+
+/**
+ * 処理名: メタ情報入力のイベント配線
+ * @param container パネル要素
+ * @param project プロジェクト
+ * @param layerCtrl 編集コントローラ
+ * @param onChanged 更新後コールバック
+ */
+function bindMetaInputs(
+  container: HTMLElement,
+  project: MapProject,
+  layerCtrl: EditorLayerController,
+  onChanged: () => void,
+): void {
+  /**
+   * ID で入力要素を取得する
+   * @param id 要素 ID
+   * @returns 入力要素
+   */
+  const byId = (id: string) => container.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`);
+  byId('meta-spec-id')?.addEventListener('change', (e) => {
+    layerCtrl.updateMetaSpec({ id: (e.target as HTMLInputElement).value.trim() });
+    onChanged();
+  });
+  byId('meta-spec-name')?.addEventListener('change', (e) => {
+    layerCtrl.updateMetaSpec({ name: (e.target as HTMLInputElement).value });
+    onChanged();
+  });
+  byId('meta-spec-desc')?.addEventListener('change', (e) => {
+    layerCtrl.updateMetaSpec({ description: (e.target as HTMLInputElement).value });
+    onChanged();
+  });
+  /**
+   * チャンクサイズ変更を反映する
+   */
+  const applySize = () => {
+    const cx = Number((byId('meta-spec-cx') as HTMLInputElement)?.value ?? project.spec.chunksX);
+    const cy = Number((byId('meta-spec-cy') as HTMLInputElement)?.value ?? project.spec.chunksY);
+    layerCtrl.updateMetaSpec({ chunksX: cx, chunksY: cy });
+    onChanged();
+  };
+  byId('meta-spec-cx')?.addEventListener('change', applySize);
+  byId('meta-spec-cy')?.addEventListener('change', applySize);
+  byId('meta-spec-seed')?.addEventListener('change', (e) => {
+    layerCtrl.updateMetaSpec({ seed: Number((e.target as HTMLInputElement).value) || 0 });
+    onChanged();
+  });
+  byId('meta-spec-train')?.addEventListener('change', (e) => {
+    layerCtrl.updateMetaSpec({ hasCircularTrain: (e.target as HTMLInputElement).checked });
+    onChanged();
+  });
+  byId('meta-style-building')?.addEventListener('change', (e) => {
+    const v = (e.target as HTMLSelectElement).value;
+    layerCtrl.updateMetaStyle(v ? (v as 'v2_window_box' | 'v3_glb') : undefined);
+    onChanged();
+  });
+  bindBiomeListInputs(container, project, layerCtrl, onChanged);
+}
+
+/**
+ * 処理名: バイオーム一覧入力のイベント配線
+ * @param container パネル要素
+ * @param project プロジェクト
+ * @param layerCtrl 編集コントローラ
+ * @param onChanged 更新後コールバック
+ */
+function bindBiomeListInputs(
+  container: HTMLElement,
+  project: MapProject,
+  layerCtrl: EditorLayerController,
+  onChanged: () => void,
+): void {
+  /**
+   * バイオーム入力欄の変更をメタ情報へ反映する
+   */
+  const syncBiomes = () => {
+    const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-biome-idx]'));
+    const next: BiomeDefinition[] = rows.map((row, idx) => {
+      const prev = project.spec.biomes[idx] ?? { id: `biome_${idx}`, name: `バイオーム${idx}` };
+      const id = row.querySelector<HTMLInputElement>('.meta-biome-id')?.value.trim() || prev.id;
+      const name = row.querySelector<HTMLInputElement>('.meta-biome-name')?.value ?? prev.name;
+      const color = row.querySelector<HTMLInputElement>('.meta-biome-color')?.value ?? prev.color;
+      const carDensity = Number(row.querySelector<HTMLInputElement>('.meta-biome-car')?.value ?? 600);
+      const pedDensity = Number(row.querySelector<HTMLInputElement>('.meta-biome-ped')?.value ?? 600);
+      return { ...prev, id, name, color, carDensity, pedDensity };
+    });
+    layerCtrl.updateMetaSpec({ biomes: next });
+    onChanged();
+  };
+  container.querySelector('#meta-biome-add')?.addEventListener('click', () => {
+    const n = project.spec.biomes.length + 1;
+    const next = [...project.spec.biomes, { id: `biome_${n}`, name: `新規バイオーム ${n}`, color: '#38bdf8', carDensity: 600, pedDensity: 600 }];
+    layerCtrl.updateMetaSpec({ biomes: next });
+    onChanged();
+  });
+  container.querySelectorAll<HTMLElement>('.meta-biome-del').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (project.spec.biomes.length <= 1) return;
+      const delIdx = Number(btn.dataset.delIdx);
+      const next = project.spec.biomes.filter((_, i) => i !== delIdx);
+      layerCtrl.updateMetaSpec({ biomes: next });
+      onChanged();
+    });
+  });
+  container.querySelectorAll('#meta-biome-list input').forEach((inp) => {
+    inp.addEventListener('change', syncBiomes);
+  });
+}

@@ -485,7 +485,7 @@ function selectFittingPrimaryBlueprint(
   const [wx, wy] = blockCenter(ctx.cx, ctx.cy, bx, by);
   if (getProjectTerrainSurface(project).evaluate(wx, wy).slopeRadians > 0.45) return undefined;
   const area = findTopPriorityArea(project.zoningAreas, wx, wy);
-  const areaSeed = area ? project.seed ^ area.seed : project.seed;
+  const areaSeed = area ? project.spec.seed ^ area.seed : project.spec.seed;
   const chosen = choosePrimaryBlueprint(area, primaryPool, wx, wy, areaSeed);
   return chosen && canFitSpan(ctx.blocked, ctx.occupied, bx, by, chosen.span) ? chosen : undefined;
 }
@@ -508,7 +508,7 @@ function placeFallbackBlocks(ctx: ChunkPlacementContext, fallbackPool: Blueprint
   for (const { bx, by } of ctx.coords) {
     if (ctx.occupied[by][bx]) continue;
     const [wx, wy] = blockCenter(ctx.cx, ctx.cy, bx, by);
-    const fb = selectBlueprintRendezvous(fallbackPool, wx, wy, ctx.project.seed);
+    const fb = selectBlueprintRendezvous(fallbackPool, wx, wy, ctx.project.spec.seed);
     ctx.occupied[by][bx] = true;
     results.push({ bx, by, assetId: fb.assetId, rotationRad: 0, isFallback: true });
   }

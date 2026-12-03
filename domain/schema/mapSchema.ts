@@ -12,7 +12,7 @@ export const DEFAULT_WORLD_CHUNKS_Y = 30;
 export type RoadProfileId = 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
 export type MedianStyleId = 'none' | 'planted_trees' | 'guardrail_lights' | 'expressway_pillars';
 export type SidewalkPatternId = 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';
-export type EdgeGeometryKind = 'line' | 'spline' | 'orthogonal';
+export type EdgeGeometryKind = 'line' | 'spline';
 export type EdgeElevationMode = 'ground' | 'viaduct' | 'custom';
 export type AssetRenderMode = 'mesh_3d' | 'sprite_stack';
 
@@ -103,7 +103,10 @@ export type MapObjectKind =
   | 'vending'
   | 'traffic_light'
   | 'paint_shop'
-  | 'crusher';
+  | 'crusher'
+  | 'other_asset';
+
+export type MapObjectHeightMode = 'terrain' | 'manual';
 
 export interface MapObjectPlacement {
   id: string;
@@ -111,25 +114,47 @@ export interface MapObjectPlacement {
   x: number;
   y: number;
   z: number;
+  rotationRad?: number;
+  heightMode?: MapObjectHeightMode;
   subKind?: string;
+  weaponId?: string;
+  assetId?: string;
+}
+
+export interface BiomeDefinition {
+  id: string;
+  name: string;
+  color?: string;
+  carDensity?: number;
+  pedDensity?: number;
+  carMultiplier?: number;
+  pedMultiplier?: number;
+  goodCarRatio?: number;
+  badCarRatio?: number;
+  policeCarRatio?: number;
+  gangCarRatio?: number;
+  carthiefRatio?: number;
+  muggerRatio?: number;
+  elvisRatio?: number;
+  gangCharRatio?: number;
+  policePedRatio?: number;
 }
 
 export interface MapSpecMeta {
+  id?: string;
   name: string;
   description: string;
-  width: number;
-  height: number;
+  chunksX: number;
+  chunksY: number;
   seed: number;
   hasCircularTrain: boolean;
+  biomes: BiomeDefinition[];
 }
 
 export interface MapProject {
   version: string;
   id?: string;
-  spec?: MapSpecMeta;
-  seed: number;
-  chunksX: number;
-  chunksY: number;
+  spec: MapSpecMeta;
   style?: {
     buildingStyle?: 'v2_window_box' | 'v3_glb';
   };
@@ -137,9 +162,8 @@ export interface MapProject {
   edges: MapEdge[];
   zoningAreas: ZoningArea[];
   terrainCells: TerrainCell[];
-  manualStamps: ManualStamp[];
   objects?: MapObjectPlacement[];
-  suppressedObjectIds?: string[];
+  chunkBiomes?: Record<string, string>;
   tileRoles?: Record<string, string>;
 }
 

@@ -170,14 +170,20 @@ function editorProject(): MapProject {
   const cols = 2 * TERRAIN_CELLS_PER_CHUNK;
   return {
     version: '3.0',
-    seed: 1,
-    chunksX: 2,
-    chunksY: 2,
+    spec: {
+      id: 'norm',
+      name: 'norm',
+      description: '',
+      chunksX: 2,
+      chunksY: 2,
+      seed: 1,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes: [node('n1', 100, 200), node('n2', 300, 200)],
     edges: [edge('e1', 'n1', 'n2')],
     zoningAreas: [],
     terrainCells: Array.from({ length: cols * cols }, () => ({ z: 0, slopeEast: false, slopeSouth: false })),
-    manualStamps: [],
   };
 }
 

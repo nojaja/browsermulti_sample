@@ -1,7 +1,75 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AssetManifest, MapProject } from '../domain/schema/mapSchema';
-import { convertV2MapToV3Project, runBuildAssets, runBuildMap, runImportMap, runLintMap } from './cli_pipeline';
+import {
+  type DemInputData,
+  type ImportMapOptions,
+  convertV2MapToV3Project,
+  runBuildAssets,
+  runBuildMap,
+  runImportMap,
+  runLintMap,
+} from './cli_pipeline';
+
+function parseImportMapArgs(argv: string[], root: string): {
+  osmPath: string;
+  demPath?: string;
+  outPath: string;
+  mapId: string;
+  clipToKannana: boolean;
+  elevationScale: number;
+  elevationStep?: number;
+  mergePath?: string;
+} {
+  let osmPath = '';
+  let demPath: string | undefined;
+  let outPath: string | undefined;
+  let mapId = 'imported_map';
+  let clipToKannana = true;
+  let elevationScale = 1.0;
+  let elevationStep: number | undefined;
+  let mergePath: string | undefined;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--dem' && argv[i + 1]) {
+      demPath = argv[++i];
+    } else if (arg === '--out' && argv[i + 1]) {
+      outPath = argv[++i];
+    } else if (arg === '--id' && argv[i + 1]) {
+      mapId = argv[++i];
+    } else if (arg === '--merge' && argv[i + 1]) {
+      mergePath = argv[++i];
+    } else if (arg === '--elevation-scale' && argv[i + 1]) {
+      const parsed = Number.parseFloat(argv[++i]);
+      if (Number.isFinite(parsed)) elevationScale = parsed;
+    } else if (arg === '--elevation-step' && argv[i + 1]) {
+      const parsed = Number.parseFloat(argv[++i]);
+      if (Number.isFinite(parsed) && parsed > 0) elevationStep = parsed;
+    } else if (arg === '--no-clip') {
+      clipToKannana = false;
+    } else if (!arg.startsWith('--') && !osmPath) {
+      osmPath = arg;
+    }
+  }
+
+  if (!osmPath) {
+    throw new Error(
+      'Usage: import:map <osm-json-path> [--dem <dem-json-path>] [--id <map-id>] [--out <out-json-path>] [--no-clip] [--elevation-scale <n>] [--elevation-step <n>] [--merge <project-json>]',
+    );
+  }
+
+  return {
+    osmPath,
+    demPath,
+    outPath: outPath ? path.resolve(outPath) : path.join(root, 'assets', 'map', 'v3', `${mapId}.json`),
+    mapId,
+    clipToKannana,
+    elevationScale,
+    elevationStep,
+    mergePath,
+  };
+}
 
 async function main(): Promise<void> {
   const command = process.argv[2];
@@ -59,15 +127,29 @@ async function main(): Promise<void> {
   }
 
   if (command === 'import:map') {
-    const osmPath = process.argv[3];
-    if (!osmPath) {
-      throw new Error('Usage: import:map <osm-json-path>');
-    }
-    const osmInput = JSON.parse(fs.readFileSync(path.resolve(osmPath), 'utf8'));
-    const project = runImportMap({ osmInput });
-    fs.mkdirSync(path.dirname(projectFile), { recursive: true });
-    fs.writeFileSync(projectFile, JSON.stringify(project, null, 2), 'utf8');
-    console.log(`[import:map] written to ${projectFile}`);
+    const parsed = parseImportMapArgs(process.argv.slice(3), root);
+    const osmInput = JSON.parse(fs.readFileSync(path.resolve(parsed.osmPath), 'utf8')) as ImportMapOptions['osmInput'];
+    const demInput = parsed.demPath
+      ? (JSON.parse(fs.readFileSync(path.resolve(parsed.demPath), 'utf8')) as DemInputData)
+      : undefined;
+    const existingProject = parsed.mergePath
+      ? (JSON.parse(fs.readFileSync(path.resolve(parsed.mergePath), 'utf8')) as MapProject)
+      : undefined;
+
+    const project = runImportMap({
+      osmInput,
+      demInput,
+      existingProject,
+      clipToKannana: parsed.clipToKannana,
+      mapId: parsed.mapId,
+      elevationScale: parsed.elevationScale,
+      elevationStep: parsed.elevationStep,
+    });
+    fs.mkdirSync(path.dirname(parsed.outPath), { recursive: true });
+    fs.writeFileSync(parsed.outPath, JSON.stringify(project, null, 2), 'utf8');
+    console.log(
+      `[import:map] id=${project.id ?? parsed.mapId}, nodes=${project.nodes.length}, edges=${project.edges.length}, terrainCells=${project.terrainCells.length} -> ${path.relative(root, parsed.outPath)}`,
+    );
     return;
   }
 
@@ -82,7 +164,7 @@ async function main(): Promise<void> {
       const v3Project = convertV2MapToV3Project(v2Raw as Parameters<typeof convertV2MapToV3Project>[0]);
       const outPath = path.join(v3Dir, file);
       fs.writeFileSync(outPath, JSON.stringify(v3Project, null, 2), 'utf8');
-      console.log(`[convert:v2] ${file} -> ${path.relative(root, outPath)} (${v3Project.chunksX}x${v3Project.chunksY} chunks)`);
+      console.log(`[convert:v2] ${file} -> ${path.relative(root, outPath)} (${v3Project.spec.chunksX}x${v3Project.spec.chunksY} chunks)`);
     }
     return;
   }

@@ -34,9 +34,16 @@ function createEmptyProject(chunksX = 2, chunksY = 2): MapProject {
   const rows = chunksY * TERRAIN_CELLS_PER_CHUNK;
   return {
     version: '3.0',
-    seed: 2026,
-    chunksX,
-    chunksY,
+    spec: {
+      id: 'empty',
+      name: 'empty',
+      description: '',
+      chunksX,
+      chunksY,
+      seed: 2026,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes: [],
     edges: [],
     zoningAreas: [],
@@ -45,7 +52,6 @@ function createEmptyProject(chunksX = 2, chunksY = 2): MapProject {
       slopeEast: true,
       slopeSouth: true,
     })),
-    manualStamps: [],
   };
 }
 
@@ -72,8 +78,8 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
         ways: [{ id: 'w1', nodeIds: ['o1', 'o2'], highway: 'primary', lanes: 4 }],
       },
     });
-    project.chunksX = 4;
-    project.chunksY = 4;
+    project.spec.chunksX = 4;
+    project.spec.chunksY = 4;
     project.terrainCells = project.terrainCells.slice(0, 4 * 4 * 64);
 
     const issues = runLintMap(project, assetRes.manifest);
@@ -362,7 +368,7 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
     const store = new MapEditorStore(createEmptyProject(2, 2));
     expect(() => MapEditorStore.importJson('{ invalid json')).toThrow();
     expect(() => MapEditorStore.importJson('{"version":"1.0"}')).toThrow();
-    expect(store.getProject().chunksX).toBe(2);
+    expect(store.getProject().spec.chunksX).toBe(2);
   });
 
   const isCiOrCoverage = Boolean(process.env.CI) || process.argv.includes('--coverage');

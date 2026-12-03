@@ -125,7 +125,9 @@ export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfa
   };
 }
 
-type WalkProject = Pick<MapProject, 'terrainCells' | 'chunksX' | 'nodes' | 'edges'>;
+type WalkProject = Pick<MapProject, 'terrainCells' | 'nodes' | 'edges'> & {
+  spec: Pick<MapProject['spec'], 'chunksX'>;
+};
 
 /** 地上の車道・歩道の範囲（歩行者が車道か歩道かを見分ける。npc_vehicle_ai_spec.md §7.6） */
 export interface RoadSurfaceQuery {
@@ -172,11 +174,17 @@ export function getProjectRoadSurfaces(project: WalkProject): RoadSurfaceQuery {
  */
 function projectSurfaces(project: WalkProject): CacheEntry {
   const hit = cache.get(project);
-  if (hit && hit.terrainCells === project.terrainCells && hit.chunksX === project.chunksX && hit.nodes === project.nodes && hit.edges === project.edges) {
+  if (
+    hit &&
+    hit.terrainCells === project.terrainCells &&
+    hit.chunksX === project.spec.chunksX &&
+    hit.nodes === project.nodes &&
+    hit.edges === project.edges
+  ) {
     return hit;
   }
   const terrain = getProjectTerrainSurface(project);
-  const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX, terrain);
+  const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX, terrain);
   const index = buildWalkSurfaceIndex([road.layer1RoadVertices, road.layer1SidewalkVertices], terrain);
   const roadOnly = buildWalkSurfaceIndex([road.layer1RoadVertices], terrain);
   const sidewalk = buildWalkSurfaceIndex([road.layer1SidewalkVertices], terrain);
@@ -196,7 +204,14 @@ function projectSurfaces(project: WalkProject): CacheEntry {
      */
     isSidewalk: (x, y) => sidewalk.heightAt(x, y) !== null,
   };
-  const entry = { terrainCells: project.terrainCells, chunksX: project.chunksX, nodes: project.nodes, edges: project.edges, index, surfaces };
+  const entry = {
+    terrainCells: project.terrainCells,
+    chunksX: project.spec.chunksX,
+    nodes: project.nodes,
+    edges: project.edges,
+    index,
+    surfaces,
+  };
   cache.set(project, entry);
   return entry;
 }

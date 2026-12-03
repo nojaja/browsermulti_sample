@@ -10,7 +10,9 @@ import { type RoadLayout, resolveRoadLayout } from './roadLayout';
 /** 道路帯の余白（歩道外縁から, m） */
 const CORRIDOR_MARGIN = 1.0;
 
-type TerrainProject = Pick<MapProject, 'terrainCells' | 'chunksX' | 'nodes' | 'edges'>;
+type TerrainProject = Pick<MapProject, 'terrainCells' | 'nodes' | 'edges'> & {
+  spec: Pick<MapProject['spec'], 'chunksX'>;
+};
 
 /**
  * 地上道路の道路帯を集める。
@@ -47,7 +49,7 @@ export function collectGroundCorridors(nodes: MapNode[], edges: MapEdge[], layou
 export function buildProjectTerrainSurface(project: TerrainProject): TerrainSurface {
   return buildTerrainSurface({
     cells: project.terrainCells,
-    chunksX: project.chunksX,
+    chunksX: project.spec.chunksX,
     corridors: collectGroundCorridors(project.nodes, project.edges),
   });
 }
@@ -69,10 +71,22 @@ const cache = new WeakMap<object, CacheEntry>();
  */
 export function getProjectTerrainSurface(project: TerrainProject): TerrainSurface {
   const hit = cache.get(project);
-  if (hit && hit.terrainCells === project.terrainCells && hit.chunksX === project.chunksX && hit.nodes === project.nodes && hit.edges === project.edges) {
+  if (
+    hit &&
+    hit.terrainCells === project.terrainCells &&
+    hit.chunksX === project.spec.chunksX &&
+    hit.nodes === project.nodes &&
+    hit.edges === project.edges
+  ) {
     return hit.surface;
   }
   const surface = buildProjectTerrainSurface(project);
-  cache.set(project, { terrainCells: project.terrainCells, chunksX: project.chunksX, nodes: project.nodes, edges: project.edges, surface });
+  cache.set(project, {
+    terrainCells: project.terrainCells,
+    chunksX: project.spec.chunksX,
+    nodes: project.nodes,
+    edges: project.edges,
+    surface,
+  });
   return surface;
 }

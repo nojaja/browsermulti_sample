@@ -133,7 +133,7 @@ export const BIOME_NAMES: Record<BiomeId, string> = {
   bay_warehouse: '芝浦・東京湾岸埠頭',
 };
 
-export const ELEVATION_STEP_METERS = 1.5;
+export const ELEVATION_STEP_METERS = 0.5;
 
 /** タイルの標高レベル（0: 地上, 1: 中層, 2: 高層） */
 export type ElevationLevel = 0 | 1 | 2;

@@ -3,6 +3,7 @@ import { WorldState, computeVehicleObbContact } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { VEHICLES, VehicleCategory } from '../src/game/constants';
 import { TileType } from '../src/map/MapData';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * テスト用ワールド生成
@@ -589,12 +590,23 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
 describe('ジャンプ中の弾丸回避仕様', () => {
   it('プレイヤーはジャンプ中の間は銃弾が当たらず、着地後は銃弾が当たる', () => {
     const world = createTestWorld();
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 3,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
     const shooter = world.addPlayer('p1', 'Shooter', false);
     const target = world.addPlayer('p2', 'Jumper', false);
     shooter.invulnTimer = 0;
     target.invulnTimer = 0;
+    if (area) {
+      shooter.x = area.x - 4;
+      shooter.y = area.y;
+      shooter.z = world.getGroundElevationAt(shooter.x, shooter.y);
+    }
     target.x = shooter.x + 6;
     target.y = shooter.y;
+    target.z = world.getGroundElevationAt(target.x, target.y);
     const initialHp = target.hp;
 
     // ターゲットをジャンプさせる

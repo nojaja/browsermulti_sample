@@ -10,6 +10,7 @@ import {
   ROAD_ARROW_LEFT,
 } from '../src/map/MapData';
 import { WorldState } from '../src/game/WorldState';
+import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
 
 describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路緑矢印・機能ゾーン', () => {
   it('特殊・公共交通・勢力・軍隊車両カテゴリがすべて定義されている', () => {
@@ -294,10 +295,17 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     expect(world.npcManager.pedestrians).toHaveLength(0);
   });
 
-  it('マップのアイテム出現ポイント (pickupSpawns) が従来比2倍（ブロック数の約3〜4倍）生成される', () => {
+  it('v3 マップのアイテム出現ポイント (pickupSpawns) は自動生成されず、手動配置オブジェクトのみを反映する', () => {
     const shibuya = generateCityMap('shibuya');
-    expect(shibuya.pickupSpawns.length).toBeGreaterThanOrEqual(shibuya.blocks.length * 3.0);
+    const shibuyaProj = getCachedV3MapProject('shibuya')!;
+    const shibuyaPickups = (shibuyaProj.objects ?? []).filter((o) => o.kind.startsWith('pickup_')).length;
+    expect(shibuya.pickupSpawns).toHaveLength(shibuyaPickups);
+    expect(shibuya.pickupSpawns.length).toBeGreaterThan(0);
+
     const yamanote = generateCityMap('yamanote_full');
-    expect(yamanote.pickupSpawns.length).toBeGreaterThanOrEqual(yamanote.blocks.length * 3.0);
+    const yamanoteProj = getCachedV3MapProject('yamanote_full')!;
+    const yamanotePickups = (yamanoteProj.objects ?? []).filter((o) => o.kind.startsWith('pickup_')).length;
+    expect(yamanote.pickupSpawns).toHaveLength(yamanotePickups);
+    expect(yamanote.pickupSpawns.length).toBeGreaterThan(0);
   });
 });

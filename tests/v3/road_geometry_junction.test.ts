@@ -350,14 +350,20 @@ describe('§1 占有判定は見た目と同じレイアウトを使う', () => 
     const { nodes, edges } = radial([180, 0, -20], 70, ['R4_6L_MED', 'R4_6L_MED', 'R1_2L']);
     const project: MapProject = {
       version: '3.0',
-      seed: 1,
-      chunksX: 1,
-      chunksY: 1,
+      spec: {
+        id: 'rgj',
+        name: 'rgj',
+        description: '',
+        chunksX: 1,
+        chunksY: 1,
+        seed: 1,
+        hasCircularTrain: false,
+        biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+      },
       nodes: nodes.map((n) => ({ ...n, x: n.x + 100, y: n.y + 100 })),
       edges,
       zoningAreas: [],
       terrainCells: [],
-      manualStamps: [],
     };
     const layout = resolveRoadLayout(project.nodes, project.edges);
     const cl = layout.edges.get('e2')?.centerline ?? [];

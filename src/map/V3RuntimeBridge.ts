@@ -1,9 +1,9 @@
 import {
   buildRoadNetworkGeometry,
   buildTerrainChunkMeshVertices,
+  evaluateEdgeCenterline,
   getProjectTerrainSurface,
   placeChunkBlocks,
-  quadraticBezierPoint,
   resolveWorldObjects,
   type TerrainSurface,
 } from '../../domain/index';
@@ -21,9 +21,10 @@ import {
 } from '../../domain/schema/mapSchema';
 import { compileCityMap } from './MapCompiler';
 import type { MapId } from './MapSpecs';
-import { DEFAULT_BIOME_SPAWNS } from './MapTopology';
 import {
+  BIOME_INDEX,
   type BiomeId,
+  type BiomeSpawnConfig,
   type CityMapData,
   ELEVATION_STEP_METERS,
   type ElevatedNetwork,
@@ -34,6 +35,7 @@ import {
   type TopologyData,
   type TopologyRoad,
   type TopologyZone,
+  type WeaponId,
 } from './MapTypes';
 
 export type ChunkRingState = 'active' | 'visual' | 'summary_only';
@@ -333,38 +335,15 @@ function forEachPlacedBlock(
   slots: BlueprintSlot[],
   visit: (b: ReturnType<typeof placeChunkBlocks>[number], cx: number, cy: number, wx: number, wy: number) => void,
 ): void {
-  for (let cy = 0; cy < project.chunksY; cy++) {
-    for (let cx = 0; cx < project.chunksX; cx++) {
+  const { chunksX, chunksY } = project.spec;
+  for (let cy = 0; cy < chunksY; cy++) {
+    for (let cx = 0; cx < chunksX; cx++) {
       for (const b of placeChunkBlocks(project, cx, cy, slots)) {
         const wx = cx * CHUNK_METERS + (b.bx + 0.5) * PLACEMENT_BLOCK_METERS;
         const wy = cy * CHUNK_METERS + (b.by + 0.5) * PLACEMENT_BLOCK_METERS;
         visit(b, cx, cy, wx, wy);
       }
     }
-  }
-}
-
-/**
- * 手動スタンプのモデル配置（地面より下には置かない）
- * @param project マッププロジェクト
- * @param manifest アセットマニフェスト
- * @param out 出力先
- */
-function pushStampInstances(project: MapProject, manifest: AssetManifest, out: PreviewModelInstance[]): void {
-  for (const st of project.manualStamps) {
-    const item = manifest.items[st.assetId];
-    if (!item?.modelPath) continue;
-    // 描画している地形メッシュの上面に接地させる（エンティティの接地高さと同じ基準）
-    const groundZ = getProjectTerrainSurface(project).meshHeightAt(st.x, st.y);
-    out.push({
-      assetId: st.assetId,
-      modelPath: item.modelPath,
-      x: st.x,
-      y: st.y,
-      z: Math.max(st.z, groundZ),
-      rotationRad: st.rotationRad,
-      scale: item.scaleFactor ?? 1.0,
-    });
   }
 }
 
@@ -377,7 +356,7 @@ function v2BuildingBoxes(project: MapProject): PreviewV2Building[] {
   const out: PreviewV2Building[] = [];
   const v2Slot: BlueprintSlot[] = [{ assetId: 'v2_building_box', weight: 1, span: [1, 1], alignToRoad: false }];
   forEachPlacedBlock(project, v2Slot, (b, cx, cy, wx, wy) => {
-    const hash = Math.abs((cx * 16 + b.bx) * 17 + (cy * 16 + b.by) * 31 + project.seed);
+    const hash = Math.abs((cx * 16 + b.bx) * 17 + (cy * 16 + b.by) * 31 + project.spec.seed);
     out.push({
       x: wx,
       y: wy,
@@ -424,7 +403,23 @@ function pushBlueprintInstances(project: MapProject, manifest: AssetManifest, ou
 }
 
 /**
- * ワールドオブジェクト（アイテム位置マーカー・街灯・自販機・信号機・施設）
+ * 配置オブジェクトのワールド標高 Z を解決する
+ * @param project マッププロジェクト
+ * @param obj 配置オブジェクト
+ * @param hasTerrain 地形セルがあるか
+ * @returns 標高 (m)
+ */
+function resolveObjectZ(
+  project: MapProject,
+  obj: ReturnType<typeof resolveWorldObjects>[number],
+  hasTerrain: boolean,
+): number {
+  if (obj.heightMode === 'manual' || !hasTerrain) return obj.z;
+  return getProjectTerrainSurface(project).meshHeightAt(obj.x, obj.y);
+}
+
+/**
+ * ワールドオブジェクト（アイテム位置マーカー・街灯・自販機・信号機・施設・その他アセット）
  * @param project マッププロジェクト
  * @param manifest アセットマニフェスト
  * @param models モデル配置の出力先
@@ -436,12 +431,14 @@ function collectWorldObjects(
   models: PreviewModelInstance[],
 ): PreviewSceneDescriptor['pickupMarkers'] {
   const pickupMarkers: PreviewSceneDescriptor['pickupMarkers'] = [];
+  const hasTerrain = project.terrainCells.length > 0;
   for (const obj of resolveWorldObjects(project)) {
+    const resolvedZ = resolveObjectZ(project, obj, hasTerrain);
     if (obj.kind.startsWith('pickup')) {
-      pickupMarkers.push({ id: obj.id, kind: obj.kind, x: obj.x, y: obj.y, z: obj.z });
+      pickupMarkers.push({ id: obj.id, kind: obj.kind, x: obj.x, y: obj.y, z: resolvedZ });
       continue;
     }
-    const assetId = WORLD_OBJECT_ASSETS[obj.kind];
+    const assetId = obj.kind === 'other_asset' ? obj.assetId : WORLD_OBJECT_ASSETS[obj.kind];
     const item = assetId ? manifest.items[assetId] : undefined;
     if (!item?.modelPath) continue;
     models.push({
@@ -449,8 +446,8 @@ function collectWorldObjects(
       modelPath: item.modelPath,
       x: obj.x,
       y: obj.y,
-      z: obj.z,
-      rotationRad: 0,
+      z: resolvedZ,
+      rotationRad: obj.rotationRad ?? 0,
       scale: item.scaleFactor ?? 1.0,
     });
   }
@@ -465,8 +462,9 @@ function collectWorldObjects(
  */
 function chunkTerrainVertices(project: MapProject, surface: TerrainSurface | undefined): Float32Array[] {
   const out: Float32Array[] = [];
-  for (let cy = 0; cy < project.chunksY; cy++) {
-    for (let cx = 0; cx < project.chunksX; cx++) out.push(buildTerrainChunkMeshVertices(project, cx, cy, surface));
+  const { chunksX, chunksY } = project.spec;
+  for (let cy = 0; cy < chunksY; cy++) {
+    for (let cx = 0; cx < chunksX; cx++) out.push(buildTerrainChunkMeshVertices(project, cx, cy, surface));
   }
   return out;
 }
@@ -481,9 +479,14 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
   // 地形メッシュ・道路・配置は同じ地形表面（地上道路の道路帯で崖をスロープ化したもの）を参照する
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
   const terrainVertices = chunkTerrainVertices(project, surface);
-  const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX, surface);
+  const road = buildRoadNetworkGeometry(
+    project.nodes,
+    project.edges,
+    project.terrainCells,
+    project.spec.chunksX,
+    surface,
+  );
   const modelInstances: PreviewModelInstance[] = [];
-  pushStampInstances(project, manifest, modelInstances);
   const isV2Buildings = project.style?.buildingStyle === 'v2_window_box';
   const v2Buildings = isV2Buildings ? v2BuildingBoxes(project) : [];
   if (!isV2Buildings) pushBlueprintInstances(project, manifest, modelInstances);
@@ -718,35 +721,19 @@ interface TopologyBuild {
  * @param b 終点ノード
  * @param fromAnchor 始点アンカー
  */
-function pushSplineRoads(t: TopologyBuild, e: MapEdge, a: MapNode, b: MapNode, fromAnchor: TopologyAnchor): void {
-  const ctrl = e.controlPoints[0];
-  const steps = 6;
+function pushControlPointRoads(t: TopologyBuild, e: MapEdge, a: MapNode, b: MapNode, fromAnchor: TopologyAnchor): void {
+  const centerline = evaluateEdgeCenterline(e, a, b);
+  const sampleCount = Math.min(8, Math.max(2, centerline.length - 1));
   let prevId = e.from;
-  for (let i = 1; i < steps; i++) {
-    const [sx, sy] = quadraticBezierPoint([a.x, a.y], [ctrl[0], ctrl[1]], [b.x, b.y], i / steps);
-    const subId = `${e.id}_sp_${i}`;
+  for (let i = 1; i < sampleCount; i++) {
+    const idx = Math.floor((i * (centerline.length - 1)) / sampleCount);
+    const [sx, sy] = centerline[idx];
+    const subId = `${e.id}_cp_${i}`;
     t.anchors.push(viaAnchor(t.g, subId, sx, sy, fromAnchor));
     t.roads.push(roadSegment(e, `${e.id}_seg_${i - 1}`, prevId, subId, 'diagonal_allowed'));
     prevId = subId;
   }
-  t.roads.push(roadSegment(e, `${e.id}_seg_${steps - 1}`, prevId, e.to, 'diagonal_allowed'));
-}
-
-/**
- * 直角折れ線を制御点ごとの道路区間にして積む
- * @param t 共有状態
- * @param e エッジ
- * @param fromAnchor 始点アンカー
- */
-function pushOrthogonalRoads(t: TopologyBuild, e: MapEdge, fromAnchor: TopologyAnchor): void {
-  let prevId = e.from;
-  e.controlPoints.forEach(([cx, cy], i) => {
-    const subId = `${e.id}_cp_${i}`;
-    t.anchors.push(viaAnchor(t.g, subId, cx, cy, fromAnchor));
-    t.roads.push(roadSegment(e, `${e.id}_seg_${i}`, prevId, subId, 'orthogonal_auto'));
-    prevId = subId;
-  });
-  t.roads.push(roadSegment(e, `${e.id}_seg_last`, prevId, e.to, 'orthogonal_auto'));
+  t.roads.push(roadSegment(e, `${e.id}_seg_last`, prevId, e.to, 'diagonal_allowed'));
 }
 
 /**
@@ -813,13 +800,11 @@ function surfaceEdgeEnds(
  * @param ends 両端
  */
 function pushRoadsForEdge(t: TopologyBuild, e: MapEdge, ends: EdgeEnds): void {
-  const hasControl = e.controlPoints.length > 0;
-  if (e.geometryType === 'spline' && hasControl) pushSplineRoads(t, e, ends.a, ends.b, ends.fromAnchor);
-  else if (e.geometryType === 'orthogonal' && hasControl) pushOrthogonalRoads(t, e, ends.fromAnchor);
-  else
-    t.roads.push(
-      roadSegment(e, e.id, e.from, e.to, e.geometryType === 'line' ? 'diagonal_allowed' : 'orthogonal_auto'),
-    );
+  if (e.controlPoints.length > 0) {
+    pushControlPointRoads(t, e, ends.a, ends.b, ends.fromAnchor);
+  } else {
+    t.roads.push(roadSegment(e, e.id, e.from, e.to, 'diagonal_allowed'));
+  }
 }
 
 /**
@@ -883,13 +868,29 @@ function markBuildingTile(cityMap: CityMapData, idx: number): void {
  * @param ts 1 タイルのメートル数
  */
 function applyWorldObjects(cityMap: CityMapData, project: MapProject, ts: number): void {
+  // ゲーム本体では自動生成を行わず、project.objects に手動配置されたオブジェクトのみを反映する
+  cityMap.pickupSpawns = [];
+  cityMap.trafficLightZones = [];
+  cityMap.paintShops = [];
+  cityMap.crushers = [];
+  for (let i = 0; i < cityMap.tiles.length; i++) {
+    if (cityMap.tiles[i] === TileType.PAINT_SHOP || cityMap.tiles[i] === TileType.CRUSHER) {
+      cityMap.tiles[i] = TileType.PARK;
+    }
+  }
   for (const obj of project.objects ?? []) {
     const tx = Math.max(0, Math.min(cityMap.width - 1, Math.floor(obj.x / ts)));
     const ty = Math.max(0, Math.min(cityMap.height - 1, Math.floor(obj.y / ts)));
     const tileIdx = ty * cityMap.width + tx;
     switch (obj.kind) {
       case 'pickup_weapon':
-        cityMap.pickupSpawns.push({ id: obj.id, x: obj.x, y: obj.y, kind: 'weapon', weaponId: 'pistol' });
+        cityMap.pickupSpawns.push({
+          id: obj.id,
+          x: obj.x,
+          y: obj.y,
+          kind: 'weapon',
+          weaponId: (obj.weaponId as WeaponId | undefined) ?? 'pistol',
+        });
         break;
       case 'pickup_health':
         cityMap.pickupSpawns.push({ id: obj.id, x: obj.x, y: obj.y, kind: 'health' });
@@ -945,9 +946,10 @@ function ensureSpawnPoints(cityMap: CityMapData, project: MapProject, ts: number
   cityMap.spawnPoints = cityMap.spawnPoints.filter((sp) =>
     isSafeSpawnTile(cityMap, Math.floor(sp.x / ts), Math.floor(sp.y / ts)),
   );
-  // まずノード座標の周辺（道路・交差点）から安全なスポーン地点を探索
-  if (cityMap.spawnPoints.length < 4) addNodeSpawnPoints(cityMap, project, ts);
-  if (cityMap.spawnPoints.length < 4) addGridSpawnPoints(cityMap, ts);
+  // まずノード座標の周辺（道路・交差点）から安全なスポーン地点を探索（最大6人対戦向けに最低6か所確保）
+  if (cityMap.spawnPoints.length < 6) addNodeSpawnPoints(cityMap, project, ts);
+  // 8か所未満または全スポーン地点が狭域に偏っている場合、四隅寄りの遠方地点を補う
+  if (cityMap.spawnPoints.length < 8) addGridSpawnPoints(cityMap, ts);
 }
 
 /**
@@ -965,14 +967,108 @@ function addNodeSpawnPoints(cityMap: CityMapData, project: MapProject, ts: numbe
 }
 
 /**
- * 2 タイル間隔の格子から、合計 8 か所になるまで安全なタイルをスポーン地点に加える
+ * 候補座標から既存スポーン地点までの最短距離を返す
+ * @param c 候補座標
+ * @param c.x 候補 X 座標
+ * @param c.y 候補 Y 座標
+ * @param spawnPoints 既存スポーン地点配列
+ * @returns 最短距離 [m]
+ */
+function minDistToSpawnPoints(
+  c: { x: number; y: number },
+  spawnPoints: ReadonlyArray<{ x: number; y: number }>,
+): number {
+  let minDist = Infinity;
+  for (const sp of spawnPoints) {
+    minDist = Math.min(minDist, Math.hypot(c.x - sp.x, c.y - sp.y));
+  }
+  return minDist;
+}
+
+/**
+ * 4 タイル間隔の格子上で安全なスポーン候補座標を収集する
+ * @param cityMap コンパイル済みマップ
+ * @param ts 1 タイルのメートル数
+ * @returns 候補座標の配列
+ */
+function collectSafeSpawnCandidates(cityMap: CityMapData, ts: number): Array<{ x: number; y: number }> {
+  const candidates: Array<{ x: number; y: number }> = [];
+  for (let ty = 2; ty < cityMap.height - 2; ty += 4) {
+    for (let tx = 2; tx < cityMap.width - 2; tx += 4) {
+      if (isSafeSpawnTile(cityMap, tx, ty)) {
+        candidates.push({ x: (tx + 0.5) * ts, y: (ty + 0.5) * ts });
+      }
+    }
+  }
+  return candidates;
+}
+
+/**
+ * 既存スポーン地点から最も遠い安全なタイル（四隅寄り）を合計 8 か所になるまで追加する
  * @param cityMap コンパイル済みマップ
  * @param ts 1 タイルのメートル数
  */
 function addGridSpawnPoints(cityMap: CityMapData, ts: number): void {
-  for (let ty = 2; ty < cityMap.height - 2 && cityMap.spawnPoints.length < 8; ty += 2) {
-    for (let tx = 2; tx < cityMap.width - 2 && cityMap.spawnPoints.length < 8; tx += 2) {
-      if (isSafeSpawnTile(cityMap, tx, ty)) cityMap.spawnPoints.push({ x: (tx + 0.5) * ts, y: (ty + 0.5) * ts });
+  const candidates = collectSafeSpawnCandidates(cityMap, ts);
+  while (cityMap.spawnPoints.length < 8 && candidates.length > 0) {
+    let bestIdx = 0;
+    let bestMinDist = -1;
+    for (let i = 0; i < candidates.length; i++) {
+      const minDist = minDistToSpawnPoints(candidates[i], cityMap.spawnPoints);
+      if (minDist > bestMinDist) {
+        bestMinDist = minDist;
+        bestIdx = i;
+      }
+    }
+    const [picked] = candidates.splice(bestIdx, 1);
+    cityMap.spawnPoints.push(picked);
+  }
+}
+
+/**
+ * マップメタ情報のバイオーム定義からランタイム用出現テーブルを生成する
+ * @param project マッププロジェクト
+ * @returns バイオーム別出現テーブル
+ */
+function buildBiomeSpawnsFromMeta(project: MapProject): Record<BiomeId, BiomeSpawnConfig> {
+  const table = {} as Record<BiomeId, BiomeSpawnConfig>;
+  for (const b of project.spec.biomes) {
+    table[b.id as BiomeId] = {
+      car_density: b.carDensity ?? 600,
+      ped_density: b.pedDensity ?? 600,
+      car_multiplier: b.carMultiplier ?? 1.0,
+      ped_multiplier: b.pedMultiplier ?? 1.0,
+      good_car_ratio: b.goodCarRatio,
+      bad_car_ratio: b.badCarRatio,
+      police_car_ratio: b.policeCarRatio,
+      gang_car_ratio: b.gangCarRatio,
+      carthief_ratio: b.carthiefRatio,
+      mugger_ratio: b.muggerRatio,
+      elvis_ratio: b.elvisRatio,
+      gang_char_ratio: b.gangCharRatio,
+      police_ped_ratio: b.policePedRatio,
+    };
+  }
+  return table;
+}
+
+/**
+ * chunkBiomes の設定を CityMapData.biomes へ同期する
+ * @param cityMap コンパイル済みマップ
+ * @param project マッププロジェクト
+ * @param ts 1 タイルのメートル数
+ */
+function applyChunkBiomes(cityMap: CityMapData, project: MapProject, ts: number): void {
+  const chunkBiomes = project.chunkBiomes;
+  if (!chunkBiomes) return;
+  for (let ty = 0; ty < cityMap.height; ty++) {
+    const cy = Math.floor((ty * ts) / CHUNK_METERS);
+    for (let tx = 0; tx < cityMap.width; tx++) {
+      const cx = Math.floor((tx * ts) / CHUNK_METERS);
+      const bId = chunkBiomes[`${cx},${cy}`] as BiomeId | undefined;
+      if (bId && BIOME_INDEX[bId] !== undefined) {
+        cityMap.biomes[ty * cityMap.width + tx] = BIOME_INDEX[bId];
+      }
     }
   }
 }
@@ -987,8 +1083,8 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
   const ts = MAP_TILE_SIZE_METERS;
   const g: TileGrid = {
     ts,
-    width: Math.max(32, Math.round((project.chunksX * CHUNK_METERS) / ts)),
-    height: Math.max(32, Math.round((project.chunksY * CHUNK_METERS) / ts)),
+    width: Math.max(32, Math.round((project.spec.chunksX * CHUNK_METERS) / ts)),
+    height: Math.max(32, Math.round((project.spec.chunksY * CHUNK_METERS) / ts)),
   };
   const build: TopologyBuild = { g, anchors: buildAnchors(project, g), roads: [] };
   pushEdgeRoads(project, build);
@@ -1008,12 +1104,13 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
     roads: build.roads,
     elevatedNetworks: buildElevatedNetworks(project, ts),
     zones,
-    biomeSpawns: DEFAULT_BIOME_SPAWNS,
+    biomeSpawns: buildBiomeSpawnsFromMeta(project),
   };
   const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId);
 
   // 10m 配置ブロック (placeChunkBlocks) の建物・公園・水域と、25m 地形標高 (terrainCells) を物理マップへ同期する
   syncTerrainElevations(cityMap, project, ts);
+  applyChunkBiomes(cityMap, project, ts);
   applyBlockCollisions(cityMap, project, ts);
   applyWorldObjects(cityMap, project, ts);
   ensureSpawnPoints(cityMap, project, ts);

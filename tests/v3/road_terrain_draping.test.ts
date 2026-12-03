@@ -21,7 +21,7 @@ const surface = buildProjectTerrainSurface(project);
  */
 function caseMesh(id: string): ProceduralRoadMeshData {
   const { nodes, edges } = pickCase(project, id);
-  return buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.chunksX, surface);
+  return buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.spec.chunksX, surface);
 }
 
 /**
@@ -75,7 +75,7 @@ describe('道路の地形密着（§6）', () => {
   it('高架エッジは密着させず、地形 +10m の現行規則のまま', () => {
     const { nodes, edges } = pickCase(project, 'S01_straight_ramp_long');
     const viaduct: MapEdge[] = edges.map((e) => ({ ...e, elevationMode: 'viaduct' }));
-    const mesh = buildRoadNetworkGeometry(nodes, viaduct, project.terrainCells, project.chunksX, surface);
+    const mesh = buildRoadNetworkGeometry(nodes, viaduct, project.terrainCells, project.spec.chunksX, surface);
     const v = mesh.layer1RoadVertices;
     for (let t = 0; t < v.length; t += 3) expect(v[t + 1]).toBeCloseTo(surface.heightAt(v[t], v[t + 2]) + 10 + 0.25, 3);
   });
@@ -106,7 +106,7 @@ describe('道路の地形密着（§6）', () => {
 
   it('地形表面を渡さなくても、地形セルから同じ道路帯で地形表面を作って密着させる', () => {
     const { nodes, edges } = pickCase(project, 'J03_cross_single_peak');
-    const own = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.chunksX);
+    const own = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.spec.chunksX);
     expect(maxDrapeError(own.layer1RoadVertices, surface, 0.25)).toBeLessThan(1e-3);
   });
 });
@@ -139,7 +139,7 @@ describe('路面標示の地形密着（§7）', () => {
   it('スクランブル表示の高さはノード z ではなく地形表面から求める', () => {
     const { nodes, edges } = pickCase(project, 'J01_cross_ramp');
     const scramble = nodes.map((n) => (n.id.endsWith('__c') ? { ...n, override: 'scramble' as const } : n));
-    const mesh = buildRoadNetworkGeometry(scramble, edges, project.terrainCells, project.chunksX, surface);
+    const mesh = buildRoadNetworkGeometry(scramble, edges, project.terrainCells, project.spec.chunksX, surface);
     const d = mesh.layer3DecalPlacements.find((p) => p.kind === 'scramble_crosswalk');
     expect(d).toBeDefined();
     expect(d?.z).toBeCloseTo(surface.heightAt(d?.x ?? 0, d?.y ?? 0), 3);

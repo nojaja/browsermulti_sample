@@ -21,14 +21,20 @@ function terrainProject(cell: (i: number, j: number) => TerrainCell): MapProject
   return {
     version: '3.0',
     id: 't',
-    seed: 1,
-    chunksX: 1,
-    chunksY: 1,
+    spec: {
+      id: 't',
+      name: 't',
+      description: '',
+      chunksX: 1,
+      chunksY: 1,
+      seed: 1,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes: [],
     edges: [],
     zoningAreas: [],
     terrainCells,
-    manualStamps: [],
     objects: [],
   };
 }

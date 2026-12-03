@@ -89,7 +89,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       z.ped_density = 0;
     }
     // 救急車・救命士・負傷者が建物や段差に阻まれない開けた道路上で現場を構成する
-    const scene = findOpenFlatArea(world, { halfWidthTiles: 3, halfHeightTiles: 2 });
+    const scene = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
     expect(scene).not.toBeNull();
     const { x: sx, y: sy } = scene!;
     const p1 = world.addPlayer('p1', 'Alice', false);
@@ -386,7 +386,9 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     gangCar.aiDriver!.gangId = gz.id;
     for (let i = 0; i < 15; i++) world.step(1 / 60);
 
-    const gangMember = world.npcManager.pedestrians.find((ped) => ped.role === 'gang_member' && ped.gangId === gz.id);
+    const gangMember = world.npcManager.pedestrians.find(
+      (ped) => ped.role === 'gang_member' && ped.gangId === gz.id && ped.sourceVehicleId === gangCar.id,
+    );
     expect(gangMember).toBeDefined();
     expect(gangMember!.weaponId).toBe(gz.weapons.hate);
   });

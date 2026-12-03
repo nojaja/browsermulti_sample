@@ -234,9 +234,8 @@ export class MapEditorStore {
       maxY: (centerCy + 2) * CHUNK_METERS,
     };
     const boxes = [
-      ...this.buildStampBoxes(bounds, manifest),
       // 共通ドメイン resolveWorldObjects による統一オブジェクト出力
-      ...this.buildObjectBoxes(bounds),
+      ...this.buildObjectBoxes(bounds, manifest),
       // 周辺 3x3 チャンク内の自動配置ビル (placeChunkBlocks)
       ...this.buildAutoBuildingBoxes(chunks, manifest),
     ];
@@ -263,8 +262,9 @@ export class MapEditorStore {
    */
   private buildPreviewChunks(centerCx: number, centerCy: number): Simple3DPreviewSceneData['chunks'] {
     const chunks: Simple3DPreviewSceneData['chunks'] = [];
-    for (let cy = Math.max(0, centerCy - 1); cy <= Math.min(this.project.chunksY - 1, centerCy + 1); cy++) {
-      for (let cx = Math.max(0, centerCx - 1); cx <= Math.min(this.project.chunksX - 1, centerCx + 1); cx++) {
+    const { chunksX, chunksY } = this.project.spec;
+    for (let cy = Math.max(0, centerCy - 1); cy <= Math.min(chunksY - 1, centerCy + 1); cy++) {
+      for (let cx = Math.max(0, centerCx - 1); cx <= Math.min(chunksX - 1, centerCx + 1); cx++) {
         chunks.push({ cx, cy, terrainVertices: buildTerrainChunkMeshVertices(
             this.project,
             cx,
@@ -274,33 +274,6 @@ export class MapEditorStore {
       }
     }
     return chunks;
-  }
-
-  /**
-   * 処理名: 手動スタンプのボックス化
-   * @param bounds プレビュー範囲
-   * @param manifest アセットマニフェスト
-   * @returns 範囲内スタンプの建物ボックス（マニフェストに無いアセットは例外）
-   */
-  private buildStampBoxes(bounds: PreviewBounds, manifest: AssetManifest): PreviewBox[] {
-    return this.project.manualStamps
-      .filter((stamp) => inBounds(bounds, stamp.x, stamp.y))
-      .map((stamp) => {
-        const item = manifest.items[stamp.assetId];
-        if (!item) {
-          throw new Error(`Asset not found in manifest: ${stamp.assetId}`);
-        }
-        return {
-          x: stamp.x,
-          y: stamp.y,
-          z: Math.max(stamp.z, this.groundZ(stamp.x, stamp.y)),
-          w: item.boundsMeters[0],
-          h: item.boundsMeters[1],
-          d: item.boundsMeters[2],
-          color: item.previewColor,
-          kind: 'building' as const,
-        };
-      });
   }
 
   /**
@@ -334,17 +307,35 @@ export class MapEditorStore {
   /**
    * 処理名: 配置オブジェクトのボックス化
    * @param bounds プレビュー範囲
-   * @returns 範囲内オブジェクトの小物・施設・アイテムボックス
+   * @param manifest アセットマニフェスト
+   * @returns 範囲内オブジェクトの小物・施設・アイテム・その他アセットボックス
    */
-  private buildObjectBoxes(bounds: PreviewBounds): PreviewBox[] {
+  private buildObjectBoxes(bounds: PreviewBounds, manifest: AssetManifest): PreviewBox[] {
     return resolveWorldObjects(this.project)
       .filter((obj) => inBounds(bounds, obj.x, obj.y))
       .map((obj) => {
+        const z = obj.heightMode === 'manual' ? obj.z : this.groundZ(obj.x, obj.y);
+        if (obj.kind === 'other_asset' && obj.assetId) {
+          const item = manifest.items[obj.assetId];
+          if (!item) {
+            throw new Error(`Asset not found in manifest: ${obj.assetId}`);
+          }
+          return {
+            x: obj.x,
+            y: obj.y,
+            z,
+            w: item.boundsMeters[0],
+            h: item.boundsMeters[1],
+            d: item.boundsMeters[2],
+            color: item.previewColor,
+            kind: 'building' as const,
+          };
+        }
         const isFacility = obj.kind === 'paint_shop' || obj.kind === 'crusher';
         return {
           x: obj.x,
           y: obj.y,
-          z: Math.max(obj.z, this.groundZ(obj.x, obj.y)),
+          z,
           w: isFacility ? 8.0 : 1.6,
           h: isFacility ? 5.0 : 2.4,
           d: isFacility ? 8.0 : 1.6,
@@ -410,8 +401,10 @@ export class MapEditorStore {
     const parsed = JSON.parse(raw) as Partial<MapProject>;
     if (
       typeof parsed.version !== 'string' ||
-      typeof parsed.chunksX !== 'number' ||
-      typeof parsed.chunksY !== 'number' ||
+      !parsed.spec ||
+      typeof parsed.spec.chunksX !== 'number' ||
+      typeof parsed.spec.chunksY !== 'number' ||
+      typeof parsed.spec.seed !== 'number' ||
       !Array.isArray(parsed.nodes) ||
       !Array.isArray(parsed.edges)
     ) {

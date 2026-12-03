@@ -42,7 +42,7 @@ export function slopePatternSurface(project: MapProject): TerrainSurface {
  */
 export function runSlopeCase(project: MapProject, c: SlopePatternCase, surface: TerrainSurface): SlopeCaseRun {
   const { nodes, edges } = pickCase(project, c.id);
-  const mesh = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.chunksX, surface);
+  const mesh = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.spec.chunksX, surface);
   const terrainVerts = buildTerrainChunkMeshVertices(project, c.cx, c.cy, surface);
   const cx = c.cx * CHUNK_METERS + CHUNK_METERS / 2;
   const cy = c.cy * CHUNK_METERS + CHUNK_METERS / 2;
@@ -53,7 +53,7 @@ export function runSlopeCase(project: MapProject, c: SlopePatternCase, surface: 
     road: mesh,
     terrainVertices: terrainVerts,
     cells: project.terrainCells,
-    chunksX: project.chunksX,
+    chunksX: project.spec.chunksX,
     bounds,
   });
   return { mesh, terrainVerts, nodes, idealEdges, bounds, carriagewayHolesM2, measured };

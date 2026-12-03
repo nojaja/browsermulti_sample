@@ -31,6 +31,7 @@ import {
   type LinterIssue,
 } from './GraphEditOps';
 import { type EditorCommand, MapEditorStore } from './MapEditorStore';
+import { renderMetaInfoPanel } from './MetaInfoPanel';
 import { renderSelectionDetail } from './SelectionDetailPanel';
 
 const CHANNEL_NAME = 'map-preview-channel';
@@ -46,14 +47,27 @@ function createInitialSampleProject(): MapProject {
   const rows = chunksY * TERRAIN_CELLS_PER_CHUNK;
   return {
     version: '3.0',
-    seed: 2026,
-    chunksX,
-    chunksY,
+    id: 'shibuya_sample',
+    spec: {
+      id: 'shibuya_sample',
+      name: '渋谷サンプル',
+      description: 'エディタ初期サンプルプロジェクト',
+      chunksX,
+      chunksY,
+      seed: 2026,
+      hasCircularTrain: false,
+      biomes: [
+        { id: 'shibuya_neon', name: '渋谷・原宿繁華街', color: '#ec4899', carDensity: 850, pedDensity: 950 },
+        { id: 'marunouchi_cbd', name: '丸の内ビジネス街', color: '#38bdf8', carDensity: 850, pedDensity: 800 },
+        { id: 'bunkyo_hill', name: '本郷・文京台地', color: '#22c55e', carDensity: 450, pedDensity: 500 },
+      ],
+    },
+    chunkBiomes: {},
     nodes: [
-      { id: 'shibuya_c', x: 500, y: 500, z: 0, hasTrafficLight: true },
-      { id: 'aoyama_e', x: 750, y: 500, z: 0, hasTrafficLight: true },
-      { id: 'harajuku_n', x: 500, y: 260, z: 0, hasTrafficLight: true },
-      { id: 'ebisu_s', x: 500, y: 740, z: 0, hasTrafficLight: false },
+      { id: 'shibuya_c', x: 500, y: 500, z: 0 },
+      { id: 'aoyama_e', x: 750, y: 500, z: 0 },
+      { id: 'harajuku_n', x: 500, y: 260, z: 0 },
+      { id: 'ebisu_s', x: 500, y: 740, z: 0 },
     ],
     edges: [
       {
@@ -118,10 +132,10 @@ function createInitialSampleProject(): MapProject {
       slopeEast: true,
       slopeSouth: true,
     })),
-    manualStamps: [
-      { id: 'st_init_1', x: 560, y: 440, z: 0, rotationRad: 0, assetId: 'building-skyscraper-a' },
-      { id: 'st_init_2', x: 610, y: 440, z: 0, rotationRad: 0, assetId: 'building-a' },
-      { id: 'st_init_3', x: 560, y: 560, z: 0, rotationRad: Math.PI / 2, assetId: 'building-b' },
+    objects: [
+      { id: 'st_init_1', kind: 'other_asset', x: 560, y: 440, z: 0, rotationRad: 0, heightMode: 'terrain', assetId: 'building-skyscraper-a' },
+      { id: 'st_init_2', kind: 'other_asset', x: 610, y: 440, z: 0, rotationRad: 0, heightMode: 'terrain', assetId: 'building-a' },
+      { id: 'st_init_3', kind: 'other_asset', x: 560, y: 560, z: 0, rotationRad: Math.PI / 2, heightMode: 'terrain', assetId: 'building-b' },
     ],
   };
 }
@@ -263,9 +277,9 @@ async function bootEditor(): Promise<void> {
   const layerBar = document.getElementById('layer-bar')!;
   const leftPanel = document.getElementById('left-panel')!;
   const rightPanel = document.getElementById('right-panel')!;
-  const mapSizeXInput = document.getElementById('map-size-x') as HTMLInputElement;
-  const mapSizeYInput = document.getElementById('map-size-y') as HTMLInputElement;
-  const btnResizeMap = document.getElementById('btn-resize-map') as HTMLButtonElement;
+  const workspace2d = document.getElementById('workspace-2d')!;
+  const metaView = document.getElementById('meta-view')!;
+  const navDrawer = document.getElementById('nav-drawer')!;
   const btnElevPolarity = document.getElementById('btn-elev-polarity') as HTMLButtonElement;
 
   const manifest = await loadAssetManifest();
@@ -298,7 +312,8 @@ async function bootEditor(): Promise<void> {
   updateAssetInfo();
   assetSelect.addEventListener('change', updateAssetInfo);
 
-  let mode: '2d' | '3d' = '2d';
+type EditorMode = 'meta' | '2d' | '3d';
+let mode: EditorMode = '2d';
   let subTool: EditorSubTool = 'select';
   let camX = 550;
   let camY = 500;
@@ -442,24 +457,29 @@ async function bootEditor(): Promise<void> {
       hoverWy,
       hoverTarget,
     });
-    renderSelectionDetail(selectionDetail, layerCtrl.getSelectedItem(), manifest, layerCtrl, refresh);
+    renderSelectionDetail(
+      selectionDetail,
+      layerCtrl.getSelectedItem(),
+      manifest,
+      layerCtrl,
+      refresh,
+      store.getProject().spec.biomes,
+    );
     renderLinter();
   };
 
-  /** マップサイズ表示を更新して現在のモードで描き直し、プレビューへ同期する */
+  /** 現在のモードで描き直し、プレビューへ同期する */
   const refresh = () => {
-    const p = store.getProject();
-    mapSizeXInput.value = String(p.chunksX);
-    mapSizeYInput.value = String(p.chunksY);
-    if (mode === '2d') render2D();
-    else render3DSimple();
+    renderChunkBiomeButtons();
+    if (mode === 'meta') {
+      renderMetaInfoPanel(metaView, store.getProject(), layerCtrl, refresh);
+    } else if (mode === '2d') {
+      render2D();
+    } else {
+      render3DSimple();
+    }
     syncPreview();
   };
-
-  btnResizeMap.addEventListener('click', () => {
-    layerCtrl.resizeMap(Number(mapSizeXInput.value), Number(mapSizeYInput.value));
-    refresh();
-  });
 
   const btnElevFillMode = document.getElementById('btn-elev-fill-mode') as HTMLButtonElement;
   btnElevFillMode.addEventListener('click', () => {
@@ -488,76 +508,89 @@ async function bootEditor(): Promise<void> {
   // レイヤー・ツール切替
   const layerButtons = {
     graph: document.getElementById('layer-graph')!,
+    chunk: document.getElementById('layer-chunk')!,
     tile: document.getElementById('layer-tile')!,
     elevation: document.getElementById('layer-elevation')!,
     object: document.getElementById('layer-object')!,
   };
   const toolbars = {
     graph: document.getElementById('toolbar-graph')!,
+    chunk: document.getElementById('toolbar-chunk')!,
     tile: document.getElementById('toolbar-tile')!,
     elevation: document.getElementById('toolbar-elevation')!,
   };
-  const leftGraphTools = document.getElementById('left-graph-tools')!;
-  const leftTileRoles = document.getElementById('left-tile-roles')!;
-  const leftObjectTools = document.getElementById('left-object-tools')!;
 
   /**
    * 編集レイヤーを切り替え、レイヤー専用のツールバー・パネルだけを表示する
    * @param layer 切替先レイヤー
    */
-  const switchLayer = (layer: 'graph' | 'tile' | 'elevation' | 'object') => {
+  const switchLayer = (layer: 'graph' | 'chunk' | 'tile' | 'elevation' | 'object') => {
     layerCtrl.setActiveLayer(layer);
-    for (const k of ['graph', 'tile', 'elevation', 'object'] as const) {
+    for (const k of ['graph', 'chunk', 'tile', 'elevation', 'object'] as const) {
       layerButtons[k].classList.toggle('active', k === layer);
     }
     toolbars.graph.style.display = layer === 'graph' ? 'flex' : 'none';
-    // graph・tile は〇〇配置ボタンで描画するため汎用の「描画 / 配置」は表示しない
-    btnDraw.style.display = layer === 'graph' || layer === 'tile' ? 'none' : '';
-    closeConnectorMenu();
-    closeTileModeMenu();
-    // レイヤー表示時の初期モードは「選択・移動」
-    setSubTool('select');
+    toolbars.chunk.style.display = layer === 'chunk' ? 'flex' : 'none';
     toolbars.tile.style.display = layer === 'tile' ? 'flex' : 'none';
     toolbars.elevation.style.display = layer === 'elevation' ? 'flex' : 'none';
-    leftGraphTools.style.display = layer === 'graph' ? 'block' : 'none';
-    leftTileRoles.style.display = layer === 'tile' ? 'block' : 'none';
-    leftObjectTools.style.display = layer === 'object' ? 'block' : 'none';
+    // graph・chunk・tile は〇〇配置ボタンで描画するため汎用の「描画 / 配置」は表示しない
+    btnDraw.style.display = layer === 'graph' || layer === 'chunk' || layer === 'tile' ? 'none' : '';
+    closeConnectorMenu();
+    closeChunkModeMenu();
+    closeTileModeMenu();
+    // 2D 編集の左ペインは Object (配置物) レイヤー専用
+    leftPanel.style.display = mode === '2d' && layer === 'object' ? 'block' : 'none';
+    // レイヤー表示時の初期モードは「選択・移動」
+    setSubTool('select');
     render2D();
   };
-  for (const k of ['graph', 'tile', 'elevation', 'object'] as const) {
+  for (const k of ['graph', 'chunk', 'tile', 'elevation', 'object'] as const) {
     layerButtons[k].addEventListener('click', () => switchLayer(k));
   }
 
-  bindExclusiveButtons('data-obj-kind', (v) => layerCtrl.setObjectKind(v as MapObjectKind));
+  bindExclusiveButtons('data-obj-kind', (v) => {
+    layerCtrl.setObjectKind(v as MapObjectKind);
+    setSubTool('draw');
+  });
+  document.getElementById('btn-bulk-place-objects')?.addEventListener('click', () => {
+    const count = layerCtrl.bulkPlaceDefaultObjects();
+    statusInfo.textContent = `${count} 件のオブジェクトを一括配置しました`;
+    refresh();
+  });
 
   const btnSelectMove = document.getElementById('tool-select-move')!;
   const btnDraw = document.getElementById('tool-draw')!;
-  const btnStampMode = document.getElementById('btn-stamp-mode')!;
   const placeButtons = document.querySelectorAll<HTMLButtonElement>('[data-place-kind]');
   const tilePlaceButtons = document.querySelectorAll<HTMLButtonElement>('[data-place-role]');
   const graphPlaceLabel = document.getElementById('graph-place-label')!;
+  const chunkPlaceLabel = document.getElementById('chunk-place-label')!;
   const tilePlaceLabel = document.getElementById('tile-place-label')!;
+  const chunkBiomeButtonsEl = document.getElementById('chunk-biome-buttons')!;
 
   /** サブツール・配置モードに合わせてボタンの選択表示を更新する */
   const updateSubToolButtons = () => {
     const active = layerCtrl.getActiveLayer();
     const isGraphDraw = active === 'graph' && subTool === 'draw';
+    const isChunkDraw = active === 'chunk' && subTool === 'draw';
     const isTileDraw = active === 'tile' && subTool === 'draw';
     btnSelectMove.classList.toggle('active', subTool === 'select');
     btnDraw.classList.toggle('active', subTool === 'draw');
-    btnStampMode.classList.toggle('active', subTool === 'stamp');
     placeButtons.forEach((b) => {
       b.classList.toggle('active', isGraphDraw && b.dataset.placeKind === layerCtrl.getGraphEdgeKind());
+    });
+    chunkBiomeButtonsEl.querySelectorAll<HTMLButtonElement>('[data-place-biome]').forEach((b) => {
+      b.classList.toggle('active', isChunkDraw && b.dataset.placeBiome === layerCtrl.getActiveBiomeId());
     });
     tilePlaceButtons.forEach((b) => {
       b.classList.toggle('active', isTileDraw && b.dataset.placeRole === layerCtrl.getTileRole());
     });
     graphPlaceLabel.textContent = isGraphDraw ? `描画方式: ${CONNECTOR_LABELS[layerCtrl.getGraphConnectorType()]}` : '';
+    chunkPlaceLabel.textContent = isChunkDraw ? `描画方式: ${TILE_BRUSH_LABELS[layerCtrl.getChunkBrushMode()]}` : '';
     tilePlaceLabel.textContent = isTileDraw ? `描画方式: ${TILE_BRUSH_LABELS[layerCtrl.getTileBrushMode()]}` : '';
   };
 
   /**
-   * サブツール（選択・描画・スタンプ）を切り替える
+   * サブツール（選択・描画）を切り替える
    * @param t 切替先サブツール
    */
   const setSubTool = (t: EditorSubTool) => {
@@ -567,7 +600,6 @@ async function bootEditor(): Promise<void> {
   };
   btnSelectMove.addEventListener('click', () => setSubTool('select'));
   btnDraw.addEventListener('click', () => setSubTool('draw'));
-  btnStampMode.addEventListener('click', () => setSubTool('stamp'));
 
   // 〇〇配置: クリックで描画方式のサブメニューを開き、選んだ方式で配置モードに入る
   const closeConnectorMenu = bindPlaceMenu('data-place-kind', document.getElementById('connector-menu')!, 'data-connector', (kind, connector) => {
@@ -575,12 +607,35 @@ async function bootEditor(): Promise<void> {
     layerCtrl.setGraphConnectorType(connector as ConnectorType);
     setSubTool('draw');
   });
+  const closeChunkModeMenu = bindPlaceMenu('data-place-biome', document.getElementById('chunk-mode-menu')!, 'data-chunk-mode', (biomeId, brush) => {
+    layerCtrl.setActiveBiomeId(biomeId);
+    layerCtrl.setChunkBrushMode(brush as TileBrushMode);
+    setSubTool('draw');
+    render2D();
+  });
   const closeTileModeMenu = bindPlaceMenu('data-place-role', document.getElementById('tile-mode-menu')!, 'data-tile-mode', (role, brush) => {
     layerCtrl.setTileRole(role as TileRole);
     layerCtrl.setTileBrushMode(brush as TileBrushMode);
     setSubTool('draw');
     render2D();
   });
+
+  /** メタ情報のバイオーム一覧から Chunk レイヤー用のバイオームボタン群を生成する */
+  function renderChunkBiomeButtons(): void {
+    chunkBiomeButtonsEl.innerHTML = '';
+    for (const b of store.getProject().spec.biomes) {
+      const span = document.createElement('span');
+      span.className = 'graph-place';
+      const btn = document.createElement('button');
+      btn.dataset.placeBiome = b.id;
+      btn.style.borderLeft = `6px solid ${b.color ?? '#64748b'}`;
+      btn.textContent = b.name;
+      span.appendChild(btn);
+      chunkBiomeButtonsEl.appendChild(span);
+    }
+    updateSubToolButtons();
+  }
+  renderChunkBiomeButtons();
 
   bindExclusiveButtons('data-elev-shape', (v) => {
     layerCtrl.setElevationBrushShape(v as ElevationBrushShape);
@@ -620,7 +675,7 @@ async function bootEditor(): Promise<void> {
    */
   const onSelectToolDown = (e: MouseEvent, wx: number, wy: number) => {
     const active = layerCtrl.getActiveLayer();
-    if (active === 'tile' || active === 'elevation') {
+    if (active === 'chunk' || active === 'tile' || active === 'elevation') {
       dragMode = 'range_select';
     } else if (layerCtrl.beginSelectDrag(wx, wy, 18 / zoom)) {
       // graph は操作点・接続点・線全体、object は配置物をドラッグ移動する
@@ -632,34 +687,6 @@ async function bootEditor(): Promise<void> {
   };
 
   /**
-   * スタンプツールのマウス押下: 選択中アセットを建物スタンプとして配置する
-   * @param wx ワールド X
-   * @param wy ワールド Y
-   */
-  const placeStamp = (wx: number, wy: number) => {
-    const assetId = assetSelect.value;
-    const stId = `st_${Date.now().toString(36)}`;
-    store.applyCommand({
-      /**
-       * スタンプを追加する
-       * @param p 適用前プロジェクト
-       * @returns 適用後プロジェクト
-       */
-      execute: (p) => ({
-        ...p,
-        manualStamps: [...p.manualStamps, { id: stId, x: Math.round(wx), y: Math.round(wy), z: 0, rotationRad: 0, assetId }],
-      }),
-      /**
-       * 追加したスタンプを取り除く
-       * @param p 取り消し前プロジェクト
-       * @returns 取り消し後プロジェクト
-       */
-      undo: (p) => ({ ...p, manualStamps: p.manualStamps.filter((s) => s.id !== stId) }),
-    });
-    refresh();
-  };
-
-  /**
    * グラフ層の〇〇配置の押下: 既存線にホバー中ならその接続位置から、それ以外は押した位置から線の描画を開始する
    * @param wx ワールド X
    * @param wy ワールド Y
@@ -668,6 +695,30 @@ async function bootEditor(): Promise<void> {
     hoverTarget = layerCtrl.findGraphHoverTarget(wx, wy, 18 / zoom);
     dragStartWorld = hoverTarget ? { x: hoverTarget.x, y: hoverTarget.y } : { x: wx, y: wy };
     dragMode = 'edge_create';
+  };
+
+  /**
+   * チャンク層の描画ツール押下: ブラシモードに応じて塗りつぶし・矩形塗り開始・ペン塗りを行う
+   * @param wx ワールド X
+   * @param wy ワールド Y
+   */
+  const onChunkDrawDown = (wx: number, wy: number) => {
+    const cx = Math.floor(wx / CHUNK_METERS);
+    const cy = Math.floor(wy / CHUNK_METERS);
+    const brushMode = layerCtrl.getChunkBrushMode();
+    if (brushMode === 'fill') {
+      layerCtrl.floodFillChunk(cx, cy);
+      refresh();
+    } else if (brushMode === 'rect') {
+      dragMode = 'tile_rect';
+    } else if (brushMode === 'circle') {
+      dragMode = 'tile_circle';
+    } else {
+      layerCtrl.beginDrag();
+      dragMode = 'tile_paint';
+      layerCtrl.paintChunkCell(cx, cy);
+      render2D();
+    }
   };
 
   /**
@@ -718,12 +769,14 @@ async function bootEditor(): Promise<void> {
     const active = layerCtrl.getActiveLayer();
     if (active === 'graph') {
       onGraphDrawDown(wx, wy);
+    } else if (active === 'chunk') {
+      onChunkDrawDown(wx, wy);
     } else if (active === 'tile') {
       onTileDrawDown(wx, wy);
     } else if (active === 'elevation') {
       onElevationDrawDown(e, wx, wy);
     } else {
-      layerCtrl.placeObject(wx, wy);
+      layerCtrl.placeObject(wx, wy, undefined, assetSelect.value);
       refresh();
     }
   };
@@ -738,8 +791,6 @@ async function bootEditor(): Promise<void> {
       startPan(e);
     } else if (subTool === 'select') {
       onSelectToolDown(e, wx, wy);
-    } else if (subTool === 'stamp') {
-      placeStamp(wx, wy);
     } else {
       onDrawToolDown(e, wx, wy);
     }
@@ -760,7 +811,11 @@ async function bootEditor(): Promise<void> {
       // 未接続の末端を他の末端へ接触させると接続先をホバー色で示す
       hoverTarget = layerCtrl.getDragConnectTarget();
     } else if (dragMode === 'tile_paint') {
-      layerCtrl.paintTileCell(Math.floor(wx / PLACEMENT_BLOCK_METERS), Math.floor(wy / PLACEMENT_BLOCK_METERS));
+      if (layerCtrl.getActiveLayer() === 'chunk') {
+        layerCtrl.paintChunkCell(Math.floor(wx / CHUNK_METERS), Math.floor(wy / CHUNK_METERS));
+      } else {
+        layerCtrl.paintTileCell(Math.floor(wx / PLACEMENT_BLOCK_METERS), Math.floor(wy / PLACEMENT_BLOCK_METERS));
+      }
     } else if (dragMode === 'elev_brush') {
       layerCtrl.applyElevationBrush(wx, wy, elevMouseBtn);
     }
@@ -789,7 +844,7 @@ async function bootEditor(): Promise<void> {
     statusCoords.textContent = `x: ${Math.round(wx)}m, y: ${Math.round(wy)}m | chunk: (${Math.floor(wx / CHUNK_METERS)}, ${Math.floor(wy / CHUNK_METERS)})`;
     const isDragging = dragMode !== 'none';
     const active = layerCtrl.getActiveLayer();
-    const showsBrushCursor = subTool === 'draw' && (active === 'elevation' || active === 'tile');
+    const showsBrushCursor = subTool === 'draw' && (active === 'elevation' || active === 'tile' || active === 'chunk');
     if (isDragging) onDragMove(e, wx, wy);
     const hoverChanged = updateHoverTarget(wx, wy);
     if (isDragging || showsBrushCursor || hoverChanged) render2D();
@@ -801,6 +856,8 @@ async function bootEditor(): Promise<void> {
     const dist = Math.hypot(dragCurrWorld.x - dragStartWorld.x, dragCurrWorld.y - dragStartWorld.y);
     if (dist < 6) {
       layerCtrl.selectAtWorld(dragCurrWorld.x, dragCurrWorld.y, 18 / zoom);
+    } else if (active === 'chunk') {
+      layerCtrl.selectChunkRange(dragStartWorld.x, dragStartWorld.y, dragCurrWorld.x, dragCurrWorld.y);
     } else if (active === 'tile') {
       layerCtrl.selectTileRange(dragStartWorld.x, dragStartWorld.y, dragCurrWorld.x, dragCurrWorld.y);
     } else if (active === 'elevation') {
@@ -819,12 +876,21 @@ async function bootEditor(): Promise<void> {
 
   /** 矩形塗りドラッグを確定する */
   const finishTileRect = () => {
-    layerCtrl.paintTileRect(
-      Math.floor(dragStartWorld.x / PLACEMENT_BLOCK_METERS),
-      Math.floor(dragStartWorld.y / PLACEMENT_BLOCK_METERS),
-      Math.floor(dragCurrWorld.x / PLACEMENT_BLOCK_METERS),
-      Math.floor(dragCurrWorld.y / PLACEMENT_BLOCK_METERS),
-    );
+    if (layerCtrl.getActiveLayer() === 'chunk') {
+      layerCtrl.paintChunkRect(
+        Math.floor(dragStartWorld.x / CHUNK_METERS),
+        Math.floor(dragStartWorld.y / CHUNK_METERS),
+        Math.floor(dragCurrWorld.x / CHUNK_METERS),
+        Math.floor(dragCurrWorld.y / CHUNK_METERS),
+      );
+    } else {
+      layerCtrl.paintTileRect(
+        Math.floor(dragStartWorld.x / PLACEMENT_BLOCK_METERS),
+        Math.floor(dragStartWorld.y / PLACEMENT_BLOCK_METERS),
+        Math.floor(dragCurrWorld.x / PLACEMENT_BLOCK_METERS),
+        Math.floor(dragCurrWorld.y / PLACEMENT_BLOCK_METERS),
+      );
+    }
     refresh();
   };
 
@@ -836,11 +902,12 @@ async function bootEditor(): Promise<void> {
     } else if (dragMode === 'tile_rect') {
       finishTileRect();
     } else if (dragMode === 'tile_circle') {
-      layerCtrl.paintTileCircle(
-        dragStartWorld.x,
-        dragStartWorld.y,
-        Math.hypot(dragCurrWorld.x - dragStartWorld.x, dragCurrWorld.y - dragStartWorld.y),
-      );
+      const r = Math.hypot(dragCurrWorld.x - dragStartWorld.x, dragCurrWorld.y - dragStartWorld.y);
+      if (layerCtrl.getActiveLayer() === 'chunk') {
+        layerCtrl.paintChunkCircle(dragStartWorld.x, dragStartWorld.y, r);
+      } else {
+        layerCtrl.paintTileCircle(dragStartWorld.x, dragStartWorld.y, r);
+      }
       refresh();
     } else if (dragMode === 'range_select') {
       finishRangeSelect();
@@ -858,7 +925,10 @@ async function bootEditor(): Promise<void> {
    */
   const adjustBrushByWheel = (dir: number) => {
     const active = layerCtrl.getActiveLayer();
-    if (active === 'tile') {
+    if (active === 'chunk') {
+      layerCtrl.adjustChunkBrushRadius(dir);
+      document.getElementById('chunk-radius-label')!.textContent = `ペン半径: ${layerCtrl.getChunkBrushRadius()}チャンク`;
+    } else if (active === 'tile') {
       layerCtrl.adjustTileBrushRadius(dir);
       document.getElementById('tile-radius-label')!.textContent = `ペン半径: ${layerCtrl.getTileBrushRadius()}ブロック`;
     } else if (active === 'elevation') {
@@ -883,28 +953,51 @@ async function bootEditor(): Promise<void> {
     { passive: false },
   );
 
-  // 2D / 3D モード切替 (編集レイヤーバーと左右パネルは 2D 編集のみ表示)
-  const btn2d = document.getElementById('btn-mode-2d')!;
-  const btn3d = document.getElementById('btn-mode-3d')!;
+  // ナビゲーションドロワーによる メタ情報編集 / 2D 編集 / 3D 簡易プレビュー 切替
+  document.getElementById('btn-toggle-drawer')!.addEventListener('click', () => {
+    navDrawer.classList.toggle('mini');
+  });
+  const navButtons = document.querySelectorAll<HTMLButtonElement>('[data-nav-mode]');
+
   /**
-   * 2D 編集と 3D 簡易プレビューを切り替える
+   * モードに応じた表示領域の可視状態を更新する
    * @param next 切替先モード
    */
-  const setMode = (next: '2d' | '3d') => {
-    mode = next;
+  const updateModeVisibility = (next: EditorMode) => {
     const is2d = next === '2d';
-    btn2d.classList.toggle('active', is2d);
-    btn3d.classList.toggle('active', !is2d);
+    const is3d = next === '3d';
+    metaView.style.display = next === 'meta' ? 'block' : 'none';
     layerBar.style.display = is2d ? 'flex' : 'none';
-    leftPanel.style.display = is2d ? 'block' : 'none';
+    workspace2d.style.display = is2d || is3d ? 'flex' : 'none';
+    leftPanel.style.display = is2d && layerCtrl.getActiveLayer() === 'object' ? 'block' : 'none';
     rightPanel.style.display = is2d ? 'block' : 'none';
     canvas2d.style.display = is2d ? 'block' : 'none';
-    container3d.style.display = is2d ? 'none' : 'block';
-    if (is2d) render2D();
+    container3d.style.display = is3d ? 'block' : 'none';
+  };
+
+  /**
+   * メタ情報編集・2D 編集・3D 簡易プレビューを切り替える
+   * @param next 切替先モード
+   */
+  const setMode = (next: EditorMode) => {
+    mode = next;
+    navButtons.forEach((b) => b.classList.toggle('active', b.dataset.navMode === next));
+    updateModeVisibility(next);
+    if (next === 'meta') renderMetaInfoPanel(metaView, store.getProject(), layerCtrl, refresh);
+    else if (next === '2d') render2D();
     else render3DSimple();
   };
-  btn2d.addEventListener('click', () => setMode('2d'));
-  btn3d.addEventListener('click', () => setMode('3d'));
+  navButtons.forEach((b) => {
+    b.addEventListener('click', () => setMode(b.dataset.navMode as EditorMode));
+  });
+
+  // Delete キーで選択中の要素を削除する
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Delete' || mode !== '2d') return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (layerCtrl.deleteSelected()) refresh();
+  });
 
   /**
    * 読み込んだプロジェクトへ差し替え、カメラをマップ中央へ移動する

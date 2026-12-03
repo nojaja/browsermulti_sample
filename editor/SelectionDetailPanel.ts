@@ -1,4 +1,10 @@
-import type { AssetManifest, EdgeElevationMode, RoadProfileId } from '../domain/schema/mapSchema';
+import type {
+  AssetManifest,
+  BiomeDefinition,
+  EdgeElevationMode,
+  MapObjectHeightMode,
+  RoadProfileId,
+} from '../domain/schema/mapSchema';
 import {
   describeAssetItem,
   type EditorLayerController,
@@ -8,11 +14,31 @@ import {
 import { CONNECTOR_LABELS, type ConnectorType } from './GraphEditOps';
 import { OBJECT_KIND_META } from './objectKindMeta';
 
+type ChunkSel = Extract<SelectedItemDetail, { kind: 'chunk_cell' | 'chunk_range' }>;
 type TileSel = Extract<SelectedItemDetail, { kind: 'tile_cell' | 'tile_range' }>;
 type ElevSel = Extract<SelectedItemDetail, { kind: 'elevation_cell' | 'elevation_range' }>;
+type ObjSel = Extract<SelectedItemDetail, { kind: 'object' }>;
 type EdgeSel = Extract<SelectedItemDetail, { kind: 'edge' }>;
 
 const SELECT_STYLE = 'width:100%;margin:4px 0;';
+const INPUT_STYLE =
+  'width:100%;margin:4px 0;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:3px 6px;';
+const DELETE_BTN_HTML =
+  '<div style="margin-top:8px;"><button id="detail-delete-btn" style="width:100%;background:#991b1b;border-color:#ef4444;color:#fff;">削除 (Delete)</button></div>';
+
+const WEAPON_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'pistol', label: 'ピストル (pistol)' },
+  { id: 'dual_pistol', label: '二丁拳銃 (dual_pistol)' },
+  { id: 'smg', label: 'サブマシンガン (smg)' },
+  { id: 'silenced_smg', label: 'サイレンサーSMG (silenced_smg)' },
+  { id: 'shotgun', label: 'ショットガン (shotgun)' },
+  { id: 'flamethrower', label: '火炎放射器 (flamethrower)' },
+  { id: 'rocket', label: 'ロケットランチャー (rocket)' },
+  { id: 'grenade', label: '手榴弾 (grenade)' },
+  { id: 'molotov', label: '火炎瓶 (molotov)' },
+  { id: 'electro_gun', label: 'エレクトロガン (electro_gun)' },
+  { id: 'fist', label: '素手 (fist)' },
+];
 
 /**
  * <option> 要素の HTML
@@ -23,6 +49,18 @@ const SELECT_STYLE = 'width:100%;margin:4px 0;';
  */
 function optionHtml(value: string, label: string, selected: boolean): string {
   return `<option value="${value}"${selected ? ' selected' : ''}>${label}</option>`;
+}
+
+/**
+ * 削除ボタンのクリックイベントを配線する
+ * @param layerCtrl 編集コントローラ
+ * @param onEdited 編集後の再描画処理
+ */
+function bindDeleteButton(layerCtrl: EditorLayerController, onEdited: () => void): void {
+  const btn = document.getElementById('detail-delete-btn');
+  btn?.addEventListener('click', () => {
+    if (layerCtrl.deleteSelected()) onEdited();
+  });
 }
 
 /**
@@ -38,6 +76,7 @@ function optionHtml(value: string, label: string, selected: boolean): string {
  * @param manifest アセットマニフェスト
  * @param layerCtrl 編集コントローラ
  * @param onEdited 入力欄で編集したあとに呼ぶ再描画処理
+ * @param biomes メタ情報で定義されたバイオーム一覧
  */
 export function renderSelectionDetail(
   panel: HTMLElement,
@@ -45,20 +84,24 @@ export function renderSelectionDetail(
   manifest: AssetManifest,
   layerCtrl: EditorLayerController,
   onEdited: () => void,
+  biomes: BiomeDefinition[] = [],
 ): void {
   if (!sel) {
-    panel.innerHTML = '未選択（「選択・移動」ツールでノード・線・建物をクリック）';
+    panel.innerHTML = '未選択（「選択・移動」ツールでノード・線・配置物をクリック）';
     return;
   }
   if (sel.kind === 'node') {
-    panel.innerHTML = `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)`;
-  } else if (sel.kind === 'stamp') {
-    const item = manifest.items[sel.assetId];
-    const desc = item ? describeAssetItem(item) : null;
-    panel.innerHTML = `<b>種別:</b> ${desc?.category ?? '配置スタンプ'}<br/><b>ID:</b> ${sel.id}<br/><b>assetId:</b> ${sel.assetId}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m)<br/><b>寸法:</b> ${item?.boundsMeters.join(' x ') ?? '-'}m`;
+    panel.innerHTML =
+      `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)` +
+      DELETE_BTN_HTML;
+    bindDeleteButton(layerCtrl, onEdited);
   } else if (sel.kind === 'object') {
-    const meta = OBJECT_KIND_META[sel.objectKind];
-    panel.innerHTML = `<b>種別:</b> 配置オブジェクト (${meta.label})<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)`;
+    panel.innerHTML = objectDetailHtml(sel, manifest) + DELETE_BTN_HTML;
+    bindObjectDetail(layerCtrl, onEdited);
+    bindDeleteButton(layerCtrl, onEdited);
+  } else if (sel.kind === 'chunk_cell' || sel.kind === 'chunk_range') {
+    panel.innerHTML = chunkDetailHtml(sel, biomes);
+    bindChunkDetail(layerCtrl, onEdited);
   } else if (sel.kind === 'tile_cell' || sel.kind === 'tile_range') {
     panel.innerHTML = tileDetailHtml(sel);
     bindTileDetail(layerCtrl, onEdited);
@@ -66,9 +109,125 @@ export function renderSelectionDetail(
     panel.innerHTML = elevationDetailHtml(sel);
     bindElevationDetail(layerCtrl, onEdited);
   } else {
-    panel.innerHTML = edgeDetailHtml(sel);
+    panel.innerHTML = edgeDetailHtml(sel) + DELETE_BTN_HTML;
     bindEdgeDetail(layerCtrl, onEdited);
+    bindDeleteButton(layerCtrl, onEdited);
   }
+}
+
+/**
+ * 処理名: 配置オブジェクト詳細 HTML
+ * @param sel オブジェクトの選択
+ * @param manifest アセットマニフェスト
+ * @returns 座標・向き・高さ・武器・アセットの HTML
+ */
+function objectDetailHtml(sel: ObjSel, manifest: AssetManifest): string {
+  const meta = OBJECT_KIND_META[sel.objectKind];
+  const deg = Math.round(((sel.rotationRad * 180) / Math.PI) * 10) / 10;
+  const assetItem = sel.assetId ? manifest.items[sel.assetId] : undefined;
+  const assetDesc = assetItem ? describeAssetItem(assetItem) : null;
+  const assetRow =
+    sel.objectKind === 'other_asset'
+      ? `<b>アセット:</b> ${sel.assetId ?? '-'} (${assetDesc?.category ?? 'その他'})<br/>`
+      : '';
+  const weaponRow =
+    sel.objectKind === 'pickup_weapon'
+      ? `<b>入手武器:</b><br/><select id="detail-obj-weapon" style="${SELECT_STYLE}">` +
+        WEAPON_OPTIONS.map((w) => optionHtml(w.id, w.label, (sel.weaponId ?? 'pistol') === w.id)).join('') +
+        `</select><br/>`
+      : '';
+  const zRow =
+    sel.heightMode === 'manual'
+      ? `<b>手動高さ Z (m):</b><br/><input id="detail-obj-z" type="number" step="0.5" value="${sel.z}" style="${INPUT_STYLE}" /><br/>`
+      : `<b>高さ Z (タイル追随):</b> ${sel.z}m<br/>`;
+  return (
+    `<b>種別:</b> ${meta.label}<br/><b>ID:</b> ${sel.id}<br/>` +
+    `<b>座標:</b> (${sel.x}m, ${sel.y}m)<br/>` +
+    assetRow +
+    weaponRow +
+    `<b>向き (度):</b><br/>` +
+    `<div style="display:flex;gap:4px;align-items:center;">` +
+    `<input id="detail-obj-rot" type="number" step="15" value="${deg}" style="${INPUT_STYLE}margin:4px 0;flex:1;" />` +
+    `<button id="detail-obj-rot90" type="button">+90°</button>` +
+    `</div>` +
+    `<b>高さモード:</b><br/>` +
+    `<select id="detail-obj-height-mode" style="${SELECT_STYLE}">` +
+    optionHtml('terrain', 'タイルに追随 (terrain)', sel.heightMode === 'terrain') +
+    optionHtml('manual', '手動指定 (manual)', sel.heightMode === 'manual') +
+    `</select><br/>` +
+    zRow
+  );
+}
+
+/**
+ * 処理名: 配置オブジェクト詳細の入力配線
+ * @param layerCtrl 編集コントローラ
+ * @param onEdited 編集後の再描画処理
+ */
+function bindObjectDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
+  const rotInput = document.getElementById('detail-obj-rot') as HTMLInputElement | null;
+  rotInput?.addEventListener('change', () => {
+    const rad = (Number(rotInput.value) * Math.PI) / 180;
+    layerCtrl.updateSelectedObject({ rotationRad: rad });
+    onEdited();
+  });
+  document.getElementById('detail-obj-rot90')?.addEventListener('click', () => {
+    const curDeg = Number(rotInput?.value ?? 0);
+    const nextRad = (((curDeg + 90) % 360) * Math.PI) / 180;
+    layerCtrl.updateSelectedObject({ rotationRad: nextRad });
+    onEdited();
+  });
+  const hmSel = document.getElementById('detail-obj-height-mode') as HTMLSelectElement | null;
+  hmSel?.addEventListener('change', () => {
+    layerCtrl.updateSelectedObject({ heightMode: hmSel.value as MapObjectHeightMode });
+    onEdited();
+  });
+  const zInput = document.getElementById('detail-obj-z') as HTMLInputElement | null;
+  zInput?.addEventListener('change', () => {
+    layerCtrl.updateSelectedObject({ z: Number(zInput.value) });
+    onEdited();
+  });
+  const wSel = document.getElementById('detail-obj-weapon') as HTMLSelectElement | null;
+  wSel?.addEventListener('change', () => {
+    layerCtrl.updateSelectedObject({ weaponId: wSel.value });
+    onEdited();
+  });
+}
+
+/**
+ * 処理名: チャンク詳細 HTML
+ * @param sel チャンクセル・範囲の選択
+ * @param biomes メタ情報のバイオーム一覧
+ * @returns 範囲とバイオームセレクトの HTML
+ */
+function chunkDetailHtml(sel: ChunkSel, biomes: BiomeDefinition[]): string {
+  const countText =
+    sel.kind === 'chunk_cell'
+      ? `(${sel.cx}, ${sel.cy})`
+      : `(${sel.minCx}..${sel.maxCx}, ${sel.minCy}..${sel.maxCy}) [${(sel.maxCx - sel.minCx + 1) * (sel.maxCy - sel.minCy + 1)}件]`;
+  const curBiome = sel.kind === 'chunk_cell' ? sel.biomeId : sel.commonBiomeId;
+  return (
+    `<b>種別:</b> チャンク (200m)<br/><b>範囲:</b> ${countText}<br/>` +
+    `<b>バイオーム ID (一括変更):</b><br/>` +
+    `<select id="detail-chunk-biome" style="${SELECT_STYLE}">` +
+    optionHtml('', '', curBiome === null) +
+    biomes.map((b) => optionHtml(b.id, `${b.name} (${b.id})`, curBiome === b.id)).join('') +
+    `</select>`
+  );
+}
+
+/**
+ * 処理名: チャンク詳細の入力配線
+ * @param layerCtrl 編集コントローラ
+ * @param onEdited 編集後の再描画処理
+ */
+function bindChunkDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
+  const biomeSel = document.getElementById('detail-chunk-biome') as HTMLSelectElement | null;
+  biomeSel?.addEventListener('change', () => {
+    if (!biomeSel.value) return;
+    layerCtrl.updateSelectedChunkBiome(biomeSel.value);
+    onEdited();
+  });
 }
 
 /**
@@ -143,7 +302,7 @@ function elevationDetailHtml(sel: ElevSel): string {
   return (
     `<b>種別:</b> 標高セル (25m)<br/><b>範囲:</b> ${countText}<br/>` +
     `<b>標高 (m / 最大64):</b><br/>` +
-    `<input id="detail-elev-z" type="number" min="-64" max="64" step="1" value="${curZ ?? ''}" style="width:100%;margin:4px 0;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:3px 6px;" /><br/>` +
+    `<input id="detail-elev-z" type="number" min="-64" max="64" step="0.5" value="${curZ ?? ''}" style="${INPUT_STYLE}" /><br/>` +
     `<b>東側スロープ:</b><br/>` +
     slopeSelectHtml('detail-elev-se', curSE) +
     `<br/>` +

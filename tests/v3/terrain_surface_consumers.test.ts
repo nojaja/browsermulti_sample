@@ -43,7 +43,7 @@ describe('地形表面の共有（§8）', () => {
     expect(surface.heightAt(...offRamp)).toBeCloseTo(0, 3);
     const desc = buildPreviewSceneDescriptor(project, manifest);
     expect(desc.decalVertices.length).toBeGreaterThan(0);
-    const chunk = desc.terrainVertices[s07.cy * project.chunksX + s07.cx];
+    const chunk = desc.terrainVertices[s07.cy * project.spec.chunksX + s07.cx];
     let hasRampVertex = false;
     for (let i = 0; i < chunk.length; i += 3) {
       if (Math.abs(chunk[i] - onRamp[0]) < 4 && Math.abs(chunk[i + 2] - onRamp[1]) < 4 && chunk[i + 1] > 1 && chunk[i + 1] < 2.9) hasRampVertex = true;

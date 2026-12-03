@@ -1,8 +1,8 @@
 import { pointAtDistance, polylineLength } from '../road/centerline';
 import { ROAD_WIDTH_METERS } from '../road/profiles';
+import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { getCachedRoadLayout } from '../road/roadLayout';
 import type { MapObjectPlacement, MapProject } from '../schema/mapSchema';
-import { getProjectTerrainSurface } from '../road/roadCorridor';
 
 type RoadLayout = ReturnType<typeof getCachedRoadLayout>;
 
@@ -13,7 +13,7 @@ type RoadLayout = ReturnType<typeof getCachedRoadLayout>;
  * 地形セルがあれば指定座標の地面標高を評価し、無ければ 0 を返す
  *
  * 実装理由:
- * 自動配置オブジェクトの z を地面に合わせるため、地形の有無による分岐を一か所にまとめる
+ * エディタ一括配置オブジェクトの z を地面に合わせるため
  * @param project 対象マップ
  * @param x ワールド X (m)
  * @param y ワールド Y (m)
@@ -24,37 +24,13 @@ function groundZAt(project: MapProject, x: number, y: number): number {
 }
 
 /**
- * 処理名: 信号機の自動配置
- *
- * 処理概要:
- * 信号付きノードごとに、交差点角 (+8m, +8m) へ信号機を置く
- *
- * 実装理由:
- * 3 環境で同じ信号位置を得るため、ノード定義から決定論的に生成する
- * @param project 対象マップ
- * @returns 自動生成した信号機の配置
- */
-function autoTrafficLights(project: MapProject): MapObjectPlacement[] {
-  return project.nodes
-    .filter((n) => n.hasTrafficLight)
-    .map((n) => ({
-      id: `auto_tl_${n.id}`,
-      kind: 'traffic_light' as const,
-      x: Math.round(n.x + 8),
-      y: Math.round(n.y + 8),
-      z: Math.max(n.z, groundZAt(project, n.x + 8, n.y + 8)),
-    }));
-}
-
-/**
  * 処理名: 沿道オブジェクト配置基準の算出
  *
  * 処理概要:
  * 地上道路エッジの中心線の弧長中点・左法線・道路端からのオフセットを求める
  *
  * 実装理由:
- * 見た目の道路と同じ中心線（単一ソース）に沿って沿道オブジェクトを置くため。
- * 高架・短すぎる区間・中心線未生成のエッジは対象外とする
+ * エディタの一括配置ボタンで道路沿いに街灯・自販機・武器アイテムを並べるため
  * @param edge 対象エッジ
  * @param nodeMap ノード ID からノードへの対応
  * @param layout 道路レイアウト
@@ -82,45 +58,88 @@ function roadsideAnchor(
 }
 
 /**
- * 処理名: 沿道オブジェクトの自動配置
+ * 処理名: 手動オブジェクト一括配置テンプレート生成
  *
  * 処理概要:
- * 地上道路エッジの中点の左側に街灯・武器アイテム、右側に自販機を置く
+ * 信号付きノードへの信号機と、地上道路エッジ中点左右への街灯・自販機・武器アイテム配置案を生成する
  *
  * 実装理由:
- * 手動配置が無くても道路沿いに最低限の街並み・アイテムを用意するため
+ * ゲーム本体での自動生成を廃止し、エディタの Object レイヤーから手動オブジェクトとして一括配置できるようにするため
  * @param project 対象マップ
- * @returns 自動生成した沿道オブジェクトの配置
+ * @returns 一括配置するオブジェクト一覧
  */
-function autoRoadsideObjects(project: MapProject): MapObjectPlacement[] {
+export function generateDefaultWorldObjects(project: MapProject): MapObjectPlacement[] {
+  const placements: MapObjectPlacement[] = [];
+  for (const n of project.nodes) {
+    if (!n.hasTrafficLight) continue;
+    const x = Math.round(n.x + 8);
+    const y = Math.round(n.y + 8);
+    placements.push({
+      id: `bulk_tl_${n.id}`,
+      kind: 'traffic_light',
+      x,
+      y,
+      z: Math.max(n.z, groundZAt(project, x, y)),
+      rotationRad: 0,
+      heightMode: 'terrain',
+    });
+  }
   const nodeMap = new Map(project.nodes.map((n) => [n.id, n]));
   const layout = getCachedRoadLayout(project.nodes, project.edges);
-  const placements: MapObjectPlacement[] = [];
   for (const edge of project.edges) {
     const anchor = roadsideAnchor(edge, nodeMap, layout);
     if (!anchor) continue;
     const { midX, midY, nx, ny, offset } = anchor;
     const lx = Math.round(midX + nx * offset);
     const ly = Math.round(midY + ny * offset);
-    placements.push({ id: `auto_lamp_${edge.id}`, kind: 'lamp', x: lx, y: ly, z: groundZAt(project, lx, ly) });
+    placements.push({
+      id: `bulk_lamp_${edge.id}`,
+      kind: 'lamp',
+      x: lx,
+      y: ly,
+      z: groundZAt(project, lx, ly),
+      rotationRad: Math.atan2(-ny, -nx),
+      heightMode: 'terrain',
+    });
     const vx = Math.round(midX - nx * offset);
     const vy = Math.round(midY - ny * offset);
-    placements.push({ id: `auto_vend_${edge.id}`, kind: 'vending', x: vx, y: vy, z: groundZAt(project, vx, vy) });
+    placements.push({
+      id: `bulk_vend_${edge.id}`,
+      kind: 'vending',
+      x: vx,
+      y: vy,
+      z: groundZAt(project, vx, vy),
+      rotationRad: Math.atan2(ny, nx),
+      heightMode: 'terrain',
+    });
     const px = Math.round(midX + nx * (offset + 2.5));
     const py = Math.round(midY + ny * (offset + 2.5));
-    placements.push({ id: `auto_pk_${edge.id}`, kind: 'pickup_weapon', x: px, y: py, z: groundZAt(project, px, py) });
+    placements.push({
+      id: `bulk_pk_${edge.id}`,
+      kind: 'pickup_weapon',
+      x: px,
+      y: py,
+      z: groundZAt(project, px, py),
+      rotationRad: 0,
+      heightMode: 'terrain',
+      weaponId: 'pistol',
+    });
   }
   return placements;
 }
 
 /**
- * 2D 編集・3D 簡易プレビュー・実ゲームプレビューの 3 環境で共有する
- * 配置オブジェクト（手動配置 + 道路沿い自動生成の街灯・自販機・信号・アイテム位置）を単一ソースで解決する。
+ * 処理名: ワールド配置オブジェクト解決
+ *
+ * 処理概要:
+ * マッププロジェクトに定義された手動配置オブジェクト一覧を返す
+ *
+ * 実装理由:
+ * 自動生成オブジェクトを廃止し、2D 編集・3D 簡易プレビュー・実ゲームプレビューの 3 環境で
+ * 同一の配置オブジェクト一覧を単一ソースとして参照するため
  * @param project 対象マップ
- * @returns 手動配置と、抑制されていない自動配置を合わせた全オブジェクト
+ * @returns 配置オブジェクト一覧
  */
 export function resolveWorldObjects(project: MapProject): MapObjectPlacement[] {
-  const suppressed = new Set(project.suppressedObjectIds ?? []);
-  const auto = [...autoTrafficLights(project), ...autoRoadsideObjects(project)].filter((o) => !suppressed.has(o.id));
-  return [...(project.objects ?? []), ...auto];
+  return [...(project.objects ?? [])];
 }

@@ -10,11 +10,12 @@ const SKIRT_EPS = 0.05;
  * @returns 地形表面
  */
 function defaultSurface(project: MapProject): TerrainSurface {
-  if (project.terrainCells.length > 0) return buildTerrainSurface({ cells: project.terrainCells, chunksX: project.chunksX });
+  const { chunksX, chunksY } = project.spec;
+  if (project.terrainCells.length > 0) return buildTerrainSurface({ cells: project.terrainCells, chunksX });
   const cells: TerrainCell[] = [];
-  const total = project.chunksX * project.chunksY * TERRAIN_CELLS_PER_CHUNK * TERRAIN_CELLS_PER_CHUNK;
+  const total = chunksX * chunksY * TERRAIN_CELLS_PER_CHUNK * TERRAIN_CELLS_PER_CHUNK;
   for (let i = 0; i < total; i++) cells.push({ z: 0, slopeEast: true, slopeSouth: true });
-  return buildTerrainSurface({ cells, chunksX: project.chunksX });
+  return buildTerrainSurface({ cells, chunksX });
 }
 
 /**
