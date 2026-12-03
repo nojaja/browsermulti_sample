@@ -769,21 +769,59 @@ export function buildDualWaterBoundaryMeshes(
   };
 }
 
+/** GPU 風揺れ用経過時間 uniform */
+export interface WindUniform {
+  value: number;
+}
+
+/**
+ * 草シェルマテリアルへ GPU 頂点シェーダ風揺れアニメーションを組み込む
+ * @param mat 対象マテリアル
+ * @param windUniform 共有経過時間 uniform
+ * @param t2 高さ比率の2乗 (t^2)
+ */
+function attachGrassWindShader(mat: THREE.MeshLambertMaterial, windUniform: WindUniform, t2: number): void {
+  mat.userData.gpuWindUniform = windUniform;
+  /**
+   * 頂点シェーダへ風揺れ変位を注入する
+   * @param shader Three.js シェーダパラメータ
+   */
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windUniform;
+    shader.uniforms.uWindAmp = { value: t2 * 0.14 };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nuniform float uWindAmp;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float wPhase = instanceMatrix[3][0] * 0.15 + instanceMatrix[3][2] * 0.15 + uWindTime * 2.2;
+          transformed.x += cos(wPhase) * uWindAmp;
+          transformed.z += sin(wPhase * 0.85) * uWindAmp;
+        #endif`,
+      );
+  };
+}
+
 /**
  * 多層シェルテクスチャリングによる草パッチ InstancedMesh グループを生成する
- * 根元ほど暗くし、葉先に向かって t^2 で風になびく形状を構成する
+ * 根元ほど暗くし、葉先に向かって t^2 で GPU 頂点シェーダにより風になびく形状を構成する
  * @param clumps 草パッチ配置配列
  * @param shellTex grass_shells.png テクスチャ（未ロード時は null）
  * @param opts シェル層設定
+ * @param sharedWindUniform チャンク間で共有する風時間 uniform（省略時は新規作成）
  * @returns シェル層ごとの InstancedMesh をまとめた Group（0 件時は null）
  */
 export function buildGrassClumpGroup(
   clumps: GrassClumpPlacement[],
   shellTex: THREE.Texture | null,
   opts: GrassSliceOptions,
+  sharedWindUniform?: WindUniform,
 ): THREE.Group | null {
   if (clumps.length === 0 || opts.sliceCount <= 0) return null;
   const group = new THREE.Group();
+  const windUniform = sharedWindUniform ?? { value: 0 };
+  group.userData.gpuWindUniform = windUniform;
   const dummy = new THREE.Object3D();
 
   for (let s = 0; s < opts.sliceCount; s++) {
@@ -810,22 +848,21 @@ export function buildGrassClumpGroup(
       alphaTest: 0.35,
       transparent: false,
     });
+    attachGrassWindShader(mat, windUniform, t * t);
 
     const inst = new THREE.InstancedMesh(geo, mat, clumps.length);
     const hRatio = 0.05 + t * 0.95;
-    const windSway = t * t * 0.14;
     for (let idx = 0; idx < clumps.length; idx++) {
       const c = clumps[idx];
       const sy = c.scaleY ?? c.scale;
-      const windX = Math.cos(c.rotationRad + c.x * 0.1) * windSway * sy;
-      const windZ = Math.sin(c.rotationRad + c.y * 0.1) * windSway * sy;
-      dummy.position.set(c.x + windX, c.z + hRatio * opts.heightMeters * sy, c.y + windZ);
+      dummy.position.set(c.x, c.z + hRatio * opts.heightMeters * sy, c.y);
       dummy.rotation.set(0, c.rotationRad, 0);
       dummy.scale.set(c.scale, sy, c.scale);
       dummy.updateMatrix();
       inst.setMatrixAt(idx, dummy.matrix);
     }
     inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
     group.add(inst);
   }
   return group;

@@ -44,7 +44,7 @@ import {
   updateSeeThroughUniforms,
 } from '../map/SeeThroughShader';
 import { getCachedV3MapProject } from '../map/V3RuntimeBridge';
-import { loadV3AssetManifest, populateV3SceneGroup } from '../map/V3SceneBuilder';
+import { loadV3AssetManifest, populateV3SceneGroup, updateV3SceneCulling } from '../map/V3SceneBuilder';
 import {
   decodeInputPacket,
   decodeRadarPositionsPacket,
@@ -3013,7 +3013,8 @@ export class GameApp {
    * @param rawDt 経過時間（秒）
    */
   private updateV3SeeThrough(head: THREE.Vector3, screen: Omit<SeeThroughState, 'occluded'>, rawDt: number): void {
-    if (!this.v3SeeThrough || !this.v3WorldGroup || !this.cameraCtrl) return;
+    if (!this.v3SeeThrough || !this.v3WorldGroup || !this.cameraCtrl || !this.world) return;
+    updateV3SceneCulling(this.v3WorldGroup, head.x, head.z, this.world.elapsedSec);
     this.v3OcclusionTimer -= rawDt;
     if (this.v3OcclusionTimer <= 0) {
       this.v3OcclusionTimer = V3_OCCLUSION_CHECK_INTERVAL_SEC;

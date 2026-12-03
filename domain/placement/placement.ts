@@ -77,6 +77,33 @@ function closestPointOnPolyline(pts: Array<[number, number]>, wx: number, wy: nu
 }
 
 /**
+ * 直線エッジのバウンディング範囲外か判定する
+ * @param edge 道路エッジ
+ * @param nA 始点ノード
+ * @param nB 終点ノード
+ * @param wx 判定 X
+ * @param wy 判定 Y
+ * @param bound 許容余白
+ * @returns 範囲外なら true
+ */
+function isLineEdgeOutsideBound(
+  edge: MapProject['edges'][number],
+  nA: MapNode,
+  nB: MapNode,
+  wx: number,
+  wy: number,
+  bound: number,
+): boolean {
+  if (edge.geometryType !== 'line') return false;
+  return (
+    wx < Math.min(nA.x, nB.x) - bound ||
+    wx > Math.max(nA.x, nB.x) + bound ||
+    wy < Math.min(nA.y, nB.y) - bound ||
+    wy > Math.max(nA.y, nB.y) + bound
+  );
+}
+
+/**
  * 指定ワールド座標 (wx, wy) が道路グラフ占有領域と衝突するか判定する（スプライン曲線対応）
  * @param project 対象マップ
  * @param nodeMap ノード ID からノードへの対応
@@ -98,12 +125,12 @@ export function isWorldPointBlockedByGraph(
   const layout = getCachedRoadLayout(project.nodes, project.edges);
 
   for (const edge of project.edges) {
-    if (isUndergroundCustomEdge(project, edge, wx, wy)) continue;
     const nA = nodeMap.get(edge.from);
     const nB = nodeMap.get(edge.to);
-    if (!nA || !nB) continue;
-    const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
+    if (!nA || !nB || isUndergroundCustomEdge(project, edge, wx, wy)) continue;
     const clearance = ROAD_CLEARANCE_HALF_METERS[edge.roadProfile];
+    if (isLineEdgeOutsideBound(edge, nA, nB, wx, wy, Math.max(clearance, minRoadDist) + 25)) continue;
+    const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
     const hit = closestPointOnPolyline(pts, wx, wy);
     if (hit.dist < clearance) blocked = true;
     if (hit.dist < minRoadDist) {

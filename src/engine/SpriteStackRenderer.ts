@@ -190,6 +190,40 @@ function scaledDisplaySize(meta: SpriteStackMetaEntry, pxToMeters: number): Stac
   });
 }
 
+const RENDER_CULL_RANGE_METERS = 160;
+
+/**
+ * 描画範囲外（カメラから 160m 超）の場合にメッシュと影を非表示にして true を返す
+ * @param x 対象 X
+ * @param y 対象 Y
+ * @param camX カメラ中心 X
+ * @param camY カメラ中心 Y
+ * @param hasCam カメラ対象が存在するか
+ * @param mesh 対象メッシュ
+ * @param shadow 対象影メッシュ
+ * @returns 範囲外の場合 true
+ */
+function hideIfOutOfRenderRange(
+  x: number,
+  y: number,
+  camX: number,
+  camY: number,
+  hasCam: boolean,
+  mesh: THREE.Object3D | undefined,
+  shadow?: THREE.Object3D | undefined,
+): boolean {
+  if (
+    !mesh ||
+    !hasCam ||
+    (Math.abs(x - camX) <= RENDER_CULL_RANGE_METERS && Math.abs(y - camY) <= RENDER_CULL_RANGE_METERS)
+  ) {
+    return false;
+  }
+  mesh.visible = false;
+  if (shadow) shadow.visible = false;
+  return true;
+}
+
 /**
  * SpriteStackRenderer
  *
@@ -1058,11 +1092,16 @@ export class SpriteStackRenderer {
     if (this.assets.ready) {
       this.vfxPool.setAtlasTexture(this.assets.getTexture('vfx/combat_vfx_atlas'));
     }
-    this.syncVehicles(world, dt);
+    const camTarget = localPlayerId ? world.players.get(localPlayerId) : undefined;
+    const camX = camTarget?.x ?? 0;
+    const camY = camTarget?.y ?? 0;
+    const hasCam = camTarget !== undefined;
+
+    this.syncVehicles(world, dt, camX, camY, hasCam);
     this.syncPlayers(world, localPlayerId, dt);
-    this.syncPlayerCorpses(world);
-    this.syncPedestrians(world, dt);
-    this.syncPickups(world);
+    this.syncPlayerCorpses(world, camX, camY, hasCam);
+    this.syncPedestrians(world, dt, camX, camY, hasCam);
+    this.syncPickups(world, camX, camY, hasCam);
     this.syncProjectiles(world, dt);
     this.syncHazards(world);
     this.syncTrain(world);
@@ -1070,9 +1109,6 @@ export class SpriteStackRenderer {
     this.syncFlamethrowerStream(world, dt);
     this.updateTireSmokes(dt);
 
-    const camTarget = localPlayerId ? world.players.get(localPlayerId) : undefined;
-    const camX = camTarget?.x ?? 0;
-    const camY = camTarget?.y ?? 0;
     this.vfxPool.update(dt);
     this.explosionVfx.update(dt);
     this.muzzleVfx.update(dt);
@@ -1088,12 +1124,28 @@ export class SpriteStackRenderer {
    * 車両メッシュ・接地影・損傷表現同期
    * @param world ワールド状態
    * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description 全車両の位置・回転・ダメージ状態・ドア開閉・タイヤ痕・接地影を同期する。
    */
-  private syncVehicles(world: WorldState, dt: number): void {
+  private syncVehicles(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
     const activeVehicleIds = new Set<string>();
     for (const v of world.vehicles.values()) {
       activeVehicleIds.add(v.id);
+      if (
+        hideIfOutOfRenderRange(
+          v.x,
+          v.y,
+          camX,
+          camY,
+          hasCam,
+          this.vehicleMeshes.get(v.id),
+          this.vehicleShadows.get(v.id),
+        )
+      ) {
+        continue;
+      }
       this.syncSingleVehicle(v, world, dt);
     }
     for (const [vehId, mesh] of this.vehicleMeshes.entries()) {
@@ -1455,16 +1507,45 @@ export class SpriteStackRenderer {
   }
 
   /**
+   * アクティブ ID に含まれないメッシュと影をグループから削除する
+   * @param activeIds アクティブ ID 集合
+   * @param meshes メッシュマップ
+   * @param shadows 影マップ（任意）
+   */
+  private pruneInactiveMeshes<T extends THREE.Object3D>(
+    activeIds: Set<string>,
+    meshes: Map<string, T>,
+    shadows?: Map<string, THREE.Mesh>,
+  ): void {
+    for (const [id, mesh] of meshes.entries()) {
+      if (activeIds.has(id)) continue;
+      this.group.remove(mesh);
+      meshes.delete(id);
+      const shadow = shadows?.get(id);
+      if (shadows && shadow) {
+        this.group.remove(shadow);
+        shadows.delete(id);
+      }
+    }
+  }
+
+  /**
    * プレイヤー死体メッシュ同期
    * @param world ワールド状態
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description リスポーン後も一定時間残存するプレイヤー死体の表示と消去を同期する。
    */
-  private syncPlayerCorpses(world: WorldState): void {
+  private syncPlayerCorpses(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     const activeCorpseIds = new Set<string>();
     for (const corpse of world.playerCorpses) {
       const owner = world.players.get(corpse.playerId);
       if (owner && !owner.alive && owner.respawnTimer > 0) continue;
       activeCorpseIds.add(corpse.id);
+      if (hideIfOutOfRenderRange(corpse.x, corpse.y, camX, camY, hasCam, this.playerCorpseMeshes.get(corpse.id))) {
+        continue;
+      }
       let cMesh = this.playerCorpseMeshes.get(corpse.id);
       if (!cMesh) {
         const col = PLAYER_COLORS[corpse.colorIndex % PLAYER_COLORS.length];
@@ -1482,24 +1563,35 @@ export class SpriteStackRenderer {
       this.applyCharacterDownedPose(cMesh, true);
       this.updateCharacterTexture(cMesh, 0, 'fist', world.elapsedSec);
     }
-    for (const [cid, cMesh] of this.playerCorpseMeshes.entries()) {
-      if (!activeCorpseIds.has(cid)) {
-        this.group.remove(cMesh);
-        this.playerCorpseMeshes.delete(cid);
-      }
-    }
+    this.pruneInactiveMeshes(activeCorpseIds, this.playerCorpseMeshes);
   }
 
   /**
    * NPC 歩行者メッシュ同期
    * @param world ワールド状態
    * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description 全NPC歩行者の表示・アニメーション・接地影・破棄を同期する。
    */
-  private syncPedestrians(world: WorldState, dt = 0): void {
+  private syncPedestrians(world: WorldState, dt = 0, camX = 0, camY = 0, hasCam = false): void {
     const activePedIds = new Set<string>();
     for (const ped of world.npcManager.pedestrians) {
       activePedIds.add(ped.id);
+      if (
+        hideIfOutOfRenderRange(
+          ped.x,
+          ped.y,
+          camX,
+          camY,
+          hasCam,
+          this.pedestrianMeshes.get(ped.id),
+          this.pedestrianShadows.get(ped.id),
+        )
+      ) {
+        continue;
+      }
       let mesh = this.pedestrianMeshes.get(ped.id);
       let shadow = this.pedestrianShadows.get(ped.id);
       if (!mesh) {
@@ -1515,25 +1607,22 @@ export class SpriteStackRenderer {
       }
       this.syncCharacterActorVisual(ped, mesh, shadow, world, ped.state === 'dead' && ped.timer > 0, dt);
     }
-    for (const [pedId, mesh] of this.pedestrianMeshes.entries()) {
-      if (activePedIds.has(pedId)) continue;
-      this.group.remove(mesh);
-      this.pedestrianMeshes.delete(pedId);
-      const shadow = this.pedestrianShadows.get(pedId);
-      if (shadow) {
-        this.group.remove(shadow);
-        this.pedestrianShadows.delete(pedId);
-      }
-    }
+    this.pruneInactiveMeshes(activePedIds, this.pedestrianMeshes, this.pedestrianShadows);
   }
 
   /**
    * ピックアップアイテム同期
    * @param world ワールド状態
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
    * @description マップ上の回復・武器・マネー等のピックアップの浮遊・回転を同期する。
    */
-  private syncPickups(world: WorldState): void {
+  private syncPickups(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     for (const pk of world.pickups) {
+      if (hideIfOutOfRenderRange(pk.x, pk.y, camX, camY, hasCam, this.pickupMeshes.get(pk.id))) {
+        continue;
+      }
       let mesh = this.pickupMeshes.get(pk.id) as THREE.Group | undefined;
       if (!mesh) {
         mesh = this.createPickupObject(pk.kind);

@@ -12,6 +12,7 @@ import {
   buildRetainingWallsMesh,
   buildWaterPadsMesh,
   buildWaterShoreCurvesMesh,
+  type WindUniform,
 } from './ProceduralMeshBuilder';
 import { buildPreviewSceneDescriptor } from './V3RuntimeBridge';
 
@@ -187,8 +188,143 @@ function addRoadLayers(worldGroup: THREE.Group, desc: PreviewSceneDescriptor): v
   );
 }
 
+/** チャンク単位の可視制御エントリ */
+export interface V3ChunkRenderEntry {
+  cx: number;
+  cy: number;
+  centerX: number;
+  centerY: number;
+  group: THREE.Group;
+  grassGroup: THREE.Group | null;
+}
+
+interface ChunkEnvBucket {
+  cx: number;
+  cy: number;
+  buildings: PreviewSceneDescriptor['proceduralEnv']['buildings'];
+  parkPads: PreviewSceneDescriptor['proceduralEnv']['parkPads'];
+  plazaPads: PreviewSceneDescriptor['proceduralEnv']['plazaPads'];
+  waterPads: PreviewSceneDescriptor['proceduralEnv']['waterPads'];
+  waterShoreCurves: PreviewSceneDescriptor['proceduralEnv']['waterShoreCurves'];
+  dualWaterCells: PreviewSceneDescriptor['proceduralEnv']['dualWaterCells'];
+  grassClumps: PreviewSceneDescriptor['proceduralEnv']['grassClumps'];
+  retainingWalls: PreviewSceneDescriptor['proceduralEnv']['retainingWalls'];
+}
+
+const CHUNK_SIZE_METERS = 200;
+const CHUNK_CULL_RADIUS_METERS = 380;
+const GRASS_CULL_RADIUS_METERS = 190;
+
 /**
- * プロシージャル構造物（5層箱ビル・屋根・公園・草スタック・擁壁）をシーンへ追加する
+ * チャンク単位のバケットを取得または初期化する
+ * @param buckets バケット辞書
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @returns チャンクバケット
+ */
+function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number, cy: number): ChunkEnvBucket {
+  const key = `${cx},${cy}`;
+  let b = buckets.get(key);
+  if (!b) {
+    b = {
+      cx,
+      cy,
+      buildings: [],
+      parkPads: [],
+      plazaPads: [],
+      waterPads: [],
+      waterShoreCurves: [],
+      dualWaterCells: [],
+      grassClumps: [],
+      retainingWalls: [],
+    };
+    buckets.set(key, b);
+  }
+  return b;
+}
+
+/**
+ * ワールド座標をチャンクインデックスへ変換する
+ * @param coord ワールド座標 (m)
+ * @returns チャンクインデックス
+ */
+function toChunkIdx(coord: number): number {
+  return Math.max(0, Math.floor(coord / CHUNK_SIZE_METERS));
+}
+
+/**
+ * プロシージャル環境記述子をチャンクごとに分割する
+ * @param env 環境記述子
+ * @returns チャンクバケット辞書
+ */
+function splitEnvByChunk(env: PreviewSceneDescriptor['proceduralEnv']): Map<string, ChunkEnvBucket> {
+  const buckets = new Map<string, ChunkEnvBucket>();
+  for (const b of env.buildings) getOrCreateChunkBucket(buckets, b.cx, b.cy).buildings.push(b);
+  for (const p of env.parkPads) getOrCreateChunkBucket(buckets, toChunkIdx(p.x), toChunkIdx(p.y)).parkPads.push(p);
+  for (const p of env.plazaPads) getOrCreateChunkBucket(buckets, toChunkIdx(p.x), toChunkIdx(p.y)).plazaPads.push(p);
+  for (const w of env.waterPads) getOrCreateChunkBucket(buckets, toChunkIdx(w.x), toChunkIdx(w.y)).waterPads.push(w);
+  for (const s of env.waterShoreCurves)
+    getOrCreateChunkBucket(buckets, toChunkIdx(s.x0), toChunkIdx(s.y0)).waterShoreCurves.push(s);
+  for (const d of env.dualWaterCells)
+    getOrCreateChunkBucket(buckets, toChunkIdx(d.cx), toChunkIdx(d.cy)).dualWaterCells.push(d);
+  for (const g of env.grassClumps)
+    getOrCreateChunkBucket(buckets, toChunkIdx(g.x), toChunkIdx(g.y)).grassClumps.push(g);
+  for (const rw of env.retainingWalls)
+    getOrCreateChunkBucket(buckets, toChunkIdx(rw.x0), toChunkIdx(rw.y0)).retainingWalls.push(rw);
+  return buckets;
+}
+
+/**
+ * 1 チャンク分のプロシージャル構造物メッシュ群を構築する
+ * @param bucket チャンク環境バケット
+ * @param meta アトラスメタデータ
+ * @param tex アトラステクスチャ
+ * @param plazaTex 広場テクスチャ
+ * @param grassTex 草シェルテクスチャ
+ * @param windUniform 共有風時間 uniform
+ * @returns チャンク可視制御エントリ
+ */
+function buildChunkEnvGroup(
+  bucket: ChunkEnvBucket,
+  meta: Awaited<ReturnType<typeof loadBuildingAtlas>>['meta'],
+  tex: Awaited<ReturnType<typeof loadBuildingAtlas>>['tex'],
+  plazaTex: THREE.Texture | null,
+  grassTex: THREE.Texture | null,
+  windUniform: WindUniform,
+): V3ChunkRenderEntry {
+  const group = new THREE.Group();
+  const candidates: Array<THREE.Object3D | null> = [
+    buildProceduralBuildingsMesh(bucket.buildings, meta, tex),
+    buildProceduralRoofsMesh(bucket.buildings, meta, tex),
+    buildParkPadsMesh(bucket.parkPads),
+    buildPlazaPadsMesh(bucket.plazaPads, plazaTex),
+    buildWaterPadsMesh(bucket.waterPads),
+    buildWaterShoreCurvesMesh(bucket.waterShoreCurves),
+  ];
+  const dualMeshes = buildDualWaterBoundaryMeshes(bucket.dualWaterCells, meta, tex);
+  candidates.push(dualMeshes.shoreMesh, dualMeshes.wallMesh, buildRetainingWallsMesh(bucket.retainingWalls, meta, tex));
+  const grassGroup = buildGrassClumpGroup(
+    bucket.grassClumps,
+    grassTex,
+    { sliceCount: 16, widthMeters: 1.4, heightMeters: 0.65 },
+    windUniform,
+  );
+  candidates.push(grassGroup);
+  for (const obj of candidates) {
+    if (obj) group.add(obj);
+  }
+  return {
+    cx: bucket.cx,
+    cy: bucket.cy,
+    centerX: (bucket.cx + 0.5) * CHUNK_SIZE_METERS,
+    centerY: (bucket.cy + 0.5) * CHUNK_SIZE_METERS,
+    group,
+    grassGroup,
+  };
+}
+
+/**
+ * プロシージャル構造物（5層箱ビル・屋根・公園・草スタック・擁壁）をチャンク単位に分割してシーンへ追加する
  * @param worldGroup 追加先
  * @param env プロシージャル環境記述子
  */
@@ -197,29 +333,39 @@ async function addProceduralEnvironment(
   env: PreviewSceneDescriptor['proceduralEnv'],
 ): Promise<void> {
   const { meta, tex } = await loadBuildingAtlas();
-  const bldgMesh = buildProceduralBuildingsMesh(env.buildings, meta, tex);
-  if (bldgMesh) worldGroup.add(bldgMesh);
-  const roofMesh = buildProceduralRoofsMesh(env.buildings, meta, tex);
-  if (roofMesh) worldGroup.add(roofMesh);
-  const parkMesh = buildParkPadsMesh(env.parkPads);
-  if (parkMesh) worldGroup.add(parkMesh);
-  const plazaMesh = buildPlazaPadsMesh(env.plazaPads, getPlazaTexture());
-  if (plazaMesh) worldGroup.add(plazaMesh);
-  const waterMesh = buildWaterPadsMesh(env.waterPads);
-  if (waterMesh) worldGroup.add(waterMesh);
-  const shoreMesh = buildWaterShoreCurvesMesh(env.waterShoreCurves);
-  if (shoreMesh) worldGroup.add(shoreMesh);
-  const dualMeshes = buildDualWaterBoundaryMeshes(env.dualWaterCells, meta, tex);
-  if (dualMeshes.shoreMesh) worldGroup.add(dualMeshes.shoreMesh);
-  if (dualMeshes.wallMesh) worldGroup.add(dualMeshes.wallMesh);
-  const wallMesh = buildRetainingWallsMesh(env.retainingWalls, meta, tex);
-  if (wallMesh) worldGroup.add(wallMesh);
-  const grassGroup = buildGrassClumpGroup(env.grassClumps, getGrassShellTexture(), {
-    sliceCount: 16,
-    widthMeters: 1.4,
-    heightMeters: 0.65,
-  });
-  if (grassGroup) worldGroup.add(grassGroup);
+  const plazaTex = getPlazaTexture();
+  const grassTex = getGrassShellTexture();
+  const windUniform = { value: 0 };
+  const buckets = splitEnvByChunk(env);
+  const entries: V3ChunkRenderEntry[] = [];
+  for (const bucket of buckets.values()) {
+    const entry = buildChunkEnvGroup(bucket, meta, tex, plazaTex, grassTex, windUniform);
+    worldGroup.add(entry.group);
+    entries.push(entry);
+  }
+  worldGroup.userData.v3ChunkEntries = entries;
+  worldGroup.userData.gpuWindUniform = windUniform;
+}
+
+/**
+ * カメラ位置に応じて描画範囲外の v3 チャンク・草グループを非表示カリングし、GPU 風時間を更新する
+ * @param worldGroup v3 ワールドグループ
+ * @param camX カメラ注目 X (m)
+ * @param camY カメラ注目 Y (m)
+ * @param elapsedSec 経過時間（秒）
+ */
+export function updateV3SceneCulling(worldGroup: THREE.Group, camX: number, camY: number, elapsedSec: number): void {
+  const windUniform = worldGroup.userData.gpuWindUniform as { value: number } | undefined;
+  if (windUniform) windUniform.value = elapsedSec;
+  const entries = worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[] | undefined;
+  if (!entries) return;
+  for (const entry of entries) {
+    const dist = Math.max(Math.abs(entry.centerX - camX), Math.abs(entry.centerY - camY));
+    entry.group.visible = dist <= CHUNK_CULL_RADIUS_METERS;
+    if (entry.grassGroup) {
+      entry.grassGroup.visible = dist <= GRASS_CULL_RADIUS_METERS;
+    }
+  }
 }
 
 /**
