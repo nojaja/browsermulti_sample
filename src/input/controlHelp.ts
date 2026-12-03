@@ -16,8 +16,8 @@ const CONTROL_HELP_ROWS: Record<ControlPreset, ControlHelpRow[]> = {
     ['ラジオ / ポーズ', 'R / Esc'],
   ],
   casual: [
-    ['移動 / 運転', 'WASD（向きはマウス）'],
-    ['通常歩行（減速）', 'Shift（押下中）'],
+    ['移動 / 運転', 'WASD（徒歩:マウス照準）'],
+    ['通常歩行 / 車両バック', 'Shift（押下中）'],
     ['攻撃 / パンチ', '左クリック'],
     ['車に乗降', 'Enter / F'],
     ['ジャンプ / ブレーキ', 'Space'],

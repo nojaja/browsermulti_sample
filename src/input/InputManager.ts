@@ -375,12 +375,7 @@ export class InputManager {
     }
     const weaponSlot = this.oneShotWeaponSlot || this.sampleWeaponSlotKey();
     this.oneShotWeaponSlot = 0;
-    if (usingTouch) {
-      actions |= InputAction.TOUCH_DIRECT_STEER;
-      if (this.touchReverse) {
-        actions |= InputAction.TOUCH_REVERSE;
-      }
-    }
+    actions |= this.collectDirectSteerActions(map, usingTouch);
 
     this.oneShotActions = 0;
     this.seq += 1;
@@ -407,6 +402,22 @@ export class InputManager {
     if ((isTank && !usingTouch) || this.hasExplicitAim) return;
     if (Math.abs(moveX) <= 0.05 && Math.abs(moveY) <= 0.05) return;
     this.aimAngle = usingTouch && this.touchReverse ? Math.atan2(-moveY, -moveX) : Math.atan2(moveY, moveX);
+  }
+
+  /**
+   * 処理名: 直接操舵アクション収集
+   * 処理概要: タッチ操作またはカジュアル操作（キーボード）時の直接進行方向指定・バックフラグを返す。
+   * 実装理由: 車両乗車時にモバイル仮想スティックと同等の8方向ステアリングとShiftバックを実現するため。
+   * @param map 使用中のキーマップ定義
+   * @param usingTouch タッチ移動入力中かどうか
+   * @returns 直接操舵関連のアクションビットマスク
+   */
+  private collectDirectSteerActions(map: KeyBindingMap, usingTouch: boolean): number {
+    if (usingTouch) {
+      return InputAction.TOUCH_DIRECT_STEER | (this.touchReverse ? InputAction.TOUCH_REVERSE : 0);
+    }
+    if (!map.mouse) return 0;
+    return InputAction.TOUCH_DIRECT_STEER | (this.anyPressed(map.sprint) ? InputAction.TOUCH_REVERSE : 0);
   }
 
   /**

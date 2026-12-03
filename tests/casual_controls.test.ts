@@ -206,4 +206,72 @@ describe('ワールドへの反映', () => {
     // 画面下 = 南 (+Y)
     expect(computeMouseAimAngle(cam, 0, -0.8, 100, 100, 0)).toBeCloseTo(Math.PI / 2, 3);
   });
+
+  it('カジュアル: キーボード入力時は TOUCH_DIRECT_STEER が有効になり、Shift 押下中は TOUCH_REVERSE が有効になる', () => {
+    const input = new InputManager();
+    input.setPreset('casual');
+    const base = input.sampleState();
+    expect(base.actions & InputAction.TOUCH_DIRECT_STEER).toBeTruthy();
+    expect(base.actions & InputAction.TOUCH_REVERSE).toBe(0);
+
+    input.handleKeyDown('ShiftLeft');
+    const rev = input.sampleState();
+    expect(rev.actions & InputAction.TOUCH_DIRECT_STEER).toBeTruthy();
+    expect(rev.actions & InputAction.TOUCH_REVERSE).toBeTruthy();
+
+    input.setPreset('type1');
+    const t1 = input.sampleState();
+    expect(t1.actions & InputAction.TOUCH_DIRECT_STEER).toBe(0);
+    expect(t1.actions & InputAction.TOUCH_REVERSE).toBe(0);
+  });
+
+  it('カジュアルの車両操舵: 仮想スティック同様にステアリングで滑らかに旋回し、Shift でバック、マウス照準は車体に干渉しない', () => {
+    const world = makeWorld();
+    const p = world.addPlayer('p1', 'A', false);
+    const v = world.spawnVehicle('sedan', p.x, p.y, 0);
+    v.driverId = p.id;
+    p.vehicleId = v.id;
+
+    const im = new InputManager();
+    im.setPreset('casual');
+    im.setMouseAim(-Math.PI / 2); // 北向きにマウス照準（今後の砲台用）
+    im.handleKeyDown('KeyS'); // 南 (+Y) へ進みたい
+
+    // 1ティックでは即座に PI/2 にならず、ステアリングで徐々に南へ向く
+    const first = im.sampleState();
+    expect(first.actions & InputAction.MOUSE_AIM).toBeTruthy();
+    expect(first.aimAngle).toBeCloseTo(-Math.PI / 2, 6);
+    world.applyInput('p1', first);
+    world.step(1 / 60);
+    expect(v.angle).toBeGreaterThan(0);
+    expect(v.angle).toBeLessThan(Math.PI / 2);
+
+    // 複数ティック進むと南 (+Y) 方向へ旋回しながら前進する
+    for (let i = 0; i < 40; i++) {
+      world.applyInput('p1', im.sampleState());
+      world.step(1 / 60);
+    }
+    expect(v.angle).toBeGreaterThan(Math.PI * 0.25);
+    expect(v.vy).toBeGreaterThan(0.5);
+
+    // Shift + W (北 -Y 方向へバック): 車体の前向きとは逆の北側へバック速度が出る
+    im.clearAll();
+    v.vx = 0;
+    v.vy = 0;
+    v.angle = Math.PI / 2; // 南向き
+    im.handleKeyDown('ShiftLeft');
+    im.handleKeyDown('KeyW'); // 北 (-Y) 方向をバックで目指す
+    for (let i = 0; i < 25; i++) {
+      world.applyInput('p1', im.sampleState());
+      world.step(1 / 60);
+    }
+    expect(v.vy).toBeLessThan(-0.5);
+  });
+
+  it('カジュアルのキー操作ガイドに車両バック表記が含まれる', () => {
+    const casual = getControlHelpRows('casual')
+      .map(([label, keys]) => `${label}:${keys}`)
+      .join('|');
+    expect(casual).toContain('車両バック');
+  });
 });
