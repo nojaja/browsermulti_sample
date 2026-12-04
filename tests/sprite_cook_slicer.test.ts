@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { type Canvas, createCanvas, fillRect, getPixel, measureOpaqueBounds } from '../scripts/lib/sprite_stack_pipeline.mjs';
 import {
   carveSlices,
   findThinRuns,
@@ -8,6 +7,13 @@ import {
   type SliceSheet,
   stripDarkOutline,
 } from '../scripts/lib/sprite_cook_slicer.mjs';
+import {
+  type Canvas,
+  createCanvas,
+  fillRect,
+  getPixel,
+  measureOpaqueBounds,
+} from '../scripts/lib/sprite_stack_pipeline.mjs';
 
 type Rgb = [number, number, number];
 const RED: Rgb = [210, 40, 50];
@@ -37,7 +43,8 @@ function view(w: number, h: number, rects: Array<[number, number, number, number
  */
 function outlined(v: Canvas): Canvas {
   const o = createCanvas(v.width + 2, v.height + 2);
-  for (let y = 0; y < v.height; y++) o.data.set(v.data.subarray(y * v.width * 4, (y + 1) * v.width * 4), ((y + 1) * o.width + 1) * 4);
+  for (let y = 0; y < v.height; y++)
+    o.data.set(v.data.subarray(y * v.width * 4, (y + 1) * v.width * 4), ((y + 1) * o.width + 1) * 4);
   const ring = allPixels(o).filter(([x, y]) => isRingPixel(o, x, y));
   for (const [x, y] of ring) o.data.set([...INK, 255], (y * o.width + x) * 4);
   return o;
@@ -156,7 +163,10 @@ describe('carveSlices (SpriteCook views_to_slices の carve 準拠)', () => {
   it('背面図は後ろから見た絵として左右反転して扱う', () => {
     // 背面図の左半分 (後ろから見て左 = 車の右側 = top の x 大) だけ不透明
     const half = view(W, 18, [[0, 0, W / 2, 18, RED]]);
-    const s = carveSlices({ top: view(W, L, [[0, 0, W, L, RED]]), side: view(L, 18, [[0, 0, L, 18, RED]]), front: half, back: half }, { shade: 0 });
+    const s = carveSlices(
+      { top: view(W, L, [[0, 0, W, L, RED]]), side: view(L, 18, [[0, 0, L, 18, RED]]), front: half, back: half },
+      { shade: 0 },
+    );
     // front と back の OR: front は x<12、反転した back は x>=12 → 全幅が残る
     const b = measureOpaqueBounds(s.sheet, { x: 0, y: 0, width: s.sliceW, height: s.sliceH });
     expect(b).toEqual({ x: 0, y: 0, width: W, height: L });
@@ -186,7 +196,9 @@ describe('stripDarkOutline (1px 輪郭の内側色への置換)', () => {
       [9, 10, 15, 20, BARK],
       [0, 20, 24, 24, LEAF],
     ]);
-    const views = [view(24, 24, [[0, 0, 24, 24, RED]]), capSide, capSide, capSide].map((v) => stripDarkOutline(outlined(v)));
+    const views = [view(24, 24, [[0, 0, 24, 24, RED]]), capSide, capSide, capSide].map((v) =>
+      stripDarkOutline(outlined(v)),
+    );
     const s = carveSlices({ top: views[0], side: views[1], front: views[2], back: views[3] }, { shade: 0 });
     const dark = countVoxels(s, range(0, s.sliceCount), (p) => p[0] + p[1] + p[2] < 60);
     expect(dark).toBe(0);
@@ -257,7 +269,12 @@ describe('findThinRuns (回転でちらつく 1px 部品の検出)', () => {
 describe('renderStackImage (検証用 2D レンダリング)', () => {
   // 24×48×18 の直方体（参考実装 SKILL.md「Done when」のチェック項目を検証するため）
   const s = carveSlices(
-    { top: view(W, L, [[0, 0, W, L, RED]]), side: view(L, 18, [[0, 0, L, 18, RED]]), front: view(W, 18, [[0, 0, W, 18, RED]]), back: view(W, 18, [[0, 0, W, 18, RED]]) },
+    {
+      top: view(W, L, [[0, 0, W, L, RED]]),
+      side: view(L, 18, [[0, 0, L, 18, RED]]),
+      front: view(W, 18, [[0, 0, W, 18, RED]]),
+      back: view(W, 18, [[0, 0, W, 18, RED]]),
+    },
     { shade: 0 },
   );
 
@@ -271,7 +288,8 @@ describe('renderStackImage (検証用 2D レンダリング)', () => {
   it('90° では幅 = sliceH、squash 0.75 は 1.0 より低く描かれる', () => {
     const img90 = renderStackImage(s, 90, { squash: 1, spacing: 1, shadow: false, outline: false });
     expect(measureOpaqueBounds(img90)?.width).toBe(48);
-    const h075 = measureOpaqueBounds(renderStackImage(s, 0, { squash: 0.75, shadow: false, outline: false }))?.height ?? 0;
+    const h075 =
+      measureOpaqueBounds(renderStackImage(s, 0, { squash: 0.75, shadow: false, outline: false }))?.height ?? 0;
     const h100 = measureOpaqueBounds(renderStackImage(s, 0, { squash: 1, shadow: false, outline: false }))?.height ?? 0;
     expect(h075).toBeLessThan(h100);
   });
@@ -290,7 +308,8 @@ describe('renderStackImage (検証用 2D レンダリング)', () => {
     // 本体の画素はアウトラインで上書きされない
     let same = true;
     for (let i = 0; i < plain.data.length; i += 4) {
-      if (plain.data[i + 3] > 0 && plain.data.slice(i, i + 4).join() !== lined.data.slice(i, i + 4).join()) same = false;
+      if (plain.data[i + 3] > 0 && plain.data.slice(i, i + 4).join() !== lined.data.slice(i, i + 4).join())
+        same = false;
     }
     expect(same).toBe(true);
   });

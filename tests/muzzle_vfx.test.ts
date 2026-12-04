@@ -19,7 +19,9 @@ describe('GTA2風プロシージャル発砲VFX (MuzzleVfxManager / PointLight /
     const visibleMeshes = vfx.group.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh && c.visible);
     const flashMats = visibleMeshes
       .map((m) => m.material)
-      .filter((mat): mat is THREE.ShaderMaterial => mat instanceof THREE.ShaderMaterial && 'uWeaponType' in mat.uniforms);
+      .filter(
+        (mat): mat is THREE.ShaderMaterial => mat instanceof THREE.ShaderMaterial && 'uWeaponType' in mat.uniforms,
+      );
 
     expect(flashMats.some((m) => m.uniforms.uWeaponType.value === 0.0)).toBe(true);
     expect(flashMats.some((m) => m.uniforms.uWeaponType.value === 1.0)).toBe(true);

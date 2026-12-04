@@ -1,29 +1,29 @@
 import {
+  buildProceduralEnvironment,
   buildRoadNetworkGeometry,
   buildTerrainChunkMeshVertices,
+  evaluateEdgeCenterline,
   getProjectTerrainSurface,
-  placeChunkBlocks,
-  quadraticBezierPoint,
+  type ProceduralEnvironmentResult,
   resolveWorldObjects,
   type TerrainSurface,
 } from '../../domain/index';
 import {
   type AssetManifest,
   type AssetRenderMode,
-  type BlueprintSlot,
   CHUNK_METERS,
   type ChunkSummary,
   type MapEdge,
   type MapNode,
   type MapProject,
-  PLACEMENT_BLOCK_METERS,
   REGION_CHUNKS,
 } from '../../domain/schema/mapSchema';
 import { compileCityMap } from './MapCompiler';
 import type { MapId } from './MapSpecs';
-import { DEFAULT_BIOME_SPAWNS } from './MapTopology';
 import {
+  BIOME_INDEX,
   type BiomeId,
+  type BiomeSpawnConfig,
   type CityMapData,
   ELEVATION_STEP_METERS,
   type ElevatedNetwork,
@@ -34,6 +34,7 @@ import {
   type TopologyData,
   type TopologyRoad,
   type TopologyZone,
+  type WeaponId,
 } from './MapTypes';
 
 export type ChunkRingState = 'active' | 'visual' | 'summary_only';
@@ -289,16 +290,6 @@ export interface PreviewModelInstance {
   scale: number;
 }
 
-export interface PreviewV2Building {
-  x: number;
-  y: number;
-  z: number;
-  w: number;
-  d: number;
-  h: number;
-  colorHex: number;
-}
-
 export interface PreviewSceneDescriptor {
   terrainVertices: Float32Array[];
   roadVertices: Float32Array;
@@ -308,7 +299,7 @@ export interface PreviewSceneDescriptor {
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
   modelInstances: PreviewModelInstance[];
-  v2Buildings: PreviewV2Building[];
+  proceduralEnv: ProceduralEnvironmentResult;
 }
 
 /** ワールドオブジェクトの種類 → 描画アセット ID */
@@ -319,129 +310,48 @@ const WORLD_OBJECT_ASSETS: Record<string, string> = {
   paint_shop: 'paint_shop_gate',
   crusher: 'car_crusher_unit',
 };
-/** v2 変換マップのビル色 */
-const V2_PALETTE = [0x94a3b8, 0xa5b4fc, 0x99f6e4, 0xcbd5e1, 0x93c5fd];
 
 /**
- * 全チャンクについて配置ブロックの中心（ワールド座標）ごとに処理する
+ * 配置オブジェクトのワールド標高 Z を解決する
  * @param project マッププロジェクト
- * @param slots 配置に使うブループリント
- * @param visit ブロックごとの処理
+ * @param obj 配置オブジェクト
+ * @param hasTerrain 地形セルがあるか
+ * @param surface 事前計算済みの地形表面（任意）
+ * @returns 標高 (m)
  */
-function forEachPlacedBlock(
+function resolveObjectZ(
   project: MapProject,
-  slots: BlueprintSlot[],
-  visit: (b: ReturnType<typeof placeChunkBlocks>[number], cx: number, cy: number, wx: number, wy: number) => void,
-): void {
-  for (let cy = 0; cy < project.chunksY; cy++) {
-    for (let cx = 0; cx < project.chunksX; cx++) {
-      for (const b of placeChunkBlocks(project, cx, cy, slots)) {
-        const wx = cx * CHUNK_METERS + (b.bx + 0.5) * PLACEMENT_BLOCK_METERS;
-        const wy = cy * CHUNK_METERS + (b.by + 0.5) * PLACEMENT_BLOCK_METERS;
-        visit(b, cx, cy, wx, wy);
-      }
-    }
-  }
+  obj: ReturnType<typeof resolveWorldObjects>[number],
+  hasTerrain: boolean,
+  surface?: TerrainSurface,
+): number {
+  if (obj.heightMode === 'manual' || !hasTerrain || project.precomputed?.objectZPrebaked) return obj.z;
+  return (surface ?? getProjectTerrainSurface(project)).meshHeightAt(obj.x, obj.y);
 }
 
 /**
- * 手動スタンプのモデル配置（地面より下には置かない）
- * @param project マッププロジェクト
- * @param manifest アセットマニフェスト
- * @param out 出力先
- */
-function pushStampInstances(project: MapProject, manifest: AssetManifest, out: PreviewModelInstance[]): void {
-  for (const st of project.manualStamps) {
-    const item = manifest.items[st.assetId];
-    if (!item?.modelPath) continue;
-    // 描画している地形メッシュの上面に接地させる（エンティティの接地高さと同じ基準）
-    const groundZ = getProjectTerrainSurface(project).meshHeightAt(st.x, st.y);
-    out.push({
-      assetId: st.assetId,
-      modelPath: item.modelPath,
-      x: st.x,
-      y: st.y,
-      z: Math.max(st.z, groundZ),
-      rotationRad: st.rotationRad,
-      scale: item.scaleFactor ?? 1.0,
-    });
-  }
-}
-
-/**
- * v2 変換マップ用の箱ビル（配置ブロックごとに高さと色を決定論的に決める）
- * @param project マッププロジェクト
- * @returns 箱ビル
- */
-function v2BuildingBoxes(project: MapProject): PreviewV2Building[] {
-  const out: PreviewV2Building[] = [];
-  const v2Slot: BlueprintSlot[] = [{ assetId: 'v2_building_box', weight: 1, span: [1, 1], alignToRoad: false }];
-  forEachPlacedBlock(project, v2Slot, (b, cx, cy, wx, wy) => {
-    const hash = Math.abs((cx * 16 + b.bx) * 17 + (cy * 16 + b.by) * 31 + project.seed);
-    out.push({
-      x: wx,
-      y: wy,
-      z: getProjectTerrainSurface(project).meshHeightAt(wx, wy),
-      w: PLACEMENT_BLOCK_METERS * 0.94,
-      d: PLACEMENT_BLOCK_METERS * 0.94,
-      h: 10 + (hash % 7) * 4.5,
-      colorHex: V2_PALETTE[hash % V2_PALETTE.length],
-    });
-  });
-  return out;
-}
-
-/**
- * マニフェストの建物ブループリントで配置ブロックを埋め、モデル配置を積む
- * @param project マッププロジェクト
- * @param manifest アセットマニフェスト
- * @param out 出力先
- */
-function pushBlueprintInstances(project: MapProject, manifest: AssetManifest, out: PreviewModelInstance[]): void {
-  const buildingPool: BlueprintSlot[] = Object.values(manifest.items)
-    .filter((item) => item.assetId.startsWith('building'))
-    .slice(0, 12)
-    .map((item) => ({
-      assetId: item.assetId,
-      weight: 1,
-      span: item.spanBlocks,
-      alignToRoad: Boolean(item.alignToRoad),
-    }));
-  if (buildingPool.length === 0) return;
-  forEachPlacedBlock(project, buildingPool, (b, _cx, _cy, wx, wy) => {
-    const item = manifest.items[b.assetId];
-    if (!item?.modelPath) return;
-    out.push({
-      assetId: b.assetId,
-      modelPath: item.modelPath,
-      x: wx,
-      y: wy,
-      z: getProjectTerrainSurface(project).meshHeightAt(wx, wy),
-      rotationRad: b.rotationRad,
-      scale: item.scaleFactor ?? 1.0,
-    });
-  });
-}
-
-/**
- * ワールドオブジェクト（アイテム位置マーカー・街灯・自販機・信号機・施設）
+ * ワールドオブジェクト（アイテム位置マーカー・街灯・自販機・信号機・施設・その他アセット）
  * @param project マッププロジェクト
  * @param manifest アセットマニフェスト
  * @param models モデル配置の出力先
+ * @param surface 事前計算済みの地形表面（任意）
  * @returns アイテム配置位置マーカー
  */
 function collectWorldObjects(
   project: MapProject,
   manifest: AssetManifest,
   models: PreviewModelInstance[],
+  surface?: TerrainSurface,
 ): PreviewSceneDescriptor['pickupMarkers'] {
   const pickupMarkers: PreviewSceneDescriptor['pickupMarkers'] = [];
+  const hasTerrain = project.terrainCells.length > 0;
   for (const obj of resolveWorldObjects(project)) {
+    const resolvedZ = resolveObjectZ(project, obj, hasTerrain, surface);
     if (obj.kind.startsWith('pickup')) {
-      pickupMarkers.push({ id: obj.id, kind: obj.kind, x: obj.x, y: obj.y, z: obj.z });
+      pickupMarkers.push({ id: obj.id, kind: obj.kind, x: obj.x, y: obj.y, z: resolvedZ });
       continue;
     }
-    const assetId = WORLD_OBJECT_ASSETS[obj.kind];
+    const assetId = obj.kind === 'other_asset' ? obj.assetId : WORLD_OBJECT_ASSETS[obj.kind];
     const item = assetId ? manifest.items[assetId] : undefined;
     if (!item?.modelPath) continue;
     models.push({
@@ -449,8 +359,8 @@ function collectWorldObjects(
       modelPath: item.modelPath,
       x: obj.x,
       y: obj.y,
-      z: obj.z,
-      rotationRad: 0,
+      z: resolvedZ,
+      rotationRad: obj.rotationRad ?? 0,
       scale: item.scaleFactor ?? 1.0,
     });
   }
@@ -465,8 +375,9 @@ function collectWorldObjects(
  */
 function chunkTerrainVertices(project: MapProject, surface: TerrainSurface | undefined): Float32Array[] {
   const out: Float32Array[] = [];
-  for (let cy = 0; cy < project.chunksY; cy++) {
-    for (let cx = 0; cx < project.chunksX; cx++) out.push(buildTerrainChunkMeshVertices(project, cx, cy, surface));
+  const { chunksX, chunksY } = project.spec;
+  for (let cy = 0; cy < chunksY; cy++) {
+    for (let cx = 0; cx < chunksX; cx++) out.push(buildTerrainChunkMeshVertices(project, cx, cy, surface));
   }
   return out;
 }
@@ -481,13 +392,16 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
   // 地形メッシュ・道路・配置は同じ地形表面（地上道路の道路帯で崖をスロープ化したもの）を参照する
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
   const terrainVertices = chunkTerrainVertices(project, surface);
-  const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX, surface);
+  const road = buildRoadNetworkGeometry(
+    project.nodes,
+    project.edges,
+    project.terrainCells,
+    project.spec.chunksX,
+    surface,
+  );
   const modelInstances: PreviewModelInstance[] = [];
-  pushStampInstances(project, manifest, modelInstances);
-  const isV2Buildings = project.style?.buildingStyle === 'v2_window_box';
-  const v2Buildings = isV2Buildings ? v2BuildingBoxes(project) : [];
-  if (!isV2Buildings) pushBlueprintInstances(project, manifest, modelInstances);
-  const pickupMarkers = collectWorldObjects(project, manifest, modelInstances);
+  const proceduralEnv = buildProceduralEnvironment(project);
+  const pickupMarkers = collectWorldObjects(project, manifest, modelInstances, surface);
   return {
     terrainVertices,
     roadVertices: road.layer1RoadVertices,
@@ -497,7 +411,7 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,
     modelInstances,
-    v2Buildings,
+    proceduralEnv,
   };
 }
 
@@ -718,35 +632,19 @@ interface TopologyBuild {
  * @param b 終点ノード
  * @param fromAnchor 始点アンカー
  */
-function pushSplineRoads(t: TopologyBuild, e: MapEdge, a: MapNode, b: MapNode, fromAnchor: TopologyAnchor): void {
-  const ctrl = e.controlPoints[0];
-  const steps = 6;
+function pushControlPointRoads(t: TopologyBuild, e: MapEdge, a: MapNode, b: MapNode, fromAnchor: TopologyAnchor): void {
+  const centerline = evaluateEdgeCenterline(e, a, b);
+  const sampleCount = Math.min(8, Math.max(2, centerline.length - 1));
   let prevId = e.from;
-  for (let i = 1; i < steps; i++) {
-    const [sx, sy] = quadraticBezierPoint([a.x, a.y], [ctrl[0], ctrl[1]], [b.x, b.y], i / steps);
-    const subId = `${e.id}_sp_${i}`;
+  for (let i = 1; i < sampleCount; i++) {
+    const idx = Math.floor((i * (centerline.length - 1)) / sampleCount);
+    const [sx, sy] = centerline[idx];
+    const subId = `${e.id}_cp_${i}`;
     t.anchors.push(viaAnchor(t.g, subId, sx, sy, fromAnchor));
     t.roads.push(roadSegment(e, `${e.id}_seg_${i - 1}`, prevId, subId, 'diagonal_allowed'));
     prevId = subId;
   }
-  t.roads.push(roadSegment(e, `${e.id}_seg_${steps - 1}`, prevId, e.to, 'diagonal_allowed'));
-}
-
-/**
- * 直角折れ線を制御点ごとの道路区間にして積む
- * @param t 共有状態
- * @param e エッジ
- * @param fromAnchor 始点アンカー
- */
-function pushOrthogonalRoads(t: TopologyBuild, e: MapEdge, fromAnchor: TopologyAnchor): void {
-  let prevId = e.from;
-  e.controlPoints.forEach(([cx, cy], i) => {
-    const subId = `${e.id}_cp_${i}`;
-    t.anchors.push(viaAnchor(t.g, subId, cx, cy, fromAnchor));
-    t.roads.push(roadSegment(e, `${e.id}_seg_${i}`, prevId, subId, 'orthogonal_auto'));
-    prevId = subId;
-  });
-  t.roads.push(roadSegment(e, `${e.id}_seg_last`, prevId, e.to, 'orthogonal_auto'));
+  t.roads.push(roadSegment(e, `${e.id}_seg_last`, prevId, e.to, 'diagonal_allowed'));
 }
 
 /**
@@ -813,13 +711,11 @@ function surfaceEdgeEnds(
  * @param ends 両端
  */
 function pushRoadsForEdge(t: TopologyBuild, e: MapEdge, ends: EdgeEnds): void {
-  const hasControl = e.controlPoints.length > 0;
-  if (e.geometryType === 'spline' && hasControl) pushSplineRoads(t, e, ends.a, ends.b, ends.fromAnchor);
-  else if (e.geometryType === 'orthogonal' && hasControl) pushOrthogonalRoads(t, e, ends.fromAnchor);
-  else
-    t.roads.push(
-      roadSegment(e, e.id, e.from, e.to, e.geometryType === 'line' ? 'diagonal_allowed' : 'orthogonal_auto'),
-    );
+  if (e.controlPoints.length > 0) {
+    pushControlPointRoads(t, e, ends.a, ends.b, ends.fromAnchor);
+  } else {
+    t.roads.push(roadSegment(e, e.id, e.from, e.to, 'diagonal_allowed'));
+  }
 }
 
 /**
@@ -851,27 +747,128 @@ function applyBlockCollisions(cityMap: CityMapData, project: MapProject, ts: num
   for (let i = 0; i < cityMap.tiles.length; i++) {
     if (cityMap.tiles[i] === TileType.BUILDING) cityMap.tiles[i] = TileType.PARK;
   }
-  const collisionSlot: BlueprintSlot[] = [{ assetId: 'collision_block', weight: 1, span: [1, 1], alignToRoad: false }];
-  forEachPlacedBlock(project, collisionSlot, (_b, _cx, _cy, wx, wy) => {
-    const x0 = wx - PLACEMENT_BLOCK_METERS * 0.5;
-    const y0 = wy - PLACEMENT_BLOCK_METERS * 0.5;
-    const tx0 = Math.max(0, Math.floor(x0 / ts));
-    const ty0 = Math.max(0, Math.floor(y0 / ts));
-    const tx1 = Math.min(cityMap.width - 1, Math.floor((x0 + PLACEMENT_BLOCK_METERS - 0.1) / ts));
-    const ty1 = Math.min(cityMap.height - 1, Math.floor((y0 + PLACEMENT_BLOCK_METERS - 0.1) / ts));
-    for (let ty = ty0; ty <= ty1; ty++) {
-      for (let tx = tx0; tx <= tx1; tx++) markBuildingTile(cityMap, ty * cityMap.width + tx);
-    }
+  const { buildings, waterPads } = buildProceduralEnvironment(project, {
+    includeVisualDetails: false,
   });
+  for (const w of waterPads) {
+    markRectTiles(cityMap, w.x, w.y, w.w, w.d, ts, TileType.WATER);
+  }
+  cityMap.buildingBoxes = buildings.flatMap((b) =>
+    b.collisionParts.map((p) => ({
+      minX: p.x - p.w * 0.5,
+      maxX: p.x + p.w * 0.5,
+      minY: p.y - p.d * 0.5,
+      maxY: p.y + p.d * 0.5,
+    })),
+  );
+  for (const b of buildings) {
+    for (const p of b.collisionParts) {
+      markRectTiles(cityMap, p.x, p.y, p.w, p.d, ts, TileType.BUILDING);
+      const centerTx = Math.max(0, Math.min(cityMap.width - 1, Math.floor(p.x / ts)));
+      const centerTy = Math.max(0, Math.min(cityMap.height - 1, Math.floor(p.y / ts)));
+      markBuildingTile(cityMap, centerTy * cityMap.width + centerTx);
+    }
+  }
 }
 
 /**
- * 歩道・公園タイルを建物タイルにする（道路・水域などは変えない）
+ * 1 タイルを指定タイル種別へ更新する（道路上は上書きしない）
+ * @param cityMap コンパイル済みマップ
+ * @param idx タイルインデックス
+ * @param tileType 設定するタイル種別
+ */
+function applyTileKind(cityMap: CityMapData, idx: number, tileType: TileType): void {
+  if (tileType === TileType.BUILDING) {
+    markBuildingTile(cityMap, idx);
+    return;
+  }
+  if (cityMap.tiles[idx] === TileType.SIDEWALK || cityMap.tiles[idx] === TileType.PARK) {
+    cityMap.tiles[idx] = tileType;
+  }
+}
+
+/**
+ * タイル座標軸が矩形範囲内に含まれるか判定する
+ * @param tileIdx タイル座標 (tx または ty)
+ * @param ts タイルサイズ (m)
+ * @param minBound 矩形最小端
+ * @param maxBound 矩形最大端
+ * @param requireFullContain タイル全体の内包を要求するか
+ * @returns 含まれる場合 true
+ */
+function isTileAxisInside(
+  tileIdx: number,
+  ts: number,
+  minBound: number,
+  maxBound: number,
+  requireFullContain: boolean,
+): boolean {
+  const tileMin = tileIdx * ts;
+  if (requireFullContain) return tileMin >= minBound && tileMin + ts <= maxBound;
+  const center = tileMin + ts * 0.5;
+  return center >= minBound && center <= maxBound;
+}
+
+/**
+ * 矩形領域の中心が含まれるタイルを指定タイル種別へ更新する（道路上は上書きしない）
+ * @param cityMap コンパイル済みマップ
+ * @param cx 中心 X
+ * @param cy 中心 Y
+ * @param w 幅
+ * @param d 奥行
+ * @param ts 1 タイルのメートル数
+ * @param tileType 設定するタイル種別
+ */
+function markRectTiles(
+  cityMap: CityMapData,
+  cx: number,
+  cy: number,
+  w: number,
+  d: number,
+  ts: number,
+  tileType: TileType,
+): void {
+  const minX = cx - w * 0.5;
+  const maxX = cx + w * 0.5;
+  const minY = cy - d * 0.5;
+  const maxY = cy + d * 0.5;
+  const tx0 = Math.max(0, Math.floor(minX / ts));
+  const ty0 = Math.max(0, Math.floor(minY / ts));
+  const tx1 = Math.min(cityMap.width - 1, Math.floor(maxX / ts));
+  const ty1 = Math.min(cityMap.height - 1, Math.floor(maxY / ts));
+  const fullContain = tileType === TileType.BUILDING;
+
+  for (let ty = ty0; ty <= ty1; ty++) {
+    if (!isTileAxisInside(ty, ts, minY, maxY, fullContain)) continue;
+    for (let tx = tx0; tx <= tx1; tx++) {
+      if (isTileAxisInside(tx, ts, minX, maxX, fullContain)) {
+        applyTileKind(cityMap, ty * cityMap.width + tx, tileType);
+      }
+    }
+  }
+}
+
+/** 建物で上書きしてよいタイル種別（道路は旧コンパイラが斜め道路を L 字にタイル化した偽の道路） */
+const BUILDING_OVERWRITABLE_TILES: ReadonlySet<TileType> = new Set([TileType.SIDEWALK, TileType.PARK, TileType.ROAD]);
+
+/**
+ * 建物の下のタイルを建物タイルにする（水域・線路・施設は変えない）
+ * v3 マップでは建物はグラフ（道路・歩道）を避けて実形状で配置するため、建物の下の ROAD タイルは
+ * 旧コンパイラが routingStyle: 'diagonal_allowed' を読まずに斜め道路を L 字経路でタイル化した誤りであり、
+ * 上書きしないと当たり矩形の中心タイルが ROAD のまま残って当たり判定が無効になる
+ * （collision_dent_shadow_and_vehicle_tuning_spec §1）。
  * @param cityMap コンパイル済みマップ
  * @param idx タイル番号
  */
 function markBuildingTile(cityMap: CityMapData, idx: number): void {
-  if (cityMap.tiles[idx] !== TileType.SIDEWALK && cityMap.tiles[idx] !== TileType.PARK) return;
+  if (!BUILDING_OVERWRITABLE_TILES.has(cityMap.tiles[idx] as TileType)) return;
+  if (cityMap.tiles[idx] === TileType.ROAD) {
+    // 偽の道路に付いた車線矢印・停止線・横断歩道・道路マスクも消す（建物タイルに道路の情報を残さない）
+    cityMap.roadArrows[idx] = 0;
+    cityMap.stopLines[idx] = 0;
+    cityMap.crosswalks[idx] = 0;
+    cityMap.roadMask[idx] = 0;
+  }
   cityMap.tiles[idx] = TileType.BUILDING;
   cityMap.heights[idx] = Math.max(2, cityMap.heights[idx]);
 }
@@ -883,13 +880,29 @@ function markBuildingTile(cityMap: CityMapData, idx: number): void {
  * @param ts 1 タイルのメートル数
  */
 function applyWorldObjects(cityMap: CityMapData, project: MapProject, ts: number): void {
+  // ゲーム本体では自動生成を行わず、project.objects に手動配置されたオブジェクトのみを反映する
+  cityMap.pickupSpawns = [];
+  cityMap.trafficLightZones = [];
+  cityMap.paintShops = [];
+  cityMap.crushers = [];
+  for (let i = 0; i < cityMap.tiles.length; i++) {
+    if (cityMap.tiles[i] === TileType.PAINT_SHOP || cityMap.tiles[i] === TileType.CRUSHER) {
+      cityMap.tiles[i] = TileType.PARK;
+    }
+  }
   for (const obj of project.objects ?? []) {
     const tx = Math.max(0, Math.min(cityMap.width - 1, Math.floor(obj.x / ts)));
     const ty = Math.max(0, Math.min(cityMap.height - 1, Math.floor(obj.y / ts)));
     const tileIdx = ty * cityMap.width + tx;
     switch (obj.kind) {
       case 'pickup_weapon':
-        cityMap.pickupSpawns.push({ id: obj.id, x: obj.x, y: obj.y, kind: 'weapon', weaponId: 'pistol' });
+        cityMap.pickupSpawns.push({
+          id: obj.id,
+          x: obj.x,
+          y: obj.y,
+          kind: 'weapon',
+          weaponId: (obj.weaponId as WeaponId | undefined) ?? 'pistol',
+        });
         break;
       case 'pickup_health':
         cityMap.pickupSpawns.push({ id: obj.id, x: obj.x, y: obj.y, kind: 'health' });
@@ -945,9 +958,10 @@ function ensureSpawnPoints(cityMap: CityMapData, project: MapProject, ts: number
   cityMap.spawnPoints = cityMap.spawnPoints.filter((sp) =>
     isSafeSpawnTile(cityMap, Math.floor(sp.x / ts), Math.floor(sp.y / ts)),
   );
-  // まずノード座標の周辺（道路・交差点）から安全なスポーン地点を探索
-  if (cityMap.spawnPoints.length < 4) addNodeSpawnPoints(cityMap, project, ts);
-  if (cityMap.spawnPoints.length < 4) addGridSpawnPoints(cityMap, ts);
+  // まずノード座標の周辺（道路・交差点）から安全なスポーン地点を探索（最大6人対戦向けに最低6か所確保）
+  if (cityMap.spawnPoints.length < 6) addNodeSpawnPoints(cityMap, project, ts);
+  // 8か所未満または全スポーン地点が狭域に偏っている場合、四隅寄りの遠方地点を補う
+  if (cityMap.spawnPoints.length < 8) addGridSpawnPoints(cityMap, ts);
 }
 
 /**
@@ -965,14 +979,108 @@ function addNodeSpawnPoints(cityMap: CityMapData, project: MapProject, ts: numbe
 }
 
 /**
- * 2 タイル間隔の格子から、合計 8 か所になるまで安全なタイルをスポーン地点に加える
+ * 候補座標から既存スポーン地点までの最短距離を返す
+ * @param c 候補座標
+ * @param c.x 候補 X 座標
+ * @param c.y 候補 Y 座標
+ * @param spawnPoints 既存スポーン地点配列
+ * @returns 最短距離 [m]
+ */
+function minDistToSpawnPoints(
+  c: { x: number; y: number },
+  spawnPoints: ReadonlyArray<{ x: number; y: number }>,
+): number {
+  let minDist = Infinity;
+  for (const sp of spawnPoints) {
+    minDist = Math.min(minDist, Math.hypot(c.x - sp.x, c.y - sp.y));
+  }
+  return minDist;
+}
+
+/**
+ * 4 タイル間隔の格子上で安全なスポーン候補座標を収集する
+ * @param cityMap コンパイル済みマップ
+ * @param ts 1 タイルのメートル数
+ * @returns 候補座標の配列
+ */
+function collectSafeSpawnCandidates(cityMap: CityMapData, ts: number): Array<{ x: number; y: number }> {
+  const candidates: Array<{ x: number; y: number }> = [];
+  for (let ty = 2; ty < cityMap.height - 2; ty += 4) {
+    for (let tx = 2; tx < cityMap.width - 2; tx += 4) {
+      if (isSafeSpawnTile(cityMap, tx, ty)) {
+        candidates.push({ x: (tx + 0.5) * ts, y: (ty + 0.5) * ts });
+      }
+    }
+  }
+  return candidates;
+}
+
+/**
+ * 既存スポーン地点から最も遠い安全なタイル（四隅寄り）を合計 8 か所になるまで追加する
  * @param cityMap コンパイル済みマップ
  * @param ts 1 タイルのメートル数
  */
 function addGridSpawnPoints(cityMap: CityMapData, ts: number): void {
-  for (let ty = 2; ty < cityMap.height - 2 && cityMap.spawnPoints.length < 8; ty += 2) {
-    for (let tx = 2; tx < cityMap.width - 2 && cityMap.spawnPoints.length < 8; tx += 2) {
-      if (isSafeSpawnTile(cityMap, tx, ty)) cityMap.spawnPoints.push({ x: (tx + 0.5) * ts, y: (ty + 0.5) * ts });
+  const candidates = collectSafeSpawnCandidates(cityMap, ts);
+  while (cityMap.spawnPoints.length < 8 && candidates.length > 0) {
+    let bestIdx = 0;
+    let bestMinDist = -1;
+    for (let i = 0; i < candidates.length; i++) {
+      const minDist = minDistToSpawnPoints(candidates[i], cityMap.spawnPoints);
+      if (minDist > bestMinDist) {
+        bestMinDist = minDist;
+        bestIdx = i;
+      }
+    }
+    const [picked] = candidates.splice(bestIdx, 1);
+    cityMap.spawnPoints.push(picked);
+  }
+}
+
+/**
+ * マップメタ情報のバイオーム定義からランタイム用出現テーブルを生成する
+ * @param project マッププロジェクト
+ * @returns バイオーム別出現テーブル
+ */
+function buildBiomeSpawnsFromMeta(project: MapProject): Record<BiomeId, BiomeSpawnConfig> {
+  const table = {} as Record<BiomeId, BiomeSpawnConfig>;
+  for (const b of project.spec.biomes) {
+    table[b.id as BiomeId] = {
+      car_density: b.carDensity ?? 600,
+      ped_density: b.pedDensity ?? 600,
+      car_multiplier: b.carMultiplier ?? 1.0,
+      ped_multiplier: b.pedMultiplier ?? 1.0,
+      good_car_ratio: b.goodCarRatio,
+      bad_car_ratio: b.badCarRatio,
+      police_car_ratio: b.policeCarRatio,
+      gang_car_ratio: b.gangCarRatio,
+      carthief_ratio: b.carthiefRatio,
+      mugger_ratio: b.muggerRatio,
+      elvis_ratio: b.elvisRatio,
+      gang_char_ratio: b.gangCharRatio,
+      police_ped_ratio: b.policePedRatio,
+    };
+  }
+  return table;
+}
+
+/**
+ * chunkBiomes の設定を CityMapData.biomes へ同期する
+ * @param cityMap コンパイル済みマップ
+ * @param project マッププロジェクト
+ * @param ts 1 タイルのメートル数
+ */
+function applyChunkBiomes(cityMap: CityMapData, project: MapProject, ts: number): void {
+  const chunkBiomes = project.chunkBiomes;
+  if (!chunkBiomes) return;
+  for (let ty = 0; ty < cityMap.height; ty++) {
+    const cy = Math.floor((ty * ts) / CHUNK_METERS);
+    for (let tx = 0; tx < cityMap.width; tx++) {
+      const cx = Math.floor((tx * ts) / CHUNK_METERS);
+      const bId = chunkBiomes[`${cx},${cy}`] as BiomeId | undefined;
+      if (bId && BIOME_INDEX[bId] !== undefined) {
+        cityMap.biomes[ty * cityMap.width + tx] = BIOME_INDEX[bId];
+      }
     }
   }
 }
@@ -987,8 +1095,8 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
   const ts = MAP_TILE_SIZE_METERS;
   const g: TileGrid = {
     ts,
-    width: Math.max(32, Math.round((project.chunksX * CHUNK_METERS) / ts)),
-    height: Math.max(32, Math.round((project.chunksY * CHUNK_METERS) / ts)),
+    width: Math.max(32, Math.round((project.spec.chunksX * CHUNK_METERS) / ts)),
+    height: Math.max(32, Math.round((project.spec.chunksY * CHUNK_METERS) / ts)),
   };
   const build: TopologyBuild = { g, anchors: buildAnchors(project, g), roads: [] };
   pushEdgeRoads(project, build);
@@ -1008,12 +1116,13 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
     roads: build.roads,
     elevatedNetworks: buildElevatedNetworks(project, ts),
     zones,
-    biomeSpawns: DEFAULT_BIOME_SPAWNS,
+    biomeSpawns: buildBiomeSpawnsFromMeta(project),
   };
   const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId);
 
   // 10m 配置ブロック (placeChunkBlocks) の建物・公園・水域と、25m 地形標高 (terrainCells) を物理マップへ同期する
   syncTerrainElevations(cityMap, project, ts);
+  applyChunkBiomes(cityMap, project, ts);
   applyBlockCollisions(cityMap, project, ts);
   applyWorldObjects(cityMap, project, ts);
   ensureSpawnPoints(cityMap, project, ts);

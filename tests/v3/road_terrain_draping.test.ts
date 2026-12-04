@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildProjectTerrainSurface, collectGroundCorridors } from '../../domain/road/roadCorridor';
-import { buildRoadNetworkGeometry, type ProceduralRoadMeshData, roadWarningSeverity } from '../../domain/road/roadNetwork';
+import {
+  buildRoadNetworkGeometry,
+  type ProceduralRoadMeshData,
+  roadWarningSeverity,
+} from '../../domain/road/roadNetwork';
 import type { MapEdge, MapNode } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 import { runLintMap } from '../../scripts/cli_pipeline';
@@ -21,7 +25,7 @@ const surface = buildProjectTerrainSurface(project);
  */
 function caseMesh(id: string): ProceduralRoadMeshData {
   const { nodes, edges } = pickCase(project, id);
-  return buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.chunksX, surface);
+  return buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.spec.chunksX, surface);
 }
 
 /**
@@ -34,9 +38,13 @@ function caseMesh(id: string): ProceduralRoadMeshData {
 function maxDrapeError(verts: Float32Array, s: TerrainSurface, offset: number): number {
   let worst = 0;
   for (let t = 0; t + 8 < verts.length; t += 9) {
-    let gx = 0, gy = 0, gz = 0;
+    let gx = 0,
+      gy = 0,
+      gz = 0;
     for (let k = 0; k < 3; k++) {
-      const x = verts[t + k * 3], z = verts[t + k * 3 + 1], y = verts[t + k * 3 + 2];
+      const x = verts[t + k * 3],
+        z = verts[t + k * 3 + 1],
+        y = verts[t + k * 3 + 2];
       worst = Math.max(worst, Math.abs(z - (s.meshHeightAt(x, y) + offset)));
       gx += x / 3;
       gy += y / 3;
@@ -48,16 +56,19 @@ function maxDrapeError(verts: Float32Array, s: TerrainSurface, offset: number): 
 }
 
 describe('道路の地形密着（§6）', () => {
-  it.each(['S04_straight_along_ridge', 'J03_cross_single_peak', 'J09_five_way_hilltop', 'C02_spline90_hill', 'J11_cross_steep_hill'])(
-    '%s: 車道・歩道・区画線は地形メッシュから層オフセットだけ上に密着する',
-    (id) => {
-      const mesh = caseMesh(id);
-      expect(mesh.layer1RoadVertices.length).toBeGreaterThan(0);
-      expect(maxDrapeError(mesh.layer1RoadVertices, surface, 0.25)).toBeLessThan(1e-3);
-      expect(maxDrapeError(mesh.layer1SidewalkVertices, surface, 0.32)).toBeLessThan(1e-3);
-      expect(maxDrapeError(mesh.layer2LineVertices, surface, 0.35)).toBeLessThan(1e-3);
-    },
-  );
+  it.each([
+    'S04_straight_along_ridge',
+    'J03_cross_single_peak',
+    'J09_five_way_hilltop',
+    'C02_spline90_hill',
+    'J11_cross_steep_hill',
+  ])('%s: 車道・歩道・区画線は地形メッシュから層オフセットだけ上に密着する', (id) => {
+    const mesh = caseMesh(id);
+    expect(mesh.layer1RoadVertices.length).toBeGreaterThan(0);
+    expect(maxDrapeError(mesh.layer1RoadVertices, surface, 0.25)).toBeLessThan(1e-3);
+    expect(maxDrapeError(mesh.layer1SidewalkVertices, surface, 0.32)).toBeLessThan(1e-3);
+    expect(maxDrapeError(mesh.layer2LineVertices, surface, 0.35)).toBeLessThan(1e-3);
+  });
 
   it('地形が平面の範囲（一様な坂）では三角形を切り分けず、平坦時と同じ三角形数のまま密着する', () => {
     const { nodes, edges } = pickCase(project, 'S01_straight_ramp_long');
@@ -75,7 +86,7 @@ describe('道路の地形密着（§6）', () => {
   it('高架エッジは密着させず、地形 +10m の現行規則のまま', () => {
     const { nodes, edges } = pickCase(project, 'S01_straight_ramp_long');
     const viaduct: MapEdge[] = edges.map((e) => ({ ...e, elevationMode: 'viaduct' }));
-    const mesh = buildRoadNetworkGeometry(nodes, viaduct, project.terrainCells, project.chunksX, surface);
+    const mesh = buildRoadNetworkGeometry(nodes, viaduct, project.terrainCells, project.spec.chunksX, surface);
     const v = mesh.layer1RoadVertices;
     for (let t = 0; t < v.length; t += 3) expect(v[t + 1]).toBeCloseTo(surface.heightAt(v[t], v[t + 2]) + 10 + 0.25, 3);
   });
@@ -106,20 +117,23 @@ describe('道路の地形密着（§6）', () => {
 
   it('地形表面を渡さなくても、地形セルから同じ道路帯で地形表面を作って密着させる', () => {
     const { nodes, edges } = pickCase(project, 'J03_cross_single_peak');
-    const own = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.chunksX);
+    const own = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.spec.chunksX);
     expect(maxDrapeError(own.layer1RoadVertices, surface, 0.25)).toBeLessThan(1e-3);
   });
 });
 
 describe('路面標示の地形密着（§7）', () => {
-  it.each(['S02_straight_ramp_cross', 'J01_cross_ramp', 'J02_cross_ramp_diag', 'J05_tee_valley', 'J07_mixed_width_steep'])(
-    '%s: 横断歩道・停止線のメッシュは地形メッシュ +0.37m に密着する',
-    (id) => {
-      const mesh = caseMesh(id);
-      expect(mesh.layer3DecalVertices.length).toBeGreaterThan(0);
-      expect(maxDrapeError(mesh.layer3DecalVertices, surface, 0.37)).toBeLessThan(1e-3);
-    },
-  );
+  it.each([
+    'S02_straight_ramp_cross',
+    'J01_cross_ramp',
+    'J02_cross_ramp_diag',
+    'J05_tee_valley',
+    'J07_mixed_width_steep',
+  ])('%s: 横断歩道・停止線のメッシュは地形メッシュ +0.37m に密着する', (id) => {
+    const mesh = caseMesh(id);
+    expect(mesh.layer3DecalVertices.length).toBeGreaterThan(0);
+    expect(maxDrapeError(mesh.layer3DecalVertices, surface, 0.37)).toBeLessThan(1e-3);
+  });
 
   it('横断歩道 1 本は縞の本数分、停止線は 1 枚の四角形を密着メッシュで覆う（面積が描画寸法と一致）', () => {
     const mesh = caseMesh('S01_straight_ramp_long');
@@ -139,7 +153,7 @@ describe('路面標示の地形密着（§7）', () => {
   it('スクランブル表示の高さはノード z ではなく地形表面から求める', () => {
     const { nodes, edges } = pickCase(project, 'J01_cross_ramp');
     const scramble = nodes.map((n) => (n.id.endsWith('__c') ? { ...n, override: 'scramble' as const } : n));
-    const mesh = buildRoadNetworkGeometry(scramble, edges, project.terrainCells, project.chunksX, surface);
+    const mesh = buildRoadNetworkGeometry(scramble, edges, project.terrainCells, project.spec.chunksX, surface);
     const d = mesh.layer3DecalPlacements.find((p) => p.kind === 'scramble_crosswalk');
     expect(d).toBeDefined();
     expect(d?.z).toBeCloseTo(surface.heightAt(d?.x ?? 0, d?.y ?? 0), 3);

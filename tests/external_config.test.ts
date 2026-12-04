@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { RADIO_STATIONS, AUDIO_ASSET_PATHS, AudioEngine } from '../src/engine/AudioEngine';
+import { describe, expect, it } from 'vitest';
+import { AUDIO_ASSET_PATHS, AudioEngine, RADIO_STATIONS } from '../src/engine/AudioEngine';
 
 describe('定数外部化・MapSpec移動・Audio可変リスト仕様', () => {
   it('AudioEngine の RADIO_STATIONS と AUDIO_ASSET_PATHS が外部ファイル src/engine/audioConfig.ts に分離され、可変長で動作する', () => {

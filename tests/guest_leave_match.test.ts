@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GameApp } from '../src/app/GameApp';
+import { WorldState } from '../src/game/WorldState';
 
 describe('ゲスト退出時のキルログ表示とプレイヤーリスト削除', () => {
   beforeEach(() => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LobbyRoomPanel } from '../src/ui/LobbyRoomPanel';
 
 describe('LobbyRoomPanel (ホストロビー・ルーム参加画面の参加者一覧＆チャット)', () => {

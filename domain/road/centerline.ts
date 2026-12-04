@@ -117,8 +117,40 @@ export function adaptiveBezierParams(a: Vec2, c: Vec2, b: Vec2): number[] {
 }
 
 /**
- * エッジ中心線のポリラインを評価する（道路メッシュ・占有判定・沿道配置の単一ソース）
- * spline は 2 次ベジェの適応分割、制御点付きの折れ線は折れ点を角丸めする。
+ * 2 点の中点
+ * @param p 点 P
+ * @param q 点 Q
+ * @returns 中点
+ */
+function midpoint(p: Vec2, q: Vec2): Vec2 {
+  return [(p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5];
+}
+
+/**
+ * 複数制御点を持つ 2 次 B-スプラインの区間列を評価する
+ * @param a 始点
+ * @param controls 制御点列（2 点以上）
+ * @param b 終点
+ * @returns 適応分割された中心線
+ */
+function evaluateMultiSpline(a: Vec2, controls: Array<[number, number]>, b: Vec2): Vec2[] {
+  const pts: Vec2[] = [a];
+  for (let i = 0; i < controls.length; i++) {
+    const c: Vec2 = [controls[i][0], controls[i][1]];
+    const segStart = i === 0 ? a : midpoint([controls[i - 1][0], controls[i - 1][1]], c);
+    const segEnd = i === controls.length - 1 ? b : midpoint(c, [controls[i + 1][0], controls[i + 1][1]]);
+    const segPts = adaptiveBezierParams(segStart, c, segEnd).map((t) => quadraticBezierPoint(segStart, c, segEnd, t));
+    for (let k = 1; k < segPts.length; k++) pts.push(segPts[k]);
+  }
+  pts[0] = a;
+  pts[pts.length - 1] = b;
+  return pts;
+}
+
+/**
+ * エッジ中心線のポリラインを評価する（道路メッシュ・占有判定の単一ソース）
+ * spline は 1 点なら 2 次ベジェ、2 点以上なら区分的 2 次ベジェスプライン、
+ * 制御点付きの line は折れ点を角丸めする。
  * @param edge エッジ
  * @param from 始点ノード
  * @param to 終点ノード
@@ -127,12 +159,15 @@ export function adaptiveBezierParams(a: Vec2, c: Vec2, b: Vec2): number[] {
 export function evaluateEdgeCenterline(edge: MapEdge, from: MapNode, to: MapNode): Vec2[] {
   const a: Vec2 = [from.x, from.y];
   const b: Vec2 = [to.x, to.y];
-  if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
+  if (edge.geometryType === 'spline' && edge.controlPoints.length === 1) {
     const c: Vec2 = [edge.controlPoints[0][0], edge.controlPoints[0][1]];
     const pts = adaptiveBezierParams(a, c, b).map((t) => quadraticBezierPoint(a, c, b, t));
     pts[0] = a;
     pts[pts.length - 1] = b;
     return pts;
+  }
+  if (edge.geometryType === 'spline' && edge.controlPoints.length >= 2) {
+    return evaluateMultiSpline(a, edge.controlPoints, b);
   }
   const raw: Vec2[] = [a, ...edge.controlPoints.map((p): Vec2 => [p[0], p[1]]), b];
   if (raw.length <= 2) return raw;

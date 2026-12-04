@@ -28,6 +28,8 @@ export interface V3PreviewOptions {
   mountCameraControls?: (root: HTMLElement, rig: PreviewCameraRigPort) => void;
   /** HUD に表示する現在のカメラモード名を返す（任意） */
   describeCameraMode?: () => string;
+  /** FPS 計測＆遷移グラフオーバーレイを生成する（任意） */
+  mountFpsMonitor?: (root: HTMLElement) => { update(dtMs: number): void; toggle(): boolean };
 }
 
 /**
@@ -53,7 +55,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
 
   const manifest = await loadV3AssetManifest();
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
   root.appendChild(renderer.domElement);
 
@@ -73,7 +75,15 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   rig.focusOn(200, 200);
   options.mountCameraControls?.(root, rig);
   const keys = new Set<string>();
-  window.addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
+  const fpsOverlay = options.mountFpsMonitor?.(root);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F3') {
+      e.preventDefault();
+      fpsOverlay?.toggle();
+      return;
+    }
+    keys.add(e.key.toLowerCase());
+  });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 
   let dragging = false;
@@ -135,8 +145,10 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   /** フレーム更新（入力反映・カメラ更新・HUD 更新・描画） */
   const animate = () => {
     const now = performance.now();
-    const dt = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
+    const dtMs = Math.max(0.5, now - lastTime);
+    const dt = Math.min(0.1, Math.max(0, dtMs / 1000));
     lastTime = now;
+    fpsOverlay?.update(dtMs);
     const moveX = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
     const moveY = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
     rig.update(dt, moveX, moveY);

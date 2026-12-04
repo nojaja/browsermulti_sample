@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "都営バス",
-    "maxSpeed": 19,
-    "accel": 10,
+    "maxSpeed": 27,
+    "accel": 21,
     "turnRate": 1.9,
-    "maxHp": 260,
+    "maxHp": 520,
     "massRatio": 2.6,
     "rearEndStability": 3,
     "brakeFriction": 1.3,

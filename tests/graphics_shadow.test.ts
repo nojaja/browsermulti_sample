@@ -1,17 +1,18 @@
-import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { generateCityMap, TileType } from '../src/map/MapData';
-import { WorldState } from '../src/game/WorldState';
+import { VEHICLES } from '../src/game/constants';
+import { describe, expect, it } from 'vitest';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import {
-  RENDER_LAYERS,
   computeBuildingLidShading,
   computeDropShadowOffset,
-  quantizeLightBand,
-  isLightOccludedByBuilding,
   getTimeOfDayPalette,
+  isLightOccludedByBuilding,
+  quantizeLightBand,
+  RENDER_LAYERS,
 } from '../src/engine/LightingShadowSystem';
+import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
+import { WorldState } from '../src/game/WorldState';
+import { generateCityMap, TileType } from '../src/map/MapData';
 
 describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
   it('描画パス順序と深度オフセットが Zファイティング防止規約を満たしている', () => {
@@ -121,25 +122,28 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     const vehicleForward = new THREE.Vector3(1, 0, 0).applyQuaternion(
       vehicleMesh!.getWorldQuaternion(new THREE.Quaternion()),
     );
-    const shadowForward = new THREE.Vector3(1, 0, 0).applyQuaternion(
-      shadowMesh!.getWorldQuaternion(new THREE.Quaternion()),
-    );
-
     // 車体は地面の傾きに合わせて傾くことがあるため、水平面での向きで比べる
     const vehicleHeading = new THREE.Vector3(vehicleForward.x, 0, vehicleForward.z).normalize();
     expect(vehicleHeading.x).toBeCloseTo(Math.cos(angle), 4);
     expect(vehicleHeading.z).toBeCloseTo(Math.sin(angle), 4);
 
-    // 影の長手方向も車両実態と同じ向きであること
-    expect(shadowForward.x).toBeCloseTo(vehicleHeading.x, 4);
-    expect(shadowForward.y).toBeCloseTo(0, 4);
-    expect(shadowForward.z).toBeCloseTo(vehicleHeading.z, 4);
-
-    // 影の法線（ローカル +Z 軸）が上向き (+Y) であること
-    const shadowNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(
-      shadowMesh!.getWorldQuaternion(new THREE.Quaternion()),
-    );
-    expect(shadowNormal.y).toBeCloseTo(1, 4);
+    // 影はワールド座標の投影シャドウ（車体の下端・上端の高さでずらした矩形の凸包。shadow_sfx_and_casual_controls_spec §1.2）
+    // 車体の向きに沿って車長以上、横方向に車幅以上に広がり、地面に水平に貼られている
+    const pos = (shadowMesh as THREE.Mesh).geometry.getAttribute('position');
+    const along: number[] = [];
+    const across: number[] = [];
+    const ys = new Set<number>();
+    for (let i = 0; i < pos.count; i++) {
+      const dx = pos.getX(i) - car.x;
+      const dz = pos.getZ(i) - car.y;
+      along.push(dx * vehicleHeading.x + dz * vehicleHeading.z);
+      across.push(-dx * vehicleHeading.z + dz * vehicleHeading.x);
+      ys.add(Number(pos.getY(i).toFixed(6)));
+    }
+    const spec = VEHICLES.sports;
+    expect(Math.max(...along) - Math.min(...along)).toBeGreaterThanOrEqual(spec.lengthMeters * 0.99);
+    expect(Math.max(...across) - Math.min(...across)).toBeGreaterThanOrEqual(spec.widthMeters * 0.99);
+    expect(ys.size).toBe(1);
   });
 
   it('ChunkRenderer と SpriteStackRenderer は setTimeOfDay で時間帯ライティングを即時切替できる', () => {
@@ -178,5 +182,43 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     chunk.setTimeOfDay('noon');
     sprite.sync(world, 1 / 60, 'p1');
     expect(headlightCones.every((c) => !c.visible)).toBe(true);
+    // ヘッドライトには頂点カラーグラデーションとレンズグレアが含まれる
+    expect(headlightCones[0]!.geometry.getAttribute('color')).toBeDefined();
+    expect(headlightCones[0]!.children.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('パトカーは赤色のパトランプ光芒・点滅グレアを持ち、aerial カメラで X-Ray がカメラに正対 (-75度) する', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: true,
+      maxWantedLevel: 4,
+    });
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const cop = world.spawnVehicle('police', p1.x + 8, p1.y, 0);
+    cop.sirenActive = true;
+
+    const sprite = new SpriteStackRenderer('night');
+    sprite.setCameraMode('aerial');
+    sprite.sync(world, 1 / 60, 'p1');
+
+    const copGroup = sprite.group.children.find((c) => {
+      const sirens = c.userData.sirenLights as THREE.Mesh[] | undefined;
+      return Boolean(sirens && sirens.length >= 1);
+    });
+    expect(copGroup).toBeDefined();
+    const sirens = copGroup!.userData.sirenLights as THREE.Mesh[];
+    const beam = sirens[0]!.userData.beam as THREE.Mesh;
+    expect(beam).toBeDefined();
+    expect((beam.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xff1a1a);
+    expect(beam.children.length).toBeGreaterThanOrEqual(1);
+
+    const xray = sprite.group.children.find(
+      (c) => c instanceof THREE.Mesh && c.geometry instanceof THREE.PlaneGeometry && c.renderOrder === 7,
+    ) as THREE.Mesh | undefined;
+    expect(xray).toBeDefined();
+    expect(xray!.rotation.x).toBeCloseTo(-Math.PI / 2 + (15 * Math.PI) / 180, 4);
   });
 });

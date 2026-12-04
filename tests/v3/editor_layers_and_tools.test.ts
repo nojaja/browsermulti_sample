@@ -27,9 +27,19 @@ function createLayerTestProject(): MapProject {
   const rows = chunksY * TERRAIN_CELLS_PER_CHUNK;
   return {
     version: '3.0',
-    seed: 1,
-    chunksX,
-    chunksY,
+    spec: {
+      id: 'layer_test',
+      name: 'layer_test',
+      description: '',
+      chunksX,
+      chunksY,
+      seed: 1,
+      hasCircularTrain: false,
+      biomes: [
+        { id: 'shibuya_neon', name: '渋谷', color: '#ec4899' },
+        { id: 'bunkyo_hill', name: '文京', color: '#22c55e' },
+      ],
+    },
     nodes: [
       { id: 'n1', x: 100, y: 100, z: 0 },
       { id: 'n2', x: 300, y: 100, z: 0 },
@@ -55,7 +65,6 @@ function createLayerTestProject(): MapProject {
       slopeEast: true,
       slopeSouth: true,
     })),
-    manualStamps: [],
   };
 }
 
@@ -170,13 +179,24 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(ctrl.getTerrainCellZAtWorld(37, 37)).toBeCloseTo(ctrl.getTerrainCellZAtWorld(12, 12), 1);
   });
 
-  it('5. 2D編集でノードや建物スタンプを選択して詳細取得・移動でき、Undo/Redoできる (レイヤー排他)', () => {
+  it('5. 2D編集でノードやその他アセット(建物)を選択して詳細取得・移動でき、Undo/Redoできる (レイヤー排他)', () => {
     const proj = createLayerTestProject();
-    proj.manualStamps = [{ id: 'st_1', x: 150, y: 150, z: 0, rotationRad: 0, assetId: BUILDING_ASSET_ID }];
+    proj.objects = [
+      {
+        id: 'st_1',
+        kind: 'other_asset',
+        x: 150,
+        y: 150,
+        z: 0,
+        rotationRad: 0,
+        heightMode: 'terrain',
+        assetId: BUILDING_ASSET_ID,
+      },
+    ];
     const store = new MapEditorStore(proj);
     const ctrl = new EditorLayerController(store);
 
-    // graph レイヤーではノードは選択できるが、スタンプやタイルは選択できない
+    // graph レイヤーではノードは選択できるが、オブジェクトやタイルは選択できない
     ctrl.setActiveLayer('graph');
     const selNode = ctrl.selectAtWorld(102, 98, 20);
     expect(selNode).toMatchObject({ kind: 'node', id: 'n1', x: 100, y: 100 });
@@ -185,20 +205,20 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(ctrl.moveSelectedTo(140, 130)).toBe(true);
     expect(store.getProject().nodes.find((n) => n.id === 'n1')).toMatchObject({ x: 140, y: 130 });
 
-    // object レイヤーではスタンプ・自動/手動オブジェクトが選択できるが、ノードやエッジは選択できない
+    // object レイヤーでは配置オブジェクトが選択できるが、ノードやエッジは選択できない
     ctrl.setActiveLayer('object');
     expect(ctrl.selectAtWorld(140, 130, 20)).toBeNull();
-    const selStamp = ctrl.selectAtWorld(152, 148, 20);
-    expect(selStamp).toMatchObject({ kind: 'stamp', id: 'st_1', assetId: BUILDING_ASSET_ID });
+    const selObj = ctrl.selectAtWorld(152, 148, 20);
+    expect(selObj).toMatchObject({ kind: 'object', objectKind: 'other_asset', id: 'st_1', assetId: BUILDING_ASSET_ID });
     expect(ctrl.moveSelectedTo(220, 210)).toBe(true);
-    expect(store.getProject().manualStamps.find((s) => s.id === 'st_1')).toMatchObject({
+    expect(store.getProject().objects?.find((s) => s.id === 'st_1')).toMatchObject({
       x: 220,
       y: 210,
     });
 
     // Undo で元の位置に戻ること
     expect(store.undo()).toBe(true);
-    expect(store.getProject().manualStamps.find((s) => s.id === 'st_1')).toMatchObject({
+    expect(store.getProject().objects?.find((s) => s.id === 'st_1')).toMatchObject({
       x: 150,
       y: 150,
     });
@@ -277,21 +297,21 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(elevSel).toMatchObject({ kind: 'elevation_cell', rx: 4, ry: 4, z: 0 });
   });
 
-  it('9. resizeMap でマップサイズ (chunksX, chunksY) を変更でき、terrainCells 整合と Undo/Redo が効くこと', () => {
+  it('9. resizeMap でマップサイズ (spec.chunksX, spec.chunksY) を変更でき、terrainCells 整合と Undo/Redo が効くこと', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    expect(store.getProject().chunksX).toBe(2);
-    expect(store.getProject().chunksY).toBe(2);
+    expect(store.getProject().spec.chunksX).toBe(2);
+    expect(store.getProject().spec.chunksY).toBe(2);
 
     ctrl.resizeMap(4, 3);
-    expect(store.getProject().chunksX).toBe(4);
-    expect(store.getProject().chunksY).toBe(3);
+    expect(store.getProject().spec.chunksX).toBe(4);
+    expect(store.getProject().spec.chunksY).toBe(3);
     // 4チャンク*8=32, 3チャンク*8=24 -> 768セル
     expect(store.getProject().terrainCells).toHaveLength(4 * 8 * (3 * 8));
 
     store.undo();
-    expect(store.getProject().chunksX).toBe(2);
-    expect(store.getProject().chunksY).toBe(2);
+    expect(store.getProject().spec.chunksX).toBe(2);
+    expect(store.getProject().spec.chunksY).toBe(2);
   });
 
   it('10. ドラッグ操作 (beginDrag -> 複数回移動 -> commitDrag) は 1 回の Undo でドラッグ開始前に戻ること', () => {
@@ -313,23 +333,21 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(store.getProject().edges[0].controlPoints).toEqual([]);
   });
 
-  it('11. 自動生成オブジェクトを移動してもコピーされず、元の自動生成オブジェクトが消えること', () => {
+  it('11. 自動生成オブジェクトは存在せず、手動配置オブジェクトを移動してもコピーされないこと', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
     ctrl.setActiveLayer('object');
 
-    const before = resolveWorldObjects(store.getProject());
-    const lamp = before.find((o) => o.id.startsWith('auto_lamp_'));
-    if (!lamp) throw new Error('lamp not found');
-
-    const sel = ctrl.selectAtWorld(lamp.x, lamp.y, 15);
+    expect(resolveWorldObjects(store.getProject())).toHaveLength(0);
+    const placed = ctrl.placeObject(150, 150, 'lamp');
+    expect(placed).not.toBeNull();
+    const sel = ctrl.selectAtWorld(150, 150, 15);
     expect(sel?.kind).toBe('object');
     ctrl.moveSelectedTo(280, 280);
 
     const after = resolveWorldObjects(store.getProject());
-    expect(after.some((o) => o.id === lamp.id)).toBe(false);
-    expect(after.some((o) => o.kind === 'lamp' && o.x === 280 && o.y === 280)).toBe(true);
-    expect(after).toHaveLength(before.length);
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ kind: 'lamp', x: 280, y: 280 });
   });
 
   it('12. タイルレイヤーで park に設定されたブロックには placeChunkBlocks が建物を配置しないこと', () => {
@@ -428,5 +446,108 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(ctrl.getTerrainCellZAtWorld(37, 12)).toBe(24);
     store.undo();
     expect(ctrl.getTerrainCellZAtWorld(37, 12)).toBe(0);
+  });
+
+  it('15. chunk レイヤーでチャンク単位のバイオーム設定・範囲選択・一括更新・塗りつぶしが動作すること', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('chunk');
+    expect(ctrl.getChunkBiomeAt(0, 0)).toBe('shibuya_neon');
+
+    ctrl.setActiveBiomeId('bunkyo_hill');
+    expect(ctrl.paintChunkCell(0, 0)).toBe(true);
+    expect(ctrl.getChunkBiomeAt(0, 0)).toBe('bunkyo_hill');
+
+    const range = ctrl.selectChunkRange(10, 10, 250, 50);
+    expect(range).toMatchObject({ kind: 'chunk_range', minCx: 0, maxCx: 1, minCy: 0, maxCy: 0, commonBiomeId: null });
+    expect(ctrl.updateSelectedChunkBiome('bunkyo_hill')).toBe(true);
+    expect(ctrl.getChunkBiomeAt(1, 0)).toBe('bunkyo_hill');
+  });
+
+  it('16. object レイヤーで向き・高さモード・武器種別・その他アセットを設定し、Delete 削除ができること', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('object');
+    const obj = ctrl.placeObject(120, 120, 'pickup_weapon');
+    expect(obj).not.toBeNull();
+    ctrl.selectAtWorld(120, 120, 20);
+    expect(
+      ctrl.updateSelectedObject({ rotationRad: Math.PI / 2, heightMode: 'manual', z: 5, weaponId: 'rocket' }),
+    ).toBe(true);
+    expect(store.getProject().objects?.[0]).toMatchObject({
+      rotationRad: Math.PI / 2,
+      heightMode: 'manual',
+      z: 5,
+      weaponId: 'rocket',
+    });
+
+    expect(ctrl.deleteSelected()).toBe(true);
+    expect(store.getProject().objects).toHaveLength(0);
+    store.undo();
+    expect(store.getProject().objects).toHaveLength(1);
+  });
+
+  it('17. メタ情報 (spec) を更新でき、Undo で戻せること', () => {
+    const store = new MapEditorStore(createLayerTestProject());
+    const ctrl = new EditorLayerController(store);
+    const prevName = store.getProject().spec.name;
+    ctrl.updateMetaSpec({ name: '新マップ', seed: 999, hasCircularTrain: true });
+    expect(store.getProject().spec.name).toBe('新マップ');
+    expect(store.getProject().spec.seed).toBe(999);
+    expect(store.getProject().spec.hasCircularTrain).toBe(true);
+    store.undo();
+    expect(store.getProject().spec.name).toBe(prevName);
+  });
+
+  it('18. グラフの線を削除したとき、どこにも接続されていない交差点ノードも同時に削除され Undo で復元できること', () => {
+    const proj = createLayerTestProject();
+    // n1(100,100) -e1- n2(300,100) に加えて、n2 -e2- n3(300,300) を追加
+    proj.nodes.push({ id: 'n3', x: 300, y: 300, z: 0 });
+    proj.edges.push({
+      id: 'e2',
+      kind: 'road',
+      from: 'n2',
+      to: 'n3',
+      geometryType: 'line',
+      controlPoints: [],
+      elevationMode: 'ground',
+      roadProfile: 'R1_2L',
+      medianStyle: 'none',
+      sidewalkLeft: 'S1_STANDARD',
+      sidewalkRight: 'S1_STANDARD',
+    });
+    const store = new MapEditorStore(proj);
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('graph');
+
+    // e2 を選択して削除 → n3 は未接続になるため同時削除され、e1 が繋がっている n1, n2 は残る
+    ctrl.selectGraphItemById({ kind: 'edge', id: 'e2' });
+    expect(ctrl.deleteSelected()).toBe(true);
+    expect(store.getProject().edges.map((e) => e.id)).toEqual(['e1']);
+    expect(store.getProject().nodes.map((n) => n.id)).toEqual(['n1', 'n2']);
+
+    // Undo で e2 と n3 が両方復元される
+    store.undo();
+    expect(store.getProject().edges.map((e) => e.id)).toEqual(['e1', 'e2']);
+    expect(store.getProject().nodes.map((n) => n.id)).toEqual(['n1', 'n2', 'n3']);
+  });
+
+  it('19. object レイヤーの bulkPlaceDefaultObjects で道路沿いに手動オブジェクトを一括配置し Undo できること', () => {
+    const proj = createLayerTestProject();
+    proj.nodes[0].hasTrafficLight = true;
+    const store = new MapEditorStore(proj);
+    const ctrl = new EditorLayerController(store);
+    // object レイヤー以外では 0
+    expect(ctrl.bulkPlaceDefaultObjects()).toBe(0);
+
+    ctrl.setActiveLayer('object');
+    const count = ctrl.bulkPlaceDefaultObjects();
+    expect(count).toBeGreaterThanOrEqual(4); // traffic_light + lamp + vending + pickup_weapon
+    expect(store.getProject().objects?.length).toBe(count);
+    // 重複実行しても増えない
+    expect(ctrl.bulkPlaceDefaultObjects()).toBe(0);
+
+    store.undo();
+    expect(store.getProject().objects ?? []).toHaveLength(0);
   });
 });

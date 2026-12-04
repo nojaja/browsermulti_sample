@@ -10,14 +10,44 @@ export enum InputAction {
   JUMP_HANDBRAKE = 1 << 7,
   CAMERA_PAN = 1 << 8,
   TANK_MODE = 1 << 9,
-  WEAPON_1 = 1 << 10,
-  WEAPON_2 = 1 << 11,
-  WEAPON_3 = 1 << 12,
+  /** カジュアル操作でマウス照準中（徒歩の向きを aimAngle へ即座に合わせる） */
+  MOUSE_AIM = 1 << 10,
   TOUCH_DIRECT_STEER = 1 << 13,
   TOUCH_REVERSE = 1 << 14,
 }
 
-export type ControlPreset = 'type1' | 'type2' | 'wasd_direct';
+/** 操作プリセット: type1 = 矢印タンク、casual = キーボード＋マウス（shadow_sfx_and_casual_controls_spec §3） */
+export type ControlPreset = 'type1' | 'casual';
+
+/** 廃止したプリセット ID の読み替え（保存済み設定の互換） */
+const LEGACY_PRESETS: Record<string, ControlPreset> = { type2: 'type1', wasd_direct: 'casual' };
+
+/**
+ * 保存値などからの操作プリセットの正規化（廃止した type2 は type1、wasd_direct は casual。不明は type1）
+ * @param value プリセット ID（不明な値を含む）
+ * @returns 有効な操作プリセット
+ */
+export function normalizeControlPreset(value: unknown): ControlPreset {
+  if (value === 'type1' || value === 'casual') return value;
+  if (typeof value === 'string' && value in LEGACY_PRESETS) return LEGACY_PRESETS[value];
+  return 'type1';
+}
+
+/** 武器スロット 1〜10 に対応する数字キー（1〜9, 0） */
+const WEAPON_SLOT_KEYS = [
+  'Digit1',
+  'Digit2',
+  'Digit3',
+  'Digit4',
+  'Digit5',
+  'Digit6',
+  'Digit7',
+  'Digit8',
+  'Digit9',
+  'Digit0',
+];
+/** 直接選べる武器スロット数 */
+export const DIRECT_WEAPON_SLOTS = WEAPON_SLOT_KEYS.length;
 
 /**
  * テキスト入力要素判定
@@ -40,6 +70,8 @@ export interface PlayerInputState {
   moveY: number;
   aimAngle: number;
   actions: number;
+  /** 押下中の数字キーの武器スロット番号（1〜10。押していなければ 0 / 省略） */
+  weaponSlot?: number;
 }
 
 interface KeyBindingMap {
@@ -57,6 +89,8 @@ interface KeyBindingMap {
   sprint: string[];
   radio: string[];
   isTank: boolean;
+  /** マウス（左クリック攻撃・右クリック特殊・ホイール武器切替・照準）を使うか */
+  mouse: boolean;
 }
 
 const PRESETS: Record<ControlPreset, KeyBindingMap> = {
@@ -75,40 +109,30 @@ const PRESETS: Record<ControlPreset, KeyBindingMap> = {
     sprint: ['ShiftLeft', 'ShiftRight'],
     radio: ['KeyR'],
     isTank: true,
+    mouse: false,
   },
-  type2: {
-    up: ['KeyU'],
-    down: ['KeyI'],
-    left: ['KeyZ'],
-    right: ['KeyX'],
-    fire: ['Space'],
-    enterExit: ['KeyW'],
-    jumpHandbrake: ['KeyP'],
-    prevWeapon: ['ShiftLeft'],
-    nextWeapon: ['Tab'],
-    special: ['KeyS'],
-    cameraPan: ['KeyA'],
-    sprint: [],
-    radio: ['KeyR'],
-    isTank: true,
-  },
-  wasd_direct: {
-    up: ['KeyW', 'ArrowUp'],
-    down: ['KeyS', 'ArrowDown'],
-    left: ['KeyA', 'ArrowLeft'],
-    right: ['KeyD', 'ArrowRight'],
-    fire: ['Space', 'ControlLeft', 'KeyJ'],
-    enterExit: ['KeyF', 'Enter'],
-    jumpHandbrake: ['KeyC'],
-    prevWeapon: ['KeyZ'],
-    nextWeapon: ['KeyQ', 'KeyX'],
-    special: ['KeyH', 'KeyE', 'Tab'],
-    cameraPan: ['AltLeft'],
+  // 攻撃は左クリック・特殊は右クリック・武器切替はホイール（キーボードには割り当てない）
+  casual: {
+    up: ['KeyW'],
+    down: ['KeyS'],
+    left: ['KeyA'],
+    right: ['KeyD'],
+    fire: [],
+    enterExit: ['Enter', 'KeyF'],
+    jumpHandbrake: ['Space'],
+    prevWeapon: [],
+    nextWeapon: [],
+    special: [],
+    cameraPan: [],
     sprint: ['ShiftLeft', 'ShiftRight'],
     radio: ['KeyR'],
     isTank: false,
+    mouse: true,
   },
 };
+
+/** マウスボタン番号 → アクション（0: 左クリック、2: 右クリック） */
+const MOUSE_BUTTON_ACTIONS: Record<number, InputAction> = { 0: InputAction.FIRE, 2: InputAction.SPECIAL };
 
 const TOUCH_DEADZONE = 0.15;
 
@@ -128,6 +152,8 @@ export class InputManager {
   private aimAngle = 0;
   private hasExplicitAim = false;
   private seq = 0;
+  private mouseActions = 0;
+  private oneShotWeaponSlot = 0;
 
   /**
    * 処理名: 操作プリセット設定
@@ -136,7 +162,9 @@ export class InputManager {
    * @param preset 適用する操作プリセット名
    */
   setPreset(preset: ControlPreset): void {
-    this.preset = preset in PRESETS ? preset : 'type1';
+    this.preset = normalizeControlPreset(preset);
+    this.mouseActions = 0;
+    this.hasExplicitAim = false;
   }
 
   /**
@@ -176,8 +204,34 @@ export class InputManager {
    * @param angleRad ワールド空間の照準角度（ラジアン）
    */
   setMouseAim(angleRad: number): void {
+    if (!PRESETS[this.preset].mouse || !Number.isFinite(angleRad)) return;
     this.aimAngle = angleRad;
     this.hasExplicitAim = true;
+  }
+
+  /**
+   * 処理名: マウスボタン入力
+   * 処理概要: マウスを使うプリセットで、左クリックを攻撃・右クリックを特殊として押下中だけ有効にする。
+   * 実装理由: カジュアル操作の左クリック攻撃・右クリック特殊を押し続けアクションとして送るため。
+   * @param button MouseEvent.button（0: 左、2: 右）
+   * @param pressed 押下なら true
+   */
+  handleMouseButton(button: number, pressed: boolean): void {
+    const action = MOUSE_BUTTON_ACTIONS[button];
+    if (!action || !PRESETS[this.preset].mouse) return;
+    if (pressed) this.mouseActions |= action;
+    else this.mouseActions &= ~action;
+  }
+
+  /**
+   * 処理名: マウスホイール入力
+   * 処理概要: マウスを使うプリセットで、下回しを次の武器・上回しを前の武器のワンショットにする。
+   * 実装理由: カジュアル操作のホイール武器切替のため。
+   * @param deltaY WheelEvent.deltaY（正: 下回し）
+   */
+  handleWheel(deltaY: number): void {
+    if (!PRESETS[this.preset].mouse || deltaY === 0) return;
+    this.triggerOneShotAction(deltaY > 0 ? InputAction.NEXT_WEAPON : InputAction.PREV_WEAPON);
   }
 
   /**
@@ -222,16 +276,8 @@ export class InputManager {
    */
   requestWeaponSlot(targetIndex: number, currentIndex: number, totalSlots: number): void {
     if (totalSlots <= 1 || targetIndex < 0 || targetIndex >= totalSlots) return;
-    if (targetIndex === 0) {
-      this.triggerOneShotAction(InputAction.WEAPON_1);
-      return;
-    }
-    if (targetIndex === 1) {
-      this.triggerOneShotAction(InputAction.WEAPON_2);
-      return;
-    }
-    if (targetIndex === 2) {
-      this.triggerOneShotAction(InputAction.WEAPON_3);
+    if (targetIndex < DIRECT_WEAPON_SLOTS) {
+      this.oneShotWeaponSlot = targetIndex + 1;
       return;
     }
     const forwardSteps = (((targetIndex - currentIndex) % totalSlots) + totalSlots) % totalSlots;
@@ -281,6 +327,8 @@ export class InputManager {
     this.touchActions = 0;
     this.oneShotActions = 0;
     this.queuedWeaponActions.length = 0;
+    this.mouseActions = 0;
+    this.oneShotWeaponSlot = 0;
   }
 
   /**
@@ -309,21 +357,25 @@ export class InputManager {
     const moveX = Math.max(-1, Math.min(1, kx + this.touchMoveX + gx));
     const moveY = Math.max(-1, Math.min(1, ky + this.touchMoveY + gy));
 
-    if ((!map.isTank || usingTouch) && !this.hasExplicitAim && (Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05)) {
-      this.aimAngle = usingTouch && this.touchReverse ? Math.atan2(-moveY, -moveX) : Math.atan2(moveY, moveX);
-    }
+    this.updateMoveAimAngle(map.isTank, usingTouch, moveX, moveY);
 
     const queuedWeaponAction = this.queuedWeaponActions.shift() ?? 0;
-    let actions = this.touchActions | this.oneShotActions | queuedWeaponAction | gActions | this.collectKeyActions(map);
+    let actions =
+      this.touchActions |
+      this.oneShotActions |
+      this.mouseActions |
+      queuedWeaponAction |
+      gActions |
+      this.collectKeyActions(map);
     if (map.isTank && !usingTouch) {
       actions |= InputAction.TANK_MODE;
     }
-    if (usingTouch) {
-      actions |= InputAction.TOUCH_DIRECT_STEER;
-      if (this.touchReverse) {
-        actions |= InputAction.TOUCH_REVERSE;
-      }
+    if (map.mouse && this.hasExplicitAim && !usingTouch) {
+      actions |= InputAction.MOUSE_AIM;
     }
+    const weaponSlot = this.oneShotWeaponSlot || this.sampleWeaponSlotKey();
+    this.oneShotWeaponSlot = 0;
+    actions |= this.collectDirectSteerActions(map, usingTouch);
 
     this.oneShotActions = 0;
     this.seq += 1;
@@ -334,7 +386,47 @@ export class InputManager {
       moveY,
       aimAngle: this.aimAngle,
       actions,
+      weaponSlot,
     };
+  }
+
+  /**
+   * 移動方向に基づく照準角の更新
+   * タンク操作以外またはタッチ操作中かつ明示的照準がない場合に、移動ベクトルから照準角を算出する。
+   * @param isTank タンク操作プリセットかどうか
+   * @param usingTouch タッチ移動入力中かどうか
+   * @param moveX X方向移動入力
+   * @param moveY Y方向移動入力
+   */
+  private updateMoveAimAngle(isTank: boolean, usingTouch: boolean, moveX: number, moveY: number): void {
+    if ((isTank && !usingTouch) || this.hasExplicitAim) return;
+    if (Math.abs(moveX) <= 0.05 && Math.abs(moveY) <= 0.05) return;
+    this.aimAngle = usingTouch && this.touchReverse ? Math.atan2(-moveY, -moveX) : Math.atan2(moveY, moveX);
+  }
+
+  /**
+   * 処理名: 直接操舵アクション収集
+   * 処理概要: タッチ操作またはカジュアル操作（キーボード）時の直接進行方向指定・バックフラグを返す。
+   * 実装理由: 車両乗車時にモバイル仮想スティックと同等の8方向ステアリングとShiftバックを実現するため。
+   * @param map 使用中のキーマップ定義
+   * @param usingTouch タッチ移動入力中かどうか
+   * @returns 直接操舵関連のアクションビットマスク
+   */
+  private collectDirectSteerActions(map: KeyBindingMap, usingTouch: boolean): number {
+    if (usingTouch) {
+      return InputAction.TOUCH_DIRECT_STEER | (this.touchReverse ? InputAction.TOUCH_REVERSE : 0);
+    }
+    if (!map.mouse) return 0;
+    return InputAction.TOUCH_DIRECT_STEER | (this.anyPressed(map.sprint) ? InputAction.TOUCH_REVERSE : 0);
+  }
+
+  /**
+   * 押下中の数字キーの武器スロット番号（1〜9 → 1〜9、0 → 10。押していなければ 0）
+   * @returns 武器スロット番号
+   */
+  private sampleWeaponSlotKey(): number {
+    const idx = WEAPON_SLOT_KEYS.findIndex((code) => this.pressedKeys.has(code));
+    return idx + 1;
   }
 
   /**
@@ -392,7 +484,7 @@ export class InputManager {
 
   /**
    * キーボードアクションビット収集
-   * キーマップ定義および数字キー(1〜3)の押下状態からアクションビットマスクを構築する。
+   * キーマップ定義の押下状態からアクションビットマスクを構築する（数字キーは weaponSlot で送る）。
    * 多数のif文による複雑度増加を抑え、テーブル駆動で保守性を高めるために実装。
    * @param map 使用中のキーマップ定義
    * @returns キーボード由来のアクションビットマスク
@@ -416,9 +508,6 @@ export class InputManager {
     if (!this.anyPressed(map.sprint)) {
       actions |= InputAction.SPRINT;
     }
-    if (this.pressedKeys.has('Digit1')) actions |= InputAction.WEAPON_1;
-    if (this.pressedKeys.has('Digit2')) actions |= InputAction.WEAPON_2;
-    if (this.pressedKeys.has('Digit3')) actions |= InputAction.WEAPON_3;
     return actions;
   }
 }

@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ACTOR_COLLISION_RADIUS,
-  ACTOR_ROLE_CONFIGS,
-  getActorRoleConfig,
-} from '../src/game/config/actorConfig';
-import {
-  CharacterActor,
-  NpcPedestrianActor,
-  PlayerActor,
-} from '../src/game/CharacterActor';
+import { CharacterActor, NpcPedestrianActor, PlayerActor } from '../src/game/CharacterActor';
+import { ACTOR_COLLISION_RADIUS, ACTOR_ROLE_CONFIGS, getActorRoleConfig } from '../src/game/config/actorConfig';
 import { WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
@@ -99,7 +91,11 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
     // 落下中に車両上面に接触するとバウンド延長する
     npc.z = 1.5;
     npc.vz = -1.0;
-    npc.updateZPhysics(0.05, () => 0, () => 1.5);
+    npc.updateZPhysics(
+      0.05,
+      () => 0,
+      () => 1.5,
+    );
     expect(npc.vz).toBe(4.5);
     expect(npc.z).toBeGreaterThanOrEqual(1.5);
 

@@ -37,9 +37,16 @@ function createUnifiedTestProject(): MapProject {
   }));
   return {
     version: '3.0',
-    seed: 101,
-    chunksX: 1,
-    chunksY: 1,
+    spec: {
+      id: 'unified_test',
+      name: 'unified_test',
+      description: '',
+      chunksX: 1,
+      chunksY: 1,
+      seed: 101,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes: [
       { id: 'n1', x: 20, y: 100, z: 0, hasTrafficLight: true },
       { id: 'n2', x: 180, y: 100, z: 0, hasTrafficLight: true },
@@ -77,7 +84,6 @@ function createUnifiedTestProject(): MapProject {
       },
     ],
     terrainCells: cells,
-    manualStamps: [],
     objects: [{ id: 'obj_custom_1', kind: 'vending', x: 30, y: 150, z: 0 }],
   };
 }
@@ -113,7 +119,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
 
   it('2. 4レイヤー道路がグリッドクランクではなく滑らかなスプライン曲線頂点＋地形標高追従で生成される', () => {
     const project = createUnifiedTestProject();
-    const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX);
+    const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX);
     // スプライン制御点 (100, 40) 付近を通る滑らかな頂点が含まれること
     let minZCoord = Infinity;
     for (let i = 2; i < road.layer1RoadVertices.length; i += 3) {
@@ -131,17 +137,13 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     const pool: BlueprintSlot[] = [{ assetId: BUILDING_ASSET_ID, weight: 1, span: [1, 1], alignToRoad: true }];
     const domainBuildings = placeChunkBlocks(project, 0, 0, pool);
     const simpleBuildings = simple.boxes.filter((b) => b.kind === 'building');
-    const realBuildings = real.modelInstances.filter((m) => m.assetId === BUILDING_ASSET_ID);
+    const realBuildings = real.proceduralEnv.buildings;
 
     expect(simpleBuildings).toHaveLength(domainBuildings.length);
-    expect(realBuildings).toHaveLength(domainBuildings.length);
+    expect(realBuildings.length).toBeGreaterThan(0);
 
     // スプライン曲線上の頂点 (100, 70) 付近に建物が衝突配置されていないこと
-    const onSplineCurve = domainBuildings.filter((b) => {
-      const wx = (b.bx + 0.5) * 10;
-      const wy = (b.by + 0.5) * 10;
-      return Math.hypot(wx - 100, wy - 70) < 10;
-    });
+    const onSplineCurve = realBuildings.filter((b) => Math.hypot(b.x - 100, b.y - 70) < 10);
     expect(onSplineCurve).toHaveLength(0);
 
     // オブジェクト解決も 2D / 簡易プレビュー / 実ゲームプレビューで一致すること
@@ -160,7 +162,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     project.nodes.push(mid);
     project.edges.push({ ...project.edges[0], id: 'e_line_b', from: mid.id, to: project.edges[0].to });
     project.edges[0] = { ...project.edges[0], to: mid.id };
-    const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX);
+    const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX);
 
     // 歩道頂点と車道頂点が分離されていること
     expect(road.layer1SidewalkVertices?.length ?? 0).toBeGreaterThan(0);
@@ -169,12 +171,11 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     expect(road.layer3DecalPlacements.some((d) => d.kind === 'crosswalk')).toBe(true);
   });
 
-  it('5. v2 から変換されたマップ (style.buildingStyle === v2_window_box) では v2 ビルモデルが生成される', () => {
+  it('5. v3_glb を廃止し、プロシージャル構造物 (proceduralEnv.buildings) が生成される', () => {
     const project = createUnifiedTestProject();
-    project.style = { buildingStyle: 'v2_window_box' };
     const desc = buildPreviewSceneDescriptor(project, manifest);
-    expect(desc.v2Buildings?.length ?? 0).toBeGreaterThan(0);
-    // v3 の Kenney GLB ビルに置き換わらないこと
+    expect(desc.proceduralEnv.buildings.length).toBeGreaterThan(0);
+    // v3 の Kenney GLB ビルは生成されないこと
     expect(desc.modelInstances.some((m) => m.assetId.startsWith('building'))).toBe(false);
   });
 
@@ -209,7 +210,10 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     }
     project.tileRoles['5,5'] = 'park'; // (50, 50) スロープ頂点ブロックを公園にして建物判定を外す
     const cityMap = compileV3ProjectToCityMap(project, 'shibuya');
-    const query = new MapCollisionQuery(cityMap, () => [], { terrain: getProjectTerrainSurface(project), random: fixedRandom });
+    const query = new MapCollisionQuery(cityMap, () => [], {
+      terrain: getProjectTerrainSurface(project),
+      random: fixedRandom,
+    });
 
     expect(cityMap.spawnPoints.length).toBeGreaterThan(0);
     for (const sp of cityMap.spawnPoints) {
@@ -241,7 +245,12 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     project.edges[0].controlPoints = [];
     project.edges[0].elevationMode = 'ground';
 
-    const groundRoad = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX);
+    const groundRoad = buildRoadNetworkGeometry(
+      project.nodes,
+      project.edges,
+      project.terrainCells,
+      project.spec.chunksX,
+    );
     let maxRoadY = -Infinity;
     for (let i = 1; i < groundRoad.layer1RoadVertices.length; i += 3) {
       if (groundRoad.layer1RoadVertices[i] > maxRoadY) maxRoadY = groundRoad.layer1RoadVertices[i];
@@ -249,12 +258,17 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     expect(maxRoadY).toBeGreaterThan(8); // 直線でも途中の山 (z=12) に追従すること
 
     project.edges[0].elevationMode = 'viaduct';
-    const viaductRoad = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX);
+    const viaductRoad = buildRoadNetworkGeometry(
+      project.nodes,
+      project.edges,
+      project.terrainCells,
+      project.spec.chunksX,
+    );
     // 地上道路は地形メッシュに密着して山頂を正確に通る一方、高架は頂点ごとに地形 +10m を取る現行規則のまま
     // （terrain_elevation_and_road_draping_spec §1・§6.1）。最大値どうしの比較は成り立たないため、各頂点で +10m を確認する
     const v = viaductRoad.layer1RoadVertices;
     for (let i = 0; i < v.length; i += 3) {
-      const ground = evaluateTerrainElevation(project.terrainCells, project.chunksX, v[i], v[i + 2]).z;
+      const ground = evaluateTerrainElevation(project.terrainCells, project.spec.chunksX, v[i], v[i + 2]).z;
       expect(v[i + 1]).toBeCloseTo(ground + 10 + 0.25, 3); // +10m 高架（路面オフセット 0.25m）
     }
 
@@ -275,7 +289,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     project.edges[0].controlPoints = [];
     project.edges[0].elevationMode = 'ground';
 
-    const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX);
+    const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX);
     // 左端・右端の頂点で高さが異なる (横傾斜に追従している) ため、異なるY値が複数存在すること
     const ySet = new Set<number>();
     for (let i = 0; i < road.layer1RoadVertices.length; i += 3) {
@@ -285,7 +299,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
       if (Math.abs(vx - 50) < 15) {
         ySet.add(Number(vy.toFixed(2)));
         // 路面頂点は各地点の地形標高より上にあること (地形に埋まらない)
-        const groundZ = evaluateTerrainElevation(project.terrainCells, project.chunksX, vx, vz).z;
+        const groundZ = evaluateTerrainElevation(project.terrainCells, project.spec.chunksX, vx, vz).z;
         expect(vy).toBeGreaterThan(groundZ);
       }
     }

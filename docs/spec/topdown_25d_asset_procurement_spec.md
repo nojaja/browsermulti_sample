@@ -220,6 +220,10 @@ npm スクリプト:
 * **jsfxr / ChipTone / Bfxr**（シンセ生成・CC0 相当）:
   * アイテム取得音、メニュー操作音、ラジオ選局ノイズなどのレトロ UI 音を即時生成する。
 
+### 7.1.1 Pixabay の外部 SE
+
+* `assets_src/audio/` に置いた Pixabay の音源は `scripts/generate_audio_assets.mjs` の外部 SE 一覧に登録し、SE と同じ -12 LUFS・22050Hz・モノラル WAV へ変換する（mp3 は `ffmpeg-static` でデコードしてから正規化）。ロケット飛行音・吹き飛び悲鳴・試合開始の拍手の対応表は [shadow_sfx_and_casual_controls_spec.md](./shadow_sfx_and_casual_controls_spec.md) §2。
+
 ### 7.2 エンジン音のプロシージャル変調仕様
 
 * 車種ごとに多数の加速録音を用意せず、**一定回転数の 1〜2 秒シームレスループ音源（一般車・スポーツカー・大型トラック・バイク等の 4〜5 種）**のみを調達する。

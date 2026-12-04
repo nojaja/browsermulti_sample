@@ -6,10 +6,10 @@
   },
   "spec": {
     "name": "ランドローマー",
-    "maxSpeed": 27,
-    "accel": 17,
+    "maxSpeed": 38,
+    "accel": 29,
     "turnRate": 2.7,
-    "maxHp": 240,
+    "maxHp": 480,
     "massRatio": 1.7,
     "rearEndStability": 2.6,
     "brakeFriction": 2.2,

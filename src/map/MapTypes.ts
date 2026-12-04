@@ -133,7 +133,7 @@ export const BIOME_NAMES: Record<BiomeId, string> = {
   bay_warehouse: '芝浦・東京湾岸埠頭',
 };
 
-export const ELEVATION_STEP_METERS = 1.5;
+export const ELEVATION_STEP_METERS = 0.5;
 
 /** タイルの標高レベル（0: 地上, 1: 中層, 2: 高層） */
 export type ElevationLevel = 0 | 1 | 2;
@@ -324,6 +324,13 @@ export interface TrainStationZones {
   exit: ZoneRect;
 }
 
+export interface BuildingCollisionBox {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
 export interface CityMapData {
   id: MapId;
   width: number;
@@ -331,6 +338,7 @@ export interface CityMapData {
   chunkSize: number;
   tileSize: number;
   tiles: Uint8Array;
+  buildingBoxes?: BuildingCollisionBox[];
   heights: Uint8Array;
   baseElevations: Uint8Array;
   slopeTiles: Uint8Array;

@@ -81,6 +81,55 @@ export function computeSpatialAttenuationAndPan(
   return { distance, attenuation, pan };
 }
 
+/** ロケット飛行音: 最大音量と聞こえる距離 [m]（shadow_sfx_and_casual_controls_spec §2.2） */
+const ROCKET_LOOP_GAIN = 0.32;
+const ROCKET_LOOP_MAX_DISTANCE = 80;
+/** 吹き飛び悲鳴: 最大音量と聞こえる距離 [m] */
+const SCREAM_GAIN = 0.5;
+const SCREAM_MAX_DISTANCE = 60;
+/** 試合開始の拍手の音量 */
+const APPLAUSE_GAIN = 0.4;
+/** ゲストで吹き飛びとみなす、ダウン中の地面からの高さ [m] */
+const BLOWN_AIRBORNE_HEIGHT = 1.2;
+
+/**
+ * ロケット飛行音の音量（最も近い飛行中のロケットまでの距離で直線減衰。80m 以上は 0）
+ * @param distance 距離 [m]
+ * @returns 音量
+ */
+export function computeRocketLoopGain(distance: number): number {
+  if (!Number.isFinite(distance) || distance >= ROCKET_LOOP_MAX_DISTANCE) return 0;
+  return ROCKET_LOOP_GAIN * (1 - Math.max(0, distance) / ROCKET_LOOP_MAX_DISTANCE);
+}
+
+/**
+ * 吹き飛び悲鳴の音量（距離で直線減衰。60m 以上は 0）
+ * @param distance 距離 [m]
+ * @returns 音量
+ */
+export function computeScreamGain(distance: number): number {
+  if (!Number.isFinite(distance) || distance >= SCREAM_MAX_DISTANCE) return 0;
+  return SCREAM_GAIN * (1 - Math.max(0, distance) / SCREAM_MAX_DISTANCE);
+}
+
+/** 吹き飛び判定に使うプレイヤーの状態 */
+export interface BlownStateSource {
+  pendingExplosionKill: unknown;
+  downed: boolean;
+  z: number;
+}
+
+/**
+ * 爆発で吹き飛んでいる最中か（ホスト・ソロは pendingExplosionKill、ゲストは同期されないためダウン中かつ地面から 1.2m 以上）
+ * @param p プレイヤーの状態
+ * @param groundZ 足元の地面の高さ
+ * @returns 吹き飛び中なら true
+ */
+export function isPlayerBlownAirborne(p: BlownStateSource, groundZ: number): boolean {
+  if (p.pendingExplosionKill) return true;
+  return p.downed && p.z > groundZ + BLOWN_AIRBORNE_HEIGHT;
+}
+
 const PROFILE_PITCH_MULT: Record<EngineProfile, number> = {
   sports: 1.25,
   truck: 0.72,
@@ -194,6 +243,7 @@ export class AudioEngine {
   private sirenLoop: LoopHandle | null = null;
   private hornLoop: LoopHandle | null = null;
   private trainLoop: LoopHandle | null = null;
+  private rocketLoop: LoopHandle | null = null;
 
   private volume = 0.6;
   private stationIndex = 0;
@@ -872,8 +922,12 @@ export class AudioEngine {
     }
     this.engineFilter?.frequency.setTargetAtTime(cutoffHz, this.ctx.currentTime, 0.05);
 
-    // カーラジオ（乗車中のみ再生）
-    this.updateCarRadio(dt);
+    // カーラジオ（ラジオ再生が許可された車両に乗車中のみ。専用 BGM 車両では enterVehicleRadio されない）
+    if (this.activeVehicleId) {
+      this.updateCarRadio(dt);
+    } else {
+      this.stopRadioLoop();
+    }
   }
 
   /**
@@ -924,6 +978,8 @@ export class AudioEngine {
    * @param params.trainSpeed 山手線列車速度（m/s）
    * @param params.trainDistance 山手線列車距離（メートル）
    * @param params.vehicleMusic 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両の音量・ステレオパン）
+   * @param params.rocketDistance 最寄り飛行中ロケット弾距離（メートル）
+   * @param params.rocketPan 最寄り飛行中ロケット弾ステレオパン（-1..1）
    */
   updateSpatialAmbience(params: {
     inGame: boolean;
@@ -938,6 +994,8 @@ export class AudioEngine {
     trainSpeed: number;
     trainDistance: number;
     vehicleMusic?: ReadonlyArray<VehicleMusicPlayback>;
+    rocketDistance?: number;
+    rocketPan?: number;
   }): void {
     if (!this.ctx || !this.masterGain) return;
     if (!params.inGame) {
@@ -955,6 +1013,50 @@ export class AudioEngine {
       params.hornPan ?? 0,
     );
     this.updateVehicleMusicLoops(params.vehicleMusic ?? []);
+    this.updateRocketLoop(params.rocketDistance ?? Number.POSITIVE_INFINITY, params.rocketPan ?? 0);
+  }
+
+  /**
+   * ロケット飛行音ループ更新（最も近い飛行中のロケットの距離・定位。無ければ止める）
+   * @param distance 最も近いロケットまでの距離 [m]
+   * @param pan ステレオパン（-1..1）
+   */
+  private updateRocketLoop(distance: number, pan: number): void {
+    const gainVal = computeRocketLoopGain(distance);
+    if (gainVal <= 0) {
+      this.rocketLoop = this.clearLoopHandle(this.rocketLoop);
+      return;
+    }
+    const key = 'sfx/rocket_loop';
+    const buf = this.buffers.get(key);
+    if (!buf) return;
+    this.rocketLoop = this.syncLoopHandle(
+      this.rocketLoop,
+      key,
+      buf,
+      gainVal,
+      0.05,
+      Math.max(-0.85, Math.min(0.85, pan)),
+    );
+  }
+
+  /**
+   * 試合開始の拍手を 1 回鳴らす
+   */
+  playMatchStartApplause(): void {
+    if (!this.ctx || !this.masterGain) return;
+    this.playBufferOrFallback('sfx/match_start_applause', APPLAUSE_GAIN, () => {});
+  }
+
+  /**
+   * 爆発で吹き飛んだプレイヤーの悲鳴を距離減衰付きで 1 回鳴らす（60m 以上は鳴らさない）
+   * @param distanceMeters リスナーからの距離 [m]
+   */
+  playPlayerBlownScream(distanceMeters: number): void {
+    if (!this.ctx || !this.masterGain) return;
+    const gainVal = computeScreamGain(distanceMeters);
+    if (gainVal <= 0) return;
+    this.playBufferOrFallback('sfx/player_blown_scream', gainVal, () => {});
   }
 
   /**
@@ -1533,6 +1635,8 @@ export class AudioEngine {
     this.hornLoop = null;
     this.stopLoopHandle(this.trainLoop);
     this.trainLoop = null;
+    this.stopLoopHandle(this.rocketLoop);
+    this.rocketLoop = null;
     for (const handle of this.vehicleMusicLoops.values()) this.stopLoopHandle(handle);
     this.vehicleMusicLoops.clear();
   }

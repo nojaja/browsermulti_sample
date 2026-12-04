@@ -8,6 +8,15 @@ export interface VehicleMusicSource {
 }
 
 /**
+ * 車両乗車中の車載ラジオ再生が許可されているか（専用 BGM `music` が定義されている車両はラジオ再生なし）
+ * @param spec 車両スペック（music プロパティ参照）
+ * @returns ラジオ再生が許可されていれば true
+ */
+export function isVehicleRadioAllowed(spec: { music?: VehicleMusicSpec } | undefined): boolean {
+  return !spec?.music;
+}
+
+/**
  * 車両 BGM を流しているか
  * @param music 車両の BGM 設定
  * @param v 車両の状態

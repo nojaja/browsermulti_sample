@@ -81,6 +81,8 @@ function findBuildingAndNearbyRoad(map: WorldState['map']): { bx: number; by: nu
     for (let tx = 2; tx < map.width - 3; tx++) {
       if (
         map.tiles[ty * map.width + tx] === TileType.BUILDING &&
+        // 建物と道路の間に歩道を挟む典型的な沿道（建物で上書きした旧タイルの偽道路の隣を選ばないため）
+        map.tiles[ty * map.width + (tx + 1)] === TileType.SIDEWALK &&
         map.tiles[ty * map.width + (tx + 2)] === TileType.ROAD
       ) {
         return {
@@ -794,16 +796,24 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
   it('SWATバンは車両の向きに関わらず車外側面から4名が一列縦隊で降車し、1名が引きずり降ろし・3名が射撃し、徒歩時は縦隊を維持する', () => {
     const world = makeWorld();
+    world.vehicles.clear();
+    const spot = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 2,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
+    expect(spot).not.toBeNull();
+    const { x: cx, y: cy } = spot!;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    const pCar = world.spawnVehicle('sedan', cx + 6, cy, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = cx + 6;
+    p1.y = cy;
     world.addCrimeScore(p1.id, 1100); // Lv.4
 
-    // 南向き (angle = Math.PI/2) の SWATバンを至近距離に配置
-    const swatVan = world.npcManager.spawnNpcVehicle('swat', 100, 94, Math.PI / 2, 'swat');
+    // 南向き (angle = Math.PI/2) の SWATバンを至近距離に配置（建物タイルを避けた開けた位置）
+    const swatVan = world.npcManager.spawnNpcVehicle('swat', cx + 6, cy - 6, Math.PI / 2, 'swat');
     swatVan.isPoliceNpc = true;
     swatVan.policeTargetId = p1.id;
 
@@ -815,15 +825,15 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(swats.filter((s) => s.state === 'arrest')).toHaveLength(1);
     expect(swats.filter((s) => s.state === 'combat')).toHaveLength(3);
 
-    // 車両の向き（南向き）に対して車体外側（X方向オフセット）に出ていること（車体内部 x=100 に重ならない）
+    // 車両の向き（南向き）に対して車体外側（X方向オフセット）に出ていること（車体内部に重ならない）
     for (const s of swats) {
       expect(Math.abs(s.x - swatVan.x)).toBeGreaterThan(1.0);
     }
 
     // プレイヤーが徒歩で西へ逃げたとき、SWAT隊員は一列縦隊の隊列間隔を保って追尾する
     world.forceExitVehicle(p1.id);
-    p1.x = 80;
-    p1.y = 100;
+    p1.x = cx - 10;
+    p1.y = cy - 6;
     for (let i = 0; i < 60; i++) {
       world.step(1 / 60);
     }
@@ -838,7 +848,8 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('徒歩逃走時、警官NPCは進路上の車両を迂回してプレイヤーへ向かう', () => {
-    const world = makeWorld();
+    // 徒歩の迂回だけを見るため、手配で出動するパトカー（警官を轢くことがある）は出さない
+    const world = makeWorld(false);
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const roadPos = findHorizontalFourRoadTiles(world.map) ?? { x: 100, y: 100 };
@@ -973,11 +984,13 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     for (let tx = 20; tx <= 35; tx++) {
       const idx = 25 * world.map.width + tx;
       world.map.tiles[idx] = TileType.PARK;
+      world.map.baseElevations[idx] = 0;
       if (world.map.medianTiles) world.map.medianTiles[idx] = 0;
     }
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 20 * ts + 2.0;
     p1.y = 25 * ts + 2.0;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
     p1.invulnTimer = 0;
     const initialHp = p1.hp;
     world.addCrimeScore(p1.id, 150); // Lv.1

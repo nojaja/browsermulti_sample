@@ -6,10 +6,10 @@
   },
   "spec": {
     "name": "救急車",
-    "maxSpeed": 26,
-    "accel": 15,
+    "maxSpeed": 36,
+    "accel": 27,
     "turnRate": 2.5,
-    "maxHp": 170,
+    "maxHp": 340,
     "massRatio": 1.4,
     "rearEndStability": 2.5,
     "brakeFriction": 1.8,

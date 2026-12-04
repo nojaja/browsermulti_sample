@@ -1,9 +1,9 @@
-import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { WorldState } from '../src/game/WorldState';
+import { describe, expect, it } from 'vitest';
 import { KillCause, MatchRulesEngine } from '../src/game/rules/GameRules';
 import { formatKillMessage } from '../src/game/rules/KillMessageFormatter';
+import { WorldState } from '../src/game/WorldState';
 
 const EXPECTED_PISTOL_KILL_MSG = 'bot1がピストルでbot2を打ち抜いた';
 
@@ -24,7 +24,7 @@ describe('死亡メッセージの外部マスタ化と「誰が何で何をど�
         victimName: 'bot2',
         cause: KillCause.WEAPON,
         detail: 'pistol',
-      })
+      }),
     ).toBe(EXPECTED_PISTOL_KILL_MSG);
 
     const rocketMsg = formatKillMessage({
@@ -120,7 +120,7 @@ describe('死亡メッセージの外部マスタ化と「誰が何で何をど�
       [
         { id: 'p1', name: 'bot1', isBot: true, score: 0, kills: 0, deaths: 0, tagTimeSec: 0, isTagTarget: false },
         { id: 'p2', name: 'bot2', isBot: true, score: 0, kills: 0, deaths: 0, tagTimeSec: 0, isTagTarget: false },
-      ]
+      ],
     );
 
     engine.recordKill('p1', 'p2', KillCause.WEAPON, 'pistol');
@@ -159,17 +159,7 @@ describe('死亡メッセージの外部マスタ化と「誰が何で何をど�
     p1.hp = 10;
 
     const cop = world.npcManager.spawnPedestrian('cop', p1.x - 1, p1.y, undefined, 'pistol');
-    world.spawnNpcProjectile(
-      cop.id,
-      'pistol',
-      p1.x - 0.5,
-      p1.y,
-      45,
-      0,
-      1.0,
-      25,
-      KillCause.SUICIDE_OR_COP
-    );
+    world.spawnNpcProjectile(cop.id, 'pistol', p1.x - 0.5, p1.y, 45, 0, 1.0, 25, KillCause.SUICIDE_OR_COP);
 
     for (let i = 0; i < 5; i++) {
       world.step(1 / 60);

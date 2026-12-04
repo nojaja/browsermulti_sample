@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "装甲輸送車",
-    "maxSpeed": 22,
-    "accel": 12,
+    "maxSpeed": 31,
+    "accel": 24,
     "turnRate": 2,
-    "maxHp": 480,
+    "maxHp": 960,
     "massRatio": 3.8,
     "rearEndStability": 3.5,
     "brakeFriction": 2,

@@ -608,11 +608,13 @@ body,
   font-size: clamp(2.8rem, 8vw, 5rem);
   font-weight: 900;
   letter-spacing: 0.08em;
-  background: linear-gradient(180deg, #fef08a 0%, #f97316 100%);
-  -webkit-background-clip: text;
-  color: transparent;
-  -webkit-text-stroke: 2px #000;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.85));
+  color: #fb923c;
+  text-shadow:
+    -2px -2px 0 #000,
+    2px -2px 0 #000,
+    -2px 2px 0 #000,
+    2px 2px 0 #000,
+    0 6px 12px rgba(0, 0, 0, 0.85);
   pointer-events: none;
   z-index: 15;
 }

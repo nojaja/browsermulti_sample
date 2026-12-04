@@ -28,6 +28,12 @@ export interface WalkSurfaceIndex {
    * @returns 地上の路面の最大高さ（路面の外なら null）
    */
   heightAt(x: number, y: number): number | null;
+  /**
+   * @param x ワールド X [m]
+   * @param y ワールド Y [m]
+   * @returns いずれかの路面三角形の内部なら true
+   */
+  contains?(x: number, y: number): boolean;
 }
 
 /**
@@ -69,19 +75,29 @@ function isGroundTriangle(v: Float32Array, i: number, terrain: WalkSurfaceTerrai
 }
 
 /**
+ * 空間格子座標を単一整数キーへエンコードする（文字列アロケーション回避）
+ * @param gx 格子 X インデックス
+ * @param gy 格子 Y インデックス
+ * @returns エンコードされた整数キー
+ */
+function gridKey(gx: number, gy: number): number {
+  return (gx + 32768) * 65536 + (gy + 32768);
+}
+
+/**
  * 三角形1つを該当する空間格子セルに登録する
  * @param cells 空間格子マップ
  * @param v 頂点配列
  * @param i 三角形の開始インデックス
  */
-function registerTriangleToCells(cells: Map<string, Array<[Float32Array, number]>>, v: Float32Array, i: number): void {
+function registerTriangleToCells(cells: Map<number, Array<[Float32Array, number]>>, v: Float32Array, i: number): void {
   const gx0 = Math.floor(Math.min(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
   const gx1 = Math.floor(Math.max(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
   const gy0 = Math.floor(Math.min(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
   const gy1 = Math.floor(Math.max(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
   for (let gy = gy0; gy <= gy1; gy++) {
     for (let gx = gx0; gx <= gx1; gx++) {
-      const key = `${gx},${gy}`;
+      const key = gridKey(gx, gy);
       const list = cells.get(key);
       if (list) list.push([v, i]);
       else cells.set(key, [[v, i]]);
@@ -97,7 +113,7 @@ function registerTriangleToCells(cells: Map<string, Array<[Float32Array, number]
  * @returns 路面の高さ参照
  */
 export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfaceTerrain): WalkSurfaceIndex {
-  const cells = new Map<string, Array<[Float32Array, number]>>();
+  const cells = new Map<number, Array<[Float32Array, number]>>();
   for (const v of layers) {
     for (let i = 0; i + 9 <= v.length; i += 9) {
       if (isGroundTriangle(v, i, terrain)) {
@@ -113,7 +129,7 @@ export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfa
      * @returns 路面の高さ（該当なしなら null）
      */
     heightAt(x: number, y: number): number | null {
-      const list = cells.get(`${Math.floor(x / GRID_METERS)},${Math.floor(y / GRID_METERS)}`);
+      const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
       if (!list) return null;
       let best: number | null = null;
       for (const [v, i] of list) {
@@ -122,10 +138,26 @@ export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfa
       }
       return best;
     },
+    /**
+     * 指定座標がいずれかの路面三角形に含まれるか（早期終了版）
+     * @param x X 座標
+     * @param y Y 座標
+     * @returns 路面内なら true
+     */
+    contains(x: number, y: number): boolean {
+      const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
+      if (!list) return false;
+      for (const [v, i] of list) {
+        if (triangleHeightAt(v, i, x, y) !== null) return true;
+      }
+      return false;
+    },
   };
 }
 
-type WalkProject = Pick<MapProject, 'terrainCells' | 'chunksX' | 'nodes' | 'edges'>;
+type WalkProject = Pick<MapProject, 'terrainCells' | 'nodes' | 'edges'> & {
+  spec: Pick<MapProject['spec'], 'chunksX'>;
+};
 
 /** 地上の車道・歩道の範囲（歩行者が車道か歩道かを見分ける。npc_vehicle_ai_spec.md §7.6） */
 export interface RoadSurfaceQuery {
@@ -172,11 +204,17 @@ export function getProjectRoadSurfaces(project: WalkProject): RoadSurfaceQuery {
  */
 function projectSurfaces(project: WalkProject): CacheEntry {
   const hit = cache.get(project);
-  if (hit && hit.terrainCells === project.terrainCells && hit.chunksX === project.chunksX && hit.nodes === project.nodes && hit.edges === project.edges) {
+  if (
+    hit &&
+    hit.terrainCells === project.terrainCells &&
+    hit.chunksX === project.spec.chunksX &&
+    hit.nodes === project.nodes &&
+    hit.edges === project.edges
+  ) {
     return hit;
   }
   const terrain = getProjectTerrainSurface(project);
-  const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX, terrain);
+  const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX, terrain);
   const index = buildWalkSurfaceIndex([road.layer1RoadVertices, road.layer1SidewalkVertices], terrain);
   const roadOnly = buildWalkSurfaceIndex([road.layer1RoadVertices], terrain);
   const sidewalk = buildWalkSurfaceIndex([road.layer1SidewalkVertices], terrain);
@@ -187,16 +225,23 @@ function projectSurfaces(project: WalkProject): CacheEntry {
      * @param y Y 座標
      * @returns 車道なら true
      */
-    isRoad: (x, y) => roadOnly.heightAt(x, y) !== null && sidewalk.heightAt(x, y) === null,
+    isRoad: (x, y) => !(sidewalk.contains?.(x, y) ?? false) && (roadOnly.contains?.(x, y) ?? false),
     /**
      * 指定座標が歩道かどうかを判定する
      * @param x X 座標
      * @param y Y 座標
      * @returns 歩道なら true
      */
-    isSidewalk: (x, y) => sidewalk.heightAt(x, y) !== null,
+    isSidewalk: (x, y) => sidewalk.contains?.(x, y) ?? false,
   };
-  const entry = { terrainCells: project.terrainCells, chunksX: project.chunksX, nodes: project.nodes, edges: project.edges, index, surfaces };
+  const entry = {
+    terrainCells: project.terrainCells,
+    chunksX: project.spec.chunksX,
+    nodes: project.nodes,
+    edges: project.edges,
+    index,
+    surfaces,
+  };
   cache.set(project, entry);
   return entry;
 }

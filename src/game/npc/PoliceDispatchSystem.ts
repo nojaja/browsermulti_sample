@@ -156,9 +156,13 @@ export class PoliceDispatchSystem {
    * @returns 追跡中の警察車両配列
    */
   private collectActivePoliceForPlayer(playerId: string): VehicleEntity[] {
-    return Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === playerId,
-    );
+    const out: VehicleEntity[] = [];
+    for (const v of this.world.vehicles.values()) {
+      if (v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === playerId) {
+        out.push(v);
+      }
+    }
+    return out;
   }
 
   /**
@@ -204,19 +208,38 @@ export class PoliceDispatchSystem {
    * @param wlSpec - 手配度スペック
    * @param activeForPlayer - 現在追跡中の車両配列
    */
+  /**
+   * プレイヤー周辺の有効な警察車両台数を集計する。
+   * @param playerId プレイヤーID
+   * @param px プレイヤーX座標
+   * @param py プレイヤーY座標
+   * @returns 周辺の警察車両数
+   */
+  private countNearbyPoliceForPlayer(playerId: string, px: number, py: number): number {
+    const despawnDistSq = POLICE_DESPAWN_DISTANCE * POLICE_DESPAWN_DISTANCE;
+    let count = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (!v.isPoliceNpc || v.isRoadblock || v.exploded) continue;
+      if (v.policeTargetId && v.policeTargetId !== playerId) continue;
+      const dx = v.x - px;
+      const dy = v.y - py;
+      if (dx * dx + dy * dy < despawnDistSq) count++;
+    }
+    return count;
+  }
+
+  /**
+   * プレイヤーの可視範囲外から迎撃用警察車両を新規スポーンする
+   * @param p 対象プレイヤー
+   * @param wlSpec 手配度スペック
+   * @param activeForPlayer 現在追跡中の車両配列
+   */
   private trySpawnInterceptPoliceForPlayer(
     p: PlayerEntity,
     wlSpec: (typeof WANTED_LEVELS)[number],
     activeForPlayer: VehicleEntity[],
   ): void {
-    const nearbyPoliceCount = Array.from(this.world.vehicles.values()).filter(
-      (v) =>
-        v.isPoliceNpc &&
-        !v.isRoadblock &&
-        !v.exploded &&
-        (!v.policeTargetId || v.policeTargetId === p.id) &&
-        Math.hypot(v.x - p.x, v.y - p.y) < POLICE_DESPAWN_DISTANCE,
-    ).length;
+    const nearbyPoliceCount = this.countNearbyPoliceForPlayer(p.id, p.x, p.y);
 
     if (activeForPlayer.length >= wlSpec.maxPoliceCars || nearbyPoliceCount >= wlSpec.maxPoliceCars) {
       return;
@@ -318,16 +341,35 @@ export class PoliceDispatchSystem {
    * @param activeForPlayer - 現在追跡中の車両配列
    * @returns 選択された車両カテゴリ
    */
+  /**
+   * police と swat の現在の出動バランスから次に出動させる車種を選ぶ。
+   * @param activeForPlayer 現在追跡中の車両配列
+   * @returns 選択された車両カテゴリ
+   */
+  private selectBalancedPoliceOrSwat(activeForPlayer: VehicleEntity[]): VehicleCategory {
+    let currentPolice = 0;
+    let currentSwat = 0;
+    for (const v of activeForPlayer) {
+      if (v.category === 'police') currentPolice++;
+      else if (v.category === 'swat') currentSwat++;
+    }
+    if (currentPolice < 2) return 'police';
+    if (currentSwat < 1) return 'swat';
+    return 'police';
+  }
+
+  /**
+   * 許可プールと現在の出動状況から警察車両カテゴリを選択する
+   * @param pool 許可された車両カテゴリ配列
+   * @param activeForPlayer 現在追跡中の車両配列
+   * @returns 選択された車両カテゴリ
+   */
   private selectPoliceVehicleCategory(
     pool: readonly VehicleCategory[],
     activeForPlayer: VehicleEntity[],
   ): VehicleCategory {
     if (pool.includes('police') && pool.includes('swat')) {
-      const currentPolice = activeForPlayer.filter((v) => v.category === 'police').length;
-      const currentSwat = activeForPlayer.filter((v) => v.category === 'swat').length;
-      if (currentPolice < 2) return 'police';
-      if (currentSwat < 1) return 'swat';
-      return 'police';
+      return this.selectBalancedPoliceOrSwat(activeForPlayer);
     }
     return pool[activeForPlayer.length % pool.length];
   }

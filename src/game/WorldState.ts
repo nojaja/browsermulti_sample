@@ -111,6 +111,8 @@ export interface WorldStateOptions {
 /** 交通専用乱数のシードをワールドのシードから作るための定数 */
 const TRAFFIC_RANDOM_SALT = 0x5bd1e995;
 
+type CollidableActorSlot = { ref: { x: number; y: number }; radius: number; z: number; id: string };
+
 /**
  * ゲーム全体の権威状態（各専門システムを統括するファサード）
  */
@@ -141,6 +143,7 @@ export class WorldState implements IWorldState {
   readonly activeLightningArcs: LightningArc[] = [];
   readonly recentWaterJets: WaterJetEvent[] = [];
   readonly train: TrainState = { active: false, x: 0, y: 0, angle: 0, waypointIndex: 0 };
+  controlPreset: 'type1' | 'casual' = 'type1';
 
   /** ワールド専用のシード付き乱数（ロジックは Math.random ではなくこれを使う） */
   readonly random: GameRandom;
@@ -160,6 +163,8 @@ export class WorldState implements IWorldState {
   private latestInputs = new Map<string, PlayerInputState>();
   private lastPlayerBiome = new Map<string, BiomeId>();
   private nextEntitySeq = 1;
+  private readonly collidableActorsPool: CollidableActorSlot[] = [];
+  private readonly collidableActorsActive: CollidableActorSlot[] = [];
 
   /**
    * ワールド状態の初期化。
@@ -356,6 +361,17 @@ export class WorldState implements IWorldState {
       vehicleWeapon: null,
       vehicleWeaponAmmo: 0,
       vehicleFireCooldown: 0,
+      isNpc: undefined,
+      aiControlMode: undefined,
+      antennaAngle: undefined,
+      jammedAccelerator: undefined,
+      gangId: undefined,
+      isRoadblock: undefined,
+      passengersCount: undefined,
+      taxiFareTimer: undefined,
+      lastDamageBy: undefined,
+      collisionRecoilTimer: undefined,
+      aiDriver: undefined,
     };
     this.vehicles.set(id, v);
     return v;
@@ -591,16 +607,12 @@ export class WorldState implements IWorldState {
     p.lastNextWeaponPressed = nextPressed;
     p.lastPrevWeaponPressed = prevPressed;
 
-    const slotMask = input.actions & (InputAction.WEAPON_1 | InputAction.WEAPON_2 | InputAction.WEAPON_3);
-    if (!p.vehicleId) {
-      const rising = slotMask & ~p.lastWeaponSlotMask;
-      const slotFlags = [InputAction.WEAPON_1, InputAction.WEAPON_2, InputAction.WEAPON_3];
-      const targetIndex = slotFlags.findIndex((flag) => (rising & flag) !== 0);
-      if (targetIndex >= 0) {
-        p.selectWeaponSlot(targetIndex);
-      }
+    // 数字キー 1〜0 の武器スロットは押した瞬間だけ選ぶ（乗車中はラジオ選局に使うため選ばない）
+    const slot = input.weaponSlot ?? 0;
+    if (!p.vehicleId && slot > 0 && slot !== p.lastWeaponSlot) {
+      p.selectWeaponSlot(slot - 1);
     }
-    p.lastWeaponSlotMask = slotMask;
+    p.lastWeaponSlot = slot;
   }
 
   /**
@@ -758,6 +770,11 @@ export class WorldState implements IWorldState {
   private applyDirectFootMovement(p: PlayerEntity, input: PlayerInputState, baseSpeed: number, dt: number): void {
     p.vx = input.moveX * baseSpeed;
     p.vy = input.moveY * baseSpeed;
+    // カジュアル操作のマウス照準は旋回なしで即座に向く（shadow_sfx_and_casual_controls_spec §3.2）
+    if ((input.actions & InputAction.MOUSE_AIM) !== 0) {
+      p.angle = input.aimAngle;
+      return;
+    }
     const diff = Math.atan2(Math.sin(input.aimAngle - p.angle), Math.cos(input.aimAngle - p.angle));
     const maxTurn = Math.PI * 4.0 * dt;
     p.angle = Math.abs(diff) <= maxTurn ? input.aimAngle : p.angle + Math.sign(diff) * maxTurn;
@@ -857,9 +874,14 @@ export class WorldState implements IWorldState {
    * @param dt 経過時間（秒）
    */
   private updatePendingExplosionPlayer(p: PlayerEntity, dt: number): void {
+    const fallingVz = p.vz;
     this.stepActorAirborneCorpse(p, dt);
     const groundZ = this.getGroundElevationAt(p.x, p.y);
-    const isLanded = p.vz === 0 && p.z <= groundZ;
+    // 車両の屋根へ落ちて跳ね返った瞬間も着地とみなす（屋根で跳ね続けて死亡が確定しないのを防ぐ）
+    const roofZ = this.getVehicleTopAtPoint(p.x, p.y, Math.max(0.1, p.radius - 0.05));
+    const isOnRoof =
+      roofZ !== null && roofZ > groundZ + 0.5 && fallingVz < 0 && p.vz >= 0 && Math.abs(p.z - roofZ) < 0.8;
+    const isLanded = (p.vz === 0 && p.z <= groundZ) || isOnRoof;
     const isSubmerged = p.isWaterSubmerged(groundZ, this.getTileAtWorld(p.x, p.y) === TileType.WATER);
     if (isLanded || isSubmerged) {
       this.combat.finalizePendingExplosionKill(p);
@@ -989,22 +1011,59 @@ export class WorldState implements IWorldState {
    * resolveActorCollisions の収集ループを分離し認知的複雑度を下げるため切り出している。
    * @returns 衝突解決対象アクター配列
    */
-  private collectCollidableActors(): Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }> {
-    const actors: Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }> = [];
+  /**
+   * 衝突判定用アクタープールへ1件登録してアクティブ配列へ追加する。
+   * @param count 現在の使用済みプール件数
+   * @param ref アクター座標参照
+   * @param ref.x アクターX座標
+   * @param ref.y アクターY座標
+   * @param radius 衝突半径
+   * @param z 現在Z高度
+   * @param id アクターID
+   * @returns 更新後の使用済みプール件数
+   */
+  private pushCollidableActor(
+    count: number,
+    ref: { x: number; y: number },
+    radius: number,
+    z: number,
+    id: string,
+  ): number {
+    let slot = this.collidableActorsPool[count];
+    if (!slot) {
+      slot = { ref, radius, z, id };
+      this.collidableActorsPool.push(slot);
+    } else {
+      slot.ref = ref;
+      slot.radius = radius;
+      slot.z = z;
+      slot.id = id;
+    }
+    this.collidableActorsActive.push(slot);
+    return count + 1;
+  }
+
+  /**
+   * 衝突判定対象となる地上アクター一覧を再利用バッファへ収集する。
+   * @returns 衝突解決対象アクター配列
+   */
+  private collectCollidableActors(): CollidableActorSlot[] {
+    this.collidableActorsActive.length = 0;
+    let count = 0;
 
     for (const p of this.players.values()) {
       if (!p.alive || p.vehicleId !== null || p.z - this.getGroundElevationAt(p.x, p.y) >= 1.0) continue;
-      actors.push({ ref: p, radius: p.radius, z: p.z, id: p.id });
+      count = this.pushCollidableActor(count, p, p.radius, p.z, p.id);
     }
     for (const ped of this.npcManager.pedestrians) {
       if (!ped.alive || ped.z - this.getGroundElevationAt(ped.x, ped.y) >= 1.0) continue;
-      actors.push({ ref: ped, radius: ped.radius, z: ped.z, id: ped.id });
+      count = this.pushCollidableActor(count, ped, ped.radius, ped.z, ped.id);
     }
     for (const g of this.guards) {
       if (g.hp <= 0) continue;
-      actors.push({ ref: g, radius: ACTOR_COLLISION_RADIUS, z: this.getGroundElevationAt(g.x, g.y), id: g.id });
+      count = this.pushCollidableActor(count, g, ACTOR_COLLISION_RADIUS, this.getGroundElevationAt(g.x, g.y), g.id);
     }
-    return actors;
+    return this.collidableActorsActive;
   }
 
   /**
@@ -1037,8 +1096,9 @@ export class WorldState implements IWorldState {
     const dx = b.ref.x - a.ref.x;
     const dy = b.ref.y - a.ref.y;
     if (Math.abs(dx) >= minDist || Math.abs(dy) >= minDist) return false;
-    const dist = Math.hypot(dx, dy);
-    if (dist >= minDist) return false;
+    const distSq = dx * dx + dy * dy;
+    if (distSq >= minDist * minDist) return false;
+    const dist = Math.sqrt(distSq);
 
     const fallbackAngle = ((i * 7 + j * 13) % 8) * (Math.PI / 4);
     const nx = dist > 1e-6 ? dx / dist : Math.cos(fallbackAngle);
@@ -1057,21 +1117,89 @@ export class WorldState implements IWorldState {
   }
 
   /**
-   * 1パス分の全アクター対重なり解決。
-   * すべてのアクターペアを走査して重なりを押し出す。
-   * resolveActorCollisions の多重ループネストを浅く保つため切り出している。
+   * 小規模アクター配列向けの総当たり衝突解決パス。
    * @param actors 衝突解決対象アクター配列
    * @returns いずれかのペアで押し出しが発生した場合は true
    */
-  private runCollisionPass(
-    actors: Array<{ ref: { x: number; y: number }; radius: number; z: number; id: string }>,
-  ): boolean {
+  private runCollisionPassBrute(actors: CollidableActorSlot[]): boolean {
     let anyOverlap = false;
     for (let i = 0; i < actors.length; i++) {
       for (let j = i + 1; j < actors.length; j++) {
         if (this.resolveActorPairOverlap(actors[i], actors[j], i, j)) {
           anyOverlap = true;
         }
+      }
+    }
+    return anyOverlap;
+  }
+
+  /**
+   * ほぼ整列済みのアクター配列をX座標昇順に挿入ソートする。
+   * @param actors 衝突解決対象アクター配列
+   */
+  private insertionSortActorsByX(actors: CollidableActorSlot[]): void {
+    for (let i = 1; i < actors.length; i++) {
+      const cur = actors[i];
+      const curX = cur.ref.x;
+      let j = i - 1;
+      while (j >= 0 && actors[j].ref.x > curX) {
+        actors[j + 1] = actors[j];
+        j--;
+      }
+      actors[j + 1] = cur;
+    }
+  }
+
+  /**
+   * 単一アクターに対してX軸スイープ範囲内の後続アクターとの重なりを解決する。
+   * @param actors X座標昇順のアクター配列
+   * @param i 基準アクターのインデックス
+   * @param maxRadius アクター最大半径
+   * @returns いずれかのペアで押し出しが発生した場合は true
+   */
+  private resolveActorSweepNeighbors(actors: CollidableActorSlot[], i: number, maxRadius: number): boolean {
+    const a = actors[i];
+    const limitX = a.ref.x + a.radius + maxRadius;
+    const limitY = a.radius + maxRadius;
+    let anyOverlap = false;
+    for (let j = i + 1; j < actors.length; j++) {
+      const b = actors[j];
+      if (b.ref.x >= limitX) break;
+      const dy = b.ref.y - a.ref.y;
+      if (dy < limitY && dy > -limitY && this.resolveActorPairOverlap(a, b, i, j)) {
+        anyOverlap = true;
+      }
+    }
+    return anyOverlap;
+  }
+
+  /**
+   * 1パス分の全アクター対重なり解決。
+   * X軸スイープ法を用いて近接ペアのみを走査し重なりを押し出す。
+   * @param actors 衝突解決対象アクター配列
+   * @param isSorted すでにX座標昇順ソート済みなら true
+   * @returns いずれかのペアで押し出しが発生した場合は true
+   */
+  private runCollisionPass(actors: CollidableActorSlot[], isSorted: boolean): boolean {
+    if (actors.length <= 16) {
+      return this.runCollisionPassBrute(actors);
+    }
+
+    if (isSorted) {
+      this.insertionSortActorsByX(actors);
+    } else {
+      actors.sort((a, b) => a.ref.x - b.ref.x);
+    }
+
+    let maxRadius = 0;
+    for (let i = 0; i < actors.length; i++) {
+      if (actors[i].radius > maxRadius) maxRadius = actors[i].radius;
+    }
+
+    let anyOverlap = false;
+    for (let i = 0; i < actors.length; i++) {
+      if (this.resolveActorSweepNeighbors(actors, i, maxRadius)) {
+        anyOverlap = true;
       }
     }
     return anyOverlap;
@@ -1086,12 +1214,17 @@ export class WorldState implements IWorldState {
 
     const iterations = 8;
     for (let iter = 0; iter < iterations; iter++) {
-      if (!this.runCollisionPass(actors)) break;
+      if (!this.runCollisionPass(actors, iter > 0)) break;
     }
 
     // 押し出しによって車両内部に入らないよう再補正
-    for (const actor of actors) {
-      this.resolveActorVehicleBlocking(actor.ref, actor.radius, actor.z);
+    if (actors.length <= 16) {
+      for (const actor of actors) {
+        this.resolveActorVehicleBlocking(actor.ref, actor.radius, actor.z);
+      }
+    } else {
+      actors.sort((a, b) => a.ref.x - b.ref.x);
+      this.vehiclePhysics.resolveSortedActorsVehicleBlocking(actors);
     }
   }
 

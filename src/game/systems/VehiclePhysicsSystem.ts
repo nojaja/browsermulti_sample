@@ -409,11 +409,56 @@ export function getVehicleDamageStage(v: VehicleEntity): VehicleDamageStage {
 }
 
 /**
+ * 車両イテラブルから指定座標・半径に重なる車両上面の最大Z高度を返す。
+ * @param x 判定X座標
+ * @param y 判定Y座標
+ * @param radius 判定半径
+ * @param vehicles 判定対象車両群
+ * @returns 車両上面のZ高度（重なる車両がない場合は null）
+ */
+export function findVehicleTopInList(
+  x: number,
+  y: number,
+  radius: number,
+  vehicles: Iterable<VehicleEntity>,
+): number | null {
+  let maxTop: number | null = null;
+  for (const v of vehicles) {
+    if (v.category === 'train') continue;
+    const spec = VEHICLES[v.category];
+    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + radius;
+    if (Math.abs(x - v.x) > bound || Math.abs(y - v.y) > bound) continue;
+    if (computeVehicleObbContact(x, y, radius, v).hit) {
+      const topZ = v.z + spec.heightMeters;
+      if (maxTop === null || topZ > maxTop) {
+        maxTop = topZ;
+      }
+    }
+  }
+  return maxTop;
+}
+
+/** 軍用車両として扱うカテゴリ集合 */
+const MILITARY_VEHICLE_CATEGORIES = new Set(['tank', 'apc', 'land_roamer', 'armed_land_roamer']);
+
+/**
  * 車両の運転物理・OBB衝突（車両同士/建物/歩行者）・乗降・列車運行・車両爆発を担当するシステム。
  */
 export class VehiclePhysicsSystem {
   private vehicleDamageCooldowns = new Map<string, number>();
   private readonly playerSteerSmooth = new Map<string, number>();
+  private readonly satAxesBuf: [[number, number], [number, number], [number, number], [number, number]] = [
+    [1, 0],
+    [0, 1],
+    [0, 0],
+    [0, 0],
+  ];
+  private readonly bestSatBuf = { deepestOverlap: 0, resolveNx: 0, resolveNy: 0 };
+  private readonly cleanBuildingPoseCache = new WeakMap<
+    VehicleEntity,
+    { x: number; y: number; z: number; angle: number }
+  >();
+  private readonly nonTrainVehiclesBuf: VehicleEntity[] = [];
 
   /**
    * 車両物理システムの初期化。
@@ -433,17 +478,7 @@ export class VehiclePhysicsSystem {
    * @returns 車両上面のZ高度（重なる車両がない場合は null）
    */
   getVehicleTopAtPoint(x: number, y: number, radius = ACTOR_COLLISION_RADIUS): number | null {
-    let maxTop: number | null = null;
-    for (const v of this.world.vehicles.values()) {
-      if (v.category === 'train') continue;
-      if (computeVehicleObbContact(x, y, radius, v).hit) {
-        const topZ = v.z + VEHICLES[v.category].heightMeters;
-        if (maxTop === null || topZ > maxTop) {
-          maxTop = topZ;
-        }
-      }
-    }
-    return maxTop;
+    return findVehicleTopInList(x, y, radius, this.world.vehicles.values());
   }
 
   /**
@@ -464,7 +499,10 @@ export class VehiclePhysicsSystem {
     v: VehicleEntity,
   ): void {
     if (v.category === 'train') return;
-    const carTopZ = v.z + VEHICLES[v.category].heightMeters;
+    const spec = VEHICLES[v.category];
+    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + radius;
+    if (Math.abs(actor.x - v.x) > bound || Math.abs(actor.y - v.y) > bound) return;
+    const carTopZ = v.z + spec.heightMeters;
     if (actorZ >= carTopZ - 0.1) return;
 
     const contact = computeVehicleObbContact(actor.x, actor.y, radius, v);
@@ -494,6 +532,68 @@ export class VehiclePhysicsSystem {
   resolveActorVehicleBlocking(actor: { x: number; y: number }, radius: number, actorZ = 0): void {
     for (const v of this.world.vehicles.values()) {
       this.pushActorOutOfVehicle(actor, radius, actorZ, v);
+    }
+  }
+
+  /**
+   * X座標ソート済みアクター配列から minX 以上の先頭インデックスを二分探索する。
+   * @param sortedActors X座標昇順のアクター配列
+   * @param minX 探索下限X座標
+   * @returns minX 以上の先頭インデックス
+   */
+  private findActorLowerBoundX(sortedActors: ReadonlyArray<{ ref: { x: number; y: number } }>, minX: number): number {
+    let lo = 0;
+    let hi = sortedActors.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (sortedActors[mid].ref.x < minX) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  /**
+   * 単一車両のX範囲内にあるソート済みアクターのみ押し戻し判定する。
+   * @param sortedActors X座標昇順のアクター配列
+   * @param v 対象車両
+   * @param maxActorRadius アクター最大半径
+   */
+  private pushSortedActorsOutOfVehicle(
+    sortedActors: ReadonlyArray<{ ref: { x: number; y: number }; radius: number; z: number }>,
+    v: VehicleEntity,
+    maxActorRadius: number,
+  ): void {
+    const spec = VEHICLES[v.category];
+    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + maxActorRadius;
+    const maxX = v.x + bound;
+    const start = this.findActorLowerBoundX(sortedActors, v.x - bound);
+
+    for (let i = start; i < sortedActors.length; i++) {
+      const a = sortedActors[i];
+      if (a.ref.x > maxX) break;
+      if (Math.abs(a.ref.y - v.y) <= bound) {
+        this.pushActorOutOfVehicle(a.ref, a.radius, a.z, v);
+      }
+    }
+  }
+
+  /**
+   * X座標ソート済みアクター配列に対する車両押し戻し一括処理。
+   * 車両ごとのX範囲で二分探索し、近傍アクターのみ押し戻し判定を行うことで O(V log N) に抑える。
+   * @param sortedActors X座標昇順のアクター配列
+   */
+  resolveSortedActorsVehicleBlocking(
+    sortedActors: ReadonlyArray<{ ref: { x: number; y: number }; radius: number; z: number }>,
+  ): void {
+    if (sortedActors.length === 0) return;
+    let maxActorRadius = 0;
+    for (let i = 0; i < sortedActors.length; i++) {
+      if (sortedActors[i].radius > maxActorRadius) maxActorRadius = sortedActors[i].radius;
+    }
+
+    for (const v of this.world.vehicles.values()) {
+      if (v.category === 'train') continue;
+      this.pushSortedActorsOutOfVehicle(sortedActors, v, maxActorRadius);
     }
   }
 
@@ -916,8 +1016,9 @@ export class VehiclePhysicsSystem {
       weaponId: 'smg',
       x: v.x + Math.cos(v.angle) * 2.4,
       y: v.y + Math.sin(v.angle) * 2.4,
-      vx: Math.cos(v.angle) * 48,
-      vy: Math.sin(v.angle) * 48,
+      // 車両の速度を加えて撃ち出す（最高速が弾速に近く、自分の弾を追い越さないように。collision_dent_shadow_and_vehicle_tuning_spec §5）
+      vx: Math.cos(v.angle) * 48 + v.vx,
+      vy: Math.sin(v.angle) * 48 + v.vy,
       ttl: 0.6,
       damage: 18,
       explosionRadius: 0,
@@ -1296,12 +1397,16 @@ export class VehiclePhysicsSystem {
    * @param v 対象車両
    */
   private resolveVehiclePlayerRamming(v: VehicleEntity): void {
-    const speed = Math.hypot(v.vx, v.vy);
-    const carTopZ = v.z + VEHICLES[v.category].heightMeters;
+    const speedSq = v.vx * v.vx + v.vy * v.vy;
+    const speed = speedSq > 0 ? Math.sqrt(speedSq) : 0;
+    const spec = VEHICLES[v.category];
+    const carTopZ = v.z + spec.heightMeters;
+    const boundPad = (spec.lengthMeters + spec.widthMeters) * 0.5 + 1.0;
     let rammed = false;
 
     for (const target of this.world.players.values()) {
       if (!target.alive || target.vehicleId || target.id === v.driverId || target.z >= carTopZ - 0.1) continue;
+      if (Math.abs(target.x - v.x) > boundPad || Math.abs(target.y - v.y) > boundPad) continue;
       if (this.handleVehiclePlayerContact(v, target, speed)) {
         rammed = true;
       }
@@ -1418,11 +1523,29 @@ export class VehiclePhysicsSystem {
    * @param axes SAT分離軸配列
    * @returns 貫通量と法線（分離または内部エッジのみの場合は null）
    */
-  private evaluateTileSatOverlap(
+  /**
+   * 車両 OBB と軸平行矩形の SAT 貫通量と押し出し法線を評価する
+   * @param v 対象車両
+   * @param boxCx 矩形中心 X
+   * @param boxCy 矩形中心 Y
+   * @param boxHalfW 矩形半幅
+   * @param boxHalfD 矩形半奥行
+   * @param halfL 車両半長
+   * @param halfW 車両半幅
+   * @param fx 車両前方向 X
+   * @param fy 車両前方向 Y
+   * @param rx 車両右方向 X
+   * @param ry 車両右方向 Y
+   * @param axes SAT 分離軸配列
+   * @param tileTx 4m グリッドタイルの場合の X 座標 (内部エッジ除去用, -1 で無効)
+   * @param tileTy 4m グリッドタイルの場合の Y 座標 (内部エッジ除去用, -1 で無効)
+   */
+  private evaluateBoxSatOverlap(
     v: VehicleEntity,
-    tx: number,
-    ty: number,
-    ts: number,
+    boxCx: number,
+    boxCy: number,
+    boxHalfW: number,
+    boxHalfD: number,
     halfL: number,
     halfW: number,
     fx: number,
@@ -1430,10 +1553,11 @@ export class VehiclePhysicsSystem {
     rx: number,
     ry: number,
     axes: ReadonlyArray<readonly [number, number]>,
-  ): { overlap: number; nx: number; ny: number } | null {
-    const halfTile = ts * 0.5;
-    const dx = v.x - (tx + 0.5) * ts;
-    const dy = v.y - (ty + 0.5) * ts;
+    tileTx = -1,
+    tileTy = -1,
+  ): void {
+    const dx = v.x - boxCx;
+    const dy = v.y - boxCy;
     let minExteriorOverlap = Infinity;
     let extNx = 0;
     let extNy = 0;
@@ -1442,21 +1566,36 @@ export class VehiclePhysicsSystem {
       const [ax, ay] = axes[a];
       const distProj = dx * ax + dy * ay;
       const projCar = Math.abs(fx * ax + fy * ay) * halfL + Math.abs(rx * ax + ry * ay) * halfW;
-      const projTile = (Math.abs(ax) + Math.abs(ay)) * halfTile;
-      const overlap = projCar + projTile - Math.abs(distProj);
-      if (overlap <= 0) return null;
+      const projBox = Math.abs(ax) * boxHalfW + Math.abs(ay) * boxHalfD;
+      const overlap = projCar + projBox - Math.abs(distProj);
+      if (overlap <= 0) return;
 
       const sign = distProj >= 0 ? 1 : -1;
       const nx = ax * sign;
       const ny = ay * sign;
-      if (!this.isInternalBuildingEdge(a, tx, ty, nx, ny) && overlap < minExteriorOverlap) {
+      if (tileTx >= 0 && this.isInternalBuildingEdge(a, tileTx, tileTy, nx, ny)) continue;
+      if (overlap < minExteriorOverlap) {
         minExteriorOverlap = overlap;
         extNx = nx;
         extNy = ny;
       }
     }
 
-    return Number.isFinite(minExteriorOverlap) ? { overlap: minExteriorOverlap, nx: extNx, ny: extNy } : null;
+    this.recordDeeperSatOverlap(minExteriorOverlap, extNx, extNy);
+  }
+
+  /**
+   * 検出された最小外部貫通が現在の最大貫通を上回る場合に記録する
+   * @param overlap 最小外部貫通量
+   * @param nx 法線 X
+   * @param ny 法線 Y
+   */
+  private recordDeeperSatOverlap(overlap: number, nx: number, ny: number): void {
+    if (overlap > this.bestSatBuf.deepestOverlap && Number.isFinite(overlap)) {
+      this.bestSatBuf.deepestOverlap = overlap;
+      this.bestSatBuf.resolveNx = nx;
+      this.bestSatBuf.resolveNy = ny;
+    }
   }
 
   /**
@@ -1495,22 +1634,54 @@ export class VehiclePhysicsSystem {
     const maxTy = Math.floor((v.y + boundHalfY) / ts);
     const checkRadius = Math.max(boundHalfX, boundHalfY);
 
-    let deepestOverlap = 0;
-    let resolveNx = 0;
-    let resolveNy = 0;
-
+    this.bestSatBuf.deepestOverlap = 0;
+    this.bestSatBuf.resolveNx = 0;
+    this.bestSatBuf.resolveNy = 0;
+    const halfTile = ts * 0.5;
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
         if (!this.world.mapQuery.isTileBlockedForZ(tx, ty, v.z, v.x, v.y, checkRadius)) continue;
-        const sat = this.evaluateTileSatOverlap(v, tx, ty, ts, halfL, halfW, fx, fy, rx, ry, axes);
-        if (sat && sat.overlap > deepestOverlap) {
-          deepestOverlap = sat.overlap;
-          resolveNx = sat.nx;
-          resolveNy = sat.ny;
-        }
+        this.evaluateBoxSatOverlap(
+          v,
+          (tx + 0.5) * ts,
+          (ty + 0.5) * ts,
+          halfTile,
+          halfTile,
+          halfL,
+          halfW,
+          fx,
+          fy,
+          rx,
+          ry,
+          axes,
+          tx,
+          ty,
+        );
       }
     }
-    return { deepestOverlap, resolveNx, resolveNy };
+    const boxes = this.world.mapQuery.getActiveBuildingBoxesNear(
+      v.x - boundHalfX,
+      v.x + boundHalfX,
+      v.y - boundHalfY,
+      v.y + boundHalfY,
+    );
+    for (const box of boxes) {
+      this.evaluateBoxSatOverlap(
+        v,
+        (box.minX + box.maxX) * 0.5,
+        (box.minY + box.maxY) * 0.5,
+        (box.maxX - box.minX) * 0.5,
+        (box.maxY - box.minY) * 0.5,
+        halfL,
+        halfW,
+        fx,
+        fy,
+        rx,
+        ry,
+        axes,
+      );
+    }
+    return this.bestSatBuf;
   }
 
   /**
@@ -1560,6 +1731,10 @@ export class VehiclePhysicsSystem {
    * @param emitEffects 火花・損傷エフェクトを発生させる場合は true
    */
   resolveVehicleBuildingCollisions(v: VehicleEntity, emitEffects = true): void {
+    const cached = this.cleanBuildingPoseCache.get(v);
+    if (cached && cached.x === v.x && cached.y === v.y && cached.z === v.z && cached.angle === v.angle) {
+      return;
+    }
     const spec = VEHICLES[v.category];
     const halfL = spec.lengthMeters * 0.5;
     const halfW = spec.widthMeters * 0.5;
@@ -1570,12 +1745,11 @@ export class VehiclePhysicsSystem {
     const ry = fx;
     const boundHalfX = Math.abs(fx) * halfL + Math.abs(rx) * halfW;
     const boundHalfY = Math.abs(fy) * halfL + Math.abs(ry) * halfW;
-    const axes: ReadonlyArray<readonly [number, number]> = [
-      [1, 0],
-      [0, 1],
-      [fx, fy],
-      [rx, ry],
-    ];
+    const axes = this.satAxesBuf;
+    axes[2][0] = fx;
+    axes[2][1] = fy;
+    axes[3][0] = rx;
+    axes[3][1] = ry;
 
     let maxImpactThisStep = 0;
     let bestHitX = v.x;
@@ -1621,6 +1795,26 @@ export class VehiclePhysicsSystem {
 
     if (emitEffects) {
       this.emitScrapeImpactEffects(v, maxImpactThisStep, bestHitX, bestHitY, bestHitNx, bestHitNy);
+    }
+    this.updateCleanBuildingPoseCache(v, cached);
+  }
+
+  /**
+   * 建物衝突解決済み車両の座標・姿勢キャッシュを更新する
+   * @param v 対象車両
+   * @param cached 既存キャッシュエントリ（未登録時は undefined）
+   */
+  private updateCleanBuildingPoseCache(
+    v: VehicleEntity,
+    cached: { x: number; y: number; z: number; angle: number } | undefined,
+  ): void {
+    if (cached) {
+      cached.x = v.x;
+      cached.y = v.y;
+      cached.z = v.z;
+      cached.angle = v.angle;
+    } else {
+      this.cleanBuildingPoseCache.set(v, { x: v.x, y: v.y, z: v.z, angle: v.angle });
     }
   }
 
@@ -1794,7 +1988,9 @@ export class VehiclePhysicsSystem {
    * @param b 車両B
    */
   private resolveVehiclePair(a: VehicleEntity, b: VehicleEntity): void {
-    if (Math.hypot(b.x - a.x, b.y - a.y) > 9.0) return;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    if (dx * dx + dy * dy > 81.0) return;
 
     const col = computeVehicleObbObbCollision(a, b, a.vx - b.vx, a.vy - b.vy);
     if (!col.hit || col.penetration <= 0.0005) return;
@@ -1824,16 +2020,43 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 車両配列を X 座標昇順で挿入ソートする（フレーム間でほぼ整列済みのため O(N) に近い）。
+   * @param list ソート対象の車両配列
+   */
+  private sortVehiclesByX(list: VehicleEntity[]): void {
+    for (let i = 1; i < list.length; i++) {
+      const key = list[i];
+      const kx = key.x;
+      let j = i - 1;
+      while (j >= 0 && list[j].x > kx) {
+        list[j + 1] = list[j];
+        j--;
+      }
+      list[j + 1] = key;
+    }
+  }
+
+  /**
    * 全車両間衝突一括解決。
-   * 列車を除く全車両ペアに対してOBB衝突判定・押し出し・反発・ダメージ解決を実行する。
-   * 1ティック内の車両同士の重なりと衝突応答を網羅的に解決するため。
+   * 列車を除く全車両を X 軸ソート＋スイープ法で絞り込み、近傍ペアに対してOBB衝突判定・押し出し・反発・ダメージ解決を実行する。
+   * 1ティック内の車両同士の重なりと衝突応答を O(N^2) を避けつつ解決するため。
    */
   resolveVehicleCollisions(): void {
     this.decayVehicleDamageCooldowns(1 / 60);
-    const list = Array.from(this.world.vehicles.values()).filter((v) => v.category !== 'train');
+    const list = this.nonTrainVehiclesBuf;
+    list.length = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (v.category !== 'train') list.push(v);
+    }
+    if (list.length < 2) return;
+    this.sortVehiclesByX(list);
     for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      const maxX = a.x + 9.0;
       for (let j = i + 1; j < list.length; j++) {
-        this.resolveVehiclePair(list[i], list[j]);
+        const b = list[j];
+        if (b.x > maxX) break;
+        this.resolveVehiclePair(a, b);
       }
     }
   }
@@ -1849,12 +2072,11 @@ export class VehiclePhysicsSystem {
   private addVehicleExplosionCrimeScore(v: VehicleEntity, culpritId: string | null, driverId: string | null): void {
     if (!culpritId || culpritId === driverId || !this.world.rules.config.copsEnabled) return;
 
-    const militaryCategories = new Set(['tank', 'apc', 'land_roamer', 'armed_land_roamer']);
     let score: number = CRIME_SCORE_WEIGHTS.civilianVehicleExplode;
     if (v.category === 'police') score = CRIME_SCORE_WEIGHTS.policeCarExplode;
     else if (v.category === 'swat') score = CRIME_SCORE_WEIGHTS.swatVehicleExplode;
     else if (v.category === 'agent_car') score = CRIME_SCORE_WEIGHTS.agentVehicleExplode;
-    else if (militaryCategories.has(v.category)) score = CRIME_SCORE_WEIGHTS.militaryVehicleExplode;
+    else if (MILITARY_VEHICLE_CATEGORIES.has(v.category)) score = CRIME_SCORE_WEIGHTS.militaryVehicleExplode;
 
     this.world.addCrimeScore(culpritId, score);
   }

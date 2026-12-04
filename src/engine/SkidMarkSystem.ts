@@ -451,38 +451,74 @@ export class SkidMarkSystem {
    */
   updateVehicleTrails(v: VehicleEntity, world: WorldState, nowSec: number): void {
     const states = this.getOrCreateWheelStates(v.id);
+    const speedSq = v.vx * v.vx + v.vy * v.vy;
+    if (speedSq < 1e-4 && v.tireCoat === 0) {
+      this.clearWheelEmitting(states);
+      return;
+    }
 
     // 滞空判定（Grounded チェック）または爆発済みなら全輪切断
     const groundZ = world.getGroundElevationAt(v.x, v.y);
     if (v.exploded || v.z > groundZ + 0.05) {
-      for (const w of states) {
-        w.isEmitting = false;
-      }
+      this.clearWheelEmitting(states);
       return;
     }
 
-    const spec = VEHICLES[v.category];
-    const wheelPositions = computeWheelPositions(v.x, v.y, v.angle, spec.lengthMeters, spec.widthMeters);
-    const atlas = getTireWidthAndAtlas(v.category);
+    this.updateActiveVehicleWheelTrails(v, world, nowSec, states, speedSq);
+  }
 
+  /**
+   * 全輪の発光フラグをリセットする
+   * @param states 4輪のホイール状態配列
+   */
+  private clearWheelEmitting(states: WheelTrailState[]): void {
+    for (const w of states) {
+      w.isEmitting = false;
+    }
+  }
+
+  /**
+   * 接地走行中車両の4輪トレイルを更新する
+   * @param v 対象車両
+   * @param world ワールド状態
+   * @param nowSec 現在時刻（秒）
+   * @param states 4輪のホイール状態配列
+   * @param speedSq 車速の2乗
+   */
+  private updateActiveVehicleWheelTrails(
+    v: VehicleEntity,
+    world: WorldState,
+    nowSec: number,
+    states: WheelTrailState[],
+    speedSq: number,
+  ): void {
+    const spec = VEHICLES[v.category];
+    const atlas = getTireWidthAndAtlas(v.category);
     const fwdX = Math.cos(v.angle);
     const fwdY = Math.sin(v.angle);
     const rightX = -fwdY;
     const rightY = fwdX;
     const latVel = v.vx * rightX + v.vy * rightY;
-    const curSpeed = Math.hypot(v.vx, v.vy);
+    const curSpeed = Math.sqrt(speedSq);
     const isBrakeLock = (v.handbraking && curSpeed > 4.0) || (v.braking && curSpeed > 6.0);
     const isWheelSpin = v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
     const strongSlide = Math.abs(latVel) > 5.0 || (v.braking && curSpeed > 8.0);
+    const axleDist = spec.lengthMeters * 0.34;
+    const trackHalf = spec.widthMeters * 0.42;
 
     for (let idx = 0; idx < 4; idx++) {
-      this.updateSingleWheelTrail({
+      const fSign = idx < 2 ? 1 : -1;
+      const rSign = idx % 2 === 0 ? -1 : 1;
+      const wx = v.x + fwdX * axleDist * fSign + rightX * trackHalf * rSign;
+      const wy = v.y + fwdY * axleDist * fSign + rightY * trackHalf * rSign;
+      this.updateSingleWheelTrailFast(
         v,
         world,
         nowSec,
-        w: states[idx],
-        wp: wheelPositions[idx],
-        isRear: idx >= 2,
+        states[idx],
+        wx,
+        wy,
+        idx >= 2,
         rightX,
         rightY,
         latVel,
@@ -490,7 +526,7 @@ export class SkidMarkSystem {
         isWheelSpin,
         strongSlide,
         atlas,
-      });
+      );
     }
   }
 
@@ -515,74 +551,73 @@ export class SkidMarkSystem {
   }
 
   /**
-   * 単一ホイールトレイル更新
-   *
-   * 汚れ付着・スリップ強度・リボン連続性を評価し、必要に応じてトレイルセグメントを発行する。
-   * 4輪それぞれ独立したタイヤ痕の開始・継続・切断を制御するため。
-   * @param ctx ホイール更新コンテキスト
-   * @param ctx.v 対象車両エンティティ
-   * @param ctx.world ワールド状態
-   * @param ctx.nowSec 現在時刻（秒）
-   * @param ctx.w ホイールトレイル状態
-   * @param ctx.wp ホイールワールド座標
-   * @param ctx.isRear 後輪かどうか
-   * @param ctx.rightX 車体右方向ベクトル X
-   * @param ctx.rightY 車体右方向ベクトル Y
-   * @param ctx.latVel 横滑り速度
-   * @param ctx.isBrakeLock 制動ロック状態か
-   * @param ctx.isWheelSpin ホイールスピン状態か
-   * @param ctx.strongSlide 強い横滑り・急制動状態か
-   * @param ctx.atlas タイヤ幅・アトラス UV 情報
-   * @param ctx.atlas.halfWidth タイヤ半幅（メートル）
-   * @param ctx.atlas.uStart アトラス U 開始座標
-   * @param ctx.atlas.uEnd アトラス U 終了座標
+   * 単一ホイールトレイル更新（座標直接渡し版）
+   * @param v 対象車両エンティティ
+   * @param world ワールド状態
+   * @param nowSec 現在時刻（秒）
+   * @param w ホイールトレイル状態
+   * @param wpX ホイールワールド X 座標
+   * @param wpY ホイールワールド Y 座標
+   * @param isRear 後輪かどうか
+   * @param rightX 車体右方向ベクトル X
+   * @param rightY 車体右方向ベクトル Y
+   * @param latVel 横滑り速度
+   * @param isBrakeLock 制動ロック状態か
+   * @param isWheelSpin ホイールスピン状態か
+   * @param strongSlide 強い横滑り・急制動状態か
+   * @param atlas タイヤ幅・アトラス UV 情報
+   * @param atlas.halfWidth タイヤ半幅（メートル）
+   * @param atlas.uStart アトラス U 開始座標
+   * @param atlas.uEnd アトラス U 終了座標
    */
-  private updateSingleWheelTrail(ctx: {
-    v: VehicleEntity;
-    world: WorldState;
-    nowSec: number;
-    w: WheelTrailState;
-    wp: Vec2;
-    isRear: boolean;
-    rightX: number;
-    rightY: number;
-    latVel: number;
-    isBrakeLock: boolean;
-    isWheelSpin: boolean;
-    strongSlide: boolean;
-    atlas: { halfWidth: number; uStart: number; uEnd: number };
-  }): void {
-    const { v, world, nowSec, w, wp, rightX, rightY, atlas } = ctx;
-    const tile = world.getTileAtWorld(wp.x, wp.y);
+  private updateSingleWheelTrailFast(
+    v: VehicleEntity,
+    world: WorldState,
+    nowSec: number,
+    w: WheelTrailState,
+    wpX: number,
+    wpY: number,
+    isRear: boolean,
+    rightX: number,
+    rightY: number,
+    latVel: number,
+    isBrakeLock: boolean,
+    isWheelSpin: boolean,
+    strongSlide: boolean,
+    atlas: { halfWidth: number; uStart: number; uEnd: number },
+  ): void {
+    const tile = world.getTileAtWorld(wpX, wpY);
 
     this.applyWheelCoat(w, v.tireCoat, tile);
-    const coatIntensity = this.decayWheelCoat(w, wp);
+    const coatIntensity = this.decayWheelCoatXY(w, wpX, wpY);
 
-    const slipEligible = v.skidding && (ctx.isRear || ctx.strongSlide);
+    const slipEligible = v.skidding && (isRear || strongSlide);
     const slipIntensity = computeSlipIntensity(
-      slipEligible ? Math.max(Math.abs(ctx.latVel), 4.0) : 0,
-      slipEligible && ctx.isBrakeLock,
-      slipEligible && ctx.isWheelSpin,
+      slipEligible ? Math.max(Math.abs(latVel), 4.0) : 0,
+      slipEligible && isBrakeLock,
+      slipEligible && isWheelSpin,
       coatIntensity,
     );
 
-    const wheelGroundZ = world.getGroundElevationAt(wp.x, wp.y);
+    const wheelGroundZ = world.getGroundElevationAt(wpX, wpY);
     const decalY = wheelGroundZ + RENDER_LAYERS.DECAL.yOffset;
 
     if (slipIntensity <= 0.02) {
       w.isEmitting = false;
-      w.lastPos = { x: wp.x, y: decalY, z: wp.y };
+      w.lastPos.x = wpX;
+      w.lastPos.y = decalY;
+      w.lastPos.z = wpY;
       return;
     }
 
-    const dx = wp.x - w.lastPos.x;
-    const dy = wp.y - w.lastPos.z; // Three.js ワールド座標系: (x, yOffset, y)
+    const dx = wpX - w.lastPos.x;
+    const dy = wpY - w.lastPos.z; // Three.js ワールド座標系: (x, yOffset, y)
     const dist = w.isEmitting ? Math.hypot(dx, dy) : 0;
     if (w.isEmitting && dist > 1.5) {
       w.isEmitting = false;
     }
 
-    const currPos: Vec3 = { x: wp.x, y: decalY, z: wp.y };
+    const currPos: Vec3 = { x: wpX, y: decalY, z: wpY };
     if (!w.isEmitting) {
       this.beginWheelRibbon(w, currPos, rightX, rightY, atlas.halfWidth);
       return;
@@ -623,9 +658,16 @@ export class SkidMarkSystem {
    * @returns 減衰後の汚れ強度（0..1）
    * @description 移動距離に応じて残り汚れ距離を減衰させ、残量に基づく汚れ強度を返す。
    */
-  private decayWheelCoat(w: WheelTrailState, wp: Vec2): number {
+  /**
+   * タイヤ汚れ距離減衰更新（座標直接渡し版）
+   * @param w ホイール状態
+   * @param wpX 現在ホイールX座標
+   * @param wpY 現在ホイールY座標
+   * @returns 減衰後の汚れ強度（0..1）
+   */
+  private decayWheelCoatXY(w: WheelTrailState, wpX: number, wpY: number): number {
     if (w.coatRemainingDist > 0 && w.lastPos.x !== 0) {
-      const moveStep = Math.hypot(wp.x - w.lastPos.x, wp.y - w.lastPos.z);
+      const moveStep = Math.hypot(wpX - w.lastPos.x, wpY - w.lastPos.z);
       if (moveStep < 1.5) {
         w.coatRemainingDist = Math.max(0, w.coatRemainingDist - moveStep);
       }

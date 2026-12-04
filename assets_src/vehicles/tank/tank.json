@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "戦車",
-    "maxSpeed": 16,
-    "accel": 8,
+    "maxSpeed": 22,
+    "accel": 17,
     "turnRate": 1.5,
-    "maxHp": 1000,
+    "maxHp": 2000,
     "massRatio": 8,
     "rearEndStability": 4,
     "brakeFriction": 3,

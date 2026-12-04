@@ -35,6 +35,7 @@ AI エージェント（GitHub Copilot / Claude / OpenAI Codex）に理解させ
 - カバレッジ（行・分岐の通過率）だけでは「本当にバグを検知できるアサーションが書かれているか」を保証できないため、テスト品質の検証として **`@mizchi/mutator`** を導入する（Node.js 24+ / Git リポジトリ前提、Vitest 推奨・Jest ESM / Playwright 対応）
 - 実装コードに意図的な変異（Mutant）を生成してテストを実行し、**Killed**（テストが失敗＝変更を検知）と **Survived**（テストが通過＝テストの穴）を判定する
 - プロジェクトルートに `mutator.config.ts`（および Vitest 利用時は `vitest.mutator.config.ts`、Jest 利用時は同趣旨の `jestConfig` 用設定）を配置し、キャッシュ・結果保存先の `.mutator/` を `.gitignore` に追加する
+- 標準閾値として `mutator.config.ts` に `thresholds: { high: 80, low: 60, break: 60 }` を設定し、ミューテーションスコア 60% 未満を品質ゲート失敗（exit 2）とする（ドメイン・純粋ロジックは 80% 以上を目標）
 - `vitest.mutator.config.ts` の `testTimeout` 延長（120000ms）は初期値とし、変更禁止ルールの例外ではなくテンプレート既定とする。カバレッジ閾値・テスト対象・通常テスト設定（`vitest.config.ts` / `npm run test:ci`）の変更は引き続き禁止
 - 差分駆動オプション（`--since`）を活用し、変更箇所のテスト品質を検証する（例: `"test:mutation": "mutator --since HEAD"`）。
 - `mutator` は長時間かかる作業であるため、`npm run qa` および `npm run qa:ci` には含めず単独で実行する。実行タイミングは **ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ** とする（エージェントの判断で自動実行しない）

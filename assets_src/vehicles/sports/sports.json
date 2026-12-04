@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "スポーツクーペ",
-    "maxSpeed": 34,
-    "accel": 24,
+    "maxSpeed": 48,
+    "accel": 36,
     "turnRate": 3.3,
-    "maxHp": 100,
+    "maxHp": 200,
     "massRatio": 0.9,
     "rearEndStability": 1.4,
     "brakeFriction": 3,

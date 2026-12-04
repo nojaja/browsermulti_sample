@@ -34,9 +34,16 @@ function createEmptyProject(chunksX = 2, chunksY = 2): MapProject {
   const rows = chunksY * TERRAIN_CELLS_PER_CHUNK;
   return {
     version: '3.0',
-    seed: 2026,
-    chunksX,
-    chunksY,
+    spec: {
+      id: 'empty',
+      name: 'empty',
+      description: '',
+      chunksX,
+      chunksY,
+      seed: 2026,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes: [],
     edges: [],
     zoningAreas: [],
@@ -45,7 +52,6 @@ function createEmptyProject(chunksX = 2, chunksY = 2): MapProject {
       slopeEast: true,
       slopeSouth: true,
     })),
-    manualStamps: [],
   };
 }
 
@@ -54,45 +60,48 @@ const COMMERCIAL_ZIP_PATH = path.resolve('assets_src/kenney_city-kit-commercial_
 const HAS_KENNEY_ZIPS = fs.existsSync(ROAD_ZIP_PATH) && fs.existsSync(COMMERCIAL_ZIP_PATH);
 
 describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_edge_cases.md)', () => {
-  it.skipIf(!HAS_KENNEY_ZIPS)('E2E-PIPE-01 & E2E-PIPE-03: フルビルド一気通貫と 3 環境共通ドメイン結果一致', async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-pipe-'));
-    const assetRes = await runBuildAssets({
-      roadZipPath: ROAD_ZIP_PATH,
-      commercialZipPath: COMMERCIAL_ZIP_PATH,
-      outDir: tmpDir,
-      cacheFilePath: path.join(tmpDir, 'cache.json'),
-    });
+  it.skipIf(!HAS_KENNEY_ZIPS)(
+    'E2E-PIPE-01 & E2E-PIPE-03: フルビルド一気通貫と 3 環境共通ドメイン結果一致',
+    async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-pipe-'));
+      const assetRes = await runBuildAssets({
+        roadZipPath: ROAD_ZIP_PATH,
+        commercialZipPath: COMMERCIAL_ZIP_PATH,
+        outDir: tmpDir,
+        cacheFilePath: path.join(tmpDir, 'cache.json'),
+      });
 
-    const project = runImportMap({
-      osmInput: {
-        nodes: [
-          { id: 'o1', lat: 35.658, lon: 139.701 },
-          { id: 'o2', lat: 35.661, lon: 139.705 },
-        ],
-        ways: [{ id: 'w1', nodeIds: ['o1', 'o2'], highway: 'primary', lanes: 4 }],
-      },
-    });
-    project.chunksX = 4;
-    project.chunksY = 4;
-    project.terrainCells = project.terrainCells.slice(0, 4 * 4 * 64);
+      const project = runImportMap({
+        osmInput: {
+          nodes: [
+            { id: 'o1', lat: 35.658, lon: 139.701 },
+            { id: 'o2', lat: 35.661, lon: 139.705 },
+          ],
+          ways: [{ id: 'w1', nodeIds: ['o1', 'o2'], highway: 'primary', lanes: 4 }],
+        },
+      });
+      project.spec.chunksX = 4;
+      project.spec.chunksY = 4;
+      project.terrainCells = project.terrainCells.slice(0, 4 * 4 * 64);
 
-    const issues = runLintMap(project, assetRes.manifest);
-    expect(issues.filter((i) => i.severity === 'error')).toHaveLength(0);
+      const issues = runLintMap(project, assetRes.manifest);
+      expect(issues.filter((i) => i.severity === 'error')).toHaveLength(0);
 
-    const built = runBuildMap(project, assetRes.manifest);
-    expect(built.regions['0_0']).toBeDefined();
+      const built = runBuildMap(project, assetRes.manifest);
+      expect(built.regions['0_0']).toBeDefined();
 
-    // 共通ドメインロジックの決定論的一致（2回呼んでも完全一致）
-    const pool: BlueprintSlot[] = Object.values(assetRes.manifest.items).map((item) => ({
-      assetId: item.assetId,
-      weight: 1,
-      span: item.spanBlocks,
-      alignToRoad: Boolean(item.alignToRoad),
-    }));
-    const placedA = placeChunkBlocks(project, 0, 0, pool);
-    const placedB = placeChunkBlocks(project, 0, 0, pool);
-    expect(placedA).toEqual(placedB);
-  });
+      // 共通ドメインロジックの決定論的一致（2回呼んでも完全一致）
+      const pool: BlueprintSlot[] = Object.values(assetRes.manifest.items).map((item) => ({
+        assetId: item.assetId,
+        weight: 1,
+        span: item.spanBlocks,
+        alignToRoad: Boolean(item.alignToRoad),
+      }));
+      const placedA = placeChunkBlocks(project, 0, 0, pool);
+      const placedB = placeChunkBlocks(project, 0, 0, pool);
+      expect(placedA).toEqual(placedB);
+    },
+  );
 
   it('E2E-ASSET-02: マップデータ不変で asset-manifest の renderMode 切替が透過反映される', () => {
     const manifest: AssetManifest = {
@@ -362,44 +371,47 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
     const store = new MapEditorStore(createEmptyProject(2, 2));
     expect(() => MapEditorStore.importJson('{ invalid json')).toThrow();
     expect(() => MapEditorStore.importJson('{"version":"1.0"}')).toThrow();
-    expect(store.getProject().chunksX).toBe(2);
+    expect(store.getProject().spec.chunksX).toBe(2);
   });
 
   const isCiOrCoverage = Boolean(process.env.CI) || process.argv.includes('--coverage');
 
-  it.skipIf(isCiOrCoverage)('E2E-PERF-01: 環七規模 (20x30 = 600チャンク) のビルドと3x3簡易プレビューが高速に完了する', () => {
-    const huge = createEmptyProject(20, 30);
-    huge.nodes = [
-      { id: 'n1', x: 1000, y: 1000, z: 0 },
-      { id: 'n2', x: 1400, y: 1000, z: 0 },
-    ];
-    huge.edges = [
-      {
-        id: 'e1',
-        kind: 'road',
-        from: 'n1',
-        to: 'n2',
-        geometryType: 'line',
-        controlPoints: [],
-        elevationMode: 'ground',
-        roadProfile: 'R4_6L_MED',
-        medianStyle: 'planted_trees',
-        sidewalkLeft: 'S2_BOULEVARD',
-        sidewalkRight: 'S2_BOULEVARD',
-      },
-    ];
-    const manifest: AssetManifest = { version: '1.0', items: {} };
+  it.skipIf(isCiOrCoverage)(
+    'E2E-PERF-01: 環七規模 (20x30 = 600チャンク) のビルドと3x3簡易プレビューが高速に完了する',
+    () => {
+      const huge = createEmptyProject(20, 30);
+      huge.nodes = [
+        { id: 'n1', x: 1000, y: 1000, z: 0 },
+        { id: 'n2', x: 1400, y: 1000, z: 0 },
+      ];
+      huge.edges = [
+        {
+          id: 'e1',
+          kind: 'road',
+          from: 'n1',
+          to: 'n2',
+          geometryType: 'line',
+          controlPoints: [],
+          elevationMode: 'ground',
+          roadProfile: 'R4_6L_MED',
+          medianStyle: 'planted_trees',
+          sidewalkLeft: 'S2_BOULEVARD',
+          sidewalkRight: 'S2_BOULEVARD',
+        },
+      ];
+      const manifest: AssetManifest = { version: '1.0', items: {} };
 
-    const t0 = performance.now();
-    const store = new MapEditorStore(huge);
-    const preview = store.buildSimple3DPreview(5, 5, manifest);
-    const previewMs = performance.now() - t0;
+      const t0 = performance.now();
+      const store = new MapEditorStore(huge);
+      const preview = store.buildSimple3DPreview(5, 5, manifest);
+      const previewMs = performance.now() - t0;
 
-    expect(preview.chunks).toHaveLength(9);
-    expect(previewMs).toBeLessThan(200);
+      expect(preview.chunks).toHaveLength(9);
+      expect(previewMs).toBeLessThan(200);
 
-    const built = runBuildMap(huge, manifest);
-    expect(Object.keys(built.regions)).toHaveLength(5 * 8); // ceil(20/4) * ceil(30/4) = 40 regions
-    expect(built.chunkSummariesBin.byteLength).toBe(600 * 16);
-  });
+      const built = runBuildMap(huge, manifest);
+      expect(Object.keys(built.regions)).toHaveLength(5 * 8); // ceil(20/4) * ceil(30/4) = 40 regions
+      expect(built.chunkSummariesBin.byteLength).toBe(600 * 16);
+    },
+  );
 });

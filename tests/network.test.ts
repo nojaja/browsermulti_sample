@@ -1,20 +1,20 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  encodeInputPacket,
   decodeInputPacket,
-  encodeSnapshotPacket,
   decodeSnapshotPacket,
+  encodeInputPacket,
+  encodeSnapshotPacket,
   filterEntitiesByAOI,
-  SnapshotEntity,
+  type SnapshotEntity,
 } from '../src/net/BinaryProtocol';
 import {
-  generateRoomId,
-  normalizeRoomId,
-  buildInviteUrl,
-  extractRoomIdFromHash,
   bindRoomHashListener,
+  buildInviteUrl,
   createHostRoom,
+  extractRoomIdFromHash,
+  generateRoomId,
   joinGuestRoom,
+  normalizeRoomId,
   type PeerChannelSession,
   type PeerMessageChannel,
   type RoomFactory,
@@ -30,7 +30,7 @@ describe('BinaryProtocol (バイナリ圧縮 & AOI カリング)', () => {
       actions: 0b001011,
     };
     const buf = encodeInputPacket(input);
-    expect(buf.byteLength).toBe(12);
+    expect(buf.byteLength).toBe(13);
 
     const decoded = decodeInputPacket(buf);
     expect(decoded.seq).toBe(42);
@@ -244,7 +244,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
           leftPeers.push(peerId);
         },
       },
-      mockFactory
+      mockFactory,
     );
 
     // 1つのルームに2人のゲストが参加
@@ -460,7 +460,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
           stateChannel.onmessage = (ev: { data: ArrayBuffer }) => receivedStates.push(ev.data);
         },
       },
-      mockFactory
+      mockFactory,
     );
 
     // 他のゲストからのメッセージは無視され、ホストからの __host_hello__ で接続確立
@@ -505,7 +505,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
      */
     const makeMockFactory = (
       stateReceivers: Array<(data: ArrayBuffer, ctx: { peerId: string }) => void>,
-      eventReceivers?: Array<(data: string, ctx: { peerId: string }) => void>
+      eventReceivers?: Array<(data: string, ctx: { peerId: string }) => void>,
     ): RoomFactory => {
       /**
        * モックルーム生成関数
@@ -615,7 +615,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
           hostGuestStateCh = session.stateChannel;
         },
       },
-      makeMockFactory(hostStateReceivers)
+      makeMockFactory(hostStateReceivers),
     );
     peerJoinHandlers.forEach((h) => h({ peerId: GUEST_PEER_ID }));
 
@@ -635,7 +635,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
     };
 
     const rawInputBuf = new Uint8Array(
-      encodeInputPacket({ seq: 77, moveX: 0.5, moveY: -0.25, aimAngle: 1.0, actions: 5 })
+      encodeInputPacket({ seq: 77, moveX: 0.5, moveY: -0.25, aimAngle: 1.0, actions: 5 }),
     );
     const framedInput = new Uint8Array(4 + rawInputBuf.byteLength);
     framedInput.set([0xff, 0xaa, 0xbb, 0xcc], 0);
@@ -665,7 +665,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
           guestStateCh = stateChannel;
         },
       },
-      makeMockFactory(guestStateReceivers, guestEventReceivers)
+      makeMockFactory(guestStateReceivers, guestEventReceivers),
     );
     guestEventReceivers.forEach((r) => r(JSON.stringify({ type: '__host_hello__' }), { peerId: 'host-peer' }));
 
@@ -685,9 +685,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
     };
 
     const rawSnapBuf = new Uint8Array(
-      encodeSnapshotPacket(123, [
-        { numericId: 1, kind: 0, x: 50, y: 60, z: 0, angle: 0, vx: 0, vy: 0, flags: 1 },
-      ])
+      encodeSnapshotPacket(123, [{ numericId: 1, kind: 0, x: 50, y: 60, z: 0, angle: 0, vx: 0, vy: 0, flags: 1 }]),
     );
     const framedSnap = new Uint8Array(3 + rawSnapBuf.byteLength);
     framedSnap.set([0x11, 0x22, 0x33], 0);
@@ -909,7 +907,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
           };
         },
       },
-      guestFactory
+      guestFactory,
     );
 
     const hostRoom = createHostRoom(
@@ -927,7 +925,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
           session.eventChannel.send(JSON.stringify({ type: 'lobby_settings', settings: { mapId: 'shibuya' } }));
         },
       },
-      hostFactory
+      hostFactory,
     );
 
     peerJoinHandlers.forEach((h) => h({ peerId: 'guest-peer' }));
@@ -967,7 +965,7 @@ describe('RoomSignaling (Trystero ルームID共有 & 複数人マルチプレ�
         const list = listeners.get(type) ?? [];
         listeners.set(
           type,
-          list.filter((x) => x !== fn)
+          list.filter((x) => x !== fn),
         );
       },
     };

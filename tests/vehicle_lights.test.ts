@@ -19,6 +19,7 @@ import {
 import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import {
+  computeSirenFlare,
   computeSirenState,
   resolveVehicleLightLayout,
   SIREN_OFF_COLOR,
@@ -321,7 +322,7 @@ describe('レンダラーの灯火配置 (atlas メタの灯火位置 × 表示�
     for (let t = 0; t < 2; t += 0.01) {
       const s = computeSirenState('flash', 0, t, true);
       flashColors.add(s.color);
-      expect(s.beamVisible).toBe(false);
+      expect(s.beamVisible).toBe(s.color === SIREN_ON_COLOR);
     }
     expect([...flashColors].sort()).toEqual([SIREN_OFF_COLOR, SIREN_ON_COLOR].sort());
     const r0 = computeSirenState('rotate', 0, 0, true);
@@ -393,6 +394,88 @@ describe('レンダラーの灯火配置 (atlas メタの灯火位置 × 表示�
     for (const c of cones) {
       expect(c.position.x).toBeGreaterThan(2);
       expect(c.position.y).toBeCloseTo(y0 + 0.45, 6);
+    }
+  });
+});
+
+describe('回転灯 VFX を日本の緊急車両に合わせて派手にする (env_water_grass_and_emergency_vfx_spec §5)', () => {
+  it('回転式は毎秒 2.2 回転 (毎分 132 回) で常時点灯 (intensity 1)', () => {
+    const a0 = computeSirenState('rotate', 0, 1.0, true);
+    const a1 = computeSirenState('rotate', 0, 1.1, true);
+    expect((a1.beamAngle - a0.beamAngle) / (2 * Math.PI * 0.1)).toBeCloseTo(2.2, 6);
+    expect(a0.intensity).toBe(1);
+    expect(computeSirenState('rotate', 0, 1.0, false).intensity).toBe(0);
+  });
+
+  it('点滅式は 0.6 秒周期のダブルフラッシュで、2 灯は左右交互に点灯する（同時には点かない）', () => {
+    const lit0: number[] = [];
+    let both = 0;
+    for (let i = 0; i < 600; i++) {
+      const t = i / 1000;
+      const s0 = computeSirenState('flash', 0, t, true);
+      const s1 = computeSirenState('flash', 1, t, true);
+      if (s0.intensity > 0 && s1.intensity > 0) both++;
+      if (s0.intensity > 0) lit0.push(t);
+      expect(s0.intensity === 0 || s0.intensity === 1).toBe(true);
+    }
+    expect(both).toBe(0);
+    // 灯 0 は最初の半周期 (0〜0.3 秒) の中で 2 回に分かれて点灯する
+    const bursts = lit0.filter((t, i) => i === 0 || t - lit0[i - 1] > 0.0015);
+    expect(bursts).toHaveLength(2);
+    expect(Math.max(...lit0)).toBeLessThan(0.3);
+    expect(computeSirenState('flash', 0, 0.01, false).intensity).toBe(0);
+  });
+
+  it('光束がカメラ側 (南 = +Z) を向くとフレアが最大、横向きで 0', () => {
+    // 局所 +X の光束は rotation.y = θ で (cos θ, 0, -sin θ) を向く
+    expect(computeSirenFlare(-Math.PI / 2)).toBeCloseTo(1, 6);
+    expect(computeSirenFlare(Math.PI / 2)).toBeCloseTo(1, 6);
+    expect(computeSirenFlare(0)).toBeCloseTo(0, 6);
+    expect(computeSirenFlare(0.4)).toBeLessThan(0.01);
+  });
+
+  it('緊急車両に路面照射と横長フレアを付け、作動中だけ赤く光らせる', () => {
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 0,
+      timeLimitSec: 0,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
+    world.vehicles.clear();
+    const cop = world.spawnVehicle('police', 80, 80, 0);
+    const renderer = new SpriteStackRenderer('night');
+    cop.sirenActive = false;
+    renderer.sync(world, 1 / 60, 'none');
+    const g = renderer.group.children.find((c) => (c.userData.sirenLights as unknown[] | undefined)?.length) as
+      | THREE.Group
+      | undefined;
+    expect(g).toBeDefined();
+    const wash = g!.userData.sirenGroundWash as THREE.Mesh;
+    expect(wash).toBeInstanceOf(THREE.Mesh);
+    expect(wash.visible).toBe(false);
+    // 路面照射は半径 8m の赤
+    wash.geometry.computeBoundingSphere();
+    expect(wash.geometry.boundingSphere!.radius).toBeCloseTo(8, 1);
+    expect(((wash.material as THREE.MeshBasicMaterial).color.getHex() >> 16) & 0xff).toBeGreaterThan(0xc0);
+
+    cop.sirenActive = true;
+    let maxOpacity = 0;
+    for (let i = 0; i < 40; i++) {
+      world.elapsedSec = i * 0.025;
+      renderer.sync(world, 1 / 60, 'none');
+      if (wash.visible) maxOpacity = Math.max(maxOpacity, (wash.material as THREE.MeshBasicMaterial).opacity);
+    }
+    expect(maxOpacity).toBeGreaterThan(0.3);
+    const sirens = g!.userData.sirenLights as THREE.Mesh[];
+    for (const s of sirens) {
+      const beam = s.userData.beam as THREE.Mesh;
+      expect(beam.userData.flare).toBeInstanceOf(THREE.Sprite);
+      if (s.userData.pattern === 'rotate') {
+        beam.geometry.computeBoundingSphere();
+        expect(beam.geometry.boundingSphere!.radius).toBeGreaterThanOrEqual(6);
+      }
     }
   });
 });

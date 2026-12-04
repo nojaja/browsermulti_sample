@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { InputManager, InputAction, isTextInputElement } from '../src/input/InputManager';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { InputAction, InputManager, isTextInputElement } from '../src/input/InputManager';
 
 describe('InputManager (player_controls_spec.md 準拠)', () => {
   let input: InputManager;
@@ -37,22 +37,15 @@ describe('InputManager (player_controls_spec.md 準拠)', () => {
     expect(s2.actions & InputAction.NEXT_WEAPON).toBeTruthy();
   });
 
-  it('Type2プリセット: U/I/Z/X・Space(Attack)・W(乗降)・P(ジャンプ) に切り替わる', () => {
-    input.setPreset('type2');
-    input.handleKeyDown('KeyU');
-    input.handleKeyDown('Space');
-    input.handleKeyDown('KeyW');
-    input.handleKeyDown('KeyP');
-
-    const s = input.sampleState();
-    expect(s.moveY).toBeCloseTo(-1, 2);
-    expect(s.actions & InputAction.FIRE).toBeTruthy();
-    expect(s.actions & InputAction.ENTER_EXIT).toBeTruthy();
-    expect(s.actions & InputAction.JUMP_HANDBRAKE).toBeTruthy();
+  it('Type2プリセットは廃止し、保存済みの type2 は Type1 として扱う (shadow_sfx_and_casual_controls_spec §3.1)', () => {
+    input.setPreset('type2' as never);
+    expect(input.getPreset()).toBe('type1');
+    input.handleKeyDown('ArrowUp');
+    expect(input.sampleState().moveY).toBeCloseTo(-1, 2);
   });
 
-  it('wasd_directプリセット: キーボード WASD 入力を -1〜+1 の移動ベクトルへ正規化する', () => {
-    input.setPreset('wasd_direct');
+  it('カジュアル（旧 wasd_direct）プリセット: キーボード WASD 入力を -1〜+1 の移動ベクトルへ正規化する', () => {
+    input.setPreset('casual');
     input.handleKeyDown('KeyW');
     input.handleKeyDown('KeyD');
     const state = input.sampleState();
@@ -83,7 +76,7 @@ describe('InputManager (player_controls_spec.md 準拠)', () => {
     expect(s2.actions & InputAction.NEXT_WEAPON).toBe(0);
   });
 
-  it('ラジオはF1/F2を廃止しRキーのみ反応し、1/2/3キーがWEAPON_1/2/3にマッピングされる', () => {
+  it('ラジオはF1/F2を廃止しRキーのみ反応し、1/2/3キーが武器スロット番号 1/2/3 にマッピングされる', () => {
     input.handleKeyDown('F1');
     input.handleKeyDown('F2');
     const sF = input.sampleState();
@@ -96,15 +89,15 @@ describe('InputManager (player_controls_spec.md 準拠)', () => {
     input.handleKeyUp('KeyR');
 
     input.handleKeyDown('Digit1');
-    expect(input.sampleState().actions & InputAction.WEAPON_1).toBeTruthy();
+    expect(input.sampleState().weaponSlot).toBe(1);
     input.handleKeyUp('Digit1');
 
     input.handleKeyDown('Digit2');
-    expect(input.sampleState().actions & InputAction.WEAPON_2).toBeTruthy();
+    expect(input.sampleState().weaponSlot).toBe(2);
     input.handleKeyUp('Digit2');
 
     input.handleKeyDown('Digit3');
-    expect(input.sampleState().actions & InputAction.WEAPON_3).toBeTruthy();
+    expect(input.sampleState().weaponSlot).toBe(3);
     input.handleKeyUp('Digit3');
   });
 
@@ -127,8 +120,8 @@ describe('InputManager (player_controls_spec.md 準拠)', () => {
     expect(input.sampleState().actions & InputAction.SPRINT).toBe(0);
     input.handleKeyUp('ShiftRight');
 
-    // wasd_direct プリセットでも同様
-    input.setPreset('wasd_direct');
+    // カジュアル（旧 wasd_direct）プリセットでも同様
+    input.setPreset('casual');
     expect(input.sampleState().actions & InputAction.SPRINT).toBeTruthy();
     input.handleKeyDown('ShiftLeft');
     expect(input.sampleState().actions & InputAction.SPRINT).toBe(0);
@@ -205,10 +198,11 @@ describe('InputManager (player_controls_spec.md 準拠)', () => {
 
   it('requestWeaponSlot でホットバーの任意スロット選択入力を送信できる', () => {
     input.requestWeaponSlot(1, 0, 4);
-    expect(input.sampleState().actions & InputAction.WEAPON_2).toBeTruthy();
+    expect(input.sampleState().weaponSlot).toBe(2);
 
-    input.requestWeaponSlot(3, 0, 4);
-    // 0 -> 3 (計4スロット) は PREV_WEAPON 1回で到達
+    // 10 番目までは weaponSlot で直接、それ以降は次／前の武器の繰り返し
+    input.requestWeaponSlot(11, 0, 12);
+    // 0 -> 11 (計12スロット) は PREV_WEAPON 1回で到達
     expect(input.sampleState().actions & InputAction.PREV_WEAPON).toBeTruthy();
     expect(input.sampleState().actions & InputAction.PREV_WEAPON).toBe(0);
   });

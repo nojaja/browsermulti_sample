@@ -19,8 +19,8 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     const v3Project: MapProject = convertV2MapToV3Project(v2Raw);
 
     expect(v3Project.version).toBe('3.0');
-    expect(v3Project.chunksX).toBeGreaterThanOrEqual(2);
-    expect(v3Project.chunksY).toBeGreaterThanOrEqual(2);
+    expect(v3Project.spec.chunksX).toBeGreaterThanOrEqual(2);
+    expect(v3Project.spec.chunksY).toBeGreaterThanOrEqual(2);
     expect(v3Project.nodes.length).toBeGreaterThanOrEqual(v2Raw.topology.anchors.length);
     expect(v3Project.edges.length).toBeGreaterThanOrEqual(v2Raw.topology.roads.length);
     expect(v3Project.zoningAreas.length).toBeGreaterThanOrEqual(1);
@@ -33,31 +33,34 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     expect(store.getProject().nodes).toHaveLength(v3Project.nodes.length);
   });
 
-  it.skipIf(!HAS_KENNEY_ZIPS)('2. build:assets が v2 固有 3D プロップ (自販機・信号機・施設等) も有効な GLB ファイルとして出力し manifest 登録すること', async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'v3-v2props-'));
-    const res = await runBuildAssets({
-      roadZipPath: ROAD_ZIP_PATH,
-      commercialZipPath: COMMERCIAL_ZIP_PATH,
-      outDir: tmpDir,
-      cacheFilePath: path.join(tmpDir, 'cache.json'),
-    });
+  it.skipIf(!HAS_KENNEY_ZIPS)(
+    '2. build:assets が v2 固有 3D プロップ (自販機・信号機・施設等) も有効な GLB ファイルとして出力し manifest 登録すること',
+    async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'v3-v2props-'));
+      const res = await runBuildAssets({
+        roadZipPath: ROAD_ZIP_PATH,
+        commercialZipPath: COMMERCIAL_ZIP_PATH,
+        outDir: tmpDir,
+        cacheFilePath: path.join(tmpDir, 'cache.json'),
+      });
 
-    for (const id of ['vending_machine', 'traffic_light_standard', 'paint_shop_gate', 'car_crusher_unit']) {
-      const item = res.manifest.items[id];
-      expect(item).toBeDefined();
-      expect(item?.modelPath).toBe(`models/${id}.glb`);
-      const glbPath = path.join(tmpDir, item?.modelPath ?? '');
-      expect(fs.existsSync(glbPath)).toBe(true);
-      const buf = fs.readFileSync(glbPath);
-      const header = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-      expect(header.getUint32(0, true)).toBe(0x46546c67); // 'glTF' magic
-    }
+      for (const id of ['vending_machine', 'traffic_light_standard', 'paint_shop_gate', 'car_crusher_unit']) {
+        const item = res.manifest.items[id];
+        expect(item).toBeDefined();
+        expect(item?.modelPath).toBe(`models/${id}.glb`);
+        const glbPath = path.join(tmpDir, item?.modelPath ?? '');
+        expect(fs.existsSync(glbPath)).toBe(true);
+        const buf = fs.readFileSync(glbPath);
+        const header = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+        expect(header.getUint32(0, true)).toBe(0x46546c67); // 'glTF' magic
+      }
 
-    const v2Raw = JSON.parse(fs.readFileSync(path.resolve(V2_SHIBUYA_PATH), 'utf8'));
-    const v3Project = convertV2MapToV3Project(v2Raw);
-    const issues = runLintMap(v3Project, res.manifest);
-    expect(issues.filter((i) => i.severity === 'error')).toHaveLength(0);
-  });
+      const v2Raw = JSON.parse(fs.readFileSync(path.resolve(V2_SHIBUYA_PATH), 'utf8'));
+      const v3Project = convertV2MapToV3Project(v2Raw);
+      const issues = runLintMap(v3Project, res.manifest);
+      expect(issues.filter((i) => i.severity === 'error')).toHaveLength(0);
+    },
+  );
 
   it('3. ソースコード内に静的マップJSON・CSV?raw・ハードコード街灯/自販機3D形状が埋め込まれていないこと', () => {
     const mapDataSrc = fs.readFileSync(path.resolve('src/map/MapData.ts'), 'utf8');
@@ -81,7 +84,14 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
 
     // グローバルなマップキャッシュを書き換えず、変換したマップをこのワールドにだけ渡す
     const world = new WorldState(
-      { mode: 'points', targetValue: 50000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4, mapId: 'shibuya' },
+      {
+        mode: 'points',
+        targetValue: 50000,
+        timeLimitSec: 300,
+        copsEnabled: false,
+        maxWantedLevel: 4,
+        mapId: 'shibuya',
+      },
       { project: v3Project },
     );
     world.addPlayer('p1', 'Tester', true);

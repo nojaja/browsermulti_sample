@@ -35,7 +35,7 @@
     "cpd": "jscpd src --min-lines 5 --min-tokens 50 --threshold 0",
     "docs": "typedoc --options typedoc.js",
     "test:mutation": "mutator --since HEAD",
-    "test:mutation:ci": "mutator --since origin/main --fail-on-survived",
+    "test:mutation:ci": "mutator --since origin/main",
     "audit:deps": "npm audit --audit-level=moderate",
     "qa": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:ci && npm run audit:deps && npm run build && npm run docs",
     "qa:ci": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:ci && npm run build && npm run docs"

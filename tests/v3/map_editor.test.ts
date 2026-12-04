@@ -9,9 +9,16 @@ import { MapEditorStore } from '../../editor/MapEditorStore';
 function createEditorProject(): MapProject {
   return {
     version: '3.0',
-    seed: 100,
-    chunksX: 5,
-    chunksY: 5,
+    spec: {
+      id: 'editor_test',
+      name: 'editor_test',
+      description: '',
+      chunksX: 5,
+      chunksY: 5,
+      seed: 100,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes: [
       { id: 'n1', x: 400, y: 400, z: 0 },
       { id: 'n2', x: 600, y: 400, z: 0 },
@@ -37,7 +44,28 @@ function createEditorProject(): MapProject {
       slopeEast: true,
       slopeSouth: true,
     })),
-    manualStamps: [{ id: 'st1', x: 450, y: 450, z: 0, rotationRad: 0, assetId: 'building-a' }],
+    objects: [
+      {
+        id: 'st1',
+        kind: 'other_asset',
+        x: 450,
+        y: 450,
+        z: 0,
+        rotationRad: 0,
+        heightMode: 'terrain',
+        assetId: 'building-a',
+      },
+      {
+        id: 'pk1',
+        kind: 'pickup_weapon',
+        x: 420,
+        y: 420,
+        z: 0,
+        rotationRad: 0,
+        heightMode: 'terrain',
+        weaponId: 'pistol',
+      },
+    ],
   };
 }
 

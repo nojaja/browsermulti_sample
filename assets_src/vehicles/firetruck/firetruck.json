@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "ポンプ消防車",
-    "maxSpeed": 23,
-    "accel": 12,
+    "maxSpeed": 32,
+    "accel": 24,
     "turnRate": 2.1,
-    "maxHp": 240,
+    "maxHp": 480,
     "massRatio": 2.2,
     "rearEndStability": 3,
     "brakeFriction": 1.4,

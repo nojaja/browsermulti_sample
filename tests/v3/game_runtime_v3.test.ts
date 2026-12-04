@@ -126,9 +126,16 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
   it('実ゲームプレビューシーン構築で道路(地面より上)と建物・沿道プロップの3Dアセット配置が生成される', () => {
     const project: MapProject = {
       version: '3.0',
-      seed: 1,
-      chunksX: 1,
-      chunksY: 1,
+      spec: {
+        id: 'runtime_test',
+        name: 'runtime_test',
+        description: '',
+        chunksX: 1,
+        chunksY: 1,
+        seed: 1,
+        hasCircularTrain: false,
+        biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+      },
       nodes: [
         { id: 'n1', x: 20, y: 100, z: 0, hasTrafficLight: true },
         { id: 'n2', x: 180, y: 100, z: 0, hasTrafficLight: true },
@@ -166,7 +173,18 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
         },
       ],
       terrainCells: Array.from({ length: 64 }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
-      manualStamps: [{ id: 'st1', x: 60, y: 40, z: 0, rotationRad: 0, assetId: BUILDING_ASSET_ID }],
+      objects: [
+        {
+          id: 'st1',
+          kind: 'other_asset',
+          x: 60,
+          y: 40,
+          z: 0,
+          rotationRad: 0,
+          heightMode: 'terrain',
+          assetId: BUILDING_ASSET_ID,
+        },
+      ],
     };
     const manifest: AssetManifest = {
       version: '1.0',
@@ -204,21 +222,28 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
     expect(desc.roadVertices.length).toBeGreaterThan(0);
     expect(desc.roadVertices[1]).toBeGreaterThan(0.04);
     expect(desc.crosswalkDecals.length).toBeGreaterThan(0);
-    expect(desc.modelInstances.length).toBeGreaterThan(1);
-    expect(desc.modelInstances.some((m) => m.assetId === BUILDING_ASSET_ID && m.scale === 5)).toBe(true);
+    expect(desc.proceduralEnv.buildings.length).toBeGreaterThan(0);
+    expect(desc.modelInstances.length).toBeGreaterThanOrEqual(1);
 
-    // zoningAreas が空のプロジェクトでも建物が自動配置されること
-    const noZoneProject = { ...project, zoningAreas: [], manualStamps: [] };
+    // zoningAreas が空のプロジェクトでもプロシージャル建物が自動配置されること
+    const noZoneProject = { ...project, zoningAreas: [], objects: [] };
     const noZoneDesc = buildPreviewSceneDescriptor(noZoneProject, manifest);
-    expect(noZoneDesc.modelInstances.some((m) => m.assetId === BUILDING_ASSET_ID)).toBe(true);
+    expect(noZoneDesc.proceduralEnv.buildings.length).toBeGreaterThan(0);
   });
 
   it('spline エッジの制御点カーブと object レイヤー配置物が compileV3ProjectToCityMap へ反映される', () => {
     const project: MapProject = {
       version: '3.0',
-      seed: 1,
-      chunksX: 1,
-      chunksY: 1,
+      spec: {
+        id: 'runtime_test',
+        name: 'runtime_test',
+        description: '',
+        chunksX: 1,
+        chunksY: 1,
+        seed: 1,
+        hasCircularTrain: false,
+        biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+      },
       nodes: [
         { id: 'n1', x: 20, y: 40, z: 0 },
         { id: 'n2', x: 180, y: 40, z: 0 },
@@ -240,7 +265,6 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
       ],
       zoningAreas: [],
       terrainCells: Array.from({ length: 64 }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
-      manualStamps: [],
       objects: [
         { id: 'obj_pk', kind: 'pickup_weapon', x: 50, y: 50, z: 0 },
         { id: 'obj_ps', kind: 'paint_shop', x: 140, y: 140, z: 0 },

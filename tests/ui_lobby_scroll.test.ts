@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
 
 describe('UI スクロールレイアウト (styles.css)', () => {
   it('.screen-overlay は画面より大きいカードでも上部までスクロールできるよう align-items: flex-start と .card の margin: auto を使用する', () => {

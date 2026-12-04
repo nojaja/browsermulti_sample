@@ -1,5 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import ffmpegPath from 'ffmpeg-static';
 import {
   createRng,
   makeSeamlessLoop,
@@ -10,6 +13,91 @@ import {
 
 const SAMPLE_RATE = 22050;
 const SE_TARGET_LUFS = -12;
+
+/**
+ * assets_src/audio/ から変換・コピーする外部 SE の一覧（ライセンス台帳の行も兼ねる）
+ * mode: normalize_wav = WAV を -12 LUFS へ正規化、normalize_mp3 = mp3 をデコードして -12 LUFS・22050Hz モノラル WAV へ、copy = そのままコピー
+ */
+export const EXTERNAL_SE_ASSETS = [
+  ...[1, 2, 3, 4].map((idx) => ({
+    relPath: `assets/sfx/player_death_laugh_${idx}.wav`,
+    srcFile: `player_death_laugh_${idx}.wav`,
+    mode: 'normalize_wav',
+    sourceName: 'Pixabay (Laugh Like Crazy)',
+    sourceUrl: 'https://pixabay.com/ja/sound-effects/%E4%BA%BA-laugh-like-crazy-257881/',
+    author: 'chieuk',
+    licenseType: 'Pixabay Content License',
+    attributionRequired: 'false',
+    modificationAllowed: 'true',
+    notes: `Player kill/death laugh SFX variation ${idx}/4 (Split & Normalized -12 LUFS, 22050Hz Mono WAV)`,
+  })),
+  {
+    relPath: 'assets/sfx/vehicle_run_over.mp3',
+    srcFile: 'universfield-wet-splat-impact-567197.mp3',
+    mode: 'copy',
+    sourceName: 'Pixabay (Wet Splat Impact)',
+    sourceUrl: 'https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-wet-splat-impact-567197/',
+    author: 'Universfield',
+    licenseType: 'Pixabay Content License',
+    attributionRequired: 'false',
+    modificationAllowed: 'true',
+    notes: 'NPC/player vehicle run-over impact SFX (MP3)',
+  },
+  // shadow_sfx_and_casual_controls_spec §2.1
+  {
+    relPath: 'assets/sfx/rocket_loop.wav',
+    srcFile: 'freesound_community-rocket-loop-99748.mp3',
+    mode: 'normalize_mp3',
+    sourceName: 'Pixabay (Rocket Loop)',
+    sourceUrl: 'https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-rocket-loop-99748/',
+    author: 'freesound_community',
+    licenseType: 'Pixabay Content License',
+    attributionRequired: 'false',
+    modificationAllowed: 'true',
+    notes: 'Rocket launcher projectile in-flight loop (Normalized -12 LUFS, 22050Hz Mono WAV)',
+  },
+  {
+    relPath: 'assets/sfx/player_blown_scream.wav',
+    srcFile: 'universfield-man-pain-scream-567203.mp3',
+    mode: 'normalize_mp3',
+    sourceName: 'Pixabay (Man Pain Scream)',
+    sourceUrl: 'https://pixabay.com/ja/sound-effects/%E4%BA%BA-man-pain-scream-567203/',
+    author: 'Universfield',
+    licenseType: 'Pixabay Content License',
+    attributionRequired: 'false',
+    modificationAllowed: 'true',
+    notes: 'Player blown up by explosion scream (Normalized -12 LUFS, 22050Hz Mono WAV)',
+  },
+  {
+    relPath: 'assets/sfx/match_start_applause.wav',
+    srcFile: 'pwlpl-applause-sound-effect-521104.mp3',
+    mode: 'normalize_mp3',
+    sourceName: 'Pixabay (Applause Sound Effect)',
+    sourceUrl: 'https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-applause-sound-effect-521104/',
+    author: 'pwlpl',
+    licenseType: 'Pixabay Content License',
+    attributionRequired: 'false',
+    modificationAllowed: 'true',
+    notes: 'Match start applause (Normalized -12 LUFS, 22050Hz Mono WAV)',
+  },
+];
+
+/**
+ * mp3 を 22050Hz モノラル PCM へデコードし、SE と同じ -12 LUFS へ正規化した WAV を書き出す
+ * @param {string} srcPath 変換元 mp3
+ * @param {string} outPath 出力 WAV
+ */
+export function convertMp3ToNormalizedWav(srcPath, outPath) {
+  if (!ffmpegPath) throw new Error('ffmpeg-static が見つかりません');
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'se-')), 'decoded.wav');
+  execFileSync(ffmpegPath, ['-y', '-loglevel', 'error', '-i', srcPath, '-vn', '-ac', '1', '-ar', String(SAMPLE_RATE), '-c:a', 'pcm_s16le', tmp], {
+    stdio: 'inherit',
+  });
+  const { samples } = readWav(tmp);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  writeWav(outPath, normalizeToLufs(samples, SE_TARGET_LUFS, SAMPLE_RATE), SAMPLE_RATE, 1);
+  fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
+}
 
 function synthEngineLoop(baseHz, durationSec, harmonicProfile, seed) {
   const len = Math.floor(SAMPLE_RATE * durationSec);
@@ -336,32 +424,6 @@ export async function generateAllAudioAssets(outAssetsDir) {
 
   // --- 外部SE (assets_src/audio/ から生成・コピー、または gh-pages 等から復元済みの public/assets/sfx/ を利用) ---
   const srcAudioDir = path.join(outAssetsDir, '..', '..', 'assets_src', 'audio');
-  const EXTERNAL_SE_ASSETS = [
-    ...[1, 2, 3, 4].map((idx) => ({
-      relPath: `assets/sfx/player_death_laugh_${idx}.wav`,
-      srcFile: `player_death_laugh_${idx}.wav`,
-      mode: 'normalize_wav',
-      sourceName: 'Pixabay (Laugh Like Crazy)',
-      sourceUrl: 'https://pixabay.com/ja/sound-effects/%E4%BA%BA-laugh-like-crazy-257881/',
-      author: 'chieuk',
-      licenseType: 'Pixabay Content License',
-      attributionRequired: 'false',
-      modificationAllowed: 'true',
-      notes: `Player kill/death laugh SFX variation ${idx}/4 (Split & Normalized -12 LUFS, 22050Hz Mono WAV)`,
-    })),
-    {
-      relPath: 'assets/sfx/vehicle_run_over.mp3',
-      srcFile: 'universfield-wet-splat-impact-567197.mp3',
-      mode: 'copy',
-      sourceName: 'Pixabay (Wet Splat Impact)',
-      sourceUrl: 'https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-wet-splat-impact-567197/',
-      author: 'Universfield',
-      licenseType: 'Pixabay Content License',
-      attributionRequired: 'false',
-      modificationAllowed: 'true',
-      notes: 'NPC/player vehicle run-over impact SFX (MP3)',
-    },
-  ];
 
   for (const item of EXTERNAL_SE_ASSETS) {
     const fullPath = path.join(outAssetsDir, '..', item.relPath);
@@ -372,6 +434,8 @@ export async function generateAllAudioAssets(outAssetsDir) {
         const { samples } = readWav(srcPath);
         const normalized = normalizeToLufs(samples, SE_TARGET_LUFS, SAMPLE_RATE);
         writeWav(fullPath, normalized, SAMPLE_RATE, 1);
+      } else if (item.mode === 'normalize_mp3') {
+        convertMp3ToNormalizedWav(srcPath, fullPath);
       } else {
         fs.copyFileSync(srcPath, fullPath);
       }

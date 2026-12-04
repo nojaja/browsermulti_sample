@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import { describe, expect, it } from 'vitest';
 import { PLAYER_COLORS } from '../src/game/constants';
-import { computeRadarIndicators } from '../src/ui/RadarIndicator';
+import { WorldState } from '../src/game/WorldState';
+import { decodeSnapshotPacket, encodeSnapshotPacket } from '../src/net/BinaryProtocol';
 import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
@@ -12,7 +12,7 @@ import {
   getPlayerColorHex,
   SnapshotInterpolator,
 } from '../src/net/PeerSync';
-import { decodeSnapshotPacket, encodeSnapshotPacket } from '../src/net/BinaryProtocol';
+import { computeRadarIndicators } from '../src/ui/RadarIndicator';
 
 describe('PeerSync (ホストスナップショット構築 & ゲスト補間)', () => {
   it('WorldState からプレイヤーと車両の SnapshotEntity 一覧を構築できる', () => {
@@ -36,9 +36,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   it('SnapshotInterpolator は2つのスナップショット間を線形補間・最短角補間する', () => {
     const interp = new SnapshotInterpolator(80); // 80ms 遅延
 
-    interp.pushSnapshot(1000, [
-      { numericId: 1, kind: 0, x: 10, y: 20, z: 0, angle: 0.1, vx: 0, vy: 0, flags: 1 },
-    ]);
+    interp.pushSnapshot(1000, [{ numericId: 1, kind: 0, x: 10, y: 20, z: 0, angle: 0.1, vx: 0, vy: 0, flags: 1 }]);
     interp.pushSnapshot(1100, [
       { numericId: 1, kind: 0, x: 20, y: 40, z: 2, angle: Math.PI * 2 - 0.1, vx: 0, vy: 0, flags: 1 },
     ]);
@@ -389,7 +387,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
         ttl: 0.4,
         damage: 15,
         explosionRadius: 0,
-      }
+      },
     );
 
     const entities = buildHostSnapshotEntities(hostWorld);

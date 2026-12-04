@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
+import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
 
 /**
  * テスト用ワールド生成
@@ -138,12 +138,20 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
 
     const assetsAny = renderer.assets as unknown as {
       ready: boolean;
-      meta: { assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }> };
+      meta: {
+        assets: Record<string, { path: string; category: string; sliceW: number; sliceH: number; sliceCount: number }>;
+      };
       textures: Map<string, THREE.Texture>;
     };
     assetsAny.meta = {
       assets: {
-        'vehicles/sedan': { path: 'assets/vehicles/sedan_slices.png', category: 'vehicle', sliceW: 22, sliceH: 40, sliceCount: 15 },
+        'vehicles/sedan': {
+          path: 'assets/vehicles/sedan_slices.png',
+          category: 'vehicle',
+          sliceW: 22,
+          sliceH: 40,
+          sliceCount: 15,
+        },
       },
     };
     assetsAny.textures.set('vehicles/sedan', normalTex);
@@ -158,7 +166,7 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
     renderer.sync(world, 1 / 60);
 
     const vehicleGroup = renderer.group.children.find(
-      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder
+      (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder,
     ) as THREE.Group | undefined;
     expect(vehicleGroup).toBeDefined();
     expect(vehicleGroup!.visible).toBe(true);
@@ -196,58 +204,58 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
     expect(mover.x).toBeLessThan(wreck.x - 1.0);
   });
 
-/**
- * 車両または黒焦げ残骸による銃弾遮蔽の検証
- *
- * 射線上に通常車両または爆破後の黒焦げ車両を配置してピストルを発射し、
- * 銃弾火花が発生しつつ背後の標的にダメージが通らないことを検証する。
- * テストケース内のループと条件分岐を分離して認知的複雑度を抑えるために定義。
- * @param useWreck - true の場合は車両を爆破して黒焦げ状態にしてから検証する
- */
-function assertVehicleBlocksBullets(useWreck: boolean): void {
-  const world = makeWorld();
-  world.vehicles.clear();
+  /**
+   * 車両または黒焦げ残骸による銃弾遮蔽の検証
+   *
+   * 射線上に通常車両または爆破後の黒焦げ車両を配置してピストルを発射し、
+   * 銃弾火花が発生しつつ背後の標的にダメージが通らないことを検証する。
+   * テストケース内のループと条件分岐を分離して認知的複雑度を抑えるために定義。
+   * @param useWreck - true の場合は車両を爆破して黒焦げ状態にしてから検証する
+   */
+  function assertVehicleBlocksBullets(useWreck: boolean): void {
+    const world = makeWorld();
+    world.vehicles.clear();
 
-  const shooter = world.addPlayer('shooter', 'Shooter', false);
-  const target = world.addPlayer('target', 'Target', false);
-  // 射線上に車両を配置 (shooter -> car -> target)
-  target.x = shooter.x + 8.0;
-  target.y = shooter.y;
-  target.invulnTimer = 0;
-  const car = world.spawnVehicle('sedan', shooter.x + 4.0, shooter.y, Math.PI / 2);
-  if (useWreck) {
-    world.explodeVehicle(car);
-    // 爆風ダメージをリセットしてから射撃テストを行う
-    shooter.hp = 100;
-    shooter.alive = true;
-    target.hp = 100;
-    target.alive = true;
+    const shooter = world.addPlayer('shooter', 'Shooter', false);
+    const target = world.addPlayer('target', 'Target', false);
+    // 射線上に車両を配置 (shooter -> car -> target)
+    target.x = shooter.x + 8.0;
+    target.y = shooter.y;
     target.invulnTimer = 0;
-  }
-
-  shooter.weapons = [{ id: 'pistol', ammo: 10 }];
-  shooter.activeWeaponIndex = 0;
-  shooter.fireCooldown = 0;
-
-  let sawBulletSpark = false;
-  for (let i = 0; i < 30; i++) {
-    world.applyInput('shooter', {
-      seq: i + 1,
-      moveX: 0,
-      moveY: 0,
-      aimAngle: 0,
-      actions: i === 0 ? InputAction.FIRE : 0,
-    });
-    world.step(1 / 60);
-    if (world.recentSparks.some((s) => s.kind === 'bullet_spark')) {
-      sawBulletSpark = true;
+    const car = world.spawnVehicle('sedan', shooter.x + 4.0, shooter.y, Math.PI / 2);
+    if (useWreck) {
+      world.explodeVehicle(car);
+      // 爆風ダメージをリセットしてから射撃テストを行う
+      shooter.hp = 100;
+      shooter.alive = true;
+      target.hp = 100;
+      target.alive = true;
+      target.invulnTimer = 0;
     }
-  }
 
-  // 車両 / 黒焦げ車両が銃弾を遮るため、向こう側の target は被弾しない
-  expect(target.hp).toBe(100);
-  expect(sawBulletSpark).toBe(true);
-}
+    shooter.weapons = [{ id: 'pistol', ammo: 10 }];
+    shooter.activeWeaponIndex = 0;
+    shooter.fireCooldown = 0;
+
+    let sawBulletSpark = false;
+    for (let i = 0; i < 30; i++) {
+      world.applyInput('shooter', {
+        seq: i + 1,
+        moveX: 0,
+        moveY: 0,
+        aimAngle: 0,
+        actions: i === 0 ? InputAction.FIRE : 0,
+      });
+      world.step(1 / 60);
+      if (world.recentSparks.some((s) => s.kind === 'bullet_spark')) {
+        sawBulletSpark = true;
+      }
+    }
+
+    // 車両 / 黒焦げ車両が銃弾を遮るため、向こう側の target は被弾しない
+    expect(target.hp).toBe(100);
+    expect(sawBulletSpark).toBe(true);
+  }
 
   it('通常車両および黒焦げ版車両は銃弾を遮り、向こう側の標的にすり抜けない', () => {
     for (const useWreck of [false, true]) {
@@ -265,7 +273,7 @@ function assertVehicleBlocksBullets(useWreck: boolean): void {
    */
   function findFarthestSpawnPoint(world: WorldState, x: number, y: number): { x: number; y: number } {
     return world.map.spawnPoints.reduce((best, sp) =>
-      Math.hypot(sp.x - x, sp.y - y) > Math.hypot(best.x - x, best.y - y) ? sp : best
+      Math.hypot(sp.x - x, sp.y - y) > Math.hypot(best.x - x, best.y - y) ? sp : best,
     );
   }
 

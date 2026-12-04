@@ -5,7 +5,13 @@ import { buildRoadNetworkGeometry, type ProceduralRoadMeshData } from '../../dom
 import { CHUNK_METERS, type MapEdge, type MapNode } from '../../domain/schema/mapSchema';
 import { buildRoadPatternProject, pickCase, ROAD_PATTERN_CASES, type RoadPatternCase } from './roadPatternFixture';
 import { idealEdgesWithBends } from './roadPatternIdeal';
-import { type Bounds, idealCenterline, measureRoadPattern, type RoadPatternMasks, type RoadPatternMetrics } from './roadPatternMetrics';
+import {
+  type Bounds,
+  idealCenterline,
+  measureRoadPattern,
+  type RoadPatternMasks,
+  type RoadPatternMetrics,
+} from './roadPatternMetrics';
 
 /** SVG に描くケース周辺の範囲（チャンク中心から ±m） */
 const VIEW_HALF = 80;
@@ -90,7 +96,12 @@ function decalsSvg(mesh: ProceduralRoadMeshData): string {
  * @param masks 破綻マスク
  * @returns SVG 要素列
  */
-function diagOverlay(mesh: ProceduralRoadMeshData, nodes: MapNode[], edges: MapEdge[], masks: RoadPatternMasks): string[] {
+function diagOverlay(
+  mesh: ProceduralRoadMeshData,
+  nodes: MapNode[],
+  edges: MapEdge[],
+  masks: RoadPatternMasks,
+): string[] {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const body: string[] = [];
   const layers: Array<[Uint8Array, string]> = [
@@ -105,10 +116,13 @@ function diagOverlay(mesh: ProceduralRoadMeshData, nodes: MapNode[], edges: MapE
     const a = nodeMap.get(e.from);
     const z = nodeMap.get(e.to);
     if (!a || !z) continue;
-    body.push(`<polyline points="${pointsAttr(idealCenterline(e, a, z))}" fill="none" stroke="#84cc16" stroke-width="0.35" stroke-dasharray="2 1.5"/>`);
+    body.push(
+      `<polyline points="${pointsAttr(idealCenterline(e, a, z))}" fill="none" stroke="#84cc16" stroke-width="0.35" stroke-dasharray="2 1.5"/>`,
+    );
   }
   for (const core of mesh.intersectionCores) {
-    if (nodeMap.has(core.nodeId)) body.push(`<polygon points="${pointsAttr(core.polygon)}" fill="none" stroke="#fb923c" stroke-width="0.4"/>`);
+    if (nodeMap.has(core.nodeId))
+      body.push(`<polygon points="${pointsAttr(core.polygon)}" fill="none" stroke="#fb923c" stroke-width="0.4"/>`);
   }
   for (const n of nodes) body.push(`<circle cx="${n.x}" cy="${n.y}" r="0.9" fill="#ef4444"/>`);
   return body;

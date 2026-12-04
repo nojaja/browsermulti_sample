@@ -1,0 +1,163 @@
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import type { ProceduralBuildingDescriptor } from '../domain/index';
+import {
+  buildingShadowCasters,
+  computeProjectedShadowPolygon,
+  convexHull2D,
+  projectElevatedTrianglesToGround,
+  SHADOW_DIR,
+  SHADOW_LENGTH_PER_METER,
+} from '../domain/placement/projectedShadow';
+import { computeDropShadowOffset } from '../src/engine/LightingShadowSystem';
+import {
+  buildGrassShadowMesh,
+  buildShadowCastersMesh,
+  computeModelShadowCaster,
+  getWorldShadowMaterial,
+} from '../src/map/WorldShadowBuilder';
+import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
+import type { MapProject } from '../domain/schema/mapSchema';
+
+/**
+ * 多角形の面積（符号なし）
+ * @param pts 頂点列
+ * @returns 面積
+ */
+function polygonArea(pts: Array<[number, number]>): number {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % pts.length];
+    a += x0 * y1 - x1 * y0;
+  }
+  return Math.abs(a) / 2;
+}
+
+const square: Array<[number, number]> = [
+  [0, 0],
+  [10, 0],
+  [10, 10],
+  [0, 10],
+];
+
+describe('ワールドの投影シャドウ (collision_dent_shadow_and_vehicle_tuning_spec §3)', () => {
+  it('影の方向と長さは車両・人物のドロップシャドウと同じ', () => {
+    expect(SHADOW_DIR.x).toBeCloseTo(Math.SQRT1_2, 9);
+    expect(SHADOW_DIR.y).toBeCloseTo(Math.SQRT1_2, 9);
+    const a = computeDropShadowOffset(0, 0, 1, 0, SHADOW_DIR);
+    const b = computeDropShadowOffset(0, 0, 2, 0, SHADOW_DIR);
+    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(SHADOW_LENGTH_PER_METER, 9);
+  });
+
+  it('凸包は内部の点を除き反時計回りの外周を返す', () => {
+    const hull = convexHull2D([...square, [5, 5], [3, 7]]);
+    expect(hull).toHaveLength(4);
+    expect(polygonArea(hull)).toBeCloseTo(100, 9);
+  });
+
+  it('高さ 0 の影は足元と同じ、高いほど太陽と反対へ伸びる', () => {
+    expect(polygonArea(computeProjectedShadowPolygon(square, 0))).toBeCloseTo(100, 9);
+    const h = 20;
+    const poly = computeProjectedShadowPolygon(square, h);
+    const off = h * SHADOW_LENGTH_PER_METER * Math.SQRT1_2;
+    // 正方形 10m を (off, off) ずらした凸包の面積 = 100 + 2 * 10 * off
+    expect(polygonArea(poly)).toBeCloseTo(100 + 20 * off, 6);
+    expect(Math.max(...poly.map(([x]) => x))).toBeCloseTo(10 + off, 6);
+  });
+
+  it('建物の影は当たり矩形ごとに、層の上端の最大と屋根の高さを足した高さで落とす', () => {
+    const b = {
+      x: 50,
+      y: 50,
+      w: 10,
+      d: 10,
+      roofHeight: 2,
+      layers: [
+        { role: 'ground', moduleId: 'g', zBottom: 0, height: 4, repeatY: 1, insetMeters: 0 },
+        { role: 'mid', moduleId: 'm', zBottom: 4, height: 14, repeatY: 2, insetMeters: 0 },
+      ],
+      collisionParts: [{ x: 50, y: 50, w: 10, d: 10 }],
+    } as unknown as ProceduralBuildingDescriptor;
+    const casters = buildingShadowCasters(b);
+    expect(casters).toHaveLength(1);
+    expect(casters[0].height).toBeCloseTo(20, 9);
+    expect(polygonArea(casters[0].polygon)).toBeCloseTo(100, 9);
+  });
+
+  it('地面から 2m 以上高い三角形（高架の床版）だけを高さに応じて地面へ投影する', () => {
+    // 高さ 8m の床版 1 枚と、地上 0.25m の車道 1 枚（[x, 高さ, y] の並び）
+    const verts = new Float32Array([0, 8, 0, 10, 8, 0, 0, 8, 10, 20, 0.25, 0, 30, 0.25, 0, 20, 0.25, 10]);
+    const out = projectElevatedTrianglesToGround(verts, () => 0, 2);
+    expect(out).toHaveLength(9);
+    const off = 8 * SHADOW_LENGTH_PER_METER * Math.SQRT1_2;
+    expect(out[0]).toBeCloseTo(off, 6);
+    expect(out[2]).toBeCloseTo(off, 6);
+    expect(out[1]).toBeCloseTo(0.06, 6);
+  });
+
+  it('影メッシュは共有マテリアル（ステンシルで 1 回だけ描く半透明の黒）で描く', () => {
+    const mat = getWorldShadowMaterial();
+    expect(mat.stencilWrite).toBe(true);
+    expect(mat.stencilFunc).toBe(THREE.NotEqualStencilFunc);
+    expect(mat.stencilZPass).toBe(THREE.ReplaceStencilOp);
+    expect(mat.transparent).toBe(true);
+    expect(mat.depthWrite).toBe(false);
+    expect(mat.opacity).toBeCloseTo(0.3, 6);
+
+    const mesh = buildShadowCastersMesh([{ polygon: square, height: 10 }], () => 1);
+    expect(mesh).toBeInstanceOf(THREE.Mesh);
+    expect(mesh!.material).toBe(mat);
+    const pos = mesh!.geometry.getAttribute('position');
+    expect(pos.getY(0)).toBeCloseTo(1.06, 6);
+    expect(buildShadowCastersMesh([], () => 0)).toBeNull();
+  });
+
+  it('草パッチごとに円形の影を 1 枚ずつ、配置物はモデルの外接箱から影を落とす', () => {
+    const clumps = [
+      { x: 1, y: 1, z: 0, rotationRad: 0, scale: 1, scaleY: 1 },
+      { x: 3, y: 2, z: 0, rotationRad: 0, scale: 1.2, scaleY: 1.5 },
+    ];
+    const grass = buildGrassShadowMesh(clumps, 1.4, 0.65);
+    expect(grass).toBeInstanceOf(THREE.InstancedMesh);
+    expect(grass!.count).toBe(2);
+    expect((grass!.material as THREE.Material).stencilWrite).toBe(true);
+    expect((grass!.material as THREE.Material).alphaTest).toBeGreaterThan(0);
+
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5, 0.4));
+    lamp.position.set(10, 2.5, 20);
+    lamp.updateMatrixWorld(true);
+    const caster = computeModelShadowCaster(lamp, 0);
+    expect(caster.height).toBeCloseTo(5, 6);
+    expect(polygonArea(caster.polygon)).toBeCloseTo(0.16, 6);
+  });
+});
+
+describe('v3 シーンに建物・高架・草の影を組み込む', () => {
+  it('shibuya のシーンに建物と高架の影（共有マテリアル）と草の影が入り、レンダラはステンシルを有効にする', async () => {
+    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8')) as MapProject;
+    const group = new THREE.Group();
+    await populateV3SceneGroup(group, project, { version: '1.0', items: {} }, { includePickupMarkers: false });
+    const mat = getWorldShadowMaterial();
+    let shadowTris = 0;
+    let grassShadows = 0;
+    let elevatedShadowY = -Infinity;
+    group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      if (m.material === mat) {
+        shadowTris += m.geometry.getAttribute('position').count / 3;
+        if (m.userData.elevatedShadow) elevatedShadowY = Math.max(elevatedShadowY, 1);
+      } else if ((m as THREE.InstancedMesh).isInstancedMesh && (m.material as THREE.Material).stencilWrite) {
+        grassShadows += (m as THREE.InstancedMesh).count;
+      }
+    });
+    expect(shadowTris).toBeGreaterThan(100);
+    expect(elevatedShadowY).toBe(1);
+    expect(grassShadows).toBeGreaterThan(100);
+    for (const f of ['src/app/GameApp.ts', 'src/map/V3PreviewRunner.ts']) {
+      expect(fs.readFileSync(f, 'utf8'), f).toMatch(/new THREE\.WebGLRenderer\(\{[^}]*stencil: true/);
+    }
+  }, 120000);
+});

@@ -1,12 +1,21 @@
-import { nearestPointOnEdge, resolveWorldObjects, splitEdgeAtPoint, splitEdgesAtCrossings } from '../domain/index';
+import {
+  generateDefaultWorldObjects,
+  nearestPointOnEdge,
+  resolveWorldObjects,
+  splitEdgeAtPoint,
+  splitEdgesAtCrossings,
+} from '../domain/index';
 import {
   type AssetManifestItem,
+  CHUNK_METERS,
   type EdgeElevationMode,
   type MapEdge,
   type MapNode,
+  type MapObjectHeightMode,
   type MapObjectKind,
   type MapObjectPlacement,
   type MapProject,
+  type MapSpecMeta,
   PLACEMENT_BLOCK_METERS,
   PLACEMENT_BLOCKS_PER_CHUNK,
   type RoadProfileId,
@@ -18,19 +27,17 @@ import {
 import {
   type ConnectorType,
   defaultConnectorControlPoints,
-  edgeHandlePosition,
+  edgeHandles,
   type GraphHoverTarget,
-  moveCrankHandle,
   type GraphItemRef,
   NEW_EDGE_ELEVATION_MODE,
   NEW_EDGE_ROAD_PROFILE,
-  refitOrthogonalEdges,
 } from './GraphEditOps';
 import type { EditorCommand, MapEditorStore } from './MapEditorStore';
 
-export type EditorLayer = 'graph' | 'tile' | 'elevation' | 'object';
+export type EditorLayer = 'graph' | 'chunk' | 'tile' | 'elevation' | 'object';
 export type EdgeKind = 'road' | 'sidewalk' | 'railway' | 'river';
-export type TileRole = 'residential' | 'commercial' | 'office' | 'park' | 'water' | 'industrial';
+export type TileRole = 'residential' | 'commercial' | 'office' | 'park' | 'plaza' | 'water' | 'industrial';
 export type TileBrushMode = 'pen' | 'rect' | 'circle' | 'fill';
 
 /** タイル層の描画方式の表示名（ペン / 矩形塗りつぶし / 円錐塗りつぶし / 塗りつぶし） */
@@ -56,6 +63,7 @@ export const TILE_ROLE_COLORS: Record<TileRole, string> = {
   commercial: '#ec4899',
   office: '#38bdf8',
   park: '#22c55e',
+  plaza: '#cbd5e1',
   water: '#2563eb',
   industrial: '#a855f7',
 };
@@ -93,11 +101,32 @@ export function fromSchemaEdgeKind(kind: MapEdge['kind']): EdgeKind {
 
 export type SelectedItemDetail =
   | { kind: 'node'; id: string; x: number; y: number; z: number }
-  | { kind: 'stamp'; id: string; assetId: string; x: number; y: number; z: number }
-  | { kind: 'object'; id: string; objectKind: MapObjectKind; x: number; y: number; z: number }
+  | {
+      kind: 'object';
+      id: string;
+      objectKind: MapObjectKind;
+      x: number;
+      y: number;
+      z: number;
+      rotationRad: number;
+      heightMode: MapObjectHeightMode;
+      weaponId?: string;
+      assetId?: string;
+    }
+  | { kind: 'chunk_cell'; cx: number; cy: number; biomeId: string }
+  | { kind: 'chunk_range'; minCx: number; maxCx: number; minCy: number; maxCy: number; commonBiomeId: string | null }
   | { kind: 'tile_cell'; bx: number; by: number; role: TileRole }
   | { kind: 'tile_range'; minBx: number; maxBx: number; minBy: number; maxBy: number; commonRole: TileRole | null }
-  | { kind: 'elevation_cell'; rx: number; ry: number; z: number; slopeEast: boolean; slopeSouth: boolean }
+  | {
+      kind: 'elevation_cell';
+      rx: number;
+      ry: number;
+      z: number;
+      slopeNorth: boolean;
+      slopeEast: boolean;
+      slopeSouth: boolean;
+      slopeWest: boolean;
+    }
   | {
       kind: 'elevation_range';
       minRx: number;
@@ -105,8 +134,10 @@ export type SelectedItemDetail =
       minRy: number;
       maxRy: number;
       commonZ: number | null;
+      commonSlopeNorth: boolean | null;
       commonSlopeEast: boolean | null;
       commonSlopeSouth: boolean | null;
+      commonSlopeWest: boolean | null;
     }
   | {
       kind: 'edge';
@@ -136,8 +167,14 @@ interface GridRange {
   maxY: number;
 }
 
-type ElevationPatch = { z?: number; slopeEast?: boolean; slopeSouth?: boolean };
-type IdListKey = 'nodes' | 'edges' | 'manualStamps' | 'objects';
+type ElevationPatch = {
+  z?: number;
+  slopeNorth?: boolean;
+  slopeEast?: boolean;
+  slopeSouth?: boolean;
+  slopeWest?: boolean;
+};
+type IdListKey = 'nodes' | 'edges' | 'objects';
 type IdListItem<K extends IdListKey> = NonNullable<MapProject[K]>[number];
 
 /** アセット ID の判定条件（完全一致・部分一致・前方一致のいずれか）とカテゴリ・用途。先に一致したものを採用する */
@@ -201,7 +238,7 @@ export function describeAssetItem(item: AssetManifestItem): AssetDescription {
 
 /** 選択・移動ドラッグの対象 */
 type SelectDragTarget =
-  | { type: 'handle'; edgeId: string }
+  | { type: 'handle'; edgeId: string; controlIndex: number; isVirtual: boolean }
   | { type: 'node'; nodeId: string; hitRadius: number }
   | { type: 'edge'; edgeId: string; startX: number; startY: number; origin: Pick<MapProject, 'nodes' | 'edges'> }
   | { type: 'item' };
@@ -421,16 +458,26 @@ function summarizeTerrainRange(
   cells: TerrainCell[],
   cols: number,
   r: GridRange,
-): { commonZ: number | null; commonSlopeEast: boolean | null; commonSlopeSouth: boolean | null } {
+): {
+  commonZ: number | null;
+  commonSlopeNorth: boolean | null;
+  commonSlopeEast: boolean | null;
+  commonSlopeSouth: boolean | null;
+  commonSlopeWest: boolean | null;
+} {
   const inRange = cells.filter((_, idx) => inGridRange(r, idx % cols, Math.floor(idx / cols)));
   const first = cells[r.minY * cols + r.minX];
   const firstZ = first?.z ?? 0;
+  const firstNorth = first?.slopeNorth ?? true;
   const firstEast = first?.slopeEast ?? true;
   const firstSouth = first?.slopeSouth ?? true;
+  const firstWest = first?.slopeWest ?? true;
   return {
     commonZ: inRange.every((c) => c.z === firstZ) ? firstZ : null,
+    commonSlopeNorth: inRange.every((c) => (c.slopeNorth ?? true) === firstNorth) ? firstNorth : null,
     commonSlopeEast: inRange.every((c) => c.slopeEast === firstEast) ? firstEast : null,
     commonSlopeSouth: inRange.every((c) => c.slopeSouth === firstSouth) ? firstSouth : null,
+    commonSlopeWest: inRange.every((c) => (c.slopeWest ?? true) === firstWest) ? firstWest : null,
   };
 }
 
@@ -444,8 +491,10 @@ function summarizeTerrainRange(
 function patchTerrainCell(c: TerrainCell, z: number | undefined, patch: ElevationPatch): TerrainCell {
   return {
     z: z ?? c.z,
+    slopeNorth: patch.slopeNorth ?? c.slopeNorth ?? true,
     slopeEast: patch.slopeEast ?? c.slopeEast,
     slopeSouth: patch.slopeSouth ?? c.slopeSouth,
+    slopeWest: patch.slopeWest ?? c.slopeWest ?? true,
   };
 }
 
@@ -488,8 +537,10 @@ function patchElevationSelection(
   return {
     ...sel,
     commonZ: z ?? sel.commonZ,
+    commonSlopeNorth: patch.slopeNorth ?? sel.commonSlopeNorth,
     commonSlopeEast: patch.slopeEast ?? sel.commonSlopeEast,
     commonSlopeSouth: patch.slopeSouth ?? sel.commonSlopeSouth,
+    commonSlopeWest: patch.slopeWest ?? sel.commonSlopeWest,
   };
 }
 
@@ -633,6 +684,9 @@ export class EditorLayerController {
   private tileBrushRadius = 1;
   private tileBrushMode: TileBrushMode = 'pen';
   private tileRole: TileRole = 'park';
+  private chunkBrushRadius = 1;
+  private chunkBrushMode: TileBrushMode = 'pen';
+  private activeBiomeId = 'shibuya_neon';
   private elevationBrushShape: ElevationBrushShape = 'ellipse';
   private elevationBrushFillMode: ElevationBrushFillMode = 'gradient';
   private elevationBrushRadiusMeters = 50;
@@ -642,13 +696,20 @@ export class EditorLayerController {
   private selectedItem: SelectedItemDetail | null = null;
 
   /**
-   * ストアを受け取り、タイルロール未定義のプロジェクトには空のロール表を用意する
+   * ストアを受け取り、タイルロール・チャンクバイオーム未定義のプロジェクトには空の表を用意する
    * @param store 編集対象ストア
    */
   constructor(private readonly store: MapEditorStore) {
     const p = store.getProject();
-    if (!p.tileRoles) {
-      this.store.applyTransient((proj) => ({ ...proj, tileRoles: {} }));
+    if (!p.tileRoles || !p.chunkBiomes) {
+      this.store.applyTransient((proj) => ({
+        ...proj,
+        tileRoles: proj.tileRoles ?? {},
+        chunkBiomes: proj.chunkBiomes ?? {},
+      }));
+    }
+    if (p.spec.biomes.length > 0) {
+      this.activeBiomeId = p.spec.biomes[0].id;
     }
   }
 
@@ -910,26 +971,35 @@ export class EditorLayerController {
   }
 
   /**
-   * グラフ層: 操作点ハンドルのドラッグ（カギ線は中間区間を平行移動、それ以外は spline 制御点編集）
+   * グラフ層: 操作点ハンドルのドラッグ（実操作点を移動し、半透明仮想点なら実操作点として挿入する）
    * @param edgeId 対象エッジ ID
    * @param wx カーソル X
    * @param wy カーソル Y
+   * @param controlIndex 操作点インデックス（仮想点なら挿入位置）
+   * @param isVirtual 半透明の仮想操作点かどうか
    * @returns 変更した場合は true
    */
-  dragEdgeHandle(edgeId: string, wx: number, wy: number): boolean {
+  dragEdgeHandle(edgeId: string, wx: number, wy: number, controlIndex = 0, isVirtual = false): boolean {
+    if (this.activeLayer !== 'graph') return false;
     const p = this.store.getProject();
     const edge = p.edges.find((e) => e.id === edgeId);
-    const a = edge && p.nodes.find((n) => n.id === edge.from);
-    const b = edge && p.nodes.find((n) => n.id === edge.to);
-    if (edge?.geometryType !== 'orthogonal' || !a || !b) return this.dragSplineControlPoint(edgeId, wx, wy);
-    if (this.activeLayer !== 'graph') return false;
+    if (!edge) return false;
     const snapshot = structuredClone(edge);
-    const controlPoints = moveCrankHandle(edge.controlPoints, a, b, wx, wy);
+    const nextPoints = edge.controlPoints.map((pt): [number, number] => [pt[0], pt[1]]);
+    const rounded: [number, number] = [Math.round(wx), Math.round(wy)];
+    if (isVirtual) {
+      const insertAt = Math.max(0, Math.min(nextPoints.length, controlIndex));
+      nextPoints.splice(insertAt, 0, rounded);
+    } else if (controlIndex >= 0 && controlIndex < nextPoints.length) {
+      nextPoints[controlIndex] = rounded;
+    } else {
+      nextPoints.push(rounded);
+    }
     this.applyOrTransient(
       updateByIdCommand(
         'edges',
         edgeId,
-        (e) => ({ ...e, controlPoints }),
+        (e) => ({ ...e, controlPoints: nextPoints }),
         () => snapshot,
       ),
     );
@@ -963,6 +1033,35 @@ export class EditorLayerController {
   }
 
   /**
+   * 処理名: グラフ操作点のヒット判定
+   * @param p プロジェクト
+   * @param wx 押下 X
+   * @param wy 押下 Y
+   * @param hitRadius 判定半径
+   * @returns ヒットした操作点情報（無ければ null）
+   */
+  private pickGraphHandle(
+    p: MapProject,
+    wx: number,
+    wy: number,
+    hitRadius: number,
+  ): Extract<SelectDragTarget, { type: 'handle' }> | null {
+    const nodeMap = new Map(p.nodes.map((n) => [n.id, n]));
+    for (const e of p.edges) {
+      const a = nodeMap.get(e.from);
+      const b = nodeMap.get(e.to);
+      if (!a || !b) continue;
+      for (const h of edgeHandles(e, a, b)) {
+        if (Math.hypot(wx - h.x, wy - h.y) <= hitRadius * 0.8) {
+          this.selectedItem = edgeDetail(e);
+          return { type: 'handle', edgeId: e.id, controlIndex: h.index, isVirtual: h.isVirtual };
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
    * 処理名: グラフ層のドラッグ対象判定
    * @param wx 押下 X
    * @param wy 押下 Y
@@ -971,18 +1070,8 @@ export class EditorLayerController {
    */
   private pickGraphDragTarget(wx: number, wy: number, hitRadius: number): SelectDragTarget | null {
     const p = this.store.getProject();
-    const nodeMap = new Map(p.nodes.map((n) => [n.id, n]));
-    const handleEdge = p.edges.find((e) => {
-      const a = nodeMap.get(e.from);
-      const b = nodeMap.get(e.to);
-      if (!a || !b) return false;
-      const h = edgeHandlePosition(e, a, b);
-      return Math.hypot(wx - h.x, wy - h.y) <= hitRadius * 0.8;
-    });
-    if (handleEdge) {
-      this.selectedItem = edgeDetail(handleEdge);
-      return { type: 'handle', edgeId: handleEdge.id };
-    }
+    const handleTarget = this.pickGraphHandle(p, wx, wy, hitRadius);
+    if (handleTarget) return handleTarget;
     const sel = this.selectedItem;
     const selEdge = sel?.kind === 'edge' ? p.edges.find((e) => e.id === sel.id) : undefined;
     const hit = hitGraph(p, wx, wy, hitRadius);
@@ -1040,7 +1129,13 @@ export class EditorLayerController {
   updateSelectDrag(wx: number, wy: number): boolean {
     const t = this.selectDrag;
     if (!t) return false;
-    if (t.type === 'handle') return this.dragEdgeHandle(t.edgeId, wx, wy);
+    if (t.type === 'handle') {
+      const ok = this.dragEdgeHandle(t.edgeId, wx, wy, t.controlIndex, t.isVirtual);
+      if (ok && t.isVirtual) {
+        t.isVirtual = false;
+      }
+      return ok;
+    }
     if (t.type === 'node') return this.moveNodeTo(t.nodeId, Math.round(wx), Math.round(wy));
     if (t.type === 'item') return this.moveSelectedTo(wx, wy);
     this.translateEdge(t, Math.round(wx - t.startX), Math.round(wy - t.startY));
@@ -1058,15 +1153,14 @@ export class EditorLayerController {
     if (!edge) return;
     const ends = new Set([edge.from, edge.to]);
     const nodes = t.origin.nodes.map((n) => (ends.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n));
-    const moved = t.origin.edges.map((e) =>
+    const edges = t.origin.edges.map((e) =>
       e.id === edge.id ? { ...e, controlPoints: e.controlPoints.map(([x, y]): [number, number] => [x + dx, y + dy]) } : e,
     );
-    const edges = refitOrthogonalEdges(t.origin.nodes, nodes, moved).map((e) => (e.id === edge.id ? moved.find((m) => m.id === e.id)! : e));
     this.applyOrTransient(replaceGraphCommand(this.store.getProject(), { nodes, edges }));
   }
 
   /**
-   * 処理名: ノード移動（接続するカギ線の折れ点を追従）
+   * 処理名: ノード移動
    * @param nodeId 対象ノード ID
    * @param nx 移動先 X
    * @param ny 移動先 Y
@@ -1076,7 +1170,7 @@ export class EditorLayerController {
     const p = this.store.getProject();
     if (!p.nodes.some((n) => n.id === nodeId)) return false;
     const nodes = p.nodes.map((n) => (n.id === nodeId ? { ...n, x: nx, y: ny } : n));
-    this.applyOrTransient(replaceGraphCommand(p, { nodes, edges: refitOrthogonalEdges(p.nodes, nodes, p.edges) }));
+    this.applyOrTransient(replaceGraphCommand(p, { nodes, edges: p.edges }));
     const sel = this.selectedItem;
     if (sel?.kind === 'node' && sel.id === nodeId) this.selectedItem = { ...sel, x: nx, y: ny };
     return true;
@@ -1153,7 +1247,7 @@ export class EditorLayerController {
    * @returns 列数
    */
   getTileCols(): number {
-    return this.store.getProject().chunksX * PLACEMENT_BLOCKS_PER_CHUNK;
+    return this.store.getProject().spec.chunksX * PLACEMENT_BLOCKS_PER_CHUNK;
   }
 
   /**
@@ -1161,7 +1255,7 @@ export class EditorLayerController {
    * @returns 行数
    */
   getTileRows(): number {
-    return this.store.getProject().chunksY * PLACEMENT_BLOCKS_PER_CHUNK;
+    return this.store.getProject().spec.chunksY * PLACEMENT_BLOCKS_PER_CHUNK;
   }
 
   /**
@@ -1179,6 +1273,75 @@ export class EditorLayerController {
   }
 
   /**
+   * チャンクブラシの半径（チャンク数）
+   * @returns 半径
+   */
+  getChunkBrushRadius(): number {
+    return this.chunkBrushRadius;
+  }
+
+  /**
+   * チャンクブラシの半径を 1〜4 の範囲で増減する
+   * @param delta 増減量
+   */
+  adjustChunkBrushRadius(delta: number): void {
+    this.chunkBrushRadius = Math.max(1, Math.min(4, this.chunkBrushRadius + delta));
+  }
+
+  /**
+   * チャンクブラシのモード
+   * @returns ブラシモード
+   */
+  getChunkBrushMode(): TileBrushMode {
+    return this.chunkBrushMode;
+  }
+
+  /**
+   * チャンクブラシのモードを設定する
+   * @param mode ブラシモード
+   */
+  setChunkBrushMode(mode: TileBrushMode): void {
+    this.chunkBrushMode = mode;
+  }
+
+  /**
+   * 塗るバイオーム ID
+   * @returns バイオーム ID
+   */
+  getActiveBiomeId(): string {
+    return this.activeBiomeId;
+  }
+
+  /**
+   * 塗るバイオーム ID を設定する
+   * @param biomeId バイオーム ID
+   */
+  setActiveBiomeId(biomeId: string): void {
+    this.activeBiomeId = biomeId;
+  }
+
+  /**
+   * 既定のバイオーム ID（メタ情報の先頭バイオーム、無ければ shibuya_neon）
+   * @returns バイオーム ID
+   */
+  getDefaultBiomeId(): string {
+    return this.store.getProject().spec.biomes[0]?.id ?? 'shibuya_neon';
+  }
+
+  /**
+   * 指定チャンクのバイオーム ID
+   * @param cx チャンク列
+   * @param cy チャンク行
+   * @returns バイオーム ID
+   */
+  getChunkBiomeAt(cx: number, cy: number): string {
+    const { chunksX, chunksY } = this.store.getProject().spec;
+    const def = this.getDefaultBiomeId();
+    if (cx < 0 || cy < 0 || cx >= chunksX || cy >= chunksY) return def;
+    return this.store.getProject().chunkBiomes?.[`${cx},${cy}`] ?? def;
+  }
+
+  /**
    * タイル層: ブラシ半径内のブロックにロールを塗る
    * @param bx 中心ブロック列
    * @param by 中心ブロック行
@@ -1188,9 +1351,28 @@ export class EditorLayerController {
   paintTileCell(bx: number, by: number, role?: TileRole): boolean {
     if (this.activeLayer !== 'tile') return false;
     const r = this.tileBrushRadius - 1;
-    return this.paintTileRange(
+    return this.paintGridRange(
+      'tileRoles',
       clampGridRange(bx - r, by - r, bx + r, by + r, this.getTileCols(), this.getTileRows()),
       role ?? this.tileRole,
+    );
+  }
+
+  /**
+   * チャンク層: ブラシ半径内のチャンクにバイオームを塗る
+   * @param cx 中心チャンク列
+   * @param cy 中心チャンク行
+   * @param biomeId 塗るバイオーム ID（省略時は現在のバイオーム）
+   * @returns 塗った場合は true
+   */
+  paintChunkCell(cx: number, cy: number, biomeId?: string): boolean {
+    if (this.activeLayer !== 'chunk') return false;
+    const r = this.chunkBrushRadius - 1;
+    const { chunksX, chunksY } = this.store.getProject().spec;
+    return this.paintGridRange(
+      'chunkBiomes',
+      clampGridRange(cx - r, cy - r, cx + r, cy + r, chunksX, chunksY),
+      biomeId ?? this.activeBiomeId,
     );
   }
 
@@ -1204,10 +1386,25 @@ export class EditorLayerController {
    */
   paintTileRect(bx0: number, by0: number, bx1: number, by1: number): boolean {
     if (this.activeLayer !== 'tile') return false;
-    return this.paintTileRange(
+    return this.paintGridRange(
+      'tileRoles',
       clampGridRange(bx0, by0, bx1, by1, this.getTileCols(), this.getTileRows()),
       this.tileRole,
     );
+  }
+
+  /**
+   * チャンク層: 矩形範囲のチャンクに現在のバイオームを塗る
+   * @param cx0 一端の列
+   * @param cy0 一端の行
+   * @param cx1 他端の列
+   * @param cy1 他端の行
+   * @returns 塗った場合は true
+   */
+  paintChunkRect(cx0: number, cy0: number, cx1: number, cy1: number): boolean {
+    if (this.activeLayer !== 'chunk') return false;
+    const { chunksX, chunksY } = this.store.getProject().spec;
+    return this.paintGridRange('chunkBiomes', clampGridRange(cx0, cy0, cx1, cy1, chunksX, chunksY), this.activeBiomeId);
   }
 
   /**
@@ -1219,37 +1416,86 @@ export class EditorLayerController {
    */
   paintTileCircle(wx: number, wy: number, radiusMeters: number): boolean {
     if (this.activeLayer !== 'tile') return false;
-    const r = Math.ceil(radiusMeters / PLACEMENT_BLOCK_METERS);
-    const cbx = Math.floor(wx / PLACEMENT_BLOCK_METERS);
-    const cby = Math.floor(wy / PLACEMENT_BLOCK_METERS);
-    const range = clampGridRange(cbx - r, cby - r, cbx + r, cby + r, this.getTileCols(), this.getTileRows());
-    const prevRoles = { ...(this.store.getProject().tileRoles ?? {}) };
-    const nextRoles = { ...prevRoles };
+    return this.paintGridCircle(
+      'tileRoles',
+      PLACEMENT_BLOCK_METERS,
+      this.getTileCols(),
+      this.getTileRows(),
+      wx,
+      wy,
+      radiusMeters,
+      this.tileRole,
+    );
+  }
+
+  /**
+   * チャンク層: 中心から半径内にチャンク中心がある区画へ現在のバイオームを塗る（円錐塗りつぶし）
+   * @param wx 中心 X
+   * @param wy 中心 Y
+   * @param radiusMeters 半径 (m)
+   * @returns 塗った場合は true
+   */
+  paintChunkCircle(wx: number, wy: number, radiusMeters: number): boolean {
+    if (this.activeLayer !== 'chunk') return false;
+    const { chunksX, chunksY } = this.store.getProject().spec;
+    return this.paintGridCircle('chunkBiomes', CHUNK_METERS, chunksX, chunksY, wx, wy, radiusMeters, this.activeBiomeId);
+  }
+
+  /**
+   * 処理名: 円範囲へのグリッド塗り
+   * @param field 対象フィールド
+   * @param cellMeters セル一辺 (m)
+   * @param cols 列数
+   * @param rows 行数
+   * @param wx 中心 X
+   * @param wy 中心 Y
+   * @param radiusMeters 半径 (m)
+   * @param value 塗る値
+   * @returns 常に true
+   */
+  private paintGridCircle(
+    field: 'tileRoles' | 'chunkBiomes',
+    cellMeters: number,
+    cols: number,
+    rows: number,
+    wx: number,
+    wy: number,
+    radiusMeters: number,
+    value: string,
+  ): boolean {
+    const r = Math.ceil(radiusMeters / cellMeters);
+    const cx = Math.floor(wx / cellMeters);
+    const cy = Math.floor(wy / cellMeters);
+    const range = clampGridRange(cx - r, cy - r, cx + r, cy + r, cols, rows);
+    const prev = { ...(this.store.getProject()[field] ?? {}) };
+    const next = { ...prev };
     for (let y = range.minY; y <= range.maxY; y++) {
       for (let x = range.minX; x <= range.maxX; x++) {
-        const d = Math.hypot((x + 0.5) * PLACEMENT_BLOCK_METERS - wx, (y + 0.5) * PLACEMENT_BLOCK_METERS - wy);
-        if (d <= radiusMeters) nextRoles[`${x},${y}`] = this.tileRole;
+        if (Math.hypot((x + 0.5) * cellMeters - wx, (y + 0.5) * cellMeters - wy) <= radiusMeters) {
+          next[`${x},${y}`] = value;
+        }
       }
     }
-    this.applyOrTransient(replaceFieldsCommand({ tileRoles: prevRoles }, { tileRoles: nextRoles }));
+    this.applyOrTransient(replaceFieldsCommand({ [field]: prev }, { [field]: next }));
     return true;
   }
 
   /**
-   * 処理名: 範囲へのロール塗り
+   * 処理名: 範囲へのグリッド塗り
+   * @param field 対象フィールド
    * @param range 塗る範囲（グリッド内にクランプ済み）
-   * @param role 塗るロール
+   * @param value 塗る値
    * @returns 常に true
    */
-  private paintTileRange(range: GridRange, role: TileRole): boolean {
-    const prevRoles = { ...(this.store.getProject().tileRoles ?? {}) };
-    const nextRoles = { ...prevRoles };
+  private paintGridRange(field: 'tileRoles' | 'chunkBiomes', range: GridRange, value: string): boolean {
+    const prev = { ...(this.store.getProject()[field] ?? {}) };
+    const next = { ...prev };
     for (let y = range.minY; y <= range.maxY; y++) {
       for (let x = range.minX; x <= range.maxX; x++) {
-        nextRoles[`${x},${y}`] = role;
+        next[`${x},${y}`] = value;
       }
     }
-    this.applyOrTransient(replaceFieldsCommand({ tileRoles: prevRoles }, { tileRoles: nextRoles }));
+    this.applyOrTransient(replaceFieldsCommand({ [field]: prev }, { [field]: next }));
     return true;
   }
 
@@ -1271,6 +1517,32 @@ export class EditorLayerController {
     const nextRoles = { ...prevRoles };
     const count = floodFillRoles(nextRoles, [bx, by], [cols, rows], srcRole, this.tileRole);
     this.applyOrTransient(replaceFieldsCommand({ tileRoles: prevRoles }, { tileRoles: nextRoles }));
+    return count;
+  }
+
+  /**
+   * チャンク層: 起点と同じバイオームが続く領域を現在のバイオームで塗りつぶす
+   * @param cx 起点列
+   * @param cy 起点行
+   * @returns 塗ったチャンク数
+   */
+  floodFillChunk(cx: number, cy: number): number {
+    if (this.activeLayer !== 'chunk') return 0;
+    const { chunksX, chunksY } = this.store.getProject().spec;
+    if (cx < 0 || cy < 0 || cx >= chunksX || cy >= chunksY) return 0;
+    const srcBiome = this.getChunkBiomeAt(cx, cy);
+    if (srcBiome === this.activeBiomeId) return 0;
+
+    const prevBiomes = { ...(this.store.getProject().chunkBiomes ?? {}) };
+    const nextBiomes = { ...prevBiomes };
+    const count = floodFillRoles(
+      nextBiomes,
+      [cx, cy],
+      [chunksX, chunksY],
+      srcBiome as TileRole,
+      this.activeBiomeId as TileRole,
+    );
+    this.applyOrTransient(replaceFieldsCommand({ chunkBiomes: prevBiomes }, { chunkBiomes: nextBiomes }));
     return count;
   }
 
@@ -1411,18 +1683,62 @@ export class EditorLayerController {
   }
 
   /**
+   * チャンク層: ワールド矩形に掛かるチャンクを範囲選択する
+   * @param wx0 一端 X
+   * @param wy0 一端 Y
+   * @param wx1 他端 X
+   * @param wy1 他端 Y
+   * @returns 範囲選択（グリッド外のみの場合は null）
+   */
+  selectChunkRange(wx0: number, wy0: number, wx1: number, wy1: number): SelectedItemDetail | null {
+    if (this.activeLayer !== 'chunk') return null;
+    const { chunksX, chunksY } = this.store.getProject().spec;
+    const r = clampGridRange(
+      Math.floor(wx0 / CHUNK_METERS),
+      Math.floor(wy0 / CHUNK_METERS),
+      Math.floor(wx1 / CHUNK_METERS),
+      Math.floor(wy1 / CHUNK_METERS),
+      chunksX,
+      chunksY,
+    );
+    if (r.minX > r.maxX || r.minY > r.maxY) {
+      this.selectedItem = null;
+      return null;
+    }
+    this.selectedItem = {
+      kind: 'chunk_range',
+      minCx: r.minX,
+      maxCx: r.maxX,
+      minCy: r.minY,
+      maxCy: r.maxY,
+      commonBiomeId: this.commonGridVal(r, (x, y) => this.getChunkBiomeAt(x, y)),
+    };
+    return this.selectedItem;
+  }
+
+  /**
+   * 処理名: 範囲内の共通グリッド値
+   * @param r グリッド範囲
+   * @param getter セル取得関数
+   * @returns 全セルが同じ値ならその値、混在なら null
+   */
+  private commonGridVal(r: GridRange, getter: (x: number, y: number) => string): string | null {
+    const first = getter(r.minX, r.minY);
+    for (let y = r.minY; y <= r.maxY; y++) {
+      for (let x = r.minX; x <= r.maxX; x++) {
+        if (getter(x, y) !== first) return null;
+      }
+    }
+    return first;
+  }
+
+  /**
    * 処理名: 範囲内の共通タイルロール
    * @param r ブロック範囲
    * @returns 全ブロックが同じロールならそのロール、混在なら null
    */
   private commonTileRole(r: GridRange): TileRole | null {
-    const firstRole = this.getTileRoleAt(r.minX, r.minY);
-    for (let y = r.minY; y <= r.maxY; y++) {
-      for (let x = r.minX; x <= r.maxX; x++) {
-        if (this.getTileRoleAt(x, y) !== firstRole) return null;
-      }
-    }
-    return firstRole;
+    return this.commonGridVal(r, (x, y) => this.getTileRoleAt(x, y)) as TileRole | null;
   }
 
   /**
@@ -1436,14 +1752,14 @@ export class EditorLayerController {
   selectElevationRange(wx0: number, wy0: number, wx1: number, wy1: number): SelectedItemDetail | null {
     if (this.activeLayer !== 'elevation') return null;
     const p = this.store.getProject();
-    const cols = p.chunksX * TERRAIN_CELLS_PER_CHUNK;
+    const cols = p.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
     const r = clampGridRange(
       Math.floor(wx0 / TERRAIN_CELL_METERS),
       Math.floor(wy0 / TERRAIN_CELL_METERS),
       Math.floor(wx1 / TERRAIN_CELL_METERS),
       Math.floor(wy1 / TERRAIN_CELL_METERS),
       cols,
-      p.chunksY * TERRAIN_CELLS_PER_CHUNK,
+      p.spec.chunksY * TERRAIN_CELLS_PER_CHUNK,
     );
     if (r.minX > r.maxX || r.minY > r.maxY) {
       this.selectedItem = null;
@@ -1461,6 +1777,24 @@ export class EditorLayerController {
   }
 
   /**
+   * チャンク層: 選択中チャンク（単一・範囲）のバイオーム ID を変更する
+   * @param biomeId 新しいバイオーム ID
+   * @returns 変更した場合は true
+   */
+  updateSelectedChunkBiome(biomeId: string): boolean {
+    const sel = this.selectedItem;
+    if (this.activeLayer !== 'chunk' || !sel) return false;
+    if (sel.kind !== 'chunk_cell' && sel.kind !== 'chunk_range') return false;
+    const range: GridRange =
+      sel.kind === 'chunk_cell'
+        ? { minX: sel.cx, maxX: sel.cx, minY: sel.cy, maxY: sel.cy }
+        : { minX: sel.minCx, maxX: sel.maxCx, minY: sel.minCy, maxY: sel.maxCy };
+    this.paintGridRange('chunkBiomes', range, biomeId);
+    this.selectedItem = sel.kind === 'chunk_cell' ? { ...sel, biomeId } : { ...sel, commonBiomeId: biomeId };
+    return true;
+  }
+
+  /**
    * タイル層: 選択中ブロック（単一・範囲）のロールを変更する
    * @param role 新しいロール
    * @returns 変更した場合は true
@@ -1469,15 +1803,7 @@ export class EditorLayerController {
     const sel = this.selectedItem;
     if (this.activeLayer !== 'tile' || !sel) return false;
     if (sel.kind !== 'tile_cell' && sel.kind !== 'tile_range') return false;
-    const range = selectedBlockRange(sel);
-    const prevRoles = { ...(this.store.getProject().tileRoles ?? {}) };
-    const nextRoles = { ...prevRoles };
-    for (let y = range.minY; y <= range.maxY; y++) {
-      for (let x = range.minX; x <= range.maxX; x++) {
-        nextRoles[`${x},${y}`] = role;
-      }
-    }
-    this.store.applyCommand(replaceFieldsCommand({ tileRoles: prevRoles }, { tileRoles: nextRoles }));
+    this.paintGridRange('tileRoles', selectedBlockRange(sel), role);
     this.selectedItem = sel.kind === 'tile_cell' ? { ...sel, role } : { ...sel, commonRole: role };
     return true;
   }
@@ -1496,7 +1822,7 @@ export class EditorLayerController {
     if (sel.kind !== 'elevation_cell' && sel.kind !== 'elevation_range') return false;
     const range = selectedCellRange(sel);
     const proj = this.store.getProject();
-    const cols = proj.chunksX * TERRAIN_CELLS_PER_CHUNK;
+    const cols = proj.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
     const prevCells = proj.terrainCells.map((c) => ({ ...c }));
     const clampedZ =
       patch.z !== undefined ? Math.max(-MAX_ELEVATION_METERS, Math.min(MAX_ELEVATION_METERS, patch.z)) : undefined;
@@ -1537,17 +1863,24 @@ export class EditorLayerController {
    * @param wx 配置 X
    * @param wy 配置 Y
    * @param kind 種別（省略時は現在の種別）
+   * @param assetId その他アセット時のアセット ID
    * @returns 配置したオブジェクト（オブジェクト層以外は null）
    */
-  placeObject(wx: number, wy: number, kind?: MapObjectKind): MapObjectPlacement | null {
+  placeObject(wx: number, wy: number, kind?: MapObjectKind, assetId?: string): MapObjectPlacement | null {
     if (this.activeLayer !== 'object') return null;
     const targetKind = kind ?? this.activeObjectKind;
+    const rx = Math.round(wx);
+    const ry = Math.round(wy);
     const placement: MapObjectPlacement = {
       id: `obj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       kind: targetKind,
-      x: Math.round(wx),
-      y: Math.round(wy),
-      z: 0,
+      x: rx,
+      y: ry,
+      z: this.getTerrainCellZAtWorld(rx, ry),
+      rotationRad: 0,
+      heightMode: 'terrain',
+      ...(targetKind === 'pickup_weapon' ? { weaponId: 'pistol' } : {}),
+      ...(targetKind === 'other_asset' && assetId ? { assetId } : {}),
     };
     this.store.applyCommand({
       /**
@@ -1567,6 +1900,139 @@ export class EditorLayerController {
   }
 
   /**
+   * オブジェクト層: 選択中オブジェクトの属性（向き・高さモード・手動高さ・武器・アセット）を更新する
+   * @param patch 更新する属性
+   * @returns 更新した場合は true
+   */
+  updateSelectedObject(
+    patch: Partial<Pick<MapObjectPlacement, 'rotationRad' | 'heightMode' | 'z' | 'weaponId' | 'assetId'>>,
+  ): boolean {
+    if (this.activeLayer !== 'object' || this.selectedItem?.kind !== 'object') return false;
+    const sel = this.selectedItem;
+    const prevObj = (this.store.getProject().objects ?? []).find((o) => o.id === sel.id);
+    if (!prevObj) return false;
+    const snapshot = structuredClone(prevObj);
+    const nextHeightMode = patch.heightMode ?? prevObj.heightMode ?? 'terrain';
+    const nextZ =
+      nextHeightMode === 'terrain'
+        ? this.getTerrainCellZAtWorld(prevObj.x, prevObj.y)
+        : (patch.z ?? prevObj.z);
+    const nextObj: MapObjectPlacement = {
+      ...prevObj,
+      rotationRad: patch.rotationRad ?? prevObj.rotationRad ?? 0,
+      heightMode: nextHeightMode,
+      z: nextZ,
+      ...(patch.weaponId !== undefined ? { weaponId: patch.weaponId } : {}),
+      ...(patch.assetId !== undefined ? { assetId: patch.assetId } : {}),
+    };
+    this.store.applyCommand(
+      updateByIdCommand(
+        'objects',
+        sel.id,
+        () => nextObj,
+        () => snapshot,
+      ),
+    );
+    this.selectedItem = {
+      ...sel,
+      z: nextObj.z,
+      rotationRad: nextObj.rotationRad ?? 0,
+      heightMode: nextObj.heightMode ?? 'terrain',
+      weaponId: nextObj.weaponId,
+      assetId: nextObj.assetId,
+    };
+    return true;
+  }
+
+  /**
+   * オブジェクト層: 道路沿い・信号交差点のテンプレートロジックで手動オブジェクトを一括配置する
+   * @returns 新規に追加したオブジェクト数
+   */
+  bulkPlaceDefaultObjects(): number {
+    if (this.activeLayer !== 'object') return 0;
+    const proj = this.store.getProject();
+    const existing = proj.objects ?? [];
+    const existingIds = new Set(existing.map((o) => o.id));
+    const candidates = generateDefaultWorldObjects(proj).filter(
+      (c) =>
+        !existingIds.has(c.id) &&
+        !existing.some((e) => e.kind === c.kind && Math.hypot(e.x - c.x, e.y - c.y) <= 2.0),
+    );
+    if (candidates.length === 0) return 0;
+    const addedIds = new Set(candidates.map((c) => c.id));
+    this.store.applyCommand({
+      /**
+       * 一括配置オブジェクトを追加する
+       * @param p 適用前プロジェクト
+       * @returns 適用後プロジェクト
+       */
+      execute: (p) => ({ ...p, objects: [...(p.objects ?? []), ...candidates] }),
+      /**
+       * 一括配置オブジェクトを取り除く
+       * @param p 取り消し前プロジェクト
+       * @returns 取り消し後プロジェクト
+       */
+      undo: (p) => ({ ...p, objects: (p.objects ?? []).filter((o) => !addedIds.has(o.id)) }),
+    });
+    return candidates.length;
+  }
+
+  /**
+   * 選択中の要素（ノード・エッジ・配置オブジェクト）を削除する
+   * @returns 削除した場合は true
+   */
+  deleteSelected(): boolean {
+    const sel = this.selectedItem;
+    if (!sel) return false;
+    const proj = this.store.getProject();
+    if (sel.kind === 'node') {
+      const nextEdges = proj.edges.filter((e) => e.from !== sel.id && e.to !== sel.id);
+      const connected = new Set(nextEdges.flatMap((e) => [e.from, e.to]));
+      this.store.applyCommand(
+        replaceGraphCommand(proj, {
+          nodes: proj.nodes.filter((n) => n.id !== sel.id && connected.has(n.id)),
+          edges: nextEdges,
+        }),
+      );
+      this.selectedItem = null;
+      return true;
+    }
+    if (sel.kind === 'edge') {
+      const nextEdges = proj.edges.filter((e) => e.id !== sel.id);
+      const connected = new Set(nextEdges.flatMap((e) => [e.from, e.to]));
+      this.store.applyCommand(
+        replaceGraphCommand(proj, {
+          nodes: proj.nodes.filter((n) => connected.has(n.id)),
+          edges: nextEdges,
+        }),
+      );
+      this.selectedItem = null;
+      return true;
+    }
+    if (sel.kind === 'object') {
+      const removed = (proj.objects ?? []).find((o) => o.id === sel.id);
+      if (!removed) return false;
+      this.store.applyCommand({
+        /**
+         * 配置オブジェクトを削除する
+         * @param p 適用前プロジェクト
+         * @returns 適用後プロジェクト
+         */
+        execute: (p) => ({ ...p, objects: (p.objects ?? []).filter((o) => o.id !== sel.id) }),
+        /**
+         * 削除した配置オブジェクトを復元する
+         * @param p 取り消し前プロジェクト
+         * @returns 取り消し後プロジェクト
+         */
+        undo: (p) => ({ ...p, objects: [...(p.objects ?? []), removed] }),
+      });
+      this.selectedItem = null;
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * 現在のレイヤーで指定座標のアイテムを選択する
    * @param wx クリック X
    * @param wy クリック Y
@@ -1576,7 +2042,9 @@ export class EditorLayerController {
   selectAtWorld(wx: number, wy: number, hitRadius = 18): SelectedItemDetail | null {
     const p = this.store.getProject();
     let selected: SelectedItemDetail | null;
-    if (this.activeLayer === 'tile') {
+    if (this.activeLayer === 'chunk') {
+      selected = this.findChunkCellAt(p, wx, wy);
+    } else if (this.activeLayer === 'tile') {
       selected = this.findTileCellAt(wx, wy);
     } else if (this.activeLayer === 'elevation') {
       selected = this.findElevationCellAt(p, wx, wy);
@@ -1588,6 +2056,20 @@ export class EditorLayerController {
     }
     this.selectedItem = selected;
     return selected;
+  }
+
+  /**
+   * 処理名: チャンクセル選択
+   * @param p プロジェクト
+   * @param wx クリック X
+   * @param wy クリック Y
+   * @returns チャンクのバイオーム（範囲外は null）
+   */
+  private findChunkCellAt(p: MapProject, wx: number, wy: number): SelectedItemDetail | null {
+    const cx = Math.floor(wx / CHUNK_METERS);
+    const cy = Math.floor(wy / CHUNK_METERS);
+    if (cx < 0 || cy < 0 || cx >= p.spec.chunksX || cy >= p.spec.chunksY) return null;
+    return { kind: 'chunk_cell', cx, cy, biomeId: this.getChunkBiomeAt(cx, cy) };
   }
 
   /**
@@ -1611,8 +2093,8 @@ export class EditorLayerController {
    * @returns 地形セルの標高・傾斜（範囲外は null）
    */
   private findElevationCellAt(p: MapProject, wx: number, wy: number): SelectedItemDetail | null {
-    const cols = p.chunksX * TERRAIN_CELLS_PER_CHUNK;
-    const rows = p.chunksY * TERRAIN_CELLS_PER_CHUNK;
+    const cols = p.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
+    const rows = p.spec.chunksY * TERRAIN_CELLS_PER_CHUNK;
     const rx = Math.floor(wx / TERRAIN_CELL_METERS);
     const ry = Math.floor(wy / TERRAIN_CELL_METERS);
     if (rx < 0 || ry < 0 || rx >= cols || ry >= rows) return null;
@@ -1622,25 +2104,36 @@ export class EditorLayerController {
       rx,
       ry,
       z: cell?.z ?? 0,
+      slopeNorth: cell?.slopeNorth ?? true,
       slopeEast: cell?.slopeEast ?? true,
       slopeSouth: cell?.slopeSouth ?? true,
+      slopeWest: cell?.slopeWest ?? true,
     };
   }
 
   /**
-   * 処理名: オブジェクト・スタンプ選択
+   * 処理名: オブジェクト選択
    * @param p プロジェクト
    * @param wx クリック X
    * @param wy クリック Y
    * @param hitRadius 判定半径
-   * @returns 最初にヒットした配置オブジェクト（自動配置を含む）またはスタンプ（無い場合は null）
+   * @returns 最初にヒットした配置オブジェクト（無い場合は null）
    */
   private findObjectAt(p: MapProject, wx: number, wy: number, hitRadius: number): SelectedItemDetail | null {
     const obj = resolveWorldObjects(p).find((o) => Math.hypot(o.x - wx, o.y - wy) <= hitRadius);
-    if (obj) return { kind: 'object', id: obj.id, objectKind: obj.kind, x: obj.x, y: obj.y, z: obj.z };
-    const st = p.manualStamps.find((s) => Math.hypot(s.x - wx, s.y - wy) <= hitRadius);
-    if (st) return { kind: 'stamp', id: st.id, assetId: st.assetId, x: st.x, y: st.y, z: st.z };
-    return null;
+    if (!obj) return null;
+    return {
+      kind: 'object',
+      id: obj.id,
+      objectKind: obj.kind,
+      x: obj.x,
+      y: obj.y,
+      z: obj.z,
+      rotationRad: obj.rotationRad ?? 0,
+      heightMode: obj.heightMode ?? 'terrain',
+      weaponId: obj.weaponId,
+      assetId: obj.assetId,
+    };
   }
 
   /**
@@ -1673,84 +2166,31 @@ export class EditorLayerController {
     const nx = Math.round(wx);
     const ny = Math.round(wy);
     if (sel.kind === 'node') return this.moveNodeTo(sel.id, nx, ny);
-    if (sel.kind === 'stamp') return this.moveListItem('manualStamps', sel, nx, ny);
     if (sel.kind !== 'object') return false;
     this.moveObject(sel, nx, ny);
     return true;
   }
 
   /**
-   * 処理名: スタンプ・手動オブジェクトの移動
-   * @param key 対象リスト
-   * @param sel 選択アイテム
-   * @param nx 移動先 X
-   * @param ny 移動先 Y
-   * @returns 移動した場合は true（対象が見つからない場合は false）
-   */
-  private moveListItem(
-    key: 'manualStamps' | 'objects',
-    sel: Extract<SelectedItemDetail, { kind: 'stamp' | 'object' }>,
-    nx: number,
-    ny: number,
-  ): boolean {
-    const prev = ((this.store.getProject()[key] ?? []) as Array<{ id: string; x: number; y: number }>).find(
-      (item) => item.id === sel.id,
-    );
-    if (!prev) return false;
-    const oldPos = { x: prev.x, y: prev.y };
-    this.applyOrTransient(
-      updateByIdCommand(
-        key,
-        sel.id,
-        (item) => ({ ...item, x: nx, y: ny }),
-        (item) => ({ ...item, ...oldPos }),
-      ),
-    );
-    this.selectedItem = { ...sel, x: nx, y: ny };
-    return true;
-  }
-
-  /**
    * 処理名: オブジェクトの移動
-   *
-   * 処理概要:
-   * 手動配置オブジェクトはそのまま移動し、自動配置オブジェクトは元 ID を抑制して移動先へ実体化する
-   *
-   * 実装理由:
-   * 自動配置は道路から毎回再生成されるため、移動結果を手動配置として保存する必要がある
    * @param sel 選択中オブジェクト
    * @param nx 移動先 X
    * @param ny 移動先 Y
    */
   private moveObject(sel: Extract<SelectedItemDetail, { kind: 'object' }>, nx: number, ny: number): void {
-    if (this.moveListItem('objects', sel, nx, ny)) return;
-    // 自動配置オブジェクトを移動した場合は元 ID を suppressedObjectIds に追加し、新規オブジェクトとして移動先へ実体化する
-    const newId = sel.id.startsWith('auto_') ? `moved_${sel.id}` : sel.id;
-    const materialized: MapObjectPlacement = { id: newId, kind: sel.objectKind, x: nx, y: ny, z: sel.z };
-    const origId = sel.id;
-    this.applyOrTransient({
-      /**
-       * 元 ID を抑制し、移動先へ実体化する
-       * @param p 適用前プロジェクト
-       * @returns 適用後プロジェクト
-       */
-      execute: (p) => ({
-        ...p,
-        suppressedObjectIds: [...(p.suppressedObjectIds ?? []), origId],
-        objects: [...(p.objects ?? []), materialized],
-      }),
-      /**
-       * 抑制と実体化を取り消す
-       * @param p 取り消し前プロジェクト
-       * @returns 取り消し後プロジェクト
-       */
-      undo: (p) => ({
-        ...p,
-        suppressedObjectIds: (p.suppressedObjectIds ?? []).filter((id) => id !== origId),
-        objects: (p.objects ?? []).filter((o) => o.id !== newId),
-      }),
-    });
-    this.selectedItem = { ...sel, id: newId, x: nx, y: ny };
+    const prev = (this.store.getProject().objects ?? []).find((item) => item.id === sel.id);
+    if (!prev) return;
+    const oldPos = { x: prev.x, y: prev.y, z: prev.z };
+    const nextZ = prev.heightMode === 'manual' ? prev.z : this.getTerrainCellZAtWorld(nx, ny);
+    this.applyOrTransient(
+      updateByIdCommand(
+        'objects',
+        sel.id,
+        (item) => ({ ...item, x: nx, y: ny, z: nextZ }),
+        (item) => ({ ...item, ...oldPos }),
+      ),
+    );
+    this.selectedItem = { ...sel, x: nx, y: ny, z: nextZ };
   }
 
   /**
@@ -1806,8 +2246,8 @@ export class EditorLayerController {
   applyElevationBrush(wx: number, wy: number, button: 'left' | 'right'): boolean {
     if (this.activeLayer !== 'elevation') return false;
     const proj = this.store.getProject();
-    const cols = proj.chunksX * TERRAIN_CELLS_PER_CHUNK;
-    const rows = proj.chunksY * TERRAIN_CELLS_PER_CHUNK;
+    const cols = proj.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
+    const rows = proj.spec.chunksY * TERRAIN_CELLS_PER_CHUNK;
     const sign = button === 'left' ? 1 : -1;
     const prevCells = proj.terrainCells.map((c) => ({ ...c }));
     const nextCells = proj.terrainCells.map((c, idx) => {
@@ -1834,7 +2274,7 @@ export class EditorLayerController {
   adjustElevationInBrush(wx: number, wy: number, deltaZ: number): boolean {
     if (this.activeLayer !== 'elevation') return false;
     const proj = this.store.getProject();
-    const cols = proj.chunksX * TERRAIN_CELLS_PER_CHUNK;
+    const cols = proj.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
     const prevCells = proj.terrainCells.map((c) => ({ ...c }));
     const nextCells = proj.terrainCells.map((c, idx) => {
       const rx = idx % cols;
@@ -1856,11 +2296,11 @@ export class EditorLayerController {
    */
   getTerrainCellZAtWorld(wx: number, wy: number): number {
     const p = this.store.getProject();
-    const cols = p.chunksX * TERRAIN_CELLS_PER_CHUNK;
+    const cols = p.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
     const rx = Math.max(0, Math.min(cols - 1, Math.floor(wx / TERRAIN_CELL_METERS)));
     const ry = Math.max(
       0,
-      Math.min(p.chunksY * TERRAIN_CELLS_PER_CHUNK - 1, Math.floor(wy / TERRAIN_CELL_METERS)),
+      Math.min(p.spec.chunksY * TERRAIN_CELLS_PER_CHUNK - 1, Math.floor(wy / TERRAIN_CELL_METERS)),
     );
     return p.terrainCells[ry * cols + rx]?.z ?? 0;
   }
@@ -1874,10 +2314,10 @@ export class EditorLayerController {
     const cx = Math.max(1, Math.min(16, Math.round(nextChunksX)));
     const cy = Math.max(1, Math.min(16, Math.round(nextChunksY)));
     const proj = this.store.getProject();
-    if (proj.chunksX === cx && proj.chunksY === cy) return;
+    if (proj.spec.chunksX === cx && proj.spec.chunksY === cy) return;
 
-    const oldCols = proj.chunksX * TERRAIN_CELLS_PER_CHUNK;
-    const oldRows = proj.chunksY * TERRAIN_CELLS_PER_CHUNK;
+    const oldCols = proj.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
+    const oldRows = proj.spec.chunksY * TERRAIN_CELLS_PER_CHUNK;
     const newCols = cx * TERRAIN_CELLS_PER_CHUNK;
     const newRows = cy * TERRAIN_CELLS_PER_CHUNK;
 
@@ -1885,14 +2325,37 @@ export class EditorLayerController {
       const rx = idx % newCols;
       const ry = Math.floor(idx / newCols);
       const prev = rx < oldCols && ry < oldRows ? proj.terrainCells[ry * oldCols + rx] : undefined;
-      return prev ? { ...prev } : { z: 0, slopeEast: true, slopeSouth: true };
+      return prev ? { ...prev } : { z: 0, slopeNorth: true, slopeEast: true, slopeSouth: true, slopeWest: true };
     });
 
+    const prevSpec = structuredClone(proj.spec);
     this.store.applyCommand(
       replaceFieldsCommand(
-        { chunksX: proj.chunksX, chunksY: proj.chunksY, terrainCells: proj.terrainCells.map((c) => ({ ...c })) },
-        { chunksX: cx, chunksY: cy, terrainCells: nextCells },
+        { spec: prevSpec, terrainCells: proj.terrainCells.map((c) => ({ ...c })) },
+        { spec: { ...prevSpec, chunksX: cx, chunksY: cy }, terrainCells: nextCells },
       ),
     );
+  }
+
+  /**
+   * メタ情報 (spec) を更新する（chunksX/Y が変わった場合は地形セルもリサイズする）
+   * @param patch 更新する spec フィールド
+   */
+  updateMetaSpec(patch: Partial<MapSpecMeta>): void {
+    const proj = this.store.getProject();
+    const nextChunksX = patch.chunksX !== undefined ? Math.max(1, Math.min(16, Math.round(patch.chunksX))) : proj.spec.chunksX;
+    const nextChunksY = patch.chunksY !== undefined ? Math.max(1, Math.min(16, Math.round(patch.chunksY))) : proj.spec.chunksY;
+    if (nextChunksX !== proj.spec.chunksX || nextChunksY !== proj.spec.chunksY) {
+      this.resizeMap(nextChunksX, nextChunksY);
+    }
+    const latest = this.store.getProject();
+    const prevSpec = structuredClone(latest.spec);
+    const nextSpec: MapSpecMeta = {
+      ...prevSpec,
+      ...patch,
+      chunksX: nextChunksX,
+      chunksY: nextChunksY,
+    };
+    this.store.applyCommand(replaceFieldsCommand({ spec: prevSpec, id: latest.id }, { spec: nextSpec, id: nextSpec.id ?? latest.id }));
   }
 }

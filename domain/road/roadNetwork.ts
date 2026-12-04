@@ -49,8 +49,10 @@ const CROSSWALK_FROM_MOUTH = 2.0;
 const STOP_LINE_FROM_CROSSWALK = 3.2;
 /** 横断歩道・停止線を置くのに必要なトリム後の残り長（m） */
 const MIN_MARKED_LENGTH = 8;
-/** 横断歩道を置く端で、車線破線を横断歩道の先（縞の外側）から始める距離（口元から, m） */
-const DASH_SETBACK_FROM_MOUTH = CROSSWALK_FROM_MOUTH + 1.4;
+/** 横断歩道・停止線を置く端で、車線破線・進路実線を始める距離（停止線位置, 口元から 5.2m） */
+const DASH_SETBACK_FROM_MOUTH = CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK;
+/** 停止線手前で車線境界を実線にする区間長（m） */
+const SOLID_APPROACH_METERS = 3.0;
 const TRAFFIC_LIGHT_ASSET_ID = 'traffic_light_standard';
 const PEDESTRIAN_SIGNAL_ASSET_ID = 'traffic-light-object-vertical';
 const MEDIAN_PROFILES = new Set(['R3_4L_MED', 'R4_6L_MED']);
@@ -397,14 +399,94 @@ function buildEdgeRibbons(
   }
   // 横断歩道のある端では、車線破線が縞の下から覗かないよう横断歩道の先から始める
   const len = cum[cum.length - 1];
-  if (len - dashSetback[0] - dashSetback[1] < 1) return;
-  const dashPts = trimPolyline(pts, dashSetback[0], dashSetback[1]);
-  if (!MEDIAN_PROFILES.has(edge.roadProfile)) addDashedLine(sinks.lines, dashPts, 0, 0.1, nearestZ, drape);
-  // 車線破線は車線の境界に引く（npc_vehicle_ai_spec.md §7.1。6 車線は片側 2 本）
-  for (const d of laneDashOffsets(edge.roadProfile)) {
-    addDashedLine(sinks.lines, dashPts, d, 0.08, nearestZ, drape);
-    addDashedLine(sinks.lines, dashPts, -d, 0.08, nearestZ, drape);
+  emitLaneAndCenterMarkings(edge, pts, len, dashSetback, nearestZ, drape, sinks);
+}
+
+/**
+ * 1 本の線（オフセット位置）に対して停止線手前 3m の実線と以降の破線を出力する
+ * @param sinks 出力先シンク
+ * @param solidSegments 停止線手前実線区間列
+ * @param dashPts 破線区間ポリライン
+ * @param offset 中心線からの横オフセット (m)
+ * @param halfWidth 線幅の半分 (m)
+ * @param nearestZ 最近傍標高取得関数
+ * @param drape 地形表面
+ */
+function emitSolidAndDashedLine(
+  sinks: Sinks,
+  solidSegments: Vec2[][],
+  dashPts: Vec2[] | null,
+  offset: number,
+  halfWidth: number,
+  nearestZ: (p: Vec2) => number,
+  drape: TerrainSurface | undefined,
+): void {
+  for (const seg of solidSegments) {
+    sinks.lines.ribbon(seg, offset - halfWidth, offset + halfWidth, LINE_SURFACE_OFFSET, nearestZ, drape);
   }
+  if (dashPts) addDashedLine(sinks.lines, dashPts, offset, halfWidth, nearestZ, drape);
+}
+
+/**
+ * 道路の中央線と車線境界線（停止線〜横断歩道間は非描画、停止線手前 3m は実線、4 車線中央線は実線）を出力する
+ * @param edge 道路エッジ
+ * @param pts 細分化済み中心線
+ * @param len 中心線全長 (m)
+ * @param dashSetback 始点・終点のセットバック距離 (m)
+ * @param nearestZ 最近傍標高取得関数
+ * @param drape 地形ドレープ関数
+ * @param sinks 出力先シンク
+ */
+function emitLaneAndCenterMarkings(
+  edge: MapEdge,
+  pts: Vec2[],
+  len: number,
+  dashSetback: [number, number],
+  nearestZ: (p: Vec2) => number,
+  drape: TerrainSurface | undefined,
+  sinks: Sinks,
+): void {
+  if (len - dashSetback[0] - dashSetback[1] < 1) return;
+  const laneOffsets = laneDashOffsets(edge.roadProfile);
+  const solidSegments = buildApproachSolidSegments(pts, len, dashSetback);
+  const dashTrim0 = dashSetback[0] > 0 ? dashSetback[0] + SOLID_APPROACH_METERS : 0;
+  const dashTrim1 = dashSetback[1] > 0 ? dashSetback[1] + SOLID_APPROACH_METERS : 0;
+  const dashPts = len - dashTrim0 - dashTrim1 >= 1 ? trimPolyline(pts, dashTrim0, dashTrim1) : null;
+
+  if (!MEDIAN_PROFILES.has(edge.roadProfile)) {
+    if (laneOffsets.length === 1) {
+      const centerPts = trimPolyline(pts, dashSetback[0], dashSetback[1]);
+      sinks.lines.ribbon(centerPts, -0.1, 0.1, LINE_SURFACE_OFFSET, nearestZ, drape);
+    } else {
+      emitSolidAndDashedLine(sinks, solidSegments, dashPts, 0, 0.1, nearestZ, drape);
+    }
+  }
+  // 車線破線は車線の境界に引く（npc_vehicle_ai_spec.md §7.1。6 車線は片側 2 本）
+  for (const d of laneOffsets) {
+    emitSolidAndDashedLine(sinks, solidSegments, dashPts, d, 0.08, nearestZ, drape);
+    emitSolidAndDashedLine(sinks, solidSegments, dashPts, -d, 0.08, nearestZ, drape);
+  }
+}
+
+/**
+ * 停止線手前 3m の実線区間ポリライン列を切り出す
+ * @param pts 中心線ポリライン
+ * @param len 全長 (m)
+ * @param dashSetback 始点・終点のセットバック距離 (m)
+ * @returns 実線区間のポリライン配列
+ */
+function buildApproachSolidSegments(pts: Vec2[], len: number, dashSetback: [number, number]): Vec2[][] {
+  const segs: Vec2[][] = [];
+  if (dashSetback[0] > 0) {
+    const e0 = Math.min(len - dashSetback[1], dashSetback[0] + SOLID_APPROACH_METERS);
+    if (e0 - dashSetback[0] >= 0.5) segs.push(trimPolyline(pts, dashSetback[0], len - e0));
+  }
+  if (dashSetback[1] > 0) {
+    const s1 = Math.max(dashSetback[0] + SOLID_APPROACH_METERS, len - dashSetback[1] - SOLID_APPROACH_METERS);
+    const e1 = len - dashSetback[1];
+    if (e1 - s1 >= 0.5) segs.push(trimPolyline(pts, s1, dashSetback[1]));
+  }
+  return segs;
 }
 
 /**

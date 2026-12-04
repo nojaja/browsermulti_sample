@@ -39,7 +39,12 @@ function solid(w: number, h: number): Canvas {
 }
 
 /** 6×10×4 の直方体の 2×2 4面図 */
-const BOX_SHEET = composeFourViewSheet({ top: solid(6, 10), side: solid(10, 4), front: solid(6, 4), back: solid(6, 4) });
+const BOX_SHEET = composeFourViewSheet({
+  top: solid(6, 10),
+  side: solid(10, 4),
+  front: solid(6, 4),
+  back: solid(6, 4),
+});
 
 describe('resolveSpriteConfig (<id>.json の既定値と検証)', () => {
   it('json が無い (外部提供の 4面図だけ) なら SpriteCook 準拠スライサー・描画枠は外接範囲・差分生成なし', () => {
@@ -58,7 +63,12 @@ describe('resolveSpriteConfig (<id>.json の既定値と検証)', () => {
 
   it('sprite 欄の指定を反映する', () => {
     const cfg = resolveSpriteConfig('vehicles', {
-      sprite: { slicer: 'legacy', frame: { sliceW: 22, sliceH: 40, sliceCount: 14 }, generateDamaged: true, bakeUiIcon: true },
+      sprite: {
+        slicer: 'legacy',
+        frame: { sliceW: 22, sliceH: 40, sliceCount: 14 },
+        generateDamaged: true,
+        bakeUiIcon: true,
+      },
       display: { widthMeters: 1.9, lengthMeters: 4.3 },
       credit: { author: 'Team', license: 'Internal', attributionRequired: false },
     });
@@ -100,13 +110,18 @@ describe('placeSlicesInFrame (描画枠への配置)', () => {
 describe('buildSlicesFromSheet', () => {
   it('cook: 背景除去 → 分割 → 上部基準 fit → 輪郭置換 → carveSlices（描画枠省略時は外接範囲）', () => {
     const result = buildSlicesFromSheet(BOX_SHEET, resolveSpriteConfig('props', undefined));
-    const expected = carveSlices({ top: solid(6, 10), side: solid(10, 4), front: solid(6, 4), back: solid(6, 4) }, { shade: 0.2 });
+    const expected = carveSlices(
+      { top: solid(6, 10), side: solid(10, 4), front: solid(6, 4), back: solid(6, 4) },
+      { shade: 0.2 },
+    );
     expect([result.sliceW, result.sliceH, result.sliceCount]).toEqual([6, 10, 4]);
     expect(Array.from(result.sheet.data)).toEqual(Array.from(expected.sheet.data));
   });
 
   it('legacy: 既存 blueprint と同じ viewsToSlices + 減色で、描画枠へ配置する', () => {
-    const cfg = resolveSpriteConfig('props', { sprite: { slicer: 'legacy', frame: { sliceW: 8, sliceH: 12, sliceCount: 5 } } });
+    const cfg = resolveSpriteConfig('props', {
+      sprite: { slicer: 'legacy', frame: { sliceW: 8, sliceH: 12, sliceCount: 5 } },
+    });
     const result = buildSlicesFromSheet(BOX_SHEET, cfg);
     expect([result.sliceW, result.sliceH, result.sliceCount]).toEqual([8, 12, 5]);
   });
@@ -117,7 +132,10 @@ describe('readSpriteSources (assets_src/<cat>/<id>/ の走査)', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sprite-src-'));
     fs.mkdirSync(path.join(root, 'vehicles', 'sedan'), { recursive: true });
     writePng(path.join(root, 'vehicles', 'sedan', 'sedan_4view.png'), BOX_SHEET);
-    fs.writeFileSync(path.join(root, 'vehicles', 'sedan', 'sedan.json'), JSON.stringify({ sprite: { generateDamaged: true } }));
+    fs.writeFileSync(
+      path.join(root, 'vehicles', 'sedan', 'sedan.json'),
+      JSON.stringify({ sprite: { generateDamaged: true } }),
+    );
     fs.mkdirSync(path.join(root, 'props', 'bench'), { recursive: true });
     writePng(path.join(root, 'props', 'bench', 'bench_4view.png'), BOX_SHEET);
     fs.mkdirSync(path.join(root, 'props', 'no_sheet'), { recursive: true });

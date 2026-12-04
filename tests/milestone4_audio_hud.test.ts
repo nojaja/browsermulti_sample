@@ -1029,6 +1029,8 @@ describe('BGM/SE 音量ゲインルーティング分離', () => {
       expect(menuGain.connectedTo).not.toContain(seGain);
 
       // 4. カーラジオ -> bgmGain
+      // ラジオはラジオ車へ乗車 (enterVehicleRadio) しているときだけ鳴る (env_water_grass_and_emergency_vfx_spec §6)
+      audio.enterVehicleRadio('veh_route', () => 0);
       audio.selectRadioStation(1);
       const beforeRadioIdx = createdGains.length;
       audio.updateEngine(true, 0, 1, 0.016, 'sedan');
@@ -1039,5 +1041,13 @@ describe('BGM/SE 音量ゲインルーティング分離', () => {
     } finally {
       (globalThis as Record<string, unknown>).AudioContext = origAudioContext;
     }
+  });
+
+  it('spec.music が定義されている車両 (adtruck) は車載ラジオ再生が無効化される', async () => {
+    const { VEHICLES } = await import('../src/game/constants');
+    const { isVehicleRadioAllowed } = await import('../src/engine/VehicleMusic');
+    expect(VEHICLES.adtruck.music).toBeDefined();
+    expect(isVehicleRadioAllowed(VEHICLES.adtruck)).toBe(false);
+    expect(isVehicleRadioAllowed(VEHICLES.sedan)).toBe(true);
   });
 });
