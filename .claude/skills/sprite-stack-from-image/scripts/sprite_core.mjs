@@ -81,9 +81,9 @@ export function fillRect(canvas, x, y, w, h, rgba) {
 
 /**
  * 不透明ピクセル (α>=128) の外接矩形計測
- * @param {{ width: number, height: number, data: Uint8Array }} canvas 計測対象
- * @param {{ x: number, y: number, width: number, height: number }} [region] 計測範囲 (省略時は全体)
- * @returns {{ x: number, y: number, width: number, height: number } | null} 範囲内座標系ではなくキャンバス座標系の矩形。不透明ピクセルが無ければ null
+ * @param canvas 計測対象
+ * @param region 計測範囲 (省略時は全体)
+ * @returns 範囲内座標系ではなくキャンバス座標系の矩形。不透明ピクセルが無ければ null
  */
 export function measureOpaqueBounds(canvas, region = { x: 0, y: 0, width: canvas.width, height: canvas.height }) {
   let minX = Infinity;
@@ -131,9 +131,9 @@ export const FOUR_VIEW_LAYOUT = [
  * 2×2 4面図シートの各ビューの外接矩形
  * 画像を縦横2等分した各象限で、不透明部分の外接矩形を測る（シート座標）。
  * 灯火マスクなど、4面図と同じ配置の画像を同じ矩形で切り出すためにも使う。
- * @param {{ width: number, height: number, data: Uint8Array }} sheet [[TOP, SIDE], [FRONT, BACK]] シート
- * @returns {{ top: object, side: object, front: object, back: object }} ビューごとの矩形 { x, y, width, height }
- * @throws 画像の幅・高さが奇数、または不透明ピクセルの無い象限がある場合
+ * @param sheet [[TOP, SIDE], [FRONT, BACK]] シート
+ * @returns ビューごとの矩形 { x, y, width, height }
+ * @throws {Error} 画像の幅・高さが奇数、または不透明ピクセルの無い象限がある場合
  */
 export function measureFourViewRects(sheet) {
   if (sheet.width % 2 !== 0 || sheet.height % 2 !== 0) {
@@ -156,9 +156,9 @@ export function measureFourViewRects(sheet) {
  * 2×2 4面図シートの分割
  * 画像を縦横2等分した各象限から、不透明部分の外接矩形でビューを切り出す。
  * 外部提供画像のサイズ・セル内配置が可変でも、寸法を画像から一意に決めるため。
- * @param {{ width: number, height: number, data: Uint8Array }} sheet [[TOP, SIDE], [FRONT, BACK]] シート
- * @returns {{ top: object, side: object, front: object, back: object }} 外接矩形で切り出した各ビュー
- * @throws 画像の幅・高さが奇数、または不透明ピクセルの無い象限がある場合
+ * @param sheet [[TOP, SIDE], [FRONT, BACK]] シート
+ * @returns 外接矩形で切り出した各ビュー
+ * @throws {Error} 画像の幅・高さが奇数、または不透明ピクセルの無い象限がある場合
  */
 export function splitFourViewSheet(sheet) {
   const rects = measureFourViewRects(sheet);
@@ -188,8 +188,8 @@ export function resizeNearest(canvas, width, height) {
  * 上部ビューの W×L を正とし、高さを H = round(side.height × L / side.width) で求めて、
  * 横を L×H、正面・背面を W×H へ最近傍リサイズする。
  * 各ビューが異なる縮尺で描かれた4面図 (生成AI出力など) も、寸法整合した4面図として取り込むため。
- * @param {{ top: object, side: object, front: object, back: object }} views 外接矩形で切り出し済みのビュー
- * @returns {{ top: object, side: object, front: object, back: object }} top はそのまま、他はリサイズ済み
+ * @param views 外接矩形で切り出し済みのビュー
+ * @returns top はそのまま、他はリサイズ済み
  */
 export function fitViewsToTop(views) {
   const W = views.top.width;
@@ -786,9 +786,9 @@ function hasThinPart(m, w, h) {
  * 回転でちらつく細い部品のスライス範囲検出 (参考実装 thin_runs)
  * 2×2 ブロックを含まない連結部品が minRun スライス以上続く範囲を返す。
  * 描画時は回転したスライスを画素ごとにサンプリングするため、1px の部品は角度によって消えたり現れたりする。
- * @param {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }} slices
- * @param {number} [minRun=3]
- * @returns {Array<[number, number]>} [開始 z, 終了 z] の一覧
+ * @param slices スライス情報
+ * @param minRun 連続スライス数の最小閾値
+ * @returns [開始 z, 終了 z] の一覧
  */
 export function findThinRuns(slices, minRun = 3) {
   const thin = [];
@@ -936,8 +936,8 @@ export function isPositive(v) {
 
 /**
  * 描画枠の検証
- * @param {unknown} frame <id>.json の sprite.frame
- * @returns {{ sliceW: number, sliceH: number, sliceCount: number, zOffset: number } | null}
+ * @param frame <id>.json の sprite.frame
+ * @returns 検証済み描画枠（未指定時は null）
  */
 export function resolveFrame(frame) {
   if (frame === undefined || frame === null) return null;
@@ -950,8 +950,8 @@ export function resolveFrame(frame) {
 
 /**
  * 表示サイズ上書きの検証
- * @param {unknown} display <id>.json の display（widthMeters / lengthMeters / heightMeters の任意の組）
- * @returns {Record<string, number> | null}
+ * @param display <id>.json の display（widthMeters / lengthMeters / heightMeters の任意の組）
+ * @returns 検証済み表示サイズ（未指定時は null）
  */
 export function resolveDisplay(display) {
   if (display === undefined || display === null) return null;
@@ -1030,9 +1030,9 @@ export function placeSlicesInFrame(slices, frame) {
 
 /**
  * 2×2 4面図からのスライス生成
- * @param {{ width: number, height: number, data: Uint8Array }} sheet 4面図シート
- * @param {ReturnType<typeof resolveSpriteConfig>} config スプライト設定
- * @returns {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }}
+ * @param sheet 4面図シート
+ * @param config スプライト設定
+ * @returns スライス情報
  */
 export function buildSlicesFromSheet(sheet, config) {
   const { slices } = carveRawSlices(sheet, config);
@@ -1078,8 +1078,8 @@ export const DEFAULT_SIREN_LAYERS = 2;
  * 灯火マスクの画素の種類
  * 黄 (R・G 高、B 低) = ヘッドライト、赤 (R 高、G・B 低) = テールライト（ブレーキランプ）、
  * 青 (B 高、R・G 低) = 回転灯（点滅）、マゼンタ (R・B 高、G 低) = 回転灯（回転）。
- * @param {ArrayLike<number>} rgba 画素
- * @returns {'head' | 'tail' | 'sirenFlash' | 'sirenRotate' | null} 種類（対象外・半透明は null）
+ * @param rgba 画素
+ * @returns 種類（対象外・半透明は null）
  */
 export function classifyLightColor(rgba) {
   const [r, g, b, a] = rgba;
