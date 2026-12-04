@@ -37,7 +37,15 @@ import type { EditorCommand, MapEditorStore } from './MapEditorStore';
 
 export type EditorLayer = 'graph' | 'chunk' | 'tile' | 'elevation' | 'object';
 export type EdgeKind = 'road' | 'sidewalk' | 'railway' | 'river';
-export type TileRole = 'residential' | 'commercial' | 'office' | 'park' | 'plaza' | 'water' | 'industrial';
+export type TileRole =
+  | 'residential'
+  | 'commercial'
+  | 'office'
+  | 'park'
+  | 'plaza'
+  | 'water'
+  | 'industrial'
+  | 'station';
 export type TileBrushMode = 'pen' | 'rect' | 'circle' | 'fill';
 
 /** タイル層の描画方式の表示名（ペン / 矩形塗りつぶし / 円錐塗りつぶし / 塗りつぶし） */
@@ -66,6 +74,7 @@ export const TILE_ROLE_COLORS: Record<TileRole, string> = {
   plaza: '#cbd5e1',
   water: '#2563eb',
   industrial: '#a855f7',
+  station: '#f97316',
 };
 
 /**
@@ -100,7 +109,7 @@ export function fromSchemaEdgeKind(kind: MapEdge['kind']): EdgeKind {
 }
 
 export type SelectedItemDetail =
-  | { kind: 'node'; id: string; x: number; y: number; z: number }
+  | { kind: 'node'; id: string; x: number; y: number; z: number; override?: MapNode['override'] }
   | {
       kind: 'object';
       id: string;
@@ -145,6 +154,7 @@ export type SelectedItemDetail =
       edgeKind: EdgeKind;
       geometryType: ConnectorType;
       roadProfile: RoadProfileId;
+      onewayDirection?: 'forward' | 'backward';
       from: string;
       to: string;
       elevationMode: EdgeElevationMode;
@@ -361,6 +371,7 @@ function acceptingNodeIds(p: Pick<MapProject, 'nodes' | 'edges'>, kind: MapEdge[
  * @param hitRadius 判定半径
  * @param newNodeId 新規ノードを作る場合の ID
  * @param kind 配置する線の種別（同じ種別の線・ノードにだけ接続する）
+ * @param defaultOverride 新規ノード作成時のデフォルト交差点種別
  * @returns 更新後のノード・エッジと端点ノード ID
  */
 function resolveEndpoint(
@@ -370,6 +381,7 @@ function resolveEndpoint(
   hitRadius: number,
   newNodeId: string,
   kind: MapEdge['kind'],
+  defaultOverride?: MapNode['override'],
 ): Pick<MapProject, 'nodes' | 'edges'> & { nodeId: string } {
   const hit = hitGraph(g, x, y, hitRadius, kind);
   if (hit?.kind === 'node') return { ...g, nodeId: hit.id };
@@ -377,7 +389,14 @@ function resolveEndpoint(
     const split = splitEdgeAtPoint(g, hit.id, [hit.x, hit.y], newNodeId);
     if (split) return split;
   }
-  return { nodes: [...g.nodes, { id: newNodeId, x: Math.round(x), y: Math.round(y), z: 0 }], edges: g.edges, nodeId: newNodeId };
+  const newNode: MapNode = {
+    id: newNodeId,
+    x: Math.round(x),
+    y: Math.round(y),
+    z: 0,
+    ...(defaultOverride ? { override: defaultOverride } : {}),
+  };
+  return { nodes: [...g.nodes, newNode], edges: g.edges, nodeId: newNodeId };
 }
 
 /**
@@ -392,6 +411,7 @@ function edgeDetail(edge: MapEdge): SelectedItemDetail {
     edgeKind: fromSchemaEdgeKind(edge.kind),
     geometryType: edge.geometryType,
     roadProfile: edge.roadProfile,
+    onewayDirection: edge.onewayDirection,
     from: edge.from,
     to: edge.to,
     elevationMode: edge.elevationMode,
@@ -588,7 +608,7 @@ function floodFillRoles(
   while (queue.length > 0) {
     const [x, y] = queue.shift()!;
     const idx = y * cols + x;
-    const curRole = (roles[`${x},${y}`] as TileRole | undefined) ?? 'park';
+    const curRole = (roles[`${x},${y}`] as TileRole | undefined) ?? 'plaza';
     if (visited.has(idx) || curRole !== srcRole) continue;
     visited.add(idx);
     roles[`${x},${y}`] = dstRole;
@@ -683,7 +703,7 @@ export class EditorLayerController {
   private selectDrag: SelectDragTarget | null = null;
   private tileBrushRadius = 1;
   private tileBrushMode: TileBrushMode = 'pen';
-  private tileRole: TileRole = 'park';
+  private tileRole: TileRole = 'plaza';
   private chunkBrushRadius = 1;
   private chunkBrushMode: TileBrushMode = 'pen';
   private activeBiomeId = 'shibuya_neon';
@@ -693,6 +713,7 @@ export class EditorLayerController {
   private elevationBrushGridCells = 2;
   private elevationPeakDelta = 6;
   private activeObjectKind: MapObjectKind = 'pickup_weapon';
+  private defaultNodeOverride: MapNode['override'] = undefined;
   private selectedItem: SelectedItemDetail | null = null;
 
   /**
@@ -843,6 +864,7 @@ export class EditorLayerController {
    * @param patch 変更する属性
    * @param patch.geometryType 描画方式（変更時は制御点を既定値で作り直す）
    * @param patch.roadProfile 道路プロファイル
+   * @param patch.onewayDirection 1車線一方通行の進行方向
    * @param patch.elevationMode 高さモード
    * @param patch.customHeightMeters カスタム高さ (m)
    * @returns 変更した場合は true
@@ -850,6 +872,7 @@ export class EditorLayerController {
   updateSelectedEdge(patch: {
     geometryType?: ConnectorType;
     roadProfile?: RoadProfileId;
+    onewayDirection?: 'forward' | 'backward';
     elevationMode?: EdgeElevationMode;
     customHeightMeters?: number;
   }): boolean {
@@ -862,6 +885,7 @@ export class EditorLayerController {
     const nextEdge: MapEdge = {
       ...prevEdge,
       roadProfile: patch.roadProfile ?? prevEdge.roadProfile,
+      onewayDirection: patch.onewayDirection ?? prevEdge.onewayDirection,
       elevationMode: patch.elevationMode ?? prevEdge.elevationMode,
       customHeightMeters: patch.customHeightMeters ?? prevEdge.customHeightMeters,
     };
@@ -882,6 +906,60 @@ export class EditorLayerController {
     );
 
     this.selectedItem = edgeDetail(nextEdge);
+    return true;
+  }
+
+  /**
+   * 新規ノード配置時のデフォルト交差点種別を取得する
+   * @returns 交差点バリエーション
+   */
+  getDefaultNodeOverride(): MapNode['override'] {
+    return this.defaultNodeOverride;
+  }
+
+  /**
+   * 新規ノード配置時のデフォルト交差点種別を設定する
+   * @param override 交差点バリエーション
+   */
+  setDefaultNodeOverride(override: MapNode['override']): void {
+    this.defaultNodeOverride = override;
+  }
+
+  /**
+   * 選択中の交差点ノードの種別などを更新する
+   * @param patch 更新フィールド
+   * @param patch.override 交差点バリエーション
+   * @returns 変更した場合は true
+   */
+  updateSelectedNode(patch: { override?: MapNode['override'] }): boolean {
+    if (this.activeLayer !== 'graph' || this.selectedItem?.kind !== 'node') return false;
+    const nodeId = this.selectedItem.id;
+    const proj = this.store.getProject();
+    const prevNode = proj.nodes.find((n) => n.id === nodeId);
+    if (!prevNode) return false;
+    const snapshot = structuredClone(prevNode);
+    const nextNode: MapNode = { ...prevNode };
+    if (patch.override) {
+      nextNode.override = patch.override;
+    } else {
+      delete nextNode.override;
+    }
+    this.store.applyCommand(
+      updateByIdCommand(
+        'nodes',
+        nodeId,
+        () => nextNode,
+        () => snapshot,
+      ),
+    );
+    this.selectedItem = {
+      kind: 'node',
+      id: nextNode.id,
+      x: nextNode.x,
+      y: nextNode.y,
+      z: nextNode.z,
+      override: nextNode.override,
+    };
     return true;
   }
 
@@ -919,8 +997,8 @@ export class EditorLayerController {
     const stamp = Date.now().toString(36);
     const proj = this.store.getProject();
     const kind = toSchemaEdgeKind(this.graphEdgeKind);
-    const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, kind);
-    const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, kind);
+    const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, kind, this.defaultNodeOverride);
+    const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, kind, this.defaultNodeOverride);
     if (start.nodeId === end.nodeId) return null;
     const a = end.nodes.find((n) => n.id === start.nodeId)!;
     const b = end.nodes.find((n) => n.id === end.nodeId)!;
@@ -931,7 +1009,7 @@ export class EditorLayerController {
       to: b.id,
       geometryType: this.graphConnectorType,
       controlPoints: defaultConnectorControlPoints(this.graphConnectorType, a, b),
-      elevationMode: NEW_EDGE_ELEVATION_MODE,
+      elevationMode: kind === 'rail' ? 'viaduct' : NEW_EDGE_ELEVATION_MODE,
       roadProfile: NEW_EDGE_ROAD_PROFILE,
       medianStyle: 'none',
       sidewalkLeft: 'S1_STANDARD',
@@ -1186,7 +1264,7 @@ export class EditorLayerController {
     const p = this.store.getProject();
     if (ref.kind === 'node') {
       const node = p.nodes.find((n) => n.id === ref.id);
-      this.selectedItem = node ? { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z } : null;
+      this.selectedItem = node ? { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z, override: node.override } : null;
     } else {
       const edge = p.edges.find((e) => e.id === ref.id);
       this.selectedItem = edge ? edgeDetail(edge) : null;
@@ -1269,7 +1347,7 @@ export class EditorLayerController {
     const rows = this.getTileRows();
     if (bx < 0 || by < 0 || bx >= cols || by >= rows) return 'park';
     const role = this.store.getProject().tileRoles?.[`${bx},${by}`] as TileRole | undefined;
-    return role ?? 'park';
+    return role ?? 'plaza';
   }
 
   /**
@@ -2148,7 +2226,7 @@ export class EditorLayerController {
     const hit = hitGraph(p, wx, wy, hitRadius);
     if (hit?.kind === 'node') {
       const node = p.nodes.find((n) => n.id === hit.id)!;
-      return { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z };
+      return { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z, override: node.override };
     }
     const edge = hit && p.edges.find((e) => e.id === hit.id);
     return edge ? edgeDetail(edge) : null;

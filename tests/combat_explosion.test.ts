@@ -345,10 +345,11 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
       for (let i = 0; i < 85; i++) {
         world.step(1 / 60);
       }
+      const endGroundZ = world.getGroundElevationAt(ped.x, ped.y);
       expect(ped.alive).toBe(false);
       expect(ped.state).toBe('dead');
       expect(ped.hp).toBe(0);
-      expect(ped.z).toBeCloseTo(startGroundZ, 3);
+      expect(ped.z).toBeCloseTo(endGroundZ, 3);
       expect(ped.vz).toBe(0);
     }
   });

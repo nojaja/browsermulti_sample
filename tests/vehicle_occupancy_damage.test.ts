@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game/rules/GameRules';
 import { WorldState } from '../src/game/WorldState';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * テスト用ワールド生成
@@ -30,7 +31,8 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
     shooter.invulnTimer = 0;
     victim.invulnTimer = 0;
 
-    const car = world.spawnVehicle('sedan', 20, 20, 0);
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 }) ?? { x: 300, y: 300 };
+    const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
     car.driverId = victim.id;
     victim.vehicleId = car.id;
     victim.x = car.x;
@@ -92,7 +94,8 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
     const driver = world.addPlayer('p2', 'Driver', false);
     driver.invulnTimer = 0;
 
-    const car = world.spawnVehicle('sedan', 20, 20, 0);
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 }) ?? { x: 300, y: 300 };
+    const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
     car.driverId = driver.id;
     driver.vehicleId = car.id;
     driver.x = car.x;
@@ -114,7 +117,8 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
     const driver = world.addPlayer('p2', 'Driver', false);
     driver.invulnTimer = 0;
 
-    const car = world.spawnVehicle('sedan', 20, 20, 0);
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 }) ?? { x: 300, y: 300 };
+    const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
     car.driverId = driver.id;
     driver.vehicleId = car.id;
     driver.x = car.x;

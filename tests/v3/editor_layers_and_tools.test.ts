@@ -114,10 +114,10 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(edge?.controlPoints[0]).toEqual([200, 180]);
   });
 
-  it('3. タイル層の初期値はparkであり、ペン太さホイール調整・矩形一括・4近傍塗りつぶしが動作する', () => {
+  it('3. タイル層の初期値はplazaであり、ペン太さホイール調整・矩形一括・4近傍塗りつぶしが動作する', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    expect(ctrl.getTileRoleAt(0, 0)).toBe('park');
+    expect(ctrl.getTileRoleAt(0, 0)).toBe('plaza');
     ctrl.setActiveLayer('tile');
 
     // ホイール上下でペン半径調整
@@ -130,7 +130,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     ctrl.setTileRole('commercial');
     ctrl.paintTileRect(0, 0, 2, 2);
     expect(ctrl.getTileRoleAt(1, 1)).toBe('commercial');
-    expect(ctrl.getTileRoleAt(3, 3)).toBe('park');
+    expect(ctrl.getTileRoleAt(3, 3)).toBe('plaza');
 
     // 塗りつぶし (4近傍同属性置換)
     ctrl.setTileBrushMode('fill');
@@ -286,7 +286,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     // tile レイヤー：タイルセルのみ選択可能、ノードは選択不可
     ctrl.setActiveLayer('tile');
     const tileSel = ctrl.selectAtWorld(55, 55, 20);
-    expect(tileSel).toMatchObject({ kind: 'tile_cell', bx: 5, by: 5, role: 'park' });
+    expect(tileSel).toMatchObject({ kind: 'tile_cell', bx: 5, by: 5, role: 'plaza' });
     // ノード (100, 100) 上をクリックしてもタイルセルが選ばれ、ノードは選ばれない
     const tileOnNode = ctrl.selectAtWorld(100, 100, 20);
     expect(tileOnNode?.kind).toBe('tile_cell');
@@ -402,9 +402,9 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(ctrl.paintTileCircle(50, 50, 12)).toBe(true);
     expect(ctrl.getTileRoleAt(4, 4)).toBe('office');
     expect(ctrl.getTileRoleAt(5, 5)).toBe('office');
-    expect(ctrl.getTileRoleAt(4, 3)).toBe('park');
+    expect(ctrl.getTileRoleAt(4, 3)).toBe('plaza');
     store.undo();
-    expect(ctrl.getTileRoleAt(4, 4)).toBe('park');
+    expect(ctrl.getTileRoleAt(4, 4)).toBe('plaza');
     ctrl.setActiveLayer('graph');
     expect(ctrl.paintTileCircle(50, 50, 12)).toBe(false);
   });

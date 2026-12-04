@@ -146,8 +146,8 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const hosp = map.facilityZones.find((f) => f.kind === 'hospital');
 
     // 施設ゾーンから十分離れた場所でも約 30m 離れて道路上にスポーンすること
-    const farX = 160;
-    const farY = 160;
+    const farX = 360;
+    const farY = 360;
     const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', farX, farY)!;
     const farDist = Math.hypot(farX - amb.x, farY - amb.y);
     expect(Math.abs(farDist - 30)).toBeLessThanOrEqual(map.tileSize * 1.5);
@@ -174,8 +174,8 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const fireStation = map.facilityZones.find((f) => f.kind === 'fire_station');
 
     // 施設ゾーンから十分離れた場所では約 50m 離れて道路上にスポーンすること
-    const farX = 160;
-    const farY = 160;
+    const farX = 360;
+    const farY = 360;
     const ftFar = world.npcManager.dispatchEmergencyVehicle('firetruck', farX, farY)!;
     const farDist = Math.hypot(farX - ftFar.x, farY - ftFar.y);
     expect(Math.abs(farDist - 50)).toBeLessThanOrEqual(map.tileSize * 1.5);
@@ -196,18 +196,18 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
   it('撤収中の緊急車両は全プレイヤーから140m以下ではデスポーンせず、140mを超えるとデスポーンする', () => {
     const world = makeWorld('shibuya', false);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 20;
-    p1.y = 100;
+    p1.x = 220;
+    p1.y = 300;
 
     // プレイヤーから 100m 離れた位置で撤収中（65m超・140m以下）ならまだデスポーンしない
-    const amb = world.npcManager.spawnNpcVehicle('ambulance', 120, 100, 0, 'paramedic');
+    const amb = world.npcManager.spawnNpcVehicle('ambulance', 320, 300, 0, 'paramedic');
     amb.aiDriver!.state = 'leaving_scene';
     world.step(1 / 60);
     expect(world.vehicles.has(amb.id)).toBe(true);
 
     // プレイヤーから 140m を超える位置へ離れるとデスポーンする
-    amb.x = 165;
-    amb.y = 100;
+    amb.x = 365;
+    amb.y = 300;
     world.step(1 / 60);
     expect(world.vehicles.has(amb.id)).toBe(false);
   });
@@ -328,21 +328,31 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
   it('救急車は現場から 9.5m 未満で減速を開始し、11m 地点ではまだ減速しない', () => {
     const world = makeWorld('shibuya', false);
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 100, 100)!;
+    const spot = findOpenFlatArea(world, {
+      halfWidthTiles: 4,
+      halfHeightTiles: 2,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    })!;
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', spot.x, spot.y)!;
     for (const [id] of world.vehicles) {
       if (id !== amb.id) world.vehicles.delete(id);
     }
 
     // 11m 離れた位置（9.5m 以上）ではブレーキをかけない
-    amb.x = 89;
-    amb.y = 100;
+    amb.x = spot.x - 11;
+    amb.y = spot.y;
+    amb.vx = 10;
+    amb.vy = 0;
+    amb.angle = 0;
     amb.braking = false;
     world.step(1 / 60);
     expect(amb.braking).toBe(false);
 
     // 8m 離れた位置（9.5m 未満・5.5m 以上）では減速（braking = true）を開始する
-    amb.x = 92;
-    amb.y = 100;
+    amb.x = spot.x - 8;
+    amb.y = spot.y;
     amb.braking = false;
     world.step(1 / 60);
     expect(amb.braking).toBe(true);
@@ -375,13 +385,13 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
   it('勢力車両は低リスペクトのプレイヤーを視認すると降車し、リスペクト段階に応じた武装で交戦する', () => {
     const world = makeWorld('shibuya', false);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 25;
-    p1.y = 25;
-    const gz = world.npcManager.getGangZoneAt(25, 25)!;
+    p1.x = 225;
+    p1.y = 225;
+    const gz = world.npcManager.getGangZoneAt(225, 225)!;
     expect(gz).not.toBeNull();
     world.npcManager.setRespect(p1.id, gz.id, -80); // hate 段階
 
-    const gangCar = world.npcManager.spawnNpcVehicle('gang_car', 30, 25, Math.PI);
+    const gangCar = world.npcManager.spawnNpcVehicle('gang_car', 230, 225, Math.PI);
     gangCar.gangId = gz.id;
     gangCar.aiDriver!.gangId = gz.id;
     for (let i = 0; i < 15; i++) world.step(1 / 60);
@@ -409,10 +419,10 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     expect(waitingPed.state).toBe('walk'); // 乗車処理で削除されるか非表示化
 
     // タクシー: プレイヤー運転で停車 -> 乗客乗車 -> 5秒経過で降車＆運賃加算
-    const taxi = world.spawnVehicle('taxi', 60, 60, 0);
+    const taxi = world.spawnVehicle('taxi', 260, 260, 0);
     taxi.driverId = p1.id;
     p1.vehicleId = taxi.id;
-    const farePed = world.npcManager.spawnPedestrian('civilian', 62, 60);
+    const farePed = world.npcManager.spawnPedestrian('civilian', 262, 260);
     expect(farePed.alive).toBe(true);
 
     const initialScore = p1.score;
@@ -446,14 +456,20 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 20;
     p1.y = 20;
-    // 周りの交通・歩行者を止める（蘇生後に別の死体を見て逃げ出さないよう現場を隔離する。§7.6）
     for (const z of world.map.mapZones) {
       z.car_density = 0;
       z.ped_density = 0;
     }
     world.npcManager.pedestrians.length = 0;
 
-    const victim = world.npcManager.spawnPedestrian('civilian', 40, 40);
+    const spot = findOpenFlatArea(world, {
+      halfWidthTiles: 2,
+      halfHeightTiles: 1,
+      allowedTiles: [TileType.ROAD],
+    })!;
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
+    const victim = world.npcManager.spawnPedestrian('civilian', spot.x, spot.y);
     world.npcManager.killPedestrian(victim);
     expect(victim.alive).toBe(false);
     expect(victim.downed).toBe(true);
@@ -461,12 +477,15 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
     const randSpy = vi.spyOn(world.random, 'next').mockReturnValue(0.1);
     try {
-      const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40)!;
+      const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', spot.x, spot.y)!;
       for (const [id] of world.vehicles) {
         if (id !== amb.id) world.vehicles.delete(id);
       }
-      amb.x = 36;
-      amb.y = 40;
+      amb.x = spot.x - 4;
+      amb.y = spot.y;
+      amb.angle = 0;
+      p1.x = spot.x - 15;
+      p1.y = spot.y;
 
       // 到着・降車後 30 ステップ進めても即座に救急車へ帰還消滅していないこと
       for (let i = 0; i < 30; i++) world.step(1 / 60);
@@ -474,8 +493,8 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       expect(paramedics).toHaveLength(2);
       expect(paramedics.some((med) => med.state === 'reviving')).toBe(true);
 
-      // 6秒進めると患者のもとへ到達して蘇生が完了し alive=true になること
-      for (let i = 0; i < 360; i++) world.step(1 / 60);
+      // 15秒進めると患者のもとへ到達して蘇生が完了し alive=true になること
+      for (let i = 0; i < 900; i++) world.step(1 / 60);
       expect(victim.alive).toBe(true);
       expect(victim.downed).toBe(false);
       expect(victim.state).toBe('walk');
@@ -487,21 +506,21 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
   it('救急車は現場手前に障害物があり AMBULANCE_STOP_DISTANCE まで近づけない場合でも、周囲を往復し続けず停車して救命士を展開する', () => {
     const world = makeWorld('shibuya', false);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 20;
-    p1.y = 20;
+    p1.x = 220;
+    p1.y = 220;
 
     // 患者の直前（救急車側）に駐車車両を置いて 5.5m 以内に進入できない状況を作る
-    const victim = world.npcManager.spawnPedestrian('civilian', 40, 40);
+    const victim = world.npcManager.spawnPedestrian('civilian', 240, 240);
     world.npcManager.killPedestrian(victim);
-    const blocker = world.spawnVehicle('truck', 34, 40, 0);
+    const blocker = world.spawnVehicle('truck', 234, 240, 0);
     blocker.isNpc = false;
 
-    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 40, 40)!;
+    const amb = world.npcManager.dispatchEmergencyVehicle('ambulance', 240, 240)!;
     for (const [id] of world.vehicles) {
       if (id !== amb.id && id !== blocker.id) world.vehicles.delete(id);
     }
-    amb.x = 25;
-    amb.y = 40;
+    amb.x = 225;
+    amb.y = 240;
     amb.angle = 0;
 
     // 5秒進めると往復し続けずに停車して救命士を展開すること

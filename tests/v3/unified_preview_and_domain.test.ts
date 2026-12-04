@@ -3,6 +3,7 @@ import {
   buildRoadNetworkGeometry,
   buildTerrainChunkMeshVertices,
   evaluateTerrainElevation,
+  getProjectTerrainSurface,
   placeChunkBlocks,
   resolveWorldObjects,
 } from '../../domain/index';
@@ -269,7 +270,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     const v = viaductRoad.layer1RoadVertices;
     for (let i = 0; i < v.length; i += 3) {
       const ground = evaluateTerrainElevation(project.terrainCells, project.spec.chunksX, v[i], v[i + 2]).z;
-      expect(v[i + 1]).toBeCloseTo(ground + 10 + 0.25, 3); // +10m 高架（路面オフセット 0.25m）
+      expect(v[i + 1]).toBeCloseTo(ground + 10 + 0.05, 3); // +10m 高架（路面オフセット 0.05m）
     }
 
     // custom 高さ指定とタイル標高との差で自動判別
@@ -290,6 +291,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     project.edges[0].elevationMode = 'ground';
 
     const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX);
+    const surface = getProjectTerrainSurface(project);
     // 左端・右端の頂点で高さが異なる (横傾斜に追従している) ため、異なるY値が複数存在すること
     const ySet = new Set<number>();
     for (let i = 0; i < road.layer1RoadVertices.length; i += 3) {
@@ -298,8 +300,8 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
       const vz = road.layer1RoadVertices[i + 2];
       if (Math.abs(vx - 50) < 15) {
         ySet.add(Number(vy.toFixed(2)));
-        // 路面頂点は各地点の地形標高より上にあること (地形に埋まらない)
-        const groundZ = evaluateTerrainElevation(project.terrainCells, project.spec.chunksX, vx, vz).z;
+        // 路面頂点は各地点の描画地形メッシュ標高より上にあること (地形に埋まらない)
+        const groundZ = surface.meshHeightAt(vx, vz);
         expect(vy).toBeGreaterThan(groundZ);
       }
     }

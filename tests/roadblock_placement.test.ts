@@ -68,16 +68,39 @@ describe('ロードブロックの道路限定・車線数対応配置', () => {
    * @param map - 検索対象の CityMap
    * @returns 見つかった道路タイル座標と進行方向角度。存在しない場合は null
    */
+  /**
+   * 指定座標から東西方向に2タイル幅の道路区間が連続しているか判定する
+   * @param map - 検索対象の CityMap
+   * @param tx - 基準タイル X
+   * @param ty - 基準タイル Y
+   * @returns 2車線幅道路区間なら true
+   */
+  function isTwoLaneSpan(map: WorldState['map'], tx: number, ty: number): boolean {
+    for (let dx = -8; dx <= 2; dx++) {
+      const cx = tx + dx;
+      const upRoad = map.tiles[(ty - 1) * map.width + cx] === TileType.ROAD;
+      const curRoad = map.tiles[ty * map.width + cx] === TileType.ROAD;
+      const downRoad = map.tiles[(ty + 1) * map.width + cx] === TileType.ROAD;
+      const down2Road = map.tiles[(ty + 2) * map.width + cx] === TileType.ROAD;
+      if (upRoad || !curRoad || !downRoad || down2Road) return false;
+    }
+    return true;
+  }
+
+  /**
+   * ロードブロック用の2車線東西道路を探索する
+   * @param map - 検索対象の CityMap
+   * @returns 見つかった道路タイル座標と進行方向角度
+   */
   function findTwoLaneEastRoadForRoadblock(map: WorldState['map']): { tx: number; ty: number; angle: number } | null {
-    for (let ty = 12; ty < map.height - 12; ty++) {
-      for (let tx = 12; tx < map.width - 12; tx++) {
-        if (map.tiles[ty * map.width + tx] !== TileType.ROAD) continue;
-        const upRoad = map.tiles[(ty - 1) * map.width + tx] === TileType.ROAD;
-        const downRoad = map.tiles[(ty + 1) * map.width + tx] === TileType.ROAD;
-        const down2Road = map.tiles[(ty + 2) * map.width + tx] === TileType.ROAD;
-        if (!upRoad && downRoad && !down2Road && map.tiles[ty * map.width + (tx - 8)] === TileType.ROAD) {
-          return { tx, ty, angle: 0 };
-        }
+    const pb = map.playableBounds;
+    const minTx = pb?.hasBorder ? Math.ceil(pb.minX / map.tileSize) + 10 : 12;
+    const maxTx = pb?.hasBorder ? Math.floor(pb.maxX / map.tileSize) - 10 : map.width - 12;
+    const minTy = pb?.hasBorder ? Math.ceil(pb.minY / map.tileSize) + 4 : 12;
+    const maxTy = pb?.hasBorder ? Math.floor(pb.maxY / map.tileSize) - 4 : map.height - 12;
+    for (let ty = minTy; ty < maxTy; ty++) {
+      for (let tx = minTx; tx < maxTx; tx++) {
+        if (isTwoLaneSpan(map, tx, ty)) return { tx, ty, angle: 0 };
       }
     }
     return null;

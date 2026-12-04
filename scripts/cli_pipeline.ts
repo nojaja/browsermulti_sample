@@ -1161,9 +1161,16 @@ interface V2MapJson {
 
 /**
  * 既存 v2 マップ JSON (TopologyData) を v3 MapProject (200mチャンク/メートル座標) へ変換する
+ * 既に v3 MapProject 形式である場合はそのまま返す。
+ * @param v2 - v2 マップ JSON または v3 MapProject
+ * @returns v3 MapProject
  */
-export function convertV2MapToV3Project(v2: V2MapJson): MapProject {
-  const topo = v2.topology;
+export function convertV2MapToV3Project(v2: V2MapJson | MapProject): MapProject {
+  if ('version' in v2 && v2.version === '3.0' && !('topology' in v2 && v2.topology)) {
+    return v2;
+  }
+  const v2Map = v2 as V2MapJson;
+  const topo = v2Map.topology;
   const tileMeters = topo.tileMeters ?? 4;
   const worldW = topo.gridSize.width * tileMeters;
   const worldH = topo.gridSize.height * tileMeters;

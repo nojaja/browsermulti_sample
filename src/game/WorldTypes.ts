@@ -81,6 +81,7 @@ export interface VehicleEntity {
   sirenActive: boolean;
   braking: boolean;
   handbraking: boolean;
+  drifting?: boolean;
   skidding: boolean;
   tireCoat: TireCoatCode;
   throttleActive: boolean;
@@ -98,6 +99,7 @@ export interface VehicleEntity {
   wreckTimer: number;
   isPoliceNpc: boolean;
   policeTargetId: string | null;
+  isAnchorPinning?: boolean;
   vehicleWeapon: 'machine_gun' | 'oil_slick' | 'mine' | 'car_bomb' | null;
   vehicleWeaponAmmo: number;
   vehicleFireCooldown: number;
@@ -411,6 +413,6 @@ export interface IWorldState {
   bustPlayer(playerId: string): void;
   getTileAtWorld(wx: number, wy: number): TileType;
   getBiomeAtWorld(wx: number, wy: number): BiomeId;
-  getGroundElevationAt(wx: number, wy: number): number;
+  getGroundElevationAt(wx: number, wy: number, actorZ?: number): number;
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean;
 }

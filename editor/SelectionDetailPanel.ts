@@ -91,9 +91,18 @@ export function renderSelectionDetail(
     return;
   }
   if (sel.kind === 'node') {
+    const curOv = sel.override ?? '';
     panel.innerHTML =
-      `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)` +
+      `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)<br/>` +
+      `<b>交差点バリエーション:</b><br/>` +
+      `<select id="detail-node-override" style="${SELECT_STYLE}">` +
+      optionHtml('', '通常交差点 (デフォルト)', curOv === '') +
+      optionHtml('no_crosswalk', '歩道無し交差点', curOv === 'no_crosswalk') +
+      optionHtml('scramble', 'スクランブル交差点', curOv === 'scramble') +
+      optionHtml('none', 'なし (接続・分岐点)', curOv === 'none') +
+      `</select>` +
       DELETE_BTN_HTML;
+    bindNodeDetail(layerCtrl, onEdited);
     bindDeleteButton(layerCtrl, onEdited);
   } else if (sel.kind === 'object') {
     panel.innerHTML = objectDetailHtml(sel, manifest) + DELETE_BTN_HTML;
@@ -113,6 +122,22 @@ export function renderSelectionDetail(
     bindEdgeDetail(layerCtrl, onEdited);
     bindDeleteButton(layerCtrl, onEdited);
   }
+}
+
+/**
+ * 処理名: ノード詳細の入力配線
+ * @param layerCtrl 編集コントローラ
+ * @param onEdited 編集後の再描画処理
+ */
+function bindNodeDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
+  const ovSel = document.getElementById('detail-node-override') as HTMLSelectElement | null;
+  ovSel?.addEventListener('change', () => {
+    const val = ovSel.value;
+    const override =
+      val === 'no_crosswalk' || val === 'scramble' || val === 'none' ? val : undefined;
+    layerCtrl.updateSelectedNode({ override });
+    onEdited();
+  });
 }
 
 /**
@@ -253,6 +278,7 @@ function tileDetailHtml(sel: TileSel): string {
     optionHtml('plaza', '広場', curRole === 'plaza') +
     optionHtml('water', '水域', curRole === 'water') +
     optionHtml('industrial', '工業・倉庫', curRole === 'industrial') +
+    optionHtml('station', '駅', curRole === 'station') +
     `</select>`
   );
 }
@@ -378,15 +404,24 @@ function edgeDetailHtml(sel: EdgeSel): string {
     `</select><br/>` +
     `<b>線の太さ (車線規模):</b><br/>` +
     `<select id="detail-edge-profile" style="${SELECT_STYLE}">` +
+    optionHtml('R1_1L', '1車線・一方通行 (R0: 3.5m)', sel.roadProfile === 'R1_1L') +
     optionHtml('R1_2L', '2車線 (R1: 6.5m)', sel.roadProfile === 'R1_2L') +
     optionHtml('R2_4L', '4車線 (R2: 13.0m)', sel.roadProfile === 'R2_4L') +
     optionHtml('R3_4L_MED', '4車線+分離帯 (R3: 16.0m)', sel.roadProfile === 'R3_4L_MED') +
     optionHtml('R4_6L_MED', '6車線+分離帯 (R4: 22.5m)', sel.roadProfile === 'R4_6L_MED') +
     `</select><br/>` +
+    (sel.roadProfile === 'R1_1L'
+      ? `<b>進行方向 (1車線):</b><br/>` +
+        `<select id="detail-edge-oneway" style="${SELECT_STYLE}">` +
+        optionHtml('forward', `順方向 (${sel.from} → ${sel.to})`, (sel.onewayDirection ?? 'forward') === 'forward') +
+        optionHtml('backward', `逆方向 (${sel.to} → ${sel.from})`, sel.onewayDirection === 'backward') +
+        `</select><br/>`
+      : '') +
     `<b>標高モード:</b><br/>` +
     `<select id="detail-edge-elev" style="${SELECT_STYLE}">` +
     optionHtml('ground', '地上 (タイル標高に追随)', sel.elevationMode === 'ground') +
     optionHtml('viaduct', '高架橋 (タイル+10m)', sel.elevationMode === 'viaduct') +
+    optionHtml('ramp', '取付道路 (地上〜高架接続)', sel.elevationMode === 'ramp') +
     optionHtml('custom', '高さ指定 (差分でトンネル/崖自動判別)', sel.elevationMode === 'custom') +
     `</select><br/>` +
     customHeightHtml +
@@ -408,6 +443,11 @@ function bindEdgeDetail(layerCtrl: EditorLayerController, onEdited: () => void):
   const profSel = document.getElementById('detail-edge-profile') as HTMLSelectElement | null;
   profSel?.addEventListener('change', () => {
     layerCtrl.updateSelectedEdge({ roadProfile: profSel.value as RoadProfileId });
+    onEdited();
+  });
+  const onewaySel = document.getElementById('detail-edge-oneway') as HTMLSelectElement | null;
+  onewaySel?.addEventListener('change', () => {
+    layerCtrl.updateSelectedEdge({ onewayDirection: onewaySel.value as 'forward' | 'backward' });
     onEdited();
   });
   const elevSel = document.getElementById('detail-edge-elev') as HTMLSelectElement | null;

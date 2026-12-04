@@ -3,6 +3,7 @@ import { VEHICLES } from '../src/game/constants';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, TileType } from '../src/map/MapData';
+import { findOpenFlatArea } from './helpers/openArea';
 import { CROSS_CENTER, crossRoads, gedge, gnode, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 
 type TestCityMap = WorldState['map'];
@@ -183,12 +184,19 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('前方を車両に塞がれると通常NPCは停車してクラクション (honking) を鳴らす', () => {
     const world = makeWorld();
+    const spot = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 2,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    })!;
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 45;
-    p1.y = 45;
+    p1.x = spot.x + 25;
+    p1.y = spot.y + 25;
     // 道路上に2台を直列配置（前方の車両は停止中）
-    world.spawnVehicle('sedan', 20, 20, 0);
-    const follower = world.npcManager.spawnNpcVehicle('compact', 15.5, 20, 0);
+    world.spawnVehicle('sedan', spot.x, spot.y, 0);
+    const follower = world.npcManager.spawnNpcVehicle('compact', spot.x - 4.5, spot.y, 0);
     follower.vx = 10;
 
     for (let i = 0; i < 45; i++) world.step(1 / 60);
@@ -200,10 +208,10 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   it('サイレン吹鳴中の車両が接近すると通常NPCは減速・退避停車する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const npc = world.npcManager.spawnNpcVehicle('sedan', 30, 20, 0);
+    const npc = world.npcManager.spawnNpcVehicle('sedan', 230, 220, 0);
     npc.vx = 14;
 
-    const sirenCar = world.spawnVehicle('police', 20, 20, 0);
+    const sirenCar = world.spawnVehicle('police', 220, 220, 0);
     sirenCar.driverId = p1.id;
     p1.vehicleId = sirenCar.id;
     p1.x = sirenCar.x;
@@ -251,15 +259,21 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   });
 
   it('前方を塞がれた通常NPC車両はクラクション待機後、左右の開いている方へ迂回する', () => {
-    const world = makeWorld();
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('w', 40, 100), gnode('e', 160, 100)],
+      edges: [gedge('w', 'e', 'R2_2L')],
+    });
+    const spot = { x: 80, y: 100 };
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 45;
-    p1.y = 45;
-    const startY = 20;
-    // 前方と左側を停止車両で塞ぎ、右側 (y > 20) を開けておく
-    world.spawnVehicle('sedan', 24.5, startY, 0);
-    world.spawnVehicle('sedan', 22.0, startY - 3.0, 0);
-    const npc = world.npcManager.spawnNpcVehicle('compact', 20, startY, 0);
+    p1.x = spot.x + 25;
+    p1.y = spot.y + 25;
+    const startY = spot.y;
+    // 前方と左側を停止車両で塞ぎ、右側 (y > startY) を開けておく
+    world.spawnVehicle('sedan', spot.x + 4.5, startY, 0);
+    world.spawnVehicle('sedan', spot.x + 2.0, startY - 3.0, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', spot.x, startY, 0);
     npc.vx = 8;
 
     // 0.5秒時点ではクラクションを鳴らして待機
@@ -269,16 +283,16 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     // さらに3秒進めると、開いている右側 (y > startY) へ迂回して前方車両をやり過ごす
     for (let i = 0; i < 180; i++) world.step(1 / 60);
     expect(npc.y).toBeGreaterThan(startY + 1.2);
-    expect(npc.x).toBeGreaterThan(24.5);
+    expect(npc.x).toBeGreaterThan(spot.x + 4.5);
   });
 
   it('前方も左右も塞がれている場合、NPC乗車車両はバックして進行方向を切り替える', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 45;
-    p1.y = 45;
-    const startX = 25;
-    const startY = 20;
+    p1.x = 245;
+    p1.y = 245;
+    const startX = 225;
+    const startY = 220;
     // 前方・左斜め前・右斜め前を塞ぎ、後方だけを開ける
     world.spawnVehicle('truck', startX + 4.2, startY, 0);
     world.spawnVehicle('truck', startX + 2.0, startY - 3.0, 0);
@@ -300,28 +314,35 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('追跡・移動中のNPC車両も進行方向が塞がれている場合は開いている側へ迂回する', () => {
     const world = makeWorld(true);
+    const spot = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 2,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    })!;
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 45;
-    p1.y = 20;
+    p1.x = spot.x + 25;
+    p1.y = spot.y;
     p1.wantedLevel = 1;
 
-    // パトカーの前方と右側を塞ぎ、左側 (y < 20) を開ける
-    world.spawnVehicle('truck', 24.5, 20, 0);
-    world.spawnVehicle('truck', 22.0, 23.0, 0);
-    const copCar = world.npcManager.spawnNpcVehicle('police', 20, 20, 0, 'police');
+    // パトカーの前方と右側を塞ぎ、左側 (y < spot.y) を開ける
+    world.spawnVehicle('truck', spot.x + 4.5, spot.y, 0);
+    world.spawnVehicle('truck', spot.x + 2.0, spot.y + 3.0, 0);
+    const copCar = world.npcManager.spawnNpcVehicle('police', spot.x, spot.y, 0, 'police');
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
     copCar.aiDriver!.targetEntityId = p1.id;
 
-    let minY = 20;
+    let minY = spot.y;
     for (let i = 0; i < 150; i++) {
       world.step(1 / 60);
       if (copCar.y < minY) minY = copCar.y;
     }
 
     // 開いている左側へ迂回しつつ前方へ進んでいること
-    expect(minY).toBeLessThan(18.8);
-    expect(copCar.x).toBeGreaterThan(24.5);
+    expect(minY).toBeLessThan(spot.y - 1.2);
+    expect(copCar.x).toBeGreaterThan(spot.x + 4.5);
   });
 
   it('迂回やバックして進行方向を切り替えた後は近くの道路を走るように方向を調整する', () => {
@@ -468,15 +489,18 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('車両は進行方向の目の前にプレイヤーが居る場合はブレーキをかけて止まり、居なくなったら再び進行する', () => {
     const world = makeWorld();
+    world.vehicles.clear();
     const { x: roadX, y: roadY } = findClearEastRoadPos(world.map);
 
     const p1 = world.addPlayer('p1', 'Alice', false);
     const npc = world.npcManager.spawnNpcVehicle('sedan', roadX, roadY, 0);
     npc.aiControlMode = 'physics';
     npc.vx = 10;
+    npc.z = world.getGroundElevationAt(npc.x, npc.y);
     // 進行方向 (angle=0, +X) の目の前にプレイヤーを配置
     p1.x = roadX + 4.0;
     p1.y = roadY;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
 
     for (let i = 0; i < 90; i++) {
       world.step(1 / 60);

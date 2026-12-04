@@ -87,6 +87,7 @@ export function makeRoadGraphWorld(
   if (!base) throw new Error('shibuya の v3 マップが未登録');
   const project: MapProject = {
     ...base,
+    spec: { ...base.spec, hasBorderPadding: false },
     nodes: graph.nodes,
     edges: graph.edges,
     objects: graph.objects ?? [],

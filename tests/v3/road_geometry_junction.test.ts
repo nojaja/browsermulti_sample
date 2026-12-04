@@ -352,12 +352,12 @@ describe('§5〜§6 デカール・プロップ・出力', () => {
     expect(mesh.layer4PropPlacements.filter((p) => p.assetId === 'traffic_light_standard')).toHaveLength(3);
   });
 
-  it('層の高さ: 車道 +0.25m、歩道 +0.32m（縁石段差を維持）', () => {
+  it('層の高さ: 車道 +0.05m、歩道 +0.12m（縁石段差を維持）', () => {
     const { nodes, edges } = radial([0, 90, 180, 270]);
     const mesh = buildRoadNetworkGeometry(nodes, edges);
-    for (let i = 1; i < mesh.layer1RoadVertices.length; i += 3) expect(mesh.layer1RoadVertices[i]).toBeCloseTo(0.25);
+    for (let i = 1; i < mesh.layer1RoadVertices.length; i += 3) expect(mesh.layer1RoadVertices[i]).toBeCloseTo(0.05);
     for (let i = 1; i < mesh.layer1SidewalkVertices.length; i += 3)
-      expect(mesh.layer1SidewalkVertices[i]).toBeCloseTo(0.32);
+      expect(mesh.layer1SidewalkVertices[i]).toBeCloseTo(0.12);
   });
 
   it('junctions と intersectionCores はレイアウトの交差点舗装と一致する', () => {

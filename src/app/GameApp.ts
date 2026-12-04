@@ -8,6 +8,7 @@ const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 
 import QRCode from 'qrcode';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { ShadowField } from '../../domain/placement/projectedShadow';
 import {
   AudioEngine,
@@ -207,7 +208,8 @@ export class GameApp {
 
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
-  private ambientLight: THREE.AmbientLight | null = null;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private hemiLight: THREE.HemisphereLight | null = null;
   private sunLight: THREE.DirectionalLight | null = null;
   private cameraCtrl: CameraController | null = null;
   private chunkRenderer: ChunkRenderer | null = null;
@@ -1896,10 +1898,19 @@ export class GameApp {
     const palette = getTimeOfDayPalette(tod);
     if (this.scene) {
       this.scene.background = new THREE.Color(palette.skyHex);
+      this.scene.environmentIntensity = palette.environmentIntensity;
+      if (this.scene.fog instanceof THREE.Fog) {
+        this.scene.fog.color.setHex(palette.fogHex);
+        this.scene.fog.near = palette.fogNear;
+        this.scene.fog.far = palette.fogFar;
+      } else {
+        this.scene.fog = new THREE.Fog(palette.fogHex, palette.fogNear, palette.fogFar);
+      }
     }
-    if (this.ambientLight) {
-      this.ambientLight.color.setHex(palette.ambientHex);
-      this.ambientLight.intensity = palette.ambientIntensity;
+    if (this.hemiLight) {
+      this.hemiLight.color.setHex(palette.ambientHex);
+      this.hemiLight.groundColor.setHex(palette.groundHex);
+      this.hemiLight.intensity = palette.ambientIntensity;
     }
     if (this.sunLight) {
       this.sunLight.color.setHex(palette.sunHex);
@@ -2381,18 +2392,32 @@ export class GameApp {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(viewW, viewH);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
     this.container.appendChild(this.renderer.domElement);
     this.bindMouseInput(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(palette.skyHex);
+    this.scene.fog = new THREE.Fog(palette.fogHex, palette.fogNear, palette.fogFar);
+    this.scene.environmentIntensity = palette.environmentIntensity;
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const roomEnv = new RoomEnvironment();
+      this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+      this.scene.environment = this.envRenderTarget.texture;
+      roomEnv.dispose();
+      pmrem.dispose();
+    } catch {
+      this.envRenderTarget = null;
+    }
 
-    const ambient = new THREE.AmbientLight(palette.ambientHex, palette.ambientIntensity);
+    const hemi = new THREE.HemisphereLight(palette.ambientHex, palette.groundHex, palette.ambientIntensity);
     const dir = new THREE.DirectionalLight(palette.sunHex, palette.sunIntensity);
     dir.position.set(40, 80, 30);
-    this.ambientLight = ambient;
+    this.hemiLight = hemi;
     this.sunLight = dir;
-    this.scene.add(ambient, dir);
+    this.scene.add(hemi, dir);
 
     const v3Project = getCachedV3MapProject(world.map.id);
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals);
@@ -2852,7 +2877,21 @@ export class GameApp {
     this.updateVehicleRadioState(veh, lastSampledInput);
 
     const speed = veh ? Math.hypot(veh.vx, veh.vy) : Math.hypot(local.vx, local.vy);
-    this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category);
+    const isAirborne = veh ? veh.z > this.world.getGroundElevationAt(veh.x, veh.y, veh.z) + 0.15 : false;
+    const engineExtras = veh
+      ? {
+          airborne: isAirborne,
+          throttleActive:
+            veh.throttleActive || (isAirborne && Boolean(lastSampledInput && lastSampledInput.moveY < -0.1)),
+          braking: veh.braking,
+          handbraking: veh.handbraking,
+          drifting: Boolean(veh.drifting),
+          skidding: veh.skidding,
+          latSpeed: Math.abs(veh.vx * -Math.sin(veh.angle) + veh.vy * Math.cos(veh.angle)),
+          maxSpeed: VEHICLES[veh.category].maxSpeed,
+        }
+      : undefined;
+    this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category, engineExtras);
 
     this.updateSpatialAmbienceForPlayer(local, Boolean(veh));
     this.touchOverlay.setInVehicle(Boolean(veh));
@@ -3698,6 +3737,7 @@ export class GameApp {
 export interface ThreeResourceHolder {
   spriteRenderer: { dispose(): void } | null;
   renderer: { dispose(): void } | null;
+  envRenderTarget?: { dispose(): void } | null;
   scene: THREE.Scene | null;
   v3WorldGroup: THREE.Group | null;
   chunkRenderer: ChunkRenderer | null;
@@ -3711,6 +3751,10 @@ export function disposeThreeResources(target: ThreeResourceHolder): void {
   if (target.spriteRenderer) {
     target.spriteRenderer.dispose();
     target.spriteRenderer = null;
+  }
+  if (target.envRenderTarget) {
+    target.envRenderTarget.dispose();
+    target.envRenderTarget = null;
   }
   if (target.renderer) {
     target.renderer.dispose();

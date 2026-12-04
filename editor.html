@@ -280,6 +280,7 @@
             <span class="graph-place"><button data-place-role="plaza" style="border-left:6px solid #cbd5e1;">広場</button></span>
             <span class="graph-place"><button data-place-role="water" style="border-left:6px solid #2563eb;">水域</button></span>
             <span class="graph-place"><button data-place-role="industrial" style="border-left:6px solid #a855f7;">工業・倉庫</button></span>
+            <span class="graph-place"><button data-place-role="station" style="border-left:6px solid #f97316;">駅</button></span>
             <span id="tile-place-label" style="color:#94a3b8;"></span>
             <span id="tile-radius-label">ペン半径: 1ブロック</span>
           </span>
@@ -302,24 +303,38 @@
 
         <div id="workspace-2d" class="workspace">
           <aside id="left-panel" class="left-panel">
-            <h2>配置オブジェクト種別</h2>
-            <div class="role-grid">
-              <button data-obj-kind="pickup_weapon" class="active" style="border-color:#ef4444;">武器アイテム</button>
-              <button data-obj-kind="pickup_health" style="border-color:#22c55e;">回復アイテム</button>
-              <button data-obj-kind="pickup_armor" style="border-color:#38bdf8;">アーマー</button>
-              <button data-obj-kind="pickup_powerup" style="border-color:#a855f7;">パワーアップ</button>
-              <button data-obj-kind="lamp" style="border-color:#facc15;">街灯</button>
-              <button data-obj-kind="vending" style="border-color:#0ea5e9;">自販機</button>
-              <button data-obj-kind="traffic_light" style="border-color:#f97316;">信号機</button>
-              <button data-obj-kind="paint_shop" style="border-color:#eab308;">塗装修理</button>
-              <button data-obj-kind="crusher" style="border-color:#dc2626;">クラッシャー</button>
-              <button data-obj-kind="other_asset" style="border-color:#94a3b8;">その他アセット</button>
+            <div id="left-panel-graph" style="display:none;">
+              <h2>交差点ノード設定</h2>
+              <label for="graph-node-override-select" style="display:block;margin-bottom:4px;color:#cbd5e1;">交差点バリエーション:</label>
+              <select id="graph-node-override-select" style="width:100%;margin-bottom:8px;">
+                <option value="">通常交差点 (デフォルト)</option>
+                <option value="no_crosswalk">歩道無し交差点</option>
+                <option value="scramble">スクランブル交差点</option>
+              </select>
+              <div id="graph-node-override-hint" style="color:#94a3b8;line-height:1.5;">
+                ノード選択中はそのノードを変更し、未選択時は新規配置ノードの種別として適用されます。
+              </div>
             </div>
-            <h2>配置アセット (asset-manifest.json)</h2>
-            <select id="asset-select" style="width:100%"></select>
-            <div id="asset-info" style="margin-top:6px;color:#94a3b8;"></div>
-            <h2>一括操作</h2>
-            <button id="btn-bulk-place-objects" style="width:100%;">道路沿い一括配置</button>
+            <div id="left-panel-object">
+              <h2>配置オブジェクト種別</h2>
+              <div class="role-grid">
+                <button data-obj-kind="pickup_weapon" class="active" style="border-color:#ef4444;">武器アイテム</button>
+                <button data-obj-kind="pickup_health" style="border-color:#22c55e;">回復アイテム</button>
+                <button data-obj-kind="pickup_armor" style="border-color:#38bdf8;">アーマー</button>
+                <button data-obj-kind="pickup_powerup" style="border-color:#a855f7;">パワーアップ</button>
+                <button data-obj-kind="lamp" style="border-color:#facc15;">街灯</button>
+                <button data-obj-kind="vending" style="border-color:#0ea5e9;">自販機</button>
+                <button data-obj-kind="traffic_light" style="border-color:#f97316;">信号機</button>
+                <button data-obj-kind="paint_shop" style="border-color:#eab308;">塗装修理</button>
+                <button data-obj-kind="crusher" style="border-color:#dc2626;">クラッシャー</button>
+                <button data-obj-kind="other_asset" style="border-color:#94a3b8;">その他アセット</button>
+              </div>
+              <h2>配置アセット (asset-manifest.json)</h2>
+              <select id="asset-select" style="width:100%"></select>
+              <div id="asset-info" style="margin-top:6px;color:#94a3b8;"></div>
+              <h2>一括操作</h2>
+              <button id="btn-bulk-place-objects" style="width:100%;">道路沿い一括配置</button>
+            </div>
           </aside>
 
           <div id="viewport" class="viewport">

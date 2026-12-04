@@ -30,8 +30,13 @@ export function findOpenFlatArea(world: WorldState, options: OpenAreaOptions): {
   const allowed = options.allowedTiles ?? [TileType.ROAD];
   const hw = options.halfWidthTiles;
   const hh = options.halfHeightTiles;
-  for (let ty = hh + 1; ty < map.height - hh - 1; ty++) {
-    for (let tx = hw + 1; tx < map.width - hw - 1; tx++) {
+  const pb = map.playableBounds;
+  const minTx = pb?.hasBorder ? Math.ceil(pb.minX / ts) + hw + 1 : hw + 1;
+  const maxTx = pb?.hasBorder ? Math.floor(pb.maxX / ts) - hw - 1 : map.width - hw - 1;
+  const minTy = pb?.hasBorder ? Math.ceil(pb.minY / ts) + hh + 1 : hh + 1;
+  const maxTy = pb?.hasBorder ? Math.floor(pb.maxY / ts) - hh - 1 : map.height - hh - 1;
+  for (let ty = minTy; ty < maxTy; ty++) {
+    for (let tx = minTx; tx < maxTx; tx++) {
       const baseZ = world.getGroundElevationAt((tx + 0.5) * ts, (ty + 0.5) * ts);
       if (isAreaOpenAndFlat(world, tx, ty, hw, hh, allowed, baseZ)) {
         return { x: (tx + 0.5) * ts, y: (ty + 0.5) * ts };

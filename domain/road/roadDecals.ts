@@ -8,8 +8,8 @@ import type { TerrainSurface } from '../terrain/terrainSurface';
 
 type Vec2 = [number, number];
 
-/** 路面標示の層オフセット（区画線 +0.35m より上） */
-export const DECAL_SURFACE_OFFSET = 0.37;
+/** 路面標示の層オフセット（区画線 +0.15m より上） */
+export const DECAL_SURFACE_OFFSET = 0.17;
 const STRIPE_ALONG = 2.4;
 const STRIPE_ACROSS = 0.48;
 const STRIPE_PITCH = 1.05;
@@ -31,9 +31,10 @@ export interface DecalPlacement {
  */
 export function decalQuads(d: DecalPlacement): Vec2[][] {
   if (d.kind === 'stop_line') return [placedRect(d, STOP_LINE_ALONG, d.width ?? 4, 0)];
+  const along = d.kind === 'scramble_crosswalk' ? 2.6 : STRIPE_ALONG;
   const count = Math.max(3, Math.floor((d.width ?? 6) / STRIPE_PITCH));
   const out: Vec2[][] = [];
-  for (let i = 0; i < count; i++) out.push(placedRect(d, STRIPE_ALONG, STRIPE_ACROSS, (i - (count - 1) / 2) * STRIPE_PITCH));
+  for (let i = 0; i < count; i++) out.push(placedRect(d, along, STRIPE_ACROSS, (i - (count - 1) / 2) * STRIPE_PITCH));
   return out;
 }
 

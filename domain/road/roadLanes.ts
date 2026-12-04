@@ -9,6 +9,7 @@ import { roadHalfWidth } from './profiles';
 
 /** 片側の車線数 */
 const LANES_PER_SIDE: Record<RoadProfileId, number> = {
+  R1_1L: 1,
   R1_2L: 1,
   R2_4L: 2,
   R3_4L_MED: 2,
@@ -36,6 +37,7 @@ export function edgeLineOffset(profile: RoadProfileId): number {
  */
 export function laneBoundaries(profile: RoadProfileId): number[] {
   const outer = edgeLineOffset(profile);
+  if (profile === 'R1_1L') return [outer, -outer];
   const inner = MEDIAN_PROFILES.has(profile) ? MEDIAN_INNER : 0;
   const n = LANES_PER_SIDE[profile];
   if (n === 2) return [outer, roadHalfWidth(profile) * 0.5, inner];
@@ -58,5 +60,6 @@ export function laneCenters(profile: RoadProfileId): number[] {
  * @returns 距離 [m]
  */
 export function laneDashOffsets(profile: RoadProfileId): number[] {
+  if (profile === 'R1_1L') return [];
   return laneBoundaries(profile).slice(1, -1);
 }

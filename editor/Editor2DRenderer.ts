@@ -3,6 +3,7 @@ import {
   type AssetManifest,
   type BlueprintSlot,
   CHUNK_METERS,
+  getPlayableWorldBounds,
   type MapProject,
   PLACEMENT_BLOCK_METERS,
   type RoadProfileId,
@@ -30,6 +31,7 @@ import {
 import { OBJECT_KIND_META } from './objectKindMeta';
 
 const PROFILE_PX_WIDTH: Record<RoadProfileId, number> = {
+  R1_1L: 3.5,
   R1_2L: 6.5,
   R2_4L: 13.0,
   R3_4L_MED: 16.0,
@@ -319,6 +321,31 @@ function drawChunkGrid(dc: DrawContext): void {
     ctx.lineTo(sx1, sy);
     ctx.stroke();
   }
+  drawPlayableBorderOverlay(dc);
+}
+
+/**
+ * 処理名: 外周1チャンク（進入禁止エリア）のオーバーレイ描画
+ * @param dc 描画コンテキスト
+ */
+function drawPlayableBorderOverlay(dc: DrawContext): void {
+  const { ctx, project: p } = dc;
+  const bounds = getPlayableWorldBounds(p.spec.chunksX, p.spec.chunksY, Boolean(p.spec.hasBorderPadding));
+  if (!bounds.hasBorder) return;
+  const [x0, y0] = dc.toScreen(0, 0);
+  const [x1, y1] = dc.toScreen(p.spec.chunksX * CHUNK_METERS, p.spec.chunksY * CHUNK_METERS);
+  const [px0, py0] = dc.toScreen(bounds.minX, bounds.minY);
+  const [px1, py1] = dc.toScreen(bounds.maxX, bounds.maxY);
+
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.08)';
+  ctx.fillRect(x0, y0, x1 - x0, py0 - y0);
+  ctx.fillRect(x0, py1, x1 - x0, y1 - py1);
+  ctx.fillRect(x0, py0, px0 - x0, py1 - py0);
+  ctx.fillRect(px1, py0, x1 - px1, py1 - py0);
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px0, py0, px1 - px0, py1 - py0);
 }
 
 /**
@@ -348,6 +375,26 @@ function drawGraph(dc: DrawContext): void {
  * 処理名: ノード描画
  * @param dc 描画コンテキスト
  */
+/**
+ * 処理名: ノード表示色決定
+ * @param node ノード
+ * @param isHovered ホバー中か
+ * @param isSelected 選択中か
+ * @returns CSS カラー文字列
+ */
+function resolveNodeColor(node: MapProject['nodes'][number], isHovered: boolean, isSelected: boolean): string {
+  if (isSelected) return SELECTED_COLOR;
+  if (isHovered) return HOVER_COLOR;
+  if (node.override === 'scramble') return '#ec4899';
+  if (node.override === 'no_crosswalk') return '#64748b';
+  if (node.override === 'none') return '#94a3b8';
+  return '#f8fafc';
+}
+
+/**
+ * 処理名: グラフノード描画
+ * @param dc 描画コンテキスト
+ */
 function drawNodes(dc: DrawContext): void {
   const { ctx } = dc;
   // 選択中の線の末端も選択色で表示する
@@ -356,11 +403,21 @@ function drawNodes(dc: DrawContext): void {
     const [sx, sy] = dc.toScreen(node.x, node.y);
     const isHovered = dc.hoverTarget?.kind === 'node' && dc.hoverTarget.id === node.id;
     const isSelected = (dc.sel?.kind === 'node' && dc.sel.id === node.id) || selectedEnds.has(node.id);
-    const baseColor = isHovered ? HOVER_COLOR : '#f8fafc';
-    ctx.fillStyle = isSelected ? SELECTED_COLOR : baseColor;
+    const r = node.override === 'none' ? Math.max(3, 4 * dc.zoom) : Math.max(4, 6 * dc.zoom);
+    ctx.fillStyle = resolveNodeColor(node, isHovered, isSelected);
     ctx.beginPath();
-    ctx.arc(sx, sy, Math.max(4, 6 * dc.zoom), 0, Math.PI * 2);
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fill();
+    if (node.override === 'scramble') {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx - r * 0.6, sy - r * 0.6);
+      ctx.lineTo(sx + r * 0.6, sy + r * 0.6);
+      ctx.moveTo(sx + r * 0.6, sy - r * 0.6);
+      ctx.lineTo(sx - r * 0.6, sy + r * 0.6);
+      ctx.stroke();
+    }
   }
 }
 
@@ -418,7 +475,52 @@ function drawEdge(
   ctx.strokeStyle = isSelectedEdge ? SELECTED_COLOR : baseColor;
   ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[edge.roadProfile] * dc.zoom) + (isSelectedEdge || isHovered ? 4 : 0);
   strokeConnector(dc, edge.geometryType, a, b, edge.controlPoints);
+  if (edge.roadProfile === 'R1_1L') drawOnewayArrow(dc, edge, a, b);
   if (dc.activeLayer === 'graph') drawEdgeHandles(dc, edge, a, b, isSelectedEdge);
+}
+
+/**
+ * 処理名: 1車線一方通行エッジの進行方向矢印線描画（オートシェイプ矢印線方式）
+ * @param dc 描画コンテキスト
+ * @param edge エッジ
+ * @param a 始点ノード
+ * @param b 終点ノード
+ */
+function drawOnewayArrow(
+  dc: DrawContext,
+  edge: MapProject['edges'][number],
+  a: MapProject['nodes'][number],
+  b: MapProject['nodes'][number],
+): void {
+  const { ctx } = dc;
+  const ctrl = edge.geometryType === 'spline' && edge.controlPoints.length > 0 ? edge.controlPoints[0] : null;
+  const mx = ctrl ? 0.25 * a.x + 0.5 * ctrl[0] + 0.25 * b.x : (a.x + b.x) * 0.5;
+  const my = ctrl ? 0.25 * a.y + 0.5 * ctrl[1] + 0.25 * b.y : (a.y + b.y) * 0.5;
+  const [sx, sy] = dc.toScreen(mx, my);
+  const [ax, ay] = dc.toScreen(a.x, a.y);
+  const [bx, by] = dc.toScreen(b.x, b.y);
+  const edgePxLen = Math.hypot(bx - ax, by - ay);
+  const sign = edge.onewayDirection === 'backward' ? -1 : 1;
+  const ang = Math.atan2((b.y - a.y) * sign, (b.x - a.x) * sign);
+  const halfLen = Math.max(9, Math.min(24, edgePxLen * 0.24));
+  const headSize = Math.max(5, Math.min(9, halfLen * 0.45));
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(ang);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1.5, Math.min(2.5, 1.2 * dc.zoom));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  // シャフト線分
+  ctx.moveTo(-halfLen, 0);
+  ctx.lineTo(halfLen, 0);
+  // 先端矢じり（左右ウイング）
+  ctx.moveTo(halfLen - headSize, -headSize * 0.65);
+  ctx.lineTo(halfLen, 0);
+  ctx.lineTo(halfLen - headSize, headSize * 0.65);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /**

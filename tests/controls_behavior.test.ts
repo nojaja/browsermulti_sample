@@ -454,12 +454,19 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
 
   it('アイテムは取得後、一定時間で復活し再取得できる', () => {
     const world = createTestWorld();
+    world.vehicles.clear();
+    for (const z of world.map.mapZones) {
+      z.car_density = 0;
+    }
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const weaponPk = world.pickups.find((pk) => pk.kind === 'weapon')!;
+    const weaponPk = world.pickups.find(
+      (pk) => pk.kind === 'weapon' && pk.x >= 200 && pk.x <= 600 && pk.y >= 200 && pk.y <= 600,
+    )!;
     expect(weaponPk).toBeDefined();
 
     p1.x = weaponPk.x;
     p1.y = weaponPk.y;
+    p1.z = world.getGroundElevationAt(weaponPk.x, weaponPk.y);
     world.step(1 / 60);
     expect(weaponPk.respawnTimer).toBeGreaterThan(0);
 
@@ -475,6 +482,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     const prevAmmo = p1.weapons.find((w) => w.id === weaponPk.weaponId)?.ammo ?? 0;
     p1.x = weaponPk.x;
     p1.y = weaponPk.y;
+    p1.z = world.getGroundElevationAt(weaponPk.x, weaponPk.y);
     world.step(1 / 60);
     expect(weaponPk.respawnTimer).toBeGreaterThan(0);
     const nextAmmo = p1.weapons.find((w) => w.id === weaponPk.weaponId)?.ammo ?? 0;

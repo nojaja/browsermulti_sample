@@ -45,10 +45,10 @@ describe('建物の当たり判定が斜め道路の旧タイル化で消えな�
     }
   });
 
-  it('(174, 215) 付近の箱ビル（中心 (175, 220)）に当たり判定がある', () => {
+  it('(374, 415) 付近の箱ビル（中心 (375, 420)）に当たり判定がある', () => {
     const query = new MapCollisionQuery(map, Array.prototype.values.bind([]), { terrain: null, random: Math.random });
-    const hits = query.getActiveBuildingBoxesNear(173.5, 174.5, 214.5, 215.5);
+    const hits = query.getActiveBuildingBoxesNear(373.5, 374.5, 414.5, 415.5);
     expect(hits.length).toBeGreaterThan(0);
-    expect(query.getActiveBuildingBoxesNear(174.5, 175.5, 219.5, 220.5).length).toBeGreaterThan(0);
+    expect(query.getActiveBuildingBoxesNear(374.5, 375.5, 419.5, 420.5).length).toBeGreaterThan(0);
   });
 });

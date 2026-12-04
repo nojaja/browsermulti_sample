@@ -89,13 +89,13 @@ function renderedSurfaceAt(x: number, y: number): number {
 }
 
 describe('接地面 = 描画している地上の道路・歩道の上面 (地形メッシュより上に貼られている)', () => {
-  it('車道の上ではエンティティの接地高さが描画中の車道面と一致する (地形 + 0.25m に埋まらない)', () => {
+  it('車道の上ではエンティティの接地高さが描画中の車道面と一致する (地形 + 0.05m に埋まらない)', () => {
     const pts = groundCentroids(road.layer1RoadVertices, 40);
     expect(pts.length).toBeGreaterThan(20);
     for (const p of pts) {
       const ground = world.getGroundElevationAt(p.x, p.y);
       expect(ground).toBeGreaterThanOrEqual(p.h - 0.02);
-      expect(ground - terrain.meshHeightAt(p.x, p.y)).toBeGreaterThan(0.2);
+      expect(ground - terrain.meshHeightAt(p.x, p.y)).toBeGreaterThan(0.04);
     }
   });
 
@@ -118,8 +118,8 @@ describe('接地面 = 描画している地上の道路・歩道の上面 (地�
     };
     const index = buildWalkSurfaceIndex([verts], flat);
     expect(index.heightAt(2, 2)).toBeNull();
-    const ground = buildWalkSurfaceIndex([new Float32Array([0, 0.25, 0, 10, 0.25, 0, 0, 0.25, 10])], flat);
-    expect(ground.heightAt(2, 2)).toBeCloseTo(0.25, 6);
+    const ground = buildWalkSurfaceIndex([new Float32Array([0, 0.05, 0, 10, 0.05, 0, 0, 0.05, 10])], flat);
+    expect(ground.heightAt(2, 2)).toBeCloseTo(0.05, 6);
     expect(ground.heightAt(9, 9)).toBeNull();
   });
 

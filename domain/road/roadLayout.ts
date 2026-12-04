@@ -12,7 +12,7 @@ import {
 import { ROAD_LANE_COUNT, ROAD_WIDTH_METERS, roadHalfWidth, SIDEWALK_WIDTH_METERS } from './profiles';
 
 /** ノード種別（road_geometry_and_junction_spec §4.1） */
-export type JunctionKind = 'dead_end' | 'waypoint' | 'pedestrian_crossing' | 'junction';
+export type JunctionKind = 'dead_end' | 'waypoint' | 'none' | 'pedestrian_crossing' | 'junction';
 
 /** ノードに接続する枝 */
 export interface LayoutArm {
@@ -440,10 +440,12 @@ function buildArms(ctx: LayoutContext, node: MapNode): LayoutArm[] {
  * ノード種別を判定する
  * @param nodeId ノード ID
  * @param degree 度数
+ * @param override ノード種別上書き設定
  * @returns 種別
  */
-function classify(nodeId: string, degree: number): JunctionKind {
+function classify(nodeId: string, degree: number, override?: MapNode['override']): JunctionKind {
   if (degree === 1) return 'dead_end';
+  if (override === 'none') return 'none';
   if (degree === 2) return isWaypointNodeId(nodeId) ? 'waypoint' : 'pedestrian_crossing';
   return 'junction';
 }
@@ -472,11 +474,12 @@ function pairTrims(ai: LayoutArm, aj: LayoutArm): [number, number] {
 /**
  * 各枝のトリム距離と口元を決める（度数 2 以上）
  * @param arms 角度昇順の枝（破壊的に更新）
+ * @param isNoneNode 交差点なしノードか否か
  */
-function assignTrims(arms: LayoutArm[]): void {
+function assignTrims(arms: LayoutArm[], isNoneNode = false): void {
   const degree = arms.length;
   if (degree < 2) return;
-  const need = arms.map(() => MIN_TRIM);
+  const need: number[] = arms.map(() => (isNoneNode ? 0 : MIN_TRIM));
   for (let i = 0; i < degree; i++) {
     const j = (i + 1) % degree;
     const [ti, tj] = pairTrims(arms[i], arms[j]);
@@ -587,9 +590,9 @@ export function resolveRoadLayout(nodes: MapNode[], edges: MapEdge[]): RoadLayou
   for (const node of nodes) {
     const arms = buildArms(ctx, node);
     if (arms.length === 0) continue;
-    assignTrims(arms);
+    assignTrims(arms, node.override === 'none');
     for (const arm of arms) trimOf.set(`${arm.edgeId}|${arm.end}`, arm.trim);
-    const ln: LayoutNode = { nodeId: node.id, kind: classify(node.id, arms.length), arms, carriageway: [], sidewalkCorners: [] };
+    const ln: LayoutNode = { nodeId: node.id, kind: classify(node.id, arms.length, node.override), arms, carriageway: [], sidewalkCorners: [] };
     buildJunctionShape(ln, [node.x, node.y]);
     layoutNodes.set(node.id, ln);
   }
