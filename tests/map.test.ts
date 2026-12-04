@@ -5,8 +5,8 @@ describe('MapData (山手線・アリーナプロシージャル都市生成)', 
   it('指定したマップIDのサイズ通りに決定論的マップを生成する', () => {
     const m1 = generateCityMap('shibuya');
     const m2 = generateCityMap('shibuya');
-    expect(m1.width).toBe(100);
-    expect(m1.height).toBe(100);
+    expect(m1.width).toBe(200);
+    expect(m1.height).toBe(200);
     expect(m1.tiles).toEqual(m2.tiles);
     expect(m1.heights).toEqual(m2.heights);
   });
@@ -35,10 +35,10 @@ describe('MapData (山手線・アリーナプロシージャル都市生成)', 
     expect(waterCount).toBeGreaterThan(0);
   });
 
-  it('山手線全域マップ (v3: 350x600) には環状軌道パスが生成される', () => {
+  it('山手線全域マップ (v3: 450x700) には環状軌道パスが生成される', () => {
     const full = generateCityMap('yamanote_full');
-    expect(full.width).toBe(350);
-    expect(full.height).toBe(600);
+    expect(full.width).toBe(450);
+    expect(full.height).toBe(700);
     expect(full.trainLoopWaypoints.length).toBeGreaterThanOrEqual(4);
   }, 60000);
 });

@@ -9,7 +9,8 @@ import {
 } from '../../domain/placement/projectedShadow';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import { getProjectWalkSurface } from '../../domain/road/walkSurface';
-import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
+import { type AssetManifest, getPlayableWorldBounds, type MapProject } from '../../domain/schema/mapSchema';
+import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 import {
   type BuildingAtlasMeta,
   buildGrassClumpGroup,
@@ -233,9 +234,9 @@ function addTerrainMeshes(
     const colors = new Float32Array(verts.length);
     for (let i = 0; i < verts.length; i += 3) {
       const t = Math.max(0, Math.min(1, (verts[i + 1] + 5) / 25));
-      colors[i] = 0.09 + t * 0.25;
-      colors[i + 1] = 0.16 + t * 0.32;
-      colors[i + 2] = 0.22 + t * 0.18;
+      colors[i] = 0.14 + t * 0.28;
+      colors[i + 1] = 0.22 + t * 0.32;
+      colors[i + 2] = 0.25 + t * 0.18;
     }
     tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     tGeo.computeVertexNormals();
@@ -285,13 +286,19 @@ function addRoadLayers(
   addChunkedTriangleMesh(
     worldGroup,
     desc.roadVertices,
-    new THREE.MeshLambertMaterial({ color: 0x262b33, side: THREE.DoubleSide }),
+    new THREE.MeshLambertMaterial({ color: 0x333a45, side: THREE.DoubleSide }),
     chunkEntries,
   );
   addChunkedTriangleMesh(
     worldGroup,
     desc.sidewalkVertices,
-    new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }),
+    new THREE.MeshLambertMaterial({
+      color: 0x78869b,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
     chunkEntries,
   );
   addChunkedTriangleMesh(
@@ -309,6 +316,38 @@ function addRoadLayers(
     chunkEntries,
     'noOcclusion',
   );
+  addChunkedTriangleMesh(
+    worldGroup,
+    desc.viaductStructureVertices,
+    new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }),
+    chunkEntries,
+  );
+  if (desc.railSleeperVertices && desc.railSleeperVertices.length > 0) {
+    addChunkedTriangleMesh(
+      worldGroup,
+      desc.railSleeperVertices,
+      new THREE.MeshLambertMaterial({ color: 0x5c4033, side: THREE.DoubleSide }),
+      chunkEntries,
+    );
+  }
+  if (desc.viaductPillarCapVertices && desc.viaductPillarCapVertices.length > 0) {
+    addChunkedTriangleMesh(
+      worldGroup,
+      desc.viaductPillarCapVertices,
+      new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }),
+      chunkEntries,
+      'noSeeThrough',
+    );
+  }
+  if (desc.railTrackVertices && desc.railTrackVertices.length > 0) {
+    addChunkedTriangleMesh(
+      worldGroup,
+      desc.railTrackVertices,
+      new THREE.MeshLambertMaterial({ color: 0xd1d5db, side: THREE.DoubleSide }),
+      chunkEntries,
+      'noOcclusion',
+    );
+  }
 }
 
 /** 影を落とす高架とみなす地面からの高さ [m] */
@@ -485,6 +524,7 @@ interface ChunkEnvAssets {
   windUniform: WindUniform;
   groundAt: GroundHeightFn;
   shadowField: ShadowField;
+  surface?: TerrainSurface;
 }
 
 /** 草パッチの幅・高さ [m] */
@@ -574,8 +614,8 @@ function buildChunkEnvGroup(
   const candidates: Array<THREE.Object3D | null> = [
     buildProceduralBuildingsMesh(bucket.buildings, meta, tex),
     buildProceduralRoofsMesh(bucket.buildings, meta, tex),
-    markNoOcclusion(buildParkPadsMesh(bucket.parkPads)),
-    markNoOcclusion(buildPlazaPadsMesh(bucket.plazaPads, plazaTex)),
+    markNoOcclusion(buildParkPadsMesh(bucket.parkPads, assets.surface)),
+    markNoOcclusion(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface)),
     markNoOcclusion(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
   ];
   // 水面は四角い水域パッドではなく Dual-Grid の表示格子セルで描く（env_water_grass_and_emergency_vfx_spec §3・§4）
@@ -633,6 +673,7 @@ async function maybeYieldToMain(state: { sliceStart: number }): Promise<void> {
  * @param chunkEntries チャンクエントリ辞書
  * @param sliceState タイムスライス管理状態
  * @param sliceState.sliceStart タイムスライス開始時刻（ms）
+ * @param surface 地形表面（タイルを歩道と同じ地形メッシュへ厳密密着させるため）
  */
 async function addProceduralEnvironment(
   worldGroup: THREE.Group,
@@ -641,6 +682,7 @@ async function addProceduralEnvironment(
   shadowField: ShadowField,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
   sliceState: { sliceStart: number },
+  surface?: TerrainSurface,
 ): Promise<void> {
   const { meta, tex } = await loadBuildingAtlas();
   const windUniform = { value: 0 };
@@ -652,6 +694,7 @@ async function addProceduralEnvironment(
     windUniform,
     groundAt,
     shadowField,
+    surface,
   };
   const buckets = splitEnvByChunk(env);
   for (const bucket of buckets.values()) {
@@ -687,6 +730,11 @@ function updateGrassSubCellsCulling(subCells: GrassSubCellEntry[], camX: number,
 export function updateV3SceneCulling(worldGroup: THREE.Group, camX: number, camY: number, elapsedSec: number): void {
   const windUniform = worldGroup.userData.gpuWindUniform as { value: number } | undefined;
   if (windUniform) windUniform.value = elapsedSec;
+  const borderTex = worldGroup.userData.worldBorderTexture as THREE.Texture | undefined;
+  if (borderTex) {
+    borderTex.offset.x = (elapsedSec * 0.15) % 1;
+    borderTex.offset.y = -(elapsedSec * 0.1) % 1;
+  }
   const entries = worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[] | undefined;
   if (!entries) return;
   for (const entry of entries) {
@@ -925,8 +973,93 @@ export async function populateV3SceneGroup(
   const shadowField = buildSceneShadowField(desc, groundAt);
   worldGroup.userData.shadowField = shadowField;
   await maybeYieldToMain(sliceState);
-  await addProceduralEnvironment(worldGroup, desc.proceduralEnv, groundAt, shadowField, chunkEntries, sliceState);
+  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
+  await addProceduralEnvironment(
+    worldGroup,
+    desc.proceduralEnv,
+    groundAt,
+    shadowField,
+    chunkEntries,
+    sliceState,
+    surface,
+  );
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
   await addModelInstances(worldGroup, desc.modelInstances, groundAt, chunkEntries, options.loadModelPrototype);
+  addWorldBorderWalls(worldGroup, project);
   worldGroup.userData.v3ChunkEntries = Array.from(chunkEntries.values());
+}
+
+/**
+ * ワールドエンド（マイクラ風半透明ストライプ境界壁）用テクスチャを作成する
+ * @returns テクスチャ（ブラウザ外では null）
+ */
+function createWorldBorderTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 64, 64);
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)';
+  ctx.lineWidth = 10;
+  for (let i = -64; i <= 128; i += 32) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 64, 64);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/**
+ * プレイ可能境界（外周1チャンクの内側）にワールドエンドの半透明バリア壁を構築する
+ * @param worldGroup 追加先ワールドグループ
+ * @param project マッププロジェクト
+ */
+function addWorldBorderWalls(worldGroup: THREE.Group, project: MapProject): void {
+  const bounds = getPlayableWorldBounds(
+    project.spec.chunksX,
+    project.spec.chunksY,
+    Boolean(project.spec.hasBorderPadding),
+  );
+  if (!bounds.hasBorder) return;
+  const widthX = bounds.maxX - bounds.minX;
+  const widthY = bounds.maxY - bounds.minY;
+  const cx = (bounds.minX + bounds.maxX) * 0.5;
+  const cy = (bounds.minY + bounds.maxY) * 0.5;
+  const wallH = 36;
+  const wallCenterZ = 14;
+  const tex = createWorldBorderTexture();
+  if (tex) {
+    tex.repeat.set(Math.max(4, Math.round(Math.max(widthX, widthY) / 8)), 4);
+    worldGroup.userData.worldBorderTexture = tex;
+  }
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    map: tex,
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const walls: Array<{ w: number; x: number; y: number; rotY: number }> = [
+    { w: widthX, x: cx, y: bounds.minY, rotY: 0 },
+    { w: widthX, x: cx, y: bounds.maxY, rotY: 0 },
+    { w: widthY, x: bounds.minX, y: cy, rotY: Math.PI / 2 },
+    { w: widthY, x: bounds.maxX, y: cy, rotY: Math.PI / 2 },
+  ];
+  for (const w of walls) {
+    const geo = new THREE.PlaneGeometry(w.w, wallH);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(w.x, wallCenterZ, w.y);
+    mesh.rotation.y = w.rotY;
+    mesh.userData.noOcclusion = true;
+    worldGroup.add(mesh);
+  }
 }

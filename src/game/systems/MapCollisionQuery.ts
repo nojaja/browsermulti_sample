@@ -155,14 +155,13 @@ export class MapCollisionQuery {
    * 段差や坂道上のキャラクター・車両・アイテムの高さを、見えている地面と一致させるため。
    * @param wx ワールドX座標
    * @param wy ワールドY座標
+   * @param actorZ アクターの現在Z高度（高架・取付道路上の判定用、省略時は地上のみ）
    * @returns 地面の高さ（メートル）
    */
-  getGroundElevationAt(wx: number, wy: number): number {
+  getGroundElevationAt(wx: number, wy: number, actorZ?: number): number {
     const { terrain } = this.options;
     if (terrain) {
-      const ground = terrain.meshHeightAt(wx, wy);
-      const paved = this.options.walkSurface?.heightAt(wx, wy) ?? null;
-      return paved !== null && paved > ground ? paved : ground;
+      return this.getTerrainAndRoadElevation(terrain, wx, wy, actorZ);
     }
     const ts = this.map.tileSize;
     const fx = wx / ts;
@@ -338,14 +337,51 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 指定 AABB に重なる有効な連続建物矩形リストを取得する（車両 SAT 当たり判定用）
+   * 高架橋脚矩形のうち指定範囲・高度帯に重なるものを結果配列へ追加する
    * @param minX AABB 最小 X
    * @param maxX AABB 最大 X
    * @param minY AABB 最小 Y
    * @param maxY AABB 最大 Y
-   * @returns 重なる建物矩形の配列（重複除去済み）
+   * @param actorZ 車両の現在 Z 高度
+   * @param result 出力配列
    */
-  getActiveBuildingBoxesNear(minX: number, maxX: number, minY: number, maxY: number): BuildingCollisionBox[] {
+  private collectPillarBoxesNear(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    actorZ: number,
+    result: BuildingCollisionBox[],
+  ): void {
+    const pillars = this.options.walkSurface?.viaductPillars;
+    if (!pillars) return;
+    for (const p of pillars) {
+      if (actorZ < p.zBottom - 0.5 || actorZ >= p.zTop) continue;
+      const pMinX = p.x - p.w * 0.5;
+      const pMaxX = p.x + p.w * 0.5;
+      const pMinY = p.y - p.d * 0.5;
+      const pMaxY = p.y + p.d * 0.5;
+      if (maxX <= pMinX || minX >= pMaxX || maxY <= pMinY || minY >= pMaxY) continue;
+      result.push({ minX: pMinX, maxX: pMaxX, minY: pMinY, maxY: pMaxY });
+    }
+  }
+
+  /**
+   * 指定 AABB に重なる有効な連続建物矩形リストおよび高架橋脚矩形を取得する（車両 SAT 当たり判定用）
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @param actorZ 車両の現在 Z 高度（省略時は建物矩形のみ）
+   * @returns 重なる矩形の配列（重複除去済み）
+   */
+  getActiveBuildingBoxesNear(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    actorZ?: number,
+  ): BuildingCollisionBox[] {
     const seen = this.boxSeenBuf;
     const result = this.boxResultBuf;
     seen.clear();
@@ -354,6 +390,9 @@ export class MapCollisionQuery {
       if (list) this.collectActiveBoxesInBucket(list, minX, maxX, minY, maxY, seen, result);
       return false;
     });
+    if (actorZ !== undefined) {
+      this.collectPillarBoxesNear(minX, maxX, minY, maxY, actorZ, result);
+    }
     return result.length > 0 ? result : EMPTY_BUILDING_BOXES;
   }
 
@@ -514,6 +553,22 @@ export class MapCollisionQuery {
   }
 
   /**
+   * 地形表面と路面インデックスから実効接地高さを返す
+   * @param terrain 地形表面
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @param actorZ アクターの現在Z高度
+   * @returns 接地高さ
+   */
+  private getTerrainAndRoadElevation(terrain: TerrainSurface, wx: number, wy: number, actorZ?: number): number {
+    const ground = terrain.meshHeightAt(wx, wy);
+    const ws = this.options.walkSurface;
+    const paved =
+      actorZ !== undefined && ws?.heightAtForZ ? ws.heightAtForZ(wx, wy, actorZ) : (ws?.heightAt(wx, wy) ?? null);
+    return paved !== null && paved > ground ? paved : ground;
+  }
+
+  /**
    * 矩形四隅遮蔽判定。
    * 中心座標と半径からなる4頂点について建物や段差による進入可否を判定する。
    * キャラクターや車両の平面移動時の壁・段差衝突を高速に判定するため。
@@ -524,7 +579,7 @@ export class MapCollisionQuery {
    * @returns いずれかの頂点が遮蔽されている場合は true
    */
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
-    if (this.hitsBuildingBox(wx - radius, wx + radius, wy - radius, wy + radius)) {
+    if (this.hitsViaductOrBuildingBox(wx, wy, radius, currentZ)) {
       return true;
     }
     const invTs = 1 / this.map.tileSize;
@@ -548,6 +603,21 @@ export class MapCollisionQuery {
       this.isSamplePointBlocked(wx - radius, wy + radius, wx, wy, radius, currentZ) ||
       this.isSamplePointBlocked(wx + radius, wy + radius, wx, wy, radius, currentZ)
     );
+  }
+
+  /**
+   * 高架の壁高欄・橋脚または連続建物矩形と重なるか判定する
+   * @param wx 中心 X
+   * @param wy 中心 Y
+   * @param radius 半径
+   * @param currentZ 現在 Z
+   * @returns 衝突する場合 true
+   */
+  private hitsViaductOrBuildingBox(wx: number, wy: number, radius: number, currentZ?: number): boolean {
+    if (currentZ !== undefined && this.options.walkSurface?.isViaductBlocked?.(wx, wy, currentZ, radius)) {
+      return true;
+    }
+    return this.hitsBuildingBox(wx - radius, wx + radius, wy - radius, wy + radius);
   }
 
   /**

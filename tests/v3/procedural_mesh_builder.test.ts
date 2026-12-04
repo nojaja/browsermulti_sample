@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { buildTerrainSurface } from '../../domain/terrain/terrainSurface';
 import { buildProceduralEnvironment } from '../../domain/index';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import {
@@ -277,5 +278,27 @@ describe('ProceduralMeshBuilder (建物・屋根・公園・草スタック・�
     expect(trapezoidOnly).toBeInstanceOf(THREE.Mesh);
     // 台形 4 角形（repeatY=2 の側壁 4*6*2=48 + キャップ 4*3=12 = 60 頂点）
     expect(trapezoidOnly!.geometry.getAttribute('position').count).toBe(60);
+  });
+
+  it('スロープの折れ目上でも buildPlazaPadsMesh / buildParkPadsMesh が地形メッシュ +0.12m に厳密密着する', () => {
+    // 25m セルにねじれ・折れ目がある地形（平坦でないため 6.25m サブ区画で切り分けが必要）
+    const cells = Array.from({ length: 64 }, (_, idx) => {
+      const gx = idx % 8;
+      const gy = Math.floor(idx / 8);
+      return { z: gx >= 1 && gy >= 1 ? (gx - 1) * 2 + (gy - 1) * 1.5 : 0, slopeEast: true, slopeSouth: true };
+    });
+    const surface = buildTerrainSurface({ cells, chunksX: 1 });
+    // セル境界 x=25, y=25 をまたぐ 10m パッド
+    const pad = { x: 25, y: 25, z: 0.12, w: 10, d: 10, colorHex: 0xcbd5e1 };
+    const plaza = buildPlazaPadsMesh([pad], null, surface);
+    expect(plaza).toBeInstanceOf(THREE.Mesh);
+    const pos = plaza!.geometry.getAttribute('position');
+    expect(pos.count).toBeGreaterThan(6);
+    for (let i = 0; i < pos.count; i++) {
+      const wx = pos.getX(i);
+      const wy = pos.getY(i);
+      const wz = pos.getZ(i);
+      expect(wy).toBeCloseTo(surface.meshHeightAt(wx, wz) + 0.12, 3);
+    }
   });
 });

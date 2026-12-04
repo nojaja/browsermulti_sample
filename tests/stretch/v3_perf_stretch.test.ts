@@ -66,7 +66,7 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
         `[V3_PROFILE] ${label}: total=${tTotal.toFixed(1)}ms | surface=${tSurf.toFixed(1)}ms | terrain=${tTerrain.toFixed(1)}ms | road=${tRoad.toFixed(1)}ms | env=${tEnv.toFixed(1)}ms`,
       );
     }
-    expect(shinjuku.spec.chunksX).toBe(3);
+    expect(shinjuku.spec.chunksX).toBe(5);
   });
 
   it('populateV3SceneGroup + updateV3SceneCulling で範囲外の地形・道路・オブジェクトも非表示カリングされること', async () => {

@@ -5,6 +5,7 @@ import {
   collectRetainingWalls,
   type ProceduralEnvironmentResult,
 } from '../../domain/placement/proceduralStructures';
+import { buildRoadNetworkGeometry } from '../../domain/road/roadNetwork';
 import type { MapProject } from '../../domain/schema/mapSchema';
 
 /**
@@ -457,5 +458,37 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
     expect(yRes.buildings.some((b) => (b.footprintShape as string) === 'triangular')).toBe(false);
     const alignedBuildings = yRes.buildings.filter((b) => Array.isArray(b.footprintPolygon) && b.footprintPolygon.length >= 4);
     expect(alignedBuildings.length).toBeGreaterThan(0);
+  });
+
+  it('歩道と広場・公園タイルは同じ高さ(+0.12m)で揃い、スロープ上でもズレず、車道上へタイルが覆いかぶさらない', () => {
+    const roadProj = makeBaseProject();
+    const roadRes = buildProceduralEnvironment(roadProj);
+    const roadMesh = buildRoadNetworkGeometry(roadProj.nodes, roadProj.edges);
+    const sidewalkZ = roadMesh.layer1SidewalkVertices[1];
+    expect(sidewalkZ).toBeCloseTo(0.12, 5);
+    expect(roadRes.plazaPads.every((p) => Math.abs(p.z - sidewalkZ) < 1e-5)).toBe(true);
+    expect(roadRes.parkPads.every((p) => Math.abs(p.z - sidewalkZ) < 1e-5)).toBe(true);
+
+    // R2_4L (半幅 6.5m) の車道領域内に広場タイルが覆いかぶさらないこと
+    const overlappingCarriageway = roadRes.plazaPads.filter(
+      (p) => p.x >= 20 && p.x <= 180 && Math.abs(p.y - 100) + p.d * 0.5 < 6.5,
+    );
+    expect(overlappingCarriageway).toHaveLength(0);
+
+    // スロープ上でも公園・広場タイルのオフセットが +0.12m のままで余分に浮かないこと
+    const slopeCells = Array.from({ length: 64 }, (_, idx) => ({
+      z: (idx % 8) * 3,
+      slopeEast: true,
+      slopeSouth: true,
+    }));
+    const slopeProj = makeBaseProject({
+      terrainCells: slopeCells,
+      tileRoles: { '2,2': 'park', '3,2': 'plaza' },
+    });
+    const slopeSurface = buildProjectTerrainSurface(slopeProj);
+    const slopeRes = buildProceduralEnvironment(slopeProj);
+    for (const p of [...slopeRes.parkPads, ...slopeRes.plazaPads]) {
+      expect(p.z - slopeSurface.meshHeightAt(p.x, p.y)).toBeCloseTo(0.12, 3);
+    }
   });
 });

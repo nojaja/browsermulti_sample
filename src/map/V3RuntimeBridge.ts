@@ -13,6 +13,7 @@ import {
   type AssetRenderMode,
   CHUNK_METERS,
   type ChunkSummary,
+  getPlayableWorldBounds,
   type MapEdge,
   type MapNode,
   type MapProject,
@@ -296,6 +297,10 @@ export interface PreviewSceneDescriptor {
   sidewalkVertices: Float32Array;
   lineVertices: Float32Array;
   decalVertices: Float32Array;
+  railSleeperVertices?: Float32Array;
+  railTrackVertices?: Float32Array;
+  viaductPillarCapVertices?: Float32Array;
+  viaductStructureVertices: Float32Array;
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
   modelInstances: PreviewModelInstance[];
@@ -408,6 +413,10 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     sidewalkVertices: road.layer1SidewalkVertices,
     lineVertices: road.layer2LineVertices,
     decalVertices: road.layer3DecalVertices,
+    railSleeperVertices: road.railSleeperVertices,
+    railTrackVertices: road.railTrackVertices,
+    viaductPillarCapVertices: road.viaductPillarCapVertices,
+    viaductStructureVertices: road.viaductStructureVertices,
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,
     modelInstances,
@@ -928,6 +937,37 @@ function applyWorldObjects(cityMap: CityMapData, project: MapProject, ts: number
         break;
     }
   }
+  applyScrambleTrafficLights(cityMap, project);
+}
+
+/**
+ * スクランブル交差点ノードに対応する信号機ゾーンへ isScramble を付与（未配置なら自動追加）する
+ * @param cityMap コンパイル済みマップ
+ * @param project v3 マッププロジェクト
+ */
+function applyScrambleTrafficLights(cityMap: CityMapData, project: MapProject): void {
+  for (const node of project.nodes) {
+    if (node.override !== 'scramble') continue;
+    let matched = false;
+    for (const tl of cityMap.trafficLightZones) {
+      if (Math.hypot(tl.x - node.x, tl.y - node.y) <= Math.max(24, tl.radius + 10)) {
+        tl.isScramble = true;
+        tl.radius = Math.max(tl.radius, 22);
+        matched = true;
+      }
+    }
+    if (!matched) {
+      cityMap.trafficLightZones.push({
+        id: `tl_scramble_${node.id}`,
+        x: node.x,
+        y: node.y,
+        radius: 24,
+        cycleSec: 15,
+        phaseOffsetSec: 0,
+        isScramble: true,
+      });
+    }
+  }
 }
 
 /**
@@ -939,6 +979,12 @@ function applyWorldObjects(cityMap: CityMapData, project: MapProject, ts: number
  */
 function isSafeSpawnTile(cityMap: CityMapData, tx: number, ty: number): boolean {
   if (tx < 1 || ty < 1 || tx >= cityMap.width - 1 || ty >= cityMap.height - 1) return false;
+  const pb = cityMap.playableBounds;
+  if (pb?.hasBorder) {
+    const wx = (tx + 0.5) * cityMap.tileSize;
+    const wy = (ty + 0.5) * cityMap.tileSize;
+    if (wx < pb.minX + 10 || wx > pb.maxX - 10 || wy < pb.minY + 10 || wy > pb.maxY - 10) return false;
+  }
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const t = cityMap.tiles[(ty + dy) * cityMap.width + (tx + dx)];
@@ -1119,6 +1165,24 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
     biomeSpawns: buildBiomeSpawnsFromMeta(project),
   };
   const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId);
+  const pb = getPlayableWorldBounds(project.spec.chunksX, project.spec.chunksY, Boolean(project.spec.hasBorderPadding));
+  cityMap.playableBounds = pb;
+  if (pb.hasBorder) {
+    const pw = pb.maxX - pb.minX;
+    const ph = pb.maxY - pb.minY;
+    for (const f of cityMap.facilityZones) {
+      if (f.kind === 'police_station') {
+        f.x = pb.minX + pw * 0.25;
+        f.y = pb.minY + ph * 0.25;
+      } else if (f.kind === 'fire_station') {
+        f.x = pb.minX + pw * 0.75;
+        f.y = pb.minY + ph * 0.25;
+      } else if (f.kind === 'hospital') {
+        f.x = pb.minX + pw * 0.25;
+        f.y = pb.minY + ph * 0.75;
+      }
+    }
+  }
 
   // 10m 配置ブロック (placeChunkBlocks) の建物・公園・水域と、25m 地形標高 (terrainCells) を物理マップへ同期する
   syncTerrainElevations(cityMap, project, ts);

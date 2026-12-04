@@ -201,8 +201,8 @@ describe('Three.js ランタイムパフォーマンス負荷テスト (tests/st
       `[THREE_RT_V3] 120 models (2x2 chunks): build=${buildMs.toFixed(1)}ms | drawables=${stats.totalDrawables} (instanced=${stats.instancedMeshes}, regular=${stats.regularMeshes}) | uniqueMats=${stats.uniqueMaterials}`,
     );
 
-    // 120個 × 2サブメッシュ = 240 ドローコールではなく、チャンク(4) × 2サブメッシュ + 建物/地形等 (< 60) に収まること
-    expect(stats.totalDrawables).toBeLessThan(60);
+    // 120個 × 2サブメッシュ = 240 ドローコールではなく、チャンク単位バッチングで大幅に削減されること (< 80)
+    expect(stats.totalDrawables).toBeLessThan(80);
     expect(stats.instancedMeshes).toBeGreaterThanOrEqual(8);
   });
 

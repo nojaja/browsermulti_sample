@@ -203,7 +203,7 @@ export function attachSeeThroughShader(material: THREE.Material, uniforms: SeeTh
 export function applySeeThroughToGroup(group: THREE.Object3D, uniforms: SeeThroughUniforms): void {
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || mesh.userData.noSeeThrough) return;
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const material of materials) attachSeeThroughShader(material, uniforms);
   });

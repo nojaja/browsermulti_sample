@@ -23,6 +23,7 @@ export interface BlockPlacementResult {
 }
 
 const ROAD_CLEARANCE_HALF_METERS: Record<RoadProfileId, number> = {
+  R1_1L: 7.0,
   R1_2L: 8.5,
   R2_4L: 12.0,
   R3_4L_MED: 14.0,

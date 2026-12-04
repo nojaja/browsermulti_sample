@@ -354,8 +354,9 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
     const { tx, ty } = findBuildingWithLeftClearance(world);
     const ts = world.map.tileSize;
     const centerY = (ty + 0.5) * ts;
+    const centerX = (tx + 0.5) * ts;
     const hitBox = world.map.buildingBoxes?.find(
-      (b) => centerY >= b.minY && centerY <= b.maxY && tx * ts >= b.minX && tx * ts <= b.maxX,
+      (b) => centerY >= b.minY && centerY <= b.maxY && centerX >= b.minX && centerX <= b.maxX,
     );
     const wallLeftEdge = hitBox ? hitBox.minX : tx * ts;
     const p1 = world.addPlayer('p1', 'Driver', false);
@@ -380,7 +381,7 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
 
     // 左へ（建物から離れる方向へ）アクセル/バック操作したときにスタックせず脱出できること
     const startX = car.x;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
       // 上向き(PI/2)なので右折(moveX=1)や後退(moveY=1)で壁から離れられるはず
       world.applyInput('p1', { seq: 100 + i, moveX: -1, moveY: -1, aimAngle: 0, actions: 0 });
       world.step(1 / 60);

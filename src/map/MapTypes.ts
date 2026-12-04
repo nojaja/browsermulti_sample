@@ -46,7 +46,7 @@ export const ROAD_ARROW_RIGHT = 2;
 export const ROAD_ARROW_DOWN = 4;
 export const ROAD_ARROW_LEFT = 8;
 
-export type RoadProfile = 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
+export type RoadProfile = 'R1_1L' | 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
 export type MedianStyle = 'none' | 'planted_trees' | 'guardrail_lights' | 'expressway_pillars';
 export type SidewalkPattern = 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';
 
@@ -71,6 +71,7 @@ export type BlockArchetype =
   | 'rooftop_cluster';
 
 export const ROAD_PROFILE_WIDTH: Record<RoadProfile, number> = {
+  R1_1L: 1,
   R1_2L: 2,
   R2_4L: 4,
   R3_4L_MED: 5,
@@ -300,6 +301,8 @@ export interface TrafficLightZone {
   radius: number;
   cycleSec: number;
   phaseOffsetSec: number;
+  /** スクランブル交差点か（全方向赤＋歩行者専用フェーズを持つ） */
+  isScramble?: boolean;
 }
 
 export interface GangZone {
@@ -368,4 +371,6 @@ export interface CityMapData {
   trafficLightZones: TrafficLightZone[];
   gangZones: GangZone[];
   trainStations: TrainStationZones[];
+  /** 車両・徒歩アクターの進行を制限するプレイ可能境界（外周1チャンク除く） */
+  playableBounds?: { minX: number; maxX: number; minY: number; maxY: number; hasBorder: boolean };
 }

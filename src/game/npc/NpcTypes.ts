@@ -35,6 +35,21 @@ export type NpcDriverState =
 export type ThreatSearchMode = 'none' | 'line_of_sight' | 'area';
 export type ThreatReactionMode = 'none' | 'attack' | 'flee';
 
+export type PoliceTacticalRole = 'NONE' | 'HEAD_ON_INTERCEPTOR' | 'LEAD_CUTTER' | 'REAR_PINCHER' | 'FLANK_SEALER';
+
+export type PoliceTacticalState =
+  | 'PURSUE'
+  | 'HEAD_ON_INTERCEPT'
+  | 'OVERTAKE_CLEAR'
+  | 'OVERTAKE_PASS'
+  | 'CUT_IN_BLOCK'
+  | 'TAIL_SHADOW'
+  | 'REAR_PIN_CLOSE'
+  | 'FLANK_SEAL'
+  | 'PIN_HOLD'
+  | 'DISMOUNT_SURROUND'
+  | 'RECOVERY';
+
 export interface NpcDriverAI {
   role: NpcDriverRole;
   state: NpcDriverState;
@@ -83,6 +98,24 @@ export interface NpcDriverAI {
   /** 前方の車両に塞がれて止まっている時間（長く続いたら従来の回避へ切り替える） */
   laneBlockedTimer?: number;
   laneFallbackTimer?: number;
+  /** 統合警察AI戦術ロール（RoleArbitrator により割り当て） */
+  policeRole?: PoliceTacticalRole;
+  /** 統合警察AIの近接戦術ステート */
+  policeTacticalState?: PoliceTacticalState;
+  /** ロール変更ヒステリシスタイマー（秒） */
+  policeRoleLockTimer?: number;
+  /** 現戦術ステート経過時間（秒） */
+  policeStateTimer?: number;
+  /** スタック検知タイマー（秒） */
+  policeStuckTimer?: number;
+  /** 日本LHT追越方向（+1: 右側・追越車線側, -1: 左側フォールバック） */
+  policeOvertakeSide?: number;
+  /** リアピン留め角度符号 */
+  policeRearAngleSign?: number;
+  /** 対向迎撃アプローチ中か */
+  policeHeadOnApproach?: boolean;
+  /** カットイン試行済みか */
+  policeCutInAttempted?: boolean;
 }
 
 export type NpcPedRole =

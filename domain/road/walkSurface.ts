@@ -1,10 +1,11 @@
 import type { MapProject } from '../schema/mapSchema';
 import { getProjectTerrainSurface } from './roadCorridor';
 import { buildRoadNetworkGeometry } from './roadNetwork';
+import type { ViaductBarrierSegment, ViaductPillarBox } from './viaductStructure';
 
 /**
  * 接地面（terrain_elevation_and_road_draping_spec §5.4）
- * 地上の車道・歩道は地形メッシュより少し上（車道 +0.25m・歩道 +0.32m）に貼られているため、
+ * 地上の車道・歩道は地形メッシュより少し上（車道 +0.05m・歩道 +0.12m）に貼られているため、
  * その上にいるエンティティの接地高さは地形ではなく描画している車道・歩道の上面にする。
  */
 
@@ -29,11 +30,30 @@ export interface WalkSurfaceIndex {
    */
   heightAt(x: number, y: number): number | null;
   /**
+   * アクターの現在高さに応じた路面（地上および高架・取付道路の床版）の高さを返す
+   * @param x ワールド X [m]
+   * @param y ワールド Y [m]
+   * @param actorZ アクターの現在 Z [m]
+   * @returns 路面の高さ（該当なしなら null）
+   */
+  heightAtForZ?(x: number, y: number, actorZ: number): number | null;
+  /**
+   * 高架の壁高欄・橋脚との衝突判定（壁高欄はジャンプで上端を超えれば通過可能）
+   * @param x ワールド X [m]
+   * @param y ワールド Y [m]
+   * @param actorZ アクターの現在 Z [m]
+   * @param radius 当たり半径 [m]
+   * @returns 衝突する場合 true
+   */
+  isViaductBlocked?(x: number, y: number, actorZ: number, radius: number): boolean;
+  /**
    * @param x ワールド X [m]
    * @param y ワールド Y [m]
    * @returns いずれかの路面三角形の内部なら true
    */
   contains?(x: number, y: number): boolean;
+  viaductBarriers?: ViaductBarrierSegment[];
+  viaductPillars?: ViaductPillarBox[];
 }
 
 /**
@@ -106,37 +126,122 @@ function registerTriangleToCells(cells: Map<number, Array<[Float32Array, number]
 }
 
 /**
- * 描画用の三角形頂点（x, 高さ, y）から地上の路面の高さ参照を作る。
+ * 点 (px, py) と線分 (x0, y0)-(x1, y1) の最短距離を返す
+ * @param px 点 X
+ * @param py 点 Y
+ * @param x0 線分始点 X
+ * @param y0 線分始点 Y
+ * @param x1 線分終点 X
+ * @param y1 線分終点 Y
+ * @returns 最短距離
+ */
+function distPointToSegment(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-8) return Math.hypot(px - x0, py - y0);
+  const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / lenSq));
+  return Math.hypot(px - (x0 + dx * t), py - (y0 + dy * t));
+}
+
+/**
+ * 空間格子から指定座標の最大高さを検索する
+ * @param cells 空間格子
+ * @param x X 座標
+ * @param y Y 座標
+ * @param maxHeight 許容する上限高さ
+ * @returns 最大高さ（該当なしなら null）
+ */
+function queryCellHeight(
+  cells: Map<number, Array<[Float32Array, number]>>,
+  x: number,
+  y: number,
+  maxHeight = Infinity,
+): number | null {
+  const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
+  if (!list) return null;
+  let best: number | null = null;
+  for (const [v, i] of list) {
+    const h = triangleHeightAt(v, i, x, y);
+    if (h !== null && h <= maxHeight && (best === null || h > best)) best = h;
+  }
+  return best;
+}
+
+/**
+ * 描画用の三角形頂点（x, 高さ, y）から地上および高架路面の高さ参照を作る。
  * 生成時に一度だけ空間格子へ登録し、以後は読み取り専用（冪等）。
  * @param layers 三角形頂点の配列（車道・歩道）
  * @param terrain 地形
+ * @param barriers 高架壁高欄セグメント
+ * @param pillars 高架橋脚矩形
  * @returns 路面の高さ参照
  */
-export function buildWalkSurfaceIndex(layers: Float32Array[], terrain: WalkSurfaceTerrain): WalkSurfaceIndex {
+export function buildWalkSurfaceIndex(
+  layers: Float32Array[],
+  terrain: WalkSurfaceTerrain,
+  barriers: ViaductBarrierSegment[] = [],
+  pillars: ViaductPillarBox[] = [],
+): WalkSurfaceIndex {
   const cells = new Map<number, Array<[Float32Array, number]>>();
+  const elevatedCells = new Map<number, Array<[Float32Array, number]>>();
   for (const v of layers) {
     for (let i = 0; i + 9 <= v.length; i += 9) {
       if (isGroundTriangle(v, i, terrain)) {
         registerTriangleToCells(cells, v, i);
+      } else {
+        registerTriangleToCells(elevatedCells, v, i);
       }
     }
   }
   return {
+    viaductBarriers: barriers,
+    viaductPillars: pillars,
     /**
-     * 指定座標における路面の高さを返す
+     * 指定座標における地上路面の高さを返す
      * @param x X 座標
      * @param y Y 座標
      * @returns 路面の高さ（該当なしなら null）
      */
     heightAt(x: number, y: number): number | null {
-      const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
-      if (!list) return null;
-      let best: number | null = null;
-      for (const [v, i] of list) {
-        const h = triangleHeightAt(v, i, x, y);
-        if (h !== null && (best === null || h > best)) best = h;
-      }
-      return best;
+      return queryCellHeight(cells, x, y);
+    },
+    /**
+     * アクターの高さに応じて地上または高架・取付道路の路面高さを返す
+     * @param x X 座標
+     * @param y Y 座標
+     * @param actorZ アクターの現在 Z
+     * @returns 路面の高さ（該当なしなら null）
+     */
+    heightAtForZ(x: number, y: number, actorZ: number): number | null {
+      const groundH = queryCellHeight(cells, x, y);
+      const elevH = queryCellHeight(elevatedCells, x, y, actorZ + 1.5);
+      if (elevH !== null && (groundH === null || elevH > groundH)) return elevH;
+      return groundH;
+    },
+    /**
+     * 高架の壁高欄・橋脚との衝突を判定する
+     * @param x X 座標
+     * @param y Y 座標
+     * @param actorZ アクターの現在 Z
+     * @param radius 当たり半径
+     * @returns 衝突する場合 true
+     */
+    isViaductBlocked(x: number, y: number, actorZ: number, radius: number): boolean {
+      const hitPillar = pillars.some(
+        (p) =>
+          actorZ >= p.zBottom - 0.5 &&
+          actorZ < p.zTop &&
+          Math.abs(x - p.x) < p.w * 0.5 + radius &&
+          Math.abs(y - p.y) < p.d * 0.5 + radius,
+      );
+      if (hitPillar) return true;
+      return barriers.some(
+        (b) =>
+          actorZ >= b.zBottom - 0.5 &&
+          actorZ < b.zTop - 0.15 &&
+          distPointToSegment(x, y, b.x0, b.y0, b.x1, b.y1) < radius + 0.18,
+      );
     },
     /**
      * 指定座標がいずれかの路面三角形に含まれるか（早期終了版）
@@ -215,7 +320,12 @@ function projectSurfaces(project: WalkProject): CacheEntry {
   }
   const terrain = getProjectTerrainSurface(project);
   const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX, terrain);
-  const index = buildWalkSurfaceIndex([road.layer1RoadVertices, road.layer1SidewalkVertices], terrain);
+  const index = buildWalkSurfaceIndex(
+    [road.layer1RoadVertices, road.layer1SidewalkVertices],
+    terrain,
+    road.viaductBarriers,
+    road.viaductPillars,
+  );
   const roadOnly = buildWalkSurfaceIndex([road.layer1RoadVertices], terrain);
   const sidewalk = buildWalkSurfaceIndex([road.layer1SidewalkVertices], terrain);
   const surfaces: RoadSurfaceQuery = {

@@ -10,6 +10,12 @@ import type {
 } from '../WorldTypes';
 import { snapToLane } from './LaneDriving';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
+import {
+  assignPolicePursuitRoles,
+  evaluatePoliceTacticalStep,
+  type PoliceRelativeMetrics,
+  type TacticalPursuitStep,
+} from './PolicePursuitTactics';
 import { angleDiff, isDrivableRoadTile } from './RoadNavigation';
 
 /**
@@ -296,26 +302,22 @@ export class PoliceDispatchSystem {
     );
     // v3 マップは車線の中心線上へ寄せてから可視範囲外を確かめる（車道限定のスポーン。npc_vehicle_ai_spec.md §7.5）
     const lanePos = this.world.laneNetwork ? snapToLane(this.world.laneNetwork, rx, ry, angle + Math.PI) : null;
+    if (this.world.laneNetwork && !lanePos) return false;
     const sx = lanePos?.x ?? rx;
     const sy = lanePos?.y ?? ry;
     if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return false;
 
     const copCat = this.selectPoliceVehicleCategory(wlSpec.deployVehicles, activeForPlayer);
     const role = this.resolvePoliceDriverRole(p.wantedLevel, copCat);
-    const copCar = this.manager.spawnNpcVehicle(
-      copCat,
-      sx,
-      sy,
-      lanePos?.angle ?? angle + Math.PI,
-      role,
-      lanePos !== null,
-    );
+    const copCar = this.manager.spawnNpcVehicle(copCat, sx, sy, lanePos?.angle ?? angle + Math.PI, role, false);
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p.id;
     copCar.sirenActive = copCat !== 'tank';
     if (copCar.aiDriver) {
       copCar.aiDriver.targetEntityId = p.id;
       copCar.aiDriver.state = 'pursuing';
+      copCar.aiDriver.aggression = true;
+      copCar.aiDriver.laneId = lanePos?.path.id ?? null;
     }
     return true;
   }
@@ -543,9 +545,20 @@ export class PoliceDispatchSystem {
     pursuersByTarget: Map<string, VehicleEntity[]>,
     spottedSet: Set<string>,
   ): void {
+    const metricsByVehicle = new Map<string, PoliceRelativeMetrics>();
+    for (const [targetId, squad] of pursuersByTarget.entries()) {
+      const target = this.world.players.get(targetId);
+      if (!target?.alive || target.wantedLevel <= 0) continue;
+      const targetSpeed = Math.hypot(target.vx, target.vy);
+      const assigned = assignPolicePursuitRoles(squad, target, targetSpeed);
+      for (const [vid, m] of assigned.entries()) {
+        metricsByVehicle.set(vid, m);
+      }
+    }
+
     for (const v of this.world.vehicles.values()) {
       if (!v.isPoliceNpc || v.exploded || !v.policeTargetId) continue;
-      this.updateSinglePoliceVehicle(v, dt, pursuersByTarget, spottedSet);
+      this.updateSinglePoliceVehicle(v, dt, pursuersByTarget, metricsByVehicle, spottedSet);
     }
   }
 
@@ -556,18 +569,24 @@ export class PoliceDispatchSystem {
    * @param v - 警察車両
    * @param dt - 経過時間（秒）
    * @param pursuersByTarget - ターゲット別追跡車両マップ
+   * @param metricsByVehicle - 車両別のプレイヤー相対指標マップ
    * @param spottedSet - 視認済みセット
    */
   private updateSinglePoliceVehicle(
     v: VehicleEntity,
     dt: number,
     pursuersByTarget: Map<string, VehicleEntity[]>,
+    metricsByVehicle: Map<string, PoliceRelativeMetrics>,
     spottedSet: Set<string>,
   ): void {
     const target = v.policeTargetId ? this.world.players.get(v.policeTargetId) : undefined;
     if (!target?.alive || target.wantedLevel <= 0) {
       this.releaseOrphanedPoliceVehicle(v);
       return;
+    }
+    v.isAnchorPinning = false;
+    if (v.aiDriver) {
+      v.aiDriver.aggression = true;
     }
 
     const dx = target.x - v.x;
@@ -596,7 +615,9 @@ export class PoliceDispatchSystem {
       return;
     }
 
-    this.steerPoliceVehiclePursuit(v, target, pursuersByTarget.get(target.id) ?? [v], dist, targetSpeed, dt);
+    const squad = pursuersByTarget.get(target.id) ?? [v];
+    const metrics = metricsByVehicle.get(v.id);
+    this.steerPoliceVehiclePursuit(v, target, squad, metrics, dist, targetSpeed, dt);
   }
 
   /**
@@ -607,9 +628,13 @@ export class PoliceDispatchSystem {
    */
   private releaseOrphanedPoliceVehicle(v: VehicleEntity): void {
     v.policeTargetId = null;
+    v.isAnchorPinning = false;
     if (v.aiDriver && !v.aiDriver.crewDeployed && !v.isRoadblock) {
       v.aiDriver.state = 'patrol';
+      v.aiDriver.aggression = false;
       v.aiDriver.targetEntityId = null;
+      v.aiDriver.policeRole = 'NONE';
+      v.aiDriver.policeTacticalState = 'PURSUE';
       v.sirenActive = false;
     }
   }
@@ -688,7 +713,9 @@ export class PoliceDispatchSystem {
     v.vy = 0;
     v.braking = true;
     v.skidding = false;
+    v.isAnchorPinning = false;
     v.aiDriver.state = 'braking_stop';
+    v.aiDriver.policeTacticalState = 'DISMOUNT_SURROUND';
     if (dist > 16 && targetSpeed >= 2.5) {
       v.policeTargetId = null;
     }
@@ -707,10 +734,12 @@ export class PoliceDispatchSystem {
     v.vy = 0;
     v.braking = true;
     v.skidding = false;
+    v.isAnchorPinning = false;
     if (!v.aiDriver || v.aiDriver.crewDeployed) return;
 
     v.aiDriver.crewDeployed = true;
     v.aiDriver.state = 'braking_stop';
+    v.aiDriver.policeTacticalState = 'DISMOUNT_SURROUND';
 
     if (v.category === 'police') {
       this.spawnPoliceCarCrew(v, target);
@@ -789,6 +818,7 @@ export class PoliceDispatchSystem {
    * @param v - 警察車両
    * @param target - 対象プレイヤー
    * @param squad - 同一ターゲットを追跡中の車両群
+   * @param metrics - プレイヤー基準の相対指標
    * @param dist - ターゲット距離
    * @param targetSpeed - ターゲット速度
    * @param dt - 経過時間（秒）
@@ -797,6 +827,7 @@ export class PoliceDispatchSystem {
     v: VehicleEntity,
     target: PlayerEntity,
     squad: VehicleEntity[],
+    metrics: PoliceRelativeMetrics | undefined,
     dist: number,
     targetSpeed: number,
     dt: number,
@@ -804,39 +835,27 @@ export class PoliceDispatchSystem {
     if (v.aiDriver && v.aiDriver.state !== 'pursuing') {
       v.aiDriver.state = 'pursuing';
     }
-
-    const pHeading = targetSpeed > 2.5 ? Math.atan2(target.vy, target.vx) : target.angle;
-    const pDirX = Math.cos(pHeading);
-    const pDirY = Math.sin(pHeading);
-    const isInterceptor = this.pickInterceptorId(squad, target, pDirX, pDirY) === v.id;
-    const shouldBoxInFront = this.shouldPoliceBoxInFront(v, target, targetSpeed, isInterceptor, pDirX, pDirY);
-
-    const { aimX, aimY } = this.computePursuitAimPoint(
-      target,
-      targetSpeed,
-      dist,
-      isInterceptor,
-      squad.length >= 2,
-      pDirX,
-      pDirY,
-    );
-
-    const desiredAngle = Math.atan2(aimY - v.y, aimX - v.x);
-    const diff = angleDiff(desiredAngle, v.angle);
-    const policeMaxSpd = this.manager.getEffectiveMaxSpeed(v) * (target.wantedLevel >= 3 ? 0.95 : 0.85);
-    if (this.tryPursuitObstacleAvoidance(v, target, shouldBoxInFront, dist, diff, policeMaxSpd, dt)) {
+    if (this.steerPoliceAlongRoadTowardTarget(v, target, dist, dt)) {
       return;
     }
 
-    const turnLimit = target.wantedLevel >= 3 ? 4.2 : 3.2;
-    v.angle += Math.max(-turnLimit * dt, Math.min(turnLimit * dt, diff * 3.5));
+    const baseSpeedMult = target.wantedLevel >= 3 ? 0.95 : 0.85;
+    const baseMaxSpd = this.manager.getEffectiveMaxSpeed(v) * baseSpeedMult;
+    const step = this.resolvePursuitStep(v, target, squad, metrics, dist, targetSpeed, baseSpeedMult, dt);
 
-    const currentSpeed = Math.hypot(v.vx, v.vy);
-    v.skidding = Math.abs(diff) > 0.45 && (currentSpeed > 8.0 || (policeMaxSpd > 10.0 && currentSpeed > 3.0));
-    v.braking = false;
-    v.throttleActive = true;
+    v.isAnchorPinning = step.anchorPinning;
+    const desiredAngle = step.desiredAngle ?? Math.atan2(step.aimY - v.y, step.aimX - v.x);
+    const diff = angleDiff(desiredAngle, v.angle);
+    const policeMaxSpd = this.manager.getEffectiveMaxSpeed(v) * step.speedMult;
 
-    this.applyPursuitVelocity(v, shouldBoxInFront, pHeading, policeMaxSpd, dt);
+    if (
+      !step.skipObstacleAvoidance &&
+      this.tryPursuitObstacleAvoidance(v, target, step.braking, dist, diff, baseMaxSpd, dt)
+    ) {
+      return;
+    }
+
+    this.applyTacticalPursuitStep(v, target, step, diff, policeMaxSpd, dt);
 
     if (dist < 2.2) {
       this.world.damagePlayer(target.id, 25 * dt, null, KillCause.SUICIDE_OR_COP);
@@ -844,29 +863,149 @@ export class PoliceDispatchSystem {
   }
 
   /**
-   * 前方迎撃車がプレイヤー進路上でボックスイン制動すべきか判定する
-   * 概要: ターゲット進行方向への射影距離と横ずれ量からボックスイン条件を満たすか返す
-   * 理由: 複合条件を分離し steerPoliceVehiclePursuit の認知的複雑度を下げるため
+   * 戦術FSMから操舵ステップを解決し、未初期化時は基本追尾ステップを返す
    * @param v - 警察車両
    * @param target - 対象プレイヤー
-   * @param targetSpeed - ターゲット速度
-   * @param isInterceptor - 前方迎撃担当か
-   * @param pDirX - 進行方向X
-   * @param pDirY - 進行方向Y
-   * @returns ボックスインすべきなら true
+   * @param squad - 追跡隊列
+   * @param metrics - 相対指標
+   * @param dist - 距離
+   * @param targetSpeed - プレイヤー速度
+   * @param baseSpeedMult - 基本速度倍率
+   * @param dt - 経過時間（秒）
+   * @returns 戦術操舵ステップ
    */
-  private shouldPoliceBoxInFront(
+  private resolvePursuitStep(
     v: VehicleEntity,
     target: PlayerEntity,
+    squad: VehicleEntity[],
+    metrics: PoliceRelativeMetrics | undefined,
+    dist: number,
     targetSpeed: number,
-    isInterceptor: boolean,
-    pDirX: number,
-    pDirY: number,
-  ): boolean {
-    if (!isInterceptor || targetSpeed <= 2.5) return false;
-    const forwardProj = (v.x - target.x) * pDirX + (v.y - target.y) * pDirY;
-    const lateralDist = Math.abs((v.x - target.x) * -pDirY + (v.y - target.y) * pDirX);
-    return forwardProj > -1.0 && forwardProj < 7.5 && lateralDist < 3.8;
+    baseSpeedMult: number,
+    dt: number,
+  ): TacticalPursuitStep {
+    if (v.aiDriver && metrics) {
+      return evaluatePoliceTacticalStep(this.world, v, v.aiDriver, target, squad, metrics, dist, targetSpeed, dt);
+    }
+    return {
+      aimX: target.x,
+      aimY: target.y,
+      desiredAngle: null,
+      speedMult: baseSpeedMult,
+      braking: false,
+      handbraking: false,
+      skidding: false,
+      anchorPinning: false,
+      reverseTurn: false,
+      skipObstacleAvoidance: false,
+    };
+  }
+
+  /**
+   * 統合FSMの操舵ステップを警察車両の角度・速度・ブレーキ・スキッドへ適用する
+   * @param v - 警察車両
+   * @param target - 対象プレイヤー
+   * @param step - 戦術ステップ情報
+   * @param diff - 現在角度との差分
+   * @param policeMaxSpd - 目標最大速度
+   * @param dt - 経過時間（秒）
+   */
+  private applyTacticalPursuitStep(
+    v: VehicleEntity,
+    target: PlayerEntity,
+    step: TacticalPursuitStep,
+    diff: number,
+    policeMaxSpd: number,
+    dt: number,
+  ): void {
+    if (step.reverseTurn) {
+      const steerSign = diff >= 0 ? -1 : 1;
+      v.angle += steerSign * 3.5 * dt;
+      v.braking = false;
+      v.handbraking = false;
+      v.skidding = false;
+      v.throttleActive = false;
+      v.vx = -Math.cos(v.angle) * Math.min(policeMaxSpd, 10);
+      v.vy = -Math.sin(v.angle) * Math.min(policeMaxSpd, 10);
+      return;
+    }
+
+    let turnLimit = target.wantedLevel >= 3 ? 4.2 : 3.4;
+    let steerGain = 3.5;
+    if (step.desiredAngle !== null) {
+      turnLimit = 6.5;
+      steerGain = 5.0;
+    }
+    v.angle += Math.max(-turnLimit * dt, Math.min(turnLimit * dt, diff * steerGain));
+
+    const currentSpeed = Math.hypot(v.vx, v.vy);
+    const sharpTurnSkid = Math.abs(diff) > 0.45 && (currentSpeed > 8.0 || (policeMaxSpd > 10.0 && currentSpeed > 3.0));
+    v.skidding = step.skidding || sharpTurnSkid;
+    v.braking = step.braking;
+    v.handbraking = step.handbraking;
+    v.throttleActive = !step.braking;
+
+    if (step.braking) {
+      v.vx *= Math.max(0, 1 - 6 * dt);
+      v.vy *= Math.max(0, 1 - 6 * dt);
+      return;
+    }
+
+    if (v.skidding) {
+      const targetVx = Math.cos(v.angle) * policeMaxSpd;
+      const targetVy = Math.sin(v.angle) * policeMaxSpd;
+      const blend = Math.min(1, 5.5 * dt);
+      v.vx = v.vx * (1 - blend) + targetVx * blend;
+      v.vy = v.vy * (1 - blend) + targetVy * blend;
+      return;
+    }
+
+    v.vx = Math.cos(v.angle) * policeMaxSpd;
+    v.vy = Math.sin(v.angle) * policeMaxSpd;
+  }
+
+  /**
+   * プレイヤーから一定距離以上離れている緊急走行中の警察車両を車道内に保ちつつ接近させる
+   * @param v 警察車両
+   * @param target 追跡対象プレイヤー
+   * @param dist プレイヤーとの距離
+   * @param dt 経過時間（秒）
+   * @returns 車道維持走行を適用した場合 true
+   */
+  private steerPoliceAlongRoadTowardTarget(v: VehicleEntity, target: PlayerEntity, dist: number, dt: number): boolean {
+    if (dist <= 28) return false;
+    const net = this.world.laneNetwork;
+    if (!net) return false;
+    const aheadX = v.x + Math.cos(v.angle) * 10.0;
+    const aheadY = v.y + Math.sin(v.angle) * 10.0;
+    const tx = Math.floor(aheadX / this.world.map.tileSize);
+    const ty = Math.floor(aheadY / this.world.map.tileSize);
+    const idx = ty * this.world.map.width + tx;
+    const isAheadRoad =
+      tx >= 0 &&
+      ty >= 0 &&
+      tx < this.world.map.width &&
+      ty < this.world.map.height &&
+      this.world.map.tiles[idx] === TileType.ROAD;
+    if (isAheadRoad) return false;
+
+    const aimHeading = Math.atan2(target.y - v.y, target.x - v.x);
+    const lane = snapToLane(net, v.x, v.y, aimHeading) ?? snapToLane(net, v.x, v.y);
+    if (!lane) return false;
+    const toLaneAngle = Math.atan2(lane.y - v.y, lane.x - v.x);
+    const targetHeading = Math.hypot(lane.x - v.x, lane.y - v.y) > 2.5 ? toLaneAngle : lane.angle;
+    const diff = angleDiff(targetHeading, v.angle);
+    v.angle += Math.max(-3.6 * dt, Math.min(3.6 * dt, diff * 3.5));
+    const spd = this.manager.getEffectiveMaxSpeed(v) * 0.8;
+    v.vx = Math.cos(v.angle) * spd;
+    v.vy = Math.sin(v.angle) * spd;
+    v.skidding = Math.abs(diff) > 0.45 && spd > 8.0;
+    v.braking = false;
+    v.throttleActive = true;
+    if (v.aiDriver) {
+      v.aiDriver.state = 'pursuing';
+    }
+    return true;
   }
 
   /**
@@ -894,122 +1033,15 @@ export class PoliceDispatchSystem {
     if (shouldBoxInFront || dist <= 10) return false;
     const hasAvoidMode = (v.aiDriver?.avoidanceMode ?? 'none') !== 'none';
     if (!hasAvoidMode && Math.abs(diff) > 0.45) return false;
-    return this.manager.trafficManager.tryObstacleAvoidance(v, dt, policeMaxSpd, target.vehicleId, false);
-  }
-
-  /**
-   * 追跡隊列の中から最も前方に位置する迎撃担当車両IDを選出する
-   * 概要: プレイヤー進行方向への射影が最大の未降車車両IDを返す
-   * 理由: 迎撃役選出ループを分離し複雑度を下げるため
-   * @param squad - 追跡車両群
-   * @param target - 対象プレイヤー
-   * @param pDirX - 進行方向単位ベクトルX
-   * @param pDirY - 進行方向単位ベクトルY
-   * @returns 迎撃担当車両ID（該当なしなら null）
-   */
-  private pickInterceptorId(squad: VehicleEntity[], target: PlayerEntity, pDirX: number, pDirY: number): string | null {
-    if (squad.length < 2) return null;
-    let interceptorId: string | null = null;
-    let bestProj = -Infinity;
-    for (const member of squad) {
-      if (member.aiDriver?.crewDeployed) continue;
-      const proj = (member.x - target.x) * pDirX + (member.y - target.y) * pDirY;
-      if (proj > bestProj) {
-        bestProj = proj;
-        interceptorId = member.id;
-      }
+    const avoided = this.manager.trafficManager.tryObstacleAvoidance(v, dt, policeMaxSpd, target.vehicleId, false);
+    if (v.aiDriver?.state === 'braking_stop') {
+      v.aiDriver.state = 'pursuing';
     }
-    return interceptorId;
-  }
-
-  /**
-   * 追跡車両の目標照準座標を算出する
-   * 概要: 迎撃役は前方進路上、挟み撃ち役は後方、単独時は現在位置を狙う
-   * 理由: 照準位置計算の分岐を分離し複雑度を下げるため
-   * @param target - 対象プレイヤー
-   * @param targetSpeed - ターゲット速度
-   * @param dist - 距離
-   * @param isInterceptor - 前方迎撃役か
-   * @param hasSquad - 複数台追撃中か
-   * @param pDirX - 進行方向単位ベクトルX
-   * @param pDirY - 進行方向単位ベクトルY
-   * @returns 目標X・Y座標
-   */
-  private computePursuitAimPoint(
-    target: PlayerEntity,
-    targetSpeed: number,
-    dist: number,
-    isInterceptor: boolean,
-    hasSquad: boolean,
-    pDirX: number,
-    pDirY: number,
-  ): { aimX: number; aimY: number } {
-    if (targetSpeed <= 2.5) {
-      return { aimX: target.x, aimY: target.y };
-    }
-    if (isInterceptor) {
-      const lookAhead = dist < 10 ? 0.35 : 0.9;
-      return {
-        aimX: target.x + target.vx * lookAhead,
-        aimY: target.y + target.vy * lookAhead,
-      };
-    }
-    if (hasSquad) {
-      return {
-        aimX: target.x - pDirX * 1.2 + target.vx * 0.15,
-        aimY: target.y - pDirY * 1.2 + target.vy * 0.15,
-      };
-    }
-    return { aimX: target.x, aimY: target.y };
-  }
-
-  /**
-   * ボックスイン制動・ドリフト・通常直進に応じた速度ベクトルを適用する
-   * 概要: ボックスイン時は横向き急制動、スキッド時は慣性ブレンド、通常時は進行方向速度を設定する
-   * 理由: 速度適用ロジックを分離し steerPoliceVehiclePursuit の複雑度を下げるため
-   * @param v - 警察車両
-   * @param shouldBoxInFront - ボックスイン制動状態か
-   * @param pHeading - プレイヤー進行方向角
-   * @param policeMaxSpd - 最大追跡速度
-   * @param dt - 経過時間（秒）
-   */
-  private applyPursuitVelocity(
-    v: VehicleEntity,
-    shouldBoxInFront: boolean,
-    pHeading: number,
-    policeMaxSpd: number,
-    dt: number,
-  ): void {
-    if (shouldBoxInFront) {
-      const candA = pHeading + Math.PI / 2;
-      const candB = pHeading - Math.PI / 2;
-      const blockAngle = Math.abs(angleDiff(candA, v.angle)) <= Math.abs(angleDiff(candB, v.angle)) ? candA : candB;
-      const blockDiff = angleDiff(blockAngle, v.angle);
-      v.angle += Math.max(-6.5 * dt, Math.min(6.5 * dt, blockDiff * 5.0));
-      v.braking = true;
-      v.skidding = true;
-      v.vx *= Math.max(0, 1 - 6 * dt);
-      v.vy *= Math.max(0, 1 - 6 * dt);
-      return;
-    }
-
-    if (v.skidding) {
-      const targetVx = Math.cos(v.angle) * policeMaxSpd;
-      const targetVy = Math.sin(v.angle) * policeMaxSpd;
-      const blend = Math.min(1, 5.5 * dt);
-      v.vx = v.vx * (1 - blend) + targetVx * blend;
-      v.vy = v.vy * (1 - blend) + targetVy * blend;
-      return;
-    }
-
-    v.vx = Math.cos(v.angle) * policeMaxSpd;
-    v.vy = Math.sin(v.angle) * policeMaxSpd;
+    return avoided;
   }
 
   /**
    * 徒歩の警官系NPCによるプレイヤー視認判定を更新する
-   * 概要: 追跡中の警官・SWAT・エージェント・軍人の視線が通っていれば視認済みセットへ追加する
-   * 理由: 徒歩NPCの視認処理を分離し updatePoliceAndMilitary の複雑度を下げるため
    * @param spottedSet - 視認済みプレイヤーIDセット（更新される）
    */
   private updatePedestrianSpotting(spottedSet: Set<string>): void {

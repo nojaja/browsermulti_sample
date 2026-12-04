@@ -95,6 +95,7 @@ const TRAFFIC_DENSITY_BY_PROFILE: Record<RoadProfile, number> = {
   R3_4L_MED: 0.75,
   R2_4L: 0.6,
   R1_2L: 0.35,
+  R1_1L: 0.25,
 };
 
 /**

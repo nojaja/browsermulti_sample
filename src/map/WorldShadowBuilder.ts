@@ -32,7 +32,7 @@ export type GroundHeightFn = (x: number, y: number) => number;
  */
 function shadowMaterialParams(): THREE.MeshBasicMaterialParameters {
   return {
-    color: 0x000000,
+    color: 0x1e293b,
     transparent: true,
     opacity: WORLD_SHADOW_OPACITY,
     depthWrite: false,

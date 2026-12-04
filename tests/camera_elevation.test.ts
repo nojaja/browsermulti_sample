@@ -141,9 +141,9 @@ describe('乗車中の自機の高さは車両に合わせる（坂を上った�
     car.driverId = p.id;
     p.vehicleId = car.id;
     // 高台 (標高約 10m) へ車両ごと移動する
-    car.x = 60;
-    car.y = 330;
-    car.z = w.getGroundElevationAt(60, 330);
+    car.x = 260;
+    car.y = 530;
+    car.z = w.getGroundElevationAt(260, 530);
     for (let i = 0; i < 30; i++) {
       w.applyInput('p1', { seq: i, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       w.step(1 / 60);

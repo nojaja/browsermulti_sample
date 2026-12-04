@@ -148,6 +148,18 @@ const GEAR_BASE_PITCH: Record<EngineGear, number> = {
 
 const SHOT_PISTOL_KEY = 'sfx/shot_pistol';
 
+/** 車両エンジンの追加状態（滞空・スロットル・ブレーキ・横滑り等） */
+export interface EngineUpdateExtras {
+  airborne?: boolean;
+  throttleActive?: boolean;
+  braking?: boolean;
+  handbraking?: boolean;
+  drifting?: boolean;
+  skidding?: boolean;
+  latSpeed?: number;
+  maxSpeed?: number;
+}
+
 /**
  * エンジン音ピッチ・カットオフ算出
  *
@@ -156,21 +168,69 @@ const SHOT_PISTOL_KEY = 'sfx/shot_pistol';
  * @param speedMetersPerSec 車両速度（m/s）
  * @param gear 現在のギア段数（1..3）
  * @param category 車両カテゴリ
+ * @param maxSpeedScale スケール基準最高速度（m/s、省略時は 36）
+ * @param airborneBoost 滞空時の負荷抜け高回転ブースト (0..1)
  * @returns 発振周波数・フィルタカットオフ・再生倍率
  */
 export function computeEnginePitchAndCutoff(
   speedMetersPerSec: number,
   gear: EngineGear,
   category?: VehicleCategory,
+  maxSpeedScale = 36,
+  airborneBoost = 0,
 ): { pitchHz: number; cutoffHz: number; playbackRate: number } {
-  const spd = Math.max(0, Math.min(36, speedMetersPerSec));
+  const cap = Math.max(36, maxSpeedScale) * (1 + airborneBoost * 0.45);
+  const spd = Math.max(0, Math.min(cap, speedMetersPerSec));
   const profile = getEngineSoundProfile(category);
   const profileMult = PROFILE_PITCH_MULT[profile];
   const gearBase = GEAR_BASE_PITCH[gear];
-  const pitchHz = (gearBase + spd * 2.6) * profileMult;
-  const cutoffHz = (280 + spd * 45 + gear * 90) * (profile === 'truck' ? 0.78 : 1.0);
-  const playbackRate = Math.max(0.65, Math.min(2.4, 0.75 + (gear - 1) * 0.22 + (spd / 36) * 0.95));
+  const pitchHz = (gearBase + spd * 2.6) * profileMult * (1 + airborneBoost * 0.2);
+  const cutoffHz = (280 + spd * 45 + gear * 90) * (profile === 'truck' ? 0.78 : 1.0) * (1 + airborneBoost * 0.25);
+  const baseRate = 0.75 + (gear - 1) * 0.22 + (spd / 36) * 0.95 + airborneBoost * 0.45;
+  const profileRateMult = profile === 'truck' ? 0.78 : 1.0;
+  const playbackRate = Math.max(0.55, Math.min(2.95, baseRate * profileRateMult));
   return { pitchHz, cutoffHz, playbackRate };
+}
+
+/**
+ * ブレーキ・スキッド音のゲインおよびフィルタ周波数を算出する
+ * @param speedMetersPerSec 車速（m/s）
+ * @param extras 追加車両状態
+ * @returns ノイズゲイン・スキールゲイン・フィルタ周波数・スキール周波数
+ */
+function computeBrakeSkidParams(
+  speedMetersPerSec: number,
+  extras?: EngineUpdateExtras,
+): {
+  targetGain: number;
+  squealGain: number;
+  filterHz: number;
+  squealHz: number;
+  formantBHz: number;
+  formantAQ: number;
+  formantBQ: number;
+} {
+  const lat = extras?.latSpeed ?? 0;
+  const slip = Math.min(
+    1,
+    lat / 8 + (extras?.drifting || extras?.handbraking ? 0.55 : 0) + (extras?.braking ? 0.4 : 0),
+  );
+  const spdFactor = Math.min(1, speedMetersPerSec / 10);
+  const targetGain = Math.min(0.42, (0.2 + slip * 0.28) * spdFactor);
+  const allowSqueal = Boolean(
+    extras?.drifting || extras?.handbraking || (extras?.braking && speedMetersPerSec > 8.0) || lat >= 5.5,
+  );
+  const squealGain = allowSqueal ? Math.min(0.24, (0.09 + slip * 0.16) * spdFactor) : 0;
+  const squealHz = 780 + Math.min(500, slip * 280 + speedMetersPerSec * 7 + lat * 16);
+  return {
+    targetGain,
+    squealGain,
+    filterHz: 380 + Math.min(300, speedMetersPerSec * 8 + lat * 14),
+    squealHz,
+    formantBHz: squealHz * 1.92,
+    formantAQ: 4.2 + slip * 4.8,
+    formantBQ: 5.5 + slip * 5.5,
+  };
 }
 
 /** カーラジオ背景ホワイトノイズのゲイン */
@@ -230,6 +290,20 @@ export class AudioEngine {
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private engineProfile: EngineProfile | null = null;
+  private engineRevOffset = 0;
+  private launchRevTimer = 0;
+  private prevThrottleActive = false;
+
+  // ブレーキ・スキッド音ノード
+  private skidNoiseSource: AudioBufferSourceNode | null = null;
+  private skidBandFilter: BiquadFilterNode | null = null;
+  private skidFormantA: BiquadFilterNode | null = null;
+  private skidFormantB: BiquadFilterNode | null = null;
+  private skidDampingFilter: BiquadFilterNode | null = null;
+  private skidLfo: OscillatorNode | null = null;
+  private skidLfoGain: GainNode | null = null;
+  private skidSquealGain: GainNode | null = null;
+  private skidGain: GainNode | null = null;
 
   // ループチャンネル群
   private radioLoop: LoopHandle | null = null;
@@ -891,6 +965,7 @@ export class AudioEngine {
    * @param gear ギア段数（1..3）
    * @param dt 経過時間（秒）
    * @param category 車両カテゴリ
+   * @param extras 追加車両状態
    */
   updateEngine(
     active: boolean,
@@ -898,6 +973,7 @@ export class AudioEngine {
     gear: 1 | 2 | 3 = 1,
     dt = 0.016,
     category?: VehicleCategory,
+    extras?: EngineUpdateExtras,
   ): void {
     if (!this.ctx || !this.masterGain) return;
     if (!active) {
@@ -914,13 +990,33 @@ export class AudioEngine {
 
     this.ensureEngineNodes(profile);
 
-    const { pitchHz, cutoffHz, playbackRate } = computeEnginePitchAndCutoff(speedMetersPerSec, gear, category);
+    const { effectiveSpeed, effectiveGear, gainScale, airborneBoost } = this.resolveEngineDynamicState(
+      speedMetersPerSec,
+      gear,
+      dt,
+      profile,
+      extras,
+    );
+    const maxScale = Math.max(48, extras?.maxSpeed ?? 48);
+    const { pitchHz, cutoffHz, playbackRate } = computeEnginePitchAndCutoff(
+      effectiveSpeed,
+      effectiveGear,
+      category,
+      maxScale,
+      airborneBoost,
+    );
     if (this.engineBufSource) {
       this.engineBufSource.playbackRate.setTargetAtTime(playbackRate, this.ctx.currentTime, 0.05);
     } else if (this.engineOsc) {
       this.engineOsc.frequency.setTargetAtTime(pitchHz, this.ctx.currentTime, 0.05);
     }
     this.engineFilter?.frequency.setTargetAtTime(cutoffHz, this.ctx.currentTime, 0.05);
+    if (this.engineGain) {
+      const baseGain = this.engineBufSource ? 0.16 : 0.06;
+      this.engineGain.gain.setTargetAtTime(baseGain * gainScale, this.ctx.currentTime, 0.05);
+    }
+
+    this.updateBrakeSkidAudio(speedMetersPerSec, extras);
 
     // カーラジオ（ラジオ再生が許可された車両に乗車中のみ。専用 BGM 車両では enterVehicleRadio されない）
     if (this.activeVehicleId) {
@@ -928,6 +1024,156 @@ export class AudioEngine {
     } else {
       this.stopRadioLoop();
     }
+  }
+
+  /**
+   * 滞空時の負荷抜け高回転化とスポーツ車の発進時エンジン吹かし（ブリッピング）を算出する
+   * @param speedMetersPerSec 実車速（m/s）
+   * @param gear 現在ギア
+   * @param dt 経過秒
+   * @param profile エンジン音プロファイル
+   * @param extras 追加車両状態
+   * @returns 実効速度・実効ギア・音量倍率
+   */
+  private resolveEngineDynamicState(
+    speedMetersPerSec: number,
+    gear: EngineGear,
+    dt: number,
+    profile: EngineProfile,
+    extras?: EngineUpdateExtras,
+  ): { effectiveSpeed: number; effectiveGear: EngineGear; gainScale: number; airborneBoost: number } {
+    const safeDt = Math.max(0.001, Math.min(0.1, dt));
+    const airborne = Boolean(extras?.airborne);
+    const throttleOn = Boolean(extras?.throttleActive);
+    const isHighPerf = profile === 'sports' || (extras?.maxSpeed ?? 0) >= 40;
+    const launchBoost = this.stepLaunchRevTimer(isHighPerf && !airborne, throttleOn, speedMetersPerSec, safeDt);
+
+    const airTarget = throttleOn ? 1.0 : 0.85;
+    const targetAirRev = airborne ? airTarget : 0;
+    const rate = airborne ? 14.0 : 4.5;
+    this.engineRevOffset += (targetAirRev - this.engineRevOffset) * Math.min(1, rate * safeDt);
+
+    const revTotal = Math.min(1.0, this.engineRevOffset + launchBoost);
+    const effectiveSpeed = speedMetersPerSec + (airborne ? revTotal * 32 : revTotal * 11);
+    const effectiveGear: EngineGear = airborne && revTotal > 0.2 ? 3 : gear;
+    const gainScale = 1.0 + revTotal * (airborne ? 0.45 : 0.18);
+    const airborneBoost = airborne ? this.engineRevOffset : 0;
+    return { effectiveSpeed, effectiveGear, gainScale, airborneBoost };
+  }
+
+  /**
+   * 発進時ブリッピングタイマーを更新しブースト係数を返す
+   * @param eligible 発進ブリッピング対象か
+   * @param throttleOn アクセル入力有無
+   * @param speedMetersPerSec 車速 (m/s)
+   * @param safeDt 経過秒
+   * @returns ブースト係数 (0..0.16)
+   */
+  private stepLaunchRevTimer(
+    eligible: boolean,
+    throttleOn: boolean,
+    speedMetersPerSec: number,
+    safeDt: number,
+  ): number {
+    if (eligible && !this.prevThrottleActive && throttleOn && speedMetersPerSec < 12) {
+      this.launchRevTimer = 0.26;
+    }
+    this.prevThrottleActive = throttleOn;
+    if (this.launchRevTimer > 0) {
+      this.launchRevTimer = Math.max(0, this.launchRevTimer - safeDt);
+    }
+    return this.launchRevTimer > 0 ? Math.sin((this.launchRevTimer / 0.26) * Math.PI) * 0.16 : 0;
+  }
+
+  /**
+   * リアルなブレーキ・タイヤスキッド音を速度・横滑り量に応じて更新する
+   * @param speedMetersPerSec 車速（m/s）
+   * @param extras 追加車両状態
+   */
+  private updateBrakeSkidAudio(speedMetersPerSec: number, extras?: EngineUpdateExtras): void {
+    if (!this.ctx || !this.masterGain) return;
+    const lat = extras?.latSpeed ?? 0;
+    const isDrifting = Boolean(extras?.drifting || extras?.handbraking);
+    const isHardBraking = Boolean(extras?.braking && speedMetersPerSec > 4.0);
+    const isExtremeSlip = lat >= 5.5 && speedMetersPerSec > 6.0;
+    const activeSkid = !extras?.airborne && (isDrifting || isHardBraking || isExtremeSlip);
+    if (!activeSkid) {
+      this.skidGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      this.skidSquealGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      return;
+    }
+    this.ensureBrakeSkidNodes();
+    const { targetGain, squealGain, filterHz, squealHz, formantBHz, formantAQ, formantBQ } = computeBrakeSkidParams(
+      speedMetersPerSec,
+      extras,
+    );
+    const t = this.ctx.currentTime;
+    this.skidBandFilter?.frequency.setTargetAtTime(filterHz, t, 0.04);
+    this.skidFormantA?.frequency.setTargetAtTime(squealHz, t, 0.04);
+    this.skidFormantB?.frequency.setTargetAtTime(formantBHz, t, 0.04);
+    this.skidFormantA?.Q.setTargetAtTime(formantAQ, t, 0.04);
+    this.skidFormantB?.Q.setTargetAtTime(formantBQ, t, 0.04);
+    this.skidGain?.gain.setTargetAtTime(targetGain, t, 0.04);
+    this.skidSquealGain?.gain.setTargetAtTime(squealGain, t, 0.04);
+  }
+
+  /**
+   * ブレーキ・タイヤスキッド音用の Web Audio ノードを構築する
+   * 純粋オシレータ直接出力を排し、路面擦過バンドパス + 動的Qデュアルフォルマント + スティックスリップ LFO + ゴム質感ローパスダンピングで構成する
+   */
+  private ensureBrakeSkidNodes(): void {
+    if (!this.ctx || !this.masterGain || this.skidGain) return;
+    const dest = this.seGain ?? this.masterGain;
+    this.skidDampingFilter = this.ctx.createBiquadFilter();
+    this.skidDampingFilter.type = 'lowpass';
+    this.skidDampingFilter.frequency.value = 3400;
+    this.skidDampingFilter.connect(dest);
+
+    this.skidGain = this.ctx.createGain();
+    this.skidGain.gain.value = 0;
+    this.skidGain.connect(this.skidDampingFilter);
+
+    this.skidSquealGain = this.ctx.createGain();
+    this.skidSquealGain.gain.value = 0;
+    this.skidSquealGain.connect(this.skidDampingFilter);
+
+    if (this.noiseBuffer) {
+      this.skidBandFilter = this.ctx.createBiquadFilter();
+      this.skidBandFilter.type = 'bandpass';
+      this.skidBandFilter.frequency.value = 480;
+      this.skidBandFilter.Q.value = 2.0;
+      this.skidBandFilter.connect(this.skidGain);
+
+      this.skidFormantA = this.ctx.createBiquadFilter();
+      this.skidFormantA.type = 'bandpass';
+      this.skidFormantA.frequency.value = 880;
+      this.skidFormantA.Q.value = 6.5;
+      this.skidFormantA.connect(this.skidSquealGain);
+
+      this.skidFormantB = this.ctx.createBiquadFilter();
+      this.skidFormantB.type = 'bandpass';
+      this.skidFormantB.frequency.value = 1690;
+      this.skidFormantB.Q.value = 8.5;
+      this.skidFormantB.connect(this.skidSquealGain);
+
+      this.skidNoiseSource = this.ctx.createBufferSource();
+      this.skidNoiseSource.buffer = this.noiseBuffer;
+      this.skidNoiseSource.loop = true;
+      this.skidNoiseSource.connect(this.skidBandFilter);
+      this.skidNoiseSource.connect(this.skidFormantA);
+      this.skidNoiseSource.connect(this.skidFormantB);
+      this.skidNoiseSource.start();
+    }
+
+    this.skidLfo = this.ctx.createOscillator();
+    this.skidLfo.type = 'sine';
+    this.skidLfo.frequency.value = 16;
+    this.skidLfoGain = this.ctx.createGain();
+    this.skidLfoGain.gain.value = 42;
+    this.skidLfo.connect(this.skidLfoGain);
+    if (this.skidFormantA) this.skidLfoGain.connect(this.skidFormantA.frequency);
+    if (this.skidFormantB) this.skidLfoGain.connect(this.skidFormantB.frequency);
+    this.skidLfo.start();
   }
 
   /**
@@ -939,7 +1185,7 @@ export class AudioEngine {
     if (!this.ctx || !this.masterGain) return;
     if (this.engineFilter && this.engineGain) return;
 
-    const engineBuf = this.buffers.get(`sfx/engine_${profile}`);
+    const engineBuf = this.buffers.get(`sfx/engine_${profile}`) ?? this.buffers.get('sfx/engine_sedan');
     this.engineFilter = this.ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
     this.engineGain = this.ctx.createGain();
@@ -1595,6 +1841,40 @@ export class AudioEngine {
     this.engineFilter = null;
     this.engineGain = null;
     this.engineProfile = null;
+    this.engineRevOffset = 0;
+    this.launchRevTimer = 0;
+    this.prevThrottleActive = false;
+    this.stopBrakeSkidNodes();
+  }
+
+  /**
+   * ブレーキ・スキッド音ノードを停止・解放する
+   */
+  private stopBrakeSkidNodes(): void {
+    try {
+      this.skidNoiseSource?.stop();
+      this.skidNoiseSource?.disconnect();
+      this.skidBandFilter?.disconnect();
+      this.skidFormantA?.disconnect();
+      this.skidFormantB?.disconnect();
+      this.skidDampingFilter?.disconnect();
+      this.skidLfo?.stop();
+      this.skidLfo?.disconnect();
+      this.skidLfoGain?.disconnect();
+      this.skidSquealGain?.disconnect();
+      this.skidGain?.disconnect();
+    } catch {
+      // ignore
+    }
+    this.skidNoiseSource = null;
+    this.skidBandFilter = null;
+    this.skidFormantA = null;
+    this.skidFormantB = null;
+    this.skidDampingFilter = null;
+    this.skidLfo = null;
+    this.skidLfoGain = null;
+    this.skidSquealGain = null;
+    this.skidGain = null;
   }
 
   /**

@@ -8,12 +8,55 @@ export const PLACEMENT_BLOCKS_PER_CHUNK = CHUNK_METERS / PLACEMENT_BLOCK_METERS;
 
 export const DEFAULT_WORLD_CHUNKS_X = 20;
 export const DEFAULT_WORLD_CHUNKS_Y = 30;
+/** 外周の進入禁止エリア（ボーダー）の幅 [チャンク] */
+export const BORDER_CHUNKS = 1;
 
-export type RoadProfileId = 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
+/** プレイ可能エリアのワールド座標境界 */
+export interface PlayableWorldBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  hasBorder: boolean;
+}
+
+/**
+ * マップのチャンク数からプレイ可能エリア（外周1チャンクの進入禁止エリアを除いた領域）の境界を返す
+ * @param chunksX 横チャンク数
+ * @param chunksY 縦チャンク数
+ * @param hasBorderPadding 外周1チャンクの境界パディングを持つか
+ * @returns プレイ可能エリアの矩形境界
+ */
+export function getPlayableWorldBounds(
+  chunksX: number,
+  chunksY: number,
+  hasBorderPadding = false,
+): PlayableWorldBounds {
+  const hasBorder = Boolean(hasBorderPadding) && chunksX >= 3 && chunksY >= 3;
+  if (!hasBorder) {
+    return {
+      minX: 0,
+      maxX: chunksX * CHUNK_METERS,
+      minY: 0,
+      maxY: chunksY * CHUNK_METERS,
+      hasBorder: false,
+    };
+  }
+  const margin = BORDER_CHUNKS * CHUNK_METERS;
+  return {
+    minX: margin,
+    maxX: chunksX * CHUNK_METERS - margin,
+    minY: margin,
+    maxY: chunksY * CHUNK_METERS - margin,
+    hasBorder: true,
+  };
+}
+
+export type RoadProfileId = 'R1_1L' | 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
 export type MedianStyleId = 'none' | 'planted_trees' | 'guardrail_lights' | 'expressway_pillars';
 export type SidewalkPatternId = 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';
 export type EdgeGeometryKind = 'line' | 'spline';
-export type EdgeElevationMode = 'ground' | 'viaduct' | 'custom';
+export type EdgeElevationMode = 'ground' | 'viaduct' | 'ramp' | 'custom';
 export type AssetRenderMode = 'mesh_3d' | 'sprite_stack';
 
 export interface AssetManifestItem {
@@ -49,7 +92,7 @@ export interface MapNode {
   y: number;
   z: number;
   hasTrafficLight?: boolean;
-  override?: 'scramble' | 'roundabout' | 'no_crosswalk';
+  override?: 'scramble' | 'roundabout' | 'no_crosswalk' | 'none';
 }
 
 export interface MapEdge {
@@ -62,6 +105,8 @@ export interface MapEdge {
   elevationMode: EdgeElevationMode;
   customHeightMeters?: number;
   roadProfile: RoadProfileId;
+  /** 1車線一方通行 (R1_1L) 時の進行方向（省略時は 'forward' = from -> to） */
+  onewayDirection?: 'forward' | 'backward';
   medianStyle: MedianStyleId;
   sidewalkLeft: SidewalkPatternId;
   sidewalkRight: SidewalkPatternId;
@@ -150,6 +195,7 @@ export interface MapSpecMeta {
   chunksY: number;
   seed: number;
   hasCircularTrain: boolean;
+  hasBorderPadding?: boolean;
   biomes: BiomeDefinition[];
 }
 

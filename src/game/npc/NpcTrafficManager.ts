@@ -28,6 +28,7 @@ import {
   chooseNextDirectionAngle,
   findTrafficLightAt,
   getSameDirectionLaneInfo,
+  isOutsidePlayableAndInvisible,
   isTunnelBlockedForVehicle,
   shouldAvoidSidewalk,
   shouldStopAtSignalOrStopLine,
@@ -297,8 +298,8 @@ export class NpcTrafficManager {
     const seq = this.manager.allocateSeq();
     v.aiDriver = {
       role,
-      state: isPoliceRole ? 'pursuing' : 'patrol',
-      aggression: isPoliceRole,
+      state: 'patrol',
+      aggression: false,
       maxDriveSpeed: null,
       stayInCar: false,
       useCarWeapon: false,
@@ -522,7 +523,9 @@ export class NpcTrafficManager {
     if (isPoliceUnit) {
       return minDist >= POLICE_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(v.x, v.y);
     }
-    return !v.isRoadblock && minDist > DESPAWN_DISTANCE;
+    if (v.isRoadblock || v.aiDriver?.state === 'leaving_scene') return false;
+    if (minDist >= 55 && isOutsidePlayableAndInvisible(this.world, v.x, v.y)) return true;
+    return minDist > DESPAWN_DISTANCE;
   }
 
   /**

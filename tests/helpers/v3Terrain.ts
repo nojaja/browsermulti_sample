@@ -51,7 +51,9 @@ export function createWorldWithStepAndRamp(config: MatchConfig): { world: WorldS
     return { z: cx < stepCol ? lowZ : highZ, slopeEast: isRamp, slopeSouth: isRamp };
   });
   // 地形の段差・坂だけを検証するため道路グラフは外す（地上の車道・歩道は地形より上に貼られ、接地面が嵩上げされる）
-  const world = new WorldState(config, { project: { ...base, terrainCells, nodes: [], edges: [] } });
+  const world = new WorldState(config, {
+    project: { ...base, spec: { ...base.spec, hasBorderPadding: false }, terrainCells, nodes: [], edges: [] },
+  });
   const c = TERRAIN_CELL_METERS;
   return {
     world,

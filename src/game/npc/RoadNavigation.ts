@@ -8,6 +8,7 @@ import {
   type TrafficLightZone,
 } from '../../map/MapData';
 import type { VehicleCategory } from '../constants';
+import type { IWorldState } from '../WorldTypes';
 
 const DIR_ANGLES: Array<{ bit: number; angle: number }> = [
   { bit: ROAD_ARROW_RIGHT, angle: 0 },
@@ -126,7 +127,7 @@ export function chooseNextDirectionAngle(
 /**
  * 信号状態の取得
  * 概要: 信号機サイクルと経過時間から指定進行方向の信号状態 ('green' | 'red') を返す
- * 理由: 東西方向と南北方向の青・赤信号切り替えを全車両で一貫して判定するため
+ * 理由: 東西方向と南北方向の青・赤信号切り替えを全車両で一貫して判定するため（スクランブル交差点は全車両赤の歩行者専用フェーズを含む）
  * @param tl - 信号機ゾーン情報
  * @param elapsedSec - ゲーム経過時間（秒）
  * @param headingAngle - 車両の進行方向角（ラジアン）
@@ -135,9 +136,27 @@ export function chooseNextDirectionAngle(
 export function getTrafficLightState(tl: TrafficLightZone, elapsedSec: number, headingAngle: number): 'green' | 'red' {
   const cycle = Math.max(2, tl.cycleSec);
   const phase = (((elapsedSec - tl.phaseOffsetSec) % cycle) + cycle) % cycle;
-  const isEastWestGreen = phase < cycle * 0.5;
   const isHeadingEW = Math.abs(Math.cos(headingAngle)) >= Math.abs(Math.sin(headingAngle));
+  if (tl.isScramble) {
+    if (phase >= cycle * 0.7) return 'red';
+    const isEastWestGreen = phase < cycle * 0.35;
+    return isHeadingEW === isEastWestGreen ? 'green' : 'red';
+  }
+  const isEastWestGreen = phase < cycle * 0.5;
   return isHeadingEW === isEastWestGreen ? 'green' : 'red';
+}
+
+/**
+ * スクランブル交差点の歩行者専用フェーズ（全車両赤・斜め横断可）か判定する
+ * @param tl - 信号機ゾーン情報
+ * @param elapsedSec - ゲーム経過時間（秒）
+ * @returns 歩行者専用フェーズなら true
+ */
+export function isScramblePedestrianPhase(tl: TrafficLightZone, elapsedSec: number): boolean {
+  if (!tl.isScramble) return false;
+  const cycle = Math.max(2, tl.cycleSec);
+  const phase = (((elapsedSec - tl.phaseOffsetSec) % cycle) + cycle) % cycle;
+  return phase >= cycle * 0.7;
 }
 
 /**
@@ -156,6 +175,20 @@ export function findTrafficLightAt(map: CityMapData, x: number, y: number): Traf
     }
   }
   return null;
+}
+
+/**
+ * 座標が進入禁止エリア（プレイ可能境界外）にあり、かつ全プレイヤーの視界外か判定する
+ * @param world - ワールド状態
+ * @param x - X座標
+ * @param y - Y座標
+ * @returns 境界外かつ不可視なら true
+ */
+export function isOutsidePlayableAndInvisible(world: IWorldState, x: number, y: number): boolean {
+  const pb = world.map.playableBounds;
+  if (!pb?.hasBorder) return false;
+  const outside = x < pb.minX || x > pb.maxX || y < pb.minY || y > pb.maxY;
+  return outside && world.isOutsideAllPlayersVisibility(x, y);
 }
 
 /**

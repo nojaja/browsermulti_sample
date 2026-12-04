@@ -36,7 +36,7 @@ import {
   turnAlongSidewalk,
 } from './PedestrianRoadRules';
 import { hasLineOfSightInMap } from './PoliceDispatchSystem';
-import { angleDiff, findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
+import { angleDiff, findTrafficLightAt, getTrafficLightState, isOutsidePlayableAndInvisible } from './RoadNavigation';
 
 const DRIVER_TO_PED_ROLE: Partial<Record<NpcDriverRole, NpcPedRole>> = {
   gang: 'gang_member',
@@ -1179,10 +1179,10 @@ export class NpcPedestrianManager {
     }
     const isBusyEmergency =
       ped.state === 'reviving' || ped.state === 'firefighting' || ped.state === 'returning_to_vehicle';
+    if (isBusyEmergency) return false;
+    if (isOutsidePlayableAndInvisible(this.world, ped.x, ped.y)) return true;
     return (
-      !isBusyEmergency &&
-      minDistSq >= PED_DESPAWN_DISTANCE * PED_DESPAWN_DISTANCE &&
-      this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
+      minDistSq >= PED_DESPAWN_DISTANCE * PED_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
     );
   }
 

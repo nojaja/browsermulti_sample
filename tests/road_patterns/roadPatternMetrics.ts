@@ -10,6 +10,7 @@ import type { MapEdge, MapNode, RoadProfileId, SidewalkPatternId } from '../../d
 
 /** 理想形状の判定に使う車道半幅（スキーマ上の規定値） */
 export const IDEAL_ROAD_WIDTH: Record<RoadProfileId, number> = {
+  R1_1L: 3.5,
   R1_2L: 6.5,
   R2_4L: 13,
   R3_4L_MED: 16,

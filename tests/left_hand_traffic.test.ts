@@ -252,8 +252,8 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
 
     // プレイヤーを遠くに退避
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 4;
-    p1.y = 4;
+    p1.x = 204;
+    p1.y = 204;
 
     // 東向き (angle = 0) のNPC車両を、わざと南側の対向車線 (targetTy + 1) に配置
     const startX = (targetTx + 0.5) * map.tileSize;

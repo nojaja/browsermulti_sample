@@ -4,7 +4,7 @@ import { evaluateTerrainElevation } from '../terrain/terrain';
 import { drapeTriangle } from '../terrain/terrainDrape';
 import { buildTerrainSurface, type TerrainSurface } from '../terrain/terrainSurface';
 import { densifyPolyline, offsetPolyline, pointAtDistance, polylineLength, trimPolyline, type Vec2 } from './centerline';
-import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from './profiles';
+import { ROAD_LANE_COUNT, ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from './profiles';
 import { collectGroundCorridors } from './roadCorridor';
 import { emitDecalMesh } from './roadDecals';
 import {
@@ -16,12 +16,32 @@ import {
   STRAIGHT_TOLERANCE,
 } from './roadLayout';
 
+import {
+  emitRampSkirts,
+  emitViaductCornerBarrier,
+  emitViaductDeckAndBarriers,
+  emitViaductPillars,
+  type GroundRoadRef,
+  type ViaductBarrierSegment,
+  type ViaductPillarBox,
+} from './viaductStructure';
+
 export interface ProceduralRoadMeshData {
   layer1RoadVertices: Float32Array;
   layer1SidewalkVertices: Float32Array;
   layer2LineVertices: Float32Array;
+  /** 鉄道の枕木メッシュ頂点 */
+  railSleeperVertices?: Float32Array;
+  /** 鉄道の2本のレールメッシュ頂点 */
+  railTrackVertices?: Float32Array;
+  /** X-Ray透過時も橋脚位置を示すプレイヤー高さ付近の断面キャップ頂点 */
+  viaductPillarCapVertices?: Float32Array;
   /** 地形に密着させた路面標示メッシュ（terrain_elevation_and_road_draping_spec §7） */
   layer3DecalVertices: Float32Array;
+  /** 高架橋・取付道路の床版側面/裏面・壁高欄・橋脚メッシュ */
+  viaductStructureVertices: Float32Array;
+  viaductBarriers: ViaductBarrierSegment[];
+  viaductPillars: ViaductPillarBox[];
   layer3DecalPlacements: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   layer4PropPlacements: Array<{ assetId: string; x: number; y: number; z: number; angle: number }>;
   intersectionCores: Array<{ nodeId: string; polygon: Array<[number, number]> }>;
@@ -39,9 +59,9 @@ type Prop = ProceduralRoadMeshData['layer4PropPlacements'][number];
 export const VIADUCT_HEIGHT_OFFSET_METERS = 10.0;
 
 /** 層の高さ（road_geometry_and_junction_spec §3） */
-const ROAD_SURFACE_OFFSET = 0.25;
-const SIDEWALK_SURFACE_OFFSET = 0.32;
-const LINE_SURFACE_OFFSET = 0.35;
+const ROAD_SURFACE_OFFSET = 0.05;
+const SIDEWALK_SURFACE_OFFSET = 0.12;
+const LINE_SURFACE_OFFSET = 0.15;
 /** 地形追従のための細分化間隔（m） */
 const TERRAIN_FOLLOW_STEP = 6;
 /** 横断歩道中心・停止線の口元からの距離（§5） */
@@ -66,8 +86,9 @@ const MEDIAN_PROFILES = new Set(['R3_4L_MED', 'R4_6L_MED']);
 export function resolveEdgeEffectiveMode(
   edge: Pick<MapEdge, 'elevationMode' | 'customHeightMeters'>,
   groundZ: number,
-): 'ground' | 'viaduct' | 'tunnel' | 'cliff' {
+): 'ground' | 'viaduct' | 'ramp' | 'tunnel' | 'cliff' {
   if (edge.elevationMode === 'viaduct') return 'viaduct';
+  if (edge.elevationMode === 'ramp') return 'ramp';
   if (edge.elevationMode === 'custom') {
     const diff = (edge.customHeightMeters ?? 0) - groundZ;
     if (diff <= -2.0) return 'tunnel';
@@ -102,21 +123,61 @@ function groundZ(terrain: TerrainRef, x: number, y: number, fallbackZ: number): 
 }
 
 /**
+ * 取付道路 (ramp) の始点・終点の高架オフセット [startOff, endOff] を隣接エッジから算出する
+ * @param edge 対象エッジ
+ * @param edgesByNode ノードID → 接続エッジ配列
+ * @returns [始点オフセット, 終点オフセット]
+ */
+function computeRampOffsets(edge: MapEdge, edgesByNode: Map<string, MapEdge[]>): [number, number] {
+  const fromHasViaduct = (edgesByNode.get(edge.from) ?? []).some((e) => e.id !== edge.id && e.elevationMode === 'viaduct');
+  const toHasViaduct = (edgesByNode.get(edge.to) ?? []).some((e) => e.id !== edge.id && e.elevationMode === 'viaduct');
+  if (fromHasViaduct === toHasViaduct) {
+    return fromHasViaduct ? [VIADUCT_HEIGHT_OFFSET_METERS, VIADUCT_HEIGHT_OFFSET_METERS] : [0, VIADUCT_HEIGHT_OFFSET_METERS];
+  }
+  return [fromHasViaduct ? VIADUCT_HEIGHT_OFFSET_METERS : 0, toHasViaduct ? VIADUCT_HEIGHT_OFFSET_METERS : 0];
+}
+
+/**
  * エッジの路面標高（標高モードを反映）
  * @param edge エッジ
  * @param terrain 地形
  * @param p 位置
  * @param fallbackZ 地形が無い場合の標高
+ * @param t 始点→終点の割合 (0..1)
+ * @param rampOffsets 取付道路の両端オフセット
  * @returns 路面標高
  */
-function edgeSurfaceZ(edge: MapEdge, terrain: TerrainRef, p: Vec2, fallbackZ: number): number {
+function edgeSurfaceZ(
+  edge: MapEdge,
+  terrain: TerrainRef,
+  p: Vec2,
+  fallbackZ: number,
+  t = 0,
+  rampOffsets: [number, number] = [0, VIADUCT_HEIGHT_OFFSET_METERS],
+): number {
   if (edge.elevationMode === 'viaduct') return groundZ(terrain, p[0], p[1], fallbackZ) + VIADUCT_HEIGHT_OFFSET_METERS;
+  if (edge.elevationMode === 'ramp') {
+    const off = rampOffsets[0] + (rampOffsets[1] - rampOffsets[0]) * Math.max(0, Math.min(1, t));
+    return groundZ(terrain, p[0], p[1], fallbackZ) + off;
+  }
   if (edge.elevationMode === 'custom') return edge.customHeightMeters ?? fallbackZ;
   return groundZ(terrain, p[0], p[1], fallbackZ);
 }
 
 /**
- * 交差点舗装の路面標高（全枝が高架なら高架、全枝が指定高さなら平均、それ以外は地形）
+ * ノードに接続する枝が高架レベルの交差点か（全枝が高架、または高架+取付道路のみで構成）
+ * @param armEdges 交差点に接続するエッジ
+ * @returns 高架レベルなら true
+ */
+function isElevatedJunction(armEdges: MapEdge[]): boolean {
+  if (armEdges.length === 0) return false;
+  const hasViaduct = armEdges.some((e) => e.elevationMode === 'viaduct');
+  if (!hasViaduct) return false;
+  return armEdges.every((e) => e.elevationMode === 'viaduct' || e.elevationMode === 'ramp');
+}
+
+/**
+ * 交差点舗装の路面標高（高架交差点なら高架、全枝が指定高さなら平均、それ以外は地形）
  * @param armEdges 交差点に接続するエッジ
  * @param terrain 地形
  * @param p 位置
@@ -124,7 +185,7 @@ function edgeSurfaceZ(edge: MapEdge, terrain: TerrainRef, p: Vec2, fallbackZ: nu
  * @returns 路面標高
  */
 function junctionSurfaceZ(armEdges: MapEdge[], terrain: TerrainRef, p: Vec2, fallbackZ: number): number {
-  if (armEdges.length > 0 && armEdges.every((e) => e.elevationMode === 'viaduct')) {
+  if (isElevatedJunction(armEdges)) {
     return groundZ(terrain, p[0], p[1], fallbackZ) + VIADUCT_HEIGHT_OFFSET_METERS;
   }
   if (armEdges.length > 0 && armEdges.every((e) => e.elevationMode === 'custom')) {
@@ -319,6 +380,92 @@ interface Sinks {
   sidewalk: TriangleSink;
   lines: TriangleSink;
   decals: TriangleSink;
+  railSleepers: TriangleSink;
+  railTracks: TriangleSink;
+  viaductVerts: number[];
+  viaductBarriers: ViaductBarrierSegment[];
+  viaductPillars: ViaductPillarBox[];
+}
+
+const RAIL_TRACK_SPACING = 3.2;
+const RAIL_GAUGE_HALF = 0.72;
+const RAIL_HALF_WIDTH = 0.08;
+const RAIL_SLEEPER_HALF = 1.25;
+const RAIL_SLEEPER_THICK_HALF = 0.14;
+const RAIL_SLEEPER_STEP = 1.2;
+
+/**
+ * 鉄道エッジの車線プロファイルに応じた道床半幅を算出する
+ * @param roadProfile 道路/線路プロファイル
+ * @returns 道床半幅 (m)
+ */
+export function computeRailBallastHalfWidth(roadProfile: MapEdge['roadProfile']): number {
+  const trackCount = Math.max(1, ROAD_LANE_COUNT[roadProfile]);
+  return Math.max(2.0, trackCount * RAIL_TRACK_SPACING * 0.5 + 0.4);
+}
+
+/**
+ * 鉄道エッジ（kind === 'rail'）の道床・高架床版・枕木・車線数に応じたレール群を生成する
+ * @param edge 鉄道エッジ
+ * @param ends 始点・終点ノード
+ * @param pts 細分化済み中心線
+ * @param zAt 路面標高取得関数
+ * @param terrain 地形参照
+ * @param groundRoads 地上道路参照一覧
+ * @param sinks 出力先シンク
+ */
+function buildRailEdgeRibbons(
+  edge: MapEdge,
+  ends: [MapNode, MapNode],
+  pts: Vec2[],
+  zAt: (p: Vec2, i: number) => number,
+  terrain: TerrainRef,
+  groundRoads: GroundRoadRef[],
+  sinks: Sinks,
+): void {
+  const [a] = ends;
+  const drape = edge.elevationMode === 'ground' ? terrain.surface : undefined;
+  const trackCount = Math.max(1, ROAD_LANE_COUNT[edge.roadProfile]);
+  const railBallastHalf = computeRailBallastHalfWidth(edge.roadProfile);
+  sinks.road.ribbon(pts, -railBallastHalf, railBallastHalf, ROAD_SURFACE_OFFSET, zAt, drape);
+  const isViaductOrRamp = edge.elevationMode === 'viaduct' || edge.elevationMode === 'ramp';
+  if (isViaductOrRamp) {
+    emitViaductDeckAndBarriers(pts, railBallastHalf, zAt, sinks.viaductVerts, sinks.viaductBarriers);
+    if (edge.elevationMode === 'viaduct') {
+      emitViaductPillars(pts, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), groundRoads, sinks.viaductVerts, sinks.viaductPillars);
+    } else {
+      emitRampSkirts(pts, railBallastHalf, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), sinks.viaductVerts, sinks.viaductBarriers);
+      emitViaductPillars(pts, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), groundRoads, sinks.viaductVerts, sinks.viaductPillars, 5.0);
+    }
+  }
+  const trackOffsets = Array.from({ length: trackCount }, (_, i) => (i - (trackCount - 1) * 0.5) * RAIL_TRACK_SPACING);
+  const cum = cumulativeLengths(pts);
+  const total = cum[cum.length - 1];
+  for (let s = RAIL_SLEEPER_STEP * 0.5; s < total; s += RAIL_SLEEPER_STEP) {
+    const at = pointAtDistance(pts, s);
+    const nx = -at.tangent[1];
+    const ny = at.tangent[0];
+    const p0: Vec2 = [at.point[0] - at.tangent[0] * RAIL_SLEEPER_THICK_HALF, at.point[1] - at.tangent[1] * RAIL_SLEEPER_THICK_HALF];
+    const p1: Vec2 = [at.point[0] + at.tangent[0] * RAIL_SLEEPER_THICK_HALF, at.point[1] + at.tangent[1] * RAIL_SLEEPER_THICK_HALF];
+    const idx = Math.min(pts.length - 1, Math.max(0, Math.round((s / Math.max(1e-4, total)) * (pts.length - 1))));
+    const z = zAt(at.point, idx) + SIDEWALK_SURFACE_OFFSET * 0.85;
+    for (const off of trackOffsets) {
+      const cx0 = p0[0] + nx * off;
+      const cy0 = p0[1] + ny * off;
+      const cx1 = p1[0] + nx * off;
+      const cy1 = p1[1] + ny * off;
+      const a0: Vec2 = [cx0 + nx * RAIL_SLEEPER_HALF, cy0 + ny * RAIL_SLEEPER_HALF];
+      const a1: Vec2 = [cx0 - nx * RAIL_SLEEPER_HALF, cy0 - ny * RAIL_SLEEPER_HALF];
+      const b0: Vec2 = [cx1 + nx * RAIL_SLEEPER_HALF, cy1 + ny * RAIL_SLEEPER_HALF];
+      const b1: Vec2 = [cx1 - nx * RAIL_SLEEPER_HALF, cy1 - ny * RAIL_SLEEPER_HALF];
+      sinks.railSleepers.tri(a0, a1, b0, [z, z, z]);
+      sinks.railSleepers.tri(a1, b1, b0, [z, z, z]);
+    }
+  }
+  for (const off of trackOffsets) {
+    sinks.railTracks.ribbon(pts, off - RAIL_GAUGE_HALF - RAIL_HALF_WIDTH, off - RAIL_GAUGE_HALF + RAIL_HALF_WIDTH, LINE_SURFACE_OFFSET, zAt, drape);
+    sinks.railTracks.ribbon(pts, off + RAIL_GAUGE_HALF - RAIL_HALF_WIDTH, off + RAIL_GAUGE_HALF + RAIL_HALF_WIDTH, LINE_SURFACE_OFFSET, zAt, drape);
+  }
 }
 
 /**
@@ -348,6 +495,8 @@ function pushEdgeWarnings(edge: MapEdge, a: MapNode, b: MapNode, warnings: Proce
  * @param terrain 地形
  * @param sinks 出力先
  * @param dashSetback 始点側・終点側で車線破線を口元から後退させる距離
+ * @param edgesByNode ノードID → 接続エッジ配列
+ * @param groundRoads 地上道路参照一覧
  */
 function buildEdgeRibbons(
   edge: MapEdge,
@@ -356,20 +505,25 @@ function buildEdgeRibbons(
   terrain: TerrainRef,
   sinks: Sinks,
   dashSetback: [number, number],
+  edgesByNode: Map<string, MapEdge[]>,
+  groundRoads: GroundRoadRef[],
 ): void {
   const [a, b] = ends;
   const pts = densifyPolyline(le.base, TERRAIN_FOLLOW_STEP);
   if (polylineLength(pts) < 0.05) return;
   const cum = cumulativeLengths(pts);
   const totalLen = polylineLength(le.centerline) || 1;
+  const rampOffsets = edge.elevationMode === 'ramp' ? computeRampOffsets(edge, edgesByNode) : ([0, 0] as [number, number]);
   /**
    * 中心線の i 番目に対応する路面標高（地形が無い場合は両端ノード標高を全長比で補間）
    * @param p 位置
    * @param i 中心線上のインデックス
    * @returns 路面標高
    */
-  const zAt = (p: Vec2, i: number): number =>
-    edgeSurfaceZ(edge, terrain, p, a.z + (b.z - a.z) * Math.min(1, (le.trimStart + cum[i]) / totalLen));
+  const zAt = (p: Vec2, i: number): number => {
+    const t = Math.min(1, (le.trimStart + cum[i]) / totalLen);
+    return edgeSurfaceZ(edge, terrain, p, a.z + (b.z - a.z) * t, t, rampOffsets);
+  };
   /**
    * 任意位置の路面標高（最寄りの中心線点で補間値を取る）
    * @param p 位置
@@ -383,12 +537,28 @@ function buildEdgeRibbons(
     return zAt(p, best);
   };
 
-  // 地上エッジは地形メッシュに密着させる（高架・指定高さは標高モードの高さのまま）
+  if (edge.kind === 'rail') {
+    buildRailEdgeRibbons(edge, ends, pts, zAt, terrain, groundRoads, sinks);
+    return;
+  }
+
+  // 地上エッジは地形メッシュに密着させる（高架・取付道路・指定高さは標高モードの高さのまま）
   const drape = edge.elevationMode === 'ground' ? terrain.surface : undefined;
   const h = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5;
   sinks.road.ribbon(pts, -h, h, ROAD_SURFACE_OFFSET, zAt, drape);
-  sinks.sidewalk.ribbon(pts, h, h + SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_SURFACE_OFFSET, zAt, drape);
-  sinks.sidewalk.ribbon(pts, -(h + SIDEWALK_WIDTH_METERS[edge.sidewalkRight]), -h, SIDEWALK_SURFACE_OFFSET, zAt, drape);
+  const isViaductOrRamp = edge.elevationMode === 'viaduct' || edge.elevationMode === 'ramp';
+  if (!isViaductOrRamp) {
+    sinks.sidewalk.ribbon(pts, h, h + SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_SURFACE_OFFSET, zAt, drape);
+    sinks.sidewalk.ribbon(pts, -(h + SIDEWALK_WIDTH_METERS[edge.sidewalkRight]), -h, SIDEWALK_SURFACE_OFFSET, zAt, drape);
+  } else {
+    emitViaductDeckAndBarriers(pts, h, zAt, sinks.viaductVerts, sinks.viaductBarriers);
+    if (edge.elevationMode === 'viaduct') {
+      emitViaductPillars(pts, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), groundRoads, sinks.viaductVerts, sinks.viaductPillars);
+    } else {
+      emitRampSkirts(pts, h, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), sinks.viaductVerts, sinks.viaductBarriers);
+      emitViaductPillars(pts, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), groundRoads, sinks.viaductVerts, sinks.viaductPillars, 5.0);
+    }
+  }
 
   const edgeLine = edgeLineOffset(edge.roadProfile);
   sinks.lines.ribbon(pts, edgeLine - 0.09, edgeLine + 0.09, LINE_SURFACE_OFFSET, zAt, drape);
@@ -446,6 +616,7 @@ function emitLaneAndCenterMarkings(
   drape: TerrainSurface | undefined,
   sinks: Sinks,
 ): void {
+  if (edge.roadProfile === 'R1_1L') return;
   if (len - dashSetback[0] - dashSetback[1] < 1) return;
   const laneOffsets = laneDashOffsets(edge.roadProfile);
   const solidSegments = buildApproachSolidSegments(pts, len, dashSetback);
@@ -493,22 +664,31 @@ function buildApproachSolidSegments(pts: Vec2[], len: number, dashSetback: [numb
  * 端の車線破線を口元からどれだけ後退させるか（横断歩道を置く端のみ）
  * @param ln 端のレイアウトノード
  * @param node 端のノード
+ * @param edgesByNode ノードID → 接続エッジ配列
  * @returns 後退量（m）
  */
-function dashSetbackAt(ln: LayoutNode | undefined, node: MapNode): number {
+function dashSetbackAt(ln: LayoutNode | undefined, node: MapNode, edgesByNode: Map<string, MapEdge[]>): number {
   if (!ln || node.override === 'no_crosswalk') return 0;
+  if (isElevatedJunction(edgesByNode.get(node.id) ?? [])) return 0;
   return ln.kind === 'junction' || ln.kind === 'pedestrian_crossing' ? DASH_SETBACK_FROM_MOUTH : 0;
 }
 
 /**
- * 交差点の車道舗装（三角形分割）と隅の歩道を生成する
+ * 交差点の車道舗装（三角形分割）と隅の歩道（高架時は壁高欄）を生成する
  * @param ln レイアウトノード
  * @param jz 位置 → 交差点の路面標高
  * @param sinks 出力先
  * @param drape 指定すると地形メッシュに密着させる（内部にも頂点ができる）
+ * @param viaductMode 高架レベルの交差点か
  */
-function buildJunctionSurfaces(ln: LayoutNode, jz: (p: Vec2) => number, sinks: Sinks, drape?: TerrainSurface): void {
-  if (drape) {
+function buildJunctionSurfaces(
+  ln: LayoutNode,
+  jz: (p: Vec2) => number,
+  sinks: Sinks,
+  drape?: TerrainSurface,
+  viaductMode = false,
+): void {
+  if (drape && !viaductMode) {
     drapeJunctionSurfaces(ln, drape, sinks);
     return;
   }
@@ -520,6 +700,12 @@ function buildJunctionSurfaces(ln: LayoutNode, jz: (p: Vec2) => number, sinks: S
       number,
     ];
     sinks.road.tri(poly[i0], poly[i1], poly[i2], z);
+  }
+  if (viaductMode) {
+    for (const corner of ln.sidewalkCorners) {
+      emitViaductCornerBarrier(corner.inner, jz, sinks.viaductVerts, sinks.viaductBarriers);
+    }
+    return;
   }
   for (const corner of ln.sidewalkCorners) {
     for (let k = 0; k < corner.inner.length - 1; k++) {
@@ -578,8 +764,30 @@ function alongArm(arm: LayoutArm, d: number): { p: Vec2; angle: number; n: Vec2 
  * @param jz 位置 → 路面標高
  * @returns デカール
  */
-function stopLineAt(arm: LayoutArm, d: number, jz: (p: Vec2) => number): Decal {
+/**
+ * 停止線デカール 1 本を生成する（1車線道路の入り口側は null、出口側は道路中央に配置）
+ * @param arm 枝
+ * @param d ノードからの弧長
+ * @param nodeId 交差点ノード ID
+ * @param edge 対象エッジ
+ * @param jz 位置 → 路面標高
+ * @returns デカール（不要時は null）
+ */
+function stopLineAt(
+  arm: LayoutArm,
+  d: number,
+  nodeId: string,
+  edge: MapEdge | undefined,
+  jz: (p: Vec2) => number,
+): Decal | null {
   const at = alongArm(arm, d);
+  if (edge?.roadProfile === 'R1_1L') {
+    const dirFrom = edge.onewayDirection === 'backward' ? edge.to : edge.from;
+    // 1車線道路の入り口側（交差点からの流出側）は停止線を描画しない
+    if (dirFrom === nodeId) return null;
+    // 1車線道路の出口側（交差点への流入側）は道路真ん中に停止線を描画する
+    return { kind: 'stop_line', x: at.p[0], y: at.p[1], z: jz(at.p), angle: at.angle, width: arm.halfWidth * 1.5 };
+  }
   const off = arm.halfWidth * 0.48;
   // 左側通行: ノードへ進入する車線は枝の +n 側（npc_vehicle_ai_spec.md §7.2）
   const p: Vec2 = [at.p[0] + at.n[0] * off, at.p[1] + at.n[1] * off];
@@ -591,29 +799,38 @@ function stopLineAt(arm: LayoutArm, d: number, jz: (p: Vec2) => number): Decal {
  * @param ln レイアウトノード
  * @param node ノード
  * @param layoutEdges レイアウトエッジ
+ * @param edgeMap エッジ辞書
  * @param jz 位置 → 路面標高
  * @returns デカール
  */
-function junctionDecals(ln: LayoutNode, node: MapNode, layoutEdges: Map<string, LayoutEdge>, jz: (p: Vec2) => number): Decal[] {
-  if (ln.kind === 'dead_end' || ln.kind === 'waypoint' || node.override === 'no_crosswalk') return [];
+function junctionDecals(
+  ln: LayoutNode,
+  node: MapNode,
+  layoutEdges: Map<string, LayoutEdge>,
+  edgeMap: Map<string, MapEdge>,
+  jz: (p: Vec2) => number,
+): Decal[] {
+  if (ln.kind === 'dead_end' || ln.kind === 'waypoint' || ln.kind === 'none' || node.override === 'no_crosswalk' || node.override === 'none') return [];
   const roomy = ln.arms.filter((arm) => polylineLength(layoutEdges.get(arm.edgeId)?.base ?? []) >= MIN_MARKED_LENGTH);
   const straight = ln.kind === 'pedestrian_crossing' && armAngleDiff(ln.arms[0], ln.arms[1]) >= Math.PI - STRAIGHT_TOLERANCE;
   if (straight) {
-    // 単路の歩行者横断はノード中心に 1 本、停止線は両側
+    // 単路の歩行者横断はノード中心に 1 本、停止線は対象枝のみ
     if (roomy.length < ln.arms.length) return [];
     const maxH = Math.max(...ln.arms.map((a) => a.halfWidth));
     const center: Vec2 = [node.x, node.y];
-    return [
-      { kind: 'crosswalk', x: node.x, y: node.y, z: jz(center), angle: ln.arms[0].angle, width: maxH * 1.9 },
-      ...ln.arms.map((arm) => stopLineAt(arm, STOP_LINE_FROM_CROSSWALK, jz)),
-    ];
+    const stops = ln.arms
+      .map((arm) => stopLineAt(arm, STOP_LINE_FROM_CROSSWALK, node.id, edgeMap.get(arm.edgeId), jz))
+      .filter((s): s is Decal => s !== null);
+    return [{ kind: 'crosswalk', x: node.x, y: node.y, z: jz(center), angle: ln.arms[0].angle, width: maxH * 1.9 }, ...stops];
   }
   return roomy.flatMap((arm) => {
     const cw = alongArm(arm, arm.trim + CROSSWALK_FROM_MOUTH);
-    return [
+    const out: Decal[] = [
       { kind: 'crosswalk', x: cw.p[0], y: cw.p[1], z: jz(cw.p), angle: cw.angle, width: arm.halfWidth * 1.9 },
-      stopLineAt(arm, arm.trim + CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK, jz),
     ];
+    const stop = stopLineAt(arm, arm.trim + CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK, node.id, edgeMap.get(arm.edgeId), jz);
+    if (stop) out.push(stop);
+    return out;
   });
 }
 
@@ -656,27 +873,38 @@ function buildNodeOutputs(
   sinks: Sinks,
 ): { core: ProceduralRoadMeshData['intersectionCores'][number] | null; decals: Decal[]; props: Prop[] } {
   const armEdges = ln.arms.map((arm) => edgeMap.get(arm.edgeId)).filter((e): e is MapEdge => !!e);
+  if (armEdges.length > 0 && armEdges.every((e) => e.kind === 'rail')) {
+    return { core: null, decals: [], props: [] };
+  }
   /**
    * 交差点の路面標高
    * @param p 位置
    * @returns 標高
    */
   const jz = (p: Vec2): number => junctionSurfaceZ(armEdges, terrain, p, node.z);
+  const isViaductJunc = isElevatedJunction(armEdges);
   // 全枝が高架・全枝が指定高さ以外の交差点は地形を基準にするので、地形メッシュに密着させる
   const elevated =
-    armEdges.length > 0 && (armEdges.every((e) => e.elevationMode === 'viaduct') || armEdges.every((e) => e.elevationMode === 'custom'));
+    isViaductJunc || (armEdges.length > 0 && armEdges.every((e) => e.elevationMode === 'custom'));
   const drape = elevated ? undefined : terrain.surface;
   let core: ProceduralRoadMeshData['intersectionCores'][number] | null = null;
   if (ln.carriageway.length >= 3) {
     core = { nodeId: node.id, polygon: ln.carriageway };
-    buildJunctionSurfaces(ln, jz, sinks, drape);
+    buildJunctionSurfaces(ln, jz, sinks, drape, isViaductJunc);
   }
-  const decals = junctionDecals(ln, node, layoutEdges, jz);
-  if (node.override === 'scramble') {
-    decals.unshift({ kind: 'scramble_crosswalk', x: node.x, y: node.y, z: jz([node.x, node.y]), angle: 0 });
+  const decals = isViaductJunc ? [] : junctionDecals(ln, node, layoutEdges, edgeMap, jz);
+  if (node.override === 'scramble' && !elevated) {
+    const baseAngle = ln.arms[0]?.angle ?? 0;
+    const maxMouthDist = ln.arms.reduce((m, a) => Math.max(m, Math.hypot(a.mouth[0] - node.x, a.mouth[1] - node.y)), 8);
+    const diagWidth = Math.max(6, maxMouthDist * 1.35);
+    const centerZ = jz([node.x, node.y]);
+    decals.unshift(
+      { kind: 'scramble_crosswalk', x: node.x, y: node.y, z: centerZ, angle: baseAngle + Math.PI / 4, width: diagWidth },
+      { kind: 'scramble_crosswalk', x: node.x, y: node.y, z: centerZ, angle: baseAngle - Math.PI / 4, width: diagWidth },
+    );
   }
   emitDecalMesh(decals, sinks.decals.data, drape);
-  return { core, decals, props: junctionSignals(ln, node, jz) };
+  return { core, decals, props: isViaductJunc ? [] : junctionSignals(ln, node, jz) };
 }
 
 /**
@@ -697,6 +925,45 @@ function ownSurface(
 ): TerrainSurface | undefined {
   if (!terrainCells || terrainCells.length === 0 || !chunksX) return undefined;
   return buildTerrainSurface({ cells: terrainCells, chunksX, corridors: collectGroundCorridors(nodes, edges, layout) });
+}
+
+/**
+ * ノードIDごとの接続エッジ辞書を構築する
+ * @param edges 全エッジ
+ * @returns ノードID → 接続エッジ配列
+ */
+function groupEdgesByNode(edges: MapEdge[]): Map<string, MapEdge[]> {
+  const map = new Map<string, MapEdge[]>();
+  for (const e of edges) {
+    const f = map.get(e.from) ?? [];
+    f.push(e);
+    map.set(e.from, f);
+    const t = map.get(e.to) ?? [];
+    t.push(e);
+    map.set(e.to, t);
+  }
+  return map;
+}
+
+/**
+ * 橋脚判定用の地上道路参照配列を収集する
+ * @param layout 道路レイアウト
+ * @param edgeMap エッジ辞書
+ * @returns 地上道路参照配列
+ */
+function collectGroundRoadRefs(layout: ReturnType<typeof resolveRoadLayout>, edgeMap: Map<string, MapEdge>): GroundRoadRef[] {
+  const out: GroundRoadRef[] = [];
+  for (const [edgeId, le] of layout.edges) {
+    const e = edgeMap.get(edgeId);
+    if (!e || e.kind !== 'road' || e.elevationMode !== 'ground') continue;
+    out.push({
+      pts: le.centerline,
+      halfWidth: ROAD_WIDTH_METERS[e.roadProfile] * 0.5,
+      hasMedian: MEDIAN_PROFILES.has(e.roadProfile),
+      sidewalkWidth: Math.max(SIDEWALK_WIDTH_METERS[e.sidewalkLeft], SIDEWALK_WIDTH_METERS[e.sidewalkRight]),
+    });
+  }
+  return out;
 }
 
 /**
@@ -721,7 +988,19 @@ export function buildRoadNetworkGeometry(
   const layout = resolveRoadLayout(nodes, edges);
   const terrain: TerrainRef = { cells: terrainCells, chunksX, surface: surface ?? ownSurface(nodes, edges, layout, terrainCells, chunksX) };
   const warnings: ProceduralRoadMeshData['warnings'] = [...layout.warnings, ...cliffRampWarnings(terrain.surface, nodes, edges)];
-  const sinks: Sinks = { road: new TriangleSink(), sidewalk: new TriangleSink(), lines: new TriangleSink(), decals: new TriangleSink() };
+  const sinks: Sinks = {
+    road: new TriangleSink(),
+    sidewalk: new TriangleSink(),
+    lines: new TriangleSink(),
+    decals: new TriangleSink(),
+    railSleepers: new TriangleSink(),
+    railTracks: new TriangleSink(),
+    viaductVerts: [],
+    viaductBarriers: [],
+    viaductPillars: [],
+  };
+  const edgesByNode = groupEdgesByNode(edges);
+  const groundRoads = collectGroundRoadRefs(layout, edgeMap);
   const decals: Decal[] = [];
   const props: Prop[] = [];
   const intersectionCores: ProceduralRoadMeshData['intersectionCores'] = [];
@@ -733,10 +1012,10 @@ export function buildRoadNetworkGeometry(
     if (!edge || !a || !b) continue;
     pushEdgeWarnings(edge, a, b, warnings);
     const setback: [number, number] = [
-      dashSetbackAt(layout.nodes.get(edge.from), a),
-      dashSetbackAt(layout.nodes.get(edge.to), b),
+      dashSetbackAt(layout.nodes.get(edge.from), a, edgesByNode),
+      dashSetbackAt(layout.nodes.get(edge.to), b, edgesByNode),
     ];
-    buildEdgeRibbons(edge, [a, b], le, terrain, sinks, setback);
+    buildEdgeRibbons(edge, [a, b], le, terrain, sinks, setback, edgesByNode, groundRoads);
   }
 
   for (const [nodeId, ln] of layout.nodes) {
@@ -748,11 +1027,19 @@ export function buildRoadNetworkGeometry(
     props.push(...out.props);
   }
 
+  const pillarCapVerts = buildPillarCapVertices(sinks.viaductPillars);
+
   return {
     layer1RoadVertices: new Float32Array(sinks.road.data),
     layer1SidewalkVertices: new Float32Array(sinks.sidewalk.data),
     layer2LineVertices: new Float32Array(sinks.lines.data),
     layer3DecalVertices: new Float32Array(sinks.decals.data),
+    railSleeperVertices: new Float32Array(sinks.railSleepers.data),
+    railTrackVertices: new Float32Array(sinks.railTracks.data),
+    viaductPillarCapVertices: new Float32Array(pillarCapVerts),
+    viaductStructureVertices: new Float32Array(sinks.viaductVerts),
+    viaductBarriers: sinks.viaductBarriers,
+    viaductPillars: sinks.viaductPillars,
     layer3DecalPlacements: decals,
     layer4PropPlacements: props,
     intersectionCores,
@@ -763,6 +1050,25 @@ export function buildRoadNetworkGeometry(
     })),
     warnings,
   };
+}
+
+/**
+ * X-Ray透過時にも橋脚位置を視認できるよう、各橋脚のプレイヤー高さ付近に断面キャップ頂点を生成する
+ * @param pillars 橋脚矩形配列
+ * @returns 断面キャップ三角形頂点配列
+ */
+function buildPillarCapVertices(pillars: ViaductPillarBox[]): number[] {
+  const out: number[] = [];
+  for (const p of pillars) {
+    const capZ = Math.min(p.zTop - 0.15, p.zBottom + 1.85);
+    const x0 = p.x - p.w * 0.5;
+    const x1 = p.x + p.w * 0.5;
+    const y0 = p.y - p.d * 0.5;
+    const y1 = p.y + p.d * 0.5;
+    out.push(x0, capZ, y0, x1, capZ, y0, x1, capZ, y1);
+    out.push(x0, capZ, y0, x1, capZ, y1, x0, capZ, y1);
+  }
+  return out;
 }
 
 /**

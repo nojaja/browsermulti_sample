@@ -8,6 +8,9 @@ import {
   TERRAIN_CELLS_PER_CHUNK,
 } from '../schema/mapSchema';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
+import { roadHalfWidth, SIDEWALK_WIDTH_METERS } from '../road/profiles';
+import { resolveRoadLayout } from '../road/roadLayout';
+import { computeRailBallastHalfWidth, resolveEdgeEffectiveMode } from '../road/roadNetwork';
 import { TERRAIN_SUBDIVISIONS, type TerrainSurface } from '../terrain/terrainSurface';
 import { computeDualGridMask } from './dualGridWater';
 import {
@@ -36,6 +39,7 @@ export type StructureKind =
   | 'mansion_building'
   | 'warehouse'
   | 'detached_house'
+  | 'station_complex'
   | 'park_greenery'
   | 'plaza_pavement';
 
@@ -47,6 +51,8 @@ export interface ProceduralBuildingLayer {
   height: number;
   repeatY: number;
   insetMeters: number;
+  /** トンネル側壁など部分矩形として描画する際のローカル指定矩形 */
+  customBox?: { x: number; y: number; w: number; d: number };
 }
 
 /** 建物の物理当たり判定用構成矩形 */
@@ -55,6 +61,18 @@ export interface BuildingCollisionPart {
   y: number;
   w: number;
   d: number;
+}
+
+/** 歩道隣接ビルの中層階袖看板記述子 */
+export interface ProjectingSignDescriptor {
+  x: number;
+  y: number;
+  zBottom: number;
+  height: number;
+  width: number;
+  depth: number;
+  colorHex: number;
+  angleRad?: number;
 }
 
 /** プロシージャル建物の記述子 */
@@ -79,6 +97,8 @@ export interface ProceduralBuildingDescriptor {
   collisionParts: BuildingCollisionPart[];
   /** 斜め道路に面した際の道路角度追従フットプリント多角形（台形等） */
   footprintPolygon?: Array<[number, number]>;
+  /** 歩道に隣接したビルの中層階袖看板 */
+  projectingSigns?: ProjectingSignDescriptor[];
 }
 
 /** 緑地・庭の草パッチ */
@@ -162,7 +182,7 @@ interface WeightedOption<T> {
   weight: number;
 }
 
-type ZoneRole = 'office' | 'commercial' | 'residential' | 'industrial' | 'park' | 'plaza' | 'water';
+type ZoneRole = 'office' | 'commercial' | 'residential' | 'industrial' | 'park' | 'plaza' | 'water' | 'station';
 type SurfaceKind = 'park' | 'plaza' | 'water';
 type BuildingKind = Exclude<StructureKind, 'park_greenery' | 'plaza_pavement'>;
 
@@ -184,16 +204,47 @@ export interface ProceduralEnvironmentOptions {
   includeVisualDetails?: boolean;
 }
 
+type Vec2 = [number, number];
+
 interface RoadSegmentRef {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
+  clearanceHalf?: number;
 }
+
+interface CarriagewayEdgeRef {
+  points: ReadonlyArray<Vec2>;
+  halfWidth: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+interface CarriagewayPolyRef {
+  polygon: ReadonlyArray<Vec2>;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+interface GroundCarriagewayMask {
+  edges: CarriagewayEdgeRef[];
+  junctions: CarriagewayPolyRef[];
+}
+
+/** 歩道と揃えた陸側タイル（広場・公園・岸辺陸側）の地形からの高さオフセット [m] */
+const TILE_SURFACE_OFFSET = 0.12;
+/** 水面タイル・Dual-Grid 水面の地形からの高さオフセット [m] */
+const WATER_SURFACE_OFFSET = 0.02;
 
 interface EnvOutputAccumulator {
   includeVisualDetails: boolean;
   roadSegments: RoadSegmentRef[];
+  carriagewayMask?: GroundCarriagewayMask;
   buildings: ProceduralBuildingDescriptor[];
   parkPads: ParkPadDescriptor[];
   plazaPads: ParkPadDescriptor[];
@@ -233,6 +284,7 @@ const ROLE_STRUCTURE_WEIGHTS: Record<Exclude<ZoneRole, 'water'>, WeightedOption<
   ],
   park: [{ value: 'park_greenery', weight: 100 }],
   plaza: [{ value: 'plaza_pavement', weight: 100 }],
+  station: [{ value: 'station_complex', weight: 100 }],
 };
 
 const ROOF_WEIGHTS: Record<BuildingKind, WeightedOption<RoofShape>[]> = {
@@ -262,6 +314,10 @@ const ROOF_WEIGHTS: Record<BuildingKind, WeightedOption<RoofShape>[]> = {
     { value: 'hip', weight: 35 },
     { value: 'shed', weight: 20 },
   ],
+  station_complex: [
+    { value: 'flat_parapet', weight: 65 },
+    { value: 'stepped_crown', weight: 35 },
+  ],
 };
 
 const BUILDING_PALETTES: Record<BuildingKind, number[]> = {
@@ -271,6 +327,7 @@ const BUILDING_PALETTES: Record<BuildingKind, number[]> = {
   mansion_building: [0xd6d3d1, 0xcbd5e1, 0xfde68a, 0xe2e8f0],
   warehouse: [0x9ca3af, 0x94a3b8, 0x64748b, 0xa8a29e],
   detached_house: [0xfef9c3, 0xfde68a, 0xe7e5e4, 0xdbf4ff, 0xfecdd3],
+  station_complex: [0xe2e8f0, 0xcbd5e1, 0x93c5fd, 0xfde68a],
 };
 
 const ROOF_COLORS: Record<RoofShape, number[]> = {
@@ -326,6 +383,7 @@ function pickWeighted<T>(options: WeightedOption<T>[], hash: number): T {
  */
 function normalizeArchetype(raw: string | undefined): ZoneRole {
   const lower = (raw ?? '').toLowerCase();
+  if (lower.includes('station')) return 'station';
   if (lower.includes('plaza') || lower.includes('square')) return 'plaza';
   if (lower.includes('park') || lower.includes('green')) return 'park';
   if (lower.includes('water') || lower.includes('river')) return 'water';
@@ -363,12 +421,15 @@ function resolveZoneRole(
   const heightMultiplier = Math.max(0.4, area?.heightMultiplier ?? 1.0);
   const zoneId = area?.id ?? '';
 
-  if (project.tileRoles !== undefined) {
-    const rawTile = project.tileRoles[`${gx},${gy}`] ?? 'park';
-    return { role: normalizeArchetype(rawTile), zoneId, heightMultiplier };
+  const explicitTile = project.tileRoles?.[`${gx},${gy}`];
+  if (explicitTile !== undefined) {
+    return { role: normalizeArchetype(explicitTile), zoneId, heightMultiplier };
   }
   if (area) {
     return { role: normalizeArchetype(area.archetype), zoneId, heightMultiplier };
+  }
+  if (project.tileRoles !== undefined) {
+    return { role: 'plaza', zoneId, heightMultiplier };
   }
   return { role: 'commercial', zoneId, heightMultiplier };
 }
@@ -432,8 +493,8 @@ function resolveMidSpec(kind: BuildingKind, heightMultiplier: number, hash: numb
   if (kind === 'office_building') {
     return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)), moduleId: 'mid_office' };
   }
-  if (kind === 'commercial_building') {
-    return { floors: Math.max(1, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_office' };
+  if (kind === 'commercial_building' || kind === 'station_complex') {
+    return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_office' };
   }
   if (kind === 'mansion_building') {
     return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_apartment' };
@@ -490,7 +551,7 @@ function buildBuildingLayers(
   });
   cursorZ += groundH;
 
-  if (kind === 'office_building' || kind === 'commercial_building') {
+  if (kind === 'office_building' || kind === 'commercial_building' || kind === 'station_complex') {
     const lowerFloors = hash % 3 === 0 ? 2 : 1;
     const lowerH = lowerFloors * 3.4;
     layers.push({
@@ -618,13 +679,13 @@ function canFitMergeSpan(
  */
 function resolveMergeCandidates(role: ZoneRole, hash: number): Array<[number, number]> {
   if (role === 'office') {
-    if (hash % 3 !== 0) return [[2, 2], [2, 1], [1, 2]];
-    if (hash % 6 === 0) return [[2, 1], [1, 2]];
-    return [];
+    if (hash % 4 === 0) return [[3, 3], [3, 2], [2, 3], [2, 2], [3, 1], [1, 3], [2, 1], [1, 2]];
+    if (hash % 2 === 0) return [[3, 2], [2, 3], [2, 2], [2, 1], [1, 2]];
+    return [[2, 2], [2, 1], [1, 2]];
   }
-  if (hash % 3 === 0) return [[2, 2], [2, 1], [1, 2]];
-  if (hash % 2 === 0) return [[2, 1], [1, 2]];
-  return [];
+  if (hash % 3 === 0) return [[3, 2], [2, 3], [2, 2], [2, 1], [1, 2]];
+  if (hash % 2 === 0) return [[2, 2], [2, 1], [1, 2]];
+  return [[2, 1], [1, 2]];
 }
 
 /**
@@ -637,7 +698,7 @@ function resolveMergeCandidates(role: ZoneRole, hash: number): Array<[number, nu
  * @returns 決定された [sw, sh] スパン
  */
 function tryMergeSpan(ctx: ChunkGridContext, bx: number, by: number, role: ZoneRole, hash: number): [number, number] {
-  if (role !== 'office' && role !== 'commercial' && role !== 'industrial') return [1, 1];
+  if (role !== 'office' && role !== 'commercial' && role !== 'industrial' && role !== 'station') return [1, 1];
   const zoneId = ctx.zoneIds[by * PLACEMENT_BLOCKS_PER_CHUNK + bx];
   for (const [sw, sh] of resolveMergeCandidates(role, hash)) {
     if (canFitMergeSpan(ctx, bx, by, role, zoneId, sw, sh)) return [sw, sh];
@@ -682,7 +743,7 @@ function resolveFootprintShape(kind: BuildingKind, span: [number, number], hash:
   if (kind !== 'office_building' && kind !== 'commercial_building') return 'box';
   const [sw, sh] = span;
   const pick = (hash >> 6) % 10;
-  return sw === 2 && sh === 2 ? SQUARE2_SHAPES[pick] : RECT_SHAPES[pick];
+  return sw >= 2 && sh >= 2 ? SQUARE2_SHAPES[pick] : RECT_SHAPES[pick];
 }
 
 /**
@@ -775,13 +836,13 @@ function resolveBuildingDimensions(
     return { x: bxPos, y: byPos, w: 5.4 + (hash % 15) * 0.1, d: 5.4 + ((hash >> 4) % 15) * 0.1 };
   }
   if (kind === 'apartment_building') {
-    return { x: centerX, y: centerY, w: 8.4, d: 5.8 };
+    return { x: centerX, y: centerY, w: 8.0, d: 5.8 };
   }
   return {
     x: centerX,
     y: centerY,
-    w: sw * PLACEMENT_BLOCK_METERS * 0.92,
-    d: sh * PLACEMENT_BLOCK_METERS * 0.92,
+    w: Math.max(4.0, sw * PLACEMENT_BLOCK_METERS - 2.0),
+    d: Math.max(4.0, sh * PLACEMENT_BLOCK_METERS - 2.0),
   };
 }
 
@@ -822,7 +883,7 @@ function createBuildingForSpan(
   const [sw, sh] = span;
   const centerX = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
   const centerY = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
-  const { x: bxPos, y: byPos, w, d } = resolveBuildingDimensions(
+  const rawDim = resolveBuildingDimensions(
     project,
     nodeMap,
     surface,
@@ -835,6 +896,13 @@ function createBuildingForSpan(
     kind,
     hash,
     grassOut,
+  );
+  const { x: bxPos, y: byPos, w, d } = setbackBuildingFromSidewalk(
+    rawDim.x,
+    rawDim.y,
+    rawDim.w,
+    rawDim.d,
+    roadSegments,
   );
 
   const { minZ, centerZ } = sampleRectTerrainMinMax(surface, bxPos, byPos, w, d);
@@ -849,6 +917,18 @@ function createBuildingForSpan(
   const roofPalette = ROOF_COLORS[roofShape];
   const layers = buildBuildingLayers(kind, roofShape, minZ, centerZ, heightMultiplier, hash).filter(
     (l) => l.height > 0.05,
+  );
+  const projectingSigns = buildProjectingSigns(
+    bxPos,
+    byPos,
+    w,
+    d,
+    facingRad,
+    kind,
+    layers,
+    hash,
+    roadSegments,
+    footprintPolygon,
   );
 
   return {
@@ -871,7 +951,317 @@ function createBuildingForSpan(
     layers,
     collisionParts: buildCollisionParts(bxPos, byPos, w, d, footprintShape),
     ...(footprintPolygon ? { footprintPolygon } : {}),
+    ...(projectingSigns ? { projectingSigns } : {}),
   };
+}
+
+const SIGN_COLORS = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xe2e8f0, 0xec4899] as const;
+
+/**
+ * 単一道路線分に対する建物後退をミュータブルに適用する
+ * @param box 建物矩形（x, y, w, d）
+ * @param box.x 建物中心 X
+ * @param box.y 建物中心 Y
+ * @param box.w 建物幅
+ * @param box.d 建物奥行
+ * @param seg 道路線分（clearanceHalf 設定済み）
+ */
+function applyRoadSetbackForSegment(
+  box: { x: number; y: number; w: number; d: number },
+  seg: RoadSegmentRef,
+): void {
+  const clearanceHalf = seg.clearanceHalf;
+  if (clearanceHalf === undefined) return;
+  const cp = closestPointOnSegment(box.x, box.y, seg);
+  if (cp.dist <= 1e-4 || cp.dist >= clearanceHalf + Math.max(box.w, box.d) * 0.5) return;
+  const nx = (box.x - cp.x) / cp.dist;
+  const ny = (box.y - cp.y) / cp.dist;
+  const alongX = Math.abs(nx) >= Math.abs(ny);
+  const span = alongX ? box.w : box.d;
+  const edgeDist = Math.abs(alongX ? box.x - cp.x : box.y - cp.y) - span * 0.5;
+  const trim = Math.min(clearanceHalf - edgeDist, span - 4.0);
+  if (trim <= 0.01) return;
+  if (alongX) {
+    box.w -= trim;
+    box.x += Math.sign(nx) * trim * 0.5;
+  } else {
+    box.d -= trim;
+    box.y += Math.sign(ny) * trim * 0.5;
+  }
+}
+
+/**
+ * 歩道外縁とビルの間に 2.0m 以上のマージンを確保するよう建物端をセットバックする
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param w 建物幅
+ * @param d 建物奥行
+ * @param roadSegments 道路線分列
+ * @returns 調整後の位置・サイズ
+ */
+function setbackBuildingFromSidewalk(
+  bx: number,
+  by: number,
+  w: number,
+  d: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): { x: number; y: number; w: number; d: number } {
+  const box = { x: bx, y: by, w, d };
+  for (const seg of roadSegments) {
+    if (seg.clearanceHalf !== undefined) {
+      applyRoadSetbackForSegment(box, seg);
+    }
+  }
+  return box;
+}
+
+/**
+ * 建物が歩道付き道路の近傍にあるか判定する
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param maxDist 最大探索距離
+ * @param roadSegments 道路線分列
+ * @returns 道路近傍なら true
+ */
+function isNearAnyRoad(
+  bx: number,
+  by: number,
+  maxDist: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): boolean {
+  for (const seg of roadSegments) {
+    if (closestPointOnSegment(bx, by, seg).dist <= maxDist) return true;
+  }
+  return false;
+}
+
+const SIGN_PROTRUDE_METERS = 1.0;
+const SIGN_WALL_EMBED_METERS = 0.18;
+
+/**
+ * 縦並びの袖看板配列を生成する
+ * @param sx 配置X
+ * @param sy 配置Y
+ * @param startZ 開始Z
+ * @param angleRad 壁法線方向の回転角 (rad)
+ * @param hash ハッシュ値
+ * @returns 袖看板配列
+ */
+function createVerticalSignStack(
+  sx: number,
+  sy: number,
+  startZ: number,
+  angleRad: number,
+  hash: number,
+): ProjectingSignDescriptor[] {
+  const stackCount = (hash >> 9) % 5 === 0 ? 1 : 2 + ((hash >> 10) % 2);
+  const signH = 1.35;
+  const gap = 0.25;
+  const signs: ProjectingSignDescriptor[] = [];
+  for (let i = 0; i < stackCount; i++) {
+    signs.push({
+      x: sx,
+      y: sy,
+      zBottom: startZ + i * (signH + gap),
+      height: signH,
+      width: SIGN_PROTRUDE_METERS,
+      depth: 0.28,
+      angleRad,
+      colorHex: SIGN_COLORS[(hash >> (4 + i * 3)) % SIGN_COLORS.length],
+    });
+  }
+  return signs;
+}
+
+/**
+ * 指定座標から道路線分群への最短距離を算出する
+ * @param px X座標
+ * @param py Y座標
+ * @param roadSegments 道路線分列
+ * @returns 最短距離 (m)
+ */
+function minDistToRoadSegments(px: number, py: number, roadSegments: ReadonlyArray<RoadSegmentRef>): number {
+  let minDist = Infinity;
+  for (const seg of roadSegments) {
+    const d = closestPointOnSegment(px, py, seg).dist;
+    if (d < minDist) minDist = d;
+  }
+  return minDist;
+}
+
+/**
+ * ポリゴンを重心方向へ指定量だけインセットする
+ * @param poly 多角形頂点列
+ * @param insetMeters インセット量 (m)
+ * @returns インセット後頂点列
+ */
+function insetPolygonTowardCentroid(poly: ReadonlyArray<[number, number]>, insetMeters: number): Array<[number, number]> {
+  let cx = 0;
+  let cy = 0;
+  for (const [px, py] of poly) {
+    cx += px;
+    cy += py;
+  }
+  cx /= poly.length;
+  cy /= poly.length;
+  return poly.map(([px, py]) => {
+    const dx = px - cx;
+    const dy = py - cy;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-4) return [px, py];
+    const scale = Math.max(0.2, (len - insetMeters) / len);
+    return [cx + dx * scale, cy + dy * scale];
+  });
+}
+
+/**
+ * ポリゴン辺の外向き単位法線ベクトルを求める
+ * @param a 辺始点
+ * @param b 辺終点
+ * @param cx 重心 X
+ * @param cy 重心 Y
+ * @returns 外向き単位法線ベクトル
+ */
+function outwardEdgeNormal(a: [number, number], b: [number, number], cx: number, cy: number): [number, number] {
+  const edgeLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  let nx = -(b[1] - a[1]) / edgeLen;
+  let ny = (b[0] - a[0]) / edgeLen;
+  const mx = (a[0] + b[0]) * 0.5;
+  const my = (a[1] + b[1]) * 0.5;
+  if (nx * (mx - cx) + ny * (my - cy) < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return [nx, ny];
+}
+
+/**
+ * ポリゴンを重心方向へインセットし、道路に最も近い壁面のアンカー座標と外向き法線を求める
+ * @param poly 建物フットプリント多角形
+ * @param insetMeters インセット量
+ * @param hash ハッシュ値
+ * @param roadSegments 道路線分列
+ * @returns 壁面アンカー情報（有効辺がない場合は null）
+ */
+function resolvePolygonSignAnchor(
+  poly: ReadonlyArray<[number, number]>,
+  insetMeters: number,
+  hash: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): { sx: number; sy: number; angleRad: number } | null {
+  if (poly.length < 3 || roadSegments.length === 0) return null;
+  const insetPoly = insetPolygonTowardCentroid(poly, insetMeters);
+  let cx = 0;
+  let cy = 0;
+  for (const [px, py] of insetPoly) {
+    cx += px;
+    cy += py;
+  }
+  cx /= insetPoly.length;
+  cy /= insetPoly.length;
+
+  let bestEdge: { mx: number; my: number; nx: number; ny: number; len: number; dist: number } | null = null;
+  for (let i = 0; i < insetPoly.length; i++) {
+    const a = insetPoly[i];
+    const b = insetPoly[(i + 1) % insetPoly.length];
+    const edgeLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (edgeLen < 1.5) continue;
+    const mx = (a[0] + b[0]) * 0.5;
+    const my = (a[1] + b[1]) * 0.5;
+    const dist = minDistToRoadSegments(mx, my, roadSegments);
+    if (!bestEdge || dist < bestEdge.dist) {
+      const [nx, ny] = outwardEdgeNormal(a, b, cx, cy);
+      bestEdge = { mx, my, nx, ny, len: edgeLen, dist };
+    }
+  }
+  if (!bestEdge) return null;
+  const tx = -bestEdge.ny;
+  const ty = bestEdge.nx;
+  const maxSlide = Math.max(0, bestEdge.len * 0.5 - 1.2);
+  const slide = (((hash >> 11) % 3) - 1) * Math.min(1.5, maxSlide);
+  const protrudeCenter = SIGN_PROTRUDE_METERS * 0.5 - SIGN_WALL_EMBED_METERS;
+  return {
+    sx: bestEdge.mx + tx * slide + bestEdge.nx * protrudeCenter,
+    sy: bestEdge.my + ty * slide + bestEdge.ny * protrudeCenter,
+    angleRad: Math.atan2(bestEdge.ny, bestEdge.nx),
+  };
+}
+
+/**
+ * 軸並行箱ビルの道路側壁面アンカー座標と外向き角度を算出する
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param w 建物幅
+ * @param d 建物奥行
+ * @param facingRad 建物の向き
+ * @param insetMeters インセット量
+ * @param hash ハッシュ値
+ * @returns 壁面アンカー情報
+ */
+function resolveAxisSignAnchor(
+  bx: number,
+  by: number,
+  w: number,
+  d: number,
+  facingRad: number,
+  insetMeters: number,
+  hash: number,
+): { sx: number; sy: number; angleRad: number } {
+  const dirX = Math.round(Math.cos(facingRad));
+  const dirY = Math.round(Math.sin(facingRad));
+  const alongX = Math.abs(dirX) >= Math.abs(dirY);
+  const nx = alongX ? Math.sign(dirX) || 1 : 0;
+  const ny = alongX ? 0 : Math.sign(dirY) || 1;
+  const protrudeCenter = SIGN_PROTRUDE_METERS * 0.5 - SIGN_WALL_EMBED_METERS;
+  const wallDist = (alongX ? w : d) * 0.5 - insetMeters + protrudeCenter;
+  const lateralSpan = Math.max(0.5, (alongX ? d : w) * 0.25);
+  const offset = (((hash >> 11) % 3) - 1) * lateralSpan * 0.6;
+  return {
+    sx: bx + nx * wallDist + (alongX ? 0 : offset),
+    sy: by + ny * wallDist + (alongX ? offset : 0),
+    angleRad: Math.atan2(ny, nx),
+  };
+}
+
+/**
+ * 歩道に隣接する建物の低層階に縦並びの袖看板（新宿雑居ビル風）をランダム配置する
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param w 建物幅
+ * @param d 建物奥行
+ * @param facingRad 建物の向き
+ * @param kind 建物種別
+ * @param layers 建物の層構成
+ * @param hash ハッシュ値
+ * @param roadSegments 道路線分列
+ * @param footprintPolygon 斜め道路追従多角形（存在する場合）
+ * @returns 袖看板配列（非対象時は undefined）
+ */
+function buildProjectingSigns(
+  bx: number,
+  by: number,
+  w: number,
+  d: number,
+  facingRad: number,
+  kind: BuildingKind,
+  layers: ProceduralBuildingLayer[],
+  hash: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+  footprintPolygon?: ReadonlyArray<[number, number]>,
+): ProjectingSignDescriptor[] | undefined {
+  if (kind === 'detached_house' || kind === 'warehouse') return undefined;
+  const lower = layers.find((l) => l.role === 'lower');
+  const baseLayer = lower ?? layers.find((l) => l.role === 'ground');
+  if (!baseLayer || (hash >> 7) % 10 >= 8) return undefined;
+  if (!isNearAnyRoad(bx, by, Math.max(w, d) * 0.5 + 18.0, roadSegments)) return undefined;
+
+  const startZ = lower ? lower.zBottom + 0.25 : baseLayer.zBottom + baseLayer.height + 0.25;
+  const polyAnchor =
+    footprintPolygon && footprintPolygon.length >= 3
+      ? resolvePolygonSignAnchor(footprintPolygon, baseLayer.insetMeters, hash, roadSegments)
+      : null;
+  const anchor = polyAnchor ?? resolveAxisSignAnchor(bx, by, w, d, facingRad, baseLayer.insetMeters, hash);
+  return createVerticalSignStack(anchor.sx, anchor.sy, startZ, anchor.angleRad, hash);
 }
 
 /**
@@ -1088,7 +1478,214 @@ function samplePadCorners(
 }
 
 /**
- * スロープや起伏上のパッドを 2.5m サブグリッドに細分割して地形へ密着させる
+ * 点から線分への最短距離を返す
+ * @param px 点 X
+ * @param py 点 Y
+ * @param x0 始点 X
+ * @param y0 始点 Y
+ * @param x1 終点 X
+ * @param y1 終点 Y
+ * @returns 距離 [m]
+ */
+function pointToSegmentDist(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
+  const vx = x1 - x0;
+  const vy = y1 - y0;
+  const lenSq = vx * vx + vy * vy;
+  const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - x0) * vx + (py - y0) * vy) / lenSq)) : 0;
+  return Math.hypot(px - (x0 + vx * t), py - (y0 + vy * t));
+}
+
+/**
+ * 点列のバウンディングボックスを求める
+ * @param pts 点列
+ * @param pad 余白 [m]
+ * @returns AABB
+ */
+function computePointsBounds(
+  pts: ReadonlyArray<Vec2>,
+  pad: number,
+): { minX: number; maxX: number; minY: number; maxY: number } {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of pts) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return { minX: minX - pad, maxX: maxX + pad, minY: minY - pad, maxY: maxY + pad };
+}
+
+/**
+ * 点が多角形の内部にあるか判定する
+ * @param x 点 X
+ * @param y 点 Y
+ * @param poly 多角形頂点列
+ * @returns 内部なら true
+ */
+function pointInCarriagewayPoly(x: number, y: number, poly: ReadonlyArray<Vec2>): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * 矩形が多角形（交差点車道舗装）と重なるか判定する
+ * @param x 中心 X
+ * @param y 中心 Y
+ * @param halfW 半幅
+ * @param halfD 半奥行
+ * @param radius 矩形の半対角線
+ * @param ref 多角形参照
+ * @returns 重なる場合 true
+ */
+function overlapsCarriagewayPoly(
+  x: number,
+  y: number,
+  halfW: number,
+  halfD: number,
+  radius: number,
+  ref: CarriagewayPolyRef,
+): boolean {
+  if (x + halfW < ref.minX || x - halfW > ref.maxX || y + halfD < ref.minY || y - halfD > ref.maxY) return false;
+  const poly = ref.polygon;
+  if (pointInCarriagewayPoly(x, y, poly)) return true;
+  if (
+    pointInCarriagewayPoly(x - halfW, y - halfD, poly) ||
+    pointInCarriagewayPoly(x + halfW, y - halfD, poly) ||
+    pointInCarriagewayPoly(x - halfW, y + halfD, poly) ||
+    pointInCarriagewayPoly(x + halfW, y + halfD, poly)
+  ) {
+    return true;
+  }
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    if (pointToSegmentDist(x, y, poly[j][0], poly[j][1], poly[i][0], poly[i][1]) <= radius) return true;
+  }
+  return false;
+}
+
+/**
+ * 矩形が車道ポリラインと重なるか判定する
+ * @param x 中心 X
+ * @param y 中心 Y
+ * @param halfW 半幅
+ * @param halfD 半奥行
+ * @param radius 矩形の半対角線
+ * @param edge 車道参照
+ * @returns 重なる場合 true
+ */
+function overlapsCarriagewayEdge(
+  x: number,
+  y: number,
+  halfW: number,
+  halfD: number,
+  radius: number,
+  edge: CarriagewayEdgeRef,
+): boolean {
+  if (x + halfW < edge.minX || x - halfW > edge.maxX || y + halfD < edge.minY || y - halfD > edge.maxY) return false;
+  const limit = edge.halfWidth + radius;
+  const pts = edge.points;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    if (pointToSegmentDist(x, y, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) <= limit) return true;
+  }
+  return false;
+}
+
+/**
+ * 矩形が地上車道領域（車道帯・交差点舗装）と重なるか判定する
+ * @param mask 車道マスク
+ * @param x 中心 X
+ * @param y 中心 Y
+ * @param halfW 半幅
+ * @param halfD 半奥行
+ * @returns 重なる場合 true
+ */
+function overlapsCarriageway(
+  mask: GroundCarriagewayMask | undefined,
+  x: number,
+  y: number,
+  halfW: number,
+  halfD: number,
+): boolean {
+  if (!mask) return false;
+  const radius = Math.hypot(halfW, halfD);
+  for (const edge of mask.edges) {
+    if (overlapsCarriagewayEdge(x, y, halfW, halfD, radius, edge)) return true;
+  }
+  for (const j of mask.junctions) {
+    if (overlapsCarriagewayPoly(x, y, halfW, halfD, radius, j)) return true;
+  }
+  return false;
+}
+
+/**
+ * 地上道路エッジの車道領域参照列を収集する
+ * @param layout 道路レイアウト
+ * @param edgeMap エッジ辞書
+ * @param surface 地形表面
+ * @returns 車道エッジ参照列
+ */
+function collectGroundCarriagewayEdges(
+  layout: ReturnType<typeof resolveRoadLayout>,
+  edgeMap: Map<string, MapProject['edges'][number]>,
+  surface: TerrainSurface | undefined,
+): CarriagewayEdgeRef[] {
+  const edges: CarriagewayEdgeRef[] = [];
+  for (const [edgeId, le] of layout.edges) {
+    const e = edgeMap.get(edgeId);
+    if (!e || e.kind !== 'road' || le.centerline.length < 2) continue;
+    const mid = le.centerline[Math.floor(le.centerline.length / 2)];
+    const gz = surface ? surface.heightAt(mid[0], mid[1]) : 0;
+    if (resolveEdgeEffectiveMode(e, gz) !== 'ground') continue;
+    const hw = roadHalfWidth(e.roadProfile);
+    edges.push({ points: le.centerline, halfWidth: hw, ...computePointsBounds(le.centerline, hw) });
+  }
+  return edges;
+}
+
+/**
+ * 地上交差点の車道舗装多角形参照列を収集する
+ * @param layout 道路レイアウト
+ * @param edgeMap エッジ辞書
+ * @returns 交差点舗装参照列
+ */
+function collectGroundJunctionPolys(
+  layout: ReturnType<typeof resolveRoadLayout>,
+  edgeMap: Map<string, MapProject['edges'][number]>,
+): CarriagewayPolyRef[] {
+  const junctions: CarriagewayPolyRef[] = [];
+  for (const ln of layout.nodes.values()) {
+    if (ln.carriageway.length < 3) continue;
+    const hasGroundArm = ln.arms.some((arm) => edgeMap.get(arm.edgeId)?.elevationMode !== 'viaduct');
+    if (hasGroundArm) junctions.push({ polygon: ln.carriageway, ...computePointsBounds(ln.carriageway, 0) });
+  }
+  return junctions;
+}
+
+/**
+ * 地上道路の車道領域マスクを構築する
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @returns 車道領域マスク
+ */
+function buildGroundCarriagewayMask(project: MapProject, surface: TerrainSurface | undefined): GroundCarriagewayMask {
+  const layout = resolveRoadLayout(project.nodes, project.edges);
+  const edgeMap = new Map(project.edges.map((e) => [e.id, e]));
+  return {
+    edges: collectGroundCarriagewayEdges(layout, edgeMap, surface),
+    junctions: collectGroundJunctionPolys(layout, edgeMap),
+  };
+}
+
+/**
+ * スロープや起伏上のパッドを細分割して地形へ密着させ、車道と重なるサブパッドは除外する
  * @param surface 地形表面
  * @param out 出力先パッド配列
  * @param wx 中心 X
@@ -1097,6 +1694,7 @@ function samplePadCorners(
  * @param d 奥行
  * @param zOffset 高さオフセット
  * @param colorHex 表示色
+ * @param carriagewayMask 地上車道マスク（車道上へタイルが覆いかぶさるのを防ぐため）
  */
 function pushAdaptiveSurfacePads(
   surface: TerrainSurface | undefined,
@@ -1107,15 +1705,18 @@ function pushAdaptiveSurfacePads(
   d: number,
   zOffset: number,
   colorHex: number,
+  carriagewayMask?: GroundCarriagewayMask,
 ): void {
   const base = samplePadCorners(surface, wx, wy, w, d, zOffset);
   const spread = Math.max(base.zNW, base.zNE, base.zSW, base.zSE) - Math.min(base.zNW, base.zNE, base.zSW, base.zSE);
-  if (!surface || spread <= 0.05) {
+  const hitsRoad = overlapsCarriageway(carriagewayMask, wx, wy, w * 0.5, d * 0.5);
+  if (!hitsRoad && (!surface || spread <= 0.05)) {
     out.push({ x: wx, y: wy, ...base, w, d, colorHex });
     return;
   }
-  const subX = Math.max(1, Math.round(w / 2.5));
-  const subY = Math.max(1, Math.round(d / 2.5));
+  const step = hitsRoad ? 2.0 : 2.5;
+  const subX = Math.max(1, Math.round(w / step));
+  const subY = Math.max(1, Math.round(d / step));
   const sw = w / subX;
   const sd = d / subY;
   const x0 = wx - w * 0.5;
@@ -1124,7 +1725,8 @@ function pushAdaptiveSurfacePads(
     for (let ix = 0; ix < subX; ix++) {
       const sx = x0 + (ix + 0.5) * sw;
       const sy = y0 + (iy + 0.5) * sd;
-      const c = samplePadCorners(surface, sx, sy, sw, sd, zOffset + 0.12);
+      if (hitsRoad && overlapsCarriageway(carriagewayMask, sx, sy, sw * 0.5, sd * 0.5)) continue;
+      const c = samplePadCorners(surface, sx, sy, sw, sd, zOffset);
       out.push({ x: sx, y: sy, ...c, w: sw, d: sd, colorHex });
     }
   }
@@ -1251,7 +1853,7 @@ function buildChunkGridContext(
     graphBlocked: new Uint8Array(total),
     steepSlope: new Uint8Array(total),
     occupied: new Uint8Array(total),
-    roles: new Array<ZoneRole>(total).fill('commercial'),
+    roles: new Array<ZoneRole>(total).fill('plaza'),
     zoneIds: new Array<string>(total).fill(''),
     heightMults: new Float32Array(total),
     facings: new Float32Array(total),
@@ -1304,8 +1906,9 @@ function placeParkBlock(
     wy,
     PLACEMENT_BLOCK_METERS,
     PLACEMENT_BLOCK_METERS,
-    0.03,
+    TILE_SURFACE_OFFSET,
     smoothGreenColor(wx, wy, project.spec.seed),
+    out.carriagewayMask,
   );
   pushGrassClumpsInRect(
     project,
@@ -1348,7 +1951,17 @@ function placePlazaSpan(
   const d = sh * PLACEMENT_BLOCK_METERS;
   const wx = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
   const wy = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
-  pushAdaptiveSurfacePads(surface, out.plazaPads, wx, wy, w, d, 0.02, smoothPlazaColor(wx, wy, project.spec.seed));
+  pushAdaptiveSurfacePads(
+    surface,
+    out.plazaPads,
+    wx,
+    wy,
+    w,
+    d,
+    TILE_SURFACE_OFFSET,
+    smoothPlazaColor(wx, wy, project.spec.seed),
+    out.carriagewayMask,
+  );
 }
 
 /**
@@ -1374,7 +1987,16 @@ function placeWaterBlock(
   ctx.occupied[idx] = 1;
   ctx.surfaceKinds[idx] = 'water';
   const [wx, wy] = blockCenter(cx, cy, bx, by);
-  pushAdaptiveSurfacePads(surface, out.waterPads, wx, wy, PLACEMENT_BLOCK_METERS, PLACEMENT_BLOCK_METERS, 0.02, 0x0284c7);
+  pushAdaptiveSurfacePads(
+    surface,
+    out.waterPads,
+    wx,
+    wy,
+    PLACEMENT_BLOCK_METERS,
+    PLACEMENT_BLOCK_METERS,
+    WATER_SURFACE_OFFSET,
+    0x0284c7,
+  );
 }
 
 /**
@@ -1539,7 +2161,358 @@ function computeRoadAlignedPolygon(
 }
 
 /**
- * 1 ブロックに水域・広場・公園・建物を配置する
+ * 点から線分 (a->b) への最短距離を求める
+ * @param px 点 X
+ * @param py 点 Y
+ * @param a 始点
+ * @param b 終点
+ * @returns 最短距離
+ */
+function distPointToEdgeSegment(px: number, py: number, a: MapNode, b: MapNode): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return Infinity;
+  const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / lenSq));
+  return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
+}
+
+/**
+ * 駅ブロック上またはごく近傍を鉄道路線が通るか判定し、通る場合は線路高さオフセットを返す
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param wx ブロック中心 X
+ * @param wy ブロック中心 Y
+ * @returns 線路高さオフセット (m)、通らない場合は null
+ */
+function findRailOffsetOnStationBlock(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  wx: number,
+  wy: number,
+): { offset: number; alongX: boolean; railHalfWidth: number; railCenterX: number; railCenterY: number } | null {
+  for (const edge of project.edges) {
+    if (edge.kind !== 'rail') continue;
+    const a = nodeMap.get(edge.from);
+    const b = nodeMap.get(edge.to);
+    if (!a || !b || distPointToEdgeSegment(wx, wy, a, b) > 9.0) continue;
+    const alongX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+    let offset = 8.0;
+    if (edge.elevationMode === 'viaduct') offset = 10.0;
+    else if (edge.elevationMode === 'custom') offset = edge.customHeightMeters ?? 8.0;
+    const railHalfWidth = computeRailBallastHalfWidth(edge.roadProfile);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = Math.max(1e-6, dx * dx + dy * dy);
+    const t = Math.max(0, Math.min(1, ((wx - a.x) * dx + (wy - a.y) * dy) / lenSq));
+    return {
+      offset,
+      alongX,
+      railHalfWidth,
+      railCenterX: a.x + dx * t,
+      railCenterY: a.y + dy * t,
+    };
+  }
+  return null;
+}
+
+/**
+ * 連結駅成分を通過する鉄道エッジ情報を検索する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param comp 連結ブロック座標配列
+ * @returns 線路情報（存在しない場合は null）
+ */
+function findRailInStationComponent(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  cx: number,
+  cy: number,
+  comp: ReadonlyArray<{ bx: number; by: number }>,
+): { offset: number; alongX: boolean; railHalfWidth: number; railCenterX: number; railCenterY: number } | null {
+  for (const b of comp) {
+    const [wx, wy] = blockCenter(cx, cy, b.bx, b.by);
+    const info = findRailOffsetOnStationBlock(project, nodeMap, wx, wy);
+    if (info) return info;
+  }
+  return null;
+}
+
+/**
+ * 線路貫通型の駅ビル層構成（基礎・1F共有＋四角トンネル＋上層商業ビル）を構築する
+ * @param baseZ 接地標高
+ * @param w 建物幅
+ * @param d 建物奥行
+ * @param railInfo 線路情報
+ * @param railInfo.offset 線路高さオフセット
+ * @param railInfo.alongX X軸方向か否か
+ * @param railInfo.railHalfWidth 線路道床半幅 (m)
+ * @param railInfo.railCenterX 線路中心 X
+ * @param railInfo.railCenterY 線路中心 Y
+ * @param tx トンネル中心 X
+ * @param ty トンネル中心 Y
+ * @param wallThick 側壁厚
+ * @param hash ハッシュ値
+ * @returns 駅ビル層配列
+ */
+function buildRailStationLayers(
+  baseZ: number,
+  w: number,
+  d: number,
+  railInfo: { offset: number; alongX: boolean; railHalfWidth: number; railCenterX: number; railCenterY: number },
+  tx: number,
+  ty: number,
+  wallThick: number,
+  hash: number,
+): ProceduralBuildingLayer[] {
+  const tunnelInnerHalf = railInfo.railHalfWidth + 1.2;
+  const tunnelZ = baseZ + railInfo.offset;
+  const tunnelH = 5.2;
+  const wallOffset = tunnelInnerHalf + wallThick * 0.5;
+  const wallBoxA = railInfo.alongX
+    ? { x: tx, y: ty - wallOffset, w, d: wallThick }
+    : { x: tx - wallOffset, y: ty, w: wallThick, d };
+  const wallBoxB = railInfo.alongX
+    ? { x: tx, y: ty + wallOffset, w, d: wallThick }
+    : { x: tx + wallOffset, y: ty, w: wallThick, d };
+  const baseLayers = buildBuildingLayers('station_complex', 'flat_parapet', baseZ, baseZ, 1.0, hash);
+  const sharedBase = baseLayers.find((l) => l.role === 'base')!;
+  const sharedGround = baseLayers.find((l) => l.role === 'ground')!;
+  const groundTop = sharedGround.zBottom + sharedGround.height;
+  const tunnelFloorBottom = tunnelZ - 0.8;
+  const mallFloors = 2 + (hash % 4);
+  const mallH = mallFloors * 3.2;
+  const topZ = tunnelZ + tunnelH + 1.4;
+  const layers: ProceduralBuildingLayer[] = [sharedBase, sharedGround];
+  if (tunnelFloorBottom > groundTop + 0.1) {
+    layers.push({
+      role: 'lower',
+      moduleId: 'lower_sign',
+      zBottom: groundTop,
+      height: tunnelFloorBottom - groundTop,
+      repeatY: 1,
+      insetMeters: 0.12,
+    });
+  }
+  layers.push(
+    { role: 'lower', moduleId: 'base_stone', zBottom: tunnelFloorBottom, height: 0.8, repeatY: 1, insetMeters: 0.05 },
+    { role: 'mid', moduleId: 'mid_office', zBottom: tunnelZ, height: tunnelH, repeatY: 1, insetMeters: 0, customBox: wallBoxA },
+    { role: 'mid', moduleId: 'mid_office', zBottom: tunnelZ, height: tunnelH, repeatY: 1, insetMeters: 0, customBox: wallBoxB },
+    { role: 'lower', moduleId: 'lower_sign', zBottom: tunnelZ + tunnelH, height: 1.4, repeatY: 1, insetMeters: 0.05 },
+    { role: 'mid', moduleId: 'mid_office', zBottom: topZ, height: mallH, repeatY: mallFloors, insetMeters: 0.3 },
+    { role: 'crown', moduleId: 'crown_parapet', zBottom: topZ + mallH, height: 1.2, repeatY: 1, insetMeters: 0.35 },
+  );
+  return layers;
+}
+
+/**
+ * 隣接駅タイル群（連結成分）から統合された 1 つの駅ビル（`station_complex`）を生成する
+ * @param surface 地形表面
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param comp 連結ブロック座標配列
+ * @param railInfo 線路情報（線路が通らない場合は null）
+ * @param seed シード値
+ * @returns 統合駅ビル記述子
+ */
+function createMergedStationBuilding(
+  surface: TerrainSurface | undefined,
+  cx: number,
+  cy: number,
+  comp: ReadonlyArray<{ bx: number; by: number }>,
+  railInfo: { offset: number; alongX: boolean; railHalfWidth: number; railCenterX: number; railCenterY: number } | null,
+  seed: number,
+): ProceduralBuildingDescriptor {
+  const B = PLACEMENT_BLOCK_METERS;
+  let minBx = Infinity;
+  let maxBx = -Infinity;
+  let minBy = Infinity;
+  let maxBy = -Infinity;
+  for (const b of comp) {
+    minBx = Math.min(minBx, b.bx);
+    maxBx = Math.max(maxBx, b.bx);
+    minBy = Math.min(minBy, b.by);
+    maxBy = Math.max(maxBy, b.by);
+  }
+  const x = cx * CHUNK_METERS + ((minBx + maxBx + 1) * 0.5) * B;
+  const y = cy * CHUNK_METERS + ((minBy + maxBy + 1) * 0.5) * B;
+  const baseW = Math.max(8.0, (maxBx - minBx + 1) * B - 1.2);
+  const baseD = Math.max(8.0, (maxBy - minBy + 1) * B - 1.2);
+  const baseZ = surface ? surface.meshHeightAt(x, y) : 0;
+  const hash = hashInt(cx * 31 + minBx, cy * 31 + minBy, comp.length, seed);
+
+  if (!railInfo) {
+    const layers = buildBuildingLayers('station_complex', 'flat_parapet', baseZ, baseZ, 1.0, hash);
+    return {
+      kind: 'station_complex',
+      footprintShape: 'box',
+      cx,
+      cy,
+      bx: minBx,
+      by: minBy,
+      x,
+      y,
+      w: baseW,
+      d: baseD,
+      baseZ,
+      facingRad: 0,
+      colorHex: 0xe2e8f0,
+      roofShape: 'flat_parapet',
+      roofHeight: 0.4,
+      roofColorHex: 0x475569,
+      layers,
+      collisionParts: [{ x, y, w: baseW, d: baseD }],
+    };
+  }
+
+  const tunnelInnerHalf = railInfo.railHalfWidth + 1.2;
+  const wallThick = Math.max(
+    1.8,
+    ((railInfo.alongX ? baseD : baseW) - tunnelInnerHalf * 2) * 0.5,
+  );
+  const tunnelSpan = tunnelInnerHalf * 2 + wallThick * 2;
+  const tx = railInfo.alongX ? x : railInfo.railCenterX;
+  const ty = railInfo.alongX ? railInfo.railCenterY : y;
+  const w = railInfo.alongX ? baseW : Math.max(baseW, tunnelSpan);
+  const d = railInfo.alongX ? Math.max(baseD, tunnelSpan) : baseD;
+  const layers = buildRailStationLayers(baseZ, w, d, railInfo, tx, ty, wallThick, hash);
+  return {
+    kind: 'station_complex',
+    footprintShape: 'box',
+    cx,
+    cy,
+    bx: minBx,
+    by: minBy,
+    x: tx,
+    y: ty,
+    w,
+    d,
+    baseZ,
+    facingRad: 0,
+    colorHex: 0xe2e8f0,
+    roofShape: 'flat_parapet',
+    roofHeight: 0.4,
+    roofColorHex: 0x475569,
+    layers,
+    collisionParts: [],
+  };
+}
+
+/**
+ * 指定ブロックが駅ビル統合成分へ参加可能か判定する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @returns 参加可能なら true
+ */
+function canJoinStationBlock(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+): boolean {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  if (bx < 0 || by < 0 || bx >= N || by >= N) return false;
+  const idx = by * N + bx;
+  if (ctx.occupied[idx] || ctx.roles[idx] !== 'station' || ctx.steepSlope[idx]) return false;
+  if (!ctx.graphBlocked[idx]) return true;
+  const [wx, wy] = blockCenter(cx, cy, bx, by);
+  return findRailOffsetOnStationBlock(project, nodeMap, wx, wy) !== null;
+}
+
+/**
+ * 開始ブロックから 4 近傍 BFS で隣接駅ブロックの連結成分を収集する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param sx 開始ブロック X
+ * @param sy 開始ブロック Y
+ * @param visited 訪問済みフラグ配列
+ * @returns 連結成分ブロック配列
+ */
+function collectStationBfsComponent(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  sx: number,
+  sy: number,
+  visited: Uint8Array,
+): Array<{ bx: number; by: number }> {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const comp: Array<{ bx: number; by: number }> = [];
+  const queue: Array<{ bx: number; by: number }> = [{ bx: sx, by: sy }];
+  visited[sy * N + sx] = 1;
+  while (queue.length > 0) {
+    const cur = queue.pop()!;
+    comp.push(cur);
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nx = cur.bx + dx;
+      const ny = cur.by + dy;
+      if (!canJoinStationBlock(project, nodeMap, ctx, cx, cy, nx, ny)) continue;
+      const nIdx = ny * N + nx;
+      if (visited[nIdx]) continue;
+      visited[nIdx] = 1;
+      queue.push({ bx: nx, by: ny });
+    }
+  }
+  return comp;
+}
+
+/**
+ * チャンク内の隣接 station ブロックを連結成分ごとに 1 つの統合駅ビルへまとめる
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param surface 地形表面
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param out 出力先アキュムレータ
+ */
+function placeMergedStationComplexes(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  surface: TerrainSurface | undefined,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  out: EnvOutputAccumulator,
+): void {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const visited = new Uint8Array(N * N);
+  for (let sy = 0; sy < N; sy++) {
+    for (let sx = 0; sx < N; sx++) {
+      if (visited[sy * N + sx] || !canJoinStationBlock(project, nodeMap, ctx, cx, cy, sx, sy)) continue;
+      const comp = collectStationBfsComponent(project, nodeMap, ctx, cx, cy, sx, sy, visited);
+      for (const b of comp) {
+        markSpanOccupied(ctx, b.bx, b.by, [1, 1], 'plaza');
+        placePlazaSpan(project, surface, cx, cy, b.bx, b.by, [1, 1], out);
+      }
+      const railInfo = findRailInStationComponent(project, nodeMap, cx, cy, comp);
+      out.buildings.push(createMergedStationBuilding(surface, cx, cy, comp, railInfo, project.spec.seed));
+    }
+  }
+}
+
+/**
+ * 1 ブロックに水域・広場・公園・駅・建物を配置する
  * @param project マッププロジェクト
  * @param nodeMap ノード辞書
  * @param surface 地形表面
@@ -1567,21 +2540,21 @@ function placeSingleBlock(
   const role = ctx.roles[idx];
   const hash = hashInt(cx * N + bx, cy * N + by, role.length, project.spec.seed);
 
-  if (role === 'water' && !ctx.graphBlocked[idx]) {
-    placeWaterBlock(surface, ctx, cx, cy, bx, by, out);
-    return;
-  }
   if (ctx.graphBlocked[idx]) {
     markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
     placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
     return;
   }
-  if (ctx.steepSlope[idx] && role !== 'water') {
+  if (role === 'water') {
+    placeWaterBlock(surface, ctx, cx, cy, bx, by, out);
+    return;
+  }
+  if (ctx.steepSlope[idx]) {
     placeParkBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, hash, out);
     return;
   }
 
-  const kind = pickWeighted(ROLE_STRUCTURE_WEIGHTS[role === 'water' ? 'plaza' : role], hash);
+  const kind = pickWeighted(ROLE_STRUCTURE_WEIGHTS[role], hash);
   if (kind === 'park_greenery') {
     placeParkBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, hash, out);
     return;
@@ -1700,8 +2673,8 @@ function buildDualWaterCellAt(
     size: B,
     mask,
     mode: kinds.includes('park') ? 'park_curve' : 'plaza_wall',
-    zLand: baseZ + 0.14,
-    zWater: baseZ + 0.02,
+    zLand: baseZ + TILE_SURFACE_OFFSET,
+    zWater: baseZ + WATER_SURFACE_OFFSET,
     zCorners,
     landColorHex,
   };
@@ -1764,6 +2737,7 @@ function populateChunk(
 ): void {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const ctx = buildChunkGridContext(project, surface, nodeMap, cx, cy);
+  placeMergedStationComplexes(project, nodeMap, surface, ctx, cx, cy, out);
   for (let by = 0; by < N; by++) {
     for (let bx = 0; bx < N; bx++) {
       placeSingleBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, out);
@@ -1790,8 +2764,14 @@ function collectRoadSegments(project: MapProject, nodeMap: Map<string, MapNode>)
       ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })),
       { x: b.x, y: b.y },
     ];
+    const clearanceHalf =
+      e.elevationMode === 'viaduct'
+        ? undefined
+        : roadHalfWidth(e.roadProfile) +
+          Math.max(SIDEWALK_WIDTH_METERS[e.sidewalkLeft], SIDEWALK_WIDTH_METERS[e.sidewalkRight]) +
+          2.0;
     for (let i = 0; i + 1 < pts.length; i++) {
-      segs.push({ x0: pts[i].x, y0: pts[i].y, x1: pts[i + 1].x, y1: pts[i + 1].y });
+      segs.push({ x0: pts[i].x, y0: pts[i].y, x1: pts[i + 1].x, y1: pts[i + 1].y, clearanceHalf });
     }
   }
   return segs;
@@ -1814,6 +2794,7 @@ export function buildProceduralEnvironment(
   const out: EnvOutputAccumulator = {
     includeVisualDetails,
     roadSegments: precomputed?.roadSegments ?? collectRoadSegments(project, nodeMap),
+    carriagewayMask: includeVisualDetails ? buildGroundCarriagewayMask(project, surface) : undefined,
     buildings: [],
     parkPads: [],
     plazaPads: [],

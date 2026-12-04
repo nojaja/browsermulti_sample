@@ -56,6 +56,7 @@ function createInitialSampleProject(): MapProject {
       chunksY,
       seed: 2026,
       hasCircularTrain: false,
+      hasBorderPadding: true,
       biomes: [
         { id: 'shibuya_neon', name: '渋谷・原宿繁華街', color: '#ec4899', carDensity: 850, pedDensity: 950 },
         { id: 'marunouchi_cbd', name: '丸の内ビジネス街', color: '#38bdf8', carDensity: 850, pedDensity: 800 },
@@ -276,6 +277,9 @@ async function bootEditor(): Promise<void> {
   const selectionDetail = document.getElementById('selection-detail')!;
   const layerBar = document.getElementById('layer-bar')!;
   const leftPanel = document.getElementById('left-panel')!;
+  const leftPanelGraph = document.getElementById('left-panel-graph')!;
+  const leftPanelObject = document.getElementById('left-panel-object')!;
+  const graphNodeOverrideSelect = document.getElementById('graph-node-override-select') as HTMLSelectElement;
   const rightPanel = document.getElementById('right-panel')!;
   const workspace2d = document.getElementById('workspace-2d')!;
   const metaView = document.getElementById('meta-view')!;
@@ -465,6 +469,9 @@ let mode: EditorMode = '2d';
       refresh,
       store.getProject().spec.biomes,
     );
+    const sel = layerCtrl.getSelectedItem();
+    graphNodeOverrideSelect.value =
+      sel?.kind === 'node' ? (sel.override ?? '') : (layerCtrl.getDefaultNodeOverride() ?? '');
     renderLinter();
   };
 
@@ -538,8 +545,10 @@ let mode: EditorMode = '2d';
     closeConnectorMenu();
     closeChunkModeMenu();
     closeTileModeMenu();
-    // 2D 編集の左ペインは Object (配置物) レイヤー専用
-    leftPanel.style.display = mode === '2d' && layer === 'object' ? 'block' : 'none';
+    // 2D 編集の左ペインは Graph (交差点ノード設定) / Object (配置物) レイヤーで表示
+    leftPanel.style.display = mode === '2d' && (layer === 'object' || layer === 'graph') ? 'block' : 'none';
+    leftPanelGraph.style.display = layer === 'graph' ? 'block' : 'none';
+    leftPanelObject.style.display = layer === 'object' ? 'block' : 'none';
     // レイヤー表示時の初期モードは「選択・移動」
     setSubTool('select');
     render2D();
@@ -547,6 +556,19 @@ let mode: EditorMode = '2d';
   for (const k of ['graph', 'chunk', 'tile', 'elevation', 'object'] as const) {
     layerButtons[k].addEventListener('click', () => switchLayer(k));
   }
+
+  graphNodeOverrideSelect.addEventListener('change', () => {
+    const val = graphNodeOverrideSelect.value;
+    const override = val === 'no_crosswalk' || val === 'scramble' ? val : undefined;
+    const sel = layerCtrl.getSelectedItem();
+    if (sel?.kind === 'node') {
+      layerCtrl.updateSelectedNode({ override });
+      refresh();
+    } else {
+      layerCtrl.setDefaultNodeOverride(override);
+      statusInfo.textContent = `新規交差点ノード種別: ${override ?? '通常交差点'}`;
+    }
+  });
 
   bindExclusiveButtons('data-obj-kind', (v) => {
     layerCtrl.setObjectKind(v as MapObjectKind);
@@ -969,7 +991,10 @@ let mode: EditorMode = '2d';
     metaView.style.display = next === 'meta' ? 'block' : 'none';
     layerBar.style.display = is2d ? 'flex' : 'none';
     workspace2d.style.display = is2d || is3d ? 'flex' : 'none';
-    leftPanel.style.display = is2d && layerCtrl.getActiveLayer() === 'object' ? 'block' : 'none';
+    const activeLayer = layerCtrl.getActiveLayer();
+    leftPanel.style.display = is2d && (activeLayer === 'object' || activeLayer === 'graph') ? 'block' : 'none';
+    leftPanelGraph.style.display = activeLayer === 'graph' ? 'block' : 'none';
+    leftPanelObject.style.display = activeLayer === 'object' ? 'block' : 'none';
     rightPanel.style.display = is2d ? 'block' : 'none';
     canvas2d.style.display = is2d ? 'block' : 'none';
     container3d.style.display = is3d ? 'block' : 'none';

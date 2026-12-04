@@ -148,8 +148,8 @@ describe('建物の影の反映 (§1.4)', () => {
     await populateV3SceneGroup(group, project, { version: '1.0', items: {} }, { includePickupMarkers: false });
     const f = group.userData.shadowField as ReturnType<typeof createShadowField>;
     expect(f).toBeDefined();
-    // (175, 220) の箱ビルの足元は影の中
-    expect(f.isShadowedAt(175, 220)).toBe(true);
+    // (375, 420) の箱ビルの足元は影の中
+    expect(f.isShadowedAt(375, 420)).toBe(true);
     expect(f.polygonCount).toBeGreaterThan(100);
   }, 120000);
 });

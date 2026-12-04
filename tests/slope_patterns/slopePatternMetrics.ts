@@ -14,8 +14,8 @@ import type { Bounds } from '../road_patterns/roadPatternMetrics';
 const CELL = 0.25;
 /** 地形が路面と同じ高さ以上なら「地形が出ている」（Z ファイティング含む）とみなす余裕（m） */
 const POKE_EPS = 0.02;
-/** 路面が地形から浮いているとみなす高さ（m）。路面オフセット 0.25m + 0.5m */
-const FLOAT_LIMIT = 0.75;
+/** 路面が地形から浮いているとみなす高さ（m）。路面オフセット 0.05m + 0.5m */
+const FLOAT_LIMIT = 0.55;
 /** 1 セル（0.25m）での路面の段差とみなす高さ差（m）。勾配 80% 相当で、正常な坂では起きない */
 const STEP_LIMIT = 0.2;
 /** 同一セルに重なる路面三角形の高さの食い違い（m） */
@@ -24,9 +24,9 @@ const SEAM_LIMIT = 0.05;
 const SPEC_TOL = 0.1;
 const ROAD_SPEC_TOL = 0.2;
 /** 仕様上の路面オフセット（road_geometry_and_junction_spec §3） */
-const ROAD_OFFSET = 0.25;
+const ROAD_OFFSET = 0.05;
 /** 横断歩道の縞・停止線の寸法と高さ（V3SceneBuilder の描画と同じ） */
-const DECAL_LIFT = 0.36;
+const DECAL_LIFT = 0.16;
 const DECAL_HALF_THICK = 0.02;
 
 export interface SlopePatternMetrics {
@@ -41,13 +41,13 @@ export interface SlopePatternMetrics {
   /** 一部でも埋没している横断歩道・停止線の個数 / 総数 */
   buriedDecals: number;
   decalTotal: number;
-  /** 路面が地形から 0.75m 以上浮いている面積 */
+  /** 路面が地形から 0.55m 以上浮いている面積 */
   roadFloatM2: number;
   /** 同じ位置に重なる車道三角形の高さが食い違う面積（継ぎ目の段差・Z ファイティング） */
   roadSeamM2: number;
   /** 隣接セル間で路面が 0.2m 以上跳ぶ面積（段差・裂け目） */
   roadStepM2: number;
-  /** 車道の高さが理想路面（理想地表 + 0.25m）から 0.2m 以上ずれる面積 */
+  /** 車道の高さが理想路面（理想地表 + 0.05m）から 0.2m 以上ずれる面積 */
   roadOffSpecM2: number;
   /** 地形メッシュが理想地表（双線形補間）から 0.1m 以上ずれる面積と最大差 */
   terrainOffSpecM2: number;
