@@ -1,6 +1,23 @@
 export { mulberry32, selectBlueprintRendezvous } from './math/prng';
-export { resolveWorldObjects } from './placement/objects';
+export { generateDefaultWorldObjects, resolveWorldObjects } from './placement/objects';
 export { type BlockPlacementResult, isWorldPointBlockedByGraph, placeChunkBlocks } from './placement/placement';
+export {
+  type BuildingCollisionPart,
+  buildProceduralEnvironment,
+  collectRetainingWalls,
+  type DualWaterCellDescriptor,
+  type FootprintShape,
+  type GrassClumpPlacement,
+  type ParkPadDescriptor,
+  precomputeMapProject,
+  type ProceduralBuildingDescriptor,
+  type ProceduralBuildingLayer,
+  type ProceduralEnvironmentResult,
+  type RetainingWallDescriptor,
+  type RoofShape,
+  type StructureKind,
+  type WaterShoreCurveDescriptor,
+} from './placement/proceduralStructures';
 export { evaluateEdgeCenterline, quadraticBezierPoint, type Vec2 } from './road/centerline';
 export {
   type EdgeCrossing,

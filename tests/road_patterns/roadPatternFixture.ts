@@ -1,3 +1,4 @@
+import { splitEdgesAtCrossings } from '../../domain/road/graphNormalize';
 import {
   CHUNK_METERS,
   type MapEdge,
@@ -6,7 +7,6 @@ import {
   type RoadProfileId,
   TERRAIN_CELLS_PER_CHUNK,
 } from '../../domain/schema/mapSchema';
-import { splitEdgesAtCrossings } from '../../domain/road/graphNormalize';
 
 /**
  * 曲線道路・交差点パターンの比較用フィクスチャ
@@ -83,38 +83,38 @@ const CASES: CaseDef[] = [
     id: 'X01_cross',
     title: '直線十字（R2_4L×4）',
     focus: '基本の4枝交差点。歩道・車線・横断歩道の重なり',
-        arms: [0, 90, 180, 270],
+    arms: [0, 90, 180, 270],
   },
   {
     id: 'X02_tee',
     title: 'T字（R2_4L×3）',
     focus: '3枝交差点のコア形状と、突き当たり側の歩道',
-        arms: [0, 90, 180],
+    arms: [0, 90, 180],
   },
   {
     id: 'X03_acute_y',
     title: '鋭角Y字（25°）',
     focus: '狭角の2枝が重なる区間の破綻（ACUTE_INTERSECTION）',
-        arms: [180, 0, 25],
+    arms: [180, 0, 25],
   },
   {
     id: 'X04_five_way',
     title: '5叉路（72°間隔）',
     focus: '多枝交差点のコア多角形',
-        arms: [0, 72, 144, 216, 288],
+    arms: [0, 72, 144, 216, 288],
   },
   {
     id: 'X05_mixed_width',
     title: '異幅十字（R4_6L_MED×R1_2L）',
     focus: '幅の違う道路同士。狭い側のコア・停止線位置',
-        arms: [0, 90, 180, 270],
+    arms: [0, 90, 180, 270],
     profiles: ['R4_6L_MED', 'R1_2L', 'R4_6L_MED', 'R1_2L'],
   },
   {
     id: 'X06_skew_60',
     title: '斜め交差（60°/120°）',
     focus: '直交しない4枝交差点の口元と横断歩道の向き',
-        arms: [0, 60, 180, 240],
+    arms: [0, 60, 180, 240],
   },
   {
     id: 'C01_gentle_spline',
@@ -276,14 +276,14 @@ const CASES: CaseDef[] = [
     id: 'X09_shallow_narrow',
     title: '浅角度の分岐（R4_6L_MED 本線 × R1_2L 20°）',
     focus: '車線数の少ない側を手前でL字に曲げて十分な交差角で接続するか',
-        arms: [180, 0, -20],
+    arms: [180, 0, -20],
     profiles: ['R4_6L_MED', 'R4_6L_MED', 'R1_2L'],
   },
   {
     id: 'X10_midblock_crossing',
     title: '単路の度数2ノード（歩行者横断）',
     focus: '直線上の度数2ノードを小交差点（歩行者横断信号・横断歩道）として扱うか',
-        arms: [180, 0],
+    arms: [180, 0],
   },
   {
     id: 'C09_waypoint_bend',
@@ -409,14 +409,20 @@ export function buildRoadPatternProject(): MapProject {
   return {
     version: '3.0',
     id: 'road_patterns',
-    seed: 1,
-    chunksX: ROAD_PATTERN_CHUNKS,
-    chunksY: rows,
+    spec: {
+      id: 'road_patterns',
+      name: 'road_patterns',
+      description: 'road_patterns',
+      chunksX: ROAD_PATTERN_CHUNKS,
+      chunksY: rows,
+      seed: 1,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes,
     edges,
     zoningAreas: [],
     terrainCells: flatCells(cols * cellRows),
-    manualStamps: [],
     objects: [],
   };
 }

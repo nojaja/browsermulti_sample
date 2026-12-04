@@ -49,12 +49,12 @@ float ribbonHash(vec2 p) {
 float ribbonNoise(vec2 p) {
   vec2 cell = floor(p);
   vec2 frac = fract(p);
-  vec2 smooth = frac * frac * (3.0 - 2.0 * frac);
+  vec2 fade = frac * frac * (3.0 - 2.0 * frac);
   float a = ribbonHash(cell);
   float b = ribbonHash(cell + vec2(1.0, 0.0));
   float c = ribbonHash(cell + vec2(0.0, 1.0));
   float d = ribbonHash(cell + vec2(1.0, 1.0));
-  return mix(mix(a, b, smooth.x), mix(c, d, smooth.x), smooth.y);
+  return mix(mix(a, b, fade.x), mix(c, d, fade.x), fade.y);
 }
 
 float ribbonFbm(vec2 p) {
@@ -145,6 +145,7 @@ export class FlamethrowerVfx {
   private nextSeq = 1;
   private activeCount = 0;
   private elapsedTime = 0;
+  private wasIdle = true;
 
   /** 炎の初速 (m/s) */
   speed = 19.0;
@@ -343,7 +344,15 @@ export class FlamethrowerVfx {
     }
 
     this.activeCount = count;
-    this.rebuildRibbonGeometry();
+    if (count === 0) {
+      if (!this.wasIdle) {
+        this.mesh.geometry.setDrawRange(0, 0);
+        this.wasIdle = true;
+      }
+    } else {
+      this.wasIdle = false;
+      this.rebuildRibbonGeometry();
+    }
     this.updateLight(count, avgX, avgY, avgZ);
   }
 

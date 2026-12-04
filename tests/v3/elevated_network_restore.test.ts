@@ -48,14 +48,20 @@ function viaduct(from: string, to: string, kind: MapEdge['kind']): MapEdge {
 function project(nodes: MapNode[], edges: MapEdge[]): MapProject {
   return {
     version: '3.0',
-    seed: 1,
-    chunksX: 1,
-    chunksY: 1,
+    spec: {
+      id: 'elev',
+      name: 'elev',
+      description: '',
+      chunksX: 1,
+      chunksY: 1,
+      seed: 1,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes,
     edges,
     zoningAreas: [],
     terrainCells: [],
-    manualStamps: [],
   };
 }
 
@@ -71,7 +77,12 @@ function networksById(p: MapProject) {
 describe('V3RuntimeBridge.buildElevatedNetworks: convert:v2 の経由点ノードから高架ネットワークを路線単位で復元する', () => {
   it('経由点は連番の数値順（文字列順ではない）に並び、座標はタイル単位へ変換される', () => {
     const p = project(
-      [wp('jr_a_loop_wp_10', 400, 40), wp('jr_a_loop_wp_2', 80, 40), wp('jr_a_loop_wp_0', 0, 40), wp('jr_a_loop_wp_1', 40, 40)],
+      [
+        wp('jr_a_loop_wp_10', 400, 40),
+        wp('jr_a_loop_wp_2', 80, 40),
+        wp('jr_a_loop_wp_0', 0, 40),
+        wp('jr_a_loop_wp_1', 40, 40),
+      ],
       [viaduct('jr_a_loop_wp_0', 'jr_a_loop_wp_1', 'rail')],
     );
     expect(networksById(p).get('jr_a_loop')?.waypoints).toEqual([
@@ -123,13 +134,13 @@ describe('V3RuntimeBridge.buildElevatedNetworks: convert:v2 の経由点ノー�
     expect([...networksById(p).keys()]).toEqual(['short']);
   });
 
-  it('高架オフセットは先頭経由点の高さを 1.5m 段で丸め、最低 1 段とする', () => {
+  it('高架オフセットは先頭経由点の高さを 0.5m 段で丸め、最低 1 段とする', () => {
     const p = project(
       [wp('high_wp_0', 0, 0, 6), wp('high_wp_1', 40, 0, 0), wp('low_wp_0', 0, 40, 0), wp('low_wp_1', 40, 40, 6)],
       [],
     );
     const nets = networksById(p);
-    expect(nets.get('high')?.elevationOffset).toBe(4);
+    expect(nets.get('high')?.elevationOffset).toBe(12);
     expect(nets.get('low')?.elevationOffset).toBe(1);
   });
 });

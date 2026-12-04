@@ -57,8 +57,12 @@ describe('車両の周囲 BGM (<id>.json の spec.music)', () => {
     expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, track: 'radio' } } })).toThrow(/music/);
     expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, randomStart: 'yes' } } })).toThrow(/music/);
     expect(
-      (parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, randomStart: true } } }) as Record<string, { music?: unknown }>)
-        .a.music,
+      (
+        parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, randomStart: true } } }) as Record<
+          string,
+          { music?: unknown }
+        >
+      ).a.music,
     ).toEqual({ ...MUSIC, randomStart: true });
     expect(
       (parseVehicleSpecs({ a: { ...base, music: MUSIC } }) as Record<string, { music?: unknown }>).a.music,
@@ -106,6 +110,8 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
     const audio = new AudioEngine();
     audio.unlock();
     await flushPromises();
+    // ラジオはラジオ車へ乗車 (enterVehicleRadio) しているときだけ鳴る (env_water_grass_and_emergency_vfx_spec §6)
+    audio.enterVehicleRadio('sedan_1', () => 0);
     audio.selectRadioStation(1);
     audio.updateEngine(true, 10, 1, 0.016, 'sedan');
     audio.updateEngine(true, 10, 1, 0.016, 'sedan');

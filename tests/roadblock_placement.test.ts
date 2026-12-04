@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
 
@@ -36,7 +36,7 @@ describe('ロードブロックの道路限定・車線数対応配置', () => {
     for (let i = 0; i < 60; i++) world.step(1 / 60);
 
     const roadblocks = Array.from(world.vehicles.values()).filter(
-      (v) => v.isPoliceNpc && v.isRoadblock && v.policeTargetId === p1.id
+      (v) => v.isPoliceNpc && v.isRoadblock && v.policeTargetId === p1.id,
     );
     expect(roadblocks.length).toBeGreaterThanOrEqual(1);
 
@@ -49,9 +49,7 @@ describe('ロードブロックの道路限定・車線数対応配置', () => {
       expect(world.map.tunnelBlockers?.[idx] ?? 0).toBe(0);
     }
 
-    const rbPeds = world.npcManager.pedestrians.filter(
-      (ped) => ped.role === 'cop' && ped.targetId === p1.id
-    );
+    const rbPeds = world.npcManager.pedestrians.filter((ped) => ped.role === 'cop' && ped.targetId === p1.id);
     for (const ped of rbPeds) {
       const tx = Math.floor(ped.x / world.map.tileSize);
       const ty = Math.floor(ped.y / world.map.tileSize);
@@ -62,30 +60,28 @@ describe('ロードブロックの道路限定・車線数対応配置', () => {
     }
   });
 
-/**
- * 2車線幅東西道路の検索
- *
- * 南北幅が2タイルのみの東西道路で、西側8タイル先も道路となっている箇所を探索する。
- * テストケース内の二重ループと条件分岐を分離して認知的複雑度を抑えるために定義。
- * @param map - 検索対象の CityMap
- * @returns 見つかった道路タイル座標と進行方向角度。存在しない場合は null
- */
-function findTwoLaneEastRoadForRoadblock(
-  map: WorldState['map']
-): { tx: number; ty: number; angle: number } | null {
-  for (let ty = 12; ty < map.height - 12; ty++) {
-    for (let tx = 12; tx < map.width - 12; tx++) {
-      if (map.tiles[ty * map.width + tx] !== TileType.ROAD) continue;
-      const upRoad = map.tiles[(ty - 1) * map.width + tx] === TileType.ROAD;
-      const downRoad = map.tiles[(ty + 1) * map.width + tx] === TileType.ROAD;
-      const down2Road = map.tiles[(ty + 2) * map.width + tx] === TileType.ROAD;
-      if (!upRoad && downRoad && !down2Road && map.tiles[ty * map.width + (tx - 8)] === TileType.ROAD) {
-        return { tx, ty, angle: 0 };
+  /**
+   * 2車線幅東西道路の検索
+   *
+   * 南北幅が2タイルのみの東西道路で、西側8タイル先も道路となっている箇所を探索する。
+   * テストケース内の二重ループと条件分岐を分離して認知的複雑度を抑えるために定義。
+   * @param map - 検索対象の CityMap
+   * @returns 見つかった道路タイル座標と進行方向角度。存在しない場合は null
+   */
+  function findTwoLaneEastRoadForRoadblock(map: WorldState['map']): { tx: number; ty: number; angle: number } | null {
+    for (let ty = 12; ty < map.height - 12; ty++) {
+      for (let tx = 12; tx < map.width - 12; tx++) {
+        if (map.tiles[ty * map.width + tx] !== TileType.ROAD) continue;
+        const upRoad = map.tiles[(ty - 1) * map.width + tx] === TileType.ROAD;
+        const downRoad = map.tiles[(ty + 1) * map.width + tx] === TileType.ROAD;
+        const down2Road = map.tiles[(ty + 2) * map.width + tx] === TileType.ROAD;
+        if (!upRoad && downRoad && !down2Road && map.tiles[ty * map.width + (tx - 8)] === TileType.ROAD) {
+          return { tx, ty, angle: 0 };
+        }
       }
     }
+    return null;
   }
-  return null;
-}
 
   it('2車線道路（幅2タイル）の前方ではロードブロック台数が車線数（2台）に収まり歩道にはみ出さない', () => {
     const world = makeWorld('shibuya');
@@ -107,7 +103,7 @@ function findTwoLaneEastRoadForRoadblock(
     for (let i = 0; i < 60; i++) world.step(1 / 60);
 
     const roadblocks = Array.from(world.vehicles.values()).filter(
-      (v) => v.isPoliceNpc && v.isRoadblock && v.policeTargetId === p1.id
+      (v) => v.isPoliceNpc && v.isRoadblock && v.policeTargetId === p1.id,
     );
     expect(roadblocks).toHaveLength(2);
     for (const rb of roadblocks) {

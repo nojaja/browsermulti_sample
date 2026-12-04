@@ -6,10 +6,10 @@ import { CHUNK_METERS, type MapEdge, type MapNode, TERRAIN_CELL_METERS } from '.
 import { type Bounds, idealCenterline } from '../road_patterns/roadPatternMetrics';
 import { buildSlopePatternProject, SLOPE_PATTERN_CASES, type SlopePatternCase } from './slopePatternFixture';
 import {
-  sampleProfile,
   type SlopePatternMasks,
   type SlopePatternMetrics,
   type SlopeProfile,
+  sampleProfile,
 } from './slopePatternMetrics';
 import { runSlopeCase, SLOPE_VIEW_HALF, slopePatternSurface } from './slopePatternRun';
 
@@ -125,7 +125,9 @@ function maskPath(mask: Uint8Array, m: SlopePatternMasks): string {
       }
       const s = i;
       while (i < m.cols && mask[j * m.cols + i]) i++;
-      parts.push(`M${f1(m.bounds.x0 + s * m.cell)} ${f1(m.bounds.y0 + j * m.cell)}h${f1((i - s) * m.cell)}v${m.cell}h${f1(-(i - s) * m.cell)}Z`);
+      parts.push(
+        `M${f1(m.bounds.x0 + s * m.cell)} ${f1(m.bounds.y0 + j * m.cell)}h${f1((i - s) * m.cell)}v${m.cell}h${f1(-(i - s) * m.cell)}Z`,
+      );
     }
   }
   return parts.join('');
@@ -159,8 +161,10 @@ function gridSvg(b: Bounds, ground: (x: number, y: number) => number): string {
   const out: string[] = [];
   const g0x = Math.ceil(b.x0 / TERRAIN_CELL_METERS) * TERRAIN_CELL_METERS;
   const g0y = Math.ceil(b.y0 / TERRAIN_CELL_METERS) * TERRAIN_CELL_METERS;
-  for (let x = g0x; x <= b.x1; x += TERRAIN_CELL_METERS) out.push(`<line x1="${x}" y1="${b.y0}" x2="${x}" y2="${b.y1}"/>`);
-  for (let y = g0y; y <= b.y1; y += TERRAIN_CELL_METERS) out.push(`<line x1="${b.x0}" y1="${y}" x2="${b.x1}" y2="${y}"/>`);
+  for (let x = g0x; x <= b.x1; x += TERRAIN_CELL_METERS)
+    out.push(`<line x1="${x}" y1="${b.y0}" x2="${x}" y2="${b.y1}"/>`);
+  for (let y = g0y; y <= b.y1; y += TERRAIN_CELL_METERS)
+    out.push(`<line x1="${b.x0}" y1="${y}" x2="${b.x1}" y2="${y}"/>`);
   const labels: string[] = [];
   for (let x = g0x; x <= b.x1; x += TERRAIN_CELL_METERS) {
     for (let y = g0y; y <= b.y1; y += TERRAIN_CELL_METERS) {
@@ -207,10 +211,13 @@ function caseSvg(d: CaseData, masks: SlopePatternMasks | null, ground: (x: numbe
     for (const [m, color] of layers) body.push(`<path d="${maskPath(m, masks)}" fill="${color}" fill-opacity="0.8"/>`);
     const nodeMap = new Map(d.nodes.map((n) => [n.id, n]));
     for (const e of d.edges) {
-      const a = nodeMap.get(e.from), z = nodeMap.get(e.to);
+      const a = nodeMap.get(e.from),
+        z = nodeMap.get(e.to);
       if (!a || !z) continue;
       const pts = idealCenterline(e, a, z).map(([x, y]) => `${f1(x)},${f1(y)}`);
-      body.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="#84cc16" stroke-width="0.35" stroke-dasharray="2 1.5"/>`);
+      body.push(
+        `<polyline points="${pts.join(' ')}" fill="none" stroke="#84cc16" stroke-width="0.35" stroke-dasharray="2 1.5"/>`,
+      );
     }
     body.push(gridSvg(b, ground));
   }
@@ -224,7 +231,9 @@ function caseSvg(d: CaseData, masks: SlopePatternMasks | null, ground: (x: numbe
  * @returns SVG
  */
 function profileSvg(profiles: SlopeProfile[]): string {
-  const W = 900, PH = 170, PAD = 34;
+  const W = 900,
+    PH = 170,
+    PAD = 34;
   const H = profiles.length * PH + 30;
   const parts: string[] = [`<rect width="${W}" height="${H}" fill="#fff"/>`];
   const series: Array<[keyof SlopeProfile, string, string]> = [
@@ -236,7 +245,8 @@ function profileSvg(profiles: SlopeProfile[]): string {
   profiles.forEach((p, pi) => {
     const y0 = 20 + pi * PH;
     const vals = [...p.terrain, ...p.ideal, ...p.road, ...p.sidewalk].filter((v) => Number.isFinite(v));
-    const lo = Math.min(...vals), hi = Math.max(...vals);
+    const lo = Math.min(...vals),
+      hi = Math.max(...vals);
     const span = Math.max(1, hi - lo);
     const sMax = p.s[p.s.length - 1] || 1;
     /**
@@ -251,7 +261,9 @@ function profileSvg(profiles: SlopeProfile[]): string {
      * @returns 縦座標
      */
     const Y = (z: number) => y0 + PH - 30 - ((z - lo) / span) * (PH - 50);
-    parts.push(`<text x="${PAD}" y="${y0 + 8}" font-size="12" font-family="sans-serif">${p.name}（縦 ${f1(lo)}〜${f1(hi)}m を拡大）</text>`);
+    parts.push(
+      `<text x="${PAD}" y="${y0 + 8}" font-size="12" font-family="sans-serif">${p.name}（縦 ${f1(lo)}〜${f1(hi)}m を拡大）</text>`,
+    );
     parts.push(`<line x1="${PAD}" y1="${y0 + PH - 30}" x2="${W - PAD}" y2="${y0 + PH - 30}" stroke="#cbd5e1"/>`);
     for (const [key, color, dash] of series) {
       const arr = p[key] as number[];
@@ -266,7 +278,9 @@ function profileSvg(profiles: SlopeProfile[]): string {
         pen = true;
       });
       const dashAttr = dash ? `stroke-dasharray="${dash}"` : '';
-      parts.push(`<path d="${d}" fill="none" stroke="${color}" stroke-width="${key === 'road' ? 1.6 : 1.2}" ${dashAttr}/>`);
+      parts.push(
+        `<path d="${d}" fill="none" stroke="${color}" stroke-width="${key === 'road' ? 1.6 : 1.2}" ${dashAttr}/>`,
+      );
     }
     // 地形が路面より上に出ている区間を赤で塗る
     p.road.forEach((v, i) => {
@@ -313,12 +327,34 @@ export function writeSlopePatternReport(label: string, outDir: string): SlopePat
     // 断面: 各エッジの中心線（縦断）＋チャンク中心を通る東西・南北の線
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
     const profiles: SlopeProfile[] = [
-      sampleProfile('東西断面（中心を通る x 方向）', [[cx - VIEW_HALF + 1, cy], [cx + VIEW_HALF - 1, cy]], rasters),
-      sampleProfile('南北断面（中心を通る y 方向）', [[cx, cy - VIEW_HALF + 1], [cx, cy + VIEW_HALF - 1]], rasters),
+      sampleProfile(
+        '東西断面（中心を通る x 方向）',
+        [
+          [cx - VIEW_HALF + 1, cy],
+          [cx + VIEW_HALF - 1, cy],
+        ],
+        rasters,
+      ),
+      sampleProfile(
+        '南北断面（中心を通る y 方向）',
+        [
+          [cx, cy - VIEW_HALF + 1],
+          [cx, cy + VIEW_HALF - 1],
+        ],
+        rasters,
+      ),
     ];
     for (const e of ideal) {
-      const a = nodeMap.get(e.from), z = nodeMap.get(e.to);
-      if (a && z) profiles.push(sampleProfile(`縦断 ${e.id.split('__')[1]}（${e.from.split('__')[1]}→${e.to.split('__')[1]}）`, idealCenterline(e, a, z), rasters));
+      const a = nodeMap.get(e.from),
+        z = nodeMap.get(e.to);
+      if (a && z)
+        profiles.push(
+          sampleProfile(
+            `縦断 ${e.id.split('__')[1]}（${e.from.split('__')[1]}→${e.to.split('__')[1]}）`,
+            idealCenterline(e, a, z),
+            rasters,
+          ),
+        );
     }
     fs.writeFileSync(path.join(outDir, 'svg', `${c.id}_profile.svg`), profileSvg(profiles));
 
@@ -348,7 +384,9 @@ export function writeSlopePatternReport(label: string, outDir: string): SlopePat
   );
 
   const header = METRIC_DEFS.map(([, n]) => n).join(' | ');
-  const rows = results.map((r) => `| ${r.id} | ${r.title} | ${METRIC_DEFS.map(([k]) => metricCell(r, k)).join(' | ')} |`);
+  const rows = results.map(
+    (r) => `| ${r.id} | ${r.title} | ${METRIC_DEFS.map(([k]) => metricCell(r, k)).join(' | ')} |`,
+  );
   /**
    * 指標の全ケース合計（0.1 単位）
    * @param k 指標キー

@@ -23,26 +23,22 @@ export function buildV3MapCatalog() {
     const outPath = path.join(OUT_V3_MAPS_DIR, file);
     const raw = fs.readFileSync(srcPath, 'utf8');
     const data = JSON.parse(raw);
-    const id = data.id || path.basename(file, '.json');
-    const spec = data.spec || {
-      id,
-      name: id,
-      description: `v3 Map (${id})`,
-      width: Math.round((data.chunksX || 2) * 50),
-      height: Math.round((data.chunksY || 2) * 50),
-      seed: data.seed ?? 101,
-      hasCircularTrain: false,
-    };
+    const id = data.spec?.id ?? data.id ?? path.basename(file, '.json');
+    const spec = data.spec;
+    if (!spec || typeof spec.chunksX !== 'number' || typeof spec.chunksY !== 'number') {
+      throw new Error(`Invalid v3 map spec in ${file}: spec.chunksX and spec.chunksY are required`);
+    }
 
     fs.copyFileSync(srcPath, outPath);
     catalog.push({
       id,
       name: spec.name,
       description: spec.description,
-      width: spec.width,
-      height: spec.height,
-      seed: spec.seed ?? data.seed ?? 101,
+      chunksX: spec.chunksX,
+      chunksY: spec.chunksY,
+      seed: spec.seed,
       hasCircularTrain: Boolean(spec.hasCircularTrain),
+      biomes: spec.biomes ?? [],
       file,
     });
   }

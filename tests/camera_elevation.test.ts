@@ -38,7 +38,7 @@ function groundGroup(): THREE.Group {
     project?.nodes ?? [],
     project?.edges ?? [],
     project?.terrainCells,
-    project?.chunksX,
+    project?.spec.chunksX,
     terrain,
   );
   const desc = { terrainVertices: buildPreviewSceneDescriptorTerrain(), road };
@@ -169,5 +169,30 @@ describe('降車した自機は降りた地点の接地面に立つ', () => {
     w.forceExitVehicle(p.id, 0);
     expect(p.vehicleId).toBeNull();
     expect(p.z).toBeCloseTo(w.getGroundElevationAt(p.x, p.y), 6);
+  });
+});
+
+describe('カメラモードに応じた X-Ray シルエットの角度追従', () => {
+  it('航空写真モード (aerial) では X-Ray シルエットがカメラ視線に正対 (-75度) し、地面に潜らない', () => {
+    const w = makeWorld();
+    const renderer = new SpriteStackRenderer('noon');
+    const p = w.addPlayer('p1', 'Alice', false);
+    const [x, y] = SLOPE_POINTS[0];
+    p.x = x;
+    p.y = y;
+    p.z = w.getGroundElevationAt(x, y);
+
+    renderer.setCameraMode('aerial');
+    renderer.sync(w, 1 / 60, 'p1');
+    const xray = (renderer as unknown as { xrayMesh: THREE.Mesh }).xrayMesh;
+    expect(xray.rotation.x).toBeCloseTo(-Math.PI / 2 + (15 * Math.PI) / 180, 5);
+    expect((xray.material as THREE.MeshBasicMaterial).side).toBe(THREE.DoubleSide);
+    xray.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(xray);
+    expect(box.min.y).toBeGreaterThan(p.z);
+
+    renderer.setCameraMode('classic');
+    renderer.sync(w, 1 / 60, 'p1');
+    expect(xray.rotation.x).toBeCloseTo(-Math.PI / 2, 5);
   });
 });

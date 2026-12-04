@@ -1,11 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  encodeExplosionPacket,
-  decodeExplosionPacket,
-  encodeDamageNotifyPacket,
   decodeDamageNotifyPacket,
-  encodeVehicleStatePacket,
+  decodeExplosionPacket,
   decodeVehicleStatePacket,
+  encodeDamageNotifyPacket,
+  encodeExplosionPacket,
+  encodeVehicleStatePacket,
 } from '../src/net/BinaryProtocol';
 import { LagCompensationBuffer } from '../src/net/LagCompensation';
 
@@ -43,9 +43,7 @@ describe('仕様 第5章: WebRTC マルチプレイ同期・ラグ補償', () =>
     expect(decodedDmg.damageFlags).toBe(0b011);
     expect(decodedDmg.hitDirRad).toBeCloseTo(Math.PI / 2, 1);
 
-    const vehBuf = encodeVehicleStatePacket([
-      { numericId: 1005, engineState: 4, damageQuadrants: 0b1010 },
-    ]);
+    const vehBuf = encodeVehicleStatePacket([{ numericId: 1005, engineState: 4, damageQuadrants: 0b1010 }]);
     const decodedVeh = decodeVehicleStatePacket(vehBuf);
     expect(decodedVeh).toHaveLength(1);
     expect(decodedVeh[0].numericId).toBe(1005);

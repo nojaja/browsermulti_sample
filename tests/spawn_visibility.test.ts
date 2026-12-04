@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 
 /**
@@ -71,45 +71,45 @@ describe('すべてのNPC・プレイヤー・車両のスポーン可視範囲�
     }
   });
 
-/**
- * 新規スポーン NPC 車両・歩行者の可視範囲外検証
- *
- * ステップ中に新規出現した NPC 車両と歩行者が p1, p2 双方から 28m 超離れているか検証する。
- * テストケース内のネストループを分離して認知的複雑度を抑えるために定義。
- * @param world - 検証対象の WorldState
- * @param initialVehicleIds - 初期車両 ID 集合
- * @param beforeV - ステップ前の車両 ID 集合
- * @param initialPedIds - 初期歩行者 ID 集合
- * @param beforeP - ステップ前の歩行者 ID 集合
- * @param p1 - プレイヤー1座標
- * @param p1.x - プレイヤー1の X 座標
- * @param p1.y - プレイヤー1の Y 座標
- * @param p2 - プレイヤー2座標
- * @param p2.x - プレイヤー2の X 座標
- * @param p2.y - プレイヤー2の Y 座標
- */
-function assertSpawnsOutsideView(
-  world: WorldState,
-  initialVehicleIds: Set<string>,
-  beforeV: Set<string>,
-  initialPedIds: Set<string>,
-  beforeP: Set<string>,
-  p1: { x: number; y: number },
-  p2: { x: number; y: number }
-): void {
-  for (const v of world.vehicles.values()) {
-    if (!beforeV.has(v.id) && !initialVehicleIds.has(v.id) && v.isNpc) {
-      expect(Math.hypot(v.x - p1.x, v.y - p1.y)).toBeGreaterThan(28);
-      expect(Math.hypot(v.x - p2.x, v.y - p2.y)).toBeGreaterThan(28);
+  /**
+   * 新規スポーン NPC 車両・歩行者の可視範囲外検証
+   *
+   * ステップ中に新規出現した NPC 車両と歩行者が p1, p2 双方から 28m 超離れているか検証する。
+   * テストケース内のネストループを分離して認知的複雑度を抑えるために定義。
+   * @param world - 検証対象の WorldState
+   * @param initialVehicleIds - 初期車両 ID 集合
+   * @param beforeV - ステップ前の車両 ID 集合
+   * @param initialPedIds - 初期歩行者 ID 集合
+   * @param beforeP - ステップ前の歩行者 ID 集合
+   * @param p1 - プレイヤー1座標
+   * @param p1.x - プレイヤー1の X 座標
+   * @param p1.y - プレイヤー1の Y 座標
+   * @param p2 - プレイヤー2座標
+   * @param p2.x - プレイヤー2の X 座標
+   * @param p2.y - プレイヤー2の Y 座標
+   */
+  function assertSpawnsOutsideView(
+    world: WorldState,
+    initialVehicleIds: Set<string>,
+    beforeV: Set<string>,
+    initialPedIds: Set<string>,
+    beforeP: Set<string>,
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+  ): void {
+    for (const v of world.vehicles.values()) {
+      if (!beforeV.has(v.id) && !initialVehicleIds.has(v.id) && v.isNpc) {
+        expect(Math.hypot(v.x - p1.x, v.y - p1.y)).toBeGreaterThan(28);
+        expect(Math.hypot(v.x - p2.x, v.y - p2.y)).toBeGreaterThan(28);
+      }
+    }
+    for (const ped of world.npcManager.pedestrians) {
+      if (!beforeP.has(ped.id) && !initialPedIds.has(ped.id)) {
+        expect(Math.hypot(ped.x - p1.x, ped.y - p1.y)).toBeGreaterThan(28);
+        expect(Math.hypot(ped.x - p2.x, ped.y - p2.y)).toBeGreaterThan(28);
+      }
     }
   }
-  for (const ped of world.npcManager.pedestrians) {
-    if (!beforeP.has(ped.id) && !initialPedIds.has(ped.id)) {
-      expect(Math.hypot(ped.x - p1.x, ped.y - p1.y)).toBeGreaterThan(28);
-      expect(Math.hypot(ped.x - p2.x, ped.y - p2.y)).toBeGreaterThan(28);
-    }
-  }
-}
 
   it('死亡中（リスポーン待機中）のプレイヤーに対してもNPC・車両は可視範囲外 (> 28m) にスポーンする', () => {
     const world = makeWorld(false);

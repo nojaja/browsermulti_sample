@@ -148,3 +148,12 @@ describe('GTA2風 火炎放射器 連続リボンVFX (FlamethrowerVfx)', () => {
     expect(projectileGroup.children).toHaveLength(0);
   });
 });
+
+describe('火炎リボンのシェーダは WebGL2 (GLSL ES 3.0) でコンパイルできる', () => {
+  it('GLSL ES 3.0 の予約語 (smooth / flat / sample 等) を変数名に使わない', () => {
+    const mat = new FlamethrowerVfx(8).mesh.material as THREE.ShaderMaterial;
+    for (const src of [mat.vertexShader, mat.fragmentShader]) {
+      expect(src).not.toMatch(/\b(?:float|vec[234])\s+(?:smooth|flat|sample|centroid|patch|input|output)\b/);
+    }
+  });
+});

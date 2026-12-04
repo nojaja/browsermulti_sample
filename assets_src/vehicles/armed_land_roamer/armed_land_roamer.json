@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "武装ランドローマー",
-    "maxSpeed": 27,
-    "accel": 17,
+    "maxSpeed": 38,
+    "accel": 29,
     "turnRate": 2.7,
-    "maxHp": 280,
+    "maxHp": 560,
     "massRatio": 1.9,
     "rearEndStability": 2.6,
     "brakeFriction": 2.2,

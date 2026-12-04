@@ -22,7 +22,7 @@ function measureSingleImageSlice(
   png: PNG,
   sliceW: number,
   sliceH: number,
-  z: number
+  z: number,
 ): { opaqueCount: number; lumSum: number } {
   const ox = z * sliceW;
   let opaqueCount = 0;
@@ -57,7 +57,7 @@ function measureVehicleCharredStats(
   burnedPng: PNG,
   sliceW: number,
   sliceH: number,
-  sliceCount: number
+  sliceCount: number,
 ): {
   normalTopOpaque: number;
   burnedTopOpaque: number;
@@ -113,10 +113,7 @@ describe('Sprite Stacking Asset Pipeline', () => {
     const csvPath = path.join(ROOT, 'assets_manifest.csv');
     expect(fs.existsSync(csvPath)).toBe(true);
 
-    const lines = fs
-      .readFileSync(csvPath, 'utf-8')
-      .trim()
-      .split(/\r?\n/);
+    const lines = fs.readFileSync(csvPath, 'utf-8').trim().split(/\r?\n/);
     expect(lines.length).toBeGreaterThan(20);
     expect(lines[0]).toContain('asset_path,category,source_name');
 
@@ -154,24 +151,25 @@ describe('Sprite Stacking Asset Pipeline', () => {
     for (const category of Object.keys(VEHICLES)) {
       expect(fs.existsSync(path.join(ROOT, 'assets_src', 'vehicles', category, `${category}_4view.png`))).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_slices.png`))).toBe(true);
-      expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_burned_slices.png`)), `Missing burned asset for ${category}`).toBe(true);
+      expect(
+        fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_burned_slices.png`)),
+        `Missing burned asset for ${category}`,
+      ).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'ui', `icon_${category}.png`))).toBe(true);
     }
   });
 
   it('全車種の黒焦げ版 (_burned_slices.png) は黒焦げ色かつ上部が大きく潰れた形状になっていること', () => {
-    const meta = JSON.parse(
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', ATLAS_META_FILENAME), 'utf-8')
-    );
+    const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', ATLAS_META_FILENAME), 'utf-8'));
     for (const category of Object.keys(VEHICLES)) {
       const info = meta.assets[`vehicles/${category}`];
       expect(info).toBeDefined();
       const { sliceW, sliceH, sliceCount } = info;
       const normalPng = PNG.sync.read(
-        fs.readFileSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_slices.png`))
+        fs.readFileSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_slices.png`)),
       );
       const burnedPng = PNG.sync.read(
-        fs.readFileSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_burned_slices.png`))
+        fs.readFileSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${category}_burned_slices.png`)),
       );
       expect(burnedPng.width).toBe(normalPng.width);
       expect(burnedPng.height).toBe(normalPng.height);
@@ -180,19 +178,17 @@ describe('Sprite Stacking Asset Pipeline', () => {
 
       expect(stats.normalTopOpaque).toBeGreaterThan(0);
       expect(stats.burnedTopOpaque, `${category} upper slices should be crushed`).toBeLessThanOrEqual(
-        stats.normalTopOpaque * 0.15
+        stats.normalTopOpaque * 0.15,
       );
       expect(stats.burnedCount).toBeGreaterThan(0);
       expect(stats.burnedLumSum / stats.burnedCount, `${category} should be charred`).toBeLessThan(
-        (stats.normalLumSum / stats.normalCount) * 0.45
+        (stats.normalLumSum / stats.normalCount) * 0.45,
       );
     }
   });
 
   it('全キャラクターの通常状態と倒れ状態 (_downed) のスライスシート・4面図が揃っていること', () => {
-    const meta = JSON.parse(
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', ATLAS_META_FILENAME), 'utf-8')
-    );
+    const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', ATLAS_META_FILENAME), 'utf-8'));
     const charIds = [
       'player_sky',
       'player_rose',
@@ -207,7 +203,9 @@ describe('Sprite Stacking Asset Pipeline', () => {
     for (const id of charIds) {
       expect(fs.existsSync(path.join(ROOT, 'assets_src', 'characters', id, `${id}_4view.png`))).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'characters', `${id}_slices.png`))).toBe(true);
-      expect(fs.existsSync(path.join(ROOT, 'assets_src', 'characters', `${id}_downed`, `${id}_downed_4view.png`))).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, 'assets_src', 'characters', `${id}_downed`, `${id}_downed_4view.png`))).toBe(
+        true,
+      );
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'characters', `${id}_downed_slices.png`))).toBe(true);
       expect(meta.assets[`characters/${id}`]).toBeDefined();
       expect(meta.assets[`characters/${id}_downed`]).toBeDefined();
@@ -239,7 +237,7 @@ describe('Sprite Stacking Asset Pipeline', () => {
     // 横断歩道テクスチャは透過背景を持ち、外枠線がなく、平行な白いストライプが複数並んでいること
     type PngData = { width: number; height: number; data: Uint8Array };
     const cwPng = PNG.sync.read(
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'terrain', 'road_crosswalk.png'))
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'terrain', 'road_crosswalk.png')),
     ) as PngData;
     /**
      * PNG ピクセルのアルファ値取得
@@ -281,7 +279,7 @@ describe('Sprite Stacking Asset Pipeline', () => {
 
     // 停止線テクスチャは透過背景を持ち、片側の端に太い白実線があること
     const stopPng = PNG.sync.read(
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'terrain', 'road_stop_line.png'))
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'terrain', 'road_stop_line.png')),
     ) as PngData;
     expect(getAlpha(stopPng, 32, 32)).toBe(0); // 中央は透過
     let edgeWhiteCount = 0;
@@ -316,20 +314,20 @@ describe('Sprite Stacking Asset Pipeline', () => {
 
   it('人物歩行サイクル4フレーム(walk_0..3)がすべて異なり、ロケットランチャーとダウン素体が十分なディテール色数を持つこと', () => {
     const walkBuffers = [0, 1, 2, 3].map((idx) =>
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', `walk_${idx}_slices.png`))
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', `walk_${idx}_slices.png`)),
     );
     const uniqueWalks = new Set(walkBuffers.map((b) => b.toString('base64')));
     expect(uniqueWalks.size).toBe(4);
 
     // 素手歩行の腕振り差分 (weapon_fist_w1..3) が生成され、すべて異なること
     const fistWalkBuffers = [1, 2, 3].map((idx) =>
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', `weapon_fist_w${idx}_slices.png`))
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', `weapon_fist_w${idx}_slices.png`)),
     );
     expect(new Set(fistWalkBuffers.map((b) => b.toString('base64'))).size).toBe(3);
 
     // weapon_rocket は砲身・排気フレア・両手等の複数色 (>= 3色) を持つこと
     const rocketPng = PNG.sync.read(
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', 'weapon_rocket_slices.png'))
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', 'weapon_rocket_slices.png')),
     );
     const rocketColors = new Set<string>();
     for (let i = 0; i < rocketPng.data.length; i += 4) {
@@ -341,7 +339,7 @@ describe('Sprite Stacking Asset Pipeline', () => {
 
     // player_green は陰影・肩・顔等のディテールで 4色以上持つこと
     const playerPng = PNG.sync.read(
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', 'player_green_slices.png'))
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', 'player_green_slices.png')),
     );
     const playerColors = new Set<string>();
     for (let i = 0; i < playerPng.data.length; i += 4) {
@@ -353,9 +351,7 @@ describe('Sprite Stacking Asset Pipeline', () => {
   });
 
   it('爆発火球(fireball 6フレーム)が十分なボリュームと白熱コア・オレンジ外縁色を持つこと', () => {
-    const png = PNG.sync.read(
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'vfx', 'combat_vfx_atlas.png'))
-    );
+    const png = PNG.sync.read(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'vfx', 'combat_vfx_atlas.png')));
     const { totalOpaque, brightCorePixels } = measureFireballAtlasStats(png);
     expect(totalOpaque).toBeGreaterThanOrEqual(1400);
     expect(brightCorePixels).toBeGreaterThanOrEqual(120);
@@ -368,10 +364,7 @@ describe('Sprite Stacking Asset Pipeline', () => {
  * @param frameIdx フレーム番号 (0..5)
  * @returns 不透明ピクセル数と白熱コアピクセル数
  */
-function measureSingleFireballFrame(
-  png: PNG,
-  frameIdx: number
-): { opaque: number; brightCore: number } {
+function measureSingleFireballFrame(png: PNG, frameIdx: number): { opaque: number; brightCore: number } {
   let opaque = 0;
   let brightCore = 0;
   for (let y = 0; y < 32; y++) {

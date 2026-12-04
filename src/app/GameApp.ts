@@ -8,29 +8,34 @@ const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 
 import QRCode from 'qrcode';
 import * as THREE from 'three';
+import type { ShadowField } from '../../domain/placement/projectedShadow';
 import {
   AudioEngine,
   computeSpatialAttenuationAndPan,
   getHornSoundProfile,
+  isPlayerBlownAirborne,
   type VehicleMusicPlayback,
 } from '../engine/AudioEngine';
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
 import { getTimeOfDayPalette, type TimeOfDay } from '../engine/LightingShadowSystem';
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
-import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../engine/VehicleMusic';
+import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/VehicleMusic';
 import { type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
 import type { GameMode, MatchConfig } from '../game/rules/GameRules';
 import type { VehicleEntity } from '../game/WorldState';
 import { type ScorePopupCategory, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
+import { getControlHelpRows } from '../input/controlHelp';
 import {
   type ControlPreset,
   InputAction,
   InputManager,
   isTextInputElement,
+  normalizeControlPreset,
   type PlayerInputState,
 } from '../input/InputManager';
+import { computeMouseAimAngle } from '../input/mouseAim';
 import { TouchOverlay } from '../input/TouchOverlay';
 import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
 import {
@@ -44,7 +49,7 @@ import {
   updateSeeThroughUniforms,
 } from '../map/SeeThroughShader';
 import { getCachedV3MapProject } from '../map/V3RuntimeBridge';
-import { loadV3AssetManifest, populateV3SceneGroup } from '../map/V3SceneBuilder';
+import { loadV3AssetManifest, populateV3SceneGroup, updateV3SceneCulling } from '../map/V3SceneBuilder';
 import {
   decodeInputPacket,
   decodeRadarPositionsPacket,
@@ -90,9 +95,10 @@ import {
 } from '../net/RoomSignaling';
 import { buildMatchSeedMessage, parseMatchSeedMessage } from '../net/SeedSync';
 import { FloatingScorePool } from '../ui/FloatingScorePool';
+import { FpsGraphOverlay } from '../ui/FpsMonitor';
 import { type LobbyChatMessage, type LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
-import { NotificationStack } from '../ui/NotificationStack';
+import { NotificationStack, WASTED_OVERLAY_TEXT } from '../ui/NotificationStack';
 import { computeLogicalViewportSize, detectTouchDevice, shouldRotatePortraitViewport } from '../ui/orientation';
 import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../ui/RadarIndicator';
 import { buildResultBoardData } from '../ui/ResultBoard';
@@ -222,6 +228,8 @@ export class GameApp {
   private world: WorldState | null = null;
   private localPlayerId = 'p1';
   private rafId: number | null = null;
+  private fpsOverlay: FpsGraphOverlay | null = null;
+  private fpsKeyHandler: ((e: KeyboardEvent) => void) | null = null;
   private paused = false;
 
   // WebRTC ホスト/ゲスト状態 (Trystero ルームシグナリング)
@@ -250,6 +258,10 @@ export class GameApp {
   /** ホストから配信された試合シード（ゲストのみ。match_start より先に届く） */
   private hostDistributedSeed: number | null = null;
   private lastRadioPressed = false;
+  /** 吹き飛び中のプレイヤー ID（悲鳴を吹き飛んだ瞬間に 1 回だけ鳴らすため） */
+  private readonly blownPlayerIds = new Set<string>();
+  /** カーソル位置（描画キャンバスの正規化デバイス座標。未取得なら null） */
+  private mouseNdc: { x: number; y: number } | null = null;
   private lastVehicleId: string | null = null;
   private lastRadioSlotMask = 0;
 
@@ -428,9 +440,8 @@ export class GameApp {
    */
   start(): void {
     const settings = this.storage.loadSettings();
-    if (settings.controlPreset) {
-      this.input.setPreset(settings.controlPreset);
-    }
+    // 廃止したプリセット（type2 / wasd_direct）は読み替える（shadow_sfx_and_casual_controls_spec §3.1）
+    this.input.setPreset(normalizeControlPreset(settings.controlPreset));
     this.audio.setVolume(settings.masterVolume);
     this.audio.setBgmVolume(settings.bgmVolume);
     this.audio.setSeVolume(settings.seVolume);
@@ -527,6 +538,52 @@ export class GameApp {
   }
 
   /**
+   * 処理名: マウス入力の登録（カジュアル操作）
+   * 処理概要: 描画キャンバス上のカーソル位置・左右クリック・ホイールを InputManager へ渡し、右クリックのメニューを抑止する。
+   * 実装理由: カジュアル操作の左クリック攻撃・右クリック特殊・ホイール武器切替・マウス照準のため（shadow_sfx_and_casual_controls_spec §3.2）。
+   * @param canvas 描画キャンバス
+   */
+  private bindMouseInput(canvas: HTMLCanvasElement): void {
+    canvas.addEventListener('pointermove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      this.mouseNdc = {
+        x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        y: -(((e.clientY - rect.top) / rect.height) * 2 - 1),
+      };
+    });
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') this.input.handleMouseButton(e.button, true);
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse') this.input.handleMouseButton(e.button, false);
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.matchInProgress && !this.isGuest) return;
+        e.preventDefault();
+        this.input.handleWheel(e.deltaY);
+      },
+      { passive: false },
+    );
+  }
+
+  /**
+   * 処理名: マウス照準の更新（カジュアル操作）
+   * 処理概要: カーソル位置から自機の足元の高さの水平面への交点を求め、照準角として InputManager へ渡す。
+   * 実装理由: 徒歩のキャラクターの向きをマウスの方向へ即座に合わせるため。
+   */
+  private updateMouseAim(): void {
+    if (this.input.getPreset() !== 'casual' || !this.mouseNdc || !this.cameraCtrl || !this.world) return;
+    const p = this.world.players.get(this.localPlayerId);
+    if (!p) return;
+    const angle = computeMouseAimAngle(this.cameraCtrl.camera, this.mouseNdc.x, this.mouseNdc.y, p.x, p.y, p.z);
+    if (angle !== null) this.input.setMouseAim(angle);
+  }
+
+  /**
    * 処理名: 試合中ショートカットキー処理
    * 処理概要: Escape でポーズメニューを開閉し、F8 で試合シードを表示 (デバッグ)、B でラジオのバンドパスフィルタを ON/OFF して状態を中央通知で表示する。
    * 実装理由: プレイヤー入力へ流さないシステム系キーを keydown ハンドラから分離し、認知的複雑度を抑えるため。
@@ -587,14 +644,12 @@ export class GameApp {
       <div class="controls-help-box">
         <div class="controls-help-title">⌨ キー操作ガイド</div>
         <div class="controls-help-grid">
-          <div class="controls-help-item"><span>移動 / 運転</span><span class="controls-help-key">↑↓←→ / WASD</span></div>
-          <div class="controls-help-item"><span>通常歩行（減速）</span><span class="controls-help-key">Shift（押下中）</span></div>
-          <div class="controls-help-item"><span>攻撃 / パンチ</span><span class="controls-help-key">Ctrl / J</span></div>
-          <div class="controls-help-item"><span>車に乗降</span><span class="controls-help-key">Enter / F</span></div>
-          <div class="controls-help-item"><span>ジャンプ / ブレーキ</span><span class="controls-help-key">Space</span></div>
-          <div class="controls-help-item"><span>武器切替</span><span class="controls-help-key">Z / X / 1-3</span></div>
-          <div class="controls-help-item"><span>特殊 / クラクション</span><span class="controls-help-key">Tab / E</span></div>
-          <div class="controls-help-item"><span>ラジオ / ポーズ</span><span class="controls-help-key">R / Esc</span></div>
+          ${getControlHelpRows(this.input.getPreset())
+            .map(
+              ([label, keys]) =>
+                `<div class="controls-help-item"><span>${label}</span><span class="controls-help-key">${keys}</span></div>`,
+            )
+            .join('')}
         </div>
       </div>
     `;
@@ -1776,7 +1831,7 @@ export class GameApp {
    * @returns 設定画面のHTML文字列
    */
   private buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>): string {
-    const curPreset = s.controlPreset ?? 'type1';
+    const curPreset = normalizeControlPreset(s.controlPreset);
     const curTod = s.timeOfDay ?? 'noon';
     const curCamMode: CameraMode = s.cameraMode ?? 'aerial';
     return `
@@ -1794,8 +1849,7 @@ export class GameApp {
           <label>操作方式（PC）</label>
           <select id="sel-ctrl">
             <option value="type1" ${selectedAttr(curPreset === 'type1')}>Type1 (矢印タンク)</option>
-            <option value="type2" ${selectedAttr(curPreset === 'type2')}>Type2 (U/I/Z/X)</option>
-            <option value="wasd_direct" ${selectedAttr(curPreset === 'wasd_direct')}>WASD モダン (8方向)</option>
+            <option value="casual" ${selectedAttr(curPreset === 'casual')}>カジュアル (WASD + マウス)</option>
           </select>
         </div>
         <div class="field">
@@ -1898,7 +1952,9 @@ export class GameApp {
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
       }
       this.cameraCtrl?.setMode(cameraMode);
+      this.spriteRenderer?.setCameraMode(cameraMode);
       this.input.setPreset(controlPreset);
+      if (this.world) this.world.controlPreset = controlPreset;
       this.audio.setVolume(masterVolume);
       this.audio.setBgmVolume(bgmVolume);
       this.audio.setSeVolume(seVolume);
@@ -2308,6 +2364,7 @@ export class GameApp {
    * @param world 描画対象のワールド状態
    */
   private initThreeScene(world: WorldState): void {
+    this.disposeThreeScene();
     for (const c of this.container.querySelectorAll('canvas')) {
       c.remove();
     }
@@ -2321,10 +2378,11 @@ export class GameApp {
     this.updateViewportRotation();
     const { width: viewW, height: viewH } = this.getLogicalViewportSize();
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(viewW, viewH);
     this.container.appendChild(this.renderer.domElement);
+    this.bindMouseInput(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(palette.skyHex);
@@ -2338,6 +2396,8 @@ export class GameApp {
 
     const v3Project = getCachedV3MapProject(world.map.id);
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals);
+    this.spriteRenderer.setCameraMode(settings.cameraMode ?? 'aerial');
+    world.controlPreset = normalizeControlPreset(settings.controlPreset);
     this.worldHudRenderer = new WorldHudRenderer();
     if (v3Project) {
       this.chunkRenderer = null;
@@ -2349,7 +2409,11 @@ export class GameApp {
       void loadV3AssetManifest()
         .then((manifest) => populateV3SceneGroup(targetGroup, v3Project, manifest, { includePickupMarkers: false }))
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
-        .then(() => applySeeThroughToGroup(targetGroup, seeThrough));
+        .then(() => {
+          applySeeThroughToGroup(targetGroup, seeThrough);
+          // 建物・高架の影の中の車両・人物を暗くする（shadow_sfx_and_casual_controls_spec §1.4）
+          this.spriteRenderer?.setShadowField((targetGroup.userData.shadowField as ShadowField | undefined) ?? null);
+        });
     } else {
       this.v3WorldGroup = null;
       this.v3SeeThrough = null;
@@ -2478,9 +2542,25 @@ export class GameApp {
    * 実装理由: フレームレートに依存しない安定した物理・ゲーム進行と滑らかな描画を実現するため。
    */
   private startGameLoop(): void {
+    this.cleanupFpsOverlay();
+    // 試合開始の拍手（shadow_sfx_and_casual_controls_spec §2.2）
+    this.blownPlayerIds.clear();
+    this.audio.playMatchStartApplause();
     this.lastVehicleId = null;
     this.lastRadioSlotMask = 0;
     this.lastRadioPressed = false;
+    this.fpsOverlay = new FpsGraphOverlay(document.body, { initiallyVisible: false, topPx: 8, rightPx: 8 });
+    /**
+     * F3 キーで FPS オーバーレイの表示を切り替える
+     * @param e キーボードイベント
+     */
+    this.fpsKeyHandler = (e: KeyboardEvent) => {
+      if (e.key === 'F3') {
+        e.preventDefault();
+        this.fpsOverlay?.toggle();
+      }
+    };
+    window.addEventListener('keydown', this.fpsKeyHandler);
     let lastTime = performance.now();
     let acc = 0;
     const fixedDt = 1 / 60;
@@ -2497,8 +2577,10 @@ export class GameApp {
       this.rafId = requestAnimationFrame(frame);
       if (!this.world || !this.renderer || !this.scene || !this.cameraCtrl || !this.spriteRenderer) return;
 
-      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDtMs = Math.max(0.5, now - lastTime);
+      const rawDt = Math.min(0.05, rawDtMs / 1000);
       lastTime = now;
+      this.fpsOverlay?.update(rawDtMs);
 
       if (!this.paused) {
         acc += rawDt;
@@ -2537,6 +2619,7 @@ export class GameApp {
    * @returns サンプリングされたローカル入力状態
    */
   private stepSimulationTick(fixedDt: number, tickCounter: number): PlayerInputState {
+    this.updateMouseAim();
     const inp = this.input.sampleState();
     if (this.isGuest) {
       if (!this.isSpectator && this.guestStateChannel?.readyState === 'open') {
@@ -2778,48 +2861,39 @@ export class GameApp {
   }
 
   /**
+   * 乗車車両 ID に応じた車載ラジオの入退場同期
+   * @param currentVehicleId ラジオ再生が許可された乗車車両 ID（無効時は null）
+   */
+  private syncVehicleRadioPresence(currentVehicleId: string | null): void {
+    if (currentVehicleId === this.lastVehicleId) return;
+    if (this.lastVehicleId) this.audio.exitVehicleRadio(this.lastVehicleId);
+    if (currentVehicleId) this.audio.enterVehicleRadio(currentVehicleId);
+    this.lastVehicleId = currentVehicleId;
+  }
+
+  /**
    * 乗車車両ラジオ状態の更新
-   * 乗降時のラジオ切替および数字キー(1〜3)／ラジオボタンによる局変更を処理する。
+   * 乗降時のラジオ切替および数字キー(1〜3。入力の weaponSlot)／ラジオボタンによる局変更を処理する。
    * updateLocalPlayerPresentationの認知的複雑度を下げるために実装。
    * @param veh 乗車中の車両（徒歩時は null）
    * @param lastSampledInput 直近の入力状態
    */
   private updateVehicleRadioState(veh: VehicleEntity | null, lastSampledInput: PlayerInputState | null): void {
-    const currentVehicleId = veh ? veh.id : null;
-    if (currentVehicleId !== this.lastVehicleId) {
-      if (this.lastVehicleId) this.audio.exitVehicleRadio(this.lastVehicleId);
-      if (currentVehicleId) this.audio.enterVehicleRadio(currentVehicleId);
-      this.lastVehicleId = currentVehicleId;
-    }
+    const radioAllowed = Boolean(veh && isVehicleRadioAllowed(VEHICLES[veh.category]));
+    this.syncVehicleRadioPresence(radioAllowed && veh ? veh.id : null);
 
     const actions = lastSampledInput?.actions ?? 0;
-    const radioSlotMask = actions & (InputAction.WEAPON_1 | InputAction.WEAPON_2 | InputAction.WEAPON_3);
-    if (veh) {
-      this.applyRadioSlotRisingEdge(radioSlotMask & ~this.lastRadioSlotMask);
-    }
-    this.lastRadioSlotMask = radioSlotMask;
-
+    const radioSlot = lastSampledInput?.weaponSlot ?? 0;
     const radioPressed = (actions & InputAction.RADIO) !== 0;
-    if (veh && radioPressed && !this.lastRadioPressed) {
-      this.audio.cycleRadioStation();
+    if (radioAllowed) {
+      // 乗車中は数字キー 1〜3 がラジオ局の選択（押した瞬間だけ）
+      if (radioSlot >= 1 && radioSlot <= 3 && radioSlot !== this.lastRadioSlotMask) {
+        this.audio.selectRadioStation(radioSlot);
+      }
+      if (radioPressed && !this.lastRadioPressed) this.audio.cycleRadioStation();
     }
+    this.lastRadioSlotMask = radioSlot;
     this.lastRadioPressed = radioPressed;
-  }
-
-  /**
-   * ラジオ局数字キー入力の立ち上がり適用
-   * 1〜3キーの押下立ち上がりビットに応じて対応するラジオ局を選択する。
-   * updateVehicleRadioStateの認知的複雑度を10以下に抑えるために実装。
-   * @param rising 立ち上がり検出されたアクションビットマスク
-   */
-  private applyRadioSlotRisingEdge(rising: number): void {
-    if ((rising & InputAction.WEAPON_1) !== 0) {
-      this.audio.selectRadioStation(1);
-    } else if ((rising & InputAction.WEAPON_2) !== 0) {
-      this.audio.selectRadioStation(2);
-    } else if ((rising & InputAction.WEAPON_3) !== 0) {
-      this.audio.selectRadioStation(3);
-    }
   }
 
   /**
@@ -2839,10 +2913,51 @@ export class GameApp {
       inGame: true,
       inVehicle,
       ...vehicleAudio,
+      ...this.findNearestRocketAudio(local),
       trainActive: this.world.train.active,
       trainSpeed: this.world.train.speed ?? 0,
       trainDistance: trainDist,
     });
+    this.playBlownPlayerScreams(local);
+  }
+
+  /**
+   * 処理名: 最も近い飛行中のロケット弾の距離・定位
+   * 処理概要: 飛行中のロケット弾（weaponId === 'rocket'）のうち自機に最も近いものの距離とステレオパンを返す。
+   * 実装理由: ロケット飛行音のループを最も近いロケットで鳴らすため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * @param local フォーカス対象プレイヤー
+   * @returns 距離とパン（ロケットが無ければ距離は Infinity）
+   */
+  private findNearestRocketAudio(local: PlayerEntity): { rocketDistance: number; rocketPan: number } {
+    let rocketDistance = Number.POSITIVE_INFINITY;
+    let rocketPan = 0;
+    for (const prj of this.world?.projectiles ?? []) {
+      if (prj.weaponId !== 'rocket') continue;
+      const spatial = computeSpatialAttenuationAndPan(prj.x - local.x, prj.y - local.y, 80);
+      if (spatial.distance < rocketDistance) {
+        rocketDistance = spatial.distance;
+        rocketPan = spatial.pan;
+      }
+    }
+    return { rocketDistance, rocketPan };
+  }
+
+  /**
+   * 処理名: 吹き飛んだプレイヤーの悲鳴
+   * 処理概要: 爆発で吹き飛んだ瞬間（吹き飛び状態になった最初のフレーム）のプレイヤーごとに悲鳴を 1 回鳴らす。
+   * 実装理由: 爆発で吹き飛ぶ演出を音でも強調するため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * @param local フォーカス対象プレイヤー（距離減衰の基準）
+   */
+  private playBlownPlayerScreams(local: PlayerEntity): void {
+    if (!this.world) return;
+    for (const p of this.world.players.values()) {
+      const blown = isPlayerBlownAirborne(p, this.world.getGroundElevationAt(p.x, p.y));
+      if (blown && !this.blownPlayerIds.has(p.id)) {
+        this.audio.playPlayerBlownScream(Math.hypot(p.x - local.x, p.y - local.y));
+      }
+      if (blown) this.blownPlayerIds.add(p.id);
+      else this.blownPlayerIds.delete(p.id);
+    }
   }
 
   /**
@@ -2965,22 +3080,22 @@ export class GameApp {
       airHeight,
     );
 
-    const head = new THREE.Vector3(local.x, local.z + 0.8, local.y);
+    const head = this.seeThroughHeadTmp.set(local.x, local.z + 0.8, local.y);
     const { screenU, screenV, fragZ } = computePlayerScreenState(this.cameraCtrl.camera, head);
-    const size = this.renderer.getSize(new THREE.Vector2());
+    const size = this.renderer.getSize(this.rendererSizeTmp);
     const dpr = this.renderer.getPixelRatio();
     const radiusPx = computeCutoutRadiusPx(this.cameraCtrl.camera, head, size.x * dpr, size.y * dpr);
     if (this.chunkRenderer) {
       const southTile = this.world.getTileAtWorld(local.x, local.y + this.world.map.tileSize);
       const occluded = southTile === TileType.BUILDING;
       this.chunkRenderer.updateSeeThrough(
-        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx, occluded },
+        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx, occluded, headWorldY: head.y },
         rawDt,
       );
     } else {
       this.updateV3SeeThrough(
         head,
-        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx },
+        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx, headWorldY: head.y },
         rawDt,
       );
     }
@@ -2995,7 +3110,8 @@ export class GameApp {
    * @param rawDt 経過時間（秒）
    */
   private updateV3SeeThrough(head: THREE.Vector3, screen: Omit<SeeThroughState, 'occluded'>, rawDt: number): void {
-    if (!this.v3SeeThrough || !this.v3WorldGroup || !this.cameraCtrl) return;
+    if (!this.v3SeeThrough || !this.v3WorldGroup || !this.cameraCtrl || !this.world) return;
+    updateV3SceneCulling(this.v3WorldGroup, head.x, head.z, this.world.elapsedSec);
     this.v3OcclusionTimer -= rawDt;
     if (this.v3OcclusionTimer <= 0) {
       this.v3OcclusionTimer = V3_OCCLUSION_CHECK_INTERVAL_SEC;
@@ -3032,23 +3148,10 @@ export class GameApp {
     this.floatingPool.update(rawDt);
 
     if (this.worldHudRenderer && local) {
-      const playersArr = Array.from(this.world.players.values());
-      const indicators = computeRadarIndicators(local, playersArr);
+      this.fillHudPlayerBuffers();
+      const indicators = computeRadarIndicators(local, this.radarPlayersBuf);
       const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
-      const nameTags = computeNameTags(
-        local.id,
-        playersArr.map((pl) => ({
-          id: pl.id,
-          name: pl.name,
-          x: pl.x,
-          y: pl.y,
-          z: pl.z,
-          alive: pl.alive,
-          invisTimer: pl.invisTimer,
-          colorIndex: pl.colorIndex,
-          inVehicle: Boolean(pl.vehicleId),
-        })),
-      );
+      const nameTags = computeNameTags(local.id, this.nameTagInputsBuf);
       this.worldHudRenderer.sync(this.floatingPool, orbitArrows, nameTags, this.cameraCtrl.getHudZoomScale());
     }
 
@@ -3113,9 +3216,13 @@ export class GameApp {
     this.updateHudRanks(ranksEl);
     if (timerEl) {
       const rem = this.world.rules.getRemainingSec();
-      timerEl.innerHTML = this.timerHud.isVisible()
+      const nextTimerHtml = this.timerHud.isVisible()
         ? `<div class="hud-lcd-timer">${this.timerHud.formatTime(rem)}</div>`
         : '';
+      if (nextTimerHtml !== this.lastTimerHtml) {
+        this.lastTimerHtml = nextTimerHtml;
+        timerEl.innerHTML = nextTimerHtml;
+      }
     }
 
     const lp = this.resolveFocusPlayer();
@@ -3200,7 +3307,7 @@ export class GameApp {
     layout: ReturnType<NotificationStack['getLayoutState']>,
   ): void {
     if (wastedEl) {
-      wastedEl.innerHTML = layout.wastedVisible ? `<div class="hud-wasted-overlay">WASTED!</div>` : '';
+      wastedEl.innerHTML = layout.wastedVisible ? `<div class="hud-wasted-overlay">${WASTED_OVERLAY_TEXT}</div>` : '';
     }
     if (chatEl) {
       chatEl.innerHTML = layout.chatMessages
@@ -3210,6 +3317,52 @@ export class GameApp {
   }
 
   private lastHotbarSignature = '';
+  private lastTimerHtml = '';
+  private readonly seeThroughHeadTmp = new THREE.Vector3();
+  private readonly rendererSizeTmp = new THREE.Vector2();
+  private readonly radarPlayersBuf: PlayerEntity[] = [];
+  private readonly nameTagInputsBuf: Parameters<typeof computeNameTags>[1] = [];
+  private readonly nameTagPool: Parameters<typeof computeNameTags>[1] = [];
+
+  /**
+   * ワールドHUD描画用のプレイヤー配列・ネームタグ入力バッファを毎フレーム再利用更新する。
+   */
+  private fillHudPlayerBuffers(): void {
+    this.radarPlayersBuf.length = 0;
+    this.nameTagInputsBuf.length = 0;
+    if (!this.world) return;
+    let idx = 0;
+    for (const pl of this.world.players.values()) {
+      this.radarPlayersBuf.push(pl);
+      let entry = this.nameTagPool[idx];
+      if (!entry) {
+        entry = {
+          id: pl.id,
+          name: pl.name,
+          x: pl.x,
+          y: pl.y,
+          z: pl.z,
+          alive: pl.alive,
+          invisTimer: pl.invisTimer,
+          colorIndex: pl.colorIndex,
+          inVehicle: Boolean(pl.vehicleId),
+        };
+        this.nameTagPool.push(entry);
+      } else {
+        entry.id = pl.id;
+        entry.name = pl.name;
+        entry.x = pl.x;
+        entry.y = pl.y;
+        entry.z = pl.z;
+        entry.alive = pl.alive;
+        entry.invisTimer = pl.invisTimer;
+        entry.colorIndex = pl.colorIndex;
+        entry.inVehicle = Boolean(pl.vehicleId);
+      }
+      idx++;
+      this.nameTagInputsBuf.push(entry);
+    }
+  }
 
   /**
    * 画面中央下インベントリ（ホットバー）HUDの更新
@@ -3250,9 +3403,10 @@ export class GameApp {
     const hearts = heartCount > 0 ? '❤️'.repeat(heartCount) : '💀';
     const veh = lp.vehicleId ? (this.world.vehicles.get(lp.vehicleId) ?? null) : null;
     const buffsHtml = this.buildSelfBuffsHtml(lp);
-    const radioHtml = lp.vehicleId
-      ? `<div style="font-size:0.72rem;color:#38bdf8">📻 ${this.audio.getCurrentStation().name}</div>`
-      : '';
+    const radioHtml =
+      veh && isVehicleRadioAllowed(VEHICLES[veh.category])
+        ? `<div style="font-size:0.72rem;color:#38bdf8">📻 ${this.audio.getCurrentStation().name}</div>`
+        : '';
     const vehicleHpHtml = this.buildVehicleHpHtml(veh);
     const selfDisplayScore = this.scoreHud.getDisplayScore(lp.id);
 
@@ -3465,11 +3619,38 @@ export class GameApp {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.cleanupFpsOverlay();
+    this.disposeThreeScene();
     this.audio.stopAllGameLoops();
     this.hudLayer?.remove();
     this.hudLayer = null;
     this.touchOverlay.reset();
     this.touchOverlay.root.remove();
+  }
+
+  /**
+   * 現在の Three.js シーン・スプライトレンダラー・WebGLRenderer を解放する
+   */
+  private disposeThreeScene(): void {
+    disposeThreeResources(this as unknown as ThreeResourceHolder);
+  }
+
+  /**
+   * FPS オーバーレイと F3 キーリスナを解放する
+   */
+  private cleanupFpsOverlay(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.fpsKeyHandler) {
+      window.removeEventListener('keydown', this.fpsKeyHandler);
+      this.fpsKeyHandler = null;
+    }
+    if (this.fpsOverlay) {
+      this.fpsOverlay.dispose();
+      this.fpsOverlay = null;
+    }
   }
 
   /**
@@ -3487,4 +3668,30 @@ export class GameApp {
       colorIndex: p.colorIndex,
     }));
   }
+}
+
+export interface ThreeResourceHolder {
+  spriteRenderer: { dispose(): void } | null;
+  renderer: { dispose(): void } | null;
+  scene: THREE.Scene | null;
+  v3WorldGroup: THREE.Group | null;
+  chunkRenderer: ChunkRenderer | null;
+}
+
+/**
+ * 保持中の Three.js リソース（SpriteStackRenderer・WebGLRenderer）を解放し参照をクリアする
+ * @param target 解放対象のリソース保持オブジェクト
+ */
+export function disposeThreeResources(target: ThreeResourceHolder): void {
+  if (target.spriteRenderer) {
+    target.spriteRenderer.dispose();
+    target.spriteRenderer = null;
+  }
+  if (target.renderer) {
+    target.renderer.dispose();
+    target.renderer = null;
+  }
+  target.scene = null;
+  target.v3WorldGroup = null;
+  target.chunkRenderer = null;
 }

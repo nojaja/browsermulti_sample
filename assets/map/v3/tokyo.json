@@ -1,8 +1,102 @@
 {
   "version": "3.0",
-  "seed": 303,
-  "chunksX": 3,
-  "chunksY": 2,
+  "id": "tokyo",
+  "spec": {
+    "id": "tokyo",
+    "name": "東京・皇居外苑エリア",
+    "description": "広い大通りとお濠を巡る高速チェイス（2〜6人）",
+    "chunksX": 3,
+    "chunksY": 2,
+    "seed": 303,
+    "hasCircularTrain": false,
+    "biomes": [
+      {
+        "id": "imperial_moat",
+        "name": "皇居・日比谷エリア",
+        "color": "#2563eb",
+        "carDensity": 500,
+        "pedDensity": 450,
+        "carMultiplier": 1,
+        "pedMultiplier": 1,
+        "policeCarRatio": 150,
+        "policePedRatio": 130
+      },
+      {
+        "id": "marunouchi_cbd",
+        "name": "丸の内・大手町ビジネス街",
+        "color": "#38bdf8",
+        "carDensity": 850,
+        "pedDensity": 800,
+        "carMultiplier": 1,
+        "pedMultiplier": 1,
+        "goodCarRatio": 500,
+        "policeCarRatio": 120
+      },
+      {
+        "id": "shibuya_neon",
+        "name": "渋谷・原宿繁華街",
+        "color": "#ec4899",
+        "carDensity": 850,
+        "pedDensity": 950,
+        "carMultiplier": 1,
+        "pedMultiplier": 1,
+        "gangCarRatio": 120,
+        "gangCharRatio": 140
+      },
+      {
+        "id": "shinjuku_west",
+        "name": "西新宿高層ビル街",
+        "color": "#8b5cf6",
+        "carDensity": 800,
+        "pedDensity": 850,
+        "carMultiplier": 1,
+        "pedMultiplier": 1
+      },
+      {
+        "id": "akiba_rail",
+        "name": "秋葉原・神田電気街",
+        "color": "#f59e0b",
+        "carDensity": 650,
+        "pedDensity": 850,
+        "carMultiplier": 1,
+        "pedMultiplier": 1
+      },
+      {
+        "id": "bunkyo_hill",
+        "name": "本郷・文京山の手台地",
+        "color": "#22c55e",
+        "carDensity": 450,
+        "pedDensity": 500,
+        "carMultiplier": 1,
+        "pedMultiplier": 1
+      },
+      {
+        "id": "ueno_shitamachi",
+        "name": "上野・御徒町下町",
+        "color": "#eab308",
+        "carDensity": 600,
+        "pedDensity": 750,
+        "carMultiplier": 1,
+        "pedMultiplier": 1,
+        "muggerRatio": 90,
+        "gangCharRatio": 150
+      },
+      {
+        "id": "bay_warehouse",
+        "name": "芝浦・東京湾岸埠頭",
+        "color": "#64748b",
+        "carDensity": 550,
+        "pedDensity": 350,
+        "carMultiplier": 1,
+        "pedMultiplier": 1,
+        "badCarRatio": 550,
+        "gangCarRatio": 150
+      }
+    ]
+  },
+  "style": {
+    "buildingStyle": "v2_window_box"
+  },
   "nodes": [
     {
       "id": "node_0_0",
@@ -179,7 +273,7 @@
       "kind": "road",
       "from": "node_0_0",
       "to": "node_1_0",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -192,7 +286,7 @@
       "kind": "road",
       "from": "node_0_0",
       "to": "node_0_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -205,7 +299,7 @@
       "kind": "road",
       "from": "node_1_0",
       "to": "node_2_0",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -218,7 +312,7 @@
       "kind": "road",
       "from": "node_1_0",
       "to": "node_1_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -231,7 +325,7 @@
       "kind": "road",
       "from": "node_2_0",
       "to": "node_3_0",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -244,7 +338,7 @@
       "kind": "road",
       "from": "node_2_0",
       "to": "node_2_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -257,7 +351,7 @@
       "kind": "road",
       "from": "node_3_0",
       "to": "node_4_0",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -270,7 +364,7 @@
       "kind": "road",
       "from": "node_3_0",
       "to": "node_3_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R4_6L_MED",
@@ -283,7 +377,7 @@
       "kind": "road",
       "from": "node_4_0",
       "to": "node_5_0",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -296,7 +390,7 @@
       "kind": "road",
       "from": "node_4_0",
       "to": "node_4_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -309,7 +403,7 @@
       "kind": "road",
       "from": "node_5_0",
       "to": "node_5_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -322,7 +416,7 @@
       "kind": "road",
       "from": "node_0_1",
       "to": "node_1_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -335,7 +429,7 @@
       "kind": "road",
       "from": "node_0_1",
       "to": "node_0_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -348,7 +442,7 @@
       "kind": "road",
       "from": "node_1_1",
       "to": "node_2_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -361,7 +455,7 @@
       "kind": "road",
       "from": "node_1_1",
       "to": "node_1_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -374,7 +468,7 @@
       "kind": "road",
       "from": "node_2_1",
       "to": "node_3_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
@@ -387,7 +481,7 @@
       "kind": "road",
       "from": "node_2_1",
       "to": "node_2_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -400,7 +494,7 @@
       "kind": "road",
       "from": "node_3_1",
       "to": "node_4_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
@@ -413,7 +507,7 @@
       "kind": "road",
       "from": "node_3_1",
       "to": "node_3_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R4_6L_MED",
@@ -426,7 +520,7 @@
       "kind": "road",
       "from": "node_4_1",
       "to": "node_5_1",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
@@ -439,7 +533,7 @@
       "kind": "road",
       "from": "node_4_1",
       "to": "node_4_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -452,7 +546,7 @@
       "kind": "road",
       "from": "node_5_1",
       "to": "node_5_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -465,7 +559,7 @@
       "kind": "road",
       "from": "node_0_2",
       "to": "node_1_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -478,7 +572,7 @@
       "kind": "road",
       "from": "node_0_2",
       "to": "node_0_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -491,7 +585,7 @@
       "kind": "road",
       "from": "node_1_2",
       "to": "node_2_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -504,7 +598,7 @@
       "kind": "road",
       "from": "node_1_2",
       "to": "node_1_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -517,7 +611,7 @@
       "kind": "road",
       "from": "node_2_2",
       "to": "node_3_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
@@ -530,7 +624,7 @@
       "kind": "road",
       "from": "node_2_2",
       "to": "node_2_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -543,7 +637,7 @@
       "kind": "road",
       "from": "node_3_2",
       "to": "node_4_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R4_6L_MED",
@@ -556,7 +650,7 @@
       "kind": "road",
       "from": "node_3_2",
       "to": "node_3_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R4_6L_MED",
@@ -569,7 +663,7 @@
       "kind": "road",
       "from": "node_4_2",
       "to": "node_5_2",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
@@ -582,7 +676,7 @@
       "kind": "road",
       "from": "node_4_2",
       "to": "node_4_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
@@ -595,7 +689,7 @@
       "kind": "road",
       "from": "node_5_2",
       "to": "node_5_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -608,7 +702,7 @@
       "kind": "road",
       "from": "node_0_3",
       "to": "node_1_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -621,7 +715,7 @@
       "kind": "road",
       "from": "node_1_3",
       "to": "node_2_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -634,7 +728,7 @@
       "kind": "road",
       "from": "node_2_3",
       "to": "node_3_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -647,7 +741,7 @@
       "kind": "road",
       "from": "node_3_3",
       "to": "node_4_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R2_4L",
@@ -660,7 +754,7 @@
       "kind": "road",
       "from": "node_4_3",
       "to": "node_5_3",
-      "geometryType": "orthogonal",
+      "geometryType": "line",
       "controlPoints": [],
       "elevationMode": "ground",
       "roadProfile": "R1_2L",
@@ -2620,18 +2714,1196 @@
       "slopeSouth": true
     }
   ],
-  "manualStamps": [],
-  "style": {
-    "buildingStyle": "v2_window_box"
-  },
-  "id": "tokyo",
-  "spec": {
-    "id": "tokyo",
-    "name": "東京・皇居外苑エリア",
-    "description": "広い大通りとお濠を巡る高速チェイス（2〜6人）",
-    "width": 128,
-    "height": 96,
-    "seed": 303,
-    "hasCircularTrain": false
-  }
+  "objects": [
+    {
+      "id": "bulk_tl_node_0_0",
+      "kind": "traffic_light",
+      "x": 40,
+      "y": 40,
+      "z": 3,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_2_0",
+      "kind": "traffic_light",
+      "x": 200,
+      "y": 40,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_4_0",
+      "kind": "traffic_light",
+      "x": 360,
+      "y": 40,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_1_1",
+      "kind": "traffic_light",
+      "x": 120,
+      "y": 120,
+      "z": 3,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_3_1",
+      "kind": "traffic_light",
+      "x": 280,
+      "y": 120,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_5_1",
+      "kind": "traffic_light",
+      "x": 440,
+      "y": 120,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_0_2",
+      "kind": "traffic_light",
+      "x": 40,
+      "y": 200,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_2_2",
+      "kind": "traffic_light",
+      "x": 200,
+      "y": 200,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_4_2",
+      "kind": "traffic_light",
+      "x": 360,
+      "y": 200,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_1_3",
+      "kind": "traffic_light",
+      "x": 120,
+      "y": 280,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_3_3",
+      "kind": "traffic_light",
+      "x": 280,
+      "y": 280,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_tl_node_5_3",
+      "kind": "traffic_light",
+      "x": 440,
+      "y": 280,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_lamp_road_h_0_0",
+      "kind": "lamp",
+      "x": 72,
+      "y": 37,
+      "z": 3,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_0_0",
+      "kind": "vending",
+      "x": 72,
+      "y": 27,
+      "z": 3,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_0_0",
+      "kind": "pickup_weapon",
+      "x": 72,
+      "y": 40,
+      "z": 3,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_0_0",
+      "kind": "lamp",
+      "x": 27,
+      "y": 72,
+      "z": 3,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_0_0",
+      "kind": "vending",
+      "x": 37,
+      "y": 72,
+      "z": 3,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_0_0",
+      "kind": "pickup_weapon",
+      "x": 24,
+      "y": 72,
+      "z": 3,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_1_0",
+      "kind": "lamp",
+      "x": 152,
+      "y": 37,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_1_0",
+      "kind": "vending",
+      "x": 152,
+      "y": 27,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_1_0",
+      "kind": "pickup_weapon",
+      "x": 152,
+      "y": 40,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_1_0",
+      "kind": "lamp",
+      "x": 104,
+      "y": 72,
+      "z": 3,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_1_0",
+      "kind": "vending",
+      "x": 121,
+      "y": 72,
+      "z": 3,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_1_0",
+      "kind": "pickup_weapon",
+      "x": 101,
+      "y": 72,
+      "z": 3,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_2_0",
+      "kind": "lamp",
+      "x": 232,
+      "y": 37,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_2_0",
+      "kind": "vending",
+      "x": 232,
+      "y": 27,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_2_0",
+      "kind": "pickup_weapon",
+      "x": 232,
+      "y": 40,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_2_0",
+      "kind": "lamp",
+      "x": 187,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_2_0",
+      "kind": "vending",
+      "x": 197,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_2_0",
+      "kind": "pickup_weapon",
+      "x": 184,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_3_0",
+      "kind": "lamp",
+      "x": 312,
+      "y": 41,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_3_0",
+      "kind": "vending",
+      "x": 312,
+      "y": 24,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_3_0",
+      "kind": "pickup_weapon",
+      "x": 312,
+      "y": 43,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_3_0",
+      "kind": "lamp",
+      "x": 259,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_3_0",
+      "kind": "vending",
+      "x": 285,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_3_0",
+      "kind": "pickup_weapon",
+      "x": 256,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_4_0",
+      "kind": "lamp",
+      "x": 392,
+      "y": 37,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_4_0",
+      "kind": "vending",
+      "x": 392,
+      "y": 27,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_4_0",
+      "kind": "pickup_weapon",
+      "x": 392,
+      "y": 40,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_4_0",
+      "kind": "lamp",
+      "x": 344,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_4_0",
+      "kind": "vending",
+      "x": 361,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_4_0",
+      "kind": "pickup_weapon",
+      "x": 341,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_5_0",
+      "kind": "lamp",
+      "x": 427,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_5_0",
+      "kind": "vending",
+      "x": 437,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_5_0",
+      "kind": "pickup_weapon",
+      "x": 424,
+      "y": 72,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_0_1",
+      "kind": "lamp",
+      "x": 72,
+      "y": 121,
+      "z": 3,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_0_1",
+      "kind": "vending",
+      "x": 72,
+      "y": 104,
+      "z": 3,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_0_1",
+      "kind": "pickup_weapon",
+      "x": 72,
+      "y": 123,
+      "z": 3,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_0_1",
+      "kind": "lamp",
+      "x": 27,
+      "y": 152,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_0_1",
+      "kind": "vending",
+      "x": 37,
+      "y": 152,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_0_1",
+      "kind": "pickup_weapon",
+      "x": 24,
+      "y": 152,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_1_1",
+      "kind": "lamp",
+      "x": 152,
+      "y": 121,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_1_1",
+      "kind": "vending",
+      "x": 152,
+      "y": 104,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_1_1",
+      "kind": "pickup_weapon",
+      "x": 152,
+      "y": 123,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_1_1",
+      "kind": "lamp",
+      "x": 104,
+      "y": 152,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_1_1",
+      "kind": "vending",
+      "x": 121,
+      "y": 152,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_1_1",
+      "kind": "pickup_weapon",
+      "x": 101,
+      "y": 152,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_2_1",
+      "kind": "lamp",
+      "x": 232,
+      "y": 122,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_2_1",
+      "kind": "vending",
+      "x": 232,
+      "y": 102,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_2_1",
+      "kind": "pickup_weapon",
+      "x": 232,
+      "y": 125,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_2_1",
+      "kind": "lamp",
+      "x": 187,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_2_1",
+      "kind": "vending",
+      "x": 197,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_2_1",
+      "kind": "pickup_weapon",
+      "x": 184,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_3_1",
+      "kind": "lamp",
+      "x": 312,
+      "y": 122,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_3_1",
+      "kind": "vending",
+      "x": 312,
+      "y": 102,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_3_1",
+      "kind": "pickup_weapon",
+      "x": 312,
+      "y": 125,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_3_1",
+      "kind": "lamp",
+      "x": 259,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_3_1",
+      "kind": "vending",
+      "x": 285,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_3_1",
+      "kind": "pickup_weapon",
+      "x": 256,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_4_1",
+      "kind": "lamp",
+      "x": 392,
+      "y": 122,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_4_1",
+      "kind": "vending",
+      "x": 392,
+      "y": 102,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_4_1",
+      "kind": "pickup_weapon",
+      "x": 392,
+      "y": 125,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_4_1",
+      "kind": "lamp",
+      "x": 344,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_4_1",
+      "kind": "vending",
+      "x": 361,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_4_1",
+      "kind": "pickup_weapon",
+      "x": 341,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_5_1",
+      "kind": "lamp",
+      "x": 427,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_5_1",
+      "kind": "vending",
+      "x": 437,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_5_1",
+      "kind": "pickup_weapon",
+      "x": 424,
+      "y": 152,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_0_2",
+      "kind": "lamp",
+      "x": 72,
+      "y": 201,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_0_2",
+      "kind": "vending",
+      "x": 72,
+      "y": 184,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_0_2",
+      "kind": "pickup_weapon",
+      "x": 72,
+      "y": 203,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_0_2",
+      "kind": "lamp",
+      "x": 27,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_0_2",
+      "kind": "vending",
+      "x": 37,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_0_2",
+      "kind": "pickup_weapon",
+      "x": 24,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_1_2",
+      "kind": "lamp",
+      "x": 152,
+      "y": 201,
+      "z": 0.05999999999999872,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_1_2",
+      "kind": "vending",
+      "x": 152,
+      "y": 184,
+      "z": 0,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_1_2",
+      "kind": "pickup_weapon",
+      "x": 152,
+      "y": 203,
+      "z": 0.17999999999999883,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_1_2",
+      "kind": "lamp",
+      "x": 104,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_1_2",
+      "kind": "vending",
+      "x": 121,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_1_2",
+      "kind": "pickup_weapon",
+      "x": 101,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_2_2",
+      "kind": "lamp",
+      "x": 232,
+      "y": 202,
+      "z": 0.1200000000000001,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_2_2",
+      "kind": "vending",
+      "x": 232,
+      "y": 182,
+      "z": 0,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_2_2",
+      "kind": "pickup_weapon",
+      "x": 232,
+      "y": 205,
+      "z": 0.29999999999999893,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_2_2",
+      "kind": "lamp",
+      "x": 187,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_2_2",
+      "kind": "vending",
+      "x": 197,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_2_2",
+      "kind": "pickup_weapon",
+      "x": 184,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_3_2",
+      "kind": "lamp",
+      "x": 312,
+      "y": 205,
+      "z": 0,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_3_2",
+      "kind": "vending",
+      "x": 312,
+      "y": 179,
+      "z": 0,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_3_2",
+      "kind": "pickup_weapon",
+      "x": 312,
+      "y": 208,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_3_2",
+      "kind": "lamp",
+      "x": 259,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_3_2",
+      "kind": "vending",
+      "x": 285,
+      "y": 232,
+      "z": 0.8999999999999995,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_3_2",
+      "kind": "pickup_weapon",
+      "x": 256,
+      "y": 232,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_4_2",
+      "kind": "lamp",
+      "x": 392,
+      "y": 202,
+      "z": 0,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_4_2",
+      "kind": "vending",
+      "x": 392,
+      "y": 182,
+      "z": 0,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_4_2",
+      "kind": "pickup_weapon",
+      "x": 392,
+      "y": 205,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_4_2",
+      "kind": "lamp",
+      "x": 342,
+      "y": 232,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_4_2",
+      "kind": "vending",
+      "x": 362,
+      "y": 232,
+      "z": 0,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_4_2",
+      "kind": "pickup_weapon",
+      "x": 340,
+      "y": 232,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_v_5_2",
+      "kind": "lamp",
+      "x": 427,
+      "y": 232,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_v_5_2",
+      "kind": "vending",
+      "x": 437,
+      "y": 232,
+      "z": 0,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_v_5_2",
+      "kind": "pickup_weapon",
+      "x": 424,
+      "y": 232,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_0_3",
+      "kind": "lamp",
+      "x": 72,
+      "y": 277,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_0_3",
+      "kind": "vending",
+      "x": 72,
+      "y": 267,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_0_3",
+      "kind": "pickup_weapon",
+      "x": 72,
+      "y": 280,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_1_3",
+      "kind": "lamp",
+      "x": 152,
+      "y": 277,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_1_3",
+      "kind": "vending",
+      "x": 152,
+      "y": 267,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_1_3",
+      "kind": "pickup_weapon",
+      "x": 152,
+      "y": 280,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_2_3",
+      "kind": "lamp",
+      "x": 232,
+      "y": 277,
+      "z": 1.5,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_2_3",
+      "kind": "vending",
+      "x": 232,
+      "y": 267,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_2_3",
+      "kind": "pickup_weapon",
+      "x": 232,
+      "y": 280,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_3_3",
+      "kind": "lamp",
+      "x": 312,
+      "y": 281,
+      "z": 0,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_3_3",
+      "kind": "vending",
+      "x": 312,
+      "y": 264,
+      "z": 0,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_3_3",
+      "kind": "pickup_weapon",
+      "x": 312,
+      "y": 283,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_lamp_road_h_4_3",
+      "kind": "lamp",
+      "x": 392,
+      "y": 277,
+      "z": 0,
+      "rotationRad": -1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_vend_road_h_4_3",
+      "kind": "vending",
+      "x": 392,
+      "y": 267,
+      "z": 0,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_pk_road_h_4_3",
+      "kind": "pickup_weapon",
+      "x": 392,
+      "y": 280,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "weaponId": "pistol"
+    },
+    {
+      "id": "bulk_paint_shop_1",
+      "kind": "paint_shop",
+      "x": 72,
+      "y": 72,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    },
+    {
+      "id": "bulk_crusher_1",
+      "kind": "crusher",
+      "x": 152,
+      "y": 72,
+      "z": 0,
+      "rotationRad": 0,
+      "heightMode": "terrain"
+    }
+  ]
 }

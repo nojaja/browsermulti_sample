@@ -193,6 +193,87 @@ export class BotAiController {
    * @param dt 経過時間（秒）
    * @returns BOTの入力状態
    */
+  private botAvoidSide = new Map<string, 1 | -1>();
+
+  /**
+   * 徒歩進行方向前方の建物・壁を事前検知し、衝突前に左右の空き方向へ回避する
+   * @param bot 対象BOT
+   * @param rawAngle 目標進行角
+   * @returns 回避後の進行角
+   */
+  private steerAroundBuilding(bot: PlayerEntity, rawAngle: number): number {
+    const frontBlocked = this.world.isPointBlocked(
+      bot.x + Math.cos(rawAngle) * 1.35,
+      bot.y + Math.sin(rawAngle) * 1.35,
+      0.55,
+      bot.z,
+    );
+    if (!frontBlocked) return rawAngle;
+
+    const pref = this.botAvoidSide.get(bot.id) ?? 1;
+    const offsets = [pref * 0.42 * Math.PI, -pref * 0.42 * Math.PI, pref * 0.72 * Math.PI, -pref * 0.72 * Math.PI];
+    for (const off of offsets) {
+      const cand = rawAngle + off;
+      const blocked = this.world.isPointBlocked(
+        bot.x + Math.cos(cand) * 1.4,
+        bot.y + Math.sin(cand) * 1.4,
+        0.45,
+        bot.z,
+      );
+      if (!blocked) {
+        this.botAvoidSide.set(bot.id, off >= 0 ? 1 : -1);
+        return cand;
+      }
+    }
+    return rawAngle;
+  }
+
+  /**
+   * 操作モード (type1 旋回 / casual ダイレクト) に応じた徒歩移動入力を生成する
+   * @param bot 対象BOT
+   * @param rawMoveAngle 目標進行角
+   * @param aimAngle 照準角
+   * @param actions アクションビットマスク
+   * @param canMove 移動するか
+   * @returns 生成されたプレイヤー入力状態
+   */
+  private buildFootMoveInput(
+    bot: PlayerEntity,
+    rawMoveAngle: number,
+    aimAngle: number,
+    actions: number,
+    canMove = true,
+  ): PlayerInputState {
+    const moveAngle = canMove ? this.steerAroundBuilding(bot, rawMoveAngle) : rawMoveAngle;
+    if ((this.world.controlPreset ?? 'type1') === 'type1') {
+      const targetAngle = canMove ? moveAngle : aimAngle;
+      const diff = Math.atan2(Math.sin(targetAngle - bot.angle), Math.cos(targetAngle - bot.angle));
+      const moveX = Math.max(-1, Math.min(1, diff * 2.5));
+      const moveY = canMove && Math.abs(diff) <= Math.PI * 0.42 ? -1 : 0;
+      return {
+        seq: 0,
+        moveX,
+        moveY,
+        aimAngle,
+        actions: actions | InputAction.TANK_MODE,
+      };
+    }
+    return {
+      seq: 0,
+      moveX: canMove ? Math.cos(moveAngle) : 0,
+      moveY: canMove ? Math.sin(moveAngle) : 0,
+      aimAngle,
+      actions,
+    };
+  }
+
+  /**
+   * 非武装BOTの逃走・武器探索入力を生成する。
+   * @param bot 対象BOTプレイヤー
+   * @param others 生存中の他プレイヤー一覧
+   * @param dt 経過時間（秒）
+   * @returns BOTの入力状態
+   */
   private computeUnarmedBotInput(
     bot: PlayerEntity,
     others: Array<{ player: PlayerEntity; dist: number }>,
@@ -205,29 +286,15 @@ export class BotAiController {
         return this.buildEnterVehicleInput(bot, escapeCar, dt);
       }
       const fleeAngle = Math.atan2(bot.y - nearestThreat.player.y, bot.x - nearestThreat.player.x);
-      return {
-        seq: 0,
-        moveX: Math.cos(fleeAngle),
-        moveY: Math.sin(fleeAngle),
-        aimAngle: fleeAngle,
-        actions: InputAction.SPRINT,
-      };
+      return this.buildFootMoveInput(bot, fleeAngle, fleeAngle, InputAction.SPRINT);
     }
 
     const nearestWeapon = this.findNearestWeaponPickup(bot.x, bot.y);
     if (nearestWeapon) {
       const rawDist = Math.hypot(nearestWeapon.x - bot.x, nearestWeapon.y - bot.y);
       const wp = this.resolvePathWaypoint(bot, nearestWeapon.id, nearestWeapon.x, nearestWeapon.y, rawDist, dt);
-      const dx = wp.x - bot.x;
-      const dy = wp.y - bot.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      return {
-        seq: 0,
-        moveX: dx / dist,
-        moveY: dy / dist,
-        aimAngle: Math.atan2(dy, dx),
-        actions: InputAction.SPRINT,
-      };
+      const moveAngle = Math.atan2(wp.y - bot.y, wp.x - bot.x);
+      return this.buildFootMoveInput(bot, moveAngle, moveAngle, InputAction.SPRINT);
     }
 
     return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
@@ -273,11 +340,12 @@ export class BotAiController {
     const activeSlot = bot.weapons[bot.activeWeaponIndex] ?? bot.weapons[0];
     const range = WEAPONS[activeSlot.id]?.rangeMeters ?? 18;
     const shouldFire = (hasDirectLine || dist <= 6.0) && dist <= Math.min(22, range);
-    return this.buildArmedMoveInput(dist, moveDx, moveDy, moveDist, angle, shouldFire);
+    return this.buildArmedMoveInput(bot, dist, moveDx, moveDy, moveDist, angle, shouldFire);
   }
 
   /**
    * 武装BOTの移動・射撃入力オブジェクトを組み立てる。
+   * @param bot 対象BOTプレイヤー
    * @param dist ターゲットまでの距離
    * @param moveDx 移動先へのX差分
    * @param moveDy 移動先へのY差分
@@ -287,6 +355,7 @@ export class BotAiController {
    * @returns 生成されたプレイヤー入力状態
    */
   private buildArmedMoveInput(
+    bot: PlayerEntity,
     dist: number,
     moveDx: number,
     moveDy: number,
@@ -295,13 +364,10 @@ export class BotAiController {
     shouldFire: boolean,
   ): PlayerInputState {
     const canMove = dist > 4 && moveDist > 0.1;
-    return {
-      seq: 0,
-      moveX: canMove ? moveDx / moveDist : 0,
-      moveY: canMove ? moveDy / moveDist : 0,
-      aimAngle: shouldFire || moveDist <= 0.1 ? targetAngle : Math.atan2(moveDy, moveDx),
-      actions: shouldFire ? InputAction.FIRE : InputAction.SPRINT,
-    };
+    const rawMoveAngle = moveDist > 0.1 ? Math.atan2(moveDy, moveDx) : targetAngle;
+    const aimAngle = shouldFire || moveDist <= 0.1 ? targetAngle : rawMoveAngle;
+    const actions = shouldFire ? InputAction.FIRE : InputAction.SPRINT;
+    return this.buildFootMoveInput(bot, rawMoveAngle, aimAngle, actions, canMove);
   }
 
   /**
@@ -375,13 +441,7 @@ export class BotAiController {
     const wp = this.resolvePathWaypoint(bot, car.id, car.x, car.y, carDist, dt, car.id);
     const angleToWp = Math.atan2(wp.y - bot.y, wp.x - bot.x);
     const enterAction = carDist <= 3.0 && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
-    return {
-      seq: 0,
-      moveX: Math.cos(angleToWp),
-      moveY: Math.sin(angleToWp),
-      aimAngle: angleToWp,
-      actions: InputAction.SPRINT | enterAction,
-    };
+    return this.buildFootMoveInput(bot, angleToWp, angleToWp, InputAction.SPRINT | enterAction);
   }
 
   /**

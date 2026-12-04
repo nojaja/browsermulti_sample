@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   type CityMapData,
   ELEVATION_STEP_METERS,
@@ -93,7 +92,6 @@ export class ChunkRenderer {
   private bldgUniforms: SeeThroughUniforms = createSeeThroughUniforms();
   private readonly terrainAssets: TerrainAssets;
   private bldgMat: THREE.MeshLambertMaterial | null = null;
-  private lampBulbMat: THREE.MeshBasicMaterial | null = null;
 
   /**
    * チャンクレンダラー初期化
@@ -127,7 +125,6 @@ export class ChunkRenderer {
     this.buildMedianLayer(ctx, buckets.median);
     this.buildCrosswalksAndStopLines(ctx, buckets.crosswalk, buckets.stopLine);
     this.buildElevatedLayer(ctx, buckets.elevated);
-    this.buildStreetProps(ctx, timeOfDay);
     this.group.traverse((obj) => {
       obj.frustumCulled = false;
     });
@@ -1062,110 +1059,6 @@ export class ChunkRenderer {
   }
 
   /**
-   * ストリートプロップ（街灯・自販機）構築
-   * @param ctx チャンク構築コンテキスト
-   * @param timeOfDay 時間帯
-   * @description 歩道タイル上に一定間隔で街灯と自動販売機を InstancedMesh として配置する。
-   */
-  private buildStreetProps(ctx: ChunkBuildContext, timeOfDay: TimeOfDay): void {
-    const { lamps, vendings } = this.collectStreetPropPositions(ctx.map, ctx.ts);
-    /**
-     * プロップ配置標高取得
-     *
-     * ワールド座標に対応するタイルの地面標高（メートル）を返す。
-     * 高台や低地にある街灯・自販機を地面に正しく接地させるため。
-     * @param px ワールド X 座標
-     * @param py ワールド Y 座標
-     * @returns 地面標高（メートル）
-     */
-    const getPropElev = (px: number, py: number) => {
-      const tx = Math.floor(px / ctx.ts);
-      const ty = Math.floor(py / ctx.ts);
-      return this.getElevY(ctx.map, Math.max(0, Math.min(ctx.map.tiles.length - 1, ty * ctx.map.width + tx)));
-    };
-    this.buildLampMeshes(ctx.dummy, lamps, timeOfDay, getPropElev);
-    this.buildVendingMeshes(ctx.dummy, vendings, getPropElev);
-  }
-
-  /**
-   * 街灯・自販機配置座標収集
-   * @param map 都市マップデータ
-   * @param ts タイルサイズ（m）
-   * @returns 街灯座標配列と自販機座標配列
-   * @description 歩道タイルを一定間隔で走査し、街灯・自動販売機のワールド配置座標を収集する。
-   */
-  private collectStreetPropPositions(
-    map: CityMapData,
-    ts: number,
-  ): { lamps: Array<{ x: number; y: number }>; vendings: Array<{ x: number; y: number }> } {
-    const lamps: Array<{ x: number; y: number }> = [];
-    const vendings: Array<{ x: number; y: number }> = [];
-    for (let ty = 6; ty < map.height - 6; ty += 14) {
-      for (let tx = 6; tx < map.width - 6; tx += 14) {
-        if (map.tiles[ty * map.width + tx] !== TileType.SIDEWALK) continue;
-        lamps.push({ x: (tx + 0.25) * ts, y: (ty + 0.25) * ts });
-        if ((tx + ty) % 28 === 12) {
-          vendings.push({ x: (tx + 0.8) * ts, y: (ty + 0.25) * ts });
-        }
-      }
-    }
-    return { lamps, vendings };
-  }
-
-  /**
-   * 街灯 InstancedMesh 構築
-   * @param _dummy 行列計算用ダミーオブジェクト（未使用）
-   * @param lamps 街灯座標配列
-   * @param _timeOfDay 時間帯（未使用）
-   * @param getPropElev 標高取得コールバック
-   * @description 街灯の支柱と発光ヘッドの InstancedMesh を生成する。
-   */
-  private buildLampMeshes(
-    _dummy: THREE.Object3D,
-    lamps: Array<{ x: number; y: number }>,
-    _timeOfDay: TimeOfDay,
-    getPropElev: (px: number, py: number) => number,
-  ): void {
-    this.placePropModelInstances('./assets/v3/models/light-square.glb', lamps, getPropElev, 2.0);
-  }
-
-  /**
-   * 処理名: 外部 GLB 小物の配置
-   *
-   * 処理概要:
-   * GLB を非同期に読み込み、各座標の地面標高へ複製を配置する。読み込みに失敗した場合は警告を出して小物を省略する
-   *
-   * 実装理由:
-   * 街灯・自販機は外部アセット化されており、配信環境やテスト環境で取得できなくても
-   * 未処理の Promise 拒否にせず、マップ描画を継続するため
-   * @param url GLB の URL
-   * @param points 配置座標
-   * @param getPropElev 標高取得コールバック
-   * @param scale 拡大率
-   */
-  private placePropModelInstances(
-    url: string,
-    points: Array<{ x: number; y: number }>,
-    getPropElev: (px: number, py: number) => number,
-    scale = 1.0,
-  ): void {
-    if (points.length === 0 || typeof window === 'undefined' || typeof fetch === 'undefined') return;
-    new GLTFLoader()
-      .loadAsync(url)
-      .then((gltf) => {
-        for (const p of points) {
-          const clone = gltf.scene.clone();
-          clone.position.set(p.x, getPropElev(p.x, p.y), p.y);
-          clone.scale.setScalar(scale);
-          this.group.add(clone);
-        }
-      })
-      .catch((err: unknown) => {
-        console.warn(`[ChunkRenderer] 小物モデルを読み込めないため省略します: ${url}`, err);
-      });
-  }
-
-  /**
    * 時間帯ライティングの即時切替
    * @param timeOfDay 新しい時間帯モード（noon / dusk / night）
    */
@@ -1179,24 +1072,6 @@ export class ChunkRenderer {
         this.bldgMat.needsUpdate = true;
       }
     }
-    if (this.lampBulbMat) {
-      this.lampBulbMat.color.setHex(timeOfDay === 'noon' ? 0xcbd5e1 : 0xfef08a);
-    }
-  }
-
-  /**
-   * 自動販売機 InstancedMesh 構築
-   * @param _dummy 行列計算用ダミーオブジェクト（未使用）
-   * @param vendings 自販機座標配列
-   * @param getPropElev 標高取得コールバック
-   * @description 自動販売機ボックスの InstancedMesh を生成する。
-   */
-  private buildVendingMeshes(
-    _dummy: THREE.Object3D,
-    vendings: Array<{ x: number; y: number }>,
-    getPropElev: (px: number, py: number) => number,
-  ): void {
-    this.placePropModelInstances('./assets/v3/models/vending_machine.glb', vendings, getPropElev);
   }
 
   /**

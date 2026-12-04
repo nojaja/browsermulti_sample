@@ -39,7 +39,7 @@ export function createWorldWithStepAndRamp(config: MatchConfig): { world: WorldS
   generateCityMap(config.mapId);
   const base = getCachedV3MapProject(config.mapId);
   if (!base) throw new Error(`v3 map "${config.mapId}" is not loaded`);
-  const cols = base.chunksX * TERRAIN_CELLS_PER_CHUNK;
+  const cols = base.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
   const lowZ = 1.5;
   const highZ = 3.0;
   const stepCol = 2;

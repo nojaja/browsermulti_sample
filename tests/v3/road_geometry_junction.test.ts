@@ -23,7 +23,13 @@ import type { MapEdge, MapNode, MapProject, RoadProfileId } from '../../domain/s
  * @param extra 追加プロパティ
  * @returns 指定座標のノード
  */
-const node = (id: string, x: number, y: number, extra: Partial<MapNode> = {}): MapNode => ({ id, x, y, z: 0, ...extra });
+const node = (id: string, x: number, y: number, extra: Partial<MapNode> = {}): MapNode => ({
+  id,
+  x,
+  y,
+  z: 0,
+  ...extra,
+});
 /**
  * テスト用エッジ生成
  * @param id エッジ ID
@@ -112,7 +118,11 @@ describe('§2 中心線の単一ソース', () => {
   it('spline は弧長 2m 以下・接線変化 5° 以下で分割し、両端はノードと一致する', () => {
     const a = node('a', 0, 0);
     const b = node('b', 60, 0);
-    const pts = evaluateEdgeCenterline(edge('s', 'a', 'b', { geometryType: 'spline', controlPoints: [[30, -60]] }), a, b);
+    const pts = evaluateEdgeCenterline(
+      edge('s', 'a', 'b', { geometryType: 'spline', controlPoints: [[30, -60]] }),
+      a,
+      b,
+    );
     expect(pts[0]).toEqual([0, 0]);
     expect(pts[pts.length - 1]).toEqual([60, 0]);
     for (let i = 1; i < pts.length; i++) {
@@ -178,8 +188,21 @@ describe('§2 中心線の単一ソース', () => {
 
 describe('§4 道路レイアウト', () => {
   it('ノード種別: 度数1=dead_end、度数2=pedestrian_crossing、_wp_ を含む度数2=waypoint、度数3以上=junction', () => {
-    const nodes = [node('a', 0, 0), node('b', 100, 0), node('x_wp_1', 200, 0), node('c', 300, 0), node('d', 300, 100), node('e', 400, 0)];
-    const edges = [edge('ab', 'a', 'b'), edge('bw', 'b', 'x_wp_1'), edge('wc', 'x_wp_1', 'c'), edge('cd', 'c', 'd'), edge('ce', 'c', 'e')];
+    const nodes = [
+      node('a', 0, 0),
+      node('b', 100, 0),
+      node('x_wp_1', 200, 0),
+      node('c', 300, 0),
+      node('d', 300, 100),
+      node('e', 400, 0),
+    ];
+    const edges = [
+      edge('ab', 'a', 'b'),
+      edge('bw', 'b', 'x_wp_1'),
+      edge('wc', 'x_wp_1', 'c'),
+      edge('cd', 'c', 'd'),
+      edge('ce', 'c', 'e'),
+    ];
     const layout = resolveRoadLayout(nodes, edges);
     expect(layout.nodes.get('a')?.kind).toBe('dead_end');
     expect(layout.nodes.get('b')?.kind).toBe('pedestrian_crossing');
@@ -310,10 +333,14 @@ describe('§5〜§6 デカール・プロップ・出力', () => {
     const layout = resolveRoadLayout(nodes, edges);
     const mesh = buildRoadNetworkGeometry(nodes, edges);
     const east = layout.nodes.get('c')?.arms.find((a) => a.edgeId === 'e0');
-    const cw = mesh.layer3DecalPlacements.filter((d) => d.kind === 'crosswalk' && d.x > 0 && Math.abs(d.y) < 1 && d.x < 40);
+    const cw = mesh.layer3DecalPlacements.filter(
+      (d) => d.kind === 'crosswalk' && d.x > 0 && Math.abs(d.y) < 1 && d.x < 40,
+    );
     expect(cw).toHaveLength(1);
     expect(cw[0].x).toBeCloseTo((east?.trim ?? 0) + 2, 1);
-    const sl = mesh.layer3DecalPlacements.filter((d) => d.kind === 'stop_line' && d.x > 0 && d.x < 40 && Math.abs(d.y) < 7);
+    const sl = mesh.layer3DecalPlacements.filter(
+      (d) => d.kind === 'stop_line' && d.x > 0 && d.x < 40 && Math.abs(d.y) < 7,
+    );
     expect(sl).toHaveLength(1);
     expect(sl[0].x).toBeCloseTo((east?.trim ?? 0) + 5.2, 1);
   });
@@ -329,7 +356,8 @@ describe('§5〜§6 デカール・プロップ・出力', () => {
     const { nodes, edges } = radial([0, 90, 180, 270]);
     const mesh = buildRoadNetworkGeometry(nodes, edges);
     for (let i = 1; i < mesh.layer1RoadVertices.length; i += 3) expect(mesh.layer1RoadVertices[i]).toBeCloseTo(0.25);
-    for (let i = 1; i < mesh.layer1SidewalkVertices.length; i += 3) expect(mesh.layer1SidewalkVertices[i]).toBeCloseTo(0.32);
+    for (let i = 1; i < mesh.layer1SidewalkVertices.length; i += 3)
+      expect(mesh.layer1SidewalkVertices[i]).toBeCloseTo(0.32);
   });
 
   it('junctions と intersectionCores はレイアウトの交差点舗装と一致する', () => {
@@ -350,14 +378,20 @@ describe('§1 占有判定は見た目と同じレイアウトを使う', () => 
     const { nodes, edges } = radial([180, 0, -20], 70, ['R4_6L_MED', 'R4_6L_MED', 'R1_2L']);
     const project: MapProject = {
       version: '3.0',
-      seed: 1,
-      chunksX: 1,
-      chunksY: 1,
+      spec: {
+        id: 'rgj',
+        name: 'rgj',
+        description: '',
+        chunksX: 1,
+        chunksY: 1,
+        seed: 1,
+        hasCircularTrain: false,
+        biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+      },
       nodes: nodes.map((n) => ({ ...n, x: n.x + 100, y: n.y + 100 })),
       edges,
       zoningAreas: [],
       terrainCells: [],
-      manualStamps: [],
     };
     const layout = resolveRoadLayout(project.nodes, project.edges);
     const cl = layout.edges.get('e2')?.centerline ?? [];
@@ -377,5 +411,45 @@ describe('§1 占有判定は見た目と同じレイアウトを使う', () => 
     expect(probe).toBeDefined();
     const nodeMap = new Map(project.nodes.map((n) => [n.id, n]));
     expect(isWorldPointBlockedByGraph(project, nodeMap, probe?.[0] ?? 0, probe?.[1] ?? 0).blocked).toBe(true);
+  });
+});
+
+describe('§5 車線・中央線の描画ルール', () => {
+  it('停止線と横断歩道の間には車線・中央線が描画されず、停止線手前3mは実線になる', () => {
+    const { nodes, edges } = radial([0, 90, 180, 270], 80, ['R1_2L', 'R1_2L', 'R1_2L', 'R1_2L']);
+    const layout = resolveRoadLayout(nodes, edges);
+    const mesh = buildRoadNetworkGeometry(nodes, edges);
+    const eastTrim = layout.nodes.get('c')?.arms.find((a) => a.edgeId === 'e0')?.trim ?? 0;
+
+    // 東枝の車道中央付近 (|y| < 0.25) のライン頂点を収集
+    const centerXs: number[] = [];
+    for (let i = 0; i + 2 < mesh.layer2LineVertices.length; i += 3) {
+      const x = mesh.layer2LineVertices[i];
+      const y = mesh.layer2LineVertices[i + 2];
+      if (x > eastTrim && x < 75 && Math.abs(y) < 0.25) centerXs.push(x);
+    }
+    // 口元〜停止線 (eastTrim .. eastTrim + 5.2) の間には中央線が存在しない
+    expect(centerXs.some((x) => x < eastTrim + 5.15)).toBe(false);
+    // 停止線手前 3m (eastTrim + 5.2 .. eastTrim + 8.2) には連続した実線頂点がある
+    expect(centerXs.some((x) => x >= eastTrim + 5.15 && x <= eastTrim + 8.25)).toBe(true);
+  });
+
+  it('4車線道路 (R2_4L) の中央線は全区間が実線になる', () => {
+    const mesh = buildRoadNetworkGeometry([node('a', 0, 0), node('b', 100, 0)], [edge('ab', 'a', 'b', { roadProfile: 'R2_4L' })]);
+    // 破線だと 3m ごとに 3m の空白が生じるため、1m 刻みの区間に全て頂点があれば実線
+    const buckets = new Set<number>();
+    for (let i = 0; i + 8 < mesh.layer2LineVertices.length; i += 9) {
+      const x0 = mesh.layer2LineVertices[i];
+      const y0 = mesh.layer2LineVertices[i + 2];
+      const x1 = mesh.layer2LineVertices[i + 3];
+      const x2 = mesh.layer2LineVertices[i + 6];
+      if (Math.abs(y0) > 0.25) continue;
+      const minB = Math.floor(Math.min(x0, x1, x2));
+      const maxB = Math.floor(Math.max(x0, x1, x2));
+      for (let b = minB; b <= maxB; b++) buckets.add(b);
+    }
+    for (let x = 10; x <= 90; x++) {
+      expect(buckets.has(x)).toBe(true);
+    }
   });
 });

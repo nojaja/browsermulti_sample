@@ -1,8 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import { describe, expect, it, vi } from 'vitest';
 import { WEAPONS } from '../src/game/constants';
+import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * テスト用ワールド生成
@@ -82,30 +83,30 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
     expect(ped2.isCharred).toBe(true);
   });
 
-/**
- * 建物タイルの西側陸地境界座標検索
- *
- * マップ内で左隣が建物でも水タイルでもない BUILDING タイルの西側境界座標を返す。
- * テストケース内の二重ループと条件分岐を分離して認知的複雑度を抑えるために定義。
- * @param world - 検索対象の WorldState インスタンス
- * @returns 見つかった建物壁面のワールド座標。存在しない場合は null
- */
-function findDryBuildingWestEdge(world: WorldState): { x: number; y: number } | null {
-  for (let ty = 1; ty < world.map.height - 1; ty++) {
-    for (let tx = 1; tx < world.map.width - 1; tx++) {
-      const idx = ty * world.map.width + tx;
-      const leftTile = world.map.tiles[idx - 1];
-      if (
-        world.map.tiles[idx] === TileType.BUILDING &&
-        leftTile !== TileType.BUILDING &&
-        leftTile !== TileType.WATER
-      ) {
-        return { x: tx * world.map.tileSize, y: (ty + 0.5) * world.map.tileSize };
+  /**
+   * 建物タイルの西側陸地境界座標検索
+   *
+   * マップ内で左隣が建物でも水タイルでもない BUILDING タイルの西側境界座標を返す。
+   * テストケース内の二重ループと条件分岐を分離して認知的複雑度を抑えるために定義。
+   * @param world - 検索対象の WorldState インスタンス
+   * @returns 見つかった建物壁面のワールド座標。存在しない場合は null
+   */
+  function findDryBuildingWestEdge(world: WorldState): { x: number; y: number } | null {
+    for (let ty = 1; ty < world.map.height - 1; ty++) {
+      for (let tx = 1; tx < world.map.width - 1; tx++) {
+        const idx = ty * world.map.width + tx;
+        const leftTile = world.map.tiles[idx - 1];
+        if (
+          world.map.tiles[idx] === TileType.BUILDING &&
+          leftTile !== TileType.BUILDING &&
+          leftTile !== TileType.WATER
+        ) {
+          return { x: tx * world.map.tileSize, y: (ty + 0.5) * world.map.tileSize };
+        }
       }
     }
+    return null;
   }
-  return null;
-}
 
   it('2.1 手榴弾はホールドと走行慣性で飛距離が伸び、壁反射とバウンド後に時限起爆する', () => {
     const world = makeWorld();
@@ -177,6 +178,16 @@ function findDryBuildingWestEdge(world: WorldState): { x: number; y: number } | 
   it('2.1 火炎瓶は着弾と同時に炎上ゾーンを展開し、車両・歩行者を即時着火する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 3,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
+    if (area) {
+      p1.x = area.x;
+      p1.y = area.y;
+      p1.z = world.getGroundElevationAt(p1.x, p1.y);
+    }
     p1.weapons.push({ id: 'molotov', ammo: 3 });
     p1.activeWeaponIndex = p1.weapons.length - 1;
     p1.angle = 0;

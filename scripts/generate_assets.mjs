@@ -4,6 +4,12 @@ import { buildWalkLegLayers, buildWeaponArmLayers } from './blueprints/character
 import { buildSlicesFromSheet, buildVehicleLights, readSpriteSources } from './lib/sprite_source.mjs';
 import { bakeUiIconFromSlices, createDamagedVariant, writePng } from './lib/sprite_stack_pipeline.mjs';
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
+import {
+  ensureDefaultBuildingSources,
+  ensureGrassClumpSource,
+  generateAllBuildingAtlas,
+  generateGrassShellTexture,
+} from './building_atlas.mjs';
 import { generateAllTerrainTextures } from './terrain_textures.mjs';
 import { generateAllVfxTextures } from './vfx_textures.mjs';
 
@@ -90,6 +96,10 @@ function processVehicleVariants(id, res, generateDamaged) {
 }
 
 async function main() {
+  // 0. デフォルト建物モジュール 4面図・草パッチ 4面図ソースの生成（既存があれば保持）
+  ensureDefaultBuildingSources(path.join(SRC_DIR, 'buildings'));
+  ensureGrassClumpSource(path.join(SRC_DIR, 'props'));
+
   // 1. スプライト (assets_src/<cat>/<id>/ の 4面図 + <id>.json) と車両の破損・黒焦げ差分
   for (const source of readSpriteSources(SRC_DIR, Object.keys(SPRITE_CATEGORIES))) {
     const res = processSource(source);
@@ -144,6 +154,16 @@ async function main() {
   // 4.7. 戦闘 VFX テクスチャアトラス生成
   const vfxRows = generateAllVfxTextures(OUT_ASSETS_DIR);
   for (const row of vfxRows) {
+    manifestRows.push(row);
+  }
+
+  // 4.8. 建物モジュール 4面図テクスチャアトラス・草シェル断面テクスチャ生成
+  const buildingRows = generateAllBuildingAtlas(path.join(SRC_DIR, 'buildings'), OUT_ASSETS_DIR);
+  for (const row of buildingRows) {
+    manifestRows.push(row);
+  }
+  const grassShellRows = generateGrassShellTexture(OUT_ASSETS_DIR, 16);
+  for (const row of grassShellRows) {
     manifestRows.push(row);
   }
 

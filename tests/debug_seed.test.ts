@@ -13,7 +13,9 @@ describe('デバッグ用シード (再現用)', () => {
   });
 
   it('再現用 URL は既存のクエリとハッシュ (ルーム ID 等) を保ったまま seed だけ設定する', () => {
-    expect(buildSeedReproUrl('http://localhost:5173/?foo=1#room=abc', 42)).toBe('http://localhost:5173/?foo=1&seed=42#room=abc');
+    expect(buildSeedReproUrl('http://localhost:5173/?foo=1#room=abc', 42)).toBe(
+      'http://localhost:5173/?foo=1&seed=42#room=abc',
+    );
     expect(buildSeedReproUrl('http://localhost:5173/?seed=1', 99)).toBe('http://localhost:5173/?seed=99');
   });
 

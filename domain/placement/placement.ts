@@ -77,6 +77,33 @@ function closestPointOnPolyline(pts: Array<[number, number]>, wx: number, wy: nu
 }
 
 /**
+ * 直線エッジのバウンディング範囲外か判定する
+ * @param edge 道路エッジ
+ * @param nA 始点ノード
+ * @param nB 終点ノード
+ * @param wx 判定 X
+ * @param wy 判定 Y
+ * @param bound 許容余白
+ * @returns 範囲外なら true
+ */
+function isLineEdgeOutsideBound(
+  edge: MapProject['edges'][number],
+  nA: MapNode,
+  nB: MapNode,
+  wx: number,
+  wy: number,
+  bound: number,
+): boolean {
+  if (edge.geometryType !== 'line') return false;
+  return (
+    wx < Math.min(nA.x, nB.x) - bound ||
+    wx > Math.max(nA.x, nB.x) + bound ||
+    wy < Math.min(nA.y, nB.y) - bound ||
+    wy > Math.max(nA.y, nB.y) + bound
+  );
+}
+
+/**
  * 指定ワールド座標 (wx, wy) が道路グラフ占有領域と衝突するか判定する（スプライン曲線対応）
  * @param project 対象マップ
  * @param nodeMap ノード ID からノードへの対応
@@ -98,12 +125,12 @@ export function isWorldPointBlockedByGraph(
   const layout = getCachedRoadLayout(project.nodes, project.edges);
 
   for (const edge of project.edges) {
-    if (isUndergroundCustomEdge(project, edge, wx, wy)) continue;
     const nA = nodeMap.get(edge.from);
     const nB = nodeMap.get(edge.to);
-    if (!nA || !nB) continue;
-    const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
+    if (!nA || !nB || isUndergroundCustomEdge(project, edge, wx, wy)) continue;
     const clearance = ROAD_CLEARANCE_HALF_METERS[edge.roadProfile];
+    if (isLineEdgeOutsideBound(edge, nA, nB, wx, wy, Math.max(clearance, minRoadDist) + 25)) continue;
+    const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
     const hit = closestPointOnPolyline(pts, wx, wy);
     if (hit.dist < clearance) blocked = true;
     if (hit.dist < minRoadDist) {
@@ -192,7 +219,7 @@ function closestPointOnSegment(
  * @param y 点 Y
  * @returns 該当領域（無い場合は undefined）
  */
-function findTopPriorityArea(areas: ZoningArea[], x: number, y: number): ZoningArea | undefined {
+export function findTopPriorityArea(areas: ZoningArea[], x: number, y: number): ZoningArea | undefined {
   let best: ZoningArea | undefined;
   for (const area of areas) {
     if (!pointInPolygon(x, y, area.polygon)) continue;
@@ -215,7 +242,7 @@ function findTopPriorityArea(areas: ZoningArea[], x: number, y: number): ZoningA
  * @param ny 法線 Y
  * @returns 回転角 (rad)
  */
-function snapAngleTo90Deg(nx: number, ny: number): number {
+export function snapAngleTo90Deg(nx: number, ny: number): number {
   const raw = Math.atan2(-ny, -nx);
   return Math.round(raw / (Math.PI / 2)) * (Math.PI / 2);
 }
@@ -228,7 +255,7 @@ function snapAngleTo90Deg(nx: number, ny: number): number {
  * @param by チャンク内ブロック Y
  * @returns ブロック中心 [wx, wy] (m)
  */
-function blockCenter(cx: number, cy: number, bx: number, by: number): [number, number] {
+export function blockCenter(cx: number, cy: number, bx: number, by: number): [number, number] {
   return [
     cx * CHUNK_METERS + (bx + 0.5) * PLACEMENT_BLOCK_METERS,
     cy * CHUNK_METERS + (by + 0.5) * PLACEMENT_BLOCK_METERS,
@@ -251,7 +278,7 @@ function blockCenter(cx: number, cy: number, bx: number, by: number): [number, n
 function isNonBuildingRole(project: MapProject, globalBx: number, globalBy: number): boolean {
   if (project.tileRoles === undefined) return false;
   const role = project.tileRoles[`${globalBx},${globalBy}`] ?? 'park';
-  return role === 'park' || role === 'water';
+  return role === 'park' || role === 'plaza' || role === 'water';
 }
 
 /**
@@ -485,7 +512,7 @@ function selectFittingPrimaryBlueprint(
   const [wx, wy] = blockCenter(ctx.cx, ctx.cy, bx, by);
   if (getProjectTerrainSurface(project).evaluate(wx, wy).slopeRadians > 0.45) return undefined;
   const area = findTopPriorityArea(project.zoningAreas, wx, wy);
-  const areaSeed = area ? project.seed ^ area.seed : project.seed;
+  const areaSeed = area ? project.spec.seed ^ area.seed : project.spec.seed;
   const chosen = choosePrimaryBlueprint(area, primaryPool, wx, wy, areaSeed);
   return chosen && canFitSpan(ctx.blocked, ctx.occupied, bx, by, chosen.span) ? chosen : undefined;
 }
@@ -508,7 +535,7 @@ function placeFallbackBlocks(ctx: ChunkPlacementContext, fallbackPool: Blueprint
   for (const { bx, by } of ctx.coords) {
     if (ctx.occupied[by][bx]) continue;
     const [wx, wy] = blockCenter(ctx.cx, ctx.cy, bx, by);
-    const fb = selectBlueprintRendezvous(fallbackPool, wx, wy, ctx.project.seed);
+    const fb = selectBlueprintRendezvous(fallbackPool, wx, wy, ctx.project.spec.seed);
     ctx.occupied[by][bx] = true;
     results.push({ bx, by, assetId: fb.assetId, rotationRad: 0, isFallback: true });
   }

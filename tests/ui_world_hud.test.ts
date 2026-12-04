@@ -1,21 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import {
-  FloatingScorePool,
-  FLOATING_SCORE_POOL_SIZE,
-  getScorePopupStyle,
-} from '../src/ui/FloatingScorePool';
-import {
-  computeRadarIndicators,
-  computeOrbitArrowPositions,
-  computeNameTags,
-} from '../src/ui/RadarIndicator';
-import { NAMETAG_SPRITE_SCALE } from '../src/ui/WorldHudRenderer';
-import { WorldState } from '../src/game/WorldState';
+import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game/rules/GameRules';
-import {
-  encodeRadarPositionsPacket,
-  decodeRadarPositionsPacket,
-} from '../src/net/BinaryProtocol';
+import { WorldState } from '../src/game/WorldState';
+import { decodeRadarPositionsPacket, encodeRadarPositionsPacket } from '../src/net/BinaryProtocol';
+import { FLOATING_SCORE_POOL_SIZE, FloatingScorePool, getScorePopupStyle } from '../src/ui/FloatingScorePool';
+import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../src/ui/RadarIndicator';
+import { NAMETAG_SPRITE_SCALE } from '../src/ui/WorldHudRenderer';
 
 describe('ワールド空間 UI 仕様: フローティングスコア・公転矢印・ネームタグ', () => {
   it('フローティングスコア: 32個ゼロGCプールで上限超過時は最古スロットを再利用する', () => {
@@ -73,13 +62,10 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
   });
 
   it('公転型方向矢印: 徒歩0.7ブロック/乗車1.1ブロックの公転半径で配置し、近接閾値未満で縮小/フェードする', () => {
-    const indicators = computeRadarIndicators(
-      { id: 'p1', x: 100, y: 100 },
-      [
-        { id: 'p2', x: 150, y: 100, alive: true, invisTimer: 0, colorIndex: 1, isTagTarget: false },
-        { id: 'p3', x: 102, y: 100, alive: true, invisTimer: 0, colorIndex: 2, isTagTarget: false },
-      ]
-    );
+    const indicators = computeRadarIndicators({ id: 'p1', x: 100, y: 100 }, [
+      { id: 'p2', x: 150, y: 100, alive: true, invisTimer: 0, colorIndex: 1, isTagTarget: false },
+      { id: 'p3', x: 102, y: 100, alive: true, invisTimer: 0, colorIndex: 2, isTagTarget: false },
+    ]);
 
     const onFoot = computeOrbitArrowPositions(100, 100, false, indicators);
     const farArrow = onFoot.find((a) => a.id === 'p2')!;

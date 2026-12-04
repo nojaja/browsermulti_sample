@@ -25,7 +25,13 @@ const world = makeWorld();
 const project = getCachedV3MapProject('shibuya');
 if (!project) throw new Error('shibuya の v3 マップが未登録');
 const terrain = getProjectTerrainSurface(project);
-const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.chunksX, terrain);
+const road = buildRoadNetworkGeometry(
+  project.nodes,
+  project.edges,
+  project.terrainCells,
+  project.spec.chunksX,
+  terrain,
+);
 
 /**
  * 描画している三角形のうち、地上（地形から 1m 以内）にある三角形の重心を集める

@@ -14,7 +14,12 @@ import {
   SPAWN_MIN_DIST,
 } from '../config/npcConfig';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../constants';
-import type { INpcVehicleManager as NpcVehicleManager, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import type {
+  INpcVehicleManager as NpcVehicleManager,
+  PlayerEntity,
+  VehicleEntity,
+  IWorldState as WorldState,
+} from '../WorldTypes';
 import { LaneDriver, snapToLane } from './LaneDriving';
 import type { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { isRestrictedRoadArea } from './PoliceDispatchSystem';
@@ -60,6 +65,17 @@ export class NpcTrafficManager {
   private busSpawnTimer = 0;
   /** 車線走行（v3 マップの通常交通） */
   private readonly laneDriver: LaneDriver;
+  private readonly sirenVehiclesBuf: VehicleEntity[] = [];
+  private readonly sortedVehiclesBuf: VehicleEntity[] = [];
+  private readonly sortedPedsBuf: Array<NpcVehicleManager['pedestrians'][number]> = [];
+  private readonly alivePlayersBuf: Array<{
+    id: string;
+    x: number;
+    y: number;
+    alive: boolean;
+    wantedLevel: number;
+  }> = [];
+  private frameCachesReady = false;
 
   /**
    * NpcTrafficManager インスタンスの初期化
@@ -97,14 +113,43 @@ export class NpcTrafficManager {
       this.trySpawnBusNearBusStop();
     }
 
-    // 3. 各NPC車両のAI操縦
+    // 3. 各NPC車両のAI操縦前にフレームキャッシュを構築
+    this.buildSortedFrameCaches();
+    this.frameCachesReady = true;
+
     for (const v of this.world.vehicles.values()) {
       if (!v.isNpc || v.exploded || !v.aiDriver) continue;
       this.updateNpcVehicle(v, dt);
     }
+    this.frameCachesReady = false;
+    this.laneDriver.setSortedVehicles(null);
 
     // 4. タクシー・TVバン等の特殊動作（プレイヤー乗車中含む）
     this.updateSpecialVehicleFeatures(dt);
+  }
+
+  /**
+   * 車両・サイレン車・歩行者のX座標ソート済みフレームキャッシュを構築する
+   */
+  private buildSortedFrameCaches(): void {
+    this.sirenVehiclesBuf.length = 0;
+    this.sortedVehiclesBuf.length = 0;
+    for (const v of this.world.vehicles.values()) {
+      this.sortedVehiclesBuf.push(v);
+      if (!v.exploded && v.sirenActive) {
+        this.sirenVehiclesBuf.push(v);
+      }
+    }
+    this.sortedVehiclesBuf.sort((a, b) => a.x - b.x);
+    this.laneDriver.setSortedVehicles(this.sortedVehiclesBuf);
+
+    this.sortedPedsBuf.length = 0;
+    for (const ped of this.manager.pedestrians) {
+      if (ped.alive && !ped.downed) {
+        this.sortedPedsBuf.push(ped);
+      }
+    }
+    this.sortedPedsBuf.sort((a, b) => a.x - b.x);
   }
 
   /**
@@ -413,7 +458,11 @@ export class NpcTrafficManager {
    * 理由: プレイヤーの移動に合わせて自然な交通密度を保ちつつエンティティ数の肥大化を防ぐため
    */
   private manageTrafficPopulation(): void {
-    const players = Array.from(this.world.players.values()).filter((p) => p.alive);
+    const players = this.alivePlayersBuf;
+    players.length = 0;
+    for (const p of this.world.players.values()) {
+      if (p.alive) players.push(p);
+    }
     if (players.length === 0) return;
 
     this.despawnDistantNpcVehicles(players);
@@ -428,7 +477,10 @@ export class NpcTrafficManager {
     const biome = this.world.getBiomeAtWorld(anchor.x, anchor.y);
     const biomeSpawn = this.world.map.biomeSpawns?.[biome];
     const effectiveZone = this.resolveEffectiveZone(zone, biomeSpawn);
-    const maxWanted = Math.max(0, ...players.map((p) => p.wantedLevel));
+    let maxWanted = 0;
+    for (const p of players) {
+      if (p.wantedLevel > maxWanted) maxWanted = p.wantedLevel;
+    }
 
     this.spawnAmbientNpcVehicles(anchor, effectiveZone, biomeSpawn, cycleIdx, maxWanted);
     this.spawnAmbientPedestrians(anchor, effectiveZone, biomeSpawn, cycleIdx);
@@ -458,7 +510,14 @@ export class NpcTrafficManager {
    */
   private shouldDespawnNpcVehicle(v: VehicleEntity, players: Array<{ x: number; y: number }>): boolean {
     if (v.exploded || !v.isNpc || v.aiDriver?.state === 'responding_emergency') return false;
-    const minDist = Math.min(...players.map((p) => Math.hypot(p.x - v.x, p.y - v.y)));
+    let minDistSq = Infinity;
+    for (const p of players) {
+      const dx = p.x - v.x;
+      const dy = p.y - v.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < minDistSq) minDistSq = dSq;
+    }
+    const minDist = Math.sqrt(minDistSq);
     const isPoliceUnit = v.isPoliceNpc || (v.aiDriver?.role !== undefined && POLICE_DRIVER_ROLES.has(v.aiDriver.role));
     if (isPoliceUnit) {
       return minDist >= POLICE_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(v.x, v.y);
@@ -478,6 +537,31 @@ export class NpcTrafficManager {
    * @param cycleIdx - スポーンサイクル番号
    * @param maxWanted - プレイヤー最大手配度
    */
+  /**
+   * 現在の通常NPC車両数と周囲警察車両数を集計する。
+   * @returns 通常NPC車両数と警察車両数の組
+   */
+  private countAmbientVehiclePopulation(): { currentNpcs: number; ambientPoliceCount: number } {
+    let currentNpcs = 0;
+    let ambientPoliceCount = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (!v.isNpc || v.exploded || v.isRoadblock) continue;
+      if (!v.policeTargetId) currentNpcs++;
+      if (v.isPoliceNpc) ambientPoliceCount++;
+    }
+    return { currentNpcs, ambientPoliceCount };
+  }
+
+  /**
+   * ゾーン密度に応じた通常NPC車両のスポーン試行
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @param effectiveZone 実効ゾーン設定
+   * @param biomeSpawn バイオーム出現倍率設定
+   * @param cycleIdx スポーンサイクル番号
+   * @param maxWanted 最大手配度
+   */
   private spawnAmbientNpcVehicles(
     anchor: { x: number; y: number },
     effectiveZone: MapZone | null,
@@ -491,12 +575,7 @@ export class NpcTrafficManager {
     const vehicleAttempts = this.getSpawnAttemptsForCycle(Math.min(1000, carDensity), 6, cycleIdx);
     const maxZoneCars =
       carDensity <= 0 ? 0 : Math.min(MAX_TRAFFIC_NPCS, Math.max(1, Math.round(MAX_TRAFFIC_NPCS * (carDensity / 1000))));
-    let currentNpcs = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isNpc && !v.exploded && !v.isRoadblock && !v.policeTargetId,
-    ).length;
-    let ambientPoliceCount = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.isNpc && !v.exploded && !v.isRoadblock && v.isPoliceNpc,
-    ).length;
+    let { currentNpcs, ambientPoliceCount } = this.countAmbientVehiclePopulation();
 
     for (let vIdx = 0; vIdx < vehicleAttempts && currentNpcs < MAX_TRAFFIC_NPCS && currentNpcs < maxZoneCars; vIdx++) {
       const spawnedCat = this.trySpawnSingleAmbientVehicle(anchor, effectiveZone, vIdx, maxWanted, ambientPoliceCount);
@@ -705,17 +784,44 @@ export class NpcTrafficManager {
    * 概要: 生存プレイヤーがバス停に接近しており、稼働バスが上限未満であれば付近の道路へバスを出現させる
    * 理由: バス停周辺でバス利用の機会を自然に演出するため
    */
+  /**
+   * 稼働中の路線バス台数を数える。
+   * @returns 未爆発のバス台数
+   */
+  private countActiveBuses(): number {
+    let activeBuses = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (v.category === 'bus' && !v.exploded) activeBuses++;
+    }
+    return activeBuses;
+  }
+
+  /**
+   * 指定座標から半径以内に生存プレイヤーが存在するか判定する。
+   * @param x 中心X座標
+   * @param y 中心Y座標
+   * @param radiusSq 半径の2乗
+   * @returns 存在すれば true
+   */
+  private hasAlivePlayerNear(x: number, y: number, radiusSq: number): boolean {
+    for (const p of this.world.players.values()) {
+      if (!p.alive) continue;
+      const dx = p.x - x;
+      const dy = p.y - y;
+      if (dx * dx + dy * dy < radiusSq) return true;
+    }
+    return false;
+  }
+
+  /**
+   * バス停付近への路線バス動的スポーン試行
+   */
   private trySpawnBusNearBusStop(): void {
-    const players = Array.from(this.world.players.values()).filter((p) => p.alive);
-    const activeBuses = Array.from(this.world.vehicles.values()).filter(
-      (v) => v.category === 'bus' && !v.exploded,
-    ).length;
-    if (activeBuses >= 2) return;
+    if (this.countActiveBuses() >= 2) return;
 
     for (const fac of this.world.map.facilityZones) {
       if (fac.kind !== 'bus_stop') continue;
-      const nearPlayer = players.some((p) => Math.hypot(p.x - fac.x, p.y - fac.y) < 55);
-      if (!nearPlayer) continue;
+      if (!this.hasAlivePlayerNear(fac.x, fac.y, 55 * 55)) continue;
 
       const spawn = this.findBusSpawnPointNearStop(fac.x, fac.y);
       if (spawn) {
@@ -875,21 +981,23 @@ export class NpcTrafficManager {
   private updateLeavingSceneVehicle(v: VehicleEntity, dt: number): void {
     v.sirenActive = false;
     v.braking = false;
-    const alivePlayers = Array.from(this.world.players.values()).filter((p) => p.alive);
-    if (alivePlayers.length === 0) {
+    let nearestPlayer: PlayerEntity | null = null;
+    let minDistSq = Number.POSITIVE_INFINITY;
+    for (const p of this.world.players.values()) {
+      if (!p.alive) continue;
+      const dx = p.x - v.x;
+      const dy = p.y - v.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < minDistSq) {
+        minDistSq = dSq;
+        nearestPlayer = p;
+      }
+    }
+    if (!nearestPlayer) {
       this.world.vehicles.delete(v.id);
       return;
     }
-
-    let nearestPlayer = alivePlayers[0];
-    let minDist = Math.hypot(nearestPlayer.x - v.x, nearestPlayer.y - v.y);
-    for (let k = 1; k < alivePlayers.length; k++) {
-      const d = Math.hypot(alivePlayers[k].x - v.x, alivePlayers[k].y - v.y);
-      if (d < minDist) {
-        minDist = d;
-        nearestPlayer = alivePlayers[k];
-      }
-    }
+    const minDist = Math.sqrt(minDistSq);
 
     const mapMaxX = this.world.map.width * this.world.map.tileSize;
     const mapMaxY = this.world.map.height * this.world.map.tileSize;
@@ -1158,9 +1266,12 @@ export class NpcTrafficManager {
       return false;
     }
     let sirenNear = false;
-    for (const other of this.world.vehicles.values()) {
+    const sirens = this.frameCachesReady ? this.sirenVehiclesBuf : this.world.vehicles.values();
+    for (const other of sirens) {
       if (other.id === v.id || other.exploded || !other.sirenActive) continue;
-      if (Math.hypot(other.x - v.x, other.y - v.y) < 18) {
+      const dx = other.x - v.x;
+      const dy = other.y - v.y;
+      if (Math.abs(dx) < 18 && Math.abs(dy) < 18 && dx * dx + dy * dy < 324) {
         sirenNear = true;
         break;
       }
@@ -1570,9 +1681,34 @@ export class NpcTrafficManager {
         return true;
       }
     }
-    return this.manager.pedestrians.some(
-      (ped) => ped.alive && !ped.downed && this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin),
-    );
+    return this.hasPedestrianAhead(v, cos, sin);
+  }
+
+  /**
+   * 車両前方コリドー内に生存歩行者がいるかをX座標ソート済み配列で探索する
+   * @param v 対象車両
+   * @param cos 車両角の cos
+   * @param sin 車両角の sin
+   * @returns 歩行者がいれば true
+   */
+  private hasPedestrianAhead(v: VehicleEntity, cos: number, sin: number): boolean {
+    const peds = this.sortedPedsBuf;
+    let lo = 0;
+    let hi = peds.length;
+    const minX = v.x - 6.5;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (peds[mid].x < minX) lo = mid + 1;
+      else hi = mid;
+    }
+    const maxX = v.x + 6.5;
+    for (let i = lo; i < peds.length && peds[i].x <= maxX; i++) {
+      const ped = peds[i];
+      if (Math.abs(ped.y - v.y) <= 6.5 && this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -1605,6 +1741,66 @@ export class NpcTrafficManager {
    * @param excludeVehicleId - 除外する車両ID
    * @returns 接触する他車両（なければ null）
    */
+  /**
+   * X座標ソート済み車両配列から minX 以上の先頭インデックスを二分探索する。
+   * @param minX 探索下限X座標
+   * @returns minX 以上の先頭インデックス
+   */
+  private findSortedVehicleLowerBoundX(minX: number): number {
+    const list = this.sortedVehiclesBuf;
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (list[mid].x < minX) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  /**
+   * X座標ソート済み車両配列から指定座標の近傍車両を二分探索で検索する。
+   * @param v 自車両
+   * @param px 判定X座標
+   * @param py 判定Y座標
+   * @param minDist 判定距離閾値
+   * @param minDistSq 判定距離の2乗
+   * @param excludeVehicleId 除外車両ID
+   * @returns 接触する他車両（なければ null）
+   */
+  private findBlockingVehicleInSorted(
+    v: VehicleEntity,
+    px: number,
+    py: number,
+    minDist: number,
+    minDistSq: number,
+    excludeVehicleId?: string | null,
+  ): VehicleEntity | null {
+    const list = this.sortedVehiclesBuf;
+    const maxX = px + minDist;
+    const start = this.findSortedVehicleLowerBoundX(px - minDist);
+    for (let i = start; i < list.length; i++) {
+      const other = list[i];
+      if (other.x > maxX) break;
+      if (other.id === v.id || other.id === excludeVehicleId) continue;
+      const dy = other.y - py;
+      const dx = other.x - px;
+      if (Math.abs(dy) < minDist && dx * dx + dy * dy < minDistSq) {
+        return other;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 指定座標の近傍にいる他車両を探索する。
+   * @param v 自車両
+   * @param px 判定X座標
+   * @param py 判定Y座標
+   * @param minDist 判定距離閾値
+   * @param excludeVehicleId 除外車両ID
+   * @returns 接触する他車両（なければ null）
+   */
   private findBlockingVehicleNear(
     v: VehicleEntity,
     px: number,
@@ -1612,9 +1808,16 @@ export class NpcTrafficManager {
     minDist: number,
     excludeVehicleId?: string | null,
   ): VehicleEntity | null {
+    const minDistSq = minDist * minDist;
+    if (this.frameCachesReady) {
+      return this.findBlockingVehicleInSorted(v, px, py, minDist, minDistSq, excludeVehicleId);
+    }
+
     for (const other of this.world.vehicles.values()) {
       if (other.id === v.id || other.id === excludeVehicleId) continue;
-      if (Math.hypot(other.x - px, other.y - py) < minDist) {
+      const dx = other.x - px;
+      const dy = other.y - py;
+      if (Math.abs(dx) < minDist && Math.abs(dy) < minDist && dx * dx + dy * dy < minDistSq) {
         return other;
       }
     }

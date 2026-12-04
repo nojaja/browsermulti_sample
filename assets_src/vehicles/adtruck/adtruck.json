@@ -11,10 +11,10 @@
   },
   "spec": {
     "name": "宣伝トラック",
-    "maxSpeed": 20,
-    "accel": 11,
+    "maxSpeed": 28,
+    "accel": 21,
     "turnRate": 2,
-    "maxHp": 200,
+    "maxHp": 400,
     "massRatio": 2.4,
     "rearEndStability": 2.8,
     "brakeFriction": 1.2,

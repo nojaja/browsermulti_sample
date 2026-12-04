@@ -35,9 +35,16 @@ function createMinimalProject(): MapProject {
   }));
   return {
     version: '3.0',
-    seed: 12345,
-    chunksX: 1,
-    chunksY: 1,
+    spec: {
+      id: 'domain_arch',
+      name: 'domain_arch',
+      description: '',
+      chunksX: 1,
+      chunksY: 1,
+      seed: 12345,
+      hasCircularTrain: false,
+      biomes: [{ id: 'shibuya_neon', name: 'shibuya_neon' }],
+    },
     nodes: [
       { id: 'n1', x: 0, y: 100, z: 0, hasTrafficLight: true },
       { id: 'n2', x: 200, y: 100, z: 0, hasTrafficLight: true },
@@ -91,7 +98,6 @@ function createMinimalProject(): MapProject {
       },
     ],
     terrainCells: cells,
-    manualStamps: [],
   };
 }
 

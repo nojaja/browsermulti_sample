@@ -1,12 +1,12 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import {
-  shouldRotatePortraitViewport,
-  computeLogicalViewportSize,
-  mapPointerOffsetToStick,
-} from '../src/ui/orientation';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { GameApp } from '../src/app/GameApp';
 import { InputManager } from '../src/input/InputManager';
 import { TouchOverlay } from '../src/input/TouchOverlay';
-import { GameApp } from '../src/app/GameApp';
+import {
+  computeLogicalViewportSize,
+  mapPointerOffsetToStick,
+  shouldRotatePortraitViewport,
+} from '../src/ui/orientation';
 
 describe('スマホ縦画面90度回転表示と座標変換', () => {
   it('shouldRotatePortraitViewport はタッチ端末かつ縦画面のときのみ true を返す', () => {

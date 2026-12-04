@@ -10,7 +10,9 @@ import type { MapEdge, MapNode } from '../../domain/schema/mapSchema';
  */
 export function idealEdgesWithBends(nodes: MapNode[], edges: MapEdge[]): { edges: MapEdge[]; bentEdgeIds: string[] } {
   const layout = resolveRoadLayout(nodes, edges);
-  const bentEdgeIds = layout.warnings.filter((w) => w.code === 'SHALLOW_ARM_BENT' && w.edgeId).map((w) => w.edgeId as string);
+  const bentEdgeIds = layout.warnings
+    .filter((w) => w.code === 'SHALLOW_ARM_BENT' && w.edgeId)
+    .map((w) => w.edgeId as string);
   if (bentEdgeIds.length === 0) return { edges, bentEdgeIds };
   const bent = new Set(bentEdgeIds);
   return {

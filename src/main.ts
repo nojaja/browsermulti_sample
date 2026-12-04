@@ -2,6 +2,7 @@ import './ui/styles.css';
 import { GameApp } from './app/GameApp';
 import { PREVIEW_CAMERA_MODE_OPTIONS, PreviewCameraRig, parsePreviewCameraMode } from './engine/PreviewCameraRig';
 import { startV3PreviewMode } from './map/V3PreviewRunner';
+import { FpsGraphOverlay } from './ui/FpsMonitor';
 import { mountPreviewCameraModeSelect } from './ui/PreviewCameraModeSelect';
 
 const root = document.getElementById('app');
@@ -35,6 +36,13 @@ if (root) {
        */
       describeCameraMode: () =>
         PREVIEW_CAMERA_MODE_OPTIONS.find((o) => o.value === rig.getMode())?.label ?? rig.getMode(),
+      /**
+       * FPS 計測＆遷移グラフオーバーレイの配置
+       * @param container 追加先の親要素
+       * @returns FPS オーバーレイ制御ハンドル
+       */
+      mountFpsMonitor: (container) =>
+        new FpsGraphOverlay(container, { initiallyVisible: false, topPx: 52, rightPx: 12 }),
     }).catch((err) => {
       root.innerHTML = `<pre style="color:#ef4444;padding:24px;">Preview Error: ${String(err)}</pre>`;
       console.error(err);

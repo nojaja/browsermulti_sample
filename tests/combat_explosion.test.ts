@@ -1,8 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import { describe, expect, it } from 'vitest';
 import { CameraController, computeExplosionShakeAmplitude } from '../src/engine/CameraController';
-import { TileType } from '../src/map/MapData';
+import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
+import { TileType } from '../src/map/MapData';
 
 /**
  * テスト用ワールド生成
@@ -61,7 +61,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
     // シェイクによりカメラ位置が基準位置から微小に揺れていること
     const offset = Math.hypot(
       cam.camera.position.x - baseCam.camera.position.x,
-      cam.camera.position.z - baseCam.camera.position.z
+      cam.camera.position.z - baseCam.camera.position.z,
     );
     expect(offset).toBeGreaterThan(0);
 
@@ -72,7 +72,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
     }
     const settled = Math.hypot(
       cam.camera.position.x - baseCam.camera.position.x,
-      cam.camera.position.z - baseCam.camera.position.z
+      cam.camera.position.z - baseCam.camera.position.z,
     );
     expect(settled).toBeLessThan(0.05);
   });
@@ -89,10 +89,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
     expect(classicCam.camera.position.z).toBeCloseTo(101.5, 4);
 
     // aerial は注視点 (100, 0, 100) からの直線距離が classicCam の高さと一致しつつ 15° チルトしている
-    const aerialDist = Math.hypot(
-      aerialCam.camera.position.y,
-      aerialCam.camera.position.z - 100
-    );
+    const aerialDist = Math.hypot(aerialCam.camera.position.y, aerialCam.camera.position.z - 100);
     expect(aerialDist).toBeCloseTo(classicCam.camera.position.y, 4);
     expect(aerialCam.camera.position.z - 100).toBeGreaterThan(classicCam.camera.position.z - 100);
 
@@ -145,25 +142,25 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
     expect(cars.slice(1).every((c) => c.exploded)).toBe(true);
   });
 
-/**
- * 建物タイルの西側境界座標検索
- *
- * マップ内の BUILDING タイルで左隣が BUILDING ではないタイルの境界座標を返す。
- * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
- * @param world - 検索対象の WorldState インスタンス
- * @returns 見つかった建物壁面のワールド座標。存在しない場合は null
- */
-function findBuildingWestEdge(world: WorldState): { x: number; y: number } | null {
-  for (let ty = 1; ty < world.map.height - 1; ty++) {
-    for (let tx = 1; tx < world.map.width - 1; tx++) {
-      const idx = ty * world.map.width + tx;
-      if (world.map.tiles[idx] === TileType.BUILDING && world.map.tiles[idx - 1] !== TileType.BUILDING) {
-        return { x: tx * world.map.tileSize, y: (ty + 0.5) * world.map.tileSize };
+  /**
+   * 建物タイルの西側境界座標検索
+   *
+   * マップ内の BUILDING タイルで左隣が BUILDING ではないタイルの境界座標を返す。
+   * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
+   * @param world - 検索対象の WorldState インスタンス
+   * @returns 見つかった建物壁面のワールド座標。存在しない場合は null
+   */
+  function findBuildingWestEdge(world: WorldState): { x: number; y: number } | null {
+    for (let ty = 1; ty < world.map.height - 1; ty++) {
+      for (let tx = 1; tx < world.map.width - 1; tx++) {
+        const idx = ty * world.map.width + tx;
+        if (world.map.tiles[idx] === TileType.BUILDING && world.map.tiles[idx - 1] !== TileType.BUILDING) {
+          return { x: tx * world.map.tileSize, y: (ty + 0.5) * world.map.tileSize };
+        }
       }
     }
+    return null;
   }
-  return null;
-}
 
   it('1.3 ロケット弾が建物壁面に直撃した場合、着弾点に局所延焼ゾーン (3〜6秒) が生成される', () => {
     const world = makeWorld();
@@ -212,7 +209,12 @@ function findBuildingWestEdge(world: WorldState): { x: number; y: number } | nul
      * @param setup ターゲット配置コールバック
      * @returns 爆発が発生したかどうか
      */
-    const fireRocketAndCheckExplosion = (setup: (world: ReturnType<typeof makeWorld>, shooter: ReturnType<ReturnType<typeof makeWorld>['addPlayer']>) => void): boolean => {
+    const fireRocketAndCheckExplosion = (
+      setup: (
+        world: ReturnType<typeof makeWorld>,
+        shooter: ReturnType<ReturnType<typeof makeWorld>['addPlayer']>,
+      ) => void,
+    ): boolean => {
       const world = makeWorld();
       world.vehicles.clear();
       world.npcManager.pedestrians.length = 0;
@@ -237,7 +239,7 @@ function findBuildingWestEdge(world: WorldState): { x: number; y: number } | nul
       fireRocketAndCheckExplosion((w, s) => {
         const ped = w.npcManager.spawnPedestrian('civilian', s.x + 5, s.y);
         ped.downed = true;
-      })
+      }),
     ).toBe(true);
 
     // 2. 他プレイヤー命中
@@ -247,14 +249,14 @@ function findBuildingWestEdge(world: WorldState): { x: number; y: number } | nul
         p2.x = s.x + 5;
         p2.y = s.y;
         p2.invulnTimer = 0;
-      })
+      }),
     ).toBe(true);
 
     // 3. 車両命中
     expect(
       fireRocketAndCheckExplosion((w, s) => {
         w.spawnVehicle('sedan', s.x + 6, s.y, 0);
-      })
+      }),
     ).toBe(true);
 
     // 4. 建物壁面命中
@@ -264,7 +266,7 @@ function findBuildingWestEdge(world: WorldState): { x: number; y: number } | nul
         expect(edge).not.toBeNull();
         s.x = edge!.x - 3.0;
         s.y = edge!.y;
-      })
+      }),
     ).toBe(true);
   });
 
@@ -288,8 +290,10 @@ function findBuildingWestEdge(world: WorldState): { x: number; y: number } | nul
       expect(p1.vy).toBe(0);
       expect(p1.vz).toBeGreaterThanOrEqual(25);
 
+      // 地面への着地を検証するため、真下を NPC 車両が通らないようにする（屋根への着地は別テスト）
       let maxZ = p1.z;
       for (let i = 0; i < 90; i++) {
+        world.vehicles.clear();
         world.step(1 / 60);
         maxZ = Math.max(maxZ, p1.z);
       }
@@ -299,6 +303,7 @@ function findBuildingWestEdge(world: WorldState): { x: number; y: number } | nul
 
       // 着地後に死亡判定が行われること
       for (let i = 0; i < 85; i++) {
+        world.vehicles.clear();
         world.step(1 / 60);
       }
       expect(p1.alive).toBe(false);
@@ -372,5 +377,29 @@ function findBuildingWestEdge(world: WorldState): { x: number; y: number } | nul
       cam.update(102.4, 100, 0, 0, false, 1 / 60, 0, 0, true, 0, 0);
     }
     expect(cam.getHeight()).toBeCloseTo(14, 1);
+  });
+});
+
+describe('爆心吹っ飛びの着地判定 (collision_dent_shadow_and_vehicle_tuning_spec §5)', () => {
+  it('停まっている車両の屋根へ落ちても着地とみなして死亡を確定する（屋根で跳ね続けて生き残らない）', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.invulnTimer = 0;
+    world.triggerExplosionEvent(p1.x + 0.5, p1.y, 'EXPLODE_SMALL', 50, null);
+    expect(p1.pendingExplosionKill).not.toBeNull();
+    // 真下にバスを停める（屋根の高さ約 3.5m）
+    const bus = world.spawnVehicle('bus', p1.x, p1.y, 0);
+    bus.vx = 0;
+    bus.vy = 0;
+    let diedOnRoof = false;
+    for (let i = 0; i < 400 && p1.alive; i++) {
+      bus.x = p1.x;
+      bus.y = p1.y;
+      world.step(1 / 60);
+      if (!p1.alive) diedOnRoof = p1.z > world.getGroundElevationAt(p1.x, p1.y) + 1;
+    }
+    expect(p1.alive).toBe(false);
+    expect(diedOnRoof).toBe(true);
   });
 });

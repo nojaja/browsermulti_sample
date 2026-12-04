@@ -5,31 +5,57 @@ description: 作業完了時に必ず品質ゲートを全通過させるため�
 
 # 作業完了時の強制品質ゲート Skill
 
-本Skillは、作業完了タイミングで必ず以下の品質ゲートを**設定変更・除外なし**で実行し、全て成功させることをエージェントに強制します。いずれかをスキップ・省略・設定変更することを禁止します。
+本Skillは、コードや設定の変更を含む作業の完了タイミングで、必ず以下の品質ゲートを**設定変更・除外なし**で一括実行（`npm run qa`）し、全て成功させることをエージェントに強制します。
 
-## 必須実行コマンド（順不同可、全て成功が条件）
-- `npm run build`
-- `npm run type-check`
-- `npm run depcruise`
-- `npm run cpd`
-- `npm run test:ci`
-- `npm run lint`
-- `npm run docs`
+## 実行条件（コード変更がない場合のスキップルール）
+- **ドキュメント（`.md` 等）やコメント・非コード資産のみの変更であり、ソースコード・テストコード・ビルド/Lint/テスト設定・`package.json` 等への変更が一切ない場合は、品質ゲート（`npm run qa` 等）の実施をスキップする**（不要な QA を実行しない）。
+- `git status` / `git diff --name-only` 等で変更対象を確認し、コード変更が含まれない場合はスキップした旨を報告すること。
+- **1行でもコード・テスト・設定・依存関係に変更がある場合**は、例外なく品質ゲートを実行すること。
+
+## 必須実行コマンド（`npm run qa` / `npm run qa:ci` による一括実行）
+個別のツールを都度バラバラに起動するのではなく、原則としてローカルでは **`npm run qa`**、CI では **`npm run qa:ci`** を実行し、品質ゲートをまとめて検証する。
+
+```json
+{
+  "scripts": {
+    "qa": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:ci && npm run audit:deps && npm run build && npm run docs",
+    "qa:ci": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:ci && npm run build && npm run docs"
+  }
+}
+```
+
+`npm run qa` に含まれる検証項目：
+- `npm run type-check`（型チェック）
+- `npm run check:biome`（`@biomejs/biome` による高速フォーマット・Lint・import 整理チェック）
+- `npm run lint`（ESLint）
+- `npm run depcruise`（依存関係ルール）
+- `npm run cpd`（jscpd 重複コード検出）
+- `npm run test:ci`（単体テスト + カバレッジ）
+- `npm run audit:deps`（`npm audit --audit-level=moderate` 等による脆弱性チェック ※ローカルのみ、`qa:ci` には含めない）
+- `npm run build`（ビルド）
+- `npm run docs`（TypeDoc Markdown 生成）
+
+単独実行コマンド（ユーザー承認・指示時のみ）：
+- `npm run test:mutation`（`@mizchi/mutator` による差分ミューテーションテスト。`mutator.config.ts` の標準閾値 `thresholds: { high: 80, low: 60, break: 60 }` によりスコア 60% 未満で失敗する。長時間かかるため `npm run qa` / `npm run qa:ci` には含めない。**ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ**単独で実行する）
+
+※ ローカルでの依存パッケージ追加・更新やクリーンインストール確認時は **`npm install --ignore-scripts`** も実施し、`found X vulnerabilities` および `deprecated` 警告が解消されていることを確認する（CI 用の `npm run qa:ci` には `mutator` および `vulnerabilities` / `deprecated` チェックは含めない）。
 
 ## 運用ルール
 - 各ゲートの設定を変更してはならない（閾値・対象・オプションの調整禁止）。
-- いかなる理由でも実行対象からの除外・スキップを禁止する。
+  - ※ `vitest.mutator.config.ts` の `testTimeout` 延長は初期値とし、変更禁止ルールの例外ではなくテンプレート既定とする。カバレッジ閾値・テスト対象の変更は引き続き禁止。
+- コード変更がある作業において、いかなる理由でもゲート項目の個別除外・スキップを禁止する（ドキュメントのみ変更時の全体スキップを除く）。
 - 期限付き・一時的・例外承認付きであっても品質ゲートの例外運用を禁止する。
 - 実行結果は成功が確認できるまで対応を継続し、失敗時は設定を変えずに修正して再実行する。
-- 作業完了の宣言は、上記7コマンドが全て成功した後のみ行うこと。
+- コード変更を伴う作業完了の宣言は、`npm run qa` が成功（および `vulnerabilities` / `deprecated` 問題が解消）した後のみ行うこと。
 
 ## ⛔ Lint 抑制・設定改変の完全禁止
 
 ESLint エラーは**必ずソースコードを修正**して解消すること。以下の回避手段はいかなる理由でも禁止する。設定変更による回避は「作業完了」と見なさない。
 
 - `// eslint-disable-next-line`、`/* eslint-disable */`、ファイル先頭 `eslint-disable` コメントの追加・流用禁止
-- `eslint.config.js` のルール削除・閾値引き上げ・severity を `error` → `warn` / `off` へ変更禁止
-- `eslint.config.js` の `ignores` パターンや `.eslintignore` へのファイル・ディレクトリ追加禁止
+- `// biome-ignore` コメントの追加・流用禁止
+- `eslint.config.js` / `biome.json` のルール削除・閾値引き上げ・severity を `error` → `warn` / `off` へ変更禁止
+- `eslint.config.js` / `biome.json` の `ignores` / `includes` 除外パターンや `.eslintignore` へのファイル・ディレクトリ追加禁止
 - `@ts-ignore` / `@ts-expect-error` による TypeScript エラー隠蔽禁止
 
 | エラー種別 | 根本対処 |
@@ -44,11 +70,14 @@ ESLint エラーは**必ずソースコードを修正**して解消すること
 ## ルール概要 — Checklist
 
 * Unit テストカバレッジ ≥ 50%
+* `@mizchi/mutator` によるミューテーションテスト（`npm run qa` に含めず単独実行・ユーザーに実施を提案して了承された場合またはユーザー指示時のみ実施）
 * TypeScript 型エラーなし（`tsc --noEmit`）
+* `@biomejs/biome`（`npm run check:biome`）エラーなし
 * ESLint エラーなし（complexity ルール含む）
 * jscpd による重複コード検出なし（min-lines 5 / min-tokens 50 / threshold 0）
 * typedoc で Markdown ドキュメント生成
-* CI で全ての品質ゲートを通過
+* `npm run qa` で全ての品質ゲートを一括通過（コード変更がない場合はスキップ）
+* `npm install --ignore-scripts` 実行時の `found X vulnerabilities` / `deprecated` 警告ゼロ
 * 依存関係ルール違反なし
 * TypeScript のみ利用
 * 外部I/O はラッパー経由
@@ -83,6 +112,7 @@ ESLint エラーは**必ずソースコードを修正**して解消すること
 - 対象: `src/` 配下の public API のみ。
 
 ### 1.3 静的解析
+- `@biomejs/biome`（`biome.json` による高速フォーマット・Lint・import 整理、`npm run check:biome`）。
 - ESLint（flat-config、TypeScript/jsdoc/sonarjs の最小構成）。
 - dependency-cruiser（レイヤー間の不正依存を検知し CI で失敗）。
 - フレームワーク利用時は parser / plugin の override を追加する（例: Vue なら `vue-eslint-parser` と `eslint-plugin-vue`）。
@@ -136,7 +166,10 @@ ESLint エラーは**必ずソースコードを修正**して解消すること
 │  ├─ unit/
 │  └─ e2e/
 ├─ .dependency-cruiser.js
+├─ biome.json
 ├─ eslint.config.js
+├─ mutator.config.ts
+├─ vitest.mutator.config.ts
 ├─ jest.unit.config.js
 ├─ jest.spec.config.js
 ├─ jest.coverage.config.js
@@ -145,14 +178,20 @@ ESLint エラーは**必ずソースコードを修正**して解消すること
 ```
 
 ## 5. テストカバレッジ & CI ゲート
-- `npm run test:ci`（jest --coverage、50% 未満で失敗）。
-- `npm run type-check`（tsc --noEmit、型エラーで失敗）。
+- `npm run qa`（ローカル用一括実行。いずれか 1 つでも失敗したら失敗とする）。
+- `npm run qa:ci`（CI 用一括実行。`test:mutation` および `vulnerabilities` / `deprecated` チェックは含めない）。
+- `npm run test:ci`（`jest --coverage` または `vitest run --coverage`、50% 未満で失敗）。
+- `npm run test:mutation`（単独実行のみ: `@mizchi/mutator` による差分ミューテーションテスト。長時間かかるため `npm run qa` / `npm run qa:ci` には含めず、**ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ**実行する）。
+- `npm run audit:deps`（ローカル用: `npm audit --audit-level=moderate` による脆弱性チェック。CI では実施しない）。
+- `npm run type-check`（`tsc --noEmit`、型エラーで失敗）。
+- `npm run check:biome`（`@biomejs/biome` によるフォーマット・Lint・import 整理チェック、違反で失敗）。
 - `npm run lint`（ESLint エラーで失敗）。
 - `npm run depcruise`（dependency-cruiser 依存違反で失敗）。
 - `npm run cpd`（jscpd 重複検出で失敗、min-lines 5 / min-tokens 50 / threshold 0）。
 - `npm run docs`（typedoc Markdown 生成失敗で失敗）。
 - `npm run depcruise` に `|| exit 0` などの失敗回避を含めない。
 - `npm run cpd` に失敗回避オプションを含めない。
+- 依存関係健全性: ローカルの `npm install --ignore-scripts` で `found X vulnerabilities` や `deprecated` 警告が発生した場合は、`npm audit` / `npm ls` で原因を特定し、親パッケージ更新・代替移行・`overrides` 等で解消する（`npm run qa:ci` には含めない）。
 
 ## 6. ESLint ルール（必須要件）
 
@@ -207,8 +246,9 @@ module.exports = {
 ESLint エラーは**必ずソースコードを修正**して解消すること。以下の回避手段はいかなる理由でも禁止する。設定変更による回避は「作業完了」と見なさない。
 
 - `// eslint-disable-next-line`、`/* eslint-disable */`、ファイル先頭 `eslint-disable` コメントの追加・流用禁止
-- `eslint.config.js` のルール削除・閾値引き上げ・severity を `error` → `warn` / `off` へ変更禁止
-- `eslint.config.js` の `ignores` パターンや `.eslintignore` へのファイル・ディレクトリ追加禁止
+- `// biome-ignore` コメントの追加・流用禁止
+- `eslint.config.js` / `biome.json` のルール削除・閾値引き上げ・severity を `error` → `warn` / `off` へ変更禁止
+- `eslint.config.js` / `biome.json` の `ignores` / `includes` 除外パターンや `.eslintignore` へのファイル・ディレクトリ追加禁止
 - `@ts-ignore` / `@ts-expect-error` による TypeScript エラー隠蔽禁止
 
 | エラー種別 | 根本対処 |
@@ -273,13 +313,21 @@ function saveTasks(...) {}
 * 状態抽出: 「ユーザー登録」マトリクスから主要状態遷移を自動生成。
 * コラボレーション: 複数ユーザーの同時編集を競合なくマージ可能。
 
-### 最終ゲート
+### 最終ゲート（コード変更がある場合はローカルで `npm run qa`、CI で `npm run qa:ci` を一括実行）
 
-* `npm run test:ci` 成功
-* `npm run type-check` 型エラーなし
-* `npm run lint` エラーなし
-* `npm run depcruise` 違反なし
-* `npm run cpd` 重複検出なし
-* `npm run build` 成功
-* `npm run docs` 成功
+* ローカル: `npm run qa` 成功（下記を統合実行）
+  * `npm run type-check` 型エラーなし
+  * `npm run check:biome` 違反なし
+  * `npm run lint` エラーなし
+  * `npm run depcruise` 違反なし
+  * `npm run cpd` 重複検出なし
+  * `npm run test:ci` 成功
+  * `npm run audit:deps` 脆弱性なし（※ローカルのみ、`qa:ci` には含めない）
+  * `npm run build` 成功
+  * `npm run docs` 成功
+* 単独実行（ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ）: `npm run test:mutation`（`@mizchi/mutator`）成功（※長時間のため `qa` / `qa:ci` には含めない）
+* CI: `npm run qa:ci` 成功（`test:mutation` および `vulnerabilities` / `deprecated` チェックを除外した一括ゲート）
+* ローカルの `npm install --ignore-scripts` 実行時の `found X vulnerabilities` / `deprecated` 警告が解消されていること
 * `docs/spec/vx.y.z/` に仕様または監査記録があり、受け入れ条件と設計判断が記載されていること
+
+> ※ ドキュメント（`.md` 等）のみでコード・設定・依存関係への変更がない場合は、上記ゲートの実行をスキップする。

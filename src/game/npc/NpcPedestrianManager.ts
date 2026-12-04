@@ -11,7 +11,11 @@ import {
 } from '../config/npcConfig';
 import { CRIME_SCORE_WEIGHTS, PLAYER_CONFIG, VEHICLES, WEAPONS, type WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
-import { computeVehicleObbContact, computeVehiclePedestrianImpactDamage } from '../systems/VehiclePhysicsSystem';
+import {
+  computeVehicleObbContact,
+  computeVehiclePedestrianImpactDamage,
+  findVehicleTopInList,
+} from '../systems/VehiclePhysicsSystem';
 import type {
   NpcPedestrian,
   INpcVehicleManager as NpcVehicleManager,
@@ -95,11 +99,68 @@ function isGunshot(weaponId: WeaponId, isSilenced?: boolean): boolean {
   return weaponId !== 'fist' && !isSilenced && !spec?.isSilenced && !spec?.isThrowable;
 }
 
+const ACTOR_GRID_CELL = 4;
+const INV_ACTOR_GRID_CELL = 1 / ACTOR_GRID_CELL;
+const VEH_GRID_CELL = 8;
+const INV_VEH_GRID_CELL = 1 / VEH_GRID_CELL;
+const DODGE_OFFSETS_POS = [0.42 * Math.PI, -0.42 * Math.PI, 0.72 * Math.PI, -0.72 * Math.PI] as const;
+const DODGE_OFFSETS_NEG = [-0.42 * Math.PI, 0.42 * Math.PI, -0.72 * Math.PI, 0.72 * Math.PI] as const;
+const TURN_CANDIDATES = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI] as const;
+
+interface ActorCandidate {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/**
+ * 空間グリッドのセル座標を整数キーへ変換する。
+ * @param gx セルXインデックス
+ * @param gy セルYインデックス
+ * @returns 整数キー
+ */
+function spatialGridKey(gx: number, gy: number): number {
+  return (gx + 32768) * 65536 + (gy + 32768);
+}
+
 /**
  * 歩行者NPCのスポーン・AI更新・衝突・負傷/蘇生判定を管理するマネージャー
  */
 export class NpcPedestrianManager {
   readonly pedestrians: NpcPedestrian[] = [];
+  private readonly actorGrid = new Map<number, ActorCandidate[]>();
+  private readonly actorGridActiveKeys: number[] = [];
+  private readonly actorCandidatePool: ActorCandidate[] = [];
+  private readonly vehicleGrid = new Map<number, VehicleEntity[]>();
+  private readonly vehicleGridActiveKeys: number[] = [];
+  private readonly alivePlayersBuf: PlayerEntity[] = [];
+  private readonly corpsesBuf: Array<{ x: number; y: number }> = [];
+  private bestActorDist = 0;
+  private bestActorDistSq = 0;
+  private bestActorRelAngle = 0;
+  private bestActorFound = false;
+  private gridsBuiltForTick = false;
+  /**
+   * 地面高度クエリの事前バインド関数
+   * @param x ワールドX座標
+   * @param y ワールドY座標
+   * @returns 地面高度（メートル）
+   */
+  private readonly groundElevFn = (x: number, y: number): number => this.world.getGroundElevationAt(x, y);
+  /**
+   * 空間グリッドを用いた車両上面高度の高速クエリ関数
+   * @param x ワールドX座標
+   * @param y ワールドY座標
+   * @param radius 判定半径
+   * @returns 車両上面のZ高度（該当なしは null）
+   */
+  private readonly vehicleTopFn = (x: number, y: number, radius = 0.4): number | null => {
+    const key = spatialGridKey(Math.floor(x * INV_VEH_GRID_CELL), Math.floor(y * INV_VEH_GRID_CELL));
+    const nearby = this.vehicleGrid.get(key);
+    if (!nearby || nearby.length === 0) return null;
+    return findVehicleTopInList(x, y, radius, nearby);
+  };
 
   /**
    * NpcPedestrianManager インスタンスの初期化
@@ -203,12 +264,55 @@ export class NpcPedestrianManager {
       if (isGunshot(shot.weaponId, shot.isSilenced)) this.alertPedestriansToDanger(shot.x, shot.y);
     }
     for (const exp of this.world.recentExplosions) this.alertPedestriansToDanger(exp.x, exp.y);
-    const corpses = [...this.pedestrians.filter((p) => !p.alive || p.state === 'dead'), ...this.world.playerCorpses];
+    const corpses = this.collectFrameCorpses();
     if (corpses.length === 0) return;
+    const noticeRadiusSq = CORPSE_NOTICE_RADIUS * CORPSE_NOTICE_RADIUS;
     for (const ped of this.pedestrians) {
-      if (!canCivilianFlee(ped)) continue;
-      const seen = corpses.find((c) => c !== ped && Math.hypot(c.x - ped.x, c.y - ped.y) <= CORPSE_NOTICE_RADIUS);
-      if (seen) startCivilianFlee(ped, seen.x, seen.y);
+      if (canCivilianFlee(ped)) {
+        this.fleeFromNearbyCorpse(ped, corpses, noticeRadiusSq);
+      }
+    }
+  }
+
+  /**
+   * フレーム内の死体座標一覧を再利用バッファへ収集する
+   * @returns 死体座標配列
+   */
+  private collectFrameCorpses(): Array<{ x: number; y: number }> {
+    const corpses = this.corpsesBuf;
+    corpses.length = 0;
+    for (const p of this.pedestrians) {
+      if (!p.alive || p.state === 'dead') corpses.push(p);
+    }
+    for (const pc of this.world.playerCorpses) {
+      corpses.push(pc);
+    }
+    return corpses;
+  }
+
+  /**
+   * 近くの死体を目撃した市民を逃走状態へ遷移させる
+   * @param ped 対象歩行者
+   * @param corpses 死体座標配列
+   * @param noticeRadiusSq 認知半径の2乗
+   */
+  private fleeFromNearbyCorpse(
+    ped: NpcPedestrian,
+    corpses: ReadonlyArray<{ x: number; y: number }>,
+    noticeRadiusSq: number,
+  ): void {
+    for (const c of corpses) {
+      if (c === ped) continue;
+      const dx = c.x - ped.x;
+      const dy = c.y - ped.y;
+      if (
+        Math.abs(dx) <= CORPSE_NOTICE_RADIUS &&
+        Math.abs(dy) <= CORPSE_NOTICE_RADIUS &&
+        dx * dx + dy * dy <= noticeRadiusSq
+      ) {
+        startCivilianFlee(ped, c.x, c.y);
+        return;
+      }
     }
   }
 
@@ -385,10 +489,129 @@ export class NpcPedestrianManager {
    * 概要: 生存中の全歩行者とワールド内の全車両について接触押し出しと轢きダメージを判定する
    * 理由: 毎フレーム歩行者が車両をすり抜けず物理的に弾き飛ばされる挙動を実現するため
    */
+  /**
+   * 空間グリッドにアクター候補を1件追加する。
+   * @param id アクターID
+   * @param x ワールドX座標
+   * @param y ワールドY座標
+   * @param radius 衝突半径
+   * @param poolIdx プール内の書き込みインデックス
+   * @returns 更新後のプールインデックス
+   */
+  private pushActorToGrid(id: string, x: number, y: number, radius: number, poolIdx: number): number {
+    let cand = this.actorCandidatePool[poolIdx];
+    if (!cand) {
+      cand = { id, x, y, radius };
+      this.actorCandidatePool.push(cand);
+    } else {
+      cand.id = id;
+      cand.x = x;
+      cand.y = y;
+      cand.radius = radius;
+    }
+    const key = spatialGridKey(Math.floor(x * INV_ACTOR_GRID_CELL), Math.floor(y * INV_ACTOR_GRID_CELL));
+    let bucket = this.actorGrid.get(key);
+    if (!bucket) {
+      bucket = [];
+      this.actorGrid.set(key, bucket);
+    }
+    if (bucket.length === 0) {
+      this.actorGridActiveKeys.push(key);
+    }
+    bucket.push(cand);
+    return poolIdx + 1;
+  }
+
+  /**
+   * 歩行中プレイヤーをアクター空間グリッドへ登録する。
+   * @param poolIdx プール開始インデックス
+   * @returns 更新後のプールインデックス
+   */
+  private registerPlayersToActorGrid(poolIdx: number): number {
+    let idx = poolIdx;
+    for (const p of this.world.players.values()) {
+      if (p.alive && p.vehicleId === null && p.z - this.world.getGroundElevationAt(p.x, p.y) < 1.0) {
+        idx = this.pushActorToGrid(p.id, p.x, p.y, 0.45, idx);
+      }
+    }
+    return idx;
+  }
+
+  /**
+   * アクター回避用の空間グリッドをフレーム開始時に再構築する。
+   */
+  private rebuildActorSpatialGrid(): void {
+    for (const k of this.actorGridActiveKeys) {
+      const b = this.actorGrid.get(k);
+      if (b) b.length = 0;
+    }
+    this.actorGridActiveKeys.length = 0;
+
+    let poolIdx = this.registerPlayersToActorGrid(0);
+    for (const other of this.pedestrians) {
+      if (other.alive) poolIdx = this.pushActorToGrid(other.id, other.x, other.y, 0.4, poolIdx);
+    }
+    for (const g of this.world.guards) {
+      if (g.hp > 0) poolIdx = this.pushActorToGrid(g.id, g.x, g.y, 0.4, poolIdx);
+    }
+  }
+
+  /**
+   * 単一車両が重なる空間グリッドセルすべてへ登録する。
+   * @param v 対象車両
+   */
+  private registerVehicleToGrid(v: VehicleEntity): void {
+    const spec = VEHICLES[v.category];
+    const pad = (spec.lengthMeters + spec.widthMeters) * 0.5 + 2.5;
+    const gx0 = Math.floor((v.x - pad) * INV_VEH_GRID_CELL);
+    const gx1 = Math.floor((v.x + pad) * INV_VEH_GRID_CELL);
+    const gy0 = Math.floor((v.y - pad) * INV_VEH_GRID_CELL);
+    const gy1 = Math.floor((v.y + pad) * INV_VEH_GRID_CELL);
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const key = spatialGridKey(gx, gy);
+        let bucket = this.vehicleGrid.get(key);
+        if (!bucket) {
+          bucket = [];
+          this.vehicleGrid.set(key, bucket);
+        }
+        if (bucket.length === 0) this.vehicleGridActiveKeys.push(key);
+        bucket.push(v);
+      }
+    }
+  }
+
+  /**
+   * 車両衝突・回避用の空間グリッドを再構築する。
+   */
+  private rebuildVehicleSpatialGrid(): void {
+    for (const k of this.vehicleGridActiveKeys) {
+      const b = this.vehicleGrid.get(k);
+      if (b) b.length = 0;
+    }
+    this.vehicleGridActiveKeys.length = 0;
+
+    for (const v of this.world.vehicles.values()) {
+      if (v.category !== 'train') {
+        this.registerVehicleToGrid(v);
+      }
+    }
+  }
+
+  /**
+   * 全生存歩行者と近隣車両との接触押し出しおよび轢きダメージを判定する。
+   */
   checkVehiclePedestrianCollisions(): void {
+    if (!this.gridsBuiltForTick) {
+      this.rebuildVehicleSpatialGrid();
+    }
+    this.gridsBuiltForTick = false;
     for (const ped of this.pedestrians) {
       if (!ped.alive) continue;
-      for (const v of this.world.vehicles.values()) {
+      const key = spatialGridKey(Math.floor(ped.x * INV_VEH_GRID_CELL), Math.floor(ped.y * INV_VEH_GRID_CELL));
+      const nearby = this.vehicleGrid.get(key);
+      if (!nearby || nearby.length === 0) continue;
+      for (const v of nearby) {
         this.resolveVehiclePedestrianCollision(ped, v);
       }
     }
@@ -403,6 +626,9 @@ export class NpcPedestrianManager {
    */
   private resolveVehiclePedestrianCollision(ped: NpcPedestrian, v: VehicleEntity): void {
     if (v.category === 'train' || ped.sourceVehicleId === v.id) return;
+    const spec = VEHICLES[v.category];
+    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + 0.4;
+    if (Math.abs(ped.x - v.x) > bound || Math.abs(ped.y - v.y) > bound) return;
     const contact = computeVehicleObbContact(ped.x, ped.y, 0.4, v);
     if (!contact.hit) return;
 
@@ -578,10 +804,51 @@ export class NpcPedestrianManager {
       return this.computeVehicleDodgeAngle(ped, closestVeh, baseAngle);
     }
 
-    const blockingActor = this.findNearestBlockingActor(ped, baseAngle, goalDist, excludeActorId);
-    if (!blockingActor) return baseAngle;
+    const buildingAngle = this.resolveBuildingDodgeAngle(ped, baseAngle, goalDist);
+    if (buildingAngle !== null) {
+      return buildingAngle;
+    }
 
-    return this.resolveActorDodgeAngle(ped, baseAngle, blockingActor.dist, blockingActor.relAngle);
+    const blockingActorFound = this.findNearestBlockingActor(ped, baseAngle, goalDist, excludeActorId);
+    if (!blockingActorFound) return baseAngle;
+
+    return this.resolveActorDodgeAngle(ped, baseAngle, this.bestActorDist, this.bestActorRelAngle);
+  }
+
+  /**
+   * 進行方向前方の建物・壁を事前検知し、衝突前に左右の空き方向へ回避する
+   * @param ped 歩行NPC
+   * @param baseAngle 目標方向角
+   * @param goalDist 目標までの距離
+   * @returns 回避角度（前方開放時は null）
+   */
+  private resolveBuildingDodgeAngle(ped: NpcPedestrian, baseAngle: number, goalDist: number): number | null {
+    const checkDist = Math.min(goalDist, 1.35);
+    const frontBlocked = this.world.isPointBlocked(
+      ped.x + Math.cos(baseAngle) * checkDist,
+      ped.y + Math.sin(baseAngle) * checkDist,
+      0.55,
+      ped.z,
+    );
+    if (!frontBlocked) return null;
+
+    const pref: 1 | -1 = (ped.avoidTimer ?? 0) > 0 && ped.avoidSide ? ped.avoidSide : 1;
+    const offsets = pref > 0 ? DODGE_OFFSETS_POS : DODGE_OFFSETS_NEG;
+    for (const off of offsets) {
+      const cand = baseAngle + off;
+      const blocked = this.world.isPointBlocked(
+        ped.x + Math.cos(cand) * 1.4,
+        ped.y + Math.sin(cand) * 1.4,
+        0.45,
+        ped.z,
+      );
+      if (!blocked) {
+        ped.avoidSide = off >= 0 ? 1 : -1;
+        ped.avoidTimer = 0.55;
+        return cand;
+      }
+    }
+    return null;
   }
 
   /**
@@ -594,25 +861,56 @@ export class NpcPedestrianManager {
    * @param excludeVehicleId - 除外する車両ID
    * @returns 最寄りの遮蔽車両（なければ null）
    */
+  /**
+   * 車両が歩行者の前方進路を遮っているか判定する。
+   * @param ped 歩行NPC
+   * @param veh 判定対象車両
+   * @param lookX 前方先読みX座標
+   * @param lookY 前方先読みY座標
+   * @returns 遮っている場合は true
+   */
+  private isVehicleBlockingAhead(ped: NpcPedestrian, veh: VehicleEntity, lookX: number, lookY: number): boolean {
+    const spec = VEHICLES[veh.category];
+    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + 2.3;
+    if (Math.abs(ped.x - veh.x) > bound || Math.abs(ped.y - veh.y) > bound) return false;
+    return (
+      computeVehicleObbContact(lookX, lookY, 0.55, veh).surfaceDist <= 0.35 ||
+      computeVehicleObbContact(ped.x, ped.y, 0.55, veh).surfaceDist <= 0.25
+    );
+  }
+
+  /**
+   * 歩行NPCの進行方向前方を遮る最寄りの車両を探索する
+   * @param ped 歩行NPC
+   * @param baseAngle 目標方向角
+   * @param goalDist 目標までの距離
+   * @param excludeVehicleId 除外する車両ID
+   * @returns 最寄りの遮蔽車両（なければ null）
+   */
   private findNearestBlockingVehicle(
     ped: NpcPedestrian,
     baseAngle: number,
     goalDist: number,
     excludeVehicleId?: string | null,
   ): VehicleEntity | null {
+    const key = spatialGridKey(Math.floor(ped.x * INV_VEH_GRID_CELL), Math.floor(ped.y * INV_VEH_GRID_CELL));
+    const nearby = this.vehicleGrid.get(key);
+    if (!nearby || nearby.length === 0) return null;
+
     let closestVeh: VehicleEntity | null = null;
-    let closestDist = Math.min(goalDist, 3.2);
+    const maxDist = Math.min(goalDist, 3.2);
+    let closestDistSq = maxDist * maxDist;
     const lookX = ped.x + Math.cos(baseAngle) * 1.4;
     const lookY = ped.y + Math.sin(baseAngle) * 1.4;
 
-    for (const veh of this.world.vehicles.values()) {
+    for (const veh of nearby) {
       if (veh.id === excludeVehicleId) continue;
-      const contact = computeVehicleObbContact(lookX, lookY, 0.55, veh);
-      const curContact = computeVehicleObbContact(ped.x, ped.y, 0.55, veh);
-      if (contact.surfaceDist > 0.35 && curContact.surfaceDist > 0.25) continue;
-      const d = Math.hypot(veh.x - ped.x, veh.y - ped.y);
-      if (d < closestDist) {
-        closestDist = d;
+      if (!this.isVehicleBlockingAhead(ped, veh, lookX, lookY)) continue;
+      const dx = veh.x - ped.x;
+      const dy = veh.y - ped.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < closestDistSq) {
+        closestDistSq = dSq;
         closestVeh = veh;
       }
     }
@@ -649,54 +947,72 @@ export class NpcPedestrianManager {
    * @param excludeActorId - 除外するアクターID
    * @returns 最寄り遮蔽アクターの距離と相対角（なければ null）
    */
+  /**
+   * 空間グリッドの単一セルバケットから最寄りの遮蔽アクターを探索する。
+   * @param ped 歩行NPC
+   * @param baseAngle 目標方向角
+   * @param bucket セル内のアクター候補配列
+   * @param excludeActorId 除外するアクターID
+   */
+  private scanActorBucketForBlocker(
+    ped: NpcPedestrian,
+    baseAngle: number,
+    bucket: ActorCandidate[],
+    excludeActorId: string | null | undefined,
+  ): void {
+    for (const a of bucket) {
+      if (a.id === ped.id || a.id === excludeActorId) continue;
+      const dx = a.x - ped.x;
+      const dy = a.y - ped.y;
+      if (Math.abs(dx) >= this.bestActorDist || Math.abs(dy) >= this.bestActorDist) continue;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= 1e-8 || dSq >= this.bestActorDistSq) continue;
+      const d = Math.sqrt(dSq);
+      const rel = angleDiff(baseAngle, Math.atan2(dy, dx));
+      if (Math.abs(rel) <= Math.PI * 0.42 && Math.abs(Math.sin(rel) * d) < 0.4 + a.radius + 0.15) {
+        this.bestActorDist = d;
+        this.bestActorDistSq = dSq;
+        this.bestActorRelAngle = rel;
+        this.bestActorFound = true;
+      }
+    }
+  }
+
+  /**
+   * 歩行NPCの進行方向前方を遮る他アクター（プレイヤー/NPC/ガード）を探索する
+   * @param ped 歩行NPC
+   * @param baseAngle 目標方向角
+   * @param goalDist 目標までの距離
+   * @param excludeActorId 除外するアクターID
+   * @returns 遮蔽アクターが見つかった場合は true（結果は bestActorDist/bestActorRelAngle に格納）
+   */
   private findNearestBlockingActor(
     ped: NpcPedestrian,
     baseAngle: number,
     goalDist: number,
     excludeActorId?: string | null,
-  ): { dist: number; relAngle: number } | null {
-    const candidates = this.collectBlockingActorCandidates();
-    let closestActorDist = Math.min(goalDist + 0.6, 2.8);
-    let closestRelAngle = 0;
-    let hasBlockingActor = false;
+  ): boolean {
+    const maxDist = Math.min(goalDist + 0.6, 2.8);
+    this.bestActorDist = maxDist;
+    this.bestActorDistSq = maxDist * maxDist;
+    this.bestActorRelAngle = 0;
+    this.bestActorFound = false;
 
-    for (const a of candidates) {
-      if (a.id === ped.id || a.id === excludeActorId) continue;
-      const dx = a.x - ped.x;
-      const dy = a.y - ped.y;
-      const d = Math.hypot(dx, dy);
-      if (d <= 1e-4 || d >= closestActorDist) continue;
-      const rel = angleDiff(baseAngle, Math.atan2(dy, dx));
-      if (Math.abs(rel) <= Math.PI * 0.42 && Math.abs(Math.sin(rel) * d) < 0.4 + a.radius + 0.15) {
-        closestActorDist = d;
-        closestRelAngle = rel;
-        hasBlockingActor = true;
+    const gx0 = Math.floor((ped.x - maxDist) * INV_ACTOR_GRID_CELL);
+    const gx1 = Math.floor((ped.x + maxDist) * INV_ACTOR_GRID_CELL);
+    const gy0 = Math.floor((ped.y - maxDist) * INV_ACTOR_GRID_CELL);
+    const gy1 = Math.floor((ped.y + maxDist) * INV_ACTOR_GRID_CELL);
+
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const bucket = this.actorGrid.get(spatialGridKey(gx, gy));
+        if (bucket && bucket.length > 0) {
+          this.scanActorBucketForBlocker(ped, baseAngle, bucket, excludeActorId);
+        }
       }
     }
 
-    return hasBlockingActor ? { dist: closestActorDist, relAngle: closestRelAngle } : null;
-  }
-
-  /**
-   * 回避判定対象となる生存アクター（プレイヤー/歩行NPC/ガード）座標リストを収集する
-   * 概要: 地上を歩行中のプレイヤー、生存歩行NPC、生存ガードの位置と半径を配列化して返す
-   * 理由: 候補収集ループを分離し findNearestBlockingActor の複雑度を下げるため
-   * @returns 候補アクター配列
-   */
-  private collectBlockingActorCandidates(): Array<{ id: string; x: number; y: number; radius: number }> {
-    const candidates: Array<{ id: string; x: number; y: number; radius: number }> = [];
-    for (const p of this.world.players.values()) {
-      if (p.alive && p.vehicleId === null && p.z - this.world.getGroundElevationAt(p.x, p.y) < 1.0) {
-        candidates.push({ id: p.id, x: p.x, y: p.y, radius: 0.45 });
-      }
-    }
-    for (const other of this.pedestrians) {
-      if (other.alive) candidates.push({ id: other.id, x: other.x, y: other.y, radius: 0.4 });
-    }
-    for (const g of this.world.guards) {
-      if (g.hp > 0) candidates.push({ id: g.id, x: g.x, y: g.y, radius: 0.4 });
-    }
-    return candidates;
+    return this.bestActorFound;
   }
 
   /**
@@ -734,14 +1050,16 @@ export class NpcPedestrianManager {
       ped.radius,
       ped.z,
     );
-    const altBlocked = this.world.isPointBlocked(
-      ped.x + Math.cos(candAlt) * 0.9,
-      ped.y + Math.sin(candAlt) * 0.9,
-      ped.radius,
-      ped.z,
-    );
-
-    const chosenSide: -1 | 1 = primaryBlocked && !altBlocked ? (-preferredSide as -1 | 1) : preferredSide;
+    let chosenSide: -1 | 1 = preferredSide;
+    if (primaryBlocked) {
+      const altBlocked = this.world.isPointBlocked(
+        ped.x + Math.cos(candAlt) * 0.9,
+        ped.y + Math.sin(candAlt) * 0.9,
+        ped.radius,
+        ped.z,
+      );
+      if (!altBlocked) chosenSide = -preferredSide as -1 | 1;
+    }
     ped.avoidSide = chosenSide;
     ped.avoidTimer = 0.45;
     return baseAngle + chosenSide * steerOffset;
@@ -778,10 +1096,17 @@ export class NpcPedestrianManager {
    * @param dt - 経過時間（秒）
    */
   updatePedestrians(dt: number): void {
-    const alivePlayers = Array.from(this.world.players.values()).filter((p) => p.alive);
+    this.alivePlayersBuf.length = 0;
+    for (const p of this.world.players.values()) {
+      if (p.alive) this.alivePlayersBuf.push(p);
+    }
+    this.rebuildActorSpatialGrid();
+    this.rebuildVehicleSpatialGrid();
+    this.gridsBuiltForTick = true;
+
     for (let i = this.pedestrians.length - 1; i >= 0; i--) {
       const ped = this.pedestrians[i];
-      this.updateSinglePedestrian(ped, i, dt, alivePlayers);
+      this.updateSinglePedestrian(ped, i, dt, this.alivePlayersBuf);
     }
     this.reactToFrameDangers();
   }
@@ -814,11 +1139,7 @@ export class NpcPedestrianManager {
     ped.tickTimers(dt);
     if ((ped.avoidTimer ?? 0) > 0) ped.avoidTimer = Math.max(0, (ped.avoidTimer ?? 0) - dt);
 
-    const pedGroundZ = ped.updateZPhysics(
-      dt,
-      (x, y) => this.world.getGroundElevationAt(x, y),
-      (x, y, r) => this.world.getVehicleTopAtPoint(x, y, r),
-    );
+    const pedGroundZ = ped.updateZPhysics(dt, this.groundElevFn, this.vehicleTopFn);
     if (ped.isWaterSubmerged(pedGroundZ, this.world.getTileAtWorld(ped.x, ped.y) === TileType.WATER)) {
       this.killPedestrian(ped);
       return;
@@ -842,16 +1163,26 @@ export class NpcPedestrianManager {
    */
   private shouldDespawnPedestrian(ped: NpcPedestrian, alivePlayers: PlayerEntity[]): boolean {
     if (alivePlayers.length === 0) return false;
-    const minDist = Math.min(...alivePlayers.map((p) => Math.hypot(p.x - ped.x, p.y - ped.y)));
+    let minDistSq = Infinity;
+    for (const p of alivePlayers) {
+      const dx = p.x - ped.x;
+      const dy = p.y - ped.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < minDistSq) minDistSq = dSq;
+    }
     const isPolicePed = POLICE_PED_ROLES.has(ped.role);
+    if (isPolicePed) {
+      return (
+        minDistSq >= POLICE_DESPAWN_DISTANCE * POLICE_DESPAWN_DISTANCE &&
+        this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
+      );
+    }
     const isBusyEmergency =
       ped.state === 'reviving' || ped.state === 'firefighting' || ped.state === 'returning_to_vehicle';
-
-    if (isPolicePed) {
-      return minDist >= POLICE_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y);
-    }
     return (
-      !isBusyEmergency && minDist >= PED_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
+      !isBusyEmergency &&
+      minDistSq >= PED_DESPAWN_DISTANCE * PED_DESPAWN_DISTANCE &&
+      this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
     );
   }
 
@@ -1391,8 +1722,13 @@ export class NpcPedestrianManager {
     if (targetPed) {
       return { targetPlayer: undefined, targetPed, targetCar: null, coords: { tx: targetPed.x, ty: targetPed.y } };
     }
-    const targetCar =
-      Array.from(this.world.vehicles.values()).find((veh) => veh.driverId === targetId && !veh.exploded) ?? null;
+    let targetCar: VehicleEntity | null = null;
+    for (const veh of this.world.vehicles.values()) {
+      if (veh.driverId === targetId && !veh.exploded) {
+        targetCar = veh;
+        break;
+      }
+    }
     const coords = targetCar ? { tx: targetCar.x, ty: targetCar.y } : null;
     return { targetPlayer: undefined, targetPed: null, targetCar, coords };
   }
@@ -2021,8 +2357,8 @@ export class NpcPedestrianManager {
    * @returns 進入不可なら true
    */
   private isBlockedPedTerrain(x: number, y: number, tile: TileType, radius: number, z: number): boolean {
-    if (this.world.isPointBlocked(x, y, radius, z)) return true;
-    return tile === TileType.BUILDING || tile === TileType.WATER || tile === TileType.RAIL;
+    if (tile === TileType.BUILDING || tile === TileType.WATER || tile === TileType.RAIL) return true;
+    return this.world.isPointBlocked(x, y, radius, z);
   }
 
   /**
@@ -2036,8 +2372,7 @@ export class NpcPedestrianManager {
   private findUnblockedWalkAngle(ped: NpcPedestrian, lookDist: number): number {
     const map = this.world.map;
     const tileSize = map.tileSize;
-    const turnCandidates = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI];
-    for (const offset of turnCandidates) {
+    for (const offset of TURN_CANDIDATES) {
       const candAngle = ped.angle + offset;
       const cx = ped.x + Math.cos(candAngle) * lookDist;
       const cy = ped.y + Math.sin(candAngle) * lookDist;

@@ -52,6 +52,7 @@ function getAtlasUvRect(kind: VfxKind, t: number): [number, number, number, numb
 
 interface ParticleSlot {
   active: boolean;
+  gpuDriven: boolean;
   kind: VfxKind;
   x: number;
   y: number;
@@ -84,9 +85,14 @@ class ParticlePoolBuffer {
   readonly posScaleAttr: THREE.InstancedBufferAttribute;
   readonly rotAlphaAttr: THREE.InstancedBufferAttribute;
   readonly uvRectAttr: THREE.InstancedBufferAttribute;
+  readonly velGravAttr: THREE.InstancedBufferAttribute;
+  readonly timingAttr: THREE.InstancedBufferAttribute;
+  readonly gpuExtraAttr: THREE.InstancedBufferAttribute;
   readonly slots: ParticleSlot[];
   private cursor = 0;
   private activeCount = 0;
+  private gpuTime = 0;
+  private readonly timeUniform = { value: 0 };
   private dummy = new THREE.Object3D();
   private color = new THREE.Color();
 
@@ -107,13 +113,22 @@ class ParticlePoolBuffer {
     this.posScaleAttr = new THREE.InstancedBufferAttribute(posScale, 4);
     this.rotAlphaAttr = new THREE.InstancedBufferAttribute(rotAlpha, 4);
     this.uvRectAttr = new THREE.InstancedBufferAttribute(uvRect, 4);
+    this.velGravAttr = new THREE.InstancedBufferAttribute(new Float32Array(maxInstances * 4), 4);
+    this.timingAttr = new THREE.InstancedBufferAttribute(new Float32Array(maxInstances * 4), 4);
+    this.gpuExtraAttr = new THREE.InstancedBufferAttribute(new Float32Array(maxInstances * 4), 4);
     this.posScaleAttr.setUsage(THREE.DynamicDrawUsage);
     this.rotAlphaAttr.setUsage(THREE.DynamicDrawUsage);
     this.uvRectAttr.setUsage(THREE.DynamicDrawUsage);
+    this.velGravAttr.setUsage(THREE.DynamicDrawUsage);
+    this.timingAttr.setUsage(THREE.DynamicDrawUsage);
+    this.gpuExtraAttr.setUsage(THREE.DynamicDrawUsage);
 
     geo.setAttribute('aPosScale', this.posScaleAttr);
     geo.setAttribute('aRotAlpha', this.rotAlphaAttr);
     geo.setAttribute('aUvRect', this.uvRectAttr);
+    geo.setAttribute('aVelGrav', this.velGravAttr);
+    geo.setAttribute('aTiming', this.timingAttr);
+    geo.setAttribute('aGpuExtra', this.gpuExtraAttr);
 
     const mat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -123,19 +138,86 @@ class ParticlePoolBuffer {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    const timeUniform = this.timeUniform;
     /**
-     * インスタンス単位の UV 矩形とフェードアルファをシェーダへ組み込む。
+     * インスタンス単位の UV 矩形・フェードアルファ・GPU 物理アニメーションをシェーダへ組み込む。
      * @param shader Three.js シェーダパラメータ
      */
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = timeUniform;
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nattribute vec4 aUvRect;\nattribute vec4 aRotAlpha;\nvarying float vInstanceAlpha;',
+          `#include <common>
+uniform float uTime;
+attribute vec4 aPosScale;
+attribute vec4 aUvRect;
+attribute vec4 aRotAlpha;
+attribute vec4 aVelGrav;
+attribute vec4 aTiming;
+attribute vec4 aGpuExtra;
+varying float vInstanceAlpha;
+varying float vGpuT;`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+float gpuAge = uTime - aTiming.x;
+bool isGpu = aTiming.y > 0.0;
+float gpuT = isGpu ? clamp(gpuAge / max(0.001, aTiming.y), 0.0, 1.0) : aRotAlpha.z;
+vGpuT = gpuT;
+if (isGpu) {
+  if (gpuAge < 0.0 || gpuAge >= aTiming.y) {
+    transformed = vec3(0.0);
+    vInstanceAlpha = 0.0;
+  } else {
+    float blastFlag = floor(aGpuExtra.z / 10.0);
+    float eased = blastFlag > 0.5 ? (1.0 - pow(1.0 - gpuT, 3.0)) : gpuT;
+    float sc = mix(aTiming.z, aTiming.w, eased);
+    float ax = aGpuExtra.w > 0.5 ? 0.92 : 1.0;
+    float ay = aGpuExtra.w > 0.5 ? 1.45 : 1.0;
+    float ang = aGpuExtra.x * gpuAge;
+    float cs = cos(ang);
+    float sn = sin(ang);
+    vec2 p2 = vec2(transformed.x * sc * ax, transformed.y * sc * ay);
+    transformed.x = p2.x * cs - p2.y * sn;
+    transformed.y = p2.x * sn + p2.y * cs;
+    vInstanceAlpha = aGpuExtra.y * (1.0 - gpuT);
+  }
+} else {
+  vInstanceAlpha = aRotAlpha.y;
+}`,
         )
         .replace(
           '#include <uv_vertex>',
-          `#include <uv_vertex>\nvInstanceAlpha = aRotAlpha.y;\n#ifdef USE_MAP\nvMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`,
+          `#include <uv_vertex>
+#ifdef USE_MAP
+float fCount = max(1.0, aRotAlpha.w);
+float fOff = fCount > 1.5 ? min(fCount - 1.0, floor(vGpuT * fCount)) : 0.0;
+vMapUv = vec2(aUvRect.x + fOff * aUvRect.z, aUvRect.y) + uv * aUvRect.zw;
+#endif`,
+        )
+        .replace(
+          '#include <project_vertex>',
+          `vec4 mvPosition = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  mvPosition = instanceMatrix * mvPosition;
+#endif
+if (aTiming.y > 0.0 && uTime >= aTiming.x && (uTime - aTiming.x) < aTiming.y) {
+  float a = uTime - aTiming.x;
+  float dy = aVelGrav.y * a - 0.5 * aVelGrav.w * a * a;
+  float dx = aVelGrav.x * a;
+  float dz = aVelGrav.z * a;
+  float gpuBounce = mod(aGpuExtra.z, 10.0);
+  if (mvPosition.y + dy < 0.0 && gpuBounce > 0.0) {
+    dy = -mvPosition.y + abs(mvPosition.y + dy) * gpuBounce;
+    dx *= 0.75;
+    dz *= 0.75;
+  }
+  mvPosition.xyz += vec3(dx, dy, dz);
+}
+mvPosition = modelViewMatrix * mvPosition;
+gl_Position = projectionMatrix * mvPosition;`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vInstanceAlpha;')
@@ -153,6 +235,7 @@ class ParticlePoolBuffer {
     for (let i = 0; i < maxInstances; i++) {
       this.slots[i] = {
         active: false,
+        gpuDriven: false,
         kind: 'spark',
         x: 0,
         y: 0,
@@ -185,12 +268,13 @@ class ParticlePoolBuffer {
    * オブジェクト生成・破棄を完全に排除した O(1) 割り当てを実現するため。
    * @param init 初期パラメータ（active と age を除く全フィールド）
    */
-  allocate(init: Omit<ParticleSlot, 'active' | 'age'>): void {
+  allocate(init: Omit<ParticleSlot, 'active' | 'age' | 'gpuDriven'>): void {
     const max = this.slots.length;
     const idx = this.cursor;
     this.cursor = (this.cursor + 1) % max;
     const s = this.slots[idx];
     s.active = true;
+    s.gpuDriven = true;
     s.kind = init.kind;
     s.x = init.x;
     s.y = init.y;
@@ -210,15 +294,79 @@ class ParticlePoolBuffer {
     s.gravity = init.gravity;
     s.bounce = init.bounce;
     s.colorHex = init.colorHex;
+    if (s.gpuDriven) {
+      this.writeGpuSpawnAttributes(s, idx);
+    } else {
+      (this.timingAttr.array as Float32Array)[idx * 4 + 1] = -1;
+      this.timingAttr.needsUpdate = true;
+    }
+  }
+
+  /**
+   * GPU 駆動パーティクルの初期属性をスポーン時に 1 回だけ書き込む
+   * @param s スロット
+   * @param index スロットインデックス
+   */
+  private writeGpuSpawnAttributes(s: ParticleSlot, index: number): void {
+    const base = index * 4;
+    this.dummy.position.set(s.x, RENDER_LAYERS.VFX.yOffset + s.z, s.y);
+    this.dummy.rotation.set(s.horizontal ? -Math.PI / 2 : -Math.PI / 3, 0, s.rotation);
+    this.dummy.scale.set(1, 1, 1);
+    this.dummy.updateMatrix();
+    this.mesh.setMatrixAt(index, this.dummy.matrix);
+    this.mesh.setColorAt(index, this.color.setHex(s.colorHex));
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+
+    const vgArr = this.velGravAttr.array as Float32Array;
+    vgArr[base + 0] = s.vx;
+    vgArr[base + 1] = s.vz;
+    vgArr[base + 2] = s.vy;
+    vgArr[base + 3] = s.gravity;
+    this.velGravAttr.needsUpdate = true;
+
+    const tArr = this.timingAttr.array as Float32Array;
+    tArr[base + 0] = this.gpuTime + s.delay;
+    tArr[base + 1] = Math.max(0.001, s.ttl);
+    tArr[base + 2] = s.startScale;
+    tArr[base + 3] = s.endScale;
+    this.timingAttr.needsUpdate = true;
+
+    const exArr = this.gpuExtraAttr.array as Float32Array;
+    exArr[base + 0] = s.spin;
+    exArr[base + 1] = s.startAlpha;
+    exArr[base + 2] = (s.kind === 'blast_ring' ? 10 : 0) + Math.min(9.9, s.bounce);
+    exArr[base + 3] = s.kind === 'fire_plume' ? 1 : 0;
+    this.gpuExtraAttr.needsUpdate = true;
+
+    const raArr = this.rotAlphaAttr.array as Float32Array;
+    raArr[base + 3] = ATLAS_CELL_MAP[s.kind].frames;
+    this.rotAlphaAttr.needsUpdate = true;
+
+    const psArr = this.posScaleAttr.array as Float32Array;
+    psArr[base + 0] = s.x;
+    psArr[base + 1] = s.y;
+    psArr[base + 2] = s.z;
+    psArr[base + 3] = Math.max(s.startScale, s.endScale);
+    this.posScaleAttr.needsUpdate = true;
+
+    const [u, v, w, h] = getAtlasUvRect(s.kind, 0);
+    const uvArr = this.uvRectAttr.array as Float32Array;
+    uvArr[base + 0] = u;
+    uvArr[base + 1] = v;
+    uvArr[base + 2] = w;
+    uvArr[base + 3] = h;
+    this.uvRectAttr.needsUpdate = true;
   }
 
   /**
    * パーティクルプール更新
    * @param dt 経過時間（秒）
-   * @description 全アクティブパーティクルの物理移動・寿命・描画属性を更新する。
-   * ゼロGCを維持するため、事前確保した型付き配列とダミー行列を直接書き換える。
+   * @description GPU 駆動スロットは uTime のみ更新し、CPU バウンド粒子のみ物理積分を行う。
    */
   update(dt: number): void {
+    this.gpuTime += dt;
+    this.timeUniform.value = this.gpuTime;
     let count = 0;
     let dirty = false;
     const psArr = this.posScaleAttr.array as Float32Array;
@@ -226,13 +374,10 @@ class ParticlePoolBuffer {
     const uvArr = this.uvRectAttr.array as Float32Array;
 
     for (let i = 0; i < this.slots.length; i++) {
-      const result = this.updateSlot(this.slots[i], i, dt, psArr, raArr, uvArr);
-      if (result === 'active') {
-        count++;
-        dirty = true;
-      } else if (result === 'expired') {
-        dirty = true;
-      }
+      const slot = this.slots[i];
+      const result = this.updateSlot(slot, i, dt, psArr, raArr, uvArr);
+      if (result === 'active') count++;
+      if (!slot.gpuDriven && result !== 'skip') dirty = true;
     }
 
     this.activeCount = count;
@@ -274,12 +419,15 @@ class ParticlePoolBuffer {
     s.age += dt;
     if (s.age >= s.ttl) {
       s.active = false;
-      this.dummy.scale.set(0, 0, 0);
-      this.dummy.updateMatrix();
-      this.mesh.setMatrixAt(index, this.dummy.matrix);
+      if (!s.gpuDriven) {
+        this.dummy.scale.set(0, 0, 0);
+        this.dummy.updateMatrix();
+        this.mesh.setMatrixAt(index, this.dummy.matrix);
+      }
       return 'expired';
     }
 
+    if (s.gpuDriven) return 'active';
     this.stepSlotPhysics(s, dt);
     this.writeSlotAttributes(s, index, psArr, raArr, uvArr);
     return 'active';
@@ -347,7 +495,7 @@ class ParticlePoolBuffer {
     raArr[base + 0] = s.rotation;
     raArr[base + 1] = alpha;
     raArr[base + 2] = t;
-    raArr[base + 3] = 1;
+    raArr[base + 3] = ATLAS_CELL_MAP[s.kind].frames;
 
     const [u, v, w, h] = getAtlasUvRect(s.kind, t);
     uvArr[base + 0] = u;

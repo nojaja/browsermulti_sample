@@ -12,10 +12,10 @@
   },
   "spec": {
     "name": "勢力専用車",
-    "maxSpeed": 30,
-    "accel": 20,
+    "maxSpeed": 42,
+    "accel": 32,
     "turnRate": 3.1,
-    "maxHp": 150,
+    "maxHp": 300,
     "massRatio": 1.1,
     "rearEndStability": 2.2,
     "brakeFriction": 2.5,

@@ -165,6 +165,33 @@ function buildRoadCornerCurb() {
 }
 
 /**
+ * 駅前広場風のタイル状舗装テクスチャ（64x64 インターロッキング・御影石タイル）
+ */
+function buildPlazaPavement() {
+  const png = createPng(64);
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
+      const tx = Math.floor(x / 16);
+      const ty = Math.floor(y / 16);
+      const isSeam = x % 16 === 0 || y % 16 === 0;
+      const isSubSeam = (tx + ty) % 2 === 0 ? x % 8 === 0 : y % 8 === 0;
+      const tileTone = ((tx * 7 + ty * 13) % 3) * 6;
+      const noise = hash2d(x, y, 303);
+      const grain = noise > 0.8 ? 5 : noise < 0.2 ? -5 : 0;
+      if (isSeam) {
+        setPixel(png, x, y, 118, 126, 138, 255);
+      } else if (isSubSeam) {
+        setPixel(png, x, y, 136, 145, 158, 255);
+      } else {
+        const base = 172 + tileTone + grain;
+        setPixel(png, x, y, base, base + 4, base + 9, 255);
+      }
+    }
+  }
+  return png;
+}
+
+/**
  * 道路・交差点・地形テクスチャを public/assets/terrain/ に生成し、マニフェスト行配列を返す
  */
 export function generateAllTerrainTextures(outAssetsDir) {
@@ -173,6 +200,7 @@ export function generateAllTerrainTextures(outAssetsDir) {
 
   const specs = [
     { file: 'ground_base.png', png: buildGroundBase(), notes: '64x64 sidewalk & base ground tile' },
+    { file: 'plaza_pavement.png', png: buildPlazaPavement(), notes: '64x64 station plaza tiled stone pavement' },
     { file: 'road_asphalt.png', png: buildRoadAsphalt(), notes: '64x64 asphalt road surface tile' },
     { file: 'building_window_noon.png', png: buildBuildingWindow(false), notes: '64x64 daytime building facade' },
     { file: 'building_window_night.png', png: buildBuildingWindow(true), notes: '64x64 nighttime building facade' },

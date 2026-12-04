@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { WorldState, computeVehicleObbContact } from '../src/game/WorldState';
+import { describe, expect, it } from 'vitest';
+import { VEHICLES, type VehicleCategory } from '../src/game/constants';
+import { computeVehicleObbContact, WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
-import { VEHICLES, VehicleCategory } from '../src/game/constants';
 import { TileType } from '../src/map/MapData';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * テスト用ワールド生成
@@ -352,15 +353,19 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
     const world = createTestWorld();
     const { tx, ty } = findBuildingWithLeftClearance(world);
     const ts = world.map.tileSize;
-    const wallLeftEdge = tx * ts;
+    const centerY = (ty + 0.5) * ts;
+    const hitBox = world.map.buildingBoxes?.find(
+      (b) => centerY >= b.minY && centerY <= b.maxY && tx * ts >= b.minX && tx * ts <= b.maxX,
+    );
+    const wallLeftEdge = hitBox ? hitBox.minX : tx * ts;
     const p1 = world.addPlayer('p1', 'Driver', false);
 
     // 建物左壁のすぐ横に車を配置し、左側から別の車を高速でぶつける
-    const car = world.spawnVehicle('sedan', wallLeftEdge - 1.5, (ty + 0.5) * ts, Math.PI / 2);
+    const car = world.spawnVehicle('sedan', wallLeftEdge - 1.5, centerY, Math.PI / 2);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 
-    const rammer = world.spawnVehicle('truck', wallLeftEdge - 3.6, (ty + 0.5) * ts, 0);
+    const rammer = world.spawnVehicle('truck', wallLeftEdge - 3.6, centerY, 0);
     rammer.vx = 20;
 
     for (let i = 0; i < 10; i++) {
@@ -413,10 +418,19 @@ describe('車両同士の衝突角度に合わせた反作用押し出し仕様'
   it('斜めに配置された車両へ衝突すると、OBBの衝突角度に合わせた法線方向へ反作用で押し出される', () => {
     const world = createTestWorld();
     world.vehicles.clear();
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 2,
+      halfHeightTiles: 2,
+      allowedTiles: [TileType.ROAD, TileType.PARK, TileType.SIDEWALK],
+    });
+    expect(area).not.toBeNull();
+    if (!area) return;
+    const ox = area.x;
+    const oy = area.y;
 
     // 斜め45度 (Math.PI / 4) を向いて停止している車両Bの側面に対して、車両Aを東向き(angle=0)で衝突させる
-    const b = world.spawnVehicle('sedan', 50, 50, Math.PI / 4);
-    const a = world.spawnVehicle('sedan', 46.5, 50, 0);
+    const b = world.spawnVehicle('sedan', ox, oy, Math.PI / 4);
+    const a = world.spawnVehicle('sedan', ox - 3.5, oy, 0);
     a.vx = 16;
     a.vy = 0;
 
@@ -426,25 +440,34 @@ describe('車両同士の衝突角度に合わせた反作用押し出し仕様'
 
     // Bの側面法線は (cos(-PI/4), sin(-PI/4)) = (+0.707, -0.707) 側を向いているため、
     // Bは +X だけでなく衝突角度に応じた -Y 方向にも押し出され、Aも反対の法線成分 (+Y側) へ弾かれる
-    expect(b.x).toBeGreaterThan(50.2);
-    expect(b.y).toBeLessThan(49.85);
+    expect(b.x).toBeGreaterThan(ox + 0.2);
+    expect(b.y).toBeLessThan(oy - 0.15);
     expect(a.vy).toBeGreaterThan(0.3);
   });
 
   it('NPC車両に低速〜中速で衝突した場合も、反作用による押し出し速度が消されず押し出される方向に動く', () => {
     const world = createTestWorld();
     world.vehicles.clear();
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 2,
+      halfHeightTiles: 2,
+      allowedTiles: [TileType.ROAD, TileType.PARK, TileType.SIDEWALK],
+    });
+    expect(area).not.toBeNull();
+    if (!area) return;
+    const ox = area.x;
+    const oy = area.y;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 50;
-    p1.y = 85;
+    p1.x = ox;
+    p1.y = oy + 35;
 
     // 北向きで停止（または低速）しているNPC車両に、重いトラックが東向きで衝突する
-    const npcTarget = world.npcManager.spawnNpcVehicle('compact', 50, 50, -Math.PI / 2);
+    const npcTarget = world.npcManager.spawnNpcVehicle('compact', ox, oy, -Math.PI / 2);
     npcTarget.vx = 0;
     npcTarget.vy = 0;
     const startX = npcTarget.x;
 
-    const rammer = world.spawnVehicle('truck', 46.2, 50, 0);
+    const rammer = world.spawnVehicle('truck', ox - 3.8, oy, 0);
     rammer.vx = 10;
     rammer.vy = 0;
 
@@ -503,10 +526,16 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
   it('オフセット正面衝突では接触点ズレにより角速度omegaと小さなヨー角変化が生じ、その後収束する', () => {
     const world = createTestWorld();
     world.vehicles.clear();
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 3,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
+    if (!area) throw new Error();
 
     // わずかに Y 軸がズレた状態で正面衝突
-    const a = world.spawnVehicle('sedan', 46, 50, 0);
-    const b = world.spawnVehicle('sedan', 54, 50.65, Math.PI);
+    const a = world.spawnVehicle('sedan', area.x - 4, area.y, 0);
+    const b = world.spawnVehicle('sedan', area.x + 4, area.y + 0.65, Math.PI);
     a.vx = 18;
     a.vy = 0;
     b.vx = -18;
@@ -532,10 +561,16 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
   it('斜め衝突では接線摩擦と回転モーメントにより角速度が生じ、横滑りは異方性摩擦で素早く減衰する', () => {
     const world = createTestWorld();
     world.vehicles.clear();
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 3,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
+    if (!area) throw new Error();
 
-    const a = world.spawnVehicle('sedan', 46, 50, 0);
+    const a = world.spawnVehicle('sedan', area.x - 4, area.y, 0);
     const angleB = (145 * Math.PI) / 180;
-    const b = world.spawnVehicle('sedan', 50 - Math.cos(angleB) * 4.5, 50.5 - Math.sin(angleB) * 4.5, angleB);
+    const b = world.spawnVehicle('sedan', area.x - Math.cos(angleB) * 4.5, area.y + 0.5 - Math.sin(angleB) * 4.5, angleB);
     a.vx = 18;
     a.vy = 0;
     b.vx = Math.cos(angleB) * 15;
@@ -563,7 +598,12 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
   it('質量差のある正面衝突では軽い車が大きく跳ね返され、重い車は押し戻されにくい', () => {
     const world = createTestWorld();
     world.vehicles.clear();
-
+    world.map.buildingBoxes = undefined;
+    for (let ty = 11; ty <= 13; ty++) {
+      for (let tx = 10; tx <= 15; tx++) {
+        world.map.tiles[ty * world.map.width + tx] = TileType.ROAD;
+      }
+    }
     const light = world.spawnVehicle('compact', 45, 50, 0);
     const heavy = world.spawnVehicle('truck', 55, 50, Math.PI);
     light.vx = 16;
@@ -589,12 +629,24 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
 describe('ジャンプ中の弾丸回避仕様', () => {
   it('プレイヤーはジャンプ中の間は銃弾が当たらず、着地後は銃弾が当たる', () => {
     const world = createTestWorld();
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 3,
+      halfHeightTiles: 3,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
+    if (!area) throw new Error();
     const shooter = world.addPlayer('p1', 'Shooter', false);
     const target = world.addPlayer('p2', 'Jumper', false);
     shooter.invulnTimer = 0;
     target.invulnTimer = 0;
+    if (area) {
+      shooter.x = area.x - 4;
+      shooter.y = area.y;
+      shooter.z = world.getGroundElevationAt(shooter.x, shooter.y);
+    }
     target.x = shooter.x + 6;
     target.y = shooter.y;
+    target.z = world.getGroundElevationAt(target.x, target.y);
     const initialHp = target.hp;
 
     // ターゲットをジャンプさせる

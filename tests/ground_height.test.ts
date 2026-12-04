@@ -20,8 +20,8 @@ describe('エンティティの接地高さは描画している地形メッシ�
   });
 
   it('スロープ区画 (セル双線形と地形メッシュがずれる地点) でもメッシュの高さを返す', () => {
-    // 渋谷: (128.5, 372.5) はセル双線形 5.73m / 地形メッシュ 5.87m
-    const [x, y] = [128.5, 372.5];
+    // 渋谷: (147, 347) は道路嵩上げのないスロープ区画で、セル双線形と地形メッシュが 0.12m ずれる地点
+    const [x, y] = [147, 347];
     expect(Math.abs((surface?.evaluate(x, y).z ?? 0) - (surface?.meshHeightAt(x, y) ?? 0))).toBeGreaterThan(0.1);
     expect(world.getGroundElevationAt(x, y)).toBeCloseTo(surface?.meshHeightAt(x, y) ?? Number.NaN, 6);
   });

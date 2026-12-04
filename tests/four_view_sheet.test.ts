@@ -5,10 +5,10 @@ import {
   type Canvas,
   composeFourViewSheet,
   conformViewsToHull,
-  fitViewsToTop,
   createCanvas,
   deriveFourViewDims,
   fillRect,
+  fitViewsToTop,
   getPixel,
   measureOpaqueBounds,
   readPng,
@@ -241,7 +241,9 @@ describe('assets_src/<cat>/<id>/ の 4面図から寸法なしで現行スライ
     assets: Record<string, { path: string; sliceW: number; sliceH: number; sliceCount: number }>;
   };
   // blueprint 由来 (legacy スライサー) のソースだけが対象。提供された 4面図 (cook) は着色規則が異なる
-  const targets = Object.entries(meta.assets).filter(([key]) => fs.existsSync(fourViewPath(key)) && !isDeliveredSheet(key));
+  const targets = Object.entries(meta.assets).filter(
+    ([key]) => fs.existsSync(fourViewPath(key)) && !isDeliveredSheet(key),
+  );
 
   it('対象の 4面図が存在する', () => {
     expect(targets.length).toBeGreaterThanOrEqual(43);

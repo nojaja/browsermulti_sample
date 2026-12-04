@@ -1,16 +1,12 @@
-import { describe, it, expect } from 'vitest';
-import * as THREE from 'three';
+import type * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
+import { computeSlipIntensity, computeWheelPositions, SkidMarkSystem } from '../src/engine/SkidMarkSystem';
+import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
-import { buildHostSnapshotEntities, applyInterpolatedSnapshot } from '../src/net/PeerSync';
-import {
-  SkidMarkSystem,
-  computeWheelPositions,
-  computeSlipIntensity,
-} from '../src/engine/SkidMarkSystem';
+import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/net/PeerSync';
 
 /**
  * テスト用ワールド生成
@@ -78,9 +74,17 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
         { x: i, y: 0.04, z: 0.3 },
         { x: i + 1, y: 0.04, z: 0 },
         { x: i + 1, y: 0.04, z: 0.3 },
-        0, 0.25, i, i + 1,
-        0.1, 0.1, 0.1, 0.7, 0.7,
-        i * 0.1, 30
+        0,
+        0.25,
+        i,
+        i + 1,
+        0.1,
+        0.1,
+        0.1,
+        0.7,
+        0.7,
+        i * 0.1,
+        30,
       );
     }
     expect(sys.getTotalSegmentsPushed()).toBe(20);
