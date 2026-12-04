@@ -27,19 +27,44 @@ function createTestWorld() {
  * @param world - 探索対象の WorldState インスタンス
  * @returns 見つかった開放座標。見つからない場合はフォールバック座標
  */
+/**
+ * 指定座標と上下左右4mが開けているか判定する
+ * @param world - 探索対象の WorldState インスタンス
+ * @param cx - 中心 X 座標
+ * @param cy - 中心 Y 座標
+ * @returns 周囲が開けていれば true
+ */
+function isSpotOpen(world: WorldState, cx: number, cy: number): boolean {
+  const baseZ = world.getGroundElevationAt(cx, cy);
+  /**
+   * 障害物が無く平坦か判定する
+   * @param x X座標
+   * @param y Y座標
+   * @returns 平坦かつ開放されていれば true
+   */
+  const flat = (x: number, y: number): boolean =>
+    !world.isPointBlocked(x, y, 2.0, baseZ) && Math.abs(world.getGroundElevationAt(x, y) - baseZ) < 0.01;
+  return flat(cx, cy) && flat(cx + 4, cy) && flat(cx - 4, cy) && flat(cx, cy + 4) && flat(cx, cy - 4);
+}
+
+/**
+ * 開放地点を探索する
+ * @param world - 探索対象の WorldState インスタンス
+ * @returns 見つかった開放座標
+ */
 function findOpenSpot(world: WorldState): { x: number; y: number } {
   const { map } = world;
-  for (let ty = 4; ty < map.height - 4; ty++) {
-    for (let tx = 4; tx < map.width - 4; tx++) {
+  const pb = map.playableBounds;
+  const pad = pb?.hasBorder;
+  const minTx = pad ? Math.ceil(pb.minX / map.tileSize) + 2 : 4;
+  const maxTx = pad ? Math.floor(pb.maxX / map.tileSize) - 2 : map.width - 4;
+  const minTy = pad ? Math.ceil(pb.minY / map.tileSize) + 2 : 4;
+  const maxTy = pad ? Math.floor(pb.maxY / map.tileSize) - 2 : map.height - 4;
+  for (let ty = minTy; ty < maxTy; ty++) {
+    for (let tx = minTx; tx < maxTx; tx++) {
       const cx = (tx + 0.5) * map.tileSize;
       const cy = (ty + 0.5) * map.tileSize;
-      if (
-        !world.isPointBlocked(cx, cy, 2.0) &&
-        !world.isPointBlocked(cx + 4, cy, 2.0) &&
-        !world.isPointBlocked(cx - 4, cy, 2.0) &&
-        !world.isPointBlocked(cx, cy + 4, 2.0) &&
-        !world.isPointBlocked(cx, cy - 4, 2.0)
-      ) {
+      if (isSpotOpen(world, cx, cy)) {
         return { x: cx, y: cy };
       }
     }

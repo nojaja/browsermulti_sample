@@ -69,6 +69,8 @@ export interface CrosswalkArea {
   width: number;
   /** 車道に沿う方向の長さ（縞の長さ）[m] */
   depth: number;
+  /** スクランブル交差点の斜め横断歩道か */
+  isScramble?: boolean;
 }
 
 /**
@@ -99,8 +101,8 @@ export interface LaneNetwork {
   paths: Map<string, LanePath>;
   /** 横断歩道（歩行者が車道を渡れる場所） */
   crosswalks: CrosswalkArea[];
-  /** ノードの位置と信号の有無（信号・停止線の判定に使う） */
-  nodes: Map<string, { x: number; y: number; hasTrafficLight: boolean }>;
+  /** ノードの位置・信号の有無・交差点バリエーション（信号・停止線の判定に使う） */
+  nodes: Map<string, { x: number; y: number; hasTrafficLight: boolean; override?: MapNode['override'] }>;
   /**
    * 最寄りの車線（heading を渡すと進行方向が 90° 以内の車線だけ。対向車線を選ばない）
    * @param x ワールド X
@@ -562,12 +564,19 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
     nodes,
     edges.filter((e) => e.kind === 'road' && e.elevationMode === 'ground'),
   ).layer3DecalPlacements
-    .filter((d) => d.kind === 'crosswalk')
-    .map((d) => ({ x: d.x, y: d.y, angle: d.angle, width: d.width ?? 6, depth: CROSSWALK_DEPTH }));
+    .filter((d) => d.kind === 'crosswalk' || d.kind === 'scramble_crosswalk')
+    .map((d) => ({
+      x: d.x,
+      y: d.y,
+      angle: d.angle,
+      width: d.width ?? 6,
+      depth: CROSSWALK_DEPTH,
+      isScramble: d.kind === 'scramble_crosswalk',
+    }));
   return {
     paths,
     crosswalks,
-    nodes: new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, hasTrafficLight: Boolean(n.hasTrafficLight) }])),
+    nodes: new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, hasTrafficLight: Boolean(n.hasTrafficLight), override: n.override }])),
     /**
      * 指定座標から最寄りの車線を返す
      * @param x X 座標

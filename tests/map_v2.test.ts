@@ -11,12 +11,12 @@ import {
 } from '../src/map/MapData';
 
 describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
-  it('山手線全域マップ (yamanote_full) は v3 チャンク (200m) 単位の 350x600 タイルで生成される', () => {
+  it('山手線全域マップ (yamanote_full) は v3 チャンク (200m) 単位の 450x700 タイルで生成される', () => {
     const full = generateCityMap('yamanote_full');
-    expect(full.width).toBe(350);
-    expect(full.height).toBe(600);
+    expect(full.width).toBe(450);
+    expect(full.height).toBe(700);
     expect(full.chunkSize).toBe(16);
-    const tileCount = 350 * 600;
+    const tileCount = 450 * 700;
     expect(full.baseElevations).toHaveLength(tileCount);
     expect(full.elevatedTiles).toHaveLength(tileCount);
     expect(full.medianTiles).toHaveLength(tileCount);
@@ -218,8 +218,8 @@ describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
   it('テスト専用マップ (test_layers) には段差(0/1/2)・立体インフラ・地上幹線/生活道路・ミクロ抜け道がすべて含まれる', () => {
     const map = generateCityMap('test_layers');
     expect(map.id).toBe('test_layers');
-    expect(map.width).toBe(100);
-    expect(map.height).toBe(100);
+    expect(map.width).toBe(200);
+    expect(map.height).toBe(200);
 
     // 1. 段差 (baseElevations 0, 1, 2)。v3 は地形セル標高から段差を導出し、坂タイルは生成しない
     const elevs = new Set<number>();

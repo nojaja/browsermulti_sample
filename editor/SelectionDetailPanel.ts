@@ -91,9 +91,17 @@ export function renderSelectionDetail(
     return;
   }
   if (sel.kind === 'node') {
+    const curOv = sel.override ?? '';
     panel.innerHTML =
-      `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)` +
+      `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)<br/>` +
+      `<b>交差点バリエーション:</b><br/>` +
+      `<select id="detail-node-override" style="${SELECT_STYLE}">` +
+      optionHtml('', '通常交差点 (デフォルト)', curOv === '') +
+      optionHtml('no_crosswalk', '歩道無し交差点', curOv === 'no_crosswalk') +
+      optionHtml('scramble', 'スクランブル交差点', curOv === 'scramble') +
+      `</select>` +
       DELETE_BTN_HTML;
+    bindNodeDetail(layerCtrl, onEdited);
     bindDeleteButton(layerCtrl, onEdited);
   } else if (sel.kind === 'object') {
     panel.innerHTML = objectDetailHtml(sel, manifest) + DELETE_BTN_HTML;
@@ -113,6 +121,21 @@ export function renderSelectionDetail(
     bindEdgeDetail(layerCtrl, onEdited);
     bindDeleteButton(layerCtrl, onEdited);
   }
+}
+
+/**
+ * 処理名: ノード詳細の入力配線
+ * @param layerCtrl 編集コントローラ
+ * @param onEdited 編集後の再描画処理
+ */
+function bindNodeDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
+  const ovSel = document.getElementById('detail-node-override') as HTMLSelectElement | null;
+  ovSel?.addEventListener('change', () => {
+    const val = ovSel.value;
+    const override = val === 'no_crosswalk' || val === 'scramble' ? val : undefined;
+    layerCtrl.updateSelectedNode({ override });
+    onEdited();
+  });
 }
 
 /**
@@ -253,6 +276,7 @@ function tileDetailHtml(sel: TileSel): string {
     optionHtml('plaza', '広場', curRole === 'plaza') +
     optionHtml('water', '水域', curRole === 'water') +
     optionHtml('industrial', '工業・倉庫', curRole === 'industrial') +
+    optionHtml('station', '駅', curRole === 'station') +
     `</select>`
   );
 }
@@ -387,6 +411,7 @@ function edgeDetailHtml(sel: EdgeSel): string {
     `<select id="detail-edge-elev" style="${SELECT_STYLE}">` +
     optionHtml('ground', '地上 (タイル標高に追随)', sel.elevationMode === 'ground') +
     optionHtml('viaduct', '高架橋 (タイル+10m)', sel.elevationMode === 'viaduct') +
+    optionHtml('ramp', '取付道路 (地上〜高架接続)', sel.elevationMode === 'ramp') +
     optionHtml('custom', '高さ指定 (差分でトンネル/崖自動判別)', sel.elevationMode === 'custom') +
     `</select><br/>` +
     customHeightHtml +

@@ -3,6 +3,7 @@ import {
   type AssetManifest,
   type BlueprintSlot,
   CHUNK_METERS,
+  getPlayableWorldBounds,
   type MapProject,
   PLACEMENT_BLOCK_METERS,
   type RoadProfileId,
@@ -319,6 +320,31 @@ function drawChunkGrid(dc: DrawContext): void {
     ctx.lineTo(sx1, sy);
     ctx.stroke();
   }
+  drawPlayableBorderOverlay(dc);
+}
+
+/**
+ * 処理名: 外周1チャンク（進入禁止エリア）のオーバーレイ描画
+ * @param dc 描画コンテキスト
+ */
+function drawPlayableBorderOverlay(dc: DrawContext): void {
+  const { ctx, project: p } = dc;
+  const bounds = getPlayableWorldBounds(p.spec.chunksX, p.spec.chunksY, Boolean(p.spec.hasBorderPadding));
+  if (!bounds.hasBorder) return;
+  const [x0, y0] = dc.toScreen(0, 0);
+  const [x1, y1] = dc.toScreen(p.spec.chunksX * CHUNK_METERS, p.spec.chunksY * CHUNK_METERS);
+  const [px0, py0] = dc.toScreen(bounds.minX, bounds.minY);
+  const [px1, py1] = dc.toScreen(bounds.maxX, bounds.maxY);
+
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.08)';
+  ctx.fillRect(x0, y0, x1 - x0, py0 - y0);
+  ctx.fillRect(x0, py1, x1 - x0, y1 - py1);
+  ctx.fillRect(x0, py0, px0 - x0, py1 - py0);
+  ctx.fillRect(px1, py0, x1 - px1, py1 - py0);
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px0, py0, px1 - px0, py1 - py0);
 }
 
 /**
@@ -348,6 +374,25 @@ function drawGraph(dc: DrawContext): void {
  * 処理名: ノード描画
  * @param dc 描画コンテキスト
  */
+/**
+ * 処理名: ノード表示色決定
+ * @param node ノード
+ * @param isHovered ホバー中か
+ * @param isSelected 選択中か
+ * @returns CSS カラー文字列
+ */
+function resolveNodeColor(node: MapProject['nodes'][number], isHovered: boolean, isSelected: boolean): string {
+  if (isSelected) return SELECTED_COLOR;
+  if (isHovered) return HOVER_COLOR;
+  if (node.override === 'scramble') return '#ec4899';
+  if (node.override === 'no_crosswalk') return '#64748b';
+  return '#f8fafc';
+}
+
+/**
+ * 処理名: グラフノード描画
+ * @param dc 描画コンテキスト
+ */
 function drawNodes(dc: DrawContext): void {
   const { ctx } = dc;
   // 選択中の線の末端も選択色で表示する
@@ -356,11 +401,21 @@ function drawNodes(dc: DrawContext): void {
     const [sx, sy] = dc.toScreen(node.x, node.y);
     const isHovered = dc.hoverTarget?.kind === 'node' && dc.hoverTarget.id === node.id;
     const isSelected = (dc.sel?.kind === 'node' && dc.sel.id === node.id) || selectedEnds.has(node.id);
-    const baseColor = isHovered ? HOVER_COLOR : '#f8fafc';
-    ctx.fillStyle = isSelected ? SELECTED_COLOR : baseColor;
+    const r = Math.max(4, 6 * dc.zoom);
+    ctx.fillStyle = resolveNodeColor(node, isHovered, isSelected);
     ctx.beginPath();
-    ctx.arc(sx, sy, Math.max(4, 6 * dc.zoom), 0, Math.PI * 2);
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fill();
+    if (node.override === 'scramble') {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx - r * 0.6, sy - r * 0.6);
+      ctx.lineTo(sx + r * 0.6, sy + r * 0.6);
+      ctx.moveTo(sx + r * 0.6, sy - r * 0.6);
+      ctx.lineTo(sx - r * 0.6, sy + r * 0.6);
+      ctx.stroke();
+    }
   }
 }
 

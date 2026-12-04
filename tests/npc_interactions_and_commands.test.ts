@@ -57,17 +57,17 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   it('カーシーフが勢力車を強奪すると同勢力メンバーが即座に交戦を開始する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 60;
-    p1.y = 60;
+    p1.x = 260;
+    p1.y = 260;
     const gz = world.map.gangZones[0];
 
-    const gangCar = world.npcManager.spawnNpcVehicle('gang_car', 30, 30, 0);
+    const gangCar = world.npcManager.spawnNpcVehicle('gang_car', 230, 230, 0);
     gangCar.gangId = gz.id;
     gangCar.aiDriver!.gangId = gz.id;
     gangCar.vx = 0;
 
-    const ally = world.npcManager.spawnPedestrian('gang_member', 30, 36, gz.id, 'pistol');
-    const thief = world.npcManager.spawnPedestrian('car_thief', 28.5, 30);
+    const ally = world.npcManager.spawnPedestrian('gang_member', 230, 236, gz.id, 'pistol');
+    const thief = world.npcManager.spawnPedestrian('car_thief', 228.5, 230);
     thief.state = 'steal_car';
     thief.targetId = gangCar.id;
 
@@ -102,13 +102,13 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   it('§6 エンジン制御コマンド: GOTO_AREA, FOLLOW_CAR, STAY_IN_CAR, AGGRESSION, MAX_SPEED, BRAKE, JAMMED_ACCELERATOR が機能する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 45;
-    p1.y = 45;
-    const npc = world.npcManager.spawnNpcVehicle('sedan', 20, 20, 0);
-    const target = world.spawnVehicle('sports', 50, 20, 0);
+    p1.x = 245;
+    p1.y = 245;
+    const npc = world.npcManager.spawnNpcVehicle('sedan', 220, 220, 0);
+    const target = world.spawnVehicle('sports', 250, 220, 0);
 
     // GOTO_AREA_IN_CAR
-    world.npcManager.gotoAreaInCar(npc.id, 60, 20);
+    world.npcManager.gotoAreaInCar(npc.id, 260, 220);
     expect(npc.aiDriver?.missionOrder).toBe('goto_area');
 
     // FOLLOW_CAR_IN_CAR
@@ -203,12 +203,12 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   it('歩道上のカーシーフは近くの車両を発見すると強奪状態(steal_car)へ遷移する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 30;
-    p1.y = 40;
-    const car = world.npcManager.spawnNpcVehicle('sedan', 40, 40, 0);
+    p1.x = 230;
+    p1.y = 240;
+    const car = world.npcManager.spawnNpcVehicle('sedan', 240, 240, 0);
     car.vx = 0;
     car.vy = 0;
-    const thief = world.npcManager.spawnPedestrian('car_thief', 46, 40);
+    const thief = world.npcManager.spawnPedestrian('car_thief', 246, 240);
     expect(thief.state).toBe('walk');
 
     world.step(1 / 60);
@@ -219,13 +219,13 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   it('カーシーフに車両を奪われたプレイヤーは2秒間、NPCは2秒間気絶状態になる', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const playerCar = world.spawnVehicle('sedan', 40, 40, 0, false);
+    const playerCar = world.spawnVehicle('sedan', 240, 240, 0, false);
     playerCar.driverId = p1.id;
     p1.vehicleId = playerCar.id;
     p1.x = playerCar.x;
     p1.y = playerCar.y;
 
-    const thief1 = world.npcManager.spawnPedestrian('car_thief', 38.5, 40);
+    const thief1 = world.npcManager.spawnPedestrian('car_thief', 238.5, 240);
     thief1.state = 'steal_car';
     thief1.targetId = playerCar.id;
 
@@ -236,10 +236,10 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     expect(p1.stunTimer).toBeCloseTo(2.0, 1);
 
     // NPC車両がカーシーフに奪われた場合も2秒間気絶(knockdown/downed)になる
-    const npcCar = world.npcManager.spawnNpcVehicle('compact', 70, 40, 0, 'civilian');
+    const npcCar = world.npcManager.spawnNpcVehicle('compact', 270, 240, 0, 'civilian');
     npcCar.vx = 0;
     npcCar.vy = 0;
-    const thief2 = world.npcManager.spawnPedestrian('car_thief', 68.5, 40);
+    const thief2 = world.npcManager.spawnPedestrian('car_thief', 268.5, 240);
     thief2.state = 'steal_car';
     thief2.targetId = npcCar.id;
 

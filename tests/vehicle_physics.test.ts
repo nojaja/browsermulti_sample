@@ -387,9 +387,14 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
 
   it('モバイル左スティック操舵(TOUCH_DIRECT_STEER): 進行方向にスティックを向けると車両がその方向へ旋回して進む', () => {
     const world = makeWorld();
+    world.vehicles.clear();
+    const spot = findOpenFlatArea(world, {
+      halfWidthTiles: 2,
+      halfHeightTiles: 1,
+      allowedTiles: [TileType.ROAD],
+    })!;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    // 車両は道路上 (18, 18) に右向き (angle = 0) で配置
-    const car = world.spawnVehicle('sedan', 18, 18, 0);
+    const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 
@@ -418,8 +423,8 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     expect(car.vy).toBeGreaterThan(2);
 
     // 3. 反対向き (下向き angle = +PI/2) の車両に上方向 (moveX = 0, moveY = -1) へスティックを倒す -> 旋回して上向きに進む
-    car.x = 18;
-    car.y = 18;
+    car.x = spot.x;
+    car.y = spot.y;
     car.vx = 0;
     car.vy = 0;
     car.angle = Math.PI / 2;
@@ -434,8 +439,8 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     expect(car.vy).toBeLessThan(-2);
 
     // 4. TOUCH_DIRECT_STEER 無効時（2ペダル/キーボード）は従来の左右ステア＋前後アクセルとして動作
-    car.x = 18;
-    car.y = 18;
+    car.x = spot.x;
+    car.y = spot.y;
     car.vx = 0;
     car.vy = 0;
     car.angle = 0;
@@ -451,8 +456,8 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     expect(car.vx).toBeGreaterThan(0);
 
     // 5. TOUCH_REVERSE 有効時はスティックを倒した方向へバックで進む
-    car.x = 18;
-    car.y = 18;
+    car.x = spot.x;
+    car.y = spot.y;
     car.vx = 0;
     car.vy = 0;
     car.angle = 0; // 右向き

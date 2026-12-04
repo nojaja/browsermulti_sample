@@ -300,6 +300,8 @@ export interface TrafficLightZone {
   radius: number;
   cycleSec: number;
   phaseOffsetSec: number;
+  /** スクランブル交差点か（全方向赤＋歩行者専用フェーズを持つ） */
+  isScramble?: boolean;
 }
 
 export interface GangZone {
@@ -368,4 +370,6 @@ export interface CityMapData {
   trafficLightZones: TrafficLightZone[];
   gangZones: GangZone[];
   trainStations: TrainStationZones[];
+  /** 車両・徒歩アクターの進行を制限するプレイ可能境界（外周1チャンク除く） */
+  playableBounds?: { minX: number; maxX: number; minY: number; maxY: number; hasBorder: boolean };
 }

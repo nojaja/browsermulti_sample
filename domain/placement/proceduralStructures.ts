@@ -39,6 +39,7 @@ export type StructureKind =
   | 'mansion_building'
   | 'warehouse'
   | 'detached_house'
+  | 'station_complex'
   | 'park_greenery'
   | 'plaza_pavement';
 
@@ -165,7 +166,7 @@ interface WeightedOption<T> {
   weight: number;
 }
 
-type ZoneRole = 'office' | 'commercial' | 'residential' | 'industrial' | 'park' | 'plaza' | 'water';
+type ZoneRole = 'office' | 'commercial' | 'residential' | 'industrial' | 'park' | 'plaza' | 'water' | 'station';
 type SurfaceKind = 'park' | 'plaza' | 'water';
 type BuildingKind = Exclude<StructureKind, 'park_greenery' | 'plaza_pavement'>;
 
@@ -266,6 +267,7 @@ const ROLE_STRUCTURE_WEIGHTS: Record<Exclude<ZoneRole, 'water'>, WeightedOption<
   ],
   park: [{ value: 'park_greenery', weight: 100 }],
   plaza: [{ value: 'plaza_pavement', weight: 100 }],
+  station: [{ value: 'station_complex', weight: 100 }],
 };
 
 const ROOF_WEIGHTS: Record<BuildingKind, WeightedOption<RoofShape>[]> = {
@@ -295,6 +297,10 @@ const ROOF_WEIGHTS: Record<BuildingKind, WeightedOption<RoofShape>[]> = {
     { value: 'hip', weight: 35 },
     { value: 'shed', weight: 20 },
   ],
+  station_complex: [
+    { value: 'flat_parapet', weight: 65 },
+    { value: 'stepped_crown', weight: 35 },
+  ],
 };
 
 const BUILDING_PALETTES: Record<BuildingKind, number[]> = {
@@ -304,6 +310,7 @@ const BUILDING_PALETTES: Record<BuildingKind, number[]> = {
   mansion_building: [0xd6d3d1, 0xcbd5e1, 0xfde68a, 0xe2e8f0],
   warehouse: [0x9ca3af, 0x94a3b8, 0x64748b, 0xa8a29e],
   detached_house: [0xfef9c3, 0xfde68a, 0xe7e5e4, 0xdbf4ff, 0xfecdd3],
+  station_complex: [0xe2e8f0, 0xcbd5e1, 0x93c5fd, 0xfde68a],
 };
 
 const ROOF_COLORS: Record<RoofShape, number[]> = {
@@ -359,6 +366,7 @@ function pickWeighted<T>(options: WeightedOption<T>[], hash: number): T {
  */
 function normalizeArchetype(raw: string | undefined): ZoneRole {
   const lower = (raw ?? '').toLowerCase();
+  if (lower.includes('station')) return 'station';
   if (lower.includes('plaza') || lower.includes('square')) return 'plaza';
   if (lower.includes('park') || lower.includes('green')) return 'park';
   if (lower.includes('water') || lower.includes('river')) return 'water';
@@ -396,12 +404,15 @@ function resolveZoneRole(
   const heightMultiplier = Math.max(0.4, area?.heightMultiplier ?? 1.0);
   const zoneId = area?.id ?? '';
 
-  if (project.tileRoles !== undefined) {
-    const rawTile = project.tileRoles[`${gx},${gy}`] ?? 'park';
-    return { role: normalizeArchetype(rawTile), zoneId, heightMultiplier };
+  const explicitTile = project.tileRoles?.[`${gx},${gy}`];
+  if (explicitTile !== undefined) {
+    return { role: normalizeArchetype(explicitTile), zoneId, heightMultiplier };
   }
   if (area) {
     return { role: normalizeArchetype(area.archetype), zoneId, heightMultiplier };
+  }
+  if (project.tileRoles !== undefined) {
+    return { role: 'plaza', zoneId, heightMultiplier };
   }
   return { role: 'commercial', zoneId, heightMultiplier };
 }
@@ -465,8 +476,8 @@ function resolveMidSpec(kind: BuildingKind, heightMultiplier: number, hash: numb
   if (kind === 'office_building') {
     return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)), moduleId: 'mid_office' };
   }
-  if (kind === 'commercial_building') {
-    return { floors: Math.max(1, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_office' };
+  if (kind === 'commercial_building' || kind === 'station_complex') {
+    return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_office' };
   }
   if (kind === 'mansion_building') {
     return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_apartment' };
@@ -523,7 +534,7 @@ function buildBuildingLayers(
   });
   cursorZ += groundH;
 
-  if (kind === 'office_building' || kind === 'commercial_building') {
+  if (kind === 'office_building' || kind === 'commercial_building' || kind === 'station_complex') {
     const lowerFloors = hash % 3 === 0 ? 2 : 1;
     const lowerH = lowerFloors * 3.4;
     layers.push({
@@ -670,7 +681,7 @@ function resolveMergeCandidates(role: ZoneRole, hash: number): Array<[number, nu
  * @returns 決定された [sw, sh] スパン
  */
 function tryMergeSpan(ctx: ChunkGridContext, bx: number, by: number, role: ZoneRole, hash: number): [number, number] {
-  if (role !== 'office' && role !== 'commercial' && role !== 'industrial') return [1, 1];
+  if (role !== 'office' && role !== 'commercial' && role !== 'industrial' && role !== 'station') return [1, 1];
   const zoneId = ctx.zoneIds[by * PLACEMENT_BLOCKS_PER_CHUNK + bx];
   for (const [sw, sh] of resolveMergeCandidates(role, hash)) {
     if (canFitMergeSpan(ctx, bx, by, role, zoneId, sw, sh)) return [sw, sh];
@@ -1496,7 +1507,7 @@ function buildChunkGridContext(
     graphBlocked: new Uint8Array(total),
     steepSlope: new Uint8Array(total),
     occupied: new Uint8Array(total),
-    roles: new Array<ZoneRole>(total).fill('commercial'),
+    roles: new Array<ZoneRole>(total).fill('plaza'),
     zoneIds: new Array<string>(total).fill(''),
     heightMults: new Float32Array(total),
     facings: new Float32Array(total),
@@ -1804,7 +1815,151 @@ function computeRoadAlignedPolygon(
 }
 
 /**
- * 1 ブロックに水域・広場・公園・建物を配置する
+ * 点から線分 (a->b) への最短距離を求める
+ * @param px 点 X
+ * @param py 点 Y
+ * @param a 始点
+ * @param b 終点
+ * @returns 最短距離
+ */
+function distPointToEdgeSegment(px: number, py: number, a: MapNode, b: MapNode): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return Infinity;
+  const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / lenSq));
+  return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
+}
+
+/**
+ * 駅ブロック上またはごく近傍を鉄道路線が通るか判定し、通る場合は線路高さオフセットを返す
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param wx ブロック中心 X
+ * @param wy ブロック中心 Y
+ * @returns 線路高さオフセット (m)、通らない場合は null
+ */
+function findRailOffsetOnStationBlock(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  wx: number,
+  wy: number,
+): number | null {
+  for (const edge of project.edges) {
+    if (edge.kind !== 'rail') continue;
+    const a = nodeMap.get(edge.from);
+    const b = nodeMap.get(edge.to);
+    if (!a || !b || distPointToEdgeSegment(wx, wy, a, b) > 9.0) continue;
+    if (edge.elevationMode === 'viaduct') return 10.0;
+    if (edge.elevationMode === 'custom') return edge.customHeightMeters ?? 8.0;
+    return 8.0;
+  }
+  return null;
+}
+
+/**
+ * 渋谷駅風の「中層階ホーム + 大屋根 (+ 統合商業ビル)」記述子を生成する
+ * @param surface 地形表面
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param railOffset 中層階線路の地上からの高さ [m]
+ * @param hash ハッシュ値
+ * @returns 駅ホーム建物記述子
+ */
+function createStationPlatformBuilding(
+  surface: TerrainSurface | undefined,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  railOffset: number,
+  hash: number,
+): ProceduralBuildingDescriptor {
+  const B = PLACEMENT_BLOCK_METERS;
+  const x = cx * CHUNK_METERS + (bx + 0.5) * B;
+  const y = cy * CHUNK_METERS + (by + 0.5) * B;
+  const baseZ = surface ? surface.meshHeightAt(x, y) : 0;
+  const w = 9.4;
+  const d = 9.4;
+  const hasIntegratedMall = hash % 2 === 0;
+  const layers: ProceduralBuildingLayer[] = [
+    // 地上コンコース支柱基部
+    { role: 'base', moduleId: 'base_concrete', zBottom: baseZ - 1.0, height: 1.0, repeatY: 1, insetMeters: 0.4 },
+    // 中層階ホーム床版（線路高さに合わせる）
+    { role: 'lower', moduleId: 'base_stone', zBottom: baseZ + railOffset - 0.8, height: 0.8, repeatY: 1, insetMeters: 0.1 },
+    // ホーム屋根・駅舎庇（中層階の電車通過空間を確保して上部に配置）
+    { role: 'lower', moduleId: 'lower_sign', zBottom: baseZ + railOffset + 4.2, height: 1.4, repeatY: 1, insetMeters: 0.05 },
+  ];
+  let topZ = baseZ + railOffset + 5.6;
+  if (hasIntegratedMall) {
+    const mallFloors = 2 + (hash % 4);
+    const mallH = mallFloors * 3.2;
+    layers.push({ role: 'mid', moduleId: 'mid_office', zBottom: topZ, height: mallH, repeatY: mallFloors, insetMeters: 0.3 });
+    topZ += mallH;
+    layers.push({ role: 'crown', moduleId: 'crown_parapet', zBottom: topZ, height: 1.2, repeatY: 1, insetMeters: 0.35 });
+  }
+  return {
+    kind: 'station_complex',
+    footprintShape: 'box',
+    cx,
+    cy,
+    bx,
+    by,
+    x,
+    y,
+    w,
+    d,
+    baseZ,
+    facingRad: 0,
+    colorHex: hasIntegratedMall ? 0xe2e8f0 : 0xcbd5e1,
+    roofShape: 'flat_parapet',
+    roofHeight: 0.4,
+    roofColorHex: 0x475569,
+    layers,
+    // 中層階の線路を電車が貫通できるよう、ホームブロックの地上当たり判定は空にする
+    collisionParts: [],
+  };
+}
+
+/**
+ * 駅ブロック上を線路が通る場合に中層階ホームを配置する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param surface 地形表面
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @param hash ハッシュ値
+ * @param out 出力先アキュムレータ
+ * @returns 配置した場合は true
+ */
+function tryPlaceStationPlatform(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  surface: TerrainSurface | undefined,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  hash: number,
+  out: EnvOutputAccumulator,
+): boolean {
+  const [wx, wy] = blockCenter(cx, cy, bx, by);
+  const railOffset = findRailOffsetOnStationBlock(project, nodeMap, wx, wy);
+  if (railOffset === null) return false;
+  markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
+  placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
+  out.buildings.push(createStationPlatformBuilding(surface, cx, cy, bx, by, railOffset, hash));
+  return true;
+}
+
+/**
+ * 1 ブロックに水域・広場・公園・駅・建物を配置する
  * @param project マッププロジェクト
  * @param nodeMap ノード辞書
  * @param surface 地形表面
@@ -1832,8 +1987,7 @@ function placeSingleBlock(
   const role = ctx.roles[idx];
   const hash = hashInt(cx * N + bx, cy * N + by, role.length, project.spec.seed);
 
-  if (role === 'water' && !ctx.graphBlocked[idx]) {
-    placeWaterBlock(surface, ctx, cx, cy, bx, by, out);
+  if (role === 'station' && tryPlaceStationPlatform(project, nodeMap, surface, ctx, cx, cy, bx, by, hash, out)) {
     return;
   }
   if (ctx.graphBlocked[idx]) {
@@ -1841,12 +1995,16 @@ function placeSingleBlock(
     placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
     return;
   }
-  if (ctx.steepSlope[idx] && role !== 'water') {
+  if (role === 'water') {
+    placeWaterBlock(surface, ctx, cx, cy, bx, by, out);
+    return;
+  }
+  if (ctx.steepSlope[idx]) {
     placeParkBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, hash, out);
     return;
   }
 
-  const kind = pickWeighted(ROLE_STRUCTURE_WEIGHTS[role === 'water' ? 'plaza' : role], hash);
+  const kind = pickWeighted(ROLE_STRUCTURE_WEIGHTS[role], hash);
   if (kind === 'park_greenery') {
     placeParkBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, hash, out);
     return;

@@ -2,7 +2,7 @@ import { type CrosswalkArea, isInCrosswalk, type LaneNetwork } from '../../../do
 import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
 import type { CityMapData } from '../../map/MapData';
 import type { NpcPedestrian } from '../WorldTypes';
-import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
+import { findTrafficLightAt, getTrafficLightState, isScramblePedestrianPhase } from './RoadNavigation';
 
 /**
  * 歩行者の道路の歩き方と市民の逃走（npc_vehicle_ai_spec.md §7.6）
@@ -105,7 +105,9 @@ function findCrosswalkAt(net: LaneNetwork, x: number, y: number, margin = 0): Cr
  */
 export function isPedestrianGreen(map: CityMapData, cw: CrosswalkArea, elapsedSec: number): boolean {
   const tl = findTrafficLightAt(map, cw.x, cw.y);
-  return !tl || getTrafficLightState(tl, elapsedSec, cw.angle) === 'red';
+  if (!tl) return true;
+  if (tl.isScramble) return isScramblePedestrianPhase(tl, elapsedSec);
+  return getTrafficLightState(tl, elapsedSec, cw.angle) === 'red';
 }
 
 /**
@@ -226,7 +228,8 @@ function decideRoadEntry(
   const cw = findCrosswalkAt(net, nx, ny, 0.3);
   if (cw) {
     const heading = crossingHeading(cw, ped.angle);
-    if (Math.cos(heading - ped.angle) >= CROSSING_ALIGN_MIN_COS) {
+    const minCos = cw.isScramble ? 0.3 : CROSSING_ALIGN_MIN_COS;
+    if (Math.cos(heading - ped.angle) >= minCos) {
       ped.crossingAngle = heading;
       ped.angle = heading;
       return isPedestrianGreen(map, cw, elapsedSec) ? 'continue' : 'wait';

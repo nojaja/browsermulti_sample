@@ -212,12 +212,24 @@ export class WorldState implements IWorldState {
       });
     }
 
-    if (this.map.trainLoopWaypoints.length >= 2) {
-      this.train.active = true;
-      this.train.x = this.map.trainLoopWaypoints[0].x;
-      this.train.y = this.map.trainLoopWaypoints[0].y;
-      this.train.waypointIndex = 1;
-    }
+    this.initTrainAtBorder();
+  }
+
+  /**
+   * 進入禁止エリア（境界チャンク）内のウェイポイントを起点に巡回列車を初期化する
+   */
+  private initTrainAtBorder(): void {
+    const wps = this.map.trainLoopWaypoints;
+    if (wps.length < 2) return;
+    const pb = this.map.playableBounds;
+    const borderIdx = pb?.hasBorder
+      ? wps.findIndex((wp) => wp.x < pb.minX || wp.x > pb.maxX || wp.y < pb.minY || wp.y > pb.maxY)
+      : -1;
+    const startIdx = Math.max(borderIdx, 0);
+    this.train.active = true;
+    this.train.x = wps[startIdx].x;
+    this.train.y = wps[startIdx].y;
+    this.train.waypointIndex = (startIdx + 1) % wps.length;
   }
 
   /**
@@ -814,6 +826,18 @@ export class WorldState implements IWorldState {
     p.lastJumpPressed = jumpPressed;
 
     this.moveActorOnFoot(p, p.vx * dt, p.vy * dt);
+    this.clampActorToPlayableBounds(p);
+  }
+
+  /**
+   * プレイヤー位置がプレイ可能境界外へ出ないようクランプする
+   * @param actor 対象プレイヤー
+   */
+  private clampActorToPlayableBounds(actor: CharacterActor): void {
+    const pb = this.map.playableBounds;
+    if (!pb?.hasBorder) return;
+    actor.x = Math.max(pb.minX + actor.radius, Math.min(pb.maxX - actor.radius, actor.x));
+    actor.y = Math.max(pb.minY + actor.radius, Math.min(pb.maxY - actor.radius, actor.y));
   }
 
   /**
@@ -843,7 +867,7 @@ export class WorldState implements IWorldState {
   private stepActorAirborneCorpse(actor: CharacterActor, dt: number): boolean {
     return actor.stepAirborneCorpsePhysics(
       dt,
-      (x, y) => this.getGroundElevationAt(x, y),
+      (x, y) => this.getGroundElevationAt(x, y, actor.z),
       (x, y, r) => this.getVehicleTopAtPoint(x, y, r),
       (dx, dy) => {
         this.moveActorOnFoot(actor, dx, dy);
@@ -936,7 +960,7 @@ export class WorldState implements IWorldState {
     // Z軸放物線運動＆地形高度追従
     const groundZ = p.updateZPhysics(
       dt,
-      (x, y) => this.getGroundElevationAt(x, y),
+      (x, y) => this.getGroundElevationAt(x, y, p.z),
       (x, y, r) => this.getVehicleTopAtPoint(x, y, r),
     );
 
@@ -1478,10 +1502,11 @@ export class WorldState implements IWorldState {
    * 既存呼び出し元向けのファサードメソッドを提供するため。
    * @param wx ワールドX座標
    * @param wy ワールドY座標
+   * @param actorZ アクターの現在Z高度（高架・取付道路上の判定用、省略時は地上のみ）
    * @returns 地面高度（メートル）
    */
-  getGroundElevationAt(wx: number, wy: number): number {
-    return this.mapQuery.getGroundElevationAt(wx, wy);
+  getGroundElevationAt(wx: number, wy: number, actorZ?: number): number {
+    return this.mapQuery.getGroundElevationAt(wx, wy, actorZ);
   }
 
   /**

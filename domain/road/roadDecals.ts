@@ -31,9 +31,10 @@ export interface DecalPlacement {
  */
 export function decalQuads(d: DecalPlacement): Vec2[][] {
   if (d.kind === 'stop_line') return [placedRect(d, STOP_LINE_ALONG, d.width ?? 4, 0)];
+  const along = d.kind === 'scramble_crosswalk' ? 2.6 : STRIPE_ALONG;
   const count = Math.max(3, Math.floor((d.width ?? 6) / STRIPE_PITCH));
   const out: Vec2[][] = [];
-  for (let i = 0; i < count; i++) out.push(placedRect(d, STRIPE_ALONG, STRIPE_ACROSS, (i - (count - 1) / 2) * STRIPE_PITCH));
+  for (let i = 0; i < count; i++) out.push(placedRect(d, along, STRIPE_ACROSS, (i - (count - 1) / 2) * STRIPE_PITCH));
   return out;
 }
 

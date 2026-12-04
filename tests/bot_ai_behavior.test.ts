@@ -264,8 +264,8 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   it('武器所有BOTは60m以内のターゲットとの間に建物壁があってもA*で迂回して到達できる', () => {
     const world = makeWorld();
     const map = world.map;
-    const baseTx = 20;
-    const baseTy = 20;
+    const baseTx = 70;
+    const baseTy = 70;
     prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.SIDEWALK);
 
     // BOTとターゲットの間に横幅12m(3タイル)の建物壁を設置
@@ -300,8 +300,8 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   it('武器所有BOTはターゲットとの間に車両障害物が並んでいてもA*で迂回して到達できる', () => {
     const world = makeWorld();
     const map = world.map;
-    const baseTx = 20;
-    const baseTy = 20;
+    const baseTx = 70;
+    const baseTy = 70;
     prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.ROAD);
 
     const bot = world.addPlayer('bot1', 'Bot-1', true);
@@ -380,8 +380,8 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   it('車両に乗りに行く際も間に建物壁があればA*で迂回して搭乗できる', () => {
     const world = makeWorld();
     const map = world.map;
-    const baseTx = 20;
-    const baseTy = 20;
+    const baseTx = 70;
+    const baseTy = 70;
     prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.SIDEWALK);
 
     // BOTと空き車両の間に建物壁(長さ12m)を設置
@@ -423,8 +423,8 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   it('両側を建物に囲まれた幅4mの1タイル道路でも乗車BOTがA*で通過してターゲットに到達できる', () => {
     const world = makeWorld();
     const map = world.map;
-    const baseTx = 22;
-    const baseTy = 22;
+    const baseTx = 72;
+    const baseTy = 72;
     prepareFlatTestArena(world, baseTx, baseTy, 8, TileType.BUILDING);
 
     // 幅1タイル(4m)のL字道路を切り開く
@@ -509,8 +509,8 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   it('到達不能なターゲットに対してもキャッシュのクールダウンにより毎フレームA*を再実行しない', () => {
     const world = makeWorld();
     const map = world.map;
-    const baseTx = 20;
-    const baseTy = 20;
+    const baseTx = 70;
+    const baseTy = 70;
     prepareFlatTestArena(world, baseTx, baseTy, 6, TileType.SIDEWALK);
 
     // ターゲットの周囲を完全に建物で囲い到達不能にする
@@ -582,34 +582,34 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   it('正面に建物がある場合、Bot と NPC 歩行者は衝突前に左右へ方向転換してスタックしない', () => {
     const world = makeWorld();
     world.vehicles.clear();
-    paveArea(world, 40, 40, 100, 100, TileType.SIDEWALK);
+    paveArea(world, 240, 240, 300, 300, TileType.SIDEWALK);
     world.controlPreset = 'casual';
 
-    // x=68..76, y=56..64 に建物壁を配置
+    // x=268..276, y=256..264 に建物壁を配置
     const ts = world.map.tileSize;
-    for (let ty = Math.floor(56 / ts); ty <= Math.floor(64 / ts); ty++) {
-      for (let tx = Math.floor(68 / ts); tx <= Math.floor(76 / ts); tx++) {
+    for (let ty = Math.floor(256 / ts); ty <= Math.floor(264 / ts); ty++) {
+      for (let tx = Math.floor(268 / ts); tx <= Math.floor(276 / ts); tx++) {
         world.map.tiles[ty * world.map.width + tx] = TileType.BUILDING;
       }
     }
 
     const bot = world.addPlayer('bot1', 'Bot-1', true);
-    bot.x = 66.0;
-    bot.y = 60.0;
+    bot.x = 266.0;
+    bot.y = 260.0;
     bot.angle = 0;
 
     const target = world.addPlayer('p1', 'Target', false);
     target.invulnTimer = 999;
-    target.x = 90.0;
-    target.y = 60.0;
+    target.x = 290.0;
+    target.y = 260.0;
     bot.botTargetId = target.id;
     bot.botTargetTimer = 10;
 
-    const ped = world.npcManager.spawnPedestrian('civilian', 66.0, 60.0);
+    const ped = world.npcManager.spawnPedestrian('civilian', 266.0, 260.0);
     ped.state = 'flee';
     ped.timer = 10;
-    ped.fleeOriginX = 50;
-    ped.fleeOriginY = 60;
+    ped.fleeOriginX = 250;
+    ped.fleeOriginY = 260;
 
     for (let i = 0; i < 45; i++) {
       world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
@@ -617,7 +617,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     }
 
     // 正面の建物を避けて Y 方向に大きく迂回していること
-    expect(Math.abs(bot.y - 60)).toBeGreaterThan(1.5);
-    expect(Math.abs(ped.y - 60)).toBeGreaterThan(1.0);
+    expect(Math.abs(bot.y - 260)).toBeGreaterThan(1.5);
+    expect(Math.abs(ped.y - 260)).toBeGreaterThan(1.0);
   });
 });

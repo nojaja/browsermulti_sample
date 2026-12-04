@@ -756,7 +756,7 @@ export class VehiclePhysicsSystem {
       p.y = altY;
     }
     // 降りた地点の接地面に立たせる（坂道では車両の高さのままだと地面に埋まる・浮く）
-    p.z = this.world.getGroundElevationAt(p.x, p.y);
+    p.z = this.world.getGroundElevationAt(p.x, p.y, v.z);
     p.vz = 0;
   }
 
@@ -1104,7 +1104,7 @@ export class VehiclePhysicsSystem {
       return;
     }
     // 滞空時はアクセル・ブレーキ・ステアリング操作無効 (vehicle_physics_spec 3.4節)
-    if (v.z > this.world.getGroundElevationAt(v.x, v.y) + 0.1) {
+    if (v.z > this.world.getGroundElevationAt(v.x, v.y, v.z) + 0.1) {
       v.throttleActive = false;
       v.braking = false;
       v.honking = false;
@@ -1188,7 +1188,7 @@ export class VehiclePhysicsSystem {
    * @returns 車両位置の地面高さ
    */
   private updateVehicleGravity(v: VehicleEntity, dt: number): number {
-    const vehGroundZ = this.world.getGroundElevationAt(v.x, v.y);
+    const vehGroundZ = this.world.getGroundElevationAt(v.x, v.y, v.z);
     if (v.z <= vehGroundZ && v.vz === 0) {
       v.z = vehGroundZ;
       return vehGroundZ;
@@ -1271,9 +1271,10 @@ export class VehiclePhysicsSystem {
       v.x += v.vx * subDt;
       v.y += v.vy * subDt;
       if (v.vz === 0) {
-        const subGroundZ = this.world.getGroundElevationAt(v.x, v.y);
+        const subGroundZ = this.world.getGroundElevationAt(v.x, v.y, v.z);
         if (v.z <= subGroundZ + 0.05) v.z = subGroundZ;
       }
+      this.clampPlayerVehicleToBounds(v);
       this.resolveVehicleBuildingCollisions(v);
     }
   }
@@ -2218,15 +2219,92 @@ export class VehiclePhysicsSystem {
     const dist = Math.hypot(dx, dy);
     const speed = train.speed;
     if (dist < speed * dt) {
-      train.x = wp.x;
-      train.y = wp.y;
-      train.waypointIndex = (train.waypointIndex + 1) % this.world.map.trainLoopWaypoints.length;
+      this.advanceTrainWaypoint(train, wp);
     } else {
       train.angle = Math.atan2(dy, dx);
       train.x += (dx / dist) * speed * dt;
       train.y += (dy / dist) * speed * dt;
     }
   }
+
+  /**
+   * 列車のウェイポイント到達時の遷移（進入禁止エリア内での再スポーンを含む）
+   * @param train 列車エンティティ
+   * @param wp 到達したウェイポイント
+   * @param wp.x ウェイポイント X 座標
+   * @param wp.y ウェイポイント Y 座標
+   */
+  private advanceTrainWaypoint(train: WorldState['train'], wp: { x: number; y: number }): void {
+    const wps = this.world.map.trainLoopWaypoints;
+    if (this.isOutsidePlayableBounds(wp.x, wp.y)) {
+      const nextWpIdx = this.findNextBorderSpawnIndex(train.waypointIndex);
+      if (nextWpIdx !== null) {
+        train.x = wps[nextWpIdx].x;
+        train.y = wps[nextWpIdx].y;
+        train.waypointIndex = (nextWpIdx + 1) % wps.length;
+        return;
+      }
+    }
+    train.x = wp.x;
+    train.y = wp.y;
+    train.waypointIndex = (train.waypointIndex + 1) % wps.length;
+  }
+
+  /**
+   * プレイヤー運転車両がプレイ可能境界外へ出ないよう位置と速度を制限する
+   * @param v 対象車両
+   */
+  private clampPlayerVehicleToBounds(v: VehicleEntity): void {
+    const pb = this.world.map.playableBounds;
+    if (!pb?.hasBorder || v.driverId === null) return;
+    const pad = VEHICLES[v.category].widthMeters * 0.5;
+    const cx = clampAxisWithVelocity(v.x, v.vx, pb.minX + pad, pb.maxX - pad);
+    const cy = clampAxisWithVelocity(v.y, v.vy, pb.minY + pad, pb.maxY - pad);
+    v.x = cx.pos;
+    v.vx = cx.vel;
+    v.y = cy.pos;
+    v.vy = cy.vel;
+  }
+
+  /**
+   * 座標が進入禁止エリア（プレイ可能境界外）にあるか判定する
+   * @param x X 座標
+   * @param y Y 座標
+   * @returns 進入禁止エリア内なら true
+   */
+  private isOutsidePlayableBounds(x: number, y: number): boolean {
+    const pb = this.world.map.playableBounds;
+    if (!pb?.hasBorder) return false;
+    return x < pb.minX || x > pb.maxX || y < pb.minY || y > pb.maxY;
+  }
+
+  /**
+   * 進入禁止エリア内の次のスポーン起点ウェイポイントを探す
+   * @param currentIdx 現在のウェイポイントインデックス
+   * @returns 見つかったインデックス（無ければ null）
+   */
+  private findNextBorderSpawnIndex(currentIdx: number): number | null {
+    const wps = this.world.map.trainLoopWaypoints;
+    for (let offset = 1; offset < wps.length; offset++) {
+      const idx = (currentIdx + offset) % wps.length;
+      if (this.isOutsidePlayableBounds(wps[idx].x, wps[idx].y)) return idx;
+    }
+    return null;
+  }
+}
+
+/**
+ * 1軸の座標と速度を最小〜最大の範囲内に制限する
+ * @param pos 現在座標
+ * @param vel 現在速度
+ * @param min 最小値
+ * @param max 最大値
+ * @returns 制限後の座標と速度
+ */
+function clampAxisWithVelocity(pos: number, vel: number, min: number, max: number): { pos: number; vel: number } {
+  if (pos < min) return { pos: min, vel: Math.max(vel, 0) };
+  if (pos > max) return { pos: max, vel: Math.min(vel, 0) };
+  return { pos, vel };
 }
 
 /**

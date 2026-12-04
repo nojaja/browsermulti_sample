@@ -411,6 +411,6 @@ export interface IWorldState {
   bustPlayer(playerId: string): void;
   getTileAtWorld(wx: number, wy: number): TileType;
   getBiomeAtWorld(wx: number, wy: number): BiomeId;
-  getGroundElevationAt(wx: number, wy: number): number;
+  getGroundElevationAt(wx: number, wy: number, actorZ?: number): number;
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean;
 }

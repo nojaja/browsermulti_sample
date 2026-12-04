@@ -3,6 +3,7 @@ import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game/constants';
 import { computeVehicleObbContact, WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
+import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 /**
  * 街区内部の安全タイル中心座標検索
@@ -458,22 +459,22 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   it('2台以上で追跡時、1台がプレイヤー進行方向前方へ回り込んで迎撃・進路閉鎖を行う', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sports', 100, 100, 0);
+    const pCar = world.spawnVehicle('sports', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     pCar.vx = 18;
     pCar.vy = 0;
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = 300;
+    p1.y = 300;
     p1.vx = 18;
     p1.vy = 0;
     world.addCrimeScore(p1.id, 350); // Lv.2
 
     // 1台目(後方追尾) と 2台目(前方迎撃担当) をスポーン
-    const cop1 = world.npcManager.spawnNpcVehicle('police', 85, 100, 0, 'police');
+    const cop1 = world.npcManager.spawnNpcVehicle('police', 285, 300, 0, 'police');
     cop1.isPoliceNpc = true;
     cop1.policeTargetId = p1.id;
-    const cop2 = world.npcManager.spawnNpcVehicle('police', 135, 106, Math.PI, 'police');
+    const cop2 = world.npcManager.spawnNpcVehicle('police', 335, 306, Math.PI, 'police');
     cop2.isPoliceNpc = true;
     cop2.policeTargetId = p1.id;
 
@@ -487,7 +488,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     }
 
     // 2台目はプレイヤー現在位置ではなく前方予測位置へ向かって移動している（x がプレイヤーより先、または y が進路線上へ寄る）
-    expect(cop2.y).toBeLessThan(106);
+    expect(cop2.y).toBeLessThan(306);
   });
 
   it('急旋回追尾時にスキッド状態(skidding)が発生する', () => {
@@ -542,23 +543,23 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   it('2台以上で追跡時、前方車両が正面進路上で横向き急制動(ボックスイン)し、後方車両がリア側へ詰め寄る', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    const pCar = world.spawnVehicle('sedan', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     pCar.vx = 10;
     pCar.vy = 0;
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = 300;
+    p1.y = 300;
     p1.vx = 10;
     p1.vy = 0;
     world.addCrimeScore(p1.id, 350); // Lv.2
 
     // 先に後方車をスポーン、次に前方車をスポーンしても、位置関係で前方車が迎撃役になること
-    const rearCop = world.npcManager.spawnNpcVehicle('police', 90, 100, 0, 'police');
+    const rearCop = world.npcManager.spawnNpcVehicle('police', 290, 300, 0, 'police');
     rearCop.isPoliceNpc = true;
     rearCop.policeTargetId = p1.id;
 
-    const frontCop = world.npcManager.spawnNpcVehicle('police', 104, 100.5, Math.PI, 'police');
+    const frontCop = world.npcManager.spawnNpcVehicle('police', 304, 300.5, Math.PI, 'police');
     frontCop.isPoliceNpc = true;
     frontCop.policeTargetId = p1.id;
 
@@ -586,16 +587,16 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('通常パトカーが停止車両の至近距離に詰めると左右から警官が降車し、Lv.1〜3では運転席ドア付近で逮捕(BUSTED)する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    const pCar = world.spawnVehicle('sedan', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     pCar.vx = 0;
     pCar.vy = 0;
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = 300;
+    p1.y = 300;
     world.addCrimeScore(p1.id, 150); // Lv.1
 
-    const copCar = world.npcManager.spawnNpcVehicle('police', 104, 100, Math.PI, 'police');
+    const copCar = world.npcManager.spawnNpcVehicle('police', 304, 300, Math.PI, 'police');
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
 
@@ -619,14 +620,14 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('特殊エージェント車はショットガン1名と消音SMG1名が降車し、停止車両から引きずり出して射殺を試みる', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    const pCar = world.spawnVehicle('sedan', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = 300;
+    p1.y = 300;
     world.addCrimeScore(p1.id, 1700); // Lv.5
 
-    const agentCar = world.npcManager.spawnNpcVehicle('agent_car', 104, 100, Math.PI, 'agent');
+    const agentCar = world.npcManager.spawnNpcVehicle('agent_car', 304, 300, Math.PI, 'agent');
     agentCar.isPoliceNpc = true;
     agentCar.policeTargetId = p1.id;
 
@@ -669,11 +670,11 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('警察はプレイヤーを逮捕した後、近くに乗ってきたパトカーがあれば再び乗り込んで通常道路走行へ復帰する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = 300;
+    p1.y = 300;
     world.addCrimeScore(p1.id, 150); // Lv.1
 
-    const copCar = world.npcManager.spawnNpcVehicle('police', 104, 100, Math.PI, 'police');
+    const copCar = world.npcManager.spawnNpcVehicle('police', 304, 300, Math.PI, 'police');
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
     copCar.sirenActive = true;
@@ -702,14 +703,14 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
-    p1.x = 40;
-    p1.y = 40;
-    p2.x = 155;
-    p2.y = 40;
+    p1.x = 240;
+    p1.y = 240;
+    p2.x = 355;
+    p2.y = 240;
 
-    const copCar = world.npcManager.spawnNpcVehicle('police', 155, 40, 0, 'police');
+    const copCar = world.npcManager.spawnNpcVehicle('police', 355, 240, 0, 'police');
     copCar.isPoliceNpc = true;
-    const copPed = world.npcManager.spawnPedestrian('cop', 155, 42, undefined, 'pistol');
+    const copPed = world.npcManager.spawnPedestrian('cop', 355, 242, undefined, 'pistol');
 
     // p1 からは 115m 離れているが、p2 から見えている間はデスポーンしない
     world.step(1 / 60);
@@ -717,15 +718,15 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(world.npcManager.pedestrians.includes(copPed)).toBe(true);
 
     // p2 も 115m 離れた位置へ移動しても、140m 未満のためまだデスポーンしない
-    p2.x = 40;
-    p2.y = 40;
+    p2.x = 240;
+    p2.y = 240;
     world.step(1 / 60);
     expect(world.vehicles.has(copCar.id)).toBe(true);
     expect(world.npcManager.pedestrians.includes(copPed)).toBe(true);
 
     // 全プレイヤーから 140m 以上離れ視界外となるとデスポーンする
-    p1.x = 10;
-    p2.x = 10;
+    p1.x = 210;
+    p2.x = 210;
     world.step(1 / 60);
     expect(world.vehicles.has(copCar.id)).toBe(false);
     expect(world.npcManager.pedestrians.includes(copPed)).toBe(false);
@@ -734,14 +735,14 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('プレイヤーが停止直前に再加速して振り切った場合、降車済みのパトカーは無人で追跡せず停止し、警官は路上に取り残される', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sports', 100, 100, 0);
+    const pCar = world.spawnVehicle('sports', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = 300;
+    p1.y = 300;
     world.addCrimeScore(p1.id, 150); // Lv.1
 
-    const copCar = world.npcManager.spawnNpcVehicle('police', 104, 100, Math.PI, 'police');
+    const copCar = world.npcManager.spawnNpcVehicle('police', 304, 300, Math.PI, 'police');
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
 
@@ -772,15 +773,15 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('Lv.1〜3の通常警官は停止車両内のプレイヤーには発砲せず、運転席ドア付近へ駆け寄って逮捕する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 100, 100, 0);
+    const pCar = world.spawnVehicle('sedan', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = 300;
+    p1.y = 300;
     const initialHp = p1.hp;
     world.addCrimeScore(p1.id, 150); // Lv.1
 
-    const cop = world.npcManager.spawnPedestrian('cop', 106, 100, undefined, 'pistol');
+    const cop = world.npcManager.spawnPedestrian('cop', 306, 300, undefined, 'pistol');
     cop.state = 'arrest';
     cop.targetId = p1.id;
 
@@ -795,15 +796,17 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('SWATバンは車両の向きに関わらず車外側面から4名が一列縦隊で降車し、1名が引きずり降ろし・3名が射撃し、徒歩時は縦隊を維持する', () => {
-    const world = makeWorld();
+    const { world } = makeRoadGraphWorld(
+      {
+        nodes: [gnode('w', 40, 100), gnode('e', 160, 100)],
+        edges: [gedge('w', 'e', 'R2_2L')],
+      },
+      true,
+    );
+    world.map.tiles.fill(TileType.ROAD);
     world.vehicles.clear();
-    const spot = findOpenFlatArea(world, {
-      halfWidthTiles: 3,
-      halfHeightTiles: 2,
-      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
-    });
-    expect(spot).not.toBeNull();
-    const { x: cx, y: cy } = spot!;
+    const cx = 100;
+    const cy = 100;
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('sedan', cx + 6, cy, 0);
     pCar.driverId = p1.id;
