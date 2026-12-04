@@ -2,11 +2,19 @@
 // 使い方: node pixelize.mjs <入力.png> <出力プレフィックス> [--width 96] [--colors 16]
 //   背景除去はゲームの取り込みと同じ removeBackground（透過済みなら二値化、単色背景なら外周から塗りつぶし）。
 //   JPEG 等は PNG に変換してから渡す。出力: <prefix>_pixelart.png / <prefix>_pixelart_x8.png、色一覧（出現数順）を表示。
+import console from 'node:console';
 import path from 'node:path';
+import process from 'node:process';
 import * as core from './sprite_core.mjs';
 import { upscale } from './util.mjs';
 
 const args = process.argv.slice(2);
+/**
+ * コマンドラインから数値オプションを読み取って除去する。
+ * @param name オプション名
+ * @param def 既定値
+ * @returns 読み取った数値または既定値
+ */
 const opt = (name, def) => {
   const i = args.indexOf(name);
   if (i < 0) return def;
@@ -72,6 +80,11 @@ while (boxes.length < nColors) {
   boxes.splice(best, 1, b.slice(0, mid), b.slice(mid));
 }
 const palette = boxes.filter((b) => b.length > 0).map((b) => [0, 1, 2].map((c) => Math.round(b.reduce((s, p) => s + p[c], 0) / b.length)));
+/**
+ * 指定色に最も近いパレット色インデックスを返す。
+ * @param p 入力 RGB 配列
+ * @returns 最も近いパレットインデックス
+ */
 const nearest = (p) => palette.reduce((bi, q, i) => {
   const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2;
   const e = (palette[bi][0] - p[0]) ** 2 + (palette[bi][1] - p[1]) ** 2 + (palette[bi][2] - p[2]) ** 2;

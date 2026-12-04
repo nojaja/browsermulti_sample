@@ -34,6 +34,12 @@ const SIREN_FLARE_THICKNESS = 0.32;
 
 let glowTexture: THREE.DataTexture | null = null;
 let streakTexture: THREE.DataTexture | null = null;
+let sharedBeamGeo: THREE.BufferGeometry | null = null;
+let sharedHazeGeo: THREE.BufferGeometry | null = null;
+let sharedGlareGeo: THREE.CircleGeometry | null = null;
+let sharedFlashAuraGeo: THREE.CircleGeometry | null = null;
+let sharedFlashCoreGeo: THREE.CircleGeometry | null = null;
+let sharedGroundWashGeo: THREE.CircleGeometry | null = null;
 
 /**
  * 中心から外周へ滑らかに減衰する放射グラデーションテクスチャ（共有）
@@ -158,18 +164,16 @@ function createSirenFlare(): THREE.Sprite {
  * @returns 光束（userData.flare にフレア）
  */
 export function createSirenBeam(): THREE.Mesh {
-  const beam = new THREE.Mesh(
-    createOpposedFanGeometry(SIREN_BEAM_LENGTH, SIREN_BEAM_SPREAD),
-    makeGlowMaterial(SIREN_ON_COLOR, SIREN_BEAM_OPACITY, null, true),
-  );
-  const haze = new THREE.Mesh(
-    createOpposedFanGeometry(SIREN_HAZE_LENGTH, SIREN_HAZE_SPREAD),
-    makeGlowMaterial(SIREN_ON_COLOR, 0.22, null, true),
-  );
-  const glare = new THREE.Mesh(
-    new THREE.CircleGeometry(0.75, 16),
-    makeGlowMaterial(SIREN_ON_COLOR, 0.95, getGlowTexture()),
-  );
+  sharedBeamGeo ??= createOpposedFanGeometry(SIREN_BEAM_LENGTH, SIREN_BEAM_SPREAD);
+  sharedHazeGeo ??= createOpposedFanGeometry(SIREN_HAZE_LENGTH, SIREN_HAZE_SPREAD);
+  sharedGlareGeo ??= new THREE.CircleGeometry(0.75, 16);
+
+  const beam = new THREE.Mesh(sharedBeamGeo, makeGlowMaterial(SIREN_ON_COLOR, SIREN_BEAM_OPACITY, null, true));
+  beam.userData.sharedGeo = true;
+  const haze = new THREE.Mesh(sharedHazeGeo, makeGlowMaterial(SIREN_ON_COLOR, 0.22, null, true));
+  haze.userData.sharedGeo = true;
+  const glare = new THREE.Mesh(sharedGlareGeo, makeGlowMaterial(SIREN_ON_COLOR, 0.95, getGlowTexture()));
+  glare.userData.sharedGeo = true;
   glare.rotation.x = -Math.PI / 2;
   glare.position.y = 0.04;
   beam.add(haze, glare);
@@ -184,15 +188,14 @@ export function createSirenBeam(): THREE.Mesh {
  * @returns 放射グレア（userData.flare にフレア）
  */
 export function createSirenFlashGlow(): THREE.Mesh {
-  const aura = new THREE.Mesh(
-    new THREE.CircleGeometry(SIREN_FLASH_GLOW_RADIUS, 24),
-    makeGlowMaterial(SIREN_ON_COLOR, 0.75, getGlowTexture()),
-  );
+  sharedFlashAuraGeo ??= new THREE.CircleGeometry(SIREN_FLASH_GLOW_RADIUS, 24);
+  sharedFlashCoreGeo ??= new THREE.CircleGeometry(0.7, 16);
+
+  const aura = new THREE.Mesh(sharedFlashAuraGeo, makeGlowMaterial(SIREN_ON_COLOR, 0.75, getGlowTexture()));
+  aura.userData.sharedGeo = true;
   aura.rotation.x = -Math.PI / 2;
-  const core = new THREE.Mesh(
-    new THREE.CircleGeometry(0.7, 16),
-    makeGlowMaterial(SIREN_HOT_COLOR, 1, getGlowTexture()),
-  );
+  const core = new THREE.Mesh(sharedFlashCoreGeo, makeGlowMaterial(SIREN_HOT_COLOR, 1, getGlowTexture()));
+  core.userData.sharedGeo = true;
   core.position.z = 0.02;
   aura.add(core);
   const flare = createSirenFlare();
@@ -206,10 +209,9 @@ export function createSirenFlashGlow(): THREE.Mesh {
  * @returns 路面照射
  */
 export function createSirenGroundWash(): THREE.Mesh {
-  const wash = new THREE.Mesh(
-    new THREE.CircleGeometry(SIREN_GROUND_WASH_RADIUS, 32),
-    makeGlowMaterial(SIREN_ON_COLOR, 0, getGlowTexture()),
-  );
+  sharedGroundWashGeo ??= new THREE.CircleGeometry(SIREN_GROUND_WASH_RADIUS, 32);
+  const wash = new THREE.Mesh(sharedGroundWashGeo, makeGlowMaterial(SIREN_ON_COLOR, 0, getGlowTexture()));
+  wash.userData.sharedGeo = true;
   wash.rotation.x = -Math.PI / 2;
   wash.position.y = 0.06;
   wash.renderOrder = 2;
@@ -268,7 +270,8 @@ export function updateSirenVfx(
 ): void {
   let maxIntensity = 0;
   let maxFlare = 0;
-  sirens.forEach((siren, i) => {
+  for (let i = 0; i < sirens.length; i++) {
+    const siren = sirens[i];
     const pattern = siren.userData.pattern as SirenPattern;
     const state = computeSirenState(pattern, i, timeSec, active);
     const flareAmount = resolveFlareAmount(pattern, state.intensity, vehicleYaw + state.beamAngle);
@@ -277,7 +280,7 @@ export function updateSirenVfx(
     const lampColor = state.intensity > 0 && flareAmount > 0.5 ? SIREN_HOT_COLOR : state.color;
     (siren.material as THREE.MeshBasicMaterial).color.setHex(lampColor);
     const beam = siren.userData.beam as THREE.Object3D | undefined;
-    if (!beam) return;
+    if (!beam) continue;
     beam.visible = state.beamVisible;
     beam.rotation.y = state.beamAngle;
     const flare = beam.userData.flare as THREE.Sprite | undefined;
@@ -286,7 +289,7 @@ export function updateSirenVfx(
       (flare.material as THREE.SpriteMaterial).opacity = flareAmount * 0.9;
       flare.scale.x = SIREN_FLARE_LENGTH * (0.45 + 0.55 * flareAmount);
     }
-  });
+  }
   if (!wash) return;
   wash.visible = maxIntensity > 0;
   const base = SIREN_GROUND_WASH_OPACITY * (night ? SIREN_NIGHT_FACTOR : 1);

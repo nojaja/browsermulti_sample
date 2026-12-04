@@ -5,12 +5,19 @@
 //   --no-outline     : 輪郭を付けない（外形を元のスライスと同じにする。ただし外周の暗い画素 (RGB 平均<70) は取り込み時に内側の色へ置き換わる）
 //   --lights <json>  : 灯の指定 [{ "kind": "head", "box": [x0, x1, y0, y1, z0, z1] }, ...]（反転・切り詰め後のモデル座標、両端含む）
 // 書き出し後は check_source.mjs で確認し、<id>.json は別途作る（vehicles は spec 必須）。
+import console from 'node:console';
+import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import * as core from './sprite_core.mjs';
 import { createModel, exportSources, modelFromSliceSheet } from './voxel_model.mjs';
-import fs from 'node:fs';
 
 const args = process.argv.slice(2);
+/**
+ * コマンドラインからオプションを読み取って除去する。
+ * @param name オプション名
+ * @returns オプション値（未指定時は null）
+ */
 const opt = (name) => {
   const i = args.indexOf(name);
   if (i < 0) return null;

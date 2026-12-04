@@ -264,14 +264,21 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 連続矩形の建物当たり判定と交差するか調べる（ボックス中心が BUILDING である箇所のみ有効）
+   * 指定 AABB に重なる空間バケットを走査する。コールバックが true を返した時点で早期終了する。
    * @param minX AABB 最小 X
    * @param maxX AABB 最大 X
    * @param minY AABB 最小 Y
    * @param maxY AABB 最大 Y
-   * @returns 建物矩形と重なる場合 true
+   * @param onBucket バケット内矩形リストに対する処理（true 返却で中断）
+   * @returns いずれかのバケット処理で true を返した場合 true
    */
-  private hitsBuildingBox(minX: number, maxX: number, minY: number, maxY: number): boolean {
+  private scanBuildingBuckets(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    onBucket: (list: BuildingCollisionBox[] | undefined) => boolean,
+  ): boolean {
     this.syncBuildingBuckets();
     if (!this.buildingBuckets) return false;
     const invBucket = 1 / BOX_BUCKET_METERS;
@@ -281,12 +288,24 @@ export class MapCollisionQuery {
     const by1 = Math.floor(maxY * invBucket);
     for (let by = by0; by <= by1; by++) {
       for (let bx = bx0; bx <= bx1; bx++) {
-        if (this.bucketHitsBuildingBox(this.buildingBuckets.get(encodeBucketKey(bx, by)), minX, maxX, minY, maxY)) {
-          return true;
-        }
+        if (onBucket(this.buildingBuckets.get(encodeBucketKey(bx, by)))) return true;
       }
     }
     return false;
+  }
+
+  /**
+   * 連続矩形の建物当たり判定と交差するか調べる（ボックス中心が BUILDING である箇所のみ有効）
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @returns 建物矩形と重なる場合 true
+   */
+  private hitsBuildingBox(minX: number, maxX: number, minY: number, maxY: number): boolean {
+    return this.scanBuildingBuckets(minX, maxX, minY, maxY, (list) =>
+      this.bucketHitsBuildingBox(list, minX, maxX, minY, maxY),
+    );
   }
 
   /**
@@ -327,24 +346,14 @@ export class MapCollisionQuery {
    * @returns 重なる建物矩形の配列（重複除去済み）
    */
   getActiveBuildingBoxesNear(minX: number, maxX: number, minY: number, maxY: number): BuildingCollisionBox[] {
-    this.syncBuildingBuckets();
-    if (!this.buildingBuckets) return EMPTY_BUILDING_BOXES;
     const seen = this.boxSeenBuf;
     const result = this.boxResultBuf;
     seen.clear();
     result.length = 0;
-    const invBucket = 1 / BOX_BUCKET_METERS;
-    const bx0 = Math.floor(minX * invBucket);
-    const bx1 = Math.floor(maxX * invBucket);
-    const by0 = Math.floor(minY * invBucket);
-    const by1 = Math.floor(maxY * invBucket);
-    for (let by = by0; by <= by1; by++) {
-      for (let bx = bx0; bx <= bx1; bx++) {
-        const list = this.buildingBuckets.get(encodeBucketKey(bx, by));
-        if (!list) continue;
-        this.collectActiveBoxesInBucket(list, minX, maxX, minY, maxY, seen, result);
-      }
-    }
+    this.scanBuildingBuckets(minX, maxX, minY, maxY, (list) => {
+      if (list) this.collectActiveBoxesInBucket(list, minX, maxX, minY, maxY, seen, result);
+      return false;
+    });
     return result.length > 0 ? result : EMPTY_BUILDING_BOXES;
   }
 

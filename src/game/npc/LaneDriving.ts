@@ -76,6 +76,23 @@ export function snapToLane(
   return { x: p.x, y: p.y, angle: p.heading, path: hit.path, s };
 }
 
+/**
+ * X座標昇順の車両配列から minX 以上の先頭インデックスを二分探索する。
+ * @param list X座標昇順の車両配列
+ * @param minX 探索下限X座標
+ * @returns minX 以上の先頭インデックス
+ */
+export function findVehicleLowerBoundX(list: readonly VehicleEntity[], minX: number): number {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (list[mid].x < minX) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /** 前方の車両 */
 interface AheadVehicle {
   gap: number;
@@ -105,23 +122,6 @@ export class LaneDriver {
    */
   setSortedVehicles(vehicles: readonly VehicleEntity[] | null): void {
     this.sortedVehicles = vehicles;
-  }
-
-  /**
-   * ソート済み車両配列から minX 以上の先頭インデックスを二分探索する。
-   * @param list X座標昇順の車両配列
-   * @param minX 探索下限X座標
-   * @returns minX 以上の先頭インデックス
-   */
-  private lowerBoundX(list: readonly VehicleEntity[], minX: number): number {
-    let lo = 0;
-    let hi = list.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (list[mid].x < minX) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
   }
 
   /**
@@ -439,7 +439,7 @@ export class LaneDriver {
     sorted: readonly VehicleEntity[],
   ): boolean {
     const maxX = v.x + maxR;
-    for (let i = this.lowerBoundX(sorted, v.x - maxR); i < sorted.length && sorted[i].x <= maxX; i++) {
+    for (let i = findVehicleLowerBoundX(sorted, v.x - maxR); i < sorted.length && sorted[i].x <= maxX; i++) {
       const o = sorted[i];
       if (o.id === v.id) continue;
       const dx = o.x - v.x;
@@ -487,6 +487,31 @@ export class LaneDriver {
   }
 
   /**
+   * 候補車両の車間を計測し、現在の最良候補より近ければ更新して返す。
+   * @param best 現在の最良候補
+   * @param o 候補車両
+   * @param path 現在の経路
+   * @param next 次の経路
+   * @param s 自車の弧長
+   * @param myHalf 自車半長
+   * @returns 更新後の最良候補
+   */
+  private pickCloserAhead(
+    best: AheadVehicle | null,
+    o: VehicleEntity,
+    path: LanePath,
+    next: LanePath | undefined,
+    s: number,
+    myHalf: number,
+  ): AheadVehicle | null {
+    const gap = this.measureAheadGap(o, path, next, s, myHalf);
+    if (gap < (best?.gap ?? Infinity)) {
+      return { gap, speed: Math.hypot(o.vx, o.vy), unmanned: !o.driverId };
+    }
+    return best;
+  }
+
+  /**
    * 同じ経路（と次の経路）の前方の最も近い車両
    * @param v 車両
    * @param net 車線ネットワーク
@@ -507,8 +532,7 @@ export class LaneDriver {
     let best: AheadVehicle | null = null;
     for (const o of this.world.vehicles.values()) {
       if (o.id === v.id || o.exploded || Math.hypot(o.x - v.x, o.y - v.y) > maxR) continue;
-      const gap = this.measureAheadGap(o, path, next, s, myHalf);
-      if (gap < (best?.gap ?? Infinity)) best = { gap, speed: Math.hypot(o.vx, o.vy), unmanned: !o.driverId };
+      best = this.pickCloserAhead(best, o, path, next, s, myHalf);
     }
     return best;
   }
@@ -537,14 +561,13 @@ export class LaneDriver {
   ): AheadVehicle | null {
     let best: AheadVehicle | null = null;
     const maxX = v.x + maxR;
-    for (let i = this.lowerBoundX(sorted, v.x - maxR); i < sorted.length && sorted[i].x <= maxX; i++) {
+    for (let i = findVehicleLowerBoundX(sorted, v.x - maxR); i < sorted.length && sorted[i].x <= maxX; i++) {
       const o = sorted[i];
       if (o.id === v.id || o.exploded) continue;
       const dx = o.x - v.x;
       const dy = o.y - v.y;
       if (Math.abs(dy) > maxR || dx * dx + dy * dy > maxRSq) continue;
-      const gap = this.measureAheadGap(o, path, next, s, myHalf);
-      if (gap < (best?.gap ?? Infinity)) best = { gap, speed: Math.hypot(o.vx, o.vy), unmanned: !o.driverId };
+      best = this.pickCloserAhead(best, o, path, next, s, myHalf);
     }
     return best;
   }

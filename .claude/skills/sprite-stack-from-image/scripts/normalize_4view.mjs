@@ -4,10 +4,17 @@
 // 使い方: node normalize_4view.mjs <入力.png> <出力 <id>_4view.png> [--scale k] [--top-length L]
 //   --scale k       : 表示倍率（省略時は自動推定。k×k ブロックが単色になる最大の k）
 //   --top-length L  : TOP の全長（輪郭込みの高さ px）を L にする縮尺で、シート全体を最近傍縮小する
+import console from 'node:console';
 import path from 'node:path';
+import process from 'node:process';
 import * as core from './sprite_core.mjs';
 
 const args = process.argv.slice(2);
+/**
+ * コマンドラインから数値オプションを読み取って除去する。
+ * @param name オプション名
+ * @returns 数値（未指定時は null）
+ */
 const opt = (name) => {
   const i = args.indexOf(name);
   if (i < 0) return null;
@@ -24,26 +31,55 @@ if (!input || !output) {
 }
 let sheet = core.removeBackground(core.readPng(path.resolve(input)));
 
+/**
+ * k×k ブロック内の全画素が基準画素とほぼ同色か判定する。
+ * @param bx ブロック左端 X
+ * @param by ブロック上端 Y
+ * @param k ブロックサイズ
+ * @param p0 基準画素
+ * @returns 均一なら true
+ */
+const isBlockSame = (bx, by, k, p0) => {
+  for (let y = by; y < by + k; y++) {
+    for (let x = bx; x < bx + k; x++) {
+      const p = core.getPixel(sheet, x, y);
+      if (Math.max(...p.map((c, i) => Math.abs(c - p0[i]))) > 8) return false;
+    }
+  }
+  return true;
+};
+
+/**
+ * k×k ブロック内の 1 行目を走査して均一セル数を数える。
+ * @param by ブロック上端 Y
+ * @param k ブロック倍率
+ * @returns [均一セル数, 非透明セル数]
+ */
+const countUniformRowBlocks = (by, k) => {
+  let ok = 0;
+  let all = 0;
+  for (let bx = 0; bx + k <= sheet.width; bx += k) {
+    const p0 = core.getPixel(sheet, bx, by);
+    const p1 = core.getPixel(sheet, bx + k - 1, by + k - 1);
+    if (p0[3] === 0 && p1[3] === 0) continue;
+    all++;
+    if (isBlockSame(bx, by, k, p0)) ok++;
+  }
+  return [ok, all];
+};
+
+/**
+ * 指定倍率 k のブロックがシート全体で均一か判定する。
+ * @param k ブロック倍率
+ * @returns 97% 以上均一なら true
+ */
 const blockUniform = (k) => {
   let ok = 0;
   let all = 0;
   for (let by = 0; by + k <= sheet.height; by += k) {
-    for (let bx = 0; bx + k <= sheet.width; bx += k) {
-      const p0 = core.getPixel(sheet, bx, by);
-      if (p0[3] === 0 && core.getPixel(sheet, bx + k - 1, by + k - 1)[3] === 0) continue;
-      all++;
-      let same = true;
-      for (let y = by; y < by + k && same; y++) {
-        for (let x = bx; x < bx + k; x++) {
-          const p = core.getPixel(sheet, x, y);
-          if (Math.max(...p.map((c, i) => Math.abs(c - p0[i]))) > 8) {
-            same = false;
-            break;
-          }
-        }
-      }
-      if (same) ok++;
-    }
+    const [rowOk, rowAll] = countUniformRowBlocks(by, k);
+    ok += rowOk;
+    all += rowAll;
   }
   return all > 0 && ok / all > 0.97;
 };
@@ -56,6 +92,14 @@ if (!scale) {
     }
   }
 }
+/**
+ * シートを最近傍リサンプルする。
+ * @param src 入力キャンバス
+ * @param w 出力幅
+ * @param h 出力高さ
+ * @param center ブロック中心サンプリングするか
+ * @returns リサンプル後キャンバス
+ */
 const resample = (src, w, h, center) => {
   const out = core.createCanvas(w, h);
   for (let y = 0; y < h; y++) {
