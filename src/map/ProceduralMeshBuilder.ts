@@ -311,13 +311,16 @@ function emitBuildingLayer(
   }
 }
 
+const texturedMatCache = new WeakMap<THREE.Texture, Map<string, THREE.MeshLambertMaterial>>();
+const nullTexMatCache = new Map<string, THREE.MeshLambertMaterial>();
+
 /**
- * テクスチャ・頂点カラー付き Lambert マテリアルを生成する
+ * テクスチャ・頂点カラー付き Lambert マテリアルを新規生成する（非キャッシュ版）
  * @param tex テクスチャ
  * @param extra 追加オプション
  * @returns マテリアル
  */
-function makeTexturedMat(
+function createTexturedMat(
   tex: THREE.Texture | null,
   extra: THREE.MeshLambertMaterialParameters = {},
 ): THREE.MeshLambertMaterial {
@@ -328,6 +331,55 @@ function makeTexturedMat(
   };
   if (tex) params.map = tex;
   return new THREE.MeshLambertMaterial(params);
+}
+
+/**
+ * マテリアルオプションのキャッシュキーを生成する
+ * @param extra 追加オプション
+ * @returns キャッシュキー文字列
+ */
+function buildMaterialCacheKey(extra: THREE.MeshLambertMaterialParameters): string {
+  return [
+    `vc:${extra.vertexColors ?? true}`,
+    `side:${extra.side ?? THREE.DoubleSide}`,
+    `at:${extra.alphaTest ?? 0}`,
+    `tr:${extra.transparent ?? false}`,
+    `po:${extra.polygonOffset ?? false}`,
+    `pof:${extra.polygonOffsetFactor ?? 0}`,
+    `pou:${extra.polygonOffsetUnits ?? 0}`,
+  ].join('|');
+}
+
+/**
+ * テクスチャ・頂点カラー付き Lambert マテリアルをキャッシュ共有で取得または生成する
+ * @param tex テクスチャ
+ * @param extra 追加オプション
+ * @returns 共有マテリアル
+ */
+function makeTexturedMat(
+  tex: THREE.Texture | null,
+  extra: THREE.MeshLambertMaterialParameters = {},
+): THREE.MeshLambertMaterial {
+  const key = buildMaterialCacheKey(extra);
+  if (!tex) {
+    let mat = nullTexMatCache.get(key);
+    if (!mat) {
+      mat = createTexturedMat(null, extra);
+      nullTexMatCache.set(key, mat);
+    }
+    return mat;
+  }
+  let byKey = texturedMatCache.get(tex);
+  if (!byKey) {
+    byKey = new Map();
+    texturedMatCache.set(tex, byKey);
+  }
+  let mat = byKey.get(key);
+  if (!mat) {
+    mat = createTexturedMat(tex, extra);
+    byKey.set(key, mat);
+  }
+  return mat;
 }
 
 /**
@@ -782,7 +834,7 @@ function getSharedGrassMaterial(shellTex: THREE.Texture | null, windUniform: Win
   }
   let mat = byTex.get(shellTex);
   if (!mat) {
-    mat = makeTexturedMat(shellTex, { vertexColors: true, alphaTest: 0.35, transparent: false });
+    mat = createTexturedMat(shellTex, { vertexColors: true, alphaTest: 0.35, transparent: false });
     attachGrassWindShader(mat, windUniform);
     byTex.set(shellTex, mat);
   }

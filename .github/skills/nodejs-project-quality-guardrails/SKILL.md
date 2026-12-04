@@ -24,12 +24,21 @@ AI エージェント（GitHub Copilot / Claude / OpenAI Codex）に理解させ
 ## 品質担保ルール概観
 
 ### 1. 単体テスト
-- Jest + ts-jest を利用する
+- Jest + ts-jest（または Vitest）を利用する
 - カバレッジを 50%以上 にする
 - テスト対象は unit テストが主、E2E は補助的に扱う
 - Jest 設定は責務ごとに分割してよい（例: `jest.unit.config.js`, `jest.spec.config.js`, `jest.coverage.config.js`）
-- CI では `npm run test:ci` を定義し `jest --coverage` を実行する
+- CI では `npm run test:ci` を定義し `jest --coverage`（または `vitest run --coverage`）を実行する
 - coverageThreshold で 50% 未満ならエラー扱いとし必ず失敗させる
+
+### 1.5 ミューテーションテスト（`@mizchi/mutator`）
+- カバレッジ（行・分岐の通過率）だけでは「本当にバグを検知できるアサーションが書かれているか」を保証できないため、テスト品質の検証として **`@mizchi/mutator`** を導入する（Node.js 24+ / Git リポジトリ前提、Vitest 推奨・Jest ESM / Playwright 対応）
+- 実装コードに意図的な変異（Mutant）を生成してテストを実行し、**Killed**（テストが失敗＝変更を検知）と **Survived**（テストが通過＝テストの穴）を判定する
+- プロジェクトルートに `mutator.config.ts`（および Vitest 利用時は `vitest.mutator.config.ts`、Jest 利用時は同趣旨の `jestConfig` 用設定）を配置し、キャッシュ・結果保存先の `.mutator/` を `.gitignore` に追加する
+- 標準閾値として `mutator.config.ts` に `thresholds: { high: 80, low: 60, break: 60 }` を設定し、ミューテーションスコア 60% 未満を品質ゲート失敗（exit 2）とする（ドメイン・純粋ロジックは 80% 以上を目標）
+- `vitest.mutator.config.ts` の `testTimeout` 延長（120000ms）は初期値とし、変更禁止ルールの例外ではなくテンプレート既定とする。カバレッジ閾値・テスト対象・通常テスト設定（`vitest.config.ts` / `npm run test:ci`）の変更は引き続き禁止
+- 差分駆動オプション（`--since`）を活用し、変更箇所のテスト品質を検証する（例: `"test:mutation": "mutator --since HEAD"`）。
+- `mutator` は長時間かかる作業であるため、`npm run qa` および `npm run qa:ci` には含めず単独で実行する。実行タイミングは **ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ** とする（エージェントの判断で自動実行しない）
 
 ### 2. ドキュメント生成
 - typedoc + typedoc-plugin-markdown を使う
@@ -37,6 +46,9 @@ AI エージェント（GitHub Copilot / Claude / OpenAI Codex）に理解させ
 - public API のみ対象
 
 ### 3. 静的解析
+- `@biomejs/biome`（`biome.json`）
+  - 重い静的解析やフォーマットチェックを高速化するため導入し、フォーマット・推奨 Lint・import 整理（`npm run check:biome`）を `npm run qa` / `npm run qa:ci` に組み込む
+  - `// biome-ignore` による抑制や `biome.json` のルール無効化・対象除外は禁止する
 - ESLint（flat-config）
   - TypeScript, sonarjs, jsdoc 最小構成
   - `sonarjs/no-duplicate-string`（閾値: 3回以上で違反）と `sonarjs/no-identical-functions` を有効化
@@ -103,7 +115,10 @@ AI エージェント（GitHub Copilot / Claude / OpenAI Codex）に理解させ
 │  ├─ unit/                    # 単体テスト（Jest）
 │  └─ e2e/                     # E2E テスト
 ├─ .dependency-cruiser.js      # dependency-cruiser 設定
+├─ biome.json                  # @biomejs/biome 設定
 ├─ eslint.config.js            # ESLint flat-config
+├─ mutator.config.ts           # @mizchi/mutator 設定
+├─ vitest.mutator.config.ts    # Vitest 用 mutator 専用設定（任意/Vitest利用時）
 ├─ jest.unit.config.js         # Jest unit 設定
 ├─ jest.spec.config.js         # 任意: 仕様・設計テスト設定
 ├─ jest.coverage.config.js     # 任意: coverage 専用設定
@@ -116,28 +131,46 @@ AI エージェント（GitHub Copilot / Claude / OpenAI Codex）に理解させ
 
 ## テストカバレッジ & CI ゲート
 
-- `npm run test:ci` で `jest --coverage` を実行し、coverage 50% 未満は失敗
+- 全品質ゲートはローカル用に **`npm run qa`**、CI 用に **`npm run qa:ci`** としてまとめて実行できるように `package.json` に定義する
+  - 例: `"qa": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:ci && npm run audit:deps && npm run build && npm run docs"`
+  - 例: `"qa:ci": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:ci && npm run build && npm run docs"`
+- `npm run qa:ci` には、`mutator`（`test:mutation`）および `found X vulnerabilities` / `deprecated` チェック（`audit:deps` 等）を含めない
+- `npm run test:ci` で `jest --coverage`（または `vitest run --coverage`）を実行し、coverage 50% 未満は失敗
+- `npm run test:mutation`（`@mizchi/mutator`、`mutator --since HEAD`）は長時間かかるため `npm run qa` / `npm run qa:ci` には含めず単独で実行する。実行は **ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ** とする
+- `npm run audit:deps` で `npm audit --audit-level=moderate` をローカル QA で実行し、既知の脆弱性を検知する（CI では実行しない）
 - `npm run type-check` で `tsc --noEmit` を実行し、型エラーがあれば CI を失敗させる
+- `npm run check:biome` で `@biomejs/biome`（フォーマット・推奨 Lint・import 整理）を実行し、違反があれば CI を失敗させる
 - `npm run lint` で ESLint を実行し、エラーがあれば CI を失敗させる
 - `npm run depcruise` の違反があれば CI を失敗させる
 - `npm run cpd` で jscpd を実行し、重複コード検出時は CI を失敗させる
 - `npm run docs` で typedoc の Markdown 生成を実行し、失敗時は CI を失敗させる
-- CI でのテスト実行は `npm run test` ではなく `npm run test:ci` を利用する
+- CI での一括実行には `npm run qa:ci`（または単体テストのみの場合は `npm run test:ci`）を利用する
 - `npm run depcruise` に失敗回避オプションを含めてはならない
+
+---
+
+## 依存関係の健全性（`vulnerabilities` / `deprecated` 解消）
+
+- ローカル QA の一環として **`npm install --ignore-scripts`** 実行時に出力される以下を放置せず解消する（`npm run qa:ci` には含めない）：
+  - **`found X vulnerabilities`**: `npm audit` で影響パッケージを特定し、親パッケージのバージョンアップ、代替パッケージへの移行、または `package.json` の `overrides` による安全なパッチバージョン固定で解消する（破壊的変更を伴う `npm audit fix --force` の盲目適用は禁止し、修正後は `npm run qa` で動作を検証する）。
+  - **`npm warn deprecated`**: `npm ls <package>` 等で依存元を特定し、後継パッケージへの移行、依存元の最新化、または不要な依存の削除により警告を解消する。
 
 ---
 
 ## CI/品質ゲート要件
 
-1. `npm run test` が成功すること
-2. `npm run type-check` が型エラーなし（`tsc --noEmit`、esbuild/webpack/vite 等でビルドする場合も必須）
-3. `npm run lint` がエラーを出さないこと
-4. `npm run depcruise` が違反なし
-5. `npm run cpd` が重複コード検出なし（jscpd、min-lines 5 / min-tokens 50 / threshold 0）
-6. `npm run build` が成功しバンドル生成されること
-7. CI の自動テストは `npm run test:ci` を利用すること
-8. `npm run docs` が成功し、`docs/typedoc-md/` が生成されること
-9. `docs/spec/vx.y.z/` に仕様または監査記録が存在し、受け入れ条件と設計判断が記載されていること
+1. **ローカルでは `npm run qa`、CI では `npm run qa:ci` が一括実行で成功すること**
+2. `npm run test` / `npm run test:ci` が成功すること
+3. `npm run test:mutation`（`@mizchi/mutator`）は `qa` / `qa:ci` に含めず単独実行とし、ユーザーに実施を提案して了承された場合またはユーザー指示時のみ実行してテスト品質を検証すること
+4. `npm run type-check` が型エラーなし（`tsc --noEmit`、esbuild/webpack/vite 等でビルドする場合も必須）
+5. `npm run check:biome` がエラーを出さないこと（`@biomejs/biome` による高速フォーマット・Lint）
+6. `npm run lint` がエラーを出さないこと
+7. `npm run depcruise` が違反なし
+8. `npm run cpd` が重複コード検出なし（jscpd、min-lines 5 / min-tokens 50 / threshold 0）
+9. `npm run build` が成功しバンドル生成されること
+10. `npm run docs` が成功し、`docs/typedoc-md/` が生成されること
+11. ローカルで `npm install --ignore-scripts` および `npm run audit:deps` の `vulnerabilities` / `deprecated` の問題が解消されていること（CI 除外）
+12. `docs/spec/vx.y.z/` に仕様または監査記録が存在し、受け入れ条件と設計判断が記載されていること
 
 ---
 
@@ -187,8 +220,9 @@ module.exports = {
 ESLint エラーは**必ずソースコードを修正**して解消すること。以下の回避手段はいかなる理由でも禁止する。
 
 - `// eslint-disable-next-line`、`/* eslint-disable */`、ファイル先頭 `eslint-disable` コメントの追加・流用禁止
-- `eslint.config.js` のルール削除・閾値引き上げ・severity を `error` → `warn` / `off` へ変更禁止
-- `eslint.config.js` の `ignores` パターンや `.eslintignore` へのファイル・ディレクトリ追加禁止
+- `// biome-ignore` コメントの追加・流用禁止
+- `eslint.config.js` / `biome.json` のルール削除・閾値引き上げ・severity を `error` → `warn` / `off` へ変更禁止
+- `eslint.config.js` / `biome.json` の `ignores` / `includes` 除外パターンや `.eslintignore` へのファイル・ディレクトリ追加禁止
 - `@ts-ignore` / `@ts-expect-error` による TypeScript エラー隠蔽禁止
 
 | エラー種別 | 根本対処 |

@@ -29,7 +29,7 @@ import {
   buildGrassShadowMesh,
   buildShadowCastersMesh,
   buildShadowTrianglesMesh,
-  computeModelShadowCaster,
+  type computeModelShadowCaster,
   type GroundHeightFn,
 } from './WorldShadowBuilder';
 
@@ -134,6 +134,8 @@ export function loadV3ModelPrototype(modelPath: string): Promise<THREE.Object3D>
 
 export interface PopulateV3SceneOptions {
   includePickupMarkers?: boolean;
+  /** テスト用またはカスタムのプロトタイプ読み込み関数（省略時は loadV3ModelPrototype） */
+  loadModelPrototype?: (modelPath: string) => Promise<THREE.Object3D>;
 }
 
 type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
@@ -622,40 +624,176 @@ function addPickupMarkers(worldGroup: THREE.Group, markers: PreviewSceneDescript
   }
 }
 
+interface ProtoSubMesh {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material | THREE.Material[];
+  localMatrix: THREE.Matrix4;
+  castShadow: boolean;
+  receiveShadow: boolean;
+}
+
+interface PrototypeInfo {
+  subMeshes: ProtoSubMesh[];
+  localBox: THREE.Box3;
+}
+
 /**
- * 正規化済み 3D モデル（建物・街灯・自販機・信号機・施設）をチャンク別に配置する
+ * ロード済みモデルプロトタイプから各サブメッシュのローカル変換行列とローカル外接箱を抽出する
+ * @param proto モデルプロトタイプ
+ * @returns サブメッシュ一覧とローカル外接箱
+ */
+function extractPrototypeInfo(proto: THREE.Object3D): PrototypeInfo {
+  proto.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(proto.matrixWorld).invert();
+  const subMeshes: ProtoSubMesh[] = [];
+  const localBox = new THREE.Box3();
+  const subBox = new THREE.Box3();
+  proto.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const localMatrix = new THREE.Matrix4().multiplyMatrices(invRoot, mesh.matrixWorld);
+    subMeshes.push({
+      geometry: mesh.geometry,
+      material: mesh.material,
+      localMatrix,
+      castShadow: mesh.castShadow,
+      receiveShadow: mesh.receiveShadow,
+    });
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    if (mesh.geometry.boundingBox) {
+      subBox.copy(mesh.geometry.boundingBox).applyMatrix4(localMatrix);
+      localBox.union(subBox);
+    }
+  });
+  return { subMeshes, localBox };
+}
+
+/**
+ * チャンク内の同一モデルインスタンス群を InstancedMesh として構築し、影キャスターを収集する
+ * @param items 同一チャンク・同一モデルパスの配置配列
+ * @param protoInfo プロトタイプ情報
+ * @param chunkGroup 追加先チャンクグループ
+ * @param casters 影キャスター出力先配列
+ */
+function appendChunkModelInstancedMeshes(
+  items: PreviewSceneDescriptor['modelInstances'],
+  protoInfo: PrototypeInfo,
+  chunkGroup: THREE.Group,
+  casters: Array<ReturnType<typeof computeModelShadowCaster>>,
+): void {
+  const count = items.length;
+  if (count === 0 || protoInfo.subMeshes.length === 0) return;
+
+  const instMatrices: THREE.Matrix4[] = new Array(count);
+  const dummy = new THREE.Object3D();
+  const worldBox = new THREE.Box3();
+  const hasBox = !protoInfo.localBox.isEmpty();
+
+  for (let i = 0; i < count; i++) {
+    const inst = items[i];
+    dummy.position.set(inst.x, inst.z, inst.y);
+    dummy.rotation.set(0, inst.rotationRad, 0);
+    dummy.scale.setScalar(inst.scale);
+    dummy.updateMatrix();
+    instMatrices[i] = dummy.matrix.clone();
+    if (hasBox) {
+      worldBox.copy(protoInfo.localBox).applyMatrix4(dummy.matrix);
+      casters.push({
+        polygon: [
+          [worldBox.min.x, worldBox.min.z],
+          [worldBox.max.x, worldBox.min.z],
+          [worldBox.max.x, worldBox.max.z],
+          [worldBox.min.x, worldBox.max.z],
+        ],
+        height: Math.max(0, worldBox.max.y - inst.z),
+      });
+    }
+  }
+
+  const combined = new THREE.Matrix4();
+  for (const sub of protoInfo.subMeshes) {
+    const instMesh = new THREE.InstancedMesh(sub.geometry, sub.material, count);
+    instMesh.castShadow = sub.castShadow;
+    instMesh.receiveShadow = sub.receiveShadow;
+    for (let i = 0; i < count; i++) {
+      combined.multiplyMatrices(instMatrices[i], sub.localMatrix);
+      instMesh.setMatrixAt(i, combined);
+    }
+    instMesh.instanceMatrix.needsUpdate = true;
+    instMesh.computeBoundingSphere();
+    chunkGroup.add(instMesh);
+  }
+}
+
+/**
+ * モデル配置を (cx, cy, modelPath) ごとにグルーピングする
+ * @param instances モデル配置配列
+ * @returns グルーピングされたバケット一覧
+ */
+function groupInstancesByChunkAndModel(instances: PreviewSceneDescriptor['modelInstances']): Array<{
+  cx: number;
+  cy: number;
+  modelPath: string;
+  items: PreviewSceneDescriptor['modelInstances'];
+}> {
+  const buckets = new Map<
+    string,
+    { cx: number; cy: number; modelPath: string; items: PreviewSceneDescriptor['modelInstances'] }
+  >();
+  for (const inst of instances) {
+    const cx = toChunkIdx(inst.x);
+    const cy = toChunkIdx(inst.y);
+    const key = `${cx},${cy}|${inst.modelPath}`;
+    let b = buckets.get(key);
+    if (!b) {
+      b = { cx, cy, modelPath: inst.modelPath, items: [] };
+      buckets.set(key, b);
+    }
+    b.items.push(inst);
+  }
+  return Array.from(buckets.values());
+}
+
+/**
+ * 正規化済み 3D モデル（建物・街灯・自販機・信号機・施設）をチャンク別に InstancedMesh で配置する
  * @param worldGroup 追加先
  * @param instances モデルの配置
  * @param groundAt 地面の高さ（影を貼る面）
  * @param chunkEntries チャンクエントリ辞書
+ * @param loadProto プロトタイプ読み込み関数
  */
 async function addModelInstances(
   worldGroup: THREE.Group,
   instances: PreviewSceneDescriptor['modelInstances'],
   groundAt: GroundHeightFn,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
+  loadProto: (modelPath: string) => Promise<THREE.Object3D> = loadV3ModelPrototype,
 ): Promise<void> {
-  const chunkCasters = new Map<string, Array<ReturnType<typeof computeModelShadowCaster>>>();
+  if (instances.length === 0) return;
+
+  const uniquePaths = Array.from(new Set(instances.map((i) => i.modelPath)));
+  const protoInfos = new Map<string, PrototypeInfo>();
   await Promise.all(
-    instances.map(async (inst) => {
-      const proto = await loadV3ModelPrototype(inst.modelPath);
-      const clone = proto.clone();
-      clone.position.set(inst.x, inst.z, inst.y);
-      clone.rotation.y = inst.rotationRad;
-      clone.scale.setScalar(inst.scale);
-      const cx = toChunkIdx(inst.x);
-      const cy = toChunkIdx(inst.y);
-      ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(clone);
-      clone.updateMatrixWorld(true);
-      const key = `${cx},${cy}`;
-      let list = chunkCasters.get(key);
-      if (!list) {
-        list = [];
-        chunkCasters.set(key, list);
-      }
-      list.push(computeModelShadowCaster(clone, inst.z));
+    uniquePaths.map(async (modelPath) => {
+      const proto = await loadProto(modelPath);
+      protoInfos.set(modelPath, extractPrototypeInfo(proto));
     }),
   );
+
+  const chunkCasters = new Map<string, Array<ReturnType<typeof computeModelShadowCaster>>>();
+  for (const b of groupInstancesByChunkAndModel(instances)) {
+    const info = protoInfos.get(b.modelPath);
+    if (!info) continue;
+    const chunkEntry = ensureChunkEntry(chunkEntries, worldGroup, b.cx, b.cy);
+    const casterKey = `${b.cx},${b.cy}`;
+    let list = chunkCasters.get(casterKey);
+    if (!list) {
+      list = [];
+      chunkCasters.set(casterKey, list);
+    }
+    appendChunkModelInstancedMeshes(b.items, info, chunkEntry.group, list);
+  }
+
   // 配置オブジェクト（街灯・自販機・信号機など）の投影シャドウをチャンクごとに構築
   for (const [key, casters] of chunkCasters.entries()) {
     const [cxStr, cyStr] = key.split(',');
@@ -697,6 +835,6 @@ export async function populateV3SceneGroup(
   await maybeYieldToMain(sliceState);
   await addProceduralEnvironment(worldGroup, desc.proceduralEnv, groundAt, shadowField, chunkEntries, sliceState);
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
-  await addModelInstances(worldGroup, desc.modelInstances, groundAt, chunkEntries);
+  await addModelInstances(worldGroup, desc.modelInstances, groundAt, chunkEntries, options.loadModelPrototype);
   worldGroup.userData.v3ChunkEntries = Array.from(chunkEntries.values());
 }

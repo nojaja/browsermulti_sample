@@ -2364,6 +2364,7 @@ export class GameApp {
    * @param world 描画対象のワールド状態
    */
   private initThreeScene(world: WorldState): void {
+    this.disposeThreeScene();
     for (const c of this.container.querySelectorAll('canvas')) {
       c.remove();
     }
@@ -3619,11 +3620,19 @@ export class GameApp {
       this.rafId = null;
     }
     this.cleanupFpsOverlay();
+    this.disposeThreeScene();
     this.audio.stopAllGameLoops();
     this.hudLayer?.remove();
     this.hudLayer = null;
     this.touchOverlay.reset();
     this.touchOverlay.root.remove();
+  }
+
+  /**
+   * 現在の Three.js シーン・スプライトレンダラー・WebGLRenderer を解放する
+   */
+  private disposeThreeScene(): void {
+    disposeThreeResources(this as unknown as ThreeResourceHolder);
   }
 
   /**
@@ -3659,4 +3668,30 @@ export class GameApp {
       colorIndex: p.colorIndex,
     }));
   }
+}
+
+export interface ThreeResourceHolder {
+  spriteRenderer: { dispose(): void } | null;
+  renderer: { dispose(): void } | null;
+  scene: THREE.Scene | null;
+  v3WorldGroup: THREE.Group | null;
+  chunkRenderer: ChunkRenderer | null;
+}
+
+/**
+ * 保持中の Three.js リソース（SpriteStackRenderer・WebGLRenderer）を解放し参照をクリアする
+ * @param target 解放対象のリソース保持オブジェクト
+ */
+export function disposeThreeResources(target: ThreeResourceHolder): void {
+  if (target.spriteRenderer) {
+    target.spriteRenderer.dispose();
+    target.spriteRenderer = null;
+  }
+  if (target.renderer) {
+    target.renderer.dispose();
+    target.renderer = null;
+  }
+  target.scene = null;
+  target.v3WorldGroup = null;
+  target.chunkRenderer = null;
 }

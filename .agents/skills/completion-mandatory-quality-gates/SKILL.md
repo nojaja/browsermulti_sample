@@ -36,7 +36,7 @@ description: 作業完了時に必ず品質ゲートを全通過させるため�
 - `npm run docs`（TypeDoc Markdown 生成）
 
 単独実行コマンド（ユーザー承認・指示時のみ）：
-- `npm run test:mutation`（`@mizchi/mutator` による差分ミューテーションテスト。長時間かかるため `npm run qa` / `npm run qa:ci` には含めない。**ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ**単独で実行する）
+- `npm run test:mutation`（`@mizchi/mutator` による差分ミューテーションテスト。`mutator.config.ts` の標準閾値 `thresholds: { high: 80, low: 60, break: 60 }` によりスコア 60% 未満で失敗する。長時間かかるため `npm run qa` / `npm run qa:ci` には含めない。**ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ**単独で実行する）
 
 ※ ローカルでの依存パッケージ追加・更新やクリーンインストール確認時は **`npm install --ignore-scripts`** も実施し、`found X vulnerabilities` および `deprecated` 警告が解消されていることを確認する（CI 用の `npm run qa:ci` には `mutator` および `vulnerabilities` / `deprecated` チェックは含めない）。
 

@@ -314,14 +314,17 @@ export class SpriteStackRenderer {
   private readonly smokeTimingAttr: THREE.InstancedBufferAttribute;
   private smokeCursor = 0;
   private smokeElapsed = 0;
-  private readonly hazardMeshes = new Map<string, THREE.Mesh>();
   private readonly oilHazardGeo = new THREE.CircleGeometry(1.1, 10);
   private readonly mineHazardGeo = new THREE.CylinderGeometry(0.35, 0.4, 0.2, 8);
   private readonly oilHazardMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
   private readonly mineHazardMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-  private readonly projectileSpherePool: THREE.Mesh[] = [];
+  private readonly oilHazardInstanced: THREE.InstancedMesh;
+  private readonly mineHazardInstanced: THREE.InstancedMesh;
   private readonly projectileSphereGeo = new THREE.SphereGeometry(1, 6, 6);
-  private readonly projectileSphereMatMap = new Map<number, THREE.MeshBasicMaterial>();
+  private readonly projectileSphereSharedMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  private readonly projectileSphereInstanced: THREE.InstancedMesh;
+  private readonly tmpMatrix4 = new THREE.Matrix4();
+  private readonly tmpColor = new THREE.Color();
   private readonly rocketSamplesBuf: RocketProjectileSample[] = [];
   private readonly molotovSamplesBuf: MolotovProjectileSample[] = [];
   private readonly tracerSamplesBuf: TracerSample[] = [];
@@ -372,6 +375,28 @@ export class SpriteStackRenderer {
     this.xrayMesh.visible = false;
 
     this.oilHazardGeo.rotateX(-Math.PI / 2);
+    this.oilHazardInstanced = new THREE.InstancedMesh(this.oilHazardGeo, this.oilHazardMat, 256);
+    this.oilHazardInstanced.frustumCulled = false;
+    this.oilHazardInstanced.renderOrder = RENDER_LAYERS.DECAL.renderOrder;
+    this.oilHazardInstanced.count = 0;
+    this.oilHazardInstanced.visible = false;
+    this.mineHazardInstanced = new THREE.InstancedMesh(this.mineHazardGeo, this.mineHazardMat, 256);
+    this.mineHazardInstanced.frustumCulled = false;
+    this.mineHazardInstanced.renderOrder = RENDER_LAYERS.DECAL.renderOrder;
+    this.mineHazardInstanced.count = 0;
+    this.mineHazardInstanced.visible = false;
+    this.hazardGroup.add(this.oilHazardInstanced, this.mineHazardInstanced);
+
+    this.projectileSphereInstanced = new THREE.InstancedMesh(
+      this.projectileSphereGeo,
+      this.projectileSphereSharedMat,
+      256,
+    );
+    this.projectileSphereInstanced.frustumCulled = false;
+    this.projectileSphereInstanced.count = 0;
+    this.projectileSphereInstanced.visible = false;
+    this.tmpColor.setHex(0xffffff);
+    this.projectileSphereInstanced.setColorAt(0, this.tmpColor);
     for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
       this.smokeTimings[i * 2] = -1;
       this.smokeTimings[i * 2 + 1] = 0.35;
@@ -2017,8 +2042,16 @@ export class SpriteStackRenderer {
       if (isOutOfRenderRange(prj.x, prj.y, camX, camY, hasCam)) continue;
       sphereIdx = this.collectProjectileVisual(world, prj, rocketSamples, molotovSamples, tracerSamples, sphereIdx);
     }
-    for (let i = sphereIdx; i < this.projectileSpherePool.length; i++) {
-      this.projectileSpherePool[i].visible = false;
+    this.projectileSphereInstanced.count = sphereIdx;
+    this.projectileSphereInstanced.visible = sphereIdx > 0;
+    if (sphereIdx > 0) {
+      if (!this.projectileSphereInstanced.parent) {
+        this.projectileGroup.add(this.projectileSphereInstanced);
+      }
+      this.projectileSphereInstanced.instanceMatrix.needsUpdate = true;
+      if (this.projectileSphereInstanced.instanceColor) {
+        this.projectileSphereInstanced.instanceColor.needsUpdate = true;
+      }
     }
     this.muzzleVfx.syncTracers(tracerSamples);
     this.rocketTrailVfx.syncRockets(rocketSamples, dt);
@@ -2026,47 +2059,14 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 弾丸球メッシュ用共有マテリアルを取得または生成する
-   * @param colorHex 色コード
-   * @returns マテリアル
-   */
-  private getProjectileSphereMaterial(colorHex: number): THREE.MeshBasicMaterial {
-    let mat = this.projectileSphereMatMap.get(colorHex);
-    if (!mat) {
-      mat = new THREE.MeshBasicMaterial({ color: colorHex });
-      this.projectileSphereMatMap.set(colorHex, mat);
-    }
-    return mat;
-  }
-
-  /**
-   * プールから弾丸球メッシュを取得または拡張する
-   * @param index プールインデックス
-   * @param colorHex 色コード
-   * @returns 球メッシュ
-   */
-  private acquireProjectileSphere(index: number, colorHex: number): THREE.Mesh {
-    const mat = this.getProjectileSphereMaterial(colorHex);
-    while (this.projectileSpherePool.length <= index) {
-      const m = new THREE.Mesh(this.projectileSphereGeo, mat);
-      m.visible = false;
-      this.projectileGroup.add(m);
-      this.projectileSpherePool.push(m);
-    }
-    const mesh = this.projectileSpherePool[index];
-    if (mesh.material !== mat) mesh.material = mat;
-    return mesh;
-  }
-
-  /**
-   * 個別弾丸の種別に応じた描画サンプルまたはメッシュを振り分ける。
+   * 個別弾丸の種別に応じた描画サンプルまたはインスタンスを振り分ける。
    * @param world ワールド状態
    * @param prj 弾丸エンティティ
    * @param rocketSamples ロケットサンプル配列
    * @param molotovSamples 火炎瓶サンプル配列
    * @param tracerSamples トレーサーサンプル配列
-   * @param sphereIdx 球メッシュプール利用インデックス
-   * @returns 更新後の球メッシュプール利用インデックス
+   * @param sphereIdx 球インスタンス利用インデックス
+   * @returns 更新後の球インスタンス利用インデックス
    */
   private collectProjectileVisual(
     world: WorldState,
@@ -2091,11 +2091,13 @@ export class SpriteStackRenderer {
       tracerSamples.push({ x: prj.x, y: prj.y, z: prjZ - 0.15, vx: prj.vx, vy: prj.vy });
       return sphereIdx;
     }
+    if (sphereIdx >= 256) return sphereIdx;
     const { color, radius } = this.resolveProjectileStyle(prj.weaponId, prj.explosionRadius);
-    const m = this.acquireProjectileSphere(sphereIdx, color);
-    m.scale.setScalar(radius);
-    m.position.set(prj.x, prjZ, prj.y);
-    m.visible = true;
+    this.tmpMatrix4.makeScale(radius, radius, radius);
+    this.tmpMatrix4.setPosition(prj.x, prjZ, prj.y);
+    this.projectileSphereInstanced.setMatrixAt(sphereIdx, this.tmpMatrix4);
+    this.tmpColor.setHex(color);
+    this.projectileSphereInstanced.setColorAt(sphereIdx, this.tmpColor);
     return sphereIdx + 1;
   }
 
@@ -2105,56 +2107,34 @@ export class SpriteStackRenderer {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 設置されたオイル溜まりや地雷メッシュをプール再利用・範囲外カリング付きで同期する。
+   * @description 設置されたオイル溜まりや地雷を InstancedMesh により最大2ドローコール・範囲外カリング付きで同期する。
    */
   private syncHazards(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
-    const activeIds = this.activeIdsBuf;
-    activeIds.clear();
+    let oilCount = 0;
+    let mineCount = 0;
     for (const h of world.hazards) {
-      activeIds.add(h.id);
-      this.syncSingleHazard(h, world, camX, camY, hasCam);
+      if (isOutOfRenderRange(h.x, h.y, camX, camY, hasCam)) continue;
+      const hGroundZ = world.getGroundElevationAt(h.x, h.y);
+      this.tmpMatrix4.makeTranslation(h.x, hGroundZ + RENDER_LAYERS.DECAL.yOffset + 0.02, h.y);
+      if (h.kind === 'oil' && oilCount < 256) {
+        this.oilHazardInstanced.setMatrixAt(oilCount++, this.tmpMatrix4);
+      } else if (h.kind !== 'oil' && mineCount < 256) {
+        this.mineHazardInstanced.setMatrixAt(mineCount++, this.tmpMatrix4);
+      }
     }
-    for (const [id, mesh] of this.hazardMeshes.entries()) {
-      if (activeIds.has(id)) continue;
-      this.hazardGroup.remove(mesh);
-      this.hazardMeshes.delete(id);
-    }
+    this.flushInstancedMesh(this.oilHazardInstanced, oilCount);
+    this.flushInstancedMesh(this.mineHazardInstanced, mineCount);
   }
 
   /**
-   * 単一ハザード（オイル・地雷）のプール同期・範囲外カリング
-   * @param h ハザードエンティティ
-   * @param world ワールド状態
-   * @param camX カメラ注目 X
-   * @param camY カメラ注目 Y
-   * @param hasCam カメラ対象が存在するか
+   * InstancedMesh の表示インスタンス数と GPU 行列バッファ更新フラグを反映する
+   * @param mesh 対象 InstancedMesh
+   * @param count 表示インスタンス数
    */
-  private syncSingleHazard(
-    h: WorldState['hazards'][number],
-    world: WorldState,
-    camX: number,
-    camY: number,
-    hasCam: boolean,
-  ): void {
-    let m = this.hazardMeshes.get(h.id);
-    if (isOutOfRenderRange(h.x, h.y, camX, camY, hasCam)) {
-      if (m) m.visible = false;
-      return;
-    }
-    if (!m) {
-      m = new THREE.Mesh(
-        h.kind === 'oil' ? this.oilHazardGeo : this.mineHazardGeo,
-        h.kind === 'oil' ? this.oilHazardMat : this.mineHazardMat,
-      );
-      m.renderOrder = RENDER_LAYERS.DECAL.renderOrder;
-      this.hazardMeshes.set(h.id, m);
-      this.hazardGroup.add(m);
-    }
-    if (!m.visible || m.position.x !== h.x || m.position.z !== h.y) {
-      const hGroundZ = world.getGroundElevationAt(h.x, h.y);
-      m.position.set(h.x, hGroundZ + RENDER_LAYERS.DECAL.yOffset + 0.02, h.y);
-    }
-    m.visible = true;
+  private flushInstancedMesh(mesh: THREE.InstancedMesh, count: number): void {
+    mesh.count = count;
+    mesh.visible = count > 0;
+    if (count > 0) mesh.instanceMatrix.needsUpdate = true;
   }
 
   /**
@@ -2675,5 +2655,86 @@ export class SpriteStackRenderer {
     const mesh = this.vehicleMeshes.get(vehicleId);
     const doorPivot = mesh?.userData.driverDoor as THREE.Group | undefined;
     return doorPivot ? doorPivot.rotation.y : 0;
+  }
+
+  /**
+   * レンダラーが保持する全 GPU リソース（ジオメトリ・マテリアル・VFXサブシステム）を解放する
+   */
+  dispose(): void {
+    this.explosionVfx.dispose();
+    this.muzzleVfx.dispose();
+    this.rocketTrailVfx.dispose();
+    this.molotovVfx.dispose();
+    this.flamethrowerVfx.dispose();
+    this.lightningRenderer.dispose();
+
+    this.vfxPool.additiveMesh.geometry.dispose();
+    (this.vfxPool.additiveMesh.material as THREE.Material).dispose();
+    this.vfxPool.alphaMesh.geometry.dispose();
+    (this.vfxPool.alphaMesh.material as THREE.Material).dispose();
+    this.decals.mesh.geometry.dispose();
+    (this.decals.mesh.material as THREE.Material).dispose();
+    this.skidMarks.mesh.geometry.dispose();
+    (this.skidMarks.mesh.material as THREE.Material).dispose();
+
+    this.oilHazardGeo.dispose();
+    this.mineHazardGeo.dispose();
+    this.oilHazardMat.dispose();
+    this.mineHazardMat.dispose();
+    this.projectileSphereGeo.dispose();
+    this.projectileSphereSharedMat.dispose();
+    this.smokeMesh.geometry.dispose();
+    this.smokeMat.dispose();
+    this.xrayMesh.geometry.dispose();
+    (this.xrayMesh.material as THREE.Material).dispose();
+
+    for (const geo of this.stackGeoCache.values()) {
+      geo.dispose();
+    }
+    this.stackGeoCache.clear();
+
+    const sharedShadowMat = getWorldShadowMaterial();
+    this.disposeEntityMaps(sharedShadowMat);
+  }
+
+  /**
+   * 車両・プレイヤー・歩行者・ピックアップ・影メッシュ等の動的ジオメトリ・マテリアルを解放する
+   * @param sharedShadowMat モジュール共有の影マテリアル（破棄対象から除外）
+   */
+  private disposeEntityMaps(sharedShadowMat: THREE.Material): void {
+    const groups = [
+      ...this.vehicleMeshes.values(),
+      ...this.playerMeshes.values(),
+      ...this.playerCorpseMeshes.values(),
+      ...this.pedestrianMeshes.values(),
+      ...this.pickupMeshes.values(),
+    ];
+    for (const g of groups) {
+      g.traverse((o) => {
+        if (o instanceof THREE.Sprite) {
+          o.material.dispose();
+        } else if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          if (!Array.isArray(o.material) && o.material !== sharedShadowMat) {
+            o.material.dispose();
+          }
+        }
+      });
+    }
+    for (const s of [
+      ...this.vehicleShadows.values(),
+      ...this.playerShadows.values(),
+      ...this.pedestrianShadows.values(),
+    ]) {
+      s.geometry.dispose();
+    }
+    this.vehicleMeshes.clear();
+    this.playerMeshes.clear();
+    this.playerCorpseMeshes.clear();
+    this.pedestrianMeshes.clear();
+    this.pickupMeshes.clear();
+    this.vehicleShadows.clear();
+    this.playerShadows.clear();
+    this.pedestrianShadows.clear();
   }
 }
