@@ -19,10 +19,15 @@ export type TimeOfDay = 'noon' | 'dusk' | 'night';
 export interface TimeOfDayPalette {
   mode: TimeOfDay;
   skyHex: number;
+  fogHex: number;
+  fogNear: number;
+  fogFar: number;
   ambientHex: number;
+  groundHex: number;
   ambientIntensity: number;
   sunHex: number;
   sunIntensity: number;
+  environmentIntensity: number;
   shadowTintRgb: [number, number, number]; // 青〜青紫シフト LUT
   enableHeadlights: boolean;
 }
@@ -30,31 +35,46 @@ export interface TimeOfDayPalette {
 const TIME_PALETTES: Record<TimeOfDay, TimeOfDayPalette> = {
   noon: {
     mode: 'noon',
-    skyHex: 0x0f172a,
-    ambientHex: 0xffffff,
-    ambientIntensity: 0.8,
-    sunHex: 0xfffbeb,
-    sunIntensity: 0.85,
-    shadowTintRgb: [0.68, 0.74, 0.88],
+    skyHex: 0x87ceeb,
+    fogHex: 0xc7e6ff,
+    fogNear: 110,
+    fogFar: 460,
+    ambientHex: 0xdbeafe,
+    groundHex: 0x78716c,
+    ambientIntensity: 1.45,
+    sunHex: 0xfffdf5,
+    sunIntensity: 2.6,
+    environmentIntensity: 1.0,
+    shadowTintRgb: [0.76, 0.82, 0.94],
     enableHeadlights: false,
   },
   dusk: {
     mode: 'dusk',
     skyHex: 0x1e1b2e,
+    fogHex: 0x3b2d4a,
+    fogNear: 120,
+    fogFar: 480,
     ambientHex: 0xc4b5fd,
+    groundHex: 0x332b3a,
     ambientIntensity: 0.45,
     sunHex: 0xfb923c,
     sunIntensity: 0.65,
+    environmentIntensity: 0.45,
     shadowTintRgb: [0.46, 0.48, 0.68],
     enableHeadlights: true,
   },
   night: {
     mode: 'night',
     skyHex: 0x050811,
+    fogHex: 0x090e1c,
+    fogNear: 130,
+    fogFar: 520,
     ambientHex: 0x64748b,
+    groundHex: 0x111827,
     ambientIntensity: 0.25,
     sunHex: 0x38bdf8,
     sunIntensity: 0.3,
+    environmentIntensity: 0.2,
     shadowTintRgb: [0.35, 0.4, 0.6],
     enableHeadlights: true,
   },

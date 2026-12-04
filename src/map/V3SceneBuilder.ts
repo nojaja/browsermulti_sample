@@ -233,9 +233,9 @@ function addTerrainMeshes(
     const colors = new Float32Array(verts.length);
     for (let i = 0; i < verts.length; i += 3) {
       const t = Math.max(0, Math.min(1, (verts[i + 1] + 5) / 25));
-      colors[i] = 0.09 + t * 0.25;
-      colors[i + 1] = 0.16 + t * 0.32;
-      colors[i + 2] = 0.22 + t * 0.18;
+      colors[i] = 0.14 + t * 0.28;
+      colors[i + 1] = 0.22 + t * 0.32;
+      colors[i + 2] = 0.25 + t * 0.18;
     }
     tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     tGeo.computeVertexNormals();
@@ -285,13 +285,13 @@ function addRoadLayers(
   addChunkedTriangleMesh(
     worldGroup,
     desc.roadVertices,
-    new THREE.MeshLambertMaterial({ color: 0x262b33, side: THREE.DoubleSide }),
+    new THREE.MeshLambertMaterial({ color: 0x333a45, side: THREE.DoubleSide }),
     chunkEntries,
   );
   addChunkedTriangleMesh(
     worldGroup,
     desc.sidewalkVertices,
-    new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }),
+    new THREE.MeshLambertMaterial({ color: 0x78869b, side: THREE.DoubleSide }),
     chunkEntries,
   );
   addChunkedTriangleMesh(

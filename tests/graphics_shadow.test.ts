@@ -85,6 +85,14 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
 
     expect(noon.ambientIntensity).toBeGreaterThan(dusk.ambientIntensity);
     expect(dusk.ambientIntensity).toBeGreaterThan(night.ambientIntensity);
+    expect(noon.ambientIntensity + noon.sunIntensity).toBeGreaterThanOrEqual(Math.PI);
+    expect(noon.environmentIntensity).toBeGreaterThan(dusk.environmentIntensity);
+    expect(dusk.environmentIntensity).toBeGreaterThan(night.environmentIntensity);
+    expect(noon.groundHex).toBeGreaterThan(0);
+    expect(noon.fogNear).toBeGreaterThan(0);
+    expect(noon.fogFar).toBeGreaterThan(noon.fogNear);
+    expect(dusk.fogFar).toBeGreaterThan(dusk.fogNear);
+    expect(night.fogFar).toBeGreaterThan(night.fogNear);
     expect(night.enableHeadlights).toBe(true);
     expect(noon.enableHeadlights).toBe(false);
   });
