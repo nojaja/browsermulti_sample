@@ -99,6 +99,7 @@ export interface VehicleEntity {
   wreckTimer: number;
   isPoliceNpc: boolean;
   policeTargetId: string | null;
+  isAnchorPinning?: boolean;
   vehicleWeapon: 'machine_gun' | 'oil_slick' | 'mine' | 'car_bomb' | null;
   vehicleWeaponAmmo: number;
   vehicleFireCooldown: number;

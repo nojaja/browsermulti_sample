@@ -611,6 +611,127 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     expect(rearCop.braking).toBe(false);
     expect(rearCop.vx).toBeGreaterThan(2.0);
   });
+
+  it('追走隊列ではRoleArbitratorによりLEAD_CUTTERが右側追越(OVERTAKE_CLEAR/PASS)から前方カットイン(CUT_IN_BLOCK)を行い、REAR_PINCHERが後方待機する', () => {
+    const world = makeWorld();
+    const area = findOpenFlatArea(world, { halfWidthTiles: 8, halfHeightTiles: 3 });
+    const baseX = area ? area.x - 15 : 280;
+    const baseY = area ? area.y : 300;
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const pCar = world.spawnVehicle('sedan', baseX + 12, baseY, 0);
+    pCar.driverId = p1.id;
+    p1.vehicleId = pCar.id;
+    pCar.vx = 14;
+    pCar.vy = 0;
+    p1.x = pCar.x;
+    p1.y = pCar.y;
+    p1.vx = 14;
+    p1.vy = 0;
+    world.addCrimeScore(p1.id, 350); // Lv.2
+
+    const cop1 = world.npcManager.spawnNpcVehicle('police', baseX + 4, baseY, 0, 'police');
+    cop1.isPoliceNpc = true;
+    cop1.policeTargetId = p1.id;
+    cop1.vx = 16;
+
+    const cop2 = world.npcManager.spawnNpcVehicle('police', baseX - 5, baseY, 0, 'police');
+    cop2.isPoliceNpc = true;
+    cop2.policeTargetId = p1.id;
+    cop2.vx = 15;
+
+    let sawOvertakeRight = false;
+    let sawCutInOrPin = false;
+    for (let i = 0; i < 120; i++) {
+      pCar.vx = 14;
+      pCar.vy = 0;
+      p1.vx = 14;
+      p1.vy = 0;
+      p1.x = pCar.x;
+      p1.y = pCar.y;
+      world.step(1 / 60);
+      if (
+        cop1.aiDriver?.policeTacticalState === 'OVERTAKE_CLEAR' ||
+        cop1.aiDriver?.policeTacticalState === 'OVERTAKE_PASS'
+      ) {
+        if (cop1.y > pCar.y + 1.0) sawOvertakeRight = true;
+      }
+      if (
+        cop1.aiDriver?.policeTacticalState === 'CUT_IN_BLOCK' ||
+        cop1.aiDriver?.policeTacticalState === 'PIN_HOLD'
+      ) {
+        sawCutInOrPin = true;
+      }
+    }
+
+    expect(cop1.aiDriver?.policeRole).toBe('LEAD_CUTTER');
+    expect(cop2.aiDriver?.policeRole).toBe('REAR_PINCHER');
+    expect(sawOvertakeRight).toBe(true);
+    expect(sawCutInOrPin).toBe(true);
+  });
+
+  it('対向車線からの迎撃車はHEAD_ON_INTERCEPTORとなり、すり抜けられた場合はRECOVERYへ遷移する', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const pCar = world.spawnVehicle('sedan', 280, 300, 0);
+    pCar.driverId = p1.id;
+    p1.vehicleId = pCar.id;
+    pCar.vx = 18;
+    pCar.vy = 0;
+    p1.x = 280;
+    p1.y = 300;
+    p1.vx = 18;
+    p1.vy = 0;
+    world.addCrimeScore(p1.id, 150);
+
+    // プレイヤー前方の対向車線（下側 +Y）から西向きで接近
+    const headOnCop = world.npcManager.spawnNpcVehicle('police', 305, 303, Math.PI, 'police');
+    headOnCop.isPoliceNpc = true;
+    headOnCop.policeTargetId = p1.id;
+    headOnCop.vx = -18;
+
+    world.step(1 / 60);
+    expect(headOnCop.aiDriver?.policeRole).toBe('HEAD_ON_INTERCEPTOR');
+    expect(headOnCop.aiDriver?.policeTacticalState).toBe('HEAD_ON_INTERCEPT');
+
+    // プレイヤーがすれ違って前方へ大きく抜けると RECOVERY に遷移する
+    pCar.x = 320;
+    p1.x = 320;
+    headOnCop.x = 300;
+    world.step(1 / 60);
+    expect(headOnCop.aiDriver?.policeTacticalState).toBe('RECOVERY');
+  });
+
+  it('3台追跡時はFLANK_SEALERが割り当てられ、ブロック固定時にアンカー拘束(isAnchorPinning)が有効になる', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const pCar = world.spawnVehicle('sedan', 300, 300, 0);
+    pCar.driverId = p1.id;
+    p1.vehicleId = pCar.id;
+    pCar.vx = 8;
+    p1.x = 300;
+    p1.y = 300;
+    p1.vx = 8;
+    world.addCrimeScore(p1.id, 1100); // Lv.4
+
+    const cop1 = world.npcManager.spawnNpcVehicle('police', 305, 300, Math.PI / 2, 'police');
+    cop1.isPoliceNpc = true;
+    cop1.policeTargetId = p1.id;
+    const cop2 = world.npcManager.spawnNpcVehicle('police', 292, 300, 0, 'police');
+    cop2.isPoliceNpc = true;
+    cop2.policeTargetId = p1.id;
+    const swat = world.npcManager.spawnNpcVehicle('swat', 290, 296, 0, 'swat');
+    swat.isPoliceNpc = true;
+    swat.policeTargetId = p1.id;
+
+    for (let i = 0; i < 15; i++) {
+      world.step(1 / 60);
+    }
+
+    const roles = [cop1, cop2, swat].map((c) => c.aiDriver?.policeRole);
+    expect(roles).toContain('REAR_PINCHER');
+    expect(roles).toContain('FLANK_SEALER');
+    expect(cop1.isAnchorPinning || cop2.isAnchorPinning || swat.isAnchorPinning).toBe(true);
+  });
 });
 
 describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷・徒歩追尾', () => {

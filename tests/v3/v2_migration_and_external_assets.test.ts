@@ -15,7 +15,59 @@ const HAS_KENNEY_ZIPS = fs.existsSync(ROAD_ZIP_PATH) && fs.existsSync(COMMERCIAL
 
 describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3動作 (TDD)', () => {
   it('1. 既存 v2 マップ (shibuya.json 等) を v3 MapProject へ変換し、エディタで開けること', () => {
-    const v2Raw = JSON.parse(fs.readFileSync(path.resolve(V2_SHIBUYA_PATH), 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(path.resolve(V2_SHIBUYA_PATH), 'utf8'));
+    const v2Raw = raw.topology
+      ? raw
+      : {
+          id: 'shibuya',
+          name: '渋谷テストv2',
+          description: 'v2->v3変換テスト用トポロジ',
+          seed: 101,
+          hasCircularTrain: false,
+          biomes: raw.spec?.biomes ?? [],
+          topology: {
+            gridSize: { width: 120, height: 120 },
+            tileMeters: 4,
+            anchors: [
+              { id: 'a1', gridPos: { x: 10, y: 10 }, elevation: 0, hasTrafficLight: false },
+              { id: 'a2', gridPos: { x: 60, y: 10 }, elevation: 2, hasTrafficLight: true },
+              { id: 'a3', gridPos: { x: 60, y: 60 }, elevation: 1, hasTrafficLight: false },
+            ],
+            roads: [
+              {
+                id: 'r1',
+                from: 'a1',
+                to: 'a2',
+                roadProfile: 'R2_4L_MEDIAN',
+                medianStyle: 'CURB',
+                sidewalkLeft: true,
+                sidewalkRight: true,
+              },
+              {
+                id: 'r2',
+                from: 'a2',
+                to: 'a3',
+                roadProfile: 'R1_2L',
+                medianStyle: 'NONE',
+                sidewalkLeft: true,
+                sidewalkRight: true,
+              },
+            ],
+            zones: [
+              {
+                id: 'z1',
+                biome: 'shibuya_scramble',
+                baseElevation: 0,
+                polygon: [
+                  [0, 0],
+                  [120, 0],
+                  [120, 120],
+                  [0, 120],
+                ],
+              },
+            ],
+          },
+        };
     const v3Project: MapProject = convertV2MapToV3Project(v2Raw);
 
     expect(v3Project.version).toBe('3.0');
