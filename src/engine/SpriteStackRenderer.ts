@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  computeOrientedBoxShadowPolygon,
+  fillOrientedBoxShadowPositions,
   IN_SHADOW_BRIGHTNESS,
   type ShadowField,
 } from '../../domain/placement/projectedShadow';
@@ -1116,6 +1116,9 @@ export class SpriteStackRenderer {
     return m;
   }
 
+  private readonly vehicleShadowTmpX = new Float64Array(8);
+  private readonly vehicleShadowTmpY = new Float64Array(8);
+
   /**
    * 車両の投影シャドウの頂点更新（足元の矩形を車体の下端・上端の高さ分ずらした凸包）
    * @param shadow 車両の影メッシュ
@@ -1134,15 +1137,23 @@ export class SpriteStackRenderer {
   ): void {
     const bottom = Math.max(0, v.z - groundZ);
     const top = bottom + (size.heightMeters ?? 1.5);
-    const poly = computeOrientedBoxShadowPolygon(v.x, v.y, v.angle, size.lengthMeters, size.widthMeters, bottom, top);
+    fillOrientedBoxShadowPositions(
+      this.vehicleShadowTmpX,
+      this.vehicleShadowTmpY,
+      v.x,
+      v.y,
+      v.angle,
+      size.lengthMeters,
+      size.widthMeters,
+      bottom,
+      top,
+    );
     const pos = shadow.geometry.getAttribute('position') as THREE.BufferAttribute;
     const y = groundZ + RENDER_LAYERS.SHADOW.yOffset;
     for (let i = 0; i < VEHICLE_SHADOW_MAX_POINTS; i++) {
-      const [x, z] = poly[Math.min(i, poly.length - 1)];
-      pos.setXYZ(i, x, y, z);
+      pos.setXYZ(i, this.vehicleShadowTmpX[i], y, this.vehicleShadowTmpY[i]);
     }
     pos.needsUpdate = true;
-    shadow.geometry.computeBoundingSphere();
     shadow.visible = true;
   }
 
@@ -1228,10 +1239,19 @@ export class SpriteStackRenderer {
     const prevShade = mesh.userData.lastAppliedShade as number | undefined;
     if (prevShade !== undefined && Math.abs(prevShade - shade) < 1e-4) return;
     mesh.userData.lastAppliedShade = shade;
-    mesh.traverse((o) => {
-      const m = (o as THREE.Mesh).material;
-      if (m instanceof THREE.MeshLambertMaterial && m.map) m.color.setScalar(shade);
-    });
+    let mats = mesh.userData.shadeMaterials as THREE.MeshLambertMaterial[] | undefined;
+    if (!mats) {
+      const collected: THREE.MeshLambertMaterial[] = [];
+      mesh.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        if (m instanceof THREE.MeshLambertMaterial && m.map) collected.push(m);
+      });
+      mats = collected;
+      mesh.userData.shadeMaterials = mats;
+    }
+    for (let i = 0; i < mats.length; i++) {
+      mats[i].color.setScalar(shade);
+    }
   }
 
   /**
@@ -1698,15 +1718,22 @@ export class SpriteStackRenderer {
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
     elapsedSec: number,
   ): void {
-    // 日本式の赤一色（点滅式は左右交互ダブルフラッシュ、回転式は光束が回りカメラ側を向くとフレア）と路面照射
-    updateSirenVfx(
-      (mesh.userData.sirenLights as THREE.Mesh[] | undefined) ?? [],
-      mesh.userData.sirenGroundWash as THREE.Mesh | undefined,
-      mesh.rotation.y,
-      elapsedSec,
-      v.sirenActive,
-      this.enableHeadlights,
-    );
+    const sirenLights = mesh.userData.sirenLights as THREE.Mesh[] | undefined;
+    if (sirenLights && sirenLights.length > 0) {
+      const wasActive = mesh.userData.lastSirenActive as boolean | undefined;
+      if (v.sirenActive || wasActive !== false) {
+        mesh.userData.lastSirenActive = v.sirenActive;
+        // 日本式の赤一色（点滅式は左右交互ダブルフラッシュ、回転式は光束が回りカメラ側を向くとフレア）と路面照射
+        updateSirenVfx(
+          sirenLights,
+          mesh.userData.sirenGroundWash as THREE.Mesh | undefined,
+          mesh.rotation.y,
+          elapsedSec,
+          v.sirenActive,
+          this.enableHeadlights,
+        );
+      }
+    }
 
     const dmgMesh = mesh.userData.damageMarker as THREE.Mesh | undefined;
     if (!dmgMesh) return;
@@ -2714,7 +2741,7 @@ export class SpriteStackRenderer {
         if (o instanceof THREE.Sprite) {
           o.material.dispose();
         } else if (o instanceof THREE.Mesh) {
-          o.geometry.dispose();
+          if (!o.userData.sharedGeo) o.geometry.dispose();
           if (!Array.isArray(o.material) && o.material !== sharedShadowMat) {
             o.material.dispose();
           }

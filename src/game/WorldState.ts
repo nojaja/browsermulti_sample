@@ -476,6 +476,7 @@ export class WorldState implements IWorldState {
    * @param dt 経過時間（秒）
    */
   private updatePlayersAndVehicles(dt: number): void {
+    this.botAi.beginTick();
     for (const p of this.players.values()) {
       if (p.isBot && p.alive) {
         this.latestInputs.set(p.id, this.botAi.computeBotInput(p, dt));

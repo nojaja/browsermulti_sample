@@ -3,9 +3,10 @@ import { createCanvas, fillRect, getPixel, setPixel } from './sprite_core.mjs';
 
 /**
  * 最近傍拡大
- * @param {{ width: number, height: number, data: Uint8Array }} canvas 入力
- * @param {number} k 倍率
- * @param {number[] | null} [bg] 背景色（null なら透過のまま）
+ * @param canvas 入力キャンバス
+ * @param k 倍率
+ * @param bg 背景色（null なら透過のまま）
+ * @returns 拡大後のキャンバス
  */
 export function upscale(canvas, k, bg = null) {
   const out = createCanvas(canvas.width * k, canvas.height * k);
@@ -21,8 +22,9 @@ export function upscale(canvas, k, bg = null) {
 
 /**
  * 画像を横一列に並べる
- * @param {{ width: number, height: number, data: Uint8Array }[]} images 画像
- * @param {number[]} [bg] 背景色
+ * @param images 画像配列
+ * @param bg 背景色
+ * @returns 連結後のキャンバス
  */
 export function hstack(images, bg = [255, 255, 255, 255]) {
   const w = images.reduce((s, im) => s + im.width, 0);

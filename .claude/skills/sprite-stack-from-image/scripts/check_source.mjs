@@ -6,8 +6,10 @@
 //   node check_source.mjs <ソースディレクトリ> [出力ディレクトリ] [--category vehicles]
 //   ソースディレクトリ = <...>/<category>/<id>/（<id> はディレクトリ名。category は親ディレクトリ名、--category で上書き）
 //   出力ディレクトリの既定は ./_sprite_check/<id>（ソースディレクトリには書かない）
+import console from 'node:console';
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import * as core from './sprite_core.mjs';
 import { hstack, upscale } from './util.mjs';
 
@@ -35,7 +37,17 @@ const category = categoryArg ?? path.basename(path.dirname(srcDir));
 const outDir = path.resolve(outArg ?? path.join('_sprite_check', id));
 const warnings = [];
 const errors = [];
+/**
+ * 警告メッセージを追加する。
+ * @param s メッセージ
+ * @returns 配列長
+ */
 const warn = (s) => warnings.push(s);
+/**
+ * エラーメッセージを追加する。
+ * @param s メッセージ
+ * @returns 配列長
+ */
 const fail = (s) => errors.push(s);
 
 if (!CATEGORIES.includes(category)) fail(`カテゴリ ${category} はスプライトの対象外です（${CATEGORIES.join(' / ')}）。--category で指定できます`);
@@ -50,7 +62,14 @@ const lightsPath = path.join(srcDir, `${id}_lights.png`);
 const mask = fs.existsSync(lightsPath) ? core.readPng(lightsPath) : null;
 const sheet = core.readPng(sheetPath);
 fs.mkdirSync(outDir, { recursive: true });
-const write = (name, canvas) => core.writePng(path.join(outDir, name), canvas);
+/**
+ * 出力ディレクトリへ PNG を書き出す。
+ * @param name ファイル名
+ * @param canvas キャンバス
+ */
+const write = (name, canvas) => {
+  core.writePng(path.join(outDir, name), canvas);
+};
 
 // 1) 設定（ビルドと同じ検証）
 let config;
@@ -99,13 +118,22 @@ write(`${id}_4view_x8.png`, upscale(sheet, 8, [255, 255, 255, 255]));
 
 // 4) プレビュー（真上見下ろし squash 1.0 = ゲーム画面中央 / squash 0.75 = UI アイコン相当）
 const angles = [0, 45, 90, 135, 180, 225, 270, 315];
+/**
+ * 指定縮尺で 8 方向のレンダリング結果を横並び画像にする。
+ * @param squash 縦圧縮比
+ * @param k 拡大倍率
+ * @returns 横並びキャンバス
+ */
 const strip = (squash, k) => hstack(angles.map((a) => upscale(core.renderStackImage(slices, a, { squash, spacing: 1 }), k, [255, 255, 255, 255])));
 write(`${id}_render_topdown.png`, strip(1, 4));
 write(`${id}_render_squash075.png`, strip(0.75, 4));
 write(`${id}_render_40.png`, upscale(core.renderStackImage(slices, 40, { squash: 0.75, spacing: 1 }), 5, [255, 255, 255, 255]));
 if (config.bakeUiIcon) write(`${id}_icon_x4.png`, upscale(core.bakeUiIconFromSlices(slices.sheet, sliceW, sliceH, sliceCount, 32), 4, [255, 255, 255, 255]));
 const thin = core.findThinRuns(slices);
-if (thin.length > 0) warn(`1px 幅の細い部品が ${thin.map(([a, b]) => `z${a}-${b}`).join(', ')} にあります（回転でちらつく。2px 以上に太らせる）`);
+if (thin.length > 0) {
+  const thinLabels = thin.map(([a, b]) => `z${a}-${b}`).join(', ');
+  warn(`1px 幅の細い部品が ${thinLabels} にあります（回転でちらつく。2px 以上に太らせる）`);
+}
 
 // 5) 灯火（車両のみ）
 let lights = null;
@@ -176,13 +204,16 @@ if (category === 'vehicles') {
 if (!json?.credit) warn('credit がありません（台帳 assets_manifest.csv / credits.json に Project Team / Original で載る）');
 
 // 7) 結果
+const overrideSuffix = config.display ? '（display 上書きあり）' : '（1px = 0.1m）';
+const sizeLine =
+  category === 'vehicles'
+    ? `  表示サイズ: 幅 ${display.widthMeters.toFixed(2)}m × 全長 ${display.lengthMeters.toFixed(2)}m × 高さ ${display.heightMeters.toFixed(2)}m${overrideSuffix}`
+    : '  表示サイズ: カテゴリ固有の縮尺（人物は幅 1.35m・アイテムは最大辺 1.05m・プロップは配置側の最大辺）、display で上書き可';
 const lines = [
   `${category}/${id}  slicer=${config.slicer}  4view ${sheet.width}x${sheet.height}  色数 ${colors.size}`,
   `  ビュー: TOP ${r.top.width}x${r.top.height} / SIDE ${r.side.width}x${r.side.height} / FRONT ${r.front.width}x${r.front.height} / BACK ${r.back.width}x${r.back.height}`,
   `  スライス: ${sliceW}x${sliceH}x${sliceCount}（シート ${slices.sheet.width}x${slices.sheet.height}${config.frame ? '、frame 指定あり' : ''}）`,
-  category === 'vehicles'
-    ? `  表示サイズ: 幅 ${display.widthMeters.toFixed(2)}m × 全長 ${display.lengthMeters.toFixed(2)}m × 高さ ${display.heightMeters.toFixed(2)}m${config.display ? '（display 上書きあり）' : '（1px = 0.1m）'}`
-    : '  表示サイズ: カテゴリ固有の縮尺（人物は幅 1.35m・アイテムは最大辺 1.05m・プロップは配置側の最大辺）、display で上書き可',
+  sizeLine,
   ...(lights ? [`  灯火: head ${lights.head.length} / tail ${lights.tail.length} / siren ${lights.siren.length}（${id}_lights.json）`] : []),
   `  出力: ${outDir}`,
   ...warnings.map((w) => `  [警告] ${w}`),

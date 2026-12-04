@@ -14,12 +14,22 @@ interface BotPathState {
   inVehicle: boolean;
 }
 
+const MAX_REPATHS_PER_TICK = 1;
+
 /**
  * Bot プレイヤーの意思決定（逃走・武器探索・車両搭乗/轢殺・戦闘）と入力生成を担当するコントローラ。
  */
 export class BotAiController {
   private readonly pathfinder: BotPathfinder;
   private readonly pathCache = new Map<string, BotPathState>();
+  private repathsThisTick = 0;
+
+  /**
+   * ティック開始時にフレーム内 A* 再計算予算をリセットする。
+   */
+  beginTick(): void {
+    this.repathsThisTick = 0;
+  }
 
   /**
    * BOT AIコントローラの初期化。
@@ -556,7 +566,12 @@ export class BotAiController {
     }
 
     if (!this.isPathCacheValid(cache, goalId, goalX, goalY, dist, inVehicle)) {
-      cache = this.recomputeBotPath(bot, goalId, goalX, goalY, inVehicle, excludeVehicleId);
+      if (this.repathsThisTick < MAX_REPATHS_PER_TICK) {
+        this.repathsThisTick++;
+        cache = this.recomputeBotPath(bot, goalId, goalX, goalY, inVehicle, excludeVehicleId);
+      } else if (!cache) {
+        return { x: goalX, y: goalY };
+      }
     }
 
     const reachThreshold = inVehicle ? 2.6 : 1.2;

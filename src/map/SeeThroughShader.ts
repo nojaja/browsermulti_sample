@@ -262,6 +262,30 @@ const occlusionDir = new THREE.Vector3();
 const occlusionHitsBuf: THREE.Intersection[] = [];
 
 /**
+ * 可視かつ遮蔽対象（noOcclusion でない）のメッシュのみに対してレイ交差を判定し、1件でも当たれば即 true を返す。
+ * Three.js の intersectObject(..., true) は非表示オブジェクトや草等の InstancedMesh 全インスタンスを走査して重いため、
+ * 再帰的に visible と userData.noOcclusion を枝刈りする。
+ * @param node 走査対象ノード
+ * @returns 遮蔽物にヒットすれば true
+ */
+function hasRayOcclusionHit(node: THREE.Object3D): boolean {
+  if (!node.visible || node.userData.noOcclusion) return false;
+  if ((node as THREE.Mesh).isMesh) {
+    occlusionHitsBuf.length = 0;
+    occlusionRay.intersectObject(node, false, occlusionHitsBuf);
+    if (occlusionHitsBuf.length > 0) {
+      occlusionHitsBuf.length = 0;
+      return true;
+    }
+  }
+  const children = node.children;
+  for (let i = 0; i < children.length; i++) {
+    if (hasRayOcclusionHit(children[i])) return true;
+  }
+  return false;
+}
+
+/**
  * カメラから自機までの遮蔽判定
  * カメラ→自機の線分上に、自機より手前で交差する面があれば遮蔽とみなす。
  * 南隣が建物タイルかどうかだけでは判定できない、高架の床版や建物の張り出しの下も検出するため。
@@ -279,9 +303,7 @@ export function detectCameraOcclusion(
   if (dist <= OCCLUSION_MARGIN_METERS) return false;
   occlusionRay.set(cameraPos, occlusionDir.normalize());
   occlusionRay.far = dist - OCCLUSION_MARGIN_METERS;
-  occlusionHitsBuf.length = 0;
-  occlusionRay.intersectObject(occluders, true, occlusionHitsBuf);
-  const hit = occlusionHitsBuf.length > 0;
+  const hit = hasRayOcclusionHit(occluders);
   occlusionHitsBuf.length = 0;
   return hit;
 }

@@ -6,6 +6,12 @@ export { readPng, writePng } from './png.mjs';
 
 // ---- scripts/lib/sprite_stack_pipeline.mjs（抜粋） ----
 
+/**
+ * 空の RGBA キャンバスを作成する。
+ * @param width 幅
+ * @param height 高さ
+ * @returns キャンバスオブジェクト
+ */
 export function createCanvas(width, height) {
   return {
     width,
@@ -14,6 +20,13 @@ export function createCanvas(width, height) {
   };
 }
 
+/**
+ * キャンバスの指定座標へ RGBA 画素を書き込む。
+ * @param canvas 対象キャンバス
+ * @param x X座標
+ * @param y Y座標
+ * @param rgba RGBA 4要素
+ */
 export function setPixel(canvas, x, y, rgba) {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
@@ -25,6 +38,13 @@ export function setPixel(canvas, x, y, rgba) {
   canvas.data[idx + 3] = rgba[3];
 }
 
+/**
+ * キャンバスの指定座標の RGBA 画素を取得する（範囲外は透明黒）。
+ * @param canvas 対象キャンバス
+ * @param x X座標
+ * @param y Y座標
+ * @returns RGBA 4要素配列
+ */
 export function getPixel(canvas, x, y) {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
@@ -38,6 +58,15 @@ export function getPixel(canvas, x, y) {
   ];
 }
 
+/**
+ * 矩形領域を指定色で塗りつぶす。
+ * @param canvas 対象キャンバス
+ * @param x 左端 X
+ * @param y 上端 Y
+ * @param w 幅
+ * @param h 高さ
+ * @param rgba RGBA 4要素
+ */
 export function fillRect(canvas, x, y, w, h, rgba) {
   const x0 = Math.max(0, Math.floor(x));
   const y0 = Math.max(0, Math.floor(y));
@@ -76,8 +105,9 @@ export function measureOpaqueBounds(canvas, region = { x: 0, y: 0, width: canvas
 
 /**
  * 矩形領域の切り出し
- * @param {{ width: number, height: number, data: Uint8Array }} canvas 切り出し元
- * @param {{ x: number, y: number, width: number, height: number }} rect 切り出し矩形
+ * @param canvas 切り出し元
+ * @param rect 切り出し矩形
+ * @returns 切り出したキャンバス
  */
 export function cropCanvas(canvas, rect) {
   const out = createCanvas(rect.width, rect.height);
@@ -137,9 +167,10 @@ export function splitFourViewSheet(sheet) {
 
 /**
  * 最近傍リサイズ
- * @param {{ width: number, height: number, data: Uint8Array }} canvas 入力
- * @param {number} width 出力幅
- * @param {number} height 出力高さ
+ * @param canvas 入力
+ * @param width 出力幅
+ * @param height 出力高さ
+ * @returns リサイズ後キャンバス
  */
 export function resizeNearest(canvas, width, height) {
   const out = createCanvas(width, height);
@@ -173,68 +204,74 @@ export function fitViewsToTop(views) {
 }
 
 /**
+ * UI アイコン用の単一スライス層を逆写像で描画する。
+ * @param raw 出力キャンバス
+ * @param sheet スライスシート
+ * @param params 描画パラメータ
+ */
+function renderIconSliceLayer(raw, sheet, params) {
+  const { z, sliceW, sliceH, outSize, cx, cy, squash, spacing, scale, cosA, sinA } = params;
+  const ox = z * sliceW;
+  const liftY = Math.round(z * spacing * scale);
+  for (let dy = 0; dy < outSize; dy++) {
+    for (let dx = 0; dx < outSize; dx++) {
+      const sx = dx - cx;
+      const sy = (dy - (cy - liftY)) / squash;
+      const ix = Math.floor((sx * cosA + sy * sinA) / scale + sliceW / 2);
+      const iy = Math.floor((-sx * sinA + sy * cosA) / scale + sliceH / 2);
+      if (ix < 0 || iy < 0 || ix >= sliceW || iy >= sliceH) continue;
+      const px = getPixel(sheet, ox + ix, iy);
+      if (px[3] >= 128) setPixel(raw, dx, dy, px);
+    }
+  }
+}
+
+/**
+ * UI アイコンの外周 1px アウトラインを抽出する。
+ * @param raw 元のアイコンキャンバス
+ * @param outSize キャンバスサイズ
+ * @returns アウトライン付きキャンバス
+ */
+function applyIconOutline(raw, outSize) {
+  const outlined = createCanvas(outSize, outSize);
+  outlined.data.set(raw.data);
+  const outlineCol = [9, 9, 11, 255];
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (let y = 0; y < outSize; y++) {
+    for (let x = 0; x < outSize; x++) {
+      if (getPixel(raw, x, y)[3] >= 128) continue;
+      if (dirs.some(([dx, dy]) => getPixel(raw, x + dx, y + dy)[3] >= 128)) {
+        setPixel(outlined, x, y, outlineCol);
+      }
+    }
+  }
+  return outlined;
+}
+
+/**
  * UI / HUD アイコン用途限定の斜め俯瞰事前ベイク (仕様 2.3 / 6 / 10.1節)
  * squash = 0.75, spacing = 1.0 で積層し、最後に外周 1px アウトラインを 1 回抽出する。
+ * @param sheet スライスシート
+ * @param sliceW スライス幅
+ * @param sliceH スライス高さ
+ * @param sliceCount スライス層数
+ * @param outSize 出力サイズ
+ * @param angleRad 描画回転角 (rad)
+ * @returns ベイク済みアイコンキャンバス
  */
 export function bakeUiIconFromSlices(sheet, sliceW, sliceH, sliceCount, outSize = 32, angleRad = -Math.PI / 5) {
   const raw = createCanvas(outSize, outSize);
   const cx = outSize / 2;
   const cy = outSize / 2 + Math.floor(sliceCount * 0.35);
-  const squash = 0.75;
-  const spacing = 1.0;
-
-  // 整数ピクセルに収まるよう自動スケール調整
   const maxDim = Math.max(sliceW, sliceH);
   const scale = maxDim > outSize - 6 ? (outSize - 8) / maxDim : 1.0;
-
   const cosA = Math.cos(angleRad);
   const sinA = Math.sin(angleRad);
 
   for (let z = 0; z < sliceCount; z++) {
-    const ox = z * sliceW;
-    const liftY = Math.round(z * spacing * scale);
-
-    for (let dy = 0; dy < outSize; dy++) {
-      for (let dx = 0; dx < outSize; dx++) {
-        // 逆変換: screen -> local
-        const sx = dx - cx;
-        const sy = (dy - (cy - liftY)) / squash;
-        const lx = (sx * cosA + sy * sinA) / scale + sliceW / 2;
-        const ly = (-sx * sinA + sy * cosA) / scale + sliceH / 2;
-        const ix = Math.floor(lx);
-        const iy = Math.floor(ly);
-        if (ix >= 0 && iy >= 0 && ix < sliceW && iy < sliceH) {
-          const px = getPixel(sheet, ox + ix, iy);
-          if (px[3] >= 128) {
-            setPixel(raw, dx, dy, px);
-          }
-        }
-      }
-    }
+    renderIconSliceLayer(raw, sheet, { z, sliceW, sliceH, outSize, cx, cy, squash: 0.75, spacing: 1.0, scale, cosA, sinA });
   }
-
-  // スタック完成後に外周 1px アウトラインを 1 回だけ抽出
-  const outlined = createCanvas(outSize, outSize);
-  outlined.data.set(raw.data);
-  const outlineCol = [9, 9, 11, 255];
-  const dirs = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ];
-  for (let y = 0; y < outSize; y++) {
-    for (let x = 0; x < outSize; x++) {
-      if (getPixel(raw, x, y)[3] >= 128) continue;
-      for (const [dx, dy] of dirs) {
-        if (getPixel(raw, x + dx, y + dy)[3] >= 128) {
-          setPixel(outlined, x, y, outlineCol);
-          break;
-        }
-      }
-    }
-  }
-  return outlined;
+  return applyIconOutline(raw, outSize);
 }
 
 // ---- scripts/lib/sprite_cook_slicer.mjs（全体） ----
@@ -247,7 +284,8 @@ const OUTLINE_RGBA = [24, 28, 36, 255];
 /**
  * 偶数丸め (numpy.rint 互換)
  * 0.5 ちょうどを最も近い偶数へ丸める。参考実装と同じ画素を採るため。
- * @param {number} v 値
+ * @param v 値
+ * @returns 丸め後の整数
  */
 function rint(v) {
   const f = Math.floor(v);
@@ -257,42 +295,71 @@ function rint(v) {
   return f % 2 === 0 ? f : f + 1;
 }
 
-/** 不透明判定 */
+/**
+ * 不透明判定
+ * @param canvas キャンバス
+ * @param x X座標
+ * @param y Y座標
+ * @returns 不透明なら true
+ */
 function opaque(canvas, x, y) {
   return getPixel(canvas, x, y)[3] > 0;
+}
+
+/**
+ * 透過率 5% 超のキャンバスに対してアルファ値を 0/255 に二値化する。
+ * @param canvas 入力キャンバス
+ * @param out 出力キャンバス
+ * @returns 二値化した場合は true
+ */
+function tryBinarizeAlpha(canvas, out) {
+  let transparent = 0;
+  for (let i = 3; i < canvas.data.length; i += 4) if (canvas.data[i] < 128) transparent++;
+  if (transparent / (canvas.width * canvas.height) <= 0.05) return false;
+  for (let i = 3; i < out.data.length; i += 4) out.data[i] = out.data[i] >= 128 ? 255 : 0;
+  return true;
+}
+
+/**
+ * 四隅の中央値背景色を取得する。
+ * @param canvas キャンバス
+ * @returns 背景 RGB 3要素
+ */
+function estimateCornerBg(canvas) {
+  const { width: w, height: h } = canvas;
+  const corners = [getPixel(canvas, 0, 0), getPixel(canvas, w - 1, 0), getPixel(canvas, 0, h - 1), getPixel(canvas, w - 1, h - 1)];
+  return [0, 1, 2].map((c) => {
+    const v = corners.map((p) => p[c]).sort((a, b) => a - b);
+    return (v[1] + v[2]) / 2;
+  });
 }
 
 /**
  * 背景除去
  * 既に透過している画像 (α<128 が 5% 超) は α を 0/255 に二値化する。
  * 不透明な単色背景は、四隅の中央値色に近い画素を外周から塗りつぶして透過する (内側のハイライトは残す)。
- * @param {{ width: number, height: number, data: Uint8Array }} canvas 入力シート
- * @param {number} [tol=28] 背景色との許容差 (各チャンネルの最大差)
+ * @param canvas 入力シート
+ * @param tol 背景色との許容差 (各チャンネルの最大差)
+ * @returns 背景除去後キャンバス
  */
 export function removeBackground(canvas, tol = 28) {
   const { width: w, height: h } = canvas;
   const out = createCanvas(w, h);
   out.data.set(canvas.data);
-  let transparent = 0;
-  for (let i = 3; i < canvas.data.length; i += 4) if (canvas.data[i] < 128) transparent++;
-  if (transparent / (w * h) > 0.05) {
-    for (let i = 3; i < out.data.length; i += 4) out.data[i] = out.data[i] >= 128 ? 255 : 0;
-    return out;
-  }
+  if (tryBinarizeAlpha(canvas, out)) return out;
 
-  const corners = [getPixel(canvas, 0, 0), getPixel(canvas, w - 1, 0), getPixel(canvas, 0, h - 1), getPixel(canvas, w - 1, h - 1)];
-  const bg = [0, 1, 2].map((c) => {
-    const v = corners.map((p) => p[c]).sort((a, b) => a - b);
-    return (v[1] + v[2]) / 2;
-  });
-  const close = (x, y) => {
-    const p = getPixel(canvas, x, y);
-    return Math.max(Math.abs(p[0] - bg[0]), Math.abs(p[1] - bg[1]), Math.abs(p[2] - bg[2])) <= tol;
-  };
+  const bg = estimateCornerBg(canvas);
   const bgMask = new Uint8Array(w * h);
   const queue = [];
+  /**
+   * 背景色に近い外周接続画素をキューへ追加する。
+   * @param x X座標
+   * @param y Y座標
+   */
   const push = (x, y) => {
-    if (x < 0 || y < 0 || x >= w || y >= h || bgMask[y * w + x] || !close(x, y)) return;
+    if (x < 0 || y < 0 || x >= w || y >= h || bgMask[y * w + x]) return;
+    const p = getPixel(canvas, x, y);
+    if (Math.max(Math.abs(p[0] - bg[0]), Math.abs(p[1] - bg[1]), Math.abs(p[2] - bg[2])) > tol) return;
     bgMask[y * w + x] = 1;
     queue.push(x, y);
   };
@@ -316,48 +383,65 @@ export function removeBackground(canvas, tol = 28) {
   return out;
 }
 
+const DIRS_8 = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+
 /**
- * 1px 暗色輪郭の内側色への置換
- * 外周 (8 近傍のいずれかが空白) にある暗い画素 (RGB 平均 < dark) を、輪郭でない内側の隣接画素の色で塗り替える。
- * 画素を削除しないためシルエット寸法は変わらない。輪郭はスライスごとではなく完成後に 1 回だけ描くため。
- * @param {{ width: number, height: number, data: Uint8Array }} view ビュー
- * @param {number} [dark=70] 暗色とみなす RGB 平均の上限 (0 で無効)
+ * 外周にある暗色輪郭画素を検出しマスクを返す。
+ * @param view ビュー
+ * @param dark 暗色上限
+ * @returns 輪郭マスク配列
  */
-export function stripDarkOutline(view, dark = 70) {
-  if (dark <= 0) return view;
+function findDarkOutlineMask(view, dark) {
   const { width: w, height: h } = view;
-  const dirs8 = [
-    [0, 1],
-    [0, -1],
-    [1, 0],
-    [-1, 0],
-    [1, 1],
-    [-1, 1],
-    [1, -1],
-    [-1, -1],
-  ];
   const line = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!opaque(view, x, y)) continue;
-      const edge = dirs8.some(([dx, dy]) => !opaque(view, x + dx, y + dy));
+      const edge = DIRS_8.some(([dx, dy]) => !opaque(view, x + dx, y + dy));
       const p = getPixel(view, x, y);
       if (edge && (p[0] + p[1] + p[2]) / 3 < dark) line[y * w + x] = 1;
     }
   }
+  return line;
+}
+
+/**
+ * 輪郭マスク位置を隣接する非輪郭内側色で置き換える。
+ * @param view 元ビュー
+ * @param out 出力ビュー
+ * @param line 輪郭マスク
+ * @param x X座標
+ * @param y Y座標
+ */
+function replaceWithInnerColor(view, out, line, x, y) {
+  const { width: w, height: h } = view;
+  for (const [dx, dy] of DIRS_8) {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (nx >= 0 && ny >= 0 && nx < w && ny < h && opaque(view, nx, ny) && !line[ny * w + nx]) {
+      setPixel(out, x, y, getPixel(view, nx, ny));
+      return;
+    }
+  }
+}
+
+/**
+ * 1px 暗色輪郭の内側色への置換
+ * 外周 (8 近傍のいずれかが空白) にある暗い画素 (RGB 平均 < dark) を、輪郭でない内側の隣接画素の色で塗り替える。
+ * 画素を削除しないためシルエット寸法は変わらない。輪郭はスライスごとではなく完成後に 1 回だけ描くため。
+ * @param view ビュー
+ * @param dark 暗色とみなす RGB 平均の上限 (0 で無効)
+ * @returns 置換後のビュー
+ */
+export function stripDarkOutline(view, dark = 70) {
+  if (dark <= 0) return view;
+  const { width: w, height: h } = view;
+  const line = findDarkOutlineMask(view, dark);
   const out = createCanvas(w, h);
   out.data.set(view.data);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (!line[y * w + x]) continue;
-      for (const [dx, dy] of dirs8) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (nx >= 0 && ny >= 0 && nx < w && ny < h && opaque(view, nx, ny) && !line[ny * w + nx]) {
-          setPixel(out, x, y, getPixel(view, nx, ny));
-          break;
-        }
-      }
+      if (line[y * w + x]) replaceWithInnerColor(view, out, line, x, y);
     }
   }
   return out;
@@ -366,7 +450,10 @@ export function stripDarkOutline(view, dark = 70) {
 /**
  * ビュー行の色列 (参考実装 _edge_row)
  * 行の不透明範囲外の添字は範囲端の色で補う。
- * @returns {number[][] | null} length 個の RGB、行が空なら null
+ * @param view ビュー
+ * @param row 行番号
+ * @param length 出力配列長
+ * @returns length 個の RGB、行が空なら null
  */
 function edgeRow(view, row, length) {
   let first = -1;
@@ -381,7 +468,11 @@ function edgeRow(view, row, length) {
   return Array.from({ length }, (_, i) => getPixel(view, Math.min(Math.max(i, first), last), row).slice(0, 3));
 }
 
-/** 左右反転 */
+/**
+ * 左右反転
+ * @param view ビュー
+ * @returns 左右反転後のビュー
+ */
 function mirrorX(view) {
   const out = createCanvas(view.width, view.height);
   for (let y = 0; y < view.height; y++) {
@@ -391,8 +482,42 @@ function mirrorX(view) {
 }
 
 /**
+ * 指定方向へ占有セルが続く距離を数える。
+ * @param occ 占有配列
+ * @param L 奥行
+ * @param W 幅
+ * @param x 開始 X
+ * @param y 開始 Y
+ * @param dx X方向ステップ
+ * @param dy Y方向ステップ
+ * @returns 空白までの距離
+ */
+function countOccRun(occ, L, W, x, y, dx, dy) {
+  let dist = 1;
+  while (x + dx * dist >= 0 && x + dx * dist < W && y + dy * dist >= 0 && y + dy * dist < L && occ[(y + dy * dist) * W + (x + dx * dist)]) {
+    dist++;
+  }
+  return dist;
+}
+
+/**
+ * 4 方向の距離配列から最小距離の面インデックスを返す。
+ * @param d 4方向距離配列
+ * @returns 最小面インデックス
+ */
+function pickMinFaceIndex(d) {
+  let f = 0;
+  for (let i = 1; i < 4; i++) if (d[i] < d[f]) f = i;
+  return f;
+}
+
+/**
  * スライス内の空白までの 4 方向距離と最寄り面
  * face: 0=左(-x) 1=右(+x) 2=後(-y) 3=前(+y)。同距離は参考実装 (argmin) と同じく若い番号を採る。
+ * @param occ 占有配列
+ * @param L 奥行
+ * @param W 幅
+ * @returns 最寄り面と深さ配列
  */
 function faceDistances(occ, L, W) {
   const face = new Uint8Array(L * W);
@@ -400,22 +525,143 @@ function faceDistances(occ, L, W) {
   for (let y = 0; y < L; y++) {
     for (let x = 0; x < W; x++) {
       if (!occ[y * W + x]) continue;
-      let left = 1;
-      while (x - left >= 0 && occ[y * W + x - left]) left++;
-      let right = 1;
-      while (x + right < W && occ[y * W + x + right]) right++;
-      let back = 1;
-      while (y - back >= 0 && occ[(y - back) * W + x]) back++;
-      let front = 1;
-      while (y + front < L && occ[(y + front) * W + x]) front++;
-      const d = [left, right, back, front];
-      let f = 0;
-      for (let i = 1; i < 4; i++) if (d[i] < d[f]) f = i;
+      const d = [countOccRun(occ, L, W, x, y, -1, 0), countOccRun(occ, L, W, x, y, 1, 0), countOccRun(occ, L, W, x, y, 0, -1), countOccRun(occ, L, W, x, y, 0, 1)];
+      const f = pickMinFaceIndex(d);
       face[y * W + x] = f;
       depth[y * W + x] = d[f];
     }
   }
   return { face, depth };
+}
+
+/**
+ * 1 層分の占有マスク行を埋める。
+ * @param o 出力占有マスク
+ * @param top 上面ビュー
+ * @param front 正面ビュー
+ * @param back 反転済み背面ビュー
+ * @param dims 寸法 [W, y, r]
+ */
+function fillOccupancyRow(o, top, front, back, dims) {
+  const [W, y, r] = dims;
+  for (let x = 0; x < W; x++) {
+    if (opaque(top, x, y) && (opaque(front, x, r) || opaque(back, x, r))) o[y * W + x] = 1;
+  }
+}
+
+/**
+ * 各高さ z の 2D 占有マスクを構築する。
+ * @param top 上面ビュー
+ * @param side 側面ビュー
+ * @param front 正面ビュー
+ * @param back 反転済み背面ビュー
+ * @param dims 寸法配列 [W, L, H]
+ * @returns z ごとの占有マスク配列
+ */
+function buildOccupancyLayers(top, side, front, back, dims) {
+  const [W, L, H] = dims;
+  const occ = [];
+  for (let z = 0; z < H; z++) {
+    const r = H - 1 - z;
+    const o = new Uint8Array(L * W);
+    for (let y = 0; y < L; y++) {
+      if (opaque(side, L - 1 - y, r)) fillOccupancyRow(o, top, front, back, [W, y, r]);
+    }
+    occ.push(o);
+  }
+  return occ;
+}
+
+/**
+ * 指定座標の上層が占有されているか安全に判定する。
+ * @param above 上層占有マスク
+ * @param W 幅
+ * @param L 奥行
+ * @param nx X座標
+ * @param ny Y座標
+ * @returns 範囲内かつ占有なら true
+ */
+function isAboveOccupied(above, W, L, nx, ny) {
+  return ny >= 0 && nx >= 0 && ny < L && nx < W && above[ny * W + nx] !== 0;
+}
+
+/**
+ * 2px 以内の近傍に上層占有セルが存在するか判定する。
+ * @param above 上層占有マスク
+ * @param W 幅
+ * @param L 奥行
+ * @param x X座標
+ * @param y Y座標
+ * @returns 近傍にあれば true
+ */
+function hasNearAboveVoxel(above, W, L, x, y) {
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (isAboveOccupied(above, W, L, x + dx, y + dy)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * カービング対象ボクセルの RGB 色を解決する。
+ * @param ctx 層コンテキスト
+ * @param x X座標
+ * @param y Y座標
+ * @param z Z座標
+ * @returns RGB 3要素配列
+ */
+function resolveCarvedVoxelRgb(ctx, x, y, z) {
+  const { W, L, H, top, sheet, above, face, depth, sideRow, backRow, frontRow, shade, factor } = ctx;
+  const i = y * W + x;
+  const steep = !above[i] && depth[i] <= 2 && hasNearAboveVoxel(above, W, L, x, y);
+  let rgb;
+  if (!above[i] && !steep) {
+    rgb = getPixel(top, x, y).slice(0, 3);
+  } else if (above[i] && depth[i] > 2 && z + 1 < H && getPixel(sheet, (z + 1) * W + x, y)[3] > 0) {
+    rgb = getPixel(sheet, (z + 1) * W + x, y).slice(0, 3);
+  } else {
+    rgb = pickFaceRowColor(face[i], x, y, top, sideRow, backRow, frontRow);
+  }
+  if (shade && (above[i] || steep) && depth[i] <= 2) {
+    return rgb.map((c) => Math.min(255, Math.max(0, Math.trunc(c * factor))));
+  }
+  return rgb;
+}
+
+/**
+ * 最寄り面に対応するエッジ行の色を返す。
+ * @param f 面番号
+ * @param x X座標
+ * @param y Y座標
+ * @param top 上面ビュー
+ * @param sideRow 側面行
+ * @param backRow 背面行
+ * @param frontRow 正面行
+ * @returns RGB 3要素配列
+ */
+function pickFaceRowColor(f, x, y, top, sideRow, backRow, frontRow) {
+  if (f < 2 && sideRow) return sideRow[y];
+  if (f === 2 && backRow) return backRow[x];
+  if (f === 3 && frontRow) return frontRow[x];
+  return getPixel(top, x, y).slice(0, 3);
+}
+
+/**
+ * 1 層分のボクセルを着色してシートへ書き込む。
+ * @param o 占有マスク
+ * @param ctx 層コンテキスト
+ * @param z Z座標
+ */
+function paintCarvedLayer(o, ctx, z) {
+  const { W, L, sheet } = ctx;
+  for (let y = 0; y < L; y++) {
+    for (let x = 0; x < W; x++) {
+      if (!o[y * W + x]) continue;
+      const rgb = resolveCarvedVoxelRgb(ctx, x, y, z);
+      setPixel(sheet, z * W + x, y, [rgb[0], rgb[1], rgb[2], 255]);
+    }
+  }
 }
 
 /**
@@ -425,33 +671,18 @@ function faceDistances(occ, L, W) {
  * - 上が空いているボクセルは上面図の色、ただし上 2px 以内に段差がある外周 2px は側面扱い
  * - 覆われたボクセルは最寄り面 (左右=side、後=back、前=front) の同じ行の色、内部は直上スライスの色
  * - shade>0 では側面・段差の外周 2px を低いスライスほど暗くする
- * @param {{ top: object, side: object, front: object, back: object }} views
- *   top (W×L, 前方が下) / side (L×H, 前方が左) / front (W×H) / back (W×H, 後ろから見た絵)
- * @param {{ shade?: number }} [options]
- * @returns {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }} 地面スライスが左端の横一列シート
+ * @param views top / side / front / back ビュー
+ * @param options オプション
+ * @returns 地面スライスが左端の横一列シート
  */
 export function carveSlices(views, options = {}) {
   const shade = options.shade ?? 0.2;
-  const { top } = views;
+  const { top, side, front } = views;
   const W = top.width;
   const L = top.height;
-  const H = views.side.height;
-  const side = views.side;
-  const front = views.front;
+  const H = side.height;
   const back = mirrorX(views.back);
-
-  const occ = [];
-  for (let z = 0; z < H; z++) {
-    const r = H - 1 - z;
-    const o = new Uint8Array(L * W);
-    for (let y = 0; y < L; y++) {
-      if (!opaque(side, L - 1 - y, r)) continue;
-      for (let x = 0; x < W; x++) {
-        if (opaque(top, x, y) && (opaque(front, x, r) || opaque(back, x, r))) o[y * W + x] = 1;
-      }
-    }
-    occ.push(o);
-  }
+  const occ = buildOccupancyLayers(top, side, front, back, [W, L, H]);
 
   const sheet = createCanvas(W * H, L);
   const covered = new Uint8Array(L * W);
@@ -463,52 +694,20 @@ export function carveSlices(views, options = {}) {
     if (!o.some((v) => v)) continue;
 
     const { face, depth } = faceDistances(o, L, W);
-    const sideRow = edgeRow(side, r, L).reverse(); // side の列 u は y = L-1-u
+    const sideRow = edgeRow(side, r, L).reverse();
     const backRow = edgeRow(back, r, W);
     const frontRow = edgeRow(front, r, W);
     const factor = 1 - shade * (1 - z / Math.max(H - 1, 1)) - shade * 0.4;
-
-    for (let y = 0; y < L; y++) {
-      for (let x = 0; x < W; x++) {
-        const i = y * W + x;
-        if (!o[i]) continue;
-        let nearAbove = false;
-        for (let dy = -2; dy <= 2 && !nearAbove; dy++) {
-          for (let dx = -2; dx <= 2; dx++) {
-            const ny = y + dy;
-            const nx = x + dx;
-            if (ny >= 0 && nx >= 0 && ny < L && nx < W && above[ny * W + nx]) {
-              nearAbove = true;
-              break;
-            }
-          }
-        }
-        const steep = !above[i] && depth[i] <= 2 && nearAbove;
-        let rgb;
-        if (!above[i] && !steep) {
-          rgb = getPixel(top, x, y).slice(0, 3);
-        } else if (above[i] && depth[i] > 2 && z + 1 < H && getPixel(sheet, (z + 1) * W + x, y)[3] > 0) {
-          rgb = getPixel(sheet, (z + 1) * W + x, y).slice(0, 3);
-        } else {
-          const f = face[i];
-          if (f < 2 && sideRow) rgb = sideRow[y];
-          else if (f === 2 && backRow) rgb = backRow[x];
-          else if (f === 3 && frontRow) rgb = frontRow[x];
-          else rgb = getPixel(top, x, y).slice(0, 3);
-        }
-        if (shade && (above[i] || steep) && depth[i] <= 2) {
-          rgb = rgb.map((c) => Math.min(255, Math.max(0, Math.trunc(c * factor))));
-        }
-        setPixel(sheet, z * W + x, y, [rgb[0], rgb[1], rgb[2], 255]);
-      }
-    }
+    paintCarvedLayer(o, { W, L, H, top, sheet, above, face, depth, sideRow, backRow, frontRow, shade, factor }, z);
   }
   return { sheet, sliceW: W, sliceH: L, sliceCount: H };
 }
 
 /**
  * 1 スライスの占有マスク
- * @returns {Uint8Array}
+ * @param slices スライス情報
+ * @param z 層インデックス
+ * @returns 占有マスク配列
  */
 function sliceMask(slices, z) {
   const { sheet, sliceW: w, sliceH: h } = slices;
@@ -518,10 +717,13 @@ function sliceMask(slices, z) {
 }
 
 /**
- * 2×2 ブロックを含まない部品 (1px の柱・ロープ・アンテナ) の判定
- * @returns {boolean} そのスライスに細い部品があるか
+ * 2×2 ブロックに含まれるセルをマークする。
+ * @param m 占有マスク
+ * @param w 幅
+ * @param h 高さ
+ * @returns 2×2 ブロックマスク
  */
-function hasThinPart(m, w, h) {
+function markSolid2x2Blocks(m, w, h) {
   const block = new Uint8Array(w * h);
   for (let y = 0; y + 1 < h; y++) {
     for (let x = 0; x + 1 < w; x++) {
@@ -530,31 +732,52 @@ function hasThinPart(m, w, h) {
       }
     }
   }
+  return block;
+}
+
+/**
+ * 開始位置から連結成分を探索し、2×2 ブロックを含むか判定する。
+ * @param m 占有マスク
+ * @param block 2×2 ブロックマスク
+ * @param seen 訪問済み配列
+ * @param start 開始インデックス
+ * @param w 幅
+ * @param h 高さ
+ * @returns 2×2 ブロックを含めば true
+ */
+function exploreComponentHasBlock(m, block, seen, start, w, h) {
+  const stack = [start];
+  seen[start] = 1;
+  let solid = false;
+  while (stack.length > 0) {
+    const i = stack.pop();
+    if (block[i]) solid = true;
+    const x = i % w;
+    const y = (i - x) / w;
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      const j = ny * w + nx;
+      if (nx >= 0 && ny >= 0 && nx < w && ny < h && m[j] && !seen[j]) {
+        seen[j] = 1;
+        stack.push(j);
+      }
+    }
+  }
+  return solid;
+}
+
+/**
+ * 2×2 ブロックを含まない部品 (1px の柱・ロープ・アンテナ) の判定
+ * @param m 占有マスク
+ * @param w 幅
+ * @param h 高さ
+ * @returns そのスライスに細い部品があるか
+ */
+function hasThinPart(m, w, h) {
+  const block = markSolid2x2Blocks(m, w, h);
   const seen = new Uint8Array(w * h);
   for (let start = 0; start < w * h; start++) {
     if (!m[start] || seen[start]) continue;
-    const stack = [start];
-    seen[start] = 1;
-    let solid = false;
-    while (stack.length > 0) {
-      const i = stack.pop();
-      if (block[i]) solid = true;
-      const x = i % w;
-      const y = (i - x) / w;
-      for (const [nx, ny] of [
-        [x + 1, y],
-        [x - 1, y],
-        [x, y + 1],
-        [x, y - 1],
-      ]) {
-        const j = ny * w + nx;
-        if (nx >= 0 && ny >= 0 && nx < w && ny < h && m[j] && !seen[j]) {
-          seen[j] = 1;
-          stack.push(j);
-        }
-      }
-    }
-    if (!solid) return true;
+    if (!exploreComponentHasBlock(m, block, seen, start, w, h)) return true;
   }
   return false;
 }
@@ -585,9 +808,12 @@ export function findThinRuns(slices, minRun = 3) {
 
 /**
  * 回転・squash・持ち上げしたスライスを逆写像でサンプリングする
- * @param {(x: number, y: number) => number[] | null} sample スライス座標の色 (範囲外・空は null)
+ * @param target 描画先キャンバス
+ * @param sample スライス座標の色 (範囲外・空は null)
+ * @param geom 変換パラメータ
  */
-function blitRotated(target, sample, { cx, baseY, squash, ca, sa, w, h }) {
+function blitRotated(target, sample, geom) {
+  const { cx, baseY, squash, ca, sa, w, h } = geom;
   for (let yy = 0; yy < target.height; yy++) {
     const dy = (yy - baseY) / squash;
     for (let xx = 0; xx < target.width; xx++) {
@@ -602,12 +828,63 @@ function blitRotated(target, sample, { cx, baseY, squash, ca, sa, w, h }) {
 }
 
 /**
+ * レンダリング済みスタック本体の外周 1px にアウトラインを描く。
+ * @param canvas 出力キャンバス
+ * @param body 本体キャンバス
+ */
+function drawStackOutline(canvas, body) {
+  const cw = body.width;
+  const ch = body.height;
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      if (opaque(body, x, y)) continue;
+      if (opaque(body, x - 1, y) || opaque(body, x + 1, y) || opaque(body, x, y - 1) || opaque(body, x, y + 1)) {
+        setPixel(canvas, x, y, OUTLINE_RGBA);
+      }
+    }
+  }
+}
+
+/**
+ * 全スライスの接地投影をずらして落ち影を描く。
+ * @param canvas 出力キャンバス
+ * @param slices スライス情報
+ * @param geom 変換パラメータ
+ * @param cx 中心 X
+ * @param baseY 基準 Y
+ */
+function drawStackShadow(canvas, slices, geom, cx, baseY) {
+  const { sliceW: w, sliceH: h, sliceCount: n } = slices;
+  const foot = new Uint8Array(w * h);
+  for (let z = 0; z < n; z++) {
+    const m = sliceMask(slices, z);
+    for (let i = 0; i < m.length; i++) foot[i] |= m[i];
+  }
+  blitRotated(canvas, (x, y) => (foot[y * w + x] ? SHADOW_RGBA : null), { ...geom, cx: cx + 2, baseY: baseY + 3 });
+}
+
+/**
+ * レンダリング済み本体を出力キャンバスへ合成する。
+ * @param canvas 出力キャンバス
+ * @param body 本体キャンバス
+ */
+function compositeBodyCanvas(canvas, body) {
+  for (let y = 0; y < body.height; y++) {
+    for (let x = 0; x < body.width; x++) {
+      const p = getPixel(body, x, y);
+      if (p[3] > 0) setPixel(canvas, x, y, p);
+    }
+  }
+}
+
+/**
  * スタックの検証用 1 倍画像レンダリング (参考実装 render_stack_image 準拠)
  * 各スライスを中心 ((w-1)/2, (h-1)/2) で回転 → 縦に squash → round(z × spacing) 持ち上げ、最近傍で描く。
  * 落ち影 (全スライスの接地投影を +2,+3 ずらす) を先に描き、アウトラインは完成したスタックの外周に 1 回だけ描く。
- * @param {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }} slices
- * @param {number} angleDeg 回転角 [度]。0 で前方が下
- * @param {{ squash?: number, spacing?: number, shadow?: boolean, outline?: boolean }} [options]
+ * @param slices スライス情報
+ * @param angleDeg 回転角 [度]。0 で前方が下
+ * @param options 描画オプション
+ * @returns レンダリング結果キャンバス
  */
 export function renderStackImage(slices, angleDeg, options = {}) {
   const { squash = 0.75, spacing = 1, shadow = true, outline = true } = options;
@@ -622,14 +899,7 @@ export function renderStackImage(slices, angleDeg, options = {}) {
   const geom = { squash, ca: Math.cos(rad), sa: Math.sin(rad), w, h };
 
   const canvas = createCanvas(cw, ch);
-  if (shadow) {
-    const foot = new Uint8Array(w * h);
-    for (let z = 0; z < n; z++) {
-      const m = sliceMask(slices, z);
-      for (let i = 0; i < m.length; i++) foot[i] |= m[i];
-    }
-    blitRotated(canvas, (x, y) => (foot[y * w + x] ? SHADOW_RGBA : null), { ...geom, cx: cx + 2, baseY: baseY + 3 });
-  }
+  if (shadow) drawStackShadow(canvas, slices, geom, cx, baseY);
 
   const body = createCanvas(cw, ch);
   for (let z = 0; z < n; z++) {
@@ -644,22 +914,8 @@ export function renderStackImage(slices, angleDeg, options = {}) {
     );
   }
 
-  if (outline) {
-    for (let y = 0; y < ch; y++) {
-      for (let x = 0; x < cw; x++) {
-        if (opaque(body, x, y)) continue;
-        if (opaque(body, x - 1, y) || opaque(body, x + 1, y) || opaque(body, x, y - 1) || opaque(body, x, y + 1)) {
-          setPixel(canvas, x, y, OUTLINE_RGBA);
-        }
-      }
-    }
-  }
-  for (let y = 0; y < ch; y++) {
-    for (let x = 0; x < cw; x++) {
-      const p = getPixel(body, x, y);
-      if (p[3] > 0) setPixel(canvas, x, y, p);
-    }
-  }
+  if (outline) drawStackOutline(canvas, body);
+  compositeBodyCanvas(canvas, body);
   return canvas;
 }
 
@@ -671,7 +927,8 @@ export const SLICERS = ['legacy', 'cook'];
 
 /**
  * 正の数か
- * @param {unknown} v 値
+ * @param v 値
+ * @returns 正の有限数なら true
  */
 export function isPositive(v) {
   return typeof v === 'number' && Number.isFinite(v) && v > 0;
@@ -708,8 +965,9 @@ export function resolveDisplay(display) {
 
 /**
  * <id>.json からスプライト設定を確定する
- * @param {string} category カテゴリ（ディレクトリ名）
- * @param {object | undefined} json <id>.json の内容（無ければ undefined）
+ * @param category カテゴリ（ディレクトリ名）
+ * @param json <id>.json の内容（無ければ undefined）
+ * @returns 確定したスプライト設定
  */
 export function resolveSpriteConfig(category, json) {
   const sprite = json?.sprite ?? {};
@@ -731,10 +989,29 @@ export function resolveSpriteConfig(category, json) {
 }
 
 /**
+ * 1 層分のスライスを描画枠キャンバスへコピーする。
+ * @param slices 外接範囲のスライス
+ * @param out 出力キャンバス
+ * @param frame 描画枠
+ * @param padX X余白
+ * @param padY Y余白
+ * @param z 層インデックス
+ */
+function copySliceLayerToFrame(slices, out, frame, padX, padY, z) {
+  for (let y = 0; y < slices.sliceH; y++) {
+    for (let x = 0; x < slices.sliceW; x++) {
+      const px = getPixel(slices.sheet, z * slices.sliceW + x, y);
+      if (px[3] > 0) setPixel(out, (z + frame.zOffset) * frame.sliceW + padX + x, padY + y, px);
+    }
+  }
+}
+
+/**
  * スライスシートの描画枠への配置
  * 立体を XY は描画枠の中央、Z は frame.zOffset 層目から積む。
- * @param {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }} slices 外接範囲のスライス
- * @param {{ sliceW: number, sliceH: number, sliceCount: number, zOffset: number }} frame 描画枠
+ * @param slices 外接範囲のスライス
+ * @param frame 描画枠
+ * @returns 描画枠へ配置済みのスライス情報
  */
 export function placeSlicesInFrame(slices, frame) {
   if (slices.sliceW > frame.sliceW || slices.sliceH > frame.sliceH || slices.sliceCount + frame.zOffset > frame.sliceCount) {
@@ -746,12 +1023,7 @@ export function placeSlicesInFrame(slices, frame) {
   const padY = Math.floor((frame.sliceH - slices.sliceH) / 2);
   const out = createCanvas(frame.sliceW * frame.sliceCount, frame.sliceH);
   for (let z = 0; z < slices.sliceCount; z++) {
-    for (let y = 0; y < slices.sliceH; y++) {
-      for (let x = 0; x < slices.sliceW; x++) {
-        const px = getPixel(slices.sheet, z * slices.sliceW + x, y);
-        if (px[3] > 0) setPixel(out, (z + frame.zOffset) * frame.sliceW + padX + x, padY + y, px);
-      }
-    }
+    copySliceLayerToFrame(slices, out, frame, padX, padY, z);
   }
   return { sheet: out, sliceW: frame.sliceW, sliceH: frame.sliceH, sliceCount: frame.sliceCount };
 }
@@ -769,8 +1041,9 @@ export function buildSlicesFromSheet(sheet, config) {
 
 /**
  * 4面図から外接範囲のスライスと、各ビューの切り出し矩形 (シート座標) とビュー (縮尺合わせ後) を求める
- * @param {{ width: number, height: number, data: Uint8Array }} sheet 4面図シート
- * @param {ReturnType<typeof resolveSpriteConfig>} config スプライト設定
+ * @param sheet 4面図シート
+ * @param config スプライト設定
+ * @returns スライスとビュー矩形情報
  */
 export function carveRawSlices(sheet, config) {
   if (config.slicer === 'legacy') {
@@ -820,41 +1093,25 @@ export function classifyLightColor(rgba) {
 
 /**
  * ボクセル 1 個の範囲（半開区間）
- * @returns {{ x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, top: boolean }}
+ * @param x X座標
+ * @param y Y座標
+ * @param z Z座標
+ * @param top 上面ビュー由来か
+ * @returns ボクセル境界ボックス
  */
 export function voxelBox(x, y, z, top = false) {
   return { x0: x, x1: x + 1, y0: y, y1: y + 1, z0: z, z1: z + 1, top };
 }
 
 /**
- * ビュー上の 1 画素が写す立体の表面のボクセル（ボクセル座標。x=0 が右側面、y=L-1 が前方、z=0 が接地）
- * 上面図は真上から、正面図は前から、背面図は後ろから、側面図は左右両側から視線を飛ばし、最初に当たったボクセルを返す。
- * @param {(x: number, y: number, z: number) => boolean} solid 占有判定
- * @param {{ W: number, L: number, H: number }} dims 外接寸法
- * @param {'top' | 'side' | 'front' | 'back'} name ビュー
- * @param {number} u ビュー上の列
- * @param {number} v ビュー上の行
- * @param {boolean} backMirrored 背面図が後ろから見た絵（左右反転）か
- * @returns {ReturnType<typeof voxelBox>[]} 当たったボクセル（当たらなければ空）
+ * 側面ビューの 1 画素から左右両側面で最初に当たるボクセルを収集する。
+ * @param solid 占有判定
+ * @param W 幅
+ * @param y Y座標
+ * @param z Z座標
+ * @returns 当たったボクセル配列
  */
-export function surfaceVoxels(solid, dims, name, u, v, backMirrored) {
-  const { W, L, H } = dims;
-  if (name === 'top') {
-    for (let z = H - 1; z >= 0; z--) if (solid(u, v, z)) return [voxelBox(u, v, z, true)];
-    return [];
-  }
-  const z = H - 1 - v;
-  if (name === 'front') {
-    for (let y = L - 1; y >= 0; y--) if (solid(u, y, z)) return [voxelBox(u, y, z)];
-    return [];
-  }
-  if (name === 'back') {
-    const x = backMirrored ? W - 1 - u : u;
-    for (let y = 0; y < L; y++) if (solid(x, y, z)) return [voxelBox(x, y, z)];
-    return [];
-  }
-  // 側面図（左側面から見た絵。前方が左）は左右対称とみなし両側面に置く
-  const y = L - 1 - u;
+function collectSideSurfaceVoxels(solid, W, y, z) {
   const out = [];
   for (let x = W - 1; x >= 0; x--) {
     if (solid(x, y, z)) {
@@ -872,17 +1129,68 @@ export function surfaceVoxels(solid, dims, name, u, v, backMirrored) {
 }
 
 /**
+ * ビュー上の 1 画素が写す立体の表面のボクセル（ボクセル座標。x=0 が右側面、y=L-1 が前方、z=0 が接地）
+ * 上面図は真上から、正面図は前から、背面図は後ろから、側面図は左右両側から視線を飛ばし、最初に当たったボクセルを返す。
+ * @param solid 占有判定
+ * @param dims 外接寸法
+ * @param name ビュー
+ * @param u ビュー上の列
+ * @param v ビュー上の行
+ * @param backMirrored 背面図が後ろから見た絵（左右反転）か
+ * @returns 当たったボクセル（当たらなければ空）
+ */
+export function surfaceVoxels(solid, dims, name, u, v, backMirrored) {
+  const { W, L, H } = dims;
+  if (name === 'top') {
+    for (let z = H - 1; z >= 0; z--) if (solid(u, v, z)) return [voxelBox(u, v, z, true)];
+    return [];
+  }
+  const z = H - 1 - v;
+  if (name === 'front') return scanSurfaceY(solid, u, z, L - 1, -1, L);
+  if (name === 'back') return scanSurfaceY(solid, backMirrored ? W - 1 - u : u, z, 0, 1, L);
+  return collectSideSurfaceVoxels(solid, W, L - 1 - u, z);
+}
+
+/**
+ * Y 軸方向に走査して最初に当たる表面ボクセルを返す。
+ * @param solid 占有判定
+ * @param x X座標
+ * @param z Z座標
+ * @param startY 開始 Y
+ * @param step 進行方向
+ * @param L 奥行
+ * @returns 当たったボクセル配列
+ */
+function scanSurfaceY(solid, x, z, startY, step, L) {
+  for (let y = startY; y >= 0 && y < L; y += step) {
+    if (solid(x, y, z)) return [voxelBox(x, y, z)];
+  }
+  return [];
+}
+
+/**
  * 接している（重なる・辺や角で触れる）範囲を 1 灯にまとめる
- * @param {ReturnType<typeof voxelBox>[]} boxes ボクセル
- * @returns {ReturnType<typeof voxelBox>[][]} 灯ごとのボクセル
+ * @param boxes ボクセル配列
+ * @returns 灯ごとのボクセル配列
  */
 export function clusterBoxes(boxes) {
   const parent = boxes.map((_, i) => i);
+  /**
+   * Union-Find の根インデックスを返す。
+   * @param i 要素インデックス
+   * @returns 根インデックス
+   */
   const find = (i) => {
     let r = i;
     while (parent[r] !== r) r = parent[r];
     return r;
   };
+  /**
+   * 2 つのボクセル箱が接しているか判定する。
+   * @param a 箱 A
+   * @param b 箱 B
+   * @returns 接していれば true
+   */
   const touching = (a, b) => ['x', 'y', 'z'].every((k) => a[`${k}0`] <= b[`${k}1`] && b[`${k}0`] <= a[`${k}1`]);
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
@@ -899,8 +1207,11 @@ export function clusterBoxes(boxes) {
 
 /**
  * 列 (x, y) の最上段のボクセルの z（空の列は -1）
- * @param {(x: number, y: number, z: number) => boolean} solid 占有判定
- * @param {number} H 高さ
+ * @param solid 占有判定
+ * @param x X座標
+ * @param y Y座標
+ * @param H 高さ
+ * @returns 最上段の z（空なら -1）
  */
 export function columnTop(solid, x, y, H) {
   for (let z = H - 1; z >= 0; z--) if (solid(x, y, z)) return z;
@@ -908,37 +1219,155 @@ export function columnTop(solid, x, y, H) {
 }
 
 /**
+ * ボクセル配列の指定軸における最小・最大範囲を返す。
+ * @param list ボクセル配列
+ * @param k 軸名 ('x' | 'y' | 'z')
+ * @returns [最小, 最大]
+ */
+function boxAxisSpan(list, k) {
+  return [Math.min(...list.map((b) => b[`${k}0`])), Math.max(...list.map((b) => b[`${k}1`]))];
+}
+
+/**
+ * 周囲リング上の有効セルであれば屋根高さを収集配列へ追加する。
+ * @param ring 収集配列
+ * @param solid 占有判定
+ * @param dims 外接寸法
+ * @param x X座標
+ * @param y Y座標
+ */
+function pushRoofRingHeight(ring, solid, dims, x, y) {
+  if (x < 0 || y < 0 || x >= dims.W || y >= dims.L) return;
+  const z = columnTop(solid, x, y, dims.H);
+  if (z >= 0) ring.push(z);
+}
+
+/**
+ * 上面図で塗られた灯の周囲 1px の屋根高さ（中央値）から灯の下端 z0 を求める。
+ * @param tops 上面由来ボクセル配列
+ * @param solid 占有判定
+ * @param dims 外接寸法
+ * @param z0 現在の下端 z
+ * @returns 補正後の下端 z0
+ */
+function resolveTopLightZ0(tops, solid, dims, z0) {
+  const [tx0, tx1] = boxAxisSpan(tops, 'x');
+  const [ty0, ty1] = boxAxisSpan(tops, 'y');
+  const zTop = Math.max(...tops.map((b) => b.z0));
+  const ring = [];
+  for (let y = ty0 - 1; y <= ty1; y++) {
+    for (let x = tx0 - 1; x <= tx1; x++) {
+      if (x < tx0 || x >= tx1 || y < ty0 || y >= ty1) {
+        pushRoofRingHeight(ring, solid, dims, x, y);
+      }
+    }
+  }
+  ring.sort((a, b) => a - b);
+  const roof = ring.length > 0 ? ring[Math.floor(ring.length / 2)] : zTop;
+  return Math.min(z0, roof < zTop ? roof + 1 : zTop);
+}
+
+/**
  * 灯 1 つの範囲（外接直方体）
  * 上面図だけで塗った灯は厚みが分からないため、塗った範囲のすぐ外側の屋根の高さ（中央値）を求め、
  * 灯の上面からその屋根の 1 層上までを灯の範囲とする（屋根と同じ高さなら 1 層）。描かれた灯の上に箱を積み上げないため。
- * @param {ReturnType<typeof voxelBox>[]} boxes 灯のボクセル
- * @param {(x: number, y: number, z: number) => boolean} solid 占有判定
- * @param {{ W: number, L: number, H: number }} dims 外接寸法
+ * @param boxes 灯のボクセル
+ * @param solid 占有判定
+ * @param dims 外接寸法
+ * @returns 外接直方体 { x0, x1, y0, y1, z0, z1 }
  */
 export function lightBounds(boxes, solid, dims) {
-  const span = (list, k) => [Math.min(...list.map((b) => b[`${k}0`])), Math.max(...list.map((b) => b[`${k}1`]))];
-  const [x0, x1] = span(boxes, 'x');
-  const [y0, y1] = span(boxes, 'y');
-  let [z0, z1] = span(boxes, 'z');
+  const [x0, x1] = boxAxisSpan(boxes, 'x');
+  const [y0, y1] = boxAxisSpan(boxes, 'y');
+  let [z0, z1] = boxAxisSpan(boxes, 'z');
   const tops = boxes.filter((b) => b.top);
-  if (tops.length > 0) {
-    const [tx0, tx1] = span(tops, 'x');
-    const [ty0, ty1] = span(tops, 'y');
-    const zTop = Math.max(...tops.map((b) => b.z0));
-    const ring = [];
-    for (let y = ty0 - 1; y <= ty1; y++) {
-      for (let x = tx0 - 1; x <= tx1; x++) {
-        const inside = x >= tx0 && x < tx1 && y >= ty0 && y < ty1;
-        if (inside || x < 0 || y < 0 || x >= dims.W || y >= dims.L) continue;
-        const z = columnTop(solid, x, y, dims.H);
-        if (z >= 0) ring.push(z);
-      }
-    }
-    ring.sort((a, b) => a - b);
-    const roof = ring.length > 0 ? ring[Math.floor(ring.length / 2)] : zTop;
-    z0 = Math.min(z0, roof < zTop ? roof + 1 : zTop);
-  }
+  if (tops.length > 0) z0 = resolveTopLightZ0(tops, solid, dims, z0);
   return { x0, x1, y0, y1, z0, z1 };
+}
+
+/**
+ * 灯火マスクの 1 ビュー分から灯種別ごとの表面ボクセルを収集する。
+ * @param mask 灯火マスク
+ * @param rect ビュー切り出し矩形
+ * @param target リサイズ後ビュー
+ * @param name ビュー名
+ * @param ctx 収集コンテキスト
+ */
+function collectMaskViewVoxels(mask, rect, target, name, ctx) {
+  const { solid, dims, backMirrored, voxels } = ctx;
+  for (let y = 0; y < rect.height; y++) {
+    for (let x = 0; x < rect.width; x++) {
+      const kind = classifyLightColor(getPixel(mask, rect.x + x, rect.y + y));
+      if (!kind) continue;
+      const u = Math.floor(((x + 0.5) * target.width) / rect.width);
+      const v = Math.floor(((y + 0.5) * target.height) / rect.height);
+      voxels[kind].push(...surfaceVoxels(solid, dims, name, u, v, backMirrored));
+    }
+  }
+}
+
+/**
+ * 前照灯・尾灯の自動配置ボクセルを前面/後面から収集する。
+ * @param solid 占有判定
+ * @param dims 外接寸法
+ * @param view ビュー名
+ * @returns 表面ボクセル配列
+ */
+function collectDefaultLampVoxels(solid, dims, view) {
+  const { W, H } = dims;
+  const row = H - 1 - Math.round(DEFAULT_LIGHT_HEIGHT * (H - 1));
+  return DEFAULT_LIGHT_SIDES.flatMap((f) => {
+    const c = Math.round(f * (W - 1));
+    const out = [];
+    for (let u = Math.max(0, c - 1); u <= Math.min(W - 1, c + 1); u++) {
+      for (let v = row - 1; v <= row; v++) out.push(...surfaceVoxels(solid, dims, view, u, v, false));
+    }
+    return out;
+  });
+}
+
+/**
+ * 屋根中央に自動配置する回転灯ボックスを生成する。
+ * @param solid 占有判定
+ * @param dims 外接寸法
+ * @returns 回転灯ボックス
+ */
+function buildDefaultSirenBox(solid, dims) {
+  const { W, L, H } = dims;
+  const dw = Math.max(1, Math.round(W * DEFAULT_SIREN_WIDTH));
+  const dl = Math.max(1, Math.round(L * DEFAULT_SIREN_LENGTH));
+  const x0 = Math.round((W - dw) / 2);
+  const y0 = Math.round((L - dl) / 2);
+  let roof = -1;
+  for (let y = y0; y < y0 + dl; y++) for (let x = x0; x < x0 + dw; x++) roof = Math.max(roof, columnTop(solid, x, y, H));
+  return { x0, x1: x0 + dw, y0, y1: y0 + dl, z0: roof + 1, z1: roof + 1 + DEFAULT_SIREN_LAYERS, pattern: 'flash' };
+}
+
+/**
+ * 灯の境界ボックスを描画枠比率のアンカーへ変換する。
+ * @param box 境界ボックス
+ * @param frame 描画枠
+ * @param padX X余白
+ * @param padY Y余白
+ * @returns アンカーオブジェクト
+ */
+function convertBoxToAnchor(box, frame, padX, padY) {
+  const { x0, x1, y0, y1, z0, z1, pattern } = box;
+  /**
+   * 浮動小数点値を小数第 6 位へ丸める。
+   * @param n 数値
+   * @returns 丸めた数値
+   */
+  const round = (n) => Math.round(n * 1e6) / 1e6 + 0;
+  return {
+    forward: round(((y0 + y1) / 2 + padY) / frame.sliceH - 0.5),
+    right: round(0.5 - ((x0 + x1) / 2 + padX) / frame.sliceW),
+    up: round(((z0 + z1) / 2 + frame.zOffset) / frame.sliceCount),
+    length: round((y1 - y0) / frame.sliceH),
+    width: round((x1 - x0) / frame.sliceW),
+    height: round((z1 - z0) / frame.sliceCount),
+    ...(pattern ? { pattern } : {}),
+  };
 }
 
 /**
@@ -947,85 +1376,67 @@ export function lightBounds(boxes, solid, dims) {
  * そのビューの視線で最初に当たる立体のボクセルを灯とする。接しているボクセルは 1 灯にまとめ、外接直方体を灯の範囲とする。
  * 塗りの無い種類は立体の前面・後面・屋根から自動で求める（回転灯は屋根の中央に 2 層載せる）。
  * 返す範囲は描画枠（frame。無ければ立体の外接範囲）に対する割合で、ゲーム側は表示サイズを掛けて使う。
- * @param {{ width: number, height: number, data: Uint8Array }} sheet 4面図シート
- * @param {ReturnType<typeof resolveSpriteConfig>} config スプライト設定
- * @param {{ width: number, height: number, data: Uint8Array } | null} mask 灯火マスク
- * @returns {{ head: object[], tail: object[], siren: object[] }} 灯ごとの中心
- *   { forward: 前方 +0.5〜後方 -0.5, right: 右側 +0.5〜左側 -0.5, up: 接地 0〜上端 1 } と大きさ { length, width, height }、
- *   回転灯は点灯パターン pattern: 'flash' | 'rotate'
+ * @param sheet 4面図シート
+ * @param config スプライト設定
+ * @param mask 灯火マスク
+ * @returns 灯ごとの中心・大きさ・回転灯パターン
  */
 export function buildVehicleLights(sheet, config, mask) {
   if (mask && (mask.width !== sheet.width || mask.height !== sheet.height)) {
     throw new Error(`灯火マスク (lights) の画像サイズ ${mask.width}x${mask.height} が 4面図 ${sheet.width}x${sheet.height} と違います`);
   }
   const { slices, rects, views, backMirrored } = carveRawSlices(sheet, config);
-  const W = slices.sliceW;
-  const L = slices.sliceH;
-  const H = slices.sliceCount;
+  const { sliceW: W, sliceH: L, sliceCount: H } = slices;
+  /**
+   * ボクセル座標が不透明か判定する。
+   * @param x X座標
+   * @param y Y座標
+   * @param z Z座標
+   * @returns 不透明なら true
+   */
   const solid = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < L && z < H && getPixel(slices.sheet, z * W + x, y)[3] > 0;
   const dims = { W, L, H };
 
   const voxels = { head: [], tail: [], sirenFlash: [], sirenRotate: [] };
-  for (const name of mask ? ['top', 'side', 'front', 'back'] : []) {
-    const rect = rects[name];
-    const target = views[name];
-    for (let y = 0; y < rect.height; y++) {
-      for (let x = 0; x < rect.width; x++) {
-        const kind = classifyLightColor(getPixel(mask, rect.x + x, rect.y + y));
-        if (!kind) continue;
-        const u = Math.floor(((x + 0.5) * target.width) / rect.width);
-        const v = Math.floor(((y + 0.5) * target.height) / rect.height);
-        voxels[kind].push(...surfaceVoxels(solid, dims, name, u, v, backMirrored));
-      }
+  if (mask) {
+    for (const name of ['top', 'side', 'front', 'back']) {
+      collectMaskViewVoxels(mask, rects[name], views[name], name, { solid, dims, backMirrored, voxels });
     }
   }
-  // 自動: 前照灯・尾灯は前面・後面の左右 3×2px
-  const row = H - 1 - Math.round(DEFAULT_LIGHT_HEIGHT * (H - 1));
-  const lamp = (view) =>
-    DEFAULT_LIGHT_SIDES.flatMap((f) => {
-      const c = Math.round(f * (W - 1));
-      const out = [];
-      for (let u = Math.max(0, c - 1); u <= Math.min(W - 1, c + 1); u++) {
-        for (let v = row - 1; v <= row; v++) out.push(...surfaceVoxels(solid, dims, view, u, v, false));
-      }
-      return out;
-    });
-  if (voxels.head.length === 0) voxels.head = lamp('front');
-  if (voxels.tail.length === 0) voxels.tail = lamp('back');
+  if (voxels.head.length === 0) voxels.head = collectDefaultLampVoxels(solid, dims, 'front');
+  if (voxels.tail.length === 0) voxels.tail = collectDefaultLampVoxels(solid, dims, 'back');
 
+  /**
+   * 指定灯種別のクラスタリング済み境界ボックス列を返す。
+   * @param kind 灯種別
+   * @returns 境界ボックス配列
+   */
   const bounds = (kind) => clusterBoxes(voxels[kind]).map((g) => lightBounds(g, solid, dims));
   const sirens = [
     ...bounds('sirenFlash').map((b) => ({ ...b, pattern: 'flash' })),
     ...bounds('sirenRotate').map((b) => ({ ...b, pattern: 'rotate' })),
   ];
-  if (sirens.length === 0) {
-    // 自動: 回転灯は屋根の中央に載せる（点滅）
-    const dw = Math.max(1, Math.round(W * DEFAULT_SIREN_WIDTH));
-    const dl = Math.max(1, Math.round(L * DEFAULT_SIREN_LENGTH));
-    const x0 = Math.round((W - dw) / 2);
-    const y0 = Math.round((L - dl) / 2);
-    let roof = -1;
-    for (let y = y0; y < y0 + dl; y++) for (let x = x0; x < x0 + dw; x++) roof = Math.max(roof, columnTop(solid, x, y, H));
-    sirens.push({ x0, x1: x0 + dw, y0, y1: y0 + dl, z0: roof + 1, z1: roof + 1 + DEFAULT_SIREN_LAYERS, pattern: 'flash' });
-  }
+  if (sirens.length === 0) sirens.push(buildDefaultSirenBox(solid, dims));
 
   const frame = config.frame ?? { sliceW: W, sliceH: L, sliceCount: H, zOffset: 0 };
   const padX = Math.floor((frame.sliceW - W) / 2);
   const padY = Math.floor((frame.sliceH - L) / 2);
-  const round = (n) => Math.round(n * 1e6) / 1e6 + 0;
-  const toAnchor = ({ x0, x1, y0, y1, z0, z1, pattern }) => ({
-    forward: round(((y0 + y1) / 2 + padY) / frame.sliceH - 0.5),
-    right: round(0.5 - ((x0 + x1) / 2 + padX) / frame.sliceW),
-    up: round(((z0 + z1) / 2 + frame.zOffset) / frame.sliceCount),
-    length: round((y1 - y0) / frame.sliceH),
-    width: round((x1 - x0) / frame.sliceW),
-    height: round((z1 - z0) / frame.sliceCount),
-    ...(pattern ? { pattern } : {}),
-  });
+  /**
+   * アンカーソート用の座標比較関数。
+   * @param a ボックス A
+   * @param b ボックス B
+   * @returns 比較結果
+   */
   const order = (a, b) => a.x0 - b.x0 || a.y0 - b.y0 || a.z0 - b.z0;
+  /**
+   * ボックス配列をソートしてアンカー配列へ変換する。
+   * @param list ボックス配列
+   * @returns アンカー配列
+   */
+  const finalize = (list) => list.sort(order).map((b) => convertBoxToAnchor(b, frame, padX, padY));
   return {
-    head: bounds('head').sort(order).map(toAnchor),
-    tail: bounds('tail').sort(order).map(toAnchor),
-    siren: sirens.sort(order).map(toAnchor),
+    head: finalize(bounds('head')),
+    tail: finalize(bounds('tail')),
+    siren: finalize(sirens),
   };
 }

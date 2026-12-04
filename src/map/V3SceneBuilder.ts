@@ -21,6 +21,7 @@ import {
   buildWaterShoreCurvesMesh,
   GRASS_MAX_INSTANCES_PER_CHUNK,
   GRASS_SHELL_LAYERS,
+  selectGrassInstancesForBudget,
   type WindUniform,
 } from './ProceduralMeshBuilder';
 import { buildPreviewSceneDescriptor } from './V3RuntimeBridge';
@@ -238,7 +239,9 @@ function addTerrainMeshes(
     }
     tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     tGeo.computeVertexNormals();
-    ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(new THREE.Mesh(tGeo, terrainMat));
+    const terrainMesh = new THREE.Mesh(tGeo, terrainMat);
+    terrainMesh.userData.noOcclusion = true;
+    ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(terrainMesh);
   }
 }
 
@@ -296,6 +299,7 @@ function addRoadLayers(
     desc.lineVertices,
     new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide }),
     chunkEntries,
+    'noOcclusion',
   );
   // 坂で片側が沈まないよう、ドメインが地形に密着させたメッシュをそのまま描く（terrain_elevation_and_road_draping_spec §7）
   addChunkedTriangleMesh(
@@ -303,6 +307,7 @@ function addRoadLayers(
     desc.decalVertices,
     new THREE.MeshBasicMaterial({ color: 0xf1f5f9, side: THREE.DoubleSide }),
     chunkEntries,
+    'noOcclusion',
   );
 }
 
@@ -328,6 +333,7 @@ function addElevatedShadows(
       const mesh = buildShadowTrianglesMesh(part.verts);
       if (!mesh) continue;
       mesh.userData.elevatedShadow = true;
+      mesh.userData.noOcclusion = true;
       ensureChunkEntry(chunkEntries, worldGroup, part.cx, part.cy).group.add(mesh);
     }
   }
@@ -371,6 +377,14 @@ function createShadowGroundFn(project: MapProject): GroundHeightFn {
   };
 }
 
+/** 草サブセル単位の可視制御エントリ */
+export interface GrassSubCellEntry {
+  centerX: number;
+  centerY: number;
+  grass: THREE.Object3D | null;
+  shadow: THREE.Object3D | null;
+}
+
 /** チャンク単位の可視制御エントリ */
 export interface V3ChunkRenderEntry {
   cx: number;
@@ -379,6 +393,7 @@ export interface V3ChunkRenderEntry {
   centerY: number;
   group: THREE.Group;
   grassGroup: THREE.Group | null;
+  grassSubCells?: GrassSubCellEntry[];
 }
 
 interface ChunkEnvBucket {
@@ -397,6 +412,12 @@ const CHUNK_SIZE_METERS = 200;
 const CHUNK_CULL_RADIUS_METERS = 380;
 /** 草を描くチャンクの距離 [m]（チャンク中心とのチェビシェフ距離。collision_dent_shadow_and_vehicle_tuning_spec §4） */
 export const GRASS_CULL_RADIUS_METERS = 150;
+/** 草パッチを細分化カリングするサブセル幅 [m]（2x2分割でドローコール増を抑えつつカリング） */
+const GRASS_SUB_CELL_METERS = 100;
+/** カメラ注目点から草サブセルを表示する距離 [m] */
+const GRASS_SUB_CULL_RADIUS_METERS = 105;
+/** カメラ注目点から草の影サブセルを表示する距離 [m] */
+const GRASS_SHADOW_CULL_RADIUS_METERS = 75;
 
 /**
  * チャンク単位のバケットを取得または初期化する
@@ -471,6 +492,72 @@ const GRASS_WIDTH_METERS = 1.4;
 const GRASS_HEIGHT_METERS = 0.65;
 
 /**
+ * オブジェクトに透かし遮蔽判定除外フラグを付与して返す。
+ * @param obj 対象オブジェクト
+ * @returns 同じオブジェクト（null の場合は null）
+ */
+function markNoOcclusion<T extends THREE.Object3D | null>(obj: T): T {
+  if (obj) obj.userData.noOcclusion = true;
+  return obj;
+}
+
+/**
+ * チャンク内の草パッチを 50m サブセル単位に分割し、視界外 GPU 描画を削減する草グループを構築する。
+ * @param clumps チャンク内の全草パッチ
+ * @param assets 共有アセット
+ * @returns 草グループとサブセル一覧（草がない場合は null）
+ */
+function buildChunkGrassGroup(
+  clumps: PreviewSceneDescriptor['proceduralEnv']['grassClumps'],
+  assets: ChunkEnvAssets,
+): { grassGroup: THREE.Group; subCells: GrassSubCellEntry[] } | null {
+  const selected = selectGrassInstancesForBudget(clumps, GRASS_MAX_INSTANCES_PER_CHUNK);
+  if (selected.length === 0) return null;
+
+  const cellBuckets = new Map<string, PreviewSceneDescriptor['proceduralEnv']['grassClumps']>();
+  for (const c of selected) {
+    const sx = Math.floor(c.x / GRASS_SUB_CELL_METERS);
+    const sy = Math.floor(c.y / GRASS_SUB_CELL_METERS);
+    const key = `${sx},${sy}`;
+    let list = cellBuckets.get(key);
+    if (!list) {
+      list = [];
+      cellBuckets.set(key, list);
+    }
+    list.push(c);
+  }
+
+  const grassGroup = new THREE.Group();
+  grassGroup.userData.noOcclusion = true;
+  grassGroup.userData.gpuWindUniform = assets.windUniform;
+  const subCells: GrassSubCellEntry[] = [];
+
+  for (const [key, list] of cellBuckets.entries()) {
+    const [sxStr, syStr] = key.split(',');
+    const centerX = (Number(sxStr) + 0.5) * GRASS_SUB_CELL_METERS;
+    const centerY = (Number(syStr) + 0.5) * GRASS_SUB_CELL_METERS;
+    const subGrass = markNoOcclusion(
+      buildGrassClumpGroup(
+        list,
+        assets.grassTex,
+        {
+          sliceCount: GRASS_SHELL_LAYERS,
+          widthMeters: GRASS_WIDTH_METERS,
+          heightMeters: GRASS_HEIGHT_METERS,
+          shadowField: assets.shadowField,
+        },
+        assets.windUniform,
+      ),
+    );
+    const subShadow = markNoOcclusion(buildGrassShadowMesh(list, GRASS_WIDTH_METERS, GRASS_HEIGHT_METERS));
+    if (subGrass) grassGroup.add(subGrass);
+    if (subShadow) grassGroup.add(subShadow);
+    subCells.push({ centerX, centerY, grass: subGrass, shadow: subShadow });
+  }
+  return { grassGroup, subCells };
+}
+
+/**
  * 1 チャンク分のプロシージャル構造物メッシュ群を構築する
  * @param bucket チャンク環境バケット
  * @param assets 共有アセット（アトラス・テクスチャ・風 uniform・地面の高さ）
@@ -482,50 +569,37 @@ function buildChunkEnvGroup(
   assets: ChunkEnvAssets,
   entry: V3ChunkRenderEntry,
 ): V3ChunkRenderEntry {
-  const { meta, tex, plazaTex, grassTex, windUniform, groundAt, shadowField } = assets;
+  const { meta, tex, plazaTex, windUniform, groundAt } = assets;
   const group = entry.group;
   const candidates: Array<THREE.Object3D | null> = [
     buildProceduralBuildingsMesh(bucket.buildings, meta, tex),
     buildProceduralRoofsMesh(bucket.buildings, meta, tex),
-    buildParkPadsMesh(bucket.parkPads),
-    buildPlazaPadsMesh(bucket.plazaPads, plazaTex),
-    buildWaterShoreCurvesMesh(bucket.waterShoreCurves),
+    markNoOcclusion(buildParkPadsMesh(bucket.parkPads)),
+    markNoOcclusion(buildPlazaPadsMesh(bucket.plazaPads, plazaTex)),
+    markNoOcclusion(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
   ];
   // 水面は四角い水域パッドではなく Dual-Grid の表示格子セルで描く（env_water_grass_and_emergency_vfx_spec §3・§4）
   const water = buildDualGridWaterMeshes(bucket.dualWaterCells, meta, tex, windUniform);
   candidates.push(
-    water.bedMesh,
-    water.waterMesh,
+    markNoOcclusion(water.bedMesh),
+    markNoOcclusion(water.waterMesh),
     water.wallMesh,
     buildRetainingWallsMesh(bucket.retainingWalls, meta, tex),
     // 建物の投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
-    buildShadowCastersMesh(bucket.buildings.flatMap(buildingShadowCasters), groundAt),
+    markNoOcclusion(buildShadowCastersMesh(bucket.buildings.flatMap(buildingShadowCasters), groundAt)),
   );
-  const grassGroup = buildGrassClumpGroup(
-    bucket.grassClumps,
-    grassTex,
-    {
-      sliceCount: GRASS_SHELL_LAYERS,
-      widthMeters: GRASS_WIDTH_METERS,
-      heightMeters: GRASS_HEIGHT_METERS,
-      maxInstances: GRASS_MAX_INSTANCES_PER_CHUNK,
-      shadowField,
-    },
-    windUniform,
-  );
-  // 草の影は草本体と同じ間引き・同じ可視範囲（草グループの子）にする
-  const grassShadow = buildGrassShadowMesh(
-    bucket.grassClumps,
-    GRASS_WIDTH_METERS,
-    GRASS_HEIGHT_METERS,
-    GRASS_MAX_INSTANCES_PER_CHUNK,
-  );
-  if (grassGroup && grassShadow) grassGroup.add(grassShadow);
-  candidates.push(grassGroup);
+  const builtGrass = buildChunkGrassGroup(bucket.grassClumps, assets);
+  if (builtGrass) {
+    candidates.push(builtGrass.grassGroup);
+    entry.grassGroup = builtGrass.grassGroup;
+    entry.grassSubCells = builtGrass.subCells;
+  } else {
+    entry.grassGroup = null;
+    entry.grassSubCells = undefined;
+  }
   for (const obj of candidates) {
     if (obj) group.add(obj);
   }
-  entry.grassGroup = grassGroup;
   return entry;
 }
 
@@ -589,6 +663,21 @@ async function addProceduralEnvironment(
 }
 
 /**
+ * チャンク内の草・草影サブセルの可視状態をカメラ距離に応じて更新する。
+ * @param subCells 草サブセル一覧
+ * @param camX カメラ注目 X (m)
+ * @param camY カメラ注目 Y (m)
+ */
+function updateGrassSubCellsCulling(subCells: GrassSubCellEntry[], camX: number, camY: number): void {
+  for (let i = 0; i < subCells.length; i++) {
+    const sub = subCells[i];
+    const subDist = Math.max(Math.abs(sub.centerX - camX), Math.abs(sub.centerY - camY));
+    if (sub.grass) sub.grass.visible = subDist <= GRASS_SUB_CULL_RADIUS_METERS;
+    if (sub.shadow) sub.shadow.visible = subDist <= GRASS_SHADOW_CULL_RADIUS_METERS;
+  }
+}
+
+/**
  * カメラ位置に応じて描画範囲外の v3 チャンク・草グループを非表示カリングし、GPU 風時間を更新する
  * @param worldGroup v3 ワールドグループ
  * @param camX カメラ注目 X (m)
@@ -603,8 +692,11 @@ export function updateV3SceneCulling(worldGroup: THREE.Group, camX: number, camY
   for (const entry of entries) {
     const dist = Math.max(Math.abs(entry.centerX - camX), Math.abs(entry.centerY - camY));
     entry.group.visible = dist <= CHUNK_CULL_RADIUS_METERS;
-    if (entry.grassGroup) {
-      entry.grassGroup.visible = dist <= GRASS_CULL_RADIUS_METERS;
+    if (!entry.grassGroup) continue;
+    const grassVisible = dist <= GRASS_CULL_RADIUS_METERS;
+    entry.grassGroup.visible = grassVisible;
+    if (grassVisible && entry.grassSubCells) {
+      updateGrassSubCellsCulling(entry.grassSubCells, camX, camY);
     }
   }
 }
@@ -797,7 +889,7 @@ async function addModelInstances(
   // 配置オブジェクト（街灯・自販機・信号機など）の投影シャドウをチャンクごとに構築
   for (const [key, casters] of chunkCasters.entries()) {
     const [cxStr, cyStr] = key.split(',');
-    const shadow = buildShadowCastersMesh(casters, groundAt);
+    const shadow = markNoOcclusion(buildShadowCastersMesh(casters, groundAt));
     if (shadow) ensureChunkEntry(chunkEntries, worldGroup, Number(cxStr), Number(cyStr)).group.add(shadow);
   }
 }

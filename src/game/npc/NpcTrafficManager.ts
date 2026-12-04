@@ -20,7 +20,7 @@ import type {
   VehicleEntity,
   IWorldState as WorldState,
 } from '../WorldTypes';
-import { LaneDriver, snapToLane } from './LaneDriving';
+import { findVehicleLowerBoundX, LaneDriver, snapToLane } from './LaneDriving';
 import type { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { isRestrictedRoadArea } from './PoliceDispatchSystem';
 import {
@@ -1731,34 +1731,6 @@ export class NpcTrafficManager {
   }
 
   /**
-   * 指定地点から半径 minDist 以内に他車両が存在するか検索する
-   * 概要: 自車および除外対象を除き、指定距離未満の他車両を返す
-   * 理由: 車両衝突判定ループを共通化し isLaneClearForMerge / isPathBlocked の複雑度を下げるため
-   * @param v - 自車両
-   * @param px - 判定X座標
-   * @param py - 判定Y座標
-   * @param minDist - 判定半径
-   * @param excludeVehicleId - 除外する車両ID
-   * @returns 接触する他車両（なければ null）
-   */
-  /**
-   * X座標ソート済み車両配列から minX 以上の先頭インデックスを二分探索する。
-   * @param minX 探索下限X座標
-   * @returns minX 以上の先頭インデックス
-   */
-  private findSortedVehicleLowerBoundX(minX: number): number {
-    const list = this.sortedVehiclesBuf;
-    let lo = 0;
-    let hi = list.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (list[mid].x < minX) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
-  }
-
-  /**
    * X座標ソート済み車両配列から指定座標の近傍車両を二分探索で検索する。
    * @param v 自車両
    * @param px 判定X座標
@@ -1778,7 +1750,7 @@ export class NpcTrafficManager {
   ): VehicleEntity | null {
     const list = this.sortedVehiclesBuf;
     const maxX = px + minDist;
-    const start = this.findSortedVehicleLowerBoundX(px - minDist);
+    const start = findVehicleLowerBoundX(list, px - minDist);
     for (let i = start; i < list.length; i++) {
       const other = list[i];
       if (other.x > maxX) break;

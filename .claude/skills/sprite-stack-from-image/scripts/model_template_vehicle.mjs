@@ -4,6 +4,7 @@
 // コピー先がこのスクリプトと別のディレクトリなら、下の import パスをこのディレクトリの voxel_model.mjs に直す。
 // 塗った範囲 24x41x15 + 輪郭 → ゲーム内外形 26x43x17px（2.6×4.3×1.7m）
 import path from 'node:path';
+import process from 'node:process';
 import { createModel, exportSources } from './voxel_model.mjs';
 
 const ID = 'postvan';
@@ -72,17 +73,29 @@ for (const x of [4, 8, 12, 15, 19]) rect(14, x, x, 4, 29, RED_LL);
 // 回転灯の例（緊急車両のみ。屋根の上に載せ、灯として登録する）
 // m.lightBox('sirenFlash', 8, 15, 16, 18, 15 - 1, 15 - 1, [40, 80, 255]);  ← 層が足りなければ createModel の H を増やす
 
-const wheel = (y0) => {
-  // ホイール（最後に上書き）
-  for (const xs of [[1, 2, 3], [20, 21, 22]]) {
-    for (let z = 0; z < 5; z++) {
-      const [ya, yb] = z === 0 || z === 4 ? [y0 + 1, y0 + 3] : [y0, y0 + 4];
-      for (const x of xs) for (let y = ya; y <= yb; y++) put(z, x, y, BLK);
-    }
-    const xo = xs[0] < 12 ? xs[0] : xs[xs.length - 1];
-    for (const z of [1, 2, 3]) for (let y = y0 + 1; y < y0 + 4; y++) put(z, xo, y, WHT);
-    put(2, xo, y0 + 2, GLS);
+/**
+ * 1 輪分のホイールを描画する。
+ * @param y0 ホイール前端の Y 座標
+ * @param xs 輪の X 座標列
+ */
+const drawWheel = (y0, xs) => {
+  for (let z = 0; z < 5; z++) {
+    const [ya, yb] = z === 0 || z === 4 ? [y0 + 1, y0 + 3] : [y0, y0 + 4];
+    rect(z, xs[0], xs[xs.length - 1], ya, yb, BLK);
   }
+  const xo = xs[0] < 12 ? xs[0] : xs[xs.length - 1];
+  rect(1, xo, xo, y0 + 1, y0 + 3, WHT);
+  rect(2, xo, xo, y0 + 1, y0 + 3, WHT);
+  rect(3, xo, xo, y0 + 1, y0 + 3, WHT);
+  put(2, xo, y0 + 2, GLS);
+};
+
+/**
+ * 左右のホイールを描画する。
+ * @param y0 ホイール前端の Y 座標
+ */
+const wheel = (y0) => {
+  for (const xs of [[1, 2, 3], [20, 21, 22]]) drawWheel(y0, xs);
 };
 for (const y0 of [6, 31]) wheel(y0);
 
