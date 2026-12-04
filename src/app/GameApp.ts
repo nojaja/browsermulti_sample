@@ -3249,7 +3249,7 @@ export class GameApp {
     if (!this.world) return;
     const world = this.world;
     const ranked = resolveHudRankList(world.rules.getRankedCombatants());
-    ranksEl.innerHTML = ranked
+    const nextRanksHtml = ranked
       .map((c, idx) => {
         const col = getPlayerColorHex(world, c.id, idx);
         const dispScore = this.scoreHud.getDisplayScore(c.id);
@@ -3258,6 +3258,10 @@ export class GameApp {
         </div>`;
       })
       .join('');
+    if (nextRanksHtml !== this.lastRanksHtml) {
+      this.lastRanksHtml = nextRanksHtml;
+      ranksEl.innerHTML = nextRanksHtml;
+    }
   }
 
   /**
@@ -3289,7 +3293,11 @@ export class GameApp {
       : '';
     const bannerHtml = layout.vehicleBanner ? `<div class="hud-vehicle-banner">${layout.vehicleBanner.text}</div>` : '';
     const noticesHtml = layout.centerNotices.map((n) => `<div class="hud-center-notice">${n.text}</div>`).join('');
-    centerEl.innerHTML = `${spectateBanner}${wantedHtml}${bannerHtml}${noticesHtml}`;
+    const nextCenterHtml = `${spectateBanner}${wantedHtml}${bannerHtml}${noticesHtml}`;
+    if (nextCenterHtml !== this.lastCenterHtml) {
+      this.lastCenterHtml = nextCenterHtml;
+      centerEl.innerHTML = nextCenterHtml;
+    }
     this.updateHudWastedAndChat(wastedEl, chatEl, layout);
   }
 
@@ -3307,17 +3315,30 @@ export class GameApp {
     layout: ReturnType<NotificationStack['getLayoutState']>,
   ): void {
     if (wastedEl) {
-      wastedEl.innerHTML = layout.wastedVisible ? `<div class="hud-wasted-overlay">${WASTED_OVERLAY_TEXT}</div>` : '';
+      const nextWastedHtml = layout.wastedVisible ? `<div class="hud-wasted-overlay">${WASTED_OVERLAY_TEXT}</div>` : '';
+      if (nextWastedHtml !== this.lastWastedHtml) {
+        this.lastWastedHtml = nextWastedHtml;
+        wastedEl.innerHTML = nextWastedHtml;
+      }
     }
     if (chatEl) {
-      chatEl.innerHTML = layout.chatMessages
+      const nextChatHtml = layout.chatMessages
         .map((m) => `<div class="hud-chat-line" style="color:${m.colorHex}">${m.senderName}: ${m.text}</div>`)
         .join('');
+      if (nextChatHtml !== this.lastChatHtml) {
+        this.lastChatHtml = nextChatHtml;
+        chatEl.innerHTML = nextChatHtml;
+      }
     }
   }
 
   private lastHotbarSignature = '';
   private lastTimerHtml = '';
+  private lastRanksHtml = '';
+  private lastCenterHtml = '';
+  private lastWastedHtml = '';
+  private lastChatHtml = '';
+  private lastSelfHtml = '';
   private readonly seeThroughHeadTmp = new THREE.Vector3();
   private readonly rendererSizeTmp = new THREE.Vector2();
   private readonly radarPlayersBuf: PlayerEntity[] = [];
@@ -3410,13 +3431,17 @@ export class GameApp {
     const vehicleHpHtml = this.buildVehicleHpHtml(veh);
     const selfDisplayScore = this.scoreHud.getDisplayScore(lp.id);
 
-    selfEl.innerHTML = `
+    const nextSelfHtml = `
       <div style="color:${lpCol};font-weight:900">${lp.kills}K | $${selfDisplayScore.toLocaleString()}</div>
       <div style="text-align:left;min-width:110px">${hearts}</div>
       ${vehicleHpHtml}
       ${buffsHtml}
       ${radioHtml}
     `;
+    if (nextSelfHtml !== this.lastSelfHtml) {
+      this.lastSelfHtml = nextSelfHtml;
+      selfEl.innerHTML = nextSelfHtml;
+    }
   }
 
   /**

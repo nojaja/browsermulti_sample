@@ -5,7 +5,7 @@ import type { VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
 export const PATHFIND_CELL_SIZE = 2.0;
 export const PATHFIND_MAX_TARGET_DIST = 60.0;
 const PATHFIND_MARGIN_METERS = 36.0;
-const PATHFIND_MAX_ITERATIONS = 2000;
+const PATHFIND_MAX_ITERATIONS = 900;
 const LOS_STEP_METERS = 0.65;
 const HEURISTIC_TIE_BREAK = 1.001;
 
@@ -54,11 +54,15 @@ interface AStarSearchContext {
   goalIdx: number;
   options: PathfinderOptions;
   vehicles: VehicleObstacleProxy[];
+  gen: number;
   blockedCache: Int8Array;
+  blockedGen: Uint32Array;
   elevCache: Float32Array;
+  elevGen: Uint32Array;
   gScore: Float32Array;
+  gScoreGen: Uint32Array;
   cameFrom: Int32Array;
-  closed: Uint8Array;
+  closedGen: Uint32Array;
   heap: MinScoreHeap;
 }
 
@@ -212,11 +216,15 @@ function isVehicleProxyHit(wx: number, wy: number, radius: number, v: VehicleObs
  * ワールド状態を参照し、建物・橋脚・段差・水・車両を回避する A* 経路探索を提供するクラス。
  */
 export class BotPathfinder {
+  private searchGen = 0;
   private gScoreBuf = new Float32Array(0);
+  private gScoreGenBuf = new Uint32Array(0);
   private cameFromBuf = new Int32Array(0);
-  private closedBuf = new Uint8Array(0);
+  private closedGenBuf = new Uint32Array(0);
   private blockedCacheBuf = new Int8Array(0);
+  private blockedGenBuf = new Uint32Array(0);
   private elevCacheBuf = new Float32Array(0);
+  private elevGenBuf = new Uint32Array(0);
   private readonly sharedHeap = new MinScoreHeap();
 
   /**
@@ -416,22 +424,28 @@ export class BotPathfinder {
   }
 
   /**
-   * 探索用 TypedArray バッファを必要サイズで確保・初期化する。
+   * 探索用 TypedArray バッファを必要サイズで確保し、世代カウンタを進めることで O(1) リセットする。
    * @param total 必要セル総数
    */
   private ensureSearchBuffers(total: number): void {
     if (this.gScoreBuf.length < total) {
       this.gScoreBuf = new Float32Array(total);
+      this.gScoreGenBuf = new Uint32Array(total);
       this.cameFromBuf = new Int32Array(total);
-      this.closedBuf = new Uint8Array(total);
+      this.closedGenBuf = new Uint32Array(total);
       this.blockedCacheBuf = new Int8Array(total);
+      this.blockedGenBuf = new Uint32Array(total);
       this.elevCacheBuf = new Float32Array(total);
+      this.elevGenBuf = new Uint32Array(total);
     }
-    this.gScoreBuf.fill(Infinity, 0, total);
-    this.cameFromBuf.fill(-1, 0, total);
-    this.closedBuf.fill(0, 0, total);
-    this.blockedCacheBuf.fill(-1, 0, total);
-    this.elevCacheBuf.fill(Number.NaN, 0, total);
+    if (this.searchGen >= 0x7ffffff0) {
+      this.searchGen = 0;
+      this.gScoreGenBuf.fill(0);
+      this.closedGenBuf.fill(0);
+      this.blockedGenBuf.fill(0);
+      this.elevGenBuf.fill(0);
+    }
+    this.searchGen++;
     this.sharedHeap.clear();
   }
 
@@ -462,10 +476,15 @@ export class BotPathfinder {
     const goalIdx = (clampedGoal.cy - bounds.minCy) * bounds.cols + (clampedGoal.cx - bounds.minCx);
 
     this.ensureSearchBuffers(total);
+    const gen = this.searchGen;
+    this.blockedGenBuf[startIdx] = gen;
     this.blockedCacheBuf[startIdx] = 0;
+    this.blockedGenBuf[goalIdx] = gen;
     this.blockedCacheBuf[goalIdx] = 0;
 
+    this.gScoreGenBuf[startIdx] = gen;
     this.gScoreBuf[startIdx] = 0;
+    this.cameFromBuf[startIdx] = -1;
     this.sharedHeap.push(startIdx, this.heuristic(clampedStart.cx, clampedStart.cy, clampedGoal.cx, clampedGoal.cy));
 
     const ctx: AStarSearchContext = {
@@ -474,11 +493,15 @@ export class BotPathfinder {
       goalIdx,
       options,
       vehicles,
+      gen,
       blockedCache: this.blockedCacheBuf,
+      blockedGen: this.blockedGenBuf,
       elevCache: this.elevCacheBuf,
+      elevGen: this.elevGenBuf,
       gScore: this.gScoreBuf,
+      gScoreGen: this.gScoreGenBuf,
       cameFrom: this.cameFromBuf,
-      closed: this.closedBuf,
+      closedGen: this.closedGenBuf,
       heap: this.sharedHeap,
     };
 
@@ -497,14 +520,15 @@ export class BotPathfinder {
     let iterations = 0;
     let bestIdx = ctx.startIdx;
     let bestH = Infinity;
+    const { gen } = ctx;
 
     while (!ctx.heap.isEmpty && iterations < PATHFIND_MAX_ITERATIONS) {
       const currIdx = ctx.heap.pop();
       if (currIdx === ctx.goalIdx) {
         return this.reconstructPath(ctx.bounds, ctx.cameFrom, currIdx);
       }
-      if (ctx.closed[currIdx]) continue;
-      ctx.closed[currIdx] = 1;
+      if (ctx.closedGen[currIdx] === gen) continue;
+      ctx.closedGen[currIdx] = gen;
       iterations++;
 
       const currCx = ctx.bounds.minCx + (currIdx % ctx.bounds.cols);
@@ -572,12 +596,12 @@ export class BotPathfinder {
     goalCx: number,
     goalCy: number,
   ): void {
-    const { bounds } = ctx;
+    const { bounds, gen } = ctx;
     const nLx = localX + dx;
     const nLy = localY + dy;
     if (nLx < 0 || nLy < 0 || nLx >= bounds.cols || nLy >= bounds.rows) return;
     const nIdx = nLy * bounds.cols + nLx;
-    if (ctx.closed[nIdx] || this.isCellBlockedCached(ctx, nLx, nLy)) return;
+    if (ctx.closedGen[nIdx] === gen || this.isCellBlockedCached(ctx, nLx, nLy)) return;
     if (dx !== 0 && dy !== 0 && !this.canStepDiagonally(ctx, localX, localY, dx, dy)) return;
 
     const nWx = this.cellToWorld(bounds.minCx + nLx);
@@ -586,9 +610,12 @@ export class BotPathfinder {
       return;
     }
 
-    const tentativeG = ctx.gScore[currIdx] + stepCost;
-    if (tentativeG < ctx.gScore[nIdx]) {
+    const currG = ctx.gScoreGen[currIdx] === gen ? ctx.gScore[currIdx] : Infinity;
+    const prevG = ctx.gScoreGen[nIdx] === gen ? ctx.gScore[nIdx] : Infinity;
+    const tentativeG = currG + stepCost;
+    if (tentativeG < prevG) {
       ctx.cameFrom[nIdx] = currIdx;
+      ctx.gScoreGen[nIdx] = gen;
       ctx.gScore[nIdx] = tentativeG;
       const h = this.heuristic(bounds.minCx + nLx, bounds.minCy + nLy, goalCx, goalCy);
       ctx.heap.push(nIdx, tentativeG + h);
@@ -650,9 +677,9 @@ export class BotPathfinder {
    * @returns 地面高度（m）
    */
   private getCellElevationCached(ctx: AStarSearchContext, idx: number, wx: number, wy: number): number {
-    const cached = ctx.elevCache[idx];
-    if (!Number.isNaN(cached)) return cached;
+    if (ctx.elevGen[idx] === ctx.gen) return ctx.elevCache[idx];
     const elev = this.world.getGroundElevationAt(wx, wy);
+    ctx.elevGen[idx] = ctx.gen;
     ctx.elevCache[idx] = elev;
     return elev;
   }
@@ -666,11 +693,11 @@ export class BotPathfinder {
    */
   private isCellBlockedCached(ctx: AStarSearchContext, localX: number, localY: number): boolean {
     const idx = localY * ctx.bounds.cols + localX;
-    const cached = ctx.blockedCache[idx];
-    if (cached !== -1) return cached === 1;
+    if (ctx.blockedGen[idx] === ctx.gen) return ctx.blockedCache[idx] === 1;
     const wx = this.cellToWorld(ctx.bounds.minCx + localX);
     const wy = this.cellToWorld(ctx.bounds.minCy + localY);
     const blocked = this.isWorldPosBlockedFast(wx, wy, ctx.options.clearanceRadius, ctx.vehicles);
+    ctx.blockedGen[idx] = ctx.gen;
     ctx.blockedCache[idx] = blocked ? 1 : 0;
     return blocked;
   }
