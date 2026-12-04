@@ -8,6 +8,8 @@ import type {
   WaterShoreCurveDescriptor,
 } from '../../domain/index';
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../../domain/placement/projectedShadow';
+import { drapeTriangle } from '../../domain/terrain/terrainDrape';
+import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 
 /** 1 面分の UV 領域 */
 export interface FaceUvRect {
@@ -541,11 +543,65 @@ export function buildProceduralRoofsMesh(
 }
 
 /**
+ * パッド上のワールド座標から UV 座標を算出する
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @param uvRepeatMeters UV 1枚あたりのメートル数（0 以下なら [0, 0]）
+ * @returns UV 座標
+ */
+function resolvePadUv(x: number, y: number, uvRepeatMeters: number): Vec2 {
+  return uvRepeatMeters > 0 ? [x / uvRepeatMeters, y / uvRepeatMeters] : [0, 0];
+}
+
+/**
+ * 1 枚のパッドを地形メッシュへ密着させてビルダーへ追加する
+ * @param builder ジオメトリビルダー
+ * @param pad パッド記述子
+ * @param surface 地形表面
+ * @param surfaceOffset 地形からの高さオフセット [m]
+ * @param uvRepeatMeters UV 1枚あたりのメートル数
+ */
+function pushDrapedPad(
+  builder: GeometryBufferBuilder,
+  pad: ParkPadDescriptor,
+  surface: TerrainSurface,
+  surfaceOffset: number,
+  uvRepeatMeters: number,
+): void {
+  const hw = pad.w * 0.5;
+  const hd = pad.d * 0.5;
+  const nw: Vec2 = [pad.x - hw, pad.y - hd];
+  const sw: Vec2 = [pad.x - hw, pad.y + hd];
+  const se: Vec2 = [pad.x + hw, pad.y + hd];
+  const ne: Vec2 = [pad.x + hw, pad.y - hd];
+  const draped: number[] = [];
+  drapeTriangle(surface, nw, sw, se, surfaceOffset, draped);
+  drapeTriangle(surface, nw, se, ne, surfaceOffset, draped);
+  const rgb = hexToRgb(pad.colorHex);
+  for (let i = 0; i + 8 < draped.length; i += 9) {
+    const a: Vec3 = [draped[i], draped[i + 1], draped[i + 2]];
+    const b: Vec3 = [draped[i + 3], draped[i + 4], draped[i + 5]];
+    const c: Vec3 = [draped[i + 6], draped[i + 7], draped[i + 8]];
+    builder.pushTri(
+      a,
+      b,
+      c,
+      resolvePadUv(a[0], a[2], uvRepeatMeters),
+      resolvePadUv(b[0], b[2], uvRepeatMeters),
+      resolvePadUv(c[0], c[2], uvRepeatMeters),
+      rgb,
+    );
+  }
+}
+
+/**
  * 平面パッド群を 1 つの結合 Mesh として生成する共通ヘルパー
  * @param pads パッド記述子配列
  * @param tex テクスチャ（null 時は単色）
  * @param uvRepeatMeters UV 1枚あたりのメートル数（0 なら 0..1 固定）
  * @param matParams マテリアルパラメータ
+ * @param surface 地形表面（指定時は歩道と同じく地形メッシュへ厳密密着させる）
+ * @param surfaceOffset 地形密着時の高さオフセット [m]
  * @returns 結合 Mesh（0 件時は null）
  */
 function buildPadsMesh(
@@ -553,9 +609,15 @@ function buildPadsMesh(
   tex: THREE.Texture | null = null,
   uvRepeatMeters = 0,
   matParams: THREE.MeshLambertMaterialParameters = {},
+  surface?: TerrainSurface,
+  surfaceOffset = 0.12,
 ): THREE.Mesh | null {
   const builder = new GeometryBufferBuilder();
   for (const pad of pads) {
+    if (surface) {
+      pushDrapedPad(builder, pad, surface, surfaceOffset, uvRepeatMeters);
+      continue;
+    }
     const hw = pad.w * 0.5;
     const hd = pad.d * 0.5;
     const cSW: Vec3 = [pad.x - hw, pad.zSW ?? pad.z, pad.y + hd];
@@ -578,23 +640,36 @@ function buildPadsMesh(
   return new THREE.Mesh(geo, makeTexturedMat(tex, matParams));
 }
 
+/** 歩道と同高度（+0.12m）のタイルが歩道と重なった際に Z-fighting を防ぐためのマテリアル設定 */
+const TILE_PAD_MAT_PARAMS: THREE.MeshLambertMaterialParameters = {
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 1,
+};
+
 /**
  * 公園・緑地の地面パッドを結合 Mesh として生成する
  * @param parkPads 公園パッド記述子配列
+ * @param surface 地形表面（指定時は歩道と同じく地形メッシュへ厳密密着させる）
  * @returns 公園パッド Mesh（0 件時は null）
  */
-export function buildParkPadsMesh(parkPads: ParkPadDescriptor[]): THREE.Mesh | null {
-  return buildPadsMesh(parkPads);
+export function buildParkPadsMesh(parkPads: ParkPadDescriptor[], surface?: TerrainSurface): THREE.Mesh | null {
+  return buildPadsMesh(parkPads, null, 0, TILE_PAD_MAT_PARAMS, surface);
 }
 
 /**
  * 駅前広場風のタイル状舗装パッドを結合 Mesh として生成する
  * @param plazaPads 広場パッド記述子配列
  * @param plazaTex 広場タイル舗装テクスチャ
+ * @param surface 地形表面（指定時は歩道と同じく地形メッシュへ厳密密着させる）
  * @returns 広場 Mesh（0 件時は null）
  */
-export function buildPlazaPadsMesh(plazaPads: ParkPadDescriptor[], plazaTex: THREE.Texture | null): THREE.Mesh | null {
-  return buildPadsMesh(plazaPads, plazaTex, 4.0);
+export function buildPlazaPadsMesh(
+  plazaPads: ParkPadDescriptor[],
+  plazaTex: THREE.Texture | null,
+  surface?: TerrainSurface,
+): THREE.Mesh | null {
+  return buildPadsMesh(plazaPads, plazaTex, 4.0, TILE_PAD_MAT_PARAMS, surface);
 }
 
 /**

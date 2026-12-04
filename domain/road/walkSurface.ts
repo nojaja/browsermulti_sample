@@ -4,7 +4,7 @@ import { buildRoadNetworkGeometry } from './roadNetwork';
 
 /**
  * 接地面（terrain_elevation_and_road_draping_spec §5.4）
- * 地上の車道・歩道は地形メッシュより少し上（車道 +0.25m・歩道 +0.32m）に貼られているため、
+ * 地上の車道・歩道は地形メッシュより少し上（車道 +0.05m・歩道 +0.12m）に貼られているため、
  * その上にいるエンティティの接地高さは地形ではなく描画している車道・歩道の上面にする。
  */
 

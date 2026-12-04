@@ -51,7 +51,7 @@ $$
   * **ドリフト・横滑り時**: 基本は後輪 2 本（`RL, RR`）から強く発生し、スリップ角が大きい極端な横滑り時は 4 輪すべてから発生させる。
   * **急制動（ブレーキロック / ハンドブレーキ）**: ハンドブレーキ時は後輪 2 本が即座にロックして濃い黒痕を引き、フルブレーキ時は前輪荷重移動により前輪（`FL, FR`）からも発生する。
   * **急発進（ホイールスピン）**: 停止状態からのフルスロットル時に駆動輪（FR なら後輪、FF なら前輪）から短い黒痕＋白煙を発生させる。
-  * **地形高度追従（Elevation Offset）**: 各車輪の接地座標 $(x, y)$ における接地面の高さ $z_{\text{ground}}$（`world.getGroundElevationAt`。v3 マップでは地形メッシュより上に貼られた地上の車道 +0.25m・歩道 +0.32m の上面を含む。[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §8.1）を取得し、タイヤ痕頂点の Y 座標を $z_{\text{ground}} + \text{DECAL.yOffset}$（0.04m）に配置することで、高台・スロープ・段差・車道上でも路面下に埋没させず確実に描画する。焦げ跡・血痕のデカール（`DecalParticlePool`）も同じ高さに置く。
+  * **地形高度追従（Elevation Offset）**: 各車輪の接地座標 $(x, y)$ における接地面の高さ $z_{\text{ground}}$（`world.getGroundElevationAt`。v3 マップでは地形メッシュより上に貼られた地上の車道 +0.05m・歩道 +0.12m の上面を含む。[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §8.1）を取得し、タイヤ痕頂点の Y 座標を $z_{\text{ground}} + \text{DECAL.yOffset}$（0.04m）に配置することで、高台・スロープ・段差・車道上でも路面下に埋没させず確実に描画する。焦げ跡・血痕のデカール（`DecalParticlePool`）も同じ高さに置く。
   * **滞空判定（Grounded チェック）**: ジャンプ台や段差飛び出しにより $z_{\text{wheel}} - z_{\text{ground}} > \epsilon$（例：$\epsilon = 0.05$ ブロック）となっている間は、**強制的にタイヤ痕出力を切断（Emit OFF）**する。
 
 ### 2.2 スリップ強度（不透明度 $\alpha$）の計算式

@@ -39,9 +39,9 @@ type Prop = ProceduralRoadMeshData['layer4PropPlacements'][number];
 export const VIADUCT_HEIGHT_OFFSET_METERS = 10.0;
 
 /** 層の高さ（road_geometry_and_junction_spec §3） */
-const ROAD_SURFACE_OFFSET = 0.25;
-const SIDEWALK_SURFACE_OFFSET = 0.32;
-const LINE_SURFACE_OFFSET = 0.35;
+const ROAD_SURFACE_OFFSET = 0.05;
+const SIDEWALK_SURFACE_OFFSET = 0.12;
+const LINE_SURFACE_OFFSET = 0.15;
 /** 地形追従のための細分化間隔（m） */
 const TERRAIN_FOLLOW_STEP = 6;
 /** 横断歩道中心・停止線の口元からの距離（§5） */

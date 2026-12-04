@@ -8,6 +8,9 @@ import {
   TERRAIN_CELLS_PER_CHUNK,
 } from '../schema/mapSchema';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
+import { roadHalfWidth } from '../road/profiles';
+import { resolveRoadLayout } from '../road/roadLayout';
+import { resolveEdgeEffectiveMode } from '../road/roadNetwork';
 import { TERRAIN_SUBDIVISIONS, type TerrainSurface } from '../terrain/terrainSurface';
 import { computeDualGridMask } from './dualGridWater';
 import {
@@ -184,6 +187,8 @@ export interface ProceduralEnvironmentOptions {
   includeVisualDetails?: boolean;
 }
 
+type Vec2 = [number, number];
+
 interface RoadSegmentRef {
   x0: number;
   y0: number;
@@ -191,9 +196,37 @@ interface RoadSegmentRef {
   y1: number;
 }
 
+interface CarriagewayEdgeRef {
+  points: ReadonlyArray<Vec2>;
+  halfWidth: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+interface CarriagewayPolyRef {
+  polygon: ReadonlyArray<Vec2>;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+interface GroundCarriagewayMask {
+  edges: CarriagewayEdgeRef[];
+  junctions: CarriagewayPolyRef[];
+}
+
+/** 歩道と揃えた陸側タイル（広場・公園・岸辺陸側）の地形からの高さオフセット [m] */
+const TILE_SURFACE_OFFSET = 0.12;
+/** 水面タイル・Dual-Grid 水面の地形からの高さオフセット [m] */
+const WATER_SURFACE_OFFSET = 0.02;
+
 interface EnvOutputAccumulator {
   includeVisualDetails: boolean;
   roadSegments: RoadSegmentRef[];
+  carriagewayMask?: GroundCarriagewayMask;
   buildings: ProceduralBuildingDescriptor[];
   parkPads: ParkPadDescriptor[];
   plazaPads: ParkPadDescriptor[];
@@ -1088,7 +1121,214 @@ function samplePadCorners(
 }
 
 /**
- * スロープや起伏上のパッドを 2.5m サブグリッドに細分割して地形へ密着させる
+ * 点から線分への最短距離を返す
+ * @param px 点 X
+ * @param py 点 Y
+ * @param x0 始点 X
+ * @param y0 始点 Y
+ * @param x1 終点 X
+ * @param y1 終点 Y
+ * @returns 距離 [m]
+ */
+function pointToSegmentDist(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
+  const vx = x1 - x0;
+  const vy = y1 - y0;
+  const lenSq = vx * vx + vy * vy;
+  const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - x0) * vx + (py - y0) * vy) / lenSq)) : 0;
+  return Math.hypot(px - (x0 + vx * t), py - (y0 + vy * t));
+}
+
+/**
+ * 点列のバウンディングボックスを求める
+ * @param pts 点列
+ * @param pad 余白 [m]
+ * @returns AABB
+ */
+function computePointsBounds(
+  pts: ReadonlyArray<Vec2>,
+  pad: number,
+): { minX: number; maxX: number; minY: number; maxY: number } {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of pts) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return { minX: minX - pad, maxX: maxX + pad, minY: minY - pad, maxY: maxY + pad };
+}
+
+/**
+ * 点が多角形の内部にあるか判定する
+ * @param x 点 X
+ * @param y 点 Y
+ * @param poly 多角形頂点列
+ * @returns 内部なら true
+ */
+function pointInCarriagewayPoly(x: number, y: number, poly: ReadonlyArray<Vec2>): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * 矩形が多角形（交差点車道舗装）と重なるか判定する
+ * @param x 中心 X
+ * @param y 中心 Y
+ * @param halfW 半幅
+ * @param halfD 半奥行
+ * @param radius 矩形の半対角線
+ * @param ref 多角形参照
+ * @returns 重なる場合 true
+ */
+function overlapsCarriagewayPoly(
+  x: number,
+  y: number,
+  halfW: number,
+  halfD: number,
+  radius: number,
+  ref: CarriagewayPolyRef,
+): boolean {
+  if (x + halfW < ref.minX || x - halfW > ref.maxX || y + halfD < ref.minY || y - halfD > ref.maxY) return false;
+  const poly = ref.polygon;
+  if (pointInCarriagewayPoly(x, y, poly)) return true;
+  if (
+    pointInCarriagewayPoly(x - halfW, y - halfD, poly) ||
+    pointInCarriagewayPoly(x + halfW, y - halfD, poly) ||
+    pointInCarriagewayPoly(x - halfW, y + halfD, poly) ||
+    pointInCarriagewayPoly(x + halfW, y + halfD, poly)
+  ) {
+    return true;
+  }
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    if (pointToSegmentDist(x, y, poly[j][0], poly[j][1], poly[i][0], poly[i][1]) <= radius) return true;
+  }
+  return false;
+}
+
+/**
+ * 矩形が車道ポリラインと重なるか判定する
+ * @param x 中心 X
+ * @param y 中心 Y
+ * @param halfW 半幅
+ * @param halfD 半奥行
+ * @param radius 矩形の半対角線
+ * @param edge 車道参照
+ * @returns 重なる場合 true
+ */
+function overlapsCarriagewayEdge(
+  x: number,
+  y: number,
+  halfW: number,
+  halfD: number,
+  radius: number,
+  edge: CarriagewayEdgeRef,
+): boolean {
+  if (x + halfW < edge.minX || x - halfW > edge.maxX || y + halfD < edge.minY || y - halfD > edge.maxY) return false;
+  const limit = edge.halfWidth + radius;
+  const pts = edge.points;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    if (pointToSegmentDist(x, y, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) <= limit) return true;
+  }
+  return false;
+}
+
+/**
+ * 矩形が地上車道領域（車道帯・交差点舗装）と重なるか判定する
+ * @param mask 車道マスク
+ * @param x 中心 X
+ * @param y 中心 Y
+ * @param halfW 半幅
+ * @param halfD 半奥行
+ * @returns 重なる場合 true
+ */
+function overlapsCarriageway(
+  mask: GroundCarriagewayMask | undefined,
+  x: number,
+  y: number,
+  halfW: number,
+  halfD: number,
+): boolean {
+  if (!mask) return false;
+  const radius = Math.hypot(halfW, halfD);
+  for (const edge of mask.edges) {
+    if (overlapsCarriagewayEdge(x, y, halfW, halfD, radius, edge)) return true;
+  }
+  for (const j of mask.junctions) {
+    if (overlapsCarriagewayPoly(x, y, halfW, halfD, radius, j)) return true;
+  }
+  return false;
+}
+
+/**
+ * 地上道路エッジの車道領域参照列を収集する
+ * @param layout 道路レイアウト
+ * @param edgeMap エッジ辞書
+ * @param surface 地形表面
+ * @returns 車道エッジ参照列
+ */
+function collectGroundCarriagewayEdges(
+  layout: ReturnType<typeof resolveRoadLayout>,
+  edgeMap: Map<string, MapProject['edges'][number]>,
+  surface: TerrainSurface | undefined,
+): CarriagewayEdgeRef[] {
+  const edges: CarriagewayEdgeRef[] = [];
+  for (const [edgeId, le] of layout.edges) {
+    const e = edgeMap.get(edgeId);
+    if (!e || e.kind !== 'road' || le.centerline.length < 2) continue;
+    const mid = le.centerline[Math.floor(le.centerline.length / 2)];
+    const gz = surface ? surface.heightAt(mid[0], mid[1]) : 0;
+    if (resolveEdgeEffectiveMode(e, gz) !== 'ground') continue;
+    const hw = roadHalfWidth(e.roadProfile);
+    edges.push({ points: le.centerline, halfWidth: hw, ...computePointsBounds(le.centerline, hw) });
+  }
+  return edges;
+}
+
+/**
+ * 地上交差点の車道舗装多角形参照列を収集する
+ * @param layout 道路レイアウト
+ * @param edgeMap エッジ辞書
+ * @returns 交差点舗装参照列
+ */
+function collectGroundJunctionPolys(
+  layout: ReturnType<typeof resolveRoadLayout>,
+  edgeMap: Map<string, MapProject['edges'][number]>,
+): CarriagewayPolyRef[] {
+  const junctions: CarriagewayPolyRef[] = [];
+  for (const ln of layout.nodes.values()) {
+    if (ln.carriageway.length < 3) continue;
+    const hasGroundArm = ln.arms.some((arm) => edgeMap.get(arm.edgeId)?.elevationMode !== 'viaduct');
+    if (hasGroundArm) junctions.push({ polygon: ln.carriageway, ...computePointsBounds(ln.carriageway, 0) });
+  }
+  return junctions;
+}
+
+/**
+ * 地上道路の車道領域マスクを構築する
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @returns 車道領域マスク
+ */
+function buildGroundCarriagewayMask(project: MapProject, surface: TerrainSurface | undefined): GroundCarriagewayMask {
+  const layout = resolveRoadLayout(project.nodes, project.edges);
+  const edgeMap = new Map(project.edges.map((e) => [e.id, e]));
+  return {
+    edges: collectGroundCarriagewayEdges(layout, edgeMap, surface),
+    junctions: collectGroundJunctionPolys(layout, edgeMap),
+  };
+}
+
+/**
+ * スロープや起伏上のパッドを細分割して地形へ密着させ、車道と重なるサブパッドは除外する
  * @param surface 地形表面
  * @param out 出力先パッド配列
  * @param wx 中心 X
@@ -1097,6 +1337,7 @@ function samplePadCorners(
  * @param d 奥行
  * @param zOffset 高さオフセット
  * @param colorHex 表示色
+ * @param carriagewayMask 地上車道マスク（車道上へタイルが覆いかぶさるのを防ぐため）
  */
 function pushAdaptiveSurfacePads(
   surface: TerrainSurface | undefined,
@@ -1107,15 +1348,18 @@ function pushAdaptiveSurfacePads(
   d: number,
   zOffset: number,
   colorHex: number,
+  carriagewayMask?: GroundCarriagewayMask,
 ): void {
   const base = samplePadCorners(surface, wx, wy, w, d, zOffset);
   const spread = Math.max(base.zNW, base.zNE, base.zSW, base.zSE) - Math.min(base.zNW, base.zNE, base.zSW, base.zSE);
-  if (!surface || spread <= 0.05) {
+  const hitsRoad = overlapsCarriageway(carriagewayMask, wx, wy, w * 0.5, d * 0.5);
+  if (!hitsRoad && (!surface || spread <= 0.05)) {
     out.push({ x: wx, y: wy, ...base, w, d, colorHex });
     return;
   }
-  const subX = Math.max(1, Math.round(w / 2.5));
-  const subY = Math.max(1, Math.round(d / 2.5));
+  const step = hitsRoad ? 2.0 : 2.5;
+  const subX = Math.max(1, Math.round(w / step));
+  const subY = Math.max(1, Math.round(d / step));
   const sw = w / subX;
   const sd = d / subY;
   const x0 = wx - w * 0.5;
@@ -1124,7 +1368,8 @@ function pushAdaptiveSurfacePads(
     for (let ix = 0; ix < subX; ix++) {
       const sx = x0 + (ix + 0.5) * sw;
       const sy = y0 + (iy + 0.5) * sd;
-      const c = samplePadCorners(surface, sx, sy, sw, sd, zOffset + 0.12);
+      if (hitsRoad && overlapsCarriageway(carriagewayMask, sx, sy, sw * 0.5, sd * 0.5)) continue;
+      const c = samplePadCorners(surface, sx, sy, sw, sd, zOffset);
       out.push({ x: sx, y: sy, ...c, w: sw, d: sd, colorHex });
     }
   }
@@ -1304,8 +1549,9 @@ function placeParkBlock(
     wy,
     PLACEMENT_BLOCK_METERS,
     PLACEMENT_BLOCK_METERS,
-    0.03,
+    TILE_SURFACE_OFFSET,
     smoothGreenColor(wx, wy, project.spec.seed),
+    out.carriagewayMask,
   );
   pushGrassClumpsInRect(
     project,
@@ -1348,7 +1594,17 @@ function placePlazaSpan(
   const d = sh * PLACEMENT_BLOCK_METERS;
   const wx = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
   const wy = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
-  pushAdaptiveSurfacePads(surface, out.plazaPads, wx, wy, w, d, 0.02, smoothPlazaColor(wx, wy, project.spec.seed));
+  pushAdaptiveSurfacePads(
+    surface,
+    out.plazaPads,
+    wx,
+    wy,
+    w,
+    d,
+    TILE_SURFACE_OFFSET,
+    smoothPlazaColor(wx, wy, project.spec.seed),
+    out.carriagewayMask,
+  );
 }
 
 /**
@@ -1374,7 +1630,16 @@ function placeWaterBlock(
   ctx.occupied[idx] = 1;
   ctx.surfaceKinds[idx] = 'water';
   const [wx, wy] = blockCenter(cx, cy, bx, by);
-  pushAdaptiveSurfacePads(surface, out.waterPads, wx, wy, PLACEMENT_BLOCK_METERS, PLACEMENT_BLOCK_METERS, 0.02, 0x0284c7);
+  pushAdaptiveSurfacePads(
+    surface,
+    out.waterPads,
+    wx,
+    wy,
+    PLACEMENT_BLOCK_METERS,
+    PLACEMENT_BLOCK_METERS,
+    WATER_SURFACE_OFFSET,
+    0x0284c7,
+  );
 }
 
 /**
@@ -1700,8 +1965,8 @@ function buildDualWaterCellAt(
     size: B,
     mask,
     mode: kinds.includes('park') ? 'park_curve' : 'plaza_wall',
-    zLand: baseZ + 0.14,
-    zWater: baseZ + 0.02,
+    zLand: baseZ + TILE_SURFACE_OFFSET,
+    zWater: baseZ + WATER_SURFACE_OFFSET,
     zCorners,
     landColorHex,
   };
@@ -1814,6 +2079,7 @@ export function buildProceduralEnvironment(
   const out: EnvOutputAccumulator = {
     includeVisualDetails,
     roadSegments: precomputed?.roadSegments ?? collectRoadSegments(project, nodeMap),
+    carriagewayMask: includeVisualDetails ? buildGroundCarriagewayMask(project, surface) : undefined,
     buildings: [],
     parkPads: [],
     plazaPads: [],
