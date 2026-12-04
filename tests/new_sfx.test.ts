@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import ffmpegPath from 'ffmpeg-static';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
 import { convertMp3ToNormalizedWav, EXTERNAL_SE_ASSETS } from '../scripts/generate_audio_assets.mjs';
@@ -37,6 +39,42 @@ const NEW_SE = [
   ['pwlpl-applause-sound-effect-521104.mp3', 'assets/sfx/match_start_applause.wav', APPLAUSE_KEY],
 ] as const;
 
+/**
+ * テスト用のサイン波 MP3 を一時ディレクトリへ生成する（Git 管理外の元 MP3 が無い CI 環境向けフォールバック）。
+ * @param dir 出力先ディレクトリ
+ * @returns 生成した MP3 ファイルパス
+ */
+function createSyntheticTestMp3(dir: string): string {
+  if (!ffmpegPath) throw new Error('ffmpeg-static が見つかりません');
+  const sampleRate = 44100;
+  const numSamples = Math.floor(sampleRate * 1.5);
+  const wavBuf = Buffer.alloc(44 + numSamples * 2);
+  wavBuf.write('RIFF', 0);
+  wavBuf.writeUInt32LE(36 + numSamples * 2, 4);
+  wavBuf.write('WAVE', 8);
+  wavBuf.write('fmt ', 12);
+  wavBuf.writeUInt32LE(16, 16);
+  wavBuf.writeUInt16LE(1, 20);
+  wavBuf.writeUInt16LE(1, 22);
+  wavBuf.writeUInt32LE(sampleRate, 24);
+  wavBuf.writeUInt32LE(sampleRate * 2, 28);
+  wavBuf.writeUInt16LE(2, 32);
+  wavBuf.writeUInt16LE(16, 34);
+  wavBuf.write('data', 36);
+  wavBuf.writeUInt32LE(numSamples * 2, 40);
+  for (let i = 0; i < numSamples; i++) {
+    const sample = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 16000);
+    wavBuf.writeInt16LE(sample, 44 + i * 2);
+  }
+  const tmpWav = path.join(dir, 'input.wav');
+  const tmpMp3 = path.join(dir, 'input.mp3');
+  fs.writeFileSync(tmpWav, wavBuf);
+  execFileSync(ffmpegPath, ['-y', '-loglevel', 'error', '-i', tmpWav, '-c:a', 'libmp3lame', '-b:a', '128k', tmpMp3], {
+    stdio: 'inherit',
+  });
+  return tmpMp3;
+}
+
 describe('Pixabay 効果音の変換 (shadow_sfx_and_casual_controls_spec §2.1)', () => {
   it('外部 SE 一覧に 3 ファイルを mp3 → 正規化 WAV として登録し、再生キーを割り当てる', () => {
     for (const [src, rel, key] of NEW_SE) {
@@ -52,7 +90,9 @@ describe('Pixabay 効果音の変換 (shadow_sfx_and_casual_controls_spec §2.1)
   it('mp3 を 22050Hz モノラル WAV・-12 LUFS 付近へ変換する', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfx-'));
     const out = path.join(dir, 'scream.wav');
-    convertMp3ToNormalizedWav(path.join('assets_src', 'audio', NEW_SE[1][0]), out);
+    const srcCandidate = path.join('assets_src', 'audio', NEW_SE[1][0]);
+    const srcMp3 = fs.existsSync(srcCandidate) ? srcCandidate : createSyntheticTestMp3(dir);
+    convertMp3ToNormalizedWav(srcMp3, out);
     const wav = readWav(out);
     expect(wav.sampleRate).toBe(22050);
     expect(wav.channels).toBe(1);
