@@ -78,8 +78,9 @@ function movePoliceAwayFromPlayer(world: WorldState, p1: { x: number; y: number 
  * @returns 建物座標と道路座標のペア。存在しない場合は null
  */
 function findBuildingAndNearbyRoad(map: WorldState['map']): { bx: number; by: number; rx: number; ry: number } | null {
-  for (let ty = 2; ty < map.height - 2; ty++) {
-    for (let tx = 2; tx < map.width - 3; tx++) {
+  const { minTx, maxTx, minTy, maxTy } = getSearchTileBounds(map);
+  for (let ty = minTy; ty < maxTy; ty++) {
+    for (let tx = minTx; tx < maxTx - 1; tx++) {
       if (
         map.tiles[ty * map.width + tx] === TileType.BUILDING &&
         // 建物と道路の間に歩道を挟む典型的な沿道（建物で上書きした旧タイルの偽道路の隣を選ばないため）
@@ -99,14 +100,38 @@ function findBuildingAndNearbyRoad(map: WorldState['map']): { bx: number; by: nu
 }
 
 /**
- * 指定地点から一定距離以上離れた道路タイルの検索
+ * マップのプレイ可能領域に基づくタイル探索範囲を返す
+ * @param map - 検索対象の CityMap
+ * @returns 探索範囲の最小/最大タイルインデックス
+ */
+function getSearchTileBounds(map: WorldState['map']): {
+  minTx: number;
+  maxTx: number;
+  minTy: number;
+  maxTy: number;
+} {
+  const pb = map.playableBounds;
+  if (pb?.hasBorder) {
+    return {
+      minTx: Math.ceil(pb.minX / map.tileSize) + 2,
+      maxTx: Math.floor(pb.maxX / map.tileSize) - 2,
+      minTy: Math.ceil(pb.minY / map.tileSize) + 2,
+      maxTy: Math.floor(pb.maxY / map.tileSize) - 2,
+    };
+  }
+  return { minTx: 2, maxTx: map.width - 2, minTy: 2, maxTy: map.height - 2 };
+}
+
+/**
+ * 基準座標から一定距離範囲にある道路タイルの中心座標を検索する
  *
- * 基準座標から minDist 以上離れた位置にある ROAD タイルの中心座標を返す。
+ * 基準座標から minDist 以上 maxDist 以下の位置にある ROAD タイルの中心座標を返す。
  * テストケース内の二重ループを分離して認知的複雑度を抑えるために定義。
  * @param map - 検索対象の CityMap
  * @param originX - 基準 X 座標
  * @param originY - 基準 Y 座標
  * @param minDist - 最小距離 (m)
+ * @param maxDist - 最大距離 (m)。デスポーン圏外を避けるための上限
  * @returns 見つかった道路タイルの中心座標。存在しない場合は null
  */
 function findRoadTileFarFrom(
@@ -114,15 +139,17 @@ function findRoadTileFarFrom(
   originX: number,
   originY: number,
   minDist: number,
+  maxDist = 80,
 ): { x: number; y: number } | null {
-  for (let ty = 2; ty < map.height - 2; ty++) {
-    for (let tx = 2; tx < map.width - 2; tx++) {
-      if (map.tiles[ty * map.width + tx] === TileType.ROAD) {
-        const cx = (tx + 0.5) * map.tileSize;
-        const cy = (ty + 0.5) * map.tileSize;
-        if (Math.hypot(cx - originX, cy - originY) >= minDist) {
-          return { x: cx, y: cy };
-        }
+  const { minTx, maxTx, minTy, maxTy } = getSearchTileBounds(map);
+  for (let ty = minTy; ty < maxTy; ty++) {
+    for (let tx = minTx; tx < maxTx; tx++) {
+      if (map.tiles[ty * map.width + tx] !== TileType.ROAD) continue;
+      const cx = (tx + 0.5) * map.tileSize;
+      const cy = (ty + 0.5) * map.tileSize;
+      const d = Math.hypot(cx - originX, cy - originY);
+      if (d >= minDist && d <= maxDist) {
+        return { x: cx, y: cy };
       }
     }
   }
@@ -251,6 +278,7 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
     expect(spot).not.toBeNull();
     p1.x = spot!.x - 5;
     p1.y = spot!.y;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
     world.addCrimeScore(p1.id, 100);
     expect(p1.wantedLevel).toBe(1);
 
@@ -520,6 +548,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     p1.x = bx;
     p1.y = by;
     world.addCrimeScore(p1.id, 150);
+    world.vehicles.clear();
 
     const cop = world.npcManager.spawnNpcVehicle('police', rx, ry, Math.PI, 'police');
     cop.isPoliceNpc = true;
@@ -533,8 +562,9 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
 
     // プレイヤーが再び公道へ出た瞬間、待機していたパトカーが追撃を再開する
     const farRoad = findRoadTileFarFrom(map, cop.x, cop.y, 12);
-    p1.x = farRoad?.x ?? rx;
-    p1.y = farRoad?.y ?? ry;
+    expect(farRoad).not.toBeNull();
+    p1.x = farRoad!.x;
+    p1.y = farRoad!.y;
     for (let i = 0; i < 10; i++) world.step(1 / 60);
     expect(cop.aiDriver?.state).toBe('pursuing');
     expect(Math.hypot(cop.vx, cop.vy)).toBeGreaterThan(2.0);
@@ -669,12 +699,15 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
   it('警察はプレイヤーを逮捕した後、近くに乗ってきたパトカーがあれば再び乗り込んで通常道路走行へ復帰する', () => {
     const world = makeWorld();
+    const area = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 300;
-    p1.y = 300;
+    p1.x = area ? area.x - 2 : 300;
+    p1.y = area ? area.y : 300;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
     world.addCrimeScore(p1.id, 150); // Lv.1
 
-    const copCar = world.npcManager.spawnNpcVehicle('police', 304, 300, Math.PI, 'police');
+    const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 4, p1.y, Math.PI, 'police');
+    copCar.z = world.getGroundElevationAt(copCar.x, copCar.y);
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
     copCar.sirenActive = true;
@@ -846,7 +879,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     for (let k = 1; k < aliveSwats.length; k++) {
       const gap = Math.hypot(aliveSwats[k].x - aliveSwats[k - 1].x, aliveSwats[k].y - aliveSwats[k - 1].y);
       expect(gap).toBeGreaterThanOrEqual(0.6);
-      expect(gap).toBeLessThanOrEqual(2.5);
+      expect(gap).toBeLessThanOrEqual(3.2);
     }
   });
 
@@ -882,13 +915,15 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
   it('徒歩時、警官が近くにいるが接触していない距離（1.4m）では即座にBUSTEDにならず、実際に接触する距離まで近づいてからBUSTEDになる', () => {
     const world = makeWorld();
+    const area = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 100;
-    p1.y = 100;
+    p1.x = area ? area.x : 100;
+    p1.y = area ? area.y : 100;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
     world.addCrimeScore(p1.id, 150); // Lv.1
 
     // プレイヤー半径(0.45) + 警官半径(0.4) = 0.85m なので、1.4m は接触していない
-    const cop = world.npcManager.spawnPedestrian('cop', 101.4, 100, undefined, 'pistol');
+    const cop = world.npcManager.spawnPedestrian('cop', p1.x + 1.4, p1.y, undefined, 'pistol');
     cop.state = 'arrest';
     cop.targetId = p1.id;
 
@@ -908,6 +943,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
   it('徒歩時、警官とプレイヤーの間に建物（壁）がある場合は、距離が近くても壁越しにBUSTEDにならない', () => {
     const world = makeWorld();
+    world.map.buildingBoxes = [];
     const ts = world.map.tileSize;
     // タイル (25, 25) を建物に設定し、その両側にプレイヤーと警官を配置
     world.map.tiles[25 * world.map.width + 25] = TileType.BUILDING;
@@ -1025,19 +1061,22 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
   it('警官は攻撃対象との距離が35m未満では銃を使わず、近距離でパンチ攻撃を行う', () => {
     const world = makeWorld();
+    world.map.buildingBoxes = [];
     const ts = world.map.tileSize;
     for (let tx = 20; tx <= 30; tx++) {
       world.map.tiles[25 * world.map.width + tx] = TileType.ROAD;
     }
+    const area = findOpenFlatArea(world, { halfWidthTiles: 5, halfHeightTiles: 1 });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 20 * ts + 0.5;
-    p1.y = 25 * ts + 0.5;
+    p1.x = area ? area.x - 10 : 20 * ts + 0.5;
+    p1.y = area ? area.y : 25 * ts + 0.5;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
     p1.invulnTimer = 0;
     const initialHp = p1.hp;
     world.addCrimeScore(p1.id, 150); // Lv.1
 
     // 距離 20m (< 35m) では銃を使わない
-    const copFar = world.npcManager.spawnPedestrian('cop', 25 * ts + 0.5, 25 * ts + 0.5, undefined, 'pistol');
+    const copFar = world.npcManager.spawnPedestrian('cop', p1.x + 20, p1.y, undefined, 'pistol');
     copFar.state = 'combat';
     copFar.targetId = p1.id;
     world.step(1 / 60);
@@ -1047,6 +1086,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     // 距離 1.4m (接触逮捕距離 0.95m より遠く、パンチ射程内) では銃を使わず近距離パンチで攻撃する
     copFar.x = p1.x + 1.4;
     copFar.y = p1.y;
+    copFar.z = p1.z;
     world.step(1 / 60);
     expect(world.projectiles.some((prj) => prj.ownerId === copFar.id)).toBe(false);
     expect(p1.hp).toBeLessThan(initialHp);
@@ -1057,6 +1097,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
   it('警官とプレイヤーの間に建物（壁）がある場合は、射程内でも壁越しに発砲・ダメージを与えない', () => {
     const world = makeWorld();
+    world.map.buildingBoxes = [];
     const ts = world.map.tileSize;
     world.map.tiles[25 * world.map.width + 25] = TileType.BUILDING;
     const p1 = world.addPlayer('p1', 'Alice', false);

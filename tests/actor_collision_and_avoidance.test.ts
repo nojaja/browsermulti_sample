@@ -43,7 +43,9 @@ function isSpotOpen(world: WorldState, cx: number, cy: number): boolean {
    * @returns 平坦かつ開放されていれば true
    */
   const flat = (x: number, y: number): boolean =>
-    !world.isPointBlocked(x, y, 2.0, baseZ) && Math.abs(world.getGroundElevationAt(x, y) - baseZ) < 0.01;
+    !world.isPointBlocked(x, y, 2.0, baseZ) &&
+    !world.roadSurfaces?.isRoad(x, y) &&
+    Math.abs(world.getGroundElevationAt(x, y) - baseZ) < 0.01;
   return flat(cx, cy) && flat(cx + 4, cy) && flat(cx - 4, cy) && flat(cx, cy + 4) && flat(cx, cy - 4);
 }
 
@@ -81,9 +83,10 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
 
     p1.x = spot.x - 1.5;
     p1.y = spot.y;
-    p1.z = 0;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
     p2.x = spot.x;
     p2.y = spot.y;
+    p2.z = world.getGroundElevationAt(p2.x, p2.y);
     p2.z = 0;
 
     const initialP2X = p2.x;

@@ -206,6 +206,190 @@ export function emitViaductDeckAndBarriers(
 }
 
 /**
+ * 取付道路（ramp）スロープ部の側面スカートメッシュと地上進入防止バリアの上限高さ [m]
+ */
+const RAMP_SKIRT_MAX_HEIGHT = 5.0;
+
+/**
+ * 2点間を係数 t で線形補間した Vec2 を返す
+ * @param a 始点
+ * @param b 終点
+ * @param t 補間係数 (0..1)
+ * @returns 補間座標
+ */
+function lerpVec2(a: Vec2, b: Vec2, t: number): Vec2 {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+/**
+ * 取付道路スロープ1区間分の左右スカート壁と進入防止バリアを出力する
+ * @param l0 左側始点
+ * @param l1 左側終点
+ * @param r0 右側始点
+ * @param r1 右側終点
+ * @param z0 始点路面標高
+ * @param z1 終点路面標高
+ * @param g0 始点地上標高
+ * @param g1 終点地上標高
+ * @param outVerts 頂点出力先
+ * @param outBarriers バリア出力先
+ */
+function emitRampSkirtSegment(
+  l0: Vec2,
+  l1: Vec2,
+  r0: Vec2,
+  r1: Vec2,
+  z0: number,
+  z1: number,
+  g0: number,
+  g1: number,
+  outVerts: number[],
+  outBarriers: ViaductBarrierSegment[],
+): void {
+  const b0 = z0 - VIADUCT_DECK_THICKNESS;
+  const b1 = z1 - VIADUCT_DECK_THICKNESS;
+  if (b0 > g0 || b1 > g1) {
+    pushQuad(outVerts, [l0[0], Math.min(b0, g0 - 0.5), l0[1]], [l1[0], Math.min(b1, g1 - 0.5), l1[1]], [l1[0], b1, l1[1]], [l0[0], b0, l0[1]]);
+    pushQuad(outVerts, [r1[0], Math.min(b1, g1 - 0.5), r1[1]], [r0[0], Math.min(b0, g0 - 0.5), r0[1]], [r0[0], b0, r0[1]], [r1[0], b1, r1[1]]);
+  }
+  const zMid = (z0 + z1) * 0.5;
+  const gMid = (g0 + g1) * 0.5;
+  if (zMid - gMid >= 0.45) {
+    const zBottom = gMid - 0.5;
+    const zTop = zMid - 0.2;
+    outBarriers.push(
+      { x0: l0[0], y0: l0[1], x1: l1[0], y1: l1[1], zBottom, zTop },
+      { x0: r0[0], y0: r0[1], x1: r1[0], y1: r1[1], zBottom, zTop },
+    );
+  }
+}
+
+/**
+ * 5m打ち切り位置で左右スカートを接続する横断閉鎖壁と物理バリアを出力する
+ * @param leftPt 左側打ち切り点
+ * @param rightPt 右側打ち切り点
+ * @param zCut 路面標高
+ * @param gCut 地上標高
+ * @param outVerts 頂点出力先
+ * @param outBarriers バリア出力先
+ */
+function emitRampCutoffClosure(
+  leftPt: Vec2,
+  rightPt: Vec2,
+  zCut: number,
+  gCut: number,
+  outVerts: number[],
+  outBarriers: ViaductBarrierSegment[],
+): void {
+  const zBottom = gCut - 0.5;
+  const deckBottom = zCut - VIADUCT_DECK_THICKNESS;
+  if (deckBottom > gCut) {
+    pushQuad(
+      outVerts,
+      [leftPt[0], zBottom, leftPt[1]],
+      [rightPt[0], zBottom, rightPt[1]],
+      [rightPt[0], deckBottom, rightPt[1]],
+      [leftPt[0], deckBottom, leftPt[1]],
+    );
+    pushQuad(
+      outVerts,
+      [rightPt[0], zBottom, rightPt[1]],
+      [leftPt[0], zBottom, leftPt[1]],
+      [leftPt[0], deckBottom, leftPt[1]],
+      [rightPt[0], deckBottom, rightPt[1]],
+    );
+  }
+  outBarriers.push({
+    x0: leftPt[0],
+    y0: leftPt[1],
+    x1: rightPt[0],
+    y1: rightPt[1],
+    zBottom,
+    zTop: zCut - 0.2,
+  });
+}
+
+/**
+ * 5m境界をまたぐスロープ区間について、5m未満側のスカートと打ち切り閉鎖壁を出力する
+ * @param l0 左側始点
+ * @param l1 左側終点
+ * @param r0 右側始点
+ * @param r1 右側終点
+ * @param z0 始点路面標高
+ * @param z1 終点路面標高
+ * @param g0 始点地上標高
+ * @param g1 終点地上標高
+ * @param outVerts 頂点出力先
+ * @param outBarriers バリア出力先
+ */
+function emitRampCutoffSegment(
+  l0: Vec2,
+  l1: Vec2,
+  r0: Vec2,
+  r1: Vec2,
+  z0: number,
+  z1: number,
+  g0: number,
+  g1: number,
+  outVerts: number[],
+  outBarriers: ViaductBarrierSegment[],
+): void {
+  const h0 = z0 - g0;
+  const h1 = z1 - g1;
+  const tCut = Math.max(0, Math.min(1, (RAMP_SKIRT_MAX_HEIGHT - h0) / (h1 - h0)));
+  const cutL = lerpVec2(l0, l1, tCut);
+  const cutR = lerpVec2(r0, r1, tCut);
+  const zCut = z0 + (z1 - z0) * tCut;
+  const gCut = g0 + (g1 - g0) * tCut;
+  if (h0 < RAMP_SKIRT_MAX_HEIGHT) {
+    emitRampSkirtSegment(l0, cutL, r0, cutR, z0, zCut, g0, gCut, outVerts, outBarriers);
+  } else {
+    emitRampSkirtSegment(cutL, l1, cutR, r1, zCut, z1, gCut, g1, outVerts, outBarriers);
+  }
+  emitRampCutoffClosure(cutL, cutR, zCut, gCut, outVerts, outBarriers);
+}
+
+/**
+ * 取付道路（`ramp`）スロープ側面に地上との隙間を塞ぐスカート壁と進入防止バリアを生成する
+ * 地上から 5.0m 未満の区間のみスカートを生成し、5.0m 以上となった箇所で打ち切って反対側スカートと閉鎖壁で接続する。
+ * @param pts 中心線ポリライン
+ * @param halfWidth 車道半幅 [m]
+ * @param zAt スロープ路面標高取得関数
+ * @param groundAt 地上標高取得関数
+ * @param outVerts 構造物メッシュ頂点出力先
+ * @param outBarriers 進入防止バリアセグメント出力先
+ */
+export function emitRampSkirts(
+  pts: Vec2[],
+  halfWidth: number,
+  zAt: (p: Vec2, idx: number) => number,
+  groundAt: (p: Vec2) => number,
+  outVerts: number[],
+  outBarriers: ViaductBarrierSegment[],
+): void {
+  if (pts.length < 2) return;
+  const skirtHalf = halfWidth + VIADUCT_BARRIER_WIDTH;
+  const leftOuter = offsetPolyline(pts, skirtHalf);
+  const rightOuter = offsetPolyline(pts, -skirtHalf);
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const z0 = zAt(pts[i], i);
+    const z1 = zAt(pts[i + 1], i + 1);
+    const g0 = (groundAt(leftOuter[i]) + groundAt(rightOuter[i])) * 0.5;
+    const g1 = (groundAt(leftOuter[i + 1]) + groundAt(rightOuter[i + 1])) * 0.5;
+    const h0 = z0 - g0;
+    const h1 = z1 - g1;
+    if (h0 >= RAMP_SKIRT_MAX_HEIGHT && h1 >= RAMP_SKIRT_MAX_HEIGHT) continue;
+
+    if (h0 < RAMP_SKIRT_MAX_HEIGHT && h1 < RAMP_SKIRT_MAX_HEIGHT) {
+      emitRampSkirtSegment(leftOuter[i], leftOuter[i + 1], rightOuter[i], rightOuter[i + 1], z0, z1, g0, g1, outVerts, outBarriers);
+      continue;
+    }
+    emitRampCutoffSegment(leftOuter[i], leftOuter[i + 1], rightOuter[i], rightOuter[i + 1], z0, z1, g0, g1, outVerts, outBarriers);
+  }
+}
+
+/**
  * 高架交差点の隅角部ポリラインに沿って壁高欄を追加する（接点の車道口元は開放する）
  * @param cornerPoly 隅角部ポリライン
  * @param zAt 標高関数
@@ -260,12 +444,14 @@ function projectPointToPolyline(p: Vec2, pts: Vec2[]): { dist: number; closest: 
 
 /**
  * 各地点の真下の地上道路を調べ、柱式橋脚またはラーメン橋脚を設置する
+ * スロープ（取付道路等）にも対応できるよう、橋脚位置の補間路面標高と地上標高の差が minClearanceMeters 以上の場合のみ設置する。
  * @param pts 高架中心線ポリライン
  * @param zAt 高架路面標高取得関数
  * @param groundAt 地上標高取得関数
  * @param groundRoads 地上道路参照一覧
  * @param outVerts 出力先頂点配列
  * @param outPillars 出力先橋脚物理配列
+ * @param minClearanceMeters 橋脚を設置する最小路面-地上高低差 [m]（既定 2.0、ramp時は 5.0）
  */
 export function emitViaductPillars(
   pts: Vec2[],
@@ -274,6 +460,7 @@ export function emitViaductPillars(
   groundRoads: GroundRoadRef[],
   outVerts: number[],
   outPillars: ViaductPillarBox[],
+  minClearanceMeters = 2.0,
 ): void {
   if (pts.length < 2) return;
   const cum: number[] = [0];
@@ -284,17 +471,18 @@ export function emitViaductPillars(
   if (total < 16) return;
 
   let nextS = Math.min(total * 0.5, VIADUCT_PILLAR_INTERVAL * 0.5);
-  const endLimit = total - 10;
+  const endLimit = total - 6;
+  const reqHeight = Math.max(minClearanceMeters, 2.0 + VIADUCT_DECK_THICKNESS);
   for (let i = 0; i < pts.length - 1 && nextS <= endLimit; i++) {
     if (cum[i + 1] < nextS) continue;
     const segLen = Math.max(1e-4, cum[i + 1] - cum[i]);
     const t = (nextS - cum[i]) / segLen;
     const p: Vec2 = [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t];
-    const deckZ = zAt(p, i);
+    const deckZ0 = zAt(pts[i], i);
+    const deckZ = deckZ0 + (zAt(pts[i + 1], i + 1) - deckZ0) * t;
     const gz = groundAt(p);
-    const pillarTop = deckZ - VIADUCT_DECK_THICKNESS;
-    if (pillarTop - gz >= 2.0) {
-      placeSinglePillar(p, gz, pillarTop, groundRoads, outVerts, outPillars);
+    if (deckZ - gz >= reqHeight) {
+      placeSinglePillar(p, gz, deckZ - VIADUCT_DECK_THICKNESS, groundRoads, outVerts, outPillars);
     }
     nextS += VIADUCT_PILLAR_INTERVAL;
   }

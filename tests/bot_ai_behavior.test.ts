@@ -553,24 +553,30 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   it('Type1 操作モード時は Bot が方向転換時に旋回を行ってから前進する', () => {
     const world = makeWorld();
     world.vehicles.clear();
-    paveArea(world, 30, 30, 80, 80, TileType.SIDEWALK);
+    world.map.buildingBoxes = [];
+    prepareFlatTestArena(world, 75, 75, 10, TileType.SIDEWALK);
     world.controlPreset = 'type1';
 
     const bot = world.addPlayer('bot1', 'Bot-1', true);
-    bot.x = 60;
-    bot.y = 60;
-    bot.angle = 0; // 東向き
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = 300;
+    bot.y = 300;
+    bot.z = world.getGroundElevationAt(bot.x, bot.y);
+    bot.angle = 0;
 
     const target = world.addPlayer('p1', 'Target', false);
     target.invulnTimer = 999;
-    target.x = 40; // 西側（180度逆方向）に配置
-    target.y = 60;
+    target.x = 300;
+    target.y = 340;
+    target.z = world.getGroundElevationAt(target.x, target.y);
     bot.botTargetId = target.id;
     bot.botTargetTimer = 10;
+    world.pickups.length = 0;
 
-    // 数ステップ進めても即座に 180 度反転せず、徐々に旋回すること
+    // 数ステップ進めても即座に 90 度反転せず、徐々に旋回すること
     const angles: number[] = [];
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 30; i++) {
       world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
       angles.push(Math.abs(bot.angle));

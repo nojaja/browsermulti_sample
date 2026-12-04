@@ -2,6 +2,7 @@ import type { RoadProfileId, SidewalkPatternId } from '../schema/mapSchema';
 
 /** 道路断面プロファイルごとの車道全幅（m） */
 export const ROAD_WIDTH_METERS: Record<RoadProfileId, number> = {
+  R1_1L: 3.5,
   R1_2L: 6.5,
   R2_4L: 13.0,
   R3_4L_MED: 16.0,
@@ -19,6 +20,7 @@ export const SIDEWALK_WIDTH_METERS: Record<SidewalkPatternId, number> = {
 
 /** 道路断面プロファイルごとの車線数（浅角度交差点で曲げる枝の選択に使う） */
 export const ROAD_LANE_COUNT: Record<RoadProfileId, number> = {
+  R1_1L: 1,
   R1_2L: 2,
   R2_4L: 4,
   R3_4L_MED: 4,

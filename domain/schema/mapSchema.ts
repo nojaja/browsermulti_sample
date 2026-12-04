@@ -52,7 +52,7 @@ export function getPlayableWorldBounds(
   };
 }
 
-export type RoadProfileId = 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
+export type RoadProfileId = 'R1_1L' | 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
 export type MedianStyleId = 'none' | 'planted_trees' | 'guardrail_lights' | 'expressway_pillars';
 export type SidewalkPatternId = 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';
 export type EdgeGeometryKind = 'line' | 'spline';
@@ -92,7 +92,7 @@ export interface MapNode {
   y: number;
   z: number;
   hasTrafficLight?: boolean;
-  override?: 'scramble' | 'roundabout' | 'no_crosswalk';
+  override?: 'scramble' | 'roundabout' | 'no_crosswalk' | 'none';
 }
 
 export interface MapEdge {
@@ -105,6 +105,8 @@ export interface MapEdge {
   elevationMode: EdgeElevationMode;
   customHeightMeters?: number;
   roadProfile: RoadProfileId;
+  /** 1車線一方通行 (R1_1L) 時の進行方向（省略時は 'forward' = from -> to） */
+  onewayDirection?: 'forward' | 'backward';
   medianStyle: MedianStyleId;
   sidewalkLeft: SidewalkPatternId;
   sidewalkRight: SidewalkPatternId;

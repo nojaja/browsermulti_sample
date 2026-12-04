@@ -275,6 +275,48 @@ function insetPolygonRing(poly: ReadonlyArray<[number, number]>, insetMeters: nu
 }
 
 /**
+ * 建物1層の構成矩形配列を解決する
+ * @param b 建物記述子
+ * @param layer 層記述子
+ * @returns 構成矩形配列
+ */
+function resolveLayerParts(
+  b: ProceduralBuildingDescriptor,
+  layer: ProceduralBuildingLayer,
+): Array<{ x: number; y: number; w: number; d: number }> {
+  if (layer.customBox) return [layer.customBox];
+  if (b.footprintShape.startsWith('tetromino_') && b.collisionParts.length > 0) {
+    return b.collisionParts;
+  }
+  return [{ x: b.x, y: b.y, w: b.w, d: b.d }];
+}
+
+/**
+ * 建物1層分の構成矩形に対応する平面リングを算出する
+ * @param b 建物記述子
+ * @param layer 層記述子
+ * @param part 構成矩形
+ * @param part.x 中心X
+ * @param part.y 中心Y
+ * @param part.w 幅
+ * @param part.d 奥行
+ * @returns 平面リング座標配列
+ */
+function resolvePartRing(
+  b: ProceduralBuildingDescriptor,
+  layer: ProceduralBuildingLayer,
+  part: { x: number; y: number; w: number; d: number },
+): Vec2[] {
+  if (!layer.customBox && b.footprintPolygon && b.footprintPolygon.length >= 3) {
+    return insetPolygonRing(b.footprintPolygon, layer.insetMeters);
+  }
+  const lw = Math.max(1.2, part.w - layer.insetMeters * 2);
+  const ld = Math.max(1.2, part.d - layer.insetMeters * 2);
+  const shape = layer.customBox ? 'box' : b.footprintShape;
+  return buildFootprintRing(part.x, part.y, lw, ld, shape);
+}
+
+/**
  * 建物1層分の側面・天面ポリゴンを出力する
  * @param builder ジオメトリビルダー
  * @param b 建物記述子
@@ -294,18 +336,8 @@ function emitBuildingLayer(
   const segs = Math.max(1, layer.repeatY);
   const segH = layer.height / segs;
 
-  const parts =
-    b.footprintShape.startsWith('tetromino_') && b.collisionParts.length > 0
-      ? b.collisionParts
-      : [{ x: b.x, y: b.y, w: b.w, d: b.d }];
-
-  for (const part of parts) {
-    const lw = Math.max(1.2, part.w - layer.insetMeters * 2);
-    const ld = Math.max(1.2, part.d - layer.insetMeters * 2);
-    const ring =
-      b.footprintPolygon && b.footprintPolygon.length >= 3
-        ? insetPolygonRing(b.footprintPolygon, layer.insetMeters)
-        : buildFootprintRing(part.x, part.y, lw, ld, b.footprintShape);
+  for (const part of resolveLayerParts(b, layer)) {
+    const ring = resolvePartRing(b, layer, part);
     for (let s = 0; s < segs; s++) {
       const zb = layer.zBottom + s * segH;
       emitPrismRing(builder, ring, zb, zb + segH, faces, rgb, capRgb, capUv, s === segs - 1);
@@ -397,9 +429,26 @@ export function buildProceduralBuildingsMesh(
   atlasTex: THREE.Texture | null,
 ): THREE.Mesh | null {
   const builder = new GeometryBufferBuilder();
+  const signUv = resolveModuleFaces(meta, 'crown_parapet').front;
   for (const b of buildings) {
     for (const layer of b.layers) {
       emitBuildingLayer(builder, b, layer, meta);
+    }
+    if (b.projectingSigns) {
+      for (const s of b.projectingSigns) {
+        emitRotatedBox(
+          builder,
+          s.x,
+          s.y,
+          s.width,
+          s.depth,
+          s.zBottom,
+          s.height,
+          s.angleRad ?? 0,
+          signUv,
+          hexToRgb(s.colorHex),
+        );
+      }
     }
   }
   const geo = builder.build();
@@ -472,6 +521,47 @@ function emitShedRoof(ctx: RoofEmitCtx): void {
  * @param uv 屋根 UV
  * @param rgb 色
  */
+/**
+ * 底面・天面の 4 頂点対から角柱の側面・天面ポリゴンを出力する
+ * @param builder ジオメトリビルダー
+ * @param bottom 底面4頂点
+ * @param top 天面4頂点
+ * @param uv テクスチャ UV
+ * @param rgb 頂点カラー
+ * @param includeBottom 底面も出力するか
+ */
+function emitQuadPrism(
+  builder: GeometryBufferBuilder,
+  bottom: [Vec3, Vec3, Vec3, Vec3],
+  top: [Vec3, Vec3, Vec3, Vec3],
+  uv: FaceUvRect,
+  rgb: Rgb,
+  includeBottom = false,
+): void {
+  const [b0, b1, b2, b3] = bottom;
+  const [t0, t1, t2, t3] = top;
+  builder.pushQuad(b0, b1, t1, t0, uv, rgb);
+  builder.pushQuad(b1, b2, t2, t1, uv, rgb);
+  builder.pushQuad(b2, b3, t3, t2, uv, rgb);
+  builder.pushQuad(b3, b0, t0, t3, uv, rgb);
+  builder.pushQuad(t0, t1, t2, t3, uv, rgb);
+  if (includeBottom) {
+    builder.pushQuad(b3, b2, b1, b0, uv, rgb);
+  }
+}
+
+/**
+ * 直方体型の屋根・看板ジオメトリを出力する
+ * @param builder ジオメトリビルダー
+ * @param cx 中心 X
+ * @param cy 中心 Y
+ * @param w 幅
+ * @param d 奥行
+ * @param zBase 底面標高
+ * @param h 高さ
+ * @param uv テクスチャ UV
+ * @param rgb 頂点カラー
+ */
 function emitBoxRoof(
   builder: GeometryBufferBuilder,
   cx: number,
@@ -483,13 +573,47 @@ function emitBoxRoof(
   uv: FaceUvRect,
   rgb: Rgb,
 ): void {
-  const [b0, b1, b2, b3] = boxCorners(cx, cy, w, d, zBase);
-  const [t0, t1, t2, t3] = boxCorners(cx, cy, w, d, zBase + h);
-  builder.pushQuad(b0, b1, t1, t0, uv, rgb);
-  builder.pushQuad(b1, b2, t2, t1, uv, rgb);
-  builder.pushQuad(b2, b3, t3, t2, uv, rgb);
-  builder.pushQuad(b3, b0, t0, t3, uv, rgb);
-  builder.pushQuad(t0, t1, t2, t3, uv, rgb);
+  emitQuadPrism(builder, boxCorners(cx, cy, w, d, zBase), boxCorners(cx, cy, w, d, zBase + h), uv, rgb);
+}
+
+/**
+ * 水平面で回転した箱型ジオメトリ（袖看板等）を出力する
+ * @param builder ジオメトリビルダー
+ * @param cx 中心 X
+ * @param cy 中心 Y
+ * @param w ローカル X 幅
+ * @param d ローカル Y 奥行
+ * @param zBase 底面標高
+ * @param h 高さ
+ * @param angleRad 水平回転角 (rad)
+ * @param uv テクスチャ UV
+ * @param rgb 頂点カラー
+ */
+function emitRotatedBox(
+  builder: GeometryBufferBuilder,
+  cx: number,
+  cy: number,
+  w: number,
+  d: number,
+  zBase: number,
+  h: number,
+  angleRad: number,
+  uv: FaceUvRect,
+  rgb: Rgb,
+): void {
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+  const b0: Vec3 = [cx + -hw * cos - hd * sin, zBase, cy + -hw * sin + hd * cos];
+  const b1: Vec3 = [cx + hw * cos - hd * sin, zBase, cy + hw * sin + hd * cos];
+  const b2: Vec3 = [cx + hw * cos - -hd * sin, zBase, cy + hw * sin + -hd * cos];
+  const b3: Vec3 = [cx + -hw * cos - -hd * sin, zBase, cy + -hw * sin + -hd * cos];
+  const t0: Vec3 = [b0[0], zBase + h, b0[2]];
+  const t1: Vec3 = [b1[0], zBase + h, b1[2]];
+  const t2: Vec3 = [b2[0], zBase + h, b2[2]];
+  const t3: Vec3 = [b3[0], zBase + h, b3[2]];
+  emitQuadPrism(builder, [b0, b1, b2, b3], [t0, t1, t2, t3], uv, rgb, true);
 }
 
 /**

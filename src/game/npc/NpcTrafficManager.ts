@@ -298,8 +298,8 @@ export class NpcTrafficManager {
     const seq = this.manager.allocateSeq();
     v.aiDriver = {
       role,
-      state: isPoliceRole ? 'pursuing' : 'patrol',
-      aggression: isPoliceRole,
+      state: 'patrol',
+      aggression: false,
       maxDriveSpeed: null,
       stayInCar: false,
       useCarWeapon: false,

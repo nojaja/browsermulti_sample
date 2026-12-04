@@ -81,6 +81,7 @@ export interface VehicleEntity {
   sirenActive: boolean;
   braking: boolean;
   handbraking: boolean;
+  drifting?: boolean;
   skidding: boolean;
   tireCoat: TireCoatCode;
   throttleActive: boolean;

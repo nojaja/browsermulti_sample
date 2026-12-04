@@ -322,6 +322,32 @@ function addRoadLayers(
     new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }),
     chunkEntries,
   );
+  if (desc.railSleeperVertices && desc.railSleeperVertices.length > 0) {
+    addChunkedTriangleMesh(
+      worldGroup,
+      desc.railSleeperVertices,
+      new THREE.MeshLambertMaterial({ color: 0x5c4033, side: THREE.DoubleSide }),
+      chunkEntries,
+    );
+  }
+  if (desc.viaductPillarCapVertices && desc.viaductPillarCapVertices.length > 0) {
+    addChunkedTriangleMesh(
+      worldGroup,
+      desc.viaductPillarCapVertices,
+      new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }),
+      chunkEntries,
+      'noSeeThrough',
+    );
+  }
+  if (desc.railTrackVertices && desc.railTrackVertices.length > 0) {
+    addChunkedTriangleMesh(
+      worldGroup,
+      desc.railTrackVertices,
+      new THREE.MeshLambertMaterial({ color: 0xd1d5db, side: THREE.DoubleSide }),
+      chunkEntries,
+      'noOcclusion',
+    );
+  }
 }
 
 /** 影を落とす高架とみなす地面からの高さ [m] */

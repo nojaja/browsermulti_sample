@@ -286,10 +286,19 @@ function buildEdgeLanes(
   const centers = laneCenters(edge.roadProfile);
   const baseLength = polylineLength(base);
   const out: Approach[] = [];
-  for (const [pts, from, to] of [
-    [base, edge.from, edge.to],
-    [[...base].reverse(), edge.to, edge.from],
-  ] as const) {
+  let directions: Array<readonly [Vec2[], string, string]>;
+  if (edge.roadProfile === 'R1_1L') {
+    directions =
+      edge.onewayDirection === 'backward'
+        ? [[[...base].reverse(), edge.to, edge.from]]
+        : [[base, edge.from, edge.to]];
+  } else {
+    directions = [
+      [base, edge.from, edge.to],
+      [[...base].reverse(), edge.to, edge.from],
+    ];
+  }
+  for (const [pts, from, to] of directions) {
     const lanes = centers.map((c, i) =>
       makePath(
         {

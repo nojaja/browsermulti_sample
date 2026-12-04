@@ -41,7 +41,15 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   it('車両は速度に応じて 1速 -> 2速 -> 3速へシフトアップする', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sports', 18, 18, 0); // 道路上 (tx=4.5, ty=4.5)
+    const area = findOpenFlatArea(world, {
+      halfWidthTiles: 4,
+      halfHeightTiles: 1,
+      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    });
+    const sx = area ? area.x - 12 : 18;
+    const sy = area ? area.y : 18;
+    const car = world.spawnVehicle('sports', sx, sy, 0);
+    car.z = world.getGroundElevationAt(car.x, car.y);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 

@@ -297,6 +297,9 @@ export interface PreviewSceneDescriptor {
   sidewalkVertices: Float32Array;
   lineVertices: Float32Array;
   decalVertices: Float32Array;
+  railSleeperVertices?: Float32Array;
+  railTrackVertices?: Float32Array;
+  viaductPillarCapVertices?: Float32Array;
   viaductStructureVertices: Float32Array;
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
@@ -410,6 +413,9 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     sidewalkVertices: road.layer1SidewalkVertices,
     lineVertices: road.layer2LineVertices,
     decalVertices: road.layer3DecalVertices,
+    railSleeperVertices: road.railSleeperVertices,
+    railTrackVertices: road.railTrackVertices,
+    viaductPillarCapVertices: road.viaductPillarCapVertices,
     viaductStructureVertices: road.viaductStructureVertices,
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,

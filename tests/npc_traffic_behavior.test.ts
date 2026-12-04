@@ -489,15 +489,18 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
   it('車両は進行方向の目の前にプレイヤーが居る場合はブレーキをかけて止まり、居なくなったら再び進行する', () => {
     const world = makeWorld();
+    world.vehicles.clear();
     const { x: roadX, y: roadY } = findClearEastRoadPos(world.map);
 
     const p1 = world.addPlayer('p1', 'Alice', false);
     const npc = world.npcManager.spawnNpcVehicle('sedan', roadX, roadY, 0);
     npc.aiControlMode = 'physics';
     npc.vx = 10;
+    npc.z = world.getGroundElevationAt(npc.x, npc.y);
     // 進行方向 (angle=0, +X) の目の前にプレイヤーを配置
     p1.x = roadX + 4.0;
     p1.y = roadY;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
 
     for (let i = 0; i < 90; i++) {
       world.step(1 / 60);

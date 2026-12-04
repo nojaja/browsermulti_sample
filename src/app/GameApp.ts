@@ -2877,7 +2877,21 @@ export class GameApp {
     this.updateVehicleRadioState(veh, lastSampledInput);
 
     const speed = veh ? Math.hypot(veh.vx, veh.vy) : Math.hypot(local.vx, local.vy);
-    this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category);
+    const isAirborne = veh ? veh.z > this.world.getGroundElevationAt(veh.x, veh.y, veh.z) + 0.15 : false;
+    const engineExtras = veh
+      ? {
+          airborne: isAirborne,
+          throttleActive:
+            veh.throttleActive || (isAirborne && Boolean(lastSampledInput && lastSampledInput.moveY < -0.1)),
+          braking: veh.braking,
+          handbraking: veh.handbraking,
+          drifting: Boolean(veh.drifting),
+          skidding: veh.skidding,
+          latSpeed: Math.abs(veh.vx * -Math.sin(veh.angle) + veh.vy * Math.cos(veh.angle)),
+          maxSpeed: VEHICLES[veh.category].maxSpeed,
+        }
+      : undefined;
+    this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category, engineExtras);
 
     this.updateSpatialAmbienceForPlayer(local, Boolean(veh));
     this.touchOverlay.setInVehicle(Boolean(veh));

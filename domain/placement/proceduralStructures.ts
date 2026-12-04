@@ -8,9 +8,9 @@ import {
   TERRAIN_CELLS_PER_CHUNK,
 } from '../schema/mapSchema';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
-import { roadHalfWidth } from '../road/profiles';
+import { roadHalfWidth, SIDEWALK_WIDTH_METERS } from '../road/profiles';
 import { resolveRoadLayout } from '../road/roadLayout';
-import { resolveEdgeEffectiveMode } from '../road/roadNetwork';
+import { computeRailBallastHalfWidth, resolveEdgeEffectiveMode } from '../road/roadNetwork';
 import { TERRAIN_SUBDIVISIONS, type TerrainSurface } from '../terrain/terrainSurface';
 import { computeDualGridMask } from './dualGridWater';
 import {
@@ -51,6 +51,8 @@ export interface ProceduralBuildingLayer {
   height: number;
   repeatY: number;
   insetMeters: number;
+  /** トンネル側壁など部分矩形として描画する際のローカル指定矩形 */
+  customBox?: { x: number; y: number; w: number; d: number };
 }
 
 /** 建物の物理当たり判定用構成矩形 */
@@ -59,6 +61,18 @@ export interface BuildingCollisionPart {
   y: number;
   w: number;
   d: number;
+}
+
+/** 歩道隣接ビルの中層階袖看板記述子 */
+export interface ProjectingSignDescriptor {
+  x: number;
+  y: number;
+  zBottom: number;
+  height: number;
+  width: number;
+  depth: number;
+  colorHex: number;
+  angleRad?: number;
 }
 
 /** プロシージャル建物の記述子 */
@@ -83,6 +97,8 @@ export interface ProceduralBuildingDescriptor {
   collisionParts: BuildingCollisionPart[];
   /** 斜め道路に面した際の道路角度追従フットプリント多角形（台形等） */
   footprintPolygon?: Array<[number, number]>;
+  /** 歩道に隣接したビルの中層階袖看板 */
+  projectingSigns?: ProjectingSignDescriptor[];
 }
 
 /** 緑地・庭の草パッチ */
@@ -195,6 +211,7 @@ interface RoadSegmentRef {
   y0: number;
   x1: number;
   y1: number;
+  clearanceHalf?: number;
 }
 
 interface CarriagewayEdgeRef {
@@ -662,13 +679,13 @@ function canFitMergeSpan(
  */
 function resolveMergeCandidates(role: ZoneRole, hash: number): Array<[number, number]> {
   if (role === 'office') {
-    if (hash % 3 !== 0) return [[2, 2], [2, 1], [1, 2]];
-    if (hash % 6 === 0) return [[2, 1], [1, 2]];
-    return [];
+    if (hash % 4 === 0) return [[3, 3], [3, 2], [2, 3], [2, 2], [3, 1], [1, 3], [2, 1], [1, 2]];
+    if (hash % 2 === 0) return [[3, 2], [2, 3], [2, 2], [2, 1], [1, 2]];
+    return [[2, 2], [2, 1], [1, 2]];
   }
-  if (hash % 3 === 0) return [[2, 2], [2, 1], [1, 2]];
-  if (hash % 2 === 0) return [[2, 1], [1, 2]];
-  return [];
+  if (hash % 3 === 0) return [[3, 2], [2, 3], [2, 2], [2, 1], [1, 2]];
+  if (hash % 2 === 0) return [[2, 2], [2, 1], [1, 2]];
+  return [[2, 1], [1, 2]];
 }
 
 /**
@@ -726,7 +743,7 @@ function resolveFootprintShape(kind: BuildingKind, span: [number, number], hash:
   if (kind !== 'office_building' && kind !== 'commercial_building') return 'box';
   const [sw, sh] = span;
   const pick = (hash >> 6) % 10;
-  return sw === 2 && sh === 2 ? SQUARE2_SHAPES[pick] : RECT_SHAPES[pick];
+  return sw >= 2 && sh >= 2 ? SQUARE2_SHAPES[pick] : RECT_SHAPES[pick];
 }
 
 /**
@@ -819,13 +836,13 @@ function resolveBuildingDimensions(
     return { x: bxPos, y: byPos, w: 5.4 + (hash % 15) * 0.1, d: 5.4 + ((hash >> 4) % 15) * 0.1 };
   }
   if (kind === 'apartment_building') {
-    return { x: centerX, y: centerY, w: 8.4, d: 5.8 };
+    return { x: centerX, y: centerY, w: 8.0, d: 5.8 };
   }
   return {
     x: centerX,
     y: centerY,
-    w: sw * PLACEMENT_BLOCK_METERS * 0.92,
-    d: sh * PLACEMENT_BLOCK_METERS * 0.92,
+    w: Math.max(4.0, sw * PLACEMENT_BLOCK_METERS - 2.0),
+    d: Math.max(4.0, sh * PLACEMENT_BLOCK_METERS - 2.0),
   };
 }
 
@@ -866,7 +883,7 @@ function createBuildingForSpan(
   const [sw, sh] = span;
   const centerX = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
   const centerY = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
-  const { x: bxPos, y: byPos, w, d } = resolveBuildingDimensions(
+  const rawDim = resolveBuildingDimensions(
     project,
     nodeMap,
     surface,
@@ -879,6 +896,13 @@ function createBuildingForSpan(
     kind,
     hash,
     grassOut,
+  );
+  const { x: bxPos, y: byPos, w, d } = setbackBuildingFromSidewalk(
+    rawDim.x,
+    rawDim.y,
+    rawDim.w,
+    rawDim.d,
+    roadSegments,
   );
 
   const { minZ, centerZ } = sampleRectTerrainMinMax(surface, bxPos, byPos, w, d);
@@ -893,6 +917,18 @@ function createBuildingForSpan(
   const roofPalette = ROOF_COLORS[roofShape];
   const layers = buildBuildingLayers(kind, roofShape, minZ, centerZ, heightMultiplier, hash).filter(
     (l) => l.height > 0.05,
+  );
+  const projectingSigns = buildProjectingSigns(
+    bxPos,
+    byPos,
+    w,
+    d,
+    facingRad,
+    kind,
+    layers,
+    hash,
+    roadSegments,
+    footprintPolygon,
   );
 
   return {
@@ -915,7 +951,317 @@ function createBuildingForSpan(
     layers,
     collisionParts: buildCollisionParts(bxPos, byPos, w, d, footprintShape),
     ...(footprintPolygon ? { footprintPolygon } : {}),
+    ...(projectingSigns ? { projectingSigns } : {}),
   };
+}
+
+const SIGN_COLORS = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xe2e8f0, 0xec4899] as const;
+
+/**
+ * 単一道路線分に対する建物後退をミュータブルに適用する
+ * @param box 建物矩形（x, y, w, d）
+ * @param box.x 建物中心 X
+ * @param box.y 建物中心 Y
+ * @param box.w 建物幅
+ * @param box.d 建物奥行
+ * @param seg 道路線分（clearanceHalf 設定済み）
+ */
+function applyRoadSetbackForSegment(
+  box: { x: number; y: number; w: number; d: number },
+  seg: RoadSegmentRef,
+): void {
+  const clearanceHalf = seg.clearanceHalf;
+  if (clearanceHalf === undefined) return;
+  const cp = closestPointOnSegment(box.x, box.y, seg);
+  if (cp.dist <= 1e-4 || cp.dist >= clearanceHalf + Math.max(box.w, box.d) * 0.5) return;
+  const nx = (box.x - cp.x) / cp.dist;
+  const ny = (box.y - cp.y) / cp.dist;
+  const alongX = Math.abs(nx) >= Math.abs(ny);
+  const span = alongX ? box.w : box.d;
+  const edgeDist = Math.abs(alongX ? box.x - cp.x : box.y - cp.y) - span * 0.5;
+  const trim = Math.min(clearanceHalf - edgeDist, span - 4.0);
+  if (trim <= 0.01) return;
+  if (alongX) {
+    box.w -= trim;
+    box.x += Math.sign(nx) * trim * 0.5;
+  } else {
+    box.d -= trim;
+    box.y += Math.sign(ny) * trim * 0.5;
+  }
+}
+
+/**
+ * 歩道外縁とビルの間に 2.0m 以上のマージンを確保するよう建物端をセットバックする
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param w 建物幅
+ * @param d 建物奥行
+ * @param roadSegments 道路線分列
+ * @returns 調整後の位置・サイズ
+ */
+function setbackBuildingFromSidewalk(
+  bx: number,
+  by: number,
+  w: number,
+  d: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): { x: number; y: number; w: number; d: number } {
+  const box = { x: bx, y: by, w, d };
+  for (const seg of roadSegments) {
+    if (seg.clearanceHalf !== undefined) {
+      applyRoadSetbackForSegment(box, seg);
+    }
+  }
+  return box;
+}
+
+/**
+ * 建物が歩道付き道路の近傍にあるか判定する
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param maxDist 最大探索距離
+ * @param roadSegments 道路線分列
+ * @returns 道路近傍なら true
+ */
+function isNearAnyRoad(
+  bx: number,
+  by: number,
+  maxDist: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): boolean {
+  for (const seg of roadSegments) {
+    if (closestPointOnSegment(bx, by, seg).dist <= maxDist) return true;
+  }
+  return false;
+}
+
+const SIGN_PROTRUDE_METERS = 1.0;
+const SIGN_WALL_EMBED_METERS = 0.18;
+
+/**
+ * 縦並びの袖看板配列を生成する
+ * @param sx 配置X
+ * @param sy 配置Y
+ * @param startZ 開始Z
+ * @param angleRad 壁法線方向の回転角 (rad)
+ * @param hash ハッシュ値
+ * @returns 袖看板配列
+ */
+function createVerticalSignStack(
+  sx: number,
+  sy: number,
+  startZ: number,
+  angleRad: number,
+  hash: number,
+): ProjectingSignDescriptor[] {
+  const stackCount = (hash >> 9) % 5 === 0 ? 1 : 2 + ((hash >> 10) % 2);
+  const signH = 1.35;
+  const gap = 0.25;
+  const signs: ProjectingSignDescriptor[] = [];
+  for (let i = 0; i < stackCount; i++) {
+    signs.push({
+      x: sx,
+      y: sy,
+      zBottom: startZ + i * (signH + gap),
+      height: signH,
+      width: SIGN_PROTRUDE_METERS,
+      depth: 0.28,
+      angleRad,
+      colorHex: SIGN_COLORS[(hash >> (4 + i * 3)) % SIGN_COLORS.length],
+    });
+  }
+  return signs;
+}
+
+/**
+ * 指定座標から道路線分群への最短距離を算出する
+ * @param px X座標
+ * @param py Y座標
+ * @param roadSegments 道路線分列
+ * @returns 最短距離 (m)
+ */
+function minDistToRoadSegments(px: number, py: number, roadSegments: ReadonlyArray<RoadSegmentRef>): number {
+  let minDist = Infinity;
+  for (const seg of roadSegments) {
+    const d = closestPointOnSegment(px, py, seg).dist;
+    if (d < minDist) minDist = d;
+  }
+  return minDist;
+}
+
+/**
+ * ポリゴンを重心方向へ指定量だけインセットする
+ * @param poly 多角形頂点列
+ * @param insetMeters インセット量 (m)
+ * @returns インセット後頂点列
+ */
+function insetPolygonTowardCentroid(poly: ReadonlyArray<[number, number]>, insetMeters: number): Array<[number, number]> {
+  let cx = 0;
+  let cy = 0;
+  for (const [px, py] of poly) {
+    cx += px;
+    cy += py;
+  }
+  cx /= poly.length;
+  cy /= poly.length;
+  return poly.map(([px, py]) => {
+    const dx = px - cx;
+    const dy = py - cy;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-4) return [px, py];
+    const scale = Math.max(0.2, (len - insetMeters) / len);
+    return [cx + dx * scale, cy + dy * scale];
+  });
+}
+
+/**
+ * ポリゴン辺の外向き単位法線ベクトルを求める
+ * @param a 辺始点
+ * @param b 辺終点
+ * @param cx 重心 X
+ * @param cy 重心 Y
+ * @returns 外向き単位法線ベクトル
+ */
+function outwardEdgeNormal(a: [number, number], b: [number, number], cx: number, cy: number): [number, number] {
+  const edgeLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  let nx = -(b[1] - a[1]) / edgeLen;
+  let ny = (b[0] - a[0]) / edgeLen;
+  const mx = (a[0] + b[0]) * 0.5;
+  const my = (a[1] + b[1]) * 0.5;
+  if (nx * (mx - cx) + ny * (my - cy) < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return [nx, ny];
+}
+
+/**
+ * ポリゴンを重心方向へインセットし、道路に最も近い壁面のアンカー座標と外向き法線を求める
+ * @param poly 建物フットプリント多角形
+ * @param insetMeters インセット量
+ * @param hash ハッシュ値
+ * @param roadSegments 道路線分列
+ * @returns 壁面アンカー情報（有効辺がない場合は null）
+ */
+function resolvePolygonSignAnchor(
+  poly: ReadonlyArray<[number, number]>,
+  insetMeters: number,
+  hash: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): { sx: number; sy: number; angleRad: number } | null {
+  if (poly.length < 3 || roadSegments.length === 0) return null;
+  const insetPoly = insetPolygonTowardCentroid(poly, insetMeters);
+  let cx = 0;
+  let cy = 0;
+  for (const [px, py] of insetPoly) {
+    cx += px;
+    cy += py;
+  }
+  cx /= insetPoly.length;
+  cy /= insetPoly.length;
+
+  let bestEdge: { mx: number; my: number; nx: number; ny: number; len: number; dist: number } | null = null;
+  for (let i = 0; i < insetPoly.length; i++) {
+    const a = insetPoly[i];
+    const b = insetPoly[(i + 1) % insetPoly.length];
+    const edgeLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (edgeLen < 1.5) continue;
+    const mx = (a[0] + b[0]) * 0.5;
+    const my = (a[1] + b[1]) * 0.5;
+    const dist = minDistToRoadSegments(mx, my, roadSegments);
+    if (!bestEdge || dist < bestEdge.dist) {
+      const [nx, ny] = outwardEdgeNormal(a, b, cx, cy);
+      bestEdge = { mx, my, nx, ny, len: edgeLen, dist };
+    }
+  }
+  if (!bestEdge) return null;
+  const tx = -bestEdge.ny;
+  const ty = bestEdge.nx;
+  const maxSlide = Math.max(0, bestEdge.len * 0.5 - 1.2);
+  const slide = (((hash >> 11) % 3) - 1) * Math.min(1.5, maxSlide);
+  const protrudeCenter = SIGN_PROTRUDE_METERS * 0.5 - SIGN_WALL_EMBED_METERS;
+  return {
+    sx: bestEdge.mx + tx * slide + bestEdge.nx * protrudeCenter,
+    sy: bestEdge.my + ty * slide + bestEdge.ny * protrudeCenter,
+    angleRad: Math.atan2(bestEdge.ny, bestEdge.nx),
+  };
+}
+
+/**
+ * 軸並行箱ビルの道路側壁面アンカー座標と外向き角度を算出する
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param w 建物幅
+ * @param d 建物奥行
+ * @param facingRad 建物の向き
+ * @param insetMeters インセット量
+ * @param hash ハッシュ値
+ * @returns 壁面アンカー情報
+ */
+function resolveAxisSignAnchor(
+  bx: number,
+  by: number,
+  w: number,
+  d: number,
+  facingRad: number,
+  insetMeters: number,
+  hash: number,
+): { sx: number; sy: number; angleRad: number } {
+  const dirX = Math.round(Math.cos(facingRad));
+  const dirY = Math.round(Math.sin(facingRad));
+  const alongX = Math.abs(dirX) >= Math.abs(dirY);
+  const nx = alongX ? Math.sign(dirX) || 1 : 0;
+  const ny = alongX ? 0 : Math.sign(dirY) || 1;
+  const protrudeCenter = SIGN_PROTRUDE_METERS * 0.5 - SIGN_WALL_EMBED_METERS;
+  const wallDist = (alongX ? w : d) * 0.5 - insetMeters + protrudeCenter;
+  const lateralSpan = Math.max(0.5, (alongX ? d : w) * 0.25);
+  const offset = (((hash >> 11) % 3) - 1) * lateralSpan * 0.6;
+  return {
+    sx: bx + nx * wallDist + (alongX ? 0 : offset),
+    sy: by + ny * wallDist + (alongX ? offset : 0),
+    angleRad: Math.atan2(ny, nx),
+  };
+}
+
+/**
+ * 歩道に隣接する建物の低層階に縦並びの袖看板（新宿雑居ビル風）をランダム配置する
+ * @param bx 建物中心 X
+ * @param by 建物中心 Y
+ * @param w 建物幅
+ * @param d 建物奥行
+ * @param facingRad 建物の向き
+ * @param kind 建物種別
+ * @param layers 建物の層構成
+ * @param hash ハッシュ値
+ * @param roadSegments 道路線分列
+ * @param footprintPolygon 斜め道路追従多角形（存在する場合）
+ * @returns 袖看板配列（非対象時は undefined）
+ */
+function buildProjectingSigns(
+  bx: number,
+  by: number,
+  w: number,
+  d: number,
+  facingRad: number,
+  kind: BuildingKind,
+  layers: ProceduralBuildingLayer[],
+  hash: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+  footprintPolygon?: ReadonlyArray<[number, number]>,
+): ProjectingSignDescriptor[] | undefined {
+  if (kind === 'detached_house' || kind === 'warehouse') return undefined;
+  const lower = layers.find((l) => l.role === 'lower');
+  const baseLayer = lower ?? layers.find((l) => l.role === 'ground');
+  if (!baseLayer || (hash >> 7) % 10 >= 8) return undefined;
+  if (!isNearAnyRoad(bx, by, Math.max(w, d) * 0.5 + 18.0, roadSegments)) return undefined;
+
+  const startZ = lower ? lower.zBottom + 0.25 : baseLayer.zBottom + baseLayer.height + 0.25;
+  const polyAnchor =
+    footprintPolygon && footprintPolygon.length >= 3
+      ? resolvePolygonSignAnchor(footprintPolygon, baseLayer.insetMeters, hash, roadSegments)
+      : null;
+  const anchor = polyAnchor ?? resolveAxisSignAnchor(bx, by, w, d, facingRad, baseLayer.insetMeters, hash);
+  return createVerticalSignStack(anchor.sx, anchor.sy, startZ, anchor.angleRad, hash);
 }
 
 /**
@@ -1844,118 +2190,325 @@ function findRailOffsetOnStationBlock(
   nodeMap: Map<string, MapNode>,
   wx: number,
   wy: number,
-): number | null {
+): { offset: number; alongX: boolean; railHalfWidth: number; railCenterX: number; railCenterY: number } | null {
   for (const edge of project.edges) {
     if (edge.kind !== 'rail') continue;
     const a = nodeMap.get(edge.from);
     const b = nodeMap.get(edge.to);
     if (!a || !b || distPointToEdgeSegment(wx, wy, a, b) > 9.0) continue;
-    if (edge.elevationMode === 'viaduct') return 10.0;
-    if (edge.elevationMode === 'custom') return edge.customHeightMeters ?? 8.0;
-    return 8.0;
+    const alongX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+    let offset = 8.0;
+    if (edge.elevationMode === 'viaduct') offset = 10.0;
+    else if (edge.elevationMode === 'custom') offset = edge.customHeightMeters ?? 8.0;
+    const railHalfWidth = computeRailBallastHalfWidth(edge.roadProfile);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = Math.max(1e-6, dx * dx + dy * dy);
+    const t = Math.max(0, Math.min(1, ((wx - a.x) * dx + (wy - a.y) * dy) / lenSq));
+    return {
+      offset,
+      alongX,
+      railHalfWidth,
+      railCenterX: a.x + dx * t,
+      railCenterY: a.y + dy * t,
+    };
   }
   return null;
 }
 
 /**
- * 渋谷駅風の「中層階ホーム + 大屋根 (+ 統合商業ビル)」記述子を生成する
+ * 連結駅成分を通過する鉄道エッジ情報を検索する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param comp 連結ブロック座標配列
+ * @returns 線路情報（存在しない場合は null）
+ */
+function findRailInStationComponent(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  cx: number,
+  cy: number,
+  comp: ReadonlyArray<{ bx: number; by: number }>,
+): { offset: number; alongX: boolean; railHalfWidth: number; railCenterX: number; railCenterY: number } | null {
+  for (const b of comp) {
+    const [wx, wy] = blockCenter(cx, cy, b.bx, b.by);
+    const info = findRailOffsetOnStationBlock(project, nodeMap, wx, wy);
+    if (info) return info;
+  }
+  return null;
+}
+
+/**
+ * 線路貫通型の駅ビル層構成（基礎・1F共有＋四角トンネル＋上層商業ビル）を構築する
+ * @param baseZ 接地標高
+ * @param w 建物幅
+ * @param d 建物奥行
+ * @param railInfo 線路情報
+ * @param railInfo.offset 線路高さオフセット
+ * @param railInfo.alongX X軸方向か否か
+ * @param railInfo.railHalfWidth 線路道床半幅 (m)
+ * @param railInfo.railCenterX 線路中心 X
+ * @param railInfo.railCenterY 線路中心 Y
+ * @param tx トンネル中心 X
+ * @param ty トンネル中心 Y
+ * @param wallThick 側壁厚
+ * @param hash ハッシュ値
+ * @returns 駅ビル層配列
+ */
+function buildRailStationLayers(
+  baseZ: number,
+  w: number,
+  d: number,
+  railInfo: { offset: number; alongX: boolean; railHalfWidth: number; railCenterX: number; railCenterY: number },
+  tx: number,
+  ty: number,
+  wallThick: number,
+  hash: number,
+): ProceduralBuildingLayer[] {
+  const tunnelInnerHalf = railInfo.railHalfWidth + 1.2;
+  const tunnelZ = baseZ + railInfo.offset;
+  const tunnelH = 5.2;
+  const wallOffset = tunnelInnerHalf + wallThick * 0.5;
+  const wallBoxA = railInfo.alongX
+    ? { x: tx, y: ty - wallOffset, w, d: wallThick }
+    : { x: tx - wallOffset, y: ty, w: wallThick, d };
+  const wallBoxB = railInfo.alongX
+    ? { x: tx, y: ty + wallOffset, w, d: wallThick }
+    : { x: tx + wallOffset, y: ty, w: wallThick, d };
+  const baseLayers = buildBuildingLayers('station_complex', 'flat_parapet', baseZ, baseZ, 1.0, hash);
+  const sharedBase = baseLayers.find((l) => l.role === 'base')!;
+  const sharedGround = baseLayers.find((l) => l.role === 'ground')!;
+  const groundTop = sharedGround.zBottom + sharedGround.height;
+  const tunnelFloorBottom = tunnelZ - 0.8;
+  const mallFloors = 2 + (hash % 4);
+  const mallH = mallFloors * 3.2;
+  const topZ = tunnelZ + tunnelH + 1.4;
+  const layers: ProceduralBuildingLayer[] = [sharedBase, sharedGround];
+  if (tunnelFloorBottom > groundTop + 0.1) {
+    layers.push({
+      role: 'lower',
+      moduleId: 'lower_sign',
+      zBottom: groundTop,
+      height: tunnelFloorBottom - groundTop,
+      repeatY: 1,
+      insetMeters: 0.12,
+    });
+  }
+  layers.push(
+    { role: 'lower', moduleId: 'base_stone', zBottom: tunnelFloorBottom, height: 0.8, repeatY: 1, insetMeters: 0.05 },
+    { role: 'mid', moduleId: 'mid_office', zBottom: tunnelZ, height: tunnelH, repeatY: 1, insetMeters: 0, customBox: wallBoxA },
+    { role: 'mid', moduleId: 'mid_office', zBottom: tunnelZ, height: tunnelH, repeatY: 1, insetMeters: 0, customBox: wallBoxB },
+    { role: 'lower', moduleId: 'lower_sign', zBottom: tunnelZ + tunnelH, height: 1.4, repeatY: 1, insetMeters: 0.05 },
+    { role: 'mid', moduleId: 'mid_office', zBottom: topZ, height: mallH, repeatY: mallFloors, insetMeters: 0.3 },
+    { role: 'crown', moduleId: 'crown_parapet', zBottom: topZ + mallH, height: 1.2, repeatY: 1, insetMeters: 0.35 },
+  );
+  return layers;
+}
+
+/**
+ * 隣接駅タイル群（連結成分）から統合された 1 つの駅ビル（`station_complex`）を生成する
  * @param surface 地形表面
  * @param cx チャンク X
  * @param cy チャンク Y
- * @param bx ブロック X
- * @param by ブロック Y
- * @param railOffset 中層階線路の地上からの高さ [m]
- * @param hash ハッシュ値
- * @returns 駅ホーム建物記述子
+ * @param comp 連結ブロック座標配列
+ * @param railInfo 線路情報（線路が通らない場合は null）
+ * @param seed シード値
+ * @returns 統合駅ビル記述子
  */
-function createStationPlatformBuilding(
+function createMergedStationBuilding(
   surface: TerrainSurface | undefined,
   cx: number,
   cy: number,
-  bx: number,
-  by: number,
-  railOffset: number,
-  hash: number,
+  comp: ReadonlyArray<{ bx: number; by: number }>,
+  railInfo: { offset: number; alongX: boolean; railHalfWidth: number; railCenterX: number; railCenterY: number } | null,
+  seed: number,
 ): ProceduralBuildingDescriptor {
   const B = PLACEMENT_BLOCK_METERS;
-  const x = cx * CHUNK_METERS + (bx + 0.5) * B;
-  const y = cy * CHUNK_METERS + (by + 0.5) * B;
-  const baseZ = surface ? surface.meshHeightAt(x, y) : 0;
-  const w = 9.4;
-  const d = 9.4;
-  const hasIntegratedMall = hash % 2 === 0;
-  const layers: ProceduralBuildingLayer[] = [
-    // 地上コンコース支柱基部
-    { role: 'base', moduleId: 'base_concrete', zBottom: baseZ - 1.0, height: 1.0, repeatY: 1, insetMeters: 0.4 },
-    // 中層階ホーム床版（線路高さに合わせる）
-    { role: 'lower', moduleId: 'base_stone', zBottom: baseZ + railOffset - 0.8, height: 0.8, repeatY: 1, insetMeters: 0.1 },
-    // ホーム屋根・駅舎庇（中層階の電車通過空間を確保して上部に配置）
-    { role: 'lower', moduleId: 'lower_sign', zBottom: baseZ + railOffset + 4.2, height: 1.4, repeatY: 1, insetMeters: 0.05 },
-  ];
-  let topZ = baseZ + railOffset + 5.6;
-  if (hasIntegratedMall) {
-    const mallFloors = 2 + (hash % 4);
-    const mallH = mallFloors * 3.2;
-    layers.push({ role: 'mid', moduleId: 'mid_office', zBottom: topZ, height: mallH, repeatY: mallFloors, insetMeters: 0.3 });
-    topZ += mallH;
-    layers.push({ role: 'crown', moduleId: 'crown_parapet', zBottom: topZ, height: 1.2, repeatY: 1, insetMeters: 0.35 });
+  let minBx = Infinity;
+  let maxBx = -Infinity;
+  let minBy = Infinity;
+  let maxBy = -Infinity;
+  for (const b of comp) {
+    minBx = Math.min(minBx, b.bx);
+    maxBx = Math.max(maxBx, b.bx);
+    minBy = Math.min(minBy, b.by);
+    maxBy = Math.max(maxBy, b.by);
   }
+  const x = cx * CHUNK_METERS + ((minBx + maxBx + 1) * 0.5) * B;
+  const y = cy * CHUNK_METERS + ((minBy + maxBy + 1) * 0.5) * B;
+  const baseW = Math.max(8.0, (maxBx - minBx + 1) * B - 1.2);
+  const baseD = Math.max(8.0, (maxBy - minBy + 1) * B - 1.2);
+  const baseZ = surface ? surface.meshHeightAt(x, y) : 0;
+  const hash = hashInt(cx * 31 + minBx, cy * 31 + minBy, comp.length, seed);
+
+  if (!railInfo) {
+    const layers = buildBuildingLayers('station_complex', 'flat_parapet', baseZ, baseZ, 1.0, hash);
+    return {
+      kind: 'station_complex',
+      footprintShape: 'box',
+      cx,
+      cy,
+      bx: minBx,
+      by: minBy,
+      x,
+      y,
+      w: baseW,
+      d: baseD,
+      baseZ,
+      facingRad: 0,
+      colorHex: 0xe2e8f0,
+      roofShape: 'flat_parapet',
+      roofHeight: 0.4,
+      roofColorHex: 0x475569,
+      layers,
+      collisionParts: [{ x, y, w: baseW, d: baseD }],
+    };
+  }
+
+  const tunnelInnerHalf = railInfo.railHalfWidth + 1.2;
+  const wallThick = Math.max(
+    1.8,
+    ((railInfo.alongX ? baseD : baseW) - tunnelInnerHalf * 2) * 0.5,
+  );
+  const tunnelSpan = tunnelInnerHalf * 2 + wallThick * 2;
+  const tx = railInfo.alongX ? x : railInfo.railCenterX;
+  const ty = railInfo.alongX ? railInfo.railCenterY : y;
+  const w = railInfo.alongX ? baseW : Math.max(baseW, tunnelSpan);
+  const d = railInfo.alongX ? Math.max(baseD, tunnelSpan) : baseD;
+  const layers = buildRailStationLayers(baseZ, w, d, railInfo, tx, ty, wallThick, hash);
   return {
     kind: 'station_complex',
     footprintShape: 'box',
     cx,
     cy,
-    bx,
-    by,
-    x,
-    y,
+    bx: minBx,
+    by: minBy,
+    x: tx,
+    y: ty,
     w,
     d,
     baseZ,
     facingRad: 0,
-    colorHex: hasIntegratedMall ? 0xe2e8f0 : 0xcbd5e1,
+    colorHex: 0xe2e8f0,
     roofShape: 'flat_parapet',
     roofHeight: 0.4,
     roofColorHex: 0x475569,
     layers,
-    // 中層階の線路を電車が貫通できるよう、ホームブロックの地上当たり判定は空にする
     collisionParts: [],
   };
 }
 
 /**
- * 駅ブロック上を線路が通る場合に中層階ホームを配置する
+ * 指定ブロックが駅ビル統合成分へ参加可能か判定する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @returns 参加可能なら true
+ */
+function canJoinStationBlock(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+): boolean {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  if (bx < 0 || by < 0 || bx >= N || by >= N) return false;
+  const idx = by * N + bx;
+  if (ctx.occupied[idx] || ctx.roles[idx] !== 'station' || ctx.steepSlope[idx]) return false;
+  if (!ctx.graphBlocked[idx]) return true;
+  const [wx, wy] = blockCenter(cx, cy, bx, by);
+  return findRailOffsetOnStationBlock(project, nodeMap, wx, wy) !== null;
+}
+
+/**
+ * 開始ブロックから 4 近傍 BFS で隣接駅ブロックの連結成分を収集する
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param sx 開始ブロック X
+ * @param sy 開始ブロック Y
+ * @param visited 訪問済みフラグ配列
+ * @returns 連結成分ブロック配列
+ */
+function collectStationBfsComponent(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  sx: number,
+  sy: number,
+  visited: Uint8Array,
+): Array<{ bx: number; by: number }> {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const comp: Array<{ bx: number; by: number }> = [];
+  const queue: Array<{ bx: number; by: number }> = [{ bx: sx, by: sy }];
+  visited[sy * N + sx] = 1;
+  while (queue.length > 0) {
+    const cur = queue.pop()!;
+    comp.push(cur);
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nx = cur.bx + dx;
+      const ny = cur.by + dy;
+      if (!canJoinStationBlock(project, nodeMap, ctx, cx, cy, nx, ny)) continue;
+      const nIdx = ny * N + nx;
+      if (visited[nIdx]) continue;
+      visited[nIdx] = 1;
+      queue.push({ bx: nx, by: ny });
+    }
+  }
+  return comp;
+}
+
+/**
+ * チャンク内の隣接 station ブロックを連結成分ごとに 1 つの統合駅ビルへまとめる
  * @param project マッププロジェクト
  * @param nodeMap ノード辞書
  * @param surface 地形表面
  * @param ctx チャンクグリッド文脈
  * @param cx チャンク X
  * @param cy チャンク Y
- * @param bx ブロック X
- * @param by ブロック Y
- * @param hash ハッシュ値
  * @param out 出力先アキュムレータ
- * @returns 配置した場合は true
  */
-function tryPlaceStationPlatform(
+function placeMergedStationComplexes(
   project: MapProject,
   nodeMap: Map<string, MapNode>,
   surface: TerrainSurface | undefined,
   ctx: ChunkGridContext,
   cx: number,
   cy: number,
-  bx: number,
-  by: number,
-  hash: number,
   out: EnvOutputAccumulator,
-): boolean {
-  const [wx, wy] = blockCenter(cx, cy, bx, by);
-  const railOffset = findRailOffsetOnStationBlock(project, nodeMap, wx, wy);
-  if (railOffset === null) return false;
-  markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
-  placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
-  out.buildings.push(createStationPlatformBuilding(surface, cx, cy, bx, by, railOffset, hash));
-  return true;
+): void {
+  const N = PLACEMENT_BLOCKS_PER_CHUNK;
+  const visited = new Uint8Array(N * N);
+  for (let sy = 0; sy < N; sy++) {
+    for (let sx = 0; sx < N; sx++) {
+      if (visited[sy * N + sx] || !canJoinStationBlock(project, nodeMap, ctx, cx, cy, sx, sy)) continue;
+      const comp = collectStationBfsComponent(project, nodeMap, ctx, cx, cy, sx, sy, visited);
+      for (const b of comp) {
+        markSpanOccupied(ctx, b.bx, b.by, [1, 1], 'plaza');
+        placePlazaSpan(project, surface, cx, cy, b.bx, b.by, [1, 1], out);
+      }
+      const railInfo = findRailInStationComponent(project, nodeMap, cx, cy, comp);
+      out.buildings.push(createMergedStationBuilding(surface, cx, cy, comp, railInfo, project.spec.seed));
+    }
+  }
 }
 
 /**
@@ -1987,9 +2540,6 @@ function placeSingleBlock(
   const role = ctx.roles[idx];
   const hash = hashInt(cx * N + bx, cy * N + by, role.length, project.spec.seed);
 
-  if (role === 'station' && tryPlaceStationPlatform(project, nodeMap, surface, ctx, cx, cy, bx, by, hash, out)) {
-    return;
-  }
   if (ctx.graphBlocked[idx]) {
     markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
     placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
@@ -2187,6 +2737,7 @@ function populateChunk(
 ): void {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const ctx = buildChunkGridContext(project, surface, nodeMap, cx, cy);
+  placeMergedStationComplexes(project, nodeMap, surface, ctx, cx, cy, out);
   for (let by = 0; by < N; by++) {
     for (let bx = 0; bx < N; bx++) {
       placeSingleBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, out);
@@ -2213,8 +2764,14 @@ function collectRoadSegments(project: MapProject, nodeMap: Map<string, MapNode>)
       ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })),
       { x: b.x, y: b.y },
     ];
+    const clearanceHalf =
+      e.elevationMode === 'viaduct'
+        ? undefined
+        : roadHalfWidth(e.roadProfile) +
+          Math.max(SIDEWALK_WIDTH_METERS[e.sidewalkLeft], SIDEWALK_WIDTH_METERS[e.sidewalkRight]) +
+          2.0;
     for (let i = 0; i + 1 < pts.length; i++) {
-      segs.push({ x0: pts[i].x, y0: pts[i].y, x1: pts[i + 1].x, y1: pts[i + 1].y });
+      segs.push({ x0: pts[i].x, y0: pts[i].y, x1: pts[i + 1].x, y1: pts[i + 1].y, clearanceHalf });
     }
   }
   return segs;

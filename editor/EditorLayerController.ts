@@ -154,6 +154,7 @@ export type SelectedItemDetail =
       edgeKind: EdgeKind;
       geometryType: ConnectorType;
       roadProfile: RoadProfileId;
+      onewayDirection?: 'forward' | 'backward';
       from: string;
       to: string;
       elevationMode: EdgeElevationMode;
@@ -410,6 +411,7 @@ function edgeDetail(edge: MapEdge): SelectedItemDetail {
     edgeKind: fromSchemaEdgeKind(edge.kind),
     geometryType: edge.geometryType,
     roadProfile: edge.roadProfile,
+    onewayDirection: edge.onewayDirection,
     from: edge.from,
     to: edge.to,
     elevationMode: edge.elevationMode,
@@ -862,6 +864,7 @@ export class EditorLayerController {
    * @param patch 変更する属性
    * @param patch.geometryType 描画方式（変更時は制御点を既定値で作り直す）
    * @param patch.roadProfile 道路プロファイル
+   * @param patch.onewayDirection 1車線一方通行の進行方向
    * @param patch.elevationMode 高さモード
    * @param patch.customHeightMeters カスタム高さ (m)
    * @returns 変更した場合は true
@@ -869,6 +872,7 @@ export class EditorLayerController {
   updateSelectedEdge(patch: {
     geometryType?: ConnectorType;
     roadProfile?: RoadProfileId;
+    onewayDirection?: 'forward' | 'backward';
     elevationMode?: EdgeElevationMode;
     customHeightMeters?: number;
   }): boolean {
@@ -881,6 +885,7 @@ export class EditorLayerController {
     const nextEdge: MapEdge = {
       ...prevEdge,
       roadProfile: patch.roadProfile ?? prevEdge.roadProfile,
+      onewayDirection: patch.onewayDirection ?? prevEdge.onewayDirection,
       elevationMode: patch.elevationMode ?? prevEdge.elevationMode,
       customHeightMeters: patch.customHeightMeters ?? prevEdge.customHeightMeters,
     };
@@ -1004,7 +1009,7 @@ export class EditorLayerController {
       to: b.id,
       geometryType: this.graphConnectorType,
       controlPoints: defaultConnectorControlPoints(this.graphConnectorType, a, b),
-      elevationMode: NEW_EDGE_ELEVATION_MODE,
+      elevationMode: kind === 'rail' ? 'viaduct' : NEW_EDGE_ELEVATION_MODE,
       roadProfile: NEW_EDGE_ROAD_PROFILE,
       medianStyle: 'none',
       sidewalkLeft: 'S1_STANDARD',

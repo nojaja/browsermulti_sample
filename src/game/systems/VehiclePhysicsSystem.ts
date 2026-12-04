@@ -447,6 +447,7 @@ const MILITARY_VEHICLE_CATEGORIES = new Set(['tank', 'apc', 'land_roamer', 'arme
 export class VehiclePhysicsSystem {
   private vehicleDamageCooldowns = new Map<string, number>();
   private readonly playerSteerSmooth = new Map<string, number>();
+  private readonly driftTimers = new Map<string, number>();
   private readonly satAxesBuf: [[number, number], [number, number], [number, number], [number, number]] = [
     [1, 0],
     [0, 1],
@@ -852,6 +853,7 @@ export class VehiclePhysicsSystem {
    * @param forwardSpeed 現在の前進速度
    * @param gearMult ギア加速倍率
    * @param handbrake ハンドブレーキ入力有無
+   * @param isDrifting ドリフト状態か否か
    * @param fwdX 車両前方向X
    * @param fwdY 車両前方向Y
    * @param dt 経過時間（秒）
@@ -862,20 +864,25 @@ export class VehiclePhysicsSystem {
     forwardSpeed: number,
     gearMult: number,
     handbrake: boolean,
+    isDrifting: boolean,
     fwdX: number,
     fwdY: number,
     dt: number,
   ): void {
     const spec = VEHICLES[v.category];
     if (handbrake) {
-      v.vx *= Math.max(0, 1 - 1.1 * dt);
-      v.vy *= Math.max(0, 1 - 1.1 * dt);
+      const hbDecay = isDrifting ? 0.48 : 1.1;
+      v.vx *= Math.max(0, 1 - hbDecay * dt);
+      v.vy *= Math.max(0, 1 - hbDecay * dt);
       return;
     }
     if (Math.abs(throttle) <= 0.05) return;
 
-    const accelPower =
-      throttle < 0 && forwardSpeed > 0.5 ? spec.accel * (0.45 + spec.brakeFriction * 0.25) : spec.accel * gearMult;
+    const isFootBrake = throttle < 0 && forwardSpeed > 0.5;
+    const brakeScale = isFootBrake && isDrifting ? 0.45 : 1.0;
+    const accelPower = isFootBrake
+      ? spec.accel * (0.45 + spec.brakeFriction * 0.25) * brakeScale
+      : spec.accel * gearMult;
     v.vx += fwdX * throttle * accelPower * dt;
     v.vy += fwdY * throttle * accelPower * dt;
   }
@@ -928,6 +935,44 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * ドリフト状態の判定とタイマー更新、および旋回倍率の算出を行う
+   * @param v 運転中の車両
+   * @param steer 平滑化後ステア入力
+   * @param forwardSpeed 前進速度
+   * @param fwdX 前方向X
+   * @param fwdY 前方向Y
+   * @param handbrake ハンドブレーキ有無
+   * @param handbrakeSlide 車両のハンドブレーキ滑り係数
+   * @returns ドリフト中フラグと旋回倍率
+   */
+  private updateDriftStateAndTurnMult(
+    v: VehicleEntity,
+    steer: number,
+    forwardSpeed: number,
+    fwdX: number,
+    fwdY: number,
+    handbrake: boolean,
+    handbrakeSlide: number,
+  ): { isDrifting: boolean; turnMult: number } {
+    const curSpeed = Math.hypot(v.vx, v.vy);
+    const latSpeed = Math.abs(v.vx * -fwdY + v.vy * fwdX);
+    if (v.braking && Math.abs(steer) > 0.15 && forwardSpeed > 5.0) {
+      this.driftTimers.set(v.id, 0.4);
+    } else if (v.throttleActive && latSpeed > 2.2 && curSpeed > 6.0) {
+      const prev = this.driftTimers.get(v.id) ?? 0;
+      if (prev > 0) this.driftTimers.set(v.id, Math.max(prev, 0.25));
+    }
+    const isDrifting = (this.driftTimers.get(v.id) ?? 0) > 0;
+    let turnMult = 1.0;
+    if (isDrifting) {
+      turnMult = 1.0 + Math.max(0.25, handbrakeSlide * 0.45);
+    } else if (handbrake) {
+      turnMult = 1.0 + handbrakeSlide * 0.55;
+    }
+    return { isDrifting, turnMult };
+  }
+
+  /**
    * 車両操舵・加減速適用。
    * 入力からアクセル・ブレーキ・ハンドブレーキ・ステアリング・放水砲塔旋回を算出し速度と角度を更新する。
    * driveVehicle の運転物理ロジックを分離して複雑度を抑えるため切り出している。
@@ -962,11 +1007,20 @@ export class VehiclePhysicsSystem {
     v.handbraking = handbrake;
     v.braking = (forwardSpeed > 0.5 && throttle < -0.05) || handbrake;
 
-    this.applyVehicleThrottleAndHandbrake(v, throttle, forwardSpeed, gearMult, handbrake, fwdX, fwdY, dt);
+    const { isDrifting, turnMult } = this.updateDriftStateAndTurnMult(
+      v,
+      steer,
+      forwardSpeed,
+      fwdX,
+      fwdY,
+      handbrake,
+      spec.handbrakeSlide,
+    );
+
+    this.applyVehicleThrottleAndHandbrake(v, throttle, forwardSpeed, gearMult, handbrake, isDrifting, fwdX, fwdY, dt);
 
     const speedFactor = Math.min(1, Math.hypot(v.vx, v.vy) / 6);
     const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
-    const turnMult = handbrake ? 1.0 + spec.handbrakeSlide * 0.8 : 1.0;
     v.angle += steer * spec.turnRate * turnMult * speedFactor * dirSign * dt;
 
     const clampedSpd = Math.hypot(v.vx, v.vy);
@@ -1307,6 +1361,36 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * ドリフト残時間に基づく横方向・前後方向の減衰係数を算出する
+   * @param v 対象車両
+   * @param handbrakeSlide ハンドブレーキ滑り係数
+   * @param rearEndStability リア安定性係数
+   * @param dt 経過秒
+   * @returns ドリフト状態・横減衰係数・前後減衰係数
+   */
+  private resolveMotionDamping(
+    v: VehicleEntity,
+    handbrakeSlide: number,
+    rearEndStability: number,
+    dt: number,
+  ): { isDrifting: boolean; kLat: number; kFwd: number } {
+    const driftRemaining = Math.max(0, (this.driftTimers.get(v.id) ?? 0) - dt);
+    if (driftRemaining > 0) this.driftTimers.set(v.id, driftRemaining);
+    else this.driftTimers.delete(v.id);
+    const isDrifting = driftRemaining > 0;
+
+    let kLat = Math.max(4.5, rearEndStability * 2.2);
+    if (v.handbraking) kLat = Math.max(0.45, (1.0 - handbrakeSlide) * 2.2);
+    else if (isDrifting) kLat = Math.max(2.4, (1.0 - handbrakeSlide * 0.5) * 4.5);
+
+    let kFwd = 2.5;
+    if (isDrifting && !v.handbraking && v.driverId && !v.exploded) kFwd = 0.45;
+    else if (v.driverId || v.exploded) kFwd = 0.55;
+
+    return { isDrifting, kLat, kFwd };
+  }
+
+  /**
    * 車両運動・タイヤ痕更新処理。
    * 横滑り・前進抵抗・スキッド判定を適用してサブステップ移動を行い、路面に応じたタイヤ汚れを更新する。
    * ドリフト感や路面エフェクトを車両物理ステップ内で一貫して処理するため。
@@ -1323,11 +1407,10 @@ export class VehiclePhysicsSystem {
     const fwdVel = v.vx * fwdX + v.vy * fwdY;
     const latVel = v.vx * rightX + v.vy * rightY;
 
-    const kLat = v.handbraking
-      ? Math.max(0.45, (1.0 - spec.handbrakeSlide) * 2.2)
-      : Math.max(4.5, spec.rearEndStability * 2.2);
-    const dampedLat = latVel * Math.exp(-kLat * dt);
-    const kFwd = v.driverId || v.exploded ? 0.55 : 2.5;
+    const { isDrifting, kLat, kFwd } = this.resolveMotionDamping(v, spec.handbrakeSlide, spec.rearEndStability, dt);
+    const rawDampedLat = latVel * Math.exp(-kLat * dt);
+    const dampedLat =
+      isDrifting && !v.handbraking ? Math.sign(rawDampedLat) * Math.min(Math.abs(rawDampedLat), 9.5) : rawDampedLat;
     const dampedFwd = fwdVel * Math.exp(-kFwd * dt);
 
     v.vx = fwdX * dampedFwd + rightX * dampedLat;
@@ -1339,9 +1422,11 @@ export class VehiclePhysicsSystem {
     const wheelSpin = !v.exploded && v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
     const isSkidCondition =
       Math.abs(latVel) > spec.skidThreshold * 2.2 ||
+      (isDrifting && curSpeed > 4.0) ||
       (v.handbraking && curSpeed > 4.0) ||
       (v.braking && curSpeed > 6.0) ||
       wheelSpin;
+    v.drifting = !v.exploded && v.z <= vehGroundZ + 0.1 && (isDrifting || v.handbraking);
     v.skidding = !v.exploded && v.z <= vehGroundZ + 0.1 && isSkidCondition;
 
     if (!v.driverId || v.exploded) {
@@ -1665,6 +1750,7 @@ export class VehiclePhysicsSystem {
       v.x + boundHalfX,
       v.y - boundHalfY,
       v.y + boundHalfY,
+      v.z,
     );
     for (const box of boxes) {
       this.evaluateBoxSatOverlap(

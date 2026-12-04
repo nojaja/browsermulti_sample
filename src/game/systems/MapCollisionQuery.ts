@@ -337,14 +337,51 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 指定 AABB に重なる有効な連続建物矩形リストを取得する（車両 SAT 当たり判定用）
+   * 高架橋脚矩形のうち指定範囲・高度帯に重なるものを結果配列へ追加する
    * @param minX AABB 最小 X
    * @param maxX AABB 最大 X
    * @param minY AABB 最小 Y
    * @param maxY AABB 最大 Y
-   * @returns 重なる建物矩形の配列（重複除去済み）
+   * @param actorZ 車両の現在 Z 高度
+   * @param result 出力配列
    */
-  getActiveBuildingBoxesNear(minX: number, maxX: number, minY: number, maxY: number): BuildingCollisionBox[] {
+  private collectPillarBoxesNear(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    actorZ: number,
+    result: BuildingCollisionBox[],
+  ): void {
+    const pillars = this.options.walkSurface?.viaductPillars;
+    if (!pillars) return;
+    for (const p of pillars) {
+      if (actorZ < p.zBottom - 0.5 || actorZ >= p.zTop) continue;
+      const pMinX = p.x - p.w * 0.5;
+      const pMaxX = p.x + p.w * 0.5;
+      const pMinY = p.y - p.d * 0.5;
+      const pMaxY = p.y + p.d * 0.5;
+      if (maxX <= pMinX || minX >= pMaxX || maxY <= pMinY || minY >= pMaxY) continue;
+      result.push({ minX: pMinX, maxX: pMaxX, minY: pMinY, maxY: pMaxY });
+    }
+  }
+
+  /**
+   * 指定 AABB に重なる有効な連続建物矩形リストおよび高架橋脚矩形を取得する（車両 SAT 当たり判定用）
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @param actorZ 車両の現在 Z 高度（省略時は建物矩形のみ）
+   * @returns 重なる矩形の配列（重複除去済み）
+   */
+  getActiveBuildingBoxesNear(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    actorZ?: number,
+  ): BuildingCollisionBox[] {
     const seen = this.boxSeenBuf;
     const result = this.boxResultBuf;
     seen.clear();
@@ -353,6 +390,9 @@ export class MapCollisionQuery {
       if (list) this.collectActiveBoxesInBucket(list, minX, maxX, minY, maxY, seen, result);
       return false;
     });
+    if (actorZ !== undefined) {
+      this.collectPillarBoxesNear(minX, maxX, minY, maxY, actorZ, result);
+    }
     return result.length > 0 ? result : EMPTY_BUILDING_BOXES;
   }
 

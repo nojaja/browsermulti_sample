@@ -218,14 +218,19 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
 
   it('カーシーフに車両を奪われたプレイヤーは2秒間、NPCは2秒間気絶状態になる', () => {
     const world = makeWorld();
+    const area = findOpenFlatArea(world, { halfWidthTiles: 5, halfHeightTiles: 2 });
+    const baseX = area ? area.x : 240;
+    const baseY = area ? area.y : 240;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const playerCar = world.spawnVehicle('sedan', 240, 240, 0, false);
+    const playerCar = world.spawnVehicle('sedan', baseX - 10, baseY, 0, false);
+    playerCar.z = world.getGroundElevationAt(playerCar.x, playerCar.y);
     playerCar.driverId = p1.id;
     p1.vehicleId = playerCar.id;
     p1.x = playerCar.x;
     p1.y = playerCar.y;
+    p1.z = playerCar.z;
 
-    const thief1 = world.npcManager.spawnPedestrian('car_thief', 238.5, 240);
+    const thief1 = world.npcManager.spawnPedestrian('car_thief', playerCar.x - 1.5, baseY);
     thief1.state = 'steal_car';
     thief1.targetId = playerCar.id;
 
@@ -236,10 +241,11 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     expect(p1.stunTimer).toBeCloseTo(2.0, 1);
 
     // NPC車両がカーシーフに奪われた場合も2秒間気絶(knockdown/downed)になる
-    const npcCar = world.npcManager.spawnNpcVehicle('compact', 270, 240, 0, 'civilian');
+    const npcCar = world.npcManager.spawnNpcVehicle('compact', baseX + 10, baseY, 0, 'civilian');
+    npcCar.z = world.getGroundElevationAt(npcCar.x, npcCar.y);
     npcCar.vx = 0;
     npcCar.vy = 0;
-    const thief2 = world.npcManager.spawnPedestrian('car_thief', 268.5, 240);
+    const thief2 = world.npcManager.spawnPedestrian('car_thief', npcCar.x - 1.5, baseY);
     thief2.state = 'steal_car';
     thief2.targetId = npcCar.id;
 

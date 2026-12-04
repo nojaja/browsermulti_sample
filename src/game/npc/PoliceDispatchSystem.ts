@@ -296,26 +296,22 @@ export class PoliceDispatchSystem {
     );
     // v3 マップは車線の中心線上へ寄せてから可視範囲外を確かめる（車道限定のスポーン。npc_vehicle_ai_spec.md §7.5）
     const lanePos = this.world.laneNetwork ? snapToLane(this.world.laneNetwork, rx, ry, angle + Math.PI) : null;
+    if (this.world.laneNetwork && !lanePos) return false;
     const sx = lanePos?.x ?? rx;
     const sy = lanePos?.y ?? ry;
     if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return false;
 
     const copCat = this.selectPoliceVehicleCategory(wlSpec.deployVehicles, activeForPlayer);
     const role = this.resolvePoliceDriverRole(p.wantedLevel, copCat);
-    const copCar = this.manager.spawnNpcVehicle(
-      copCat,
-      sx,
-      sy,
-      lanePos?.angle ?? angle + Math.PI,
-      role,
-      lanePos !== null,
-    );
+    const copCar = this.manager.spawnNpcVehicle(copCat, sx, sy, lanePos?.angle ?? angle + Math.PI, role, false);
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p.id;
     copCar.sirenActive = copCat !== 'tank';
     if (copCar.aiDriver) {
       copCar.aiDriver.targetEntityId = p.id;
       copCar.aiDriver.state = 'pursuing';
+      copCar.aiDriver.aggression = true;
+      copCar.aiDriver.laneId = lanePos?.path.id ?? null;
     }
     return true;
   }
@@ -569,6 +565,9 @@ export class PoliceDispatchSystem {
       this.releaseOrphanedPoliceVehicle(v);
       return;
     }
+    if (v.aiDriver) {
+      v.aiDriver.aggression = true;
+    }
 
     const dx = target.x - v.x;
     const dy = target.y - v.y;
@@ -609,6 +608,7 @@ export class PoliceDispatchSystem {
     v.policeTargetId = null;
     if (v.aiDriver && !v.aiDriver.crewDeployed && !v.isRoadblock) {
       v.aiDriver.state = 'patrol';
+      v.aiDriver.aggression = false;
       v.aiDriver.targetEntityId = null;
       v.sirenActive = false;
     }
@@ -821,6 +821,10 @@ export class PoliceDispatchSystem {
       pDirY,
     );
 
+    if (this.steerPoliceAlongRoadTowardTarget(v, target, dist, dt)) {
+      return;
+    }
+
     const desiredAngle = Math.atan2(aimY - v.y, aimX - v.x);
     const diff = angleDiff(desiredAngle, v.angle);
     const policeMaxSpd = this.manager.getEffectiveMaxSpeed(v) * (target.wantedLevel >= 3 ? 0.95 : 0.85);
@@ -870,6 +874,50 @@ export class PoliceDispatchSystem {
   }
 
   /**
+   * プレイヤーから一定距離以上離れている緊急走行中の警察車両を車道内に保ちつつ接近させる
+   * @param v 警察車両
+   * @param target 追跡対象プレイヤー
+   * @param dist プレイヤーとの距離
+   * @param dt 経過時間（秒）
+   * @returns 車道維持走行を適用した場合 true
+   */
+  private steerPoliceAlongRoadTowardTarget(v: VehicleEntity, target: PlayerEntity, dist: number, dt: number): boolean {
+    if (dist <= 28) return false;
+    const net = this.world.laneNetwork;
+    if (!net) return false;
+    const aheadX = v.x + Math.cos(v.angle) * 10.0;
+    const aheadY = v.y + Math.sin(v.angle) * 10.0;
+    const tx = Math.floor(aheadX / this.world.map.tileSize);
+    const ty = Math.floor(aheadY / this.world.map.tileSize);
+    const idx = ty * this.world.map.width + tx;
+    const isAheadRoad =
+      tx >= 0 &&
+      ty >= 0 &&
+      tx < this.world.map.width &&
+      ty < this.world.map.height &&
+      this.world.map.tiles[idx] === TileType.ROAD;
+    if (isAheadRoad) return false;
+
+    const aimHeading = Math.atan2(target.y - v.y, target.x - v.x);
+    const lane = snapToLane(net, v.x, v.y, aimHeading) ?? snapToLane(net, v.x, v.y);
+    if (!lane) return false;
+    const toLaneAngle = Math.atan2(lane.y - v.y, lane.x - v.x);
+    const targetHeading = Math.hypot(lane.x - v.x, lane.y - v.y) > 2.5 ? toLaneAngle : lane.angle;
+    const diff = angleDiff(targetHeading, v.angle);
+    v.angle += Math.max(-3.6 * dt, Math.min(3.6 * dt, diff * 3.5));
+    const spd = this.manager.getEffectiveMaxSpeed(v) * 0.8;
+    v.vx = Math.cos(v.angle) * spd;
+    v.vy = Math.sin(v.angle) * spd;
+    v.skidding = Math.abs(diff) > 0.45 && spd > 8.0;
+    v.braking = false;
+    v.throttleActive = true;
+    if (v.aiDriver) {
+      v.aiDriver.state = 'pursuing';
+    }
+    return true;
+  }
+
+  /**
    * 追撃中の障害物回避が必要なら実行する
    * 概要: ボックスイン中や至近距離を除き、回避モードまたは正面障害物時に障害物回避を試行する
    * 理由: 回避判定の複合条件を分離し複雑度を下げるため
@@ -894,7 +942,11 @@ export class PoliceDispatchSystem {
     if (shouldBoxInFront || dist <= 10) return false;
     const hasAvoidMode = (v.aiDriver?.avoidanceMode ?? 'none') !== 'none';
     if (!hasAvoidMode && Math.abs(diff) > 0.45) return false;
-    return this.manager.trafficManager.tryObstacleAvoidance(v, dt, policeMaxSpd, target.vehicleId, false);
+    const avoided = this.manager.trafficManager.tryObstacleAvoidance(v, dt, policeMaxSpd, target.vehicleId, false);
+    if (v.aiDriver?.state === 'braking_stop') {
+      v.aiDriver.state = 'pursuing';
+    }
+    return avoided;
   }
 
   /**
