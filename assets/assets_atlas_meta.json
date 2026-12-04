@@ -1381,6 +1381,18 @@
       "sliceH": 20,
       "sliceCount": 4
     },
+    "props/grass_clump": {
+      "path": "assets/props/grass_clump_slices.png",
+      "category": "prop",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 10,
+      "display": {
+        "widthMeters": 1.2,
+        "lengthMeters": 1.2,
+        "heightMeters": 0.7
+      }
+    },
     "props/guard_rail": {
       "path": "assets/props/guard_rail_slices.png",
       "category": "prop",

@@ -860,6 +860,16 @@
     "notes": "4 slices 16x20px outline-stripped"
   },
   {
+    "assetPath": "assets/props/grass_clump_slices.png",
+    "category": "prop",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "10 slices 16x16px outline-stripped"
+  },
+  {
     "assetPath": "assets/props/guard_rail_slices.png",
     "category": "prop",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -1410,6 +1420,36 @@
     "notes": "NPC/player vehicle run-over impact SFX (MP3)"
   },
   {
+    "assetPath": "assets/sfx/rocket_loop.wav",
+    "category": "se",
+    "sourceName": "Pixabay (Rocket Loop)",
+    "sourceUrl": "https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-rocket-loop-99748/",
+    "author": "freesound_community",
+    "licenseType": "Pixabay Content License",
+    "attributionRequired": false,
+    "notes": "Rocket launcher projectile in-flight loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/player_blown_scream.wav",
+    "category": "se",
+    "sourceName": "Pixabay (Man Pain Scream)",
+    "sourceUrl": "https://pixabay.com/ja/sound-effects/%E4%BA%BA-man-pain-scream-567203/",
+    "author": "Universfield",
+    "licenseType": "Pixabay Content License",
+    "attributionRequired": false,
+    "notes": "Player blown up by explosion scream (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/match_start_applause.wav",
+    "category": "se",
+    "sourceName": "Pixabay (Applause Sound Effect)",
+    "sourceUrl": "https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-applause-sound-effect-521104/",
+    "author": "pwlpl",
+    "licenseType": "Pixabay Content License",
+    "attributionRequired": false,
+    "notes": "Match start applause (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
     "assetPath": "assets/bgm/radio_kirakira.ogg",
     "category": "bgm",
     "sourceName": "MusMus",
@@ -1458,6 +1498,16 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "64x64 sidewalk & base ground tile"
+  },
+  {
+    "assetPath": "assets/terrain/plaza_pavement.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Terrain/Road Texture)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "64x64 station plaza tiled stone pavement"
   },
   {
     "assetPath": "assets/terrain/road_asphalt.png",
@@ -1548,5 +1598,25 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "256x128px 8x4 grid (32x32px cells): fire_plume 8F, fireball 6F, smoke_plume 4F, fire_puff, core_flash, blast_ring, spark, muzzle_flash, debris, water_splash"
+  },
+  {
+    "assetPath": "assets/buildings/building_atlas.png",
+    "category": "building",
+    "sourceName": "Self-made (Procedural 4-view Building Module Atlas)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "128x416 packed 4-view building modules (13 modules)"
+  },
+  {
+    "assetPath": "assets/terrain/grass_shells.png",
+    "category": "terrain",
+    "sourceName": "Self-made (Procedural Grass Shell Cross-Section)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "16x32x32 grass shell cross-section strip"
   }
 ]
