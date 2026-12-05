@@ -5,8 +5,8 @@
     "id": "tokyo",
     "name": "東京・皇居外苑エリア",
     "description": "広い大通りとお濠を巡る高速チェイス（2〜6人）",
-    "chunksX": 3,
-    "chunksY": 2,
+    "chunksX": 5,
+    "chunksY": 4,
     "seed": 303,
     "hasCircularTrain": false,
     "biomes": [
@@ -19,7 +19,11 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "policeCarRatio": 150,
-        "policePedRatio": 130
+        "policePedRatio": 130,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100
       },
       {
         "id": "marunouchi_cbd",
@@ -30,7 +34,12 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "goodCarRatio": 500,
-        "policeCarRatio": 120
+        "policeCarRatio": 120,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       },
       {
         "id": "shibuya_neon",
@@ -41,7 +50,11 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "gangCarRatio": 120,
-        "gangCharRatio": 140
+        "gangCharRatio": 140,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "policePedRatio": 80
       },
       {
         "id": "shinjuku_west",
@@ -50,7 +63,12 @@
         "carDensity": 800,
         "pedDensity": 850,
         "carMultiplier": 1,
-        "pedMultiplier": 1
+        "pedMultiplier": 1,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       },
       {
         "id": "akiba_rail",
@@ -59,7 +77,12 @@
         "carDensity": 650,
         "pedDensity": 850,
         "carMultiplier": 1,
-        "pedMultiplier": 1
+        "pedMultiplier": 1,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       },
       {
         "id": "bunkyo_hill",
@@ -68,7 +91,12 @@
         "carDensity": 450,
         "pedDensity": 500,
         "carMultiplier": 1,
-        "pedMultiplier": 1
+        "pedMultiplier": 1,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       },
       {
         "id": "ueno_shitamachi",
@@ -79,7 +107,10 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "muggerRatio": 90,
-        "gangCharRatio": 150
+        "gangCharRatio": 150,
+        "carthiefRatio": 50,
+        "elvisRatio": 20,
+        "policePedRatio": 80
       },
       {
         "id": "bay_warehouse",
@@ -90,9 +121,15 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "badCarRatio": 550,
-        "gangCarRatio": 150
+        "gangCarRatio": 150,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       }
-    ]
+    ],
+    "hasBorderPadding": true
   },
   "style": {
     "buildingStyle": "v2_window_box"
@@ -100,169 +137,169 @@
   "nodes": [
     {
       "id": "node_0_0",
-      "x": 32,
-      "y": 32,
+      "x": 232,
+      "y": 232,
       "z": 3,
       "hasTrafficLight": true
     },
     {
       "id": "node_1_0",
-      "x": 112,
-      "y": 32,
+      "x": 312,
+      "y": 232,
       "z": 3,
       "hasTrafficLight": false
     },
     {
       "id": "node_2_0",
-      "x": 192,
-      "y": 32,
+      "x": 392,
+      "y": 232,
       "z": 1.5,
       "hasTrafficLight": true
     },
     {
       "id": "node_3_0",
-      "x": 272,
-      "y": 32,
+      "x": 472,
+      "y": 232,
       "z": 1.5,
       "hasTrafficLight": false
     },
     {
       "id": "node_4_0",
-      "x": 352,
-      "y": 32,
+      "x": 552,
+      "y": 232,
       "z": 1.5,
       "hasTrafficLight": true
     },
     {
       "id": "node_5_0",
-      "x": 432,
-      "y": 32,
+      "x": 632,
+      "y": 232,
       "z": 1.5,
       "hasTrafficLight": false
     },
     {
       "id": "node_0_1",
-      "x": 32,
-      "y": 112,
+      "x": 232,
+      "y": 312,
       "z": 3,
       "hasTrafficLight": false
     },
     {
       "id": "node_1_1",
-      "x": 112,
-      "y": 112,
+      "x": 312,
+      "y": 312,
       "z": 3,
       "hasTrafficLight": true
     },
     {
       "id": "node_2_1",
-      "x": 192,
-      "y": 112,
+      "x": 392,
+      "y": 312,
       "z": 1.5,
       "hasTrafficLight": false
     },
     {
       "id": "node_3_1",
-      "x": 272,
-      "y": 112,
+      "x": 472,
+      "y": 312,
       "z": 1.5,
       "hasTrafficLight": true
     },
     {
       "id": "node_4_1",
-      "x": 352,
-      "y": 112,
+      "x": 552,
+      "y": 312,
       "z": 1.5,
       "hasTrafficLight": false
     },
     {
       "id": "node_5_1",
-      "x": 432,
-      "y": 112,
+      "x": 632,
+      "y": 312,
       "z": 1.5,
       "hasTrafficLight": true
     },
     {
       "id": "node_0_2",
-      "x": 32,
-      "y": 192,
+      "x": 232,
+      "y": 392,
       "z": 1.5,
       "hasTrafficLight": true
     },
     {
       "id": "node_1_2",
-      "x": 112,
-      "y": 192,
+      "x": 312,
+      "y": 392,
       "z": 1.5,
       "hasTrafficLight": false
     },
     {
       "id": "node_2_2",
-      "x": 192,
-      "y": 192,
+      "x": 392,
+      "y": 392,
       "z": 0,
       "hasTrafficLight": true
     },
     {
       "id": "node_3_2",
-      "x": 272,
-      "y": 192,
+      "x": 472,
+      "y": 392,
       "z": 0,
       "hasTrafficLight": false
     },
     {
       "id": "node_4_2",
-      "x": 352,
-      "y": 192,
+      "x": 552,
+      "y": 392,
       "z": 0,
       "hasTrafficLight": true
     },
     {
       "id": "node_5_2",
-      "x": 432,
-      "y": 192,
+      "x": 632,
+      "y": 392,
       "z": 0,
       "hasTrafficLight": false
     },
     {
       "id": "node_0_3",
-      "x": 32,
-      "y": 272,
+      "x": 232,
+      "y": 472,
       "z": 1.5,
       "hasTrafficLight": false
     },
     {
       "id": "node_1_3",
-      "x": 112,
-      "y": 272,
+      "x": 312,
+      "y": 472,
       "z": 1.5,
       "hasTrafficLight": true
     },
     {
       "id": "node_2_3",
-      "x": 192,
-      "y": 272,
+      "x": 392,
+      "y": 472,
       "z": 1.5,
       "hasTrafficLight": false
     },
     {
       "id": "node_3_3",
-      "x": 272,
-      "y": 272,
+      "x": 472,
+      "y": 472,
       "z": 1.5,
       "hasTrafficLight": true
     },
     {
       "id": "node_4_3",
-      "x": 352,
-      "y": 272,
+      "x": 552,
+      "y": 472,
       "z": 0,
       "hasTrafficLight": false
     },
     {
       "id": "node_5_3",
-      "x": 432,
-      "y": 272,
+      "x": 632,
+      "y": 472,
       "z": 0,
       "hasTrafficLight": true
     }
@@ -774,20 +811,20 @@
       "seed": 303,
       "polygon": [
         [
-          176,
-          128
+          376,
+          328
         ],
         [
-          316,
-          128
+          516,
+          328
         ],
         [
-          316,
-          252
+          516,
+          452
         ],
         [
-          176,
-          252
+          376,
+          452
         ]
       ]
     }
@@ -824,572 +861,12 @@
       "slopeSouth": true
     },
     {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
       "z": 3,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
       "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 3,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
-      "slopeEast": true,
-      "slopeSouth": true
-    },
-    {
-      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -1544,6 +1021,5001 @@
       "slopeSouth": true
     },
     {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 3,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
       "z": 0,
       "slopeEast": true,
       "slopeSouth": true
@@ -1559,77 +6031,77 @@
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -1659,7 +6131,7 @@
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -1754,6 +6226,11 @@
       "slopeSouth": true
     },
     {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
       "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
@@ -1784,72 +6261,72 @@
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -1874,62 +6351,62 @@
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -1954,42 +6431,42 @@
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -2114,42 +6591,42 @@
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -2174,62 +6651,62 @@
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -2254,42 +6731,42 @@
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -2414,42 +6891,42 @@
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -2474,62 +6951,62 @@
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 1.5,
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -2554,42 +7031,42 @@
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
     {
-      "z": 0,
+      "z": 1.5,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -2650,6 +7127,46 @@
     },
     {
       "z": 1.5,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
+      "slopeEast": true,
+      "slopeSouth": true
+    },
+    {
+      "z": 0,
       "slopeEast": true,
       "slopeSouth": true
     },
@@ -2718,8 +7235,8 @@
     {
       "id": "bulk_tl_node_0_0",
       "kind": "traffic_light",
-      "x": 40,
-      "y": 40,
+      "x": 240,
+      "y": 240,
       "z": 3,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2727,8 +7244,8 @@
     {
       "id": "bulk_tl_node_2_0",
       "kind": "traffic_light",
-      "x": 200,
-      "y": 40,
+      "x": 400,
+      "y": 240,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2736,8 +7253,8 @@
     {
       "id": "bulk_tl_node_4_0",
       "kind": "traffic_light",
-      "x": 360,
-      "y": 40,
+      "x": 560,
+      "y": 240,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2745,8 +7262,8 @@
     {
       "id": "bulk_tl_node_1_1",
       "kind": "traffic_light",
-      "x": 120,
-      "y": 120,
+      "x": 320,
+      "y": 320,
       "z": 3,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2754,8 +7271,8 @@
     {
       "id": "bulk_tl_node_3_1",
       "kind": "traffic_light",
-      "x": 280,
-      "y": 120,
+      "x": 480,
+      "y": 320,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2763,8 +7280,8 @@
     {
       "id": "bulk_tl_node_5_1",
       "kind": "traffic_light",
-      "x": 440,
-      "y": 120,
+      "x": 640,
+      "y": 320,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2772,8 +7289,8 @@
     {
       "id": "bulk_tl_node_0_2",
       "kind": "traffic_light",
-      "x": 40,
-      "y": 200,
+      "x": 240,
+      "y": 400,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2781,8 +7298,8 @@
     {
       "id": "bulk_tl_node_2_2",
       "kind": "traffic_light",
-      "x": 200,
-      "y": 200,
+      "x": 400,
+      "y": 400,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2790,8 +7307,8 @@
     {
       "id": "bulk_tl_node_4_2",
       "kind": "traffic_light",
-      "x": 360,
-      "y": 200,
+      "x": 560,
+      "y": 400,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2799,8 +7316,8 @@
     {
       "id": "bulk_tl_node_1_3",
       "kind": "traffic_light",
-      "x": 120,
-      "y": 280,
+      "x": 320,
+      "y": 480,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2808,8 +7325,8 @@
     {
       "id": "bulk_tl_node_3_3",
       "kind": "traffic_light",
-      "x": 280,
-      "y": 280,
+      "x": 480,
+      "y": 480,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2817,8 +7334,8 @@
     {
       "id": "bulk_tl_node_5_3",
       "kind": "traffic_light",
-      "x": 440,
-      "y": 280,
+      "x": 640,
+      "y": 480,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2826,8 +7343,8 @@
     {
       "id": "bulk_lamp_road_h_0_0",
       "kind": "lamp",
-      "x": 72,
-      "y": 37,
+      "x": 272,
+      "y": 237,
       "z": 3,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -2835,8 +7352,8 @@
     {
       "id": "bulk_vend_road_h_0_0",
       "kind": "vending",
-      "x": 72,
-      "y": 27,
+      "x": 272,
+      "y": 227,
       "z": 3,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -2844,8 +7361,8 @@
     {
       "id": "bulk_pk_road_h_0_0",
       "kind": "pickup_weapon",
-      "x": 72,
-      "y": 40,
+      "x": 272,
+      "y": 240,
       "z": 3,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -2854,8 +7371,8 @@
     {
       "id": "bulk_lamp_road_v_0_0",
       "kind": "lamp",
-      "x": 27,
-      "y": 72,
+      "x": 227,
+      "y": 272,
       "z": 3,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2863,8 +7380,8 @@
     {
       "id": "bulk_vend_road_v_0_0",
       "kind": "vending",
-      "x": 37,
-      "y": 72,
+      "x": 237,
+      "y": 272,
       "z": 3,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -2872,8 +7389,8 @@
     {
       "id": "bulk_pk_road_v_0_0",
       "kind": "pickup_weapon",
-      "x": 24,
-      "y": 72,
+      "x": 224,
+      "y": 272,
       "z": 3,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -2882,8 +7399,8 @@
     {
       "id": "bulk_lamp_road_h_1_0",
       "kind": "lamp",
-      "x": 152,
-      "y": 37,
+      "x": 352,
+      "y": 237,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -2891,8 +7408,8 @@
     {
       "id": "bulk_vend_road_h_1_0",
       "kind": "vending",
-      "x": 152,
-      "y": 27,
+      "x": 352,
+      "y": 227,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -2900,8 +7417,8 @@
     {
       "id": "bulk_pk_road_h_1_0",
       "kind": "pickup_weapon",
-      "x": 152,
-      "y": 40,
+      "x": 352,
+      "y": 240,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -2910,8 +7427,8 @@
     {
       "id": "bulk_lamp_road_v_1_0",
       "kind": "lamp",
-      "x": 104,
-      "y": 72,
+      "x": 304,
+      "y": 272,
       "z": 3,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2919,8 +7436,8 @@
     {
       "id": "bulk_vend_road_v_1_0",
       "kind": "vending",
-      "x": 121,
-      "y": 72,
+      "x": 321,
+      "y": 272,
       "z": 3,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -2928,8 +7445,8 @@
     {
       "id": "bulk_pk_road_v_1_0",
       "kind": "pickup_weapon",
-      "x": 101,
-      "y": 72,
+      "x": 301,
+      "y": 272,
       "z": 3,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -2938,8 +7455,8 @@
     {
       "id": "bulk_lamp_road_h_2_0",
       "kind": "lamp",
-      "x": 232,
-      "y": 37,
+      "x": 432,
+      "y": 237,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -2947,8 +7464,8 @@
     {
       "id": "bulk_vend_road_h_2_0",
       "kind": "vending",
-      "x": 232,
-      "y": 27,
+      "x": 432,
+      "y": 227,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -2956,8 +7473,8 @@
     {
       "id": "bulk_pk_road_h_2_0",
       "kind": "pickup_weapon",
-      "x": 232,
-      "y": 40,
+      "x": 432,
+      "y": 240,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -2966,8 +7483,8 @@
     {
       "id": "bulk_lamp_road_v_2_0",
       "kind": "lamp",
-      "x": 187,
-      "y": 72,
+      "x": 387,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -2975,8 +7492,8 @@
     {
       "id": "bulk_vend_road_v_2_0",
       "kind": "vending",
-      "x": 197,
-      "y": 72,
+      "x": 397,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -2984,8 +7501,8 @@
     {
       "id": "bulk_pk_road_v_2_0",
       "kind": "pickup_weapon",
-      "x": 184,
-      "y": 72,
+      "x": 384,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -2994,8 +7511,8 @@
     {
       "id": "bulk_lamp_road_h_3_0",
       "kind": "lamp",
-      "x": 312,
-      "y": 41,
+      "x": 512,
+      "y": 241,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3003,8 +7520,8 @@
     {
       "id": "bulk_vend_road_h_3_0",
       "kind": "vending",
-      "x": 312,
-      "y": 24,
+      "x": 512,
+      "y": 224,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3012,8 +7529,8 @@
     {
       "id": "bulk_pk_road_h_3_0",
       "kind": "pickup_weapon",
-      "x": 312,
-      "y": 43,
+      "x": 512,
+      "y": 243,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3022,8 +7539,8 @@
     {
       "id": "bulk_lamp_road_v_3_0",
       "kind": "lamp",
-      "x": 259,
-      "y": 72,
+      "x": 459,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3031,8 +7548,8 @@
     {
       "id": "bulk_vend_road_v_3_0",
       "kind": "vending",
-      "x": 285,
-      "y": 72,
+      "x": 485,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3040,8 +7557,8 @@
     {
       "id": "bulk_pk_road_v_3_0",
       "kind": "pickup_weapon",
-      "x": 256,
-      "y": 72,
+      "x": 456,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3050,8 +7567,8 @@
     {
       "id": "bulk_lamp_road_h_4_0",
       "kind": "lamp",
-      "x": 392,
-      "y": 37,
+      "x": 592,
+      "y": 237,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3059,8 +7576,8 @@
     {
       "id": "bulk_vend_road_h_4_0",
       "kind": "vending",
-      "x": 392,
-      "y": 27,
+      "x": 592,
+      "y": 227,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3068,8 +7585,8 @@
     {
       "id": "bulk_pk_road_h_4_0",
       "kind": "pickup_weapon",
-      "x": 392,
-      "y": 40,
+      "x": 592,
+      "y": 240,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3078,8 +7595,8 @@
     {
       "id": "bulk_lamp_road_v_4_0",
       "kind": "lamp",
-      "x": 344,
-      "y": 72,
+      "x": 544,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3087,8 +7604,8 @@
     {
       "id": "bulk_vend_road_v_4_0",
       "kind": "vending",
-      "x": 361,
-      "y": 72,
+      "x": 561,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3096,8 +7613,8 @@
     {
       "id": "bulk_pk_road_v_4_0",
       "kind": "pickup_weapon",
-      "x": 341,
-      "y": 72,
+      "x": 541,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3106,8 +7623,8 @@
     {
       "id": "bulk_lamp_road_v_5_0",
       "kind": "lamp",
-      "x": 427,
-      "y": 72,
+      "x": 627,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3115,8 +7632,8 @@
     {
       "id": "bulk_vend_road_v_5_0",
       "kind": "vending",
-      "x": 437,
-      "y": 72,
+      "x": 637,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3124,8 +7641,8 @@
     {
       "id": "bulk_pk_road_v_5_0",
       "kind": "pickup_weapon",
-      "x": 424,
-      "y": 72,
+      "x": 624,
+      "y": 272,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3134,8 +7651,8 @@
     {
       "id": "bulk_lamp_road_h_0_1",
       "kind": "lamp",
-      "x": 72,
-      "y": 121,
+      "x": 272,
+      "y": 321,
       "z": 3,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3143,8 +7660,8 @@
     {
       "id": "bulk_vend_road_h_0_1",
       "kind": "vending",
-      "x": 72,
-      "y": 104,
+      "x": 272,
+      "y": 304,
       "z": 3,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3152,8 +7669,8 @@
     {
       "id": "bulk_pk_road_h_0_1",
       "kind": "pickup_weapon",
-      "x": 72,
-      "y": 123,
+      "x": 272,
+      "y": 323,
       "z": 3,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3162,8 +7679,8 @@
     {
       "id": "bulk_lamp_road_v_0_1",
       "kind": "lamp",
-      "x": 27,
-      "y": 152,
+      "x": 227,
+      "y": 352,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3171,8 +7688,8 @@
     {
       "id": "bulk_vend_road_v_0_1",
       "kind": "vending",
-      "x": 37,
-      "y": 152,
+      "x": 237,
+      "y": 352,
       "z": 1.5,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3180,8 +7697,8 @@
     {
       "id": "bulk_pk_road_v_0_1",
       "kind": "pickup_weapon",
-      "x": 24,
-      "y": 152,
+      "x": 224,
+      "y": 352,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3190,8 +7707,8 @@
     {
       "id": "bulk_lamp_road_h_1_1",
       "kind": "lamp",
-      "x": 152,
-      "y": 121,
+      "x": 352,
+      "y": 321,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3199,8 +7716,8 @@
     {
       "id": "bulk_vend_road_h_1_1",
       "kind": "vending",
-      "x": 152,
-      "y": 104,
+      "x": 352,
+      "y": 304,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3208,8 +7725,8 @@
     {
       "id": "bulk_pk_road_h_1_1",
       "kind": "pickup_weapon",
-      "x": 152,
-      "y": 123,
+      "x": 352,
+      "y": 323,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3218,8 +7735,8 @@
     {
       "id": "bulk_lamp_road_v_1_1",
       "kind": "lamp",
-      "x": 104,
-      "y": 152,
+      "x": 304,
+      "y": 352,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3227,8 +7744,8 @@
     {
       "id": "bulk_vend_road_v_1_1",
       "kind": "vending",
-      "x": 121,
-      "y": 152,
+      "x": 321,
+      "y": 352,
       "z": 1.5,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3236,8 +7753,8 @@
     {
       "id": "bulk_pk_road_v_1_1",
       "kind": "pickup_weapon",
-      "x": 101,
-      "y": 152,
+      "x": 301,
+      "y": 352,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3246,8 +7763,8 @@
     {
       "id": "bulk_lamp_road_h_2_1",
       "kind": "lamp",
-      "x": 232,
-      "y": 122,
+      "x": 432,
+      "y": 322,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3255,8 +7772,8 @@
     {
       "id": "bulk_vend_road_h_2_1",
       "kind": "vending",
-      "x": 232,
-      "y": 102,
+      "x": 432,
+      "y": 302,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3264,8 +7781,8 @@
     {
       "id": "bulk_pk_road_h_2_1",
       "kind": "pickup_weapon",
-      "x": 232,
-      "y": 125,
+      "x": 432,
+      "y": 325,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3274,8 +7791,8 @@
     {
       "id": "bulk_lamp_road_v_2_1",
       "kind": "lamp",
-      "x": 187,
-      "y": 152,
+      "x": 387,
+      "y": 352,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3283,8 +7800,8 @@
     {
       "id": "bulk_vend_road_v_2_1",
       "kind": "vending",
-      "x": 197,
-      "y": 152,
+      "x": 397,
+      "y": 352,
       "z": 0,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3292,8 +7809,8 @@
     {
       "id": "bulk_pk_road_v_2_1",
       "kind": "pickup_weapon",
-      "x": 184,
-      "y": 152,
+      "x": 384,
+      "y": 352,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3302,8 +7819,8 @@
     {
       "id": "bulk_lamp_road_h_3_1",
       "kind": "lamp",
-      "x": 312,
-      "y": 122,
+      "x": 512,
+      "y": 322,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3311,8 +7828,8 @@
     {
       "id": "bulk_vend_road_h_3_1",
       "kind": "vending",
-      "x": 312,
-      "y": 102,
+      "x": 512,
+      "y": 302,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3320,8 +7837,8 @@
     {
       "id": "bulk_pk_road_h_3_1",
       "kind": "pickup_weapon",
-      "x": 312,
-      "y": 125,
+      "x": 512,
+      "y": 325,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3330,8 +7847,8 @@
     {
       "id": "bulk_lamp_road_v_3_1",
       "kind": "lamp",
-      "x": 259,
-      "y": 152,
+      "x": 459,
+      "y": 352,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3339,8 +7856,8 @@
     {
       "id": "bulk_vend_road_v_3_1",
       "kind": "vending",
-      "x": 285,
-      "y": 152,
+      "x": 485,
+      "y": 352,
       "z": 0,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3348,8 +7865,8 @@
     {
       "id": "bulk_pk_road_v_3_1",
       "kind": "pickup_weapon",
-      "x": 256,
-      "y": 152,
+      "x": 456,
+      "y": 352,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3358,8 +7875,8 @@
     {
       "id": "bulk_lamp_road_h_4_1",
       "kind": "lamp",
-      "x": 392,
-      "y": 122,
+      "x": 592,
+      "y": 322,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3367,8 +7884,8 @@
     {
       "id": "bulk_vend_road_h_4_1",
       "kind": "vending",
-      "x": 392,
-      "y": 102,
+      "x": 592,
+      "y": 302,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3376,8 +7893,8 @@
     {
       "id": "bulk_pk_road_h_4_1",
       "kind": "pickup_weapon",
-      "x": 392,
-      "y": 125,
+      "x": 592,
+      "y": 325,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3386,8 +7903,8 @@
     {
       "id": "bulk_lamp_road_v_4_1",
       "kind": "lamp",
-      "x": 344,
-      "y": 152,
+      "x": 544,
+      "y": 352,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3395,8 +7912,8 @@
     {
       "id": "bulk_vend_road_v_4_1",
       "kind": "vending",
-      "x": 361,
-      "y": 152,
+      "x": 561,
+      "y": 352,
       "z": 0,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3404,8 +7921,8 @@
     {
       "id": "bulk_pk_road_v_4_1",
       "kind": "pickup_weapon",
-      "x": 341,
-      "y": 152,
+      "x": 541,
+      "y": 352,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3414,8 +7931,8 @@
     {
       "id": "bulk_lamp_road_v_5_1",
       "kind": "lamp",
-      "x": 427,
-      "y": 152,
+      "x": 627,
+      "y": 352,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3423,8 +7940,8 @@
     {
       "id": "bulk_vend_road_v_5_1",
       "kind": "vending",
-      "x": 437,
-      "y": 152,
+      "x": 637,
+      "y": 352,
       "z": 0,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3432,8 +7949,8 @@
     {
       "id": "bulk_pk_road_v_5_1",
       "kind": "pickup_weapon",
-      "x": 424,
-      "y": 152,
+      "x": 624,
+      "y": 352,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3442,8 +7959,8 @@
     {
       "id": "bulk_lamp_road_h_0_2",
       "kind": "lamp",
-      "x": 72,
-      "y": 201,
+      "x": 272,
+      "y": 401,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3451,8 +7968,8 @@
     {
       "id": "bulk_vend_road_h_0_2",
       "kind": "vending",
-      "x": 72,
-      "y": 184,
+      "x": 272,
+      "y": 384,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3460,8 +7977,8 @@
     {
       "id": "bulk_pk_road_h_0_2",
       "kind": "pickup_weapon",
-      "x": 72,
-      "y": 203,
+      "x": 272,
+      "y": 403,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3470,8 +7987,8 @@
     {
       "id": "bulk_lamp_road_v_0_2",
       "kind": "lamp",
-      "x": 27,
-      "y": 232,
+      "x": 227,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3479,8 +7996,8 @@
     {
       "id": "bulk_vend_road_v_0_2",
       "kind": "vending",
-      "x": 37,
-      "y": 232,
+      "x": 237,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3488,8 +8005,8 @@
     {
       "id": "bulk_pk_road_v_0_2",
       "kind": "pickup_weapon",
-      "x": 24,
-      "y": 232,
+      "x": 224,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3498,8 +8015,8 @@
     {
       "id": "bulk_lamp_road_h_1_2",
       "kind": "lamp",
-      "x": 152,
-      "y": 201,
+      "x": 352,
+      "y": 401,
       "z": 0.05999999999999872,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3507,8 +8024,8 @@
     {
       "id": "bulk_vend_road_h_1_2",
       "kind": "vending",
-      "x": 152,
-      "y": 184,
+      "x": 352,
+      "y": 384,
       "z": 0,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3516,8 +8033,8 @@
     {
       "id": "bulk_pk_road_h_1_2",
       "kind": "pickup_weapon",
-      "x": 152,
-      "y": 203,
+      "x": 352,
+      "y": 403,
       "z": 0.17999999999999883,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3526,8 +8043,8 @@
     {
       "id": "bulk_lamp_road_v_1_2",
       "kind": "lamp",
-      "x": 104,
-      "y": 232,
+      "x": 304,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3535,8 +8052,8 @@
     {
       "id": "bulk_vend_road_v_1_2",
       "kind": "vending",
-      "x": 121,
-      "y": 232,
+      "x": 321,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3544,8 +8061,8 @@
     {
       "id": "bulk_pk_road_v_1_2",
       "kind": "pickup_weapon",
-      "x": 101,
-      "y": 232,
+      "x": 301,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3554,8 +8071,8 @@
     {
       "id": "bulk_lamp_road_h_2_2",
       "kind": "lamp",
-      "x": 232,
-      "y": 202,
+      "x": 432,
+      "y": 402,
       "z": 0.1200000000000001,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3563,8 +8080,8 @@
     {
       "id": "bulk_vend_road_h_2_2",
       "kind": "vending",
-      "x": 232,
-      "y": 182,
+      "x": 432,
+      "y": 382,
       "z": 0,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3572,8 +8089,8 @@
     {
       "id": "bulk_pk_road_h_2_2",
       "kind": "pickup_weapon",
-      "x": 232,
-      "y": 205,
+      "x": 432,
+      "y": 405,
       "z": 0.29999999999999893,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3582,8 +8099,8 @@
     {
       "id": "bulk_lamp_road_v_2_2",
       "kind": "lamp",
-      "x": 187,
-      "y": 232,
+      "x": 387,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3591,8 +8108,8 @@
     {
       "id": "bulk_vend_road_v_2_2",
       "kind": "vending",
-      "x": 197,
-      "y": 232,
+      "x": 397,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3600,8 +8117,8 @@
     {
       "id": "bulk_pk_road_v_2_2",
       "kind": "pickup_weapon",
-      "x": 184,
-      "y": 232,
+      "x": 384,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3610,8 +8127,8 @@
     {
       "id": "bulk_lamp_road_h_3_2",
       "kind": "lamp",
-      "x": 312,
-      "y": 205,
+      "x": 512,
+      "y": 405,
       "z": 0,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3619,8 +8136,8 @@
     {
       "id": "bulk_vend_road_h_3_2",
       "kind": "vending",
-      "x": 312,
-      "y": 179,
+      "x": 512,
+      "y": 379,
       "z": 0,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3628,8 +8145,8 @@
     {
       "id": "bulk_pk_road_h_3_2",
       "kind": "pickup_weapon",
-      "x": 312,
-      "y": 208,
+      "x": 512,
+      "y": 408,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3638,8 +8155,8 @@
     {
       "id": "bulk_lamp_road_v_3_2",
       "kind": "lamp",
-      "x": 259,
-      "y": 232,
+      "x": 459,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3647,8 +8164,8 @@
     {
       "id": "bulk_vend_road_v_3_2",
       "kind": "vending",
-      "x": 285,
-      "y": 232,
+      "x": 485,
+      "y": 432,
       "z": 0.8999999999999995,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3656,8 +8173,8 @@
     {
       "id": "bulk_pk_road_v_3_2",
       "kind": "pickup_weapon",
-      "x": 256,
-      "y": 232,
+      "x": 456,
+      "y": 432,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3666,8 +8183,8 @@
     {
       "id": "bulk_lamp_road_h_4_2",
       "kind": "lamp",
-      "x": 392,
-      "y": 202,
+      "x": 592,
+      "y": 402,
       "z": 0,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3675,8 +8192,8 @@
     {
       "id": "bulk_vend_road_h_4_2",
       "kind": "vending",
-      "x": 392,
-      "y": 182,
+      "x": 592,
+      "y": 382,
       "z": 0,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3684,8 +8201,8 @@
     {
       "id": "bulk_pk_road_h_4_2",
       "kind": "pickup_weapon",
-      "x": 392,
-      "y": 205,
+      "x": 592,
+      "y": 405,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3694,8 +8211,8 @@
     {
       "id": "bulk_lamp_road_v_4_2",
       "kind": "lamp",
-      "x": 342,
-      "y": 232,
+      "x": 542,
+      "y": 432,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3703,8 +8220,8 @@
     {
       "id": "bulk_vend_road_v_4_2",
       "kind": "vending",
-      "x": 362,
-      "y": 232,
+      "x": 562,
+      "y": 432,
       "z": 0,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3712,8 +8229,8 @@
     {
       "id": "bulk_pk_road_v_4_2",
       "kind": "pickup_weapon",
-      "x": 340,
-      "y": 232,
+      "x": 540,
+      "y": 432,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3722,8 +8239,8 @@
     {
       "id": "bulk_lamp_road_v_5_2",
       "kind": "lamp",
-      "x": 427,
-      "y": 232,
+      "x": 627,
+      "y": 432,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3731,8 +8248,8 @@
     {
       "id": "bulk_vend_road_v_5_2",
       "kind": "vending",
-      "x": 437,
-      "y": 232,
+      "x": 637,
+      "y": 432,
       "z": 0,
       "rotationRad": 3.141592653589793,
       "heightMode": "terrain"
@@ -3740,8 +8257,8 @@
     {
       "id": "bulk_pk_road_v_5_2",
       "kind": "pickup_weapon",
-      "x": 424,
-      "y": 232,
+      "x": 624,
+      "y": 432,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3750,8 +8267,8 @@
     {
       "id": "bulk_lamp_road_h_0_3",
       "kind": "lamp",
-      "x": 72,
-      "y": 277,
+      "x": 272,
+      "y": 477,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3759,8 +8276,8 @@
     {
       "id": "bulk_vend_road_h_0_3",
       "kind": "vending",
-      "x": 72,
-      "y": 267,
+      "x": 272,
+      "y": 467,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3768,8 +8285,8 @@
     {
       "id": "bulk_pk_road_h_0_3",
       "kind": "pickup_weapon",
-      "x": 72,
-      "y": 280,
+      "x": 272,
+      "y": 480,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3778,8 +8295,8 @@
     {
       "id": "bulk_lamp_road_h_1_3",
       "kind": "lamp",
-      "x": 152,
-      "y": 277,
+      "x": 352,
+      "y": 477,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3787,8 +8304,8 @@
     {
       "id": "bulk_vend_road_h_1_3",
       "kind": "vending",
-      "x": 152,
-      "y": 267,
+      "x": 352,
+      "y": 467,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3796,8 +8313,8 @@
     {
       "id": "bulk_pk_road_h_1_3",
       "kind": "pickup_weapon",
-      "x": 152,
-      "y": 280,
+      "x": 352,
+      "y": 480,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3806,8 +8323,8 @@
     {
       "id": "bulk_lamp_road_h_2_3",
       "kind": "lamp",
-      "x": 232,
-      "y": 277,
+      "x": 432,
+      "y": 477,
       "z": 1.5,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3815,8 +8332,8 @@
     {
       "id": "bulk_vend_road_h_2_3",
       "kind": "vending",
-      "x": 232,
-      "y": 267,
+      "x": 432,
+      "y": 467,
       "z": 1.5,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3824,8 +8341,8 @@
     {
       "id": "bulk_pk_road_h_2_3",
       "kind": "pickup_weapon",
-      "x": 232,
-      "y": 280,
+      "x": 432,
+      "y": 480,
       "z": 1.5,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3834,8 +8351,8 @@
     {
       "id": "bulk_lamp_road_h_3_3",
       "kind": "lamp",
-      "x": 312,
-      "y": 281,
+      "x": 512,
+      "y": 481,
       "z": 0,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3843,8 +8360,8 @@
     {
       "id": "bulk_vend_road_h_3_3",
       "kind": "vending",
-      "x": 312,
-      "y": 264,
+      "x": 512,
+      "y": 464,
       "z": 0,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3852,8 +8369,8 @@
     {
       "id": "bulk_pk_road_h_3_3",
       "kind": "pickup_weapon",
-      "x": 312,
-      "y": 283,
+      "x": 512,
+      "y": 483,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3862,8 +8379,8 @@
     {
       "id": "bulk_lamp_road_h_4_3",
       "kind": "lamp",
-      "x": 392,
-      "y": 277,
+      "x": 592,
+      "y": 477,
       "z": 0,
       "rotationRad": -1.5707963267948966,
       "heightMode": "terrain"
@@ -3871,8 +8388,8 @@
     {
       "id": "bulk_vend_road_h_4_3",
       "kind": "vending",
-      "x": 392,
-      "y": 267,
+      "x": 592,
+      "y": 467,
       "z": 0,
       "rotationRad": 1.5707963267948966,
       "heightMode": "terrain"
@@ -3880,8 +8397,8 @@
     {
       "id": "bulk_pk_road_h_4_3",
       "kind": "pickup_weapon",
-      "x": 392,
-      "y": 280,
+      "x": 592,
+      "y": 480,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain",
@@ -3890,8 +8407,8 @@
     {
       "id": "bulk_paint_shop_1",
       "kind": "paint_shop",
-      "x": 72,
-      "y": 72,
+      "x": 272,
+      "y": 272,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
@@ -3899,11 +8416,12 @@
     {
       "id": "bulk_crusher_1",
       "kind": "crusher",
-      "x": 152,
-      "y": 72,
+      "x": 352,
+      "y": 272,
       "z": 0,
       "rotationRad": 0,
       "heightMode": "terrain"
     }
-  ]
+  ],
+  "chunkBiomes": {}
 }
