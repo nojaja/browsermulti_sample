@@ -1,5 +1,6 @@
 import type { WalkSurfaceIndex } from '../../../domain/road/walkSurface';
 import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
+import { pointInPolygon } from '../../map/MapCompiler';
 import {
   BIOME_LIST,
   type BiomeId,
@@ -77,6 +78,54 @@ function buildBuildingSpatialIndex(boxes: BuildingCollisionBox[]): Map<number, B
 
 /** 空配列の共有定数（不要な配列アロケーション回避用） */
 const EMPTY_BUILDING_BOXES: BuildingCollisionBox[] = [];
+
+/**
+ * 建物ボックスの有効性判定（TileType.BUILDING 確認）に使う内部代表座標を返す
+ * @param box 建物ボックス
+ * @returns 代表座標
+ */
+function getBoxReferencePoint(box: BuildingCollisionBox): { x: number; y: number } {
+  const poly = box.polygon;
+  if (poly && poly.length >= 3) {
+    let sx = 0;
+    let sy = 0;
+    for (const [px, py] of poly) {
+      sx += px;
+      sy += py;
+    }
+    return { x: sx / poly.length, y: sy / poly.length };
+  }
+  return { x: (box.minX + box.maxX) * 0.5, y: (box.minY + box.maxY) * 0.5 };
+}
+
+/**
+ * 円 (cx, cy, radius) と凸多角形が交差するか厳密に判定する（R面・斜め壁との隙間を無くすため）
+ * @param cx 円中心 X
+ * @param cy 円中心 Y
+ * @param radius 円半径
+ * @param poly 凸多角形頂点列
+ * @returns 交差する場合は true
+ */
+function circleIntersectsConvexPolygon(
+  cx: number,
+  cy: number,
+  radius: number,
+  poly: ReadonlyArray<readonly [number, number]>,
+): boolean {
+  if (pointInPolygon(cx, cy, poly)) return true;
+  const rSq = radius * radius;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i];
+    const [bx, by] = poly[(i + 1) % poly.length];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / lenSq)) : 0;
+    const distSq = (cx - (ax + dx * t)) ** 2 + (cy - (ay + dy * t)) ** 2;
+    if (distSq < rSq) return true;
+  }
+  return false;
+}
 
 /**
  * マップのタイル種別・バイオーム・地面高度・スロープ接続・建物遮蔽および
@@ -369,9 +418,16 @@ export class MapCollisionQuery {
     maxY: number,
   ): boolean {
     if (!list) return false;
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    const radius = (maxX - minX) * 0.5;
     for (const box of list) {
       if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
-      if (this.getTileAtWorld((box.minX + box.maxX) * 0.5, (box.minY + box.maxY) * 0.5) === TileType.BUILDING) {
+      if (box.polygon && box.polygon.length >= 3 && !circleIntersectsConvexPolygon(cx, cy, radius, box.polygon)) {
+        continue;
+      }
+      const ref = getBoxReferencePoint(box);
+      if (this.getTileAtWorld(ref.x, ref.y) === TileType.BUILDING) {
         return true;
       }
     }
@@ -460,7 +516,8 @@ export class MapCollisionQuery {
     for (const box of list) {
       if (seen.has(box)) continue;
       if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
-      if (this.getTileAtWorld((box.minX + box.maxX) * 0.5, (box.minY + box.maxY) * 0.5) !== TileType.BUILDING) continue;
+      const ref = getBoxReferencePoint(box);
+      if (this.getTileAtWorld(ref.x, ref.y) !== TileType.BUILDING) continue;
       seen.add(box);
       result.push(box);
     }
@@ -828,6 +885,20 @@ export class MapCollisionQuery {
   }
 
   /**
+   * 座標が建物・段差・境界外と重ならずアクターのリスポーンに安全か判定する
+   * @param x 候補 X 座標
+   * @param y 候補 Y 座標
+   * @returns 安全なら true
+   */
+  private isSafeForActorSpawn(x: number, y: number): boolean {
+    const pb = this.map.playableBounds;
+    if (pb?.hasBorder && (x < pb.minX + 0.6 || x > pb.maxX - 0.6 || y < pb.minY + 0.6 || y > pb.maxY - 0.6)) {
+      return false;
+    }
+    return !this.isPointBlocked(x, y, 0.6, this.getGroundElevationAt(x, y));
+  }
+
+  /**
    * スポーン候補点の安全度評価更新。
    * 候補座標と他プレイヤーの最短距離を算出し、可視範囲外・フォールバックの最適候補を更新する。
    * 固定スポーンと歩道タイルの両方で同一の評価ロジックを共有し重複を防ぐため切り出している。
@@ -842,6 +913,7 @@ export class MapCollisionQuery {
     excludePlayerId: string | undefined,
     state: SpawnSearchState,
   ): void {
+    if (!this.isSafeForActorSpawn(x, y)) return;
     const minDist = this.minDistanceToPlayers(x, y, excludePlayerId);
     if (!state.bestFallback || minDist > state.bestFallback.minDist) {
       state.bestFallback = { x, y, minDist };
@@ -887,8 +959,9 @@ export class MapCollisionQuery {
    * @returns 選択されたスポーン座標
    */
   selectSafeSpawnPoint(excludePlayerId?: string): { x: number; y: number } {
-    if (!this.hasOtherPlayers(excludePlayerId)) {
-      return this.pickRandomSpawn(this.map.spawnPoints);
+    const safeSpawns = this.map.spawnPoints.filter((sp) => this.isSafeForActorSpawn(sp.x, sp.y));
+    if (!this.hasOtherPlayers(excludePlayerId) && safeSpawns.length > 0) {
+      return this.pickRandomSpawn(safeSpawns);
     }
 
     const state: SpawnSearchState = {
@@ -896,7 +969,7 @@ export class MapCollisionQuery {
       bestFallback: null,
     };
 
-    for (const sp of this.map.spawnPoints) {
+    for (const sp of safeSpawns) {
       this.evaluateSpawnCandidate(sp.x, sp.y, excludePlayerId, state);
     }
 
@@ -904,14 +977,15 @@ export class MapCollisionQuery {
       return this.pickRandomSpawn(state.outsideCandidates);
     }
 
-    // 固定スポーン候補がすべて可視範囲内の場合はマップ内の歩道・公園タイルから探索
+    // 固定スポーン候補がすべて可視範囲内または建物内の場合はマップ内の歩道・公園タイルから探索
     this.searchWalkableTilesForSpawn(excludePlayerId, state);
 
     if (state.outsideCandidates.length > 0) {
       return this.pickRandomSpawn(state.outsideCandidates);
     }
-    return state.bestFallback
-      ? { x: state.bestFallback.x, y: state.bestFallback.y }
-      : this.pickRandomSpawn(this.map.spawnPoints);
+    if (state.bestFallback) {
+      return { x: state.bestFallback.x, y: state.bestFallback.y };
+    }
+    return safeSpawns.length > 0 ? this.pickRandomSpawn(safeSpawns) : this.pickRandomSpawn(this.map.spawnPoints);
   }
 }

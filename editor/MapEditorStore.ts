@@ -2,17 +2,14 @@ import {
   buildTerrainChunkMeshVertices,
   evaluateEdgeCenterline,
   getProjectTerrainSurface,
-  placeChunkBlocks,
   precomputeMapProject,
   resolveWorldObjects,
 } from '../domain/index';
 import { ROAD_WIDTH_METERS } from '../domain/road/profiles';
 import {
   type AssetManifest,
-  type BlueprintSlot,
   CHUNK_METERS,
   type MapProject,
-  PLACEMENT_BLOCK_METERS,
 } from '../domain/schema/mapSchema';
 import { OBJECT_KIND_META } from './objectKindMeta';
 
@@ -235,10 +232,8 @@ export class MapEditorStore {
       maxY: (centerCy + 2) * CHUNK_METERS,
     };
     const boxes = [
-      // 共通ドメイン resolveWorldObjects による統一オブジェクト出力
+      // 共通ドメイン resolveWorldObjects による統一オブジェクト出力（旧自動配置ビルは廃止）
       ...this.buildObjectBoxes(bounds, manifest),
-      // 周辺 3x3 チャンク内の自動配置ビル (placeChunkBlocks)
-      ...this.buildAutoBuildingBoxes(chunks, manifest),
     ];
     return { chunks, boxes, roadRibbons: this.buildRoadRibbons(bounds) };
   }
@@ -352,39 +347,6 @@ export class MapEditorStore {
    * @param manifest アセットマニフェスト（building* を最大 12 件まで候補にする）
    * @returns 自動配置された建物ボックス
    */
-  private buildAutoBuildingBoxes(chunks: Simple3DPreviewSceneData['chunks'], manifest: AssetManifest): PreviewBox[] {
-    const bldgPool: BlueprintSlot[] = Object.values(manifest.items)
-      .filter((item) => item.assetId.startsWith('building'))
-      .slice(0, 12)
-      .map((item) => ({
-        assetId: item.assetId,
-        weight: 1,
-        span: item.spanBlocks,
-        alignToRoad: Boolean(item.alignToRoad),
-      }));
-    if (bldgPool.length === 0) return [];
-    const boxes: PreviewBox[] = [];
-    for (const c of chunks) {
-      for (const b of placeChunkBlocks(this.project, c.cx, c.cy, bldgPool)) {
-        const item = manifest.items[b.assetId];
-        if (!item) continue;
-        const bx = c.cx * CHUNK_METERS + (b.bx + 0.5) * PLACEMENT_BLOCK_METERS;
-        const by = c.cy * CHUNK_METERS + (b.by + 0.5) * PLACEMENT_BLOCK_METERS;
-        boxes.push({
-          x: bx,
-          y: by,
-          z: this.groundZ(bx, by),
-          w: item.boundsMeters[0],
-          h: item.boundsMeters[1],
-          d: item.boundsMeters[2],
-          color: item.previewColor,
-          kind: 'building',
-        });
-      }
-    }
-    return boxes;
-  }
-
   /**
    * プロジェクトを整形 JSON にする
    * @returns JSON 文字列

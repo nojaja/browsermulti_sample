@@ -1,4 +1,4 @@
-import { type MapZone, TileType } from '../../map/MapData';
+import { type BiomeSpawnConfig, type MapZone, TileType } from '../../map/MapData';
 import { NpcPedestrianActor } from '../CharacterActor';
 import {
   PARAMEDIC_REVIVE_INTERVAL_SEC,
@@ -351,21 +351,20 @@ export class NpcPedestrianManager {
   }
 
   /**
-   * ゾーン別歩行者ロールの抽選
-   * 概要: MAP_ZONE の1000分率指定から歩行者NPCのロールを抽選する
-   * 理由: エリアごとの治安や特性に応じた歩行者バリエーションを再現するため
-   * @param zone - マップゾーン（null の場合は民間人を返す）
+   * ゾーンおよびバイオーム定義から歩行者ロールを抽選する
+   * @param zone - マップゾーン（null の場合はバイオーム設定または民間人を参照）
    * @param roll - 0〜1の乱数値
+   * @param biomeSpawn - バイオームスポーン設定（任意）
    * @returns 抽選された歩行者ロール
    */
-  pickPedRoleForZone(zone: MapZone | null, roll: number): NpcPedRole {
-    if (!zone) return 'civilian';
-    const muggers = Math.max(0, zone.mugger_ratio);
-    const carthiefs = Math.max(0, zone.carthief_ratio);
-    const elvis = Math.max(0, zone.elvis_ratio);
-    const gangChars = Math.max(0, zone.gang_char_ratio);
-    const policePeds = Math.max(0, zone.police_ped_ratio);
+  pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole {
+    const muggers = Math.max(0, biomeSpawn?.mugger_ratio ?? zone?.mugger_ratio ?? 0);
+    const carthiefs = Math.max(0, biomeSpawn?.carthief_ratio ?? zone?.carthief_ratio ?? 0);
+    const elvis = Math.max(0, biomeSpawn?.elvis_ratio ?? zone?.elvis_ratio ?? 0);
+    const gangChars = Math.max(0, biomeSpawn?.gang_char_ratio ?? zone?.gang_char_ratio ?? 0);
+    const policePeds = Math.max(0, biomeSpawn?.police_ped_ratio ?? zone?.police_ped_ratio ?? 0);
     const specialSum = muggers + carthiefs + elvis + gangChars + policePeds;
+    if (specialSum <= 0) return 'civilian';
     const total = Math.max(1000, specialSum);
 
     const normalizedRoll = ((roll % 1) + 1) % 1;
@@ -482,6 +481,9 @@ export class NpcPedestrianManager {
       fleeOriginY: v.y,
     });
     this.pedestrians.push(ped);
+    if (!v.exploded) {
+      v.doorTimer = Math.max(v.doorTimer, 0.4);
+    }
     v.driverId = null;
     v.isNpc = false;
     return ped;
@@ -1394,12 +1396,110 @@ export class NpcPedestrianManager {
    * @param ped - 自動車泥棒NPC
    * @param targetCar - 強奪対象車両
    */
+  /**
+   * 道路グラフから最寄りノードを起点にランダムなゴールノードまでの座標列を構築する
+   * @param startX 乗車位置 X
+   * @param startY 乗車位置 Y
+   * @returns 経路座標列（グラフ未構築時は undefined）
+   */
+  private buildRandomGraphRouteFrom(startX: number, startY: number): Array<{ x: number; y: number }> | undefined {
+    const net = this.world.laneNetwork;
+    if (!net || net.nodes.size < 2) return undefined;
+    let startId: string | null = null;
+    let bestDist = Infinity;
+    for (const [id, node] of net.nodes) {
+      const d = Math.hypot(node.x - startX, node.y - startY);
+      if (d < bestDist) {
+        bestDist = d;
+        startId = id;
+      }
+    }
+    if (!startId) return undefined;
+    const adj = this.buildLaneNodeAdjacency();
+    return this.bfsRandomGoalRoute(startId, adj);
+  }
+
+  /**
+   * LaneNetwork の経路からノード間の無向隣接リストを構築する
+   * @returns ノードIDから隣接ノードID配列へのマップ
+   */
+  private buildLaneNodeAdjacency(): Map<string, string[]> {
+    const adj = new Map<string, string[]>();
+    const net = this.world.laneNetwork;
+    if (!net) return adj;
+    for (const p of net.paths.values()) {
+      if (!p.fromNodeId || !p.toNodeId || p.fromNodeId === p.toNodeId) continue;
+      const listA = adj.get(p.fromNodeId) ?? [];
+      if (!listA.includes(p.toNodeId)) listA.push(p.toNodeId);
+      adj.set(p.fromNodeId, listA);
+      const listB = adj.get(p.toNodeId) ?? [];
+      if (!listB.includes(p.fromNodeId)) listB.push(p.fromNodeId);
+      adj.set(p.toNodeId, listB);
+    }
+    return adj;
+  }
+
+  /**
+   * BFS で起点ノードから到達可能なランダムゴールまでの座標列を返す
+   * @param startId 起点ノードID
+   * @param adj 隣接リスト
+   * @returns 座標列
+   */
+  private bfsRandomGoalRoute(startId: string, adj: Map<string, string[]>): Array<{ x: number; y: number }> | undefined {
+    const net = this.world.laneNetwork;
+    if (!net) return undefined;
+    const parent = new Map<string, string | null>([[startId, null]]);
+    const queue = [startId];
+    for (let qi = 0; qi < queue.length; qi++) {
+      const cur = queue[qi];
+      for (const nxt of adj.get(cur) ?? []) {
+        if (!parent.has(nxt)) {
+          parent.set(nxt, cur);
+          queue.push(nxt);
+        }
+      }
+    }
+    const candidates = queue.filter((id) => id !== startId);
+    if (candidates.length === 0) return undefined;
+    const goalId = candidates[Math.floor(this.world.random.next() * candidates.length)];
+    return this.reconstructNodeRoute(net.nodes, parent, goalId);
+  }
+
+  /**
+   * 親マップから目標ノードまでの座標列を復元する
+   * @param nodes レーンノードマップ
+   * @param parent BFS 親マップ
+   * @param goalId ゴールノードID
+   * @returns 座標列（2点未満なら undefined）
+   */
+  private reconstructNodeRoute(
+    nodes: Map<string, { x: number; y: number }>,
+    parent: Map<string, string | null>,
+    goalId: string,
+  ): Array<{ x: number; y: number }> | undefined {
+    const route: Array<{ x: number; y: number }> = [];
+    let cur: string | null | undefined = goalId;
+    while (cur) {
+      const node = nodes.get(cur);
+      if (node) route.push({ x: node.x, y: node.y });
+      cur = parent.get(cur);
+    }
+    route.reverse();
+    return route.length >= 2 ? route : undefined;
+  }
+
+  /**
+   * 自動車泥棒NPCが対象車両を奪って暴走運転を開始する
+   * @param ped 自動車泥棒NPC
+   * @param targetCar 対象車両
+   */
   private takeOverVehicleAsThief(ped: NpcPedestrian, targetCar: VehicleEntity): void {
     if (targetCar.isNpc && targetCar.driverId) {
       this.ejectDriverForCarjack(targetCar, ped.id, null);
     } else if (targetCar.driverId) {
       this.world.forceExitVehicle(targetCar.driverId, 2.0);
     }
+    const thiefRoutePoints = this.buildRandomGraphRouteFrom(targetCar.x, targetCar.y);
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
     targetCar.aiControlMode = 'physics';
@@ -1412,13 +1512,15 @@ export class NpcPedestrianManager {
       useCarWeapon: false,
       isAggressivePersonality: true,
       isDummyTraffic: false,
-      stateTimer: 8.0,
+      stateTimer: 45.0,
       stopLineCooldown: 0,
       lastTileKey: '',
       threatSearch: 'none',
       threatReaction: 'none',
       crewDeployed: false,
       missionOrder: null,
+      thiefRoutePoints,
+      thiefRouteIndex: 0,
     };
     ped.alive = false;
   }

@@ -1,7 +1,6 @@
-import { isWorldPointBlockedByGraph, placeChunkBlocks, resolveWorldObjects } from '../domain/index';
+import { isWorldPointBlockedByGraph, resolveWorldObjects } from '../domain/index';
 import {
   type AssetManifest,
-  type BlueprintSlot,
   CHUNK_METERS,
   getPlayableWorldBounds,
   type MapProject,
@@ -111,10 +110,9 @@ export function drawEditor2D(frame: Editor2DFrame): void {
   if (dc.activeLayer === 'chunk') drawChunkBiomes(dc);
   // 標高レイヤー: 絶対値ベース (0m=黒, MAX_ELEVATION_METERS=白) のグレースケール表示
   if (dc.activeLayer === 'elevation') drawElevationCells(dc);
-  // タイルレイヤー: 10m配置ブロックの区画役割表示 + 共通ドメイン自動配置ビルのシルエット表示
+  // タイルレイヤー: 10m配置ブロックの区画役割表示（自動配置ビルシルエットは廃止）
   if (dc.activeLayer === 'tile') {
     drawTileRoles(dc);
-    drawAutoBuildingSilhouettes(dc);
   }
   drawChunkGrid(dc);
   drawGraph(dc);
@@ -242,57 +240,6 @@ function drawTileRoles(dc: DrawContext): void {
         ctx.strokeRect(sx, sy, blockPx, blockPx);
       }
     }
-  }
-}
-
-/**
- * 処理名: 自動配置ビルのシルエット描画
- * @param dc 描画コンテキスト
- */
-function drawAutoBuildingSilhouettes(dc: DrawContext): void {
-  const { ctx, project: p, manifest } = dc;
-  ctx.globalAlpha = 0.28;
-  const bldgPool: BlueprintSlot[] = Object.values(manifest.items)
-    .filter((item) => item.assetId.startsWith('building'))
-    .slice(0, 12)
-    .map((item) => ({
-      assetId: item.assetId,
-      weight: 1,
-      span: item.spanBlocks,
-      alignToRoad: Boolean(item.alignToRoad),
-    }));
-  if (bldgPool.length > 0) {
-    for (let cy = 0; cy < p.spec.chunksY; cy++) {
-      for (let cx = 0; cx < p.spec.chunksX; cx++) {
-        drawChunkSilhouettes(dc, cx, cy, bldgPool);
-      }
-    }
-  }
-  ctx.globalAlpha = 1.0;
-}
-
-/**
- * 処理名: チャンク内の自動配置ビル描画
- * @param dc 描画コンテキスト
- * @param cx チャンク X
- * @param cy チャンク Y
- * @param bldgPool 建物ブループリント候補
- */
-function drawChunkSilhouettes(dc: DrawContext, cx: number, cy: number, bldgPool: BlueprintSlot[]): void {
-  const { ctx, manifest, zoom } = dc;
-  for (const b of placeChunkBlocks(dc.project, cx, cy, bldgPool)) {
-    const item = manifest.items[b.assetId];
-    const bw = (item?.boundsMeters[0] ?? PLACEMENT_BLOCK_METERS) * zoom;
-    const bd = (item?.boundsMeters[2] ?? PLACEMENT_BLOCK_METERS) * zoom;
-    const [sx, sy] = dc.toScreen(
-      cx * CHUNK_METERS + (b.bx + 0.5) * PLACEMENT_BLOCK_METERS,
-      cy * CHUNK_METERS + (b.by + 0.5) * PLACEMENT_BLOCK_METERS,
-    );
-    ctx.fillStyle = item?.previewColor ?? '#94a3b8';
-    ctx.fillRect(sx - bw * 0.5, sy - bd * 0.5, bw, bd);
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(sx - bw * 0.5, sy - bd * 0.5, bw, bd);
   }
 }
 

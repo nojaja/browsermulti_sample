@@ -747,6 +747,30 @@ function resolveFootprintShape(kind: BuildingKind, span: [number, number], hash:
 }
 
 /**
+ * R面・バレル型（rounded_barrel）建物の8角形フットプリント頂点列を生成する
+ * @param cx 中心 X
+ * @param cy 中心 Y
+ * @param w 幅
+ * @param d 奥行
+ * @returns 8角形頂点列
+ */
+export function buildRoundedBarrelPolygon(cx: number, cy: number, w: number, d: number): Array<[number, number]> {
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const r = Math.min(hw, hd) * 0.45;
+  return [
+    [cx - hw + r, cy + hd],
+    [cx + hw - r, cy + hd],
+    [cx + hw, cy + hd - r],
+    [cx + hw, cy - hd + r],
+    [cx + hw - r, cy - hd],
+    [cx - hw + r, cy - hd],
+    [cx - hw, cy - hd + r],
+    [cx - hw, cy + hd - r],
+  ];
+}
+
+/**
  * テトリスミノ形状の構成矩形配列を返す
  * @param cx 中心 X
  * @param cy 中心 Y
@@ -2308,6 +2332,46 @@ function buildRailStationLayers(
 }
 
 /**
+ * 線路を跨ぐ駅ビルの地上当たり判定矩形配列を構築する
+ * @param baseZ 建物基準標高
+ * @param railOffset 線路高さオフセット
+ * @param tunnelInnerHalf トンネル内半幅
+ * @param wallThick 側壁厚
+ * @param alongX 東西線路かどうか
+ * @param tx 駅中心 X
+ * @param ty 駅中心 Y
+ * @param w 駅幅
+ * @param d 駅奥行
+ * @returns 当たり判定矩形配列
+ */
+function buildRailStationCollisionParts(
+  baseZ: number,
+  railOffset: number,
+  tunnelInnerHalf: number,
+  wallThick: number,
+  alongX: boolean,
+  tx: number,
+  ty: number,
+  w: number,
+  d: number,
+): BuildingCollisionPart[] {
+  const tunnelFloorBottom = baseZ + railOffset - 0.8;
+  if (tunnelFloorBottom > baseZ + 3.0) {
+    return [{ x: tx, y: ty, w, d }];
+  }
+  const wallOffset = tunnelInnerHalf + wallThick * 0.5;
+  return alongX
+    ? [
+        { x: tx, y: ty - wallOffset, w, d: wallThick },
+        { x: tx, y: ty + wallOffset, w, d: wallThick },
+      ]
+    : [
+        { x: tx - wallOffset, y: ty, w: wallThick, d },
+        { x: tx + wallOffset, y: ty, w: wallThick, d },
+      ];
+}
+
+/**
  * 隣接駅タイル群（連結成分）から統合された 1 つの駅ビル（`station_complex`）を生成する
  * @param surface 地形表面
  * @param cx チャンク X
@@ -2377,6 +2441,17 @@ function createMergedStationBuilding(
   const ty = railInfo.alongX ? railInfo.railCenterY : y;
   const w = railInfo.alongX ? baseW : Math.max(baseW, tunnelSpan);
   const d = railInfo.alongX ? Math.max(baseD, tunnelSpan) : baseD;
+  const stationCollisionParts = buildRailStationCollisionParts(
+    baseZ,
+    railInfo.offset,
+    tunnelInnerHalf,
+    wallThick,
+    railInfo.alongX,
+    tx,
+    ty,
+    w,
+    d,
+  );
   const layers = buildRailStationLayers(baseZ, w, d, railInfo, tx, ty, wallThick, hash);
   return {
     kind: 'station_complex',
@@ -2396,7 +2471,7 @@ function createMergedStationBuilding(
     roofHeight: 0.4,
     roofColorHex: 0x475569,
     layers,
-    collisionParts: [],
+    collisionParts: stationCollisionParts,
   };
 }
 

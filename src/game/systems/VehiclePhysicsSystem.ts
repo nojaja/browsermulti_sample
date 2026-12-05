@@ -1709,6 +1709,116 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 1 軸に対する車両 OBB と凸多角形の重なり量を算出し、最小貫通候補を更新する
+   * @param v 対象車両
+   * @param poly 凸多角形頂点列
+   * @param centroidX 多角形重心 X
+   * @param centroidY 多角形重心 Y
+   * @param ax 分離軸 X（単位ベクトル）
+   * @param ay 分離軸 Y（単位ベクトル）
+   * @param halfL 車両半長
+   * @param halfW 車両半幅
+   * @param fx 車両前方向 X
+   * @param fy 車両前方向 Y
+   * @param rx 車両右方向 X
+   * @param ry 車両右方向 Y
+   * @returns 重なり量と押し出し法線（分離している場合は null）
+   */
+  private testObbPolygonAxis(
+    v: VehicleEntity,
+    poly: ReadonlyArray<readonly [number, number]>,
+    centroidX: number,
+    centroidY: number,
+    ax: number,
+    ay: number,
+    halfL: number,
+    halfW: number,
+    fx: number,
+    fy: number,
+    rx: number,
+    ry: number,
+  ): { overlap: number; nx: number; ny: number } | null {
+    const carC = v.x * ax + v.y * ay;
+    const carR = Math.abs(fx * ax + fy * ay) * halfL + Math.abs(rx * ax + ry * ay) * halfW;
+    let pMin = Infinity;
+    let pMax = -Infinity;
+    for (const [px, py] of poly) {
+      const p = px * ax + py * ay;
+      if (p < pMin) pMin = p;
+      if (p > pMax) pMax = p;
+    }
+    const overlap = Math.min(carC + carR, pMax) - Math.max(carC - carR, pMin);
+    if (overlap <= 0) return null;
+    const sign = (v.x - centroidX) * ax + (v.y - centroidY) * ay >= 0 ? 1 : -1;
+    return { overlap, nx: ax * sign, ny: ay * sign };
+  }
+
+  /**
+   * 車両 OBB と凸多角形建物との SAT 重なりを評価し、より深い貫通候補へ記録する
+   * @param v 対象車両
+   * @param poly 凸多角形頂点列
+   * @param halfL 車両半長
+   * @param halfW 車両半幅
+   * @param fx 車両前方向 X
+   * @param fy 車両前方向 Y
+   * @param rx 車両右方向 X
+   * @param ry 車両右方向 Y
+   */
+  private evaluatePolygonSatOverlap(
+    v: VehicleEntity,
+    poly: ReadonlyArray<readonly [number, number]>,
+    halfL: number,
+    halfW: number,
+    fx: number,
+    fy: number,
+    rx: number,
+    ry: number,
+  ): void {
+    let cx = 0;
+    let cy = 0;
+    for (const [px, py] of poly) {
+      cx += px;
+      cy += py;
+    }
+    cx /= poly.length;
+    cy /= poly.length;
+
+    let minOverlap = Infinity;
+    let bestNx = 0;
+    let bestNy = 0;
+
+    /**
+     * 1 本の分離軸を評価し、重なりが無ければ false を返す
+     * @param ax 分離軸 X
+     * @param ay 分離軸 Y
+     * @returns 重なりがあれば true
+     */
+    const tryAxis = (ax: number, ay: number): boolean => {
+      const hit = this.testObbPolygonAxis(v, poly, cx, cy, ax, ay, halfL, halfW, fx, fy, rx, ry);
+      if (!hit) return false;
+      if (hit.overlap < minOverlap) {
+        minOverlap = hit.overlap;
+        bestNx = hit.nx;
+        bestNy = hit.ny;
+      }
+      return true;
+    };
+
+    if (!tryAxis(fx, fy) || !tryAxis(rx, ry)) return;
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i];
+      const [bx, by] = poly[(i + 1) % poly.length];
+      const ex = bx - ax;
+      const ey = by - ay;
+      const len = Math.hypot(ex, ey);
+      if (len < 1e-6) continue;
+      if (!tryAxis(-ey / len, ex / len)) return;
+    }
+
+    this.recordDeeperSatOverlap(minOverlap, bestNx, bestNy);
+  }
+
+  /**
    * 検出された最小外部貫通が現在の最大貫通を上回る場合に記録する
    * @param overlap 最小外部貫通量
    * @param nx 法線 X
@@ -1791,6 +1901,10 @@ export class VehiclePhysicsSystem {
       v.z,
     );
     for (const box of boxes) {
+      if (box.polygon && box.polygon.length >= 3) {
+        this.evaluatePolygonSatOverlap(v, box.polygon, halfL, halfW, fx, fy, rx, ry);
+        continue;
+      }
       this.evaluateBoxSatOverlap(
         v,
         (box.minX + box.maxX) * 0.5,
@@ -2380,7 +2494,7 @@ export class VehiclePhysicsSystem {
    */
   private clampPlayerVehicleToBounds(v: VehicleEntity): void {
     const pb = this.world.map.playableBounds;
-    if (!pb?.hasBorder || v.driverId === null) return;
+    if (!pb?.hasBorder || !v.driverId || v.isNpc || !this.world.players.has(v.driverId)) return;
     const pad = VEHICLES[v.category].widthMeters * 0.5;
     const cx = clampAxisWithVelocity(v.x, v.vx, pb.minX + pad, pb.maxX - pad);
     const cy = clampAxisWithVelocity(v.y, v.vy, pb.minY + pad, pb.maxY - pad);

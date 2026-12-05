@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import type {
-  GrassClumpPlacement,
-  ParkPadDescriptor,
-  ProceduralBuildingDescriptor,
-  ProceduralBuildingLayer,
-  RetainingWallDescriptor,
-  WaterShoreCurveDescriptor,
+import {
+  buildRoundedBarrelPolygon,
+  type GrassClumpPlacement,
+  type ParkPadDescriptor,
+  type ProceduralBuildingDescriptor,
+  type ProceduralBuildingLayer,
+  type RetainingWallDescriptor,
+  type WaterShoreCurveDescriptor,
 } from '../../domain/index';
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../../domain/placement/projectedShadow';
 import { drapeTriangle } from '../../domain/terrain/terrainDrape';
@@ -177,6 +178,36 @@ function resolveModuleFaces(meta: BuildingAtlasMeta | null, moduleId: string, fa
 }
 
 /**
+ * 水平リングの天面キャップ三角形を三角形ファンで出力する
+ * @param builder ジオメトリビルダー
+ * @param ring 2D 頂点リング
+ * @param zHeight キャップのワールド Z 高さ
+ * @param cuv UV 座標
+ * @param rgb 頂点カラー
+ */
+function emitHorizontalRingCap(
+  builder: GeometryBufferBuilder,
+  ring: ReadonlyArray<Vec2>,
+  zHeight: number,
+  cuv: Vec2,
+  rgb: Rgb,
+): void {
+  if (ring.length < 3) return;
+  let cx = 0;
+  let cy = 0;
+  for (const p of ring) {
+    cx += p[0];
+    cy += p[1];
+  }
+  const center: Vec3 = [cx / ring.length, zHeight, cy / ring.length];
+  for (let i = 0; i < ring.length; i++) {
+    const p0 = ring[i];
+    const p1 = ring[(i + 1) % ring.length];
+    builder.pushTri(center, [p0[0], zHeight, p0[1]], [p1[0], zHeight, p1[1]], cuv, cuv, cuv, rgb);
+  }
+}
+
+/**
  * 2D ポリゴン（時計回り/反時計回り）の角柱側面と上面を押し出して出力する
  * @param builder ジオメトリビルダー
  * @param ring 2D 頂点列 [x, y]
@@ -207,15 +238,8 @@ function emitPrismRing(
     builder.pushQuad([p0[0], zb, p0[1]], [p1[0], zb, p1[1]], [p1[0], zt, p1[1]], [p0[0], zt, p0[1]], uvRect, rgb);
   }
   if (emitCap && ring.length >= 3) {
-    const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
-    const cy = ring.reduce((s, p) => s + p[1], 0) / ring.length;
-    const center: Vec3 = [cx, zt, cy];
     const cuv: Vec2 = [(capUv.u0 + capUv.u1) * 0.5, (capUv.v0 + capUv.v1) * 0.5];
-    for (let i = 0; i < ring.length; i++) {
-      const p0 = ring[i];
-      const p1 = ring[(i + 1) % ring.length];
-      builder.pushTri(center, [p0[0], zt, p0[1]], [p1[0], zt, p1[1]], cuv, cuv, cuv, capRgb);
-    }
+    emitHorizontalRingCap(builder, ring, zt, cuv, capRgb);
   }
 }
 
@@ -229,21 +253,11 @@ function emitPrismRing(
  * @returns 2D 頂点列
  */
 function buildFootprintRing(cx: number, cy: number, w: number, d: number, shape: string): Vec2[] {
+  if (shape === 'rounded_barrel') {
+    return buildRoundedBarrelPolygon(cx, cy, w, d);
+  }
   const hw = w * 0.5;
   const hd = d * 0.5;
-  if (shape === 'rounded_barrel') {
-    const r = Math.min(hw, hd) * 0.45;
-    return [
-      [cx - hw + r, cy + hd],
-      [cx + hw - r, cy + hd],
-      [cx + hw, cy + hd - r],
-      [cx + hw, cy - hd + r],
-      [cx + hw - r, cy - hd],
-      [cx - hw + r, cy - hd],
-      [cx - hw, cy - hd + r],
-      [cx - hw, cy + hd - r],
-    ];
-  }
   return [
     [cx - hw, cy + hd],
     [cx + hw, cy + hd],
@@ -454,6 +468,50 @@ export function buildProceduralBuildingsMesh(
   const geo = builder.build();
   if (!geo) return null;
   return new THREE.Mesh(geo, makeTexturedMat(atlasTex));
+}
+
+/**
+ * 1 棟分の X-Ray 透過時断面キャップをビルダーへ追加する
+ * @param builder ジオメトリビルダー
+ * @param b 建物記述子
+ */
+function emitBuildingXrayCap(builder: GeometryBufferBuilder, b: ProceduralBuildingDescriptor): void {
+  let topZ = b.baseZ;
+  for (const l of b.layers) {
+    topZ = Math.max(topZ, l.zBottom + l.height);
+  }
+  if (topZ <= b.baseZ + 0.3) return;
+  const capZ = Math.min(topZ - 0.15, b.baseZ + 1.85);
+  const cuv: Vec2 = [0.5, 0.5];
+  const rgb = hexToRgb(b.colorHex, 0.85);
+  if (b.footprintPolygon && b.footprintPolygon.length >= 3) {
+    emitHorizontalRingCap(builder, insetPolygonRing(b.footprintPolygon, 0.05), capZ, cuv, rgb);
+    return;
+  }
+  const parts = b.collisionParts.length > 0 ? b.collisionParts : [{ x: b.x, y: b.y, w: b.w, d: b.d }];
+  for (const p of parts) {
+    const ring = buildFootprintRing(p.x, p.y, Math.max(0.8, p.w - 0.1), Math.max(0.8, p.d - 0.1), b.footprintShape);
+    emitHorizontalRingCap(builder, ring, capZ, cuv, rgb);
+  }
+}
+
+/**
+ * X-Ray（See-Through）透過時にも建物の位置・輪郭を視認できるよう、プレイヤー高さ付近に断面キャップメッシュを生成する
+ * 柱式橋脚・ラーメン橋脚の viaductPillarCapVertices と同様に noSeeThrough を付与して透過対象外とする。
+ * @param buildings 建物記述子配列
+ * @returns 断面キャップメッシュ（頂点が無い場合は null）
+ */
+export function buildProceduralBuildingsXrayCapsMesh(buildings: ProceduralBuildingDescriptor[]): THREE.Mesh | null {
+  const builder = new GeometryBufferBuilder();
+  for (const b of buildings) {
+    emitBuildingXrayCap(builder, b);
+  }
+  const geo = builder.build();
+  if (!geo) return null;
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.userData.noSeeThrough = true;
+  mesh.userData.noOcclusion = true;
+  return mesh;
 }
 
 interface RoofEmitCtx {

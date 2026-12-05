@@ -296,6 +296,47 @@ function chooseLhtOvertakeSide(
  * @param dt - 経過時間（秒）
  * @returns 操舵ステップ情報
  */
+const SIMPLE_CHASE_RECHECK_SEC = 3.0;
+const SIMPLE_CHASE_PROB_LV1 = 0.8;
+const SIMPLE_CHASE_PROB_LV2 = 0.6;
+
+/**
+ * 手配度に応じて時間毎に単純後方追尾モードか戦術機動かを再判定する。
+ * Lv.3 以降は常に現行の戦術機動（false）、Lv.1〜2 は一定時間毎に単純後方追尾を優先抽選する。
+ * @param world - ワールド状態
+ * @param ai - ドライバーAI情報
+ * @param wantedLevel - 対象手配度
+ * @param dt - 経過時間（秒）
+ * @returns 単純後方追尾モード中なら true
+ */
+function updateSimpleChaseDecision(world: WorldState, ai: NpcDriverAI, wantedLevel: number, dt: number): boolean {
+  if (wantedLevel >= 3) {
+    ai.policeSimpleChaseMode = false;
+    ai.policeSimpleChaseTimer = 0;
+    return false;
+  }
+  ai.policeSimpleChaseTimer = (ai.policeSimpleChaseTimer ?? 0) - dt;
+  if (ai.policeSimpleChaseTimer <= 0 || ai.policeSimpleChaseMode === undefined) {
+    const prob = wantedLevel <= 1 ? SIMPLE_CHASE_PROB_LV1 : SIMPLE_CHASE_PROB_LV2;
+    ai.policeSimpleChaseMode = world.random.next() < prob;
+    ai.policeSimpleChaseTimer = SIMPLE_CHASE_RECHECK_SEC;
+  }
+  return ai.policeSimpleChaseMode;
+}
+
+/**
+ * 警察車両の戦術FSM1ステップを評価し、操舵・速度・ブレーキ指示を返す。
+ * @param world - ワールド状態
+ * @param v - 警察車両
+ * @param ai - ドライバーAI情報
+ * @param target - 対象プレイヤー
+ * @param squad - 追跡隊列
+ * @param metrics - 相対指標
+ * @param dist - ターゲット距離
+ * @param targetSpeed - ターゲット速度
+ * @param dt - 経過時間（秒）
+ * @returns 戦術操舵ステップ
+ */
 export function evaluatePoliceTacticalStep(
   world: WorldState,
   v: VehicleEntity,
@@ -309,6 +350,7 @@ export function evaluatePoliceTacticalStep(
 ): TacticalPursuitStep {
   ai.policeStateTimer = (ai.policeStateTimer ?? 0) + dt;
   ai.policeRoleLockTimer = Math.max(0, (ai.policeRoleLockTimer ?? 0) - dt);
+  const simpleChase = updateSimpleChaseDecision(world, ai, target.wantedLevel, dt);
 
   const basis = computePlayerBasis(target, targetSpeed);
   const targetVeh = target.vehicleId ? world.vehicles.get(target.vehicleId) : undefined;
@@ -325,6 +367,9 @@ export function evaluatePoliceTacticalStep(
     (m) => m.aiDriver?.policeRole === 'LEAD_CUTTER' || m.aiDriver?.policeRole === 'HEAD_ON_INTERCEPTOR',
   );
 
+  if (simpleChase && ai.policeTacticalState !== 'RECOVERY' && ai.policeTacticalState !== 'PIN_HOLD') {
+    ai.policeTacticalState = 'PURSUE';
+  }
   const state = ai.policeTacticalState ?? 'PURSUE';
   switch (state) {
     case 'HEAD_ON_INTERCEPT':
@@ -428,11 +473,13 @@ function stepPursue(
   carWid: number,
   cutInLeadDist: number,
 ): TacticalPursuitStep {
-  if (ai.policeRole === 'HEAD_ON_INTERCEPTOR' && dist < 48.0) {
-    ai.policeHeadOnApproach = true;
-    transitionTacticalState(ai, 'HEAD_ON_INTERCEPT');
-  } else if (dist < 28.0 && target.vehicleId !== null) {
-    dispatchNearPursuitState(world, ai, target, basis, m, carWid, cutInLeadDist);
+  if (!ai.policeSimpleChaseMode) {
+    if (ai.policeRole === 'HEAD_ON_INTERCEPTOR' && dist < 48.0) {
+      ai.policeHeadOnApproach = true;
+      transitionTacticalState(ai, 'HEAD_ON_INTERCEPT');
+    } else if (dist < 28.0 && target.vehicleId !== null) {
+      dispatchNearPursuitState(world, ai, target, basis, m, carWid, cutInLeadDist);
+    }
   }
 
   return {
@@ -817,8 +864,12 @@ function stepFlankSeal(
   const leadSide = blocker?.aiDriver?.policeOvertakeSide ?? 1;
   const sealSide = -leadSide;
   const bState = blocker?.aiDriver?.policeTacticalState;
-  const squeezing = bState === 'CUT_IN_BLOCK' || bState === 'PIN_HOLD';
-  const latOff = sealSide * (squeezing ? carWid * 1.1 : carWid * 1.6);
+  const isHighWanted = target.wantedLevel >= 3;
+  const squeezing = isHighWanted && (bState === 'CUT_IN_BLOCK' || bState === 'PIN_HOLD');
+  const normalLatScale = isHighWanted ? 1.6 : 1.9;
+  const latOff = sealSide * (squeezing ? carWid * 1.1 : carWid * normalLatScale);
+  const brakingNow = squeezing && targetSpeed < 4.5;
+  const cruiseSpeedMult = isHighWanted ? 0.9 : 0.78;
 
   if (squeezing && dist < carLen * 1.22 && targetSpeed < 4.0) {
     transitionTacticalState(ai, 'PIN_HOLD');
@@ -828,13 +879,13 @@ function stepFlankSeal(
     aimX: target.x + basis.pRightX * latOff,
     aimY: target.y + basis.pRightY * latOff,
     desiredAngle: null,
-    speedMult: squeezing && targetSpeed < 4.5 ? 0.3 : 0.9,
-    braking: squeezing && targetSpeed < 4.5,
-    handbraking: squeezing && targetSpeed < 4.5,
+    speedMult: brakingNow ? 0.3 : cruiseSpeedMult,
+    braking: brakingNow,
+    handbraking: brakingNow,
     skidding: false,
     anchorPinning: squeezing && dist < carLen * 1.35,
     reverseTurn: false,
-    skipObstacleAvoidance: true,
+    skipObstacleAvoidance: isHighWanted,
   };
 }
 
