@@ -1,4 +1,4 @@
-import { type MapZone, TileType } from '../../map/MapData';
+import { type BiomeSpawnConfig, type MapZone, TileType } from '../../map/MapData';
 import { NpcPedestrianActor } from '../CharacterActor';
 import {
   PARAMEDIC_REVIVE_INTERVAL_SEC,
@@ -15,6 +15,7 @@ import {
   computeVehicleObbContact,
   computeVehiclePedestrianImpactDamage,
   findVehicleTopInList,
+  isVehicleObbWithinDist,
 } from '../systems/VehiclePhysicsSystem';
 import type {
   NpcPedestrian,
@@ -49,6 +50,8 @@ const DRIVER_TO_PED_ROLE: Partial<Record<NpcDriverRole, NpcPedRole>> = {
   civilian: 'civilian',
   car_thief: 'car_thief',
 };
+
+const COS_ACTOR_CONE = Math.cos(Math.PI * 0.42);
 
 const PED_TO_DRIVER_ROLE: Partial<Record<NpcPedRole, NpcDriverRole>> = {
   gang_member: 'gang',
@@ -130,10 +133,10 @@ function spatialGridKey(gx: number, gy: number): number {
 export class NpcPedestrianManager {
   readonly pedestrians: NpcPedestrian[] = [];
   private readonly actorGrid = new Map<number, ActorCandidate[]>();
-  private readonly actorGridActiveKeys: number[] = [];
+  private readonly actorGridActiveBuckets: ActorCandidate[][] = [];
   private readonly actorCandidatePool: ActorCandidate[] = [];
   private readonly vehicleGrid = new Map<number, VehicleEntity[]>();
-  private readonly vehicleGridActiveKeys: number[] = [];
+  private readonly vehicleGridActiveBuckets: VehicleEntity[][] = [];
   private readonly alivePlayersBuf: PlayerEntity[] = [];
   private readonly corpsesBuf: Array<{ x: number; y: number }> = [];
   private bestActorDist = 0;
@@ -348,21 +351,20 @@ export class NpcPedestrianManager {
   }
 
   /**
-   * ゾーン別歩行者ロールの抽選
-   * 概要: MAP_ZONE の1000分率指定から歩行者NPCのロールを抽選する
-   * 理由: エリアごとの治安や特性に応じた歩行者バリエーションを再現するため
-   * @param zone - マップゾーン（null の場合は民間人を返す）
+   * ゾーンおよびバイオーム定義から歩行者ロールを抽選する
+   * @param zone - マップゾーン（null の場合はバイオーム設定または民間人を参照）
    * @param roll - 0〜1の乱数値
+   * @param biomeSpawn - バイオームスポーン設定（任意）
    * @returns 抽選された歩行者ロール
    */
-  pickPedRoleForZone(zone: MapZone | null, roll: number): NpcPedRole {
-    if (!zone) return 'civilian';
-    const muggers = Math.max(0, zone.mugger_ratio);
-    const carthiefs = Math.max(0, zone.carthief_ratio);
-    const elvis = Math.max(0, zone.elvis_ratio);
-    const gangChars = Math.max(0, zone.gang_char_ratio);
-    const policePeds = Math.max(0, zone.police_ped_ratio);
+  pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole {
+    const muggers = Math.max(0, biomeSpawn?.mugger_ratio ?? zone?.mugger_ratio ?? 0);
+    const carthiefs = Math.max(0, biomeSpawn?.carthief_ratio ?? zone?.carthief_ratio ?? 0);
+    const elvis = Math.max(0, biomeSpawn?.elvis_ratio ?? zone?.elvis_ratio ?? 0);
+    const gangChars = Math.max(0, biomeSpawn?.gang_char_ratio ?? zone?.gang_char_ratio ?? 0);
+    const policePeds = Math.max(0, biomeSpawn?.police_ped_ratio ?? zone?.police_ped_ratio ?? 0);
     const specialSum = muggers + carthiefs + elvis + gangChars + policePeds;
+    if (specialSum <= 0) return 'civilian';
     const total = Math.max(1000, specialSum);
 
     const normalizedRoll = ((roll % 1) + 1) % 1;
@@ -479,6 +481,9 @@ export class NpcPedestrianManager {
       fleeOriginY: v.y,
     });
     this.pedestrians.push(ped);
+    if (!v.exploded) {
+      v.doorTimer = Math.max(v.doorTimer, 0.4);
+    }
     v.driverId = null;
     v.isNpc = false;
     return ped;
@@ -516,7 +521,7 @@ export class NpcPedestrianManager {
       this.actorGrid.set(key, bucket);
     }
     if (bucket.length === 0) {
-      this.actorGridActiveKeys.push(key);
+      this.actorGridActiveBuckets.push(bucket);
     }
     bucket.push(cand);
     return poolIdx + 1;
@@ -541,11 +546,10 @@ export class NpcPedestrianManager {
    * アクター回避用の空間グリッドをフレーム開始時に再構築する。
    */
   private rebuildActorSpatialGrid(): void {
-    for (const k of this.actorGridActiveKeys) {
-      const b = this.actorGrid.get(k);
-      if (b) b.length = 0;
+    for (const b of this.actorGridActiveBuckets) {
+      b.length = 0;
     }
-    this.actorGridActiveKeys.length = 0;
+    this.actorGridActiveBuckets.length = 0;
 
     let poolIdx = this.registerPlayersToActorGrid(0);
     for (const other of this.pedestrians) {
@@ -575,7 +579,7 @@ export class NpcPedestrianManager {
           bucket = [];
           this.vehicleGrid.set(key, bucket);
         }
-        if (bucket.length === 0) this.vehicleGridActiveKeys.push(key);
+        if (bucket.length === 0) this.vehicleGridActiveBuckets.push(bucket);
         bucket.push(v);
       }
     }
@@ -585,11 +589,10 @@ export class NpcPedestrianManager {
    * 車両衝突・回避用の空間グリッドを再構築する。
    */
   private rebuildVehicleSpatialGrid(): void {
-    for (const k of this.vehicleGridActiveKeys) {
-      const b = this.vehicleGrid.get(k);
-      if (b) b.length = 0;
+    for (const b of this.vehicleGridActiveBuckets) {
+      b.length = 0;
     }
-    this.vehicleGridActiveKeys.length = 0;
+    this.vehicleGridActiveBuckets.length = 0;
 
     for (const v of this.world.vehicles.values()) {
       if (v.category !== 'train') {
@@ -795,8 +798,29 @@ export class NpcPedestrianManager {
     excludeVehicleId?: string | null,
     excludeActorId?: string | null,
   ): number {
-    const baseAngle = Math.atan2(goalY - ped.y, goalX - ped.x);
-    const goalDist = Math.hypot(goalX - ped.x, goalY - ped.y);
+    const dx = goalX - ped.x;
+    const dy = goalY - ped.y;
+    const baseAngle = Math.atan2(dy, dx);
+    const goalDist = Math.hypot(dx, dy);
+    return this.steerPedAroundObstaclesWithAngle(ped, baseAngle, goalDist, excludeVehicleId, excludeActorId);
+  }
+
+  /**
+   * 既知の目標方向角と距離を用いて歩行NPCの障害物回避操舵角を計算する
+   * @param ped 歩行NPC
+   * @param baseAngle 目標方向角
+   * @param goalDist 目標までの距離
+   * @param excludeVehicleId 除外する車両ID
+   * @param excludeActorId 除外するアクターID
+   * @returns 回避操舵後の進行方向角
+   */
+  private steerPedAroundObstaclesWithAngle(
+    ped: NpcPedestrian,
+    baseAngle: number,
+    goalDist: number,
+    excludeVehicleId?: string | null,
+    excludeActorId?: string | null,
+  ): number {
     if (goalDist < 0.5) return baseAngle;
 
     const closestVeh = this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId);
@@ -873,10 +897,7 @@ export class NpcPedestrianManager {
     const spec = VEHICLES[veh.category];
     const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + 2.3;
     if (Math.abs(ped.x - veh.x) > bound || Math.abs(ped.y - veh.y) > bound) return false;
-    return (
-      computeVehicleObbContact(lookX, lookY, 0.55, veh).surfaceDist <= 0.35 ||
-      computeVehicleObbContact(ped.x, ped.y, 0.55, veh).surfaceDist <= 0.25
-    );
+    return isVehicleObbWithinDist(lookX, lookY, veh, 0.35) || isVehicleObbWithinDist(ped.x, ped.y, veh, 0.25);
   }
 
   /**
@@ -905,14 +926,13 @@ export class NpcPedestrianManager {
 
     for (const veh of nearby) {
       if (veh.id === excludeVehicleId) continue;
-      if (!this.isVehicleBlockingAhead(ped, veh, lookX, lookY)) continue;
       const dx = veh.x - ped.x;
       const dy = veh.y - ped.y;
       const dSq = dx * dx + dy * dy;
-      if (dSq < closestDistSq) {
-        closestDistSq = dSq;
-        closestVeh = veh;
-      }
+      if (dSq >= closestDistSq) continue;
+      if (!this.isVehicleBlockingAhead(ped, veh, lookX, lookY)) continue;
+      closestDistSq = dSq;
+      closestVeh = veh;
     }
     return closestVeh;
   }
@@ -948,32 +968,49 @@ export class NpcPedestrianManager {
    * @returns 最寄り遮蔽アクターの距離と相対角（なければ null）
    */
   /**
+   * 単一の他アクターが歩行NPCの前方を遮るか判定し、最寄り候補を更新する。
+   * @param ped 歩行NPC
+   * @param cosA 目標方向角の余弦
+   * @param sinA 目標方向角の正弦
+   * @param a 判定対象アクター候補
+   */
+  private tryUpdateActorBlocker(ped: NpcPedestrian, cosA: number, sinA: number, a: ActorCandidate): void {
+    const dx = a.x - ped.x;
+    const dy = a.y - ped.y;
+    if (Math.abs(dx) >= this.bestActorDist || Math.abs(dy) >= this.bestActorDist) return;
+    const dot = dx * cosA + dy * sinA;
+    if (dot <= 0) return;
+    const crossSigned = cosA * dy - sinA * dx;
+    if (Math.abs(crossSigned) >= 0.55 + a.radius) return;
+    const dSq = dx * dx + dy * dy;
+    if (dSq <= 1e-8 || dSq >= this.bestActorDistSq) return;
+    const d = Math.sqrt(dSq);
+    if (dot >= d * COS_ACTOR_CONE) {
+      this.bestActorDist = d;
+      this.bestActorDistSq = dSq;
+      this.bestActorRelAngle = Math.atan2(crossSigned, dot);
+      this.bestActorFound = true;
+    }
+  }
+
+  /**
    * 空間グリッドの単一セルバケットから最寄りの遮蔽アクターを探索する。
    * @param ped 歩行NPC
-   * @param baseAngle 目標方向角
+   * @param cosA 目標方向角の余弦
+   * @param sinA 目標方向角の正弦
    * @param bucket セル内のアクター候補配列
    * @param excludeActorId 除外するアクターID
    */
   private scanActorBucketForBlocker(
     ped: NpcPedestrian,
-    baseAngle: number,
+    cosA: number,
+    sinA: number,
     bucket: ActorCandidate[],
     excludeActorId: string | null | undefined,
   ): void {
     for (const a of bucket) {
-      if (a.id === ped.id || a.id === excludeActorId) continue;
-      const dx = a.x - ped.x;
-      const dy = a.y - ped.y;
-      if (Math.abs(dx) >= this.bestActorDist || Math.abs(dy) >= this.bestActorDist) continue;
-      const dSq = dx * dx + dy * dy;
-      if (dSq <= 1e-8 || dSq >= this.bestActorDistSq) continue;
-      const d = Math.sqrt(dSq);
-      const rel = angleDiff(baseAngle, Math.atan2(dy, dx));
-      if (Math.abs(rel) <= Math.PI * 0.42 && Math.abs(Math.sin(rel) * d) < 0.4 + a.radius + 0.15) {
-        this.bestActorDist = d;
-        this.bestActorDistSq = dSq;
-        this.bestActorRelAngle = rel;
-        this.bestActorFound = true;
+      if (a.id !== ped.id && a.id !== excludeActorId) {
+        this.tryUpdateActorBlocker(ped, cosA, sinA, a);
       }
     }
   }
@@ -998,6 +1035,8 @@ export class NpcPedestrianManager {
     this.bestActorRelAngle = 0;
     this.bestActorFound = false;
 
+    const cosA = Math.cos(baseAngle);
+    const sinA = Math.sin(baseAngle);
     const gx0 = Math.floor((ped.x - maxDist) * INV_ACTOR_GRID_CELL);
     const gx1 = Math.floor((ped.x + maxDist) * INV_ACTOR_GRID_CELL);
     const gy0 = Math.floor((ped.y - maxDist) * INV_ACTOR_GRID_CELL);
@@ -1007,7 +1046,7 @@ export class NpcPedestrianManager {
       for (let gx = gx0; gx <= gx1; gx++) {
         const bucket = this.actorGrid.get(spatialGridKey(gx, gy));
         if (bucket && bucket.length > 0) {
-          this.scanActorBucketForBlocker(ped, baseAngle, bucket, excludeActorId);
+          this.scanActorBucketForBlocker(ped, cosA, sinA, bucket, excludeActorId);
         }
       }
     }
@@ -1357,12 +1396,110 @@ export class NpcPedestrianManager {
    * @param ped - 自動車泥棒NPC
    * @param targetCar - 強奪対象車両
    */
+  /**
+   * 道路グラフから最寄りノードを起点にランダムなゴールノードまでの座標列を構築する
+   * @param startX 乗車位置 X
+   * @param startY 乗車位置 Y
+   * @returns 経路座標列（グラフ未構築時は undefined）
+   */
+  private buildRandomGraphRouteFrom(startX: number, startY: number): Array<{ x: number; y: number }> | undefined {
+    const net = this.world.laneNetwork;
+    if (!net || net.nodes.size < 2) return undefined;
+    let startId: string | null = null;
+    let bestDist = Infinity;
+    for (const [id, node] of net.nodes) {
+      const d = Math.hypot(node.x - startX, node.y - startY);
+      if (d < bestDist) {
+        bestDist = d;
+        startId = id;
+      }
+    }
+    if (!startId) return undefined;
+    const adj = this.buildLaneNodeAdjacency();
+    return this.bfsRandomGoalRoute(startId, adj);
+  }
+
+  /**
+   * LaneNetwork の経路からノード間の無向隣接リストを構築する
+   * @returns ノードIDから隣接ノードID配列へのマップ
+   */
+  private buildLaneNodeAdjacency(): Map<string, string[]> {
+    const adj = new Map<string, string[]>();
+    const net = this.world.laneNetwork;
+    if (!net) return adj;
+    for (const p of net.paths.values()) {
+      if (!p.fromNodeId || !p.toNodeId || p.fromNodeId === p.toNodeId) continue;
+      const listA = adj.get(p.fromNodeId) ?? [];
+      if (!listA.includes(p.toNodeId)) listA.push(p.toNodeId);
+      adj.set(p.fromNodeId, listA);
+      const listB = adj.get(p.toNodeId) ?? [];
+      if (!listB.includes(p.fromNodeId)) listB.push(p.fromNodeId);
+      adj.set(p.toNodeId, listB);
+    }
+    return adj;
+  }
+
+  /**
+   * BFS で起点ノードから到達可能なランダムゴールまでの座標列を返す
+   * @param startId 起点ノードID
+   * @param adj 隣接リスト
+   * @returns 座標列
+   */
+  private bfsRandomGoalRoute(startId: string, adj: Map<string, string[]>): Array<{ x: number; y: number }> | undefined {
+    const net = this.world.laneNetwork;
+    if (!net) return undefined;
+    const parent = new Map<string, string | null>([[startId, null]]);
+    const queue = [startId];
+    for (let qi = 0; qi < queue.length; qi++) {
+      const cur = queue[qi];
+      for (const nxt of adj.get(cur) ?? []) {
+        if (!parent.has(nxt)) {
+          parent.set(nxt, cur);
+          queue.push(nxt);
+        }
+      }
+    }
+    const candidates = queue.filter((id) => id !== startId);
+    if (candidates.length === 0) return undefined;
+    const goalId = candidates[Math.floor(this.world.random.next() * candidates.length)];
+    return this.reconstructNodeRoute(net.nodes, parent, goalId);
+  }
+
+  /**
+   * 親マップから目標ノードまでの座標列を復元する
+   * @param nodes レーンノードマップ
+   * @param parent BFS 親マップ
+   * @param goalId ゴールノードID
+   * @returns 座標列（2点未満なら undefined）
+   */
+  private reconstructNodeRoute(
+    nodes: Map<string, { x: number; y: number }>,
+    parent: Map<string, string | null>,
+    goalId: string,
+  ): Array<{ x: number; y: number }> | undefined {
+    const route: Array<{ x: number; y: number }> = [];
+    let cur: string | null | undefined = goalId;
+    while (cur) {
+      const node = nodes.get(cur);
+      if (node) route.push({ x: node.x, y: node.y });
+      cur = parent.get(cur);
+    }
+    route.reverse();
+    return route.length >= 2 ? route : undefined;
+  }
+
+  /**
+   * 自動車泥棒NPCが対象車両を奪って暴走運転を開始する
+   * @param ped 自動車泥棒NPC
+   * @param targetCar 対象車両
+   */
   private takeOverVehicleAsThief(ped: NpcPedestrian, targetCar: VehicleEntity): void {
     if (targetCar.isNpc && targetCar.driverId) {
       this.ejectDriverForCarjack(targetCar, ped.id, null);
     } else if (targetCar.driverId) {
       this.world.forceExitVehicle(targetCar.driverId, 2.0);
     }
+    const thiefRoutePoints = this.buildRandomGraphRouteFrom(targetCar.x, targetCar.y);
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
     targetCar.aiControlMode = 'physics';
@@ -1375,13 +1512,15 @@ export class NpcPedestrianManager {
       useCarWeapon: false,
       isAggressivePersonality: true,
       isDummyTraffic: false,
-      stateTimer: 8.0,
+      stateTimer: 45.0,
       stopLineCooldown: 0,
       lastTileKey: '',
       threatSearch: 'none',
       threatReaction: 'none',
       crewDeployed: false,
       missionOrder: null,
+      thiefRoutePoints,
+      thiefRouteIndex: 0,
     };
     ped.alive = false;
   }
@@ -2094,11 +2233,11 @@ export class NpcPedestrianManager {
       return;
     }
 
-    const walkGoalX = ped.x + Math.cos(ped.angle) * 3.0;
-    const walkGoalY = ped.y + Math.sin(ped.angle) * 3.0;
-    const moveAngle = this.steerPedAroundObstacles(ped, walkGoalX, walkGoalY, null, null);
-    const dx = Math.cos(moveAngle) * PED_WALK_SPEED * dt;
-    const dy = Math.sin(moveAngle) * PED_WALK_SPEED * dt;
+    const prevAngle = ped.angle;
+    const moveAngle = this.steerPedAroundObstaclesWithAngle(ped, prevAngle, 3.0, null, null);
+    const step = PED_WALK_SPEED * dt;
+    const dx = Math.cos(moveAngle) * step;
+    const dy = Math.sin(moveAngle) * step;
     const prevX = ped.x;
     const prevY = ped.y;
     this.world.moveActorOnFoot(ped, dx, dy, false);
@@ -2317,7 +2456,7 @@ export class NpcPedestrianManager {
     }
     const net = this.world.laneNetwork;
     const surfaces = this.world.roadSurfaces;
-    if (net && surfaces) return this.resolveV3RoadWalk(ped, net, surfaces);
+    if (net && surfaces) return this.resolveV3RoadWalk(ped, net, surfaces, nextX, nextY);
     if (!onWalkableTile || nextTile !== TileType.ROAD) return false;
     return this.handleTileRoadCrossing(ped, nextX, nextY);
   }
@@ -2327,14 +2466,18 @@ export class NpcPedestrianManager {
    * @param ped - 歩行NPC
    * @param net - 車線ネットワーク（横断歩道）
    * @param surfaces - 車道・歩道の範囲
+   * @param nextX - 事前計算済みの前方先読みX座標
+   * @param nextY - 事前計算済みの前方先読みY座標
    * @returns 横断待ちで歩行を止める場合は true
    */
   private resolveV3RoadWalk(
     ped: NpcPedestrian,
     net: NonNullable<WorldState['laneNetwork']>,
     surfaces: NonNullable<WorldState['roadSurfaces']>,
+    nextX?: number,
+    nextY?: number,
   ): boolean {
-    const decision = decidePedestrianRoadWalk(ped, net, surfaces, this.world.map, this.world.elapsedSec);
+    const decision = decidePedestrianRoadWalk(ped, net, surfaces, this.world.map, this.world.elapsedSec, nextX, nextY);
     if (decision === 'wait') {
       ped.state = 'wait_crosswalk';
       ped.vx = 0;

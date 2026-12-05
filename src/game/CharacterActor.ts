@@ -444,6 +444,8 @@ export class PlayerActor extends CharacterActor implements CombatantState {
 
   colorIndex: number;
   respawnTimer: number;
+  /** アセット読み込み完了待ち中フラグ（マルチプレイ時の出待ち防止用） */
+  loading = false;
   lastEnterExitPressed: boolean;
   lastNextWeaponPressed: boolean;
   lastPrevWeaponPressed: boolean;

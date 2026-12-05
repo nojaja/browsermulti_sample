@@ -1,6 +1,6 @@
 import type { LaneNetwork } from '../../domain/road/laneNetwork';
 import type { RoadSurfaceQuery } from '../../domain/road/walkSurface';
-import type { BiomeId, CityMapData, GangZone, MapZone, TileType } from '../map/MapData';
+import type { BiomeId, BiomeSpawnConfig, CityMapData, GangZone, MapZone, TileType } from '../map/MapData';
 import type { CharacterActor, NpcPedestrianActor, PlayerActor } from './CharacterActor';
 import type { GameRandom } from './GameRandom';
 import type { ExplosionClass, TireCoatCode, VehicleCategory, WeaponId } from './GameTypes';
@@ -23,7 +23,7 @@ export interface INpcVehicleManager {
   readonly pedManager: {
     ejectDriverAsPedestrian(v: VehicleEntity, state: NpcPedState, targetId: string | null): NpcPedestrian | null;
     ejectDriverForCarjack(v: VehicleEntity, thiefId: string, targetId: string): NpcPedestrian | null;
-    pickPedRoleForZone(zone: MapZone | null, roll: number): NpcPedRole;
+    pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole;
     pickSidewalkWalkAngle(tx: number, ty: number, seed: number): number;
   };
   readonly trafficManager: {
@@ -46,7 +46,7 @@ export interface INpcVehicleManager {
   getGangZoneAt(x: number, y: number): GangZone | null;
   pickCategoryForZone(zone: MapZone | null, roll: number): VehicleCategory;
   getSpawnAttemptsForCycle(density: number, maxPerCycle: number, cycleIndex: number): number;
-  pickPedRoleForZone(zone: MapZone | null, roll: number): NpcPedRole;
+  pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole;
   spawnNpcVehicle(
     category: VehicleCategory,
     x: number,

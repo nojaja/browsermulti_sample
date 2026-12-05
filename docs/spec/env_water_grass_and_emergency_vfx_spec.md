@@ -61,6 +61,7 @@
 * `SeeThroughState.headWorldY`（自機の頭のワールド高さ）を新設し、`updateSeeThroughUniforms` が `uPlayerHeadY` へ反映する。省略時は `-1e9`（= 条件 2 は常に真で従来の挙動）。
 * 標準（真上）カメラでは条件 1 と条件 2 は同値のため見た目は変わらない。
 * 参照実装 `shouldSeeThroughDiscard(fragDepth, fragWorldY, playerDepth, playerHeadY)` をシェーダと同じ式で公開し、テストで検証する。
+* **X-Ray 透過時の建物位置視認キャップ**: 柱式橋脚・ラーメン橋脚（`viaductPillarCapVertices`）と同じ仕組みで、建物が X-Ray（See-Through）透過された際もビルの場所・輪郭が視認できるよう、各ビルのプレイヤー高さ付近（`min(topZ - 0.15, baseZ + 1.85)`）に `noSeeThrough` 属性の水平断面キャップメッシュを配置する（通常時は建物外壁の内側に隠れ、透過時のみ輪郭として表示される）。
 
 ---
 

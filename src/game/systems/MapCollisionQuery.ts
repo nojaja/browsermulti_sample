@@ -1,5 +1,6 @@
 import type { WalkSurfaceIndex } from '../../../domain/road/walkSurface';
 import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
+import { pointInPolygon } from '../../map/MapCompiler';
 import {
   BIOME_LIST,
   type BiomeId,
@@ -32,6 +33,7 @@ type SpawnSearchState = {
  * 安全スポーン地点の探索を担当するクエリクラス。
  */
 const BOX_BUCKET_METERS = 20;
+const INV_BOX_BUCKET = 1 / BOX_BUCKET_METERS;
 
 /**
  * 2D バケット座標を数値キーへエンコードする
@@ -78,6 +80,54 @@ function buildBuildingSpatialIndex(boxes: BuildingCollisionBox[]): Map<number, B
 const EMPTY_BUILDING_BOXES: BuildingCollisionBox[] = [];
 
 /**
+ * 建物ボックスの有効性判定（TileType.BUILDING 確認）に使う内部代表座標を返す
+ * @param box 建物ボックス
+ * @returns 代表座標
+ */
+function getBoxReferencePoint(box: BuildingCollisionBox): { x: number; y: number } {
+  const poly = box.polygon;
+  if (poly && poly.length >= 3) {
+    let sx = 0;
+    let sy = 0;
+    for (const [px, py] of poly) {
+      sx += px;
+      sy += py;
+    }
+    return { x: sx / poly.length, y: sy / poly.length };
+  }
+  return { x: (box.minX + box.maxX) * 0.5, y: (box.minY + box.maxY) * 0.5 };
+}
+
+/**
+ * 円 (cx, cy, radius) と凸多角形が交差するか厳密に判定する（R面・斜め壁との隙間を無くすため）
+ * @param cx 円中心 X
+ * @param cy 円中心 Y
+ * @param radius 円半径
+ * @param poly 凸多角形頂点列
+ * @returns 交差する場合は true
+ */
+function circleIntersectsConvexPolygon(
+  cx: number,
+  cy: number,
+  radius: number,
+  poly: ReadonlyArray<readonly [number, number]>,
+): boolean {
+  if (pointInPolygon(cx, cy, poly)) return true;
+  const rSq = radius * radius;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i];
+    const [bx, by] = poly[(i + 1) % poly.length];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / lenSq)) : 0;
+    const distSq = (cx - (ax + dx * t)) ** 2 + (cy - (ay + dy * t)) ** 2;
+    if (distSq < rSq) return true;
+  }
+  return false;
+}
+
+/**
  * マップのタイル種別・バイオーム・地面高度・スロープ接続・建物遮蔽および
  * 安全スポーン地点の探索を担当するクエリクラス。
  */
@@ -88,6 +138,8 @@ export class MapCollisionQuery {
   private v3CliffZ: Float32Array | null = null;
   /** v3 建物連続矩形の空間バケットキャッシュ */
   private buildingBuckets: Map<number, BuildingCollisionBox[]> | null = null;
+  /** タイル単位の静的障害物クリアキャッシュ (0: 未検査, 1: 障害物なし, 2: 要詳細検査) */
+  private tileClearCache: Uint8Array | null = null;
   private readonly boxSeenBuf = new Set<BuildingCollisionBox>();
   private readonly boxResultBuf: BuildingCollisionBox[] = [];
   private cachedBoxesRef: BuildingCollisionBox[] | undefined = undefined;
@@ -226,6 +278,119 @@ export class MapCollisionQuery {
       this.map.buildingBoxes && this.map.buildingBoxes.length > 0
         ? buildBuildingSpatialIndex(this.map.buildingBoxes)
         : null;
+    this.tileClearCache = null;
+  }
+
+  /**
+   * タイル単位の静的クリアキャッシュを初期化し、建物矩形・高架障害物と重なるタイルを要検査(2)としてマークする
+   * @returns 初期化されたキャッシュ配列
+   */
+  private ensureTileClearCache(): Uint8Array {
+    if (this.tileClearCache) return this.tileClearCache;
+    const w = this.map.width;
+    const h = this.map.height;
+    const ts = this.map.tileSize;
+    const invTs = 1 / ts;
+    const cache = new Uint8Array(w * h);
+    const boxes = this.map.buildingBoxes;
+    if (boxes) {
+      for (const b of boxes) {
+        this.markClearCacheRect(cache, b.minX, b.maxX, b.minY, b.maxY, invTs, w, h);
+      }
+    }
+    const ws = this.options.walkSurface;
+    if (ws?.viaductPillars) {
+      for (const p of ws.viaductPillars) {
+        const hw = p.w * 0.5;
+        const hd = p.d * 0.5;
+        this.markClearCacheRect(cache, p.x - hw, p.x + hw, p.y - hd, p.y + hd, invTs, w, h);
+      }
+    }
+    if (ws?.viaductBarriers) {
+      for (const b of ws.viaductBarriers) {
+        this.markClearCacheRect(
+          cache,
+          Math.min(b.x0, b.x1) - 0.5,
+          Math.max(b.x0, b.x1) + 0.5,
+          Math.min(b.y0, b.y1) - 0.5,
+          Math.max(b.y0, b.y1) + 0.5,
+          invTs,
+          w,
+          h,
+        );
+      }
+    }
+    this.tileClearCache = cache;
+    return cache;
+  }
+
+  /**
+   * 指定矩形（+1.5m余白）と重なるタイルをキャッシュ上で要詳細検査(2)にマークする
+   * @param cache キャッシュ配列
+   * @param minX 最小 X
+   * @param maxX 最大 X
+   * @param minY 最小 Y
+   * @param maxY 最大 Y
+   * @param invTs タイルサイズの逆数
+   * @param w マップ幅
+   * @param h マップ高さ
+   */
+  private markClearCacheRect(
+    cache: Uint8Array,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    invTs: number,
+    w: number,
+    h: number,
+  ): void {
+    const pad = 1.5;
+    const tx0 = Math.max(0, Math.floor((minX - pad) * invTs));
+    const tx1 = Math.min(w - 1, Math.floor((maxX + pad) * invTs));
+    const ty0 = Math.max(0, Math.floor((minY - pad) * invTs));
+    const ty1 = Math.min(h - 1, Math.floor((maxY + pad) * invTs));
+    for (let ty = ty0; ty <= ty1; ty++) {
+      const row = ty * w;
+      for (let tx = tx0; tx <= tx1; tx++) {
+        cache[row + tx] = 2;
+      }
+    }
+  }
+
+  /**
+   * 単一タイルが静的障害物・崖・スロープ・段差を持たない安全タイルかキャッシュ付きで判定する
+   * @param tx タイル X
+   * @param ty タイル Y
+   * @returns 完全に安全なら true
+   */
+  private isTileStaticallyClear(tx: number, ty: number): boolean {
+    if (tx < 0 || ty < 0 || tx >= this.map.width || ty >= this.map.height) return false;
+    const cache = this.ensureTileClearCache();
+    const idx = ty * this.map.width + tx;
+    const state = cache[idx];
+    if (state !== 0) return state === 1;
+    if (this.isBuildingTile(tx, ty)) {
+      cache[idx] = 2;
+      return false;
+    }
+    if (this.map.slopeTiles && this.map.slopeTiles[idx] > 0) {
+      cache[idx] = 2;
+      return false;
+    }
+    const { terrain } = this.options;
+    if (terrain) {
+      const ts = this.map.tileSize;
+      if (terrain.evaluate((tx + 0.5) * ts, (ty + 0.5) * ts).isCliffEdge) {
+        cache[idx] = 2;
+        return false;
+      }
+    } else if (this.map.baseElevations && this.map.baseElevations[idx] > 0) {
+      cache[idx] = 2;
+      return false;
+    }
+    cache[idx] = 1;
+    return true;
   }
 
   /**
@@ -253,9 +418,16 @@ export class MapCollisionQuery {
     maxY: number,
   ): boolean {
     if (!list) return false;
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    const radius = (maxX - minX) * 0.5;
     for (const box of list) {
       if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
-      if (this.getTileAtWorld((box.minX + box.maxX) * 0.5, (box.minY + box.maxY) * 0.5) === TileType.BUILDING) {
+      if (box.polygon && box.polygon.length >= 3 && !circleIntersectsConvexPolygon(cx, cy, radius, box.polygon)) {
+        continue;
+      }
+      const ref = getBoxReferencePoint(box);
+      if (this.getTileAtWorld(ref.x, ref.y) === TileType.BUILDING) {
         return true;
       }
     }
@@ -279,15 +451,14 @@ export class MapCollisionQuery {
     onBucket: (list: BuildingCollisionBox[] | undefined) => boolean,
   ): boolean {
     this.syncBuildingBuckets();
-    if (!this.buildingBuckets) return false;
-    const invBucket = 1 / BOX_BUCKET_METERS;
-    const bx0 = Math.floor(minX * invBucket);
-    const bx1 = Math.floor(maxX * invBucket);
-    const by0 = Math.floor(minY * invBucket);
-    const by1 = Math.floor(maxY * invBucket);
-    for (let by = by0; by <= by1; by++) {
+    const buckets = this.buildingBuckets;
+    if (!buckets) return false;
+    const by1 = Math.floor(maxY * INV_BOX_BUCKET);
+    const bx1 = Math.floor(maxX * INV_BOX_BUCKET);
+    const bx0 = Math.floor(minX * INV_BOX_BUCKET);
+    for (let by = Math.floor(minY * INV_BOX_BUCKET); by <= by1; by++) {
       for (let bx = bx0; bx <= bx1; bx++) {
-        if (onBucket(this.buildingBuckets.get(encodeBucketKey(bx, by)))) return true;
+        if (onBucket(buckets.get(encodeBucketKey(bx, by)))) return true;
       }
     }
     return false;
@@ -302,9 +473,24 @@ export class MapCollisionQuery {
    * @returns 建物矩形と重なる場合 true
    */
   private hitsBuildingBox(minX: number, maxX: number, minY: number, maxY: number): boolean {
-    return this.scanBuildingBuckets(minX, maxX, minY, maxY, (list) =>
-      this.bucketHitsBuildingBox(list, minX, maxX, minY, maxY),
-    );
+    this.syncBuildingBuckets();
+    const buckets = this.buildingBuckets;
+    if (!buckets) return false;
+    const bx0 = Math.floor(minX * INV_BOX_BUCKET);
+    const bx1 = Math.floor(maxX * INV_BOX_BUCKET);
+    const by0 = Math.floor(minY * INV_BOX_BUCKET);
+    const by1 = Math.floor(maxY * INV_BOX_BUCKET);
+    if (bx0 === bx1 && by0 === by1) {
+      return this.bucketHitsBuildingBox(buckets.get(encodeBucketKey(bx0, by0)), minX, maxX, minY, maxY);
+    }
+    for (let by = by0; by <= by1; by++) {
+      for (let bx = bx0; bx <= bx1; bx++) {
+        if (this.bucketHitsBuildingBox(buckets.get(encodeBucketKey(bx, by)), minX, maxX, minY, maxY)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -330,7 +516,8 @@ export class MapCollisionQuery {
     for (const box of list) {
       if (seen.has(box)) continue;
       if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
-      if (this.getTileAtWorld((box.minX + box.maxX) * 0.5, (box.minY + box.maxY) * 0.5) !== TileType.BUILDING) continue;
+      const ref = getBoxReferencePoint(box);
+      if (this.getTileAtWorld(ref.x, ref.y) !== TileType.BUILDING) continue;
       seen.add(box);
       result.push(box);
     }
@@ -542,14 +729,9 @@ export class MapCollisionQuery {
   ): boolean {
     const tx = Math.floor(sx / this.map.tileSize);
     const ty = Math.floor(sy / this.map.tileSize);
-    if (currentZ === undefined) {
-      return this.isBuildingTile(tx, ty);
-    }
-    if (this.isTileBlockedForZ(tx, ty, currentZ, wx, wy, radius)) {
-      return true;
-    }
-    const hasSlope = this.map.slopeTiles && this.map.slopeTiles[ty * this.map.width + tx] > 0;
-    return Boolean(hasSlope && this.getGroundElevationAt(sx, sy) > currentZ + 0.65);
+    const single = this.checkSingleTileBlocked(tx, ty, wx, wy, radius, currentZ);
+    if (single !== null) return single;
+    return currentZ !== undefined && this.getGroundElevationAt(sx, sy) > currentZ + 0.65;
   }
 
   /**
@@ -569,6 +751,34 @@ export class MapCollisionQuery {
   }
 
   /**
+   * 単一タイル内に完全に収まる点の遮蔽判定を行う（スロープがない場合は4隅判定を省略）
+   * @param tx タイル X
+   * @param ty タイル Y
+   * @param wx 中心ワールドX座標
+   * @param wy 中心ワールドY座標
+   * @param radius 衝突半径
+   * @param currentZ 現在のZ高度
+   * @returns 遮蔽状態（false のみ確定、null は4隅判定へフォールバック）
+   */
+  private checkSingleTileBlocked(
+    tx: number,
+    ty: number,
+    wx: number,
+    wy: number,
+    radius: number,
+    currentZ?: number,
+  ): boolean | null {
+    if (currentZ === undefined) {
+      return this.isBuildingTile(tx, ty);
+    }
+    if (this.isTileBlockedForZ(tx, ty, currentZ, wx, wy, radius)) {
+      return true;
+    }
+    const hasSlope = this.map.slopeTiles && this.map.slopeTiles[ty * this.map.width + tx] > 0;
+    return hasSlope ? null : false;
+  }
+
+  /**
    * 矩形四隅遮蔽判定。
    * 中心座標と半径からなる4頂点について建物や段差による進入可否を判定する。
    * キャラクターや車両の平面移動時の壁・段差衝突を高速に判定するため。
@@ -579,23 +789,22 @@ export class MapCollisionQuery {
    * @returns いずれかの頂点が遮蔽されている場合は true
    */
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
-    if (this.hitsViaductOrBuildingBox(wx, wy, radius, currentZ)) {
-      return true;
-    }
+    this.syncBuildingBuckets();
     const invTs = 1 / this.map.tileSize;
     const tx0 = Math.floor((wx - radius) * invTs);
     const tx1 = Math.floor((wx + radius) * invTs);
     const ty0 = Math.floor((wy - radius) * invTs);
     const ty1 = Math.floor((wy + radius) * invTs);
-    if (tx0 === tx1 && ty0 === ty1) {
-      if (currentZ === undefined) {
-        return this.isBuildingTile(tx0, ty0);
-      }
-      if (this.isTileBlockedForZ(tx0, ty0, currentZ, wx, wy, radius)) {
-        return true;
-      }
-      const hasSlope = this.map.slopeTiles && this.map.slopeTiles[ty0 * this.map.width + tx0] > 0;
-      if (!hasSlope) return false;
+    const sameTile = tx0 === tx1 && ty0 === ty1;
+    if (sameTile && radius <= 1.5 && this.isTileStaticallyClear(tx0, ty0)) {
+      return false;
+    }
+    if (this.hitsViaductOrBuildingBox(wx, wy, radius, currentZ)) {
+      return true;
+    }
+    if (sameTile) {
+      const single = this.checkSingleTileBlocked(tx0, ty0, wx, wy, radius, currentZ);
+      if (single !== null) return single;
     }
     return (
       this.isSamplePointBlocked(wx - radius, wy - radius, wx, wy, radius, currentZ) ||
@@ -676,6 +885,20 @@ export class MapCollisionQuery {
   }
 
   /**
+   * 座標が建物・段差・境界外と重ならずアクターのリスポーンに安全か判定する
+   * @param x 候補 X 座標
+   * @param y 候補 Y 座標
+   * @returns 安全なら true
+   */
+  private isSafeForActorSpawn(x: number, y: number): boolean {
+    const pb = this.map.playableBounds;
+    if (pb?.hasBorder && (x < pb.minX + 0.6 || x > pb.maxX - 0.6 || y < pb.minY + 0.6 || y > pb.maxY - 0.6)) {
+      return false;
+    }
+    return !this.isPointBlocked(x, y, 0.6, this.getGroundElevationAt(x, y));
+  }
+
+  /**
    * スポーン候補点の安全度評価更新。
    * 候補座標と他プレイヤーの最短距離を算出し、可視範囲外・フォールバックの最適候補を更新する。
    * 固定スポーンと歩道タイルの両方で同一の評価ロジックを共有し重複を防ぐため切り出している。
@@ -690,6 +913,7 @@ export class MapCollisionQuery {
     excludePlayerId: string | undefined,
     state: SpawnSearchState,
   ): void {
+    if (!this.isSafeForActorSpawn(x, y)) return;
     const minDist = this.minDistanceToPlayers(x, y, excludePlayerId);
     if (!state.bestFallback || minDist > state.bestFallback.minDist) {
       state.bestFallback = { x, y, minDist };
@@ -735,8 +959,9 @@ export class MapCollisionQuery {
    * @returns 選択されたスポーン座標
    */
   selectSafeSpawnPoint(excludePlayerId?: string): { x: number; y: number } {
-    if (!this.hasOtherPlayers(excludePlayerId)) {
-      return this.pickRandomSpawn(this.map.spawnPoints);
+    const safeSpawns = this.map.spawnPoints.filter((sp) => this.isSafeForActorSpawn(sp.x, sp.y));
+    if (!this.hasOtherPlayers(excludePlayerId) && safeSpawns.length > 0) {
+      return this.pickRandomSpawn(safeSpawns);
     }
 
     const state: SpawnSearchState = {
@@ -744,7 +969,7 @@ export class MapCollisionQuery {
       bestFallback: null,
     };
 
-    for (const sp of this.map.spawnPoints) {
+    for (const sp of safeSpawns) {
       this.evaluateSpawnCandidate(sp.x, sp.y, excludePlayerId, state);
     }
 
@@ -752,14 +977,15 @@ export class MapCollisionQuery {
       return this.pickRandomSpawn(state.outsideCandidates);
     }
 
-    // 固定スポーン候補がすべて可視範囲内の場合はマップ内の歩道・公園タイルから探索
+    // 固定スポーン候補がすべて可視範囲内または建物内の場合はマップ内の歩道・公園タイルから探索
     this.searchWalkableTilesForSpawn(excludePlayerId, state);
 
     if (state.outsideCandidates.length > 0) {
       return this.pickRandomSpawn(state.outsideCandidates);
     }
-    return state.bestFallback
-      ? { x: state.bestFallback.x, y: state.bestFallback.y }
-      : this.pickRandomSpawn(this.map.spawnPoints);
+    if (state.bestFallback) {
+      return { x: state.bestFallback.x, y: state.bestFallback.y };
+    }
+    return safeSpawns.length > 0 ? this.pickRandomSpawn(safeSpawns) : this.pickRandomSpawn(this.map.spawnPoints);
   }
 }

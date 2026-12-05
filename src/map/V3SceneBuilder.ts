@@ -17,6 +17,7 @@ import {
   buildParkPadsMesh,
   buildPlazaPadsMesh,
   buildProceduralBuildingsMesh,
+  buildProceduralBuildingsXrayCapsMesh,
   buildProceduralRoofsMesh,
   buildRetainingWallsMesh,
   buildWaterShoreCurvesMesh,
@@ -613,6 +614,7 @@ function buildChunkEnvGroup(
   const group = entry.group;
   const candidates: Array<THREE.Object3D | null> = [
     buildProceduralBuildingsMesh(bucket.buildings, meta, tex),
+    buildProceduralBuildingsXrayCapsMesh(bucket.buildings),
     buildProceduralRoofsMesh(bucket.buildings, meta, tex),
     markNoOcclusion(buildParkPadsMesh(bucket.parkPads, assets.surface)),
     markNoOcclusion(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface)),

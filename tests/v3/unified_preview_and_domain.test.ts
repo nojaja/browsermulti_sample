@@ -4,12 +4,10 @@ import {
   buildTerrainChunkMeshVertices,
   evaluateTerrainElevation,
   getProjectTerrainSurface,
-  placeChunkBlocks,
   resolveWorldObjects,
 } from '../../domain/index';
 import {
   type AssetManifest,
-  type BlueprintSlot,
   type MapProject,
   TERRAIN_CELLS_PER_CHUNK,
 } from '../../domain/schema/mapSchema';
@@ -135,12 +133,11 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     const simple = store.buildSimple3DPreview(0, 0, manifest);
     const real = buildPreviewSceneDescriptor(project, manifest);
 
-    const pool: BlueprintSlot[] = [{ assetId: BUILDING_ASSET_ID, weight: 1, span: [1, 1], alignToRoad: true }];
-    const domainBuildings = placeChunkBlocks(project, 0, 0, pool);
     const simpleBuildings = simple.boxes.filter((b) => b.kind === 'building');
     const realBuildings = real.proceduralEnv.buildings;
 
-    expect(simpleBuildings).toHaveLength(domainBuildings.length);
+    // 旧アセット自動配置ビル機能は廃止されたため、簡易プレビューにも自動配置ビルを含めない
+    expect(simpleBuildings).toHaveLength(0);
     expect(realBuildings.length).toBeGreaterThan(0);
 
     // スプライン曲線上の頂点 (100, 70) 付近に建物が衝突配置されていないこと

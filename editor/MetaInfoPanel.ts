@@ -13,13 +13,22 @@ const CARD_STYLE = 'background:#1e293b;border:1px solid #334155;border-radius:6p
  */
 function biomeRowHtml(b: BiomeDefinition, idx: number): string {
   return (
-    `<div data-biome-idx="${idx}" style="display:grid;grid-template-columns:130px 1fr 70px 80px 80px 60px;gap:6px;align-items:center;margin-bottom:6px;">` +
+    `<div data-biome-idx="${idx}" style="border:1px solid #334155;border-radius:4px;padding:6px;margin-bottom:6px;">` +
+    `<div style="display:grid;grid-template-columns:130px 1fr 70px 80px 80px 60px;gap:6px;align-items:center;margin-bottom:4px;">` +
     `<input class="meta-biome-id" value="${b.id}" placeholder="id" style="${FIELD_INPUT}" />` +
     `<input class="meta-biome-name" value="${b.name}" placeholder="表示名" style="${FIELD_INPUT}" />` +
     `<input class="meta-biome-color" type="color" value="${b.color ?? '#64748b'}" style="width:100%;height:30px;background:#0f172a;border:1px solid #334155;border-radius:4px;" />` +
     `<input class="meta-biome-car" type="number" value="${b.carDensity ?? 600}" title="車両密度" style="${FIELD_INPUT}" />` +
-    `<input class="meta-biome-ped" type="number" value="${b.pedDensity ?? 600}" title="歩行者密度" style="${FIELD_INPUT}" />` +
+    `<input class="meta-biome-ped" type="number" value="${b.pedDensity ?? 600}" title="歩行者総密度" style="${FIELD_INPUT}" />` +
     `<button type="button" class="meta-biome-del" data-del-idx="${idx}" style="background:#991b1b;border-color:#ef4444;">削除</button>` +
+    `</div>` +
+    `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;font-size:11px;color:#94a3b8;">` +
+    `<label>警官<input class="meta-biome-police-ped" type="number" min="0" value="${b.policePedRatio ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    `<label>車泥棒<input class="meta-biome-carthief" type="number" min="0" value="${b.carthiefRatio ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    `<label>スリ<input class="meta-biome-mugger" type="number" min="0" value="${b.muggerRatio ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    `<label>エルヴィス<input class="meta-biome-elvis" type="number" min="0" value="${b.elvisRatio ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    `<label>ギャング<input class="meta-biome-gang-char" type="number" min="0" value="${b.gangCharRatio ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    `</div>` +
     `</div>`
   );
 }
@@ -151,7 +160,24 @@ function bindBiomeListInputs(
       const color = row.querySelector<HTMLInputElement>('.meta-biome-color')?.value ?? prev.color;
       const carDensity = Number(row.querySelector<HTMLInputElement>('.meta-biome-car')?.value ?? 600);
       const pedDensity = Number(row.querySelector<HTMLInputElement>('.meta-biome-ped')?.value ?? 600);
-      return { ...prev, id, name, color, carDensity, pedDensity };
+      const policePedRatio = Number(row.querySelector<HTMLInputElement>('.meta-biome-police-ped')?.value ?? 0);
+      const carthiefRatio = Number(row.querySelector<HTMLInputElement>('.meta-biome-carthief')?.value ?? 0);
+      const muggerRatio = Number(row.querySelector<HTMLInputElement>('.meta-biome-mugger')?.value ?? 0);
+      const elvisRatio = Number(row.querySelector<HTMLInputElement>('.meta-biome-elvis')?.value ?? 0);
+      const gangCharRatio = Number(row.querySelector<HTMLInputElement>('.meta-biome-gang-char')?.value ?? 0);
+      return {
+        ...prev,
+        id,
+        name,
+        color,
+        carDensity,
+        pedDensity,
+        policePedRatio,
+        carthiefRatio,
+        muggerRatio,
+        elvisRatio,
+        gangCharRatio,
+      };
     });
     layerCtrl.updateMetaSpec({ biomes: next });
     onChanged();

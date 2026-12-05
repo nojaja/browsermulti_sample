@@ -94,6 +94,10 @@ export interface NpcDriverAI {
   laneOvertakeTimer?: number;
   /** 信号の無い停止線で一時停止を済ませた車線 */
   laneStopDoneId?: string | null;
+  /** car_thief 暴走時のグラフ経路ウェイポイント列 */
+  thiefRoutePoints?: Array<{ x: number; y: number }>;
+  /** car_thief 暴走時の現在目標ウェイポイントインデックス */
+  thiefRouteIndex?: number;
   laneStopTimer?: number;
   /** 前方の車両に塞がれて止まっている時間（長く続いたら従来の回避へ切り替える） */
   laneBlockedTimer?: number;
@@ -116,6 +120,10 @@ export interface NpcDriverAI {
   policeHeadOnApproach?: boolean;
   /** カットイン試行済みか */
   policeCutInAttempted?: boolean;
+  /** Lv.3未満の単純後方追尾再判定タイマー（秒） */
+  policeSimpleChaseTimer?: number;
+  /** true の間は戦術幅寄せ・体当たりを行わず単純後方追尾する */
+  policeSimpleChaseMode?: boolean;
 }
 
 export type NpcPedRole =

@@ -172,12 +172,12 @@ export class NpcTrafficManager {
       bad_car_ratio: 400,
       police_car_ratio: 100,
       gang_car_ratio: 100,
-      carthief_ratio: 50,
+      carthief_ratio: 0,
       ped_density: biomeSpawn.ped_density,
-      mugger_ratio: 50,
-      elvis_ratio: 20,
-      gang_char_ratio: 100,
-      police_ped_ratio: 80,
+      mugger_ratio: 0,
+      elvis_ratio: 0,
+      gang_char_ratio: 0,
+      police_ped_ratio: 0,
     };
     return {
       ...base,
@@ -187,11 +187,11 @@ export class NpcTrafficManager {
       bad_car_ratio: biomeSpawn.bad_car_ratio ?? base.bad_car_ratio,
       police_car_ratio: biomeSpawn.police_car_ratio ?? base.police_car_ratio,
       gang_car_ratio: biomeSpawn.gang_car_ratio ?? base.gang_car_ratio,
-      carthief_ratio: biomeSpawn.carthief_ratio ?? base.carthief_ratio,
-      mugger_ratio: biomeSpawn.mugger_ratio ?? base.mugger_ratio,
-      elvis_ratio: biomeSpawn.elvis_ratio ?? base.elvis_ratio,
-      gang_char_ratio: biomeSpawn.gang_char_ratio ?? base.gang_char_ratio,
-      police_ped_ratio: biomeSpawn.police_ped_ratio ?? base.police_ped_ratio,
+      carthief_ratio: biomeSpawn.carthief_ratio ?? 0,
+      mugger_ratio: biomeSpawn.mugger_ratio ?? 0,
+      elvis_ratio: biomeSpawn.elvis_ratio ?? 0,
+      gang_char_ratio: biomeSpawn.gang_char_ratio ?? 0,
+      police_ped_ratio: biomeSpawn.police_ped_ratio ?? 0,
     };
   }
 
@@ -718,7 +718,7 @@ export class NpcTrafficManager {
     let currentPeds = this.manager.pedestrians.filter((p) => p.alive).length;
 
     for (let pIdx = 0; pIdx < pedAttempts && currentPeds < MAX_AMBIENT_PEDS && currentPeds < maxZonePeds; pIdx++) {
-      if (this.trySpawnSingleAmbientPedestrian(anchor, effectiveZone, pIdx)) {
+      if (this.trySpawnSingleAmbientPedestrian(anchor, effectiveZone, biomeSpawn, pIdx)) {
         currentPeds++;
       }
     }
@@ -732,12 +732,14 @@ export class NpcTrafficManager {
    * @param anchor.x - 基準X座標
    * @param anchor.y - 基準Y座標
    * @param effectiveZone - 実効ゾーン設定
+   * @param biomeSpawn - バイオームスポーン設定
    * @param pIdx - スポーンインデックス
    * @returns スポーンに成功したら true
    */
   private trySpawnSingleAmbientPedestrian(
     anchor: { x: number; y: number },
     effectiveZone: MapZone | null,
+    biomeSpawn: BiomeSpawnConfig | undefined,
     pIdx: number,
   ): boolean {
     for (let attempt = 0; attempt < 16; attempt++) {
@@ -745,7 +747,7 @@ export class NpcTrafficManager {
       const pos = this.findWalkableSpawnPoint(anchor, seed, attempt);
       if (!pos) continue;
 
-      const role = this.manager.pedManager.pickPedRoleForZone(effectiveZone, (seed * 0.29) % 1);
+      const role = this.manager.pedManager.pickPedRoleForZone(effectiveZone, (seed * 0.29) % 1, biomeSpawn);
       const gz = role === 'gang_member' ? this.manager.getGangZoneAt(pos.sx, pos.sy) : null;
       const weapon: WeaponId = role === 'cop' || role === 'gang_member' ? 'pistol' : 'fist';
       const ped = this.manager.spawnPedestrian(role, pos.sx, pos.sy, gz?.id ?? effectiveZone?.gangId, weapon);
@@ -1143,6 +1145,7 @@ export class NpcTrafficManager {
     targetX?: number,
     targetY?: number,
   ): void {
+    v.doorTimer = Math.max(v.doorTimer, 0.4);
     for (const sideOffset of [Math.PI / 2, -Math.PI / 2]) {
       const sideAngle = v.angle + sideOffset;
       const ped = this.manager.spawnPedestrian(role, v.x + Math.cos(sideAngle) * 2.0, v.y + Math.sin(sideAngle) * 2.0);
@@ -1310,6 +1313,9 @@ export class NpcTrafficManager {
   private driveFallbackSteer(v: VehicleEntity, maxSpd: number, dt: number, isActivePolice: boolean): boolean {
     const ai = v.aiDriver;
     if (!ai) return false;
+    if (this.checkCarThiefGoalReached(v)) {
+      return false;
+    }
     const excludeVehicleId = this.resolveExcludeVehicleId(ai.targetEntityId);
     if (!isActivePolice && this.tryObstacleAvoidance(v, dt, maxSpd, excludeVehicleId, !ai.aggression)) {
       return true;
@@ -1317,7 +1323,59 @@ export class NpcTrafficManager {
     if (ai.state === 'blocked_honking') {
       ai.state = 'patrol';
     }
+    if (this.tryDriveCarThiefRoute(v, maxSpd, dt)) {
+      return true;
+    }
     return this.tryRoadAlignmentOrMissionSteer(v, maxSpd, dt) || this.followRoadTrafficNavigation(v, maxSpd, dt);
+  }
+
+  /**
+   * car_thief 暴走車両が経路のゴールへ到達したか判定し、到達時は通常走行へ戻す
+   * @param v NPC 車両
+   * @returns ゴールに到達して暴走を解除した場合は true
+   */
+  private checkCarThiefGoalReached(v: VehicleEntity): boolean {
+    const ai = v.aiDriver;
+    const route = ai?.thiefRoutePoints;
+    if (ai?.role !== 'car_thief' || ai.state !== 'panic_drive' || !route || route.length === 0) {
+      return false;
+    }
+    let idx = ai.thiefRouteIndex ?? 0;
+    while (idx < route.length && Math.hypot(route[idx].x - v.x, route[idx].y - v.y) < 6.0) {
+      idx++;
+    }
+    ai.thiefRouteIndex = idx;
+    if (idx >= route.length) {
+      ai.state = 'patrol';
+      ai.role = 'civilian';
+      ai.aggression = false;
+      ai.isAggressivePersonality = false;
+      ai.thiefRoutePoints = undefined;
+      ai.thiefRouteIndex = undefined;
+      ai.roadAlignTimer = 1.5;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * car_thief 暴走車両をグラフ経路の次ウェイポイントへ操舵する
+   * @param v NPC 車両
+   * @param maxSpd 最大速度
+   * @param dt 経過時間（秒）
+   * @returns 経路操舵を行った場合は true
+   */
+  private tryDriveCarThiefRoute(v: VehicleEntity, maxSpd: number, dt: number): boolean {
+    const ai = v.aiDriver;
+    const route = ai?.thiefRoutePoints;
+    if (ai?.role !== 'car_thief' || ai.state !== 'panic_drive' || !route || route.length === 0) {
+      return false;
+    }
+    const idx = ai.thiefRouteIndex ?? 0;
+    if (idx >= route.length) return false;
+    const wp = route[idx];
+    this.steerTowards(v, Math.atan2(wp.y - v.y, wp.x - v.x), maxSpd, dt);
+    return true;
   }
 
   /**
@@ -1848,6 +1906,7 @@ export class NpcTrafficManager {
     staticOnly: boolean;
     occupiedVehicleAhead: boolean;
     oppositeOccupiedVehicleAhead: boolean;
+    oppositeVehicle?: VehicleEntity | null;
   } {
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
@@ -1861,6 +1920,7 @@ export class NpcTrafficManager {
           staticOnly: true,
           occupiedVehicleAhead: false,
           oppositeOccupiedVehicleAhead: false,
+          oppositeVehicle: null,
         };
       }
       const other = this.findBlockingVehicleNear(v, px, py, 2.0, excludeVehicleId);
@@ -1872,6 +1932,7 @@ export class NpcTrafficManager {
           staticOnly: false,
           occupiedVehicleAhead: occupied,
           oppositeOccupiedVehicleAhead: opposite,
+          oppositeVehicle: opposite ? other : null,
         };
       }
     }
@@ -1880,6 +1941,7 @@ export class NpcTrafficManager {
       staticOnly: false,
       occupiedVehicleAhead: false,
       oppositeOccupiedVehicleAhead: false,
+      oppositeVehicle: null,
     };
   }
 
@@ -2203,6 +2265,60 @@ export class NpcTrafficManager {
   }
 
   /**
+   * 対向車両と正面対向で進めない場合の右側迂回または譲り合い待機を処理する
+   * @param v 自車両
+   * @param check 経路障害物判定結果
+   * @param check.oppositeOccupiedVehicleAhead 対向車両が前方にいるか
+   * @param check.oppositeVehicle 対向車両エンティティ
+   * @param dt 経過時間（秒）
+   * @param maxSpd 最大速度
+   * @param excludeVehicleId 除外する車両ID
+   * @param waitHonkBeforeAvoid 通常交通のクラクション待機を行うか
+   * @returns 迂回または待機を適用した場合は true
+   */
+  private tryHandleOppositeVehicleBlocked(
+    v: VehicleEntity,
+    check: { oppositeOccupiedVehicleAhead: boolean; oppositeVehicle?: VehicleEntity | null },
+    dt: number,
+    maxSpd: number,
+    excludeVehicleId: string | null | undefined,
+    waitHonkBeforeAvoid: boolean,
+  ): boolean {
+    if (!check.oppositeOccupiedVehicleAhead) return false;
+    if (waitHonkBeforeAvoid && this.tryRightDetourForOppositeTraffic(v, dt, maxSpd, excludeVehicleId)) {
+      return true;
+    }
+    const ai = v.aiDriver;
+    if (ai && check.oppositeVehicle && !this.shouldYieldByBacking(v, check.oppositeVehicle, excludeVehicleId)) {
+      ai.state = 'blocked_honking';
+      v.honking = (ai.blockedTime ?? 0) < 1.0;
+      this.applyBrakingStop(v, dt);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 正面対向時に自車がバックして道を譲るべきか判定する
+   * @param v 自車両
+   * @param other 対向車両
+   * @param excludeVehicleId 除外する車両ID
+   * @returns 自車がバックして譲るべきなら true
+   */
+  private shouldYieldByBacking(
+    v: VehicleEntity,
+    other: VehicleEntity,
+    excludeVehicleId: string | null | undefined,
+  ): boolean {
+    if (other.aiDriver?.avoidanceMode === 'reverse') return false;
+    if (!other.isNpc && other.driverId) return true;
+    const myBackClear = !this.isPathBlocked(v, v.angle + Math.PI, 3.0, excludeVehicleId).blocked;
+    const otherBackClear = !this.isPathBlocked(other, other.angle + Math.PI, 3.0, v.id).blocked;
+    if (myBackClear !== otherBackClear) return myBackClear;
+    return v.id < other.id;
+  }
+
+  /**
    * 新たに前方障害物を検知した際のクラクション待機・迂回開始・バック開始を処理する
    * 概要: 先行車待機・対向車右避け・一時クラクション後、迂回またはバック切り返しを開始する
    * 理由: 新規障害物対応を分離し tryObstacleAvoidance の複雑度を下げるため
@@ -2212,6 +2328,7 @@ export class NpcTrafficManager {
    * @param check.staticOnly - 静的障害物のみによる遮蔽か
    * @param check.occupiedVehicleAhead - 前方にドライバー搭乗中車両がいるか
    * @param check.oppositeOccupiedVehicleAhead - 前方に対向のドライバー搭乗中車両がいるか
+   * @param check.oppositeVehicle - 前方の対向車両エンティティ
    * @param dt - 経過時間（秒）
    * @param maxSpd - 最大速度
    * @param excludeVehicleId - 除外する車両ID
@@ -2224,6 +2341,7 @@ export class NpcTrafficManager {
       staticOnly: boolean;
       occupiedVehicleAhead: boolean;
       oppositeOccupiedVehicleAhead: boolean;
+      oppositeVehicle?: VehicleEntity | null;
     },
     dt: number,
     maxSpd: number,
@@ -2241,11 +2359,7 @@ export class NpcTrafficManager {
       return;
     }
 
-    if (
-      waitHonkBeforeAvoid &&
-      check.oppositeOccupiedVehicleAhead &&
-      this.tryRightDetourForOppositeTraffic(v, dt, maxSpd, excludeVehicleId)
-    ) {
+    if (this.tryHandleOppositeVehicleBlocked(v, check, dt, maxSpd, excludeVehicleId, waitHonkBeforeAvoid)) {
       return;
     }
 
@@ -2872,11 +2986,28 @@ export class NpcTrafficManager {
    * @param py - 判定Y座標
    * @returns 静的障害物で遮断されていれば true
    */
+  /**
+   * car_thief 暴走中であり車道付随の歩道・反対車線走行が許可されているか判定する
+   * @param v 対象車両
+   * @returns 許可されている場合は true
+   */
+  canCarThiefUseSidewalk(v: VehicleEntity): boolean {
+    return v.aiDriver?.role === 'car_thief' && v.aiDriver.state === 'panic_drive';
+  }
+
+  /**
+   * 指定座標が道路上の静的障害物（建物・歩道・進入禁止・トンネル遮断）により走行不可か判定する
+   * @param v 対象車両
+   * @param px ワールド X
+   * @param py ワールド Y
+   * @returns 走行不可なら true
+   */
   private isStaticRoadBlockedAt(v: VehicleEntity, px: number, py: number): boolean {
-    return (
-      this.world.isPointBlocked(px, py, 0.9) ||
-      isRestrictedRoadArea(this.world.map, px, py) ||
-      isTunnelBlockedForVehicle(this.world.map, px, py, v.category)
-    );
+    if (this.world.isPointBlocked(px, py, 0.9)) return true;
+    if (isTunnelBlockedForVehicle(this.world.map, px, py, v.category)) return true;
+    if (this.canCarThiefUseSidewalk(v) && this.world.getTileAtWorld(px, py) === TileType.SIDEWALK) {
+      return false;
+    }
+    return isRestrictedRoadArea(this.world.map, px, py);
   }
 }
