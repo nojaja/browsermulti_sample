@@ -85,20 +85,60 @@ function computeInteriorObbContact(
  * @param v 判定対象の車両OBB情報
  * @returns 接触判定結果（法線・貫通量・表面距離）
  */
-export function computeVehicleObbContact(x: number, y: number, radius: number, v: VehicleObbTarget): VehicleObbContact {
+let tmpObbHalfL = 0;
+let tmpObbHalfW = 0;
+let tmpObbLocalX = 0;
+let tmpObbLocalY = 0;
+let tmpObbRx = 0;
+let tmpObbRy = 0;
+let tmpObbCosA = 1;
+let tmpObbSinA = 0;
+
+/**
+ * 点 (x, y) を車両 OBB のローカル座標系へ変換し、最近接表面からのオフセットをモジュール一時変数へ格納する。
+ * @param x 円中心 X 座標
+ * @param y 円中心 Y 座標
+ * @param v 判定対象の車両 OBB 情報
+ */
+function computeVehicleObbLocal(x: number, y: number, v: VehicleObbTarget): void {
   const spec = VEHICLES[v.category];
-  const halfL = spec.lengthMeters * 0.5;
-  const halfW = spec.widthMeters * 0.5;
+  tmpObbHalfL = spec.lengthMeters * 0.5;
+  tmpObbHalfW = spec.widthMeters * 0.5;
   const dx = x - v.x;
   const dy = y - v.y;
-  const cosNeg = Math.cos(-v.angle);
-  const sinNeg = Math.sin(-v.angle);
-  const localX = dx * cosNeg - dy * sinNeg;
-  const localY = dx * sinNeg + dy * cosNeg;
+  tmpObbCosA = Math.cos(v.angle);
+  tmpObbSinA = Math.sin(v.angle);
+  tmpObbLocalX = dx * tmpObbCosA + dy * tmpObbSinA;
+  tmpObbLocalY = -dx * tmpObbSinA + dy * tmpObbCosA;
+  tmpObbRx = tmpObbLocalX - Math.max(-tmpObbHalfL, Math.min(tmpObbHalfL, tmpObbLocalX));
+  tmpObbRy = tmpObbLocalY - Math.max(-tmpObbHalfW, Math.min(tmpObbHalfW, tmpObbLocalY));
+}
 
-  const rx = localX - Math.max(-halfL, Math.min(halfL, localX));
-  const ry = localY - Math.max(-halfW, Math.min(halfW, localY));
-  const surfaceDist = Math.hypot(rx, ry);
+/**
+ * 円中心と車両 OBB 表面の距離が指定閾値以下かをアロケーションなしで判定する。
+ * @param x 円中心 X 座標
+ * @param y 円中心 Y 座標
+ * @param v 判定対象の車両 OBB 情報
+ * @param maxSurfaceDist 許容する表面距離の上限
+ * @returns 表面距離が maxSurfaceDist 以下なら true
+ */
+export function isVehicleObbWithinDist(x: number, y: number, v: VehicleObbTarget, maxSurfaceDist: number): boolean {
+  computeVehicleObbLocal(x, y, v);
+  return tmpObbRx * tmpObbRx + tmpObbRy * tmpObbRy <= maxSurfaceDist * maxSurfaceDist;
+}
+
+/**
+ * 車両の有向境界ボックス(OBB)と円(歩行者/プレイヤー)の接触・外向き法線・表面距離を算出する。
+ * 車両と徒歩アクターの押し出しおよび轢殺時の衝突角度・威力計算に利用するため。
+ * @param x 円中心X座標
+ * @param y 円中心Y座標
+ * @param radius 円の半径
+ * @param v 判定対象の車両OBB情報
+ * @returns 接触判定結果（法線・貫通量・表面距離）
+ */
+export function computeVehicleObbContact(x: number, y: number, radius: number, v: VehicleObbTarget): VehicleObbContact {
+  computeVehicleObbLocal(x, y, v);
+  const surfaceDist = Math.hypot(tmpObbRx, tmpObbRy);
 
   let lnx = 0;
   let lny = 0;
@@ -108,13 +148,13 @@ export function computeVehicleObbContact(x: number, y: number, radius: number, v
   const hit = surfaceDist < radius;
 
   if (surfaceDist > 1e-5) {
-    lnx = rx / surfaceDist;
-    lny = ry / surfaceDist;
+    lnx = tmpObbRx / surfaceDist;
+    lny = tmpObbRy / surfaceDist;
     dmgLnx = lnx;
     dmgLny = lny;
     if (hit) penetration = radius - surfaceDist;
   } else if (hit) {
-    const interior = computeInteriorObbContact(localX, localY, halfL, halfW, radius);
+    const interior = computeInteriorObbContact(tmpObbLocalX, tmpObbLocalY, tmpObbHalfL, tmpObbHalfW, radius);
     lnx = interior.lnx;
     lny = interior.lny;
     dmgLnx = interior.dmgLnx;
@@ -122,14 +162,12 @@ export function computeVehicleObbContact(x: number, y: number, radius: number, v
     penetration = interior.penetration;
   }
 
-  const cosA = Math.cos(v.angle);
-  const sinA = Math.sin(v.angle);
   return {
     hit,
-    nx: lnx * cosA - lny * sinA,
-    ny: lnx * sinA + lny * cosA,
-    damageNx: dmgLnx * cosA - dmgLny * sinA,
-    damageNy: dmgLnx * sinA + dmgLny * cosA,
+    nx: lnx * tmpObbCosA - lny * tmpObbSinA,
+    ny: lnx * tmpObbSinA + lny * tmpObbCosA,
+    damageNx: dmgLnx * tmpObbCosA - dmgLny * tmpObbSinA,
+    damageNy: dmgLnx * tmpObbSinA + dmgLny * tmpObbCosA,
     penetration,
     surfaceDist,
   };

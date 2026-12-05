@@ -325,7 +325,9 @@ export class BotPathfinder {
       if (this.isWorldPosBlockedFast(wx, wy, clearanceRadius, vehicles, prevZ)) {
         return false;
       }
-      prevZ = this.world.getGroundElevationAt(wx, wy);
+      if (i < steps) {
+        prevZ = this.world.getGroundElevationAt(wx, wy);
+      }
     }
     return true;
   }
@@ -601,7 +603,14 @@ export class BotPathfinder {
     const nLy = localY + dy;
     if (nLx < 0 || nLy < 0 || nLx >= bounds.cols || nLy >= bounds.rows) return;
     const nIdx = nLy * bounds.cols + nLx;
-    if (ctx.closedGen[nIdx] === gen || this.isCellBlockedCached(ctx, nLx, nLy)) return;
+    if (ctx.closedGen[nIdx] === gen) return;
+
+    const currG = ctx.gScoreGen[currIdx] === gen ? ctx.gScore[currIdx] : Infinity;
+    const prevG = ctx.gScoreGen[nIdx] === gen ? ctx.gScore[nIdx] : Infinity;
+    const tentativeG = currG + stepCost;
+    if (tentativeG >= prevG) return;
+
+    if (this.isCellBlockedCached(ctx, nLx, nLy)) return;
     if (dx !== 0 && dy !== 0 && !this.canStepDiagonally(ctx, localX, localY, dx, dy)) return;
 
     const nWx = this.cellToWorld(bounds.minCx + nLx);
@@ -610,16 +619,11 @@ export class BotPathfinder {
       return;
     }
 
-    const currG = ctx.gScoreGen[currIdx] === gen ? ctx.gScore[currIdx] : Infinity;
-    const prevG = ctx.gScoreGen[nIdx] === gen ? ctx.gScore[nIdx] : Infinity;
-    const tentativeG = currG + stepCost;
-    if (tentativeG < prevG) {
-      ctx.cameFrom[nIdx] = currIdx;
-      ctx.gScoreGen[nIdx] = gen;
-      ctx.gScore[nIdx] = tentativeG;
-      const h = this.heuristic(bounds.minCx + nLx, bounds.minCy + nLy, goalCx, goalCy);
-      ctx.heap.push(nIdx, tentativeG + h);
-    }
+    ctx.cameFrom[nIdx] = currIdx;
+    ctx.gScoreGen[nIdx] = gen;
+    ctx.gScore[nIdx] = tentativeG;
+    const h = this.heuristic(bounds.minCx + nLx, bounds.minCy + nLy, goalCx, goalCy);
+    ctx.heap.push(nIdx, tentativeG + h);
   }
 
   /**
@@ -793,6 +797,68 @@ export class BotPathfinder {
    * @param initialZ 開始点のZ高度
    * @returns スムージングされたウェイポイント配列
    */
+  /**
+   * 現在のアンカー位置から見通し線が通る最遠ウェイポイントのインデックスを探索する。
+   * @param anchorX アンカーX座標
+   * @param anchorY アンカーY座標
+   * @param anchorZ アンカーZ高度
+   * @param rawPath 生のウェイポイント列
+   * @param cursor 現在の開始インデックス
+   * @param clearanceRadius 衝突余裕半径
+   * @param vehicles 周辺車両プロキシリスト
+   * @returns 見通し線が通る最遠インデックス
+   */
+  private findFurthestVisibleIndex(
+    anchorX: number,
+    anchorY: number,
+    anchorZ: number,
+    rawPath: PathPoint[],
+    cursor: number,
+    clearanceRadius: number,
+    vehicles: VehicleObstacleProxy[],
+  ): number {
+    const lastIdx = rawPath.length - 1;
+    if (lastIdx <= cursor) return cursor;
+    if (
+      this.hasLineOfSightFast(
+        anchorX,
+        anchorY,
+        rawPath[lastIdx].x,
+        rawPath[lastIdx].y,
+        clearanceRadius,
+        vehicles,
+        anchorZ,
+      )
+    ) {
+      return lastIdx;
+    }
+    let furthest = cursor;
+    let lo = cursor + 1;
+    let hi = lastIdx - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (
+        this.hasLineOfSightFast(anchorX, anchorY, rawPath[mid].x, rawPath[mid].y, clearanceRadius, vehicles, anchorZ)
+      ) {
+        furthest = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return furthest;
+  }
+
+  /**
+   * 見通し線（String Pulling）を用いて冗長な中間ウェイポイントを間引く。
+   * @param startX 開始X座標
+   * @param startY 開始Y座標
+   * @param rawPath A* で得られたウェイポイント列
+   * @param clearanceRadius 衝突余裕半径
+   * @param vehicles 周辺車両プロキシリスト
+   * @param initialZ 開始点のZ高度
+   * @returns スムージングされたウェイポイント配列
+   */
   private smoothPath(
     startX: number,
     startY: number,
@@ -809,23 +875,15 @@ export class BotPathfinder {
     let cursor = 0;
 
     while (cursor < rawPath.length) {
-      let furthest = cursor;
-      for (let next = rawPath.length - 1; next > cursor; next--) {
-        if (
-          this.hasLineOfSightFast(
-            anchorX,
-            anchorY,
-            rawPath[next].x,
-            rawPath[next].y,
-            clearanceRadius,
-            vehicles,
-            anchorZ,
-          )
-        ) {
-          furthest = next;
-          break;
-        }
-      }
+      const furthest = this.findFurthestVisibleIndex(
+        anchorX,
+        anchorY,
+        anchorZ,
+        rawPath,
+        cursor,
+        clearanceRadius,
+        vehicles,
+      );
       const chosen = rawPath[furthest];
       smoothed.push(chosen);
       anchorX = chosen.x;

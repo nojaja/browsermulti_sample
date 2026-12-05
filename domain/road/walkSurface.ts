@@ -12,7 +12,7 @@ import type { ViaductBarrierSegment, ViaductPillarBox } from './viaductStructure
 /** 地上の路面とみなす地形からの高さの上限 [m]（これより高い高架の床版などは接地面にしない） */
 export const WALK_SURFACE_MAX_LIFT = 1.0;
 /** 三角形の空間格子の一辺 [m] */
-const GRID_METERS = 8;
+const GRID_METERS = 4;
 /** 三角形の内外判定の許容誤差（隣接三角形の継ぎ目で抜けないように） */
 const EDGE_EPSILON = 1e-6;
 
@@ -71,13 +71,45 @@ function triangleHeightAt(v: Float32Array, i: number, x: number, y: number): num
   const by = v[i + 5];
   const cx = v[i + 6];
   const cy = v[i + 8];
+  const dx = x - cx;
+  const dy = y - cy;
   const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
   if (Math.abs(d) < 1e-12) return null;
-  const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d;
-  const l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d;
+  const invD = 1 / d;
+  const l1 = ((by - cy) * dx + (cx - bx) * dy) * invD;
+  if (l1 < -EDGE_EPSILON) return null;
+  const l2 = ((cy - ay) * dx + (ax - cx) * dy) * invD;
+  if (l2 < -EDGE_EPSILON) return null;
   const l3 = 1 - l1 - l2;
-  if (l1 < -EDGE_EPSILON || l2 < -EDGE_EPSILON || l3 < -EDGE_EPSILON) return null;
+  if (l3 < -EDGE_EPSILON) return null;
   return l1 * v[i + 1] + l2 * v[i + 4] + l3 * v[i + 7];
+}
+
+/**
+ * 三角形 1 枚に (x, y) が含まれるか高速判定する（高さ補間を省略）
+ * @param v 頂点 (x, 高さ, y) の並び
+ * @param i 三角形の先頭インデックス
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @returns 含まれる場合 true
+ */
+function triangleContains(v: Float32Array, i: number, x: number, y: number): boolean {
+  const ax = v[i];
+  const ay = v[i + 2];
+  const bx = v[i + 3];
+  const by = v[i + 5];
+  const cx = v[i + 6];
+  const cy = v[i + 8];
+  const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+  if (Math.abs(d) < 1e-12) return false;
+  const invD = 1 / d;
+  const dx = x - cx;
+  const dy = y - cy;
+  const l1 = ((by - cy) * dx + (cx - bx) * dy) * invD;
+  if (l1 < -EDGE_EPSILON) return false;
+  const l2 = ((cy - ay) * dx + (ax - cx) * dy) * invD;
+  if (l2 < -EDGE_EPSILON) return false;
+  return 1 - l1 - l2 >= -EDGE_EPSILON;
 }
 
 /**
@@ -104,13 +136,17 @@ function gridKey(gx: number, gy: number): number {
   return (gx + 32768) * 65536 + (gy + 32768);
 }
 
+/** 高架障害物の空間グリッド一辺 [m] */
+const VIADUCT_GRID_METERS = 16;
+
 /**
- * 三角形1つを該当する空間格子セルに登録する
+ * 三角形1つを該当する空間格子セルへフラット形式 [layerIdx, offset] で登録する
  * @param cells 空間格子マップ
+ * @param layerIdx レイヤー配列インデックス
  * @param v 頂点配列
  * @param i 三角形の開始インデックス
  */
-function registerTriangleToCells(cells: Map<number, Array<[Float32Array, number]>>, v: Float32Array, i: number): void {
+function registerTriangleToCells(cells: Map<number, number[]>, layerIdx: number, v: Float32Array, i: number): void {
   const gx0 = Math.floor(Math.min(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
   const gx1 = Math.floor(Math.max(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
   const gy0 = Math.floor(Math.min(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
@@ -119,33 +155,40 @@ function registerTriangleToCells(cells: Map<number, Array<[Float32Array, number]
     for (let gx = gx0; gx <= gx1; gx++) {
       const key = gridKey(gx, gy);
       const list = cells.get(key);
-      if (list) list.push([v, i]);
-      else cells.set(key, [[v, i]]);
+      if (list) list.push(layerIdx, i);
+      else cells.set(key, [layerIdx, i]);
     }
   }
 }
 
 /**
- * 点 (px, py) と線分 (x0, y0)-(x1, y1) の最短距離を返す
+ * 点 (px, py) と線分 (x0, y0)-(x1, y1) の最短距離の2乗を返す
  * @param px 点 X
  * @param py 点 Y
  * @param x0 線分始点 X
  * @param y0 線分始点 Y
  * @param x1 線分終点 X
  * @param y1 線分終点 Y
- * @returns 最短距離
+ * @returns 最短距離の2乗
  */
-function distPointToSegment(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
+function distPointToSegmentSq(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
   const dx = x1 - x0;
   const dy = y1 - y0;
   const lenSq = dx * dx + dy * dy;
-  if (lenSq < 1e-8) return Math.hypot(px - x0, py - y0);
+  if (lenSq < 1e-8) {
+    const ex = px - x0;
+    const ey = py - y0;
+    return ex * ex + ey * ey;
+  }
   const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / lenSq));
-  return Math.hypot(px - (x0 + dx * t), py - (y0 + dy * t));
+  const rx = px - (x0 + dx * t);
+  const ry = py - (y0 + dy * t);
+  return rx * rx + ry * ry;
 }
 
 /**
  * 空間格子から指定座標の最大高さを検索する
+ * @param layers レイヤー頂点配列リスト
  * @param cells 空間格子
  * @param x X 座標
  * @param y Y 座標
@@ -153,7 +196,8 @@ function distPointToSegment(px: number, py: number, x0: number, y0: number, x1: 
  * @returns 最大高さ（該当なしなら null）
  */
 function queryCellHeight(
-  cells: Map<number, Array<[Float32Array, number]>>,
+  layers: Float32Array[],
+  cells: Map<number, number[]>,
   x: number,
   y: number,
   maxHeight = Infinity,
@@ -161,11 +205,131 @@ function queryCellHeight(
   const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
   if (!list) return null;
   let best: number | null = null;
-  for (const [v, i] of list) {
-    const h = triangleHeightAt(v, i, x, y);
+  for (let k = 0; k < list.length; k += 2) {
+    const h = triangleHeightAt(layers[list[k]], list[k + 1], x, y);
     if (h !== null && h <= maxHeight && (best === null || h > best)) best = h;
   }
   return best;
+}
+
+/**
+ * 矩形範囲を指定空間グリッドへインデックス登録する
+ * @param grid 空間グリッド
+ * @param minX 最小 X
+ * @param maxX 最大 X
+ * @param minY 最小 Y
+ * @param maxY 最大 Y
+ * @param item 登録要素
+ */
+function insertRectToViaductGrid<T>(
+  grid: Map<number, T[]>,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  item: T,
+): void {
+  const gx0 = Math.floor(minX / VIADUCT_GRID_METERS);
+  const gx1 = Math.floor(maxX / VIADUCT_GRID_METERS);
+  const gy0 = Math.floor(minY / VIADUCT_GRID_METERS);
+  const gy1 = Math.floor(maxY / VIADUCT_GRID_METERS);
+  for (let gy = gy0; gy <= gy1; gy++) {
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const key = gridKey(gx, gy);
+      const list = grid.get(key);
+      if (list) list.push(item);
+      else grid.set(key, [item]);
+    }
+  }
+}
+
+/**
+ * 高架橋脚の空間グリッドを構築する
+ * @param pillars 高架橋脚配列
+ * @returns 空間グリッド（空なら null）
+ */
+function buildViaductPillarGrid(pillars: ViaductPillarBox[]): Map<number, ViaductPillarBox[]> | null {
+  if (pillars.length === 0) return null;
+  const grid = new Map<number, ViaductPillarBox[]>();
+  for (const p of pillars) {
+    const hw = p.w * 0.5 + 2;
+    const hd = p.d * 0.5 + 2;
+    insertRectToViaductGrid(grid, p.x - hw, p.x + hw, p.y - hd, p.y + hd, p);
+  }
+  return grid;
+}
+
+/**
+ * 高架壁高欄の空間グリッドを構築する
+ * @param barriers 壁高欄配列
+ * @returns 空間グリッド（空なら null）
+ */
+function buildViaductBarrierGrid(barriers: ViaductBarrierSegment[]): Map<number, ViaductBarrierSegment[]> | null {
+  if (barriers.length === 0) return null;
+  const grid = new Map<number, ViaductBarrierSegment[]>();
+  for (const b of barriers) {
+    const minX = Math.min(b.x0, b.x1) - 2;
+    const maxX = Math.max(b.x0, b.x1) + 2;
+    const minY = Math.min(b.y0, b.y1) - 2;
+    const maxY = Math.max(b.y0, b.y1) + 2;
+    insertRectToViaductGrid(grid, minX, maxX, minY, maxY, b);
+  }
+  return grid;
+}
+
+/**
+ * セル内の高架橋脚と衝突しているか判定する
+ * @param list セル内橋脚リスト
+ * @param x X 座標
+ * @param y Y 座標
+ * @param actorZ アクター Z
+ * @param radius 当たり半径
+ * @returns 衝突する場合 true
+ */
+function hitsPillarList(
+  list: ViaductPillarBox[] | undefined,
+  x: number,
+  y: number,
+  actorZ: number,
+  radius: number,
+): boolean {
+  if (!list) return false;
+  for (const p of list) {
+    if (
+      actorZ >= p.zBottom - 0.5 &&
+      actorZ < p.zTop &&
+      Math.abs(x - p.x) < p.w * 0.5 + radius &&
+      Math.abs(y - p.y) < p.d * 0.5 + radius
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * セル内の高架壁高欄と衝突しているか判定する
+ * @param list セル内壁高欄リスト
+ * @param x X 座標
+ * @param y Y 座標
+ * @param actorZ アクター Z
+ * @param limitSq 許容距離の2乗
+ * @returns 衝突する場合 true
+ */
+function hitsBarrierList(
+  list: ViaductBarrierSegment[] | undefined,
+  x: number,
+  y: number,
+  actorZ: number,
+  limitSq: number,
+): boolean {
+  if (!list) return false;
+  for (const b of list) {
+    if (actorZ >= b.zBottom - 0.5 && actorZ < b.zTop - 0.15 && distPointToSegmentSq(x, y, b.x0, b.y0, b.x1, b.y1) < limitSq) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -183,17 +347,20 @@ export function buildWalkSurfaceIndex(
   barriers: ViaductBarrierSegment[] = [],
   pillars: ViaductPillarBox[] = [],
 ): WalkSurfaceIndex {
-  const cells = new Map<number, Array<[Float32Array, number]>>();
-  const elevatedCells = new Map<number, Array<[Float32Array, number]>>();
-  for (const v of layers) {
+  const cells = new Map<number, number[]>();
+  const elevatedCells = new Map<number, number[]>();
+  for (let layerIdx = 0; layerIdx < layers.length; layerIdx++) {
+    const v = layers[layerIdx];
     for (let i = 0; i + 9 <= v.length; i += 9) {
       if (isGroundTriangle(v, i, terrain)) {
-        registerTriangleToCells(cells, v, i);
+        registerTriangleToCells(cells, layerIdx, v, i);
       } else {
-        registerTriangleToCells(elevatedCells, v, i);
+        registerTriangleToCells(elevatedCells, layerIdx, v, i);
       }
     }
   }
+  const pillarGrid = buildViaductPillarGrid(pillars);
+  const barrierGrid = buildViaductBarrierGrid(barriers);
   return {
     viaductBarriers: barriers,
     viaductPillars: pillars,
@@ -204,7 +371,7 @@ export function buildWalkSurfaceIndex(
      * @returns 路面の高さ（該当なしなら null）
      */
     heightAt(x: number, y: number): number | null {
-      return queryCellHeight(cells, x, y);
+      return queryCellHeight(layers, cells, x, y);
     },
     /**
      * アクターの高さに応じて地上または高架・取付道路の路面高さを返す
@@ -214,8 +381,8 @@ export function buildWalkSurfaceIndex(
      * @returns 路面の高さ（該当なしなら null）
      */
     heightAtForZ(x: number, y: number, actorZ: number): number | null {
-      const groundH = queryCellHeight(cells, x, y);
-      const elevH = queryCellHeight(elevatedCells, x, y, actorZ + 1.5);
+      const groundH = queryCellHeight(layers, cells, x, y);
+      const elevH = queryCellHeight(layers, elevatedCells, x, y, actorZ + 1.5);
       if (elevH !== null && (groundH === null || elevH > groundH)) return elevH;
       return groundH;
     },
@@ -228,20 +395,18 @@ export function buildWalkSurfaceIndex(
      * @returns 衝突する場合 true
      */
     isViaductBlocked(x: number, y: number, actorZ: number, radius: number): boolean {
-      const hitPillar = pillars.some(
-        (p) =>
-          actorZ >= p.zBottom - 0.5 &&
-          actorZ < p.zTop &&
-          Math.abs(x - p.x) < p.w * 0.5 + radius &&
-          Math.abs(y - p.y) < p.d * 0.5 + radius,
-      );
-      if (hitPillar) return true;
-      return barriers.some(
-        (b) =>
-          actorZ >= b.zBottom - 0.5 &&
-          actorZ < b.zTop - 0.15 &&
-          distPointToSegment(x, y, b.x0, b.y0, b.x1, b.y1) < radius + 0.18,
-      );
+      if (!pillarGrid && !barrierGrid) return false;
+      const key = gridKey(Math.floor(x / VIADUCT_GRID_METERS), Math.floor(y / VIADUCT_GRID_METERS));
+      if (pillarGrid && hitsPillarList(pillarGrid.get(key), x, y, actorZ, radius)) {
+        return true;
+      }
+      if (barrierGrid) {
+        const limit = radius + 0.18;
+        if (hitsBarrierList(barrierGrid.get(key), x, y, actorZ, limit * limit)) {
+          return true;
+        }
+      }
+      return false;
     },
     /**
      * 指定座標がいずれかの路面三角形に含まれるか（早期終了版）
@@ -252,8 +417,8 @@ export function buildWalkSurfaceIndex(
     contains(x: number, y: number): boolean {
       const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
       if (!list) return false;
-      for (const [v, i] of list) {
-        if (triangleHeightAt(v, i, x, y) !== null) return true;
+      for (let k = 0; k < list.length; k += 2) {
+        if (triangleContains(layers[list[k]], list[k + 1], x, y)) return true;
       }
       return false;
     },
@@ -335,7 +500,7 @@ function projectSurfaces(project: WalkProject): CacheEntry {
      * @param y Y 座標
      * @returns 車道なら true
      */
-    isRoad: (x, y) => !(sidewalk.contains?.(x, y) ?? false) && (roadOnly.contains?.(x, y) ?? false),
+    isRoad: (x, y) => (roadOnly.contains?.(x, y) ?? false) && !(sidewalk.contains?.(x, y) ?? false),
     /**
      * 指定座標が歩道かどうかを判定する
      * @param x X 座標
