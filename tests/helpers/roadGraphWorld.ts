@@ -92,6 +92,7 @@ export function makeRoadGraphWorld(
     edges: graph.edges,
     objects: graph.objects ?? [],
     zoningAreas: [],
+    tileRoles: {},
     terrainCells: base.terrainCells.map(() => ({ z: 0, slopeEast: false, slopeSouth: false })),
   };
   const world = new WorldState(

@@ -3,6 +3,7 @@ import { CameraController, computeExplosionShakeAmplitude } from '../src/engine/
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 /**
  * テスト用ワールド生成
@@ -150,26 +151,42 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
    * @param world - 検索対象の WorldState インスタンス
    * @returns 見つかった建物壁面のワールド座標。存在しない場合は null
    */
-  function findBuildingWestEdge(world: WorldState): { x: number; y: number } | null {
-    for (let ty = 1; ty < world.map.height - 1; ty++) {
-      for (let tx = 1; tx < world.map.width - 1; tx++) {
-        const idx = ty * world.map.width + tx;
-        if (world.map.tiles[idx] === TileType.BUILDING && world.map.tiles[idx - 1] !== TileType.BUILDING) {
-          return { x: tx * world.map.tileSize, y: (ty + 0.5) * world.map.tileSize };
-        }
+  /**
+   * テスト用の矩形建物を配置し、西側壁面座標を返す
+   * @param world - 配置対象の WorldState インスタンス
+   * @returns 配置した建物西壁のワールド座標
+   */
+  function placeTestBuildingAndGetWestEdge(world: WorldState): { x: number; y: number } {
+    const ts = world.map.tileSize;
+    const tx = Math.floor(240 / ts);
+    const ty = Math.floor(180 / ts);
+    for (let dy = 0; dy < 3; dy++) {
+      for (let dx = 0; dx < 3; dx++) {
+        world.map.tiles[(ty + dy) * world.map.width + (tx + dx)] = TileType.BUILDING;
       }
     }
-    return null;
+    const minX = tx * ts;
+    const minY = ty * ts;
+    world.map.buildingBoxes ??= [];
+    world.map.buildingBoxes.push({
+      minX,
+      maxX: minX + 3 * ts,
+      minY,
+      maxY: minY + 3 * ts,
+    });
+    return { x: minX, y: minY + 1.5 * ts };
   }
 
   it('1.3 ロケット弾が建物壁面に直撃した場合、着弾点に局所延焼ゾーン (3〜6秒) が生成される', () => {
-    const world = makeWorld();
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B')],
+    });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const edge = findBuildingWestEdge(world);
-    expect(edge).not.toBeNull();
+    const edge = placeTestBuildingAndGetWestEdge(world);
 
-    p1.x = edge!.x - 3.0;
-    p1.y = edge!.y;
+    p1.x = edge.x - 3.0;
+    p1.y = edge.y;
     p1.angle = 0;
     p1.weapons.push({ id: 'rocket', ammo: 3 });
     p1.activeWeaponIndex = p1.weapons.length - 1;
@@ -210,15 +227,15 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
      * @returns 爆発が発生したかどうか
      */
     const fireRocketAndCheckExplosion = (
-      setup: (
-        world: ReturnType<typeof makeWorld>,
-        shooter: ReturnType<ReturnType<typeof makeWorld>['addPlayer']>,
-      ) => void,
+      setup: (world: WorldState, shooter: ReturnType<WorldState['addPlayer']>) => void,
     ): boolean => {
-      const world = makeWorld();
-      world.vehicles.clear();
-      world.npcManager.pedestrians.length = 0;
+      const { world } = makeRoadGraphWorld({
+        nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+        edges: [gedge('ab', 'A', 'B')],
+      });
       const shooter = world.addPlayer('p1', 'Alice', false);
+      shooter.x = 150;
+      shooter.y = 200;
       shooter.angle = 0;
       shooter.weapons.push({ id: 'rocket', ammo: 2 });
       shooter.activeWeaponIndex = shooter.weapons.length - 1;
@@ -262,10 +279,9 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
     // 4. 建物壁面命中
     expect(
       fireRocketAndCheckExplosion((w, s) => {
-        const edge = findBuildingWestEdge(w);
-        expect(edge).not.toBeNull();
-        s.x = edge!.x - 3.0;
-        s.y = edge!.y;
+        const edge = placeTestBuildingAndGetWestEdge(w);
+        s.x = edge.x - 3.0;
+        s.y = edge.y;
       }),
     ).toBe(true);
   });

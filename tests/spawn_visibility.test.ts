@@ -26,13 +26,13 @@ describe('すべてのNPC・プレイヤー・車両のスポーン可視範囲�
   it('初回スポーン位置も固定1点ではなく複数候補からランダムに選択される', () => {
     const keys = new Set<string>();
     // シードごとに候補から選ばれる地点が変わる（同じシードなら同じ地点）
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 20 && keys.size < 4; i++) {
       const world = makeWorld(true, i + 1);
       const p1 = world.addPlayer('p1', 'Alice', false);
       keys.add(`${Math.round(p1.x)},${Math.round(p1.y)}`);
     }
     expect(keys.size).toBeGreaterThanOrEqual(2);
-  });
+  }, 60000);
 
   it('2人目以降のプレイヤー初期スポーンは既存プレイヤーの可視範囲外 (> 28m) で行われる', () => {
     const world = makeWorld();

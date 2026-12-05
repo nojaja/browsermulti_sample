@@ -7,6 +7,7 @@ import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
+import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 /**
  * テスト用ワールド生成
@@ -39,16 +40,12 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('車両は速度に応じて 1速 -> 2速 -> 3速へシフトアップする', () => {
-    const world = makeWorld();
-    const p1 = world.addPlayer('p1', 'Alice', false);
-    const area = findOpenFlatArea(world, {
-      halfWidthTiles: 4,
-      halfHeightTiles: 1,
-      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B', { roadProfile: 'R2_4L' })],
     });
-    const sx = area ? area.x - 12 : 18;
-    const sy = area ? area.y : 18;
-    const car = world.spawnVehicle('sports', sx, sy, 0);
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const car = world.spawnVehicle('sports', 100, 200, 0);
     car.z = world.getGroundElevationAt(car.x, car.y);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
@@ -181,9 +178,12 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('ハンドブレーキドリフト: 旋回しながらSpaceを押すと即停止せず横滑り(latVel)とスキッドが発生する', () => {
-    const world = makeWorld();
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B', { roadProfile: 'R2_4L' })],
+    });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sports', 18, 18, 0);
+    const car = world.spawnVehicle('sports', 150, 200, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     car.vx = 26;
@@ -394,13 +394,11 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('モバイル左スティック操舵(TOUCH_DIRECT_STEER): 進行方向にスティックを向けると車両がその方向へ旋回して進む', () => {
-    const world = makeWorld();
-    world.vehicles.clear();
-    const spot = findOpenFlatArea(world, {
-      halfWidthTiles: 2,
-      halfHeightTiles: 1,
-      allowedTiles: [TileType.ROAD],
-    })!;
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B', { roadProfile: 'R2_4L' })],
+    });
+    const spot = { x: 200, y: 200 };
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
     car.driverId = p1.id;

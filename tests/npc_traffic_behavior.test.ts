@@ -287,12 +287,15 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   });
 
   it('前方も左右も塞がれている場合、NPC乗車車両はバックして進行方向を切り替える', () => {
-    const world = makeWorld();
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 60), gnode('B', 360, 60)],
+      edges: [gedge('ab', 'A', 'B')],
+    });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 245;
     p1.y = 245;
-    const startX = 225;
-    const startY = 220;
+    const startX = 200;
+    const startY = 200;
     // 前方・左斜め前・右斜め前を塞ぎ、後方だけを開ける
     world.spawnVehicle('truck', startX + 4.2, startY, 0);
     world.spawnVehicle('truck', startX + 2.0, startY - 3.0, 0);
@@ -743,20 +746,25 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   });
 
   it('一番左レーン前方に無人車両がある場合、1つ横の同方向レーンを使って追い越し、反対車線には出ない', () => {
-    const world = makeWorld();
-    const road = findTwoLaneEastRoad(world);
-    expect(road).not.toBeNull();
-    const ts = world.map.tileSize;
-    const leftLaneY = (road!.leftTy + 0.5) * ts;
-    const rightLaneMaxY = (road!.rightTy + 1) * ts;
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B', { roadProfile: 'R2_4L' })],
+    });
+    // R2_4L (中心 y = 200) の東向き左車線 (一番北側)・反対車線境界 (y = 200)
+    const eastLeftLane = Array.from(world.laneNetwork?.paths.values() ?? []).find(
+      (l) => l.kind === 'lane' && l.laneIndex === 0 && l.points.length >= 2 && l.points[1][0] > l.points[0][0],
+    );
+    const leftLaneY = eastLeftLane ? eastLeftLane.points[0][1] : 200 - 4.35;
+    const rightLaneMaxY = 200;
+    const startX = 120;
 
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = road!.x + 60;
+    p1.x = startX + 60;
     p1.y = leftLaneY + 60;
 
     // 一番左レーンの前方に無人車両（駐車・放置車両）を配置
-    const parked = world.spawnVehicle('sedan', road!.x + 6.0, leftLaneY, 0);
-    const npc = world.npcManager.spawnNpcVehicle('compact', road!.x, leftLaneY, 0);
+    const parked = world.spawnVehicle('sedan', startX + 6.0, leftLaneY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', startX, leftLaneY, 0);
     npc.vx = 8;
 
     let maxY = leftLaneY;
