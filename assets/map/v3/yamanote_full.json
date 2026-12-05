@@ -19,7 +19,11 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "policeCarRatio": 150,
-        "policePedRatio": 130
+        "policePedRatio": 130,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100
       },
       {
         "id": "marunouchi_cbd",
@@ -30,7 +34,12 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "goodCarRatio": 500,
-        "policeCarRatio": 120
+        "policeCarRatio": 120,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       },
       {
         "id": "shibuya_neon",
@@ -41,7 +50,11 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "gangCarRatio": 120,
-        "gangCharRatio": 140
+        "gangCharRatio": 140,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "policePedRatio": 80
       },
       {
         "id": "shinjuku_west",
@@ -50,7 +63,12 @@
         "carDensity": 800,
         "pedDensity": 850,
         "carMultiplier": 1,
-        "pedMultiplier": 1
+        "pedMultiplier": 1,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       },
       {
         "id": "akiba_rail",
@@ -59,7 +77,12 @@
         "carDensity": 650,
         "pedDensity": 850,
         "carMultiplier": 1,
-        "pedMultiplier": 1
+        "pedMultiplier": 1,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       },
       {
         "id": "bunkyo_hill",
@@ -68,7 +91,12 @@
         "carDensity": 450,
         "pedDensity": 500,
         "carMultiplier": 1,
-        "pedMultiplier": 1
+        "pedMultiplier": 1,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       },
       {
         "id": "ueno_shitamachi",
@@ -79,7 +107,10 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "muggerRatio": 90,
-        "gangCharRatio": 150
+        "gangCharRatio": 150,
+        "carthiefRatio": 50,
+        "elvisRatio": 20,
+        "policePedRatio": 80
       },
       {
         "id": "bay_warehouse",
@@ -90,7 +121,12 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "badCarRatio": 550,
-        "gangCarRatio": 150
+        "gangCarRatio": 150,
+        "carthiefRatio": 50,
+        "muggerRatio": 50,
+        "elvisRatio": 20,
+        "gangCharRatio": 100,
+        "policePedRatio": 80
       }
     ],
     "hasBorderPadding": true

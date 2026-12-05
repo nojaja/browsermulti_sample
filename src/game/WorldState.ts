@@ -397,6 +397,7 @@ export class WorldState implements IWorldState {
    * @param input 最新の入力状態
    */
   applyInput(playerId: string, input: PlayerInputState): void {
+    if (this.players.get(playerId)?.loading) return;
     this.latestInputs.set(playerId, input);
   }
 

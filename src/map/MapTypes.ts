@@ -332,6 +332,8 @@ export interface BuildingCollisionBox {
   maxX: number;
   minY: number;
   maxY: number;
+  /** 台形・多角形クリップされた建物の凸多角形頂点列 (ワールド座標) */
+  polygon?: ReadonlyArray<readonly [number, number]>;
 }
 
 export interface CityMapData {

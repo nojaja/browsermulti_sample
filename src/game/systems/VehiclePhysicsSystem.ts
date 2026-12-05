@@ -85,20 +85,60 @@ function computeInteriorObbContact(
  * @param v 判定対象の車両OBB情報
  * @returns 接触判定結果（法線・貫通量・表面距離）
  */
-export function computeVehicleObbContact(x: number, y: number, radius: number, v: VehicleObbTarget): VehicleObbContact {
+let tmpObbHalfL = 0;
+let tmpObbHalfW = 0;
+let tmpObbLocalX = 0;
+let tmpObbLocalY = 0;
+let tmpObbRx = 0;
+let tmpObbRy = 0;
+let tmpObbCosA = 1;
+let tmpObbSinA = 0;
+
+/**
+ * 点 (x, y) を車両 OBB のローカル座標系へ変換し、最近接表面からのオフセットをモジュール一時変数へ格納する。
+ * @param x 円中心 X 座標
+ * @param y 円中心 Y 座標
+ * @param v 判定対象の車両 OBB 情報
+ */
+function computeVehicleObbLocal(x: number, y: number, v: VehicleObbTarget): void {
   const spec = VEHICLES[v.category];
-  const halfL = spec.lengthMeters * 0.5;
-  const halfW = spec.widthMeters * 0.5;
+  tmpObbHalfL = spec.lengthMeters * 0.5;
+  tmpObbHalfW = spec.widthMeters * 0.5;
   const dx = x - v.x;
   const dy = y - v.y;
-  const cosNeg = Math.cos(-v.angle);
-  const sinNeg = Math.sin(-v.angle);
-  const localX = dx * cosNeg - dy * sinNeg;
-  const localY = dx * sinNeg + dy * cosNeg;
+  tmpObbCosA = Math.cos(v.angle);
+  tmpObbSinA = Math.sin(v.angle);
+  tmpObbLocalX = dx * tmpObbCosA + dy * tmpObbSinA;
+  tmpObbLocalY = -dx * tmpObbSinA + dy * tmpObbCosA;
+  tmpObbRx = tmpObbLocalX - Math.max(-tmpObbHalfL, Math.min(tmpObbHalfL, tmpObbLocalX));
+  tmpObbRy = tmpObbLocalY - Math.max(-tmpObbHalfW, Math.min(tmpObbHalfW, tmpObbLocalY));
+}
 
-  const rx = localX - Math.max(-halfL, Math.min(halfL, localX));
-  const ry = localY - Math.max(-halfW, Math.min(halfW, localY));
-  const surfaceDist = Math.hypot(rx, ry);
+/**
+ * 円中心と車両 OBB 表面の距離が指定閾値以下かをアロケーションなしで判定する。
+ * @param x 円中心 X 座標
+ * @param y 円中心 Y 座標
+ * @param v 判定対象の車両 OBB 情報
+ * @param maxSurfaceDist 許容する表面距離の上限
+ * @returns 表面距離が maxSurfaceDist 以下なら true
+ */
+export function isVehicleObbWithinDist(x: number, y: number, v: VehicleObbTarget, maxSurfaceDist: number): boolean {
+  computeVehicleObbLocal(x, y, v);
+  return tmpObbRx * tmpObbRx + tmpObbRy * tmpObbRy <= maxSurfaceDist * maxSurfaceDist;
+}
+
+/**
+ * 車両の有向境界ボックス(OBB)と円(歩行者/プレイヤー)の接触・外向き法線・表面距離を算出する。
+ * 車両と徒歩アクターの押し出しおよび轢殺時の衝突角度・威力計算に利用するため。
+ * @param x 円中心X座標
+ * @param y 円中心Y座標
+ * @param radius 円の半径
+ * @param v 判定対象の車両OBB情報
+ * @returns 接触判定結果（法線・貫通量・表面距離）
+ */
+export function computeVehicleObbContact(x: number, y: number, radius: number, v: VehicleObbTarget): VehicleObbContact {
+  computeVehicleObbLocal(x, y, v);
+  const surfaceDist = Math.hypot(tmpObbRx, tmpObbRy);
 
   let lnx = 0;
   let lny = 0;
@@ -108,13 +148,13 @@ export function computeVehicleObbContact(x: number, y: number, radius: number, v
   const hit = surfaceDist < radius;
 
   if (surfaceDist > 1e-5) {
-    lnx = rx / surfaceDist;
-    lny = ry / surfaceDist;
+    lnx = tmpObbRx / surfaceDist;
+    lny = tmpObbRy / surfaceDist;
     dmgLnx = lnx;
     dmgLny = lny;
     if (hit) penetration = radius - surfaceDist;
   } else if (hit) {
-    const interior = computeInteriorObbContact(localX, localY, halfL, halfW, radius);
+    const interior = computeInteriorObbContact(tmpObbLocalX, tmpObbLocalY, tmpObbHalfL, tmpObbHalfW, radius);
     lnx = interior.lnx;
     lny = interior.lny;
     dmgLnx = interior.dmgLnx;
@@ -122,14 +162,12 @@ export function computeVehicleObbContact(x: number, y: number, radius: number, v
     penetration = interior.penetration;
   }
 
-  const cosA = Math.cos(v.angle);
-  const sinA = Math.sin(v.angle);
   return {
     hit,
-    nx: lnx * cosA - lny * sinA,
-    ny: lnx * sinA + lny * cosA,
-    damageNx: dmgLnx * cosA - dmgLny * sinA,
-    damageNy: dmgLnx * sinA + dmgLny * cosA,
+    nx: lnx * tmpObbCosA - lny * tmpObbSinA,
+    ny: lnx * tmpObbSinA + lny * tmpObbCosA,
+    damageNx: dmgLnx * tmpObbCosA - dmgLny * tmpObbSinA,
+    damageNy: dmgLnx * tmpObbSinA + dmgLny * tmpObbCosA,
     penetration,
     surfaceDist,
   };
@@ -1671,6 +1709,116 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 1 軸に対する車両 OBB と凸多角形の重なり量を算出し、最小貫通候補を更新する
+   * @param v 対象車両
+   * @param poly 凸多角形頂点列
+   * @param centroidX 多角形重心 X
+   * @param centroidY 多角形重心 Y
+   * @param ax 分離軸 X（単位ベクトル）
+   * @param ay 分離軸 Y（単位ベクトル）
+   * @param halfL 車両半長
+   * @param halfW 車両半幅
+   * @param fx 車両前方向 X
+   * @param fy 車両前方向 Y
+   * @param rx 車両右方向 X
+   * @param ry 車両右方向 Y
+   * @returns 重なり量と押し出し法線（分離している場合は null）
+   */
+  private testObbPolygonAxis(
+    v: VehicleEntity,
+    poly: ReadonlyArray<readonly [number, number]>,
+    centroidX: number,
+    centroidY: number,
+    ax: number,
+    ay: number,
+    halfL: number,
+    halfW: number,
+    fx: number,
+    fy: number,
+    rx: number,
+    ry: number,
+  ): { overlap: number; nx: number; ny: number } | null {
+    const carC = v.x * ax + v.y * ay;
+    const carR = Math.abs(fx * ax + fy * ay) * halfL + Math.abs(rx * ax + ry * ay) * halfW;
+    let pMin = Infinity;
+    let pMax = -Infinity;
+    for (const [px, py] of poly) {
+      const p = px * ax + py * ay;
+      if (p < pMin) pMin = p;
+      if (p > pMax) pMax = p;
+    }
+    const overlap = Math.min(carC + carR, pMax) - Math.max(carC - carR, pMin);
+    if (overlap <= 0) return null;
+    const sign = (v.x - centroidX) * ax + (v.y - centroidY) * ay >= 0 ? 1 : -1;
+    return { overlap, nx: ax * sign, ny: ay * sign };
+  }
+
+  /**
+   * 車両 OBB と凸多角形建物との SAT 重なりを評価し、より深い貫通候補へ記録する
+   * @param v 対象車両
+   * @param poly 凸多角形頂点列
+   * @param halfL 車両半長
+   * @param halfW 車両半幅
+   * @param fx 車両前方向 X
+   * @param fy 車両前方向 Y
+   * @param rx 車両右方向 X
+   * @param ry 車両右方向 Y
+   */
+  private evaluatePolygonSatOverlap(
+    v: VehicleEntity,
+    poly: ReadonlyArray<readonly [number, number]>,
+    halfL: number,
+    halfW: number,
+    fx: number,
+    fy: number,
+    rx: number,
+    ry: number,
+  ): void {
+    let cx = 0;
+    let cy = 0;
+    for (const [px, py] of poly) {
+      cx += px;
+      cy += py;
+    }
+    cx /= poly.length;
+    cy /= poly.length;
+
+    let minOverlap = Infinity;
+    let bestNx = 0;
+    let bestNy = 0;
+
+    /**
+     * 1 本の分離軸を評価し、重なりが無ければ false を返す
+     * @param ax 分離軸 X
+     * @param ay 分離軸 Y
+     * @returns 重なりがあれば true
+     */
+    const tryAxis = (ax: number, ay: number): boolean => {
+      const hit = this.testObbPolygonAxis(v, poly, cx, cy, ax, ay, halfL, halfW, fx, fy, rx, ry);
+      if (!hit) return false;
+      if (hit.overlap < minOverlap) {
+        minOverlap = hit.overlap;
+        bestNx = hit.nx;
+        bestNy = hit.ny;
+      }
+      return true;
+    };
+
+    if (!tryAxis(fx, fy) || !tryAxis(rx, ry)) return;
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i];
+      const [bx, by] = poly[(i + 1) % poly.length];
+      const ex = bx - ax;
+      const ey = by - ay;
+      const len = Math.hypot(ex, ey);
+      if (len < 1e-6) continue;
+      if (!tryAxis(-ey / len, ex / len)) return;
+    }
+
+    this.recordDeeperSatOverlap(minOverlap, bestNx, bestNy);
+  }
+
+  /**
    * 検出された最小外部貫通が現在の最大貫通を上回る場合に記録する
    * @param overlap 最小外部貫通量
    * @param nx 法線 X
@@ -1753,6 +1901,10 @@ export class VehiclePhysicsSystem {
       v.z,
     );
     for (const box of boxes) {
+      if (box.polygon && box.polygon.length >= 3) {
+        this.evaluatePolygonSatOverlap(v, box.polygon, halfL, halfW, fx, fy, rx, ry);
+        continue;
+      }
       this.evaluateBoxSatOverlap(
         v,
         (box.minX + box.maxX) * 0.5,
@@ -2342,7 +2494,7 @@ export class VehiclePhysicsSystem {
    */
   private clampPlayerVehicleToBounds(v: VehicleEntity): void {
     const pb = this.world.map.playableBounds;
-    if (!pb?.hasBorder || v.driverId === null) return;
+    if (!pb?.hasBorder || !v.driverId || v.isNpc || !this.world.players.has(v.driverId)) return;
     const pad = VEHICLES[v.category].widthMeters * 0.5;
     const cx = clampAxisWithVelocity(v.x, v.vx, pb.minX + pad, pb.maxX - pad);
     const cy = clampAxisWithVelocity(v.y, v.vy, pb.minY + pad, pb.maxY - pad);

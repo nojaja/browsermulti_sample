@@ -844,7 +844,10 @@ export class CombatSystem {
     }
     this.world.vehiclePhysics.applyVehicleQuadrantDamage(v, sx, sy);
     v.hp -= prj.damage;
-    if (prj.ownerId) v.lastDamageBy = prj.ownerId;
+    if (prj.ownerId) {
+      v.lastDamageBy = prj.ownerId;
+      this.reportLawEnforcementVehicleAttack(v, prj.ownerId);
+    }
   }
 
   /**
@@ -1400,7 +1403,10 @@ export class CombatSystem {
 
     const falloff = 1 - d / (radius + 0.5);
     v.hp -= maxDamage * falloff;
-    if (ownerId) v.lastDamageBy = ownerId;
+    if (ownerId) {
+      v.lastDamageBy = ownerId;
+      this.reportLawEnforcementVehicleAttack(v, ownerId);
+    }
     const nx = d > 0.001 ? dx / d : 1;
     const ny = d > 0.001 ? dy / d : 0;
     const vehMass = Math.max(0.5, VEHICLES[v.category].massRatio);
@@ -1874,7 +1880,10 @@ export class CombatSystem {
 
     if (v.category !== 'train') {
       v.hp -= amount;
-      if (attackerId) v.lastDamageBy = attackerId;
+      if (attackerId) {
+        v.lastDamageBy = attackerId;
+        this.reportLawEnforcementVehicleAttack(v, attackerId);
+      }
     }
     return true;
   }
@@ -1897,7 +1906,7 @@ export class CombatSystem {
     detail?: string,
   ): void {
     const p = this.world.players.get(victimId);
-    if (!p?.alive || p.invulnTimer > 0 || p.pendingExplosionKill) return;
+    if (!p?.alive || p.loading || p.invulnTimer > 0 || p.pendingExplosionKill) return;
 
     if (this.tryTransferDamageToVehicle(p, amount, attackerId)) {
       return;
@@ -2089,6 +2098,29 @@ export class CombatSystem {
     p.activeWeaponIndex = 0;
     p.botTargetId = null;
     p.botTargetTimer = 0;
+  }
+
+  /**
+   * 警察・法執行車両への攻撃命中時に手配度 Lv.0 から即座に Lv.1 へ引き上げる
+   * @param v 被弾車両
+   * @param attackerId 攻撃者プレイヤー ID
+   */
+  private reportLawEnforcementVehicleAttack(v: VehicleEntity, attackerId: string | null): void {
+    if (!attackerId || v.driverId === attackerId || !this.world.rules.config.copsEnabled) return;
+    const isLaw = VEHICLES[v.category].isLawEnforcement || Boolean(v.isPoliceNpc);
+    if (!isLaw) return;
+    const isPoliceOnBoard =
+      v.driverId !== null &&
+      (Boolean(v.isPoliceNpc) ||
+        v.aiDriver?.role === 'police' ||
+        v.aiDriver?.role === 'swat' ||
+        v.aiDriver?.role === 'agent' ||
+        v.aiDriver?.role === 'military');
+    if (!isPoliceOnBoard) return;
+    const attacker = this.world.players.get(attackerId);
+    if (!attacker || attacker.wantedLevel > 0) return;
+    const threshold = WANTED_LEVELS[0]?.crimeScoreThreshold ?? 100;
+    this.addCrimeScore(attackerId, threshold);
   }
 
   /**

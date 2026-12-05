@@ -1109,6 +1109,11 @@ export class GameApp {
       const msg = JSON.parse(rawData as string) as Record<string, unknown>;
       if (msg.type === 'guest_profile') {
         this.applyHostGuestProfileMessage(ov, hostSession, msg, syncParticipants, broadcastSystemMessage);
+      } else if (msg.type === 'player_ready') {
+        const readyPlayer = this.world?.players.get(hostSession.peerId);
+        if (readyPlayer) {
+          readyPlayer.loading = false;
+        }
       } else if (msg.type === 'guest_left_game') {
         this.handleGuestMatchDeparture(hostSession);
       } else if (msg.type === 'lobby_chat' && typeof msg.text === 'string' && msg.text.trim()) {
@@ -2266,23 +2271,19 @@ export class GameApp {
     this.matchEndedSent = false;
     this.guestInterpolator = new SnapshotInterpolator(80);
     this.world = this.createMatchWorld(config);
-    if (players && players.length > 0) {
-      for (const p of players) {
-        this.world.addPlayer(p.id, p.name, p.isBot, p.colorIndex);
-      }
-    } else {
-      this.world.addPlayer('p1', 'Host', false, 0);
-      for (let i = 1; i <= guestCount; i++) {
-        this.world.addPlayer(`guest_${i}`, `Guest-${i}`, false, i % 6);
-      }
-    }
+    this.populateGuestWorldPlayers(this.world, players, guestCount);
     this.localPlayerId = assignedId;
     const firstPlayer = Array.from(this.world.players.values())[0];
     this.spectateTargetId = isSpectator ? (firstPlayer?.id ?? 'p1') : null;
     const lp = isSpectator ? firstPlayer : (this.world.players.get(this.localPlayerId) ?? firstPlayer);
     this.initThreeScene(this.world);
+    await this.waitForSpriteAssetsReady();
     if (lp) {
+      lp.loading = false;
       this.cameraCtrl?.snapTo(lp.x, lp.y);
+    }
+    if (this.guestEventChannel?.readyState === 'open') {
+      this.guestEventChannel.send(JSON.stringify({ type: 'player_ready', peerId: this.localPlayerId }));
     }
     this.mountHud();
     this.startGameLoop();
@@ -2327,8 +2328,13 @@ export class GameApp {
     const openGuests = this.hostSessions.filter(
       (hs) => hs.session.eventChannel.readyState === 'open' && !hs.isSpectator,
     );
+    const isMultiplayer = openGuests.length > 0;
+    if (localPlayer && isMultiplayer) {
+      localPlayer.loading = true;
+    }
     for (const hs of openGuests) {
-      this.world.addPlayer(hs.peerId, hs.guestName ?? `Guest-${hs.peerId}`, false, hs.guestColorIndex);
+      const gp = this.world.addPlayer(hs.peerId, hs.guestName ?? `Guest-${hs.peerId}`, false, hs.guestColorIndex);
+      gp.loading = true;
       /**
        * 処理名: ゲスト入力パケット受信処理
        * 処理概要: ゲストから受信したバイナリ入力パケットをデコードしてワールドへ適用する。
@@ -2361,11 +2367,57 @@ export class GameApp {
     const focusTarget = localPlayer ?? Array.from(this.world.players.values())[0];
     this.spectateTargetId = hostSpectator ? (focusTarget?.id ?? null) : null;
     this.initThreeScene(this.world);
+    await this.waitForSpriteAssetsReady();
+    if (localPlayer) {
+      localPlayer.loading = false;
+    }
     if (focusTarget) {
       this.cameraCtrl?.snapTo(focusTarget.x, focusTarget.y);
     }
     this.mountHud();
     this.startGameLoop();
+  }
+
+  /**
+   * 処理名: スプライトアセット読み込み待機
+   * 処理概要: SpriteStackAssets.ready が false の間はロード中オーバーレイで画面を覆い、完了までゲーム開始を待機する。
+   * 実装理由: 未ロード状態でゲーム画面やキャラが欠落したまま開始されるのを防ぐため。
+   */
+  private async waitForSpriteAssetsReady(): Promise<void> {
+    if (!this.spriteRenderer || this.spriteRenderer.assets.ready) return;
+    const ov = this.createOverlay(`
+      <div style="text-align:center;padding:24px 16px">
+        <h2 style="margin-bottom:10px">⏳ ロード中...</h2>
+        <p style="color:#94a3b8;margin:0">アセットを読み込んでいます。しばらくお待ちください。</p>
+      </div>
+    `);
+    ov.style.background = '#090d16';
+    await this.spriteRenderer.assets.loadAll();
+    this.clearOverlay();
+  }
+
+  /**
+   * ゲスト側ワールドへ参加プレイヤーを登録し、アセットロード中の出待ち防止フラグを初期化する
+   * @param world ワールド状態
+   * @param players 参加プレイヤー情報一覧
+   * @param guestCount ゲスト人数
+   */
+  private populateGuestWorldPlayers(
+    world: WorldState,
+    players: MatchPlayerInfo[] | undefined,
+    guestCount: number,
+  ): void {
+    if (players && players.length > 0) {
+      for (const p of players) {
+        const added = world.addPlayer(p.id, p.name, p.isBot, p.colorIndex);
+        added.loading = !p.isBot;
+      }
+      return;
+    }
+    world.addPlayer('p1', 'Host', false, 0).loading = true;
+    for (let i = 1; i <= guestCount; i++) {
+      world.addPlayer(`guest_${i}`, `Guest-${i}`, false, i % 6).loading = true;
+    }
   }
 
   /**
@@ -3393,6 +3445,7 @@ export class GameApp {
     if (!this.world) return;
     let idx = 0;
     for (const pl of this.world.players.values()) {
+      if (pl.loading) continue;
       this.radarPlayersBuf.push(pl);
       let entry = this.nameTagPool[idx];
       if (!entry) {

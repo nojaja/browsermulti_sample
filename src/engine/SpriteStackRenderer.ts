@@ -1823,30 +1823,43 @@ export class SpriteStackRenderer {
     camY: number,
     hasCam: boolean,
   ): void {
-    let mesh = this.playerMeshes.get(p.id);
-    let shadow = this.playerShadows.get(p.id);
-    if (p.id !== localPlayerId && isOutOfRenderRange(p.x, p.y, camX, camY, hasCam)) {
-      if (mesh) mesh.visible = false;
-      if (shadow) shadow.visible = false;
+    const mesh = this.playerMeshes.get(p.id);
+    const shadow = this.playerShadows.get(p.id);
+    if (p.loading || (p.id !== localPlayerId && isOutOfRenderRange(p.x, p.y, camX, camY, hasCam))) {
+      this.hidePlayerVisual(mesh, shadow, p.id === localPlayerId);
       return;
     }
-    if (!mesh) {
+    let activeMesh = mesh;
+    let activeShadow = shadow;
+    if (!activeMesh) {
       const { baseKey, fallbackColor } = this.getActorAppearance(p);
-      mesh = this.createCharacterMesh(fallbackColor, baseKey, p.isTagTarget);
-      mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
-      this.playerMeshes.set(p.id, mesh);
-      this.group.add(mesh);
+      activeMesh = this.createCharacterMesh(fallbackColor, baseKey, p.isTagTarget);
+      activeMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+      this.playerMeshes.set(p.id, activeMesh);
+      this.group.add(activeMesh);
 
-      shadow = this.createPlayerShadow();
-      this.playerShadows.set(p.id, shadow);
-      this.group.add(shadow);
+      activeShadow = this.createPlayerShadow();
+      this.playerShadows.set(p.id, activeShadow);
+      this.group.add(activeShadow);
     }
-    this.syncCharacterActorVisual(p, mesh, shadow, world, !p.alive && p.respawnTimer > 0, dt);
+    this.syncCharacterActorVisual(p, activeMesh, activeShadow, world, !p.alive && p.respawnTimer > 0, dt);
 
     if (p.id === localPlayerId) {
       this.xrayMesh.visible = p.alive;
       this.placeXraySilhouette(world, p.x, p.y, p.z);
     }
+  }
+
+  /**
+   * 非表示・範囲外・ロード中プレイヤーのメッシュと影を隠す
+   * @param mesh キャラクターメッシュ
+   * @param shadow キャラクター影メッシュ
+   * @param isLocal ローカルプレイヤーか否か
+   */
+  private hidePlayerVisual(mesh: THREE.Group | undefined, shadow: THREE.Mesh | undefined, isLocal: boolean): void {
+    if (mesh) mesh.visible = false;
+    if (shadow) shadow.visible = false;
+    if (isLocal) this.xrayMesh.visible = false;
   }
 
   /**

@@ -141,6 +141,27 @@ function getProjectileNumericId(prj: ProjectileEntity): number {
  * @param world ワールド状態
  * @param list 出力先スナップショット配列
  */
+/**
+ * プレイヤーフラグビットマスク生成
+ * @param p プレイヤーエンティティ
+ * @returns 圧縮フラグ整数
+ */
+function buildPlayerFlags(p: WorldState['players'] extends Map<string, infer V> ? V : never): number {
+  return (
+    (p.alive ? 1 : 0) |
+    (p.vehicleId ? 2 : 0) |
+    (p.stunTimer > 0 ? 4 : 0) |
+    (!p.alive && p.respawnTimer > 0 ? 8 : 0) |
+    (p.loading ? 16 : 0)
+  );
+}
+
+/**
+ * プレイヤースナップショット配列への追加
+ * buildHostSnapshotEntitiesの認知的複雑度を下げ、種別ごとの変換を分離するために実装。
+ * @param world ワールド状態
+ * @param list 出力先スナップショット配列
+ */
 function appendPlayerSnapshots(world: WorldState, list: SnapshotEntity[]): void {
   let pIdx = 1;
   for (const p of world.players.values()) {
@@ -153,11 +174,7 @@ function appendPlayerSnapshots(world: WorldState, list: SnapshotEntity[]): void 
       angle: p.angle,
       vx: p.vx,
       vy: p.vy,
-      flags:
-        (p.alive ? 1 : 0) |
-        (p.vehicleId ? 2 : 0) |
-        (p.stunTimer > 0 ? 4 : 0) |
-        (!p.alive && p.respawnTimer > 0 ? 8 : 0),
+      flags: buildPlayerFlags(p),
     });
   }
 }
@@ -387,6 +404,7 @@ function applyPlayerSnapshot(
   const inVehicle = (e.flags & 2) !== 0;
   const isStunned = (e.flags & 4) !== 0;
   const isRespawning = (e.flags & 8) !== 0;
+  p.loading = (e.flags & 16) !== 0;
   p.stunTimer = isStunned ? Math.max(p.stunTimer, 0.1) : 0;
   p.respawnTimer = !p.alive && isRespawning ? Math.max(p.respawnTimer, 0.1) : 0;
   p.vehicleId = inVehicle ? findNearestVehicleId(world, p.x, p.y, p.vehicleId) : null;

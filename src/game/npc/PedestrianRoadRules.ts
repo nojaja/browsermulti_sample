@@ -247,6 +247,8 @@ function decideRoadEntry(
  * @param surfaces 車道・歩道の範囲
  * @param map マップ（信号）
  * @param elapsedSec 経過秒
+ * @param precomputedNx 事前計算済みの前方X座標（省略可）
+ * @param precomputedNy 事前計算済みの前方Y座標（省略可）
  * @returns 判断（wait = 歩道で待つ、turn_along_sidewalk = 歩道沿いに向きを変える）
  */
 export function decidePedestrianRoadWalk(
@@ -255,6 +257,8 @@ export function decidePedestrianRoadWalk(
   surfaces: RoadSurfaceQuery,
   map: CityMapData,
   elapsedSec: number,
+  precomputedNx?: number,
+  precomputedNy?: number,
 ): WalkDecision {
   if (ped.crossingAngle !== undefined && ped.crossingAngle !== null) {
     ped.angle = ped.crossingAngle;
@@ -266,8 +270,8 @@ export function decidePedestrianRoadWalk(
     steerPedestrianOutOfRoad(ped, net, surfaces);
     return 'continue';
   }
-  const nx = ped.x + Math.cos(ped.angle) * LOOK_AHEAD;
-  const ny = ped.y + Math.sin(ped.angle) * LOOK_AHEAD;
+  const nx = precomputedNx ?? ped.x + Math.cos(ped.angle) * LOOK_AHEAD;
+  const ny = precomputedNy ?? ped.y + Math.sin(ped.angle) * LOOK_AHEAD;
   if (!surfaces.isRoad(nx, ny)) return 'continue';
   return decideRoadEntry(ped, net, map, elapsedSec, nx, ny);
 }

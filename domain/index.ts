@@ -4,6 +4,7 @@ export { type BlockPlacementResult, isWorldPointBlockedByGraph, placeChunkBlocks
 export {
   type BuildingCollisionPart,
   buildProceduralEnvironment,
+  buildRoundedBarrelPolygon,
   collectRetainingWalls,
   type DualWaterCellDescriptor,
   type FootprintShape,

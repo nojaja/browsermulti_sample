@@ -1,4 +1,4 @@
-import type { GangZone, MapZone } from '../../map/MapData';
+import type { BiomeSpawnConfig, GangZone, MapZone } from '../../map/MapData';
 import { PEDESTRIAN_CORPSE_DURATION_SEC } from '../config/npcConfig';
 import type { VehicleCategory, WeaponId } from '../constants';
 import type { NpcPedestrian, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
@@ -194,10 +194,11 @@ export class NpcVehicleManager {
    * 理由: 地域特性に応じた歩行者出現確率ロジックをファサードから利用可能にするため
    * @param zone - マップゾーン（null の場合はデフォルト）
    * @param roll - 0〜1の乱数値
+   * @param biomeSpawn - バイオームスポーン設定（任意）
    * @returns 抽選された歩行者ロール
    */
-  pickPedRoleForZone(zone: MapZone | null, roll: number): NpcPedRole {
-    return this.pedManager.pickPedRoleForZone(zone, roll);
+  pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole {
+    return this.pedManager.pickPedRoleForZone(zone, roll, biomeSpawn);
   }
 
   /**

@@ -740,6 +740,7 @@ export class PoliceDispatchSystem {
     v.aiDriver.crewDeployed = true;
     v.aiDriver.state = 'braking_stop';
     v.aiDriver.policeTacticalState = 'DISMOUNT_SURROUND';
+    v.doorTimer = Math.max(v.doorTimer, 0.4);
 
     if (v.category === 'police') {
       this.spawnPoliceCarCrew(v, target);

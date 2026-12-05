@@ -1,6 +1,7 @@
 import {
   buildProceduralEnvironment,
   buildRoadNetworkGeometry,
+  buildRoundedBarrelPolygon,
   buildTerrainChunkMeshVertices,
   evaluateEdgeCenterline,
   getProjectTerrainSurface,
@@ -19,12 +20,13 @@ import {
   type MapProject,
   REGION_CHUNKS,
 } from '../../domain/schema/mapSchema';
-import { compileCityMap } from './MapCompiler';
+import { compileCityMap, pointInPolygon } from './MapCompiler';
 import type { MapId } from './MapSpecs';
 import {
   BIOME_INDEX,
   type BiomeId,
   type BiomeSpawnConfig,
+  type BuildingCollisionBox,
   type CityMapData,
   ELEVATION_STEP_METERS,
   type ElevatedNetwork,
@@ -747,6 +749,174 @@ function syncTerrainElevations(cityMap: CityMapData, project: MapProject, ts: nu
 }
 
 /**
+ * 多角形頂点列の外接矩形を算出する
+ * @param poly 多角形頂点列
+ * @returns 外接矩形
+ */
+function computePolygonAabb(poly: ReadonlyArray<readonly [number, number]>): {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+} {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [px, py] of poly) {
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+/**
+ * 多角形頂点列の重心座標を算出する
+ * @param poly 多角形頂点列
+ * @returns 重心座標
+ */
+function computePolygonCentroid(poly: ReadonlyArray<readonly [number, number]>): { cx: number; cy: number } {
+  let sx = 0;
+  let sy = 0;
+  for (const [px, py] of poly) {
+    sx += px;
+    sy += py;
+  }
+  return { cx: sx / poly.length, cy: sy / poly.length };
+}
+
+/**
+ * 指定ワールド矩形と重なる全タイル座標に対してコールバックを実行する
+ * @param cityMap コンパイル済みマップ
+ * @param bounds ワールド境界矩形
+ * @param bounds.minX 最小 X
+ * @param bounds.maxX 最大 X
+ * @param bounds.minY 最小 Y
+ * @param bounds.maxY 最大 Y
+ * @param ts 1 タイルのメートル数
+ * @param onTile 各タイルに対する処理
+ */
+function forEachTileInBounds(
+  cityMap: CityMapData,
+  bounds: { minX: number; maxX: number; minY: number; maxY: number },
+  ts: number,
+  onTile: (tx: number, ty: number) => void,
+): void {
+  const tx0 = Math.max(0, Math.floor(bounds.minX / ts));
+  const ty0 = Math.max(0, Math.floor(bounds.minY / ts));
+  const tx1 = Math.min(cityMap.width - 1, Math.floor(bounds.maxX / ts));
+  const ty1 = Math.min(cityMap.height - 1, Math.floor(bounds.maxY / ts));
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      onTile(tx, ty);
+    }
+  }
+}
+
+/**
+ * 多角形が完全に内包する 4m タイルのみ BUILDING としてマークする
+ * @param cityMap コンパイル済みマップ
+ * @param poly 多角形頂点列
+ * @param ts 1 タイルのメートル数
+ */
+function markPolygonTiles(cityMap: CityMapData, poly: ReadonlyArray<readonly [number, number]>, ts: number): void {
+  const bounds = computePolygonAabb(poly);
+  forEachTileInBounds(cityMap, bounds, ts, (tx, ty) => {
+    const x0 = tx * ts;
+    const x1 = x0 + ts;
+    const y0 = ty * ts;
+    const y1 = y0 + ts;
+    if (
+      pointInPolygon(x0, y0, poly) &&
+      pointInPolygon(x1, y0, poly) &&
+      pointInPolygon(x1, y1, poly) &&
+      pointInPolygon(x0, y1, poly)
+    ) {
+      markBuildingTile(cityMap, ty * cityMap.width + tx);
+    }
+  });
+}
+
+/**
+ * 建物記述子から多角形フットプリント（台形・R面等）を解決する
+ * @param b 建物記述子
+ * @param b.x 建物中心 X
+ * @param b.y 建物中心 Y
+ * @param b.w 建物幅
+ * @param b.d 建物奥行
+ * @param b.footprintShape 平面形状種別
+ * @param b.footprintPolygon 明示多角形
+ * @returns 多角形頂点列（標準矩形等は undefined）
+ */
+function resolveBuildingCollisionPolygon(b: {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  footprintShape: string;
+  footprintPolygon?: ReadonlyArray<readonly [number, number]>;
+}): ReadonlyArray<readonly [number, number]> | undefined {
+  if (b.footprintPolygon && b.footprintPolygon.length >= 3) return b.footprintPolygon;
+  if (b.footprintShape === 'rounded_barrel') return buildRoundedBarrelPolygon(b.x, b.y, b.w, b.d);
+  return undefined;
+}
+
+/**
+ * 1 棟分の建物から連続当たり判定ボックス配列を生成する
+ * @param b 建物記述子
+ * @param b.x 建物中心 X
+ * @param b.y 建物中心 Y
+ * @param b.w 建物幅
+ * @param b.d 建物奥行
+ * @param b.footprintShape 平面形状種別
+ * @param b.collisionParts 構成矩形配列
+ * @param b.footprintPolygon 台形・多角形クリップ時の平面多角形
+ * @returns 当たり判定ボックス配列
+ */
+function buildBuildingCollisionBoxes(b: {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  footprintShape: string;
+  collisionParts: ReadonlyArray<{ x: number; y: number; w: number; d: number }>;
+  footprintPolygon?: ReadonlyArray<readonly [number, number]>;
+}): BuildingCollisionBox[] {
+  const poly = resolveBuildingCollisionPolygon(b);
+  if (poly) {
+    const aabb = computePolygonAabb(poly);
+    return [{ ...aabb, polygon: poly }];
+  }
+  return b.collisionParts.map((p) => ({
+    minX: p.x - p.w * 0.5,
+    maxX: p.x + p.w * 0.5,
+    minY: p.y - p.d * 0.5,
+    maxY: p.y + p.d * 0.5,
+  }));
+}
+
+/**
+ * 指定ワールド座標が含まれるタイルを BUILDING としてマークする
+ * @param cityMap コンパイル済みマップ
+ * @param wx ワールド X 座標
+ * @param wy ワールド Y 座標
+ * @param ts 1 タイルのメートル数
+ * @param allowRail 駅ビル壁など RAIL タイル上の建物ボックス有効化を許可するか
+ */
+function markBuildingTileAtWorld(cityMap: CityMapData, wx: number, wy: number, ts: number, allowRail = false): void {
+  const tx = Math.max(0, Math.min(cityMap.width - 1, Math.floor(wx / ts)));
+  const ty = Math.max(0, Math.min(cityMap.height - 1, Math.floor(wy / ts)));
+  const idx = ty * cityMap.width + tx;
+  if (allowRail && cityMap.tiles[idx] === TileType.RAIL) {
+    cityMap.tiles[idx] = TileType.BUILDING;
+    return;
+  }
+  markBuildingTile(cityMap, idx);
+}
+
+/**
  * 旧コンパイラの建物タイルを消し、placeChunkBlocks の配置ブロックと 100% 一致する建物タイルを置く
  * @param cityMap コンパイル済みマップ
  * @param project マッププロジェクト
@@ -762,20 +932,21 @@ function applyBlockCollisions(cityMap: CityMapData, project: MapProject, ts: num
   for (const w of waterPads) {
     markRectTiles(cityMap, w.x, w.y, w.w, w.d, ts, TileType.WATER);
   }
-  cityMap.buildingBoxes = buildings.flatMap((b) =>
-    b.collisionParts.map((p) => ({
-      minX: p.x - p.w * 0.5,
-      maxX: p.x + p.w * 0.5,
-      minY: p.y - p.d * 0.5,
-      maxY: p.y + p.d * 0.5,
-    })),
-  );
+  cityMap.buildingBoxes = buildings.flatMap((b) => buildBuildingCollisionBoxes(b));
   for (const b of buildings) {
+    const poly = resolveBuildingCollisionPolygon(b);
+    if (poly) {
+      markPolygonTiles(cityMap, poly, ts);
+      const { cx, cy } = computePolygonCentroid(poly);
+      markBuildingTileAtWorld(cityMap, cx, cy, ts);
+      const aabb = computePolygonAabb(poly);
+      markBuildingTileAtWorld(cityMap, (aabb.minX + aabb.maxX) * 0.5, (aabb.minY + aabb.maxY) * 0.5, ts);
+      continue;
+    }
+    const isStation = b.kind === 'station_complex';
     for (const p of b.collisionParts) {
       markRectTiles(cityMap, p.x, p.y, p.w, p.d, ts, TileType.BUILDING);
-      const centerTx = Math.max(0, Math.min(cityMap.width - 1, Math.floor(p.x / ts)));
-      const centerTy = Math.max(0, Math.min(cityMap.height - 1, Math.floor(p.y / ts)));
-      markBuildingTile(cityMap, centerTy * cityMap.width + centerTx);
+      markBuildingTileAtWorld(cityMap, p.x, p.y, ts, isStation);
     }
   }
 }
@@ -841,20 +1012,12 @@ function markRectTiles(
   const maxX = cx + w * 0.5;
   const minY = cy - d * 0.5;
   const maxY = cy + d * 0.5;
-  const tx0 = Math.max(0, Math.floor(minX / ts));
-  const ty0 = Math.max(0, Math.floor(minY / ts));
-  const tx1 = Math.min(cityMap.width - 1, Math.floor(maxX / ts));
-  const ty1 = Math.min(cityMap.height - 1, Math.floor(maxY / ts));
   const fullContain = tileType === TileType.BUILDING;
-
-  for (let ty = ty0; ty <= ty1; ty++) {
-    if (!isTileAxisInside(ty, ts, minY, maxY, fullContain)) continue;
-    for (let tx = tx0; tx <= tx1; tx++) {
-      if (isTileAxisInside(tx, ts, minX, maxX, fullContain)) {
-        applyTileKind(cityMap, ty * cityMap.width + tx, tileType);
-      }
+  forEachTileInBounds(cityMap, { minX, maxX, minY, maxY }, ts, (tx, ty) => {
+    if (isTileAxisInside(ty, ts, minY, maxY, fullContain) && isTileAxisInside(tx, ts, minX, maxX, fullContain)) {
+      applyTileKind(cityMap, ty * cityMap.width + tx, tileType);
     }
-  }
+  });
 }
 
 /** 建物で上書きしてよいタイル種別（道路は旧コンパイラが斜め道路を L 字にタイル化した偽の道路） */
@@ -977,13 +1140,43 @@ function applyScrambleTrafficLights(cityMap: CityMapData, project: MapProject): 
  * @param ty タイル Y
  * @returns スポーンに安全なら true
  */
+/**
+ * 指定座標周辺が連続建物矩形と重なるか判定する
+ * @param boxes 建物矩形配列
+ * @param wx ワールド X 座標
+ * @param wy ワールド Y 座標
+ * @param pad 余白半径 [m]
+ * @returns 重なる場合は true
+ */
+function hitsAnyBuildingBox(
+  boxes: ReadonlyArray<BuildingCollisionBox> | undefined,
+  wx: number,
+  wy: number,
+  pad: number,
+): boolean {
+  if (!boxes) return false;
+  for (const box of boxes) {
+    if (wx + pad > box.minX && wx - pad < box.maxX && wy + pad > box.minY && wy - pad < box.maxY) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 指定タイルおよび周囲 8 タイルが建物・水域に重ならずプレイ可能境界内か判定する
+ * @param cityMap コンパイル済みマップ
+ * @param tx タイル X 座標
+ * @param ty タイル Y 座標
+ * @returns スポーンに適していれば true
+ */
 function isSafeSpawnTile(cityMap: CityMapData, tx: number, ty: number): boolean {
   if (tx < 1 || ty < 1 || tx >= cityMap.width - 1 || ty >= cityMap.height - 1) return false;
+  const wx = (tx + 0.5) * cityMap.tileSize;
+  const wy = (ty + 0.5) * cityMap.tileSize;
   const pb = cityMap.playableBounds;
-  if (pb?.hasBorder) {
-    const wx = (tx + 0.5) * cityMap.tileSize;
-    const wy = (ty + 0.5) * cityMap.tileSize;
-    if (wx < pb.minX + 10 || wx > pb.maxX - 10 || wy < pb.minY + 10 || wy > pb.maxY - 10) return false;
+  if (pb?.hasBorder && (wx < pb.minX + 10 || wx > pb.maxX - 10 || wy < pb.minY + 10 || wy > pb.maxY - 10)) {
+    return false;
   }
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -991,7 +1184,7 @@ function isSafeSpawnTile(cityMap: CityMapData, tx: number, ty: number): boolean 
       if (t === TileType.BUILDING || t === TileType.WATER) return false;
     }
   }
-  return true;
+  return !hitsAnyBuildingBox(cityMap.buildingBoxes, wx, wy, 0.8);
 }
 
 /**

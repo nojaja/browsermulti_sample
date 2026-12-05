@@ -82,7 +82,7 @@ const BIOME_HEIGHT_RANGE: Record<BiomeId, [number, number]> = {
  * @param poly 多角形の頂点座標配列
  * @returns 内部にある場合は true
  */
-function pointInPolygon(x: number, y: number, poly: Array<[number, number]>): boolean {
+export function pointInPolygon(x: number, y: number, poly: ReadonlyArray<readonly [number, number]>): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, yi] = poly[i];
