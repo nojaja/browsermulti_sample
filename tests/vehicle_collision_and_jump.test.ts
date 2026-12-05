@@ -4,6 +4,7 @@ import { computeVehicleObbContact, WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
+import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 /**
  * テスト用ワールド生成
@@ -560,14 +561,11 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
   });
 
   it('斜め衝突では接線摩擦と回転モーメントにより角速度が生じ、横滑りは異方性摩擦で素早く減衰する', () => {
-    const world = createTestWorld();
-    world.vehicles.clear();
-    const area = findOpenFlatArea(world, {
-      halfWidthTiles: 3,
-      halfHeightTiles: 3,
-      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B', { roadProfile: 'R2_4L' })],
     });
-    if (!area) throw new Error();
+    const area = { x: 200, y: 200 };
 
     const a = world.spawnVehicle('sedan', area.x - 4, area.y, 0);
     const angleB = (145 * Math.PI) / 180;

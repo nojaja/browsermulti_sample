@@ -3,6 +3,7 @@ import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
+import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 /**
  * テスト用ワールド生成
@@ -361,8 +362,8 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
   it('消防車は火災現場へ急行・停車後に消防士が降車展開し、しばらく現場にいた後に消防車に乗って画面外へ移動しデスポーンする', () => {
     const world = makeWorld('shibuya', false);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 20;
-    p1.y = 20;
+    p1.x = 185;
+    p1.y = 200;
     const tlMid = world.map.trafficLightZones[Math.floor(world.map.trafficLightZones.length / 2)];
     const roadOrigin = tlMid ?? { x: 34, y: 34 };
     const ft = world.npcManager.dispatchEmergencyVehicle('firetruck', roadOrigin.x, roadOrigin.y)!;
@@ -452,21 +453,15 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
   }, 60000);
 
   it('救命士は死亡状態(dead)になった市民の現場でも即帰還せず、患者のもとへ移動して蘇生(alive=true)させる', () => {
-    const world = makeWorld('shibuya', false);
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B')],
+    });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 20;
-    p1.y = 20;
-    for (const z of world.map.mapZones) {
-      z.car_density = 0;
-      z.ped_density = 0;
-    }
-    world.npcManager.pedestrians.length = 0;
+    p1.x = 185;
+    p1.y = 200;
 
-    const spot = findOpenFlatArea(world, {
-      halfWidthTiles: 2,
-      halfHeightTiles: 1,
-      allowedTiles: [TileType.ROAD],
-    })!;
+    const spot = { x: 200, y: 200 };
     world.vehicles.clear();
     world.npcManager.pedestrians.length = 0;
     const victim = world.npcManager.spawnPedestrian('civilian', spot.x, spot.y);
@@ -481,9 +476,9 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       for (const [id] of world.vehicles) {
         if (id !== amb.id) world.vehicles.delete(id);
       }
-      amb.x = spot.x - 4;
+      amb.x = spot.x - 2;
       amb.y = spot.y;
-      amb.angle = 0;
+      amb.angle = Math.PI;
       p1.x = spot.x - 15;
       p1.y = spot.y;
 
@@ -678,8 +673,8 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const world = makeWorld('shibuya', false);
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 20;
-    p1.y = 20;
+    p1.x = 185;
+    p1.y = 200;
 
     // 救急車を3台スポーン
     const a1 = world.npcManager.dispatchEmergencyVehicle('ambulance', 100, 100);

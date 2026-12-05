@@ -5,6 +5,7 @@ import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WEAPONS } from '../src/game/constants';
 import { WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
+import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 describe('プロシージャルGLSL爆発VFX (ExplosionVFX / ExplosionVfxManager)', () => {
   it('テクスチャを使用せず ShaderMaterial と AdditiveBlending で構成される', () => {
@@ -121,8 +122,13 @@ describe('ロケットランチャー命中時の爆発処理', () => {
     });
 
   it('他プレイヤーに高速ロケット弾が命中するとすり抜けず爆発イベントが発生する', () => {
-    const world = createRocketWorld();
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B')],
+    });
     const attacker = world.addPlayer('p1', 'Shooter', false);
+    attacker.x = 150;
+    attacker.y = 200;
     const target = world.addPlayer('p2', 'Target', false);
     target.x = attacker.x + 6;
     target.y = attacker.y;
