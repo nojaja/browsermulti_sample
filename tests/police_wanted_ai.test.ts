@@ -582,7 +582,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     p1.y = 300;
     p1.vx = 10;
     p1.vy = 0;
-    world.addCrimeScore(p1.id, 350); // Lv.2
+    world.addCrimeScore(p1.id, 650); // Lv.3
 
     // 先に後方車をスポーン、次に前方車をスポーンしても、位置関係で前方車が迎撃役になること
     const rearCop = world.npcManager.spawnNpcVehicle('police', 290, 300, 0, 'police');
@@ -613,10 +613,15 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   });
 
   it('追走隊列ではRoleArbitratorによりLEAD_CUTTERが右側追越(OVERTAKE_CLEAR/PASS)から前方カットイン(CUT_IN_BLOCK)を行い、REAR_PINCHERが後方待機する', () => {
-    const world = makeWorld();
-    const area = findOpenFlatArea(world, { halfWidthTiles: 8, halfHeightTiles: 3 });
-    const baseX = area ? area.x - 15 : 280;
-    const baseY = area ? area.y : 300;
+    const { world } = makeRoadGraphWorld(
+      {
+        nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+        edges: [gedge('ab', 'A', 'B', { roadProfile: 'R2_4L' })],
+      },
+      true,
+    );
+    const baseX = 100;
+    const baseY = 200;
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('sedan', baseX + 12, baseY, 0);
     pCar.driverId = p1.id;
@@ -627,7 +632,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     p1.y = pCar.y;
     p1.vx = 14;
     p1.vy = 0;
-    world.addCrimeScore(p1.id, 350); // Lv.2
+    world.addCrimeScore(p1.id, 650); // Lv.3
 
     const cop1 = world.npcManager.spawnNpcVehicle('police', baseX + 4, baseY, 0, 'police');
     cop1.isPoliceNpc = true;
@@ -681,7 +686,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     p1.y = 300;
     p1.vx = 18;
     p1.vy = 0;
-    world.addCrimeScore(p1.id, 150);
+    world.addCrimeScore(p1.id, 650); // Lv.3
 
     // プレイヤー前方の対向車線（下側 +Y）から西向きで接近
     const headOnCop = world.npcManager.spawnNpcVehicle('police', 305, 303, Math.PI, 'police');

@@ -144,8 +144,9 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
       tileRoles,
     });
     const env = buildProceduralEnvironment(project);
-    const station = env.buildings.find((b) => b.kind === 'station_complex' && b.collisionParts.length === 0);
+    const station = env.buildings.find((b) => b.kind === 'station_complex');
     expect(station).toBeDefined();
+    expect(station!.collisionParts.length).toBeGreaterThan(0);
     // トンネル外壁としてビル壁モジュール(mid_office / mid_commercial)の側壁パーツが含まれること
     const sideWalls = station!.layers.filter((l) => l.moduleId === 'mid_office' || l.moduleId === 'mid_commercial');
     expect(sideWalls.length).toBeGreaterThanOrEqual(2);

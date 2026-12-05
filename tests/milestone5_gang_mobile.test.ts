@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
 import { InputManager } from '../src/input/InputManager';
 import { TouchOverlay } from '../src/input/TouchOverlay';
+import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 describe('Milestone 5: Instant Gang (護衛NPC召喚) & モバイル2ペダル操作', () => {
   it('Instant Gang: summonGang で最大4名の護衛NPCを召喚し、敵プレイヤーを攻撃する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B')],
     });
     const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 150;
+    p1.y = 200;
     const enemy = world.addPlayer('p2', 'Bob', false);
     enemy.invulnTimer = 0;
     enemy.x = p1.x + 6;

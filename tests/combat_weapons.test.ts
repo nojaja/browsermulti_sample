@@ -3,6 +3,7 @@ import { WEAPONS } from '../src/game/constants';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { findOpenFlatArea } from './helpers/openArea';
 
 /**
@@ -91,26 +92,40 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
    * @param world - 検索対象の WorldState インスタンス
    * @returns 見つかった建物壁面のワールド座標。存在しない場合は null
    */
-  function findDryBuildingWestEdge(world: WorldState): { x: number; y: number } | null {
-    for (let ty = 1; ty < world.map.height - 1; ty++) {
-      for (let tx = 1; tx < world.map.width - 1; tx++) {
-        const idx = ty * world.map.width + tx;
-        const leftTile = world.map.tiles[idx - 1];
-        if (
-          world.map.tiles[idx] === TileType.BUILDING &&
-          leftTile !== TileType.BUILDING &&
-          leftTile !== TileType.WATER
-        ) {
-          return { x: tx * world.map.tileSize, y: (ty + 0.5) * world.map.tileSize };
-        }
+  /**
+   * テスト用の矩形建物を配置し、西側壁面座標を返す
+   * @param world - 配置対象の WorldState インスタンス
+   * @returns 建物西壁のワールド座標
+   */
+  function placeTestBuildingWestEdge(world: WorldState): { x: number; y: number } {
+    const ts = world.map.tileSize;
+    const tx = Math.floor(240 / ts);
+    const ty = Math.floor(180 / ts);
+    for (let dy = 0; dy < 3; dy++) {
+      for (let dx = 0; dx < 3; dx++) {
+        world.map.tiles[(ty + dy) * world.map.width + (tx + dx)] = TileType.BUILDING;
       }
     }
-    return null;
+    const minX = tx * ts;
+    const minY = ty * ts;
+    world.map.buildingBoxes ??= [];
+    world.map.buildingBoxes.push({
+      minX,
+      maxX: minX + 3 * ts,
+      minY,
+      maxY: minY + 3 * ts,
+    });
+    return { x: minX, y: minY + 1.5 * ts };
   }
 
   it('2.1 手榴弾はホールドと走行慣性で飛距離が伸び、壁反射とバウンド後に時限起爆する', () => {
-    const world = makeWorld();
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
+      edges: [gedge('ab', 'A', 'B')],
+    });
     const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.x = 120;
+    p1.y = 200;
     p1.weapons.push({ id: 'grenade', ammo: 5 });
     p1.activeWeaponIndex = p1.weapons.length - 1;
 
@@ -136,12 +151,11 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
     expect(longSpeed).toBeGreaterThan(shortSpeed * 1.4);
 
     // 壁に向かって手榴弾を投げると消滅せず反射し、2.0〜2.5秒後に爆発すること
-    const edge = findDryBuildingWestEdge(world);
-    expect(edge).not.toBeNull();
+    const edge = placeTestBuildingWestEdge(world);
     world.projectiles.length = 0;
     p1.alive = true;
-    p1.x = edge!.x - 2.0;
-    p1.y = edge!.y;
+    p1.x = edge.x - 2.0;
+    p1.y = edge.y;
     p1.vx = 0;
     p1.vy = 0;
     p1.z = 0;

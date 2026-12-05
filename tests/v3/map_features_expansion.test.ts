@@ -353,8 +353,8 @@ describe('駅タイル・初期タイル広場化・チャンク+2拡張・ワ�
     const env = buildProceduralEnvironment(project, { includeVisualDetails: false });
     const stationBldg = env.buildings.find((b) => b.kind === 'station_complex');
     expect(stationBldg).toBeDefined();
-    // 中層階の電車通過空間確保のため collisionParts は空
-    expect(stationBldg?.collisionParts).toEqual([]);
+    // 駅ビルにも他ビルと同じ建物当たり判定（collisionParts）が生成される
+    expect(stationBldg?.collisionParts.length).toBeGreaterThan(0);
     expect(stationBldg?.layers.some((l) => l.zBottom >= 9)).toBe(true);
   });
 
