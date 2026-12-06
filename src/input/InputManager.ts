@@ -152,6 +152,8 @@ export class InputManager {
   private aimAngle = 0;
   private mouseAimAngle = 0;
   private hasExplicitAim = false;
+  private touchAimAngle = 0;
+  private hasTouchAim = false;
   private seq = 0;
   private mouseActions = 0;
   private oneShotWeaponSlot = 0;
@@ -208,6 +210,27 @@ export class InputManager {
     if (!PRESETS[this.preset].mouse || !Number.isFinite(angleRad)) return;
     this.mouseAimAngle = angleRad;
     this.hasExplicitAim = true;
+  }
+
+  /**
+   * 処理名: タッチ独立照準角設定
+   * 処理概要: スマホのツインスティック等による独立照準角度（ラジアン）を設定する。
+   * 実装理由: PC操作プリセットに関わらず、右攻撃スティックで移動と独立した360度照準を可能にするため。
+   * @param angleRad ワールド空間の照準角度（ラジアン）
+   */
+  setTouchAim(angleRad: number): void {
+    if (!Number.isFinite(angleRad)) return;
+    this.touchAimAngle = angleRad;
+    this.hasTouchAim = true;
+  }
+
+  /**
+   * 処理名: タッチ独立照準解除
+   * 処理概要: 右攻撃スティック等による独立照準フラグを解除する。
+   * 実装理由: 攻撃スティックを離した後に移動方向ベースの照準へ戻すため。
+   */
+  clearTouchAim(): void {
+    this.hasTouchAim = false;
   }
 
   /**
@@ -330,6 +353,7 @@ export class InputManager {
     this.queuedWeaponActions.length = 0;
     this.mouseActions = 0;
     this.oneShotWeaponSlot = 0;
+    this.hasTouchAim = false;
   }
 
   /**
@@ -371,8 +395,9 @@ export class InputManager {
     if (map.isTank && !usingTouch) {
       actions |= InputAction.TANK_MODE;
     }
-    const useMouseAim = map.mouse && this.hasExplicitAim && isAttacking;
-    if (useMouseAim) {
+    const useTouchAim = this.hasTouchAim;
+    const useMouseAim = !useTouchAim && map.mouse && this.hasExplicitAim && isAttacking;
+    if (useTouchAim || useMouseAim) {
       actions |= InputAction.MOUSE_AIM;
     }
     const weaponSlot = this.oneShotWeaponSlot || this.sampleWeaponSlotKey();
@@ -382,11 +407,17 @@ export class InputManager {
     this.oneShotActions = 0;
     this.seq += 1;
 
+    let resolvedAimAngle = this.aimAngle;
+    if (useTouchAim) {
+      resolvedAimAngle = this.touchAimAngle;
+    } else if (useMouseAim) {
+      resolvedAimAngle = this.mouseAimAngle;
+    }
     return {
       seq: this.seq,
       moveX,
       moveY,
-      aimAngle: useMouseAim ? this.mouseAimAngle : this.aimAngle,
+      aimAngle: resolvedAimAngle,
       actions,
       weaponSlot,
     };
