@@ -362,8 +362,11 @@ body:-webkit-full-screen,
     position: fixed;
     left: 50%;
     bottom: max(8px, env(safe-area-inset-bottom));
-    transform: translateX(-50%) scale(0.5);
+    transform: translateX(-50%) scale(0.75);
     transform-origin: bottom center;
+    font-size: 1.05rem;
+    line-height: 1.25;
+    padding: 5px 8px;
     z-index: 16;
   }
 }
@@ -446,6 +449,10 @@ body:-webkit-full-screen,
   -webkit-touch-callout: none;
 }
 
+.touch-btn[hidden] {
+  display: none;
+}
+
 .touch-btn-large {
   width: 76px;
   height: 76px;
@@ -514,6 +521,20 @@ body:-webkit-full-screen,
   pointer-events: auto;
 }
 
+.touch-jump-reverse-hint {
+  position: relative;
+  z-index: 1;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #fde68a;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.touch-jump-reverse-hint[hidden] {
+  display: none;
+}
+
 .touch-jump-knob {
   display: none;
   position: absolute;
@@ -556,11 +577,26 @@ body:-webkit-full-screen,
 
 .touch-overlay.is-plan-e.is-in-vehicle .touch-btn-jump {
   position: relative;
-  width: 112px;
-  height: 68px;
-  border-radius: 999px;
+  width: 72px;
+  height: 62px;
+  border-radius: 14px;
   border-style: dashed;
   border-color: rgba(167, 243, 208, 0.75);
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5px 4px;
+}
+
+.touch-overlay.is-plan-e.is-in-vehicle .touch-btn-jump .touch-btn-label {
+  font-size: 0.62rem;
+  line-height: 1;
+}
+
+.touch-overlay.is-plan-e.is-in-vehicle .touch-jump-knob {
+  width: 44px;
+  height: 18px;
+  border-radius: 999px;
+  bottom: 6px;
 }
 
 /* Minecraft-style Weapon Hotbar */
@@ -581,32 +617,46 @@ body:-webkit-full-screen,
   z-index: 20;
 }
 
-.hud-hotbar.is-plan-a,
-.hud-hotbar.is-plan-e {
-  left: auto;
-  bottom: auto;
-  right: max(12px, env(safe-area-inset-right));
-  max-width: 118px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  touch-action: pan-x;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
+@media (pointer: coarse), (max-width: 900px) {
+  .hud-hotbar.is-plan-a,
+  .hud-hotbar.is-plan-e {
+    left: auto;
+    bottom: auto;
+    right: max(12px, env(safe-area-inset-right));
+    max-width: 118px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    touch-action: pan-x;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
 
-.hud-hotbar.is-plan-a {
-  top: calc(max(10px, env(safe-area-inset-top)) + 44px);
-  transform: none;
-}
+  .hud-hotbar.is-plan-a {
+    top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+    transform: none;
+  }
 
-.hud-hotbar.is-plan-e {
-  top: 44%;
-  transform: translateY(-50%);
-}
+  .hud-hotbar.is-plan-e {
+    top: auto;
+    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 174px);
+    right: max(16px, env(safe-area-inset-right));
+    transform: none;
+  }
 
-.hud-hotbar.is-plan-a::-webkit-scrollbar,
-.hud-hotbar.is-plan-e::-webkit-scrollbar {
-  display: none;
+  .hud-hotbar.is-plan-e.is-in-vehicle {
+    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 162px);
+  }
+
+  .hud-hotbar.is-plan-a::-webkit-scrollbar,
+  .hud-hotbar.is-plan-e::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hud-hotbar.is-plan-a .hud-hotbar-slot,
+  .hud-hotbar.is-plan-e .hud-hotbar-slot {
+    flex: 0 0 auto;
+    touch-action: pan-x;
+  }
 }
 
 .hud-hotbar-slot {
@@ -626,12 +676,6 @@ body:-webkit-full-screen,
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
-}
-
-.hud-hotbar.is-plan-a .hud-hotbar-slot,
-.hud-hotbar.is-plan-e .hud-hotbar-slot {
-  flex: 0 0 auto;
-  touch-action: pan-x;
 }
 
 .hud-hotbar-slot.is-selected {

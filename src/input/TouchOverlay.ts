@@ -3,9 +3,13 @@ import { InputAction, type InputManager } from './InputManager';
 
 const LARGE_BTN_CLASS = 'touch-btn touch-btn-large';
 const FIRE_STICK_DEADZONE = 10;
+const FIRE_OUTER_RADIUS_DEFAULT = 38;
+const FIRE_PREVIEW_DEADZONE_PLAN_E = 4;
 const FIRE_KNOB_MAX_RADIUS = 18;
-const BRAKE_REVERSE_THRESHOLD = 24;
-const BRAKE_KNOB_MAX_RADIUS = 22;
+const BRAKE_REVERSE_THRESHOLD = 20;
+const BRAKE_KNOB_UP_MAX = 28;
+const BRAKE_KNOB_DOWN_MAX = 4;
+const BRAKE_KNOB_SIDE_MAX = 14;
 const DOUBLE_TAP_WINDOW_MS = 300;
 const DEFAULT_TOUCH_MODE = 'plan_a' as const;
 const PLAN_E_MODE = 'plan_e' as const;
@@ -40,6 +44,7 @@ export class TouchOverlay {
   private enterBtn: HTMLButtonElement;
   private enterSubBtn: HTMLButtonElement;
   private jumpBtn: HTMLButtonElement;
+  private jumpReverseHint: HTMLSpanElement;
   private jumpLabel: HTMLSpanElement;
   private jumpKnob: HTMLDivElement;
   private subJumpBtn: HTMLButtonElement;
@@ -51,6 +56,7 @@ export class TouchOverlay {
   private firePointerId: number | null = null;
   private fireCenterX = 0;
   private fireCenterY = 0;
+  private fireOuterRadius = FIRE_OUTER_RADIUS_DEFAULT;
   private jumpPointerId: number | null = null;
   private jumpCenterX = 0;
   private jumpCenterY = 0;
@@ -113,11 +119,15 @@ export class TouchOverlay {
     this.jumpBtn.type = 'button';
     this.jumpBtn.className = `${LARGE_BTN_CLASS} touch-btn-jump`;
     this.jumpBtn.dataset.action = 'jump';
+    this.jumpReverseHint = document.createElement('span');
+    this.jumpReverseHint.className = 'touch-jump-reverse-hint';
+    this.jumpReverseHint.textContent = '↩️ 後進';
+    this.jumpReverseHint.hidden = true;
     this.jumpLabel = document.createElement('span');
     this.jumpLabel.className = 'touch-btn-label';
     this.jumpKnob = document.createElement('div');
     this.jumpKnob.className = 'touch-jump-knob';
-    this.jumpBtn.append(this.jumpLabel, this.jumpKnob);
+    this.jumpBtn.append(this.jumpReverseHint, this.jumpLabel, this.jumpKnob);
     this.preventDoubleTapZoom(this.jumpBtn);
     this.bindJumpEvents();
 
@@ -273,6 +283,7 @@ export class TouchOverlay {
     const rect = this.fireBtn.getBoundingClientRect();
     this.fireCenterX = rect.left + rect.width / 2;
     this.fireCenterY = rect.top + rect.height / 2;
+    this.fireOuterRadius = rect.width > 0 ? rect.width / 2 : FIRE_OUTER_RADIUS_DEFAULT;
     this.updateFireStick(e.clientX, e.clientY);
   }
 
@@ -320,21 +331,48 @@ export class TouchOverlay {
     const { x: dx, y: dy } = mapPointerOffsetToStick(rawDx, rawDy, this.rotated90);
     const dist = Math.hypot(dx, dy);
     const isPlanEOnFoot = this.controlMode === PLAN_E_MODE && !this.inVehicle;
-    if (dist < FIRE_STICK_DEADZONE) {
-      this.fireKnob.style.transform = ZERO_TRANSLATE;
-      if (isPlanEOnFoot) {
-        this.input.setTouchAction(InputAction.FIRE, false);
-        this.input.clearTouchAim();
-      }
+    const fireThreshold = isPlanEOnFoot ? this.fireOuterRadius : FIRE_STICK_DEADZONE;
+    if (isPlanEOnFoot ? dist <= fireThreshold : dist < fireThreshold) {
+      this.updateFireStickDeadzone(dx, dy, dist, isPlanEOnFoot);
       return;
     }
-    const clamped = Math.min(FIRE_KNOB_MAX_RADIUS, dist);
+    const maxKnobRadius = isPlanEOnFoot ? this.fireOuterRadius : FIRE_KNOB_MAX_RADIUS;
+    const clamped = Math.min(maxKnobRadius, dist);
     const angle = Math.atan2(dy, dx);
     this.fireKnob.style.transform = `translate(${Math.cos(angle) * clamped}px, ${Math.sin(angle) * clamped}px)`;
     this.input.setTouchAim(angle);
     if (isPlanEOnFoot) {
+      this.input.setTouchAimPreview(true, angle);
       this.input.setTouchAction(InputAction.FIRE, true);
     }
+  }
+
+  /**
+   * 処理名: 右攻撃スティックデッドゾーン内更新
+   * 処理概要: 発射閾値以内のドラッグに対してノブ位置と案Eのエイム用十字プレビューを更新する。
+   * 実装理由: updateFireStickの認知的複雑度を下げ、プレビュー処理と発射処理を分離するため。
+   * @param dx ローカルXオフセット
+   * @param dy ローカルYオフセット
+   * @param dist 中心からの距離
+   * @param isPlanEOnFoot 案Eかつ徒歩時なら true
+   */
+  private updateFireStickDeadzone(dx: number, dy: number, dist: number, isPlanEOnFoot: boolean): void {
+    if (!isPlanEOnFoot) {
+      this.fireKnob.style.transform = ZERO_TRANSLATE;
+      return;
+    }
+    if (dist >= FIRE_PREVIEW_DEADZONE_PLAN_E) {
+      const previewAngle = Math.atan2(dy, dx);
+      const clamped = Math.min(this.fireOuterRadius, dist);
+      this.fireKnob.style.transform = `translate(${Math.cos(previewAngle) * clamped}px, ${Math.sin(previewAngle) * clamped}px)`;
+      this.input.setTouchAim(previewAngle);
+      this.input.setTouchAimPreview(true, previewAngle);
+    } else {
+      this.fireKnob.style.transform = ZERO_TRANSLATE;
+      this.input.clearTouchAim();
+      this.input.setTouchAimPreview(true, null);
+    }
+    this.input.setTouchAction(InputAction.FIRE, false);
   }
 
   /**
@@ -346,6 +384,7 @@ export class TouchOverlay {
     this.firePointerId = null;
     this.fireKnob.style.transform = ZERO_TRANSLATE;
     this.input.clearTouchAim();
+    this.input.setTouchAimPreview(false);
   }
 
   /**
@@ -373,7 +412,8 @@ export class TouchOverlay {
     this.jumpBtn.setPointerCapture?.(e.pointerId);
     const rect = this.jumpBtn.getBoundingClientRect();
     this.jumpCenterX = rect.left + rect.width / 2;
-    this.jumpCenterY = rect.top + rect.height / 2;
+    // 案E乗車時はブレーキ側（下側）をスティック初期位置基準とする
+    this.jumpCenterY = rect.height > 0 ? rect.bottom - 18 : rect.top + rect.height / 2;
     this.updateBrakeStick(e.clientX, e.clientY);
   }
 
@@ -409,7 +449,7 @@ export class TouchOverlay {
 
   /**
    * 処理名: ブレーキスティック更新
-   * 処理概要: 中央保持ではブレーキ、外側スワイプ保持では後進を有効化する。
+   * 処理概要: 縦長カプセルの下〜中央保持ではブレーキ、上部分（「後進」）へのスワイプ保持では後進を有効化する。
    * @param clientX ポインタのクライアントX座標
    * @param clientY ポインタのクライアントY座標
    */
@@ -417,13 +457,11 @@ export class TouchOverlay {
     const rawDx = clientX - this.jumpCenterX;
     const rawDy = clientY - this.jumpCenterY;
     const { x: dx, y: dy } = mapPointerOffsetToStick(rawDx, rawDy, this.rotated90);
-    const dist = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-    const clamped = Math.min(BRAKE_KNOB_MAX_RADIUS, dist);
-    this.jumpKnob.style.transform =
-      dist > 2 ? `translate(${Math.cos(angle) * clamped}px, ${Math.sin(angle) * clamped}px)` : ZERO_TRANSLATE;
+    const clampedX = Math.max(-BRAKE_KNOB_SIDE_MAX, Math.min(BRAKE_KNOB_SIDE_MAX, dx));
+    const clampedY = Math.max(-BRAKE_KNOB_UP_MAX, Math.min(BRAKE_KNOB_DOWN_MAX, dy));
+    this.jumpKnob.style.transform = Math.hypot(dx, dy) > 2 ? `translate(${clampedX}px, ${clampedY}px)` : ZERO_TRANSLATE;
 
-    const wantReverse = dist >= BRAKE_REVERSE_THRESHOLD;
+    const wantReverse = dy <= -BRAKE_REVERSE_THRESHOLD;
     this.reverseActive = wantReverse;
     this.input.setTouchReverse(wantReverse);
     this.input.setTouchAction(InputAction.JUMP_HANDBRAKE, !wantReverse);
@@ -623,6 +661,7 @@ export class TouchOverlay {
     this.fireBtn.classList.toggle('is-aim-stick', this.isRightAimStickActive());
 
     this.jumpLabel.textContent = inVehicle ? '🛑 ブレーキ' : '🦘 跳躍';
+    this.jumpReverseHint.hidden = !this.isBrakeStickActive();
     this.jumpBtn.classList.toggle('is-brake-stick', this.isBrakeStickActive());
 
     this.reverseBtn.hidden = (isPlanA && !inVehicle) || isPlanE;
