@@ -5,6 +5,7 @@ import { InputAction } from '../src/input/InputManager';
 import { ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
 import { CROSS_CENTER, crossRoads, gedge, gnode, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
+import { createTestMapProject } from './helpers/testMapProject';
 
 type TestCityMap = WorldState['map'];
 
@@ -183,21 +184,33 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   });
 
   it('前方を車両に塞がれると通常NPCは停車してクラクション (honking) を鳴らす', () => {
-    const world = makeWorld();
-    const spot = findOpenFlatArea(world, {
-      halfWidthTiles: 3,
-      halfHeightTiles: 2,
-      allowedTiles: [TileType.ROAD, TileType.SIDEWALK, TileType.PARK],
-    })!;
+    const tileRoles: Record<string, string> = {};
+    for (let by = 0; by < 4 * 6; by++) {
+      for (let bx = 0; bx < 4 * 6; bx++) {
+        tileRoles[`${bx},${by}`] = 'park';
+      }
+    }
+    const project = createTestMapProject({ chunksX: 4, chunksY: 4, tileRoles });
+    const world = new WorldState(
+      {
+        mode: 'points',
+        mapId: 'shibuya',
+        targetValue: 50000,
+        timeLimitSec: 300,
+        copsEnabled: false,
+        maxWantedLevel: 6,
+      },
+      { project },
+    );
     world.vehicles.clear();
     world.npcManager.pedestrians.length = 0;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = spot.x + 25;
-    p1.y = spot.y + 25;
-    // 道路上に2台を直列配置（前方の車両は停止中）
-    world.spawnVehicle('sedan', spot.x, spot.y, 0);
-    const follower = world.npcManager.spawnNpcVehicle('compact', spot.x - 4.5, spot.y, 0);
-    follower.vx = 10;
+    p1.x = 120;
+    p1.y = 120;
+    // 平坦な検証用マップ上に2台を直列配置（前方の車両は停止中、追突せず検知距離内に入る位置）
+    world.spawnVehicle('sedan', 100, 100, 0);
+    const follower = world.npcManager.spawnNpcVehicle('compact', 94.8, 100, 0);
+    follower.vx = 5;
 
     for (let i = 0; i < 45; i++) world.step(1 / 60);
     expect(follower.honking).toBe(true);
