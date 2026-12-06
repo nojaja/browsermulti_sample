@@ -207,6 +207,8 @@ function formatBuffItemHtml(b: { color: string; label: string; symbol: string; v
   return `<div class="hud-buff-item" style="color:${b.color}" title="${b.label}"><span>${b.symbol}</span>${valSpan}</div>`;
 }
 
+const HUD_HOTBAR_SELECTOR = '#hud-hotbar';
+
 /**
  * アプリケーション全体の画面遷移・ゲームループ・P2P同期を統合管理
  */
@@ -2012,6 +2014,7 @@ export class GameApp {
             <option value="plan_a" ${selectedAttr(curTouchMode === 'plan_a')}>案A: 小型左スティック＋画面タッチ攻撃</option>
             <option value="plan_b" ${selectedAttr(curTouchMode === 'plan_b')}>案B: ツインスティック（右攻撃スティック）</option>
             <option value="plan_d" ${selectedAttr(curTouchMode === 'plan_d')}>案D: ツインスティック＋左サブ跳躍</option>
+            <option value="plan_e" ${selectedAttr(curTouchMode === 'plan_e')}>案E: スワイプ離し撃ち＋右側インベントリ</option>
           </select>
         </div>
         <div class="field">
@@ -2130,6 +2133,8 @@ export class GameApp {
       this.spriteRenderer?.setCameraMode(cameraMode);
       this.input.setPreset(controlPreset);
       this.touchOverlay.setControlMode(touchControlMode);
+      this.syncHotbarModeClass();
+      this.lastHotbarSignature = '';
       if (this.world) this.world.controlPreset = controlPreset;
       this.audio.setVolume(masterVolume);
       this.audio.setBgmVolume(bgmVolume);
@@ -2750,11 +2755,16 @@ export class GameApp {
       this.paused = true;
       this.showPauseMenu();
     });
-    const hotbarEl = hud.querySelector('#hud-hotbar') as HTMLDivElement;
-    hotbarEl.addEventListener('pointerdown', (e) => {
-      const btn = (e.target as HTMLElement | null)?.closest('[data-slot-index]') as HTMLElement | null;
+    const hotbarEl = hud.querySelector(HUD_HOTBAR_SELECTOR) as HTMLDivElement;
+    this.syncHotbarModeClass();
+    /**
+     * 処理名: ホットバースロット選択処理
+     * 処理概要: タップされた武器スロット要素からスロット番号を取得し武器切替を要求する。
+     * @param target イベントターゲット要素
+     */
+    const selectSlotFromTarget = (target: EventTarget | null) => {
+      const btn = (target as HTMLElement | null)?.closest('[data-slot-index]') as HTMLElement | null;
       if (!btn || !this.world) return;
-      e.preventDefault();
       const idx = Number(btn.dataset.slotIndex);
       if (!Number.isInteger(idx)) return;
       const lp = this.world.players.get(this.localPlayerId);
@@ -2762,6 +2772,15 @@ export class GameApp {
       if (idx >= 0 && idx < lp.weapons.length) {
         this.input.requestWeaponSlot(idx, lp.activeWeaponIndex, lp.weapons.length);
       }
+    };
+    hotbarEl.addEventListener('pointerdown', (e) => {
+      if (this.touchOverlay.getControlMode() === 'plan_e') return;
+      e.preventDefault();
+      selectSlotFromTarget(e.target);
+    });
+    hotbarEl.addEventListener('click', (e) => {
+      if (this.touchOverlay.getControlMode() !== 'plan_e') return;
+      selectSlotFromTarget(e.target);
     });
   }
 
@@ -3549,7 +3568,7 @@ export class GameApp {
 
     const lp = this.resolveFocusPlayer();
     this.updateHudCenter(centerEl, wastedEl, chatEl, lp);
-    const hotbarEl = this.hudLayer.querySelector('#hud-hotbar') as HTMLDivElement | null;
+    const hotbarEl = this.hudLayer.querySelector(HUD_HOTBAR_SELECTOR) as HTMLDivElement | null;
     if (lp) {
       this.updateHudSelf(selfEl, lp);
       if (hotbarEl) {
@@ -3709,6 +3728,16 @@ export class GameApp {
   }
 
   /**
+   * 処理名: ホットバー案Eクラス同期
+   * 処理概要: 選択中のスマホ操作方式に応じてホットバー要素へ is-plan-e クラスを付与・解除する。
+   * 実装理由: 案E時に右側スライド式インベントリへ即時切り替えられるようにするため。
+   */
+  private syncHotbarModeClass(): void {
+    const hotbarEl = this.hudLayer?.querySelector(HUD_HOTBAR_SELECTOR);
+    hotbarEl?.classList.toggle('is-plan-e', this.touchOverlay.getControlMode() === 'plan_e');
+  }
+
+  /**
    * 画面中央下インベントリ（ホットバー）HUDの更新
    * 所有武器アイコン・残弾・選択中ハイライトを状態変化時のみDOMへ反映する。
    * @param hotbarEl ホットバー要素
@@ -3717,8 +3746,11 @@ export class GameApp {
   private updateHudHotbar(hotbarEl: HTMLDivElement, lp: PlayerEntity): void {
     if (!this.world) return;
     const veh = lp.vehicleId ? (this.world.vehicles.get(lp.vehicleId) ?? null) : null;
-    const items = resolveHotbarHud(lp.weapons, lp.activeWeaponIndex, veh);
-    const sig = items.map((it) => `${it.weaponKey}:${it.ammoText}:${it.selected ? 1 : 0}`).join('|');
+    const vehicleOnly = this.touchOverlay.getControlMode() === 'plan_e';
+    const items = resolveHotbarHud(lp.weapons, lp.activeWeaponIndex, veh, vehicleOnly);
+    const itemSig = items.map((it) => `${it.weaponKey}:${it.ammoText}:${it.selected ? 1 : 0}`).join('|');
+    const modePrefix = vehicleOnly ? 'E' : 'N';
+    const sig = `${modePrefix}:${itemSig}`;
     if (sig === this.lastHotbarSignature) return;
     this.lastHotbarSignature = sig;
     hotbarEl.innerHTML = items
