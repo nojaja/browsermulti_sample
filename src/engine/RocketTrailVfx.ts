@@ -301,6 +301,7 @@ export class RocketTrailVfx {
       const slot = this.createRocketSlot();
       this.rocketSlots.push(slot);
       this.group.add(slot.root);
+      this.group.add(slot.pointLight);
     }
   }
 
@@ -341,9 +342,9 @@ export class RocketTrailVfx {
     coreFlame.renderOrder = RENDER_LAYERS.VFX.renderOrder;
 
     const pointLight = new THREE.PointLight(0xff8822, 0, 14.0, 1.4);
-    pointLight.position.set(0, 0.8, 0);
 
-    root.add(body, nose, coreFlame, pointLight);
+    // PointLight は常時 visible に保ち NUM_POINT_LIGHTS 変化による再コンパイルを防ぐため group 直下へ配置する
+    root.add(body, nose, coreFlame);
     return { root, coreFlameMat, pointLight };
   }
 
@@ -389,6 +390,7 @@ export class RocketTrailVfx {
     slot.root.position.set(rocket.x, rocket.z, rocket.y);
     slot.root.rotation.y = Math.atan2(dirX, dirZ);
     slot.coreFlameMat.uniforms.uTime.value = this.elapsedTime;
+    slot.pointLight.position.set(rocket.x, rocket.z + 0.8, rocket.y);
     slot.pointLight.intensity = 9.0 + Math.sin(this.elapsedTime * 60.0) * 2.2;
   }
 

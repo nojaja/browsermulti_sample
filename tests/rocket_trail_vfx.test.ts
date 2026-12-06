@@ -93,4 +93,30 @@ describe('GTA2風ロケット噴射VFX (RocketTrailVfx)', () => {
     renderer.sync(world, 1 / 60, p1.id);
     expect(renderer.rocketTrailVfx.getActiveRocketCount()).toBe(0);
   });
+
+  it('発射前後でシーン内の可視 PointLight 数が変化せずシェーダー再コンパイルを起こさない', () => {
+    const vfx = new RocketTrailVfx(64, 4);
+    /**
+     * グループ配下の可視 PointLight 数を再帰的に数える
+     * @param obj 走査対象オブジェクト
+     * @param parentVisible 親階層が可視かどうか
+     * @returns 可視 PointLight 数
+     */
+    const countVisiblePointLights = (obj: THREE.Object3D = vfx.group, parentVisible = true): number => {
+      const vis = parentVisible && obj.visible;
+      let count = vis && obj instanceof THREE.PointLight ? 1 : 0;
+      for (const child of obj.children) count += countVisiblePointLights(child, vis);
+      return count;
+    };
+
+    const initialLights = countVisiblePointLights();
+    expect(initialLights).toBeGreaterThan(0);
+
+    vfx.syncRockets([{ id: 'r1', x: 10, y: 20, z: 1, vx: 20, vy: 0 }], 0.016);
+    expect(countVisiblePointLights()).toBe(initialLights);
+
+    vfx.syncRockets([], 0.016);
+    expect(countVisiblePointLights()).toBe(initialLights);
+    vfx.dispose();
+  });
 });
