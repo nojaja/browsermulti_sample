@@ -24,7 +24,7 @@ import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/VehicleMusic';
 import { type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
 import type { GameMode, MatchConfig } from '../game/rules/GameRules';
-import type { VehicleEntity } from '../game/WorldState';
+import type { VehicleActor } from '../game/WorldState';
 import { type ScorePopupCategory, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import { getControlHelpRows, getPickupHelpItems } from '../input/controlHelp';
@@ -3244,7 +3244,7 @@ export class GameApp {
    * @param veh 乗車中の車両（徒歩時は null）
    * @param lastSampledInput 直近の入力状態
    */
-  private updateVehicleRadioState(veh: VehicleEntity | null, lastSampledInput: PlayerInputState | null): void {
+  private updateVehicleRadioState(veh: VehicleActor | null, lastSampledInput: PlayerInputState | null): void {
     const radioAllowed = Boolean(veh && isVehicleRadioAllowed(VEHICLES[veh.category]));
     this.syncVehicleRadioPresence(radioAllowed && veh ? veh.id : null);
 
@@ -3272,16 +3272,15 @@ export class GameApp {
   private updateSpatialAmbienceForPlayer(local: PlayerEntity, inVehicle: boolean): void {
     if (!this.world) return;
     const vehicleAudio = this.scanNearbyVehicleAudio(local);
-    const trainDist = this.world.train.active
-      ? Math.hypot(this.world.train.x - local.x, this.world.train.y - local.y)
-      : Infinity;
+    const rail = this.world.getRailVehicle();
+    const trainDist = rail?.active ? Math.hypot(rail.x - local.x, rail.y - local.y) : Infinity;
     this.audio.updateSpatialAmbience({
       inGame: true,
       inVehicle,
       ...vehicleAudio,
       ...this.findNearestRocketAudio(local),
-      trainActive: this.world.train.active,
-      trainSpeed: this.world.train.speed ?? 0,
+      trainActive: Boolean(rail?.active),
+      trainSpeed: rail?.speed ?? 0,
       trainDistance: trainDist,
     });
     this.playBlownPlayerScreams(local);
@@ -3362,7 +3361,7 @@ export class GameApp {
    * @param state 集約状態
    */
   private accumulateVehicleMusic(
-    v: VehicleEntity,
+    v: VehicleActor,
     dx: number,
     dy: number,
     d: number,
@@ -3392,7 +3391,7 @@ export class GameApp {
    * @param local フォーカス対象プレイヤー
    * @param state 最短音響状態を保持する集約オブジェクト
    */
-  private accumulateVehicleAudio(v: VehicleEntity, local: PlayerEntity, state: NearbyVehicleAudioState): void {
+  private accumulateVehicleAudio(v: VehicleActor, local: PlayerEntity, state: NearbyVehicleAudioState): void {
     const dx = v.x - local.x;
     const dy = v.y - local.y;
     const d = Math.hypot(dx, dy);
@@ -3420,7 +3419,7 @@ export class GameApp {
    */
   private updateCameraAndSeeThrough(
     local: PlayerEntity,
-    veh: VehicleEntity | null,
+    veh: VehicleActor | null,
     rawDt: number,
     lastSampledInput: PlayerInputState | null,
   ): void {
@@ -3892,7 +3891,7 @@ export class GameApp {
    * @param veh 乗車中の車両（徒歩時は null）
    * @returns 車両HPバーHTML文字列
    */
-  private buildVehicleHpHtml(veh: VehicleEntity | null): string {
+  private buildVehicleHpHtml(veh: VehicleActor | null): string {
     const vehicleHpHud = resolveVehicleHealthHud(veh);
     if (!vehicleHpHud) return '';
     return `<div class="hud-vehicle-hp" title="Vehicle HP: ${Math.ceil(vehicleHpHud.hp)}/${vehicleHpHud.maxHp}">

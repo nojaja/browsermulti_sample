@@ -1,0 +1,446 @@
+import { VEHICLES } from './constants';
+import type { TireCoatCode, VehicleCategory, VehicleSpec } from './GameTypes';
+import type { AiControlMode, NpcDriverAI } from './npc/NpcTypes';
+import { WorldActor } from './WorldActor';
+
+/** 車両サブクラス種別キー（リソースプールのバケット識別に使用） */
+export type VehicleClassKey = 'standard' | 'transit' | 'emergency' | 'armored' | 'rail';
+
+/** 車両が搭載可能な車載武器種別 */
+export type VehicleWeaponKind = 'machine_gun' | 'oil_slick' | 'mine' | 'car_bomb';
+
+const CATEGORY_CLASS_KEY: Record<VehicleCategory, VehicleClassKey> = {
+  compact: 'standard',
+  sedan: 'standard',
+  sports: 'standard',
+  truck: 'standard',
+  tv_van: 'standard',
+  gang_car: 'standard',
+  adtruck: 'standard',
+  kei_truck: 'standard',
+  postvan: 'standard',
+  bus: 'transit',
+  taxi: 'transit',
+  police: 'emergency',
+  agent_car: 'emergency',
+  ambulance: 'emergency',
+  firetruck: 'emergency',
+  tank: 'armored',
+  apc: 'armored',
+  swat: 'armored',
+  land_roamer: 'armored',
+  armed_land_roamer: 'armored',
+  train: 'rail',
+};
+
+/**
+ * 車両カテゴリに対応するサブクラス種別キーを返す。
+ * @param category 車両カテゴリ
+ * @returns サブクラス種別キー
+ */
+export function getVehicleClassKey(category: VehicleCategory): VehicleClassKey {
+  return CATEGORY_CLASS_KEY[category];
+}
+
+/**
+ * 全車両の共通抽象基底クラス。
+ * WorldActor を継承し、車両物理・損傷・爆発・武装・運転者・AI制御の共通状態と契約を提供する。
+ */
+export abstract class VehicleActor extends WorldActor {
+  category: VehicleCategory;
+  omega = 0;
+  turretAngle: number;
+  gear: 1 | 2 | 3 = 1;
+  driverId: string | null = null;
+  sirenActive = false;
+  braking = false;
+  handbraking = false;
+  drifting?: boolean;
+  skidding = false;
+  tireCoat: TireCoatCode = 0;
+  throttleActive = false;
+  isSmoking = false;
+  isBurning = false;
+  burnTimer = 0;
+  burnGraceTimer = 0;
+  bombTimer = 0;
+  chainExplosionTimer = 0;
+  doorTimer = 0;
+  damageMask = 0;
+  hitFlashTimer = 0;
+  exploded = false;
+  wreckTimer = 0;
+  isPoliceNpc = false;
+  policeTargetId: string | null = null;
+  isAnchorPinning?: boolean;
+  vehicleWeapon: VehicleWeaponKind | null = null;
+  vehicleWeaponAmmo = 0;
+  vehicleFireCooldown = 0;
+  isNpc?: boolean;
+  aiControlMode?: AiControlMode;
+  honking?: boolean;
+  antennaAngle?: number;
+  jammedAccelerator?: boolean;
+  gangId?: string;
+  isRoadblock?: boolean;
+  collisionRecoilTimer?: number;
+  aiDriver?: NpcDriverAI;
+
+  /**
+   * 車両アクターの初期化。
+   * @param category 車両カテゴリ
+   * @param id エンティティID
+   * @param numericId ネットワーク同期用数値ID
+   * @param x 初期X座標
+   * @param y 初期Y座標
+   * @param angle 初期向き（ラジアン）
+   */
+  constructor(
+    category: VehicleCategory,
+    id: string,
+    numericId: number | undefined,
+    x: number,
+    y: number,
+    angle: number,
+  ) {
+    const spec = VEHICLES[category];
+    const maxHp = spec.maxHp ?? 0;
+    super({
+      id,
+      numericId,
+      x,
+      y,
+      z: 0,
+      angle,
+      hp: maxHp,
+      maxHp,
+    });
+    this.category = category;
+    this.turretAngle = angle;
+  }
+
+  /**
+   * 車両スペック定義取得。
+   * @returns 現在の車両カテゴリに対応するスペック
+   */
+  get spec(): VehicleSpec {
+    return VEHICLES[this.category];
+  }
+
+  /**
+   * 車両が未爆発で稼働可能かどうかを返す。
+   * @returns 未爆発の場合は true
+   */
+  override get isAlive(): boolean {
+    return !this.exploded;
+  }
+
+  /**
+   * リソースプール再利用時の完全リセット処理。
+   * 座標・速度・体力・タイマー・AI・オプション状態を初期値へ戻す。
+   * @param category 割り当てる車両カテゴリ
+   * @param id 新しいエンティティID
+   * @param numericId 新しい数値ID
+   * @param x スポーンX座標
+   * @param y スポーンY座標
+   * @param angle 初期向き（ラジアン）
+   * @param z 初期Z座標
+   */
+  reset(
+    category: VehicleCategory,
+    id: string,
+    numericId: number | undefined,
+    x: number,
+    y: number,
+    angle: number,
+    z = 0,
+  ): void {
+    const spec = VEHICLES[category];
+    const maxHp = spec.maxHp ?? 0;
+    this.id = id;
+    this.numericId = numericId;
+    this.category = category;
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.vx = 0;
+    this.vy = 0;
+    this.vz = 0;
+    this.angle = angle;
+    this.omega = 0;
+    this.turretAngle = angle;
+    this.gear = 1;
+    this.hp = maxHp;
+    this.maxHp = maxHp;
+    this.lastDamageBy = null;
+    this.onFire = false;
+    this.fireTimer = 0;
+    this.driverId = null;
+    this.sirenActive = false;
+    this.braking = false;
+    this.handbraking = false;
+    this.drifting = undefined;
+    this.skidding = false;
+    this.tireCoat = 0;
+    this.throttleActive = false;
+    this.isSmoking = false;
+    this.isBurning = false;
+    this.burnTimer = 0;
+    this.burnGraceTimer = 0;
+    this.bombTimer = 0;
+    this.chainExplosionTimer = 0;
+    this.doorTimer = 0;
+    this.damageMask = 0;
+    this.hitFlashTimer = 0;
+    this.exploded = false;
+    this.wreckTimer = 0;
+    this.isPoliceNpc = false;
+    this.policeTargetId = null;
+    this.isAnchorPinning = undefined;
+    this.vehicleWeapon = null;
+    this.vehicleWeaponAmmo = 0;
+    this.vehicleFireCooldown = 0;
+    this.isNpc = undefined;
+    this.aiControlMode = undefined;
+    this.honking = false;
+    this.antennaAngle = undefined;
+    this.jammedAccelerator = undefined;
+    this.gangId = undefined;
+    this.isRoadblock = undefined;
+    this.collisionRecoilTimer = undefined;
+    this.aiDriver = undefined;
+    this.onReset();
+  }
+
+  /**
+   * 同一サブクラス内でのカテゴリ変更時リセット処理。
+   * 座標や運転者を維持したままカテゴリ・最大HPを同期する。
+   * @param category 新しい車両カテゴリ
+   */
+  resetCategory(category: VehicleCategory): void {
+    this.category = category;
+    this.maxHp = VEHICLES[category].maxHp ?? 0;
+    if (this.hp > this.maxHp) {
+      this.hp = this.maxHp;
+    }
+  }
+
+  /**
+   * サブクラス固有フィールドのリセットフック。
+   */
+  protected onReset(): void {}
+
+  /**
+   * 車両固有タイマーの減算処理。
+   * @param dt 経過時間（秒）
+   */
+  tickTimers(dt: number): void {
+    if (this.doorTimer > 0) this.doorTimer = Math.max(0, this.doorTimer - dt);
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.collisionRecoilTimer && this.collisionRecoilTimer > 0) {
+      this.collisionRecoilTimer = Math.max(0, this.collisionRecoilTimer - dt);
+    }
+  }
+
+  /**
+   * 爆発済み残骸状態のリセットおよび残骸タイマー更新。
+   * @param dt 経過時間（秒）
+   */
+  resetExplodedState(dt: number): void {
+    this.wreckTimer -= dt;
+    this.honking = false;
+    this.sirenActive = false;
+    this.throttleActive = false;
+    this.braking = false;
+    this.handbraking = false;
+    this.skidding = false;
+    this.isSmoking = false;
+    this.isBurning = false;
+    this.onFire = false;
+  }
+
+  /**
+   * 実効質量比を取得する（警察のピン留め時は質量比を増幅）。
+   * @returns 実効質量比
+   */
+  getEffectiveMassRatio(): number {
+    return (this.spec.massRatio ?? 1) * (this.isAnchorPinning ? 2.85 : 1);
+  }
+
+  /**
+   * 他車両との衝突によるダメージ受容可否を返す。
+   * @param _other 衝突相手車両
+   * @returns ダメージを受ける場合は true
+   */
+  canBeDamagedByCollision(_other: VehicleActor): boolean {
+    return true;
+  }
+
+  /**
+   * 衝突ダメージ倍率を返す。
+   * @returns ダメージ倍率
+   */
+  getCollisionDamageMultiplier(): number {
+    return this.spec.antiStrength;
+  }
+
+  /**
+   * 軌道車両（列車）かどうかを返す。
+   * @returns 軌道車両の場合は true
+   */
+  isRailVehicle(): boolean {
+    return false;
+  }
+
+  /**
+   * サイレン機能を持つかどうかを返す。
+   * @returns サイレン機能を持つ場合は true
+   */
+  hasSiren(): boolean {
+    const action = this.spec.specialAction;
+    return action === 'siren' || action === 'siren_heal' || action === 'water_cannon';
+  }
+
+  /**
+   * 旋回砲塔（戦車砲・銃座）を持つかどうかを返す。
+   * @returns 砲塔を持つ場合は true
+   */
+  hasTurret(): boolean {
+    const action = this.spec.specialAction;
+    return action === 'cannon' || action === 'turret';
+  }
+
+  /**
+   * 放水銃機能を持つかどうかを返す。
+   * @returns 放水銃を持つ場合は true
+   */
+  hasWaterCannon(): boolean {
+    return this.spec.specialAction === 'water_cannon';
+  }
+}
+
+/**
+ * 一般走行車両クラス（セダン・スポーツ・コンパクト・トラック・バン等）。
+ */
+export class StandardVehicle extends VehicleActor {}
+
+/**
+ * 旅客・道路運送車両クラス（バス・タクシー）。
+ * 乗客数や運賃タイマーなど旅客運送固有の状態を管理する。
+ */
+export class TransitVehicle extends VehicleActor {
+  passengersCount = 0;
+  taxiFareTimer = 0;
+
+  /**
+   * 旅客運送車両固有状態のリセット。
+   */
+  protected override onReset(): void {
+    this.passengersCount = 0;
+    this.taxiFareTimer = 0;
+  }
+}
+
+/**
+ * 緊急・サイレン車両クラス（パトカー・エージェント車・救急車・消防車）。
+ */
+export class EmergencyVehicle extends VehicleActor {}
+
+/**
+ * 重装甲・砲塔車両クラス（戦車・装甲輸送車・SWAT・ランドローマー）。
+ */
+export class ArmoredCombatVehicle extends VehicleActor {
+  /**
+   * 戦車は他通常車両との衝突ダメージを無効化する。
+   * @param other 衝突相手車両
+   * @returns ダメージを受ける場合は true
+   */
+  override canBeDamagedByCollision(other: VehicleActor): boolean {
+    return !(this.category === 'tank' && other.category !== 'tank');
+  }
+}
+
+/**
+ * 軌道車両クラス（山手線等の巡回列車）。
+ * ダメージを受けず、通常の道路物理演算をスキップして軌道ウェイポイントを走行する。
+ */
+export class RailVehicle extends VehicleActor {
+  active = false;
+  waypointIndex = 0;
+  speed = 0;
+  stationPhase: 'cruise' | 'entry' | 'stop' | 'platform' | 'exit' = 'cruise';
+  stationTimer = 0;
+  currentStationId: string | null = null;
+
+  /**
+   * 軌道車両は無敵のためダメージを適用しない。
+   * @param _amount 適用するダメージ量
+   * @param _attackerId 攻撃者ID
+   * @returns 常に 0
+   */
+  override applyDamage(_amount: number, _attackerId: string | null): number {
+    return 0;
+  }
+
+  /**
+   * 軌道車両は衝突ダメージを受けない。
+   * @param _other 衝突相手車両
+   * @returns 常に false
+   */
+  override canBeDamagedByCollision(_other: VehicleActor): boolean {
+    return false;
+  }
+
+  /**
+   * 軌道車両判定。
+   * @returns 常に true
+   */
+  override isRailVehicle(): boolean {
+    return true;
+  }
+
+  /**
+   * 軌道車両固有状態のリセット。
+   */
+  protected override onReset(): void {
+    this.active = false;
+    this.waypointIndex = 0;
+    this.speed = 0;
+    this.stationPhase = 'cruise';
+    this.stationTimer = 0;
+    this.currentStationId = null;
+  }
+}
+
+/**
+ * 車両カテゴリに応じた適切な VehicleActor サブクラスを生成するファクトリ関数。
+ * @param category 車両カテゴリ
+ * @param id エンティティID
+ * @param numericId ネットワーク同期用数値ID
+ * @param x スポーンX座標
+ * @param y スポーンY座標
+ * @param angle 初期向き（ラジアン）
+ * @returns 生成された車両インスタンス
+ */
+export function createVehicleActor(
+  category: VehicleCategory,
+  id: string,
+  numericId: number | undefined,
+  x: number,
+  y: number,
+  angle: number,
+): VehicleActor {
+  const key = getVehicleClassKey(category);
+  switch (key) {
+    case 'transit':
+      return new TransitVehicle(category, id, numericId, x, y, angle);
+    case 'emergency':
+      return new EmergencyVehicle(category, id, numericId, x, y, angle);
+    case 'armored':
+      return new ArmoredCombatVehicle(category, id, numericId, x, y, angle);
+    case 'rail':
+      return new RailVehicle(category, id, numericId, x, y, angle);
+    default:
+      return new StandardVehicle(category, id, numericId, x, y, angle);
+  }
+}

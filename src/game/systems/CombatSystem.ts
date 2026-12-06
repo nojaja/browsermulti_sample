@@ -15,7 +15,7 @@ import type {
   FireZone,
   NpcPedestrian,
   PlayerEntity,
-  VehicleEntity,
+  VehicleActor,
   IWorldState as WorldState,
 } from '../WorldTypes';
 import { computeVehicleObbContact } from './VehiclePhysicsSystem';
@@ -524,7 +524,7 @@ export class CombatSystem {
    * @param range 放水射程
    * @param coneHalfAngle コーン半角
    */
-  private extinguishVehiclesInCone(v: VehicleEntity, range: number, coneHalfAngle: number): void {
+  private extinguishVehiclesInCone(v: VehicleActor, range: number, coneHalfAngle: number): void {
     for (const other of this.world.vehicles.values()) {
       if (other.exploded || other.id === v.id) continue;
       if (!this.isPointInCone(v.x, v.y, v.angle, other.x, other.y, range, coneHalfAngle)) continue;
@@ -545,7 +545,7 @@ export class CombatSystem {
    * @param v 放水を行う消防車エンティティ
    * @param dt 経過時間（秒）
    */
-  fireWaterCannon(v: VehicleEntity, dt: number): void {
+  fireWaterCannon(v: VehicleActor, dt: number): void {
     const range = 14;
     const coneHalfAngle = 0.4;
     this.world.recentWaterJets.push({ x: v.x, y: v.y, angle: v.angle, rangeMeters: range });
@@ -827,7 +827,7 @@ export class CombatSystem {
    * @param sx 命中X座標
    * @param sy 命中Y座標
    */
-  private applyProjectileHitToVehicle(prj: ProjectileEntity, v: VehicleEntity, sx: number, sy: number): void {
+  private applyProjectileHitToVehicle(prj: ProjectileEntity, v: VehicleActor, sx: number, sy: number): void {
     prj.x = sx;
     prj.y = sy;
     this.world.recentSparks.push({
@@ -1388,7 +1388,7 @@ export class CombatSystem {
    * @param ownerId 起爆者ID
    */
   private applyExplosionToSingleVehicle(
-    v: VehicleEntity,
+    v: VehicleActor,
     x: number,
     y: number,
     radius: number,
@@ -2108,7 +2108,7 @@ export class CombatSystem {
    * @param v 被弾車両
    * @param attackerId 攻撃者プレイヤー ID
    */
-  private reportLawEnforcementVehicleAttack(v: VehicleEntity, attackerId: string | null): void {
+  private reportLawEnforcementVehicleAttack(v: VehicleActor, attackerId: string | null): void {
     if (!attackerId || v.driverId === attackerId || !this.world.rules.config.copsEnabled) return;
     const isLaw = VEHICLES[v.category].isLawEnforcement || Boolean(v.isPoliceNpc);
     if (!isLaw) return;

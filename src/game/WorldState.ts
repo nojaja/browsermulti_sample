@@ -12,7 +12,6 @@ import {
   type ExplosionClass,
   PLAYER_COLORS,
   PLAYER_CONFIG,
-  VEHICLES,
   type VehicleCategory,
   WANTED_LEVELS,
   WEAPONS,
@@ -35,6 +34,8 @@ import {
   type VehicleObbObbCollision,
   VehiclePhysicsSystem,
 } from './systems/VehiclePhysicsSystem';
+import { RailVehicle, VehicleActor } from './VehicleActor';
+import { VehiclePool } from './VehiclePool';
 
 export type { WeaponSlot };
 
@@ -58,8 +59,6 @@ import type {
   ScorePopupEvent,
   ShotAudioEvent,
   SparkEvent,
-  TrainState,
-  VehicleEntity,
   VehicleRunOverEvent,
   WaterJetEvent,
 } from './WorldTypes';
@@ -85,8 +84,6 @@ export type {
   ScorePopupEvent,
   ShotAudioEvent,
   SparkEvent,
-  TrainState,
-  VehicleEntity,
   VehicleRunOverEvent,
   WaterJetEvent,
 } from './WorldTypes';
@@ -97,7 +94,10 @@ export {
   computeVehiclePedestrianImpactDamage,
   getVehicleDamageStage,
   PLAYER_CORPSE_DURATION_SEC,
+  RailVehicle,
   VEHICLE_WRECK_DURATION_SEC,
+  VehicleActor,
+  VehiclePool,
 };
 
 /** WorldState の生成オプション */
@@ -120,7 +120,8 @@ export class WorldState implements IWorldState {
   readonly map: CityMapData;
   readonly rules: MatchRulesEngine;
   readonly players = new Map<string, PlayerEntity>();
-  readonly vehicles = new Map<string, VehicleEntity>();
+  readonly vehicles = new Map<string, VehicleActor>();
+  readonly vehiclePool: VehiclePool;
   readonly pickups: PickupEntity[] = [];
   readonly projectiles: ProjectileEntity[] = [];
   readonly hazards: HazardEntity[] = [];
@@ -142,7 +143,7 @@ export class WorldState implements IWorldState {
   readonly recentWantedIncreases: string[] = [];
   readonly activeLightningArcs: LightningArc[] = [];
   readonly recentWaterJets: WaterJetEvent[] = [];
-  readonly train: TrainState = { active: false, x: 0, y: 0, angle: 0, waypointIndex: 0 };
+  private railVehicle: RailVehicle | null = null;
   controlPreset: 'type1' | 'casual' = 'type1';
 
   /** ワールド専用のシード付き乱数（ロジックは Math.random ではなくこれを使う） */
@@ -183,6 +184,7 @@ export class WorldState implements IWorldState {
     this.trafficRandom = new GameRandom((options.seed ?? DEFAULT_WORLD_SEED) ^ TRAFFIC_RANDOM_SALT);
 
     const v3Project = options.project ?? getCachedV3MapProject(config.mapId);
+    this.vehiclePool = new VehiclePool({ biomes: v3Project?.spec.biomes });
     this.laneNetwork = v3Project ? getProjectLaneNetwork(v3Project) : null;
     this.roadSurfaces = v3Project && v3Project.terrainCells.length > 0 ? getProjectRoadSurfaces(v3Project) : null;
     this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values(), {
@@ -222,6 +224,14 @@ export class WorldState implements IWorldState {
   }
 
   /**
+   * ワールド上で稼働中の軌道車両（列車）インスタンスを取得する。
+   * @returns 軌道車両インスタンス（未配置の場合は null）
+   */
+  getRailVehicle(): RailVehicle | null {
+    return this.railVehicle;
+  }
+
+  /**
    * 進入禁止エリア（境界チャンク）内のウェイポイントを起点に巡回列車を初期化する
    */
   private initTrainAtBorder(): void {
@@ -232,10 +242,10 @@ export class WorldState implements IWorldState {
       ? wps.findIndex((wp) => wp.x < pb.minX || wp.x > pb.maxX || wp.y < pb.minY || wp.y > pb.maxY)
       : -1;
     const startIdx = Math.max(borderIdx, 0);
-    this.train.active = true;
-    this.train.x = wps[startIdx].x;
-    this.train.y = wps[startIdx].y;
-    this.train.waypointIndex = (startIdx + 1) % wps.length;
+    const rail = this.spawnVehicle('train', wps[startIdx].x, wps[startIdx].y, 0) as RailVehicle;
+    rail.active = true;
+    rail.waypointIndex = (startIdx + 1) % wps.length;
+    this.railVehicle = rail;
   }
 
   /**
@@ -334,65 +344,29 @@ export class WorldState implements IWorldState {
    * @param isPoliceNpc 警察NPC車両の場合は true
    * @returns 生成された車両エンティティ
    */
-  spawnVehicle(category: VehicleCategory, x: number, y: number, angle: number, isPoliceNpc = false): VehicleEntity {
-    const spec = VEHICLES[category];
+  spawnVehicle(category: VehicleCategory, x: number, y: number, angle: number, isPoliceNpc = false): VehicleActor {
     const seq = this.nextEntitySeq++;
     const id = `veh_${seq}`;
-    const v: VehicleEntity = {
-      id,
-      numericId: 1000 + seq,
-      category,
-      x,
-      y,
-      z: this.getGroundElevationAt(x, y),
-      vz: 0,
-      vx: 0,
-      vy: 0,
-      angle,
-      omega: 0,
-      turretAngle: angle,
-      gear: 1,
-      hp: spec.maxHp,
-      maxHp: spec.maxHp,
-      driverId: null,
-      sirenActive: false,
-      honking: false,
-      braking: false,
-      handbraking: false,
-      skidding: false,
-      tireCoat: 0,
-      throttleActive: false,
-      isSmoking: false,
-      isBurning: false,
-      onFire: false,
-      burnTimer: 0,
-      burnGraceTimer: 0,
-      bombTimer: 0,
-      chainExplosionTimer: 0,
-      doorTimer: 0,
-      damageMask: 0,
-      hitFlashTimer: 0,
-      exploded: false,
-      wreckTimer: 0,
-      isPoliceNpc,
-      policeTargetId: null,
-      vehicleWeapon: null,
-      vehicleWeaponAmmo: 0,
-      vehicleFireCooldown: 0,
-      isNpc: undefined,
-      aiControlMode: undefined,
-      antennaAngle: undefined,
-      jammedAccelerator: undefined,
-      gangId: undefined,
-      isRoadblock: undefined,
-      passengersCount: undefined,
-      taxiFareTimer: undefined,
-      lastDamageBy: undefined,
-      collisionRecoilTimer: undefined,
-      aiDriver: undefined,
-    };
+    const z = this.getGroundElevationAt(x, y);
+    const v = this.vehiclePool.acquire(category, id, 1000 + seq, x, y, angle, z);
+    v.isPoliceNpc = isPoliceNpc;
     this.vehicles.set(id, v);
     return v;
+  }
+
+  /**
+   * 車両デスポーン処理。
+   * ワールドの車両マップから対象車両を削除し、リソースプールへ返却する。
+   * @param id デスポーンする車両ID
+   */
+  despawnVehicle(id: string): void {
+    const v = this.vehicles.get(id);
+    if (!v) return;
+    this.vehicles.delete(id);
+    if (this.railVehicle === v) {
+      this.railVehicle = null;
+    }
+    this.vehiclePool.release(v);
   }
 
   /**
@@ -509,7 +483,7 @@ export class WorldState implements IWorldState {
     for (const v of this.vehicles.values()) {
       this.vehiclePhysics.updateVehicle(v, dt);
       if (this.shouldDespawnExplodedVehicle(v)) {
-        this.vehicles.delete(v.id);
+        this.despawnVehicle(v.id);
       }
     }
 
@@ -522,7 +496,7 @@ export class WorldState implements IWorldState {
    * @param v 判定対象の車両エンティティ
    * @returns デスポーンすべき場合は true
    */
-  private shouldDespawnExplodedVehicle(v: VehicleEntity): boolean {
+  private shouldDespawnExplodedVehicle(v: VehicleActor): boolean {
     if (!v.exploded || v.wreckTimer > 0) return false;
     for (const p of this.players.values()) {
       if (!p.alive) continue;
@@ -642,7 +616,7 @@ export class WorldState implements IWorldState {
    * @param p 運転中のプレイヤー
    * @param v 運転中の車両
    */
-  private tryUsePaintShop(p: PlayerEntity, v: VehicleEntity): void {
+  private tryUsePaintShop(p: PlayerEntity, v: VehicleActor): void {
     const isEmergency = ['police', 'ambulance', 'firetruck', 'swat'].includes(v.category);
     if (isEmergency || p.score < 1000) return;
 
@@ -1284,7 +1258,7 @@ export class WorldState implements IWorldState {
    * @param attackerId 爆発を引き起こした攻撃者ID
    */
   explodeVehicle(
-    v: VehicleEntity,
+    v: VehicleActor,
     explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
     attackerId: string | null = null,
   ): void {

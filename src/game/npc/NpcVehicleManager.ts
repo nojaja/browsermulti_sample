@@ -1,7 +1,7 @@
 import type { BiomeSpawnConfig, GangZone, MapZone } from '../../map/MapData';
 import { PEDESTRIAN_CORPSE_DURATION_SEC } from '../config/npcConfig';
 import type { VehicleCategory, WeaponId } from '../constants';
-import type { NpcPedestrian, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import type { NpcPedestrian, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { EmergencyServiceManager } from './EmergencyServiceManager';
 import { GangSystem } from './GangSystem';
 import { NpcPedestrianManager } from './NpcPedestrianManager';
@@ -220,7 +220,7 @@ export class NpcVehicleManager {
     angle: number,
     roleOverride?: NpcDriverRole,
     placeOnLane = false,
-  ): VehicleEntity {
+  ): VehicleActor {
     return this.trafficManager.spawnNpcVehicle(category, x, y, angle, roleOverride, placeOnLane);
   }
 
@@ -231,7 +231,7 @@ export class NpcVehicleManager {
    * @param v - 対象車両エンティティ
    * @returns 実効最高速度
    */
-  getEffectiveMaxSpeed(v: VehicleEntity): number {
+  getEffectiveMaxSpeed(v: VehicleActor): number {
     return this.trafficManager.getEffectiveMaxSpeed(v);
   }
 
@@ -257,7 +257,7 @@ export class NpcVehicleManager {
    * @param v - 奪取された車両エンティティ
    * @param thiefId - 奪取したプレイヤーID
    */
-  handleCarjack(v: VehicleEntity, thiefId: string): void {
+  handleCarjack(v: VehicleActor, thiefId: string): void {
     this.trafficManager.handleCarjack(v, thiefId);
   }
 
@@ -267,7 +267,7 @@ export class NpcVehicleManager {
    * 理由: 爆発によるNPC状態遷移を一元管理するため
    * @param v - 爆発した車両エンティティ
    */
-  handleVehicleExploded(v: VehicleEntity): void {
+  handleVehicleExploded(v: VehicleActor): void {
     this.trafficManager.handleVehicleExploded(v);
   }
 
@@ -303,7 +303,7 @@ export class NpcVehicleManager {
    * @param targetY - 現場Y座標
    * @returns 出動させた車両エンティティ（条件を満たさない場合は null）
    */
-  dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity | null {
+  dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleActor | null {
     return this.emergencyManager.dispatchEmergencyVehicle(kind, targetX, targetY);
   }
 

@@ -3,7 +3,8 @@ import { TileType } from '../../map/MapData';
 import { ACTOR_COLLISION_RADIUS } from '../config/actorConfig';
 import { CRIME_SCORE_WEIGHTS, type ExplosionClass, VEHICLES, WANTED_LEVELS } from '../constants';
 import { KillCause } from '../rules/GameRules';
-import type { PlayerEntity, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import type { RailVehicle } from '../VehicleActor';
+import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 
 export const VEHICLE_WRECK_DURATION_SEC = 20.0;
 
@@ -34,7 +35,7 @@ export interface VehicleObbObbCollision {
   contactY: number;
 }
 
-type VehicleObbTarget = Pick<VehicleEntity, 'x' | 'y' | 'angle' | 'category'>;
+type VehicleObbTarget = Pick<VehicleActor, 'x' | 'y' | 'angle' | 'category'>;
 
 /**
  * 車両OBB内部めり込み時のローカル法線・貫通深度算出。
@@ -412,7 +413,7 @@ export function computeVehicleObbObbCollision(
  * @returns 算出された衝突ダメージ量
  */
 export function computeVehiclePedestrianImpactDamage(
-  v: Pick<VehicleEntity, 'vx' | 'vy' | 'category'>,
+  v: Pick<VehicleActor, 'vx' | 'vy' | 'category'>,
   nx: number,
   ny: number,
   isDownedOrStunned: boolean,
@@ -435,7 +436,7 @@ export function computeVehiclePedestrianImpactDamage(
  * @param v 判定対象の車両エンティティ
  * @returns 車両ダメージステージ（0〜5）
  */
-export function getVehicleDamageStage(v: VehicleEntity): VehicleDamageStage {
+export function getVehicleDamageStage(v: VehicleActor): VehicleDamageStage {
   if (v.exploded) return 5;
   if (v.hp <= 0 || v.burnGraceTimer > 0) return 4;
   if (!Number.isFinite(v.maxHp) || v.maxHp <= 0) return 0;
@@ -458,7 +459,7 @@ export function findVehicleTopInList(
   x: number,
   y: number,
   radius: number,
-  vehicles: Iterable<VehicleEntity>,
+  vehicles: Iterable<VehicleActor>,
 ): number | null {
   let maxTop: number | null = null;
   for (const v of vehicles) {
@@ -494,10 +495,10 @@ export class VehiclePhysicsSystem {
   ];
   private readonly bestSatBuf = { deepestOverlap: 0, resolveNx: 0, resolveNy: 0 };
   private readonly cleanBuildingPoseCache = new WeakMap<
-    VehicleEntity,
+    VehicleActor,
     { x: number; y: number; z: number; angle: number }
   >();
-  private readonly nonTrainVehiclesBuf: VehicleEntity[] = [];
+  private readonly nonTrainVehiclesBuf: VehicleActor[] = [];
 
   /**
    * 車両物理システムの初期化。
@@ -535,7 +536,7 @@ export class VehiclePhysicsSystem {
     actor: { x: number; y: number },
     radius: number,
     actorZ: number,
-    v: VehicleEntity,
+    v: VehicleActor,
   ): void {
     if (v.category === 'train') return;
     const spec = VEHICLES[v.category];
@@ -599,7 +600,7 @@ export class VehiclePhysicsSystem {
    */
   private pushSortedActorsOutOfVehicle(
     sortedActors: ReadonlyArray<{ ref: { x: number; y: number }; radius: number; z: number }>,
-    v: VehicleEntity,
+    v: VehicleActor,
     maxActorRadius: number,
   ): void {
     const spec = VEHICLES[v.category];
@@ -687,8 +688,8 @@ export class VehiclePhysicsSystem {
    * @param p 対象プレイヤー
    * @returns 乗車対象の車両（見つからない場合は null）
    */
-  private findNearestEnterableVehicle(p: PlayerEntity): VehicleEntity | null {
-    let best: VehicleEntity | null = null;
+  private findNearestEnterableVehicle(p: PlayerEntity): VehicleActor | null {
+    let best: VehicleActor | null = null;
     let bestDist = 2.2;
     for (const v of this.world.vehicles.values()) {
       if (v.exploded || v.category === 'train') continue;
@@ -717,7 +718,7 @@ export class VehiclePhysicsSystem {
    * @param best 乗車対象車両
    * @param thief 乗車するプレイヤー
    */
-  private displaceExistingDriver(best: VehicleEntity, thief: PlayerEntity): void {
+  private displaceExistingDriver(best: VehicleActor, thief: PlayerEntity): void {
     const wasNpcDriver = best.driverId !== null && !this.world.players.has(best.driverId);
     if ((best.isNpc || wasNpcDriver) && best.driverId !== null) {
       this.world.npcManager.handleCarjack(best, thief.id);
@@ -781,7 +782,7 @@ export class VehiclePhysicsSystem {
    * @param p 降車するプレイヤーエンティティ
    * @param v 降車元の車両エンティティ
    */
-  placePlayerOutsideVehicle(p: PlayerEntity, v: VehicleEntity): void {
+  placePlayerOutsideVehicle(p: PlayerEntity, v: VehicleActor): void {
     const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
     const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
     // 運転席側が塞がれていれば反対側ドアへ回り込む（両側とも塞がれていれば車両の位置のまま）
@@ -854,7 +855,7 @@ export class VehiclePhysicsSystem {
    * @param maxSpeedBase 車両定義の基本最高速度
    * @returns 最大速度上限とギア加速倍率
    */
-  private resolveVehicleGearAndMaxSpeed(v: VehicleEntity, maxSpeedBase: number): { maxSpd: number; gearMult: number } {
+  private resolveVehicleGearAndMaxSpeed(v: VehicleActor, maxSpeedBase: number): { maxSpd: number; gearMult: number } {
     const stage = getVehicleDamageStage(v);
     let speedMult = 1.0;
     if (stage >= 3) speedMult = 0.78;
@@ -897,7 +898,7 @@ export class VehiclePhysicsSystem {
    * @param dt 経過時間（秒）
    */
   private applyVehicleThrottleAndHandbrake(
-    v: VehicleEntity,
+    v: VehicleActor,
     throttle: number,
     forwardSpeed: number,
     gearMult: number,
@@ -937,7 +938,7 @@ export class VehiclePhysicsSystem {
    * @returns スロットル(-1..1)と生ステアリング(-1..1)
    */
   private resolveVehicleThrottleAndSteer(
-    v: VehicleEntity,
+    v: VehicleActor,
     input: PlayerInputState,
     forwardSpeed: number,
     specialHeld: boolean,
@@ -984,7 +985,7 @@ export class VehiclePhysicsSystem {
    * @returns ドリフト中フラグと旋回倍率
    */
   private updateDriftStateAndTurnMult(
-    v: VehicleEntity,
+    v: VehicleActor,
     steer: number,
     forwardSpeed: number,
     fwdX: number,
@@ -1018,7 +1019,7 @@ export class VehiclePhysicsSystem {
    * @param input プレイヤー入力状態
    * @param dt 経過時間（秒）
    */
-  private applyVehicleDriveSteering(v: VehicleEntity, input: PlayerInputState, dt: number): void {
+  private applyVehicleDriveSteering(v: VehicleActor, input: PlayerInputState, dt: number): void {
     const spec = VEHICLES[v.category];
     const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
     const isWaterCannon = spec.specialAction === 'water_cannon';
@@ -1100,7 +1101,7 @@ export class VehiclePhysicsSystem {
    * @param p 運転中のプレイヤー
    * @param v 運転中の車両
    */
-  private fireVehicleMachineGun(p: PlayerEntity, v: VehicleEntity): void {
+  private fireVehicleMachineGun(p: PlayerEntity, v: VehicleActor): void {
     v.vehicleFireCooldown = 0.1;
     this.world.projectiles.push({
       id: this.world.allocateEntityId('prj'),
@@ -1125,7 +1126,7 @@ export class VehiclePhysicsSystem {
    * @param v 運転中の車両
    * @param isMine 地雷であれば true、オイルスリックなら false
    */
-  private deployVehicleHazard(p: PlayerEntity, v: VehicleEntity, isMine: boolean): void {
+  private deployVehicleHazard(p: PlayerEntity, v: VehicleActor, isMine: boolean): void {
     v.vehicleFireCooldown = isMine ? 0.6 : 0.5;
     this.world.hazards.push({
       id: this.world.allocateEntityId('haz'),
@@ -1145,7 +1146,7 @@ export class VehiclePhysicsSystem {
    * @param p 運転中のプレイヤー
    * @param v 運転中の車両
    */
-  private fireEquippedVehicleWeapon(p: PlayerEntity, v: VehicleEntity): void {
+  private fireEquippedVehicleWeapon(p: PlayerEntity, v: VehicleActor): void {
     v.vehicleWeaponAmmo -= 1;
     if (v.vehicleWeapon === 'car_bomb') {
       v.bombTimer = 5.0;
@@ -1168,7 +1169,7 @@ export class VehiclePhysicsSystem {
    * @param v 運転中の放水車
    * @param dt 経過時間（秒）
    */
-  private pushPlayersByWaterCannon(p: PlayerEntity, v: VehicleEntity, dt: number): void {
+  private pushPlayersByWaterCannon(p: PlayerEntity, v: VehicleActor, dt: number): void {
     for (const other of this.world.players.values()) {
       if (other.id === p.id || !other.alive || other.vehicleId) continue;
       const dx = other.x - v.x;
@@ -1190,7 +1191,7 @@ export class VehiclePhysicsSystem {
    * @param input プレイヤー入力状態
    * @param dt 経過時間（秒）
    */
-  driveVehicle(p: PlayerEntity, v: VehicleEntity, input: PlayerInputState, dt: number): void {
+  driveVehicle(p: PlayerEntity, v: VehicleActor, input: PlayerInputState, dt: number): void {
     if ((input.actions & InputAction.CAMERA_PAN) !== 0) {
       v.honking = false;
       return;
@@ -1244,78 +1245,23 @@ export class VehiclePhysicsSystem {
    * @returns 爆発が発生して以降の物理更新をスキップする場合は true、それ以外は地形高度
    */
   /**
-   * 爆発済み残骸状態・タイマー・Z軸重力更新。
-   * 爆発後のフラグクリア、各種タイマー減算、滞空重力落下および地面追従を実行する。
-   * updateVehicleTimersAndExplosion の認知的複雑度を10以下に抑えるため分離している。
-   * @param v 対象車両
-   * @param dt 経過時間（秒）
-   * @returns 車両位置の地面高さ
-   */
-  /**
-   * 爆発済み車両の残骸タイマー更新と状態フラグクリア。
-   * 爆発後の車両について残骸タイマーを減算し、各種駆動・燃焼フラグを無効化する。
-   * updateVehicleStateAndGravity の認知的複雑度を10以下に抑えるため分離している。
-   * @param v 対象車両
-   * @param dt 経過時間（秒）
-   */
-  private resetExplodedVehicleState(v: VehicleEntity, dt: number): void {
-    v.wreckTimer -= dt;
-    v.honking = false;
-    v.sirenActive = false;
-    v.throttleActive = false;
-    v.braking = false;
-    v.handbraking = false;
-    v.skidding = false;
-    v.isSmoking = false;
-    v.isBurning = false;
-    v.onFire = false;
-  }
-
-  /**
-   * 車両Z軸重力落下および地形追従更新。
-   * 滞空中の車両に対して重力落下を適用し、着地時に地面高さへスナップする。
-   * updateVehicleStateAndGravity の認知的複雑度を10以下に抑えるため分離している。
-   * @param v 対象車両
-   * @param dt 経過時間（秒）
-   * @returns 車両位置の地面高さ
-   */
-  private updateVehicleGravity(v: VehicleEntity, dt: number): number {
-    const vehGroundZ = this.world.getGroundElevationAt(v.x, v.y, v.z);
-    if (v.z <= vehGroundZ && v.vz === 0) {
-      v.z = vehGroundZ;
-      return vehGroundZ;
-    }
-    v.z += v.vz * dt;
-    v.vz -= 18.0 * dt;
-    if (v.z <= vehGroundZ) {
-      v.z = vehGroundZ;
-      v.vz = 0;
-    }
-    return vehGroundZ;
-  }
-
-  /**
    * 車両状態・重力更新処理。
    * 爆発済み車両の状態リセット、タイマー減算、およびZ軸重力落下の更新を行う。
-   * updateVehicleTimersAndExplosion の状態更新フェーズを分離するため。
    * @param v 対象車両
    * @param dt 経過時間（秒）
    * @returns 車両位置の地面高さ
    */
-  private updateVehicleStateAndGravity(v: VehicleEntity, dt: number): number {
+  private updateVehicleStateAndGravity(v: VehicleActor, dt: number): number {
     if (v.exploded) {
-      this.resetExplodedVehicleState(v, dt);
+      v.resetExplodedState(dt);
     } else if (!v.driverId && !v.isNpc) {
       v.honking = false;
     }
 
-    if (v.doorTimer > 0) v.doorTimer = Math.max(0, v.doorTimer - dt);
-    if (v.hitFlashTimer > 0) v.hitFlashTimer = Math.max(0, v.hitFlashTimer - dt);
-    if (v.collisionRecoilTimer && v.collisionRecoilTimer > 0) {
-      v.collisionRecoilTimer = Math.max(0, v.collisionRecoilTimer - dt);
-    }
+    v.tickTimers(dt);
 
-    return this.updateVehicleGravity(v, dt);
+    const vehGroundZ = this.world.getGroundElevationAt(v.x, v.y, v.z);
+    return v.stepZGravity(dt, vehGroundZ);
   }
 
   /**
@@ -1326,7 +1272,7 @@ export class VehiclePhysicsSystem {
    * @param dt 経過時間（秒）
    * @returns 爆発しなかった場合は地面高さ、爆発した場合は null
    */
-  private updateVehicleTimersAndExplosion(v: VehicleEntity, dt: number): number | null {
+  private updateVehicleTimersAndExplosion(v: VehicleActor, dt: number): number | null {
     const vehGroundZ = this.updateVehicleStateAndGravity(v, dt);
     if (v.exploded) return vehGroundZ;
 
@@ -1355,7 +1301,7 @@ export class VehiclePhysicsSystem {
    * @param v 対象車両
    * @param dt 経過時間（秒）
    */
-  private stepVehicleSubMovement(v: VehicleEntity, dt: number): void {
+  private stepVehicleSubMovement(v: VehicleActor, dt: number): void {
     const moveDist = Math.hypot(v.vx * dt, v.vy * dt);
     const subSteps = Math.min(8, Math.max(1, Math.ceil(moveDist / 0.5)));
     const subDt = dt / subSteps;
@@ -1378,7 +1324,7 @@ export class VehiclePhysicsSystem {
    * @param v 対象車両
    * @param dt 経過時間（秒）
    */
-  private integrateVehicleAngularMotion(v: VehicleEntity, dt: number): void {
+  private integrateVehicleAngularMotion(v: VehicleActor, dt: number): void {
     if (v.omega === 0) return;
     v.angle += v.omega * dt;
     v.omega *= Math.exp(-VEHICLE_ANGULAR_DAMPING * dt);
@@ -1391,7 +1337,7 @@ export class VehiclePhysicsSystem {
    * updateVehicleMotionAndTireCoat の認知的複雑度を10以下に抑えるため切り出している。
    * @param v 対象車両
    */
-  private updateVehicleTireCoat(v: VehicleEntity): void {
+  private updateVehicleTireCoat(v: VehicleActor): void {
     const tile = this.world.getTileAtWorld(v.x, v.y);
     if (tile === TileType.PARK) v.tireCoat = 1;
     else if (tile === TileType.WATER) v.tireCoat = 3;
@@ -1407,7 +1353,7 @@ export class VehiclePhysicsSystem {
    * @returns ドリフト状態・横減衰係数・前後減衰係数
    */
   private resolveMotionDamping(
-    v: VehicleEntity,
+    v: VehicleActor,
     handbrakeSlide: number,
     rearEndStability: number,
     dt: number,
@@ -1436,7 +1382,7 @@ export class VehiclePhysicsSystem {
    * @param vehGroundZ 車両位置の地面高さ
    * @param dt 経過時間（秒）
    */
-  private updateVehicleMotionAndTireCoat(v: VehicleEntity, vehGroundZ: number, dt: number): void {
+  private updateVehicleMotionAndTireCoat(v: VehicleActor, vehGroundZ: number, dt: number): void {
     const spec = VEHICLES[v.category];
     const fwdX = Math.cos(v.angle);
     const fwdY = Math.sin(v.angle);
@@ -1485,7 +1431,7 @@ export class VehiclePhysicsSystem {
    * @param speed 車両の現在速度
    * @returns 轢殺ダメージが発生した場合は true
    */
-  private handleVehiclePlayerContact(v: VehicleEntity, target: PlayerEntity, speed: number): boolean {
+  private handleVehiclePlayerContact(v: VehicleActor, target: PlayerEntity, speed: number): boolean {
     const contact = computeVehicleObbContact(target.x, target.y, target.radius, v);
     if (!contact.hit) return false;
 
@@ -1520,7 +1466,7 @@ export class VehiclePhysicsSystem {
    * 車両走行中の対人衝突処理を1ステップにまとめるため。
    * @param v 対象車両
    */
-  private resolveVehiclePlayerRamming(v: VehicleEntity): void {
+  private resolveVehiclePlayerRamming(v: VehicleActor): void {
     const speedSq = v.vx * v.vx + v.vy * v.vy;
     const speed = speedSq > 0 ? Math.sqrt(speedSq) : 0;
     const spec = VEHICLES[v.category];
@@ -1548,7 +1494,7 @@ export class VehiclePhysicsSystem {
    * @param v 対象車両
    * @param dt 経過時間（秒）
    */
-  private updateVehicleBurnLifecycle(v: VehicleEntity, dt: number): void {
+  private updateVehicleBurnLifecycle(v: VehicleActor, dt: number): void {
     if (v.exploded) return;
     v.isSmoking = v.hp <= v.maxHp * 0.45;
     v.isBurning = v.hp <= v.maxHp * 0.2 || v.onFire;
@@ -1577,7 +1523,8 @@ export class VehiclePhysicsSystem {
    * @param v 対象車両
    * @param dt 経過時間（秒）
    */
-  updateVehicle(v: VehicleEntity, dt: number): void {
+  updateVehicle(v: VehicleActor, dt: number): void {
+    if (v.isRailVehicle()) return;
     const vehGroundZ = this.updateVehicleTimersAndExplosion(v, dt);
     if (vehGroundZ === null) return;
 
@@ -1594,7 +1541,7 @@ export class VehiclePhysicsSystem {
    * @param hitX 衝突ワールドX座標
    * @param hitY 衝突ワールドY座標
    */
-  applyVehicleQuadrantDamage(v: VehicleEntity, hitX: number, hitY: number): void {
+  applyVehicleQuadrantDamage(v: VehicleActor, hitX: number, hitY: number): void {
     const dx = hitX - v.x;
     const dy = hitY - v.y;
     const cos = Math.cos(v.angle);
@@ -1665,7 +1612,7 @@ export class VehiclePhysicsSystem {
    * @param tileTy 4m グリッドタイルの場合の Y 座標 (内部エッジ除去用, -1 で無効)
    */
   private evaluateBoxSatOverlap(
-    v: VehicleEntity,
+    v: VehicleActor,
     boxCx: number,
     boxCy: number,
     boxHalfW: number,
@@ -1725,7 +1672,7 @@ export class VehiclePhysicsSystem {
    * @returns 重なり量と押し出し法線（分離している場合は null）
    */
   private testObbPolygonAxis(
-    v: VehicleEntity,
+    v: VehicleActor,
     poly: ReadonlyArray<readonly [number, number]>,
     centroidX: number,
     centroidY: number,
@@ -1765,7 +1712,7 @@ export class VehiclePhysicsSystem {
    * @param ry 車両右方向 Y
    */
   private evaluatePolygonSatOverlap(
-    v: VehicleEntity,
+    v: VehicleActor,
     poly: ReadonlyArray<readonly [number, number]>,
     halfL: number,
     halfW: number,
@@ -1850,7 +1797,7 @@ export class VehiclePhysicsSystem {
    * @returns 最大貫通量と解決法線
    */
   private findDeepestBuildingOverlap(
-    v: VehicleEntity,
+    v: VehicleActor,
     boundHalfX: number,
     boundHalfY: number,
     ts: number,
@@ -1939,7 +1886,7 @@ export class VehiclePhysicsSystem {
    * @param hitNy 衝突法線Y
    */
   private emitScrapeImpactEffects(
-    v: VehicleEntity,
+    v: VehicleActor,
     maxImpact: number,
     hitX: number,
     hitY: number,
@@ -1969,7 +1916,7 @@ export class VehiclePhysicsSystem {
    * @param v 対象車両
    * @param emitEffects 火花・損傷エフェクトを発生させる場合は true
    */
-  resolveVehicleBuildingCollisions(v: VehicleEntity, emitEffects = true): void {
+  resolveVehicleBuildingCollisions(v: VehicleActor, emitEffects = true): void {
     const cached = this.cleanBuildingPoseCache.get(v);
     if (cached && cached.x === v.x && cached.y === v.y && cached.z === v.z && cached.angle === v.angle) {
       return;
@@ -2047,7 +1994,7 @@ export class VehiclePhysicsSystem {
    * @param nx 壁法線 X
    * @param ny 壁法線 Y
    */
-  private guideVehicleAlongWall(v: VehicleEntity, fx: number, fy: number, nx: number, ny: number): void {
+  private guideVehicleAlongWall(v: VehicleActor, fx: number, fy: number, nx: number, ny: number): void {
     const tx = -ny;
     const ty = nx;
     const speedSq = v.vx * v.vx + v.vy * v.vy;
@@ -2068,7 +2015,7 @@ export class VehiclePhysicsSystem {
    * @param cached 既存キャッシュエントリ（未登録時は undefined）
    */
   private updateCleanBuildingPoseCache(
-    v: VehicleEntity,
+    v: VehicleActor,
     cached: { x: number; y: number; z: number; angle: number } | undefined,
   ): void {
     if (cached) {
@@ -2106,8 +2053,8 @@ export class VehiclePhysicsSystem {
    * @param massB 車両Bの質量
    */
   private applyVehiclePairImpulse(
-    a: VehicleEntity,
-    b: VehicleEntity,
+    a: VehicleActor,
+    b: VehicleActor,
     col: VehicleObbObbCollision,
     massA: number,
     massB: number,
@@ -2175,7 +2122,7 @@ export class VehiclePhysicsSystem {
    * @param massRatio 質量配分比
    */
   private applyDirectionalCollisionDamage(
-    v: VehicleEntity,
+    v: VehicleActor,
     dirX: number,
     dirY: number,
     approachSpeed: number,
@@ -2195,7 +2142,7 @@ export class VehiclePhysicsSystem {
    * @param b 車両B
    * @returns 戦車による即破が適用された場合は true
    */
-  private tryApplyTankCollisionKill(a: VehicleEntity, b: VehicleEntity): boolean {
+  private tryApplyTankCollisionKill(a: VehicleActor, b: VehicleActor): boolean {
     if (a.category === 'tank' && b.category !== 'tank') {
       b.hp = 0;
       return true;
@@ -2219,8 +2166,8 @@ export class VehiclePhysicsSystem {
    * @param ratioB 車両Bの質量配分比
    */
   private applyVehiclePairDamage(
-    a: VehicleEntity,
-    b: VehicleEntity,
+    a: VehicleActor,
+    b: VehicleActor,
     col: VehicleObbObbCollision,
     approachSpeed: number,
     ratioA: number,
@@ -2250,7 +2197,7 @@ export class VehiclePhysicsSystem {
    * @param a 車両A
    * @param b 車両B
    */
-  private resolveVehiclePair(a: VehicleEntity, b: VehicleEntity): void {
+  private resolveVehiclePair(a: VehicleActor, b: VehicleActor): void {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     if (dx * dx + dy * dy > 81.0) return;
@@ -2286,7 +2233,7 @@ export class VehiclePhysicsSystem {
    * 車両配列を X 座標昇順で挿入ソートする（フレーム間でほぼ整列済みのため O(N) に近い）。
    * @param list ソート対象の車両配列
    */
-  private sortVehiclesByX(list: VehicleEntity[]): void {
+  private sortVehiclesByX(list: VehicleActor[]): void {
     for (let i = 1; i < list.length; i++) {
       const key = list[i];
       const kx = key.x;
@@ -2332,7 +2279,7 @@ export class VehiclePhysicsSystem {
    * @param culpritId 攻撃者ID
    * @param driverId 運転者ID
    */
-  private addVehicleExplosionCrimeScore(v: VehicleEntity, culpritId: string | null, driverId: string | null): void {
+  private addVehicleExplosionCrimeScore(v: VehicleActor, culpritId: string | null, driverId: string | null): void {
     if (!culpritId || culpritId === driverId || !this.world.rules.config.copsEnabled) return;
 
     let score: number = CRIME_SCORE_WEIGHTS.civilianVehicleExplode;
@@ -2373,7 +2320,7 @@ export class VehiclePhysicsSystem {
    * @param attackerId 爆発を引き起こした攻撃者ID
    */
   explodeVehicle(
-    v: VehicleEntity,
+    v: VehicleActor,
     explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
     attackerId: string | null = null,
   ): void {
@@ -2416,7 +2363,7 @@ export class VehiclePhysicsSystem {
    * updateTrain の認知的複雑度を10以下に抑えるため分離している。
    * @param train 列車エンティティ
    */
-  private updateTrainStationPhase(train: WorldState['train']): void {
+  private updateTrainStationPhase(train: RailVehicle): void {
     /**
      * 列車位置の矩形領域内判定。
      * 列車の現在座標が指定された駅ゾーン矩形の内側に含まれるかを返す。
@@ -2454,12 +2401,12 @@ export class VehiclePhysicsSystem {
    * @param dt 経過時間（秒）
    */
   updateTrain(dt: number): void {
-    const train = this.world.train;
-    if (!train.active || this.world.map.trainLoopWaypoints.length < 2) return;
+    const train = this.world.getRailVehicle();
+    if (!train?.active || this.world.map.trainLoopWaypoints.length < 2) return;
     const maxSpeed = VEHICLES.train.maxSpeed;
-    train.speed ??= maxSpeed;
-    train.stationPhase ??= 'cruise';
-    train.stationTimer ??= 0;
+    if (train.speed === 0 && train.stationPhase === 'cruise') {
+      train.speed = maxSpeed;
+    }
 
     this.updateTrainStationPhase(train);
 
@@ -2496,7 +2443,7 @@ export class VehiclePhysicsSystem {
    * @param wp.x ウェイポイント X 座標
    * @param wp.y ウェイポイント Y 座標
    */
-  private advanceTrainWaypoint(train: WorldState['train'], wp: { x: number; y: number }): void {
+  private advanceTrainWaypoint(train: RailVehicle, wp: { x: number; y: number }): void {
     const wps = this.world.map.trainLoopWaypoints;
     if (this.isOutsidePlayableBounds(wp.x, wp.y)) {
       const nextWpIdx = this.findNextBorderSpawnIndex(train.waypointIndex);
@@ -2516,7 +2463,7 @@ export class VehiclePhysicsSystem {
    * プレイヤー運転車両がプレイ可能境界外へ出ないよう位置と速度を制限する
    * @param v 対象車両
    */
-  private clampPlayerVehicleToBounds(v: VehicleEntity): void {
+  private clampPlayerVehicleToBounds(v: VehicleActor): void {
     const pb = this.world.map.playableBounds;
     if (!pb?.hasBorder || !v.driverId || v.isNpc || !this.world.players.has(v.driverId)) return;
     const pad = VEHICLES[v.category].widthMeters * 0.5;

@@ -3,7 +3,7 @@ import { type TireCoatCode, VEHICLES, type VehicleCategory } from '../game/const
 
 export type { TireCoatCode };
 
-import type { VehicleEntity, IWorldState as WorldState } from '../game/WorldTypes';
+import type { VehicleActor, IWorldState as WorldState } from '../game/WorldTypes';
 import { TileType } from '../map/MapData';
 import { RENDER_LAYERS } from './LightingShadowSystem';
 
@@ -449,7 +449,7 @@ export class SkidMarkSystem {
    * @param world ワールド状態
    * @param nowSec 現在時刻（秒）
    */
-  updateVehicleTrails(v: VehicleEntity, world: WorldState, nowSec: number): void {
+  updateVehicleTrails(v: VehicleActor, world: WorldState, nowSec: number): void {
     const states = this.getOrCreateWheelStates(v.id);
     const speedSq = v.vx * v.vx + v.vy * v.vy;
     if (speedSq < 1e-4 && v.tireCoat === 0) {
@@ -486,7 +486,7 @@ export class SkidMarkSystem {
    * @param speedSq 車速の2乗
    */
   private updateActiveVehicleWheelTrails(
-    v: VehicleEntity,
+    v: VehicleActor,
     world: WorldState,
     nowSec: number,
     states: WheelTrailState[],
@@ -571,7 +571,7 @@ export class SkidMarkSystem {
    * @param atlas.uEnd アトラス U 終了座標
    */
   private updateSingleWheelTrailFast(
-    v: VehicleEntity,
+    v: VehicleActor,
     world: WorldState,
     nowSec: number,
     w: WheelTrailState,
@@ -634,7 +634,7 @@ export class SkidMarkSystem {
    * @param tile 現在位置の路面タイル種別
    * @description 車両の付着汚れまたは公園・水辺タイルに応じてタイヤの汚れ色と持続距離を更新する。
    */
-  private applyWheelCoat(w: WheelTrailState, tireCoat: VehicleEntity['tireCoat'], tile: TileType): void {
+  private applyWheelCoat(w: WheelTrailState, tireCoat: VehicleActor['tireCoat'], tile: TileType): void {
     if (tireCoat !== 0) {
       const cfg = COAT_CONFIG[tireCoat];
       w.coatType = cfg.color;

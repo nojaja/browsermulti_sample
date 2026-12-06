@@ -260,7 +260,8 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       copsEnabled: false,
       maxWantedLevel: 6,
     });
-    expect(world.vehicles.size).toBe(0);
+    const roadVehicles = [...world.vehicles.values()].filter((v) => !v.isRailVehicle());
+    expect(roadVehicles).toHaveLength(0);
   }, 60000);
 
   it('MAPファイルのバイオーム別出現量設定 (biomeSpawns) に従って車両・NPCのスポーン量が制御される', () => {

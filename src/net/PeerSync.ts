@@ -1,6 +1,7 @@
 import { NpcPedestrianActor } from '../game/CharacterActor';
 import { PLAYER_COLORS, type TireCoatCode, type VehicleCategory, WEAPONS, type WeaponId } from '../game/constants';
 import type { NpcPedRole } from '../game/npc/NpcTypes';
+import { getVehicleClassKey, type VehicleActor } from '../game/VehicleActor';
 import type {
   BloodSparkEvent,
   ExplosionEvent,
@@ -10,7 +11,6 @@ import type {
   ProjectileEntity,
   ShotAudioEvent,
   SparkEvent,
-  VehicleEntity,
   WaterJetEvent,
   WorldState,
 } from '../game/WorldState';
@@ -128,7 +128,7 @@ function categoryFromKind(kind: number): VehicleCategory {
  * @param v 車両エンティティ
  * @returns 1000番台の数値ID
  */
-function getVehicleNumericId(v: VehicleEntity): number {
+function getVehicleNumericId(v: VehicleActor): number {
   if (typeof v.numericId === 'number') return v.numericId;
   const num = extractTrailingNumber(v.id);
   return num !== null ? 1000 + num : 1000;
@@ -198,7 +198,7 @@ function appendPlayerSnapshots(world: WorldState, list: SnapshotEntity[]): void 
  * @param v 車両エンティティ
  * @returns 圧縮フラグ整数
  */
-function buildVehicleFlags(v: VehicleEntity): number {
+function buildVehicleFlags(v: VehicleActor): number {
   return (
     (v.exploded ? 0 : 1) |
     (v.sirenActive ? 2 : 0) |
@@ -324,8 +324,49 @@ export interface MatchPlayerInfo {
  * @param world ワールド状態
  * @param entities 受信スナップショット配列
  */
+/**
+ * スナップショットに対応する車両インスタンスをプールから取得またはカテゴリ差し替えで解決する
+ * @param world ワールド状態
+ * @param vehicleByNumId 数値IDマップ
+ * @param e 受信スナップショットエンティティ
+ * @param category 車両カテゴリ
+ * @returns 解決された車両インスタンス
+ */
+function resolveSyncedVehicle(
+  world: WorldState,
+  vehicleByNumId: Map<number, VehicleActor>,
+  e: SnapshotEntity,
+  category: VehicleCategory,
+): VehicleActor {
+  const existing = vehicleByNumId.get(e.numericId);
+  if (!existing) {
+    const syncedId = `veh_${e.numericId - 1000}`;
+    const spawned = world.vehiclePool.acquire(category, syncedId, e.numericId, e.x, e.y, e.angle, e.z);
+    world.vehicles.set(syncedId, spawned);
+    vehicleByNumId.set(e.numericId, spawned);
+    return spawned;
+  }
+  if (existing.category === category) return existing;
+  if (getVehicleClassKey(existing.category) === getVehicleClassKey(category)) {
+    existing.resetCategory(category);
+    return existing;
+  }
+  const oldId = existing.id;
+  world.despawnVehicle(oldId);
+  const replaced = world.vehiclePool.acquire(category, oldId, e.numericId, e.x, e.y, e.angle, e.z);
+  world.vehicles.set(oldId, replaced);
+  vehicleByNumId.set(e.numericId, replaced);
+  return replaced;
+}
+
+/**
+ * スナップショットからの車両状態同期
+ * ホストから受信した車両エンティティ配列をワールド内の車両マップへ反映・補間・削除する。
+ * @param world ワールド状態
+ * @param entities 受信スナップショット配列
+ */
 function syncVehiclesFromSnapshot(world: WorldState, entities: SnapshotEntity[]): void {
-  const vehicleByNumId = new Map<number, VehicleEntity>();
+  const vehicleByNumId = new Map<number, VehicleActor>();
   for (const v of world.vehicles.values()) {
     vehicleByNumId.set(getVehicleNumericId(v), v);
   }
@@ -334,21 +375,7 @@ function syncVehiclesFromSnapshot(world: WorldState, entities: SnapshotEntity[])
   for (const e of entities) {
     if (!isVehicleKind(e.kind)) continue;
     activeVehicleNumIds.add(e.numericId);
-    const category = categoryFromKind(e.kind);
-    let v = vehicleByNumId.get(e.numericId);
-    if (!v) {
-      const spawned = world.spawnVehicle(category, e.x, e.y, e.angle);
-      // ホスト側の ID / numericId に合わせて再登録
-      world.vehicles.delete(spawned.id);
-      const syncedId = `veh_${e.numericId - 1000}`;
-      spawned.id = syncedId;
-      spawned.numericId = e.numericId;
-      world.vehicles.set(syncedId, spawned);
-      vehicleByNumId.set(e.numericId, spawned);
-      v = spawned;
-    } else if (v.category !== category) {
-      v.category = category;
-    }
+    const v = resolveSyncedVehicle(world, vehicleByNumId, e, categoryFromKind(e.kind));
     v.x = e.x;
     v.y = e.y;
     v.z = e.z;
@@ -364,7 +391,7 @@ function syncVehiclesFromSnapshot(world: WorldState, entities: SnapshotEntity[])
 
   for (const [id, v] of world.vehicles.entries()) {
     if (!activeVehicleNumIds.has(getVehicleNumericId(v))) {
-      world.vehicles.delete(id);
+      world.despawnVehicle(id);
     }
   }
 }
@@ -618,7 +645,7 @@ export interface SyncedPlayerCorpse {
 
 export interface SyncedVehicleWeapon {
   id: string;
-  vehicleWeapon: VehicleEntity['vehicleWeapon'];
+  vehicleWeapon: VehicleActor['vehicleWeapon'];
   vehicleWeaponAmmo: number;
 }
 

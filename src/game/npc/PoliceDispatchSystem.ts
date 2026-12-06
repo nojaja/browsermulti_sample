@@ -5,7 +5,7 @@ import { KillCause } from '../rules/GameRules';
 import type {
   INpcVehicleManager as NpcVehicleManager,
   PlayerEntity,
-  VehicleEntity,
+  VehicleActor,
   IWorldState as WorldState,
 } from '../WorldTypes';
 import { snapToLane } from './LaneDriving';
@@ -161,8 +161,8 @@ export class PoliceDispatchSystem {
    * @param playerId - プレイヤーID
    * @returns 追跡中の警察車両配列
    */
-  private collectActivePoliceForPlayer(playerId: string): VehicleEntity[] {
-    const out: VehicleEntity[] = [];
+  private collectActivePoliceForPlayer(playerId: string): VehicleActor[] {
+    const out: VehicleActor[] = [];
     for (const v of this.world.vehicles.values()) {
       if (v.isPoliceNpc && !v.isRoadblock && !v.exploded && v.policeTargetId === playerId) {
         out.push(v);
@@ -182,7 +182,7 @@ export class PoliceDispatchSystem {
   private reassignPatrolPoliceToPlayer(
     p: PlayerEntity,
     wlSpec: (typeof WANTED_LEVELS)[number],
-    activeForPlayer: VehicleEntity[],
+    activeForPlayer: VehicleActor[],
   ): void {
     for (const v of this.world.vehicles.values()) {
       if (activeForPlayer.length >= wlSpec.maxPoliceCars) break;
@@ -243,7 +243,7 @@ export class PoliceDispatchSystem {
   private trySpawnInterceptPoliceForPlayer(
     p: PlayerEntity,
     wlSpec: (typeof WANTED_LEVELS)[number],
-    activeForPlayer: VehicleEntity[],
+    activeForPlayer: VehicleActor[],
   ): void {
     const nearbyPoliceCount = this.countNearbyPoliceForPlayer(p.id, p.x, p.y);
 
@@ -288,7 +288,7 @@ export class PoliceDispatchSystem {
   private trySpawnPoliceAtAngle(
     p: PlayerEntity,
     wlSpec: (typeof WANTED_LEVELS)[number],
-    activeForPlayer: VehicleEntity[],
+    activeForPlayer: VehicleActor[],
     angle: number,
     spawnRadius: number,
   ): boolean {
@@ -348,7 +348,7 @@ export class PoliceDispatchSystem {
    * @param activeForPlayer 現在追跡中の車両配列
    * @returns 選択された車両カテゴリ
    */
-  private selectBalancedPoliceOrSwat(activeForPlayer: VehicleEntity[]): VehicleCategory {
+  private selectBalancedPoliceOrSwat(activeForPlayer: VehicleActor[]): VehicleCategory {
     let currentPolice = 0;
     let currentSwat = 0;
     for (const v of activeForPlayer) {
@@ -368,7 +368,7 @@ export class PoliceDispatchSystem {
    */
   private selectPoliceVehicleCategory(
     pool: readonly VehicleCategory[],
-    activeForPlayer: VehicleEntity[],
+    activeForPlayer: VehicleActor[],
   ): VehicleCategory {
     if (pool.includes('police') && pool.includes('swat')) {
       return this.selectBalancedPoliceOrSwat(activeForPlayer);
@@ -521,8 +521,8 @@ export class PoliceDispatchSystem {
    * 理由: グルーピング処理を分離し updatePoliceAndMilitary の複雑度を下げるため
    * @returns ターゲットIDをキーとした警察車両配列のマップ
    */
-  private buildPursuersByTarget(): Map<string, VehicleEntity[]> {
-    const pursuersByTarget = new Map<string, VehicleEntity[]>();
+  private buildPursuersByTarget(): Map<string, VehicleActor[]> {
+    const pursuersByTarget = new Map<string, VehicleActor[]>();
     for (const v of this.world.vehicles.values()) {
       if (!v.isPoliceNpc || v.exploded || v.isRoadblock || !v.policeTargetId) continue;
       const list = pursuersByTarget.get(v.policeTargetId) ?? [];
@@ -542,7 +542,7 @@ export class PoliceDispatchSystem {
    */
   private updatePoliceVehicles(
     dt: number,
-    pursuersByTarget: Map<string, VehicleEntity[]>,
+    pursuersByTarget: Map<string, VehicleActor[]>,
     spottedSet: Set<string>,
   ): void {
     const metricsByVehicle = new Map<string, PoliceRelativeMetrics>();
@@ -573,9 +573,9 @@ export class PoliceDispatchSystem {
    * @param spottedSet - 視認済みセット
    */
   private updateSinglePoliceVehicle(
-    v: VehicleEntity,
+    v: VehicleActor,
     dt: number,
-    pursuersByTarget: Map<string, VehicleEntity[]>,
+    pursuersByTarget: Map<string, VehicleActor[]>,
     metricsByVehicle: Map<string, PoliceRelativeMetrics>,
     spottedSet: Set<string>,
   ): void {
@@ -626,7 +626,7 @@ export class PoliceDispatchSystem {
    * 理由: 解放処理を独立させ複雑度を下げるため
    * @param v - 警察車両エンティティ
    */
-  private releaseOrphanedPoliceVehicle(v: VehicleEntity): void {
+  private releaseOrphanedPoliceVehicle(v: VehicleActor): void {
     v.policeTargetId = null;
     v.isAnchorPinning = false;
     if (v.aiDriver && !v.aiDriver.crewDeployed && !v.isRoadblock) {
@@ -651,7 +651,7 @@ export class PoliceDispatchSystem {
    * @param dt - 経過時間（秒）
    */
   private updateRoadblockTank(
-    v: VehicleEntity,
+    v: VehicleActor,
     target: PlayerEntity,
     dx: number,
     dy: number,
@@ -677,7 +677,7 @@ export class PoliceDispatchSystem {
    * @param dist - 距離
    * @returns 停止待機した場合は true
    */
-  private shouldHoldOutsideRestrictedArea(v: VehicleEntity, target: PlayerEntity, dist: number): boolean {
+  private shouldHoldOutsideRestrictedArea(v: VehicleActor, target: PlayerEntity, dist: number): boolean {
     const targetInRestricted = isRestrictedRoadArea(this.world.map, target.x, target.y);
     if (!targetInRestricted) {
       if (v.aiDriver && v.aiDriver.state === 'braking_stop' && !v.aiDriver.crewDeployed) {
@@ -707,7 +707,7 @@ export class PoliceDispatchSystem {
    * @param targetSpeed - ターゲット速度
    * @returns 降車済みで処理完了した場合は true
    */
-  private handleDeployedPoliceVehicle(v: VehicleEntity, dist: number, targetSpeed: number): boolean {
+  private handleDeployedPoliceVehicle(v: VehicleActor, dist: number, targetSpeed: number): boolean {
     if (!v.aiDriver?.crewDeployed) return false;
     v.vx = 0;
     v.vy = 0;
@@ -729,7 +729,7 @@ export class PoliceDispatchSystem {
    * @param v - 警察車両
    * @param target - 対象プレイヤー
    */
-  private haltAndDeployPoliceCrew(v: VehicleEntity, target: PlayerEntity): void {
+  private haltAndDeployPoliceCrew(v: VehicleActor, target: PlayerEntity): void {
     v.vx = 0;
     v.vy = 0;
     v.braking = true;
@@ -758,7 +758,7 @@ export class PoliceDispatchSystem {
    * @param v - パトカー車両
    * @param target - 対象プレイヤー
    */
-  private spawnPoliceCarCrew(v: VehicleEntity, target: PlayerEntity): void {
+  private spawnPoliceCarCrew(v: VehicleActor, target: PlayerEntity): void {
     const count = target.wantedLevel === 1 ? 1 : 2;
     const sides = [1, -1];
     for (let k = 0; k < count; k++) {
@@ -779,7 +779,7 @@ export class PoliceDispatchSystem {
    * @param v - SWAT車両
    * @param target - 対象プレイヤー
    */
-  private spawnSwatVanCrew(v: VehicleEntity, target: PlayerEntity): void {
+  private spawnSwatVanCrew(v: VehicleActor, target: PlayerEntity): void {
     const sideAngle = v.angle + Math.PI / 2;
     const sideOffsetX = Math.cos(sideAngle) * 1.8;
     const sideOffsetY = Math.sin(sideAngle) * 1.8;
@@ -800,7 +800,7 @@ export class PoliceDispatchSystem {
    * @param v - エージェント車両
    * @param target - 対象プレイヤー
    */
-  private spawnAgentCarCrew(v: VehicleEntity, target: PlayerEntity): void {
+  private spawnAgentCarCrew(v: VehicleActor, target: PlayerEntity): void {
     for (let k = 0; k < 2; k++) {
       const side = k === 0 ? 1 : -1;
       const sx = v.x + Math.cos(v.angle + (Math.PI / 2) * side) * 1.8;
@@ -825,9 +825,9 @@ export class PoliceDispatchSystem {
    * @param dt - 経過時間（秒）
    */
   private steerPoliceVehiclePursuit(
-    v: VehicleEntity,
+    v: VehicleActor,
     target: PlayerEntity,
-    squad: VehicleEntity[],
+    squad: VehicleActor[],
     metrics: PoliceRelativeMetrics | undefined,
     dist: number,
     targetSpeed: number,
@@ -876,9 +876,9 @@ export class PoliceDispatchSystem {
    * @returns 戦術操舵ステップ
    */
   private resolvePursuitStep(
-    v: VehicleEntity,
+    v: VehicleActor,
     target: PlayerEntity,
-    squad: VehicleEntity[],
+    squad: VehicleActor[],
     metrics: PoliceRelativeMetrics | undefined,
     dist: number,
     targetSpeed: number,
@@ -912,7 +912,7 @@ export class PoliceDispatchSystem {
    * @param dt - 経過時間（秒）
    */
   private applyTacticalPursuitStep(
-    v: VehicleEntity,
+    v: VehicleActor,
     target: PlayerEntity,
     step: TacticalPursuitStep,
     diff: number,
@@ -973,7 +973,7 @@ export class PoliceDispatchSystem {
    * @param dt 経過時間（秒）
    * @returns 車道維持走行を適用した場合 true
    */
-  private steerPoliceAlongRoadTowardTarget(v: VehicleEntity, target: PlayerEntity, dist: number, dt: number): boolean {
+  private steerPoliceAlongRoadTowardTarget(v: VehicleActor, target: PlayerEntity, dist: number, dt: number): boolean {
     if (dist <= 28) return false;
     const net = this.world.laneNetwork;
     if (!net) return false;
@@ -1023,7 +1023,7 @@ export class PoliceDispatchSystem {
    * @returns 回避行動を実行した場合は true
    */
   private tryPursuitObstacleAvoidance(
-    v: VehicleEntity,
+    v: VehicleActor,
     target: PlayerEntity,
     shouldBoxInFront: boolean,
     dist: number,
