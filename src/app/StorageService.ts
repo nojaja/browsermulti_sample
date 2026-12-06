@@ -3,6 +3,7 @@ import type { TimeOfDay } from '../engine/LightingShadowSystem';
 import type { MapId } from '../game/constants';
 import type { GameMode } from '../game/rules/GameRules';
 import type { ControlPreset } from '../input/InputManager';
+import type { TouchControlMode } from '../input/TouchOverlay';
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 
@@ -19,6 +20,7 @@ export interface GameSettings {
   quality: QualityPreset;
   joystickSensitivity: number;
   controlPreset?: ControlPreset;
+  touchControlMode?: TouchControlMode;
   timeOfDay?: TimeOfDay;
   cameraMode?: CameraMode;
 }
@@ -55,6 +57,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   bgmVolume: 0.5,
   quality: 'medium',
   joystickSensitivity: 1.0,
+  touchControlMode: 'plan_a',
   cameraMode: 'aerial',
 };
 

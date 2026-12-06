@@ -37,7 +37,7 @@ import {
   type PlayerInputState,
 } from '../input/InputManager';
 import { computeMouseAimAngle, computePointerNdc } from '../input/mouseAim';
-import { TouchOverlay } from '../input/TouchOverlay';
+import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '../input/TouchOverlay';
 import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
 import {
   applySeeThroughToGroup,
@@ -295,6 +295,7 @@ export class GameApp {
    * @param container ゲーム画面を描画するルートHTML要素
    */
   constructor(private container: HTMLElement) {
+    this.touchOverlay.setControlMode(normalizeTouchControlMode(this.storage.loadSettings().touchControlMode));
     this.updateViewportRotation();
     this.bindGlobalInputs();
     this.exposeDebugConsoleApi();
@@ -458,6 +459,7 @@ export class GameApp {
     const settings = this.storage.loadSettings();
     // 廃止したプリセット（type2 / wasd_direct）は読み替える（shadow_sfx_and_casual_controls_spec §3.1）
     this.input.setPreset(normalizeControlPreset(settings.controlPreset));
+    this.touchOverlay.setControlMode(normalizeTouchControlMode(settings.touchControlMode));
     this.audio.setVolume(settings.masterVolume);
     this.audio.setBgmVolume(settings.bgmVolume);
     this.audio.setSeVolume(settings.seVolume);
@@ -658,7 +660,7 @@ export class GameApp {
         this.input.handleMouseButton(e.button, true);
         return;
       }
-      if (this.input.getPreset() === 'casual') {
+      if (this.input.getPreset() === 'casual' && this.touchOverlay.allowsCanvasDirectAim()) {
         this.touchAimPointerId = e.pointerId;
         this.updatePointerNdc(e.clientX, e.clientY, canvas);
         this.updateMouseAim();
@@ -777,7 +779,7 @@ export class GameApp {
       <div class="controls-help-box">
         <div class="controls-help-title">${title}</div>
         <div class="controls-help-grid">
-          ${getControlHelpRows(this.input.getPreset(), isTouch)
+          ${getControlHelpRows(this.input.getPreset(), isTouch, this.touchOverlay.getControlMode())
             .map(
               ([label, keys]) =>
                 `<div class="controls-help-item"><span>${label}</span><span class="controls-help-key">${keys}</span></div>`,
@@ -1974,6 +1976,7 @@ export class GameApp {
    */
   private buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>): string {
     const curPreset = normalizeControlPreset(s.controlPreset);
+    const curTouchMode = normalizeTouchControlMode(s.touchControlMode);
     const curTod = s.timeOfDay ?? 'noon';
     const curCamMode: CameraMode = s.cameraMode ?? 'aerial';
     return `
@@ -1992,6 +1995,14 @@ export class GameApp {
           <select id="sel-ctrl">
             <option value="type1" ${selectedAttr(curPreset === 'type1')}>Type1 (矢印タンク)</option>
             <option value="casual" ${selectedAttr(curPreset === 'casual')}>カジュアル (WASD + マウス)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>操作方式（スマホ）</label>
+          <select id="sel-touch">
+            <option value="plan_a" ${selectedAttr(curTouchMode === 'plan_a')}>案A: 小型左スティック＋画面タッチ攻撃</option>
+            <option value="plan_b" ${selectedAttr(curTouchMode === 'plan_b')}>案B: ツインスティック（右攻撃スティック）</option>
+            <option value="plan_d" ${selectedAttr(curTouchMode === 'plan_d')}>案D: ツインスティック＋左サブ跳躍</option>
           </select>
         </div>
         <div class="field">
@@ -2083,6 +2094,9 @@ export class GameApp {
     const applyCurrentSettings = () => {
       const quality = (ov.querySelector('#sel-qual') as HTMLSelectElement).value as 'low' | 'medium' | 'high';
       const controlPreset = (ov.querySelector('#sel-ctrl') as HTMLSelectElement).value as ControlPreset;
+      const touchControlMode = normalizeTouchControlMode(
+        (ov.querySelector('#sel-touch') as HTMLSelectElement).value as TouchControlMode,
+      );
       const timeOfDay = (ov.querySelector('#sel-tod') as HTMLSelectElement).value as TimeOfDay;
       const cameraMode = (ov.querySelector('#sel-cam') as HTMLSelectElement).value as CameraMode;
       const masterVolume = Number((ov.querySelector('#inp-vol') as HTMLInputElement).value);
@@ -2095,6 +2109,7 @@ export class GameApp {
         bgmVolume,
         seVolume,
         controlPreset,
+        touchControlMode,
         timeOfDay,
         cameraMode,
       });
@@ -2105,6 +2120,7 @@ export class GameApp {
       this.cameraCtrl?.setMode(cameraMode);
       this.spriteRenderer?.setCameraMode(cameraMode);
       this.input.setPreset(controlPreset);
+      this.touchOverlay.setControlMode(touchControlMode);
       if (this.world) this.world.controlPreset = controlPreset;
       this.audio.setVolume(masterVolume);
       this.audio.setBgmVolume(bgmVolume);
@@ -2131,7 +2147,7 @@ export class GameApp {
     bindRangeLabel('#inp-bgm-vol', '#lbl-bgm-vol', 'BGM / ラジオ音量');
     bindRangeLabel('#inp-se-vol', '#lbl-se-vol', 'SE（効果音）音量');
 
-    ['#sel-qual', '#sel-ctrl', '#sel-tod', '#sel-cam', '#sel-mob'].forEach((sel) => {
+    ['#sel-qual', '#sel-ctrl', '#sel-touch', '#sel-tod', '#sel-cam'].forEach((sel) => {
       ov.querySelector(sel)?.addEventListener('change', applyCurrentSettings);
     });
 
