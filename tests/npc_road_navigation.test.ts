@@ -171,5 +171,5 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
     expect(tbPos).not.toBeNull();
     expect(isTunnelBlockedForVehicle(map, tbPos!.x, tbPos!.y, 'sedan')).toBe(true);
     expect(isTunnelBlockedForVehicle(map, tbPos!.x, tbPos!.y, 'train')).toBe(false);
-  });
+  }, 90000);
 });

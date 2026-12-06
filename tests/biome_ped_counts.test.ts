@@ -91,4 +91,55 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
     expect(counts.elvis).toBe(1);
     expect(counts.gang_member).toBe(1);
   });
+
+  it('ped_counts が未定義の場合は従来 ped_density へのフォールバックを行わずスポーンしない', () => {
+    const proj = createBiomeCountProject();
+    const world = new WorldState(
+      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: true, maxWantedLevel: 4 },
+      { project: proj },
+    );
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
+    const spawns = world.map.biomeSpawns as Record<string, { ped_counts?: unknown; ped_density: number }> | undefined;
+    if (spawns?.test_biome) {
+      delete spawns.test_biome.ped_counts;
+      spawns.test_biome.ped_density = 1000;
+    }
+
+    const p = world.addPlayer('p1', 'Tester', false);
+    p.x = 150;
+    p.y = 150;
+    for (let i = 0; i < 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.npcManager.pedestrians.filter((ped) => ped.alive)).toHaveLength(0);
+  });
+
+  it('gang_member が 0 のバイオームでは gang_car もスポーンせず、渋谷の shibuya_neon でもギャングが出現しない', () => {
+    const proj = createBiomeCountProject();
+    proj.spec.biomes[0].gangCharCount = 0;
+    const world = new WorldState(
+      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      { project: proj },
+    );
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
+    const p = world.addPlayer('p1', 'Tester', false);
+    p.x = 150;
+    p.y = 150;
+    for (let i = 0; i < 180; i++) {
+      world.step(1 / 60);
+    }
+    const gangCars = Array.from(world.vehicles.values()).filter((v) => v.category === 'gang_car');
+    const gangPeds = world.npcManager.pedestrians.filter((ped) => ped.role === 'gang_member');
+    expect(gangCars).toHaveLength(0);
+    expect(gangPeds).toHaveLength(0);
+
+    // 実際の shibuya マップの shibuya_neon バイオーム設定でも gangCarRatio が 0/未設定であること
+    generateCityMap('shibuya');
+    const shibuya = getCachedV3MapProject('shibuya')!;
+    const neon = shibuya.spec.biomes.find((b) => b.id === 'shibuya_neon');
+    expect(neon?.gangCharCount).toBe(0);
+    expect(neon?.gangCarRatio ?? 0).toBe(0);
+  });
 });

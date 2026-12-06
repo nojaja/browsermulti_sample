@@ -41,8 +41,16 @@ export interface CharacterActorInit {
  * プレイヤー・Bot・NPC 歩行者が継承する共通キャラクター基底クラス。
  * 座標・Z軸物理・HP/アーマー・状態異常・武器スロット・乗降・手配度などを一元管理する。
  */
-/** 壁ずり移動時の角度探索ステップ（ラジアン: 15°, 30°, 45°, 60°, 75°） */
-const SLIDE_OFFSET_ANGLES = [Math.PI / 12, Math.PI / 6, Math.PI / 4, Math.PI / 3, (Math.PI * 5) / 12];
+/** 壁ずり移動時の角度探索ステップ（ラジアン: 15°, 30°, 45°, 60°, 75°, 90°, 105°） */
+const SLIDE_OFFSET_ANGLES = [
+  Math.PI / 12,
+  Math.PI / 6,
+  Math.PI / 4,
+  Math.PI / 3,
+  (Math.PI * 5) / 12,
+  Math.PI / 2,
+  (Math.PI * 7) / 12,
+];
 
 /**
  * 軸ごとの独立移動フォールバック判定
@@ -109,15 +117,15 @@ export function resolveSlidingStep(
   }
   const baseAngle = Math.atan2(dy, dx);
   for (const off of SLIDE_OFFSET_ANGLES) {
-    const slideDist = dist * Math.cos(off);
+    const slideDist = dist * Math.max(0.35, Math.cos(off));
     const px = x + Math.cos(baseAngle + off) * slideDist;
     const py = y + Math.sin(baseAngle + off) * slideDist;
     const pOk = !isPointBlocked(px, py, radius, z);
+    if (pOk) return { x: px, y: py, moved: true };
     const nx = x + Math.cos(baseAngle - off) * slideDist;
     const ny = y + Math.sin(baseAngle - off) * slideDist;
-    const nOk = !isPointBlocked(nx, ny, radius, z);
-    if (pOk !== nOk) {
-      return pOk ? { x: px, y: py, moved: true } : { x: nx, y: ny, moved: true };
+    if (!isPointBlocked(nx, ny, radius, z)) {
+      return { x: nx, y: ny, moved: true };
     }
   }
   return tryAxisSlide(x, y, dx, dy, (cx, cy) => !isPointBlocked(cx, cy, radius, z));
@@ -342,29 +350,41 @@ export abstract class CharacterActor {
 
   /**
    * Z軸物理更新処理。
-   * Z軸の放物線運動・車両上面バウンド・地形高度追従を共通処理する。
+   * Z軸の放物線運動・車両上面バウンド/着地・地形高度追従を共通処理する。
    * 段差や車両屋根上での跳躍・着地挙動をアクター間で共有するため。
    * @param dt 経過時間（秒）
    * @param getGroundElevationAt 指定座標の地面高度を取得する関数
    * @param getVehicleTopAtPoint 指定座標上の車両上面高度を取得する関数
-   * @returns 足元の基準地面高度
+   * @param landOnVehicles 吹っ飛び落下時に車両上面へバウンドせず着地する場合 true
+   * @returns 足元の基準地面高度（車両着地時は車両上面高度）
    */
   updateZPhysics(
     dt: number,
     getGroundElevationAt: (x: number, y: number) => number,
     getVehicleTopAtPoint: (x: number, y: number, radius?: number) => number | null,
+    landOnVehicles = false,
   ): number {
     const groundZ = getGroundElevationAt(this.x, this.y);
-    if (this.z <= groundZ && this.vz === 0) {
-      this.z = groundZ;
-      return groundZ;
+    const hitRadius = Math.max(0.1, this.radius - 0.05);
+    const initialCarTop = landOnVehicles ? getVehicleTopAtPoint(this.x, this.y, hitRadius) : null;
+    const supportZ =
+      initialCarTop !== null && this.z >= initialCarTop - 0.15 ? Math.max(groundZ, initialCarTop) : groundZ;
+    if (this.z <= supportZ && this.vz === 0) {
+      this.z = supportZ;
+      return supportZ;
     }
 
     this.z += this.vz * dt;
     this.vz -= 18.0 * dt;
-    const carTopZ = getVehicleTopAtPoint(this.x, this.y, Math.max(0.1, this.radius - 0.05));
+    const carTopZ = getVehicleTopAtPoint(this.x, this.y, hitRadius);
     if (this.shouldBounceOnVehicle(carTopZ, groundZ)) {
-      this.z = (carTopZ as number) + 0.05;
+      const top = carTopZ as number;
+      if (landOnVehicles) {
+        this.z = top;
+        this.vz = 0;
+        return Math.max(groundZ, top);
+      }
+      this.z = top + 0.05;
       this.vz = 4.5;
     } else if (this.z <= groundZ) {
       this.z = groundZ;
@@ -375,7 +395,7 @@ export abstract class CharacterActor {
 
   /**
    * 死亡・吹っ飛び中の空中放物線物理およびスピン更新処理。
-   * 爆発等で空中に吹っ飛んで死亡したプレイヤー・NPCの3D放物線落下と回転・着地を共通処理する。
+   * 爆発等で空中に吹っ飛んで死亡したプレイヤー・NPCの3D放物線落下と回転・建物/車両上への着地を共通処理する。
    * プレイヤーとNPCで死亡後の吹っ飛び挙動とコード重複をなくすため。
    * @param dt 経過時間（秒）
    * @param getGroundElevationAt 指定座標の地面高度を取得する関数
@@ -390,8 +410,13 @@ export abstract class CharacterActor {
     moveOnFoot: (dx: number, dy: number) => void,
   ): boolean {
     const initialGroundZ = getGroundElevationAt(this.x, this.y);
-    if (this.vz === 0 && this.z <= initialGroundZ) {
-      this.z = initialGroundZ;
+    const initialCarTop = getVehicleTopAtPoint(this.x, this.y, Math.max(0.1, this.radius - 0.05));
+    const initialSupportZ =
+      initialCarTop !== null && this.z >= initialCarTop - 0.15
+        ? Math.max(initialGroundZ, initialCarTop)
+        : initialGroundZ;
+    if (this.vz === 0 && this.z <= initialSupportZ) {
+      this.z = initialSupportZ;
       this.vx = 0;
       this.vy = 0;
       return false;
@@ -400,8 +425,8 @@ export abstract class CharacterActor {
     if (this.vx !== 0 || this.vy !== 0) {
       moveOnFoot(this.vx * dt, this.vy * dt);
     }
-    const groundZ = this.updateZPhysics(dt, getGroundElevationAt, getVehicleTopAtPoint);
-    if (this.vz === 0 && this.z <= groundZ) {
+    const supportZ = this.updateZPhysics(dt, getGroundElevationAt, getVehicleTopAtPoint, true);
+    if (this.vz === 0 && this.z <= supportZ + 0.01) {
       this.vx = 0;
       this.vy = 0;
     } else {

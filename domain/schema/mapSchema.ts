@@ -179,6 +179,14 @@ export interface BiomeDefinition {
   badCarRatio?: number;
   policeCarRatio?: number;
   gangCarRatio?: number;
+  /** 高級・スポーツ車の目標出現台数 */
+  goodCarCount?: number;
+  /** 一般・商用車の目標出現台数 */
+  badCarCount?: number;
+  /** パトカーの目標出現台数 */
+  policeCarCount?: number;
+  /** ギャング車の目標出現台数 */
+  gangCarCount?: number;
   /** 一般市民の目標出現人数 */
   civilianCount?: number;
   /** 警官（徒歩）の目標出現人数 */

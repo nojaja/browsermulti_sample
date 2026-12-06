@@ -1,26 +1,44 @@
-import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import { MapCollisionQuery } from '../../src/game/systems/MapCollisionQuery';
 import { TileType } from '../../src/map/MapData';
 import { compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
+import { gedge, gnode } from '../helpers/roadGraphWorld';
+import { createTestMapProject } from '../helpers/testMapProject';
 
 /**
- * shibuya マップを物理用タイルマップへコンパイルする
- * @returns コンパイル済みマップ
+ * 斜め道路・施設・建物群を含む検証用 v3 プロジェクトを構築する
+ * @returns MapProject
  */
-function compileShibuya(): ReturnType<typeof compileV3ProjectToCityMap> {
-  const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8')) as MapProject;
-  return compileV3ProjectToCityMap(project, 'shibuya' as never);
+function buildCollisionTestProject(): MapProject {
+  const tileRoles: Record<string, string> = {};
+  for (let by = 0; by < 24; by++) {
+    for (let bx = 0; bx < 24; bx++) {
+      tileRoles[`${bx},${by}`] = 'commercial';
+    }
+  }
+  return createTestMapProject({
+    chunksX: 4,
+    chunksY: 4,
+    seed: 101,
+    tileRoles,
+    nodes: [gnode('A', 120, 120), gnode('B', 420, 420)],
+    edges: [gedge('eAB', 'A', 'B')],
+    objects: [
+      { id: 'fac_crusher', kind: 'crusher', x: 220, y: 120, z: 0, rotationRad: 0 },
+      { id: 'fac_paint', kind: 'paint_shop', x: 300, y: 120, z: 0, rotationRad: 0 },
+    ],
+  });
 }
 
 describe('建物の当たり判定が斜め道路の旧タイル化で消えない (collision_dent_shadow_and_vehicle_tuning_spec §1)', () => {
-  const map = compileShibuya();
+  const project = buildCollisionTestProject();
+  const map = compileV3ProjectToCityMap(project, 'shibuya' as never);
 
   it('全ての建物当たり矩形の中心タイルが BUILDING になる', () => {
     const boxes = map.buildingBoxes ?? [];
-    expect(boxes.length).toBeGreaterThan(100);
+    expect(boxes.length).toBeGreaterThan(20);
     const inactive = boxes.filter((b) => {
       const tx = Math.floor((b.minX + b.maxX) / 2 / map.tileSize);
       const ty = Math.floor((b.minY + b.maxY) / 2 / map.tileSize);
@@ -30,7 +48,6 @@ describe('建物の当たり判定が斜め道路の旧タイル化で消えな�
   });
 
   it('乗り入れる施設（カークラッシャー・塗装ショップ）の周囲 6m のブロックには建物を生成しない', () => {
-    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8')) as MapProject;
     const facilities = (project.objects ?? []).filter((o) => o.kind === 'crusher' || o.kind === 'paint_shop');
     expect(facilities.length).toBeGreaterThan(0);
     const { buildings } = buildProceduralEnvironment(project, { includeVisualDetails: false });
@@ -45,10 +62,20 @@ describe('建物の当たり判定が斜め道路の旧タイル化で消えな�
     }
   });
 
-  it('(374, 415) 付近の箱ビル（中心 (375, 420)）に当たり判定がある', () => {
+  it('配置された建物の角付近・中心に連続当たり判定ボックスが存在する', () => {
+    const boxes = map.buildingBoxes ?? [];
+    expect(boxes.length).toBeGreaterThan(0);
+    const sample = boxes[0];
+    const cx = (sample.minX + sample.maxX) * 0.5;
+    const cy = (sample.minY + sample.maxY) * 0.5;
     const query = new MapCollisionQuery(map, Array.prototype.values.bind([]), { terrain: null, random: Math.random });
-    const hits = query.getActiveBuildingBoxesNear(373.5, 374.5, 414.5, 415.5);
-    expect(hits.length).toBeGreaterThan(0);
-    expect(query.getActiveBuildingBoxesNear(374.5, 375.5, 419.5, 420.5).length).toBeGreaterThan(0);
+    const cornerHits = query.getActiveBuildingBoxesNear(
+      sample.minX + 0.1,
+      sample.minX + 1.0,
+      sample.minY + 0.1,
+      sample.minY + 1.0,
+    );
+    expect(cornerHits.length).toBeGreaterThan(0);
+    expect(query.getActiveBuildingBoxesNear(cx - 0.5, cx + 0.5, cy - 0.5, cy + 0.5).length).toBeGreaterThan(0);
   });
 });

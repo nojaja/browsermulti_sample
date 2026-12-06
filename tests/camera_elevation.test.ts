@@ -6,26 +6,30 @@ import { CAMERA_TILT_RAD, CameraController, type CameraMode, computeCameraPose }
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
 import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
-import { buildPreviewSceneDescriptor, getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
+import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
+import { createSlopePlateauTestProject } from './helpers/testMapProject';
+
+const project = createSlopePlateauTestProject();
 
 /**
- * テスト用ワールド（渋谷。地形は 1.5〜15.5m・坂の勾配は最大 0.47）
+ * テスト用ワールド（検証用坂道・高台プロジェクト。建物なし）
  * @returns ワールド
  */
 function makeWorld(): WorldState {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 0,
-    timeLimitSec: 0,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  return new WorldState(
+    {
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 0,
+      timeLimitSec: 0,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    },
+    { project },
+  );
 }
 
 const world = makeWorld();
-const project = getCachedV3MapProject('shibuya');
-if (!project) throw new Error('shibuya の v3 マップが未登録');
 const terrain = getProjectTerrainSurface(project);
 
 /**
@@ -60,13 +64,13 @@ function buildPreviewSceneDescriptorTerrain(): Float32Array[] {
   return buildPreviewSceneDescriptor(project as NonNullable<typeof project>, { items: {} } as never).terrainVertices;
 }
 
-/** 坂道・高台の地点（勾配の大きい地点・最高地点の周り） */
+/** 坂道・高台の地点 */
 const SLOPE_POINTS: Array<[number, number]> = [
-  [73, 353],
-  [75, 349],
-  [128.5, 372.5],
-  [71, 351],
-  [77, 347],
+  [260, 260],
+  [280, 260],
+  [295, 280],
+  [310, 300],
+  [340, 300],
 ];
 
 describe('カメラは自機の高さに追従する（坂道・高台でカメラが地面に近づかない）', () => {
@@ -140,10 +144,10 @@ describe('乗車中の自機の高さは車両に合わせる（坂を上った�
     p.z = w.getGroundElevationAt(car.x, car.y);
     car.driverId = p.id;
     p.vehicleId = car.id;
-    // 高台 (標高約 10m) へ車両ごと移動する
-    car.x = 260;
-    car.y = 530;
-    car.z = w.getGroundElevationAt(260, 530);
+    // 高台 (標高約 12m) へ車両ごと移動する
+    car.x = 340;
+    car.y = 300;
+    car.z = w.getGroundElevationAt(340, 300);
     for (let i = 0; i < 30; i++) {
       w.applyInput('p1', { seq: i, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       w.step(1 / 60);

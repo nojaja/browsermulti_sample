@@ -303,6 +303,12 @@ body,
   font-size: 0.82rem;
 }
 
+.hud-top-right-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
 .hud-pause-btn {
   pointer-events: auto;
   padding: 6px 10px;
@@ -312,6 +318,26 @@ body,
   color: #f8fafc;
   font-weight: 700;
   cursor: pointer;
+}
+
+.app-fullscreen-btn {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 50;
+}
+
+html:fullscreen,
+body:fullscreen,
+#app:fullscreen,
+html:-webkit-full-screen,
+body:-webkit-full-screen,
+#app:-webkit-full-screen {
+  width: 100vw;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 /* Touch Overlay */
@@ -601,11 +627,15 @@ body,
 
 .hud-wasted-overlay {
   position: fixed;
-  top: 22%;
+  top: 40%;
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: 96vw;
+  white-space: nowrap;
+  text-align: center;
   font-family: Impact, "Arial Black", sans-serif;
-  font-size: clamp(2.8rem, 8vw, 5rem);
+  font-size: clamp(2rem, 8vw, 5rem);
   font-weight: 900;
   letter-spacing: 0.08em;
   color: #fb923c;
@@ -747,6 +777,37 @@ body,
   color: #facc15;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.controls-help-pickups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.controls-help-pickup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
+
+.controls-help-pickup-icon {
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.controls-help-pickup-name {
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.controls-help-pickup-desc {
+  font-size: 0.68rem;
+  color: #94a3b8;
 }
 
 .result-auto-countdown {

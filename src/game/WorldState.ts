@@ -193,6 +193,12 @@ export class WorldState implements IWorldState {
        * @returns [0, 1) の乱数
        */
       random: () => this.random.next(),
+      /**
+       * 乗車中車両の速度取得
+       * @param vid 車両ID
+       * @returns 車両速度ベクトル
+       */
+      getVehicleVelocity: (vid: string) => this.vehicles.get(vid),
     });
     this.botAi = new BotAiController(this);
     this.vehiclePhysics = new VehiclePhysicsSystem(this);
@@ -406,7 +412,7 @@ export class WorldState implements IWorldState {
    * 1ティックごとに消費されるエフェクト・通知・ログ配列の長さを0にリセットする。
    * step() の初期化処理を切り出して可読性と認知的複雑度を改善するため実装している。
    */
-  private clearTickEvents(): void {
+  clearTickEvents(): void {
     this.recentExplosions.length = 0;
     this.recentMolotovImpacts.length = 0;
     this.recentSparks.length = 0;
@@ -852,6 +858,7 @@ export class WorldState implements IWorldState {
       if (corpse.playerId === p.id) {
         corpse.x = p.x;
         corpse.y = p.y;
+        corpse.z = p.z;
         corpse.angle = p.angle;
         return;
       }
@@ -900,16 +907,12 @@ export class WorldState implements IWorldState {
    * @param dt 経過時間（秒）
    */
   private updatePendingExplosionPlayer(p: PlayerEntity, dt: number): void {
-    const fallingVz = p.vz;
     this.stepActorAirborneCorpse(p, dt);
-    const groundZ = this.getGroundElevationAt(p.x, p.y);
-    // 車両の屋根へ落ちて跳ね返った瞬間も着地とみなす（屋根で跳ね続けて死亡が確定しないのを防ぐ）
+    const groundZ = this.getGroundElevationAt(p.x, p.y, p.z);
     const roofZ = this.getVehicleTopAtPoint(p.x, p.y, Math.max(0.1, p.radius - 0.05));
-    const isOnRoof =
-      roofZ !== null && roofZ > groundZ + 0.5 && fallingVz < 0 && p.vz >= 0 && Math.abs(p.z - roofZ) < 0.8;
-    const isLanded = (p.vz === 0 && p.z <= groundZ) || isOnRoof;
+    const landedOnSupport = p.vz === 0 && (p.z <= groundZ + 0.01 || (roofZ !== null && p.z <= roofZ + 0.05));
     const isSubmerged = p.isWaterSubmerged(groundZ, this.getTileAtWorld(p.x, p.y) === TileType.WATER);
-    if (isLanded || isSubmerged) {
+    if (landedOnSupport || isSubmerged) {
       this.combat.finalizePendingExplosionKill(p);
     }
   }

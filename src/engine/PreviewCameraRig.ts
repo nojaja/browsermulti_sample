@@ -203,6 +203,14 @@ export class PreviewCameraRig {
   }
 
   /**
+   * 自由俯瞰（free モード）の方位角・俯角をホームポジション（他のカメラモードと同じ北上・初期斜め33°）へ戻す
+   */
+  resetFreeOrbit(): void {
+    this.freeYawRad = 0;
+    this.freeTiltRad = Math.atan(PREVIEW_FREE_TILT_RATIO);
+  }
+
+  /**
    * 自由俯瞰（free モード）の現在の方位角・俯角を取得する
    * @returns 方位角と俯角（ラジアン）
    */
@@ -286,11 +294,12 @@ export class PreviewCameraRig {
       this.freeCamera.lookAt(lookAt.x, lookAt.y, lookAt.z);
       return;
     }
-    const horiz = this.freeHeight * Math.tan(this.freeTiltRad);
+    const camY = this.freeHeight * Math.cos(this.freeTiltRad);
+    const horiz = this.freeHeight * Math.sin(this.freeTiltRad);
     const sinY = Math.sin(this.freeYawRad);
     const cosY = Math.cos(this.freeYawRad);
     this.freeCamera.up.set(-sinY, 0, -cosY);
-    this.freeCamera.position.set(this.centerX + sinY * horiz, this.freeHeight, this.centerY + cosY * horiz);
+    this.freeCamera.position.set(this.centerX + sinY * horiz, camY, this.centerY + cosY * horiz);
     this.freeCamera.lookAt(this.centerX, 0, this.centerY);
   }
 

@@ -409,7 +409,7 @@ function buildSceneShadowField(desc: PreviewSceneDescriptor, groundAt: GroundHei
  */
 function createShadowGroundFn(project: MapProject): GroundHeightFn {
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
-  const walk = project.edges.length > 0 ? getProjectWalkSurface(project) : null;
+  const walk = project.terrainCells.length > 0 ? getProjectWalkSurface(project) : null;
   return (x, y) => {
     const ground = surface ? surface.meshHeightAt(x, y) : 0;
     const paved = walk?.heightAt(x, y) ?? null;

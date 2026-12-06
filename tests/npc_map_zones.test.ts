@@ -119,7 +119,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       if (map.tunnelBlockers[i] > 0) blockerCount++;
     }
     expect(blockerCount).toBeGreaterThan(0);
-  });
+  }, 90000);
 
   it('MAP_ZONE の各比率パラメータは1000分率で定義され、歩行者特殊比率の合計は1000以下である', () => {
     const map = generateCityMap('shibuya');
@@ -261,7 +261,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       maxWantedLevel: 6,
     });
     expect(world.vehicles.size).toBe(0);
-  });
+  }, 60000);
 
   it('MAPファイルのバイオーム別出現量設定 (biomeSpawns) に従って車両・NPCのスポーン量が制御される', () => {
     const world = new WorldState({

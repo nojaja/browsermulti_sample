@@ -150,6 +150,7 @@ export class InputManager {
   private oneShotActions = 0;
   private queuedWeaponActions: InputAction[] = [];
   private aimAngle = 0;
+  private mouseAimAngle = 0;
   private hasExplicitAim = false;
   private seq = 0;
   private mouseActions = 0;
@@ -205,7 +206,7 @@ export class InputManager {
    */
   setMouseAim(angleRad: number): void {
     if (!PRESETS[this.preset].mouse || !Number.isFinite(angleRad)) return;
-    this.aimAngle = angleRad;
+    this.mouseAimAngle = angleRad;
     this.hasExplicitAim = true;
   }
 
@@ -357,8 +358,6 @@ export class InputManager {
     const moveX = Math.max(-1, Math.min(1, kx + this.touchMoveX + gx));
     const moveY = Math.max(-1, Math.min(1, ky + this.touchMoveY + gy));
 
-    this.updateMoveAimAngle(map.isTank, usingTouch, moveX, moveY);
-
     const queuedWeaponAction = this.queuedWeaponActions.shift() ?? 0;
     let actions =
       this.touchActions |
@@ -367,10 +366,13 @@ export class InputManager {
       queuedWeaponAction |
       gActions |
       this.collectKeyActions(map);
+    const isAttacking = (actions & (InputAction.FIRE | InputAction.SPECIAL)) !== 0;
+    this.updateMoveAimAngle(map.isTank, usingTouch, moveX, moveY);
     if (map.isTank && !usingTouch) {
       actions |= InputAction.TANK_MODE;
     }
-    if (map.mouse && this.hasExplicitAim && !usingTouch) {
+    const useMouseAim = map.mouse && this.hasExplicitAim && isAttacking;
+    if (useMouseAim) {
       actions |= InputAction.MOUSE_AIM;
     }
     const weaponSlot = this.oneShotWeaponSlot || this.sampleWeaponSlotKey();
@@ -384,7 +386,7 @@ export class InputManager {
       seq: this.seq,
       moveX,
       moveY,
-      aimAngle: this.aimAngle,
+      aimAngle: useMouseAim ? this.mouseAimAngle : this.aimAngle,
       actions,
       weaponSlot,
     };
@@ -392,14 +394,14 @@ export class InputManager {
 
   /**
    * 移動方向に基づく照準角の更新
-   * タンク操作以外またはタッチ操作中かつ明示的照準がない場合に、移動ベクトルから照準角を算出する。
+   * タンク操作以外の場合に、移動ベクトルから移動向きを算出して保持する。
    * @param isTank タンク操作プリセットかどうか
    * @param usingTouch タッチ移動入力中かどうか
    * @param moveX X方向移動入力
    * @param moveY Y方向移動入力
    */
   private updateMoveAimAngle(isTank: boolean, usingTouch: boolean, moveX: number, moveY: number): void {
-    if ((isTank && !usingTouch) || this.hasExplicitAim) return;
+    if (isTank && !usingTouch) return;
     if (Math.abs(moveX) <= 0.05 && Math.abs(moveY) <= 0.05) return;
     this.aimAngle = usingTouch && this.touchReverse ? Math.atan2(-moveY, -moveX) : Math.atan2(moveY, moveX);
   }

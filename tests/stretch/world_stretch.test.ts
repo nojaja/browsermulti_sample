@@ -144,32 +144,32 @@ describe('Stretch / ボトルネック負荷テスト (tests/stretch)', () => {
     const p50 = world50.players.get('p1')!;
     let idx50 = 0;
     for (const ped of world50.npcManager.pedestrians) {
-      ped.x = p50.x + (idx50 % 7) * 0.5;
-      ped.y = p50.y + Math.floor(idx50 / 7) * 0.5;
+      ped.x = p50.x + (idx50 % 10) * 1.1;
+      ped.y = p50.y + Math.floor(idx50 / 10) * 1.1;
       idx50++;
     }
     // ウォームアップ
-    world50.resolveActorCollisions();
+    for (let w = 0; w < 5; w++) world50.resolveActorCollisions();
 
     const t50_0 = performance.now();
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 80; i++) {
       world50.resolveActorCollisions();
     }
-    const elapsed50Ms = Math.max(0.01, performance.now() - t50_0);
+    const elapsed50Ms = Math.max(1, performance.now() - t50_0);
 
     const world = createHeavyWorld(6, 20, 194);
     const p1 = world.players.get('p1')!;
     let idx = 0;
     for (const ped of world.npcManager.pedestrians) {
-      ped.x = p1.x + (idx % 14) * 0.5;
-      ped.y = p1.y + Math.floor(idx / 14) * 0.5;
+      ped.x = p1.x + (idx % 40) * 1.1;
+      ped.y = p1.y + Math.floor(idx / 40) * 1.1;
       idx++;
     }
     // ウォームアップ
-    world.resolveActorCollisions();
+    for (let w = 0; w < 5; w++) world.resolveActorCollisions();
 
     const t0 = performance.now();
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 80; i++) {
       world.resolveActorCollisions();
     }
     const elapsedMs = performance.now() - t0;

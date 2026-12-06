@@ -196,6 +196,8 @@ describe('UI・HUD 仕様: 自動収納型タイマー・通知スタック・�
     const wastedBlock = css.match(/\.hud-wasted-overlay\s*\{[^}]*\}/)?.[0] ?? '';
     expect(wastedBlock).not.toContain('-webkit-text-stroke');
     expect(wastedBlock).toContain('text-shadow');
+    expect(wastedBlock).toContain('white-space: nowrap');
+    expect(wastedBlock).toMatch(/width:\s*(max-content|100%)/);
   });
 
   it('リザルト画面: YOU WIN!/YOU LOSE! と FRAGS・KILLS の2段テーブルデータを生成する', () => {

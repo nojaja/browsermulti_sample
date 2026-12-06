@@ -14,12 +14,17 @@ const CARD_STYLE = 'background:#1e293b;border:1px solid #334155;border-radius:6p
 function biomeRowHtml(b: BiomeDefinition, idx: number): string {
   return (
     `<div data-biome-idx="${idx}" style="border:1px solid #334155;border-radius:4px;padding:6px;margin-bottom:6px;">` +
-    `<div style="display:grid;grid-template-columns:130px 1fr 70px 80px 60px;gap:6px;align-items:center;margin-bottom:4px;">` +
+    `<div style="display:grid;grid-template-columns:130px 1fr 70px 60px;gap:6px;align-items:center;margin-bottom:4px;">` +
     `<input class="meta-biome-id" value="${b.id}" placeholder="id" style="${FIELD_INPUT}" />` +
     `<input class="meta-biome-name" value="${b.name}" placeholder="表示名" style="${FIELD_INPUT}" />` +
     `<input class="meta-biome-color" type="color" value="${b.color ?? '#64748b'}" style="width:100%;height:30px;background:#0f172a;border:1px solid #334155;border-radius:4px;" />` +
-    `<input class="meta-biome-car" type="number" value="${b.carDensity ?? 600}" title="車両密度" style="${FIELD_INPUT}" />` +
     `<button type="button" class="meta-biome-del" data-del-idx="${idx}" style="background:#991b1b;border-color:#ef4444;">削除</button>` +
+    `</div>` +
+    `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:11px;color:#94a3b8;margin-bottom:4px;">` +
+    `<label>高級・スポーツ(台)<input class="meta-biome-good-car" type="number" min="0" value="${b.goodCarCount ?? 4}" style="${FIELD_INPUT}" /></label>` +
+    `<label>一般・商用(台)<input class="meta-biome-bad-car" type="number" min="0" value="${b.badCarCount ?? 6}" style="${FIELD_INPUT}" /></label>` +
+    `<label>パトカー(台)<input class="meta-biome-police-car" type="number" min="0" value="${b.policeCarCount ?? 1}" style="${FIELD_INPUT}" /></label>` +
+    `<label>ギャング車(台)<input class="meta-biome-gang-car" type="number" min="0" value="${b.gangCarCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
     `</div>` +
     `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;font-size:11px;color:#94a3b8;">` +
     `<label>一般市民(人)<input class="meta-biome-civilian" type="number" min="0" value="${b.civilianCount ?? 20}" style="${FIELD_INPUT}" /></label>` +
@@ -158,7 +163,10 @@ function bindBiomeListInputs(
       const id = row.querySelector<HTMLInputElement>('.meta-biome-id')?.value.trim() || prev.id;
       const name = row.querySelector<HTMLInputElement>('.meta-biome-name')?.value ?? prev.name;
       const color = row.querySelector<HTMLInputElement>('.meta-biome-color')?.value ?? prev.color;
-      const carDensity = Number(row.querySelector<HTMLInputElement>('.meta-biome-car')?.value ?? 600);
+      const goodCarCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-good-car')?.value ?? 4)));
+      const badCarCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-bad-car')?.value ?? 6)));
+      const policeCarCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-police-car')?.value ?? 1)));
+      const gangCarCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-gang-car')?.value ?? 0)));
       const civilianCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-civilian')?.value ?? 20)));
       const policePedCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-police-ped')?.value ?? 0)));
       const carthiefCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-carthief')?.value ?? 0)));
@@ -170,7 +178,10 @@ function bindBiomeListInputs(
         id,
         name,
         color,
-        carDensity,
+        goodCarCount,
+        badCarCount,
+        policeCarCount,
+        gangCarCount,
         civilianCount,
         policePedCount,
         carthiefCount,
@@ -184,7 +195,19 @@ function bindBiomeListInputs(
   };
   container.querySelector('#meta-biome-add')?.addEventListener('click', () => {
     const n = project.spec.biomes.length + 1;
-    const next = [...project.spec.biomes, { id: `biome_${n}`, name: `新規バイオーム ${n}`, color: '#38bdf8', carDensity: 600, civilianCount: 20 }];
+    const next = [
+      ...project.spec.biomes,
+      {
+        id: `biome_${n}`,
+        name: `新規バイオーム ${n}`,
+        color: '#38bdf8',
+        goodCarCount: 4,
+        badCarCount: 6,
+        policeCarCount: 1,
+        gangCarCount: 0,
+        civilianCount: 20,
+      },
+    ];
     layerCtrl.updateMetaSpec({ biomes: next });
     onChanged();
   });

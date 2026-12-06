@@ -883,6 +883,9 @@ function resolveBuildingCollisionPolygon(b: {
  * @param b.y 建物中心 Y
  * @param b.w 建物幅
  * @param b.d 建物奥行
+ * @param b.baseZ 建物基準底面高さ
+ * @param b.roofHeight 屋根高さ
+ * @param b.layers 建物階層配列
  * @param b.footprintShape 平面形状種別
  * @param b.collisionParts 構成矩形配列
  * @param b.footprintPolygon 台形・多角形クリップ時の平面多角形
@@ -893,20 +896,25 @@ function buildBuildingCollisionBoxes(b: {
   y: number;
   w: number;
   d: number;
+  baseZ: number;
+  roofHeight: number;
+  layers: ReadonlyArray<{ zBottom: number; height: number }>;
   footprintShape: string;
   collisionParts: ReadonlyArray<{ x: number; y: number; w: number; d: number }>;
   footprintPolygon?: ReadonlyArray<readonly [number, number]>;
 }): BuildingCollisionBox[] {
+  const topZ = b.layers.reduce((acc, l) => Math.max(acc, l.zBottom + l.height), b.baseZ) + b.roofHeight;
   const poly = resolveBuildingCollisionPolygon(b);
   if (poly) {
     const aabb = computePolygonAabb(poly);
-    return [{ ...aabb, polygon: poly }];
+    return [{ ...aabb, topZ, polygon: poly }];
   }
   return b.collisionParts.map((p) => ({
     minX: p.x - p.w * 0.5,
     maxX: p.x + p.w * 0.5,
     minY: p.y - p.d * 0.5,
     maxY: p.y + p.d * 0.5,
+    topZ,
   }));
 }
 
@@ -1313,10 +1321,18 @@ function buildBiomeSpawnsFromMeta(project: MapProject): Record<BiomeId, BiomeSpa
       pedCounts.mugger +
       pedCounts.elvis +
       pedCounts.gang_member;
+    const carCounts = {
+      good_car: Math.max(0, Math.round(b.goodCarCount ?? 0)),
+      bad_car: Math.max(0, Math.round(b.badCarCount ?? 0)),
+      police: Math.max(0, Math.round(b.policeCarCount ?? 0)),
+      gang_car: Math.max(0, Math.round(b.gangCarCount ?? 0)),
+    };
+    const totalCars = carCounts.good_car + carCounts.bad_car + carCounts.police + carCounts.gang_car;
     table[b.id as BiomeId] = {
-      car_density: b.carDensity ?? 600,
+      car_density: totalCars > 0 ? 600 : 0,
       ped_density: totalPeds > 0 ? 600 : 0,
       car_multiplier: b.carMultiplier ?? 1.0,
+      car_counts: carCounts,
       ped_counts: pedCounts,
       good_car_ratio: b.goodCarRatio,
       bad_car_ratio: b.badCarRatio,

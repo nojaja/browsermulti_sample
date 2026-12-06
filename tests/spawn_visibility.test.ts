@@ -155,4 +155,17 @@ describe('すべてのNPC・プレイヤー・車両のスポーン可視範囲�
     expect(Math.hypot(ft.x - p1.x, ft.y - p1.y)).toBeGreaterThan(28);
     expect(Math.hypot(ft.x - p2.x, ft.y - p2.y)).toBeGreaterThan(28);
   });
+
+  it('車両で高速走行中のプレイヤーに対しても描画距離内（カメラ先読み＋ズーム範囲内）に車両・NPCはスポーンしない', () => {
+    const world = makeWorld(false);
+    const p1 = world.addPlayer('p1', 'Driver', false);
+    const car = world.spawnVehicle('sports', p1.x, p1.y, 0);
+    car.driverId = p1.id;
+    p1.vehicleId = car.id;
+    car.vx = 28;
+    car.vy = 0;
+
+    // プレイヤー前方 42m（高速走行時のカメラ描画範囲内）は可視範囲外判定が false になること
+    expect(world.isOutsideAllPlayersVisibility(p1.x + 42, p1.y)).toBe(false);
+  });
 });

@@ -123,9 +123,9 @@ describe('接地面 = 描画している地上の道路・歩道の上面 (地�
     expect(ground.heightAt(9, 9)).toBeNull();
   });
 
-  it('道路の外では地形メッシュの高さのまま', () => {
-    // マップの隅 (道路なし)
-    expect(world.getGroundElevationAt(1, 1)).toBeCloseTo(terrain.meshHeightAt(1, 1), 9);
+  it('道路の外の公園タイル上では地形メッシュより +0.12m 高いパッド上面の高さを返す', () => {
+    // マップの隅 (道路なし・公園パッド)
+    expect(world.getGroundElevationAt(1, 1)).toBeCloseTo(terrain.meshHeightAt(1, 1) + 0.12, 9);
   });
 });
 

@@ -229,7 +229,7 @@ export class WorldHudRenderer {
     for (let i = 0; i < this.arrowMeshes.length; i++) {
       const mesh = this.arrowMeshes[i];
       const a = arrows[i];
-      if (!a) {
+      if (!a || a.alpha <= 0.001) {
         mesh.visible = false;
         continue;
       }

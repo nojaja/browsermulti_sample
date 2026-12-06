@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeEditorOrbitDelta,
   createEditorPreviewCameraRig,
   pickPreviewGroundPoint,
   renderEditorPreviewCamera,
+  resolveEditor3dDragMode,
 } from '../editor/EditorPreviewCamera';
 import { CAMERA_TILT_RAD, CameraController, computeCameraPose } from '../src/engine/CameraController';
 import {
@@ -47,7 +49,7 @@ describe('ゲーム本体カメラ姿勢の純粋関数 computeCameraPose', () =
       const ctrl = new CameraController(16 / 9, mode);
       ctrl.snapTo(50, 60);
       for (let i = 0; i < 600; i++) ctrl.update(50, 60, 0, 0, false, 1 / 60);
-      const pose = computeCameraPose(mode, 50, 60, 26);
+      const pose = computeCameraPose(mode, 50, 60, 20.8);
       expect(ctrl.camera.position.x).toBeCloseTo(pose.position.x, 3);
       expect(ctrl.camera.position.y).toBeCloseTo(pose.position.y, 3);
       expect(ctrl.camera.position.z).toBeCloseTo(pose.position.z, 3);
@@ -76,17 +78,23 @@ describe('実ゲームプレビューのカメラモード (PreviewCameraRig)', 
     expect(parsePreviewCameraMode(null)).toBe('free');
   });
 
-  it('既定の free モードは従来プレビューと同じ斜め俯瞰（FOV45・高度160・南オフセット 0.65H）', () => {
+  it('既定の free モードは従来プレビューと同じ斜め俯瞰（FOV45・距離160・チルト atan(0.65)）で距離が一定', () => {
     const rig = new PreviewCameraRig(16 / 9);
     expect(rig.getMode()).toBe('free');
     rig.focusOn(300, 400);
     rig.update(1 / 60, 0, 0);
     const cam = rig.getCamera();
+    const expectedTilt = Math.atan(PREVIEW_FREE_TILT_RATIO);
     expect(cam.fov).toBe(45);
     expect(rig.getHeight()).toBe(160);
     expect(cam.position.x).toBeCloseTo(300, 6);
-    expect(cam.position.y).toBeCloseTo(160, 6);
-    expect(cam.position.z).toBeCloseTo(400 + 160 * PREVIEW_FREE_TILT_RATIO, 6);
+    expect(cam.position.y).toBeCloseTo(160 * Math.cos(expectedTilt), 6);
+    expect(cam.position.z).toBeCloseTo(400 + 160 * Math.sin(expectedTilt), 6);
+    // チルトを変更してもカメラ〜注視点の距離（ズーム）が 160 のまま変わらないこと
+    rig.orbitFree(0, 0.5);
+    rig.update(1 / 60, 0, 0);
+    const distAfterTilt = Math.hypot(cam.position.x - 300, cam.position.y, cam.position.z - 400);
+    expect(distAfterTilt).toBeCloseTo(160, 4);
   });
 
   it('free モードではホイールズームで高度が 40〜800m の範囲で変化する', () => {
@@ -113,7 +121,7 @@ describe('実ゲームプレビューのカメラモード (PreviewCameraRig)', 
     expect(cam.position.x).toBeCloseTo(game.camera.position.x, 4);
     expect(cam.position.y).toBeCloseTo(game.camera.position.y, 4);
     expect(cam.position.z).toBeCloseTo(game.camera.position.z, 4);
-    expect(rig.getHeight()).toBeCloseTo(26, 3); // 徒歩時の最低高度
+    expect(rig.getHeight()).toBeCloseTo(20.8, 3); // 徒歩時の最低高度（表示範囲 0.8 倍）
   });
 
   it('ゲーム準拠モードではホイールズームを無視し、移動速度に応じたゲーム同様のダイナミックズームを行う', () => {
@@ -122,7 +130,7 @@ describe('実ゲームプレビューのカメラモード (PreviewCameraRig)', 
     settle(rig);
     rig.zoom(-500);
     settle(rig, 1);
-    expect(rig.getHeight()).toBeCloseTo(26, 1);
+    expect(rig.getHeight()).toBeCloseTo(20.8, 1);
     for (let i = 0; i < 120; i++) rig.update(1 / 60, 1, 0);
     expect(rig.getHeight()).toBeGreaterThan(30);
     expect(rig.getCenter().x).toBeGreaterThan(0);
@@ -182,8 +190,8 @@ describe('実ゲームプレビューのカメラモード (PreviewCameraRig)', 
     const rig = new PreviewCameraRig(16 / 9, 'aerial');
     rig.focusOn(10, 20);
     rig.settle();
-    const pose = computeCameraPose('aerial', 10, 20, 26);
-    expect(rig.getHeight()).toBeCloseTo(26, 6);
+    const pose = computeCameraPose('aerial', 10, 20, 20.8);
+    expect(rig.getHeight()).toBeCloseTo(20.8, 6);
     expect(rig.getCamera().position.y).toBeCloseTo(pose.position.y, 6);
     expect(rig.getCamera().position.z).toBeCloseTo(pose.position.z, 6);
     // ドラッグ等で注視点を変えた後も settle で即座に追従する
@@ -262,7 +270,7 @@ describe('エディタ 3D 簡易プレビューのカメラ', () => {
     const cam = renderEditorPreviewCamera(rig, 550, 500, 800, 600);
     expect(cam.aspect).toBeCloseTo(800 / 600, 6);
     expect(cam.position.x).toBeCloseTo(550, 6);
-    expect(cam.position.y).toBeCloseTo(26, 6);
+    expect(cam.position.y).toBeCloseTo(20.8, 6);
     expect(cam.position.z).toBeCloseTo(501.5, 6);
   });
 
@@ -316,5 +324,26 @@ describe('エディタ 3D 簡易プレビューのカメラ', () => {
     const flat = pickPreviewGroundPoint(cam, 400, 450, { left: 0, top: 0, width: 800, height: 600 });
     expect(elevated).not.toBeNull();
     expect(elevated!.y).toBeGreaterThan(flat!.y);
+  });
+
+  it('free モードでは左ドラッグで orbit（回転・チルト）、右ドラッグで pan（平行移動）し、resetFreeOrbit でホーム角度に戻る', () => {
+    expect(resolveEditor3dDragMode(0, 'free')).toBe('orbit');
+    expect(resolveEditor3dDragMode(2, 'free')).toBe('pan');
+    expect(resolveEditor3dDragMode(0, 'aerial')).toBe('pan');
+    expect(resolveEditor3dDragMode(2, 'classic')).toBe('pan');
+
+    const rig = createEditorPreviewCameraRig(4 / 3, 'free');
+    rig.orbitFree(Math.PI / 3, 0.25);
+    expect(rig.getFreeOrbit().yawRad).not.toBe(0);
+    rig.resetFreeOrbit();
+    expect(rig.getFreeOrbit().yawRad).toBeCloseTo(0, 6);
+    expect(rig.getFreeOrbit().tiltRad).toBeCloseTo(Math.atan(PREVIEW_FREE_TILT_RATIO), 6);
+
+    // 画面上半分と下半分で左右ドラッグのヨー回転符号が切り替わり、下ドラッグでチルトが減る
+    const topHalf = computeEditorOrbitDelta(10, 10, 100, 0, 600);
+    const bottomHalf = computeEditorOrbitDelta(10, 10, 500, 0, 600);
+    expect(topHalf.deltaYawRad).toBeGreaterThan(0);
+    expect(bottomHalf.deltaYawRad).toBeLessThan(0);
+    expect(topHalf.deltaTiltRad).toBeLessThan(0);
   });
 });

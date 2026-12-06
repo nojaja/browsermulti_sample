@@ -12,6 +12,7 @@ import {
   TileType,
 } from '../src/map/MapData';
 import { generateDefaultTopology } from '../src/map/MapTopology';
+import { createTestMapProject } from './helpers/testMapProject';
 
 type CompiledCityMap = ReturnType<typeof compileCityMap>;
 
@@ -214,50 +215,43 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
   });
 
   it('NPC車両は対向車線（右側）にいる場合、左側車線へ復帰するように操舵すること', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'tokyo',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const project = createTestMapProject();
+    const world = new WorldState(
+      {
+        mode: 'points',
+        mapId: 'shibuya',
+        targetValue: 50000,
+        timeLimitSec: 300,
+        copsEnabled: false,
+        maxWantedLevel: 4,
+      },
+      { project },
+    );
+    (world as unknown as { laneNetwork: null }).laneNetwork = null;
     const { map } = world;
 
-    // 北側(RIGHT)と南側(LEFT)の2車線東西道路を探す
-    let targetTy = -1;
-    let targetTx = -1;
-    for (let ty = 4; ty < map.height - 4; ty++) {
-      for (let tx = 6; tx < map.width - 10; tx++) {
-        const iTop = ty * map.width + tx;
-        const iBot = (ty + 1) * map.width + tx;
-        if (
-          map.tiles[iTop] === TileType.ROAD &&
-          map.tiles[iBot] === TileType.ROAD &&
-          map.roadArrows[iTop] === ROAD_ARROW_RIGHT &&
-          map.roadArrows[iBot] === ROAD_ARROW_LEFT &&
-          map.crosswalks[iTop] === 0 &&
-          map.crosswalks[iBot] === 0 &&
-          map.medianTiles[iTop] === 0 &&
-          map.medianTiles[iBot] === 0
-        ) {
-          targetTy = ty;
-          targetTx = tx;
-          break;
-        }
-      }
-      if (targetTy >= 0) break;
+    // 東西2車線道路を手動構築: ty=20 が東向き(RIGHT・左側車線)、ty=21 が西向き(LEFT・対向車線)
+    const targetTy = 20;
+    for (let tx = 10; tx < 40; tx++) {
+      const iTop = targetTy * map.width + tx;
+      const iBot = (targetTy + 1) * map.width + tx;
+      map.tiles[iTop] = TileType.ROAD;
+      map.tiles[iBot] = TileType.ROAD;
+      map.roadArrows[iTop] = ROAD_ARROW_RIGHT;
+      map.roadArrows[iBot] = ROAD_ARROW_LEFT;
+      map.crosswalks[iTop] = 0;
+      map.crosswalks[iBot] = 0;
+      map.medianTiles[iTop] = 0;
+      map.medianTiles[iBot] = 0;
     }
-    expect(targetTy).toBeGreaterThan(0);
 
-    // プレイヤーを遠くに退避
+    const startX = 20 * map.tileSize + map.tileSize * 0.5;
+    const startY = (targetTy + 1 + 0.5) * map.tileSize;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    p1.x = 204;
-    p1.y = 204;
+    p1.x = startX;
+    p1.y = startY + 35;
 
     // 東向き (angle = 0) のNPC車両を、わざと南側の対向車線 (targetTy + 1) に配置
-    const startX = (targetTx + 0.5) * map.tileSize;
-    const startY = (targetTy + 1 + 0.5) * map.tileSize;
     const npc = world.npcManager.spawnNpcVehicle('sedan', startX, startY, 0);
     npc.aiControlMode = 'physics';
     npc.vx = 8;
