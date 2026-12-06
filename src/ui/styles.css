@@ -618,17 +618,29 @@ body:-webkit-full-screen,
 }
 
 @media (pointer: coarse), (max-width: 900px) {
-  .hud-hotbar.is-plan-a,
-  .hud-hotbar.is-plan-e {
-    left: auto;
-    bottom: auto;
-    right: max(12px, env(safe-area-inset-right));
-    max-width: 118px;
+  .hud-hotbar {
+    max-width: 166px;
     overflow-x: auto;
     overflow-y: hidden;
     touch-action: pan-x;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .hud-hotbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hud-hotbar .hud-hotbar-slot {
+    flex: 0 0 auto;
+    touch-action: pan-x;
+  }
+
+  .hud-hotbar.is-plan-a,
+  .hud-hotbar.is-plan-e {
+    left: auto;
+    bottom: auto;
+    right: max(12px, env(safe-area-inset-right));
   }
 
   .hud-hotbar.is-plan-a {
@@ -645,17 +657,6 @@ body:-webkit-full-screen,
 
   .hud-hotbar.is-plan-e.is-in-vehicle {
     bottom: calc(max(20px, env(safe-area-inset-bottom)) + 162px);
-  }
-
-  .hud-hotbar.is-plan-a::-webkit-scrollbar,
-  .hud-hotbar.is-plan-e::-webkit-scrollbar {
-    display: none;
-  }
-
-  .hud-hotbar.is-plan-a .hud-hotbar-slot,
-  .hud-hotbar.is-plan-e .hud-hotbar-slot {
-    flex: 0 0 auto;
-    touch-action: pan-x;
   }
 }
 

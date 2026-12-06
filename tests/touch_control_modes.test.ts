@@ -3,6 +3,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/app/GameApp';
 import { StorageService } from '../src/app/StorageService';
+import { CombatSystem } from '../src/game/systems/CombatSystem';
+import { WorldState } from '../src/game/WorldState';
 import { getControlHelpRows } from '../src/input/controlHelp';
 import { InputAction, InputManager, normalizeControlPreset } from '../src/input/InputManager';
 import { normalizeTouchControlMode, TouchOverlay, type TouchControlMode } from '../src/input/TouchOverlay';
@@ -354,9 +356,9 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(input.sampleState().actions & InputAction.FIRE).toBe(0);
       expect(input.getTouchAimPreview().active).toBe(false);
 
-      // 外側サークル内側（30px: 半径38px以内）のスワイプ中は発射せず、カジュアルのマウス操作同様に即座にエイム向き (MOUSE_AIM) と十字プレビューが更新される
+      // 発射閾値内側（16px: 半径38pxの65%≒24.7px以内）のスワイプ中は発射せず、カジュアルのマウス操作同様に即座にエイム向き (MOUSE_AIM) と十字プレビューが更新される
       dispatchPointer(fireBtn, 'pointerdown', 41, 338, 238);
-      dispatchPointer(fireBtn, 'pointermove', 41, 308, 238);
+      dispatchPointer(fireBtn, 'pointermove', 41, 322, 238);
       const preFire = input.sampleState();
       expect(preFire.actions & InputAction.FIRE).toBe(0);
       expect(preFire.actions & InputAction.MOUSE_AIM).toBeTruthy();
@@ -364,8 +366,8 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(input.getTouchAimPreview().active).toBe(true);
       expect(Math.abs(Math.abs(input.getTouchAimPreview().angleRad ?? 0) - Math.PI)).toBeLessThan(0.05);
 
-      // 外側のサークル（半径38px）を超えた距離（42px）をスワイプするとその方向へ照準 (MOUSE_AIM) しつつ離すまで連射 (FIRE 継続) する
-      dispatchPointer(fireBtn, 'pointermove', 41, 296, 238);
+      // 外側サークルより少し内側（28px: 半径38pxの65%超）をスワイプするとその方向へ照準 (MOUSE_AIM) しつつ離すまで連射 (FIRE 継続) する
+      dispatchPointer(fireBtn, 'pointermove', 41, 310, 238);
       const firing1 = input.sampleState();
       expect(firing1.actions & InputAction.FIRE).toBeTruthy();
       expect(firing1.actions & InputAction.MOUSE_AIM).toBeTruthy();
@@ -386,7 +388,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(firing2.actions & InputAction.FIRE).toBeTruthy();
 
       // 離すと連射と照準とエイム十字が解除される
-      dispatchPointer(fireBtn, 'pointerup', 41, 296, 238);
+      dispatchPointer(fireBtn, 'pointerup', 41, 310, 238);
       const released = input.sampleState();
       expect(released.actions & InputAction.FIRE).toBe(0);
       expect(released.actions & InputAction.MOUSE_AIM).toBe(0);
@@ -492,6 +494,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(planEJumpKnobBlock![1]).toMatch(/border-radius:\s*999px/);
       expect(planEJumpKnobBlock![1]).toMatch(/bottom:\s*6px/);
       expect(css).toMatch(/overflow-x:\s*auto/);
+      expect(css).toMatch(/max-width:\s*166px/);
 
       // 移動中（左スティック操作中）でもホットバーのタップ（pointerdown -> pointerup）で武器切替できる
       const input = new InputManager();
@@ -500,6 +503,42 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       const sampled = input.sampleState();
       expect(sampled.moveX).toBeGreaterThan(0.5);
       expect(sampled.weaponSlot).toBe(3);
+    });
+
+    it('PCスマホ共通で同種武器を拾った場合は弾薬を増やし、インベントリ枠数を消費しない', () => {
+      const world = new WorldState({
+        mapId: 'shibuya',
+        mode: 'points',
+        timeLimitSec: 180,
+        copsEnabled: false,
+        maxWantedLevel: 0,
+        targetValue: 10000,
+      });
+      const combat = new CombatSystem(world);
+      const p = world.addPlayer('p1', 'Player1', false);
+      p.x = 10;
+      p.y = 10;
+      p.weapons = [
+        { id: 'fist', ammo: Number.POSITIVE_INFINITY },
+        { id: 'pistol', ammo: 10 },
+      ];
+      p.activeWeaponIndex = 1;
+
+      world.pickups.splice(0, world.pickups.length, {
+        id: 'pk_pistol',
+        kind: 'weapon',
+        weaponId: 'pistol',
+        x: 10,
+        y: 10,
+        respawnTimer: 0,
+      });
+
+      combat.updatePickups(0.016);
+
+      expect(p.weapons).toHaveLength(2);
+      expect(p.weapons[1].id).toBe('pistol');
+      expect(p.weapons[1].ammo).toBeGreaterThan(10);
+      expect(p.activeWeaponIndex).toBe(1);
     });
   });
 });
