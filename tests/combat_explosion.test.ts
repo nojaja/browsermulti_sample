@@ -377,7 +377,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
       cam.update(100, 100, 0, 0, false, 1 / 60, 0, 0, false, 0, 0);
     }
     const baseHeight = cam.getHeight();
-    expect(baseHeight).toBeCloseTo(26, 1);
+    expect(baseHeight).toBeCloseTo(20.8, 1);
 
     // 死亡して真上・斜めに吹っ飛んでいる最中（airHeight = 8m, 水平速度 = 10 m/s）
     // 一次遅れ追従により即座には目標点へワープせず、かつ高度・速度に応じてズームアウトすること

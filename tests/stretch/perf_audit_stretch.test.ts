@@ -56,17 +56,17 @@ describe('Perf Audit / 5観点ボトルネック計測 (tests/stretch)', () => {
       vp160.resolveVehicleCollisions();
     }
 
-    const t40Start = performance.now();
-    for (let i = 0; i < 180; i++) {
-      vp40.resolveVehicleCollisions();
-    }
-    const t40Ms = performance.now() - t40Start;
+    let t40Ms = 0;
+    let t160Ms = 0;
+    for (let round = 0; round < 3; round++) {
+      const t40Start = performance.now();
+      for (let i = 0; i < 60; i++) vp40.resolveVehicleCollisions();
+      t40Ms += performance.now() - t40Start;
 
-    const t160Start = performance.now();
-    for (let i = 0; i < 180; i++) {
-      vp160.resolveVehicleCollisions();
+      const t160Start = performance.now();
+      for (let i = 0; i < 60; i++) vp160.resolveVehicleCollisions();
+      t160Ms += performance.now() - t160Start;
     }
-    const t160Ms = performance.now() - t160Start;
 
     const ratio = t160Ms / Math.max(0.01, t40Ms);
     console.log(

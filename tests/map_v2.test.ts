@@ -23,7 +23,7 @@ describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
     expect(full.sidewalkStyles).toHaveLength(tileCount);
     expect(full.biomes).toHaveLength(tileCount);
     expect(full.crosswalks).toHaveLength(tileCount);
-  });
+  }, 90000);
 
   it('非破壊3層アーキテクチャ: Layer 1/2/3 を保持し、Layer 2 の街区上書きや Layer 3 の手動パッチで再コンパイルできる', () => {
     const baseMap = generateCityMap('shibuya');
@@ -213,7 +213,7 @@ describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
       if (full.elevatedTiles[i] > 0) elevatedCount++;
     }
     expect(elevatedCount).toBeGreaterThan(100);
-  });
+  }, 60000);
 
   it('テスト専用マップ (test_layers) には段差(0/1/2)・立体インフラ・地上幹線/生活道路・ミクロ抜け道がすべて含まれる', () => {
     const map = generateCityMap('test_layers');

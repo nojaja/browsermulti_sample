@@ -481,7 +481,8 @@ export class AudioEngine {
     try {
       const raw = await this.prefetchRawBuffer(key);
       if (!raw) return false;
-      const decoded = await this.ctx.decodeAudioData(raw.slice(0));
+      const rawForDecode = typeof raw.slice === 'function' ? raw.slice(0) : raw;
+      const decoded = await this.ctx.decodeAudioData(rawForDecode);
       this.buffers.set(key, decoded);
       return true;
     } catch {

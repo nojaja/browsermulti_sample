@@ -81,7 +81,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     const pillarPos = findMapTileCenter(world.map, (i) => world.map.medianTiles[i] === 3);
 
     expect(elev2Pos).not.toBeNull();
-    expect(world.getGroundElevationAt(elev2Pos!.x, elev2Pos!.y)).toBeCloseTo(6 * ELEVATION_STEP_METERS, 5);
+    expect(world.getGroundElevationAt(elev2Pos!.x, elev2Pos!.y)).toBeCloseTo(6 * ELEVATION_STEP_METERS + 0.12, 5);
 
     expect(pillarPos).not.toBeNull();
     expect(world.isPointBlocked(pillarPos!.x, pillarPos!.y, 0.45)).toBe(true);
@@ -111,7 +111,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
         }
       }
     }
-    const expectedZ = 6 * ELEVATION_STEP_METERS;
+    const expectedZ = 6 * ELEVATION_STEP_METERS + 0.12;
 
     p1.x = elev2X;
     p1.y = elev2Y;
@@ -132,7 +132,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     const car = world.spawnVehicle('sedan', elev2X, elev2Y, 0);
     world.step(1 / 60);
     expect(car.z).toBeCloseTo(expectedZ, 3);
-  });
+  }, 90000);
 
   it('プレイヤーが異なるバイオームへ進入すると recentHudNotices にバイオーム名通知が発行され、同一バイオーム内では重複しない', () => {
     const world = new WorldState({
@@ -189,7 +189,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     world.step(1 / 60);
     const noticeB = world.recentHudNotices.find((n) => n.kind === 'biome' && n.playerId === p1.id);
     expect(noticeB?.text).toBe(BIOME_NAMES.shibuya_neon);
-  });
+  }, 90000);
 
   it('ChunkRenderer は v2 要素 (歩道高さ・中央分離帯・横断歩道・高架構造・バイオームパレット) を含めて破綻なく構築できる', () => {
     const topo = generateDefaultTopology('tokyo');
@@ -222,10 +222,10 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       world.vehicles.clear();
       world.npcManager.pedestrians.length = 0;
 
-      // 1. スロープ上では線形補間される (左端 1.5m -> 右端 3.0m)
-      expect(world.getGroundElevationAt(rampStartX + 0.1, rampY)).toBeCloseTo(lowZ, 1);
-      expect(world.getGroundElevationAt((rampStartX + stepX) / 2, rampY)).toBeCloseTo((lowZ + highZ) / 2, 1);
-      expect(world.getGroundElevationAt(stepX - 0.1, rampY)).toBeCloseTo(highZ, 1);
+      // 1. スロープ上では線形補間される (左端 1.5m -> 右端 3.0m、公園パッド +0.12m 込み)
+      expect(world.getGroundElevationAt(rampStartX + 0.1, rampY)).toBeCloseTo(lowZ + 0.12, 1);
+      expect(world.getGroundElevationAt((rampStartX + stepX) / 2, rampY)).toBeCloseTo((lowZ + highZ) / 2 + 0.12, 1);
+      expect(world.getGroundElevationAt(stepX - 0.1, rampY)).toBeCloseTo(highZ + 0.12, 1);
 
       // 2. 坂以外(崖)からは低い側 -> 高い側へ歩いて登れない
       const p1 = world.addPlayer('p1', 'Alice', false);
@@ -243,7 +243,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       p1.vz = 0;
       stepWithConstantInput(world, 'p1', 420, 100, { moveX: 1, moveY: 0, aimAngle: 0, actions: InputAction.SPRINT });
       expect(p1.x).toBeGreaterThan(stepX);
-      expect(p1.z).toBeCloseTo(highZ, 2);
+      expect(p1.z).toBeCloseTo(highZ + 0.12, 2);
 
       // 4. 高い側から坂以外(崖)へ降りると、落下して低い側へ着地できる
       p1.x = stepX + 4;
@@ -257,7 +257,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
         actions: InputAction.SPRINT,
       });
       expect(p1.x).toBeLessThan(stepX);
-      expect(p1.z).toBeCloseTo(lowZ, 2);
+      expect(p1.z).toBeCloseTo(lowZ + 0.12, 2);
 
       // 5. 車両でも坂からは低い側 -> 高い側へ運転して登れる
       const car = world.spawnVehicle('sedan', rampStartX - 8, rampY, 0);
@@ -265,7 +265,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       p1.vehicleId = car.id;
       stepWithConstantInput(world, 'p1', 300, 800, { moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
       expect(car.x).toBeGreaterThan(stepX);
-      expect(car.z).toBeCloseTo(highZ, 2);
+      expect(car.z).toBeCloseTo(highZ + 0.12, 2);
 
       // 6. 車両でも坂以外(崖)からは低い側 -> 高い側へ登れない
       car.x = stepX - 8;

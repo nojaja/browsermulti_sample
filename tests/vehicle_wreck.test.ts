@@ -4,23 +4,31 @@ import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
+import { createTestMapProject } from './helpers/testMapProject';
+
+const wreckTestProject = createTestMapProject({
+  tileRoles: Object.fromEntries(Array.from({ length: 24 * 24 }, (_, i) => [`${i % 24},${Math.floor(i / 24)}`, 'park'])),
+});
 
 /**
  * テスト用ワールド生成
  *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * 警察無効・建物なしの平坦な検証用マップで WorldState を生成する。
  * 車両爆発・黒焦げ残骸仕様の検証で共通の初期環境を用意するために定義。
  * @returns テスト用に初期化された WorldState インスタンス
  */
 function makeWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  return new WorldState(
+    {
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    },
+    { project: wreckTestProject },
+  );
 }
 
 describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
