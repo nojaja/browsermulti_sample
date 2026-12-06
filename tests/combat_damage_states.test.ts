@@ -147,4 +147,20 @@ describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異
     expect(sawFatal).toBe(true);
     expect(ped.alive).toBe(false);
   });
+
+  it('3.3 炎上中に死亡したプレイヤーはリスポーン後に炎上状態 (onFire/fireTimer) が解除される', () => {
+    const world = makeWorld();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.onFire = true;
+    p1.fireTimer = 4.5;
+    p1.hp = 0;
+    p1.alive = false;
+    p1.respawnTimer = 0.05;
+
+    world.step(0.1);
+
+    expect(p1.alive).toBe(true);
+    expect(p1.onFire).toBe(false);
+    expect(p1.fireTimer).toBe(0);
+  });
 });

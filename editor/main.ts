@@ -23,11 +23,11 @@ import {
 } from './EditorLayerController';
 import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
 import {
+  computeEditorOrbitDelta,
   createEditorPreviewCameraRig,
-  EDITOR_ORBIT_TILT_RAD_PER_PX,
-  EDITOR_ORBIT_YAW_RAD_PER_PX,
   pickPreviewGroundPoint,
   renderEditorPreviewCamera,
+  resolveEditor3dDragMode,
 } from './EditorPreviewCamera';
 import {
   CONNECTOR_LABELS,
@@ -391,7 +391,7 @@ let mode: EditorMode = '2d';
     renderer3d.render(scene3d, renderEditorPreviewCamera(cameraRig3d, camX, camY, w, h));
     const focusCx = Math.max(0, Math.floor(camX / CHUNK_METERS));
     const focusCy = Math.max(0, Math.floor(camY / CHUNK_METERS));
-    statusInfo.textContent = `3Dプレビュー (共通レンダラ): チャンク (${focusCx}, ${focusCy}) | 高度 ${Math.round(cameraRig3d.getHeight())}m | 左ドラッグで移動・右ドラッグで回転/角度変更（自由俯瞰33°）・ホイールでズーム`;
+    statusInfo.textContent = `3Dプレビュー (共通レンダラ): チャンク (${focusCx}, ${focusCy}) | 高度 ${Math.round(cameraRig3d.getHeight())}m | 左ドラッグで回転/角度変更・右ドラッグで移動（自由俯瞰33°）・Hで角度リセット・ホイールでズーム`;
   };
 
   /** 3D シーンを現在のプロジェクトから再構築して描画する */
@@ -413,7 +413,7 @@ let mode: EditorMode = '2d';
   container3d.addEventListener('mousedown', (e) => {
     // カメラモード選択 UI 上の操作では視点ドラッグを開始しない
     if (e.target !== renderer3d.domElement) return;
-    drag3dMode = e.button === 2 && cameraRig3d.getMode() === 'free' ? 'orbit' : 'pan';
+    drag3dMode = resolveEditor3dDragMode(e.button, cameraRig3d.getMode());
     drag3dStart = { x: e.clientX, y: e.clientY, camX, camY };
   });
   window.addEventListener('mousemove', (e) => {
@@ -443,7 +443,8 @@ let mode: EditorMode = '2d';
       const dy = e.clientY - drag3dStart.y;
       drag3dStart.x = e.clientX;
       drag3dStart.y = e.clientY;
-      cameraRig3d.orbitFree(dx * EDITOR_ORBIT_YAW_RAD_PER_PX, dy * EDITOR_ORBIT_TILT_RAD_PER_PX);
+      const { deltaYawRad, deltaTiltRad } = computeEditorOrbitDelta(dx, dy, e.clientY, rect.top, rect.height);
+      cameraRig3d.orbitFree(deltaYawRad, deltaTiltRad);
       update3DCamera();
     }
   });
@@ -1047,12 +1048,16 @@ let mode: EditorMode = '2d';
     b.addEventListener('click', () => setMode(b.dataset.navMode as EditorMode));
   });
 
-  // Delete キーで選択中の要素を削除する
+  // Delete キーで選択中の要素を削除する / 3D プレビューで H キーでカメラ角度をホームポジションに戻す
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Delete' || mode !== '2d') return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (layerCtrl.deleteSelected()) refresh();
+    if (mode === '3d' && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'h') {
+      cameraRig3d.resetFreeOrbit();
+      update3DCamera();
+      return;
+    }
+    if (e.key === 'Delete' && mode === '2d' && layerCtrl.deleteSelected()) refresh();
   });
 
   /**

@@ -93,6 +93,24 @@ describe('航空写真カメラの透かし窓が下半分欠けない (env_wate
     expect(shader.vertexShader).toContain('vSeeThroughWorldY');
     expect(shader.vertexShader).toContain('instanceMatrix');
     expect(shader.fragmentShader).toContain('vSeeThroughWorldY > uPlayerHeadY');
+    expect(shader.fragmentShader).not.toContain('ST_HIGHP');
+  });
+
+  it('実際の THREE.ShaderLib.lambert に対して vertex/fragment 間の varying 宣言が一致し不正マクロを含まない', () => {
+    const uniforms = createSeeThroughUniforms();
+    const mat = new THREE.MeshLambertMaterial();
+    attachSeeThroughShader(mat, uniforms);
+    const realShader = {
+      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.lambert.uniforms),
+      vertexShader: THREE.ShaderLib.lambert.vertexShader,
+      fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
+    };
+    mat.onBeforeCompile(realShader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    const VARYING_WORLD_Y = 'varying float vSeeThroughWorldY;';
+    expect(realShader.vertexShader).toContain(VARYING_WORLD_Y);
+    expect(realShader.fragmentShader).toContain(VARYING_WORLD_Y);
+    expect(realShader.vertexShader).not.toContain('ST_HIGHP');
+    expect(realShader.fragmentShader).not.toContain('ST_HIGHP');
   });
 
   it('既存の onBeforeCompile（草の風・水面など）を消さずにチェーンし、キャッシュキーも区別する', () => {
@@ -117,5 +135,58 @@ describe('航空写真カメラの透かし窓が下半分欠けない (env_wate
     expect(shader.fragmentShader).toContain('discard');
     expect(mat.customProgramCacheKey()).toContain('grass-wind');
     expect(mat.customProgramCacheKey()).toContain('see-through');
+  });
+
+  it('共有キャッシュ済みマテリアルへ別セッションの uniforms で再アタッチすると新しい uniforms へ切り替わる', () => {
+    const uniforms1 = createSeeThroughUniforms();
+    uniforms1.uOccludedFactor.value = 0.0;
+    const uniforms2 = createSeeThroughUniforms();
+    uniforms2.uOccludedFactor.value = 0.9;
+
+    const mat = new THREE.MeshLambertMaterial();
+    attachSeeThroughShader(mat, uniforms1);
+    attachSeeThroughShader(mat, uniforms2);
+
+    const shader = fakeShader();
+    mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    expect((shader.uniforms.uOccludedFactor as { value: number }).value).toBeCloseTo(0.9, 5);
+  });
+
+  it('Three.js ShaderChunk 展開後の GLSL で #include 漏れ・varying 不一致・uniform 未バインドが無いことを検証できる', () => {
+    const uniforms = createSeeThroughUniforms();
+    for (const libName of ['lambert', 'basic'] as const) {
+      const mat = libName === 'lambert' ? new THREE.MeshLambertMaterial() : new THREE.MeshBasicMaterial();
+      attachSeeThroughShader(mat, uniforms);
+      const lib = THREE.ShaderLib[libName];
+      const shader = {
+        uniforms: THREE.UniformsUtils.clone(lib.uniforms),
+        vertexShader: lib.vertexShader,
+        fragmentShader: lib.fragmentShader,
+      };
+      mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+
+      /**
+       * Three.js の #include チャンクを再帰展開する
+       * @param src シェーダ文字列
+       * @returns 展開済み GLSL 文字列
+       */
+      const resolveIncludes = (src: string): string =>
+        src.replace(/#include <(\w+)>/g, (_, name: string) => {
+          const chunk = THREE.ShaderChunk[name as keyof typeof THREE.ShaderChunk];
+          return chunk ? resolveIncludes(chunk) : `#include <${name}>`;
+        });
+      const expandedVert = resolveIncludes(shader.vertexShader);
+      const expandedFrag = resolveIncludes(shader.fragmentShader);
+
+      const VARYING_WORLD_Y = 'varying float vSeeThroughWorldY;';
+      expect(expandedVert).not.toMatch(/#include </);
+      expect(expandedFrag).not.toMatch(/#include </);
+      expect(expandedVert).toContain(VARYING_WORLD_Y);
+      expect(expandedFrag).toContain(VARYING_WORLD_Y);
+      expect(expandedVert).toContain('vSeeThroughWorldY = (modelMatrix * seeThroughWorld).y;');
+      expect(shader.uniforms.uPlayerScreenPos).toBe(uniforms.uPlayerScreenPos);
+      expect(shader.uniforms.uPlayerDepth).toBe(uniforms.uPlayerDepth);
+      expect(shader.uniforms.uPlayerHeadY).toBe(uniforms.uPlayerHeadY);
+    }
   });
 });

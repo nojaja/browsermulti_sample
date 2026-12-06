@@ -1,7 +1,11 @@
-import type { MapProject } from '../schema/mapSchema';
+import { buildSurfaceKindGrid } from '../placement/proceduralStructures';
+import { type MapProject, PLACEMENT_BLOCK_METERS } from '../schema/mapSchema';
 import { getProjectTerrainSurface } from './roadCorridor';
 import { buildRoadNetworkGeometry } from './roadNetwork';
 import type { ViaductBarrierSegment, ViaductPillarBox } from './viaductStructure';
+
+/** 広場・公園タイルの地形からの嵩上げ高さ（歩道上面と同じ +0.12m） */
+const PAD_SURFACE_ELEVATION = 0.12;
 
 /**
  * 接地面（terrain_elevation_and_road_draping_spec §5.4）
@@ -339,6 +343,7 @@ function hitsBarrierList(
  * @param terrain 地形
  * @param barriers 高架壁高欄セグメント
  * @param pillars 高架橋脚矩形
+ * @param padHeightAt 広場・公園タイル等のパッド上面高さ参照関数
  * @returns 路面の高さ参照
  */
 export function buildWalkSurfaceIndex(
@@ -346,6 +351,7 @@ export function buildWalkSurfaceIndex(
   terrain: WalkSurfaceTerrain,
   barriers: ViaductBarrierSegment[] = [],
   pillars: ViaductPillarBox[] = [],
+  padHeightAt?: (x: number, y: number) => number | null,
 ): WalkSurfaceIndex {
   const cells = new Map<number, number[]>();
   const elevatedCells = new Map<number, number[]>();
@@ -361,6 +367,19 @@ export function buildWalkSurfaceIndex(
   }
   const pillarGrid = buildViaductPillarGrid(pillars);
   const barrierGrid = buildViaductBarrierGrid(barriers);
+  /**
+   * 路面と広場・公園パッドの高い方の高さを返す
+   * @param x X 座標
+   * @param y Y 座標
+   * @returns 地上接地面高さ（該当なしなら null）
+   */
+  const resolveGroundHeight = (x: number, y: number): number | null => {
+    const roadH = queryCellHeight(layers, cells, x, y);
+    const padH = padHeightAt ? padHeightAt(x, y) : null;
+    if (roadH === null) return padH;
+    if (padH === null) return roadH;
+    return Math.max(roadH, padH);
+  };
   return {
     viaductBarriers: barriers,
     viaductPillars: pillars,
@@ -371,7 +390,7 @@ export function buildWalkSurfaceIndex(
      * @returns 路面の高さ（該当なしなら null）
      */
     heightAt(x: number, y: number): number | null {
-      return queryCellHeight(layers, cells, x, y);
+      return resolveGroundHeight(x, y);
     },
     /**
      * アクターの高さに応じて地上または高架・取付道路の路面高さを返す
@@ -381,7 +400,7 @@ export function buildWalkSurfaceIndex(
      * @returns 路面の高さ（該当なしなら null）
      */
     heightAtForZ(x: number, y: number, actorZ: number): number | null {
-      const groundH = queryCellHeight(layers, cells, x, y);
+      const groundH = resolveGroundHeight(x, y);
       const elevH = queryCellHeight(layers, elevatedCells, x, y, actorZ + 1.5);
       if (elevH !== null && (groundH === null || elevH > groundH)) return elevH;
       return groundH;
@@ -426,7 +445,8 @@ export function buildWalkSurfaceIndex(
 }
 
 type WalkProject = Pick<MapProject, 'terrainCells' | 'nodes' | 'edges'> & {
-  spec: Pick<MapProject['spec'], 'chunksX'>;
+  spec: Pick<MapProject['spec'], 'chunksX'> & Partial<Pick<MapProject['spec'], 'chunksY' | 'seed' | 'biomes'>>;
+  tileRoles?: MapProject['tileRoles'];
 };
 
 /** 地上の車道・歩道の範囲（歩行者が車道か歩道かを見分ける。npc_vehicle_ai_spec.md §7.6） */
@@ -442,6 +462,7 @@ interface CacheEntry {
   chunksX: number;
   nodes: MapProject['nodes'];
   edges: MapProject['edges'];
+  tileRoles?: MapProject['tileRoles'];
   index: WalkSurfaceIndex;
   surfaces: RoadSurfaceQuery;
 }
@@ -479,17 +500,43 @@ function projectSurfaces(project: WalkProject): CacheEntry {
     hit.terrainCells === project.terrainCells &&
     hit.chunksX === project.spec.chunksX &&
     hit.nodes === project.nodes &&
-    hit.edges === project.edges
+    hit.edges === project.edges &&
+    hit.tileRoles === project.tileRoles
   ) {
     return hit;
   }
   const terrain = getProjectTerrainSurface(project);
   const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX, terrain);
+  const tileRoles = project.tileRoles;
+  const hasFullSpec = typeof project.spec.chunksY === 'number' && typeof project.spec.seed === 'number';
+  const surfaceGrid = hasFullSpec ? buildSurfaceKindGrid(project as MapProject) : null;
+  /**
+   * 広場・公園タイル上の接地面高さを返す
+   * @param x X 座標
+   * @param y Y 座標
+   * @returns 広場/公園タイルの場合は地形+0.12m、それ以外は null
+   */
+  const padHeightAt =
+    surfaceGrid || tileRoles
+      ? (x: number, y: number): number | null => {
+          const bx = Math.floor(x / PLACEMENT_BLOCK_METERS);
+          const by = Math.floor(y / PLACEMENT_BLOCK_METERS);
+          if (surfaceGrid) {
+            const kind = surfaceGrid[by]?.[bx];
+            if (kind !== 'plaza' && kind !== 'park') return null;
+            return terrain.meshHeightAt(x, y) + PAD_SURFACE_ELEVATION;
+          }
+          const role = tileRoles?.[`${bx},${by}`];
+          if (role !== 'plaza' && role !== 'park') return null;
+          return terrain.meshHeightAt(x, y) + PAD_SURFACE_ELEVATION;
+        }
+      : undefined;
   const index = buildWalkSurfaceIndex(
     [road.layer1RoadVertices, road.layer1SidewalkVertices],
     terrain,
     road.viaductBarriers,
     road.viaductPillars,
+    padHeightAt,
   );
   const roadOnly = buildWalkSurfaceIndex([road.layer1RoadVertices], terrain);
   const sidewalk = buildWalkSurfaceIndex([road.layer1SidewalkVertices], terrain);
@@ -514,6 +561,7 @@ function projectSurfaces(project: WalkProject): CacheEntry {
     chunksX: project.spec.chunksX,
     nodes: project.nodes,
     edges: project.edges,
+    tileRoles: project.tileRoles,
     index,
     surfaces,
   };

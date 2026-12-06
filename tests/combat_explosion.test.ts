@@ -418,5 +418,46 @@ describe('爆心吹っ飛びの着地判定 (collision_dent_shadow_and_vehicle_t
     }
     expect(p1.alive).toBe(false);
     expect(diedOnRoof).toBe(true);
+    expect(p1.vz).toBe(0);
+    expect(world.playerCorpses[0]?.z ?? 0).toBeGreaterThan(2.5);
+  });
+
+  it('吹っ飛びによる落下時は建物の屋上にも壁に遮られず侵入し、屋上高さに着地して死体Zも保持される', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    p1.invulnTimer = 0;
+
+    // プレイヤーの前方 (+X方向) に高さ 6m の建物を配置
+    const bx0 = p1.x + 2;
+    const bx1 = p1.x + 12;
+    const by0 = p1.y - 5;
+    const by1 = p1.y + 5;
+    world.map.buildingBoxes = [{ minX: bx0, maxX: bx1, minY: by0, maxY: by1, topZ: 6 } as never];
+    const ts = world.map.tileSize;
+    for (let wy = by0; wy <= by1; wy += ts * 0.5) {
+      for (let wx = bx0; wx <= bx1; wx += ts * 0.5) {
+        const tx = Math.floor(wx / ts);
+        const ty = Math.floor(wy / ts);
+        world.map.tiles[ty * world.map.width + tx] = 2; // TileType.BUILDING
+      }
+    }
+
+    // 建物上空 (z=10m) から建物方向へ吹っ飛び落下させる
+    p1.z = 10;
+    p1.vx = 8;
+    p1.vy = 0;
+    p1.vz = 0;
+    p1.pendingExplosionKill = { attackerId: null, cause: 2 as never, detail: 'explosion' };
+
+    for (let i = 0; i < 180 && p1.alive; i++) {
+      world.step(1 / 60);
+    }
+
+    expect(p1.alive).toBe(false);
+    expect(p1.x).toBeGreaterThan(bx0);
+    expect(p1.z).toBeCloseTo(6, 1);
+    expect(p1.vz).toBe(0);
+    expect((world.playerCorpses[0] as { z?: number } | undefined)?.z).toBeCloseTo(6, 1);
   });
 });

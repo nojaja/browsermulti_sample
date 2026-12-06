@@ -527,4 +527,106 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     applyWorldSyncPayload(guestWorld, buildWorldSyncPayload(hostWorld));
     expect(guestWorld.playerCorpses).toHaveLength(0);
   });
+
+  it('グレネード投擲の高度 (0.25m 精度)・isThrowable・爆破等VFXイベント・fireZones・hazards が同期される', async () => {
+    const peerSync = await import('../src/net/PeerSync');
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+
+    // 1. グレネード投擲 (z=1.25m) が 0.25m 精度・isThrowable=true でスナップショット同期される
+    hostWorld.projectiles.push({
+      id: 'prj_9',
+      ownerId: 'p1',
+      weaponId: 'grenade',
+      x: 100,
+      y: 120,
+      z: 1.25,
+      vx: 8,
+      vy: 0,
+      ttl: 1.8,
+      damage: 120,
+      explosionRadius: 11,
+      isThrowable: true,
+    });
+    const pkt = encodeSnapshotPacket(1, buildHostSnapshotEntities(hostWorld));
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pkt).entities);
+    expect(guestWorld.projectiles).toHaveLength(1);
+    expect(guestWorld.projectiles[0].weaponId).toBe('grenade');
+    expect(guestWorld.projectiles[0].z).toBeCloseTo(1.25, 2);
+    expect(guestWorld.projectiles[0].isThrowable).toBe(true);
+
+    // 2. 爆発・火炎瓶着弾・銃撃・出血・火花・放水等の VFX イベント同期
+    hostWorld.recentExplosions.push({
+      eventId: 1,
+      x: 105,
+      y: 120,
+      z: 0,
+      radius: 11,
+      explosionClass: 'EXPLODE_NORMAL',
+      attackerId: 'p1',
+      detail: 'grenade',
+    });
+    hostWorld.recentMolotovImpacts.push({ x: 110, y: 125 });
+    hostWorld.recentShots.push({ playerId: 'p1', weaponId: 'pistol', x: 95, y: 115 });
+    hostWorld.recentBloodSparks.push({
+      x: 106,
+      y: 121,
+      dirX: 1,
+      dirY: 0,
+      isFatal: true,
+      isCharred: false,
+    });
+    hostWorld.recentSparks.push({ x: 107, y: 122, vx: 2, vy: 1 });
+    hostWorld.recentMeleeHits.push({ attackerId: 'p1', x: 98, y: 118 });
+    hostWorld.recentWaterJets.push({ x: 90, y: 110, angle: 0, rangeMeters: 12 });
+
+    const vfxPayload = (
+      peerSync as unknown as {
+        buildVfxEventsPayload: (w: WorldState) => unknown;
+      }
+    ).buildVfxEventsPayload(hostWorld);
+    expect(vfxPayload).not.toBeNull();
+    (
+      peerSync as unknown as {
+        applyVfxEventsPayload: (w: WorldState, p: unknown) => void;
+      }
+    ).applyVfxEventsPayload(guestWorld, vfxPayload);
+
+    expect(guestWorld.recentExplosions).toHaveLength(1);
+    expect(guestWorld.recentExplosions[0].detail).toBe('grenade');
+    expect(guestWorld.recentMolotovImpacts).toHaveLength(1);
+    expect(guestWorld.recentShots).toHaveLength(1);
+    expect(guestWorld.recentBloodSparks).toHaveLength(1);
+    expect(guestWorld.recentSparks).toHaveLength(1);
+    expect(guestWorld.recentMeleeHits).toHaveLength(1);
+    expect(guestWorld.recentWaterJets).toHaveLength(1);
+
+    // 3. fireZones と hazards が WorldSyncPayload で同期される
+    hostWorld.fireZones.push({
+      id: 'fz_1',
+      x: 110,
+      y: 125,
+      z: 0,
+      radius: 4.5,
+      ttl: 4.2,
+      maxTtl: 5.0,
+      ownerId: 'p1',
+      isWallFire: false,
+      source: 'molotov',
+    });
+    hostWorld.hazards.push({ id: 'hz_1', kind: 'mine', x: 80, y: 90, ownerId: 'p1', armTimer: 0, ttl: 30 });
+    applyWorldSyncPayload(guestWorld, buildWorldSyncPayload(hostWorld));
+    expect(guestWorld.fireZones).toHaveLength(1);
+    expect(guestWorld.fireZones[0].source).toBe('molotov');
+    expect(guestWorld.hazards).toHaveLength(1);
+    expect(guestWorld.hazards[0].kind).toBe('mine');
+  });
 });

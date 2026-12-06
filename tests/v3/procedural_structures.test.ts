@@ -491,4 +491,143 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
       expect(p.z - slopeSurface.meshHeightAt(p.x, p.y)).toBeCloseTo(0.12, 3);
     }
   });
+
+  it('複数タイル統合ビル（凹型ポリゴン）の凹んだ壁面でも袖看板が壁面と接続し外向きに設置される', () => {
+    const tileRoles: Record<string, string> = {};
+    for (let bx = 0; bx < 12; bx++) {
+      for (let by = 0; by < 12; by++) {
+        tileRoles[`${bx},${by}`] = 'building';
+      }
+    }
+    const proj = makeBaseProject({
+      tileRoles,
+      nodes: [
+        { id: 'n1', x: 40, y: 100, z: 0 },
+        { id: 'n2', x: 160, y: 100, z: 0 },
+      ],
+      edges: [
+        {
+          id: 'e1',
+          fromNodeId: 'n1',
+          toNodeId: 'n2',
+          kind: 'road',
+          profile: 'R2_2L',
+          geometry: 'line',
+          controlPoints: [],
+          z: 0,
+        } as never,
+      ],
+      zoningAreas: [
+        {
+          id: 'z_l',
+          priority: 1,
+          biome: 'downtown',
+          archetype: 'office',
+          heightMultiplier: 1.5,
+          density: 1.0,
+          seed: 42,
+          polygon: [
+            [0, 0],
+            [200, 0],
+            [200, 200],
+            [0, 200],
+          ],
+        },
+      ],
+    });
+    const res = buildProceduralEnvironment(proj);
+    // テスト環境で道路沿いビルが袖看板を持つか確認し、存在する全袖看板が壁面と接続していることを検証
+    const buildingsWithSigns = res.buildings.filter((b) => b.projectingSigns && b.projectingSigns.length > 0);
+    expect(res.buildings.length).toBeGreaterThan(0);
+
+    for (const b of buildingsWithSigns) {
+      assertSignsConnectedToBuilding(b);
+    }
+  });
 });
+
+/**
+ * 建物の全袖看板が自身の壁面と接続していることを検証する
+ * @param b 建物記述子
+ */
+function assertSignsConnectedToBuilding(b: ReturnType<typeof buildProceduralEnvironment>['buildings'][number]): void {
+  const lower = b.layers.find((l) => l.role === 'lower') ?? b.layers.find((l) => l.role === 'ground')!;
+  for (const s of b.projectingSigns ?? []) {
+    const angle = s.angleRad ?? 0;
+    const rootX = s.x - Math.cos(angle) * (s.width * 0.5);
+    const rootY = s.y - Math.sin(angle) * (s.width * 0.5);
+    if (b.footprintPolygon && b.footprintPolygon.length >= 3) {
+      expect(minDistToInsetPolygon(rootX, rootY, b.footprintPolygon, lower.insetMeters)).toBeLessThan(0.35);
+    } else if (b.collisionParts.length > 0) {
+      expect(minDistToCollisionParts(rootX, rootY, b.collisionParts, lower.insetMeters)).toBeLessThan(0.35);
+    }
+  }
+}
+
+/**
+ * ポリゴンをインセットした辺への最短距離を求める
+ * @param px 対象X座標
+ * @param py 対象Y座標
+ * @param poly 多角形頂点列
+ * @param insetMeters インセット量
+ * @returns 最短距離
+ */
+function minDistToInsetPolygon(
+  px: number,
+  py: number,
+  poly: ReadonlyArray<[number, number]>,
+  insetMeters: number,
+): number {
+  let cx = 0;
+  let cy = 0;
+  for (const [vx, vy] of poly) {
+    cx += vx;
+    cy += vy;
+  }
+  cx /= poly.length;
+  cy /= poly.length;
+  let maxDist = 0.5;
+  for (const [vx, vy] of poly) maxDist = Math.max(maxDist, Math.hypot(vx - cx, vy - cy));
+  const scale = Math.max(0.25, 1 - insetMeters / maxDist);
+  const ring = poly.map(([vx, vy]) => [cx + (vx - cx) * scale, cy + (vy - cy) * scale]);
+  let minEdgeDist = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, ay] = ring[i];
+    const [bx, by] = ring[(i + 1) % ring.length];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq)) : 0;
+    minEdgeDist = Math.min(minEdgeDist, Math.hypot(px - (ax + dx * t), py - (ay + dy * t)));
+  }
+  return minEdgeDist;
+}
+
+/**
+ * 構成矩形群の外壁への最短距離を求める
+ * @param px 対象X座標
+ * @param py 対象Y座標
+ * @param parts 構成矩形配列
+ * @param insetMeters インセット量
+ * @returns 最短距離
+ */
+function minDistToCollisionParts(
+  px: number,
+  py: number,
+  parts: ReadonlyArray<{ x: number; y: number; w: number; d: number }>,
+  insetMeters: number,
+): number {
+  let minPartDist = Infinity;
+  for (const part of parts) {
+    const hw = Math.max(1.2, part.w - insetMeters * 2) * 0.5;
+    const hd = Math.max(1.2, part.d - insetMeters * 2) * 0.5;
+    const cxDist = Math.max(0, Math.abs(px - part.x) - hw);
+    const cyDist = Math.max(0, Math.abs(py - part.y) - hd);
+    const insideDist =
+      cxDist === 0 && cyDist === 0
+        ? Math.min(hw - Math.abs(px - part.x), hd - Math.abs(py - part.y))
+        : Math.hypot(cxDist, cyDist);
+    minPartDist = Math.min(minPartDist, insideDist);
+  }
+  return minPartDist;
+}

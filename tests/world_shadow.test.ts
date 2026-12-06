@@ -10,15 +10,15 @@ import {
   SHADOW_DIR,
   SHADOW_LENGTH_PER_METER,
 } from '../domain/placement/projectedShadow';
+import type { MapProject } from '../domain/schema/mapSchema';
 import { computeDropShadowOffset } from '../src/engine/LightingShadowSystem';
+import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import {
   buildGrassShadowMesh,
   buildShadowCastersMesh,
   computeModelShadowCaster,
   getWorldShadowMaterial,
 } from '../src/map/WorldShadowBuilder';
-import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
-import type { MapProject } from '../domain/schema/mapSchema';
 
 /**
  * 多角形の面積（符号なし）
@@ -135,8 +135,9 @@ describe('ワールドの投影シャドウ (collision_dent_shadow_and_vehicle_t
 });
 
 describe('v3 シーンに建物・高架・草の影を組み込む', () => {
+  const SHIBUYA_MAP_JSON = 'assets/map/v3/shibuya.json';
   it('shibuya のシーンに建物と高架の影（共有マテリアル）と草の影が入り、レンダラはステンシルを有効にする', async () => {
-    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8')) as MapProject;
+    const project = JSON.parse(fs.readFileSync(SHIBUYA_MAP_JSON, 'utf8')) as MapProject;
     const group = new THREE.Group();
     await populateV3SceneGroup(group, project, { version: '1.0', items: {} }, { includePickupMarkers: false });
     const mat = getWorldShadowMaterial();
@@ -160,4 +161,49 @@ describe('v3 シーンに建物・高架・草の影を組み込む', () => {
       expect(fs.readFileSync(f, 'utf8'), f).toMatch(/new THREE\.WebGLRenderer\(\{[^}]*stencil: true/);
     }
   }, 120000);
+
+  it('広場 (plaza) タイル上では WalkSurfaceIndex が広場上面 (+0.12m) を返し、影とタイヤ痕が埋まらない', async () => {
+    const { getProjectWalkSurface } = await import('../domain/road/walkSurface');
+    const { getProjectTerrainSurface } = await import('../domain/road/roadCorridor');
+    const base = JSON.parse(fs.readFileSync(SHIBUYA_MAP_JSON, 'utf8')) as MapProject;
+    const plazaProj: MapProject = {
+      ...base,
+      nodes: [],
+      edges: [],
+      tileRoles: { '25,23': 'plaza', '26,23': 'park' },
+    };
+    const surf = getProjectTerrainSurface(plazaProj);
+    const walk = getProjectWalkSurface(plazaProj);
+    const plazaZ = walk.heightAt(255, 235);
+    const parkZ = walk.heightAt(265, 235);
+    expect(plazaZ).not.toBeNull();
+    expect(plazaZ!).toBeCloseTo(surf.meshHeightAt(255, 235) + 0.12, 3);
+    expect(parkZ).not.toBeNull();
+    expect(parkZ!).toBeCloseTo(surf.meshHeightAt(265, 235) + 0.12, 3);
+  });
+
+  it('tileRoles 未指定で自動配置された公園タイル上でも WalkSurfaceIndex と WorldState が +0.12m を返す', async () => {
+    const { getProjectWalkSurface } = await import('../domain/road/walkSurface');
+    const { getProjectTerrainSurface } = await import('../domain/road/roadCorridor');
+    const { WorldState } = await import('../src/game/WorldState');
+    const base = JSON.parse(fs.readFileSync(SHIBUYA_MAP_JSON, 'utf8')) as MapProject;
+    const parkProj: MapProject = {
+      ...base,
+      nodes: [],
+      edges: [],
+      // tileRoles を空にし、既定の公園 ('park') として自動生成される状況を作る
+      tileRoles: {},
+    };
+    const surf = getProjectTerrainSurface(parkProj);
+    const walk = getProjectWalkSurface(parkProj);
+    const z = walk.heightAt(255, 235);
+    expect(z).not.toBeNull();
+    expect(z ?? 0).toBeCloseTo(surf.meshHeightAt(255, 235) + 0.12, 3);
+
+    const world = new WorldState(
+      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      { project: parkProj },
+    );
+    expect(world.getGroundElevationAt(255, 235)).toBeCloseTo(surf.meshHeightAt(255, 235) + 0.12, 3);
+  });
 });

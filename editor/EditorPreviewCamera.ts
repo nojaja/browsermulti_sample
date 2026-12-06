@@ -33,6 +33,41 @@ export function createEditorPreviewCameraRig(aspect: number, mode: PreviewCamera
 }
 
 /**
+ * エディタ 3D 簡易プレビューのマウスボタンとカメラモードからドラッグ種別を判定する
+ * @param button マウスボタン番号（0=左, 2=右）
+ * @param mode 現在のプレビューカメラモード
+ * @returns 'orbit'（回転・チルト）または 'pan'（平行移動）
+ */
+export function resolveEditor3dDragMode(button: number, mode: PreviewCameraMode): 'orbit' | 'pan' {
+  return button === 0 && mode === 'free' ? 'orbit' : 'pan';
+}
+
+/**
+ * エディタ 3D 簡易プレビューのマウスドラッグ量から方位角・俯角の変化量を算出する
+ * 上半分と下半分で水平ドラッグの回転方向符号を反転し、マウス移動方向と直感的に一致させる。
+ * @param dxPx 水平ドラッグ量（px）
+ * @param dyPx 垂直ドラッグ量（px）
+ * @param pointerClientY ポインタのクライアント Y 座標
+ * @param viewportTop ビューポート上端 Y 座標
+ * @param viewportHeight ビューポート高さ（px）
+ * @returns 方位角・俯角の変化量（ラジアン）
+ */
+export function computeEditorOrbitDelta(
+  dxPx: number,
+  dyPx: number,
+  pointerClientY: number,
+  viewportTop: number,
+  viewportHeight: number,
+): { deltaYawRad: number; deltaTiltRad: number } {
+  const isTopHalf = pointerClientY < viewportTop + viewportHeight * 0.5;
+  const yawSign = isTopHalf ? 1 : -1;
+  return {
+    deltaYawRad: dxPx * EDITOR_ORBIT_YAW_RAD_PER_PX * yawSign,
+    deltaTiltRad: -dyPx * EDITOR_ORBIT_TILT_RAD_PER_PX,
+  };
+}
+
+/**
  * エディタ 3D 簡易プレビューのカメラ姿勢即時反映
  *
  * 2D 編集と共有するエディタの注視点とビューポートサイズをリグへ反映し、補間を即時収束させたカメラを返す。

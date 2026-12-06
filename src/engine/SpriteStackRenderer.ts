@@ -1950,7 +1950,7 @@ export class SpriteStackRenderer {
       }
       this.upgradeCharacterToSpriteStack(cMesh);
       cMesh.visible = true;
-      const cGroundZ = world.getGroundElevationAt(corpse.x, corpse.y);
+      const cGroundZ = corpse.z ?? world.getGroundElevationAt(corpse.x, corpse.y);
       cMesh.position.set(corpse.x, cGroundZ + RENDER_LAYERS.PED.yOffset, corpse.y);
       cMesh.rotation.y = -corpse.angle;
       this.applyCharacterDownedPose(cMesh, true);

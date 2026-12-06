@@ -1,4 +1,10 @@
+import { CHUNK_METERS } from '../../domain/schema/mapSchema';
 import { PLAYER_COLORS, PLAYER_CONFIG } from '../game/constants';
+
+/** 遠距離方向矢印のサイズ・透明度減衰を開始する距離（メートル） */
+const FAR_FADE_START_METERS = 50;
+/** 遠距離方向矢印が完全透明（非表示）になる距離（2チャンク分 = 400m） */
+const FAR_FADE_END_METERS = CHUNK_METERS * 2;
 
 export interface RadarTargetInput {
   id: string;
@@ -109,6 +115,13 @@ export function computeOrbitArrowPositions(
       const ratio = Math.max(0, ind.distanceMeters / Math.max(0.001, proximityThresholdMeters));
       alpha = Math.max(0.15, ratio);
       scale = 0.55 + 0.45 * ratio;
+    } else if (ind.distanceMeters > FAR_FADE_START_METERS) {
+      const farRatio = Math.min(
+        1,
+        (ind.distanceMeters - FAR_FADE_START_METERS) / Math.max(1, FAR_FADE_END_METERS - FAR_FADE_START_METERS),
+      );
+      alpha = Math.max(0, 1 - farRatio);
+      scale = Math.max(0.35, 1 - 0.65 * farRatio);
     }
 
     return {

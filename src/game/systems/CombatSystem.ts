@@ -2022,6 +2022,7 @@ export class CombatSystem {
       playerId: victim.id,
       x: victim.x,
       y: victim.y,
+      z: victim.z,
       angle: victim.angle,
       colorIndex: victim.colorIndex,
       isCharred: Boolean(victim.isCharred),
@@ -2085,6 +2086,8 @@ export class CombatSystem {
     p.pendingExplosionKill = null;
     p.stunTimer = 0;
     p.stunCooldown = 0;
+    p.onFire = false;
+    p.fireTimer = 0;
     p.hp = PLAYER_CONFIG.maxHp;
     p.armor = 0;
     p.alive = true;

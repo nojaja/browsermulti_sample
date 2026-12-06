@@ -626,4 +626,186 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     expect(Math.abs(bot.y - 260)).toBeGreaterThan(1.5);
     expect(Math.abs(ped.y - 260)).toBeGreaterThan(1.0);
   });
+
+  it('ビルの間の袋小路で移動が停滞した場合、スタック検知して脱出方向へ移動する', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    paveArea(world, 240, 240, 310, 310, TileType.SIDEWALK);
+    world.controlPreset = 'casual';
+
+    // コの字型のビル壁を作り、東側が行き止まりになるようにする
+    const ts = world.map.tileSize;
+    for (let ty = Math.floor(252 / ts); ty <= Math.floor(268 / ts); ty++) {
+      for (let tx = Math.floor(268 / ts); tx <= Math.floor(276 / ts); tx++) {
+        if (ty === Math.floor(260 / ts) && tx < Math.floor(272 / ts)) continue;
+        world.map.tiles[ty * world.map.width + tx] = TileType.BUILDING;
+      }
+    }
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.x = 267.0;
+    bot.y = 260.0;
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = 290.0;
+    target.y = 260.0;
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 10;
+
+    for (let i = 0; i < 150; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    // 同じ位置 (267, 260) 付近に張り付いたままにならず、移動距離が確保されていること
+    expect(Math.hypot(bot.x - 267.0, bot.y - 260.0)).toBeGreaterThan(1.8);
+  });
+
+  it('ターゲットが車両に乗っている場合、近距離でも近くの車両に乗って追跡する', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    paveArea(world, 220, 220, 320, 320, TileType.ROAD);
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = 260;
+    bot.y = 260;
+
+    const target = world.addPlayer('p1', 'Driver', false);
+    target.invulnTimer = 999;
+    target.x = 276; // 16m 先（従来なら徒歩追跡距離だが、相手が乗車中）
+    target.y = 260;
+    const targetCar = world.spawnVehicle('sedan', target.x, target.y, 0);
+    targetCar.isNpc = false;
+    targetCar.driverId = target.id;
+    target.vehicleId = targetCar.id;
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 10;
+
+    const botCar = world.spawnVehicle('sports', 260, 263, 0);
+    botCar.isNpc = false;
+
+    for (let i = 0; i < 90; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    expect(bot.vehicleId).toBe(botCar.id);
+  });
+
+  it('斜め壁（45度境界）に沿って移動する際、Botが壁に引っかかってスタックしない', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    prepareFlatTestArena(world, 67, 65, 12, TileType.SIDEWALK);
+    world.controlPreset = 'casual';
+
+    // 階段状（45度斜め）の建物壁を配置（bot の進行方向を斜めに遮る）
+    const ts = world.map.tileSize;
+    for (let k = 0; k < 6; k++) {
+      const tx = Math.floor((268 + k * 4) / ts);
+      const ty = Math.floor((252 + k * 4) / ts);
+      world.map.tiles[ty * world.map.width + tx] = TileType.BUILDING;
+    }
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = 266.0;
+    bot.y = 256.0;
+    bot.z = world.getGroundElevationAt(bot.x, bot.y);
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = 290.0;
+    target.y = 276.0;
+    target.z = world.getGroundElevationAt(target.x, target.y);
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 10;
+
+    for (let i = 0; i < 120; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+    expect(Math.hypot(bot.x - 266.0, bot.y - 256.0)).toBeGreaterThan(5.0);
+  });
+
+  it('車両乗車中のBotは、狭い道で車両通過が困難な場合に降車して徒歩でターゲットへ向かう', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    paveArea(world, 220, 220, 330, 330, TileType.ROAD);
+    world.controlPreset = 'casual';
+
+    // y=260 の狭い通路（幅約 2.2m）を残し、南北に長いビル壁を配置して迂回もできないようにする
+    world.map.buildingBoxes = [
+      { minX: 270, maxX: 276, minY: 180, maxY: 258.9 },
+      { minX: 270, maxX: 276, minY: 261.1, maxY: 340 },
+    ];
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = 267;
+    bot.y = 260;
+    bot.z = world.getGroundElevationAt(bot.x, bot.y);
+    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    car.driverId = bot.id;
+    bot.vehicleId = car.id;
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = 284;
+    target.y = 260;
+    target.z = world.getGroundElevationAt(target.x, target.y);
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 10;
+
+    for (let i = 0; i < 180; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+    }
+
+    expect(bot.vehicleId).toBeNull();
+  });
+
+  it('歩行中のBotは進行方向に車両があって進めない場合、ジャンプして乗り越えるかその車両に乗る', () => {
+    const world = makeWorld();
+    world.vehicles.clear();
+    prepareFlatTestArena(world, 67, 65, 12, TileType.ROAD);
+    world.controlPreset = 'casual';
+
+    // 左右を建物タイルで挟んだ通路に横向き車両を置いて道を塞ぐ（A*探索範囲外まで延長）
+    const ts = world.map.tileSize;
+    for (let tx = Math.floor(216 / ts); tx <= Math.floor(316 / ts); tx++) {
+      world.map.tiles[Math.floor(256 / ts) * world.map.width + tx] = TileType.BUILDING;
+      world.map.tiles[Math.floor(264 / ts) * world.map.width + tx] = TileType.BUILDING;
+    }
+
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    bot.activeWeaponIndex = 1;
+    bot.x = 260;
+    bot.y = 262;
+    bot.z = world.getGroundElevationAt(bot.x, bot.y);
+
+    // すぐ東（1.8m 先、通路 y=260..264 の中央）に運転手付きの車両を配置して進路を完全に塞ぐ
+    const blocker = world.spawnVehicle('sedan', 261.8, 262.0, Math.PI / 2);
+    blocker.driverId = 'npc_dummy';
+
+    const target = world.addPlayer('p1', 'Target', false);
+    target.invulnTimer = 999;
+    target.x = 276;
+    target.y = 262;
+    target.z = world.getGroundElevationAt(target.x, target.y);
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 10;
+
+    let jumped = false;
+    for (let i = 0; i < 60; i++) {
+      world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+      world.step(1 / 60);
+      if (bot.vz > 0.5 || bot.vehicleId !== null) jumped = true;
+    }
+    expect(jumped).toBe(true);
+  });
 });
