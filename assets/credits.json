@@ -250,7 +250,7 @@
     "notes": "18 slices 24x50px burned"
   },
   {
-    "assetPath": "assets/vehicles/gang_car_slices.png",
+    "assetPath": "assets/vehicles/hansya_car_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
     "sourceUrl": "-",
@@ -260,7 +260,7 @@
     "notes": "14 slices 22x42px outline-stripped"
   },
   {
-    "assetPath": "assets/ui/icon_gang_car.png",
+    "assetPath": "assets/ui/icon_hansya_car.png",
     "category": "ui",
     "sourceName": "Self-made (Baked from Sprite Stack)",
     "sourceUrl": "-",
@@ -270,7 +270,7 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
-    "assetPath": "assets/vehicles/gang_car_burned_slices.png",
+    "assetPath": "assets/vehicles/hansya_car_burned_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (Procedural Burned)",
     "sourceUrl": "-",

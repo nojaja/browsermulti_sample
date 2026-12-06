@@ -489,8 +489,8 @@
         ]
       }
     },
-    "vehicles/gang_car": {
-      "path": "assets/vehicles/gang_car_slices.png",
+    "vehicles/hansya_car": {
+      "path": "assets/vehicles/hansya_car_slices.png",
       "category": "vehicle",
       "sliceW": 22,
       "sliceH": 42,
