@@ -4,6 +4,7 @@ import { InputAction, type InputManager } from './InputManager';
 const LARGE_BTN_CLASS = 'touch-btn touch-btn-large';
 const FIRE_STICK_DEADZONE = 10;
 const FIRE_OUTER_RADIUS_DEFAULT = 38;
+const FIRE_TRIGGER_RATIO_PLAN_E = 0.65;
 const FIRE_PREVIEW_DEADZONE_PLAN_E = 4;
 const FIRE_KNOB_MAX_RADIUS = 18;
 const BRAKE_REVERSE_THRESHOLD = 20;
@@ -331,7 +332,7 @@ export class TouchOverlay {
     const { x: dx, y: dy } = mapPointerOffsetToStick(rawDx, rawDy, this.rotated90);
     const dist = Math.hypot(dx, dy);
     const isPlanEOnFoot = this.controlMode === PLAN_E_MODE && !this.inVehicle;
-    const fireThreshold = isPlanEOnFoot ? this.fireOuterRadius : FIRE_STICK_DEADZONE;
+    const fireThreshold = isPlanEOnFoot ? this.fireOuterRadius * FIRE_TRIGGER_RATIO_PLAN_E : FIRE_STICK_DEADZONE;
     if (isPlanEOnFoot ? dist <= fireThreshold : dist < fireThreshold) {
       this.updateFireStickDeadzone(dx, dy, dist, isPlanEOnFoot);
       return;

@@ -2775,13 +2775,10 @@ export class GameApp {
     };
     /**
      * 処理名: スライド型ホットバーモード判定
-     * 処理概要: 案Aまたは案Eのように横スライド式ホットバーを使うモードかを返す。
+     * 処理概要: タッチデバイス時に全方式で横スライド式ホットバーを有効とするかを返す。
      * @returns スライド式ホットバー使用時は true
      */
-    const isSlideHotbar = () => {
-      const m = this.touchOverlay.getControlMode();
-      return m === 'plan_a' || m === 'plan_e';
-    };
+    const isSlideHotbar = () => detectTouchDevice();
     let hotbarTapPointerId: number | null = null;
     let hotbarTapX = 0;
     let hotbarTapY = 0;
