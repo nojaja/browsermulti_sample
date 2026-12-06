@@ -2,6 +2,7 @@ import { ACTOR_COLLISION_RADIUS, type ActorRole, type ActorRoleConfig, getActorR
 import { PLAYER_CONFIG, type WeaponId } from './constants';
 import type { NpcPedRole, NpcPedState } from './npc/NpcTypes';
 import type { CombatantState, KillCause } from './rules/GameRules';
+import { WorldActor } from './WorldActor';
 
 export interface PendingExplosionKill {
   attackerId: string | null;
@@ -34,7 +35,7 @@ export interface CharacterActorInit {
   weapons?: WeaponSlot[];
   activeWeaponIndex?: number;
   fireCooldown?: number;
-  gangId?: string;
+  hansyaId?: string;
 }
 
 /**
@@ -135,20 +136,9 @@ export function resolveSlidingStep(
  * プレイヤー・Bot・NPC 歩行者が継承する共通キャラクター基底クラス。
  * 座標・Z軸物理・HP/アーマー・状態異常・武器スロット・乗降・手配度などを一元管理する。
  */
-export abstract class CharacterActor {
-  id: string;
-  numericId?: number;
+export abstract class CharacterActor extends WorldActor {
   role: ActorRole;
-  x: number;
-  y: number;
-  z: number;
-  vz: number;
-  vx: number;
-  vy: number;
-  angle: number;
   radius: number;
-  hp: number;
-  maxHp: number;
   armor: number;
   alive: boolean;
   downed: boolean;
@@ -164,8 +154,6 @@ export abstract class CharacterActor {
   stunCooldown: number;
   vehicleRamCooldown: number;
 
-  onFire: boolean;
-  fireTimer: number;
   shockProgress: number;
   isShockedThisTick: boolean;
   isCharred: boolean;
@@ -182,9 +170,10 @@ export abstract class CharacterActor {
   wantedLevel: number;
   crimeScore: number;
   wantedCooldownTimer: number;
+  lastCrimeX: number | null;
+  lastCrimeY: number | null;
 
-  gangId?: string;
-  lastDamageBy: string | null;
+  hansyaId?: string;
   pendingExplosionKill: PendingExplosionKill | null;
 
   /**
@@ -195,20 +184,24 @@ export abstract class CharacterActor {
    */
   constructor(init: CharacterActorInit) {
     const cfg = getActorRoleConfig(init.role);
-    this.id = init.id;
-    this.numericId = init.numericId;
+    const maxHp = init.maxHp ?? cfg.maxHp;
+    const hp = init.hp ?? maxHp;
+    super({
+      id: init.id,
+      numericId: init.numericId,
+      x: init.x,
+      y: init.y,
+      z: init.z,
+      vz: init.vz,
+      vx: init.vx,
+      vy: init.vy,
+      angle: init.angle,
+      hp,
+      maxHp,
+    });
     this.role = init.role;
-    this.x = init.x;
-    this.y = init.y;
-    this.z = init.z ?? 0;
-    this.vz = init.vz ?? 0;
-    this.vx = init.vx ?? 0;
-    this.vy = init.vy ?? 0;
-    this.angle = init.angle ?? 0;
     this.radius = ACTOR_COLLISION_RADIUS;
 
-    this.maxHp = init.maxHp ?? cfg.maxHp;
-    this.hp = init.hp ?? this.maxHp;
     this.armor = init.armor ?? 0;
     this.alive = init.alive ?? true;
     this.downed = init.downed ?? false;
@@ -224,8 +217,6 @@ export abstract class CharacterActor {
     this.stunCooldown = 0;
     this.vehicleRamCooldown = 0;
 
-    this.onFire = false;
-    this.fireTimer = 0;
     this.shockProgress = 0;
     this.isShockedThisTick = false;
     this.isCharred = false;
@@ -243,9 +234,18 @@ export abstract class CharacterActor {
     this.wantedLevel = 0;
     this.crimeScore = 0;
     this.wantedCooldownTimer = 0;
+    this.lastCrimeX = null;
+    this.lastCrimeY = null;
 
-    this.gangId = init.gangId;
-    this.lastDamageBy = null;
+    this.hansyaId = init.hansyaId;
+  }
+
+  /**
+   * 生存判定（WorldActor 実装）。
+   * @returns 生存している場合は true
+   */
+  override get isAlive(): boolean {
+    return this.alive;
   }
 
   /**
@@ -325,7 +325,7 @@ export abstract class CharacterActor {
    * @param attackerId 攻撃者ID（環境ダメージ等の場合は null）
    * @returns 実際に適用されたダメージ総量（アーマー吸収含む）
    */
-  applyDamage(amount: number, attackerId: string | null): number {
+  override applyDamage(amount: number, attackerId: string | null): number {
     if (!this.alive || this.invulnTimer > 0 || amount <= 0) return 0;
     this.lastDamageBy = attackerId;
     let remaining = amount;
@@ -448,18 +448,6 @@ export abstract class CharacterActor {
     const isFallingOntoRoof = this.vz <= 0 && this.z >= carTopZ - 0.35 && this.z <= carTopZ + 0.05;
     if (isFallingOntoRoof) return true;
     return this.z <= groundZ && carTopZ >= groundZ && this.z >= carTopZ - 0.35;
-  }
-
-  /**
-   * 水没状態判定。
-   * 接地状態で水タイルに入っているか判定する。
-   * 溺死・水没ダメージ判定を共通化するため。
-   * @param groundZ 足元の地面高度
-   * @param isWaterTile 足元が水タイルかどうか
-   * @returns 水没している場合は true
-   */
-  isWaterSubmerged(groundZ: number, isWaterTile: boolean): boolean {
-    return this.z <= groundZ + 0.1 && isWaterTile;
   }
 
   /**
@@ -621,7 +609,7 @@ export interface NpcPedestrianActorInit {
   timer?: number;
   weaponId?: WeaponId;
   fireCooldown?: number;
-  gangId?: string;
+  hansyaId?: string;
   sourceVehicleId?: string | null;
   targetId?: string | null;
   targetX?: number;
@@ -673,7 +661,7 @@ export class NpcPedestrianActor extends CharacterActor {
       timer: init.timer ?? 0,
       weapons: [{ id: weaponId, ammo: Infinity }],
       fireCooldown: init.fireCooldown ?? 0,
-      gangId: init.gangId,
+      hansyaId: init.hansyaId,
     });
     this.state = init.state ?? 'walk';
     this.sourceVehicleId = init.sourceVehicleId;

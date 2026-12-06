@@ -400,8 +400,8 @@ export const VEHICLE_BLUEPRINTS = [
     }),
   },
   {
-    id: 'gang_car',
-    name: '勢力専用車',
+    id: 'hansya_car',
+    name: '反社勢専用車',
     generateDamaged: false,
     ...buildVehicleViews({
       w: 22, l: 42, h: 14,

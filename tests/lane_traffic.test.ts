@@ -4,7 +4,7 @@ import { VEHICLES } from '../src/game/constants';
 import { GameRandom } from '../src/game/GameRandom';
 import { decidePreferRightLane, PREFER_RIGHT_LANE_PROBABILITY } from '../src/game/npc/LaneDriving';
 import { findTrafficLightAt, getTrafficLightState } from '../src/game/npc/RoadNavigation';
-import type { VehicleEntity, WorldState } from '../src/game/WorldState';
+import type { VehicleActor, WorldState } from '../src/game/WorldState';
 import { CROSS_CENTER as C, crossRoads, gedge, gnode, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 
 /** R2_4L の車線の中心（左 = 0 番 = 路肩側） */
@@ -20,7 +20,7 @@ const LANE1 = 1.625;
  * @param preferRight - 右車線を好むか
  * @returns 車両
  */
-function spawnCar(world: WorldState, x: number, y: number, angle: number, preferRight = false): VehicleEntity {
+function spawnCar(world: WorldState, x: number, y: number, angle: number, preferRight = false): VehicleActor {
   const v = world.npcManager.spawnNpcVehicle('sedan', x, y, angle);
   if (!v.aiDriver) throw new Error('aiDriver がありません');
   v.aiDriver.preferRightLane = preferRight;
@@ -156,7 +156,7 @@ describe('車両は車道の上にだけ出現する（緊急車両を含む）'
    * @param v - 車両
    * @returns 距離 [m]
    */
-  const laneDist = (world: WorldState, v: VehicleEntity) => world.laneNetwork?.nearestLane(v.x, v.y)?.dist ?? Infinity;
+  const laneDist = (world: WorldState, v: VehicleActor) => world.laneNetwork?.nearestLane(v.x, v.y)?.dist ?? Infinity;
 
   it('一般交通は車線の中心に、車線の向きで出現する', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));

@@ -38,8 +38,8 @@ export const DEFAULT_BIOME_SPAWNS: Record<BiomeId, BiomeSpawnConfig> = {
     ped_density: 950,
     car_multiplier: 1.0,
     ped_multiplier: 1.0,
-    gang_car_ratio: 120,
-    gang_char_ratio: 140,
+    hansya_car_ratio: 120,
+    hansya_char_ratio: 140,
   },
   shinjuku_west: {
     car_density: 800,
@@ -65,7 +65,7 @@ export const DEFAULT_BIOME_SPAWNS: Record<BiomeId, BiomeSpawnConfig> = {
     car_multiplier: 1.0,
     ped_multiplier: 1.0,
     mugger_ratio: 90,
-    gang_char_ratio: 150,
+    hansya_char_ratio: 150,
   },
   bay_warehouse: {
     car_density: 550,
@@ -73,7 +73,7 @@ export const DEFAULT_BIOME_SPAWNS: Record<BiomeId, BiomeSpawnConfig> = {
     car_multiplier: 1.0,
     ped_multiplier: 1.0,
     bad_car_ratio: 550,
-    gang_car_ratio: 150,
+    hansya_car_ratio: 150,
   },
 };
 

@@ -37,7 +37,7 @@
 
 ### 1.3 バイオームと境界補間
 
-* バイオーム定義（ID・名称・表示色・車両/歩行者出現密度・属性比率等）はランタイムにハードコードせず、**MAP のメタ情報（`spec.biomes`）として複数種類を所有・管理**する。歩行者 NPC の出現比率（`policePedRatio`, `carthiefRatio`, `muggerRatio`, `elvisRatio`, `gangCharRatio` 等）もバイオームごとに NPC 種別単位で指定でき、エディタ UI で編集可能とし、ランタイムではゾーン未設定エリアを含めバイオーム設定を歩行者スポーンへ反映する。
+* バイオーム定義（ID・名称・表示色・車両/歩行者出現密度・属性比率等）はランタイムにハードコードせず、**MAP のメタ情報（`spec.biomes`）として複数種類を所有・管理**する。歩行者 NPC の出現比率（`policePedRatio`, `carthiefRatio`, `muggerRatio`, `sideBySideWalkerRatio`, `hansyaCharRatio` 等）もバイオームごとに NPC 種別単位で指定でき、エディタ UI で編集可能とし、ランタイムではゾーン未設定エリアを含めバイオーム設定を歩行者スポーンへ反映する。
 * 各チャンクは `chunkBiomes` により代表バイオーム ID を保持し、ビルド時の各ブロック評価ではチャンクバイオームおよび隣接チャンクとの境界補間を適用する。
 * エディタの 2D/3D プレビューにおける旧アセット自動配置ビル描画（`drawAutoBuildingSilhouettes` / `buildAutoBuildingBoxes`）は廃止し、自動配置シルエットによるタイル濃淡を重ねず手動設定したタイル役割色を均一に表示する。
 
@@ -157,7 +157,7 @@
 
 0. **メタ情報編集・2D 簡易編集・3D 簡易プレビューの切り替え**:
    * ミニ表示対応のナビゲーションドロワーにより、「メタ情報編集」「2D 簡易編集」「3D 簡易プレビュー」を切り替えられる。
-   * **メタ情報編集**: マップの `spec`（`id`, `name`, `description`, `chunksX`, `chunksY`, `seed`, `hasCircularTrain`, 複数バイオーム定義 `biomes`）を編集可能とする。バイオームの歩行者 NPC は **NPC 種別ごとの人数**（市民 `civilianCount`・警官 `policePedCount`・車泥棒 `carthiefCount`・スリ `muggerCount`・エルヴィス `elvisCount`・ギャング `gangCharCount`）で指定する。人数は「そのバイオームにいるプレイヤー周辺に同時に存在させる種別ごとの目標人数」であり、従来の歩行者総密度（`pedDensity`・`pedMultiplier`）と 1000 分率の出現比率（`*Ratio`）は廃止する（総数 = 各人数の合計。全体の安全上限 `MAX_AMBIENT_PEDS` は維持）。ヘッダのサイズ設定入力および旧 `buildingStyle`（`v3_glb` 切替）は廃止する。
+   * **メタ情報編集**: マップの `spec`（`id`, `name`, `description`, `chunksX`, `chunksY`, `seed`, `hasCircularTrain`, 複数バイオーム定義 `biomes`）を編集可能とする。バイオームの歩行者 NPC は **NPC 種別ごとの人数**（市民 `civilianCount`・警官 `policePedCount`・車泥棒 `carthiefCount`・スリ `muggerCount`・横並び歩き `sideBySideWalkerCount`・反社勢 `hansyaCharCount`）で指定する。人数は「そのバイオームにいるプレイヤー周辺に同時に存在させる種別ごとの目標人数」であり、従来の歩行者総密度（`pedDensity`・`pedMultiplier`）と 1000 分率の出現比率（`*Ratio`）は廃止する（総数 = 各人数の合計。全体の安全上限 `MAX_AMBIENT_PEDS` は維持）。ヘッダのサイズ設定入力および旧 `buildingStyle`（`v3_glb` 切替）は廃止する。
 1. **マップエディタ：2D 簡易編集モード**
    * ベクター作図ツール準拠の直感的な 2D 画面で、`graph`（ノード・エッジ）、`chunk`（チャンク別バイオーム ID）、`tile`（区画役割・段差モード）、`elevation`（地形標高）、`object`（アイテム配置位置・街灯・自販機・施設・その他アセット。信号機は交差点から自動生成するため配置物から廃止）の 5 レイヤーを排他選択して編集する。左ペインは `object` レイヤー専用（配置オブジェクト種別・その他アセット選択）とし、`object` レイヤー選択時のみ表示する。右パネルは選択オブジェクト詳細（プロパティ＋削除ボタン）と Linter を表示する。
    * **全レイヤー共通の右クリック移動・Delete削除・操作点表示制御**: 2D 編集では「選択・移動」ツールの選択有無にかかわらず、右クリックドラッグで常にキャンバス（カメラ表示位置）を移動できる。各種要素の選択中に `Delete` キーまたはプロパティパネルの削除ボタンで選択物を削除できる（グラフの線削除時にどこにも接続されなくなった交差点ノードも同時に削除する）。また、グラフの操作点は `graph` レイヤー選択時のみ表示し、他レイヤーでは非表示とする。

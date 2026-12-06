@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game/rules/GameRules';
+import type { TransitVehicle } from '../src/game/VehicleActor';
 import { WorldState } from '../src/game/WorldState';
 import { findOpenFlatArea } from './helpers/openArea';
 
@@ -164,13 +165,13 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
       threatReaction: 'none',
       crewDeployed: false,
     };
-    bus.passengersCount = 2;
+    (bus as TransitVehicle).passengersCount = 2;
 
     world.explodeVehicle(bus, 'EXPLODE_NORMAL', 'p1');
 
     expect(bus.exploded).toBe(true);
     expect(bus.driverId).toBeNull();
-    expect(bus.passengersCount).toBe(0);
+    expect((bus as TransitVehicle).passengersCount).toBe(0);
     const deadPeds = world.npcManager.pedestrians.filter((p) => !p.alive && p.isCharred);
     expect(deadPeds).toHaveLength(3); // 運転手1 + 乗客2
   });

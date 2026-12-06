@@ -1,6 +1,6 @@
 import { TileType } from '../../map/MapData';
 import { VEHICLES } from '../constants';
-import type { VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 
 export const PATHFIND_CELL_SIZE = 2.0;
 export const PATHFIND_MAX_TARGET_DIST = 60.0;
@@ -176,7 +176,7 @@ class MinScoreHeap {
  * @param v 車両エンティティ
  * @returns 事前計算済み障害物プロキシ
  */
-function buildVehicleProxy(v: VehicleEntity): VehicleObstacleProxy {
+function buildVehicleProxy(v: VehicleActor): VehicleObstacleProxy {
   const spec = VEHICLES[v.category];
   const halfL = spec.lengthMeters * 0.5;
   const halfW = spec.widthMeters * 0.5;
@@ -284,7 +284,7 @@ export class BotPathfinder {
     x2: number,
     y2: number,
     clearanceRadius: number,
-    nearbyVehicles: VehicleEntity[],
+    nearbyVehicles: VehicleActor[],
     initialZ?: number,
   ): boolean {
     const proxies = nearbyVehicles.map(buildVehicleProxy);

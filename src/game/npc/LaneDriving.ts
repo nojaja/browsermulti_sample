@@ -1,7 +1,7 @@
 import { type LaneNetwork, type LanePath, lanePointAt, projectOnLane } from '../../../domain/road/laneNetwork';
 import type { TrafficLightZone } from '../../map/MapData';
 import { VEHICLES } from '../constants';
-import type { VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
 
 /**
@@ -82,7 +82,7 @@ export function snapToLane(
  * @param minX 探索下限X座標
  * @returns minX 以上の先頭インデックス
  */
-export function findVehicleLowerBoundX(list: readonly VehicleEntity[], minX: number): number {
+export function findVehicleLowerBoundX(list: readonly VehicleActor[], minX: number): number {
   let lo = 0;
   let hi = list.length;
   while (lo < hi) {
@@ -105,7 +105,7 @@ interface AheadVehicle {
  * 車線走行の制御
  */
 export class LaneDriver {
-  private sortedVehicles: readonly VehicleEntity[] | null = null;
+  private sortedVehicles: readonly VehicleActor[] | null = null;
 
   /**
    * @param world ワールド（車線ネットワーク・車両・信号・乱数）
@@ -113,14 +113,14 @@ export class LaneDriver {
    */
   constructor(
     private readonly world: WorldState,
-    private readonly steer: (v: VehicleEntity, angle: number, speed: number, dt: number) => void,
+    private readonly steer: (v: VehicleActor, angle: number, speed: number, dt: number) => void,
   ) {}
 
   /**
    * フレーム内のX座標ソート済み車両リストをセットする（二分探索＋スイープ用）。
    * @param vehicles X座標昇順の車両配列（解除時は null）
    */
-  setSortedVehicles(vehicles: readonly VehicleEntity[] | null): void {
+  setSortedVehicles(vehicles: readonly VehicleActor[] | null): void {
     this.sortedVehicles = vehicles;
   }
 
@@ -131,7 +131,7 @@ export class LaneDriver {
    * @param initial 現在の経路
    * @returns 更新後の経路と弧長
    */
-  private advancePathIfNeeded(v: VehicleEntity, net: LaneNetwork, initial: LanePath): { path: LanePath; s: number } {
+  private advancePathIfNeeded(v: VehicleActor, net: LaneNetwork, initial: LanePath): { path: LanePath; s: number } {
     const ai = v.aiDriver;
     let path = initial;
     let s = projectOnLane(path, v.x, v.y).s;
@@ -156,7 +156,7 @@ export class LaneDriver {
    * @param dt 経過時間 [s]
    * @returns 車線走行を行った場合は true（車線から外れていれば false で従来の操舵に任せる）
    */
-  drive(v: VehicleEntity, maxSpd: number, dt: number): boolean {
+  drive(v: VehicleActor, maxSpd: number, dt: number): boolean {
     const net = this.world.laneNetwork;
     const ai = v.aiDriver;
     if (!net || !ai) return false;
@@ -197,7 +197,7 @@ export class LaneDriver {
    * @param net 車線ネットワーク
    * @returns 経路（近くに車線が無ければ null）
    */
-  private ensurePath(v: VehicleEntity, net: LaneNetwork): LanePath | null {
+  private ensurePath(v: VehicleActor, net: LaneNetwork): LanePath | null {
     const ai = v.aiDriver;
     if (!ai) return null;
     const cur = ai.laneId ? net.paths.get(ai.laneId) : undefined;
@@ -217,7 +217,7 @@ export class LaneDriver {
    * 交差点の進路の取り消し
    * @param v 車両
    */
-  private clearRoute(v: VehicleEntity): void {
+  private clearRoute(v: VehicleActor): void {
     const ai = v.aiDriver;
     if (!ai) return;
     ai.laneRouteEdgeId = null;
@@ -286,7 +286,7 @@ export class LaneDriver {
    * @param net 車線ネットワーク
    * @param path 車線
    */
-  private decideRoute(v: VehicleEntity, net: LaneNetwork, path: LanePath): void {
+  private decideRoute(v: VehicleActor, net: LaneNetwork, path: LanePath): void {
     const ai = v.aiDriver;
     if (!ai) return;
     const list = this.collectRouteOptions(net, path);
@@ -305,7 +305,7 @@ export class LaneDriver {
    * @param path 車線または接続路
    * @returns 経路 ID（無ければ null）
    */
-  private pickNext(v: VehicleEntity, path: LanePath): string | null {
+  private pickNext(v: VehicleActor, path: LanePath): string | null {
     const net = this.world.laneNetwork;
     if (!net || path.next.length === 0) return null;
     if (path.kind === 'connector') return path.next[0];
@@ -336,7 +336,7 @@ export class LaneDriver {
    * @returns 希望する車線番号
    */
   private resolveDesiredLaneIndex(
-    v: VehicleEntity,
+    v: VehicleActor,
     path: LanePath,
     s: number,
     maxSpd: number,
@@ -373,7 +373,7 @@ export class LaneDriver {
    * @returns 移った後の経路と弧長
    */
   private selectLane(
-    v: VehicleEntity,
+    v: VehicleActor,
     net: LaneNetwork,
     path: LanePath,
     s: number,
@@ -405,7 +405,7 @@ export class LaneDriver {
    * @param lane 車線変更先
    * @returns 空いていれば true
    */
-  private isLaneClear(v: VehicleEntity, lane: LanePath): boolean {
+  private isLaneClear(v: VehicleActor, lane: LanePath): boolean {
     const s = projectOnLane(lane, v.x, v.y).s;
     const maxR = 25;
     const maxRSq = maxR * maxR;
@@ -431,12 +431,12 @@ export class LaneDriver {
    * @returns 空いていれば true
    */
   private isLaneClearSorted(
-    v: VehicleEntity,
+    v: VehicleActor,
     lane: LanePath,
     s: number,
     maxR: number,
     maxRSq: number,
-    sorted: readonly VehicleEntity[],
+    sorted: readonly VehicleActor[],
   ): boolean {
     const maxX = v.x + maxR;
     for (let i = findVehicleLowerBoundX(sorted, v.x - maxR); i < sorted.length && sorted[i].x <= maxX; i++) {
@@ -457,7 +457,7 @@ export class LaneDriver {
    * @param other 他車両
    * @returns 塞いでいれば true
    */
-  private isVehicleBlockingLane(lane: LanePath, s: number, other: VehicleEntity): boolean {
+  private isVehicleBlockingLane(lane: LanePath, s: number, other: VehicleActor): boolean {
     const hit = projectOnLane(lane, other.x, other.y);
     return hit.dist < 2 && hit.s - s > -LANE_CHANGE_CLEAR_BEHIND && hit.s - s < LANE_CHANGE_CLEAR_AHEAD;
   }
@@ -472,7 +472,7 @@ export class LaneDriver {
    * @returns 車間距離（経路外なら Infinity）
    */
   private measureAheadGap(
-    o: VehicleEntity,
+    o: VehicleActor,
     path: LanePath,
     next: LanePath | undefined,
     s: number,
@@ -498,7 +498,7 @@ export class LaneDriver {
    */
   private pickCloserAhead(
     best: AheadVehicle | null,
-    o: VehicleEntity,
+    o: VehicleActor,
     path: LanePath,
     next: LanePath | undefined,
     s: number,
@@ -519,7 +519,7 @@ export class LaneDriver {
    * @param s 弧長
    * @returns 車間と前の車の速度（いなければ null）
    */
-  private findVehicleAhead(v: VehicleEntity, net: LaneNetwork, path: LanePath, s: number): AheadVehicle | null {
+  private findVehicleAhead(v: VehicleActor, net: LaneNetwork, path: LanePath, s: number): AheadVehicle | null {
     const myHalf = VEHICLES[v.category].lengthMeters / 2;
     const nextId = v.aiDriver?.laneNextId ?? path.next[0];
     const next = nextId ? net.paths.get(nextId) : undefined;
@@ -550,14 +550,14 @@ export class LaneDriver {
    * @returns 車間と前の車の速度（いなければ null）
    */
   private findVehicleAheadSorted(
-    v: VehicleEntity,
+    v: VehicleActor,
     path: LanePath,
     next: LanePath | undefined,
     s: number,
     myHalf: number,
     maxR: number,
     maxRSq: number,
-    sorted: readonly VehicleEntity[],
+    sorted: readonly VehicleActor[],
   ): AheadVehicle | null {
     let best: AheadVehicle | null = null;
     const maxX = v.x + maxR;
@@ -584,7 +584,7 @@ export class LaneDriver {
    * @returns 目標速度 [m/s]
    */
   private targetSpeed(
-    v: VehicleEntity,
+    v: VehicleActor,
     net: LaneNetwork,
     path: LanePath,
     s: number,
@@ -611,7 +611,7 @@ export class LaneDriver {
    * @param dt 経過時間
    * @returns 速度の上限 [m/s]
    */
-  private stopLineSpeed(v: VehicleEntity, net: LaneNetwork, path: LanePath, s: number, dt: number): number {
+  private stopLineSpeed(v: VehicleActor, net: LaneNetwork, path: LanePath, s: number, dt: number): number {
     const ai = v.aiDriver;
     if (!ai || path.kind !== 'lane' || path.stopS === null) return Infinity;
     const front = s + VEHICLES[v.category].lengthMeters / 2;
@@ -658,7 +658,7 @@ export class LaneDriver {
    * @param ahead 前の車
    * @param dt 経過時間
    */
-  private trackBlocked(v: VehicleEntity, speed: number, ahead: AheadVehicle | null, dt: number): void {
+  private trackBlocked(v: VehicleActor, speed: number, ahead: AheadVehicle | null, dt: number): void {
     const ai = v.aiDriver;
     if (!ai) return;
     const blocked = speed < 0.2 && ahead !== null && ahead.gap < FOLLOW_GAP + 1 && ahead.speed < 0.2;
@@ -676,7 +676,7 @@ export class LaneDriver {
    * @param v 車両
    * @returns あれば true
    */
-  private hasFreeSideLane(v: VehicleEntity): boolean {
+  private hasFreeSideLane(v: VehicleActor): boolean {
     const net = this.world.laneNetwork;
     const path = v.aiDriver?.laneId ? net?.paths.get(v.aiDriver.laneId) : undefined;
     if (!net || !path || path.kind !== 'lane') return false;
@@ -694,7 +694,7 @@ export class LaneDriver {
    * @param s 弧長
    * @returns 点
    */
-  private pointAhead(v: VehicleEntity, net: LaneNetwork, path: LanePath, s: number): { x: number; y: number } {
+  private pointAhead(v: VehicleActor, net: LaneNetwork, path: LanePath, s: number): { x: number; y: number } {
     if (s <= path.length) return lanePointAt(path, s);
     const nextId = v.aiDriver?.laneNextId ?? this.pickNext(v, path);
     const next = nextId ? net.paths.get(nextId) : undefined;

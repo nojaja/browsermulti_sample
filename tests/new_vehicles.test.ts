@@ -74,7 +74,7 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
       good_car_ratio: 0,
       bad_car_ratio: 1000,
       police_car_ratio: 0,
-      gang_car_ratio: 0,
+      hansya_car_ratio: 0,
     } as unknown as MapZone;
     const picked = new Set<VehicleCategory>();
     for (let i = 0; i < 1000; i++) picked.add(world.npcManager.pickCategoryForZone(zone, i / 1000));

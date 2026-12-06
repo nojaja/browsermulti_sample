@@ -39,7 +39,7 @@
    - `h` キー押下でホームポジション（他カメラモードと同じ回転角度 `yaw = 0` および初期チルト角）へリセットする。
    - 3D 簡易プレビュー上でマウス位置から地形表面との交点 $(x, y)$ を求め、画面左下 `#status-coords` をリアルタイム更新する。
 3. **バイオーム定義 (`spec.biomes`) の NPC 人数指定への完全移行**
-   - `pedDensity` / `pedMultiplier` および 1000 分率の `*Ratio` を廃止し、`civilianCount` を含む 6 種別（`civilianCount`, `policePedCount`, `carthiefCount`, `muggerCount`, `elvisCount`, `gangCharCount`）の**目標人数**で指定する方式へ完全移行する。ランタイムの従来 `ped_density` フォールバック処理は削除する。
+   - `pedDensity` / `pedMultiplier` および 1000 分率の `*Ratio` を廃止し、`civilianCount` を含む 6 種別（`civilianCount`, `policePedCount`, `carthiefCount`, `muggerCount`, `sideBySideWalkerCount`, `hansyaCharCount`）の**目標人数**で指定する方式へ完全移行する。ランタイムの従来 `ped_density` フォールバック処理は削除する。
 4. **信号機のプロシージャル生成化と配置物レイヤー廃止**
    - 配置物レイヤーの `traffic_light` を廃止し、`domain/road/trafficSignals.ts` による交差点プロシージャル生成（`layer4PropPlacements` および `trafficLightZones` / `LaneNetwork`）へ一本化。
 5. **高架橋の標高 10m 区切り変更と異種高架の立体交差 (+10m)**
@@ -88,10 +88,10 @@
 5. **操作ガイドのアイテムアイコン 2 倍サイズ化**
    - `.controls-help-pickup-icon` を `22px` → `44px`（2 倍）へ拡大する。
 
-## 6. 2026-12-06 追加改修（ギャング制御・マルチ同期・X-Ray・広場影/タイヤ痕）
+## 6. 2026-12-06 追加改修（反社勢制御・マルチ同期・X-Ray・広場影/タイヤ痕）
 
-1. **バイオーム別ギャング発生制御の徹底**
-   - `NpcTrafficManager.resolveEffectiveZone` の既定 `gang_car_ratio` を `0` に変更し、`ped_counts.gang_member === 0` のバイオームではギャング車両および降車ギャングも発生させない。`shibuya.json` の `shibuya_neon` からも `gangCarRatio` を削除する。
+1. **バイオーム別反社勢発生制御の徹底**
+   - `NpcTrafficManager.resolveEffectiveZone` の既定 `hansya_car_ratio` を `0` に変更し、`ped_counts.hansya_member === 0` のバイオームでは反社勢車両および降車反社勢も発生させない。`shibuya.json` の `shibuya_neon` からも `hansyaCarRatio` を削除する。
 2. **マルチプレイ VFX/SFX・投擲物・ハザード・延焼同期の補完**
    - バイナリスナップショットの `z` 精度を `1m` → `0.25m` へ向上し、グレネード/火炎瓶の `isThrowable` を復元する。
    - `VFX_EVENTS` パケットにより爆発・火炎瓶着弾・銃撃・出血・火花・近接ヒット・放水をゲストへ即時同期し、`WorldSyncPayload` に `fireZones` と `hazards` を追加する。
@@ -103,7 +103,7 @@
 ## 7. 2026-12-06 追加改修（車両バイオーム設定・公園影/タイヤ痕・カジュアル向き・X-Rayシェーダ検証）
 
 1. **バイオーム定義 (`spec.biomes`) の車両カテゴリ別設定**
-   - `MetaInfoPanel` の各バイオーム行に車両カテゴリ比率（高級・スポーツ `goodCarRatio`、一般・商用 `badCarRatio`、パトカー `policeCarRatio`、ギャング車 `gangCarRatio`）の個別入力欄を追加し、歩行者 NPC と同様にバイオーム単位で個別設定・保存できるようにする。
+   - `MetaInfoPanel` の各バイオーム行に車両カテゴリ比率（高級・スポーツ `goodCarRatio`、一般・商用 `badCarRatio`、パトカー `policeCarRatio`、反社勢車 `hansyaCarRatio`）の個別入力欄を追加し、歩行者 NPC と同様にバイオーム単位で個別設定・保存できるようにする。
    - ランタイム（`V3RuntimeBridge` / `NpcTrafficManager`）は `spec.biomes` で個別設定された比率をそのまま参照して交通車両を抽選・出現させる。
 2. **公園タイル上の影・タイヤ痕表示の完全修正**
    - `WalkSurfaceIndex` は `tileRoles` の明示指定だけでなく、`proceduralStructures` が実際に `park` / `plaza` パッドを配置するブロック（`tileRoles` 未登録の既定 `'park'`、急斜面、重み抽選で公園・広場になったブロック）すべてで `terrain + 0.12m` を返すようにし、公園タイル上の影とタイヤ痕がパッド下面へ埋没しないようにする。
@@ -117,7 +117,7 @@
    - スマホ等のタッチデバイス（`isTouchDevice`）表示時、試合中 HUD 右上（`#hud-fullscreen`）に加えてタイトル・ロビー・ポーズ・リザルト等のオーバーレイ画面上でも右上に最前面の全画面切替ボタン（`#app-fullscreen-btn`）を表示し、ゲーム画面内外を問わず Fullscreen API（`requestFullscreen` / `webkitRequestFullscreen` および `exitFullscreen`）で全体表示と解除を切り替えられるようにする。
    - `fullscreenchange` / `webkitfullscreenchange` を監視してボタン表記を同期し、ビューポート回転・レンダラーリサイズを再適用する。全画面突入時は対応端末で横画面ロックを試行する。
 2. **バイオーム定義 (`spec.biomes`) の車両発生台数による個別設定**
-   - `MetaInfoPanel` の各バイオーム行から従来の車両密度（`carDensity`）および比率（`...Ratio`）入力欄を廃止し、歩行者 NPC と同様に発生する台数で指定する 4 種別（`goodCarCount`：高級・スポーツ台数、`badCarCount`：一般・商用車台数、`policeCarCount`：パトカー台数、`gangCarCount`：ギャング車台数）の個別入力欄を設ける。
+   - `MetaInfoPanel` の各バイオーム行から従来の車両密度（`carDensity`）および比率（`...Ratio`）入力欄を廃止し、歩行者 NPC と同様に発生する台数で指定する 4 種別（`goodCarCount`：高級・スポーツ台数、`badCarCount`：一般・商用車台数、`policeCarCount`：パトカー台数、`hansyaCarCount`：反社勢車台数）の個別入力欄を設ける。
    - ランタイム（`V3RuntimeBridge` / `NpcTrafficManager`）は `car_counts` を参照し、各カテゴリの現在生存台数が目標台数に達するまで `MAX_TRAFFIC_NPCS` の範囲内で補充スポーンする。`v3` マップ JSON（`assets/map/v3/*.json`）も各バイオームの車両台数定義へ移行する。
 
 ## 9. 2026-12-06 追加改修（縦向きカジュアル照準・全端末フルスクリーン・ロケット初回発射ラグ解消）

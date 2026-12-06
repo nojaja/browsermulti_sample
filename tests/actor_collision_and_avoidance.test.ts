@@ -147,7 +147,7 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
     ped2.angle = Math.PI;
 
     // ガードも召喚して同じ場所に置く
-    world.summonGang('p1');
+    world.summonHansya('p1');
     for (const g of world.guards) {
       g.x = spot.x;
       g.y = spot.y;

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { TransitVehicle } from '../src/game/VehicleActor';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
@@ -388,20 +389,20 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 225;
     p1.y = 225;
-    const gz = world.npcManager.getGangZoneAt(225, 225)!;
+    const gz = world.npcManager.getHansyaZoneAt(225, 225)!;
     expect(gz).not.toBeNull();
     world.npcManager.setRespect(p1.id, gz.id, -80); // hate 段階
 
-    const gangCar = world.npcManager.spawnNpcVehicle('gang_car', 230, 225, Math.PI);
-    gangCar.gangId = gz.id;
-    gangCar.aiDriver!.gangId = gz.id;
+    const hansyaCar = world.npcManager.spawnNpcVehicle('hansya_car', 230, 225, Math.PI);
+    hansyaCar.hansyaId = gz.id;
+    hansyaCar.aiDriver!.hansyaId = gz.id;
     for (let i = 0; i < 15; i++) world.step(1 / 60);
 
-    const gangMember = world.npcManager.pedestrians.find(
-      (ped) => ped.role === 'gang_member' && ped.gangId === gz.id && ped.sourceVehicleId === gangCar.id,
+    const hansyaMember = world.npcManager.pedestrians.find(
+      (ped) => ped.role === 'hansya_member' && ped.hansyaId === gz.id && ped.sourceVehicleId === hansyaCar.id,
     );
-    expect(gangMember).toBeDefined();
-    expect(gangMember!.weaponId).toBe(gz.weapons.hate);
+    expect(hansyaMember).toBeDefined();
+    expect(hansyaMember!.weaponId).toBe(gz.weapons.hate);
   });
 
   it('バス停停車中のバスへ待機NPCが乗車し、プレイヤー運転のタクシー停車で乗客が乗車して5秒後降車・運賃付与', () => {
@@ -411,7 +412,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     p1.x = busStop.x + 20;
     p1.y = busStop.y + 20;
     const waitingPed = world.npcManager.spawnPedestrian('civilian', busStop.x + 1, busStop.y);
-    const bus = world.npcManager.spawnNpcVehicle('bus', busStop.x, busStop.y, 0);
+    const bus = world.npcManager.spawnNpcVehicle('bus', busStop.x, busStop.y, 0) as TransitVehicle;
     bus.vx = 0;
     bus.vy = 0;
 
@@ -420,7 +421,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     expect(waitingPed.state).toBe('walk'); // 乗車処理で削除されるか非表示化
 
     // タクシー: プレイヤー運転で停車 -> 乗客乗車 -> 5秒経過で降車＆運賃加算
-    const taxi = world.spawnVehicle('taxi', 260, 260, 0);
+    const taxi = world.spawnVehicle('taxi', 260, 260, 0) as TransitVehicle;
     taxi.driverId = p1.id;
     p1.vehicleId = taxi.id;
     const farePed = world.npcManager.spawnPedestrian('civilian', 262, 260);
@@ -445,11 +446,12 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
     // 列車を駅 Entry ゾーンの手前に配置して走行させ、減速→停車→再加速を確認
     const st = world.map.trainStations[0];
-    world.train.x = st.entry.x + 2;
-    world.train.y = st.entry.y + st.entry.h / 2;
-    world.train.angle = 0;
+    const rail = world.getRailVehicle()!;
+    rail.x = st.entry.x + 2;
+    rail.y = st.entry.y + st.entry.h / 2;
+    rail.angle = 0;
     for (let i = 0; i < 120; i++) world.step(1 / 60);
-    expect(['entry', 'stop', 'platform', 'exit', 'cruise']).toContain(world.train.stationPhase);
+    expect(['entry', 'stop', 'platform', 'exit', 'cruise']).toContain(rail.stationPhase);
   }, 60000);
 
   it('救命士は死亡状態(dead)になった市民の現場でも即帰還せず、患者のもとへ移動して蘇生(alive=true)させる', () => {
@@ -620,7 +622,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       world.applyInput(p1.id, { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
     }
-    expect(bus.passengersCount).toBeGreaterThanOrEqual(1);
+    expect((bus as TransitVehicle).passengersCount).toBeGreaterThanOrEqual(1);
 
     // 乗客乗車後に ENTER_EXIT で降車できる
     world.applyInput(p1.id, { seq: 100, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });

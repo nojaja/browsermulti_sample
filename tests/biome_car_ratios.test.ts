@@ -28,7 +28,7 @@ function createBiomeCarCountProject(): MapProject {
           goodCarCount: 2,
           badCarCount: 3,
           policeCarCount: 1,
-          gangCarCount: 0,
+          hansyaCarCount: 0,
           civilianCount: 0,
         },
       ],
@@ -39,7 +39,7 @@ function createBiomeCarCountProject(): MapProject {
 }
 
 describe('バイオーム定義 (spec.biomes) の車両台数個別設定', () => {
-  it('MetaInfoPanel は車両密度欄を持たず、高級・一般・パトカー・ギャング車の台数入力欄を持つ', () => {
+  it('MetaInfoPanel は車両密度欄を持たず、高級・一般・パトカー・反社勢車の台数入力欄を持つ', () => {
     const proj = createBiomeCarCountProject();
     const store = new MapEditorStore(proj);
     const ctrl = new EditorLayerController(store);
@@ -50,17 +50,17 @@ describe('バイオーム定義 (spec.biomes) の車両台数個別設定', () =
     const goodInput = container.querySelector<HTMLInputElement>('.meta-biome-good-car');
     const badInput = container.querySelector<HTMLInputElement>('.meta-biome-bad-car');
     const policeInput = container.querySelector<HTMLInputElement>('.meta-biome-police-car');
-    const gangInput = container.querySelector<HTMLInputElement>('.meta-biome-gang-car');
+    const hansyaInput = container.querySelector<HTMLInputElement>('.meta-biome-hansya-car');
 
     expect(goodInput).not.toBeNull();
     expect(badInput).not.toBeNull();
     expect(policeInput).not.toBeNull();
-    expect(gangInput).not.toBeNull();
+    expect(hansyaInput).not.toBeNull();
 
     expect(goodInput?.value).toBe('2');
     expect(badInput?.value).toBe('3');
     expect(policeInput?.value).toBe('1');
-    expect(gangInput?.value).toBe('0');
+    expect(hansyaInput?.value).toBe('0');
 
     if (policeInput) {
       policeInput.value = '4';
@@ -87,13 +87,13 @@ describe('バイオーム定義 (spec.biomes) の車両台数個別設定', () =
     const spawned = Array.from(world.vehicles.values()).filter((v) => v.isNpc && v.category !== 'bus');
     const goodCount = spawned.filter((v) => v.category === 'sports' || v.category === 'taxi').length;
     const policeCount = spawned.filter((v) => v.category === 'police').length;
-    const gangCount = spawned.filter((v) => v.category === 'gang_car').length;
-    const badCount = spawned.length - goodCount - policeCount - gangCount;
+    const hansyaCount = spawned.filter((v) => v.category === 'hansya_car').length;
+    const badCount = spawned.length - goodCount - policeCount - hansyaCount;
 
     expect(goodCount).toBe(2);
     expect(badCount).toBe(3);
     expect(policeCount).toBe(1);
-    expect(gangCount).toBe(0);
+    expect(hansyaCount).toBe(0);
   });
 
   it('全車両台数が 0 のバイオームでは自然交通車両をスポーンしない', () => {
@@ -101,7 +101,7 @@ describe('バイオーム定義 (spec.biomes) の車両台数個別設定', () =
     proj.spec.biomes[0].goodCarCount = 0;
     proj.spec.biomes[0].badCarCount = 0;
     proj.spec.biomes[0].policeCarCount = 0;
-    proj.spec.biomes[0].gangCarCount = 0;
+    proj.spec.biomes[0].hansyaCarCount = 0;
 
     const world = new WorldState(
       { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: true, maxWantedLevel: 4 },

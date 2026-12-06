@@ -224,7 +224,7 @@ export function resolveActiveWeaponHud(
   };
 }
 
-export type ActiveBuffType = 'armor' | 'double_damage' | 'fast_reload' | 'electro' | 'invuln' | 'invis' | 'gang';
+export type ActiveBuffType = 'armor' | 'double_damage' | 'fast_reload' | 'electro' | 'invuln' | 'invis' | 'hansya';
 
 export interface ActiveBuffHudItem {
   type: ActiveBuffType;
@@ -306,8 +306,8 @@ export function resolveActiveBuffsHud(input: ActiveBuffInput): ActiveBuffHudItem
   }
   if (input.guardCount > 0) {
     items.push({
-      type: 'gang',
-      label: 'Gang',
+      type: 'hansya',
+      label: 'Hansya',
       color: '#a855f7',
       symbol: '👥',
       valueText: `${input.guardCount}`,

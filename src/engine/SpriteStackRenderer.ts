@@ -130,7 +130,7 @@ const VEHICLE_SKID_SIZE: Record<VehicleCategory, SkidSize> = {
   apc: 'huge',
   land_roamer: 'big',
   armed_land_roamer: 'big',
-  gang_car: 'medium',
+  hansya_car: 'medium',
   // 提供車種は類似車種と同じ規模（宣伝トラック=truck、軽トラック=compact、郵便配達バン=tv_van）
   adtruck: 'huge',
   kei_truck: 'small',
@@ -685,7 +685,7 @@ export class SpriteStackRenderer {
   /**
    * ロール別外見情報取得
    *
-   * 警察・救急・消防・ギャング・一般市民などのロールと ID から適切なアセットキーと色を決定する。
+   * 警察・救急・消防・反社勢・一般市民などのロールと ID から適切なアセットキーと色を決定する。
    * 役職ごとの識別性と一般市民のバリエーションを確保するため。
    * @param role アクターロール
    * @param id アクター識別子
@@ -701,7 +701,7 @@ export class SpriteStackRenderer {
     if (role === 'firefighter') {
       return { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0xdc2626 };
     }
-    if (role === 'gang_member' || role === 'agent') {
+    if (role === 'hansya_member' || role === 'agent') {
       return { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0x475569 };
     }
     const useSuit = id.charCodeAt(id.length - 1) % 2 === 0;
@@ -1434,6 +1434,7 @@ export class SpriteStackRenderer {
     const activeVehicleIds = this.activeIdsBuf;
     activeVehicleIds.clear();
     for (const v of world.vehicles.values()) {
+      if (v.isRailVehicle()) continue;
       activeVehicleIds.add(v.id);
       if (
         hideIfOutOfRenderRange(
@@ -2186,8 +2187,9 @@ export class SpriteStackRenderer {
    * @description 稼働中の環状列車の位置と向きを更新する（範囲外は非表示）。
    */
   private syncTrain(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
-    if (!world.train.active) return;
-    if (isOutOfRenderRange(world.train.x, world.train.y, camX, camY, hasCam)) {
+    const train = world.getRailVehicle();
+    if (!train?.active) return;
+    if (isOutOfRenderRange(train.x, train.y, camX, camY, hasCam)) {
       if (this.trainGroup) this.trainGroup.visible = false;
       return;
     }
@@ -2197,9 +2199,9 @@ export class SpriteStackRenderer {
     }
     this.upgradeVehicleToSpriteStack(this.trainGroup, 'train');
     this.trainGroup.visible = true;
-    const trGroundZ = world.getGroundElevationAt(world.train.x, world.train.y);
-    this.trainGroup.position.set(world.train.x, trGroundZ + 0.4, world.train.y);
-    this.trainGroup.rotation.y = -world.train.angle;
+    const trGroundZ = world.getGroundElevationAt(train.x, train.y);
+    this.trainGroup.position.set(train.x, trGroundZ + 0.4, train.y);
+    this.trainGroup.rotation.y = -train.angle;
   }
 
   /**

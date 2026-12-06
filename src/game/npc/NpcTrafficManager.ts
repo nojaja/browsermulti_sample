@@ -20,10 +20,11 @@ import {
   SPAWN_MIN_DIST,
 } from '../config/npcConfig';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../constants';
+import { TransitVehicle } from '../VehicleActor';
 import type {
   INpcVehicleManager as NpcVehicleManager,
   PlayerEntity,
-  VehicleEntity,
+  VehicleActor,
   IWorldState as WorldState,
 } from '../WorldTypes';
 import { findVehicleLowerBoundX, LaneDriver, snapToLane } from './LaneDriving';
@@ -49,7 +50,7 @@ const CATEGORY_DEFAULT_DRIVER_ROLE: Partial<Record<VehicleCategory, NpcDriverRol
   bus: 'bus_driver',
   taxi: 'taxi_driver',
   tv_van: 'tv_crew',
-  gang_car: 'gang',
+  hansya_car: 'hansya',
 };
 
 const POLICE_DRIVER_ROLES = new Set<NpcDriverRole>(['police', 'swat', 'agent', 'military']);
@@ -72,8 +73,8 @@ export class NpcTrafficManager {
   private busSpawnTimer = 0;
   /** 車線走行（v3 マップの通常交通） */
   private readonly laneDriver: LaneDriver;
-  private readonly sirenVehiclesBuf: VehicleEntity[] = [];
-  private readonly sortedVehiclesBuf: VehicleEntity[] = [];
+  private readonly sirenVehiclesBuf: VehicleActor[] = [];
+  private readonly sortedVehiclesBuf: VehicleActor[] = [];
   private readonly sortedPedsBuf: Array<NpcVehicleManager['pedestrians'][number]> = [];
   private readonly alivePlayersBuf: Array<{
     id: string;
@@ -177,15 +178,15 @@ export class NpcTrafficManager {
       good_car_ratio: 350,
       bad_car_ratio: 400,
       police_car_ratio: 100,
-      gang_car_ratio: 0,
+      hansya_car_ratio: 0,
       carthief_ratio: 0,
       ped_density: biomeSpawn.ped_density,
       mugger_ratio: 0,
-      elvis_ratio: 0,
-      gang_char_ratio: 0,
+      side_by_side_walker_ratio: 0,
+      hansya_char_ratio: 0,
       police_ped_ratio: 0,
     };
-    const disableGang = biomeSpawn.ped_counts?.gang_member === 0;
+    const disableHansya = biomeSpawn.ped_counts?.hansya_member === 0;
     return {
       ...base,
       car_density: base.car_density === 0 ? 0 : biomeSpawn.car_density,
@@ -193,11 +194,11 @@ export class NpcTrafficManager {
       good_car_ratio: biomeSpawn.good_car_ratio ?? base.good_car_ratio,
       bad_car_ratio: biomeSpawn.bad_car_ratio ?? base.bad_car_ratio,
       police_car_ratio: biomeSpawn.police_car_ratio ?? base.police_car_ratio,
-      gang_car_ratio: disableGang ? 0 : (biomeSpawn.gang_car_ratio ?? base.gang_car_ratio),
+      hansya_car_ratio: disableHansya ? 0 : (biomeSpawn.hansya_car_ratio ?? base.hansya_car_ratio),
       carthief_ratio: biomeSpawn.carthief_ratio ?? 0,
       mugger_ratio: biomeSpawn.mugger_ratio ?? 0,
-      elvis_ratio: biomeSpawn.elvis_ratio ?? 0,
-      gang_char_ratio: biomeSpawn.gang_char_ratio ?? 0,
+      side_by_side_walker_ratio: biomeSpawn.side_by_side_walker_ratio ?? 0,
+      hansya_char_ratio: biomeSpawn.hansya_char_ratio ?? 0,
       police_ped_ratio: biomeSpawn.police_ped_ratio ?? 0,
     };
   }
@@ -222,14 +223,14 @@ export class NpcTrafficManager {
   /**
    * ゾーンに応じた車両カテゴリの抽選
    * 概要: マップゾーンの各種車両出現比率と乱数値に基づいてスポーンする車両カテゴリを抽選する
-   * 理由: 地区の雰囲気（高級車・一般車・パトカー・ギャング車）を交通流に反映させるため
+   * 理由: 地区の雰囲気（高級車・一般車・パトカー・反社勢車）を交通流に反映させるため
    * @param zone - マップゾーン（null の場合はセダンを返す）
    * @param roll - 0〜1の乱数値
    * @returns 抽選された車両カテゴリ
    */
   pickCategoryForZone(zone: MapZone | null, roll: number): VehicleCategory {
     if (!zone) return 'sedan';
-    const total = zone.good_car_ratio + zone.bad_car_ratio + zone.police_car_ratio + zone.gang_car_ratio;
+    const total = zone.good_car_ratio + zone.bad_car_ratio + zone.police_car_ratio + zone.hansya_car_ratio;
     if (total <= 0) return 'sedan';
     let r = (roll % 1) * total;
     if (r < zone.good_car_ratio) {
@@ -244,7 +245,7 @@ export class NpcTrafficManager {
     if (r < zone.police_car_ratio) {
       return 'police';
     }
-    return 'gang_car';
+    return 'hansya_car';
   }
 
   /**
@@ -282,7 +283,7 @@ export class NpcTrafficManager {
     angle: number,
     roleOverride?: NpcDriverRole,
     placeOnLane = false,
-  ): VehicleEntity {
+  ): VehicleActor {
     // 車両は車道の車線の上にだけ出現させる（npc_vehicle_ai_spec.md §7.5。ロードブロックは道路を塞ぐ向きに置くため除く）
     const snapped = placeOnLane && this.world.laneNetwork ? snapToLane(this.world.laneNetwork, x, y) : null;
     if (snapped) {
@@ -299,8 +300,8 @@ export class NpcTrafficManager {
     v.driverId = `npc_${v.id}`;
 
     const role: NpcDriverRole = roleOverride ?? CATEGORY_DEFAULT_DRIVER_ROLE[category] ?? 'civilian';
-    const gz = category === 'gang_car' ? this.manager.getGangZoneAt(x, y) : null;
-    v.gangId = gz?.id;
+    const gz = category === 'hansya_car' ? this.manager.getHansyaZoneAt(x, y) : null;
+    v.hansyaId = gz?.id;
 
     const seq = this.manager.allocateSeq();
     v.aiDriver = {
@@ -312,13 +313,13 @@ export class NpcTrafficManager {
       useCarWeapon: false,
       isAggressivePersonality: seq % 5 === 0,
       isDummyTraffic: !isPoliceRole,
-      gangId: gz?.id,
+      hansyaId: gz?.id,
       targetEntityId: null,
       stateTimer: 0,
       stopLineCooldown: 0,
       lastTileKey: '',
-      threatSearch: category === 'gang_car' ? 'line_of_sight' : 'none',
-      threatReaction: category === 'gang_car' ? 'attack' : 'none',
+      threatSearch: category === 'hansya_car' ? 'line_of_sight' : 'none',
+      threatReaction: category === 'hansya_car' ? 'attack' : 'none',
       crewDeployed: false,
       missionOrder: null,
       blockedTime: 0,
@@ -344,7 +345,7 @@ export class NpcTrafficManager {
    * @param v - 対象車両エンティティ
    * @returns 実効最高速度
    */
-  getEffectiveMaxSpeed(v: VehicleEntity): number {
+  getEffectiveMaxSpeed(v: VehicleActor): number {
     const spec = VEHICLES[v.category];
     let maxSpd = spec.maxSpeed;
     if (v.isNpc && v.aiDriver) {
@@ -385,15 +386,15 @@ export class NpcTrafficManager {
 
   /**
    * 危険イベント発生範囲内のNPC車両1台にパニック反応を適用する
-   * 概要: ギャングは降車交戦、一般ドライバーは半数が暴走・半数が降車逃走を行う
+   * 概要: 反社勢は降車交戦、一般ドライバーは半数が暴走・半数が降車逃走を行う
    * 理由: 反応分岐を分離し notifyDangerEvent の複雑度を下げるため
    * @param v - NPC車両
    * @param sourceId - イベント発生源ID
    */
-  private applyDangerReactionToVehicle(v: VehicleEntity, sourceId: string | null): void {
+  private applyDangerReactionToVehicle(v: VehicleActor, sourceId: string | null): void {
     const ai = v.aiDriver;
     if (!ai) return;
-    if (ai.role === 'gang') {
+    if (ai.role === 'hansya') {
       v.aiControlMode = 'physics';
       this.manager.pedManager.ejectDriverAsPedestrian(v, 'combat', sourceId);
       return;
@@ -417,7 +418,7 @@ export class NpcTrafficManager {
    * @param v - 奪取された車両エンティティ
    * @param thiefId - 奪取したプレイヤーID
    */
-  handleCarjack(v: VehicleEntity, thiefId: string): void {
+  handleCarjack(v: VehicleActor, thiefId: string): void {
     if (!v.aiDriver) return;
     this.manager.pedManager.ejectDriverForCarjack(v, thiefId, thiefId);
     v.isNpc = false;
@@ -432,7 +433,7 @@ export class NpcTrafficManager {
    * 理由: 爆発後の車両残骸からAI状態や音声を完全に切り離し視覚的な焼死演出を行うため
    * @param v - 爆発した車両エンティティ
    */
-  handleVehicleExploded(v: VehicleEntity): void {
+  handleVehicleExploded(v: VehicleActor): void {
     if (v.driverId && !this.world.players.has(v.driverId)) {
       const ped = this.manager.pedManager.ejectDriverAsPedestrian(v, 'walk', null);
       if (ped) {
@@ -442,7 +443,7 @@ export class NpcTrafficManager {
         this.manager.killPedestrian(ped);
       }
     }
-    if (v.passengersCount && v.passengersCount > 0) {
+    if (v instanceof TransitVehicle && v.passengersCount > 0) {
       const count = Math.min(v.passengersCount, 8);
       for (let i = 0; i < count; i++) {
         const ped = this.manager.spawnPedestrian('civilian', v.x, v.y);
@@ -516,7 +517,7 @@ export class NpcTrafficManager {
    * @param players - 生存プレイヤー座標配列
    * @returns デスポーンすべきなら true
    */
-  private shouldDespawnNpcVehicle(v: VehicleEntity, players: Array<{ x: number; y: number }>): boolean {
+  private shouldDespawnNpcVehicle(v: VehicleActor, players: Array<{ x: number; y: number }>): boolean {
     if (v.exploded || !v.isNpc || v.aiDriver?.state === 'responding_emergency') return false;
     let minDistSq = Infinity;
     for (const p of players) {
@@ -629,7 +630,7 @@ export class NpcTrafficManager {
     if (category === 'bus' || category === 'ambulance' || category === 'firetruck') return null;
     if (category === 'sports' || category === 'taxi') return 'good_car';
     if (category === 'police') return 'police';
-    if (category === 'gang_car') return 'gang_car';
+    if (category === 'hansya_car') return 'hansya_car';
     return 'bad_car';
   }
 
@@ -642,7 +643,7 @@ export class NpcTrafficManager {
       good_car: 0,
       bad_car: 0,
       police: 0,
-      gang_car: 0,
+      hansya_car: 0,
     };
     let total = 0;
     for (const v of this.world.vehicles.values()) {
@@ -670,7 +671,7 @@ export class NpcTrafficManager {
   ): VehicleCategory {
     if (bucket === 'good_car') return (roll * 10) % 2 < 1 ? 'sports' : 'taxi';
     if (bucket === 'police') return 'police';
-    if (bucket === 'gang_car') return 'gang_car';
+    if (bucket === 'hansya_car') return 'hansya_car';
     const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van', 'adtruck', 'kei_truck', 'postvan'];
     const cat = badPool[Math.floor((roll * 100) % badPool.length)];
     return cat === 'adtruck' && !this.canSpawnAdtruckAt(sx, sy) ? 'sedan' : cat;
@@ -680,12 +681,16 @@ export class NpcTrafficManager {
    * バケットごとの目標出現台数を解決する。
    * @param bucket 車両バケット種別
    * @param counts カテゴリ別目標台数
-   * @param disableGang ギャング無効フラグ
+   * @param disableHansya 反社勢無効フラグ
    * @returns 目標出現台数
    */
-  private resolveBucketTargetCount(bucket: keyof BiomeCarCounts, counts: BiomeCarCounts, disableGang: boolean): number {
+  private resolveBucketTargetCount(
+    bucket: keyof BiomeCarCounts,
+    counts: BiomeCarCounts,
+    disableHansya: boolean,
+  ): number {
     if (bucket === 'police' && !this.world.laneNetwork) return 0;
-    if (bucket === 'gang_car' && disableGang) return 0;
+    if (bucket === 'hansya_car' && disableHansya) return 0;
     return Math.max(0, counts[bucket]);
   }
 
@@ -702,13 +707,13 @@ export class NpcTrafficManager {
     counts: BiomeCarCounts,
     biomeSpawn: BiomeSpawnConfig,
   ): void {
-    const buckets: Array<keyof BiomeCarCounts> = ['good_car', 'bad_car', 'police', 'gang_car'];
+    const buckets: Array<keyof BiomeCarCounts> = ['good_car', 'bad_car', 'police', 'hansya_car'];
     const { byBucket, total } = this.countAliveTrafficCarsByBucket();
     let currentTotal = total;
     let spawned = 0;
-    const disableGang = biomeSpawn.ped_counts?.gang_member === 0;
+    const disableHansya = biomeSpawn.ped_counts?.hansya_member === 0;
     for (const bucket of buckets) {
-      const target = this.resolveBucketTargetCount(bucket, counts, disableGang);
+      const target = this.resolveBucketTargetCount(bucket, counts, disableHansya);
       while (byBucket[bucket] < target && currentTotal < MAX_TRAFFIC_NPCS && spawned < 6) {
         if (!this.trySpawnVehicleForBucket(anchor, spawned, bucket)) break;
         byBucket[bucket]++;
@@ -895,8 +900,8 @@ export class NpcTrafficManager {
       cop: 0,
       car_thief: 0,
       mugger: 0,
-      elvis: 0,
-      gang_member: 0,
+      side_by_side_walker: 0,
+      hansya_member: 0,
     };
     let total = 0;
     for (const p of this.manager.pedestrians) {
@@ -920,7 +925,14 @@ export class NpcTrafficManager {
     effectiveZone: MapZone | null,
     counts: BiomePedCounts,
   ): void {
-    const roles: Array<keyof BiomePedCounts> = ['civilian', 'cop', 'car_thief', 'mugger', 'elvis', 'gang_member'];
+    const roles: Array<keyof BiomePedCounts> = [
+      'civilian',
+      'cop',
+      'car_thief',
+      'mugger',
+      'side_by_side_walker',
+      'hansya_member',
+    ];
     const { byRole: currentByRole, total } = this.countAlivePedRoles();
     let aliveTotal = total;
     let spawned = 0;
@@ -962,9 +974,9 @@ export class NpcTrafficManager {
 
       const role =
         fixedRole ?? this.manager.pedManager.pickPedRoleForZone(effectiveZone, (seed * 0.29) % 1, biomeSpawn);
-      const gz = role === 'gang_member' ? this.manager.getGangZoneAt(pos.sx, pos.sy) : null;
-      const weapon: WeaponId = role === 'cop' || role === 'gang_member' ? 'pistol' : 'fist';
-      const ped = this.manager.spawnPedestrian(role, pos.sx, pos.sy, gz?.id ?? effectiveZone?.gangId, weapon);
+      const gz = role === 'hansya_member' ? this.manager.getHansyaZoneAt(pos.sx, pos.sy) : null;
+      const weapon: WeaponId = role === 'cop' || role === 'hansya_member' ? 'pistol' : 'fist';
+      const ped = this.manager.spawnPedestrian(role, pos.sx, pos.sy, gz?.id ?? effectiveZone?.hansyaId, weapon);
       ped.angle = this.manager.pedManager.pickSidewalkWalkAngle(pos.tx, pos.ty, seed);
       return true;
     }
@@ -1113,12 +1125,12 @@ export class NpcTrafficManager {
 
   /**
    * 単一NPC車両のAI操縦更新
-   * 概要: タイマー減算・特別状態・ギャング交戦・通常巡航またはミッション追従を順に評価して車両を操縦する
+   * 概要: タイマー減算・特別状態・反社勢交戦・通常巡航またはミッション追従を順に評価して車両を操縦する
    * 理由: 車両の役割や状況に応じた一貫したAI運転ステートマシンを実行するため
    * @param v - 更新対象のNPC車両エンティティ
    * @param dt - 経過時間（秒）
    */
-  private updateNpcVehicle(v: VehicleEntity, dt: number): void {
+  private updateNpcVehicle(v: VehicleActor, dt: number): void {
     const ai = v.aiDriver;
     if (!ai) return;
     ai.stateTimer = Math.max(0, ai.stateTimer - dt);
@@ -1130,7 +1142,7 @@ export class NpcTrafficManager {
     if (this.handleSpecialAiStates(v, dt)) {
       return;
     }
-    if (ai.role === 'gang' && ai.gangId && this.tryGangVehicleEngagement(v, ai.gangId)) {
+    if (ai.role === 'hansya' && ai.hansyaId && this.tryHansyaVehicleEngagement(v, ai.hansyaId)) {
       return;
     }
     if (v.jammedAccelerator) {
@@ -1154,7 +1166,7 @@ export class NpcTrafficManager {
    * @param v - NPC車両
    * @returns このフレームの更新を終了すべきなら true
    */
-  private shouldSkipNormalAiDrive(v: VehicleEntity): boolean {
+  private shouldSkipNormalAiDrive(v: VehicleActor): boolean {
     const ai = v.aiDriver;
     if (!ai) return true;
     if (v.isBurning && !ai.stayInCar) {
@@ -1177,7 +1189,7 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    * @returns 専用状態として処理完了した場合は true
    */
-  private handleSpecialAiStates(v: VehicleEntity, dt: number): boolean {
+  private handleSpecialAiStates(v: VehicleActor, dt: number): boolean {
     const ai = v.aiDriver;
     if (!ai) return false;
     if (ai.state === 'leaving_scene') {
@@ -1197,7 +1209,7 @@ export class NpcTrafficManager {
    * @param v - 緊急車両
    * @param dt - 経過時間（秒）
    */
-  private updateLeavingSceneVehicle(v: VehicleEntity, dt: number): void {
+  private updateLeavingSceneVehicle(v: VehicleActor, dt: number): void {
     v.sirenActive = false;
     v.braking = false;
     let nearestPlayer: PlayerEntity | null = null;
@@ -1241,7 +1253,7 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    * @returns 車両を停止または徐行制御した場合は true
    */
-  private updateRespondingEmergencyVehicle(v: VehicleEntity, dt: number): boolean {
+  private updateRespondingEmergencyVehicle(v: VehicleActor, dt: number): boolean {
     const ai = v.aiDriver;
     if (!ai) return false;
     const distToTarget = Math.hypot((ai.targetX ?? v.x) - v.x, (ai.targetY ?? v.y) - v.y);
@@ -1266,7 +1278,7 @@ export class NpcTrafficManager {
    * @param ai - AIドライバー状態
    * @param dt - 経過時間（秒）
    */
-  private deployOrLeaveEmergencyScene(v: VehicleEntity, ai: NonNullable<VehicleEntity['aiDriver']>, dt: number): void {
+  private deployOrLeaveEmergencyScene(v: VehicleActor, ai: NonNullable<VehicleActor['aiDriver']>, dt: number): void {
     v.braking = true;
     v.vx *= Math.max(0, 1 - 12 * dt);
     v.vy *= Math.max(0, 1 - 12 * dt);
@@ -1297,7 +1309,7 @@ export class NpcTrafficManager {
    * @returns 判定結果 ('none' | 'slowing' | 'deploy')
    */
   private handleAmbulanceSlowApproach(
-    v: VehicleEntity,
+    v: VehicleActor,
     distToTarget: number,
     stopDist: number,
     dt: number,
@@ -1328,7 +1340,7 @@ export class NpcTrafficManager {
    * 理由: 隊員スポーンループを分離し複雑度を下げるため
    * @param v - 緊急車両
    */
-  private deployEmergencyVehicleCrew(v: VehicleEntity): void {
+  private deployEmergencyVehicleCrew(v: VehicleActor): void {
     const ai = v.aiDriver;
     if (!ai) return;
     if (v.category === 'ambulance') {
@@ -1352,7 +1364,7 @@ export class NpcTrafficManager {
    * @param targetY - 現場目標Y座標（任意）
    */
   private spawnEmergencyCrewPair(
-    v: VehicleEntity,
+    v: VehicleActor,
     role: 'paramedic' | 'firefighter',
     state: 'reviving' | 'firefighting',
     timer: number,
@@ -1372,28 +1384,28 @@ export class NpcTrafficManager {
   }
 
   /**
-   * ギャング車両が敵対プレイヤーを検知した際の停車・降車交戦を処理する
+   * 反社勢車両が敵対プレイヤーを検知した際の停車・降車交戦を処理する
    * 概要: 18m以内の敵対プレイヤーを発見すると停車して友好度に応じた武器で降車交戦する
-   * 理由: ギャング交戦判定を分離しネスト三項演算子を排除するため
-   * @param v - ギャング車両
-   * @param gangId - 勢力ID
+   * 理由: 反社勢交戦判定を分離しネスト三項演算子を排除するため
+   * @param v - 反社勢車両
+   * @param hansyaId - 勢力ID
    * @returns 降車交戦を開始した場合は true
    */
-  private tryGangVehicleEngagement(v: VehicleEntity, gangId: string): boolean {
-    const gz = this.world.map.gangZones.find((g) => g.id === gangId);
+  private tryHansyaVehicleEngagement(v: VehicleActor, hansyaId: string): boolean {
+    const gz = this.world.map.hansyaZones.find((g) => g.id === hansyaId);
     if (!gz) return false;
     for (const p of this.world.players.values()) {
       if (!p.alive) continue;
       const respect = this.manager.getRespect(p.id, gz.id);
       if (respect < -20 && Math.hypot(p.x - v.x, p.y - v.y) < 18) {
-        const weaponId = this.resolveGangWeaponByRespect(respect, gz.weapons);
+        const weaponId = this.resolveHansyaWeaponByRespect(respect, gz.weapons);
         v.braking = true;
         v.vx = 0;
         v.vy = 0;
         const gm = this.manager.pedManager.ejectDriverAsPedestrian(v, 'combat', p.id);
         if (gm) {
           gm.weaponId = weaponId;
-          gm.gangId = gz.id;
+          gm.hansyaId = gz.id;
         }
         return true;
       }
@@ -1402,7 +1414,7 @@ export class NpcTrafficManager {
   }
 
   /**
-   * プレイヤーへの友好度に応じたギャング使用武器を決定する
+   * プレイヤーへの友好度に応じた反社勢使用武器を決定する
    * 概要: 友好度 -75以下で hate、-45以下で angry、それ以外で basic 武器を返す
    * 理由: ネスト三項演算子を排除し武器選択基準を明確にするため
    * @param respect - 友好度
@@ -1412,7 +1424,7 @@ export class NpcTrafficManager {
    * @param weapons.hate - 憎悪時の武器ID
    * @returns 武器ID
    */
-  private resolveGangWeaponByRespect(
+  private resolveHansyaWeaponByRespect(
     respect: number,
     weapons: { basic: WeaponId; angry: WeaponId; hate: WeaponId },
   ): WeaponId {
@@ -1427,7 +1439,7 @@ export class NpcTrafficManager {
    * 理由: 固定加速処理を分離し updateNpcVehicle を簡潔にするため
    * @param v - NPC車両
    */
-  private applyJammedAccelerator(v: VehicleEntity): void {
+  private applyJammedAccelerator(v: VehicleActor): void {
     const spd = this.getEffectiveMaxSpeed(v);
     v.vx = Math.cos(v.angle) * spd;
     v.vy = Math.sin(v.angle) * spd;
@@ -1443,7 +1455,7 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    * @returns 停止状態を維持した場合は true
    */
-  private updateBrakingStopVehicle(v: VehicleEntity, dt: number): boolean {
+  private updateBrakingStopVehicle(v: VehicleActor, dt: number): boolean {
     const ai = v.aiDriver;
     if (!ai) return false;
     if (v.isPoliceNpc && !v.isRoadblock && ai.crewDeployed && !v.policeTargetId) {
@@ -1480,7 +1492,7 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    * @returns 減速待機した場合は true
    */
-  private shouldYieldToNearbySiren(v: VehicleEntity, dt: number): boolean {
+  private shouldYieldToNearbySiren(v: VehicleActor, dt: number): boolean {
     const ai = v.aiDriver;
     if (!ai || ai.aggression || v.category === 'ambulance' || v.category === 'firetruck' || v.isPoliceNpc) {
       return false;
@@ -1524,7 +1536,7 @@ export class NpcTrafficManager {
    * @param isActivePolice - 追跡中の警察車両か
    * @returns いずれかの操舵制御で処理完了した場合は true
    */
-  private driveFallbackSteer(v: VehicleEntity, maxSpd: number, dt: number, isActivePolice: boolean): boolean {
+  private driveFallbackSteer(v: VehicleActor, maxSpd: number, dt: number, isActivePolice: boolean): boolean {
     const ai = v.aiDriver;
     if (!ai) return false;
     if (this.checkCarThiefGoalReached(v)) {
@@ -1548,7 +1560,7 @@ export class NpcTrafficManager {
    * @param v NPC 車両
    * @returns ゴールに到達して暴走を解除した場合は true
    */
-  private checkCarThiefGoalReached(v: VehicleEntity): boolean {
+  private checkCarThiefGoalReached(v: VehicleActor): boolean {
     const ai = v.aiDriver;
     const route = ai?.thiefRoutePoints;
     if (ai?.role !== 'car_thief' || ai.state !== 'panic_drive' || !route || route.length === 0) {
@@ -1579,7 +1591,7 @@ export class NpcTrafficManager {
    * @param dt 経過時間（秒）
    * @returns 経路操舵を行った場合は true
    */
-  private tryDriveCarThiefRoute(v: VehicleEntity, maxSpd: number, dt: number): boolean {
+  private tryDriveCarThiefRoute(v: VehicleActor, maxSpd: number, dt: number): boolean {
     const ai = v.aiDriver;
     const route = ai?.thiefRoutePoints;
     if (ai?.role !== 'car_thief' || ai.state !== 'panic_drive' || !route || route.length === 0) {
@@ -1597,7 +1609,7 @@ export class NpcTrafficManager {
    * @param v - NPC車両
    * @param dt - 経過時間（秒）
    */
-  private driveNpcVehicleForward(v: VehicleEntity, dt: number): void {
+  private driveNpcVehicleForward(v: VehicleActor, dt: number): void {
     const ai = v.aiDriver;
     if (!ai) return;
     v.honking = false;
@@ -1629,7 +1641,7 @@ export class NpcTrafficManager {
    * @param v - NPC車両
    * @returns 車線に沿って走らせるなら true
    */
-  private canDriveOnLane(v: VehicleEntity): boolean {
+  private canDriveOnLane(v: VehicleActor): boolean {
     const ai = v.aiDriver;
     if (!this.world.laneNetwork || !ai || ai.aggression || v.jammedAccelerator) return false;
     if (v.isPoliceNpc && v.policeTargetId) return false;
@@ -1647,7 +1659,7 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    * @returns 操舵を完了した場合は true
    */
-  private tryRoadAlignmentOrMissionSteer(v: VehicleEntity, maxSpd: number, dt: number): boolean {
+  private tryRoadAlignmentOrMissionSteer(v: VehicleActor, maxSpd: number, dt: number): boolean {
     const ai = v.aiDriver;
     if (!ai) return false;
     if ((ai.roadAlignTimer ?? 0) > 0) {
@@ -1681,7 +1693,7 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    * @returns ミッション操舵を実行した場合は true
    */
-  private trySteerByMissionOrder(v: VehicleEntity, maxSpd: number, dt: number): boolean {
+  private trySteerByMissionOrder(v: VehicleActor, maxSpd: number, dt: number): boolean {
     const ai = v.aiDriver;
     if (!ai) return false;
     if (ai.missionOrder === 'goto_area' && ai.targetX !== undefined && ai.targetY !== undefined) {
@@ -1719,7 +1731,7 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    * @returns 停止または操舵を完了した場合は true
    */
-  private followRoadTrafficNavigation(v: VehicleEntity, maxSpd: number, dt: number): boolean {
+  private followRoadTrafficNavigation(v: VehicleActor, maxSpd: number, dt: number): boolean {
     const map = this.world.map;
     const ai = v.aiDriver;
     if (!ai) return false;
@@ -1769,7 +1781,7 @@ export class NpcTrafficManager {
    * @returns 合流操舵を行った場合は true
    */
   private tryMergeToLeftLane(
-    v: VehicleEntity,
+    v: VehicleActor,
     laneInfo: ReturnType<typeof getSameDirectionLaneInfo>,
     arrow: number,
     idx: number,
@@ -1816,7 +1828,7 @@ export class NpcTrafficManager {
    * @returns 物理旋回を実行してフレーム終了する場合は true
    */
   private tryTurnAtRoadArrowTile(
-    v: VehicleEntity,
+    v: VehicleActor,
     arrow: number,
     tx: number,
     ty: number,
@@ -1863,7 +1875,7 @@ export class NpcTrafficManager {
    * @returns 車線中心補正の操舵を行った場合は true
    */
   private avoidRoadsideOrAlignLane(
-    v: VehicleEntity,
+    v: VehicleActor,
     laneInfo: ReturnType<typeof getSameDirectionLaneInfo>,
     tileCenterX: number,
     tileCenterY: number,
@@ -1918,7 +1930,7 @@ export class NpcTrafficManager {
    * @param fastGain - 追跡・緊急操舵用の高ゲイン追従を有効にするか（false時はオーバーシュート防止）
    */
   private steerTowards(
-    v: VehicleEntity,
+    v: VehicleActor,
     desiredAngle: number,
     speed: number,
     dt: number,
@@ -1942,7 +1954,7 @@ export class NpcTrafficManager {
    * @param v - 対象車両エンティティ
    * @returns 前方にアクターが存在すれば true
    */
-  private hasActorAhead(v: VehicleEntity): boolean {
+  private hasActorAhead(v: VehicleActor): boolean {
     const cos = Math.cos(v.angle);
     const sin = Math.sin(v.angle);
 
@@ -1966,7 +1978,7 @@ export class NpcTrafficManager {
    * @param sin 車両角の sin
    * @returns 歩行者がいれば true
    */
-  private hasPedestrianAhead(v: VehicleEntity, cos: number, sin: number): boolean {
+  private hasPedestrianAhead(v: VehicleActor, cos: number, sin: number): boolean {
     const peds = this.sortedPedsBuf;
     let lo = 0;
     let hi = peds.length;
@@ -1997,7 +2009,7 @@ export class NpcTrafficManager {
    * @param sin - 車両角の sin
    * @returns コリドー内なら true
    */
-  private isPointInVehicleCorridor(v: VehicleEntity, tx: number, ty: number, cos: number, sin: number): boolean {
+  private isPointInVehicleCorridor(v: VehicleActor, tx: number, ty: number, cos: number, sin: number): boolean {
     const dx = tx - v.x;
     const dy = ty - v.y;
     const forward = dx * cos + dy * sin;
@@ -2016,13 +2028,13 @@ export class NpcTrafficManager {
    * @returns 接触する他車両（なければ null）
    */
   private findBlockingVehicleInSorted(
-    v: VehicleEntity,
+    v: VehicleActor,
     px: number,
     py: number,
     minDist: number,
     minDistSq: number,
     excludeVehicleId?: string | null,
-  ): VehicleEntity | null {
+  ): VehicleActor | null {
     const list = this.sortedVehiclesBuf;
     const maxX = px + minDist;
     const start = findVehicleLowerBoundX(list, px - minDist);
@@ -2049,12 +2061,12 @@ export class NpcTrafficManager {
    * @returns 接触する他車両（なければ null）
    */
   private findBlockingVehicleNear(
-    v: VehicleEntity,
+    v: VehicleActor,
     px: number,
     py: number,
     minDist: number,
     excludeVehicleId?: string | null,
-  ): VehicleEntity | null {
+  ): VehicleActor | null {
     const minDistSq = minDist * minDist;
     if (this.frameCachesReady) {
       return this.findBlockingVehicleInSorted(v, px, py, minDist, minDistSq, excludeVehicleId);
@@ -2084,7 +2096,7 @@ export class NpcTrafficManager {
    * @returns 合流可能であれば true
    */
   private isLaneClearForMerge(
-    v: VehicleEntity,
+    v: VehicleActor,
     laneCenter: { x: number; y: number },
     headingAngle: number,
     excludeVehicleId?: string | null,
@@ -2111,7 +2123,7 @@ export class NpcTrafficManager {
    * @returns 障害物判定結果オブジェクト
    */
   private isPathBlocked(
-    v: VehicleEntity,
+    v: VehicleActor,
     angle: number,
     maxDist: number,
     excludeVehicleId?: string | null,
@@ -2120,7 +2132,7 @@ export class NpcTrafficManager {
     staticOnly: boolean;
     occupiedVehicleAhead: boolean;
     oppositeOccupiedVehicleAhead: boolean;
-    oppositeVehicle?: VehicleEntity | null;
+    oppositeVehicle?: VehicleActor | null;
   } {
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
@@ -2169,7 +2181,7 @@ export class NpcTrafficManager {
    * @returns 迂回方向情報（見つからない場合は null）
    */
   private findOpenDetourSide(
-    v: VehicleEntity,
+    v: VehicleActor,
     excludeVehicleId?: string | null,
     restrictToSameDirectionLanes = false,
   ): { side: -1 | 1; offsetAngle: number; laneCenter?: { x: number; y: number } } | null {
@@ -2192,7 +2204,7 @@ export class NpcTrafficManager {
    * @returns 迂回方向情報（見つからない場合は null）
    */
   private findSameDirectionLaneDetour(
-    v: VehicleEntity,
+    v: VehicleActor,
     laneInfo: ReturnType<typeof getSameDirectionLaneInfo>,
     excludeVehicleId?: string | null,
   ): { side: -1 | 1; offsetAngle: number; laneCenter?: { x: number; y: number } } | null {
@@ -2223,7 +2235,7 @@ export class NpcTrafficManager {
    * @returns 迂回方向情報（見つからない場合は null）
    */
   private findAngledDetourSide(
-    v: VehicleEntity,
+    v: VehicleActor,
     excludeVehicleId?: string | null,
   ): { side: -1 | 1; offsetAngle: number } | null {
     for (const off of [0.55, 0.95, 1.3]) {
@@ -2246,7 +2258,7 @@ export class NpcTrafficManager {
    * @returns 選択結果（両方塞がれていれば null）
    */
   private resolveDetourSideChoice(
-    v: VehicleEntity,
+    v: VehicleActor,
     leftClear: boolean,
     rightClear: boolean,
     offsetAngle: number,
@@ -2269,7 +2281,7 @@ export class NpcTrafficManager {
    * @param excludeVehicleId - 後方判定から除外する車両ID（任意）
    */
   private applyReverseTurn(
-    v: VehicleEntity,
+    v: VehicleActor,
     dt: number,
     maxSpd: number,
     dir: -1 | 1,
@@ -2297,7 +2309,7 @@ export class NpcTrafficManager {
    * @returns 回避または待機処理を実行した場合は true
    */
   tryObstacleAvoidance(
-    v: VehicleEntity,
+    v: VehicleActor,
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
@@ -2338,7 +2350,7 @@ export class NpcTrafficManager {
    * @returns 回避継続中なら true
    */
   private continueReverseAvoidance(
-    v: VehicleEntity,
+    v: VehicleActor,
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
@@ -2367,7 +2379,7 @@ export class NpcTrafficManager {
    * @param waitHonkBeforeAvoid - 通常交通として車線基準追従するか
    */
   private continueDetourAvoidance(
-    v: VehicleEntity,
+    v: VehicleActor,
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
@@ -2407,7 +2419,7 @@ export class NpcTrafficManager {
    * @param waitHonkBeforeAvoid - 車線限定するか
    */
   private fallbackDetourOrReverse(
-    v: VehicleEntity,
+    v: VehicleActor,
     dir: -1 | 1,
     dt: number,
     maxSpd: number,
@@ -2445,7 +2457,7 @@ export class NpcTrafficManager {
    * @returns 目標迂回角
    */
   private computeDetourTargetAngle(
-    v: VehicleEntity,
+    v: VehicleActor,
     baseAngle: number,
     dir: -1 | 1,
     waitHonkBeforeAvoid: boolean,
@@ -2469,7 +2481,7 @@ export class NpcTrafficManager {
    * 理由: 迂回終了時の共通リセット処理をまとめるため
    * @param ai - AIドライバー状態
    */
-  private finishDetourIfExpired(ai: NonNullable<VehicleEntity['aiDriver']>): void {
+  private finishDetourIfExpired(ai: NonNullable<VehicleActor['aiDriver']>): void {
     if ((ai.avoidanceTimer ?? 0) > 0) return;
     ai.avoidanceMode = 'none';
     ai.avoidanceLaneX = undefined;
@@ -2491,8 +2503,8 @@ export class NpcTrafficManager {
    * @returns 迂回または待機を適用した場合は true
    */
   private tryHandleOppositeVehicleBlocked(
-    v: VehicleEntity,
-    check: { oppositeOccupiedVehicleAhead: boolean; oppositeVehicle?: VehicleEntity | null },
+    v: VehicleActor,
+    check: { oppositeOccupiedVehicleAhead: boolean; oppositeVehicle?: VehicleActor | null },
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
@@ -2520,8 +2532,8 @@ export class NpcTrafficManager {
    * @returns 自車がバックして譲るべきなら true
    */
   private shouldYieldByBacking(
-    v: VehicleEntity,
-    other: VehicleEntity,
+    v: VehicleActor,
+    other: VehicleActor,
     excludeVehicleId: string | null | undefined,
   ): boolean {
     if (other.aiDriver?.avoidanceMode === 'reverse') return false;
@@ -2549,13 +2561,13 @@ export class NpcTrafficManager {
    * @param waitHonkBeforeAvoid - 通常交通のクラクション待機を行うか
    */
   private handleNewlyBlockedVehicle(
-    v: VehicleEntity,
+    v: VehicleActor,
     check: {
       blocked: boolean;
       staticOnly: boolean;
       occupiedVehicleAhead: boolean;
       oppositeOccupiedVehicleAhead: boolean;
-      oppositeVehicle?: VehicleEntity | null;
+      oppositeVehicle?: VehicleActor | null;
     },
     dt: number,
     maxSpd: number,
@@ -2609,8 +2621,8 @@ export class NpcTrafficManager {
    * @param excludeVehicleId - 除外する車両ID
    */
   private beginReverseAvoidance(
-    v: VehicleEntity,
-    ai: NonNullable<VehicleEntity['aiDriver']>,
+    v: VehicleActor,
+    ai: NonNullable<VehicleActor['aiDriver']>,
     dir: -1 | 1,
     dt: number,
     maxSpd: number,
@@ -2636,7 +2648,7 @@ export class NpcTrafficManager {
    * @returns 右側迂回を開始した場合は true
    */
   private tryRightDetourForOppositeTraffic(
-    v: VehicleEntity,
+    v: VehicleActor,
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
@@ -2671,7 +2683,7 @@ export class NpcTrafficManager {
    * @param dt - 経過時間（秒）
    */
   private startDetourAvoidance(
-    v: VehicleEntity,
+    v: VehicleActor,
     side: -1 | 1,
     offsetAngle: number,
     laneCenter: { x: number; y: number } | undefined,
@@ -2700,7 +2712,7 @@ export class NpcTrafficManager {
    * @param maxSpd - 最大速度
    * @returns 復帰操舵を実行中の場合は true
    */
-  private alignVehicleToNearestRoad(v: VehicleEntity, dt: number, maxSpd: number): boolean {
+  private alignVehicleToNearestRoad(v: VehicleActor, dt: number, maxSpd: number): boolean {
     const ai = v.aiDriver;
     if (!ai) return false;
     const map = this.world.map;
@@ -2735,7 +2747,7 @@ export class NpcTrafficManager {
    * @returns 道路外なら null、道路上なら操舵継続可否
    */
   private tryAlignOnCurrentRoadTile(
-    v: VehicleEntity,
+    v: VehicleActor,
     tx: number,
     ty: number,
     dt: number,
@@ -2769,7 +2781,7 @@ export class NpcTrafficManager {
    * @param ty - 現在タイルY座標
    * @returns 最寄り道路タイルの中心座標（見つからない場合は null）
    */
-  private findNearestRoadCenterForAlign(v: VehicleEntity, tx: number, ty: number): { x: number; y: number } | null {
+  private findNearestRoadCenterForAlign(v: VehicleActor, tx: number, ty: number): { x: number; y: number } | null {
     for (let r = 1; r <= 8; r++) {
       const bestOnRing = this.findBestRoadTileOnAlignRing(v, tx, ty, r);
       if (bestOnRing) return bestOnRing;
@@ -2788,7 +2800,7 @@ export class NpcTrafficManager {
    * @returns リング内の最寄り道路タイル中心座標（見つからない場合は null）
    */
   private findBestRoadTileOnAlignRing(
-    v: VehicleEntity,
+    v: VehicleActor,
     tx: number,
     ty: number,
     r: number,
@@ -2831,7 +2843,7 @@ export class NpcTrafficManager {
    * @returns 候補座標と距離（不適格なら null）
    */
   private evaluateRoadAlignTile(
-    v: VehicleEntity,
+    v: VehicleActor,
     rx: number,
     ry: number,
   ): { x: number; y: number; dist: number } | null {
@@ -2867,7 +2879,7 @@ export class NpcTrafficManager {
    * @param church - 教会施設ゾーン
    * @param dt - 経過時間（秒）
    */
-  private updateSingleSpecialVehicle(v: VehicleEntity, church: { x: number; y: number } | undefined, dt: number): void {
+  private updateSingleSpecialVehicle(v: VehicleActor, church: { x: number; y: number } | undefined, dt: number): void {
     if (v.category === 'tv_van' && church) {
       v.antennaAngle = Math.atan2(church.y - v.y, church.x - v.x);
     }
@@ -2886,14 +2898,15 @@ export class NpcTrafficManager {
    * 理由: バス乗車処理を分離し updateSpecialVehicleFeatures の複雑度を下げるため
    * @param v - バス車両
    */
-  private tryBoardBusPassenger(v: VehicleEntity): void {
+  private tryBoardBusPassenger(v: VehicleActor): void {
+    if (!(v instanceof TransitVehicle)) return;
     const atBusStop = this.world.map.facilityZones.some(
       (f) => f.kind === 'bus_stop' && Math.hypot(f.x - v.x, f.y - v.y) <= f.radius,
     );
     if (!atBusStop) return;
     const ped = this.findNearbyBoardableCivilian(v.x, v.y, 6.0);
     if (ped) {
-      v.passengersCount = (v.passengersCount ?? 0) + 1;
+      v.passengersCount += 1;
       ped.alive = false;
     }
   }
@@ -2905,8 +2918,9 @@ export class NpcTrafficManager {
    * @param v - タクシー車両
    * @param dt - 経過時間（秒）
    */
-  private updatePlayerTaxiPassenger(v: VehicleEntity, dt: number): void {
-    if ((v.passengersCount ?? 0) === 0) {
+  private updatePlayerTaxiPassenger(v: VehicleActor, dt: number): void {
+    if (!(v instanceof TransitVehicle)) return;
+    if (v.passengersCount === 0) {
       const ped = this.findNearbyBoardableCivilian(v.x, v.y, 5.0);
       if (ped) {
         v.passengersCount = 1;
@@ -2915,7 +2929,7 @@ export class NpcTrafficManager {
       }
       return;
     }
-    v.taxiFareTimer = (v.taxiFareTimer ?? 5.0) - dt;
+    v.taxiFareTimer -= dt;
     if (v.taxiFareTimer <= 0) {
       v.passengersCount = 0;
       v.taxiFareTimer = 0;
@@ -2953,7 +2967,7 @@ export class NpcTrafficManager {
    * @param vehicleId - 対象車両ID
    * @returns 車両エンティティ（車両不在または爆発済みなら null）
    */
-  private ensureAiDriver(vehicleId: string): VehicleEntity | null {
+  private ensureAiDriver(vehicleId: string): VehicleActor | null {
     const v = this.world.vehicles.get(vehicleId);
     if (!v || v.exploded) return null;
     if (!v.aiDriver) {
@@ -3180,7 +3194,7 @@ export class NpcTrafficManager {
    * @param v - 対象車両エンティティ
    * @param dt - 経過時間（秒）
    */
-  private applyBrakingStop(v: VehicleEntity, dt: number): void {
+  private applyBrakingStop(v: VehicleActor, dt: number): void {
     v.braking = true;
     v.throttleActive = false;
     v.vx *= Math.max(0, 1 - 10 * dt);
@@ -3205,7 +3219,7 @@ export class NpcTrafficManager {
    * @param v 対象車両
    * @returns 許可されている場合は true
    */
-  canCarThiefUseSidewalk(v: VehicleEntity): boolean {
+  canCarThiefUseSidewalk(v: VehicleActor): boolean {
     return v.aiDriver?.role === 'car_thief' && v.aiDriver.state === 'panic_drive';
   }
 
@@ -3216,7 +3230,7 @@ export class NpcTrafficManager {
    * @param py ワールド Y
    * @returns 走行不可なら true
    */
-  private isStaticRoadBlockedAt(v: VehicleEntity, px: number, py: number): boolean {
+  private isStaticRoadBlockedAt(v: VehicleActor, px: number, py: number): boolean {
     if (this.world.isPointBlocked(px, py, 0.9)) return true;
     if (isTunnelBlockedForVehicle(this.world.map, px, py, v.category)) return true;
     if (this.canCarThiefUseSidewalk(v) && this.world.getTileAtWorld(px, py) === TileType.SIDEWALK) {
