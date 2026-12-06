@@ -58,11 +58,24 @@
 | `waypoint` | 度数 2 かつノード ID に `_wp_` を含む（v2 変換由来の経由点） | あり（屈曲の外角・内角を丸める） | なし | なし |
 | `none` | `override: 'none'`（道路間の接続や分岐点） | あり（最小トリムで滑らかに接続・分岐） | なし | なし |
 | `pedestrian_crossing` | 度数 2（`waypoint` 以外） | あり | 直進ならノード中心に横断歩道 1 本、屈曲なら各枝の口元に横断歩道（停止線は各枝。§5） | 各枝の口元に歩行者用信号プロップ |
-| `junction` | 度数 3 以上 | あり | 各枝の口元に横断歩道・停止線 | `hasTrafficLight` のとき各枝の口元に信号機プロップ |
+| `junction` | 度数 3 以上 | あり | 各枝の口元に横断歩道・停止線 | 信号交差点（§4.1.1）のとき各枝の口元に信号機プロップ |
 
 * `override: 'no_crosswalk'` のノードは横断歩道・停止線・歩行者用信号を出さず、通常歩行中の NPC 歩行者は車道を横断せず歩道沿いに曲がる。
 * `override: 'scramble'` のノードは、従来どおりノード中心にスクランブル表示を追加する。
 * 歩行者用信号プロップの `assetId` は `traffic-light-object-vertical`、車両用信号機は `traffic_light_standard` とする。
+
+#### 4.1.1 信号交差点のプロシージャル判定
+
+信号機は配置物（エディタ `object` レイヤー）から廃止し、交差点のプロシージャル生成ロジックとして生成する（`domain/road/trafficSignals.ts`）。
+
+* `isSignalizedJunction(node, layoutNode, edgeMap)`: 次をすべて満たすとき信号交差点とする。
+  * レイアウト種別が `junction` で、車道（`kind === 'road'`）の枝が 3 本以上
+  * 車道の枝がすべて地上（`ground` / `custom`）。高架（`viaduct`）・取付道路（`ramp`）を含む交差点は信号を置かない
+  * `override !== 'roundabout'`
+  * `hasTrafficLight !== false`（未指定は自動で信号あり。`false` で個別に信号なしへ上書き）
+* `collectTrafficSignalJunctions(nodes, edges)`: 信号交差点ごとに `{ nodeId, x, y, radius, phaseOffsetSec, isScramble }` を返す。`radius` は口元までの最大距離 + 6m（最小 14m）、`phaseOffsetSec` はノード配列順 $i$ に対し $(i \bmod 2) \times 6$ 秒（サイクル 12 秒の半周期ずらし）。
+* 同じ判定を、道路メッシュの信号機プロップ（`layer4PropPlacements`）、ランタイムの信号制御ゾーン（`trafficLightZones`）、NPC 車線ネットワークのノード信号フラグ（`LaneNetwork.nodes[].hasTrafficLight`）の 3 か所で共有する。
+* 信号機プロップ（`layer4PropPlacements`）は実ゲーム・3D 簡易プレビューのシーン（`buildPreviewSceneDescriptor` の `modelInstances`）へアセットマニフェスト経由で配置する。
 
 ### 4.2 枝の向き
 
@@ -135,7 +148,7 @@
 * `layer2LineVertices`: 口元までの路肩実線・車線破線・中央線
 * `layer3DecalPlacements`: §5 の横断歩道・停止線、スクランブル表示の配置情報
 * `layer3DecalVertices`（追加）: 地形に密着させた路面標示メッシュ（[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §7）
-* `layer4PropPlacements`: 信号機・歩行者用信号
+* `layer4PropPlacements`: 信号機（§4.1.1 の信号交差点）・歩行者用信号
 * `intersectionCores`: 度数 2 以上のノードの交差点舗装多角形
 * `junctions`（追加）: ノードごとの種別と枝（エッジ ID・トリム距離・ノードでの角度・曲げの有無）
 * `warnings`: `ACUTE_INTERSECTION` / `SHALLOW_ARM_BENT`（追加）/ `SHARP_CURVE` / `SHORT_MEDIAN_FALLBACK` / `SELF_LOOP_EDGE` / `CLIFF_RAMP`・`STEEP_CLIFF_RAMP`（追加。[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §5.4）
@@ -174,3 +187,30 @@
 
 * 標高上の検証（地形密着・路面標示・崖のスロープ化）は、[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §10 に従い `tests/slope_patterns/` と `docs/slope_patterns/` で行う。
 * 目視確認: `node scripts/road_pattern_report.mjs after` → `node scripts/road_pattern_capture.mjs after` → `node scripts/road_pattern_compare.mjs before after`（実ゲームプレビューのカメラ「標準」で撮影）
+
+## 9. 高架橋の高さ（10m 区切り）と異種高架の立体交差
+
+`domain/road/viaductHeight.ts`
+
+### 9.1 高架の高さ指定
+
+* 高架エッジ（`elevationMode === 'viaduct'`）は、地形からの高さオフセット `viaductHeightMeters` を持つ。最小 **10m**、**10m 区切り**（10, 20, 30, …, 最大 60m）とし、未指定は 10m。
+* `normalizeViaductHeight(v)`: 10m 単位に四捨五入して $[10, 60]$ に収める。数値でない値・未指定は 10m。エディタの入力値と道路生成の両方で使う。
+* 路面標高 = 地形標高 + `viaductHeightMeters` + 立体交差の嵩上げ（§9.2）。
+* 取付道路（`ramp`）の両端の高さは、その端のノードに接続する高架エッジの高さ（複数あれば最大値）とする。高架の無い端は 0m（地上）。両端とも高架が無い場合は従来どおり 0m → 10m。
+* 高架交差点（全枝が高架または取付道路）の舗装高さは、接続する高架エッジの高さの最大値とする。
+* エディタ: 線の選択中、標高モードが「高架橋」のとき右パネルに「高架の高さ (m)」セレクト（10〜60m、10m 刻み）を表示する。
+
+### 9.2 異種の高架橋同士の交差（自動嵩上げ）
+
+* `computeViaductCrossingRaises(nodes, edges)`: 線種（`kind`）が異なる 2 本の高架エッジが平面上でノード無しに交差し、かつ両者の `viaductHeightMeters` が同じ（差が 10m 未満）とき、片方を交差点付近で **更に +10m** 嵩上げする。
+  * 嵩上げする側は線種の順位が高い方: `rail`（0）＜ `river`（1）＜ `road`（2）＜ `sidewalk`（3）。例: 道路の高架と鉄道の高架が交差すると道路側が +10m。
+  * 交点の列挙は §7 の `findEdgeCrossings` と同じ生形状サンプル・同じ端点除外（1m）を使い、対象ペアの条件だけを差し替える（`pairFilter`）。
+  * 既に高さが 10m 以上異なる場合は嵩上げしない（ユーザー指定を優先）。
+* 嵩上げ量は交点 $c$ からの水平距離 $d$ に対して次の台形とする（平坦部 $P = 20$m、すり付け長 $L = 80$m、勾配 12.5%）。
+
+$$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$$
+
+* 同じエッジに複数の交点がある場合は各交点の $\Delta z$ の最大値を使う。
+* 嵩上げは路面・床版・壁高欄・橋脚・歩行面（車両・歩行者の接地高さ）すべてに反映される（いずれも同じ路面標高関数から作るため）。
+* エッジ長が $2(P + L)$ より短い場合、端のノードでも嵩上げが残ることがある（接続先との段差は許容する既知の制約）。

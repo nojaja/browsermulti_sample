@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { type PreviewCameraMode, PreviewCameraRig } from '../src/engine/PreviewCameraRig';
 
 /** エディタ 3D 簡易プレビューの自由俯瞰初期高度（メートル） */
@@ -7,6 +7,13 @@ const EDITOR_FREE_HEIGHT = 260;
 const EDITOR_MIN_FREE_HEIGHT = 60;
 /** エディタ 3D 簡易プレビューの自由俯瞰最大高度（メートル） */
 const EDITOR_MAX_FREE_HEIGHT = 800;
+/** 右ドラッグ 1px あたりの方位角変化量（0.3°/px） */
+export const EDITOR_ORBIT_YAW_RAD_PER_PX = (0.3 * Math.PI) / 180;
+/** 右ドラッグ 1px あたりの俯角変化量（0.25°/px） */
+export const EDITOR_ORBIT_TILT_RAD_PER_PX = (0.25 * Math.PI) / 180;
+
+const raycasterBuf = new THREE.Raycaster();
+const ndcBuf = new THREE.Vector2();
 
 /**
  * エディタ 3D 簡易プレビュー用カメラリグ生成
@@ -48,4 +55,49 @@ export function renderEditorPreviewCamera(
   rig.focusOn(camX, camY);
   rig.settle();
   return rig.getCamera();
+}
+
+/**
+ * 処理名: 3D プレビュー画面座標から地上ワールド座標への変換
+ *
+ * 処理概要:
+ * ビューポート上のマウス座標からカメラレイを飛ばし、地形表面（指定なし時は y=0）との交点を算出する。
+ *
+ * 実装理由:
+ * エディタの 3D 簡易プレビューでも画面左下の xy 座標表示をマウス位置に合わせてリアルタイム更新するため。
+ * @param camera 使用中の Three.js カメラ
+ * @param clientX マウスクライアント X 座標
+ * @param clientY マウスクライアント Y 座標
+ * @param rect ビューポート矩形
+ * @param rect.left 左端ピクセル
+ * @param rect.top 上端ピクセル
+ * @param rect.width 幅ピクセル
+ * @param rect.height 高さピクセル
+ * @param heightAt ワールド (x, y) の地形高さ取得関数（任意）
+ * @returns 地上ワールド座標 (x, y)。空を指す等交差しない場合は null
+ */
+export function pickPreviewGroundPoint(
+  camera: THREE.Camera,
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+  heightAt?: (wx: number, wy: number) => number,
+): { x: number; y: number } | null {
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  ndcBuf.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  raycasterBuf.setFromCamera(ndcBuf, camera);
+  const { origin, direction } = raycasterBuf.ray;
+  if (direction.y >= -1e-4) return null;
+  let targetY = 0;
+  let wx = 0;
+  let wy = 0;
+  const iterations = heightAt ? 3 : 1;
+  for (let i = 0; i < iterations; i++) {
+    const t = (targetY - origin.y) / direction.y;
+    if (t <= 0) return null;
+    wx = origin.x + direction.x * t;
+    wy = origin.z + direction.z * t;
+    if (heightAt) targetY = heightAt(wx, wy);
+  }
+  return { x: wx, y: wy };
 }

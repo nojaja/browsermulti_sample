@@ -3,6 +3,7 @@ import {
   buildRoadNetworkGeometry,
   buildRoundedBarrelPolygon,
   buildTerrainChunkMeshVertices,
+  collectTrafficSignalJunctions,
   evaluateEdgeCenterline,
   getProjectTerrainSurface,
   type ProceduralEnvironmentResult,
@@ -23,7 +24,7 @@ import {
 import { compileCityMap, pointInPolygon } from './MapCompiler';
 import type { MapId } from './MapSpecs';
 import {
-  BIOME_INDEX,
+  BIOME_LIST,
   type BiomeId,
   type BiomeSpawnConfig,
   type BuildingCollisionBox,
@@ -313,7 +314,6 @@ export interface PreviewSceneDescriptor {
 const WORLD_OBJECT_ASSETS: Record<string, string> = {
   lamp: 'light-square',
   vending: 'vending_machine',
-  traffic_light: 'traffic_light_standard',
   paint_shop: 'paint_shop_gate',
   crusher: 'car_crusher_unit',
 };
@@ -407,6 +407,19 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     surface,
   );
   const modelInstances: PreviewModelInstance[] = [];
+  for (const prop of road.layer4PropPlacements) {
+    const item = manifest.items[prop.assetId];
+    if (!item?.modelPath) continue;
+    modelInstances.push({
+      assetId: item.assetId,
+      modelPath: item.modelPath,
+      x: prop.x,
+      y: prop.y,
+      z: prop.z,
+      rotationRad: prop.angle,
+      scale: item.scaleFactor ?? 1.0,
+    });
+  }
   const proceduralEnv = buildProceduralEnvironment(project);
   const pickupMarkers = collectWorldObjects(project, manifest, modelInstances, surface);
   return {
@@ -1093,43 +1106,44 @@ function applyWorldObjects(cityMap: CityMapData, project: MapProject, ts: number
         cityMap.crushers.push({ x: obj.x, y: obj.y });
         cityMap.tiles[tileIdx] = TileType.CRUSHER;
         break;
-      case 'traffic_light':
-        cityMap.trafficLightZones.push({ id: obj.id, x: obj.x, y: obj.y, radius: 14, cycleSec: 12, phaseOffsetSec: 0 });
-        break;
       default:
         break;
     }
   }
-  applyScrambleTrafficLights(cityMap, project);
+  applyProceduralTrafficLights(cityMap, project);
 }
 
 /**
- * スクランブル交差点ノードに対応する信号機ゾーンへ isScramble を付与（未配置なら自動追加）する
+ * 交差点のプロシージャル判定から信号機ゾーンを生成する
  * @param cityMap コンパイル済みマップ
  * @param project v3 マッププロジェクト
  */
-function applyScrambleTrafficLights(cityMap: CityMapData, project: MapProject): void {
+function applyProceduralTrafficLights(cityMap: CityMapData, project: MapProject): void {
+  const signals = collectTrafficSignalJunctions(project.nodes, project.edges);
+  for (const sig of signals) {
+    cityMap.trafficLightZones.push({
+      id: `tl_${sig.nodeId}`,
+      x: sig.x,
+      y: sig.y,
+      radius: sig.radius,
+      cycleSec: sig.isScramble ? 15 : 12,
+      phaseOffsetSec: sig.phaseOffsetSec,
+      ...(sig.isScramble ? { isScramble: true } : {}),
+    });
+  }
+  // スクランブル指定が 2 枝等の非信号交差点に付いている場合もスクランブル信号ゾーンを補完する
   for (const node of project.nodes) {
     if (node.override !== 'scramble') continue;
-    let matched = false;
-    for (const tl of cityMap.trafficLightZones) {
-      if (Math.hypot(tl.x - node.x, tl.y - node.y) <= Math.max(24, tl.radius + 10)) {
-        tl.isScramble = true;
-        tl.radius = Math.max(tl.radius, 22);
-        matched = true;
-      }
-    }
-    if (!matched) {
-      cityMap.trafficLightZones.push({
-        id: `tl_scramble_${node.id}`,
-        x: node.x,
-        y: node.y,
-        radius: 24,
-        cycleSec: 15,
-        phaseOffsetSec: 0,
-        isScramble: true,
-      });
-    }
+    if (cityMap.trafficLightZones.some((tl) => Math.hypot(tl.x - node.x, tl.y - node.y) <= 24)) continue;
+    cityMap.trafficLightZones.push({
+      id: `tl_scramble_${node.id}`,
+      x: node.x,
+      y: node.y,
+      radius: 24,
+      cycleSec: 15,
+      phaseOffsetSec: 0,
+      isScramble: true,
+    });
   }
 }
 
@@ -1284,23 +1298,50 @@ function addGridSpawnPoints(cityMap: CityMapData, ts: number): void {
 function buildBiomeSpawnsFromMeta(project: MapProject): Record<BiomeId, BiomeSpawnConfig> {
   const table = {} as Record<BiomeId, BiomeSpawnConfig>;
   for (const b of project.spec.biomes) {
+    const pedCounts = {
+      civilian: Math.max(0, Math.round(b.civilianCount ?? 0)),
+      cop: Math.max(0, Math.round(b.policePedCount ?? 0)),
+      car_thief: Math.max(0, Math.round(b.carthiefCount ?? 0)),
+      mugger: Math.max(0, Math.round(b.muggerCount ?? 0)),
+      elvis: Math.max(0, Math.round(b.elvisCount ?? 0)),
+      gang_member: Math.max(0, Math.round(b.gangCharCount ?? 0)),
+    };
+    const totalPeds =
+      pedCounts.civilian +
+      pedCounts.cop +
+      pedCounts.car_thief +
+      pedCounts.mugger +
+      pedCounts.elvis +
+      pedCounts.gang_member;
     table[b.id as BiomeId] = {
       car_density: b.carDensity ?? 600,
-      ped_density: b.pedDensity ?? 600,
+      ped_density: totalPeds > 0 ? 600 : 0,
       car_multiplier: b.carMultiplier ?? 1.0,
-      ped_multiplier: b.pedMultiplier ?? 1.0,
+      ped_counts: pedCounts,
       good_car_ratio: b.goodCarRatio,
       bad_car_ratio: b.badCarRatio,
       police_car_ratio: b.policeCarRatio,
       gang_car_ratio: b.gangCarRatio,
-      carthief_ratio: b.carthiefRatio,
-      mugger_ratio: b.muggerRatio,
-      elvis_ratio: b.elvisRatio,
-      gang_char_ratio: b.gangCharRatio,
-      police_ped_ratio: b.policePedRatio,
     };
   }
   return table;
+}
+
+/**
+ * プロジェクト定義の全バイオームを含むインデックス対応表を構築する
+ * @param project マッププロジェクト
+ * @returns バイオーム ID 一覧と ID→インデックスのマップ
+ */
+function buildBiomeIndexMap(project: MapProject): { biomeIds: string[]; idxOf: Map<string, number> } {
+  const biomeIds = [...BIOME_LIST] as string[];
+  const idxOf = new Map<string, number>(biomeIds.map((id, idx) => [id, idx]));
+  for (const b of project.spec.biomes) {
+    if (!idxOf.has(b.id)) {
+      idxOf.set(b.id, biomeIds.length);
+      biomeIds.push(b.id);
+    }
+  }
+  return { biomeIds, idxOf };
 }
 
 /**
@@ -1310,15 +1351,18 @@ function buildBiomeSpawnsFromMeta(project: MapProject): Record<BiomeId, BiomeSpa
  * @param ts 1 タイルのメートル数
  */
 function applyChunkBiomes(cityMap: CityMapData, project: MapProject, ts: number): void {
+  const { biomeIds, idxOf } = buildBiomeIndexMap(project);
+  cityMap.biomeIds = biomeIds;
   const chunkBiomes = project.chunkBiomes;
   if (!chunkBiomes) return;
   for (let ty = 0; ty < cityMap.height; ty++) {
     const cy = Math.floor((ty * ts) / CHUNK_METERS);
     for (let tx = 0; tx < cityMap.width; tx++) {
       const cx = Math.floor((tx * ts) / CHUNK_METERS);
-      const bId = chunkBiomes[`${cx},${cy}`] as BiomeId | undefined;
-      if (bId && BIOME_INDEX[bId] !== undefined) {
-        cityMap.biomes[ty * cityMap.width + tx] = BIOME_INDEX[bId];
+      const bId = chunkBiomes[`${cx},${cy}`];
+      const resolved = bId !== undefined ? idxOf.get(bId) : undefined;
+      if (resolved !== undefined) {
+        cityMap.biomes[ty * cityMap.width + tx] = resolved;
       }
     }
   }
@@ -1379,6 +1423,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
 
   // 10m 配置ブロック (placeChunkBlocks) の建物・公園・水域と、25m 地形標高 (terrainCells) を物理マップへ同期する
   syncTerrainElevations(cityMap, project, ts);
+  cityMap.biomeSpawns = buildBiomeSpawnsFromMeta(project);
   applyChunkBiomes(cityMap, project, ts);
   applyBlockCollisions(cityMap, project, ts);
   applyWorldObjects(cityMap, project, ts);

@@ -1,4 +1,4 @@
-import { type BiomeSpawnConfig, type MapZone, TileType } from '../../map/MapData';
+import { type BiomePedCounts, type BiomeSpawnConfig, type MapZone, TileType } from '../../map/MapData';
 import {
   AMBULANCE_APPROACH_SLOW_DISTANCE,
   AMBULANCE_STOP_DISTANCE,
@@ -21,7 +21,7 @@ import type {
   IWorldState as WorldState,
 } from '../WorldTypes';
 import { findVehicleLowerBoundX, LaneDriver, snapToLane } from './LaneDriving';
-import type { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
+import type { NpcDriverRole, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { isRestrictedRoadArea } from './PoliceDispatchSystem';
 import {
   angleDiff,
@@ -709,6 +709,30 @@ export class NpcTrafficManager {
     biomeSpawn: BiomeSpawnConfig | undefined,
     cycleIdx: number,
   ): void {
+    if (biomeSpawn?.ped_counts) {
+      if (!effectiveZone || effectiveZone.ped_density > 0) {
+        this.spawnAmbientPedestriansByCounts(anchor, effectiveZone, biomeSpawn.ped_counts);
+      }
+      return;
+    }
+    this.spawnAmbientPedestriansLegacy(anchor, effectiveZone, biomeSpawn, cycleIdx);
+  }
+
+  /**
+   * 従来形式（ped_density 指定）で歩行者 NPC を補充する
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @param effectiveZone 実効ゾーン設定
+   * @param biomeSpawn バイオームスポーン設定
+   * @param cycleIdx スポーンサイクル番号
+   */
+  private spawnAmbientPedestriansLegacy(
+    anchor: { x: number; y: number },
+    effectiveZone: MapZone | null,
+    biomeSpawn: BiomeSpawnConfig | undefined,
+    cycleIdx: number,
+  ): void {
     const pedMultiplier = Math.max(0, biomeSpawn?.ped_multiplier ?? 1);
     const rawPedDensity = effectiveZone ? effectiveZone.ped_density : 500;
     const pedDensity = rawPedDensity <= 0 ? 0 : Math.round(rawPedDensity * pedMultiplier);
@@ -725,15 +749,66 @@ export class NpcTrafficManager {
   }
 
   /**
+   * 現在の生存歩行者ロール別人数を集計する
+   * @returns ロール別人数マップと合計人数
+   */
+  private countAlivePedRoles(): { byRole: Record<keyof BiomePedCounts, number>; total: number } {
+    const byRole: Record<keyof BiomePedCounts, number> = {
+      civilian: 0,
+      cop: 0,
+      car_thief: 0,
+      mugger: 0,
+      elvis: 0,
+      gang_member: 0,
+    };
+    let total = 0;
+    for (const p of this.manager.pedestrians) {
+      if (!p.alive) continue;
+      total++;
+      if (p.role in byRole) byRole[p.role as keyof BiomePedCounts]++;
+    }
+    return { byRole, total };
+  }
+
+  /**
+   * バイオームのロール別目標人数に従って歩行者 NPC を補充する
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @param effectiveZone 実効ゾーン設定
+   * @param counts ロール別目標人数
+   */
+  private spawnAmbientPedestriansByCounts(
+    anchor: { x: number; y: number },
+    effectiveZone: MapZone | null,
+    counts: BiomePedCounts,
+  ): void {
+    const roles: Array<keyof BiomePedCounts> = ['civilian', 'cop', 'car_thief', 'mugger', 'elvis', 'gang_member'];
+    const { byRole: currentByRole, total } = this.countAlivePedRoles();
+    let aliveTotal = total;
+    let spawned = 0;
+    for (const role of roles) {
+      const target = Math.max(0, counts[role]);
+      while (currentByRole[role] < target && aliveTotal < MAX_AMBIENT_PEDS && spawned < 12) {
+        if (!this.trySpawnSingleAmbientPedestrian(anchor, effectiveZone, undefined, spawned, role as NpcPedRole)) break;
+        currentByRole[role]++;
+        aliveTotal++;
+        spawned++;
+      }
+    }
+  }
+
+  /**
    * 周囲歩道・公園タイルへ歩行者NPC1人のスポーンを試行する
    * 概要: 最大16回ランダム歩行可能タイルを探索し、可視範囲外であれば歩行者をスポーンする
-   * 理由: 内側試行ループを分離しネストと複雑度を下げるため
+   * 理由: バイオーム人数指定と従来比率指定のスポーン処理を単一メソッドへ統合し重複を排除するため
    * @param anchor - 基準プレイヤー座標
    * @param anchor.x - 基準X座標
    * @param anchor.y - 基準Y座標
    * @param effectiveZone - 実効ゾーン設定
    * @param biomeSpawn - バイオームスポーン設定
    * @param pIdx - スポーンインデックス
+   * @param fixedRole - 固定ロール指定（省略時はゾーン・バイオームから抽選）
    * @returns スポーンに成功したら true
    */
   private trySpawnSingleAmbientPedestrian(
@@ -741,13 +816,15 @@ export class NpcTrafficManager {
     effectiveZone: MapZone | null,
     biomeSpawn: BiomeSpawnConfig | undefined,
     pIdx: number,
+    fixedRole?: NpcPedRole,
   ): boolean {
     for (let attempt = 0; attempt < 16; attempt++) {
       const seed = this.manager.peekSeq() + pIdx * 23 + attempt + 5;
       const pos = this.findWalkableSpawnPoint(anchor, seed, attempt);
       if (!pos) continue;
 
-      const role = this.manager.pedManager.pickPedRoleForZone(effectiveZone, (seed * 0.29) % 1, biomeSpawn);
+      const role =
+        fixedRole ?? this.manager.pedManager.pickPedRoleForZone(effectiveZone, (seed * 0.29) % 1, biomeSpawn);
       const gz = role === 'gang_member' ? this.manager.getGangZoneAt(pos.sx, pos.sy) : null;
       const weapon: WeaponId = role === 'cop' || role === 'gang_member' ? 'pistol' : 'fist';
       const ped = this.manager.spawnPedestrian(role, pos.sx, pos.sy, gz?.id ?? effectiveZone?.gangId, weapon);

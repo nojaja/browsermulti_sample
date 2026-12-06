@@ -2030,12 +2030,36 @@ export class VehiclePhysicsSystem {
       }
       v.vx -= 1.3 * vn * resolveNx;
       v.vy -= 1.3 * vn * resolveNy;
+      this.guideVehicleAlongWall(v, fx, fy, resolveNx, resolveNy);
     }
 
     if (emitEffects) {
       this.emitScrapeImpactEffects(v, maxImpactThisStep, bestHitX, bestHitY, bestHitNx, bestHitNy);
     }
     this.updateCleanBuildingPoseCache(v, cached);
+  }
+
+  /**
+   * 車両が壁面と接触した際に、壁に張り付いて停止しないよう車体向きを接線方向へ誘導する
+   * @param v 対象車両
+   * @param fx 車体前方単位ベクトル X
+   * @param fy 車体前方単位ベクトル Y
+   * @param nx 壁法線 X
+   * @param ny 壁法線 Y
+   */
+  private guideVehicleAlongWall(v: VehicleEntity, fx: number, fy: number, nx: number, ny: number): void {
+    const tx = -ny;
+    const ty = nx;
+    const speedSq = v.vx * v.vx + v.vy * v.vy;
+    const refX = speedSq > 0.25 ? v.vx : fx;
+    const refY = speedSq > 0.25 ? v.vy : fy;
+    const sign = refX * tx + refY * ty >= 0 ? 1 : -1;
+    const slideX = tx * sign;
+    const slideY = ty * sign;
+    if (fx * slideX + fy * slideY <= 0.05) return;
+    const targetAngle = Math.atan2(slideY, slideX);
+    const diff = Math.atan2(Math.sin(targetAngle - v.angle), Math.cos(targetAngle - v.angle));
+    v.angle += Math.max(-0.08, Math.min(0.08, diff * 0.15));
   }
 
   /**

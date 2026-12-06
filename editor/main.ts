@@ -21,7 +21,14 @@ import {
   type TileBrushMode,
   type TileRole,
 } from './EditorLayerController';
-import { createEditorPreviewCameraRig, renderEditorPreviewCamera } from './EditorPreviewCamera';
+import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
+import {
+  createEditorPreviewCameraRig,
+  EDITOR_ORBIT_TILT_RAD_PER_PX,
+  EDITOR_ORBIT_YAW_RAD_PER_PX,
+  pickPreviewGroundPoint,
+  renderEditorPreviewCamera,
+} from './EditorPreviewCamera';
 import {
   CONNECTOR_LABELS,
   type ConnectorType,
@@ -58,9 +65,9 @@ function createInitialSampleProject(): MapProject {
       hasCircularTrain: false,
       hasBorderPadding: true,
       biomes: [
-        { id: 'shibuya_neon', name: '渋谷・原宿繁華街', color: '#ec4899', carDensity: 850, pedDensity: 950 },
-        { id: 'marunouchi_cbd', name: '丸の内ビジネス街', color: '#38bdf8', carDensity: 850, pedDensity: 800 },
-        { id: 'bunkyo_hill', name: '本郷・文京台地', color: '#22c55e', carDensity: 450, pedDensity: 500 },
+        { id: 'shibuya_neon', name: '渋谷・原宿繁華街', color: '#ec4899', carDensity: 850, civilianCount: 22, policePedCount: 2, carthiefCount: 2, muggerCount: 2, elvisCount: 1, gangCharCount: 3 },
+        { id: 'marunouchi_cbd', name: '丸の内ビジネス街', color: '#38bdf8', carDensity: 850, civilianCount: 20, policePedCount: 3, carthiefCount: 1, muggerCount: 1, elvisCount: 0, gangCharCount: 0 },
+        { id: 'bunkyo_hill', name: '本郷・文京台地', color: '#22c55e', carDensity: 450, civilianCount: 14, policePedCount: 1, carthiefCount: 0, muggerCount: 1, elvisCount: 0, gangCharCount: 0 },
       ],
     },
     chunkBiomes: {},
@@ -384,7 +391,7 @@ let mode: EditorMode = '2d';
     renderer3d.render(scene3d, renderEditorPreviewCamera(cameraRig3d, camX, camY, w, h));
     const focusCx = Math.max(0, Math.floor(camX / CHUNK_METERS));
     const focusCy = Math.max(0, Math.floor(camY / CHUNK_METERS));
-    statusInfo.textContent = `3Dプレビュー (共通レンダラ): チャンク (${focusCx}, ${focusCy}) | 高度 ${Math.round(cameraRig3d.getHeight())}m | 右/左ドラッグで移動・ホイールでズーム（自由俯瞰系のみ）`;
+    statusInfo.textContent = `3Dプレビュー (共通レンダラ): チャンク (${focusCx}, ${focusCy}) | 高度 ${Math.round(cameraRig3d.getHeight())}m | 左ドラッグで移動・右ドラッグで回転/角度変更（自由俯瞰33°）・ホイールでズーム`;
   };
 
   /** 3D シーンを現在のプロジェクトから再構築して描画する */
@@ -400,24 +407,48 @@ let mode: EditorMode = '2d';
     position: 'absolute',
   });
 
-  let drag3d = false;
+  let drag3dMode: 'none' | 'pan' | 'orbit' = 'none';
   let drag3dStart = { x: 0, y: 0, camX: 0, camY: 0 };
   container3d.addEventListener('contextmenu', (e) => e.preventDefault());
   container3d.addEventListener('mousedown', (e) => {
     // カメラモード選択 UI 上の操作では視点ドラッグを開始しない
     if (e.target !== renderer3d.domElement) return;
-    drag3d = true;
+    drag3dMode = e.button === 2 && cameraRig3d.getMode() === 'free' ? 'orbit' : 'pan';
     drag3dStart = { x: e.clientX, y: e.clientY, camX, camY };
   });
   window.addEventListener('mousemove', (e) => {
-    if (!drag3d || mode !== '3d') return;
-    const scale = cameraRig3d.getDragScale();
-    camX = drag3dStart.camX - (e.clientX - drag3dStart.x) * scale;
-    camY = drag3dStart.camY - (e.clientY - drag3dStart.y) * scale;
-    update3DCamera();
+    if (mode !== '3d') return;
+    const rect = renderer3d.domElement.getBoundingClientRect();
+    if (e.target === renderer3d.domElement || drag3dMode !== 'none') {
+      const proj = store.getProject();
+      const surface = proj.terrainCells.length > 0 ? getProjectTerrainSurface(proj) : null;
+      const pt = pickPreviewGroundPoint(
+        cameraRig3d.getCamera(),
+        e.clientX,
+        e.clientY,
+        rect,
+        surface ? (wx, wy) => surface.heightAt(wx, wy) : undefined,
+      );
+      if (pt) {
+        statusCoords.textContent = `x: ${Math.round(pt.x)}m, y: ${Math.round(pt.y)}m | chunk: (${Math.floor(pt.x / CHUNK_METERS)}, ${Math.floor(pt.y / CHUNK_METERS)})`;
+      }
+    }
+    if (drag3dMode === 'pan') {
+      const delta = cameraRig3d.getDragDeltaWorld(e.clientX - drag3dStart.x, e.clientY - drag3dStart.y);
+      camX = drag3dStart.camX + delta.dx;
+      camY = drag3dStart.camY + delta.dy;
+      update3DCamera();
+    } else if (drag3dMode === 'orbit') {
+      const dx = e.clientX - drag3dStart.x;
+      const dy = e.clientY - drag3dStart.y;
+      drag3dStart.x = e.clientX;
+      drag3dStart.y = e.clientY;
+      cameraRig3d.orbitFree(dx * EDITOR_ORBIT_YAW_RAD_PER_PX, dy * EDITOR_ORBIT_TILT_RAD_PER_PX);
+      update3DCamera();
+    }
   });
   window.addEventListener('mouseup', () => {
-    drag3d = false;
+    drag3dMode = 'none';
   });
   container3d.addEventListener(
     'wheel',

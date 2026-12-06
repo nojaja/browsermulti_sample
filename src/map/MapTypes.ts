@@ -179,15 +179,26 @@ export interface TopologyZone {
   polygon: Array<[number, number]>;
 }
 
+export interface BiomePedCounts {
+  civilian: number;
+  cop: number;
+  car_thief: number;
+  mugger: number;
+  elvis: number;
+  gang_member: number;
+}
+
 export interface BiomeSpawnConfig {
   /** 車両出現量 (0〜1000) */
   car_density: number;
-  /** 歩行者NPC出現量 (0〜1000) */
+  /** 歩行者NPC出現量 (0〜1000, v2互換用) */
   ped_density: number;
   /** 車両出現倍率 (省略時は 1.0) */
   car_multiplier?: number;
   /** 歩行者NPC出現倍率 (省略時は 1.0) */
   ped_multiplier?: number;
+  /** 歩行者NPC種別ごとの目標出現人数（v3バイオーム定義） */
+  ped_counts?: BiomePedCounts;
   /** 車両種別比率 (1000分率, 省略時はゾーン値を使用) */
   good_car_ratio?: number;
   bad_car_ratio?: number;
@@ -352,6 +363,8 @@ export interface CityMapData {
   medianTiles: Uint8Array;
   sidewalkStyles: Uint8Array;
   biomes: Uint8Array;
+  /** v3 マップのバイオームインデックス→バイオームID対応表（任意、未設定時は BIOME_LIST を使用） */
+  biomeIds?: string[];
   crosswalks: Uint8Array;
   roadMask: Uint8Array;
   roadArrows: Uint8Array;

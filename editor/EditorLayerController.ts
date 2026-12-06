@@ -1,6 +1,7 @@
 import {
   generateDefaultWorldObjects,
   nearestPointOnEdge,
+  normalizeViaductHeight,
   resolveWorldObjects,
   splitEdgeAtPoint,
   splitEdgesAtCrossings,
@@ -158,6 +159,7 @@ export type SelectedItemDetail =
       from: string;
       to: string;
       elevationMode: EdgeElevationMode;
+      viaductHeightMeters?: number;
       customHeightMeters?: number;
       sidewalkLeft: SidewalkPatternId;
       sidewalkRight: SidewalkPatternId;
@@ -415,6 +417,7 @@ function edgeDetail(edge: MapEdge): SelectedItemDetail {
     from: edge.from,
     to: edge.to,
     elevationMode: edge.elevationMode,
+    viaductHeightMeters: edge.viaductHeightMeters,
     customHeightMeters: edge.customHeightMeters,
     sidewalkLeft: edge.sidewalkLeft,
     sidewalkRight: edge.sidewalkRight,
@@ -866,6 +869,7 @@ export class EditorLayerController {
    * @param patch.roadProfile 道路プロファイル
    * @param patch.onewayDirection 1車線一方通行の進行方向
    * @param patch.elevationMode 高さモード
+   * @param patch.viaductHeightMeters 高架高さ (m)
    * @param patch.customHeightMeters カスタム高さ (m)
    * @returns 変更した場合は true
    */
@@ -874,6 +878,7 @@ export class EditorLayerController {
     roadProfile?: RoadProfileId;
     onewayDirection?: 'forward' | 'backward';
     elevationMode?: EdgeElevationMode;
+    viaductHeightMeters?: number;
     customHeightMeters?: number;
   }): boolean {
     if (this.activeLayer !== 'graph' || this.selectedItem?.kind !== 'edge') return false;
@@ -882,11 +887,19 @@ export class EditorLayerController {
     const prevEdge = proj.edges.find((e) => e.id === edgeId);
     if (!prevEdge) return false;
     const snapshot = structuredClone(prevEdge);
+    const nextElevationMode = patch.elevationMode ?? prevEdge.elevationMode;
+    let nextViaductHeight = prevEdge.viaductHeightMeters;
+    if (patch.viaductHeightMeters !== undefined) {
+      nextViaductHeight = normalizeViaductHeight(patch.viaductHeightMeters);
+    } else if (nextElevationMode === 'viaduct') {
+      nextViaductHeight = normalizeViaductHeight(prevEdge.viaductHeightMeters);
+    }
     const nextEdge: MapEdge = {
       ...prevEdge,
       roadProfile: patch.roadProfile ?? prevEdge.roadProfile,
       onewayDirection: patch.onewayDirection ?? prevEdge.onewayDirection,
-      elevationMode: patch.elevationMode ?? prevEdge.elevationMode,
+      elevationMode: nextElevationMode,
+      viaductHeightMeters: nextViaductHeight,
       customHeightMeters: patch.customHeightMeters ?? prevEdge.customHeightMeters,
     };
     const a = proj.nodes.find((n) => n.id === prevEdge.from);

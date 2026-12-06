@@ -5,7 +5,7 @@ import type { MapProject } from '../../domain/schema/mapSchema';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
 import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../map/MapData';
 import { compileV3ProjectToCityMap, getCachedV3MapProject } from '../map/V3RuntimeBridge';
-import { type CharacterActor, PlayerActor, type WeaponSlot } from './CharacterActor';
+import { type CharacterActor, PlayerActor, resolveSlidingStep, type WeaponSlot } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
 import { DESPAWN_DISTANCE } from './config/npcConfig';
 import {
@@ -1012,23 +1012,12 @@ export class WorldState implements IWorldState {
     dy: number,
     actorZ?: number,
   ): boolean {
-    const candX = actor.x + dx;
-    const candY = actor.y + dy;
-    if (!this.isPointBlocked(candX, candY, radius, actorZ)) {
-      actor.x = candX;
-      actor.y = candY;
-      return true;
-    }
-    let moved = false;
-    if (Math.abs(dx) > 1e-6 && !this.isPointBlocked(candX, actor.y, radius, actorZ)) {
-      actor.x = candX;
-      moved = true;
-    }
-    if (Math.abs(dy) > 1e-6 && !this.isPointBlocked(actor.x, candY, radius, actorZ)) {
-      actor.y = candY;
-      moved = true;
-    }
-    return moved;
+    const step = resolveSlidingStep(actor.x, actor.y, dx, dy, radius, actorZ ?? 0, (cx, cy, r, cz) =>
+      this.isPointBlocked(cx, cy, r, actorZ === undefined ? undefined : cz),
+    );
+    actor.x = step.x;
+    actor.y = step.y;
+    return step.moved;
   }
 
   /**

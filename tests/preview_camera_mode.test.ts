@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createEditorPreviewCameraRig, renderEditorPreviewCamera } from '../editor/EditorPreviewCamera';
+import {
+  createEditorPreviewCameraRig,
+  pickPreviewGroundPoint,
+  renderEditorPreviewCamera,
+} from '../editor/EditorPreviewCamera';
 import { CAMERA_TILT_RAD, CameraController, computeCameraPose } from '../src/engine/CameraController';
 import {
   PREVIEW_CAMERA_MODE_OPTIONS,
@@ -260,5 +264,57 @@ describe('エディタ 3D 簡易プレビューのカメラ', () => {
     expect(cam.position.x).toBeCloseTo(550, 6);
     expect(cam.position.y).toBeCloseTo(26, 6);
     expect(cam.position.z).toBeCloseTo(501.5, 6);
+  });
+
+  it('free モードで orbitFree により方位角と俯角(0〜75°)を変更でき、getDragDeltaWorld が回転に追従する', () => {
+    const rig = createEditorPreviewCameraRig(4 / 3);
+    rig.focusOn(100, 200);
+    rig.orbitFree(Math.PI / 2, 0.2);
+    rig.settle();
+    const cam = rig.getCamera();
+    // 90°回転したためカメラは東側 (+X) から西側 (-X) を見る位置へ移動し、Z オフセットがほぼ 0 になる
+    expect(cam.position.x).toBeGreaterThan(100);
+    expect(cam.position.z).toBeCloseTo(200, 3);
+    expect(cam.up.x).toBeCloseTo(-1, 5);
+    expect(cam.up.z).toBeCloseTo(0, 5);
+
+    // 俯角は 0〜75° にクランプされる
+    rig.orbitFree(0, 10);
+    expect(rig.getFreeOrbit().tiltRad).toBeCloseTo((75 * Math.PI) / 180, 5);
+    rig.orbitFree(0, -10);
+    expect(rig.getFreeOrbit().tiltRad).toBeCloseTo(0, 5);
+
+    // 90°回転時は画面右ドラッグ (+dxPx) がワールド +Y 方向（カメラから見て右）のパンになる
+    const delta = rig.getDragDeltaWorld(100, 0);
+    expect(Math.abs(delta.dx)).toBeLessThan(1e-5);
+    expect(delta.dy).toBeGreaterThan(0);
+  });
+
+  it('pickPreviewGroundPoint は画面上のマウス位置に対応する地上ワールド座標 (x, y) を返す', () => {
+    const rig = createEditorPreviewCameraRig(4 / 3);
+    const cam = renderEditorPreviewCamera(rig, 300, 400, 800, 600);
+    cam.updateMatrixWorld();
+    const center = pickPreviewGroundPoint(cam, 400, 300, { left: 0, top: 0, width: 800, height: 600 });
+    expect(center).not.toBeNull();
+    expect(center!.x).toBeCloseTo(300, 1);
+    expect(center!.y).toBeCloseTo(400, 1);
+
+    // 画面右上はワールド +X, -Y 方向になる
+    const topRight = pickPreviewGroundPoint(cam, 600, 150, { left: 0, top: 0, width: 800, height: 600 });
+    expect(topRight).not.toBeNull();
+    expect(topRight!.x).toBeGreaterThan(300);
+    expect(topRight!.y).toBeLessThan(400);
+
+    // 地形高さがある場合はその高さの平面と交差する位置へ補正される
+    const elevated = pickPreviewGroundPoint(
+      cam,
+      400,
+      450,
+      { left: 0, top: 0, width: 800, height: 600 },
+      () => 10,
+    );
+    const flat = pickPreviewGroundPoint(cam, 400, 450, { left: 0, top: 0, width: 800, height: 600 });
+    expect(elevated).not.toBeNull();
+    expect(elevated!.y).toBeGreaterThan(flat!.y);
   });
 });

@@ -21,6 +21,8 @@ export const PREVIEW_CAMERA_MODE_OPTIONS: ReadonlyArray<{ value: PreviewCameraMo
 /** free モードでカメラを注視点の南へずらす高度比（約 33° の斜め俯瞰） */
 export const PREVIEW_FREE_TILT_RATIO = 0.65;
 
+/** free モードの最大チルト角（度） */
+const FREE_MAX_TILT_RAD = (75 * Math.PI) / 180;
 /** free（従来）モードの垂直視野角（度） */
 const LEGACY_FREE_FOV_DEG = 45;
 /** 自由俯瞰系モードの遠クリップ距離（メートル） */
@@ -94,6 +96,8 @@ export class PreviewCameraRig {
   private centerX = 0;
   private centerY = 0;
   private freeHeight: number;
+  private freeYawRad = 0;
+  private freeTiltRad = Math.atan(PREVIEW_FREE_TILT_RATIO);
   private readonly minFreeHeight: number;
   private readonly maxFreeHeight: number;
 
@@ -188,11 +192,47 @@ export class PreviewCameraRig {
   }
 
   /**
+   * 自由俯瞰（free モード）の方位角・俯角を相対変更する
+   * @param deltaYawRad 方位角の変化量（ラジアン、制限なし）
+   * @param deltaTiltRad 俯角の変化量（ラジアン、0〜75°へクランプ）
+   */
+  orbitFree(deltaYawRad: number, deltaTiltRad: number): void {
+    if (this.mode !== 'free') return;
+    this.freeYawRad += deltaYawRad;
+    this.freeTiltRad = Math.max(0, Math.min(FREE_MAX_TILT_RAD, this.freeTiltRad + deltaTiltRad));
+  }
+
+  /**
+   * 自由俯瞰（free モード）の現在の方位角・俯角を取得する
+   * @returns 方位角と俯角（ラジアン）
+   */
+  getFreeOrbit(): { yawRad: number; tiltRad: number } {
+    return { yawRad: this.freeYawRad, tiltRad: this.freeTiltRad };
+  }
+
+  /**
    * マウスドラッグ 1px あたりの移動量取得
    * @returns 1px あたりのワールド移動量（メートル）
    */
   getDragScale(): number {
     return this.getHeight() / DRAG_HEIGHT_DIVISOR;
+  }
+
+  /**
+   * 画面ドラッグ量（px）を現在のカメラ回転に応じたワールド注視点移動量（m）へ変換する
+   * @param dxPx 画面 X ドラッグ量（右が正）
+   * @param dyPx 画面 Y ドラッグ量（下が正）
+   * @returns 注視点のワールド座標増分
+   */
+  getDragDeltaWorld(dxPx: number, dyPx: number): { dx: number; dy: number } {
+    const scale = this.getDragScale();
+    const yaw = this.mode === 'free' ? this.freeYawRad : 0;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    return {
+      dx: (-dxPx * cosY - dyPx * sinY) * scale,
+      dy: (dxPx * sinY - dyPx * cosY) * scale,
+    };
   }
 
   /**
@@ -241,15 +281,16 @@ export class PreviewCameraRig {
     const angle = freeAngleOf(this.mode);
     if (angle) {
       const { position, lookAt } = computeCameraPose(angle, this.centerX, this.centerY, this.freeHeight);
+      this.freeCamera.up.set(0, 0, -1);
       this.freeCamera.position.set(position.x, position.y, position.z);
       this.freeCamera.lookAt(lookAt.x, lookAt.y, lookAt.z);
       return;
     }
-    this.freeCamera.position.set(
-      this.centerX,
-      this.freeHeight,
-      this.centerY + this.freeHeight * PREVIEW_FREE_TILT_RATIO,
-    );
+    const horiz = this.freeHeight * Math.tan(this.freeTiltRad);
+    const sinY = Math.sin(this.freeYawRad);
+    const cosY = Math.cos(this.freeYawRad);
+    this.freeCamera.up.set(-sinY, 0, -cosY);
+    this.freeCamera.position.set(this.centerX + sinY * horiz, this.freeHeight, this.centerY + cosY * horiz);
     this.freeCamera.lookAt(this.centerX, 0, this.centerY);
   }
 

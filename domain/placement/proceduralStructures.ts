@@ -11,6 +11,7 @@ import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { roadHalfWidth, SIDEWALK_WIDTH_METERS } from '../road/profiles';
 import { resolveRoadLayout } from '../road/roadLayout';
 import { computeRailBallastHalfWidth, resolveEdgeEffectiveMode } from '../road/roadNetwork';
+import { normalizeViaductHeight } from '../road/viaductHeight';
 import { TERRAIN_SUBDIVISIONS, type TerrainSurface } from '../terrain/terrainSurface';
 import { computeDualGridMask } from './dualGridWater';
 import {
@@ -2222,7 +2223,7 @@ function findRailOffsetOnStationBlock(
     if (!a || !b || distPointToEdgeSegment(wx, wy, a, b) > 9.0) continue;
     const alongX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
     let offset = 8.0;
-    if (edge.elevationMode === 'viaduct') offset = 10.0;
+    if (edge.elevationMode === 'viaduct') offset = normalizeViaductHeight(edge.viaductHeightMeters);
     else if (edge.elevationMode === 'custom') offset = edge.customHeightMeters ?? 8.0;
     const railHalfWidth = computeRailBallastHalfWidth(edge.roadProfile);
     const dx = b.x - a.x;

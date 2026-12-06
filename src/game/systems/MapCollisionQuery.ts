@@ -196,7 +196,8 @@ export class MapCollisionQuery {
       return 'shibuya_neon';
     }
     const bIdx = this.map.biomes ? this.map.biomes[ty * this.map.width + tx] : 2;
-    return BIOME_LIST[bIdx] ?? 'shibuya_neon';
+    const list = this.map.biomeIds ?? BIOME_LIST;
+    return (list[bIdx] as BiomeId | undefined) ?? (list[0] as BiomeId | undefined) ?? 'shibuya_neon';
   }
 
   /**

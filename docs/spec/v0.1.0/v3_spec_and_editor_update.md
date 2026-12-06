@@ -27,3 +27,19 @@
 - `scripts/cli_pipeline.ts` および `scripts/build_v3_maps.mjs` が新スキーマで正常動作すること。
 - 共通ドメイン・ランタイム・エディタ・CLI の単体テストが新規要件を含めてすべてパスすること。
 - `npm run qa` の全品質ゲートが設定変更・除外なしで通過すること。
+
+## 3. 2026-12-05 追加改修（7 項目）
+
+1. **壁ずり移動**
+   - 徒歩（プレイヤー・NPC）は建物ポリゴン・段差・高架バリア等で `isPointBlocked` に当たった場合、X/Y 軸個別判定に加え角度探索（±15°〜±75°）で壁沿いへ滑らかにスライド移動する（直角衝突のみ停止）。
+   - 車両は建物・壁面 SAT 衝突解決時に横方向減衰や車体向きが壁方向のまま張り付かないよう、接線方向へ車体向きと速度を誘導して壁ずり走行を行う。
+2. **エディタ 3D 簡易プレビューのカメラ回転・角度変更と座標表示**
+   - `PreviewCameraRig` の `free` モード（斜め 33°）に方位角 `yaw`・俯角 `pitch` を持たせ、エディタ 3D 簡易プレビューで右クリック＋マウス移動により角度変更とマップ回転を可能にする。
+   - 3D 簡易プレビュー上でマウス位置から地形表面との交点 $(x, y)$ を求め、画面左下 `#status-coords` をリアルタイム更新する。
+3. **バイオーム定義 (`spec.biomes`) の NPC 人数指定**
+   - `pedDensity` / `pedMultiplier` および 1000 分率の `*Ratio` を廃止し、`civilianCount` を含む 6 種別（`civilianCount`, `policePedCount`, `carthiefCount`, `muggerCount`, `elvisCount`, `gangCharCount`）の**目標人数**で指定する方式へ統一。
+4. **信号機のプロシージャル生成化と配置物レイヤー廃止**
+   - 配置物レイヤーの `traffic_light` を廃止し、`domain/road/trafficSignals.ts` による交差点プロシージャル生成（`layer4PropPlacements` および `trafficLightZones` / `LaneNetwork`）へ一本化。
+5. **高架橋の標高 10m 区切り変更と異種高架の立体交差 (+10m)**
+   - `MapEdge.viaductHeightMeters`（最小 10m・10m 区切り）を追加し、`SelectionDetailPanel` から変更可能とする。
+   - 異なる `kind` の高架橋同士が同高度で交差する際、片方を交差点付近で更に `+10m` 嵩上げして立体交差させる（`domain/road/viaductHeight.ts`）。

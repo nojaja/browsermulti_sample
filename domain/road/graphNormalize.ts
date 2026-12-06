@@ -14,6 +14,8 @@ export interface EdgeCrossing {
 export interface CrossingOptions {
   /** 指定時はこれらのエッジが関わる交差だけを対象にする */
   edgeIds?: string[];
+  /** 指定時は samePlane の代わりにこの条件で交差ペアを絞り込む */
+  pairFilter?: (a: MapEdge, b: MapEdge) => boolean;
 }
 
 /** 端点からこの距離以内の交点は「接続」とみなし対象外（m） */
@@ -91,11 +93,17 @@ function sampleEdges(nodes: MapNode[], edges: MapEdge[]): SampledEdge[] {
  * @param A エッジ A
  * @param B エッジ B
  * @param only 対象エッジの絞り込み
+ * @param pairFilter ペア絞り込み条件（省略時は samePlane）
  * @returns 判定対象なら true
  */
-function isCandidatePair(A: SampledEdge, B: SampledEdge, only: Set<string> | null): boolean {
+function isCandidatePair(
+  A: SampledEdge,
+  B: SampledEdge,
+  only: Set<string> | null,
+  pairFilter?: (a: MapEdge, b: MapEdge) => boolean,
+): boolean {
   if (only && !only.has(A.e.id) && !only.has(B.e.id)) return false;
-  if (!samePlane(A.e, B.e)) return false;
+  if (pairFilter ? !pairFilter(A.e, B.e) : !samePlane(A.e, B.e)) return false;
   return !(A.box[0] > B.box[2] || B.box[0] > A.box[2] || A.box[1] > B.box[3] || B.box[1] > A.box[3]);
 }
 
@@ -160,7 +168,7 @@ export function findEdgeCrossings(nodes: MapNode[], edges: MapEdge[], options: C
   const out: EdgeCrossing[] = [];
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
-      if (isCandidatePair(items[i], items[j], only)) out.push(...crossingsBetween(items[i], items[j]));
+      if (isCandidatePair(items[i], items[j], only, options.pairFilter)) out.push(...crossingsBetween(items[i], items[j]));
     }
   }
   return out;
