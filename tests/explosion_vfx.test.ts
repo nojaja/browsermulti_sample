@@ -83,6 +83,18 @@ describe('プロシージャルGLSL爆発VFX (ExplosionVFX / ExplosionVfxManager
     manager.dispose();
   });
 
+  it('warmUp 実行時はコンパイル用の一時爆発VFXがグループに追加され、完了後にクリーンアップされる', () => {
+    const manager = new ExplosionVfxManager();
+    let childrenDuringCompile = 0;
+    manager.warmUp(() => {
+      childrenDuringCompile = manager.group.children.length;
+    });
+    expect(childrenDuringCompile).toBe(1);
+    expect(manager.group.children).toHaveLength(0);
+    expect(manager.activeCount).toBe(0);
+    manager.dispose();
+  });
+
   it('SpriteStackRenderer.sync で爆発イベント発生時にプロシージャル爆発VFXと二次煙・破片を両方同期する', () => {
     const world = new WorldState({
       mode: 'points',

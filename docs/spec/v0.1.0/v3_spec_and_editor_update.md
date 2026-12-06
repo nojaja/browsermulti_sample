@@ -119,3 +119,14 @@
 2. **バイオーム定義 (`spec.biomes`) の車両発生台数による個別設定**
    - `MetaInfoPanel` の各バイオーム行から従来の車両密度（`carDensity`）および比率（`...Ratio`）入力欄を廃止し、歩行者 NPC と同様に発生する台数で指定する 4 種別（`goodCarCount`：高級・スポーツ台数、`badCarCount`：一般・商用車台数、`policeCarCount`：パトカー台数、`gangCarCount`：ギャング車台数）の個別入力欄を設ける。
    - ランタイム（`V3RuntimeBridge` / `NpcTrafficManager`）は `car_counts` を参照し、各カテゴリの現在生存台数が目標台数に達するまで `MAX_TRAFFIC_NPCS` の範囲内で補充スポーンする。`v3` マップ JSON（`assets/map/v3/*.json`）も各バイオームの車両台数定義へ移行する。
+
+## 9. 2026-12-06 追加改修（縦向きカジュアル照準・全端末フルスクリーン・ロケット初回発射ラグ解消）
+
+1. **スマホ縦向き＋カジュアル操作時のタッチ照準90度ズレ修正**
+   - `#app.is-portrait-rotated` による90度時計回り回転時、ポインター正規化デバイス座標（`computePointerNdc`）が物理クライアント座標を回転後の論理 NDC 座標へ変換し、タッチ位置と攻撃方向を一致させる。
+2. **全端末・全画面での全体表示（フルスクリーン表示）対応**
+   - `shouldShowFullscreenControl` の `isTouchDevice` 制限を撤廃し、PC・スマホを問わず Fullscreen API 対応環境で全画面／全画面解除ボタンを表示する。
+   - タイトル・ロビー・設定・ロード画面・ポーズ・リザルト等のゲーム画面以外でも常設ボタン（`#app-fullscreen-btn`）を最前面に表示し、どの画面でも全画面および全画面解除を押下可能にする。
+3. **ロケットランチャー初回発射・初回爆発ラグの解消**
+   - `RocketTrailVfx` の `PointLight` をスロットの `visible` 切替配下から分離して常時アクティブ（未使用時 `intensity = 0`）な固定数プールとし、初回発射時の `NUM_POINT_LIGHTS` 変化による全マテリアルシェーダー再コンパイルを防止する。
+   - `ExplosionVfxManager` にシェーダー・ジオメトリの事前ウォームアップ（`warmUp`）を追加し、`warmUpSceneShaders()` 実行時に爆発 VFX の GLSL シェーダーを事前コンパイルして初回着弾時のコンパイルラグを解消する。

@@ -8,8 +8,8 @@ import {
   toggleDocumentFullscreen,
 } from '../src/ui/fullscreen';
 
-describe('スマホ表示時の全体表示（フルスクリーン）', () => {
-  it('タッチデバイスかつ Fullscreen API 対応時のみ全画面ボタンを表示する', () => {
+describe('全端末・全画面での全体表示（フルスクリーン）', () => {
+  it('PC・スマホを問わず Fullscreen API 対応時は全画面ボタンを表示する', () => {
     const supportedDoc = {
       fullscreenEnabled: true,
       documentElement: { requestFullscreen: vi.fn() },
@@ -22,8 +22,9 @@ describe('スマホ表示時の全体表示（フルスクリーン）', () => {
     expect(isFullscreenSupported(supportedDoc)).toBe(true);
     expect(isFullscreenSupported(unsupportedDoc)).toBe(false);
     expect(shouldShowFullscreenControl(true, supportedDoc)).toBe(true);
-    expect(shouldShowFullscreenControl(false, supportedDoc)).toBe(false);
+    expect(shouldShowFullscreenControl(false, supportedDoc)).toBe(true);
     expect(shouldShowFullscreenControl(true, unsupportedDoc)).toBe(false);
+    expect(shouldShowFullscreenControl(false, unsupportedDoc)).toBe(false);
   });
 
   it('通常時は requestFullscreen を呼び、フルスクリーン中は exitFullscreen を呼ぶ', async () => {

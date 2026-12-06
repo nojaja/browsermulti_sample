@@ -590,6 +590,26 @@ export class ExplosionVfxManager {
   }
 
   /**
+   * 爆発VFXの各種シェーダーおよびジオメトリを事前コンパイルするためのウォームアップを実行する。
+   * 一時的なダミーインスタンスをグループに追加した状態で compileFn を呼び出し、完了後に即座に解放する。
+   * @param compileFn シーンのシェーダーコンパイルを実行するコールバック
+   */
+  warmUp(compileFn: () => void): void {
+    const dummy = new ExplosionVFX(new THREE.Vector3(0, RENDER_LAYERS.VFX.yOffset, 0), {
+      explosionClass: 'EXPLODE_NORMAL',
+      radius: 5,
+      sharedPlaneGeo: this.sharedPlaneGeo,
+    });
+    this.group.add(dummy.group);
+    try {
+      compileFn();
+    } finally {
+      this.group.remove(dummy.group);
+      dummy.dispose();
+    }
+  }
+
+  /**
    * 全ての爆発VFXと共有ジオメトリを解放する。
    */
   dispose(): void {

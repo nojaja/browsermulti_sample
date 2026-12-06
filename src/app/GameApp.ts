@@ -36,7 +36,7 @@ import {
   normalizeControlPreset,
   type PlayerInputState,
 } from '../input/InputManager';
-import { computeMouseAimAngle } from '../input/mouseAim';
+import { computeMouseAimAngle, computePointerNdc } from '../input/mouseAim';
 import { TouchOverlay } from '../input/TouchOverlay';
 import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
 import {
@@ -634,12 +634,10 @@ export class GameApp {
    * @param canvas 描画キャンバス要素
    */
   private updatePointerNdc(clientX: number, clientY: number, canvas: HTMLCanvasElement): void {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    this.mouseNdc = {
-      x: ((clientX - rect.left) / rect.width) * 2 - 1,
-      y: -(((clientY - rect.top) / rect.height) * 2 - 1),
-    };
+    const ndc = computePointerNdc(clientX, clientY, canvas.getBoundingClientRect(), this.isPortraitRotated);
+    if (ndc) {
+      this.mouseNdc = ndc;
+    }
   }
 
   /**
@@ -2548,15 +2546,24 @@ export class GameApp {
    */
   private warmUpSceneShaders(): void {
     if (!this.renderer || !this.scene || !this.cameraCtrl) return;
+    const renderer = this.renderer;
+    const scene = this.scene;
+    const camera = this.cameraCtrl.camera;
     const hiddenNodes: THREE.Object3D[] = [];
-    this.scene.traverse((obj) => {
+    scene.traverse((obj) => {
       if (!obj.visible) {
         obj.visible = true;
         hiddenNodes.push(obj);
       }
     });
     try {
-      this.renderer.compile(this.scene, this.cameraCtrl.camera);
+      if (this.spriteRenderer) {
+        this.spriteRenderer.explosionVfx.warmUp(() => {
+          renderer.compile(scene, camera);
+        });
+      } else {
+        renderer.compile(scene, camera);
+      }
     } finally {
       for (const obj of hiddenNodes) {
         obj.visible = false;
