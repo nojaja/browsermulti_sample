@@ -2014,7 +2014,7 @@ export class GameApp {
             <option value="plan_a" ${selectedAttr(curTouchMode === 'plan_a')}>案A: 小型左スティック＋画面タッチ攻撃</option>
             <option value="plan_b" ${selectedAttr(curTouchMode === 'plan_b')}>案B: ツインスティック（右攻撃スティック）</option>
             <option value="plan_d" ${selectedAttr(curTouchMode === 'plan_d')}>案D: ツインスティック＋左サブ跳躍</option>
-            <option value="plan_e" ${selectedAttr(curTouchMode === 'plan_e')}>案E: スワイプ離し撃ち＋右側インベントリ</option>
+            <option value="plan_e" ${selectedAttr(curTouchMode === 'plan_e')}>案E: スワイプ連射＋右側インベントリ</option>
           </select>
         </div>
         <div class="field">
@@ -2773,13 +2773,22 @@ export class GameApp {
         this.input.requestWeaponSlot(idx, lp.activeWeaponIndex, lp.weapons.length);
       }
     };
+    /**
+     * 処理名: スライド型ホットバーモード判定
+     * 処理概要: 案Aまたは案Eのように横スライド式ホットバーを使うモードかを返す。
+     * @returns スライド式ホットバー使用時は true
+     */
+    const isSlideHotbar = () => {
+      const m = this.touchOverlay.getControlMode();
+      return m === 'plan_a' || m === 'plan_e';
+    };
     hotbarEl.addEventListener('pointerdown', (e) => {
-      if (this.touchOverlay.getControlMode() === 'plan_e') return;
+      if (isSlideHotbar()) return;
       e.preventDefault();
       selectSlotFromTarget(e.target);
     });
     hotbarEl.addEventListener('click', (e) => {
-      if (this.touchOverlay.getControlMode() !== 'plan_e') return;
+      if (!isSlideHotbar()) return;
       selectSlotFromTarget(e.target);
     });
   }
@@ -3728,13 +3737,15 @@ export class GameApp {
   }
 
   /**
-   * 処理名: ホットバー案Eクラス同期
-   * 処理概要: 選択中のスマホ操作方式に応じてホットバー要素へ is-plan-e クラスを付与・解除する。
-   * 実装理由: 案E時に右側スライド式インベントリへ即時切り替えられるようにするため。
+   * 処理名: ホットバーモードクラス同期
+   * 処理概要: 選択中のスマホ操作方式に応じてホットバー要素へ is-plan-a / is-plan-e クラスを付与・解除する。
+   * 実装理由: 案A（右上）および案E（右側上下中央）のスライド式インベントリへ即時切り替えられるようにするため。
    */
   private syncHotbarModeClass(): void {
     const hotbarEl = this.hudLayer?.querySelector(HUD_HOTBAR_SELECTOR);
-    hotbarEl?.classList.toggle('is-plan-e', this.touchOverlay.getControlMode() === 'plan_e');
+    const mode = this.touchOverlay.getControlMode();
+    hotbarEl?.classList.toggle('is-plan-a', mode === 'plan_a');
+    hotbarEl?.classList.toggle('is-plan-e', mode === 'plan_e');
   }
 
   /**

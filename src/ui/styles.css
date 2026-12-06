@@ -332,12 +332,7 @@ body:fullscreen,
 #app:fullscreen,
 html:-webkit-full-screen,
 body:-webkit-full-screen,
-#app:-webkit-full-screen,
-html.is-pseudo-fullscreen,
-body.is-pseudo-fullscreen,
-#app.is-pseudo-fullscreen:not(.is-portrait-rotated) {
-  position: fixed;
-  inset: 0;
+#app:-webkit-full-screen {
   width: 100vw;
   height: 100dvh;
   margin: 0;
@@ -361,6 +356,15 @@ body.is-pseudo-fullscreen,
 @media (pointer: coarse), (max-width: 900px) {
   .touch-overlay {
     display: block;
+  }
+
+  #hud-self {
+    position: fixed;
+    left: 50%;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    transform: translateX(-50%) scale(0.5);
+    transform-origin: bottom center;
+    z-index: 16;
   }
 }
 
@@ -503,34 +507,60 @@ body.is-pseudo-fullscreen,
   height: 52px;
 }
 
-.touch-overlay.is-plan-e .touch-btn-enter {
+.touch-btn-enter-sub {
   position: fixed;
   left: calc(max(12px, env(safe-area-inset-left)) + 166px);
   bottom: max(12px, env(safe-area-inset-bottom));
   pointer-events: auto;
 }
 
-.touch-overlay.is-plan-e .touch-right-zone {
-  grid-template-columns: auto;
+.touch-jump-knob {
+  display: none;
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(167, 243, 208, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  pointer-events: none;
 }
 
-.touch-overlay.is-plan-e.is-in-vehicle .touch-right-zone {
+.touch-btn-jump.is-brake-stick .touch-jump-knob {
+  display: block;
+}
+
+.touch-btn-jump.is-reversing {
+  background: rgba(245, 158, 11, 0.85);
+  border-color: #fde68a;
+  color: #0f172a;
+}
+
+.touch-overlay.is-plan-e .touch-right-zone {
   grid-template-columns: repeat(2, auto);
 }
 
-.touch-overlay.is-plan-e.is-in-vehicle .touch-btn-fire {
+.touch-overlay.is-plan-e .touch-btn-fire {
   grid-column: 2;
   grid-row: 1;
 }
 
-.touch-overlay.is-plan-e.is-in-vehicle .touch-btn-jump {
+.touch-overlay.is-plan-e .touch-btn-enter {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.touch-overlay.is-plan-e .touch-btn-jump {
   grid-column: 2;
   grid-row: 2;
 }
 
-.touch-overlay.is-plan-e.is-in-vehicle .touch-btn-reverse {
-  grid-column: 1;
-  grid-row: 2;
+.touch-overlay.is-plan-e.is-in-vehicle .touch-btn-jump {
+  position: relative;
+  width: 112px;
+  height: 68px;
+  border-radius: 999px;
+  border-style: dashed;
+  border-color: rgba(167, 243, 208, 0.75);
 }
 
 /* Minecraft-style Weapon Hotbar */
@@ -551,12 +581,11 @@ body.is-pseudo-fullscreen,
   z-index: 20;
 }
 
+.hud-hotbar.is-plan-a,
 .hud-hotbar.is-plan-e {
   left: auto;
   bottom: auto;
   right: max(12px, env(safe-area-inset-right));
-  top: 44%;
-  transform: translateY(-50%);
   max-width: 118px;
   overflow-x: auto;
   overflow-y: hidden;
@@ -565,6 +594,17 @@ body.is-pseudo-fullscreen,
   -webkit-overflow-scrolling: touch;
 }
 
+.hud-hotbar.is-plan-a {
+  top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+  transform: none;
+}
+
+.hud-hotbar.is-plan-e {
+  top: 44%;
+  transform: translateY(-50%);
+}
+
+.hud-hotbar.is-plan-a::-webkit-scrollbar,
 .hud-hotbar.is-plan-e::-webkit-scrollbar {
   display: none;
 }
@@ -588,6 +628,7 @@ body.is-pseudo-fullscreen,
   -webkit-user-select: none;
 }
 
+.hud-hotbar.is-plan-a .hud-hotbar-slot,
 .hud-hotbar.is-plan-e .hud-hotbar-slot {
   flex: 0 0 auto;
   touch-action: pan-x;
