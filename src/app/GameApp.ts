@@ -577,13 +577,22 @@ export class GameApp {
     btn.dataset.fullscreenToggle = '1';
     btn.textContent = formatFullscreenButtonLabel(isFullscreenActive());
     btn.addEventListener('click', () => {
-      void toggleDocumentFullscreen().then(() => {
-        this.updateFullscreenButtons();
-      });
+      this.onFullscreenToggleClick();
     });
     this.container.appendChild(btn);
     this.globalFullscreenBtn = btn;
     this.updateFullscreenButtons();
+  }
+
+  /**
+   * 処理名: フルスクリーン切替クリックハンドラ
+   * 処理概要: 全画面状態のトグルを実行し、完了後にボタン表記・回転状態・レンダラーサイズを同期する。
+   * 実装理由: ネイティブ fullscreenchange イベントが発火しない疑似フルスクリーン時にも即座にUIと描画領域を追従させるため。
+   */
+  private onFullscreenToggleClick(): void {
+    void toggleDocumentFullscreen().then(() => {
+      this.handleFullscreenChange();
+    });
   }
 
   /**
@@ -2735,9 +2744,7 @@ export class GameApp {
     this.updateFullscreenButtons();
 
     hud.querySelector('#hud-fullscreen')?.addEventListener('click', () => {
-      void toggleDocumentFullscreen().then(() => {
-        this.updateFullscreenButtons();
-      });
+      this.onFullscreenToggleClick();
     });
     hud.querySelector('#hud-pause')?.addEventListener('click', () => {
       this.paused = true;

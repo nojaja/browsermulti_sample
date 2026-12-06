@@ -332,7 +332,12 @@ body:fullscreen,
 #app:fullscreen,
 html:-webkit-full-screen,
 body:-webkit-full-screen,
-#app:-webkit-full-screen {
+#app:-webkit-full-screen,
+html.is-pseudo-fullscreen,
+body.is-pseudo-fullscreen,
+#app.is-pseudo-fullscreen:not(.is-portrait-rotated) {
+  position: fixed;
+  inset: 0;
   width: 100vw;
   height: 100dvh;
   margin: 0;
