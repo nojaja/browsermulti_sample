@@ -6,10 +6,11 @@ const FIRE_STICK_DEADZONE = 10;
 const FIRE_KNOB_MAX_RADIUS = 18;
 const DOUBLE_TAP_WINDOW_MS = 300;
 const DEFAULT_TOUCH_MODE = 'plan_a' as const;
+const PLAN_E_MODE = 'plan_e' as const;
 const ZERO_TRANSLATE = 'translate(0px, 0px)';
 
 /** スマホ仮想コントローラの操作方式（A/Bテスト用） */
-export type TouchControlMode = 'plan_a' | 'plan_b' | 'plan_d';
+export type TouchControlMode = 'plan_a' | 'plan_b' | 'plan_d' | 'plan_e';
 
 /**
  * 保存値などからのスマホ操作方式の正規化
@@ -17,7 +18,9 @@ export type TouchControlMode = 'plan_a' | 'plan_b' | 'plan_d';
  * @returns 有効なスマホ操作方式（不正値は plan_a）
  */
 export function normalizeTouchControlMode(value: unknown): TouchControlMode {
-  if (value === DEFAULT_TOUCH_MODE || value === 'plan_b' || value === 'plan_d') return value;
+  if (value === DEFAULT_TOUCH_MODE || value === 'plan_b' || value === 'plan_d' || value === PLAN_E_MODE) {
+    return value;
+  }
   return DEFAULT_TOUCH_MODE;
 }
 
@@ -43,6 +46,7 @@ export class TouchOverlay {
   private firePointerId: number | null = null;
   private fireCenterX = 0;
   private fireCenterY = 0;
+  private fireAimAngle: number | null = null;
   private lastLeftTapAt = 0;
   private readonly maxRadius = 52;
   private inVehicle = false;
@@ -92,11 +96,10 @@ export class TouchOverlay {
     this.enterBtn = this.makeTapBtn('🚗 乗車', 'touch-btn touch-btn-enter', InputAction.ENTER_EXIT, 'enter');
     this.jumpBtn = this.makeHoldBtn('🦘 跳躍', `${LARGE_BTN_CLASS} touch-btn-jump`, InputAction.JUMP_HANDBRAKE, 'jump');
     this.reverseBtn = this.createBaseButton('↩️ 後進', `${LARGE_BTN_CLASS} touch-btn-reverse`, () => {
-      this.reverseActive = !this.reverseActive;
-      this.input.setTouchReverse(this.reverseActive);
-      this.refreshLayout();
+      this.onReversePointerDown();
     });
     this.reverseBtn.dataset.action = 'reverse';
+    this.bindReverseReleaseEvents();
 
     rightZone.append(this.enterBtn, this.reverseBtn, this.fireBtn, this.jumpBtn);
     this.root.append(leftZone, this.subJumpBtn, rightZone);
@@ -183,41 +186,104 @@ export class TouchOverlay {
   }
 
   /**
+   * 処理名: 後進ボタン押下処理
+   * 処理概要: 案Eでは押下中のみ後進ON（ホールド式）、それ以外の方式ではトグル切替を行う。
+   * 実装理由: 案Eの乗車時バック操作を直感的なホールド式にするため。
+   */
+  private onReversePointerDown(): void {
+    this.reverseActive = this.controlMode === PLAN_E_MODE ? true : !this.reverseActive;
+    this.input.setTouchReverse(this.reverseActive);
+    this.refreshLayout();
+  }
+
+  /**
+   * 処理名: 後進ボタン解放イベント登録
+   * 処理概要: 案E時に指を離したタイミングで後進状態を即座に解除する。
+   * 実装理由: ホールド式後進ボタンから指が離れた際にバック走行が残留しないようにするため。
+   */
+  private bindReverseReleaseEvents(): void {
+    /**
+     * 処理名: ホールド後進解除ハンドラ
+     * 処理概要: 案E選択中かつ後進有効時に後進状態を無効化する。
+     */
+    const releaseReverse = () => {
+      if (this.controlMode !== PLAN_E_MODE || !this.reverseActive) return;
+      this.reverseActive = false;
+      this.input.setTouchReverse(false);
+      this.refreshLayout();
+    };
+    this.reverseBtn.addEventListener('pointerup', releaseReverse);
+    this.reverseBtn.addEventListener('pointercancel', releaseReverse);
+    this.reverseBtn.addEventListener('pointerleave', releaseReverse);
+  }
+
+  /**
    * 処理名: 攻撃ボタン（右スティック兼用）イベント登録
-   * 処理概要: 攻撃ボタンの押下・ドラッグ照準（案B/案D）・解放イベントを登録する。
-   * 実装理由: 案Aでは通常ボタン、案B/案Dでは360度独立照準スティックとして機能させるため。
+   * 処理概要: 攻撃ボタンの押下・ドラッグ照準（案B/案D/案E）・解放イベントを登録する。
+   * 実装理由: 各操作方式に応じた攻撃・照準挙動を切り替えるため。
    */
   private bindFireEvents(): void {
-    this.fireBtn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
+    this.fireBtn.addEventListener('pointerdown', (e) => this.handleFirePointerDown(e));
+    this.fireBtn.addEventListener('pointermove', (e) => this.handleFirePointerMove(e));
+    this.fireBtn.addEventListener('pointerup', (e) => this.handleFireRelease(e, true));
+    this.fireBtn.addEventListener('pointercancel', (e) => this.handleFireRelease(e, false));
+  }
+
+  /**
+   * 処理名: 攻撃ボタン押下処理
+   * 処理概要: 案E徒歩時はスワイプ待機のみ行い、それ以外は即座に攻撃アクションを有効化する。
+   * 実装理由: 案Eではタッチのみの発射を抑止し、スワイプ照準→離し撃ちを実現するため。
+   * @param e ポインタイベント
+   */
+  private handleFirePointerDown(e: PointerEvent): void {
+    e.preventDefault();
+    const isPlanEOnFoot = this.controlMode === PLAN_E_MODE && !this.inVehicle;
+    if (!isPlanEOnFoot) {
       this.input.setTouchAction(InputAction.FIRE, true);
-      if (this.controlMode === DEFAULT_TOUCH_MODE || this.firePointerId !== null) return;
-      this.firePointerId = e.pointerId;
-      this.fireBtn.setPointerCapture?.(e.pointerId);
-      const rect = this.fireBtn.getBoundingClientRect();
-      this.fireCenterX = rect.left + rect.width / 2;
-      this.fireCenterY = rect.top + rect.height / 2;
-      this.updateFireStick(e.clientX, e.clientY);
-    });
+    }
+    if (!this.isRightAimStickActive() || this.firePointerId !== null) return;
+    this.firePointerId = e.pointerId;
+    this.fireAimAngle = null;
+    this.fireBtn.setPointerCapture?.(e.pointerId);
+    const rect = this.fireBtn.getBoundingClientRect();
+    this.fireCenterX = rect.left + rect.width / 2;
+    this.fireCenterY = rect.top + rect.height / 2;
+    this.updateFireStick(e.clientX, e.clientY);
+  }
 
-    this.fireBtn.addEventListener('pointermove', (e) => {
-      if (this.controlMode === DEFAULT_TOUCH_MODE || e.pointerId !== this.firePointerId) return;
-      this.updateFireStick(e.clientX, e.clientY);
-    });
+  /**
+   * 処理名: 攻撃ボタンスワイプ処理
+   * 処理概要: 右攻撃スティックが有効な方式でドラッグ中の照準角を更新する。
+   * @param e ポインタイベント
+   */
+  private handleFirePointerMove(e: PointerEvent): void {
+    if (!this.isRightAimStickActive() || e.pointerId !== this.firePointerId) return;
+    this.updateFireStick(e.clientX, e.clientY);
+  }
 
-    /**
-     * 処理名: 攻撃ボタン解放ハンドラ
-     * 処理概要: 射撃アクションと右スティック照準を解除しノブ表示を原点へ戻す。
-     * 実装理由: 指を離した後に射撃や強制照準が残留するのを防ぐため。
-     * @param e ポインタイベント
-     */
-    const releaseFire = (e: PointerEvent) => {
-      this.input.setTouchAction(InputAction.FIRE, false);
-      if (e.pointerId !== this.firePointerId) return;
-      this.resetFireStick();
-    };
-    this.fireBtn.addEventListener('pointerup', releaseFire);
-    this.fireBtn.addEventListener('pointercancel', releaseFire);
+  /**
+   * 処理名: 攻撃ボタン解放処理
+   * 処理概要: 案E徒歩時で方向指定済みならワンショット攻撃を発火し、照準状態をリセットする。
+   * @param e ポインタイベント
+   * @param shouldFireOnRelease 正常な解放（pointerup）なら true
+   */
+  private handleFireRelease(e: PointerEvent, shouldFireOnRelease: boolean): void {
+    this.input.setTouchAction(InputAction.FIRE, false);
+    if (e.pointerId !== this.firePointerId) return;
+    if (shouldFireOnRelease && this.controlMode === PLAN_E_MODE && !this.inVehicle && this.fireAimAngle !== null) {
+      this.input.triggerOneShotAimFire(this.fireAimAngle);
+    }
+    this.resetFireStick();
+  }
+
+  /**
+   * 処理名: 右攻撃スティック有効判定
+   * 処理概要: 現在の操作方式・乗降状態で右攻撃ボタンを方向スティックとして扱うか判定する。
+   * @returns 右攻撃スティックが有効なら true
+   */
+  private isRightAimStickActive(): boolean {
+    if (this.controlMode === DEFAULT_TOUCH_MODE) return false;
+    return !(this.controlMode === PLAN_E_MODE && this.inVehicle);
   }
 
   /**
@@ -233,11 +299,13 @@ export class TouchOverlay {
     const { x: dx, y: dy } = mapPointerOffsetToStick(rawDx, rawDy, this.rotated90);
     const dist = Math.hypot(dx, dy);
     if (dist < FIRE_STICK_DEADZONE) {
+      this.fireAimAngle = null;
       this.fireKnob.style.transform = ZERO_TRANSLATE;
       return;
     }
     const clamped = Math.min(FIRE_KNOB_MAX_RADIUS, dist);
     const angle = Math.atan2(dy, dx);
+    this.fireAimAngle = angle;
     this.fireKnob.style.transform = `translate(${Math.cos(angle) * clamped}px, ${Math.sin(angle) * clamped}px)`;
     this.input.setTouchAim(angle);
   }
@@ -249,6 +317,7 @@ export class TouchOverlay {
    */
   private resetFireStick(): void {
     this.firePointerId = null;
+    this.fireAimAngle = null;
     this.fireKnob.style.transform = ZERO_TRANSLATE;
     this.input.clearTouchAim();
   }
@@ -407,11 +476,19 @@ export class TouchOverlay {
    */
   private refreshLayout(): void {
     const inVehicle = this.inVehicle;
-    const isTwinStick = this.controlMode !== DEFAULT_TOUCH_MODE;
+    const isPlanE = this.controlMode === PLAN_E_MODE;
+    if (isPlanE && !inVehicle && this.reverseActive) {
+      this.reverseActive = false;
+      this.input.setTouchReverse(false);
+    }
+    this.root.classList.toggle('is-plan-e', isPlanE);
+    this.root.classList.toggle('is-in-vehicle', inVehicle);
     this.enterBtn.textContent = inVehicle ? '🚶 降車' : '🚗 乗車';
-    this.fireLabel.textContent = inVehicle ? '🚨 特殊/撃' : '🔫 攻撃';
-    this.fireBtn.classList.toggle('is-aim-stick', isTwinStick);
+    const vehicleFireLabel = isPlanE ? '🚨 特殊' : '🚨 特殊/撃';
+    this.fireLabel.textContent = inVehicle ? vehicleFireLabel : '🔫 攻撃';
+    this.fireBtn.classList.toggle('is-aim-stick', this.isRightAimStickActive());
     this.jumpBtn.textContent = inVehicle ? '🛑 ブレーキ' : '🦘 跳躍';
+    this.reverseBtn.hidden = isPlanE && !inVehicle;
     this.subJumpBtn.hidden = !(this.controlMode === 'plan_d' && !inVehicle);
     this.reverseBtn.textContent = this.reverseActive ? '⬆️ 前進' : '↩️ 後進';
     this.reverseBtn.classList.toggle('is-active', this.reverseActive);

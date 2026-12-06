@@ -133,14 +133,30 @@ const WEAPON_ICON_MAP: Record<string, string> = {
  * @param weapons 所有武器スロット配列
  * @param activeWeaponIndex 現在選択中の武器スロット番号
  * @param vehicle 乗車中の車両情報（徒歩時は null）
+ * @param vehicleOnly 乗車中かつ車載武器がある場合に車両装備のみ表示するか（案E用）
  * @returns ホットバー表示用スロット配列
  */
 export function resolveHotbarHud(
   weapons: ReadonlyArray<{ id: WeaponId; ammo: number }>,
   activeWeaponIndex: number,
   vehicle: { vehicleWeapon: string | null; vehicleWeaponAmmo: number } | null,
+  vehicleOnly = false,
 ): HotbarSlotItem[] {
   const hasVehicleWeapon = Boolean(vehicle?.vehicleWeapon);
+  if (vehicleOnly && hasVehicleWeapon && vehicle) {
+    const vw = resolveActiveWeaponHud(weapons[activeWeaponIndex] ?? weapons[0], vehicle);
+    return [
+      {
+        slotIndex: 0,
+        weaponKey: vw.weaponKey,
+        icon: WEAPON_ICON_MAP[vw.weaponKey] ?? '🔫',
+        label: vw.label,
+        ammoText: vw.ammoText,
+        selected: true,
+        isVehicleWeapon: true,
+      },
+    ];
+  }
   const items: HotbarSlotItem[] = weapons.map((slot, idx) => {
     const spec = WEAPONS[slot.id];
     return {
