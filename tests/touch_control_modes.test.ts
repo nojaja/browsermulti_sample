@@ -4,13 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/app/GameApp';
 import { StorageService } from '../src/app/StorageService';
 import { getControlHelpRows } from '../src/input/controlHelp';
-import { InputAction, InputManager } from '../src/input/InputManager';
+import { InputAction, InputManager, normalizeControlPreset } from '../src/input/InputManager';
 import { normalizeTouchControlMode, TouchOverlay, type TouchControlMode } from '../src/input/TouchOverlay';
 import { resolveHotbarHud } from '../src/ui/ScoreHudController';
+import { FloatingScorePool } from '../src/ui/FloatingScorePool';
+import { WorldHudRenderer } from '../src/ui/WorldHudRenderer';
 
 const SUB_JUMP_SELECTOR = '.touch-btn-jump-sub';
 const FIRE_BTN_SELECTOR = '.touch-btn-fire';
 const REVERSE_BTN_SELECTOR = '.touch-btn-reverse';
+const ENTER_SUB_SELECTOR = '.touch-btn-enter-sub';
+const JUMP_BTN_SELECTOR = '.touch-btn-jump';
 
 interface GameAppSettingsTestAccess {
   input: InputManager;
@@ -88,8 +92,8 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
     localStorage.clear();
   });
 
-  describe('1. 共通: 左スティック判定領域の適正化', () => {
-    it('styles.css の .touch-left-zone は % ではなく固定サイズ (160px × 160px) で定義されている', () => {
+  describe('1. 共通: 左スティック判定領域の適正化・スマホ中央下ステータス', () => {
+    it('styles.css の .touch-left-zone は % ではなく固定サイズ (160px × 160px) で定義され、スマホ時 #hud-self は1.5倍 (scale(0.75)) かつ文字優先拡大される', () => {
       const css = fs.readFileSync(path.join(process.cwd(), 'src/ui/styles.css'), 'utf-8');
       const match = css.match(/\.touch-left-zone\s*\{([^}]*)\}/);
       expect(match).not.toBeNull();
@@ -98,6 +102,30 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(block).not.toMatch(/height:\s*55%/);
       expect(block).toMatch(/width:\s*160px/);
       expect(block).toMatch(/height:\s*160px/);
+
+      const hudSelfBlock = css.match(/#hud-self\s*\{([^}]*)\}/);
+      expect(hudSelfBlock).not.toBeNull();
+      expect(hudSelfBlock![1]).toMatch(/scale\(0\.75\)/);
+      expect(hudSelfBlock![1]).toMatch(/font-size:\s*1\.05rem/);
+
+      // .touch-btn { display: flex; } によって [hidden] が上書きされないよう .touch-btn[hidden] { display: none; } があること
+      const touchBtnHiddenBlock = css.match(/\.touch-btn\[hidden\]\s*\{([^}]*)\}/);
+      expect(touchBtnHiddenBlock).not.toBeNull();
+      expect(touchBtnHiddenBlock![1]).toMatch(/display:\s*none/);
+    });
+
+    it('スマホ（タッチデバイス）では未設定時の操作プリセットが casual ベースになる', () => {
+      expect(normalizeControlPreset(undefined, false)).toBe('type1');
+      expect(normalizeControlPreset(undefined, true)).toBe('casual');
+
+      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 });
+      const container = document.getElementById('app')!;
+      const app = new GameApp(container) as unknown as GameAppSettingsTestAccess;
+      app.showSettingsScreen();
+      const selCtrl = document.querySelector('#sel-ctrl') as HTMLSelectElement;
+      expect(selCtrl).not.toBeNull();
+      expect(selCtrl.value).toBe('casual');
+      vi.unstubAllGlobals();
     });
   });
 
@@ -144,26 +172,34 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
   });
 
   describe('4. TouchOverlay の案A / 案B / 案D 切り替えと挙動', () => {
-    it('案A (plan_a): 右攻撃ボタンはドラッグしても照準変更せず FIRE のみ、サブ跳躍ボタンは非表示', () => {
+    it('案A (plan_a): 歩行時は攻撃・後進ボタン非表示、乗降ボタンが2箇所（跳躍左・左スティック右下）に配置され、乗車時は全ボタン表示', () => {
       const input = new InputManager();
       const overlay = new TouchOverlay(input);
       overlay.setControlMode('plan_a');
       document.body.appendChild(overlay.root);
 
       const fireBtn = overlay.root.querySelector(FIRE_BTN_SELECTOR) as HTMLButtonElement;
+      const reverseBtn = overlay.root.querySelector(REVERSE_BTN_SELECTOR) as HTMLButtonElement;
       const subJump = overlay.root.querySelector(SUB_JUMP_SELECTOR) as HTMLButtonElement;
+      const enterSubBtn = overlay.root.querySelector(ENTER_SUB_SELECTOR) as HTMLButtonElement;
+      expect(overlay.root.classList.contains('is-plan-a')).toBe(true);
+      expect(fireBtn.hidden).toBe(true);
+      expect(reverseBtn.hidden).toBe(true);
       expect(subJump.hidden).toBe(true);
+      expect(enterSubBtn).not.toBeNull();
+      expect(enterSubBtn.hidden).toBe(false);
 
-      vi.spyOn(fireBtn, 'getBoundingClientRect').mockReturnValue(createRect(300, 200, 76, 76));
-      fireBtn.setPointerCapture = vi.fn();
+      // 左スティック右下の乗車ボタン押下で ENTER_EXIT が発火する
+      dispatchPointer(enterSubBtn, 'pointerdown', 10, 180, 280);
+      expect(input.sampleState().actions & InputAction.ENTER_EXIT).toBeTruthy();
 
-      dispatchPointer(fireBtn, 'pointerdown', 10, 338, 238);
-      dispatchPointer(fireBtn, 'pointermove', 10, 300, 238);
-      const state = input.sampleState();
-      expect(state.actions & InputAction.FIRE).toBeTruthy();
-      expect(state.actions & InputAction.MOUSE_AIM).toBe(0);
+      // 乗車時は攻撃(特殊/撃)・後進も表示され、降車ボタンも2箇所表示される
+      overlay.setInVehicle(true);
+      expect(fireBtn.hidden).toBe(false);
+      expect(reverseBtn.hidden).toBe(false);
+      expect(enterSubBtn.hidden).toBe(false);
+      expect(enterSubBtn.textContent).toContain('降車');
 
-      dispatchPointer(fireBtn, 'pointerup', 10, 300, 238);
       overlay.root.remove();
     });
 
@@ -286,12 +322,12 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(rowsB.some(([, desc]) => desc.includes('ドラッグ'))).toBe(true);
       expect(rowsD.some(([, desc]) => desc.includes('ダブルタップ') || desc.includes('左サブ'))).toBe(true);
       const rowsE = getControlHelpRows('casual', true, 'plan_e' as TouchControlMode);
-      expect(rowsE.some(([, desc]) => desc.includes('スワイプ') && desc.includes('離す'))).toBe(true);
+      expect(rowsE.some(([, desc]) => desc.includes('スワイプ') && desc.includes('連射'))).toBe(true);
     });
   });
 
-  describe('6. 案E (plan_e): スワイプ離し撃ち・ホールド後進・右側スライドインベントリ', () => {
-    it('歩行時はタッチのみでは発射せず、スワイプで見た目のみ向き、離した瞬間にその方向へ攻撃する', () => {
+  describe('6. 案E (plan_e): スワイプ連射・カプセル型ブレーキ後進・乗降2箇所・右側スライドインベントリ', () => {
+    it('歩行時はタッチのみでは発射せず、スワイプで方向指定して離すまで連射し、乗降ボタンが2箇所に配置される', () => {
       const input = new InputManager();
       const overlay = new TouchOverlay(input);
       overlay.setControlMode('plan_e' as TouchControlMode);
@@ -300,43 +336,66 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(overlay.root.classList.contains('is-plan-e')).toBe(true);
       expect(overlay.allowsCanvasDirectAim()).toBe(false);
 
-      // 歩行時は後進ボタンが非表示
+      // 歩行時は後進ボタンが非表示、乗降ボタンは右側と左スティック右下の2箇所に表示
       const reverseBtn = overlay.root.querySelector(REVERSE_BTN_SELECTOR) as HTMLButtonElement;
+      const enterSubBtn = overlay.root.querySelector(ENTER_SUB_SELECTOR) as HTMLButtonElement;
       expect(reverseBtn.hidden).toBe(true);
+      expect(enterSubBtn.hidden).toBe(false);
 
       const fireBtn = overlay.root.querySelector(FIRE_BTN_SELECTOR) as HTMLButtonElement;
       vi.spyOn(fireBtn, 'getBoundingClientRect').mockReturnValue(createRect(300, 200, 76, 76));
       fireBtn.setPointerCapture = vi.fn();
 
-      // タッチのみ（移動なし）で離した場合は攻撃しない
+      // タッチのみ（移動なし）では攻撃しないが、エイム用十字プレビューが有効になる
       dispatchPointer(fireBtn, 'pointerdown', 40, 338, 238);
       expect(input.sampleState().actions & InputAction.FIRE).toBe(0);
+      expect(input.getTouchAimPreview().active).toBe(true);
       dispatchPointer(fireBtn, 'pointerup', 40, 338, 238);
       expect(input.sampleState().actions & InputAction.FIRE).toBe(0);
+      expect(input.getTouchAimPreview().active).toBe(false);
 
-      // スワイプ中は見た目のみ向き（MOUSE_AIM）、FIRE は立たない
+      // 外側サークル内側（30px: 半径38px以内）のスワイプ中は発射せず、カジュアルのマウス操作同様に即座にエイム向き (MOUSE_AIM) と十字プレビューが更新される
       dispatchPointer(fireBtn, 'pointerdown', 41, 338, 238);
-      dispatchPointer(fireBtn, 'pointermove', 41, 300, 238);
-      const aiming = input.sampleState();
-      expect(aiming.actions & InputAction.FIRE).toBe(0);
-      expect(aiming.actions & InputAction.MOUSE_AIM).toBeTruthy();
-      expect(Math.abs(Math.abs(aiming.aimAngle) - Math.PI)).toBeLessThan(0.05);
+      dispatchPointer(fireBtn, 'pointermove', 41, 308, 238);
+      const preFire = input.sampleState();
+      expect(preFire.actions & InputAction.FIRE).toBe(0);
+      expect(preFire.actions & InputAction.MOUSE_AIM).toBeTruthy();
+      expect(Math.abs(Math.abs(preFire.aimAngle) - Math.PI)).toBeLessThan(0.05);
+      expect(input.getTouchAimPreview().active).toBe(true);
+      expect(Math.abs(Math.abs(input.getTouchAimPreview().angleRad ?? 0) - Math.PI)).toBeLessThan(0.05);
 
-      // 離した瞬間にその方向へ 1回だけ攻撃発火し、次ティックではクリアされる
-      dispatchPointer(fireBtn, 'pointerup', 41, 300, 238);
-      const fired = input.sampleState();
-      expect(fired.actions & InputAction.FIRE).toBeTruthy();
-      expect(fired.actions & InputAction.MOUSE_AIM).toBeTruthy();
-      expect(Math.abs(Math.abs(fired.aimAngle) - Math.PI)).toBeLessThan(0.05);
+      // 外側のサークル（半径38px）を超えた距離（42px）をスワイプするとその方向へ照準 (MOUSE_AIM) しつつ離すまで連射 (FIRE 継続) する
+      dispatchPointer(fireBtn, 'pointermove', 41, 296, 238);
+      const firing1 = input.sampleState();
+      expect(firing1.actions & InputAction.FIRE).toBeTruthy();
+      expect(firing1.actions & InputAction.MOUSE_AIM).toBeTruthy();
+      expect(Math.abs(Math.abs(firing1.aimAngle) - Math.PI)).toBeLessThan(0.05);
 
-      const nextTick = input.sampleState();
-      expect(nextTick.actions & InputAction.FIRE).toBe(0);
-      expect(nextTick.actions & InputAction.MOUSE_AIM).toBe(0);
+      // WorldHudRenderer へエイム十字を渡すとメッシュが表示・配置される
+      const hudRenderer = new WorldHudRenderer();
+      const pool = new FloatingScorePool();
+      hudRenderer.sync(pool, [], [], 1.0, { worldX: 14, worldY: 10, worldZ: 0, angleRad: 0 });
+      const crosshairMesh = hudRenderer.group.children.find((c) => c.renderOrder === 27);
+      expect(crosshairMesh).toBeDefined();
+      expect(crosshairMesh?.visible).toBe(true);
+      hudRenderer.sync(pool, [], [], 1.0, null);
+      expect(crosshairMesh?.visible).toBe(false);
+
+      // 次ティックも離すまで連射継続
+      const firing2 = input.sampleState();
+      expect(firing2.actions & InputAction.FIRE).toBeTruthy();
+
+      // 離すと連射と照準とエイム十字が解除される
+      dispatchPointer(fireBtn, 'pointerup', 41, 296, 238);
+      const released = input.sampleState();
+      expect(released.actions & InputAction.FIRE).toBe(0);
+      expect(released.actions & InputAction.MOUSE_AIM).toBe(0);
+      expect(input.getTouchAimPreview().active).toBe(false);
 
       overlay.root.remove();
     });
 
-    it('乗車時は後進がホールド式になり、特殊ボタン表記は「特殊」となる', () => {
+    it('乗車時はブレーキが縦長カプセル型スティック（上部分に「後進」表記）となり、上スワイプで後進・中央でブレーキとなる', () => {
       const input = new InputManager();
       const overlay = new TouchOverlay(input);
       overlay.setControlMode('plan_e' as TouchControlMode);
@@ -354,19 +413,45 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       dispatchPointer(fireBtn, 'pointerup', 42, 338, 238);
       expect(input.sampleState().actions & InputAction.FIRE).toBe(0);
 
-      // 後進ボタンは押している間だけ TOUCH_REVERSE が有効になる（ホールド式）
-      input.setTouchStick(1, 0);
+      // 案E乗車時は独立後進ボタンは非表示、降車ボタンは2箇所に表示
       const reverseBtn = overlay.root.querySelector(REVERSE_BTN_SELECTOR) as HTMLButtonElement;
-      expect(reverseBtn.hidden).toBe(false);
-      dispatchPointer(reverseBtn, 'pointerdown', 43, 250, 238);
-      expect(input.sampleState().actions & InputAction.TOUCH_REVERSE).toBeTruthy();
-      dispatchPointer(reverseBtn, 'pointerup', 43, 250, 238);
-      expect(input.sampleState().actions & InputAction.TOUCH_REVERSE).toBe(0);
+      const enterSubBtn = overlay.root.querySelector(ENTER_SUB_SELECTOR) as HTMLButtonElement;
+      expect(reverseBtn.hidden).toBe(true);
+      expect(enterSubBtn.hidden).toBe(false);
+
+      // 縦長カプセルブレーキの上部分に「後進」ヒントが表示される
+      const jumpBtn = overlay.root.querySelector(JUMP_BTN_SELECTOR) as HTMLButtonElement;
+      const reverseHint = jumpBtn.querySelector('.touch-jump-reverse-hint') as HTMLSpanElement;
+      expect(reverseHint).not.toBeNull();
+      expect(reverseHint.hidden).toBe(false);
+      expect(reverseHint.textContent).toContain('後進');
+
+      input.setTouchStick(1, 0);
+      vi.spyOn(jumpBtn, 'getBoundingClientRect').mockReturnValue(createRect(320, 310, 72, 62));
+      jumpBtn.setPointerCapture = vi.fn();
+
+      // タップ（ブレーキ側・下寄り 356, 354） -> ブレーキ有効・後進無効
+      dispatchPointer(jumpBtn, 'pointerdown', 43, 356, 354);
+      const braking = input.sampleState();
+      expect(braking.actions & InputAction.JUMP_HANDBRAKE).toBeTruthy();
+      expect(braking.actions & InputAction.TOUCH_REVERSE).toBe(0);
+
+      // 上方向（「後進」表記側 356, 326）へ持ち上げて保持 -> 後進有効・ブレーキ解除
+      dispatchPointer(jumpBtn, 'pointermove', 43, 356, 326);
+      const reversing = input.sampleState();
+      expect(reversing.actions & InputAction.TOUCH_REVERSE).toBeTruthy();
+      expect(reversing.actions & InputAction.JUMP_HANDBRAKE).toBe(0);
+
+      // 離すと前進に戻りブレーキも解除
+      dispatchPointer(jumpBtn, 'pointerup', 43, 356, 326);
+      const released = input.sampleState();
+      expect(released.actions & InputAction.TOUCH_REVERSE).toBe(0);
+      expect(released.actions & InputAction.JUMP_HANDBRAKE).toBe(0);
 
       overlay.root.remove();
     });
 
-    it('案E用ホットバーは車両装備がある場合に車両装備のみを表示し、CSS に右側・スライド設定がある', () => {
+    it('案E用ホットバーは攻撃ボタンの上へ配置され、移動中（左スティック押下中）でも武器を切り替えられる', () => {
       const weapons = [
         { id: 'fist' as const, ammo: Number.POSITIVE_INFINITY },
         { id: 'pistol' as const, ammo: 12 },
@@ -382,9 +467,39 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(vehicleOnlyItems[0].isVehicleWeapon).toBe(true);
 
       const css = fs.readFileSync(path.join(process.cwd(), 'src/ui/styles.css'), 'utf-8');
-      expect(css).toMatch(/\.touch-overlay\.is-plan-e\s+\.touch-btn-enter/);
-      expect(css).toMatch(/\.hud-hotbar\.is-plan-e/);
+      expect(css).toMatch(/\.hud-hotbar\.is-plan-a/);
+      const planEHotbarBlocks = Array.from(css.matchAll(/\.hud-hotbar\.is-plan-e\s*\{([^}]*)\}/g));
+      expect(planEHotbarBlocks.some((m) => /bottom:\s*calc\(/.test(m[1]))).toBe(true);
+      // PC表示時は画面中央下配置を維持するため、is-plan-a / is-plan-e の配置変更はモバイルメディアクエリ内に限定される
+      const mediaIdx = css.lastIndexOf('@media (pointer: coarse), (max-width: 900px)');
+      expect(mediaIdx).toBeGreaterThan(-1);
+      expect(css.indexOf('.hud-hotbar.is-plan-a')).toBeGreaterThan(mediaIdx);
+      expect(css.indexOf('.hud-hotbar.is-plan-e')).toBeGreaterThan(mediaIdx);
+      const planEJumpBlock = css.match(/\.touch-overlay\.is-plan-e\.is-in-vehicle\s+\.touch-btn-jump\s*\{([^}]*)\}/);
+      expect(planEJumpBlock).not.toBeNull();
+      expect(planEJumpBlock![1]).toMatch(/width:\s*72px/);
+      expect(planEJumpBlock![1]).toMatch(/height:\s*62px/);
+      expect(planEJumpBlock![1]).toMatch(/border-radius:\s*14px/);
+      const planEJumpLabelBlock = css.match(
+        /\.touch-overlay\.is-plan-e\.is-in-vehicle\s+\.touch-btn-jump\s+\.touch-btn-label\s*\{([^}]*)\}/,
+      );
+      expect(planEJumpLabelBlock).not.toBeNull();
+      expect(planEJumpLabelBlock![1]).toMatch(/font-size:\s*0\.62rem/);
+      const planEJumpKnobBlock = css.match(/\.touch-overlay\.is-plan-e\.is-in-vehicle\s+\.touch-jump-knob\s*\{([^}]*)\}/);
+      expect(planEJumpKnobBlock).not.toBeNull();
+      expect(planEJumpKnobBlock![1]).toMatch(/width:\s*44px/);
+      expect(planEJumpKnobBlock![1]).toMatch(/height:\s*18px/);
+      expect(planEJumpKnobBlock![1]).toMatch(/border-radius:\s*999px/);
+      expect(planEJumpKnobBlock![1]).toMatch(/bottom:\s*6px/);
       expect(css).toMatch(/overflow-x:\s*auto/);
+
+      // 移動中（左スティック操作中）でもホットバーのタップ（pointerdown -> pointerup）で武器切替できる
+      const input = new InputManager();
+      input.setTouchStick(0.8, 0.2);
+      input.requestWeaponSlot(2, 0, 3);
+      const sampled = input.sampleState();
+      expect(sampled.moveX).toBeGreaterThan(0.5);
+      expect(sampled.weaponSlot).toBe(3);
     });
   });
 });
