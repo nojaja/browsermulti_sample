@@ -1233,7 +1233,7 @@ export class NpcPedestrianManager {
   private stepPedAirborneCorpse(ped: NpcPedestrian, dt: number): void {
     ped.stepAirborneCorpsePhysics(
       dt,
-      (x, y) => this.world.getGroundElevationAt(x, y),
+      (x, y) => this.world.getGroundElevationAt(x, y, ped.z),
       (x, y, r) => this.world.getVehicleTopAtPoint(x, y, r),
       (dx, dy) => {
         this.world.moveActorOnFoot(ped, dx, dy);

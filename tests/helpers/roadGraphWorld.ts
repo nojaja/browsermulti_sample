@@ -61,7 +61,7 @@ export function crossRoads(signal: boolean): { nodes: MapNode[]; edges: MapEdge[
       gnode('N', c, c - 150),
     ],
     edges: [gedge('eE', 'J', 'E'), gedge('eW', 'J', 'W'), gedge('eS', 'J', 'S'), gedge('eN', 'J', 'N')],
-    objects: signal ? [{ id: 'tl_J', kind: 'traffic_light', x: c, y: c, z: 0 }] : [],
+    objects: [],
   };
 }
 

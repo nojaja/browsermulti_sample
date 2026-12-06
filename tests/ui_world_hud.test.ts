@@ -83,6 +83,19 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
     const inCar = computeOrbitArrowPositions(100, 100, true, indicators);
     const farCarArrow = inCar.find((a) => a.id === 'p2')!;
     expect(Math.hypot(farCarArrow.worldX - 100, farCarArrow.worldY - 100)).toBeCloseTo(4.4, 2);
+
+    // 遠距離減衰: 200m では縮小・半透明になり、2チャンク分 (400m) 以上離れると完全透明になる
+    const distIndicators = computeRadarIndicators({ id: 'p1', x: 0, y: 0 }, [
+      { id: 'mid', x: 200, y: 0, alive: true, invisTimer: 0, colorIndex: 1, isTagTarget: false },
+      { id: 'veryFar', x: 400, y: 0, alive: true, invisTimer: 0, colorIndex: 2, isTagTarget: false },
+    ]);
+    const distArrows = computeOrbitArrowPositions(0, 0, false, distIndicators);
+    const midArrow = distArrows.find((a) => a.id === 'mid')!;
+    const veryFarArrow = distArrows.find((a) => a.id === 'veryFar')!;
+    expect(midArrow.alpha).toBeGreaterThan(0);
+    expect(midArrow.alpha).toBeLessThan(1.0);
+    expect(midArrow.scale).toBeLessThan(1.0);
+    expect(veryFarArrow.alpha).toBe(0);
   });
 
   it('エンティティ追従ネームタグ: 生存中・非透明の他プレイヤーの足元または車体近傍に識別カラーで生成する', () => {

@@ -20,6 +20,8 @@ export interface MapCollisionQueryOptions {
   walkSurface?: WalkSurfaceIndex | null;
   /** [0, 1) の乱数源（ワールドのシード付き乱数） */
   random: () => number;
+  /** 乗車中車両の速度取得関数（カメラ先読み視界判定用、任意） */
+  getVehicleVelocity?: (vehicleId: string) => { vx: number; vy: number } | undefined;
 }
 
 type SpawnCandidate = { x: number; y: number; minDist: number } | null;
@@ -196,7 +198,8 @@ export class MapCollisionQuery {
       return 'shibuya_neon';
     }
     const bIdx = this.map.biomes ? this.map.biomes[ty * this.map.width + tx] : 2;
-    return BIOME_LIST[bIdx] ?? 'shibuya_neon';
+    const list = this.map.biomeIds ?? BIOME_LIST;
+    return (list[bIdx] as BiomeId | undefined) ?? (list[0] as BiomeId | undefined) ?? 'shibuya_neon';
   }
 
   /**
@@ -211,6 +214,20 @@ export class MapCollisionQuery {
    * @returns 地面の高さ（メートル）
    */
   getGroundElevationAt(wx: number, wy: number, actorZ?: number): number {
+    const baseElev = this.getBaseGroundElevationAt(wx, wy, actorZ);
+    if (actorZ === undefined) return baseElev;
+    const buildingTop = this.getBuildingTopAt(wx, wy, actorZ);
+    return buildingTop !== null && buildingTop > baseElev ? buildingTop : baseElev;
+  }
+
+  /**
+   * 建物・高架を除いた地形・道路の接地高さを返す
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @param actorZ アクターの現在Z高度
+   * @returns 基準地面高さ
+   */
+  private getBaseGroundElevationAt(wx: number, wy: number, actorZ?: number): number {
     const { terrain } = this.options;
     if (terrain) {
       return this.getTerrainAndRoadElevation(terrain, wx, wy, actorZ);
@@ -232,6 +249,44 @@ export class MapCollisionQuery {
     const u = Math.max(0, Math.min(1, fx - tx));
     const v = Math.max(0, Math.min(1, fy - ty));
     return (baseElev + this.computeSlopeOffset(slope, u, v)) * ELEVATION_STEP_METERS;
+  }
+
+  /**
+   * 指定座標にある建物の屋上上面高さを返す（actorZ が屋上付近以上にある場合のみ有効）
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @param actorZ アクターの現在Z高度（省略時は高さ条件なし）
+   * @returns 屋上高さ [m]、該当建物がなければ null
+   */
+  getBuildingTopAt(wx: number, wy: number, actorZ?: number): number | null {
+    this.syncBuildingBuckets();
+    const list = this.buildingBuckets?.get(
+      encodeBucketKey(Math.floor(wx * INV_BOX_BUCKET), Math.floor(wy * INV_BOX_BUCKET)),
+    );
+    if (!list) return null;
+    let bestTop: number | null = null;
+    for (const box of list) {
+      if (box.topZ === undefined || (actorZ !== undefined && actorZ < box.topZ - 0.5)) continue;
+      if (!this.isPointInActiveBuildingBox(box, wx, wy)) continue;
+      bestTop = bestTop === null ? box.topZ : Math.max(bestTop, box.topZ);
+    }
+    return bestTop;
+  }
+
+  /**
+   * 指定座標が有効な建物矩形（および多角形）内部にあるか判定する
+   * @param box 建物矩形
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @returns 内部にあれば true
+   */
+  private isPointInActiveBuildingBox(box: BuildingCollisionBox, wx: number, wy: number): boolean {
+    if (wx < box.minX || wx > box.maxX || wy < box.minY || wy > box.maxY) return false;
+    if (box.polygon && box.polygon.length >= 3 && !circleIntersectsConvexPolygon(wx, wy, 0.05, box.polygon)) {
+      return false;
+    }
+    const ref = getBoxReferencePoint(box);
+    return this.getTileAtWorld(ref.x, ref.y) === TileType.BUILDING;
   }
 
   /**
@@ -402,12 +457,46 @@ export class MapCollisionQuery {
    * @returns 建物矩形と重なる場合 true
    */
   /**
+   * 単一建物矩形が指定円・高度で壁衝突を起こすか判定する
+   * @param box 建物矩形
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @param cx 中心 X
+   * @param cy 中心 Y
+   * @param radius 半径
+   * @param currentZ 現在 Z 高度
+   * @returns 衝突する場合 true
+   */
+  private isBuildingBoxBlocking(
+    box: BuildingCollisionBox,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    cx: number,
+    cy: number,
+    radius: number,
+    currentZ?: number,
+  ): boolean {
+    if (currentZ !== undefined && box.topZ !== undefined && currentZ >= box.topZ - 0.15) return false;
+    if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) return false;
+    if (box.polygon && box.polygon.length >= 3 && !circleIntersectsConvexPolygon(cx, cy, radius, box.polygon)) {
+      return false;
+    }
+    const ref = getBoxReferencePoint(box);
+    return this.getTileAtWorld(ref.x, ref.y) === TileType.BUILDING;
+  }
+
+  /**
    * 単一バケット内の建物矩形が指定 AABB と交差するか判定する
    * @param list バケット内建物矩形配列
    * @param minX AABB 最小 X
    * @param maxX AABB 最大 X
    * @param minY AABB 最小 Y
    * @param maxY AABB 最大 Y
+   * @param currentZ 現在 Z 高度（屋上上空通過判定用）
    * @returns 建物矩形と重なる場合 true
    */
   private bucketHitsBuildingBox(
@@ -416,18 +505,14 @@ export class MapCollisionQuery {
     maxX: number,
     minY: number,
     maxY: number,
+    currentZ?: number,
   ): boolean {
     if (!list) return false;
     const cx = (minX + maxX) * 0.5;
     const cy = (minY + maxY) * 0.5;
     const radius = (maxX - minX) * 0.5;
     for (const box of list) {
-      if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
-      if (box.polygon && box.polygon.length >= 3 && !circleIntersectsConvexPolygon(cx, cy, radius, box.polygon)) {
-        continue;
-      }
-      const ref = getBoxReferencePoint(box);
-      if (this.getTileAtWorld(ref.x, ref.y) === TileType.BUILDING) {
+      if (this.isBuildingBoxBlocking(box, minX, maxX, minY, maxY, cx, cy, radius, currentZ)) {
         return true;
       }
     }
@@ -470,9 +555,10 @@ export class MapCollisionQuery {
    * @param maxX AABB 最大 X
    * @param minY AABB 最小 Y
    * @param maxY AABB 最大 Y
+   * @param currentZ 現在 Z 高度（屋上上空通過判定用）
    * @returns 建物矩形と重なる場合 true
    */
-  private hitsBuildingBox(minX: number, maxX: number, minY: number, maxY: number): boolean {
+  private hitsBuildingBox(minX: number, maxX: number, minY: number, maxY: number, currentZ?: number): boolean {
     this.syncBuildingBuckets();
     const buckets = this.buildingBuckets;
     if (!buckets) return false;
@@ -481,11 +567,11 @@ export class MapCollisionQuery {
     const by0 = Math.floor(minY * INV_BOX_BUCKET);
     const by1 = Math.floor(maxY * INV_BOX_BUCKET);
     if (bx0 === bx1 && by0 === by1) {
-      return this.bucketHitsBuildingBox(buckets.get(encodeBucketKey(bx0, by0)), minX, maxX, minY, maxY);
+      return this.bucketHitsBuildingBox(buckets.get(encodeBucketKey(bx0, by0)), minX, maxX, minY, maxY, currentZ);
     }
     for (let by = by0; by <= by1; by++) {
       for (let bx = bx0; bx <= bx1; bx++) {
-        if (this.bucketHitsBuildingBox(buckets.get(encodeBucketKey(bx, by)), minX, maxX, minY, maxY)) {
+        if (this.bucketHitsBuildingBox(buckets.get(encodeBucketKey(bx, by)), minX, maxX, minY, maxY, currentZ)) {
           return true;
         }
       }
@@ -669,8 +755,77 @@ export class MapCollisionQuery {
    * @param radius 衝突半径
    * @returns 進入不可の場合は true
    */
+  /**
+   * バケット内建物ボックス群から指定矩形に重なる最大屋上高さを取得する
+   * @param list バケット内建物矩形配列
+   * @param minX 最小 X
+   * @param maxX 最大 X
+   * @param minY 最小 Y
+   * @param maxY 最大 Y
+   * @param bestTop 現在の最大高さ
+   * @returns 更新された最大高さ
+   */
+  private findMaxTopInBucket(
+    list: BuildingCollisionBox[] | undefined,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    bestTop: number | null,
+  ): number | null {
+    if (!list) return bestTop;
+    let best = bestTop;
+    for (const box of list) {
+      if (box.topZ === undefined) continue;
+      if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
+      best = best === null ? box.topZ : Math.max(best, box.topZ);
+    }
+    return best;
+  }
+
+  /**
+   * 指定タイル範囲に重なる有効な建物ボックスの最大屋上高さを返す
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @returns 最大屋上高さ [m]（topZ 付き建物が無ければ null）
+   */
+  private getBuildingTopInTile(tx: number, ty: number): number | null {
+    this.syncBuildingBuckets();
+    const buckets = this.buildingBuckets;
+    if (!buckets) return null;
+    const ts = this.map.tileSize;
+    const minX = tx * ts;
+    const maxX = minX + ts;
+    const minY = ty * ts;
+    const maxY = minY + ts;
+    const bx0 = Math.floor(minX * INV_BOX_BUCKET);
+    const bx1 = Math.floor(maxX * INV_BOX_BUCKET);
+    const by0 = Math.floor(minY * INV_BOX_BUCKET);
+    const by1 = Math.floor(maxY * INV_BOX_BUCKET);
+    let bestTop: number | null = null;
+    for (let by = by0; by <= by1; by++) {
+      for (let bx = bx0; bx <= bx1; bx++) {
+        bestTop = this.findMaxTopInBucket(buckets.get(encodeBucketKey(bx, by)), minX, maxX, minY, maxY, bestTop);
+      }
+    }
+    return bestTop;
+  }
+
+  /**
+   * 単一座標点の建物・段差・崖による Z 高度別進入不可判定
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @param currentZ 現在のZ高度
+   * @param refX 判定対象のワールドX座標
+   * @param refY 判定対象のワールドY座標
+   * @param radius 衝突半径
+   * @returns 進入不可の場合は true
+   */
   isTileBlockedForZ(tx: number, ty: number, currentZ: number, refX?: number, refY?: number, radius = 0.5): boolean {
-    if (this.isBuildingTile(tx, ty)) return true;
+    if (this.isBuildingTile(tx, ty)) {
+      const bTop = this.getBuildingTopInTile(tx, ty);
+      return !(bTop !== null && currentZ >= bTop - 0.15);
+    }
     const { terrain } = this.options;
     if (terrain) {
       return this.isV3CliffBlocked(tx, ty, currentZ, terrain);
@@ -826,7 +981,7 @@ export class MapCollisionQuery {
     if (currentZ !== undefined && this.options.walkSurface?.isViaductBlocked?.(wx, wy, currentZ, radius)) {
       return true;
     }
-    return this.hitsBuildingBox(wx - radius, wx + radius, wy - radius, wy + radius);
+    return this.hitsBuildingBox(wx - radius, wx + radius, wy - radius, wy + radius, currentZ);
   }
 
   /**
@@ -849,6 +1004,36 @@ export class MapCollisionQuery {
   }
 
   /**
+   * 指定座標が特定プレイヤーの現在・先読みカメラ視界内に入っているか判定する
+   * @param other 対象プレイヤー
+   * @param x 判定X座標
+   * @param y 判定Y座標
+   * @param rSq 基本可視半径の2乗
+   * @returns 視界内であれば true
+   */
+  private isPointInPlayerView(other: PlayerActor, x: number, y: number, rSq: number): boolean {
+    const dx = other.x - x;
+    const dy = other.y - y;
+    if (dx * dx + dy * dy <= rSq) return true;
+
+    const vehVel = other.vehicleId ? this.options.getVehicleVelocity?.(other.vehicleId) : undefined;
+    const vx = vehVel ? vehVel.vx : other.vx;
+    const vy = vehVel ? vehVel.vy : other.vy;
+    const speed = Math.hypot(vx, vy);
+    if (!vehVel && speed <= 0.5) return false;
+
+    const inVeh = Boolean(vehVel);
+    const lookAhead = inVeh ? 0.45 : 0.15;
+    const camX = other.x + vx * lookAhead;
+    const camY = other.y + vy * lookAhead;
+    const camH = Math.min(64, (inVeh ? 36 : 20.8) + speed * (inVeh ? 0.9 : 0.72));
+    const viewRadius = Math.max(PLAYER_VISIBILITY_RADIUS, camH * 0.95);
+    const cdx = camX - x;
+    const cdy = camY - y;
+    return cdx * cdx + cdy * cdy <= viewRadius * viewRadius;
+  }
+
+  /**
    * 全プレイヤー可視範囲外判定。
    * 指定座標がすべてのプレイヤー（生存・リスポーン待機中を含む）の可視範囲外か判定する。
    * NPCや車両の出現・消滅時にプレイヤーの視界内で突然発生しないようにするため。
@@ -861,9 +1046,7 @@ export class MapCollisionQuery {
     const rSq = PLAYER_VISIBILITY_RADIUS * PLAYER_VISIBILITY_RADIUS;
     for (const other of this.getPlayers()) {
       if (excludePlayerId && other.id === excludePlayerId) continue;
-      const dx = other.x - x;
-      const dy = other.y - y;
-      if (dx * dx + dy * dy <= rSq) return false;
+      if (this.isPointInPlayerView(other, x, y, rSq)) return false;
     }
     return true;
   }

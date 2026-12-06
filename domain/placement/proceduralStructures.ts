@@ -11,6 +11,7 @@ import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { roadHalfWidth, SIDEWALK_WIDTH_METERS } from '../road/profiles';
 import { resolveRoadLayout } from '../road/roadLayout';
 import { computeRailBallastHalfWidth, resolveEdgeEffectiveMode } from '../road/roadNetwork';
+import { normalizeViaductHeight } from '../road/viaductHeight';
 import { TERRAIN_SUBDIVISIONS, type TerrainSurface } from '../terrain/terrainSurface';
 import { computeDualGridMask } from './dualGridWater';
 import {
@@ -243,6 +244,7 @@ const WATER_SURFACE_OFFSET = 0.02;
 
 interface EnvOutputAccumulator {
   includeVisualDetails: boolean;
+  skipBuildings?: boolean;
   roadSegments: RoadSegmentRef[];
   carriagewayMask?: GroundCarriagewayMask;
   buildings: ProceduralBuildingDescriptor[];
@@ -942,6 +944,7 @@ function createBuildingForSpan(
   const layers = buildBuildingLayers(kind, roofShape, minZ, centerZ, heightMultiplier, hash).filter(
     (l) => l.height > 0.05,
   );
+  const collisionParts = buildCollisionParts(bxPos, byPos, w, d, footprintShape);
   const projectingSigns = buildProjectingSigns(
     bxPos,
     byPos,
@@ -953,6 +956,7 @@ function createBuildingForSpan(
     hash,
     roadSegments,
     footprintPolygon,
+    footprintShape.startsWith('tetromino_') ? collisionParts : undefined,
   );
 
   return {
@@ -973,7 +977,7 @@ function createBuildingForSpan(
     roofHeight: ROOF_HEIGHTS[roofShape],
     roofColorHex: roofPalette[(hash >> 5) % roofPalette.length],
     layers,
-    collisionParts: buildCollisionParts(bxPos, byPos, w, d, footprintShape),
+    collisionParts,
     ...(footprintPolygon ? { footprintPolygon } : {}),
     ...(projectingSigns ? { projectingSigns } : {}),
   };
@@ -1114,12 +1118,16 @@ function minDistToRoadSegments(px: number, py: number, roadSegments: ReadonlyArr
 }
 
 /**
- * ポリゴンを重心方向へ指定量だけインセットする
+ * ポリゴンを重心方向へ一様スケールでインセットする（描画側 insetPolygonRing と同一式）
  * @param poly 多角形頂点列
  * @param insetMeters インセット量 (m)
  * @returns インセット後頂点列
  */
-function insetPolygonTowardCentroid(poly: ReadonlyArray<[number, number]>, insetMeters: number): Array<[number, number]> {
+function insetPolygonRingUniform(
+  poly: ReadonlyArray<[number, number]>,
+  insetMeters: number,
+): Array<[number, number]> {
+  if (insetMeters <= 0.001) return poly.map(([x, y]) => [x, y]);
   let cx = 0;
   let cy = 0;
   for (const [px, py] of poly) {
@@ -1128,39 +1136,44 @@ function insetPolygonTowardCentroid(poly: ReadonlyArray<[number, number]>, inset
   }
   cx /= poly.length;
   cy /= poly.length;
-  return poly.map(([px, py]) => {
-    const dx = px - cx;
-    const dy = py - cy;
-    const len = Math.hypot(dx, dy);
-    if (len < 1e-4) return [px, py];
-    const scale = Math.max(0.2, (len - insetMeters) / len);
-    return [cx + dx * scale, cy + dy * scale];
-  });
+  let maxDist = 0.5;
+  for (const [px, py] of poly) maxDist = Math.max(maxDist, Math.hypot(px - cx, py - cy));
+  const scale = Math.max(0.25, 1 - insetMeters / maxDist);
+  return poly.map(([px, py]) => [cx + (px - cx) * scale, cy + (py - cy) * scale]);
 }
 
 /**
- * ポリゴン辺の外向き単位法線ベクトルを求める
+ * ポリゴンの符号付き面積を求める（正なら反時計回り）
+ * @param poly 多角形頂点列
+ * @returns 符号付き面積の2倍
+ */
+function polygonSignedArea2(poly: ReadonlyArray<[number, number]>): number {
+  let area2 = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i];
+    const [bx, by] = poly[(i + 1) % poly.length];
+    area2 += ax * by - bx * ay;
+  }
+  return area2;
+}
+
+/**
+ * ポリゴン辺の外向き単位法線ベクトルをワインディング順から求める
  * @param a 辺始点
  * @param b 辺終点
- * @param cx 重心 X
- * @param cy 重心 Y
+ * @param isCcw ポリゴンが反時計回りなら true
  * @returns 外向き単位法線ベクトル
  */
-function outwardEdgeNormal(a: [number, number], b: [number, number], cx: number, cy: number): [number, number] {
-  const edgeLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  let nx = -(b[1] - a[1]) / edgeLen;
-  let ny = (b[0] - a[0]) / edgeLen;
-  const mx = (a[0] + b[0]) * 0.5;
-  const my = (a[1] + b[1]) * 0.5;
-  if (nx * (mx - cx) + ny * (my - cy) < 0) {
-    nx = -nx;
-    ny = -ny;
-  }
-  return [nx, ny];
+function outwardEdgeNormal(a: [number, number], b: [number, number], isCcw: boolean): [number, number] {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const edgeLen = Math.hypot(dx, dy);
+  if (edgeLen < 1e-6) return [1, 0];
+  return isCcw ? [dy / edgeLen, -dx / edgeLen] : [-dy / edgeLen, dx / edgeLen];
 }
 
 /**
- * ポリゴンを重心方向へインセットし、道路に最も近い壁面のアンカー座標と外向き法線を求める
+ * ポリゴンをインセットし、道路に最も近い壁面のアンカー座標と外向き法線を求める
  * @param poly 建物フットプリント多角形
  * @param insetMeters インセット量
  * @param hash ハッシュ値
@@ -1174,15 +1187,8 @@ function resolvePolygonSignAnchor(
   roadSegments: ReadonlyArray<RoadSegmentRef>,
 ): { sx: number; sy: number; angleRad: number } | null {
   if (poly.length < 3 || roadSegments.length === 0) return null;
-  const insetPoly = insetPolygonTowardCentroid(poly, insetMeters);
-  let cx = 0;
-  let cy = 0;
-  for (const [px, py] of insetPoly) {
-    cx += px;
-    cy += py;
-  }
-  cx /= insetPoly.length;
-  cy /= insetPoly.length;
+  const insetPoly = insetPolygonRingUniform(poly, insetMeters);
+  const isCcw = polygonSignedArea2(insetPoly) >= 0;
 
   let bestEdge: { mx: number; my: number; nx: number; ny: number; len: number; dist: number } | null = null;
   for (let i = 0; i < insetPoly.length; i++) {
@@ -1194,7 +1200,7 @@ function resolvePolygonSignAnchor(
     const my = (a[1] + b[1]) * 0.5;
     const dist = minDistToRoadSegments(mx, my, roadSegments);
     if (!bestEdge || dist < bestEdge.dist) {
-      const [nx, ny] = outwardEdgeNormal(a, b, cx, cy);
+      const [nx, ny] = outwardEdgeNormal(a, b, isCcw);
       bestEdge = { mx, my, nx, ny, len: edgeLen, dist };
     }
   }
@@ -1208,6 +1214,95 @@ function resolvePolygonSignAnchor(
     sx: bestEdge.mx + tx * slide + bestEdge.nx * protrudeCenter,
     sy: bestEdge.my + ty * slide + bestEdge.ny * protrudeCenter,
     angleRad: Math.atan2(bestEdge.ny, bestEdge.nx),
+  };
+}
+
+/**
+ * 指定座標が他の矩形パーツ内部に含まれているか判定する
+ * @param rects 矩形パーツ一覧
+ * @param px 判定 X 座標
+ * @param py 判定 Y 座標
+ * @param selfIdx 自身のパーツインデックス
+ * @returns 他パーツ内部なら true
+ */
+function isPointInsideOtherRect(
+  rects: ReadonlyArray<{ x: number; y: number; hw: number; hd: number }>,
+  px: number,
+  py: number,
+  selfIdx: number,
+): boolean {
+  return rects.some(
+    (r, idx) => idx !== selfIdx && Math.abs(px - r.x) < r.hw - 0.05 && Math.abs(py - r.y) < r.hd - 0.05,
+  );
+}
+
+/**
+ * 1つの矩形パーツの4面のうち他パーツに隠れていない最短道路距離の面を返す
+ * @param rects 矩形パーツ一覧
+ * @param idx 対象パーツインデックス
+ * @param roadSegments 道路線分列
+ * @returns 最短距離の壁面情報（全滅時は null）
+ */
+function findExposedPartFace(
+  rects: ReadonlyArray<{ x: number; y: number; hw: number; hd: number }>,
+  idx: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): { mx: number; my: number; nx: number; ny: number; span: number; dist: number } | null {
+  const r = rects[idx];
+  const faces: Array<[number, number, number, number, number]> = [
+    [r.x + r.hw, r.y, 1, 0, r.hd * 2],
+    [r.x - r.hw, r.y, -1, 0, r.hd * 2],
+    [r.x, r.y + r.hd, 0, 1, r.hw * 2],
+    [r.x, r.y - r.hd, 0, -1, r.hw * 2],
+  ];
+  let best: { mx: number; my: number; nx: number; ny: number; span: number; dist: number } | null = null;
+  for (const [mx, my, nx, ny, span] of faces) {
+    if (isPointInsideOtherRect(rects, mx + nx * 0.2, my + ny * 0.2, idx)) continue;
+    const dist = minDistToRoadSegments(mx, my, roadSegments);
+    if (!best || dist < best.dist) {
+      best = { mx, my, nx, ny, span, dist };
+    }
+  }
+  return best;
+}
+
+/**
+ * 複数矩形統合ビル（テトロミノ型等）の露出外壁から道路に最も近い壁面アンカーを算出する
+ * @param parts 構成矩形配列
+ * @param insetMeters インセット量
+ * @param hash ハッシュ値
+ * @param roadSegments 道路線分列
+ * @returns 壁面アンカー情報（有効面がない場合は null）
+ */
+function resolvePartsSignAnchor(
+  parts: ReadonlyArray<{ x: number; y: number; w: number; d: number }>,
+  insetMeters: number,
+  hash: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): { sx: number; sy: number; angleRad: number } | null {
+  if (parts.length === 0 || roadSegments.length === 0) return null;
+  const rects = parts.map((p) => ({
+    x: p.x,
+    y: p.y,
+    hw: Math.max(1.2, p.w - insetMeters * 2) * 0.5,
+    hd: Math.max(1.2, p.d - insetMeters * 2) * 0.5,
+  }));
+
+  let best: { mx: number; my: number; nx: number; ny: number; span: number; dist: number } | null = null;
+  for (let i = 0; i < rects.length; i++) {
+    const candidate = findExposedPartFace(rects, i, roadSegments);
+    if (candidate && (!best || candidate.dist < best.dist)) {
+      best = candidate;
+    }
+  }
+  if (!best) return null;
+  const maxSlide = Math.max(0, best.span * 0.5 - 1.2);
+  const slide = (((hash >> 11) % 3) - 1) * Math.min(1.5, maxSlide);
+  const protrudeCenter = SIGN_PROTRUDE_METERS * 0.5 - SIGN_WALL_EMBED_METERS;
+  return {
+    sx: best.mx + -best.ny * slide + best.nx * protrudeCenter,
+    sy: best.my + best.nx * slide + best.ny * protrudeCenter,
+    angleRad: Math.atan2(best.ny, best.nx),
   };
 }
 
@@ -1259,6 +1354,7 @@ function resolveAxisSignAnchor(
  * @param hash ハッシュ値
  * @param roadSegments 道路線分列
  * @param footprintPolygon 斜め道路追従多角形（存在する場合）
+ * @param collisionParts 複数矩形構成パーツ配列（存在する場合）
  * @returns 袖看板配列（非対象時は undefined）
  */
 function buildProjectingSigns(
@@ -1272,6 +1368,7 @@ function buildProjectingSigns(
   hash: number,
   roadSegments: ReadonlyArray<RoadSegmentRef>,
   footprintPolygon?: ReadonlyArray<[number, number]>,
+  collisionParts?: ReadonlyArray<{ x: number; y: number; w: number; d: number }>,
 ): ProjectingSignDescriptor[] | undefined {
   if (kind === 'detached_house' || kind === 'warehouse') return undefined;
   const lower = layers.find((l) => l.role === 'lower');
@@ -1284,7 +1381,11 @@ function buildProjectingSigns(
     footprintPolygon && footprintPolygon.length >= 3
       ? resolvePolygonSignAnchor(footprintPolygon, baseLayer.insetMeters, hash, roadSegments)
       : null;
-  const anchor = polyAnchor ?? resolveAxisSignAnchor(bx, by, w, d, facingRad, baseLayer.insetMeters, hash);
+  const partsAnchor =
+    !polyAnchor && collisionParts && collisionParts.length > 0
+      ? resolvePartsSignAnchor(collisionParts, baseLayer.insetMeters, hash, roadSegments)
+      : null;
+  const anchor = polyAnchor ?? partsAnchor ?? resolveAxisSignAnchor(bx, by, w, d, facingRad, baseLayer.insetMeters, hash);
   return createVerticalSignStack(anchor.sx, anchor.sy, startZ, anchor.angleRad, hash);
 }
 
@@ -2222,7 +2323,7 @@ function findRailOffsetOnStationBlock(
     if (!a || !b || distPointToEdgeSegment(wx, wy, a, b) > 9.0) continue;
     const alongX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
     let offset = 8.0;
-    if (edge.elevationMode === 'viaduct') offset = 10.0;
+    if (edge.elevationMode === 'viaduct') offset = normalizeViaductHeight(edge.viaductHeightMeters);
     else if (edge.elevationMode === 'custom') offset = edge.customHeightMeters ?? 8.0;
     const railHalfWidth = computeRailBallastHalfWidth(edge.roadProfile);
     const dx = b.x - a.x;
@@ -2552,6 +2653,31 @@ function collectStationBfsComponent(
 }
 
 /**
+ * 連結駅成分の各ブロックを広場パッドとして占有登録する
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param comp 駅ブロック連結成分
+ * @param out 出力先アキュムレータ
+ */
+function markStationComponentPads(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  comp: Array<{ bx: number; by: number }>,
+  out: EnvOutputAccumulator,
+): void {
+  for (const b of comp) {
+    markSpanOccupied(ctx, b.bx, b.by, [1, 1], 'plaza');
+    placePlazaSpan(project, surface, cx, cy, b.bx, b.by, [1, 1], out);
+  }
+}
+
+/**
  * チャンク内の隣接 station ブロックを連結成分ごとに 1 つの統合駅ビルへまとめる
  * @param project マッププロジェクト
  * @param nodeMap ノード辞書
@@ -2576,10 +2702,8 @@ function placeMergedStationComplexes(
     for (let sx = 0; sx < N; sx++) {
       if (visited[sy * N + sx] || !canJoinStationBlock(project, nodeMap, ctx, cx, cy, sx, sy)) continue;
       const comp = collectStationBfsComponent(project, nodeMap, ctx, cx, cy, sx, sy, visited);
-      for (const b of comp) {
-        markSpanOccupied(ctx, b.bx, b.by, [1, 1], 'plaza');
-        placePlazaSpan(project, surface, cx, cy, b.bx, b.by, [1, 1], out);
-      }
+      markStationComponentPads(project, surface, ctx, cx, cy, comp, out);
+      if (out.skipBuildings) continue;
       const railInfo = findRailInStationComponent(project, nodeMap, cx, cy, comp);
       out.buildings.push(createMergedStationBuilding(surface, cx, cy, comp, railInfo, project.spec.seed));
     }
@@ -2643,24 +2767,26 @@ function placeSingleBlock(
   const span = tryMergeSpan(ctx, bx, by, role, hash);
   markSpanOccupied(ctx, bx, by, span, 'plaza');
   placePlazaSpan(project, surface, cx, cy, bx, by, span, out);
-  out.buildings.push(
-    createBuildingForSpan(
-      project,
-      nodeMap,
-      surface,
-      cx,
-      cy,
-      bx,
-      by,
-      span,
-      kind,
-      ctx.heightMults[idx],
-      ctx.facings[idx],
-      hash,
-      out.roadSegments,
-      out.includeVisualDetails ? out.grassClumps : undefined,
-    ),
-  );
+  if (!out.skipBuildings) {
+    out.buildings.push(
+      createBuildingForSpan(
+        project,
+        nodeMap,
+        surface,
+        cx,
+        cy,
+        bx,
+        by,
+        span,
+        kind,
+        ctx.heightMults[idx],
+        ctx.facings[idx],
+        hash,
+        out.roadSegments,
+        out.includeVisualDetails ? out.grassClumps : undefined,
+      ),
+    );
+  }
 }
 
 /**
@@ -2897,6 +3023,39 @@ export function buildProceduralEnvironment(
   out.surfaceGrid = null;
 
   return out;
+}
+
+/**
+ * 公園・広場・水域の各配置ブロック種別グリッド（[gy][gx]）のみを軽量に構築する。
+ * WalkSurfaceIndex が公園・広場パッドの接地面高さ (+0.12m) を道路・建物と一致して判定するために実装。
+ * @param project マッププロジェクト
+ * @returns 配置ブロック種別グリッド
+ */
+export function buildSurfaceKindGrid(project: MapProject): SurfaceKind[][] {
+  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
+  const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
+  const out: EnvOutputAccumulator = {
+    includeVisualDetails: false,
+    skipBuildings: true,
+    roadSegments: project.precomputed?.roadSegments ?? collectRoadSegments(project, nodeMap),
+    buildings: [],
+    parkPads: [],
+    plazaPads: [],
+    waterPads: [],
+    waterShoreCurves: [],
+    dualWaterCells: [],
+    grassClumps: [],
+    retainingWalls: [],
+    surfaceGrid: Array.from({ length: project.spec.chunksY * PLACEMENT_BLOCKS_PER_CHUNK }, () =>
+      Array<SurfaceKind>(project.spec.chunksX * PLACEMENT_BLOCKS_PER_CHUNK).fill('plaza'),
+    ),
+  };
+  for (let cy = 0; cy < project.spec.chunksY; cy++) {
+    for (let cx = 0; cx < project.spec.chunksX; cx++) {
+      populateChunk(project, surface, nodeMap, cx, cy, out);
+    }
+  }
+  return out.surfaceGrid ?? [];
 }
 
 /**

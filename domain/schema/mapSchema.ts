@@ -103,6 +103,8 @@ export interface MapEdge {
   geometryType: EdgeGeometryKind;
   controlPoints: Array<[number, number]>;
   elevationMode: EdgeElevationMode;
+  /** 高架橋 (viaduct) の地形からのオフセット高さ (m)。最小 10m・10m 区切り（省略時は 10m） */
+  viaductHeightMeters?: number;
   customHeightMeters?: number;
   roadProfile: RoadProfileId;
   /** 1車線一方通行 (R1_1L) 時の進行方向（省略時は 'forward' = from -> to） */
@@ -148,7 +150,6 @@ export type MapObjectKind =
   | 'pickup_powerup'
   | 'lamp'
   | 'vending'
-  | 'traffic_light'
   | 'paint_shop'
   | 'crusher'
   | 'other_asset';
@@ -173,18 +174,31 @@ export interface BiomeDefinition {
   name: string;
   color?: string;
   carDensity?: number;
-  pedDensity?: number;
   carMultiplier?: number;
-  pedMultiplier?: number;
   goodCarRatio?: number;
   badCarRatio?: number;
   policeCarRatio?: number;
   gangCarRatio?: number;
-  carthiefRatio?: number;
-  muggerRatio?: number;
-  elvisRatio?: number;
-  gangCharRatio?: number;
-  policePedRatio?: number;
+  /** 高級・スポーツ車の目標出現台数 */
+  goodCarCount?: number;
+  /** 一般・商用車の目標出現台数 */
+  badCarCount?: number;
+  /** パトカーの目標出現台数 */
+  policeCarCount?: number;
+  /** ギャング車の目標出現台数 */
+  gangCarCount?: number;
+  /** 一般市民の目標出現人数 */
+  civilianCount?: number;
+  /** 警官（徒歩）の目標出現人数 */
+  policePedCount?: number;
+  /** 車泥棒の目標出現人数 */
+  carthiefCount?: number;
+  /** スリの目標出現人数 */
+  muggerCount?: number;
+  /** エルヴィスの目標出現人数 */
+  elvisCount?: number;
+  /** ギャングの目標出現人数 */
+  gangCharCount?: number;
 }
 
 export interface MapSpecMeta {

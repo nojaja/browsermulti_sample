@@ -307,13 +307,14 @@ export class CameraController {
     if (isDead) {
       lookAheadFactor = 0.05;
     }
-    const minH = inVehicle ? 36 : 26;
+    const minH = inVehicle ? 36 : 20.8;
     const maxH = 64;
+    const speedZoom = inVehicle ? 0.9 : 0.72;
     const heightZoom = Math.max(0, airHeight) * 0.45;
     return {
       desiredX: targetX + vx * lookAheadFactor + panX,
       desiredY: targetY + vy * lookAheadFactor + panY,
-      desiredHeight: Math.min(maxH, minH + speed * 0.9 + heightZoom),
+      desiredHeight: Math.min(maxH, minH + speed * speedZoom + heightZoom),
     };
   }
 

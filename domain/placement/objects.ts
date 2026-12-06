@@ -70,20 +70,6 @@ function roadsideAnchor(
  */
 export function generateDefaultWorldObjects(project: MapProject): MapObjectPlacement[] {
   const placements: MapObjectPlacement[] = [];
-  for (const n of project.nodes) {
-    if (!n.hasTrafficLight) continue;
-    const x = Math.round(n.x + 8);
-    const y = Math.round(n.y + 8);
-    placements.push({
-      id: `bulk_tl_${n.id}`,
-      kind: 'traffic_light',
-      x,
-      y,
-      z: Math.max(n.z, groundZAt(project, x, y)),
-      rotationRad: 0,
-      heightMode: 'terrain',
-    });
-  }
   const nodeMap = new Map(project.nodes.map((n) => [n.id, n]));
   const layout = getCachedRoadLayout(project.nodes, project.edges);
   for (const edge of project.edges) {

@@ -7,20 +7,21 @@ import { WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 
-interface BiomePedRatios {
-  carthiefRatio?: number;
-  muggerRatio?: number;
-  elvisRatio?: number;
-  gangCharRatio?: number;
-  policePedRatio?: number;
+interface BiomePedCountsInput {
+  civilianCount?: number;
+  carthiefCount?: number;
+  muggerCount?: number;
+  elvisCount?: number;
+  gangCharCount?: number;
+  policePedCount?: number;
 }
 
 /**
  * テスト用の最小 v3 プロジェクトを生成する
- * @param pedRatios バイオームの歩行者 NPC 別比率
+ * @param pedCounts バイオームの歩行者 NPC 別人数
  * @returns MapProject
  */
-function makeBiomePedProject(pedRatios: BiomePedRatios): MapProject {
+function makeBiomePedProject(pedCounts: BiomePedCountsInput): MapProject {
   return {
     version: '3.0.0',
     spec: {
@@ -34,9 +35,7 @@ function makeBiomePedProject(pedRatios: BiomePedRatios): MapProject {
         {
           id: 'imperial_moat',
           name: 'Imperial Moat',
-          pedDensity: 1000,
-          pedMultiplier: 1.0,
-          ...pedRatios,
+          ...pedCounts,
         },
       ],
     },
@@ -67,9 +66,9 @@ function makeBiomePedProject(pedRatios: BiomePedRatios): MapProject {
   };
 }
 
-describe('バイオーム定義での歩行者 NPC 別密度指定', () => {
-  it('zoningAreas が無いエリアでも spec.biomes の歩行者 NPC 別比率に従って歩行者がスポーンする', () => {
-    const proj = makeBiomePedProject({ carthiefRatio: 1000, muggerRatio: 0, elvisRatio: 0, gangCharRatio: 0, policePedRatio: 0 });
+describe('バイオーム定義での歩行者 NPC 別人数指定', () => {
+  it('zoningAreas が無いエリアでも spec.biomes の歩行者 NPC 別人数に従って歩行者がスポーンする', () => {
+    const proj = makeBiomePedProject({ civilianCount: 0, carthiefCount: 6, muggerCount: 0, elvisCount: 0, gangCharCount: 0, policePedCount: 0 });
     const cityMap = compileV3ProjectToCityMap(proj, 'shibuya');
     const world = new WorldState(
       {
@@ -86,7 +85,7 @@ describe('バイオーム定義での歩行者 NPC 別密度指定', () => {
     p1.x = 100;
     p1.y = 100;
 
-    expect(cityMap.biomeSpawns?.imperial_moat?.carthief_ratio).toBe(1000);
+    expect(cityMap.biomeSpawns?.imperial_moat?.ped_counts?.car_thief).toBe(6);
     expect(world.getBiomeAtWorld(100, 100)).toBe('imperial_moat');
     // 既存の歩行者をクリアしてから複数ステップ進めて環境歩行者をスポーンさせる
     world.npcManager.pedestrians.length = 0;
@@ -94,15 +93,16 @@ describe('バイオーム定義での歩行者 NPC 別密度指定', () => {
       world.step(1 / 60);
     }
     const ambientPeds = world.npcManager.pedestrians.filter((ped) => ped.alive && !ped.id.startsWith('driver_'));
-    expect(ambientPeds.length).toBeGreaterThan(0);
+    expect(ambientPeds).toHaveLength(6);
     expect(ambientPeds.map((ped) => ped.role)).toEqual(ambientPeds.map(() => 'car_thief'));
   });
 
-  it('エディタのメタ情報パネルでバイオームの歩行者 NPC 別比率入力欄が表示される', () => {
-    const proj = makeBiomePedProject({ carthiefRatio: 120, policePedRatio: 80 });
+  it('エディタのメタ情報パネルでバイオームの歩行者 NPC 別人数入力欄が表示される', () => {
+    const proj = makeBiomePedProject({ civilianCount: 15, carthiefCount: 2, policePedCount: 3 });
     const ctrl = new EditorLayerController(new MapEditorStore(proj));
     const container = document.createElement('div');
     renderMetaInfoPanel(container, proj, ctrl, () => {});
+    expect(container.querySelector('.meta-biome-civilian')).not.toBeNull();
     expect(container.querySelector('.meta-biome-carthief')).not.toBeNull();
     expect(container.querySelector('.meta-biome-mugger')).not.toBeNull();
     expect(container.querySelector('.meta-biome-elvis')).not.toBeNull();

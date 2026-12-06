@@ -81,7 +81,7 @@ export function encodeSnapshotPacket(serverTick: number, entities: SnapshotEntit
   for (const e of entities) {
     view.setUint16(offset, e.numericId & 0xffff, true);
     view.setUint8(offset + 2, e.kind & 0xff);
-    view.setUint8(offset + 3, Math.max(0, Math.min(255, Math.round(e.z))));
+    view.setUint8(offset + 3, Math.max(0, Math.min(255, Math.round(e.z * 4))));
     view.setUint16(offset + 4, Math.max(0, Math.min(65535, Math.round(e.x * 10))), true);
     view.setUint16(offset + 6, Math.max(0, Math.min(65535, Math.round(e.y * 10))), true);
 
@@ -113,7 +113,7 @@ export function decodeSnapshotPacket(buf: ArrayBuffer): DecodedSnapshot {
     entities.push({
       numericId: view.getUint16(offset, true),
       kind: view.getUint8(offset + 2),
-      z: view.getUint8(offset + 3),
+      z: view.getUint8(offset + 3) / 4,
       x: view.getUint16(offset + 4, true) / 10,
       y: view.getUint16(offset + 6, true) / 10,
       angle: (view.getUint8(offset + 8) / 255) * Math.PI * 2,

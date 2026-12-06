@@ -276,6 +276,7 @@ export class AudioEngine {
   private bgmVolume = 0.5;
   private seVolume = 0.8;
   private buffers = new Map<string, AudioBuffer>();
+  private rawAudioCache = new Map<string, ArrayBuffer>();
   /** 遅延読み込み中・取得に失敗した音声アセットキー */
   private loadingKeys = new Set<string>();
   private failedKeys = new Set<string>();
@@ -417,12 +418,54 @@ export class AudioEngine {
    */
   async preloadAssets(): Promise<void> {
     if (!this.ctx || typeof fetch === 'undefined') return;
-    // ラジオ曲・車両 BGM は遅延読み込み（requestBuffer）
     const keys = Object.keys(AUDIO_ASSET_PATHS).filter((key) => !isLazyAudioKey(key));
     await Promise.allSettled(keys.map((key) => this.loadBuffer(key)));
     if (this.menuBgmDesired && !this.menuBgmLoop) {
       this.startMenuBgm();
     }
+  }
+
+  /**
+   * BGM以外の全効果音アセット事前読み込み（AudioContext未作成でもfetchキャッシュを完了する）
+   * @returns 読み込み試行完了時に解決する Promise
+   */
+  async preloadNonBgmAssets(): Promise<void> {
+    if (typeof fetch === 'undefined') return;
+    const keys = Object.keys(AUDIO_ASSET_PATHS).filter((key) => !isLazyAudioKey(key));
+    await Promise.allSettled(
+      keys.map(async (key) => {
+        if (this.ctx) {
+          await this.loadBuffer(key);
+        } else {
+          await this.prefetchRawBuffer(key);
+        }
+      }),
+    );
+  }
+
+  /**
+   * 音源の生バイト列を事前フェッチしてメモリキャッシュする
+   * @param key 音声アセットキー
+   * @returns 取得した ArrayBuffer（失敗時は null）
+   */
+  private async prefetchRawBuffer(key: string): Promise<ArrayBuffer | null> {
+    const cached = this.rawAudioCache.get(key);
+    if (cached) return cached;
+    const urlOrUrls = AUDIO_ASSET_PATHS[key];
+    if (!urlOrUrls || typeof fetch === 'undefined') return null;
+    const candidates = Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const arr = await res.arrayBuffer();
+        this.rawAudioCache.set(key, arr);
+        return arr;
+      } catch {
+        // 次の候補フォーマットを試行
+      }
+    }
+    return null;
   }
 
   /**
@@ -434,21 +477,17 @@ export class AudioEngine {
   private async loadBuffer(key: string): Promise<boolean> {
     const urlOrUrls = AUDIO_ASSET_PATHS[key];
     if (this.buffers.has(key)) return true;
-    if (!this.ctx || !urlOrUrls || typeof fetch === 'undefined') return false;
-    const candidates = Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls];
-    for (const url of candidates) {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) continue;
-        const arr = await res.arrayBuffer();
-        const decoded = await this.ctx.decodeAudioData(arr);
-        this.buffers.set(key, decoded);
-        return true;
-      } catch {
-        // 次の候補フォーマット、またはプロシージャル合成へフォールバック
-      }
+    if (!this.ctx || !urlOrUrls) return false;
+    try {
+      const raw = await this.prefetchRawBuffer(key);
+      if (!raw) return false;
+      const rawForDecode = typeof raw.slice === 'function' ? raw.slice(0) : raw;
+      const decoded = await this.ctx.decodeAudioData(rawForDecode);
+      this.buffers.set(key, decoded);
+      return true;
+    } catch {
+      return false;
     }
-    return false;
   }
 
   /**

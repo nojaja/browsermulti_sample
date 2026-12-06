@@ -130,6 +130,7 @@ export function shouldSeeThroughDiscard(
   return fragDepth < playerDepth && fragWorldY > playerHeadY;
 }
 
+const COMMON_INCLUDE = '#include <common>';
 /** 頂点シェーダ: ワールド高さを渡す（InstancedMesh は instanceMatrix 込み） */
 const SEE_THROUGH_VERTEX_HEADER = `
 varying float vSeeThroughWorldY;
@@ -161,12 +162,29 @@ if (uOccludedFactor > 0.001 && gl_FragCoord.z < uPlayerDepth && vSeeThroughWorld
 /**
  * マテリアルへの See-Through 処理の差し込み
  * 適用時に needsUpdate で再コンパイルを要求するため、描画開始後に適用しても反映される。
+ * 共有キャッシュ済みマテリアルに対して別セッションの uniforms で再適用された場合は、
+ * 保持参照およびコンパイル済みシェーダの uniforms を最新へ差し替える。
  * @param material 対象マテリアル（dithering_fragment を含む標準マテリアル）
  * @param uniforms 共有ユニフォーム
  */
 export function attachSeeThroughShader(material: THREE.Material, uniforms: SeeThroughUniforms): void {
-  if (material.userData.seeThroughAttached) return;
+  if (material.userData.seeThroughAttached) {
+    material.userData.seeThroughUniforms = uniforms;
+    const compiled = material.userData.seeThroughCompiledShaders as
+      | Array<{ uniforms: Record<string, unknown> }>
+      | undefined;
+    if (compiled) {
+      for (const shader of compiled) {
+        Object.assign(shader.uniforms, uniforms);
+      }
+    }
+    return;
+  }
   material.userData.seeThroughAttached = true;
+  material.userData.seeThroughUniforms = uniforms;
+  const compiledShaders: Array<{ uniforms: Record<string, unknown> }> = [];
+  material.userData.seeThroughCompiledShaders = compiledShaders;
+
   // 草の風揺れ・水面など既存の差し込みを消さないよう、先に呼んでから透かし窓を足す（env_water_grass_and_emergency_vfx_spec §1.3）
   const prevOnBeforeCompile = material.onBeforeCompile.bind(material);
   const prevCacheKey = material.customProgramCacheKey.bind(material);
@@ -177,11 +195,25 @@ export function attachSeeThroughShader(material: THREE.Material, uniforms: SeeTh
    */
   material.onBeforeCompile = (shader, renderer) => {
     prevOnBeforeCompile(shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader =
-      SEE_THROUGH_VERTEX_HEADER + shader.vertexShader.replace('#include <project_vertex>', SEE_THROUGH_VERTEX_WORLD_Y);
-    shader.fragmentShader =
-      SEE_THROUGH_HEADER + shader.fragmentShader.replace('#include <dithering_fragment>', SEE_THROUGH_CUTOUT);
+    if (
+      !shader.vertexShader.includes('#include <project_vertex>') ||
+      !shader.fragmentShader.includes('#include <dithering_fragment>')
+    ) {
+      return;
+    }
+    const activeUniforms = (material.userData.seeThroughUniforms as SeeThroughUniforms | undefined) ?? uniforms;
+    Object.assign(shader.uniforms, activeUniforms);
+    compiledShaders.push(shader);
+    shader.vertexShader = (
+      shader.vertexShader.includes(COMMON_INCLUDE)
+        ? shader.vertexShader.replace(COMMON_INCLUDE, `${COMMON_INCLUDE}\n${SEE_THROUGH_VERTEX_HEADER}`)
+        : SEE_THROUGH_VERTEX_HEADER + shader.vertexShader
+    ).replace('#include <project_vertex>', SEE_THROUGH_VERTEX_WORLD_Y);
+    shader.fragmentShader = (
+      shader.fragmentShader.includes(COMMON_INCLUDE)
+        ? shader.fragmentShader.replace(COMMON_INCLUDE, `${COMMON_INCLUDE}\n${SEE_THROUGH_HEADER}`)
+        : SEE_THROUGH_HEADER + shader.fragmentShader
+    ).replace('#include <dithering_fragment>', SEE_THROUGH_CUTOUT);
   };
   /**
    * See-Through 版を別プログラムとしてキャッシュする（既存のキーと連結して誤共有を防ぐ）

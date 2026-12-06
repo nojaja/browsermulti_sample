@@ -219,7 +219,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
         world.step(1 / 60);
       }
       expect(npcCliff.x).toBeLessThan(stepX);
-      expect(npcCliff.z).toBeCloseTo(lowZ, 2);
+      expect(npcCliff.z).toBeCloseTo(lowZ + 0.12, 2);
 
       // スロープ帯からは低い側 -> 高い側へ歩いて登れる
       p1.x = stepX + 6;
@@ -234,7 +234,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
         world.step(1 / 60);
       }
       expect(npcSlope.x).toBeGreaterThan(stepX);
-      expect(npcSlope.z).toBeCloseTo(highZ, 2);
+      expect(npcSlope.z).toBeCloseTo(highZ + 0.12, 2);
     }
   });
 });

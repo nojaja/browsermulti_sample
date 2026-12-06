@@ -390,6 +390,14 @@ function bindElevationDetail(layerCtrl: EditorLayerController, onEdited: () => v
  * @returns 接続・描画方式・車線規模・標高モード・指定高さ・歩道の HTML
  */
 function edgeDetailHtml(sel: EdgeSel): string {
+  const curViaductHeight = Math.max(10, Math.min(60, Math.round((sel.viaductHeightMeters ?? 10) / 10) * 10));
+  const viaductHeightHtml =
+    sel.elevationMode === 'viaduct'
+      ? `<b>高架の高さ (m):</b><br/>` +
+        `<select id="detail-edge-viaduct-height" style="${SELECT_STYLE}">` +
+        [10, 20, 30, 40, 50, 60].map((h) => optionHtml(String(h), `${h}m`, curViaductHeight === h)).join('') +
+        `</select><br/>`
+      : '';
   const customHeightHtml =
     sel.elevationMode === 'custom'
       ? `<b>指定高さ (m):</b> <input id="detail-edge-custom-height" type="number" value="${sel.customHeightMeters ?? 0}" min="-64" max="64" style="width:72px;margin:4px 0;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 4px;" /><br/>`
@@ -420,10 +428,11 @@ function edgeDetailHtml(sel: EdgeSel): string {
     `<b>標高モード:</b><br/>` +
     `<select id="detail-edge-elev" style="${SELECT_STYLE}">` +
     optionHtml('ground', '地上 (タイル標高に追随)', sel.elevationMode === 'ground') +
-    optionHtml('viaduct', '高架橋 (タイル+10m)', sel.elevationMode === 'viaduct') +
+    optionHtml('viaduct', '高架橋 (最小10m・10m区切り)', sel.elevationMode === 'viaduct') +
     optionHtml('ramp', '取付道路 (地上〜高架接続)', sel.elevationMode === 'ramp') +
     optionHtml('custom', '高さ指定 (差分でトンネル/崖自動判別)', sel.elevationMode === 'custom') +
     `</select><br/>` +
+    viaductHeightHtml +
     customHeightHtml +
     `<b>歩道(左/右):</b> ${sel.sidewalkLeft} / ${sel.sidewalkRight}`
   );
@@ -453,6 +462,11 @@ function bindEdgeDetail(layerCtrl: EditorLayerController, onEdited: () => void):
   const elevSel = document.getElementById('detail-edge-elev') as HTMLSelectElement | null;
   elevSel?.addEventListener('change', () => {
     layerCtrl.updateSelectedEdge({ elevationMode: elevSel.value as EdgeElevationMode });
+    onEdited();
+  });
+  const viaductHeightSel = document.getElementById('detail-edge-viaduct-height') as HTMLSelectElement | null;
+  viaductHeightSel?.addEventListener('change', () => {
+    layerCtrl.updateSelectedEdge({ viaductHeightMeters: Number(viaductHeightSel.value) });
     onEdited();
   });
   const customHeightInput = document.getElementById('detail-edge-custom-height') as HTMLInputElement | null;

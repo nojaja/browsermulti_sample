@@ -1,4 +1,10 @@
-import { type BiomeSpawnConfig, type MapZone, TileType } from '../../map/MapData';
+import {
+  type BiomeCarCounts,
+  type BiomePedCounts,
+  type BiomeSpawnConfig,
+  type MapZone,
+  TileType,
+} from '../../map/MapData';
 import {
   AMBULANCE_APPROACH_SLOW_DISTANCE,
   AMBULANCE_STOP_DISTANCE,
@@ -21,7 +27,7 @@ import type {
   IWorldState as WorldState,
 } from '../WorldTypes';
 import { findVehicleLowerBoundX, LaneDriver, snapToLane } from './LaneDriving';
-import type { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
+import type { NpcDriverRole, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { isRestrictedRoadArea } from './PoliceDispatchSystem';
 import {
   angleDiff,
@@ -171,7 +177,7 @@ export class NpcTrafficManager {
       good_car_ratio: 350,
       bad_car_ratio: 400,
       police_car_ratio: 100,
-      gang_car_ratio: 100,
+      gang_car_ratio: 0,
       carthief_ratio: 0,
       ped_density: biomeSpawn.ped_density,
       mugger_ratio: 0,
@@ -179,6 +185,7 @@ export class NpcTrafficManager {
       gang_char_ratio: 0,
       police_ped_ratio: 0,
     };
+    const disableGang = biomeSpawn.ped_counts?.gang_member === 0;
     return {
       ...base,
       car_density: base.car_density === 0 ? 0 : biomeSpawn.car_density,
@@ -186,7 +193,7 @@ export class NpcTrafficManager {
       good_car_ratio: biomeSpawn.good_car_ratio ?? base.good_car_ratio,
       bad_car_ratio: biomeSpawn.bad_car_ratio ?? base.bad_car_ratio,
       police_car_ratio: biomeSpawn.police_car_ratio ?? base.police_car_ratio,
-      gang_car_ratio: biomeSpawn.gang_car_ratio ?? base.gang_car_ratio,
+      gang_car_ratio: disableGang ? 0 : (biomeSpawn.gang_car_ratio ?? base.gang_car_ratio),
       carthief_ratio: biomeSpawn.carthief_ratio ?? 0,
       mugger_ratio: biomeSpawn.mugger_ratio ?? 0,
       elvis_ratio: biomeSpawn.elvis_ratio ?? 0,
@@ -484,7 +491,7 @@ export class NpcTrafficManager {
     }
 
     this.spawnAmbientNpcVehicles(anchor, effectiveZone, biomeSpawn, cycleIdx, maxWanted);
-    this.spawnAmbientPedestrians(anchor, effectiveZone, biomeSpawn, cycleIdx);
+    this.spawnAmbientPedestrians(anchor, effectiveZone, biomeSpawn);
   }
 
   /**
@@ -572,6 +579,31 @@ export class NpcTrafficManager {
     cycleIdx: number,
     maxWanted: number,
   ): void {
+    if (biomeSpawn?.car_counts) {
+      if ((effectiveZone && effectiveZone.car_density <= 0) || biomeSpawn.car_density <= 0) return;
+      this.spawnAmbientNpcVehiclesByCounts(anchor, biomeSpawn.car_counts, biomeSpawn);
+      return;
+    }
+    this.spawnAmbientNpcVehiclesByDensity(anchor, effectiveZone, biomeSpawn, cycleIdx, maxWanted);
+  }
+
+  /**
+   * 従来ゾーン密度方式で通常交通車両をスポーンする。
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @param effectiveZone 実効ゾーン設定
+   * @param biomeSpawn バイオーム出現倍率設定
+   * @param cycleIdx スポーンサイクル番号
+   * @param maxWanted 最大手配度
+   */
+  private spawnAmbientNpcVehiclesByDensity(
+    anchor: { x: number; y: number },
+    effectiveZone: MapZone | null,
+    biomeSpawn: BiomeSpawnConfig | undefined,
+    cycleIdx: number,
+    maxWanted: number,
+  ): void {
     const carMultiplier = Math.max(0, biomeSpawn?.car_multiplier ?? 1);
     const rawCarDensity = effectiveZone ? effectiveZone.car_density : 500;
     const carDensity = rawCarDensity <= 0 ? 0 : Math.round(rawCarDensity * carMultiplier);
@@ -586,6 +618,158 @@ export class NpcTrafficManager {
       if (spawnedCat === 'police') ambientPoliceCount++;
       currentNpcs++;
     }
+  }
+
+  /**
+   * 車両カテゴリをバイオーム目標台数のバケット種別へ分類する。
+   * @param category 車両カテゴリ
+   * @returns バケット種別（バス・緊急車両など対象外は null）
+   */
+  private classifyTrafficBucket(category: VehicleCategory): keyof BiomeCarCounts | null {
+    if (category === 'bus' || category === 'ambulance' || category === 'firetruck') return null;
+    if (category === 'sports' || category === 'taxi') return 'good_car';
+    if (category === 'police') return 'police';
+    if (category === 'gang_car') return 'gang_car';
+    return 'bad_car';
+  }
+
+  /**
+   * 生存中の通常交通車両をバイオーム設定バケット別に集計する。
+   * @returns バケット別台数と合計通常NPC車両数
+   */
+  private countAliveTrafficCarsByBucket(): { byBucket: Record<keyof BiomeCarCounts, number>; total: number } {
+    const byBucket: Record<keyof BiomeCarCounts, number> = {
+      good_car: 0,
+      bad_car: 0,
+      police: 0,
+      gang_car: 0,
+    };
+    let total = 0;
+    for (const v of this.world.vehicles.values()) {
+      if (!v.isNpc || v.exploded || v.isRoadblock) continue;
+      if (!v.policeTargetId) total++;
+      const bucket = this.classifyTrafficBucket(v.category);
+      if (bucket) byBucket[bucket]++;
+    }
+    return { byBucket, total };
+  }
+
+  /**
+   * バケット指定に応じたスポーン車両カテゴリを決定する。
+   * @param bucket 車両バケット種別
+   * @param roll 0〜1 の乱数値
+   * @param sx スポーン X 座標
+   * @param sy スポーン Y 座標
+   * @returns 車両カテゴリ
+   */
+  private resolveCategoryForBucket(
+    bucket: keyof BiomeCarCounts,
+    roll: number,
+    sx: number,
+    sy: number,
+  ): VehicleCategory {
+    if (bucket === 'good_car') return (roll * 10) % 2 < 1 ? 'sports' : 'taxi';
+    if (bucket === 'police') return 'police';
+    if (bucket === 'gang_car') return 'gang_car';
+    const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van', 'adtruck', 'kei_truck', 'postvan'];
+    const cat = badPool[Math.floor((roll * 100) % badPool.length)];
+    return cat === 'adtruck' && !this.canSpawnAdtruckAt(sx, sy) ? 'sedan' : cat;
+  }
+
+  /**
+   * バケットごとの目標出現台数を解決する。
+   * @param bucket 車両バケット種別
+   * @param counts カテゴリ別目標台数
+   * @param disableGang ギャング無効フラグ
+   * @returns 目標出現台数
+   */
+  private resolveBucketTargetCount(bucket: keyof BiomeCarCounts, counts: BiomeCarCounts, disableGang: boolean): number {
+    if (bucket === 'police' && !this.world.laneNetwork) return 0;
+    if (bucket === 'gang_car' && disableGang) return 0;
+    return Math.max(0, counts[bucket]);
+  }
+
+  /**
+   * バイオームのカテゴリ別目標台数に従って通常交通車両を補充する。
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @param counts カテゴリ別目標台数
+   * @param biomeSpawn バイオーム出現設定
+   */
+  private spawnAmbientNpcVehiclesByCounts(
+    anchor: { x: number; y: number },
+    counts: BiomeCarCounts,
+    biomeSpawn: BiomeSpawnConfig,
+  ): void {
+    const buckets: Array<keyof BiomeCarCounts> = ['good_car', 'bad_car', 'police', 'gang_car'];
+    const { byBucket, total } = this.countAliveTrafficCarsByBucket();
+    let currentTotal = total;
+    let spawned = 0;
+    const disableGang = biomeSpawn.ped_counts?.gang_member === 0;
+    for (const bucket of buckets) {
+      const target = this.resolveBucketTargetCount(bucket, counts, disableGang);
+      while (byBucket[bucket] < target && currentTotal < MAX_TRAFFIC_NPCS && spawned < 6) {
+        if (!this.trySpawnVehicleForBucket(anchor, spawned, bucket)) break;
+        byBucket[bucket]++;
+        currentTotal++;
+        spawned++;
+      }
+    }
+  }
+
+  /**
+   * 指定バケットの交通車両を可視範囲外の道路タイルへ1台スポーンする。
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @param vIdx スポーンインデックス
+   * @param bucket 車両バケット種別
+   * @returns スポーン成功時 true
+   */
+  private trySpawnVehicleForBucket(
+    anchor: { x: number; y: number },
+    vIdx: number,
+    bucket: keyof BiomeCarCounts,
+  ): boolean {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const seed = this.manager.peekSeq() + vIdx * 17 + attempt;
+      const point = this.findRoadVehicleSpawnPoint(anchor, seed, attempt);
+      if (!point) continue;
+      const cat = this.resolveCategoryForBucket(bucket, ((seed + 1) * 0.37) % 1, point.sx, point.sy);
+      this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, point.hasLane);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 可視範囲外の道路車両スポーン座標を1点探索する。
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @param seed 乱数シード
+   * @param attempt 試行回数
+   * @returns スポーン座標情報（不適格なら null）
+   */
+  private findRoadVehicleSpawnPoint(
+    anchor: { x: number; y: number },
+    seed: number,
+    attempt: number,
+  ): { sx: number; sy: number; spawnAngle: number; hasLane: boolean } | null {
+    const map = this.world.map;
+    const coord = this.pickRandomTileAroundAnchor(anchor, seed, attempt, 1.618, 13, 7, SPAWN_MAX_DIST);
+    if (!coord) return null;
+    const { tx, ty, idx } = coord;
+    if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) return null;
+    const lanePos = this.world.laneNetwork
+      ? snapToLane(this.world.laneNetwork, (tx + 0.5) * map.tileSize, (ty + 0.5) * map.tileSize)
+      : null;
+    const sx = lanePos?.x ?? (tx + 0.5) * map.tileSize;
+    const sy = lanePos?.y ?? (ty + 0.5) * map.tileSize;
+    if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return null;
+    const spawnAngle = lanePos?.angle ?? chooseNextDirectionAngle(map.roadArrows[idx], 0, false, 0.2);
+    return { sx, sy, spawnAngle, hasLane: lanePos !== null };
   }
 
   /**
@@ -621,30 +805,18 @@ export class NpcTrafficManager {
     maxWanted: number,
     ambientPoliceCount: number,
   ): VehicleCategory | null {
-    const map = this.world.map;
     const seed = this.manager.peekSeq() + vIdx * 17 + attempt;
-    const coord = this.pickRandomTileAroundAnchor(anchor, seed, attempt, 1.618, 13, 7, SPAWN_MAX_DIST);
-    if (!coord) return null;
-    const { tx, ty, idx } = coord;
-    if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) return null;
+    const point = this.findRoadVehicleSpawnPoint(anchor, seed, attempt);
+    if (!point) return null;
 
-    // v3 マップは車線の中心線上へ寄せてから可視範囲外を確かめる（車道限定のスポーン §7.5）
-    const lanePos = this.world.laneNetwork
-      ? snapToLane(this.world.laneNetwork, (tx + 0.5) * map.tileSize, (ty + 0.5) * map.tileSize)
-      : null;
-    const sx = lanePos?.x ?? (tx + 0.5) * map.tileSize;
-    const sy = lanePos?.y ?? (ty + 0.5) * map.tileSize;
-    if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return null;
-
-    const spawnAngle = lanePos?.angle ?? chooseNextDirectionAngle(map.roadArrows[idx], 0, false, 0.2);
     let cat = this.pickCategoryForZone(effectiveZone, ((seed + 1) * 0.37) % 1);
     if (cat === 'police' && (maxWanted >= 1 || ambientPoliceCount >= 2 || !this.world.laneNetwork)) {
       cat = 'sedan';
     }
-    if (cat === 'adtruck' && !this.canSpawnAdtruckAt(sx, sy)) {
+    if (cat === 'adtruck' && !this.canSpawnAdtruckAt(point.sx, point.sy)) {
       cat = 'sedan';
     }
-    this.spawnNpcVehicle(cat, sx, sy, spawnAngle, undefined, lanePos !== null);
+    this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, point.hasLane);
     return cat;
   }
 
@@ -694,32 +866,71 @@ export class NpcTrafficManager {
 
   /**
    * 周囲歩道・公園タイルへ歩行者NPCをスポーンする
-   * 概要: ゾーンとバイオームの歩行者密度に応じた試行回数で可視範囲外に歩行者を生成する
-   * 理由: 歩行者スポーンループを分離し manageTrafficPopulation の複雑度を下げるため
+   * 概要: バイオームのロール別目標人数 (ped_counts) に基づき可視範囲外に歩行者を生成する
+   * 理由: 歩行者スポーン処理をバイオーム人数指定へ完全移行し、旧密度フォールバックを排除するため
    * @param anchor - 基準プレイヤー座標
    * @param anchor.x - 基準X座標
    * @param anchor.y - 基準Y座標
    * @param effectiveZone - 実効ゾーン設定
    * @param biomeSpawn - バイオームスポーン設定
-   * @param cycleIdx - スポーンサイクル番号
    */
   private spawnAmbientPedestrians(
     anchor: { x: number; y: number },
     effectiveZone: MapZone | null,
     biomeSpawn: BiomeSpawnConfig | undefined,
-    cycleIdx: number,
   ): void {
-    const pedMultiplier = Math.max(0, biomeSpawn?.ped_multiplier ?? 1);
-    const rawPedDensity = effectiveZone ? effectiveZone.ped_density : 500;
-    const pedDensity = rawPedDensity <= 0 ? 0 : Math.round(rawPedDensity * pedMultiplier);
-    const pedAttempts = this.getSpawnAttemptsForCycle(Math.min(1000, pedDensity), 9, cycleIdx);
-    const maxZonePeds =
-      pedDensity <= 0 ? 0 : Math.min(MAX_AMBIENT_PEDS, Math.max(1, Math.round(MAX_AMBIENT_PEDS * (pedDensity / 1000))));
-    let currentPeds = this.manager.pedestrians.filter((p) => p.alive).length;
+    if (!biomeSpawn?.ped_counts) return;
+    if (!effectiveZone || effectiveZone.ped_density > 0) {
+      this.spawnAmbientPedestriansByCounts(anchor, effectiveZone, biomeSpawn.ped_counts);
+    }
+  }
 
-    for (let pIdx = 0; pIdx < pedAttempts && currentPeds < MAX_AMBIENT_PEDS && currentPeds < maxZonePeds; pIdx++) {
-      if (this.trySpawnSingleAmbientPedestrian(anchor, effectiveZone, biomeSpawn, pIdx)) {
-        currentPeds++;
+  /**
+   * 現在の生存歩行者ロール別人数を集計する
+   * @returns ロール別人数マップと合計人数
+   */
+  private countAlivePedRoles(): { byRole: Record<keyof BiomePedCounts, number>; total: number } {
+    const byRole: Record<keyof BiomePedCounts, number> = {
+      civilian: 0,
+      cop: 0,
+      car_thief: 0,
+      mugger: 0,
+      elvis: 0,
+      gang_member: 0,
+    };
+    let total = 0;
+    for (const p of this.manager.pedestrians) {
+      if (!p.alive) continue;
+      total++;
+      if (p.role in byRole) byRole[p.role as keyof BiomePedCounts]++;
+    }
+    return { byRole, total };
+  }
+
+  /**
+   * バイオームのロール別目標人数に従って歩行者 NPC を補充する
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @param effectiveZone 実効ゾーン設定
+   * @param counts ロール別目標人数
+   */
+  private spawnAmbientPedestriansByCounts(
+    anchor: { x: number; y: number },
+    effectiveZone: MapZone | null,
+    counts: BiomePedCounts,
+  ): void {
+    const roles: Array<keyof BiomePedCounts> = ['civilian', 'cop', 'car_thief', 'mugger', 'elvis', 'gang_member'];
+    const { byRole: currentByRole, total } = this.countAlivePedRoles();
+    let aliveTotal = total;
+    let spawned = 0;
+    for (const role of roles) {
+      const target = Math.max(0, counts[role]);
+      while (currentByRole[role] < target && aliveTotal < MAX_AMBIENT_PEDS && spawned < 12) {
+        if (!this.trySpawnSingleAmbientPedestrian(anchor, effectiveZone, undefined, spawned, role as NpcPedRole)) break;
+        currentByRole[role]++;
+        aliveTotal++;
+        spawned++;
       }
     }
   }
@@ -727,13 +938,14 @@ export class NpcTrafficManager {
   /**
    * 周囲歩道・公園タイルへ歩行者NPC1人のスポーンを試行する
    * 概要: 最大16回ランダム歩行可能タイルを探索し、可視範囲外であれば歩行者をスポーンする
-   * 理由: 内側試行ループを分離しネストと複雑度を下げるため
+   * 理由: バイオーム人数指定と従来比率指定のスポーン処理を単一メソッドへ統合し重複を排除するため
    * @param anchor - 基準プレイヤー座標
    * @param anchor.x - 基準X座標
    * @param anchor.y - 基準Y座標
    * @param effectiveZone - 実効ゾーン設定
    * @param biomeSpawn - バイオームスポーン設定
    * @param pIdx - スポーンインデックス
+   * @param fixedRole - 固定ロール指定（省略時はゾーン・バイオームから抽選）
    * @returns スポーンに成功したら true
    */
   private trySpawnSingleAmbientPedestrian(
@@ -741,13 +953,15 @@ export class NpcTrafficManager {
     effectiveZone: MapZone | null,
     biomeSpawn: BiomeSpawnConfig | undefined,
     pIdx: number,
+    fixedRole?: NpcPedRole,
   ): boolean {
     for (let attempt = 0; attempt < 16; attempt++) {
       const seed = this.manager.peekSeq() + pIdx * 23 + attempt + 5;
       const pos = this.findWalkableSpawnPoint(anchor, seed, attempt);
       if (!pos) continue;
 
-      const role = this.manager.pedManager.pickPedRoleForZone(effectiveZone, (seed * 0.29) % 1, biomeSpawn);
+      const role =
+        fixedRole ?? this.manager.pedManager.pickPedRoleForZone(effectiveZone, (seed * 0.29) % 1, biomeSpawn);
       const gz = role === 'gang_member' ? this.manager.getGangZoneAt(pos.sx, pos.sy) : null;
       const weapon: WeaponId = role === 'cop' || role === 'gang_member' ? 'pistol' : 'fist';
       const ped = this.manager.spawnPedestrian(role, pos.sx, pos.sy, gz?.id ?? effectiveZone?.gangId, weapon);

@@ -1,5 +1,12 @@
 import { edgeLineOffset, laneDashOffsets } from './roadLanes';
 import type { MapEdge, MapNode, TerrainCell } from '../schema/mapSchema';
+import { isSignalizedJunction } from './trafficSignals';
+import {
+  computeViaductCrossingRaises,
+  normalizeViaductHeight,
+  type ViaductCrossingRaise,
+  viaductCrossingRaiseAt,
+} from './viaductHeight';
 import { evaluateTerrainElevation } from '../terrain/terrain';
 import { drapeTriangle } from '../terrain/terrainDrape';
 import { buildTerrainSurface, type TerrainSurface } from '../terrain/terrainSurface';
@@ -128,13 +135,33 @@ function groundZ(terrain: TerrainRef, x: number, y: number, fallbackZ: number): 
  * @param edgesByNode ノードID → 接続エッジ配列
  * @returns [始点オフセット, 終点オフセット]
  */
-function computeRampOffsets(edge: MapEdge, edgesByNode: Map<string, MapEdge[]>): [number, number] {
-  const fromHasViaduct = (edgesByNode.get(edge.from) ?? []).some((e) => e.id !== edge.id && e.elevationMode === 'viaduct');
-  const toHasViaduct = (edgesByNode.get(edge.to) ?? []).some((e) => e.id !== edge.id && e.elevationMode === 'viaduct');
-  if (fromHasViaduct === toHasViaduct) {
-    return fromHasViaduct ? [VIADUCT_HEIGHT_OFFSET_METERS, VIADUCT_HEIGHT_OFFSET_METERS] : [0, VIADUCT_HEIGHT_OFFSET_METERS];
+/**
+ * 指定ノードに接続する高架エッジの最大オフセット高さを求める
+ * @param edges ノードに接続するエッジ配列
+ * @param excludeId 除外するエッジ ID
+ * @returns 最大高架オフセット (m)。高架接続なし時は 0
+ */
+function nodeViaductOffset(edges: MapEdge[] | undefined, excludeId: string): number {
+  let maxH = 0;
+  for (const e of edges ?? []) {
+    if (e.id !== excludeId && e.elevationMode === 'viaduct') {
+      maxH = Math.max(maxH, normalizeViaductHeight(e.viaductHeightMeters));
+    }
   }
-  return [fromHasViaduct ? VIADUCT_HEIGHT_OFFSET_METERS : 0, toHasViaduct ? VIADUCT_HEIGHT_OFFSET_METERS : 0];
+  return maxH;
+}
+
+/**
+ * 取付道路 (ramp) の始点・終点の高架オフセット [startOff, endOff] を隣接エッジから算出する
+ * @param edge 対象エッジ
+ * @param edgesByNode ノードID → 接続エッジ配列
+ * @returns [始点オフセット, 終点オフセット]
+ */
+function computeRampOffsets(edge: MapEdge, edgesByNode: Map<string, MapEdge[]>): [number, number] {
+  const fromOff = nodeViaductOffset(edgesByNode.get(edge.from), edge.id);
+  const toOff = nodeViaductOffset(edgesByNode.get(edge.to), edge.id);
+  if (fromOff === 0 && toOff === 0) return [0, VIADUCT_HEIGHT_OFFSET_METERS];
+  return [fromOff, toOff];
 }
 
 /**
@@ -145,6 +172,7 @@ function computeRampOffsets(edge: MapEdge, edgesByNode: Map<string, MapEdge[]>):
  * @param fallbackZ 地形が無い場合の標高
  * @param t 始点→終点の割合 (0..1)
  * @param rampOffsets 取付道路の両端オフセット
+ * @param crossingRaises 異種高架交差による嵩上げ交点一覧
  * @returns 路面標高
  */
 function edgeSurfaceZ(
@@ -154,8 +182,15 @@ function edgeSurfaceZ(
   fallbackZ: number,
   t = 0,
   rampOffsets: [number, number] = [0, VIADUCT_HEIGHT_OFFSET_METERS],
+  crossingRaises?: ReadonlyArray<ViaductCrossingRaise>,
 ): number {
-  if (edge.elevationMode === 'viaduct') return groundZ(terrain, p[0], p[1], fallbackZ) + VIADUCT_HEIGHT_OFFSET_METERS;
+  if (edge.elevationMode === 'viaduct') {
+    return (
+      groundZ(terrain, p[0], p[1], fallbackZ) +
+      normalizeViaductHeight(edge.viaductHeightMeters) +
+      viaductCrossingRaiseAt(crossingRaises, p)
+    );
+  }
   if (edge.elevationMode === 'ramp') {
     const off = rampOffsets[0] + (rampOffsets[1] - rampOffsets[0]) * Math.max(0, Math.min(1, t));
     return groundZ(terrain, p[0], p[1], fallbackZ) + off;
@@ -186,7 +221,13 @@ function isElevatedJunction(armEdges: MapEdge[]): boolean {
  */
 function junctionSurfaceZ(armEdges: MapEdge[], terrain: TerrainRef, p: Vec2, fallbackZ: number): number {
   if (isElevatedJunction(armEdges)) {
-    return groundZ(terrain, p[0], p[1], fallbackZ) + VIADUCT_HEIGHT_OFFSET_METERS;
+    let maxOffset = VIADUCT_HEIGHT_OFFSET_METERS;
+    for (const e of armEdges) {
+      if (e.elevationMode === 'viaduct') {
+        maxOffset = Math.max(maxOffset, normalizeViaductHeight(e.viaductHeightMeters));
+      }
+    }
+    return groundZ(terrain, p[0], p[1], fallbackZ) + maxOffset;
   }
   if (armEdges.length > 0 && armEdges.every((e) => e.elevationMode === 'custom')) {
     return armEdges.reduce((s, e) => s + (e.customHeightMeters ?? fallbackZ), 0) / armEdges.length;
@@ -497,6 +538,7 @@ function pushEdgeWarnings(edge: MapEdge, a: MapNode, b: MapNode, warnings: Proce
  * @param dashSetback 始点側・終点側で車線破線を口元から後退させる距離
  * @param edgesByNode ノードID → 接続エッジ配列
  * @param groundRoads 地上道路参照一覧
+ * @param crossingRaises 異種高架交差による嵩上げ交点一覧
  */
 function buildEdgeRibbons(
   edge: MapEdge,
@@ -507,6 +549,7 @@ function buildEdgeRibbons(
   dashSetback: [number, number],
   edgesByNode: Map<string, MapEdge[]>,
   groundRoads: GroundRoadRef[],
+  crossingRaises?: ReadonlyArray<ViaductCrossingRaise>,
 ): void {
   const [a, b] = ends;
   const pts = densifyPolyline(le.base, TERRAIN_FOLLOW_STEP);
@@ -522,7 +565,7 @@ function buildEdgeRibbons(
    */
   const zAt = (p: Vec2, i: number): number => {
     const t = Math.min(1, (le.trimStart + cum[i]) / totalLen);
-    return edgeSurfaceZ(edge, terrain, p, a.z + (b.z - a.z) * t, t, rampOffsets);
+    return edgeSurfaceZ(edge, terrain, p, a.z + (b.z - a.z) * t, t, rampOffsets, crossingRaises);
   };
   /**
    * 任意位置の路面標高（最寄りの中心線点で補間値を取る）
@@ -835,16 +878,22 @@ function junctionDecals(
 }
 
 /**
- * 信号機（交差点 + hasTrafficLight）・歩行者用信号（歩行者横断）を各枝の口元 +n 側歩道に置く
+ * 信号機（交差点 + isSignalizedJunction）・歩行者用信号（歩行者横断）を各枝の口元 +n 側歩道に置く
  * @param ln レイアウトノード
  * @param node ノード
+ * @param edgeMap エッジ ID からエッジへのマップ
  * @param jz 位置 → 路面標高
  * @returns プロップ
  */
-function junctionSignals(ln: LayoutNode, node: MapNode, jz: (p: Vec2) => number): Prop[] {
+function junctionSignals(
+  ln: LayoutNode,
+  node: MapNode,
+  edgeMap: Map<string, MapEdge>,
+  jz: (p: Vec2) => number,
+): Prop[] {
   let assetId: string | null = null;
   if (ln.kind === 'pedestrian_crossing' && node.override !== 'no_crosswalk') assetId = PEDESTRIAN_SIGNAL_ASSET_ID;
-  if (ln.kind === 'junction' && node.hasTrafficLight) assetId = TRAFFIC_LIGHT_ASSET_ID;
+  if (isSignalizedJunction(node, ln, edgeMap)) assetId = TRAFFIC_LIGHT_ASSET_ID;
   if (!assetId) return [];
   const id = assetId;
   return ln.arms.map((arm) => {
@@ -904,7 +953,7 @@ function buildNodeOutputs(
     );
   }
   emitDecalMesh(decals, sinks.decals.data, drape);
-  return { core, decals, props: isViaductJunc ? [] : junctionSignals(ln, node, jz) };
+  return { core, decals, props: isViaductJunc ? [] : junctionSignals(ln, node, edgeMap, jz) };
 }
 
 /**
@@ -1001,6 +1050,7 @@ export function buildRoadNetworkGeometry(
   };
   const edgesByNode = groupEdgesByNode(edges);
   const groundRoads = collectGroundRoadRefs(layout, edgeMap);
+  const crossingRaises = computeViaductCrossingRaises(nodes, edges);
   const decals: Decal[] = [];
   const props: Prop[] = [];
   const intersectionCores: ProceduralRoadMeshData['intersectionCores'] = [];
@@ -1015,7 +1065,7 @@ export function buildRoadNetworkGeometry(
       dashSetbackAt(layout.nodes.get(edge.from), a, edgesByNode),
       dashSetbackAt(layout.nodes.get(edge.to), b, edgesByNode),
     ];
-    buildEdgeRibbons(edge, [a, b], le, terrain, sinks, setback, edgesByNode, groundRoads);
+    buildEdgeRibbons(edge, [a, b], le, terrain, sinks, setback, edgesByNode, groundRoads, crossingRaises.get(edgeId));
   }
 
   for (const [nodeId, ln] of layout.nodes) {

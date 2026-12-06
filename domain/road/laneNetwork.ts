@@ -3,6 +3,7 @@ import { offsetPolyline, polylineLength, type Vec2 } from './centerline';
 import { laneCenters } from './roadLanes';
 import { type LayoutNode, resolveRoadLayout } from './roadLayout';
 import { buildRoadNetworkGeometry } from './roadNetwork';
+import { collectTrafficSignalJunctions } from './trafficSignals';
 
 /**
  * 車線ネットワーク（npc_vehicle_ai_spec.md §7.2）
@@ -582,10 +583,13 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
       depth: CROSSWALK_DEPTH,
       isScramble: d.kind === 'scramble_crosswalk',
     }));
+  const signalNodeIds = new Set(collectTrafficSignalJunctions(nodes, edges).map((s) => s.nodeId));
   return {
     paths,
     crosswalks,
-    nodes: new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, hasTrafficLight: Boolean(n.hasTrafficLight), override: n.override }])),
+    nodes: new Map(
+      nodes.map((n) => [n.id, { x: n.x, y: n.y, hasTrafficLight: signalNodeIds.has(n.id), override: n.override }]),
+    ),
     /**
      * 指定座標から最寄りの車線を返す
      * @param x X 座標

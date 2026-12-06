@@ -1,29 +1,61 @@
 import { describe, expect, it } from 'vitest';
 import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
 import { WorldState } from '../src/game/WorldState';
-import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
+import { createTestMapProject } from './helpers/testMapProject';
 
 describe('エンティティの接地高さは描画している地形メッシュと一致する', () => {
-  const world = new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 0,
-    timeLimitSec: 0,
-    copsEnabled: false,
-    maxWantedLevel: 6,
+  const tileRoles: Record<string, string> = {};
+  for (let by = 0; by < 24; by++) {
+    for (let bx = 0; bx < 24; bx++) {
+      tileRoles[`${bx},${by}`] = 'park';
+    }
+  }
+  // 孤立した隆起セル (gx=10, gy=10) を作り、四隅に高低差がある非平面スロープ区画を含める
+  const project = createTestMapProject({
+    tileRoles,
+    /**
+     * 孤立した隆起セルのみ標高 8m とする地形生成コールバック
+     * @param gx セル X
+     * @param gy セル Y
+     * @returns 地形セル
+     */
+    configureCell: (gx, gy) => ({
+      z: gx === 10 && gy === 10 ? 8 : 0,
+      slopeEast: true,
+      slopeSouth: true,
+    }),
   });
-  const project = getCachedV3MapProject('shibuya');
-  const surface = project ? getProjectTerrainSurface(project) : null;
+  const world = new WorldState(
+    {
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 0,
+      timeLimitSec: 0,
+      copsEnabled: false,
+      maxWantedLevel: 6,
+    },
+    { project },
+  );
+  const surface = getProjectTerrainSurface(project);
 
   it('v3 マップの地形面を使っている', () => {
     expect(surface).not.toBeNull();
   });
 
   it('スロープ区画 (セル双線形と地形メッシュがずれる地点) でもメッシュの高さを返す', () => {
-    // 渋谷: (347, 547) は道路嵩上げのないスロープ区画で、セル双線形と地形メッシュが 0.12m ずれる地点
-    const [x, y] = [347, 547];
-    expect(Math.abs((surface?.evaluate(x, y).z ?? 0) - (surface?.meshHeightAt(x, y) ?? 0))).toBeGreaterThan(0.1);
-    expect(world.getGroundElevationAt(x, y)).toBeCloseTo(surface?.meshHeightAt(x, y) ?? Number.NaN, 6);
+    // 非線形なスロープ境界（gx=10->11, gy=6の角）でセル双線形と三角形メッシュが 0.1m 以上ずれる地点を検証
+    let target: [number, number] | null = null;
+    for (let y = 100; y < 400 && !target; y += 1.5) {
+      for (let x = 200; x < 400 && !target; x += 1.5) {
+        if (Math.abs(surface.evaluate(x, y).z - surface.meshHeightAt(x, y)) > 0.1) {
+          target = [x, y];
+        }
+      }
+    }
+    expect(target).not.toBeNull();
+    const [x, y] = target ?? [0, 0];
+    expect(Math.abs(surface.evaluate(x, y).z - surface.meshHeightAt(x, y))).toBeGreaterThan(0.1);
+    expect(world.getGroundElevationAt(x, y)).toBeCloseTo(surface.meshHeightAt(x, y) + 0.12, 6);
   });
 
   it('マップ全域の格子点で地形メッシュの高さ以上で、差は地上の車道・歩道の嵩上げ分 (1m) 以内', () => {
@@ -31,7 +63,7 @@ describe('エンティティの接地高さは描画している地形メッシ�
     let maxDiff = 0;
     for (let y = 1; y < world.map.height * world.map.tileSize; y += 7.3) {
       for (let x = 1; x < world.map.width * world.map.tileSize; x += 7.3) {
-        const diff = world.getGroundElevationAt(x, y) - (surface?.meshHeightAt(x, y) ?? 0);
+        const diff = world.getGroundElevationAt(x, y) - surface.meshHeightAt(x, y);
         minDiff = Math.min(minDiff, diff);
         maxDiff = Math.max(maxDiff, diff);
       }

@@ -303,6 +303,7 @@ export interface PlayerCorpse {
   playerId: string;
   x: number;
   y: number;
+  z?: number;
   angle: number;
   colorIndex: number;
   isCharred: boolean;

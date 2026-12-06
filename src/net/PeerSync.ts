@@ -1,7 +1,19 @@
 import { NpcPedestrianActor } from '../game/CharacterActor';
 import { PLAYER_COLORS, type TireCoatCode, type VehicleCategory, WEAPONS, type WeaponId } from '../game/constants';
 import type { NpcPedRole } from '../game/npc/NpcTypes';
-import type { ProjectileEntity, VehicleEntity, WorldState } from '../game/WorldState';
+import type {
+  BloodSparkEvent,
+  ExplosionEvent,
+  FireZone,
+  HazardEntity,
+  MeleeHitEvent,
+  ProjectileEntity,
+  ShotAudioEvent,
+  SparkEvent,
+  VehicleEntity,
+  WaterJetEvent,
+  WorldState,
+} from '../game/WorldState';
 import type { NpcPedestrian } from '../game/WorldTypes';
 import type { SnapshotEntity } from './BinaryProtocol';
 
@@ -453,6 +465,7 @@ function syncProjectilesFromSnapshot(world: WorldState, entities: SnapshotEntity
       ttl: 1,
       damage: spec?.damage ?? 0,
       explosionRadius: spec?.explosionRadius ?? 0,
+      ...(spec?.isThrowable ? { isThrowable: true } : {}),
     });
   }
 }
@@ -596,6 +609,7 @@ export interface SyncedPlayerCorpse {
   playerId: string;
   x: number;
   y: number;
+  z?: number;
   angle: number;
   colorIndex: number;
   isCharred: boolean;
@@ -614,6 +628,18 @@ export interface WorldSyncPayload {
   vehicleWeapons: SyncedVehicleWeapon[];
   combatants: MatchEndCombatant[];
   playerCorpses?: SyncedPlayerCorpse[];
+  fireZones?: FireZone[];
+  hazards?: HazardEntity[];
+}
+
+export interface VfxEventsPayload {
+  explosions?: ExplosionEvent[];
+  molotovImpacts?: Array<{ x: number; y: number }>;
+  shots?: ShotAudioEvent[];
+  bloodSparks?: BloodSparkEvent[];
+  sparks?: SparkEvent[];
+  meleeHits?: MeleeHitEvent[];
+  waterJets?: WaterJetEvent[];
 }
 
 /**
@@ -659,18 +685,12 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
 
   const combatants: MatchEndCombatant[] = buildSyncedCombatants(world);
 
-  const playerCorpses: SyncedPlayerCorpse[] = world.playerCorpses.map((c) => ({
-    id: c.id,
-    playerId: c.playerId,
-    x: c.x,
-    y: c.y,
-    angle: c.angle,
-    colorIndex: c.colorIndex,
-    isCharred: c.isCharred,
-    timer: c.timer,
-  }));
+  const playerCorpses: SyncedPlayerCorpse[] = world.playerCorpses.map(cloneSyncedCorpse);
 
-  return { players, respawningPickupIds, vehicleWeapons, combatants, playerCorpses };
+  const fireZones: FireZone[] = world.fireZones.map((fz) => ({ ...fz }));
+  const hazards: HazardEntity[] = world.hazards.map((hz) => ({ ...hz }));
+
+  return { players, respawningPickupIds, vehicleWeapons, combatants, playerCorpses, fireZones, hazards };
 }
 
 /**
@@ -734,30 +754,73 @@ function syncVehicleWeapons(world: WorldState, vehicleWeapons: SyncedVehicleWeap
 }
 
 /**
+ * 死体レコードを同期用フォーマットへ複製する
+ * buildWorldSyncPayload と syncPlayerCorpses のコード重複を排除するために実装。
+ * @param c 死体データ
+ * @returns 複製された死体データ
+ */
+function cloneSyncedCorpse(c: SyncedPlayerCorpse): SyncedPlayerCorpse {
+  return {
+    id: c.id,
+    playerId: c.playerId,
+    x: c.x,
+    y: c.y,
+    ...(c.z !== undefined ? { z: c.z } : {}),
+    angle: c.angle,
+    colorIndex: c.colorIndex,
+    isCharred: Boolean(c.isCharred),
+    timer: c.timer,
+  };
+}
+
+/**
+ * 死体配列の同期反映
+ * 同期ペイロードの死体一覧でワールドの死体リストを置き換える。
+ * applyWorldSyncPayloadの認知的複雑度を下げるために実装。
+ * @param world ワールド状態
+ * @param corpses 同期された死体配列
+ */
+function syncPlayerCorpses(world: WorldState, corpses: SyncedPlayerCorpse[] | undefined): void {
+  if (!Array.isArray(corpses)) return;
+  world.playerCorpses.length = 0;
+  for (const c of corpses) {
+    world.playerCorpses.push(cloneSyncedCorpse(c));
+  }
+}
+
+/**
+ * 炎上ゾーン・設置ハザードの同期反映
+ * 同期ペイロードの炎上ゾーンと地雷等の設置ハザードをゲスト側へ反映する。
+ * applyWorldSyncPayloadの認知的複雑度を下げるために実装。
+ * @param world ワールド状態
+ * @param payload ワールド詳細同期ペイロード
+ */
+function syncFireZonesAndHazards(world: WorldState, payload: WorldSyncPayload): void {
+  if (Array.isArray(payload.fireZones)) {
+    world.fireZones.length = 0;
+    for (const fz of payload.fireZones) {
+      world.fireZones.push({ ...fz });
+    }
+  }
+  if (Array.isArray(payload.hazards)) {
+    world.hazards.length = 0;
+    for (const hz of payload.hazards) {
+      world.hazards.push({ ...hz });
+    }
+  }
+}
+
+/**
  * 処理名: ワールド詳細同期ペイロード適用
  * 処理概要: 受信したワールド詳細同期ペイロードをゲスト側のワールド状態へ反映する。
- * 実装理由: HP・武器・ピックアップ・スコア等の状態をホストと一致させるため。
+ * 実装理由: HP・武器・ピックアップ・スコア・炎上ゾーン・ハザード等の状態をホストと一致させるため。
  * @param world ゲスト側のワールド状態
  * @param payload ホストから受信した同期ペイロード
  */
 export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPayload): void {
   syncPlayerDetails(world, payload.players);
-
-  if (Array.isArray(payload.playerCorpses)) {
-    world.playerCorpses.length = 0;
-    for (const c of payload.playerCorpses) {
-      world.playerCorpses.push({
-        id: c.id,
-        playerId: c.playerId,
-        x: c.x,
-        y: c.y,
-        angle: c.angle,
-        colorIndex: c.colorIndex,
-        isCharred: Boolean(c.isCharred),
-        timer: c.timer,
-      });
-    }
-  }
+  syncPlayerCorpses(world, payload.playerCorpses);
+  syncFireZonesAndHazards(world, payload);
 
   const respawningSet = new Set(payload.respawningPickupIds);
   for (const pk of world.pickups) {
@@ -766,6 +829,74 @@ export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPaylo
 
   syncVehicleWeapons(world, payload.vehicleWeapons);
   applySyncedCombatants(world, payload.combatants);
+}
+
+/**
+ * 配列が非空の場合のみ複製して返す
+ * VFXイベントペイロードで空配列の送信を省略し通信量を削減するために実装。
+ * @param items 対象イベント配列
+ * @returns 非空であればシャローコピー配列、空なら undefined
+ */
+function cloneNonEmpty<T extends object>(items: readonly T[]): T[] | undefined {
+  return items.length > 0 ? items.map((item) => ({ ...item })) : undefined;
+}
+
+/**
+ * 処理名: 単発VFX/SFXイベントペイロード構築
+ * 処理概要: ホストのフレーム内で発生した爆発・火炎瓶着弾・銃撃・出血・火花・近接ヒット・放水イベントを抽出する。
+ * 実装理由: バイナリスナップショットに載らない一過性のエフェクトと効果音をゲストへ確実に同期するため。
+ * @param world ホスト側のワールド状態
+ * @returns 送信すべきイベントが存在すればペイロード、すべて空なら null
+ */
+export function buildVfxEventsPayload(world: WorldState): VfxEventsPayload | null {
+  const payload: VfxEventsPayload = {};
+  const explosions = cloneNonEmpty(world.recentExplosions);
+  const molotovImpacts = cloneNonEmpty(world.recentMolotovImpacts);
+  const shots = cloneNonEmpty(world.recentShots);
+  const bloodSparks = cloneNonEmpty(world.recentBloodSparks);
+  const sparks = cloneNonEmpty(world.recentSparks);
+  const meleeHits = cloneNonEmpty(world.recentMeleeHits);
+  const waterJets = cloneNonEmpty(world.recentWaterJets);
+
+  if (explosions) payload.explosions = explosions;
+  if (molotovImpacts) payload.molotovImpacts = molotovImpacts;
+  if (shots) payload.shots = shots;
+  if (bloodSparks) payload.bloodSparks = bloodSparks;
+  if (sparks) payload.sparks = sparks;
+  if (meleeHits) payload.meleeHits = meleeHits;
+  if (waterJets) payload.waterJets = waterJets;
+
+  return Object.keys(payload).length > 0 ? payload : null;
+}
+
+/**
+ * 配列が存在する場合のみ対象配列へ追記する
+ * applyVfxEventsPayloadの認知的複雑度を低く保つために実装。
+ * @param target 追記先配列
+ * @param incoming 受信イベント配列
+ */
+function appendEvents<T extends object>(target: T[], incoming: readonly T[] | undefined): void {
+  if (!Array.isArray(incoming)) return;
+  for (const item of incoming) {
+    target.push({ ...item });
+  }
+}
+
+/**
+ * 処理名: 単発VFX/SFXイベントペイロード適用
+ * 処理概要: ホストから受信した爆発・火炎瓶着弾・銃撃・出血・火花・近接ヒット・放水イベントをゲスト側ワールドへ積む。
+ * 実装理由: ゲストのレンダラーとオーディオ再生処理がホストと同じエフェクトを描画・再生できるようにするため。
+ * @param world ゲスト側のワールド状態
+ * @param payload 受信したVFXイベントペイロード
+ */
+export function applyVfxEventsPayload(world: WorldState, payload: VfxEventsPayload): void {
+  appendEvents(world.recentExplosions, payload.explosions);
+  appendEvents(world.recentMolotovImpacts, payload.molotovImpacts);
+  appendEvents(world.recentShots, payload.shots);
+  appendEvents(world.recentBloodSparks, payload.bloodSparks);
+  appendEvents(world.recentSparks, payload.sparks);
+  appendEvents(world.recentMeleeHits, payload.meleeHits);
+  appendEvents(world.recentWaterJets, payload.waterJets);
 }
 
 /**

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { WorldState } from '../src/game/WorldState';
 import { getControlHelpRows } from '../src/input/controlHelp';
 import { InputAction, InputManager, normalizeControlPreset } from '../src/input/InputManager';
 import { computeMouseAimAngle } from '../src/input/mouseAim';
-import { WorldState } from '../src/game/WorldState';
 import { decodeInputPacket, encodeInputPacket } from '../src/net/BinaryProtocol';
 
 /**
@@ -110,6 +110,40 @@ describe('操作プリセット (shadow_sfx_and_casual_controls_spec §3)', () =
     expect(input.sampleState().actions & InputAction.PREV_WEAPON).toBeTruthy();
   });
 
+  it('カジュアル: 非攻撃時は MOUSE_AIM が付かず移動方向を向く', () => {
+    input.setPreset('casual');
+    input.setMouseAim(Math.PI);
+    input.handleKeyDown('KeyD');
+    const moving = input.sampleState();
+    expect(moving.actions & InputAction.MOUSE_AIM).toBe(0);
+    expect(moving.aimAngle).toBeCloseTo(0, 5);
+  });
+
+  it('カジュアル: 移動後に静止してマウスを動かしても向きは変わらず、クリック攻撃中のみクリック方向を向く', () => {
+    input.setPreset('casual');
+    input.handleKeyDown('KeyD');
+    expect(input.sampleState().aimAngle).toBeCloseTo(0, 5);
+    input.handleKeyUp('KeyD');
+
+    // 静止状態でマウスだけ左方向へ動かしても非攻撃時は直前の移動方向(0)を維持
+    input.setMouseAim(Math.PI);
+    const idle = input.sampleState();
+    expect(idle.actions & InputAction.MOUSE_AIM).toBe(0);
+    expect(idle.aimAngle).toBeCloseTo(0, 5);
+
+    // クリック攻撃中はクリック方向(Math.PI)を向く
+    input.handleMouseButton(0, true);
+    const firing = input.sampleState();
+    expect(firing.actions & InputAction.MOUSE_AIM).toBeTruthy();
+    expect(firing.aimAngle).toBeCloseTo(Math.PI, 5);
+
+    // クリックを離すと再び直前の移動方向(0)へ戻る
+    input.handleMouseButton(0, false);
+    const afterFire = input.sampleState();
+    expect(afterFire.actions & InputAction.MOUSE_AIM).toBe(0);
+    expect(afterFire.aimAngle).toBeCloseTo(0, 5);
+  });
+
   it('Type1 はマウス入力を使わない（クリック・ホイール・照準を無視し、タンク操作のまま）', () => {
     input.setPreset('type1');
     input.handleMouseButton(0, true);
@@ -158,6 +192,41 @@ describe('操作プリセット (shadow_sfx_and_casual_controls_spec §3)', () =
       .join('|');
     expect(type1).toContain('Z / X / 1〜0');
     expect(type1).not.toContain('クリック');
+  });
+
+  it('スマホ表示時はスマホ用の操作ガイドを返し、マップ配置アイテムの画像説明一覧を提供する', async () => {
+    const mod = await import('../src/input/controlHelp');
+    const mobileCasual = mod
+      .getControlHelpRows('casual', true)
+      .map(([label, keys]) => `${label}:${keys}`)
+      .join('|');
+    expect(mobileCasual).toContain('左スティック');
+    expect(mobileCasual).toContain('タッチ');
+    expect(mobileCasual).not.toContain('WASD');
+
+    const mobileType1 = mod
+      .getControlHelpRows('type1', true)
+      .map(([label, keys]) => `${label}:${keys}`)
+      .join('|');
+    expect(mobileType1).toContain('左スティック');
+    expect(mobileType1).toContain('攻撃');
+
+    const items = mod.getPickupHelpItems();
+    expect(items.length).toBeGreaterThanOrEqual(4);
+    expect(items.some((i) => i.iconUrl.includes('icon_pickup_weapon'))).toBe(true);
+    expect(items.some((i) => i.iconUrl.includes('icon_pickup_health'))).toBe(true);
+  });
+
+  it('スマホカジュアル操作: 左スティック移動中もタッチ照準と攻撃入力が同時に有効になる', () => {
+    input.setPreset('casual');
+    input.setTouchStick(0.8, 0);
+    input.setMouseAim(-Math.PI / 2);
+    input.setTouchAction(InputAction.FIRE, true);
+    const s = input.sampleState();
+    expect(s.actions & InputAction.FIRE).toBeTruthy();
+    expect(s.actions & InputAction.MOUSE_AIM).toBeTruthy();
+    expect(s.aimAngle).toBeCloseTo(-Math.PI / 2, 5);
+    expect(s.moveX).toBeGreaterThan(0.5);
   });
 });
 
@@ -234,6 +303,7 @@ describe('ワールドへの反映', () => {
 
     const im = new InputManager();
     im.setPreset('casual');
+    im.handleMouseButton(0, true);
     im.setMouseAim(-Math.PI / 2); // 北向きにマウス照準（今後の砲台用）
     im.handleKeyDown('KeyS'); // 南 (+Y) へ進みたい
 

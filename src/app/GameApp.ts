@@ -27,7 +27,7 @@ import type { GameMode, MatchConfig } from '../game/rules/GameRules';
 import type { VehicleEntity } from '../game/WorldState';
 import { type ScorePopupCategory, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
-import { getControlHelpRows } from '../input/controlHelp';
+import { getControlHelpRows, getPickupHelpItems } from '../input/controlHelp';
 import {
   type ControlPreset,
   InputAction,
@@ -72,14 +72,17 @@ import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
   applyRadarPositions,
+  applyVfxEventsPayload,
   applyWorldSyncPayload,
   buildHostSnapshotEntities,
   buildMatchEndPayload,
+  buildVfxEventsPayload,
   buildWorldSyncPayload,
   getPlayerColorHex,
   type MatchEndPayload,
   type MatchPlayerInfo,
   SnapshotInterpolator,
+  type VfxEventsPayload,
   type WorldSyncPayload,
 } from '../net/PeerSync';
 import {
@@ -97,6 +100,13 @@ import {
 import { buildMatchSeedMessage, parseMatchSeedMessage } from '../net/SeedSync';
 import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { FpsGraphOverlay } from '../ui/FpsMonitor';
+import {
+  formatFullscreenButtonLabel,
+  isFullscreenActive,
+  shouldShowFullscreenControl,
+  shouldShowGlobalFullscreenButton,
+  toggleDocumentFullscreen,
+} from '../ui/fullscreen';
 import { type LobbyChatMessage, type LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
 import { NotificationStack, WASTED_OVERLAY_TEXT } from '../ui/NotificationStack';
@@ -233,6 +243,8 @@ export class GameApp {
   private fpsOverlay: FpsGraphOverlay | null = null;
   private fpsKeyHandler: ((e: KeyboardEvent) => void) | null = null;
   private paused = false;
+  private v3SceneReadyPromise: Promise<void> = Promise.resolve();
+  private touchAimPointerId: number | null = null;
 
   // WebRTC ホスト/ゲスト状態 (Trystero ルームシグナリング)
   private activeRoom: ActiveRoomHandle | null = null;
@@ -269,6 +281,7 @@ export class GameApp {
 
   private hudLayer: HTMLDivElement | null = null;
   private overlayLayer: HTMLDivElement | null = null;
+  private globalFullscreenBtn: HTMLButtonElement | null = null;
   private isPortraitRotated = false;
   private lobbyPanel: LobbyRoomPanel | null = null;
   private onGuestLobbyConnected: (() => void) | null = null;
@@ -441,6 +454,7 @@ export class GameApp {
    * 実装理由: 招待URLからの直接参加と通常のタイトル画面起動を透過的に切り替えるため。
    */
   start(): void {
+    this.mountGlobalFullscreenButton();
     const settings = this.storage.loadSettings();
     // 廃止したプリセット（type2 / wasd_direct）は読み替える（shadow_sfx_and_casual_controls_spec §3.1）
     this.input.setPreset(normalizeControlPreset(settings.controlPreset));
@@ -537,6 +551,72 @@ export class GameApp {
       this.updateViewportRotation();
       this.resizeRendererAndCamera();
     });
+    /**
+     * フルスクリーン変更イベントをハンドラへ転送する
+     */
+    const onFullscreenChange = () => {
+      this.handleFullscreenChange();
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+  }
+
+  /**
+   * 処理名: 常設フルスクリーンボタン生成
+   * 処理概要: タイトル・ロビー・ポーズ・リザルト画面でも操作可能な全画面切替ボタンをコンテナ直下に配置する。
+   * 実装理由: ゲーム画面以外の画面でもスマホ表示時に全画面化および解除を常時行えるようにするため。
+   */
+  private mountGlobalFullscreenButton(): void {
+    if (!shouldShowFullscreenControl(detectTouchDevice())) return;
+    const btn = document.createElement('button');
+    btn.id = 'app-fullscreen-btn';
+    btn.type = 'button';
+    btn.className = 'hud-pause-btn app-fullscreen-btn';
+    btn.dataset.fullscreenToggle = '1';
+    btn.textContent = formatFullscreenButtonLabel(isFullscreenActive());
+    btn.addEventListener('click', () => {
+      void toggleDocumentFullscreen().then(() => {
+        this.updateFullscreenButtons();
+      });
+    });
+    this.container.appendChild(btn);
+    this.globalFullscreenBtn = btn;
+    this.updateFullscreenButtons();
+  }
+
+  /**
+   * 処理名: フルスクリーン状態変化ハンドラ
+   * 処理概要: 全画面切替ボタンの表示更新・画面リサイズ・横画面ロック試行を行う。
+   * 実装理由: スマホで全画面表示へ移行/解除した際にキャンバス解像度と表示文言を即時追従させるため。
+   */
+  private handleFullscreenChange(): void {
+    this.updateFullscreenButtons();
+    this.updateViewportRotation();
+    this.resizeRendererAndCamera();
+    if (isFullscreenActive()) {
+      this.tryLockLandscapeOrientation();
+    }
+  }
+
+  /**
+   * 処理名: フルスクリーン切替ボタン文言・可視性更新
+   * 処理概要: 現在のフルスクリーン状態と画面構成に応じて全画面トグルボタンのラベルと表示状態を更新する。
+   * 実装理由: ゲーム画面内外を問わずユーザーが常に全画面切替・解除を実行できるようにするため。
+   */
+  private updateFullscreenButtons(): void {
+    const active = isFullscreenActive();
+    const label = formatFullscreenButtonLabel(active);
+    this.container.querySelectorAll<HTMLButtonElement>('[data-fullscreen-toggle]').forEach((btn) => {
+      btn.textContent = label;
+    });
+    if (this.globalFullscreenBtn) {
+      const showGlobal = shouldShowGlobalFullscreenButton(
+        shouldShowFullscreenControl(detectTouchDevice()),
+        Boolean(this.hudLayer),
+        Boolean(this.overlayLayer),
+      );
+      this.globalFullscreenBtn.style.display = showGlobal ? 'inline-flex' : 'none';
+    }
   }
 
   /**
@@ -545,21 +625,66 @@ export class GameApp {
    * 実装理由: カジュアル操作の左クリック攻撃・右クリック特殊・ホイール武器切替・マウス照準のため（shadow_sfx_and_casual_controls_spec §3.2）。
    * @param canvas 描画キャンバス
    */
+  /**
+   * 処理名: ポインタNDC座標更新
+   * 処理概要: クライアント座標を描画キャンバスの矩形基準の正規化デバイス座標 (-1〜1) へ変換して保持する。
+   * 実装理由: マウス照準とスマホタッチ照準で共通の座標変換ロジックを使用するため。
+   * @param clientX ポインタのクライアント X 座標
+   * @param clientY ポインタのクライアント Y 座標
+   * @param canvas 描画キャンバス要素
+   */
+  private updatePointerNdc(clientX: number, clientY: number, canvas: HTMLCanvasElement): void {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.mouseNdc = {
+      x: ((clientX - rect.left) / rect.width) * 2 - 1,
+      y: -(((clientY - rect.top) / rect.height) * 2 - 1),
+    };
+  }
+
+  /**
+   * 処理名: マウス・タッチ入力の登録（カジュアル操作）
+   * 処理概要: 描画キャンバス上のカーソル・タッチ位置・左右クリック・ホイールを InputManager へ渡し、右クリックのメニューを抑止する。
+   * 実装理由: カジュアル操作の左クリック/タッチ方向攻撃・右クリック特殊・ホイール武器切替・照準のため（shadow_sfx_and_casual_controls_spec §3.2）。
+   * @param canvas 描画キャンバス
+   */
   private bindMouseInput(canvas: HTMLCanvasElement): void {
     canvas.addEventListener('pointermove', (e) => {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      this.mouseNdc = {
-        x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        y: -(((e.clientY - rect.top) / rect.height) * 2 - 1),
-      };
+      this.updatePointerNdc(e.clientX, e.clientY, canvas);
+      if (e.pointerId === this.touchAimPointerId && this.input.getPreset() === 'casual') {
+        this.updateMouseAim();
+      }
     });
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') this.input.handleMouseButton(e.button, true);
+      if (e.pointerType === 'mouse') {
+        this.input.handleMouseButton(e.button, true);
+        return;
+      }
+      if (this.input.getPreset() === 'casual') {
+        this.touchAimPointerId = e.pointerId;
+        this.updatePointerNdc(e.clientX, e.clientY, canvas);
+        this.updateMouseAim();
+        this.input.setTouchAction(InputAction.FIRE, true);
+      }
     });
-    window.addEventListener('pointerup', (e) => {
-      if (e.pointerType === 'mouse') this.input.handleMouseButton(e.button, false);
-    });
+    /**
+     * 処理名: ポインタ解放処理
+     * 処理概要: マウスボタン解放またはタッチ追従終了時に攻撃入力を解除する。
+     * 実装理由: 指やマウスボタンを離した後に射撃状態が残留するのを防ぐため。
+     * @param e ポインタイベント
+     */
+    const releaseTouchAim = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') {
+        this.input.handleMouseButton(e.button, false);
+        return;
+      }
+      if (e.pointerId === this.touchAimPointerId) {
+        this.touchAimPointerId = null;
+        this.input.setTouchAction(InputAction.FIRE, false);
+      }
+    };
+    window.addEventListener('pointerup', releaseTouchAim);
+    window.addEventListener('pointercancel', releaseTouchAim);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener(
       'wheel',
@@ -642,17 +767,27 @@ export class GameApp {
    * @returns キー操作説明ボックスのHTML文字列
    */
   private buildKeyControlsHelpHtml(): string {
+    const isTouch = detectTouchDevice();
+    const title = isTouch ? '📱 タッチ操作ガイド' : '⌨ キー操作ガイド';
+    const pickupItemsHtml = getPickupHelpItems()
+      .map(
+        (item) =>
+          `<div class="controls-help-pickup"><img src="${item.iconUrl}" alt="${item.label}" class="controls-help-pickup-icon" /><div><div class="controls-help-pickup-name">${item.label}</div><div class="controls-help-pickup-desc">${item.description}</div></div></div>`,
+      )
+      .join('');
     return `
       <div class="controls-help-box">
-        <div class="controls-help-title">⌨ キー操作ガイド</div>
+        <div class="controls-help-title">${title}</div>
         <div class="controls-help-grid">
-          ${getControlHelpRows(this.input.getPreset())
+          ${getControlHelpRows(this.input.getPreset(), isTouch)
             .map(
               ([label, keys]) =>
                 `<div class="controls-help-item"><span>${label}</span><span class="controls-help-key">${keys}</span></div>`,
             )
             .join('')}
         </div>
+        <div class="controls-help-title" style="margin-top:8px">🎒 マップ設置アイテム</div>
+        <div class="controls-help-pickups">${pickupItemsHtml}</div>
       </div>
     `;
   }
@@ -668,6 +803,7 @@ export class GameApp {
       this.overlayLayer.remove();
       this.overlayLayer = null;
     }
+    this.updateFullscreenButtons();
   }
 
   /**
@@ -684,6 +820,7 @@ export class GameApp {
     div.innerHTML = `<div class="card">${html}</div>`;
     this.container.appendChild(div);
     this.overlayLayer = div;
+    this.updateFullscreenButtons();
     return div;
   }
 
@@ -2171,13 +2308,18 @@ export class GameApp {
       }
       return true;
     }
-    if (type === 'match_end' && msg.payload) {
+    if (!msg.payload) return false;
+    if (type === 'match_end') {
       applyMatchEndPayload(this.world, msg.payload as MatchEndPayload);
       this.showResultScreen();
       return true;
     }
-    if (type === 'world_sync' && msg.payload) {
+    if (type === 'world_sync') {
       applyWorldSyncPayload(this.world, msg.payload as WorldSyncPayload);
+      return true;
+    }
+    if (type === 'VFX_EVENTS') {
+      applyVfxEventsPayload(this.world, msg.payload as VfxEventsPayload);
       return true;
     }
     return false;
@@ -2384,7 +2526,7 @@ export class GameApp {
    * 実装理由: 未ロード状態でゲーム画面やキャラが欠落したまま開始されるのを防ぐため。
    */
   private async waitForSpriteAssetsReady(): Promise<void> {
-    if (!this.spriteRenderer || this.spriteRenderer.assets.ready) return;
+    if (!this.spriteRenderer) return;
     const ov = this.createOverlay(`
       <div style="text-align:center;padding:24px 16px">
         <h2 style="margin-bottom:10px">⏳ ロード中...</h2>
@@ -2392,8 +2534,34 @@ export class GameApp {
       </div>
     `);
     ov.style.background = '#090d16';
-    await this.spriteRenderer.assets.loadAll();
+    await Promise.all([
+      this.spriteRenderer.assets.ready ? Promise.resolve() : this.spriteRenderer.assets.loadAll(),
+      this.v3SceneReadyPromise,
+      this.audio.preloadNonBgmAssets(),
+    ]);
+    this.warmUpSceneShaders();
     this.clearOverlay();
+  }
+
+  /**
+   * シーン内の全メッシュ（初期非表示のロケット弾・爆発VFX含む）のシェーダーを事前コンパイルする
+   */
+  private warmUpSceneShaders(): void {
+    if (!this.renderer || !this.scene || !this.cameraCtrl) return;
+    const hiddenNodes: THREE.Object3D[] = [];
+    this.scene.traverse((obj) => {
+      if (!obj.visible) {
+        obj.visible = true;
+        hiddenNodes.push(obj);
+      }
+    });
+    try {
+      this.renderer.compile(this.scene, this.cameraCtrl.camera);
+    } finally {
+      for (const obj of hiddenNodes) {
+        obj.visible = false;
+      }
+    }
   }
 
   /**
@@ -2483,7 +2651,7 @@ export class GameApp {
       const targetGroup = this.v3WorldGroup;
       const seeThrough = createSeeThroughUniforms();
       this.v3SeeThrough = seeThrough;
-      void loadV3AssetManifest()
+      this.v3SceneReadyPromise = loadV3AssetManifest()
         .then((manifest) => populateV3SceneGroup(targetGroup, v3Project, manifest, { includePickupMarkers: false }))
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
         .then(() => {
@@ -2492,6 +2660,7 @@ export class GameApp {
           this.spriteRenderer?.setShadowField((targetGroup.userData.shadowField as ShadowField | undefined) ?? null);
         });
     } else {
+      this.v3SceneReadyPromise = Promise.resolve();
       this.v3WorldGroup = null;
       this.v3SeeThrough = null;
       this.chunkRenderer = new ChunkRenderer(world.map, tod);
@@ -2515,6 +2684,10 @@ export class GameApp {
 
     const hud = document.createElement('div');
     hud.className = 'hud-layer';
+    const fsLabel = isFullscreenActive() ? '✕ 全画面解除' : '⛶ 全画面';
+    const fsBtnHtml = shouldShowFullscreenControl(detectTouchDevice())
+      ? `<button id="hud-fullscreen" data-fullscreen-toggle class="hud-pause-btn hud-fullscreen-btn">${fsLabel}</button>`
+      : '';
     hud.innerHTML = `
       <div class="hud-top-left">
         <div id="hud-ranks" style="display:flex;flex-direction:column;gap:4px"></div>
@@ -2525,7 +2698,10 @@ export class GameApp {
       <div id="hud-chat" class="hud-bottom-left"></div>
       <div id="hud-hotbar" class="hud-hotbar"></div>
       <div class="hud-top-right">
-        <button id="hud-pause" class="hud-pause-btn">⏸ メニュー</button>
+        <div class="hud-top-right-actions">
+          ${fsBtnHtml}
+          <button id="hud-pause" class="hud-pause-btn">⏸ メニュー</button>
+        </div>
         <div id="hud-self" class="hud-box"></div>
       </div>
     `;
@@ -2533,7 +2709,13 @@ export class GameApp {
     this.container.appendChild(this.touchOverlay.root);
     this.hudLayer = hud;
     this.lastHotbarSignature = '';
+    this.updateFullscreenButtons();
 
+    hud.querySelector('#hud-fullscreen')?.addEventListener('click', () => {
+      void toggleDocumentFullscreen().then(() => {
+        this.updateFullscreenButtons();
+      });
+    });
     hud.querySelector('#hud-pause')?.addEventListener('click', () => {
       this.paused = true;
       this.showPauseMenu();
@@ -2659,7 +2841,10 @@ export class GameApp {
       lastTime = now;
       this.fpsOverlay?.update(rawDtMs);
 
-      if (!this.paused) {
+      const isMultiplayer = this.isMultiplayerHost || this.isGuest;
+      const shouldFreeze = this.paused && !isMultiplayer;
+
+      if (!shouldFreeze) {
         acc += rawDt;
         while (acc >= fixedDt) {
           tickCounter++;
@@ -2669,7 +2854,7 @@ export class GameApp {
       }
 
       if (this.isGuest) {
-        if (!this.paused) {
+        if (!shouldFreeze) {
           this.world.elapsedSec += rawDt;
         }
         const interpolated = this.guestInterpolator.sample(performance.now());
@@ -2696,8 +2881,12 @@ export class GameApp {
    * @returns サンプリングされたローカル入力状態
    */
   private stepSimulationTick(fixedDt: number, tickCounter: number): PlayerInputState {
-    this.updateMouseAim();
-    const inp = this.input.sampleState();
+    if (!this.paused) {
+      this.updateMouseAim();
+    }
+    const inp: PlayerInputState = this.paused
+      ? { seq: 0, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 }
+      : this.input.sampleState();
     if (this.isGuest) {
       if (!this.isSpectator && this.guestStateChannel?.readyState === 'open') {
         this.guestStateChannel.send(encodeInputPacket(inp));
@@ -2817,6 +3006,10 @@ export class GameApp {
     for (const sp of this.world.recentScorePopups) {
       this.floatingPool.spawn(sp.x, sp.y, sp.z, sp.amount, sp.category);
       this.sendToOpenGuests({ type: 'SCORE_POPUP', ...sp });
+    }
+    const vfxPayload = buildVfxEventsPayload(this.world);
+    if (vfxPayload) {
+      this.sendToOpenGuests({ type: 'VFX_EVENTS', payload: vfxPayload });
     }
     this.broadcastHostHudNotices();
   }
@@ -3171,22 +3364,24 @@ export class GameApp {
       airHeight,
     );
 
+    this.cameraCtrl.camera.updateMatrixWorld(true);
+    this.cameraCtrl.camera.matrixWorldInverse.copy(this.cameraCtrl.camera.matrixWorld).invert();
+
     const head = this.seeThroughHeadTmp.set(local.x, local.z + 0.8, local.y);
     const { screenU, screenV, fragZ } = computePlayerScreenState(this.cameraCtrl.camera, head);
-    const size = this.renderer.getSize(this.rendererSizeTmp);
-    const dpr = this.renderer.getPixelRatio();
-    const radiusPx = computeCutoutRadiusPx(this.cameraCtrl.camera, head, size.x * dpr, size.y * dpr);
+    const bufSize = this.renderer.getDrawingBufferSize(this.rendererSizeTmp);
+    const radiusPx = computeCutoutRadiusPx(this.cameraCtrl.camera, head, bufSize.x, bufSize.y);
     if (this.chunkRenderer) {
       const southTile = this.world.getTileAtWorld(local.x, local.y + this.world.map.tileSize);
       const occluded = southTile === TileType.BUILDING;
       this.chunkRenderer.updateSeeThrough(
-        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx, occluded, headWorldY: head.y },
+        { screenU, screenV, fragZ, resW: bufSize.x, resH: bufSize.y, radiusPx, occluded, headWorldY: head.y },
         rawDt,
       );
     } else {
       this.updateV3SeeThrough(
         head,
-        { screenU, screenV, fragZ, resW: size.x * dpr, resH: size.y * dpr, radiusPx, headWorldY: head.y },
+        { screenU, screenV, fragZ, resW: bufSize.x, resH: bufSize.y, radiusPx, headWorldY: head.y },
         rawDt,
       );
     }
@@ -3246,11 +3441,17 @@ export class GameApp {
       this.worldHudRenderer.sync(this.floatingPool, orbitArrows, nameTags, this.cameraCtrl.getHudZoomScale());
     }
 
+    if (this.isGuest && local) {
+      this.processHostCombatAudio(local.x, local.y);
+    }
     this.spriteRenderer.sync(
       this.world,
       rawDt,
       this.isSpectator ? (this.spectateTargetId ?? this.localPlayerId) : this.localPlayerId,
     );
+    if (this.isGuest) {
+      this.world.clearTickEvents();
+    }
     this.renderer.render(this.scene, this.cameraCtrl.camera);
     this.updateHud();
   }
@@ -3743,6 +3944,7 @@ export class GameApp {
     this.hudLayer = null;
     this.touchOverlay.reset();
     this.touchOverlay.root.remove();
+    this.updateFullscreenButtons();
   }
 
   /**

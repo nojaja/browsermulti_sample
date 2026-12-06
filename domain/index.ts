@@ -31,6 +31,20 @@ export {
 export { buildProjectTerrainSurface, collectGroundCorridors, getProjectTerrainSurface } from './road/roadCorridor';
 export { buildRoadNetworkGeometry, type ProceduralRoadMeshData, roadWarningSeverity } from './road/roadNetwork';
 export { type JunctionKind, type RoadLayout, resolveRoadLayout } from './road/roadLayout';
+export {
+  collectTrafficSignalJunctions,
+  isSignalizedJunction,
+  type TrafficSignalJunction,
+} from './road/trafficSignals';
+export {
+  computeViaductCrossingRaises,
+  MAX_VIADUCT_HEIGHT_METERS,
+  MIN_VIADUCT_HEIGHT_METERS,
+  normalizeViaductHeight,
+  VIADUCT_HEIGHT_STEP_METERS,
+  type ViaductCrossingRaise,
+  viaductCrossingRaiseAt,
+} from './road/viaductHeight';
 export { buildTerrainChunkMeshVertices, evaluateTerrainElevation } from './terrain/terrain';
 export {
   buildTerrainSurface,
