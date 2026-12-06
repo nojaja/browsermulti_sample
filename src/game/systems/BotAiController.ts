@@ -1,6 +1,6 @@
 import { InputAction, type PlayerInputState } from '../../input/InputManager';
 import { WEAPONS } from '../constants';
-import type { PickupEntity, PlayerEntity, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import type { PickupEntity, PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { BotPathfinder, PATHFIND_MAX_TARGET_DIST, type PathPoint } from './BotPathfinder';
 
 interface BotPathState {
@@ -50,8 +50,8 @@ export class BotAiController {
    * @param maxDist 探索最大距離
    * @returns 最寄りの搭乗可能車両（存在しない場合は null）
    */
-  findNearestAvailableVehicle(px: number, py: number, maxDist: number): VehicleEntity | null {
-    let best: VehicleEntity | null = null;
+  findNearestAvailableVehicle(px: number, py: number, maxDist: number): VehicleActor | null {
+    let best: VehicleActor | null = null;
     let bestDist = maxDist;
     for (const v of this.world.vehicles.values()) {
       if (v.exploded || v.category === 'train' || v.driverId !== null) continue;
@@ -246,7 +246,7 @@ export class BotAiController {
    * @param moveAngle 進行方向角
    * @returns 前方を塞いでいる車両（なければ null）
    */
-  private findBlockingVehicleAhead(bot: PlayerEntity, moveAngle: number): VehicleEntity | null {
+  private findBlockingVehicleAhead(bot: PlayerEntity, moveAngle: number): VehicleActor | null {
     const dirX = Math.cos(moveAngle);
     const dirY = Math.sin(moveAngle);
     for (const v of this.world.vehicles.values()) {
@@ -618,7 +618,7 @@ export class BotAiController {
    * @param dt 経過時間（秒）
    * @returns 生成されたプレイヤー入力状態
    */
-  private buildEnterVehicleInput(bot: PlayerEntity, car: VehicleEntity, dt: number): PlayerInputState {
+  private buildEnterVehicleInput(bot: PlayerEntity, car: VehicleActor, dt: number): PlayerInputState {
     const carDist = Math.hypot(car.x - bot.x, car.y - bot.y);
     const wp = this.resolvePathWaypoint(bot, car.id, car.x, car.y, carDist, dt, car.id);
     const angleToWp = Math.atan2(wp.y - bot.y, wp.x - bot.x);

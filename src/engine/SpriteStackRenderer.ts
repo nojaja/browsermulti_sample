@@ -1434,6 +1434,7 @@ export class SpriteStackRenderer {
     const activeVehicleIds = this.activeIdsBuf;
     activeVehicleIds.clear();
     for (const v of world.vehicles.values()) {
+      if (v.isRailVehicle()) continue;
       activeVehicleIds.add(v.id);
       if (
         hideIfOutOfRenderRange(
@@ -2186,8 +2187,9 @@ export class SpriteStackRenderer {
    * @description 稼働中の環状列車の位置と向きを更新する（範囲外は非表示）。
    */
   private syncTrain(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
-    if (!world.train.active) return;
-    if (isOutOfRenderRange(world.train.x, world.train.y, camX, camY, hasCam)) {
+    const train = world.getRailVehicle();
+    if (!train?.active) return;
+    if (isOutOfRenderRange(train.x, train.y, camX, camY, hasCam)) {
       if (this.trainGroup) this.trainGroup.visible = false;
       return;
     }
@@ -2197,9 +2199,9 @@ export class SpriteStackRenderer {
     }
     this.upgradeVehicleToSpriteStack(this.trainGroup, 'train');
     this.trainGroup.visible = true;
-    const trGroundZ = world.getGroundElevationAt(world.train.x, world.train.y);
-    this.trainGroup.position.set(world.train.x, trGroundZ + 0.4, world.train.y);
-    this.trainGroup.rotation.y = -world.train.angle;
+    const trGroundZ = world.getGroundElevationAt(train.x, train.y);
+    this.trainGroup.position.set(train.x, trGroundZ + 0.4, train.y);
+    this.trainGroup.rotation.y = -train.angle;
   }
 
   /**

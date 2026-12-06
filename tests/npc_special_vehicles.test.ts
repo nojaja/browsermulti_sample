@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { TransitVehicle } from '../src/game/VehicleActor';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
@@ -411,7 +412,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     p1.x = busStop.x + 20;
     p1.y = busStop.y + 20;
     const waitingPed = world.npcManager.spawnPedestrian('civilian', busStop.x + 1, busStop.y);
-    const bus = world.npcManager.spawnNpcVehicle('bus', busStop.x, busStop.y, 0);
+    const bus = world.npcManager.spawnNpcVehicle('bus', busStop.x, busStop.y, 0) as TransitVehicle;
     bus.vx = 0;
     bus.vy = 0;
 
@@ -420,7 +421,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     expect(waitingPed.state).toBe('walk'); // 乗車処理で削除されるか非表示化
 
     // タクシー: プレイヤー運転で停車 -> 乗客乗車 -> 5秒経過で降車＆運賃加算
-    const taxi = world.spawnVehicle('taxi', 260, 260, 0);
+    const taxi = world.spawnVehicle('taxi', 260, 260, 0) as TransitVehicle;
     taxi.driverId = p1.id;
     p1.vehicleId = taxi.id;
     const farePed = world.npcManager.spawnPedestrian('civilian', 262, 260);
@@ -445,11 +446,12 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
     // 列車を駅 Entry ゾーンの手前に配置して走行させ、減速→停車→再加速を確認
     const st = world.map.trainStations[0];
-    world.train.x = st.entry.x + 2;
-    world.train.y = st.entry.y + st.entry.h / 2;
-    world.train.angle = 0;
+    const rail = world.getRailVehicle()!;
+    rail.x = st.entry.x + 2;
+    rail.y = st.entry.y + st.entry.h / 2;
+    rail.angle = 0;
     for (let i = 0; i < 120; i++) world.step(1 / 60);
-    expect(['entry', 'stop', 'platform', 'exit', 'cruise']).toContain(world.train.stationPhase);
+    expect(['entry', 'stop', 'platform', 'exit', 'cruise']).toContain(rail.stationPhase);
   }, 60000);
 
   it('救命士は死亡状態(dead)になった市民の現場でも即帰還せず、患者のもとへ移動して蘇生(alive=true)させる', () => {
@@ -620,7 +622,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       world.applyInput(p1.id, { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
     }
-    expect(bus.passengersCount).toBeGreaterThanOrEqual(1);
+    expect((bus as TransitVehicle).passengersCount).toBeGreaterThanOrEqual(1);
 
     // 乗客乗車後に ENTER_EXIT で降車できる
     world.applyInput(p1.id, { seq: 100, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });

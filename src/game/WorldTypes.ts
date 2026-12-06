@@ -3,10 +3,13 @@ import type { RoadSurfaceQuery } from '../../domain/road/walkSurface';
 import type { BiomeId, BiomeSpawnConfig, CityMapData, GangZone, MapZone, TileType } from '../map/MapData';
 import type { CharacterActor, NpcPedestrianActor, PlayerActor } from './CharacterActor';
 import type { GameRandom } from './GameRandom';
-import type { ExplosionClass, TireCoatCode, VehicleCategory, WeaponId } from './GameTypes';
-import type { AiControlMode, NpcDriverAI, NpcDriverRole, NpcPedRole, NpcPedState } from './npc/NpcTypes';
+import type { ExplosionClass, VehicleCategory, WeaponId } from './GameTypes';
+import type { NpcDriverRole, NpcPedRole, NpcPedState } from './npc/NpcTypes';
 import type { KillCause, MatchRulesEngine } from './rules/GameRules';
 import type { MapCollisionQuery } from './systems/MapCollisionQuery';
+import type { RailVehicle, VehicleActor } from './VehicleActor';
+
+export type { RailVehicle, VehicleActor };
 
 export type PlayerEntity = PlayerActor;
 export type NpcPedestrian = NpcPedestrianActor;
@@ -15,20 +18,20 @@ export interface INpcVehicleManager {
   readonly pedestrians: NpcPedestrian[];
   readonly policeSpottingPlayer: Map<string, boolean>;
   readonly emergencyManager: {
-    dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity | null;
+    dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleActor | null;
     tryDispatchAmbulance(x: number, y: number): void;
     tryDispatchFiretruck(x: number, y: number): void;
     findNearestRevivablePatient(x: number, y: number, maxDist: number): NpcPedestrian | undefined;
   };
   readonly pedManager: {
-    ejectDriverAsPedestrian(v: VehicleEntity, state: NpcPedState, targetId: string | null): NpcPedestrian | null;
-    ejectDriverForCarjack(v: VehicleEntity, thiefId: string, targetId: string): NpcPedestrian | null;
+    ejectDriverAsPedestrian(v: VehicleActor, state: NpcPedState, targetId: string | null): NpcPedestrian | null;
+    ejectDriverForCarjack(v: VehicleActor, thiefId: string, targetId: string): NpcPedestrian | null;
     pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole;
     pickSidewalkWalkAngle(tx: number, ty: number, seed: number): number;
   };
   readonly trafficManager: {
     tryObstacleAvoidance(
-      v: VehicleEntity,
+      v: VehicleActor,
       dt: number,
       maxSpd: number,
       ignoreEntityId?: string | null,
@@ -54,67 +57,11 @@ export interface INpcVehicleManager {
     angle: number,
     roleOverride?: NpcDriverRole,
     placeOnLane?: boolean,
-  ): VehicleEntity;
-  getEffectiveMaxSpeed(v: VehicleEntity): number;
+  ): VehicleActor;
+  getEffectiveMaxSpeed(v: VehicleActor): number;
   notifyDangerEvent(x: number, y: number, kind: 'gunshot' | 'explosion' | 'fire', sourceId?: string | null): void;
-  handleCarjack(v: VehicleEntity, thiefId: string): void;
-  handleVehicleExploded(v: VehicleEntity): void;
-}
-
-export interface VehicleEntity {
-  id: string;
-  numericId?: number;
-  category: VehicleCategory;
-  x: number;
-  y: number;
-  z: number;
-  vz: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  omega: number;
-  turretAngle: number;
-  gear: 1 | 2 | 3;
-  hp: number;
-  maxHp: number;
-  driverId: string | null;
-  sirenActive: boolean;
-  braking: boolean;
-  handbraking: boolean;
-  drifting?: boolean;
-  skidding: boolean;
-  tireCoat: TireCoatCode;
-  throttleActive: boolean;
-  isSmoking: boolean;
-  isBurning: boolean;
-  onFire: boolean;
-  burnTimer: number;
-  burnGraceTimer: number;
-  bombTimer: number;
-  chainExplosionTimer: number;
-  doorTimer: number;
-  damageMask: number;
-  hitFlashTimer: number;
-  exploded: boolean;
-  wreckTimer: number;
-  isPoliceNpc: boolean;
-  policeTargetId: string | null;
-  isAnchorPinning?: boolean;
-  vehicleWeapon: 'machine_gun' | 'oil_slick' | 'mine' | 'car_bomb' | null;
-  vehicleWeaponAmmo: number;
-  vehicleFireCooldown: number;
-  isNpc?: boolean;
-  aiControlMode?: AiControlMode;
-  honking?: boolean;
-  antennaAngle?: number;
-  jammedAccelerator?: boolean;
-  gangId?: string;
-  isRoadblock?: boolean;
-  passengersCount?: number;
-  taxiFareTimer?: number;
-  lastDamageBy?: string | null;
-  collisionRecoilTimer?: number;
-  aiDriver?: NpcDriverAI;
+  handleCarjack(v: VehicleActor, thiefId: string): void;
+  handleVehicleExploded(v: VehicleActor): void;
 }
 
 export interface HazardEntity {
@@ -286,18 +233,6 @@ export interface HudNoticeEvent {
   text: string;
 }
 
-export interface TrainState {
-  active: boolean;
-  x: number;
-  y: number;
-  angle: number;
-  waypointIndex: number;
-  speed?: number;
-  stationPhase?: 'cruise' | 'entry' | 'stop' | 'platform' | 'exit';
-  stationTimer?: number;
-  currentStationId?: string | null;
-}
-
 export interface PlayerCorpse {
   id: string;
   playerId: string;
@@ -320,7 +255,7 @@ export interface IWorldState {
   readonly trafficRandom: GameRandom;
   readonly rules: MatchRulesEngine;
   readonly players: Map<string, PlayerEntity>;
-  readonly vehicles: Map<string, VehicleEntity>;
+  readonly vehicles: Map<string, VehicleActor>;
   readonly pickups: PickupEntity[];
   readonly projectiles: ProjectileEntity[];
   readonly hazards: HazardEntity[];
@@ -342,7 +277,6 @@ export interface IWorldState {
   readonly recentWantedIncreases: string[];
   readonly activeLightningArcs: LightningArc[];
   readonly recentWaterJets: WaterJetEvent[];
-  readonly train: TrainState;
   readonly mapQuery: MapCollisionQuery;
   /** v3 マップの車線ネットワーク（旧タイルマップは null） */
   readonly laneNetwork: LaneNetwork | null;
@@ -350,21 +284,23 @@ export interface IWorldState {
   readonly roadSurfaces: RoadSurfaceQuery | null;
   readonly npcManager: INpcVehicleManager;
   readonly vehiclePhysics: {
-    applyVehicleQuadrantDamage(v: VehicleEntity, hitX: number, hitY: number): void;
+    applyVehicleQuadrantDamage(v: VehicleActor, hitX: number, hitY: number): void;
     exitVehicle(p: PlayerEntity): void;
   };
   readonly combat: {
-    fireWaterCannon(v: VehicleEntity, dt: number): void;
+    fireWaterCannon(v: VehicleActor, dt: number): void;
   };
   elapsedSec: number;
 
   allocateNumericSeq(): number;
   allocateEntityId(prefix: string): string;
-  spawnVehicle(category: VehicleCategory, x: number, y: number, angle: number, isPoliceNpc?: boolean): VehicleEntity;
+  getRailVehicle(): RailVehicle | null;
+  spawnVehicle(category: VehicleCategory, x: number, y: number, angle: number, isPoliceNpc?: boolean): VehicleActor;
+  despawnVehicle(id: string): void;
   moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles?: boolean): boolean;
   getVehicleTopAtPoint(x: number, y: number, radius?: number): number | null;
   resolveActorVehicleBlocking(actor: { x: number; y: number }, radius: number, actorZ?: number): void;
-  explodeVehicle(v: VehicleEntity, explosionClass?: ExplosionClass, attackerId?: string | null): void;
+  explodeVehicle(v: VehicleActor, explosionClass?: ExplosionClass, attackerId?: string | null): void;
   forceExitVehicle(playerId: string, stunSec?: number): boolean;
   spawnFireZone(
     x: number,

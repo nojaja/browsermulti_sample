@@ -21,7 +21,7 @@ import type {
   NpcPedestrian,
   INpcVehicleManager as NpcVehicleManager,
   PlayerEntity,
-  VehicleEntity,
+  VehicleActor,
   IWorldState as WorldState,
 } from '../WorldTypes';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
@@ -75,7 +75,7 @@ const POLICE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 's
 interface LawVsPlayerContext {
   ped: NpcPedestrian;
   targetPlayer: PlayerEntity;
-  playerVeh: VehicleEntity | null;
+  playerVeh: VehicleActor | null;
   vehSpeed: number;
   carSurfaceDist: number;
   tx: number;
@@ -135,8 +135,8 @@ export class NpcPedestrianManager {
   private readonly actorGrid = new Map<number, ActorCandidate[]>();
   private readonly actorGridActiveBuckets: ActorCandidate[][] = [];
   private readonly actorCandidatePool: ActorCandidate[] = [];
-  private readonly vehicleGrid = new Map<number, VehicleEntity[]>();
-  private readonly vehicleGridActiveBuckets: VehicleEntity[][] = [];
+  private readonly vehicleGrid = new Map<number, VehicleActor[]>();
+  private readonly vehicleGridActiveBuckets: VehicleActor[][] = [];
   private readonly alivePlayersBuf: PlayerEntity[] = [];
   private readonly corpsesBuf: Array<{ x: number; y: number }> = [];
   private bestActorDist = 0;
@@ -429,7 +429,7 @@ export class NpcPedestrianManager {
    * @param retaliateTargetId - 反撃・逃走の対象ID（任意）
    * @returns 生成された歩行者エンティティ（ドライバー不在時は null）
    */
-  ejectDriverForCarjack(v: VehicleEntity, _thiefId: string, retaliateTargetId: string | null): NpcPedestrian | null {
+  ejectDriverForCarjack(v: VehicleActor, _thiefId: string, retaliateTargetId: string | null): NpcPedestrian | null {
     const ped = this.ejectDriverAsPedestrian(v, 'knockdown', retaliateTargetId);
     if (ped) {
       ped.downed = true;
@@ -452,7 +452,7 @@ export class NpcPedestrianManager {
    * @returns 生成された歩行者エンティティ（ドライバー不在時は null）
    */
   ejectDriverAsPedestrian(
-    v: VehicleEntity,
+    v: VehicleActor,
     state: NpcPedestrian['state'],
     targetId: string | null,
   ): NpcPedestrian | null {
@@ -564,7 +564,7 @@ export class NpcPedestrianManager {
    * 単一車両が重なる空間グリッドセルすべてへ登録する。
    * @param v 対象車両
    */
-  private registerVehicleToGrid(v: VehicleEntity): void {
+  private registerVehicleToGrid(v: VehicleActor): void {
     const spec = VEHICLES[v.category];
     const pad = (spec.lengthMeters + spec.widthMeters) * 0.5 + 2.5;
     const gx0 = Math.floor((v.x - pad) * INV_VEH_GRID_CELL);
@@ -627,7 +627,7 @@ export class NpcPedestrianManager {
    * @param ped - 歩行NPC
    * @param v - 車両エンティティ
    */
-  private resolveVehiclePedestrianCollision(ped: NpcPedestrian, v: VehicleEntity): void {
+  private resolveVehiclePedestrianCollision(ped: NpcPedestrian, v: VehicleActor): void {
     if (v.category === 'train' || ped.sourceVehicleId === v.id) return;
     const spec = VEHICLES[v.category];
     const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + 0.4;
@@ -733,7 +733,7 @@ export class NpcPedestrianManager {
     dist: number,
     targetPlayer: PlayerEntity | undefined,
     targetPed: NpcPedestrian | null | undefined,
-    targetCar: VehicleEntity | null | undefined,
+    targetCar: VehicleActor | null | undefined,
   ): void {
     const invD = dist > 1e-4 ? 1 / dist : 1;
     const dirX = dist > 1e-4 ? dx * invD : Math.cos(ped.angle);
@@ -893,7 +893,7 @@ export class NpcPedestrianManager {
    * @param lookY 前方先読みY座標
    * @returns 遮っている場合は true
    */
-  private isVehicleBlockingAhead(ped: NpcPedestrian, veh: VehicleEntity, lookX: number, lookY: number): boolean {
+  private isVehicleBlockingAhead(ped: NpcPedestrian, veh: VehicleActor, lookX: number, lookY: number): boolean {
     const spec = VEHICLES[veh.category];
     const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + 2.3;
     if (Math.abs(ped.x - veh.x) > bound || Math.abs(ped.y - veh.y) > bound) return false;
@@ -913,12 +913,12 @@ export class NpcPedestrianManager {
     baseAngle: number,
     goalDist: number,
     excludeVehicleId?: string | null,
-  ): VehicleEntity | null {
+  ): VehicleActor | null {
     const key = spatialGridKey(Math.floor(ped.x * INV_VEH_GRID_CELL), Math.floor(ped.y * INV_VEH_GRID_CELL));
     const nearby = this.vehicleGrid.get(key);
     if (!nearby || nearby.length === 0) return null;
 
-    let closestVeh: VehicleEntity | null = null;
+    let closestVeh: VehicleActor | null = null;
     const maxDist = Math.min(goalDist, 3.2);
     let closestDistSq = maxDist * maxDist;
     const lookX = ped.x + Math.cos(baseAngle) * 1.4;
@@ -946,7 +946,7 @@ export class NpcPedestrianManager {
    * @param baseAngle - 目標方向角
    * @returns 回避方向角
    */
-  private computeVehicleDodgeAngle(ped: NpcPedestrian, closestVeh: VehicleEntity, baseAngle: number): number {
+  private computeVehicleDodgeAngle(ped: NpcPedestrian, closestVeh: VehicleActor, baseAngle: number): number {
     const toVehAngle = Math.atan2(closestVeh.y - ped.y, closestVeh.x - ped.x);
     const curDistToVeh = computeVehicleObbContact(ped.x, ped.y, 0.55, closestVeh).surfaceDist;
     const dodgeOffset = curDistToVeh <= 0.3 ? Math.PI * 0.62 : Math.PI * 0.52;
@@ -1493,7 +1493,7 @@ export class NpcPedestrianManager {
    * @param ped 自動車泥棒NPC
    * @param targetCar 対象車両
    */
-  private takeOverVehicleAsThief(ped: NpcPedestrian, targetCar: VehicleEntity): void {
+  private takeOverVehicleAsThief(ped: NpcPedestrian, targetCar: VehicleActor): void {
     if (targetCar.isNpc && targetCar.driverId) {
       this.ejectDriverForCarjack(targetCar, ped.id, null);
     } else if (targetCar.driverId) {
@@ -1532,7 +1532,7 @@ export class NpcPedestrianManager {
    * @param targetCar - 強奪された車両
    * @param thiefId - 強奪したNPC ID
    */
-  private alertNearbyGangOnCarTheft(targetCar: VehicleEntity, thiefId: string): void {
+  private alertNearbyGangOnCarTheft(targetCar: VehicleActor, thiefId: string): void {
     for (const other of this.pedestrians) {
       if (
         other.alive &&
@@ -1845,7 +1845,7 @@ export class NpcPedestrianManager {
   private resolveCombatTarget(targetId: string): {
     targetPlayer: PlayerEntity | undefined;
     targetPed: NpcPedestrian | null;
-    targetCar: VehicleEntity | null;
+    targetCar: VehicleActor | null;
     coords: { tx: number; ty: number } | null;
   } {
     const targetPlayer = this.world.players.get(targetId);
@@ -1861,7 +1861,7 @@ export class NpcPedestrianManager {
     if (targetPed) {
       return { targetPlayer: undefined, targetPed, targetCar: null, coords: { tx: targetPed.x, ty: targetPed.y } };
     }
-    let targetCar: VehicleEntity | null = null;
+    let targetCar: VehicleActor | null = null;
     for (const veh of this.world.vehicles.values()) {
       if (veh.driverId === targetId && !veh.exploded) {
         targetCar = veh;
@@ -1975,7 +1975,7 @@ export class NpcPedestrianManager {
   private handleCopVsStoppedVehicle(
     ped: NpcPedestrian,
     targetPlayer: PlayerEntity,
-    playerVeh: VehicleEntity,
+    playerVeh: VehicleActor,
     canArrest: boolean,
     carSurfaceDist: number,
     moveSpeed: number,
@@ -2011,7 +2011,7 @@ export class NpcPedestrianManager {
   private executeCopAttack(
     ped: NpcPedestrian,
     targetPlayer: PlayerEntity,
-    playerVeh: VehicleEntity | null,
+    playerVeh: VehicleActor | null,
     isGroundedTarget: boolean,
     hasLos: boolean,
     tx: number,
@@ -2126,7 +2126,7 @@ export class NpcPedestrianManager {
   private updateAgentVsPlayer(
     ped: NpcPedestrian,
     targetPlayer: PlayerEntity,
-    playerVeh: VehicleEntity | null,
+    playerVeh: VehicleActor | null,
     vehSpeed: number,
     carSurfaceDist: number,
     tx: number,
@@ -2176,7 +2176,7 @@ export class NpcPedestrianManager {
     dt: number,
     targetPlayer: PlayerEntity | undefined,
     targetPed: NpcPedestrian | null,
-    targetCar: VehicleEntity | null,
+    targetCar: VehicleActor | null,
   ): void {
     const isMelee = ped.weaponId === 'fist' || (ped.role === 'cop' && dist < 35.0);
     let range = 14.0;
@@ -2288,7 +2288,7 @@ export class NpcPedestrianManager {
    * @returns 目標車両を見つけた場合は true
    */
   private tryFindCarToSteal(ped: NpcPedestrian): boolean {
-    let bestVeh: VehicleEntity | null = null;
+    let bestVeh: VehicleActor | null = null;
     let bestDist = 16;
     for (const v of this.world.vehicles.values()) {
       if (v.exploded || v.category === 'train' || VEHICLES[v.category].isLawEnforcement) continue;
@@ -2562,7 +2562,7 @@ export class NpcPedestrianManager {
    * @param dt - 経過時間（秒）
    * @returns 搭乗可能な距離に到達していれば true
    */
-  private approachVehicleToEnter(ped: NpcPedestrian, targetCar: VehicleEntity, dt: number): boolean {
+  private approachVehicleToEnter(ped: NpcPedestrian, targetCar: VehicleActor, dt: number): boolean {
     const dx = targetCar.x - ped.x;
     const dy = targetCar.y - ped.y;
     const dist = Math.hypot(dx, dy);
@@ -2617,7 +2617,7 @@ export class NpcPedestrianManager {
    */
   private tryApproachCarDoorAndEject(
     ped: NpcPedestrian,
-    playerVeh: VehicleEntity,
+    playerVeh: VehicleActor,
     targetPlayerId: string,
     dist: number,
     carSurfaceDist: number,

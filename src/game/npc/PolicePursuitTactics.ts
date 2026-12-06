@@ -1,6 +1,6 @@
 import { TileType } from '../../map/MapData';
 import { VEHICLES } from '../constants';
-import type { PlayerEntity, VehicleEntity, IWorldState as WorldState } from '../WorldTypes';
+import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import type { NpcDriverAI, PoliceTacticalRole, PoliceTacticalState } from './NpcTypes';
 import { angleDiff } from './RoadNavigation';
 
@@ -64,7 +64,7 @@ export function computePlayerBasis(
  * @returns 相対指標
  */
 export function computePoliceRelativeMetrics(
-  v: VehicleEntity,
+  v: VehicleActor,
   target: PlayerEntity,
   basis: ReturnType<typeof computePlayerBasis>,
 ): PoliceRelativeMetrics {
@@ -125,10 +125,10 @@ function evaluateHeadOnCandidate(ai: NpcDriverAI, m: PoliceRelativeMetrics, hasH
  * @returns 維持された HEAD_ON_INTERCEPTOR（なければ undefined）
  */
 function findOrUpdateHeadOnRole(
-  activeSquad: VehicleEntity[],
+  activeSquad: VehicleActor[],
   metricsMap: Map<string, PoliceRelativeMetrics>,
-): VehicleEntity | undefined {
-  let headOn: VehicleEntity | undefined;
+): VehicleActor | undefined {
+  let headOn: VehicleActor | undefined;
   for (const v of activeSquad) {
     const ai = v.aiDriver;
     const m = metricsMap.get(v.id);
@@ -148,10 +148,10 @@ function findOrUpdateHeadOnRole(
  * @returns 選出された LEAD_CUTTER（なければ undefined）
  */
 function findOrAssignLeadCutter(
-  activeSquad: VehicleEntity[],
+  activeSquad: VehicleActor[],
   metricsMap: Map<string, PoliceRelativeMetrics>,
-  headOn: VehicleEntity | undefined,
-): VehicleEntity | undefined {
+  headOn: VehicleActor | undefined,
+): VehicleActor | undefined {
   let lead = activeSquad.find((v) => v.aiDriver?.policeRole === 'LEAD_CUTTER');
   if (lead?.aiDriver) {
     const ai = lead.aiDriver;
@@ -189,13 +189,13 @@ function findOrAssignLeadCutter(
  * @returns 相対指標マップ
  */
 export function assignPolicePursuitRoles(
-  squad: VehicleEntity[],
+  squad: VehicleActor[],
   target: PlayerEntity,
   targetSpeed: number,
 ): Map<string, PoliceRelativeMetrics> {
   const basis = computePlayerBasis(target, targetSpeed);
   const metricsMap = new Map<string, PoliceRelativeMetrics>();
-  const activeSquad: VehicleEntity[] = [];
+  const activeSquad: VehicleActor[] = [];
 
   for (const v of squad) {
     if (!v.aiDriver || v.aiDriver.crewDeployed) continue;
@@ -227,7 +227,7 @@ export function assignPolicePursuitRoles(
  * @param v - 対象車両
  * @param role - 割り当てるロール
  */
-function assignSupportRole(v: VehicleEntity | undefined, role: PoliceTacticalRole): void {
+function assignSupportRole(v: VehicleActor | undefined, role: PoliceTacticalRole): void {
   if (!v?.aiDriver) return;
   if ((v.aiDriver.policeRoleLockTimer ?? 0) <= 0) {
     v.aiDriver.policeRole = role;
@@ -339,10 +339,10 @@ function updateSimpleChaseDecision(world: WorldState, ai: NpcDriverAI, wantedLev
  */
 export function evaluatePoliceTacticalStep(
   world: WorldState,
-  v: VehicleEntity,
+  v: VehicleActor,
   ai: NpcDriverAI,
   target: PlayerEntity,
-  squad: VehicleEntity[],
+  squad: VehicleActor[],
   metrics: PoliceRelativeMetrics,
   dist: number,
   targetSpeed: number,
@@ -508,7 +508,7 @@ function stepPursue(
  * @returns 操舵ステップ情報
  */
 function stepHeadOnIntercept(
-  v: VehicleEntity,
+  v: VehicleActor,
   ai: NpcDriverAI,
   target: PlayerEntity,
   m: PoliceRelativeMetrics,
@@ -746,7 +746,7 @@ function stepTailShadow(
   target: PlayerEntity,
   basis: ReturnType<typeof computePlayerBasis>,
   m: PoliceRelativeMetrics,
-  blocker: VehicleEntity | undefined,
+  blocker: VehicleActor | undefined,
   targetSpeed: number,
   carWid: number,
   rearPinDist: number,
@@ -855,7 +855,7 @@ function stepFlankSeal(
   ai: NpcDriverAI,
   target: PlayerEntity,
   basis: ReturnType<typeof computePlayerBasis>,
-  blocker: VehicleEntity | undefined,
+  blocker: VehicleActor | undefined,
   dist: number,
   targetSpeed: number,
   carLen: number,
@@ -922,7 +922,7 @@ function stepPinHold(ai: NpcDriverAI, target: PlayerEntity, dist: number, target
  * @param target - 対象プレイヤー
  * @returns 操舵ステップ情報
  */
-function stepRecovery(v: VehicleEntity, ai: NpcDriverAI, target: PlayerEntity): TacticalPursuitStep {
+function stepRecovery(v: VehicleActor, ai: NpcDriverAI, target: PlayerEntity): TacticalPursuitStep {
   if ((ai.policeStateTimer ?? 0) > 0.85) {
     transitionTacticalState(ai, 'PURSUE');
   }

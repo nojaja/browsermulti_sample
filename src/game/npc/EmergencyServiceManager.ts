@@ -9,7 +9,7 @@ import {
 import type {
   NpcPedestrian,
   INpcVehicleManager as NpcVehicleManager,
-  VehicleEntity,
+  VehicleActor,
   IWorldState as WorldState,
 } from '../WorldTypes';
 
@@ -264,7 +264,7 @@ export class EmergencyServiceManager {
    * @param targetY - 現場Y座標
    * @returns スポーンされた緊急車両エンティティ（条件を満たさない場合は null）
    */
-  dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleEntity | null {
+  dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleActor | null {
     if (!this.world.laneNetwork) return null;
     if (this.countActiveEmergencyVehicles(kind) >= MAX_EMERGENCY_VEHICLES_PER_KIND) return null;
     const spawnDist = this.resolveEmergencySpawnDistance(kind, targetX, targetY);
