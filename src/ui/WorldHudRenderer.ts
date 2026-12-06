@@ -2,6 +2,80 @@ import * as THREE from 'three';
 import { FLOATING_SCORE_POOL_SIZE, type FloatingScorePool } from './FloatingScorePool';
 import type { OrbitArrowPosition, WorldNameTag } from './RadarIndicator';
 
+/** ワールド空間のエイム用十字レティクル表示状態 */
+export interface AimCrosshairState {
+  worldX: number;
+  worldY: number;
+  worldZ: number;
+  angleRad: number;
+}
+
+/**
+ * 処理名: 近傍補間キャンバステクスチャ生成
+ * 処理概要: 指定サイズの2Dキャンバスを生成してコールバックで描画し、NearestFilterのCanvasTextureを返す。
+ * 実装理由: 十字クロスヘアと方向矢印のキャンバス生成・テクスチャ設定の重複を排除するため。
+ * @param size キャンバス幅・高さ（px）
+ * @param draw 2Dコンテキストへの描画コールバック
+ * @returns 生成された CanvasTexture
+ */
+function createNearestCanvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+  ctx.clearRect(0, 0, size, size);
+  draw(ctx);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  return tex;
+}
+
+/**
+ * 処理名: エイム用十字テクスチャ生成
+ * 処理概要: 黒縁取り＋高視認性カラーの十字クロスヘアテクスチャをCanvasから生成する。
+ * 実装理由: 案Eのタッチ〜スワイプ中にどの角度を狙っているかをゲーム画面上で明確に示すため。
+ * @returns 生成された CanvasTexture
+ */
+function createCrosshairTexture(): THREE.CanvasTexture {
+  return createNearestCanvasTexture(64, (ctx) => {
+    /**
+     * 処理名: 十字パス描画
+     * 処理概要: 指定色・線幅でエイム用十字線と外周リングをCanvasへ描画する。
+     * @param stroke 線の色
+     * @param width 線幅
+     */
+    const drawCross = (stroke: string, width: number) => {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(32, 6);
+      ctx.lineTo(32, 22);
+      ctx.moveTo(32, 42);
+      ctx.lineTo(32, 58);
+      ctx.moveTo(6, 32);
+      ctx.lineTo(22, 32);
+      ctx.moveTo(42, 32);
+      ctx.lineTo(58, 32);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(32, 32, 13, 0, Math.PI * 2);
+      ctx.stroke();
+    };
+
+    drawCross('#000000', 8);
+    drawCross('#fde047', 4);
+
+    ctx.fillStyle = '#fb7185';
+    ctx.beginPath();
+    ctx.arc(32, 32, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
 /**
  * 処理名: 方向矢印テクスチャ生成
  * 処理概要: 単一グレースケール＋黒縁取りのV字矢印テクスチャをCanvasから生成する。
@@ -9,31 +83,21 @@ import type { OrbitArrowPosition, WorldNameTag } from './RadarIndicator';
  * @returns 生成された CanvasTexture
  */
 function createArrowTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return new THREE.CanvasTexture(canvas);
-  ctx.clearRect(0, 0, 64, 64);
+  return createNearestCanvasTexture(64, (ctx) => {
+    // 鋭角 V 字矢印（上向き = +Y）
+    ctx.beginPath();
+    ctx.moveTo(32, 6);
+    ctx.lineTo(54, 54);
+    ctx.lineTo(32, 42);
+    ctx.lineTo(10, 54);
+    ctx.closePath();
 
-  // 鋭角 V 字矢印（上向き = +Y）
-  ctx.beginPath();
-  ctx.moveTo(32, 6);
-  ctx.lineTo(54, 54);
-  ctx.lineTo(32, 42);
-  ctx.lineTo(10, 54);
-  ctx.closePath();
-
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#000000';
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  return tex;
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#000000';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  });
 }
 
 /**
@@ -120,6 +184,8 @@ export class WorldHudRenderer {
   private readonly arrowTex: THREE.CanvasTexture;
   private readonly nameSprites: THREE.Sprite[] = [];
   private readonly nameTexCache = new Map<string, THREE.CanvasTexture>();
+  private readonly aimCrosshairMesh: THREE.Mesh;
+  private readonly aimCrosshairTex: THREE.CanvasTexture;
 
   /**
    * 処理名: スプライトプール生成
@@ -164,21 +230,59 @@ export class WorldHudRenderer {
     }
 
     this.createSpritePool(8, 26, this.nameSprites);
+
+    this.aimCrosshairTex = createCrosshairTexture();
+    const aimMat = new THREE.MeshBasicMaterial({
+      map: this.aimCrosshairTex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.aimCrosshairMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), aimMat);
+    this.aimCrosshairMesh.rotation.x = -Math.PI / 2;
+    this.aimCrosshairMesh.visible = false;
+    this.aimCrosshairMesh.renderOrder = 27;
+    this.group.add(this.aimCrosshairMesh);
   }
 
   /**
    * 処理名: ワールドHUD同期
-   * 処理概要: 浮遊スコア・公転矢印・ネームタグの最新状態をThree.jsの各プールオブジェクトへ反映する。
+   * 処理概要: 浮遊スコア・公転矢印・ネームタグ・エイム十字の最新状態をThree.jsの各プールオブジェクトへ反映する。
    * 実装理由: 毎フレームのゲーム状態変化をワールド空間上のUIメッシュへ即時反映するため。
    * @param floatingPool 浮遊スコアプール
    * @param arrows 公転矢印位置配列
    * @param nameTags ワールドネームタグ配列
    * @param zoomScale カメラズーム状態に関わらず見かけサイズを一定に保つ補正倍率
+   * @param aimCrosshair タッチ照準中のエイム十字状態（非表示時は null/undefined）
    */
-  sync(floatingPool: FloatingScorePool, arrows: OrbitArrowPosition[], nameTags: WorldNameTag[], zoomScale = 1.0): void {
+  sync(
+    floatingPool: FloatingScorePool,
+    arrows: OrbitArrowPosition[],
+    nameTags: WorldNameTag[],
+    zoomScale = 1.0,
+    aimCrosshair?: AimCrosshairState | null,
+  ): void {
     this.syncScoreSprites(floatingPool.getActiveItems());
     this.syncArrowMeshes(arrows, zoomScale);
     this.syncNameSprites(nameTags, zoomScale);
+    this.syncAimCrosshair(aimCrosshair ?? null, zoomScale);
+  }
+
+  /**
+   * 処理名: エイム用十字メッシュ同期
+   * 処理概要: タッチ照準中のエイム用十字の位置・回転・表示状態を更新する。
+   * @param aimCrosshair エイム十字状態
+   * @param zoomScale カメラズーム補正倍率
+   */
+  private syncAimCrosshair(aimCrosshair: AimCrosshairState | null, zoomScale: number): void {
+    if (!aimCrosshair) {
+      this.aimCrosshairMesh.visible = false;
+      return;
+    }
+    this.aimCrosshairMesh.position.set(aimCrosshair.worldX, aimCrosshair.worldZ + 0.65, aimCrosshair.worldY);
+    this.aimCrosshairMesh.rotation.z = -aimCrosshair.angleRad;
+    this.aimCrosshairMesh.scale.setScalar(zoomScale);
+    this.aimCrosshairMesh.visible = true;
   }
 
   /**

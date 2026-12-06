@@ -23,14 +23,15 @@ export type ControlPreset = 'type1' | 'casual';
 const LEGACY_PRESETS: Record<string, ControlPreset> = { type2: 'type1', wasd_direct: 'casual' };
 
 /**
- * 保存値などからの操作プリセットの正規化（廃止した type2 は type1、wasd_direct は casual。不明は type1）
+ * 保存値などからの操作プリセットの正規化（廃止した type2 は type1、wasd_direct は casual。不明時はタッチ端末なら casual、PCなら type1）
  * @param value プリセット ID（不明な値を含む）
+ * @param isTouchDevice スマホ等のタッチデバイスの場合は true
  * @returns 有効な操作プリセット
  */
-export function normalizeControlPreset(value: unknown): ControlPreset {
+export function normalizeControlPreset(value: unknown, isTouchDevice = false): ControlPreset {
   if (value === 'type1' || value === 'casual') return value;
   if (typeof value === 'string' && value in LEGACY_PRESETS) return LEGACY_PRESETS[value];
-  return 'type1';
+  return isTouchDevice ? 'casual' : 'type1';
 }
 
 /** 武器スロット 1〜10 に対応する数字キー（1〜9, 0） */
@@ -154,6 +155,8 @@ export class InputManager {
   private hasExplicitAim = false;
   private touchAimAngle = 0;
   private hasTouchAim = false;
+  private touchAimPreviewActive = false;
+  private touchAimPreviewAngle: number | null = null;
   private oneShotTouchAimAngle = 0;
   private hasOneShotTouchAim = false;
   private seq = 0;
@@ -233,6 +236,30 @@ export class InputManager {
    */
   clearTouchAim(): void {
     this.hasTouchAim = false;
+  }
+
+  /**
+   * 処理名: タッチ照準プレビュー設定
+   * 処理概要: 案Eの攻撃ボタンタッチ〜スワイプ中のエイム用十字表示状態とプレビュー角度を更新する。
+   * 実装理由: 発射閾値に達する前のタッチ・スワイプ中も狙っている角度をプレイヤーへ視覚提示するため。
+   * @param active エイム用十字を表示する場合は true
+   * @param angleRad ワールド空間のプレビュー角度（未確定時は null / undefined）
+   */
+  setTouchAimPreview(active: boolean, angleRad?: number | null): void {
+    this.touchAimPreviewActive = active;
+    this.touchAimPreviewAngle = active && typeof angleRad === 'number' && Number.isFinite(angleRad) ? angleRad : null;
+  }
+
+  /**
+   * 処理名: タッチ照準プレビュー取得
+   * 処理概要: 現在のエイム用十字の表示有無とプレビュー角度を返す。
+   * @returns プレビュー状態と角度
+   */
+  getTouchAimPreview(): { active: boolean; angleRad: number | null } {
+    return {
+      active: this.touchAimPreviewActive,
+      angleRad: this.touchAimPreviewAngle,
+    };
   }
 
   /**
@@ -369,6 +396,8 @@ export class InputManager {
     this.mouseActions = 0;
     this.oneShotWeaponSlot = 0;
     this.hasTouchAim = false;
+    this.touchAimPreviewActive = false;
+    this.touchAimPreviewAngle = null;
     this.hasOneShotTouchAim = false;
   }
 

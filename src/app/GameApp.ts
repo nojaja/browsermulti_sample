@@ -460,7 +460,7 @@ export class GameApp {
     this.mountGlobalFullscreenButton();
     const settings = this.storage.loadSettings();
     // 廃止したプリセット（type2 / wasd_direct）は読み替える（shadow_sfx_and_casual_controls_spec §3.1）
-    this.input.setPreset(normalizeControlPreset(settings.controlPreset));
+    this.input.setPreset(normalizeControlPreset(settings.controlPreset, detectTouchDevice()));
     this.touchOverlay.setControlMode(normalizeTouchControlMode(settings.touchControlMode));
     this.audio.setVolume(settings.masterVolume);
     this.audio.setBgmVolume(settings.bgmVolume);
@@ -1986,7 +1986,7 @@ export class GameApp {
    * @returns 設定画面のHTML文字列
    */
   private buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>): string {
-    const curPreset = normalizeControlPreset(s.controlPreset);
+    const curPreset = normalizeControlPreset(s.controlPreset, detectTouchDevice());
     const curTouchMode = normalizeTouchControlMode(s.touchControlMode);
     const curTod = s.timeOfDay ?? 'noon';
     const curCamMode: CameraMode = s.cameraMode ?? 'aerial';
@@ -2679,7 +2679,7 @@ export class GameApp {
     const v3Project = getCachedV3MapProject(world.map.id);
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals);
     this.spriteRenderer.setCameraMode(settings.cameraMode ?? 'aerial');
-    world.controlPreset = normalizeControlPreset(settings.controlPreset);
+    world.controlPreset = normalizeControlPreset(settings.controlPreset, detectTouchDevice());
     this.worldHudRenderer = new WorldHudRenderer();
     if (v3Project) {
       this.chunkRenderer = null;
@@ -2782,13 +2782,40 @@ export class GameApp {
       const m = this.touchOverlay.getControlMode();
       return m === 'plan_a' || m === 'plan_e';
     };
+    let hotbarTapPointerId: number | null = null;
+    let hotbarTapX = 0;
+    let hotbarTapY = 0;
+    let hotbarHandledOnPointerUp = false;
     hotbarEl.addEventListener('pointerdown', (e) => {
-      if (isSlideHotbar()) return;
-      e.preventDefault();
-      selectSlotFromTarget(e.target);
+      e.stopPropagation();
+      if (!isSlideHotbar()) {
+        e.preventDefault();
+        selectSlotFromTarget(e.target);
+        return;
+      }
+      hotbarTapPointerId = e.pointerId;
+      hotbarTapX = e.clientX;
+      hotbarTapY = e.clientY;
+    });
+    hotbarEl.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      if (!isSlideHotbar() || e.pointerId !== hotbarTapPointerId) return;
+      hotbarTapPointerId = null;
+      if (Math.hypot(e.clientX - hotbarTapX, e.clientY - hotbarTapY) <= 12) {
+        hotbarHandledOnPointerUp = true;
+        selectSlotFromTarget(e.target);
+      }
+    });
+    hotbarEl.addEventListener('pointercancel', () => {
+      hotbarTapPointerId = null;
     });
     hotbarEl.addEventListener('click', (e) => {
+      e.stopPropagation();
       if (!isSlideHotbar()) return;
+      if (hotbarHandledOnPointerUp) {
+        hotbarHandledOnPointerUp = false;
+        return;
+      }
       selectSlotFromTarget(e.target);
     });
   }
@@ -3475,6 +3502,25 @@ export class GameApp {
   }
 
   /**
+   * 処理名: タッチエイム十字座標算出
+   * 処理概要: タッチ照準プレビュー有効時にプレイヤー前方の十字表示座標と角度を返す。
+   * 実装理由: updateWorldHudAndRenderの認知的複雑度を10以下に保つため。
+   * @param local フォーカス対象プレイヤー
+   * @returns エイム十字状態。非表示時は null
+   */
+  private buildAimCrosshair(local: PlayerEntity) {
+    const aimPreview = this.input.getTouchAimPreview();
+    if (!aimPreview.active || !local.alive || local.vehicleId) return null;
+    const aimAngle = aimPreview.angleRad ?? local.angle;
+    return {
+      worldX: local.x + Math.cos(aimAngle) * 4.0,
+      worldY: local.y + Math.sin(aimAngle) * 4.0,
+      worldZ: local.z,
+      angleRad: aimAngle,
+    };
+  }
+
+  /**
    * ワールドUI・スプライト・3Dシーン描画の更新
    * スコア・タイマー・レーダー矢印・ネームタグ・スプライトを同期し画面を描画する。
    * frame関数の認知的複雑度を10以下に抑えるために実装。
@@ -3496,7 +3542,13 @@ export class GameApp {
       const indicators = computeRadarIndicators(local, this.radarPlayersBuf);
       const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
       const nameTags = computeNameTags(local.id, this.nameTagInputsBuf);
-      this.worldHudRenderer.sync(this.floatingPool, orbitArrows, nameTags, this.cameraCtrl.getHudZoomScale());
+      this.worldHudRenderer.sync(
+        this.floatingPool,
+        orbitArrows,
+        nameTags,
+        this.cameraCtrl.getHudZoomScale(),
+        this.buildAimCrosshair(local),
+      );
     }
 
     if (this.isGuest && local) {
@@ -3744,8 +3796,10 @@ export class GameApp {
   private syncHotbarModeClass(): void {
     const hotbarEl = this.hudLayer?.querySelector(HUD_HOTBAR_SELECTOR);
     const mode = this.touchOverlay.getControlMode();
+    const lp = this.world?.players.get(this.localPlayerId);
     hotbarEl?.classList.toggle('is-plan-a', mode === 'plan_a');
     hotbarEl?.classList.toggle('is-plan-e', mode === 'plan_e');
+    hotbarEl?.classList.toggle('is-in-vehicle', Boolean(lp?.vehicleId));
   }
 
   /**
@@ -3757,6 +3811,7 @@ export class GameApp {
   private updateHudHotbar(hotbarEl: HTMLDivElement, lp: PlayerEntity): void {
     if (!this.world) return;
     const veh = lp.vehicleId ? (this.world.vehicles.get(lp.vehicleId) ?? null) : null;
+    hotbarEl.classList.toggle('is-in-vehicle', Boolean(veh));
     const vehicleOnly = this.touchOverlay.getControlMode() === 'plan_e';
     const items = resolveHotbarHud(lp.weapons, lp.activeWeaponIndex, veh, vehicleOnly);
     const itemSig = items.map((it) => `${it.weaponKey}:${it.ammoText}:${it.selected ? 1 : 0}`).join('|');
