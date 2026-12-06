@@ -58,8 +58,8 @@ const TOUCH_MODE_ACTION_ROWS: Record<TouchControlMode, ControlHelpRow[]> = {
     [LABEL_JUMP_BRAKE, '🦘 右ボタン / 左サブ跳躍 / 左ダブルタップ'],
   ],
   plan_e: [
-    ['狙って攻撃', '🔫 攻撃ボタンをスワイプして離すと発射'],
-    [LABEL_JUMP_BRAKE, '🦘 跳躍ボタン'],
+    ['狙って攻撃', '🔫 攻撃ボタンをスワイプして離すまで連射'],
+    [LABEL_JUMP_BRAKE, '🦘 跳躍 / ブレーキ（外側スワイプで後進）'],
   ],
 };
 
