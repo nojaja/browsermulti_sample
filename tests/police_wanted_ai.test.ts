@@ -1269,4 +1269,62 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(p1.crimeScore).toBe(0);
     expect(p1.wantedCooldownTimer).toBe(0);
   });
+
+  it('手配度 Lv.1 で未視認の警察車両は最後の犯行地点へ急行・減速捜索し、一定時間未視認なら追跡を打ち切り自然解除する', () => {
+    const world = makeWorld();
+    for (const z of world.map.mapZones) {
+      z.car_density = 0;
+      z.ped_density = 0;
+    }
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
+
+    const p1 = world.addPlayer('p1', 'Alice', false);
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 5, halfHeightTiles: 2 });
+    expect(spot).not.toBeNull();
+    const crimeX = spot!.x;
+    const crimeY = spot!.y;
+    // プレイヤーは犯行地点から視界外・遠方へ退避した状態にする
+    p1.x = crimeX - 70;
+    p1.y = crimeY;
+    p1.z = world.getGroundElevationAt(p1.x, p1.y);
+
+    // 犯行地点 (crimeX, crimeY) で Lv.1 を発生させる
+    world.addCrimeScore(p1.id, WANTED_LEVELS[0].crimeScoreThreshold, crimeX, crimeY);
+    expect(p1.wantedLevel).toBe(1);
+    expect(p1.lastCrimeX).toBe(crimeX);
+    expect(p1.lastCrimeY).toBe(crimeY);
+
+    // 犯行地点から 25m 先にパトカーを配置し、ターゲットを割り当てる（プレイヤーからは 95m で未視認）
+    const copCar = world.npcManager.spawnNpcVehicle('police', crimeX + 25, crimeY, Math.PI, 'police');
+    copCar.isPoliceNpc = true;
+    copCar.policeTargetId = p1.id;
+    copCar.sirenActive = true;
+
+    const initialCrimeDist = Math.hypot(copCar.x - crimeX, copCar.y - crimeY);
+    // 1.5秒進めると犯行地点へ向かって急行する
+    for (let i = 0; i < 90; i++) {
+      world.step(1 / 60);
+    }
+    const afterRushCrimeDist = Math.hypot(copCar.x - crimeX, copCar.y - crimeY);
+    expect(afterRushCrimeDist).toBeLessThan(initialCrimeDist - 5);
+    expect(world.npcManager.policeSpottingPlayer.get(p1.id)).toBe(false);
+
+    // 犯行地点近傍 (12m 以内) へ配置すると減速捜索モードになる
+    copCar.x = crimeX + 6;
+    copCar.y = crimeY;
+    world.step(1 / 60);
+    const searchSpeed = Math.hypot(copCar.vx, copCar.vy);
+    const maxPoliceSpd = world.npcManager.getEffectiveMaxSpeed(copCar);
+    expect(searchSpeed).toBeLessThan(maxPoliceSpd * 0.5);
+
+    // 未視認のまま 16秒経過すると自然解除され、パトカーの追跡も打ち切られて巡回に戻る
+    for (let i = 0; i < 16 * 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(p1.wantedLevel).toBe(0);
+    expect(copCar.policeTargetId).toBeNull();
+    expect(copCar.sirenActive).toBe(false);
+    expect(copCar.aiDriver?.state).toBe('patrol');
+  });
 });

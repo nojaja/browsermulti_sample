@@ -1311,23 +1311,23 @@ function buildBiomeSpawnsFromMeta(project: MapProject): Record<BiomeId, BiomeSpa
       cop: Math.max(0, Math.round(b.policePedCount ?? 0)),
       car_thief: Math.max(0, Math.round(b.carthiefCount ?? 0)),
       mugger: Math.max(0, Math.round(b.muggerCount ?? 0)),
-      elvis: Math.max(0, Math.round(b.elvisCount ?? 0)),
-      gang_member: Math.max(0, Math.round(b.gangCharCount ?? 0)),
+      side_by_side_walker: Math.max(0, Math.round(b.sideBySideWalkerCount ?? 0)),
+      hansya_member: Math.max(0, Math.round(b.hansyaCharCount ?? 0)),
     };
     const totalPeds =
       pedCounts.civilian +
       pedCounts.cop +
       pedCounts.car_thief +
       pedCounts.mugger +
-      pedCounts.elvis +
-      pedCounts.gang_member;
+      pedCounts.side_by_side_walker +
+      pedCounts.hansya_member;
     const carCounts = {
       good_car: Math.max(0, Math.round(b.goodCarCount ?? 0)),
       bad_car: Math.max(0, Math.round(b.badCarCount ?? 0)),
       police: Math.max(0, Math.round(b.policeCarCount ?? 0)),
-      gang_car: Math.max(0, Math.round(b.gangCarCount ?? 0)),
+      hansya_car: Math.max(0, Math.round(b.hansyaCarCount ?? 0)),
     };
-    const totalCars = carCounts.good_car + carCounts.bad_car + carCounts.police + carCounts.gang_car;
+    const totalCars = carCounts.good_car + carCounts.bad_car + carCounts.police + carCounts.hansya_car;
     table[b.id as BiomeId] = {
       car_density: totalCars > 0 ? 600 : 0,
       ped_density: totalPeds > 0 ? 600 : 0,
@@ -1337,7 +1337,7 @@ function buildBiomeSpawnsFromMeta(project: MapProject): Record<BiomeId, BiomeSpa
       good_car_ratio: b.goodCarRatio,
       bad_car_ratio: b.badCarRatio,
       police_car_ratio: b.policeCarRatio,
-      gang_car_ratio: b.gangCarRatio,
+      hansya_car_ratio: b.hansyaCarRatio,
     };
   }
   return table;

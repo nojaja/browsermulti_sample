@@ -1312,13 +1312,13 @@ export class WorldState implements IWorldState {
   }
 
   /**
-   * ギャングNPC召喚。
-   * 指定プレイヤーの味方ギャングメンバーを周囲にスポーンさせる。
+   * 反社勢NPC召喚。
+   * 指定プレイヤーの味方反社勢メンバーを周囲にスポーンさせる。
    * 特殊能力やアイテム効果からの召喚処理を戦闘システムへ委譲するため。
    * @param ownerId 召喚主プレイヤーID
    */
-  summonGang(ownerId: string): void {
-    this.combat.summonGang(ownerId);
+  summonHansya(ownerId: string): void {
+    this.combat.summonHansya(ownerId);
   }
 
   /**
@@ -1360,9 +1360,11 @@ export class WorldState implements IWorldState {
    * 犯罪行為のペナルティ反映を戦闘システムへ集約するため。
    * @param playerId 対象プレイヤーID
    * @param delta 加算する犯罪スコア
+   * @param crimeX 犯行発生X座標（省略時はプレイヤー座標）
+   * @param crimeY 犯行発生Y座標（省略時はプレイヤー座標）
    */
-  addCrimeScore(playerId: string, delta: number): void {
-    this.combat.addCrimeScore(playerId, delta);
+  addCrimeScore(playerId: string, delta: number, crimeX?: number, crimeY?: number): void {
+    this.combat.addCrimeScore(playerId, delta, crimeX, crimeY);
   }
 
   /**

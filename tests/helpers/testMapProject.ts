@@ -48,13 +48,13 @@ export function createTestMapProject(options: TestProjectOptions = {}): MapProje
       goodCarCount: 0,
       badCarCount: 0,
       policeCarCount: 0,
-      gangCarCount: 0,
+      hansyaCarCount: 0,
       civilianCount: 0,
       policePedCount: 0,
       carthiefCount: 0,
       muggerCount: 0,
-      elvisCount: 0,
-      gangCharCount: 0,
+      sideBySideWalkerCount: 0,
+      hansyaCharCount: 0,
     },
   ];
   const defaultBiomeId = biomes[0].id;

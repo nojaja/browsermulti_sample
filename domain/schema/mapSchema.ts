@@ -178,15 +178,15 @@ export interface BiomeDefinition {
   goodCarRatio?: number;
   badCarRatio?: number;
   policeCarRatio?: number;
-  gangCarRatio?: number;
+  hansyaCarRatio?: number;
   /** 高級・スポーツ車の目標出現台数 */
   goodCarCount?: number;
   /** 一般・商用車の目標出現台数 */
   badCarCount?: number;
   /** パトカーの目標出現台数 */
   policeCarCount?: number;
-  /** ギャング車の目標出現台数 */
-  gangCarCount?: number;
+  /** 反社勢車の目標出現台数 */
+  hansyaCarCount?: number;
   /** 一般市民の目標出現人数 */
   civilianCount?: number;
   /** 警官（徒歩）の目標出現人数 */
@@ -195,10 +195,10 @@ export interface BiomeDefinition {
   carthiefCount?: number;
   /** スリの目標出現人数 */
   muggerCount?: number;
-  /** エルヴィスの目標出現人数 */
-  elvisCount?: number;
-  /** ギャングの目標出現人数 */
-  gangCharCount?: number;
+  /** 横並び歩きの目標出現人数 */
+  sideBySideWalkerCount?: number;
+  /** 反社勢の目標出現人数 */
+  hansyaCharCount?: number;
 }
 
 export interface MapSpecMeta {

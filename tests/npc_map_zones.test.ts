@@ -23,7 +23,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       'apc',
       'land_roamer',
       'armed_land_roamer',
-      'gang_car',
+      'hansya_car',
     ];
     for (const cat of addedCats) {
       expect(VEHICLES[cat]).toBeDefined();
@@ -72,7 +72,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     expect(stopLineCount).toBeGreaterThan(0);
   });
 
-  it('MAP_ZONE (11パラメータ), FacilityZone, TrafficLightZone, GangZone が生成される', () => {
+  it('MAP_ZONE (11パラメータ), FacilityZone, TrafficLightZone, HansyaZone が生成される', () => {
     const map = generateCityMap('shibuya');
 
     expect(map.mapZones.length).toBeGreaterThanOrEqual(4);
@@ -82,12 +82,12 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       expect(typeof z.good_car_ratio).toBe('number');
       expect(typeof z.bad_car_ratio).toBe('number');
       expect(typeof z.police_car_ratio).toBe('number');
-      expect(typeof z.gang_car_ratio).toBe('number');
+      expect(typeof z.hansya_car_ratio).toBe('number');
       expect(typeof z.carthief_ratio).toBe('number');
       expect(typeof z.ped_density).toBe('number');
       expect(typeof z.mugger_ratio).toBe('number');
-      expect(typeof z.elvis_ratio).toBe('number');
-      expect(typeof z.gang_char_ratio).toBe('number');
+      expect(typeof z.side_by_side_walker_ratio).toBe('number');
+      expect(typeof z.hansya_char_ratio).toBe('number');
       expect(typeof z.police_ped_ratio).toBe('number');
     }
 
@@ -99,10 +99,10 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     expect(kinds.has('church')).toBe(true);
 
     expect(map.trafficLightZones.length).toBeGreaterThan(0);
-    expect(map.gangZones.length).toBeGreaterThanOrEqual(2);
-    expect(map.gangZones[0].weapons.basic).toBeDefined();
-    expect(map.gangZones[0].weapons.angry).toBeDefined();
-    expect(map.gangZones[0].weapons.hate).toBeDefined();
+    expect(map.hansyaZones.length).toBeGreaterThanOrEqual(2);
+    expect(map.hansyaZones[0].weapons.basic).toBeDefined();
+    expect(map.hansyaZones[0].weapons.angry).toBeDefined();
+    expect(map.hansyaZones[0].weapons.hate).toBeDefined();
   });
 
   it('山手線全域マップには駅の4段階ゾーン (Entry/Stop/Platform/Exit) とトンネル遮断が生成される', () => {
@@ -128,11 +128,11 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
         z.good_car_ratio,
         z.bad_car_ratio,
         z.police_car_ratio,
-        z.gang_car_ratio,
+        z.hansya_car_ratio,
         z.carthief_ratio,
         z.mugger_ratio,
-        z.elvis_ratio,
-        z.gang_char_ratio,
+        z.side_by_side_walker_ratio,
+        z.hansya_char_ratio,
         z.police_ped_ratio,
       ];
       for (const r of ratios) {
@@ -140,7 +140,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
         expect(r).toBeLessThanOrEqual(1000);
         expect(Number.isInteger(r)).toBe(true);
       }
-      const pedSpecialSum = z.mugger_ratio + z.carthief_ratio + z.elvis_ratio + z.gang_char_ratio + z.police_ped_ratio;
+      const pedSpecialSum = z.mugger_ratio + z.carthief_ratio + z.side_by_side_walker_ratio + z.hansya_char_ratio + z.police_ped_ratio;
       expect(pedSpecialSum).toBeLessThanOrEqual(1000);
       // 1000分率スケール（従来の0.xx小数のままではないこと）
       expect(z.good_car_ratio + z.bad_car_ratio).toBeGreaterThan(100);
@@ -194,19 +194,19 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       good_car_ratio: 500,
       bad_car_ratio: 500,
       police_car_ratio: 0,
-      gang_car_ratio: 0,
+      hansya_car_ratio: 0,
       carthief_ratio: 50,
       ped_density: 1000,
       mugger_ratio: 100,
-      elvis_ratio: 50,
-      gang_char_ratio: 50,
+      side_by_side_walker_ratio: 50,
+      hansya_char_ratio: 50,
       police_ped_ratio: 50,
     };
     // 合計 300、残余 700 が civilian
     expect(world.npcManager.pickPedRoleForZone(zone, 0.05)).toBe('mugger'); // 0..99
     expect(world.npcManager.pickPedRoleForZone(zone, 0.12)).toBe('car_thief'); // 100..149
-    expect(world.npcManager.pickPedRoleForZone(zone, 0.17)).toBe('elvis'); // 150..199
-    expect(world.npcManager.pickPedRoleForZone(zone, 0.22)).toBe('gang_member'); // 200..249
+    expect(world.npcManager.pickPedRoleForZone(zone, 0.17)).toBe('side_by_side_walker'); // 150..199
+    expect(world.npcManager.pickPedRoleForZone(zone, 0.22)).toBe('hansya_member'); // 200..249
     expect(world.npcManager.pickPedRoleForZone(zone, 0.27)).toBe('cop'); // 250..299
     expect(world.npcManager.pickPedRoleForZone(zone, 0.35)).toBe('civilian'); // 300..999
     expect(world.npcManager.pickPedRoleForZone(zone, 0.99)).toBe('civilian');

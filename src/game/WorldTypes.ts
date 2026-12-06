@@ -1,6 +1,6 @@
 import type { LaneNetwork } from '../../domain/road/laneNetwork';
 import type { RoadSurfaceQuery } from '../../domain/road/walkSurface';
-import type { BiomeId, BiomeSpawnConfig, CityMapData, GangZone, MapZone, TileType } from '../map/MapData';
+import type { BiomeId, BiomeSpawnConfig, CityMapData, HansyaZone, MapZone, TileType } from '../map/MapData';
 import type { CharacterActor, NpcPedestrianActor, PlayerActor } from './CharacterActor';
 import type { GameRandom } from './GameRandom';
 import type { ExplosionClass, VehicleCategory, WeaponId } from './GameTypes';
@@ -40,13 +40,13 @@ export interface INpcVehicleManager {
   };
   allocateSeq(): number;
   peekSeq(): number;
-  spawnPedestrian(role: NpcPedRole, x: number, y: number, gangId?: string, weaponId?: WeaponId): NpcPedestrian;
+  spawnPedestrian(role: NpcPedRole, x: number, y: number, hansyaId?: string, weaponId?: WeaponId): NpcPedestrian;
   damagePedestrian(ped: NpcPedestrian, amount: number, attackerId?: string | null): void;
   killPedestrian(ped: NpcPedestrian, corpseDurationSec?: number): void;
-  getRespect(playerId: string, gangId: string): number;
-  setRespect(playerId: string, gangId: string, value: number): void;
+  getRespect(playerId: string, hansyaId: string): number;
+  setRespect(playerId: string, hansyaId: string, value: number): void;
   getMapZoneAt(x: number, y: number): MapZone | null;
-  getGangZoneAt(x: number, y: number): GangZone | null;
+  getHansyaZoneAt(x: number, y: number): HansyaZone | null;
   pickCategoryForZone(zone: MapZone | null, roll: number): VehicleCategory;
   getSpawnAttemptsForCycle(density: number, maxPerCycle: number, cycleIndex: number): number;
   pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole;
@@ -81,7 +81,7 @@ export interface PickupEntity {
   kind: 'weapon' | 'armor' | 'health' | 'powerup' | 'vehicle_weapon' | 'bribe';
   weaponId?: WeaponId;
   vehicleWeapon?: 'machine_gun' | 'oil_slick' | 'mine';
-  powerupType?: 'invuln' | 'invis' | 'electro' | 'gang' | 'double_damage' | 'fast_reload';
+  powerupType?: 'invuln' | 'invis' | 'electro' | 'hansya' | 'double_damage' | 'fast_reload';
   respawnTimer: number;
 }
 
@@ -321,10 +321,10 @@ export interface IWorldState {
     overrideRadius?: number,
     detail?: string,
   ): ExplosionEvent;
-  summonGang(ownerId: string): void;
+  summonHansya(ownerId: string): void;
   damagePlayer(victimId: string, amount: number, attackerId: string | null, cause?: KillCause, detail?: string): void;
   isOutsideAllPlayersVisibility(x: number, y: number, excludePlayerId?: string): boolean;
-  addCrimeScore(playerId: string, delta: number): void;
+  addCrimeScore(playerId: string, delta: number, crimeX?: number, crimeY?: number): void;
   clearWantedLevel(playerId: string): void;
   recordMeleeHit(
     attackerId: string,

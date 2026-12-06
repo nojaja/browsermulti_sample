@@ -62,7 +62,7 @@ export const ACTOR_ROLE_CONFIGS: Record<ActorRole, ActorRoleConfig> = {
   },
   civilian: { ...DEFAULT_NPC_CONFIG },
   mugger: { ...DEFAULT_NPC_CONFIG, sprintSpeed: 6.5 },
-  elvis: { ...DEFAULT_NPC_CONFIG },
+  side_by_side_walker: { ...DEFAULT_NPC_CONFIG },
   car_thief: { ...DEFAULT_NPC_CONFIG, sprintSpeed: 6.0 },
   paramedic: { ...DEFAULT_NPC_CONFIG, sprintSpeed: 5.0 },
   firefighter: { ...DEFAULT_NPC_CONFIG, sprintSpeed: 5.0 },
@@ -70,7 +70,7 @@ export const ACTOR_ROLE_CONFIGS: Record<ActorRole, ActorRoleConfig> = {
   swat_trooper: { ...DEFAULT_NPC_CONFIG, maxHp: 120, sprintSpeed: 6.5 },
   agent: { ...DEFAULT_NPC_CONFIG, sprintSpeed: 6.5 },
   soldier: { ...DEFAULT_NPC_CONFIG, maxHp: 120, sprintSpeed: 6.5 },
-  gang_member: { ...DEFAULT_NPC_CONFIG, sprintSpeed: 5.0 },
+  hansya_member: { ...DEFAULT_NPC_CONFIG, sprintSpeed: 5.0 },
 };
 
 /**

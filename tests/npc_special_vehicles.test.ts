@@ -389,20 +389,20 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 225;
     p1.y = 225;
-    const gz = world.npcManager.getGangZoneAt(225, 225)!;
+    const gz = world.npcManager.getHansyaZoneAt(225, 225)!;
     expect(gz).not.toBeNull();
     world.npcManager.setRespect(p1.id, gz.id, -80); // hate 段階
 
-    const gangCar = world.npcManager.spawnNpcVehicle('gang_car', 230, 225, Math.PI);
-    gangCar.gangId = gz.id;
-    gangCar.aiDriver!.gangId = gz.id;
+    const hansyaCar = world.npcManager.spawnNpcVehicle('hansya_car', 230, 225, Math.PI);
+    hansyaCar.hansyaId = gz.id;
+    hansyaCar.aiDriver!.hansyaId = gz.id;
     for (let i = 0; i < 15; i++) world.step(1 / 60);
 
-    const gangMember = world.npcManager.pedestrians.find(
-      (ped) => ped.role === 'gang_member' && ped.gangId === gz.id && ped.sourceVehicleId === gangCar.id,
+    const hansyaMember = world.npcManager.pedestrians.find(
+      (ped) => ped.role === 'hansya_member' && ped.hansyaId === gz.id && ped.sourceVehicleId === hansyaCar.id,
     );
-    expect(gangMember).toBeDefined();
-    expect(gangMember!.weaponId).toBe(gz.weapons.hate);
+    expect(hansyaMember).toBeDefined();
+    expect(hansyaMember!.weaponId).toBe(gz.weapons.hate);
   });
 
   it('バス停停車中のバスへ待機NPCが乗車し、プレイヤー運転のタクシー停車で乗客が乗車して5秒後降車・運賃付与', () => {

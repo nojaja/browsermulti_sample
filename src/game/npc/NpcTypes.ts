@@ -8,7 +8,7 @@ export type NpcDriverRole =
   | 'military'
   | 'paramedic'
   | 'firefighter'
-  | 'gang'
+  | 'hansya'
   | 'bus_driver'
   | 'taxi_driver'
   | 'tv_crew'
@@ -59,7 +59,7 @@ export interface NpcDriverAI {
   useCarWeapon: boolean;
   isAggressivePersonality: boolean;
   isDummyTraffic: boolean;
-  gangId?: string;
+  hansyaId?: string;
   targetEntityId?: string | null;
   targetX?: number;
   targetY?: number;
@@ -129,7 +129,7 @@ export interface NpcDriverAI {
 export type NpcPedRole =
   | 'civilian'
   | 'mugger'
-  | 'elvis'
+  | 'side_by_side_walker'
   | 'car_thief'
   | 'paramedic'
   | 'firefighter'
@@ -137,7 +137,7 @@ export type NpcPedRole =
   | 'swat_trooper'
   | 'agent'
   | 'soldier'
-  | 'gang_member';
+  | 'hansya_member';
 
 export type NpcPedState =
   | 'walk'

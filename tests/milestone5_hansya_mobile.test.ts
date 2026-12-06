@@ -3,8 +3,8 @@ import { InputManager } from '../src/input/InputManager';
 import { TouchOverlay } from '../src/input/TouchOverlay';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
-describe('Milestone 5: Instant Gang (護衛NPC召喚) & モバイル2ペダル操作', () => {
-  it('Instant Gang: summonGang で最大4名の護衛NPCを召喚し、敵プレイヤーを攻撃する', () => {
+describe('Milestone 5: Instant Hansya (護衛NPC召喚) & モバイル2ペダル操作', () => {
+  it('Instant Hansya: summonHansya で最大4名の護衛NPCを召喚し、敵プレイヤーを攻撃する', () => {
     const { world } = makeRoadGraphWorld({
       nodes: [gnode('A', 40, 200), gnode('B', 360, 200)],
       edges: [gedge('ab', 'A', 'B')],
@@ -17,12 +17,12 @@ describe('Milestone 5: Instant Gang (護衛NPC召喚) & モバイル2ペダル�
     enemy.x = p1.x + 6;
     enemy.y = p1.y;
 
-    world.summonGang(p1.id);
+    world.summonHansya(p1.id);
     const myGuards = world.guards.filter((g) => g.ownerId === p1.id);
     expect(myGuards).toHaveLength(4);
 
     // 再度召喚しても上限4名を超えない
-    world.summonGang(p1.id);
+    world.summonHansya(p1.id);
     expect(world.guards.filter((g) => g.ownerId === p1.id)).toHaveLength(4);
 
     // ステップ進行すると護衛が敵に向けて発砲しダメージが入る

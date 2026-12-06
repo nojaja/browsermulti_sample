@@ -40,8 +40,8 @@
         "pedDensity": 950,
         "carMultiplier": 1,
         "pedMultiplier": 1,
-        "gangCarRatio": 120,
-        "gangCharRatio": 140
+        "hansyaCarRatio": 120,
+        "hansyaCharRatio": 140
       },
       {
         "id": "shinjuku_west",
@@ -79,7 +79,7 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "muggerRatio": 90,
-        "gangCharRatio": 150
+        "hansyaCharRatio": 150
       },
       {
         "id": "bay_warehouse",
@@ -90,7 +90,7 @@
         "carMultiplier": 1,
         "pedMultiplier": 1,
         "badCarRatio": 550,
-        "gangCarRatio": 150
+        "hansyaCarRatio": 150
       }
     ],
     "hasBorderPadding": true

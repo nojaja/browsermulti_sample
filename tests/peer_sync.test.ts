@@ -182,7 +182,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     expect(guestWorld.players.get('guest_1')?.score).toBe(12000);
   });
 
-  it('8種類を超える全車種(taxi, tank, gang_car 等)が正しく同期される', () => {
+  it('8種類を超える全車種(taxi, tank, hansya_car 等)が正しく同期される', () => {
     const cfg = {
       mode: 'points' as const,
       mapId: 'shibuya' as const,
@@ -196,14 +196,14 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
 
     const taxi = hostWorld.spawnVehicle('taxi', 40, 50, 0);
     const tank = hostWorld.spawnVehicle('tank', 60, 70, 0);
-    const gangCar = hostWorld.spawnVehicle('gang_car', 80, 90, 0);
+    const hansyaCar = hostWorld.spawnVehicle('hansya_car', 80, 90, 0);
 
     const entities = buildHostSnapshotEntities(hostWorld);
     applyInterpolatedSnapshot(guestWorld, entities);
 
     expect(guestWorld.vehicles.get(taxi.id)?.category).toBe('taxi');
     expect(guestWorld.vehicles.get(tank.id)?.category).toBe('tank');
-    expect(guestWorld.vehicles.get(gangCar.id)?.category).toBe('gang_car');
+    expect(guestWorld.vehicles.get(hansyaCar.id)?.category).toBe('hansya_car');
   });
 
   it('他プレイヤーが乗車中の車両に乗り込むと元のプレイヤーを降ろして乗車できる', () => {

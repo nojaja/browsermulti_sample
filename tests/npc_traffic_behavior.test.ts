@@ -457,8 +457,8 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   it('プレイヤーに車から降ろされた警察以外のNPCが銃を持っている場合、プレイヤーに発砲する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const npcCar = world.npcManager.spawnNpcVehicle('sedan', p1.x + 1.5, p1.y, 0, 'gang');
-    npcCar.gangId = 'yakuza';
+    const npcCar = world.npcManager.spawnNpcVehicle('sedan', p1.x + 1.5, p1.y, 0, 'hansya');
+    npcCar.hansyaId = 'yakuza';
 
     // プレイヤーが車を強奪
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
@@ -585,7 +585,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
       z.good_car_ratio = 0;
       z.bad_car_ratio = 0;
       z.police_car_ratio = 1000;
-      z.gang_car_ratio = 0;
+      z.hansya_car_ratio = 0;
     }
     (world as { laneNetwork: typeof world.laneNetwork }).laneNetwork = null;
 
@@ -610,7 +610,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
       z.good_car_ratio = 0;
       z.bad_car_ratio = 1000;
       z.police_car_ratio = 0;
-      z.gang_car_ratio = 0;
+      z.hansya_car_ratio = 0;
     }
 
     // プレイヤー付近に adtruck を1台配置（スポーン範囲72m以内なので、周囲はすべて200m未満になる）

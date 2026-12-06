@@ -20,7 +20,7 @@ import type { SnapshotEntity } from './BinaryProtocol';
 const PED_ROLES: NpcPedRole[] = [
   'civilian',
   'mugger',
-  'elvis',
+  'side_by_side_walker',
   'car_thief',
   'paramedic',
   'firefighter',
@@ -28,7 +28,7 @@ const PED_ROLES: NpcPedRole[] = [
   'swat_trooper',
   'agent',
   'soldier',
-  'gang_member',
+  'hansya_member',
 ];
 
 /**
@@ -91,7 +91,7 @@ const VEHICLE_CATEGORIES: VehicleCategory[] = [
   'apc',
   'land_roamer',
   'armed_land_roamer',
-  'gang_car',
+  'hansya_car',
   // 追加車種は末尾に足す（既存車種のスナップショット種別コードを変えないため）
   'adtruck',
   'kei_truck',

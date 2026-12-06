@@ -210,7 +210,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
       p1.z = highZ;
       p1.vz = 0;
 
-      const npcCliff = world.npcManager.spawnPedestrian('gang_member', stepX - 2, cliffY, undefined, 'fist');
+      const npcCliff = world.npcManager.spawnPedestrian('hansya_member', stepX - 2, cliffY, undefined, 'fist');
       npcCliff.z = lowZ;
       npcCliff.state = 'combat';
       npcCliff.targetId = p1.id;
@@ -225,7 +225,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
       p1.x = stepX + 6;
       p1.y = rampY;
       p1.z = highZ;
-      const npcSlope = world.npcManager.spawnPedestrian('gang_member', rampStartX + 2, rampY, undefined, 'fist');
+      const npcSlope = world.npcManager.spawnPedestrian('hansya_member', rampStartX + 2, rampY, undefined, 'fist');
       npcSlope.z = world.getGroundElevationAt(npcSlope.x, npcSlope.y);
       npcSlope.state = 'combat';
       npcSlope.targetId = p1.id;
