@@ -42,16 +42,17 @@ export function isFullscreenActive(
 }
 
 /**
- * スマホ表示時にフルスクリーン切替ボタンを表示すべきか判定する
- * @param isTouchDevice タッチデバイス判定結果
+ * フルスクリーン切替ボタンを表示すべきか判定する
+ * PC・スマホを問わず Fullscreen API に対応している環境であれば表示する。
+ * @param _isTouchDevice タッチデバイス判定結果（互換維持のため受け取る）
  * @param doc 対象 Document
  * @returns 表示すべきなら true
  */
 export function shouldShowFullscreenControl(
-  isTouchDevice: boolean,
+  _isTouchDevice: boolean,
   doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
 ): boolean {
-  return isTouchDevice && isFullscreenSupported(doc);
+  return isFullscreenSupported(doc);
 }
 
 /**
