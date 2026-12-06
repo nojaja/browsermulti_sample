@@ -9,7 +9,7 @@ const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 import QRCode from 'qrcode';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { ShadowField } from '../../domain/placement/projectedShadow';
+import { computeSunLightPosition, type ShadowField } from '../../domain/placement/projectedShadow';
 import {
   AudioEngine,
   computeSpatialAttenuationAndPan,
@@ -19,7 +19,13 @@ import {
 } from '../engine/AudioEngine';
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
-import { getTimeOfDayPalette, type TimeOfDay } from '../engine/LightingShadowSystem';
+import { type GraphicsFeatures, parseGfxOverrides, resolveGraphicsFeatures } from '../engine/GraphicsFeatures';
+import {
+  applyHeightHaze,
+  getTimeOfDayPalette,
+  type TimeOfDay,
+  type TimeOfDayPalette,
+} from '../engine/LightingShadowSystem';
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/VehicleMusic';
 import { type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
@@ -222,6 +228,10 @@ export class GameApp {
   private scene: THREE.Scene | null = null;
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   private hemiLight: THREE.HemisphereLight | null = null;
+  /** 描画機能の有効・無効（品質プリセットと ?gfx= から解決。visual_update_daytime_tokyo_spec §2.3） */
+  private graphicsFeatures: GraphicsFeatures = resolveGraphicsFeatures('medium');
+  /** 現在の時間帯パレット（毎フレームの高さのかすみの計算に使う） */
+  private currentPalette: TimeOfDayPalette = getTimeOfDayPalette('noon');
   private sunLight: THREE.DirectionalLight | null = null;
   private cameraCtrl: CameraController | null = null;
   private chunkRenderer: ChunkRenderer | null = null;
@@ -1989,7 +1999,7 @@ export class GameApp {
     const curPreset = normalizeControlPreset(s.controlPreset, detectTouchDevice());
     const curTouchMode = normalizeTouchControlMode(s.touchControlMode);
     const curTod = s.timeOfDay ?? 'noon';
-    const curCamMode: CameraMode = s.cameraMode ?? 'aerial';
+    const curCamMode: CameraMode = s.cameraMode ?? 'classic';
     return `
       <h2 style="margin-bottom:12px">⚙️ 設定</h2>
       <div class="form-grid">
@@ -2059,16 +2069,16 @@ export class GameApp {
    */
   private applyTimeOfDay(tod: TimeOfDay): void {
     const palette = getTimeOfDayPalette(tod);
+    this.currentPalette = palette;
     if (this.scene) {
       this.scene.background = new THREE.Color(palette.skyHex);
       this.scene.environmentIntensity = palette.environmentIntensity;
       if (this.scene.fog instanceof THREE.Fog) {
         this.scene.fog.color.setHex(palette.fogHex);
-        this.scene.fog.near = palette.fogNear;
-        this.scene.fog.far = palette.fogFar;
       } else {
         this.scene.fog = new THREE.Fog(palette.fogHex, palette.fogNear, palette.fogFar);
       }
+      this.updateHeightHaze();
     }
     if (this.hemiLight) {
       this.hemiLight.color.setHex(palette.ambientHex);
@@ -2642,6 +2652,8 @@ export class GameApp {
     const palette = getTimeOfDayPalette(tod);
     const maxDpr = QUALITY_MAX_DPR[settings.quality] ?? 2.0;
     const maxDecals = QUALITY_MAX_DECALS[settings.quality] ?? 2048;
+    this.graphicsFeatures = resolveGraphicsFeatures(settings.quality, parseGfxOverrides(window.location.search));
+    this.currentPalette = palette;
 
     this.updateViewportRotation();
     const { width: viewW, height: viewH } = this.getLogicalViewportSize();
@@ -2671,14 +2683,16 @@ export class GameApp {
 
     const hemi = new THREE.HemisphereLight(palette.ambientHex, palette.groundHex, palette.ambientIntensity);
     const dir = new THREE.DirectionalLight(palette.sunHex, palette.sunIntensity);
-    dir.position.set(40, 80, 30);
+    // 光と投影影の向きを一致させる（visual_update_daytime_tokyo_spec §3.2）
+    const sunPos = computeSunLightPosition(100);
+    dir.position.set(sunPos.x, sunPos.y, sunPos.z);
     this.hemiLight = hemi;
     this.sunLight = dir;
     this.scene.add(hemi, dir);
 
     const v3Project = getCachedV3MapProject(world.map.id);
-    this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals);
-    this.spriteRenderer.setCameraMode(settings.cameraMode ?? 'aerial');
+    this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals, { contactAo: this.graphicsFeatures.contactAo });
+    this.spriteRenderer.setCameraMode(settings.cameraMode ?? 'classic');
     world.controlPreset = normalizeControlPreset(settings.controlPreset, detectTouchDevice());
     this.worldHudRenderer = new WorldHudRenderer();
     if (v3Project) {
@@ -2689,7 +2703,12 @@ export class GameApp {
       const seeThrough = createSeeThroughUniforms();
       this.v3SeeThrough = seeThrough;
       this.v3SceneReadyPromise = loadV3AssetManifest()
-        .then((manifest) => populateV3SceneGroup(targetGroup, v3Project, manifest, { includePickupMarkers: false }))
+        .then((manifest) =>
+          populateV3SceneGroup(targetGroup, v3Project, manifest, {
+            includePickupMarkers: false,
+            footprintAo: this.graphicsFeatures.footprintAo,
+          }),
+        )
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
         .then(() => {
           applySeeThroughToGroup(targetGroup, seeThrough);
@@ -2704,7 +2723,7 @@ export class GameApp {
       this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
     }
 
-    this.cameraCtrl = new CameraController(viewW / Math.max(1, viewH), settings.cameraMode ?? 'aerial');
+    this.cameraCtrl = new CameraController(viewW / Math.max(1, viewH), settings.cameraMode ?? 'classic');
   }
 
   /**
@@ -3558,8 +3577,23 @@ export class GameApp {
     if (this.isGuest) {
       this.world.clearTickEvents();
     }
+    this.updateHeightHaze();
     this.renderer.render(this.scene, this.cameraCtrl.camera);
     this.updateHud();
+  }
+
+  /**
+   * 高さのかすみの反映
+   * 霧の範囲をカメラ距離に比例させ、地面は薄くかすませ、カメラに近い超高層の屋上はくっきり残す（visual_update_daytime_tokyo_spec §3.3）。
+   */
+  private updateHeightHaze(): void {
+    if (!this.scene || !this.cameraCtrl) return;
+    applyHeightHaze(
+      this.scene.fog as THREE.Fog | null,
+      this.currentPalette,
+      this.cameraCtrl.getHeight(),
+      this.graphicsFeatures.heightHaze,
+    );
   }
 
   /**

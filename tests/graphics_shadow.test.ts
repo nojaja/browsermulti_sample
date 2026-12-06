@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { VEHICLES } from '../src/game/constants';
 import { describe, expect, it } from 'vitest';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import {
@@ -11,6 +10,7 @@ import {
   RENDER_LAYERS,
 } from '../src/engine/LightingShadowSystem';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
+import { VEHICLES } from '../src/game/constants';
 import { WorldState } from '../src/game/WorldState';
 import { generateCityMap, TileType } from '../src/map/MapData';
 
@@ -50,8 +50,9 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     const groundShadow = computeDropShadowOffset(10, 20, 0, 0);
     const jumpShadow = computeDropShadowOffset(10, 20, 4, 0);
 
-    expect(jumpShadow.x).toBeGreaterThan(groundShadow.x);
-    expect(jumpShadow.y).toBeGreaterThan(groundShadow.y);
+    // 既定の太陽方向は投影影と同じ（北西 = −X, −Y へずれる）
+    expect(jumpShadow.x).toBeLessThan(groundShadow.x);
+    expect(jumpShadow.y).toBeLessThan(groundShadow.y);
     expect(jumpShadow.groundY).toBeCloseTo(RENDER_LAYERS.SHADOW.yOffset, 4);
   });
 

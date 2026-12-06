@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { computeSunLightPosition } from '../../domain/placement/projectedShadow';
 import { CHUNK_METERS, type MapProject } from '../../domain/schema/mapSchema';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 import { RegionStreamManager, receiveEditorPreviewSync } from './V3RuntimeBridge';
-import { loadV3AssetManifest, populateV3SceneGroup } from './V3SceneBuilder';
+import { loadV3AssetManifest, type PopulateV3SceneOptions, populateV3SceneGroup } from './V3SceneBuilder';
 
 /**
  * 実ゲームプレビューが利用するカメラリグの契約
@@ -30,6 +31,8 @@ export interface V3PreviewOptions {
   describeCameraMode?: () => string;
   /** FPS 計測＆遷移グラフオーバーレイを生成する（任意） */
   mountFpsMonitor?: (root: HTMLElement) => { update(dtMs: number): void; toggle(): boolean };
+  /** シーン構築の描画機能（任意。map レイヤーは engine の機能フラグへ依存できないため、エントリポイントから注入する） */
+  sceneOptions?: Pick<PopulateV3SceneOptions, 'footprintAo'>;
 }
 
 /**
@@ -64,7 +67,9 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   const rig = options.createCameraRig(window.innerWidth / Math.max(1, window.innerHeight));
   scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.1));
   const sun = new THREE.DirectionalLight(0xfffbeb, 1.1);
-  sun.position.set(150, 350, 180);
+  // 光と投影影の向きを一致させる（visual_update_daytime_tokyo_spec §3.2）
+  const sunPos = computeSunLightPosition(400);
+  sun.position.set(sunPos.x, sunPos.y, sunPos.z);
   scene.add(sun);
 
   const worldGroup = new THREE.Group();
@@ -120,7 +125,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
    * @returns 構築完了を待つ Promise
    */
   const rebuildScene = (project: MapProject) =>
-    populateV3SceneGroup(worldGroup, project, manifest, { includePickupMarkers: true });
+    populateV3SceneGroup(worldGroup, project, manifest, { includePickupMarkers: true, ...options.sceneOptions });
 
   const initialDraft = await MapEditorStore.loadDraftFromIndexedDb();
   if (!initialDraft) {

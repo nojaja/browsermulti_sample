@@ -14,7 +14,8 @@ describe('StorageService (localStorage 永続化)', () => {
 
     expect(profile.name).toBe('Player1');
     expect(settings.quality).toBe('medium');
-    expect(settings.cameraMode).toBe('aerial');
+    // カメラの既定は標準（真上）
+    expect(settings.cameraMode).toBe('classic');
     expect(settings.masterVolume).toBeGreaterThan(0);
     expect(stats.totalMatches).toBe(0);
     expect(stats.highScores).toEqual({});

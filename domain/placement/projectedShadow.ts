@@ -1,4 +1,4 @@
-import type { ProceduralBuildingDescriptor } from './proceduralStructures';
+import { buildRoundedBarrelPolygon, type ProceduralBuildingDescriptor } from './proceduralStructures';
 
 /**
  * ワールドの投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
@@ -7,8 +7,11 @@ import type { ProceduralBuildingDescriptor } from './proceduralStructures';
  * 建物・高架・配置物の影を地面へ投影した平面多角形として求める。座標は [ワールド X, ワールド Y]。
  */
 
-/** 影の伸びる方向（ワールド XY の単位ベクトル） */
-export const SHADOW_DIR = { x: Math.SQRT1_2, y: Math.SQRT1_2 } as const;
+/**
+ * 影の伸びる方向（ワールド XY の単位ベクトル。+X = 東、+Y = 南）
+ * 日本（東京）の午前の太陽は南東にあるため、影は北西 (−X, −Y) へ落とす（visual_update_daytime_tokyo_spec §3.2）。
+ */
+export const SHADOW_DIR = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 } as const;
 /** 高さ 1m あたりの影の長さ [m] */
 export const SHADOW_LENGTH_PER_METER = 0.55;
 
@@ -69,7 +72,7 @@ export function computeProjectedShadowPolygon(
 }
 
 /**
- * 建物の影を落とす物体（当たり矩形ごと。台形等は footprintPolygon）と高さ
+ * 建物の影を落とす物体（当たり矩形ごと。台形等は footprintPolygon、角を斜めに切った rounded_barrel は描画・当たり判定と同じ 8 角形）と高さ
  * 高さ = 各層の上端の最大値 + 屋根の高さ。
  * @param b 建物記述子
  * @returns 影を落とす物体
@@ -80,6 +83,9 @@ export function buildingShadowCasters(b: ProceduralBuildingDescriptor): ShadowCa
   if (b.footprintPolygon && b.footprintPolygon.length >= 3) {
     return [{ polygon: convexHull2D(b.footprintPolygon), height }];
   }
+  if (b.footprintShape === 'rounded_barrel') {
+    return [{ polygon: buildRoundedBarrelPolygon(b.x, b.y, b.w, b.d), height }];
+  }
   return b.collisionParts.map((p) => ({
     polygon: [
       [p.x - p.w / 2, p.y - p.d / 2],
@@ -89,6 +95,21 @@ export function buildingShadowCasters(b: ProceduralBuildingDescriptor): ShadowCa
     ],
     height,
   }));
+}
+
+/**
+ * 太陽光（DirectionalLight）の位置を投影影の向きから求める（visual_update_daytime_tokyo_spec §3.2）
+ *
+ * 光と影の向きを一致させるため、影の向き SHADOW_DIR と長さ SHADOW_LENGTH_PER_METER を正とし、
+ * 水平成分 = -SHADOW_DIR × SHADOW_LENGTH_PER_METER、鉛直成分 = 1 の向きに distance 離して置く（仰角 ≈ 61.2°）。
+ * @param distance 光源までの距離 [m]（光源の注視点は原点）
+ * @returns Three.js 座標（x = ワールド X、y = 高さ、z = ワールド Y）の位置
+ */
+export function computeSunLightPosition(distance: number): { x: number; y: number; z: number } {
+  const hx = -SHADOW_DIR.x * SHADOW_LENGTH_PER_METER;
+  const hz = -SHADOW_DIR.y * SHADOW_LENGTH_PER_METER;
+  const k = distance / Math.hypot(hx, 1, hz);
+  return { x: hx * k, y: k, z: hz * k };
 }
 
 /** 影を貼る地面からの高さ [m] */

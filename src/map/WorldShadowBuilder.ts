@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GrassClumpPlacement } from '../../domain/index';
+import { computeFootprintAoRing } from '../../domain/placement/footprintAo';
 import {
   computeProjectedShadowPolygon,
   SHADOW_DIR,
@@ -104,6 +105,58 @@ export function buildShadowCastersMesh(casters: ShadowCaster[], groundAt: Ground
     }
   }
   return buildShadowTrianglesMesh(new Float32Array(out));
+}
+
+let sharedFootprintAoMaterial: THREE.MeshBasicMaterial | null = null;
+
+/**
+ * 建物の足元の AO 帯の共有マテリアル（RGBA 頂点カラーの黒。ステンシルは使わない）
+ * 帯の重なりで段差が出ないよう、ワールド影のステンシル（1 画素 1 回）には関与させない（visual_update_daytime_tokyo_spec §3.4）。
+ * @returns マテリアル
+ */
+function getFootprintAoMaterial(): THREE.MeshBasicMaterial {
+  sharedFootprintAoMaterial ??= new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  return sharedFootprintAoMaterial;
+}
+
+/**
+ * 建物の足元の接地 AO 帯メッシュ（フットプリント外周から外へ減衰する暗い帯。visual_update_daytime_tokyo_spec §3.4）
+ * 影と同じ描画順で、影より先に追加すること（帯の上に影が重なる）。
+ * @param casters 影を落とす物体（フットプリントだけを使う）
+ * @param groundAt 地面の高さ
+ * @returns AO 帯メッシュ（空なら null）
+ */
+export function buildFootprintAoMesh(casters: ShadowCaster[], groundAt: GroundHeightFn): THREE.Mesh | null {
+  const rings = casters.map((c) => computeFootprintAoRing(c.polygon));
+  const vertCount = rings.reduce((n, r) => n + r.length / 3, 0);
+  if (vertCount === 0) return null;
+  const pos = new Float32Array(vertCount * 3);
+  const col = new Float32Array(vertCount * 4);
+  let v = 0;
+  for (const r of rings) {
+    for (let i = 0; i < r.length; i += 3, v++) {
+      pos[v * 3] = r[i];
+      pos[v * 3 + 1] = groundAt(r[i], r[i + 1]) + SHADOW_GROUND_OFFSET;
+      pos[v * 3 + 2] = r[i + 1];
+      col[v * 4 + 3] = r[i + 2];
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, getFootprintAoMaterial());
+  mesh.renderOrder = WORLD_SHADOW_RENDER_ORDER;
+  return mesh;
 }
 
 /**

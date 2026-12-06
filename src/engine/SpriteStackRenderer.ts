@@ -9,6 +9,7 @@ import type { ActorRole } from '../game/config/actorConfig';
 import { PLAYER_COLORS, VEHICLES, type VehicleCategory } from '../game/constants';
 import { getVehicleDamageStage, type WorldState } from '../game/WorldState';
 import { TileType } from '../map/MapData';
+import { createRadialAlphaTexture } from '../map/ProceduralTextures';
 import { getWorldShadowMaterial } from '../map/WorldShadowBuilder';
 import type { CameraMode } from './CameraController';
 import { CombatVfxPool } from './CombatVfxPool';
@@ -16,7 +17,14 @@ import { DecalParticlePool, type SkidSize } from './DecalParticlePool';
 import { DynamicLightPool } from './DynamicLightPool';
 import { ExplosionVfxManager } from './ExplosionVfx';
 import { FlamethrowerVfx } from './FlamethrowerVfx';
-import { computeDropShadowOffset, getTimeOfDayPalette, RENDER_LAYERS, type TimeOfDay } from './LightingShadowSystem';
+import {
+  CONTACT_AO_OPACITY,
+  computeDropShadowOffset,
+  computeVehicleContactAoTransform,
+  getTimeOfDayPalette,
+  RENDER_LAYERS,
+  type TimeOfDay,
+} from './LightingShadowSystem';
 import { LightningRenderer } from './LightningBolt';
 import { type MolotovFireZoneSample, type MolotovProjectileSample, MolotovVfxManager } from './MolotovVfx';
 import { MuzzleVfxManager, type MuzzleWeaponKind, type TracerSample } from './MuzzleVfx';
@@ -352,8 +360,11 @@ export class SpriteStackRenderer {
    * 時間帯に応じたヘッドライト有無を設定し、全描画レイヤーを一括管理するため。
    * @param timeOfDay 初期時間帯モード
    * @param maxDecals デカールプールの最大保持数
+   * @param options 描画機能の指定（visual_update_daytime_tokyo_spec §12。省略時は無効）
+   * @param options.contactAo 車両の接地 AO を描くか
    */
-  constructor(timeOfDay: TimeOfDay = 'noon', maxDecals = 2048) {
+  constructor(timeOfDay: TimeOfDay = 'noon', maxDecals = 2048, options: { contactAo?: boolean } = {}) {
+    this.contactAoEnabled = options.contactAo ?? false;
     this.decals = new DecalParticlePool(maxDecals);
     this.skidMarks = new SkidMarkSystem(Math.max(4096, maxDecals));
     this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
@@ -1116,6 +1127,41 @@ export class SpriteStackRenderer {
     return m;
   }
 
+  /** 車両の接地 AO を描くか（visual_update_daytime_tokyo_spec §3.4） */
+  private readonly contactAoEnabled: boolean;
+  /** 車両の接地 AO の共有マテリアル（初回に生成） */
+  private contactAoMaterial: THREE.MeshBasicMaterial | null = null;
+  /** 車両の接地 AO の共有ジオメトリ（1m 四方の水平な板） */
+  private contactAoGeometry: THREE.PlaneGeometry | null = null;
+
+  /**
+   * 車両の接地 AO（車体中心の真下の楕円の暗がり）を作る
+   * 影メッシュ（原点・単位変換）の子にして、影と同じく表示・破棄されるようにする。ステンシルは使わない。
+   * @returns 接地 AO メッシュ
+   */
+  private createVehicleContactAo(): THREE.Mesh {
+    if (!this.contactAoMaterial || !this.contactAoGeometry) {
+      const geo = new THREE.PlaneGeometry(1, 1);
+      geo.rotateX(-Math.PI / 2);
+      this.contactAoGeometry = geo;
+      this.contactAoMaterial = new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        map: createRadialAlphaTexture(32, (r) => (r < 1 ? 1 - r * r : 0)),
+        transparent: true,
+        opacity: CONTACT_AO_OPACITY,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+    }
+    const m = new THREE.Mesh(this.contactAoGeometry, this.contactAoMaterial);
+    m.name = 'vehicleContactAo';
+    m.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
+    m.frustumCulled = false;
+    return m;
+  }
+
   private readonly vehicleShadowTmpX = new Float64Array(8);
   private readonly vehicleShadowTmpY = new Float64Array(8);
 
@@ -1155,6 +1201,13 @@ export class SpriteStackRenderer {
     }
     pos.needsUpdate = true;
     shadow.visible = true;
+    const ao = shadow.userData.contactAo as THREE.Mesh | undefined;
+    if (ao) {
+      const t = computeVehicleContactAoTransform(v.x, v.y, v.angle, size.lengthMeters, size.widthMeters, groundZ);
+      ao.position.set(t.x, t.y, t.z);
+      ao.rotation.set(0, t.rotationY, 0);
+      ao.scale.set(t.scaleX, 1, t.scaleZ);
+    }
   }
 
   /**
@@ -1486,6 +1539,11 @@ export class SpriteStackRenderer {
       this.group.add(mesh);
 
       shadow = this.createVehicleShadow();
+      if (this.contactAoEnabled) {
+        const ao = this.createVehicleContactAo();
+        shadow.add(ao);
+        shadow.userData.contactAo = ao;
+      }
       this.vehicleShadows.set(v.id, shadow);
       this.group.add(shadow);
     }

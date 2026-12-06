@@ -29,6 +29,7 @@ import {
 import { buildPreviewSceneDescriptor } from './V3RuntimeBridge';
 import { buildDualGridWaterMeshes } from './WaterSurfaceBuilder';
 import {
+  buildFootprintAoMesh,
   buildGrassShadowMesh,
   buildShadowCastersMesh,
   buildShadowTrianglesMesh,
@@ -139,6 +140,8 @@ export interface PopulateV3SceneOptions {
   includePickupMarkers?: boolean;
   /** テスト用またはカスタムのプロトタイプ読み込み関数（省略時は loadV3ModelPrototype） */
   loadModelPrototype?: (modelPath: string) => Promise<THREE.Object3D>;
+  /** 建物の足元の接地 AO 帯を描くか（visual_update_daytime_tokyo_spec §3.4。省略時は描かない） */
+  footprintAo?: boolean;
 }
 
 type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
@@ -526,6 +529,8 @@ interface ChunkEnvAssets {
   groundAt: GroundHeightFn;
   shadowField: ShadowField;
   surface?: TerrainSurface;
+  /** 建物の足元の接地 AO 帯を描くか */
+  footprintAo: boolean;
 }
 
 /** 草パッチの幅・高さ [m] */
@@ -627,9 +632,16 @@ function buildChunkEnvGroup(
     markNoOcclusion(water.waterMesh),
     water.wallMesh,
     buildRetainingWallsMesh(bucket.retainingWalls, meta, tex),
-    // 建物の投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
-    markNoOcclusion(buildShadowCastersMesh(bucket.buildings.flatMap(buildingShadowCasters), groundAt)),
   );
+  const casters = bucket.buildings.flatMap(buildingShadowCasters);
+  if (assets.footprintAo) {
+    // 建物の足元の接地 AO 帯（影と同じ描画順で影より先に追加する。visual_update_daytime_tokyo_spec §3.4）
+    const ao = markNoOcclusion(buildFootprintAoMesh(casters, groundAt));
+    if (ao) ao.name = 'footprintAo';
+    candidates.push(ao);
+  }
+  // 建物の投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
+  candidates.push(markNoOcclusion(buildShadowCastersMesh(casters, groundAt)));
   const builtGrass = buildChunkGrassGroup(bucket.grassClumps, assets);
   if (builtGrass) {
     candidates.push(builtGrass.grassGroup);
@@ -675,7 +687,9 @@ async function maybeYieldToMain(state: { sliceStart: number }): Promise<void> {
  * @param chunkEntries チャンクエントリ辞書
  * @param sliceState タイムスライス管理状態
  * @param sliceState.sliceStart タイムスライス開始時刻（ms）
- * @param surface 地形表面（タイルを歩道と同じ地形メッシュへ厳密密着させるため）
+ * @param extra 追加の指定
+ * @param extra.surface 地形表面（タイルを歩道と同じ地形メッシュへ厳密密着させるため）
+ * @param extra.footprintAo 建物の足元の接地 AO 帯を描くか
  */
 async function addProceduralEnvironment(
   worldGroup: THREE.Group,
@@ -684,8 +698,9 @@ async function addProceduralEnvironment(
   shadowField: ShadowField,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
   sliceState: { sliceStart: number },
-  surface?: TerrainSurface,
+  extra: { surface?: TerrainSurface; footprintAo?: boolean } = {},
 ): Promise<void> {
+  const { surface } = extra;
   const { meta, tex } = await loadBuildingAtlas();
   const windUniform = { value: 0 };
   const assets: ChunkEnvAssets = {
@@ -697,6 +712,7 @@ async function addProceduralEnvironment(
     groundAt,
     shadowField,
     surface,
+    footprintAo: extra.footprintAo ?? false,
   };
   const buckets = splitEnvByChunk(env);
   for (const bucket of buckets.values()) {
@@ -976,15 +992,10 @@ export async function populateV3SceneGroup(
   worldGroup.userData.shadowField = shadowField;
   await maybeYieldToMain(sliceState);
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
-  await addProceduralEnvironment(
-    worldGroup,
-    desc.proceduralEnv,
-    groundAt,
-    shadowField,
-    chunkEntries,
-    sliceState,
+  await addProceduralEnvironment(worldGroup, desc.proceduralEnv, groundAt, shadowField, chunkEntries, sliceState, {
     surface,
-  );
+    footprintAo: options.footprintAo,
+  });
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
   await addModelInstances(worldGroup, desc.modelInstances, groundAt, chunkEntries, options.loadModelPrototype);
   addWorldBorderWalls(worldGroup, project);

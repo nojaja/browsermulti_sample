@@ -5,6 +5,9 @@
 //   出力: docs/road_patterns/<label>/preview_classic/*.png（カメラ「標準」）
 //         docs/road_patterns/<label>/preview_overview/*.png（自由俯瞰・標準角度 = 同じ真上視点で全景）
 // playwright-core はプロジェクト依存に無いため、グローバル導入済みのもの（@playwright/mcp 同梱等）を解決する。
+// オプション: --views classic,aerial,overview,overview-aerial（既定 classic,overview）。aerial は航空写真カメラ（15° 傾斜）→ preview_aerial/、
+//            overview-aerial は自由俯瞰・斜め角度 → preview_overview_aerial/
+//            --query "gfx=footprintAo:off"（プレビュー URL へ追加するクエリ。描画機能の A/B 比較用）
 // 環境変数: PLAYWRIGHT_CORE=<playwright-core の index.js パス>, CAPTURE_BROWSER_CHANNEL=msedge|chrome（既定 msedge）
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,6 +19,25 @@ const ROOT = process.cwd();
 const args = process.argv.slice(2);
 const dirFlag = args.indexOf('--dir');
 const baseDir = dirFlag >= 0 ? args.splice(dirFlag, 2)[1] : path.join('docs', 'road_patterns');
+const viewsFlag = args.indexOf('--views');
+const viewNames = (viewsFlag >= 0 ? args.splice(viewsFlag, 2)[1] : 'classic,overview').split(',');
+const queryFlag = args.indexOf('--query');
+const extraQuery = queryFlag >= 0 ? `&${args.splice(queryFlag, 2)[1]}` : '';
+/** 撮影視点名 → [プレビューのカメラモード, 出力フォルダ] */
+const VIEW_DEFS = {
+  classic: ['classic', 'preview_classic'],
+  aerial: ['aerial', 'preview_aerial'],
+  overview: ['free-classic', 'preview_overview'],
+  'overview-aerial': ['free-aerial', 'preview_overview_aerial'],
+};
+const views = viewNames.map((v) => {
+  const def = VIEW_DEFS[v.trim()];
+  if (!def) {
+    console.error(`不明な視点: ${v}（${Object.keys(VIEW_DEFS).join(' / ')}）`);
+    process.exit(1);
+  }
+  return def;
+});
 const label = args[0] ?? 'before';
 const outDir = path.resolve(ROOT, baseDir, label);
 const fixturePath = path.join(outDir, 'fixture.json');
@@ -75,12 +97,9 @@ try {
     project,
   );
 
-  for (const [cam, dir] of [
-    ['classic', 'preview_classic'],
-    ['free-classic', 'preview_overview'],
-  ]) {
+  for (const [cam, dir] of views) {
     fs.mkdirSync(path.join(outDir, dir), { recursive: true });
-    await page.goto(`${base}/?preview=1&cam=${cam}`);
+    await page.goto(`${base}/?preview=1&cam=${cam}${extraQuery}`);
     await page.waitForFunction(() => document.body.innerText.includes('カメラ:'), null, { timeout: 60000 });
     // HUD・カメラ選択 UI を隠して道路だけを写す
     await page.addStyleTag({ content: '#app > :not(canvas) { display: none !important; }' });

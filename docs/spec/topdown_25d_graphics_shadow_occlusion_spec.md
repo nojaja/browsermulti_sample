@@ -103,6 +103,7 @@ Sprite Stacking の各スライス $i \in [0, N-1]$ を 2D スクリーンシフ
   * **方式 A（参考ゲーム互換・最軽量）**: マップコンパイル時（または編集時）に、太陽方向ベクトルからレイキャスト計算を行い、各路面・歩道・屋上タイルに **4 段階の陰影レベル（`0〜3`）＋ 頂点アンビエントオクルージョン（隅の暗がり）** を事前ベイクする。
   * **方式 B（動的時間帯対応）**: `THREE.DirectionalLight` のシャドウマップを低解像度・カメラ追従型（Shadow Frustum をカメラ視界範囲のみに限定）で生成し、フラグメントシェーダ内でシャドウ係数を **3〜4 段階へステップ量子化**（`floor(shadow * 3.0) / 3.0`）することで、ドット絵と調和するシャープな影エッジを維持する。
 * **影の色設計（LUT 適用）**: 影部分を単純な黒乗算（`rgb * 0.5`）にするとドット絵が濁った灰色になる。**時間帯別のカラー・ルックアップテーブル（Day / Dusk / Night LUT）** を適用し、影領域は色相を青〜青紫側へシフトさせて彩度を保つ。
+* **太陽方向の単一ソース**: 太陽光（`DirectionalLight`）の向きは投影影の向き（`SHADOW_DIR`・`SHADOW_LENGTH_PER_METER`）から導き、光と影の向きを一致させる（[visual_update_daytime_tokyo_spec.md](./visual_update_daytime_tokyo_spec.md) §3.2）。影の向きを変えるときは `SHADOW_DIR` だけを変える。
 
 #### Layer 2：車両・歩行者・プロップの接地影（動的ドロップシャドウ）
 
@@ -130,7 +131,7 @@ $$\vec{p}_{\text{shadow}} = \vec{p}_{xy} + \vec{L}_{xy} \cdot (k_0 + k_1 \cdot \
 
 ### 2.2.1 ワールドの投影シャドウ（建物・高架橋・草・配置オブジェクト）
 
-* 車両・人物のドロップシャドウと同じ太陽方向・長さ（高さ 1m あたり 0.55m、方向 $(+X, +Y)$）で、建物・高架橋・草・配置オブジェクトの影を地面へ投影した半透明ポリゴンとして描く。重なりはステンシルで 1 回だけ描き二重に濃くしない。詳細は [collision_dent_shadow_and_vehicle_tuning_spec.md](./collision_dent_shadow_and_vehicle_tuning_spec.md) §3。
+* 車両・人物のドロップシャドウと同じ太陽方向・長さ（高さ 1m あたり 0.55m、方向 $(-X, -Y)$ = 北西。日本の午前の太陽（南東）に合わせる）で、建物・高架橋・草・配置オブジェクトの影を地面へ投影した半透明ポリゴンとして描く。重なりはステンシルで 1 回だけ描き二重に濃くしない。詳細は [collision_dent_shadow_and_vehicle_tuning_spec.md](./collision_dent_shadow_and_vehicle_tuning_spec.md) §3。
 * 車両の影も車体の高さで投影した同じ影にし、建物・高架の影の中にある草・車両・人物は明るさを 0.55 倍に落とす（影の場 `ShadowField`。[shadow_sfx_and_casual_controls_spec.md](./shadow_sfx_and_casual_controls_spec.md) §1）。
 
 ### 2.3 建物・高架の裏に隠れた対象の視認性対策（See-Through 仕様）
@@ -199,7 +200,7 @@ void applyBuildingSeeThrough() {
 | **6** | 地形 Flat 面（フェンス・電線・欄干・半透明屋根） | 各ブロック規定 $z$ | Test: ON / Write: OFF（透過部） | 透過部はカメラ距離でバック・トゥ・フロント描画。 |
 | **7** | X-Ray 自機シルエットパス | 自機と同一 $z$ | Test: `GreaterDepth` / Write: OFF | ビル・高架の裏にいる時だけ通過して描画。 |
 | **8** | 発光 VFX・パーティクル（炎・爆発・煙・ヘッドライト光条） | 各発生 $z$ | Test: ON / Write: OFF | `AdditiveBlending`（炎・爆発・光）または通常 Alpha（煙）。 |
-| **9** | ポストプロセス（一括アウトライン・昼夜 LUT・ブルーム） | スクリーン空間 | なし | FBO に対して 1 パス適用。 |
+| **9** | ポストプロセス（FXAA・昼夜 LUT・ビネット・爆発時の陽炎/色収差・ブルーム） | スクリーン空間 | なし | 深度・ステンシル付き FBO に対して 1 パス適用（High はブルーム用の縮小パスを追加）。詳細は [visual_update_daytime_tokyo_spec.md](./visual_update_daytime_tokyo_spec.md) §6。一括アウトライン（§4.1）は未実装で、本パスには含めない。 |
 | **10** | UI / HUD（マーカー・ミニマップ・チャット） | スクリーン空間（DOM / 2D） | なし | ゲーム解像度と独立して鮮明に表示。 |
 
 ---
