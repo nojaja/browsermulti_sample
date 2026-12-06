@@ -5,9 +5,12 @@ import { GameApp } from '../src/app/GameApp';
 import { StorageService } from '../src/app/StorageService';
 import { getControlHelpRows } from '../src/input/controlHelp';
 import { InputAction, InputManager } from '../src/input/InputManager';
-import { normalizeTouchControlMode, TouchOverlay } from '../src/input/TouchOverlay';
+import { normalizeTouchControlMode, TouchOverlay, type TouchControlMode } from '../src/input/TouchOverlay';
+import { resolveHotbarHud } from '../src/ui/ScoreHudController';
 
 const SUB_JUMP_SELECTOR = '.touch-btn-jump-sub';
+const FIRE_BTN_SELECTOR = '.touch-btn-fire';
+const REVERSE_BTN_SELECTOR = '.touch-btn-reverse';
 
 interface GameAppSettingsTestAccess {
   input: InputManager;
@@ -147,7 +150,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       overlay.setControlMode('plan_a');
       document.body.appendChild(overlay.root);
 
-      const fireBtn = overlay.root.querySelector('.touch-btn-fire') as HTMLButtonElement;
+      const fireBtn = overlay.root.querySelector(FIRE_BTN_SELECTOR) as HTMLButtonElement;
       const subJump = overlay.root.querySelector(SUB_JUMP_SELECTOR) as HTMLButtonElement;
       expect(subJump.hidden).toBe(true);
 
@@ -170,7 +173,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       overlay.setControlMode('plan_b');
       document.body.appendChild(overlay.root);
 
-      const fireBtn = overlay.root.querySelector('.touch-btn-fire') as HTMLButtonElement;
+      const fireBtn = overlay.root.querySelector(FIRE_BTN_SELECTOR) as HTMLButtonElement;
       const subJump = overlay.root.querySelector(SUB_JUMP_SELECTOR) as HTMLButtonElement;
       expect(subJump.hidden).toBe(true);
 
@@ -263,7 +266,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       app.showSettingsScreen();
       const selTouch = document.querySelector('#sel-touch') as HTMLSelectElement;
       expect(selTouch).not.toBeNull();
-      expect(Array.from(selTouch.options).map((o) => o.value)).toEqual(['plan_a', 'plan_b', 'plan_d']);
+      expect(Array.from(selTouch.options).map((o) => o.value)).toEqual(['plan_a', 'plan_b', 'plan_d', 'plan_e']);
 
       selTouch.value = 'plan_b';
       selTouch.dispatchEvent(new Event('change'));
@@ -282,6 +285,106 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(rowsA.some(([, desc]) => desc.includes('画面をタッチ'))).toBe(true);
       expect(rowsB.some(([, desc]) => desc.includes('ドラッグ'))).toBe(true);
       expect(rowsD.some(([, desc]) => desc.includes('ダブルタップ') || desc.includes('左サブ'))).toBe(true);
+      const rowsE = getControlHelpRows('casual', true, 'plan_e' as TouchControlMode);
+      expect(rowsE.some(([, desc]) => desc.includes('スワイプ') && desc.includes('離す'))).toBe(true);
+    });
+  });
+
+  describe('6. 案E (plan_e): スワイプ離し撃ち・ホールド後進・右側スライドインベントリ', () => {
+    it('歩行時はタッチのみでは発射せず、スワイプで見た目のみ向き、離した瞬間にその方向へ攻撃する', () => {
+      const input = new InputManager();
+      const overlay = new TouchOverlay(input);
+      overlay.setControlMode('plan_e' as TouchControlMode);
+      document.body.appendChild(overlay.root);
+
+      expect(overlay.root.classList.contains('is-plan-e')).toBe(true);
+      expect(overlay.allowsCanvasDirectAim()).toBe(false);
+
+      // 歩行時は後進ボタンが非表示
+      const reverseBtn = overlay.root.querySelector(REVERSE_BTN_SELECTOR) as HTMLButtonElement;
+      expect(reverseBtn.hidden).toBe(true);
+
+      const fireBtn = overlay.root.querySelector(FIRE_BTN_SELECTOR) as HTMLButtonElement;
+      vi.spyOn(fireBtn, 'getBoundingClientRect').mockReturnValue(createRect(300, 200, 76, 76));
+      fireBtn.setPointerCapture = vi.fn();
+
+      // タッチのみ（移動なし）で離した場合は攻撃しない
+      dispatchPointer(fireBtn, 'pointerdown', 40, 338, 238);
+      expect(input.sampleState().actions & InputAction.FIRE).toBe(0);
+      dispatchPointer(fireBtn, 'pointerup', 40, 338, 238);
+      expect(input.sampleState().actions & InputAction.FIRE).toBe(0);
+
+      // スワイプ中は見た目のみ向き（MOUSE_AIM）、FIRE は立たない
+      dispatchPointer(fireBtn, 'pointerdown', 41, 338, 238);
+      dispatchPointer(fireBtn, 'pointermove', 41, 300, 238);
+      const aiming = input.sampleState();
+      expect(aiming.actions & InputAction.FIRE).toBe(0);
+      expect(aiming.actions & InputAction.MOUSE_AIM).toBeTruthy();
+      expect(Math.abs(Math.abs(aiming.aimAngle) - Math.PI)).toBeLessThan(0.05);
+
+      // 離した瞬間にその方向へ 1回だけ攻撃発火し、次ティックではクリアされる
+      dispatchPointer(fireBtn, 'pointerup', 41, 300, 238);
+      const fired = input.sampleState();
+      expect(fired.actions & InputAction.FIRE).toBeTruthy();
+      expect(fired.actions & InputAction.MOUSE_AIM).toBeTruthy();
+      expect(Math.abs(Math.abs(fired.aimAngle) - Math.PI)).toBeLessThan(0.05);
+
+      const nextTick = input.sampleState();
+      expect(nextTick.actions & InputAction.FIRE).toBe(0);
+      expect(nextTick.actions & InputAction.MOUSE_AIM).toBe(0);
+
+      overlay.root.remove();
+    });
+
+    it('乗車時は後進がホールド式になり、特殊ボタン表記は「特殊」となる', () => {
+      const input = new InputManager();
+      const overlay = new TouchOverlay(input);
+      overlay.setControlMode('plan_e' as TouchControlMode);
+      overlay.setInVehicle(true);
+      document.body.appendChild(overlay.root);
+
+      expect(overlay.root.classList.contains('is-in-vehicle')).toBe(true);
+      const fireBtn = overlay.root.querySelector(FIRE_BTN_SELECTOR) as HTMLButtonElement;
+      expect(fireBtn.textContent).toContain('特殊');
+      expect(fireBtn.textContent).not.toContain('特殊/撃');
+
+      // 乗車時の特殊は押下中に FIRE が有効
+      dispatchPointer(fireBtn, 'pointerdown', 42, 338, 238);
+      expect(input.sampleState().actions & InputAction.FIRE).toBeTruthy();
+      dispatchPointer(fireBtn, 'pointerup', 42, 338, 238);
+      expect(input.sampleState().actions & InputAction.FIRE).toBe(0);
+
+      // 後進ボタンは押している間だけ TOUCH_REVERSE が有効になる（ホールド式）
+      input.setTouchStick(1, 0);
+      const reverseBtn = overlay.root.querySelector(REVERSE_BTN_SELECTOR) as HTMLButtonElement;
+      expect(reverseBtn.hidden).toBe(false);
+      dispatchPointer(reverseBtn, 'pointerdown', 43, 250, 238);
+      expect(input.sampleState().actions & InputAction.TOUCH_REVERSE).toBeTruthy();
+      dispatchPointer(reverseBtn, 'pointerup', 43, 250, 238);
+      expect(input.sampleState().actions & InputAction.TOUCH_REVERSE).toBe(0);
+
+      overlay.root.remove();
+    });
+
+    it('案E用ホットバーは車両装備がある場合に車両装備のみを表示し、CSS に右側・スライド設定がある', () => {
+      const weapons = [
+        { id: 'fist' as const, ammo: Number.POSITIVE_INFINITY },
+        { id: 'pistol' as const, ammo: 12 },
+        { id: 'shotgun' as const, ammo: 6 },
+      ];
+      const vehicleOnlyItems = resolveHotbarHud(
+        weapons,
+        1,
+        { vehicleWeapon: 'machine_gun', vehicleWeaponAmmo: 40 },
+        true,
+      );
+      expect(vehicleOnlyItems).toHaveLength(1);
+      expect(vehicleOnlyItems[0].isVehicleWeapon).toBe(true);
+
+      const css = fs.readFileSync(path.join(process.cwd(), 'src/ui/styles.css'), 'utf-8');
+      expect(css).toMatch(/\.touch-overlay\.is-plan-e\s+\.touch-btn-enter/);
+      expect(css).toMatch(/\.hud-hotbar\.is-plan-e/);
+      expect(css).toMatch(/overflow-x:\s*auto/);
     });
   });
 });

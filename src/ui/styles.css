@@ -503,6 +503,36 @@ body.is-pseudo-fullscreen,
   height: 52px;
 }
 
+.touch-overlay.is-plan-e .touch-btn-enter {
+  position: fixed;
+  left: calc(max(12px, env(safe-area-inset-left)) + 166px);
+  bottom: max(12px, env(safe-area-inset-bottom));
+  pointer-events: auto;
+}
+
+.touch-overlay.is-plan-e .touch-right-zone {
+  grid-template-columns: auto;
+}
+
+.touch-overlay.is-plan-e.is-in-vehicle .touch-right-zone {
+  grid-template-columns: repeat(2, auto);
+}
+
+.touch-overlay.is-plan-e.is-in-vehicle .touch-btn-fire {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.touch-overlay.is-plan-e.is-in-vehicle .touch-btn-jump {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.touch-overlay.is-plan-e.is-in-vehicle .touch-btn-reverse {
+  grid-column: 1;
+  grid-row: 2;
+}
+
 /* Minecraft-style Weapon Hotbar */
 .hud-hotbar {
   position: fixed;
@@ -519,6 +549,24 @@ body.is-pseudo-fullscreen,
   backdrop-filter: blur(4px);
   pointer-events: auto;
   z-index: 20;
+}
+
+.hud-hotbar.is-plan-e {
+  left: auto;
+  bottom: auto;
+  right: max(12px, env(safe-area-inset-right));
+  top: 44%;
+  transform: translateY(-50%);
+  max-width: 118px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hud-hotbar.is-plan-e::-webkit-scrollbar {
+  display: none;
 }
 
 .hud-hotbar-slot {
@@ -538,6 +586,11 @@ body.is-pseudo-fullscreen,
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.hud-hotbar.is-plan-e .hud-hotbar-slot {
+  flex: 0 0 auto;
+  touch-action: pan-x;
 }
 
 .hud-hotbar-slot.is-selected {

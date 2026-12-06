@@ -154,6 +154,8 @@ export class InputManager {
   private hasExplicitAim = false;
   private touchAimAngle = 0;
   private hasTouchAim = false;
+  private oneShotTouchAimAngle = 0;
+  private hasOneShotTouchAim = false;
   private seq = 0;
   private mouseActions = 0;
   private oneShotWeaponSlot = 0;
@@ -231,6 +233,19 @@ export class InputManager {
    */
   clearTouchAim(): void {
     this.hasTouchAim = false;
+  }
+
+  /**
+   * 処理名: タッチ照準ワンショット攻撃発火
+   * 処理概要: 案Eのスワイプ離し撃ち用に、指定角度での独立照準と攻撃を1ティック分だけ予約する。
+   * 実装理由: 指を離した瞬間の照準角度で確実に1回だけ発射し、次ティックへ残留させないため。
+   * @param angleRad 発射時のワールド空間照準角度（ラジアン）
+   */
+  triggerOneShotAimFire(angleRad: number): void {
+    if (!Number.isFinite(angleRad)) return;
+    this.oneShotTouchAimAngle = angleRad;
+    this.hasOneShotTouchAim = true;
+    this.oneShotActions |= InputAction.FIRE;
   }
 
   /**
@@ -354,6 +369,7 @@ export class InputManager {
     this.mouseActions = 0;
     this.oneShotWeaponSlot = 0;
     this.hasTouchAim = false;
+    this.hasOneShotTouchAim = false;
   }
 
   /**
@@ -395,9 +411,10 @@ export class InputManager {
     if (map.isTank && !usingTouch) {
       actions |= InputAction.TANK_MODE;
     }
-    const useTouchAim = this.hasTouchAim;
-    const useMouseAim = !useTouchAim && map.mouse && this.hasExplicitAim && isAttacking;
-    if (useTouchAim || useMouseAim) {
+    const useOneShotTouchAim = this.hasOneShotTouchAim;
+    const useTouchAim = !useOneShotTouchAim && this.hasTouchAim;
+    const useMouseAim = !useOneShotTouchAim && !useTouchAim && map.mouse && this.hasExplicitAim && isAttacking;
+    if (useOneShotTouchAim || useTouchAim || useMouseAim) {
       actions |= InputAction.MOUSE_AIM;
     }
     const weaponSlot = this.oneShotWeaponSlot || this.sampleWeaponSlotKey();
@@ -405,10 +422,13 @@ export class InputManager {
     actions |= this.collectDirectSteerActions(map, usingTouch);
 
     this.oneShotActions = 0;
+    this.hasOneShotTouchAim = false;
     this.seq += 1;
 
     let resolvedAimAngle = this.aimAngle;
-    if (useTouchAim) {
+    if (useOneShotTouchAim) {
+      resolvedAimAngle = this.oneShotTouchAimAngle;
+    } else if (useTouchAim) {
       resolvedAimAngle = this.touchAimAngle;
     } else if (useMouseAim) {
       resolvedAimAngle = this.mouseAimAngle;
