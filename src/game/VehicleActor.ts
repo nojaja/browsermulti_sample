@@ -15,7 +15,7 @@ const CATEGORY_CLASS_KEY: Record<VehicleCategory, VehicleClassKey> = {
   sports: 'standard',
   truck: 'standard',
   tv_van: 'standard',
-  gang_car: 'standard',
+  hansya_car: 'standard',
   adtruck: 'standard',
   kei_truck: 'standard',
   postvan: 'standard',
@@ -81,7 +81,7 @@ export abstract class VehicleActor extends WorldActor {
   honking?: boolean;
   antennaAngle?: number;
   jammedAccelerator?: boolean;
-  gangId?: string;
+  hansyaId?: string;
   isRoadblock?: boolean;
   collisionRecoilTimer?: number;
   aiDriver?: NpcDriverAI;
@@ -205,7 +205,7 @@ export abstract class VehicleActor extends WorldActor {
     this.honking = false;
     this.antennaAngle = undefined;
     this.jammedAccelerator = undefined;
-    this.gangId = undefined;
+    this.hansyaId = undefined;
     this.isRoadblock = undefined;
     this.collisionRecoilTimer = undefined;
     this.aiDriver = undefined;

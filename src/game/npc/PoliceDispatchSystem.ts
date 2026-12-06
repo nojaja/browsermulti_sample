@@ -96,12 +96,19 @@ export class PoliceDispatchSystem {
     const pursuersByTarget = this.buildPursuersByTarget();
     const spottedSet = new Set<string>();
 
-    this.updatePoliceVehicles(dt, pursuersByTarget, spottedSet);
+    this.collectVehicleSpotting(spottedSet);
     this.updatePedestrianSpotting(spottedSet);
 
     for (const p of this.world.players.values()) {
-      this.policeSpottingPlayer.set(p.id, spottedSet.has(p.id));
+      const isSpotted = spottedSet.has(p.id);
+      this.policeSpottingPlayer.set(p.id, isSpotted);
+      if (isSpotted) {
+        p.lastCrimeX = p.x;
+        p.lastCrimeY = p.y;
+      }
     }
+
+    this.updatePoliceVehicles(dt, pursuersByTarget, spottedSet);
   }
 
   /**
@@ -533,6 +540,22 @@ export class PoliceDispatchSystem {
   }
 
   /**
+   * 警察車両によるプレイヤー視認判定を収集する
+   * @param spottedSet - 視認済みプレイヤーIDセット（更新される）
+   */
+  private collectVehicleSpotting(spottedSet: Set<string>): void {
+    for (const v of this.world.vehicles.values()) {
+      if (!v.isPoliceNpc || v.exploded || !v.policeTargetId) continue;
+      const target = this.world.players.get(v.policeTargetId);
+      if (!target?.alive || target.wantedLevel <= 0) continue;
+      const dist = Math.hypot(target.x - v.x, target.y - v.y);
+      if (dist < 40 && (dist < 14 || hasLineOfSightInMap(this.world.map, v.x, v.y, target.x, target.y))) {
+        spottedSet.add(target.id);
+      }
+    }
+  }
+
+  /**
    * 全警察・軍隊車両の追跡・降車・攻撃を更新する
    * 概要: 追跡対象の生存確認、視認判定、ロードブロック攻撃、降車展開、移動制御を順次処理する
    * 理由: 車両更新ループを分離し個別ステップを明確にするため
@@ -592,12 +615,14 @@ export class PoliceDispatchSystem {
     const dx = target.x - v.x;
     const dy = target.y - v.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 40 && (dist < 14 || hasLineOfSightInMap(this.world.map, v.x, v.y, target.x, target.y))) {
-      spottedSet.add(target.id);
-    }
 
     if (v.isRoadblock) {
       this.updateRoadblockTank(v, target, dx, dy, dist, dt);
+      return;
+    }
+
+    if (target.wantedLevel === 1 && !spottedSet.has(target.id) && !v.aiDriver?.crewDeployed) {
+      this.steerPoliceInvestigateCrimeScene(v, target, dt);
       return;
     }
 
@@ -836,7 +861,7 @@ export class PoliceDispatchSystem {
     if (v.aiDriver && v.aiDriver.state !== 'pursuing') {
       v.aiDriver.state = 'pursuing';
     }
-    if (this.steerPoliceAlongRoadTowardTarget(v, target, dist, dt)) {
+    if (this.steerPoliceAlongRoadTowardPoint(v, target.x, target.y, dist, dt)) {
       return;
     }
 
@@ -966,14 +991,122 @@ export class PoliceDispatchSystem {
   }
 
   /**
-   * プレイヤーから一定距離以上離れている緊急走行中の警察車両を車道内に保ちつつ接近させる
+   * 手配度 Lv.1 で未視認の警察車両を最後の犯行地点へ急行させ、到達後は周辺を減速捜索させる
+   * @param v - 警察車両
+   * @param target - 対象プレイヤー
+   * @param dt - 経過時間（秒）
+   */
+  private steerPoliceInvestigateCrimeScene(v: VehicleActor, target: PlayerEntity, dt: number): void {
+    const crimeX = target.lastCrimeX ?? target.x;
+    const crimeY = target.lastCrimeY ?? target.y;
+    const crimeDist = Math.hypot(crimeX - v.x, crimeY - v.y);
+    if (v.aiDriver && v.aiDriver.state !== 'pursuing') {
+      v.aiDriver.state = 'pursuing';
+    }
+
+    if (crimeDist > 12) {
+      this.steerPoliceRushToCrimeScene(v, target.vehicleId, crimeX, crimeY, crimeDist, dt);
+      return;
+    }
+    this.steerPoliceSearchAroundCrimeScene(v, target.vehicleId, crimeX, crimeY, dt);
+  }
+
+  /**
+   * 最後の犯行地点へ急行する操舵を適用する
+   * @param v - 警察車両
+   * @param targetVehicleId - プレイヤー乗車車両ID（回避除外用）
+   * @param crimeX - 犯行地点X座標
+   * @param crimeY - 犯行地点Y座標
+   * @param crimeDist - 犯行地点までの距離
+   * @param dt - 経過時間（秒）
+   */
+  private steerPoliceRushToCrimeScene(
+    v: VehicleActor,
+    targetVehicleId: string | null,
+    crimeX: number,
+    crimeY: number,
+    crimeDist: number,
+    dt: number,
+  ): void {
+    if (this.steerPoliceAlongRoadTowardPoint(v, crimeX, crimeY, crimeDist, dt)) {
+      return;
+    }
+    const rushSpeed = this.manager.getEffectiveMaxSpeed(v) * 0.85;
+    const desired = Math.atan2(crimeY - v.y, crimeX - v.x);
+    const diff = angleDiff(desired, v.angle);
+    const hasAvoidMode = (v.aiDriver?.avoidanceMode ?? 'none') !== 'none';
+    if (
+      (hasAvoidMode || Math.abs(diff) <= 0.45) &&
+      this.manager.trafficManager.tryObstacleAvoidance(v, dt, rushSpeed, targetVehicleId, false)
+    ) {
+      return;
+    }
+    v.angle += Math.max(-3.4 * dt, Math.min(3.4 * dt, diff * 3.5));
+    v.vx = Math.cos(v.angle) * rushSpeed;
+    v.vy = Math.sin(v.angle) * rushSpeed;
+    v.skidding = Math.abs(diff) > 0.45 && rushSpeed > 8.0;
+    v.braking = false;
+    v.handbraking = false;
+    v.throttleActive = true;
+  }
+
+  /**
+   * 犯行地点周辺を減速して旋回捜索する操舵を適用する
+   * @param v - 警察車両
+   * @param targetVehicleId - プレイヤー乗車車両ID（回避除外用）
+   * @param crimeX - 犯行地点X座標
+   * @param crimeY - 犯行地点Y座標
+   * @param dt - 経過時間（秒）
+   */
+  private steerPoliceSearchAroundCrimeScene(
+    v: VehicleActor,
+    targetVehicleId: string | null,
+    crimeX: number,
+    crimeY: number,
+    dt: number,
+  ): void {
+    const searchSeed = v.id.charCodeAt(v.id.length - 1) || 0;
+    const searchAngle = this.world.elapsedSec * 0.45 + searchSeed;
+    let aimX = crimeX + Math.cos(searchAngle) * 8.0;
+    let aimY = crimeY + Math.sin(searchAngle) * 8.0;
+    const aheadX = v.x + Math.cos(v.angle) * this.world.map.tileSize * 0.8;
+    const aheadY = v.y + Math.sin(v.angle) * this.world.map.tileSize * 0.8;
+    if (isRestrictedRoadArea(this.world.map, aheadX, aheadY)) {
+      aimX = crimeX;
+      aimY = crimeY;
+    }
+
+    const patrolSpeed = this.manager.getEffectiveMaxSpeed(v) * 0.35;
+    const desired = Math.atan2(aimY - v.y, aimX - v.x);
+    const diff = angleDiff(desired, v.angle);
+    if (this.manager.trafficManager.tryObstacleAvoidance(v, dt, patrolSpeed, targetVehicleId, false)) {
+      return;
+    }
+    v.angle += Math.max(-2.6 * dt, Math.min(2.6 * dt, diff * 3.0));
+    v.vx = Math.cos(v.angle) * patrolSpeed;
+    v.vy = Math.sin(v.angle) * patrolSpeed;
+    v.skidding = false;
+    v.braking = false;
+    v.handbraking = false;
+    v.throttleActive = true;
+  }
+
+  /**
+   * 目標地点から一定距離以上離れている緊急走行中の警察車両を車道内に保ちつつ接近させる
    * @param v 警察車両
-   * @param target 追跡対象プレイヤー
-   * @param dist プレイヤーとの距離
+   * @param aimX 目標X座標
+   * @param aimY 目標Y座標
+   * @param dist 目標との距離
    * @param dt 経過時間（秒）
    * @returns 車道維持走行を適用した場合 true
    */
-  private steerPoliceAlongRoadTowardTarget(v: VehicleActor, target: PlayerEntity, dist: number, dt: number): boolean {
+  private steerPoliceAlongRoadTowardPoint(
+    v: VehicleActor,
+    aimX: number,
+    aimY: number,
+    dist: number,
+    dt: number,
+  ): boolean {
     if (dist <= 28) return false;
     const net = this.world.laneNetwork;
     if (!net) return false;
@@ -990,7 +1123,7 @@ export class PoliceDispatchSystem {
       this.world.map.tiles[idx] === TileType.ROAD;
     if (isAheadRoad) return false;
 
-    const aimHeading = Math.atan2(target.y - v.y, target.x - v.x);
+    const aimHeading = Math.atan2(aimY - v.y, aimX - v.x);
     const lane = snapToLane(net, v.x, v.y, aimHeading) ?? snapToLane(net, v.x, v.y);
     if (!lane) return false;
     const toLaneAngle = Math.atan2(lane.y - v.y, lane.x - v.x);

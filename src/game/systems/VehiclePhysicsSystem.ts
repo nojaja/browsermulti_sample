@@ -2288,7 +2288,7 @@ export class VehiclePhysicsSystem {
     else if (v.category === 'agent_car') score = CRIME_SCORE_WEIGHTS.agentVehicleExplode;
     else if (MILITARY_VEHICLE_CATEGORIES.has(v.category)) score = CRIME_SCORE_WEIGHTS.militaryVehicleExplode;
 
-    this.world.addCrimeScore(culpritId, score);
+    this.world.addCrimeScore(culpritId, score, v.x, v.y);
   }
 
   /**

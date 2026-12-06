@@ -48,7 +48,7 @@ export type VehicleCategory =
   | 'apc'
   | 'land_roamer'
   | 'armed_land_roamer'
-  | 'gang_car'
+  | 'hansya_car'
   | 'adtruck'
   | 'kei_truck'
   | 'postvan';

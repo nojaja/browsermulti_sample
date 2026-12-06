@@ -65,9 +65,9 @@ function createInitialSampleProject(): MapProject {
       hasCircularTrain: false,
       hasBorderPadding: true,
       biomes: [
-        { id: 'shibuya_neon', name: '渋谷・原宿繁華街', color: '#ec4899', carDensity: 850, civilianCount: 22, policePedCount: 2, carthiefCount: 2, muggerCount: 2, elvisCount: 1, gangCharCount: 3 },
-        { id: 'marunouchi_cbd', name: '丸の内ビジネス街', color: '#38bdf8', carDensity: 850, civilianCount: 20, policePedCount: 3, carthiefCount: 1, muggerCount: 1, elvisCount: 0, gangCharCount: 0 },
-        { id: 'bunkyo_hill', name: '本郷・文京台地', color: '#22c55e', carDensity: 450, civilianCount: 14, policePedCount: 1, carthiefCount: 0, muggerCount: 1, elvisCount: 0, gangCharCount: 0 },
+        { id: 'shibuya_neon', name: '渋谷・原宿繁華街', color: '#ec4899', carDensity: 850, civilianCount: 22, policePedCount: 2, carthiefCount: 2, muggerCount: 2, sideBySideWalkerCount: 1, hansyaCharCount: 3 },
+        { id: 'marunouchi_cbd', name: '丸の内ビジネス街', color: '#38bdf8', carDensity: 850, civilianCount: 20, policePedCount: 3, carthiefCount: 1, muggerCount: 1, sideBySideWalkerCount: 0, hansyaCharCount: 0 },
+        { id: 'bunkyo_hill', name: '本郷・文京台地', color: '#22c55e', carDensity: 450, civilianCount: 14, policePedCount: 1, carthiefCount: 0, muggerCount: 1, sideBySideWalkerCount: 0, hansyaCharCount: 0 },
       ],
     },
     chunkBiomes: {},

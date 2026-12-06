@@ -4,8 +4,9 @@ import { EditorLayerController } from '../editor/EditorLayerController';
 import { MapEditorStore } from '../editor/MapEditorStore';
 import { renderMetaInfoPanel } from '../editor/MetaInfoPanel';
 import { WorldState } from '../src/game/WorldState';
-import { generateCityMap } from '../src/map/MapData';
+import { generateCityMap, TileType } from '../src/map/MapData';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
+import { findOpenFlatArea } from './helpers/openArea';
 
 /**
  * バイオーム別 NPC 人数指定テスト用のプロジェクトを構築する
@@ -30,8 +31,8 @@ function createBiomeCountProject(): MapProject {
           policePedCount: 2,
           carthiefCount: 1,
           muggerCount: 1,
-          elvisCount: 1,
-          gangCharCount: 1,
+          sideBySideWalkerCount: 1,
+          hansyaCharCount: 1,
         },
       ],
     },
@@ -88,8 +89,8 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
     expect(counts.cop).toBe(2);
     expect(counts.car_thief).toBe(1);
     expect(counts.mugger).toBe(1);
-    expect(counts.elvis).toBe(1);
-    expect(counts.gang_member).toBe(1);
+    expect(counts.side_by_side_walker).toBe(1);
+    expect(counts.hansya_member).toBe(1);
   });
 
   it('ped_counts が未定義の場合は従来 ped_density へのフォールバックを行わずスポーンしない', () => {
@@ -115,9 +116,9 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
     expect(world.npcManager.pedestrians.filter((ped) => ped.alive)).toHaveLength(0);
   });
 
-  it('gang_member が 0 のバイオームでは gang_car もスポーンせず、渋谷の shibuya_neon でもギャングが出現しない', () => {
+  it('hansya_member が 0 のバイオームでは hansya_car もスポーンせず、渋谷の shibuya_neon でも反社勢が出現しない', () => {
     const proj = createBiomeCountProject();
-    proj.spec.biomes[0].gangCharCount = 0;
+    proj.spec.biomes[0].hansyaCharCount = 0;
     const world = new WorldState(
       { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
       { project: proj },
@@ -130,16 +131,42 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
     for (let i = 0; i < 180; i++) {
       world.step(1 / 60);
     }
-    const gangCars = Array.from(world.vehicles.values()).filter((v) => v.category === 'gang_car');
-    const gangPeds = world.npcManager.pedestrians.filter((ped) => ped.role === 'gang_member');
-    expect(gangCars).toHaveLength(0);
-    expect(gangPeds).toHaveLength(0);
+    const hansyaCars = Array.from(world.vehicles.values()).filter((v) => v.category === 'hansya_car');
+    const hansyaPeds = world.npcManager.pedestrians.filter((ped) => ped.role === 'hansya_member');
+    expect(hansyaCars).toHaveLength(0);
+    expect(hansyaPeds).toHaveLength(0);
 
-    // 実際の shibuya マップの shibuya_neon バイオーム設定でも gangCarRatio が 0/未設定であること
+    // 実際の shibuya マップの shibuya_neon バイオーム設定でも hansyaCarRatio が 0/未設定であること
     generateCityMap('shibuya');
     const shibuya = getCachedV3MapProject('shibuya')!;
     const neon = shibuya.spec.biomes.find((b) => b.id === 'shibuya_neon');
-    expect(neon?.gangCharCount).toBe(0);
-    expect(neon?.gangCarRatio ?? 0).toBe(0);
+    expect(neon?.hansyaCharCount).toBe(0);
+    expect(neon?.hansyaCarRatio ?? 0).toBe(0);
+  });
+
+  it('side_by_side_walker は先行する同ロール歩行者の横に並んで同じ方向へ歩く', () => {
+    const proj = createBiomeCountProject();
+    const world = new WorldState(
+      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      { project: proj },
+    );
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
+
+    const spot = findOpenFlatArea(world, { halfWidthTiles: 4, halfHeightTiles: 2, allowedTiles: [TileType.SIDEWALK, TileType.PARK] });
+    const bx = spot ? spot.x - 10 : 100;
+    const by = spot ? spot.y : 100;
+    const leader = world.npcManager.spawnPedestrian('side_by_side_walker', bx, by);
+    leader.angle = 0;
+    const follower = world.npcManager.spawnPedestrian('side_by_side_walker', bx - 2.5, by + 3.0);
+    follower.angle = -Math.PI / 2;
+
+    const initialLatOffset = Math.abs(follower.y - leader.y);
+    for (let i = 0; i < 60; i++) {
+      world.step(1 / 60);
+    }
+    const finalLatOffset = Math.abs(follower.y - leader.y);
+    expect(finalLatOffset).toBeLessThan(initialLatOffset);
+    expect(Math.abs(follower.angle - leader.angle)).toBeLessThan(0.5);
   });
 });

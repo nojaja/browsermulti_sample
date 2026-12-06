@@ -35,7 +35,7 @@ export interface CharacterActorInit {
   weapons?: WeaponSlot[];
   activeWeaponIndex?: number;
   fireCooldown?: number;
-  gangId?: string;
+  hansyaId?: string;
 }
 
 /**
@@ -170,8 +170,10 @@ export abstract class CharacterActor extends WorldActor {
   wantedLevel: number;
   crimeScore: number;
   wantedCooldownTimer: number;
+  lastCrimeX: number | null;
+  lastCrimeY: number | null;
 
-  gangId?: string;
+  hansyaId?: string;
   pendingExplosionKill: PendingExplosionKill | null;
 
   /**
@@ -232,8 +234,10 @@ export abstract class CharacterActor extends WorldActor {
     this.wantedLevel = 0;
     this.crimeScore = 0;
     this.wantedCooldownTimer = 0;
+    this.lastCrimeX = null;
+    this.lastCrimeY = null;
 
-    this.gangId = init.gangId;
+    this.hansyaId = init.hansyaId;
   }
 
   /**
@@ -605,7 +609,7 @@ export interface NpcPedestrianActorInit {
   timer?: number;
   weaponId?: WeaponId;
   fireCooldown?: number;
-  gangId?: string;
+  hansyaId?: string;
   sourceVehicleId?: string | null;
   targetId?: string | null;
   targetX?: number;
@@ -657,7 +661,7 @@ export class NpcPedestrianActor extends CharacterActor {
       timer: init.timer ?? 0,
       weapons: [{ id: weaponId, ammo: Infinity }],
       fireCooldown: init.fireCooldown ?? 0,
-      gangId: init.gangId,
+      hansyaId: init.hansyaId,
     });
     this.state = init.state ?? 'walk';
     this.sourceVehicleId = init.sourceVehicleId;

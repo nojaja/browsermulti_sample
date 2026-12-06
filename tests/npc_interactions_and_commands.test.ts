@@ -59,21 +59,21 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 260;
     p1.y = 260;
-    const gz = world.map.gangZones[0];
+    const gz = world.map.hansyaZones[0];
 
-    const gangCar = world.npcManager.spawnNpcVehicle('gang_car', 230, 230, 0);
-    gangCar.gangId = gz.id;
-    gangCar.aiDriver!.gangId = gz.id;
-    gangCar.vx = 0;
+    const hansyaCar = world.npcManager.spawnNpcVehicle('hansya_car', 230, 230, 0);
+    hansyaCar.hansyaId = gz.id;
+    hansyaCar.aiDriver!.hansyaId = gz.id;
+    hansyaCar.vx = 0;
 
-    const ally = world.npcManager.spawnPedestrian('gang_member', 230, 236, gz.id, 'pistol');
+    const ally = world.npcManager.spawnPedestrian('hansya_member', 230, 236, gz.id, 'pistol');
     const thief = world.npcManager.spawnPedestrian('car_thief', 228.5, 230);
     thief.state = 'steal_car';
-    thief.targetId = gangCar.id;
+    thief.targetId = hansyaCar.id;
 
     for (let i = 0; i < 30; i++) world.step(1 / 60);
 
-    expect(gangCar.driverId).toBe(thief.id);
+    expect(hansyaCar.driverId).toBe(thief.id);
     expect(ally.state).toBe('combat');
     expect(ally.targetId).toBe(thief.id);
   });
@@ -87,11 +87,11 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = x + 20;
     p1.y = y + 20;
-    const gzA = world.map.gangZones[0];
-    const gzB = world.map.gangZones.find((g) => gzA.hostileGangIds.includes(g.id))!;
+    const gzA = world.map.hansyaZones[0];
+    const gzB = world.map.hansyaZones.find((g) => gzA.hostileHansyaIds.includes(g.id))!;
 
-    const memberA = world.npcManager.spawnPedestrian('gang_member', x - 3, y, gzA.id, 'smg');
-    const memberB = world.npcManager.spawnPedestrian('gang_member', x + 3, y, gzB.id, 'smg');
+    const memberA = world.npcManager.spawnPedestrian('hansya_member', x - 3, y, gzA.id, 'smg');
+    const memberB = world.npcManager.spawnPedestrian('hansya_member', x + 3, y, gzB.id, 'smg');
 
     for (let i = 0; i < 60; i++) world.step(1 / 60);
     expect(memberA.state).toBe('combat');

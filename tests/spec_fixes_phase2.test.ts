@@ -11,8 +11,8 @@ interface BiomePedCountsInput {
   civilianCount?: number;
   carthiefCount?: number;
   muggerCount?: number;
-  elvisCount?: number;
-  gangCharCount?: number;
+  sideBySideWalkerCount?: number;
+  hansyaCharCount?: number;
   policePedCount?: number;
 }
 
@@ -68,7 +68,7 @@ function makeBiomePedProject(pedCounts: BiomePedCountsInput): MapProject {
 
 describe('バイオーム定義での歩行者 NPC 別人数指定', () => {
   it('zoningAreas が無いエリアでも spec.biomes の歩行者 NPC 別人数に従って歩行者がスポーンする', () => {
-    const proj = makeBiomePedProject({ civilianCount: 0, carthiefCount: 6, muggerCount: 0, elvisCount: 0, gangCharCount: 0, policePedCount: 0 });
+    const proj = makeBiomePedProject({ civilianCount: 0, carthiefCount: 6, muggerCount: 0, sideBySideWalkerCount: 0, hansyaCharCount: 0, policePedCount: 0 });
     const cityMap = compileV3ProjectToCityMap(proj, 'shibuya');
     const world = new WorldState(
       {
@@ -105,8 +105,8 @@ describe('バイオーム定義での歩行者 NPC 別人数指定', () => {
     expect(container.querySelector('.meta-biome-civilian')).not.toBeNull();
     expect(container.querySelector('.meta-biome-carthief')).not.toBeNull();
     expect(container.querySelector('.meta-biome-mugger')).not.toBeNull();
-    expect(container.querySelector('.meta-biome-elvis')).not.toBeNull();
-    expect(container.querySelector('.meta-biome-gang-char')).not.toBeNull();
+    expect(container.querySelector('.meta-biome-side-by-side-walker')).not.toBeNull();
+    expect(container.querySelector('.meta-biome-hansya-char')).not.toBeNull();
     expect(container.querySelector('.meta-biome-police-ped')).not.toBeNull();
   });
 });

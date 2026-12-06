@@ -10,7 +10,7 @@
 2. **車両基底クラス `VehicleActor` と 5 分類サブクラス (`src/game/VehicleActor.ts`)**
    - 従来の `VehicleEntity` インターフェースおよびプレーンオブジェクト生成を廃止し、`abstract class VehicleActor extends WorldActor` へ一括移行する（フェールバックや互換レイヤーは残さない）。
    - 全 21 カテゴリ（`src/game/data/vehicles.json`）を振る舞いと固有責務に基づき以下の 5 サブクラスへ分類する：
-     - **`StandardVehicle`**: `compact`, `sedan`, `sports`, `truck`, `tv_van`, `gang_car`, `adtruck`, `kei_truck`, `postvan`
+     - **`StandardVehicle`**: `compact`, `sedan`, `sports`, `truck`, `tv_van`, `hansya_car`, `adtruck`, `kei_truck`, `postvan`
      - **`TransitVehicle`（旅客・道路運送車両）**: `bus`, `taxi`（`passengersCount`, `taxiFareTimer` を保持）
      - **`EmergencyVehicle`（緊急・サイレン車両）**: `police`, `agent_car`, `ambulance`, `firetruck`（`sirenActive`, `isPoliceNpc`, `policeTargetId`, `isRoadblock`, `isAnchorPinning` 等を保持）
      - **`ArmoredCombatVehicle`（重装甲・砲塔車両）**: `tank`, `apc`, `swat`, `land_roamer`, `armed_land_roamer`（`turretAngle`, 装甲ダメージ軽減・戦車の対非戦車衝突ダメージ無効化、`isRoadblock`, `isAnchorPinning` 等を保持）

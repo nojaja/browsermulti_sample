@@ -11,7 +11,7 @@
     "bakeUiIcon": true
   },
   "spec": {
-    "name": "勢力専用車",
+    "name": "反社勢専用車",
     "maxSpeed": 42,
     "accel": 32,
     "turnRate": 3.1,

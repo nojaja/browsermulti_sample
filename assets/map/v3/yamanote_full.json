@@ -21,12 +21,12 @@
         "policePedCount": 2,
         "carthiefCount": 1,
         "muggerCount": 1,
-        "elvisCount": 0,
-        "gangCharCount": 1,
+        "sideBySideWalkerCount": 0,
+        "hansyaCharCount": 1,
         "goodCarCount": 3,
         "badCarCount": 3,
         "policeCarCount": 1,
-        "gangCarCount": 0
+        "hansyaCarCount": 0
       },
       {
         "id": "marunouchi_cbd",
@@ -40,12 +40,12 @@
         "policePedCount": 2,
         "carthiefCount": 1,
         "muggerCount": 1,
-        "elvisCount": 0,
-        "gangCharCount": 2,
+        "sideBySideWalkerCount": 0,
+        "hansyaCharCount": 2,
         "goodCarCount": 6,
         "badCarCount": 5,
         "policeCarCount": 1,
-        "gangCarCount": 0
+        "hansyaCarCount": 0
       },
       {
         "id": "shibuya_neon",
@@ -53,17 +53,17 @@
         "color": "#ec4899",
         "carDensity": 850,
         "carMultiplier": 1,
-        "gangCarRatio": 120,
+        "hansyaCarRatio": 120,
         "civilianCount": 20,
         "policePedCount": 2,
         "carthiefCount": 1,
         "muggerCount": 1,
-        "elvisCount": 1,
-        "gangCharCount": 4,
+        "sideBySideWalkerCount": 1,
+        "hansyaCharCount": 4,
         "goodCarCount": 4,
         "badCarCount": 5,
         "policeCarCount": 1,
-        "gangCarCount": 1
+        "hansyaCarCount": 1
       },
       {
         "id": "shinjuku_west",
@@ -75,12 +75,12 @@
         "policePedCount": 2,
         "carthiefCount": 1,
         "muggerCount": 1,
-        "elvisCount": 1,
-        "gangCharCount": 3,
+        "sideBySideWalkerCount": 1,
+        "hansyaCharCount": 3,
         "goodCarCount": 5,
         "badCarCount": 5,
         "policeCarCount": 1,
-        "gangCarCount": 0
+        "hansyaCarCount": 0
       },
       {
         "id": "akiba_rail",
@@ -92,12 +92,12 @@
         "policePedCount": 2,
         "carthiefCount": 1,
         "muggerCount": 1,
-        "elvisCount": 1,
-        "gangCharCount": 3,
+        "sideBySideWalkerCount": 1,
+        "hansyaCharCount": 3,
         "goodCarCount": 4,
         "badCarCount": 4,
         "policeCarCount": 1,
-        "gangCarCount": 0
+        "hansyaCarCount": 0
       },
       {
         "id": "bunkyo_hill",
@@ -109,12 +109,12 @@
         "policePedCount": 1,
         "carthiefCount": 1,
         "muggerCount": 1,
-        "elvisCount": 0,
-        "gangCharCount": 2,
+        "sideBySideWalkerCount": 0,
+        "hansyaCharCount": 2,
         "goodCarCount": 2,
         "badCarCount": 3,
         "policeCarCount": 1,
-        "gangCarCount": 0
+        "hansyaCarCount": 0
       },
       {
         "id": "ueno_shitamachi",
@@ -126,12 +126,12 @@
         "policePedCount": 2,
         "carthiefCount": 1,
         "muggerCount": 2,
-        "elvisCount": 0,
-        "gangCharCount": 3,
+        "sideBySideWalkerCount": 0,
+        "hansyaCharCount": 3,
         "goodCarCount": 3,
         "badCarCount": 4,
         "policeCarCount": 1,
-        "gangCarCount": 0
+        "hansyaCarCount": 0
       },
       {
         "id": "bay_warehouse",
@@ -140,17 +140,17 @@
         "carDensity": 550,
         "carMultiplier": 1,
         "badCarRatio": 550,
-        "gangCarRatio": 150,
+        "hansyaCarRatio": 150,
         "civilianCount": 7,
         "policePedCount": 1,
         "carthiefCount": 1,
         "muggerCount": 1,
-        "elvisCount": 0,
-        "gangCharCount": 1,
+        "sideBySideWalkerCount": 0,
+        "hansyaCharCount": 1,
         "goodCarCount": 2,
         "badCarCount": 4,
         "policeCarCount": 1,
-        "gangCarCount": 1
+        "hansyaCarCount": 1
       }
     ],
     "hasBorderPadding": true

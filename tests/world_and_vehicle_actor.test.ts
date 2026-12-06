@@ -82,7 +82,7 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
       sports: StandardVehicle,
       truck: StandardVehicle,
       tv_van: StandardVehicle,
-      gang_car: StandardVehicle,
+      hansya_car: StandardVehicle,
       adtruck: StandardVehicle,
       kei_truck: StandardVehicle,
       postvan: StandardVehicle,

@@ -24,15 +24,15 @@ function biomeRowHtml(b: BiomeDefinition, idx: number): string {
     `<label>高級・スポーツ(台)<input class="meta-biome-good-car" type="number" min="0" value="${b.goodCarCount ?? 4}" style="${FIELD_INPUT}" /></label>` +
     `<label>一般・商用(台)<input class="meta-biome-bad-car" type="number" min="0" value="${b.badCarCount ?? 6}" style="${FIELD_INPUT}" /></label>` +
     `<label>パトカー(台)<input class="meta-biome-police-car" type="number" min="0" value="${b.policeCarCount ?? 1}" style="${FIELD_INPUT}" /></label>` +
-    `<label>ギャング車(台)<input class="meta-biome-gang-car" type="number" min="0" value="${b.gangCarCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    `<label>反社勢車(台)<input class="meta-biome-hansya-car" type="number" min="0" value="${b.hansyaCarCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
     `</div>` +
     `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;font-size:11px;color:#94a3b8;">` +
     `<label>一般市民(人)<input class="meta-biome-civilian" type="number" min="0" value="${b.civilianCount ?? 20}" style="${FIELD_INPUT}" /></label>` +
     `<label>警官(人)<input class="meta-biome-police-ped" type="number" min="0" value="${b.policePedCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
     `<label>車泥棒(人)<input class="meta-biome-carthief" type="number" min="0" value="${b.carthiefCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
     `<label>スリ(人)<input class="meta-biome-mugger" type="number" min="0" value="${b.muggerCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
-    `<label>エルヴィス(人)<input class="meta-biome-elvis" type="number" min="0" value="${b.elvisCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
-    `<label>ギャング(人)<input class="meta-biome-gang-char" type="number" min="0" value="${b.gangCharCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    `<label>横並び歩き(人)<input class="meta-biome-side-by-side-walker" type="number" min="0" value="${b.sideBySideWalkerCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    `<label>反社勢(人)<input class="meta-biome-hansya-char" type="number" min="0" value="${b.hansyaCharCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
     `</div>` +
     `</div>`
   );
@@ -166,13 +166,16 @@ function bindBiomeListInputs(
       const goodCarCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-good-car')?.value ?? 4)));
       const badCarCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-bad-car')?.value ?? 6)));
       const policeCarCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-police-car')?.value ?? 1)));
-      const gangCarCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-gang-car')?.value ?? 0)));
+      const hansyaCarCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-hansya-car')?.value ?? 0)));
       const civilianCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-civilian')?.value ?? 20)));
       const policePedCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-police-ped')?.value ?? 0)));
       const carthiefCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-carthief')?.value ?? 0)));
       const muggerCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-mugger')?.value ?? 0)));
-      const elvisCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-elvis')?.value ?? 0)));
-      const gangCharCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-gang-char')?.value ?? 0)));
+      const sideBySideWalkerCount = Math.max(
+        0,
+        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-side-by-side-walker')?.value ?? 0)),
+      );
+      const hansyaCharCount = Math.max(0, Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-hansya-char')?.value ?? 0)));
       return {
         ...prev,
         id,
@@ -181,13 +184,13 @@ function bindBiomeListInputs(
         goodCarCount,
         badCarCount,
         policeCarCount,
-        gangCarCount,
+        hansyaCarCount,
         civilianCount,
         policePedCount,
         carthiefCount,
         muggerCount,
-        elvisCount,
-        gangCharCount,
+        sideBySideWalkerCount,
+        hansyaCharCount,
       };
     });
     layerCtrl.updateMetaSpec({ biomes: next });
@@ -204,7 +207,7 @@ function bindBiomeListInputs(
         goodCarCount: 4,
         badCarCount: 6,
         policeCarCount: 1,
-        gangCarCount: 0,
+        hansyaCarCount: 0,
         civilianCount: 20,
       },
     ];

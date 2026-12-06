@@ -40,7 +40,7 @@ import { hasLineOfSightInMap } from './PoliceDispatchSystem';
 import { angleDiff, findTrafficLightAt, getTrafficLightState, isOutsidePlayableAndInvisible } from './RoadNavigation';
 
 const DRIVER_TO_PED_ROLE: Partial<Record<NpcDriverRole, NpcPedRole>> = {
-  gang: 'gang_member',
+  hansya: 'hansya_member',
   police: 'cop',
   swat: 'swat_trooper',
   agent: 'agent',
@@ -54,7 +54,7 @@ const DRIVER_TO_PED_ROLE: Partial<Record<NpcDriverRole, NpcPedRole>> = {
 const COS_ACTOR_CONE = Math.cos(Math.PI * 0.42);
 
 const PED_TO_DRIVER_ROLE: Partial<Record<NpcPedRole, NpcDriverRole>> = {
-  gang_member: 'gang',
+  hansya_member: 'hansya',
   paramedic: 'paramedic',
   firefighter: 'firefighter',
 };
@@ -66,7 +66,7 @@ const PED_KILL_CRIME_SCORE: Partial<Record<NpcPedRole, number>> = {
   soldier: CRIME_SCORE_WEIGHTS.militaryKill,
 };
 
-const RETALIATE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier', 'gang_member']);
+const RETALIATE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier', 'hansya_member']);
 const POLICE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier']);
 
 /**
@@ -179,16 +179,22 @@ export class NpcPedestrianManager {
 
   /**
    * 歩行者NPCのスポーン
-   * 概要: 指定されたロール・座標・所属ギャング・武器で歩行者NPCを生成し管理リストへ追加する
+   * 概要: 指定されたロール・座標・所属反社勢・武器で歩行者NPCを生成し管理リストへ追加する
    * 理由: 歩道スポーンやイベント生成時に一貫した初期値と一意IDを付与するため
    * @param role - 歩行者ロール
    * @param x - スポーンX座標
    * @param y - スポーンY座標
-   * @param gangId - 所属ギャングID（任意）
+   * @param hansyaId - 所属反社勢ID（任意）
    * @param weaponId - 初期装備武器ID
    * @returns 生成された歩行者エンティティ
    */
-  spawnPedestrian(role: NpcPedRole, x: number, y: number, gangId?: string, weaponId: WeaponId = 'fist'): NpcPedestrian {
+  spawnPedestrian(
+    role: NpcPedRole,
+    x: number,
+    y: number,
+    hansyaId?: string,
+    weaponId: WeaponId = 'fist',
+  ): NpcPedestrian {
     const seqNum = this.manager.allocateSeq();
     const ped = new NpcPedestrianActor({
       id: `ped_${seqNum}`,
@@ -200,7 +206,7 @@ export class NpcPedestrianManager {
       z: this.world.getGroundElevationAt(x, y),
       angle: (seqNum * 0.7) % (Math.PI * 2),
       weaponId,
-      gangId,
+      hansyaId,
     });
     this.pedestrians.push(ped);
     return ped;
@@ -360,10 +366,13 @@ export class NpcPedestrianManager {
   pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole {
     const muggers = Math.max(0, biomeSpawn?.mugger_ratio ?? zone?.mugger_ratio ?? 0);
     const carthiefs = Math.max(0, biomeSpawn?.carthief_ratio ?? zone?.carthief_ratio ?? 0);
-    const elvis = Math.max(0, biomeSpawn?.elvis_ratio ?? zone?.elvis_ratio ?? 0);
-    const gangChars = Math.max(0, biomeSpawn?.gang_char_ratio ?? zone?.gang_char_ratio ?? 0);
+    const sideBySideWalkers = Math.max(
+      0,
+      biomeSpawn?.side_by_side_walker_ratio ?? zone?.side_by_side_walker_ratio ?? 0,
+    );
+    const hansyaChars = Math.max(0, biomeSpawn?.hansya_char_ratio ?? zone?.hansya_char_ratio ?? 0);
     const policePeds = Math.max(0, biomeSpawn?.police_ped_ratio ?? zone?.police_ped_ratio ?? 0);
-    const specialSum = muggers + carthiefs + elvis + gangChars + policePeds;
+    const specialSum = muggers + carthiefs + sideBySideWalkers + hansyaChars + policePeds;
     if (specialSum <= 0) return 'civilian';
     const total = Math.max(1000, specialSum);
 
@@ -374,10 +383,10 @@ export class NpcPedestrianManager {
     r -= muggers;
     if (r < carthiefs) return 'car_thief';
     r -= carthiefs;
-    if (r < elvis) return 'elvis';
-    r -= elvis;
-    if (r < gangChars) return 'gang_member';
-    r -= gangChars;
+    if (r < sideBySideWalkers) return 'side_by_side_walker';
+    r -= sideBySideWalkers;
+    if (r < hansyaChars) return 'hansya_member';
+    r -= hansyaChars;
     if (r < policePeds) return 'cop';
     return 'civilian';
   }
@@ -473,8 +482,8 @@ export class NpcPedestrianManager {
       z: this.world.getGroundElevationAt(sideX, sideY),
       angle: v.angle + Math.PI / 2,
       timer: state === 'flee' ? 6.0 : 4.0,
-      weaponId: pedRole === 'gang_member' ? 'pistol' : 'fist',
-      gangId: v.gangId,
+      weaponId: pedRole === 'hansya_member' ? 'pistol' : 'fist',
+      hansyaId: v.hansyaId,
       sourceVehicleId: v.id,
       targetId,
       fleeOriginX: v.x,
@@ -665,7 +674,7 @@ export class NpcPedestrianManager {
   /**
    * NPC歩行者の武器発砲処理
    * 概要: 指定座標へ向けて散弾数や法執行属性を考慮した弾丸を生成し、発砲イベントを記録する
-   * 理由: 警官やギャング・軍人など銃器を持つNPCの射撃処理を共通化するため
+   * 理由: 警官や反社勢・軍人など銃器を持つNPCの射撃処理を共通化するため
    * @param ped - 発砲する歩行者NPC
    * @param tx - 目標X座標
    * @param ty - 目標Y座標
@@ -1296,8 +1305,8 @@ export class NpcPedestrianManager {
     dt: number,
     alivePlayers: PlayerEntity[],
   ): void {
-    if (ped.role === 'gang_member' && ped.gangId && ped.state === 'walk') {
-      this.checkGangHostilityEncounter(ped);
+    if (ped.role === 'hansya_member' && ped.hansyaId && ped.state === 'walk') {
+      this.checkHansyaHostilityEncounter(ped);
     }
 
     switch (ped.state) {
@@ -1384,8 +1393,8 @@ export class NpcPedestrianManager {
     if (!this.approachVehicleToEnter(ped, targetCar, dt)) return;
 
     this.takeOverVehicleAsThief(ped, targetCar);
-    if (targetCar.gangId) {
-      this.alertNearbyGangOnCarTheft(targetCar, ped.id);
+    if (targetCar.hansyaId) {
+      this.alertNearbyHansyaOnCarTheft(targetCar, ped.id);
     }
   }
 
@@ -1528,16 +1537,16 @@ export class NpcPedestrianManager {
   /**
    * 勢力車強奪時に周囲の同勢力メンバーを交戦状態にする
    * 概要: 半径25m以内の生存同勢力メンバーを強奪犯に対する戦闘状態へ遷移させる
-   * 理由: ギャング反応ループを分離しネスト深度を下げるため
+   * 理由: 反社勢反応ループを分離しネスト深度を下げるため
    * @param targetCar - 強奪された車両
    * @param thiefId - 強奪したNPC ID
    */
-  private alertNearbyGangOnCarTheft(targetCar: VehicleActor, thiefId: string): void {
+  private alertNearbyHansyaOnCarTheft(targetCar: VehicleActor, thiefId: string): void {
     for (const other of this.pedestrians) {
       if (
         other.alive &&
-        other.role === 'gang_member' &&
-        other.gangId === targetCar.gangId &&
+        other.role === 'hansya_member' &&
+        other.hansyaId === targetCar.hansyaId &&
         Math.hypot(other.x - targetCar.x, other.y - targetCar.y) < 25
       ) {
         other.state = 'combat';
@@ -1547,22 +1556,22 @@ export class NpcPedestrianManager {
   }
 
   /**
-   * 歩行中のギャングメンバーが敵対ギャングと遭遇したか判定する
+   * 歩行中の反社勢メンバーが敵対反社勢と遭遇したか判定する
    * 概要: 半径20m以内の敵対勢力メンバーを検知すると戦闘状態へ移行する
-   * 理由: ギャング遭遇判定を分離し複雑度を下げるため
-   * @param ped - ギャング歩行NPC
+   * 理由: 反社勢遭遇判定を分離し複雑度を下げるため
+   * @param ped - 反社勢歩行NPC
    */
-  private checkGangHostilityEncounter(ped: NpcPedestrian): void {
-    const gz = this.world.map.gangZones.find((g) => g.id === ped.gangId);
+  private checkHansyaHostilityEncounter(ped: NpcPedestrian): void {
+    const gz = this.world.map.hansyaZones.find((g) => g.id === ped.hansyaId);
     if (!gz) return;
     const enemy = this.pedestrians.find(
       (other) =>
         other.id !== ped.id &&
         other.alive &&
         !other.downed &&
-        other.role === 'gang_member' &&
-        other.gangId &&
-        gz.hostileGangIds.includes(other.gangId) &&
+        other.role === 'hansya_member' &&
+        other.hansyaId &&
+        gz.hostileHansyaIds.includes(other.hansyaId) &&
         Math.hypot(other.x - ped.x, other.y - ped.y) < 20,
     );
     if (enemy) {
@@ -1665,7 +1674,7 @@ export class NpcPedestrianManager {
       useCarWeapon: false,
       isAggressivePersonality: false,
       isDummyTraffic: false,
-      gangId: ped.gangId,
+      hansyaId: ped.hansyaId,
       stateTimer: 5.0,
       stopLineCooldown: 0,
       lastTileKey: '',
@@ -2150,7 +2159,7 @@ export class NpcPedestrianManager {
   }
 
   /**
-   * 汎用戦闘行動（ギャング・軍人・暴漢・非プレイヤー対象）を実行する
+   * 汎用戦闘行動（反社勢・軍人・暴漢・非プレイヤー対象）を実行する
    * 概要: 射程外なら接近し、射程内かつ視線が通っていれば近接または銃撃を行う
    * 理由: 汎用戦闘と射程計算を分離しネスト三項演算子を排除するため
    * @param ped - 歩行NPC
@@ -2253,7 +2262,7 @@ export class NpcPedestrianManager {
 
   /**
    * 歩行中NPCのロール別状態遷移・群衆追従を処理する
-   * 概要: 自動車泥棒・警官・ギャング・強盗の目標捕捉による状態遷移とエルビスの整列を行う
+   * 概要: 自動車泥棒・警官・反社勢・強盗の目標捕捉による状態遷移と横並び歩きの並走整列を行う
    * 理由: ロール別の周囲反応分岐を分離し updateWalkingPedestrian の複雑度を下げるため
    * @param ped - 歩行NPC
    * @param dt - 経過時間（秒）
@@ -2274,9 +2283,9 @@ export class NpcPedestrianManager {
   ): boolean {
     if (ped.role === 'car_thief') return this.tryFindCarToSteal(ped);
     if (ped.role === 'cop') return this.tryAlertWalkingCop(ped, alivePlayers);
-    if (ped.role === 'gang_member' && ped.gangId) return this.tryAlertWalkingGang(ped, alivePlayers);
+    if (ped.role === 'hansya_member' && ped.hansyaId) return this.tryAlertWalkingHansya(ped, alivePlayers);
     if (ped.role === 'mugger') return this.tryAlertWalkingMugger(ped, alivePlayers);
-    if (ped.role === 'elvis') this.alignWalkingElvis(ped, dt);
+    if (ped.role === 'side_by_side_walker') this.alignSideBySideWalker(ped, dt);
     return false;
   }
 
@@ -2331,23 +2340,23 @@ export class NpcPedestrianManager {
   }
 
   /**
-   * 歩行中のギャングNPCが敵対プレイヤーを視認したか判定する
+   * 歩行中の反社勢NPCが敵対プレイヤーを視認したか判定する
    * 概要: 18m以内で友好度が負のプレイヤーを視認した場合 combat 状態へ遷移する
-   * 理由: ギャング索敵ロジックを分離し複雑度を下げるため
-   * @param ped - ギャングNPC
+   * 理由: 反社勢索敵ロジックを分離し複雑度を下げるため
+   * @param ped - 反社勢NPC
    * @param alivePlayers - 生存プレイヤー一覧
    * @returns 交戦開始した場合は true
    */
-  private tryAlertWalkingGang(
+  private tryAlertWalkingHansya(
     ped: NpcPedestrian,
     alivePlayers: Array<{ id: string; x: number; y: number; invisTimer: number }>,
   ): boolean {
-    const gangId = ped.gangId;
-    if (!gangId) return false;
+    const hansyaId = ped.hansyaId;
+    if (!hansyaId) return false;
     const hostilePlayer = alivePlayers.find(
       (p) =>
         p.invisTimer <= 0 &&
-        this.manager.getRespect(p.id, gangId) < 0 &&
+        this.manager.getRespect(p.id, hansyaId) < 0 &&
         Math.hypot(p.x - ped.x, p.y - ped.y) < 18 &&
         hasLineOfSightInMap(this.world.map, ped.x, ped.y, p.x, p.y),
     );
@@ -2383,25 +2392,39 @@ export class NpcPedestrianManager {
   }
 
   /**
-   * 歩行中のエルビスNPCを近くの先行エルビスと向き揃えする
-   * 概要: 8m以内のIDが小さいエルビスに合わせて進行方向を緩やかに補間する
-   * 理由: エルビス集団歩行処理を分離し複雑度を下げるため
-   * @param ped - エルビスNPC
+   * 歩行中の横並び歩きNPCを近くの先行NPCと横に並べて並走させる
+   * 概要: 8m以内のIDが小さい横並び歩きNPCに対して左右どちらかの横位置（約1.0m）へ寄せつつ進行方向を補間する
+   * 理由: 横並び歩き集団の並走行動を分離し複雑度を下げるため
+   * @param ped - 横並び歩きNPC
    * @param dt - 経過時間（秒）
    */
-  private alignWalkingElvis(ped: NpcPedestrian, dt: number): void {
+  private alignSideBySideWalker(ped: NpcPedestrian, dt: number): void {
     const leader = this.pedestrians.find(
       (other) =>
         other.id !== ped.id &&
         other.alive &&
-        other.role === 'elvis' &&
+        other.role === 'side_by_side_walker' &&
         other.state === 'walk' &&
         Math.hypot(other.x - ped.x, other.y - ped.y) < 8,
     );
-    if (leader && leader.id < ped.id) {
-      const diff = angleDiff(leader.angle, ped.angle);
-      ped.angle += Math.max(-2.5 * dt, Math.min(2.5 * dt, diff * 3.0));
+    if (!leader || leader.id >= ped.id) return;
+    const fwdX = Math.cos(leader.angle);
+    const fwdY = Math.sin(leader.angle);
+    const rightX = -fwdY;
+    const rightY = fwdX;
+    const lat = (ped.x - leader.x) * rightX + (ped.y - leader.y) * rightY;
+    const side = lat >= 0 ? 1 : -1;
+    const slotX = leader.x + rightX * side * 1.0 + fwdX * 0.4;
+    const slotY = leader.y + rightY * side * 1.0 + fwdY * 0.4;
+    const slotDist = Math.hypot(slotX - ped.x, slotY - ped.y);
+    let targetAngle = leader.angle;
+    if (slotDist > 0.35) {
+      const slotAngle = Math.atan2(slotY - ped.y, slotX - ped.x);
+      const blend = Math.min(0.65, slotDist * 0.35);
+      targetAngle = leader.angle + angleDiff(slotAngle, leader.angle) * blend;
     }
+    const diff = angleDiff(targetAngle, ped.angle);
+    ped.angle += Math.max(-3.0 * dt, Math.min(3.0 * dt, diff * 3.5));
   }
 
   /**

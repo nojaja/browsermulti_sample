@@ -8,7 +8,7 @@ import npcData from '../data/npc.json';
 /** 通常交通NPC車両の同時最大存在数 */
 export const MAX_TRAFFIC_NPCS: number = npcData.MAX_TRAFFIC_NPCS;
 
-/** 環境歩行者（市民・ギャング等）NPCの同時最大存在数 */
+/** 環境歩行者（市民・反社勢等）NPCの同時最大存在数 */
 export const MAX_AMBIENT_PEDS: number = npcData.MAX_AMBIENT_PEDS;
 
 /** 一般NPC車両が全プレイヤーから離れてデスポーンする距離 [m] */

@@ -38,7 +38,7 @@ export interface PickupSpawn {
   kind: 'weapon' | 'armor' | 'health' | 'powerup' | 'vehicle_weapon';
   weaponId?: WeaponId;
   vehicleWeapon?: 'machine_gun' | 'oil_slick' | 'mine';
-  powerupType?: 'invuln' | 'invis' | 'electro' | 'gang';
+  powerupType?: 'invuln' | 'invis' | 'electro' | 'hansya';
 }
 
 export const ROAD_ARROW_UP = 1;
@@ -184,15 +184,15 @@ export interface BiomePedCounts {
   cop: number;
   car_thief: number;
   mugger: number;
-  elvis: number;
-  gang_member: number;
+  side_by_side_walker: number;
+  hansya_member: number;
 }
 
 export interface BiomeCarCounts {
   good_car: number;
   bad_car: number;
   police: number;
-  gang_car: number;
+  hansya_car: number;
 }
 
 export interface BiomeSpawnConfig {
@@ -212,12 +212,12 @@ export interface BiomeSpawnConfig {
   good_car_ratio?: number;
   bad_car_ratio?: number;
   police_car_ratio?: number;
-  gang_car_ratio?: number;
+  hansya_car_ratio?: number;
   carthief_ratio?: number;
   /** 歩行者種別比率 (1000分率, 省略時はゾーン値を使用) */
   mugger_ratio?: number;
-  elvis_ratio?: number;
-  gang_char_ratio?: number;
+  side_by_side_walker_ratio?: number;
+  hansya_char_ratio?: number;
   police_ped_ratio?: number;
 }
 
@@ -294,14 +294,14 @@ export interface MapZone {
   good_car_ratio: number;
   bad_car_ratio: number;
   police_car_ratio: number;
-  gang_car_ratio: number;
+  hansya_car_ratio: number;
   carthief_ratio: number;
   ped_density: number;
   mugger_ratio: number;
-  elvis_ratio: number;
-  gang_char_ratio: number;
+  side_by_side_walker_ratio: number;
+  hansya_char_ratio: number;
   police_ped_ratio: number;
-  gangId?: string;
+  hansyaId?: string;
 }
 
 export type FacilityZoneKind = 'police_station' | 'fire_station' | 'hospital' | 'bus_stop' | 'church';
@@ -325,12 +325,12 @@ export interface TrafficLightZone {
   isScramble?: boolean;
 }
 
-export interface GangZone {
+export interface HansyaZone {
   id: string;
   name: string;
   rect: ZoneRect;
   colorHex: number;
-  hostileGangIds: string[];
+  hostileHansyaIds: string[];
   weapons: {
     basic: WeaponId;
     angry: WeaponId;
@@ -395,7 +395,7 @@ export interface CityMapData {
   biomeSpawns: Record<BiomeId, BiomeSpawnConfig>;
   facilityZones: FacilityZone[];
   trafficLightZones: TrafficLightZone[];
-  gangZones: GangZone[];
+  hansyaZones: HansyaZone[];
   trainStations: TrainStationZones[];
   /** 車両・徒歩アクターの進行を制限するプレイ可能境界（外周1チャンク除く） */
   playableBounds?: { minX: number; maxX: number; minY: number; maxY: number; hasBorder: boolean };

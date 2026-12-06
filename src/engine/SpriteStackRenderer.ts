@@ -130,7 +130,7 @@ const VEHICLE_SKID_SIZE: Record<VehicleCategory, SkidSize> = {
   apc: 'huge',
   land_roamer: 'big',
   armed_land_roamer: 'big',
-  gang_car: 'medium',
+  hansya_car: 'medium',
   // 提供車種は類似車種と同じ規模（宣伝トラック=truck、軽トラック=compact、郵便配達バン=tv_van）
   adtruck: 'huge',
   kei_truck: 'small',
@@ -685,7 +685,7 @@ export class SpriteStackRenderer {
   /**
    * ロール別外見情報取得
    *
-   * 警察・救急・消防・ギャング・一般市民などのロールと ID から適切なアセットキーと色を決定する。
+   * 警察・救急・消防・反社勢・一般市民などのロールと ID から適切なアセットキーと色を決定する。
    * 役職ごとの識別性と一般市民のバリエーションを確保するため。
    * @param role アクターロール
    * @param id アクター識別子
@@ -701,7 +701,7 @@ export class SpriteStackRenderer {
     if (role === 'firefighter') {
       return { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0xdc2626 };
     }
-    if (role === 'gang_member' || role === 'agent') {
+    if (role === 'hansya_member' || role === 'agent') {
       return { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0x475569 };
     }
     const useSuit = id.charCodeAt(id.length - 1) % 2 === 0;

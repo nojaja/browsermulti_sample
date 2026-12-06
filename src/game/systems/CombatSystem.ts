@@ -1526,12 +1526,12 @@ export class CombatSystem {
   }
 
   /**
-   * ギャング支援召喚処理。
+   * 反社勢支援召喚処理。
    * オーナープレイヤーの周囲に最大4体までの護衛ガードNPCを配置する。
-   * ギャング支援パワーアップ取得時の味方NPC召喚を処理するため。
+   * 反社勢支援パワーアップ取得時の味方NPC召喚を処理するため。
    * @param ownerId 召喚主プレイヤーID
    */
-  summonGang(ownerId: string): void {
+  summonHansya(ownerId: string): void {
     const owner = this.world.players.get(ownerId);
     if (!owner?.alive) return;
     const current = this.world.guards.filter((g) => g.ownerId === ownerId);
@@ -1685,7 +1685,7 @@ export class CombatSystem {
 
   /**
    * パワーアップアイテム効果適用。
-   * 無敵・透明・帯電・倍ダメージ・高速リロード・ギャング支援の各効果をプレイヤーへ付与する。
+   * 無敵・透明・帯電・倍ダメージ・高速リロード・反社勢支援の各効果をプレイヤーへ付与する。
    * updatePickups のパワーアップ分岐をマップ化し認知的複雑度を下げるため切り出している。
    * @param p 取得したプレイヤー
    * @param powerupType パワーアップ種別
@@ -1727,11 +1727,11 @@ export class CombatSystem {
           p.fastReloadTimer = 15;
         },
       },
-      gang: {
-        text: 'Gang Support',
-        /** ギャング支援を召喚する。 */
+      hansya: {
+        text: 'Hansya Support',
+        /** 反社勢支援を召喚する。 */
         apply: () => {
-          this.summonGang(p.id);
+          this.summonHansya(p.id);
         },
       },
     };
@@ -1961,7 +1961,7 @@ export class CombatSystem {
           swat_trooper: 'SWAT',
           agent: '特殊エージェント',
           soldier: '軍隊',
-          gang_member: 'ギャング',
+          hansya_member: '反社勢',
         };
         return roleNames[npcPed.role] ?? '市民';
       }
@@ -2123,7 +2123,7 @@ export class CombatSystem {
     const attacker = this.world.players.get(attackerId);
     if (!attacker || attacker.wantedLevel > 0) return;
     const threshold = WANTED_LEVELS[0]?.crimeScoreThreshold ?? 100;
-    this.addCrimeScore(attackerId, threshold);
+    this.addCrimeScore(attackerId, threshold, v.x, v.y);
   }
 
   /**
@@ -2132,12 +2132,16 @@ export class CombatSystem {
    * 犯罪行為に応じた警察の追跡エスカレーションを制御するため。
    * @param playerId 対象プレイヤーID
    * @param delta 加算する犯罪スコア
+   * @param crimeX 犯行発生X座標（省略時はプレイヤー座標）
+   * @param crimeY 犯行発生Y座標（省略時はプレイヤー座標）
    */
-  addCrimeScore(playerId: string, delta: number): void {
+  addCrimeScore(playerId: string, delta: number, crimeX?: number, crimeY?: number): void {
     const p = this.world.players.get(playerId);
     if (!p || !this.world.rules.config.copsEnabled) return;
     p.crimeScore += delta;
     p.wantedCooldownTimer = 0;
+    p.lastCrimeX = crimeX ?? p.x;
+    p.lastCrimeY = crimeY ?? p.y;
     let newLevel = 0;
     for (const wl of WANTED_LEVELS) {
       if (wl.level <= this.world.rules.config.maxWantedLevel && p.crimeScore >= wl.crimeScoreThreshold) {
@@ -2162,6 +2166,8 @@ export class CombatSystem {
     p.wantedLevel = 0;
     p.crimeScore = 0;
     p.wantedCooldownTimer = 0;
+    p.lastCrimeX = null;
+    p.lastCrimeY = null;
   }
 
   /**
@@ -2211,7 +2217,7 @@ export class CombatSystem {
   /**
    * NPC投射物生成処理。
    * NPCが発射する弾丸エンティティを生成し、ワールドのプロジェクタイル配列へ追加する。
-   * 警官・ギャング・軍隊など各NPCの射撃処理から共通利用するため。
+   * 警官・反社勢・軍隊など各NPCの射撃処理から共通利用するため。
    * @param ownerId 発射主エンティティID
    * @param weaponId 武器ID
    * @param x 発射X座標

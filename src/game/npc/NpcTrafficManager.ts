@@ -50,7 +50,7 @@ const CATEGORY_DEFAULT_DRIVER_ROLE: Partial<Record<VehicleCategory, NpcDriverRol
   bus: 'bus_driver',
   taxi: 'taxi_driver',
   tv_van: 'tv_crew',
-  gang_car: 'gang',
+  hansya_car: 'hansya',
 };
 
 const POLICE_DRIVER_ROLES = new Set<NpcDriverRole>(['police', 'swat', 'agent', 'military']);
@@ -178,15 +178,15 @@ export class NpcTrafficManager {
       good_car_ratio: 350,
       bad_car_ratio: 400,
       police_car_ratio: 100,
-      gang_car_ratio: 0,
+      hansya_car_ratio: 0,
       carthief_ratio: 0,
       ped_density: biomeSpawn.ped_density,
       mugger_ratio: 0,
-      elvis_ratio: 0,
-      gang_char_ratio: 0,
+      side_by_side_walker_ratio: 0,
+      hansya_char_ratio: 0,
       police_ped_ratio: 0,
     };
-    const disableGang = biomeSpawn.ped_counts?.gang_member === 0;
+    const disableHansya = biomeSpawn.ped_counts?.hansya_member === 0;
     return {
       ...base,
       car_density: base.car_density === 0 ? 0 : biomeSpawn.car_density,
@@ -194,11 +194,11 @@ export class NpcTrafficManager {
       good_car_ratio: biomeSpawn.good_car_ratio ?? base.good_car_ratio,
       bad_car_ratio: biomeSpawn.bad_car_ratio ?? base.bad_car_ratio,
       police_car_ratio: biomeSpawn.police_car_ratio ?? base.police_car_ratio,
-      gang_car_ratio: disableGang ? 0 : (biomeSpawn.gang_car_ratio ?? base.gang_car_ratio),
+      hansya_car_ratio: disableHansya ? 0 : (biomeSpawn.hansya_car_ratio ?? base.hansya_car_ratio),
       carthief_ratio: biomeSpawn.carthief_ratio ?? 0,
       mugger_ratio: biomeSpawn.mugger_ratio ?? 0,
-      elvis_ratio: biomeSpawn.elvis_ratio ?? 0,
-      gang_char_ratio: biomeSpawn.gang_char_ratio ?? 0,
+      side_by_side_walker_ratio: biomeSpawn.side_by_side_walker_ratio ?? 0,
+      hansya_char_ratio: biomeSpawn.hansya_char_ratio ?? 0,
       police_ped_ratio: biomeSpawn.police_ped_ratio ?? 0,
     };
   }
@@ -223,14 +223,14 @@ export class NpcTrafficManager {
   /**
    * ゾーンに応じた車両カテゴリの抽選
    * 概要: マップゾーンの各種車両出現比率と乱数値に基づいてスポーンする車両カテゴリを抽選する
-   * 理由: 地区の雰囲気（高級車・一般車・パトカー・ギャング車）を交通流に反映させるため
+   * 理由: 地区の雰囲気（高級車・一般車・パトカー・反社勢車）を交通流に反映させるため
    * @param zone - マップゾーン（null の場合はセダンを返す）
    * @param roll - 0〜1の乱数値
    * @returns 抽選された車両カテゴリ
    */
   pickCategoryForZone(zone: MapZone | null, roll: number): VehicleCategory {
     if (!zone) return 'sedan';
-    const total = zone.good_car_ratio + zone.bad_car_ratio + zone.police_car_ratio + zone.gang_car_ratio;
+    const total = zone.good_car_ratio + zone.bad_car_ratio + zone.police_car_ratio + zone.hansya_car_ratio;
     if (total <= 0) return 'sedan';
     let r = (roll % 1) * total;
     if (r < zone.good_car_ratio) {
@@ -245,7 +245,7 @@ export class NpcTrafficManager {
     if (r < zone.police_car_ratio) {
       return 'police';
     }
-    return 'gang_car';
+    return 'hansya_car';
   }
 
   /**
@@ -300,8 +300,8 @@ export class NpcTrafficManager {
     v.driverId = `npc_${v.id}`;
 
     const role: NpcDriverRole = roleOverride ?? CATEGORY_DEFAULT_DRIVER_ROLE[category] ?? 'civilian';
-    const gz = category === 'gang_car' ? this.manager.getGangZoneAt(x, y) : null;
-    v.gangId = gz?.id;
+    const gz = category === 'hansya_car' ? this.manager.getHansyaZoneAt(x, y) : null;
+    v.hansyaId = gz?.id;
 
     const seq = this.manager.allocateSeq();
     v.aiDriver = {
@@ -313,13 +313,13 @@ export class NpcTrafficManager {
       useCarWeapon: false,
       isAggressivePersonality: seq % 5 === 0,
       isDummyTraffic: !isPoliceRole,
-      gangId: gz?.id,
+      hansyaId: gz?.id,
       targetEntityId: null,
       stateTimer: 0,
       stopLineCooldown: 0,
       lastTileKey: '',
-      threatSearch: category === 'gang_car' ? 'line_of_sight' : 'none',
-      threatReaction: category === 'gang_car' ? 'attack' : 'none',
+      threatSearch: category === 'hansya_car' ? 'line_of_sight' : 'none',
+      threatReaction: category === 'hansya_car' ? 'attack' : 'none',
       crewDeployed: false,
       missionOrder: null,
       blockedTime: 0,
@@ -386,7 +386,7 @@ export class NpcTrafficManager {
 
   /**
    * 危険イベント発生範囲内のNPC車両1台にパニック反応を適用する
-   * 概要: ギャングは降車交戦、一般ドライバーは半数が暴走・半数が降車逃走を行う
+   * 概要: 反社勢は降車交戦、一般ドライバーは半数が暴走・半数が降車逃走を行う
    * 理由: 反応分岐を分離し notifyDangerEvent の複雑度を下げるため
    * @param v - NPC車両
    * @param sourceId - イベント発生源ID
@@ -394,7 +394,7 @@ export class NpcTrafficManager {
   private applyDangerReactionToVehicle(v: VehicleActor, sourceId: string | null): void {
     const ai = v.aiDriver;
     if (!ai) return;
-    if (ai.role === 'gang') {
+    if (ai.role === 'hansya') {
       v.aiControlMode = 'physics';
       this.manager.pedManager.ejectDriverAsPedestrian(v, 'combat', sourceId);
       return;
@@ -630,7 +630,7 @@ export class NpcTrafficManager {
     if (category === 'bus' || category === 'ambulance' || category === 'firetruck') return null;
     if (category === 'sports' || category === 'taxi') return 'good_car';
     if (category === 'police') return 'police';
-    if (category === 'gang_car') return 'gang_car';
+    if (category === 'hansya_car') return 'hansya_car';
     return 'bad_car';
   }
 
@@ -643,7 +643,7 @@ export class NpcTrafficManager {
       good_car: 0,
       bad_car: 0,
       police: 0,
-      gang_car: 0,
+      hansya_car: 0,
     };
     let total = 0;
     for (const v of this.world.vehicles.values()) {
@@ -671,7 +671,7 @@ export class NpcTrafficManager {
   ): VehicleCategory {
     if (bucket === 'good_car') return (roll * 10) % 2 < 1 ? 'sports' : 'taxi';
     if (bucket === 'police') return 'police';
-    if (bucket === 'gang_car') return 'gang_car';
+    if (bucket === 'hansya_car') return 'hansya_car';
     const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van', 'adtruck', 'kei_truck', 'postvan'];
     const cat = badPool[Math.floor((roll * 100) % badPool.length)];
     return cat === 'adtruck' && !this.canSpawnAdtruckAt(sx, sy) ? 'sedan' : cat;
@@ -681,12 +681,16 @@ export class NpcTrafficManager {
    * バケットごとの目標出現台数を解決する。
    * @param bucket 車両バケット種別
    * @param counts カテゴリ別目標台数
-   * @param disableGang ギャング無効フラグ
+   * @param disableHansya 反社勢無効フラグ
    * @returns 目標出現台数
    */
-  private resolveBucketTargetCount(bucket: keyof BiomeCarCounts, counts: BiomeCarCounts, disableGang: boolean): number {
+  private resolveBucketTargetCount(
+    bucket: keyof BiomeCarCounts,
+    counts: BiomeCarCounts,
+    disableHansya: boolean,
+  ): number {
     if (bucket === 'police' && !this.world.laneNetwork) return 0;
-    if (bucket === 'gang_car' && disableGang) return 0;
+    if (bucket === 'hansya_car' && disableHansya) return 0;
     return Math.max(0, counts[bucket]);
   }
 
@@ -703,13 +707,13 @@ export class NpcTrafficManager {
     counts: BiomeCarCounts,
     biomeSpawn: BiomeSpawnConfig,
   ): void {
-    const buckets: Array<keyof BiomeCarCounts> = ['good_car', 'bad_car', 'police', 'gang_car'];
+    const buckets: Array<keyof BiomeCarCounts> = ['good_car', 'bad_car', 'police', 'hansya_car'];
     const { byBucket, total } = this.countAliveTrafficCarsByBucket();
     let currentTotal = total;
     let spawned = 0;
-    const disableGang = biomeSpawn.ped_counts?.gang_member === 0;
+    const disableHansya = biomeSpawn.ped_counts?.hansya_member === 0;
     for (const bucket of buckets) {
-      const target = this.resolveBucketTargetCount(bucket, counts, disableGang);
+      const target = this.resolveBucketTargetCount(bucket, counts, disableHansya);
       while (byBucket[bucket] < target && currentTotal < MAX_TRAFFIC_NPCS && spawned < 6) {
         if (!this.trySpawnVehicleForBucket(anchor, spawned, bucket)) break;
         byBucket[bucket]++;
@@ -896,8 +900,8 @@ export class NpcTrafficManager {
       cop: 0,
       car_thief: 0,
       mugger: 0,
-      elvis: 0,
-      gang_member: 0,
+      side_by_side_walker: 0,
+      hansya_member: 0,
     };
     let total = 0;
     for (const p of this.manager.pedestrians) {
@@ -921,7 +925,14 @@ export class NpcTrafficManager {
     effectiveZone: MapZone | null,
     counts: BiomePedCounts,
   ): void {
-    const roles: Array<keyof BiomePedCounts> = ['civilian', 'cop', 'car_thief', 'mugger', 'elvis', 'gang_member'];
+    const roles: Array<keyof BiomePedCounts> = [
+      'civilian',
+      'cop',
+      'car_thief',
+      'mugger',
+      'side_by_side_walker',
+      'hansya_member',
+    ];
     const { byRole: currentByRole, total } = this.countAlivePedRoles();
     let aliveTotal = total;
     let spawned = 0;
@@ -963,9 +974,9 @@ export class NpcTrafficManager {
 
       const role =
         fixedRole ?? this.manager.pedManager.pickPedRoleForZone(effectiveZone, (seed * 0.29) % 1, biomeSpawn);
-      const gz = role === 'gang_member' ? this.manager.getGangZoneAt(pos.sx, pos.sy) : null;
-      const weapon: WeaponId = role === 'cop' || role === 'gang_member' ? 'pistol' : 'fist';
-      const ped = this.manager.spawnPedestrian(role, pos.sx, pos.sy, gz?.id ?? effectiveZone?.gangId, weapon);
+      const gz = role === 'hansya_member' ? this.manager.getHansyaZoneAt(pos.sx, pos.sy) : null;
+      const weapon: WeaponId = role === 'cop' || role === 'hansya_member' ? 'pistol' : 'fist';
+      const ped = this.manager.spawnPedestrian(role, pos.sx, pos.sy, gz?.id ?? effectiveZone?.hansyaId, weapon);
       ped.angle = this.manager.pedManager.pickSidewalkWalkAngle(pos.tx, pos.ty, seed);
       return true;
     }
@@ -1114,7 +1125,7 @@ export class NpcTrafficManager {
 
   /**
    * 単一NPC車両のAI操縦更新
-   * 概要: タイマー減算・特別状態・ギャング交戦・通常巡航またはミッション追従を順に評価して車両を操縦する
+   * 概要: タイマー減算・特別状態・反社勢交戦・通常巡航またはミッション追従を順に評価して車両を操縦する
    * 理由: 車両の役割や状況に応じた一貫したAI運転ステートマシンを実行するため
    * @param v - 更新対象のNPC車両エンティティ
    * @param dt - 経過時間（秒）
@@ -1131,7 +1142,7 @@ export class NpcTrafficManager {
     if (this.handleSpecialAiStates(v, dt)) {
       return;
     }
-    if (ai.role === 'gang' && ai.gangId && this.tryGangVehicleEngagement(v, ai.gangId)) {
+    if (ai.role === 'hansya' && ai.hansyaId && this.tryHansyaVehicleEngagement(v, ai.hansyaId)) {
       return;
     }
     if (v.jammedAccelerator) {
@@ -1373,28 +1384,28 @@ export class NpcTrafficManager {
   }
 
   /**
-   * ギャング車両が敵対プレイヤーを検知した際の停車・降車交戦を処理する
+   * 反社勢車両が敵対プレイヤーを検知した際の停車・降車交戦を処理する
    * 概要: 18m以内の敵対プレイヤーを発見すると停車して友好度に応じた武器で降車交戦する
-   * 理由: ギャング交戦判定を分離しネスト三項演算子を排除するため
-   * @param v - ギャング車両
-   * @param gangId - 勢力ID
+   * 理由: 反社勢交戦判定を分離しネスト三項演算子を排除するため
+   * @param v - 反社勢車両
+   * @param hansyaId - 勢力ID
    * @returns 降車交戦を開始した場合は true
    */
-  private tryGangVehicleEngagement(v: VehicleActor, gangId: string): boolean {
-    const gz = this.world.map.gangZones.find((g) => g.id === gangId);
+  private tryHansyaVehicleEngagement(v: VehicleActor, hansyaId: string): boolean {
+    const gz = this.world.map.hansyaZones.find((g) => g.id === hansyaId);
     if (!gz) return false;
     for (const p of this.world.players.values()) {
       if (!p.alive) continue;
       const respect = this.manager.getRespect(p.id, gz.id);
       if (respect < -20 && Math.hypot(p.x - v.x, p.y - v.y) < 18) {
-        const weaponId = this.resolveGangWeaponByRespect(respect, gz.weapons);
+        const weaponId = this.resolveHansyaWeaponByRespect(respect, gz.weapons);
         v.braking = true;
         v.vx = 0;
         v.vy = 0;
         const gm = this.manager.pedManager.ejectDriverAsPedestrian(v, 'combat', p.id);
         if (gm) {
           gm.weaponId = weaponId;
-          gm.gangId = gz.id;
+          gm.hansyaId = gz.id;
         }
         return true;
       }
@@ -1403,7 +1414,7 @@ export class NpcTrafficManager {
   }
 
   /**
-   * プレイヤーへの友好度に応じたギャング使用武器を決定する
+   * プレイヤーへの友好度に応じた反社勢使用武器を決定する
    * 概要: 友好度 -75以下で hate、-45以下で angry、それ以外で basic 武器を返す
    * 理由: ネスト三項演算子を排除し武器選択基準を明確にするため
    * @param respect - 友好度
@@ -1413,7 +1424,7 @@ export class NpcTrafficManager {
    * @param weapons.hate - 憎悪時の武器ID
    * @returns 武器ID
    */
-  private resolveGangWeaponByRespect(
+  private resolveHansyaWeaponByRespect(
     respect: number,
     weapons: { basic: WeaponId; angry: WeaponId; hate: WeaponId },
   ): WeaponId {

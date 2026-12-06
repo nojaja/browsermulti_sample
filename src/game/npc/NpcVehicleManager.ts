@@ -1,9 +1,9 @@
-import type { BiomeSpawnConfig, GangZone, MapZone } from '../../map/MapData';
+import type { BiomeSpawnConfig, HansyaZone, MapZone } from '../../map/MapData';
 import { PEDESTRIAN_CORPSE_DURATION_SEC } from '../config/npcConfig';
 import type { VehicleCategory, WeaponId } from '../constants';
 import type { NpcPedestrian, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { EmergencyServiceManager } from './EmergencyServiceManager';
-import { GangSystem } from './GangSystem';
+import { HansyaSystem } from './HansyaSystem';
 import { NpcPedestrianManager } from './NpcPedestrianManager';
 import { NpcTrafficManager } from './NpcTrafficManager';
 import type { NpcDriverRole, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
@@ -12,10 +12,10 @@ import { PoliceDispatchSystem } from './PoliceDispatchSystem';
 export { PEDESTRIAN_CORPSE_DURATION_SEC };
 
 /**
- * NPC 車両・歩行者・警察/軍・緊急車両・ギャングを統括するファサードクラス。
+ * NPC 車両・歩行者・警察/軍・緊急車両・反社勢を統括するファサードクラス。
  */
 export class NpcVehicleManager {
-  readonly gangSystem: GangSystem;
+  readonly hansyaSystem: HansyaSystem;
   readonly emergencyManager: EmergencyServiceManager;
   readonly policeSystem: PoliceDispatchSystem;
   readonly pedManager: NpcPedestrianManager;
@@ -25,12 +25,12 @@ export class NpcVehicleManager {
 
   /**
    * NpcVehicleManager インスタンスの初期化
-   * 概要: 各種サブマネージャー（ギャング・緊急車両・警察・歩行者・交通）を生成して統括する
+   * 概要: 各種サブマネージャー（反社勢・緊急車両・警察・歩行者・交通）を生成して統括する
    * 理由: 外部から単一のファサード経由でNPC関連のすべての機能へアクセスできるようにするため
    * @param world - ワールド状態
    */
   constructor(world: WorldState) {
-    this.gangSystem = new GangSystem(world);
+    this.hansyaSystem = new HansyaSystem(world);
     this.emergencyManager = new EmergencyServiceManager(world, this);
     this.policeSystem = new PoliceDispatchSystem(world, this);
     this.pedManager = new NpcPedestrianManager(world, this);
@@ -79,17 +79,23 @@ export class NpcVehicleManager {
 
   /**
    * 歩行者NPCのスポーン
-   * 概要: 指定ロール・座標・ギャングID・武器で歩行者NPCを生成し登録する
+   * 概要: 指定ロール・座標・反社勢ID・武器で歩行者NPCを生成し登録する
    * 理由: ファサード経由で統一された歩行者生成インターフェースを提供するため
    * @param role - 歩行者ロール
    * @param x - スポーンX座標
    * @param y - スポーンY座標
-   * @param gangId - 所属ギャングID（任意）
+   * @param hansyaId - 所属反社勢ID（任意）
    * @param weaponId - 初期装備武器ID
    * @returns 生成された歩行者エンティティ
    */
-  spawnPedestrian(role: NpcPedRole, x: number, y: number, gangId?: string, weaponId: WeaponId = 'fist'): NpcPedestrian {
-    return this.pedManager.spawnPedestrian(role, x, y, gangId, weaponId);
+  spawnPedestrian(
+    role: NpcPedRole,
+    x: number,
+    y: number,
+    hansyaId?: string,
+    weaponId: WeaponId = 'fist',
+  ): NpcPedestrian {
+    return this.pedManager.spawnPedestrian(role, x, y, hansyaId, weaponId);
   }
 
   /**
@@ -116,27 +122,27 @@ export class NpcVehicleManager {
   }
 
   /**
-   * ギャング友好度の取得
-   * 概要: 指定プレイヤーに対する対象ギャングの友好度を返す
-   * 理由: GangSystem への問い合わせをファサード経由で提供するため
+   * 反社勢友好度の取得
+   * 概要: 指定プレイヤーに対する対象反社勢の友好度を返す
+   * 理由: HansyaSystem への問い合わせをファサード経由で提供するため
    * @param playerId - プレイヤーID
-   * @param gangId - ギャングID
+   * @param hansyaId - 反社勢ID
    * @returns 友好度（-100〜+100）
    */
-  getRespect(playerId: string, gangId: string): number {
-    return this.gangSystem.getRespect(playerId, gangId);
+  getRespect(playerId: string, hansyaId: string): number {
+    return this.hansyaSystem.getRespect(playerId, hansyaId);
   }
 
   /**
-   * ギャング友好度の設定
-   * 概要: 指定プレイヤーに対する対象ギャングの友好度を更新する
-   * 理由: GangSystem の友好度変更をファサード経由で提供するため
+   * 反社勢友好度の設定
+   * 概要: 指定プレイヤーに対する対象反社勢の友好度を更新する
+   * 理由: HansyaSystem の友好度変更をファサード経由で提供するため
    * @param playerId - プレイヤーID
-   * @param gangId - ギャングID
+   * @param hansyaId - 反社勢ID
    * @param value - 設定する友好度
    */
-  setRespect(playerId: string, gangId: string, value: number): void {
-    this.gangSystem.setRespect(playerId, gangId, value);
+  setRespect(playerId: string, hansyaId: string, value: number): void {
+    this.hansyaSystem.setRespect(playerId, hansyaId, value);
   }
 
   /**
@@ -152,15 +158,15 @@ export class NpcVehicleManager {
   }
 
   /**
-   * 指定座標のギャングゾーン取得
-   * 概要: 指定座標が含まれるギャングゾーン情報を返す
+   * 指定座標の反社勢ゾーン取得
+   * 概要: 指定座標が含まれる反社勢ゾーン情報を返す
    * 理由: 縄張り判定をファサード経由で提供するため
    * @param x - X座標
    * @param y - Y座標
-   * @returns 該当ギャングゾーン（範囲外の場合は null）
+   * @returns 該当反社勢ゾーン（範囲外の場合は null）
    */
-  getGangZoneAt(x: number, y: number): GangZone | null {
-    return this.gangSystem.getGangZoneAt(x, y);
+  getHansyaZoneAt(x: number, y: number): HansyaZone | null {
+    return this.hansyaSystem.getHansyaZoneAt(x, y);
   }
 
   /**
