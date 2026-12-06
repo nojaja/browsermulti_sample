@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from '../src/app/DebugSeed';
 
 describe('デバッグ用シード (再現用)', () => {
-  it('URL に ?seed= があればそのシードで試合を作る', () => {
-    expect(resolveMatchSeed('?seed=12345', () => 0.5)).toBe(12345);
-    expect(resolveMatchSeed('?preview=0&seed=7', () => 0.5)).toBe(7);
-  });
-
-  it('未指定・不正値なら乱数源から新しいシードを作る', () => {
-    expect(resolveMatchSeed('', () => 0.5)).toBe(2147483648);
-    expect(resolveMatchSeed('?seed=abc', () => 0)).toBe(0);
+  it.each([
+    { label: 'URL に ?seed= がある', search: '?seed=12345', rng: 0.5, expected: 12345 },
+    { label: '他パラメータと併用された ?seed= がある', search: '?preview=0&seed=7', rng: 0.5, expected: 7 },
+    { label: '未指定なら乱数源から新しいシードを作る', search: '', rng: 0.5, expected: 2147483648 },
+    { label: '不正値なら乱数源から新しいシードを作る', search: '?seed=abc', rng: 0, expected: 0 },
+  ])('resolveMatchSeed: $label', ({ search, rng, expected }) => {
+    expect(resolveMatchSeed(search, () => rng)).toBe(expected);
   });
 
   it('再現用 URL は既存のクエリとハッシュ (ルーム ID 等) を保ったまま seed だけ設定する', () => {

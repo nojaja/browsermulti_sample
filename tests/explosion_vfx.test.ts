@@ -85,13 +85,34 @@ describe('プロシージャルGLSL爆発VFX (ExplosionVFX / ExplosionVfxManager
 
   it('warmUp 実行時はコンパイル用の一時爆発VFXがグループに追加され、完了後にクリーンアップされる', () => {
     const manager = new ExplosionVfxManager();
+    const spawned = manager.spawn({
+      eventId: 99,
+      x: 0,
+      y: 0,
+      z: 0,
+      radius: 5,
+      explosionClass: 'EXPLODE_NORMAL',
+      attackerId: null,
+    });
+    const sharedGeo = (spawned.group.children.find((c) => c instanceof THREE.Mesh) as THREE.Mesh).geometry;
+    manager.update(2.0);
+
+    const disposeSpy = vi.spyOn(ExplosionVFX.prototype, 'dispose');
     let childrenDuringCompile = 0;
+    let warmUpGeo: THREE.BufferGeometry | undefined;
     manager.warmUp(() => {
       childrenDuringCompile = manager.group.children.length;
+      const dummyMesh = manager.group.children[0]?.children.find((c) => c instanceof THREE.Mesh) as
+        | THREE.Mesh
+        | undefined;
+      warmUpGeo = dummyMesh?.geometry;
     });
     expect(childrenDuringCompile).toBe(1);
+    expect(warmUpGeo).toBe(sharedGeo);
+    expect(disposeSpy).toHaveBeenCalledTimes(1);
     expect(manager.group.children).toHaveLength(0);
     expect(manager.activeCount).toBe(0);
+    disposeSpy.mockRestore();
     manager.dispose();
   });
 

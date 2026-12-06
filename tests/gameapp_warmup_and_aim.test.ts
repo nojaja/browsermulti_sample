@@ -1,0 +1,118 @@
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GameApp } from '../src/app/GameApp';
+import { ExplosionVfxManager } from '../src/engine/ExplosionVfx';
+
+interface GameAppTestAccess {
+  mouseNdc: { x: number; y: number };
+  isPortraitRotated: boolean;
+  updatePointerNdc(clientX: number, clientY: number, canvas: HTMLCanvasElement): void;
+  renderer: { compile: (scene: THREE.Scene, camera: THREE.Camera) => void } | null;
+  scene: THREE.Scene | null;
+  cameraCtrl: { camera: THREE.Camera } | null;
+  spriteRenderer: { explosionVfx: ExplosionVfxManager } | null;
+  warmUpSceneShaders(): void;
+}
+
+/**
+ * テスト用のモック DOMRect を生成する。
+ * @param width 矩形の幅
+ * @param height 矩形の高さ
+ * @returns モック DOMRect
+ */
+function createMockRect(width: number, height: number): DOMRect {
+  return {
+    left: 0,
+    top: 0,
+    width,
+    height,
+    right: width,
+    bottom: height,
+    x: 0,
+    y: 0,
+    /**
+     * JSON シリアライズ用ダミー。
+     * @returns 空オブジェクト
+     */
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+describe('GameApp のポインタNDC更新とシェーダーウォームアップ', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="app"></div>';
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('updatePointerNdc は有効な矩形なら mouseNdc を更新し、無効な矩形 (幅0) なら前回の値を維持する', () => {
+    const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    const canvas = document.createElement('canvas');
+
+    const validRect = createMockRect(200, 100);
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(validRect);
+    app.isPortraitRotated = false;
+    app.updatePointerNdc(200, 0, canvas);
+    expect(app.mouseNdc).toEqual({ x: 1, y: 1 });
+
+    // 幅0の矩形では null になるため mouseNdc を上書きしない
+    const zeroWidthRect = createMockRect(0, 100);
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(zeroWidthRect);
+    app.updatePointerNdc(0, 0, canvas);
+    expect(app.mouseNdc).toEqual({ x: 1, y: 1 });
+  });
+
+  it('warmUpSceneShaders は spriteRenderer ありの場合に非表示ノードと爆発VFXを一時可視化して compile し元に戻す', () => {
+    const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    const scene = new THREE.Scene();
+    const hiddenChild = new THREE.Object3D();
+    hiddenChild.visible = false;
+    scene.add(hiddenChild);
+
+    const explosionVfx = new ExplosionVfxManager();
+    scene.add(explosionVfx.group);
+
+    let visibleDuringCompile = false;
+    let dummyCountDuringCompile = 0;
+    const compileMock = vi.fn(() => {
+      visibleDuringCompile = hiddenChild.visible;
+      dummyCountDuringCompile = explosionVfx.group.children.length;
+    });
+
+    const camera = new THREE.PerspectiveCamera();
+    app.scene = scene;
+    app.renderer = { compile: compileMock };
+    app.cameraCtrl = { camera };
+    app.spriteRenderer = { explosionVfx };
+
+    app.warmUpSceneShaders();
+
+    expect(compileMock).toHaveBeenCalledTimes(1);
+    expect(compileMock).toHaveBeenCalledWith(scene, camera);
+    expect(visibleDuringCompile).toBe(true);
+    expect(dummyCountDuringCompile).toBe(1);
+    expect(hiddenChild.visible).toBe(false);
+    expect(explosionVfx.group.children).toHaveLength(0);
+
+    explosionVfx.dispose();
+  });
+
+  it('warmUpSceneShaders は spriteRenderer が null の場合でも renderer.compile を直接実行する', () => {
+    const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const compileMock = vi.fn();
+
+    app.scene = scene;
+    app.renderer = { compile: compileMock };
+    app.cameraCtrl = { camera };
+    app.spriteRenderer = null;
+
+    app.warmUpSceneShaders();
+
+    expect(compileMock).toHaveBeenCalledTimes(1);
+    expect(compileMock).toHaveBeenCalledWith(scene, camera);
+  });
+});
