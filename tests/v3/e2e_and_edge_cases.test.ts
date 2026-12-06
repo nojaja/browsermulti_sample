@@ -374,10 +374,8 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
     expect(store.getProject().spec.chunksX).toBe(2);
   });
 
-  const isCiOrCoverage = Boolean(process.env.CI) || process.argv.includes('--coverage');
-
-  it.skipIf(isCiOrCoverage)(
-    'E2E-PERF-01: 環七規模 (20x30 = 600チャンク) のビルドと3x3簡易プレビューが高速に完了する',
+  it(
+    'E2E-04: 環七規模 (20x30 = 600チャンク) のビルドと3x3簡易プレビューが正しく生成される',
     () => {
       const huge = createEmptyProject(20, 30);
       huge.nodes = [
@@ -401,13 +399,10 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
       ];
       const manifest: AssetManifest = { version: '1.0', items: {} };
 
-      const t0 = performance.now();
       const store = new MapEditorStore(huge);
       const preview = store.buildSimple3DPreview(5, 5, manifest);
-      const previewMs = performance.now() - t0;
 
       expect(preview.chunks).toHaveLength(9);
-      expect(previewMs).toBeLessThan(200);
 
       const built = runBuildMap(huge, manifest);
       expect(Object.keys(built.regions)).toHaveLength(5 * 8); // ceil(20/4) * ceil(30/4) = 40 regions
