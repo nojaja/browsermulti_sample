@@ -2,27 +2,53 @@ import { mapPointerOffsetToStick } from '../ui/orientation';
 import { InputAction, type InputManager } from './InputManager';
 
 const LARGE_BTN_CLASS = 'touch-btn touch-btn-large';
+const FIRE_STICK_DEADZONE = 10;
+const FIRE_KNOB_MAX_RADIUS = 18;
+const DOUBLE_TAP_WINDOW_MS = 300;
+const DEFAULT_TOUCH_MODE = 'plan_a' as const;
+const ZERO_TRANSLATE = 'translate(0px, 0px)';
+
+/** スマホ仮想コントローラの操作方式（A/Bテスト用） */
+export type TouchControlMode = 'plan_a' | 'plan_b' | 'plan_d';
+
+/**
+ * 保存値などからのスマホ操作方式の正規化
+ * @param value 操作方式 ID（不明な値を含む）
+ * @returns 有効なスマホ操作方式（不正値は plan_a）
+ */
+export function normalizeTouchControlMode(value: unknown): TouchControlMode {
+  if (value === DEFAULT_TOUCH_MODE || value === 'plan_b' || value === 'plan_d') return value;
+  return DEFAULT_TOUCH_MODE;
+}
 
 /**
  * スマートフォン・タブレット向けマルチタッチ仮想コントローラ
- * 徒歩時と車両乗車時で右ボタンのコンテキストを切り替える（1スティック＋後進トグル対応）
+ * 徒歩時と車両乗車時で右ボタンのコンテキストを切り替え、案A/案B/案Dの3方式に対応する
  */
 export class TouchOverlay {
   readonly root: HTMLDivElement;
   private stickBase: HTMLDivElement;
   private stickKnob: HTMLDivElement;
   private fireBtn: HTMLButtonElement;
+  private fireLabel: HTMLSpanElement;
+  private fireKnob: HTMLDivElement;
   private enterBtn: HTMLButtonElement;
   private jumpBtn: HTMLButtonElement;
+  private subJumpBtn: HTMLButtonElement;
   private reverseBtn: HTMLButtonElement;
 
   private stickPointerId: number | null = null;
   private stickCenterX = 0;
   private stickCenterY = 0;
+  private firePointerId: number | null = null;
+  private fireCenterX = 0;
+  private fireCenterY = 0;
+  private lastLeftTapAt = 0;
   private readonly maxRadius = 52;
   private inVehicle = false;
   private reverseActive = false;
   private rotated90 = false;
+  private controlMode: TouchControlMode = DEFAULT_TOUCH_MODE;
 
   /**
    * 処理名: コンストラクタ
@@ -44,11 +70,25 @@ export class TouchOverlay {
     this.stickBase.appendChild(this.stickKnob);
     leftZone.appendChild(this.stickBase);
 
+    // 案D向け: 左スティック上部の補助跳躍ボタン（徒歩時のみ表示）
+    this.subJumpBtn = this.makeHoldBtn('🦘', 'touch-btn touch-btn-jump-sub', InputAction.JUMP_HANDBRAKE, 'jump-sub');
+
     // 右ボタンエリア（2列×2行: 上段 乗降 / 後進トグル、下段 攻撃・特殊 / 跳躍・ブレーキ）
     const rightZone = document.createElement('div');
     rightZone.className = 'touch-right-zone';
 
-    this.fireBtn = this.makeHoldBtn('🔫 攻撃', `${LARGE_BTN_CLASS} touch-btn-fire`, InputAction.FIRE, 'fire');
+    this.fireBtn = document.createElement('button');
+    this.fireBtn.type = 'button';
+    this.fireBtn.className = `${LARGE_BTN_CLASS} touch-btn-fire`;
+    this.fireBtn.dataset.action = 'fire';
+    this.fireLabel = document.createElement('span');
+    this.fireLabel.className = 'touch-btn-label';
+    this.fireKnob = document.createElement('div');
+    this.fireKnob.className = 'touch-fire-knob';
+    this.fireBtn.append(this.fireLabel, this.fireKnob);
+    this.preventDoubleTapZoom(this.fireBtn);
+    this.bindFireEvents();
+
     this.enterBtn = this.makeTapBtn('🚗 乗車', 'touch-btn touch-btn-enter', InputAction.ENTER_EXIT, 'enter');
     this.jumpBtn = this.makeHoldBtn('🦘 跳躍', `${LARGE_BTN_CLASS} touch-btn-jump`, InputAction.JUMP_HANDBRAKE, 'jump');
     this.reverseBtn = this.createBaseButton('↩️ 後進', `${LARGE_BTN_CLASS} touch-btn-reverse`, () => {
@@ -59,7 +99,7 @@ export class TouchOverlay {
     this.reverseBtn.dataset.action = 'reverse';
 
     rightZone.append(this.enterBtn, this.reverseBtn, this.fireBtn, this.jumpBtn);
-    this.root.append(leftZone, rightZone);
+    this.root.append(leftZone, this.subJumpBtn, rightZone);
     this.preventDoubleTapZoom(this.root);
 
     this.bindStickEvents(leftZone);
@@ -143,6 +183,77 @@ export class TouchOverlay {
   }
 
   /**
+   * 処理名: 攻撃ボタン（右スティック兼用）イベント登録
+   * 処理概要: 攻撃ボタンの押下・ドラッグ照準（案B/案D）・解放イベントを登録する。
+   * 実装理由: 案Aでは通常ボタン、案B/案Dでは360度独立照準スティックとして機能させるため。
+   */
+  private bindFireEvents(): void {
+    this.fireBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.input.setTouchAction(InputAction.FIRE, true);
+      if (this.controlMode === DEFAULT_TOUCH_MODE || this.firePointerId !== null) return;
+      this.firePointerId = e.pointerId;
+      this.fireBtn.setPointerCapture?.(e.pointerId);
+      const rect = this.fireBtn.getBoundingClientRect();
+      this.fireCenterX = rect.left + rect.width / 2;
+      this.fireCenterY = rect.top + rect.height / 2;
+      this.updateFireStick(e.clientX, e.clientY);
+    });
+
+    this.fireBtn.addEventListener('pointermove', (e) => {
+      if (this.controlMode === DEFAULT_TOUCH_MODE || e.pointerId !== this.firePointerId) return;
+      this.updateFireStick(e.clientX, e.clientY);
+    });
+
+    /**
+     * 処理名: 攻撃ボタン解放ハンドラ
+     * 処理概要: 射撃アクションと右スティック照準を解除しノブ表示を原点へ戻す。
+     * 実装理由: 指を離した後に射撃や強制照準が残留するのを防ぐため。
+     * @param e ポインタイベント
+     */
+    const releaseFire = (e: PointerEvent) => {
+      this.input.setTouchAction(InputAction.FIRE, false);
+      if (e.pointerId !== this.firePointerId) return;
+      this.resetFireStick();
+    };
+    this.fireBtn.addEventListener('pointerup', releaseFire);
+    this.fireBtn.addEventListener('pointercancel', releaseFire);
+  }
+
+  /**
+   * 処理名: 右攻撃スティック更新
+   * 処理概要: ポインタ座標からドラッグ方向を算出し、デッドゾーン超過時にタッチ照準角を更新する。
+   * 実装理由: 移動方向と独立した360度照準（逃げ撃ち等）を可能にするため。
+   * @param clientX ポインタのクライアントX座標
+   * @param clientY ポインタのクライアントY座標
+   */
+  private updateFireStick(clientX: number, clientY: number): void {
+    const rawDx = clientX - this.fireCenterX;
+    const rawDy = clientY - this.fireCenterY;
+    const { x: dx, y: dy } = mapPointerOffsetToStick(rawDx, rawDy, this.rotated90);
+    const dist = Math.hypot(dx, dy);
+    if (dist < FIRE_STICK_DEADZONE) {
+      this.fireKnob.style.transform = ZERO_TRANSLATE;
+      return;
+    }
+    const clamped = Math.min(FIRE_KNOB_MAX_RADIUS, dist);
+    const angle = Math.atan2(dy, dx);
+    this.fireKnob.style.transform = `translate(${Math.cos(angle) * clamped}px, ${Math.sin(angle) * clamped}px)`;
+    this.input.setTouchAim(angle);
+  }
+
+  /**
+   * 処理名: 右攻撃スティック初期化
+   * 処理概要: 右攻撃スティックのポインタ捕捉・ノブ位置・タッチ照準フラグを初期化する。
+   * 実装理由: ボタン解放時やリセット時に照準状態が残留しないようにするため。
+   */
+  private resetFireStick(): void {
+    this.firePointerId = null;
+    this.fireKnob.style.transform = ZERO_TRANSLATE;
+    this.input.clearTouchAim();
+  }
+
+  /**
    * 処理名: スティックイベント登録
    * 処理概要: 左スティックエリアのポインタ捕捉・移動追従・解放リセットイベントを登録する。
    * 実装理由: マルチタッチ環境でも他ボタン操作と干渉せずスティックを追従させるため。
@@ -152,6 +263,7 @@ export class TouchOverlay {
     zone.addEventListener('pointerdown', (e) => {
       if (this.stickPointerId !== null) return;
       e.preventDefault();
+      this.handleLeftDoubleTapJump();
       this.stickPointerId = e.pointerId;
       zone.setPointerCapture(e.pointerId);
       const rect = this.stickBase.getBoundingClientRect();
@@ -174,11 +286,26 @@ export class TouchOverlay {
     const reset = (e: PointerEvent) => {
       if (e.pointerId !== this.stickPointerId) return;
       this.stickPointerId = null;
-      this.stickKnob.style.transform = 'translate(0px, 0px)';
+      this.stickKnob.style.transform = ZERO_TRANSLATE;
       this.input.setTouchStick(0, 0);
     };
     zone.addEventListener('pointerup', reset);
     zone.addEventListener('pointercancel', reset);
+  }
+
+  /**
+   * 処理名: 案D 左ダブルタップ跳躍判定
+   * 処理概要: 案Dかつ徒歩時に左スティック領域を短時間内に2回タップした場合、跳躍を発火する。
+   * 実装理由: 右親指で照準・攻撃したまま左親指操作だけで跳躍を行えるようにするため。
+   */
+  private handleLeftDoubleTapJump(): void {
+    const now = performance.now();
+    if (this.controlMode === 'plan_d' && !this.inVehicle && now - this.lastLeftTapAt <= DOUBLE_TAP_WINDOW_MS) {
+      this.input.triggerOneShotAction(InputAction.JUMP_HANDBRAKE);
+      this.lastLeftTapAt = 0;
+      return;
+    }
+    this.lastLeftTapAt = now;
   }
 
   /**
@@ -199,6 +326,38 @@ export class TouchOverlay {
     const ky = Math.sin(angle) * clamped;
     this.stickKnob.style.transform = `translate(${kx}px, ${ky}px)`;
     this.input.setTouchStick(kx / this.maxRadius, ky / this.maxRadius);
+  }
+
+  /**
+   * 処理名: スマホ操作方式設定
+   * 処理概要: 案A / 案B / 案D を切り替え、進行中の右スティック照準をクリアしてUIを更新する。
+   * 実装理由: 設定画面からA/Bテスト用の操作方式を即座に切り替えられるようにするため。
+   * @param mode 適用するスマホ操作方式
+   */
+  setControlMode(mode: TouchControlMode): void {
+    this.controlMode = normalizeTouchControlMode(mode);
+    this.resetFireStick();
+    this.refreshLayout();
+  }
+
+  /**
+   * 処理名: スマホ操作方式取得
+   * 処理概要: 現在選択されているスマホ操作方式を返す。
+   * 実装理由: GameApp 側でキャンバス直接タッチ攻撃の可否を判定するため。
+   * @returns 現在のスマホ操作方式
+   */
+  getControlMode(): TouchControlMode {
+    return this.controlMode;
+  }
+
+  /**
+   * 処理名: キャンバス直接タッチ照準可否判定
+   * 処理概要: 現在のスマホ操作方式がキャンバス直接タッチ照準（案A）を許可するかを返す。
+   * 実装理由: ツインスティック方式（案B/案D）選択時にキャンバス誤タップでの射撃を防ぐため。
+   * @returns キャンバス直接タッチ照準を許可する場合は true
+   */
+  allowsCanvasDirectAim(): boolean {
+    return this.controlMode === DEFAULT_TOUCH_MODE;
   }
 
   /**
@@ -230,7 +389,9 @@ export class TouchOverlay {
    */
   reset(): void {
     this.stickPointerId = null;
-    this.stickKnob.style.transform = 'translate(0px, 0px)';
+    this.stickKnob.style.transform = ZERO_TRANSLATE;
+    this.lastLeftTapAt = 0;
+    this.resetFireStick();
     this.reverseActive = false;
     this.input.clearAll();
     if (this.inVehicle) {
@@ -241,14 +402,17 @@ export class TouchOverlay {
 
   /**
    * 処理名: レイアウト再描画
-   * 処理概要: 乗車状態と後進トグル状態に応じて各ボタンのラベルと表示を更新する。
-   * 実装理由: コンテキストに応じた最適な操作ボタンをユーザーへ提示するため。
+   * 処理概要: 乗車状態・後進トグル状態・スマホ操作方式に応じてボタン表示と補助UIを更新する。
+   * 実装理由: コンテキストや選択方式に応じた最適な操作ボタンをユーザーへ提示するため。
    */
   private refreshLayout(): void {
     const inVehicle = this.inVehicle;
+    const isTwinStick = this.controlMode !== DEFAULT_TOUCH_MODE;
     this.enterBtn.textContent = inVehicle ? '🚶 降車' : '🚗 乗車';
-    this.fireBtn.textContent = inVehicle ? '🚨 特殊/撃' : '🔫 攻撃';
+    this.fireLabel.textContent = inVehicle ? '🚨 特殊/撃' : '🔫 攻撃';
+    this.fireBtn.classList.toggle('is-aim-stick', isTwinStick);
     this.jumpBtn.textContent = inVehicle ? '🛑 ブレーキ' : '🦘 跳躍';
+    this.subJumpBtn.hidden = !(this.controlMode === 'plan_d' && !inVehicle);
     this.reverseBtn.textContent = this.reverseActive ? '⬆️ 前進' : '↩️ 後進';
     this.reverseBtn.classList.toggle('is-active', this.reverseActive);
   }

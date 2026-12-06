@@ -1,4 +1,5 @@
 import type { ControlPreset } from './InputManager';
+import type { TouchControlMode } from './TouchOverlay';
 
 /** キー操作ガイドの 1 行（操作名・キー） */
 export type ControlHelpRow = [label: string, keys: string];
@@ -42,6 +43,22 @@ const CONTROL_HELP_ROWS: Record<ControlPreset, ControlHelpRow[]> = {
   ],
 };
 
+/** スマホ操作方式ごとの攻撃・跳躍ガイド行 */
+const TOUCH_MODE_ACTION_ROWS: Record<TouchControlMode, ControlHelpRow[]> = {
+  plan_a: [
+    ['狙って攻撃', '画面をタッチ（押した方向へ攻撃）'],
+    [LABEL_JUMP_BRAKE, '🦘 跳躍ボタン'],
+  ],
+  plan_b: [
+    ['狙って攻撃', '🔫 攻撃ボタンをドラッグして照準＆射撃'],
+    [LABEL_JUMP_BRAKE, '🦘 跳躍ボタン'],
+  ],
+  plan_d: [
+    ['狙って攻撃', '🔫 攻撃ボタンをドラッグして照準＆射撃'],
+    [LABEL_JUMP_BRAKE, '🦘 右ボタン / 左サブ跳躍 / 左ダブルタップ'],
+  ],
+};
+
 /** プリセットごとのスマホ用タッチ操作ガイド */
 const TOUCH_CONTROL_HELP_ROWS: Record<ControlPreset, ControlHelpRow[]> = {
   type1: [
@@ -76,14 +93,24 @@ const PICKUP_HELP_ITEMS: PickupHelpItem[] = [
 ];
 
 /**
- * 操作プリセット・表示デバイスに応じた操作ガイド行を返す
+ * 操作プリセット・表示デバイス・スマホ操作方式に応じた操作ガイド行を返す
  * @param preset 操作プリセット
  * @param isTouchDevice スマホ等のタッチデバイスの場合は true
+ * @param touchMode スマホ操作方式（案A / 案B / 案D）
  * @returns 操作名とキー・操作方法の行
  */
-export function getControlHelpRows(preset: ControlPreset, isTouchDevice = false): ControlHelpRow[] {
-  const table = isTouchDevice ? TOUCH_CONTROL_HELP_ROWS : CONTROL_HELP_ROWS;
-  return table[preset] ?? table.type1;
+export function getControlHelpRows(
+  preset: ControlPreset,
+  isTouchDevice = false,
+  touchMode: TouchControlMode = 'plan_a',
+): ControlHelpRow[] {
+  if (!isTouchDevice) {
+    return CONTROL_HELP_ROWS[preset] ?? CONTROL_HELP_ROWS.type1;
+  }
+  const baseRows = TOUCH_CONTROL_HELP_ROWS[preset] ?? TOUCH_CONTROL_HELP_ROWS.type1;
+  if (touchMode === 'plan_a') return baseRows;
+  const modeRows = TOUCH_MODE_ACTION_ROWS[touchMode];
+  return [baseRows[0], ...modeRows, ...baseRows.slice(3)];
 }
 
 /**

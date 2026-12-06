@@ -46,6 +46,7 @@ describe('GTA2風ロケット噴射VFX (RocketTrailVfx)', () => {
     });
     expect(lights).toHaveLength(4);
     expect(lights[0].intensity).toBeGreaterThan(0);
+    expect(lights[0].position.y).toBeCloseTo(0.9 + 0.8);
     expect(lights[1].intensity).toBe(0);
 
     // ロケット消滅時はスロットが非表示・消灯されること
