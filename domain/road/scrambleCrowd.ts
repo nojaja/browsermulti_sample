@@ -45,7 +45,7 @@ export const CROWD_MAX_PER_JUNCTION = 20;
 /** 人だまりの広がり（中心からの半径の上限）[m] */
 export const CROWD_SPREAD = 2.4;
 /** 歩き出しの遅れの上限 [s]（全員が同時に動き出さないように） */
-export const CROWD_RELEASE_STAGGER = 0.9;
+export const CROWD_RELEASE_STAGGER = 0.6;
 /** 人だまりの位置の候補を 1 人あたり試す数 */
 const SLOT_TRIES_PER_PERSON = 6;
 /** 横断を打ち切る時間 [s]（車道に出られないまま歩き続けないように） */

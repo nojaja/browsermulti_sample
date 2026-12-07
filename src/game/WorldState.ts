@@ -1,3 +1,5 @@
+import type { EntrancePlacement } from '../../domain/placement/streetDressing';
+import { getProjectStreetFront } from '../../domain/placement/streetFront';
 import { getConstructionSites, type LaneClosure } from '../../domain/road/constructionSites';
 import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
@@ -164,6 +166,8 @@ export class WorldState implements IWorldState {
   readonly vehiclePhysics: VehiclePhysicsSystem;
   readonly combat: CombatSystem;
   readonly npcManager: NpcVehicleManager;
+  /** 店の入口（日除けの下の扉。歩行者 NPC が出てくる。Phase 7 フィードバック） */
+  readonly streetEntrances: readonly EntrancePlacement[];
 
   elapsedSec = 0;
   private latestInputs = new Map<string, PlayerInputState>();
@@ -192,6 +196,7 @@ export class WorldState implements IWorldState {
     this.vehiclePool = new VehiclePool({ biomes: v3Project?.spec.biomes });
     this.laneNetwork = v3Project ? getProjectLaneNetwork(v3Project) : null;
     this.laneClosures = initialLaneClosures(this.laneNetwork, v3Project);
+    this.streetEntrances = v3Project ? getProjectStreetFront(v3Project).entrances : [];
     this.roadSurfaces = v3Project && v3Project.terrainCells.length > 0 ? getProjectRoadSurfaces(v3Project) : null;
     this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values(), {
       terrain: v3Project && v3Project.terrainCells.length > 0 ? getProjectTerrainSurface(v3Project) : null,

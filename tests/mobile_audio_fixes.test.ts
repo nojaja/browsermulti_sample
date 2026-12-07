@@ -1,9 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { InputManager, InputAction } from '../src/input/InputManager';
-import { TouchOverlay } from '../src/input/TouchOverlay';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine } from '../src/engine/AudioEngine';
+import { InputAction, InputManager } from '../src/input/InputManager';
+import { TouchOverlay } from '../src/input/TouchOverlay';
 
 describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
   describe('1. モバイルモード「乗車」ボタン', () => {
@@ -42,7 +42,7 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       const input = new InputManager();
       const overlay = new TouchOverlay(input);
       const reverseBtn = Array.from(overlay.root.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('後進')
+        b.textContent?.includes('後進'),
       );
       expect(reverseBtn).toBeDefined();
 
@@ -219,9 +219,7 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       };
 
       (globalThis as Record<string, unknown>).AudioContext = undefined;
-      (globalThis as Record<string, unknown>).webkitAudioContext = vi.fn(function () {
-        return mockCtx;
-      });
+      (globalThis as Record<string, unknown>).webkitAudioContext = vi.fn(() => mockCtx);
 
       const audio = new AudioEngine();
       audio.unlock();
@@ -277,9 +275,7 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
         createBufferSource: () => ({ buffer: null, loop: false, connect: connectSpy, start: startSpy }),
       };
 
-      (globalThis as Record<string, unknown>).AudioContext = vi.fn(function () {
-        return mockCtx;
-      });
+      (globalThis as Record<string, unknown>).AudioContext = vi.fn(() => mockCtx);
       vi.stubGlobal(
         'fetch',
         vi.fn().mockResolvedValue({
@@ -292,7 +288,7 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
            * @returns 8 バイトの空 ArrayBuffer
            */
           arrayBuffer: async () => new ArrayBuffer(8),
-        })
+        }),
       );
 
       const audio = new AudioEngine();
@@ -343,9 +339,7 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
          */
         createBufferSource: () => ({ buffer: null, connect: vi.fn().mockReturnThis(), start: vi.fn() }),
       };
-      (globalThis as Record<string, unknown>).AudioContext = vi.fn(function () {
-        return mockCtx;
-      });
+      (globalThis as Record<string, unknown>).AudioContext = vi.fn(() => mockCtx);
 
       try {
         const audio = new AudioEngine();

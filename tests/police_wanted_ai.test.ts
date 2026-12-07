@@ -660,10 +660,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
       ) {
         if (cop1.y > pCar.y + 1.0) sawOvertakeRight = true;
       }
-      if (
-        cop1.aiDriver?.policeTacticalState === 'CUT_IN_BLOCK' ||
-        cop1.aiDriver?.policeTacticalState === 'PIN_HOLD'
-      ) {
+      if (cop1.aiDriver?.policeTacticalState === 'CUT_IN_BLOCK' || cop1.aiDriver?.policeTacticalState === 'PIN_HOLD') {
         sawCutInOrPin = true;
       }
     }

@@ -70,5 +70,4 @@ describe('マスターデータ仕様 (master_game_spec.md)', () => {
     expect(WANTED_LEVELS[5].level).toBe(6);
     expect(WANTED_LEVELS[5].crimeScoreThreshold).toBe(2400);
   });
-
 });

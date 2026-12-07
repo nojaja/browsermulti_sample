@@ -1,11 +1,19 @@
 import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { collectCrowRoostCandidates } from '../domain/placement/crowRoosts';
+import {
+  CROW_GAP_CLEARANCE,
+  CROW_GAP_NEIGHBOR_RADIUS,
+  collectCrowRoostCandidates,
+  collectGapRoosts,
+} from '../domain/placement/crowRoosts';
 import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
-import { hasFlatRoof } from '../domain/placement/rooftopPlan';
-import { roofTopZ } from '../domain/placement/roofRings';
-import { sampleSidewalkFrontage } from '../domain/placement/sidewalkFrontage';
 import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../domain/placement/projectedShadow';
+import { roofTopZ } from '../domain/placement/roofRings';
+import { hasFlatRoof } from '../domain/placement/rooftopPlan';
+import { sampleSidewalkFrontage } from '../domain/placement/sidewalkFrontage';
+import { planTactilePaving } from '../domain/placement/tactilePaving';
+import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
+import { getPlayableWorldBounds } from '../domain/schema/mapSchema';
 import {
   CROW_AWAY_DISTANCE,
   CROW_CRUISE_RISE,
@@ -29,7 +37,9 @@ import {
   selectCrowRoosts,
   updateCrowFlock,
 } from '../domain/vfx/crows';
+import { createCrowActorSource } from '../src/app/CrowActorSource';
 import {
+  CROW_FLOCK_COUNT,
   CROW_FRAME_GLSL,
   CROW_TEXTURE_CELL,
   CROW_TEXTURE_FRAMES,
@@ -38,8 +48,6 @@ import {
   createCrowGeometry,
   createCrowTextureData,
 } from '../src/engine/CrowFlockRenderer';
-import { createCrowActorSource } from '../src/app/CrowActorSource';
-import { getPlayableWorldBounds } from '../domain/schema/mapSchema';
 import { readTestMapProject } from './helpers/testMaps';
 
 /** 止まり場 2 か所（屋上と街路） */
@@ -268,7 +276,7 @@ describe('カラスの描画（§9.1）', () => {
 });
 
 describe('カラスの止まり場の候補（§9.1）', () => {
-  it('陸屋根の屋上（縁の内側、屋上面の高さ）と歩道の中央を候補にする', () => {
+  it('陸屋根の屋上（縁の内側、屋上面の高さ）と歩道を候補にする', () => {
     const project = readTestMapProject('shibuya');
     const env = buildProceduralEnvironment(project);
     const frontage = sampleSidewalkFrontage(project, 40, 8);
@@ -281,6 +289,69 @@ describe('カラスの止まり場の候補（§9.1）', () => {
       const b = flat.find((f) => Math.abs(roofTopZ(f) - c.z) < 1e-9 && Math.abs(f.collisionParts[0].y - c.y) < 1e-9);
       expect(b).toBeDefined();
     }
+  });
+});
+
+describe('歩道の止まり場と点字ブロック（Phase 7 フィードバック）', () => {
+  it('歩道の止まり場は中央の点字ブロックの上に重ならず、ブロックの上面より高い', () => {
+    const project = readTestMapProject('shibuya');
+    const frontage = sampleSidewalkFrontage(project, 40, 8);
+    const list = collectCrowRoostCandidates([], frontage, () => 1);
+    const tiles = planTactilePaving(project, getProjectRoadSurfaces(project), () => 1);
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const c of list) {
+      expect(c.z).toBeGreaterThan(tiles[0].z);
+      const onTile = tiles.some((t) => {
+        const dx = c.x - t.x;
+        const dy = c.y - t.y;
+        const a = Math.abs(dx * Math.cos(t.angle) + dy * Math.sin(t.angle));
+        const b = Math.abs(-dx * Math.sin(t.angle) + dy * Math.cos(t.angle));
+        return a <= t.length / 2 && b <= t.width / 2;
+      });
+      expect(onTile).toBe(false);
+    }
+  });
+});
+
+describe('ビルの間の空き地の止まり場（Phase 7 フィードバック）', () => {
+  const project = readTestMapProject('shibuya');
+  const env = buildProceduralEnvironment(project);
+  const surfaces = getProjectRoadSurfaces(project);
+  const gaps = collectGapRoosts(env.buildings, surfaces, () => 1);
+
+  /**
+   * 点と建物の衝突矩形の距離
+   * @param x X
+   * @param y Y
+   * @param p 矩形（中心と幅・奥行き）
+   * @param p.x 中心 X
+   * @param p.y 中心 Y
+   * @param p.w 幅
+   * @param p.d 奥行き
+   * @returns 距離
+   */
+  const distToPart = (x: number, y: number, p: { x: number; y: number; w: number; d: number }) =>
+    Math.hypot(Math.max(0, Math.abs(x - p.x) - p.w / 2), Math.max(0, Math.abs(y - p.y) - p.d / 2));
+
+  it('車道・歩道でなく、建物から少し離れ、2 棟以上の建物に挟まれた地面を候補にする', () => {
+    expect(gaps.length).toBeGreaterThan(10);
+    for (const g of gaps.slice(0, 60)) {
+      expect(surfaces.isRoad(g.x, g.y)).toBe(false);
+      expect(surfaces.isSidewalk(g.x, g.y)).toBe(false);
+      let near = 0;
+      for (const b of env.buildings) {
+        const d = Math.min(...b.collisionParts.map((p) => distToPart(g.x, g.y, p)));
+        expect(d).toBeGreaterThanOrEqual(CROW_GAP_CLEARANCE - 1e-9);
+        if (d <= CROW_GAP_NEIGHBOR_RADIUS) near++;
+      }
+      expect(near).toBeGreaterThanOrEqual(2);
+      expect(g.z).toBeCloseTo(g.groundZ + 0.02);
+    }
+  });
+
+  it('群れの数を増やし、街なかで見つけやすくする', () => {
+    expect(CROW_FLOCK_COUNT).toBeGreaterThanOrEqual(14);
+    expect(CROW_ROOST_MIN_SPACING).toBeLessThanOrEqual(35);
   });
 });
 

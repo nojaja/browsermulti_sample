@@ -1,7 +1,7 @@
-import { TERRAIN_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { generateCityMap, TileType } from '../src/map/MapData';
 import { lintCityMap } from '../src/map/MapLinter';
+import { TERRAIN_TEST_MAP } from './helpers/testMaps';
 
 describe('MapLinter (yamanote_map_generation_spec.md 4.3節)', () => {
   it('道路が全連結のマップは検証をパスし、未接続の道路があってもスポーン安全性は検証できる', () => {

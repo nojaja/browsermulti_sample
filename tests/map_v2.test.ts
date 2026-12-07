@@ -1,4 +1,3 @@
-import { TERRAIN_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import {
   type BlockArchetype,
@@ -9,6 +8,7 @@ import {
   TileType,
   type TopologyData,
 } from '../src/map/MapData';
+import { TERRAIN_TEST_MAP } from './helpers/testMaps';
 
 describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
   it('非破壊3層アーキテクチャ: Layer 1/2/3 を保持し、Layer 2 の街区上書きや Layer 3 の手動パッチで再コンパイルできる', () => {

@@ -21,11 +21,11 @@ import {
   scrambleDiagonals,
   stepCrowdCrossing,
 } from '../../../domain/road/scrambleCrowd';
+import { pedestrianLampAt } from '../../../domain/road/signalTiming';
 import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
 import type { TrafficLightZone } from '../../map/MapData';
 import { MAX_AMBIENT_PEDS, PED_DESPAWN_DISTANCE } from '../config/npcConfig';
 import type { NpcPedestrian, IWorldState as WorldState } from '../WorldTypes';
-import { isScramblePedestrianPhase } from './RoadNavigation';
 
 /** 人だまりを補充する間隔 [s] */
 export const CROWD_UPDATE_INTERVAL = 0.5;
@@ -143,7 +143,7 @@ export class ScrambleCrowdSystem {
    */
   private refill(j: CrowdJunction): void {
     if (!this.isNearPlayer(j.tl.x, j.tl.y)) return;
-    if (isScramblePedestrianPhase(j.tl, this.world.elapsedSec)) return;
+    if (pedestrianLampAt(j.tl, this.world.elapsedSec, 0) !== 'stop') return;
     let quota = this.quotaFor(j.tl.id);
     const n = j.corners.length;
     // 1 回の補充では 1 つの角に 1 人ずつ（まとめて湧かせない）。始める角は回ごとにずらす
@@ -292,7 +292,8 @@ export class ScrambleCrowdSystem {
     }
     ped.vx = 0;
     ped.vy = 0;
-    if (!isScramblePedestrianPhase(tl, this.world.elapsedSec)) return true;
+    // 歩行者用の青（点滅していない間）だけ渡り始める。青の途中に着いた人もそのまま渡り、点滅・赤なら次の青を待つ
+    if (pedestrianLampAt(tl, this.world.elapsedSec, 0) !== 'walk') return true;
     ped.crowdDelay = (ped.crowdDelay ?? 0) - dt;
     if (ped.crowdDelay > 0) return true;
     ped.state = 'walk';

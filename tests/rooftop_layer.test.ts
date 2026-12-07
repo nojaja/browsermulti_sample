@@ -1,4 +1,3 @@
-import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
@@ -18,6 +17,7 @@ import {
   ROOFTOP_WHITE_UV,
 } from '../src/map/ProceduralMeshBuilder';
 import type { RooftopOptions } from '../src/map/RooftopLayer';
+import { readTestMapProject } from './helpers/testMaps';
 
 /**
  * 試験用の箱ビル

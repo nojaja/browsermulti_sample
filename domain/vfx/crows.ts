@@ -81,14 +81,14 @@ export const CROW_CRUISE_RISE = 22;
 /** 止まり場からこれだけ離れたら画面外とみなして消す [m] */
 export const CROW_AWAY_DISTANCE = 110;
 /** 再出現までの時間 [s] */
-export const CROW_RESPAWN_MIN = 15;
-export const CROW_RESPAWN_MAX = 35;
+export const CROW_RESPAWN_MIN = 8;
+export const CROW_RESPAWN_MAX = 20;
 /** 再出現する止まり場の周りに車両・人物がいてはいけない半径 [m] */
 export const CROW_RESPAWN_CLEAR_RADIUS = 40;
 /** 羽ばたきの速さ [回/s] */
 export const CROW_FLAP_HZ = 5;
 /** 止まり場どうしの最小間隔 [m] */
-export const CROW_ROOST_MIN_SPACING = 60;
+export const CROW_ROOST_MIN_SPACING = 30;
 
 /** 最寄りの車両・人物の位置の出力先 */
 export interface CrowThreat {

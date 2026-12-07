@@ -10,9 +10,12 @@ import type { ShadowCaster } from '../../domain/placement/projectedShadow';
 import {
   AWNING_COLORS,
   type AwningPlacement,
+  ENTRANCE_HEIGHT,
+  type EntrancePlacement,
   FLAG_COLORS,
   type FlagPlacement,
 } from '../../domain/placement/streetDressing';
+import type { TactileTile } from '../../domain/placement/tactilePaving';
 import { attachShellWindShader, type ShellSway, type WindUniform } from './ProceduralMeshBuilder';
 
 /** 日除けの縞の幅 [m] */
@@ -28,6 +31,12 @@ export const FLAG_CLOTH_TOP = 2.9;
 export const FLAG_CLOTH_BOTTOM = 1.0;
 /** 竿の色 */
 const POLE_COLOR = new THREE.Color(0x8a8f96);
+/** 入口の扉のガラス・枠の色 */
+const DOOR_GLASS = new THREE.Color(0x1d2a33);
+const DOOR_FRAME = new THREE.Color(0xb8bcc0);
+/** 入口の扉を壁から離す距離・枠の太さ [m] */
+const DOOR_WALL_OFFSET = 0.04;
+const DOOR_FRAME_WIDTH = 0.08;
 /** 縞の白 */
 const STRIPE_WHITE = new THREE.Color(0xf4f1ea);
 
@@ -81,6 +90,79 @@ export function pushQuad(
   pushTri(sink, [a, c, d], color);
 }
 
+/** 向きのある直方体（中心・高さの範囲・向き・長さ・幅） */
+export interface OrientedBox {
+  x: number;
+  y: number;
+  z0: number;
+  z1: number;
+  /** 長さの向き [rad] */
+  angle: number;
+  length: number;
+  width: number;
+}
+
+/**
+ * 直方体の 4 隅（地面に平行な断面）
+ * @param b 直方体
+ * @returns 4 隅
+ */
+export function boxCorners(b: OrientedBox): Array<[number, number]> {
+  const ax = Math.cos(b.angle) * (b.length / 2);
+  const ay = Math.sin(b.angle) * (b.length / 2);
+  const nx = -Math.sin(b.angle) * (b.width / 2);
+  const ny = Math.cos(b.angle) * (b.width / 2);
+  return [
+    [b.x - ax - nx, b.y - ay - ny],
+    [b.x + ax - nx, b.y + ay - ny],
+    [b.x + ax + nx, b.y + ay + ny],
+    [b.x - ax + nx, b.y - ay + ny],
+  ];
+}
+
+/**
+ * 直方体を書く（4 つの側面と上面）
+ * @param sink 書き込み先
+ * @param b 直方体
+ * @param color 色
+ */
+export function pushBox(sink: Sink, b: OrientedBox, color: THREE.Color): void {
+  const c = boxCorners(b);
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = c[i];
+    const [bx, by] = c[(i + 1) % 4];
+    pushQuad(sink, [ax, ay, b.z0], [bx, by, b.z0], [bx, by, b.z1], [ax, ay, b.z1], color);
+  }
+  pushQuad(sink, [...c[0], b.z1], [...c[1], b.z1], [...c[2], b.z1], [...c[3], b.z1], color);
+}
+
+/** 点字ブロックの黄色（線形 RGB ではなく見た目の色） */
+export const TACTILE_COLOR: readonly [number, number, number] = [0.93, 0.74, 0.08];
+/** 点状ブロックは少し明るくして線状ブロックと見分ける */
+const TACTILE_DOT_COLOR: readonly [number, number, number] = [0.98, 0.83, 0.2];
+const tactileLine = new THREE.Color().setRGB(...TACTILE_COLOR);
+const tactileDot = new THREE.Color().setRGB(...TACTILE_DOT_COLOR);
+
+/**
+ * 点字ブロックを 1 枚書く（歩道面の上の平らな矩形）
+ * @param sink 書き込み先
+ * @param t 点字ブロック
+ */
+export function pushTactile(sink: Sink, t: TactileTile): void {
+  const ax = Math.cos(t.angle) * (t.length / 2);
+  const ay = Math.sin(t.angle) * (t.length / 2);
+  const nx = -Math.sin(t.angle) * (t.width / 2);
+  const ny = Math.cos(t.angle) * (t.width / 2);
+  pushQuad(
+    sink,
+    [t.x - ax - nx, t.y - ay - ny, t.z],
+    [t.x + ax - nx, t.y + ay - ny, t.z],
+    [t.x + ax + nx, t.y + ay + ny, t.z],
+    [t.x - ax + nx, t.y - ay + ny, t.z],
+    t.kind === 'dot' ? tactileDot : tactileLine,
+  );
+}
+
 /**
  * 日除けを 1 つ書く（壁から先端へ下がる布の屋根と先端の垂れ幕。縞は幅方向に分ける）
  * @param sink 書き込み先
@@ -105,6 +187,52 @@ export function pushAwning(sink: Sink, a: AwningPlacement): void {
     pushQuad(sink, w0, w1, f1, f0, color);
     pushQuad(sink, f0, f1, [f1[0], f1[1], a.zBottom], [f0[0], f0[1], a.zBottom], color);
   }
+}
+
+/**
+ * 入口を 1 つ書く（壁のすぐ前に、枠の中に暗いガラスの両開きの扉）
+ * @param sink 書き込み先
+ * @param e 入口
+ */
+export function pushEntrance(sink: Sink, e: EntrancePlacement): void {
+  const ox = Math.cos(e.angle);
+  const oy = Math.sin(e.angle);
+  const tx = -oy;
+  const ty = ox;
+  /**
+   * 壁に沿った位置 s・高さ z の点（壁の外へ d）
+   * @param s 壁に沿った位置
+   * @param z 床からの高さ
+   * @param d 壁からの距離
+   * @returns 点
+   */
+  const pt = (s: number, z: number, d: number): [number, number, number] => [
+    e.x + tx * s + ox * d,
+    e.y + ty * s + oy * d,
+    e.floorZ + z,
+  ];
+  const h = e.width / 2;
+  const f = DOOR_FRAME_WIDTH;
+  const d = DOOR_WALL_OFFSET;
+  pushQuad(sink, pt(-h, 0, d), pt(h, 0, d), pt(h, ENTRANCE_HEIGHT, d), pt(-h, ENTRANCE_HEIGHT, d), DOOR_FRAME);
+  const g = d + 0.01;
+  // 両開きの 2 枚のガラス（真ん中の縦枠を残す）
+  pushQuad(
+    sink,
+    pt(-h + f, 0.02, g),
+    pt(-f / 2, 0.02, g),
+    pt(-f / 2, ENTRANCE_HEIGHT - f, g),
+    pt(-h + f, ENTRANCE_HEIGHT - f, g),
+    DOOR_GLASS,
+  );
+  pushQuad(
+    sink,
+    pt(f / 2, 0.02, g),
+    pt(h - f, 0.02, g),
+    pt(h - f, ENTRANCE_HEIGHT - f, g),
+    pt(f / 2, ENTRANCE_HEIGHT - f, g),
+    DOOR_GLASS,
+  );
 }
 
 /**
@@ -141,14 +269,24 @@ export function pushFlagPole(sink: Sink, f: FlagPlacement): void {
  * 日除けと竿の静的メッシュ（チャンクに 1 つ）
  * @param awnings 日除け
  * @param flags のぼり旗
+ * @param tactile 点字ブロック
+ * @param entrances 日除けの下の入口
  * @returns メッシュ（何も無ければ null）
  */
-export function buildAwningAndPoleMesh(awnings: AwningPlacement[], flags: FlagPlacement[]): THREE.Mesh | null {
-  if (awnings.length === 0 && flags.length === 0) return null;
+export function buildAwningAndPoleMesh(
+  awnings: AwningPlacement[],
+  flags: FlagPlacement[],
+  tactile: readonly TactileTile[] = [],
+  entrances: readonly EntrancePlacement[] = [],
+): THREE.Mesh | null {
+  if (awnings.length === 0 && flags.length === 0 && tactile.length === 0) return null;
   const sink: Sink = { pos: [], col: [] };
   for (const a of awnings) pushAwning(sink, a);
+  for (const e of entrances) pushEntrance(sink, e);
   for (const f of flags) pushFlagPole(sink, f);
-  return sinkToMesh(sink, 'streetAwnings');
+  for (const t of tactile) pushTactile(sink, t);
+  // 点字ブロックだけのチャンクは名前を分ける（日除け・旗を描かない設定でも歩道の一部として描く）
+  return sinkToMesh(sink, awnings.length + flags.length > 0 ? 'streetAwnings' : 'sidewalkTactile');
 }
 
 /**

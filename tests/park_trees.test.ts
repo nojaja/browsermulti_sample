@@ -1,4 +1,3 @@
-import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -34,6 +33,7 @@ import {
   VEGETATION_SHADOW_ALPHA_TEST,
   WORLD_SHADOW_OPACITY,
 } from '../src/map/WorldShadowBuilder';
+import { readTestMapProject } from './helpers/testMaps';
 
 /**
  * 高さ 2m の平らな地面

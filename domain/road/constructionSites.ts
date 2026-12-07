@@ -237,24 +237,22 @@ export function isLaneRangeClosed(
 }
 
 /** 工事現場の小物の種類 */
-export type ConstructionPropKind = 'cone' | 'barricade' | 'hoarding';
+export type ConstructionPropKind = 'cone' | 'barricade';
 
-/** 工事現場の小物（カラーコーン・バリケード・仮囲いの板） */
+/** 工事現場の小物（カラーコーン・バリケード） */
 export interface ConstructionProp {
   kind: ConstructionPropKind;
   x: number;
   y: number;
   /** 向き（車線の進行方向）[rad] */
   heading: number;
-  /** 進行方向の長さ・横幅 [m]（仮囲いの板の大きさ。コーン・バリケードは既定の大きさ） */
+  /** 進行方向の長さ・横幅 [m]（バリケードは車線を横切る幅） */
   length: number;
   width: number;
 }
 
 /** カラーコーンの間隔 [m] */
 export const CONE_SPACING = 2;
-/** 仮囲いの、作業帯の端からの内側への余白 [m] */
-const HOARDING_MARGIN = 0.5;
 
 /**
  * 車線の中心から横へずらした点
@@ -271,7 +269,7 @@ function offsetPoint(path: LanePath, s: number, lateral: number): { x: number; y
 /**
  * 1 か所の工事現場の小物
  * 手前は路肩側から車線の中ほどへ斜めに並ぶカラーコーン（テーパー）、作業帯の車道側はコーンの列、
- * 両端にバリケード、作業帯の中に仮囲い（白い板の箱）を置く。
+ * 両端にバリケードを置く。
  * @param path 車線
  * @param site 工事現場
  * @returns 小物
@@ -300,14 +298,5 @@ export function constructionSiteProps(path: LanePath, site: ConstructionSite): C
     const p = offsetPoint(path, s, 0);
     out.push({ kind: 'barricade', x: p.x, y: p.y, heading: p.heading, length: 0.5, width: site.laneWidth - 1.2 });
   }
-  const mid = offsetPoint(path, (site.s0 + site.s1) / 2, 0.2 * site.curbSign);
-  out.push({
-    kind: 'hoarding',
-    x: mid.x,
-    y: mid.y,
-    heading: mid.heading,
-    length: CONSTRUCTION_WORK_LENGTH - 2 * (1 + HOARDING_MARGIN),
-    width: site.laneWidth - 1.6,
-  });
   return out;
 }

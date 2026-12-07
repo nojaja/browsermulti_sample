@@ -33,7 +33,8 @@ export type GraphicsFeatureName =
   | 'collisionDebris'
   | 'crows'
   | 'streetDressing'
-  | 'crowdWave';
+  | 'crowdWave'
+  | 'japaneseSignals';
 
 /** 描画機能ごとの有効・無効 */
 export type GraphicsFeatures = Record<GraphicsFeatureName, boolean>;
@@ -63,6 +64,7 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     crows: false,
     streetDressing: false,
     crowdWave: false,
+    japaneseSignals: true,
   },
   medium: {
     heightHaze: true,
@@ -87,6 +89,7 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     crows: true,
     streetDressing: true,
     crowdWave: true,
+    japaneseSignals: true,
   },
   high: {
     heightHaze: true,
@@ -111,6 +114,7 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     crows: true,
     streetDressing: true,
     crowdWave: true,
+    japaneseSignals: true,
   },
 };
 
@@ -249,6 +253,8 @@ export interface SceneFeatureOptions {
   streetDressing: boolean;
   /** カラスの止まり場の候補を求めるか（§9.1） */
   crowRoosts: boolean;
+  /** 日本の信号機（柱・灯器・灯火）をプロシージャルに描くか（Phase 7 フィードバック） */
+  japaneseSignals: boolean;
 }
 
 /**
@@ -266,6 +272,7 @@ export function toSceneFeatureOptions(f: GraphicsFeatures, quality: string): Sce
     parkTrees: f.parkTrees,
     streetDressing: f.streetDressing,
     crowRoosts: f.crows,
+    japaneseSignals: f.japaneseSignals,
   };
 }
 

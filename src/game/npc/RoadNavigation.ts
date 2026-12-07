@@ -1,3 +1,4 @@
+import { SCRAMBLE_PED_PHASE_START, signalPhaseSec, vehicleLampAt } from '../../../domain/road/signalTiming';
 import {
   type CityMapData,
   ROAD_ARROW_DOWN,
@@ -134,16 +135,8 @@ export function chooseNextDirectionAngle(
  * @returns 信号状態（'green' または 'red'）
  */
 export function getTrafficLightState(tl: TrafficLightZone, elapsedSec: number, headingAngle: number): 'green' | 'red' {
-  const cycle = Math.max(2, tl.cycleSec);
-  const phase = (((elapsedSec - tl.phaseOffsetSec) % cycle) + cycle) % cycle;
-  const isHeadingEW = Math.abs(Math.cos(headingAngle)) >= Math.abs(Math.sin(headingAngle));
-  if (tl.isScramble) {
-    if (phase >= cycle * 0.7) return 'red';
-    const isEastWestGreen = phase < cycle * 0.35;
-    return isHeadingEW === isEastWestGreen ? 'green' : 'red';
-  }
-  const isEastWestGreen = phase < cycle * 0.5;
-  return isHeadingEW === isEastWestGreen ? 'green' : 'red';
+  // 黄は走行の判定では青として扱う（灯火の表示だけ黄。domain/road/signalTiming.ts）
+  return vehicleLampAt(tl, elapsedSec, headingAngle) === 'red' ? 'red' : 'green';
 }
 
 /**
@@ -154,9 +147,7 @@ export function getTrafficLightState(tl: TrafficLightZone, elapsedSec: number, h
  */
 export function isScramblePedestrianPhase(tl: TrafficLightZone, elapsedSec: number): boolean {
   if (!tl.isScramble) return false;
-  const cycle = Math.max(2, tl.cycleSec);
-  const phase = (((elapsedSec - tl.phaseOffsetSec) % cycle) + cycle) % cycle;
-  return phase >= cycle * 0.7;
+  return signalPhaseSec(tl, elapsedSec) >= Math.max(2, tl.cycleSec) * SCRAMBLE_PED_PHASE_START;
 }
 
 /**

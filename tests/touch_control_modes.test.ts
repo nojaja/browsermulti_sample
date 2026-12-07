@@ -7,9 +7,9 @@ import { CombatSystem } from '../src/game/systems/CombatSystem';
 import { WorldState } from '../src/game/WorldState';
 import { getControlHelpRows } from '../src/input/controlHelp';
 import { InputAction, InputManager, normalizeControlPreset } from '../src/input/InputManager';
-import { normalizeTouchControlMode, TouchOverlay, type TouchControlMode } from '../src/input/TouchOverlay';
-import { resolveHotbarHud } from '../src/ui/ScoreHudController';
+import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '../src/input/TouchOverlay';
 import { FloatingScorePool } from '../src/ui/FloatingScorePool';
+import { resolveHotbarHud } from '../src/ui/ScoreHudController';
 import { WorldHudRenderer } from '../src/ui/WorldHudRenderer';
 
 const SUB_JUMP_SELECTOR = '.touch-btn-jump-sub';
@@ -487,7 +487,9 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       );
       expect(planEJumpLabelBlock).not.toBeNull();
       expect(planEJumpLabelBlock![1]).toMatch(/font-size:\s*0\.62rem/);
-      const planEJumpKnobBlock = css.match(/\.touch-overlay\.is-plan-e\.is-in-vehicle\s+\.touch-jump-knob\s*\{([^}]*)\}/);
+      const planEJumpKnobBlock = css.match(
+        /\.touch-overlay\.is-plan-e\.is-in-vehicle\s+\.touch-jump-knob\s*\{([^}]*)\}/,
+      );
       expect(planEJumpKnobBlock).not.toBeNull();
       expect(planEJumpKnobBlock![1]).toMatch(/width:\s*44px/);
       expect(planEJumpKnobBlock![1]).toMatch(/height:\s*18px/);

@@ -314,13 +314,7 @@ describe('エディタ 3D 簡易プレビューのカメラ', () => {
     expect(topRight!.y).toBeLessThan(400);
 
     // 地形高さがある場合はその高さの平面と交差する位置へ補正される
-    const elevated = pickPreviewGroundPoint(
-      cam,
-      400,
-      450,
-      { left: 0, top: 0, width: 800, height: 600 },
-      () => 10,
-    );
+    const elevated = pickPreviewGroundPoint(cam, 400, 450, { left: 0, top: 0, width: 800, height: 600 }, () => 10);
     const flat = pickPreviewGroundPoint(cam, 400, 450, { left: 0, top: 0, width: 800, height: 600 });
     expect(elevated).not.toBeNull();
     expect(elevated!.y).toBeGreaterThan(flat!.y);

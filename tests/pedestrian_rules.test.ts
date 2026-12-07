@@ -45,7 +45,7 @@ describe('歩行者は車道を避け、横断歩道でだけ渡る', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const tl = findTrafficLightAt(world.map, C, C);
     if (!tl) throw new Error('信号がありません');
-    world.elapsedSec = tl.phaseOffsetSec + 6.2; // 東西の車両が赤 = 東の枝を横切る歩行者が青
+    world.elapsedSec = tl.phaseOffsetSec + tl.cycleSec / 2 + 0.2; // 東西の車両が赤 = 東の枝を横切る歩行者が青
     expect(getTrafficLightState(tl, world.elapsedSec, 0)).toBe('red');
     const cw = eastCrosswalk(world);
     const ped = world.npcManager.spawnPedestrian('civilian', cw.x, C - SIDEWALK_MID);
@@ -63,7 +63,7 @@ describe('歩行者は車道を避け、横断歩道でだけ渡る', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const tl = findTrafficLightAt(world.map, C, C);
     if (!tl) throw new Error('信号がありません');
-    world.elapsedSec = tl.phaseOffsetSec + 12.2; // 東西の車両が青 = 東の枝を横切る歩行者は赤（あと約 5.8 秒）
+    world.elapsedSec = tl.phaseOffsetSec + tl.cycleSec * 1.5 - 5.8; // 東西の車両が青 = 東の枝を横切る歩行者は赤（あと 5.8 秒）
     const cw = eastCrosswalk(world);
     const ped = world.npcManager.spawnPedestrian('civilian', cw.x, C - SIDEWALK_MID);
     ped.angle = Math.PI / 2;

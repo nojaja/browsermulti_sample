@@ -11,6 +11,7 @@ import {
   scrambleDiagonals,
   stepCrowdCrossing,
 } from '../domain/road/scrambleCrowd';
+import { PED_BLINK_SEC } from '../domain/road/signalTiming';
 import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
 import { CROWD_RESERVE_PER_JUNCTION } from '../src/game/npc/ScrambleCrowd';
 import { WorldState } from '../src/game/WorldState';
@@ -204,6 +205,50 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
     const left = world.npcManager.pedestrians.filter((p) => ids.has(p.id) && p.alive);
     expect(left.length).toBeLessThan(ids.size);
     expect(left.filter((p) => p.crowdRetired && world.isOutsideAllPlayersVisibility(p.x, p.y))).toHaveLength(0);
+  });
+
+  it('4 隅の人だまりは歩行者用の青になってから揃って（遅れの上限以内に）歩き出す', () => {
+    const { world, tl } = setup(true, 50);
+    const pedPhaseAt = tl.cycleSec * 0.7 - tl.phaseOffsetSec;
+    run(world, pedPhaseAt - 0.2);
+    const waiting = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk');
+    const startedAt = new Map<string, number>();
+    const t0 = world.elapsedSec;
+    run(world, 3, () => {
+      for (const p of waiting)
+        if (p.state === 'walk' && !startedAt.has(p.id)) startedAt.set(p.id, world.elapsedSec - t0);
+    });
+    expect(startedAt.size).toBe(waiting.length);
+    const times = [...startedAt.values()];
+    expect(Math.min(...times)).toBeGreaterThanOrEqual(0.15);
+    expect(Math.max(...times) - Math.min(...times)).toBeLessThanOrEqual(CROWD_RELEASE_STAGGER + 0.1);
+    const quadrants = new Set(waiting.map((p) => `${Math.sign(p.x - tl.x)},${Math.sign(p.y - tl.y)}`));
+    expect(quadrants.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('青の途中に角に着いた人はそのまま渡り、点滅中・赤の間に着いた人は次の青まで待つ', () => {
+    const { world, tl } = setup(true, 50);
+    const pedPhaseAt = tl.cycleSec * 0.7 - tl.phaseOffsetSec;
+    run(world, pedPhaseAt - 0.2);
+    const [ped] = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk');
+    const crowd = world.npcManager.scrambleCrowd;
+    /**
+     * その時刻に待たせ直して 1 回進める
+     * @param at 経過時間
+     * @returns 歩き出したら true
+     */
+    const releasedAt = (at: number): boolean => {
+      world.elapsedSec = at;
+      ped.state = 'wait_crosswalk';
+      ped.crowdCrossing = null;
+      ped.crowdDelay = 0;
+      crowd.updateWaiting(ped, 0.05);
+      return (ped.state as string) === 'walk';
+    };
+    const cycleStart = pedPhaseAt - tl.cycleSec * 0.7;
+    expect(releasedAt(cycleStart + tl.cycleSec * 0.75)).toBe(true);
+    expect(releasedAt(cycleStart + tl.cycleSec - PED_BLINK_SEC + 0.5)).toBe(false);
+    expect(releasedAt(cycleStart + tl.cycleSec * 0.3)).toBe(false);
   });
 
   it('無効なら人だまりを作らない', () => {

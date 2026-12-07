@@ -46,6 +46,32 @@ export interface FlagPlacement {
   color: number;
 }
 
+/** 店の入口（日除けの下の壁の扉。NPC が出てくる。Phase 7 フィードバック） */
+export interface EntrancePlacement {
+  /** 壁の線上の扉の中心 */
+  x: number;
+  y: number;
+  /** 壁の外向きの向き [rad] */
+  angle: number;
+  /** 扉の幅 [m] */
+  width: number;
+  /** 1 階の床の高さ（絶対）[m] */
+  floorZ: number;
+  /** NPC が現れる点（扉の前） */
+  spawnX: number;
+  spawnY: number;
+}
+
+/** スタンド看板（A 型の置き看板。車両で吹き飛ばせる） */
+export interface StandSignPlacement {
+  x: number;
+  y: number;
+  /** 看板の面の向き（外向き）[rad] */
+  angle: number;
+  /** 色の番号（STAND_SIGN_COLORS） */
+  color: number;
+}
+
 /** 車道・歩道の範囲 */
 export interface StreetDressingSurfaces {
   isRoad(x: number, y: number): boolean;
@@ -57,6 +83,18 @@ export const AWNING_COLORS = [0xc0392b, 0x1e7a46, 0x1f4e8c, 0xd35400, 0x7b2d26, 
 /** のぼり旗の色 */
 export const FLAG_COLORS = [0xe53935, 0xfdd835, 0x1e88e5, 0x43a047, 0xffffff, 0xfb8c00] as const;
 
+/** スタンド看板の色 */
+export const STAND_SIGN_COLORS = [0x222222, 0xb71c1c, 0x1b5e20, 0x0d47a1, 0xf9a825] as const;
+/** 入口の扉の幅・高さ [m] */
+export const ENTRANCE_WIDTH = 1.8;
+export const ENTRANCE_HEIGHT = 2.2;
+/** NPC が現れる点の、壁からの距離 [m] */
+export const ENTRANCE_SPAWN_OFFSET = 0.8;
+/** スタンド看板を置く確率（日除けごと） */
+export const STAND_SIGN_CHANCE = 0.8;
+/** スタンド看板の、壁からの距離・扉の端からの距離 [m] */
+export const STAND_SIGN_WALL_OFFSET = 1.0;
+export const STAND_SIGN_DOOR_GAP = 0.7;
 /** 日除けを付ける壁の最小の長さ [m] */
 export const AWNING_MIN_WALL = 4;
 /** 日除けの幅の範囲 [m] */
@@ -190,6 +228,10 @@ export function wallFacesSidewalk(w: FacadeWall, surfaces: StreetDressingSurface
 export interface StreetDressingPlan {
   awnings: AwningPlacement[];
   flags: FlagPlacement[];
+  /** 日除けの下の入口（日除けと同じ数・同じ順） */
+  entrances: EntrancePlacement[];
+  /** 日除けの近くのスタンド看板 */
+  signs: StandSignPlacement[];
 }
 
 /**
@@ -228,6 +270,37 @@ function pushAwning(
     striped: hash01(key[0], key[1], 23) < 0.5,
   });
   return [t - half, t + half];
+}
+
+/**
+ * 日除けの下に入口を付け、その横にスタンド看板を置く（車道に出る看板は置かない）
+ * @param w 壁
+ * @param span 日除けの範囲（0..1）
+ * @param floorZ 1 階の床の高さ
+ * @param key 乱数の鍵
+ * @param surfaces 車道・歩道の範囲
+ * @param plan 出力先
+ */
+function pushEntranceAndSign(
+  w: FacadeWall,
+  span: [number, number],
+  floorZ: number,
+  key: [number, number],
+  surfaces: StreetDressingSurfaces,
+  plan: StreetDressingPlan,
+): void {
+  const t = (span[0] + span[1]) / 2;
+  const angle = Math.atan2(w.ny, w.nx);
+  const [x, y] = wallPoint(w, t, 0);
+  const [spawnX, spawnY] = wallPoint(w, t, ENTRANCE_SPAWN_OFFSET);
+  plan.entrances.push({ x, y, angle, width: ENTRANCE_WIDTH, floorZ, spawnX, spawnY });
+  if (hash01(key[0], key[1], 41) >= STAND_SIGN_CHANCE) return;
+  const side = hash01(key[0], key[1], 43) < 0.5 ? -1 : 1;
+  const ts = t + (side * (ENTRANCE_WIDTH / 2 + STAND_SIGN_DOOR_GAP)) / w.length;
+  if (ts <= 0.02 || ts >= 0.98) return;
+  const [sx, sy] = wallPoint(w, ts, STAND_SIGN_WALL_OFFSET);
+  if (surfaces.isRoad(sx, sy)) return;
+  plan.signs.push({ x: sx, y: sy, angle, color: Math.floor(hash01(key[0], key[1], 47) * STAND_SIGN_COLORS.length) });
 }
 
 /**
@@ -276,7 +349,7 @@ export function planStreetDressing(
   surfaces: StreetDressingSurfaces,
   groundAt: (x: number, y: number) => number,
 ): StreetDressingPlan {
-  const plan: StreetDressingPlan = { awnings: [], flags: [] };
+  const plan: StreetDressingPlan = { awnings: [], flags: [], entrances: [], signs: [] };
   for (const b of buildings) {
     if (b.kind !== 'commercial_building') continue;
     const floor = b.layers.find((l) => l.role === 'ground');
@@ -285,6 +358,7 @@ export function planStreetDressing(
       if (w.length < AWNING_MIN_WALL || !wallFacesSidewalk(w, surfaces)) return;
       const key: [number, number] = [Math.round(b.x * 4) + i * 7919, Math.round(b.y * 4)];
       const span = pushAwning(w, floor.zBottom, key, groundAt, plan.awnings);
+      if (span) pushEntranceAndSign(w, span, floor.zBottom, key, surfaces, plan);
       pushFlags(w, span, key, surfaces, groundAt, plan.flags);
     });
   }

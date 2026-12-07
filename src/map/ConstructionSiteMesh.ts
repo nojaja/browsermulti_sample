@@ -1,16 +1,16 @@
 /**
- * 工事現場の描画（visual_update_daytime_tokyo_spec §9.2）
+ * 工事現場の描画（visual_update_daytime_tokyo_spec §9.2・Phase 7 フィードバック）
  *
- * カラーコーン・バリケード・仮囲いを、チャンクごとに 1 つの静的メッシュ（頂点カラー。日除けと同じマテリアル）にまとめる。
+ * カラーコーン・バリケード・スタンド看板は車両で吹き飛ばせるので、配置物 1 つ分の形（原点・向き 0）を作り、
+ * 描画側（KnockablePropRenderer）が種類ごとに 1 つの InstancedMesh で描く。
  * 小物の配置はドメイン（domain/road/constructionSites.ts）が決め、ここは形を書くだけ。
  */
 
 import * as THREE from 'three';
-import type { ShadowCaster } from '../../domain/placement/projectedShadow';
+import { KNOCKABLE_SHAPES, type KnockableKind } from '../../domain/props/knockableProps';
 import type { ConstructionProp } from '../../domain/road/constructionSites';
-import { pushQuad, type Sink, sinkToMesh } from './StreetDressingMesh';
+import { getAwningMaterial, pushQuad, type Sink } from './StreetDressingMesh';
 
-type GroundFn = (x: number, y: number) => number;
 type P3 = [number, number, number];
 
 /** カラーコーンの高さ・底の半径・先の半径 [m] */
@@ -26,18 +26,20 @@ export const BARRICADE_BOARD_BOTTOM = 0.55;
 export const BARRICADE_BOARD_TOP = 0.85;
 /** バリケードの縞の幅 [m] */
 const BARRICADE_STRIPE = 0.35;
-/** 仮囲いの高さ・下の帯の高さ [m] */
-export const HOARDING_HEIGHT = 1.8;
-const HOARDING_BAND = 0.3;
 
 const ORANGE = new THREE.Color(0xff6a13);
 const WHITE = new THREE.Color(0xf2f2ee);
 const YELLOW = new THREE.Color(0xf6c90e);
 const BLACK = new THREE.Color(0x202020);
 const LEG_GRAY = new THREE.Color(0x707070);
-const HOARD_WHITE = new THREE.Color(0xe8ebee);
-const HOARD_BLUE = new THREE.Color(0x2350a8);
-const DIRT = new THREE.Color(0x8a7360);
+const SIGN_FRAME = new THREE.Color(0xb0b0b0);
+const SIGN_BOARD = new THREE.Color(0xffffff);
+/** スタンド看板の脚の開き（足元の前後の半分）・高さ [m] */
+const SIGN_HALF_DEPTH = 0.2;
+export const SIGN_HEIGHT = 0.9;
+
+/** 形を書く小物（位置・向き・大きさ） */
+type PropFrame = Pick<ConstructionProp, 'x' | 'y' | 'heading' | 'length' | 'width'>;
 
 /**
  * 角錐台の側面を書く
@@ -81,7 +83,7 @@ function pushFrustum(
  * @param p 小物
  * @param z 足元の高さ
  */
-function pushCone(sink: Sink, p: ConstructionProp, z: number): void {
+function pushCone(sink: Sink, p: PropFrame, z: number): void {
   /**
    * 高さ h のコーンの半径
    * @param h 高さ
@@ -102,7 +104,7 @@ function pushCone(sink: Sink, p: ConstructionProp, z: number): void {
  * @param z 高さ
  * @returns 点
  */
-function local(p: ConstructionProp, along: number, across: number, z: number): P3 {
+function local(p: PropFrame, along: number, across: number, z: number): P3 {
   const c = Math.cos(p.heading);
   const s = Math.sin(p.heading);
   return [p.x + c * along - s * across, p.y + s * along + c * across, z];
@@ -114,7 +116,7 @@ function local(p: ConstructionProp, along: number, across: number, z: number): P
  * @param p 小物
  * @param z 足元の高さ
  */
-function pushBarricade(sink: Sink, p: ConstructionProp, z: number): void {
+function pushBarricade(sink: Sink, p: PropFrame, z: number): void {
   const half = p.width / 2;
   const stripes = Math.max(2, Math.round(p.width / BARRICADE_STRIPE));
   for (let i = 0; i < stripes; i++) {
@@ -143,95 +145,68 @@ function pushBarricade(sink: Sink, p: ConstructionProp, z: number): void {
 }
 
 /**
- * 仮囲い（白い板の 4 面と青い下の帯、中は土の地面）
+ * スタンド看板（A 型。前後 2 枚の板が上で合わさる。板の色はインスタンスカラーで付ける）
  * @param sink 書き込み先
- * @param p 小物
+ * @param p 看板（向き = 板の面の外向き）
  * @param z 足元の高さ
  */
-function pushHoarding(sink: Sink, p: ConstructionProp, z: number): void {
-  const l = p.length / 2;
+function pushStandSign(sink: Sink, p: PropFrame, z: number): void {
   const w = p.width / 2;
-  const corners: Array<[number, number]> = [
-    [-l, -w],
-    [l, -w],
-    [l, w],
-    [-l, w],
-  ];
-  for (let i = 0; i < 4; i++) {
-    const [a0, c0] = corners[i];
-    const [a1, c1] = corners[(i + 1) % 4];
+  const top = z + SIGN_HEIGHT;
+  for (const side of [1, -1]) {
+    const foot = side * SIGN_HALF_DEPTH;
+    const head = side * 0.02;
+    pushQuad(
+      sink,
+      local(p, foot, -w, z),
+      local(p, foot, w, z),
+      local(p, head, w, top),
+      local(p, head, -w, top),
+      SIGN_FRAME,
+    );
+    // 枠の内側の板（少し外へ浮かせる）
+    const inset = 0.06;
+    const t0 = 0.12;
+    const t1 = 0.92;
     /**
-     * 1 面の壁の帯を書く
-     * @param h0 下端の高さ
-     * @param h1 上端の高さ
-     * @param color 色
-     * @returns なし
+     * 前後の板の上の点
+     * @param t 足元(0)〜上端(1)
+     * @param across 横の位置
+     * @returns 点
      */
-    const wall = (h0: number, h1: number, color: THREE.Color) =>
-      pushQuad(
-        sink,
-        local(p, a0, c0, z + h0),
-        local(p, a1, c1, z + h0),
-        local(p, a1, c1, z + h1),
-        local(p, a0, c0, z + h1),
-        color,
-      );
-    wall(0, HOARDING_BAND, HOARD_BLUE);
-    wall(HOARDING_BAND, HOARDING_HEIGHT, HOARD_WHITE);
+    const at = (t: number, across: number): P3 =>
+      local(p, foot + (head - foot) * t + side * 0.01, across, z + SIGN_HEIGHT * t);
+    pushQuad(sink, at(t0, -w + inset), at(t0, w - inset), at(t1, w - inset), at(t1, -w + inset), SIGN_BOARD);
   }
-  pushQuad(
-    sink,
-    local(p, -l, -w, z + 0.03),
-    local(p, l, -w, z + 0.03),
-    local(p, l, w, z + 0.03),
-    local(p, -l, w, z + 0.03),
-    DIRT,
-  );
 }
 
+/** 配置物 1 つ分の形を書く関数 */
+const KNOCKABLE_WRITERS: Record<KnockableKind, (sink: Sink, p: PropFrame, z: number) => void> = {
+  cone: pushCone,
+  barricade: pushBarricade,
+  standSign: pushStandSign,
+};
+
 /**
- * 工事現場の小物の静的メッシュ（チャンクに 1 つ）
- * @param props 小物
- * @param groundAt 路面の高さ
- * @returns メッシュ（小物が無ければ null）
+ * 吹き飛ばせる配置物 1 つ分の形（原点が足元の中心、向き 0 = ローカル +X。大きさは種類の既定。Three.js の座標）
+ * @param kind 種類
+ * @returns ジオメトリ
  */
-export function buildConstructionMesh(props: readonly ConstructionProp[], groundAt: GroundFn): THREE.Mesh | null {
-  if (props.length === 0) return null;
+export function createKnockableGeometry(kind: KnockableKind): THREE.BufferGeometry {
+  const s = KNOCKABLE_SHAPES[kind];
   const sink: Sink = { pos: [], col: [] };
-  for (const p of props) {
-    const z = groundAt(p.x, p.y);
-    if (p.kind === 'cone') pushCone(sink, p, z);
-    else if (p.kind === 'barricade') pushBarricade(sink, p, z);
-    else pushHoarding(sink, p, z);
-  }
-  return sinkToMesh(sink, 'constructionSite');
+  KNOCKABLE_WRITERS[kind](sink, { x: 0, y: 0, heading: 0, length: s.length, width: s.width }, 0);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(sink.pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(sink.col, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
- * 工事現場の小物の影を落とす物体（仮囲いは箱、バリケードは宙に浮いた板、コーンは小さな四角）
- * @param p 小物
- * @returns 影を落とす物体
+ * 吹き飛ばせる配置物のマテリアル（日除けと共有の頂点カラー・両面）
+ * @returns マテリアル
  */
-export function constructionShadowCaster(p: ConstructionProp): ShadowCaster {
-  /**
-   * 小物の向きの矩形
-   * @param l 進行方向の半分の長さ
-   * @param w 横の半分の幅
-   * @returns 多角形
-   */
-  const rect = (l: number, w: number): Array<[number, number]> =>
-    [
-      [-l, -w],
-      [l, -w],
-      [l, w],
-      [-l, w],
-    ].map(([a, c]) => {
-      const q = local(p, a, c, 0);
-      return [q[0], q[1]] as [number, number];
-    });
-  if (p.kind === 'hoarding') return { polygon: rect(p.length / 2, p.width / 2), height: HOARDING_HEIGHT };
-  if (p.kind === 'barricade') {
-    return { polygon: rect(0.03, p.width / 2), height: BARRICADE_BOARD_TOP, baseHeight: BARRICADE_BOARD_BOTTOM };
-  }
-  return { polygon: rect(CONE_BASE_RADIUS * 0.6, CONE_BASE_RADIUS * 0.6), height: CONE_HEIGHT };
+export function getKnockableMaterial(): THREE.MeshLambertMaterial {
+  return getAwningMaterial();
 }

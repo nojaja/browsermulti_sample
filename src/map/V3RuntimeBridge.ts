@@ -11,6 +11,7 @@ import {
   type TerrainSurface,
 } from '../../domain/index';
 import { collectStationSites, type RailPath } from '../../domain/rail/trainStations';
+import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC } from '../../domain/road/signalTiming';
 import type { ViaductDeckOutline, ViaductPillarBox } from '../../domain/road/viaductStructure';
 import {
   type AssetManifest,
@@ -1187,7 +1188,7 @@ function applyProceduralTrafficLights(cityMap: CityMapData, project: MapProject)
       x: sig.x,
       y: sig.y,
       radius: sig.radius,
-      cycleSec: sig.isScramble ? 15 : 12,
+      cycleSec: sig.isScramble ? SCRAMBLE_SIGNAL_CYCLE_SEC : SIGNAL_CYCLE_SEC,
       phaseOffsetSec: sig.phaseOffsetSec,
       ...(sig.isScramble ? { isScramble: true } : {}),
     });
@@ -1201,7 +1202,7 @@ function applyProceduralTrafficLights(cityMap: CityMapData, project: MapProject)
       x: node.x,
       y: node.y,
       radius: 24,
-      cycleSec: 15,
+      cycleSec: SCRAMBLE_SIGNAL_CYCLE_SEC,
       phaseOffsetSec: 0,
       isScramble: true,
     });

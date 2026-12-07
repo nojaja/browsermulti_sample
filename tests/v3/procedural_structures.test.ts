@@ -456,7 +456,9 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
     });
     const yRes = buildProceduralEnvironment(yProj);
     expect(yRes.buildings.some((b) => (b.footprintShape as string) === 'triangular')).toBe(false);
-    const alignedBuildings = yRes.buildings.filter((b) => Array.isArray(b.footprintPolygon) && b.footprintPolygon.length >= 4);
+    const alignedBuildings = yRes.buildings.filter(
+      (b) => Array.isArray(b.footprintPolygon) && b.footprintPolygon.length >= 4,
+    );
     expect(alignedBuildings.length).toBeGreaterThan(0);
   });
 

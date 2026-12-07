@@ -276,5 +276,7 @@ describe('のぼり旗・日除けの描画（§9.2）', () => {
     const off = await count(false);
     expect(off.get('streetAwnings')).toBeUndefined();
     expect(off.get('noboriFlags')).toBeUndefined();
+    // 点字ブロックは指定に関係なく描く
+    expect(off.get('sidewalkTactile') ?? 0).toBeGreaterThan(0);
   });
 });

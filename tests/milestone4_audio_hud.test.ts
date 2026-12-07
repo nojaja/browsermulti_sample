@@ -1,19 +1,19 @@
-import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
 import {
   AUDIO_ASSET_PATHS,
   AudioEngine,
-  RADIO_STATIONS,
   computeEnginePitchAndCutoff,
   computeSpatialAttenuationAndPan,
   getEngineSoundProfile,
   getHornSoundProfile,
+  RADIO_STATIONS,
 } from '../src/engine/AudioEngine';
-import { computeRadarIndicators } from '../src/ui/RadarIndicator';
-import { WorldState } from '../src/game/WorldState';
 import { KillCause } from '../src/game/rules/GameRules';
-import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
+import { WorldState } from '../src/game/WorldState';
+import { computeRadarIndicators } from '../src/ui/RadarIndicator';
 import { findOpenFlatArea } from './helpers/openArea';
 
 /**
@@ -284,9 +284,7 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
      * AudioEngine が生成する AudioContext を差し替えるために定義。
      * @returns モック AudioContext オブジェクト
      */
-    (globalThis as Record<string, unknown>).AudioContext = function () {
-      return mockCtx;
-    };
+    (globalThis as Record<string, unknown>).AudioContext = () => mockCtx;
 
     try {
       const audio = new AudioEngine();
@@ -365,34 +363,28 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     expect(rightFar.pan).toBeGreaterThan(0.5);
   });
 
-/**
- * WAV 音声アセットの LUFS レンジ検証
- *
- * 指定された相対パスの WAV ファイルを読み込み、LUFS が期待範囲内にあるかを検証する。
- * テストケース内の複数ループを共通化して認知的複雑度を下げるために定義。
- * @param root - プロジェクトルートディレクトリ
- * @param rel - `public/` 配下の相対パス
- * @param minLufs - 許容下限 LUFS
- * @param maxLufs - 許容上限 LUFS
- * @param required - ファイル実在を必須とするかどうか
- */
-function assertWavLufsInRange(
-  root: string,
-  rel: string,
-  minLufs: number,
-  maxLufs: number,
-  required: boolean
-): void {
-  const full = path.join(root, 'public', rel);
-  if (!required && !fs.existsSync(full)) return;
-  if (required) {
-    expect(fs.existsSync(full), `Missing audio: ${rel}`).toBe(true);
+  /**
+   * WAV 音声アセットの LUFS レンジ検証
+   *
+   * 指定された相対パスの WAV ファイルを読み込み、LUFS が期待範囲内にあるかを検証する。
+   * テストケース内の複数ループを共通化して認知的複雑度を下げるために定義。
+   * @param root - プロジェクトルートディレクトリ
+   * @param rel - `public/` 配下の相対パス
+   * @param minLufs - 許容下限 LUFS
+   * @param maxLufs - 許容上限 LUFS
+   * @param required - ファイル実在を必須とするかどうか
+   */
+  function assertWavLufsInRange(root: string, rel: string, minLufs: number, maxLufs: number, required: boolean): void {
+    const full = path.join(root, 'public', rel);
+    if (!required && !fs.existsSync(full)) return;
+    if (required) {
+      expect(fs.existsSync(full), `Missing audio: ${rel}`).toBe(true);
+    }
+    const { sampleRate, samples } = readWavSamples(full);
+    const lufs = measureLufs(samples, sampleRate);
+    expect(lufs, `${rel} LUFS`).toBeGreaterThan(minLufs);
+    expect(lufs, `${rel} LUFS`).toBeLessThan(maxLufs);
   }
-  const { sampleRate, samples } = readWavSamples(full);
-  const lufs = measureLufs(samples, sampleRate);
-  expect(lufs, `${rel} LUFS`).toBeGreaterThan(minLufs);
-  expect(lufs, `${rel} LUFS`).toBeLessThan(maxLufs);
-}
 
   it('仕様書通り SE (-12 LUFS) が生成・正規化され、BGM (OGG) とともに台帳に登録されている', () => {
     const root = process.cwd();
@@ -455,9 +447,7 @@ function assertWavLufsInRange(
     for (let i = 1; i <= 4; i++) {
       const rel = `assets/sfx/player_death_laugh_${i}.wav`;
       if (fs.existsSync(path.join(root, 'public', rel))) {
-        expect(
-          credits.some((c) => c.assetPath === rel && c.author === 'chieuk')
-        ).toBe(true);
+        expect(credits.some((c) => c.assetPath === rel && c.author === 'chieuk')).toBe(true);
       }
     }
   });
@@ -665,9 +655,7 @@ function assertWavLufsInRange(
         assetPath: string;
         author: string;
       }>;
-      expect(credits.some((c) => c.assetPath === runOverAssetPath && c.author === 'Universfield')).toBe(
-        true
-      );
+      expect(credits.some((c) => c.assetPath === runOverAssetPath && c.author === 'Universfield')).toBe(true);
     }
 
     const origAudioContext = (globalThis as Record<string, unknown>).AudioContext;
@@ -835,14 +823,11 @@ function assertWavLufsInRange(
 
 describe('Milestone 4: 対戦相手方向矢印 (multiplayer_spec.md 3章・6.2節)', () => {
   it('自機から他プレイヤーへの方向角と距離を算出し、透明化中の相手は除外する', () => {
-    const indicators = computeRadarIndicators(
-      { id: 'p1', x: 100, y: 100 },
-      [
-        { id: 'p2', x: 120, y: 100, alive: true, invisTimer: 0, colorIndex: 1, isTagTarget: false },
-        { id: 'p3', x: 100, y: 130, alive: true, invisTimer: 10, colorIndex: 2, isTagTarget: true },
-        { id: 'p4', x: 80, y: 100, alive: false, invisTimer: 0, colorIndex: 3, isTagTarget: false },
-      ]
-    );
+    const indicators = computeRadarIndicators({ id: 'p1', x: 100, y: 100 }, [
+      { id: 'p2', x: 120, y: 100, alive: true, invisTimer: 0, colorIndex: 1, isTagTarget: false },
+      { id: 'p3', x: 100, y: 130, alive: true, invisTimer: 10, colorIndex: 2, isTagTarget: true },
+      { id: 'p4', x: 80, y: 100, alive: false, invisTimer: 0, colorIndex: 3, isTagTarget: false },
+    ]);
 
     expect(indicators).toHaveLength(1);
     expect(indicators[0].id).toBe('p2');

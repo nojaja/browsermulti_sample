@@ -1,4 +1,3 @@
-import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { AssetManifest } from '../../domain/schema/mapSchema';
@@ -7,6 +6,7 @@ import { BotPathfinder } from '../../src/game/systems/BotPathfinder';
 import { WorldState } from '../../src/game/WorldState';
 import { detectCameraOcclusion } from '../../src/map/SeeThroughShader';
 import { populateV3SceneGroup, updateV3SceneCulling, type V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
 
 /**
  * オブジェクトが親を含めてすべて可視かどうかを判定する。
@@ -242,13 +242,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
     const cats = ['police', 'ambulance', 'firetruck'] as const;
     for (let i = 0; i < 20; i++) {
       const a = (i / 20) * Math.PI * 2;
-      const v = world.spawnVehicle(
-        cats[i % 3],
-        p1.x + Math.cos(a) * 20,
-        p1.y + Math.sin(a) * 20,
-        a,
-        true,
-      );
+      const v = world.spawnVehicle(cats[i % 3], p1.x + Math.cos(a) * 20, p1.y + Math.sin(a) * 20, a, true);
       emergencyVehicles.push(v);
     }
 

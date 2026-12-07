@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { KNOCKABLE_SHAPES, type KnockableKind } from '../domain/props/knockableProps';
 import {
   CONE_SPACING,
   CONSTRUCTION_END_MARGIN,
@@ -15,14 +16,7 @@ import {
 } from '../domain/road/constructionSites';
 import { getProjectLaneNetwork, lanePointAt, projectOnLane } from '../domain/road/laneNetwork';
 import { getPlayableWorldBounds } from '../domain/schema/mapSchema';
-import {
-  BARRICADE_BOARD_BOTTOM,
-  BARRICADE_BOARD_TOP,
-  buildConstructionMesh,
-  CONE_HEIGHT,
-  constructionShadowCaster,
-  HOARDING_HEIGHT,
-} from '../src/map/ConstructionSiteMesh';
+import { BARRICADE_BOARD_TOP, CONE_HEIGHT, createKnockableGeometry } from '../src/map/ConstructionSiteMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { readTestMapProject } from './helpers/testMaps';
 
@@ -83,7 +77,7 @@ describe('工事現場の場所（§9.2）', () => {
     for (const s of sites) expect(cached.closures.get(s.pathId)).toContainEqual({ start: s.closureStart, end: s.s1 });
   });
 
-  it('小物: テーパーのコーンは路肩側から車道側へ寄り、作業帯の車道側にコーン列、両端にバリケード、中に仮囲い', () => {
+  it('小物: テーパーのコーンは路肩側から車道側へ寄り、作業帯の車道側にコーン列、両端にバリケード（仮囲いは置かない）', () => {
     const site = sites[0];
     const path = net.paths.get(site.pathId);
     if (!path) throw new Error('no path');
@@ -93,7 +87,7 @@ describe('工事現場の場所（§9.2）', () => {
       Math.round(CONSTRUCTION_TAPER_LENGTH / CONE_SPACING) + Math.floor(CONSTRUCTION_WORK_LENGTH / CONE_SPACING) + 1,
     );
     expect(props.filter((p) => p.kind === 'barricade')).toHaveLength(2);
-    expect(props.filter((p) => p.kind === 'hoarding')).toHaveLength(1);
+    expect(props).toHaveLength(cones.length + 2);
     // 小物はすべて塞ぐ車線の中（中心から車線の半幅以内）に収まる
     for (const p of props) expect(projectOnLane(path, p.x, p.y).dist).toBeLessThanOrEqual(site.laneWidth / 2);
     // テーパーの最初のコーンは最後のコーンより路肩側（右隣の車線から遠い）
@@ -126,45 +120,35 @@ describe('工事現場の描画（§9.2）', () => {
   const site = planConstructionSites(net)[0];
   const path = net.paths.get(site.pathId);
   if (!path) throw new Error('no path');
-  const props = constructionSiteProps(path, site);
 
-  it('小物をまとめて 1 つの頂点カラーの静的メッシュにし、高さは路面から決まる', () => {
-    const mesh = buildConstructionMesh(props, () => 2);
-    expect(mesh?.name).toBe('constructionSite');
-    const pos = mesh?.geometry.getAttribute('position');
-    if (!pos) throw new Error('no geometry');
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (let i = 0; i < pos.count; i++) {
-      minY = Math.min(minY, pos.getY(i));
-      maxY = Math.max(maxY, pos.getY(i));
+  it('吹き飛ばせる配置物の形は足元が原点で、種類ごとの高さ・大きさに収まる', () => {
+    const tops: Record<KnockableKind, number> = {
+      cone: CONE_HEIGHT,
+      barricade: BARRICADE_BOARD_TOP,
+      standSign: KNOCKABLE_SHAPES.standSign.height,
+    };
+    for (const kind of Object.keys(tops) as KnockableKind[]) {
+      const geo = createKnockableGeometry(kind);
+      geo.computeBoundingBox();
+      const box = geo.boundingBox;
+      if (!box) throw new Error('no box');
+      const shape = KNOCKABLE_SHAPES[kind];
+      expect(box.min.y).toBeCloseTo(0);
+      expect(box.max.y).toBeCloseTo(tops[kind]);
+      // Three.js の X = 向き（長さ）、Z = 横（幅）
+      expect(box.max.x - box.min.x).toBeLessThanOrEqual(shape.length + 1e-6);
+      expect(box.max.z - box.min.z).toBeLessThanOrEqual(shape.width + 1e-6);
+      expect(geo.getAttribute('color').count).toBe(geo.getAttribute('position').count);
     }
-    expect(minY).toBeCloseTo(2);
-    expect(maxY).toBeCloseTo(2 + HOARDING_HEIGHT);
-    expect(mesh?.geometry.getAttribute('color').count).toBe(pos.count);
-    expect(buildConstructionMesh([], () => 0)).toBeNull();
   });
 
-  it('影: 仮囲いは地面に立つ箱、バリケードは宙に浮いた板、コーンは低い四角', () => {
-    const hoarding = props.find((p) => p.kind === 'hoarding');
-    const barricade = props.find((p) => p.kind === 'barricade');
-    const cone = props.find((p) => p.kind === 'cone');
-    if (!hoarding || !barricade || !cone) throw new Error('no props');
-    expect(constructionShadowCaster(hoarding)).toMatchObject({ height: HOARDING_HEIGHT });
-    expect(constructionShadowCaster(barricade)).toMatchObject({
-      height: BARRICADE_BOARD_TOP,
-      baseHeight: BARRICADE_BOARD_BOTTOM,
-    });
-    expect(constructionShadowCaster(cone).height).toBe(CONE_HEIGHT);
-  });
-
-  it('シーン構築: 品質の指定に依らず工事現場のメッシュが入る', async () => {
+  it('シーン構築: 工事現場の静的メッシュは置かない（コーン・バリケードは吹き飛ばせる配置物として別に描く）', async () => {
     const group = new THREE.Group();
     await populateV3SceneGroup(group, readTestMapProject('shibuya'), { version: '1.0', items: {} }, {});
     let n = 0;
     group.traverse((o) => {
       if (o.name === 'constructionSite') n++;
     });
-    expect(n).toBeGreaterThan(0);
+    expect(n).toBe(0);
   });
 });

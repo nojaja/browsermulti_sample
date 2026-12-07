@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
 import { convertMp3ToNormalizedWav, EXTERNAL_SE_ASSETS } from '../scripts/generate_audio_assets.mjs';
+import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
 import {
   AUDIO_ASSET_PATHS,
   AudioEngine,
@@ -171,7 +171,9 @@ describe('AudioEngine の新しい効果音', () => {
       createStereoPanner: vi.fn().mockImplementation(makeNode),
       createOscillator: vi.fn().mockImplementation(makeNode),
       createDynamicsCompressor: vi.fn().mockImplementation(makeNode),
-      createBuffer: vi.fn().mockReturnValue({ duration: 1, getChannelData: vi.fn().mockReturnValue(new Float32Array(8)) }),
+      createBuffer: vi
+        .fn()
+        .mockReturnValue({ duration: 1, getChannelData: vi.fn().mockReturnValue(new Float32Array(8)) }),
       createBufferSource: vi.fn().mockImplementation(() => makeNode(started)),
     };
     (globalThis as Record<string, unknown>).AudioContext = class {

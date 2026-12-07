@@ -39,6 +39,7 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         crows: false,
         streetDressing: false,
         crowdWave: false,
+        japaneseSignals: true,
       },
     ],
     [
@@ -66,6 +67,7 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         crows: true,
         streetDressing: true,
         crowdWave: true,
+        japaneseSignals: true,
       },
     ],
     [
@@ -93,6 +95,7 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         crows: true,
         streetDressing: true,
         crowdWave: true,
+        japaneseSignals: true,
       },
     ],
   ] as const)('%s の既定値が §12 の表どおり', (quality, expected) => {
@@ -199,14 +202,18 @@ describe('toSceneFeatureOptions（ゲーム本体・実ゲームプレビュー�
         parkTrees: true,
         streetDressing: quality !== 'low',
         crowRoosts: quality !== 'low',
+        japaneseSignals: true,
       });
     },
   );
 
   it('?gfx=crows:off でカラスの止まり場を求めない、?gfx=streetDressing:on で Low でものぼり旗・日除けを描く', () => {
-    expect(toSceneFeatureOptions(resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=crows:off')), 'high').crowRoosts).toBe(false);
     expect(
-      toSceneFeatureOptions(resolveGraphicsFeatures('low', parseGfxOverrides('?gfx=streetDressing:on')), 'low').streetDressing,
+      toSceneFeatureOptions(resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=crows:off')), 'high').crowRoosts,
+    ).toBe(false);
+    expect(
+      toSceneFeatureOptions(resolveGraphicsFeatures('low', parseGfxOverrides('?gfx=streetDressing:on')), 'low')
+        .streetDressing,
     ).toBe(true);
   });
 

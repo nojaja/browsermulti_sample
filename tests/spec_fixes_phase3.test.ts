@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../domain/schema/mapSchema';
-import { WorldState } from '../src/game/WorldState';
 import { assignPolicePursuitRoles, evaluatePoliceTacticalStep } from '../src/game/npc/PolicePursuitTactics';
+import { WorldState } from '../src/game/WorldState';
 import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/net/PeerSync';
 
 /**

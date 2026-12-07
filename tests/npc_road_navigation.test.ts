@@ -1,4 +1,3 @@
-import { RAIL_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import {
   chooseNextDirectionAngle,
@@ -15,6 +14,7 @@ import {
   ROAD_ARROW_UP,
   TileType,
 } from '../src/map/MapData';
+import { RAIL_TEST_MAP } from './helpers/testMaps';
 
 describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ルール', () => {
   it('緑矢印の方向に従って進行角度を決定し、新方向矢印へ進入すると自動追従する', () => {

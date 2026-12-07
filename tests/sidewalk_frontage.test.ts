@@ -9,7 +9,9 @@ describe('歩道沿いの点（§9.1・§9.2）', () => {
 
   it('地上の道路の左右に一定間隔で点を取り、歩道の中央は描画と同じ歩道の範囲に入る', () => {
     expect(samples.length).toBeGreaterThan(50);
-    const ground = new Set(project.edges.filter((e) => e.kind === 'road' && e.elevationMode === 'ground').map((e) => e.id));
+    const ground = new Set(
+      project.edges.filter((e) => e.kind === 'road' && e.elevationMode === 'ground').map((e) => e.id),
+    );
     expect(samples.every((s) => ground.has(s.edgeId))).toBe(true);
     const surfaces = getProjectRoadSurfaces(project);
     const onSidewalk = samples.filter((s) => {

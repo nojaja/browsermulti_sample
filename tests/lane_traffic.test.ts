@@ -81,8 +81,8 @@ describe('信号と停止線', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const tl = findTrafficLightAt(world.map, C, C);
     if (!tl) throw new Error('信号がありません');
-    // 東西が青になった瞬間から始める（南向き = 北の枝から交差点へ は 6 秒間赤）
-    world.elapsedSec = tl.phaseOffsetSec + 12;
+    // 南北の青になる 6 秒前から始める（南向き = 北の枝から交差点へ は 6 秒間赤）
+    world.elapsedSec = tl.phaseOffsetSec + tl.cycleSec + tl.cycleSec / 2 - 6;
     expect(getTrafficLightState(tl, world.elapsedSec, Math.PI / 2)).toBe('red');
     const car = spawnCar(world, C + LANE0, C - 45, Math.PI / 2);
     const lane = world.laneNetwork?.nearestLane(car.x, car.y, Math.PI / 2)?.path;
@@ -106,7 +106,7 @@ describe('信号と停止線', () => {
     const tl = findTrafficLightAt(world.map, C, C);
     if (!tl) throw new Error('信号がありません');
     // 南北が青の間に北の枝から交差点へ向かい、停止線を越えたところで赤へ切り替える
-    world.elapsedSec = tl.phaseOffsetSec + 6;
+    world.elapsedSec = tl.phaseOffsetSec + tl.cycleSec / 2;
     const car = spawnCar(world, C + LANE0, C - 60, Math.PI / 2);
     const lane = world.laneNetwork?.nearestLane(car.x, car.y, Math.PI / 2)?.path;
     if (!lane?.stopS) throw new Error('停止線のある車線がありません');
@@ -119,7 +119,7 @@ describe('信号と停止線', () => {
         return;
       }
       if (car.y - VEHICLES.sedan.lengthMeters / 2 < stopY + 0.5) return;
-      world.elapsedSec = tl.phaseOffsetSec + 12 + 0.01;
+      world.elapsedSec = tl.phaseOffsetSec + tl.cycleSec + 0.01;
       redAt = { x: car.x, y: car.y };
     });
     expect(redAt).not.toBeNull();

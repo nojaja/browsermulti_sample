@@ -24,7 +24,7 @@ import {
 } from '../../domain/vfx/crows';
 
 /** 群れの数（止まり場の数） */
-export const CROW_FLOCK_COUNT = 6;
+export const CROW_FLOCK_COUNT = 16;
 /** 1 羽の板の大きさ（翼を広げた幅）[m] */
 export const CROW_SPRITE_SIZE = 1.1;
 /** テクスチャの 1 コマの画素数 */

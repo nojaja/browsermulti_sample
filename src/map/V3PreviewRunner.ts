@@ -51,7 +51,7 @@ export interface V3PreviewOptions {
   /** シーン構築の描画機能（任意。map レイヤーは engine の機能フラグへ依存できないため、エントリポイントから注入する） */
   sceneOptions?: Pick<
     PopulateV3SceneOptions,
-    'footprintAo' | 'roadSurface' | 'rooftop' | 'glassGlare' | 'parkTrees' | 'streetDressing'
+    'footprintAo' | 'roadSurface' | 'rooftop' | 'glassGlare' | 'parkTrees' | 'streetDressing' | 'japaneseSignals'
   >;
   /** 雲の影・木漏れ日（任意。visual_update_daytime_tokyo_spec §7.1・§7.2） */
   worldLight?: WorldLightOptions;
