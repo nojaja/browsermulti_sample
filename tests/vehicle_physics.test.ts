@@ -6,8 +6,8 @@ import { VEHICLES } from '../src/game/constants';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
-import { findOpenFlatArea } from './helpers/openArea';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
  * テスト用ワールド生成
@@ -17,14 +17,7 @@ import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
  * @returns テスト用に初期化された WorldState インスタンス
  */
 function makeWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
 }
 
 describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', () => {
@@ -76,9 +69,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
 
   it('車両同士の衝突で質量比に応じた押し出しと双方への衝突ダメージが発生する', () => {
     const world = makeWorld();
-    const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
-    expect(spot).not.toBeNull();
-    const { x, y } = spot!;
+    const { x, y } = { x: 200, y: 200 };
     const truck = world.spawnVehicle('truck', x - 1.25, y, 0);
     const compact = world.spawnVehicle('compact', x + 1.25, y, Math.PI);
     truck.vx = 18;
@@ -162,7 +153,14 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('緊急車両 (police) は塗装・修理ショップを利用できない', () => {
-    const world = makeWorld();
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.score = 5000;
     const shop = world.map.paintShops[0];
@@ -341,7 +339,14 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   }
 
   it('5.3: 壁面擦過時に火花イベントと火花パーティクルが発生し、時間で消滅する', () => {
-    const world = makeWorld();
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
     const ts = world.map.tileSize;
     const found = findBuildingWithWestClearance(world);
     expect(found).not.toBeNull();

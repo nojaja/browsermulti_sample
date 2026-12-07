@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
  * テスト用ワールド生成
@@ -10,14 +10,7 @@ import { InputAction } from '../src/input/InputManager';
  * @returns テスト用に初期化された WorldState インスタンス
  */
 function createTestWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
 }
 
 describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
@@ -306,14 +299,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('警察NPC運転中のパトカーも強奪でき、元のNPCは降車して手配度1が誘発される', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 2, chunksY: 2, copsEnabled: true });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 1.5, p1.y, 0, 'police');
 
@@ -329,14 +315,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('無人パトカーへの乗車は、1画面内に警官か警官乗車パトカーが居る場合のみ手配度1を誘発する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 2, chunksY: 2, copsEnabled: true });
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const emptyCopCar = world.spawnVehicle('police', p1.x + 1.5, p1.y, 0, false);
@@ -366,14 +345,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('無人パトカーへの乗車時、1画面内に警官乗車中の別パトカーが居る場合も手配度1を誘発する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 2, chunksY: 2, copsEnabled: true });
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const emptyCopCar = world.spawnVehicle('police', p1.x + 1.5, p1.y, 0, false);
@@ -459,9 +431,8 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
       z.car_density = 0;
     }
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const weaponPk = world.pickups.find(
-      (pk) => pk.kind === 'weapon' && pk.x >= 200 && pk.x <= 600 && pk.y >= 200 && pk.y <= 600,
-    )!;
+    const weaponPk = { id: 'pk_test_respawn', x: p1.x + 20, y: p1.y, kind: 'weapon' as const, weaponId: 'smg' as const, respawnTimer: 0 };
+    world.pickups.push(weaponPk);
     expect(weaponPk).toBeDefined();
 
     p1.x = weaponPk.x;

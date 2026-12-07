@@ -145,18 +145,27 @@ function getPlazaTexture(): THREE.Texture | null {
 }
 
 /**
- * ./assets/v3/asset-manifest.json を読み込みキャッシュする
+ * ./assets/v3/asset-manifest.json を読み込みキャッシュする。
+ * デプロイ環境で v3 モデルアセットが未配置 (404) の場合もゲーム開始を止めないよう空マニフェストへフォールバックする。
  * @returns アセットマニフェスト
  */
 export function loadV3AssetManifest(): Promise<AssetManifest> {
   if (!cachedManifestPromise) {
-    cachedManifestPromise = fetch('./assets/v3/asset-manifest.json').then((res) => {
-      if (!res.ok) {
-        cachedManifestPromise = null;
-        throw new Error(`asset-manifest.json の読込に失敗しました (HTTP ${res.status})`);
-      }
-      return res.json() as Promise<AssetManifest>;
-    });
+    const emptyManifest: AssetManifest = { version: '0', items: {} };
+    cachedManifestPromise = fetch('./assets/v3/asset-manifest.json')
+      .then((res) => {
+        if (!res.ok) {
+          console.warn(
+            `asset-manifest.json の読込に失敗しました (HTTP ${res.status})。プロシージャル描画で続行します。`,
+          );
+          return emptyManifest;
+        }
+        return res.json() as Promise<AssetManifest>;
+      })
+      .catch((err) => {
+        console.warn('asset-manifest.json の読込中にエラーが発生しました。プロシージャル描画で続行します。', err);
+        return emptyManifest;
+      });
   }
   return cachedManifestPromise;
 }
