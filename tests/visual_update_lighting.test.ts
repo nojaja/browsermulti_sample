@@ -127,7 +127,8 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
     const src = fs.readFileSync(GAME_APP_SRC, 'utf8');
     expect(src).toMatch(/resolveGraphicsFeatures\(\s*settings\.quality\s*,\s*parseGfxOverrides\(/);
     expect(src).toMatch(/applyHeightHaze\([^)]*getHeight\(\)/);
-    expect(src).toMatch(/new SpriteStackRenderer\([^)]*contactAo:/);
+    // 接地 AO・煙・煤・破片の指定（§3.4・§8）をまとめて描画器へ渡す
+    expect(src).toMatch(/new SpriteStackRenderer\([^)]*toSpriteRendererOptions\(this\.graphicsFeatures\)\)/);
     expect(src).toMatch(/\.\.\.toSceneFeatureOptions\(this\.graphicsFeatures, settings\.quality\)/);
   });
 

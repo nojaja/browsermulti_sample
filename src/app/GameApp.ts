@@ -27,6 +27,7 @@ import {
   resolveGraphicsFeatures,
   toPostFxOptions,
   toSceneFeatureOptions,
+  toSpriteRendererOptions,
   toWorldLightOptions,
 } from '../engine/GraphicsFeatures';
 import {
@@ -2763,7 +2764,7 @@ export class GameApp {
     this.sunLight = daylight.sun;
 
     const v3Project = getCachedV3MapProject(world.map.id);
-    this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals, { contactAo: this.graphicsFeatures.contactAo });
+    this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals, toSpriteRendererOptions(this.graphicsFeatures));
     this.spriteRenderer.setCameraMode(settings.cameraMode ?? 'classic');
     world.controlPreset = normalizeControlPreset(settings.controlPreset, detectTouchDevice());
     this.worldHudRenderer = new WorldHudRenderer();

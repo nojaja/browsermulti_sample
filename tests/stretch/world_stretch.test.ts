@@ -1,3 +1,4 @@
+import { PERF_TEST_MAP } from '../helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../../src/game/WorldState';
 import { findOpenFlatArea } from '../helpers/openArea';
@@ -13,7 +14,7 @@ function createHeavyWorld(playerCount = 6, extraVehicles = 30, extraPeds = 80): 
   const world = new WorldState(
     {
       mode: 'points',
-      mapId: 'shibuya',
+      mapId: PERF_TEST_MAP,
       targetValue: 100000,
       timeLimitSec: 300,
       copsEnabled: true,

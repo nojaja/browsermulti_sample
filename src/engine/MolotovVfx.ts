@@ -328,7 +328,6 @@ interface ActiveMolotovExplosion {
   smokeMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   scorchMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   patches: FirePatch[];
-  light: THREE.PointLight;
   sparksPoints: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   sparks: SparkData[];
 }
@@ -359,6 +358,12 @@ interface TrailParticle {
  */
 export class MolotovVfxManager {
   readonly group = new THREE.Group();
+  /**
+   * シェーダープログラム常駐用の非表示グループ。
+   * 爆発・瓶の各マテリアルを1組だけ破棄せず保持し、事前コンパイル済みプログラムが
+   * 最後の利用者の dispose で解放されて次回生成時に再コンパイルされる（ラグ）のを防ぐ。
+   */
+  readonly warmGroup = new THREE.Group();
 
   private readonly pixelRes: number;
   private readonly planeGeo: THREE.PlaneGeometry;
@@ -404,6 +409,22 @@ export class MolotovVfxManager {
     this.trailPoints.frustumCulled = false;
     this.trailPoints.visible = false;
     this.group.add(this.trailPoints);
+    this.buildWarmGroup();
+  }
+
+  /**
+   * 爆発（焦げ跡・黒煙・火球・延焼パッチ・火花）と瓶・影のマテリアルを1組生成し、
+   * 非表示の常駐グループへ移す。warmUpSceneShaders で一括コンパイルされ、以後破棄しない。
+   */
+  private buildWarmGroup(): void {
+    this.warmGroup.visible = false;
+    this.group.add(this.warmGroup);
+    const before = this.group.children.length;
+    this.createBottleVisual();
+    this.spawnExplosionInternal({ id: '', x: 0, y: 0, groundZ: 0, radius: 1, ttl: 0, maxTtl: 0 }, true);
+    this.explosions.pop();
+    const created = this.group.children.slice(before);
+    for (const obj of created) this.warmGroup.add(obj);
   }
 
   /**
@@ -533,8 +554,22 @@ export class MolotovVfxManager {
     this.trailPoints.geometry.dispose();
     this.trailPoints.material.dispose();
 
+    this.disposeWarmGroup();
     this.planeGeo.dispose();
     this.shadowGeo.dispose();
+  }
+
+  /**
+   * 常駐グループのマテリアル・火花ジオメトリを破棄する。
+   */
+  private disposeWarmGroup(): void {
+    for (const obj of this.warmGroup.children) {
+      const holder = obj as THREE.Mesh | THREE.Points;
+      (holder.material as THREE.Material).dispose();
+      if (holder instanceof THREE.Points) holder.geometry.dispose();
+    }
+    this.warmGroup.clear();
+    this.group.remove(this.warmGroup);
   }
 
   /**
@@ -702,10 +737,9 @@ export class MolotovVfxManager {
     const patches = withPatches ? this.createFirePatches(fz, seed) : [];
     const { sparksPoints, sparks } = this.createSparks(fz);
 
-    const light = new THREE.PointLight(0xff7722, 22, 14, 1.6);
-    light.position.set(fz.x, fz.groundZ + 1.2, fz.y);
-
-    this.group.add(scorchMesh, smokeMesh, fireballMesh, sparksPoints, light);
+    // 照り返しは SpriteStackRenderer の DynamicLightPool が担う。爆発ごとに PointLight を
+    // 追加するとライト数が変わり、全ライティングマテリアルが再コンパイルされる（ラグ）ため生成しない。
+    this.group.add(scorchMesh, smokeMesh, fireballMesh, sparksPoints);
 
     const lingerDuration = withPatches ? Math.max(1.0, fz.maxTtl) : 0;
     const scorchFadeStart = withPatches ? lingerDuration : EXPLOSION_FIRE_DURATION;
@@ -723,7 +757,6 @@ export class MolotovVfxManager {
       smokeMesh,
       scorchMesh,
       patches,
-      light,
       sparksPoints,
       sparks,
     });
@@ -877,7 +910,6 @@ export class MolotovVfxManager {
         : Math.max(ex.zoneLifeRatio, Math.min(ex.elapsed / ex.lingerDuration, 1.0));
     this.updateExplosionPatches(ex, lingerRatio, dt);
     this.updateExplosionSparks(ex, dt);
-    this.updateExplosionLight(ex, lingerRatio);
 
     const fadeStart = ex.lingerDuration > 0 ? ex.lingerDuration : ex.fireDuration;
     const scorchFade = 1.0 - THREE.MathUtils.smoothstep(ex.elapsed, fadeStart, ex.scorchDuration);
@@ -940,30 +972,11 @@ export class MolotovVfxManager {
   }
 
   /**
-   * 動的ポイントライトの閃光および延焼フリッカー強度を更新する。
-   * @param ex 爆発エフェクト状態
-   * @param lingerRatio 延焼寿命進行率 (0..1)
-   */
-  private updateExplosionLight(ex: ActiveMolotovExplosion, lingerRatio: number): void {
-    if (ex.elapsed < 0.25) {
-      ex.light.intensity = THREE.MathUtils.lerp(28, 7, ex.elapsed / 0.25);
-    } else if (ex.lingerDuration <= 0) {
-      ex.light.intensity = ex.elapsed < 0.65 ? THREE.MathUtils.lerp(7, 0, (ex.elapsed - 0.25) / 0.4) : 0;
-    } else if (lingerRatio < 1.0) {
-      const flicker = 0.8 + 0.2 * Math.sin(this.totalTime * 28.0 + ex.origin.x);
-      const decay = 1.0 - THREE.MathUtils.smoothstep(lingerRatio, 0.65, 1.0);
-      ex.light.intensity = 6.5 * flicker * decay;
-    } else {
-      ex.light.intensity = 0;
-    }
-  }
-
-  /**
    * 寿命終了した爆発エフェクトの全リソースをシーンから削除し破棄する。
    * @param ex 破棄対象の爆発エフェクト状態
    */
   private disposeExplosion(ex: ActiveMolotovExplosion): void {
-    this.group.remove(ex.fireballMesh, ex.smokeMesh, ex.scorchMesh, ex.sparksPoints, ex.light);
+    this.group.remove(ex.fireballMesh, ex.smokeMesh, ex.scorchMesh, ex.sparksPoints);
     ex.fireballMesh.material.dispose();
     ex.smokeMesh.material.dispose();
     ex.scorchMesh.material.dispose();

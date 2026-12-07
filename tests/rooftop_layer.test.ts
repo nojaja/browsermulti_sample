@@ -1,3 +1,4 @@
+import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
@@ -174,9 +175,8 @@ describe('航空障害灯（§5.3）', () => {
 
 describe('populateV3SceneGroup の屋上（shibuya）', () => {
   it('屋上設備を有効にしてもチャンクのメッシュ数は増えず、航空障害灯が 1 つの InstancedMesh で加わる', async () => {
-    const fs = await import('node:fs');
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
-    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8'));
+    const project = readTestMapProject('shibuya');
     /**
      * シーンを組み、メッシュ数と屋根の三角形数を数える
      * @param rooftop 屋上の指定

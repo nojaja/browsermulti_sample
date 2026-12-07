@@ -6,7 +6,7 @@ description: "添付画像（写真・イラスト・4面図・完成品スラ�
 # 画像 → sprite-stacking ソース一式（4面図・灯火マスク・JSON）
 
 ゲームは **4面図そのものをソースとして git 管理**し、ビルド（`npm run assets:generate`）でスライスシート・UI アイコン・
-破損差分・灯火位置・台帳を生成する。このスキルの成果物は**スライスシートではなく `assets_src` のソース一式**である。
+黒焦げ差分・灯火位置・台帳を生成する。このスキルの成果物は**スライスシートではなく `assets_src` のソース一式**である。
 
 - **スキル単独で動く**。ゲームのリポジトリやそのフォルダへのアクセスは不要なので、場所を尋ねない。
   付属スクリプトはゲームの取り込み処理（リポジトリの `scripts/lib/sprite_stack_pipeline.mjs`・`sprite_cook_slicer.mjs`・
@@ -54,7 +54,7 @@ description: "添付画像（写真・イラスト・4面図・完成品スラ�
 
 | カテゴリ | 表示サイズの決まり方 | 目安（外形 = 輪郭込み、W×L×H px） | `sprite` の推奨 |
 |---|---|---|---|
-| vehicles | **1px = 0.1m**（`display` で上書き可） | 実寸 ×10。軽・小型 26×44×17、ワゴン/パトカー 26×43×17、4t 級トラック 30×79×35 | `{"slicer":"cook","generateDamaged":true,"bakeUiIcon":true}` |
+| vehicles | **1px = 0.1m**（`display` で上書き可） | 実寸 ×10。軽・小型 26×44×17、ワゴン/パトカー 26×43×17、4t 級トラック 30×79×35 | `{"slicer":"cook","bakeUiIcon":true}` |
 | characters | 幅 1.35m の枠に引き伸ばし、高さも同じ縮尺 | TOP 10×6・高さ 8 程度 | `frame: {sliceW:16, sliceH:16, sliceCount:8, zOffset:0}`（歩行脚・武器腕のパーツと重ねるため既存と同じ枠）。倒れ姿 `<id>_downed` は `frame 16×20×4` で対に作る |
 | items | 最大辺が 1.05m になる縮尺 | 6〜10px 四方・高さ 6〜8 | `frame` は既存（12×10×7 等）に合わせる、`bakeUiIcon: true` |
 | props | 配置側が指定する最大辺（既定 1.8m） | 8〜16px 四方・高さ 8〜16 | 必要に応じ `frame`。草など見た目の大きさを固定したいときは `display` |
@@ -87,7 +87,7 @@ description: "添付画像（写真・イラスト・4面図・完成品スラ�
 
 ```json
 {
-  "sprite": { "slicer": "cook", "generateDamaged": true, "bakeUiIcon": true },
+  "sprite": { "slicer": "cook", "bakeUiIcon": true },
   "credit": { "author": "Project Team", "license": "Original", "attributionRequired": false },
   "spec": { "...": "vehicles のみ" }
 }
@@ -98,7 +98,7 @@ description: "添付画像（写真・イラスト・4面図・完成品スラ�
 | `sprite.slicer` | 新規は必ず `cook`（既定）。`legacy` は blueprint 書き出し専用で、`cook` 以外は `npm run assets:export-blueprints` で上書きされうる |
 | `sprite.frame` | 描画枠 `{ sliceW, sliceH, sliceCount, zOffset }`（任意） |
 | `sprite.shade` | 側面陰影の強さ（既定 0.2） |
-| `sprite.generateDamaged` / `bakeUiIcon` | 車両の破損差分（黒焦げ差分は全車両で自動）・32px UI アイコン `assets/ui/icon_<id>.png` |
+| `sprite.bakeUiIcon` | 32px UI アイコン `assets/ui/icon_<id>.png`（車両の黒焦げ差分は全車両で自動。破損差分は廃止） |
 | `display` | 表示サイズの上書き `{ widthMeters?, lengthMeters?, heightMeters? }` |
 | `credit` | `author` / `license` / `attributionRequired` / `sourceUrl`（任意）。台帳 `assets_manifest.csv` と `credits.json` に載る。素材の出典があれば必ず書き、不明ならユーザーに確認する |
 | `spec` | vehicles のゲームパラメータ（`src/game/GameTypes.ts` の `VehicleSpec`）。色は `"#rrggbb"` |
@@ -211,7 +211,7 @@ python3 $S/check_source.py <作業>/<id> <作業>/<id>_check --category <categor
 ### リポジトリへの組み込み（リポジトリで作業できるとき。できなければ納品時に手順として書く）
 
 1. ソース一式を `assets_src/<category>/<id>/` へ置く（確認用画像やモデルスクリプトは置かない）
-2. `npm run assets:generate`（スライス・UI アイコン・破損差分・atlas メタ・台帳 `assets_manifest.csv` を再生成）と `npm run assets:data`
+2. `npm run assets:generate`（スライス・UI アイコン・黒焦げ差分・atlas メタ・台帳 `assets_manifest.csv` を再生成）と `npm run assets:data`
 3. 新しい ID をゲームで使うにはコード側の登録が要る（既存 ID の差し替えなら不要）
    - vehicles: `src/game/GameTypes.ts` の `VehicleCategory`、`src/net/PeerSync.ts` の車種リスト（**末尾に追加**。既存の種別コードを変えない）、
      `src/engine/SpriteStackRenderer.ts` のタイヤ痕サイズ表 `VEHICLE_SKID_SIZE`（回転灯を光らせるなら `SIREN_CATEGORIES` も）、

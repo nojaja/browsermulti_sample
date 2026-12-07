@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,7 +7,6 @@ import {
   IN_SHADOW_BRIGHTNESS,
   SHADOW_LENGTH_PER_METER,
 } from '../domain/placement/projectedShadow';
-import type { MapProject } from '../domain/schema/mapSchema';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
 import { buildGrassClumpGroup } from '../src/map/ProceduralMeshBuilder';
@@ -144,7 +143,7 @@ describe('建物の影の反映 (§1.4)', () => {
   });
 
   it('v3 シーン構築は建物と高架の影から影の場を作る', async () => {
-    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8')) as MapProject;
+    const project = readTestMapProject('shibuya');
     const group = new THREE.Group();
     await populateV3SceneGroup(group, project, { version: '1.0', items: {} }, { includePickupMarkers: false });
     const f = group.userData.shadowField as ReturnType<typeof createShadowField>;

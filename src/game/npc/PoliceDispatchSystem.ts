@@ -1,3 +1,4 @@
+import { isVehicleBurningOut } from '../../../domain/vfx/vehicleDamageVfx';
 import { ROAD_ARROW_DOWN, ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, ROAD_ARROW_UP, TileType } from '../../map/MapData';
 import { POLICE_DESPAWN_DISTANCE } from '../config/npcConfig';
 import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory, WANTED_LEVELS, type WeaponId } from '../constants';
@@ -531,7 +532,7 @@ export class PoliceDispatchSystem {
   private buildPursuersByTarget(): Map<string, VehicleActor[]> {
     const pursuersByTarget = new Map<string, VehicleActor[]>();
     for (const v of this.world.vehicles.values()) {
-      if (!v.isPoliceNpc || v.exploded || v.isRoadblock || !v.policeTargetId) continue;
+      if (!v.isPoliceNpc || v.exploded || v.isRoadblock || !v.policeTargetId || isVehicleBurningOut(v)) continue;
       const list = pursuersByTarget.get(v.policeTargetId) ?? [];
       list.push(v);
       pursuersByTarget.set(v.policeTargetId, list);
@@ -581,6 +582,12 @@ export class PoliceDispatchSystem {
 
     for (const v of this.world.vehicles.values()) {
       if (!v.isPoliceNpc || v.exploded || !v.policeTargetId) continue;
+      if (isVehicleBurningOut(v)) {
+        // 炎上中の車両は操作できない（visual_update_daytime_tokyo_spec §8.4）
+        v.throttleActive = false;
+        v.braking = false;
+        continue;
+      }
       this.updateSinglePoliceVehicle(v, dt, pursuersByTarget, metricsByVehicle, spottedSet);
     }
   }

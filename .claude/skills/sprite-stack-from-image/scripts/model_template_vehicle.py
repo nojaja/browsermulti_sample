@@ -99,7 +99,7 @@ for y0 in (6, 31):
 
 # ===== JSON（assets_src/カテゴリ/ID/ID.json） =====
 JSON = {
-    'sprite': {'slicer': 'cook', 'generateDamaged': True, 'bakeUiIcon': True},
+    'sprite': {'slicer': 'cook', 'bakeUiIcon': True},
     'credit': {'author': 'Project Team', 'license': 'Original', 'attributionRequired': False},
     'spec': {
         'name': '郵便配達バン',

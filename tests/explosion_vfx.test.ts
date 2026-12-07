@@ -83,7 +83,7 @@ describe('プロシージャルGLSL爆発VFX (ExplosionVFX / ExplosionVfxManager
     manager.dispose();
   });
 
-  it('warmUp 実行時はコンパイル用の一時爆発VFXがグループに追加され、完了後にクリーンアップされる', () => {
+  it('warmUp 実行時はコンパイル用のダミー爆発VFXがグループに追加され、完了後は非表示で保持される(プログラム解放による再コンパイル防止)', () => {
     const manager = new ExplosionVfxManager();
     const spawned = manager.spawn({
       eventId: 99,
@@ -109,9 +109,12 @@ describe('プロシージャルGLSL爆発VFX (ExplosionVFX / ExplosionVfxManager
     });
     expect(childrenDuringCompile).toBe(1);
     expect(warmUpGeo).toBe(sharedGeo);
-    expect(disposeSpy).toHaveBeenCalledTimes(1);
-    expect(manager.group.children).toHaveLength(0);
+    expect(disposeSpy).not.toHaveBeenCalled();
+    expect(manager.group.children).toHaveLength(1);
+    expect(manager.group.children[0]?.visible).toBe(false);
     expect(manager.activeCount).toBe(0);
+    manager.warmUp(() => {});
+    expect(manager.group.children).toHaveLength(1);
     disposeSpy.mockRestore();
     manager.dispose();
   });

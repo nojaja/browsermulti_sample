@@ -22,7 +22,6 @@ export interface SpriteConfig {
   slicer: 'legacy' | 'cook';
   shade: number;
   frame: SpriteFrame | null;
-  generateDamaged: boolean;
   bakeUiIcon: boolean;
   hasOutline: boolean;
   display: SpriteDisplay | null;
@@ -78,7 +77,7 @@ export function readSpriteSources(root: string, categories: string[]): SpriteSou
 
 export function buildBlueprintSource(
   bp: { views: { top: Canvas; side: Canvas; front: Canvas; back: Canvas }; dims: { width: number; length: number; height: number; sliceW?: number; sliceH?: number } },
-  options: { generateDamaged?: boolean; bakeUiIcon?: boolean; hasOutline?: boolean },
-): { sheet: Canvas; sprite: { slicer: 'legacy'; frame: SpriteFrame; generateDamaged?: boolean; bakeUiIcon?: boolean; hasOutline?: boolean } };
+  options: { bakeUiIcon?: boolean; hasOutline?: boolean },
+): { sheet: Canvas; sprite: { slicer: 'legacy'; frame: SpriteFrame; bakeUiIcon?: boolean; hasOutline?: boolean } };
 
 export function shouldExportBlueprint(json: unknown): boolean;

@@ -1,3 +1,4 @@
+import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ROAD_BASE_COLOR_HEX } from '../domain/road/roadMarkings';
@@ -87,9 +88,8 @@ describe('createRoadLayerMaterials（車道・歩道・色付き層のマテリ�
 
 describe('populateV3SceneGroup の路面（shibuya）', () => {
   it('路面標示・植栽を有効にすると、チャンクに色付き層（roadTint）が入り、車道に路面ディテールが入る', async () => {
-    const fs = await import('node:fs');
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
-    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8'));
+    const project = readTestMapProject('shibuya');
     const group = new THREE.Group();
     await populateV3SceneGroup(
       group,

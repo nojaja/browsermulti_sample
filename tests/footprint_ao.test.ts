@@ -1,3 +1,4 @@
+import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -169,9 +170,8 @@ describe('populateV3SceneGroup の建物の足元 AO', () => {
    * @returns AO 帯の頂点数の合計
    */
   async function countAoVertices(footprintAo: boolean | undefined): Promise<number> {
-    const fs = await import('node:fs');
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
-    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8'));
+    const project = readTestMapProject('shibuya');
     const group = new THREE.Group();
     await populateV3SceneGroup(
       group,

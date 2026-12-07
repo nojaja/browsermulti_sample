@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -319,7 +319,7 @@ describe('公園の木の描画（§7.2）', () => {
   });
 
   it('shibuya: 指定で公園の木と木の影がチャンクに入り、指定なしでは入らない', async () => {
-    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8')) as MapProject;
+    const project = readTestMapProject('shibuya');
     /**
      * 名前ごとの数
      * @param parkTrees 公園の木を描くか

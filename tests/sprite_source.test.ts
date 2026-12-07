@@ -47,13 +47,12 @@ const BOX_SHEET = composeFourViewSheet({
 });
 
 describe('resolveSpriteConfig (<id>.json の既定値と検証)', () => {
-  it('json が無い (外部提供の 4面図だけ) なら SpriteCook 準拠スライサー・描画枠は外接範囲・差分生成なし', () => {
+  it('json が無い (外部提供の 4面図だけ) なら SpriteCook 準拠スライサー・描画枠は外接範囲・UI アイコンなし', () => {
     expect(resolveSpriteConfig('vehicles', undefined)).toEqual({
       category: 'vehicles',
       slicer: 'cook',
       shade: 0.2,
       frame: null,
-      generateDamaged: false,
       bakeUiIcon: false,
       hasOutline: false,
       display: null,
@@ -66,7 +65,6 @@ describe('resolveSpriteConfig (<id>.json の既定値と検証)', () => {
       sprite: {
         slicer: 'legacy',
         frame: { sliceW: 22, sliceH: 40, sliceCount: 14 },
-        generateDamaged: true,
         bakeUiIcon: true,
       },
       display: { widthMeters: 1.9, lengthMeters: 4.3 },
@@ -74,7 +72,6 @@ describe('resolveSpriteConfig (<id>.json の既定値と検証)', () => {
     });
     expect(cfg.slicer).toBe('legacy');
     expect(cfg.frame).toEqual({ sliceW: 22, sliceH: 40, sliceCount: 14, zOffset: 0 });
-    expect(cfg.generateDamaged).toBe(true);
     expect(cfg.bakeUiIcon).toBe(true);
     expect(cfg.display).toEqual({ widthMeters: 1.9, lengthMeters: 4.3 });
     expect(cfg.credit).toEqual({ author: 'Team', license: 'Internal', attributionRequired: false });
@@ -134,7 +131,7 @@ describe('readSpriteSources (assets_src/<cat>/<id>/ の走査)', () => {
     writePng(path.join(root, 'vehicles', 'sedan', 'sedan_4view.png'), BOX_SHEET);
     fs.writeFileSync(
       path.join(root, 'vehicles', 'sedan', 'sedan.json'),
-      JSON.stringify({ sprite: { generateDamaged: true } }),
+      JSON.stringify({ sprite: { bakeUiIcon: true } }),
     );
     fs.mkdirSync(path.join(root, 'props', 'bench'), { recursive: true });
     writePng(path.join(root, 'props', 'bench', 'bench_4view.png'), BOX_SHEET);
@@ -142,7 +139,7 @@ describe('readSpriteSources (assets_src/<cat>/<id>/ の走査)', () => {
 
     const sources = readSpriteSources(root, ['vehicles', 'props']);
     expect(sources.map((s) => `${s.category}/${s.id}`)).toEqual(['vehicles/sedan', 'props/bench']);
-    expect(sources[0].config.generateDamaged).toBe(true);
+    expect(sources[0].config.bakeUiIcon).toBe(true);
     expect(sources[1].config.slicer).toBe('cook');
     expect(sources[0].sheet.width).toBe(BOX_SHEET.width);
   });
@@ -164,11 +161,10 @@ describe('buildBlueprintSource (blueprint → assets_src 書き出し)', () => {
   }
 
   it('4面図と、現行の描画枠 (zOffset 含む) を記録した sprite 設定を返す', () => {
-    const src = buildBlueprintSource(paddedBlueprint(), { generateDamaged: true, bakeUiIcon: false });
+    const src = buildBlueprintSource(paddedBlueprint(), { bakeUiIcon: false });
     expect(src.sprite).toEqual({
       slicer: 'legacy',
       frame: { sliceW: 8, sliceH: 10, sliceCount: 5, zOffset: 1 },
-      generateDamaged: true,
       bakeUiIcon: false,
     });
   });

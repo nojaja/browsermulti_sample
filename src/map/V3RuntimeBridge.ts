@@ -10,6 +10,7 @@ import {
   resolveWorldObjects,
   type TerrainSurface,
 } from '../../domain/index';
+import { collectStationSites, type RailPath } from '../../domain/rail/trainStations';
 import type { ViaductDeckOutline, ViaductPillarBox } from '../../domain/road/viaductStructure';
 import {
   type AssetManifest,
@@ -576,6 +577,27 @@ export function buildElevatedNetworks(project: MapProject, ts: number): Elevated
     });
   }
   return networks;
+}
+
+/**
+ * 経由点の路線に含まれない rail エッジを線路（ワールド座標）にする。駅の配置に使う
+ * @param project マッププロジェクト
+ * @returns 線路（端点と制御点を順に結ぶ）
+ */
+export function buildRailEdgePaths(project: MapProject): RailPath[] {
+  const nodeById = new Map(project.nodes.map((n) => [n.id, n]));
+  const paths: RailPath[] = [];
+  for (const e of project.edges) {
+    if (e.kind !== 'rail' || (e.from.includes(WAYPOINT_MARKER) && e.to.includes(WAYPOINT_MARKER))) continue;
+    const a = nodeById.get(e.from);
+    const b = nodeById.get(e.to);
+    if (!a || !b) continue;
+    paths.push({
+      points: [{ x: a.x, y: a.y }, ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })), { x: b.x, y: b.y }],
+      closed: false,
+    });
+  }
+  return paths;
 }
 
 /** タイル座標系（CityMapData のグリッド）への変換情報 */
@@ -1447,8 +1469,11 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
     elevatedNetworks: buildElevatedNetworks(project, ts),
     zones,
     biomeSpawns: buildBiomeSpawnsFromMeta(project),
+    railPaths: buildRailEdgePaths(project),
+    stationSites: collectStationSites(project.tileRoles),
   };
-  const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId);
+  // 乱数の種はマップファイルの spec を正とする（組み込みのマップ一覧に無い ID でも同じに動く）
+  const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId, { seed: project.spec.seed });
   const pb = getPlayableWorldBounds(project.spec.chunksX, project.spec.chunksY, Boolean(project.spec.hasBorderPadding));
   cityMap.playableBounds = pb;
   if (pb.hasBorder) {

@@ -241,7 +241,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const npc = world.npcManager.spawnNpcVehicle('sedan', p1.x + 10, p1.y, 0);
-    npc.hp = npc.maxHp * 0.15; // isBurning 閾値以下
+    npc.hp = 0; // 耐久度 0 で炎上 (visual_update_daytime_tokyo_spec §8.4)
     world.step(1 / 60);
 
     expect(npc.isBurning).toBe(true);

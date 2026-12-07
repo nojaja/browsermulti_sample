@@ -1,3 +1,4 @@
+import { RAIL_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import {
   chooseNextDirectionAngle,
@@ -160,7 +161,7 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
   }
 
   it('通常AI車両は歩道タイルを回避し、非列車車両はトンネルブロッカーで遮断される', () => {
-    const map = generateCityMap('yamanote_full');
+    const map = generateCityMap(RAIL_TEST_MAP);
     const swPos = findTileWorldCenter(map, (idx) => map.tiles[idx] === TileType.SIDEWALK);
     expect(swPos).not.toBeNull();
     expect(shouldAvoidSidewalk(map, swPos!.x, swPos!.y, false)).toBe(true);
@@ -171,5 +172,5 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
     expect(tbPos).not.toBeNull();
     expect(isTunnelBlockedForVehicle(map, tbPos!.x, tbPos!.y, 'sedan')).toBe(true);
     expect(isTunnelBlockedForVehicle(map, tbPos!.x, tbPos!.y, 'train')).toBe(false);
-  }, 90000);
+  });
 });

@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { readTestMapProject } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { roadHalfWidth } from '../domain/road/profiles';
 import { laneBoundaries, laneCenters } from '../domain/road/roadLanes';
@@ -482,7 +482,7 @@ describe('emitEdgeMarkings（ワールドの三角形へ展開）', () => {
 
 describe('buildRoadNetworkGeometry への組み込み（shibuya）', () => {
   it('白い標示・色付き層・植栽帯を出力する', () => {
-    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8'));
+    const project = readTestMapProject('shibuya');
     const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX);
     expect(road.layer3MarkingVertices.length).toBeGreaterThan(0);
     expect(road.layer3MarkingVertices.length % 9).toBe(0);

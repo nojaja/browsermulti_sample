@@ -1,6 +1,6 @@
+import { TERRAIN_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import {
-  type BiomeId,
   type BlockArchetype,
   type BlockOverrides,
   compileCityMap,
@@ -11,20 +11,6 @@ import {
 } from '../src/map/MapData';
 
 describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
-  it('山手線全域マップ (yamanote_full) は v3 チャンク (200m) 単位の 450x700 タイルで生成される', () => {
-    const full = generateCityMap('yamanote_full');
-    expect(full.width).toBe(450);
-    expect(full.height).toBe(700);
-    expect(full.chunkSize).toBe(16);
-    const tileCount = 450 * 700;
-    expect(full.baseElevations).toHaveLength(tileCount);
-    expect(full.elevatedTiles).toHaveLength(tileCount);
-    expect(full.medianTiles).toHaveLength(tileCount);
-    expect(full.sidewalkStyles).toHaveLength(tileCount);
-    expect(full.biomes).toHaveLength(tileCount);
-    expect(full.crosswalks).toHaveLength(tileCount);
-  }, 90000);
-
   it('非破壊3層アーキテクチャ: Layer 1/2/3 を保持し、Layer 2 の街区上書きや Layer 3 の手動パッチで再コンパイルできる', () => {
     const baseMap = generateCityMap('shibuya');
     expect(baseMap.topology.version).toBe('2.0');
@@ -190,36 +176,8 @@ describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
     expect(crosswalkCount).toBeGreaterThan(0);
   });
 
-  it('山手線全域マップには複数バイオームと立体インフラ（山手線・中央線・首都高）が含まれる', () => {
-    const full = generateCityMap('yamanote_full');
-    const seenBiomes = new Set<BiomeId>();
-    for (const b of full.blocks) {
-      seenBiomes.add(b.biome);
-    }
-    expect(seenBiomes.size).toBeGreaterThanOrEqual(2);
-
-    // 基底高度 0, 1, 2 が含まれる
-    const seenElev = new Set<number>();
-    for (let i = 0; i < full.baseElevations.length; i++) {
-      seenElev.add(full.baseElevations[i]);
-    }
-    expect(seenElev.has(0)).toBe(true);
-    expect(seenElev.has(1)).toBe(true);
-    expect(seenElev.has(2)).toBe(true);
-
-    // 高架鉄道・首都高 (elevatedTiles > 0) が存在する
-    let elevatedCount = 0;
-    for (let i = 0; i < full.elevatedTiles.length; i++) {
-      if (full.elevatedTiles[i] > 0) elevatedCount++;
-    }
-    expect(elevatedCount).toBeGreaterThan(100);
-  }, 60000);
-
-  it('テスト専用マップ (test_layers) には段差(0/1/2)・立体インフラ・地上幹線/生活道路・ミクロ抜け道がすべて含まれる', () => {
-    const map = generateCityMap('test_layers');
-    expect(map.id).toBe('test_layers');
-    expect(map.width).toBe(200);
-    expect(map.height).toBe(200);
+  it('段差(0/1/2)・立体インフラ・地上幹線/生活道路・ミクロ抜け道をそれぞれのレイヤーへ変換する', () => {
+    const map = generateCityMap(TERRAIN_TEST_MAP);
 
     // 1. 段差 (baseElevations 0, 1, 2)。v3 は地形セル標高から段差を導出し、坂タイルは生成しない
     const elevs = new Set<number>();
@@ -246,7 +204,7 @@ describe('MapData v2 (yamanote_map_generation_spec_v2.md 準拠)', () => {
     expect(profiles.has('R3_4L_MED')).toBe(true);
     expect(profiles.has('R4_6L_MED')).toBe(true);
 
-    // 4. ミクロ抜け道レイヤー。v3 の test_layers は bay_warehouse バイオームのため courtyard で抜け道を持つ
+    // 4. ミクロ抜け道レイヤー。テスト用マップは bay_warehouse バイオームのため courtyard で抜け道を持つ
     const archetypes = new Set(map.blocks.map((b) => b.archetype));
     expect(archetypes.has('courtyard')).toBe(true);
   });

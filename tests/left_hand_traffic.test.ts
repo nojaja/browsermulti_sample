@@ -1,3 +1,4 @@
+import { LANES_TEST_MAP } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
@@ -286,7 +287,7 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
   it('NPC車両は各道路の車線数に合わせて走行し、レーン中心に沿って走ること（1車線・2車線・3車線・交差点旋回後）', () => {
     const world = new WorldState({
       mode: 'points',
-      mapId: 'tokyo',
+      mapId: LANES_TEST_MAP,
       targetValue: 50000,
       timeLimitSec: 300,
       copsEnabled: false,

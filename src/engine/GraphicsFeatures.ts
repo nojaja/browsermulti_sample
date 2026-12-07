@@ -27,7 +27,10 @@ export type GraphicsFeatureName =
   | 'cloudShadows'
   | 'dappledLight'
   | 'glassGlare'
-  | 'parkTrees';
+  | 'parkTrees'
+  | 'smokeShading'
+  | 'vehicleSoot'
+  | 'collisionDebris';
 
 /** 描画機能ごとの有効・無効 */
 export type GraphicsFeatures = Record<GraphicsFeatureName, boolean>;
@@ -51,6 +54,9 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     dappledLight: false,
     glassGlare: true,
     parkTrees: true,
+    smokeShading: false,
+    vehicleSoot: true,
+    collisionDebris: true,
   },
   medium: {
     heightHaze: true,
@@ -69,6 +75,9 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     dappledLight: true,
     glassGlare: true,
     parkTrees: true,
+    smokeShading: true,
+    vehicleSoot: true,
+    collisionDebris: true,
   },
   high: {
     heightHaze: true,
@@ -87,6 +96,9 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     dappledLight: true,
     glassGlare: true,
     parkTrees: true,
+    smokeShading: true,
+    vehicleSoot: true,
+    collisionDebris: true,
   },
 };
 
@@ -236,5 +248,31 @@ export function toSceneFeatureOptions(f: GraphicsFeatures, quality: string): Sce
     rooftop: toRooftopOptions(f, quality),
     glassGlare: f.glassGlare,
     parkTrees: f.parkTrees,
+  };
+}
+
+/** 車両・VFX の描画器（SpriteStackRenderer）に渡す描画機能の指定 */
+export interface SpriteRendererFeatureOptions {
+  /** 車両の接地 AO（§3.4） */
+  contactAo: boolean;
+  /** 煙のノイズ溶解と片側からの光（§8.1） */
+  smokeShading: boolean;
+  /** 車両の煤・焦げ（§8.2） */
+  vehicleSoot: boolean;
+  /** 衝突時の破片（§8.3） */
+  collisionDebris: boolean;
+}
+
+/**
+ * 車両・VFX の描画器に渡す描画機能の指定を作る
+ * @param f 描画機能
+ * @returns 接地 AO・煙・煤・破片の指定
+ */
+export function toSpriteRendererOptions(f: GraphicsFeatures): SpriteRendererFeatureOptions {
+  return {
+    contactAo: f.contactAo,
+    smokeShading: f.smokeShading,
+    vehicleSoot: f.vehicleSoot,
+    collisionDebris: f.collisionDebris,
   };
 }

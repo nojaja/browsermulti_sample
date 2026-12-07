@@ -1,24 +1,12 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { MapProject } from '../../domain/schema/mapSchema';
 import type { AssetManifest } from '../../domain/schema/mapSchema';
 import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
 import { BotPathfinder } from '../../src/game/systems/BotPathfinder';
 import { WorldState } from '../../src/game/WorldState';
 import { detectCameraOcclusion } from '../../src/map/SeeThroughShader';
 import { populateV3SceneGroup, updateV3SceneCulling, type V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
-
-/**
- * マップ JSON を読み込む。
- * @param name マップ名
- * @returns MapProject
- */
-function loadMapProject(name: string): MapProject {
-  const raw = fs.readFileSync(path.resolve(process.cwd(), 'assets/map/v3', `${name}.json`), 'utf8');
-  return JSON.parse(raw) as MapProject;
-}
 
 /**
  * オブジェクトが親を含めてすべて可視かどうかを判定する。
@@ -111,7 +99,7 @@ function runVehicleSyncFrames(
 
 describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () => {
   it('1. 草・影あり/なしでの V3 シーン統計と detectCameraOcclusion レイキャスト負荷計測', async () => {
-    const shibuya = loadMapProject('shibuya');
+    const shibuya = readTestMapProject(PERF_TEST_MAP);
     const manifest: AssetManifest = { version: '1.0', items: {} };
     const worldGroup = new THREE.Group();
     await populateV3SceneGroup(worldGroup, shibuya, manifest, { includePickupMarkers: false });
@@ -175,7 +163,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
   });
 
   it('2. 影処理 (ShadowField + 車両投影シャドウ) ON/OFF での SpriteStackRenderer.sync 負荷計測', async () => {
-    const shibuya = loadMapProject('shibuya');
+    const shibuya = readTestMapProject(PERF_TEST_MAP);
     const manifest: AssetManifest = { version: '1.0', items: {} };
     const worldGroup = new THREE.Group();
     await populateV3SceneGroup(worldGroup, shibuya, manifest, { includePickupMarkers: false });
@@ -184,7 +172,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
     const world = new WorldState(
       {
         mode: 'points',
-        mapId: 'shibuya',
+        mapId: PERF_TEST_MAP,
         targetValue: 100000,
         timeLimitSec: 300,
         copsEnabled: false,
@@ -241,7 +229,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
     const world = new WorldState(
       {
         mode: 'points',
-        mapId: 'shibuya',
+        mapId: PERF_TEST_MAP,
         targetValue: 100000,
         timeLimitSec: 300,
         copsEnabled: false,
@@ -297,7 +285,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
     const world = new WorldState(
       {
         mode: 'points',
-        mapId: 'shibuya',
+        mapId: PERF_TEST_MAP,
         targetValue: 100000,
         timeLimitSec: 300,
         copsEnabled: true,
@@ -330,7 +318,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
     const worldBots = new WorldState(
       {
         mode: 'points',
-        mapId: 'shibuya',
+        mapId: PERF_TEST_MAP,
         targetValue: 100000,
         timeLimitSec: 300,
         copsEnabled: true,

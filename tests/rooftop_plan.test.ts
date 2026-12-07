@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { readTestMapProject } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import {
   buildProceduralEnvironment,
@@ -27,7 +27,6 @@ import {
   roofFinishOf,
   signedArea,
 } from '../domain/placement/rooftopPlan';
-import type { MapProject } from '../domain/schema/mapSchema';
 
 type Vec2 = [number, number];
 
@@ -335,7 +334,7 @@ describe('planRooftop（屋上設備の配置）', () => {
   });
 
   it('実マップ（渋谷）: 全陸屋根で設備が屋上に収まり、各種類の設備が現れる', () => {
-    const project = JSON.parse(fs.readFileSync('public/maps/v3/shibuya.json', 'utf8')) as MapProject;
+    const project = readTestMapProject('shibuya');
     const env = buildProceduralEnvironment(project);
     const counts = new Map<string, number>();
     for (const b of env.buildings) {

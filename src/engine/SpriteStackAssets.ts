@@ -9,31 +9,23 @@ export interface SpriteStackMetaEntry {
   sliceCount: number;
   /** 表示サイズの上書き [m]（assets_src/<cat>/<id>/<id>.json の display） */
   display?: { widthMeters?: number; lengthMeters?: number; heightMeters?: number };
-  /** 破損差分 (<id>_damaged_slices.png) を生成した車両か */
-  hasDamaged?: boolean;
   /** 車両の灯火位置（4面図と灯火マスク <id>_lights.png から求めた、描画枠に対する割合） */
   lights?: VehicleLights;
 }
 
 /**
  * 車両の差分テクスチャ一覧
- * 全車両の黒焦げ差分と、atlas メタで hasDamaged の車両の破損差分を返す。
+ * 全車両の黒焦げ差分を返す（破損差分は廃止し、凹みシェーダで表す。visual_update_daytime_tokyo_spec §8.4）。
  * 車種を追加しても読み込み対象の固定リストを直さずに済むよう、メタだけから決める。
  * @param assets atlas メタのアセット一覧
- * @returns 読み込むテクスチャのキーと URL（黒焦げ差分 → 破損差分の順）
+ * @returns 読み込むテクスチャのキーと URL
  */
 export function listVehicleVariantTextures(
   assets: Record<string, SpriteStackMetaEntry>,
 ): Array<{ key: string; url: string }> {
   const vehicles = Object.entries(assets).filter(([key, e]) => e.category === 'vehicle' && key.startsWith('vehicles/'));
   const ids = vehicles.map(([key]) => key.slice('vehicles/'.length));
-  return [
-    ...ids.map((id) => ({ key: `vehicles/${id}_burned`, url: `./assets/vehicles/${id}_burned_slices.png` })),
-    ...vehicles
-      .filter(([, e]) => e.hasDamaged)
-      .map(([key]) => key.slice('vehicles/'.length))
-      .map((id) => ({ key: `vehicles/${id}_damaged`, url: `./assets/vehicles/${id}_damaged_slices.png` })),
-  ];
+  return ids.map((id) => ({ key: `vehicles/${id}_burned`, url: `./assets/vehicles/${id}_burned_slices.png` }));
 }
 
 export interface SpriteStackAtlasMeta {

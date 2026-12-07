@@ -1,3 +1,4 @@
+import { RAIL_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { VEHICLES, type VehicleCategory, WANTED_LEVELS } from '../src/game/constants';
 import { WorldState } from '../src/game/WorldState';
@@ -105,8 +106,8 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     expect(map.hansyaZones[0].weapons.hate).toBeDefined();
   });
 
-  it('山手線全域マップには駅の4段階ゾーン (Entry/Stop/Platform/Exit) とトンネル遮断が生成される', () => {
-    const map = generateCityMap('yamanote_full');
+  it('環状鉄道のあるマップには駅の4段階ゾーン (Entry/Stop/Platform/Exit) とトンネル遮断が生成される', () => {
+    const map = generateCityMap(RAIL_TEST_MAP);
     expect(map.trainStations.length).toBeGreaterThanOrEqual(2);
     const st = map.trainStations[0];
     expect(st.entry).toBeDefined();
@@ -119,7 +120,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
       if (map.tunnelBlockers[i] > 0) blockerCount++;
     }
     expect(blockerCount).toBeGreaterThan(0);
-  }, 90000);
+  });
 
   it('MAP_ZONE の各比率パラメータは1000分率で定義され、歩行者特殊比率の合計は1000以下である', () => {
     const map = generateCityMap('shibuya');
@@ -254,7 +255,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
   it('初期状態では道路にNPC非乗車の固定駐車車両は配置されない', () => {
     const world = new WorldState({
       mode: 'points',
-      mapId: 'yamanote_full',
+      mapId: 'shibuya',
       targetValue: 50000,
       timeLimitSec: 300,
       copsEnabled: false,
@@ -262,7 +263,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     });
     const roadVehicles = [...world.vehicles.values()].filter((v) => !v.isRailVehicle());
     expect(roadVehicles).toHaveLength(0);
-  }, 60000);
+  });
 
   it('MAPファイルのバイオーム別出現量設定 (biomeSpawns) に従って車両・NPCのスポーン量が制御される', () => {
     const world = new WorldState({
@@ -295,11 +296,5 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     const shibuyaPickups = (shibuyaProj.objects ?? []).filter((o) => o.kind.startsWith('pickup_')).length;
     expect(shibuya.pickupSpawns).toHaveLength(shibuyaPickups);
     expect(shibuya.pickupSpawns.length).toBeGreaterThan(0);
-
-    const yamanote = generateCityMap('yamanote_full');
-    const yamanoteProj = getCachedV3MapProject('yamanote_full')!;
-    const yamanotePickups = (yamanoteProj.objects ?? []).filter((o) => o.kind.startsWith('pickup_')).length;
-    expect(yamanote.pickupSpawns).toHaveLength(yamanotePickups);
-    expect(yamanote.pickupSpawns.length).toBeGreaterThan(0);
   });
 });

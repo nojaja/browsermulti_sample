@@ -16,7 +16,7 @@ const SRC_DIR = path.join(ROOT, 'assets_src');
 const DEFAULT_CREDIT = { author: 'Project Team', license: 'Original', attributionRequired: false };
 
 const TARGETS = [
-  ...VEHICLE_BLUEPRINTS.map((bp) => ({ bp, category: 'vehicles', options: { generateDamaged: bp.generateDamaged, bakeUiIcon: true } })),
+  ...VEHICLE_BLUEPRINTS.map((bp) => ({ bp, category: 'vehicles', options: { bakeUiIcon: true } })),
   ...CHARACTER_BLUEPRINTS.map((bp) => ({ bp, category: 'characters', options: {} })),
   ...DOWNED_CHARACTER_BLUEPRINTS.map((bp) => ({ bp, category: 'characters', options: {} })),
   ...PROP_BLUEPRINTS.map((bp) => ({ bp, category: 'props', options: {} })),

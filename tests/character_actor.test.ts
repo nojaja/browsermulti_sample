@@ -138,7 +138,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
   it('WorldState で生成されるプレイヤーと NPC は CharacterActor インスタンスで、水没・炎上接触延焼が共通動作する', () => {
     const world = new WorldState({
       mode: 'frag',
-      mapId: 'tokyo',
+      mapId: 'shibuya',
       targetValue: 10,
       timeLimitSec: 0,
       copsEnabled: false,

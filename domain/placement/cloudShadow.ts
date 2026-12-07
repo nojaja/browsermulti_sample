@@ -6,6 +6,8 @@
  * CPU 側の標本化は WebGL の LINEAR・REPEAT と同じ双線形補間（テクセル中心 = (i + 0.5) / N）で行う。
  */
 
+import { smooth01, tiledValueNoise } from '../math/valueNoise';
+
 /** ノイズテクスチャの一辺のテクセル数 */
 export const CLOUD_NOISE_SIZE = 256;
 /** 雲のノイズテクスチャ 1 枚が覆うワールドの一辺 [m]（1 テクセル 2.5m） */
@@ -38,52 +40,6 @@ export const DAPPLE_EDGE1 = 0.62;
 const CELL_R = 16;
 const CELL_G = 8;
 
-/**
- * 格子点の決定論的な乱数（0〜1）
- * @param x 格子 X
- * @param y 格子 Y
- * @param seed 種
- * @returns 0 以上 1 未満
- */
-function latticeHash(x: number, y: number, seed: number): number {
-  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-
-/**
- * 0〜1 の滑らかな補間係数
- * @param t 0〜1
- * @returns 3t² − 2t³
- */
-function smooth01(t: number): number {
-  return t * t * (3 - 2 * t);
-}
-
-/**
- * 上下左右がつながる値ノイズ（テクセル (i, j) の値）
- * @param i テクセル X
- * @param j テクセル Y
- * @param cell 格子の大きさ [テクセル]
- * @param seed 種
- * @returns 0〜1
- */
-function tiledValueNoise(i: number, j: number, cell: number, seed: number): number {
-  const period = CLOUD_NOISE_SIZE / cell;
-  const x0 = Math.floor(i / cell);
-  const y0 = Math.floor(j / cell);
-  const tx = smooth01(i / cell - x0);
-  const ty = smooth01(j / cell - y0);
-  const x1 = (x0 + 1) % period;
-  const y1 = (y0 + 1) % period;
-  const a = latticeHash(x0 % period, y0 % period, seed);
-  const b = latticeHash(x1, y0 % period, seed);
-  const c = latticeHash(x0 % period, y1, seed);
-  const d = latticeHash(x1, y1, seed);
-  return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
-}
-
 let cachedNoise: Uint8Array<ArrayBuffer> | null = null;
 
 /**
@@ -98,8 +54,8 @@ export function getCloudNoiseData(): Uint8Array<ArrayBuffer> {
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const k = (j * n + i) * 4;
-      out[k] = Math.round(tiledValueNoise(i, j, CELL_R, 11) * 255);
-      out[k + 1] = Math.round(tiledValueNoise(i, j, CELL_G, 29) * 255);
+      out[k] = Math.round(tiledValueNoise(i, j, CELL_R, CLOUD_NOISE_SIZE, 11) * 255);
+      out[k + 1] = Math.round(tiledValueNoise(i, j, CELL_G, CLOUD_NOISE_SIZE, 29) * 255);
       out[k + 3] = 255;
     }
   }

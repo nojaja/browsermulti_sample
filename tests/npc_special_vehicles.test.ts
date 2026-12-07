@@ -1,3 +1,5 @@
+import type { MapId } from '../src/map/MapSpecs';
+import { RAIL_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it, vi } from 'vitest';
 import { TransitVehicle } from '../src/game/VehicleActor';
 import { WorldState } from '../src/game/WorldState';
@@ -15,7 +17,7 @@ import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
  * @param copsEnabled - 警察システムを有効にするかどうか（省略時は true）
  * @returns テスト用に初期化された WorldState インスタンス
  */
-function makeWorld(mapId: 'shibuya' | 'yamanote_full' = 'shibuya', copsEnabled = true) {
+function makeWorld(mapId: MapId = 'shibuya', copsEnabled = true) {
   return new WorldState({
     mode: 'points',
     mapId,
@@ -438,7 +440,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
   });
 
   it('TVバンのアンテナが教会方向を指し示し、山手線列車は駅の4段階ゾーン (Entry->Stop->Platform->Exit) を処理する', () => {
-    const world = makeWorld('yamanote_full', false);
+    const world = makeWorld(RAIL_TEST_MAP, false);
     const church = world.map.facilityZones.find((f) => f.kind === 'church')!;
     const tvVan = world.npcManager.spawnNpcVehicle('tv_van', church.x - 20, church.y, 0);
     world.step(1 / 60);
@@ -452,7 +454,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     rail.angle = 0;
     for (let i = 0; i < 120; i++) world.step(1 / 60);
     expect(['entry', 'stop', 'platform', 'exit', 'cruise']).toContain(rail.stationPhase);
-  }, 60000);
+  });
 
   it('救命士は死亡状態(dead)になった市民の現場でも即帰還せず、患者のもとへ移動して蘇生(alive=true)させる', () => {
     const { world } = makeRoadGraphWorld({

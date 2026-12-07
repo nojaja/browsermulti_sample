@@ -94,7 +94,8 @@ describe('GameApp のポインタNDC更新とシェーダーウォームアッ�
     expect(visibleDuringCompile).toBe(true);
     expect(dummyCountDuringCompile).toBe(1);
     expect(hiddenChild.visible).toBe(false);
-    expect(explosionVfx.group.children).toHaveLength(0);
+    expect(explosionVfx.group.children).toHaveLength(1);
+    expect(explosionVfx.group.children[0]?.visible).toBe(false);
 
     explosionVfx.dispose();
   });
