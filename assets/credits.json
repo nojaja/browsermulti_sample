@@ -20,16 +20,6 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
-    "assetPath": "assets/vehicles/adtruck_damaged_slices.png",
-    "category": "vehicle",
-    "sourceName": "Self-made (Procedural Damage)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "35 slices 30x79px damaged"
-  },
-  {
     "assetPath": "assets/vehicles/adtruck_burned_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (Procedural Burned)",
@@ -360,16 +350,6 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
-    "assetPath": "assets/vehicles/police_damaged_slices.png",
-    "category": "vehicle",
-    "sourceName": "Self-made (Procedural Damage)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "17 slices 26x43px damaged"
-  },
-  {
     "assetPath": "assets/vehicles/police_burned_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (Procedural Burned)",
@@ -430,16 +410,6 @@
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
   },
   {
-    "assetPath": "assets/vehicles/sedan_damaged_slices.png",
-    "category": "vehicle",
-    "sourceName": "Self-made (Procedural Damage)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "14 slices 22x40px damaged"
-  },
-  {
     "assetPath": "assets/vehicles/sedan_burned_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (Procedural Burned)",
@@ -468,16 +438,6 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
-  },
-  {
-    "assetPath": "assets/vehicles/sports_damaged_slices.png",
-    "category": "vehicle",
-    "sourceName": "Self-made (Procedural Damage)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "12 slices 22x40px damaged"
   },
   {
     "assetPath": "assets/vehicles/sports_burned_slices.png",
@@ -628,16 +588,6 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "32x32px UI icon squash=0.75 spacing=1.0"
-  },
-  {
-    "assetPath": "assets/vehicles/truck_damaged_slices.png",
-    "category": "vehicle",
-    "sourceName": "Self-made (Procedural Damage)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "18 slices 24x48px damaged"
   },
   {
     "assetPath": "assets/vehicles/truck_burned_slices.png",

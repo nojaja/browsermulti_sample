@@ -10,7 +10,6 @@
       "sliceW": 30,
       "sliceH": 79,
       "sliceCount": 35,
-      "hasDamaged": true,
       "lights": {
         "head": [
           {
@@ -663,7 +662,6 @@
       "sliceW": 26,
       "sliceH": 43,
       "sliceCount": 17,
-      "hasDamaged": true,
       "lights": {
         "head": [
           {
@@ -794,7 +792,6 @@
       "sliceW": 22,
       "sliceH": 40,
       "sliceCount": 14,
-      "hasDamaged": true,
       "lights": {
         "head": [
           {
@@ -851,7 +848,6 @@
       "sliceW": 22,
       "sliceH": 40,
       "sliceCount": 12,
-      "hasDamaged": true,
       "lights": {
         "head": [
           {
@@ -1148,7 +1144,6 @@
       "sliceW": 24,
       "sliceH": 48,
       "sliceCount": 18,
-      "hasDamaged": true,
       "lights": {
         "head": [
           {
