@@ -219,7 +219,10 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       };
 
       (globalThis as Record<string, unknown>).AudioContext = undefined;
-      (globalThis as Record<string, unknown>).webkitAudioContext = vi.fn(() => mockCtx);
+      // new で呼ばれるのでアロー関数にしない
+      (globalThis as Record<string, unknown>).webkitAudioContext = vi.fn(function () {
+        return mockCtx;
+      });
 
       const audio = new AudioEngine();
       audio.unlock();
@@ -275,7 +278,10 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
         createBufferSource: () => ({ buffer: null, loop: false, connect: connectSpy, start: startSpy }),
       };
 
-      (globalThis as Record<string, unknown>).AudioContext = vi.fn(() => mockCtx);
+      // new で呼ばれるのでアロー関数にしない
+      (globalThis as Record<string, unknown>).AudioContext = vi.fn(function () {
+        return mockCtx;
+      });
       vi.stubGlobal(
         'fetch',
         vi.fn().mockResolvedValue({
@@ -339,7 +345,10 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
          */
         createBufferSource: () => ({ buffer: null, connect: vi.fn().mockReturnThis(), start: vi.fn() }),
       };
-      (globalThis as Record<string, unknown>).AudioContext = vi.fn(() => mockCtx);
+      // new で呼ばれるのでアロー関数にしない
+      (globalThis as Record<string, unknown>).AudioContext = vi.fn(function () {
+        return mockCtx;
+      });
 
       try {
         const audio = new AudioEngine();

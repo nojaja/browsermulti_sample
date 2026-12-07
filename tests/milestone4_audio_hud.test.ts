@@ -284,7 +284,10 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
      * AudioEngine が生成する AudioContext を差し替えるために定義。
      * @returns モック AudioContext オブジェクト
      */
-    (globalThis as Record<string, unknown>).AudioContext = () => mockCtx;
+    // new で呼ばれるのでアロー関数にしない
+    (globalThis as Record<string, unknown>).AudioContext = function () {
+      return mockCtx;
+    };
 
     try {
       const audio = new AudioEngine();
