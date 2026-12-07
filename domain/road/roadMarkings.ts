@@ -20,7 +20,9 @@ type Vec2 = [number, number];
 export type LinearRgb = [number, number, number];
 
 /** 車道の色（sRGB。描画側の車道マテリアルと共有） */
-export const ROAD_BASE_COLOR_HEX = 0x333a45;
+export const ROAD_BASE_COLOR_HEX = 0x4a4c50;
+/** 歩道の色（sRGB。明るい灰色の舗装。visual_update_daytime_tokyo_spec §3.5） */
+export const SIDEWALK_BASE_COLOR_HEX = 0x9c9a94;
 /** バス専用レーンの赤茶（sRGB） */
 export const BUS_LANE_COLOR_HEX = 0x6b3a32;
 const MANHOLE_FRAME_HEX = 0x5b6068;

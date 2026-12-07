@@ -7,6 +7,12 @@ import { addPreviewLights } from './PreviewLights';
 import { createPreviewSeeThrough } from './PreviewSeeThrough';
 import { RegionStreamManager, receiveEditorPreviewSync } from './V3RuntimeBridge';
 import { loadV3AssetManifest, type PopulateV3SceneOptions, populateV3SceneGroup } from './V3SceneBuilder';
+import {
+  applyWorldLightToGroup,
+  getWorldLightUniforms,
+  updateWorldLightUniforms,
+  type WorldLightOptions,
+} from './WorldLightShader';
 
 /**
  * 実ゲームプレビューが利用するカメラリグの契約
@@ -43,7 +49,14 @@ export interface V3PreviewOptions {
   /** FPS 計測＆遷移グラフオーバーレイを生成する（任意） */
   mountFpsMonitor?: (root: HTMLElement) => { update(dtMs: number): void; toggle(): boolean };
   /** シーン構築の描画機能（任意。map レイヤーは engine の機能フラグへ依存できないため、エントリポイントから注入する） */
-  sceneOptions?: Pick<PopulateV3SceneOptions, 'footprintAo' | 'roadSurface' | 'rooftop'>;
+  sceneOptions?: Pick<PopulateV3SceneOptions, 'footprintAo' | 'roadSurface' | 'rooftop' | 'glassGlare' | 'parkTrees'>;
+  /** 雲の影・木漏れ日（任意。visual_update_daytime_tokyo_spec §7.1・§7.2） */
+  worldLight?: WorldLightOptions;
+  /**
+   * ゲーム本体と同じ描画環境（トーンマッピング・空の色・高さのかすみ・光）を作る（任意。省略時はプレビュー共通のライトだけ）
+   * map レイヤーは engine の描画環境へ依存できないため、エントリポイントから注入する（visual_update_daytime_tokyo_spec §3.5）。
+   */
+  setupScene?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene) => { updateHaze(cameraDistance: number): void };
   /** ポストエフェクトを作る（任意。無効・非対応なら null を返し、シーンを直接描く） */
   createPostFx?: (renderer: THREE.WebGLRenderer) => PreviewPostFxPort | null;
 }
@@ -79,7 +92,9 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   scene.background = new THREE.Color(0x0f172a);
   const rig = options.createCameraRig(window.innerWidth / Math.max(1, window.innerHeight));
   // 光と投影影の向きを一致させる（visual_update_daytime_tokyo_spec §3.2）。エディタの 3D 簡易プレビューと共通
-  addPreviewLights(scene);
+  // ゲーム本体と同じ描画環境（注入が無ければプレビュー共通のライトだけ）
+  const daylight = options.setupScene?.(renderer, scene) ?? null;
+  if (!daylight) addPreviewLights(scene);
 
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
@@ -147,6 +162,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   const rebuildScene = async (project: MapProject) => {
     await populateV3SceneGroup(worldGroup, project, manifest, { includePickupMarkers: true, ...options.sceneOptions });
     surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : null;
+    if (options.worldLight) applyWorldLightToGroup(worldGroup, getWorldLightUniforms(), options.worldLight);
     seeThrough.attach(worldGroup);
   };
 
@@ -182,6 +198,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   });
 
   let lastTime = performance.now();
+  let worldLightTime = 0;
   /** フレーム更新（入力反映・カメラ更新・HUD 更新・描画） */
   const animate = () => {
     const now = performance.now();
@@ -192,6 +209,9 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     const moveX = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
     const moveY = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
     rig.update(dt, moveX, moveY);
+    daylight?.updateHaze(rig.getHeight());
+    worldLightTime += dt;
+    updateWorldLightUniforms(getWorldLightUniforms(), worldLightTime, 'noon');
 
     const { x: camX, y: camY } = rig.getCenter();
     const camera = rig.getCamera();

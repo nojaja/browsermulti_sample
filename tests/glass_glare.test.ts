@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import {
+  floorFade,
+  GLARE_FAR_FADE,
+  GLARE_MAX_FLOORS,
+  GLARE_OPACITY_MAX,
+  GLARE_OPACITY_MIN,
+  GLARE_TOP_FLOOR_FADE,
+  GLARE_WINDOW_FROM,
+  GLARE_WINDOW_TO,
+  glassGlareWindowBands,
+  isGlassGlareBuilding,
+  planGlassGlare,
+} from '../domain/placement/glassGlare';
+import type { ProceduralBuildingDescriptor, ProceduralBuildingLayer } from '../domain/placement/proceduralStructures';
+import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../domain/placement/projectedShadow';
+
+/**
+ * 階数 floors の層（1 階 4m + 中層 3.2m）
+ * @param floors 階数
+ * @returns 層の列
+ */
+function layers(floors: number): ProceduralBuildingLayer[] {
+  const mid = floors - 1;
+  return [
+    { role: 'ground', moduleId: 'ground_shop', zBottom: 0, height: 4, repeatY: 1, insetMeters: 0 },
+    { role: 'mid', moduleId: 'mid_office', zBottom: 4, height: mid * 3.2, repeatY: mid, insetMeters: 0.1 },
+    { role: 'crown', moduleId: 'crown_parapet', zBottom: 4 + mid * 3.2, height: 1.2, repeatY: 1, insetMeters: 0.15 },
+  ];
+}
+
+/**
+ * 試験用の箱ビル（中心 (100, 100)・幅 30・奥行 20）
+ * @param kind 種類
+ * @param floors 階数
+ * @returns 建物記述子
+ */
+function building(kind: ProceduralBuildingDescriptor['kind'], floors: number): ProceduralBuildingDescriptor {
+  return {
+    kind,
+    footprintShape: 'box',
+    cx: 0,
+    cy: 0,
+    bx: 0,
+    by: 0,
+    x: 100,
+    y: 100,
+    w: 30,
+    d: 20,
+    baseZ: 0,
+    facingRad: 0,
+    colorHex: 0x94a3b8,
+    roofShape: 'flat_parapet',
+    roofHeight: 0.4,
+    roofColorHex: 0x64748b,
+    layers: layers(floors),
+    collisionParts: [{ x: 100, y: 100, w: 30, d: 20 }],
+  };
+}
+
+describe('窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3）', () => {
+  it.each([
+    ['office_building', 3, true],
+    ['apartment_building', 10, true],
+    ['apartment_building', 9, false],
+    ['detached_house', 2, false],
+  ] as const)('%s・%d 階 → 対象 %s', (kind, floors, expected) => {
+    expect(isGlassGlareBuilding(building(kind, floors))).toBe(expected);
+    expect(planGlassGlare(building(kind, floors)).length > 0).toBe(expected);
+  });
+
+  it('窓の帯は低層階から最大 6 階分で、階の高さの 25〜85% の範囲（階の境目は空ける）', () => {
+    const bands = glassGlareWindowBands(building('office_building', 12));
+    expect(bands).toHaveLength(GLARE_MAX_FLOORS);
+    expect(bands[0][0]).toBeCloseTo(4 * GLARE_WINDOW_FROM, 6);
+    expect(bands[0][1]).toBeCloseTo(4 * GLARE_WINDOW_TO, 6);
+    expect(bands[1][0]).toBeCloseTo(4 + 3.2 * GLARE_WINDOW_FROM, 6);
+    for (let i = 1; i < bands.length; i++) expect(bands[i][0]).toBeGreaterThan(bands[i - 1][1]);
+    expect(glassGlareWindowBands(building('office_building', 3))).toHaveLength(3);
+  });
+
+  it('太陽側（南東を向く東面・南面）の壁だけに、壁の前へ鏡映した向きで落ちる', () => {
+    const quads = planGlassGlare(building('office_building', 4));
+    expect(quads).toHaveLength(2 * 4);
+    for (const q of quads) {
+      const cx = q.corners.reduce((s, p) => s + p[0], 0) / 4;
+      const cy = q.corners.reduce((s, p) => s + p[1], 0) / 4;
+      // 東面（x = 115）の前（東）か、南面（y = 110）の前（南）にある
+      expect(cx > 115 || cy > 110).toBe(true);
+      // 建物の中には落ちない
+      expect(cx > 85 && cx < 115 && cy > 90 && cy < 110).toBe(false);
+    }
+  });
+
+  it('東面の照り返しは太陽光の水平成分を東面で鏡映した向き（+X・−Y）へ、高さ × 0.55 の距離に落ちる', () => {
+    const quads = planGlassGlare(building('office_building', 2));
+    const east = quads.filter((q) => q.corners[0][0] >= 115 - 1e-6 && q.corners[1][0] >= 115 - 1e-6);
+    expect(east).toHaveLength(2);
+    const [z0, z1] = glassGlareWindowBands(building('office_building', 2))[0];
+    const q = east.find((e) => Math.abs(e.corners[0][0] - 115 - -SHADOW_DIR.x * z0 * SHADOW_LENGTH_PER_METER) < 1e-6);
+    expect(q).toBeDefined();
+    const wall = q!.corners[0];
+    const far = q!.corners[3];
+    expect(far[0] - wall[0]).toBeCloseTo(-SHADOW_DIR.x * (z1 - z0) * SHADOW_LENGTH_PER_METER, 6);
+    expect(far[1] - wall[1]).toBeCloseTo(SHADOW_DIR.y * (z1 - z0) * SHADOW_LENGTH_PER_METER, 6);
+  });
+
+  it('不透明度は建物ごとに 0.06〜0.1 で決定論的（低層階の壁際の値）', () => {
+    const a = planGlassGlare(building('office_building', 5));
+    const b = planGlassGlare(building('office_building', 5));
+    expect(a).toEqual(b);
+    const base = a[0].opacity;
+    expect(base).toBeGreaterThanOrEqual(GLARE_OPACITY_MIN);
+    expect(base).toBeLessThanOrEqual(GLARE_OPACITY_MAX);
+    for (const q of a) expect(q.opacity).toBeLessThanOrEqual(base);
+  });
+
+  it('白い路面標示と見分けるため、壁際から遠くへ・上の階ほど薄くする', () => {
+    const quads = planGlassGlare(building('office_building', 6));
+    const base = quads[0].opacity;
+    for (const q of quads) expect(q.farOpacity).toBeCloseTo(q.opacity * GLARE_FAR_FADE, 9);
+    expect(floorFade(0, 6)).toBe(1);
+    expect(floorFade(5, 6)).toBeCloseTo(GLARE_TOP_FLOOR_FADE, 9);
+    expect(floorFade(2, 6)).toBeLessThan(floorFade(1, 6));
+    expect(floorFade(0, 1)).toBe(1);
+    // 1 面 6 階のうち最も上の階は低層階の半分
+    expect(Math.min(...quads.map((q) => q.opacity))).toBeCloseTo(base * GLARE_TOP_FLOOR_FADE, 9);
+  });
+});

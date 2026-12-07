@@ -18,7 +18,10 @@ export const SHADOW_LENGTH_PER_METER = 0.55;
 /** 影を落とす物体（足元の凸多角形と高さ） */
 export interface ShadowCaster {
   polygon: Array<[number, number]>;
+  /** 上端の高さ（地面から）[m] */
   height: number;
+  /** 下端の高さ（地面から。宙に浮いた物体＝ラーメン橋脚の梁など。省略時は 0 = 地面に立つ）[m] */
+  baseHeight?: number;
 }
 
 /**
@@ -58,17 +61,24 @@ export function convexHull2D(points: ReadonlyArray<[number, number]>): Array<[nu
  * 足元の多角形と、それを高さ分だけ太陽と反対へずらした多角形の凸包（= 凸な物体の影）
  * @param footprint 足元の多角形
  * @param heightMeters 高さ [m]
+ * @param baseHeightMeters 下端の高さ [m]（宙に浮いた物体。省略時は地面に立つ）
  * @returns 影の多角形
  */
 export function computeProjectedShadowPolygon(
   footprint: ReadonlyArray<[number, number]>,
   heightMeters: number,
+  baseHeightMeters = 0,
 ): Array<[number, number]> {
-  const len = Math.max(0, heightMeters) * SHADOW_LENGTH_PER_METER;
-  const ox = SHADOW_DIR.x * len;
-  const oy = SHADOW_DIR.y * len;
-  const shifted = footprint.map(([x, y]): [number, number] => [x + ox, y + oy]);
-  return convexHull2D([...footprint, ...shifted]);
+  /**
+   * 高さ h の断面を地面へ投影する
+   * @param h 高さ [m]
+   * @returns 投影した外形
+   */
+  const project = (h: number): Array<[number, number]> => {
+    const len = Math.max(0, h) * SHADOW_LENGTH_PER_METER;
+    return footprint.map(([x, y]): [number, number] => [x + SHADOW_DIR.x * len, y + SHADOW_DIR.y * len]);
+  };
+  return convexHull2D([...project(baseHeightMeters), ...project(heightMeters)]);
 }
 
 /**
@@ -388,7 +398,7 @@ function encodeShadowCellKey(gx: number, gy: number): number {
  * @param y 点 Y
  * @returns 中なら true
  */
-function pointInPolygon(poly: ReadonlyArray<[number, number]>, x: number, y: number): boolean {
+export function pointInPolygon(poly: ReadonlyArray<[number, number]>, x: number, y: number): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const xi = poly[i][0];

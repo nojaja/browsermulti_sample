@@ -78,6 +78,10 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   page.on('pageerror', (err) => console.error('[pageerror]', err.message));
+  // シェーダのコンパイル失敗（THREE.WebGLProgram: Shader Error）などのコンソールエラーも表示する
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') console.error('[console]', msg.text().slice(0, 800));
+  });
 
   // プレビューは IndexedDB のエディタ下書きを読むため、同一オリジンで先に投入する
   await page.goto(`${base}/assets/v3/asset-manifest.json`);

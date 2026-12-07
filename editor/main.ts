@@ -4,10 +4,12 @@ import {
   resolveGraphicsFeatures,
   toPostFxOptions,
   toSceneFeatureOptions,
+  toWorldLightOptions,
 } from '../src/engine/GraphicsFeatures';
+import { setupDaylightScene } from '../src/engine/DaylightScene';
 import { createPostFxPipeline } from '../src/engine/PostFxPipeline';
-import { addPreviewLights } from '../src/map/PreviewLights';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
+import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../src/map/WorldLightShader';
 import { mountPreviewCameraModeSelect } from '../src/ui/PreviewCameraModeSelect';
 import {
   type AssetManifest,
@@ -384,11 +386,11 @@ let mode: EditorMode = '2d';
   const scene3d = new THREE.Scene();
   scene3d.background = new THREE.Color(0x0f172a);
   const cameraRig3d = createEditorPreviewCameraRig(4 / 3);
-  // 実ゲームプレビューと同じライト（投影影と同じ北西向きの太陽光。visual_update_daytime_tokyo_spec §3.2）
-  addPreviewLights(scene3d);
   // 描画機能は実ゲームプレビューと同じく High 相当を既定とし、?quality=low|medium|high / ?gfx= で切り替える（§2.3）
   const editorQuality = new URLSearchParams(window.location.search).get('quality') ?? 'high';
   const editorFeatures = resolveGraphicsFeatures(editorQuality, parseGfxOverrides(window.location.search));
+  // ゲーム本体・実ゲームプレビューと同じ描画環境（トーンマッピング・空の色・高さのかすみ・光。§3.2・§3.5）
+  const daylight3d = setupDaylightScene(renderer3d, scene3d, 'noon', editorFeatures.heightHaze);
   // ポストエフェクトも実ゲームプレビューと同じ指定で通す（§6）
   const postFx3d = createPostFxPipeline(renderer3d, toPostFxOptions(editorFeatures), 'noon');
   const previewGroup = new THREE.Group();
@@ -401,6 +403,7 @@ let mode: EditorMode = '2d';
     renderer3d.setSize(w, h);
     postFx3d?.setSize();
     const camera3d = renderEditorPreviewCamera(cameraRig3d, camX, camY, w, h);
+    daylight3d.updateHaze(cameraRig3d.getHeight());
     if (postFx3d) {
       postFx3d.render(scene3d, camera3d);
     } else {
@@ -417,6 +420,9 @@ let mode: EditorMode = '2d';
       includePickupMarkers: true,
       ...toSceneFeatureOptions(editorFeatures, editorQuality),
     }).then(() => {
+      // 雲の影・木漏れ日も実ゲームプレビューと同じ指定で通す（静止画なので時刻 0 の模様。§7.1・§7.2）
+      applyWorldLightToGroup(previewGroup, getWorldLightUniforms(), toWorldLightOptions(editorFeatures));
+      updateWorldLightUniforms(getWorldLightUniforms(), 0, 'noon');
       update3DCamera();
     });
     update3DCamera();

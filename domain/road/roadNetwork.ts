@@ -31,6 +31,7 @@ import {
   emitViaductPillars,
   type GroundRoadRef,
   type ViaductBarrierSegment,
+  type ViaductDeckOutline,
   type ViaductPillarBox,
 } from './viaductStructure';
 
@@ -60,6 +61,8 @@ export interface ProceduralRoadMeshData {
   viaductStructureVertices: Float32Array;
   viaductBarriers: ViaductBarrierSegment[];
   viaductPillars: ViaductPillarBox[];
+  /** 高架・取付道路の床版の外形（visual_update_daytime_tokyo_spec §7.5） */
+  viaductDecks: ViaductDeckOutline[];
   layer3DecalPlacements: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   layer4PropPlacements: Array<{ assetId: string; x: number; y: number; z: number; angle: number }>;
   intersectionCores: Array<{ nodeId: string; polygon: Array<[number, number]> }>;
@@ -438,6 +441,7 @@ interface Sinks {
   viaductVerts: number[];
   viaductBarriers: ViaductBarrierSegment[];
   viaductPillars: ViaductPillarBox[];
+  viaductDecks: ViaductDeckOutline[];
 }
 
 const RAIL_TRACK_SPACING = 3.2;
@@ -483,7 +487,7 @@ function buildRailEdgeRibbons(
   sinks.road.ribbon(pts, -railBallastHalf, railBallastHalf, ROAD_SURFACE_OFFSET, zAt, drape);
   const isViaductOrRamp = edge.elevationMode === 'viaduct' || edge.elevationMode === 'ramp';
   if (isViaductOrRamp) {
-    emitViaductDeckAndBarriers(pts, railBallastHalf, zAt, sinks.viaductVerts, sinks.viaductBarriers);
+    emitViaductDeckAndBarriers(pts, railBallastHalf, zAt, sinks.viaductVerts, sinks.viaductBarriers, sinks.viaductDecks);
     if (edge.elevationMode === 'viaduct') {
       emitViaductPillars(pts, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), groundRoads, sinks.viaductVerts, sinks.viaductPillars);
     } else {
@@ -606,7 +610,7 @@ function buildEdgeRibbons(
     sinks.sidewalk.ribbon(pts, h, h + SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_SURFACE_OFFSET, zAt, drape);
     sinks.sidewalk.ribbon(pts, -(h + SIDEWALK_WIDTH_METERS[edge.sidewalkRight]), -h, SIDEWALK_SURFACE_OFFSET, zAt, drape);
   } else {
-    emitViaductDeckAndBarriers(pts, h, zAt, sinks.viaductVerts, sinks.viaductBarriers);
+    emitViaductDeckAndBarriers(pts, h, zAt, sinks.viaductVerts, sinks.viaductBarriers, sinks.viaductDecks);
     if (edge.elevationMode === 'viaduct') {
       emitViaductPillars(pts, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), groundRoads, sinks.viaductVerts, sinks.viaductPillars);
     } else {
@@ -1117,6 +1121,7 @@ export function buildRoadNetworkGeometry(
     viaductVerts: [],
     viaductBarriers: [],
     viaductPillars: [],
+    viaductDecks: [],
   };
   const edgesByNode = groupEdgesByNode(edges);
   const groundRoads = collectGroundRoadRefs(layout, edgeMap);
@@ -1170,6 +1175,7 @@ export function buildRoadNetworkGeometry(
     viaductStructureVertices: new Float32Array(sinks.viaductVerts),
     viaductBarriers: sinks.viaductBarriers,
     viaductPillars: sinks.viaductPillars,
+    viaductDecks: sinks.viaductDecks,
     layer3DecalPlacements: decals,
     layer4PropPlacements: props,
     intersectionCores,

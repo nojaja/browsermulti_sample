@@ -51,9 +51,10 @@ describe('gradeColor（時間帯ごとの色調補正）', () => {
     expect(gainGreen).toBeLessThan(1.4);
   });
 
-  it('昼: 影（暗い灰色）を青寄りにする', () => {
+  it('昼: 影（暗い灰色）をわずかに青寄りにする（街全体が青暗く見えないよう控えめ。§3.5）', () => {
     const [r, , b] = gradeColor('noon', 0.15, 0.15, 0.15);
-    expect(b).toBeGreaterThan(r + 0.01);
+    expect(b).toBeGreaterThan(r);
+    expect(b).toBeLessThan(r + 0.03);
   });
 
   it.each(TODS)('%s: 灰色の明るさの順序を保つ', (tod) => {

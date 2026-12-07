@@ -1,10 +1,12 @@
 import './ui/styles.css';
 import { GameApp } from './app/GameApp';
+import { setupDaylightScene } from './engine/DaylightScene';
 import {
   parseGfxOverrides,
   resolveGraphicsFeatures,
   toPostFxOptions,
   toSceneFeatureOptions,
+  toWorldLightOptions,
 } from './engine/GraphicsFeatures';
 import { createPostFxPipeline } from './engine/PostFxPipeline';
 import {
@@ -63,6 +65,14 @@ if (root) {
       mountFpsMonitor: (container) =>
         new FpsGraphOverlay(container, { initiallyVisible: false, topPx: 52, rightPx: 12 }),
       sceneOptions: toSceneFeatureOptions(previewFeatures, previewQuality),
+      worldLight: toWorldLightOptions(previewFeatures),
+      /**
+       * ゲーム本体と同じ描画環境（トーンマッピング・空・霧・環境マップ・光。visual_update_daytime_tokyo_spec §3.5）
+       * @param renderer プレビューの描画器
+       * @param scene プレビューのシーン
+       * @returns 高さのかすみの更新
+       */
+      setupScene: (renderer, scene) => setupDaylightScene(renderer, scene, 'noon', previewFeatures.heightHaze),
       /**
        * ポストエフェクトの生成（品質と ?gfx=postFx: / bloom: に従う。visual_update_daytime_tokyo_spec §6）
        * @param renderer プレビューの描画器

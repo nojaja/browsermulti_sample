@@ -8,8 +8,9 @@ const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 
 import QRCode from 'qrcode';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { computeSunLightPosition, type ShadowField } from '../../domain/placement/projectedShadow';
+import { cloudShadeFactor, cloudStrengthForTimeOfDay } from '../../domain/placement/cloudShadow';
+import type { ShadowField } from '../../domain/placement/projectedShadow';
+import type { UnderDeckField } from '../../domain/road/viaductShade';
 import {
   AudioEngine,
   computeSpatialAttenuationAndPan,
@@ -19,12 +20,14 @@ import {
 } from '../engine/AudioEngine';
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
+import { configureGameToneMapping, setupDaylightScene } from '../engine/DaylightScene';
 import {
   type GraphicsFeatures,
   parseGfxOverrides,
   resolveGraphicsFeatures,
   toPostFxOptions,
   toSceneFeatureOptions,
+  toWorldLightOptions,
 } from '../engine/GraphicsFeatures';
 import {
   applyHeightHaze,
@@ -52,6 +55,7 @@ import {
 } from '../input/InputManager';
 import { computeMouseAimAngle, computePointerNdc } from '../input/mouseAim';
 import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '../input/TouchOverlay';
+import { setGlassGlareTimeOfDay } from '../map/GlassGlareMesh';
 import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
 import { setV3AviationLightLook } from '../map/RooftopLayer';
 import {
@@ -66,6 +70,7 @@ import {
 } from '../map/SeeThroughShader';
 import { getCachedV3MapProject } from '../map/V3RuntimeBridge';
 import { loadV3AssetManifest, populateV3SceneGroup, updateV3SceneCulling } from '../map/V3SceneBuilder';
+import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../map/WorldLightShader';
 import {
   decodeInputPacket,
   decodeRadarPositionsPacket,
@@ -238,6 +243,20 @@ export class GameApp {
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   /** ポストエフェクト（無効・非対応なら null で、シーンを直接画面へ描く。visual_update_daytime_tokyo_spec §6） */
   private postFx: PostFxPipeline | null = null;
+  /** 雲の流れ・葉の揺れの時刻 [秒]（各端末ローカル。visual_update_daytime_tokyo_spec §7） */
+  private worldLightTime = 0;
+  /** 現在の時間帯（雲の影・照り返しは昼のみ） */
+  private worldLightTod: TimeOfDay = 'noon';
+  /** 現在の時間帯の雲の影の強さ（昼 1、夕方・夜 0） */
+  private cloudStrength = 1;
+  /**
+   * 車両・人物の雲の影の明るさ係数（毎フレーム呼ばれるため、生成済みの関数を使い回す）
+   * @param x ワールド X
+   * @param y ワールド Y
+   * @returns 係数
+   */
+  private readonly actorCloudShade = (x: number, y: number): number =>
+    cloudShadeFactor(x, y, this.worldLightTime, this.cloudStrength);
   private hemiLight: THREE.HemisphereLight | null = null;
   /** 描画機能の有効・無効（品質プリセットと ?gfx= から解決。visual_update_daytime_tokyo_spec §2.3） */
   private graphicsFeatures: GraphicsFeatures = resolveGraphicsFeatures('medium');
@@ -2115,6 +2134,7 @@ export class GameApp {
     this.chunkRenderer?.setTimeOfDay(tod);
     this.applyAviationLightLook(palette);
     this.postFx?.setTimeOfDay(tod);
+    this.setWorldLightTimeOfDay(tod);
     if (this.renderer && this.scene && this.cameraCtrl) {
       if (this.world) {
         this.spriteRenderer?.sync(this.world, 0, this.localPlayerId);
@@ -2727,35 +2747,20 @@ export class GameApp {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(viewW, viewH);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    configureGameToneMapping(this.renderer);
     this.postFx = createPostFxPipeline(this.renderer, toPostFxOptions(this.graphicsFeatures), tod);
+    this.worldLightTime = 0;
+    this.setWorldLightTimeOfDay(tod);
     this.container.appendChild(this.renderer.domElement);
     this.bindMouseInput(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(palette.skyHex);
-    this.scene.fog = new THREE.Fog(palette.fogHex, palette.fogNear, palette.fogFar);
-    this.scene.environmentIntensity = palette.environmentIntensity;
-    try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const roomEnv = new RoomEnvironment();
-      this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
-      this.scene.environment = this.envRenderTarget.texture;
-      roomEnv.dispose();
-      pmrem.dispose();
-    } catch {
-      this.envRenderTarget = null;
-    }
-
-    const hemi = new THREE.HemisphereLight(palette.ambientHex, palette.groundHex, palette.ambientIntensity);
-    const dir = new THREE.DirectionalLight(palette.sunHex, palette.sunIntensity);
-    // 光と投影影の向きを一致させる（visual_update_daytime_tokyo_spec §3.2）
-    const sunPos = computeSunLightPosition(100);
-    dir.position.set(sunPos.x, sunPos.y, sunPos.z);
-    this.hemiLight = hemi;
-    this.sunLight = dir;
-    this.scene.add(hemi, dir);
+    // 空の色・霧・環境マップ・光（実ゲームプレビュー・エディタと共通。visual_update_daytime_tokyo_spec §3.5）
+    const daylight = setupDaylightScene(this.renderer, this.scene, tod, this.graphicsFeatures.heightHaze);
+    this.envRenderTarget = daylight.envRenderTarget;
+    this.scene.environment = this.envRenderTarget?.texture ?? null;
+    this.hemiLight = daylight.hemi;
+    this.sunLight = daylight.sun;
 
     const v3Project = getCachedV3MapProject(world.map.id);
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals, { contactAo: this.graphicsFeatures.contactAo });
@@ -2778,11 +2783,19 @@ export class GameApp {
         )
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
         .then(() => {
+          // 雲の影・木漏れ日（シェーダの事前コンパイルより前に差し込む。visual_update_daytime_tokyo_spec §7.1・§7.2）
+          const worldLight = toWorldLightOptions(this.graphicsFeatures);
+          applyWorldLightToGroup(targetGroup, getWorldLightUniforms(), worldLight);
           applySeeThroughToGroup(targetGroup, seeThrough);
           // 航空障害灯の大きさ・強さを現在の時間帯に合わせる（visual_update_daytime_tokyo_spec §5.3）
           this.applyAviationLightLook(this.currentPalette);
           // 建物・高架の影の中の車両・人物を暗くする（shadow_sfx_and_casual_controls_spec §1.4）
           this.spriteRenderer?.setShadowField((targetGroup.userData.shadowField as ShadowField | undefined) ?? null);
+          // 高架下の暗さと雲の影を車両・人物にも掛ける（§7.4・§7.5）
+          this.spriteRenderer?.setUnderDeckField(
+            (targetGroup.userData.underDeckField as UnderDeckField | undefined) ?? null,
+          );
+          this.spriteRenderer?.setCloudShade(worldLight.cloudShadows ? this.actorCloudShade : null);
         });
     } else {
       this.v3SceneReadyPromise = Promise.resolve();
@@ -3649,9 +3662,22 @@ export class GameApp {
       this.world.clearTickEvents();
     }
     this.updateHeightHaze();
+    this.worldLightTime += rawDt;
+    updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.worldLightTod);
     this.postFx?.update(rawDt, this.cameraCtrl.camera);
     this.renderScene();
     this.updateHud();
+  }
+
+  /**
+   * 動く光と影（雲の影・照り返し）を時間帯に合わせる（昼のみ有効。visual_update_daytime_tokyo_spec §7）
+   * @param tod 時間帯
+   */
+  private setWorldLightTimeOfDay(tod: TimeOfDay): void {
+    this.worldLightTod = tod;
+    this.cloudStrength = cloudStrengthForTimeOfDay(tod);
+    setGlassGlareTimeOfDay(tod);
+    updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, tod);
   }
 
   /**

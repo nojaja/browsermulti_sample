@@ -5,12 +5,20 @@ import {
   computeProjectedShadowPolygon,
   createShadowField,
   projectElevatedTrianglesToGround,
+  type ShadowCaster,
   type ShadowField,
 } from '../../domain/placement/projectedShadow';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
+import {
+  computeDeckShadeColors,
+  createUnderDeckField,
+  viaductPillarShadowCasters,
+} from '../../domain/road/viaductShade';
 import { getProjectWalkSurface } from '../../domain/road/walkSurface';
 import { type AssetManifest, getPlayableWorldBounds, type MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
+import { buildGlassGlareMesh } from './GlassGlareMesh';
+import { buildParkTreeMesh } from './ParkTreeMesh';
 import {
   type BuildingAtlasMeta,
   buildGrassClumpGroup,
@@ -45,6 +53,7 @@ import { buildDualGridWaterMeshes } from './WaterSurfaceBuilder';
 import {
   buildFootprintAoMesh,
   buildGrassShadowMesh,
+  buildParkTreeShadowMesh,
   buildShadowCastersMesh,
   buildShadowTrianglesMesh,
   type computeModelShadowCaster,
@@ -160,6 +169,10 @@ export interface PopulateV3SceneOptions {
   roadSurface?: RoadSurfaceOptions;
   /** 屋上設備・縁の帯・航空障害灯（visual_update_daytime_tokyo_spec §5。省略時は従来の描画） */
   rooftop?: RooftopOptions;
+  /** 窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3。省略時は描かない） */
+  glassGlare?: boolean;
+  /** 公園の木（visual_update_daytime_tokyo_spec §7.2。省略時は描かない） */
+  parkTrees?: boolean;
 }
 
 type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
@@ -357,10 +370,12 @@ function addRoadLayers(
     chunkEntries,
     'noOcclusion',
   );
-  addChunkedTriangleMesh(
+  // 床版の陰の橋脚は暗くする（visual_update_daytime_tokyo_spec §7.5）
+  addChunkedTintMesh(
     worldGroup,
     desc.viaductStructureVertices,
-    new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }),
+    computeDeckShadeColors(desc.viaductStructureVertices, createUnderDeckField(desc.viaductDecks ?? [])),
+    new THREE.MeshLambertMaterial({ color: 0x94a3b8, vertexColors: true, side: THREE.DoubleSide }),
     chunkEntries,
   );
   if (desc.railSleeperVertices && desc.railSleeperVertices.length > 0) {
@@ -417,6 +432,42 @@ function addElevatedShadows(
       ensureChunkEntry(chunkEntries, worldGroup, part.cx, part.cy).group.add(mesh);
     }
   }
+  addPillarShadows(worldGroup, desc, groundAt, chunkEntries);
+}
+
+/**
+ * 高架の橋脚の影（チャンクごとに 1 メッシュ。床版の影と同じマテリアル。visual_update_daytime_tokyo_spec §7.5）
+ * @param worldGroup ワールドグループ
+ * @param desc シーン記述子
+ * @param groundAt 地面の高さ
+ * @param chunkEntries チャンクごとの描画エントリ
+ */
+function addPillarShadows(
+  worldGroup: THREE.Group,
+  desc: PreviewSceneDescriptor,
+  groundAt: GroundHeightFn,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+): void {
+  const byChunk = new Map<string, { cx: number; cy: number; casters: ShadowCaster[] }>();
+  for (const c of viaductPillarShadowCasters(desc.viaductPillars ?? [])) {
+    const cx = toChunkIdx(c.polygon[0][0]);
+    const cy = toChunkIdx(c.polygon[0][1]);
+    const key = `${cx},${cy}`;
+    let bucket = byChunk.get(key);
+    if (!bucket) {
+      bucket = { cx, cy, casters: [] };
+      byChunk.set(key, bucket);
+    }
+    bucket.casters.push(c);
+  }
+  for (const b of byChunk.values()) {
+    const mesh = buildShadowCastersMesh(b.casters, groundAt);
+    if (!mesh) continue;
+    mesh.name = 'viaductPillarShadow';
+    mesh.userData.elevatedShadow = true;
+    mesh.userData.noOcclusion = true;
+    ensureChunkEntry(chunkEntries, worldGroup, b.cx, b.cy).group.add(mesh);
+  }
 }
 
 /**
@@ -428,7 +479,10 @@ function addElevatedShadows(
 function buildSceneShadowField(desc: PreviewSceneDescriptor, groundAt: GroundHeightFn): ShadowField {
   const polygons: Array<Array<[number, number]>> = desc.proceduralEnv.buildings
     .flatMap(buildingShadowCasters)
-    .map((c) => computeProjectedShadowPolygon(c.polygon, c.height));
+    .map((c) => computeProjectedShadowPolygon(c.polygon, c.height, c.baseHeight));
+  for (const c of viaductPillarShadowCasters(desc.viaductPillars ?? [])) {
+    polygons.push(computeProjectedShadowPolygon(c.polygon, c.height, c.baseHeight));
+  }
   for (const verts of [desc.roadVertices, desc.sidewalkVertices]) {
     const tris = projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
     for (let t = 0; t + 8 < tris.length; t += 9) {
@@ -485,6 +539,7 @@ interface ChunkEnvBucket {
   waterShoreCurves: PreviewSceneDescriptor['proceduralEnv']['waterShoreCurves'];
   dualWaterCells: PreviewSceneDescriptor['proceduralEnv']['dualWaterCells'];
   grassClumps: PreviewSceneDescriptor['proceduralEnv']['grassClumps'];
+  parkTrees: PreviewSceneDescriptor['proceduralEnv']['parkTrees'];
   retainingWalls: PreviewSceneDescriptor['proceduralEnv']['retainingWalls'];
 }
 
@@ -519,6 +574,7 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
       waterShoreCurves: [],
       dualWaterCells: [],
       grassClumps: [],
+      parkTrees: [],
       retainingWalls: [],
     };
     buckets.set(key, b);
@@ -551,6 +607,8 @@ function splitEnvByChunk(env: PreviewSceneDescriptor['proceduralEnv']): Map<stri
     getOrCreateChunkBucket(buckets, toChunkIdx(d.cx), toChunkIdx(d.cy)).dualWaterCells.push(d);
   for (const g of env.grassClumps)
     getOrCreateChunkBucket(buckets, toChunkIdx(g.x), toChunkIdx(g.y)).grassClumps.push(g);
+  for (const t of env.parkTrees ?? [])
+    getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).parkTrees.push(t);
   for (const rw of env.retainingWalls)
     getOrCreateChunkBucket(buckets, toChunkIdx(rw.x0), toChunkIdx(rw.y0)).retainingWalls.push(rw);
   return buckets;
@@ -570,6 +628,10 @@ interface ChunkEnvAssets {
   footprintAo: boolean;
   /** 屋上設備（無ければ従来の屋根） */
   rooftop?: { biomeAt: BiomeLookup; triangleBudget: number; parapets: boolean };
+  /** 窓ガラスの照り返しを描くか */
+  glassGlare: boolean;
+  /** 公園の木を描くか */
+  parkTrees: boolean;
 }
 
 /** 草パッチの幅・高さ [m] */
@@ -643,6 +705,20 @@ function buildChunkGrassGroup(
 }
 
 /**
+ * 公園の木と木の影（チャンクごとに各 1 メッシュ。影を先に描く。visual_update_daytime_tokyo_spec §7.2）
+ * @param trees チャンク内の木
+ * @param assets 共有アセット
+ * @returns 影と木（描かない指定なら空、木が無ければ null）
+ */
+function buildChunkParkTrees(
+  trees: PreviewSceneDescriptor['proceduralEnv']['parkTrees'],
+  assets: ChunkEnvAssets,
+): Array<THREE.Object3D | null> {
+  if (!assets.parkTrees) return [];
+  return [buildParkTreeShadowMesh(trees), buildParkTreeMesh(trees, assets.windUniform, assets.shadowField)];
+}
+
+/**
  * 1 チャンク分のプロシージャル構造物メッシュ群を構築する
  * @param bucket チャンク環境バケット
  * @param assets 共有アセット（アトラス・テクスチャ・風 uniform・地面の高さ）
@@ -693,6 +769,9 @@ function buildChunkEnvGroup(
   }
   // 建物の投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
   candidates.push(markNoOcclusion(buildShadowCastersMesh(casters, groundAt)));
+  // 窓ガラスの照り返し（チャンクごとに 1 メッシュ。visual_update_daytime_tokyo_spec §7.3）
+  if (assets.glassGlare) candidates.push(buildGlassGlareMesh(bucket.buildings, groundAt));
+  candidates.push(...buildChunkParkTrees(bucket.parkTrees, assets));
   const builtGrass = buildChunkGrassGroup(bucket.grassClumps, assets);
   if (builtGrass) {
     candidates.push(builtGrass.grassGroup);
@@ -742,6 +821,8 @@ async function maybeYieldToMain(state: { sliceStart: number }): Promise<void> {
  * @param extra.surface 地形表面（タイルを歩道と同じ地形メッシュへ厳密密着させるため）
  * @param extra.footprintAo 建物の足元の接地 AO 帯を描くか
  * @param extra.rooftop 屋上設備（バイオームを引く関数と三角形の上限）
+ * @param extra.glassGlare 窓ガラスの照り返しを描くか
+ * @param extra.parkTrees 公園の木を描くか
  */
 async function addProceduralEnvironment(
   worldGroup: THREE.Group,
@@ -750,7 +831,13 @@ async function addProceduralEnvironment(
   shadowField: ShadowField,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
   sliceState: { sliceStart: number },
-  extra: { surface?: TerrainSurface; footprintAo?: boolean; rooftop?: ChunkEnvAssets['rooftop'] } = {},
+  extra: {
+    surface?: TerrainSurface;
+    footprintAo?: boolean;
+    rooftop?: ChunkEnvAssets['rooftop'];
+    glassGlare?: boolean;
+    parkTrees?: boolean;
+  } = {},
 ): Promise<void> {
   const { surface } = extra;
   const { meta, tex } = await loadBuildingAtlas();
@@ -766,6 +853,8 @@ async function addProceduralEnvironment(
     surface,
     footprintAo: extra.footprintAo ?? false,
     rooftop: extra.rooftop,
+    glassGlare: extra.glassGlare ?? false,
+    parkTrees: extra.parkTrees ?? false,
   };
   const buckets = splitEnvByChunk(env);
   for (const bucket of buckets.values()) {
@@ -1044,6 +1133,8 @@ export async function populateV3SceneGroup(
   addElevatedShadows(worldGroup, desc, groundAt, chunkEntries);
   const shadowField = buildSceneShadowField(desc, groundAt);
   worldGroup.userData.shadowField = shadowField;
+  // 高架下の車両・人物を暗くする判定（visual_update_daytime_tokyo_spec §7.5）
+  worldGroup.userData.underDeckField = createUnderDeckField(desc.viaductDecks);
   await maybeYieldToMain(sliceState);
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
   await addProceduralEnvironment(worldGroup, desc.proceduralEnv, groundAt, shadowField, chunkEntries, sliceState, {
@@ -1056,6 +1147,8 @@ export async function populateV3SceneGroup(
           parapets: options.rooftop.parapets,
         }
       : undefined,
+    glassGlare: options.glassGlare,
+    parkTrees: options.parkTrees,
   });
   if (options.rooftop?.aviationLights) addAviationLights(worldGroup, desc.proceduralEnv.buildings);
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);

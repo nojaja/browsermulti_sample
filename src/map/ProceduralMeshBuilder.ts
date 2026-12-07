@@ -1050,13 +1050,45 @@ function createMergedGrassShellGeometry(opts: GrassSliceOptions, textured: boole
   return geo;
 }
 
+/** シェル（水平な層の重なり）の風揺れの設定 */
+export interface ShellSway {
+  /** 位置による位相のずれ（X・Z 方向）[1/m] */
+  phaseX: number;
+  phaseZ: number;
+  /** 揺れの速さ [rad/s] */
+  speed: number;
+  /** 最上層の揺れ幅（ジオメトリの単位） */
+  amp: number;
+  /** Z 方向の揺れの周期の比（X と揃わないようにする） */
+  zRatio: number;
+  /** プログラムキャッシュキー */
+  cacheKey: string;
+}
+
+/** 草の風揺れ */
+const GRASS_SWAY: ShellSway = {
+  phaseX: 0.15,
+  phaseZ: 0.15,
+  speed: 2.2,
+  amp: 0.14,
+  zRatio: 0.85,
+  cacheKey: 'grass-shell',
+};
+
 /**
- * 草シェルマテリアルへ GPU 頂点シェーダ風揺れアニメーションを組み込む（揺れ幅は層の高さ比 aShellT の 2 乗）
+ * シェルのマテリアルへ GPU 頂点シェーダの風揺れを組み込む（揺れ幅は層の高さ比 aShellT の 2 乗。草・公園の木で共有）
  * @param mat 対象マテリアル
  * @param windUniform 共有経過時間 uniform
+ * @param sway 揺れの設定
  */
-function attachGrassWindShader(mat: THREE.MeshLambertMaterial, windUniform: WindUniform): void {
+export function attachShellWindShader(mat: THREE.MeshLambertMaterial, windUniform: WindUniform, sway: ShellSway): void {
   mat.userData.gpuWindUniform = windUniform;
+  /**
+   * GLSL の浮動小数リテラル
+   * @param v 値
+   * @returns 文字列
+   */
+  const f = (v: number): string => v.toFixed(3);
   /**
    * 頂点シェーダへ風揺れ変位を注入する
    * @param shader Three.js シェーダパラメータ
@@ -1069,18 +1101,18 @@ function attachGrassWindShader(mat: THREE.MeshLambertMaterial, windUniform: Wind
         '#include <begin_vertex>',
         `#include <begin_vertex>
         #ifdef USE_INSTANCING
-          float wPhase = instanceMatrix[3][0] * 0.15 + instanceMatrix[3][2] * 0.15 + uWindTime * 2.2;
-          float wAmp = aShellT * aShellT * 0.14;
+          float wPhase = instanceMatrix[3][0] * ${f(sway.phaseX)} + instanceMatrix[3][2] * ${f(sway.phaseZ)} + uWindTime * ${f(sway.speed)};
+          float wAmp = aShellT * aShellT * ${f(sway.amp)};
           transformed.x += cos(wPhase) * wAmp;
-          transformed.z += sin(wPhase * 0.85) * wAmp;
+          transformed.z += sin(wPhase * ${f(sway.zRatio)}) * wAmp;
         #endif`,
       );
   };
   /**
-   * 草シェル用のプログラムキャッシュキー
+   * シェル用のプログラムキャッシュキー
    * @returns キャッシュキー
    */
-  mat.customProgramCacheKey = () => 'grass-shell';
+  mat.customProgramCacheKey = () => sway.cacheKey;
 }
 
 const grassMaterialCache = new WeakMap<WindUniform, Map<THREE.Texture | null, THREE.MeshLambertMaterial>>();
@@ -1100,7 +1132,7 @@ function getSharedGrassMaterial(shellTex: THREE.Texture | null, windUniform: Win
   let mat = byTex.get(shellTex);
   if (!mat) {
     mat = createTexturedMat(shellTex, { vertexColors: true, alphaTest: 0.35, transparent: false });
-    attachGrassWindShader(mat, windUniform);
+    attachShellWindShader(mat, windUniform, GRASS_SWAY);
     byTex.set(shellTex, mat);
   }
   return mat;

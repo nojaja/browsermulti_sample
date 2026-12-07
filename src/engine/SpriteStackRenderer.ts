@@ -4,6 +4,7 @@ import {
   IN_SHADOW_BRIGHTNESS,
   type ShadowField,
 } from '../../domain/placement/projectedShadow';
+import { UNDER_VIADUCT_BRIGHTNESS, type UnderDeckField } from '../../domain/road/viaductShade';
 import { type CharacterActor, PlayerActor } from '../game/CharacterActor';
 import type { ActorRole } from '../game/config/actorConfig';
 import { PLAYER_COLORS, VEHICLES, type VehicleCategory } from '../game/constants';
@@ -297,6 +298,10 @@ export class SpriteStackRenderer {
   private vehicleShadows = new Map<string, THREE.Mesh>();
   /** 建物・高架の影の場（影の中の車両・人物を暗くする） */
   private shadowField: ShadowField | null = null;
+  /** 高架下の判定（高架下の車両・人物を暗くする。visual_update_daytime_tokyo_spec §7.5） */
+  private underDeckField: UnderDeckField | null = null;
+  /** 地点の雲の影の明るさ係数（visual_update_daytime_tokyo_spec §7.1。無効なら null） */
+  private cloudShadeAt: ((x: number, y: number) => number) | null = null;
   /** 車両・人物ごとの現在の明るさ係数 */
   private readonly actorShades = new Map<string, number>();
   private playerMeshes = new Map<string, THREE.Group>();
@@ -770,7 +775,7 @@ export class SpriteStackRenderer {
     if (shadow) shadow.visible = showShadow;
     if (!isVisible) return;
 
-    this.applyCharacterShade(mesh, this.stepSinglePointShade(actor.id, actor.x, actor.y, dt));
+    this.applyCharacterShade(mesh, this.stepSinglePointShade(actor.id, actor.x, actor.y, actor.z, dt));
     const recoilOffset = this.stepCharacterRecoil(mesh, isDowned, dt);
     const punchProgress = this.stepCharacterPunch(mesh, actor.punchTimer, isDowned, dt);
     const punchForwardOffset = Math.sin(punchProgress * Math.PI) * 0.38;
@@ -1219,6 +1224,35 @@ export class SpriteStackRenderer {
   }
 
   /**
+   * 高架下の判定を設定する（高架下の車両・人物を UNDER_VIADUCT_BRIGHTNESS 倍に暗くする。visual_update_daytime_tokyo_spec §7.5）
+   * @param field 高架下の判定（無ければ null）
+   */
+  setUnderDeckField(field: UnderDeckField | null): void {
+    this.underDeckField = field;
+  }
+
+  /**
+   * 雲の影の明るさ係数を返す関数を設定する（建物影の係数と掛け合わせる。visual_update_daytime_tokyo_spec §7.1・§7.4）
+   * 毎フレーム呼ぶため、関数はアロケーションしないこと。
+   * @param fn 地点の明るさ係数（無効なら null）
+   */
+  setCloudShade(fn: ((x: number, y: number) => number) | null): void {
+    this.cloudShadeAt = fn;
+  }
+
+  /**
+   * 影の場以外の明るさ係数（高架下 × 雲の影）
+   * @param x ワールド X
+   * @param y ワールド Y
+   * @param z 高さ（標高）
+   * @returns 係数
+   */
+  private ambientShadeAt(x: number, y: number, z: number): number {
+    const under = this.underDeckField?.isUnderDeckAt(x, y, z) ? UNDER_VIADUCT_BRIGHTNESS : 1;
+    return this.cloudShadeAt ? under * this.cloudShadeAt(x, y) : under;
+  }
+
+  /**
    * 車両・人物の現在の明るさ係数（影の外 1、影の中 IN_SHADOW_BRIGHTNESS）
    * @param id 車両またはキャラクターの ID
    * @returns 明るさ係数
@@ -1228,21 +1262,15 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 車両・人物の明るさ係数を、サンプル点の影の割合へ毎秒 8 の速さで近づける
-   * @param id 車両またはキャラクターの ID
-   * @param samples 影を調べる点（ワールド XY）
-   * @param dt 経過時間 [秒]
-   * @returns 更新後の明るさ係数
-   */
-  /**
    * 影割合（0〜1）から車両・人物の明るさ係数を更新して返す。
    * @param id 車両またはキャラクターの ID
    * @param coverage 影の割合 (0〜1)
+   * @param ambient 影の場以外の係数（高架下 × 雲の影）
    * @param dt 経過時間 [秒]
    * @returns 更新後の明るさ係数
    */
-  private advanceActorShade(id: string, coverage: number, dt: number): number {
-    const target = 1 - (1 - IN_SHADOW_BRIGHTNESS) * coverage;
+  private advanceActorShade(id: string, coverage: number, ambient: number, dt: number): number {
+    const target = (1 - (1 - IN_SHADOW_BRIGHTNESS) * coverage) * ambient;
     const cur = this.actorShades.get(id) ?? target;
     const next = cur + (target - cur) * Math.min(1, dt * ACTOR_SHADE_RATE);
     this.actorShades.set(id, next);
@@ -1254,13 +1282,14 @@ export class SpriteStackRenderer {
    * @param id キャラクターの ID
    * @param x ワールド X
    * @param y ワールド Y
+   * @param z 高さ（標高）
    * @param dt 経過時間 [秒]
    * @returns 更新後の明るさ係数
    */
-  private stepSinglePointShade(id: string, x: number, y: number, dt: number): number {
+  private stepSinglePointShade(id: string, x: number, y: number, z: number, dt: number): number {
     const field = this.shadowField;
     const coverage = field?.isShadowedAt(x, y) ? 1 : 0;
-    return this.advanceActorShade(id, coverage, dt);
+    return this.advanceActorShade(id, coverage, this.ambientShadeAt(x, y, z), dt);
   }
 
   /**
@@ -1268,19 +1297,21 @@ export class SpriteStackRenderer {
    * @param id 車両の ID
    * @param x 車両中心 X
    * @param y 車両中心 Y
+   * @param z 車両の高さ（標高）
    * @param fx 前後オフセット X
    * @param fy 前後オフセット Y
    * @param dt 経過時間 [秒]
    * @returns 更新後の明るさ係数
    */
-  private stepVehicleShade(id: string, x: number, y: number, fx: number, fy: number, dt: number): number {
+  private stepVehicleShade(id: string, x: number, y: number, z: number, fx: number, fy: number, dt: number): number {
     const field = this.shadowField;
-    if (!field) return this.advanceActorShade(id, 0, dt);
+    const ambient = this.ambientShadeAt(x, y, z);
+    if (!field) return this.advanceActorShade(id, 0, ambient, dt);
     let hits = 0;
     if (field.isShadowedAt(x, y)) hits++;
     if (field.isShadowedAt(x + fx, y + fy)) hits++;
     if (field.isShadowedAt(x - fx, y - fy)) hits++;
-    return this.advanceActorShade(id, hits / 3, dt);
+    return this.advanceActorShade(id, hits / 3, ambient, dt);
   }
 
   /**
@@ -1572,7 +1603,7 @@ export class SpriteStackRenderer {
     // 建物・高架の影の中なら暗くする（中心・前端・後端の 3 点の影の割合）
     const fx = Math.cos(v.angle) * displaySize.lengthMeters * 0.4;
     const fy = Math.sin(v.angle) * displaySize.lengthMeters * 0.4;
-    const shade = this.stepVehicleShade(v.id, v.x, v.y, fx, fy, dt);
+    const shade = this.stepVehicleShade(v.id, v.x, v.y, v.z, fx, fy, dt);
     const shadedStack = mesh.userData.stackMesh as THREE.Mesh | undefined;
     if (shadedStack) shadedStack.userData.shade = shade;
 

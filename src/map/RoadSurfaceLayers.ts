@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROAD_BASE_COLOR_HEX } from '../../domain/road/roadMarkings';
+import { ROAD_BASE_COLOR_HEX, SIDEWALK_BASE_COLOR_HEX } from '../../domain/road/roadMarkings';
 import { applyRoadDetail, type RoadDetailOptions } from './RoadDetailShader';
 
 /**
@@ -133,7 +133,7 @@ export function createRoadLayerMaterials(detail: RoadDetailOptions | undefined):
 } {
   const road = new THREE.MeshLambertMaterial({ color: ROAD_BASE_COLOR_HEX, side: THREE.DoubleSide });
   const sidewalk = new THREE.MeshLambertMaterial({
-    color: 0x78869b,
+    color: SIDEWALK_BASE_COLOR_HEX,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,

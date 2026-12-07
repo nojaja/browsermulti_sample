@@ -23,7 +23,11 @@ export type GraphicsFeatureName =
   | 'rooftopEquipment'
   | 'aviationLights'
   | 'postFx'
-  | 'bloom';
+  | 'bloom'
+  | 'cloudShadows'
+  | 'dappledLight'
+  | 'glassGlare'
+  | 'parkTrees';
 
 /** 描画機能ごとの有効・無効 */
 export type GraphicsFeatures = Record<GraphicsFeatureName, boolean>;
@@ -43,6 +47,10 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     aviationLights: true,
     postFx: false,
     bloom: false,
+    cloudShadows: true,
+    dappledLight: false,
+    glassGlare: true,
+    parkTrees: true,
   },
   medium: {
     heightHaze: true,
@@ -57,6 +65,10 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     aviationLights: true,
     postFx: true, // A/B の結果、オーナー決定で Medium も ON（§6.3）
     bloom: false,
+    cloudShadows: true,
+    dappledLight: true,
+    glassGlare: true,
+    parkTrees: true,
   },
   high: {
     heightHaze: true,
@@ -71,6 +83,10 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     aviationLights: true,
     postFx: true,
     bloom: true,
+    cloudShadows: true,
+    dappledLight: true,
+    glassGlare: true,
+    parkTrees: true,
   },
 };
 
@@ -187,19 +203,38 @@ export function toPostFxOptions(f: GraphicsFeatures): { enabled: boolean; bloom:
   return { enabled: f.postFx, bloom: f.postFx && f.bloom };
 }
 
+/**
+ * 描画機能から動く光と影（§7.1・§7.2）の差し込みの指定を作る（src/map の WorldLightOptions と同じ形）
+ * @param f 描画機能
+ * @returns 雲の影・木漏れ日を差し込むか
+ */
+export function toWorldLightOptions(f: GraphicsFeatures): { cloudShadows: boolean; dappledLight: boolean } {
+  return { cloudShadows: f.cloudShadows, dappledLight: f.dappledLight };
+}
+
 /** シーン構築に渡す描画機能の指定（PopulateV3SceneOptions の該当部分） */
 export interface SceneFeatureOptions {
   footprintAo: boolean;
   roadSurface: RoadSurfaceFeatureOptions;
   rooftop: RooftopFeatureOptions;
+  /** 窓ガラスの照り返し（§7.3） */
+  glassGlare: boolean;
+  /** 公園の木（§7.2） */
+  parkTrees: boolean;
 }
 
 /**
  * ゲーム本体・実ゲームプレビュー・マップエディタで共通の、シーン構築用の描画機能の指定を作る
  * @param f 描画機能
  * @param quality 品質名
- * @returns 足元 AO・路面・屋上の指定
+ * @returns 足元 AO・路面・屋上・照り返し・公園の木の指定
  */
 export function toSceneFeatureOptions(f: GraphicsFeatures, quality: string): SceneFeatureOptions {
-  return { footprintAo: f.footprintAo, roadSurface: toRoadSurfaceOptions(f), rooftop: toRooftopOptions(f, quality) };
+  return {
+    footprintAo: f.footprintAo,
+    roadSurface: toRoadSurfaceOptions(f),
+    rooftop: toRooftopOptions(f, quality),
+    glassGlare: f.glassGlare,
+    parkTrees: f.parkTrees,
+  };
 }

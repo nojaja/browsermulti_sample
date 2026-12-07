@@ -109,21 +109,22 @@ describe('applyHeightHaze（霧へ高さのかすみを反映）', () => {
 });
 
 const PREVIEW_RUNNER_SRC = 'src/map/V3PreviewRunner.ts';
+const GAME_APP_SRC = 'src/app/GameApp.ts';
 
 describe('ゲーム本体・プレビューへの配線（ソース検査）', () => {
   it('太陽光の位置は computeSunLightPosition で決め、固定値を使わない', async () => {
     const fs = await import('node:fs');
-    for (const f of ['src/app/GameApp.ts', PREVIEW_RUNNER_SRC, 'editor/main.ts']) {
+    for (const f of [GAME_APP_SRC, PREVIEW_RUNNER_SRC, 'editor/main.ts', 'src/engine/DaylightScene.ts']) {
       const src = fs.readFileSync(f, 'utf8');
-      // 直接求めるか、プレビュー共通のライト（PreviewLights）を使う
-      expect(src, f).toMatch(/computeSunLightPosition\(|addPreviewLights\(/);
+      // 直接求めるか、ゲーム本体と共通の描画環境（DaylightScene）かプレビュー共通のライト（PreviewLights）を使う
+      expect(src, f).toMatch(/computeSunLightPosition\(|setupDaylightScene\(|addPreviewLights\(/);
       expect(src, f).not.toMatch(/(dir|sun3?d?)\.position\.set\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)/);
     }
   });
 
   it('GameApp は品質と ?gfx= から描画機能を解決し、毎フレーム高さのかすみを反映する', async () => {
     const fs = await import('node:fs');
-    const src = fs.readFileSync('src/app/GameApp.ts', 'utf8');
+    const src = fs.readFileSync(GAME_APP_SRC, 'utf8');
     expect(src).toMatch(/resolveGraphicsFeatures\(\s*settings\.quality\s*,\s*parseGfxOverrides\(/);
     expect(src).toMatch(/applyHeightHaze\([^)]*getHeight\(\)/);
     expect(src).toMatch(/new SpriteStackRenderer\([^)]*contactAo:/);
@@ -151,8 +152,18 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
     expect(editor).toMatch(
       /populateV3SceneGroup\(previewGroup, store\.getProject\(\), manifest, \{[^}]*\.\.\.toSceneFeatureOptions\(editorFeatures, editorQuality\)/,
     );
-    expect(editor).toMatch(/addPreviewLights\(scene3d\)/);
+    // ゲーム本体と同じ描画環境（トーンマッピング・空・霧・環境マップ・光。§3.5）
+    expect(editor).toMatch(/setupDaylightScene\(renderer3d, scene3d, 'noon', editorFeatures\.heightHaze\)/);
+    expect(editor).toMatch(/daylight3d\.updateHaze\(cameraRig3d\.getHeight\(\)\)/);
     const runner = fs.readFileSync(PREVIEW_RUNNER_SRC, 'utf8');
-    expect(runner).toMatch(/addPreviewLights\(scene\)/);
+    // 描画環境を渡されなければ従来のプレビュー用ライト
+    expect(runner).toMatch(/options\.setupScene\?\.\(renderer, scene\) \?\? null/);
+    expect(runner).toMatch(/if \(!daylight\) addPreviewLights\(scene\)/);
+    expect(fs.readFileSync('src/main.ts', 'utf8')).toMatch(
+      /setupScene: \(renderer, scene\) => setupDaylightScene\(renderer, scene, 'noon', previewFeatures\.heightHaze\)/,
+    );
+    expect(fs.readFileSync(GAME_APP_SRC, 'utf8')).toMatch(
+      /setupDaylightScene\(this\.renderer, this\.scene, tod, this\.graphicsFeatures\.heightHaze\)/,
+    );
   });
 });

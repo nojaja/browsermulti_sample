@@ -32,7 +32,7 @@ const GRADE_PARAMS: Readonly<Record<TimeOfDay, GradeParams>> = {
   noon: {
     saturation: 1.04,
     greenBoost: 0.14,
-    shadowTint: [0.93, 0.98, 1.1],
+    shadowTint: [0.97, 0.99, 1.04],
     highlightTint: [1, 1, 1],
     contrast: 0.08,
   },

@@ -8,6 +8,7 @@ import {
   toRoadSurfaceOptions,
   toRooftopOptions,
   toSceneFeatureOptions,
+  toWorldLightOptions,
 } from '../src/engine/GraphicsFeatures';
 
 // visual_update_daytime_tokyo_spec §2.3・§12
@@ -28,6 +29,10 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         aviationLights: true,
         postFx: false,
         bloom: false,
+        cloudShadows: true,
+        dappledLight: false,
+        glassGlare: true,
+        parkTrees: true,
       },
     ],
     [
@@ -45,6 +50,10 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         aviationLights: true,
         postFx: true,
         bloom: false,
+        cloudShadows: true,
+        dappledLight: true,
+        glassGlare: true,
+        parkTrees: true,
       },
     ],
     [
@@ -62,6 +71,10 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         aviationLights: true,
         postFx: true,
         bloom: true,
+        cloudShadows: true,
+        dappledLight: true,
+        glassGlare: true,
+        parkTrees: true,
       },
     ],
   ] as const)('%s の既定値が §12 の表どおり', (quality, expected) => {
@@ -156,13 +169,34 @@ describe('toPostFxOptions（描画機能 → ポストエフェクトの指定�
 });
 
 describe('toSceneFeatureOptions（ゲーム本体・実ゲームプレビュー・エディタ共通のシーン構築の指定）', () => {
-  it.each(['low', 'medium', 'high'] as const)('%s: 足元 AO・路面・屋上の指定をまとめて作る', (quality) => {
-    const f = resolveGraphicsFeatures(quality);
-    expect(toSceneFeatureOptions(f, quality)).toEqual({
-      footprintAo: f.footprintAo,
-      roadSurface: toRoadSurfaceOptions(f),
-      rooftop: toRooftopOptions(f, quality),
-    });
+  it.each(['low', 'medium', 'high'] as const)(
+    '%s: 足元 AO・路面・屋上・照り返し・公園の木の指定をまとめて作る',
+    (quality) => {
+      const f = resolveGraphicsFeatures(quality);
+      expect(toSceneFeatureOptions(f, quality)).toEqual({
+        footprintAo: f.footprintAo,
+        roadSurface: toRoadSurfaceOptions(f),
+        rooftop: toRooftopOptions(f, quality),
+        glassGlare: true,
+        parkTrees: true,
+      });
+    },
+  );
+
+  it('?gfx=glassGlare:off で照り返しを無効にできる', () => {
+    const f = resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=glassGlare:off'));
+    expect(toSceneFeatureOptions(f, 'high').glassGlare).toBe(false);
+  });
+});
+
+describe('toWorldLightOptions（描画機能 → 雲の影・木漏れ日の差し込み。§7.1・§7.2）', () => {
+  it.each([
+    ['low', '', { cloudShadows: true, dappledLight: false }],
+    ['medium', '', { cloudShadows: true, dappledLight: true }],
+    ['high', '?gfx=cloudShadows:off', { cloudShadows: false, dappledLight: true }],
+    ['low', '?gfx=dappledLight:on', { cloudShadows: true, dappledLight: true }],
+  ] as const)('%s %s', (quality, query, expected) => {
+    expect(toWorldLightOptions(resolveGraphicsFeatures(quality, parseGfxOverrides(query)))).toEqual(expected);
   });
 });
 

@@ -10,6 +10,7 @@ import {
   resolveWorldObjects,
   type TerrainSurface,
 } from '../../domain/index';
+import type { ViaductDeckOutline, ViaductPillarBox } from '../../domain/road/viaductStructure';
 import {
   type AssetManifest,
   type AssetRenderMode,
@@ -323,6 +324,10 @@ export interface PreviewSceneDescriptor {
   railTrackVertices?: Float32Array;
   viaductPillarCapVertices?: Float32Array;
   viaductStructureVertices: Float32Array;
+  /** 高架の床版の外形（桁の縞の影と高架下の判定。visual_update_daytime_tokyo_spec §7.5） */
+  viaductDecks: ViaductDeckOutline[];
+  /** 高架の橋脚（橋脚の影。visual_update_daytime_tokyo_spec §7.5） */
+  viaductPillars: ViaductPillarBox[];
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
   modelInstances: PreviewModelInstance[];
@@ -456,6 +461,8 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     railTrackVertices: road.railTrackVertices,
     viaductPillarCapVertices: road.viaductPillarCapVertices,
     viaductStructureVertices: road.viaductStructureVertices,
+    viaductDecks: road.viaductDecks,
+    viaductPillars: road.viaductPillars,
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,
     modelInstances,

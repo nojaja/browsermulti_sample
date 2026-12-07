@@ -1,3 +1,4 @@
+import { type ParkTreePlacement, pushParkTreeInBlock } from './parkTrees';
 import {
   CHUNK_METERS,
   type MapNode,
@@ -102,6 +103,9 @@ export interface ProceduralBuildingDescriptor {
   projectingSigns?: ProjectingSignDescriptor[];
 }
 
+/** 木の幹と道路・歩道の外縁との最小の離れ [m]（樹冠が歩道へ少し張り出すのは許す） */
+const PARK_TREE_ROAD_MARGIN = 1.5;
+
 /** 緑地・庭の草パッチ */
 export interface GrassClumpPlacement {
   x: number;
@@ -175,6 +179,8 @@ export interface ProceduralEnvironmentResult {
   waterShoreCurves: WaterShoreCurveDescriptor[];
   dualWaterCells: DualWaterCellDescriptor[];
   grassClumps: GrassClumpPlacement[];
+  /** 公園の木（visual_update_daytime_tokyo_spec §7.2） */
+  parkTrees: ParkTreePlacement[];
   retainingWalls: RetainingWallDescriptor[];
 }
 
@@ -254,6 +260,7 @@ interface EnvOutputAccumulator {
   waterShoreCurves: WaterShoreCurveDescriptor[];
   dualWaterCells: DualWaterCellDescriptor[];
   grassClumps: GrassClumpPlacement[];
+  parkTrees: ParkTreePlacement[];
   retainingWalls: RetainingWallDescriptor[];
   /** マップ全体の配置ブロックの地表種別 [gy][gx]（Dual-Grid をチャンク境界をまたいで求めるため） */
   surfaceGrid: SurfaceKind[][] | null;
@@ -2060,6 +2067,43 @@ function placeParkBlock(
     18 + (hash % 13),
     project.spec.seed + bx * 17 + by * 31,
   );
+  pushParkTreeInBlock(
+    {
+      cx: wx,
+      cy: wy,
+      size: PLACEMENT_BLOCK_METERS,
+      seed: project.spec.seed,
+      /**
+       * 幹を置いてよい点か
+       * @param x X
+       * @param y Y
+       * @returns 置いてよければ true
+       */
+      isClear: (x, y) => isTreeTrunkClear(project, nodeMap, x, y),
+      /**
+       * 木は公園の地面パッド（地形 + TILE_SURFACE_OFFSET）の上に立てる（影がパッドに埋もれないように）
+       * @param x X
+       * @param y Y
+       * @returns 根元の高さ
+       */
+      groundAt: (x, y) => (surface ? surface.meshHeightAt(x, y) : 0) + TILE_SURFACE_OFFSET,
+    },
+    out.parkTrees,
+  );
+}
+
+/**
+ * 木の幹を置いてよい点か（道路・歩道から草より広く離す）
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param x X
+ * @param y Y
+ * @returns 置いてよければ true
+ */
+function isTreeTrunkClear(project: MapProject, nodeMap: Map<string, MapNode>, x: number, y: number): boolean {
+  if (project.edges.length === 0) return true;
+  const hit = isWorldPointBlockedByGraph(project, nodeMap, x, y);
+  return !hit.blocked && hit.minRoadDist >= hit.minClearance + PARK_TREE_ROAD_MARGIN;
 }
 
 /**
@@ -3016,6 +3060,7 @@ export function buildProceduralEnvironment(
     waterShoreCurves: [],
     dualWaterCells: precomputed?.dualWaterCells ? precomputed.dualWaterCells.slice() : [],
     grassClumps: [],
+    parkTrees: [],
     retainingWalls: includeVisualDetails ? collectRetainingWalls(project, surface) : [],
     surfaceGrid: includeVisualDetails
       ? Array.from({ length: project.spec.chunksY * PLACEMENT_BLOCKS_PER_CHUNK }, () =>
@@ -3058,6 +3103,7 @@ export function buildSurfaceKindGrid(project: MapProject): SurfaceKind[][] {
     waterShoreCurves: [],
     dualWaterCells: [],
     grassClumps: [],
+    parkTrees: [],
     retainingWalls: [],
     surfaceGrid: Array.from({ length: project.spec.chunksY * PLACEMENT_BLOCKS_PER_CHUNK }, () =>
       Array<SurfaceKind>(project.spec.chunksX * PLACEMENT_BLOCKS_PER_CHUNK).fill('plaza'),

@@ -45,10 +45,10 @@ const TIME_PALETTES: Record<TimeOfDay, TimeOfDayPalette> = {
   noon: {
     mode: 'noon',
     skyHex: 0x87ceeb,
-    fogHex: 0xc7e6ff,
+    fogHex: 0xdce8f2,
     fogNear: 110,
     fogFar: 460,
-    ambientHex: 0xdbeafe,
+    ambientHex: 0xe9eef4,
     groundHex: 0x78716c,
     ambientIntensity: 1.45,
     sunHex: 0xfffdf5,
