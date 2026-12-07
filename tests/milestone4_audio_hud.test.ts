@@ -630,7 +630,7 @@ function assertWavLufsInRange(
 
   it('WorldState: 他プレイヤーは他プレイヤーやNPC(attacker=null)に倒された場合も recentKills に記録される', () => {
     const world = new WorldState({
-      mapId: 'tokyo',
+      mapId: 'shibuya',
       mode: 'points',
       targetValue: 50000,
       timeLimitSec: 180,
@@ -798,7 +798,7 @@ function assertWavLufsInRange(
 
   it('WorldState: NPC歩行者とプレイヤーが車両に轢かれたときに recentVehicleRunOvers に記録される', () => {
     const world = new WorldState({
-      mapId: 'tokyo',
+      mapId: 'shibuya',
       mode: 'points',
       targetValue: 50000,
       timeLimitSec: 180,

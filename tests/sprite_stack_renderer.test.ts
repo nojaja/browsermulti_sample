@@ -127,7 +127,6 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
       },
     };
     assetsAny.textures.set('vehicles/police', dummyTex);
-    assetsAny.textures.set('vehicles/police_damaged', dummyTex);
     assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
     assetsAny.textures.set('items/pickup_health', dummyTex);
     assetsAny.ready = true;
@@ -153,7 +152,8 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     ) as THREE.Group;
     expect(vehicleGroup).toBeDefined();
     expect(vehicleGroup.userData.usingSpriteStack).toBe(true);
-    expect(vehicleGroup.userData.damageState).toBe('damaged');
+    // 破損差分テクスチャは廃止 (§8.4): 煙が出る損傷でも通常テクスチャのまま凹みシェーダで表す
+    expect(vehicleGroup.userData.damageState).toBe('normal');
   });
 
   it('プレイヤーが倒されたときに倒れたグラフィックを表示し影を消し、数秒後(リスポーン時)に元に戻る', () => {

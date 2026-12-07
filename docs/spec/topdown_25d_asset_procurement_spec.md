@@ -77,7 +77,7 @@
 | :--- | :--- | :--- |
 | `sprite.slicer` | `cook` | `cook`：SpriteCook 準拠（背景除去 → `TOP` 基準の寸法合わせ → 外周 1px 暗色輪郭を内側の色へ置換 → `TOP ∧ SIDE ∧ (FRONT ∨ 左右反転した BACK)` の Visual-Hull と面別着色・高さ陰影 `shade`）。`legacy`：blueprint から書き出したソース用（従来の `viewsToSlices` ＋ 基準パレット量子化。現行スライスとバイト一致）。 |
 | `sprite.frame` | なし（立体の外接範囲） | 描画枠 `{ sliceW, sliceH, sliceCount, zOffset }`。立体を XY 中央・Z の `zOffset` 層目から配置する。 |
-| `sprite.generateDamaged` / `bakeUiIcon` / `hasOutline` | `false` | 車両の破損差分（黒焦げ差分は全車両で生成）・UI アイコンの事前ベイク・外周輪郭の除去。 |
+| `sprite.bakeUiIcon` / `hasOutline` | `false` | UI アイコンの事前ベイク・外周輪郭の除去（車両の黒焦げ差分は全車両で生成。破損差分は廃止）。 |
 | `display` | なし（絵のピクセル数） | 表示サイズの上書き `{ widthMeters?, lengthMeters?, heightMeters? }`。省略時は `1px = 0.1m`・1 スライス = 高さ 1px（人物・プロップ・アイテムはカテゴリ固有の表示幅）。 |
 | `credit` | Project Team / Original | 台帳 `assets_manifest.csv` と `credits.json` へ出力する作者・ライセンス・帰属表示要否・出典 URL。 |
 | `spec` | — | 車両のゲームパラメータ（`VehicleSpec`。色は `"#rrggbb"`、無限大は `null`）。物理判定の寸法はここの `widthMeters` 等を使う。 |

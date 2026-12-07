@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import {
   attachVehicleDentShader,
   computeVehicleDentState,
   updateVehicleDentUniforms,
   type VehicleDentUniforms,
 } from '../src/engine/VehicleDentVfx';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
 
 const L = 4.4;
@@ -28,18 +28,18 @@ describe('車両の凹み・歪み VFX (collision_dent_shadow_and_vehicle_tuning
     const rr = s.dents[1];
     expect(rr.x).toBeCloseTo(-0.38 * L, 6);
     expect(rr.z).toBeCloseTo(0.32 * W, 6);
-    // 損傷度 s = 0.5 → 半径 (0.35 + 0.175) W、深さ 0.25 + 0.375
-    expect(fl.radius).toBeCloseTo(0.525 * W, 6);
-    expect(fl.depth).toBeCloseTo(0.625, 6);
+    // 損傷度 s = 0.5 → 半径 (0.5 + 0.25) W、深さ 0.45 + 0.275（破損差分の廃止に合わせて大げさにした。§8.4）
+    expect(fl.radius).toBeCloseTo(0.75 * W, 6);
+    expect(fl.depth).toBeCloseTo(0.725, 6);
     expect(s.crumple).toBeCloseTo(0.5, 6);
   });
 
   it('損傷が進むほど凹みは大きく深くなり、爆発済みは最大', () => {
-    const light = computeVehicleDentState(2, 0.9, L, W, false);
+    const light = computeVehicleDentState(2, 0.95, L, W, false);
     const heavy = computeVehicleDentState(2, 0.1, L, W, false);
     expect(heavy.dents[0].radius).toBeGreaterThan(light.dents[0].radius);
     expect(heavy.dents[0].depth).toBeGreaterThan(light.dents[0].depth);
-    // 軽傷 (s < 0.15) では歪ませない
+    // 軽傷 (s < 0.1) では歪ませない
     expect(light.crumple).toBe(0);
     const wreck = computeVehicleDentState(15, 0.8, L, W, true);
     expect(wreck.dents).toHaveLength(4);

@@ -1,3 +1,4 @@
+import { VEHICLE_SMOKE_HP_RATIO, vehicleHpRatio } from '../../domain/vfx/vehicleDamageVfx';
 import { NpcPedestrianActor } from '../game/CharacterActor';
 import { PLAYER_COLORS, type TireCoatCode, type VehicleCategory, WEAPONS, type WeaponId } from '../game/constants';
 import type { NpcPedRole } from '../game/npc/NpcTypes';
@@ -649,10 +650,22 @@ export interface SyncedVehicleWeapon {
   vehicleWeaponAmmo: number;
 }
 
+/** 車両の損傷状態（煤・凹み・火花・煙・炎の演出をゲスト側でも出すため。visual_update_daytime_tokyo_spec §8.4） */
+export interface SyncedVehicleDamage {
+  id: string;
+  hp: number;
+  maxHp: number;
+  onFire: boolean;
+  damageMask: number;
+  burnGraceTimer: number;
+}
+
 export interface WorldSyncPayload {
   players: SyncedPlayerState[];
   respawningPickupIds: string[];
   vehicleWeapons: SyncedVehicleWeapon[];
+  /** 損傷した車両だけ（載っていない車両は無傷として扱う） */
+  vehicleDamage?: SyncedVehicleDamage[];
   combatants: MatchEndCombatant[];
   playerCorpses?: SyncedPlayerCorpse[];
   fireZones?: FireZone[];
@@ -710,6 +723,8 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
       vehicleWeaponAmmo: v.vehicleWeaponAmmo,
     }));
 
+  const vehicleDamage = buildSyncedVehicleDamage(world);
+
   const combatants: MatchEndCombatant[] = buildSyncedCombatants(world);
 
   const playerCorpses: SyncedPlayerCorpse[] = world.playerCorpses.map(cloneSyncedCorpse);
@@ -717,7 +732,59 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
   const fireZones: FireZone[] = world.fireZones.map((fz) => ({ ...fz }));
   const hazards: HazardEntity[] = world.hazards.map((hz) => ({ ...hz }));
 
-  return { players, respawningPickupIds, vehicleWeapons, combatants, playerCorpses, fireZones, hazards };
+  return {
+    players,
+    respawningPickupIds,
+    vehicleWeapons,
+    vehicleDamage,
+    combatants,
+    playerCorpses,
+    fireZones,
+    hazards,
+  };
+}
+
+/**
+ * 損傷した（耐久度が減った・凹んだ・火が付いた）未爆発の車両の損傷状態を集める
+ * @param world ホスト側のワールド状態
+ * @returns 損傷状態の一覧
+ */
+function buildSyncedVehicleDamage(world: WorldState): SyncedVehicleDamage[] {
+  const out: SyncedVehicleDamage[] = [];
+  for (const v of world.vehicles.values()) {
+    if (v.exploded || (v.hp >= v.maxHp && v.damageMask === 0 && !v.onFire)) continue;
+    out.push({
+      id: v.id,
+      hp: v.hp,
+      maxHp: v.maxHp,
+      onFire: v.onFire,
+      damageMask: v.damageMask,
+      burnGraceTimer: v.burnGraceTimer,
+    });
+  }
+  return out;
+}
+
+/**
+ * 車両の損傷状態の同期反映（載っていない未爆発の車両は無傷に戻す）
+ * @param world ゲスト側のワールド状態
+ * @param damage 同期された損傷状態（古いホストからは undefined）
+ */
+function syncVehicleDamage(world: WorldState, damage: SyncedVehicleDamage[] | undefined): void {
+  if (!Array.isArray(damage)) return;
+  const byId = new Map<string, SyncedVehicleDamage>();
+  for (const d of damage) byId.set(d.id, d);
+  for (const v of world.vehicles.values()) {
+    if (v.exploded) continue;
+    const d = byId.get(v.id);
+    v.maxHp = d?.maxHp ?? v.maxHp;
+    v.hp = d ? d.hp : v.maxHp;
+    v.onFire = d?.onFire ?? false;
+    v.damageMask = d?.damageMask ?? 0;
+    v.burnGraceTimer = d?.burnGraceTimer ?? 0;
+    v.isSmoking = vehicleHpRatio(v.hp, v.maxHp) < VEHICLE_SMOKE_HP_RATIO;
+    v.isBurning = v.onFire || v.hp <= 0;
+  }
 }
 
 /**
@@ -855,6 +922,7 @@ export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPaylo
   }
 
   syncVehicleWeapons(world, payload.vehicleWeapons);
+  syncVehicleDamage(world, payload.vehicleDamage);
   applySyncedCombatants(world, payload.combatants);
 }
 

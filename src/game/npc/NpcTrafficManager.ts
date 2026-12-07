@@ -1,3 +1,4 @@
+import { isVehicleBurningOut } from '../../../domain/vfx/vehicleDamageVfx';
 import {
   type BiomeCarCounts,
   type BiomePedCounts,
@@ -1169,6 +1170,13 @@ export class NpcTrafficManager {
   private shouldSkipNormalAiDrive(v: VehicleActor): boolean {
     const ai = v.aiDriver;
     if (!ai) return true;
+    if (isVehicleBurningOut(v)) {
+      // 耐久度 0 で炎上した車両は操作できない。運転手は逃げ出す（visual_update_daytime_tokyo_spec §8.4）
+      if (!ai.stayInCar) this.manager.pedManager.ejectDriverAsPedestrian(v, 'flee', null);
+      v.throttleActive = false;
+      v.braking = false;
+      return true;
+    }
     if (v.isBurning && !ai.stayInCar) {
       this.manager.pedManager.ejectDriverAsPedestrian(v, 'flee', null);
       return true;

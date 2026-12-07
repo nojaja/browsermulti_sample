@@ -4,11 +4,15 @@ import {
   IN_SHADOW_BRIGHTNESS,
   type ShadowField,
 } from '../../domain/placement/projectedShadow';
+import { UNDER_VIADUCT_BRIGHTNESS, type UnderDeckField } from '../../domain/road/viaductShade';
+import { tireSparkRate, type VehicleDamageEffects, vehicleDamageEffects } from '../../domain/vfx/vehicleDamageVfx';
+import { computeVehicleSootAmount } from '../../domain/vfx/vehicleSoot';
 import { type CharacterActor, PlayerActor } from '../game/CharacterActor';
 import type { ActorRole } from '../game/config/actorConfig';
 import { PLAYER_COLORS, VEHICLES, type VehicleCategory } from '../game/constants';
 import { getVehicleDamageStage, type WorldState } from '../game/WorldState';
 import { TileType } from '../map/MapData';
+import { createRadialAlphaTexture } from '../map/ProceduralTextures';
 import { getWorldShadowMaterial } from '../map/WorldShadowBuilder';
 import type { CameraMode } from './CameraController';
 import { CombatVfxPool } from './CombatVfxPool';
@@ -16,13 +20,21 @@ import { DecalParticlePool, type SkidSize } from './DecalParticlePool';
 import { DynamicLightPool } from './DynamicLightPool';
 import { ExplosionVfxManager } from './ExplosionVfx';
 import { FlamethrowerVfx } from './FlamethrowerVfx';
-import { computeDropShadowOffset, getTimeOfDayPalette, RENDER_LAYERS, type TimeOfDay } from './LightingShadowSystem';
+import {
+  CONTACT_AO_OPACITY,
+  computeDropShadowOffset,
+  computeVehicleContactAoTransform,
+  getTimeOfDayPalette,
+  RENDER_LAYERS,
+  type TimeOfDay,
+} from './LightingShadowSystem';
 import { LightningRenderer } from './LightningBolt';
 import { type MolotovFireZoneSample, type MolotovProjectileSample, MolotovVfxManager } from './MolotovVfx';
 import { MuzzleVfxManager, type MuzzleWeaponKind, type TracerSample } from './MuzzleVfx';
 import { type RocketProjectileSample, RocketTrailVfx } from './RocketTrailVfx';
 import { createSirenGroundWash, createSirenLight, updateSirenVfx } from './SirenVfx';
 import { SkidMarkSystem } from './SkidMarkSystem';
+import { getSmokeShadingUniforms, SMOKE_SHADING_FRAGMENT_FUNCS } from './SmokeShading';
 import { SpriteStackAssets, type SpriteStackMetaEntry } from './SpriteStackAssets';
 import {
   createSpriteStackGeometry,
@@ -33,6 +45,7 @@ import {
 import {
   attachVehicleDentShader,
   computeVehicleDentState,
+  setVehicleSootSeed,
   updateVehicleDentUniforms,
   type VehicleDentUniforms,
 } from './VehicleDentVfx';
@@ -229,6 +242,11 @@ uniform float uTime;
 attribute vec3 aOrigin;
 attribute vec2 aTiming;
 varying float vAlpha;
+#ifdef SMOKE_SHADING
+varying vec2 vSmokeQ;
+varying vec2 vSmokeSeed;
+varying float vSmokeLife;
+#endif
 
 void main() {
   float spawnTime = aTiming.x;
@@ -249,18 +267,48 @@ void main() {
     aOrigin.z + position.z * scale
   );
   vAlpha = max(0.0, 0.55 * (1.0 - progress));
+#ifdef SMOKE_SHADING
+  vSmokeQ = uv * 2.0 - 1.0;
+  vSmokeSeed = fract(aOrigin.xz * vec2(0.1373, 0.0917) + spawnTime * 0.37);
+  vSmokeLife = progress;
+#endif
   gl_Position = projectionMatrix * modelViewMatrix * vec4(worldPos, 1.0);
 }
 `;
 
+// 煙のノイズ溶解と片側からの光（visual_update_daytime_tokyo_spec §8.1）。水平な円板: 板の X = ワールド X、板の Y = 奥（−Z）、正面 = 上
 const TIRE_SMOKE_FRAG = /* glsl */ `
 varying float vAlpha;
+#ifdef SMOKE_SHADING
+varying vec2 vSmokeQ;
+varying vec2 vSmokeSeed;
+varying float vSmokeLife;
+${SMOKE_SHADING_FRAGMENT_FUNCS}
+#endif
 
 void main() {
-  if (vAlpha <= 0.01) discard;
-  gl_FragColor = vec4(0.945, 0.961, 0.976, vAlpha);
+  float alpha = vAlpha;
+  vec3 col = vec3(0.945, 0.961, 0.976);
+#ifdef SMOKE_SHADING
+  alpha *= smokeShadeAlpha(vSmokeQ, vSmokeSeed, vSmokeLife);
+  col *= smokeShadeLight(vSmokeQ, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, -1.0), vec3(0.0, 1.0, 0.0));
+#endif
+  if (alpha <= 0.01) discard;
+  gl_FragColor = vec4(col, alpha);
 }
 `;
+
+/** 描画機能の指定（visual_update_daytime_tokyo_spec §12。省略した機能は無効） */
+export interface SpriteStackRendererOptions {
+  /** 車両の接地 AO（§3.4） */
+  contactAo?: boolean;
+  /** 煙のノイズ溶解と片側からの光（§8.1） */
+  smokeShading?: boolean;
+  /** 車両の煤・焦げ（§8.2） */
+  vehicleSoot?: boolean;
+  /** 衝突時の破片（§8.3） */
+  collisionDebris?: boolean;
+}
 
 /**
  * SpriteStackRenderer
@@ -289,6 +337,10 @@ export class SpriteStackRenderer {
   private vehicleShadows = new Map<string, THREE.Mesh>();
   /** 建物・高架の影の場（影の中の車両・人物を暗くする） */
   private shadowField: ShadowField | null = null;
+  /** 高架下の判定（高架下の車両・人物を暗くする。visual_update_daytime_tokyo_spec §7.5） */
+  private underDeckField: UnderDeckField | null = null;
+  /** 地点の雲の影の明るさ係数（visual_update_daytime_tokyo_spec §7.1。無効なら null） */
+  private cloudShadeAt: ((x: number, y: number) => number) | null = null;
   /** 車両・人物ごとの現在の明るさ係数 */
   private readonly actorShades = new Map<string, number>();
   private playerMeshes = new Map<string, THREE.Group>();
@@ -352,8 +404,16 @@ export class SpriteStackRenderer {
    * 時間帯に応じたヘッドライト有無を設定し、全描画レイヤーを一括管理するため。
    * @param timeOfDay 初期時間帯モード
    * @param maxDecals デカールプールの最大保持数
+   * @param options 描画機能の指定（visual_update_daytime_tokyo_spec §12。省略時は無効）
    */
-  constructor(timeOfDay: TimeOfDay = 'noon', maxDecals = 2048) {
+  constructor(timeOfDay: TimeOfDay = 'noon', maxDecals = 2048, options: SpriteStackRendererOptions = {}) {
+    this.contactAoEnabled = options.contactAo ?? false;
+    this.vehicleSootEnabled = options.vehicleSoot ?? false;
+    this.collisionDebrisEnabled = options.collisionDebris ?? false;
+    const smokeShading = options.smokeShading ?? false;
+    this.vfxPool.setSmokeShading(smokeShading);
+    // 粒子は地点の地面標高を基準にする（渋谷の路面は標高 1.62m）
+    this.vfxPool.setGroundHeightSource(this.boundGroundElevFn);
     this.decals = new DecalParticlePool(maxDecals);
     this.skidMarks = new SkidMarkSystem(Math.max(4096, maxDecals));
     this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
@@ -410,7 +470,8 @@ export class SpriteStackRenderer {
     smokeGeo.setAttribute('aOrigin', this.smokeOriginAttr);
     smokeGeo.setAttribute('aTiming', this.smokeTimingAttr);
     this.smokeMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, ...getSmokeShadingUniforms() },
+      defines: smokeShading ? { SMOKE_SHADING: '' } : {},
       vertexShader: TIRE_SMOKE_VERT,
       fragmentShader: TIRE_SMOKE_FRAG,
       transparent: true,
@@ -534,7 +595,7 @@ export class SpriteStackRenderer {
     this.attachStackMesh(g, geo, tex, RENDER_LAYERS.VEHICLE.renderOrder);
     // 損傷象限と耐久比から凹み・歪みを描くシェーダ（collision_dent_shadow_and_vehicle_tuning_spec §2）
     const stackMesh = g.userData.stackMesh as THREE.Mesh;
-    attachVehicleDentShader(stackMesh.material as THREE.MeshLambertMaterial);
+    attachVehicleDentShader(stackMesh.material as THREE.MeshLambertMaterial, { soot: this.vehicleSootEnabled });
     g.userData.sliceCount = meta.sliceCount;
     g.userData.dentKey = '';
     this.placeVehicleLights(g, category, resolveVehicleLightLayout(meta.lights, size, RENDER_LAYERS.VEHICLE.yOffset));
@@ -759,7 +820,7 @@ export class SpriteStackRenderer {
     if (shadow) shadow.visible = showShadow;
     if (!isVisible) return;
 
-    this.applyCharacterShade(mesh, this.stepSinglePointShade(actor.id, actor.x, actor.y, dt));
+    this.applyCharacterShade(mesh, this.stepSinglePointShade(actor.id, actor.x, actor.y, actor.z, dt));
     const recoilOffset = this.stepCharacterRecoil(mesh, isDowned, dt);
     const punchProgress = this.stepCharacterPunch(mesh, actor.punchTimer, isDowned, dt);
     const punchForwardOffset = Math.sin(punchProgress * Math.PI) * 0.38;
@@ -1116,6 +1177,52 @@ export class SpriteStackRenderer {
     return m;
   }
 
+  /** 車両の接地 AO を描くか（visual_update_daytime_tokyo_spec §3.4） */
+  private readonly contactAoEnabled: boolean;
+  /** 車両の煤・焦げを描くか（§8.2） */
+  private readonly vehicleSootEnabled: boolean;
+  /** 衝突時の破片を出すか（§8.3） */
+  private readonly collisionDebrisEnabled: boolean;
+  /** 耐久度に応じた演出の判定の書き込み先（毎フレームの割り当てを避ける） */
+  private readonly vehicleDamageFx: VehicleDamageEffects = {
+    tireSparks: false,
+    smoke: false,
+    darkSmoke: false,
+    fire: false,
+  };
+  /** 車両の接地 AO の共有マテリアル（初回に生成） */
+  private contactAoMaterial: THREE.MeshBasicMaterial | null = null;
+  /** 車両の接地 AO の共有ジオメトリ（1m 四方の水平な板） */
+  private contactAoGeometry: THREE.PlaneGeometry | null = null;
+
+  /**
+   * 車両の接地 AO（車体中心の真下の楕円の暗がり）を作る
+   * 影メッシュ（原点・単位変換）の子にして、影と同じく表示・破棄されるようにする。ステンシルは使わない。
+   * @returns 接地 AO メッシュ
+   */
+  private createVehicleContactAo(): THREE.Mesh {
+    if (!this.contactAoMaterial || !this.contactAoGeometry) {
+      const geo = new THREE.PlaneGeometry(1, 1);
+      geo.rotateX(-Math.PI / 2);
+      this.contactAoGeometry = geo;
+      this.contactAoMaterial = new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        map: createRadialAlphaTexture(32, (r) => (r < 1 ? 1 - r * r : 0)),
+        transparent: true,
+        opacity: CONTACT_AO_OPACITY,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+    }
+    const m = new THREE.Mesh(this.contactAoGeometry, this.contactAoMaterial);
+    m.name = 'vehicleContactAo';
+    m.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
+    m.frustumCulled = false;
+    return m;
+  }
+
   private readonly vehicleShadowTmpX = new Float64Array(8);
   private readonly vehicleShadowTmpY = new Float64Array(8);
 
@@ -1155,6 +1262,13 @@ export class SpriteStackRenderer {
     }
     pos.needsUpdate = true;
     shadow.visible = true;
+    const ao = shadow.userData.contactAo as THREE.Mesh | undefined;
+    if (ao) {
+      const t = computeVehicleContactAoTransform(v.x, v.y, v.angle, size.lengthMeters, size.widthMeters, groundZ);
+      ao.position.set(t.x, t.y, t.z);
+      ao.rotation.set(0, t.rotationY, 0);
+      ao.scale.set(t.scaleX, 1, t.scaleZ);
+    }
   }
 
   /**
@@ -1163,6 +1277,35 @@ export class SpriteStackRenderer {
    */
   setShadowField(field: ShadowField | null): void {
     this.shadowField = field;
+  }
+
+  /**
+   * 高架下の判定を設定する（高架下の車両・人物を UNDER_VIADUCT_BRIGHTNESS 倍に暗くする。visual_update_daytime_tokyo_spec §7.5）
+   * @param field 高架下の判定（無ければ null）
+   */
+  setUnderDeckField(field: UnderDeckField | null): void {
+    this.underDeckField = field;
+  }
+
+  /**
+   * 雲の影の明るさ係数を返す関数を設定する（建物影の係数と掛け合わせる。visual_update_daytime_tokyo_spec §7.1・§7.4）
+   * 毎フレーム呼ぶため、関数はアロケーションしないこと。
+   * @param fn 地点の明るさ係数（無効なら null）
+   */
+  setCloudShade(fn: ((x: number, y: number) => number) | null): void {
+    this.cloudShadeAt = fn;
+  }
+
+  /**
+   * 影の場以外の明るさ係数（高架下 × 雲の影）
+   * @param x ワールド X
+   * @param y ワールド Y
+   * @param z 高さ（標高）
+   * @returns 係数
+   */
+  private ambientShadeAt(x: number, y: number, z: number): number {
+    const under = this.underDeckField?.isUnderDeckAt(x, y, z) ? UNDER_VIADUCT_BRIGHTNESS : 1;
+    return this.cloudShadeAt ? under * this.cloudShadeAt(x, y) : under;
   }
 
   /**
@@ -1175,21 +1318,15 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 車両・人物の明るさ係数を、サンプル点の影の割合へ毎秒 8 の速さで近づける
-   * @param id 車両またはキャラクターの ID
-   * @param samples 影を調べる点（ワールド XY）
-   * @param dt 経過時間 [秒]
-   * @returns 更新後の明るさ係数
-   */
-  /**
    * 影割合（0〜1）から車両・人物の明るさ係数を更新して返す。
    * @param id 車両またはキャラクターの ID
    * @param coverage 影の割合 (0〜1)
+   * @param ambient 影の場以外の係数（高架下 × 雲の影）
    * @param dt 経過時間 [秒]
    * @returns 更新後の明るさ係数
    */
-  private advanceActorShade(id: string, coverage: number, dt: number): number {
-    const target = 1 - (1 - IN_SHADOW_BRIGHTNESS) * coverage;
+  private advanceActorShade(id: string, coverage: number, ambient: number, dt: number): number {
+    const target = (1 - (1 - IN_SHADOW_BRIGHTNESS) * coverage) * ambient;
     const cur = this.actorShades.get(id) ?? target;
     const next = cur + (target - cur) * Math.min(1, dt * ACTOR_SHADE_RATE);
     this.actorShades.set(id, next);
@@ -1201,13 +1338,14 @@ export class SpriteStackRenderer {
    * @param id キャラクターの ID
    * @param x ワールド X
    * @param y ワールド Y
+   * @param z 高さ（標高）
    * @param dt 経過時間 [秒]
    * @returns 更新後の明るさ係数
    */
-  private stepSinglePointShade(id: string, x: number, y: number, dt: number): number {
+  private stepSinglePointShade(id: string, x: number, y: number, z: number, dt: number): number {
     const field = this.shadowField;
     const coverage = field?.isShadowedAt(x, y) ? 1 : 0;
-    return this.advanceActorShade(id, coverage, dt);
+    return this.advanceActorShade(id, coverage, this.ambientShadeAt(x, y, z), dt);
   }
 
   /**
@@ -1215,19 +1353,21 @@ export class SpriteStackRenderer {
    * @param id 車両の ID
    * @param x 車両中心 X
    * @param y 車両中心 Y
+   * @param z 車両の高さ（標高）
    * @param fx 前後オフセット X
    * @param fy 前後オフセット Y
    * @param dt 経過時間 [秒]
    * @returns 更新後の明るさ係数
    */
-  private stepVehicleShade(id: string, x: number, y: number, fx: number, fy: number, dt: number): number {
+  private stepVehicleShade(id: string, x: number, y: number, z: number, fx: number, fy: number, dt: number): number {
     const field = this.shadowField;
-    if (!field) return this.advanceActorShade(id, 0, dt);
+    const ambient = this.ambientShadeAt(x, y, z);
+    if (!field) return this.advanceActorShade(id, 0, ambient, dt);
     let hits = 0;
     if (field.isShadowedAt(x, y)) hits++;
     if (field.isShadowedAt(x + fx, y + fy)) hits++;
     if (field.isShadowedAt(x - fx, y - fy)) hits++;
-    return this.advanceActorShade(id, hits / 3, dt);
+    return this.advanceActorShade(id, hits / 3, ambient, dt);
   }
 
   /**
@@ -1486,6 +1626,11 @@ export class SpriteStackRenderer {
       this.group.add(mesh);
 
       shadow = this.createVehicleShadow();
+      if (this.contactAoEnabled) {
+        const ao = this.createVehicleContactAo();
+        shadow.add(ao);
+        shadow.userData.contactAo = ao;
+      }
       this.vehicleShadows.set(v.id, shadow);
       this.group.add(shadow);
     }
@@ -1514,15 +1659,18 @@ export class SpriteStackRenderer {
     // 建物・高架の影の中なら暗くする（中心・前端・後端の 3 点の影の割合）
     const fx = Math.cos(v.angle) * displaySize.lengthMeters * 0.4;
     const fy = Math.sin(v.angle) * displaySize.lengthMeters * 0.4;
-    const shade = this.stepVehicleShade(v.id, v.x, v.y, fx, fy, dt);
+    const shade = this.stepVehicleShade(v.id, v.x, v.y, v.z, fx, fy, dt);
     const shadedStack = mesh.userData.stackMesh as THREE.Mesh | undefined;
     if (shadedStack) shadedStack.userData.shade = shade;
 
+    // 車両由来の粒子は車両の高さ（路面標高）から出す
+    this.vfxPool.setSpawnBaseHeight(v.z);
     this.updateVehicleDamageVisuals(mesh, v, dt);
     this.updateVehicleLightsAndDoor(mesh, v, world.elapsedSec);
 
     this.skidMarks.updateVehicleTrails(v, world, world.elapsedSec);
     this.emitVehicleTireSmoke(v, world);
+    this.vfxPool.setSpawnBaseHeight(null);
   }
 
   /**
@@ -1559,15 +1707,11 @@ export class SpriteStackRenderer {
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
   ): void {
     if (!this.assets.ready) return;
-    let desiredState: 'burned' | 'damaged' | 'normal' = 'normal';
-    if (v.exploded) {
-      desiredState = 'burned';
-    } else if (v.isSmoking || v.isBurning) {
-      desiredState = 'damaged';
-    }
+    // 走行中の損傷は凹みシェーダと煤で表し、破損差分テクスチャは使わない（§8.4）。爆発後だけ黒焦げ差分にする
+    const desiredState: 'burned' | 'normal' = v.exploded ? 'burned' : 'normal';
     if (mesh.userData.damageState === desiredState) return;
 
-    const suffix = desiredState === 'normal' ? '' : `_${desiredState}`;
+    const suffix = desiredState === 'burned' ? '_burned' : '';
     const tex =
       this.assets.getTexture(`vehicles/${v.category}${suffix}`) ?? this.assets.getTexture(`vehicles/${v.category}`);
     if (tex) {
@@ -1592,10 +1736,13 @@ export class SpriteStackRenderer {
     const uniforms = (stackMesh.material as THREE.Material).userData.dentUniforms as VehicleDentUniforms | undefined;
     const size = mesh.userData.displaySize as StackDisplaySize | undefined;
     if (!uniforms || !size) return;
+    // 煤・焦げ（visual_update_daytime_tokyo_spec §8.2）: 損傷段階と炎上状態から量を決める
+    uniforms.uSoot.value = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
     const hpRatio = Number.isFinite(v.maxHp) && v.maxHp > 0 ? v.hp / v.maxHp : 1;
     const key = `${v.damageMask}|${Math.round(hpRatio * 50)}|${v.exploded}`;
     if (mesh.userData.dentKey === key) return;
     mesh.userData.dentKey = key;
+    setVehicleSootSeed(uniforms, v.id);
     const state = computeVehicleDentState(v.damageMask, hpRatio, size.lengthMeters, size.widthMeters, v.exploded);
     updateVehicleDentUniforms(uniforms, state, mesh.userData.sliceCount as number, size.lengthMeters, size.widthMeters);
   }
@@ -1636,12 +1783,14 @@ export class SpriteStackRenderer {
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
     dt: number,
   ): void {
-    const stage = getVehicleDamageStage(v);
-    if (v.exploded || (stage < 2 && !v.onFire)) return;
+    // 耐久度 1/3 未満でタイヤ付近の火花、1/4 未満で煙、0 か火が付くと炎上（§8.4）
+    const fx = vehicleDamageEffects(v, this.vehicleDamageFx);
+    if (fx.tireSparks) this.emitVehicleTireSparks(mesh, v, dt);
+    if (!fx.smoke && !fx.fire) return;
 
     const hoodX = v.x + Math.cos(v.angle) * 1.1;
     const hoodY = v.y + Math.sin(v.angle) * 1.1;
-    const isBurning = stage === 4 || v.onFire;
+    const isBurning = fx.fire;
     const interval = isBurning ? 0.035 : 0.08;
     const prevAccum = typeof mesh.userData.vfxEmitAccum === 'number' ? mesh.userData.vfxEmitAccum : interval;
     const accum = prevAccum + dt;
@@ -1652,10 +1801,50 @@ export class SpriteStackRenderer {
     mesh.userData.vfxEmitAccum = accum % interval;
 
     if (isBurning) {
-      this.emitVehicleBurnEffect(mesh, hoodX, hoodY, v.vx, v.vy, dt);
+      this.emitVehicleBurnEffect(mesh, hoodX, hoodY, v.vx, v.vy, dt, v.z);
       return;
     }
-    this.vfxPool.spawnSmoke(hoodX, hoodY, stage === 3);
+    this.vfxPool.spawnSmoke(hoodX, hoodY, fx.darkSmoke);
+  }
+
+  /**
+   * 耐久度の低い車両の 4 輪のどれかから擦れた火花を出し続ける（§8.4）
+   * @param mesh 車両グループメッシュ（発生間隔の蓄積を持つ）
+   * @param v 車両エンティティ
+   * @param dt 経過時間（秒）
+   */
+  private emitVehicleTireSparks(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    dt: number,
+  ): void {
+    const prev = typeof mesh.userData.tireSparkAccum === 'number' ? mesh.userData.tireSparkAccum : 0;
+    let accum = prev + dt * tireSparkRate(Math.hypot(v.vx, v.vy));
+    if (accum < 1) {
+      mesh.userData.tireSparkAccum = accum;
+      return;
+    }
+    const spec = VEHICLES[v.category];
+    const cosA = Math.cos(v.angle);
+    const sinA = Math.sin(v.angle);
+    while (accum >= 1) {
+      accum -= 1;
+      // 4 輪のどれかの、車体の側面のすぐ外側（車体に隠れないように）
+      const fwd = (Math.random() < 0.5 ? 1 : -1) * spec.lengthMeters * 0.32;
+      const sign = Math.random() < 0.5 ? 1 : -1;
+      const side = sign * (spec.widthMeters * 0.5 + 0.12);
+      const nx = -sinA * sign;
+      const ny = cosA * sign;
+      this.vfxPool.spawnTireSpark(
+        v.x + cosA * fwd + nx * Math.abs(side),
+        v.y + sinA * fwd + ny * Math.abs(side),
+        v.vx,
+        v.vy,
+        nx,
+        ny,
+      );
+    }
+    mesh.userData.tireSparkAccum = accum;
   }
 
   /**
@@ -1666,6 +1855,7 @@ export class SpriteStackRenderer {
    * @param vx 車両 X 速度
    * @param vy 車両 Y 速度
    * @param dt 経過時間（秒）
+   * @param baseZ 車両の高さ（路面標高）
    */
   private emitVehicleBurnEffect(
     mesh: THREE.Group,
@@ -1674,6 +1864,7 @@ export class SpriteStackRenderer {
     vx: number,
     vy: number,
     dt: number,
+    baseZ: number,
   ): void {
     const smokeCounter = typeof mesh.userData.vfxSmokeCount === 'number' ? mesh.userData.vfxSmokeCount : 0;
     mesh.userData.vfxSmokeCount = smokeCounter + 1;
@@ -1683,7 +1874,7 @@ export class SpriteStackRenderer {
     const lightAccum = prevLight + dt;
     if (lightAccum >= 0.08) {
       mesh.userData.fireLightAccum = lightAccum % 0.08;
-      this.lightPool.spawnLight({ x: hoodX, y: hoodY, z: 0.9, kind: 'fire', ttl: 0.14 });
+      this.lightPool.spawnLight({ x: hoodX, y: hoodY, z: baseZ + 0.9, kind: 'fire', ttl: 0.14 });
     } else {
       mesh.userData.fireLightAccum = lightAccum;
     }
@@ -1785,8 +1976,8 @@ export class SpriteStackRenderer {
     const rx = v.x + cosA * rearOffset;
     const ry = v.y + sinA * rearOffset;
 
-    this.spawnTireSmoke(rx - sinA * trackHalf, ry + cosA * trackHalf);
-    this.spawnTireSmoke(rx + sinA * trackHalf, ry - cosA * trackHalf);
+    this.spawnTireSmoke(rx - sinA * trackHalf, ry + cosA * trackHalf, v.z);
+    this.spawnTireSmoke(rx + sinA * trackHalf, ry - cosA * trackHalf, v.z);
   }
 
   /**
@@ -2519,8 +2710,27 @@ export class SpriteStackRenderer {
     this.lightningRenderer.sync(world.activeLightningArcs, dt);
     for (const sp of world.recentSparks) {
       if (isOutOfRenderRange(sp.x, sp.y, camX, camY, hasCam)) continue;
-      this.vfxPool.spawnSpark(sp.x, sp.y, sp.vx, sp.vy, sp.paintHex);
+      this.emitSparkEvent(sp);
     }
+  }
+
+  /**
+   * 火花・衝突の破片イベントを VFX へ発行する（破片は visual_update_daytime_tokyo_spec §8.3）
+   * @param sp 火花イベント
+   */
+  private emitSparkEvent(sp: WorldState['recentSparks'][number]): void {
+    // 車両の衝突は車両の高さ（路面標高）から出す
+    this.vfxPool.setSpawnBaseHeight(sp.z ?? null);
+    if (sp.kind === 'bullet_spark' || sp.impact === undefined) {
+      this.vfxPool.spawnSpark(sp.x, sp.y, sp.vx, sp.vy, sp.paintHex);
+    } else {
+      // 壁・建物・車両との衝突: 衝突の強さに応じた数の火花を衝突箇所に散らす（§8.4）
+      this.vfxPool.spawnImpactSparks(sp.x, sp.y, sp.vx, sp.vy, sp.impact, sp.paintHex);
+      if (this.collisionDebrisEnabled) {
+        this.vfxPool.spawnCrashDebris(sp.x, sp.y, sp.vx, sp.vy, sp.impact, sp.paintHex ?? 0x9ca3af);
+      }
+    }
+    this.vfxPool.setSpawnBaseHeight(null);
   }
 
   /**
@@ -2640,14 +2850,15 @@ export class SpriteStackRenderer {
    * メッシュ・マテリアル生成や GC スパイクを完全に排除するため。
    * @param x ワールド X 座標
    * @param y ワールド Y 座標
+   * @param groundZ 路面標高（m）
    */
-  private spawnTireSmoke(x: number, y: number): void {
+  private spawnTireSmoke(x: number, y: number, groundZ: number): void {
     const i = this.smokeCursor;
     this.smokeCursor = (this.smokeCursor + 1) % MAX_TIRE_SMOKES;
     const i3 = i * 3;
     const i2 = i * 2;
     this.smokeOrigins[i3] = x;
-    this.smokeOrigins[i3 + 1] = RENDER_LAYERS.VFX.yOffset;
+    this.smokeOrigins[i3 + 1] = groundZ + RENDER_LAYERS.VFX.yOffset;
     this.smokeOrigins[i3 + 2] = y;
     this.smokeTimings[i2] = this.smokeElapsed;
     this.smokeTimings[i2 + 1] = 0.35;

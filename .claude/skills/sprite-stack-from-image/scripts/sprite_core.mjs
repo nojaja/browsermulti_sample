@@ -980,7 +980,6 @@ export function resolveSpriteConfig(category, json) {
     slicer,
     shade: sprite.shade ?? 0.2,
     frame: resolveFrame(sprite.frame),
-    generateDamaged: Boolean(sprite.generateDamaged),
     bakeUiIcon: Boolean(sprite.bakeUiIcon),
     hasOutline: Boolean(sprite.hasOutline),
     display: resolveDisplay(json?.display),

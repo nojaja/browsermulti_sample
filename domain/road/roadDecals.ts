@@ -14,6 +14,10 @@ const STRIPE_ALONG = 2.4;
 const STRIPE_ACROSS = 0.48;
 const STRIPE_PITCH = 1.05;
 const STOP_LINE_ALONG = 0.45;
+/** スクランブルの斜め横断歩道の縞の長さ（= 帯の幅）[m] */
+const SCRAMBLE_STRIPE_ALONG = 2.6;
+/** スクランブルの中心の塗らない正方形の、もう一方の帯からの余白 [m] */
+const SCRAMBLE_CENTER_MARGIN = 0.25;
 
 export interface DecalPlacement {
   kind: string;
@@ -31,10 +35,16 @@ export interface DecalPlacement {
  */
 export function decalQuads(d: DecalPlacement): Vec2[][] {
   if (d.kind === 'stop_line') return [placedRect(d, STOP_LINE_ALONG, d.width ?? 4, 0)];
-  const along = d.kind === 'scramble_crosswalk' ? 2.6 : STRIPE_ALONG;
+  const scramble = d.kind === 'scramble_crosswalk';
+  const along = scramble ? SCRAMBLE_STRIPE_ALONG : STRIPE_ALONG;
+  // スクランブルの斜めの帯は直交するもう 1 本と中心で重なるので、その正方形（と余白）には縞を置かない
+  const clear = scramble ? SCRAMBLE_STRIPE_ALONG / 2 + SCRAMBLE_CENTER_MARGIN + STRIPE_ACROSS / 2 : -1;
   const count = Math.max(3, Math.floor((d.width ?? 6) / STRIPE_PITCH));
   const out: Vec2[][] = [];
-  for (let i = 0; i < count; i++) out.push(placedRect(d, along, STRIPE_ACROSS, (i - (count - 1) / 2) * STRIPE_PITCH));
+  for (let i = 0; i < count; i++) {
+    const off = (i - (count - 1) / 2) * STRIPE_PITCH;
+    if (Math.abs(off) >= clear) out.push(placedRect(d, along, STRIPE_ACROSS, off));
+  }
   return out;
 }
 

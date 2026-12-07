@@ -109,9 +109,9 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     const car = world.spawnVehicle('compact', 60, 60, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
-    car.hp = 1; // 発火状態 -> Stage 4 炎上猶予 (3秒) 後に爆発
+    car.hp = 0; // 炎上 -> 5秒後に大爆発 (visual_update_daytime_tokyo_spec §8.4)
     let diedWhenExploded = false;
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 330; i++) {
       world.step(1 / 60);
       if (car.exploded && !p1.alive) {
         diedWhenExploded = true;

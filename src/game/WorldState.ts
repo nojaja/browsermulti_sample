@@ -1256,13 +1256,15 @@ export class WorldState implements IWorldState {
    * @param v 爆発させる車両エンティティ
    * @param explosionClass 爆発規模クラス
    * @param attackerId 爆発を引き起こした攻撃者ID
+   * @param carBomb 車爆弾として扱うか（省略時は EXPLODE_LARGE なら車爆弾）
    */
   explodeVehicle(
     v: VehicleActor,
     explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
     attackerId: string | null = null,
+    carBomb?: boolean,
   ): void {
-    this.vehiclePhysics.explodeVehicle(v, explosionClass, attackerId);
+    this.vehiclePhysics.explodeVehicle(v, explosionClass, attackerId, carBomb);
   }
 
   /**

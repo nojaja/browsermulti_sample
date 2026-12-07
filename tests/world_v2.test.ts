@@ -1,3 +1,4 @@
+import { BIOME_TEST_MAP, TERRAIN_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import { WorldState } from '../src/game/WorldState';
@@ -67,7 +68,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
   it('WorldState は baseElevations に基づく地面高度を返し、expressway_pillars 中央分離帯を衝突ブロックとして扱う', () => {
     const world = new WorldState({
       mode: 'points',
-      mapId: 'yamanote_full',
+      mapId: TERRAIN_TEST_MAP,
       targetValue: 50000,
       timeLimitSec: 300,
       copsEnabled: false,
@@ -90,7 +91,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
   it('プレイヤーと車両の Z 座標は地形の基底高度 (baseElevations) に追従し、台地上でも正しくジャンプ・着地する', () => {
     const world = new WorldState({
       mode: 'points',
-      mapId: 'yamanote_full',
+      mapId: TERRAIN_TEST_MAP,
       targetValue: 50000,
       timeLimitSec: 300,
       copsEnabled: false,
@@ -137,7 +138,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
   it('プレイヤーが異なるバイオームへ進入すると recentHudNotices にバイオーム名通知が発行され、同一バイオーム内では重複しない', () => {
     const world = new WorldState({
       mode: 'points',
-      mapId: 'yamanote_full',
+      mapId: BIOME_TEST_MAP,
       targetValue: 50000,
       timeLimitSec: 300,
       copsEnabled: false,

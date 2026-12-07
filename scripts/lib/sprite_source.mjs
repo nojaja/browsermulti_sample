@@ -77,7 +77,6 @@ export function resolveSpriteConfig(category, json) {
     slicer,
     shade: sprite.shade ?? 0.2,
     frame: resolveFrame(sprite.frame),
-    generateDamaged: Boolean(sprite.generateDamaged),
     bakeUiIcon: Boolean(sprite.bakeUiIcon),
     hasOutline: Boolean(sprite.hasOutline),
     display: resolveDisplay(json?.display),
@@ -404,7 +403,7 @@ function countEmptyBottomLayers(slices) {
  * 4面図は立体に寄与しない余剰ピクセルを除いた正投影として書き出し、描画枠には現行スライスのキャンバスと
  * 最下層の空き層数 (zOffset) を記録する。legacy スライサーで再生成したとき現行スライスとバイト一致させるため。
  * @param {{ views: object, dims: { width: number, length: number, height: number, sliceW?: number, sliceH?: number } }} bp blueprint
- * @param {{ generateDamaged?: boolean, bakeUiIcon?: boolean, hasOutline?: boolean }} options 差分生成・UI アイコン・輪郭の有無
+ * @param {{ bakeUiIcon?: boolean, hasOutline?: boolean }} options UI アイコン・輪郭の有無
  * @returns {{ sheet: object, sprite: object }}
  */
 export function buildBlueprintSource(bp, options) {
@@ -418,7 +417,7 @@ export function buildBlueprintSource(bp, options) {
       zOffset: countEmptyBottomLayers(current),
     },
   };
-  for (const key of ['generateDamaged', 'bakeUiIcon', 'hasOutline']) {
+  for (const key of ['bakeUiIcon', 'hasOutline']) {
     if (options[key] !== undefined) sprite[key] = Boolean(options[key]);
   }
   return { sheet: composeFourViewSheet(conformViewsToHull(bp.views, bp.dims)), sprite };

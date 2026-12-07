@@ -1,3 +1,4 @@
+import { PERF_TEST_MAP } from '../helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
@@ -92,7 +93,7 @@ describe('Render / GPU・カリング・描画最適化負荷テスト (tests/st
   it('SpriteStackRenderer.sync は描画範囲外 (160m超) の車両・歩行者をカリングして更新負荷を抑える', () => {
     const world = new WorldState({
       mode: 'points',
-      mapId: 'shibuya',
+      mapId: PERF_TEST_MAP,
       targetValue: 50000,
       timeLimitSec: 300,
       copsEnabled: false,

@@ -11,6 +11,8 @@ export default defineConfig({
     exclude: includeStretch ? ['**/node_modules/**', '**/dist/**'] : ['tests/stretch/**', '**/node_modules/**', '**/dist/**'],
     // assets_src のパラメータ JSON を src/game/data へ集約してからテストする
     globalSetup: ['./tests/setup/buildGameData.ts'],
+    // 本番マップの代わりにテスト専用マップ（assets/map/v3_test）を使う
+    setupFiles: ['./tests/setup/registerTestMaps.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],

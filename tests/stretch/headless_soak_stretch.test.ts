@@ -1,3 +1,4 @@
+import { PERF_TEST_MAP } from '../helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../../src/game/WorldState';
 
@@ -7,7 +8,7 @@ describe('ヘッドレス AI 自動走破テスト (yamanote_map_generation_spec
     () => {
       const world = new WorldState({
         mode: 'points',
-        mapId: 'shibuya',
+        mapId: PERF_TEST_MAP,
         targetValue: 100000,
         timeLimitSec: 300,
         copsEnabled: true,

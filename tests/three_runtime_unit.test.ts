@@ -1,5 +1,5 @@
+import { testMapPath } from './helpers/testMaps';
 import fs from 'node:fs';
-import path from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
@@ -21,7 +21,7 @@ import { getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
  * @returns MapProject
  */
 function loadShibuyaProject(): MapProject {
-  const raw = fs.readFileSync(path.resolve(process.cwd(), 'assets/map/v3/shibuya.json'), 'utf8');
+  const raw = fs.readFileSync(testMapPath('shibuya'), 'utf8');
   return JSON.parse(raw) as MapProject;
 }
 

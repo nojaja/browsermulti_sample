@@ -101,7 +101,7 @@ for (const y0 of [6, 31]) wheel(y0);
 
 // ===== JSON（assets_src/<category>/<id>/<id>.json） =====
 const json = {
-  sprite: { slicer: 'cook', generateDamaged: true, bakeUiIcon: true },
+  sprite: { slicer: 'cook', bakeUiIcon: true },
   credit: { author: 'Project Team', license: 'Original', attributionRequired: false },
   spec: {
     name: '郵便配達バン',

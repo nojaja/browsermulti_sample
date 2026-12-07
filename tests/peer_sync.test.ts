@@ -629,4 +629,50 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     expect(guestWorld.hazards).toHaveLength(1);
     expect(guestWorld.hazards[0].kind).toBe('mine');
   });
+  it('車両の損傷状態（耐久度・凹み・炎上・導火線）がゲストへ同期され、直った車両は無傷に戻る (§8.4)', () => {
+    const cfg = {
+      mode: 'points' as const,
+      mapId: 'shibuya' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const hostWorld = new WorldState(cfg);
+    const guestWorld = new WorldState(cfg);
+    hostWorld.vehicles.clear();
+    guestWorld.vehicles.clear();
+    hostWorld.spawnVehicle('sedan', 60, 60, 0);
+    hostWorld.spawnVehicle('compact', 70, 60, 0);
+    applyInterpolatedSnapshot(guestWorld, buildHostSnapshotEntities(hostWorld));
+    const [hostCar, hostOther] = [...hostWorld.vehicles.values()];
+    hostCar.hp = hostCar.maxHp * 0.2;
+    hostCar.damageMask = 1 | 8;
+    hostCar.onFire = true;
+    hostCar.burnGraceTimer = 3.5;
+
+    const payload = buildWorldSyncPayload(hostWorld);
+    expect(payload.vehicleDamage?.map((d) => d.id)).toEqual([hostCar.id]);
+    applyWorldSyncPayload(guestWorld, JSON.parse(JSON.stringify(payload)));
+    const guestCar = guestWorld.vehicles.get(hostCar.id);
+    const guestOther = guestWorld.vehicles.get(hostOther.id);
+    expect(guestCar?.hp).toBeCloseTo(hostCar.hp);
+    expect(guestCar?.damageMask).toBe(1 | 8);
+    expect(guestCar?.onFire).toBe(true);
+    expect(guestCar?.isBurning).toBe(true);
+    expect(guestCar?.isSmoking).toBe(true);
+    expect(guestCar?.burnGraceTimer).toBeCloseTo(3.5);
+    expect(guestOther?.hp).toBe(guestOther?.maxHp);
+
+    // 消火・修理されたらゲスト側も無傷に戻る
+    hostCar.hp = hostCar.maxHp;
+    hostCar.damageMask = 0;
+    hostCar.onFire = false;
+    hostCar.burnGraceTimer = 0;
+    applyWorldSyncPayload(guestWorld, buildWorldSyncPayload(hostWorld));
+    expect(guestCar?.hp).toBe(guestCar?.maxHp);
+    expect(guestCar?.damageMask).toBe(0);
+    expect(guestCar?.onFire).toBe(false);
+    expect(guestCar?.isSmoking).toBe(false);
+  });
 });

@@ -1,20 +1,8 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../../domain/index';
-import type { MapProject } from '../../domain/schema/mapSchema';
 import { BotPathfinder } from '../../src/game/systems/BotPathfinder';
 import { WorldState } from '../../src/game/WorldState';
-
-/**
- * マップ JSON を読み込む。
- * @param name マップ名
- * @returns MapProject
- */
-function loadMapProject(name: string): MapProject {
-  const raw = fs.readFileSync(path.resolve(process.cwd(), 'assets/map/v3', `${name}.json`), 'utf8');
-  return JSON.parse(raw) as MapProject;
-}
 
 /**
  * 指定台数の車両を格子状に配置したワールドを生成する。
@@ -25,7 +13,7 @@ function createVehicleCollisionWorld(vehicleCount: number): WorldState {
   const world = new WorldState(
     {
       mode: 'points',
-      mapId: 'shibuya',
+      mapId: PERF_TEST_MAP,
       targetValue: 100000,
       timeLimitSec: 300,
       copsEnabled: false,
@@ -78,7 +66,7 @@ describe('Perf Audit / 5観点ボトルネック計測 (tests/stretch)', () => {
   });
 
   it('buildProceduralEnvironment (shibuya) の TypedArray 化による負荷計測', () => {
-    const shibuya = loadMapProject('shibuya');
+    const shibuya = readTestMapProject(PERF_TEST_MAP);
     const t0 = performance.now();
     const env = buildProceduralEnvironment(shibuya);
     const elapsedMs = performance.now() - t0;
@@ -93,7 +81,7 @@ describe('Perf Audit / 5観点ボトルネック計測 (tests/stretch)', () => {
     const world = new WorldState(
       {
         mode: 'points',
-        mapId: 'shibuya',
+        mapId: PERF_TEST_MAP,
         targetValue: 100000,
         timeLimitSec: 300,
         copsEnabled: false,

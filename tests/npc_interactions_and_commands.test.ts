@@ -124,14 +124,16 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
 
     // SET_CHAR_TO_STAY_IN_CAR: 炎上しても降車しない
     world.npcManager.setCharToStayInCar(npc.id, true);
-    npc.hp = npc.maxHp * 0.1;
+    npc.onFire = true; // 火が付くと炎上 (§8.4)
     world.step(1 / 60);
     expect(npc.isBurning).toBe(true);
     expect(npc.driverId).not.toBeNull();
 
     // GIVE_DRIVER_AND_BRAKE -> 停止
     npc.hp = npc.maxHp;
+    npc.onFire = false;
     npc.isBurning = false;
+    npc.burnGraceTimer = 0;
     world.npcManager.giveDriverAndBrake(npc.id);
     for (let i = 0; i < 20; i++) world.step(1 / 60);
     expect(npc.braking).toBe(true);

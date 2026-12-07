@@ -151,7 +151,12 @@ export interface SparkEvent {
   vx: number;
   vy: number;
   paintHex?: number;
-  kind?: 'bullet_spark' | 'scrape_spark';
+  /** crash_debris: 車両同士の衝突の破片（vx・vy は飛ばす向き。visual_update_daytime_tokyo_spec §8.3） */
+  kind?: 'bullet_spark' | 'scrape_spark' | 'crash_debris';
+  /** 衝突速度 [m/秒]（火花・破片の数を決める。衝突の火花・破片だけ） */
+  impact?: number;
+  /** 発生した車両の高さ（路面標高）。省略時は地点の地面標高 */
+  z?: number;
 }
 
 export interface LightningArc {
@@ -300,7 +305,7 @@ export interface IWorldState {
   moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles?: boolean): boolean;
   getVehicleTopAtPoint(x: number, y: number, radius?: number): number | null;
   resolveActorVehicleBlocking(actor: { x: number; y: number }, radius: number, actorZ?: number): void;
-  explodeVehicle(v: VehicleActor, explosionClass?: ExplosionClass, attackerId?: string | null): void;
+  explodeVehicle(v: VehicleActor, explosionClass?: ExplosionClass, attackerId?: string | null, carBomb?: boolean): void;
   forceExitVehicle(playerId: string, stunSec?: number): boolean;
   spawnFireZone(
     x: number,

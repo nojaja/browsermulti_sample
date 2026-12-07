@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { ProceduralBuildingDescriptor } from '../domain/index';
+import { buildRoundedBarrelPolygon, type ProceduralBuildingDescriptor } from '../domain/index';
 import {
   buildingShadowCasters,
   computeProjectedShadowPolygon,
@@ -43,9 +43,9 @@ const square: Array<[number, number]> = [
 ];
 
 describe('ワールドの投影シャドウ (collision_dent_shadow_and_vehicle_tuning_spec §3)', () => {
-  it('影の方向と長さは車両・人物のドロップシャドウと同じ', () => {
-    expect(SHADOW_DIR.x).toBeCloseTo(Math.SQRT1_2, 9);
-    expect(SHADOW_DIR.y).toBeCloseTo(Math.SQRT1_2, 9);
+  it('影は日本の午前の太陽（南東）と反対の北西 (−X, −Y) へ落ち、車両・人物のドロップシャドウと同じ長さ', () => {
+    expect(SHADOW_DIR.x).toBeCloseTo(-Math.SQRT1_2, 9);
+    expect(SHADOW_DIR.y).toBeCloseTo(-Math.SQRT1_2, 9);
     const a = computeDropShadowOffset(0, 0, 1, 0, SHADOW_DIR);
     const b = computeDropShadowOffset(0, 0, 2, 0, SHADOW_DIR);
     expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(SHADOW_LENGTH_PER_METER, 9);
@@ -62,9 +62,10 @@ describe('ワールドの投影シャドウ (collision_dent_shadow_and_vehicle_t
     const h = 20;
     const poly = computeProjectedShadowPolygon(square, h);
     const off = h * SHADOW_LENGTH_PER_METER * Math.SQRT1_2;
-    // 正方形 10m を (off, off) ずらした凸包の面積 = 100 + 2 * 10 * off
+    // 正方形 10m を (−off, −off)（北西）へずらした凸包の面積 = 100 + 2 * 10 * off
     expect(polygonArea(poly)).toBeCloseTo(100 + 20 * off, 6);
-    expect(Math.max(...poly.map(([x]) => x))).toBeCloseTo(10 + off, 6);
+    expect(Math.min(...poly.map(([x]) => x))).toBeCloseTo(-off, 6);
+    expect(Math.min(...poly.map(([, y]) => y))).toBeCloseTo(-off, 6);
   });
 
   it('建物の影は当たり矩形ごとに、層の上端の最大と屋根の高さを足した高さで落とす', () => {
@@ -86,14 +87,35 @@ describe('ワールドの投影シャドウ (collision_dent_shadow_and_vehicle_t
     expect(polygonArea(casters[0].polygon)).toBeCloseTo(100, 9);
   });
 
+  it('角を斜めに切った 8 角形ビル（rounded_barrel）は、描画・当たり判定と同じ 8 角形で影・足元 AO を落とす', () => {
+    const b = {
+      footprintShape: 'rounded_barrel',
+      x: 50,
+      y: 50,
+      w: 20,
+      d: 10,
+      roofHeight: 0,
+      layers: [{ role: 'mid', moduleId: 'm', zBottom: 0, height: 30, repeatY: 1, insetMeters: 0 }],
+      collisionParts: [{ x: 50, y: 50, w: 20, d: 10 }],
+    } as unknown as ProceduralBuildingDescriptor;
+    const casters = buildingShadowCasters(b);
+    expect(casters).toHaveLength(1);
+    expect(casters[0].height).toBeCloseTo(30, 9);
+    expect(casters[0].polygon).toHaveLength(8);
+    const expected = buildRoundedBarrelPolygon(50, 50, 20, 10);
+    expect(polygonArea(casters[0].polygon)).toBeCloseTo(polygonArea(expected), 9);
+    // 角の切り欠き分だけ矩形（200m²）より小さい
+    expect(polygonArea(casters[0].polygon)).toBeLessThan(200 - 1);
+  });
+
   it('地面から 2m 以上高い三角形（高架の床版）だけを高さに応じて地面へ投影する', () => {
     // 高さ 8m の床版 1 枚と、地上 0.25m の車道 1 枚（[x, 高さ, y] の並び）
     const verts = new Float32Array([0, 8, 0, 10, 8, 0, 0, 8, 10, 20, 0.25, 0, 30, 0.25, 0, 20, 0.25, 10]);
     const out = projectElevatedTrianglesToGround(verts, () => 0, 2);
     expect(out).toHaveLength(9);
     const off = 8 * SHADOW_LENGTH_PER_METER * Math.SQRT1_2;
-    expect(out[0]).toBeCloseTo(off, 6);
-    expect(out[2]).toBeCloseTo(off, 6);
+    expect(out[0]).toBeCloseTo(-off, 6);
+    expect(out[2]).toBeCloseTo(-off, 6);
     expect(out[1]).toBeCloseTo(0.06, 6);
   });
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VEHICLES } from '../game/constants';
 import { CameraController, type CameraMode, computeCameraPose, GAME_CAMERA_FOV_DEG } from './CameraController';
 
 /**
@@ -17,6 +18,33 @@ export const PREVIEW_CAMERA_MODE_OPTIONS: ReadonlyArray<{ value: PreviewCameraMo
   { value: 'free-aerial', label: '自由俯瞰・航空写真角度（斜め15°・ズーム可）' },
   { value: 'free', label: '自由俯瞰・従来（斜め約33°・ズーム可）' },
 ];
+
+/**
+ * 追跡カメラの状態（ゲーム準拠モードのズーム）
+ * - walk: 徒歩（停止）。ゲーム本体の最小高度 20.8m
+ * - vehicle: 乗車（停止）。最小高度 36m
+ * - vmax: 乗車して全車種の最高速度で北へ走っている状態。速度連動ズームで 64m、進行方向へ先読み
+ */
+export type PreviewCameraPose = 'walk' | 'vehicle' | 'vmax';
+
+/** 追跡カメラの状態の選択肢（表示順） */
+export const PREVIEW_CAMERA_POSE_OPTIONS: ReadonlyArray<{ value: PreviewCameraPose; label: string }> = [
+  { value: 'walk', label: '徒歩' },
+  { value: 'vehicle', label: '乗車' },
+  { value: 'vmax', label: '乗車・最高速' },
+];
+
+/** 全車種の最高速度の最大値 [m/s]（vmax の速度） */
+export const PREVIEW_VEHICLE_TOP_SPEED = Math.max(...Object.values(VEHICLES).map((v) => v.maxSpeed));
+
+/**
+ * 追跡カメラの状態の解析（不正値・未指定は徒歩）
+ * @param value 解析対象の文字列
+ * @returns 追跡カメラの状態
+ */
+export function parsePreviewCameraPose(value: string | null | undefined): PreviewCameraPose {
+  return PREVIEW_CAMERA_POSE_OPTIONS.some((o) => o.value === value) ? (value as PreviewCameraPose) : 'walk';
+}
 
 /** free モードでカメラを注視点の南へずらす高度比（約 33° の斜め俯瞰） */
 export const PREVIEW_FREE_TILT_RATIO = 0.65;
@@ -50,6 +78,8 @@ export interface PreviewCameraRigOptions {
   minFreeHeight?: number;
   /** ホイールズームの最大高度（メートル） */
   maxFreeHeight?: number;
+  /** ゲーム準拠モードの追跡カメラの状態（既定は徒歩） */
+  pose?: PreviewCameraPose;
 }
 
 /**
@@ -100,6 +130,7 @@ export class PreviewCameraRig {
   private freeTiltRad = Math.atan(PREVIEW_FREE_TILT_RATIO);
   private readonly minFreeHeight: number;
   private readonly maxFreeHeight: number;
+  private readonly pose: PreviewCameraPose;
 
   /**
    * カメラリグ初期化
@@ -112,10 +143,19 @@ export class PreviewCameraRig {
     this.freeHeight = options.freeHeight ?? FREE_DEFAULT_HEIGHT;
     this.minFreeHeight = options.minFreeHeight ?? FREE_MIN_HEIGHT;
     this.maxFreeHeight = options.maxFreeHeight ?? FREE_MAX_HEIGHT;
+    this.pose = options.pose ?? 'walk';
     this.gameCtrl = new CameraController(aspect, isGameMode(mode) ? mode : 'aerial');
     this.freeCamera = new THREE.PerspectiveCamera(LEGACY_FREE_FOV_DEG, aspect, 1, FREE_FAR);
     this.freeCamera.up.set(0, 0, -1); // ゲーム本体と同じく画面上が -Y（北）
     this.applyFreeFov();
+  }
+
+  /**
+   * 追跡カメラの状態取得
+   * @returns 追跡カメラの状態
+   */
+  getPose(): PreviewCameraPose {
+    return this.pose;
   }
 
   /**
@@ -283,7 +323,16 @@ export class PreviewCameraRig {
     this.centerY += vy * dt;
 
     if (isGameMode(this.mode)) {
-      this.gameCtrl.update(this.centerX, this.centerY, vx, vy, false, dt);
+      // 最高速は注視点（自機）を動かさずに、北へ最高速度で走っている速度だけをカメラへ渡す
+      const still = vx === 0 && vy === 0 && this.pose === 'vmax';
+      this.gameCtrl.update(
+        this.centerX,
+        this.centerY,
+        vx,
+        still ? -PREVIEW_VEHICLE_TOP_SPEED : vy,
+        this.pose !== 'walk',
+        dt,
+      );
       return;
     }
     const angle = freeAngleOf(this.mode);

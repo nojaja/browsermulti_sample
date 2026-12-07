@@ -193,7 +193,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'compact',
     name: 'コンパクトカー',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 20, l: 34, h: 13,
       bodyHex: '#38bdf8',
@@ -203,7 +202,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'sedan',
     name: '東京タクシー / セダン',
-    generateDamaged: true,
     ...buildVehicleViews({
       w: 22, l: 40, h: 14,
       bodyHex: '#facc15',
@@ -214,7 +212,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'sports',
     name: 'スポーツクーペ',
-    generateDamaged: true,
     ...buildVehicleViews({
       w: 22, l: 40, h: 12,
       bodyHex: '#ef4444',
@@ -226,7 +223,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'truck',
     name: '配送トラック',
-    generateDamaged: true,
     ...buildVehicleViews({
       w: 24, l: 48, h: 18,
       bodyHex: '#e2e8f0',
@@ -239,7 +235,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'police',
     name: '警視庁パトカー',
-    generateDamaged: true,
     ...buildVehicleViews({
       w: 22, l: 40, h: 15,
       bodyHex: '#f8fafc',
@@ -251,7 +246,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'ambulance',
     name: '救急車',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 24, l: 44, h: 17,
       bodyHex: '#f8fafc',
@@ -264,7 +258,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'firetruck',
     name: 'ポンプ消防車',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 24, l: 50, h: 18,
       bodyHex: '#dc2626',
@@ -276,7 +269,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'swat',
     name: 'SWAT 装甲車',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 26, l: 48, h: 19,
       bodyHex: '#334155',
@@ -289,7 +281,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'train',
     name: '山手線 E235系',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 28, l: 64, h: 20,
       bodyHex: '#d4d4d8',
@@ -305,7 +296,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'bus',
     name: '都営バス',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 24, l: 54, h: 19,
       bodyHex: '#22c55e',
@@ -318,7 +308,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'taxi',
     name: 'タクシー',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 22, l: 40, h: 15,
       bodyHex: '#facc15',
@@ -329,7 +318,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'tv_van',
     name: 'TV中継車',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 24, l: 46, h: 18,
       bodyHex: '#94a3b8',
@@ -342,7 +330,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'agent_car',
     name: '特殊エージェント車',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 22, l: 42, h: 14,
       bodyHex: '#0f172a',
@@ -353,7 +340,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'tank',
     name: '戦車',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 28, l: 52, h: 18,
       bodyHex: '#3f6212',
@@ -365,7 +351,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'apc',
     name: '装甲輸送車',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 26, l: 48, h: 18,
       bodyHex: '#4d7c0f',
@@ -377,7 +362,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'land_roamer',
     name: 'ランドローマー',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 23, l: 44, h: 17,
       bodyHex: '#65a30d',
@@ -389,7 +373,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'armed_land_roamer',
     name: '武装ランドローマー',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 23, l: 44, h: 18,
       bodyHex: '#365314',
@@ -402,7 +385,6 @@ export const VEHICLE_BLUEPRINTS = [
   {
     id: 'hansya_car',
     name: '反社勢専用車',
-    generateDamaged: false,
     ...buildVehicleViews({
       w: 22, l: 42, h: 14,
       bodyHex: '#9333ea',

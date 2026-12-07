@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { PERF_CULLING_TEST_MAP, PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -9,7 +8,7 @@ import {
   getProjectTerrainSurface,
   precomputeMapProject,
 } from '../../domain/index';
-import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
+import type { AssetManifest } from '../../domain/schema/mapSchema';
 import { FlamethrowerVfx } from '../../src/engine/FlamethrowerVfx';
 import { LightningRenderer } from '../../src/engine/LightningBolt';
 import { RocketTrailVfx } from '../../src/engine/RocketTrailVfx';
@@ -18,20 +17,10 @@ import { WorldState } from '../../src/game/WorldState';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../src/map/V3SceneBuilder';
 
-/**
- * マップ JSON を読み込む
- * @param name マップファイル名（拡張子なし）
- * @returns MapProject
- */
-function loadMapProject(name: string): MapProject {
-  const raw = fs.readFileSync(path.resolve(process.cwd(), 'assets/map/v3', `${name}.json`), 'utf8');
-  return JSON.parse(raw) as MapProject;
-}
-
 describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
   it('buildPreviewSceneDescriptor (shibuya / shinjuku) のフェーズ別時間と事前処理余地を計測する', () => {
-    const shibuya = loadMapProject('shibuya');
-    const shinjuku = loadMapProject('shinjuku');
+    const shibuya = readTestMapProject(PERF_TEST_MAP);
+    const shinjuku = readTestMapProject(PERF_CULLING_TEST_MAP);
     const manifest: AssetManifest = { version: '1.0', items: {} };
 
     for (const [label, project] of [
@@ -70,7 +59,7 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
   });
 
   it('populateV3SceneGroup + updateV3SceneCulling で範囲外の地形・道路・オブジェクトも非表示カリングされること', async () => {
-    const shinjuku = loadMapProject('shinjuku');
+    const shinjuku = readTestMapProject(PERF_CULLING_TEST_MAP);
     const manifest: AssetManifest = { version: '1.0', items: {} };
     const worldGroup = new THREE.Group();
     await populateV3SceneGroup(worldGroup, shinjuku, manifest, { includePickupMarkers: false });
@@ -169,7 +158,7 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
     const world = new WorldState(
       {
         mode: 'points',
-        mapId: 'shibuya',
+        mapId: PERF_TEST_MAP,
         targetValue: 50000,
         timeLimitSec: 300,
         copsEnabled: false,
@@ -219,7 +208,7 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
   });
 
   it('precomputeMapProject はデータ量を爆発させずにオブジェクト標高・道路線分・水域セルを事前計算し等価性を保つ', () => {
-    const shibuya = loadMapProject('shibuya');
+    const shibuya = readTestMapProject(PERF_TEST_MAP);
     const rawSize = JSON.stringify(shibuya).length;
     const precomputed = precomputeMapProject(shibuya);
     const nextSize = JSON.stringify(precomputed).length;

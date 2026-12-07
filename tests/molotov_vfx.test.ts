@@ -11,11 +11,11 @@ describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () =>
     const vfx = new MolotovVfxManager({ pixelResolution: 40 });
     vfx.syncProjectiles([{ id: 'prj_1', x: 10, y: 20, z: 2.0, groundZ: 0.5 }], 0.016);
     expect(vfx.activeProjectileCount).toBe(1);
-    // 常駐トレイルPoints(1) + ボトル(1) + ドロップシャドウ(1) = 3
-    expect(vfx.group.children).toHaveLength(3);
+    // 常駐トレイルPoints(1) + 常駐ウォームグループ(1) + ボトル(1) + ドロップシャドウ(1) = 4
+    expect(vfx.group.children).toHaveLength(4);
 
-    const bottleMesh = vfx.group.children[1] as THREE.Mesh;
-    const shadowMesh = vfx.group.children[2] as THREE.Mesh;
+    const bottleMesh = vfx.group.children[2] as THREE.Mesh;
+    const shadowMesh = vfx.group.children[3] as THREE.Mesh;
     const trailPoints = vfx.group.children[0] as THREE.Points;
     expect(bottleMesh.position.x).toBeCloseTo(10);
     expect(bottleMesh.position.y).toBeCloseTo(2.5);
@@ -33,12 +33,12 @@ describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () =>
     // 飛翔終了時にボトル＋影がクリーンアップされる
     vfx.syncProjectiles([], 0.016);
     expect(vfx.activeProjectileCount).toBe(0);
-    expect(vfx.group.children).toHaveLength(1);
+    expect(vfx.group.children).toHaveLength(2);
     vfx.dispose();
     expect(vfx.group.children).toHaveLength(0);
   });
 
-  it('着弾時に小爆発（焦げ跡・黒煙・加算火球・延焼6クラスタ・火花・動的ポイントライト）を生成し寿命後に破棄する', () => {
+  it('着弾時に小爆発（焦げ跡・黒煙・加算火球・延焼6クラスタ・火花・）を生成し寿命後に破棄する。ライト数を変えないため PointLight は生成しない', () => {
     const vfx = new MolotovVfxManager({ pixelResolution: 40 });
     vfx.syncFireZones([
       {
@@ -53,15 +53,16 @@ describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () =>
     ]);
 
     expect(vfx.activeExplosionCount).toBe(1);
-    // 常駐トレイル(1) + 焦げ跡(1) + 黒煙(1) + 火球(1) + 火花(1) + ライト(1) + 延焼パッチ(6) = 12
+    // 常駐トレイル(1) + 常駐ウォームグループ(1) + 焦げ跡(1) + 黒煙(1) + 火球(1) + 火花(1) + 延焼パッチ(6) = 12
     expect(vfx.group.children).toHaveLength(12);
-
-    const light = vfx.group.children.find((c) => c instanceof THREE.PointLight) as THREE.PointLight;
-    expect(light).toBeDefined();
+    let lightCount = 0;
+    vfx.group.traverse((c) => {
+      if (c instanceof THREE.Light) lightCount++;
+    });
+    expect(lightCount).toBe(0);
 
     // 初動フラッシュ
     vfx.update(0.05);
-    expect(light.intensity).toBeGreaterThan(20);
 
     // 延焼中の明滅フェーズ
     vfx.syncFireZones([
@@ -76,14 +77,13 @@ describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () =>
       },
     ]);
     vfx.update(1.95);
-    expect(light.intensity).toBeGreaterThan(0);
-    expect(light.intensity).toBeLessThan(10);
+    expect(vfx.activeExplosionCount).toBe(1);
 
     // 鎮火後、焦げ跡のフェードアウト完了で完全破棄
     vfx.syncFireZones([]);
     vfx.update(8.0);
     expect(vfx.activeExplosionCount).toBe(0);
-    expect(vfx.group.children).toHaveLength(1);
+    expect(vfx.group.children).toHaveLength(2);
     vfx.dispose();
     expect(vfx.group.children).toHaveLength(0);
   });
@@ -236,9 +236,30 @@ describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () =>
     renderer.sync(world, 0.016, 'p1');
     expect(renderer.molotovVfx.activeExplosionCount).toBe(1);
     expect(renderer.explosionVfx.activeCount).toBe(0);
-    // 常駐トレイル(1) + 焦げ跡(1) + 黒煙(1) + 火球(1) + 火花(1) + ライト(1) = 6 (延焼パッチなし)
+    // 常駐トレイル(1) + 常駐ウォームグループ(1) + 焦げ跡(1) + 黒煙(1) + 火球(1) + 火花(1) = 6 (延焼パッチなし)
     expect(renderer.molotovVfx.group.children).toHaveLength(6);
 
     renderer.molotovVfx.dispose();
+  });
+
+  it('爆発・瓶の各マテリアルを1組、非表示の常駐グループに保持し、爆発破棄後もプログラムが解放されない', () => {
+    const vfx = new MolotovVfxManager({ pixelResolution: 40 });
+    expect(vfx.warmGroup.visible).toBe(false);
+    expect(vfx.warmGroup.parent).toBe(vfx.group);
+    const fragments = new Set<string>();
+    for (const obj of vfx.warmGroup.children) {
+      const mat = (obj as THREE.Mesh).material;
+      if (mat instanceof THREE.ShaderMaterial) fragments.add(mat.fragmentShader);
+    }
+    // 瓶・焦げ跡・黒煙・火球・延焼パッチ・火花の6種
+    expect(fragments.size).toBe(6);
+    const warmCount = vfx.warmGroup.children.length;
+
+    vfx.spawnSmallExplosion({ x: 0, y: 0, groundZ: 0, radius: 3 });
+    vfx.update(10);
+    expect(vfx.activeExplosionCount).toBe(0);
+    expect(vfx.warmGroup.children).toHaveLength(warmCount);
+    vfx.dispose();
+    expect(vfx.warmGroup.children).toHaveLength(0);
   });
 });

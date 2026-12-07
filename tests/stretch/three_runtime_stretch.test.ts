@@ -1,3 +1,4 @@
+import { PERF_TEST_MAP } from '../helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
@@ -222,7 +223,7 @@ describe('Three.js ランタイムパフォーマンス負荷テスト (tests/st
   it('SpriteStackRenderer が多数のハザード(60個)・弾丸(40発)を InstancedMesh により最小ドローコールで描画すること', () => {
     const world = new WorldState({
       mode: 'points',
-      mapId: 'shibuya',
+      mapId: PERF_TEST_MAP,
       targetValue: 50000,
       timeLimitSec: 300,
       copsEnabled: false,

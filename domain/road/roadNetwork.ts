@@ -14,6 +14,7 @@ import { densifyPolyline, offsetPolyline, pointAtDistance, polylineLength, trimP
 import { ROAD_LANE_COUNT, ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from './profiles';
 import { collectGroundCorridors } from './roadCorridor';
 import { emitDecalMesh } from './roadDecals';
+import { type EdgeEndContext, type EdgeMarkingMeshes, emitEdgeMarkings, planEdgeMarkings } from './roadMarkings';
 import {
   type JunctionKind,
   type LayoutArm,
@@ -30,6 +31,7 @@ import {
   emitViaductPillars,
   type GroundRoadRef,
   type ViaductBarrierSegment,
+  type ViaductDeckOutline,
   type ViaductPillarBox,
 } from './viaductStructure';
 
@@ -45,10 +47,22 @@ export interface ProceduralRoadMeshData {
   viaductPillarCapVertices?: Float32Array;
   /** 地形に密着させた路面標示メッシュ（terrain_elevation_and_road_draping_spec §7） */
   layer3DecalVertices: Float32Array;
+  /** 東京らしい白い路面標示（止まれ・矢印・菱形・ゼブラ。visual_update_daytime_tokyo_spec §4.2） */
+  layer3MarkingVertices: Float32Array;
+  /** 路面の色付き層（黒ずみ・マンホール・バス専用レーン。同 §4.4） */
+  layer3TintVertices: Float32Array;
+  /** 色付き層の頂点ごとの線形 RGB */
+  layer3TintColors: Float32Array;
+  /** 中央分離帯の植栽帯（同 §4.3） */
+  medianPlanterVertices: Float32Array;
+  /** 植栽帯の頂点ごとの線形 RGB */
+  medianPlanterColors: Float32Array;
   /** 高架橋・取付道路の床版側面/裏面・壁高欄・橋脚メッシュ */
   viaductStructureVertices: Float32Array;
   viaductBarriers: ViaductBarrierSegment[];
   viaductPillars: ViaductPillarBox[];
+  /** 高架・取付道路の床版の外形（visual_update_daytime_tokyo_spec §7.5） */
+  viaductDecks: ViaductDeckOutline[];
   layer3DecalPlacements: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   layer4PropPlacements: Array<{ assetId: string; x: number; y: number; z: number; angle: number }>;
   intersectionCores: Array<{ nodeId: string; polygon: Array<[number, number]> }>;
@@ -421,11 +435,13 @@ interface Sinks {
   sidewalk: TriangleSink;
   lines: TriangleSink;
   decals: TriangleSink;
+  markings: EdgeMarkingMeshes;
   railSleepers: TriangleSink;
   railTracks: TriangleSink;
   viaductVerts: number[];
   viaductBarriers: ViaductBarrierSegment[];
   viaductPillars: ViaductPillarBox[];
+  viaductDecks: ViaductDeckOutline[];
 }
 
 const RAIL_TRACK_SPACING = 3.2;
@@ -471,7 +487,7 @@ function buildRailEdgeRibbons(
   sinks.road.ribbon(pts, -railBallastHalf, railBallastHalf, ROAD_SURFACE_OFFSET, zAt, drape);
   const isViaductOrRamp = edge.elevationMode === 'viaduct' || edge.elevationMode === 'ramp';
   if (isViaductOrRamp) {
-    emitViaductDeckAndBarriers(pts, railBallastHalf, zAt, sinks.viaductVerts, sinks.viaductBarriers);
+    emitViaductDeckAndBarriers(pts, railBallastHalf, zAt, sinks.viaductVerts, sinks.viaductBarriers, sinks.viaductDecks);
     if (edge.elevationMode === 'viaduct') {
       emitViaductPillars(pts, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), groundRoads, sinks.viaductVerts, sinks.viaductPillars);
     } else {
@@ -594,7 +610,7 @@ function buildEdgeRibbons(
     sinks.sidewalk.ribbon(pts, h, h + SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_SURFACE_OFFSET, zAt, drape);
     sinks.sidewalk.ribbon(pts, -(h + SIDEWALK_WIDTH_METERS[edge.sidewalkRight]), -h, SIDEWALK_SURFACE_OFFSET, zAt, drape);
   } else {
-    emitViaductDeckAndBarriers(pts, h, zAt, sinks.viaductVerts, sinks.viaductBarriers);
+    emitViaductDeckAndBarriers(pts, h, zAt, sinks.viaductVerts, sinks.viaductBarriers, sinks.viaductDecks);
     if (edge.elevationMode === 'viaduct') {
       emitViaductPillars(pts, zAt, (p) => groundZ(terrain, p[0], p[1], a.z), groundRoads, sinks.viaductVerts, sinks.viaductPillars);
     } else {
@@ -701,6 +717,63 @@ function buildApproachSolidSegments(pts: Vec2[], len: number, dashSetback: [numb
     if (e1 - s1 >= 0.5) segs.push(trimPolyline(pts, s1, dashSetback[1]));
   }
   return segs;
+}
+
+/**
+ * 路面標示の計画に渡す端の情報（visual_update_daytime_tokyo_spec §4.2）
+ * @param ln 端のレイアウトノード
+ * @param node 端のノード
+ * @param setback 口元から停止線までの距離（横断歩道・停止線が無い端は 0）
+ * @param edgeMap エッジ辞書
+ * @returns 端の情報
+ */
+function edgeEndContext(
+  ln: LayoutNode | undefined,
+  node: MapNode,
+  setback: number,
+  edgeMap: Map<string, MapEdge>,
+): EdgeEndContext {
+  return {
+    hasStopLine: setback > 0,
+    stopLineFromMouth: setback,
+    crosswalkFromMouth: CROSSWALK_FROM_MOUTH,
+    signalized: ln ? isSignalizedJunction(node, ln, edgeMap) : false,
+    isJunction: ln?.kind === 'junction',
+  };
+}
+
+/**
+ * 地上の道路エッジに、東京らしい路面標示・色付き層・中央分離帯の植栽を出す（visual_update_daytime_tokyo_spec §4）
+ * @param edge エッジ
+ * @param le レイアウトエッジ
+ * @param terrain 地形
+ * @param ends 始点側・終点側の端の情報
+ * @param out 出力先
+ * @param baseZ 地形が無い場合の地面の高さ
+ */
+function buildEdgeMarkings(
+  edge: MapEdge,
+  le: LayoutEdge,
+  terrain: TerrainRef,
+  ends: [EdgeEndContext, EdgeEndContext],
+  out: EdgeMarkingMeshes,
+  baseZ: number,
+): void {
+  if (edge.kind === 'rail' || edge.elevationMode !== 'ground') return;
+  const pts = densifyPolyline(le.base, TERRAIN_FOLLOW_STEP);
+  const length = polylineLength(pts);
+  if (length < 1) return;
+  const plan = planEdgeMarkings({
+    edgeId: edge.id,
+    profile: edge.roadProfile,
+    length,
+    onewayDirection: edge.onewayDirection,
+    medianStyle: edge.medianStyle,
+    ground: true,
+    sidewalkWidths: [SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_WIDTH_METERS[edge.sidewalkRight]],
+    ends,
+  });
+  emitEdgeMarkings(plan, pts, (p) => groundZ(terrain, p[0], p[1], baseZ), terrain.surface, out);
 }
 
 /**
@@ -1042,11 +1115,13 @@ export function buildRoadNetworkGeometry(
     sidewalk: new TriangleSink(),
     lines: new TriangleSink(),
     decals: new TriangleSink(),
+    markings: { white: [], tintVertices: [], tintColors: [], planterVertices: [], planterColors: [] },
     railSleepers: new TriangleSink(),
     railTracks: new TriangleSink(),
     viaductVerts: [],
     viaductBarriers: [],
     viaductPillars: [],
+    viaductDecks: [],
   };
   const edgesByNode = groupEdgesByNode(edges);
   const groundRoads = collectGroundRoadRefs(layout, edgeMap);
@@ -1066,6 +1141,11 @@ export function buildRoadNetworkGeometry(
       dashSetbackAt(layout.nodes.get(edge.to), b, edgesByNode),
     ];
     buildEdgeRibbons(edge, [a, b], le, terrain, sinks, setback, edgesByNode, groundRoads, crossingRaises.get(edgeId));
+    const ends: [EdgeEndContext, EdgeEndContext] = [
+      edgeEndContext(layout.nodes.get(edge.from), a, setback[0], edgeMap),
+      edgeEndContext(layout.nodes.get(edge.to), b, setback[1], edgeMap),
+    ];
+    buildEdgeMarkings(edge, le, terrain, ends, sinks.markings, (a.z + b.z) / 2);
   }
 
   for (const [nodeId, ln] of layout.nodes) {
@@ -1084,12 +1164,18 @@ export function buildRoadNetworkGeometry(
     layer1SidewalkVertices: new Float32Array(sinks.sidewalk.data),
     layer2LineVertices: new Float32Array(sinks.lines.data),
     layer3DecalVertices: new Float32Array(sinks.decals.data),
+    layer3MarkingVertices: new Float32Array(sinks.markings.white),
+    layer3TintVertices: new Float32Array(sinks.markings.tintVertices),
+    layer3TintColors: new Float32Array(sinks.markings.tintColors),
+    medianPlanterVertices: new Float32Array(sinks.markings.planterVertices),
+    medianPlanterColors: new Float32Array(sinks.markings.planterColors),
     railSleeperVertices: new Float32Array(sinks.railSleepers.data),
     railTrackVertices: new Float32Array(sinks.railTracks.data),
     viaductPillarCapVertices: new Float32Array(pillarCapVerts),
     viaductStructureVertices: new Float32Array(sinks.viaductVerts),
     viaductBarriers: sinks.viaductBarriers,
     viaductPillars: sinks.viaductPillars,
+    viaductDecks: sinks.viaductDecks,
     layer3DecalPlacements: decals,
     layer4PropPlacements: props,
     intersectionCores,

@@ -10,6 +10,8 @@ import {
   resolveWorldObjects,
   type TerrainSurface,
 } from '../../domain/index';
+import { collectStationSites, type RailPath } from '../../domain/rail/trainStations';
+import type { ViaductDeckOutline, ViaductPillarBox } from '../../domain/road/viaductStructure';
 import {
   type AssetManifest,
   type AssetRenderMode,
@@ -259,7 +261,13 @@ export function canEntitiesCollideByLayer(bandA: number, bandB: number): boolean
  */
 export function receiveEditorPreviewSync(
   channelName: string,
-  onUpdate: (payload: { project: MapProject; focusCx: number; focusCy: number }) => void,
+  onUpdate: (payload: {
+    project: MapProject;
+    focusCx: number;
+    focusCy: number;
+    focusX?: number;
+    focusY?: number;
+  }) => void,
 ): () => void {
   if (typeof BroadcastChannel === 'undefined') {
     throw new Error('BroadcastChannel is not available in this environment');
@@ -270,12 +278,17 @@ export function receiveEditorPreviewSync(
    * @param event メッセージ
    */
   channel.onmessage = (event: MessageEvent) => {
-    const data = event.data as { type?: string; project?: MapProject; focusCx?: number; focusCy?: number } | undefined;
+    const data = event.data as
+      | { type?: string; project?: MapProject; focusCx?: number; focusCy?: number; focusX?: number; focusY?: number }
+      | undefined;
     if (data?.type === 'MAP_PREVIEW_UPDATE' && data.project) {
+      // focusX / focusY はワールド座標の注目点（撮影スクリプト用。エディタはチャンク座標だけを送る）
       onUpdate({
         project: data.project,
         focusCx: data.focusCx ?? 0,
         focusCy: data.focusCy ?? 0,
+        focusX: data.focusX,
+        focusY: data.focusY,
       });
     }
   };
@@ -300,10 +313,22 @@ export interface PreviewSceneDescriptor {
   sidewalkVertices: Float32Array;
   lineVertices: Float32Array;
   decalVertices: Float32Array;
+  /** 東京らしい白い路面標示（visual_update_daytime_tokyo_spec §4.2） */
+  markingVertices: Float32Array;
+  /** 路面の色付き層（同 §4.4） */
+  tintVertices: Float32Array;
+  tintColors: Float32Array;
+  /** 中央分離帯の植栽帯（同 §4.3） */
+  planterVertices: Float32Array;
+  planterColors: Float32Array;
   railSleeperVertices?: Float32Array;
   railTrackVertices?: Float32Array;
   viaductPillarCapVertices?: Float32Array;
   viaductStructureVertices: Float32Array;
+  /** 高架の床版の外形（桁の縞の影と高架下の判定。visual_update_daytime_tokyo_spec §7.5） */
+  viaductDecks: ViaductDeckOutline[];
+  /** 高架の橋脚（橋脚の影。visual_update_daytime_tokyo_spec §7.5） */
+  viaductPillars: ViaductPillarBox[];
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
   modelInstances: PreviewModelInstance[];
@@ -428,10 +453,17 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     sidewalkVertices: road.layer1SidewalkVertices,
     lineVertices: road.layer2LineVertices,
     decalVertices: road.layer3DecalVertices,
+    markingVertices: road.layer3MarkingVertices,
+    tintVertices: road.layer3TintVertices,
+    tintColors: road.layer3TintColors,
+    planterVertices: road.medianPlanterVertices,
+    planterColors: road.medianPlanterColors,
     railSleeperVertices: road.railSleeperVertices,
     railTrackVertices: road.railTrackVertices,
     viaductPillarCapVertices: road.viaductPillarCapVertices,
     viaductStructureVertices: road.viaductStructureVertices,
+    viaductDecks: road.viaductDecks,
+    viaductPillars: road.viaductPillars,
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,
     modelInstances,
@@ -545,6 +577,27 @@ export function buildElevatedNetworks(project: MapProject, ts: number): Elevated
     });
   }
   return networks;
+}
+
+/**
+ * 経由点の路線に含まれない rail エッジを線路（ワールド座標）にする。駅の配置に使う
+ * @param project マッププロジェクト
+ * @returns 線路（端点と制御点を順に結ぶ）
+ */
+export function buildRailEdgePaths(project: MapProject): RailPath[] {
+  const nodeById = new Map(project.nodes.map((n) => [n.id, n]));
+  const paths: RailPath[] = [];
+  for (const e of project.edges) {
+    if (e.kind !== 'rail' || (e.from.includes(WAYPOINT_MARKER) && e.to.includes(WAYPOINT_MARKER))) continue;
+    const a = nodeById.get(e.from);
+    const b = nodeById.get(e.to);
+    if (!a || !b) continue;
+    paths.push({
+      points: [{ x: a.x, y: a.y }, ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })), { x: b.x, y: b.y }],
+      closed: false,
+    });
+  }
+  return paths;
 }
 
 /** タイル座標系（CityMapData のグリッド）への変換情報 */
@@ -1416,8 +1469,11 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
     elevatedNetworks: buildElevatedNetworks(project, ts),
     zones,
     biomeSpawns: buildBiomeSpawnsFromMeta(project),
+    railPaths: buildRailEdgePaths(project),
+    stationSites: collectStationSites(project.tileRoles),
   };
-  const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId);
+  // 乱数の種はマップファイルの spec を正とする（組み込みのマップ一覧に無い ID でも同じに動く）
+  const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId, { seed: project.spec.seed });
   const pb = getPlayableWorldBounds(project.spec.chunksX, project.spec.chunksY, Boolean(project.spec.hasBorderPadding));
   cityMap.playableBounds = pb;
   if (pb.hasBorder) {

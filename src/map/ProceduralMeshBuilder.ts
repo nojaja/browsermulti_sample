@@ -1,14 +1,21 @@
 import * as THREE from 'three';
-import {
-  buildRoundedBarrelPolygon,
-  type GrassClumpPlacement,
-  type ParkPadDescriptor,
-  type ProceduralBuildingDescriptor,
-  type ProceduralBuildingLayer,
-  type RetainingWallDescriptor,
-  type WaterShoreCurveDescriptor,
+import type {
+  GrassClumpPlacement,
+  ParkPadDescriptor,
+  ProceduralBuildingDescriptor,
+  ProceduralBuildingLayer,
+  RetainingWallDescriptor,
+  WaterShoreCurveDescriptor,
 } from '../../domain/index';
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../../domain/placement/projectedShadow';
+import {
+  buildFootprintRing,
+  insetPolygonRing,
+  resolveLayerParts,
+  resolvePartRing,
+} from '../../domain/placement/roofRings';
+import { buildRooftopTriangles, type RoofTriangles } from '../../domain/placement/rooftopMesh';
+import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../../domain/placement/rooftopPlan';
 import { drapeTriangle } from '../../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 
@@ -244,109 +251,24 @@ function emitPrismRing(
 }
 
 /**
- * 形状種別に応じた 2D 外周リングを生成する
- * @param cx 中心 X
- * @param cy 中心 Y
- * @param w 幅
- * @param d 奥行
- * @param shape 平面形状
- * @returns 2D 頂点列
- */
-function buildFootprintRing(cx: number, cy: number, w: number, d: number, shape: string): Vec2[] {
-  if (shape === 'rounded_barrel') {
-    return buildRoundedBarrelPolygon(cx, cy, w, d);
-  }
-  const hw = w * 0.5;
-  const hd = d * 0.5;
-  return [
-    [cx - hw, cy + hd],
-    [cx + hw, cy + hd],
-    [cx + hw, cy - hd],
-    [cx - hw, cy - hd],
-  ];
-}
-
-/**
- * 多角形リングを重心方向へ指定メートル分インセット（縮小）する
- * @param poly 多角形頂点列
- * @param insetMeters 縮小量 (m)
- * @returns 縮小後の 2D 頂点列
- */
-function insetPolygonRing(poly: ReadonlyArray<[number, number]>, insetMeters: number): Vec2[] {
-  if (insetMeters <= 0.001) return poly.map(([x, y]) => [x, y]);
-  let cx = 0;
-  let cy = 0;
-  for (const [x, y] of poly) {
-    cx += x;
-    cy += y;
-  }
-  cx /= poly.length;
-  cy /= poly.length;
-  let maxDist = 0.5;
-  for (const [x, y] of poly) maxDist = Math.max(maxDist, Math.hypot(x - cx, y - cy));
-  const scale = Math.max(0.25, 1 - insetMeters / maxDist);
-  return poly.map(([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale]);
-}
-
-/**
- * 建物1層の構成矩形配列を解決する
- * @param b 建物記述子
- * @param layer 層記述子
- * @returns 構成矩形配列
- */
-function resolveLayerParts(
-  b: ProceduralBuildingDescriptor,
-  layer: ProceduralBuildingLayer,
-): Array<{ x: number; y: number; w: number; d: number }> {
-  if (layer.customBox) return [layer.customBox];
-  if (b.footprintShape.startsWith('tetromino_') && b.collisionParts.length > 0) {
-    return b.collisionParts;
-  }
-  return [{ x: b.x, y: b.y, w: b.w, d: b.d }];
-}
-
-/**
- * 建物1層分の構成矩形に対応する平面リングを算出する
- * @param b 建物記述子
- * @param layer 層記述子
- * @param part 構成矩形
- * @param part.x 中心X
- * @param part.y 中心Y
- * @param part.w 幅
- * @param part.d 奥行
- * @returns 平面リング座標配列
- */
-function resolvePartRing(
-  b: ProceduralBuildingDescriptor,
-  layer: ProceduralBuildingLayer,
-  part: { x: number; y: number; w: number; d: number },
-): Vec2[] {
-  if (!layer.customBox && b.footprintPolygon && b.footprintPolygon.length >= 3) {
-    return insetPolygonRing(b.footprintPolygon, layer.insetMeters);
-  }
-  const lw = Math.max(1.2, part.w - layer.insetMeters * 2);
-  const ld = Math.max(1.2, part.d - layer.insetMeters * 2);
-  const shape = layer.customBox ? 'box' : b.footprintShape;
-  return buildFootprintRing(part.x, part.y, lw, ld, shape);
-}
-
-/**
  * 建物1層分の側面・天面ポリゴンを出力する
  * @param builder ジオメトリビルダー
  * @param b 建物記述子
  * @param layer 層記述子
  * @param meta アトラスメタデータ
+ * @param roofFinishHex 屋上の防水面の色（最上層の上面だけ。指定時はアトラスの白い 1 点を参照する。visual_update_daytime_tokyo_spec §5.0）
  */
 function emitBuildingLayer(
   builder: GeometryBufferBuilder,
   b: ProceduralBuildingDescriptor,
   layer: ProceduralBuildingLayer,
   meta: BuildingAtlasMeta | null,
+  roofFinishHex: number | null = null,
 ): void {
   const faces = resolveModuleFaces(meta, layer.moduleId, b.facingRad);
   const rgb = hexToRgb(b.colorHex);
-  const capRgb = hexToRgb(b.roofColorHex, 0.9);
-  const capUv = resolveModuleFaces(meta, 'roof_tiles').front;
+  const capRgb = roofFinishHex === null ? hexToRgb(b.roofColorHex, 0.9) : hexToRgb(roofFinishHex);
+  const capUv = roofFinishHex === null ? resolveModuleFaces(meta, 'roof_tiles').front : ROOFTOP_WHITE_RECT;
   const segs = Math.max(1, layer.repeatY);
   const segH = layer.height / segs;
 
@@ -431,39 +353,56 @@ function makeTexturedMat(
 }
 
 /**
+ * 建物の袖看板を出力する
+ * @param builder ジオメトリビルダー
+ * @param b 建物記述子
+ * @param signUv 看板の UV
+ */
+function emitProjectingSigns(
+  builder: GeometryBufferBuilder,
+  b: ProceduralBuildingDescriptor,
+  signUv: FaceUvRect,
+): void {
+  for (const s of b.projectingSigns ?? []) {
+    emitRotatedBox(
+      builder,
+      s.x,
+      s.y,
+      s.width,
+      s.depth,
+      s.zBottom,
+      s.height,
+      s.angleRad ?? 0,
+      signUv,
+      hexToRgb(s.colorHex),
+    );
+  }
+}
+
+/**
  * 全プロシージャル建物の 5 層メッシュを 1 つの Mesh に結合して生成する
  * @param buildings 建物記述子配列
  * @param meta アトラスメタデータ（未ロード時は null）
  * @param atlasTex アトラステクスチャ（未ロード時は null）
+ * @param opts 追加の指定
+ * @param opts.roofFinish 陸屋根の上面を防水面の色で描くか（屋上設備が有効なとき。visual_update_daytime_tokyo_spec §5.0）
  * @returns 結合済み建物 Mesh（建物 0 件時は null）
  */
 export function buildProceduralBuildingsMesh(
   buildings: ProceduralBuildingDescriptor[],
   meta: BuildingAtlasMeta | null,
   atlasTex: THREE.Texture | null,
+  opts: { roofFinish?: boolean } = {},
 ): THREE.Mesh | null {
   const builder = new GeometryBufferBuilder();
   const signUv = resolveModuleFaces(meta, 'crown_parapet').front;
   for (const b of buildings) {
+    const finish = opts.roofFinish && hasFlatRoof(b) ? roofFinishOf(b).colorHex : null;
+    const top = b.layers[b.layers.length - 1];
     for (const layer of b.layers) {
-      emitBuildingLayer(builder, b, layer, meta);
+      emitBuildingLayer(builder, b, layer, meta, layer === top ? finish : null);
     }
-    if (b.projectingSigns) {
-      for (const s of b.projectingSigns) {
-        emitRotatedBox(
-          builder,
-          s.x,
-          s.y,
-          s.width,
-          s.depth,
-          s.zBottom,
-          s.height,
-          s.angleRad ?? 0,
-          signUv,
-          hexToRgb(s.colorHex),
-        );
-      }
-    }
+    emitProjectingSigns(builder, b, signUv);
   }
   const geo = builder.build();
   if (!geo) return null;
@@ -512,6 +451,35 @@ export function buildProceduralBuildingsXrayCapsMesh(buildings: ProceduralBuildi
   mesh.userData.noSeeThrough = true;
   mesh.userData.noOcclusion = true;
   return mesh;
+}
+
+/**
+ * 陸屋根の上の従来の構造物（stepped_crown の頂部の箱とアンテナ、flat_parapet の小箱）
+ * 屋上設備があるときは、flat_parapet の小箱は描かず、stepped_crown の頂部の箱を塔屋（機械室。色は塔屋と同じ決め方）として描く（visual_update_daytime_tokyo_spec §5.1）
+ * @param ctx 屋根出力コンテキスト
+ * @param withEquipment 屋上設備を描くか
+ */
+function emitFlatRoofTop(ctx: RoofEmitCtx, withEquipment: boolean): void {
+  const { builder, b, zBase: zTop, uv: roofUv, rgb } = ctx;
+  if (b.roofShape === 'stepped_crown') {
+    const crownUv = withEquipment ? ROOFTOP_WHITE_RECT : roofUv;
+    const crownRgb = withEquipment ? hexToRgb(roofFinishOf(b).penthouseColorHex, 0.95) : rgb;
+    emitBoxRoof(builder, b.x, b.y, b.w * 0.55, b.d * 0.55, zTop, b.roofHeight, crownUv, crownRgb);
+    emitBoxRoof(builder, b.x, b.y, 0.25, 0.25, zTop + b.roofHeight, 2.5, roofUv, [0.85, 0.88, 0.92]);
+    return;
+  }
+  if (withEquipment) return;
+  emitBoxRoof(
+    builder,
+    b.x - b.w * 0.15,
+    b.y + b.d * 0.1,
+    Math.min(2.2, b.w * 0.25),
+    Math.min(2.2, b.d * 0.25),
+    zTop,
+    Math.max(0.6, b.roofHeight * 2),
+    roofUv,
+    hexToRgb(0x94a3b8),
+  );
 }
 
 interface RoofEmitCtx {
@@ -674,17 +642,64 @@ function emitRotatedBox(
   emitQuadPrism(builder, [b0, b1, b2, b3], [t0, t1, t2, t3], uv, rgb, true);
 }
 
+/** 屋根メッシュへ結合する屋上設備 */
+export interface RooftopMeshInput {
+  /** チャンク内の陸屋根の配置 */
+  plans: RooftopPlan[];
+  /** チャンクあたりの三角形の上限 */
+  triangleBudget: number;
+  /** パラペット・目地を描くか（Low は描かない。既定は描く） */
+  parapets?: boolean;
+}
+
+/**
+ * 屋上設備が参照するアトラスの白い 1 点（crown_parapet の上端の明るい帯、sRGB (220, 224, 230)）
+ * 屋根の上面（roof_tiles の中央）は暗い目地の色なので、頂点カラーをそのまま見せるためにこちらを使う。
+ */
+export const ROOFTOP_WHITE_UV: Vec2 = [0.0195, 0.8425];
+const ROOFTOP_WHITE_RECT: FaceUvRect = {
+  u0: ROOFTOP_WHITE_UV[0],
+  v0: ROOFTOP_WHITE_UV[1],
+  u1: ROOFTOP_WHITE_UV[0],
+  v1: ROOFTOP_WHITE_UV[1],
+};
+
+/**
+ * 屋上設備の三角形（[x, 高さ, y]・三角形ごとの色）を屋根メッシュへ積む
+ * @param builder ジオメトリビルダー
+ * @param tris 三角形
+ */
+function pushRooftopTriangles(builder: GeometryBufferBuilder, tris: RoofTriangles): void {
+  const uv = ROOFTOP_WHITE_UV;
+  const p = tris.positions;
+  for (let t = 0; t * 9 < p.length; t++) {
+    const i = t * 9;
+    const c = tris.colors;
+    builder.pushTri(
+      [p[i], p[i + 1], p[i + 2]],
+      [p[i + 3], p[i + 4], p[i + 5]],
+      [p[i + 6], p[i + 7], p[i + 8]],
+      uv,
+      uv,
+      uv,
+      [c[t * 3], c[t * 3 + 1], c[t * 3 + 2]],
+    );
+  }
+}
+
 /**
  * 全建物の屋根形状プリセットを 1 つの Mesh に結合して生成する
  * @param buildings 建物記述子配列
  * @param meta アトラスメタデータ
  * @param atlasTex アトラステクスチャ
+ * @param rooftop 屋上設備（visual_update_daytime_tokyo_spec §5。指定時は陸屋根の小箱の代わりに、配置した設備・パラペット・設備の影を同じメッシュへ結合する）
  * @returns 結合済み屋根 Mesh（対象 0 件時は null）
  */
 export function buildProceduralRoofsMesh(
   buildings: ProceduralBuildingDescriptor[],
   meta: BuildingAtlasMeta | null,
   atlasTex: THREE.Texture | null,
+  rooftop?: RooftopMeshInput,
 ): THREE.Mesh | null {
   const builder = new GeometryBufferBuilder();
   const roofUv = resolveModuleFaces(meta, 'roof_tiles').front;
@@ -701,27 +716,20 @@ export function buildProceduralRoofsMesh(
       emitHipRoof(roofCtx);
     } else if (b.roofShape === 'shed') {
       emitShedRoof(roofCtx);
-    } else if (b.roofShape === 'stepped_crown') {
-      emitBoxRoof(builder, b.x, b.y, b.w * 0.55, b.d * 0.55, zTop, b.roofHeight, roofUv, rgb);
-      emitBoxRoof(builder, b.x, b.y, 0.25, 0.25, zTop + b.roofHeight, 2.5, roofUv, [0.85, 0.88, 0.92]);
     } else {
-      emitBoxRoof(
-        builder,
-        b.x - b.w * 0.15,
-        b.y + b.d * 0.1,
-        Math.min(2.2, b.w * 0.25),
-        Math.min(2.2, b.d * 0.25),
-        zTop,
-        Math.max(0.6, b.roofHeight * 2),
-        roofUv,
-        hexToRgb(0x94a3b8),
-      );
+      emitFlatRoofTop(roofCtx, Boolean(rooftop));
     }
+  }
+  if (rooftop) {
+    const tris = buildRooftopTriangles(rooftop.plans, rooftop.triangleBudget, { parapets: rooftop.parapets });
+    pushRooftopTriangles(builder, tris);
   }
 
   const geo = builder.build();
   if (!geo) return null;
-  return new THREE.Mesh(geo, makeTexturedMat(atlasTex));
+  const mesh = new THREE.Mesh(geo, makeTexturedMat(atlasTex));
+  mesh.name = 'proceduralRoofs';
+  return mesh;
 }
 
 /**
@@ -1042,13 +1050,45 @@ function createMergedGrassShellGeometry(opts: GrassSliceOptions, textured: boole
   return geo;
 }
 
+/** シェル（水平な層の重なり）の風揺れの設定 */
+export interface ShellSway {
+  /** 位置による位相のずれ（X・Z 方向）[1/m] */
+  phaseX: number;
+  phaseZ: number;
+  /** 揺れの速さ [rad/s] */
+  speed: number;
+  /** 最上層の揺れ幅（ジオメトリの単位） */
+  amp: number;
+  /** Z 方向の揺れの周期の比（X と揃わないようにする） */
+  zRatio: number;
+  /** プログラムキャッシュキー */
+  cacheKey: string;
+}
+
+/** 草の風揺れ */
+const GRASS_SWAY: ShellSway = {
+  phaseX: 0.15,
+  phaseZ: 0.15,
+  speed: 2.2,
+  amp: 0.14,
+  zRatio: 0.85,
+  cacheKey: 'grass-shell',
+};
+
 /**
- * 草シェルマテリアルへ GPU 頂点シェーダ風揺れアニメーションを組み込む（揺れ幅は層の高さ比 aShellT の 2 乗）
+ * シェルのマテリアルへ GPU 頂点シェーダの風揺れを組み込む（揺れ幅は層の高さ比 aShellT の 2 乗。草・公園の木で共有）
  * @param mat 対象マテリアル
  * @param windUniform 共有経過時間 uniform
+ * @param sway 揺れの設定
  */
-function attachGrassWindShader(mat: THREE.MeshLambertMaterial, windUniform: WindUniform): void {
+export function attachShellWindShader(mat: THREE.MeshLambertMaterial, windUniform: WindUniform, sway: ShellSway): void {
   mat.userData.gpuWindUniform = windUniform;
+  /**
+   * GLSL の浮動小数リテラル
+   * @param v 値
+   * @returns 文字列
+   */
+  const f = (v: number): string => v.toFixed(3);
   /**
    * 頂点シェーダへ風揺れ変位を注入する
    * @param shader Three.js シェーダパラメータ
@@ -1061,18 +1101,18 @@ function attachGrassWindShader(mat: THREE.MeshLambertMaterial, windUniform: Wind
         '#include <begin_vertex>',
         `#include <begin_vertex>
         #ifdef USE_INSTANCING
-          float wPhase = instanceMatrix[3][0] * 0.15 + instanceMatrix[3][2] * 0.15 + uWindTime * 2.2;
-          float wAmp = aShellT * aShellT * 0.14;
+          float wPhase = instanceMatrix[3][0] * ${f(sway.phaseX)} + instanceMatrix[3][2] * ${f(sway.phaseZ)} + uWindTime * ${f(sway.speed)};
+          float wAmp = aShellT * aShellT * ${f(sway.amp)};
           transformed.x += cos(wPhase) * wAmp;
-          transformed.z += sin(wPhase * 0.85) * wAmp;
+          transformed.z += sin(wPhase * ${f(sway.zRatio)}) * wAmp;
         #endif`,
       );
   };
   /**
-   * 草シェル用のプログラムキャッシュキー
+   * シェル用のプログラムキャッシュキー
    * @returns キャッシュキー
    */
-  mat.customProgramCacheKey = () => 'grass-shell';
+  mat.customProgramCacheKey = () => sway.cacheKey;
 }
 
 const grassMaterialCache = new WeakMap<WindUniform, Map<THREE.Texture | null, THREE.MeshLambertMaterial>>();
@@ -1092,7 +1132,7 @@ function getSharedGrassMaterial(shellTex: THREE.Texture | null, windUniform: Win
   let mat = byTex.get(shellTex);
   if (!mat) {
     mat = createTexturedMat(shellTex, { vertexColors: true, alphaTest: 0.35, transparent: false });
-    attachGrassWindShader(mat, windUniform);
+    attachShellWindShader(mat, windUniform, GRASS_SWAY);
     byTex.set(shellTex, mat);
   }
   return mat;

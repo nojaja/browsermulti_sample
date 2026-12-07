@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { GrassClumpPlacement } from '../../domain/index';
+import { computeFootprintAoRing } from '../../domain/placement/footprintAo';
+import { PARK_TREE_CANOPY_BASE, type ParkTreePlacement } from '../../domain/placement/parkTrees';
 import {
   computeProjectedShadowPolygon,
   SHADOW_DIR,
@@ -14,8 +16,11 @@ import { createRadialAlphaTexture } from './ProceduralTextures';
  * ワールドの投影シャドウの描画（collision_dent_shadow_and_vehicle_tuning_spec §3）
  *
  * 建物・高架・草・配置物の影を、地面に貼った半透明の黒いポリゴンで描く。
- * 全ての影のマテリアルはステンシルで 1 画素 1 回だけ描き、重なった影が二重に濃くならないようにする
+ * 影のマテリアルはステンシルで 1 画素 1 回だけ描き、重なった影が二重に濃くならないようにする
  * （WebGLRenderer は stencil: true で生成すること）。
+ * 建物・高架の影と植物（草・公園の木）の影はステンシルのビットを分ける。同じ種類どうしは二重に濃くならず、
+ * 建物の影の中に落ちた木の影は建物の影に重なってさらに暗くなる（同じビットだと先に描いた側だけが残り、
+ * 木漏れ日で薄くした木の影が建物の影を打ち消して明るく見えていた）。
  */
 
 /** 影の不透明度 */
@@ -23,14 +28,20 @@ export const WORLD_SHADOW_OPACITY = 0.3;
 /** 影の描画順（地面・道路の後、車両・人物の前） */
 const WORLD_SHADOW_RENDER_ORDER = 2;
 
+/** 建物・高架・配置物の影のステンシルのビット */
+export const BUILDING_SHADOW_STENCIL_BIT = 1;
+/** 植物（草・公園の木）の影のステンシルのビット */
+export const VEGETATION_SHADOW_STENCIL_BIT = 2;
+
 /** 地面の高さ（地形と地上の車道・歩道の上面の高い方） */
 export type GroundHeightFn = (x: number, y: number) => number;
 
 /**
- * 影マテリアル共通のパラメータ（ステンシルで 1 回だけ描く半透明の黒）
+ * 影マテリアル共通のパラメータ（ステンシルのビットごとに 1 回だけ描く半透明の黒）
+ * @param stencilBit この影の種類のステンシルのビット（ほかの種類のビットは見ない・書かない）
  * @returns マテリアルパラメータ
  */
-function shadowMaterialParams(): THREE.MeshBasicMaterialParameters {
+function shadowMaterialParams(stencilBit: number): THREE.MeshBasicMaterialParameters {
   return {
     color: 0x1e293b,
     transparent: true,
@@ -41,13 +52,18 @@ function shadowMaterialParams(): THREE.MeshBasicMaterialParameters {
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4,
     stencilWrite: true,
-    stencilRef: 1,
+    stencilRef: stencilBit,
+    stencilFuncMask: stencilBit,
+    stencilWriteMask: stencilBit,
     stencilFunc: THREE.NotEqualStencilFunc,
     stencilZPass: THREE.ReplaceStencilOp,
   };
 }
 
 let sharedShadowMaterial: THREE.MeshBasicMaterial | null = null;
+/** 植物の影の alphaTest（不透明度 × テクスチャのアルファと比べる。0.5 にすると不透明度 0.3 の影が全部捨てられる） */
+export const VEGETATION_SHADOW_ALPHA_TEST = WORLD_SHADOW_OPACITY * 0.5;
+
 let sharedGrassShadowMaterial: THREE.MeshBasicMaterial | null = null;
 
 /**
@@ -55,18 +71,28 @@ let sharedGrassShadowMaterial: THREE.MeshBasicMaterial | null = null;
  * @returns マテリアル
  */
 export function getWorldShadowMaterial(): THREE.MeshBasicMaterial {
-  sharedShadowMaterial ??= new THREE.MeshBasicMaterial(shadowMaterialParams());
+  sharedShadowMaterial ??= new THREE.MeshBasicMaterial(shadowMaterialParams(BUILDING_SHADOW_STENCIL_BIT));
   return sharedShadowMaterial;
 }
 
 /**
- * 草の影の共有マテリアル（円形の alphaTest で縁を切る。半透明の縁はステンシルを汚すため使わない）
+ * 植物（草むら）の影の共有マテリアル（円形の alphaTest で縁を切る。半透明の縁はステンシルを汚すため使わない）
+ * 建物影と別のマテリアルにして、木漏れ日（visual_update_daytime_tokyo_spec §7.2）の変調をこの影だけに掛ける。
  * @returns マテリアル
  */
-function getGrassShadowMaterial(): THREE.MeshBasicMaterial {
+export function getVegetationShadowMaterial(): THREE.MeshBasicMaterial {
   if (sharedGrassShadowMaterial) return sharedGrassShadowMaterial;
-  const tex = createRadialAlphaTexture(16, (r) => (r < 1 ? 1 : 0));
-  sharedGrassShadowMaterial = new THREE.MeshBasicMaterial({ ...shadowMaterialParams(), map: tex, alphaTest: 0.5 });
+  // 縁をなだらかにして線形補間し、alphaTest で切ると拡大しても円の縁が階段状にならない（公園の木の大きな影で目立つ）
+  const tex = createRadialAlphaTexture(32, (r) => Math.min(1, Math.max(0, 0.5 + (1 - r) * 4)));
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  // alphaTest は不透明度を掛けた後のアルファと比べるため、円の内外の中間（不透明度の半分）で切る
+  sharedGrassShadowMaterial = new THREE.MeshBasicMaterial({
+    ...shadowMaterialParams(VEGETATION_SHADOW_STENCIL_BIT),
+    map: tex,
+    alphaTest: VEGETATION_SHADOW_ALPHA_TEST,
+  });
   return sharedGrassShadowMaterial;
 }
 
@@ -94,7 +120,7 @@ export function buildShadowTrianglesMesh(verts: Float32Array): THREE.Mesh | null
 export function buildShadowCastersMesh(casters: ShadowCaster[], groundAt: GroundHeightFn): THREE.Mesh | null {
   const out: number[] = [];
   for (const c of casters) {
-    const poly = computeProjectedShadowPolygon(c.polygon, c.height);
+    const poly = computeProjectedShadowPolygon(c.polygon, c.height, c.baseHeight);
     if (poly.length < 3) continue;
     const ys = poly.map(([x, y]) => groundAt(x, y) + SHADOW_GROUND_OFFSET);
     for (let i = 1; i + 1 < poly.length; i++) {
@@ -104,6 +130,94 @@ export function buildShadowCastersMesh(casters: ShadowCaster[], groundAt: Ground
     }
   }
   return buildShadowTrianglesMesh(new Float32Array(out));
+}
+
+let sharedFootprintAoMaterial: THREE.MeshBasicMaterial | null = null;
+
+/**
+ * 建物の足元の AO 帯の共有マテリアル（RGBA 頂点カラーの黒。ステンシルは使わない）
+ * 帯の重なりで段差が出ないよう、ワールド影のステンシル（1 画素 1 回）には関与させない（visual_update_daytime_tokyo_spec §3.4）。
+ * @returns マテリアル
+ */
+function getFootprintAoMaterial(): THREE.MeshBasicMaterial {
+  sharedFootprintAoMaterial ??= new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  return sharedFootprintAoMaterial;
+}
+
+/**
+ * 建物の足元の接地 AO 帯メッシュ（フットプリント外周から外へ減衰する暗い帯。visual_update_daytime_tokyo_spec §3.4）
+ * 影と同じ描画順で、影より先に追加すること（帯の上に影が重なる）。
+ * @param casters 影を落とす物体（フットプリントだけを使う）
+ * @param groundAt 地面の高さ
+ * @returns AO 帯メッシュ（空なら null）
+ */
+export function buildFootprintAoMesh(casters: ShadowCaster[], groundAt: GroundHeightFn): THREE.Mesh | null {
+  const rings = casters.map((c) => computeFootprintAoRing(c.polygon));
+  const vertCount = rings.reduce((n, r) => n + r.length / 3, 0);
+  if (vertCount === 0) return null;
+  const pos = new Float32Array(vertCount * 3);
+  const col = new Float32Array(vertCount * 4);
+  let v = 0;
+  for (const r of rings) {
+    for (let i = 0; i < r.length; i += 3, v++) {
+      pos[v * 3] = r[i];
+      pos[v * 3 + 1] = groundAt(r[i], r[i + 1]) + SHADOW_GROUND_OFFSET;
+      pos[v * 3 + 2] = r[i + 1];
+      col[v * 4 + 3] = r[i + 2];
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, getFootprintAoMaterial());
+  mesh.renderOrder = WORLD_SHADOW_RENDER_ORDER;
+  return mesh;
+}
+
+/** 植物の円い影 1 つ */
+interface DiscShadow {
+  x: number;
+  y: number;
+  /** 根元の高さ [m] */
+  z: number;
+  /** 影を落とす高さ [m]（この高さ × SHADOW_LENGTH_PER_METER だけ太陽と反対へずらす） */
+  casterHeight: number;
+  /** 円の直径 [m] */
+  size: number;
+}
+
+/**
+ * 植物の円い影を植生の影のマテリアルの InstancedMesh 1 個にする
+ * @param discs 円い影
+ * @returns 影の InstancedMesh（0 件なら null）
+ */
+function buildDiscShadowInstances(discs: DiscShadow[]): THREE.InstancedMesh | null {
+  if (discs.length === 0) return null;
+  const geo = new THREE.PlaneGeometry(1, 1);
+  geo.rotateX(-Math.PI / 2);
+  const inst = new THREE.InstancedMesh(geo, getVegetationShadowMaterial(), discs.length);
+  const dummy = new THREE.Object3D();
+  discs.forEach((d, i) => {
+    const len = d.casterHeight * SHADOW_LENGTH_PER_METER;
+    dummy.position.set(d.x + SHADOW_DIR.x * len, d.z + SHADOW_GROUND_OFFSET, d.y + SHADOW_DIR.y * len);
+    dummy.scale.set(d.size, 1, d.size);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  inst.computeBoundingSphere();
+  inst.renderOrder = WORLD_SHADOW_RENDER_ORDER;
+  return inst;
 }
 
 /**
@@ -121,23 +235,41 @@ export function buildGrassShadowMesh(
   maxInstances = Number.POSITIVE_INFINITY,
 ): THREE.InstancedMesh | null {
   const selected = selectGrassInstancesForBudget(clumps, maxInstances);
-  if (selected.length === 0) return null;
-  const geo = new THREE.PlaneGeometry(1, 1);
-  geo.rotateX(-Math.PI / 2);
-  const inst = new THREE.InstancedMesh(geo, getGrassShadowMaterial(), selected.length);
-  const dummy = new THREE.Object3D();
-  selected.forEach((c, i) => {
-    // 草本体に隠れないよう、草の高さいっぱいの長さでずらす（shadow_sfx_and_casual_controls_spec §1.3）
-    const len = heightMeters * (c.scaleY ?? c.scale) * SHADOW_LENGTH_PER_METER;
-    const size = widthMeters * c.scale * 0.9;
-    dummy.position.set(c.x + SHADOW_DIR.x * len, c.z + SHADOW_GROUND_OFFSET, c.y + SHADOW_DIR.y * len);
-    dummy.scale.set(size, 1, size);
-    dummy.updateMatrix();
-    inst.setMatrixAt(i, dummy.matrix);
-  });
-  inst.instanceMatrix.needsUpdate = true;
-  inst.computeBoundingSphere();
-  inst.renderOrder = WORLD_SHADOW_RENDER_ORDER;
+  return buildDiscShadowInstances(
+    selected.map((c) => ({
+      x: c.x,
+      y: c.y,
+      z: c.z,
+      // 草本体に隠れないよう、草の高さいっぱいの長さでずらす（shadow_sfx_and_casual_controls_spec §1.3）
+      casterHeight: heightMeters * (c.scaleY ?? c.scale),
+      size: widthMeters * c.scale * 0.9,
+    })),
+  );
+}
+
+/** 樹冠の影の中心とみなす高さ（樹冠の下端からの比） */
+const TREE_SHADOW_CANOPY_T = 0.35;
+
+/**
+ * 公園の木の円い影（樹冠の中ほどの高さに応じて太陽と反対へずらす。visual_update_daytime_tokyo_spec §7.2）
+ * 草と同じ植生の影のマテリアルを使うため、木漏れ日（§7.2）がこの影に入る。
+ * @param trees 木の配置
+ * @returns 影の InstancedMesh（0 本なら null）
+ */
+export function buildParkTreeShadowMesh(trees: ParkTreePlacement[]): THREE.InstancedMesh | null {
+  const inst = buildDiscShadowInstances(
+    trees.map((t) => ({
+      x: t.x,
+      y: t.y,
+      z: t.z,
+      casterHeight: t.height * (PARK_TREE_CANOPY_BASE + (1 - PARK_TREE_CANOPY_BASE) * TREE_SHADOW_CANOPY_T),
+      size: t.canopyRadius * 2 * 0.95,
+    })),
+  );
+  if (inst) {
+    inst.name = 'parkTreeShadow';
+    inst.userData.noOcclusion = true;
+  }
   return inst;
 }
 

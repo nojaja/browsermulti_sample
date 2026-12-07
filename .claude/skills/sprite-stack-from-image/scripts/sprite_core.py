@@ -574,7 +574,6 @@ def resolve_sprite_config(category: str, json_obj) -> dict:
         'slicer': slicer,
         'shade': 0.2 if sprite.get('shade') is None else sprite.get('shade'),
         'frame': resolve_frame(sprite.get('frame')),
-        'generateDamaged': bool(sprite.get('generateDamaged')),
         'bakeUiIcon': bool(sprite.get('bakeUiIcon')),
         'hasOutline': bool(sprite.get('hasOutline')),
         'display': resolve_display((json_obj or {}).get('display')),

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { crashDebrisCount, debrisScatter, debrisSpeedFactor } from '../../domain/vfx/collisionDebris';
+import { CRASH_SPARK_SPREAD, crashSparkCount, crashSparkSpeed } from '../../domain/vfx/vehicleDamageVfx';
 import { EXPLOSION_SPECS } from '../game/constants';
 import type { ExplosionEvent } from '../game/WorldState';
 import { RENDER_LAYERS } from './LightingShadowSystem';
+import { getSmokeShadingUniforms, SMOKE_SHADING_FRAGMENT_FUNCS } from './SmokeShading';
 
 export type VfxKind =
   | 'core_flash'
@@ -50,6 +53,82 @@ function getAtlasUvRect(kind: VfxKind, t: number): [number, number, number, numb
   return [u, v, w, h];
 }
 
+/** 煙の板の印（aGpuExtra.w。0 = その他、1 = 炎柱、2 = 煙） */
+const GPU_KIND_FIRE_PLUME = 1;
+const GPU_KIND_SMOKE = 2;
+
+// 煙のノイズ溶解と片側からの光（visual_update_daytime_tokyo_spec §8.1）。SMOKE_SHADING が定義されたプールだけで有効
+const SMOKE_VARYINGS = `varying float vSmoke;
+varying vec2 vSmokeQ;
+varying vec2 vSmokeSeed;
+varying vec3 vSmokeAxX;
+varying vec3 vSmokeAxY;
+varying vec3 vSmokeAxZ;`;
+const SMOKE_VERTEX_HEADER = `#ifdef SMOKE_SHADING
+${SMOKE_VARYINGS}
+#endif`;
+// 板の座標（−1〜1）を回転（spin）後の向きで渡し、板のローカル軸をワールドの向きで渡す
+const SMOKE_VERTEX_BODY = `#ifdef SMOKE_SHADING
+vSmoke = (isGpu && aGpuExtra.w > 1.5) ? 1.0 : 0.0;
+float smokeAng = isGpu ? aGpuExtra.x * gpuAge : 0.0;
+float smokeCs = cos(smokeAng);
+float smokeSn = sin(smokeAng);
+vSmokeQ = mat2(smokeCs, smokeSn, -smokeSn, smokeCs) * (position.xy * 2.0);
+vSmokeSeed = fract(aPosScale.xy * vec2(0.1373, 0.0917));
+#ifdef USE_INSTANCING
+mat3 smokeBasis = mat3(modelMatrix) * mat3(instanceMatrix);
+#else
+mat3 smokeBasis = mat3(modelMatrix);
+#endif
+vSmokeAxX = normalize(smokeBasis[0]);
+vSmokeAxY = normalize(smokeBasis[1]);
+vSmokeAxZ = normalize(smokeBasis[2]);
+#endif`;
+const SMOKE_FRAGMENT_HEADER = `#ifdef SMOKE_SHADING
+varying float vGpuT;
+${SMOKE_VARYINGS}
+${SMOKE_SHADING_FRAGMENT_FUNCS}
+#endif`;
+const SMOKE_FRAGMENT_BODY = `#ifdef SMOKE_SHADING
+if (vSmoke > 0.5) {
+  diffuseColor.a *= smokeShadeAlpha(vSmokeQ, vSmokeSeed, vGpuT);
+  diffuseColor.rgb *= smokeShadeLight(vSmokeQ, vSmokeAxX, vSmokeAxY, vSmokeAxZ);
+}
+#endif`;
+
+/**
+ * GPU に渡す板の種類の印
+ * @param kind VFX種別
+ * @returns 0 = その他、1 = 炎柱、2 = 煙
+ */
+function gpuKindFlag(kind: VfxKind): number {
+  if (kind === 'fire_plume') return GPU_KIND_FIRE_PLUME;
+  return kind === 'smoke_plume' ? GPU_KIND_SMOKE : 0;
+}
+
+/**
+ * VFX の高さの基準（地面標高）を共有する文脈。
+ * 渋谷など路面が高さ0でないマップでも、粒子を路面から出して路面で跳ねさせるため。
+ */
+export interface VfxHeightContext {
+  /** 地点の地面標高を返す関数（未設定なら 0） */
+  at: ((x: number, y: number) => number) | null;
+  /** 設定中は at の代わりにこの標高を使う（車両由来の粒子は車両の高さを基準にする） */
+  override: number | null;
+}
+
+/**
+ * 粒子の基準標高を求める
+ * @param ctx 高さ文脈
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @returns 基準標高（m）
+ */
+export function resolveVfxBaseHeight(ctx: VfxHeightContext, x: number, y: number): number {
+  if (ctx.override !== null) return ctx.override;
+  return ctx.at ? ctx.at(x, y) : 0;
+}
+
 interface ParticleSlot {
   active: boolean;
   gpuDriven: boolean;
@@ -72,6 +151,8 @@ interface ParticleSlot {
   gravity: number;
   bounce: number;
   colorHex: number;
+  /** 基準標高（床）。z はここからの相対高さ */
+  groundY: number;
 }
 
 /**
@@ -82,6 +163,7 @@ interface ParticleSlot {
  */
 class ParticlePoolBuffer {
   readonly mesh: THREE.InstancedMesh;
+  readonly material: THREE.MeshBasicMaterial;
   readonly posScaleAttr: THREE.InstancedBufferAttribute;
   readonly rotAlphaAttr: THREE.InstancedBufferAttribute;
   readonly uvRectAttr: THREE.InstancedBufferAttribute;
@@ -103,8 +185,13 @@ class ParticlePoolBuffer {
    * 戦闘中の大量エフェクト発生時にメモリ割り当てやシェーダー再コンパイルを起こさないため。
    * @param maxInstances 最大同時インスタンス数
    * @param additive 加算合成を使用するか（false の場合は通常アルファ合成）
+   * @param heightCtx 粒子の基準標高（地面標高）の文脈。2 つのプールで共有する
    */
-  constructor(maxInstances: number, additive: boolean) {
+  constructor(
+    maxInstances: number,
+    additive: boolean,
+    private readonly heightCtx: VfxHeightContext = { at: null, override: null },
+  ) {
     const geo = new THREE.PlaneGeometry(1, 1);
     const posScale = new Float32Array(maxInstances * 4);
     const rotAlpha = new Float32Array(maxInstances * 4);
@@ -145,6 +232,7 @@ class ParticlePoolBuffer {
      */
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = timeUniform;
+      Object.assign(shader.uniforms, getSmokeShadingUniforms());
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -157,7 +245,8 @@ attribute vec4 aVelGrav;
 attribute vec4 aTiming;
 attribute vec4 aGpuExtra;
 varying float vInstanceAlpha;
-varying float vGpuT;`,
+varying float vGpuT;
+${SMOKE_VERTEX_HEADER}`,
         )
         .replace(
           '#include <begin_vertex>',
@@ -174,8 +263,9 @@ if (isGpu) {
     float blastFlag = floor(aGpuExtra.z / 10.0);
     float eased = blastFlag > 0.5 ? (1.0 - pow(1.0 - gpuT, 3.0)) : gpuT;
     float sc = mix(aTiming.z, aTiming.w, eased);
-    float ax = aGpuExtra.w > 0.5 ? 0.92 : 1.0;
-    float ay = aGpuExtra.w > 0.5 ? 1.45 : 1.0;
+    bool isFirePlume = abs(aGpuExtra.w - 1.0) < 0.5;
+    float ax = isFirePlume ? 0.92 : 1.0;
+    float ay = isFirePlume ? 1.45 : 1.0;
     float ang = aGpuExtra.x * gpuAge;
     float cs = cos(ang);
     float sn = sin(ang);
@@ -186,7 +276,8 @@ if (isGpu) {
   }
 } else {
   vInstanceAlpha = aRotAlpha.y;
-}`,
+}
+${SMOKE_VERTEX_BODY}`,
         )
         .replace(
           '#include <uv_vertex>',
@@ -209,8 +300,9 @@ if (aTiming.y > 0.0 && uTime >= aTiming.x && (uTime - aTiming.x) < aTiming.y) {
   float dx = aVelGrav.x * a;
   float dz = aVelGrav.z * a;
   float gpuBounce = mod(aGpuExtra.z, 10.0);
-  if (mvPosition.y + dy < 0.0 && gpuBounce > 0.0) {
-    dy = -mvPosition.y + abs(mvPosition.y + dy) * gpuBounce;
+  float floorY = aPosScale.z;
+  if (mvPosition.y + dy < floorY && gpuBounce > 0.0) {
+    dy = floorY - mvPosition.y + abs(mvPosition.y + dy - floorY) * gpuBounce;
     dx *= 0.75;
     dz *= 0.75;
   }
@@ -220,9 +312,13 @@ mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`,
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vInstanceAlpha;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vInstanceAlpha;');
+        .replace('#include <common>', `#include <common>\nvarying float vInstanceAlpha;\n${SMOKE_FRAGMENT_HEADER}`)
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>\ndiffuseColor.a *= vInstanceAlpha;\n${SMOKE_FRAGMENT_BODY}`,
+        );
     };
+    this.material = mat;
 
     this.mesh = new THREE.InstancedMesh(geo, mat, maxInstances);
     this.mesh.renderOrder = RENDER_LAYERS.VFX.renderOrder;
@@ -255,6 +351,7 @@ gl_Position = projectionMatrix * mvPosition;`,
         gravity: 0,
         bounce: 0,
         colorHex: 0xffffff,
+        groundY: 0,
       };
       this.mesh.setMatrixAt(i, this.dummy.matrix);
       this.mesh.setColorAt(i, this.color.setHex(0xffffff));
@@ -268,7 +365,7 @@ gl_Position = projectionMatrix * mvPosition;`,
    * オブジェクト生成・破棄を完全に排除した O(1) 割り当てを実現するため。
    * @param init 初期パラメータ（active と age を除く全フィールド）
    */
-  allocate(init: Omit<ParticleSlot, 'active' | 'age' | 'gpuDriven'>): void {
+  allocate(init: Omit<ParticleSlot, 'active' | 'age' | 'gpuDriven' | 'groundY'>): void {
     const max = this.slots.length;
     const idx = this.cursor;
     this.cursor = (this.cursor + 1) % max;
@@ -294,6 +391,7 @@ gl_Position = projectionMatrix * mvPosition;`,
     s.gravity = init.gravity;
     s.bounce = init.bounce;
     s.colorHex = init.colorHex;
+    s.groundY = resolveVfxBaseHeight(this.heightCtx, init.x, init.y);
     if (s.gpuDriven) {
       this.writeGpuSpawnAttributes(s, idx);
     } else {
@@ -309,7 +407,7 @@ gl_Position = projectionMatrix * mvPosition;`,
    */
   private writeGpuSpawnAttributes(s: ParticleSlot, index: number): void {
     const base = index * 4;
-    this.dummy.position.set(s.x, RENDER_LAYERS.VFX.yOffset + s.z, s.y);
+    this.dummy.position.set(s.x, s.groundY + RENDER_LAYERS.VFX.yOffset + s.z, s.y);
     this.dummy.rotation.set(s.horizontal ? -Math.PI / 2 : -Math.PI / 3, 0, s.rotation);
     this.dummy.scale.set(1, 1, 1);
     this.dummy.updateMatrix();
@@ -336,7 +434,7 @@ gl_Position = projectionMatrix * mvPosition;`,
     exArr[base + 0] = s.spin;
     exArr[base + 1] = s.startAlpha;
     exArr[base + 2] = (s.kind === 'blast_ring' ? 10 : 0) + Math.min(9.9, s.bounce);
-    exArr[base + 3] = s.kind === 'fire_plume' ? 1 : 0;
+    exArr[base + 3] = gpuKindFlag(s.kind);
     this.gpuExtraAttr.needsUpdate = true;
 
     const raArr = this.rotAlphaAttr.array as Float32Array;
@@ -346,7 +444,8 @@ gl_Position = projectionMatrix * mvPosition;`,
     const psArr = this.posScaleAttr.array as Float32Array;
     psArr[base + 0] = s.x;
     psArr[base + 1] = s.y;
-    psArr[base + 2] = s.z;
+    // z 成分は床の標高（GPU のバウンド判定に使う）
+    psArr[base + 2] = s.groundY;
     psArr[base + 3] = Math.max(s.startScale, s.endScale);
     this.posScaleAttr.needsUpdate = true;
 
@@ -476,7 +575,7 @@ gl_Position = projectionMatrix * mvPosition;`,
     const scale = s.startScale + (s.endScale - s.startScale) * eased;
     const alpha = s.startAlpha * (1 - t);
 
-    this.dummy.position.set(s.x, RENDER_LAYERS.VFX.yOffset + s.z, s.y);
+    this.dummy.position.set(s.x, s.groundY + RENDER_LAYERS.VFX.yOffset + s.z, s.y);
     const tiltX = s.horizontal ? -Math.PI / 2 : -Math.PI / 3;
     this.dummy.rotation.set(tiltX, 0, s.rotation);
     const aspectY = s.kind === 'fire_plume' ? 1.45 : 1.0;
@@ -489,7 +588,7 @@ gl_Position = projectionMatrix * mvPosition;`,
     const base = index * 4;
     psArr[base + 0] = s.x;
     psArr[base + 1] = s.y;
-    psArr[base + 2] = s.z;
+    psArr[base + 2] = s.groundY;
     psArr[base + 3] = scale;
 
     raArr[base + 0] = s.rotation;
@@ -502,6 +601,20 @@ gl_Position = projectionMatrix * mvPosition;`,
     uvArr[base + 1] = v;
     uvArr[base + 2] = w;
     uvArr[base + 3] = h;
+  }
+
+  /**
+   * 煙のノイズ溶解と片側からの光を有効・無効にする（define の切り替え。最初の描画より前に呼ぶ）
+   * @param enabled 有効にするか
+   */
+  setSmokeShading(enabled: boolean): void {
+    if (!this.material.defines) this.material.defines = {};
+    const defines = this.material.defines;
+    const current = 'SMOKE_SHADING' in defines;
+    if (enabled === current) return;
+    if (enabled) defines.SMOKE_SHADING = '';
+    else delete defines.SMOKE_SHADING;
+    this.material.needsUpdate = true;
   }
 
   /**
@@ -544,6 +657,9 @@ gl_Position = projectionMatrix * mvPosition;`,
   }
 }
 
+/** 破片の飛ぶ向きの書き込み先（毎回のアロケーションを避ける） */
+const debrisDir = { x: 0, y: 0 };
+
 const EXPLOSION_FIREBALL_COUNTS: Record<ExplosionEvent['explosionClass'], number> = {
   EXPLODE_SMALL: 4,
   EXPLODE_NORMAL: 8,
@@ -572,6 +688,10 @@ export class CombatVfxPool {
   readonly group = new THREE.Group();
   readonly additivePool: ParticlePoolBuffer;
   readonly alphaPool: ParticlePoolBuffer;
+  /** 両プールで共有する高さの基準 */
+  private readonly heightCtx: VfxHeightContext = { at: null, override: null };
+  /** 生成中の爆発の、地面からの高さ */
+  private explosionZ = 0;
 
   /**
    * 加算合成メッシュ取得
@@ -603,9 +723,34 @@ export class CombatVfxPool {
    * @param maxPerPool 各プールの最大パーティクル数
    */
   constructor(maxPerPool = 2048) {
-    this.additivePool = new ParticlePoolBuffer(maxPerPool, true);
-    this.alphaPool = new ParticlePoolBuffer(maxPerPool, false);
+    this.additivePool = new ParticlePoolBuffer(maxPerPool, true, this.heightCtx);
+    this.alphaPool = new ParticlePoolBuffer(maxPerPool, false, this.heightCtx);
     this.group.add(this.additivePool.mesh, this.alphaPool.mesh);
+  }
+
+  /**
+   * 地面標高の取得元を設定する（渋谷など路面が高さ0でないマップ用）
+   * @param fn 地点の地面標高を返す関数。null で常に 0
+   */
+  setGroundHeightSource(fn: ((x: number, y: number) => number) | null): void {
+    this.heightCtx.at = fn;
+  }
+
+  /**
+   * 以後の生成で使う基準標高を固定する（車両由来の粒子を車両の高さから出すため）
+   * @param z 基準標高（m）。null で地面標高に戻す
+   */
+  setSpawnBaseHeight(z: number | null): void {
+    this.heightCtx.override = z;
+  }
+
+  /**
+   * 爆発の高さを地面からの相対値にする（イベントの z は絶対標高、地面より下は地面に揃える）
+   * @param evt 爆発イベント
+   */
+  private beginExplosion(evt: ExplosionEvent): void {
+    const ground = resolveVfxBaseHeight(this.heightCtx, evt.x, evt.y);
+    this.explosionZ = Math.max(0, evt.z - ground);
   }
 
   /**
@@ -616,6 +761,7 @@ export class CombatVfxPool {
    * @param evt 爆発イベントデータ
    */
   spawnExplosion(evt: ExplosionEvent): void {
+    this.beginExplosion(evt);
     const spec = EXPLOSION_SPECS[evt.explosionClass];
     const rMax = Math.max(evt.radius || 0, spec.radiusMeters * 0.8);
 
@@ -624,7 +770,7 @@ export class CombatVfxPool {
       kind: 'core_flash',
       x: evt.x,
       y: evt.y,
-      z: evt.z + 0.3,
+      z: this.explosionZ + 0.3,
       vx: 0,
       vy: 0,
       vz: 0,
@@ -647,7 +793,7 @@ export class CombatVfxPool {
         kind: 'blast_ring',
         x: evt.x,
         y: evt.y,
-        z: evt.z + 0.05,
+        z: this.explosionZ + 0.05,
         vx: 0,
         vy: 0,
         vz: 0,
@@ -683,6 +829,7 @@ export class CombatVfxPool {
    * @param evt 爆発イベントデータ
    */
   spawnExplosionSecondary(evt: ExplosionEvent): void {
+    this.beginExplosion(evt);
     this.spawnExplosionSmokePlumes(evt);
     this.spawnExplosionDebris(evt);
     // 地面バウンス表現用の少数の物理火花を補助発行する
@@ -701,7 +848,7 @@ export class CombatVfxPool {
         kind: 'smoke_plume',
         x: evt.x + Math.cos(a) * 1.4,
         y: evt.y + Math.sin(a) * 1.4,
-        z: evt.z + 0.45,
+        z: this.explosionZ + 0.45,
         vx: Math.cos(a) * 1.8 + 0.4,
         vy: Math.sin(a) * 1.8,
         vz: 2.6 + (i % 3) * 0.6,
@@ -730,7 +877,7 @@ export class CombatVfxPool {
       kind: 'fireball',
       x: evt.x,
       y: evt.y,
-      z: evt.z + 0.45,
+      z: this.explosionZ + 0.45,
       vx: 0,
       vy: 0,
       vz: 1.1,
@@ -754,7 +901,7 @@ export class CombatVfxPool {
         kind: 'fireball',
         x: evt.x + Math.cos(a) * dist,
         y: evt.y + Math.sin(a) * dist,
-        z: evt.z + 0.3 + (i % 2) * 0.25,
+        z: this.explosionZ + 0.3 + (i % 2) * 0.25,
         vx: Math.cos(a) * 2.4,
         vy: Math.sin(a) * 2.4,
         vz: 1.5 + (i % 3) * 0.35,
@@ -795,7 +942,7 @@ export class CombatVfxPool {
         kind: 'spark',
         x: evt.x,
         y: evt.y,
-        z: evt.z + 0.35,
+        z: this.explosionZ + 0.35,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
         vz: 5.5 + (i % 3) * 2.0,
@@ -827,7 +974,7 @@ export class CombatVfxPool {
         kind: 'debris',
         x: evt.x,
         y: evt.y,
-        z: evt.z + 0.4,
+        z: this.explosionZ + 0.4,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
         vz: 7.2,
@@ -1098,6 +1245,84 @@ export class CombatVfxPool {
   }
 
   /**
+   * 衝突の強さに応じた数の火花を衝突箇所に散らす（visual_update_daytime_tokyo_spec §8.4）
+   * @param x 衝突 X 座標
+   * @param y 衝突 Y 座標
+   * @param dirX 飛ばす向き X（長さは問わない。0 なら全方向）
+   * @param dirY 飛ばす向き Y
+   * @param impact 衝突速度 [m/秒]
+   * @param paintHex 車体塗装片の色（省略時は塗装片なし）
+   * @returns 散らした火花の数
+   */
+  spawnImpactSparks(x: number, y: number, dirX: number, dirY: number, impact: number, paintHex?: number): number {
+    const count = crashSparkCount(impact);
+    const hasDir = dirX !== 0 || dirY !== 0;
+    const base = hasDir ? Math.atan2(dirY, dirX) : 0;
+    const spread = hasDir ? CRASH_SPARK_SPREAD : Math.PI;
+    for (let i = 0; i < count; i++) {
+      const ang = base + (Math.random() * 2 - 1) * spread;
+      const speed = crashSparkSpeed(impact, Math.random());
+      this.additivePool.allocate({
+        kind: 'spark',
+        x,
+        y,
+        z: 0.3 + Math.random() * 0.4,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        vz: 1.5 + Math.random() * 3,
+        delay: 0,
+        ttl: 0.3 + Math.random() * 0.3,
+        startScale: 0.5 + Math.random() * 0.3,
+        endScale: 0.12,
+        rotation: ang,
+        spin: 0,
+        startAlpha: 1,
+        horizontal: false,
+        gravity: 14,
+        bounce: 0.4,
+        colorHex: i % 3 === 0 ? 0xfff3c4 : 0xffa53d,
+      });
+    }
+    if (count > 0 && paintHex !== undefined) this.spawnSpark(x, y, dirX * 0.3, dirY * 0.3, paintHex);
+    return count;
+  }
+
+  /**
+   * 耐久度の低い車両のタイヤ付近から擦れた火花を 1 つ出す（visual_update_daytime_tokyo_spec §8.4）
+   * 車体に隠れないよう、車体の側面の外側から外向き（nx, ny）に飛ばす。
+   * @param x 出す X 座標（車体の側面の外側）
+   * @param y 出す Y 座標
+   * @param vx 車両の速度 X
+   * @param vy 車両の速度 Y
+   * @param nx 外向き X（単位ベクトル）
+   * @param ny 外向き Y
+   */
+  spawnTireSpark(x: number, y: number, vx: number, vy: number, nx: number, ny: number): void {
+    const ang = Math.atan2(ny, nx) + (Math.random() - 0.5) * 1.6;
+    const side = 1.5 + Math.random() * 2;
+    this.additivePool.allocate({
+      kind: 'spark',
+      x,
+      y,
+      z: 0.12,
+      vx: -vx * 0.25 + Math.cos(ang) * side,
+      vy: -vy * 0.25 + Math.sin(ang) * side,
+      vz: 1 + Math.random() * 1.6,
+      delay: 0,
+      ttl: 0.22 + Math.random() * 0.18,
+      startScale: 0.42 + Math.random() * 0.2,
+      endScale: 0.1,
+      rotation: ang,
+      spin: 0,
+      startAlpha: 1,
+      horizontal: false,
+      gravity: 12,
+      bounce: 0.35,
+      colorHex: 0xffb347,
+    });
+  }
+
+  /**
    * 血しぶきスパーク生成
    *
    * 人物被弾時に進行方向へ飛散する3方向の血しぶきパーティクルを生成する。
@@ -1142,25 +1367,27 @@ export class CombatVfxPool {
    * @param dark 黒煙にする場合は true
    */
   spawnSmoke(x: number, y: number, dark = false): void {
+    // 明るい昼の路面でも見えるよう、濃い灰色で大きく長く立ち上らせる（§8.4）。
+    // 不透明度は寿命に比例して下がるため、初期値を 1 より大きくして寿命の半ばまで濃さを保つ
     this.alphaPool.allocate({
       kind: 'smoke_plume',
       x,
       y,
-      z: 0.65,
-      vx: 0,
-      vy: 0,
-      vz: 1.4,
+      z: 1.2,
+      vx: (Math.random() - 0.5) * 0.6,
+      vy: (Math.random() - 0.5) * 0.6,
+      vz: 1.5,
       delay: 0,
-      ttl: 0.6,
-      startScale: 0.45,
-      endScale: 1.5,
-      rotation: 0,
+      ttl: 1.6,
+      startScale: 0.9,
+      endScale: 2.8,
+      rotation: Math.random() * Math.PI * 2,
       spin: 0.8,
-      startAlpha: dark ? 0.68 : 0.45,
+      startAlpha: dark ? 2 : 1.7,
       horizontal: false,
       gravity: 0,
       bounce: 0,
-      colorHex: dark ? 0x1e293b : 0xe2e8f0,
+      colorHex: dark ? 0x1f1f23 : 0x5f646b,
     });
   }
 
@@ -1432,6 +1659,55 @@ export class CombatVfxPool {
         colorHex: 0x1e293b,
       });
     }
+  }
+
+  /**
+   * 煙のノイズ溶解と片側からの光を有効・無効にする（visual_update_daytime_tokyo_spec §8.1。煙はアルファ合成プールだけ）
+   * @param enabled 有効にするか
+   */
+  setSmokeShading(enabled: boolean): void {
+    this.alphaPool.setSmokeShading(enabled);
+  }
+
+  /**
+   * 衝突時の破片（車体色の小片）を衝突の向きへ扇形に散らす（visual_update_daytime_tokyo_spec §8.3）
+   * @param x 衝突点 X
+   * @param y 衝突点 Y
+   * @param dirX 飛ばす向き X（大きさは問わない。0 なら全方向）
+   * @param dirY 飛ばす向き Y
+   * @param impactSpeed 衝突速度 [m/秒]（弱い衝突では出さない）
+   * @param paintHex 車体色
+   * @returns 出した破片の数
+   */
+  spawnCrashDebris(x: number, y: number, dirX: number, dirY: number, impactSpeed: number, paintHex: number): number {
+    const count = crashDebrisCount(impactSpeed);
+    const speed = Math.min(7, 2.5 + impactSpeed * 0.18);
+    const seed = Math.floor(x * 7 + y * 13);
+    for (let i = 0; i < count; i++) {
+      debrisScatter(i, count, dirX, dirY, seed, debrisDir);
+      const k = debrisSpeedFactor(i, seed);
+      this.alphaPool.allocate({
+        kind: 'debris',
+        x,
+        y,
+        z: 0.45,
+        vx: debrisDir.x * speed * k,
+        vy: debrisDir.y * speed * k,
+        vz: 2.4 + (i % 3) * 0.5,
+        delay: 0,
+        ttl: 0.75,
+        startScale: 0.5,
+        endScale: 0.42,
+        rotation: i * 1.7,
+        spin: i % 2 === 0 ? 9 : -9,
+        startAlpha: 1,
+        horizontal: false,
+        gravity: 16,
+        bounce: 0.35,
+        colorHex: paintHex,
+      });
+    }
+    return count;
   }
 
   /**

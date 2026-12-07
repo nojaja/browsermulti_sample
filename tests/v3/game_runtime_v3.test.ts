@@ -123,6 +123,42 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
     }
   });
 
+  it('プレビュー受信はワールド座標の注目点（focusX / focusY）があれば一緒に渡す（撮影用。無ければ undefined）', () => {
+    const instances: Array<{ onmessage: ((ev: MessageEvent) => void) | null }> = [];
+    /** 受信専用の BroadcastChannel スタブ（作られたものを記録する） */
+    class FakeBroadcastChannel {
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      /** 作られたチャンネルを記録する */
+      constructor() {
+        instances.push(this);
+      }
+      /** チャンネルを閉じる（何もしない） */
+      close() {}
+    }
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+    try {
+      const got: Array<{ focusX?: number; focusY?: number; focusCx: number }> = [];
+      const dispose = receiveEditorPreviewSync('map-preview-channel', (payload) => {
+        got.push(payload);
+      });
+      const project = { nodes: [], edges: [] } as unknown as MapProject;
+      /**
+       * エディタからのメッセージを受信させる
+       * @param data メッセージ
+       */
+      const send = (data: unknown): void => {
+        instances[0].onmessage?.({ data } as MessageEvent);
+      };
+      send({ type: 'MAP_PREVIEW_UPDATE', project, focusCx: 1, focusCy: 2, focusX: 250, focusY: 430 });
+      send({ type: 'MAP_PREVIEW_UPDATE', project, focusCx: 1, focusCy: 2 });
+      expect(got[0]).toMatchObject({ focusCx: 1, focusX: 250, focusY: 430 });
+      expect(got[1].focusX).toBeUndefined();
+      dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('実ゲームプレビューシーン構築で道路(地面より上)と建物・沿道プロップの3Dアセット配置が生成される', () => {
     const project: MapProject = {
       version: '3.0',
