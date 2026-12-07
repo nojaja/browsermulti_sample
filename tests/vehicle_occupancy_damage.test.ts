@@ -132,7 +132,8 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
     expect(car.exploded).toBe(false);
     expect(driver.alive).toBe(true);
 
-    for (let i = 0; i < 190; i++) world.step(1 / 60);
+    // 炎上から 5 秒で大爆発する (visual_update_daytime_tokyo_spec §8.4)
+    for (let i = 0; i < 310; i++) world.step(1 / 60);
 
     expect(car.exploded).toBe(true);
     expect(driver.alive).toBe(false);

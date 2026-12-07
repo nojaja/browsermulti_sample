@@ -58,7 +58,8 @@ const DEFAULT_SETTINGS: GameSettings = {
   quality: 'medium',
   joystickSensitivity: 1.0,
   touchControlMode: 'plan_a',
-  cameraMode: 'aerial',
+  // 既定は標準（真上）。航空写真（15° 傾斜）でも破綻なく表示できること
+  cameraMode: 'classic',
 };
 
 const DEFAULT_STATS: PlayerStats = {

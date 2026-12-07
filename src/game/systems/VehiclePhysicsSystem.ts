@@ -1,3 +1,10 @@
+import { CRASH_DEBRIS_MIN_SPEED } from '../../../domain/vfx/collisionDebris';
+import {
+  isVehicleBurningOut,
+  VEHICLE_BURN_FUSE_SEC,
+  VEHICLE_SMOKE_HP_RATIO,
+  vehicleHpRatio,
+} from '../../../domain/vfx/vehicleDamageVfx';
 import { InputAction, type PlayerInputState } from '../../input/InputManager';
 import { TileType } from '../../map/MapData';
 import { ACTOR_COLLISION_RADIUS } from '../config/actorConfig';
@@ -1196,8 +1203,9 @@ export class VehiclePhysicsSystem {
       v.honking = false;
       return;
     }
-    // 滞空時はアクセル・ブレーキ・ステアリング操作無効 (vehicle_physics_spec 3.4節)
-    if (v.z > this.world.getGroundElevationAt(v.x, v.y, v.z) + 0.1) {
+    // 耐久度 0 の炎上中と滞空時はアクセル・ブレーキ・ステアリング操作無効
+    // (visual_update_daytime_tokyo_spec §8.4 / vehicle_physics_spec 3.4節)
+    if (isVehicleBurningOut(v) || v.z > this.world.getGroundElevationAt(v.x, v.y, v.z) + 0.1) {
       v.throttleActive = false;
       v.braking = false;
       v.honking = false;
@@ -1496,23 +1504,25 @@ export class VehiclePhysicsSystem {
    */
   private updateVehicleBurnLifecycle(v: VehicleActor, dt: number): void {
     if (v.exploded) return;
-    v.isSmoking = v.hp <= v.maxHp * 0.45;
-    v.isBurning = v.hp <= v.maxHp * 0.2 || v.onFire;
-
-    if (v.hp > 0 && v.isBurning) {
-      v.hp -= 5 * dt;
+    v.isSmoking = vehicleHpRatio(v.hp, v.maxHp) < VEHICLE_SMOKE_HP_RATIO;
+    v.isBurning = v.onFire || v.hp <= 0;
+    // 武器で火が付いた車両は以前どおり操作でき、耐久度が毎秒 5 減る
+    if (v.hp > 0) {
+      if (v.onFire) v.hp -= 5 * dt;
+      v.burnGraceTimer = 0;
+      return;
     }
-    if (v.hp > 0 || v.chainExplosionTimer > 0 || v.bombTimer > 0) return;
+    // 耐久度 0 で炎上する。炎上中は操作できず、導火線の秒数で大爆発する（§8.4）
+    v.onFire = true;
+    if (v.chainExplosionTimer > 0 || v.bombTimer > 0) return;
 
     if (v.burnGraceTimer <= 0) {
-      v.burnGraceTimer = 3.0;
-      v.onFire = true;
-      v.isBurning = true;
+      v.burnGraceTimer = VEHICLE_BURN_FUSE_SEC;
       return;
     }
     v.burnGraceTimer -= dt;
     if (v.burnGraceTimer <= 0) {
-      this.explodeVehicle(v);
+      this.explodeVehicle(v, 'EXPLODE_LARGE', null, false);
     }
   }
 
@@ -1902,6 +1912,8 @@ export class VehiclePhysicsSystem {
       vy: hitNy * maxImpact * 0.35 + v.vy * 0.5,
       paintHex: spec.colorHex,
       kind: 'scrape_spark',
+      impact: maxImpact,
+      z: v.z,
     });
     this.applyVehicleQuadrantDamage(v, hitX, hitY);
     if (maxImpact > 12) {
@@ -2135,6 +2147,41 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 車両同士の衝突の破片イベント（visual_update_daytime_tokyo_spec §8.3）
+   * 両車の平均速度に、それぞれが押し戻される向きを足した向きへ、各車の車体色の破片を飛ばす。
+   * @param a 車両A（法線の始点側）
+   * @param b 車両B
+   * @param col OBB衝突結果（法線は A → B）
+   * @param approachSpeed 接近速度 [m/秒]
+   */
+  private pushCrashDebrisEvents(
+    a: VehicleActor,
+    b: VehicleActor,
+    col: VehicleObbObbCollision,
+    approachSpeed: number,
+  ): void {
+    if (approachSpeed < CRASH_DEBRIS_MIN_SPEED) return;
+    const avgX = (a.vx + b.vx) * 0.5;
+    const avgY = (a.vy + b.vy) * 0.5;
+    const push = approachSpeed * 0.5;
+    for (const [v, sign] of [
+      [a, -1],
+      [b, 1],
+    ] as const) {
+      this.world.recentSparks.push({
+        x: col.contactX,
+        y: col.contactY,
+        vx: avgX + col.nx * push * sign,
+        vy: avgY + col.ny * push * sign,
+        paintHex: VEHICLES[v.category].colorHex,
+        kind: 'crash_debris',
+        impact: approachSpeed,
+        z: v.z,
+      });
+    }
+  }
+
+  /**
    * 戦車衝突時の非戦車車両即破処理。
    * 衝突ペアの一方のみが戦車である場合、相手車両のHPを0にして即座に破壊対象とする。
    * applyVehiclePairDamage の認知的複雑度を10以下に抑えるため分離している。
@@ -2183,6 +2230,7 @@ export class VehiclePhysicsSystem {
     const pairKey = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
     if (this.vehicleDamageCooldowns.has(pairKey)) return;
     this.vehicleDamageCooldowns.set(pairKey, 0.25);
+    this.pushCrashDebrisEvents(a, b, col, approachSpeed);
 
     if (this.tryApplyTankCollisionKill(a, b)) return;
 
@@ -2318,11 +2366,13 @@ export class VehiclePhysicsSystem {
    * @param v 爆発させる車両エンティティ
    * @param explosionClass 爆発規模クラス
    * @param attackerId 爆発を引き起こした攻撃者ID
+   * @param carBomb 車爆弾として扱うか（省略時は EXPLODE_LARGE なら車爆弾）
    */
   explodeVehicle(
     v: VehicleActor,
     explosionClass: ExplosionClass = 'EXPLODE_NORMAL',
     attackerId: string | null = null,
+    carBomb: boolean = explosionClass === 'EXPLODE_LARGE',
   ): void {
     if (v.exploded) return;
     v.exploded = true;
@@ -2350,10 +2400,10 @@ export class VehiclePhysicsSystem {
       resolvedClass,
       120,
       culpritId ?? driverId,
-      explosionClass === 'EXPLODE_LARGE' ? KillCause.CAR_BOMB : KillCause.WEAPON,
+      carBomb ? KillCause.CAR_BOMB : KillCause.WEAPON,
       v.z,
       undefined,
-      explosionClass === 'EXPLODE_LARGE' ? 'car_bomb' : 'vehicle_explosion',
+      carBomb ? 'car_bomb' : 'vehicle_explosion',
     );
   }
 

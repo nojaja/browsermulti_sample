@@ -7,7 +7,6 @@
       "sliceCount": 20,
       "zOffset": 1
     },
-    "generateDamaged": false,
     "bakeUiIcon": true
   },
   "spec": {

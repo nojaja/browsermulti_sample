@@ -199,6 +199,8 @@ export class WorldHudRenderer {
     for (let i = 0; i < count; i++) {
       const mat = new THREE.SpriteMaterial({
         transparent: true,
+        // 高さのかすみ（霧）で HUD のコントラストを下げない（visual_update_daytime_tokyo_spec §3.3）
+        fog: false,
         depthTest: false,
         depthWrite: false,
       });
@@ -218,6 +220,7 @@ export class WorldHudRenderer {
       const mat = new THREE.MeshBasicMaterial({
         map: this.arrowTex,
         transparent: true,
+        fog: false,
         depthTest: false,
         depthWrite: false,
       });
@@ -235,6 +238,7 @@ export class WorldHudRenderer {
     const aimMat = new THREE.MeshBasicMaterial({
       map: this.aimCrosshairTex,
       transparent: true,
+      fog: false,
       depthTest: false,
       depthWrite: false,
     });

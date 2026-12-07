@@ -23,7 +23,7 @@ function makeWorld() {
 }
 
 describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異常', () => {
-  it('3.1 車両ダメージの Stage 0〜5 状態遷移と速度低下・炎上臨界猶予 (2.5〜4.0秒) を満たす', () => {
+  it('3.1 車両ダメージの Stage 0〜5 状態遷移と速度低下・炎上から5秒で大爆発 (§8.4) を満たす', () => {
     const world = makeWorld();
     // 走行中に NPC 車・建物・段差へ衝突して炎上猶予に入らないよう、NPC 交通を止め、
     // 約 200m の平坦な直線道路の西端から東向きに走らせる（4 秒で約 100m 進む）
@@ -67,19 +67,21 @@ describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異
     const stage3Speed = Math.hypot(car.vx, car.vy);
     expect(stage3Speed).toBeLessThanOrEqual(VEHICLES.sports.maxSpeed * 0.8);
 
-    // Stage 4: HP <= 0 -> 炎上臨界 (即爆破せず 2.5〜4.0秒の猶予後に Stage 5 へ)
+    // Stage 4: HP <= 0 -> 炎上 (即爆破せず 5秒後に大爆発して Stage 5 へ)
     car.hp = 0;
     world.step(1 / 60);
     expect(getVehicleDamageStage(car)).toBe(4);
     expect(car.exploded).toBe(false);
-    expect(car.burnGraceTimer).toBeGreaterThanOrEqual(2.4);
+    expect(car.onFire).toBe(true);
+    expect(car.burnGraceTimer).toBeGreaterThan(4.9);
 
-    // 1.5秒経過時はまだ爆発していない
-    for (let i = 0; i < 90; i++) world.step(1 / 60);
+    // 4.5秒経過時はまだ爆発していない
+    for (let i = 0; i < 270; i++) world.step(1 / 60);
     expect(car.exploded).toBe(false);
 
-    // 合計 4.0秒以内には確定爆破して Stage 5 (Wreck) へ遷移する
-    for (let i = 0; i < 160; i++) world.step(1 / 60);
+    // 合計 5.2秒以内には大爆発 (EXPLODE_LARGE) して Stage 5 (Wreck) へ遷移する
+    world.recentExplosions.length = 0;
+    for (let i = 0; i < 40; i++) world.step(1 / 60);
     expect(car.exploded).toBe(true);
     expect(getVehicleDamageStage(car)).toBe(5);
   });

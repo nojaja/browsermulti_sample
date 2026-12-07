@@ -79,17 +79,13 @@ function processSource(source) {
 }
 
 /**
- * 車両の破損・黒焦げ差分の出力
+ * 車両の黒焦げ差分の出力
+ * 破損差分 (<id>_damaged_slices.png) は廃止した。走行中の損傷は凹みシェーダで表す
+ * (visual_update_daytime_tokyo_spec §8.4)。
  * @param {string} id 車両 ID
  * @param {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }} res 通常スライス
- * @param {boolean} generateDamaged 破損差分を作るか（黒焦げ差分は全車種で作る）
  */
-function processVehicleVariants(id, res, generateDamaged) {
-  if (generateDamaged) {
-    const dmg = createDamagedVariant(res.sheet, res.sliceW, res.sliceH, res.sliceCount, 'damaged', 42);
-    writePng(path.join(OUT_ASSETS_DIR, 'vehicles', `${id}_damaged_slices.png`), dmg);
-    addManifest(`assets/vehicles/${id}_damaged_slices.png`, 'vehicle', 'Self-made (Procedural Damage)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px damaged`);
-  }
+function processVehicleVariants(id, res) {
   const burn = createDamagedVariant(res.sheet, res.sliceW, res.sliceH, res.sliceCount, 'burned', 99);
   writePng(path.join(OUT_ASSETS_DIR, 'vehicles', `${id}_burned_slices.png`), burn);
   addManifest(`assets/vehicles/${id}_burned_slices.png`, 'vehicle', 'Self-made (Procedural Burned)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px burned`);
@@ -100,14 +96,12 @@ async function main() {
   ensureDefaultBuildingSources(path.join(SRC_DIR, 'buildings'));
   ensureGrassClumpSource(path.join(SRC_DIR, 'props'));
 
-  // 1. スプライト (assets_src/<cat>/<id>/ の 4面図 + <id>.json) と車両の破損・黒焦げ差分
+  // 1. スプライト (assets_src/<cat>/<id>/ の 4面図 + <id>.json) と車両の黒焦げ差分
   for (const source of readSpriteSources(SRC_DIR, Object.keys(SPRITE_CATEGORIES))) {
     const res = processSource(source);
     if (source.category === 'vehicles') {
-      processVehicleVariants(source.id, res, source.config.generateDamaged);
+      processVehicleVariants(source.id, res);
       const entry = atlasMeta.assets[`vehicles/${source.id}`];
-      // 破損差分の有無をメタに記録し、ゲーム側は車種の固定リストを持たずにメタから読み込む
-      if (source.config.generateDamaged) entry.hasDamaged = true;
       // 灯火位置（灯火マスク <id>_lights.png の塗り。無い種類は立体の前面・後面・屋根から自動）
       entry.lights = buildVehicleLights(source.sheet, source.config, source.lightsMask);
     }

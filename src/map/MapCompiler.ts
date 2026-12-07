@@ -1,4 +1,5 @@
-import { MAPS, type MapId } from './MapSpecs';
+import { placeTrainStations, type RailPath } from '../../domain/rail/trainStations';
+import { MAPS, type MapId, type MapSpec } from './MapSpecs';
 import { DEFAULT_BIOME_SPAWNS } from './MapTopology';
 import {
   BIOME_INDEX,
@@ -1762,21 +1763,51 @@ function markTunnelBlockerPatch(ctx: CompileContext, cx: number, cy: number): vo
 }
 
 /**
+ * 駅の配置に使う線路を集める（環状線・高架の鉄道路線・v3 の rail エッジ）
+ * 環状線は列車が走る経由点そのものを使い、停車区画が列車の経路上に乗るようにする。
+ * @param topology トポロジー
+ * @param tileSize タイルの大きさ [m]
+ * @param trainLoopWaypoints 環状列車の経由点
+ * @returns 線路
+ */
+function collectRailPaths(topology: TopologyData, tileSize: number, trainLoopWaypoints: Point2D[]): RailPath[] {
+  const paths: RailPath[] = [];
+  if (trainLoopWaypoints.length >= 4) paths.push({ points: trainLoopWaypoints, closed: true });
+  for (const net of topology.elevatedNetworks) {
+    const isLine = net.type === 'railway_line' || (net.type === 'railway_loop' && !net.isOuterBoundary);
+    if (!isLine) continue;
+    paths.push({
+      points: net.waypoints.map(([x, y]) => ({ x: (x + 0.5) * tileSize, y: (y + 0.5) * tileSize })),
+      closed: net.type === 'railway_loop',
+    });
+  }
+  for (const p of topology.railPaths ?? []) paths.push(p);
+  return paths;
+}
+
+/**
  * 駅・トンネルブロッカー構築
  * @param ctx コンパイルコンテキスト
- * @param hasCircularTrain 環状鉄道有無
+ * @param topology トポロジー（線路と駅の場所）
  * @param trainLoopWaypoints 環状列車ウェイポイント配列
  * @returns 駅ゾーン配列
- * @description 環状鉄道が有効な場合にコーナーのトンネルブロッカーと南北の駅ゾーンを生成する。
+ * @description 駅はマップの線路と駅ビルの区画から作る（どのマップでも作れる）。環状線があればコーナーにトンネルブロッカーを置く。
  */
 function buildTrainStations(
   ctx: CompileContext,
-  hasCircularTrain: boolean,
+  topology: TopologyData,
   trainLoopWaypoints: Point2D[],
 ): TrainStationZones[] {
-  if (!hasCircularTrain || trainLoopWaypoints.length < 4) return [];
-  const { width, height, tileSize } = ctx;
-  const worldW = width * tileSize;
+  if (trainLoopWaypoints.length >= 4) markLoopTunnelBlockers(ctx);
+  return placeTrainStations(collectRailPaths(topology, ctx.tileSize, trainLoopWaypoints), topology.stationSites ?? []);
+}
+
+/**
+ * 環状線のコーナー（マップの四隅）にトンネルブロッカーを置く
+ * @param ctx コンパイルコンテキスト
+ */
+function markLoopTunnelBlockers(ctx: CompileContext): void {
+  const { width, height } = ctx;
   const railMargin = 3;
   const corners: Array<[number, number]> = [
     [railMargin, railMargin],
@@ -1788,28 +1819,6 @@ function buildTrainStations(
   for (const [cx, cy] of corners) {
     markTunnelBlockerPatch(ctx, cx, cy);
   }
-
-  const topY = (railMargin + 0.5) * tileSize;
-  const botY = (height - railMargin - 0.5) * tileSize;
-  const midX = worldW * 0.5;
-  return [
-    {
-      id: 'station_north',
-      name: '池袋駅',
-      entry: { x: midX - 36, y: topY - 6, w: 20, h: 12 },
-      stop: { x: midX - 4, y: topY - 6, w: 8, h: 12 },
-      platform: { x: midX - 12, y: topY - 8, w: 24, h: 16 },
-      exit: { x: midX + 16, y: topY - 6, w: 20, h: 12 },
-    },
-    {
-      id: 'station_south',
-      name: '品川駅',
-      entry: { x: midX + 16, y: botY - 6, w: 20, h: 12 },
-      stop: { x: midX - 4, y: botY - 6, w: 8, h: 12 },
-      platform: { x: midX - 12, y: botY - 8, w: 24, h: 16 },
-      exit: { x: midX - 36, y: botY - 6, w: 20, h: 12 },
-    },
-  ];
 }
 
 /**
@@ -1822,6 +1831,7 @@ function buildTrainStations(
  * @param blockOverrides Layer 2 街区オーバーライド設定
  * @param manualPatches Layer 3 手動パッチデータ
  * @param mapId マップ識別子
+ * @param specOverride マップファイル側の乱数の種（v3 マップ。省略時は組み込みのマップ一覧から引く）
  * @returns コンパイル済みの都市マップデータ
  */
 export function compileCityMap(
@@ -1829,8 +1839,10 @@ export function compileCityMap(
   blockOverrides: BlockOverrides = { blocks: {} },
   manualPatches: ManualPatches = { patches: [] },
   mapId?: MapId,
+  specOverride?: Pick<MapSpec, 'seed'>,
 ): CityMapData {
-  const spec = MAPS.find((m) => m.id === mapId) ?? MAPS[0];
+  const builtin = MAPS.find((m) => m.id === mapId) ?? MAPS[0];
+  const spec = specOverride ? { ...builtin, ...specOverride } : builtin;
   const resolvedMapId = mapId ?? spec.id;
   const width = topology.gridSize.width;
   const height = topology.gridSize.height;
@@ -1995,7 +2007,7 @@ export function compileCityMap(
     },
   ];
 
-  const trainStations = buildTrainStations(ctx, spec.hasCircularTrain, trainLoopWaypoints);
+  const trainStations = buildTrainStations(ctx, topology, trainLoopWaypoints);
 
   const biomeSpawns = {} as Record<BiomeId, BiomeSpawnConfig>;
   for (const bId of BIOME_LIST) {

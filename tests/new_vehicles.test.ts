@@ -93,31 +93,29 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
 });
 
 describe('車両の破損・黒焦げ差分テクスチャは atlas メタから決める (車種の固定リストを持たない)', () => {
-  it('全車種の黒焦げ差分と、hasDamaged の車種だけ破損差分を読み込む', () => {
+  it('全車種の黒焦げ差分だけを読み込み、破損差分は読み込まない (§8.4 で廃止)', () => {
     const jobs = listVehicleVariantTextures({
-      'vehicles/adtruck': { path: 'a', category: 'vehicle', sliceW: 1, sliceH: 1, sliceCount: 1, hasDamaged: true },
+      'vehicles/adtruck': { path: 'a', category: 'vehicle', sliceW: 1, sliceH: 1, sliceCount: 1 },
       'vehicles/postvan': { path: 'b', category: 'vehicle', sliceW: 1, sliceH: 1, sliceCount: 1 },
       'props/trash_bin': { path: 'c', category: 'prop', sliceW: 1, sliceH: 1, sliceCount: 1 },
     });
     expect(jobs).toEqual([
       { key: 'vehicles/adtruck_burned', url: './assets/vehicles/adtruck_burned_slices.png' },
       { key: 'vehicles/postvan_burned', url: './assets/vehicles/postvan_burned_slices.png' },
-      { key: 'vehicles/adtruck_damaged', url: './assets/vehicles/adtruck_damaged_slices.png' },
     ]);
   });
 
-  it('生成した atlas メタには破損差分を作った車種に hasDamaged が付く', () => {
+  it('生成した atlas メタに hasDamaged は無く、破損差分の画像も生成されていない', () => {
     const assets = JSON.parse(
       fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8'),
     ).assets;
     for (const [key, entry] of Object.entries<{ hasDamaged?: boolean }>(assets)) {
       if (!key.startsWith('vehicles/')) continue;
       const id = key.slice('vehicles/'.length);
-      expect(Boolean(entry.hasDamaged), id).toBe(
-        fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${id}_damaged_slices.png`)),
+      expect(entry.hasDamaged, id).toBeUndefined();
+      expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'vehicles', `${id}_damaged_slices.png`)), id).toBe(
+        false,
       );
     }
-    expect(assets['vehicles/adtruck'].hasDamaged).toBe(true);
-    expect(assets['vehicles/sedan'].hasDamaged).toBe(true);
   });
 });

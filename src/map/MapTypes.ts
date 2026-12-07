@@ -1,3 +1,4 @@
+import type { RailPath, RailPoint } from '../../domain/rail/trainStations';
 import type { MapId } from './MapSpecs';
 
 export type WeaponId =
@@ -237,6 +238,10 @@ export interface TopologyData {
   zones: TopologyZone[];
   /** バイオームごとの車両・NPC出現量設定 */
   biomeSpawns?: BiomeSpawnTable;
+  /** 高架ネットワーク以外の線路（ワールド座標。v3 の rail エッジ）。駅の配置に使う */
+  railPaths?: RailPath[];
+  /** 駅の場所（駅ビルの区画の中心。ワールド座標）。駅の配置に使う */
+  stationSites?: RailPoint[];
 }
 
 export interface BlockOverrideEntry {

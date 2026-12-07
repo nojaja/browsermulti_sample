@@ -1,3 +1,5 @@
+import { RAIL_TEST_MAP, readTestMapProject, TERRAIN_TEST_MAP } from './helpers/testMaps';
+import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 import { describe, expect, it } from 'vitest';
 import { generateCityMap, TileType } from '../src/map/MapData';
 
@@ -26,19 +28,21 @@ describe('MapData (山手線・アリーナプロシージャル都市生成)', 
     expect(map.paintShops.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('東京マップには皇居お濠（WATERタイル）が含まれる', () => {
-    const tokyo = generateCityMap('tokyo');
-    let waterCount = 0;
-    for (let i = 0; i < tokyo.tiles.length; i++) {
-      if (tokyo.tiles[i] === TileType.WATER) waterCount++;
-    }
-    expect(waterCount).toBeGreaterThan(0);
+  it('環状鉄道のあるマップには環状軌道パスが生成される', () => {
+    const map = generateCityMap(RAIL_TEST_MAP);
+    expect(map.trainLoopWaypoints.length).toBeGreaterThanOrEqual(4);
   });
+});
 
-  it('山手線全域マップ (v3: 450x700) には環状軌道パスが生成される', () => {
-    const full = generateCityMap('yamanote_full');
-    expect(full.width).toBe(450);
-    expect(full.height).toBe(700);
-    expect(full.trainLoopWaypoints.length).toBeGreaterThanOrEqual(4);
-  }, 60000);
+describe('v3 マップの spec をマップファイルから読む（組み込みのマップ一覧に依存しない）', () => {
+  it('乱数の種はマップファイルの spec.seed で決まる（同じ種なら同じ、違う種なら建物の高さが変わる）', () => {
+    const project = readTestMapProject(TERRAIN_TEST_MAP);
+    const a = compileV3ProjectToCityMap(project, TERRAIN_TEST_MAP);
+    const b = compileV3ProjectToCityMap(
+      { ...project, spec: { ...project.spec, seed: project.spec.seed + 1 } },
+      TERRAIN_TEST_MAP,
+    );
+    expect(compileV3ProjectToCityMap(project, TERRAIN_TEST_MAP).heights).toEqual(a.heights);
+    expect(Array.from(b.heights)).not.toEqual(Array.from(a.heights));
+  });
 });

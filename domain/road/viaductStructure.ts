@@ -20,6 +20,20 @@ export interface ViaductBarrierSegment {
 }
 
 /** 橋脚の物理判定矩形 */
+/**
+ * 高架の床版の外形（壁高欄の外側の左右の縁。中心線の各点に対応し、高さは路面の標高）
+ * 投影影の桁の縞と、高架下の暗さの判定に使う（visual_update_daytime_tokyo_spec §7.5）。
+ */
+export interface ViaductDeckOutline {
+  /** 左の縁 [x, y, 路面の標高] */
+  left: Array<[number, number, number]>;
+  /** 右の縁 [x, y, 路面の標高] */
+  right: Array<[number, number, number]>;
+}
+
+/** ラーメン橋脚の梁の半幅 [m] */
+export const PORTAL_BEAM_HALF_THICK = 0.7;
+
 export interface ViaductPillarBox {
   x: number;
   y: number;
@@ -28,6 +42,8 @@ export interface ViaductPillarBox {
   zBottom: number;
   zTop: number;
   kind: 'column' | 'portal';
+  /** ラーメン橋脚の梁（左の脚にだけ持たせる。もう一方の脚の中心へ渡す） */
+  beam?: { toX: number; toY: number; zBottom: number; halfThick: number };
 }
 
 /** 地上道路の参照（橋脚種別判定用） */
@@ -121,6 +137,7 @@ function pushOrientedWall(out: number[], p0: Vec2, p1: Vec2, halfThick: number, 
  * @param zAt 中心線点に対応する路面標高取得関数
  * @param outVerts 構造物メッシュ頂点出力先
  * @param outBarriers 壁高欄物理セグメント出力先
+ * @param outDecks 床版の外形の出力先（任意）
  */
 export function emitViaductDeckAndBarriers(
   pts: Vec2[],
@@ -128,12 +145,17 @@ export function emitViaductDeckAndBarriers(
   zAt: (p: Vec2, idx: number) => number,
   outVerts: number[],
   outBarriers: ViaductBarrierSegment[],
+  outDecks?: ViaductDeckOutline[],
 ): void {
   if (pts.length < 2) return;
   const leftInner = offsetPolyline(pts, halfWidth);
   const leftOuter = offsetPolyline(pts, halfWidth + VIADUCT_BARRIER_WIDTH);
   const rightInner = offsetPolyline(pts, -halfWidth);
   const rightOuter = offsetPolyline(pts, -(halfWidth + VIADUCT_BARRIER_WIDTH));
+  outDecks?.push({
+    left: leftOuter.map((p, i): [number, number, number] => [p[0], p[1], zAt(pts[i], i)]),
+    right: rightOuter.map((p, i): [number, number, number] => [p[0], p[1], zAt(pts[i], i)]),
+  });
 
   for (let i = 0; i < pts.length - 1; i++) {
     const z0 = zAt(pts[i], i);
@@ -541,9 +563,18 @@ function placeSinglePillar(
   const beamBottom = Math.max(gz + 4.5, pillarTop - 1.2);
   pushAxisBox(outVerts, leftLeg[0], leftLeg[1], 1.2, 1.2, gz, pillarTop);
   pushAxisBox(outVerts, rightLeg[0], rightLeg[1], 1.2, 1.2, gz, pillarTop);
-  pushOrientedWall(outVerts, leftLeg, rightLeg, 0.7, beamBottom, pillarTop);
+  pushOrientedWall(outVerts, leftLeg, rightLeg, PORTAL_BEAM_HALF_THICK, beamBottom, pillarTop);
   outPillars.push(
-    { x: leftLeg[0], y: leftLeg[1], w: 1.2, d: 1.2, zBottom: gz, zTop: pillarTop, kind: 'portal' },
+    {
+      x: leftLeg[0],
+      y: leftLeg[1],
+      w: 1.2,
+      d: 1.2,
+      zBottom: gz,
+      zTop: pillarTop,
+      kind: 'portal',
+      beam: { toX: rightLeg[0], toY: rightLeg[1], zBottom: beamBottom, halfThick: PORTAL_BEAM_HALF_THICK },
+    },
     { x: rightLeg[0], y: rightLeg[1], w: 1.2, d: 1.2, zBottom: gz, zTop: pillarTop, kind: 'portal' },
   );
 }

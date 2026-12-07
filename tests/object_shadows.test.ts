@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,7 +7,6 @@ import {
   IN_SHADOW_BRIGHTNESS,
   SHADOW_LENGTH_PER_METER,
 } from '../domain/placement/projectedShadow';
-import type { MapProject } from '../domain/schema/mapSchema';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
 import { buildGrassClumpGroup } from '../src/map/ProceduralMeshBuilder';
@@ -51,11 +50,12 @@ describe('車両の投影シャドウ (shadow_sfx_and_casual_controls_spec §1.2
     // 長さ 4m・幅 2m・東向き、接地 (下端 0)、高さ 1.5m
     const poly = computeOrientedBoxShadowPolygon(10, 10, 0, 4, 2, 0, 1.5);
     expect(area(poly)).toBeCloseTo(8 + (4 + 2) * 1.5 * k, 6);
-    expect(Math.max(...poly.map(([x]) => x))).toBeCloseTo(12 + 1.5 * k, 6);
-    expect(Math.min(...poly.map(([x]) => x))).toBeCloseTo(8, 6);
+    // 影は北西 (−X, −Y) へ伸びる
+    expect(Math.min(...poly.map(([x]) => x))).toBeCloseTo(8 - 1.5 * k, 6);
+    expect(Math.max(...poly.map(([x]) => x))).toBeCloseTo(12, 6);
     // ジャンプ中（下端 2m）は足元から離れる
     const air = computeOrientedBoxShadowPolygon(10, 10, 0, 4, 2, 2, 3.5);
-    expect(Math.min(...air.map(([x]) => x))).toBeCloseTo(8 + 2 * k, 6);
+    expect(Math.max(...air.map(([x]) => x))).toBeCloseTo(12 - 2 * k, 6);
   });
 
   it('車両の影は建物と共有の影マテリアルで、車体からはみ出して見える', () => {
@@ -71,9 +71,9 @@ describe('車両の投影シャドウ (shadow_sfx_and_casual_controls_spec §1.2
     const box = new THREE.Box3().setFromBufferAttribute(
       shadow!.geometry.getAttribute('position') as THREE.BufferAttribute,
     );
-    // 東向きの車の前端 (x + L/2) より東へ影が伸びる
-    expect(box.max.x).toBeGreaterThan(car.x + 2.2);
-    expect(box.max.z).toBeGreaterThan(car.y + 1.0);
+    // 東向きの車の後端 (x − L/2) より西、車体の北の縁より北へ影が伸びる
+    expect(box.min.x).toBeLessThan(car.x - 2.2);
+    expect(box.min.z).toBeLessThan(car.y - 1.0);
   });
 });
 
@@ -84,7 +84,7 @@ describe('草の影 (§1.3)', () => {
     mesh!.getMatrixAt(0, m);
     const p = new THREE.Vector3().setFromMatrixPosition(m);
     const s = new THREE.Vector3().setFromMatrixScale(m);
-    expect(p.x).toBeCloseTo(0.65 * 2 * SHADOW_LENGTH_PER_METER * Math.SQRT1_2, 6);
+    expect(p.x).toBeCloseTo(-0.65 * 2 * SHADOW_LENGTH_PER_METER * Math.SQRT1_2, 6);
     expect(s.x).toBeCloseTo(1.4 * 0.9, 6);
   });
 });
@@ -143,7 +143,7 @@ describe('建物の影の反映 (§1.4)', () => {
   });
 
   it('v3 シーン構築は建物と高架の影から影の場を作る', async () => {
-    const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8')) as MapProject;
+    const project = readTestMapProject('shibuya');
     const group = new THREE.Group();
     await populateV3SceneGroup(group, project, { version: '1.0', items: {} }, { includePickupMarkers: false });
     const f = group.userData.shadowField as ReturnType<typeof createShadowField>;

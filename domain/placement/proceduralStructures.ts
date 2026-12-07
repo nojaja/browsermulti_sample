@@ -1,3 +1,4 @@
+import { type ParkTreePlacement, pushParkTreeInBlock } from './parkTrees';
 import {
   CHUNK_METERS,
   type MapNode,
@@ -102,6 +103,9 @@ export interface ProceduralBuildingDescriptor {
   projectingSigns?: ProjectingSignDescriptor[];
 }
 
+/** 木の幹と道路・歩道の外縁との最小の離れ [m]（樹冠が歩道へ少し張り出すのは許す） */
+const PARK_TREE_ROAD_MARGIN = 1.5;
+
 /** 緑地・庭の草パッチ */
 export interface GrassClumpPlacement {
   x: number;
@@ -175,6 +179,8 @@ export interface ProceduralEnvironmentResult {
   waterShoreCurves: WaterShoreCurveDescriptor[];
   dualWaterCells: DualWaterCellDescriptor[];
   grassClumps: GrassClumpPlacement[];
+  /** 公園の木（visual_update_daytime_tokyo_spec §7.2） */
+  parkTrees: ParkTreePlacement[];
   retainingWalls: RetainingWallDescriptor[];
 }
 
@@ -254,6 +260,7 @@ interface EnvOutputAccumulator {
   waterShoreCurves: WaterShoreCurveDescriptor[];
   dualWaterCells: DualWaterCellDescriptor[];
   grassClumps: GrassClumpPlacement[];
+  parkTrees: ParkTreePlacement[];
   retainingWalls: RetainingWallDescriptor[];
   /** マップ全体の配置ブロックの地表種別 [gy][gx]（Dual-Grid をチャンク境界をまたいで求めるため） */
   surfaceGrid: SurfaceKind[][] | null;
@@ -483,6 +490,15 @@ function resolveGroundModuleId(kind: BuildingKind): string {
   return 'ground_shop';
 }
 
+/** 建物の最高高さ（地面から屋上面まで）[m]（visual_update_daytime_tokyo_spec §5.3） */
+export const MAX_BUILDING_HEIGHT = 60;
+/** 中層階 1 階の高さ・最上層（パラペット）の高さ [m] */
+const MID_FLOOR_HEIGHT = 3.2;
+const CROWN_HEIGHT = 1.2;
+/** 事務所ビルのうち高層棟にする割合（ハッシュの剰余）と、足す中層階の階数 */
+const OFFICE_TOWER_MOD = 5;
+const OFFICE_TOWER_EXTRA_FLOORS = 4;
+
 /**
  * 建物の種別と高さ倍率から中層階の階数・モジュールIDを決める
  * @param kind 建物種別
@@ -493,7 +509,8 @@ function resolveGroundModuleId(kind: BuildingKind): string {
 function resolveMidSpec(kind: BuildingKind, heightMultiplier: number, hash: number): { floors: number; moduleId: string } {
   const mult = Math.max(0.5, Math.min(2.5, heightMultiplier));
   if (kind === 'office_building') {
-    return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)), moduleId: 'mid_office' };
+    const tower = Math.floor(hash / 7) % OFFICE_TOWER_MOD === 0 ? OFFICE_TOWER_EXTRA_FLOORS : 0;
+    return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)) + tower, moduleId: 'mid_office' };
   }
   if (kind === 'commercial_building' || kind === 'station_complex') {
     return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_office' };
@@ -568,13 +585,16 @@ function buildBuildingLayers(
   }
 
   const midSpec = resolveMidSpec(kind, heightMultiplier, hash);
-  const midH = midSpec.floors * 3.2;
+  const crownH = roofShape === 'flat_parapet' || roofShape === 'stepped_crown' ? CROWN_HEIGHT : 0;
+  const maxMidFloors = Math.floor((MAX_BUILDING_HEIGHT - (cursorZ - baseZ) - crownH + 1e-6) / MID_FLOOR_HEIGHT);
+  const midFloors = Math.min(midSpec.floors, Math.max(0, maxMidFloors));
+  const midH = midFloors * MID_FLOOR_HEIGHT;
   layers.push({
     role: 'mid',
     moduleId: midSpec.moduleId,
     zBottom: cursorZ,
     height: midH,
-    repeatY: midSpec.floors,
+    repeatY: midFloors,
     insetMeters: kind === 'office_building' ? 0.2 : 0.1,
   });
   cursorZ += midH;
@@ -584,7 +604,7 @@ function buildBuildingLayers(
       role: 'crown',
       moduleId: 'crown_parapet',
       zBottom: cursorZ,
-      height: 1.2,
+      height: CROWN_HEIGHT,
       repeatY: 1,
       insetMeters: roofShape === 'stepped_crown' ? 0.65 : 0.15,
     });
@@ -2047,6 +2067,43 @@ function placeParkBlock(
     18 + (hash % 13),
     project.spec.seed + bx * 17 + by * 31,
   );
+  pushParkTreeInBlock(
+    {
+      cx: wx,
+      cy: wy,
+      size: PLACEMENT_BLOCK_METERS,
+      seed: project.spec.seed,
+      /**
+       * 幹を置いてよい点か
+       * @param x X
+       * @param y Y
+       * @returns 置いてよければ true
+       */
+      isClear: (x, y) => isTreeTrunkClear(project, nodeMap, x, y),
+      /**
+       * 木は公園の地面パッド（地形 + TILE_SURFACE_OFFSET）の上に立てる（影がパッドに埋もれないように）
+       * @param x X
+       * @param y Y
+       * @returns 根元の高さ
+       */
+      groundAt: (x, y) => (surface ? surface.meshHeightAt(x, y) : 0) + TILE_SURFACE_OFFSET,
+    },
+    out.parkTrees,
+  );
+}
+
+/**
+ * 木の幹を置いてよい点か（道路・歩道から草より広く離す）
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param x X
+ * @param y Y
+ * @returns 置いてよければ true
+ */
+function isTreeTrunkClear(project: MapProject, nodeMap: Map<string, MapNode>, x: number, y: number): boolean {
+  if (project.edges.length === 0) return true;
+  const hit = isWorldPointBlockedByGraph(project, nodeMap, x, y);
+  return !hit.blocked && hit.minRoadDist >= hit.minClearance + PARK_TREE_ROAD_MARGIN;
 }
 
 /**
@@ -3003,6 +3060,7 @@ export function buildProceduralEnvironment(
     waterShoreCurves: [],
     dualWaterCells: precomputed?.dualWaterCells ? precomputed.dualWaterCells.slice() : [],
     grassClumps: [],
+    parkTrees: [],
     retainingWalls: includeVisualDetails ? collectRetainingWalls(project, surface) : [],
     surfaceGrid: includeVisualDetails
       ? Array.from({ length: project.spec.chunksY * PLACEMENT_BLOCKS_PER_CHUNK }, () =>
@@ -3045,6 +3103,7 @@ export function buildSurfaceKindGrid(project: MapProject): SurfaceKind[][] {
     waterShoreCurves: [],
     dualWaterCells: [],
     grassClumps: [],
+    parkTrees: [],
     retainingWalls: [],
     surfaceGrid: Array.from({ length: project.spec.chunksY * PLACEMENT_BLOCKS_PER_CHUNK }, () =>
       Array<SurfaceKind>(project.spec.chunksX * PLACEMENT_BLOCKS_PER_CHUNK).fill('plaza'),

@@ -548,6 +548,11 @@ export class ExplosionVfxManager {
   readonly group = new THREE.Group();
   private readonly active: ExplosionVFX[] = [];
   private readonly sharedPlaneGeo = new THREE.PlaneGeometry(1, 1);
+  /**
+   * 事前コンパイル用の爆発（非表示のまま保持する）。マテリアルを破棄しないことで、three.js がシェーダの
+   * プログラムを解放せず、爆発のたびの再コンパイル（引っかかり）を防ぐ（visual_update_daytime_tokyo_spec §2.2）
+   */
+  private warmDummy: ExplosionVFX | null = null;
 
   /**
    * 現在再生中の爆発VFX数を返す。
@@ -595,17 +600,21 @@ export class ExplosionVfxManager {
    * @param compileFn シーンのシェーダーコンパイルを実行するコールバック
    */
   warmUp(compileFn: () => void): void {
-    const dummy = new ExplosionVFX(new THREE.Vector3(0, RENDER_LAYERS.VFX.yOffset, 0), {
-      explosionClass: 'EXPLODE_NORMAL',
-      radius: 5,
-      sharedPlaneGeo: this.sharedPlaneGeo,
-    });
-    this.group.add(dummy.group);
+    if (!this.warmDummy) {
+      this.warmDummy = new ExplosionVFX(new THREE.Vector3(0, RENDER_LAYERS.VFX.yOffset, 0), {
+        explosionClass: 'EXPLODE_NORMAL',
+        radius: 5,
+        sharedPlaneGeo: this.sharedPlaneGeo,
+      });
+      this.group.add(this.warmDummy.group);
+    }
+    const dummy = this.warmDummy;
+    dummy.group.visible = true;
     try {
       compileFn();
     } finally {
-      this.group.remove(dummy.group);
-      dummy.dispose();
+      // 破棄せず非表示で残す（プログラムを保持する）
+      dummy.group.visible = false;
     }
   }
 
@@ -618,6 +627,11 @@ export class ExplosionVfxManager {
       vfx.dispose();
     }
     this.active.length = 0;
+    if (this.warmDummy) {
+      this.group.remove(this.warmDummy.group);
+      this.warmDummy.dispose();
+      this.warmDummy = null;
+    }
     this.sharedPlaneGeo.dispose();
   }
 }

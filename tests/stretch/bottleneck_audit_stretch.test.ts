@@ -1,3 +1,4 @@
+import { PERF_TEST_MAP } from '../helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { BotPathfinder } from '../../src/game/systems/BotPathfinder';
 import { computeVehicleObbContact, isVehicleObbWithinDist } from '../../src/game/systems/VehiclePhysicsSystem';
@@ -14,7 +15,7 @@ function createHeavyWorld(playerCount = 6, extraVehicles = 30, extraPeds = 80): 
   const world = new WorldState(
     {
       mode: 'points',
-      mapId: 'shibuya',
+      mapId: PERF_TEST_MAP,
       targetValue: 100000,
       timeLimitSec: 300,
       copsEnabled: true,

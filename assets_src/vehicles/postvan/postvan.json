@@ -1,7 +1,6 @@
 {
   "sprite": {
     "slicer": "cook",
-    "generateDamaged": false,
     "bakeUiIcon": true
   },
   "credit": {

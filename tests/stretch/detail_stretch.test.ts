@@ -1,3 +1,4 @@
+import { PERF_TEST_MAP } from '../helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
 import { WorldState } from '../../src/game/WorldState';
@@ -13,7 +14,7 @@ function createHeavyWorld(playerCount = 6, extraVehicles = 30, extraPeds = 80): 
   const world = new WorldState(
     {
       mode: 'points',
-      mapId: 'shibuya',
+      mapId: PERF_TEST_MAP,
       targetValue: 100000,
       timeLimitSec: 300,
       copsEnabled: true,
@@ -155,7 +156,7 @@ describe('Detail Profile / サブフェーズ・近距離描画プロファイ�
   it('SpriteStackRenderer.sync 近距離高密度エンティティ (車両40台+歩行者60体) の描画同期負荷', () => {
     const world = new WorldState({
       mode: 'points',
-      mapId: 'shibuya',
+      mapId: PERF_TEST_MAP,
       targetValue: 50000,
       timeLimitSec: 300,
       copsEnabled: false,
