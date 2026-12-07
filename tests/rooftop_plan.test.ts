@@ -1,4 +1,3 @@
-import { readTestMapProject } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import {
   buildProceduralEnvironment,
@@ -27,6 +26,7 @@ import {
   roofFinishOf,
   signedArea,
 } from '../domain/placement/rooftopPlan';
+import { readTestMapProject } from './helpers/testMaps';
 
 type Vec2 = [number, number];
 

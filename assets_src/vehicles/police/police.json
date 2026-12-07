@@ -20,7 +20,13 @@
     "lengthMeters": 4.4,
     "heightMeters": 1.85,
     "specialAction": "siren",
-    "isLawEnforcement": true
+    "isLawEnforcement": true,
+    "classKey": "emergency",
+    "skidSize": "medium",
+    "engineSound": "emergency",
+    "hornSound": "car",
+    "trafficBucket": "police",
+    "syncOrder": 4
   },
   "credit": {
     "author": "リソース作成チーム",

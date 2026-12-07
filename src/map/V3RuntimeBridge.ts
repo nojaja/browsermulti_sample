@@ -11,16 +11,17 @@ import {
   type TerrainSurface,
 } from '../../domain/index';
 import { collectStationSites, type RailPath } from '../../domain/rail/trainStations';
+import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC } from '../../domain/road/signalTiming';
 import type { ViaductDeckOutline, ViaductPillarBox } from '../../domain/road/viaductStructure';
 import {
   type AssetManifest,
   type AssetRenderMode,
   CHUNK_METERS,
   type ChunkSummary,
-  getPlayableWorldBounds,
   type MapEdge,
   type MapNode,
   type MapProject,
+  projectPlayableBounds,
   REGION_CHUNKS,
 } from '../../domain/schema/mapSchema';
 import { compileCityMap, pointInPolygon } from './MapCompiler';
@@ -484,10 +485,20 @@ export function registerV3MapProject(mapId: string, project: MapProject): void {
 
 /**
  * @param mapId マップ ID
- * @returns 登録済みの v3 マップ（未登録なら undefined）
+ * @returns 登録済みの v3 マップ（未登録なら undefined。テスト時は遅延ローダーがあれば読み込む）
  */
 export function getCachedV3MapProject(mapId: string): MapProject | undefined {
-  return v3ProjectCache.get(mapId);
+  const cached = v3ProjectCache.get(mapId);
+  if (cached) return cached;
+  const loader = (globalThis as { __v3TestMapLoader?: (id: string) => MapProject | undefined }).__v3TestMapLoader;
+  if (loader) {
+    const loaded = loader(mapId);
+    if (loaded) {
+      v3ProjectCache.set(mapId, loaded);
+      return loaded;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -1187,7 +1198,7 @@ function applyProceduralTrafficLights(cityMap: CityMapData, project: MapProject)
       x: sig.x,
       y: sig.y,
       radius: sig.radius,
-      cycleSec: sig.isScramble ? 15 : 12,
+      cycleSec: sig.isScramble ? SCRAMBLE_SIGNAL_CYCLE_SEC : SIGNAL_CYCLE_SEC,
       phaseOffsetSec: sig.phaseOffsetSec,
       ...(sig.isScramble ? { isScramble: true } : {}),
     });
@@ -1201,7 +1212,7 @@ function applyProceduralTrafficLights(cityMap: CityMapData, project: MapProject)
       x: node.x,
       y: node.y,
       radius: 24,
-      cycleSec: 15,
+      cycleSec: SCRAMBLE_SIGNAL_CYCLE_SEC,
       phaseOffsetSec: 0,
       isScramble: true,
     });
@@ -1474,7 +1485,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
   };
   // 乱数の種はマップファイルの spec を正とする（組み込みのマップ一覧に無い ID でも同じに動く）
   const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId, { seed: project.spec.seed });
-  const pb = getPlayableWorldBounds(project.spec.chunksX, project.spec.chunksY, Boolean(project.spec.hasBorderPadding));
+  const pb = projectPlayableBounds(project);
   cityMap.playableBounds = pb;
   if (pb.hasBorder) {
     const pw = pb.maxX - pb.minX;

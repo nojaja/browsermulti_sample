@@ -1202,6 +1202,17 @@ export class NpcPedestrianManager {
   }
 
   /**
+   * 距離に関係なく消してよい歩行NPCか（プレイ可能範囲の外で見えない・渡り終えた群衆で見えない）
+   * @param ped - 歩行NPC
+   * @returns 消してよければ true
+   */
+  private isGoneOutOfSight(ped: NpcPedestrian): boolean {
+    if (isOutsidePlayableAndInvisible(this.world, ped.x, ped.y)) return true;
+    // 渡り終えた群衆は見えなくなれば消す（次の人だまりの枠を空ける。visual_update_daytime_tokyo_spec §9.3）
+    return Boolean(ped.crowdRetired) && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y);
+  }
+
+  /**
    * 歩行NPCをデスポーンすべきか判定する
    * 概要: 生存プレイヤーからの最小距離と可視範囲外判定からデスポーン可否を返す
    * 理由: デスポーン判定条件を分離し複雑度を下げるため
@@ -1228,7 +1239,7 @@ export class NpcPedestrianManager {
     const isBusyEmergency =
       ped.state === 'reviving' || ped.state === 'firefighting' || ped.state === 'returning_to_vehicle';
     if (isBusyEmergency) return false;
-    if (isOutsidePlayableAndInvisible(this.world, ped.x, ped.y)) return true;
+    if (this.isGoneOutOfSight(ped)) return true;
     return (
       minDistSq >= PED_DESPAWN_DISTANCE * PED_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
     );
@@ -1311,7 +1322,7 @@ export class NpcPedestrianManager {
 
     switch (ped.state) {
       case 'wait_crosswalk':
-        this.updateWaitCrosswalkPedestrian(ped);
+        this.updateWaitCrosswalkPedestrian(ped, dt);
         break;
       case 'steal_car':
         this.updateStealCarPedestrian(ped, dt);
@@ -1363,8 +1374,11 @@ export class NpcPedestrianManager {
    * 概要: 信号が赤になるか信号から離れたら歩行状態へ戻す
    * 理由: 横断待ち処理を分離し複雑度を下げるため
    * @param ped - 歩行NPC
+   * @param dt - 経過時間（秒）
    */
-  private updateWaitCrosswalkPedestrian(ped: NpcPedestrian): void {
+  private updateWaitCrosswalkPedestrian(ped: NpcPedestrian, dt: number): void {
+    // スクランブル交差点の群衆は歩行者用の青で一斉に渡る（visual_update_daytime_tokyo_spec §9.3）
+    if (this.manager.scrambleCrowd.updateWaiting(ped, dt)) return;
     ped.vx = 0;
     ped.vy = 0;
     const net = this.world.laneNetwork;
@@ -2238,7 +2252,9 @@ export class NpcPedestrianManager {
       return;
     }
 
-    if (this.resolveWalkingCrosswalkOrTurn(ped)) {
+    // 群衆の横断中は横断歩道・信号の判断を飛ばしてまっすぐ渡る（§9.3）
+    const crowdCrossing = this.manager.scrambleCrowd.steerWalker(ped, this.world.roadSurfaces, dt);
+    if (!crowdCrossing && this.resolveWalkingCrosswalkOrTurn(ped)) {
       return;
     }
 

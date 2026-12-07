@@ -1,3 +1,4 @@
+﻿// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GameApp } from '../src/app/GameApp';
 import { InputManager } from '../src/input/InputManager';

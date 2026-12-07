@@ -1,0 +1,186 @@
+/**
+ * カラスの止まり場の候補（visual_update_daytime_tokyo_spec §9.1）
+ *
+ * 陸屋根の屋上（縁の少し内側）と、地上の道路の歩道の中央を候補にする。
+ */
+
+import type { CrowRoost } from '../vfx/crows';
+import type { ProceduralBuildingDescriptor } from './proceduralStructures';
+import { hasFlatRoof } from './rooftopPlan';
+import { roofTopZ } from './roofRings';
+import { frontagePoint, type SidewalkFrontageSample } from './sidewalkFrontage';
+
+/** 屋上の止まり場を縁からこれだけ内側に置く [m] */
+export const CROW_ROOF_EDGE_INSET = 2.8;
+/** 屋上の止まり場を置く屋根の最小の幅 [m] */
+export const CROW_ROOF_MIN_SIZE = 8;
+/** 歩道面の高さ（地面から）[m] */
+const SIDEWALK_TOP = 0.15;
+/** 歩道の止まり場の、歩道面からの高さ [m]（点字ブロックの上面 0.012m より上。足元が埋もれないため） */
+export const CROW_SIDEWALK_LIFT = 0.02;
+/** 歩道の止まり場の、車道側の縁からの位置（歩道の幅に対する割合。中央の点字ブロックの線を避ける） */
+export const CROW_SIDEWALK_OFFSET_RATIO = 0.25;
+
+/**
+ * 屋上の止まり場（陸屋根の最初の構成矩形の東の縁の内側）
+ * @param b 建物
+ * @returns 止まり場（置けなければ null）
+ */
+function roofRoost(b: ProceduralBuildingDescriptor): CrowRoost | null {
+  if (!hasFlatRoof(b)) return null;
+  const part = b.collisionParts[0] ?? { x: b.x, y: b.y, w: b.w, d: b.d };
+  if (Math.min(part.w, part.d) < CROW_ROOF_MIN_SIZE) return null;
+  return { x: part.x + part.w / 2 - CROW_ROOF_EDGE_INSET, y: part.y, z: roofTopZ(b), groundZ: b.baseZ };
+}
+
+/** 止まり場を置ける範囲（プレイ可能範囲。境界チャンクには人も車も来ない） */
+export interface CrowRoostArea {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+/**
+ * カラスの止まり場の候補を集める
+ * @param buildings 建物
+ * @param frontage 歩道沿いの点
+ * @param groundAt 地面の高さ
+ * @param area 置ける範囲（省略時はどこでも）
+ * @returns 候補
+ */
+export function collectCrowRoostCandidates(
+  buildings: readonly ProceduralBuildingDescriptor[],
+  frontage: readonly SidewalkFrontageSample[],
+  groundAt: (x: number, y: number) => number,
+  area?: CrowRoostArea,
+): CrowRoost[] {
+  const out: CrowRoost[] = [];
+  for (const b of buildings) {
+    const r = roofRoost(b);
+    if (r) out.push(r);
+  }
+  for (const s of frontage) {
+    const p = frontagePoint(s, s.sidewalkWidth * CROW_SIDEWALK_OFFSET_RATIO);
+    const g = groundAt(p.x, p.y);
+    out.push({ x: p.x, y: p.y, z: g + SIDEWALK_TOP + CROW_SIDEWALK_LIFT, groundZ: g });
+  }
+  if (!area) return out;
+  return out.filter((c) => c.x >= area.minX && c.x <= area.maxX && c.y >= area.minY && c.y <= area.maxY);
+}
+
+/** ビルの間の止まり場を探す格子の間隔 [m] */
+export const CROW_GAP_STEP = 6;
+/** ビルの間の止まり場は建物からこれだけ離す [m]（ある程度の隙間がある所だけ） */
+export const CROW_GAP_CLEARANCE = 1.5;
+/** この距離以内に 2 棟以上の建物があれば「ビルの間」とみなす [m] */
+export const CROW_GAP_NEIGHBOR_RADIUS = 9;
+/** 地面から浮かせる高さ [m] */
+const GAP_LIFT = 0.02;
+/** 建物の検索格子の大きさ [m] */
+const GAP_GRID = 20;
+
+/** 車道・歩道の判定 */
+export interface CrowGapSurfaces {
+  isRoad(x: number, y: number): boolean;
+  isSidewalk(x: number, y: number): boolean;
+}
+
+/** 検索格子に入れる建物の衝突矩形 */
+interface GapPart {
+  building: number;
+  x: number;
+  y: number;
+  hw: number;
+  hd: number;
+}
+
+/**
+ * 建物の衝突矩形を検索格子に入れる
+ * @param buildings 建物
+ * @returns 格子 → 矩形
+ */
+function indexParts(buildings: readonly ProceduralBuildingDescriptor[]): Map<string, GapPart[]> {
+  const grid = new Map<string, GapPart[]>();
+  buildings.forEach((b, building) => {
+    for (const p of b.collisionParts) addPartToGrid(grid, { building, x: p.x, y: p.y, hw: p.w / 2, hd: p.d / 2 });
+  });
+  return grid;
+}
+
+/**
+ * 衝突矩形を、近くの判定に使う格子（周りの半径の分を広げる）すべてに入れる
+ * @param grid 格子 → 矩形
+ * @param part 衝突矩形
+ */
+function addPartToGrid(grid: Map<string, GapPart[]>, part: GapPart): void {
+  const r = CROW_GAP_NEIGHBOR_RADIUS;
+  const gx1 = Math.floor((part.x + part.hw + r) / GAP_GRID);
+  const gy1 = Math.floor((part.y + part.hd + r) / GAP_GRID);
+  for (let gx = Math.floor((part.x - part.hw - r) / GAP_GRID); gx <= gx1; gx++) {
+    for (let gy = Math.floor((part.y - part.hd - r) / GAP_GRID); gy <= gy1; gy++) {
+      const key = `${gx},${gy}`;
+      const list = grid.get(key);
+      if (list) list.push(part);
+      else grid.set(key, [part]);
+    }
+  }
+}
+
+/**
+ * 点がビルの間の空き地か（建物から十分離れ、近くに 2 棟以上）
+ * @param x X
+ * @param y Y
+ * @param parts 近くの衝突矩形
+ * @returns 空き地なら true
+ */
+function isGapPoint(x: number, y: number, parts: readonly GapPart[]): boolean {
+  const near = new Set<number>();
+  for (const p of parts) {
+    const d = Math.hypot(Math.max(0, Math.abs(x - p.x) - p.hw), Math.max(0, Math.abs(y - p.y) - p.hd));
+    if (d < CROW_GAP_CLEARANCE) return false;
+    if (d <= CROW_GAP_NEIGHBOR_RADIUS) near.add(p.building);
+  }
+  return near.size >= 2;
+}
+
+/**
+ * ビルの間のある程度隙間がある地面（路地・空き地）の止まり場の候補（Phase 7 フィードバック）
+ * @param buildings 建物
+ * @param surfaces 車道・歩道の判定
+ * @param groundAt 地面の高さ
+ * @param area 置ける範囲（省略時はどこでも）
+ * @returns 候補
+ */
+export function collectGapRoosts(
+  buildings: readonly ProceduralBuildingDescriptor[],
+  surfaces: CrowGapSurfaces,
+  groundAt: (x: number, y: number) => number,
+  area?: CrowRoostArea,
+): CrowRoost[] {
+  const grid = indexParts(buildings);
+  const out: CrowRoost[] = [];
+  /**
+   * 点が候補になるか
+   * @param x X
+   * @param y Y
+   * @param parts 近くの衝突矩形
+   * @returns 候補なら true
+   */
+  const accepts = (x: number, y: number, parts: readonly GapPart[]): boolean =>
+    (!area || (x >= area.minX && x <= area.maxX && y >= area.minY && y <= area.maxY)) &&
+    !surfaces.isRoad(x, y) &&
+    !surfaces.isSidewalk(x, y) &&
+    isGapPoint(x, y, parts);
+  for (const [key, parts] of grid) {
+    const [gx, gy] = key.split(',').map(Number);
+    for (let x = gx * GAP_GRID + CROW_GAP_STEP / 2; x < (gx + 1) * GAP_GRID; x += CROW_GAP_STEP) {
+      for (let y = gy * GAP_GRID + CROW_GAP_STEP / 2; y < (gy + 1) * GAP_GRID; y += CROW_GAP_STEP) {
+        if (!accepts(x, y, parts)) continue;
+        const g = groundAt(x, y);
+        out.push({ x, y, z: g + GAP_LIFT, groundZ: g });
+      }
+    }
+  }
+  return out;
+}

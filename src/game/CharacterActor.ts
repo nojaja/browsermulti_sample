@@ -632,6 +632,21 @@ export class NpcPedestrianActor extends CharacterActor {
   fleeOriginY?: number;
   /** 横断歩道を渡っている（渡ろうとしている）向き [rad]（npc_vehicle_ai_spec.md §7.6） */
   crossingAngle?: number | null;
+  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo_spec §9.3）: 待っている（向かっている）信号の ID */
+  crowdSignalId?: string | null;
+  /** 群衆の横断の進み具合（null = 待っている・向かっている、pending = 歩き出した、entered = 車道に出た） */
+  crowdCrossing?: 'pending' | 'entered' | 'done' | null;
+  /** 群衆の人だまりの位置 */
+  crowdTargetX?: number;
+  crowdTargetY?: number;
+  /** 群衆の渡る向き [rad] */
+  crowdHeading?: number;
+  /** 歩行者用の青になってから歩き出すまでの残りの遅れ [s] */
+  crowdDelay?: number;
+  /** 群衆の横断を始めてからの時間 [s] */
+  crowdTimer?: number;
+  /** 群衆として渡り終えた（どのプレイヤーにも見えなくなったら消す） */
+  crowdRetired?: boolean;
   avoidSide?: -1 | 1;
   avoidTimer?: number;
 

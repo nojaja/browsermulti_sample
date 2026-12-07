@@ -20,7 +20,7 @@
     "handbrakeSlide": 0.35,
     "skidThreshold": 0.65,
     "antiStrength": 0.65,
-    "colorHex": "#f1f5f9",
+    "colorHex": "#ec96be",
     "widthMeters": 3,
     "lengthMeters": 7.9,
     "heightMeters": 3.5,
@@ -33,6 +33,12 @@
       "rolloff": 1,
       "maxDistance": 60,
       "randomStart": true
-    }
+    },
+    "classKey": "standard",
+    "skidSize": "huge",
+    "engineSound": "truck",
+    "hornSound": "truck",
+    "trafficBucket": "bad_car",
+    "syncOrder": 18
   }
 }

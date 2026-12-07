@@ -435,7 +435,10 @@ describe('§5 車線・中央線の描画ルール', () => {
   });
 
   it('4車線道路 (R2_4L) の中央線は全区間が実線になる', () => {
-    const mesh = buildRoadNetworkGeometry([node('a', 0, 0), node('b', 100, 0)], [edge('ab', 'a', 'b', { roadProfile: 'R2_4L' })]);
+    const mesh = buildRoadNetworkGeometry(
+      [node('a', 0, 0), node('b', 100, 0)],
+      [edge('ab', 'a', 'b', { roadProfile: 'R2_4L' })],
+    );
     // 破線だと 3m ごとに 3m の空白が生じるため、1m 刻みの区間に全て頂点があれば実線
     const buckets = new Set<number>();
     for (let i = 0; i + 8 < mesh.layer2LineVertices.length; i += 9) {

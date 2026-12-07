@@ -1,7 +1,7 @@
-import { readTestMapProject } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment, MAX_BUILDING_HEIGHT } from '../domain/placement/proceduralStructures';
 import { roofTopZ } from '../domain/placement/roofRings';
+import { readTestMapProject } from './helpers/testMaps';
 
 /**
  * テスト専用マップの建物の高さ（地面から屋上面まで）
@@ -23,5 +23,4 @@ describe('建物の高さの上限（visual_update_daytime_tokyo_spec §5.3）',
     expect(Math.max(...hs)).toBeLessThanOrEqual(MAX_BUILDING_HEIGHT + 1e-6);
     expect(Math.max(...hs)).toBeGreaterThan(50);
   });
-
 });

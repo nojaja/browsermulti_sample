@@ -40,18 +40,19 @@ jobs:
           sparse-checkout: |
             assets/sfx
             assets/bgm
+            assets/v3
           sparse-checkout-cone-mode: false
 
       - name: Restore pre-placed assets from gh-pages
         run: |
           if [ -d "_gh_pages/assets" ]; then
-            for dir in sfx bgm; do
+            for dir in sfx bgm v3; do
               if [ -d "_gh_pages/assets/$dir" ]; then
                 mkdir -p "public/assets/$dir"
                 rsync -a "_gh_pages/assets/$dir/" "public/assets/$dir/"
               fi
             done
-            echo "Restored pre-placed audio assets (sfx/bgm) from gh-pages branch."
+            echo "Restored pre-placed assets (sfx/bgm/v3) from gh-pages branch."
             if [ -d "public/assets/sfx" ]; then
               echo "Restored SFX files:"
               ls -1 public/assets/sfx
@@ -71,7 +72,11 @@ jobs:
         run: npm ci
 
       - name: Generate assets
-        run: npm run assets:generate
+        run: |
+          npm run assets:generate
+          if [ -f "assets_src/kenney_city-kit-roads.zip" ] && [ -f "assets_src/kenney_city-kit-commercial_2.1.zip" ]; then
+            npm run assets:models
+          fi
 
       - name: Run CI quality gates
         run: npm run qa:ci

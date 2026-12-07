@@ -1,4 +1,3 @@
-import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ROAD_BASE_COLOR_HEX } from '../domain/road/roadMarkings';
@@ -7,6 +6,7 @@ import {
   createRoadLayerMaterials,
   splitColoredTrianglesByChunk,
 } from '../src/map/RoadSurfaceLayers';
+import { readTestMapProject } from './helpers/testMaps';
 
 /**
  * 三角形 1 枚（[x, 高さ, y] × 3）

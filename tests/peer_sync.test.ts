@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_COLORS } from '../src/game/constants';
-import { WorldState } from '../src/game/WorldState';
+import type { WorldState } from '../src/game/WorldState';
 import { decodeSnapshotPacket, encodeSnapshotPacket } from '../src/net/BinaryProtocol';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
@@ -16,14 +17,7 @@ import { computeRadarIndicators } from '../src/ui/RadarIndicator';
 
 describe('PeerSync (ホストスナップショット構築 & ゲスト補間)', () => {
   it('WorldState からプレイヤーと車両の SnapshotEntity 一覧を構築できる', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.addPlayer('p1', 'Alice', false);
     world.spawnVehicle('compact', 60, 60, 0);
     const entities = buildHostSnapshotEntities(world);
@@ -53,22 +47,14 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('Bot を含むホスト・ゲスト構成でスナップショットが正しいゲストプレイヤーに適用される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     hostWorld.addPlayer('p1', 'Host', false, 0);
     hostWorld.addPlayer('bot_1', 'Bot-1', true);
     hostWorld.addPlayer('bot_2', 'Bot-2', true);
     const hostGuest = hostWorld.addPlayer('guest_1', 'Guest-guest_1', false);
 
     // ゲスト側も同じプレイヤー順で初期化
-    const guestWorld = new WorldState(cfg);
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     for (const p of hostWorld.players.values()) {
       guestWorld.addPlayer(p.id, p.name, p.isBot, p.colorIndex);
     }
@@ -95,16 +81,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('ホスト側で車両が削除・追加されても車両の位置と車種がズレずに同期される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
 
     hostWorld.spawnVehicle('compact', 40, 40, 0);
     hostWorld.spawnVehicle('taxi', 60, 60, 0);
@@ -137,15 +115,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('プレイヤー固有の colorIndex に基づいてランキング表示色が解決される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const world = new WorldState(cfg);
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.addPlayer('p1', 'Host', false, 0);
     world.addPlayer('guest_1', 'Guest', false, 4);
 
@@ -154,15 +124,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('ホストの試合終了ペイロードをゲストへ適用すると勝者・スコア・終了状態が同期される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     hostWorld.addPlayer('p1', 'Host', false, 0);
     hostWorld.addPlayer('guest_1', 'Guest', false, 1);
 
@@ -171,7 +133,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
 
     const payload = buildMatchEndPayload(hostWorld);
 
-    const guestWorld = new WorldState(cfg);
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     guestWorld.addPlayer('p1', 'Host', false, 0);
     guestWorld.addPlayer('guest_1', 'Guest', false, 1);
 
@@ -183,16 +145,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('8種類を超える全車種(taxi, tank, hansya_car 等)が正しく同期される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
 
     const taxi = hostWorld.spawnVehicle('taxi', 40, 50, 0);
     const tank = hostWorld.spawnVehicle('tank', 60, 70, 0);
@@ -207,15 +161,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('他プレイヤーが乗車中の車両に乗り込むと元のプレイヤーを降ろして乗車できる', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const world = new WorldState(cfg);
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
     const car = world.spawnVehicle('sedan', 100, 100, 0);
@@ -238,15 +184,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('複数プレイヤーが同じ colorIndex(0) を指定してもプレイヤー毎に重複しない色が割り当てられる', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const world = new WorldState(cfg);
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const p1 = world.addPlayer('p1', 'Host', false, 0);
     const g1 = world.addPlayer('guest_1', 'Guest1', false, 0);
     const g2 = world.addPlayer('guest_2', 'Guest2', false, 0);
@@ -263,16 +201,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('ホスト側で削除・AOI外になった車両がゲスト側の WorldState からも削除される（空スナップショット時は維持）', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     hostWorld.addPlayer('p1', 'Host', false, 0);
     guestWorld.addPlayer('p1', 'Host', false, 0);
     hostWorld.spawnVehicle('sedan', 60, 60, 0);
@@ -293,23 +223,17 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('ホスト側でゲストが武器ピックアップを取得・装備すると、ゲスト側の武器一覧・装備インデックス・ピックアップ状態が同期される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     hostWorld.addPlayer('p1', 'Host', false, 0);
     const hostGuest = hostWorld.addPlayer('guest_1', 'Guest1', false, 1);
     guestWorld.addPlayer('p1', 'Host', false, 0);
     guestWorld.addPlayer('guest_1', 'Guest1', false, 1);
 
     // ホスト側で武器ピックアップ位置にゲストを移動してステップ実行し武器取得
-    const weaponPk = hostWorld.pickups.find((pk) => pk.kind === 'weapon' && pk.weaponId)!;
+    const weaponPk = { id: 'pk_sync_test', x: 80, y: 80, kind: 'weapon' as const, weaponId: 'smg' as const, respawnTimer: 0 };
+    hostWorld.pickups.push(weaponPk);
+    guestWorld.pickups.push({ ...weaponPk });
     hostGuest.x = weaponPk.x;
     hostGuest.y = weaponPk.y;
     hostWorld.step(1 / 60);
@@ -335,16 +259,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('ホスト側の各種弾丸（銃弾・ロケット・火炎放射等）がスナップショット経由でゲスト側の world.projectiles に同期される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     hostWorld.addPlayer('p1', 'Host', false, 0);
     guestWorld.addPlayer('p1', 'Host', false, 0);
 
@@ -420,16 +336,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('歩行者NPCの位置・役割・生死・削除がバイナリスナップショット経由でゲストへ同期される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     hostWorld.addPlayer('p1', 'Host', false, 0);
     guestWorld.addPlayer('p1', 'Host', false, 0);
 
@@ -459,16 +367,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('車両のクラクション状態 (honking) がバイナリスナップショット経由でゲストへ同期される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const hostVeh = hostWorld.spawnVehicle('sedan', 40, 40, 0);
     hostVeh.honking = true;
 
@@ -486,16 +386,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('プレイヤーの死亡状態 (alive=false & respawnTimer>0)・気絶 (stunTimer)・死体 (playerCorpses) がゲストへ同期される', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const pHost = hostWorld.addPlayer('p1', 'Host', false, 0);
     hostWorld.addPlayer('guest_1', 'Guest', false, 1);
     guestWorld.addPlayer('p1', 'Host', false, 0);
@@ -530,16 +422,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
 
   it('グレネード投擲の高度 (0.25m 精度)・isThrowable・爆破等VFXイベント・fireZones・hazards が同期される', async () => {
     const peerSync = await import('../src/net/PeerSync');
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
 
     // 1. グレネード投擲 (z=1.25m) が 0.25m 精度・isThrowable=true でスナップショット同期される
     hostWorld.projectiles.push({
@@ -630,16 +514,8 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     expect(guestWorld.hazards[0].kind).toBe('mine');
   });
   it('車両の損傷状態（耐久度・凹み・炎上・導火線）がゲストへ同期され、直った車両は無傷に戻る (§8.4)', () => {
-    const cfg = {
-      mode: 'points' as const,
-      mapId: 'shibuya' as const,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
-    const hostWorld = new WorldState(cfg);
-    const guestWorld = new WorldState(cfg);
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     hostWorld.vehicles.clear();
     guestWorld.vehicles.clear();
     hostWorld.spawnVehicle('sedan', 60, 60, 0);

@@ -1,7 +1,7 @@
-import { RAIL_TEST_MAP, readTestMapProject, TERRAIN_TEST_MAP } from './helpers/testMaps';
-import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 import { describe, expect, it } from 'vitest';
 import { generateCityMap, TileType } from '../src/map/MapData';
+import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
+import { RAIL_TEST_MAP, readTestMapProject, TERRAIN_TEST_MAP } from './helpers/testMaps';
 
 describe('MapData (山手線・アリーナプロシージャル都市生成)', () => {
   it('指定したマップIDのサイズ通りに決定論的マップを生成する', () => {

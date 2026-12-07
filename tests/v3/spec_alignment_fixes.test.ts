@@ -407,7 +407,9 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
       ],
     });
     const env = buildProceduralEnvironment(project);
-    const diagWithSign = env.buildings.find((b) => b.footprintPolygon && b.projectingSigns && b.projectingSigns.length > 0);
+    const diagWithSign = env.buildings.find(
+      (b) => b.footprintPolygon && b.projectingSigns && b.projectingSigns.length > 0,
+    );
     expect(diagWithSign).toBeDefined();
     const sign = diagWithSign!.projectingSigns![0] as { angleRad?: number };
     expect(sign.angleRad).toBeDefined();
@@ -875,7 +877,8 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
     // 2線(R1_2L)のトンネル開口幅は (3.6 + 1.2) * 2 = 9.6m で余裕を持って接続されること
     const walls = station!.layers.filter((l) => l.customBox);
     expect(walls).toHaveLength(2);
-    const innerGap = Math.abs(walls[0].customBox!.y - walls[1].customBox!.y) - (walls[0].customBox!.d + walls[1].customBox!.d) * 0.5;
+    const innerGap =
+      Math.abs(walls[0].customBox!.y - walls[1].customBox!.y) - (walls[0].customBox!.d + walls[1].customBox!.d) * 0.5;
     expect(innerGap).toBeCloseTo(9.6, 1);
   });
 

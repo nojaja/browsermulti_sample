@@ -1,9 +1,11 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { CameraController, computeExplosionShakeAmplitude } from '../src/engine/CameraController';
-import { WorldState } from '../src/game/WorldState';
+import type { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
  * テスト用ワールド生成
@@ -13,14 +15,7 @@ import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
  * @returns テスト用に初期化された WorldState インスタンス
  */
 function makeWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
 }
 
 describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理・連鎖爆破', () => {

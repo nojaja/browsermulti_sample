@@ -1,3 +1,5 @@
+import type { EntrancePlacement } from '../../domain/placement/streetDressing';
+import type { LaneClosure } from '../../domain/road/constructionSites';
 import type { LaneNetwork } from '../../domain/road/laneNetwork';
 import type { RoadSurfaceQuery } from '../../domain/road/walkSurface';
 import type { BiomeId, BiomeSpawnConfig, CityMapData, HansyaZone, MapZone, TileType } from '../map/MapData';
@@ -16,6 +18,12 @@ export type NpcPedestrian = NpcPedestrianActor;
 
 export interface INpcVehicleManager {
   readonly pedestrians: NpcPedestrian[];
+  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo_spec §9.3） */
+  readonly scrambleCrowd: {
+    updateWaiting(ped: NpcPedestrian, dt: number): boolean;
+    steerWalker(ped: NpcPedestrian, surfaces: RoadSurfaceQuery | null, dt: number): boolean;
+    ambientReserve(): number;
+  };
   readonly policeSpottingPlayer: Map<string, boolean>;
   readonly emergencyManager: {
     dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleActor | null;
@@ -285,6 +293,12 @@ export interface IWorldState {
   readonly mapQuery: MapCollisionQuery;
   /** v3 マップの車線ネットワーク（旧タイルマップは null） */
   readonly laneNetwork: LaneNetwork | null;
+  /** 工事で塞いだ車線の区間（車線 ID → 弧長の区間） */
+  readonly laneClosures?: Map<string, LaneClosure[]>;
+  /** 店の入口（日除けの下の扉。歩行者 NPC が出てくる。Phase 7 フィードバック） */
+  readonly streetEntrances?: readonly EntrancePlacement[];
+  /** スクランブル交差点の群衆の波を作るか */
+  readonly crowdWaveEnabled?: boolean;
   /** v3 マップの地上の車道・歩道の範囲（歩行者の判定。旧タイルマップは null） */
   readonly roadSurfaces: RoadSurfaceQuery | null;
   readonly npcManager: INpcVehicleManager;

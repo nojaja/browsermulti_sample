@@ -1,3 +1,4 @@
+﻿// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { InputManager } from '../src/input/InputManager';
 import { TouchOverlay } from '../src/input/TouchOverlay';

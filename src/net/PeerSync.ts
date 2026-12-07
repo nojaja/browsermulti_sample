@@ -1,6 +1,13 @@
 import { VEHICLE_SMOKE_HP_RATIO, vehicleHpRatio } from '../../domain/vfx/vehicleDamageVfx';
 import { NpcPedestrianActor } from '../game/CharacterActor';
-import { PLAYER_COLORS, type TireCoatCode, type VehicleCategory, WEAPONS, type WeaponId } from '../game/constants';
+import {
+  PLAYER_COLORS,
+  type TireCoatCode,
+  VEHICLES,
+  type VehicleCategory,
+  WEAPONS,
+  type WeaponId,
+} from '../game/constants';
 import type { NpcPedRole } from '../game/npc/NpcTypes';
 import { getVehicleClassKey, type VehicleActor } from '../game/VehicleActor';
 import type {
@@ -74,30 +81,7 @@ const WEAPON_IDS: WeaponId[] = [
   'electro_gun',
 ];
 
-const VEHICLE_CATEGORIES: VehicleCategory[] = [
-  'compact',
-  'sedan',
-  'sports',
-  'truck',
-  'police',
-  'ambulance',
-  'firetruck',
-  'swat',
-  'train',
-  'bus',
-  'taxi',
-  'tv_van',
-  'agent_car',
-  'tank',
-  'apc',
-  'land_roamer',
-  'armed_land_roamer',
-  'hansya_car',
-  // 追加車種は末尾に足す（既存車種のスナップショット種別コードを変えないため）
-  'adtruck',
-  'kei_truck',
-  'postvan',
-];
+const VEHICLE_CATEGORIES: VehicleCategory[] = Object.keys(VEHICLES) as VehicleCategory[];
 
 /**
  * 処理名: 車両種別コード判定

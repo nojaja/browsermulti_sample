@@ -1,8 +1,9 @@
 import { type CrosswalkArea, isInCrosswalk, type LaneNetwork } from '../../../domain/road/laneNetwork';
+import { pedestrianLampAt } from '../../../domain/road/signalTiming';
 import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
 import type { CityMapData } from '../../map/MapData';
 import type { NpcPedestrian } from '../WorldTypes';
-import { findTrafficLightAt, getTrafficLightState, isScramblePedestrianPhase } from './RoadNavigation';
+import { findTrafficLightAt } from './RoadNavigation';
 
 /**
  * 歩行者の道路の歩き方と市民の逃走（npc_vehicle_ai_spec.md §7.6）
@@ -106,8 +107,8 @@ function findCrosswalkAt(net: LaneNetwork, x: number, y: number, margin = 0): Cr
 export function isPedestrianGreen(map: CityMapData, cw: CrosswalkArea, elapsedSec: number): boolean {
   const tl = findTrafficLightAt(map, cw.x, cw.y);
   if (!tl) return true;
-  if (tl.isScramble) return isScramblePedestrianPhase(tl, elapsedSec);
-  return getTrafficLightState(tl, elapsedSec, cw.angle) === 'red';
+  // 点滅中は渡り始めない（日本の歩行者信号）
+  return pedestrianLampAt(tl, elapsedSec, cw.angle) === 'walk';
 }
 
 /**

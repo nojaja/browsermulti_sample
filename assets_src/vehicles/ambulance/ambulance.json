@@ -16,10 +16,16 @@
     "skidThreshold": 0.55,
     "antiStrength": 0.8,
     "colorHex": "#f8fafc",
-    "widthMeters": 2.1,
-    "lengthMeters": 4.8,
-    "heightMeters": 2,
-    "specialAction": "siren_heal"
+    "widthMeters": 2.2,
+    "lengthMeters": 5.3,
+    "heightMeters": 2.5,
+    "specialAction": "siren_heal",
+    "classKey": "emergency",
+    "skidSize": "big",
+    "engineSound": "emergency",
+    "hornSound": "car",
+    "trafficBucket": "none",
+    "syncOrder": 5
   },
   "credit": {
     "author": "リソース作成チーム",

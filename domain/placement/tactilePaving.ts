@@ -1,0 +1,126 @@
+/**
+ * 点字ブロック（視覚障害者誘導用ブロック。Phase 7 フィードバック）
+ *
+ * 地上の道路の歩道の中央に、黄色の線状ブロック（誘導）を道路に沿って並べ、
+ * 歩道が途切れる両端（交差点・横断歩道の手前）には点状ブロック（警告）を置く。
+ */
+
+import type { MapProject } from '../schema/mapSchema';
+import { frontagePoint, type SidewalkFrontageSample, sampleSidewalkFrontage } from './sidewalkFrontage';
+
+/** 並べる間隔 [m] */
+export const TACTILE_STEP = 1;
+/** 線状ブロックの幅 [m]（ブロック 1 枚 = 30cm） */
+export const TACTILE_LINE_WIDTH = 0.3;
+/** 点状ブロックの大きさ（道路に沿った長さ・横幅）[m] */
+export const TACTILE_DOT_LENGTH = 0.6;
+export const TACTILE_DOT_WIDTH = 0.9;
+/** 点字ブロックを置く最小の歩道の幅 [m] */
+export const TACTILE_MIN_SIDEWALK = 2;
+/** 交差点側の両端から空ける距離 [m] */
+const TACTILE_END_MARGIN = 1;
+/** 歩道面の高さ（地面から）[m] */
+const SIDEWALK_TOP = 0.15;
+/** 歩道面から浮かせる高さ [m]（ちらつき防止） */
+const TACTILE_LIFT = 0.012;
+/** 隣の点とこれより離れたら並びを切る [m]（急な曲がりで斜めに伸びたブロックを作らない） */
+export const TACTILE_MAX_GAP = 1.8;
+/** 続いた並びとみなす最小の枚数 */
+const MIN_RUN = 3;
+
+/** 点字ブロック 1 枚（道路に沿った矩形） */
+export interface TactileTile {
+  kind: 'line' | 'dot';
+  x: number;
+  y: number;
+  z: number;
+  /** 道路に沿った向き [rad] */
+  angle: number;
+  /** 道路に沿った長さ [m] */
+  length: number;
+  /** 横幅 [m] */
+  width: number;
+}
+
+/** 歩道の判定 */
+export interface TactileSurfaces {
+  isSidewalk(x: number, y: number): boolean;
+}
+
+/**
+ * 歩道の中央が歩道の範囲に入る点の続いた並び（エッジの片側ごと）
+ * @param samples 歩道沿いの点
+ * @param surfaces 歩道の判定
+ * @returns 並び
+ */
+function collectRuns(samples: readonly SidewalkFrontageSample[], surfaces: TactileSurfaces): SidewalkFrontageSample[][] {
+  const runs: SidewalkFrontageSample[][] = [];
+  let run: SidewalkFrontageSample[] = [];
+  let key = '';
+  let prev = { x: Number.NaN, y: Number.NaN };
+  for (const s of samples) {
+    const k = `${s.edgeId}:${s.side}`;
+    const p = frontagePoint(s, s.sidewalkWidth / 2);
+    const ok = s.sidewalkWidth >= TACTILE_MIN_SIDEWALK && surfaces.isSidewalk(p.x, p.y);
+    const gap = Math.hypot(p.x - prev.x, p.y - prev.y);
+    const jump = Number.isNaN(gap) || gap > TACTILE_MAX_GAP;
+    if (k !== key || !ok || jump) {
+      if (run.length >= MIN_RUN) runs.push(run);
+      run = [];
+      key = k;
+    }
+    if (ok) run.push(s);
+    prev = p;
+  }
+  if (run.length >= MIN_RUN) runs.push(run);
+  return runs;
+}
+
+/**
+ * 1 つの並びの点字ブロック
+ * @param run 並び
+ * @param groundAt 地面の高さ
+ * @param out 出力先
+ */
+function pushRun(
+  run: readonly SidewalkFrontageSample[],
+  groundAt: (x: number, y: number) => number,
+  out: TactileTile[],
+): void {
+  const pts = run.map((s) => frontagePoint(s, s.sidewalkWidth / 2));
+  for (let i = 0; i < run.length; i++) {
+    const s = run[i];
+    const p = pts[i];
+    const q = pts[i + 1] ?? pts[i - 1];
+    const gap = Math.hypot(q.x - p.x, q.y - p.y);
+    const end = i === 0 || i === run.length - 1;
+    out.push({
+      kind: end ? 'dot' : 'line',
+      x: p.x,
+      y: p.y,
+      z: groundAt(p.x, p.y) + SIDEWALK_TOP + TACTILE_LIFT,
+      angle: Math.atan2(s.ty, s.tx),
+      // 継ぎ目に隙間を作らないよう少し重ねる
+      length: end ? TACTILE_DOT_LENGTH : gap + 0.02,
+      width: end ? TACTILE_DOT_WIDTH : TACTILE_LINE_WIDTH,
+    });
+  }
+}
+
+/**
+ * 点字ブロックを並べる（決定論的）
+ * @param project マップ
+ * @param surfaces 歩道の判定
+ * @param groundAt 地面の高さ
+ * @returns 点字ブロック
+ */
+export function planTactilePaving(
+  project: MapProject,
+  surfaces: TactileSurfaces,
+  groundAt: (x: number, y: number) => number,
+): TactileTile[] {
+  const out: TactileTile[] = [];
+  const samples = sampleSidewalkFrontage(project, TACTILE_STEP, TACTILE_END_MARGIN);
+  for (const run of collectRuns(samples, surfaces)) pushRun(run, groundAt, out);
+  return out;
+}

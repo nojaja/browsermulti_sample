@@ -1,4 +1,3 @@
-import { PERF_CULLING_TEST_MAP, PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,6 +15,7 @@ import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
 import { WorldState } from '../../src/game/WorldState';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../src/map/V3SceneBuilder';
+import { PERF_CULLING_TEST_MAP, PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
 
 describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
   it('buildPreviewSceneDescriptor (shibuya / shinjuku) のフェーズ別時間と事前処理余地を計測する', () => {
@@ -86,9 +86,7 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
       }
     });
 
-    console.log(
-      `[V3_CULLING] shinjuku(3x3) visibleMeshes=${visibleTerrainOrRoadMeshes}/${totalTerrainOrRoadMeshes}`,
-    );
+    console.log(`[V3_CULLING] shinjuku(3x3) visibleMeshes=${visibleTerrainOrRoadMeshes}/${totalTerrainOrRoadMeshes}`);
 
     // 3x3 (600m x 600m) で (100,100) にカメラがある場合、全メッシュの半数以上がカリングされるべき
     expect(visibleTerrainOrRoadMeshes).toBeLessThan(totalTerrainOrRoadMeshes * 0.75);
@@ -145,7 +143,9 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
       lr.sync(arcs, 0.05);
     }
     const ms = performance.now() - t0;
-    console.log(`[VFX_STRETCH] LightningRenderer 60 updates = ${ms.toFixed(2)}ms | children=${lr.group.children.length}`);
+    console.log(
+      `[VFX_STRETCH] LightningRenderer 60 updates = ${ms.toFixed(2)}ms | children=${lr.group.children.length}`,
+    );
 
     expect(lr.group.children.length).toBeGreaterThan(0);
     for (let i = 0; i < initialChildren.length; i++) {
@@ -192,7 +192,10 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
 
     // スモークグループが毎フレーム非Instancedな新規 Mesh を生成し続けないこと
     const smokeGroup = renderer.group.children.find((c) =>
-      c.children.some((ch) => !(ch as THREE.InstancedMesh).isInstancedMesh && (ch as THREE.Mesh).geometry instanceof THREE.CircleGeometry),
+      c.children.some(
+        (ch) =>
+          !(ch as THREE.InstancedMesh).isInstancedMesh && (ch as THREE.Mesh).geometry instanceof THREE.CircleGeometry,
+      ),
     );
     const t0 = performance.now();
     for (let f = 0; f < 60; f++) {

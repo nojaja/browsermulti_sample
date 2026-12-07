@@ -46,12 +46,18 @@ function listSorted(dir, filter) {
  * @returns {{ vehicles: Record<string, object>, weapons: Record<string, object>, game: object, npc: object }}
  */
 export function aggregateGameData(srcRoot) {
-  const vehicles = {};
+  const vehicleEntries = [];
   for (const id of listSorted(path.join(srcRoot, 'vehicles'), (e) => e.isDirectory())) {
     const file = path.join(srcRoot, 'vehicles', id, `${id}.json`);
     if (!fs.existsSync(file)) throw new Error(`vehicles/${id}: ${id}.json がありません`);
-    vehicles[id] = requireSpec(readJson(file), `vehicles/${id}`);
+    vehicleEntries.push([id, requireSpec(readJson(file), `vehicles/${id}`)]);
   }
+  vehicleEntries.sort(([idA, a], [idB, b]) => {
+    const orderA = typeof a.syncOrder === 'number' ? a.syncOrder : Number.POSITIVE_INFINITY;
+    const orderB = typeof b.syncOrder === 'number' ? b.syncOrder : Number.POSITIVE_INFINITY;
+    return orderA - orderB || idA.localeCompare(idB);
+  });
+  const vehicles = Object.fromEntries(vehicleEntries);
   const weapons = {};
   for (const name of listSorted(path.join(srcRoot, 'weapons'), (e) => e.isFile() && e.name.endsWith('.json'))) {
     const id = path.basename(name, '.json');

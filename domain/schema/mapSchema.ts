@@ -52,6 +52,15 @@ export function getPlayableWorldBounds(
   };
 }
 
+/**
+ * マップのプレイ可能エリア（境界チャンクを除いた範囲）
+ * @param project マップ
+ * @returns プレイ可能エリアの矩形境界
+ */
+export function projectPlayableBounds(project: MapProject): PlayableWorldBounds {
+  return getPlayableWorldBounds(project.spec.chunksX, project.spec.chunksY, Boolean(project.spec.hasBorderPadding));
+}
+
 export type RoadProfileId = 'R1_1L' | 'R1_2L' | 'R2_4L' | 'R3_4L_MED' | 'R4_6L_MED';
 export type MedianStyleId = 'none' | 'planted_trees' | 'guardrail_lights' | 'expressway_pillars';
 export type SidewalkPatternId = 'S1_STANDARD' | 'S2_BOULEVARD' | 'S3_COMMERCIAL' | 'S4_ARCADE' | 'S5_WATERFRONT';

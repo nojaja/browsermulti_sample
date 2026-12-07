@@ -1,8 +1,16 @@
-import { registerV3MapProject } from '../../src/map/V3RuntimeBridge';
+import type { MapProject } from '../../domain/schema/mapSchema';
 import { readTestMapProject, TEST_MAP_FILES } from '../helpers/testMaps';
 
-// テスト専用マップ（assets/map/v3_test）を本番と同じマップ ID で登録する。
-// WorldState や generateCityMap は登録済みのマップを先に使うため、本番マップの編集でテストが揺れない
-for (const mapId of Object.keys(TEST_MAP_FILES)) {
-  registerV3MapProject(mapId, readTestMapProject(mapId));
+/**
+ * テスト専用マップ（assets/map/v3_test）のオンデマンド読込ローダー。
+ * 全テストファイル起動時に全マップ JSON（約 1.27MB）や V3RuntimeBridge を一括ロードしないことで起動を高速化する。
+ * @param mapId マップ ID
+ * @returns テスト用マッププロジェクト（対象外なら undefined）
+ */
+function loadTestMapOnDemand(mapId: string): MapProject | undefined {
+  if (!Object.hasOwn(TEST_MAP_FILES, mapId)) return undefined;
+  return readTestMapProject(mapId);
 }
+
+(globalThis as { __v3TestMapLoader?: (mapId: string) => MapProject | undefined }).__v3TestMapLoader =
+  loadTestMapOnDemand;

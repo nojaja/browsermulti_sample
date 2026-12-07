@@ -1,3 +1,4 @@
+﻿// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../domain/schema/mapSchema';
 import { EditorLayerController } from '../editor/EditorLayerController';
@@ -68,7 +69,14 @@ function makeBiomePedProject(pedCounts: BiomePedCountsInput): MapProject {
 
 describe('バイオーム定義での歩行者 NPC 別人数指定', () => {
   it('zoningAreas が無いエリアでも spec.biomes の歩行者 NPC 別人数に従って歩行者がスポーンする', () => {
-    const proj = makeBiomePedProject({ civilianCount: 0, carthiefCount: 6, muggerCount: 0, sideBySideWalkerCount: 0, hansyaCharCount: 0, policePedCount: 0 });
+    const proj = makeBiomePedProject({
+      civilianCount: 0,
+      carthiefCount: 6,
+      muggerCount: 0,
+      sideBySideWalkerCount: 0,
+      hansyaCharCount: 0,
+      policePedCount: 0,
+    });
     const cityMap = compileV3ProjectToCityMap(proj, 'shibuya');
     const world = new WorldState(
       {

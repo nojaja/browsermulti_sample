@@ -1,3 +1,4 @@
+﻿// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
 import {
@@ -47,13 +48,7 @@ function createViaductProject(nodes: MapNode[], edges: MapEdge[]): MapProject {
  * @param extra 追加プロパティ
  * @returns MapEdge
  */
-function vEdge(
-  id: string,
-  kind: MapEdge['kind'],
-  from: string,
-  to: string,
-  extra: Partial<MapEdge> = {},
-): MapEdge {
+function vEdge(id: string, kind: MapEdge['kind'], from: string, to: string, extra: Partial<MapEdge> = {}): MapEdge {
   return {
     id,
     kind,

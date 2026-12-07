@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLES, type VehicleCategory } from '../src/game/constants';
-import { WorldState } from '../src/game/WorldState';
+import type { WorldState } from '../src/game/WorldState';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
  * 指定車種をアクセル全開で走らせた到達速度
@@ -33,18 +34,11 @@ const ROAD_VEHICLES = (Object.keys(VEHICLES) as VehicleCategory[]).filter((c) =>
 
 describe('車両の最高速・耐久度 (collision_dent_shadow_and_vehicle_tuning_spec §5)', () => {
   it('全車種がアクセル全開で maxSpeed の 95% 以上に届く（前進抵抗で頭打ちにならない）', () => {
-    const w = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const w = createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
     for (const c of ROAD_VEHICLES) {
       expect(measureTopSpeed(w, c, 12), c).toBeGreaterThanOrEqual(VEHICLES[c].maxSpeed * 0.95);
     }
-  }, 180000);
+  });
 
   it('加速度は前進抵抗で頭打ちにならない下限 0.75 × maxSpeed 以上', () => {
     for (const c of ROAD_VEHICLES) expect(VEHICLES[c].accel, c).toBeGreaterThanOrEqual(VEHICLES[c].maxSpeed * 0.75);
@@ -63,14 +57,7 @@ describe('車両の最高速・耐久度 (collision_dent_shadow_and_vehicle_tuni
   });
 
   it('車載機関銃の弾は車両の速度を加えて撃ち出す', () => {
-    const w = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const w = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     w.vehicles.clear();
     const p = w.addPlayer('p1', 'A', false);
     const v = w.spawnVehicle('sports', 300, 300, 0);
