@@ -5,6 +5,8 @@
  * オーナーレビューと A/B テストのため、URL クエリ `?gfx=機能名:on,機能名:off` で個別に上書きできる。
  */
 
+import { ROOFTOP_TRIANGLE_BUDGET } from '../../domain/placement/rooftopMesh';
+
 /** 品質プリセット */
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -17,7 +19,9 @@ export type GraphicsFeatureName =
   | 'roadMottle'
   | 'roadSparkle'
   | 'roadMarkings'
-  | 'medianPlanting';
+  | 'medianPlanting'
+  | 'rooftopEquipment'
+  | 'aviationLights';
 
 /** 描画機能ごとの有効・無効 */
 export type GraphicsFeatures = Record<GraphicsFeatureName, boolean>;
@@ -33,6 +37,8 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     roadSparkle: false,
     roadMarkings: true,
     medianPlanting: true,
+    rooftopEquipment: true,
+    aviationLights: true,
   },
   medium: {
     heightHaze: true,
@@ -43,6 +49,8 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     roadSparkle: false,
     roadMarkings: true,
     medianPlanting: true,
+    rooftopEquipment: true,
+    aviationLights: true,
   },
   high: {
     heightHaze: true,
@@ -53,6 +61,8 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     roadSparkle: true,
     roadMarkings: true,
     medianPlanting: true,
+    rooftopEquipment: true,
+    aviationLights: true,
   },
 };
 
@@ -131,4 +141,48 @@ export function toRoadSurfaceOptions(f: GraphicsFeatures): RoadSurfaceFeatureOpt
     markings: f.roadMarkings,
     medianPlanting: f.medianPlanting,
   };
+}
+
+/** 屋上の描画オプション（src/map の RooftopOptions と同じ形） */
+export interface RooftopFeatureOptions {
+  /** 屋上設備・縁の帯を描くか */
+  equipment: boolean;
+  /** チャンクあたりの三角形の上限 */
+  triangleBudget: number;
+  /** パラペット・目地を描くか（Low は描かない） */
+  parapets: boolean;
+  /** 航空障害灯を描くか */
+  aviationLights: boolean;
+}
+
+/**
+ * 描画機能と品質から屋上の描画オプション（visual_update_daytime_tokyo_spec §5）を作る
+ * @param f 描画機能
+ * @param quality 品質名（不明な名前は medium として扱う）
+ * @returns 屋上の描画オプション
+ */
+export function toRooftopOptions(f: GraphicsFeatures, quality: string): RooftopFeatureOptions {
+  return {
+    equipment: f.rooftopEquipment,
+    triangleBudget: ROOFTOP_TRIANGLE_BUDGET[isGraphicsQuality(quality) ? quality : 'medium'],
+    parapets: quality !== 'low',
+    aviationLights: f.aviationLights,
+  };
+}
+
+/** シーン構築に渡す描画機能の指定（PopulateV3SceneOptions の該当部分） */
+export interface SceneFeatureOptions {
+  footprintAo: boolean;
+  roadSurface: RoadSurfaceFeatureOptions;
+  rooftop: RooftopFeatureOptions;
+}
+
+/**
+ * ゲーム本体・実ゲームプレビュー・マップエディタで共通の、シーン構築用の描画機能の指定を作る
+ * @param f 描画機能
+ * @param quality 品質名
+ * @returns 足元 AO・路面・屋上の指定
+ */
+export function toSceneFeatureOptions(f: GraphicsFeatures, quality: string): SceneFeatureOptions {
+  return { footprintAo: f.footprintAo, roadSurface: toRoadSurfaceOptions(f), rooftop: toRooftopOptions(f, quality) };
 }

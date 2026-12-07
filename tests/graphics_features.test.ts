@@ -5,6 +5,8 @@ import {
   parseGfxOverrides,
   resolveGraphicsFeatures,
   toRoadSurfaceOptions,
+  toRooftopOptions,
+  toSceneFeatureOptions,
 } from '../src/engine/GraphicsFeatures';
 
 // visual_update_daytime_tokyo_spec §2.3・§12
@@ -21,6 +23,8 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         roadSparkle: false,
         roadMarkings: true,
         medianPlanting: true,
+        rooftopEquipment: true,
+        aviationLights: true,
       },
     ],
     [
@@ -34,6 +38,8 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         roadSparkle: false,
         roadMarkings: true,
         medianPlanting: true,
+        rooftopEquipment: true,
+        aviationLights: true,
       },
     ],
     [
@@ -47,6 +53,8 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         roadSparkle: true,
         roadMarkings: true,
         medianPlanting: true,
+        rooftopEquipment: true,
+        aviationLights: true,
       },
     ],
   ] as const)('%s の既定値が §12 の表どおり', (quality, expected) => {
@@ -87,6 +95,46 @@ describe('toRoadSurfaceOptions（描画機能 → 路面の描画オプション
       roadMarkings: false,
     });
     expect(toRoadSurfaceOptions(f)).toEqual({ detail: undefined, markings: false, medianPlanting: true });
+  });
+});
+
+describe('toRooftopOptions（描画機能・品質 → 屋上の描画オプション。§5）', () => {
+  it.each([
+    ['low', 2000, false],
+    ['medium', 6000, true],
+    ['high', 12000, true],
+    ['unknown', 6000, true],
+  ] as const)(
+    '%s の三角形の上限は %d、パラペット %s（Low はパラペット・目地を描かない）',
+    (quality, budget, parapets) => {
+      expect(toRooftopOptions(resolveGraphicsFeatures(quality), quality)).toEqual({
+        equipment: true,
+        triangleBudget: budget,
+        parapets,
+        aviationLights: true,
+      });
+    },
+  );
+
+  it('?gfx= で屋上設備・航空障害灯を個別に無効にできる', () => {
+    const f = resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=rooftopEquipment:off,aviationLights:off'));
+    expect(toRooftopOptions(f, 'high')).toEqual({
+      equipment: false,
+      triangleBudget: 12000,
+      parapets: true,
+      aviationLights: false,
+    });
+  });
+});
+
+describe('toSceneFeatureOptions（ゲーム本体・実ゲームプレビュー・エディタ共通のシーン構築の指定）', () => {
+  it.each(['low', 'medium', 'high'] as const)('%s: 足元 AO・路面・屋上の指定をまとめて作る', (quality) => {
+    const f = resolveGraphicsFeatures(quality);
+    expect(toSceneFeatureOptions(f, quality)).toEqual({
+      footprintAo: f.footprintAo,
+      roadSurface: toRoadSurfaceOptions(f),
+      rooftop: toRooftopOptions(f, quality),
+    });
   });
 });
 

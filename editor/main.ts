@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { parseGfxOverrides, resolveGraphicsFeatures, toSceneFeatureOptions } from '../src/engine/GraphicsFeatures';
+import { addPreviewLights } from '../src/map/PreviewLights';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { mountPreviewCameraModeSelect } from '../src/ui/PreviewCameraModeSelect';
 import {
@@ -376,10 +378,11 @@ let mode: EditorMode = '2d';
   const scene3d = new THREE.Scene();
   scene3d.background = new THREE.Color(0x0f172a);
   const cameraRig3d = createEditorPreviewCameraRig(4 / 3);
-  scene3d.add(new THREE.AmbientLight(0xffffff, 0.7));
-  const sun3d = new THREE.DirectionalLight(0xffffff, 0.8);
-  sun3d.position.set(100, 300, 150);
-  scene3d.add(sun3d);
+  // 実ゲームプレビューと同じライト（投影影と同じ北西向きの太陽光。visual_update_daytime_tokyo_spec §3.2）
+  addPreviewLights(scene3d);
+  // 描画機能は実ゲームプレビューと同じく High 相当を既定とし、?quality=low|medium|high / ?gfx= で切り替える（§2.3）
+  const editorQuality = new URLSearchParams(window.location.search).get('quality') ?? 'high';
+  const editorFeatures = resolveGraphicsFeatures(editorQuality, parseGfxOverrides(window.location.search));
   const previewGroup = new THREE.Group();
   scene3d.add(previewGroup);
 
@@ -396,7 +399,10 @@ let mode: EditorMode = '2d';
 
   /** 3D シーンを現在のプロジェクトから再構築して描画する */
   const render3DSimple = () => {
-    void populateV3SceneGroup(previewGroup, store.getProject(), manifest, { includePickupMarkers: true }).then(() => {
+    void populateV3SceneGroup(previewGroup, store.getProject(), manifest, {
+      includePickupMarkers: true,
+      ...toSceneFeatureOptions(editorFeatures, editorQuality),
+    }).then(() => {
       update3DCamera();
     });
     update3DCamera();

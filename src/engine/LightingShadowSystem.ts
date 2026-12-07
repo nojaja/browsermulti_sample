@@ -36,6 +36,9 @@ export interface TimeOfDayPalette {
   hazeNearRatio: number;
   /** 高さのかすみ: 霧の終了距離 = カメラ距離 × この比率 */
   hazeFarRatio: number;
+  /** 航空障害灯の半径 [m]・強さ（visual_update_daytime_tokyo_spec §5.3。昼は小さく弱く） */
+  aviationLightRadius: number;
+  aviationLightIntensity: number;
 }
 
 const TIME_PALETTES: Record<TimeOfDay, TimeOfDayPalette> = {
@@ -55,6 +58,8 @@ const TIME_PALETTES: Record<TimeOfDay, TimeOfDayPalette> = {
     enableHeadlights: false,
     hazeNearRatio: 0.3,
     hazeFarRatio: 4.0,
+    aviationLightRadius: 0.35,
+    aviationLightIntensity: 0.55,
   },
   dusk: {
     mode: 'dusk',
@@ -72,6 +77,8 @@ const TIME_PALETTES: Record<TimeOfDay, TimeOfDayPalette> = {
     enableHeadlights: true,
     hazeNearRatio: 0.4,
     hazeFarRatio: 6.0,
+    aviationLightRadius: 0.8,
+    aviationLightIntensity: 0.9,
   },
   night: {
     mode: 'night',
@@ -89,6 +96,8 @@ const TIME_PALETTES: Record<TimeOfDay, TimeOfDayPalette> = {
     enableHeadlights: true,
     hazeNearRatio: 0.5,
     hazeFarRatio: 8.0,
+    aviationLightRadius: 1,
+    aviationLightIntensity: 1,
   },
 };
 

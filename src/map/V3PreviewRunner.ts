@@ -1,7 +1,10 @@
 import * as THREE from 'three';
-import { computeSunLightPosition } from '../../domain/placement/projectedShadow';
+import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import { CHUNK_METERS, type MapProject } from '../../domain/schema/mapSchema';
+import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 import { MapEditorStore } from '../../editor/MapEditorStore';
+import { addPreviewLights } from './PreviewLights';
+import { createPreviewSeeThrough } from './PreviewSeeThrough';
 import { RegionStreamManager, receiveEditorPreviewSync } from './V3RuntimeBridge';
 import { loadV3AssetManifest, type PopulateV3SceneOptions, populateV3SceneGroup } from './V3SceneBuilder';
 
@@ -32,7 +35,7 @@ export interface V3PreviewOptions {
   /** FPS 計測＆遷移グラフオーバーレイを生成する（任意） */
   mountFpsMonitor?: (root: HTMLElement) => { update(dtMs: number): void; toggle(): boolean };
   /** シーン構築の描画機能（任意。map レイヤーは engine の機能フラグへ依存できないため、エントリポイントから注入する） */
-  sceneOptions?: Pick<PopulateV3SceneOptions, 'footprintAo' | 'roadSurface'>;
+  sceneOptions?: Pick<PopulateV3SceneOptions, 'footprintAo' | 'roadSurface' | 'rooftop'>;
 }
 
 /**
@@ -65,12 +68,8 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f172a);
   const rig = options.createCameraRig(window.innerWidth / Math.max(1, window.innerHeight));
-  scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.1));
-  const sun = new THREE.DirectionalLight(0xfffbeb, 1.1);
-  // 光と投影影の向きを一致させる（visual_update_daytime_tokyo_spec §3.2）
-  const sunPos = computeSunLightPosition(400);
-  sun.position.set(sunPos.x, sunPos.y, sunPos.z);
-  scene.add(sun);
+  // 光と投影影の向きを一致させる（visual_update_daytime_tokyo_spec §3.2）。エディタの 3D 簡易プレビューと共通
+  addPreviewLights(scene);
 
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
@@ -119,13 +118,27 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     { passive: false },
   );
 
+  // ゲーム本体と同じ See-Through（注視点を自機とみなし、手前の建物・高架を透かす）
+  const seeThrough = createPreviewSeeThrough();
+  let surface: TerrainSurface | null = null;
+  /**
+   * 地面の高さ（地形が無ければ 0）
+   * @param x ワールド X
+   * @param y ワールド Y
+   * @returns 高さ [m]
+   */
+  const groundAt = (x: number, y: number): number => surface?.meshHeightAt(x, y) ?? 0;
+  const bufSize = new THREE.Vector2();
   /**
    * プレビューシーン再構築
    * @param project 描画対象のマッププロジェクト
    * @returns 構築完了を待つ Promise
    */
-  const rebuildScene = (project: MapProject) =>
-    populateV3SceneGroup(worldGroup, project, manifest, { includePickupMarkers: true, ...options.sceneOptions });
+  const rebuildScene = async (project: MapProject) => {
+    await populateV3SceneGroup(worldGroup, project, manifest, { includePickupMarkers: true, ...options.sceneOptions });
+    surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : null;
+    seeThrough.attach(worldGroup);
+  };
 
   const initialDraft = await MapEditorStore.loadDraftFromIndexedDb();
   if (!initialDraft) {
@@ -162,6 +175,16 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     rig.update(dt, moveX, moveY);
 
     const { x: camX, y: camY } = rig.getCenter();
+    const camera = rig.getCamera();
+    camera.updateMatrixWorld(true);
+    renderer.getDrawingBufferSize(bufSize);
+    seeThrough.update(
+      camera,
+      worldGroup,
+      { x: camX, y: camY, z: groundAt(camX, camY) },
+      { w: bufSize.x, h: bufSize.y },
+      dt,
+    );
     streamer.updatePlayerPosition(camX, camY);
     const cx = Math.floor(camX / CHUNK_METERS);
     const cy = Math.floor(camY / CHUNK_METERS);
@@ -173,7 +196,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
       `キャッシュリージョン: ${streamer.getLoadedRegionKeys().join(', ')}<br/>` +
       `操作: マウスドラッグ / WASD で移動 / ホイールでズーム（自由俯瞰系のみ。標準・航空写真はゲーム本体同様の速度連動ズーム）`;
 
-    renderer.render(scene, rig.getCamera());
+    renderer.render(scene, camera);
     requestAnimationFrame(animate);
   };
   animate();

@@ -108,13 +108,16 @@ describe('applyHeightHaze（霧へ高さのかすみを反映）', () => {
   });
 });
 
+const PREVIEW_RUNNER_SRC = 'src/map/V3PreviewRunner.ts';
+
 describe('ゲーム本体・プレビューへの配線（ソース検査）', () => {
   it('太陽光の位置は computeSunLightPosition で決め、固定値を使わない', async () => {
     const fs = await import('node:fs');
-    for (const f of ['src/app/GameApp.ts', 'src/map/V3PreviewRunner.ts']) {
+    for (const f of ['src/app/GameApp.ts', PREVIEW_RUNNER_SRC, 'editor/main.ts']) {
       const src = fs.readFileSync(f, 'utf8');
-      expect(src, f).toMatch(/computeSunLightPosition\(/);
-      expect(src, f).not.toMatch(/(dir|sun)\.position\.set\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)/);
+      // 直接求めるか、プレビュー共通のライト（PreviewLights）を使う
+      expect(src, f).toMatch(/computeSunLightPosition\(|addPreviewLights\(/);
+      expect(src, f).not.toMatch(/(dir|sun3?d?)\.position\.set\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)/);
     }
   });
 
@@ -124,17 +127,32 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
     expect(src).toMatch(/resolveGraphicsFeatures\(\s*settings\.quality\s*,\s*parseGfxOverrides\(/);
     expect(src).toMatch(/applyHeightHaze\([^)]*getHeight\(\)/);
     expect(src).toMatch(/new SpriteStackRenderer\([^)]*contactAo:/);
-    expect(src).toMatch(/footprintAo: this\.graphicsFeatures\.footprintAo/);
-    expect(src).toMatch(/roadSurface: toRoadSurfaceOptions\(this\.graphicsFeatures\)/);
+    expect(src).toMatch(/\.\.\.toSceneFeatureOptions\(this\.graphicsFeatures, settings\.quality\)/);
   });
 
   it('実ゲームプレビューもエントリポイントから描画機能を注入してシーンを構築する', async () => {
     const fs = await import('node:fs');
     const main = fs.readFileSync('src/main.ts', 'utf8');
-    expect(main).toMatch(/resolveGraphicsFeatures\(\s*'high'\s*,\s*parseGfxOverrides\(/);
-    expect(main).toMatch(/sceneOptions:\s*\{\s*footprintAo:\s*previewFeatures\.footprintAo/);
-    expect(main).toMatch(/roadSurface:\s*toRoadSurfaceOptions\(previewFeatures\)/);
-    const runner = fs.readFileSync('src/map/V3PreviewRunner.ts', 'utf8');
+    // 品質は ?quality= で切り替え、既定は High
+    expect(main).toMatch(/const previewQuality = params\.get\('quality'\) \?\? 'high';/);
+    expect(main).toMatch(/resolveGraphicsFeatures\(\s*previewQuality\s*,\s*parseGfxOverrides\(/);
+    expect(main).toMatch(/sceneOptions:\s*toSceneFeatureOptions\(previewFeatures, previewQuality\)/);
+    const runner = fs.readFileSync(PREVIEW_RUNNER_SRC, 'utf8');
     expect(runner).toMatch(/populateV3SceneGroup\(worldGroup, project, manifest, \{[^}]*\.\.\.options\.sceneOptions/);
+  });
+
+  it('マップエディタの 3D 簡易プレビューも同じ描画機能（既定 High、?quality= / ?gfx= で切り替え）とライトでシーンを構築する', async () => {
+    const fs = await import('node:fs');
+    const editor = fs.readFileSync('editor/main.ts', 'utf8');
+    expect(editor).toMatch(/resolveGraphicsFeatures\(\s*editorQuality\s*,\s*parseGfxOverrides\(/);
+    expect(editor).toMatch(
+      /const editorQuality = new URLSearchParams\(window\.location\.search\)\.get\('quality'\) \?\? 'high';/,
+    );
+    expect(editor).toMatch(
+      /populateV3SceneGroup\(previewGroup, store\.getProject\(\), manifest, \{[^}]*\.\.\.toSceneFeatureOptions\(editorFeatures, editorQuality\)/,
+    );
+    expect(editor).toMatch(/addPreviewLights\(scene3d\)/);
+    const runner = fs.readFileSync(PREVIEW_RUNNER_SRC, 'utf8');
+    expect(runner).toMatch(/addPreviewLights\(scene\)/);
   });
 });

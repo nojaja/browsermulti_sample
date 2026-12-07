@@ -483,6 +483,15 @@ function resolveGroundModuleId(kind: BuildingKind): string {
   return 'ground_shop';
 }
 
+/** 建物の最高高さ（地面から屋上面まで）[m]（visual_update_daytime_tokyo_spec §5.3） */
+export const MAX_BUILDING_HEIGHT = 60;
+/** 中層階 1 階の高さ・最上層（パラペット）の高さ [m] */
+const MID_FLOOR_HEIGHT = 3.2;
+const CROWN_HEIGHT = 1.2;
+/** 事務所ビルのうち高層棟にする割合（ハッシュの剰余）と、足す中層階の階数 */
+const OFFICE_TOWER_MOD = 5;
+const OFFICE_TOWER_EXTRA_FLOORS = 4;
+
 /**
  * 建物の種別と高さ倍率から中層階の階数・モジュールIDを決める
  * @param kind 建物種別
@@ -493,7 +502,8 @@ function resolveGroundModuleId(kind: BuildingKind): string {
 function resolveMidSpec(kind: BuildingKind, heightMultiplier: number, hash: number): { floors: number; moduleId: string } {
   const mult = Math.max(0.5, Math.min(2.5, heightMultiplier));
   if (kind === 'office_building') {
-    return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)), moduleId: 'mid_office' };
+    const tower = Math.floor(hash / 7) % OFFICE_TOWER_MOD === 0 ? OFFICE_TOWER_EXTRA_FLOORS : 0;
+    return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)) + tower, moduleId: 'mid_office' };
   }
   if (kind === 'commercial_building' || kind === 'station_complex') {
     return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_office' };
@@ -568,13 +578,16 @@ function buildBuildingLayers(
   }
 
   const midSpec = resolveMidSpec(kind, heightMultiplier, hash);
-  const midH = midSpec.floors * 3.2;
+  const crownH = roofShape === 'flat_parapet' || roofShape === 'stepped_crown' ? CROWN_HEIGHT : 0;
+  const maxMidFloors = Math.floor((MAX_BUILDING_HEIGHT - (cursorZ - baseZ) - crownH + 1e-6) / MID_FLOOR_HEIGHT);
+  const midFloors = Math.min(midSpec.floors, Math.max(0, maxMidFloors));
+  const midH = midFloors * MID_FLOOR_HEIGHT;
   layers.push({
     role: 'mid',
     moduleId: midSpec.moduleId,
     zBottom: cursorZ,
     height: midH,
-    repeatY: midSpec.floors,
+    repeatY: midFloors,
     insetMeters: kind === 'office_building' ? 0.2 : 0.1,
   });
   cursorZ += midH;
@@ -584,7 +597,7 @@ function buildBuildingLayers(
       role: 'crown',
       moduleId: 'crown_parapet',
       zBottom: cursorZ,
-      height: 1.2,
+      height: CROWN_HEIGHT,
       repeatY: 1,
       insetMeters: roofShape === 'stepped_crown' ? 0.65 : 0.15,
     });

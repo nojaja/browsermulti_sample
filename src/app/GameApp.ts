@@ -23,7 +23,7 @@ import {
   type GraphicsFeatures,
   parseGfxOverrides,
   resolveGraphicsFeatures,
-  toRoadSurfaceOptions,
+  toSceneFeatureOptions,
 } from '../engine/GraphicsFeatures';
 import {
   applyHeightHaze,
@@ -50,6 +50,7 @@ import {
 import { computeMouseAimAngle, computePointerNdc } from '../input/mouseAim';
 import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '../input/TouchOverlay';
 import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
+import { setV3AviationLightLook } from '../map/RooftopLayer';
 import {
   applySeeThroughToGroup,
   computeCutoutRadiusPx,
@@ -2067,6 +2068,16 @@ export class GameApp {
   }
 
   /**
+   * 処理名: 航空障害灯の見た目の反映
+   * 処理概要: 時間帯パレットの大きさ・強さを v3 ワールドの航空障害灯へ渡す（visual_update_daytime_tokyo_spec §5.3）。
+   * @param palette 時間帯パレット
+   */
+  private applyAviationLightLook(palette: TimeOfDayPalette): void {
+    if (!this.v3WorldGroup) return;
+    setV3AviationLightLook(this.v3WorldGroup, palette.aviationLightRadius, palette.aviationLightIntensity);
+  }
+
+  /**
    * 処理名: 時間帯ライティング即時反映
    * 処理概要: シーン背景色・環境光・太陽光・チャンク建物窓・街灯・車両ヘッドライトを指定時間帯へ即座に切り替える。
    * 実装理由: ゲーム中の設定画面で時間帯ライティングを変更した瞬間に見た目へ反映するため。
@@ -2096,6 +2107,7 @@ export class GameApp {
     }
     this.spriteRenderer?.setTimeOfDay(tod);
     this.chunkRenderer?.setTimeOfDay(tod);
+    this.applyAviationLightLook(palette);
     if (this.renderer && this.scene && this.cameraCtrl) {
       if (this.world) {
         this.spriteRenderer?.sync(this.world, 0, this.localPlayerId);
@@ -2711,13 +2723,14 @@ export class GameApp {
         .then((manifest) =>
           populateV3SceneGroup(targetGroup, v3Project, manifest, {
             includePickupMarkers: false,
-            footprintAo: this.graphicsFeatures.footprintAo,
-            roadSurface: toRoadSurfaceOptions(this.graphicsFeatures),
+            ...toSceneFeatureOptions(this.graphicsFeatures, settings.quality),
           }),
         )
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
         .then(() => {
           applySeeThroughToGroup(targetGroup, seeThrough);
+          // 航空障害灯の大きさ・強さを現在の時間帯に合わせる（visual_update_daytime_tokyo_spec §5.3）
+          this.applyAviationLightLook(this.currentPalette);
           // 建物・高架の影の中の車両・人物を暗くする（shadow_sfx_and_casual_controls_spec §1.4）
           this.spriteRenderer?.setShadowField((targetGroup.userData.shadowField as ShadowField | undefined) ?? null);
         });

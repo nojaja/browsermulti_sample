@@ -32,6 +32,14 @@ import {
   type RoadSurfaceOptions,
   splitColoredTrianglesByChunk,
 } from './RoadSurfaceLayers';
+import {
+  addAviationLights,
+  type BiomeLookup,
+  createBiomeLookup,
+  planChunkRooftops,
+  type RooftopOptions,
+  updateV3AviationLights,
+} from './RooftopLayer';
 import { buildPreviewSceneDescriptor } from './V3RuntimeBridge';
 import { buildDualGridWaterMeshes } from './WaterSurfaceBuilder';
 import {
@@ -150,6 +158,8 @@ export interface PopulateV3SceneOptions {
   footprintAo?: boolean;
   /** 路面ディテール・路面標示・中央分離帯の植栽（visual_update_daytime_tokyo_spec §4。省略時は従来の描画） */
   roadSurface?: RoadSurfaceOptions;
+  /** 屋上設備・縁の帯・航空障害灯（visual_update_daytime_tokyo_spec §5。省略時は従来の描画） */
+  rooftop?: RooftopOptions;
 }
 
 type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
@@ -558,6 +568,8 @@ interface ChunkEnvAssets {
   surface?: TerrainSurface;
   /** 建物の足元の接地 AO 帯を描くか */
   footprintAo: boolean;
+  /** 屋上設備（無ければ従来の屋根） */
+  rooftop?: { biomeAt: BiomeLookup; triangleBudget: number; parapets: boolean };
 }
 
 /** 草パッチの幅・高さ [m] */
@@ -645,9 +657,21 @@ function buildChunkEnvGroup(
   const { meta, tex, plazaTex, windUniform, groundAt } = assets;
   const group = entry.group;
   const candidates: Array<THREE.Object3D | null> = [
-    buildProceduralBuildingsMesh(bucket.buildings, meta, tex),
+    buildProceduralBuildingsMesh(bucket.buildings, meta, tex, { roofFinish: Boolean(assets.rooftop) }),
     buildProceduralBuildingsXrayCapsMesh(bucket.buildings),
-    buildProceduralRoofsMesh(bucket.buildings, meta, tex),
+    buildProceduralRoofsMesh(
+      bucket.buildings,
+      meta,
+      tex,
+      assets.rooftop
+        ? planChunkRooftops(
+            bucket.buildings,
+            assets.rooftop.biomeAt,
+            assets.rooftop.triangleBudget,
+            assets.rooftop.parapets,
+          )
+        : undefined,
+    ),
     markNoOcclusion(buildParkPadsMesh(bucket.parkPads, assets.surface)),
     markNoOcclusion(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface)),
     markNoOcclusion(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
@@ -717,6 +741,7 @@ async function maybeYieldToMain(state: { sliceStart: number }): Promise<void> {
  * @param extra 追加の指定
  * @param extra.surface 地形表面（タイルを歩道と同じ地形メッシュへ厳密密着させるため）
  * @param extra.footprintAo 建物の足元の接地 AO 帯を描くか
+ * @param extra.rooftop 屋上設備（バイオームを引く関数と三角形の上限）
  */
 async function addProceduralEnvironment(
   worldGroup: THREE.Group,
@@ -725,7 +750,7 @@ async function addProceduralEnvironment(
   shadowField: ShadowField,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
   sliceState: { sliceStart: number },
-  extra: { surface?: TerrainSurface; footprintAo?: boolean } = {},
+  extra: { surface?: TerrainSurface; footprintAo?: boolean; rooftop?: ChunkEnvAssets['rooftop'] } = {},
 ): Promise<void> {
   const { surface } = extra;
   const { meta, tex } = await loadBuildingAtlas();
@@ -740,6 +765,7 @@ async function addProceduralEnvironment(
     shadowField,
     surface,
     footprintAo: extra.footprintAo ?? false,
+    rooftop: extra.rooftop,
   };
   const buckets = splitEnvByChunk(env);
   for (const bucket of buckets.values()) {
@@ -775,6 +801,7 @@ function updateGrassSubCellsCulling(subCells: GrassSubCellEntry[], camX: number,
 export function updateV3SceneCulling(worldGroup: THREE.Group, camX: number, camY: number, elapsedSec: number): void {
   const windUniform = worldGroup.userData.gpuWindUniform as { value: number } | undefined;
   if (windUniform) windUniform.value = elapsedSec;
+  updateV3AviationLights(worldGroup, elapsedSec);
   const borderTex = worldGroup.userData.worldBorderTexture as THREE.Texture | undefined;
   if (borderTex) {
     borderTex.offset.x = (elapsedSec * 0.15) % 1;
@@ -1022,7 +1049,15 @@ export async function populateV3SceneGroup(
   await addProceduralEnvironment(worldGroup, desc.proceduralEnv, groundAt, shadowField, chunkEntries, sliceState, {
     surface,
     footprintAo: options.footprintAo,
+    rooftop: options.rooftop?.equipment
+      ? {
+          biomeAt: createBiomeLookup(project),
+          triangleBudget: options.rooftop.triangleBudget,
+          parapets: options.rooftop.parapets,
+        }
+      : undefined,
   });
+  if (options.rooftop?.aviationLights) addAviationLights(worldGroup, desc.proceduralEnv.buildings);
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
   await addModelInstances(worldGroup, desc.modelInstances, groundAt, chunkEntries, options.loadModelPrototype);
   addWorldBorderWalls(worldGroup, project);
