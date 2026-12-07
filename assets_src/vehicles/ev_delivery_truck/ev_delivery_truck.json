@@ -1,0 +1,35 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "リソース作成チーム",
+    "license": "Internal",
+    "attributionRequired": false
+  },
+  "spec": {
+    "name": "EV宅配トラック",
+    "maxSpeed": 28,
+    "accel": 22,
+    "turnRate": 2,
+    "maxHp": 400,
+    "massRatio": 2.4,
+    "rearEndStability": 2.8,
+    "brakeFriction": 1.2,
+    "handbrakeSlide": 0.35,
+    "skidThreshold": 0.65,
+    "antiStrength": 0.65,
+    "colorHex": "#e8ecf0",
+    "widthMeters": 2.2,
+    "lengthMeters": 5,
+    "heightMeters": 2.8,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "big",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "bad_car",
+    "syncOrder": 22
+  }
+}

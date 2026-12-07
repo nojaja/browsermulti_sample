@@ -1,3 +1,4 @@
+﻿// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game/rules/GameRules';
 import { WorldState } from '../src/game/WorldState';

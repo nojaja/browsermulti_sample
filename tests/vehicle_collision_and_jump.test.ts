@@ -5,6 +5,7 @@ import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
  * テスト用ワールド生成
@@ -14,19 +15,19 @@ import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
  * @returns テスト用に初期化された WorldState インスタンス
  */
 function createTestWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
 }
 
 describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存ダメージ仕様', () => {
   it('プレイヤーのジャンプ最高高度は全車両の高さ(heightMeters)より高い', () => {
-    const world = createTestWorld();
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
     const p1 = world.addPlayer('p1', 'Alice', false);
 
     // 全車種が heightMeters を持つこと
@@ -326,7 +327,14 @@ function getVehicleObbCorners(car: { x: number; y: number; angle: number; catego
 
 describe('車両と建物の衝突・めり込み・スタック防止仕様', () => {
   it('高速・斜めで建物に衝突しても車体OBBが建物タイル内部に入り込まない', () => {
-    const world = createTestWorld();
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
     const { tx, ty } = findBuildingWithLeftClearance(world);
     const ts = world.map.tileSize;
     const wallLeftEdge = tx * ts;
@@ -351,7 +359,14 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
   });
 
   it('建物際で他車に衝突して押し出されても建物内部に押し込まれずスタックしない', () => {
-    const world = createTestWorld();
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
     const { tx, ty } = findBuildingWithLeftClearance(world);
     const ts = world.map.tileSize;
     const centerY = (ty + 0.5) * ts;
@@ -391,7 +406,14 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
   });
 
   it('車体の一部が建物にめり込んだ状態になってもスタックせず外へ押し出されて走行可能', () => {
-    const world = createTestWorld();
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
     const { tx, ty } = findBuildingWithLeftClearance(world);
     const ts = world.map.tileSize;
     const wallLeftEdge = tx * ts;

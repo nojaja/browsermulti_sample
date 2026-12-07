@@ -1,12 +1,6 @@
 {
   "sprite": {
-    "slicer": "legacy",
-    "frame": {
-      "sliceW": 24,
-      "sliceH": 54,
-      "sliceCount": 19,
-      "zOffset": 0
-    },
+    "slicer": "cook",
     "bakeUiIcon": true
   },
   "spec": {
@@ -21,15 +15,21 @@
     "handbrakeSlide": 0.3,
     "skidThreshold": 0.7,
     "antiStrength": 0.6,
-    "colorHex": "#22c55e",
-    "widthMeters": 2.4,
-    "lengthMeters": 7.2,
-    "heightMeters": 2.9,
-    "specialAction": "none"
+    "colorHex": "#3ea048",
+    "widthMeters": 3,
+    "lengthMeters": 10.6,
+    "heightMeters": 3.1,
+    "specialAction": "none",
+    "classKey": "transit",
+    "skidSize": "huge",
+    "engineSound": "truck",
+    "hornSound": "truck",
+    "trafficBucket": "none",
+    "syncOrder": 9
   },
   "credit": {
-    "author": "Project Team",
-    "license": "Original",
+    "author": "リソース作成チーム",
+    "license": "Internal",
     "attributionRequired": false
   }
 }

@@ -24,9 +24,10 @@
     "build:map": "node scripts/cli_runner.mjs build:map",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:fast": "vitest run --changed",
     "test:watch": "vitest",
     "test:ci": "vitest run --coverage",
-    "test:stretch": "vitest run tests/stretch",
+    "test:stretch": "vitest run --config vitest.stretch.config.ts tests/stretch",
     "pretype-check": "npm run assets:data",
     "type-check": "tsc --noEmit",
     "lint": "eslint .",
@@ -39,8 +40,8 @@
     "test:mutation": "mutator --since HEAD",
     "test:mutation:ci": "mutator --since origin/main",
     "audit:deps": "npm audit --audit-level=moderate",
-    "qa": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:dedup && npm run test:ci && npm run audit:deps && npm run build && npm run docs",
-    "qa:ci": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:dedup && npm run test:ci && npm run build && npm run docs"
+    "qa": "node scripts/qa_runner.mjs",
+    "qa:ci": "node scripts/qa_runner.mjs --ci"
   },
   "dependencies": {
     "@dimforge/rapier2d-compat": "^0.14.0",

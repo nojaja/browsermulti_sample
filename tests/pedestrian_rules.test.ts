@@ -1,3 +1,4 @@
+﻿// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { findTrafficLightAt, getTrafficLightState } from '../src/game/npc/RoadNavigation';
 import type { WorldState } from '../src/game/WorldState';

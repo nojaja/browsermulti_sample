@@ -1,3 +1,4 @@
+﻿// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../domain/schema/mapSchema';
 import { EditorLayerController } from '../editor/EditorLayerController';
@@ -85,7 +86,9 @@ describe('バイオーム定義 (spec.biomes) の車両台数個別設定', () =
     }
 
     const spawned = Array.from(world.vehicles.values()).filter((v) => v.isNpc && v.category !== 'bus');
-    const goodCount = spawned.filter((v) => v.category === 'sports' || v.category === 'taxi').length;
+    const goodCount = spawned.filter(
+      (v) => v.category === 'sports' || v.category === 'taxi' || v.category === 'ae86',
+    ).length;
     const policeCount = spawned.filter((v) => v.category === 'police').length;
     const hansyaCount = spawned.filter((v) => v.category === 'hansya_car').length;
     const badCount = spawned.length - goodCount - policeCount - hansyaCount;

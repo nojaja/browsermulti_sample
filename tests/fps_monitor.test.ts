@@ -1,3 +1,4 @@
+﻿// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { FpsGraphOverlay, FpsTracker } from '../src/ui/FpsMonitor';
 

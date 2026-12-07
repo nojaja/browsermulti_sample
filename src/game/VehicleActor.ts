@@ -1,37 +1,12 @@
 import { VEHICLES } from './constants';
-import type { TireCoatCode, VehicleCategory, VehicleSpec } from './GameTypes';
+import type { TireCoatCode, VehicleCategory, VehicleClassKey, VehicleSpec } from './GameTypes';
 import type { AiControlMode, NpcDriverAI } from './npc/NpcTypes';
 import { WorldActor } from './WorldActor';
 
-/** 車両サブクラス種別キー（リソースプールのバケット識別に使用） */
-export type VehicleClassKey = 'standard' | 'transit' | 'emergency' | 'armored' | 'rail';
+export type { VehicleClassKey };
 
 /** 車両が搭載可能な車載武器種別 */
 export type VehicleWeaponKind = 'machine_gun' | 'oil_slick' | 'mine' | 'car_bomb';
-
-const CATEGORY_CLASS_KEY: Record<VehicleCategory, VehicleClassKey> = {
-  compact: 'standard',
-  sedan: 'standard',
-  sports: 'standard',
-  truck: 'standard',
-  tv_van: 'standard',
-  hansya_car: 'standard',
-  adtruck: 'standard',
-  kei_truck: 'standard',
-  postvan: 'standard',
-  bus: 'transit',
-  taxi: 'transit',
-  police: 'emergency',
-  agent_car: 'emergency',
-  ambulance: 'emergency',
-  firetruck: 'emergency',
-  tank: 'armored',
-  apc: 'armored',
-  swat: 'armored',
-  land_roamer: 'armored',
-  armed_land_roamer: 'armored',
-  train: 'rail',
-};
 
 /**
  * 車両カテゴリに対応するサブクラス種別キーを返す。
@@ -39,7 +14,7 @@ const CATEGORY_CLASS_KEY: Record<VehicleCategory, VehicleClassKey> = {
  * @returns サブクラス種別キー
  */
 export function getVehicleClassKey(category: VehicleCategory): VehicleClassKey {
-  return CATEGORY_CLASS_KEY[category];
+  return VEHICLES[category]?.classKey ?? 'standard';
 }
 
 /**

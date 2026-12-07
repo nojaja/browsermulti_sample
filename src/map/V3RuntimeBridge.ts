@@ -485,10 +485,20 @@ export function registerV3MapProject(mapId: string, project: MapProject): void {
 
 /**
  * @param mapId マップ ID
- * @returns 登録済みの v3 マップ（未登録なら undefined）
+ * @returns 登録済みの v3 マップ（未登録なら undefined。テスト時は遅延ローダーがあれば読み込む）
  */
 export function getCachedV3MapProject(mapId: string): MapProject | undefined {
-  return v3ProjectCache.get(mapId);
+  const cached = v3ProjectCache.get(mapId);
+  if (cached) return cached;
+  const loader = (globalThis as { __v3TestMapLoader?: (id: string) => MapProject | undefined }).__v3TestMapLoader;
+  if (loader) {
+    const loaded = loader(mapId);
+    if (loaded) {
+      v3ProjectCache.set(mapId, loaded);
+      return loaded;
+    }
+  }
+  return undefined;
 }
 
 /**

@@ -27,7 +27,13 @@
     "lengthMeters": 5.6,
     "heightMeters": 2.55,
     "specialAction": "armored",
-    "isLawEnforcement": true
+    "isLawEnforcement": true,
+    "classKey": "armored",
+    "skidSize": "big",
+    "engineSound": "emergency",
+    "hornSound": "truck",
+    "trafficBucket": "none",
+    "syncOrder": 7
   },
   "credit": {
     "author": "Project Team",

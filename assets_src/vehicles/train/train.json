@@ -25,7 +25,13 @@
     "widthMeters": 2.9,
     "lengthMeters": 12,
     "heightMeters": 2.6,
-    "specialAction": "rail"
+    "specialAction": "rail",
+    "classKey": "rail",
+    "skidSize": "huge",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "none",
+    "syncOrder": 8
   },
   "credit": {
     "author": "Project Team",

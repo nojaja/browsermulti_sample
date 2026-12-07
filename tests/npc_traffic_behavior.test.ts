@@ -1,3 +1,4 @@
+﻿// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game/constants';
 import { WorldState } from '../src/game/WorldState';

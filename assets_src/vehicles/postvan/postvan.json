@@ -20,10 +20,16 @@
     "handbrakeSlide": 0.4,
     "skidThreshold": 0.6,
     "antiStrength": 0.8,
-    "colorHex": "#dc2626",
-    "widthMeters": 2.6,
-    "lengthMeters": 4.3,
-    "heightMeters": 1.7,
-    "specialAction": "none"
+    "colorHex": "#e4131f",
+    "widthMeters": 2,
+    "lengthMeters": 3.4,
+    "heightMeters": 1.9,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "big",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "bad_car",
+    "syncOrder": 20
   }
 }
