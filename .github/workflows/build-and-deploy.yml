@@ -38,15 +38,20 @@ jobs:
           fetch-depth: 1
           path: _gh_pages
           sparse-checkout: |
-            assets
+            assets/sfx
+            assets/bgm
           sparse-checkout-cone-mode: false
 
       - name: Restore pre-placed assets from gh-pages
         run: |
           if [ -d "_gh_pages/assets" ]; then
-            mkdir -p public/assets
-            rsync -a --exclude='index-*.js' --exclude='index-*.css' _gh_pages/assets/ public/assets/
-            echo "Restored assets from gh-pages branch."
+            for dir in sfx bgm; do
+              if [ -d "_gh_pages/assets/$dir" ]; then
+                mkdir -p "public/assets/$dir"
+                rsync -a "_gh_pages/assets/$dir/" "public/assets/$dir/"
+              fi
+            done
+            echo "Restored pre-placed audio assets (sfx/bgm) from gh-pages branch."
             if [ -d "public/assets/sfx" ]; then
               echo "Restored SFX files:"
               ls -1 public/assets/sfx

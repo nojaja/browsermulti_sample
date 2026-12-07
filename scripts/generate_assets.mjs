@@ -92,7 +92,17 @@ function processVehicleVariants(id, res) {
 }
 
 async function main() {
-  // 0. デフォルト建物モジュール 4面図・草パッチ 4面図ソースの生成（既存があれば保持）
+  // 0. 廃止済みの車両破損差分 (<id>_damaged_slices.png) が残っていれば削除する
+  const vehiclesOutDir = path.join(OUT_ASSETS_DIR, 'vehicles');
+  if (fs.existsSync(vehiclesOutDir)) {
+    for (const file of fs.readdirSync(vehiclesOutDir)) {
+      if (file.endsWith('_damaged_slices.png')) {
+        fs.rmSync(path.join(vehiclesOutDir, file), { force: true });
+      }
+    }
+  }
+
+  // 0.5. デフォルト建物モジュール 4面図・草パッチ 4面図ソースの生成（既存があれば保持）
   ensureDefaultBuildingSources(path.join(SRC_DIR, 'buildings'));
   ensureGrassClumpSource(path.join(SRC_DIR, 'props'));
 
