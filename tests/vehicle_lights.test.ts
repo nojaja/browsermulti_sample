@@ -271,8 +271,10 @@ describe('生成した atlas メタの灯火位置', () => {
   it.each(['police', 'ambulance'])('%s はマスク画像で回転灯を屋根の上・前照灯を前・尾灯を後ろに定義している', (id) => {
     expect(fs.existsSync(path.join(process.cwd(), 'assets_src', 'vehicles', id, `${id}_lights.png`))).toBe(true);
     const lights = assets[`vehicles/${id}`].lights as VehicleLights;
+    expect(lights.siren.some((a) => a.up > 0.85)).toBe(true);
     for (const a of lights.siren) {
-      expect(a.up).toBeGreaterThan(0.85);
+      // 屋根の上の回転灯、または前面グリル内の警光灯
+      expect(a.up > 0.85 || a.forward > 0.3).toBe(true);
       // 描かれた灯の範囲に置き、立体の上端より上に浮かせない
       expect(a.up + a.height / 2).toBeLessThanOrEqual(1 + 1e-6);
     }

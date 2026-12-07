@@ -246,12 +246,11 @@ export class NpcTrafficManager {
     if (total <= 0) return 'sedan';
     let r = (roll % 1) * total;
     if (r < zone.good_car_ratio) {
-      return (roll * 10) % 2 < 1 ? 'sports' : 'taxi';
+      return this.pickFromTrafficBucket('good_car', roll, 'sports');
     }
     r -= zone.good_car_ratio;
     if (r < zone.bad_car_ratio) {
-      const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van', 'adtruck', 'kei_truck', 'postvan'];
-      return badPool[Math.floor((roll * 100) % badPool.length)];
+      return this.pickFromTrafficBucket('bad_car', roll, 'sedan');
     }
     r -= zone.bad_car_ratio;
     if (r < zone.police_car_ratio) {
@@ -634,16 +633,30 @@ export class NpcTrafficManager {
   }
 
   /**
+   * 指定バケットに属する車両カテゴリを vehicles.json の trafficBucket 設定から抽選する。
+   * @param bucket 車両バケット種別
+   * @param roll 0〜1 の乱数値
+   * @param fallback 候補が空の場合のフォールバック車種
+   * @returns 抽選された車両カテゴリ
+   */
+  private pickFromTrafficBucket(
+    bucket: keyof BiomeCarCounts,
+    roll: number,
+    fallback: VehicleCategory,
+  ): VehicleCategory {
+    const pool = (Object.keys(VEHICLES) as VehicleCategory[]).filter((cat) => VEHICLES[cat].trafficBucket === bucket);
+    if (pool.length === 0) return fallback;
+    return pool[Math.floor((roll * 100) % pool.length)];
+  }
+
+  /**
    * 車両カテゴリをバイオーム目標台数のバケット種別へ分類する。
    * @param category 車両カテゴリ
    * @returns バケット種別（バス・緊急車両など対象外は null）
    */
   private classifyTrafficBucket(category: VehicleCategory): keyof BiomeCarCounts | null {
-    if (category === 'bus' || category === 'ambulance' || category === 'firetruck') return null;
-    if (category === 'sports' || category === 'taxi') return 'good_car';
-    if (category === 'police') return 'police';
-    if (category === 'hansya_car') return 'hansya_car';
-    return 'bad_car';
+    const bucket = VEHICLES[category]?.trafficBucket ?? 'none';
+    return bucket === 'none' ? null : bucket;
   }
 
   /**
@@ -681,11 +694,10 @@ export class NpcTrafficManager {
     sx: number,
     sy: number,
   ): VehicleCategory {
-    if (bucket === 'good_car') return (roll * 10) % 2 < 1 ? 'sports' : 'taxi';
+    if (bucket === 'good_car') return this.pickFromTrafficBucket('good_car', roll, 'sports');
     if (bucket === 'police') return 'police';
     if (bucket === 'hansya_car') return 'hansya_car';
-    const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van', 'adtruck', 'kei_truck', 'postvan'];
-    const cat = badPool[Math.floor((roll * 100) % badPool.length)];
+    const cat = this.pickFromTrafficBucket('bad_car', roll, 'sedan');
     return cat === 'adtruck' && !this.canSpawnAdtruckAt(sx, sy) ? 'sedan' : cat;
   }
 

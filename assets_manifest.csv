@@ -2,42 +2,51 @@ asset_path,category,source_name,source_url,author,license_type,attribution_requi
 assets/vehicles/adtruck_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,35 slices 30x79px outline-stripped
 assets/ui/icon_adtruck.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/adtruck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,35 slices 30x79px burned
+assets/vehicles/ae86_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,14 slices 20x42px outline-stripped
+assets/ui/icon_ae86.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/ae86_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,14 slices 20x42px burned
 assets/vehicles/agent_car_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 22x42px outline-stripped
 assets/ui/icon_agent_car.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/agent_car_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,14 slices 22x42px burned
-assets/vehicles/ambulance_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x43px outline-stripped
+assets/vehicles/ambulance_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,25 slices 22x53px outline-stripped
 assets/ui/icon_ambulance.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/ambulance_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x43px burned
+assets/vehicles/ambulance_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,25 slices 22x53px burned
 assets/vehicles/apc_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 26x48px outline-stripped
 assets/ui/icon_apc.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/apc_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 26x48px burned
 assets/vehicles/armed_land_roamer_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 23x44px outline-stripped
 assets/ui/icon_armed_land_roamer.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/armed_land_roamer_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 23x44px burned
-assets/vehicles/bus_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,19 slices 24x54px outline-stripped
+assets/vehicles/bus_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,31 slices 30x106px outline-stripped
 assets/ui/icon_bus.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/bus_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,19 slices 24x54px burned
+assets/vehicles/bus_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,31 slices 30x106px burned
 assets/vehicles/compact_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,13 slices 20x34px outline-stripped
 assets/ui/icon_compact.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/compact_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,13 slices 20x34px burned
+assets/vehicles/ev_delivery_truck_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,28 slices 22x50px outline-stripped
+assets/ui/icon_ev_delivery_truck.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/ev_delivery_truck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,28 slices 22x50px burned
 assets/vehicles/firetruck_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,18 slices 24x50px outline-stripped
 assets/ui/icon_firetruck.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/firetruck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 24x50px burned
 assets/vehicles/hansya_car_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 22x42px outline-stripped
 assets/ui/icon_hansya_car.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/hansya_car_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,14 slices 22x42px burned
-assets/vehicles/kei_truck_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x44px outline-stripped
+assets/vehicles/kei_truck_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,18 slices 18x34px outline-stripped
 assets/ui/icon_kei_truck.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/kei_truck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x44px burned
+assets/vehicles/kei_truck_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,18 slices 18x34px burned
 assets/vehicles/land_roamer_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x45px outline-stripped
 assets/ui/icon_land_roamer.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/land_roamer_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x45px burned
+assets/vehicles/luxury_minivan_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,19 slices 22x50px outline-stripped
+assets/ui/icon_luxury_minivan.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
+assets/vehicles/luxury_minivan_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,19 slices 22x50px burned
 assets/vehicles/police_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x43px outline-stripped
 assets/ui/icon_police.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/police_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x43px burned
-assets/vehicles/postvan_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,17 slices 26x43px outline-stripped
+assets/vehicles/postvan_slices.png,vehicle,4-view (SpriteCook-compatible carve),-,リソース作成チーム,Internal,false,true,19 slices 20x34px outline-stripped
 assets/ui/icon_postvan.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
-assets/vehicles/postvan_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,17 slices 26x43px burned
+assets/vehicles/postvan_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,19 slices 20x34px burned
 assets/vehicles/sedan_slices.png,vehicle,Self-made (SpriteCook 4-view + views_to_slices),-,Project Team,Original,false,true,14 slices 22x40px outline-stripped
 assets/ui/icon_sedan.png,ui,Self-made (Baked from Sprite Stack),-,Project Team,Original,false,true,32x32px UI icon squash=0.75 spacing=1.0
 assets/vehicles/sedan_burned_slices.png,vehicle,Self-made (Procedural Burned),-,Project Team,Original,false,true,14 slices 22x40px burned

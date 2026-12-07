@@ -25,7 +25,13 @@
     "widthMeters": 2.3,
     "lengthMeters": 5.4,
     "heightMeters": 2.35,
-    "specialAction": "none"
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "huge",
+    "engineSound": "truck",
+    "hornSound": "truck",
+    "trafficBucket": "bad_car",
+    "syncOrder": 3
   },
   "credit": {
     "author": "Project Team",

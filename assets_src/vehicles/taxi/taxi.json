@@ -25,7 +25,13 @@
     "widthMeters": 1.9,
     "lengthMeters": 4.3,
     "heightMeters": 1.75,
-    "specialAction": "none"
+    "specialAction": "none",
+    "classKey": "transit",
+    "skidSize": "medium",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "good_car",
+    "syncOrder": 10
   },
   "credit": {
     "author": "Project Team",

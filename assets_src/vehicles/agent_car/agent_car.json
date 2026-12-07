@@ -27,7 +27,13 @@
     "lengthMeters": 4.5,
     "heightMeters": 1.65,
     "specialAction": "siren",
-    "isLawEnforcement": true
+    "isLawEnforcement": true,
+    "classKey": "emergency",
+    "skidSize": "medium",
+    "engineSound": "sports",
+    "hornSound": "car",
+    "trafficBucket": "none",
+    "syncOrder": 12
   },
   "credit": {
     "author": "Project Team",

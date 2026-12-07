@@ -11,6 +11,17 @@ import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/net
 
 const ROOT = process.cwd();
 const NEW_VEHICLES = ['adtruck', 'kei_truck', 'postvan'] as const;
+const ADDED_VEHICLES = ['ae86', 'ev_delivery_truck', 'luxury_minivan'] as const;
+const PROVIDED_WITH_DIMS = [
+  'adtruck',
+  'ambulance',
+  'bus',
+  'kei_truck',
+  'postvan',
+  'ae86',
+  'ev_delivery_truck',
+  'luxury_minivan',
+] as const;
 
 /**
  * テスト用ワールド
@@ -50,7 +61,7 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
     }
   });
 
-  it.each(NEW_VEHICLES)('%s の物理寸法は提供された 4面図の寸法 (1px = 0.1m) に合わせる', (id) => {
+  it.each(PROVIDED_WITH_DIMS)('%s の物理寸法は提供された 4面図の寸法 (1px = 0.1m) に合わせる', (id) => {
     const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8'))
       .assets[`vehicles/${id}`];
     const spec = VEHICLES[id as VehicleCategory];
@@ -81,7 +92,7 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
     for (const id of NEW_VEHICLES) expect(picked.has(id as VehicleCategory)).toBe(true);
   });
 
-  it.each(NEW_VEHICLES)('%s の車種はマルチプレイのスナップショットで正しく同期される', (id) => {
+  it.each([...NEW_VEHICLES, ...ADDED_VEHICLES])('%s の車種はマルチプレイのスナップショットで正しく同期される', (id) => {
     const host = makeWorld();
     const guest = makeWorld();
     host.vehicles.clear();
@@ -117,5 +128,36 @@ describe('車両の破損・黒焦げ差分テクスチャは atlas メタから
         false,
       );
     }
+  });
+
+  it('追加3車種 (ae86・ev_delivery_truck・luxury_minivan) は音響と交通スポーン区分が正しく分類される', () => {
+    expect(getEngineSoundProfile('ae86')).toBe('sports');
+    expect(getHornSoundProfile('ae86')).toBe('car');
+    expect(getEngineSoundProfile('ev_delivery_truck')).toBe('sedan');
+    expect(getHornSoundProfile('ev_delivery_truck')).toBe('car');
+    expect(getEngineSoundProfile('luxury_minivan')).toBe('sedan');
+    expect(getHornSoundProfile('luxury_minivan')).toBe('car');
+
+    const world = makeWorld();
+    const goodZone = {
+      good_car_ratio: 1000,
+      bad_car_ratio: 0,
+      police_car_ratio: 0,
+      hansya_car_ratio: 0,
+    } as unknown as MapZone;
+    const goodPicked = new Set<VehicleCategory>();
+    for (let i = 0; i < 300; i++) goodPicked.add(world.npcManager.pickCategoryForZone(goodZone, i / 300));
+    expect(goodPicked.has('ae86')).toBe(true);
+
+    const badZone = {
+      good_car_ratio: 0,
+      bad_car_ratio: 1000,
+      police_car_ratio: 0,
+      hansya_car_ratio: 0,
+    } as unknown as MapZone;
+    const badPicked = new Set<VehicleCategory>();
+    for (let i = 0; i < 300; i++) badPicked.add(world.npcManager.pickCategoryForZone(badZone, i / 300));
+    expect(badPicked.has('ev_delivery_truck')).toBe(true);
+    expect(badPicked.has('luxury_minivan')).toBe(true);
   });
 });
