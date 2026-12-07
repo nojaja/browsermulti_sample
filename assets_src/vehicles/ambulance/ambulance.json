@@ -16,9 +16,9 @@
     "skidThreshold": 0.55,
     "antiStrength": 0.8,
     "colorHex": "#f8fafc",
-    "widthMeters": 2.1,
-    "lengthMeters": 4.8,
-    "heightMeters": 2,
+    "widthMeters": 2.2,
+    "lengthMeters": 5.3,
+    "heightMeters": 2.5,
     "specialAction": "siren_heal"
   },
   "credit": {

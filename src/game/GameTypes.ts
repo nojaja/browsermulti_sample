@@ -51,7 +51,10 @@ export type VehicleCategory =
   | 'hansya_car'
   | 'adtruck'
   | 'kei_truck'
-  | 'postvan';
+  | 'postvan'
+  | 'ae86'
+  | 'ev_delivery_truck'
+  | 'luxury_minivan';
 
 export interface VehicleSpec {
   category: VehicleCategory;

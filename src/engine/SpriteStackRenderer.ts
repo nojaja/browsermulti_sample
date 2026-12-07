@@ -144,10 +144,13 @@ const VEHICLE_SKID_SIZE: Record<VehicleCategory, SkidSize> = {
   land_roamer: 'big',
   armed_land_roamer: 'big',
   hansya_car: 'medium',
-  // 提供車種は類似車種と同じ規模（宣伝トラック=truck、軽トラック=compact、郵便配達バン=tv_van）
+  // 提供車種は類似車種と同じ規模（宣伝トラック=truck、軽トラック=compact、郵便配達バン=tv_van、ハチロク=sports、EV宅配=tv_van、高級ミニバン=tv_van）
   adtruck: 'huge',
   kei_truck: 'small',
   postvan: 'big',
+  ae86: 'medium',
+  ev_delivery_truck: 'big',
+  luxury_minivan: 'big',
 };
 
 /**

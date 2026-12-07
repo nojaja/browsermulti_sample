@@ -1,0 +1,29 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "リソース作成チーム",
+    "license": "Internal",
+    "attributionRequired": false
+  },
+  "spec": {
+    "name": "ハチロク",
+    "maxSpeed": 42,
+    "accel": 32,
+    "turnRate": 3.5,
+    "maxHp": 220,
+    "massRatio": 0.9,
+    "rearEndStability": 1.8,
+    "brakeFriction": 2.8,
+    "handbrakeSlide": 0.78,
+    "skidThreshold": 0.36,
+    "antiStrength": 1.1,
+    "colorHex": "#e3e6e9",
+    "widthMeters": 2,
+    "lengthMeters": 4.2,
+    "heightMeters": 1.4,
+    "specialAction": "none"
+  }
+}

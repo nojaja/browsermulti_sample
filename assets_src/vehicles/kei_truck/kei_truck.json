@@ -20,10 +20,10 @@
     "handbrakeSlide": 0.65,
     "skidThreshold": 0.45,
     "antiStrength": 1.4,
-    "colorHex": "#374151",
-    "widthMeters": 2.6,
-    "lengthMeters": 4.4,
-    "heightMeters": 1.7,
+    "colorHex": "#22252b",
+    "widthMeters": 1.8,
+    "lengthMeters": 3.4,
+    "heightMeters": 1.8,
     "specialAction": "none"
   }
 }

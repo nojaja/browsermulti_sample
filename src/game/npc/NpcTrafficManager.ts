@@ -235,11 +235,22 @@ export class NpcTrafficManager {
     if (total <= 0) return 'sedan';
     let r = (roll % 1) * total;
     if (r < zone.good_car_ratio) {
-      return (roll * 10) % 2 < 1 ? 'sports' : 'taxi';
+      const goodPool: VehicleCategory[] = ['sports', 'taxi', 'ae86'];
+      return goodPool[Math.floor((roll * 100) % goodPool.length)];
     }
     r -= zone.good_car_ratio;
     if (r < zone.bad_car_ratio) {
-      const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van', 'adtruck', 'kei_truck', 'postvan'];
+      const badPool: VehicleCategory[] = [
+        'compact',
+        'sedan',
+        'truck',
+        'tv_van',
+        'adtruck',
+        'kei_truck',
+        'postvan',
+        'ev_delivery_truck',
+        'luxury_minivan',
+      ];
       return badPool[Math.floor((roll * 100) % badPool.length)];
     }
     r -= zone.bad_car_ratio;
@@ -629,7 +640,7 @@ export class NpcTrafficManager {
    */
   private classifyTrafficBucket(category: VehicleCategory): keyof BiomeCarCounts | null {
     if (category === 'bus' || category === 'ambulance' || category === 'firetruck') return null;
-    if (category === 'sports' || category === 'taxi') return 'good_car';
+    if (category === 'sports' || category === 'taxi' || category === 'ae86') return 'good_car';
     if (category === 'police') return 'police';
     if (category === 'hansya_car') return 'hansya_car';
     return 'bad_car';
@@ -670,10 +681,23 @@ export class NpcTrafficManager {
     sx: number,
     sy: number,
   ): VehicleCategory {
-    if (bucket === 'good_car') return (roll * 10) % 2 < 1 ? 'sports' : 'taxi';
+    if (bucket === 'good_car') {
+      const goodPool: VehicleCategory[] = ['sports', 'taxi', 'ae86'];
+      return goodPool[Math.floor((roll * 100) % goodPool.length)];
+    }
     if (bucket === 'police') return 'police';
     if (bucket === 'hansya_car') return 'hansya_car';
-    const badPool: VehicleCategory[] = ['compact', 'sedan', 'truck', 'tv_van', 'adtruck', 'kei_truck', 'postvan'];
+    const badPool: VehicleCategory[] = [
+      'compact',
+      'sedan',
+      'truck',
+      'tv_van',
+      'adtruck',
+      'kei_truck',
+      'postvan',
+      'ev_delivery_truck',
+      'luxury_minivan',
+    ];
     const cat = badPool[Math.floor((roll * 100) % badPool.length)];
     return cat === 'adtruck' && !this.canSpawnAdtruckAt(sx, sy) ? 'sedan' : cat;
   }

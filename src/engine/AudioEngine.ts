@@ -18,7 +18,7 @@ const SFX_RADIO_STATIC = 'sfx/radio_static';
  */
 export function getEngineSoundProfile(category?: VehicleCategory): EngineProfile {
   if (!category) return 'sedan';
-  if (category === 'sports' || category === 'agent_car') return 'sports';
+  if (category === 'sports' || category === 'agent_car' || category === 'ae86') return 'sports';
   if (
     category === 'truck' ||
     category === 'adtruck' ||

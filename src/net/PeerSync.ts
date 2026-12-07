@@ -97,6 +97,9 @@ const VEHICLE_CATEGORIES: VehicleCategory[] = [
   'adtruck',
   'kei_truck',
   'postvan',
+  'ae86',
+  'ev_delivery_truck',
+  'luxury_minivan',
 ];
 
 /**
