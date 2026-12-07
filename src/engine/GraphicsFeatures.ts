@@ -21,7 +21,9 @@ export type GraphicsFeatureName =
   | 'roadMarkings'
   | 'medianPlanting'
   | 'rooftopEquipment'
-  | 'aviationLights';
+  | 'aviationLights'
+  | 'postFx'
+  | 'bloom';
 
 /** 描画機能ごとの有効・無効 */
 export type GraphicsFeatures = Record<GraphicsFeatureName, boolean>;
@@ -39,6 +41,8 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     medianPlanting: true,
     rooftopEquipment: true,
     aviationLights: true,
+    postFx: false,
+    bloom: false,
   },
   medium: {
     heightHaze: true,
@@ -51,6 +55,8 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     medianPlanting: true,
     rooftopEquipment: true,
     aviationLights: true,
+    postFx: true, // A/B の結果、オーナー決定で Medium も ON（§6.3）
+    bloom: false,
   },
   high: {
     heightHaze: true,
@@ -63,6 +69,8 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     medianPlanting: true,
     rooftopEquipment: true,
     aviationLights: true,
+    postFx: true,
+    bloom: true,
   },
 };
 
@@ -168,6 +176,15 @@ export function toRooftopOptions(f: GraphicsFeatures, quality: string): RooftopF
     parapets: quality !== 'low',
     aviationLights: f.aviationLights,
   };
+}
+
+/**
+ * 描画機能からポストエフェクトの指定（§6）を作る。Bloom はポストエフェクトのパスの一部なので、ポストエフェクトが無効なら描かない
+ * @param f 描画機能
+ * @returns ポストエフェクトを使うか・Bloom を使うか
+ */
+export function toPostFxOptions(f: GraphicsFeatures): { enabled: boolean; bloom: boolean } {
+  return { enabled: f.postFx, bloom: f.postFx && f.bloom };
 }
 
 /** シーン構築に渡す描画機能の指定（PopulateV3SceneOptions の該当部分） */

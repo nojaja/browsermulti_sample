@@ -1,6 +1,12 @@
 import './ui/styles.css';
 import { GameApp } from './app/GameApp';
-import { parseGfxOverrides, resolveGraphicsFeatures, toSceneFeatureOptions } from './engine/GraphicsFeatures';
+import {
+  parseGfxOverrides,
+  resolveGraphicsFeatures,
+  toPostFxOptions,
+  toSceneFeatureOptions,
+} from './engine/GraphicsFeatures';
+import { createPostFxPipeline } from './engine/PostFxPipeline';
 import {
   PREVIEW_CAMERA_MODE_OPTIONS,
   PREVIEW_CAMERA_POSE_OPTIONS,
@@ -57,6 +63,12 @@ if (root) {
       mountFpsMonitor: (container) =>
         new FpsGraphOverlay(container, { initiallyVisible: false, topPx: 52, rightPx: 12 }),
       sceneOptions: toSceneFeatureOptions(previewFeatures, previewQuality),
+      /**
+       * ポストエフェクトの生成（品質と ?gfx=postFx: / bloom: に従う。visual_update_daytime_tokyo_spec §6）
+       * @param renderer プレビューの描画器
+       * @returns パイプライン（無効・非対応なら null）
+       */
+      createPostFx: (renderer) => createPostFxPipeline(renderer, toPostFxOptions(previewFeatures), 'noon'),
     }).catch((err) => {
       root.innerHTML = `<pre style="color:#ef4444;padding:24px;">Preview Error: ${String(err)}</pre>`;
       console.error(err);

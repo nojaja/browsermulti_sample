@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { roadHalfWidth } from '../domain/road/profiles';
 import { laneBoundaries, laneCenters } from '../domain/road/roadLanes';
 import {
   ARROW_LENGTH,
@@ -10,6 +11,9 @@ import {
   type EdgeMarkingInput,
   emitEdgeMarkings,
   GRIME_LENGTH,
+  MANHOLE_END_MARGIN,
+  MANHOLE_OUTER_RADIUS,
+  MANHOLE_SURFACE_OFFSET,
   planEdgeMarkings,
   ROAD_BASE_COLOR_HEX,
   STOP_TEXT_LENGTH,
@@ -52,6 +56,7 @@ function edge(over: Partial<EdgeMarkingInput> = {}): EdgeMarkingInput {
     onewayDirection: undefined,
     medianStyle: 'none',
     ground: true,
+    sidewalkWidths: [2.5, 4.5],
     ends: [end(), end()],
     ...over,
   };
@@ -354,12 +359,12 @@ describe('色付き層（黒ずみ・バス専用レーン・マンホール）'
     for (const g of grime) expect(g.s0).toBeGreaterThanOrEqual(fwd.s1 - 1e-9);
   });
 
-  it('マンホールは両端の標示区間（60m）を除いて 30〜60m 間隔に置き、決定論的', () => {
+  it('マンホールは両端の口元（横断歩道・隅切り）を除いて 30〜60m 間隔に置き、決定論的', () => {
     const plan = planEdgeMarkings(edge({ length: 400, profile: 'R2_4L' }));
-    expect(plan.manholes.length).toBeGreaterThanOrEqual(4);
+    expect(plan.manholes.length).toBeGreaterThanOrEqual(6);
     const ss = plan.manholes.map((m) => m.s).sort((p, q) => p - q);
-    expect(ss[0]).toBeGreaterThanOrEqual(60);
-    expect(ss[ss.length - 1]).toBeLessThanOrEqual(400 - 60);
+    expect(ss[0]).toBeGreaterThanOrEqual(MANHOLE_END_MARGIN);
+    expect(ss[ss.length - 1]).toBeLessThanOrEqual(400 - MANHOLE_END_MARGIN);
     for (let i = 1; i < ss.length; i++) {
       expect(ss[i] - ss[i - 1]).toBeGreaterThanOrEqual(30 - 1e-9);
       expect(ss[i] - ss[i - 1]).toBeLessThanOrEqual(60 + 1e-9);
@@ -368,7 +373,38 @@ describe('色付き層（黒ずみ・バス専用レーン・マンホール）'
     expect(planEdgeMarkings(edge({ length: 400, profile: 'R2_4L', edgeId: 'other' })).manholes).not.toEqual(
       plan.manholes,
     );
-    expect(planEdgeMarkings(edge({ length: 100 })).manholes).toHaveLength(0);
+    expect(planEdgeMarkings(edge({ length: MANHOLE_END_MARGIN * 2 })).manholes).toHaveLength(0);
+  });
+
+  it('マンホールは車道ではなく歩道に置く（車道の外側、歩道の縁から 0.2m 以上内側。左右の歩道幅に従う）', () => {
+    const half = roadHalfWidth('R2_4L');
+    const [left, right] = [2.5, 4.5];
+    const plan = planEdgeMarkings(edge({ length: 1200, profile: 'R2_4L', sidewalkWidths: [left, right] }));
+    const r = MANHOLE_OUTER_RADIUS;
+    for (const m of plan.manholes) {
+      const width = m.offset > 0 ? left : right;
+      const fromCurb = Math.abs(m.offset) - half;
+      expect(fromCurb - r).toBeGreaterThanOrEqual(0.2 - 1e-9);
+      expect(fromCurb + r).toBeLessThanOrEqual(width - 0.2 + 1e-9);
+    }
+    // 両側の歩道に現れる
+    expect(plan.manholes.some((m) => m.offset > 0)).toBe(true);
+    expect(plan.manholes.some((m) => m.offset < 0)).toBe(true);
+  });
+
+  it('マンホールは歩道の面（車道の色付き層より高い）に出す', () => {
+    const plan = planEdgeMarkings(edge({ length: 200, profile: 'R1_2L' }));
+    const manholesOnly = { ...plan, shapes: [], strips: [], planter: null };
+    const pts: Vec2[] = [
+      [0, 0],
+      [200, 0],
+    ];
+    const out = emitEdgeMarkings(manholesOnly, pts, () => 0);
+    expect(out.tintVertices.length).toBeGreaterThan(0);
+    for (let i = 1; i < out.tintVertices.length; i += 3) {
+      expect(out.tintVertices[i]).toBeCloseTo(MANHOLE_SURFACE_OFFSET, 9);
+    }
+    expect(MANHOLE_SURFACE_OFFSET).toBeGreaterThan(0.12);
   });
 });
 
@@ -418,10 +454,11 @@ describe('emitEdgeMarkings（ワールドの三角形へ展開）', () => {
     expect(Math.max(...xs)).toBeCloseTo(200 - STOP - 2, 6);
   });
 
-  it('色付き層は頂点数と色数が一致し、路面 +0.10m に密着する', () => {
+  it('色付き層は頂点数と色数が一致し、車道の色付き層（黒ずみ・バス専用レーン）は路面 +0.10m に密着する', () => {
     const plan = planEdgeMarkings(edge({ profile: 'R4_6L_MED', length: 400 }));
+    // マンホールは歩道の面に出す（別の項目で確認）
     const out = emitEdgeMarkings(
-      plan,
+      { ...plan, manholes: [] },
       straight.map(([x, y]): Vec2 => [x * 2, y]),
       flat,
     );

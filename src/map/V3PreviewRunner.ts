@@ -24,6 +24,14 @@ export interface PreviewCameraRigPort {
   update(dt: number, moveX: number, moveY: number): void;
 }
 
+/** 実ゲームプレビューのポストエフェクト（engine の PostFxPipeline。map レイヤーは engine へ依存できないため注入する） */
+export interface PreviewPostFxPort {
+  setSize(): void;
+  update(dt: number, camera: THREE.Camera): void;
+  render(scene: THREE.Object3D, camera: THREE.Camera): void;
+  triggerShock(worldX: number, worldY: number, height: number, strength: number): void;
+}
+
 /** 実ゲームプレビュー起動オプション */
 export interface V3PreviewOptions {
   /** カメラリグを生成する（アスペクト比を受け取る） */
@@ -36,6 +44,8 @@ export interface V3PreviewOptions {
   mountFpsMonitor?: (root: HTMLElement) => { update(dtMs: number): void; toggle(): boolean };
   /** シーン構築の描画機能（任意。map レイヤーは engine の機能フラグへ依存できないため、エントリポイントから注入する） */
   sceneOptions?: Pick<PopulateV3SceneOptions, 'footprintAo' | 'roadSurface' | 'rooftop'>;
+  /** ポストエフェクトを作る（任意。無効・非対応なら null を返し、シーンを直接描く） */
+  createPostFx?: (renderer: THREE.WebGLRenderer) => PreviewPostFxPort | null;
 }
 
 /**
@@ -157,8 +167,17 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     void rebuildScene(payload.project);
   });
 
+  // ポストエフェクト（visual_update_daytime_tokyo_spec §6）。X キーで画面中央に爆発の衝撃（陽炎・色収差）を起こして確認できる
+  const postFx = options.createPostFx?.(renderer) ?? null;
+  window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'x') return;
+    const c = rig.getCenter();
+    postFx?.triggerShock(c.x, c.y, groundAt(c.x, c.y), 1);
+  });
+
   window.addEventListener('resize', () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
+    postFx?.setSize();
     rig.resize(window.innerWidth, window.innerHeight);
   });
 
@@ -196,7 +215,12 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
       `キャッシュリージョン: ${streamer.getLoadedRegionKeys().join(', ')}<br/>` +
       `操作: マウスドラッグ / WASD で移動 / ホイールでズーム（自由俯瞰系のみ。標準・航空写真はゲーム本体同様の速度連動ズーム）`;
 
-    renderer.render(scene, camera);
+    if (postFx) {
+      postFx.update(dt, camera);
+      postFx.render(scene, camera);
+    } else {
+      renderer.render(scene, camera);
+    }
     requestAnimationFrame(animate);
   };
   animate();

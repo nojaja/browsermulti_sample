@@ -23,6 +23,7 @@ import {
   type GraphicsFeatures,
   parseGfxOverrides,
   resolveGraphicsFeatures,
+  toPostFxOptions,
   toSceneFeatureOptions,
 } from '../engine/GraphicsFeatures';
 import {
@@ -31,9 +32,11 @@ import {
   type TimeOfDay,
   type TimeOfDayPalette,
 } from '../engine/LightingShadowSystem';
+import { computeShockStrength } from '../engine/PostFxGrade';
+import { createPostFxPipeline, type PostFxPipeline } from '../engine/PostFxPipeline';
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/VehicleMusic';
-import { type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
+import { type ExplosionClass, type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
 import type { GameMode, MatchConfig } from '../game/rules/GameRules';
 import type { VehicleActor } from '../game/WorldState';
 import { type ScorePopupCategory, WorldState } from '../game/WorldState';
@@ -233,6 +236,8 @@ export class GameApp {
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  /** ポストエフェクト（無効・非対応なら null で、シーンを直接画面へ描く。visual_update_daytime_tokyo_spec §6） */
+  private postFx: PostFxPipeline | null = null;
   private hemiLight: THREE.HemisphereLight | null = null;
   /** 描画機能の有効・無効（品質プリセットと ?gfx= から解決。visual_update_daytime_tokyo_spec §2.3） */
   private graphicsFeatures: GraphicsFeatures = resolveGraphicsFeatures('medium');
@@ -445,6 +450,7 @@ export class GameApp {
     if (this.renderer && this.cameraCtrl) {
       const { width, height } = this.getLogicalViewportSize();
       this.renderer.setSize(width, height);
+      this.postFx?.setSize();
       this.cameraCtrl.resize(width, height);
     }
   }
@@ -2108,12 +2114,45 @@ export class GameApp {
     this.spriteRenderer?.setTimeOfDay(tod);
     this.chunkRenderer?.setTimeOfDay(tod);
     this.applyAviationLightLook(palette);
+    this.postFx?.setTimeOfDay(tod);
     if (this.renderer && this.scene && this.cameraCtrl) {
       if (this.world) {
         this.spriteRenderer?.sync(this.world, 0, this.localPlayerId);
       }
+      this.renderScene();
+    }
+  }
+
+  /**
+   * シーンを画面へ描く（ポストエフェクトが有効ならパイプラインを通す。visual_update_daytime_tokyo_spec §6）
+   */
+  private renderScene(): void {
+    if (!this.renderer || !this.scene || !this.cameraCtrl) return;
+    if (this.postFx) {
+      this.postFx.render(this.scene, this.cameraCtrl.camera);
+    } else {
       this.renderer.render(this.scene, this.cameraCtrl.camera);
     }
+  }
+
+  /**
+   * 爆発の衝撃（陽炎・色収差）を起こす（visual_update_daytime_tokyo_spec §6.2）
+   * @param x 爆発のワールド X
+   * @param y 爆発のワールド Y
+   * @param z 爆発の高さ
+   * @param explosionClass 爆発の種類
+   * @param lx 自機 X
+   * @param ly 自機 Y
+   */
+  private triggerPostFxShock(
+    x: number,
+    y: number,
+    z: number,
+    explosionClass: ExplosionClass,
+    lx: number,
+    ly: number,
+  ): void {
+    this.postFx?.triggerShock(x, y, z, computeShockStrength(explosionClass, Math.hypot(x - lx, y - ly)));
   }
 
   /**
@@ -2155,6 +2194,7 @@ export class GameApp {
       if (this.renderer) {
         const maxDpr = QUALITY_MAX_DPR[quality] ?? 2.0;
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+        this.postFx?.setSize();
       }
       this.cameraCtrl?.setMode(cameraMode);
       this.spriteRenderer?.setCameraMode(cameraMode);
@@ -2613,13 +2653,22 @@ export class GameApp {
         hiddenNodes.push(obj);
       }
     });
-    try {
+    /** シーンのシェーダをコンパイルする（爆発 VFX の全段階を含む） */
+    const compileScene = () => {
       if (this.spriteRenderer) {
         this.spriteRenderer.explosionVfx.warmUp(() => {
           renderer.compile(scene, camera);
         });
       } else {
         renderer.compile(scene, camera);
+      }
+    };
+    try {
+      // ポストエフェクト有効時は、シーンを描画先（トーンマッピングなし）の設定でコンパイルする
+      if (this.postFx) {
+        this.postFx.warmUp(compileScene);
+      } else {
+        compileScene();
       }
     } finally {
       for (const obj of hiddenNodes) {
@@ -2680,6 +2729,7 @@ export class GameApp {
     this.renderer.setSize(viewW, viewH);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
+    this.postFx = createPostFxPipeline(this.renderer, toPostFxOptions(this.graphicsFeatures), tod);
     this.container.appendChild(this.renderer.domElement);
     this.bindMouseInput(this.renderer.domElement);
 
@@ -3061,10 +3111,12 @@ export class GameApp {
     for (const exp of this.world.recentExplosions) {
       this.audio.playExplosion(Math.hypot(exp.x - lx, exp.y - ly));
       this.cameraCtrl?.triggerExplosionShake(exp.x, exp.y, exp.explosionClass);
+      this.triggerPostFxShock(exp.x, exp.y, exp.z, exp.explosionClass, lx, ly);
     }
     for (const impact of this.world.recentMolotovImpacts) {
       this.audio.playExplosion(Math.hypot(impact.x - lx, impact.y - ly));
       this.cameraCtrl?.triggerExplosionShake(impact.x, impact.y, 'EXPLODE_SMALL');
+      this.triggerPostFxShock(impact.x, impact.y, 0, 'EXPLODE_SMALL', lx, ly);
     }
   }
 
@@ -3597,7 +3649,8 @@ export class GameApp {
       this.world.clearTickEvents();
     }
     this.updateHeightHaze();
-    this.renderer.render(this.scene, this.cameraCtrl.camera);
+    this.postFx?.update(rawDt, this.cameraCtrl.camera);
+    this.renderScene();
     this.updateHud();
   }
 
@@ -4170,6 +4223,7 @@ export interface ThreeResourceHolder {
   spriteRenderer: { dispose(): void } | null;
   renderer: { dispose(): void } | null;
   envRenderTarget?: { dispose(): void } | null;
+  postFx?: { dispose(): void } | null;
   scene: THREE.Scene | null;
   v3WorldGroup: THREE.Group | null;
   chunkRenderer: ChunkRenderer | null;
@@ -4187,6 +4241,10 @@ export function disposeThreeResources(target: ThreeResourceHolder): void {
   if (target.envRenderTarget) {
     target.envRenderTarget.dispose();
     target.envRenderTarget = null;
+  }
+  if (target.postFx) {
+    target.postFx.dispose();
+    target.postFx = null;
   }
   if (target.renderer) {
     target.renderer.dispose();

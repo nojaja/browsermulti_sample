@@ -4,6 +4,7 @@ import {
   type GraphicsFeatureName,
   parseGfxOverrides,
   resolveGraphicsFeatures,
+  toPostFxOptions,
   toRoadSurfaceOptions,
   toRooftopOptions,
   toSceneFeatureOptions,
@@ -25,6 +26,8 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         medianPlanting: true,
         rooftopEquipment: true,
         aviationLights: true,
+        postFx: false,
+        bloom: false,
       },
     ],
     [
@@ -40,6 +43,8 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         medianPlanting: true,
         rooftopEquipment: true,
         aviationLights: true,
+        postFx: true,
+        bloom: false,
       },
     ],
     [
@@ -55,6 +60,8 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         medianPlanting: true,
         rooftopEquipment: true,
         aviationLights: true,
+        postFx: true,
+        bloom: true,
       },
     ],
   ] as const)('%s の既定値が §12 の表どおり', (quality, expected) => {
@@ -124,6 +131,27 @@ describe('toRooftopOptions（描画機能・品質 → 屋上の描画オプシ�
       parapets: true,
       aviationLights: false,
     });
+  });
+});
+
+describe('toPostFxOptions（描画機能 → ポストエフェクトの指定。§6）', () => {
+  it.each([
+    ['low', { enabled: false, bloom: false }],
+    ['medium', { enabled: true, bloom: false }],
+    ['high', { enabled: true, bloom: true }],
+  ] as const)('%s', (quality, expected) => {
+    expect(toPostFxOptions(resolveGraphicsFeatures(quality))).toEqual(expected);
+  });
+
+  it.each([
+    // Medium でも ?gfx=postFx:off で比較のために無効にできる
+    ['medium', '?gfx=postFx:off', { enabled: false, bloom: false }],
+    // Low でも ?gfx=postFx:on で有効にできる（Bloom は High のみ）
+    ['low', '?gfx=postFx:on', { enabled: true, bloom: false }],
+    // ポストエフェクトが無効なら Bloom だけを有効にしても描かない（Bloom はポストエフェクトのパスの一部）
+    ['high', '?gfx=postFx:off', { enabled: false, bloom: false }],
+  ] as const)('%s %s', (quality, query, expected) => {
+    expect(toPostFxOptions(resolveGraphicsFeatures(quality, parseGfxOverrides(query)))).toEqual(expected);
   });
 });
 

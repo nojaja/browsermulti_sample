@@ -2,6 +2,7 @@ import type { MedianStyleId, RoadProfileId } from '../schema/mapSchema';
 import { drapeTriangle } from '../terrain/terrainDrape';
 import type { TerrainSurface } from '../terrain/terrainSurface';
 import { pointAtDistance } from './centerline';
+import { roadHalfWidth } from './profiles';
 import { laneBoundaries, laneCenters } from './roadLanes';
 import { DECAL_SURFACE_OFFSET } from './roadDecals';
 
@@ -54,12 +55,15 @@ export const GRIME_LENGTH = 12;
 const GRIME_DARKEN = 0.82;
 const GRIME_HALF_SPACING = 0.75;
 const GRIME_HALF_WIDTH = 0.25;
-/** マンホールを置かない端の区間（標示がある端 / 無い端）[m] */
-const MANHOLE_END_MARGIN_MARKED = 60;
-const MANHOLE_END_MARGIN_PLAIN = 8;
+/** マンホールを置かない端の区間（口元の横断歩道・交差点の隅切りの歩道を避ける）[m] */
+export const MANHOLE_END_MARGIN = 6;
 const MANHOLE_STEP_MIN = 30;
 const MANHOLE_STEP_RANGE = 30;
-const MANHOLE_OUTER_RADIUS = 0.45;
+export const MANHOLE_OUTER_RADIUS = 0.45;
+/** マンホールと歩道の縁（車道側の縁石・民地側の端）の最小の間隔 [m] */
+const MANHOLE_SIDEWALK_EDGE_GAP = 0.2;
+/** マンホールを出す高さ（歩道の面 0.12m の少し上。車道の色付き層・白線より上、歩道より上） */
+export const MANHOLE_SURFACE_OFFSET = 0.14;
 const MANHOLE_INNER_RADIUS = 0.36;
 const MANHOLE_SEGMENTS = 12;
 /** 中央分離帯（分離帯の実線の内側）の半幅 [m] */
@@ -102,6 +106,8 @@ export interface EdgeMarkingInput {
   medianStyle: MedianStyleId;
   /** 地上の道路か（高架・取付道路・トンネル・鉄道は false） */
   ground: boolean;
+  /** 歩道の幅 [左（正のオフセット側）, 右（負のオフセット側）] [m] */
+  sidewalkWidths: [number, number];
   /** [始点側, 終点側] */
   ends: [EdgeEndContext, EdgeEndContext];
 }
@@ -130,7 +136,7 @@ export interface TintStrip {
   color1: LinearRgb;
 }
 
-/** マンホール */
+/** マンホール（歩道の上。offset は中心線からの横オフセット） */
 export interface ManholePlacement {
   s: number;
   offset: number;
@@ -665,29 +671,25 @@ function planBusLanes(input: EdgeMarkingInput, plan: EdgeMarkingPlan): void {
 }
 
 /**
- * マンホールを置かない端の区間の長さ
- * @param e 端
- * @returns 長さ
- */
-function manholeMargin(e: EdgeEndContext): number {
-  return e.hasStopLine ? MANHOLE_END_MARGIN_MARKED : MANHOLE_END_MARGIN_PLAIN;
-}
-
-/**
- * マンホールを計画に積む
+ * マンホールを計画に積む。電気・通信・ガス・下水の管路は歩道の下を通るため、車道ではなく左右の歩道の上に置く
  * @param input エッジ
  * @param plan 計画
  */
 function planManholes(input: EdgeMarkingInput, plan: EdgeMarkingPlan): void {
-  const end = input.length - manholeMargin(input.ends[1]);
+  const half = roadHalfWidth(input.profile);
+  const minGap = MANHOLE_SIDEWALK_EDGE_GAP + MANHOLE_OUTER_RADIUS;
+  // 置ける歩道（縁から 0.2m 離して円が収まる幅がある側）と、縁石から中心までの距離の範囲
+  const sides = ([1, -1] as const)
+    .map((side) => ({ side, width: input.sidewalkWidths[side === 1 ? 0 : 1] }))
+    .filter((w) => w.width >= minGap * 2);
+  if (sides.length === 0) return;
+  const end = input.length - MANHOLE_END_MARGIN;
   const rnd = seededRandom(`manhole:${input.edgeId}`);
-  const offsets = ([1, -1] as const)
-    .filter((d) => incomingDir(input, d === 1 ? 1 : 0) !== null)
-    .flatMap((d) => laneOffsets(input.profile, d));
-  let s = manholeMargin(input.ends[0]) + rnd() * MANHOLE_STEP_MIN;
+  let s = MANHOLE_END_MARGIN + rnd() * MANHOLE_STEP_MIN;
   while (s <= end) {
-    const lane = offsets[Math.floor(rnd() * offsets.length) % offsets.length];
-    plan.manholes.push({ s, offset: lane + (rnd() < 0.5 ? -0.8 : 0.8) });
+    const { side, width } = sides[Math.floor(rnd() * sides.length) % sides.length];
+    const fromCurb = minGap + rnd() * (width - minGap * 2);
+    plan.manholes.push({ s, offset: side * (half + fromCurb) });
     s += MANHOLE_STEP_MIN + rnd() * MANHOLE_STEP_RANGE;
   }
 }
@@ -799,11 +801,21 @@ function emitFlatTriangle(ctx: EmitContext, out: number[], a: Vec2, b: Vec2, c: 
  * @param ca A の色
  * @param cb B の色
  * @param cc C の色
+ * @param offset 地面からの高さ（既定は車道の色付き層。マンホールは歩道の面）
  */
-function emitTintTriangle(ctx: EmitContext, a: Vec2, b: Vec2, c: Vec2, ca: LinearRgb, cb: LinearRgb, cc: LinearRgb): void {
+function emitTintTriangle(
+  ctx: EmitContext,
+  a: Vec2,
+  b: Vec2,
+  c: Vec2,
+  ca: LinearRgb,
+  cb: LinearRgb,
+  cc: LinearRgb,
+  offset = TINT_SURFACE_OFFSET,
+): void {
   const v = ctx.out.tintVertices;
   const start = v.length;
-  emitFlatTriangle(ctx, v, a, b, c, TINT_SURFACE_OFFSET);
+  emitFlatTriangle(ctx, v, a, b, c, offset);
   const det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
   for (let i = start; i < v.length; i += 3) {
     let wa = 1 / 3;
@@ -902,9 +914,9 @@ function emitManhole(ctx: EmitContext, pts: Vec2[], m: ManholePlacement): void {
     const o1 = ring(i + 1, MANHOLE_OUTER_RADIUS);
     const i0 = ring(i, MANHOLE_INNER_RADIUS);
     const i1 = ring(i + 1, MANHOLE_INNER_RADIUS);
-    emitTintTriangle(ctx, o0, o1, i1, frame, frame, frame);
-    emitTintTriangle(ctx, o0, i1, i0, frame, frame, frame);
-    emitTintTriangle(ctx, c, i0, i1, lid, lid, lid);
+    emitTintTriangle(ctx, o0, o1, i1, frame, frame, frame, MANHOLE_SURFACE_OFFSET);
+    emitTintTriangle(ctx, o0, i1, i0, frame, frame, frame, MANHOLE_SURFACE_OFFSET);
+    emitTintTriangle(ctx, c, i0, i1, lid, lid, lid, MANHOLE_SURFACE_OFFSET);
   }
 }
 

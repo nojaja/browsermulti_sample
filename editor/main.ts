@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { parseGfxOverrides, resolveGraphicsFeatures, toSceneFeatureOptions } from '../src/engine/GraphicsFeatures';
+import {
+  parseGfxOverrides,
+  resolveGraphicsFeatures,
+  toPostFxOptions,
+  toSceneFeatureOptions,
+} from '../src/engine/GraphicsFeatures';
+import { createPostFxPipeline } from '../src/engine/PostFxPipeline';
 import { addPreviewLights } from '../src/map/PreviewLights';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { mountPreviewCameraModeSelect } from '../src/ui/PreviewCameraModeSelect';
@@ -383,6 +389,8 @@ let mode: EditorMode = '2d';
   // 描画機能は実ゲームプレビューと同じく High 相当を既定とし、?quality=low|medium|high / ?gfx= で切り替える（§2.3）
   const editorQuality = new URLSearchParams(window.location.search).get('quality') ?? 'high';
   const editorFeatures = resolveGraphicsFeatures(editorQuality, parseGfxOverrides(window.location.search));
+  // ポストエフェクトも実ゲームプレビューと同じ指定で通す（§6）
+  const postFx3d = createPostFxPipeline(renderer3d, toPostFxOptions(editorFeatures), 'noon');
   const previewGroup = new THREE.Group();
   scene3d.add(previewGroup);
 
@@ -391,7 +399,13 @@ let mode: EditorMode = '2d';
     const w = container3d.clientWidth || 800;
     const h = container3d.clientHeight || 600;
     renderer3d.setSize(w, h);
-    renderer3d.render(scene3d, renderEditorPreviewCamera(cameraRig3d, camX, camY, w, h));
+    postFx3d?.setSize();
+    const camera3d = renderEditorPreviewCamera(cameraRig3d, camX, camY, w, h);
+    if (postFx3d) {
+      postFx3d.render(scene3d, camera3d);
+    } else {
+      renderer3d.render(scene3d, camera3d);
+    }
     const focusCx = Math.max(0, Math.floor(camX / CHUNK_METERS));
     const focusCy = Math.max(0, Math.floor(camY / CHUNK_METERS));
     statusInfo.textContent = `3Dプレビュー (共通レンダラ): チャンク (${focusCx}, ${focusCy}) | 高度 ${Math.round(cameraRig3d.getHeight())}m | 左ドラッグで回転/角度変更・右ドラッグで移動（自由俯瞰33°）・Hで角度リセット・ホイールでズーム`;

@@ -766,6 +766,7 @@ function buildEdgeMarkings(
     onewayDirection: edge.onewayDirection,
     medianStyle: edge.medianStyle,
     ground: true,
+    sidewalkWidths: [SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_WIDTH_METERS[edge.sidewalkRight]],
     ends,
   });
   emitEdgeMarkings(plan, pts, (p) => groundZ(terrain, p[0], p[1], baseZ), terrain.surface, out);
