@@ -1,3 +1,4 @@
+import { closureAheadStart, isLaneRangeClosed } from '../../../domain/road/constructionSites';
 import { type LaneNetwork, type LanePath, lanePointAt, projectOnLane } from '../../../domain/road/laneNetwork';
 import type { TrafficLightZone } from '../../map/MapData';
 import { VEHICLES } from '../constants';
@@ -30,6 +31,8 @@ const NO_OVERTAKE_BEFORE_STOP = 25;
 /** 車線変更先の空きを確かめる範囲（後ろ・前）[m] */
 const LANE_CHANGE_CLEAR_BEHIND = 8;
 const LANE_CHANGE_CLEAR_AHEAD = 10;
+/** 工事で塞いだ区間へ車線変更しないよう、移る先の車線の前方を見る距離 [m] */
+const CLOSURE_CLEAR_AHEAD = 30;
 /** 曲がるときの速度（巡航速度の倍率・最低値 [m/s]） */
 const TURN_SPEED_RATIO = 0.5;
 const MIN_TURN_SPEED = 5;
@@ -407,6 +410,11 @@ export class LaneDriver {
    */
   private isLaneClear(v: VehicleActor, lane: LanePath): boolean {
     const s = projectOnLane(lane, v.x, v.y).s;
+    // 工事で塞いだ区間の横・手前へは移らない（visual_update_daytime_tokyo_spec §9.2）
+    const closures = this.world.laneClosures;
+    if (closures && isLaneRangeClosed(closures, lane.id, s - LANE_CHANGE_CLEAR_BEHIND, s + CLOSURE_CLEAR_AHEAD)) {
+      return false;
+    }
     const maxR = 25;
     const maxRSq = maxR * maxR;
     const sorted = this.sortedVehicles;
@@ -512,7 +520,7 @@ export class LaneDriver {
   }
 
   /**
-   * 同じ経路（と次の経路）の前方の最も近い車両
+   * 同じ経路（と次の経路）の前方の最も近い車両または工事で塞いだ区間
    * @param v 車両
    * @param net 車線ネットワーク
    * @param path 経路
@@ -520,6 +528,38 @@ export class LaneDriver {
    * @returns 車間と前の車の速度（いなければ null）
    */
   private findVehicleAhead(v: VehicleActor, net: LaneNetwork, path: LanePath, s: number): AheadVehicle | null {
+    const vehicle = this.findMovingVehicleAhead(v, net, path, s);
+    const closure = this.findClosureAhead(v, path, s);
+    return closure && (!vehicle || closure.gap < vehicle.gap) ? closure : vehicle;
+  }
+
+  /**
+   * 前方の工事で塞いだ区間（止まっている運転者のいない障害物として扱い、隣の車線へ移って避けさせる）
+   * @param v 車両
+   * @param path 経路
+   * @param s 弧長
+   * @returns 区間の始まりまでの車間（前方に無い・遠ければ null）
+   */
+  private findClosureAhead(v: VehicleActor, path: LanePath, s: number): AheadVehicle | null {
+    const closures = this.world.laneClosures;
+    if (!closures || closures.size === 0) return null;
+    const myHalf = VEHICLES[v.category].lengthMeters / 2;
+    const start = closureAheadStart(closures, path.id, s - myHalf);
+    if (start === null) return null;
+    const gap = start - s - myHalf;
+    if (gap > FOLLOW_SCAN + 12) return null;
+    return { gap: Math.max(0, gap), speed: 0, unmanned: true };
+  }
+
+  /**
+   * 同じ経路（と次の経路）の前方の最も近い車両
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @param path 経路
+   * @param s 弧長
+   * @returns 車間と前の車の速度（いなければ null）
+   */
+  private findMovingVehicleAhead(v: VehicleActor, net: LaneNetwork, path: LanePath, s: number): AheadVehicle | null {
     const myHalf = VEHICLES[v.category].lengthMeters / 2;
     const nextId = v.aiDriver?.laneNextId ?? path.next[0];
     const next = nextId ? net.paths.get(nextId) : undefined;

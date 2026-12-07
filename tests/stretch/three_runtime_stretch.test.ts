@@ -1,4 +1,3 @@
-import { PERF_TEST_MAP } from '../helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
@@ -7,6 +6,7 @@ import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
 import { WorldState } from '../../src/game/WorldState';
 import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../../src/map/ProceduralMeshBuilder';
 import { populateV3SceneGroup } from '../../src/map/V3SceneBuilder';
+import { PERF_TEST_MAP } from '../helpers/testMaps';
 
 /**
  * 複数チャンクの V3 マッププロジェクトを生成する（プロシージャル環境＋多数モデル配置）

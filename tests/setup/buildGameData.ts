@@ -38,8 +38,7 @@ export default function setup(): void {
     writeGameData(aggregateGameData(assetsSrcDir), dataOutDir);
   }
 
-  const mapsUpToDate =
-    fs.existsSync(mapOutIndex) && fs.statSync(mapOutIndex).mtimeMs >= getLatestMtimeMs(mapsSrcDir);
+  const mapsUpToDate = fs.existsSync(mapOutIndex) && fs.statSync(mapOutIndex).mtimeMs >= getLatestMtimeMs(mapsSrcDir);
   if (!mapsUpToDate) {
     buildV3MapCatalog();
   }

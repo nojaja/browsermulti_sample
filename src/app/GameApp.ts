@@ -10,7 +10,9 @@ import QRCode from 'qrcode';
 import * as THREE from 'three';
 import { cloudShadeFactor, cloudStrengthForTimeOfDay } from '../../domain/placement/cloudShadow';
 import type { ShadowField } from '../../domain/placement/projectedShadow';
+import { createStreetGroundFn } from '../../domain/placement/streetFront';
 import type { UnderDeckField } from '../../domain/road/viaductShade';
+import type { CrowRoost } from '../../domain/vfx/crows';
 import {
   AudioEngine,
   computeSpatialAttenuationAndPan,
@@ -20,6 +22,7 @@ import {
 } from '../engine/AudioEngine';
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
+import { CrowFlockRenderer } from '../engine/CrowFlockRenderer';
 import { configureGameToneMapping, setupDaylightScene } from '../engine/DaylightScene';
 import {
   type GraphicsFeatures,
@@ -30,6 +33,7 @@ import {
   toSpriteRendererOptions,
   toWorldLightOptions,
 } from '../engine/GraphicsFeatures';
+import { KnockablePropRenderer } from '../engine/KnockablePropRenderer';
 import {
   applyHeightHaze,
   getTimeOfDayPalette,
@@ -41,6 +45,7 @@ import { createPostFxPipeline, type PostFxPipeline } from '../engine/PostFxPipel
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/VehicleMusic';
 import { type ExplosionClass, type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
+import { KnockablePropSystem } from '../game/KnockablePropSystem';
 import type { GameMode, MatchConfig } from '../game/rules/GameRules';
 import type { VehicleActor } from '../game/WorldState';
 import { type ScorePopupCategory, WorldState } from '../game/WorldState';
@@ -69,6 +74,7 @@ import {
   type SeeThroughUniforms,
   updateSeeThroughUniforms,
 } from '../map/SeeThroughShader';
+import type { TrafficSignalLights } from '../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../map/V3RuntimeBridge';
 import { loadV3AssetManifest, populateV3SceneGroup, updateV3SceneCulling } from '../map/V3SceneBuilder';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../map/WorldLightShader';
@@ -132,7 +138,12 @@ import { type LobbyChatMessage, type LobbyParticipant, LobbyRoomPanel } from '..
 import { MatchTimerHud } from '../ui/MatchTimerHud';
 import { NotificationStack, WASTED_OVERLAY_TEXT } from '../ui/NotificationStack';
 import { computeLogicalViewportSize, detectTouchDevice, shouldRotatePortraitViewport } from '../ui/orientation';
-import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../ui/RadarIndicator';
+import {
+  computeNameTags,
+  computeOrbitArrowPositions,
+  computeRadarIndicators,
+  type RadarIndicator,
+} from '../ui/RadarIndicator';
 import { buildResultBoardData } from '../ui/ResultBoard';
 import {
   computeHeartCount,
@@ -142,8 +153,10 @@ import {
   resolveVehicleHealthHud,
   ScoreHudManager,
 } from '../ui/ScoreHudController';
+import { computeScreenPointer, PlayerPointerOverlay, type ScreenPointer } from '../ui/ScreenPointer';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { parseAssetsManifest } from './AssetManifest';
+import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
 import type { HostLobbySettings } from './StorageService';
 import { StorageService } from './StorageService';
@@ -230,6 +243,9 @@ function formatBuffItemHtml(b: { color: string; label: string; symbol: string; v
 
 const HUD_HOTBAR_SELECTOR = '#hud-hotbar';
 
+/** 画面上の矢印で指す他プレイヤーの頭の高さ（足元から）[m] */
+const PLAYER_POINTER_HEAD_HEIGHT = 2.2;
+
 /**
  * アプリケーション全体の画面遷移・ゲームループ・P2P同期を統合管理
  */
@@ -273,6 +289,23 @@ export class GameApp {
   private v3OcclusionTimer = 0;
   private v3Occluded = false;
   private spriteRenderer: SpriteStackRenderer | null = null;
+  /** カラスの群れ（visual_update_daytime_tokyo_spec §9.1。無効なら null） */
+  private crowRenderer: CrowFlockRenderer | null = null;
+  /** 日本の信号機の灯（シーンのワールドグループが持つ。Phase 7 フィードバック） */
+  private signalLights: TrafficSignalLights | null = null;
+  /** 車両で吹き飛ばせる配置物の描画（Phase 7 フィードバック） */
+  knockableRenderer: KnockablePropRenderer | null = null;
+  /** 吹き飛ばせる配置物の当たりと動き（見た目だけなのでワールドに入れず、各クライアントで計算する） */
+  private knockables: KnockablePropSystem | null = null;
+  /**
+   * 誰からも見えていないか（飛んだ配置物を元へ戻す判定。毎フレーム関数を作らないため持っておく）
+   * @param x X
+   * @param y Y
+   * @returns 見えていなければ true
+   */
+  private readonly knockableHidden = (x: number, y: number): boolean =>
+    this.world?.isOutsideAllPlayersVisibility(x, y) ?? true;
+  private readonly crowActors = createCrowActorSource(() => this.world);
   private worldHudRenderer: WorldHudRenderer | null = null;
 
   private scoreHud = new ScoreHudManager();
@@ -2145,6 +2178,19 @@ export class GameApp {
   }
 
   /**
+   * カラスの群れを置く（visual_update_daytime_tokyo_spec §9.1。機能が無効・候補が無ければ置かない）
+   * @param worldGroup 止まり場の候補を持つワールドのグループ
+   * @param seed マップの種
+   */
+  private mountCrows(worldGroup: THREE.Group, seed: number): void {
+    const candidates = worldGroup.userData.crowRoostCandidates as CrowRoost[] | undefined;
+    if (!this.graphicsFeatures.crows || !this.scene || !candidates || candidates.length === 0) return;
+    this.crowRenderer?.dispose();
+    this.crowRenderer = new CrowFlockRenderer(candidates, seed);
+    this.scene.add(this.crowRenderer.group);
+  }
+
+  /**
    * シーンを画面へ描く（ポストエフェクトが有効ならパイプラインを通す。visual_update_daytime_tokyo_spec §6）
    */
   private renderScene(): void {
@@ -2740,6 +2786,8 @@ export class GameApp {
     const maxDpr = QUALITY_MAX_DPR[settings.quality] ?? 2.0;
     const maxDecals = QUALITY_MAX_DECALS[settings.quality] ?? 2048;
     this.graphicsFeatures = resolveGraphicsFeatures(settings.quality, parseGfxOverrides(window.location.search));
+    // スクランブル交差点の群衆の波はホストのワールドだけが作る（ゲストは歩行者の同期で見る。visual_update_daytime_tokyo_spec §9.3）
+    world.crowdWaveEnabled = !this.isGuest && this.graphicsFeatures.crowdWave;
     this.currentPalette = palette;
 
     this.updateViewportRotation();
@@ -2772,6 +2820,11 @@ export class GameApp {
       this.chunkRenderer = null;
       this.v3WorldGroup = new THREE.Group();
       this.scene.add(this.v3WorldGroup, this.spriteRenderer.group, this.worldHudRenderer.group);
+      // 吹き飛ばせる配置物（ワールドが持つ。マップの読み込みを待たずに置く）
+      this.knockableRenderer?.dispose();
+      this.knockables = KnockablePropSystem.fromProject(v3Project);
+      this.knockableRenderer = new KnockablePropRenderer(this.knockables.props, createStreetGroundFn(v3Project));
+      this.scene.add(this.knockableRenderer.group);
       const targetGroup = this.v3WorldGroup;
       const seeThrough = createSeeThroughUniforms();
       this.v3SeeThrough = seeThrough;
@@ -2797,6 +2850,8 @@ export class GameApp {
             (targetGroup.userData.underDeckField as UnderDeckField | undefined) ?? null,
           );
           this.spriteRenderer?.setCloudShade(worldLight.cloudShadows ? this.actorCloudShade : null);
+          this.mountCrows(targetGroup, v3Project.spec.seed);
+          this.signalLights = (targetGroup.userData.trafficSignalLights as TrafficSignalLights | undefined) ?? null;
         });
     } else {
       this.v3SceneReadyPromise = Promise.resolve();
@@ -2846,6 +2901,8 @@ export class GameApp {
     `;
     this.container.appendChild(hud);
     this.container.appendChild(this.touchOverlay.root);
+    this.pointerOverlay?.dispose();
+    this.pointerOverlay = new PlayerPointerOverlay(this.container);
     this.hudLayer = hud;
     this.lastHotbarSignature = '';
     this.updateFullscreenButtons();
@@ -3639,7 +3696,7 @@ export class GameApp {
 
     if (this.worldHudRenderer && local) {
       this.fillHudPlayerBuffers();
-      const indicators = computeRadarIndicators(local, this.radarPlayersBuf);
+      const indicators = this.updatePlayerPointers(computeRadarIndicators(local, this.radarPlayersBuf));
       const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
       const nameTags = computeNameTags(local.id, this.nameTagInputsBuf);
       this.worldHudRenderer.sync(
@@ -3666,6 +3723,13 @@ export class GameApp {
     this.worldLightTime += rawDt;
     updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.worldLightTod);
     this.postFx?.update(rawDt, this.cameraCtrl.camera);
+    this.crowRenderer?.update(rawDt, this.crowActors);
+    this.signalLights?.update(this.world.elapsedSec);
+    // 配置物はホスト・ゲストとも手元の車両との当たりで動かす（同期しない）
+    if (this.knockables) {
+      this.knockables.step(rawDt, this.world.vehicles.values(), this.knockableHidden);
+      this.knockableRenderer?.update(this.knockables.props);
+    }
     this.renderScene();
     this.updateHud();
   }
@@ -3873,6 +3937,34 @@ export class GameApp {
   private readonly seeThroughHeadTmp = new THREE.Vector3();
   private readonly rendererSizeTmp = new THREE.Vector2();
   private readonly radarPlayersBuf: PlayerEntity[] = [];
+  private pointerOverlay: PlayerPointerOverlay | null = null;
+  private readonly pointerProjectTmp = new THREE.Vector3();
+  private readonly pointerTmp: ScreenPointer = { mode: 'far', x: 0, y: 0, angleRad: 0 };
+
+  /**
+   * 他プレイヤーを指す画面上の矢印を出す（同じ画面なら頭上の下向き矢印、画面に入る手前なら画面の端の矢印）
+   * @param indicators 他プレイヤーの方向
+   * @returns 画面の矢印で指さなかった（遠い）プレイヤーの方向（自機の周りの矢印で指す）
+   */
+  private updatePlayerPointers(indicators: RadarIndicator[]): RadarIndicator[] {
+    const overlay = this.pointerOverlay;
+    const camera = this.cameraCtrl?.camera;
+    if (!overlay || !camera || !this.world) return indicators;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    const far: RadarIndicator[] = [];
+    overlay.begin();
+    for (const ind of indicators) {
+      const pl = this.world.players.get(ind.id);
+      if (!pl) continue;
+      const v = this.pointerProjectTmp.set(pl.x, pl.z + PLAYER_POINTER_HEAD_HEIGHT, pl.y).project(camera);
+      const p = computeScreenPointer(v.x, v.y, v.z > 1, w, h, this.pointerTmp);
+      if (p.mode === 'far') far.push(ind);
+      else overlay.push(ind.colorHex, p);
+    }
+    overlay.end();
+    return far;
+  }
   private readonly nameTagInputsBuf: Parameters<typeof computeNameTags>[1] = [];
   private readonly nameTagPool: Parameters<typeof computeNameTags>[1] = [];
 
@@ -4248,6 +4340,8 @@ export class GameApp {
 
 export interface ThreeResourceHolder {
   spriteRenderer: { dispose(): void } | null;
+  crowRenderer?: { dispose(): void } | null;
+  knockableRenderer?: { dispose(): void } | null;
   renderer: { dispose(): void } | null;
   envRenderTarget?: { dispose(): void } | null;
   postFx?: { dispose(): void } | null;
@@ -4264,6 +4358,14 @@ export function disposeThreeResources(target: ThreeResourceHolder): void {
   if (target.spriteRenderer) {
     target.spriteRenderer.dispose();
     target.spriteRenderer = null;
+  }
+  if (target.crowRenderer) {
+    target.crowRenderer.dispose();
+    target.crowRenderer = null;
+  }
+  if (target.knockableRenderer) {
+    target.knockableRenderer.dispose();
+    target.knockableRenderer = null;
   }
   if (target.envRenderTarget) {
     target.envRenderTarget.dispose();

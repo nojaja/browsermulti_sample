@@ -1,12 +1,12 @@
-import type { MapId } from '../src/map/MapSpecs';
-import { RAIL_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it, vi } from 'vitest';
-import { TransitVehicle } from '../src/game/VehicleActor';
+import type { TransitVehicle } from '../src/game/VehicleActor';
 import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import type { MapId } from '../src/map/MapSpecs';
 import { findOpenFlatArea } from './helpers/openArea';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { RAIL_TEST_MAP } from './helpers/testMaps';
 
 /**
  * テスト用ワールド生成

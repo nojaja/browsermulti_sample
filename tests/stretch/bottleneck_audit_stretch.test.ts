@@ -1,8 +1,8 @@
-import { PERF_TEST_MAP } from '../helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { BotPathfinder } from '../../src/game/systems/BotPathfinder';
 import { computeVehicleObbContact, isVehicleObbWithinDist } from '../../src/game/systems/VehiclePhysicsSystem';
 import { WorldState } from '../../src/game/WorldState';
+import { PERF_TEST_MAP } from '../helpers/testMaps';
 
 /**
  * 高負荷な検証用ワールドを生成する。
@@ -76,8 +76,11 @@ describe('Bottleneck Audit / 高架衝突・道路判定・A*スパイク・歩�
     }
     const withZMs = performance.now() - tWithZ0;
 
-    const ws = (world as unknown as { mapQuery: { options: { walkSurface?: { viaductBarriers?: unknown[]; viaductPillars?: unknown[] } } } })
-      .mapQuery.options.walkSurface;
+    const ws = (
+      world as unknown as {
+        mapQuery: { options: { walkSurface?: { viaductBarriers?: unknown[]; viaductPillars?: unknown[] } } };
+      }
+    ).mapQuery.options.walkSurface;
     console.log(
       `[AUDIT_BLOCKED] ${queries} calls: noZ=${noZMs.toFixed(2)}ms (hits=${hitsNoZ}) | withZ=${withZMs.toFixed(2)}ms (hits=${hitsWithZ}) | pillars=${ws?.viaductPillars?.length ?? 0} | barriers=${ws?.viaductBarriers?.length ?? 0}`,
     );

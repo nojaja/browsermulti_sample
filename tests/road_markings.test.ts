@@ -1,4 +1,3 @@
-import { readTestMapProject } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { roadHalfWidth } from '../domain/road/profiles';
 import { laneBoundaries, laneCenters } from '../domain/road/roadLanes';
@@ -21,6 +20,7 @@ import {
   stopTextPolygons,
 } from '../domain/road/roadMarkings';
 import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
+import { readTestMapProject } from './helpers/testMaps';
 
 type Vec2 = [number, number];
 

@@ -1,4 +1,3 @@
-import { LANES_TEST_MAP } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
@@ -14,6 +13,7 @@ import {
 } from '../src/map/MapData';
 import { generateDefaultTopology } from '../src/map/MapTopology';
 import { createTestMapProject } from './helpers/testMapProject';
+import { LANES_TEST_MAP } from './helpers/testMaps';
 
 type CompiledCityMap = ReturnType<typeof compileCityMap>;
 

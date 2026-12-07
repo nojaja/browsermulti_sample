@@ -7,8 +7,8 @@ import {
   type StationZones,
 } from '../domain/rail/trainStations';
 import { PLACEMENT_BLOCK_METERS } from '../domain/schema/mapSchema';
-import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 import { WorldState } from '../src/game/WorldState';
+import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 import { RAIL_TEST_MAP, readTestMapProject } from './helpers/testMaps';
 
 /**

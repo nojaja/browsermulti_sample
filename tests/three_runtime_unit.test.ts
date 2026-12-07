@@ -1,4 +1,3 @@
-import { testMapPath } from './helpers/testMaps';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
@@ -15,6 +14,7 @@ import {
 } from '../src/map/ProceduralMeshBuilder';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
+import { testMapPath } from './helpers/testMaps';
 
 /**
  * テスト用の V3 マッププロジェクト (shibuya) を読み込む

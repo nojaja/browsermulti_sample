@@ -1,0 +1,407 @@
+/**
+ * のぼり旗・日除けの描画（visual_update_daytime_tokyo_spec §9.2）
+ *
+ * チャンクごとに、日除けとのぼり旗の竿を 1 つの静的メッシュ（頂点カラー）に、
+ * 旗の布を 1 つの InstancedMesh（色はインスタンスカラー、揺れは草・木と共有の風の uniform）にまとめる。
+ */
+
+import * as THREE from 'three';
+import type { ShadowCaster } from '../../domain/placement/projectedShadow';
+import {
+  AWNING_COLORS,
+  type AwningPlacement,
+  ENTRANCE_HEIGHT,
+  type EntrancePlacement,
+  FLAG_COLORS,
+  type FlagPlacement,
+} from '../../domain/placement/streetDressing';
+import type { TactileTile } from '../../domain/placement/tactilePaving';
+import { attachShellWindShader, type ShellSway, type WindUniform } from './ProceduralMeshBuilder';
+
+/** 日除けの縞の幅 [m] */
+export const AWNING_STRIPE_WIDTH = 0.5;
+/** 日除けの先端の垂れ幕の高さ [m] */
+export const AWNING_VALANCE = 0.28;
+/** のぼり旗の竿の高さ・太さ [m] */
+export const FLAG_POLE_HEIGHT = 3.0;
+export const FLAG_POLE_WIDTH = 0.05;
+/** 旗の布の幅・上端・下端の高さ [m] */
+export const FLAG_CLOTH_WIDTH = 0.6;
+export const FLAG_CLOTH_TOP = 2.9;
+export const FLAG_CLOTH_BOTTOM = 1.0;
+/** 竿の色 */
+const POLE_COLOR = new THREE.Color(0x8a8f96);
+/** 入口の扉のガラス・枠の色 */
+const DOOR_GLASS = new THREE.Color(0x1d2a33);
+const DOOR_FRAME = new THREE.Color(0xb8bcc0);
+/** 入口の扉を壁から離す距離・枠の太さ [m] */
+const DOOR_WALL_OFFSET = 0.04;
+const DOOR_FRAME_WIDTH = 0.08;
+/** 縞の白 */
+const STRIPE_WHITE = new THREE.Color(0xf4f1ea);
+
+/** 旗の布の揺れ */
+const FLAG_SWAY: ShellSway = {
+  phaseX: 0.31,
+  phaseZ: 0.27,
+  speed: 3.2,
+  amp: 0.16,
+  zRatio: 1.3,
+  cacheKey: 'nobori-flag-cloth',
+};
+
+/** 頂点の書き込み先 */
+export interface Sink {
+  pos: number[];
+  col: number[];
+}
+
+/**
+ * 三角形を 1 つ書く（ワールド X・Y・高さ Z → Three.js X・Y = 高さ・Z）
+ * @param sink 書き込み先
+ * @param p 3 頂点（[x, y, z]）
+ * @param c 色
+ */
+export function pushTri(sink: Sink, p: Array<[number, number, number]>, c: THREE.Color): void {
+  for (const [x, y, z] of p) {
+    sink.pos.push(x, z, y);
+    sink.col.push(c.r, c.g, c.b);
+  }
+}
+
+/**
+ * 四角形を 2 つの三角形で書く
+ * @param sink 書き込み先
+ * @param a 頂点 A
+ * @param b 頂点 B
+ * @param c 頂点 C
+ * @param d 頂点 D
+ * @param color 色
+ */
+export function pushQuad(
+  sink: Sink,
+  a: [number, number, number],
+  b: [number, number, number],
+  c: [number, number, number],
+  d: [number, number, number],
+  color: THREE.Color,
+): void {
+  pushTri(sink, [a, b, c], color);
+  pushTri(sink, [a, c, d], color);
+}
+
+/** 向きのある直方体（中心・高さの範囲・向き・長さ・幅） */
+export interface OrientedBox {
+  x: number;
+  y: number;
+  z0: number;
+  z1: number;
+  /** 長さの向き [rad] */
+  angle: number;
+  length: number;
+  width: number;
+}
+
+/**
+ * 直方体の 4 隅（地面に平行な断面）
+ * @param b 直方体
+ * @returns 4 隅
+ */
+export function boxCorners(b: OrientedBox): Array<[number, number]> {
+  const ax = Math.cos(b.angle) * (b.length / 2);
+  const ay = Math.sin(b.angle) * (b.length / 2);
+  const nx = -Math.sin(b.angle) * (b.width / 2);
+  const ny = Math.cos(b.angle) * (b.width / 2);
+  return [
+    [b.x - ax - nx, b.y - ay - ny],
+    [b.x + ax - nx, b.y + ay - ny],
+    [b.x + ax + nx, b.y + ay + ny],
+    [b.x - ax + nx, b.y - ay + ny],
+  ];
+}
+
+/**
+ * 直方体を書く（4 つの側面と上面）
+ * @param sink 書き込み先
+ * @param b 直方体
+ * @param color 色
+ */
+export function pushBox(sink: Sink, b: OrientedBox, color: THREE.Color): void {
+  const c = boxCorners(b);
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = c[i];
+    const [bx, by] = c[(i + 1) % 4];
+    pushQuad(sink, [ax, ay, b.z0], [bx, by, b.z0], [bx, by, b.z1], [ax, ay, b.z1], color);
+  }
+  pushQuad(sink, [...c[0], b.z1], [...c[1], b.z1], [...c[2], b.z1], [...c[3], b.z1], color);
+}
+
+/** 点字ブロックの黄色（線形 RGB ではなく見た目の色） */
+export const TACTILE_COLOR: readonly [number, number, number] = [0.93, 0.74, 0.08];
+/** 点状ブロックは少し明るくして線状ブロックと見分ける */
+const TACTILE_DOT_COLOR: readonly [number, number, number] = [0.98, 0.83, 0.2];
+const tactileLine = new THREE.Color().setRGB(...TACTILE_COLOR);
+const tactileDot = new THREE.Color().setRGB(...TACTILE_DOT_COLOR);
+
+/**
+ * 点字ブロックを 1 枚書く（歩道面の上の平らな矩形）
+ * @param sink 書き込み先
+ * @param t 点字ブロック
+ */
+export function pushTactile(sink: Sink, t: TactileTile): void {
+  const ax = Math.cos(t.angle) * (t.length / 2);
+  const ay = Math.sin(t.angle) * (t.length / 2);
+  const nx = -Math.sin(t.angle) * (t.width / 2);
+  const ny = Math.cos(t.angle) * (t.width / 2);
+  pushQuad(
+    sink,
+    [t.x - ax - nx, t.y - ay - ny, t.z],
+    [t.x + ax - nx, t.y + ay - ny, t.z],
+    [t.x + ax + nx, t.y + ay + ny, t.z],
+    [t.x - ax + nx, t.y - ay + ny, t.z],
+    t.kind === 'dot' ? tactileDot : tactileLine,
+  );
+}
+
+/**
+ * 日除けを 1 つ書く（壁から先端へ下がる布の屋根と先端の垂れ幕。縞は幅方向に分ける）
+ * @param sink 書き込み先
+ * @param a 日除け
+ */
+export function pushAwning(sink: Sink, a: AwningPlacement): void {
+  const ox = Math.cos(a.angle);
+  const oy = Math.sin(a.angle);
+  const tx = -oy;
+  const ty = ox;
+  const base = new THREE.Color(AWNING_COLORS[a.color] ?? AWNING_COLORS[0]);
+  const stripes = Math.max(1, Math.round(a.width / AWNING_STRIPE_WIDTH));
+  const frontTop = a.zBottom + AWNING_VALANCE;
+  for (let i = 0; i < stripes; i++) {
+    const s0 = -a.width / 2 + (a.width * i) / stripes;
+    const s1 = -a.width / 2 + (a.width * (i + 1)) / stripes;
+    const color = a.striped && i % 2 === 1 ? STRIPE_WHITE : base;
+    const w0: [number, number, number] = [a.x + tx * s0, a.y + ty * s0, a.zTop];
+    const w1: [number, number, number] = [a.x + tx * s1, a.y + ty * s1, a.zTop];
+    const f0: [number, number, number] = [w0[0] + ox * a.depth, w0[1] + oy * a.depth, frontTop];
+    const f1: [number, number, number] = [w1[0] + ox * a.depth, w1[1] + oy * a.depth, frontTop];
+    pushQuad(sink, w0, w1, f1, f0, color);
+    pushQuad(sink, f0, f1, [f1[0], f1[1], a.zBottom], [f0[0], f0[1], a.zBottom], color);
+  }
+}
+
+/**
+ * 入口を 1 つ書く（壁のすぐ前に、枠の中に暗いガラスの両開きの扉）
+ * @param sink 書き込み先
+ * @param e 入口
+ */
+export function pushEntrance(sink: Sink, e: EntrancePlacement): void {
+  const ox = Math.cos(e.angle);
+  const oy = Math.sin(e.angle);
+  const tx = -oy;
+  const ty = ox;
+  /**
+   * 壁に沿った位置 s・高さ z の点（壁の外へ d）
+   * @param s 壁に沿った位置
+   * @param z 床からの高さ
+   * @param d 壁からの距離
+   * @returns 点
+   */
+  const pt = (s: number, z: number, d: number): [number, number, number] => [
+    e.x + tx * s + ox * d,
+    e.y + ty * s + oy * d,
+    e.floorZ + z,
+  ];
+  const h = e.width / 2;
+  const f = DOOR_FRAME_WIDTH;
+  const d = DOOR_WALL_OFFSET;
+  pushQuad(sink, pt(-h, 0, d), pt(h, 0, d), pt(h, ENTRANCE_HEIGHT, d), pt(-h, ENTRANCE_HEIGHT, d), DOOR_FRAME);
+  const g = d + 0.01;
+  // 両開きの 2 枚のガラス（真ん中の縦枠を残す）
+  pushQuad(
+    sink,
+    pt(-h + f, 0.02, g),
+    pt(-f / 2, 0.02, g),
+    pt(-f / 2, ENTRANCE_HEIGHT - f, g),
+    pt(-h + f, ENTRANCE_HEIGHT - f, g),
+    DOOR_GLASS,
+  );
+  pushQuad(
+    sink,
+    pt(f / 2, 0.02, g),
+    pt(h - f, 0.02, g),
+    pt(h - f, ENTRANCE_HEIGHT - f, g),
+    pt(f / 2, ENTRANCE_HEIGHT - f, g),
+    DOOR_GLASS,
+  );
+}
+
+/**
+ * 竿の断面（正方形）の 4 隅
+ * @param f 旗
+ * @returns 4 隅
+ */
+function poleSquare(f: FlagPlacement): Array<[number, number]> {
+  const h = FLAG_POLE_WIDTH / 2;
+  return [
+    [f.x - h, f.y - h],
+    [f.x + h, f.y - h],
+    [f.x + h, f.y + h],
+    [f.x - h, f.y + h],
+  ];
+}
+
+/**
+ * のぼり旗の竿を 1 本書く（細い四角柱の 4 面）
+ * @param sink 書き込み先
+ * @param f 旗
+ */
+export function pushFlagPole(sink: Sink, f: FlagPlacement): void {
+  const corners = poleSquare(f);
+  const top = f.z + FLAG_POLE_HEIGHT;
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = corners[i];
+    const [bx, by] = corners[(i + 1) % 4];
+    pushQuad(sink, [ax, ay, f.z], [bx, by, f.z], [bx, by, top], [ax, ay, top], POLE_COLOR);
+  }
+}
+
+/**
+ * 日除けと竿の静的メッシュ（チャンクに 1 つ）
+ * @param awnings 日除け
+ * @param flags のぼり旗
+ * @param tactile 点字ブロック
+ * @param entrances 日除けの下の入口
+ * @returns メッシュ（何も無ければ null）
+ */
+export function buildAwningAndPoleMesh(
+  awnings: AwningPlacement[],
+  flags: FlagPlacement[],
+  tactile: readonly TactileTile[] = [],
+  entrances: readonly EntrancePlacement[] = [],
+): THREE.Mesh | null {
+  if (awnings.length === 0 && flags.length === 0 && tactile.length === 0) return null;
+  const sink: Sink = { pos: [], col: [] };
+  for (const a of awnings) pushAwning(sink, a);
+  for (const e of entrances) pushEntrance(sink, e);
+  for (const f of flags) pushFlagPole(sink, f);
+  for (const t of tactile) pushTactile(sink, t);
+  // 点字ブロックだけのチャンクは名前を分ける（日除け・旗を描かない設定でも歩道の一部として描く）
+  return sinkToMesh(sink, awnings.length + flags.length > 0 ? 'streetAwnings' : 'sidewalkTactile');
+}
+
+/**
+ * 書き込んだ頂点から頂点カラーの静的メッシュを作る（日除け・工事現場で共有のマテリアル）
+ * @param sink 書き込み先
+ * @param name メッシュの名前
+ * @returns メッシュ
+ */
+export function sinkToMesh(sink: Sink, name: string): THREE.Mesh {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(sink.pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(sink.col, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, getAwningMaterial());
+  mesh.name = name;
+  return mesh;
+}
+
+let awningMaterial: THREE.MeshLambertMaterial | null = null;
+
+/**
+ * 日除け・竿のマテリアル（共有）
+ * @returns マテリアル
+ */
+export function getAwningMaterial(): THREE.MeshLambertMaterial {
+  if (!awningMaterial) awningMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  return awningMaterial;
+}
+
+/**
+ * 旗の布のジオメトリ（竿の位置が原点、布はローカル +X へ伸びる。aShellT = 竿から離れるほど・下ほど大きい揺れの重み）
+ * @returns ジオメトリ
+ */
+export function createFlagClothGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(FLAG_CLOTH_WIDTH, FLAG_CLOTH_TOP - FLAG_CLOTH_BOTTOM, 2, 3);
+  geo.translate(FLAG_CLOTH_WIDTH / 2 + FLAG_POLE_WIDTH / 2, (FLAG_CLOTH_TOP + FLAG_CLOTH_BOTTOM) / 2, 0);
+  const pos = geo.getAttribute('position');
+  const shellT = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const along = (pos.getX(i) - FLAG_POLE_WIDTH / 2) / FLAG_CLOTH_WIDTH;
+    const down = (FLAG_CLOTH_TOP - pos.getY(i)) / (FLAG_CLOTH_TOP - FLAG_CLOTH_BOTTOM);
+    shellT[i] = Math.min(1, Math.max(0, along * 0.8 + down * 0.4));
+  }
+  geo.setAttribute('aShellT', new THREE.BufferAttribute(shellT, 1));
+  return geo;
+}
+
+const clothMaterialCache = new WeakMap<WindUniform, THREE.MeshLambertMaterial>();
+
+/**
+ * 旗の布のマテリアル（風 uniform ごとに共有）
+ * @param windUniform 共有経過時間
+ * @returns マテリアル
+ */
+export function getFlagClothMaterial(windUniform: WindUniform): THREE.MeshLambertMaterial {
+  let mat = clothMaterialCache.get(windUniform);
+  if (!mat) {
+    mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    attachShellWindShader(mat, windUniform, FLAG_SWAY);
+    clothMaterialCache.set(windUniform, mat);
+  }
+  return mat;
+}
+
+/**
+ * 旗の布（チャンクに 1 つの InstancedMesh）
+ * @param flags のぼり旗
+ * @param windUniform 共有経過時間
+ * @returns InstancedMesh（旗が無ければ null）
+ */
+export function buildFlagClothMesh(flags: FlagPlacement[], windUniform: WindUniform): THREE.InstancedMesh | null {
+  if (flags.length === 0) return null;
+  const mesh = new THREE.InstancedMesh(createFlagClothGeometry(), getFlagClothMaterial(windUniform), flags.length);
+  mesh.name = 'noboriFlags';
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  flags.forEach((f, i) => {
+    dummy.position.set(f.x, f.z, f.y);
+    dummy.rotation.set(0, -f.angle, 0);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    mesh.setColorAt(i, color.set(FLAG_COLORS[f.color] ?? FLAG_COLORS[0]));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+/**
+ * のぼり旗の影を落とす物体（竿と、宙に浮いた薄い布）
+ * @param f 旗
+ * @returns 影を落とす物体
+ */
+export function flagShadowCasters(f: FlagPlacement): ShadowCaster[] {
+  const ox = Math.cos(f.angle);
+  const oy = Math.sin(f.angle);
+  const nx = -oy * 0.03;
+  const ny = ox * 0.03;
+  const x1 = f.x + ox * FLAG_CLOTH_WIDTH;
+  const y1 = f.y + oy * FLAG_CLOTH_WIDTH;
+  return [
+    {
+      polygon: poleSquare(f),
+      height: FLAG_POLE_HEIGHT,
+    },
+    {
+      polygon: [
+        [f.x - nx, f.y - ny],
+        [x1 - nx, y1 - ny],
+        [x1 + nx, y1 + ny],
+        [f.x + nx, f.y + ny],
+      ],
+      height: FLAG_CLOTH_TOP,
+      baseHeight: FLAG_CLOTH_BOTTOM,
+    },
+  ];
+}

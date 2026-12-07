@@ -94,7 +94,7 @@ const MIN_MARKED_LENGTH = 8;
 const DASH_SETBACK_FROM_MOUTH = CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK;
 /** 停止線手前で車線境界を実線にする区間長（m） */
 const SOLID_APPROACH_METERS = 3.0;
-const TRAFFIC_LIGHT_ASSET_ID = 'traffic_light_standard';
+export const TRAFFIC_LIGHT_ASSET_ID = 'traffic_light_standard';
 const PEDESTRIAN_SIGNAL_ASSET_ID = 'traffic-light-object-vertical';
 const MEDIAN_PROFILES = new Set(['R3_4L_MED', 'R4_6L_MED']);
 

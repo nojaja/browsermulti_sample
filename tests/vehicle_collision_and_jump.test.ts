@@ -569,7 +569,12 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
 
     const a = world.spawnVehicle('sedan', area.x - 4, area.y, 0);
     const angleB = (145 * Math.PI) / 180;
-    const b = world.spawnVehicle('sedan', area.x - Math.cos(angleB) * 4.5, area.y + 0.5 - Math.sin(angleB) * 4.5, angleB);
+    const b = world.spawnVehicle(
+      'sedan',
+      area.x - Math.cos(angleB) * 4.5,
+      area.y + 0.5 - Math.sin(angleB) * 4.5,
+      angleB,
+    );
     a.vx = 18;
     a.vy = 0;
     b.vx = Math.cos(angleB) * 15;

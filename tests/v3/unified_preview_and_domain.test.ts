@@ -6,11 +6,7 @@ import {
   getProjectTerrainSurface,
   resolveWorldObjects,
 } from '../../domain/index';
-import {
-  type AssetManifest,
-  type MapProject,
-  TERRAIN_CELLS_PER_CHUNK,
-} from '../../domain/schema/mapSchema';
+import { type AssetManifest, type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../domain/schema/mapSchema';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 

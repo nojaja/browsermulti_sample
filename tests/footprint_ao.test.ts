@@ -1,4 +1,3 @@
-import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -9,6 +8,7 @@ import {
   FOOTPRINT_AO_WIDTH,
 } from '../domain/placement/footprintAo';
 import { buildFootprintAoMesh } from '../src/map/WorldShadowBuilder';
+import { readTestMapProject } from './helpers/testMaps';
 
 const SQUARE: Array<[number, number]> = [
   [0, 0],

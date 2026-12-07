@@ -1,4 +1,3 @@
-import { RAIL_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { VEHICLES, type VehicleCategory, WANTED_LEVELS } from '../src/game/constants';
 import { WorldState } from '../src/game/WorldState';
@@ -12,6 +11,7 @@ import {
   TileType,
 } from '../src/map/MapData';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
+import { RAIL_TEST_MAP } from './helpers/testMaps';
 
 describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路緑矢印・機能ゾーン', () => {
   it('特殊・公共交通・勢力・軍隊車両カテゴリがすべて定義されている', () => {
@@ -141,7 +141,8 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
         expect(r).toBeLessThanOrEqual(1000);
         expect(Number.isInteger(r)).toBe(true);
       }
-      const pedSpecialSum = z.mugger_ratio + z.carthief_ratio + z.side_by_side_walker_ratio + z.hansya_char_ratio + z.police_ped_ratio;
+      const pedSpecialSum =
+        z.mugger_ratio + z.carthief_ratio + z.side_by_side_walker_ratio + z.hansya_char_ratio + z.police_ped_ratio;
       expect(pedSpecialSum).toBeLessThanOrEqual(1000);
       // 1000分率スケール（従来の0.xx小数のままではないこと）
       expect(z.good_car_ratio + z.bad_car_ratio).toBeGreaterThan(100);

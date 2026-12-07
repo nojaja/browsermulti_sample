@@ -1,4 +1,3 @@
-import { readTestMapProject } from './helpers/testMaps';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -12,6 +11,7 @@ import { WorldState } from '../src/game/WorldState';
 import { buildGrassClumpGroup } from '../src/map/ProceduralMeshBuilder';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { buildGrassShadowMesh, getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
+import { readTestMapProject } from './helpers/testMaps';
 
 /**
  * 多角形の面積

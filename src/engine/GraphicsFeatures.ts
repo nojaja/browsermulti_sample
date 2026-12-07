@@ -30,7 +30,11 @@ export type GraphicsFeatureName =
   | 'parkTrees'
   | 'smokeShading'
   | 'vehicleSoot'
-  | 'collisionDebris';
+  | 'collisionDebris'
+  | 'crows'
+  | 'streetDressing'
+  | 'crowdWave'
+  | 'japaneseSignals';
 
 /** 描画機能ごとの有効・無効 */
 export type GraphicsFeatures = Record<GraphicsFeatureName, boolean>;
@@ -57,6 +61,10 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     smokeShading: false,
     vehicleSoot: true,
     collisionDebris: true,
+    crows: false,
+    streetDressing: false,
+    crowdWave: false,
+    japaneseSignals: true,
   },
   medium: {
     heightHaze: true,
@@ -78,6 +86,10 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     smokeShading: true,
     vehicleSoot: true,
     collisionDebris: true,
+    crows: true,
+    streetDressing: true,
+    crowdWave: true,
+    japaneseSignals: true,
   },
   high: {
     heightHaze: true,
@@ -99,6 +111,10 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     smokeShading: true,
     vehicleSoot: true,
     collisionDebris: true,
+    crows: true,
+    streetDressing: true,
+    crowdWave: true,
+    japaneseSignals: true,
   },
 };
 
@@ -233,13 +249,19 @@ export interface SceneFeatureOptions {
   glassGlare: boolean;
   /** 公園の木（§7.2） */
   parkTrees: boolean;
+  /** のぼり旗・日除け（§9.2） */
+  streetDressing: boolean;
+  /** カラスの止まり場の候補を求めるか（§9.1） */
+  crowRoosts: boolean;
+  /** 日本の信号機（柱・灯器・灯火）をプロシージャルに描くか（Phase 7 フィードバック） */
+  japaneseSignals: boolean;
 }
 
 /**
  * ゲーム本体・実ゲームプレビュー・マップエディタで共通の、シーン構築用の描画機能の指定を作る
  * @param f 描画機能
  * @param quality 品質名
- * @returns 足元 AO・路面・屋上・照り返し・公園の木の指定
+ * @returns 足元 AO・路面・屋上・照り返し・公園の木・のぼり旗と日除け・カラスの止まり場の指定
  */
 export function toSceneFeatureOptions(f: GraphicsFeatures, quality: string): SceneFeatureOptions {
   return {
@@ -248,6 +270,9 @@ export function toSceneFeatureOptions(f: GraphicsFeatures, quality: string): Sce
     rooftop: toRooftopOptions(f, quality),
     glassGlare: f.glassGlare,
     parkTrees: f.parkTrees,
+    streetDressing: f.streetDressing,
+    crowRoosts: f.crows,
+    japaneseSignals: f.japaneseSignals,
   };
 }
 

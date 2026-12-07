@@ -153,7 +153,11 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
     world.vehicles.clear();
     world.npcManager.pedestrians.length = 0;
 
-    const spot = findOpenFlatArea(world, { halfWidthTiles: 4, halfHeightTiles: 2, allowedTiles: [TileType.SIDEWALK, TileType.PARK] });
+    const spot = findOpenFlatArea(world, {
+      halfWidthTiles: 4,
+      halfHeightTiles: 2,
+      allowedTiles: [TileType.SIDEWALK, TileType.PARK],
+    });
     const bx = spot ? spot.x - 10 : 100;
     const by = spot ? spot.y : 100;
     const leader = world.npcManager.spawnPedestrian('side_by_side_walker', bx, by);

@@ -105,6 +105,8 @@ export function makeRoadGraphWorld(
   }
   world.vehicles.clear();
   world.npcManager.pedestrians.length = 0;
+  // 工事現場（visual_update_daytime_tokyo_spec §9.2）は使うテストで明示的に置く
+  world.laneClosures.clear();
   return { world, project };
 }
 

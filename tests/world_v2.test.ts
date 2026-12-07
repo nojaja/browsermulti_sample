@@ -1,4 +1,3 @@
-import { BIOME_TEST_MAP, TERRAIN_TEST_MAP } from './helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import { WorldState } from '../src/game/WorldState';
@@ -11,6 +10,7 @@ import {
   generateDefaultTopology,
   TileType,
 } from '../src/map/MapData';
+import { BIOME_TEST_MAP, TERRAIN_TEST_MAP } from './helpers/testMaps';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 /**

@@ -374,39 +374,36 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
     expect(store.getProject().spec.chunksX).toBe(2);
   });
 
-  it(
-    'E2E-04: 環七規模 (20x30 = 600チャンク) のビルドと3x3簡易プレビューが正しく生成される',
-    () => {
-      const huge = createEmptyProject(20, 30);
-      huge.nodes = [
-        { id: 'n1', x: 1000, y: 1000, z: 0 },
-        { id: 'n2', x: 1400, y: 1000, z: 0 },
-      ];
-      huge.edges = [
-        {
-          id: 'e1',
-          kind: 'road',
-          from: 'n1',
-          to: 'n2',
-          geometryType: 'line',
-          controlPoints: [],
-          elevationMode: 'ground',
-          roadProfile: 'R4_6L_MED',
-          medianStyle: 'planted_trees',
-          sidewalkLeft: 'S2_BOULEVARD',
-          sidewalkRight: 'S2_BOULEVARD',
-        },
-      ];
-      const manifest: AssetManifest = { version: '1.0', items: {} };
+  it('E2E-04: 環七規模 (20x30 = 600チャンク) のビルドと3x3簡易プレビューが正しく生成される', () => {
+    const huge = createEmptyProject(20, 30);
+    huge.nodes = [
+      { id: 'n1', x: 1000, y: 1000, z: 0 },
+      { id: 'n2', x: 1400, y: 1000, z: 0 },
+    ];
+    huge.edges = [
+      {
+        id: 'e1',
+        kind: 'road',
+        from: 'n1',
+        to: 'n2',
+        geometryType: 'line',
+        controlPoints: [],
+        elevationMode: 'ground',
+        roadProfile: 'R4_6L_MED',
+        medianStyle: 'planted_trees',
+        sidewalkLeft: 'S2_BOULEVARD',
+        sidewalkRight: 'S2_BOULEVARD',
+      },
+    ];
+    const manifest: AssetManifest = { version: '1.0', items: {} };
 
-      const store = new MapEditorStore(huge);
-      const preview = store.buildSimple3DPreview(5, 5, manifest);
+    const store = new MapEditorStore(huge);
+    const preview = store.buildSimple3DPreview(5, 5, manifest);
 
-      expect(preview.chunks).toHaveLength(9);
+    expect(preview.chunks).toHaveLength(9);
 
-      const built = runBuildMap(huge, manifest);
-      expect(Object.keys(built.regions)).toHaveLength(5 * 8); // ceil(20/4) * ceil(30/4) = 40 regions
-      expect(built.chunkSummariesBin.byteLength).toBe(600 * 16);
-    },
-  );
+    const built = runBuildMap(huge, manifest);
+    expect(Object.keys(built.regions)).toHaveLength(5 * 8); // ceil(20/4) * ceil(30/4) = 40 regions
+    expect(built.chunkSummariesBin.byteLength).toBe(600 * 16);
+  });
 });

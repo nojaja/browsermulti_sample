@@ -28,6 +28,7 @@ import type {
   VehicleActor,
   IWorldState as WorldState,
 } from '../WorldTypes';
+import { EntranceSpawner } from './EntranceSpawner';
 import { findVehicleLowerBoundX, LaneDriver, snapToLane } from './LaneDriving';
 import type { NpcDriverRole, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { isRestrictedRoadArea } from './PoliceDispatchSystem';
@@ -85,6 +86,15 @@ export class NpcTrafficManager {
     wantedLevel: number;
   }> = [];
   private frameCachesReady = false;
+  /** 店の入口から歩行者を出す（Phase 7 フィードバック） */
+  private readonly entranceSpawner: EntranceSpawner;
+  /**
+   * 入口の前が塞がれているか（毎回関数を作らないため持っておく）
+   * @param x X
+   * @param y Y
+   * @returns 塞がれていれば true
+   */
+  private readonly entranceBlocked = (x: number, y: number): boolean => this.world.isPointBlocked(x, y, 0.35);
 
   /**
    * NpcTrafficManager インスタンスの初期化
@@ -101,6 +111,7 @@ export class NpcTrafficManager {
     this.laneDriver = new LaneDriver(world, (v, angle, speed, dt) =>
       this.steerTowards(v, angle, speed, dt, 1.4, false),
     );
+    this.entranceSpawner = new EntranceSpawner(world.streetEntrances ?? []);
   }
 
   /**
@@ -936,10 +947,12 @@ export class NpcTrafficManager {
     ];
     const { byRole: currentByRole, total } = this.countAlivePedRoles();
     let aliveTotal = total;
+    // スクランブル交差点の人だまりの分を上限の内側に空けておく（visual_update_daytime_tokyo_spec §9.3）
+    const cap = MAX_AMBIENT_PEDS - this.manager.scrambleCrowd.ambientReserve();
     let spawned = 0;
     for (const role of roles) {
       const target = Math.max(0, counts[role]);
-      while (currentByRole[role] < target && aliveTotal < MAX_AMBIENT_PEDS && spawned < 12) {
+      while (currentByRole[role] < target && aliveTotal < cap && spawned < 12) {
         if (!this.trySpawnSingleAmbientPedestrian(anchor, effectiveZone, undefined, spawned, role as NpcPedRole)) break;
         currentByRole[role]++;
         aliveTotal++;
@@ -968,6 +981,7 @@ export class NpcTrafficManager {
     pIdx: number,
     fixedRole?: NpcPedRole,
   ): boolean {
+    if ((fixedRole ?? 'civilian') === 'civilian' && this.trySpawnFromEntrance(anchor)) return true;
     for (let attempt = 0; attempt < 16; attempt++) {
       const seed = this.manager.peekSeq() + pIdx * 23 + attempt + 5;
       const pos = this.findWalkableSpawnPoint(anchor, seed, attempt);
@@ -982,6 +996,24 @@ export class NpcTrafficManager {
       return true;
     }
     return false;
+  }
+
+  /**
+   * 店の入口（日除けの下の扉）から一般の歩行者を 1 人出す（見えている所でもよい。外向きに歩き出す）
+   * @param anchor 基準プレイヤー座標
+   * @param anchor.x 基準X座標
+   * @param anchor.y 基準Y座標
+   * @returns 出したら true
+   */
+  private trySpawnFromEntrance(anchor: { x: number; y: number }): boolean {
+    if (!this.entranceSpawner.hasEntrances) return false;
+    const r1 = this.world.trafficRandom.next();
+    const r2 = this.world.trafficRandom.next();
+    const e = this.entranceSpawner.pick(anchor.x, anchor.y, this.world.elapsedSec, r1, r2, this.entranceBlocked);
+    if (!e) return false;
+    const ped = this.manager.spawnPedestrian('civilian', e.spawnX, e.spawnY, undefined, 'fist');
+    ped.angle = e.angle;
+    return true;
   }
 
   /**

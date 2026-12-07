@@ -1,7 +1,7 @@
-import { PERF_TEST_MAP } from '../helpers/testMaps';
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../../src/game/WorldState';
 import { findOpenFlatArea } from '../helpers/openArea';
+import { PERF_TEST_MAP } from '../helpers/testMaps';
 
 /**
  * 高負荷な検証用ワールドを生成する。

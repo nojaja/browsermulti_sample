@@ -36,6 +36,10 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         smokeShading: false,
         vehicleSoot: true,
         collisionDebris: true,
+        crows: false,
+        streetDressing: false,
+        crowdWave: false,
+        japaneseSignals: true,
       },
     ],
     [
@@ -60,6 +64,10 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         smokeShading: true,
         vehicleSoot: true,
         collisionDebris: true,
+        crows: true,
+        streetDressing: true,
+        crowdWave: true,
+        japaneseSignals: true,
       },
     ],
     [
@@ -84,6 +92,10 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         smokeShading: true,
         vehicleSoot: true,
         collisionDebris: true,
+        crows: true,
+        streetDressing: true,
+        crowdWave: true,
+        japaneseSignals: true,
       },
     ],
   ] as const)('%s の既定値が §12 の表どおり', (quality, expected) => {
@@ -179,7 +191,7 @@ describe('toPostFxOptions（描画機能 → ポストエフェクトの指定�
 
 describe('toSceneFeatureOptions（ゲーム本体・実ゲームプレビュー・エディタ共通のシーン構築の指定）', () => {
   it.each(['low', 'medium', 'high'] as const)(
-    '%s: 足元 AO・路面・屋上・照り返し・公園の木の指定をまとめて作る',
+    '%s: 足元 AO・路面・屋上・照り返し・公園の木・のぼり旗と日除け・カラスの止まり場の指定をまとめて作る',
     (quality) => {
       const f = resolveGraphicsFeatures(quality);
       expect(toSceneFeatureOptions(f, quality)).toEqual({
@@ -188,9 +200,22 @@ describe('toSceneFeatureOptions（ゲーム本体・実ゲームプレビュー�
         rooftop: toRooftopOptions(f, quality),
         glassGlare: true,
         parkTrees: true,
+        streetDressing: quality !== 'low',
+        crowRoosts: quality !== 'low',
+        japaneseSignals: true,
       });
     },
   );
+
+  it('?gfx=crows:off でカラスの止まり場を求めない、?gfx=streetDressing:on で Low でものぼり旗・日除けを描く', () => {
+    expect(
+      toSceneFeatureOptions(resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=crows:off')), 'high').crowRoosts,
+    ).toBe(false);
+    expect(
+      toSceneFeatureOptions(resolveGraphicsFeatures('low', parseGfxOverrides('?gfx=streetDressing:on')), 'low')
+        .streetDressing,
+    ).toBe(true);
+  });
 
   it('?gfx=glassGlare:off で照り返しを無効にできる', () => {
     const f = resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=glassGlare:off'));

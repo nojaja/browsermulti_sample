@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildProceduralEnvironment,
-  buildRoadNetworkGeometry,
-  resolveRoadLayout,
-} from '../../domain/index';
+import { buildProceduralEnvironment, buildRoadNetworkGeometry, resolveRoadLayout } from '../../domain/index';
 import { buildLaneNetwork } from '../../domain/road/laneNetwork';
 import { ROAD_LANE_COUNT, ROAD_WIDTH_METERS } from '../../domain/road/profiles';
 import { buildWalkSurfaceIndex, getProjectRoadSurfaces } from '../../domain/road/walkSurface';
@@ -158,7 +154,9 @@ describe('マップ・車両・オーディオ改善仕様', () => {
     expect(geom.layer4PropPlacements).toHaveLength(0);
 
     const net = buildLaneNetwork(project.nodes, project.edges);
-    const approachFromN1 = [...net.paths.values()].find((l) => l.kind === 'lane' && l.edgeId === 'e1' && l.toNodeId === 'n2');
+    const approachFromN1 = [...net.paths.values()].find(
+      (l) => l.kind === 'lane' && l.edgeId === 'e1' && l.toNodeId === 'n2',
+    );
     expect(approachFromN1).toBeDefined();
     expect(approachFromN1!.stopS).toBeNull();
     expect(approachFromN1!.next.length).toBeGreaterThanOrEqual(2);
@@ -210,12 +208,7 @@ describe('マップ・車両・オーディオ改善仕様', () => {
        */
       meshHeightAt: () => 0,
     };
-    const ws = buildWalkSurfaceIndex(
-      [geom.layer1RoadVertices],
-      flatTerrain,
-      geom.viaductBarriers,
-      geom.viaductPillars,
-    );
+    const ws = buildWalkSurfaceIndex([geom.layer1RoadVertices], flatTerrain, geom.viaductBarriers, geom.viaductPillars);
     // スロープ中央 (x=60, zDeck≒5m) の側面外縁 (y≒103.6) は地上 (z=0) ではブロックされるが、スロープ上中央 (y=100, z=5) では通過できる
     expect(ws.isViaductBlocked!(60, 103.6, 0, 0.4)).toBe(true);
     expect(ws.isViaductBlocked!(60, 100.0, 5.0, 0.4)).toBe(false);
