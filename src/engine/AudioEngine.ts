@@ -1,4 +1,4 @@
-import type { VehicleCategory, WeaponId } from '../game/constants';
+import { VEHICLES, type VehicleCategory, type WeaponId } from '../game/constants';
 import { AUDIO_ASSET_PATHS, isLazyAudioKey, RADIO_STATIONS, type RadioStation } from './audioConfig';
 
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
@@ -18,22 +18,7 @@ const SFX_RADIO_STATIC = 'sfx/radio_static';
  */
 export function getEngineSoundProfile(category?: VehicleCategory): EngineProfile {
   if (!category) return 'sedan';
-  if (category === 'sports' || category === 'agent_car' || category === 'ae86') return 'sports';
-  if (
-    category === 'truck' ||
-    category === 'adtruck' ||
-    category === 'bus' ||
-    category === 'tank' ||
-    category === 'apc' ||
-    category === 'land_roamer' ||
-    category === 'armed_land_roamer'
-  ) {
-    return 'truck';
-  }
-  if (category === 'police' || category === 'ambulance' || category === 'firetruck' || category === 'swat') {
-    return 'emergency';
-  }
-  return 'sedan';
+  return VEHICLES[category]?.engineSound ?? 'sedan';
 }
 
 /**
@@ -45,19 +30,8 @@ export function getEngineSoundProfile(category?: VehicleCategory): EngineProfile
  * @returns クラクション種別（'car' または 'truck'）
  */
 export function getHornSoundProfile(category?: VehicleCategory): 'car' | 'truck' {
-  if (
-    category === 'truck' ||
-    category === 'adtruck' ||
-    category === 'bus' ||
-    category === 'swat' ||
-    category === 'apc' ||
-    category === 'tank' ||
-    category === 'land_roamer' ||
-    category === 'armed_land_roamer'
-  ) {
-    return 'truck';
-  }
-  return 'car';
+  if (!category) return 'car';
+  return VEHICLES[category]?.hornSound ?? 'car';
 }
 
 /**

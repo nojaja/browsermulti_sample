@@ -25,7 +25,13 @@
     "widthMeters": 1.9,
     "lengthMeters": 4.3,
     "heightMeters": 1.7,
-    "specialAction": "none"
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "medium",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "bad_car",
+    "syncOrder": 1
   },
   "credit": {
     "author": "Project Team",

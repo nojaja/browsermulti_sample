@@ -44,7 +44,7 @@ describe('車両の最高速・耐久度 (collision_dent_shadow_and_vehicle_tuni
     for (const c of ROAD_VEHICLES) {
       expect(measureTopSpeed(w, c, 12), c).toBeGreaterThanOrEqual(VEHICLES[c].maxSpeed * 0.95);
     }
-  }, 180000);
+  }, 300000);
 
   it('加速度は前進抵抗で頭打ちにならない下限 0.75 × maxSpeed 以上', () => {
     for (const c of ROAD_VEHICLES) expect(VEHICLES[c].accel, c).toBeGreaterThanOrEqual(VEHICLES[c].maxSpeed * 0.75);

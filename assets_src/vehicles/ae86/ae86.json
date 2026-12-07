@@ -24,6 +24,12 @@
     "widthMeters": 2,
     "lengthMeters": 4.2,
     "heightMeters": 1.4,
-    "specialAction": "none"
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "medium",
+    "engineSound": "sports",
+    "hornSound": "car",
+    "trafficBucket": "good_car",
+    "syncOrder": 21
   }
 }

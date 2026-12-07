@@ -19,7 +19,13 @@
     "widthMeters": 2.2,
     "lengthMeters": 5.3,
     "heightMeters": 2.5,
-    "specialAction": "siren_heal"
+    "specialAction": "siren_heal",
+    "classKey": "emergency",
+    "skidSize": "big",
+    "engineSound": "emergency",
+    "hornSound": "car",
+    "trafficBucket": "none",
+    "syncOrder": 5
   },
   "credit": {
     "author": "リソース作成チーム",

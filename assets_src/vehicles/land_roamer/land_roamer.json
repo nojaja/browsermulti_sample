@@ -20,7 +20,13 @@
     "lengthMeters": 4.6,
     "heightMeters": 2,
     "specialAction": "armored",
-    "isLawEnforcement": true
+    "isLawEnforcement": true,
+    "classKey": "armored",
+    "skidSize": "big",
+    "engineSound": "truck",
+    "hornSound": "truck",
+    "trafficBucket": "none",
+    "syncOrder": 15
   },
   "credit": {
     "author": "リソース作成チーム",

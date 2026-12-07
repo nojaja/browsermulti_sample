@@ -25,7 +25,13 @@
     "widthMeters": 2.3,
     "lengthMeters": 5.8,
     "heightMeters": 2.2,
-    "specialAction": "water_cannon"
+    "specialAction": "water_cannon",
+    "classKey": "emergency",
+    "skidSize": "huge",
+    "engineSound": "emergency",
+    "hornSound": "car",
+    "trafficBucket": "none",
+    "syncOrder": 6
   },
   "credit": {
     "author": "Project Team",

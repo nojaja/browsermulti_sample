@@ -19,7 +19,13 @@
     "widthMeters": 3,
     "lengthMeters": 10.6,
     "heightMeters": 3.1,
-    "specialAction": "none"
+    "specialAction": "none",
+    "classKey": "transit",
+    "skidSize": "huge",
+    "engineSound": "truck",
+    "hornSound": "truck",
+    "trafficBucket": "none",
+    "syncOrder": 9
   },
   "credit": {
     "author": "リソース作成チーム",

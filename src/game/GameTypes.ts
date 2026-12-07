@@ -1,5 +1,6 @@
 import type { MapId } from '../map/MapSpecs';
 import type { WeaponId } from '../map/MapTypes';
+import type vehiclesData from './data/vehicles.json';
 
 export type { MapId, WeaponId };
 
@@ -30,31 +31,22 @@ export interface WeaponSpec {
   isElectro?: boolean;
 }
 
-export type VehicleCategory =
-  | 'compact'
-  | 'sedan'
-  | 'sports'
-  | 'truck'
-  | 'police'
-  | 'ambulance'
-  | 'firetruck'
-  | 'swat'
-  | 'train'
-  | 'bus'
-  | 'taxi'
-  | 'tv_van'
-  | 'agent_car'
-  | 'tank'
-  | 'apc'
-  | 'land_roamer'
-  | 'armed_land_roamer'
-  | 'hansya_car'
-  | 'adtruck'
-  | 'kei_truck'
-  | 'postvan'
-  | 'ae86'
-  | 'ev_delivery_truck'
-  | 'luxury_minivan';
+export type VehicleCategory = keyof typeof vehiclesData;
+
+/** 車両サブクラス種別キー（リソースプールのバケット識別に使用） */
+export type VehicleClassKey = 'standard' | 'transit' | 'emergency' | 'armored' | 'rail';
+
+/** 車両タイヤ痕サイズ区分 */
+export type VehicleSkidSize = 'small' | 'medium' | 'big' | 'huge';
+
+/** 車両エンジン音プロファイル */
+export type VehicleEngineSound = 'sedan' | 'sports' | 'truck' | 'emergency';
+
+/** 車両クラクション音プロファイル */
+export type VehicleHornSound = 'car' | 'truck';
+
+/** 自然交通スポーンにおける車両バケット区分 */
+export type VehicleTrafficBucket = 'good_car' | 'bad_car' | 'police' | 'hansya_car' | 'none';
 
 export interface VehicleSpec {
   category: VehicleCategory;
@@ -76,6 +68,18 @@ export interface VehicleSpec {
   heightMeters: number;
   specialAction: 'none' | 'siren' | 'siren_heal' | 'water_cannon' | 'armored' | 'rail' | 'cannon' | 'turret';
   isLawEnforcement?: boolean;
+  /** 車両サブクラス種別キー */
+  classKey: VehicleClassKey;
+  /** タイヤ痕サイズ区分 */
+  skidSize: VehicleSkidSize;
+  /** エンジン音プロファイル */
+  engineSound: VehicleEngineSound;
+  /** クラクション音プロファイル */
+  hornSound: VehicleHornSound;
+  /** 自然交通スポーンのバケット区分 */
+  trafficBucket: VehicleTrafficBucket;
+  /** ネットワークスナップショット同期順序（省略時は末尾） */
+  syncOrder?: number;
   /** 車両の周囲に流す BGM（宣伝トラックの宣伝曲など） */
   music?: VehicleMusicSpec;
 }

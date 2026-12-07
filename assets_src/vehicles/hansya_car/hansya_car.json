@@ -25,7 +25,13 @@
     "widthMeters": 1.95,
     "lengthMeters": 4.4,
     "heightMeters": 1.65,
-    "specialAction": "none"
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "medium",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "hansya_car",
+    "syncOrder": 17
   },
   "credit": {
     "author": "Project Team",

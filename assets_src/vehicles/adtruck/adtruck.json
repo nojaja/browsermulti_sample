@@ -33,6 +33,12 @@
       "rolloff": 1,
       "maxDistance": 60,
       "randomStart": true
-    }
+    },
+    "classKey": "standard",
+    "skidSize": "huge",
+    "engineSound": "truck",
+    "hornSound": "truck",
+    "trafficBucket": "bad_car",
+    "syncOrder": 18
   }
 }

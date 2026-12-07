@@ -24,6 +24,12 @@
     "widthMeters": 1.8,
     "lengthMeters": 3.4,
     "heightMeters": 1.8,
-    "specialAction": "none"
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "small",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "bad_car",
+    "syncOrder": 19
   }
 }

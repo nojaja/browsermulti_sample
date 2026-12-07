@@ -125,34 +125,6 @@ const WEAPON_PART_FALLBACK: Record<string, string> = {
   molotov: 'fist',
 };
 
-const VEHICLE_SKID_SIZE: Record<VehicleCategory, SkidSize> = {
-  compact: 'small',
-  sedan: 'medium',
-  sports: 'medium',
-  police: 'medium',
-  ambulance: 'big',
-  swat: 'big',
-  truck: 'huge',
-  firetruck: 'huge',
-  train: 'huge',
-  bus: 'huge',
-  taxi: 'medium',
-  tv_van: 'big',
-  agent_car: 'medium',
-  tank: 'huge',
-  apc: 'huge',
-  land_roamer: 'big',
-  armed_land_roamer: 'big',
-  hansya_car: 'medium',
-  // 提供車種は類似車種と同じ規模（宣伝トラック=truck、軽トラック=compact、郵便配達バン=tv_van、ハチロク=sports、EV宅配=tv_van、高級ミニバン=tv_van）
-  adtruck: 'huge',
-  kei_truck: 'small',
-  postvan: 'big',
-  ae86: 'medium',
-  ev_delivery_truck: 'big',
-  luxury_minivan: 'big',
-};
-
 /**
  * 車両タイヤ痕サイズ取得
  *
@@ -162,7 +134,7 @@ const VEHICLE_SKID_SIZE: Record<VehicleCategory, SkidSize> = {
  * @returns タイヤ痕サイズ区分
  */
 export function getVehicleSkidSize(category: VehicleCategory): SkidSize {
-  return VEHICLE_SKID_SIZE[category] ?? 'medium';
+  return VEHICLES[category]?.skidSize ?? 'medium';
 }
 
 /**
