@@ -30,6 +30,36 @@
     "notes": "35 slices 30x79px burned"
   },
   {
+    "assetPath": "assets/vehicles/ae86_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "リソース作成チーム",
+    "licenseType": "Internal",
+    "attributionRequired": false,
+    "notes": "14 slices 20x42px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_ae86.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/ae86_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "14 slices 20x42px burned"
+  },
+  {
     "assetPath": "assets/vehicles/agent_car_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
@@ -67,7 +97,7 @@
     "author": "リソース作成チーム",
     "licenseType": "Internal",
     "attributionRequired": false,
-    "notes": "17 slices 26x43px outline-stripped"
+    "notes": "25 slices 22x53px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_ambulance.png",
@@ -87,7 +117,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "17 slices 26x43px burned"
+    "notes": "25 slices 22x53px burned"
   },
   {
     "assetPath": "assets/vehicles/apc_slices.png",
@@ -152,12 +182,12 @@
   {
     "assetPath": "assets/vehicles/bus_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
+    "author": "リソース作成チーム",
+    "licenseType": "Internal",
     "attributionRequired": false,
-    "notes": "19 slices 24x54px outline-stripped"
+    "notes": "31 slices 30x106px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_bus.png",
@@ -177,7 +207,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "19 slices 24x54px burned"
+    "notes": "31 slices 30x106px burned"
   },
   {
     "assetPath": "assets/vehicles/compact_slices.png",
@@ -208,6 +238,36 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "13 slices 20x34px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/ev_delivery_truck_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "リソース作成チーム",
+    "licenseType": "Internal",
+    "attributionRequired": false,
+    "notes": "28 slices 22x50px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_ev_delivery_truck.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/ev_delivery_truck_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "28 slices 22x50px burned"
   },
   {
     "assetPath": "assets/vehicles/firetruck_slices.png",
@@ -277,7 +337,7 @@
     "author": "リソース作成チーム",
     "licenseType": "Internal",
     "attributionRequired": false,
-    "notes": "17 slices 26x44px outline-stripped"
+    "notes": "18 slices 18x34px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_kei_truck.png",
@@ -297,7 +357,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "17 slices 26x44px burned"
+    "notes": "18 slices 18x34px burned"
   },
   {
     "assetPath": "assets/vehicles/land_roamer_slices.png",
@@ -328,6 +388,36 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "17 slices 26x45px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/luxury_minivan_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "リソース作成チーム",
+    "licenseType": "Internal",
+    "attributionRequired": false,
+    "notes": "19 slices 22x50px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_luxury_minivan.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/luxury_minivan_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "19 slices 22x50px burned"
   },
   {
     "assetPath": "assets/vehicles/police_slices.png",
@@ -367,7 +457,7 @@
     "author": "リソース作成チーム",
     "licenseType": "Internal",
     "attributionRequired": false,
-    "notes": "17 slices 26x43px outline-stripped"
+    "notes": "19 slices 20x34px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_postvan.png",
@@ -387,7 +477,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "17 slices 26x43px burned"
+    "notes": "19 slices 20x34px burned"
   },
   {
     "assetPath": "assets/vehicles/sedan_slices.png",
