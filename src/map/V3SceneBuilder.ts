@@ -26,6 +26,12 @@ import {
   selectGrassInstancesForBudget,
   type WindUniform,
 } from './ProceduralMeshBuilder';
+import {
+  composeRoadLayerArrays,
+  createRoadLayerMaterials,
+  type RoadSurfaceOptions,
+  splitColoredTrianglesByChunk,
+} from './RoadSurfaceLayers';
 import { buildPreviewSceneDescriptor } from './V3RuntimeBridge';
 import { buildDualGridWaterMeshes } from './WaterSurfaceBuilder';
 import {
@@ -142,6 +148,8 @@ export interface PopulateV3SceneOptions {
   loadModelPrototype?: (modelPath: string) => Promise<THREE.Object3D>;
   /** 建物の足元の接地 AO 帯を描くか（visual_update_daytime_tokyo_spec §3.4。省略時は描かない） */
   footprintAo?: boolean;
+  /** 路面ディテール・路面標示・中央分離帯の植栽（visual_update_daytime_tokyo_spec §4。省略時は従来の描画） */
+  roadSurface?: RoadSurfaceOptions;
 }
 
 type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
@@ -257,6 +265,7 @@ function addTerrainMeshes(
  * @param material マテリアル
  * @param chunkEntries チャンクエントリ辞書
  * @param userDataTag 任意の userData フラグ名
+ * @param name メッシュ名（省略時は無名）
  */
 function addChunkedTriangleMesh(
   worldGroup: THREE.Group,
@@ -264,6 +273,7 @@ function addChunkedTriangleMesh(
   material: THREE.Material,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
   userDataTag?: string,
+  name?: string,
 ): void {
   if (verts.length === 0) return;
   for (const part of splitTrianglesByChunk(verts)) {
@@ -271,7 +281,35 @@ function addChunkedTriangleMesh(
     geo.setAttribute('position', new THREE.BufferAttribute(part.verts, 3));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, material);
+    if (name) mesh.name = name;
     if (userDataTag) mesh.userData[userDataTag] = true;
+    ensureChunkEntry(chunkEntries, worldGroup, part.cx, part.cy).group.add(mesh);
+  }
+}
+
+/**
+ * 路面の色付き層（黒ずみ・マンホール・バス専用レーン・植栽帯。visual_update_daytime_tokyo_spec §4.4）をチャンクへ追加する
+ * @param worldGroup 追加先
+ * @param verts 三角形頂点
+ * @param colors 頂点ごとの線形 RGB
+ * @param material 頂点色のマテリアル
+ * @param chunkEntries チャンクエントリ辞書
+ */
+function addChunkedTintMesh(
+  worldGroup: THREE.Group,
+  verts: Float32Array,
+  colors: Float32Array,
+  material: THREE.Material,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+): void {
+  for (const part of splitColoredTrianglesByChunk(verts, colors)) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(part.verts, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(part.colors, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.name = 'roadTint';
+    mesh.userData.noOcclusion = true;
     ensureChunkEntry(chunkEntries, worldGroup, part.cx, part.cy).group.add(mesh);
   }
 }
@@ -281,30 +319,19 @@ function addChunkedTriangleMesh(
  * @param worldGroup 追加先
  * @param desc シーン記述子
  * @param chunkEntries チャンクエントリ辞書
+ * @param roadSurface 路面ディテール・路面標示・植栽（visual_update_daytime_tokyo_spec §4）
  */
 function addRoadLayers(
   worldGroup: THREE.Group,
   desc: PreviewSceneDescriptor,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
+  roadSurface: RoadSurfaceOptions,
 ): void {
-  addChunkedTriangleMesh(
-    worldGroup,
-    desc.roadVertices,
-    new THREE.MeshLambertMaterial({ color: 0x333a45, side: THREE.DoubleSide }),
-    chunkEntries,
-  );
-  addChunkedTriangleMesh(
-    worldGroup,
-    desc.sidewalkVertices,
-    new THREE.MeshLambertMaterial({
-      color: 0x78869b,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
-    chunkEntries,
-  );
+  const mats = createRoadLayerMaterials(roadSurface.detail);
+  const layers = composeRoadLayerArrays(desc, roadSurface);
+  addChunkedTriangleMesh(worldGroup, desc.roadVertices, mats.road, chunkEntries, undefined, 'roadSurface');
+  addChunkedTriangleMesh(worldGroup, desc.sidewalkVertices, mats.sidewalk, chunkEntries, undefined, 'sidewalkSurface');
+  addChunkedTintMesh(worldGroup, layers.tintVertices, layers.tintColors, mats.tint, chunkEntries);
   addChunkedTriangleMesh(
     worldGroup,
     desc.lineVertices,
@@ -315,7 +342,7 @@ function addRoadLayers(
   // 坂で片側が沈まないよう、ドメインが地形に密着させたメッシュをそのまま描く（terrain_elevation_and_road_draping_spec §7）
   addChunkedTriangleMesh(
     worldGroup,
-    desc.decalVertices,
+    layers.decalVertices,
     new THREE.MeshBasicMaterial({ color: 0xf1f5f9, side: THREE.DoubleSide }),
     chunkEntries,
     'noOcclusion',
@@ -984,7 +1011,7 @@ export async function populateV3SceneGroup(
   await maybeYieldToMain(sliceState);
   addTerrainMeshes(worldGroup, desc.terrainVertices, project.spec.chunksX, chunkEntries);
   await maybeYieldToMain(sliceState);
-  addRoadLayers(worldGroup, desc, chunkEntries);
+  addRoadLayers(worldGroup, desc, chunkEntries, options.roadSurface ?? {});
   await maybeYieldToMain(sliceState);
   const groundAt = createShadowGroundFn(project);
   addElevatedShadows(worldGroup, desc, groundAt, chunkEntries);

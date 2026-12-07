@@ -32,7 +32,7 @@ export interface V3PreviewOptions {
   /** FPS 計測＆遷移グラフオーバーレイを生成する（任意） */
   mountFpsMonitor?: (root: HTMLElement) => { update(dtMs: number): void; toggle(): boolean };
   /** シーン構築の描画機能（任意。map レイヤーは engine の機能フラグへ依存できないため、エントリポイントから注入する） */
-  sceneOptions?: Pick<PopulateV3SceneOptions, 'footprintAo'>;
+  sceneOptions?: Pick<PopulateV3SceneOptions, 'footprintAo' | 'roadSurface'>;
 }
 
 /**
@@ -137,7 +137,10 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   await rebuildScene(initialDraft);
 
   receiveEditorPreviewSync('map-preview-channel', (payload) => {
-    rig.focusOn((payload.focusCx + 0.5) * CHUNK_METERS, (payload.focusCy + 0.5) * CHUNK_METERS);
+    rig.focusOn(
+      payload.focusX ?? (payload.focusCx + 0.5) * CHUNK_METERS,
+      payload.focusY ?? (payload.focusCy + 0.5) * CHUNK_METERS,
+    );
     void rebuildScene(payload.project);
   });
 

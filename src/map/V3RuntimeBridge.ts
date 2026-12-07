@@ -259,7 +259,13 @@ export function canEntitiesCollideByLayer(bandA: number, bandB: number): boolean
  */
 export function receiveEditorPreviewSync(
   channelName: string,
-  onUpdate: (payload: { project: MapProject; focusCx: number; focusCy: number }) => void,
+  onUpdate: (payload: {
+    project: MapProject;
+    focusCx: number;
+    focusCy: number;
+    focusX?: number;
+    focusY?: number;
+  }) => void,
 ): () => void {
   if (typeof BroadcastChannel === 'undefined') {
     throw new Error('BroadcastChannel is not available in this environment');
@@ -270,12 +276,17 @@ export function receiveEditorPreviewSync(
    * @param event メッセージ
    */
   channel.onmessage = (event: MessageEvent) => {
-    const data = event.data as { type?: string; project?: MapProject; focusCx?: number; focusCy?: number } | undefined;
+    const data = event.data as
+      | { type?: string; project?: MapProject; focusCx?: number; focusCy?: number; focusX?: number; focusY?: number }
+      | undefined;
     if (data?.type === 'MAP_PREVIEW_UPDATE' && data.project) {
+      // focusX / focusY はワールド座標の注目点（撮影スクリプト用。エディタはチャンク座標だけを送る）
       onUpdate({
         project: data.project,
         focusCx: data.focusCx ?? 0,
         focusCy: data.focusCy ?? 0,
+        focusX: data.focusX,
+        focusY: data.focusY,
       });
     }
   };
@@ -300,6 +311,14 @@ export interface PreviewSceneDescriptor {
   sidewalkVertices: Float32Array;
   lineVertices: Float32Array;
   decalVertices: Float32Array;
+  /** 東京らしい白い路面標示（visual_update_daytime_tokyo_spec §4.2） */
+  markingVertices: Float32Array;
+  /** 路面の色付き層（同 §4.4） */
+  tintVertices: Float32Array;
+  tintColors: Float32Array;
+  /** 中央分離帯の植栽帯（同 §4.3） */
+  planterVertices: Float32Array;
+  planterColors: Float32Array;
   railSleeperVertices?: Float32Array;
   railTrackVertices?: Float32Array;
   viaductPillarCapVertices?: Float32Array;
@@ -428,6 +447,11 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     sidewalkVertices: road.layer1SidewalkVertices,
     lineVertices: road.layer2LineVertices,
     decalVertices: road.layer3DecalVertices,
+    markingVertices: road.layer3MarkingVertices,
+    tintVertices: road.layer3TintVertices,
+    tintColors: road.layer3TintColors,
+    planterVertices: road.medianPlanterVertices,
+    planterColors: road.medianPlanterColors,
     railSleeperVertices: road.railSleeperVertices,
     railTrackVertices: road.railTrackVertices,
     viaductPillarCapVertices: road.viaductPillarCapVertices,

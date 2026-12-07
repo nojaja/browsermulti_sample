@@ -19,7 +19,12 @@ import {
 } from '../engine/AudioEngine';
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
-import { type GraphicsFeatures, parseGfxOverrides, resolveGraphicsFeatures } from '../engine/GraphicsFeatures';
+import {
+  type GraphicsFeatures,
+  parseGfxOverrides,
+  resolveGraphicsFeatures,
+  toRoadSurfaceOptions,
+} from '../engine/GraphicsFeatures';
 import {
   applyHeightHaze,
   getTimeOfDayPalette,
@@ -2707,6 +2712,7 @@ export class GameApp {
           populateV3SceneGroup(targetGroup, v3Project, manifest, {
             includePickupMarkers: false,
             footprintAo: this.graphicsFeatures.footprintAo,
+            roadSurface: toRoadSurfaceOptions(this.graphicsFeatures),
           }),
         )
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす

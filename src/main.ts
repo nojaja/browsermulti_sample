@@ -1,6 +1,6 @@
 import './ui/styles.css';
 import { GameApp } from './app/GameApp';
-import { parseGfxOverrides, resolveGraphicsFeatures } from './engine/GraphicsFeatures';
+import { parseGfxOverrides, resolveGraphicsFeatures, toRoadSurfaceOptions } from './engine/GraphicsFeatures';
 import { PREVIEW_CAMERA_MODE_OPTIONS, PreviewCameraRig, parsePreviewCameraMode } from './engine/PreviewCameraRig';
 import { startV3PreviewMode } from './map/V3PreviewRunner';
 import { FpsGraphOverlay } from './ui/FpsMonitor';
@@ -46,7 +46,7 @@ if (root) {
        */
       mountFpsMonitor: (container) =>
         new FpsGraphOverlay(container, { initiallyVisible: false, topPx: 52, rightPx: 12 }),
-      sceneOptions: { footprintAo: previewFeatures.footprintAo },
+      sceneOptions: { footprintAo: previewFeatures.footprintAo, roadSurface: toRoadSurfaceOptions(previewFeatures) },
     }).catch((err) => {
       root.innerHTML = `<pre style="color:#ef4444;padding:24px;">Preview Error: ${String(err)}</pre>`;
       console.error(err);

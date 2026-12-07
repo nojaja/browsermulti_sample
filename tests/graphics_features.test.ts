@@ -4,14 +4,51 @@ import {
   type GraphicsFeatureName,
   parseGfxOverrides,
   resolveGraphicsFeatures,
+  toRoadSurfaceOptions,
 } from '../src/engine/GraphicsFeatures';
 
 // visual_update_daytime_tokyo_spec §2.3・§12
 describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', () => {
   it.each([
-    ['low', { heightHaze: true, footprintAo: true, contactAo: false }],
-    ['medium', { heightHaze: true, footprintAo: true, contactAo: true }],
-    ['high', { heightHaze: true, footprintAo: true, contactAo: true }],
+    [
+      'low',
+      {
+        heightHaze: true,
+        footprintAo: true,
+        contactAo: false,
+        roadDetail: true,
+        roadMottle: false,
+        roadSparkle: false,
+        roadMarkings: true,
+        medianPlanting: true,
+      },
+    ],
+    [
+      'medium',
+      {
+        heightHaze: true,
+        footprintAo: true,
+        contactAo: true,
+        roadDetail: true,
+        roadMottle: true,
+        roadSparkle: false,
+        roadMarkings: true,
+        medianPlanting: true,
+      },
+    ],
+    [
+      'high',
+      {
+        heightHaze: true,
+        footprintAo: true,
+        contactAo: true,
+        roadDetail: true,
+        roadMottle: true,
+        roadSparkle: true,
+        roadMarkings: true,
+        medianPlanting: true,
+      },
+    ],
   ] as const)('%s の既定値が §12 の表どおり', (quality, expected) => {
     expect(resolveGraphicsFeatures(quality)).toEqual(expected);
   });
@@ -31,6 +68,25 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
     const f = resolveGraphicsFeatures('high');
     f.heightHaze = false;
     expect(resolveGraphicsFeatures('high').heightHaze).toBe(true);
+  });
+});
+
+describe('toRoadSurfaceOptions（描画機能 → 路面の描画オプション。§4）', () => {
+  it.each([
+    ['low', { detail: { grain: true, mottle: false, sparkle: false }, markings: true, medianPlanting: true }],
+    ['high', { detail: { grain: true, mottle: true, sparkle: true }, markings: true, medianPlanting: true }],
+  ] as const)('%s', (quality, expected) => {
+    expect(toRoadSurfaceOptions(resolveGraphicsFeatures(quality))).toEqual(expected);
+  });
+
+  it('路面ディテールの 3 要素がすべて無効ならディテールは渡さない', () => {
+    const f = resolveGraphicsFeatures('high', {
+      roadDetail: false,
+      roadMottle: false,
+      roadSparkle: false,
+      roadMarkings: false,
+    });
+    expect(toRoadSurfaceOptions(f)).toEqual({ detail: undefined, markings: false, medianPlanting: true });
   });
 });
 

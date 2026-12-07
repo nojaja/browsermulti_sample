@@ -125,6 +125,7 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
     expect(src).toMatch(/applyHeightHaze\([^)]*getHeight\(\)/);
     expect(src).toMatch(/new SpriteStackRenderer\([^)]*contactAo:/);
     expect(src).toMatch(/footprintAo: this\.graphicsFeatures\.footprintAo/);
+    expect(src).toMatch(/roadSurface: toRoadSurfaceOptions\(this\.graphicsFeatures\)/);
   });
 
   it('実ゲームプレビューもエントリポイントから描画機能を注入してシーンを構築する', async () => {
@@ -132,6 +133,7 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
     const main = fs.readFileSync('src/main.ts', 'utf8');
     expect(main).toMatch(/resolveGraphicsFeatures\(\s*'high'\s*,\s*parseGfxOverrides\(/);
     expect(main).toMatch(/sceneOptions:\s*\{\s*footprintAo:\s*previewFeatures\.footprintAo/);
+    expect(main).toMatch(/roadSurface:\s*toRoadSurfaceOptions\(previewFeatures\)/);
     const runner = fs.readFileSync('src/map/V3PreviewRunner.ts', 'utf8');
     expect(runner).toMatch(/populateV3SceneGroup\(worldGroup, project, manifest, \{[^}]*\.\.\.options\.sceneOptions/);
   });

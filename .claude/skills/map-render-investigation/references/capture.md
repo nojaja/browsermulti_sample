@@ -3,7 +3,7 @@
 実装: `scripts/road_pattern_capture.mjs <label> [--dir docs/<調査名>] [--views classic,aerial,overview,overview-aerial] [--query "gfx=footprintAo:off"]`（道路以外の調査でもそのまま使える）
 
 ## 前提
-- 入力: `<dir>/<label>/fixture.json`（MapProject）と `<dir>/<label>/metrics.json`（`cases[]` に `id`・`cx`・`cy`）。計測スクリプトがこの 2 つを出力していれば撮影できる。
+- 入力: `<dir>/<label>/fixture.json`（MapProject）と `<dir>/<label>/metrics.json`（`cases[]` に `id`・`cx`・`cy`、任意で `x`・`y`）。計測スクリプトがこの 2 つを出力していれば撮影できる。`x`・`y`（ワールド座標）があるケースはチャンク中心ではなくその点へフォーカスする（標準カメラの視野は横 41m × 縦 23m しかないため、見たい標示の位置を直接指定する）。
 - 出力:
   - `<dir>/<label>/preview_classic/<id>.png`: カメラ「標準」（ゲーム本体と同じ真上視点）。破綻の確認に**最優先で使う**
   - `<dir>/<label>/preview_overview/<id>.png`: 「自由俯瞰・標準角度」（同じ真上の角度で高度 160m）。ケース全体の見え方の確認用

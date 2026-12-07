@@ -62,6 +62,7 @@
 
 * `override: 'no_crosswalk'` のノードは横断歩道・停止線・歩行者用信号を出さず、通常歩行中の NPC 歩行者は車道を横断せず歩道沿いに曲がる。
 * `override: 'scramble'` のノードは、従来どおりノード中心にスクランブル表示を追加する。
+  * スクランブル表示は、ノード中心で直交する 2 本の斜めの横断歩道（縞の長さ 2.6m = 帯の幅）。実際のスクランブル交差点と同じく**中心は塗らない**: 2 本の帯が重なる中央の正方形と、その周り 0.25m の余白には縞を置かず、各帯は中心をはさんで両側に同じ本数の縞を並べる（`decalQuads`）
 * 歩行者用信号プロップの `assetId` は `traffic-light-object-vertical`、車両用信号機は `traffic_light_standard` とする。
 
 #### 4.1.1 信号交差点のプロシージャル判定
@@ -149,6 +150,9 @@
 * `layer2LineVertices`: 口元までの路肩実線・車線破線・中央線
 * `layer3DecalPlacements`: §5 の横断歩道・停止線、スクランブル表示の配置情報
 * `layer3DecalVertices`（追加）: 地形に密着させた路面標示メッシュ（[terrain_elevation_and_road_draping_spec.md](./terrain_elevation_and_road_draping_spec.md) §7）
+* `layer3MarkingVertices`（追加）: 東京らしい白い路面標示（「止まれ」・進行方向矢印・菱形・ゼブラの導流帯。[visual_update_daytime_tokyo_spec.md](./visual_update_daytime_tokyo_spec.md) §4.2）。描画時に `layer3DecalVertices` と同じメッシュへ結合する
+* `layer3TintVertices` / `layer3TintColors`（追加）: 路面の色付き層（停止線前の黒ずみ・マンホール・バス専用レーン。同 §4.4）。頂点ごとの線形 RGB 付き
+* `medianPlanterVertices` / `medianPlanterColors`（追加）: 中央分離帯の植栽帯（同 §4.3。見た目だけで当たり判定は無い）
 * `layer4PropPlacements`: 信号機（§4.1.1 の信号交差点）・歩行者用信号
 * `intersectionCores`: 度数 2 以上のノードの交差点舗装多角形
 * `junctions`（追加）: ノードごとの種別と枝（エッジ ID・トリム距離・ノードでの角度・曲げの有無）

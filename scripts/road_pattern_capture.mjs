@@ -106,12 +106,13 @@ try {
     for (const c of cases) {
       // エディタの「別タブプレビュー同期」と同じメッセージでチャンク中心（= ケースの注目点）へフォーカスする
       await page.evaluate(
-        ({ proj, cx, cy }) => {
+        ({ proj, cx, cy, x, y }) => {
           const ch = new BroadcastChannel('map-preview-channel');
-          ch.postMessage({ type: 'MAP_PREVIEW_UPDATE', project: proj, focusCx: cx, focusCy: cy });
+          ch.postMessage({ type: 'MAP_PREVIEW_UPDATE', project: proj, focusCx: cx, focusCy: cy, focusX: x, focusY: y });
           ch.close();
         },
-        { proj: project, cx: c.cx, cy: c.cy },
+        // ケースに x / y（ワールド座標）があればその点へ、無ければチャンク中心へフォーカスする
+        { proj: project, cx: c.cx, cy: c.cy, x: c.x, y: c.y },
       );
       // シーン再構築とゲーム準拠カメラの高度補間（32m→静止時26m）の収束を待つ
       await page.waitForTimeout(2500);
