@@ -8,6 +8,7 @@ import type { VehicleActor, WorldState } from '../src/game/WorldState';
 import { CROSS_CENTER as C, crossRoads, gedge, gnode, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 
 /** R2_4L の車線の中心（左 = 0 番 = 路肩側） */
+const NO_LANE_NETWORK = '車線ネットワークがありません';
 const LANE0 = 4.7;
 const LANE1 = 1.625;
 
@@ -134,7 +135,7 @@ describe('交差点・カーブはグラフの角度に合わせて車線の中�
       edges: [gedge('ab', 'A', 'B'), gedge('bd', 'B', 'D')],
     });
     const net = world.laneNetwork;
-    if (!net) throw new Error('車線ネットワークがありません');
+    if (!net) throw new Error(NO_LANE_NETWORK);
     const car = spawnCar(world, 70, 200 - LANE0, 0);
     let maxDev = 0;
     runWorld(world, 26, () => {
@@ -198,5 +199,59 @@ describe('車両は車道の上にだけ出現する（緊急車両を含む）'
     });
     expect(seen.size).toBeGreaterThan(0);
     for (const d of seen.values()) expect(d).toBeLessThan(0.5);
+  });
+});
+
+describe('工事で塞いだ車線（visual_update_daytime_tokyo_spec §9.2）', () => {
+  it('走行車線の工事区間の手前で右車線へ移り、区間の横では戻らず、通り過ぎた後に左車線へ戻る', () => {
+    const { world } = makeRoadGraphWorld(crossRoads(false));
+    const net = world.laneNetwork;
+    if (!net) throw new Error(NO_LANE_NETWORK);
+    const lane = net.nearestLane(C - 100, C - LANE0, 0)?.path;
+    if (!lane) throw new Error('車線がありません');
+    /**
+     * x 位置の車線上の距離
+     * @param x x 座標
+     * @returns s
+     */
+    const sAt = (x: number) => projectOnLane(lane, x, C - LANE0).s;
+    const start = sAt(C - 100);
+    const end = sAt(C - 70);
+    world.laneClosures.clear();
+    world.laneClosures.set(lane.id, [{ start, end }]);
+    const car = spawnCar(world, C - 140, C - LANE0, 0);
+    let enteredClosure = false;
+    let usedRightLane = false;
+    runWorld(world, 12, () => {
+      const s = projectOnLane(lane, car.x, car.y).s;
+      const inLane0 = Math.abs(car.y - (C - LANE0)) < 0.8;
+      if (inLane0 && s > start && s < end) enteredClosure = true;
+      if (Math.abs(car.y - (C - LANE1)) < 0.4) usedRightLane = true;
+    });
+    expect(usedRightLane).toBe(true);
+    expect(enteredClosure).toBe(false);
+    expect(car.x).toBeGreaterThan(C - 60);
+  });
+
+  it('隣の車線も塞がれていて避けられないなら、工事区間に入らない（無人の障害物と同じく手前で止まるか切り返す）', () => {
+    const { world } = makeRoadGraphWorld(crossRoads(false));
+    const net = world.laneNetwork;
+    if (!net) throw new Error(NO_LANE_NETWORK);
+    const lane = net.nearestLane(C - 100, C - LANE0, 0)?.path;
+    const right = lane?.rightId ? net.paths.get(lane.rightId) : undefined;
+    if (!lane || !right) throw new Error('車線がありません');
+    const startL = projectOnLane(lane, C - 100, C - LANE0).s;
+    world.laneClosures.clear();
+    world.laneClosures.set(lane.id, [{ start: startL, end: startL + 30 }]);
+    // 右車線も同じ場所から塞ぐ
+    const startR = projectOnLane(right, C - 100, C - LANE1).s;
+    world.laneClosures.set(right.id, [{ start: startR - 40, end: startR + 30 }]);
+    const car = spawnCar(world, C - 140, C - LANE0, 0);
+    const half = VEHICLES[car.category].lengthMeters / 2;
+    let maxFront = -Infinity;
+    runWorld(world, 8, () => {
+      if (Math.abs(car.y - (C - LANE0)) < 0.8) maxFront = Math.max(maxFront, car.x + half);
+    });
+    expect(maxFront).toBeLessThan(C - 100 + 0.5);
   });
 });

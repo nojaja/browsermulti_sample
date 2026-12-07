@@ -8,6 +8,7 @@ import { NpcPedestrianManager } from './NpcPedestrianManager';
 import { NpcTrafficManager } from './NpcTrafficManager';
 import type { NpcDriverRole, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { PoliceDispatchSystem } from './PoliceDispatchSystem';
+import { ScrambleCrowdSystem } from './ScrambleCrowd';
 
 export { PEDESTRIAN_CORPSE_DURATION_SEC };
 
@@ -20,6 +21,8 @@ export class NpcVehicleManager {
   readonly policeSystem: PoliceDispatchSystem;
   readonly pedManager: NpcPedestrianManager;
   readonly trafficManager: NpcTrafficManager;
+  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo_spec §9.3） */
+  readonly scrambleCrowd: ScrambleCrowdSystem;
 
   private seq = 1;
 
@@ -35,6 +38,7 @@ export class NpcVehicleManager {
     this.policeSystem = new PoliceDispatchSystem(world, this);
     this.pedManager = new NpcPedestrianManager(world, this);
     this.trafficManager = new NpcTrafficManager(world, this);
+    this.scrambleCrowd = new ScrambleCrowdSystem(world, this);
   }
 
   /**
@@ -286,6 +290,7 @@ export class NpcVehicleManager {
   step(dt: number): void {
     this.emergencyManager.tickCooldown(dt);
     this.trafficManager.stepTraffic(dt);
+    this.scrambleCrowd.update(dt);
     this.pedManager.updatePedestrians(dt);
     this.pedManager.checkVehiclePedestrianCollisions();
   }

@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { cloudShadeFactor, cloudStrengthForTimeOfDay } from '../../domain/placement/cloudShadow';
 import type { ShadowField } from '../../domain/placement/projectedShadow';
 import type { UnderDeckField } from '../../domain/road/viaductShade';
+import type { CrowRoost } from '../../domain/vfx/crows';
 import {
   AudioEngine,
   computeSpatialAttenuationAndPan,
@@ -20,6 +21,7 @@ import {
 } from '../engine/AudioEngine';
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
+import { CrowFlockRenderer } from '../engine/CrowFlockRenderer';
 import { configureGameToneMapping, setupDaylightScene } from '../engine/DaylightScene';
 import {
   type GraphicsFeatures,
@@ -144,6 +146,7 @@ import {
 } from '../ui/ScoreHudController';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { parseAssetsManifest } from './AssetManifest';
+import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
 import type { HostLobbySettings } from './StorageService';
 import { StorageService } from './StorageService';
@@ -273,6 +276,9 @@ export class GameApp {
   private v3OcclusionTimer = 0;
   private v3Occluded = false;
   private spriteRenderer: SpriteStackRenderer | null = null;
+  /** カラスの群れ（visual_update_daytime_tokyo_spec §9.1。無効なら null） */
+  private crowRenderer: CrowFlockRenderer | null = null;
+  private readonly crowActors = createCrowActorSource(() => this.world);
   private worldHudRenderer: WorldHudRenderer | null = null;
 
   private scoreHud = new ScoreHudManager();
@@ -2145,6 +2151,19 @@ export class GameApp {
   }
 
   /**
+   * カラスの群れを置く（visual_update_daytime_tokyo_spec §9.1。機能が無効・候補が無ければ置かない）
+   * @param worldGroup 止まり場の候補を持つワールドのグループ
+   * @param seed マップの種
+   */
+  private mountCrows(worldGroup: THREE.Group, seed: number): void {
+    const candidates = worldGroup.userData.crowRoostCandidates as CrowRoost[] | undefined;
+    if (!this.graphicsFeatures.crows || !this.scene || !candidates || candidates.length === 0) return;
+    this.crowRenderer?.dispose();
+    this.crowRenderer = new CrowFlockRenderer(candidates, seed);
+    this.scene.add(this.crowRenderer.group);
+  }
+
+  /**
    * シーンを画面へ描く（ポストエフェクトが有効ならパイプラインを通す。visual_update_daytime_tokyo_spec §6）
    */
   private renderScene(): void {
@@ -2740,6 +2759,8 @@ export class GameApp {
     const maxDpr = QUALITY_MAX_DPR[settings.quality] ?? 2.0;
     const maxDecals = QUALITY_MAX_DECALS[settings.quality] ?? 2048;
     this.graphicsFeatures = resolveGraphicsFeatures(settings.quality, parseGfxOverrides(window.location.search));
+    // スクランブル交差点の群衆の波はホストのワールドだけが作る（ゲストは歩行者の同期で見る。visual_update_daytime_tokyo_spec §9.3）
+    world.crowdWaveEnabled = !this.isGuest && this.graphicsFeatures.crowdWave;
     this.currentPalette = palette;
 
     this.updateViewportRotation();
@@ -2797,6 +2818,7 @@ export class GameApp {
             (targetGroup.userData.underDeckField as UnderDeckField | undefined) ?? null,
           );
           this.spriteRenderer?.setCloudShade(worldLight.cloudShadows ? this.actorCloudShade : null);
+          this.mountCrows(targetGroup, v3Project.spec.seed);
         });
     } else {
       this.v3SceneReadyPromise = Promise.resolve();
@@ -3666,6 +3688,7 @@ export class GameApp {
     this.worldLightTime += rawDt;
     updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.worldLightTod);
     this.postFx?.update(rawDt, this.cameraCtrl.camera);
+    this.crowRenderer?.update(rawDt, this.crowActors);
     this.renderScene();
     this.updateHud();
   }
@@ -4248,6 +4271,7 @@ export class GameApp {
 
 export interface ThreeResourceHolder {
   spriteRenderer: { dispose(): void } | null;
+  crowRenderer?: { dispose(): void } | null;
   renderer: { dispose(): void } | null;
   envRenderTarget?: { dispose(): void } | null;
   postFx?: { dispose(): void } | null;
@@ -4264,6 +4288,10 @@ export function disposeThreeResources(target: ThreeResourceHolder): void {
   if (target.spriteRenderer) {
     target.spriteRenderer.dispose();
     target.spriteRenderer = null;
+  }
+  if (target.crowRenderer) {
+    target.crowRenderer.dispose();
+    target.crowRenderer = null;
   }
   if (target.envRenderTarget) {
     target.envRenderTarget.dispose();

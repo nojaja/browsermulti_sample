@@ -17,10 +17,10 @@ import {
   type AssetRenderMode,
   CHUNK_METERS,
   type ChunkSummary,
-  getPlayableWorldBounds,
   type MapEdge,
   type MapNode,
   type MapProject,
+  projectPlayableBounds,
   REGION_CHUNKS,
 } from '../../domain/schema/mapSchema';
 import { compileCityMap, pointInPolygon } from './MapCompiler';
@@ -1474,7 +1474,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
   };
   // 乱数の種はマップファイルの spec を正とする（組み込みのマップ一覧に無い ID でも同じに動く）
   const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId, { seed: project.spec.seed });
-  const pb = getPlayableWorldBounds(project.spec.chunksX, project.spec.chunksY, Boolean(project.spec.hasBorderPadding));
+  const pb = projectPlayableBounds(project);
   cityMap.playableBounds = pb;
   if (pb.hasBorder) {
     const pw = pb.maxX - pb.minX;

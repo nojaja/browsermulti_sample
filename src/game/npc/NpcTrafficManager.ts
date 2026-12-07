@@ -936,10 +936,12 @@ export class NpcTrafficManager {
     ];
     const { byRole: currentByRole, total } = this.countAlivePedRoles();
     let aliveTotal = total;
+    // スクランブル交差点の人だまりの分を上限の内側に空けておく（visual_update_daytime_tokyo_spec §9.3）
+    const cap = MAX_AMBIENT_PEDS - this.manager.scrambleCrowd.ambientReserve();
     let spawned = 0;
     for (const role of roles) {
       const target = Math.max(0, counts[role]);
-      while (currentByRole[role] < target && aliveTotal < MAX_AMBIENT_PEDS && spawned < 12) {
+      while (currentByRole[role] < target && aliveTotal < cap && spawned < 12) {
         if (!this.trySpawnSingleAmbientPedestrian(anchor, effectiveZone, undefined, spawned, role as NpcPedRole)) break;
         currentByRole[role]++;
         aliveTotal++;

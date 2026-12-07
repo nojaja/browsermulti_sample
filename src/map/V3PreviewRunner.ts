@@ -49,7 +49,10 @@ export interface V3PreviewOptions {
   /** FPS 計測＆遷移グラフオーバーレイを生成する（任意） */
   mountFpsMonitor?: (root: HTMLElement) => { update(dtMs: number): void; toggle(): boolean };
   /** シーン構築の描画機能（任意。map レイヤーは engine の機能フラグへ依存できないため、エントリポイントから注入する） */
-  sceneOptions?: Pick<PopulateV3SceneOptions, 'footprintAo' | 'roadSurface' | 'rooftop' | 'glassGlare' | 'parkTrees'>;
+  sceneOptions?: Pick<
+    PopulateV3SceneOptions,
+    'footprintAo' | 'roadSurface' | 'rooftop' | 'glassGlare' | 'parkTrees' | 'streetDressing'
+  >;
   /** 雲の影・木漏れ日（任意。visual_update_daytime_tokyo_spec §7.1・§7.2） */
   worldLight?: WorldLightOptions;
   /**

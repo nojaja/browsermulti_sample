@@ -1,7 +1,8 @@
+import { getConstructionSites, type LaneClosure } from '../../domain/road/constructionSites';
 import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import { getProjectRoadSurfaces, getProjectWalkSurface, type RoadSurfaceQuery } from '../../domain/road/walkSurface';
-import type { MapProject } from '../../domain/schema/mapSchema';
+import { type MapProject, projectPlayableBounds } from '../../domain/schema/mapSchema';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
 import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../map/MapData';
 import { compileV3ProjectToCityMap, getCachedV3MapProject } from '../map/V3RuntimeBridge';
@@ -153,6 +154,10 @@ export class WorldState implements IWorldState {
   readonly mapQuery: MapCollisionQuery;
   /** v3 マップの車線ネットワーク（NPC 車両の通常走行が沿う。旧タイルマップは null） */
   readonly laneNetwork: LaneNetwork | null;
+  /** 工事で塞いだ車線の区間（車線 ID → 弧長の区間。visual_update_daytime_tokyo_spec §9.2） */
+  readonly laneClosures: Map<string, LaneClosure[]>;
+  /** スクランブル交差点の群衆の波を作るか（グラフィック機能 crowdWave。ホストが設定する。visual_update_daytime_tokyo_spec §9.3） */
+  crowdWaveEnabled = false;
   /** v3 マップの地上の車道・歩道の範囲（歩行者の判定。旧タイルマップは null） */
   readonly roadSurfaces: RoadSurfaceQuery | null;
   readonly botAi: BotAiController;
@@ -186,6 +191,7 @@ export class WorldState implements IWorldState {
     const v3Project = options.project ?? getCachedV3MapProject(config.mapId);
     this.vehiclePool = new VehiclePool({ biomes: v3Project?.spec.biomes });
     this.laneNetwork = v3Project ? getProjectLaneNetwork(v3Project) : null;
+    this.laneClosures = initialLaneClosures(this.laneNetwork, v3Project);
     this.roadSurfaces = v3Project && v3Project.terrainCells.length > 0 ? getProjectRoadSurfaces(v3Project) : null;
     this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values(), {
       terrain: v3Project && v3Project.terrainCells.length > 0 ? getProjectTerrainSurface(v3Project) : null,
@@ -1493,4 +1499,18 @@ export class WorldState implements IWorldState {
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
     return this.mapQuery.isPointBlocked(wx, wy, radius, currentZ);
   }
+}
+
+/**
+ * 工事で塞がれた車線の区間の初期値（プレイ可能範囲の工事現場。visual_update_daytime_tokyo_spec §9.2）
+ * @param net 車線ネットワーク
+ * @param project マップ
+ * @returns 車線 ID → 塞がれた区間
+ */
+function initialLaneClosures(
+  net: LaneNetwork | null,
+  project: MapProject | null | undefined,
+): Map<string, LaneClosure[]> {
+  if (!net || !project) return new Map();
+  return new Map(getConstructionSites(net, projectPlayableBounds(project)).closures);
 }
