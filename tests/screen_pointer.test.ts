@@ -1,11 +1,14 @@
 ﻿// @vitest-environment jsdom
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   computeScreenPointer,
   PlayerPointerOverlay,
+  POINTER_BLEND_START_NDC,
   POINTER_EDGE_MARGIN_PX,
   POINTER_NEAR_NDC,
   type ScreenPointer,
+  unprojectToHeight,
 } from '../src/ui/ScreenPointer';
 
 const W = 1280;
@@ -16,7 +19,7 @@ const H = 720;
  * @returns 空の結果
  */
 function fresh(): ScreenPointer {
-  return { mode: 'far', x: 0, y: 0, angleRad: 0 };
+  return { mode: 'far', x: 0, y: 0, angleRad: 0, blend: 0 };
 }
 
 /** 矢印の要素のセレクタ */
@@ -51,7 +54,7 @@ describe('他プレイヤーの位置を指す矢印（Phase 7 フィードバ�
   });
 
   it('それより遠い・カメラの後ろなら画面には出さない（従来の自機の周りの矢印に任せる）', () => {
-    expect(computeScreenPointer(POINTER_NEAR_NDC + 0.1, 0, false, W, H, fresh()).mode).toBe('far');
+    expect(computeScreenPointer(POINTER_BLEND_START_NDC + 0.01, 0, false, W, H, fresh()).mode).toBe('far');
     expect(computeScreenPointer(0, 0, true, W, H, fresh()).mode).toBe('far');
   });
 
@@ -73,5 +76,51 @@ describe('他プレイヤーの位置を指す矢印（Phase 7 フィードバ�
     expect(els.filter((e) => e.style.display !== 'none')).toHaveLength(0);
     overlay.dispose();
     expect(root.querySelectorAll(POINTER_SELECTOR)).toHaveLength(0);
+  });
+});
+
+describe('通常の矢印から画面端の矢印への移動（Phase 7 フィードバック）', () => {
+  it('画面の 2.5 倍から 2.2 倍の間は移動中で、距離に合わせた割合（0 = 通常の矢印、1 = 画面端）と画面端の位置を返す', () => {
+    expect(POINTER_BLEND_START_NDC).toBeCloseTo(2.5, 9);
+    expect(POINTER_NEAR_NDC).toBeCloseTo(2.2, 9);
+    const mid = computeScreenPointer((POINTER_BLEND_START_NDC + POINTER_NEAR_NDC) / 2, 0, false, W, H, fresh());
+    expect(mid.mode).toBe('transition');
+    expect(mid.blend).toBeCloseTo(0.5, 9);
+    expect(mid.x).toBeCloseTo(W - POINTER_EDGE_MARGIN_PX);
+    expect(mid.y).toBeCloseTo(H / 2);
+    const start = computeScreenPointer(0, -POINTER_BLEND_START_NDC, false, W, H, fresh());
+    expect(start.mode).toBe('transition');
+    expect(start.blend).toBeCloseTo(0, 9);
+    const near = computeScreenPointer(0, -(POINTER_NEAR_NDC + 0.03), false, W, H, fresh());
+    expect(near.blend).toBeCloseTo(0.9, 9);
+    expect(near.y).toBeCloseTo(H - POINTER_EDGE_MARGIN_PX);
+    expect(computeScreenPointer(POINTER_NEAR_NDC, 0, false, W, H, fresh()).mode).toBe('edge');
+  });
+
+  it('移動中は画面の重ね表示には出さない（通常の矢印が動いて受け持つ）', () => {
+    const root = document.createElement('div');
+    const overlay = new PlayerPointerOverlay(root, 2);
+    overlay.begin();
+    overlay.push('#ff0000', computeScreenPointer(2.35, 0, false, W, H, fresh()));
+    overlay.end();
+    const els = [...root.querySelectorAll<HTMLElement>(POINTER_SELECTOR)];
+    expect(els.filter((e) => e.style.display !== 'none')).toHaveLength(0);
+    overlay.dispose();
+  });
+
+  it('画面の位置を指定の高さの水平面へ戻すと、その面の点の投影と一致する', () => {
+    const camera = new THREE.PerspectiveCamera(48, W / H, 1, 400);
+    camera.position.set(10, 40, 30);
+    camera.lookAt(10, 0, 20);
+    camera.updateMatrixWorld(true);
+    const world = new THREE.Vector3(25, 0.45, 8);
+    const ndc = world.clone().project(camera);
+    const out = new THREE.Vector3();
+    expect(unprojectToHeight(camera, ndc.x, ndc.y, 0.45, out)).toBe(true);
+    expect(out.x).toBeCloseTo(25, 4);
+    expect(out.y).toBeCloseTo(0.45, 6);
+    expect(out.z).toBeCloseTo(8, 4);
+    // 水平線より上（面と交わらない）は false
+    expect(unprojectToHeight(camera, 0, 50, 0.45, out)).toBe(false);
   });
 });

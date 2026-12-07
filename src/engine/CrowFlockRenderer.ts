@@ -12,6 +12,7 @@ import {
   CROW_FLAP_HZ,
   CROW_FLOCK_MAX,
   type CrowFlock,
+  type CrowPerchFn,
   type CrowPose,
   type CrowRoost,
   type CrowThreat,
@@ -20,6 +21,7 @@ import {
   crowShadowOffset,
   type FindCrowThreat,
   selectCrowRoosts,
+  settleCrowFlock,
   updateCrowFlock,
 } from '../../domain/vfx/crows';
 
@@ -208,15 +210,21 @@ export class CrowFlockRenderer {
   private readonly dummy = new THREE.Object3D();
   private readonly find: FindCrowThreat;
   private source: CrowActorSource | null = null;
+  /** 群れごとに、羽を止まらせた止まり場の番号（-1 = まだ。止まり場が変わったら求め直す） */
+  private readonly settledRoost: Int32Array;
+  private readonly perchAt: CrowPerchFn | null;
   private time = 0;
 
   /**
    * @param candidates 止まり場の候補
    * @param seed 乱数の種（マップごとに決まる値）
+   * @param perchAt 1 羽ずつの止まる面の高さ（省略時は群れ全体が止まり場の高さに止まる）
    */
-  constructor(candidates: readonly CrowRoost[], seed: number) {
+  constructor(candidates: readonly CrowRoost[], seed: number, perchAt?: CrowPerchFn) {
     this.roosts = selectCrowRoosts(candidates, CROW_FLOCK_COUNT, seed);
     this.flocks = createCrowFlocks(this.roosts, seed);
+    this.settledRoost = new Int32Array(this.flocks.length).fill(-1);
+    this.perchAt = perchAt ?? null;
     this.rand = mulberry32(seed ^ 0x7a11);
     const capacity = Math.max(1, this.roosts.length * CROW_FLOCK_MAX);
     const geo = createCrowGeometry();
@@ -272,9 +280,11 @@ export class CrowFlockRenderer {
     this.timeUniform.value = this.time;
     let birds = 0;
     let shadows = 0;
-    for (const flock of this.flocks) {
+    for (let f = 0; f < this.flocks.length; f++) {
+      const flock = this.flocks[f];
       updateCrowFlock(flock, this.roosts, this.find, dt, this.rand, this.scratch);
       const roost = this.roosts[flock.roost];
+      this.settleIfMoved(f, flock, roost);
       for (const bird of flock.birds) {
         if (!crowBirdPose(flock, bird, roost, this.time, this.pose)) continue;
         this.writeInstance(this.birdMesh, this.birdAnim, birds++, this.pose.x, this.pose.z, this.pose.y, bird.phase);
@@ -295,6 +305,18 @@ export class CrowFlockRenderer {
     }
     this.finish(this.birdMesh, this.birdAnim, birds);
     this.finish(this.shadowMesh, this.shadowAnim, shadows);
+  }
+
+  /**
+   * 群れが別の止まり場に着いていたら、1 羽ずつ足元の面に止まらせる（止まり場が変わったときだけ）
+   * @param f 群れの番号
+   * @param flock 群れ
+   * @param roost 今の止まり場
+   */
+  private settleIfMoved(f: number, flock: CrowFlock, roost: CrowRoost | undefined): void {
+    if (!this.perchAt || !roost || this.settledRoost[f] === flock.roost) return;
+    settleCrowFlock(flock, roost, this.perchAt);
+    this.settledRoost[f] = flock.roost;
   }
 
   /**

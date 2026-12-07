@@ -12,7 +12,6 @@ export const RENDER_LAYERS = {
   SHADOW: { yOffset: 0.08, renderOrder: 3 },
   VEHICLE: { yOffset: 0.12, renderOrder: 4 },
   PED: { yOffset: 0.16, renderOrder: 5 },
-  XRAY: { yOffset: 0.16, renderOrder: 7 },
   VFX: { yOffset: 0.25, renderOrder: 8 },
 } as const;
 

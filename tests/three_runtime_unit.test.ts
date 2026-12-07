@@ -357,7 +357,6 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
       projectileSphereSharedMat: THREE.Material;
       smokeMesh: THREE.InstancedMesh;
       smokeMat: THREE.Material;
-      xrayMesh: THREE.Mesh;
       vehicleMeshes: Map<string, THREE.Group>;
       playerMeshes: Map<string, THREE.Group>;
       pedestrianMeshes: Map<string, THREE.Group>;
@@ -398,8 +397,6 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
       vi.spyOn(rAny.projectileSphereSharedMat, 'dispose'),
       vi.spyOn(rAny.smokeMesh.geometry, 'dispose'),
       vi.spyOn(rAny.smokeMat, 'dispose'),
-      vi.spyOn(rAny.xrayMesh.geometry, 'dispose'),
-      vi.spyOn(rAny.xrayMesh.material as THREE.Material, 'dispose'),
       vi.spyOn(pChildMesh!.geometry, 'dispose'),
       vi.spyOn(pChildMesh!.material as THREE.Material, 'dispose'),
       vi.spyOn(pShadow.geometry, 'dispose'),

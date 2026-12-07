@@ -12,7 +12,7 @@ import { cloudShadeFactor, cloudStrengthForTimeOfDay } from '../../domain/placem
 import type { ShadowField } from '../../domain/placement/projectedShadow';
 import { createStreetGroundFn } from '../../domain/placement/streetFront';
 import type { UnderDeckField } from '../../domain/road/viaductShade';
-import type { CrowRoost } from '../../domain/vfx/crows';
+import type { CrowPerchFn, CrowRoost } from '../../domain/vfx/crows';
 import {
   AudioEngine,
   computeSpatialAttenuationAndPan,
@@ -153,8 +153,8 @@ import {
   resolveVehicleHealthHud,
   ScoreHudManager,
 } from '../ui/ScoreHudController';
-import { computeScreenPointer, PlayerPointerOverlay, type ScreenPointer } from '../ui/ScreenPointer';
-import { WorldHudRenderer } from '../ui/WorldHudRenderer';
+import { computeScreenPointer, PlayerPointerOverlay, type ScreenPointer, unprojectToHeight } from '../ui/ScreenPointer';
+import { ORBIT_ARROW_HEIGHT, WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { parseAssetsManifest } from './AssetManifest';
 import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
@@ -2186,7 +2186,8 @@ export class GameApp {
     const candidates = worldGroup.userData.crowRoostCandidates as CrowRoost[] | undefined;
     if (!this.graphicsFeatures.crows || !this.scene || !candidates || candidates.length === 0) return;
     this.crowRenderer?.dispose();
-    this.crowRenderer = new CrowFlockRenderer(candidates, seed);
+    const perchAt = worldGroup.userData.crowPerchAt as CrowPerchFn | undefined;
+    this.crowRenderer = new CrowFlockRenderer(candidates, seed, perchAt);
     this.scene.add(this.crowRenderer.group);
   }
 
@@ -2264,7 +2265,6 @@ export class GameApp {
         this.postFx?.setSize();
       }
       this.cameraCtrl?.setMode(cameraMode);
-      this.spriteRenderer?.setCameraMode(cameraMode);
       this.input.setPreset(controlPreset);
       this.touchOverlay.setControlMode(touchControlMode);
       this.syncHotbarModeClass();
@@ -2813,7 +2813,6 @@ export class GameApp {
 
     const v3Project = getCachedV3MapProject(world.map.id);
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals, toSpriteRendererOptions(this.graphicsFeatures));
-    this.spriteRenderer.setCameraMode(settings.cameraMode ?? 'classic');
     world.controlPreset = normalizeControlPreset(settings.controlPreset, detectTouchDevice());
     this.worldHudRenderer = new WorldHudRenderer();
     if (v3Project) {
@@ -3939,12 +3938,15 @@ export class GameApp {
   private readonly radarPlayersBuf: PlayerEntity[] = [];
   private pointerOverlay: PlayerPointerOverlay | null = null;
   private readonly pointerProjectTmp = new THREE.Vector3();
-  private readonly pointerTmp: ScreenPointer = { mode: 'far', x: 0, y: 0, angleRad: 0 };
+  private readonly pointerTmp: ScreenPointer = { mode: 'far', x: 0, y: 0, angleRad: 0, blend: 0 };
+  private readonly pointerEdgeTmp = new THREE.Vector3();
+  private readonly orbitIndicatorsBuf: RadarIndicator[] = [];
 
   /**
-   * 他プレイヤーを指す画面上の矢印を出す（同じ画面なら頭上の下向き矢印、画面に入る手前なら画面の端の矢印）
+   * 他プレイヤーを指す画面上の矢印を出す（同じ画面なら頭上の下向き矢印、画面に入る手前なら画面の端の矢印）。
+   * その手前（transition）は、自機の周りの矢印を画面の端の位置（矢印を描く高さの水平面）へ距離に合わせて動かす
    * @param indicators 他プレイヤーの方向
-   * @returns 画面の矢印で指さなかった（遠い）プレイヤーの方向（自機の周りの矢印で指す）
+   * @returns 画面の矢印で指さなかったプレイヤーの方向（自機の周りの矢印で指す。使い回しの配列）
    */
   private updatePlayerPointers(indicators: RadarIndicator[]): RadarIndicator[] {
     const overlay = this.pointerOverlay;
@@ -3952,18 +3954,36 @@ export class GameApp {
     if (!overlay || !camera || !this.world) return indicators;
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
-    const far: RadarIndicator[] = [];
+    const far = this.orbitIndicatorsBuf;
+    far.length = 0;
     overlay.begin();
     for (const ind of indicators) {
       const pl = this.world.players.get(ind.id);
       if (!pl) continue;
       const v = this.pointerProjectTmp.set(pl.x, pl.z + PLAYER_POINTER_HEAD_HEIGHT, pl.y).project(camera);
       const p = computeScreenPointer(v.x, v.y, v.z > 1, w, h, this.pointerTmp);
-      if (p.mode === 'far') far.push(ind);
+      if (p.mode === 'transition') this.setOrbitEdgeTarget(ind, p, w, h, camera);
+      if (p.mode === 'far' || p.mode === 'transition') far.push(ind);
       else overlay.push(ind.colorHex, p);
     }
     overlay.end();
     return far;
+  }
+
+  /**
+   * 自機の周りの矢印の移動先（画面の端の位置を、矢印を描く高さの水平面へ戻した点）を方向に書く
+   * @param ind 他プレイヤーの方向
+   * @param p 画面の端の位置と進み具合
+   * @param w 画面の幅 [px]
+   * @param h 画面の高さ [px]
+   * @param camera カメラ
+   */
+  private setOrbitEdgeTarget(ind: RadarIndicator, p: ScreenPointer, w: number, h: number, camera: THREE.Camera): void {
+    const out = this.pointerEdgeTmp;
+    if (!unprojectToHeight(camera, (p.x / w) * 2 - 1, 1 - (p.y / h) * 2, ORBIT_ARROW_HEIGHT, out)) return;
+    ind.edgeWorldX = out.x;
+    ind.edgeWorldY = out.z;
+    ind.edgeBlend = p.blend;
   }
   private readonly nameTagInputsBuf: Parameters<typeof computeNameTags>[1] = [];
   private readonly nameTagPool: Parameters<typeof computeNameTags>[1] = [];

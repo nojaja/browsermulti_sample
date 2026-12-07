@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { collectCrowRoostCandidates, collectGapRoosts } from '../../domain/placement/crowRoosts';
+import { collectCrowRoostCandidates, collectGapRoosts, createCrowPerchFn } from '../../domain/placement/crowRoosts';
 import {
   buildingShadowCasters,
   computeProjectedShadowPolygon,
@@ -200,7 +200,10 @@ export interface PopulateV3SceneOptions {
   parkTrees?: boolean;
   /** のぼり旗・日除け（visual_update_daytime_tokyo_spec §9.2。省略時は描かない） */
   streetDressing?: boolean;
-  /** カラスの止まり場の候補を userData.crowRoostCandidates に置くか（同 §9.1。省略時は置かない） */
+  /**
+   * カラスの止まり場の候補を userData.crowRoostCandidates に置くか（同 §9.1。省略時は置かない）。
+   * 地形セルのあるマップでは 1 羽ずつの止まる面の高さ（CrowPerchFn）も userData.crowPerchAt に置く
+   */
   crowRoosts?: boolean;
   /**
    * 日本の信号機（柱・灯器・灯火）をプロシージャルに描くか（Phase 7 フィードバック。省略時は従来の信号機のモデル）。
@@ -1324,6 +1327,9 @@ export async function populateV3SceneGroup(
   if (options.rooftop?.aviationLights) addAviationLights(worldGroup, desc.proceduralEnv.buildings);
   if (options.crowRoosts) {
     worldGroup.userData.crowRoostCandidates = collectSceneCrowRoosts(project, desc.proceduralEnv.buildings, groundAt);
+    if (project.terrainCells.length > 0) {
+      worldGroup.userData.crowPerchAt = createCrowPerchFn(groundAt, getProjectRoadSurfaces(project));
+    }
   }
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
   // 日本の信号機を描くなら従来の信号機のモデルは置かない

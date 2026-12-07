@@ -99,6 +99,25 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
     expect(veryFarArrow.alpha).toBe(0);
   });
 
+  it('画面端へ移動中の矢印は、割合に合わせて公転の位置から画面端の位置（ワールド）へ動き、透明度・大きさも 1 へ近づく', () => {
+    const [ind] = computeRadarIndicators({ id: 'p1', x: 0, y: 0 }, [
+      { id: 'p2', x: 300, y: 0, alive: true, invisTimer: 0, colorIndex: 1, isTagTarget: false },
+    ]);
+    const ring = computeOrbitArrowPositions(0, 0, false, [ind])[0];
+    expect(ring.alpha).toBeLessThan(1);
+    const half = computeOrbitArrowPositions(0, 0, false, [
+      { ...ind, edgeWorldX: 20, edgeWorldY: 6, edgeBlend: 0.5 },
+    ])[0];
+    expect(half.worldX).toBeCloseTo((ring.worldX + 20) / 2, 9);
+    expect(half.worldY).toBeCloseTo((ring.worldY + 6) / 2, 9);
+    expect(half.alpha).toBeCloseTo((ring.alpha + 1) / 2, 9);
+    expect(half.scale).toBeCloseTo((ring.scale + 1) / 2, 9);
+    const end = computeOrbitArrowPositions(0, 0, false, [{ ...ind, edgeWorldX: 20, edgeWorldY: 6, edgeBlend: 1 }])[0];
+    expect(end.worldX).toBeCloseTo(20, 9);
+    expect(end.worldY).toBeCloseTo(6, 9);
+    expect(end.alpha).toBeCloseTo(1, 9);
+  });
+
   it('エンティティ追従ネームタグ: 生存中・非透明の他プレイヤーの足元または車体近傍に識別カラーで生成する', () => {
     const tags = computeNameTags('p1', [
       { id: 'p1', name: 'Self', x: 10, y: 10, z: 0, alive: true, invisTimer: 0, colorIndex: 0, inVehicle: false },

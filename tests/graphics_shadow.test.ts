@@ -24,7 +24,6 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
 
     expect(RENDER_LAYERS.DECAL.renderOrder).toBeLessThan(RENDER_LAYERS.SHADOW.renderOrder);
     expect(RENDER_LAYERS.SHADOW.renderOrder).toBeLessThan(RENDER_LAYERS.VEHICLE.renderOrder);
-    expect(RENDER_LAYERS.XRAY.renderOrder).toBeGreaterThan(RENDER_LAYERS.VEHICLE.renderOrder);
   });
 
   it('LID Shading は太陽方向の建物によって 0〜3 の 4段階陰影レベルをベイクする', () => {
@@ -116,7 +115,7 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     renderer.sync(world, 1 / 60);
     renderer.group.updateMatrixWorld(true);
 
-    // decals, hazardGroup, projectileGroup, explosionGroup, xrayMesh, vehicleGroup, vehicleShadow
+    // decals, hazardGroup, projectileGroup, explosionGroup, vehicleGroup, vehicleShadow
     const vehicleMesh = renderer.group.children.find(
       (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder,
     );
@@ -196,7 +195,7 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     expect(headlightCones[0]!.children.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('パトカーは赤色のパトランプ光芒・点滅グレアを持ち、aerial カメラで X-Ray がカメラに正対 (-75度) する', () => {
+  it('パトカーは赤色のパトランプ光芒・点滅グレアを持つ', () => {
     const world = new WorldState({
       mode: 'points',
       mapId: 'shibuya',
@@ -210,7 +209,6 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     cop.sirenActive = true;
 
     const sprite = new SpriteStackRenderer('night');
-    sprite.setCameraMode('aerial');
     sprite.sync(world, 1 / 60, 'p1');
 
     const copGroup = sprite.group.children.find((c) => {
@@ -223,11 +221,5 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     expect(beam).toBeDefined();
     expect((beam.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xff1a1a);
     expect(beam.children.length).toBeGreaterThanOrEqual(1);
-
-    const xray = sprite.group.children.find(
-      (c) => c instanceof THREE.Mesh && c.geometry instanceof THREE.PlaneGeometry && c.renderOrder === 7,
-    ) as THREE.Mesh | undefined;
-    expect(xray).toBeDefined();
-    expect(xray!.rotation.x).toBeCloseTo(-Math.PI / 2 + (15 * Math.PI) / 180, 4);
   });
 });

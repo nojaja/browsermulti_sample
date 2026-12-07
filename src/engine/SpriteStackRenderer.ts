@@ -14,7 +14,6 @@ import { getVehicleDamageStage, type WorldState } from '../game/WorldState';
 import { TileType } from '../map/MapData';
 import { createRadialAlphaTexture } from '../map/ProceduralTextures';
 import { getWorldShadowMaterial } from '../map/WorldShadowBuilder';
-import type { CameraMode } from './CameraController';
 import { CombatVfxPool } from './CombatVfxPool';
 import { DecalParticlePool, type SkidSize } from './DecalParticlePool';
 import { DynamicLightPool } from './DynamicLightPool';
@@ -55,13 +54,6 @@ import { resolveVehicleLightLayout, type VehicleLightLayout } from './VehicleLig
 const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
 /** 回転灯を付ける車両 */
 const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
-/** X-Ray シルエット: 幅・高さ・地面を調べる距離と方向数・地面からの隙間 [m] */
-const XRAY_PLANE_WIDTH = 1.05;
-const XRAY_PLANE_HEIGHT = 1.35;
-const XRAY_GROUND_RING = 0.95;
-const XRAY_GROUND_SAMPLES = 12;
-const XRAY_GROUND_CLEARANCE = 0.1;
-const XRAY_TOP = 1.35;
 /** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
 const VEHICLE_SHADOW_MAX_POINTS = 8;
 /** 影の中・外へ明るさを補間する速さ [1/秒] */
@@ -141,7 +133,6 @@ export function getVehicleSkidSize(category: VehicleCategory): SkidSize {
  * Sprite Stacking (3D積層クワッド) ベースの車両・プレイヤー・アイテム・VFX レンダラ
  * - topdown_25d_engine_spec.md 2章: 3D ワールド空間 Z 積層クワッド (squash = 1.0)
  * - 仕様 2.2節 Layer 2: 車両・歩行者の動的ドロップシャドウ（滞空高度連動オフセット）
- * - 仕様 2.3節: X-Ray 自機シルエットパス（GreaterDepth）
  * - 仕様 3章: 厳密な renderOrder / yOffset 規約
  */
 /**
@@ -323,8 +314,6 @@ export class SpriteStackRenderer {
   private playerCorpseMeshes = new Map<string, THREE.Group>();
   private pedestrianMeshes = new Map<string, THREE.Group>();
   private pedestrianShadows = new Map<string, THREE.Mesh>();
-  private xrayMesh: THREE.Mesh;
-  private cameraMode: CameraMode = 'aerial';
   private pickupMeshes = new Map<string, THREE.Object3D>();
   private projectileGroup = new THREE.Group();
   private hazardGroup = new THREE.Group();
@@ -375,7 +364,7 @@ export class SpriteStackRenderer {
   /**
    * レンダラー初期化
    *
-   * デカール・タイヤ痕・VFX・ライティングの各サブシステムと X-Ray シルエットメッシュを初期化しグループへ登録する。
+   * デカール・タイヤ痕・VFX・ライティングの各サブシステムを初期化しグループへ登録する。
    * 時間帯に応じたヘッドライト有無を設定し、全描画レイヤーを一括管理するため。
    * @param timeOfDay 初期時間帯モード
    * @param maxDecals デカールプールの最大保持数
@@ -393,21 +382,6 @@ export class SpriteStackRenderer {
     this.skidMarks = new SkidMarkSystem(Math.max(4096, maxDecals));
     this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
     void this.assets.loadAll();
-
-    // 仕様 2.3節: X-Ray 自機シルエットパス (GreaterDepth で遮蔽時のみ描画)
-    const xrayMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.45,
-      depthTest: true,
-      depthFunc: THREE.GreaterDepth,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    // 仕様 2.3節: X-Ray 自機シルエットパス (カメラ視線に正対する平面を GreaterDepth で描画)
-    this.xrayMesh = new THREE.Mesh(new THREE.PlaneGeometry(XRAY_PLANE_WIDTH, XRAY_PLANE_HEIGHT), xrayMat);
-    this.xrayMesh.renderOrder = RENDER_LAYERS.XRAY.renderOrder;
-    this.xrayMesh.visible = false;
 
     this.oilHazardGeo.rotateX(-Math.PI / 2);
     this.oilHazardInstanced = new THREE.InstancedMesh(this.oilHazardGeo, this.oilHazardMat, 256);
@@ -478,7 +452,6 @@ export class SpriteStackRenderer {
       this.molotovVfx.group,
       this.flamethrowerVfx.group,
       this.lightningRenderer.group,
-      this.xrayMesh,
     );
 
     for (let i = 0; i < 6; i++) {
@@ -1956,14 +1929,14 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * プレイヤー・接地影・X-Ray メッシュ同期
+   * プレイヤー・接地影の同期
    * @param world ワールド状態
    * @param localPlayerId ローカルプレイヤーID
    * @param dt 経過時間（秒）
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 全プレイヤーのビジュアルとローカルプレイヤー用 X-Ray シルエットを同期する。
+   * @description 全プレイヤーのビジュアルを同期する。
    */
   private syncPlayers(world: WorldState, localPlayerId: string, dt = 0, camX = 0, camY = 0, hasCam = false): void {
     for (const p of world.players.values()) {
@@ -1972,7 +1945,7 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 単一プレイヤーのビジュアル・影・X-Ray 同期
+   * 単一プレイヤーのビジュアル・影の同期
    * @param p プレイヤーアクター
    * @param world ワールド状態
    * @param localPlayerId ローカルプレイヤーID
@@ -1993,7 +1966,7 @@ export class SpriteStackRenderer {
     const mesh = this.playerMeshes.get(p.id);
     const shadow = this.playerShadows.get(p.id);
     if (p.loading || (p.id !== localPlayerId && isOutOfRenderRange(p.x, p.y, camX, camY, hasCam))) {
-      this.hidePlayerVisual(mesh, shadow, p.id === localPlayerId);
+      this.hidePlayerVisual(mesh, shadow);
       return;
     }
     let activeMesh = mesh;
@@ -2010,58 +1983,16 @@ export class SpriteStackRenderer {
       this.group.add(activeShadow);
     }
     this.syncCharacterActorVisual(p, activeMesh, activeShadow, world, !p.alive && p.respawnTimer > 0, dt);
-
-    if (p.id === localPlayerId) {
-      this.xrayMesh.visible = p.alive;
-      this.placeXraySilhouette(world, p.x, p.y, p.z);
-    }
   }
 
   /**
    * 非表示・範囲外・ロード中プレイヤーのメッシュと影を隠す
    * @param mesh キャラクターメッシュ
    * @param shadow キャラクター影メッシュ
-   * @param isLocal ローカルプレイヤーか否か
    */
-  private hidePlayerVisual(mesh: THREE.Group | undefined, shadow: THREE.Mesh | undefined, isLocal: boolean): void {
+  private hidePlayerVisual(mesh: THREE.Group | undefined, shadow: THREE.Mesh | undefined): void {
     if (mesh) mesh.visible = false;
     if (shadow) shadow.visible = false;
-    if (isLocal) this.xrayMesh.visible = false;
-  }
-
-  /**
-   * カメラモード（aerial / classic）を設定し、X-Ray 判定面の傾きへ反映する
-   * @param mode カメラモード
-   */
-  setCameraMode(mode: CameraMode): void {
-    this.cameraMode = mode;
-  }
-
-  /**
-   * X-Ray シルエットの配置
-   * 下端は自機の周り（円柱の半径より少し外）の地面の最高点より上に置く。坂道では上り側の地面が足元より高く、
-   * 円柱の下端が地面に埋まると、その地面が手前の遮蔽物として GreaterDepth を通り、遮蔽されていないのにシルエットが出るため。
-   * カメラモード（aerial 15° / classic 0°）のチルト角に合わせて円柱を傾け、一部欠けを防ぐ。
-   * @param world ワールド状態
-   * @param x 自機のワールド X
-   * @param y 自機のワールド Y
-   * @param z 自機の足元の高さ
-   */
-  private placeXraySilhouette(world: WorldState, x: number, y: number, z: number): void {
-    let ground = world.getGroundElevationAt(x, y);
-    for (let i = 0; i < XRAY_GROUND_SAMPLES; i++) {
-      const a = (i / XRAY_GROUND_SAMPLES) * Math.PI * 2;
-      ground = Math.max(
-        ground,
-        world.getGroundElevationAt(x + Math.cos(a) * XRAY_GROUND_RING, y + Math.sin(a) * XRAY_GROUND_RING),
-      );
-    }
-    const tiltRad = this.cameraMode === 'aerial' ? (15 * Math.PI) / 180 : 0;
-    this.xrayMesh.rotation.set(-Math.PI / 2 + tiltRad, 0, 0);
-    this.xrayMesh.scale.set(1, 1, 1);
-    const halfSpanY = XRAY_PLANE_HEIGHT * 0.5 * Math.sin(tiltRad);
-    const centerY = Math.max(z + XRAY_TOP - halfSpanY, ground + XRAY_GROUND_CLEARANCE + halfSpanY);
-    this.xrayMesh.position.set(x, centerY, y);
   }
 
   /**
@@ -2913,8 +2844,6 @@ export class SpriteStackRenderer {
     this.projectileSphereSharedMat.dispose();
     this.smokeMesh.geometry.dispose();
     this.smokeMat.dispose();
-    this.xrayMesh.geometry.dispose();
-    (this.xrayMesh.material as THREE.Material).dispose();
 
     for (const geo of this.stackGeoCache.values()) {
       geo.dispose();

@@ -33,7 +33,14 @@ export interface CrowBird {
   phase: number;
   /** 飛び立ちの遅れ [s]（群れが一度に飛ばず、ばらばらに飛び立つ） */
   delay: number;
+  /** 止まっているときの高さ [m]（settleCrowFlock が足元の面から求める。NaN なら止まり場の高さ） */
+  perchZ: number;
+  /** 足元の面の高さ [m]（飛行中の影を落とす面。NaN なら止まり場の地面） */
+  surfaceZ: number;
 }
+
+/** 止まる面の高さ（地点 → 鳥が立つ高さ）[m] */
+export type CrowPerchFn = (x: number, y: number) => number;
 
 /** 群れ */
 export interface CrowFlock {
@@ -144,6 +151,8 @@ function createBird(rand: () => number): CrowBird {
     heading: rand() * Math.PI * 2,
     phase: rand(),
     delay: rand() * CROW_TAKEOFF_STAGGER,
+    perchZ: Number.NaN,
+    surfaceZ: Number.NaN,
   };
 }
 
@@ -161,6 +170,22 @@ export function createCrowFlocks(roosts: readonly CrowRoost[], seed: number): Cr
     for (let i = 0; i < n; i++) birds.push(createBird(rand));
     return { state: 'perched', roost, birds, dirX: 1, dirY: 0, flightTime: 0, respawnTimer: 0 };
   });
+}
+
+/**
+ * 群れの各羽を足元の面に止まらせる（止まり場に着いたときに 1 度だけ呼ぶ）。
+ * 羽は止まり場から最大 CROW_SCATTER_RADIUS 散らばるので、止まり場 1 点の高さでは
+ * 坂や歩道の縁・点字ブロックで足元の面より低くなり、面の下に埋もれる。止まり場より低くはしない（屋上）。
+ * @param flock 群れ
+ * @param roost 止まり場
+ * @param perchAt 止まる面の高さ
+ */
+export function settleCrowFlock(flock: CrowFlock, roost: CrowRoost, perchAt: CrowPerchFn): void {
+  for (const b of flock.birds) {
+    const z = perchAt(roost.x + b.ox, roost.y + b.oy);
+    b.perchZ = Math.max(roost.z, z);
+    b.surfaceZ = z;
+  }
 }
 
 /**
@@ -297,13 +322,14 @@ export function crowBirdPose(
   const spread = 1 + e * 0.35;
   out.x = roost.x + bird.ox * spread + flock.dirX * travel;
   out.y = roost.y + bird.oy * spread + flock.dirY * travel;
-  out.z = roost.z + Math.min(CROW_CRUISE_RISE, e * CROW_CLIMB_SPEED);
+  const baseZ = Number.isNaN(bird.perchZ) ? roost.z : bird.perchZ;
+  out.z = baseZ + Math.min(CROW_CRUISE_RISE, e * CROW_CLIMB_SPEED);
   out.flying = e > 0;
   out.heading = out.flying
     ? Math.atan2(flock.dirY, flock.dirX)
     : bird.heading + Math.sin(time * 0.8 + bird.phase * 6.283) * 0.5;
-  out.groundZ = roost.groundZ;
-  out.heightAboveGround = Math.max(0, out.z - roost.groundZ);
+  out.groundZ = Number.isNaN(bird.surfaceZ) ? roost.groundZ : Math.max(roost.groundZ, bird.surfaceZ);
+  out.heightAboveGround = Math.max(0, out.z - out.groundZ);
   return true;
 }
 
