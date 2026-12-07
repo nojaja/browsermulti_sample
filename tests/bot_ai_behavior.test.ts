@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 /**
@@ -16,10 +17,7 @@ import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
  * @returns ワールド
  */
 function makeWorld(seed?: number) {
-  return new WorldState(
-    { mode: 'points', mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4 },
-    { seed },
-  );
+  return createMinimalTestWorld({ chunksX: 2, chunksY: 2, seed });
 }
 
 /**
@@ -586,7 +584,14 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('正面に建物がある場合、Bot と NPC 歩行者は衝突前に左右へ方向転換してスタックしない', () => {
-    const world = makeWorld();
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
     world.vehicles.clear();
     paveArea(world, 240, 240, 300, 300, TileType.SIDEWALK);
     world.controlPreset = 'casual';
@@ -628,7 +633,14 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('ビルの間の袋小路で移動が停滞した場合、スタック検知して脱出方向へ移動する', () => {
-    const world = makeWorld();
+    const world = new WorldState({
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    });
     world.vehicles.clear();
     paveArea(world, 240, 240, 310, 310, TileType.SIDEWALK);
     world.controlPreset = 'casual';

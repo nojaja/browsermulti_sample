@@ -5,7 +5,7 @@ const includeStretch = process.argv.some((arg) => arg.includes('tests/stretch') 
 export default defineConfig({
   test: {
     globals: true,
-    environment: 'jsdom',
+    environment: 'node',
     testTimeout: 30000,
     include: ['tests/**/*.test.ts'],
     exclude: includeStretch ? ['**/node_modules/**', '**/dist/**'] : ['tests/stretch/**', '**/node_modules/**', '**/dist/**'],

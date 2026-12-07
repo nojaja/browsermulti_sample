@@ -24,6 +24,7 @@
     "build:map": "node scripts/cli_runner.mjs build:map",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:fast": "vitest run --changed",
     "test:watch": "vitest",
     "test:ci": "vitest run --coverage",
     "test:stretch": "vitest run tests/stretch",

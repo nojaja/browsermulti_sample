@@ -67,20 +67,29 @@ export class SpriteStackAssets {
         const meta = (await res.json()) as SpriteStackAtlasMeta;
         this.meta = meta;
 
-        const jobs: Promise<void>[] = [];
+        const queue: Array<() => Promise<void>> = [];
         for (const [key, entry] of Object.entries(meta.assets)) {
-          jobs.push(this.loadTextureEntry(key, `./${entry.path}`));
+          queue.push(() => this.loadTextureEntry(key, `./${entry.path}`));
         }
 
         // 全車種の黒焦げ差分テクスチャと、破損差分を持つ車種の破損差分テクスチャを先行ロード
         for (const { key, url } of listVehicleVariantTextures(meta.assets)) {
-          jobs.push(this.loadTextureEntry(key, url));
+          queue.push(() => this.loadTextureEntry(key, url));
         }
 
         // 戦闘 VFX テクスチャアトラスをロード
-        jobs.push(this.loadTextureEntry('vfx/combat_vfx_atlas', './assets/vfx/combat_vfx_atlas.png'));
+        queue.push(() => this.loadTextureEntry('vfx/combat_vfx_atlas', './assets/vfx/combat_vfx_atlas.png'));
 
-        await Promise.all(jobs);
+        // CDN への同時大量リクエストによる 503 を防ぐため並列数を制限して読み込む
+        const concurrency = 6;
+        let cursor = 0;
+        const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+          while (cursor < queue.length) {
+            const idx = cursor++;
+            await queue[idx]();
+          }
+        });
+        await Promise.all(workers);
         this.ready = true;
       } catch {
         // テスト環境・オフライン時はフォールバックジオメトリを維持
@@ -94,12 +103,13 @@ export class SpriteStackAssets {
    * 単一テクスチャエントリー読み込み
    *
    * 指定 URL から画像を読み込み、NearestFilter 設定済みの THREE.Texture としてキャッシュする。
-   * ボクセル風ピクセルアートのドット感を維持したまま安全に非同期ロードするため。
+   * 一時的なネットワーク/503 エラーに備えて 1 回だけリトライし、それでも失敗した場合はフォールバックへ進む。
    * @param key アセット識別キー
    * @param url 画像ファイル URL
+   * @param retriesLeft 残りリトライ回数
    * @returns 読み込み完了（エラー時含む）時に解決する Promise
    */
-  private loadTextureEntry(key: string, url: string): Promise<void> {
+  private loadTextureEntry(key: string, url: string, retriesLeft = 1): Promise<void> {
     return new Promise((resolve) => {
       const img = new Image();
       /**
@@ -122,11 +132,17 @@ export class SpriteStackAssets {
       /**
        * 画像ロード失敗ハンドラ
        *
-       * 欠損アセットがあっても全体のロード処理を中断せず完了させる。
-       * フォールバック表示へ安全に切り替えられるようにするため。
-       * @returns 解決済み Promise
+       * リトライ可能なら短い待機後に再試行し、上限到達時も全体のロード処理を中断せず完了させる。
        */
-      img.onerror = () => resolve();
+      img.onerror = () => {
+        if (retriesLeft > 0) {
+          setTimeout(() => {
+            void this.loadTextureEntry(key, url, retriesLeft - 1).then(resolve);
+          }, 150);
+          return;
+        }
+        resolve();
+      };
       img.src = url;
     });
   }

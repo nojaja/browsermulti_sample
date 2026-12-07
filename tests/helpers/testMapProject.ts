@@ -4,9 +4,11 @@ import {
   type MapNode,
   type MapObjectPlacement,
   type MapProject,
+  PLACEMENT_BLOCKS_PER_CHUNK,
   TERRAIN_CELLS_PER_CHUNK,
   type TerrainCell,
 } from '../../domain/schema/mapSchema';
+import { WorldState } from '../../src/game/WorldState';
 
 export interface TestProjectOptions {
   chunksX?: number;
@@ -90,22 +92,31 @@ export function createTestMapProject(options: TestProjectOptions = {}): MapProje
 }
 
 /**
+ * 全配置ブロックを公園（非建物）として埋めた tileRoles を生成する
+ * @param chunksX 横チャンク数
+ * @param chunksY 縦チャンク数
+ * @returns tileRoles
+ */
+export function buildParkTileRoles(chunksX: number, chunksY: number): Record<string, string> {
+  const tileRoles: Record<string, string> = {};
+  for (let by = 0; by < chunksY * PLACEMENT_BLOCKS_PER_CHUNK; by++) {
+    for (let bx = 0; bx < chunksX * PLACEMENT_BLOCKS_PER_CHUNK; bx++) {
+      tileRoles[`${bx},${by}`] = 'park';
+    }
+  }
+  return tileRoles;
+}
+
+/**
  * 坂道・高台（0m → 12m）を持つ検証用 MapProject を生成する（建物なし）
  * x=250..350, y=200..400 の範囲が東に向かって 0m から 12m へ上がるスロープ＆高台になる。
  * @returns MapProject
  */
 export function createSlopePlateauTestProject(): MapProject {
-  const tileRoles: Record<string, string> = {};
-  // 全配置ブロックを公園（非建物）にして建物による遮蔽を除外する
-  for (let by = 0; by < 4 * 6; by++) {
-    for (let bx = 0; bx < 4 * 6; bx++) {
-      tileRoles[`${bx},${by}`] = 'park';
-    }
-  }
   return createTestMapProject({
     chunksX: 4,
     chunksY: 4,
-    tileRoles,
+    tileRoles: buildParkTileRoles(4, 4),
     /**
      * 坂道・高台用セル生成コールバック
      * @param gx セル X
@@ -123,4 +134,39 @@ export function createSlopePlateauTestProject(): MapProject {
       return { z, slopeEast: true, slopeSouth: true };
     },
   });
+}
+
+/**
+ * 軽量な検証用 WorldState を生成する（shibuya マップの読込・コンパイルや NPC 自動スポーンを省く）
+ * @param options 生成オプション
+ * @param options.chunksX 横チャンク数（既定 2 = 400m）
+ * @param options.chunksY 縦チャンク数（既定 2 = 400m）
+ * @param options.copsEnabled 警察を有効にするか（既定 false）
+ * @param options.seed 乱数シード
+ * @param options.flatPark 全配置ブロックを建物なし公園にするか（既定 true）
+ * @returns テスト用 WorldState
+ */
+export function createMinimalTestWorld(
+  options: { chunksX?: number; chunksY?: number; copsEnabled?: boolean; seed?: number; flatPark?: boolean } = {},
+): WorldState {
+  const chunksX = options.chunksX ?? 2;
+  const chunksY = options.chunksY ?? 2;
+  const flatPark = options.flatPark ?? true;
+  const project = createTestMapProject({
+    chunksX,
+    chunksY,
+    seed: options.seed,
+    tileRoles: flatPark ? buildParkTileRoles(chunksX, chunksY) : undefined,
+  });
+  return new WorldState(
+    {
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: options.copsEnabled ?? false,
+      maxWantedLevel: 4,
+    },
+    { project, seed: options.seed },
+  );
 }
