@@ -12,8 +12,9 @@
  * 毎フレームの処理は uniform の書き換えだけで、新しいオブジェクトを確保しない。
  */
 import * as THREE from 'three';
+import type { DayBlend } from '../../domain/vfx/dayCycle';
 import type { TimeOfDay } from './LightingShadowSystem';
-import { buildColorGradeLut, COLOR_GRADE_LUT_SIZE, shockImpulseAt } from './PostFxGrade';
+import { blendColorGradeLuts, buildColorGradeLut, COLOR_GRADE_LUT_SIZE, shockImpulseAt } from './PostFxGrade';
 
 /** パイプラインが使う描画器の機能（WebGLRenderer の一部。テストでは代役を渡す） */
 export interface PostFxRendererPort {
@@ -199,6 +200,9 @@ function makePassMaterial(fragmentShader: string, uniforms: Record<string, THREE
   });
 }
 
+/** 時間帯の補間で LUT を書き換える刻み（1/64） */
+const LUT_BLEND_STEPS = 64;
+
 /**
  * HalfFloat の描画先を作る
  * @param depth 深度・ステンシルを持つか
@@ -245,6 +249,8 @@ export class PostFxPipeline {
   private readonly shockWorld = new THREE.Vector3();
   private readonly shockProj = new THREE.Vector3();
   private shockStrength = 0;
+  /** 最後に書いた時間帯の補間（同じなら LUT を書き換えない） */
+  private lutKey = '';
   private shockElapsed = 0;
 
   /**
@@ -346,6 +352,23 @@ export class PostFxPipeline {
    */
   setTimeOfDay(tod: TimeOfDay): void {
     buildColorGradeLut(tod, this.lutData);
+    this.lutTexture.needsUpdate = true;
+    this.lutKey = '';
+  }
+
+  /**
+   * 時間帯の補間に合わせて LUT を混ぜる（visual_update_daytime_tokyo_spec §10.1）。
+   * 割合は 1/64 刻みに丸め、前回と同じなら書き換えない（昼・夜の間は何もしない）
+   * @param blend 時間帯の補間
+   */
+  setDayBlend(blend: DayBlend): void {
+    const step = Math.round(Math.min(1, Math.max(0, blend.t)) * LUT_BLEND_STEPS);
+    let key = `${blend.a}>${blend.b}:${step}`;
+    if (step === 0) key = blend.a;
+    else if (step === LUT_BLEND_STEPS) key = blend.b;
+    if (key === this.lutKey) return;
+    this.lutKey = key;
+    blendColorGradeLuts(blend.a, blend.b, step / LUT_BLEND_STEPS, this.lutData);
     this.lutTexture.needsUpdate = true;
   }
 

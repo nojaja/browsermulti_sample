@@ -128,6 +128,45 @@ export function buildColorGradeLut(
   return out;
 }
 
+const lutCache = new Map<TimeOfDay, Uint8Array>();
+
+/**
+ * 時間帯の LUT（作り置き。時間帯の補間で混ぜる元）
+ * @param tod 時間帯
+ * @returns LUT（書き換えない）
+ */
+export function getColorGradeLut(tod: TimeOfDay): Uint8Array {
+  let lut = lutCache.get(tod);
+  if (!lut) {
+    lut = buildColorGradeLut(tod);
+    lutCache.set(tod, lut);
+  }
+  return lut;
+}
+
+/**
+ * 2 つの時間帯の LUT を混ぜる（visual_update_daytime_tokyo_spec §10.1。色調補正を LUT ごと作り直さず、画素の値を線形に混ぜる）
+ * @param a 時間帯 a
+ * @param b 時間帯 b
+ * @param t 割合（0 = a、1 = b）
+ * @param out 書き込み先
+ * @returns out
+ */
+export function blendColorGradeLuts(a: TimeOfDay, b: TimeOfDay, t: number, out: Uint8Array): Uint8Array {
+  const la = getColorGradeLut(a);
+  const lb = getColorGradeLut(b);
+  if (t <= 0 || a === b) {
+    out.set(la);
+    return out;
+  }
+  if (t >= 1) {
+    out.set(lb);
+    return out;
+  }
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(la[i] + (lb[i] - la[i]) * t);
+  return out;
+}
+
 /** 陽炎・色収差の持続時間（秒） */
 export const SHOCK_DURATION_SEC = 0.45;
 

@@ -274,6 +274,22 @@ export class CameraController {
   }
 
   /**
+   * 補間中の注視点 X（ワールド。割り当てなし）
+   * @returns X [m]
+   */
+  getCenterX(): number {
+    return this.currentX;
+  }
+
+  /**
+   * 補間中の注視点 Y（ワールド。割り当てなし）
+   * @returns Y [m]
+   */
+  getCenterY(): number {
+    return this.currentY;
+  }
+
+  /**
    * 目標カメラ位置・高度算出
    * @param targetX 注視対象X座標
    * @param targetY 注視対象Y座標

@@ -18,6 +18,7 @@ import {
   type StreetDressingPlan,
 } from '../../domain/placement/streetDressing';
 import { createStreetGroundFn, getProjectStreetFront } from '../../domain/placement/streetFront';
+import { createSunShadowField, elevatedTriangleCasters } from '../../domain/placement/sunShadowField';
 import { planTactilePaving, type TactileTile } from '../../domain/placement/tactilePaving';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import { TRAFFIC_LIGHT_ASSET_ID } from '../../domain/road/roadNetwork';
@@ -32,6 +33,7 @@ import { type AssetManifest, type MapProject, projectPlayableBounds } from '../.
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 import type { CrowRoost } from '../../domain/vfx/crows';
 import { buildGlassGlareMesh } from './GlassGlareMesh';
+import { addNightGlow } from './NightGlowMesh';
 import { buildParkTreeMesh } from './ParkTreeMesh';
 import {
   type BuildingAtlasMeta,
@@ -63,9 +65,11 @@ import {
   updateV3AviationLights,
 } from './RooftopLayer';
 import { buildAwningAndPoleMesh, buildFlagClothMesh, flagShadowCasters } from './StreetDressingMesh';
+import { getLiveSun } from './SunShadow';
 import { buildSignalPoleMesh, signalShadowCasters, TrafficSignalLights } from './TrafficSignalMesh';
 import { buildPreviewSceneDescriptor } from './V3RuntimeBridge';
 import { buildDualGridWaterMeshes } from './WaterSurfaceBuilder';
+import { setWindowMaskTexture } from './WindowGlowShader';
 import {
   buildFootprintAoMesh,
   buildGrassShadowMesh,
@@ -109,6 +113,12 @@ function loadBuildingAtlas(): Promise<{ meta: BuildingAtlasMeta | null; tex: THR
         if (!res.ok) return { meta: null, tex: null };
         const meta = (await res.json()) as BuildingAtlasMeta;
         const tex = configurePixelTexture(sharedTextureLoader.load('./assets/buildings/building_atlas.png'));
+        // 夜の窓の発光の位置（アトラスと同じ並び。visual_update_daytime_tokyo_spec §10.2）
+        if (meta.windowMask) {
+          setWindowMaskTexture(
+            configurePixelTexture(sharedTextureLoader.load(`./assets/buildings/${meta.windowMask}`)),
+          );
+        }
         return { meta, tex };
       } catch {
         return { meta: null, tex: null };
@@ -210,6 +220,8 @@ export interface PopulateV3SceneOptions {
    * 灯は userData.trafficSignalLights（TrafficSignalLights）を毎フレーム update する
    */
   japaneseSignals?: boolean;
+  /** ネオン看板・街灯の光（加算合成の板。visual_update_daytime_tokyo_spec §10.3。省略時は置かない） */
+  nightLights?: boolean;
 }
 
 type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
@@ -249,20 +261,26 @@ function ensureChunkEntry(
 /**
  * 三角形頂点配列 (9要素/三角形) をチャンク (cx, cy) ごとに分割する
  * @param verts 三角形頂点列 ([x, y, z, ...])
+ * @param heights 頂点ごとの影を落とす高さ（省略時は 0）
  * @returns チャンク座標と Float32Array のリスト
  */
-function splitTrianglesByChunk(verts: Float32Array): Array<{ cx: number; cy: number; verts: Float32Array }> {
+function splitTrianglesByChunk(
+  verts: Float32Array,
+  heights?: ArrayLike<number>,
+): Array<{ cx: number; cy: number; verts: Float32Array; heights: Float32Array }> {
   if (verts.length === 0) return [];
-  const buckets = new Map<string, { cx: number; cy: number; arr: number[] }>();
+  const buckets = new Map<string, { cx: number; cy: number; arr: number[]; h: number[] }>();
   for (let i = 0; i + 8 < verts.length; i += 9) {
     const cx = toChunkIdx((verts[i] + verts[i + 3] + verts[i + 6]) / 3);
     const cy = toChunkIdx((verts[i + 2] + verts[i + 5] + verts[i + 8]) / 3);
     const key = `${cx},${cy}`;
     let b = buckets.get(key);
     if (!b) {
-      b = { cx, cy, arr: [] };
+      b = { cx, cy, arr: [], h: [] };
       buckets.set(key, b);
     }
+    const v = i / 3;
+    b.h.push(heights?.[v] ?? 0, heights?.[v + 1] ?? 0, heights?.[v + 2] ?? 0);
     b.arr.push(
       verts[i],
       verts[i + 1],
@@ -275,9 +293,9 @@ function splitTrianglesByChunk(verts: Float32Array): Array<{ cx: number; cy: num
       verts[i + 8],
     );
   }
-  const out: Array<{ cx: number; cy: number; verts: Float32Array }> = [];
+  const out: Array<{ cx: number; cy: number; verts: Float32Array; heights: Float32Array }> = [];
   for (const b of buckets.values()) {
-    out.push({ cx: b.cx, cy: b.cy, verts: new Float32Array(b.arr) });
+    out.push({ cx: b.cx, cy: b.cy, verts: new Float32Array(b.arr), heights: new Float32Array(b.h) });
   }
   return out;
 }
@@ -460,9 +478,11 @@ function addElevatedShadows(
   chunkEntries: Map<string, V3ChunkRenderEntry>,
 ): void {
   for (const verts of [desc.roadVertices, desc.sidewalkVertices]) {
-    const projected = projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
-    for (const part of splitTrianglesByChunk(projected)) {
-      const mesh = buildShadowTrianglesMesh(part.verts);
+    // 頂点ごとの高さで今の太陽へずらす（visual_update_daytime_tokyo_spec §10.6）
+    const heights: number[] = [];
+    const projected = projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT, heights);
+    for (const part of splitTrianglesByChunk(projected, heights)) {
+      const mesh = buildShadowTrianglesMesh(part.verts, part.heights);
       if (!mesh) continue;
       mesh.userData.elevatedShadow = true;
       mesh.userData.noOcclusion = true;
@@ -531,6 +551,22 @@ function buildSceneShadowField(desc: PreviewSceneDescriptor, groundAt: GroundHei
     }
   }
   return createShadowField(polygons);
+}
+
+/**
+ * 今の太陽で判定する影の場（影の中の車両・人物を暗くする。visual_update_daytime_tokyo_spec §10.6）
+ * 建物・橋脚は柱、高架の床版・高架歩道は宙に浮いた板として登録し、太陽が動いても作り直さない。
+ * @param desc シーン記述子
+ * @param groundAt 地面の高さ
+ * @returns 影の場（今の太陽 getLiveSun を参照する）
+ */
+function buildSceneSunShadowField(desc: PreviewSceneDescriptor, groundAt: GroundHeightFn): ShadowField {
+  const casters = desc.proceduralEnv.buildings.flatMap(buildingShadowCasters);
+  casters.push(...viaductPillarShadowCasters(desc.viaductPillars ?? []));
+  for (const verts of [desc.roadVertices, desc.sidewalkVertices]) {
+    casters.push(...elevatedTriangleCasters(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT));
+  }
+  return createSunShadowField(casters, getLiveSun());
 }
 
 /**
@@ -1229,6 +1265,28 @@ function addTrafficSignals(
 }
 
 /**
+ * 航空障害灯（§5.3）と、ネオン看板・街灯の光（§10.3）を置く
+ * @param worldGroup ワールド
+ * @param project マップ
+ * @param buildings 全建物
+ * @param groundAt 地面の高さ
+ * @param options シーン構築の指定
+ */
+function addSceneLights(
+  worldGroup: THREE.Group,
+  project: MapProject,
+  buildings: PreviewSceneDescriptor['proceduralEnv']['buildings'],
+  groundAt: GroundHeightFn,
+  options: PopulateV3SceneOptions,
+): void {
+  if (options.rooftop?.aviationLights) addAviationLights(worldGroup, buildings);
+  if (!options.nightLights) return;
+  // 屋上広告塔は屋上設備を描くときだけ置かれる
+  const biomeAt = options.rooftop?.equipment ? createBiomeLookup(project) : null;
+  addNightGlow(worldGroup, project, buildings, groundAt, biomeAt);
+}
+
+/**
  * プロシージャル環境の追加の指定（屋上設備・日除け・点字ブロックなど）
  * @param project マッププロジェクト
  * @param options シーン構築の指定
@@ -1310,8 +1368,9 @@ export async function populateV3SceneGroup(
   await maybeYieldToMain(sliceState);
   const groundAt = createShadowGroundFn(project);
   addElevatedShadows(worldGroup, desc, groundAt, chunkEntries);
+  // 草・公園の木の影の中の暗さは固定の太陽で焼き、車両・人物の減光は今の太陽で判定する（§10.6）
   const shadowField = buildSceneShadowField(desc, groundAt);
-  worldGroup.userData.shadowField = shadowField;
+  worldGroup.userData.shadowField = buildSceneSunShadowField(desc, groundAt);
   // 高架下の車両・人物を暗くする判定（visual_update_daytime_tokyo_spec §7.5）
   worldGroup.userData.underDeckField = createUnderDeckField(desc.viaductDecks);
   await maybeYieldToMain(sliceState);
@@ -1324,7 +1383,7 @@ export async function populateV3SceneGroup(
     sliceState,
     proceduralEnvExtra(project, options, groundAt),
   );
-  if (options.rooftop?.aviationLights) addAviationLights(worldGroup, desc.proceduralEnv.buildings);
+  addSceneLights(worldGroup, project, desc.proceduralEnv.buildings, groundAt, options);
   if (options.crowRoosts) {
     worldGroup.userData.crowRoostCandidates = collectSceneCrowRoosts(project, desc.proceduralEnv.buildings, groundAt);
     if (project.terrainCells.length > 0) {

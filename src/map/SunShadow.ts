@@ -1,0 +1,99 @@
+import * as THREE from 'three';
+import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../../domain/placement/projectedShadow';
+import { FIXED_SUN, type SunState } from '../../domain/vfx/sunPath';
+import { chainShaderInjection } from './ShaderChain';
+
+/**
+ * ワールドの投影影を今の太陽へずらす共有の状態（visual_update_daytime_tokyo_spec §10.6）
+ *
+ * 影の頂点は固定の太陽で投影した位置に置き、頂点ごとの影を落とす高さ shadowH を持つ。
+ * 頂点シェーダで (今の影のずれ − 固定の影のずれ) × shadowH だけ水平にずらす（uniform 1 つ。作り直さない）。
+ * 影の濃さは登録した共有マテリアルの不透明度にする。
+ */
+
+/** 影をずらす共有 uniform */
+export interface SunShadowUniforms {
+  /** 高さ 1m あたりの (今の影のずれ − 固定の影のずれ)（ワールド XY） */
+  uShadowDelta: { value: THREE.Vector2 };
+}
+
+const uniforms: SunShadowUniforms = { uShadowDelta: { value: new THREE.Vector2(0, 0) } };
+const liveSun: SunState = { ...FIXED_SUN };
+
+/** 濃さに合わせる影のマテリアル（元の不透明度と alphaTest） */
+const registered: Array<{ material: THREE.Material; opacity: number; alphaTest: number }> = [];
+
+/**
+ * 共有 uniform
+ * @returns uniform
+ */
+export function getSunShadowUniforms(): SunShadowUniforms {
+  return uniforms;
+}
+
+/**
+ * 今の太陽（影の場などが参照を持って読む。書き換えは setShadowSun だけ）
+ * @returns 今の太陽
+ */
+export function getLiveSun(): Readonly<SunState> {
+  return liveSun;
+}
+
+/**
+ * マテリアルへ濃さを反映する
+ * @param r 登録内容
+ * @param r.material マテリアル
+ * @param r.opacity 元の不透明度
+ * @param r.alphaTest 元の alphaTest
+ */
+function applyStrength(r: { material: THREE.Material; opacity: number; alphaTest: number }): void {
+  const s = liveSun.strength;
+  r.material.opacity = r.opacity * s;
+  if (r.alphaTest > 0) r.material.alphaTest = r.alphaTest * s;
+  r.material.visible = s > 0.001;
+}
+
+/**
+ * 今の太陽を設定する（uniform・登録した影のマテリアルの不透明度。割り当てなし）
+ * @param sun 太陽の状態
+ */
+export function setShadowSun(sun: Readonly<SunState>): void {
+  liveSun.dirX = sun.dirX;
+  liveSun.dirY = sun.dirY;
+  liveSun.lengthPerMeter = sun.lengthPerMeter;
+  liveSun.strength = sun.strength;
+  uniforms.uShadowDelta.value.set(
+    sun.dirX * sun.lengthPerMeter - SHADOW_DIR.x * SHADOW_LENGTH_PER_METER,
+    sun.dirY * sun.lengthPerMeter - SHADOW_DIR.y * SHADOW_LENGTH_PER_METER,
+  );
+  for (const r of registered) applyStrength(r);
+}
+
+const COMMON_INCLUDE = '#include <common>';
+const PROJECT_VERTEX = '#include <project_vertex>';
+/** 頂点シェーダの宣言 */
+const VERTEX_HEADER = 'attribute float shadowH;\nuniform vec2 uShadowDelta;\n';
+/** project_vertex の後でビュー空間の位置をずらす（project_vertex は残し、後から差し込むシェーダが使えるようにする） */
+const VERTEX_SHIFT = `${PROJECT_VERTEX}
+mvPosition.xyz += (viewMatrix * vec4(uShadowDelta.x * shadowH, 0.0, uShadowDelta.y * shadowH, 0.0)).xyz;
+gl_Position = projectionMatrix * mvPosition;
+`;
+
+/**
+ * 影のマテリアルへ、今の太陽へずらす頂点シェーダを差し込み、濃さの対象に登録する（1 回だけ）
+ * @param material 影の共有マテリアル（作った直後。不透明度・alphaTest は濃さ 1 の値）
+ */
+export function applySunShadow(material: THREE.Material): void {
+  if (material.userData.sunShadowAttached) return;
+  chainShaderInjection(material, 'sunShadowAttached', 'sunShadow', (shader) => {
+    if (!shader.vertexShader.includes(PROJECT_VERTEX)) return;
+    shader.uniforms.uShadowDelta = uniforms.uShadowDelta;
+    shader.vertexShader = shader.vertexShader.includes(COMMON_INCLUDE)
+      ? shader.vertexShader.replace(COMMON_INCLUDE, `${COMMON_INCLUDE}\n${VERTEX_HEADER}`)
+      : VERTEX_HEADER + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(PROJECT_VERTEX, VERTEX_SHIFT);
+  });
+  const r = { material, opacity: material.opacity, alphaTest: material.alphaTest };
+  registered.push(r);
+  applyStrength(r);
+}

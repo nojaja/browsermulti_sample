@@ -71,6 +71,7 @@ describe('StorageService (localStorage 永続化)', () => {
     expect(initial.maxGuests).toBe(5);
     expect(initial.hostSpectator).toBe(false);
     expect(initial.allowMidGameJoin).toBe(false);
+    expect(initial.startTime).toBe('none');
 
     storage.saveHostLobbySettings({
       mapId: 'tokyo',
@@ -82,6 +83,7 @@ describe('StorageService (localStorage 永続化)', () => {
       maxGuests: 7,
       hostSpectator: true,
       allowMidGameJoin: true,
+      startTime: 'night',
     });
 
     const reloaded = new StorageService().loadHostLobbySettings();
@@ -95,6 +97,7 @@ describe('StorageService (localStorage 永続化)', () => {
       maxGuests: 7,
       hostSpectator: true,
       allowMidGameJoin: true,
+      startTime: 'night',
     });
     expect(localStorage.getItem('urban25d_v1_host_lobby')).not.toBeNull();
   });

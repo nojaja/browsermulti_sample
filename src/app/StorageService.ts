@@ -1,5 +1,5 @@
+import { DEFAULT_START_TIME, type StartTimeSetting } from '../../domain/vfx/dayCycle';
 import type { CameraMode } from '../engine/CameraController';
-import type { TimeOfDay } from '../engine/LightingShadowSystem';
 import type { MapId } from '../game/constants';
 import type { GameMode } from '../game/rules/GameRules';
 import type { ControlPreset } from '../input/InputManager';
@@ -21,7 +21,6 @@ export interface GameSettings {
   joystickSensitivity: number;
   controlPreset?: ControlPreset;
   touchControlMode?: TouchControlMode;
-  timeOfDay?: TimeOfDay;
   cameraMode?: CameraMode;
 }
 
@@ -41,6 +40,8 @@ export interface HostLobbySettings {
   maxGuests: number;
   hostSpectator: boolean;
   allowMidGameJoin: boolean;
+  /** 開始時間（朝・昼・夜・なし。なしは昼固定。試合の設定。visual_update_daytime_tokyo_spec §10.1） */
+  startTime?: StartTimeSetting;
 }
 
 const KEY_PREFIX = 'urban25d_v1_';
@@ -78,6 +79,7 @@ const DEFAULT_HOST_LOBBY_SETTINGS: HostLobbySettings = {
   maxGuests: 5,
   hostSpectator: false,
   allowMidGameJoin: false,
+  startTime: DEFAULT_START_TIME,
 };
 
 /**

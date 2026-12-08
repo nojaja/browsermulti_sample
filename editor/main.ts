@@ -7,7 +7,10 @@ import {
   toWorldLightOptions,
 } from '../src/engine/GraphicsFeatures';
 import { setupDaylightScene } from '../src/engine/DaylightScene';
+import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../src/engine/DayLook';
 import { createPostFxPipeline } from '../src/engine/PostFxPipeline';
+import { mountDayTimeSlider } from '../src/map/DayTimeSlider';
+import { setV3AviationLightLook } from '../src/map/RooftopLayer';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../src/map/WorldLightShader';
 import { mountPreviewCameraModeSelect } from '../src/ui/PreviewCameraModeSelect';
@@ -395,6 +398,24 @@ let mode: EditorMode = '2d';
   const postFx3d = createPostFxPipeline(renderer3d, toPostFxOptions(editorFeatures), 'noon');
   const previewGroup = new THREE.Group();
   scene3d.add(previewGroup);
+  // 時刻スライダーの時刻（null = 昼固定）と、ゲーム本体と同じ時刻の見た目の反映（§10.7）
+  let previewHours: number | null = null;
+  const dayLook3d = createDayLook();
+  /** 時刻の見た目（空・光・色調補正・雲の影・照り返し・灯り・太陽と影）をプレビューへ反映する */
+  const applyPreviewDayTime = () => {
+    computeDayLook(previewHours, dayLook3d);
+    applyDayLookToScene(dayLook3d, { scene: scene3d, hemi: daylight3d.hemi, sun: daylight3d.sun });
+    daylight3d.palette = dayLook3d.palette;
+    applyDayLookToShared(dayLook3d, { windowGlow: editorFeatures.windowGlow });
+    postFx3d?.setDayBlend(dayLook3d.blend);
+    // 雲の影・木漏れ日は静止画なので時刻 0 の模様（§7.1・§7.2）
+    updateWorldLightUniforms(getWorldLightUniforms(), 0, dayLook3d.cloudStrength);
+    setV3AviationLightLook(
+      previewGroup,
+      dayLook3d.palette.aviationLightRadius,
+      dayLook3d.palette.aviationLightIntensity,
+    );
+  };
 
   /** 3D プレビューを現在のカメラ位置で描画し、ステータスを更新する */
   const update3DCamera = () => {
@@ -420,9 +441,9 @@ let mode: EditorMode = '2d';
       includePickupMarkers: true,
       ...toSceneFeatureOptions(editorFeatures, editorQuality),
     }).then(() => {
-      // 雲の影・木漏れ日も実ゲームプレビューと同じ指定で通す（静止画なので時刻 0 の模様。§7.1・§7.2）
+      // 雲の影・木漏れ日も実ゲームプレビューと同じ指定で通す（§7.1・§7.2）
       applyWorldLightToGroup(previewGroup, getWorldLightUniforms(), toWorldLightOptions(editorFeatures));
-      updateWorldLightUniforms(getWorldLightUniforms(), 0, 'noon');
+      applyPreviewDayTime();
       update3DCamera();
     });
     update3DCamera();
@@ -431,6 +452,12 @@ let mode: EditorMode = '2d';
   mountPreviewCameraModeSelect(container3d, cameraRig3d, () => update3DCamera(), {
     id: 'editor-camera-mode',
     position: 'absolute',
+  });
+  // 時刻スライダー（1 分刻みで 1 日分。§10.7）
+  mountDayTimeSlider(container3d, (hours) => {
+    previewHours = hours;
+    applyPreviewDayTime();
+    update3DCamera();
   });
 
   let drag3dMode: 'none' | 'pan' | 'orbit' = 'none';

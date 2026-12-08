@@ -7,7 +7,7 @@
  */
 
 import { mulberry32 } from '../math/prng';
-import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../placement/projectedShadow';
+import { SHADOW_DIR, SHADOW_LENGTH_PER_METER, type ShadowSunLike } from '../placement/projectedShadow';
 
 /** 止まり場 */
 export interface CrowRoost {
@@ -337,11 +337,13 @@ export function crowBirdPose(
  * 飛行中の影の位置のずれ（建物の投影影と同じ向き・長さ）
  * @param heightAboveGround 地面からの高さ [m]
  * @param out 出力先（x, y にずれを書く）
+ * @param sun 今の太陽の影の向きと長さ（省略時は固定の太陽。visual_update_daytime_tokyo_spec §10.6）
  * @returns out
  */
-export function crowShadowOffset(heightAboveGround: number, out: CrowThreat): CrowThreat {
-  out.x = SHADOW_DIR.x * SHADOW_LENGTH_PER_METER * heightAboveGround;
-  out.y = SHADOW_DIR.y * SHADOW_LENGTH_PER_METER * heightAboveGround;
+export function crowShadowOffset(heightAboveGround: number, out: CrowThreat, sun?: ShadowSunLike): CrowThreat {
+  const len = (sun ? sun.lengthPerMeter : SHADOW_LENGTH_PER_METER) * heightAboveGround;
+  out.x = (sun ? sun.dirX : SHADOW_DIR.x) * len;
+  out.y = (sun ? sun.dirY : SHADOW_DIR.y) * len;
   return out;
 }
 

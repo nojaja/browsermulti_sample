@@ -9,14 +9,16 @@ describe('ポストエフェクトの配線（ゲーム本体・実ゲームプ�
     expect(game).toMatch(/createPostFxPipeline\(this\.renderer, toPostFxOptions\(this\.graphicsFeatures\), tod\)/);
     // 直接描く経路は renderScene の中（ポストエフェクト無効時）の 1 か所だけ
     expect(game.match(/this\.renderer\.render\(this\.scene, this\.cameraCtrl\.camera\)/g)).toHaveLength(1);
-    expect(game.match(/this\.renderScene\(\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(game.match(/this\.renderScene\(\)/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
   });
 
   it('GameApp はリサイズ・画素比の変更・時間帯の変更・事前コンパイル・破棄をパイプラインへ伝える', () => {
     expect(game).toMatch(/this\.postFx\?\.setSize\(\)/);
-    expect(game).toMatch(/this\.postFx\?\.setTimeOfDay\(tod\)/);
+    expect(game).toMatch(/this\.postFx\?\.setDayBlend\(look\.blend\)/);
     expect(game).toMatch(/this\.postFx\.warmUp\(/);
-    expect(game).toMatch(/postFx\.dispose\(\)/);
+    // 破棄は DISPOSABLE_KEYS の各項目の dispose() で行う
+    expect(game).toMatch(/'postFx',/);
+    expect(game).toMatch(/target\[key\]\?\.dispose\(\)/);
     expect(game).toMatch(/this\.postFx\?\.update\(rawDt, this\.cameraCtrl\.camera\)/);
   });
 

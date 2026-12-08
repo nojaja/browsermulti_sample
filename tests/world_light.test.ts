@@ -7,6 +7,7 @@ import {
   CLOUD_NOISE_SIZE,
   CLOUD_SHADOW_DEPTH,
   cloudOffsetAt,
+  cloudStrengthForTimeOfDay,
   dappleSwayAt,
 } from '../domain/placement/cloudShadow';
 import { GLARE_OPACITY_MAX, GLARE_OPACITY_MIN } from '../domain/placement/glassGlare';
@@ -104,12 +105,12 @@ describe('雲の影・木漏れ日のシェーダ（visual_update_daytime_tokyo_
     ['night', 0],
   ])('ユニフォームの更新: 雲の流れ・葉の揺れ・時間帯の強さ（%s → 深さ %d）', (tod, depth) => {
     const u = getWorldLightUniforms();
-    updateWorldLightUniforms(u, 123.4, tod);
+    updateWorldLightUniforms(u, 123.4, cloudStrengthForTimeOfDay(tod));
     expect(u.uCloudOffset.value.x).toBeCloseTo(cloudOffsetAt(123.4, 'x'), 5);
     expect(u.uCloudOffset.value.y).toBeCloseTo(cloudOffsetAt(123.4, 'y'), 5);
     expect(u.uDappleSway.value.x).toBeCloseTo(dappleSwayAt(123.4, 'x'), 6);
     expect(u.uCloudDepth.value).toBeCloseTo(depth, 6);
-    updateWorldLightUniforms(u, 0, 'noon');
+    updateWorldLightUniforms(u, 0, 1);
   });
 
   it('シェーダの式はドメインと同じ定数を使う', () => {
@@ -229,9 +230,11 @@ describe('ゲーム本体・実ゲームプレビュー・エディタの配線�
     expect(game).toContain('setUnderDeckField(');
     expect(game).toContain('setCloudShade(worldLight.cloudShadows ? this.actorCloudShade : null)');
     expect(game).toContain(
-      'updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.worldLightTod)',
+      'updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.cloudStrength)',
     );
-    expect(game).toContain('setGlassGlareTimeOfDay(tod)');
+    // 照り返しの強さは時刻の見た目の共有の反映で設定する（§10.1）
+    expect(game).toContain('applyDayLookToShared(');
+    expect(fs.readFileSync('src/engine/DayLook.ts', 'utf8')).toContain('setGlassGlareStrength(look.cloudStrength)');
   });
 
   it.each([

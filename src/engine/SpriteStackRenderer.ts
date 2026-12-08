@@ -13,6 +13,7 @@ import { PLAYER_COLORS, VEHICLES, type VehicleCategory } from '../game/constants
 import { getVehicleDamageStage, type WorldState } from '../game/WorldState';
 import { TileType } from '../map/MapData';
 import { createRadialAlphaTexture } from '../map/ProceduralTextures';
+import { getLiveSun } from '../map/SunShadow';
 import { getWorldShadowMaterial } from '../map/WorldShadowBuilder';
 import { CombatVfxPool } from './CombatVfxPool';
 import { DecalParticlePool, type SkidSize } from './DecalParticlePool';
@@ -56,6 +57,8 @@ const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
 const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
 /** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
 const VEHICLE_SHADOW_MAX_POINTS = 8;
+/** 人物のドロップシャドウの不透明度（昼。濃さ 0 の夜は半分。visual_update_daytime_tokyo_spec §10.6） */
+const PLAYER_SHADOW_OPACITY = 0.6;
 /** 影の中・外へ明るさを補間する速さ [1/秒] */
 const ACTOR_SHADE_RATE = 8;
 /** 前照灯から光条の中心までの距離 [m]（光条の長さの半分） */
@@ -303,6 +306,8 @@ export class SpriteStackRenderer {
   private vehicleShadows = new Map<string, THREE.Mesh>();
   /** 建物・高架の影の場（影の中の車両・人物を暗くする） */
   private shadowField: ShadowField | null = null;
+  /** ドロップシャドウの太陽の向き（毎フレームの割り当てを避ける） */
+  private readonly sunDirTmp = { x: 0, y: 0 };
   /** 高架下の判定（高架下の車両・人物を暗くする。visual_update_daytime_tokyo_spec §7.5） */
   private underDeckField: UnderDeckField | null = null;
   /** 地点の雲の影の明るさ係数（visual_update_daytime_tokyo_spec §7.1。無効なら null） */
@@ -894,8 +899,15 @@ export class SpriteStackRenderer {
     visible: boolean,
   ): void {
     if (!shadow || !visible) return;
-    const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ);
+    // 今の太陽の向き・長さ（時刻で動く。visual_update_daytime_tokyo_spec §10.6）
+    const sun = getLiveSun();
+    this.sunDirTmp.x = sun.dirX;
+    this.sunDirTmp.y = sun.dirY;
+    const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ, this.sunDirTmp, sun.lengthPerMeter);
     shadow.position.set(sPos.x, sPos.groundY, sPos.y);
+    const mat = shadow.material as THREE.MeshBasicMaterial;
+    const opacity = PLAYER_SHADOW_OPACITY * (0.5 + 0.5 * sun.strength);
+    mat.opacity = opacity;
     const heightAboveGround = Math.max(0, actor.z - groundZ);
     const shadowFactor = Math.max(0.4, 1 - (heightAboveGround / 18.0) * 0.5);
     shadow.scale.set(shadowFactor, shadowFactor, 1);
@@ -1115,6 +1127,8 @@ export class SpriteStackRenderer {
     // 車体の高さで投影した凸包（最大 8 頂点）を毎フレーム書き換える扇形（shadow_sfx_and_casual_controls_spec §1.2）
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(VEHICLE_SHADOW_MAX_POINTS * 3), 3));
+    // 共有の影のマテリアルはシェーダで shadowH だけずらす。車両の影は今の太陽で投影済みなのでずらさない（§10.6）
+    geo.setAttribute('shadowH', new THREE.BufferAttribute(new Float32Array(VEHICLE_SHADOW_MAX_POINTS), 1));
     const index: number[] = [];
     for (let i = 1; i + 1 < VEHICLE_SHADOW_MAX_POINTS; i++) index.push(0, i, i + 1);
     geo.setIndex(index);
@@ -1202,6 +1216,7 @@ export class SpriteStackRenderer {
       size.widthMeters,
       bottom,
       top,
+      getLiveSun(),
     );
     const pos = shadow.geometry.getAttribute('position') as THREE.BufferAttribute;
     const y = groundZ + RENDER_LAYERS.SHADOW.yOffset;
@@ -1457,7 +1472,7 @@ export class SpriteStackRenderer {
     const mat = new THREE.MeshBasicMaterial({
       color: 0x000000,
       transparent: true,
-      opacity: 0.6,
+      opacity: PLAYER_SHADOW_OPACITY,
       depthTest: true,
       depthWrite: false,
     });

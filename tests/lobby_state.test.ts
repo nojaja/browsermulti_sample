@@ -74,6 +74,28 @@ describe('LobbyState (ロビー設定同期・名前変更通知・定員・観�
     expect(rows).toContainEqual({ label: 'ホスト参加', value: '参照モード' });
   });
 
+  it('ゲストの「現在のゲーム設定」に開始時間を出す（未設定はなし）', () => {
+    const base: LobbyMatchSettings = {
+      mapId: 'shibuya',
+      mapName: '渋谷エリア',
+      mode: 'points',
+      botCount: 2,
+      timeLimitSec: 300,
+      copsEnabled: true,
+      targetValue: 50000,
+      maxGuests: 4,
+    };
+    expect(formatLobbySettingsRows(base)).toContainEqual({ label: '開始時間', value: 'なし（昼固定）' });
+    expect(formatLobbySettingsRows({ ...base, startTime: 'morning' })).toContainEqual({
+      label: '開始時間',
+      value: '朝（6:30）',
+    });
+    expect(formatLobbySettingsRows({ ...base, startTime: 'night' })).toContainEqual({
+      label: '開始時間',
+      value: '夜（21:00）',
+    });
+  });
+
   it('参照モードの画面表示テキストにプレイヤー名と参照モード表記が含まれる', () => {
     const text = formatSpectateBannerText('Alice');
     expect(text).toContain('参照モード');

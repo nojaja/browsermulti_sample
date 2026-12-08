@@ -1,3 +1,4 @@
+import type { StartTimeSetting } from '../../domain/vfx/dayCycle';
 import type { MapId } from '../game/constants';
 import type { GameMode } from '../game/rules/GameRules';
 
@@ -12,7 +13,20 @@ export interface LobbyMatchSettings {
   maxGuests: number;
   allowMidGameJoin?: boolean;
   hostSpectator?: boolean;
+  /** 開始時間（省略時はなし = 昼固定） */
+  startTime?: StartTimeSetting;
 }
+
+/** 開始時間の選択肢の並び（visual_update_daytime_tokyo_spec §10.1） */
+export const START_TIME_OPTIONS: readonly StartTimeSetting[] = ['none', 'morning', 'noon', 'night'];
+
+/** 開始時間の表示名 */
+export const START_TIME_LABELS: Readonly<Record<StartTimeSetting, string>> = {
+  none: 'なし（昼固定）',
+  morning: '朝（6:30）',
+  noon: '昼（12:00）',
+  night: '夜（21:00）',
+};
 
 export interface GuestProfileState {
   peerId: string;
@@ -121,6 +135,7 @@ export function formatLobbySettingsRows(settings: LobbyMatchSettings): Array<{ l
     { label: 'AI Bot 数', value: `${settings.botCount}体` },
     { label: '制限時間', value: timeLabel },
     { label: '警察（手配度）', value: settings.copsEnabled ? 'ON' : 'OFF' },
+    { label: '開始時間', value: START_TIME_LABELS[settings.startTime ?? 'none'] ?? START_TIME_LABELS.none },
     { label: '勝利規定値', value: settings.targetValue.toLocaleString() },
     { label: '最大ゲスト数', value: `${settings.maxGuests}名` },
     { label: '途中参加', value: settings.allowMidGameJoin ? 'ON' : 'OFF' },

@@ -24,6 +24,7 @@ import {
   settleCrowFlock,
   updateCrowFlock,
 } from '../../domain/vfx/crows';
+import { getLiveSun } from '../map/SunShadow';
 
 /** 群れの数（止まり場の数） */
 export const CROW_FLOCK_COUNT = 16;
@@ -289,7 +290,7 @@ export class CrowFlockRenderer {
         if (!crowBirdPose(flock, bird, roost, this.time, this.pose)) continue;
         this.writeInstance(this.birdMesh, this.birdAnim, birds++, this.pose.x, this.pose.z, this.pose.y, bird.phase);
         if (!this.pose.flying) continue;
-        const off = crowShadowOffset(this.pose.heightAboveGround, this.scratch);
+        const off = crowShadowOffset(this.pose.heightAboveGround, this.scratch, getLiveSun());
         const sx = this.pose.x + off.x;
         const sy = this.pose.y + off.y;
         this.writeInstance(

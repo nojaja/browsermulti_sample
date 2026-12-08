@@ -44,7 +44,17 @@ export function getGlassGlareMaterial(): THREE.MeshBasicMaterial {
  * @param tod 時間帯
  */
 export function setGlassGlareTimeOfDay(tod: string): void {
-  getGlassGlareMaterial().visible = tod === 'noon';
+  setGlassGlareStrength(tod === 'noon' ? 1 : 0);
+}
+
+/**
+ * 照り返しの強さ（時間帯の補間で昼の割合を渡す。visual_update_daytime_tokyo_spec §10.1）
+ * @param strength 強さ（0〜1。0 なら描かない）
+ */
+export function setGlassGlareStrength(strength: number): void {
+  const mat = getGlassGlareMaterial();
+  mat.opacity = strength;
+  mat.visible = strength > 0.001;
 }
 
 /** 平行四辺形 1 枚を 2 つの三角形にする隅の順 */

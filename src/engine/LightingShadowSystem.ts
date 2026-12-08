@@ -1,5 +1,5 @@
 import type { Fog, FogExp2 } from 'three';
-import { SHADOW_DIR } from '../../domain/placement/projectedShadow';
+import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../../domain/placement/projectedShadow';
 import { type CityMapData, TileType } from '../map/MapData';
 
 /**
@@ -110,6 +110,62 @@ const TIME_PALETTES: Record<TimeOfDay, TimeOfDayPalette> = {
  */
 export function getTimeOfDayPalette(mode: TimeOfDay): TimeOfDayPalette {
   return TIME_PALETTES[mode];
+}
+
+/**
+ * 16 進の色を成分ごとに補間する
+ * @param a 色 a
+ * @param b 色 b
+ * @param t 割合
+ * @returns 色
+ */
+function lerpHex(a: number, b: number, t: number): number {
+  let out = 0;
+  for (const shift of [16, 8, 0]) {
+    const ca = (a >> shift) & 0xff;
+    const cb = (b >> shift) & 0xff;
+    out |= Math.round(ca + (cb - ca) * t) << shift;
+  }
+  return out;
+}
+
+/** 線形に補間する数値の項目 */
+const LERP_KEYS = [
+  'fogNear',
+  'fogFar',
+  'ambientIntensity',
+  'sunIntensity',
+  'environmentIntensity',
+  'hazeNearRatio',
+  'hazeFarRatio',
+  'aviationLightRadius',
+  'aviationLightIntensity',
+] as const;
+/** 成分ごとに補間する色の項目 */
+const HEX_KEYS = ['skyHex', 'fogHex', 'ambientHex', 'groundHex', 'sunHex'] as const;
+
+/**
+ * 2 つの時間帯パレットを補間する（visual_update_daytime_tokyo_spec §10.1。書き込み先を使い回し、割り当てなし）。
+ * 時間帯ごとに切り替えるもの（mode・ヘッドライト）は割合の大きい方を取る
+ * @param a パレット a
+ * @param b パレット b
+ * @param t 割合（0 = a、1 = b）
+ * @param out 書き込み先（shadowTintRgb の配列も使い回す）
+ * @returns out
+ */
+export function lerpTimeOfDayPalette(
+  a: TimeOfDayPalette,
+  b: TimeOfDayPalette,
+  t: number,
+  out: TimeOfDayPalette,
+): TimeOfDayPalette {
+  for (const k of LERP_KEYS) out[k] = a[k] + (b[k] - a[k]) * t;
+  for (const k of HEX_KEYS) out[k] = lerpHex(a[k], b[k], t);
+  for (let i = 0; i < 3; i++) out.shadowTintRgb[i] = a.shadowTintRgb[i] + (b.shadowTintRgb[i] - a.shadowTintRgb[i]) * t;
+  const near = t < 0.5 ? a : b;
+  out.mode = near.mode;
+  out.enableHeadlights = near.enableHeadlights;
+  return out;
 }
 
 /**
@@ -261,6 +317,7 @@ export function computeBuildingLidShading(
  * @param sunDirXY 太陽光 XY 方向単位ベクトル
  * @param sunDirXY.x 太陽光 X 方向成分
  * @param sunDirXY.y 太陽光 Y 方向成分
+ * @param lengthPerMeter 高さ 1m あたりの影の長さ（今の太陽。visual_update_daytime_tokyo_spec §10.6）
  * @returns 投影された影の XY 座標と地面 Y オフセット
  */
 export function computeDropShadowOffset(
@@ -269,11 +326,11 @@ export function computeDropShadowOffset(
   entityZ: number,
   groundZ = 0,
   sunDirXY: { x: number; y: number } = SHADOW_DIR,
+  lengthPerMeter = SHADOW_LENGTH_PER_METER,
 ): { x: number; y: number; groundY: number } {
   const deltaH = Math.max(0, entityZ - groundZ);
   const k0 = 0.28;
-  const k1 = 0.55;
-  const offset = k0 + k1 * deltaH;
+  const offset = k0 + lengthPerMeter * deltaH;
   return {
     x: entityX + sunDirXY.x * offset,
     y: entityY + sunDirXY.y * offset,

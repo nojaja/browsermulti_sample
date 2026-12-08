@@ -15,6 +15,18 @@ export const SHADOW_DIR = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 } as const;
 /** 高さ 1m あたりの影の長さ [m] */
 export const SHADOW_LENGTH_PER_METER = 0.55;
 
+/** 影の向きと長さ（太陽の状態。domain/vfx/sunPath の SunState と同じ形） */
+export interface ShadowSunLike {
+  /** 影の伸びる向き（単位ベクトル） */
+  dirX: number;
+  dirY: number;
+  /** 高さ 1m あたりの影の長さ [m] */
+  lengthPerMeter: number;
+}
+
+/** 固定の太陽の影の向きと長さ */
+const FIXED_SHADOW_SUN: ShadowSunLike = { dirX: SHADOW_DIR.x, dirY: SHADOW_DIR.y, lengthPerMeter: SHADOW_LENGTH_PER_METER };
+
 /** 影を落とす物体（足元の凸多角形と高さ） */
 export interface ShadowCaster {
   polygon: Array<[number, number]>;
@@ -130,12 +142,14 @@ export const SHADOW_GROUND_OFFSET = 0.06;
  * @param verts 三角形頂点列（[x, 高さ, y] の並び）
  * @param groundAt 地面の高さ
  * @param minHeight 影を落とす最低の高さ [m]（地上の道路などは除く）
+ * @param heightsOut 渡せば、出力の頂点ごとの地面からの高さを足す（影を今の太陽へずらすため。visual_update_daytime_tokyo_spec §10.6）
  * @returns 投影した三角形頂点列（[x, 高さ, y]。高さは地面 + SHADOW_GROUND_OFFSET）
  */
 export function projectElevatedTrianglesToGround(
   verts: Float32Array,
   groundAt: (x: number, y: number) => number,
   minHeight: number,
+  heightsOut?: number[],
 ): Float32Array {
   const out: number[] = [];
   for (let t = 0; t + 8 < verts.length; t += 9) {
@@ -154,6 +168,7 @@ export function projectElevatedTrianglesToGround(
       const x = verts[t + k * 3] + SHADOW_DIR.x * len;
       const y = verts[t + k * 3 + 2] + SHADOW_DIR.y * len;
       out.push(x, groundAt(x, y) + SHADOW_GROUND_OFFSET, y);
+      heightsOut?.push(hs[k]);
     }
   }
   return new Float32Array(out);
@@ -281,6 +296,7 @@ function buildHalfHull(start: number, end: number, step: number, outOffset: numb
  * @param width 幅 [m]
  * @param bottomHeight 下端の地面からの高さ [m]
  * @param topHeight 上端の地面からの高さ [m]
+ * @param sun 影の向きと長さ（省略時は固定の太陽。visual_update_daytime_tokyo_spec §10.6）
  * @returns 書き込んだ実頂点数（最大 8）
  */
 export function fillOrientedBoxShadowPositions(
@@ -293,17 +309,18 @@ export function fillOrientedBoxShadowPositions(
   width: number,
   bottomHeight: number,
   topHeight: number,
+  sun: ShadowSunLike = FIXED_SHADOW_SUN,
 ): number {
   const fx = Math.cos(angle);
   const fy = Math.sin(angle);
   const hl = length * 0.5;
   const hw = width * 0.5;
-  const lenB = Math.max(0, bottomHeight) * SHADOW_LENGTH_PER_METER;
-  const lenT = Math.max(0, topHeight) * SHADOW_LENGTH_PER_METER;
-  const oxB = SHADOW_DIR.x * lenB;
-  const oyB = SHADOW_DIR.y * lenB;
-  const oxT = SHADOW_DIR.x * lenT;
-  const oyT = SHADOW_DIR.y * lenT;
+  const lenB = Math.max(0, bottomHeight) * sun.lengthPerMeter;
+  const lenT = Math.max(0, topHeight) * sun.lengthPerMeter;
+  const oxB = sun.dirX * lenB;
+  const oyB = sun.dirY * lenB;
+  const oxT = sun.dirX * lenT;
+  const oyT = sun.dirY * lenT;
 
   const x0 = cx + fx * hl - fy * hw;
   const y0 = cy + fy * hl + fx * hw;

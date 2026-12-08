@@ -18,6 +18,7 @@ import { buildRooftopTriangles, type RoofTriangles } from '../../domain/placemen
 import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../../domain/placement/rooftopPlan';
 import { drapeTriangle } from '../../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
+import { applyWindowGlow } from './WindowGlowShader';
 
 /** 1 面分の UV 領域 */
 export interface FaceUvRect {
@@ -39,6 +40,8 @@ export interface BuildingModuleFaces {
 export interface BuildingAtlasMeta {
   atlasWidth: number;
   atlasHeight: number;
+  /** 窓マスクの画像（アトラスと同じ並び。白 = 窓。visual_update_daytime_tokyo_spec §10.2） */
+  windowMask?: string;
   modules: Record<string, BuildingModuleFaces>;
 }
 
@@ -406,7 +409,18 @@ export function buildProceduralBuildingsMesh(
   }
   const geo = builder.build();
   if (!geo) return null;
-  return new THREE.Mesh(geo, makeTexturedMat(atlasTex));
+  return new THREE.Mesh(geo, buildingWallMaterial(atlasTex));
+}
+
+/**
+ * 建物の壁のマテリアル（夕方・夜の窓の発光を差し込む。visual_update_daytime_tokyo_spec §10.2。昼は分岐で何もしない）
+ * @param atlasTex アトラステクスチャ（未ロード時は null = 発光なし）
+ * @returns マテリアル
+ */
+function buildingWallMaterial(atlasTex: THREE.Texture | null): THREE.MeshLambertMaterial {
+  const mat = makeTexturedMat(atlasTex);
+  if (atlasTex) applyWindowGlow(mat);
+  return mat;
 }
 
 /**

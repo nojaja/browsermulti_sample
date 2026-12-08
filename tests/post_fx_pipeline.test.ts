@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { COLOR_GRADE_LUT_SIZE, SHOCK_DURATION_SEC } from '../src/engine/PostFxGrade';
+import { buildColorGradeLut, COLOR_GRADE_LUT_SIZE, SHOCK_DURATION_SEC } from '../src/engine/PostFxGrade';
 import {
   createPostFxPipeline,
   isPostFxSupported,
@@ -146,6 +146,24 @@ describe('PostFxPipeline（オフスクリーン描画 + ユーバーパス）',
     expect(tex.image.data).toBe(data);
     expect(tex.version).toBeGreaterThan(version);
     expect(data[100] !== before || data[101] !== before).toBe(true);
+  });
+
+  it('時間帯の補間（§10.1）: 2 つの時間帯の LUT を混ぜて中身だけ書き換え、割合が変わらなければ書き換えない', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
+    const tex = fx.getUberMaterial().uniforms.tLut.value as THREE.DataTexture;
+    const noon = buildColorGradeLut('noon');
+    const night = buildColorGradeLut('night');
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 0.5 });
+    expect(fx.getUberMaterial().uniforms.tLut.value).toBe(tex);
+    for (const i of [0, 4, 100, 4001, 13000]) {
+      expect(Math.abs(tex.image.data[i] - (noon[i] + night[i]) / 2)).toBeLessThanOrEqual(1);
+    }
+    const version = tex.version;
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 0.5 });
+    expect(tex.version).toBe(version);
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 1 });
+    expect(tex.version).toBeGreaterThan(version);
+    expect(Array.from(tex.image.data.subarray(0, 64))).toEqual(Array.from(night.subarray(0, 64)));
   });
 
   it('爆発の衝撃: 発生位置を画面座標へ写し、持続時間で 0 に戻る（0 のときシェーダは分岐しない）', () => {
