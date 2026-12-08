@@ -1,5 +1,5 @@
 // 標高上の曲線道路・交差点パターンのデータ計測と上面・断面 SVG を出力する
-// 使い方: node scripts/slope_pattern_report.mjs [label=before] [outDir=docs/slope_patterns/<label>]
+// 使い方: node scripts/slope_pattern_report.mjs [label=before] [outDir=docs/artifacts/slope_patterns/<label>]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

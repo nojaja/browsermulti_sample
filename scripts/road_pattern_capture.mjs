@@ -1,9 +1,9 @@
 // 曲線道路・交差点パターンを実ゲームプレビュー (?preview=1) で撮影する
-// 使い方: node scripts/road_pattern_capture.mjs [label=before] [--dir docs/<調査名>]（既定 docs/road_patterns）
+// 使い方: node scripts/road_pattern_capture.mjs [label=before] [--dir docs/artifacts/<調査名>]（既定 docs/artifacts/road_patterns）
 //   道路以外の調査でも、<dir>/<label>/fixture.json（MapProject）と metrics.json（cases[].id/cx/cy）があれば撮影できる。
 //   事前に node scripts/road_pattern_report.mjs <label> で fixture.json を生成しておくこと。
-//   出力: docs/road_patterns/<label>/preview_classic/*.png（カメラ「標準」）
-//         docs/road_patterns/<label>/preview_overview/*.png（自由俯瞰・標準角度 = 同じ真上視点で全景）
+//   出力: docs/artifacts/road_patterns/<label>/preview_classic/*.png（カメラ「標準」）
+//         docs/artifacts/road_patterns/<label>/preview_overview/*.png（自由俯瞰・標準角度 = 同じ真上視点で全景）
 // playwright-core はプロジェクト依存に無いため、グローバル導入済みのもの（@playwright/mcp 同梱等）を解決する。
 // オプション: --views classic,aerial,overview,overview-aerial（既定 classic,overview）。aerial は航空写真カメラ（15° 傾斜）→ preview_aerial/、
 //            overview-aerial は自由俯瞰・斜め角度 → preview_overview_aerial/
@@ -18,7 +18,7 @@ import { createServer } from 'vite';
 const ROOT = process.cwd();
 const args = process.argv.slice(2);
 const dirFlag = args.indexOf('--dir');
-const baseDir = dirFlag >= 0 ? args.splice(dirFlag, 2)[1] : path.join('docs', 'road_patterns');
+const baseDir = dirFlag >= 0 ? args.splice(dirFlag, 2)[1] : path.join('docs', 'artifacts', 'road_patterns');
 const viewsFlag = args.indexOf('--views');
 const viewNames = (viewsFlag >= 0 ? args.splice(viewsFlag, 2)[1] : 'classic,overview').split(',');
 const queryFlag = args.indexOf('--query');

@@ -15,7 +15,7 @@ const CLIFF_RAMP_CASES = new Set([
   'S11_mixed_flag_corner',
   'J06_cross_cliff',
 ]);
-/** 度数 2 の L 字は外角を丸めるため、平坦時（docs/road_patterns の C05）と同じ平面の差が出る */
+/** 度数 2 の L 字は外角を丸めるため、平坦時（docs/artifacts/road_patterns の C05）と同じ平面の差が出る */
 const BEND_CASES = new Set(['C04_L_corner_terrace']);
 
 const project = buildSlopePatternProject();
