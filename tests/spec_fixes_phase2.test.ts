@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../domain/schema/mapSchema';
 import { EditorLayerController } from '../editor/EditorLayerController';
@@ -222,6 +222,7 @@ describe('car_thief 乗車車両のグラフ経路暴走とゴール到達時の
     // ゴール付近へ移動させてステップを進めると暴走状態が解除され通常走行に戻ること
     const route = car.aiDriver!.thiefRoutePoints!;
     const goal = route[route.length - 1];
+    car.aiDriver!.boardingDoorTimer = 0;
     car.aiDriver!.thiefRouteIndex = route.length - 1;
     car.x = goal.x - 1.5;
     car.y = goal.y;

@@ -262,12 +262,7 @@ describe('v3 シーンへの組み込み（§7.3・§7.5）', () => {
   it('shibuya: 照り返し・高架下の判定が入り（桁の縞は入れない）、照り返しは指定で切り替わる', async () => {
     const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8')) as MapProject;
     const group = new THREE.Group();
-    await populateV3SceneGroup(
-      group,
-      project,
-      { version: '1.0', items: {} },
-      { includePickupMarkers: false, glassGlare: true },
-    );
+    await populateV3SceneGroup(group, project, { includePickupMarkers: false, glassGlare: true });
     const names = new Map<string, number>();
     group.traverse((o) => {
       if (o.name) names.set(o.name, (names.get(o.name) ?? 0) + 1);
@@ -280,7 +275,7 @@ describe('v3 シーンへの組み込み（§7.3・§7.5）', () => {
     expect(field.segmentCount).toBeGreaterThan(0);
 
     const off = new THREE.Group();
-    await populateV3SceneGroup(off, project, { version: '1.0', items: {} }, { includePickupMarkers: false });
+    await populateV3SceneGroup(off, project, { includePickupMarkers: false });
     let glare = 0;
     off.traverse((o) => {
       if (o.name === 'glassGlare') glare++;

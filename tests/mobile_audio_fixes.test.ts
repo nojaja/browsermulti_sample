@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -221,9 +221,17 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
 
       (globalThis as Record<string, unknown>).AudioContext = undefined;
       // new で呼ばれるのでアロー関数にしない
-      (globalThis as Record<string, unknown>).webkitAudioContext = vi.fn(function () {
-        return mockCtx;
-      });
+      (globalThis as Record<string, unknown>).webkitAudioContext = vi.fn(
+        class {
+          /**
+           * モック AudioContext インスタンスを返す
+           * @returns モックオブジェクト
+           */
+          constructor() {
+            return mockCtx as never;
+          }
+        },
+      );
 
       const audio = new AudioEngine();
       audio.unlock();
@@ -280,9 +288,17 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       };
 
       // new で呼ばれるのでアロー関数にしない
-      (globalThis as Record<string, unknown>).AudioContext = vi.fn(function () {
-        return mockCtx;
-      });
+      (globalThis as Record<string, unknown>).AudioContext = vi.fn(
+        class {
+          /**
+           * モック AudioContext インスタンスを返す
+           * @returns モックオブジェクト
+           */
+          constructor() {
+            return mockCtx as never;
+          }
+        },
+      );
       vi.stubGlobal(
         'fetch',
         vi.fn().mockResolvedValue({
@@ -347,9 +363,17 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
         createBufferSource: () => ({ buffer: null, connect: vi.fn().mockReturnThis(), start: vi.fn() }),
       };
       // new で呼ばれるのでアロー関数にしない
-      (globalThis as Record<string, unknown>).AudioContext = vi.fn(function () {
-        return mockCtx;
-      });
+      (globalThis as Record<string, unknown>).AudioContext = vi.fn(
+        class {
+          /**
+           * モック AudioContext インスタンスを返す
+           * @returns モックオブジェクト
+           */
+          constructor() {
+            return mockCtx as never;
+          }
+        },
+      );
 
       try {
         const audio = new AudioEngine();

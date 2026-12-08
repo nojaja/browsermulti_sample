@@ -19,8 +19,8 @@ import {
   VEHICLE_LAMP_SPACING,
 } from '../src/map/TrafficSignalMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
-import { readTestMapProject } from './helpers/testMaps';
 import { sliceProjectToChunks } from './helpers/testMapProject';
+import { readTestMapProject } from './helpers/testMaps';
 
 const project = readTestMapProject('shibuya');
 const smallProject = sliceProjectToChunks(project, 1, 1, 2, 2);
@@ -168,12 +168,7 @@ describe('信号機の灯火（Phase 7 フィードバック）', () => {
 
   it('シーン構築で信号機を描き、従来の信号機のモデルは置かない', async () => {
     const group = new THREE.Group();
-    await populateV3SceneGroup(
-      group,
-      smallProject,
-      { version: '1.0', items: {} },
-      { includePickupMarkers: false, japaneseSignals: true },
-    );
+    await populateV3SceneGroup(group, smallProject, { includePickupMarkers: false, japaneseSignals: true });
     const names = new Set<string>();
     group.traverse((o) => names.add(o.name));
     expect(names.has('trafficSignalPoles')).toBe(true);

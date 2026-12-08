@@ -584,18 +584,26 @@ export interface LitVehicle {
  * @param v 車両
  * @param out 書き込み先
  * @param lengthScale 長さの倍率（ハイビーム 1.6。§10.4）
+ * @param widthScale 横幅の倍率（スモール時は狭める）
+ * @param lateralOffset 車両中心からの左右オフセット [m]（負=左、正=右）
  * @returns out
  */
-export function headlightPoolPose(v: LitVehicle, out: LightPoolPose, lengthScale = 1): LightPoolPose {
+export function headlightPoolPose(
+  v: LitVehicle,
+  out: LightPoolPose,
+  lengthScale = 1,
+  widthScale = 1,
+  lateralOffset = 0,
+): LightPoolPose {
   const c = Math.cos(v.angle);
   const s = Math.sin(v.angle);
   const length = HEADLIGHT_POOL_LENGTH * lengthScale;
   const d = v.length / 2 - HEAD_LIGHT_ORIGIN_INSET + length / 2;
-  out.x = v.x + c * d;
-  out.y = v.y + s * d;
+  out.x = v.x + c * d - s * lateralOffset;
+  out.y = v.y + s * d + c * lateralOffset;
   out.heading = v.angle;
   out.length = length;
-  out.width = HEADLIGHT_POOL_HALF_WIDTH * 2;
+  out.width = HEADLIGHT_POOL_HALF_WIDTH * 2 * widthScale;
   return out;
 }
 

@@ -154,12 +154,16 @@ export function pushTactile(sink: Sink, t: TactileTile): void {
   const ay = Math.sin(t.angle) * (t.length / 2);
   const nx = -Math.sin(t.angle) * (t.width / 2);
   const ny = Math.cos(t.angle) * (t.width / 2);
+  const z0 = t.zCorners?.[0] ?? t.z;
+  const z1 = t.zCorners?.[1] ?? t.z;
+  const z2 = t.zCorners?.[2] ?? t.z;
+  const z3 = t.zCorners?.[3] ?? t.z;
   pushQuad(
     sink,
-    [t.x - ax - nx, t.y - ay - ny, t.z],
-    [t.x + ax - nx, t.y + ay - ny, t.z],
-    [t.x + ax + nx, t.y + ay + ny, t.z],
-    [t.x - ax + nx, t.y - ay + ny, t.z],
+    [t.x - ax - nx, t.y - ay - ny, z0],
+    [t.x + ax - nx, t.y + ay - ny, z1],
+    [t.x + ax + nx, t.y + ay + ny, z2],
+    [t.x - ax + nx, t.y - ay + ny, z3],
     t.kind === 'dot' ? tactileDot : tactileLine,
   );
 }

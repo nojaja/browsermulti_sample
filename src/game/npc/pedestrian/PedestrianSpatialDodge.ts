@@ -583,13 +583,15 @@ export class PedestrianSpatialDodge {
    * @returns 搭乗可能な距離に到達していれば true
    */
   approachVehicleToEnter(ped: NpcPedestrian, targetCar: VehicleActor, dt: number): boolean {
-    const dx = targetCar.x - ped.x;
-    const dy = targetCar.y - ped.y;
+    const doorX = targetCar.x + Math.cos(targetCar.angle + Math.PI / 2) * 1.4;
+    const doorY = targetCar.y + Math.sin(targetCar.angle + Math.PI / 2) * 1.4;
+    const dx = doorX - ped.x;
+    const dy = doorY - ped.y;
     const dist = Math.hypot(dx, dy);
     const surfaceDist = computeVehicleObbContact(ped.x, ped.y, 0.4, targetCar).surfaceDist;
     ped.angle = Math.atan2(dy, dx);
-    if (dist > 2.2 && surfaceDist > 0.9) {
-      const moveAngle = this.steerPedAroundObstacles(ped, targetCar.x, targetCar.y, targetCar.id);
+    if (dist > 1.2 && surfaceDist > 0.9) {
+      const moveAngle = this.steerPedAroundObstacles(ped, doorX, doorY, targetCar.id);
       ped.angle = moveAngle;
       this.world.moveActorOnFoot(ped, Math.cos(moveAngle) * 6.0 * dt, Math.sin(moveAngle) * 6.0 * dt, false);
       return false;
@@ -649,8 +651,8 @@ export class PedestrianSpatialDodge {
       this.world.forceExitVehicle(targetPlayerId);
       return true;
     }
-    const doorX = playerVeh.x + Math.cos(playerVeh.angle - Math.PI / 2) * 1.1;
-    const doorY = playerVeh.y + Math.sin(playerVeh.angle - Math.PI / 2) * 1.1;
+    const doorX = playerVeh.x + Math.cos(playerVeh.angle + Math.PI / 2) * 1.1;
+    const doorY = playerVeh.y + Math.sin(playerVeh.angle + Math.PI / 2) * 1.1;
     this.movePedTowards(ped, doorX, doorY, moveSpeed, dt, playerVeh.id, targetPlayerId);
     return false;
   }

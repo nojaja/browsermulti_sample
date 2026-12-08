@@ -160,8 +160,7 @@ export type MapObjectKind =
   | 'lamp'
   | 'vending'
   | 'paint_shop'
-  | 'crusher'
-  | 'other_asset';
+  | 'crusher';
 
 export type MapObjectHeightMode = 'terrain' | 'manual';
 
@@ -175,7 +174,6 @@ export interface MapObjectPlacement {
   heightMode?: MapObjectHeightMode;
   subKind?: string;
   weaponId?: string;
-  assetId?: string;
 }
 
 export interface BiomeDefinition {
@@ -253,6 +251,24 @@ export interface MapProject {
   chunkBiomes?: Record<string, string>;
   tileRoles?: Record<string, string>;
   precomputed?: MapPrecomputedData;
+}
+
+/** 崖・急段差・護岸・道路ギャップの擁壁記述子 */
+export interface RetainingWallDescriptor {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  zBottom: number;
+  zTop: number;
+  /** 終点側下端の標高（省略時は zBottom） */
+  zBottom1?: number;
+  /** 終点側上端の標高（省略時は zTop） */
+  zTop1?: number;
+  batterX: number;
+  batterY: number;
+  /** 上端の安全柵を出さない（道路外縁と地形のギャップ埋め用） */
+  noRail?: boolean;
 }
 
 export interface ChunkSummary {

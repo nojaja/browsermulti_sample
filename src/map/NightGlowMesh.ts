@@ -138,7 +138,7 @@ export function collectNightGlowQuads(
   biomeAt: ((x: number, y: number) => string) | null,
   extra: NightGlowExtra = {},
 ): GlowQuad[] {
-  const out: GlowQuad[] = [];
+  const out: GlowQuadWithUvs[] = [];
   for (const o of project.objects ?? []) {
     if (o.kind === 'lamp')
       out.push(lampPool({ x: o.x, y: o.y, z: o.z ?? 0, rotationRad: o.rotationRad ?? 0 }, groundAt));
@@ -245,9 +245,120 @@ const POOL_UV: ReadonlyArray<readonly [number, number]> = [
 /** 板の 2 三角形の角の順 */
 const QUAD_CORNERS = [0, 1, 2, 0, 2, 3] as const;
 
+/** 光だまりのスロープ追従分割数 */
+const POOL_DRAPE_DIVISIONS = 8;
+
+/** 分割光だまり用の拡張 GlowQuad */
+type GlowQuadWithUvs = GlowQuad & {
+  uvs?: readonly [
+    readonly [number, number],
+    readonly [number, number],
+    readonly [number, number],
+    readonly [number, number],
+  ];
+};
+
+/**
+ * 水平な光だまりクワッドを地形起伏に沿った分割サブクワッド列へ展開する
+ * @param q 元の光だまりクワッド
+ * @param groundAt 地面高さ取得関数
+ * @returns 分割後のクワッド配列
+ */
+function drapePoolQuad(q: GlowQuad, groundAt: (x: number, y: number) => number): GlowQuadWithUvs[] {
+  const [c0, c1, c2, c3] = q.corners;
+  const cx = (c0[0] + c2[0]) * 0.5;
+  const cy = (c0[1] + c2[1]) * 0.5;
+  const lift = Math.max(0.12, c0[2] - groundAt(cx, cy));
+  const n = POOL_DRAPE_DIVISIONS;
+  /**
+   * 4隅の線形補間点を返す
+   * @param u 横方向補間率 (0..1)
+   * @param v 縦方向補間率 (0..1)
+   * @returns [x, y, z]
+   */
+  const pt = (u: number, v: number): [number, number, number] => {
+    const x = c0[0] + (c1[0] - c0[0]) * u + (c3[0] - c0[0]) * v;
+    const y = c0[1] + (c1[1] - c0[1]) * u + (c3[1] - c0[1]) * v;
+    return [x, y, groundAt(x, y) + lift];
+  };
+  const out: GlowQuadWithUvs[] = [];
+  for (let iy = 0; iy < n; iy++) {
+    for (let ix = 0; ix < n; ix++) {
+      const u0 = ix / n;
+      const u1 = (ix + 1) / n;
+      const v0 = iy / n;
+      const v1 = (iy + 1) / n;
+      const q00 = pt(u0, v0);
+      const q10 = pt(u1, v0);
+      const q11 = pt(u1, v1);
+      const q01 = pt(u0, v1);
+      const subLift = computeSubQuadCrestLift(q00, q10, q11, q01, pt, u0, u1, v0, v1);
+      if (subLift > 0) {
+        q00[2] += subLift;
+        q10[2] += subLift;
+        q11[2] += subLift;
+        q01[2] += subLift;
+      }
+      out.push({
+        ...q,
+        corners: [q00, q10, q11, q01],
+        uvs: [
+          [u0, v0],
+          [u1, v0],
+          [u1, v1],
+          [u0, v1],
+        ],
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * サブクワッド内部の凸尾根による埋没を防ぐ持ち上げ量を算出する
+ * @param q00 左下頂点
+ * @param q10 右下頂点
+ * @param q11 右上頂点
+ * @param q01 左上頂点
+ * @param pt 補間座標取得関数
+ * @param u0 U始点
+ * @param u1 U終点
+ * @param v0 V始点
+ * @param v1 V終点
+ * @returns 持ち上げ量 (m)
+ */
+function computeSubQuadCrestLift(
+  q00: [number, number, number],
+  q10: [number, number, number],
+  q11: [number, number, number],
+  q01: [number, number, number],
+  pt: (u: number, v: number) => [number, number, number],
+  u0: number,
+  u1: number,
+  v0: number,
+  v1: number,
+): number {
+  const um = (u0 + u1) * 0.5;
+  const vm = (v0 + v1) * 0.5;
+  const centerZ = pt(um, vm)[2];
+  const diagMin = Math.min((q00[2] + q11[2]) * 0.5, (q10[2] + q01[2]) * 0.5);
+  let subLift = Math.max(0, centerZ - diagMin);
+  const edgeSamples: Array<[number, number, number]> = [
+    [um, v0, (q00[2] + q10[2]) * 0.5],
+    [u1, vm, (q10[2] + q11[2]) * 0.5],
+    [um, v1, (q01[2] + q11[2]) * 0.5],
+    [u0, vm, (q00[2] + q01[2]) * 0.5],
+  ];
+  for (const [eu, ev, eLineZ] of edgeSamples) {
+    const diff = pt(eu, ev)[2] - eLineZ;
+    if (diff > subLift) subLift = diff;
+  }
+  return subLift;
+}
+
 /**
  * 光る板の 1 頂点を書く
- * @param q 光る板
+ * @param q 光る板（分割時は uvs を含む）
  * @param k 角
  * @param v 頂点の番号
  * @param pos 位置
@@ -256,7 +367,7 @@ const QUAD_CORNERS = [0, 1, 2, 0, 2, 3] as const;
  * @param grp 区分
  */
 function writeGlowVertex(
-  q: GlowQuad,
+  q: GlowQuadWithUvs,
   k: number,
   v: number,
   pos: Float32Array,
@@ -275,23 +386,29 @@ function writeGlowVertex(
   col[p + 1] = q.rgb[1] * scale;
   col[p + 2] = q.rgb[2] * scale;
   const t = v * 2;
-  uv[t] = q.pool ? POOL_UV[k][0] : FACE_UV;
-  uv[t + 1] = q.pool ? POOL_UV[k][1] : FACE_UV;
+  const qUv = q.uvs ? q.uvs[k] : POOL_UV[k];
+  uv[t] = q.pool ? qUv[0] : FACE_UV;
+  uv[t + 1] = q.pool ? qUv[1] : FACE_UV;
 }
 
 /**
  * 光る板を 1 つのメッシュにする（Three.js の座標: ワールド Y → Z、高さ → Y）
  * @param quads 光る板
+ * @param groundAt 地面高さ取得関数（指定時は路面の光だまりを地形に沿って分割する）
  * @returns メッシュ（板が無ければ null）
  */
-export function buildNightGlowMesh(quads: readonly GlowQuad[]): THREE.Mesh | null {
+export function buildNightGlowMesh(
+  quads: readonly GlowQuad[],
+  groundAt?: (x: number, y: number) => number,
+): THREE.Mesh | null {
   if (quads.length === 0) return null;
-  const pos = new Float32Array(quads.length * 18);
-  const col = new Float32Array(quads.length * 18);
-  const uv = new Float32Array(quads.length * 12);
-  const grp = new Float32Array(quads.length * 6);
+  const expanded = groundAt ? quads.flatMap((q) => (q.pool ? drapePoolQuad(q, groundAt) : [q])) : quads;
+  const pos = new Float32Array(expanded.length * 18);
+  const col = new Float32Array(expanded.length * 18);
+  const uv = new Float32Array(expanded.length * 12);
+  const grp = new Float32Array(expanded.length * 6);
   let v = 0;
-  for (const q of quads) {
+  for (const q of expanded) {
     for (const k of QUAD_CORNERS) writeGlowVertex(q, k, v++, pos, col, uv, grp);
   }
   const geo = new THREE.BufferGeometry();
@@ -317,7 +434,8 @@ export function addNightGlow(
   worldGroup: THREE.Group,
   ...args: Parameters<typeof collectNightGlowQuads>
 ): THREE.Mesh | null {
-  const mesh = buildNightGlowMesh(collectNightGlowQuads(...args));
+  const groundAt = args[2];
+  const mesh = buildNightGlowMesh(collectNightGlowQuads(...args), groundAt);
   if (mesh) worldGroup.add(mesh);
   return mesh;
 }

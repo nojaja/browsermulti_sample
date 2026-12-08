@@ -6,8 +6,8 @@ import {
   createRoadLayerMaterials,
   splitColoredTrianglesByChunk,
 } from '../src/map/RoadSurfaceLayers';
-import { readTestMapProject } from './helpers/testMaps';
 import { sliceProjectToChunks } from './helpers/testMapProject';
+import { readTestMapProject } from './helpers/testMaps';
 
 /**
  * 三角形 1 枚（[x, 高さ, y] × 3）
@@ -92,15 +92,10 @@ describe('populateV3SceneGroup の路面（shibuya）', () => {
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
     const project = sliceProjectToChunks(readTestMapProject('shibuya'), 1, 1, 2, 2);
     const group = new THREE.Group();
-    await populateV3SceneGroup(
-      group,
-      project,
-      { version: '1.0', items: {} },
-      {
-        includePickupMarkers: false,
-        roadSurface: { detail: { grain: true, mottle: false, sparkle: false }, markings: true, medianPlanting: true },
-      },
-    );
+    await populateV3SceneGroup(group, project, {
+      includePickupMarkers: false,
+      roadSurface: { detail: { grain: true, mottle: false, sparkle: false }, markings: true, medianPlanting: true },
+    });
     let tint = 0;
     let detailed = 0;
     group.traverse((o) => {

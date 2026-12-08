@@ -8,8 +8,8 @@ import {
   FOOTPRINT_AO_WIDTH,
 } from '../domain/placement/footprintAo';
 import { buildFootprintAoMesh } from '../src/map/WorldShadowBuilder';
-import { readTestMapProject } from './helpers/testMaps';
 import { sliceProjectToChunks } from './helpers/testMapProject';
+import { readTestMapProject } from './helpers/testMaps';
 
 const SQUARE: Array<[number, number]> = [
   [0, 0],
@@ -178,7 +178,6 @@ describe('populateV3SceneGroup の建物の足元 AO', () => {
     await populateV3SceneGroup(
       group,
       project,
-      { version: '1.0', items: {} },
       footprintAo === undefined ? { includePickupMarkers: false } : { includePickupMarkers: false, footprintAo },
     );
     let n = 0;

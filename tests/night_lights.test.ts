@@ -196,6 +196,9 @@ describe('ヘッドライト・テールランプの路面照射（§10.4）', (
     expect(out.heading).toBeCloseTo(Math.PI / 2, 9);
     expect(out).toMatchObject({ length: 16, width: HEADLIGHT_POOL_HALF_WIDTH * 2 });
     expect(HEADLIGHT_POOL_HALF_WIDTH).toBe(12);
+    headlightPoolPose(v, out, 0.5, 0.25, 0.6);
+    expect(out.x).toBeCloseTo(-0.6, 9);
+    expect(out.width).toBeCloseTo(HEADLIGHT_POOL_HALF_WIDTH * 2 * 0.25, 9);
     tailPoolPose(v, out);
     expect(out.y).toBeCloseTo(-(2.2 - HEAD_LIGHT_ORIGIN_INSET + TAIL_POOL_LENGTH / 2), 9);
     // 後ろの板は +X（光の伸びる向き）を車両の後ろへ向ける

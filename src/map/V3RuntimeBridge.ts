@@ -14,8 +14,6 @@ import { collectStationSites, type RailPath } from '../../domain/rail/trainStati
 import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC } from '../../domain/road/signalTiming';
 import type { ViaductDeckOutline, ViaductPillarBox } from '../../domain/road/viaductStructure';
 import {
-  type AssetManifest,
-  type AssetRenderMode,
   CHUNK_METERS,
   type ChunkSummary,
   type MapEdge,
@@ -231,20 +229,6 @@ export class AbstractNpcRunner {
 }
 
 /**
- * 論理アセット ID から描画方式 (mesh_3d / sprite_stack) を解決する
- * @param manifest アセットマニフェスト
- * @param assetId 論理アセット ID
- * @returns 描画方式
- */
-export function resolveRenderModeForAsset(manifest: AssetManifest, assetId: string): AssetRenderMode {
-  const item = manifest.items[assetId];
-  if (!item) {
-    throw new Error(`Asset not found in manifest: ${assetId}`);
-  }
-  return item.renderMode;
-}
-
-/**
  * 走行サーフェス／高度バンドに基づく多層物理コリジョン判定
  * @param bandA エンティティ A の高度バンド
  * @param bandB エンティティ B の高度バンド
@@ -298,16 +282,6 @@ export function receiveEditorPreviewSync(
   };
 }
 
-export interface PreviewModelInstance {
-  assetId: string;
-  modelPath: string;
-  x: number;
-  y: number;
-  z: number;
-  rotationRad: number;
-  scale: number;
-}
-
 export interface PreviewSceneDescriptor {
   terrainVertices: Float32Array[];
   roadVertices: Float32Array;
@@ -332,17 +306,8 @@ export interface PreviewSceneDescriptor {
   viaductPillars: ViaductPillarBox[];
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
-  modelInstances: PreviewModelInstance[];
   proceduralEnv: ProceduralEnvironmentResult;
 }
-
-/** ワールドオブジェクトの種類 → 描画アセット ID */
-const WORLD_OBJECT_ASSETS: Record<string, string> = {
-  lamp: 'light-square',
-  vending: 'vending_machine',
-  paint_shop: 'paint_shop_gate',
-  crusher: 'car_crusher_unit',
-};
 
 /**
  * 配置オブジェクトのワールド標高 Z を解決する
@@ -363,39 +328,18 @@ function resolveObjectZ(
 }
 
 /**
- * ワールドオブジェクト（アイテム位置マーカー・街灯・自販機・信号機・施設・その他アセット）
+ * ワールドオブジェクトのうちアイテム位置マーカーを収集する
  * @param project マッププロジェクト
- * @param manifest アセットマニフェスト
- * @param models モデル配置の出力先
  * @param surface 事前計算済みの地形表面（任意）
  * @returns アイテム配置位置マーカー
  */
-function collectWorldObjects(
-  project: MapProject,
-  manifest: AssetManifest,
-  models: PreviewModelInstance[],
-  surface?: TerrainSurface,
-): PreviewSceneDescriptor['pickupMarkers'] {
+function collectPickupMarkers(project: MapProject, surface?: TerrainSurface): PreviewSceneDescriptor['pickupMarkers'] {
   const pickupMarkers: PreviewSceneDescriptor['pickupMarkers'] = [];
   const hasTerrain = project.terrainCells.length > 0;
   for (const obj of resolveWorldObjects(project)) {
+    if (!obj.kind.startsWith('pickup')) continue;
     const resolvedZ = resolveObjectZ(project, obj, hasTerrain, surface);
-    if (obj.kind.startsWith('pickup')) {
-      pickupMarkers.push({ id: obj.id, kind: obj.kind, x: obj.x, y: obj.y, z: resolvedZ });
-      continue;
-    }
-    const assetId = obj.kind === 'other_asset' ? obj.assetId : WORLD_OBJECT_ASSETS[obj.kind];
-    const item = assetId ? manifest.items[assetId] : undefined;
-    if (!item?.modelPath) continue;
-    models.push({
-      assetId: item.assetId,
-      modelPath: item.modelPath,
-      x: obj.x,
-      y: obj.y,
-      z: resolvedZ,
-      rotationRad: obj.rotationRad ?? 0,
-      scale: item.scaleFactor ?? 1.0,
-    });
+    pickupMarkers.push({ id: obj.id, kind: obj.kind, x: obj.x, y: obj.y, z: resolvedZ });
   }
   return pickupMarkers;
 }
@@ -416,12 +360,11 @@ function chunkTerrainVertices(project: MapProject, surface: TerrainSurface | und
 }
 
 /**
- * 実ゲームプレビュー用の 25m 地形・4レイヤー道路・建物・沿道プロップ・アイテム配置記述子を生成する
+ * 実ゲームプレビュー用の 25m 地形・4レイヤー道路・建物・アイテム配置記述子を生成する
  * @param project マッププロジェクト
- * @param manifest アセットマニフェスト
  * @returns シーン記述子
  */
-export function buildPreviewSceneDescriptor(project: MapProject, manifest: AssetManifest): PreviewSceneDescriptor {
+export function buildPreviewSceneDescriptor(project: MapProject): PreviewSceneDescriptor {
   // 地形メッシュ・道路・配置は同じ地形表面（地上道路の道路帯で崖をスロープ化したもの）を参照する
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
   const terrainVertices = chunkTerrainVertices(project, surface);
@@ -432,22 +375,11 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     project.spec.chunksX,
     surface,
   );
-  const modelInstances: PreviewModelInstance[] = [];
-  for (const prop of road.layer4PropPlacements) {
-    const item = manifest.items[prop.assetId];
-    if (!item?.modelPath) continue;
-    modelInstances.push({
-      assetId: item.assetId,
-      modelPath: item.modelPath,
-      x: prop.x,
-      y: prop.y,
-      z: prop.z,
-      rotationRad: prop.angle,
-      scale: item.scaleFactor ?? 1.0,
-    });
-  }
   const proceduralEnv = buildProceduralEnvironment(project);
-  const pickupMarkers = collectWorldObjects(project, manifest, modelInstances, surface);
+  if (road.retainingWalls.length > 0) {
+    proceduralEnv.retainingWalls.push(...road.retainingWalls);
+  }
+  const pickupMarkers = collectPickupMarkers(project, surface);
   return {
     terrainVertices,
     roadVertices: road.layer1RoadVertices,
@@ -467,7 +399,6 @@ export function buildPreviewSceneDescriptor(project: MapProject, manifest: Asset
     viaductPillars: road.viaductPillars,
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,
-    modelInstances,
     proceduralEnv,
   };
 }

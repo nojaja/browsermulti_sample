@@ -908,13 +908,18 @@ export function buildWaterPadsMesh(waterPads: ParkPadDescriptor[]): THREE.Mesh |
 function emitSingleRetainingWall(builder: GeometryBufferBuilder, w: RetainingWallDescriptor, wallUv: FaceUvRect): void {
   const wallRgb: Rgb = [0.95, 0.96, 0.98];
   const railRgb: Rgb = [0.75, 0.8, 0.85];
-  const b0: Vec3 = [w.x0 + w.batterX, w.zBottom, w.y0 + w.batterY];
-  const b1: Vec3 = [w.x1 + w.batterX, w.zBottom, w.y1 + w.batterY];
-  const t0: Vec3 = [w.x0, w.zTop, w.y0];
-  const t1: Vec3 = [w.x1, w.zTop, w.y1];
+  const zb0 = w.zBottom;
+  const zb1 = w.zBottom1 ?? w.zBottom;
+  const zt0 = w.zTop;
+  const zt1 = w.zTop1 ?? w.zTop;
+  const b0: Vec3 = [w.x0 + w.batterX, zb0, w.y0 + w.batterY];
+  const b1: Vec3 = [w.x1 + w.batterX, zb1, w.y1 + w.batterY];
+  const t0: Vec3 = [w.x0, zt0, w.y0];
+  const t1: Vec3 = [w.x1, zt1, w.y1];
   builder.pushQuad(b0, b1, t1, t0, wallUv, wallRgb);
-  const r0: Vec3 = [w.x0, w.zTop + 0.65, w.y0];
-  const r1: Vec3 = [w.x1, w.zTop + 0.65, w.y1];
+  if (w.noRail) return;
+  const r0: Vec3 = [w.x0, zt0 + 0.65, w.y0];
+  const r1: Vec3 = [w.x1, zt1 + 0.65, w.y1];
   builder.pushQuad(t0, t1, r1, r0, wallUv, railRgb);
 }
 

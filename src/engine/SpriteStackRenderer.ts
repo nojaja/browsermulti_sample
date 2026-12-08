@@ -164,14 +164,6 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 時刻（ヘッドライトの点灯状態に使う。visual_update_daytime_tokyo_spec §10.4）
-   * @param hours 時刻 [時]（null = 開始時間「なし」の昼固定）
-   */
-  setDayHours(hours: number | null): void {
-    this.vehicleVisuals.setDayHours(hours);
-  }
-
-  /**
    * 静的プロップ配置
    *
    * 仕様 2.1 / 6節に基づき、静的プロップをワールド空間 Z 積層メッシュとして配置する。

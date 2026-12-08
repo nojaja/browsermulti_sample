@@ -301,4 +301,33 @@ describe('ProceduralMeshBuilder (建物・屋根・公園・草スタック・�
       expect(wy).toBeCloseTo(surface.meshHeightAt(wx, wz) + 0.12, 3);
     }
   });
+
+  it('道路ギャップ用の傾斜擁壁（zBottom1/zTop1/noRail）は安全柵なし・6頂点の1枚の四角形として生成される', () => {
+    const meta = makeDummyMeta();
+    const wallMesh = buildRetainingWallsMesh(
+      [
+        {
+          x0: 10,
+          y0: 20,
+          x1: 16,
+          y1: 20,
+          zBottom: 0,
+          zTop: 1.5,
+          zBottom1: 0.5,
+          zTop1: 2.5,
+          batterX: 0,
+          batterY: 0,
+          noRail: true,
+        },
+      ],
+      meta,
+      null,
+    );
+    expect(wallMesh).toBeInstanceOf(THREE.Mesh);
+    const pos = wallMesh!.geometry.getAttribute('position');
+    expect(pos.count).toBe(6);
+    const ys = Array.from({ length: pos.count }, (_, idx) => pos.getY(idx));
+    expect(Math.max(...ys)).toBeCloseTo(2.5, 4);
+    expect(Math.min(...ys)).toBeCloseTo(0, 4);
+  });
 });

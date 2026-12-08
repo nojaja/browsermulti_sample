@@ -7,7 +7,6 @@ import {
   getProjectTerrainSurface,
   precomputeMapProject,
 } from '../../domain/index';
-import type { AssetManifest } from '../../domain/schema/mapSchema';
 import { FlamethrowerVfx } from '../../src/engine/FlamethrowerVfx';
 import { LightningRenderer } from '../../src/engine/LightningBolt';
 import { RocketTrailVfx } from '../../src/engine/RocketTrailVfx';
@@ -21,7 +20,6 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
   it('buildPreviewSceneDescriptor (shibuya / shinjuku) のフェーズ別時間と事前処理余地を計測する', () => {
     const shibuya = readTestMapProject(PERF_TEST_MAP);
     const shinjuku = readTestMapProject(PERF_CULLING_TEST_MAP);
-    const manifest: AssetManifest = { version: '1.0', items: {} };
 
     for (const [label, project] of [
       ['shibuya(2x2)', shibuya],
@@ -48,7 +46,7 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
       const tEnv = performance.now() - t3;
 
       const t4 = performance.now();
-      buildPreviewSceneDescriptor(project, manifest);
+      buildPreviewSceneDescriptor(project);
       const tTotal = performance.now() - t4;
 
       console.log(
@@ -60,9 +58,8 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
 
   it('populateV3SceneGroup + updateV3SceneCulling で範囲外の地形・道路・オブジェクトも非表示カリングされること', async () => {
     const shinjuku = readTestMapProject(PERF_CULLING_TEST_MAP);
-    const manifest: AssetManifest = { version: '1.0', items: {} };
     const worldGroup = new THREE.Group();
-    await populateV3SceneGroup(worldGroup, shinjuku, manifest, { includePickupMarkers: false });
+    await populateV3SceneGroup(worldGroup, shinjuku, { includePickupMarkers: false });
 
     // カメラを (100, 100) に置いた状態でカリングを実行
     updateV3SceneCulling(worldGroup, 100, 100, 1.0);
@@ -227,9 +224,8 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
     expect(envPre.dualWaterCells).toEqual(envRaw.dualWaterCells);
     expect(envPre.buildings).toHaveLength(envRaw.buildings.length);
 
-    const manifest: AssetManifest = { version: '1.0', items: {} };
-    const descRaw = buildPreviewSceneDescriptor(shibuya, manifest);
-    const descPre = buildPreviewSceneDescriptor(precomputed, manifest);
+    const descRaw = buildPreviewSceneDescriptor(shibuya);
+    const descPre = buildPreviewSceneDescriptor(precomputed);
     expect(descPre.pickupMarkers).toEqual(descRaw.pickupMarkers);
   });
 });

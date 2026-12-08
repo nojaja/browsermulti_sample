@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { HEADLIGHT_MODE_LOOK } from '../domain/vfx/vehicleHeadlights';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
-import { HEADLIGHT_FAN_RADIUS } from '../src/engine/FanGlare';
 import {
   computeBuildingLidShading,
   computeDropShadowOffset,
@@ -178,37 +176,15 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     car.throttleActive = true;
-    // ヘッドライトは時刻と乗車で点灯状態を決める（visual_update_daytime_tokyo_spec §10.4）
-    sprite.setDayHours(21);
+    // 車体の前照灯（扇状グレア）は廃止済みで、昼夜切り替えに影響されないこと
     sprite.sync(world, 1 / 60, 'p1');
-
-    const vehGroup = sprite.group.children.find((c) => Boolean(c.userData.headlights));
+    const vehGroup = sprite.group.children.find((c) => Boolean(c.userData.brakeLights));
     expect(vehGroup).toBeDefined();
-    // 前照灯ごとに 1 つの発光（ロービーム）
-    const lenses = vehGroup!.userData.headlights as THREE.Mesh[];
-    /**
-     * 発光の不透明度
-     * @param m 発光
-     * @returns 不透明度
-     */
-    const opacity = (m: THREE.Mesh) => (m.material as THREE.MeshBasicMaterial).opacity;
-    expect(lenses.length).toBeGreaterThan(0);
-    expect(lenses.every((c) => c.visible && opacity(c) === HEADLIGHT_MODE_LOOK.low.lens)).toBe(true);
-
-    // 昼はスモール（弱い発光）、運転者がいなければ消灯する
+    expect(vehGroup!.userData.headlights).toBeUndefined();
     sprite.setTimeOfDay('noon');
     chunk.setTimeOfDay('noon');
-    sprite.setDayHours(12);
     sprite.sync(world, 1 / 60, 'p1');
-    expect(lenses.every((c) => c.visible && opacity(c) === HEADLIGHT_MODE_LOOK.small.lens)).toBe(true);
-    car.driverId = null;
-    sprite.sync(world, 1 / 60, 'p1');
-    expect(lenses.every((c) => !c.visible)).toBe(true);
-    // 丸い円板（球体に見える）ではなく、前方へ開く扇状のグレア（§10.4）
-    expect(lenses[0]!.geometry).not.toBeInstanceOf(THREE.CircleGeometry);
-    expect(lenses[0]!.geometry.getAttribute('color')).toBeDefined();
-    lenses[0]!.geometry.computeBoundingSphere();
-    expect(lenses[0]!.geometry.boundingSphere!.radius).toBeLessThanOrEqual(HEADLIGHT_FAN_RADIUS + 1e-6);
+    expect(vehGroup!.userData.headlights).toBeUndefined();
   });
 
   it('パトカーは赤色のパトランプ光芒・点滅グレアを持つ', () => {

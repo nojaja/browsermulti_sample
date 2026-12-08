@@ -27,6 +27,7 @@ import {
 } from '../../domain/vfx/pigeons';
 import { getLiveSun } from '../map/SunShadow';
 import { type CrowActorSource, disposeBirdMeshes, inEllipse } from './CrowFlockRenderer';
+import { RENDER_LAYERS } from './LightingShadowSystem';
 
 /** ハトを轢く車両の探索も持つ探索元（visual_update_daytime_tokyo_spec §9.5） */
 export interface BirdActorSource extends CrowActorSource {
@@ -311,8 +312,10 @@ export class PigeonFlockRenderer {
     attachFrameShader(shadowMat, 'pigeon-shadow');
     this.birdMesh = new THREE.InstancedMesh(birdGeo, birdMat, birdCap);
     this.birdMesh.name = 'pigeons';
+    this.birdMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
     this.shadowMesh = new THREE.InstancedMesh(shadowGeo, shadowMat, shadowCap);
     this.shadowMesh.name = 'pigeonShadows';
+    this.shadowMesh.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
     for (const m of [this.birdMesh, this.shadowMesh]) {
       m.count = 0;
       m.frustumCulled = false;

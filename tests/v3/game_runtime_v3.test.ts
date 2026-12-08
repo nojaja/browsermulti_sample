@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AssetManifest, MapEdge, MapProject } from '../../domain/schema/mapSchema';
+import type { MapEdge, MapProject } from '../../domain/schema/mapSchema';
 import {
   AbstractNpcRunner,
   buildPreviewSceneDescriptor,
@@ -7,10 +7,7 @@ import {
   compileV3ProjectToCityMap,
   RegionStreamManager,
   receiveEditorPreviewSync,
-  resolveRenderModeForAsset,
 } from '../../src/map/V3RuntimeBridge';
-
-const BUILDING_ASSET_ID = 'building-a';
 
 describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC・多層物理・描画抽象化)', () => {
   it('3段階ロードリング (Active 3x3 / Visual 5x5 / Summary Only) とリージョンLRUキャッシュが機能する', () => {
@@ -64,35 +61,6 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
     // チャンクがロード済みになった瞬間に実体化する
     runner.step(0.5, () => true);
     expect(runner.getNpc('train_01')?.materialized).toBe(true);
-  });
-
-  it('assetId と asset-manifest.json により mesh_3d / sprite_stack を透過的に切り替えられる', () => {
-    const manifest: AssetManifest = {
-      version: '1.0',
-      items: {
-        bldg_01: {
-          assetId: 'bldg_01',
-          renderMode: 'mesh_3d',
-          modelPath: 'assets/models/bldg_01.glb',
-          boundsMeters: [10, 20, 10],
-          spanBlocks: [1, 1],
-          previewColor: '#94a3b8',
-          sourceHash: 'h1',
-        },
-        bldg_02_migrated: {
-          assetId: 'bldg_02_migrated',
-          renderMode: 'sprite_stack',
-          spriteSheetPath: 'assets/stacks/bldg_02.png',
-          boundsMeters: [10, 20, 10],
-          spanBlocks: [1, 1],
-          previewColor: '#cbd5e1',
-          sourceHash: 'h2',
-        },
-      },
-    };
-
-    expect(resolveRenderModeForAsset(manifest, 'bldg_01')).toBe('mesh_3d');
-    expect(resolveRenderModeForAsset(manifest, 'bldg_02_migrated')).toBe('sprite_stack');
   });
 
   it('同一平面座標でも高架・地上・トンネルの高度バンドが異なれば物理衝突しない', () => {
@@ -212,41 +180,14 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
       objects: [
         {
           id: 'st1',
-          kind: 'other_asset',
+          kind: 'lamp',
           x: 60,
           y: 40,
           z: 0,
           rotationRad: 0,
           heightMode: 'terrain',
-          assetId: BUILDING_ASSET_ID,
         },
       ],
-    };
-    const manifest: AssetManifest = {
-      version: '1.0',
-      items: {
-        [BUILDING_ASSET_ID]: {
-          assetId: BUILDING_ASSET_ID,
-          renderMode: 'mesh_3d',
-          modelPath: 'models/building-a.glb',
-          boundsMeters: [10, 12, 10],
-          spanBlocks: [1, 1],
-          previewColor: '#64748b',
-          alignToRoad: true,
-          scaleFactor: 5,
-          sourceHash: 'h1',
-        },
-        'light-square': {
-          assetId: 'light-square',
-          renderMode: 'mesh_3d',
-          modelPath: 'models/light-square.glb',
-          boundsMeters: [2, 5, 2],
-          spanBlocks: [1, 1],
-          previewColor: '#94a3b8',
-          scaleFactor: 2.5,
-          sourceHash: 'h2',
-        },
-      },
     };
 
     // 行き止まりには横断歩道を出さない仕様（road_geometry_and_junction_spec §4.1）のため、
@@ -254,16 +195,15 @@ describe('ゲーム本体ランタイム (3段階ロードリング・抽象NPC�
     project.nodes.push({ id: 'n_mid', x: 100, y: 100, z: 0 });
     project.edges.push({ ...project.edges[0], id: 'e1b', from: 'n_mid', to: 'n2' });
     project.edges[0] = { ...project.edges[0], to: 'n_mid' };
-    const desc = buildPreviewSceneDescriptor(project, manifest);
+    const desc = buildPreviewSceneDescriptor(project);
     expect(desc.roadVertices.length).toBeGreaterThan(0);
     expect(desc.roadVertices[1]).toBeGreaterThan(0.04);
     expect(desc.crosswalkDecals.length).toBeGreaterThan(0);
     expect(desc.proceduralEnv.buildings.length).toBeGreaterThan(0);
-    expect(desc.modelInstances.length).toBeGreaterThanOrEqual(1);
 
     // zoningAreas が空のプロジェクトでもプロシージャル建物が自動配置されること
     const noZoneProject = { ...project, zoningAreas: [], objects: [] };
-    const noZoneDesc = buildPreviewSceneDescriptor(noZoneProject, manifest);
+    const noZoneDesc = buildPreviewSceneDescriptor(noZoneProject);
     expect(noZoneDesc.proceduralEnv.buildings.length).toBeGreaterThan(0);
   });
 

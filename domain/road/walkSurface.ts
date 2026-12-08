@@ -1,5 +1,5 @@
 import { buildSurfaceKindGrid } from '../placement/proceduralStructures';
-import { type MapProject, PLACEMENT_BLOCK_METERS } from '../schema/mapSchema';
+import { type MapProject, PLACEMENT_BLOCK_METERS, type RetainingWallDescriptor } from '../schema/mapSchema';
 import { getProjectTerrainSurface } from './roadCorridor';
 import { buildRoadNetworkGeometry } from './roadNetwork';
 import type { ViaductBarrierSegment, ViaductPillarBox } from './viaductStructure';
@@ -14,7 +14,7 @@ const PAD_SURFACE_ELEVATION = 0.12;
  */
 
 /** 地上の路面とみなす地形からの高さの上限 [m]（これより高い高架の床版などは接地面にしない） */
-export const WALK_SURFACE_MAX_LIFT = 1.0;
+export const WALK_SURFACE_MAX_LIFT = 5.0;
 /** 三角形の空間格子の一辺 [m] */
 const GRID_METERS = 4;
 /** 三角形の内外判定の許容誤差（隣接三角形の継ぎ目で抜けないように） */
@@ -51,6 +51,24 @@ export interface WalkSurfaceIndex {
    */
   isViaductBlocked?(x: number, y: number, actorZ: number, radius: number): boolean;
   /**
+   * 道路ギャップ擁壁との衝突判定（低い側から高い側への進入をブロックする）
+   * @param x ワールド X [m]
+   * @param y ワールド Y [m]
+   * @param actorZ アクターの現在 Z [m]
+   * @param radius 当たり半径 [m]
+   * @returns 衝突する場合 true
+   */
+  isRetainingWallBlocked?(x: number, y: number, actorZ: number, radius: number): boolean;
+  /**
+   * 指定矩形範囲に近接する道路ギャップ擁壁を取得する
+   * @param minX 最小 X
+   * @param maxX 最大 X
+   * @param minY 最小 Y
+   * @param maxY 最大 Y
+   * @returns 近接する擁壁配列
+   */
+  getRetainingWallsNear?(minX: number, maxX: number, minY: number, maxY: number): RetainingWallDescriptor[];
+  /**
    * @param x ワールド X [m]
    * @param y ワールド Y [m]
    * @returns いずれかの路面三角形の内部なら true
@@ -58,6 +76,7 @@ export interface WalkSurfaceIndex {
   contains?(x: number, y: number): boolean;
   viaductBarriers?: ViaductBarrierSegment[];
   viaductPillars?: ViaductPillarBox[];
+  retainingWalls?: RetainingWallDescriptor[];
 }
 
 /**
@@ -165,6 +184,41 @@ function registerTriangleToCells(cells: Map<number, number[]>, layerIdx: number,
   }
 }
 
+/** 乗り越え不能な擁壁・段差の最小高さ差 [m]（MapCollisionQuery の段差閾値 0.65m と統一） */
+const RETAINING_WALL_BLOCK_HEIGHT = 0.65;
+
+/**
+ * 点 (px, py) から線分 (x0, y0)-(x1, y1) への最寄りパラメータ t と距離2乗を返す
+ * @param px 点 X
+ * @param py 点 Y
+ * @param x0 線分始点 X
+ * @param y0 線分始点 Y
+ * @param x1 線分終点 X
+ * @param y1 線分終点 Y
+ * @returns パラメータ t (0..1) と距離2乗
+ */
+function closestOnSegment(
+  px: number,
+  py: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): { t: number; distSq: number } {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-8) {
+    const ex = px - x0;
+    const ey = py - y0;
+    return { t: 0, distSq: ex * ex + ey * ey };
+  }
+  const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / lenSq));
+  const rx = px - (x0 + dx * t);
+  const ry = py - (y0 + dy * t);
+  return { t, distSq: rx * rx + ry * ry };
+}
+
 /**
  * 点 (px, py) と線分 (x0, y0)-(x1, y1) の最短距離の2乗を返す
  * @param px 点 X
@@ -176,18 +230,7 @@ function registerTriangleToCells(cells: Map<number, number[]>, layerIdx: number,
  * @returns 最短距離の2乗
  */
 function distPointToSegmentSq(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq < 1e-8) {
-    const ex = px - x0;
-    const ey = py - y0;
-    return ex * ex + ey * ey;
-  }
-  const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / lenSq));
-  const rx = px - (x0 + dx * t);
-  const ry = py - (y0 + dy * t);
-  return rx * rx + ry * ry;
+  return closestOnSegment(px, py, x0, y0, x1, y1).distSq;
 }
 
 /**
@@ -264,14 +307,16 @@ function buildViaductPillarGrid(pillars: ViaductPillarBox[]): Map<number, Viaduc
 }
 
 /**
- * 高架壁高欄の空間グリッドを構築する
- * @param barriers 壁高欄配列
+ * 線分配列の空間グリッドを構築する
+ * @param items 線分要素配列
  * @returns 空間グリッド（空なら null）
  */
-function buildViaductBarrierGrid(barriers: ViaductBarrierSegment[]): Map<number, ViaductBarrierSegment[]> | null {
-  if (barriers.length === 0) return null;
-  const grid = new Map<number, ViaductBarrierSegment[]>();
-  for (const b of barriers) {
+function buildSegmentGrid<T extends { x0: number; y0: number; x1: number; y1: number }>(
+  items: T[],
+): Map<number, T[]> | null {
+  if (items.length === 0) return null;
+  const grid = new Map<number, T[]>();
+  for (const b of items) {
     const minX = Math.min(b.x0, b.x1) - 2;
     const maxX = Math.max(b.x0, b.x1) + 2;
     const minY = Math.min(b.y0, b.y1) - 2;
@@ -337,6 +382,67 @@ function hitsBarrierList(
 }
 
 /**
+ * セル内の道路ギャップ擁壁と衝突しているか判定する
+ * @param list セル内擁壁リスト
+ * @param x X 座標
+ * @param y Y 座標
+ * @param actorZ アクター Z
+ * @param limitSq 許容距離の2乗
+ * @returns 衝突する場合 true
+ */
+function hitsRetainingWallList(
+  list: RetainingWallDescriptor[] | undefined,
+  x: number,
+  y: number,
+  actorZ: number,
+  limitSq: number,
+): boolean {
+  if (!list) return false;
+  for (const w of list) {
+    const { t, distSq } = closestOnSegment(x, y, w.x0, w.y0, w.x1, w.y1);
+    if (distSq >= limitSq) continue;
+    const zb = w.zBottom + ((w.zBottom1 ?? w.zBottom) - w.zBottom) * t;
+    const zt = w.zTop + ((w.zTop1 ?? w.zTop) - w.zTop) * t;
+    if (actorZ >= zb - 0.5 && zt > actorZ + RETAINING_WALL_BLOCK_HEIGHT) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 矩形範囲内の空間グリッドセルから重複なしで擁壁リストを収集する
+ * @param grid 擁壁空間グリッド
+ * @param minX 最小 X
+ * @param maxX 最大 X
+ * @param minY 最小 Y
+ * @param maxY 最大 Y
+ * @returns 重複排除された擁壁配列
+ */
+function collectRetainingWallsInRect(
+  grid: Map<number, RetainingWallDescriptor[]> | null,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+): RetainingWallDescriptor[] {
+  if (!grid) return [];
+  const gx0 = Math.floor(minX / VIADUCT_GRID_METERS);
+  const gx1 = Math.floor(maxX / VIADUCT_GRID_METERS);
+  const gy0 = Math.floor(minY / VIADUCT_GRID_METERS);
+  const gy1 = Math.floor(maxY / VIADUCT_GRID_METERS);
+  const seen = new Set<RetainingWallDescriptor>();
+  for (let gy = gy0; gy <= gy1; gy++) {
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const list = grid.get(gridKey(gx, gy));
+      if (!list) continue;
+      for (const w of list) seen.add(w);
+    }
+  }
+  return Array.from(seen);
+}
+
+/**
  * 描画用の三角形頂点（x, 高さ, y）から地上および高架路面の高さ参照を作る。
  * 生成時に一度だけ空間格子へ登録し、以後は読み取り専用（冪等）。
  * @param layers 三角形頂点の配列（車道・歩道）
@@ -344,6 +450,7 @@ function hitsBarrierList(
  * @param barriers 高架壁高欄セグメント
  * @param pillars 高架橋脚矩形
  * @param padHeightAt 広場・公園タイル等のパッド上面高さ参照関数
+ * @param retainingWalls 道路ギャップ擁壁配列
  * @returns 路面の高さ参照
  */
 export function buildWalkSurfaceIndex(
@@ -352,6 +459,7 @@ export function buildWalkSurfaceIndex(
   barriers: ViaductBarrierSegment[] = [],
   pillars: ViaductPillarBox[] = [],
   padHeightAt?: (x: number, y: number) => number | null,
+  retainingWalls: RetainingWallDescriptor[] = [],
 ): WalkSurfaceIndex {
   const cells = new Map<number, number[]>();
   const elevatedCells = new Map<number, number[]>();
@@ -366,7 +474,8 @@ export function buildWalkSurfaceIndex(
     }
   }
   const pillarGrid = buildViaductPillarGrid(pillars);
-  const barrierGrid = buildViaductBarrierGrid(barriers);
+  const barrierGrid = buildSegmentGrid(barriers);
+  const retainingWallGrid = buildSegmentGrid(retainingWalls);
   /**
    * 路面と広場・公園パッドの高い方の高さを返す
    * @param x X 座標
@@ -383,6 +492,7 @@ export function buildWalkSurfaceIndex(
   return {
     viaductBarriers: barriers,
     viaductPillars: pillars,
+    retainingWalls,
     /**
      * 指定座標における地上路面の高さを返す
      * @param x X 座標
@@ -426,6 +536,31 @@ export function buildWalkSurfaceIndex(
         }
       }
       return false;
+    },
+    /**
+     * 道路ギャップ擁壁との衝突を判定する
+     * @param x X 座標
+     * @param y Y 座標
+     * @param actorZ アクターの現在 Z
+     * @param radius 当たり半径
+     * @returns 衝突する場合 true
+     */
+    isRetainingWallBlocked(x: number, y: number, actorZ: number, radius: number): boolean {
+      if (!retainingWallGrid) return false;
+      const key = gridKey(Math.floor(x / VIADUCT_GRID_METERS), Math.floor(y / VIADUCT_GRID_METERS));
+      const limit = radius + 0.15;
+      return hitsRetainingWallList(retainingWallGrid.get(key), x, y, actorZ, limit * limit);
+    },
+    /**
+     * 指定矩形範囲に近接する道路ギャップ擁壁を返す
+     * @param minX 最小 X
+     * @param maxX 最大 X
+     * @param minY 最小 Y
+     * @param maxY 最大 Y
+     * @returns 擁壁配列
+     */
+    getRetainingWallsNear(minX: number, maxX: number, minY: number, maxY: number): RetainingWallDescriptor[] {
+      return collectRetainingWallsInRect(retainingWallGrid, minX, maxX, minY, maxY);
     },
     /**
      * 指定座標がいずれかの路面三角形に含まれるか（早期終了版）
@@ -537,6 +672,7 @@ function projectSurfaces(project: WalkProject): CacheEntry {
     road.viaductBarriers,
     road.viaductPillars,
     padHeightAt,
+    road.retainingWalls,
   );
   const roadOnly = buildWalkSurfaceIndex([road.layer1RoadVertices], terrain);
   const sidewalk = buildWalkSurfaceIndex([road.layer1SidewalkVertices], terrain);

@@ -58,7 +58,7 @@ export class TrafficDriving {
     ai.stateTimer = Math.max(0, ai.stateTimer - dt);
     if (ai.stopLineCooldown > 0) ai.stopLineCooldown = Math.max(0, ai.stopLineCooldown - dt);
 
-    if (this.shouldSkipNormalAiDrive(v)) {
+    if (this.shouldSkipNormalAiDrive(v, dt)) {
       return;
     }
     if (this.handleSpecialAiStates(v, dt)) {
@@ -86,11 +86,20 @@ export class TrafficDriving {
    * 概要: 炎上時の降車、衝突反作用中の慣性維持、警察追跡の委譲を判定する
    * 理由: 事前ガードをまとめて updateNpcVehicle の複雑度を下げるため
    * @param v - NPC車両
+   * @param dt - 経過時間（秒）
    * @returns このフレームの更新を終了すべきなら true
    */
-  private shouldSkipNormalAiDrive(v: VehicleActor): boolean {
+  private shouldSkipNormalAiDrive(v: VehicleActor, dt: number): boolean {
     const ai = v.aiDriver;
     if (!ai) return true;
+    if ((ai.boardingDoorTimer ?? 0) > 0) {
+      ai.boardingDoorTimer = Math.max(0, (ai.boardingDoorTimer ?? 0) - dt);
+      v.throttleActive = false;
+      v.braking = true;
+      v.vx *= 0.7;
+      v.vy *= 0.7;
+      return true;
+    }
     if (isVehicleBurningOut(v)) {
       // 耐久度 0 で炎上した車両は操作できない。運転手は逃げ出す（visual_update_daytime_tokyo_spec §8.4）
       if (!ai.stayInCar) this.manager.pedManager.ejectDriverAsPedestrian(v, 'flee', null);

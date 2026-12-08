@@ -431,7 +431,14 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
       z.car_density = 0;
     }
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const weaponPk = { id: 'pk_test_respawn', x: p1.x + 20, y: p1.y, kind: 'weapon' as const, weaponId: 'smg' as const, respawnTimer: 0 };
+    const weaponPk = {
+      id: 'pk_test_respawn',
+      x: p1.x + 20,
+      y: p1.y,
+      kind: 'weapon' as const,
+      weaponId: 'smg' as const,
+      respawnTimer: 0,
+    };
     world.pickups.push(weaponPk);
     expect(weaponPk).toBeDefined();
 

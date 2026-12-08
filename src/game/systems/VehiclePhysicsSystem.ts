@@ -224,16 +224,64 @@ export class VehiclePhysicsSystem {
     const moveDist = Math.hypot(v.vx * dt, v.vy * dt);
     const subSteps = Math.min(8, Math.max(1, Math.ceil(moveDist / 0.5)));
     const subDt = dt / subSteps;
+    const stepDist = moveDist / subSteps;
     for (let s = 0; s < subSteps; s++) {
+      const prevX = v.x;
+      const prevY = v.y;
+      const prevZ = v.z;
       v.x += v.vx * subDt;
       v.y += v.vy * subDt;
       if (v.vz === 0) {
-        const subGroundZ = this.world.getGroundElevationAt(v.x, v.y, v.z);
-        if (v.z <= subGroundZ + 0.05) v.z = subGroundZ;
+        this.applyVehicleSlopeOrJump(v, prevX, prevY, prevZ, stepDist, subDt);
       }
       this.buildingCollider.clampPlayerVehicleToBounds(v);
       this.resolveVehicleBuildingCollisions(v);
     }
+  }
+
+  /**
+   * 車両1サブステップ移動時のスロープ追従および頂上・段差からのジャンプ発進を判定する
+   * @param v 対象車両
+   * @param prevX 移動前 X
+   * @param prevY 移動前 Y
+   * @param prevZ 移動前 Z
+   * @param stepDist サブステップ移動距離 [m]
+   * @param subDt サブステップ時間 [s]
+   */
+  private applyVehicleSlopeOrJump(
+    v: VehicleActor,
+    prevX: number,
+    prevY: number,
+    prevZ: number,
+    stepDist: number,
+    subDt: number,
+  ): void {
+    const subGroundZ = this.world.getGroundElevationAt(v.x, v.y, v.z);
+    if (subGroundZ >= prevZ) {
+      v.z = subGroundZ;
+      return;
+    }
+    const drop = prevZ - subGroundZ;
+    const maxContinuousDrop = stepDist * 1.6 + 0.08;
+    if (drop > maxContinuousDrop || stepDist <= 1e-4) {
+      return;
+    }
+    const dirX = (v.vx * subDt) / stepDist;
+    const dirY = (v.vy * subDt) / stepDist;
+    const probeDist = 0.6;
+    const backZ = this.world.getGroundElevationAt(prevX - dirX * probeDist, prevY - dirY * probeDist, prevZ);
+    const climbSlope = (prevZ - backZ) / probeDist;
+    const speed = Math.hypot(v.vx, v.vy);
+    // 上り坂を高速で登り切って頂上を越えた場合は上向き慣性でジャンプ発進する
+    if (speed >= 6.0 && climbSlope > 0.12) {
+      v.vz = Math.min(18, speed * climbSlope * 0.85);
+      return;
+    }
+    // 高速走行中に平地・緩斜面から急な下り勾配へ飛び出した場合は空中に放り出す
+    if (speed >= 18.0 && climbSlope >= -0.05 && drop / stepDist > 0.45) {
+      return;
+    }
+    v.z = subGroundZ;
   }
 
   /**

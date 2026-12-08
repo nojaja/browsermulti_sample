@@ -258,12 +258,7 @@ describe('のぼり旗・日除けの描画（§9.2）', () => {
      */
     const count = async (streetDressing: boolean): Promise<Map<string, number>> => {
       const group = new THREE.Group();
-      await populateV3SceneGroup(
-        group,
-        project,
-        { version: '1.0', items: {} },
-        { includePickupMarkers: false, streetDressing },
-      );
+      await populateV3SceneGroup(group, project, { includePickupMarkers: false, streetDressing });
       const names = new Map<string, number>();
       group.traverse((o) => {
         if (o.name) names.set(o.name, (names.get(o.name) ?? 0) + 1);
