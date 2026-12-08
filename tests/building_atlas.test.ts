@@ -9,6 +9,8 @@ import {
   ensureGrassClumpSource,
   generateAllBuildingAtlas,
   generateGrassShellTexture,
+  isWindowPixel,
+  WINDOW_GLOW_MODULES,
 } from '../scripts/building_atlas.mjs';
 import { generateAllTerrainTextures } from '../scripts/terrain_textures.mjs';
 
@@ -98,4 +100,45 @@ describe('建物モジュール 4面図 → テクスチャアトラスパイプ
     expect(png.width).toBe(16 * 32);
     expect(png.height).toBe(32);
   });
+
+  it('日本都市向けの商業全面ガラス・オフィス庇モジュールが窓マスク対象として生成され、濃紺窓を含む', () => {
+    expect(BUILDING_MODULE_IDS).toContain('mid_commercial_glass');
+    expect(BUILDING_MODULE_IDS).toContain('mid_office_ribbon');
+    expect(WINDOW_GLOW_MODULES.has('mid_commercial_glass')).toBe(true);
+    expect(WINDOW_GLOW_MODULES.has('mid_office_ribbon')).toBe(true);
+
+    const tmp = createTempDir();
+    const bldgSrc = path.join(tmp, 'buildings');
+    ensureDefaultBuildingSources(bldgSrc);
+
+    for (const id of ['mid_office', 'mid_office_ribbon', 'mid_commercial_glass', 'mid_apartment']) {
+      const png = PNG.sync.read(fs.readFileSync(path.join(bldgSrc, id, `${id}_4view.png`)));
+      const stats = measureWindowPixels(png);
+      expect(stats.count).toBeGreaterThanOrEqual(100);
+      if (id === 'mid_office' || id === 'mid_office_ribbon' || id === 'mid_apartment') {
+        expect(stats.avgRed).toBeLessThanOrEqual(85);
+      }
+    }
+  });
 });
+
+/**
+ * 4面図 PNG 内の窓ピクセル数と赤チャンネル平均値を計測する
+ * @param png PNG 画像
+ * @returns 窓ピクセル数と赤チャンネル平均値
+ */
+function measureWindowPixels(png: PNG): { count: number; avgRed: number } {
+  let count = 0;
+  let sumRed = 0;
+  for (let i = 0; i < png.data.length; i += 4) {
+    const r = png.data[i];
+    const g = png.data[i + 1];
+    const b = png.data[i + 2];
+    const a = png.data[i + 3];
+    if (isWindowPixel(r, g, b, a)) {
+      count++;
+      sumRed += r;
+    }
+  }
+  return { count, avgRed: count > 0 ? sumRed / count : 255 };
+}

@@ -321,13 +321,13 @@ const ROOF_WEIGHTS: Record<BuildingKind, WeightedOption<RoofShape>[]> = {
 };
 
 const BUILDING_PALETTES: Record<BuildingKind, number[]> = {
-  office_building: [0x94a3b8, 0x93c5fd, 0xa5b4fc, 0xcbd5e1, 0x7dd3fc],
-  commercial_building: [0xe2e8f0, 0xfde68a, 0xfca5a5, 0xbae6fd, 0xd8b4fe],
-  apartment_building: [0xe7e5e4, 0xfef3c7, 0xdbeafe, 0xd6d3d1],
-  mansion_building: [0xd6d3d1, 0xcbd5e1, 0xfde68a, 0xe2e8f0],
+  office_building: [0xe6e8eb, 0xd4d8de, 0xc0c6ce, 0xa8b0ba, 0xdadce0],
+  commercial_building: [0xf0f1f3, 0xe4e6e9, 0xdce0e5, 0xe7e7e7, 0xd8dde4],
+  apartment_building: [0xe7e4dc, 0xdcd7cd, 0xcfcac0, 0xd4d4d8],
+  mansion_building: [0xe6e2da, 0xd6cfc4, 0xc6bdb0, 0xdcdad6, 0xbeb2a4, 0xd2cac2],
   warehouse: [0x9ca3af, 0x94a3b8, 0x64748b, 0xa8a29e],
   detached_house: [0xfef9c3, 0xfde68a, 0xe7e5e4, 0xdbf4ff, 0xfecdd3],
-  station_complex: [0xe2e8f0, 0xcbd5e1, 0x93c5fd, 0xfde68a],
+  station_complex: [0xe2e8f0, 0xcbd5e1, 0xd4d8de, 0xe6e2da],
 };
 
 const ROOF_COLORS: Record<RoofShape, number[]> = {
@@ -491,6 +491,21 @@ const OFFICE_TOWER_MOD = 5;
 const OFFICE_TOWER_EXTRA_FLOORS = 4;
 
 /**
+ * 建物の種別とハッシュから中層階のモジュールIDを決める
+ * @param kind 建物種別
+ * @param hash ハッシュ値
+ * @returns モジュール ID
+ */
+function resolveMidModuleId(kind: BuildingKind, hash: number): string {
+  if (kind === 'office_building') return (hash >> 3) % 3 === 0 ? 'mid_office_ribbon' : 'mid_office';
+  if (kind === 'commercial_building') return (hash >> 3) % 2 === 0 ? 'mid_commercial_glass' : 'mid_office';
+  if (kind === 'station_complex') return 'mid_office';
+  if (kind === 'mansion_building' || kind === 'apartment_building') return 'mid_apartment';
+  if (kind === 'warehouse') return 'mid_warehouse';
+  return 'mid_house';
+}
+
+/**
  * 建物の種別と高さ倍率から中層階の階数・モジュールIDを決める
  * @param kind 建物種別
  * @param heightMultiplier 高さ倍率
@@ -499,23 +514,18 @@ const OFFICE_TOWER_EXTRA_FLOORS = 4;
  */
 function resolveMidSpec(kind: BuildingKind, heightMultiplier: number, hash: number): { floors: number; moduleId: string } {
   const mult = Math.max(0.5, Math.min(2.5, heightMultiplier));
+  const moduleId = resolveMidModuleId(kind, hash);
   if (kind === 'office_building') {
     const tower = Math.floor(hash / 7) % OFFICE_TOWER_MOD === 0 ? OFFICE_TOWER_EXTRA_FLOORS : 0;
-    return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)) + tower, moduleId: 'mid_office' };
+    return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)) + tower, moduleId };
   }
-  if (kind === 'commercial_building' || kind === 'station_complex') {
-    return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_office' };
+  if (kind === 'commercial_building' || kind === 'station_complex' || kind === 'mansion_building') {
+    return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId };
   }
-  if (kind === 'mansion_building') {
-    return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId: 'mid_apartment' };
+  if (kind === 'apartment_building' || kind === 'warehouse') {
+    return { floors: 1, moduleId };
   }
-  if (kind === 'apartment_building') {
-    return { floors: 1, moduleId: 'mid_apartment' };
-  }
-  if (kind === 'warehouse') {
-    return { floors: 1, moduleId: 'mid_warehouse' };
-  }
-  return { floors: hash % 2 === 0 ? 1 : 0, moduleId: 'mid_house' };
+  return { floors: hash % 2 === 0 ? 1 : 0, moduleId };
 }
 
 /**

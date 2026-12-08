@@ -25,6 +25,7 @@ import {
   type VfxEventsPayload,
   type WorldSyncPayload,
 } from '../net/PeerSync';
+import type { ReplayRecorder } from '../net/ReplayRecorder';
 import type { PeerMessageChannel } from '../net/RoomSignaling';
 import { parseMatchSeedMessage } from '../net/SeedSync';
 import type { FloatingScorePool } from '../ui/FloatingScorePool';
@@ -70,6 +71,8 @@ export interface MatchNetContext {
   showTitleScreen: () => void;
   showGuestJoinScreen: (prefillRoomId: string, alreadyConnected: boolean) => void;
   showResultScreen: () => void;
+  /** 記録中のリプレイ（隠しモードで記録 ON のホストのみ。replay_and_free_camera_spec §2.2） */
+  getReplayRecorder?: () => ReplayRecorder | null;
 }
 
 /**
@@ -115,9 +118,11 @@ export class MatchNetBridge {
         isBot: false,
         colorIndex: joinedPlayer.colorIndex,
       };
+      const joinedMsg = JSON.stringify({ type: 'player_joined', player: joinedInfo });
+      this.recorder()?.recordEvent(joinedMsg);
       for (const other of hostSessions) {
         if (other !== hostSession && other.session.eventChannel.readyState === 'open') {
-          other.session.eventChannel.send(JSON.stringify({ type: 'player_joined', player: joinedInfo }));
+          other.session.eventChannel.send(joinedMsg);
         }
       }
     }
@@ -534,6 +539,8 @@ export class MatchNetBridge {
    */
   sendToOpenGuests(payload: Record<string, unknown>, excludePeerId?: string): void {
     const serialized = JSON.stringify(payload);
+    // 全員宛ての送信は、観戦ゲストが受け取るものとして除外先に関係なく記録する
+    this.recorder()?.recordEvent(serialized);
     for (const hs of this.ctx.getHostSessions()) {
       if (hs.peerId !== excludePeerId && hs.session.eventChannel.readyState === 'open') {
         hs.session.eventChannel.send(serialized);
@@ -548,7 +555,8 @@ export class MatchNetBridge {
   broadcastPeriodicHostSync(tickCounter: number): void {
     const world = this.ctx.getWorld();
     const hostSessions = this.ctx.getHostSessions();
-    if (!world || hostSessions.length === 0) return;
+    const recorder = this.recorder();
+    if (!world || (hostSessions.length === 0 && !recorder)) return;
     if (tickCounter % 3 === 0) {
       this.broadcastSnapshots(tickCounter);
     }
@@ -558,12 +566,21 @@ export class MatchNetBridge {
     if (tickCounter % 12 === 0) {
       const coords = Array.from(world.players.values()).map((pl) => ({ x: pl.x, y: pl.y }));
       const pkt = encodeRadarPositionsPacket(coords);
+      recorder?.recordState(pkt);
       for (const hs of hostSessions) {
         if (hs.session.stateChannel.readyState === 'open') {
           hs.session.stateChannel.send(pkt);
         }
       }
     }
+  }
+
+  /**
+   * 記録中のリプレイ
+   * @returns 記録中なら記録、そうでなければ null
+   */
+  private recorder(): ReplayRecorder | null {
+    return this.ctx.getReplayRecorder?.() ?? null;
   }
 
   /**
@@ -574,6 +591,8 @@ export class MatchNetBridge {
     const world = this.ctx.getWorld();
     if (!world) return;
     const all = buildHostSnapshotEntities(world);
+    // 記録は全体を見る観戦ゲストと同じ AOI で絞らないスナップショット
+    this.recorder()?.recordState(encodeSnapshotPacket(tick, all));
     for (const hs of this.ctx.getHostSessions()) {
       if (hs.session.stateChannel.readyState !== 'open') continue;
       if (hs.isSpectator) {
