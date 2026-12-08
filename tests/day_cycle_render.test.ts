@@ -205,7 +205,7 @@ describe('時刻の見た目の計算と反映（§10.1・§10.6・§10.7。ゲ�
 });
 
 describe('夜の見え方の調整の配線（§10.11）', () => {
-  const game = fs.readFileSync('src/app/GameApp.ts', 'utf8');
+  const game = `${fs.readFileSync('src/app/GameApp.ts', 'utf8')}\n${fs.readFileSync('src/app/screens/SettingsAndResultScreens.ts', 'utf8')}`;
   const storage = fs.readFileSync('src/app/StorageService.ts', 'utf8');
 
   it('設定画面に 5 つのスライダーを置き、動かしたら時刻の見た目を強制的に反映し直して保存する', () => {

@@ -1,12 +1,35 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/app/GameApp';
-import { type GameSettings, type HostLobbySettings, StorageService } from '../src/app/StorageService';
-import type { LobbyMatchSettings } from '../src/net/LobbyState';
+import { type HostLobbySettings, StorageService } from '../src/app/StorageService';
+import {
+  buildLobbyOverlayHtml,
+  handleGuestHostDisconnected,
+  type LobbyScreenContext,
+  readBaseSetupValues,
+  readHostLobbySettings,
+  renderLobbyInviteCard,
+} from '../src/app/screens/LobbyScreens';
+import { buildSettingsHtml } from '../src/app/screens/SettingsAndResultScreens';
+import type { LobbyRoomPanel } from '../src/ui/LobbyRoomPanel';
 
-const GAME_APP_PATH = 'src/app/GameApp.ts';
+const APP_SOURCE_PATHS = [
+  'src/app/GameApp.ts',
+  'src/app/MatchHudUpdater.ts',
+  'src/app/screens/LobbyScreens.ts',
+  'src/app/screens/SettingsAndResultScreens.ts',
+  'src/app/MatchNetBridge.ts',
+];
+
+/**
+ * アプリケーション層の関連ソースを連結して読み込む（仕様準拠検査用）
+ * @returns 連結済みソースコード文字列
+ */
+function readAppSources(): string {
+  return APP_SOURCE_PATHS.map((p) => readFileSync(resolve(process.cwd(), p), 'utf8')).join('\n');
+}
 const APP_ROOT_HTML = '<div id="app"></div>';
 
 describe('ホスト設定永続化・再戦時ホストロビー遷移・参照モード表示', () => {
@@ -20,7 +43,7 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
   });
 
   it('GameApp.ts のリザルト画面・ロビーUI・テキスト入力・スマホ縦画面90度回転表示が新仕様に準拠している', () => {
-    const src = readFileSync(resolve(process.cwd(), GAME_APP_PATH), 'utf8');
+    const src = readAppSources();
     const css = readFileSync(resolve(process.cwd(), 'src/ui/styles.css'), 'utf8');
 
     // 名前変更ボタンを廃止し、フォーカスアウト (blur) で反映
@@ -71,12 +94,6 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
       document.body.innerHTML = '';
     });
 
-    type LobbyApi = {
-      buildLobbyOverlayHtml: (host: boolean, initial: HostLobbySettings, hostName: string) => string;
-      readBaseSetupValues: (ov: HTMLDivElement) => { startTime: string };
-      readHostLobbySettings: (ov: HTMLDivElement) => LobbyMatchSettings;
-      buildSettingsHtml: (s: GameSettings) => string;
-    };
     const initial: HostLobbySettings = {
       mapId: 'shibuya',
       mode: 'points',
@@ -91,32 +108,42 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
     };
 
     it.each([false, true])('ホスト=%s の画面に 朝・昼・夜・なし の「開始時間」があり、保存値を選ぶ', (host) => {
-      const app = new GameApp(document.getElementById('app')!) as unknown as LobbyApi;
+      const app = new GameApp(document.getElementById('app')!) as unknown as {
+        buildLobbyScreenContext: () => LobbyScreenContext;
+        buildKeyControlsHelpHtml: () => string;
+      };
       const ov = document.createElement('div');
-      ov.innerHTML = app.buildLobbyOverlayHtml(host, initial, 'Host');
+      ov.innerHTML = buildLobbyOverlayHtml(host, initial, 'Host', app.buildKeyControlsHelpHtml());
       const sel = ov.querySelector('#sel-start-time') as HTMLSelectElement | null;
       expect(sel).not.toBeNull();
       expect(sel!.closest('.field')!.querySelector('label')!.textContent).toBe('開始時間');
       expect(Array.from(sel!.options).map((o) => o.value)).toEqual(['none', 'morning', 'noon', 'night']);
       expect(sel!.value).toBe('night');
       sel!.value = 'morning';
-      expect(app.readBaseSetupValues(ov as HTMLDivElement).startTime).toBe('morning');
-      if (host) expect(app.readHostLobbySettings(ov as HTMLDivElement).startTime).toBe('morning');
+      expect(readBaseSetupValues(ov as HTMLDivElement).startTime).toBe('morning');
+      if (host)
+        expect(readHostLobbySettings(ov as HTMLDivElement, app.buildLobbyScreenContext()).startTime).toBe('morning');
     });
 
     it('保存値が無ければ「なし（昼固定）」を選ぶ', () => {
-      const app = new GameApp(document.getElementById('app')!) as unknown as LobbyApi;
+      const app = new GameApp(document.getElementById('app')!) as unknown as {
+        buildKeyControlsHelpHtml: () => string;
+      };
       const ov = document.createElement('div');
-      ov.innerHTML = app.buildLobbyOverlayHtml(false, { ...initial, startTime: undefined }, 'Host');
+      ov.innerHTML = buildLobbyOverlayHtml(
+        false,
+        { ...initial, startTime: undefined },
+        'Host',
+        app.buildKeyControlsHelpHtml(),
+      );
       expect((ov.querySelector('#sel-start-time') as HTMLSelectElement).value).toBe('none');
     });
 
     it('ゲーム中の設定画面には開始時間を置かず、試合の設定（MatchConfig.startTime）でゲストへ送る', () => {
-      const app = new GameApp(document.getElementById('app')!) as unknown as LobbyApi;
-      const html = app.buildSettingsHtml(new StorageService().loadSettings());
+      const html = buildSettingsHtml(new StorageService().loadSettings());
       expect(html).not.toContain('開始時間');
       expect(html).not.toContain('sel-start');
-      const src = readFileSync(resolve(process.cwd(), GAME_APP_PATH), 'utf8');
+      const src = readAppSources();
       expect(src).toContain('maxWantedLevel: 4, startTime }');
       expect(src).toContain('this.matchStartTime = config.startTime');
     });
@@ -133,14 +160,12 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
     });
 
     it('ルームIDは***固定表示＋横に表示ボタン、下にIDコピー/URLコピー/QRコードが並び、新しいルームID生成ボタンが削除されている', async () => {
-      const src = readFileSync(resolve(process.cwd(), GAME_APP_PATH), 'utf8');
+      const src = readAppSources();
       expect(src).not.toContain('btn-gen-invite');
       expect(src).not.toContain('新しいルームIDを生成');
       expect(src).toContain('ルームを解散');
       expect(src).toContain('タイトルへ戻る');
 
-      const container = document.getElementById('app')!;
-      const app = new GameApp(container);
       const out = document.createElement('div');
       document.body.appendChild(out);
 
@@ -150,11 +175,7 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
         value: { writeText: writeTextSpy },
       });
 
-      (
-        app as unknown as {
-          renderLobbyInviteCard: (el: HTMLDivElement, roomId: string, url: string, qrDataUrl: string) => void;
-        }
-      ).renderLobbyInviteCard(out, 'K7M2P9', 'https://example.com/#room=K7M2P9', 'data:image/png;base64,AAA');
+      renderLobbyInviteCard(out, 'K7M2P9', 'https://example.com/#room=K7M2P9', 'data:image/png;base64,AAA');
 
       // 1. ルームIDは固定表示でデフォルト '******'（*マスク）、横に表示ボタンがある
       const roomIdInput = out.querySelector('#inp-room-id-out') as HTMLInputElement | null;
@@ -235,12 +256,8 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
       const app = new GameApp(container);
       const internal = app as unknown as {
         showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void;
-        handleGuestHostDisconnected: (
-          statusEl: HTMLDivElement,
-          joinBtn: HTMLButtonElement,
-          roomInput: HTMLInputElement,
-        ) => void;
-        lobbyPanel: { getMessages: () => Array<{ text: string; isSystem?: boolean }> } | null;
+        buildLobbyScreenContext: () => LobbyScreenContext;
+        lobbyPanel: LobbyRoomPanel | null;
       };
 
       internal.showGuestJoinScreen('K7M2P9', true);
@@ -249,7 +266,13 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
       const roomInput = container.querySelector('#inp-room-id') as HTMLInputElement;
       expect(joinBtn.hidden).toBe(true);
 
-      internal.handleGuestHostDisconnected(statusEl, joinBtn, roomInput);
+      handleGuestHostDisconnected(
+        internal.buildLobbyScreenContext(),
+        internal.lobbyPanel!,
+        statusEl,
+        joinBtn,
+        roomInput,
+      );
 
       expect(statusEl.textContent).toContain('ホストから切断されました');
       const msgs = internal.lobbyPanel!.getMessages();
