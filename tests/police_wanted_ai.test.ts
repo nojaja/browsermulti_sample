@@ -3,8 +3,8 @@ import { WANTED_LEVELS } from '../src/game/constants';
 import type { WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
-import { createShibuyaTestWorld } from './helpers/testMapProject';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 /**
  * 街区内部の安全タイル中心座標検索
@@ -156,7 +156,6 @@ function findRoadTileFarFrom(
   }
   return null;
 }
-
 
 /**
  * テスト用ワールド生成
@@ -687,4 +686,3 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     expect(cop1.isAnchorPinning || cop2.isAnchorPinning || swat.isAnchorPinning).toBe(true);
   });
 });
-

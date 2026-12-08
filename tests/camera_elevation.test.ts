@@ -61,7 +61,7 @@ function groundGroup(): THREE.Group {
  * @returns チャンクごとの頂点
  */
 function buildPreviewSceneDescriptorTerrain(): Float32Array[] {
-  return buildPreviewSceneDescriptor(project as NonNullable<typeof project>, { items: {} } as never).terrainVertices;
+  return buildPreviewSceneDescriptor(project as NonNullable<typeof project>).terrainVertices;
 }
 
 /** 坂道・高台の地点 */

@@ -118,14 +118,18 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
     expect(fake.fetched.filter((u) => u.includes('radio_kirakira'))).toHaveLength(1);
     /** @returns 現在ループ再生中の音源一覧 */
     const playing = () => (fake?.sources ?? []).filter((s) => s.started && !s.stopped && s.loop);
-    expect(playing().some((s) => s.buffer?.url === RADIO_STATIC_URL)).toBe(true);
+    // 読み込み中はワンショットSEではなくプロシージャル生成されたシームレスノイズバッファをループ再生する
+    const staticSources = playing().filter((s) => s.buffer && s.buffer.url === undefined);
+    expect(staticSources.length).toBeGreaterThan(0);
+    expect(playing().some((s) => s.buffer?.url === RADIO_STATIC_URL)).toBe(false);
     expect(playing().some((s) => s.buffer?.url?.includes('radio_kirakira'))).toBe(false);
 
     fake.release('assets/bgm/radio_kirakira.ogg');
     await flushPromises();
     audio.updateEngine(true, 10, 1, 0.016, 'sedan');
     expect(playing().some((s) => s.buffer?.url?.includes('radio_kirakira'))).toBe(true);
-    expect(playing().some((s) => s.buffer?.url === RADIO_STATIC_URL)).toBe(false);
+    // ロード待ちノイズのループソースは停止される
+    expect(staticSources.every((s) => s.stopped)).toBe(true);
   });
 
   it('車両 BGM は聞こえる距離に入ったら取得して、読み込み後に距離に応じた音量でループ再生する', async () => {

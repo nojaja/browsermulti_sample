@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateDefaultWorldObjects } from '../domain/placement/objects';
-import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
 import { collectTrafficSignalJunctions } from '../domain/road/trafficSignals';
-import type { AssetManifest, MapEdge, MapNode, MapProject } from '../domain/schema/mapSchema';
-import { buildPreviewSceneDescriptor, compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
+import type { MapEdge, MapNode, MapProject } from '../domain/schema/mapSchema';
+import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 
 /**
  * テスト用の十字路プロジェクトを作成する
@@ -81,35 +80,11 @@ describe('信号機のプロシージャル生成化と配置物レイヤー廃�
     expect(collectTrafficSignalJunctions(projViaduct.nodes, projViaduct.edges)).toHaveLength(0);
   });
 
-  it('buildRoadNetworkGeometry と compileV3ProjectToCityMap は同じ信号交差点ロジックでプロップと trafficLightZones を生成する', () => {
+  it('planSignalPoles と compileV3ProjectToCityMap は同じ信号交差点ロジックでプロシージャル信号柱と trafficLightZones を生成する', () => {
     const proj = createJunctionProject(undefined);
-    const road = buildRoadNetworkGeometry(proj.nodes, proj.edges, proj.terrainCells, 2);
-    expect(road.layer4PropPlacements.filter((p) => p.assetId === 'traffic_light_standard')).toHaveLength(4);
-
     const cityMap = compileV3ProjectToCityMap(proj, 'shibuya');
     expect(cityMap.trafficLightZones).toHaveLength(1);
     expect(cityMap.trafficLightZones[0].x).toBe(100);
     expect(cityMap.trafficLightZones[0].y).toBe(100);
-  });
-
-  it('buildPreviewSceneDescriptor は layer4PropPlacements の信号機モデルを modelInstances に含める', () => {
-    const proj = createJunctionProject(true);
-    const manifest: AssetManifest = {
-      version: '1.0',
-      items: {
-        traffic_light_standard: {
-          assetId: 'traffic_light_standard',
-          renderMode: 'mesh_3d' as const,
-          modelPath: 'models/traffic_light_standard.glb',
-          boundsMeters: [0.6, 4.5, 0.6] as [number, number, number],
-          spanBlocks: [1, 1] as [number, number],
-          previewColor: '#f97316',
-          sourceHash: 'test',
-        },
-      },
-    };
-    const desc = buildPreviewSceneDescriptor(proj, manifest);
-    const tlModels = desc.modelInstances.filter((m) => m.assetId === 'traffic_light_standard');
-    expect(tlModels).toHaveLength(4);
   });
 });

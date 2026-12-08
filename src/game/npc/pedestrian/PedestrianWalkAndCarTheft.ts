@@ -242,6 +242,7 @@ export class PedestrianWalkAndCarTheft {
     } else if (targetCar.driverId) {
       this.world.forceExitVehicle(targetCar.driverId, 2.0);
     }
+    targetCar.doorTimer = Math.max(targetCar.doorTimer, 0.6);
     const thiefRoutePoints = this.buildRandomGraphRouteFrom(targetCar.x, targetCar.y);
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
@@ -256,6 +257,7 @@ export class PedestrianWalkAndCarTheft {
       isAggressivePersonality: true,
       isDummyTraffic: false,
       stateTimer: 45.0,
+      boardingDoorTimer: 0.6,
       stopLineCooldown: 0,
       lastTileKey: '',
       threatSearch: 'none',

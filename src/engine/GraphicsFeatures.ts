@@ -106,7 +106,7 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     japaneseSignals: true,
     windowGlow: true,
     neonLights: true,
-    vehicleLightPools: false,
+    vehicleLightPools: true,
     searchlight: true,
     pigeons: false,
     streetLights: true,

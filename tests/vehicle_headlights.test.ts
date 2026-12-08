@@ -63,11 +63,17 @@ describe('ヘッドライトの点灯状態（visual_update_daytime_tokyo_spec �
     expect(vehicleHeadlightMode(car('p1', false, FLASHER), 12, p * 0.5)).toBe('small');
   });
 
-  it('状態ごとの見た目: 前照灯の発光・前方照射の有無と長さ・強さ・テールの照り返し', () => {
-    expect(HEADLIGHT_MODE_LOOK.off).toEqual({ lens: 0, head: false, headLength: 1, headGain: 1, tail: 0 });
-    expect(HEADLIGHT_MODE_LOOK.small).toEqual({ lens: 0.3, head: false, headLength: 1, headGain: 1, tail: 0.5 });
-    expect(HEADLIGHT_MODE_LOOK.low).toEqual({ lens: 0.72, head: true, headLength: 1, headGain: 1, tail: 1 });
-    expect(HEADLIGHT_MODE_LOOK.high).toEqual({ lens: 1, head: true, headLength: 1.6, headGain: 1.5, tail: 1 });
+  it('状態ごとの見た目: 前方照射の有無と長さ・横幅・強さ・テールの照り返し', () => {
+    expect(HEADLIGHT_MODE_LOOK.off).toEqual({ head: false, headLength: 1, headWidth: 1, headGain: 1, tail: 0 });
+    expect(HEADLIGHT_MODE_LOOK.small).toEqual({
+      head: true,
+      headLength: 0.2,
+      headWidth: 0.16,
+      headGain: 0.15,
+      tail: 0.5,
+    });
+    expect(HEADLIGHT_MODE_LOOK.low).toEqual({ head: true, headLength: 1, headWidth: 0.75, headGain: 1, tail: 1 });
+    expect(HEADLIGHT_MODE_LOOK.high).toEqual({ head: true, headLength: 1.6, headWidth: 0.85, headGain: 1.5, tail: 1 });
   });
 });
 
@@ -75,17 +81,18 @@ describe('ヘッドライトの点灯状態の配線（§10.4）', () => {
   const ssr =
     fs.readFileSync('src/engine/SpriteStackRenderer.ts', 'utf8') +
     fs.readFileSync('src/engine/renderer/VehicleStackVisuals.ts', 'utf8');
+  const pool = fs.readFileSync('src/engine/VehicleLightPoolRenderer.ts', 'utf8');
   const game = fs.readFileSync('src/app/GameApp.ts', 'utf8');
 
-  it('前照灯の円錐（光条のボリューム）は作らず、前照灯の発光を点灯状態で変える', () => {
+  it('車体の扇状グレアや円錐は作らず、路面照射で点灯状態を切り替える', () => {
     expect(ssr).not.toContain('ConeGeometry');
     expect(ssr).not.toContain('HEADLIGHT_CONE');
-    expect(ssr).toContain('vehicleHeadlightMode(');
-    expect(ssr).toContain('HEADLIGHT_MODE_LOOK[');
+    expect(ssr).not.toContain('getHeadlightFanGeometry');
+    expect(pool).toContain('vehicleHeadlightMode(');
+    expect(pool).toContain('HEADLIGHT_MODE_LOOK[');
   });
 
-  it('ゲーム本体は時刻を車両の描画と路面照射へ渡す', () => {
-    expect(game).toContain('this.spriteRenderer?.setDayHours(this.dayClockHours)');
+  it('ゲーム本体は時刻と日中の最小強さを車両の路面照射へ渡す', () => {
     expect(game).toMatch(/this\.vehicleLightPools\?\.update\([\s\S]*?this\.dayClockHours,\s*this\.world\.elapsedSec/);
   });
 });

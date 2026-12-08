@@ -7,7 +7,6 @@ import {
 } from '../domain/index';
 import { ROAD_WIDTH_METERS } from '../domain/road/profiles';
 import {
-  type AssetManifest,
   CHUNK_METERS,
   type MapProject,
 } from '../domain/schema/mapSchema';
@@ -220,10 +219,9 @@ export class MapEditorStore {
    * カメラ周辺 3x3 チャンクの 3D 簡易プレビューデータ（カラーボックス＋簡易道路リボン）を生成する
    * @param centerCx 中心チャンク X
    * @param centerCy 中心チャンク Y
-   * @param manifest アセットマニフェスト（寸法・色の参照元）
    * @returns 地形頂点・ボックス・道路リボン
    */
-  buildSimple3DPreview(centerCx: number, centerCy: number, manifest: AssetManifest): Simple3DPreviewSceneData {
+  buildSimple3DPreview(centerCx: number, centerCy: number): Simple3DPreviewSceneData {
     const chunks = this.buildPreviewChunks(centerCx, centerCy);
     const bounds: PreviewBounds = {
       minX: (centerCx - 1) * CHUNK_METERS,
@@ -233,7 +231,7 @@ export class MapEditorStore {
     };
     const boxes = [
       // 共通ドメイン resolveWorldObjects による統一オブジェクト出力（旧自動配置ビルは廃止）
-      ...this.buildObjectBoxes(bounds, manifest),
+      ...this.buildObjectBoxes(bounds),
     ];
     return { chunks, boxes, roadRibbons: this.buildRoadRibbons(bounds) };
   }
@@ -303,30 +301,13 @@ export class MapEditorStore {
   /**
    * 処理名: 配置オブジェクトのボックス化
    * @param bounds プレビュー範囲
-   * @param manifest アセットマニフェスト
-   * @returns 範囲内オブジェクトの小物・施設・アイテム・その他アセットボックス
+   * @returns 範囲内オブジェクトの小物・施設・アイテムボックス
    */
-  private buildObjectBoxes(bounds: PreviewBounds, manifest: AssetManifest): PreviewBox[] {
+  private buildObjectBoxes(bounds: PreviewBounds): PreviewBox[] {
     return resolveWorldObjects(this.project)
       .filter((obj) => inBounds(bounds, obj.x, obj.y))
       .map((obj) => {
         const z = obj.heightMode === 'manual' ? obj.z : this.groundZ(obj.x, obj.y);
-        if (obj.kind === 'other_asset' && obj.assetId) {
-          const item = manifest.items[obj.assetId];
-          if (!item) {
-            throw new Error(`Asset not found in manifest: ${obj.assetId}`);
-          }
-          return {
-            x: obj.x,
-            y: obj.y,
-            z,
-            w: item.boundsMeters[0],
-            h: item.boundsMeters[1],
-            d: item.boundsMeters[2],
-            color: item.previewColor,
-            kind: 'building' as const,
-          };
-        }
         const isFacility = obj.kind === 'paint_shop' || obj.kind === 'crusher';
         return {
           x: obj.x,

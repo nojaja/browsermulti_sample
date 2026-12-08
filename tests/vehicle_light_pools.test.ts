@@ -4,6 +4,7 @@ import {
   HEAD_LIGHT_GAIN,
   HEAD_LIGHT_ORIGIN_INSET,
   HEAD_LIGHT_RGB,
+  HEADLIGHT_POOL_HALF_WIDTH,
   HEADLIGHT_POOL_LENGTH,
   TAIL_LIGHT_GAIN,
   TAIL_LIGHT_RGB,
@@ -21,7 +22,17 @@ import { type LightPoolVehicle, VehicleLightPoolRenderer } from '../src/engine/V
  * @returns 車両
  */
 function car(x: number, y: number, alive = true, driverId: string | null = 'npc'): LightPoolVehicle {
-  return { x, y, z: 1, angle: 0, isAlive: alive, spec: { lengthMeters: 4.4 }, driverId, honking: false, numericId: 1 };
+  return {
+    x,
+    y,
+    z: 1,
+    angle: 0,
+    isAlive: alive,
+    spec: { lengthMeters: 4.4, widthMeters: 2.0 },
+    driverId,
+    honking: false,
+    numericId: 1,
+  };
 }
 
 /** 夜の時刻 */
@@ -50,10 +61,11 @@ describe('ヘッドライト・テールランプの路面照射（visual_update
     expect(r.group.visible).toBe(false);
     r.update(vehicles, 0.8, 0, 0, NIGHT, 0);
     expect(r.group.visible).toBe(true);
-    expect(r.headMesh.count).toBe(2);
+    // 1 台あたり左右 2 灯配置のため 2 台で 4 インスタンス
+    expect(r.headMesh.count).toBe(4);
     expect(r.tailMesh.count).toBe(2);
     expect((r.headMesh.material as THREE.MeshBasicMaterial).opacity).toBeGreaterThan(0);
-    // 板は車両の前方（+X）、光の原点（前端から 1.4m 後ろ）から 16m、路面のすぐ上
+    // 板は車両の前方（+X）左右のライト位置（±0.6m）から 16m、路面のすぐ上
     const m = new THREE.Matrix4();
     const p = new THREE.Vector3();
     const q = new THREE.Quaternion();
@@ -61,9 +73,14 @@ describe('ヘッドライト・テールランプの路面照射（visual_update
     r.headMesh.getMatrixAt(0, m);
     m.decompose(p, q, s);
     expect(p.x).toBeCloseTo(2.2 - HEAD_LIGHT_ORIGIN_INSET + HEADLIGHT_POOL_LENGTH / 2, 6);
+    expect(p.z).toBeCloseTo(-0.6, 6);
     expect(p.y).toBeGreaterThan(1);
     expect(p.y).toBeLessThan(1.2);
     expect(s.x).toBeCloseTo(HEADLIGHT_POOL_LENGTH, 6);
+    expect(s.z).toBeCloseTo(HEADLIGHT_POOL_HALF_WIDTH * 2 * HEADLIGHT_MODE_LOOK.low.headWidth, 6);
+    r.headMesh.getMatrixAt(1, m);
+    m.decompose(p, q, s);
+    expect(p.z).toBeCloseTo(0.6, 6);
     r.dispose();
   });
 
@@ -85,21 +102,32 @@ describe('ヘッドライト・テールランプの路面照射（visual_update
   it('上限を超える車両は置かない（インスタンスの数を超えない）', () => {
     const r = new VehicleLightPoolRenderer(2);
     r.update([car(0, 0), car(1, 0), car(2, 0)], 1, 0, 0, NIGHT, 0);
-    expect(r.headMesh.count).toBe(2);
+    expect(r.tailMesh.count).toBe(2);
+    expect(r.headMesh.count).toBe(4);
     r.dispose();
   });
 
-  it('点灯状態（§10.4）: 運転者のいない車両は灯さず、スモールはテールだけ（× 0.5）、ハイビームは前方を 1.6 倍に伸ばし 1.5 倍明るく', () => {
+  it('点灯状態（§10.4）: 運転者のいない車両は灯さず、スモールは前方を狭く短く弱く照らし、ハイビームは前方を 1.6 倍に伸ばし 1.5 倍明るく', () => {
     const r = new VehicleLightPoolRenderer(8);
     const c = new THREE.Color();
     // 乗っていない車両は置かない
     r.update([car(0, 0, true, null)], 1, 0, 0, NIGHT, 0);
     expect(r.headMesh.count).toBe(0);
     expect(r.tailMesh.count).toBe(0);
-    // 昼（スモール）: テールの照り返しだけ
+    // 昼（スモール）: 左右ライト位置から狭く（headWidth = 0.16）短く（headLength = 0.2）弱く（headGain = 0.15）照らす
     r.update([car(0, 0)], 1, 0, 0, 12, 0);
-    expect(r.headMesh.count).toBe(0);
+    expect(r.headMesh.count).toBe(2);
     expect(r.tailMesh.count).toBe(1);
+    r.headMesh.getColorAt(0, c);
+    expect(c.r).toBeCloseTo(HEADLIGHT_MODE_LOOK.small.headGain, 6);
+    const smMat = new THREE.Matrix4();
+    const smPos = new THREE.Vector3();
+    const smQuat = new THREE.Quaternion();
+    const smScale = new THREE.Vector3();
+    r.headMesh.getMatrixAt(0, smMat);
+    smMat.decompose(smPos, smQuat, smScale);
+    expect(smScale.x).toBeCloseTo(HEADLIGHT_POOL_LENGTH * HEADLIGHT_MODE_LOOK.small.headLength, 6);
+    expect(smScale.z).toBeCloseTo(HEADLIGHT_POOL_HALF_WIDTH * 2 * HEADLIGHT_MODE_LOOK.small.headWidth, 6);
     r.tailMesh.getColorAt(0, c);
     expect(c.r).toBeCloseTo(HEADLIGHT_MODE_LOOK.small.tail, 6);
     // ロービーム
@@ -121,6 +149,38 @@ describe('ヘッドライト・テールランプの路面照射（visual_update
     const len = HEADLIGHT_POOL_LENGTH * HEADLIGHT_MODE_LOOK.high.headLength;
     expect(s.x).toBeCloseTo(len, 6);
     expect(p.x).toBeCloseTo(2.2 - HEAD_LIGHT_ORIGIN_INSET + len / 2, 6);
+    r.dispose();
+  });
+
+  it('道路以外の歩道・公園や上り坂でも地面高さと勾配に追従し、極端な段差はクランプする', () => {
+    const r = new VehicleLightPoolRenderer(8);
+    const v = { ...car(0, 0), z: 0.05 };
+    // 道路(+0.05m)から前方の歩道・公園(+0.12m)＋上り坂(+0.08m/m)を照らす想定
+    /**
+     * テスト用の地面高さ関数
+     * @param x X 座標
+     * @returns 地面高さ
+     */
+    const groundAt = (x: number) => (x > 2 ? 0.12 + (x - 2) * 0.08 : 0.05);
+    r.update([v], 1, 0, 0, NIGHT, 0, groundAt);
+
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3();
+    r.headMesh.getMatrixAt(0, m);
+    m.decompose(p, q, s);
+    // 中心高さが元の車両位置(0.05 + 0.08)より高い前方の地面に持ち上がっていること
+    expect(p.y).toBeGreaterThan(0.5);
+    // 進行方向(+X)に上向きピッチ角が付いていること
+    const euler = new THREE.Euler().setFromQuaternion(q, 'YXZ');
+    expect(euler.z).toBeGreaterThan(0.05);
+
+    // 極端な段差（+10mの高架・建物）は誤サンプルせず車両高さ基準を維持する
+    r.update([v], 1, 0, 0, NIGHT, 0, () => 10);
+    r.headMesh.getMatrixAt(0, m);
+    m.decompose(p, q, s);
+    expect(p.y).toBeCloseTo(0.05 + 0.08, 6);
     r.dispose();
   });
 });

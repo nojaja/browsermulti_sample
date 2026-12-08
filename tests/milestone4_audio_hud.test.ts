@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -286,8 +286,14 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
      * @returns モック AudioContext オブジェクト
      */
     // new で呼ばれるのでアロー関数にしない
-    (globalThis as Record<string, unknown>).AudioContext = function () {
-      return mockCtx;
+    (globalThis as Record<string, unknown>).AudioContext = class {
+      /**
+       * モック AudioContext インスタンスを返す
+       * @returns モックオブジェクト
+       */
+      constructor() {
+        return mockCtx as never;
+      }
     };
 
     try {

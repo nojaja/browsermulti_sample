@@ -756,7 +756,7 @@ export class NpcPedestrianManager {
         this.ejectDriverForCarjack(targetCar, ped.id, null);
       }
     }
-    targetCar.doorTimer = Math.max(targetCar.doorTimer, 0.4);
+    targetCar.doorTimer = Math.max(targetCar.doorTimer, 0.6);
     const driverRole: NpcDriverRole = PED_TO_DRIVER_ROLE[ped.role] ?? 'civilian';
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
@@ -772,6 +772,7 @@ export class NpcPedestrianManager {
       isDummyTraffic: false,
       hansyaId: ped.hansyaId,
       stateTimer: 5.0,
+      boardingDoorTimer: 0.6,
       stopLineCooldown: 0,
       lastTileKey: '',
       threatSearch: 'none',

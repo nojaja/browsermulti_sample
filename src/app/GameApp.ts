@@ -86,7 +86,7 @@ import {
 import { setShadowSun } from '../map/SunShadow';
 import type { TrafficSignalLights } from '../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../map/V3RuntimeBridge';
-import { loadV3AssetManifest, populateV3SceneGroup, updateV3SceneCulling } from '../map/V3SceneBuilder';
+import { populateV3SceneGroup, updateV3SceneCulling } from '../map/V3SceneBuilder';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../map/WorldLightShader';
 import { decodeInputPacket, encodeInputPacket } from '../net/BinaryProtocol';
 import { type LobbyMatchSettings, nextSpectateTargetId } from '../net/LobbyState';
@@ -1212,8 +1212,6 @@ export class GameApp {
    */
   private applyDayBlend(force: boolean): void {
     const look = this.dayLook;
-    // ヘッドライトの点灯状態は時刻で決める（§10.4）
-    this.spriteRenderer?.setDayHours(this.dayClockHours);
     const changed = computeDayLook(this.dayClockHours, look);
     if (!changed && !force) {
       setShadowSun(look.sun);
@@ -1648,13 +1646,10 @@ export class GameApp {
       const targetGroup = this.v3WorldGroup;
       const seeThrough = createSeeThroughUniforms();
       this.v3SeeThrough = seeThrough;
-      this.v3SceneReadyPromise = loadV3AssetManifest()
-        .then((manifest) =>
-          populateV3SceneGroup(targetGroup, v3Project, manifest, {
-            includePickupMarkers: false,
-            ...toSceneFeatureOptions(this.graphicsFeatures, settings.quality),
-          }),
-        )
+      this.v3SceneReadyPromise = populateV3SceneGroup(targetGroup, v3Project, {
+        includePickupMarkers: false,
+        ...toSceneFeatureOptions(this.graphicsFeatures, settings.quality),
+      })
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
         .then(() => {
           // 雲の影・木漏れ日（シェーダの事前コンパイルより前に差し込む。visual_update_daytime_tokyo_spec §7.1・§7.2）
@@ -2209,19 +2204,24 @@ export class GameApp {
     }
   }
 
+  /** 日中（スモール）でもヘッドライトプールを弱く表示するための最小強さ */
+  private static readonly DAYTIME_LIGHT_POOL_STRENGTH = 0.4;
+
   /**
-   * 車両の路面照射とサーチライトを置く（夕方・夜だけ。visual_update_daytime_tokyo_spec §10.4・§10.5）
+   * 車両の路面照射とサーチライトを置く（日中はスモールを弱く、夕方・夜はロー/ハイビームを強く描く。visual_update_daytime_tokyo_spec §10.4・§10.5）
    * @param local 自機（観戦中は無し）
    */
   private updateNightLights(local: PlayerEntity | undefined): void {
     if (!this.world || !this.cameraCtrl) return;
+    const poolStrength = Math.max(this.nightStrength, GameApp.DAYTIME_LIGHT_POOL_STRENGTH);
     this.vehicleLightPools?.update(
       this.world.vehicles.values(),
-      this.nightStrength,
+      poolStrength,
       this.cameraCtrl.getCenterX(),
       this.cameraCtrl.getCenterY(),
       this.dayClockHours,
       this.world.elapsedSec,
+      (x, y, refZ) => this.world?.getGroundElevationAt(x, y, refZ) ?? refZ,
     );
     // 信号機の灯りが照らす路面の光（§10.12）
     this.signalLights?.setGlowStrength(this.nightStrength);

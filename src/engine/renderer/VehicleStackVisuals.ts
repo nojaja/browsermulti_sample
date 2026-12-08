@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { fillOrientedBoxShadowPositions } from '../../../domain/placement/projectedShadow';
 import { tireSparkRate, type VehicleDamageEffects, vehicleDamageEffects } from '../../../domain/vfx/vehicleDamageVfx';
-import { HEADLIGHT_MODE_LOOK, vehicleHeadlightMode } from '../../../domain/vfx/vehicleHeadlights';
 import { computeVehicleSootAmount } from '../../../domain/vfx/vehicleSoot';
 import { VEHICLES, type VehicleCategory } from '../../game/constants';
 import { getVehicleDamageStage, type WorldState } from '../../game/WorldState';
@@ -11,7 +10,6 @@ import { getLiveSun } from '../../map/SunShadow';
 import { getWorldShadowMaterial } from '../../map/WorldShadowBuilder';
 import type { CombatVfxPool } from '../CombatVfxPool';
 import type { DynamicLightPool } from '../DynamicLightPool';
-import { createFanGlareMesh, getHeadlightFanGeometry } from '../FanGlare';
 import {
   CONTACT_AO_OPACITY,
   computeVehicleContactAoTransform,
@@ -40,8 +38,6 @@ import { hideIfOutOfRenderRange, isOutOfRenderRange, type StackGeometryCache } f
 const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
 /** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
 const VEHICLE_SHADOW_MAX_POINTS = 8;
-/** 前照灯の扇状のグレアの、灯火の前端からのずれ [m] */
-const HEADLIGHT_LENS_FORWARD = 0.05;
 const MAX_TIRE_SMOKES = 256;
 
 const TIRE_SMOKE_VERT = /* glsl */ `
@@ -106,19 +102,6 @@ void main() {
 `;
 
 /**
- * 前照灯の位置の発光（前方へ開く扇状のグレア。丸い円板は球体に見えるため使わない。点灯状態で不透明度を変える。
- * visual_update_daytime_tokyo_spec §10.4）
- * @param l 灯火の配置
- * @returns 発光
- */
-function createHeadlightLens(l: VehicleLightLayout['head'][number]): THREE.Mesh {
-  const lens = createFanGlareMesh(getHeadlightFanGeometry(), 0xfff6d8, 0);
-  lens.position.set(l.position.x + HEADLIGHT_LENS_FORWARD, l.position.y, l.position.z);
-  lens.visible = false;
-  return lens;
-}
-
-/**
  * 車両・列車のメッシュ生成、損傷/凹み/煤シェーダ、灯火・ドア・投影影・接地AO・タイヤ白煙を担当する。
  */
 export class VehicleStackVisuals {
@@ -138,8 +121,6 @@ export class VehicleStackVisuals {
     fire: false,
   };
   private enableHeadlights: boolean;
-  /** 時刻 [時]（null = 開始時間「なし」の昼固定。ヘッドライトの点灯状態に使う） */
-  private dayHours: number | null = null;
 
   private readonly smokeGroup = new THREE.Group();
   readonly smokeMesh: THREE.InstancedMesh;
@@ -220,14 +201,6 @@ export class VehicleStackVisuals {
    */
   setTimeOfDay(timeOfDay: TimeOfDay): void {
     this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
-  }
-
-  /**
-   * 時刻（ヘッドライトの点灯状態に使う。visual_update_daytime_tokyo_spec §10.4）
-   * @param hours 時刻 [時]（null = 開始時間「なし」の昼固定）
-   */
-  setDayHours(hours: number | null): void {
-    this.dayHours = hours;
   }
 
   /**
@@ -325,7 +298,6 @@ export class VehicleStackVisuals {
     const old = [
       ...((g.userData.sirenLights as THREE.Mesh[] | undefined) ?? []),
       ...((g.userData.brakeLights as THREE.Mesh[] | undefined) ?? []),
-      ...((g.userData.headlights as THREE.Mesh[] | undefined) ?? []),
       ...(g.userData.sirenGroundWash ? [g.userData.sirenGroundWash as THREE.Mesh] : []),
     ];
     for (const m of old) {
@@ -333,14 +305,13 @@ export class VehicleStackVisuals {
       m.traverse((o) => {
         if (o instanceof THREE.Sprite) o.material.dispose();
         if (!(o instanceof THREE.Mesh)) return;
-        // 共有のジオメトリ（前照灯の発光・回転灯の板）は他の車両が使うので破棄しない
+        // 共有のジオメトリ（回転灯の板）は他の車両が使うので破棄しない
         if (!o.userData.sharedGeo) o.geometry.dispose();
         (o.material as THREE.Material).dispose();
       });
     }
     g.userData.sirenLights = [];
     g.userData.brakeLights = [];
-    g.userData.headlights = [];
     g.userData.sirenGroundWash = undefined;
 
     if (SIREN_CATEGORIES.has(category)) {
@@ -367,14 +338,6 @@ export class VehicleStackVisuals {
       g.add(brake);
       return brake;
     });
-
-    // 前照灯の位置の発光（光の主役は路面照射。円錐の光条は描かない。visual_update_daytime_tokyo_spec §10.4）
-    g.userData.headlights = layout.head.map((l) => {
-      const lens = createHeadlightLens(l);
-      g.add(lens);
-      return lens;
-    });
-    g.userData.headMode = undefined;
   }
 
   /**
@@ -837,30 +800,8 @@ export class VehicleStackVisuals {
   ): void {
     for (const brake of (mesh.userData.brakeLights as THREE.Mesh[] | undefined) ?? []) brake.visible = v.braking;
 
-    this.updateVehicleHeadlights(mesh, v, elapsedSec);
     this.updateVehicleSirenAndMarker(mesh, v, elapsedSec);
     this.updateVehicleDriverDoor(mesh, v.doorTimer);
-  }
-
-  /**
-   * 前照灯の発光を点灯状態（OFF・スモール・ロービーム・ハイビーム）に合わせる（状態が変わったときだけ書く。§10.4）
-   * @param mesh 車両グループメッシュ
-   * @param v 車両エンティティ
-   * @param elapsedSec ワールド経過秒（パッシングの切り替え）
-   */
-  private updateVehicleHeadlights(
-    mesh: THREE.Group,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    elapsedSec: number,
-  ): void {
-    const mode = v.exploded ? 'off' : vehicleHeadlightMode(v, this.dayHours, elapsedSec);
-    if (mesh.userData.headMode === mode) return;
-    mesh.userData.headMode = mode;
-    const lens = HEADLIGHT_MODE_LOOK[mode].lens;
-    for (const m of (mesh.userData.headlights as THREE.Mesh[] | undefined) ?? []) {
-      m.visible = lens > 0;
-      (m.material as THREE.MeshBasicMaterial).opacity = lens;
-    }
   }
 
   /**
@@ -910,7 +851,7 @@ export class VehicleStackVisuals {
       doorPivot.rotation.y = 0;
       return;
     }
-    const ratio = Math.min(1, doorTimer / 0.4);
+    const ratio = Math.min(1, doorTimer / 0.6);
     const step = Math.ceil(Math.sin(ratio * Math.PI) * 4) / 4;
     doorPivot.rotation.y = step * (Math.PI / 3);
   }

@@ -327,12 +327,7 @@ describe('公園の木の描画（§7.2）', () => {
      */
     const count = async (parkTrees: boolean): Promise<Map<string, number>> => {
       const group = new THREE.Group();
-      await populateV3SceneGroup(
-        group,
-        project,
-        { version: '1.0', items: {} },
-        { includePickupMarkers: false, parkTrees },
-      );
+      await populateV3SceneGroup(group, project, { includePickupMarkers: false, parkTrees });
       const names = new Map<string, number>();
       group.traverse((o) => {
         if (o.name) names.set(o.name, (names.get(o.name) ?? 0) + 1);

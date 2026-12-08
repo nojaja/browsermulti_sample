@@ -6,7 +6,7 @@ import {
   getProjectTerrainSurface,
   resolveWorldObjects,
 } from '../../domain/index';
-import { type AssetManifest, type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../domain/schema/mapSchema';
+import { type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../domain/schema/mapSchema';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 
@@ -17,8 +17,6 @@ import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 function fixedRandom(): number {
   return 0;
 }
-
-const BUILDING_ASSET_ID = 'building-a';
 
 /**
  * 統一プレビュー検証用プロジェクト生成
@@ -84,23 +82,6 @@ function createUnifiedTestProject(): MapProject {
 }
 
 describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・10mビル・オブジェクト一致)', () => {
-  const manifest: AssetManifest = {
-    version: '1.0',
-    items: {
-      [BUILDING_ASSET_ID]: {
-        assetId: BUILDING_ASSET_ID,
-        renderMode: 'mesh_3d',
-        modelPath: 'models/building-a.glb',
-        boundsMeters: [10, 12, 10],
-        spanBlocks: [1, 1],
-        previewColor: '#64748b',
-        alignToRoad: true,
-        scaleFactor: 5,
-        sourceHash: 'h1',
-      },
-    },
-  };
-
   it('1. buildTerrainChunkMeshVertices が 25m 地形標高の起伏を 3D 頂点 Y 座標へ反映する', () => {
     const project = createUnifiedTestProject();
     const verts = buildTerrainChunkMeshVertices(project, 0, 0);
@@ -126,8 +107,8 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
   it('3. 簡易プレビューと実ゲームプレビューの地形・建物・オブジェクト数が 100% 一致する', () => {
     const project = createUnifiedTestProject();
     const store = new MapEditorStore(project);
-    const simple = store.buildSimple3DPreview(0, 0, manifest);
-    const real = buildPreviewSceneDescriptor(project, manifest);
+    const simple = store.buildSimple3DPreview(0, 0);
+    const real = buildPreviewSceneDescriptor(project);
 
     const simpleBuildings = simple.boxes.filter((b) => b.kind === 'building');
     const realBuildings = real.proceduralEnv.buildings;
@@ -167,10 +148,8 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
 
   it('5. v3_glb を廃止し、プロシージャル構造物 (proceduralEnv.buildings) が生成される', () => {
     const project = createUnifiedTestProject();
-    const desc = buildPreviewSceneDescriptor(project, manifest);
+    const desc = buildPreviewSceneDescriptor(project);
     expect(desc.proceduralEnv.buildings.length).toBeGreaterThan(0);
-    // v3 の Kenney GLB ビルは生成されないこと
-    expect(desc.modelInstances.some((m) => m.assetId.startsWith('building'))).toBe(false);
   });
 
   it('6. compileV3ProjectToCityMap が建物ブロックの当たり判定 (TileType.BUILDING) と地形標高を同期する', async () => {

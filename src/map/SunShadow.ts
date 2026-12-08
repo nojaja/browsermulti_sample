@@ -87,25 +87,35 @@ const COMMON_INCLUDE = '#include <common>';
 const PROJECT_VERTEX = '#include <project_vertex>';
 /** 頂点シェーダの宣言 */
 const VERTEX_HEADER = 'attribute float shadowH;\nuniform vec2 uShadowDelta;\n';
+/** 斜面追従付きの頂点シェーダの宣言 */
+const VERTEX_HEADER_SLOPE = 'attribute float shadowH;\nattribute vec2 shadowSlope;\nuniform vec2 uShadowDelta;\n';
 /** project_vertex の後でビュー空間の位置をずらす（project_vertex は残し、後から差し込むシェーダが使えるようにする） */
 const VERTEX_SHIFT = `${PROJECT_VERTEX}
 mvPosition.xyz += (viewMatrix * vec4(uShadowDelta.x * shadowH, 0.0, uShadowDelta.y * shadowH, 0.0)).xyz;
+gl_Position = projectionMatrix * mvPosition;
+`;
+/** project_vertex の後でビュー空間の位置を斜面の傾きに沿ってずらす */
+const VERTEX_SHIFT_SLOPE = `${PROJECT_VERTEX}
+mvPosition.xyz += (viewMatrix * vec4(uShadowDelta.x * shadowH, dot(shadowSlope, uShadowDelta) * shadowH, uShadowDelta.y * shadowH, 0.0)).xyz;
 gl_Position = projectionMatrix * mvPosition;
 `;
 
 /**
  * 影のマテリアルへ、今の太陽へずらす頂点シェーダを差し込み、濃さの対象に登録する（1 回だけ）
  * @param material 影の共有マテリアル（作った直後。不透明度・alphaTest は濃さ 1 の値）
+ * @param withSlope 斜面勾配属性 shadowSlope に沿って Y も追従させる場合は true
  */
-export function applySunShadow(material: THREE.Material): void {
+export function applySunShadow(material: THREE.Material, withSlope = false): void {
   if (material.userData.sunShadowAttached) return;
-  chainShaderInjection(material, 'sunShadowAttached', 'sunShadow', (shader) => {
+  const header = withSlope ? VERTEX_HEADER_SLOPE : VERTEX_HEADER;
+  const shift = withSlope ? VERTEX_SHIFT_SLOPE : VERTEX_SHIFT;
+  chainShaderInjection(material, 'sunShadowAttached', withSlope ? 'sunShadowSlope' : 'sunShadow', (shader) => {
     if (!shader.vertexShader.includes(PROJECT_VERTEX)) return;
     shader.uniforms.uShadowDelta = uniforms.uShadowDelta;
     shader.vertexShader = shader.vertexShader.includes(COMMON_INCLUDE)
-      ? shader.vertexShader.replace(COMMON_INCLUDE, `${COMMON_INCLUDE}\n${VERTEX_HEADER}`)
-      : VERTEX_HEADER + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace(PROJECT_VERTEX, VERTEX_SHIFT);
+      ? shader.vertexShader.replace(COMMON_INCLUDE, `${COMMON_INCLUDE}\n${header}`)
+      : header + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(PROJECT_VERTEX, shift);
   });
   registerSunStrength(material);
 }

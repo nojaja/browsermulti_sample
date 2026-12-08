@@ -204,7 +204,7 @@ export class VehicleDriveController {
     if (v) {
       v.driverId = null;
       v.honking = false;
-      v.doorTimer = 0.4;
+      v.doorTimer = Math.max(v.doorTimer, 0.6);
       this.placePlayerOutsideVehicle(p, v);
       // カークラッシャー判定
       for (const cr of this.world.map.crushers) {

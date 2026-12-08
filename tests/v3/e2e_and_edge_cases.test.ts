@@ -16,12 +16,7 @@ import {
 } from '../../domain/schema/mapSchema';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 import { runBuildAssets, runBuildMap, runImportMap, runLintMap } from '../../scripts/cli_pipeline';
-import {
-  AbstractNpcRunner,
-  canEntitiesCollideByLayer,
-  RegionStreamManager,
-  resolveRenderModeForAsset,
-} from '../../src/map/V3RuntimeBridge';
+import { AbstractNpcRunner, canEntitiesCollideByLayer, RegionStreamManager } from '../../src/map/V3RuntimeBridge';
 
 /**
  * 空のテストプロジェクト生成
@@ -102,24 +97,6 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
       expect(placedA).toEqual(placedB);
     },
   );
-
-  it('E2E-ASSET-02: マップデータ不変で asset-manifest の renderMode 切替が透過反映される', () => {
-    const manifest: AssetManifest = {
-      version: '1.0',
-      items: {
-        'building-a': {
-          assetId: 'building-a',
-          renderMode: 'sprite_stack',
-          spriteSheetPath: 'assets/stacks/building-a.png',
-          boundsMeters: [10, 20, 10],
-          spanBlocks: [1, 1],
-          previewColor: '#64748b',
-          sourceHash: 'h1',
-        },
-      },
-    };
-    expect(resolveRenderModeForAsset(manifest, 'building-a')).toBe('sprite_stack');
-  });
 
   it('E2E-ROAD-01 & E2E-ROAD-05: 4車線×5歩道×3分離帯の全組み合わせとスクランブル交差点上書き', () => {
     const profiles: RoadProfileId[] = ['R1_2L', 'R2_4L', 'R3_4L_MED', 'R4_6L_MED'];
@@ -398,7 +375,7 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
     const manifest: AssetManifest = { version: '1.0', items: {} };
 
     const store = new MapEditorStore(huge);
-    const preview = store.buildSimple3DPreview(5, 5, manifest);
+    const preview = store.buildSimple3DPreview(5, 5);
 
     expect(preview.chunks).toHaveLength(9);
 
