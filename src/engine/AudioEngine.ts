@@ -283,6 +283,7 @@ export class AudioEngine {
   // ループチャンネル群
   private radioLoop: LoopHandle | null = null;
   private radioStaticLoop: LoopHandle | null = null;
+  private radioStaticBuffer: AudioBuffer | null = null;
   /** 車両 BGM のループ（曲ごと） */
   private vehicleMusicLoops = new Map<string, LoopHandle>();
   private radioNoiseSource: AudioBufferSourceNode | null = null;
@@ -1532,19 +1533,20 @@ export class AudioEngine {
 
   /**
    * 曲の読み込み中に流すラジオノイズのループ開始（再生中なら何もしない）
-   * @description 選局ノイズ（sfx/radio_static）、未読み込みならホワイトノイズをバンドパスで絞ってループ再生する。
+   * @description 選局用ワンショット効果音ではなく、先頭・末尾をクロスフェードして継ぎ目のないピンクノイズをループ再生する。
    */
   private startRadioStaticLoop(): void {
     if (this.radioStaticLoop || !this.ctx || !this.masterGain) return;
-    const buf = this.buffers.get(SFX_RADIO_STATIC) ?? this.noiseBuffer;
-    if (!buf) return;
+    if (!this.radioStaticBuffer) {
+      this.radioStaticBuffer = this.createSeamlessRadioStaticBuffer(this.ctx, 3.0);
+    }
     const src = this.ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = this.radioStaticBuffer;
     src.loop = true;
     const bp = this.ctx.createBiquadFilter();
     this.applyRadioFilterType(bp);
-    bp.frequency.value = 1200;
-    bp.Q.value = 0.5;
+    bp.frequency.value = 1000;
+    bp.Q.value = 0.6;
     const g = this.ctx.createGain();
     g.gain.value = RADIO_STATIC_LOOP_GAIN;
     src
@@ -1552,7 +1554,41 @@ export class AudioEngine {
       .connect(g)
       .connect(this.bgmGain ?? this.masterGain);
     src.start();
-    this.radioStaticLoop = { key: SFX_RADIO_STATIC, source: src, gain: g, filter: bp };
+    this.radioStaticLoop = { key: 'procedural/radio_static_loop', source: src, gain: g, filter: bp };
+  }
+
+  /**
+   * シームレスにループ可能なラジオ選局待ちノイズバッファを生成する
+   * @param ctx AudioContext インスタンス
+   * @param durationSec バッファ長（秒）
+   * @returns ループ継ぎ目にクリックや周期的うねりのないピンクノイズ AudioBuffer
+   */
+  private createSeamlessRadioStaticBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
+    const length = Math.max(256, Math.floor(ctx.sampleRate * durationSec));
+    const fadeLen = Math.min(Math.floor(ctx.sampleRate * 0.08), Math.floor(length / 4));
+    const raw = new Float32Array(length + fadeLen);
+    // Paul Kellet のピンクノイズ近似で耳障りな高域を抑えた自然な砂嵐音を生成
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < raw.length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.963 * b1 + white * 0.2965164;
+      b2 = 0.57 * b2 + white * 1.0526913;
+      raw[i] = (b0 + b1 + b2 + white * 0.1848) * 0.14;
+    }
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      if (i < fadeLen) {
+        const t = i / fadeLen;
+        data[i] = raw[i] * Math.sin(t * Math.PI * 0.5) + raw[length + i] * Math.cos(t * Math.PI * 0.5);
+      } else {
+        data[i] = raw[i];
+      }
+    }
+    return buffer;
   }
 
   /**

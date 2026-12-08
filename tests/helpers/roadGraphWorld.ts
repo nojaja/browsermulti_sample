@@ -1,7 +1,6 @@
 import type { MapEdge, MapNode, MapObjectPlacement, MapProject } from '../../domain/schema/mapSchema';
 import { WorldState } from '../../src/game/WorldState';
-import { generateCityMap } from '../../src/map/MapData';
-import { getCachedV3MapProject } from '../../src/map/V3RuntimeBridge';
+import { buildParkTileRoles, createTestMapProject } from './testMapProject';
 
 /**
  * テスト用ノード
@@ -66,7 +65,7 @@ export function crossRoads(signal: boolean): { nodes: MapNode[]; edges: MapEdge[
 }
 
 /**
- * 渋谷マップを土台に、道路グラフ・地形だけを差し替えたワールド（平坦・建物なし・交通と歩行者の自動生成なし）
+ * 軽量なテストプロジェクトを土台に、道路グラフ・地形だけを差し替えたワールド（平坦・建物なし・交通と歩行者の自動生成なし）
  * @param graph - ノード・エッジ・配置物
  * @param graph.nodes - ノード
  * @param graph.edges - エッジ
@@ -82,19 +81,19 @@ export function makeRoadGraphWorld(
   },
   copsEnabled = false,
 ): { world: WorldState; project: MapProject } {
-  generateCityMap('shibuya');
-  const base = getCachedV3MapProject('shibuya');
-  if (!base) throw new Error('shibuya の v3 マップが未登録');
-  const project: MapProject = {
-    ...base,
-    spec: { ...base.spec, hasBorderPadding: false },
+  const project = createTestMapProject({
+    chunksX: 4,
+    chunksY: 4,
     nodes: graph.nodes,
     edges: graph.edges,
     objects: graph.objects ?? [],
-    zoningAreas: [],
-    tileRoles: {},
-    terrainCells: base.terrainCells.map(() => ({ z: 0, slopeEast: false, slopeSouth: false })),
-  };
+    tileRoles: buildParkTileRoles(4, 4),
+    /**
+     * 平坦・スロープなし地形セル
+     * @returns 平坦セル
+     */
+    configureCell: () => ({ z: 0, slopeEast: false, slopeSouth: false }),
+  });
   const world = new WorldState(
     { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled, maxWantedLevel: 4 },
     { project },

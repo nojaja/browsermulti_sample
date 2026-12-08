@@ -140,7 +140,7 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
     expect(main).toMatch(/resolveGraphicsFeatures\(\s*previewQuality\s*,\s*parseGfxOverrides\(/);
     expect(main).toMatch(/sceneOptions:\s*toSceneFeatureOptions\(previewFeatures, previewQuality\)/);
     const runner = fs.readFileSync(PREVIEW_RUNNER_SRC, 'utf8');
-    expect(runner).toMatch(/populateV3SceneGroup\(worldGroup, project, manifest, \{[^}]*\.\.\.options\.sceneOptions/);
+    expect(runner).toMatch(/populateV3SceneGroup\(worldGroup, project, \{[^}]*\.\.\.options\.sceneOptions/);
   });
 
   it('マップエディタの 3D 簡易プレビューも同じ描画機能（既定 High、?quality= / ?gfx= で切り替え）とライトでシーンを構築する', async () => {
@@ -151,7 +151,7 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
       /const editorQuality = new URLSearchParams\(window\.location\.search\)\.get\('quality'\) \?\? 'high';/,
     );
     expect(editor).toMatch(
-      /populateV3SceneGroup\(previewGroup, store\.getProject\(\), manifest, \{[^}]*\.\.\.toSceneFeatureOptions\(editorFeatures, editorQuality\)/,
+      /populateV3SceneGroup\(previewGroup, store\.getProject\(\), \{[^}]*\.\.\.toSceneFeatureOptions\(editorFeatures, editorQuality\)/,
     );
     // ゲーム本体と同じ描画環境（トーンマッピング・空・霧・環境マップ・光。§3.5）
     expect(editor).toMatch(/setupDaylightScene\(renderer3d, scene3d, 'noon', editorFeatures\.heightHaze\)/);

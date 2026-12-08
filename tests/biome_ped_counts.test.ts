@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../domain/schema/mapSchema';
 import { EditorLayerController } from '../editor/EditorLayerController';
@@ -8,38 +8,37 @@ import { WorldState } from '../src/game/WorldState';
 import { generateCityMap, TileType } from '../src/map/MapData';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
 import { findOpenFlatArea } from './helpers/openArea';
+import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
 
 /**
  * バイオーム別 NPC 人数指定テスト用のプロジェクトを構築する
  * @returns MapProject
  */
 function createBiomeCountProject(): MapProject {
-  generateCityMap('shibuya');
-  const base = getCachedV3MapProject('shibuya');
-  if (!base) throw new Error('shibuya の v3 マップが未登録');
-  return {
-    ...base,
-    spec: {
-      ...base.spec,
-      hasBorderPadding: false,
-      biomes: [
-        {
-          id: 'test_biome',
-          name: 'テスト街',
-          color: '#38bdf8',
-          carDensity: 0,
-          civilianCount: 4,
-          policePedCount: 2,
-          carthiefCount: 1,
-          muggerCount: 1,
-          sideBySideWalkerCount: 1,
-          hansyaCharCount: 1,
-        },
-      ],
-    },
-    chunkBiomes: { '0,0': 'test_biome', '1,0': 'test_biome', '0,1': 'test_biome', '1,1': 'test_biome' },
-    terrainCells: base.terrainCells.map(() => ({ z: 0, slopeEast: true, slopeSouth: true })),
-  };
+  return createTestMapProject({
+    chunksX: 2,
+    chunksY: 2,
+    tileRoles: buildParkTileRoles(2, 2),
+    biomes: [
+      {
+        id: 'test_biome',
+        name: 'テスト街',
+        color: '#38bdf8',
+        carDensity: 0,
+        civilianCount: 4,
+        policePedCount: 2,
+        carthiefCount: 1,
+        muggerCount: 1,
+        sideBySideWalkerCount: 1,
+        hansyaCharCount: 1,
+      },
+    ],
+    /**
+     * 平坦スロープセル生成
+     * @returns 平坦セル
+     */
+    configureCell: () => ({ z: 0, slopeEast: true, slopeSouth: true }),
+  });
 }
 
 describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', () => {

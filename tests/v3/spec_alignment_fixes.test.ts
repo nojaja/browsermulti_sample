@@ -282,11 +282,11 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
         },
       ],
     });
-    const desc = buildPreviewSceneDescriptor(project, { version: '1', items: {} });
+    const desc = buildPreviewSceneDescriptor(project);
     expect(desc.viaductPillarCapVertices?.length ?? 0).toBeGreaterThan(0);
 
     const group = new THREE.Group();
-    await populateV3SceneGroup(group, project, { version: '1', items: {} });
+    await populateV3SceneGroup(group, project);
     let foundCapMesh = false;
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.userData.noSeeThrough === true) {
@@ -706,7 +706,6 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
       width: 800,
       height: 600,
       project,
-      manifest: { version: '1', items: {} },
       layerCtrl: {
         activeLayer: 'graph',
         getActiveLayer: vi.fn(() => 'graph'),

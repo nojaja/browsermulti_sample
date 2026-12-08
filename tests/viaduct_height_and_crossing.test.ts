@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
 import {
@@ -114,7 +114,7 @@ describe('高架橋の標高10m区切りと異種高架の立体交差 (+10m)', 
 
     const panel = document.createElement('div');
     document.body.appendChild(panel);
-    renderSelectionDetail(panel, ctrl.getSelectedItem(), { version: '1.0', items: {} }, ctrl, () => {});
+    renderSelectionDetail(panel, ctrl.getSelectedItem(), ctrl, () => {});
 
     const sel = panel.querySelector<HTMLSelectElement>('#detail-edge-viaduct-height');
     expect(sel).not.toBeNull();

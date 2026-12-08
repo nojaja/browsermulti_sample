@@ -6,7 +6,7 @@ import { MapEditorStore } from '../../editor/MapEditorStore';
 import { addPreviewLights } from './PreviewLights';
 import { createPreviewSeeThrough } from './PreviewSeeThrough';
 import { RegionStreamManager, receiveEditorPreviewSync } from './V3RuntimeBridge';
-import { loadV3AssetManifest, type PopulateV3SceneOptions, populateV3SceneGroup } from './V3SceneBuilder';
+import { type PopulateV3SceneOptions, populateV3SceneGroup } from './V3SceneBuilder';
 import {
   applyWorldLightToGroup,
   getWorldLightUniforms,
@@ -85,8 +85,6 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   hud.textContent = 'Tokyo Car Thief 実ゲームプレビューモード 起動中...';
   root.appendChild(hud);
 
-  const manifest = await loadV3AssetManifest();
-
   const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
   root.appendChild(renderer.domElement);
@@ -163,7 +161,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
    * @returns 構築完了を待つ Promise
    */
   const rebuildScene = async (project: MapProject) => {
-    await populateV3SceneGroup(worldGroup, project, manifest, { includePickupMarkers: true, ...options.sceneOptions });
+    await populateV3SceneGroup(worldGroup, project, { includePickupMarkers: true, ...options.sceneOptions });
     surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : null;
     if (options.worldLight) applyWorldLightToGroup(worldGroup, getWorldLightUniforms(), options.worldLight);
     seeThrough.attach(worldGroup);

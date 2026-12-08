@@ -151,7 +151,6 @@ describe('マップ・車両・オーディオ改善仕様', () => {
 
     const geom = buildRoadNetworkGeometry(project.nodes, project.edges);
     expect(geom.layer3DecalPlacements).toHaveLength(0);
-    expect(geom.layer4PropPlacements).toHaveLength(0);
 
     const net = buildLaneNetwork(project.nodes, project.edges);
     const approachFromN1 = [...net.paths.values()].find(

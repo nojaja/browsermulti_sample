@@ -19,12 +19,12 @@ const FIXED_NOON_HOURS = 12;
 
 /** 状態ごとの見た目 */
 export interface HeadlightLook {
-  /** 前照灯の位置の発光の不透明度（0 = 描かない） */
-  lens: number;
   /** 前方の路面照射を置くか */
   head: boolean;
   /** 前方の路面照射の長さの倍率 */
   headLength: number;
+  /** 前方の路面照射の横幅の倍率 */
+  headWidth: number;
   /** 前方の路面照射の強さの倍率 */
   headGain: number;
   /** テールランプの路面の照り返しの強さ（0 = 置かない） */
@@ -33,10 +33,10 @@ export interface HeadlightLook {
 
 /** 状態ごとの見た目 */
 export const HEADLIGHT_MODE_LOOK: Readonly<Record<HeadlightMode, Readonly<HeadlightLook>>> = {
-  off: { lens: 0, head: false, headLength: 1, headGain: 1, tail: 0 },
-  small: { lens: 0.3, head: false, headLength: 1, headGain: 1, tail: 0.5 },
-  low: { lens: 0.72, head: true, headLength: 1, headGain: 1, tail: 1 },
-  high: { lens: 1, head: true, headLength: 1.6, headGain: 1.5, tail: 1 },
+  off: { head: false, headLength: 1, headWidth: 1, headGain: 1, tail: 0 },
+  small: { head: true, headLength: 0.2, headWidth: 0.16, headGain: 0.15, tail: 0.5 },
+  low: { head: true, headLength: 1, headWidth: 0.75, headGain: 1, tail: 1 },
+  high: { head: true, headLength: 1.6, headWidth: 0.85, headGain: 1.5, tail: 1 },
 };
 
 /** 点灯状態を決める車両 */

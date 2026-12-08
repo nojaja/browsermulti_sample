@@ -256,16 +256,18 @@ function walk(b: PigeonBird, roost: CrowRoost, dt: number, rand: () => number, p
     b.tx = targetTmp.x;
     b.ty = targetTmp.y;
     b.walkTimer = PIGEON_RETARGET_MIN + rand() * (PIGEON_RETARGET_MAX - PIGEON_RETARGET_MIN);
-    if (perchAt) b.groundZ = Math.max(roost.groundZ, perchAt(b.tx, b.ty));
   }
   const dx = b.tx - b.x;
   const dy = b.ty - b.y;
   const d = Math.hypot(dx, dy);
-  if (d < 1e-6) return;
-  const step = Math.min(d, PIGEON_WALK_SPEED * dt);
-  b.x += (dx / d) * step;
-  b.y += (dy / d) * step;
-  b.heading = Math.atan2(dy, dx);
+  if (d >= 1e-6) {
+    const step = Math.min(d, PIGEON_WALK_SPEED * dt);
+    b.x += (dx / d) * step;
+    b.y += (dy / d) * step;
+    b.heading = Math.atan2(dy, dx);
+  }
+  // 現在位置の路面（歩道なら点字ブロックより上の高さ）へ毎フレーム追従させ、目標点が車道に出て沈むのを防ぐ
+  if (perchAt) b.groundZ = Math.max(roost.groundZ, perchAt(b.x, b.y));
 }
 
 /**

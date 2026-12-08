@@ -389,14 +389,8 @@ describe('レンダラーの灯火配置 (atlas メタの灯火位置 × 表示�
     const brakes = g.userData.brakeLights as THREE.Mesh[];
     near(brakes[0].position, [-2, y0 + 0.6, 0.6]);
     near(brakes[1].position, [-2, y0 + 0.6, -0.6]);
-    // 前照灯の光条は灯ごとに 1 本ずつ、その灯の前から伸ばす
-    const cones = g.userData.headlights as THREE.Mesh[];
-    expect(cones).toHaveLength(2);
-    expect(cones.map((c) => Number(c.position.z.toFixed(6))).sort()).toEqual([-0.6, 0.6]);
-    for (const c of cones) {
-      expect(c.position.x).toBeGreaterThan(2);
-      expect(c.position.y).toBeCloseTo(y0 + 0.45, 6);
-    }
+    // 車体の前照灯グレアは廃止済み
+    expect(g.userData.headlights).toBeUndefined();
   });
 });
 

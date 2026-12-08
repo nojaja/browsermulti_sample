@@ -1,42 +1,43 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../domain/schema/mapSchema';
 import { EditorLayerController } from '../editor/EditorLayerController';
 import { MapEditorStore } from '../editor/MapEditorStore';
 import { renderMetaInfoPanel } from '../editor/MetaInfoPanel';
 import { WorldState } from '../src/game/WorldState';
-import { generateCityMap } from '../src/map/MapData';
-import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
+import { crossRoads } from './helpers/roadGraphWorld';
+import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
 
 /**
  * バイオーム別車両台数設定テスト用の MapProject を生成する
  * @returns MapProject
  */
 function createBiomeCarCountProject(): MapProject {
-  generateCityMap('shibuya');
-  const base = getCachedV3MapProject('shibuya');
-  if (!base) throw new Error('shibuya の v3 マップが未登録');
-  return {
-    ...base,
-    spec: {
-      ...base.spec,
-      hasBorderPadding: false,
-      biomes: [
-        {
-          id: 'car_test_biome',
-          name: '車両テスト街',
-          color: '#38bdf8',
-          goodCarCount: 2,
-          badCarCount: 3,
-          policeCarCount: 1,
-          hansyaCarCount: 0,
-          civilianCount: 0,
-        },
-      ],
-    },
-    chunkBiomes: Object.fromEntries(Object.keys(base.chunkBiomes ?? {}).map((k) => [k, 'car_test_biome'])),
-    terrainCells: base.terrainCells.map(() => ({ z: 0, slopeEast: true, slopeSouth: true })),
-  };
+  const { nodes, edges } = crossRoads(false);
+  return createTestMapProject({
+    chunksX: 2,
+    chunksY: 2,
+    nodes,
+    edges,
+    tileRoles: buildParkTileRoles(2, 2),
+    biomes: [
+      {
+        id: 'car_test_biome',
+        name: '車両テスト街',
+        color: '#38bdf8',
+        goodCarCount: 2,
+        badCarCount: 3,
+        policeCarCount: 1,
+        hansyaCarCount: 0,
+        civilianCount: 0,
+      },
+    ],
+    /**
+     * 平坦スロープセル生成
+     * @returns 平坦セル
+     */
+    configureCell: () => ({ z: 0, slopeEast: true, slopeSouth: true }),
+  });
 }
 
 describe('バイオーム定義 (spec.biomes) の車両台数個別設定', () => {

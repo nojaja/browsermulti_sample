@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment happy-dom
 import fs from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDayClock } from '../domain/vfx/dayCycle';

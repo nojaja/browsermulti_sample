@@ -1,5 +1,6 @@
 import {
   type BiomeDefinition,
+  CHUNK_METERS,
   type MapEdge,
   type MapNode,
   type MapObjectPlacement,
@@ -169,4 +170,145 @@ export function createMinimalTestWorld(
     },
     { project, seed: options.seed },
   );
+}
+
+/**
+ * 渋谷テストマップ（shibuya_test.json）を用いた検証用 WorldState を生成する
+ * @param copsEnabled 警察を有効にするか（既定 false）
+ * @param maxWantedLevel 最大手配度（既定 6）
+ * @returns テスト用 WorldState
+ */
+export function createShibuyaTestWorld(copsEnabled = false, maxWantedLevel = 6): WorldState {
+  return new WorldState({
+    mode: 'points',
+    mapId: 'shibuya',
+    targetValue: 50000,
+    timeLimitSec: 300,
+    copsEnabled,
+    maxWantedLevel,
+  });
+}
+
+/**
+ * 指定チャンク範囲の地形セル列を切り出す
+ * @param base 元の MapProject
+ * @param startCx 開始チャンク X
+ * @param startCy 開始チャンク Y
+ * @param chunksX 横チャンク数
+ * @param chunksY 縦チャンク数
+ * @returns 切り出した地形セル列
+ */
+function sliceTerrainCells(
+  base: MapProject,
+  startCx: number,
+  startCy: number,
+  chunksX: number,
+  chunksY: number,
+): TerrainCell[] {
+  const baseCols = base.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
+  const cellsW = chunksX * TERRAIN_CELLS_PER_CHUNK;
+  const cellsH = chunksY * TERRAIN_CELLS_PER_CHUNK;
+  const cellOx = startCx * TERRAIN_CELLS_PER_CHUNK;
+  const cellOy = startCy * TERRAIN_CELLS_PER_CHUNK;
+  const terrainCells: TerrainCell[] = [];
+  for (let gy = 0; gy < cellsH; gy++) {
+    for (let gx = 0; gx < cellsW; gx++) {
+      terrainCells.push(
+        base.terrainCells[(cellOy + gy) * baseCols + (cellOx + gx)] ?? { z: 0, slopeEast: false, slopeSouth: false },
+      );
+    }
+  }
+  return terrainCells;
+}
+
+/**
+ * 指定チャンク範囲の tileRoles を (0, 0) 原点へ平行移動して切り出す
+ * @param base 元の MapProject
+ * @param startCx 開始チャンク X
+ * @param startCy 開始チャンク Y
+ * @param chunksX 横チャンク数
+ * @param chunksY 縦チャンク数
+ * @returns 切り出した tileRoles
+ */
+function sliceTileRoles(
+  base: MapProject,
+  startCx: number,
+  startCy: number,
+  chunksX: number,
+  chunksY: number,
+): Record<string, string> {
+  const blockOx = startCx * PLACEMENT_BLOCKS_PER_CHUNK;
+  const blockOy = startCy * PLACEMENT_BLOCKS_PER_CHUNK;
+  const blocksW = chunksX * PLACEMENT_BLOCKS_PER_CHUNK;
+  const blocksH = chunksY * PLACEMENT_BLOCKS_PER_CHUNK;
+  const tileRoles: Record<string, string> = {};
+  for (const [key, role] of Object.entries(base.tileRoles ?? {})) {
+    const [bxStr, byStr] = key.split(',');
+    const bx = Number(bxStr) - blockOx;
+    const by = Number(byStr) - blockOy;
+    if (bx >= 0 && bx < blocksW && by >= 0 && by < blocksH) {
+      tileRoles[`${bx},${by}`] = role;
+    }
+  }
+  return tileRoles;
+}
+
+/**
+ * 既存の MapProject から指定チャンク範囲だけを切り出し、(0, 0) 原点へ平行移動した軽量プロジェクトを返す
+ * 3D シーン構築テストで実マップの建物・道路構造を保ったまま処理面積を縮小するために使用する。
+ * @param base 元の MapProject
+ * @param startCx 切り出し開始チャンク X
+ * @param startCy 切り出し開始チャンク Y
+ * @param chunksX 切り出す横チャンク数
+ * @param chunksY 切り出す縦チャンク数
+ * @returns 切り出した MapProject
+ */
+export function sliceProjectToChunks(
+  base: MapProject,
+  startCx: number,
+  startCy: number,
+  chunksX: number,
+  chunksY: number,
+): MapProject {
+  const chunkBiomes: Record<string, string> = {};
+  for (let cy = 0; cy < chunksY; cy++) {
+    for (let cx = 0; cx < chunksX; cx++) {
+      const b = base.chunkBiomes?.[`${startCx + cx},${startCy + cy}`];
+      if (b) chunkBiomes[`${cx},${cy}`] = b;
+    }
+  }
+
+  const ox = startCx * CHUNK_METERS;
+  const oy = startCy * CHUNK_METERS;
+  const maxX = chunksX * CHUNK_METERS;
+  const maxY = chunksY * CHUNK_METERS;
+  const nodes = base.nodes
+    .filter((n) => n.x >= ox && n.x <= ox + maxX && n.y >= oy && n.y <= oy + maxY)
+    .map((n) => ({ ...n, x: n.x - ox, y: n.y - oy }));
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const edges = base.edges
+    .filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to))
+    .map((e) => ({
+      ...e,
+      controlPoints: e.controlPoints.map(([px, py]): [number, number] => [px - ox, py - oy]),
+    }));
+  const objects = (base.objects ?? [])
+    .filter((o) => o.x >= ox && o.x <= ox + maxX && o.y >= oy && o.y <= oy + maxY)
+    .map((o) => ({ ...o, x: o.x - ox, y: o.y - oy }));
+  const zoningAreas = base.zoningAreas.map((z) => ({
+    ...z,
+    polygon: z.polygon.map(([px, py]): [number, number] => [px - ox, py - oy]),
+  }));
+
+  return {
+    ...base,
+    spec: { ...base.spec, chunksX, chunksY, hasBorderPadding: false, hasCircularTrain: false },
+    terrainCells: sliceTerrainCells(base, startCx, startCy, chunksX, chunksY),
+    chunkBiomes,
+    tileRoles: sliceTileRoles(base, startCx, startCy, chunksX, chunksY),
+    nodes,
+    edges,
+    objects,
+    zoningAreas,
+  };
 }

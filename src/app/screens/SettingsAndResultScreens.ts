@@ -1,0 +1,466 @@
+import type { StartTimeSetting } from '../../../domain/vfx/dayCycle';
+import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../../../domain/vfx/nightTuning';
+import type { CameraMode } from '../../engine/CameraController';
+import type { MatchConfig } from '../../game/rules/GameRules';
+import type { WorldState } from '../../game/WorldState';
+import { getControlHelpRows, getPickupHelpItems } from '../../input/controlHelp';
+import { type ControlPreset, normalizeControlPreset } from '../../input/InputManager';
+import { normalizeTouchControlMode, type TouchControlMode } from '../../input/TouchOverlay';
+import { START_TIME_LABELS, START_TIME_OPTIONS } from '../../net/LobbyState';
+import { getPlayerColorHex } from '../../net/PeerSync';
+import type { PeerChannelSession } from '../../net/RoomSignaling';
+import { detectTouchDevice } from '../../ui/orientation';
+import { buildResultBoardData } from '../../ui/ResultBoard';
+import { parseAssetsManifest } from '../AssetManifest';
+import { bindNightTuningSliders, buildNightTuningFieldsHtml, readNightTuning } from '../NightTuningSettings';
+import type { StorageService } from '../StorageService';
+
+/**
+ * 選択肢の selected 属性文字列生成
+ * 条件が真の場合に 'selected' を返す。
+ * テンプレートリテラル内のネストした三項演算子を回避するために実装。
+ * @param cond 選択状態かどうかの真偽値
+ * @returns 'selected' または空文字
+ */
+export function selectedAttr(cond: boolean): string {
+  return cond ? 'selected' : '';
+}
+
+/**
+ * 最大ゲスト数セレクト用オプションHTML生成
+ * 1〜7名の選択肢HTMLを構築する。
+ * @param initialMaxGuests 初期選択されている最大ゲスト数
+ * @returns optionタグ群のHTML文字列
+ */
+export function buildMaxGuestOptionsHtml(initialMaxGuests: number): string {
+  return [1, 2, 3, 4, 5, 6, 7]
+    .map((n) => `<option value="${n}" ${selectedAttr(initialMaxGuests === n)}>${n}名</option>`)
+    .join('');
+}
+
+/**
+ * 開始時間の選択肢のHTML（なし・朝・昼・夜。visual_update_daytime_tokyo_spec §10.1）
+ * @param initial 初期選択の開始時間
+ * @returns optionタグ群のHTML文字列
+ */
+export function buildStartTimeOptionsHtml(initial: StartTimeSetting): string {
+  return START_TIME_OPTIONS.map(
+    (v) => `<option value="${v}" ${selectedAttr(initial === v)}>${START_TIME_LABELS[v]}</option>`,
+  ).join('');
+}
+
+/**
+ * クリップボードコピーとボタンフィードバック表示
+ * @param text コピーする文字列
+ * @param button フィードバック表示先ボタン
+ * @param inputEl フォールバック選択用入力要素
+ */
+export async function copyWithFeedback(
+  text: string,
+  button: HTMLButtonElement,
+  inputEl?: HTMLInputElement | HTMLTextAreaElement,
+): Promise<void> {
+  const prevLabel = button.textContent ?? 'コピー';
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else if (inputEl) {
+      inputEl.focus();
+      inputEl.select();
+      document.execCommand('copy');
+    }
+    button.textContent = '✅ コピー済み';
+  } catch {
+    if (inputEl) {
+      inputEl.focus();
+      inputEl.select();
+      document.execCommand('copy');
+      button.textContent = '✅ コピー済み';
+    }
+  }
+  window.setTimeout(() => {
+    button.textContent = prevLabel;
+  }, 1500);
+}
+
+/**
+ * キー操作説明ボックスおよびマップ設置アイテムガイドのHTMLを構築する。
+ * @param preset PC操作プリセット
+ * @param touchMode スマホ操作モード
+ * @returns キー操作説明ボックスのHTML文字列
+ */
+export function buildKeyControlsHelpHtml(preset: ControlPreset, touchMode: TouchControlMode): string {
+  const isTouch = detectTouchDevice();
+  const title = isTouch ? '📱 タッチ操作ガイド' : '⌨ キー操作ガイド';
+  const pickupItemsHtml = getPickupHelpItems()
+    .map(
+      (item) =>
+        `<div class="controls-help-pickup"><img src="${item.iconUrl}" alt="${item.label}" class="controls-help-pickup-icon" /><div><div class="controls-help-pickup-name">${item.label}</div><div class="controls-help-pickup-desc">${item.description}</div></div></div>`,
+    )
+    .join('');
+  return `
+    <div class="controls-help-box">
+      <div class="controls-help-title">${title}</div>
+      <div class="controls-help-grid">
+        ${getControlHelpRows(preset, isTouch, touchMode)
+          .map(
+            ([label, keys]) =>
+              `<div class="controls-help-item"><span>${label}</span><span class="controls-help-key">${keys}</span></div>`,
+          )
+          .join('')}
+      </div>
+      <div class="controls-help-title" style="margin-top:8px">🎒 マップ設置アイテム</div>
+      <div class="controls-help-pickups">${pickupItemsHtml}</div>
+    </div>
+  `;
+}
+
+/**
+ * クレジット画面を表示する。
+ * @param createOverlay オーバーレイ生成関数
+ * @param onBack 戻るボタン押下時コールバック
+ */
+export async function renderCreditsScreen(
+  createOverlay: (html: string) => HTMLDivElement,
+  onBack: () => void,
+): Promise<void> {
+  const res = await fetch('./assets/assets_manifest.csv');
+  if (!res.ok) {
+    throw new Error(`assets_manifest.csv の読込に失敗しました (HTTP ${res.status})`);
+  }
+  const entries = parseAssetsManifest(await res.text());
+  const listHtml = entries
+    .map(
+      (e) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.78rem">
+        <strong>${e.sourceName}</strong> (${e.licenseType}) — ${e.author}
+        <div style="color:#94a3b8">${e.notes}</div>
+      </div>`,
+    )
+    .join('');
+  const ov = createOverlay(`
+    <h2 style="margin-bottom:10px">📜 クレジット・ライセンス台帳</h2>
+    <div style="max-height:280px;overflow-y:auto;margin-bottom:14px">${listHtml}</div>
+    <button id="btn-back" class="btn btn-primary" style="width:100%">← 戻る</button>
+  `);
+  ov.querySelector('#btn-back')?.addEventListener('click', onBack);
+}
+
+/**
+ * 設定画面HTMLの構築
+ * 画質・操作方式・カメラ・モバイル操作・音量の設定フォームHTMLを生成する。
+ * @param s 現在のユーザー設定オブジェクト
+ * @returns 設定画面のHTML文字列
+ */
+export function buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>): string {
+  const curPreset = normalizeControlPreset(s.controlPreset, detectTouchDevice());
+  const curTouchMode = normalizeTouchControlMode(s.touchControlMode);
+  const curCamMode: CameraMode = s.cameraMode ?? 'classic';
+  return `
+    <h2 style="margin-bottom:12px">⚙️ 設定</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label>画質プリセット</label>
+        <select id="sel-qual">
+          <option value="low" ${selectedAttr(s.quality === 'low')}>Low（軽量）</option>
+          <option value="medium" ${selectedAttr(s.quality === 'medium')}>Medium（標準）</option>
+          <option value="high" ${selectedAttr(s.quality === 'high')}>High（高画質）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>操作方式（PC）</label>
+        <select id="sel-ctrl">
+          <option value="type1" ${selectedAttr(curPreset === 'type1')}>Type1 (矢印タンク)</option>
+          <option value="casual" ${selectedAttr(curPreset === 'casual')}>カジュアル (WASD + マウス)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>操作方式（スマホ）</label>
+        <select id="sel-touch">
+          <option value="plan_a" ${selectedAttr(curTouchMode === 'plan_a')}>案A: 小型左スティック＋画面タッチ攻撃</option>
+          <option value="plan_b" ${selectedAttr(curTouchMode === 'plan_b')}>案B: ツインスティック（右攻撃スティック）</option>
+          <option value="plan_d" ${selectedAttr(curTouchMode === 'plan_d')}>案D: ツインスティック＋左サブ跳躍</option>
+          <option value="plan_e" ${selectedAttr(curTouchMode === 'plan_e')}>案E: スワイプ連射＋右側インベントリ</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>カメラモード</label>
+        <select id="sel-cam">
+          <option value="aerial" ${selectedAttr(curCamMode === 'aerial')}>航空写真（斜め15°）</option>
+          <option value="classic" ${selectedAttr(curCamMode === 'classic')}>標準（元の真上角度）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label id="lbl-master-vol">マスター音量 (${Math.round(s.masterVolume * 100)}%)</label>
+        <input id="inp-vol" type="range" min="0" max="1" step="0.1" value="${s.masterVolume}" />
+      </div>
+      <div class="field">
+        <label id="lbl-bgm-vol">BGM / ラジオ音量 (${Math.round(s.bgmVolume * 100)}%)</label>
+        <input id="inp-bgm-vol" type="range" min="0" max="1" step="0.1" value="${s.bgmVolume}" />
+      </div>
+      <div class="field">
+        <label id="lbl-se-vol">SE（効果音）音量 (${Math.round(s.seVolume * 100)}%)</label>
+        <input id="inp-se-vol" type="range" min="0" max="1" step="0.1" value="${s.seVolume}" />
+      </div>${buildNightTuningFieldsHtml(s.nightTuning ?? DEFAULT_NIGHT_TUNING)}
+    </div>
+    <div class="btn-stack">
+      <button id="btn-save" class="btn btn-primary">保存して戻る</button>
+    </div>
+  `;
+}
+
+export interface SettingsScreenContext {
+  storage: StorageService;
+  createOverlay: (html: string) => HTMLDivElement;
+  applyNightTuning: (t: NightTuning) => void;
+  applyRuntimeSettings: (params: {
+    quality: 'low' | 'medium' | 'high';
+    controlPreset: ControlPreset;
+    touchControlMode: TouchControlMode;
+    cameraMode: CameraMode;
+    masterVolume: number;
+    bgmVolume: number;
+    seVolume: number;
+  }) => void;
+  onDefaultBack: () => void;
+}
+
+/**
+ * 設定画面を表示し、変更を即時反映・保存する。
+ * @param ctx 設定画面コンテキスト
+ * @param onBack 戻る先コールバック（省略時はタイトル画面）
+ */
+export function renderSettingsScreen(ctx: SettingsScreenContext, onBack?: () => void): void {
+  const s = ctx.storage.loadSettings();
+  const ov = ctx.createOverlay(buildSettingsHtml(s));
+  const nightBase = s.nightTuning ?? DEFAULT_NIGHT_TUNING;
+
+  /**
+   * 現在のフォーム値から設定を適用・保存する。
+   */
+  const applyCurrentSettings = () => {
+    const quality = (ov.querySelector('#sel-qual') as HTMLSelectElement).value as 'low' | 'medium' | 'high';
+    const controlPreset = (ov.querySelector('#sel-ctrl') as HTMLSelectElement).value as ControlPreset;
+    const touchControlMode = normalizeTouchControlMode(
+      (ov.querySelector('#sel-touch') as HTMLSelectElement).value as TouchControlMode,
+    );
+    const cameraMode = (ov.querySelector('#sel-cam') as HTMLSelectElement).value as CameraMode;
+    const masterVolume = Number((ov.querySelector('#inp-vol') as HTMLInputElement).value);
+    const bgmVolume = Number((ov.querySelector('#inp-bgm-vol') as HTMLInputElement).value);
+    const seVolume = Number((ov.querySelector('#inp-se-vol') as HTMLInputElement).value);
+    ctx.storage.saveSettings({
+      ...ctx.storage.loadSettings(),
+      nightTuning: readNightTuning(ov, nightBase),
+      quality,
+      masterVolume,
+      bgmVolume,
+      seVolume,
+      controlPreset,
+      touchControlMode,
+      cameraMode,
+    });
+    ctx.applyRuntimeSettings({
+      quality,
+      controlPreset,
+      touchControlMode,
+      cameraMode,
+      masterVolume,
+      bgmVolume,
+      seVolume,
+    });
+  };
+
+  /**
+   * 音量レンジ入力の変更に応じてラベル更新と即時反映を行う。
+   * @param inputId 入力要素セレクタ
+   * @param labelId ラベル要素セレクタ
+   * @param prefix ラベル先頭テキスト
+   */
+  const bindRangeLabel = (inputId: string, labelId: string, prefix: string) => {
+    const inp = ov.querySelector(inputId) as HTMLInputElement;
+    const lbl = ov.querySelector(labelId) as HTMLLabelElement;
+    inp.addEventListener('input', () => {
+      lbl.textContent = `${prefix} (${Math.round(Number(inp.value) * 100)}%)`;
+      applyCurrentSettings();
+    });
+  };
+  bindRangeLabel('#inp-vol', '#lbl-master-vol', 'マスター音量');
+  bindRangeLabel('#inp-bgm-vol', '#lbl-bgm-vol', 'BGM / ラジオ音量');
+  bindRangeLabel('#inp-se-vol', '#lbl-se-vol', 'SE（効果音）音量');
+  bindNightTuningSliders(ov, nightBase, (t) => {
+    ctx.applyNightTuning(t);
+    applyCurrentSettings();
+  });
+
+  ['#sel-qual', '#sel-ctrl', '#sel-touch', '#sel-cam'].forEach((sel) => {
+    ov.querySelector(sel)?.addEventListener('change', applyCurrentSettings);
+  });
+
+  ov.querySelector('#btn-save')?.addEventListener('click', () => {
+    applyCurrentSettings();
+    if (onBack) onBack();
+    else ctx.onDefaultBack();
+  });
+}
+
+export interface ResultScreenContext {
+  world: WorldState;
+  localPlayerId: string;
+  storage: StorageService;
+  isGuest: boolean;
+  isMultiplayerHost: boolean;
+  hostSessions: Array<{ session: PeerChannelSession }>;
+  lastMatchConfig: MatchConfig | null;
+  activeMatchConfig: MatchConfig | null;
+  lastBotCount: number;
+  lastHostSpectator: boolean;
+  createOverlay: (html: string) => HTMLDivElement;
+  clearResultAutoTimer: () => void;
+  setResultAutoTimerId: (id: number) => void;
+  returnGuestToLobbyScreen: () => void;
+  leaveAndReturnToTitle: () => void;
+  showLobbyScreen: (isMultiplayerHost: boolean) => void;
+  startMatchAsHost: (config: MatchConfig, botCount: number, hostSpectator: boolean) => void;
+  showTitleScreen: () => void;
+}
+
+/**
+ * リザルト画面を表示し、戦績記録・再戦・ロビー復帰・タイトル戻りを制御する。
+ * @param ctx リザルト画面コンテキスト
+ */
+export function renderResultScreen(ctx: ResultScreenContext): void {
+  const { world } = ctx;
+  const local = world.players.get(ctx.localPlayerId);
+  if (local) {
+    ctx.storage.recordMatchResult(world.map.id, local.score, local.kills);
+  }
+
+  const colorMap: Record<string, string> = {};
+  world.rules.combatants.forEach((c, idx) => {
+    colorMap[c.id] = getPlayerColorHex(world, c.id, idx);
+  });
+  const board = buildResultBoardData(world.rules, ctx.localPlayerId, colorMap);
+
+  const fragsRowsHtml = board.fragsRows
+    .map(
+      (r) => `<tr>
+        <td style="color:${r.colorHex};font-weight:800">#${r.rank} ${r.name}</td>
+        <td>${r.kills}</td>
+        <td>${r.deaths}</td>
+        <td>$${r.score.toLocaleString()}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const killsHeaderCols = board.columns.map((c) => `<th style="color:${c.colorHex}">${c.name}</th>`).join('');
+  const killsMatrixHtml = board.killsMatrix
+    .map((row) => {
+      const cells = board.columns.map((col) => `<td>${row.killsByTarget[col.id] ?? 0}</td>`).join('');
+      return `<tr><td style="color:${row.colorHex};font-weight:800">${row.killerName}</td>${cells}</tr>`;
+    })
+    .join('');
+
+  const isGuestView = ctx.isGuest;
+  const isHostView = ctx.isMultiplayerHost && !isGuestView;
+  let buttonsHtml: string;
+  if (isGuestView) {
+    buttonsHtml = `<div class="btn-stack">
+         <button id="btn-lobby" class="btn btn-primary">📋 ロビーに戻る</button>
+         <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
+       </div>`;
+  } else if (isHostView) {
+    buttonsHtml = `<div id="result-auto-countdown" class="result-auto-countdown">60秒後に自動的に「もう一度遊ぶ」を開始します</div>
+       <div class="btn-stack">
+         <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
+         <button id="btn-lobby" class="btn">📋 ロビーに戻る</button>
+         <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
+       </div>`;
+  } else {
+    buttonsHtml = `<div class="btn-stack">
+         <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
+         <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
+       </div>`;
+  }
+
+  const ov = ctx.createOverlay(`
+    <div class="result-ribbon">${board.outcomeLabel}</div>
+    <h2 style="margin-bottom:4px">🏆 GAME OVER!</h2>
+    <div class="subtitle">勝者: ${board.winnerName}</div>
+    <h3 style="font-size:0.85rem;margin-bottom:4px;color:#38bdf8">FRAGS</h3>
+    <table class="result-table">
+      <thead><tr><th>Player</th><th>Frags</th><th>Deaths</th><th>Score</th></tr></thead>
+      <tbody>${fragsRowsHtml}</tbody>
+    </table>
+    <h3 style="font-size:0.85rem;margin-bottom:4px;color:#facc15">KILLS</h3>
+    <table class="result-table">
+      <thead><tr><th>Killer \\ Victim</th>${killsHeaderCols}</tr></thead>
+      <tbody>${killsMatrixHtml}</tbody>
+    </table>
+    ${buttonsHtml}
+  `);
+
+  if (isGuestView) {
+    ov.querySelector('#btn-lobby')?.addEventListener('click', () => {
+      ctx.returnGuestToLobbyScreen();
+    });
+    ov.querySelector('#btn-quit')?.addEventListener('click', () => {
+      ctx.leaveAndReturnToTitle();
+    });
+    return;
+  }
+
+  /**
+   * 自動カウントダウンタイマーを解除し、直前のマッチ設定で再度試合を開始する。
+   */
+  const startAgainWithSameSettings = () => {
+    ctx.clearResultAutoTimer();
+    const cfg = ctx.lastMatchConfig ?? ctx.activeMatchConfig;
+    if (!cfg) {
+      ctx.showLobbyScreen(ctx.isMultiplayerHost);
+      return;
+    }
+    ctx.startMatchAsHost(cfg, ctx.lastBotCount, ctx.lastHostSpectator);
+  };
+
+  if (isHostView) {
+    let remainingSec = 60;
+    const countdownEl = ov.querySelector('#result-auto-countdown') as HTMLDivElement | null;
+    ctx.setResultAutoTimerId(
+      window.setInterval(() => {
+        remainingSec -= 1;
+        if (remainingSec <= 0) {
+          startAgainWithSameSettings();
+          return;
+        }
+        if (countdownEl) {
+          countdownEl.textContent = `${remainingSec}秒後に自動的に「もう一度遊ぶ」を開始します`;
+        }
+      }, 1000),
+    );
+  }
+
+  /**
+   * マルチプレイホスト時に接続中の全ゲストへJSONイベントを送信する。
+   * @param payload 送信するJSONオブジェクト
+   */
+  const broadcastHostEvent = (payload: Record<string, unknown>) => {
+    if (!ctx.isMultiplayerHost) return;
+    const raw = JSON.stringify(payload);
+    for (const hs of ctx.hostSessions) {
+      if (hs.session.eventChannel.readyState === 'open') {
+        hs.session.eventChannel.send(raw);
+      }
+    }
+  };
+
+  ov.querySelector('#btn-again')?.addEventListener('click', startAgainWithSameSettings);
+  ov.querySelector('#btn-lobby')?.addEventListener('click', () => {
+    ctx.clearResultAutoTimer();
+    broadcastHostEvent({ type: 'return_to_lobby' });
+    ctx.showLobbyScreen(ctx.isMultiplayerHost);
+  });
+  ov.querySelector('#btn-quit')?.addEventListener('click', () => {
+    ctx.clearResultAutoTimer();
+    broadcastHostEvent({ type: 'host_ended_game' });
+    ctx.showTitleScreen();
+  });
+}

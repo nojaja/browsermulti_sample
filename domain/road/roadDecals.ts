@@ -73,13 +73,71 @@ function placedRect(d: DecalPlacement, along: number, across: number, off: numbe
  * @param decals 配置
  * @param out 出力先（[x, 高さ, y] の三角形列）
  * @param drape 密着させる地形表面
+ * @param surfaceAt 頂点ごとの路面標高取得関数（drape 無し時に使用）
  */
-export function emitDecalMesh(decals: DecalPlacement[], out: number[], drape?: TerrainSurface): void {
+/**
+ * 路面標高関数に従ってデカール矩形1枚を出力する（中心・辺中点の凸膨らみ分を持ち上げて埋没を防ぐ）
+ * @param a 頂点 A
+ * @param b 頂点 B
+ * @param c 頂点 C
+ * @param e 頂点 E
+ * @param surfaceAt 路面標高取得関数
+ * @param out 出力先
+ */
+function emitSurfaceDecalQuad(
+  a: Vec2,
+  b: Vec2,
+  c: Vec2,
+  e: Vec2,
+  surfaceAt: (p: Vec2) => number,
+  out: number[],
+): void {
+  const za0 = surfaceAt(a) + DECAL_SURFACE_OFFSET;
+  const zb0 = surfaceAt(b) + DECAL_SURFACE_OFFSET;
+  const zc0 = surfaceAt(c) + DECAL_SURFACE_OFFSET;
+  const ze0 = surfaceAt(e) + DECAL_SURFACE_OFFSET;
+  const zm = surfaceAt([(a[0] + c[0]) * 0.5, (a[1] + c[1]) * 0.5]) + DECAL_SURFACE_OFFSET;
+  const diagMin = Math.min((za0 + zc0) * 0.5, (zb0 + ze0) * 0.5);
+  let lift = Math.max(0, zm - diagMin);
+  const edges: Array<[Vec2, Vec2, number, number]> = [
+    [a, b, za0, zb0],
+    [b, c, zb0, zc0],
+    [c, e, zc0, ze0],
+    [e, a, ze0, za0],
+  ];
+  for (const [p0, p1, z0, z1] of edges) {
+    const zMid = surfaceAt([(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5]) + DECAL_SURFACE_OFFSET;
+    lift = Math.max(lift, zMid - (z0 + z1) * 0.5);
+  }
+  const za = za0 + lift;
+  const zb = zb0 + lift;
+  const zc = zc0 + lift;
+  const ze = ze0 + lift;
+  out.push(a[0], za, a[1], b[0], zb, b[1], c[0], zc, c[1], a[0], za, a[1], c[0], zc, c[1], e[0], ze, e[1]);
+}
+
+/**
+ * 配置を三角形メッシュとして out へ積む。drape があれば地形に密着させ、無ければ配置の高さで水平に置く
+ * @param decals 配置
+ * @param out 出力先（[x, 高さ, y] の三角形列）
+ * @param drape 密着させる地形表面
+ * @param surfaceAt 頂点ごとの路面標高取得関数（drape 無し時に使用）
+ */
+export function emitDecalMesh(
+  decals: DecalPlacement[],
+  out: number[],
+  drape?: TerrainSurface,
+  surfaceAt?: (p: Vec2) => number,
+): void {
   for (const d of decals) {
     for (const [a, b, c, e] of decalQuads(d)) {
       if (drape) {
         drapeTriangle(drape, a, b, c, DECAL_SURFACE_OFFSET, out);
         drapeTriangle(drape, a, c, e, DECAL_SURFACE_OFFSET, out);
+        continue;
+      }
+      if (surfaceAt) {
+        emitSurfaceDecalQuad(a, b, c, e, surfaceAt, out);
         continue;
       }
       const z = d.z + DECAL_SURFACE_OFFSET;

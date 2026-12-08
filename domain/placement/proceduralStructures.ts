@@ -5,6 +5,7 @@ import {
   type MapProject,
   PLACEMENT_BLOCK_METERS,
   PLACEMENT_BLOCKS_PER_CHUNK,
+  type RetainingWallDescriptor,
   TERRAIN_CELL_METERS,
   TERRAIN_CELLS_PER_CHUNK,
 } from '../schema/mapSchema';
@@ -130,17 +131,7 @@ export interface ParkPadDescriptor {
   zSE?: number;
 }
 
-/** 崖・急段差・護岸の擁壁記述子 */
-export interface RetainingWallDescriptor {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  zBottom: number;
-  zTop: number;
-  batterX: number;
-  batterY: number;
-}
+export type { RetainingWallDescriptor };
 
 /** 水域と緑地をカーブでなだらかに接続する岸辺スロープ記述子 */
 export interface WaterShoreCurveDescriptor {
@@ -2303,6 +2294,77 @@ function findNearestDiagonalRoadNormal(
   return bestNx !== 0 || bestNy !== 0 ? { nx: bestNx, ny: bestNy } : null;
 }
 
+/** 鋭角コーナーを角丸にする上限角度 (30度) */
+const ACUTE_CORNER_MAX_RAD = Math.PI / 6;
+/** 鋭角コーナー角丸時の最大カットバック距離 [m] */
+const ACUTE_CORNER_MAX_TRIM_METERS = 2.0;
+/** 鋭角コーナー角丸時のベジェ分割数 */
+const ACUTE_CORNER_SEGMENTS = 4;
+
+/**
+ * 1 頂点とその前後頂点の成す角が maxAngleRad 以下なら 2 次ベジェ曲線で角丸頂点列を出力する
+ * @param prev 前の頂点
+ * @param curr 現在の頂点
+ * @param next 次の頂点
+ * @param maxAngleRad 角丸対象とする最大内角 [rad]
+ * @param out 出力先頂点配列
+ */
+function appendRoundedCornerIfAcute(
+  prev: readonly [number, number],
+  curr: readonly [number, number],
+  next: readonly [number, number],
+  maxAngleRad: number,
+  out: Array<[number, number]>,
+): void {
+  const ux = prev[0] - curr[0];
+  const uy = prev[1] - curr[1];
+  const vx = next[0] - curr[0];
+  const vy = next[1] - curr[1];
+  const lenU = Math.hypot(ux, uy);
+  const lenV = Math.hypot(vx, vy);
+  if (lenU < 1e-4 || lenV < 1e-4) {
+    out.push([curr[0], curr[1]]);
+    return;
+  }
+  const cosTheta = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lenU * lenV)));
+  if (Math.acos(cosTheta) > maxAngleRad + 1e-6) {
+    out.push([curr[0], curr[1]]);
+    return;
+  }
+  const trim = Math.min(ACUTE_CORNER_MAX_TRIM_METERS, lenU * 0.35, lenV * 0.35);
+  const sx = curr[0] + (ux / lenU) * trim;
+  const sy = curr[1] + (uy / lenU) * trim;
+  const ex = curr[0] + (vx / lenV) * trim;
+  const ey = curr[1] + (vy / lenV) * trim;
+  for (let s = 0; s <= ACUTE_CORNER_SEGMENTS; s++) {
+    const t = s / ACUTE_CORNER_SEGMENTS;
+    const omt = 1 - t;
+    out.push([
+      omt * omt * sx + 2 * omt * t * curr[0] + t * t * ex,
+      omt * omt * sy + 2 * omt * t * curr[1] + t * t * ey,
+    ]);
+  }
+}
+
+/**
+ * 多角形頂点列のうち内角が maxAngleRad 以下の鋭角コーナーを角丸にする
+ * @param poly 入力多角形頂点列
+ * @param maxAngleRad 角丸対象とする最大内角 [rad]（既定 30度）
+ * @returns 角丸処理後の多角形頂点列
+ */
+export function roundAcutePolygonCorners(
+  poly: ReadonlyArray<[number, number]>,
+  maxAngleRad = ACUTE_CORNER_MAX_RAD,
+): Array<[number, number]> {
+  const n = poly.length;
+  if (n < 3) return poly.map(([x, y]) => [x, y]);
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < n; i++) {
+    appendRoundedCornerIfAcute(poly[(i - 1 + n) % n], poly[i], poly[(i + 1) % n], maxAngleRad, out);
+  }
+  return out;
+}
+
 /**
  * 斜め道路に面したビルを道路角度に沿う台形・多角形フットプリントへクリップする
  * @param bx 建物中心 X
@@ -2339,7 +2401,7 @@ function computeRoadAlignedPolygon(
   const sClip = sMax - Math.min(3.8, (sMax - sMin) * 0.35);
   const clipped = clipPolygonHalfPlane(rect, bx, by, normal.nx, normal.ny, sClip);
   if (clipped.length < 3 || polygonArea(clipped) < w * d * 0.45) return undefined;
-  return clipped;
+  return roundAcutePolygonCorners(clipped);
 }
 
 /**

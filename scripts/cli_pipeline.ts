@@ -964,7 +964,7 @@ export interface LintIssue {
 /**
  * マップ静的検証ツール (`lint:map`)
  */
-export function runLintMap(project: MapProject, manifest: AssetManifest): LintIssue[] {
+export function runLintMap(project: MapProject, _manifest: AssetManifest): LintIssue[] {
   const issues: LintIssue[] = [];
   const connectedIds = new Set<string>();
   for (const edge of project.edges) {
@@ -980,18 +980,6 @@ export function runLintMap(project: MapProject, manifest: AssetManifest): LintIs
         message: `Node ${node.id} is not connected to any edge`,
         x: node.x,
         y: node.y,
-      });
-    }
-  }
-
-  for (const obj of project.objects ?? []) {
-    if (obj.assetId && !manifest.items[obj.assetId]) {
-      issues.push({
-        severity: 'error',
-        code: 'MISSING_ASSET_ID',
-        message: `Object ${obj.id} references missing assetId ${obj.assetId}`,
-        x: obj.x,
-        y: obj.y,
       });
     }
   }

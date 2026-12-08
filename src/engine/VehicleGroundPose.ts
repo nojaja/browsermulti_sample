@@ -9,7 +9,7 @@ export interface VehicleGroundPose {
 }
 
 /** 接地しているとみなす地面からの高さ [m]（これより上はジャンプ中として傾けない） */
-const GROUNDED_EPSILON = 0.05;
+const GROUNDED_EPSILON = 0.15;
 
 /**
  * 車両の地面に沿った描画姿勢
@@ -56,17 +56,62 @@ export function computeVehicleGroundPose(
   const avg = (fl + fr + rl + rr) / 4;
   const halfRise = (fl + fr - rl - rr) / 4;
   const halfSide = (fr + rr - fl - rl) / 4;
-  // 平面 (avg + halfRise × f + halfSide × r) より上に出る隅の分だけ持ち上げる
-  const lift = Math.max(
-    0,
-    fl - (avg + halfRise - halfSide),
-    fr - (avg + halfRise + halfSide),
-    rl - (avg - halfRise - halfSide),
-    rr - (avg - halfRise + halfSide),
-  );
+  // 平面 (avg + halfRise × f + halfSide × r) に対して 3D 回転後の車体底面 15 点が地面に埋まらない持ち上げ量を求める
+  const pitch = Math.atan2(halfRise * 2, size.lengthMeters);
+  const roll = -Math.atan2(halfSide * 2, size.widthMeters);
+  const sinP = Math.sin(pitch);
+  const cosP = Math.cos(pitch);
+  const sinR = Math.sin(roll);
+  const cosR = Math.cos(roll);
+  const lift = computeVehiclePoseLift(groundAt, x, y, fx, fy, hl, hw, avg, center, sinP, cosP, sinR, cosR);
   return {
-    y: z - center + avg + lift,
-    pitch: Math.atan2(halfRise * 2, size.lengthMeters),
-    roll: -Math.atan2(halfSide * 2, size.widthMeters),
+    y: Math.max(0, z - center) + avg + lift,
+    pitch,
+    roll,
   };
+}
+
+/**
+ * 3D回転後の車体底面15点が地面に埋まらないための最小持ち上げ量を計算する
+ * @param groundAt 接地面の高さ取得関数
+ * @param x 車両中心 X
+ * @param y 車両中心 Y
+ * @param fx 前方向ベクトル X
+ * @param fy 前方向ベクトル Y
+ * @param hl 半全長 [m]
+ * @param hw 半車幅 [m]
+ * @param avg 四隅平均高さ [m]
+ * @param center 中心の地面高さ [m]
+ * @param sinP sin(pitch)
+ * @param cosP cos(pitch)
+ * @param sinR sin(roll)
+ * @param cosR cos(roll)
+ * @returns 持ち上げ量 [m]
+ */
+function computeVehiclePoseLift(
+  groundAt: (x: number, y: number) => number,
+  x: number,
+  y: number,
+  fx: number,
+  fy: number,
+  hl: number,
+  hw: number,
+  avg: number,
+  center: number,
+  sinP: number,
+  cosP: number,
+  sinR: number,
+  cosR: number,
+): number {
+  let lift = 0;
+  for (const f of [-1, -0.5, 0, 0.5, 1]) {
+    for (const r of [-1, 0, 1]) {
+      const lx = f * hl * cosP;
+      const lz = r * hw * cosR;
+      const sample = f === 0 && r === 0 ? center : groundAt(x + fx * lx - fy * lz, y + fy * lx + fx * lz);
+      const planeZ = avg + f * hl * sinP - r * hw * sinR * cosP;
+      if (sample - planeZ > lift) lift = sample - planeZ;
+    }
+  }
+  return lift;
 }

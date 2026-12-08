@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+﻿// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/app/GameApp';

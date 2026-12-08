@@ -23,9 +23,11 @@ import { getCachedRoadLayout } from '../domain/road/roadLayout';
 import type { MapEdge, MapProject } from '../domain/schema/mapSchema';
 import { buildAwningAndPoleMesh } from '../src/map/StreetDressingMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
+import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';
 
 const project = readTestMapProject('shibuya');
+const smallProject = sliceProjectToChunks(project, 2, 2, 1, 1);
 const ground = createStreetGroundFn(project);
 const lights = planStreetLights(project, ground);
 
@@ -165,12 +167,7 @@ describe('シーンへの組み込み（§10.8）', () => {
    */
   async function scene(streetLights: boolean): Promise<THREE.Group> {
     const group = new THREE.Group();
-    await populateV3SceneGroup(
-      group,
-      project,
-      { version: '1.0', items: {} },
-      { includePickupMarkers: false, streetLights, nightLights: true },
-    );
+    await populateV3SceneGroup(group, smallProject, { includePickupMarkers: false, streetLights, nightLights: true });
     return group;
   }
 

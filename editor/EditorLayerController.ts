@@ -121,7 +121,6 @@ export type SelectedItemDetail =
       rotationRad: number;
       heightMode: MapObjectHeightMode;
       weaponId?: string;
-      assetId?: string;
     }
   | { kind: 'chunk_cell'; cx: number; cy: number; biomeId: string }
   | { kind: 'chunk_range'; minCx: number; maxCx: number; minCy: number; maxCy: number; commonBiomeId: string | null }
@@ -1954,10 +1953,9 @@ export class EditorLayerController {
    * @param wx 配置 X
    * @param wy 配置 Y
    * @param kind 種別（省略時は現在の種別）
-   * @param assetId その他アセット時のアセット ID
    * @returns 配置したオブジェクト（オブジェクト層以外は null）
    */
-  placeObject(wx: number, wy: number, kind?: MapObjectKind, assetId?: string): MapObjectPlacement | null {
+  placeObject(wx: number, wy: number, kind?: MapObjectKind): MapObjectPlacement | null {
     if (this.activeLayer !== 'object') return null;
     const targetKind = kind ?? this.activeObjectKind;
     const rx = Math.round(wx);
@@ -1971,7 +1969,6 @@ export class EditorLayerController {
       rotationRad: 0,
       heightMode: 'terrain',
       ...(targetKind === 'pickup_weapon' ? { weaponId: 'pistol' } : {}),
-      ...(targetKind === 'other_asset' && assetId ? { assetId } : {}),
     };
     this.store.applyCommand({
       /**
@@ -1991,12 +1988,12 @@ export class EditorLayerController {
   }
 
   /**
-   * オブジェクト層: 選択中オブジェクトの属性（向き・高さモード・手動高さ・武器・アセット）を更新する
+   * オブジェクト層: 選択中オブジェクトの属性（向き・高さモード・手動高さ・武器）を更新する
    * @param patch 更新する属性
    * @returns 更新した場合は true
    */
   updateSelectedObject(
-    patch: Partial<Pick<MapObjectPlacement, 'rotationRad' | 'heightMode' | 'z' | 'weaponId' | 'assetId'>>,
+    patch: Partial<Pick<MapObjectPlacement, 'rotationRad' | 'heightMode' | 'z' | 'weaponId'>>,
   ): boolean {
     if (this.activeLayer !== 'object' || this.selectedItem?.kind !== 'object') return false;
     const sel = this.selectedItem;
@@ -2014,7 +2011,6 @@ export class EditorLayerController {
       heightMode: nextHeightMode,
       z: nextZ,
       ...(patch.weaponId !== undefined ? { weaponId: patch.weaponId } : {}),
-      ...(patch.assetId !== undefined ? { assetId: patch.assetId } : {}),
     };
     this.store.applyCommand(
       updateByIdCommand(
@@ -2030,7 +2026,6 @@ export class EditorLayerController {
       rotationRad: nextObj.rotationRad ?? 0,
       heightMode: nextObj.heightMode ?? 'terrain',
       weaponId: nextObj.weaponId,
-      assetId: nextObj.assetId,
     };
     return true;
   }
@@ -2223,7 +2218,6 @@ export class EditorLayerController {
       rotationRad: obj.rotationRad ?? 0,
       heightMode: obj.heightMode ?? 'terrain',
       weaponId: obj.weaponId,
-      assetId: obj.assetId,
     };
   }
 

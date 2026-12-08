@@ -34,6 +34,8 @@ export interface TactileTile {
   x: number;
   y: number;
   z: number;
+  /** 4 隅の高さ [後左, 前左, 前右, 後右]（スロープ沿い配置用） */
+  zCorners?: [number, number, number, number];
   /** 道路に沿った向き [rad] */
   angle: number;
   /** 道路に沿った長さ [m] */
@@ -94,15 +96,28 @@ function pushRun(
     const q = pts[i + 1] ?? pts[i - 1];
     const gap = Math.hypot(q.x - p.x, q.y - p.y);
     const end = i === 0 || i === run.length - 1;
+    const angle = Math.atan2(s.ty, s.tx);
+    const length = end ? TACTILE_DOT_LENGTH : gap + 0.02;
+    const width = end ? TACTILE_DOT_WIDTH : TACTILE_LINE_WIDTH;
+    const ax = Math.cos(angle) * (length / 2);
+    const ay = Math.sin(angle) * (length / 2);
+    const nx = -Math.sin(angle) * (width / 2);
+    const ny = Math.cos(angle) * (width / 2);
+    const lift = SIDEWALK_TOP + TACTILE_LIFT;
     out.push({
       kind: end ? 'dot' : 'line',
       x: p.x,
       y: p.y,
-      z: groundAt(p.x, p.y) + SIDEWALK_TOP + TACTILE_LIFT,
-      angle: Math.atan2(s.ty, s.tx),
-      // 継ぎ目に隙間を作らないよう少し重ねる
-      length: end ? TACTILE_DOT_LENGTH : gap + 0.02,
-      width: end ? TACTILE_DOT_WIDTH : TACTILE_LINE_WIDTH,
+      z: groundAt(p.x, p.y) + lift,
+      zCorners: [
+        groundAt(p.x - ax - nx, p.y - ay - ny) + lift,
+        groundAt(p.x + ax - nx, p.y + ay - ny) + lift,
+        groundAt(p.x + ax + nx, p.y + ay + ny) + lift,
+        groundAt(p.x - ax + nx, p.y - ay + ny) + lift,
+      ],
+      angle,
+      length,
+      width,
     });
   }
 }

@@ -184,13 +184,12 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     proj.objects = [
       {
         id: 'st_1',
-        kind: 'other_asset',
+        kind: 'lamp',
         x: 150,
         y: 150,
         z: 0,
         rotationRad: 0,
         heightMode: 'terrain',
-        assetId: BUILDING_ASSET_ID,
       },
     ];
     const store = new MapEditorStore(proj);
@@ -209,7 +208,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     ctrl.setActiveLayer('object');
     expect(ctrl.selectAtWorld(140, 130, 20)).toBeNull();
     const selObj = ctrl.selectAtWorld(152, 148, 20);
-    expect(selObj).toMatchObject({ kind: 'object', objectKind: 'other_asset', id: 'st_1', assetId: BUILDING_ASSET_ID });
+    expect(selObj).toMatchObject({ kind: 'object', objectKind: 'lamp', id: 'st_1' });
     expect(ctrl.moveSelectedTo(220, 210)).toBe(true);
     expect(store.getProject().objects?.find((s) => s.id === 'st_1')).toMatchObject({
       x: 220,

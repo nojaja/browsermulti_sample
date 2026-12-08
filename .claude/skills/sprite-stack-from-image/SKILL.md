@@ -13,7 +13,7 @@ description: "添付画像（写真・イラスト・4面図・完成品スラ�
   `sprite_source.mjs`）をスキル内へ移植したもので、取り込み結果（スライス・灯火位置・UI アイコン）はゲームのビルドと一致する
 - 付属スクリプトは **Python 版（`.py`、Pillow のみ）と Node 版（`.mjs`、依存なし）** が同名・同じ引数・同じ出力で揃っている。
   Python が使える環境（Claude.ai など）は Python 版、Node しか無い環境（Claude Code on Windows など）は Node 版を使う
-- 正とする仕様（リポジトリ内）: `docs/spec/topdown_25d_asset_procurement_spec.md` §2.1〜2.4
+- 正とする仕様（リポジトリ内）: `docs/spec/core/topdown_25d_asset_procurement_spec.md` §2.1〜2.4
 - 画像は利用時にユーザーが添付する。添付がなければ画像を求める
 
 ## 成果物

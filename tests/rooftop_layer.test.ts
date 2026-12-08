@@ -32,6 +32,7 @@ import {
   buildRooftopShadowMesh,
   getRooftopShadowMaterial,
 } from '../src/map/WorldShadowBuilder';
+import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';
 
 /**
@@ -295,7 +296,7 @@ describe('航空障害灯（§5.3）', () => {
 describe('populateV3SceneGroup の屋上（shibuya）', () => {
   it('屋上設備を有効にするとチャンクに屋上の影メッシュが 1 つずつ加わり（ほかは増えない）、航空障害灯が 1 つの InstancedMesh で加わる', async () => {
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
-    const project = readTestMapProject('shibuya');
+    const project = sliceProjectToChunks(readTestMapProject('shibuya'), 2, 2, 1, 1);
     /**
      * シーンを組み、メッシュ数と屋根の三角形数を数える
      * @param rooftop 屋上の指定
@@ -303,12 +304,7 @@ describe('populateV3SceneGroup の屋上（shibuya）', () => {
      */
     async function build(rooftop?: RooftopOptions) {
       const group = new THREE.Group();
-      await populateV3SceneGroup(
-        group,
-        project,
-        { version: '1.0', items: {} },
-        { includePickupMarkers: false, rooftop },
-      );
+      await populateV3SceneGroup(group, project, { includePickupMarkers: false, rooftop });
       let meshes = 0;
       let roofTris = 0;
       let lights = 0;
@@ -343,7 +339,7 @@ describe('populateV3SceneGroup の屋上（shibuya）', () => {
     expect(on.group.userData.aviationLights).toBeDefined();
     // 35m 以上の建物とヘリポートのある建物（屋上の配置はバイオーム込みで描画と同じ）
     const { buildPreviewSceneDescriptor } = await import('../src/map/V3RuntimeBridge');
-    const buildings = buildPreviewSceneDescriptor(project, { version: '1.0', items: {} }).proceduralEnv.buildings;
+    const buildings = buildPreviewSceneDescriptor(project).proceduralEnv.buildings;
     const biomeAt = createBiomeLookup(project);
     const expected = buildings.flatMap((b) =>
       aviationLightPositions(b, planRooftop(b, { biome: biomeAt(b.x, b.y) })),

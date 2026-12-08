@@ -6,6 +6,7 @@ import {
   createRoadLayerMaterials,
   splitColoredTrianglesByChunk,
 } from '../src/map/RoadSurfaceLayers';
+import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';
 
 /**
@@ -89,17 +90,12 @@ describe('createRoadLayerMaterials（車道・歩道・色付き層のマテリ�
 describe('populateV3SceneGroup の路面（shibuya）', () => {
   it('路面標示・植栽を有効にすると、チャンクに色付き層（roadTint）が入り、車道に路面ディテールが入る', async () => {
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
-    const project = readTestMapProject('shibuya');
+    const project = sliceProjectToChunks(readTestMapProject('shibuya'), 1, 1, 2, 2);
     const group = new THREE.Group();
-    await populateV3SceneGroup(
-      group,
-      project,
-      { version: '1.0', items: {} },
-      {
-        includePickupMarkers: false,
-        roadSurface: { detail: { grain: true, mottle: false, sparkle: false }, markings: true, medianPlanting: true },
-      },
-    );
+    await populateV3SceneGroup(group, project, {
+      includePickupMarkers: false,
+      roadSurface: { detail: { grain: true, mottle: false, sparkle: false }, markings: true, medianPlanting: true },
+    });
     let tint = 0;
     let detailed = 0;
     group.traverse((o) => {

@@ -1,24 +1,18 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import type { WorldState } from '../src/game/WorldState';
 import { getControlHelpRows } from '../src/input/controlHelp';
 import { InputAction, InputManager, normalizeControlPreset } from '../src/input/InputManager';
 import { computeMouseAimAngle } from '../src/input/mouseAim';
 import { decodeInputPacket, encodeInputPacket } from '../src/net/BinaryProtocol';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
  * テスト用ワールド
  * @returns ワールド
  */
 function makeWorld(): WorldState {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 0,
-    timeLimitSec: 0,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  return createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
 }
 
 describe('操作プリセット (shadow_sfx_and_casual_controls_spec §3)', () => {

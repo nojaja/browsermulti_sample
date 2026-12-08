@@ -29,58 +29,88 @@ function caseMesh(id: string): ProceduralRoadMeshData {
 }
 
 /**
- * 全頂点と全三角形の重心が「地形メッシュ + offset」に一致するか（三角形が地形三角形の中に収まっていれば重心も一致する）
+ * 道路頂点が地形メッシュより下（埋没）になっていないか、および道路との相対高さを検証する
  * @param verts 三角形頂点
  * @param s 地形表面
- * @param offset 層オフセット
- * @returns 最大のずれ（m）
+ * @param minOffset 地形メッシュからの最小オフセット
+ * @returns 地形からの最小クリアランス（負なら埋没）
  */
-function maxDrapeError(verts: Float32Array, s: TerrainSurface, offset: number): number {
-  let worst = 0;
+function minGroundClearance(verts: Float32Array, s: TerrainSurface, minOffset: number): number {
+  let worst = Infinity;
   for (let t = 0; t + 8 < verts.length; t += 9) {
-    let gx = 0,
-      gy = 0,
-      gz = 0;
     for (let k = 0; k < 3; k++) {
       const x = verts[t + k * 3],
         z = verts[t + k * 3 + 1],
         y = verts[t + k * 3 + 2];
-      worst = Math.max(worst, Math.abs(z - (s.meshHeightAt(x, y) + offset)));
-      gx += x / 3;
-      gy += y / 3;
-      gz += z / 3;
+      worst = Math.min(worst, z - (s.meshHeightAt(x, y) + minOffset));
     }
-    worst = Math.max(worst, Math.abs(gz - (s.meshHeightAt(gx, gy) + offset)));
   }
   return worst;
 }
 
-describe('道路の地形密着（§6）', () => {
+/**
+ * 横断面の左右ペア（triangle 2 枚 = 6 頂点 = 18 要素）で左右端の標高が水平（等値）か検証する
+ * buildEdgeRibbons の ribbon() が出力する 2 三角形 (l0, r0, l1), (r0, r1, l1) について、
+ * l0 と r0 の Y 座標差、および r1 と l1 の Y 座標差の最大値を返す。
+ * @param verts ribbon 出力頂点
+ * @returns 横断面の最大左右標高差（m）
+ */
+function maxCrossSectionTilt(verts: Float32Array): number {
+  let maxTilt = 0;
+  for (let t = 0; t + 17 < verts.length; t += 18) {
+    const yl0 = verts[t + 1];
+    const yr0 = verts[t + 4];
+    const yl1 = verts[t + 7];
+    const yr1 = verts[t + 13];
+    maxTilt = Math.max(maxTilt, Math.abs(yl0 - yr0), Math.abs(yl1 - yr1));
+  }
+  return maxTilt;
+}
+
+describe('道路横断面の水平化とギャップ擁壁（§6）', () => {
   it.each([
     'S04_straight_along_ridge',
     'J03_cross_single_peak',
     'J09_five_way_hilltop',
     'C02_spline90_hill',
     'J11_cross_steep_hill',
-  ])('%s: 車道・歩道・区画線は地形メッシュから層オフセットだけ上に密着する', (id) => {
+  ])('%s: 車道・歩道・区画線は地形に埋まらず、ギャップを擁壁で埋める', (id) => {
     const mesh = caseMesh(id);
     expect(mesh.layer1RoadVertices.length).toBeGreaterThan(0);
-    expect(maxDrapeError(mesh.layer1RoadVertices, surface, 0.05)).toBeLessThan(1e-3);
-    expect(maxDrapeError(mesh.layer1SidewalkVertices, surface, 0.12)).toBeLessThan(1e-3);
-    expect(maxDrapeError(mesh.layer2LineVertices, surface, 0.15)).toBeLessThan(1e-3);
+    expect(minGroundClearance(mesh.layer1RoadVertices, surface, 0.05)).toBeGreaterThan(-0.02);
+    expect(minGroundClearance(mesh.layer1SidewalkVertices, surface, 0.12)).toBeGreaterThan(-0.02);
+    expect(minGroundClearance(mesh.layer2LineVertices, surface, 0.15)).toBeGreaterThan(-0.02);
+    expect(mesh.retainingWalls.length).toBeGreaterThan(0);
+    for (const w of mesh.retainingWalls) {
+      expect(w.noRail).toBe(true);
+      expect(w.batterX).toBe(0);
+      expect(w.batterY).toBe(0);
+      expect(w.zTop).toBeGreaterThan(w.zBottom);
+    }
   });
 
-  it('地形が平面の範囲（一様な坂）では三角形を切り分けず、平坦時と同じ三角形数のまま密着する', () => {
+  it('斜め斜面・曲線道路でもエッジ横断面（左右端）の標高が水平でねじれない', () => {
+    const { nodes, edges } = pickCase(project, 'S02_straight_ramp_cross');
+    const mesh = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.spec.chunksX, surface);
+    expect(maxCrossSectionTilt(mesh.layer1RoadVertices)).toBeLessThan(1e-6);
+    expect(maxCrossSectionTilt(mesh.layer1SidewalkVertices)).toBeLessThan(1e-6);
+    expect(maxCrossSectionTilt(mesh.layer2LineVertices)).toBeLessThan(1e-6);
+    expect(mesh.retainingWalls.length).toBeGreaterThan(0);
+  });
+
+  it('縦断方向のみの坂（S01）では平坦時と同じ三角形数のまま横断面水平で地形に沿って配置される', () => {
     const { nodes, edges } = pickCase(project, 'S01_straight_ramp_long');
     const draped = caseMesh('S01_straight_ramp_long');
     const plain = buildRoadNetworkGeometry(nodes, edges);
     expect(draped.layer1RoadVertices).toHaveLength(plain.layer1RoadVertices.length);
-    expect(maxDrapeError(draped.layer1RoadVertices, surface, 0.05)).toBeLessThan(1e-3);
+    expect(maxCrossSectionTilt(draped.layer1SidewalkVertices)).toBeLessThan(1e-6);
+    expect(minGroundClearance(draped.layer1RoadVertices, surface, 0.05)).toBeGreaterThan(-0.02);
   });
 
-  it('崖を横切る道路（S07）も、スロープ化した地形メッシュに密着する', () => {
+  it('崖を横切る道路（S07）も、横断面が水平でスロープ化した地形に埋まらない', () => {
     const mesh = caseMesh('S07_straight_cliff');
-    expect(maxDrapeError(mesh.layer1RoadVertices, surface, 0.05)).toBeLessThan(1e-3);
+    expect(maxCrossSectionTilt(mesh.layer1SidewalkVertices)).toBeLessThan(1e-6);
+    expect(minGroundClearance(mesh.layer1RoadVertices, surface, 0.05)).toBeGreaterThan(-0.02);
   });
 
   it('高架エッジは密着させず、地形 +10m の現行規則のまま', () => {
@@ -115,24 +145,25 @@ describe('道路の地形密着（§6）', () => {
     for (let t = 1; t < v.length; t += 3) expect(v[t]).toBeCloseTo(0.05, 6);
   });
 
-  it('地形表面を渡さなくても、地形セルから同じ道路帯で地形表面を作って密着させる', () => {
+  it('地形表面を渡さなくても、地形セルから同じ道路帯で地形表面を作って水平化と擁壁を生成する', () => {
     const { nodes, edges } = pickCase(project, 'J03_cross_single_peak');
     const own = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.spec.chunksX);
-    expect(maxDrapeError(own.layer1RoadVertices, surface, 0.05)).toBeLessThan(1e-3);
+    expect(minGroundClearance(own.layer1RoadVertices, surface, 0.05)).toBeGreaterThan(-1e-3);
+    expect(own.retainingWalls.length).toBeGreaterThan(0);
   });
 });
 
-describe('路面標示の地形密着（§7）', () => {
+describe('路面標示の水平道路整合（§7）', () => {
   it.each([
     'S02_straight_ramp_cross',
     'J01_cross_ramp',
     'J02_cross_ramp_diag',
     'J05_tee_valley',
     'J07_mixed_width_steep',
-  ])('%s: 横断歩道・停止線のメッシュは地形メッシュ +0.17m に密着する', (id) => {
+  ])('%s: 横断歩道・停止線のメッシュは地形に埋まらず水平道路の上に配置される', (id) => {
     const mesh = caseMesh(id);
     expect(mesh.layer3DecalVertices.length).toBeGreaterThan(0);
-    expect(maxDrapeError(mesh.layer3DecalVertices, surface, 0.17)).toBeLessThan(1e-3);
+    expect(minGroundClearance(mesh.layer3DecalVertices, surface, 0.17)).toBeGreaterThan(-0.02);
   });
 
   it('横断歩道 1 本は縞の本数分、停止線は 1 枚の四角形を密着メッシュで覆う（面積が描画寸法と一致）', () => {
@@ -150,13 +181,13 @@ describe('路面標示の地形密着（§7）', () => {
     expect(area).toBeCloseTo(expected, 3);
   });
 
-  it('スクランブル表示の高さはノード z ではなく地形表面から求める', () => {
+  it('スクランブル表示の高さはノード z ではなく交差点の水平標高（地形以上）から求める', () => {
     const { nodes, edges } = pickCase(project, 'J01_cross_ramp');
     const scramble = nodes.map((n) => (n.id.endsWith('__c') ? { ...n, override: 'scramble' as const } : n));
     const mesh = buildRoadNetworkGeometry(scramble, edges, project.terrainCells, project.spec.chunksX, surface);
     const d = mesh.layer3DecalPlacements.find((p) => p.kind === 'scramble_crosswalk');
     expect(d).toBeDefined();
-    expect(d?.z).toBeCloseTo(surface.heightAt(d?.x ?? 0, d?.y ?? 0), 3);
+    expect(d?.z).toBeGreaterThanOrEqual(surface.heightAt(d?.x ?? 0, d?.y ?? 0) - 1e-3);
   });
 });
 

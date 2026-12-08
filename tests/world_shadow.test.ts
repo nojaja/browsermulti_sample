@@ -161,7 +161,7 @@ describe('v3 シーンに建物・高架・草の影を組み込む', () => {
   it('shibuya のシーンに建物と高架の影（共有マテリアル）と草の影が入り、レンダラはステンシルを有効にする', async () => {
     const project = JSON.parse(fs.readFileSync(SHIBUYA_MAP_JSON, 'utf8')) as MapProject;
     const group = new THREE.Group();
-    await populateV3SceneGroup(group, project, { version: '1.0', items: {} }, { includePickupMarkers: false });
+    await populateV3SceneGroup(group, project, { includePickupMarkers: false });
     const mat = getWorldShadowMaterial();
     let shadowTris = 0;
     let grassShadows = 0;

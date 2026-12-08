@@ -1,5 +1,5 @@
 // 曲線道路・交差点パターンのデータ計測と上面 SVG を出力する
-// 使い方: node scripts/road_pattern_report.mjs [label=before] [outDir=docs/road_patterns/<label>]
+// 使い方: node scripts/road_pattern_report.mjs [label=before] [outDir=docs/artifacts/road_patterns/<label>]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

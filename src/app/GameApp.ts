@@ -6,7 +6,6 @@ interface EventMessageSender {
 /** v3 マップの See-Through 遮蔽判定（レイキャスト）の間隔 [秒] */
 const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 
-import QRCode from 'qrcode';
 import * as THREE from 'three';
 import { cloudShadeFactor } from '../../domain/placement/cloudShadow';
 import type { ShadowField } from '../../domain/placement/projectedShadow';
@@ -22,14 +21,8 @@ import {
   startClockHours,
 } from '../../domain/vfx/dayCycle';
 import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../../domain/vfx/nightTuning';
-import {
-  AudioEngine,
-  computeSpatialAttenuationAndPan,
-  getHornSoundProfile,
-  isPlayerBlownAirborne,
-  type VehicleMusicPlayback,
-} from '../engine/AudioEngine';
-import { CameraController, type CameraMode } from '../engine/CameraController';
+import { AudioEngine } from '../engine/AudioEngine';
+import { CameraController } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
 import { CrowFlockRenderer } from '../engine/CrowFlockRenderer';
 import {
@@ -63,16 +56,13 @@ import { createPostFxPipeline, type PostFxPipeline } from '../engine/PostFxPipel
 import { SearchlightRenderer } from '../engine/SearchlightRenderer';
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
 import { VehicleLightPoolRenderer } from '../engine/VehicleLightPoolRenderer';
-import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/VehicleMusic';
-import { type ExplosionClass, type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
+import type { ExplosionClass } from '../game/constants';
 import { KnockablePropSystem } from '../game/KnockablePropSystem';
-import type { GameMode, MatchConfig } from '../game/rules/GameRules';
+import type { MatchConfig } from '../game/rules/GameRules';
 import type { VehicleActor } from '../game/WorldState';
-import { type ScorePopupCategory, WorldState } from '../game/WorldState';
+import { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
-import { getControlHelpRows, getPickupHelpItems } from '../input/controlHelp';
 import {
-  type ControlPreset,
   InputAction,
   InputManager,
   isTextInputElement,
@@ -80,8 +70,8 @@ import {
   type PlayerInputState,
 } from '../input/InputManager';
 import { computeMouseAimAngle, computePointerNdc } from '../input/mouseAim';
-import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '../input/TouchOverlay';
-import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
+import { normalizeTouchControlMode, TouchOverlay } from '../input/TouchOverlay';
+import { loadV3MapProject, TileType } from '../map/MapData';
 import { setV3AviationLightLook } from '../map/RooftopLayer';
 import {
   applySeeThroughToGroup,
@@ -96,57 +86,23 @@ import {
 import { setShadowSun } from '../map/SunShadow';
 import type { TrafficSignalLights } from '../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../map/V3RuntimeBridge';
-import { loadV3AssetManifest, populateV3SceneGroup, updateV3SceneCulling } from '../map/V3SceneBuilder';
+import { populateV3SceneGroup, updateV3SceneCulling } from '../map/V3SceneBuilder';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../map/WorldLightShader';
-import {
-  decodeInputPacket,
-  decodeRadarPositionsPacket,
-  decodeSnapshotPacket,
-  encodeInputPacket,
-  encodeRadarPositionsPacket,
-  encodeSnapshotPacket,
-  filterEntitiesByAOI,
-} from '../net/BinaryProtocol';
-import {
-  applyGuestProfileUpdate,
-  canAcceptGuestJoin,
-  formatLobbySettingsRows,
-  formatSpectateBannerText,
-  type LobbyMatchSettings,
-  nextSpectateTargetId,
-  START_TIME_LABELS,
-  START_TIME_OPTIONS,
-} from '../net/LobbyState';
+import { decodeInputPacket, encodeInputPacket } from '../net/BinaryProtocol';
+import { type LobbyMatchSettings, nextSpectateTargetId } from '../net/LobbyState';
 import {
   applyInterpolatedSnapshot,
-  applyMatchEndPayload,
-  applyRadarPositions,
-  applyVfxEventsPayload,
-  applyWorldSyncPayload,
-  buildHostSnapshotEntities,
   buildMatchEndPayload,
-  buildVfxEventsPayload,
-  buildWorldSyncPayload,
-  getPlayerColorHex,
-  type MatchEndPayload,
   type MatchPlayerInfo,
   SnapshotInterpolator,
-  type VfxEventsPayload,
-  type WorldSyncPayload,
 } from '../net/PeerSync';
 import {
   type ActiveRoomHandle,
   bindRoomHashListener,
-  buildInviteUrl,
-  createHostRoom,
   extractRoomIdFromHash,
-  generateRoomId,
-  joinGuestRoom,
-  normalizeRoomId,
-  type PeerChannelSession,
   type PeerMessageChannel,
 } from '../net/RoomSignaling';
-import { buildMatchSeedMessage, parseMatchSeedMessage } from '../net/SeedSync';
+import { buildMatchSeedMessage } from '../net/SeedSync';
 import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { FpsGraphOverlay } from '../ui/FpsMonitor';
 import {
@@ -156,37 +112,33 @@ import {
   shouldShowGlobalFullscreenButton,
   toggleDocumentFullscreen,
 } from '../ui/fullscreen';
-import { type LobbyChatMessage, type LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
+import type { LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
-import { NotificationStack, WASTED_OVERLAY_TEXT } from '../ui/NotificationStack';
+import { NotificationStack } from '../ui/NotificationStack';
 import { computeLogicalViewportSize, detectTouchDevice, shouldRotatePortraitViewport } from '../ui/orientation';
-import {
-  computeNameTags,
-  computeOrbitArrowPositions,
-  computeRadarIndicators,
-  type RadarIndicator,
-} from '../ui/RadarIndicator';
-import { buildResultBoardData } from '../ui/ResultBoard';
-import {
-  computeHeartCount,
-  resolveActiveBuffsHud,
-  resolveHotbarHud,
-  resolveHudRankList,
-  resolveVehicleHealthHud,
-  ScoreHudManager,
-} from '../ui/ScoreHudController';
-import { computeScreenPointer, PlayerPointerOverlay, type ScreenPointer, unprojectToHeight } from '../ui/ScreenPointer';
-import { ORBIT_ARROW_HEIGHT, WorldHudRenderer } from '../ui/WorldHudRenderer';
-import { parseAssetsManifest } from './AssetManifest';
+import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../ui/RadarIndicator';
+import { ScoreHudManager } from '../ui/ScoreHudController';
+import { PlayerPointerOverlay } from '../ui/ScreenPointer';
+import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
-import { bindNightTuningSliders, buildNightTuningFieldsHtml, readNightTuning } from './NightTuningSettings';
-import type { HostLobbySettings } from './StorageService';
+import { MatchAudioDirector } from './MatchAudioDirector';
+import { MatchHudUpdater } from './MatchHudUpdater';
+import { MatchNetBridge } from './MatchNetBridge';
 import { StorageService } from './StorageService';
-
-const SEL_MAX_GUESTS = '#sel-max-guests';
-const SEL_HOST_MODE = '#sel-host-mode';
-const SEL_MID_JOIN = '#sel-mid-join';
+import {
+  type HostSessionEntry,
+  type LobbyScreenContext,
+  readHostLobbySettings,
+  renderGuestJoinScreen,
+  renderLobbyScreen,
+} from './screens/LobbyScreens';
+import {
+  buildKeyControlsHelpHtml,
+  renderCreditsScreen,
+  renderResultScreen,
+  renderSettingsScreen,
+} from './screens/SettingsAndResultScreens';
 
 const QUALITY_MAX_DPR: Record<string, number> = {
   low: 1.0,
@@ -200,85 +152,7 @@ const QUALITY_MAX_DECALS: Record<string, number> = {
   high: 2048,
 };
 
-type SirenKind = 'none' | 'police' | 'ambulance';
-type HornKind = 'car' | 'truck';
-
-interface NearbyVehicleAudioState {
-  sirenType: SirenKind;
-  sirenDistance: number;
-  hornActive: boolean;
-  hornProfile: HornKind;
-  hornDistance: number;
-  hornPan: number;
-  /** 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両） */
-  vehicleMusic: VehicleMusicPlayback[];
-}
-
-interface HostSessionEntry {
-  peerId: string;
-  trysteroPeerId: string;
-  session: PeerChannelSession;
-  guestName?: string;
-  guestColorIndex?: number;
-  announcedJoin: boolean;
-  isSpectator?: boolean;
-}
-
-/**
- * 選択肢の selected 属性文字列生成
- * 条件が真の場合に 'selected' を返す。
- * テンプレートリテラル内のネストした三項演算子を回避するために実装。
- * @param cond 選択状態かどうかの真偽値
- * @returns 'selected' または空文字
- */
-function selectedAttr(cond: boolean): string {
-  return cond ? 'selected' : '';
-}
-
-/**
- * 最大ゲスト数セレクト用オプションHTML生成
- * 1〜7名の選択肢HTMLを構築する。
- * showLobbyScreen内のネストした三項演算子とテンプレート複雑度を削減するために実装。
- * @param initialMaxGuests 初期選択されている最大ゲスト数
- * @returns optionタグ群のHTML文字列
- */
-function buildMaxGuestOptionsHtml(initialMaxGuests: number): string {
-  return [1, 2, 3, 4, 5, 6, 7]
-    .map((n) => `<option value="${n}" ${selectedAttr(initialMaxGuests === n)}>${n}名</option>`)
-    .join('');
-}
-
-/**
- * 開始時間の選択肢のHTML（なし・朝・昼・夜。visual_update_daytime_tokyo_spec §10.1）
- * @param initial 初期選択の開始時間
- * @returns optionタグ群のHTML文字列
- */
-function buildStartTimeOptionsHtml(initial: StartTimeSetting): string {
-  return START_TIME_OPTIONS.map(
-    (v) => `<option value="${v}" ${selectedAttr(initial === v)}>${START_TIME_LABELS[v]}</option>`,
-  ).join('');
-}
-
-/**
- * バフアイコンHTML生成
- * 1つのアクティブバフ項目をHTML要素へ整形する。
- * updateHud内のネストしたテンプレートリテラルを解消するために実装。
- * @param b バフ表示項目
- * @param b.color 表示色
- * @param b.label ツールチップラベル
- * @param b.symbol 絵文字シンボル
- * @param b.valueText 残り時間等の値テキスト
- * @returns バフ項目のHTML文字列
- */
-function formatBuffItemHtml(b: { color: string; label: string; symbol: string; valueText?: string }): string {
-  const valSpan = b.valueText ? `<span style="font-size:0.7rem">${b.valueText}</span>` : '';
-  return `<div class="hud-buff-item" style="color:${b.color}" title="${b.label}"><span>${b.symbol}</span>${valSpan}</div>`;
-}
-
 const HUD_HOTBAR_SELECTOR = '#hud-hotbar';
-
-/** 画面上の矢印で指す他プレイヤーの頭の高さ（足元から）[m] */
-const PLAYER_POINTER_HEAD_HEIGHT = 2.2;
 
 /**
  * アプリケーション全体の画面遷移・ゲームループ・P2P同期を統合管理
@@ -287,6 +161,161 @@ export class GameApp {
   private storage = new StorageService();
   private input = new InputManager();
   private audio = new AudioEngine();
+  private readonly audioDirector = new MatchAudioDirector(this.audio);
+  private readonly hudUpdater = new MatchHudUpdater();
+  private readonly netBridge = new MatchNetBridge({
+    storage: this.storage,
+    audio: this.audio,
+    /**
+     * 現在のワールドを取得する。
+     * @returns ワールド状態または null
+     */
+    getWorld: () => this.world,
+    /**
+     * ローカルプレイヤーIDを取得する。
+     * @returns プレイヤーID
+     */
+    getLocalPlayerId: () => this.localPlayerId,
+    /**
+     * ホストセッション一覧を取得する。
+     * @returns ホストセッション配列
+     */
+    getHostSessions: () => this.hostSessions,
+    /**
+     * 現在のマッチ設定を取得する。
+     * @returns マッチ設定または null
+     */
+    getActiveMatchConfig: () => this.activeMatchConfig,
+    /**
+     * 試合進行中かどうかを取得する。
+     * @returns 進行中なら true
+     */
+    getMatchInProgress: () => this.matchInProgress,
+    /**
+     * 試合進行中フラグを更新する。
+     * @param v 更新値
+     */
+    setMatchInProgress: (v) => {
+      this.matchInProgress = v;
+    },
+    /**
+     * アクティブルームIDを取得する。
+     * @returns ルームIDまたは null
+     */
+    getActiveRoomId: () => this.activeRoomId,
+    /**
+     * ゲスト状態チャネルを取得する。
+     * @returns 状態チャネルまたは null
+     */
+    getGuestStateChannel: () => this.guestStateChannel,
+    /**
+     * ゲストイベントチャネルを取得する。
+     * @returns イベントチャネルまたは null
+     */
+    getGuestEventChannel: () => this.guestEventChannel,
+    /**
+     * ゲスト補間器を取得する。
+     * @returns SnapshotInterpolator
+     */
+    getGuestInterpolator: () => this.guestInterpolator,
+    /**
+     * 通知スタックを取得する。
+     * @returns NotificationStack
+     */
+    getNoticeStack: () => this.noticeStack,
+    /**
+     * スコアポップアッププールを取得する。
+     * @returns FloatingScorePool
+     */
+    getFloatingPool: () => this.floatingPool,
+    /**
+     * ロビーパネルを取得する。
+     * @returns LobbyRoomPanel または null
+     */
+    getLobbyPanel: () => this.lobbyPanel,
+    /**
+     * ホストロビー設定をDOMから読み取る。
+     * @param ov ロビーオーバーレイ要素
+     * @returns ロビー設定
+     */
+    getLobbySettings: (ov) => readHostLobbySettings(ov, this.buildLobbyScreenContext()),
+    /**
+     * 試合シードをイベントチャネルへ送信する。
+     * @param ch 送信先チャネル
+     */
+    sendMatchSeed: (ch) => {
+      this.sendMatchSeed(ch);
+    },
+    /**
+     * 試合参加者ペイロードを構築する。
+     * @returns 参加者情報配列
+     */
+    buildMatchPlayersPayload: () => this.buildMatchPlayersPayload(),
+    /**
+     * ゲスト接続完了コールバックを実行する。
+     */
+    onGuestLobbyConnected: () => {
+      this.onGuestLobbyConnected?.();
+    },
+    /**
+     * ゲスト設定受信コールバックを実行する。
+     * @param settings 受信設定
+     */
+    onGuestSettingsReceived: (settings) => {
+      this.onGuestSettingsReceived?.(settings);
+    },
+    /**
+     * ゲストキック受信コールバックを実行する。
+     * @param reason キック理由
+     */
+    onGuestKicked: (reason) => {
+      this.onGuestKicked?.(reason);
+    },
+    /**
+     * ホストから配信されたシードを保存する。
+     * @param seed 試合シード
+     */
+    setHostDistributedSeed: (seed) => {
+      this.hostDistributedSeed = seed;
+    },
+    /**
+     * ゲストとして試合を開始する。
+     * @param config マッチ設定
+     * @param assignedId 割り当てプレイヤーID
+     * @param guestCount ゲスト数
+     * @param players 参加者一覧
+     * @param isSpectator 観戦モードか否か
+     * @returns 開始完了 Promise
+     */
+    startMatchAsGuest: (config, assignedId, guestCount, players, isSpectator) =>
+      this.startMatchAsGuest(config, assignedId, guestCount, players, isSpectator),
+    /**
+     * ゲームループを停止する。
+     */
+    stopGameLoop: () => {
+      this.stopGameLoop();
+    },
+    /**
+     * タイトル画面へ遷移する。
+     */
+    showTitleScreen: () => {
+      this.showTitleScreen();
+    },
+    /**
+     * ゲスト参加画面を表示する。
+     * @param prefillRoomId 初期ルームID
+     * @param alreadyConnected 接続済みか否か
+     */
+    showGuestJoinScreen: (prefillRoomId, alreadyConnected) => {
+      this.showGuestJoinScreen(prefillRoomId, alreadyConnected);
+    },
+    /**
+     * リザルト画面を表示する。
+     */
+    showResultScreen: () => {
+      this.showResultScreen();
+    },
+  });
   private touchOverlay = new TouchOverlay(this.input);
 
   private renderer: THREE.WebGLRenderer | null = null;
@@ -394,13 +423,8 @@ export class GameApp {
   private matchSeed: number | null = null;
   /** ホストから配信された試合シード（ゲストのみ。match_start より先に届く） */
   private hostDistributedSeed: number | null = null;
-  private lastRadioPressed = false;
-  /** 吹き飛び中のプレイヤー ID（悲鳴を吹き飛んだ瞬間に 1 回だけ鳴らすため） */
-  private readonly blownPlayerIds = new Set<string>();
   /** カーソル位置（描画キャンバスの正規化デバイス座標。未取得なら null） */
   private mouseNdc: { x: number; y: number } | null = null;
-  private lastVehicleId: string | null = null;
-  private lastRadioSlotMask = 0;
 
   private hudLayer: HTMLDivElement | null = null;
   private overlayLayer: HTMLDivElement | null = null;
@@ -900,29 +924,7 @@ export class GameApp {
    * @returns キー操作説明ボックスのHTML文字列
    */
   private buildKeyControlsHelpHtml(): string {
-    const isTouch = detectTouchDevice();
-    const title = isTouch ? '📱 タッチ操作ガイド' : '⌨ キー操作ガイド';
-    const pickupItemsHtml = getPickupHelpItems()
-      .map(
-        (item) =>
-          `<div class="controls-help-pickup"><img src="${item.iconUrl}" alt="${item.label}" class="controls-help-pickup-icon" /><div><div class="controls-help-pickup-name">${item.label}</div><div class="controls-help-pickup-desc">${item.description}</div></div></div>`,
-      )
-      .join('');
-    return `
-      <div class="controls-help-box">
-        <div class="controls-help-title">${title}</div>
-        <div class="controls-help-grid">
-          ${getControlHelpRows(this.input.getPreset(), isTouch, this.touchOverlay.getControlMode())
-            .map(
-              ([label, keys]) =>
-                `<div class="controls-help-item"><span>${label}</span><span class="controls-help-key">${keys}</span></div>`,
-            )
-            .join('')}
-        </div>
-        <div class="controls-help-title" style="margin-top:8px">🎒 マップ設置アイテム</div>
-        <div class="controls-help-pickups">${pickupItemsHtml}</div>
-      </div>
-    `;
+    return buildKeyControlsHelpHtml(this.input.getPreset(), this.touchOverlay.getControlMode());
   }
 
   /**
@@ -1040,1138 +1042,136 @@ export class GameApp {
    * 実装理由: 使用している外部アセットの著作権表示・帰属表記要件を満たすため。
    */
   private async showCreditsScreen(): Promise<void> {
-    const res = await fetch('./assets/assets_manifest.csv');
-    if (!res.ok) {
-      throw new Error(`assets_manifest.csv の読込に失敗しました (HTTP ${res.status})`);
-    }
-    const entries = parseAssetsManifest(await res.text());
-    const listHtml = entries
-      .map(
-        (e) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.78rem">
-          <strong>${e.sourceName}</strong> (${e.licenseType}) — ${e.author}
-          <div style="color:#94a3b8">${e.notes}</div>
-        </div>`,
-      )
-      .join('');
-    const ov = this.createOverlay(`
-      <h2 style="margin-bottom:10px">📜 クレジット・ライセンス台帳</h2>
-      <div style="max-height:280px;overflow-y:auto;margin-bottom:14px">${listHtml}</div>
-      <button id="btn-back" class="btn btn-primary" style="width:100%">← 戻る</button>
-    `);
-    ov.querySelector('#btn-back')?.addEventListener('click', () => {
-      this.lobbyPanel = null;
-      this.onGuestLobbyConnected = null;
-      this.showTitleScreen();
-    });
-  }
-
-  /**
-   * ロビー画面HTMLの構築
-   * ソロ／ホストロビー設定画面のマークアップ文字列を生成する。
-   * showLobbyScreenの認知的複雑度とネストした条件式を解消するために実装。
-   * @param isMultiplayerHost マルチプレイホストかどうか
-   * @param initial 初期設定値（保存済みまたはデフォルト）
-   * @param hostName ホストのプレイヤー名
-   * @returns ロビー画面のHTML文字列
-   */
-  private buildLobbyOverlayHtml(isMultiplayerHost: boolean, initial: HostLobbySettings, hostName: string): string {
-    const mapOptions = MAPS.map(
-      (m) => `<option value="${m.id}" ${selectedAttr(m.id === initial.mapId)}>${m.name}</option>`,
-    ).join('');
-    const title = isMultiplayerHost ? '📡 ホストロビー設定' : '🚗 マッチ設定（1人 / Bot戦）';
-    const hostNameField = isMultiplayerHost
-      ? `<div class="field" style="margin-bottom:10px">
-           <label>自分のプレイヤー名（フォーカスアウトで反映）</label>
-           <input id="inp-host-name" type="text" maxlength="16" value="${hostName}" style="width:100%" />
-         </div>`
-      : '';
-    const hostFields = isMultiplayerHost
-      ? `<div class="field">
-           <label>最大ゲスト数</label>
-           <select id="sel-max-guests">${buildMaxGuestOptionsHtml(initial.maxGuests)}</select>
-         </div>
-         <div class="field">
-           <label>ホスト参加形態</label>
-           <select id="sel-host-mode">
-             <option value="0" ${selectedAttr(!initial.hostSpectator)}>プレイヤーとして参加</option>
-             <option value="1" ${selectedAttr(Boolean(initial.hostSpectator))}>参照モード（観戦のみ）</option>
-           </select>
-         </div>
-         <div class="field">
-           <label>途中参加</label>
-           <select id="sel-mid-join">
-             <option value="0" ${selectedAttr(!initial.allowMidGameJoin)}>OFF（開始後は参照モード）</option>
-             <option value="1" ${selectedAttr(Boolean(initial.allowMidGameJoin))}>ON（途中から即時参加）</option>
-           </select>
-         </div>`
-      : '';
-    const inviteSection = isMultiplayerHost
-      ? `<div id="host-lobby-panel"></div>
-         <div id="invite-area" style="margin-bottom:12px">
-           <div id="invite-output"></div>
-         </div>`
-      : '';
-
-    return `
-      <h2 style="margin-bottom:12px">${title}</h2>
-      ${hostNameField}
-      <div class="form-grid">
-        <div class="field">
-          <label>マップ</label>
-          <select id="sel-map">${mapOptions}</select>
-        </div>
-        <div class="field">
-          <label>ゲームモード</label>
-          <select id="sel-mode">
-            <option value="points" ${selectedAttr(initial.mode === 'points')}>Points（スコア戦）</option>
-            <option value="frag" ${selectedAttr(initial.mode === 'frag')}>Frag（キル数戦）</option>
-            <option value="tag" ${selectedAttr(initial.mode === 'tag')}>Tag（鬼ごっこ）</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>AI Bot 数</label>
-          <select id="sel-bots">
-            <option value="0" ${selectedAttr(initial.botCount === 0)}>0体（完全ソロ）</option>
-            <option value="2" ${selectedAttr(initial.botCount === 2)}>2体</option>
-            <option value="3" ${selectedAttr(initial.botCount === 3)}>3体</option>
-            <option value="5" ${selectedAttr(initial.botCount === 5)}>5体（フル6人）</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>制限時間</label>
-          <select id="sel-time">
-            <option value="180" ${selectedAttr(initial.timeLimitSec === 180)}>3分</option>
-            <option value="300" ${selectedAttr(initial.timeLimitSec === 300)}>5分</option>
-            <option value="600" ${selectedAttr(initial.timeLimitSec === 600)}>10分</option>
-            <option value="0" ${selectedAttr(initial.timeLimitSec === 0)}>無制限</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>警察（手配度）</label>
-          <select id="sel-cops">
-            <option value="1" ${selectedAttr(initial.copsEnabled)}>ON</option>
-            <option value="0" ${selectedAttr(!initial.copsEnabled)}>OFF</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>開始時間</label>
-          <select id="sel-start-time">${buildStartTimeOptionsHtml(normalizeStartTime(initial.startTime))}</select>
-        </div>
-        <div class="field">
-          <label>勝利規定値</label>
-          <input id="inp-target" type="number" value="${initial.targetValue}" min="0" step="1000" />
-        </div>
-        ${hostFields}
-      </div>
-      ${inviteSection}
-      ${this.buildKeyControlsHelpHtml()}
-      <div class="btn-stack">
-        <button id="btn-start-match" class="btn btn-primary">▶ ゲーム開始</button>
-        <button id="btn-back" class="btn">${isMultiplayerHost ? '🚪 ルームを解散' : '← 戻る'}</button>
-      </div>
-    `;
-  }
-
-  /**
-   * 基本ロビー設定の読み取り
-   * オーバーレイ内の共通セレクト・入力要素からマッチ基本設定を取得する。
-   * 設定読み取り処理を共通化し複雑度を下げるために実装。
-   * @param ov ロビーオーバーレイ要素
-   * @returns マップ・モード・Bot数・制限時間・警察有無・目標値・開始時間
-   */
-  private readBaseSetupValues(ov: HTMLDivElement): {
-    mapId: MapId;
-    mode: GameMode;
-    botCount: number;
-    timeLimitSec: number;
-    copsEnabled: boolean;
-    targetValue: number;
-    startTime: StartTimeSetting;
-  } {
-    const mapId = (ov.querySelector('#sel-map') as HTMLSelectElement).value as MapId;
-    const mode = (ov.querySelector('#sel-mode') as HTMLSelectElement).value as GameMode;
-    const botCount = Number((ov.querySelector('#sel-bots') as HTMLSelectElement).value);
-    const timeLimitSec = Number((ov.querySelector('#sel-time') as HTMLSelectElement).value);
-    const copsEnabled = (ov.querySelector('#sel-cops') as HTMLSelectElement).value === '1';
-    const targetValue = Number((ov.querySelector('#inp-target') as HTMLInputElement).value);
-    const startTime = normalizeStartTime((ov.querySelector('#sel-start-time') as HTMLSelectElement | null)?.value);
-    return { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue, startTime };
-  }
-
-  /**
-   * ホスト用ロビー設定の読み取り
-   * オーバーレイからマルチプレイホスト用の全設定値を読み取る。
-   * showLobbyScreenとゲスト通知処理の間で設定取得を共有するために実装。
-   * @param ov ロビーオーバーレイ要素
-   * @returns ロビー設定オブジェクト
-   */
-  private readHostLobbySettings(ov: HTMLDivElement): LobbyMatchSettings {
-    const { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue, startTime } = this.readBaseSetupValues(ov);
-    const mapName = MAPS.find((m) => m.id === mapId)?.name ?? mapId;
-    const maxGuests = Number((ov.querySelector(SEL_MAX_GUESTS) as HTMLSelectElement).value);
-    const hostSpectator = (ov.querySelector(SEL_HOST_MODE) as HTMLSelectElement).value === '1';
-    const allowMidGameJoin = (ov.querySelector(SEL_MID_JOIN) as HTMLSelectElement).value === '1';
-    this.allowMidGameJoin = allowMidGameJoin;
-    return {
-      mapId,
-      mapName,
-      mode,
-      botCount,
-      timeLimitSec,
-      copsEnabled,
-      targetValue,
-      maxGuests,
-      allowMidGameJoin,
-      hostSpectator,
-      startTime,
-    };
-  }
-
-  /**
-   * 招待カードHTMLの描画とコピーイベント紐付け
-   * ルームID（デフォルト '***' 固定表示＋表示切替ボタン）・IDコピー・URLコピー・QRコード表示ボタンを描画する。
-   * setupHostLobbyControlsのネストを減らすために実装。
-   * @param out 出力先コンテナ要素
-   * @param roomId ルームID
-   * @param url 招待URL
-   * @param qrDataUrl QRコードDataURL
-   */
-  private renderLobbyInviteCard(out: HTMLDivElement, roomId: string, url: string, qrDataUrl: string): void {
-    const maskedRoomId = '*'.repeat(roomId.length);
-    out.innerHTML = `
-      <div class="invite-card" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
-        <div class="field" style="margin-bottom:8px">
-          <label>ルームID</label>
-          <div style="display:flex;gap:6px;align-items:center">
-            <input id="inp-room-id-out" style="flex:1;min-width:120px;font-family:monospace;font-size:1.1rem;font-weight:700;letter-spacing:0.15em;text-align:center" readonly value="${maskedRoomId}" />
-            <button id="btn-toggle-room-id" class="btn" type="button" style="white-space:nowrap">👁️ 表示</button>
-          </div>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-          <button id="btn-copy-room-id" class="btn" type="button" style="flex:1;white-space:nowrap">📋 IDコピー</button>
-          <button id="btn-copy-invite" class="btn btn-copy-invite" type="button" style="flex:1;white-space:nowrap">📋 URLコピー</button>
-          <button id="btn-toggle-qr" class="btn" type="button" style="flex:1;white-space:nowrap">📱 QRコード</button>
-        </div>
-        <div id="invite-qr-box" class="qr-box" hidden>
-          <img src="${qrDataUrl}" alt="Invite QR" />
-          <div style="font-size:0.75rem">
-            このルームIDまたはURLを共有すると、複数人がそのまま参加できます（アンサーコード不要）
-          </div>
-        </div>
-      </div>
-    `;
-
-    let roomIdVisible = false;
-    const roomIdInput = out.querySelector('#inp-room-id-out') as HTMLInputElement;
-    const toggleRoomBtn = out.querySelector('#btn-toggle-room-id') as HTMLButtonElement;
-    toggleRoomBtn.addEventListener('click', () => {
-      roomIdVisible = !roomIdVisible;
-      roomIdInput.value = roomIdVisible ? roomId : maskedRoomId;
-      toggleRoomBtn.textContent = roomIdVisible ? '🙈 非表示' : '👁️ 表示';
-    });
-
-    const copyRoomBtn = out.querySelector('#btn-copy-room-id') as HTMLButtonElement;
-    copyRoomBtn.addEventListener('click', () => {
-      void this.copyWithFeedback(roomId, copyRoomBtn, roomIdInput);
-    });
-
-    const copyInviteBtn = out.querySelector('#btn-copy-invite') as HTMLButtonElement;
-    copyInviteBtn.addEventListener('click', () => {
-      void this.copyWithFeedback(url, copyInviteBtn);
-    });
-
-    const qrBox = out.querySelector('#invite-qr-box') as HTMLDivElement;
-    const toggleQrBtn = out.querySelector('#btn-toggle-qr') as HTMLButtonElement;
-    toggleQrBtn.addEventListener('click', () => {
-      qrBox.hidden = !qrBox.hidden;
-      toggleQrBtn.textContent = qrBox.hidden ? '📱 QRコード' : '🙈 QRを隠す';
-    });
-  }
-
-  /**
-   * 試合中の途中参加ゲスト処理
-   * 試合進行中に接続してきたゲストをワールドへ追加または観戦モードとして開始通知する。
-   * handleHostGuestMessageのネスト深度と認知的複雑度を下げるために実装。
-   * @param hostSession 対象ゲストのホストセッション情報
-   */
-  private handleMidGameGuestJoin(hostSession: HostSessionEntry): void {
-    if (!this.matchInProgress || !this.world || !this.activeMatchConfig) return;
-    const { session } = hostSession;
-
-    if (!hostSession.isSpectator && !this.world.players.has(hostSession.peerId)) {
-      const joinedPlayer = this.world.addPlayer(
-        hostSession.peerId,
-        hostSession.guestName ?? `Guest-${hostSession.peerId}`,
-        false,
-        hostSession.guestColorIndex,
-      );
-      /**
-       * 処理名: ゲスト入力パケット受信処理
-       * 処理概要: 途中参加したゲストのバイナリ入力パケットをデコードしワールドへ適用する。
-       * 実装理由: 途中参加プレイヤーの操作をホスト側シミュレーションに即座に反映させるため。
-       * @param stateEv メッセージイベント
-       */
-      session.stateChannel.onmessage = (stateEv) => {
-        if (stateEv.data instanceof ArrayBuffer) {
-          this.world?.applyInput(hostSession.peerId, decodeInputPacket(stateEv.data));
-        }
-      };
-      const joinedInfo: MatchPlayerInfo = {
-        id: joinedPlayer.id,
-        name: joinedPlayer.name,
-        isBot: false,
-        colorIndex: joinedPlayer.colorIndex,
-      };
-      for (const other of this.hostSessions) {
-        if (other !== hostSession && other.session.eventChannel.readyState === 'open') {
-          other.session.eventChannel.send(JSON.stringify({ type: 'player_joined', player: joinedInfo }));
-        }
-      }
-    }
-
-    const isSpectator = Boolean(hostSession.isSpectator);
-    this.sendMatchSeed(session.eventChannel);
-    session.eventChannel.send(
-      JSON.stringify({
-        type: 'match_start',
-        config: this.activeMatchConfig,
-        peerId: hostSession.peerId,
-        isSpectator,
-        guestCount: this.hostSessions.filter((hs) => !hs.isSpectator).length,
-        players: this.buildMatchPlayersPayload(),
-      }),
+    await renderCreditsScreen(
+      (html) => this.createOverlay(html),
+      () => {
+        this.lobbyPanel = null;
+        this.onGuestLobbyConnected = null;
+        this.showTitleScreen();
+      },
     );
-    if (!isSpectator) {
-      session.eventChannel.send(JSON.stringify({ type: 'world_sync', payload: buildWorldSyncPayload(this.world) }));
-    }
   }
 
   /**
-   * 試合中のゲスト退出処理
-   * ゲストが「ゲームを終わる」や切断により試合から抜けた際、ワールドとプレイヤーリストから削除しキルログへ通知する。
-   * 退出時の即時リスト削除と全プレイヤーへの退出通知を統一するため。
+   * 試合中のゲスト退出処理（テスト互換および内部委譲用）
    * @param hostSession 退出したゲストのホストセッション情報
    */
   private handleGuestMatchDeparture(hostSession: HostSessionEntry): void {
-    if (!this.world) return;
-    const removedPlayer = this.world.removePlayer(hostSession.peerId);
-    if (!removedPlayer) return;
-    const guestName = hostSession.guestName ?? removedPlayer.name ?? hostSession.peerId;
-    const noticeText = `${guestName} が退出しました`;
-    this.noticeStack.pushCenterNotice(noticeText, 'kill');
-    this.sendToOpenGuests({ type: 'HUD_NOTICE', kind: 'kill', text: noticeText }, hostSession.peerId);
-    this.sendToOpenGuests({ type: 'PLAYER_LEFT', peerId: hostSession.peerId }, hostSession.peerId);
+    this.netBridge.handleGuestMatchDeparture(hostSession);
   }
 
   /**
-   * ホスト側ゲストイベントメッセージ処理
-   * ゲストから受信したプロフィール更新やチャットメッセージを処理し、必要に応じ途中参加を案内する。
-   * onmessageコールバックの認知的複雑度を10以下に抑えるために実装。
-   * @param ov ロビーオーバーレイ要素
-   * @param hostSession 送信元ゲストセッション
-   * @param rawData 受信したJSON文字列
-   * @param syncParticipants 参加者一覧同期コールバック
-   * @param broadcastSystemMessage システムメッセージ配信コールバック
-   * @param broadcastLobbyChat ロビーチャット配信コールバック
+   * ロビー・ゲスト参加画面用のコンテキストを構築する。
+   * @returns LobbyScreenContext
    */
-  private handleHostGuestMessage(
-    ov: HTMLDivElement,
-    hostSession: HostSessionEntry,
-    rawData: unknown,
-    syncParticipants: () => void,
-    broadcastSystemMessage: (text: string) => void,
-    broadcastLobbyChat: (chatMsg: LobbyChatMessage) => void,
-  ): void {
-    try {
-      const msg = JSON.parse(rawData as string) as Record<string, unknown>;
-      if (msg.type === 'guest_profile') {
-        this.applyHostGuestProfileMessage(ov, hostSession, msg, syncParticipants, broadcastSystemMessage);
-      } else if (msg.type === 'player_ready') {
-        const readyPlayer = this.world?.players.get(hostSession.peerId);
-        if (readyPlayer) {
-          readyPlayer.loading = false;
-        }
-      } else if (msg.type === 'guest_left_game') {
-        this.handleGuestMatchDeparture(hostSession);
-      } else if (msg.type === 'lobby_chat' && typeof msg.text === 'string' && msg.text.trim()) {
-        const gColorIdx = hostSession.guestColorIndex ?? 1;
-        broadcastLobbyChat({
-          senderId: hostSession.peerId,
-          senderName: hostSession.guestName ?? `Guest-${hostSession.peerId}`,
-          colorHex: PLAYER_COLORS[gColorIdx % PLAYER_COLORS.length],
-          text: msg.text.trim(),
-        });
-      }
-    } catch {
-      // ignore invalid event payload
-    }
-  }
-
-  /**
-   * ゲストプロフィール更新メッセージ適用
-   * 受信した名前・カラーをセッションへ反映し、ロビー設定同期と途中参加案内を行う。
-   * handleHostGuestMessageの認知的複雑度を10以下に抑えるために実装。
-   * @param ov ロビーオーバーレイ要素
-   * @param hostSession 対象ゲストセッション
-   * @param msg 受信メッセージ
-   * @param syncParticipants 参加者一覧同期コールバック
-   * @param broadcastSystemMessage システムメッセージ配信コールバック
-   */
-  private applyHostGuestProfileMessage(
-    ov: HTMLDivElement,
-    hostSession: HostSessionEntry,
-    msg: Record<string, unknown>,
-    syncParticipants: () => void,
-    broadcastSystemMessage: (text: string) => void,
-  ): void {
-    const update = applyGuestProfileUpdate(
-      {
-        peerId: hostSession.peerId,
-        guestName: hostSession.guestName,
-        announcedJoin: hostSession.announcedJoin,
+  private buildLobbyScreenContext(): LobbyScreenContext {
+    return {
+      storage: this.storage,
+      /**
+       * オーバーレイを生成する。
+       * @param html 表示HTML
+       * @returns オーバーレイ要素
+       */
+      createOverlay: (html) => this.createOverlay(html),
+      /**
+       * キー操作説明HTMLを生成する。
+       * @returns HTML文字列
+       */
+      buildKeyControlsHelpHtml: () => this.buildKeyControlsHelpHtml(),
+      /**
+       * タイトル画面へ戻る。
+       */
+      showTitleScreen: () => {
+        this.showTitleScreen();
       },
-      { name: msg.name as string | undefined, colorIndex: msg.colorIndex as number | undefined },
-    );
-    hostSession.guestName = update.guestName;
-    hostSession.announcedJoin = update.announcedJoin;
-    if (typeof msg.colorIndex === 'number') {
-      hostSession.guestColorIndex = msg.colorIndex;
-    }
-    syncParticipants();
-    if (!hostSession.isSpectator) {
-      hostSession.session.eventChannel.send(
-        JSON.stringify({ type: 'lobby_settings', settings: this.readHostLobbySettings(ov) }),
-      );
-    }
-    if (update.systemMessage) {
-      broadcastSystemMessage(update.systemMessage);
-    }
-    this.handleMidGameGuestJoin(hostSession);
-  }
-
-  /**
-   * ホストロビー制御のセットアップ
-   * 参加者パネル・チャット・設定同期・ルーム生成とゲスト待受を初期化する。
-   * showLobbyScreenの認知的複雑度を大幅に削減するために実装。
-   * @param ov ロビーオーバーレイ要素
-   * @param initialHostName 初期ホスト名
-   * @param profileColorIndex ホストのカラーインデックス
-   */
-  private setupHostLobbyControls(ov: HTMLDivElement, initialHostName: string, profileColorIndex: number): void {
-    let hostName = initialHostName;
-    const lobbyPanelEl = ov.querySelector('#host-lobby-panel') as HTMLDivElement;
-    const lobbyPanel = new LobbyRoomPanel();
-    this.lobbyPanel = lobbyPanel;
-
-    /**
-     * 処理名: ロビー設定同期
-     * 処理概要: UI上のホスト設定を読み取り、ローカルストレージ保存と全ゲストへの配信を行う。
-     * 実装理由: ホストが変更したルール設定を全参加者の画面へリアルタイム反映するため。
-     */
-    const syncLobbySettings = () => {
-      const settings = this.readHostLobbySettings(ov);
-      this.storage.saveHostLobbySettings({
-        mapId: settings.mapId,
-        mode: settings.mode,
-        botCount: settings.botCount,
-        timeLimitSec: settings.timeLimitSec,
-        copsEnabled: settings.copsEnabled,
-        targetValue: settings.targetValue,
-        maxGuests: settings.maxGuests,
-        hostSpectator: Boolean(settings.hostSpectator),
-        allowMidGameJoin: Boolean(settings.allowMidGameJoin),
-        startTime: normalizeStartTime(settings.startTime),
-      });
-      for (const hs of this.hostSessions) {
-        if (hs.session.eventChannel.readyState === 'open') {
-          hs.session.eventChannel.send(JSON.stringify({ type: 'lobby_settings', settings }));
-        }
-      }
-    };
-
-    /**
-     * 処理名: 参加者一覧同期
-     * 処理概要: ホストと接続中ゲストの参加者リストを構築し、自画面と全ゲストへ同期する。
-     * 実装理由: 入退出や名前変更の結果をロビー参加者パネルに最新表示するため。
-     */
-    const syncParticipants = () => {
-      const hostSpectator = (ov.querySelector(SEL_HOST_MODE) as HTMLSelectElement | null)?.value === '1';
-      const participants: LobbyParticipant[] = [
-        {
-          id: 'p1',
-          name: hostSpectator ? `${hostName} (参照)` : hostName,
-          colorIndex: profileColorIndex,
-          role: 'host',
-        },
-      ];
-      for (const hs of this.hostSessions) {
-        if (hs.session.eventChannel.readyState === 'open') {
-          participants.push({
-            id: hs.peerId,
-            name: hs.guestName ?? `Guest-${hs.peerId}`,
-            colorIndex: hs.guestColorIndex ?? 1,
-            role: 'guest',
-          });
-        }
-      }
-      lobbyPanel.setParticipants(participants);
-      for (const hs of this.hostSessions) {
-        if (hs.session.eventChannel.readyState === 'open') {
-          hs.session.eventChannel.send(JSON.stringify({ type: 'lobby_players', players: participants }));
-        }
-      }
-    };
-
-    /**
-     * 処理名: ロビーチャット配信
-     * 処理概要: チャットメッセージをホスト自身のパネルに追加し、全ゲストへ送信する。
-     * 実装理由: ホスト経由のスター型通信で全参加者へ同一のチャット履歴を共有するため。
-     * @param chatMsg 配信するチャットメッセージ
-     */
-    const broadcastLobbyChat = (chatMsg: LobbyChatMessage) => {
-      lobbyPanel.addChatMessage(chatMsg);
-      for (const hs of this.hostSessions) {
-        if (hs.session.eventChannel.readyState === 'open') {
-          hs.session.eventChannel.send(JSON.stringify({ type: 'lobby_chat', ...chatMsg }));
-        }
-      }
-    };
-
-    /**
-     * 処理名: システムメッセージ配信
-     * 処理概要: システム通知用のチャットメッセージを生成して全参加者へ配信する。
-     * 実装理由: 入退出・名前変更・キックなどのイベントをチャット欄で分かりやすく通知するため。
-     * @param text 通知メッセージ本文
-     */
-    const broadcastSystemMessage = (text: string) => {
-      broadcastLobbyChat({
-        senderId: 'system',
-        senderName: 'システム',
-        colorHex: '#22c55e',
-        text,
-        isSystem: true,
-      });
-    };
-
-    /**
-     * 処理名: ゲストキック処理
-     * 処理概要: 指定ピアIDのゲストへキック通知を送り、セッション削除・切断・参加者同期を行う。
-     * 実装理由: ホストが不要な参加者や荒らしをルームから排除できるようにするため。
-     * @param targetPeerId キック対象のピアID
-     */
-    const kickGuestById = (targetPeerId: string) => {
-      const idx = this.hostSessions.findIndex((hs) => hs.peerId === targetPeerId);
-      if (idx < 0) return;
-      const target = this.hostSessions[idx];
-      const targetName = target.guestName ?? target.peerId;
-      if (target.session.eventChannel.readyState === 'open') {
-        target.session.eventChannel.send(JSON.stringify({ type: 'kicked', reason: 'ホストによりキックされました。' }));
-      }
-      this.hostSessions.splice(idx, 1);
-      this.activeRoom?.kickPeer?.(target.trysteroPeerId);
-      syncParticipants();
-      broadcastSystemMessage(`${targetName} がホストによりキックされました。`);
-    };
-
-    lobbyPanel.mount(
-      lobbyPanelEl,
-      (text) => {
-        const hostColor = PLAYER_COLORS[profileColorIndex % PLAYER_COLORS.length];
-        broadcastLobbyChat({ senderId: 'p1', senderName: hostName, colorHex: hostColor, text });
+      /**
+       * ホストとして試合を開始する。
+       * @param cfg マッチ設定
+       * @param botCount Bot数
+       * @param hostSpectator 観戦モードか否か
+       */
+      startMatchAsHost: (cfg, botCount, hostSpectator) => {
+        this.startMatchAsHost(cfg, botCount, hostSpectator);
       },
-      { onKick: kickGuestById },
-    );
-    syncParticipants();
-
-    const hostNameInput = ov.querySelector('#inp-host-name') as HTMLInputElement;
-    /**
-     * 処理名: ホスト名変更適用
-     * 処理概要: 入力欄の新しいホスト名を検証・保存し、参加者一覧とシステム通知を更新する。
-     * 実装理由: ロビー内でホストが自身の表示名を即座に変更できるようにするため。
-     */
-    const applyHostRename = () => {
-      const nextName = hostNameInput.value.trim().slice(0, 16);
-      if (!nextName || nextName === hostName) {
-        hostNameInput.value = hostName;
-        return;
-      }
-      const prevName = hostName;
-      hostName = nextName;
-      const latestProfile = this.storage.loadProfile();
-      this.storage.saveProfile({ ...latestProfile, name: nextName });
-      syncParticipants();
-      broadcastSystemMessage(`${prevName} が名前を ${nextName} に変更しました。`);
+      /**
+       * ゲスト受信チャネルを初期化する。
+       */
+      setupGuestReceivers: () => {
+        this.netBridge.setupGuestReceivers();
+      },
+      /**
+       * ホスト側でゲストメッセージを処理する。
+       * @param ov ロビーオーバーレイ要素
+       * @param hs 対象ゲストセッション
+       * @param raw 受信生データ
+       * @param syncParticipants 参加者同期コールバック
+       * @param broadcastSystemMessage システム通知配信コールバック
+       * @param broadcastLobbyChat チャット配信コールバック
+       */
+      handleHostGuestMessage: (ov, hs, raw, syncParticipants, broadcastSystemMessage, broadcastLobbyChat) => {
+        this.netBridge.handleHostGuestMessage(
+          ov,
+          hs,
+          raw,
+          syncParticipants,
+          broadcastSystemMessage,
+          broadcastLobbyChat,
+        );
+      },
+      /**
+       * ゲスト退出時のワールド離脱処理を行う。
+       * @param removed 離脱したゲストセッション
+       */
+      handleGuestMatchDeparture: (removed) => {
+        this.handleGuestMatchDeparture(removed);
+      },
+      /**
+       * ロビー画面用の現在状態を取得する。
+       * @returns 現在状態スナップショット
+       */
+      getState: () => ({
+        hostSessions: this.hostSessions,
+        activeRoom: this.activeRoom,
+        activeRoomId: this.activeRoomId,
+        activeInviteUrl: this.activeInviteUrl,
+        activeQrDataUrl: this.activeQrDataUrl,
+        matchInProgress: this.matchInProgress,
+        allowMidGameJoin: this.allowMidGameJoin,
+      }),
+      /**
+       * ロビー画面からアプリ状態を部分更新する。
+       * @param patch 更新する状態プロパティ群
+       */
+      setState: (patch) => {
+        for (const [k, v] of Object.entries(patch)) {
+          if (v !== undefined) {
+            (this as unknown as Record<string, unknown>)[k] = v;
+          }
+        }
+      },
     };
-    hostNameInput.addEventListener('blur', applyHostRename);
-    hostNameInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        hostNameInput.blur();
-      }
-    });
-
-    [
-      '#sel-map',
-      '#sel-mode',
-      '#sel-bots',
-      '#sel-time',
-      '#sel-cops',
-      '#inp-target',
-      SEL_MAX_GUESTS,
-      SEL_HOST_MODE,
-      SEL_MID_JOIN,
-    ].forEach((selector) => {
-      ov.querySelector(selector)?.addEventListener('change', () => {
-        syncLobbySettings();
-        if (selector === SEL_HOST_MODE) syncParticipants();
-      });
-    });
-
-    const out = ov.querySelector('#invite-output') as HTMLDivElement;
-    let guestSeq = this.hostSessions.length;
-
-    /**
-     * 処理名: ホストルーム開設
-     * 処理概要: 既存ルームを閉じた上で新規ルームIDと招待QRを生成し、ゲスト待受を開始する。
-     * 実装理由: 招待URLの共有による複数人P2Pマッチングを初期化するため。
-     */
-    const openHostRoom = async () => {
-      if (this.activeRoom) {
-        await this.activeRoom.leave();
-        this.activeRoom = null;
-      }
-      this.hostSessions = [];
-      syncParticipants();
-
-      const roomId = generateRoomId(6);
-      const url = buildInviteUrl(window.location.href, roomId);
-      const qrDataUrl = await QRCode.toDataURL(url, { width: 140, margin: 1 });
-      this.activeRoomId = roomId;
-      this.activeInviteUrl = url;
-      this.activeQrDataUrl = qrDataUrl;
-
-      this.renderLobbyInviteCard(out, roomId, url, qrDataUrl);
-
-      this.activeRoom = createHostRoom(roomId, {
-        /**
-         * 処理名: ゲスト参加時ハンドラ
-         * 処理概要: 定員や途中参加可否を判定し、許可されたゲストのセッションを登録して設定を送信する。
-         * 実装理由: 定員超過や途中参加禁止時の入室制御と初期同期を確実に行うため。
-         * @param trysteroPeerId P2P接続元ピアID
-         * @param session 確立されたデータチャネルセッション
-         */
-        onGuestJoin: (trysteroPeerId, session) => {
-          const currentSettings = this.readHostLobbySettings(ov);
-          const activePlayerGuests = this.hostSessions.filter((hs) => !hs.isSpectator).length;
-          const joinCheck = canAcceptGuestJoin(
-            activePlayerGuests,
-            currentSettings.maxGuests,
-            this.matchInProgress,
-            this.allowMidGameJoin,
-          );
-          if (!joinCheck.allowed) {
-            if (session.eventChannel.readyState === 'open') {
-              session.eventChannel.send(
-                JSON.stringify({ type: 'room_full', reason: joinCheck.reason ?? 'ルームが満員です。' }),
-              );
-            }
-            this.activeRoom?.kickPeer?.(trysteroPeerId);
-            return;
-          }
-
-          const peerId = `guest_${++guestSeq}`;
-          const hostSession: HostSessionEntry = {
-            peerId,
-            trysteroPeerId,
-            session,
-            announcedJoin: false,
-            isSpectator: joinCheck.asSpectator,
-          };
-          /**
-           * 処理名: ゲストイベント受信処理
-           * 処理概要: ゲストのデータチャネルから受信したメッセージをホスト側ハンドラへ委譲する。
-           * 実装理由: ゲストのプロフィール更新やロビーチャットを処理するため。
-           * @param ev メッセージイベント
-           */
-          session.eventChannel.onmessage = (ev) => {
-            this.handleHostGuestMessage(
-              ov,
-              hostSession,
-              ev.data,
-              syncParticipants,
-              broadcastSystemMessage,
-              broadcastLobbyChat,
-            );
-          };
-
-          this.hostSessions.push(hostSession);
-          if (!joinCheck.asSpectator) {
-            session.eventChannel.send(JSON.stringify({ type: 'lobby_settings', settings: currentSettings }));
-          }
-          syncParticipants();
-        },
-        /**
-         * 処理名: ゲスト退出時ハンドラ
-         * 処理概要: 退出したゲストをセッション一覧から削除し、参加者一覧更新と退出通知を行う。
-         * 実装理由: 切断されたゲストがロビーや送信対象に残り続けるのを防ぐため。
-         * @param trysteroPeerId 退出したゲストのP2PピアID
-         */
-        onGuestLeave: (trysteroPeerId) => {
-          const idx = this.hostSessions.findIndex((hs) => hs.trysteroPeerId === trysteroPeerId);
-          if (idx >= 0) {
-            const removed = this.hostSessions[idx];
-            this.hostSessions.splice(idx, 1);
-            this.handleGuestMatchDeparture(removed);
-            syncParticipants();
-            if (removed.announcedJoin) {
-              broadcastSystemMessage(`${removed.guestName ?? removed.peerId} が退出しました。`);
-            }
-          }
-        },
-      });
-    };
-
-    if (this.activeRoom && this.activeRoomId && this.activeInviteUrl && this.activeQrDataUrl) {
-      this.renderLobbyInviteCard(out, this.activeRoomId, this.activeInviteUrl, this.activeQrDataUrl);
-      syncLobbySettings();
-      syncParticipants();
-    } else {
-      void openHostRoom();
-    }
   }
 
   /**
    * 処理名: ロビー画面表示
-   * 処理概要: ソロ対戦またはマルチホスト用のルール設定・招待・参加者管理画面を描画する。
-   * 実装理由: 試合開始前にマップ・モード・参加メンバーを準備するため。
    * @param isMultiplayerHost マルチプレイホストモードか否か
    */
   private showLobbyScreen(isMultiplayerHost: boolean): void {
-    this.isMultiplayerHost = isMultiplayerHost;
-    const profile = this.storage.loadProfile();
-    const hostSaved = isMultiplayerHost ? this.storage.loadHostLobbySettings() : null;
-    const initial: HostLobbySettings = hostSaved ?? {
-      mapId: profile.lastMapId,
-      mode: 'points',
-      botCount: 2,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      targetValue: 50000,
-      maxGuests: 5,
-      hostSpectator: false,
-      allowMidGameJoin: false,
-      startTime: DEFAULT_START_TIME,
-    };
-
-    const ov = this.createOverlay(this.buildLobbyOverlayHtml(isMultiplayerHost, initial, profile.name));
-    void loadMapCatalog().then((catalog) => {
-      const sel = ov.querySelector('#sel-map') as HTMLSelectElement | null;
-      if (!sel) return;
-      const prev = sel.value || initial.mapId;
-      sel.innerHTML = catalog
-        .map((m) => `<option value="${m.id}" ${selectedAttr(m.id === prev)}>${m.name}</option>`)
-        .join('');
-    });
-
-    if (isMultiplayerHost) {
-      this.setupHostLobbyControls(ov, profile.name, profile.colorIndex);
-    }
-
-    ov.querySelector('#btn-start-match')?.addEventListener('click', () => {
-      const { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue, startTime } = this.readBaseSetupValues(ov);
-      const hostSpectator =
-        isMultiplayerHost && (ov.querySelector(SEL_HOST_MODE) as HTMLSelectElement | null)?.value === '1';
-      this.allowMidGameJoin =
-        isMultiplayerHost && (ov.querySelector(SEL_MID_JOIN) as HTMLSelectElement | null)?.value === '1';
-
-      const activeGuestsCount = this.hostSessions.filter((hs) => !hs.isSpectator).length;
-      if (hostSpectator && botCount === 0 && activeGuestsCount === 0) {
-        alert('参照モードでは、ゲスト1名以上または AI Bot 1体以上が必要です。');
-        return;
-      }
-      if (mode === 'tag' && botCount + activeGuestsCount + (hostSpectator ? 0 : 1) < 2) {
-        alert('Tagモードは最低2名のプレイヤーが必要です。');
-        return;
-      }
-
-      this.storage.saveProfile({ ...profile, lastMapId: mapId });
-      if (isMultiplayerHost) {
-        const maxGuests = Number((ov.querySelector(SEL_MAX_GUESTS) as HTMLSelectElement).value);
-        this.storage.saveHostLobbySettings({
-          mapId,
-          mode,
-          botCount,
-          timeLimitSec,
-          copsEnabled,
-          targetValue,
-          maxGuests,
-          hostSpectator,
-          allowMidGameJoin: this.allowMidGameJoin,
-          startTime,
-        });
-      }
-      this.startMatchAsHost(
-        { mode, mapId, targetValue, timeLimitSec, copsEnabled, maxWantedLevel: 4, startTime },
-        botCount,
-        hostSpectator,
-      );
-    });
-
-    ov.querySelector('#btn-back')?.addEventListener('click', () => {
-      this.lobbyPanel = null;
-      this.onGuestLobbyConnected = null;
-      this.hostSessions = [];
-      if (this.activeRoom) {
-        void this.activeRoom.leave();
-        this.activeRoom = null;
-      }
-      this.showTitleScreen();
-    });
-  }
-
-  /**
-   * ゲスト参加画面のホスト切断時処理
-   * ステータス表示とロビーチャットへ切断メッセージを出力し、「ルームに参加」ボタンとID入力欄を再有効化する。
-   * showGuestJoinScreenの複雑度を抑え、テストからも直接検証できるように分離。
-   * @param statusEl ステータス表示要素
-   * @param joinBtn ルームに参加ボタン
-   * @param roomInput ルームID入力欄
-   */
-  private handleGuestHostDisconnected(
-    statusEl: HTMLDivElement,
-    joinBtn: HTMLButtonElement,
-    roomInput: HTMLInputElement,
-  ): void {
-    statusEl.innerHTML = '<p style="font-size:0.8rem;color:#f87171">ホストから切断されました。</p>';
-    this.lobbyPanel?.addSystemMessage('ホストから切断されました。');
-    joinBtn.hidden = false;
-    roomInput.readOnly = false;
-    this.guestStateChannel = null;
-    this.guestEventChannel = null;
-    this.isGuest = false;
+    renderLobbyScreen(this.buildLobbyScreenContext(), isMultiplayerHost);
   }
 
   /**
    * 処理名: ゲスト参加画面表示
-   * 処理概要: ルームID入力・名前変更・接続状態・ロビーチャットを表示するゲスト参加画面を描画する。
-   * 実装理由: ゲストがホストのルームへP2P接続し、開始までの待機と交流を行えるようにするため。
-   * @param prefillRoomId 初期入力するルームID（URLハッシュ等から取得）
+   * @param prefillRoomId 初期入力するルームID
    * @param alreadyConnected 既にホストへ接続済みかどうか
    */
   private showGuestJoinScreen(prefillRoomId: string, alreadyConnected = false): void {
-    const profile = this.storage.loadProfile();
-    let rawRoomId = prefillRoomId;
-    let roomIdVisible = false;
-    /**
-     * ルームID文字列のマスク変換
-     * @param val 元のルームID文字列
-     * @returns 文字数分の `*` 文字列
-     */
-    const maskRoomValue = (val: string) => '*'.repeat(val.length);
-
-    const ov = this.createOverlay(`
-      <h2 style="margin-bottom:12px">🔗 ルームに参加（P2P）</h2>
-      <div class="field" style="margin-bottom:10px">
-        <label>自分のプレイヤー名（フォーカスアウトで反映）</label>
-        <input id="inp-guest-name" type="text" maxlength="16" value="${profile.name}" style="width:100%" />
-      </div>
-      <div class="field" style="margin-bottom:10px">
-        <label>ホストからのルームID（または招待URL）</label>
-        <div style="display:flex;gap:6px;align-items:center">
-          <input id="inp-room-id" type="text" placeholder="例: K7M2P9 または #room=K7M2P9 URL" value="${maskRoomValue(prefillRoomId)}" ${alreadyConnected ? 'readonly' : ''} style="flex:1;min-width:120px;font-family:monospace;font-size:1rem;letter-spacing:0.08em" />
-          <button id="btn-toggle-join-room-id" class="btn" type="button" style="white-space:nowrap">👁️ 表示</button>
-        </div>
-      </div>
-      <button id="btn-join-room" class="btn btn-primary" style="width:100%;margin-bottom:10px" ${alreadyConnected ? 'hidden' : ''}>🚪 ルームに参加</button>
-      <div id="join-status"></div>
-      <div id="guest-room-settings" style="display:none;margin-top:8px"></div>
-      <div id="guest-lobby-panel" style="display:none;margin-top:10px"></div>
-      ${this.buildKeyControlsHelpHtml()}
-      <button id="btn-back" class="btn" style="width:100%;margin-top:8px">🏠 タイトルへ戻る</button>
-    `);
-
-    const guestPanelEl = ov.querySelector('#guest-lobby-panel') as HTMLDivElement;
-    const settingsPanelEl = ov.querySelector('#guest-room-settings') as HTMLDivElement;
-    const statusEl = ov.querySelector('#join-status') as HTMLDivElement;
-    const roomInput = ov.querySelector('#inp-room-id') as HTMLInputElement;
-    const toggleRoomBtn = ov.querySelector('#btn-toggle-join-room-id') as HTMLButtonElement;
-    const joinBtn = ov.querySelector('#btn-join-room') as HTMLButtonElement;
-    const guestNameInput = ov.querySelector('#inp-guest-name') as HTMLInputElement;
-
-    roomInput.addEventListener('input', () => {
-      if (roomIdVisible) {
-        rawRoomId = roomInput.value;
-        return;
-      }
-      const cur = roomInput.value;
-      const unmasked = cur.replace(/\*/g, '');
-      if (unmasked.length > 0) {
-        rawRoomId = unmasked;
-      } else if (cur.length < rawRoomId.length) {
-        rawRoomId = rawRoomId.slice(0, cur.length);
-      }
-      roomInput.value = maskRoomValue(rawRoomId);
-    });
-
-    toggleRoomBtn.addEventListener('click', () => {
-      roomIdVisible = !roomIdVisible;
-      roomInput.value = roomIdVisible ? rawRoomId : maskRoomValue(rawRoomId);
-      toggleRoomBtn.textContent = roomIdVisible ? '🙈 非表示' : '👁️ 表示';
-    });
-
-    /**
-     * 処理名: ゲスト名変更適用
-     * 処理概要: 入力された名前を検証・保存し、接続中であればホストへプロフィール更新を送信する。
-     * 実装理由: ロビー待機中にゲストが自身の表示名を変更できるようにするため。
-     */
-    const applyGuestRename = () => {
-      const nextName = guestNameInput.value.trim().slice(0, 16);
-      const latest = this.storage.loadProfile();
-      if (!nextName) {
-        guestNameInput.value = latest.name;
-        return;
-      }
-      if (nextName !== latest.name) {
-        this.storage.saveProfile({ ...latest, name: nextName });
-      }
-      if (this.guestEventChannel?.readyState === 'open') {
-        this.guestEventChannel.send(
-          JSON.stringify({
-            type: 'guest_profile',
-            name: nextName,
-            colorIndex: latest.colorIndex,
-          }),
-        );
-      }
-    };
-    guestNameInput.addEventListener('blur', applyGuestRename);
-    guestNameInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        guestNameInput.blur();
-      }
-    });
-
-    const lobbyPanel = new LobbyRoomPanel();
-    this.lobbyPanel = lobbyPanel;
-    lobbyPanel.mount(guestPanelEl, (text) => {
-      if (this.guestEventChannel?.readyState === 'open') {
-        this.guestEventChannel.send(JSON.stringify({ type: 'lobby_chat', text }));
-      }
-    });
-    if (alreadyConnected) {
-      statusEl.innerHTML =
-        '<p style="font-size:0.82rem;color:#4ade80">✅ ホストに接続中！次のゲーム開始を待機中...</p>';
-      guestPanelEl.style.display = 'block';
-    }
-    /**
-     * 処理名: ゲスト接続完了コールバック
-     * 処理概要: ホスト接続完了メッセージを表示し、ロビーチャットパネルを有効化する。
-     * 実装理由: ゲストにP2P接続成功を視覚的にフィードバックするため。
-     */
-    this.onGuestLobbyConnected = () => {
-      statusEl.innerHTML =
-        '<p style="font-size:0.82rem;color:#4ade80">✅ ホストに接続しました！ゲーム開始を待機中...</p>';
-      joinBtn.hidden = true;
-      roomInput.readOnly = true;
-      guestPanelEl.style.display = 'block';
-      lobbyPanel.addSystemMessage('ホストとの接続に成功しました！ロビーチャットが利用できます。');
-    };
-    /**
-     * 処理名: ゲスト設定受信コールバック
-     * 処理概要: ホストから受信したロビー設定を整形して画面に表示する。
-     * 実装理由: ゲストが試合開始前にマップやルール設定を確認できるようにするため。
-     * @param settings ホストから受信したマッチ設定
-     */
-    this.onGuestSettingsReceived = (settings) => {
-      const rows = formatLobbySettingsRows(settings);
-      settingsPanelEl.style.display = 'block';
-      settingsPanelEl.innerHTML = `
-        <div class="lobby-section-title">現在のゲーム設定</div>
-        <div class="lobby-settings-summary">
-          ${rows.map((r) => `<div><span style="color:#94a3b8">${r.label}:</span> <strong>${r.value}</strong></div>`).join('')}
-        </div>
-      `;
-    };
-    /**
-     * 処理名: ゲストキック受信コールバック
-     * 処理概要: キック理由を表示してパネルを隠し、ルームから退出する。
-     * 実装理由: ホストにキックされたゲストへ理由を通知し接続をクリーンアップするため。
-     * @param reason キック理由の文字列
-     */
-    this.onGuestKicked = (reason) => {
-      statusEl.innerHTML = `<p style="font-size:0.85rem;color:#f87171">⛔ ${reason}</p>`;
-      guestPanelEl.style.display = 'none';
-      settingsPanelEl.style.display = 'none';
-      joinBtn.hidden = false;
-      roomInput.readOnly = false;
-      if (this.activeRoom) {
-        void this.activeRoom.leave();
-        this.activeRoom = null;
-      }
-    };
-
-    /**
-     * 処理名: ルーム接続処理
-     * 処理概要: 入力されたルームIDを正規化し、既存接続を切断した上でホストルームへ参加する。
-     * 実装理由: 招待URLまたは手入力IDからP2Pデータチャネル接続を確立するため。
-     */
-    const connectToRoom = async () => {
-      let raw = rawRoomId.trim();
-      if (raw.includes('#room=')) {
-        raw = raw.split('#room=')[1];
-      }
-      const roomId = normalizeRoomId(raw);
-      if (!roomId) {
-        statusEl.innerHTML = '<p style="font-size:0.8rem;color:#f87171">ルームIDを入力してください。</p>';
-        return;
-      }
-      this.activeRoomId = roomId;
-      if (this.activeRoom) {
-        await this.activeRoom.leave();
-        this.activeRoom = null;
-      }
-      statusEl.innerHTML = `<p style="font-size:0.8rem">ルーム <b>${roomId}</b> に接続中...（アンサーコード不要）</p>`;
-      this.activeRoom = joinGuestRoom(roomId, {
-        /**
-         * 処理名: ホスト接続完了ハンドラ
-         * 処理概要: ホストとの状態・イベントデータチャネルを保持し、ゲスト受信処理を開始する。
-         * 実装理由: ホストからの設定同期・試合開始通知を受け取れる状態にするため。
-         * @param stateCh 状態同期用データチャネル
-         * @param eventCh イベント送受信用データチャネル
-         */
-        onHostConnected: (stateCh, eventCh) => {
-          this.guestStateChannel = stateCh;
-          this.guestEventChannel = eventCh;
-          this.isGuest = true;
-          this.setupGuestReceivers();
-        },
-        /**
-         * 処理名: ホスト切断時ハンドラ
-         * 処理概要: ホストから切断された旨を画面のステータス欄とチャットへ表示し、再参加可能にする。
-         * 実装理由: 通信断が発生したことをユーザーへ明示し再接続できるようにするため。
-         */
-        onHostDisconnected: () => {
-          this.handleGuestHostDisconnected(statusEl, joinBtn, roomInput);
-        },
-      });
-    };
-
-    ov.querySelector('#btn-join-room')?.addEventListener('click', () => {
-      void connectToRoom();
-    });
-
-    ov.querySelector('#btn-back')?.addEventListener('click', () => {
-      this.lobbyPanel = null;
-      this.onGuestLobbyConnected = null;
-      this.onGuestSettingsReceived = null;
-      this.onGuestKicked = null;
-      if (this.activeRoom) {
-        void this.activeRoom.leave();
-        this.activeRoom = null;
-      }
-      this.showTitleScreen();
-    });
-  }
-
-  /**
-   * 処理名: フィードバック付きコピー処理
-   * 処理概要: 文字列をクリップボードへコピーし、ボタンラベルを一時的に完了表示へ変更する。
-   * 実装理由: Clipboard API非対応環境へのフォールバックとコピー成否の視覚的フィードバックを提供するため。
-   * @param text コピー対象の文字列
-   * @param button 表示を更新するボタン要素
-   * @param inputEl フォールバック選択に使用する入力要素
-   */
-  private async copyWithFeedback(
-    text: string,
-    button: HTMLButtonElement,
-    inputEl?: HTMLInputElement | HTMLTextAreaElement,
-  ): Promise<void> {
-    const prevLabel = button.textContent ?? 'コピー';
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else if (inputEl) {
-        inputEl.focus();
-        inputEl.select();
-        document.execCommand('copy');
-      }
-      button.textContent = '✅ コピー済み';
-    } catch {
-      if (inputEl) {
-        inputEl.focus();
-        inputEl.select();
-        document.execCommand('copy');
-        button.textContent = '✅ コピー済み';
-      }
-    }
-    window.setTimeout(() => {
-      button.textContent = prevLabel;
-    }, 1500);
-  }
-
-  /**
-   * 設定画面HTMLの構築
-   * 画質・操作方式・カメラ・モバイル操作・音量の設定フォームHTMLを生成する（開始時間は試合の設定なので置かない）。
-   * showSettingsScreenの認知的複雑度を10以下に抑えるために実装。
-   * @param s 現在のユーザー設定オブジェクト
-   * @returns 設定画面のHTML文字列
-   */
-  private buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>): string {
-    const curPreset = normalizeControlPreset(s.controlPreset, detectTouchDevice());
-    const curTouchMode = normalizeTouchControlMode(s.touchControlMode);
-    const curCamMode: CameraMode = s.cameraMode ?? 'classic';
-    return `
-      <h2 style="margin-bottom:12px">⚙️ 設定</h2>
-      <div class="form-grid">
-        <div class="field">
-          <label>画質プリセット</label>
-          <select id="sel-qual">
-            <option value="low" ${selectedAttr(s.quality === 'low')}>Low（軽量）</option>
-            <option value="medium" ${selectedAttr(s.quality === 'medium')}>Medium（標準）</option>
-            <option value="high" ${selectedAttr(s.quality === 'high')}>High（高画質）</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>操作方式（PC）</label>
-          <select id="sel-ctrl">
-            <option value="type1" ${selectedAttr(curPreset === 'type1')}>Type1 (矢印タンク)</option>
-            <option value="casual" ${selectedAttr(curPreset === 'casual')}>カジュアル (WASD + マウス)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>操作方式（スマホ）</label>
-          <select id="sel-touch">
-            <option value="plan_a" ${selectedAttr(curTouchMode === 'plan_a')}>案A: 小型左スティック＋画面タッチ攻撃</option>
-            <option value="plan_b" ${selectedAttr(curTouchMode === 'plan_b')}>案B: ツインスティック（右攻撃スティック）</option>
-            <option value="plan_d" ${selectedAttr(curTouchMode === 'plan_d')}>案D: ツインスティック＋左サブ跳躍</option>
-            <option value="plan_e" ${selectedAttr(curTouchMode === 'plan_e')}>案E: スワイプ連射＋右側インベントリ</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>カメラモード</label>
-          <select id="sel-cam">
-            <option value="aerial" ${selectedAttr(curCamMode === 'aerial')}>航空写真（斜め15°）</option>
-            <option value="classic" ${selectedAttr(curCamMode === 'classic')}>標準（元の真上角度）</option>
-          </select>
-        </div>
-        <div class="field">
-          <label id="lbl-master-vol">マスター音量 (${Math.round(s.masterVolume * 100)}%)</label>
-          <input id="inp-vol" type="range" min="0" max="1" step="0.1" value="${s.masterVolume}" />
-        </div>
-        <div class="field">
-          <label id="lbl-bgm-vol">BGM / ラジオ音量 (${Math.round(s.bgmVolume * 100)}%)</label>
-          <input id="inp-bgm-vol" type="range" min="0" max="1" step="0.1" value="${s.bgmVolume}" />
-        </div>
-        <div class="field">
-          <label id="lbl-se-vol">SE（効果音）音量 (${Math.round(s.seVolume * 100)}%)</label>
-          <input id="inp-se-vol" type="range" min="0" max="1" step="0.1" value="${s.seVolume}" />
-        </div>${buildNightTuningFieldsHtml(s.nightTuning ?? DEFAULT_NIGHT_TUNING)}
-      </div>
-      <div class="btn-stack">
-        <button id="btn-save" class="btn btn-primary">保存して戻る</button>
-      </div>
-    `;
+    renderGuestJoinScreen(
+      this.buildLobbyScreenContext(),
+      prefillRoomId,
+      alreadyConnected,
+      () => this.guestEventChannel,
+    );
   }
 
   /**
@@ -2212,8 +1212,6 @@ export class GameApp {
    */
   private applyDayBlend(force: boolean): void {
     const look = this.dayLook;
-    // ヘッドライトの点灯状態は時刻で決める（§10.4）
-    this.spriteRenderer?.setDayHours(this.dayClockHours);
     const changed = computeDayLook(this.dayClockHours, look);
     if (!changed && !force) {
       setShadowSun(look.sun);
@@ -2295,329 +1293,70 @@ export class GameApp {
 
   /**
    * 処理名: 設定画面表示
-   * 処理概要: 現在の設定を読み込んで設定画面を表示し、変更時に各サブシステムへ即時反映・保存する。
-   * 実装理由: ユーザーが画質・操作・ライティング・音量をいつでも即座に調整できるようにするため。
    * @param onBack 保存後に戻る先のコールバック（省略時はタイトル画面へ戻る）
    */
   private showSettingsScreen(onBack?: () => void): void {
-    const s = this.storage.loadSettings();
-    const ov = this.createOverlay(this.buildSettingsHtml(s));
-    const nightBase = s.nightTuning ?? DEFAULT_NIGHT_TUNING;
-
-    /**
-     * 処理名: 設定フォーム値の即時適用と保存
-     * 処理概要: 現在のフォーム値から画質・操作方式・モバイル操作・カメラ・音量を即座に各システムへ反映し保存する。
-     */
-    const applyCurrentSettings = () => {
-      const quality = (ov.querySelector('#sel-qual') as HTMLSelectElement).value as 'low' | 'medium' | 'high';
-      const controlPreset = (ov.querySelector('#sel-ctrl') as HTMLSelectElement).value as ControlPreset;
-      const touchControlMode = normalizeTouchControlMode(
-        (ov.querySelector('#sel-touch') as HTMLSelectElement).value as TouchControlMode,
-      );
-      const cameraMode = (ov.querySelector('#sel-cam') as HTMLSelectElement).value as CameraMode;
-      const masterVolume = Number((ov.querySelector('#inp-vol') as HTMLInputElement).value);
-      const bgmVolume = Number((ov.querySelector('#inp-bgm-vol') as HTMLInputElement).value);
-      const seVolume = Number((ov.querySelector('#inp-se-vol') as HTMLInputElement).value);
-      this.storage.saveSettings({
-        ...this.storage.loadSettings(),
-        nightTuning: readNightTuning(ov, nightBase),
-        quality,
-        masterVolume,
-        bgmVolume,
-        seVolume,
-        controlPreset,
-        touchControlMode,
-        cameraMode,
-      });
-      if (this.renderer) {
-        const maxDpr = QUALITY_MAX_DPR[quality] ?? 2.0;
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
-        this.postFx?.setSize();
-      }
-      this.cameraCtrl?.setMode(cameraMode);
-      this.input.setPreset(controlPreset);
-      this.touchOverlay.setControlMode(touchControlMode);
-      this.syncHotbarModeClass();
-      this.lastHotbarSignature = '';
-      if (this.world) this.world.controlPreset = controlPreset;
-      this.audio.setVolume(masterVolume);
-      this.audio.setBgmVolume(bgmVolume);
-      this.audio.setSeVolume(seVolume);
-    };
-
-    /**
-     * 処理名: スライダーラベル即時更新登録
-     * 処理概要: 音量レンジ入力の変更に応じてラベル表示を更新し、即時音量反映を行う。
-     * @param inputId 入力要素のセレクタ
-     * @param labelId ラベル要素のセレクタ
-     * @param prefix ラベル先頭テキスト
-     */
-    const bindRangeLabel = (inputId: string, labelId: string, prefix: string) => {
-      const inp = ov.querySelector(inputId) as HTMLInputElement;
-      const lbl = ov.querySelector(labelId) as HTMLLabelElement;
-      inp.addEventListener('input', () => {
-        lbl.textContent = `${prefix} (${Math.round(Number(inp.value) * 100)}%)`;
-        applyCurrentSettings();
-      });
-    };
-    bindRangeLabel('#inp-vol', '#lbl-master-vol', 'マスター音量');
-    bindRangeLabel('#inp-bgm-vol', '#lbl-bgm-vol', 'BGM / ラジオ音量');
-    bindRangeLabel('#inp-se-vol', '#lbl-se-vol', 'SE（効果音）音量');
-    // 夜の見え方は動かした瞬間に画面へ反映する（実際の画面を見て選ぶ。visual_update_daytime_tokyo_spec §10.11）
-    bindNightTuningSliders(ov, nightBase, (t) => {
-      this.applyNightTuning(t);
-      applyCurrentSettings();
-    });
-
-    ['#sel-qual', '#sel-ctrl', '#sel-touch', '#sel-cam'].forEach((sel) => {
-      ov.querySelector(sel)?.addEventListener('change', applyCurrentSettings);
-    });
-
-    ov.querySelector('#btn-save')?.addEventListener('click', () => {
-      applyCurrentSettings();
-      if (onBack) {
-        onBack();
-      } else {
-        this.showTitleScreen();
-      }
-    });
-  }
-
-  /**
-   * 処理名: ゲスト受信チャネル設定
-   * 処理概要: ホストとのデータチャネル開通時処理およびイベント・状態パケット受信ハンドラを登録する。
-   * 実装理由: ゲスト側でロビーイベントとワールドスナップショットを受信処理するため。
-   */
-  private setupGuestReceivers(): void {
-    if (!this.guestEventChannel || !this.guestStateChannel) return;
-    let connectedNotified = false;
-    /**
-     * 処理名: チャネル開通時ハンドラ
-     * 処理概要: ゲストのプロフィールをホストへ送信し、初回接続完了コールバックを呼び出す。
-     * 実装理由: 接続直後にホスト側へ自身の名前・カラーを通知するため。
-     */
-    const onChannelOpen = () => {
-      if (this.guestEventChannel?.readyState !== 'open') return;
-      const profile = this.storage.loadProfile();
-      this.guestEventChannel.send(
-        JSON.stringify({
-          type: 'guest_profile',
-          name: profile.name,
-          colorIndex: profile.colorIndex,
-        }),
-      );
-      if (!connectedNotified) {
-        connectedNotified = true;
-        this.onGuestLobbyConnected?.();
-      }
-    };
-    if (this.guestEventChannel.readyState === 'open') {
-      onChannelOpen();
-    } else {
-      this.guestEventChannel.addEventListener('open', onChannelOpen, { once: true });
-    }
-    /**
-     * 処理名: ゲストイベントメッセージ受信
-     * 処理概要: ホストからのJSONイベントをパースしてハンドラへ渡す。
-     * 実装理由: チャット・設定同期・試合開始通知などの制御イベントを処理するため。
-     * @param ev メッセージイベント
-     */
-    this.guestEventChannel.onmessage = (ev) => {
-      const msg = JSON.parse(ev.data as string) as Record<string, unknown>;
-      this.handleGuestEventMessage(msg);
-    };
-    /**
-     * 処理名: ゲスト状態パケット受信
-     * 処理概要: バイナリパケットをレーダー位置更新またはスナップショットとしてデコードし適用する。
-     * 実装理由: ホストから高頻度で送られるワールド状態をゲスト側ワールドへ反映するため。
-     * @param ev メッセージイベント
-     */
-    this.guestStateChannel.onmessage = (ev) => {
-      if (ev.data instanceof ArrayBuffer) {
-        if (ev.data.byteLength % 12 !== 6 && this.world) {
-          applyRadarPositions(this.world, decodeRadarPositionsPacket(ev.data));
-        } else {
-          const snap = decodeSnapshotPacket(ev.data);
-          this.guestInterpolator.pushSnapshot(performance.now(), snap.entities);
-        }
-      }
-    };
-  }
-
-  /**
-   * ゲスト受信イベントメッセージ振り分け
-   * ホストから受信したイベントメッセージの種別に応じてロビー／ワールド／HUD処理へ委譲する。
-   * onmessageコールバックの認知的複雑度を10以下に抑えるために実装。
-   * @param msg パース済みJSONメッセージオブジェクト
-   */
-  private handleGuestEventMessage(msg: Record<string, unknown>): void {
-    const type = msg.type as string;
-    if (this.handleGuestLobbyEvent(type, msg)) return;
-    if (this.handleGuestWorldEvent(type, msg)) return;
-    this.handleGuestHudEvent(type, msg);
-  }
-
-  /**
-   * ゲスト側ロビー関連イベント処理
-   * 参加者一覧・設定・キック・チャット・試合開始イベントを処理する。
-   * handleGuestEventMessageの分岐複雑度を分散させるために実装。
-   * @param type メッセージ種別
-   * @param msg メッセージ本体
-   * @returns 処理対象だった場合は true
-   */
-  private handleGuestLobbyEvent(type: string, msg: Record<string, unknown>): boolean {
-    if (type === 'lobby_players' && Array.isArray(msg.players)) {
-      this.lobbyPanel?.setParticipants(msg.players as LobbyParticipant[]);
-      return true;
-    }
-    if (type === 'lobby_settings' && msg.settings) {
-      this.onGuestSettingsReceived?.(msg.settings as LobbyMatchSettings);
-      return true;
-    }
-    if (type === 'kicked' || type === 'room_full') {
-      this.onGuestKicked?.(String(msg.reason ?? 'ルームから切断されました。'));
-      return true;
-    }
-    if (type === 'lobby_chat') {
-      this.lobbyPanel?.addChatMessage({
-        senderId: String(msg.senderId ?? ''),
-        senderName: String(msg.senderName ?? 'Player'),
-        colorHex: String(msg.colorHex ?? '#38bdf8'),
-        text: String(msg.text ?? ''),
-        isSystem: Boolean(msg.isSystem),
-      });
-      return true;
-    }
-    const hostSeed = parseMatchSeedMessage(msg);
-    if (hostSeed !== null) {
-      this.hostDistributedSeed = hostSeed;
-      return true;
-    }
-    if (type === 'match_start') {
-      this.startMatchAsGuest(
-        msg.config as MatchConfig,
-        msg.peerId as string,
-        msg.guestCount as number,
-        msg.players as MatchPlayerInfo[] | undefined,
-        Boolean(msg.isSpectator),
-      );
-      return true;
-    }
-    if (type === 'return_to_lobby') {
-      this.returnGuestToLobbyScreen();
-      return true;
-    }
-    if (type === 'host_ended_game') {
-      this.stopGameLoop();
-      this.matchInProgress = false;
-      this.showTitleScreen();
-      return true;
-    }
-    return false;
-  }
-
-  /**
-   * 処理名: ゲストのロビー復帰処理
-   * 処理概要: ホストとのP2P接続を維持したままゲームループを停止し、ルーム参加画面（接続済みロビー状態）へ戻る。
-   * 実装理由: リザルト画面の「ロビーに戻る」操作やホストのロビー復帰通知に対応するため。
-   */
-  private returnGuestToLobbyScreen(): void {
-    this.matchInProgress = false;
-    this.stopGameLoop();
-    this.showGuestJoinScreen(this.activeRoomId ?? '', true);
-  }
-
-  /**
-   * ゲスト側ワールド同期イベント処理
-   * 途中参加プレイヤー追加・試合終了・ワールド同期イベントを処理する。
-   * handleGuestEventMessageの分岐複雑度を分散させるために実装。
-   * @param type メッセージ種別
-   * @param msg メッセージ本体
-   * @returns 処理対象だった場合は true
-   */
-  private handleGuestWorldEvent(type: string, msg: Record<string, unknown>): boolean {
-    if (!this.world) return false;
-    if (type === 'player_joined' && msg.player) {
-      const p = msg.player as MatchPlayerInfo;
-      if (!this.world.players.has(p.id)) {
-        this.world.addPlayer(p.id, p.name, p.isBot, p.colorIndex);
-      }
-      return true;
-    }
-    if (!msg.payload) return false;
-    if (type === 'match_end') {
-      applyMatchEndPayload(this.world, msg.payload as MatchEndPayload);
-      this.showResultScreen();
-      return true;
-    }
-    if (type === 'world_sync') {
-      applyWorldSyncPayload(this.world, msg.payload as WorldSyncPayload);
-      return true;
-    }
-    if (type === 'VFX_EVENTS') {
-      applyVfxEventsPayload(this.world, msg.payload as VfxEventsPayload);
-      return true;
-    }
-    return false;
-  }
-
-  /**
-   * ゲスト側HUD・効果音イベント処理
-   * スコアポップアップ・通知バナー・キル笑い声・チャット表示イベントを処理する。
-   * handleGuestEventMessageの分岐複雑度を分散させるために実装。
-   * @param type メッセージ種別
-   * @param msg メッセージ本体
-   */
-  private handleGuestHudEvent(type: string, msg: Record<string, unknown>): void {
-    switch (type) {
-      case 'SCORE_POPUP':
-        this.floatingPool.spawn(
-          Number(msg.x ?? 0),
-          Number(msg.y ?? 0),
-          Number(msg.z ?? 0.5),
-          Number(msg.amount ?? 0),
-          (msg.category as ScorePopupCategory) ?? 'minor_hit',
-        );
-        break;
-      case 'HUD_NOTICE':
-        this.applyGuestHudNotice(msg);
-        break;
-      case 'PLAYER_KILL_SFX':
-        if (msg.victimId !== this.localPlayerId) {
-          this.audio.playPlayerDeathLaugh();
-        }
-        break;
-      case 'PLAYER_LEFT':
-        if (typeof msg.peerId === 'string') {
-          this.world?.removePlayer(msg.peerId);
-        }
-        break;
-      case 'CHAT':
-        this.noticeStack.pushChatMessage(
-          String(msg.senderId ?? ''),
-          String(msg.senderName ?? 'Player'),
-          String(msg.colorHex ?? '#38bdf8'),
-          String(msg.text ?? ''),
-        );
-        break;
-      default:
-        break;
-    }
-  }
-
-  /**
-   * ゲスト側HUD通知バナー適用
-   * 車両バナーまたは中央通知（キル・ピックアップ）を通知スタックへ追加する。
-   * handleGuestHudEventの認知的複雑度を10以下に抑えるために実装。
-   * @param msg 通知メッセージ本体
-   */
-  private applyGuestHudNotice(msg: Record<string, unknown>): void {
-    const text = String(msg.text ?? '');
-    if (msg.kind === 'vehicle') {
-      this.noticeStack.showVehicleBanner(text);
-    } else {
-      this.noticeStack.pushCenterNotice(text, msg.kind === 'pickup' ? 'pickup' : 'kill');
-    }
+    renderSettingsScreen(
+      {
+        storage: this.storage,
+        /**
+         * オーバーレイを生成する。
+         * @param html 表示HTML
+         * @returns オーバーレイ要素
+         */
+        createOverlay: (html) => this.createOverlay(html),
+        /**
+         * 夜間の明るさ調整を反映する。
+         * @param t 調整パラメータ
+         */
+        applyNightTuning: (t) => {
+          this.applyNightTuning(t);
+        },
+        /**
+         * 画質・操作・音量の設定値をランタイムへ反映する。
+         * @param root0 設定オブジェクト
+         * @param root0.quality 画質プリセット
+         * @param root0.controlPreset 操作プリセット
+         * @param root0.touchControlMode タッチ操作モード
+         * @param root0.cameraMode カメラモード
+         * @param root0.masterVolume マスター音量
+         * @param root0.bgmVolume BGM音量
+         * @param root0.seVolume SE音量
+         */
+        applyRuntimeSettings: ({
+          quality,
+          controlPreset,
+          touchControlMode,
+          cameraMode,
+          masterVolume,
+          bgmVolume,
+          seVolume,
+        }) => {
+          if (this.renderer) {
+            const maxDpr = QUALITY_MAX_DPR[quality] ?? 2.0;
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+            this.postFx?.setSize();
+          }
+          this.cameraCtrl?.setMode(cameraMode);
+          this.input.setPreset(controlPreset);
+          this.touchOverlay.setControlMode(touchControlMode);
+          const lp = this.world?.players.get(this.localPlayerId);
+          this.hudUpdater.syncHotbarModeClass(this.hudLayer, touchControlMode, lp);
+          this.hudUpdater.resetHotbarSignature();
+          if (this.world) this.world.controlPreset = controlPreset;
+          this.audio.setVolume(masterVolume);
+          this.audio.setBgmVolume(bgmVolume);
+          this.audio.setSeVolume(seVolume);
+        },
+        /**
+         * デフォルトの戻り先（タイトル画面）へ遷移する。
+         */
+        onDefaultBack: () => {
+          this.showTitleScreen();
+        },
+      },
+      onBack,
+    );
   }
 
   /**
@@ -2907,13 +1646,10 @@ export class GameApp {
       const targetGroup = this.v3WorldGroup;
       const seeThrough = createSeeThroughUniforms();
       this.v3SeeThrough = seeThrough;
-      this.v3SceneReadyPromise = loadV3AssetManifest()
-        .then((manifest) =>
-          populateV3SceneGroup(targetGroup, v3Project, manifest, {
-            includePickupMarkers: false,
-            ...toSceneFeatureOptions(this.graphicsFeatures, settings.quality),
-          }),
-        )
+      this.v3SceneReadyPromise = populateV3SceneGroup(targetGroup, v3Project, {
+        includePickupMarkers: false,
+        ...toSceneFeatureOptions(this.graphicsFeatures, settings.quality),
+      })
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
         .then(() => {
           // 雲の影・木漏れ日（シェーダの事前コンパイルより前に差し込む。visual_update_daytime_tokyo_spec §7.1・§7.2）
@@ -2989,7 +1725,7 @@ export class GameApp {
     this.pointerOverlay?.dispose();
     this.pointerOverlay = new PlayerPointerOverlay(this.container);
     this.hudLayer = hud;
-    this.lastHotbarSignature = '';
+    this.hudUpdater.resetHotbarSignature();
     this.updateFullscreenButtons();
 
     hud.querySelector('#hud-fullscreen')?.addEventListener('click', () => {
@@ -3000,7 +1736,8 @@ export class GameApp {
       this.showPauseMenu();
     });
     const hotbarEl = hud.querySelector(HUD_HOTBAR_SELECTOR) as HTMLDivElement;
-    this.syncHotbarModeClass();
+    const lpHotbar = this.world?.players.get(this.localPlayerId);
+    this.hudUpdater.syncHotbarModeClass(this.hudLayer, this.touchOverlay.getControlMode(), lpHotbar);
     /**
      * 処理名: ホットバースロット選択処理
      * 処理概要: タップされた武器スロット要素からスロット番号を取得し武器切替を要求する。
@@ -3129,11 +1866,8 @@ export class GameApp {
   private startGameLoop(): void {
     this.cleanupFpsOverlay();
     // 試合開始の拍手（shadow_sfx_and_casual_controls_spec §2.2）
-    this.blownPlayerIds.clear();
+    this.audioDirector.reset();
     this.audio.playMatchStartApplause();
-    this.lastVehicleId = null;
-    this.lastRadioSlotMask = 0;
-    this.lastRadioPressed = false;
     this.fpsOverlay = new FpsGraphOverlay(document.body, { initiallyVisible: false, topPx: 8, rightPx: 8 });
     /**
      * F3 キーで FPS オーバーレイの表示を切り替える
@@ -3227,195 +1961,17 @@ export class GameApp {
     this.world.step(fixedDt);
 
     const lp = this.world.players.get(this.localPlayerId);
-    this.processHostAudioEvents(lp?.x ?? 0, lp?.y ?? 0);
-    this.broadcastHostCombatEvents();
-    this.broadcastPeriodicHostSync(tickCounter);
+    this.audioDirector.processHostAudioEvents(
+      this.world,
+      this.localPlayerId,
+      lp?.x ?? 0,
+      lp?.y ?? 0,
+      this.cameraCtrl,
+      (x, y, z, cls, lx, ly) => this.triggerPostFxShock(x, y, z, cls, lx, ly),
+    );
+    this.netBridge.broadcastHostCombatEvents();
+    this.netBridge.broadcastPeriodicHostSync(tickCounter);
     return inp;
-  }
-
-  /**
-   * ホスト側ワールドイベントの効果音・カメラシェイク再生
-   * 銃声・近接・爆発・衝突・轢き・ピックアップ・手配上昇のローカル演出を処理する。
-   * stepSimulationTickの認知的複雑度を10以下に抑えるために実装。
-   * @param lx ローカルプレイヤーX座標
-   * @param ly ローカルプレイヤーY座標
-   */
-  private processHostAudioEvents(lx: number, ly: number): void {
-    this.processHostCombatAudio(lx, ly);
-    this.processHostEnvironmentAudio(lx, ly);
-  }
-
-  /**
-   * ホスト側戦闘効果音・爆発シェイク処理
-   * 銃声・近接攻撃・爆発の効果音とカメラシェイクを再生する。
-   * processHostAudioEventsの認知的複雑度を10以下に抑えるために実装。
-   * @param lx ローカルプレイヤーX座標
-   * @param ly ローカルプレイヤーY座標
-   */
-  private processHostCombatAudio(lx: number, ly: number): void {
-    if (!this.world) return;
-    for (const s of this.world.recentShots) {
-      if (s.playerId === this.localPlayerId || Math.hypot(s.x - lx, s.y - ly) < 35) {
-        this.audio.playShot(s.weaponId);
-      }
-    }
-    for (const mh of this.world.recentMeleeHits) {
-      if (mh.attackerId === this.localPlayerId || Math.hypot(mh.x - lx, mh.y - ly) < 35) {
-        this.audio.playPunchHit();
-      }
-    }
-    for (const exp of this.world.recentExplosions) {
-      this.audio.playExplosion(Math.hypot(exp.x - lx, exp.y - ly));
-      this.cameraCtrl?.triggerExplosionShake(exp.x, exp.y, exp.explosionClass);
-      this.triggerPostFxShock(exp.x, exp.y, exp.z, exp.explosionClass, lx, ly);
-    }
-    for (const impact of this.world.recentMolotovImpacts) {
-      this.audio.playExplosion(Math.hypot(impact.x - lx, impact.y - ly));
-      this.cameraCtrl?.triggerExplosionShake(impact.x, impact.y, 'EXPLODE_SMALL');
-      this.triggerPostFxShock(impact.x, impact.y, 0, 'EXPLODE_SMALL', lx, ly);
-    }
-  }
-
-  /**
-   * ホスト側環境・アイテム効果音処理
-   * 車両衝突・轢き・ピックアップ取得・警察無線の手配度上昇音を再生する。
-   * processHostAudioEventsの認知的複雑度を10以下に抑えるために実装。
-   * @param lx ローカルプレイヤーX座標
-   * @param ly ローカルプレイヤーY座標
-   */
-  private processHostEnvironmentAudio(lx: number, ly: number): void {
-    if (!this.world) return;
-    this.playNearbyCollisionAndRunOverAudio(lx, ly);
-    for (const pk of this.world.recentPickups) {
-      if (pk.playerId === this.localPlayerId) {
-        this.audio.playPickup();
-      }
-    }
-    if (this.world.recentWantedIncreases.includes(this.localPlayerId)) {
-      this.audio.playPoliceRadio();
-    }
-  }
-
-  /**
-   * 近接車両衝突・轢き効果音再生
-   * ローカルプレイヤー周辺で発生した車両衝突および轢きイベントの効果音を再生する。
-   * processHostEnvironmentAudioの認知的複雑度を10以下に抑えるために実装。
-   * @param lx ローカルプレイヤーX座標
-   * @param ly ローカルプレイヤーY座標
-   */
-  private playNearbyCollisionAndRunOverAudio(lx: number, ly: number): void {
-    if (!this.world) return;
-    for (const col of this.world.recentCollisions) {
-      if (Math.hypot(col.x - lx, col.y - ly) < 40) {
-        this.audio.playCollision(col.speed);
-      }
-    }
-    for (const ro of this.world.recentVehicleRunOvers) {
-      const dist = Math.hypot(ro.x - lx, ro.y - ly);
-      if (dist < 45) {
-        this.audio.playVehicleRunOver(dist, ro.speed);
-      }
-    }
-  }
-
-  /**
-   * ホスト側キル・スコア・HUD通知イベントのローカル反映およびゲスト配信
-   * 発生したキル音・スコアポップアップ・各種通知バナーを全接続ゲストへ送信する。
-   * stepSimulationTickの認知的複雑度を10以下に抑えるために実装。
-   */
-  private broadcastHostCombatEvents(): void {
-    if (!this.world) return;
-    for (const k of this.world.recentKills) {
-      if (k.victimId !== this.localPlayerId) {
-        this.audio.playPlayerDeathLaugh();
-      }
-      this.sendToOpenGuests({ type: 'PLAYER_KILL_SFX', attackerId: k.attackerId, victimId: k.victimId }, k.victimId);
-    }
-    for (const sp of this.world.recentScorePopups) {
-      this.floatingPool.spawn(sp.x, sp.y, sp.z, sp.amount, sp.category);
-      this.sendToOpenGuests({ type: 'SCORE_POPUP', ...sp });
-    }
-    const vfxPayload = buildVfxEventsPayload(this.world);
-    if (vfxPayload) {
-      this.sendToOpenGuests({ type: 'VFX_EVENTS', payload: vfxPayload });
-    }
-    this.broadcastHostHudNotices();
-  }
-
-  /**
-   * ホスト側HUD通知のローカル表示およびゲスト配信
-   * 車両名バナーやキル／ピックアップ通知を該当プレイヤーへ反映・送信する。
-   * broadcastHostCombatEventsの認知的複雑度を10以下に抑えるために実装。
-   */
-  private broadcastHostHudNotices(): void {
-    if (!this.world) return;
-    for (const hn of this.world.recentHudNotices) {
-      if (hn.kind === 'kill' || hn.playerId === this.localPlayerId) {
-        this.applyGuestHudNotice({ kind: hn.kind, text: hn.text });
-      }
-      this.deliverHudNoticeToGuests(hn.kind, hn.text, hn.playerId);
-    }
-  }
-
-  /**
-   * ゲストへのHUD通知配信
-   * キル通知は全ゲストへ、それ以外の個人通知は対象ゲストのみへ送信する。
-   * broadcastHostHudNoticesの認知的複雑度を10以下に抑えるために実装。
-   * @param kind 通知種別
-   * @param text 通知テキスト
-   * @param playerId 対象プレイヤーID
-   */
-  private deliverHudNoticeToGuests(kind: string, text: string, playerId: string): void {
-    const payload = { type: 'HUD_NOTICE', kind, text };
-    if (kind === 'kill') {
-      this.sendToOpenGuests(payload);
-      return;
-    }
-    const target = this.hostSessions.find((hs) => hs.peerId === playerId);
-    if (target && target.session.eventChannel.readyState === 'open') {
-      target.session.eventChannel.send(JSON.stringify(payload));
-    }
-  }
-
-  /**
-   * 開いているゲストイベントチャネルへのJSONブロードキャスト
-   * 接続中の全ゲスト（任意で特定ピアを除外）へイベントペイロードを送信する。
-   * 複数箇所のゲスト送信ループ重複を排除するために実装。
-   * @param payload JSON化する送信オブジェクト
-   * @param excludePeerId 送信対象から除外するピアID
-   */
-  private sendToOpenGuests(payload: Record<string, unknown>, excludePeerId?: string): void {
-    const serialized = JSON.stringify(payload);
-    for (const hs of this.hostSessions) {
-      if (hs.peerId !== excludePeerId && hs.session.eventChannel.readyState === 'open') {
-        hs.session.eventChannel.send(serialized);
-      }
-    }
-  }
-
-  /**
-   * ホスト側定期ワールド同期配信
-   * 20HzのAOIスナップショット、10Hzの詳細状態同期、5Hzのレーダー座標配信を行う。
-   * stepSimulationTickの認知的複雑度を10以下に抑えるために実装。
-   * @param tickCounter 累計ティックカウンタ
-   */
-  private broadcastPeriodicHostSync(tickCounter: number): void {
-    if (!this.world || this.hostSessions.length === 0) return;
-    if (tickCounter % 3 === 0) {
-      this.broadcastSnapshots(tickCounter);
-    }
-    if (tickCounter % 6 === 0 || this.world.recentPickups.length > 0) {
-      this.sendToOpenGuests({ type: 'world_sync', payload: buildWorldSyncPayload(this.world) });
-    }
-    if (tickCounter % 12 === 0) {
-      const coords = Array.from(this.world.players.values()).map((pl) => ({ x: pl.x, y: pl.y }));
-      const pkt = encodeRadarPositionsPacket(coords);
-      for (const hs of this.hostSessions) {
-        if (hs.session.stateChannel.readyState === 'open') {
-          hs.session.stateChannel.send(pkt);
-        }
-      }
-    }
   }
 
   /**
@@ -3447,211 +2003,10 @@ export class GameApp {
   ): void {
     if (!this.world) return;
     const veh = local.vehicleId ? (this.world.vehicles.get(local.vehicleId) ?? null) : null;
-    this.updateVehicleRadioState(veh, lastSampledInput);
-
-    const speed = veh ? Math.hypot(veh.vx, veh.vy) : Math.hypot(local.vx, local.vy);
-    const isAirborne = veh ? veh.z > this.world.getGroundElevationAt(veh.x, veh.y, veh.z) + 0.15 : false;
-    const engineExtras = veh
-      ? {
-          airborne: isAirborne,
-          throttleActive:
-            veh.throttleActive || (isAirborne && Boolean(lastSampledInput && lastSampledInput.moveY < -0.1)),
-          braking: veh.braking,
-          handbraking: veh.handbraking,
-          drifting: Boolean(veh.drifting),
-          skidding: veh.skidding,
-          latSpeed: Math.abs(veh.vx * -Math.sin(veh.angle) + veh.vy * Math.cos(veh.angle)),
-          maxSpeed: VEHICLES[veh.category].maxSpeed,
-        }
-      : undefined;
-    this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category, engineExtras);
-
-    this.updateSpatialAmbienceForPlayer(local, Boolean(veh));
+    this.audioDirector.updatePlayerAudio(this.world, local, veh, rawDt, lastSampledInput);
     this.touchOverlay.setInVehicle(Boolean(veh));
     this.noticeStack.setWasted(!local.alive);
     this.updateCameraAndSeeThrough(local, veh, rawDt, lastSampledInput);
-  }
-
-  /**
-   * 乗車車両 ID に応じた車載ラジオの入退場同期
-   * @param currentVehicleId ラジオ再生が許可された乗車車両 ID（無効時は null）
-   */
-  private syncVehicleRadioPresence(currentVehicleId: string | null): void {
-    if (currentVehicleId === this.lastVehicleId) return;
-    if (this.lastVehicleId) this.audio.exitVehicleRadio(this.lastVehicleId);
-    if (currentVehicleId) this.audio.enterVehicleRadio(currentVehicleId);
-    this.lastVehicleId = currentVehicleId;
-  }
-
-  /**
-   * 乗車車両ラジオ状態の更新
-   * 乗降時のラジオ切替および数字キー(1〜3。入力の weaponSlot)／ラジオボタンによる局変更を処理する。
-   * updateLocalPlayerPresentationの認知的複雑度を下げるために実装。
-   * @param veh 乗車中の車両（徒歩時は null）
-   * @param lastSampledInput 直近の入力状態
-   */
-  private updateVehicleRadioState(veh: VehicleActor | null, lastSampledInput: PlayerInputState | null): void {
-    const radioAllowed = Boolean(veh && isVehicleRadioAllowed(VEHICLES[veh.category]));
-    this.syncVehicleRadioPresence(radioAllowed && veh ? veh.id : null);
-
-    const actions = lastSampledInput?.actions ?? 0;
-    const radioSlot = lastSampledInput?.weaponSlot ?? 0;
-    const radioPressed = (actions & InputAction.RADIO) !== 0;
-    if (radioAllowed) {
-      // 乗車中は数字キー 1〜3 がラジオ局の選択（押した瞬間だけ）
-      if (radioSlot >= 1 && radioSlot <= 3 && radioSlot !== this.lastRadioSlotMask) {
-        this.audio.selectRadioStation(radioSlot);
-      }
-      if (radioPressed && !this.lastRadioPressed) this.audio.cycleRadioStation();
-    }
-    this.lastRadioSlotMask = radioSlot;
-    this.lastRadioPressed = radioPressed;
-  }
-
-  /**
-   * プレイヤー周囲の空間音響更新
-   * 近接するサイレン・クラクション・電車の距離とパンを計算し音響エンジンへ反映する。
-   * updateLocalPlayerPresentationの認知的複雑度を下げるために実装。
-   * @param local フォーカス対象プレイヤー
-   * @param inVehicle 車両乗車中フラグ
-   */
-  private updateSpatialAmbienceForPlayer(local: PlayerEntity, inVehicle: boolean): void {
-    if (!this.world) return;
-    const vehicleAudio = this.scanNearbyVehicleAudio(local);
-    const rail = this.world.getRailVehicle();
-    const trainDist = rail?.active ? Math.hypot(rail.x - local.x, rail.y - local.y) : Infinity;
-    this.audio.updateSpatialAmbience({
-      inGame: true,
-      inVehicle,
-      ...vehicleAudio,
-      ...this.findNearestRocketAudio(local),
-      trainActive: Boolean(rail?.active),
-      trainSpeed: rail?.speed ?? 0,
-      trainDistance: trainDist,
-    });
-    this.playBlownPlayerScreams(local);
-  }
-
-  /**
-   * 処理名: 最も近い飛行中のロケット弾の距離・定位
-   * 処理概要: 飛行中のロケット弾（weaponId === 'rocket'）のうち自機に最も近いものの距離とステレオパンを返す。
-   * 実装理由: ロケット飛行音のループを最も近いロケットで鳴らすため（shadow_sfx_and_casual_controls_spec §2.2）。
-   * @param local フォーカス対象プレイヤー
-   * @returns 距離とパン（ロケットが無ければ距離は Infinity）
-   */
-  private findNearestRocketAudio(local: PlayerEntity): { rocketDistance: number; rocketPan: number } {
-    let rocketDistance = Number.POSITIVE_INFINITY;
-    let rocketPan = 0;
-    for (const prj of this.world?.projectiles ?? []) {
-      if (prj.weaponId !== 'rocket') continue;
-      const spatial = computeSpatialAttenuationAndPan(prj.x - local.x, prj.y - local.y, 80);
-      if (spatial.distance < rocketDistance) {
-        rocketDistance = spatial.distance;
-        rocketPan = spatial.pan;
-      }
-    }
-    return { rocketDistance, rocketPan };
-  }
-
-  /**
-   * 処理名: 吹き飛んだプレイヤーの悲鳴
-   * 処理概要: 爆発で吹き飛んだ瞬間（吹き飛び状態になった最初のフレーム）のプレイヤーごとに悲鳴を 1 回鳴らす。
-   * 実装理由: 爆発で吹き飛ぶ演出を音でも強調するため（shadow_sfx_and_casual_controls_spec §2.2）。
-   * @param local フォーカス対象プレイヤー（距離減衰の基準）
-   */
-  private playBlownPlayerScreams(local: PlayerEntity): void {
-    if (!this.world) return;
-    for (const p of this.world.players.values()) {
-      const blown = isPlayerBlownAirborne(p, this.world.getGroundElevationAt(p.x, p.y));
-      if (blown && !this.blownPlayerIds.has(p.id)) {
-        this.audio.playPlayerBlownScream(Math.hypot(p.x - local.x, p.y - local.y));
-      }
-      if (blown) this.blownPlayerIds.add(p.id);
-      else this.blownPlayerIds.delete(p.id);
-    }
-  }
-
-  /**
-   * 近接車両のサイレン・クラクション音響走査
-   * ワールド内の未爆発車両から最も近いサイレンおよびクラクションの音響パラメータを算出する。
-   * updateSpatialAmbienceForPlayerの認知的複雑度を10以下に抑えるために実装。
-   * @param local フォーカス対象プレイヤー
-   * @returns サイレン種別・距離およびクラクション状態・プロファイル・距離・パン
-   */
-  private scanNearbyVehicleAudio(local: PlayerEntity): NearbyVehicleAudioState {
-    const state: NearbyVehicleAudioState = {
-      sirenType: 'none',
-      sirenDistance: Infinity,
-      hornActive: false,
-      hornProfile: 'car',
-      hornDistance: Infinity,
-      hornPan: 0,
-      vehicleMusic: [],
-    };
-    if (!this.world) return state;
-
-    for (const v of this.world.vehicles.values()) {
-      if (!v.exploded) {
-        this.accumulateVehicleAudio(v, local, state);
-      }
-    }
-    return state;
-  }
-
-  /**
-   * 単一車両の車両 BGM 状態を評価して集約状態へ反映する
-   * @param v 評価対象の車両エンティティ
-   * @param dx プレイヤーからの相対 X 座標
-   * @param dy プレイヤーからの相対 Y 座標
-   * @param d プレイヤーからの距離
-   * @param state 集約状態
-   */
-  private accumulateVehicleMusic(
-    v: VehicleActor,
-    dx: number,
-    dy: number,
-    d: number,
-    state: NearbyVehicleAudioState,
-  ): void {
-    const music = VEHICLES[v.category]?.music;
-    if (!music || !isVehicleMusicPlaying(music, v)) return;
-    // 曲ごとに最も大きく聞こえる車両の音量・定位で流す
-    const gain = computeVehicleMusicGain(music, d);
-    const current = state.vehicleMusic.find((m) => m.track === music.track);
-    const pan = computeSpatialAttenuationAndPan(dx, dy, music.maxDistance).pan;
-    if (gain > 0 && !current) {
-      state.vehicleMusic.push({
-        track: music.track,
-        gain,
-        pan,
-        ...(music.randomStart ? { randomStart: true } : {}),
-      });
-    } else if (current && gain > current.gain) Object.assign(current, { gain, pan });
-  }
-
-  /**
-   * 単一車両のサイレン・クラクション距離評価
-   * 対象車両が現在の最短サイレン／クラクションより近い場合に音響状態を更新する。
-   * scanNearbyVehicleAudioの認知的複雑度を10以下に抑えるために実装。
-   * @param v 評価対象の車両エンティティ
-   * @param local フォーカス対象プレイヤー
-   * @param state 最短音響状態を保持する集約オブジェクト
-   */
-  private accumulateVehicleAudio(v: VehicleActor, local: PlayerEntity, state: NearbyVehicleAudioState): void {
-    const dx = v.x - local.x;
-    const dy = v.y - local.y;
-    const d = Math.hypot(dx, dy);
-    if (v.sirenActive && d < state.sirenDistance) {
-      state.sirenDistance = d;
-      state.sirenType = v.category === 'ambulance' ? 'police' : 'ambulance';
-    }
-    this.accumulateVehicleMusic(v, dx, dy, d, state);
-    if (v.honking && d < state.hornDistance) {
-      state.hornActive = true;
-      state.hornDistance = d;
-      state.hornProfile = getHornSoundProfile(v.category);
-      state.hornPan = computeSpatialAttenuationAndPan(dx, dy, 55).pan;
-    }
   }
 
   /**
@@ -3780,10 +2135,17 @@ export class GameApp {
     this.floatingPool.update(rawDt);
 
     if (this.worldHudRenderer && local) {
-      this.fillHudPlayerBuffers();
-      const indicators = this.updatePlayerPointers(computeRadarIndicators(local, this.radarPlayersBuf));
+      this.hudUpdater.fillHudPlayerBuffers(this.world);
+      const indicators = this.hudUpdater.updatePlayerPointers(
+        this.world,
+        computeRadarIndicators(local, this.hudUpdater.radarPlayersBuf),
+        this.pointerOverlay,
+        this.cameraCtrl.camera,
+        this.container.clientWidth,
+        this.container.clientHeight,
+      );
       const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
-      const nameTags = computeNameTags(local.id, this.nameTagInputsBuf);
+      const nameTags = computeNameTags(local.id, this.hudUpdater.nameTagInputsBuf);
       this.worldHudRenderer.sync(
         this.floatingPool,
         orbitArrows,
@@ -3794,7 +2156,14 @@ export class GameApp {
     }
 
     if (this.isGuest && local) {
-      this.processHostCombatAudio(local.x, local.y);
+      this.audioDirector.processHostCombatAudio(
+        this.world,
+        this.localPlayerId,
+        local.x,
+        local.y,
+        this.cameraCtrl,
+        (x, y, z, cls, lx, ly) => this.triggerPostFxShock(x, y, z, cls, lx, ly),
+      );
     }
     this.spriteRenderer.sync(
       this.world,
@@ -3820,22 +2189,39 @@ export class GameApp {
       this.knockableRenderer?.update(this.knockables.props);
     }
     this.renderScene();
-    this.updateHud();
+    if (this.hudLayer) {
+      this.hudUpdater.updateHud(
+        this.hudLayer,
+        this.world,
+        this.resolveFocusPlayer(),
+        this.isSpectator,
+        this.touchOverlay.getControlMode(),
+        this.scoreHud,
+        this.timerHud,
+        this.noticeStack,
+        this.audio,
+      );
+    }
   }
 
+  /** 日中（スモール）でもヘッドライトプールを弱く表示するための最小強さ */
+  private static readonly DAYTIME_LIGHT_POOL_STRENGTH = 0.4;
+
   /**
-   * 車両の路面照射とサーチライトを置く（夕方・夜だけ。visual_update_daytime_tokyo_spec §10.4・§10.5）
+   * 車両の路面照射とサーチライトを置く（日中はスモールを弱く、夕方・夜はロー/ハイビームを強く描く。visual_update_daytime_tokyo_spec §10.4・§10.5）
    * @param local 自機（観戦中は無し）
    */
   private updateNightLights(local: PlayerEntity | undefined): void {
     if (!this.world || !this.cameraCtrl) return;
+    const poolStrength = Math.max(this.nightStrength, GameApp.DAYTIME_LIGHT_POOL_STRENGTH);
     this.vehicleLightPools?.update(
       this.world.vehicles.values(),
-      this.nightStrength,
+      poolStrength,
       this.cameraCtrl.getCenterX(),
       this.cameraCtrl.getCenterY(),
       this.dayClockHours,
       this.world.elapsedSec,
+      (x, y, refZ) => this.world?.getGroundElevationAt(x, y, refZ) ?? refZ,
     );
     // 信号機の灯りが照らす路面の光（§10.12）
     this.signalLights?.setGlowStrength(this.nightStrength);
@@ -3871,532 +2257,87 @@ export class GameApp {
     if (!this.world?.rules.isFinished()) return;
     if (!this.isGuest && !this.matchEndedSent) {
       this.matchEndedSent = true;
-      this.sendToOpenGuests({ type: 'match_end', payload: buildMatchEndPayload(this.world) });
+      this.netBridge.sendToOpenGuests({ type: 'match_end', payload: buildMatchEndPayload(this.world) });
     }
     this.showResultScreen();
   }
 
-  /**
-   * 処理名: スナップショット配信
-   * 処理概要: ワールド内のエンティティ状態を収集し、各ゲストのAOI（関心領域）に応じてバイナリ送信する。
-   * 実装理由: 通信帯域を節約しつつ全ゲストへ最新のスナップショットを同期するため。
-   * @param tick 現在のシミュレーションティック番号
-   */
-  private broadcastSnapshots(tick: number): void {
-    if (!this.world) return;
-    const all = buildHostSnapshotEntities(this.world);
-    for (const hs of this.hostSessions) {
-      if (hs.session.stateChannel.readyState !== 'open') continue;
-      if (hs.isSpectator) {
-        hs.session.stateChannel.send(encodeSnapshotPacket(tick, all));
-        continue;
-      }
-      const gp = this.world.players.get(hs.peerId);
-      const aoi = gp ? filterEntitiesByAOI(all, gp.x, gp.y, 90) : all;
-      hs.session.stateChannel.send(encodeSnapshotPacket(tick, aoi));
-    }
-  }
-
-  /**
-   * 処理名: HUD更新
-   * 処理概要: ランキング・残り時間タイマー・中央通知・WASTED・チャット・自機ステータスDOMを最新化する。
-   * 実装理由: ワールド状態の変化を画面上のUI要素へリアルタイム反映するため。
-   */
-  private updateHud(): void {
-    if (!this.world || !this.hudLayer) return;
-    const ranksEl = this.hudLayer.querySelector('#hud-ranks') as HTMLDivElement;
-    const timerEl = this.hudLayer.querySelector('#hud-timer') as HTMLDivElement | null;
-    const centerEl = this.hudLayer.querySelector('#hud-center') as HTMLDivElement;
-    const wastedEl = this.hudLayer.querySelector('#hud-wasted') as HTMLDivElement | null;
-    const chatEl = this.hudLayer.querySelector('#hud-chat') as HTMLDivElement | null;
-    const selfEl = this.hudLayer.querySelector('#hud-self') as HTMLDivElement;
-
-    this.updateHudRanks(ranksEl);
-    if (timerEl) {
-      const rem = this.world.rules.getRemainingSec();
-      const nextTimerHtml = this.timerHud.isVisible()
-        ? `<div class="hud-lcd-timer">${this.timerHud.formatTime(rem)}</div>`
-        : '';
-      if (nextTimerHtml !== this.lastTimerHtml) {
-        this.lastTimerHtml = nextTimerHtml;
-        timerEl.innerHTML = nextTimerHtml;
-      }
-    }
-
-    const lp = this.resolveFocusPlayer();
-    this.updateHudCenter(centerEl, wastedEl, chatEl, lp);
-    const hotbarEl = this.hudLayer.querySelector(HUD_HOTBAR_SELECTOR) as HTMLDivElement | null;
-    if (lp) {
-      this.updateHudSelf(selfEl, lp);
-      if (hotbarEl) {
-        this.updateHudHotbar(hotbarEl, lp);
-      }
-    } else if (hotbarEl) {
-      hotbarEl.innerHTML = '';
-      this.lastHotbarSignature = '';
-    }
-  }
-
-  /**
-   * ランキングHUDの更新
-   * 上位プレイヤーのスコア・キル数・タッグ王冠アイコンをDOMへ反映する。
-   * updateHudの認知的複雑度を10以下に抑えるために実装。
-   * @param ranksEl ランキング表示要素
-   */
-  private updateHudRanks(ranksEl: HTMLDivElement): void {
-    if (!this.world) return;
-    const world = this.world;
-    const ranked = resolveHudRankList(world.rules.getRankedCombatants());
-    const nextRanksHtml = ranked
-      .map((c, idx) => {
-        const col = getPlayerColorHex(world, c.id, idx);
-        const dispScore = this.scoreHud.getDisplayScore(c.id);
-        return `<div class="hud-rank-item" style="border-left-color:${col};color:${col}">
-          ${c.isTagTarget ? '👑 ' : ''}${c.name}: $${dispScore.toLocaleString()} (${c.kills}K)
-        </div>`;
-      })
-      .join('');
-    if (nextRanksHtml !== this.lastRanksHtml) {
-      this.lastRanksHtml = nextRanksHtml;
-      ranksEl.innerHTML = nextRanksHtml;
-    }
-  }
-
-  /**
-   * 中央通知・WASTED・チャットHUDの更新
-   * 観戦バナー・手配度アイコン・車両/中央通知・WASTED表示・チャット行を更新する。
-   * updateHudの認知的複雑度とネストした条件式を解消するために実装。
-   * @param centerEl 中央通知コンテナ要素
-   * @param wastedEl WASTEDオーバーレイ要素
-   * @param chatEl チャット表示要素
-   * @param lp フォーカス対象プレイヤー
-   */
-  private updateHudCenter(
-    centerEl: HTMLDivElement,
-    wastedEl: HTMLDivElement | null,
-    chatEl: HTMLDivElement | null,
-    lp: PlayerEntity | undefined,
-  ): void {
-    if (!this.world) return;
-    const stars = lp && lp.wantedLevel > 0 ? '👮'.repeat(lp.wantedLevel) : '';
-    const isSpotting = lp ? (this.world.npcManager.policeSpottingPlayer.get(lp.id) ?? false) : false;
-    const layout = this.noticeStack.getLayoutState();
-    const spectateBanner =
-      this.isSpectator && lp
-        ? `<div class="hud-vehicle-banner hud-spectate-banner">${formatSpectateBannerText(lp.name)}</div>`
-        : '';
-    const spottingCls = isSpotting ? ' hud-wanted-spotting' : '';
-    const wantedHtml = stars
-      ? `<div class="hud-wanted-icons${spottingCls}" style="font-size:1.1rem;text-shadow:0 1px 3px #000">${stars}</div>`
-      : '';
-    const bannerHtml = layout.vehicleBanner ? `<div class="hud-vehicle-banner">${layout.vehicleBanner.text}</div>` : '';
-    const noticesHtml = layout.centerNotices.map((n) => `<div class="hud-center-notice">${n.text}</div>`).join('');
-    const nextCenterHtml = `${spectateBanner}${wantedHtml}${bannerHtml}${noticesHtml}`;
-    if (nextCenterHtml !== this.lastCenterHtml) {
-      this.lastCenterHtml = nextCenterHtml;
-      centerEl.innerHTML = nextCenterHtml;
-    }
-    this.updateHudWastedAndChat(wastedEl, chatEl, layout);
-  }
-
-  /**
-   * WASTED表示およびチャット欄HUD更新
-   * WASTEDオーバーレイの表示切り替えとチャットログ行のDOM描画を行う。
-   * updateHudCenterの認知的複雑度を10以下に抑えるために実装。
-   * @param wastedEl WASTEDオーバーレイ要素
-   * @param chatEl チャット表示要素
-   * @param layout 通知スタックの現在レイアウト状態
-   */
-  private updateHudWastedAndChat(
-    wastedEl: HTMLDivElement | null,
-    chatEl: HTMLDivElement | null,
-    layout: ReturnType<NotificationStack['getLayoutState']>,
-  ): void {
-    if (wastedEl) {
-      const nextWastedHtml = layout.wastedVisible ? `<div class="hud-wasted-overlay">${WASTED_OVERLAY_TEXT}</div>` : '';
-      if (nextWastedHtml !== this.lastWastedHtml) {
-        this.lastWastedHtml = nextWastedHtml;
-        wastedEl.innerHTML = nextWastedHtml;
-      }
-    }
-    if (chatEl) {
-      const nextChatHtml = layout.chatMessages
-        .map((m) => `<div class="hud-chat-line" style="color:${m.colorHex}">${m.senderName}: ${m.text}</div>`)
-        .join('');
-      if (nextChatHtml !== this.lastChatHtml) {
-        this.lastChatHtml = nextChatHtml;
-        chatEl.innerHTML = nextChatHtml;
-      }
-    }
-  }
-
-  private lastHotbarSignature = '';
-  private lastTimerHtml = '';
-  private lastRanksHtml = '';
-  private lastCenterHtml = '';
-  private lastWastedHtml = '';
-  private lastChatHtml = '';
-  private lastSelfHtml = '';
   private readonly seeThroughHeadTmp = new THREE.Vector3();
   private readonly rendererSizeTmp = new THREE.Vector2();
-  private readonly radarPlayersBuf: PlayerEntity[] = [];
   private pointerOverlay: PlayerPointerOverlay | null = null;
-  private readonly pointerProjectTmp = new THREE.Vector3();
-  private readonly pointerTmp: ScreenPointer = { mode: 'far', x: 0, y: 0, angleRad: 0, blend: 0 };
-  private readonly pointerEdgeTmp = new THREE.Vector3();
-  private readonly orbitIndicatorsBuf: RadarIndicator[] = [];
-
-  /**
-   * 他プレイヤーを指す画面上の矢印を出す（同じ画面なら頭上の下向き矢印、画面に入る手前なら画面の端の矢印）。
-   * その手前（transition）は、自機の周りの矢印を画面の端の位置（矢印を描く高さの水平面）へ距離に合わせて動かす
-   * @param indicators 他プレイヤーの方向
-   * @returns 画面の矢印で指さなかったプレイヤーの方向（自機の周りの矢印で指す。使い回しの配列）
-   */
-  private updatePlayerPointers(indicators: RadarIndicator[]): RadarIndicator[] {
-    const overlay = this.pointerOverlay;
-    const camera = this.cameraCtrl?.camera;
-    if (!overlay || !camera || !this.world) return indicators;
-    const w = this.container.clientWidth;
-    const h = this.container.clientHeight;
-    const far = this.orbitIndicatorsBuf;
-    far.length = 0;
-    overlay.begin();
-    for (const ind of indicators) {
-      const pl = this.world.players.get(ind.id);
-      if (!pl) continue;
-      const v = this.pointerProjectTmp.set(pl.x, pl.z + PLAYER_POINTER_HEAD_HEIGHT, pl.y).project(camera);
-      const p = computeScreenPointer(v.x, v.y, v.z > 1, w, h, this.pointerTmp);
-      if (p.mode === 'transition') this.setOrbitEdgeTarget(ind, p, w, h, camera);
-      if (p.mode === 'far' || p.mode === 'transition') far.push(ind);
-      else overlay.push(ind.colorHex, p);
-    }
-    overlay.end();
-    return far;
-  }
-
-  /**
-   * 自機の周りの矢印の移動先（画面の端の位置を、矢印を描く高さの水平面へ戻した点）を方向に書く
-   * @param ind 他プレイヤーの方向
-   * @param p 画面の端の位置と進み具合
-   * @param w 画面の幅 [px]
-   * @param h 画面の高さ [px]
-   * @param camera カメラ
-   */
-  private setOrbitEdgeTarget(ind: RadarIndicator, p: ScreenPointer, w: number, h: number, camera: THREE.Camera): void {
-    const out = this.pointerEdgeTmp;
-    if (!unprojectToHeight(camera, (p.x / w) * 2 - 1, 1 - (p.y / h) * 2, ORBIT_ARROW_HEIGHT, out)) return;
-    ind.edgeWorldX = out.x;
-    ind.edgeWorldY = out.z;
-    ind.edgeBlend = p.blend;
-  }
-  private readonly nameTagInputsBuf: Parameters<typeof computeNameTags>[1] = [];
-  private readonly nameTagPool: Parameters<typeof computeNameTags>[1] = [];
-
-  /**
-   * ワールドHUD描画用のプレイヤー配列・ネームタグ入力バッファを毎フレーム再利用更新する。
-   */
-  private fillHudPlayerBuffers(): void {
-    this.radarPlayersBuf.length = 0;
-    this.nameTagInputsBuf.length = 0;
-    if (!this.world) return;
-    let idx = 0;
-    for (const pl of this.world.players.values()) {
-      if (pl.loading) continue;
-      this.radarPlayersBuf.push(pl);
-      let entry = this.nameTagPool[idx];
-      if (!entry) {
-        entry = {
-          id: pl.id,
-          name: pl.name,
-          x: pl.x,
-          y: pl.y,
-          z: pl.z,
-          alive: pl.alive,
-          invisTimer: pl.invisTimer,
-          colorIndex: pl.colorIndex,
-          inVehicle: Boolean(pl.vehicleId),
-        };
-        this.nameTagPool.push(entry);
-      } else {
-        entry.id = pl.id;
-        entry.name = pl.name;
-        entry.x = pl.x;
-        entry.y = pl.y;
-        entry.z = pl.z;
-        entry.alive = pl.alive;
-        entry.invisTimer = pl.invisTimer;
-        entry.colorIndex = pl.colorIndex;
-        entry.inVehicle = Boolean(pl.vehicleId);
-      }
-      idx++;
-      this.nameTagInputsBuf.push(entry);
-    }
-  }
-
-  /**
-   * 処理名: ホットバーモードクラス同期
-   * 処理概要: 選択中のスマホ操作方式に応じてホットバー要素へ is-plan-a / is-plan-e クラスを付与・解除する。
-   * 実装理由: 案A（右上）および案E（右側上下中央）のスライド式インベントリへ即時切り替えられるようにするため。
-   */
-  private syncHotbarModeClass(): void {
-    const hotbarEl = this.hudLayer?.querySelector(HUD_HOTBAR_SELECTOR);
-    const mode = this.touchOverlay.getControlMode();
-    const lp = this.world?.players.get(this.localPlayerId);
-    hotbarEl?.classList.toggle('is-plan-a', mode === 'plan_a');
-    hotbarEl?.classList.toggle('is-plan-e', mode === 'plan_e');
-    hotbarEl?.classList.toggle('is-in-vehicle', Boolean(lp?.vehicleId));
-  }
-
-  /**
-   * 画面中央下インベントリ（ホットバー）HUDの更新
-   * 所有武器アイコン・残弾・選択中ハイライトを状態変化時のみDOMへ反映する。
-   * @param hotbarEl ホットバー要素
-   * @param lp フォーカス対象プレイヤー
-   */
-  private updateHudHotbar(hotbarEl: HTMLDivElement, lp: PlayerEntity): void {
-    if (!this.world) return;
-    const veh = lp.vehicleId ? (this.world.vehicles.get(lp.vehicleId) ?? null) : null;
-    hotbarEl.classList.toggle('is-in-vehicle', Boolean(veh));
-    const vehicleOnly = this.touchOverlay.getControlMode() === 'plan_e';
-    const items = resolveHotbarHud(lp.weapons, lp.activeWeaponIndex, veh, vehicleOnly);
-    const itemSig = items.map((it) => `${it.weaponKey}:${it.ammoText}:${it.selected ? 1 : 0}`).join('|');
-    const modePrefix = vehicleOnly ? 'E' : 'N';
-    const sig = `${modePrefix}:${itemSig}`;
-    if (sig === this.lastHotbarSignature) return;
-    this.lastHotbarSignature = sig;
-    hotbarEl.innerHTML = items
-      .map(
-        (
-          it,
-        ) => `<button type="button" class="hud-hotbar-slot${it.selected ? ' is-selected' : ''}${it.isVehicleWeapon ? ' is-vehicle' : ''}" data-slot-index="${it.slotIndex}" title="${it.label}">
-          <span class="hud-hotbar-icon">${it.icon}</span>
-          <span class="hud-hotbar-ammo">${it.ammoText}</span>
-        </button>`,
-      )
-      .join('');
-  }
-
-  /**
-   * 自機ステータスHUDの更新
-   * キル数・所持金・体力ハート・車両HPバー・アクティブバフ・ラジオ局を描画する。
-   * updateHudの認知的複雑度とネストしたテンプレートリテラルを解消するために実装。
-   * @param selfEl 自機ステータス表示要素
-   * @param lp フォーカス対象プレイヤー
-   */
-  private updateHudSelf(selfEl: HTMLDivElement, lp: PlayerEntity): void {
-    if (!this.world) return;
-    const lpCol = getPlayerColorHex(this.world, lp.id, 0);
-    const heartCount = computeHeartCount(lp.hp, 100);
-    const hearts = heartCount > 0 ? '❤️'.repeat(heartCount) : '💀';
-    const veh = lp.vehicleId ? (this.world.vehicles.get(lp.vehicleId) ?? null) : null;
-    const buffsHtml = this.buildSelfBuffsHtml(lp);
-    const radioHtml =
-      veh && isVehicleRadioAllowed(VEHICLES[veh.category])
-        ? `<div style="font-size:0.72rem;color:#38bdf8">📻 ${this.audio.getCurrentStation().name}</div>`
-        : '';
-    const vehicleHpHtml = this.buildVehicleHpHtml(veh);
-    const selfDisplayScore = this.scoreHud.getDisplayScore(lp.id);
-
-    const nextSelfHtml = `
-      <div style="color:${lpCol};font-weight:900">${lp.kills}K | $${selfDisplayScore.toLocaleString()}</div>
-      <div style="text-align:left;min-width:110px">${hearts}</div>
-      ${vehicleHpHtml}
-      ${buffsHtml}
-      ${radioHtml}
-    `;
-    if (nextSelfHtml !== this.lastSelfHtml) {
-      this.lastSelfHtml = nextSelfHtml;
-      selfEl.innerHTML = nextSelfHtml;
-    }
-  }
-
-  /**
-   * 自機アクティブバフHTML生成
-   * プレイヤーに付与されているアーマーや各種パワーアップのアイコン行を生成する。
-   * updateHudSelfの認知的複雑度を10以下に抑えるために実装。
-   * @param lp フォーカス対象プレイヤー
-   * @returns バフ行のHTML文字列
-   */
-  private buildSelfBuffsHtml(lp: PlayerEntity): string {
-    if (!this.world) return '';
-    const guardCount = this.world.guards.filter((g) => g.ownerId === lp.id).length;
-    const buffs = resolveActiveBuffsHud({
-      alive: lp.alive,
-      armor: lp.armor,
-      doubleDamageTimer: lp.doubleDamageTimer,
-      fastReloadTimer: lp.fastReloadTimer,
-      electroTimer: lp.electroTimer,
-      invulnTimer: lp.invulnTimer,
-      invisTimer: lp.invisTimer,
-      guardCount,
-    });
-    return buffs.length ? `<div class="hud-buffs-row">${buffs.map(formatBuffItemHtml).join('')}</div>` : '';
-  }
-
-  /**
-   * 車両HPゲージHTML生成
-   * 乗車中の車両の残り耐久度バーHTMLを生成する。
-   * updateHudSelfの認知的複雑度を10以下に抑えるために実装。
-   * @param veh 乗車中の車両（徒歩時は null）
-   * @returns 車両HPバーHTML文字列
-   */
-  private buildVehicleHpHtml(veh: VehicleActor | null): string {
-    const vehicleHpHud = resolveVehicleHealthHud(veh);
-    if (!vehicleHpHud) return '';
-    return `<div class="hud-vehicle-hp" title="Vehicle HP: ${Math.ceil(vehicleHpHud.hp)}/${vehicleHpHud.maxHp}">
-      <span class="hud-vehicle-hp-icon">🚗</span>
-      <div class="hud-vehicle-hp-bar">
-        <div class="hud-vehicle-hp-fill" style="width:${vehicleHpHud.percent.toFixed(1)}%;background:${vehicleHpHud.color}"></div>
-      </div>
-    </div>`;
-  }
 
   /**
    * 処理名: リザルト画面表示
-   * 処理概要: 試合を終了して戦績を記録し、順位表（FRAGS）と撃破マトリクス（KILLS）を描画する。
-   * 実装理由: 勝敗結果と詳細な対戦成績をプレイヤーへ提示し、再戦またはタイトル戻りを提供するため。
    */
   private showResultScreen(): void {
     const world = this.world;
     this.matchInProgress = false;
     this.stopGameLoop();
     if (!world) return;
-
-    const local = world.players.get(this.localPlayerId);
-    if (local) {
-      this.storage.recordMatchResult(world.map.id, local.score, local.kills);
-    }
-
-    const colorMap: Record<string, string> = {};
-    world.rules.combatants.forEach((c, idx) => {
-      colorMap[c.id] = getPlayerColorHex(world, c.id, idx);
-    });
-    const board = buildResultBoardData(world.rules, this.localPlayerId, colorMap);
-
-    const fragsRowsHtml = board.fragsRows
-      .map(
-        (r) => `<tr>
-          <td style="color:${r.colorHex};font-weight:800">#${r.rank} ${r.name}</td>
-          <td>${r.kills}</td>
-          <td>${r.deaths}</td>
-          <td>$${r.score.toLocaleString()}</td>
-        </tr>`,
-      )
-      .join('');
-
-    const killsHeaderCols = board.columns.map((c) => `<th style="color:${c.colorHex}">${c.name}</th>`).join('');
-    const killsMatrixHtml = board.killsMatrix
-      .map((row) => {
-        const cells = board.columns.map((col) => `<td>${row.killsByTarget[col.id] ?? 0}</td>`).join('');
-        return `<tr><td style="color:${row.colorHex};font-weight:800">${row.killerName}</td>${cells}</tr>`;
-      })
-      .join('');
-
-    const isGuestView = this.isGuest;
-    const isHostView = this.isMultiplayerHost && !isGuestView;
-    let buttonsHtml: string;
-    if (isGuestView) {
-      buttonsHtml = `<div class="btn-stack">
-           <button id="btn-lobby" class="btn btn-primary">📋 ロビーに戻る</button>
-           <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
-         </div>`;
-    } else if (isHostView) {
-      buttonsHtml = `<div id="result-auto-countdown" class="result-auto-countdown">60秒後に自動的に「もう一度遊ぶ」を開始します</div>
-         <div class="btn-stack">
-           <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
-           <button id="btn-lobby" class="btn">📋 ロビーに戻る</button>
-           <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
-         </div>`;
-    } else {
-      buttonsHtml = `<div class="btn-stack">
-           <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
-           <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
-         </div>`;
-    }
-
-    const ov = this.createOverlay(`
-      <div class="result-ribbon">${board.outcomeLabel}</div>
-      <h2 style="margin-bottom:4px">🏆 GAME OVER!</h2>
-      <div class="subtitle">勝者: ${board.winnerName}</div>
-      <h3 style="font-size:0.85rem;margin-bottom:4px;color:#38bdf8">FRAGS</h3>
-      <table class="result-table">
-        <thead><tr><th>Player</th><th>Frags</th><th>Deaths</th><th>Score</th></tr></thead>
-        <tbody>${fragsRowsHtml}</tbody>
-      </table>
-      <h3 style="font-size:0.85rem;margin-bottom:4px;color:#facc15">KILLS</h3>
-      <table class="result-table">
-        <thead><tr><th>Killer \\ Victim</th>${killsHeaderCols}</tr></thead>
-        <tbody>${killsMatrixHtml}</tbody>
-      </table>
-      ${buttonsHtml}
-    `);
-
-    if (isGuestView) {
-      ov.querySelector('#btn-lobby')?.addEventListener('click', () => {
-        this.returnGuestToLobbyScreen();
-      });
-      ov.querySelector('#btn-quit')?.addEventListener('click', () => {
+    renderResultScreen({
+      world,
+      localPlayerId: this.localPlayerId,
+      storage: this.storage,
+      isGuest: this.isGuest,
+      isMultiplayerHost: this.isMultiplayerHost,
+      hostSessions: this.hostSessions,
+      lastMatchConfig: this.lastMatchConfig,
+      activeMatchConfig: this.activeMatchConfig,
+      lastBotCount: this.lastBotCount,
+      lastHostSpectator: this.lastHostSpectator,
+      /**
+       * オーバーレイを生成する。
+       * @param html 表示HTML
+       * @returns オーバーレイ要素
+       */
+      createOverlay: (html) => this.createOverlay(html),
+      /**
+       * リザルト画面の自動遷移タイマーを解除する。
+       */
+      clearResultAutoTimer: () => {
+        this.clearResultAutoTimer();
+      },
+      /**
+       * 自動遷移タイマーIDを保存する。
+       * @param id タイマーID
+       */
+      setResultAutoTimerId: (id) => {
+        this.resultAutoTimerId = id;
+      },
+      /**
+       * ゲストをロビー画面へ戻す。
+       */
+      returnGuestToLobbyScreen: () => {
+        this.netBridge.returnGuestToLobbyScreen();
+      },
+      /**
+       * 試合を離脱してタイトル画面へ戻る。
+       */
+      leaveAndReturnToTitle: () => {
         this.leaveAndReturnToTitle();
-      });
-      return;
-    }
-
-    /**
-     * 処理名: 同設定再戦開始
-     * 処理概要: 自動カウントダウンタイマーを解除し、直前のマッチ設定で再度試合を開始する。
-     * 実装理由: リザルト画面の「もう一度遊ぶ」操作および1分タイムアウト時の自動再戦を共通化するため。
-     */
-    const startAgainWithSameSettings = () => {
-      this.clearResultAutoTimer();
-      const cfg = this.lastMatchConfig ?? this.activeMatchConfig;
-      if (!cfg) {
-        this.showLobbyScreen(this.isMultiplayerHost);
-        return;
-      }
-      this.startMatchAsHost(cfg, this.lastBotCount, this.lastHostSpectator);
-    };
-
-    if (isHostView) {
-      let remainingSec = 60;
-      const countdownEl = ov.querySelector('#result-auto-countdown') as HTMLDivElement | null;
-      this.resultAutoTimerId = window.setInterval(() => {
-        remainingSec -= 1;
-        if (remainingSec <= 0) {
-          startAgainWithSameSettings();
-          return;
-        }
-        if (countdownEl) {
-          countdownEl.textContent = `${remainingSec}秒後に自動的に「もう一度遊ぶ」を開始します`;
-        }
-      }, 1000);
-    }
-
-    /**
-     * 処理名: ホストイベント一斉配信
-     * 処理概要: マルチプレイホスト時に接続中の全ゲストへJSONイベントを送信する。
-     * 実装理由: ロビー復帰・試合終了通知の送信ループを共通化してコード重複を防ぐため。
-     * @param payload 送信するJSONオブジェクト
-     */
-    const broadcastHostEvent = (payload: Record<string, unknown>) => {
-      if (!this.isMultiplayerHost) return;
-      const raw = JSON.stringify(payload);
-      for (const hs of this.hostSessions) {
-        if (hs.session.eventChannel.readyState === 'open') {
-          hs.session.eventChannel.send(raw);
-        }
-      }
-    };
-
-    ov.querySelector('#btn-again')?.addEventListener('click', startAgainWithSameSettings);
-    ov.querySelector('#btn-lobby')?.addEventListener('click', () => {
-      this.clearResultAutoTimer();
-      broadcastHostEvent({ type: 'return_to_lobby' });
-      this.showLobbyScreen(this.isMultiplayerHost);
-    });
-    ov.querySelector('#btn-quit')?.addEventListener('click', () => {
-      this.clearResultAutoTimer();
-      broadcastHostEvent({ type: 'host_ended_game' });
-      this.showTitleScreen();
+      },
+      /**
+       * ロビー画面を表示する。
+       * @param isHost ホストかどうか
+       */
+      showLobbyScreen: (isHost) => {
+        this.showLobbyScreen(isHost);
+      },
+      /**
+       * ホストとして試合を開始する。
+       * @param cfg マッチ設定
+       * @param botCount Bot数
+       * @param hostSpectator 観戦モードか否か
+       */
+      startMatchAsHost: (cfg, botCount, hostSpectator) => {
+        this.startMatchAsHost(cfg, botCount, hostSpectator);
+      },
+      /**
+       * タイトル画面へ戻る。
+       */
+      showTitleScreen: () => {
+        this.showTitleScreen();
+      },
     });
   }
 

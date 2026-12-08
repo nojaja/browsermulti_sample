@@ -369,7 +369,8 @@ export abstract class CharacterActor extends WorldActor {
     const initialCarTop = landOnVehicles ? getVehicleTopAtPoint(this.x, this.y, hitRadius) : null;
     const supportZ =
       initialCarTop !== null && this.z >= initialCarTop - 0.15 ? Math.max(groundZ, initialCarTop) : groundZ;
-    if (this.z <= supportZ && this.vz === 0) {
+    // 下り坂を歩いているときは小段差（0.35m以内）を地面に吸着させ、ジャンプの繰り返しを防ぐ
+    if (this.vz === 0 && this.z <= supportZ + 0.35) {
       this.z = supportZ;
       return supportZ;
     }

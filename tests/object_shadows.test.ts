@@ -145,7 +145,7 @@ describe('建物の影の反映 (§1.4)', () => {
   it('v3 シーン構築は建物と高架の影から影の場を作る', async () => {
     const project = readTestMapProject('shibuya');
     const group = new THREE.Group();
-    await populateV3SceneGroup(group, project, { version: '1.0', items: {} }, { includePickupMarkers: false });
+    await populateV3SceneGroup(group, project, { includePickupMarkers: false });
     const f = group.userData.shadowField as ReturnType<typeof createShadowField>;
     expect(f).toBeDefined();
     // (375, 420) の箱ビルの足元は影の中
