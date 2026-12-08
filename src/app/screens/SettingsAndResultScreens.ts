@@ -321,6 +321,60 @@ export interface ResultScreenContext {
   showLobbyScreen: (isMultiplayerHost: boolean) => void;
   startMatchAsHost: (config: MatchConfig, botCount: number, hostSpectator: boolean) => void;
   showTitleScreen: () => void;
+  /** リプレイ再生のリザルトか（「タイトルへ戻る」だけを出し、戦績を記録しない。replay_and_free_camera_spec §3.2） */
+  isReplay?: boolean;
+  /** 記録したリプレイのダウンロード（記録が無ければ未指定。§2.3） */
+  replayDownload?: (() => void) | null;
+}
+
+/**
+ * リザルト画面のボタン HTML
+ * @param isReplay リプレイ再生のリザルトか（「タイトルへ戻る」だけ。replay_and_free_camera_spec §3.2）
+ * @param isGuestView ゲストの表示か
+ * @param isHostView マルチプレイホストの表示か
+ * @returns ボタン HTML
+ */
+function buildResultButtonsHtml(isReplay: boolean, isGuestView: boolean, isHostView: boolean): string {
+  if (isReplay) {
+    return `<div class="btn-stack">
+         <button id="btn-quit" class="btn btn-primary">🏠 タイトルへ戻る</button>
+       </div>`;
+  }
+  if (isGuestView) {
+    return `<div class="btn-stack">
+         <button id="btn-lobby" class="btn btn-primary">📋 ロビーに戻る</button>
+         <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
+       </div>`;
+  }
+  if (isHostView) {
+    return `<div id="result-auto-countdown" class="result-auto-countdown">60秒後に自動的に「もう一度遊ぶ」を開始します</div>
+       <div class="btn-stack">
+         <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
+         <button id="btn-lobby" class="btn">📋 ロビーに戻る</button>
+         <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
+       </div>`;
+  }
+  return `<div class="btn-stack">
+         <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
+         <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
+       </div>`;
+}
+
+/**
+ * リプレイ関連ボタンの紐付け（保存、およびリプレイ再生のリザルトの「タイトルへ戻る」。replay_and_free_camera_spec §2.3・§3.2）
+ * @param ctx リザルト画面コンテキスト
+ * @param ov リザルト画面のオーバーレイ
+ */
+function bindReplayResultButtons(ctx: ResultScreenContext, ov: HTMLDivElement): void {
+  const replayDownload = ctx.replayDownload;
+  if (replayDownload) {
+    ov.querySelector('#btn-replay-download')?.addEventListener('click', () => replayDownload());
+  }
+  if (ctx.isReplay) {
+    ov.querySelector('#btn-quit')?.addEventListener('click', () => {
+      ctx.showTitleScreen();
+    });
+  }
 }
 
 /**
@@ -329,7 +383,7 @@ export interface ResultScreenContext {
  */
 export function renderResultScreen(ctx: ResultScreenContext): void {
   const { world } = ctx;
-  const local = world.players.get(ctx.localPlayerId);
+  const local = ctx.isReplay ? undefined : world.players.get(ctx.localPlayerId);
   if (local) {
     ctx.storage.recordMatchResult(world.map.id, local.score, local.kills);
   }
@@ -361,25 +415,10 @@ export function renderResultScreen(ctx: ResultScreenContext): void {
 
   const isGuestView = ctx.isGuest;
   const isHostView = ctx.isMultiplayerHost && !isGuestView;
-  let buttonsHtml: string;
-  if (isGuestView) {
-    buttonsHtml = `<div class="btn-stack">
-         <button id="btn-lobby" class="btn btn-primary">📋 ロビーに戻る</button>
-         <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
-       </div>`;
-  } else if (isHostView) {
-    buttonsHtml = `<div id="result-auto-countdown" class="result-auto-countdown">60秒後に自動的に「もう一度遊ぶ」を開始します</div>
-       <div class="btn-stack">
-         <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
-         <button id="btn-lobby" class="btn">📋 ロビーに戻る</button>
-         <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
-       </div>`;
-  } else {
-    buttonsHtml = `<div class="btn-stack">
-         <button id="btn-again" class="btn btn-primary">🔄 もう一度遊ぶ</button>
-         <button id="btn-quit" class="btn">🚪 ゲームを終わる</button>
-       </div>`;
-  }
+  const replaySaveHtml = ctx.replayDownload
+    ? '<div class="btn-stack"><button id="btn-replay-download" class="btn">💾 リプレイを保存</button></div>'
+    : '';
+  const buttonsHtml = buildResultButtonsHtml(Boolean(ctx.isReplay), isGuestView, isHostView);
 
   const ov = ctx.createOverlay(`
     <div class="result-ribbon">${board.outcomeLabel}</div>
@@ -395,8 +434,12 @@ export function renderResultScreen(ctx: ResultScreenContext): void {
       <thead><tr><th>Killer \\ Victim</th>${killsHeaderCols}</tr></thead>
       <tbody>${killsMatrixHtml}</tbody>
     </table>
+    ${replaySaveHtml}
     ${buttonsHtml}
   `);
+
+  bindReplayResultButtons(ctx, ov);
+  if (ctx.isReplay) return;
 
   if (isGuestView) {
     ov.querySelector('#btn-lobby')?.addEventListener('click', () => {

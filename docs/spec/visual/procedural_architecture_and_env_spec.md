@@ -30,6 +30,11 @@ WebGL 環境（Three.js）での高フレームレート維持とピクセル/�
   * `ground`: 1 階部分（エントランス、店舗ガラス、シャッター、ロビー等）
   * `lower`: 低層階（庇、看板、バルコニー等）
   * `mid`: 中層階（1〜2 フロア分の反復用窓パターン）
+    * `mid_office`: オフィス標準（明るいオフホワイト〜ライトグレーの細身マリオン・スパンドレル＋深いブルーグレー／濃紺ガラス）
+    * `mid_office_ribbon`: オフィス水平庇・横連窓（明るい水平庇スパンドレル＋連続ダークブルーグレーガラス帯＋ダーク縦マリオン）
+    * `mid_commercial_glass`: 商業全面ガラスビル（淡い青〜水色の全面ガラスカーテンウォール＋細いライトグレーの縦横サッシ＋一部フロアに透過テナント広告帯）
+    * `mid_apartment`: マンション・アパート（明るいオフホワイトのバルコニー水平スラブ／手すり＋奥の濃い陰影・窓）
+    * `mid_house` / `mid_warehouse`: 戸建て・倉庫
   * `crown`: 屋上階・パラペット周り
   * `roof`: 屋根面用パターン（瓦・スレート・コンクリート陸屋根）
 
@@ -37,7 +42,10 @@ WebGL 環境（Three.js）での高フレームレート維持とピクセル/�
 1. すべての建物モジュール 4面図を読み込み、1 枚のテクスチャアトラス（`public/assets/buildings/building_atlas.png`）および UV 領域メタデータ（`public/assets/buildings/building_atlas_meta.json`）へパッキングする。
 2. 緑地の草・低木は既存の `assets_src/props/` の 4面図パイプライン経由で `*_slices.png` と `assets_atlas_meta.json` へ出力する。
 3. 実行時は `THREE.NearestFilter` と `THREE.SRGBColorSpace` で読み込み、ドット絵調の輪郭を保持する。
-4. 建物インスタンスごとの色バリエーションは、外壁ベース色（`colorHex`）を頂点カラーに乗算することで 1 枚のアトラスから多彩な外観を生成する。
+4. 建物インスタンスごとの色バリエーションは、外壁ベース色（`colorHex`）を頂点カラーに乗算することで 1 枚のアトラスから多彩な外観を生成する。日本都市の景観に合わせ、`BUILDING_PALETTES` は高彩度なパステル調を避け、低彩度な日本都市準拠の配色を採用する：
+   * **マンション・アパート (`mansion_building` / `apartment_building`)**: サンドベージュ・アイボリー・オフホワイト・ウォームグレー・落ち着いたタイル茶系
+   * **商業ビル (`commercial_building`)**: 白・クールグレー・オフホワイト・ごく淡いアイスグレー（街の彩りは袖看板・ガラス内広告帯で表現し、`mid_commercial_glass` と `mid_office` を使い分ける）
+   * **オフィスビル (`office_building`)**: オフホワイト・クールグレー・スレートグレー（`mid_office` と `mid_office_ribbon` を使い分ける）
 
 ---
 

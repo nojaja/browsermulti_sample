@@ -10,6 +10,8 @@ export const BUILDING_MODULE_IDS = [
   'ground_house',
   'lower_sign',
   'mid_office',
+  'mid_office_ribbon',
+  'mid_commercial_glass',
   'mid_apartment',
   'mid_house',
   'mid_warehouse',
@@ -27,6 +29,8 @@ export const WINDOW_GLOW_MODULES = new Set([
   'ground_house',
   'lower_sign',
   'mid_office',
+  'mid_office_ribbon',
+  'mid_commercial_glass',
   'mid_apartment',
   'mid_house',
   'mid_warehouse',
@@ -164,29 +168,70 @@ function drawLowerSign(png, ox, face) {
 }
 
 function drawMidOffice(png, ox) {
-  fillRect(png, ox, 0, 32, 32, 220, 225, 232);
-  // 2フロア分のオフィス連続窓
-  for (const fy of [3, 19]) {
-    fillRect(png, ox, fy - 1, 32, 1, 175, 182, 192);
+  fillRect(png, ox, 0, 32, 32, 216, 220, 226);
+  // 2フロア分の縦グリッドオフィス（明るいマリオン＋深いブルーグレーガラス）
+  for (const fy of [2, 18]) {
+    fillRect(png, ox, fy - 1, 32, 1, 180, 186, 194);
     for (let x = 2; x < 30; x += 7) {
-      fillRect(png, ox + x, fy, 5, 11, 110, 155, 195);
-      fillRect(png, ox + x, fy + 9, 5, 2, 80, 105, 130);
+      fillRect(png, ox + x, fy, 5, 12, 56, 88, 134);
+      fillRect(png, ox + x, fy, 5, 2, 78, 114, 160);
+      fillRect(png, ox + x, fy + 10, 5, 2, 42, 66, 122);
     }
   }
 }
 
+function drawMidOfficeRibbon(png, ox) {
+  fillRect(png, ox, 0, 32, 32, 224, 227, 232);
+  // 2フロア分の水平庇＋連続ダークガラス帯
+  for (const fy of [0, 16]) {
+    fillRect(png, ox, fy, 32, 5, 232, 235, 238);
+    fillRect(png, ox, fy + 5, 32, 1, 178, 184, 192);
+    fillRect(png, ox, fy + 6, 32, 9, 50, 80, 126);
+    fillRect(png, ox, fy + 6, 32, 2, 72, 108, 154);
+    for (let x = 0; x < 32; x += 8) {
+      fillRect(png, ox + x, fy + 6, 1, 9, 48, 54, 62);
+    }
+  }
+}
+
+function drawMidCommercialGlass(png, ox, face) {
+  // 全面ガラスカーテンウォール（青系ガラス）
+  fillRect(png, ox, 0, 32, 32, 112, 162, 206);
+  // 窓上部の空反射ハイライト
+  fillRect(png, ox, 1, 32, 3, 145, 192, 228);
+  fillRect(png, ox, 17, 32, 3, 145, 192, 228);
+
+  if (face === 'front' || face === 'right') {
+    // ガラス越しに透けるテナント広告・室内フロア帯
+    fillRect(png, ox + 2, 6, 28, 7, 180, 214, 240);
+    fillRect(png, ox + 4, 8, 16, 3, 62, 120, 188);
+    fillRect(png, ox + 2, 22, 28, 7, 214, 164, 112);
+    fillRect(png, ox + 5, 24, 14, 3, 66, 118, 176);
+  }
+
+  // 細いライトグレーの縦横アルミサッシ
+  for (const y of [0, 15, 16, 31]) {
+    fillRect(png, ox, y, 32, 1, 210, 218, 226);
+  }
+  for (let x = 0; x < 32; x += 8) {
+    fillRect(png, ox + x, 0, 1, 32, 210, 218, 226);
+  }
+}
+
 function drawMidApartment(png, ox, face) {
-  fillRect(png, ox, 0, 32, 32, 225, 222, 215);
+  fillRect(png, ox, 0, 32, 32, 228, 225, 218);
   for (const fy of [2, 18]) {
     if (face === 'front' || face === 'back') {
-      // ベランダ手すり + 掃き出し窓
-      fillRect(png, ox + 3, fy, 11, 9, 115, 150, 175);
-      fillRect(png, ox + 18, fy, 11, 9, 115, 150, 175);
-      fillRect(png, ox + 2, fy + 8, 28, 5, 170, 175, 182);
-      fillRect(png, ox + 2, fy + 8, 28, 1, 120, 126, 134);
+      // 深い陰影の掃き出し窓 + 明るいベランダ手すり・水平スラブ
+      fillRect(png, ox + 3, fy, 11, 9, 54, 82, 126);
+      fillRect(png, ox + 18, fy, 11, 9, 54, 82, 126);
+      fillRect(png, ox + 2, fy + 8, 28, 5, 214, 218, 222);
+      fillRect(png, ox + 2, fy + 8, 28, 1, 236, 238, 240);
+      fillRect(png, ox + 2, fy + 12, 28, 1, 162, 166, 172);
     } else {
-      fillRect(png, ox + 6, fy + 2, 7, 8, 115, 150, 175);
-      fillRect(png, ox + 19, fy + 2, 7, 8, 115, 150, 175);
+      fillRect(png, ox + 6, fy + 2, 7, 8, 54, 82, 126);
+      fillRect(png, ox + 19, fy + 2, 7, 8, 54, 82, 126);
+      fillRect(png, ox, fy + 13, 32, 1, 202, 198, 190);
     }
   }
 }
@@ -250,6 +295,8 @@ const MODULE_DRAWERS = {
   ground_house: drawGroundHouse,
   lower_sign: drawLowerSign,
   mid_office: drawMidOffice,
+  mid_office_ribbon: drawMidOfficeRibbon,
+  mid_commercial_glass: drawMidCommercialGlass,
   mid_apartment: drawMidApartment,
   mid_house: drawMidHouse,
   mid_warehouse: drawMidWarehouse,

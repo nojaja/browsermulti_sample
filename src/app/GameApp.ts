@@ -34,6 +34,7 @@ import {
   dayLookNightTone,
 } from '../engine/DayLook';
 import { configureGameToneMapping, setupDaylightScene } from '../engine/DaylightScene';
+import { FreeCameraOverride } from '../engine/FreeCameraOverride';
 import {
   type GraphicsFeatures,
   parseGfxOverrides,
@@ -96,6 +97,9 @@ import {
   type MatchPlayerInfo,
   SnapshotInterpolator,
 } from '../net/PeerSync';
+import { buildReplayFileName, decodeReplayFile, encodeReplayFile } from '../net/ReplayFile';
+import { ReplayPlayer } from '../net/ReplayPlayer';
+import { buildReplayHeaderEvents, type ReplayData, ReplayRecorder } from '../net/ReplayRecorder';
 import {
   type ActiveRoomHandle,
   bindRoomHashListener,
@@ -122,6 +126,7 @@ import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
+import { canUseFreeCamera, isHiddenModeEnabled } from './HiddenMode';
 import { MatchAudioDirector } from './MatchAudioDirector';
 import { MatchHudUpdater } from './MatchHudUpdater';
 import { MatchNetBridge } from './MatchNetBridge';
@@ -315,6 +320,11 @@ export class GameApp {
     showResultScreen: () => {
       this.showResultScreen();
     },
+    /**
+     * 記録中のリプレイを取得する。
+     * @returns 記録中なら記録、そうでなければ null
+     */
+    getReplayRecorder: () => this.replayRecorder,
   });
   private touchOverlay = new TouchOverlay(this.input);
 
@@ -423,6 +433,22 @@ export class GameApp {
   private matchSeed: number | null = null;
   /** ホストから配信された試合シード（ゲストのみ。match_start より先に届く） */
   private hostDistributedSeed: number | null = null;
+  /** 隠しモード（?hidden=1。replay_and_free_camera_spec §1） */
+  private readonly hiddenMode = isHiddenModeEnabled(window.location.search);
+  /** 記録中のリプレイ（隠しモードで記録 ON のホストの試合中のみ。§2.2） */
+  private replayRecorder: ReplayRecorder | null = null;
+  /** 直前の試合の記録設定（もう一度遊ぶで引き継ぐ） */
+  private lastRecordReplay = false;
+  /** リザルト画面で保存できるリプレイ（その画面を離れると破棄。§2.3） */
+  private pendingReplay: { bytes: Uint8Array; fileName: string } | null = null;
+  /** pendingReplay を表示しているオーバーレイ */
+  private pendingReplayOverlay: HTMLDivElement | null = null;
+  /** リプレイ再生（再生中のみ。§3.2） */
+  private replayPlayer: ReplayPlayer | null = null;
+  /** リプレイ再生中か */
+  private isReplay = false;
+  /** 参照モードのフリーカメラ（§4） */
+  private readonly freeCamera = new FreeCameraOverride();
   /** カーソル位置（描画キャンバスの正規化デバイス座標。未取得なら null） */
   private mouseNdc: { x: number; y: number } | null = null;
 
@@ -671,6 +697,9 @@ export class GameApp {
       if (this.handleMatchShortcutKey(e)) {
         return;
       }
+      if (this.handleFreeCameraKey(e)) {
+        return;
+      }
       if (this.isSpectator && this.world && !this.paused) {
         if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
           this.spectateTargetId = nextSpectateTargetId(Array.from(this.world.players.keys()), this.spectateTargetId, 1);
@@ -688,6 +717,7 @@ export class GameApp {
       this.input.handleKeyDown(e.code);
     });
     window.addEventListener('keyup', (e) => {
+      this.freeCamera.handleKey(e.code, false);
       this.input.handleKeyUp(e.code);
     });
     window.addEventListener('blur', () => {
@@ -807,12 +837,17 @@ export class GameApp {
    */
   private bindMouseInput(canvas: HTMLCanvasElement): void {
     canvas.addEventListener('pointermove', (e) => {
+      this.freeCamera.pointerMove(e.clientX, e.clientY);
       this.updatePointerNdc(e.clientX, e.clientY, canvas);
       if (e.pointerId === this.touchAimPointerId && this.input.getPreset() === 'casual') {
         this.updateMouseAim();
       }
     });
     canvas.addEventListener('pointerdown', (e) => {
+      if (this.freeCamera.isActive()) {
+        this.freeCamera.pointerDown(e.button, e.clientX, e.clientY);
+        return;
+      }
       if (e.pointerType === 'mouse') {
         this.input.handleMouseButton(e.button, true);
         return;
@@ -831,6 +866,7 @@ export class GameApp {
      * @param e ポインタイベント
      */
     const releaseTouchAim = (e: PointerEvent) => {
+      this.freeCamera.pointerUp();
       if (e.pointerType === 'mouse') {
         this.input.handleMouseButton(e.button, false);
         return;
@@ -846,6 +882,11 @@ export class GameApp {
     canvas.addEventListener(
       'wheel',
       (e) => {
+        if (this.freeCamera.isActive()) {
+          e.preventDefault();
+          this.freeCamera.handleWheel(e.deltaY);
+          return;
+        }
         if (!this.matchInProgress && !this.isGuest) return;
         e.preventDefault();
         this.input.handleWheel(e.deltaY);
@@ -906,6 +947,37 @@ export class GameApp {
   }
 
   /**
+   * 処理名: フリーカメラのキー処理（隠しモード。replay_and_free_camera_spec §4.1）
+   * 処理概要: P で参照モード・リプレイ再生中のフリーカメラを切り替え、フリーカメラ中は移動キーを観戦対象の切替より先に消費する。
+   * 実装理由: 観戦・リプレイで試合全体を自由な視点から見るため。
+   * @param e キーボードイベント
+   * @returns キーを消費した場合は true
+   */
+  private handleFreeCameraKey(e: KeyboardEvent): boolean {
+    if (!this.world || this.rafId === null || this.paused) return false;
+    if (e.code === 'KeyP') {
+      if (e.repeat) return false;
+      if (!canUseFreeCamera({ hiddenMode: this.hiddenMode, isSpectator: this.isSpectator, isReplay: this.isReplay })) {
+        return false;
+      }
+      this.toggleFreeCamera();
+      return true;
+    }
+    return this.freeCamera.handleKey(e.code, true);
+  }
+
+  /**
+   * 処理名: フリーカメラの切替
+   * 処理概要: 現在のゲームカメラの注視点からフリーカメラを始め、OFF ではゲームの投影へ戻して中央通知で状態を表示する。
+   */
+  private toggleFreeCamera(): void {
+    if (!this.cameraCtrl) return;
+    const on = this.freeCamera.toggle(this.cameraCtrl.getCenterX(), this.cameraCtrl.getCenterY());
+    if (!on) this.cameraCtrl.restoreProjection();
+    this.noticeStack.pushCenterNotice(`FREE CAMERA: ${on ? 'ON' : 'OFF'}`, 'pickup', 1.5);
+  }
+
+  /**
    * 処理名: リザルト自動遷移タイマー解除
    * 処理概要: リザルト画面の1分自動再戦カウントダウン用インターバルタイマーを停止する。
    * 実装理由: 画面遷移や手動操作時に不要なタイマー発火やメモリリークを防ぐため。
@@ -934,6 +1006,10 @@ export class GameApp {
    */
   private clearOverlay(): void {
     this.clearResultAutoTimer();
+    // リプレイを表示していたリザルト画面から離れたら、メモリ上のリプレイを破棄する（§2.3）
+    if (this.pendingReplayOverlay && this.overlayLayer === this.pendingReplayOverlay) {
+      this.discardPendingReplay();
+    }
     if (this.overlayLayer) {
       this.overlayLayer.remove();
       this.overlayLayer = null;
@@ -966,6 +1042,8 @@ export class GameApp {
    */
   showTitleScreen(): void {
     this.stopGameLoop();
+    this.replayRecorder = null;
+    this.endReplay();
     this.isMultiplayerHost = false;
     this.isGuest = false;
     this.hostSessions = [];
@@ -1067,6 +1145,14 @@ export class GameApp {
   private buildLobbyScreenContext(): LobbyScreenContext {
     return {
       storage: this.storage,
+      hiddenMode: this.hiddenMode,
+      /**
+       * 選んだリプレイファイルの再生を始める。
+       * @param file リプレイファイル
+       */
+      startReplayFromFile: (file) => {
+        void this.startReplayFromFile(file);
+      },
       /**
        * オーバーレイを生成する。
        * @param html 表示HTML
@@ -1089,9 +1175,10 @@ export class GameApp {
        * @param cfg マッチ設定
        * @param botCount Bot数
        * @param hostSpectator 観戦モードか否か
+       * @param recordReplay リプレイを記録するか
        */
-      startMatchAsHost: (cfg, botCount, hostSpectator) => {
-        this.startMatchAsHost(cfg, botCount, hostSpectator);
+      startMatchAsHost: (cfg, botCount, hostSpectator, recordReplay) => {
+        this.startMatchAsHost(cfg, botCount, hostSpectator, recordReplay);
       },
       /**
        * ゲスト受信チャネルを初期化する。
@@ -1387,6 +1474,8 @@ export class GameApp {
     this.paused = false;
     this.isSpectator = isSpectator;
     this.matchEndedSent = false;
+    // リプレイ再生は相手のいない試合なので、ポーズ（Esc）などの試合中ショートカットを使えるようにする
+    if (this.isReplay) this.matchInProgress = true;
     this.guestInterpolator = new SnapshotInterpolator(80);
     this.world = this.createMatchWorld(config);
     this.populateGuestWorldPlayers(this.world, players, guestCount);
@@ -1414,14 +1503,23 @@ export class GameApp {
    * @param config 試合ルール・マップ設定
    * @param botCount 生成するAI Bot数
    * @param hostSpectator ホストが観戦者として参加するか否か
+   * @param recordReplay リプレイを記録するか（隠しモードのマルチプレイホストのみ有効。replay_and_free_camera_spec §2）
    */
-  private async startMatchAsHost(config: MatchConfig, botCount: number, hostSpectator = false): Promise<void> {
+  private async startMatchAsHost(
+    config: MatchConfig,
+    botCount: number,
+    hostSpectator = false,
+    recordReplay = false,
+  ): Promise<void> {
     await loadV3MapProject(config.mapId);
     this.tryLockLandscapeOrientation();
     this.matchStartTime = config.startTime ?? DEFAULT_START_TIME;
     this.lastMatchConfig = { ...config };
     this.lastBotCount = botCount;
     this.lastHostSpectator = hostSpectator;
+    this.lastRecordReplay = recordReplay;
+    this.discardPendingReplay();
+    this.replayRecorder = null;
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
     this.audio.stopMenuBgm();
@@ -1469,6 +1567,7 @@ export class GameApp {
     }
 
     const playersPayload = this.buildMatchPlayersPayload();
+    this.beginReplayRecording(recordReplay, config, playersPayload, openGuests.length);
 
     for (const hs of openGuests) {
       this.sendMatchSeed(hs.session.eventChannel);
@@ -1901,8 +2000,9 @@ export class GameApp {
       lastTime = now;
       this.fpsOverlay?.update(rawDtMs);
 
-      const isMultiplayer = this.isMultiplayerHost || this.isGuest;
-      const shouldFreeze = this.paused && !isMultiplayer;
+      const shouldFreeze = this.shouldFreezeSimulation();
+      // リプレイが match_end を流してリザルトへ移ったら、このフレームの残りは処理しない
+      if (!shouldFreeze && this.advanceReplay(rawDt)) return;
 
       if (!shouldFreeze) {
         acc += rawDt;
@@ -1955,6 +2055,7 @@ export class GameApp {
     }
 
     if (!this.world) return inp;
+    this.replayRecorder?.setTimeMs((tickCounter * 1000) / 60);
     if (!this.isSpectator) {
       this.world.applyInput(this.localPlayerId, inp);
     }
@@ -2029,22 +2130,7 @@ export class GameApp {
     const panScale = isPan ? 16 : 0;
     const panX = (lastSampledInput?.moveX ?? 0) * panScale;
     const panY = (lastSampledInput?.moveY ?? 0) * panScale;
-    const groundZ = this.world.getGroundElevationAt(local.x, local.y);
-    const cameraTargetZ = veh ? veh.z : groundZ;
-    const airHeight = veh ? 0 : Math.max(0, local.z - groundZ);
-    this.cameraCtrl.update(
-      local.x,
-      local.y,
-      veh?.vx ?? local.vx,
-      veh?.vy ?? local.vy,
-      Boolean(veh),
-      rawDt,
-      panX,
-      panY,
-      !local.alive,
-      cameraTargetZ,
-      airHeight,
-    );
+    this.updateViewCamera(local, veh, rawDt, panX, panY);
 
     this.cameraCtrl.camera.updateMatrixWorld(true);
     this.cameraCtrl.camera.matrixWorldInverse.copy(this.cameraCtrl.camera.matrixWorld).invert();
@@ -2070,6 +2156,45 @@ export class GameApp {
   }
 
   /**
+   * 処理名: 視点カメラの更新
+   * 処理概要: 通常は自機（観戦対象）へ追従させ、フリーカメラ中は追従せずフリーカメラの姿勢をゲームのカメラへ写す（replay_and_free_camera_spec §4.2）。
+   * @param local フォーカス対象プレイヤー
+   * @param veh 乗車中の車両（徒歩時は null）
+   * @param rawDt フレーム経過時間（秒）
+   * @param panX カメラパン X
+   * @param panY カメラパン Y
+   */
+  private updateViewCamera(
+    local: PlayerEntity,
+    veh: VehicleActor | null,
+    rawDt: number,
+    panX: number,
+    panY: number,
+  ): void {
+    if (!this.world || !this.cameraCtrl) return;
+    if (this.freeCamera.isActive()) {
+      this.freeCamera.update(rawDt);
+      this.freeCamera.applyTo(this.cameraCtrl.camera);
+      return;
+    }
+    const groundZ = this.world.getGroundElevationAt(local.x, local.y);
+    const airHeight = veh ? 0 : Math.max(0, local.z - groundZ);
+    this.cameraCtrl.update(
+      local.x,
+      local.y,
+      veh?.vx ?? local.vx,
+      veh?.vy ?? local.vy,
+      Boolean(veh),
+      rawDt,
+      panX,
+      panY,
+      !local.alive,
+      veh ? veh.z : groundZ,
+      airHeight,
+    );
+  }
+
+  /**
    * 処理名: v3 ワールドの See-Through 更新
    * 処理概要: カメラ→自機のレイキャストで遮蔽を判定し（0.1 秒ごと）、透かし窓のユニフォームを更新する。
    * 実装理由: 南隣の建物タイルだけでは判定できない高架の床版・建物の張り出しの下でも、自機周りを透かすため。
@@ -2079,7 +2204,8 @@ export class GameApp {
    */
   private updateV3SeeThrough(head: THREE.Vector3, screen: Omit<SeeThroughState, 'occluded'>, rawDt: number): void {
     if (!this.v3SeeThrough || !this.v3WorldGroup || !this.cameraCtrl || !this.world) return;
-    updateV3SceneCulling(this.v3WorldGroup, head.x, head.z, this.world.elapsedSec);
+    const cull = this.freeCamera.isActive() ? this.freeCamera.getCenter() : { x: head.x, y: head.z };
+    updateV3SceneCulling(this.v3WorldGroup, cull.x, cull.y, this.world.elapsedSec);
     this.v3OcclusionTimer -= rawDt;
     if (this.v3OcclusionTimer <= 0) {
       this.v3OcclusionTimer = V3_OCCLUSION_CHECK_INTERVAL_SEC;
@@ -2217,8 +2343,8 @@ export class GameApp {
     this.vehicleLightPools?.update(
       this.world.vehicles.values(),
       poolStrength,
-      this.cameraCtrl.getCenterX(),
-      this.cameraCtrl.getCenterY(),
+      this.freeCamera.isActive() ? this.freeCamera.getCenter().x : this.cameraCtrl.getCenterX(),
+      this.freeCamera.isActive() ? this.freeCamera.getCenter().y : this.cameraCtrl.getCenterY(),
       this.dayClockHours,
       this.world.elapsedSec,
       (x, y, refZ) => this.world?.getGroundElevationAt(x, y, refZ) ?? refZ,
@@ -2240,10 +2366,12 @@ export class GameApp {
    */
   private updateHeightHaze(): void {
     if (!this.scene || !this.cameraCtrl) return;
+    // フリーカメラ中はフリーカメラの高度でかすませる（replay_and_free_camera_spec §4.2）
+    const view = this.freeCamera.isActive() ? this.freeCamera : this.cameraCtrl;
     applyHeightHaze(
       this.scene.fog as THREE.Fog | null,
       this.currentPalette,
-      this.cameraCtrl.getHeight(),
+      view.getHeight(),
       this.graphicsFeatures.heightHaze,
     );
   }
@@ -2274,7 +2402,10 @@ export class GameApp {
     this.matchInProgress = false;
     this.stopGameLoop();
     if (!world) return;
+    const replay = this.finishReplayRecording();
     renderResultScreen({
+      isReplay: this.isReplay,
+      replayDownload: replay ? () => this.downloadPendingReplay() : null,
       world,
       localPlayerId: this.localPlayerId,
       storage: this.storage,
@@ -2330,7 +2461,7 @@ export class GameApp {
        * @param hostSpectator 観戦モードか否か
        */
       startMatchAsHost: (cfg, botCount, hostSpectator) => {
-        this.startMatchAsHost(cfg, botCount, hostSpectator);
+        this.startMatchAsHost(cfg, botCount, hostSpectator, this.lastRecordReplay);
       },
       /**
        * タイトル画面へ戻る。
@@ -2339,6 +2470,148 @@ export class GameApp {
         this.showTitleScreen();
       },
     });
+    if (replay) this.holdReplayOnCurrentOverlay(replay.bytes, replay.fileName);
+  }
+
+  /**
+   * 処理名: リプレイ記録の終了
+   * 処理概要: ホストの記録をリプレイファイルの中身にまとめ、記録をやめる。
+   * @returns ファイルの中身とファイル名（記録していなければ null）
+   */
+  private finishReplayRecording(): { bytes: Uint8Array; fileName: string } | null {
+    const recorder = this.replayRecorder;
+    this.replayRecorder = null;
+    if (!recorder || this.isGuest) return null;
+    const now = new Date();
+    return { bytes: encodeReplayFile(recorder.finish(now)), fileName: buildReplayFileName(now) };
+  }
+
+  /**
+   * 処理名: リプレイの保持
+   * 処理概要: 保存できるリプレイを、いま表示しているオーバーレイ（リザルト画面）に結び付けて持つ。
+   * 実装理由: その画面から離れたとき（オーバーレイが消えたとき）に破棄するため（replay_and_free_camera_spec §2.3）。
+   * @param bytes ファイルの中身
+   * @param fileName ファイル名
+   */
+  private holdReplayOnCurrentOverlay(bytes: Uint8Array, fileName: string): void {
+    this.pendingReplay = { bytes, fileName };
+    this.pendingReplayOverlay = this.overlayLayer;
+  }
+
+  /**
+   * 処理名: 保持中のリプレイの破棄
+   */
+  private discardPendingReplay(): void {
+    this.pendingReplay = null;
+    this.pendingReplayOverlay = null;
+  }
+
+  /**
+   * 処理名: リプレイのダウンロード
+   * 処理概要: 保持中のリプレイをファイルとしてダウンロードさせる（何度でも可）。
+   */
+  private downloadPendingReplay(): void {
+    if (!this.pendingReplay) return;
+    const { bytes, fileName } = this.pendingReplay;
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/gzip' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /**
+   * 処理名: リプレイファイルからの再生開始
+   * 処理概要: 選んだファイルを読み込んで検証し、再生を始める。読み込めなければ案内して何もしない。
+   * @param file リプレイファイル
+   */
+  private async startReplayFromFile(file: File): Promise<void> {
+    let data: ReplayData;
+    try {
+      data = decodeReplayFile(new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      alert('リプレイファイルを読み込めませんでした');
+      return;
+    }
+    this.startReplay(data);
+  }
+
+  /**
+   * 処理名: リプレイ再生開始（replay_and_free_camera_spec §3.2）
+   * 処理概要: リプレイの擬似チャネルを観戦ゲストの受信処理へ渡し、冒頭（シード → match_start）を流してゲストと同じ試合開始を行う。
+   * 実装理由: WebRTC を使わず、観戦ゲストと同じ処理で記録した試合を再現するため。
+   * @param data リプレイデータ
+   */
+  private startReplay(data: ReplayData): void {
+    this.stopGameLoop();
+    this.isMultiplayerHost = false;
+    this.hostSessions = [];
+    this.isGuest = true;
+    this.isReplay = true;
+    const player = new ReplayPlayer(data);
+    this.replayPlayer = player;
+    this.guestEventChannel = player.eventChannel;
+    this.guestStateChannel = player.stateChannel;
+    this.netBridge.setupGuestReceivers();
+    player.startHeader();
+  }
+
+  /**
+   * 処理名: リプレイ再生の進行
+   * 処理概要: 経過時間だけ再生時刻を進めて記録フレームを流し、match_end の無い（打ち切りの）リプレイは流し終えた時点で試合を終える。
+   * @param dt 経過時間 [秒]
+   * @returns リザルトへ移ってゲームループが止まったら true
+   */
+  private advanceReplay(dt: number): boolean {
+    if (!this.replayPlayer) return false;
+    this.replayPlayer.advance(dt * 1000);
+    if (this.replayPlayer.isFinished() && this.world && !this.world.rules.isFinished()) {
+      this.world.rules.forceFinish();
+    }
+    return this.rafId === null;
+  }
+
+  /**
+   * 処理名: シミュレーション停止判定
+   * 処理概要: ソロ（とリプレイ再生）のポーズ中だけ止める。マルチプレイは相手がいるので止めない。
+   * @returns 止めるなら true
+   */
+  private shouldFreezeSimulation(): boolean {
+    if (!this.paused) return false;
+    return this.isReplay || !(this.isMultiplayerHost || this.isGuest);
+  }
+
+  /**
+   * 処理名: リプレイ記録の開始（replay_and_free_camera_spec §2.2）
+   * 処理概要: 隠しモードで記録 ON のマルチプレイホストの試合だけ記録を作り、冒頭（シード → 観戦者向け match_start）を記録する。
+   * @param recordReplay ロビーの「記録」が ON か
+   * @param config 試合設定
+   * @param players 全参加者
+   * @param guestCount 参加ゲスト数（観戦を除く）
+   */
+  private beginReplayRecording(
+    recordReplay: boolean,
+    config: MatchConfig,
+    players: MatchPlayerInfo[],
+    guestCount: number,
+  ): void {
+    if (!this.hiddenMode || !recordReplay || !this.isMultiplayerHost || this.matchSeed === null) return;
+    const recorder = new ReplayRecorder(config.mapId);
+    for (const ev of buildReplayHeaderEvents(this.matchSeed, config, players, guestCount)) recorder.recordEvent(ev);
+    this.replayRecorder = recorder;
+  }
+
+  /**
+   * 処理名: リプレイ再生の終了
+   * 処理概要: 再生と擬似チャネルを捨て、通常の状態へ戻す。
+   */
+  private endReplay(): void {
+    if (!this.isReplay) return;
+    this.isReplay = false;
+    this.replayPlayer = null;
+    this.guestEventChannel = null;
+    this.guestStateChannel = null;
   }
 
   /**
@@ -2353,6 +2626,7 @@ export class GameApp {
     }
     this.cleanupFpsOverlay();
     this.disposeThreeScene();
+    this.freeCamera.reset();
     this.audio.stopAllGameLoops();
     this.hudLayer?.remove();
     this.hudLayer = null;

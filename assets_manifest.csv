@@ -163,5 +163,5 @@ assets/terrain/road_lane_center_dashed.png,terrain,Self-made (Procedural Terrain
 assets/terrain/road_lane_edge.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 road shoulder solid line overlay
 assets/terrain/road_corner_curb.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 intersection corner curb line overlay
 assets/vfx/combat_vfx_atlas.png,vfx,Self-made (Procedural Pixel-art VFX Atlas),-,Project Team,Original,false,true,256x128px 8x4 grid (32x32px cells): fire_plume 8F, fireball 6F, smoke_plume 4F, fire_puff, core_flash, blast_ring, spark, muzzle_flash, debris, water_splash
-assets/buildings/building_atlas.png,building,Self-made (Procedural 4-view Building Module Atlas),-,Project Team,Original,false,true,128x416 packed 4-view building modules (13 modules)
+assets/buildings/building_atlas.png,building,Self-made (Procedural 4-view Building Module Atlas),-,Project Team,Original,false,true,128x480 packed 4-view building modules (15 modules)
 assets/terrain/grass_shells.png,terrain,Self-made (Procedural Grass Shell Cross-Section),-,Project Team,Original,false,true,16x32x32 grass shell cross-section strip
