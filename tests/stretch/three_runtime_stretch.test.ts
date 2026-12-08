@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
-import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
+import type { MapProject } from '../../domain/schema/mapSchema';
 import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
 import { WorldState } from '../../src/game/WorldState';
 import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../../src/map/ProceduralMeshBuilder';
-import { populateV3SceneGroup } from '../../src/map/V3SceneBuilder';
 import { PERF_TEST_MAP } from '../helpers/testMaps';
 
 /**
@@ -22,8 +21,7 @@ function makeModelHeavyProject(chunksX: number, chunksY: number, modelCount: num
     const cy = Math.floor(i / chunksX) % chunksY;
     objects.push({
       id: `lamp_${i}`,
-      kind: 'other_asset',
-      assetId: 'street_lamp',
+      kind: 'lamp',
       x: cx * 200 + 20 + (i % 10) * 15,
       y: cy * 200 + 20 + (Math.floor(i / 10) % 10) * 15,
       z: 0,
@@ -68,71 +66,6 @@ function makeModelHeavyProject(chunksX: number, chunksY: number, modelCount: num
 }
 
 /**
- * テスト用の複数サブメッシュを持つダミーモデルプロトタイプを生成する
- * @returns THREE.Group
- */
-function createDummyLampPrototype(): THREE.Group {
-  const group = new THREE.Group();
-  const poleGeo = new THREE.CylinderGeometry(0.1, 0.12, 4.5, 6);
-  const poleMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
-  const pole = new THREE.Mesh(poleGeo, poleMat);
-  pole.position.y = 2.25;
-  const bulbGeo = new THREE.BoxGeometry(0.4, 0.2, 0.4);
-  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-  bulb.position.y = 4.6;
-  group.add(pole, bulb);
-  return group;
-}
-
-/**
- * マテリアルまたはマテリアル配列を Set へ追加する
- * @param mats 出力先 Set
- * @param mat 対象マテリアル
- */
-function addMaterialToSet(mats: Set<THREE.Material>, mat: THREE.Material | THREE.Material[] | undefined): void {
-  if (!mat) return;
-  if (Array.isArray(mat)) {
-    for (const item of mat) mats.add(item);
-    return;
-  }
-  mats.add(mat);
-}
-
-/**
- * グループ内の描画対象メッシュ数・InstancedMesh数・ユニークマテリアル数を集計する
- * @param root ルートオブジェクト
- * @returns 集計結果
- */
-function countDrawCalls(root: THREE.Object3D): {
-  totalDrawables: number;
-  instancedMeshes: number;
-  regularMeshes: number;
-  uniqueMaterials: number;
-} {
-  let instancedMeshes = 0;
-  let regularMeshes = 0;
-  const mats = new Set<THREE.Material>();
-  root.traverse((obj) => {
-    if ((obj as THREE.InstancedMesh).isInstancedMesh) {
-      instancedMeshes++;
-      addMaterialToSet(mats, (obj as THREE.InstancedMesh).material);
-      return;
-    }
-    if ((obj as THREE.Mesh).isMesh) {
-      regularMeshes++;
-      addMaterialToSet(mats, (obj as THREE.Mesh).material);
-    }
-  });
-  return {
-    totalDrawables: instancedMeshes + regularMeshes,
-    instancedMeshes,
-    regularMeshes,
-    uniqueMaterials: mats.size,
-  };
-}
-
-/**
  * テスト用のハザードと弾丸をワールドへ配置する
  * @param world 対象ワールド
  * @param centerX 配置中心 X
@@ -169,44 +102,6 @@ function populateHazardsAndProjectiles(world: WorldState, centerX: number, cente
 }
 
 describe('Three.js ランタイムパフォーマンス負荷テスト (tests/stretch)', () => {
-  it('V3モデル配置 (120インスタンス) が InstancedMesh によりチャンク単位へバッチングされドローコールが削減されること', async () => {
-    const project = makeModelHeavyProject(2, 2, 120);
-    const manifest: AssetManifest = {
-      version: '1.0',
-      items: {
-        street_lamp: {
-          assetId: 'street_lamp',
-          renderMode: 'mesh_3d',
-          modelPath: 'props/street_lamp.glb',
-          boundsMeters: [1, 4.5, 1],
-          spanBlocks: [1, 1],
-          previewColor: '#fef08a',
-          sourceHash: 'dummy',
-        },
-      },
-    };
-    const proto = createDummyLampPrototype();
-    const worldGroup = new THREE.Group();
-    const t0 = performance.now();
-    await populateV3SceneGroup(worldGroup, project, manifest, {
-      includePickupMarkers: false,
-      /**
-       * ダミーモデルプロトタイプを返すテスト用ローダー
-       * @returns ダミーモデルグループ
-       */
-      loadModelPrototype: async () => proto,
-    });
-    const buildMs = performance.now() - t0;
-    const stats = countDrawCalls(worldGroup);
-    console.log(
-      `[THREE_RT_V3] 120 models (2x2 chunks): build=${buildMs.toFixed(1)}ms | drawables=${stats.totalDrawables} (instanced=${stats.instancedMeshes}, regular=${stats.regularMeshes}) | uniqueMats=${stats.uniqueMaterials}`,
-    );
-
-    // 120個 × 2サブメッシュ = 240 ドローコールではなく、チャンク単位バッチングで大幅に削減されること (< 80)
-    expect(stats.totalDrawables).toBeLessThan(80);
-    expect(stats.instancedMeshes).toBeGreaterThanOrEqual(8);
-  });
-
   it('ProceduralMeshBuilder が同一テクスチャの建物・屋根マテリアルをチャンク間で共有すること', () => {
     const dummyTex = new THREE.Texture();
     const project = makeModelHeavyProject(1, 1, 0);

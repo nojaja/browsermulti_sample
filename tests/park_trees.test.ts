@@ -33,7 +33,7 @@ import {
   VEGETATION_SHADOW_ALPHA_TEST,
   WORLD_SHADOW_OPACITY,
 } from '../src/map/WorldShadowBuilder';
-import { readTestMapProject } from './helpers/testMaps';
+import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
 
 /**
  * 高さ 2m の平らな地面
@@ -319,7 +319,7 @@ describe('公園の木の描画（§7.2）', () => {
   });
 
   it('shibuya: 指定で公園の木と木の影がチャンクに入り、指定なしでは入らない', async () => {
-    const project = readTestMapProject('shibuya');
+    const project = createTestMapProject({ chunksX: 1, chunksY: 1, tileRoles: buildParkTileRoles(1, 1) });
     /**
      * 名前ごとの数
      * @param parkTrees 公園の木を描くか
@@ -327,12 +327,7 @@ describe('公園の木の描画（§7.2）', () => {
      */
     const count = async (parkTrees: boolean): Promise<Map<string, number>> => {
       const group = new THREE.Group();
-      await populateV3SceneGroup(
-        group,
-        project,
-        { version: '1.0', items: {} },
-        { includePickupMarkers: false, parkTrees },
-      );
+      await populateV3SceneGroup(group, project, { includePickupMarkers: false, parkTrees });
       const names = new Map<string, number>();
       group.traverse((o) => {
         if (o.name) names.set(o.name, (names.get(o.name) ?? 0) + 1);

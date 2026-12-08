@@ -1,0 +1,392 @@
+import {
+  type AudioEngine,
+  computeSpatialAttenuationAndPan,
+  getHornSoundProfile,
+  isPlayerBlownAirborne,
+  type VehicleMusicPlayback,
+} from '../engine/AudioEngine';
+import type { CameraController } from '../engine/CameraController';
+import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/VehicleMusic';
+import { type ExplosionClass, VEHICLES } from '../game/constants';
+import type { VehicleActor, WorldState } from '../game/WorldState';
+import type { PlayerEntity } from '../game/WorldTypes';
+import { InputAction, type PlayerInputState } from '../input/InputManager';
+
+type SirenKind = 'none' | 'police' | 'ambulance';
+type HornKind = 'car' | 'truck';
+
+interface NearbyVehicleAudioState {
+  sirenType: SirenKind;
+  sirenDistance: number;
+  hornActive: boolean;
+  hornProfile: HornKind;
+  hornDistance: number;
+  hornPan: number;
+  /** 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両） */
+  vehicleMusic: VehicleMusicPlayback[];
+}
+
+/** 爆発衝撃波コールバック型 */
+export type ExplosionShockCallback = (
+  x: number,
+  y: number,
+  z: number,
+  explosionClass: ExplosionClass,
+  lx: number,
+  ly: number,
+) => void;
+
+/**
+ * 試合中の効果音イベント再生・車載ラジオ制御・空間音響（サイレン/クラクション/列車/ロケット/車両BGM）・悲鳴を担当するディレクタ。
+ */
+export class MatchAudioDirector {
+  private lastRadioPressed = false;
+  /** 吹き飛び中のプレイヤー ID（悲鳴を吹き飛んだ瞬間に 1 回だけ鳴らすため） */
+  private readonly blownPlayerIds = new Set<string>();
+  private lastVehicleId: string | null = null;
+  private lastRadioSlotMask = 0;
+
+  /**
+   * 音響ディレクタの初期化。
+   * @param audio オーディオエンジンインスタンス
+   */
+  constructor(private readonly audio: AudioEngine) {}
+
+  /**
+   * 試合開始・ループ開始時にラジオ・悲鳴追跡状態をリセットする。
+   */
+  reset(): void {
+    this.blownPlayerIds.clear();
+    this.lastVehicleId = null;
+    this.lastRadioSlotMask = 0;
+    this.lastRadioPressed = false;
+  }
+
+  /**
+   * ホスト側音響イベント処理（戦闘・環境・アイテム効果音および爆発シェイク）
+   * @param world ワールド状態
+   * @param localPlayerId ローカルプレイヤーID
+   * @param lx ローカルプレイヤーX座標
+   * @param ly ローカルプレイヤーY座標
+   * @param cameraCtrl カメラコントローラ
+   * @param onExplosionShock 爆発衝撃波トリガーコールバック
+   */
+  processHostAudioEvents(
+    world: WorldState,
+    localPlayerId: string,
+    lx: number,
+    ly: number,
+    cameraCtrl: CameraController | null,
+    onExplosionShock: ExplosionShockCallback,
+  ): void {
+    this.processHostCombatAudio(world, localPlayerId, lx, ly, cameraCtrl, onExplosionShock);
+    this.processHostEnvironmentAudio(world, localPlayerId, lx, ly);
+  }
+
+  /**
+   * ホスト側戦闘効果音・爆発シェイク処理
+   * 銃声・近接攻撃・爆発の効果音とカメラシェイクを再生する。
+   * processHostAudioEventsの認知的複雑度を10以下に抑えるために実装。
+   * @param world ワールド状態
+   * @param localPlayerId ローカルプレイヤーID
+   * @param lx ローカルプレイヤーX座標
+   * @param ly ローカルプレイヤーY座標
+   * @param cameraCtrl カメラコントローラ
+   * @param onExplosionShock 爆発衝撃波トリガーコールバック
+   */
+  processHostCombatAudio(
+    world: WorldState,
+    localPlayerId: string,
+    lx: number,
+    ly: number,
+    cameraCtrl: CameraController | null,
+    onExplosionShock: ExplosionShockCallback,
+  ): void {
+    for (const s of world.recentShots) {
+      if (s.playerId === localPlayerId || Math.hypot(s.x - lx, s.y - ly) < 35) {
+        this.audio.playShot(s.weaponId);
+      }
+    }
+    for (const mh of world.recentMeleeHits) {
+      if (mh.attackerId === localPlayerId || Math.hypot(mh.x - lx, mh.y - ly) < 35) {
+        this.audio.playPunchHit();
+      }
+    }
+    for (const exp of world.recentExplosions) {
+      this.audio.playExplosion(Math.hypot(exp.x - lx, exp.y - ly));
+      cameraCtrl?.triggerExplosionShake(exp.x, exp.y, exp.explosionClass);
+      onExplosionShock(exp.x, exp.y, exp.z, exp.explosionClass, lx, ly);
+    }
+    for (const impact of world.recentMolotovImpacts) {
+      this.audio.playExplosion(Math.hypot(impact.x - lx, impact.y - ly));
+      cameraCtrl?.triggerExplosionShake(impact.x, impact.y, 'EXPLODE_SMALL');
+      onExplosionShock(impact.x, impact.y, 0, 'EXPLODE_SMALL', lx, ly);
+    }
+  }
+
+  /**
+   * ホスト側環境・アイテム効果音処理
+   * 車両衝突・轢き・ピックアップ取得・警察無線の手配度上昇音を再生する。
+   * processHostAudioEventsの認知的複雑度を10以下に抑えるために実装。
+   * @param world ワールド状態
+   * @param localPlayerId ローカルプレイヤーID
+   * @param lx ローカルプレイヤーX座標
+   * @param ly ローカルプレイヤーY座標
+   */
+  private processHostEnvironmentAudio(world: WorldState, localPlayerId: string, lx: number, ly: number): void {
+    this.playNearbyCollisionAndRunOverAudio(world, lx, ly);
+    for (const pk of world.recentPickups) {
+      if (pk.playerId === localPlayerId) {
+        this.audio.playPickup();
+      }
+    }
+    if (world.recentWantedIncreases.includes(localPlayerId)) {
+      this.audio.playPoliceRadio();
+    }
+  }
+
+  /**
+   * 近接車両衝突・轢き効果音再生
+   * ローカルプレイヤー周辺で発生した車両衝突および轢きイベントの効果音を再生する。
+   * processHostEnvironmentAudioの認知的複雑度を10以下に抑えるために実装。
+   * @param world ワールド状態
+   * @param lx ローカルプレイヤーX座標
+   * @param ly ローカルプレイヤーY座標
+   */
+  private playNearbyCollisionAndRunOverAudio(world: WorldState, lx: number, ly: number): void {
+    for (const col of world.recentCollisions) {
+      if (Math.hypot(col.x - lx, col.y - ly) < 40) {
+        this.audio.playCollision(col.speed);
+      }
+    }
+    for (const ro of world.recentVehicleRunOvers) {
+      const dist = Math.hypot(ro.x - lx, ro.y - ly);
+      if (dist < 45) {
+        this.audio.playVehicleRunOver(dist, ro.speed);
+      }
+    }
+  }
+
+  /**
+   * ローカルプレイヤーのラジオ・エンジン音・空間音響を更新する。
+   * @param world ワールド状態
+   * @param local フォーカス対象プレイヤー
+   * @param veh 乗車中の車両（徒歩時は null）
+   * @param rawDt フレーム経過時間（秒）
+   * @param lastSampledInput 直近の入力状態
+   */
+  updatePlayerAudio(
+    world: WorldState,
+    local: PlayerEntity,
+    veh: VehicleActor | null,
+    rawDt: number,
+    lastSampledInput: PlayerInputState | null,
+  ): void {
+    this.updateVehicleRadioState(veh, lastSampledInput);
+
+    const speed = veh ? Math.hypot(veh.vx, veh.vy) : Math.hypot(local.vx, local.vy);
+    const isAirborne = veh ? veh.z > world.getGroundElevationAt(veh.x, veh.y, veh.z) + 0.15 : false;
+    const engineExtras = veh
+      ? {
+          airborne: isAirborne,
+          throttleActive:
+            veh.throttleActive || (isAirborne && Boolean(lastSampledInput && lastSampledInput.moveY < -0.1)),
+          braking: veh.braking,
+          handbraking: veh.handbraking,
+          drifting: Boolean(veh.drifting),
+          skidding: veh.skidding,
+          latSpeed: Math.abs(veh.vx * -Math.sin(veh.angle) + veh.vy * Math.cos(veh.angle)),
+          maxSpeed: VEHICLES[veh.category].maxSpeed,
+        }
+      : undefined;
+    this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category, engineExtras);
+
+    this.updateSpatialAmbienceForPlayer(world, local, Boolean(veh));
+  }
+
+  /**
+   * 乗車車両 ID に応じた車載ラジオの入退場同期
+   * @param currentVehicleId ラジオ再生が許可された乗車車両 ID（無効時は null）
+   */
+  private syncVehicleRadioPresence(currentVehicleId: string | null): void {
+    if (currentVehicleId === this.lastVehicleId) return;
+    if (this.lastVehicleId) this.audio.exitVehicleRadio(this.lastVehicleId);
+    if (currentVehicleId) this.audio.enterVehicleRadio(currentVehicleId);
+    this.lastVehicleId = currentVehicleId;
+  }
+
+  /**
+   * 乗車車両ラジオ状態の更新
+   * 乗降時のラジオ切替および数字キー(1〜3。入力の weaponSlot)／ラジオボタンによる局変更を処理する。
+   * updateLocalPlayerPresentationの認知的複雑度を下げるために実装。
+   * @param veh 乗車中の車両（徒歩時は null）
+   * @param lastSampledInput 直近の入力状態
+   */
+  private updateVehicleRadioState(veh: VehicleActor | null, lastSampledInput: PlayerInputState | null): void {
+    const radioAllowed = Boolean(veh && isVehicleRadioAllowed(VEHICLES[veh.category]));
+    this.syncVehicleRadioPresence(radioAllowed && veh ? veh.id : null);
+
+    const actions = lastSampledInput?.actions ?? 0;
+    const radioSlot = lastSampledInput?.weaponSlot ?? 0;
+    const radioPressed = (actions & InputAction.RADIO) !== 0;
+    if (radioAllowed) {
+      // 乗車中は数字キー 1〜3 がラジオ局の選択（押した瞬間だけ）
+      if (radioSlot >= 1 && radioSlot <= 3 && radioSlot !== this.lastRadioSlotMask) {
+        this.audio.selectRadioStation(radioSlot);
+      }
+      if (radioPressed && !this.lastRadioPressed) this.audio.cycleRadioStation();
+    }
+    this.lastRadioSlotMask = radioSlot;
+    this.lastRadioPressed = radioPressed;
+  }
+
+  /**
+   * プレイヤー周囲の空間音響更新
+   * 近接するサイレン・クラクション・電車の距離とパンを計算し音響エンジンへ反映する。
+   * updateLocalPlayerPresentationの認知的複雑度を下げるために実装。
+   * @param world ワールド状態
+   * @param local フォーカス対象プレイヤー
+   * @param inVehicle 車両乗車中フラグ
+   */
+  private updateSpatialAmbienceForPlayer(world: WorldState, local: PlayerEntity, inVehicle: boolean): void {
+    const vehicleAudio = this.scanNearbyVehicleAudio(world, local);
+    const rail = world.getRailVehicle();
+    const trainDist = rail?.active ? Math.hypot(rail.x - local.x, rail.y - local.y) : Infinity;
+    this.audio.updateSpatialAmbience({
+      inGame: true,
+      inVehicle,
+      ...vehicleAudio,
+      ...this.findNearestRocketAudio(world, local),
+      trainActive: Boolean(rail?.active),
+      trainSpeed: rail?.speed ?? 0,
+      trainDistance: trainDist,
+    });
+    this.playBlownPlayerScreams(world, local);
+  }
+
+  /**
+   * 処理名: 最も近い飛行中のロケット弾の距離・定位
+   * 処理概要: 飛行中のロケット弾（weaponId === 'rocket'）のうち自機に最も近いものの距離とステレオパンを返す。
+   * 実装理由: ロケット飛行音のループを最も近いロケットで鳴らすため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * @param world ワールド状態
+   * @param local フォーカス対象プレイヤー
+   * @returns 距離とパン（ロケットが無ければ距離は Infinity）
+   */
+  private findNearestRocketAudio(
+    world: WorldState,
+    local: PlayerEntity,
+  ): { rocketDistance: number; rocketPan: number } {
+    let rocketDistance = Number.POSITIVE_INFINITY;
+    let rocketPan = 0;
+    for (const prj of world.projectiles) {
+      if (prj.weaponId !== 'rocket') continue;
+      const spatial = computeSpatialAttenuationAndPan(prj.x - local.x, prj.y - local.y, 80);
+      if (spatial.distance < rocketDistance) {
+        rocketDistance = spatial.distance;
+        rocketPan = spatial.pan;
+      }
+    }
+    return { rocketDistance, rocketPan };
+  }
+
+  /**
+   * 処理名: 吹き飛んだプレイヤーの悲鳴
+   * 処理概要: 爆発で吹き飛んだ瞬間（吹き飛び状態になった最初のフレーム）のプレイヤーごとに悲鳴を 1 回鳴らす。
+   * 実装理由: 爆発で吹き飛ぶ演出を音でも強調するため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * @param world ワールド状態
+   * @param local フォーカス対象プレイヤー（距離減衰の基準）
+   */
+  private playBlownPlayerScreams(world: WorldState, local: PlayerEntity): void {
+    for (const p of world.players.values()) {
+      const blown = isPlayerBlownAirborne(p, world.getGroundElevationAt(p.x, p.y));
+      if (blown && !this.blownPlayerIds.has(p.id)) {
+        this.audio.playPlayerBlownScream(Math.hypot(p.x - local.x, p.y - local.y));
+      }
+      if (blown) this.blownPlayerIds.add(p.id);
+      else this.blownPlayerIds.delete(p.id);
+    }
+  }
+
+  /**
+   * 近接車両のサイレン・クラクション音響走査
+   * ワールド内の未爆発車両から最も近いサイレンおよびクラクションの音響パラメータを算出する。
+   * updateSpatialAmbienceForPlayerの認知的複雑度を10以下に抑えるために実装。
+   * @param world ワールド状態
+   * @param local フォーカス対象プレイヤー
+   * @returns サイレン種別・距離およびクラクション状態・プロファイル・距離・パン
+   */
+  private scanNearbyVehicleAudio(world: WorldState, local: PlayerEntity): NearbyVehicleAudioState {
+    const state: NearbyVehicleAudioState = {
+      sirenType: 'none',
+      sirenDistance: Infinity,
+      hornActive: false,
+      hornProfile: 'car',
+      hornDistance: Infinity,
+      hornPan: 0,
+      vehicleMusic: [],
+    };
+
+    for (const v of world.vehicles.values()) {
+      if (!v.exploded) {
+        this.accumulateVehicleAudio(v, local, state);
+      }
+    }
+    return state;
+  }
+
+  /**
+   * 単一車両の車両 BGM 状態を評価して集約状態へ反映する
+   * @param v 評価対象の車両エンティティ
+   * @param dx プレイヤーからの相対 X 座標
+   * @param dy プレイヤーからの相対 Y 座標
+   * @param d プレイヤーからの距離
+   * @param state 集約状態
+   */
+  private accumulateVehicleMusic(
+    v: VehicleActor,
+    dx: number,
+    dy: number,
+    d: number,
+    state: NearbyVehicleAudioState,
+  ): void {
+    const music = VEHICLES[v.category]?.music;
+    if (!music || !isVehicleMusicPlaying(music, v)) return;
+    // 曲ごとに最も大きく聞こえる車両の音量・定位で流す
+    const gain = computeVehicleMusicGain(music, d);
+    const current = state.vehicleMusic.find((m) => m.track === music.track);
+    const pan = computeSpatialAttenuationAndPan(dx, dy, music.maxDistance).pan;
+    if (gain > 0 && !current) {
+      state.vehicleMusic.push({
+        track: music.track,
+        gain,
+        pan,
+        ...(music.randomStart ? { randomStart: true } : {}),
+      });
+    } else if (current && gain > current.gain) Object.assign(current, { gain, pan });
+  }
+
+  /**
+   * 単一車両のサイレン・クラクション距離評価
+   * 対象車両が現在の最短サイレン／クラクションより近い場合に音響状態を更新する。
+   * scanNearbyVehicleAudioの認知的複雑度を10以下に抑えるために実装。
+   * @param v 評価対象の車両エンティティ
+   * @param local フォーカス対象プレイヤー
+   * @param state 最短音響状態を保持する集約オブジェクト
+   */
+  private accumulateVehicleAudio(v: VehicleActor, local: PlayerEntity, state: NearbyVehicleAudioState): void {
+    const dx = v.x - local.x;
+    const dy = v.y - local.y;
+    const d = Math.hypot(dx, dy);
+    if (v.sirenActive && d < state.sirenDistance) {
+      state.sirenDistance = d;
+      state.sirenType = v.category === 'ambulance' ? 'police' : 'ambulance';
+    }
+    this.accumulateVehicleMusic(v, dx, dy, d, state);
+    if (v.honking && d < state.hornDistance) {
+      state.hornActive = true;
+      state.hornDistance = d;
+      state.hornProfile = getHornSoundProfile(v.category);
+      state.hornPan = computeSpatialAttenuationAndPan(dx, dy, 55).pan;
+    }
+  }
+}

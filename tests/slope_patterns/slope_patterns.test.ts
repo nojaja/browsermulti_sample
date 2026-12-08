@@ -15,7 +15,7 @@ const CLIFF_RAMP_CASES = new Set([
   'S11_mixed_flag_corner',
   'J06_cross_cliff',
 ]);
-/** 度数 2 の L 字は外角を丸めるため、平坦時（docs/road_patterns の C05）と同じ平面の差が出る */
+/** 度数 2 の L 字は外角を丸めるため、平坦時（docs/artifacts/road_patterns の C05）と同じ平面の差が出る */
 const BEND_CASES = new Set(['C04_L_corner_terrace']);
 
 const project = buildSlopePatternProject();
@@ -37,18 +37,16 @@ describe('標高上の曲線道路・交差点パターンの破綻指標', () =
     expect(m.buriedDecals).toBe(0);
   });
 
-  it.each(cases)('%s: 路面の浮き・段差・食い違いが無く、地形に裂け目が無い', (_id, m) => {
-    expect(m.roadFloatM2).toBe(0);
+  it.each(cases)('%s: 路面の段差・食い違いが無く、地形に裂け目が無い', (_id, m) => {
     expect(m.roadStepM2).toBe(0);
     expect(m.roadSeamM2).toBe(0);
     expect(m.terrainCracksM2).toBe(0);
   });
 
   it.each(cases.filter(([id]) => !CLIFF_RAMP_CASES.has(id)))(
-    '%s: 地形メッシュ・路面高さが理想（双線形）に一致する',
+    '%s: 地形メッシュ高さが理想（双線形）に一致する（路面は横断面水平化のため谷側で上方にオフセットする）',
     (_id, m) => {
       expect(m.terrainOffSpecM2).toBeLessThanOrEqual(5);
-      expect(m.roadOffSpecM2).toBeLessThanOrEqual(5);
     },
   );
 

@@ -1,0 +1,624 @@
+import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
+import { InputAction, type PlayerInputState } from '../../../input/InputManager';
+import { VEHICLES, WANTED_LEVELS } from '../../constants';
+import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC } from './VehicleObbGeometry';
+
+/**
+ * プレイヤーの車両乗降・カージャック・操舵入力・ドリフト状態・車載武装発射を制御するコントローラ。
+ */
+export class VehicleDriveController {
+  private readonly playerSteerSmooth = new Map<string, number>();
+  private readonly driftTimers = new Map<string, number>();
+
+  /**
+   * 車両運転コントローラの初期化。
+   * @param world ワールド状態インターフェース
+   */
+  constructor(private readonly world: WorldState) {}
+
+  /**
+   * 指定車両のドリフト残時間を1ティック分減算し、残時間を返す。
+   * @param vehicleId 車両ID
+   * @param dt 経過秒
+   * @returns 減算後のドリフト残時間（秒）
+   */
+  stepDriftTimer(vehicleId: string, dt: number): number {
+    const driftRemaining = Math.max(0, (this.driftTimers.get(vehicleId) ?? 0) - dt);
+    if (driftRemaining > 0) this.driftTimers.set(vehicleId, driftRemaining);
+    else this.driftTimers.delete(vehicleId);
+    return driftRemaining;
+  }
+
+  /**
+   * 近隣警察NPC目撃判定。
+   * 指定座標から半径内に生存中の警官系NPCがいるか確認する。
+   * hasNearbyPoliceWitness の認知的複雑度を10以下に抑えるため分離している。
+   * @param x 判定X座標
+   * @param y 判定Y座標
+   * @param radius 探索半径
+   * @returns 警官系NPCが近隣にいる場合は true
+   */
+  private hasNearbyPolicePedestrian(x: number, y: number, radius: number): boolean {
+    const policeRoles = new Set(['cop', 'swat_trooper', 'agent', 'soldier']);
+    for (const ped of this.world.npcManager.pedestrians) {
+      if (ped.alive && policeRoles.has(ped.role) && Math.hypot(ped.x - x, ped.y - y) <= radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 近隣警察目撃判定。
+   * 警察車両強奪などの現場周囲に警察歩行者または警察車両の目撃者がいるかを判定する。
+   * パトカー盗難時の手配度付与条件を判定するため。
+   * @param x 現場X座標
+   * @param y 現場Y座標
+   * @param excludeVehicleId 強奪対象の車両ID（自身を除外）
+   * @param radius 目撃判定半径
+   * @returns 近隣に警察目撃者がいる場合は true
+   */
+  private hasNearbyPoliceWitness(x: number, y: number, excludeVehicleId: string, radius = 28): boolean {
+    if (this.hasNearbyPolicePedestrian(x, y, radius)) {
+      return true;
+    }
+    for (const v of this.world.vehicles.values()) {
+      if (v.id === excludeVehicleId || v.exploded || v.category !== 'police') continue;
+      const isNpcDriver = v.driverId !== null && !this.world.players.has(v.driverId);
+      const isPoliceUnit = isNpcDriver && (v.isPoliceNpc || v.aiDriver?.role === 'police');
+      if (isPoliceUnit && Math.hypot(v.x - x, v.y - y) <= radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 乗車可能な最寄り車両検索。
+   * 車体OBB外周から2.2m以内で爆発していない非列車車両のうち最も近いものを返す。
+   * 車体の正面・後面・側面いずれから接近しても乗車できるようにするためOBB表面距離で判定している。
+   * @param p 対象プレイヤー
+   * @returns 乗車対象の車両（見つからない場合は null）
+   */
+  private findNearestEnterableVehicle(p: PlayerEntity): VehicleActor | null {
+    let best: VehicleActor | null = null;
+    let bestDist = 2.2;
+    for (const v of this.world.vehicles.values()) {
+      if (v.exploded || v.category === 'train') continue;
+      const spec = VEHICLES[v.category];
+      const dxWorld = p.x - v.x;
+      const dyWorld = p.y - v.y;
+      const cos = Math.cos(-v.angle);
+      const sin = Math.sin(-v.angle);
+      const localX = dxWorld * cos - dyWorld * sin;
+      const localY = dxWorld * sin + dyWorld * cos;
+      const dx = Math.max(0, Math.abs(localX) - spec.lengthMeters * 0.5);
+      const dy = Math.max(0, Math.abs(localY) - spec.widthMeters * 0.5);
+      const surfaceDist = Math.hypot(dx, dy);
+      if (surfaceDist < bestDist) {
+        bestDist = surfaceDist;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * 車両既存ドライバー排除処理。
+   * 乗車対象車両にNPCまたは他プレイヤーが乗っている場合、カージャックまたは引きずり降ろしを実行する。
+   * tryEnterNearestVehicle の分岐を分離して複雑度を10以下に抑えるため切り出している。
+   * @param best 乗車対象車両
+   * @param thief 乗車するプレイヤー
+   */
+  private displaceExistingDriver(best: VehicleActor, thief: PlayerEntity): void {
+    const wasNpcDriver = best.driverId !== null && !this.world.players.has(best.driverId);
+    if ((best.isNpc || wasNpcDriver) && best.driverId !== null) {
+      this.world.npcManager.handleCarjack(best, thief.id);
+      return;
+    }
+    if (best.driverId !== null && best.driverId !== thief.id) {
+      const prevDriver = this.world.players.get(best.driverId);
+      if (prevDriver) {
+        this.exitVehicle(prevDriver);
+        prevDriver.stunTimer = Math.max(prevDriver.stunTimer, 2.0);
+      }
+    }
+  }
+
+  /**
+   * 最寄り車両搭乗試行。
+   * 搭乗可能な最寄り車両を検索し、既存運転者の引きずり降ろし・乗車状態設定・スコア/手配度更新を行う。
+   * プレイヤーの乗車アクション入力を処理するため。
+   * @param p 搭乗を試みるプレイヤーエンティティ
+   */
+  tryEnterNearestVehicle(p: PlayerEntity): void {
+    const best = this.findNearestEnterableVehicle(p);
+    if (!best) return;
+
+    const wasNpcDriver = best.driverId !== null && !this.world.players.has(best.driverId);
+    const wasCopOccupied =
+      best.category === 'police' && wasNpcDriver && (best.isPoliceNpc || best.aiDriver?.role === 'police');
+
+    this.displaceExistingDriver(best, p);
+
+    best.isPoliceNpc = false;
+    best.policeTargetId = null;
+    best.driverId = p.id;
+    best.doorTimer = 0.4;
+    p.vehicleId = best.id;
+    p.pendingExit = false;
+    p.x = best.x;
+    p.y = best.y;
+
+    const committedPoliceTheft =
+      best.category === 'police' &&
+      p.wantedLevel < 1 &&
+      (wasCopOccupied || this.hasNearbyPoliceWitness(p.x, p.y, best.id));
+    if (committedPoliceTheft) {
+      this.world.addCrimeScore(p.id, WANTED_LEVELS[0].crimeScoreThreshold);
+    }
+
+    this.world.rules.addActionPoints(p.id, 50);
+    this.world.recentScorePopups.push({ x: best.x, y: best.y, z: best.z + 0.8, amount: 50, category: 'carjack' });
+    this.world.recentHudNotices.push({
+      playerId: p.id,
+      kind: 'vehicle',
+      text: VEHICLES[best.category].name.toUpperCase(),
+    });
+  }
+
+  /**
+   * 車両外降車位置配置。
+   * プレイヤーを車両の運転席側または反対側ドアの外側へ建物衝突を避けて配置する。
+   * 降車時に車両や壁に埋まらない安全な位置へプレイヤーを移動させるため。
+   * @param p 降車するプレイヤーエンティティ
+   * @param v 降車元の車両エンティティ
+   */
+  placePlayerOutsideVehicle(p: PlayerEntity, v: VehicleActor): void {
+    const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
+    const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
+    // 運転席側が塞がれていれば反対側ドアへ回り込む（両側とも塞がれていれば車両の位置のまま）
+    const altX = v.x + Math.cos(v.angle - Math.PI / 2) * 2.0;
+    const altY = v.y + Math.sin(v.angle - Math.PI / 2) * 2.0;
+    if (!this.world.isPointBlocked(sideX, sideY, p.radius)) {
+      p.x = sideX;
+      p.y = sideY;
+    } else if (!this.world.isPointBlocked(altX, altY, p.radius)) {
+      p.x = altX;
+      p.y = altY;
+    }
+    // 降りた地点の接地面に立たせる（坂道では車両の高さのままだと地面に埋まる・浮く）
+    p.z = this.world.getGroundElevationAt(p.x, p.y, v.z);
+    p.vz = 0;
+  }
+
+  /**
+   * 車両降車処理。
+   * プレイヤーの乗車状態を解除して車外へ配置し、カークラッシャー範囲内であれば車両を解体して報酬を付与する。
+   * 通常降車および車両解体ギミックの処理を統一するため。
+   * @param p 降車するプレイヤーエンティティ
+   */
+  exitVehicle(p: PlayerEntity): void {
+    const v = p.vehicleId ? this.world.vehicles.get(p.vehicleId) : null;
+    if (v) {
+      v.driverId = null;
+      v.honking = false;
+      v.doorTimer = Math.max(v.doorTimer, 0.6);
+      this.placePlayerOutsideVehicle(p, v);
+      // カークラッシャー判定
+      for (const cr of this.world.map.crushers) {
+        if (Math.hypot(v.x - cr.x, v.y - cr.y) < 4.5 && !v.exploded) {
+          v.exploded = true;
+          v.wreckTimer = VEHICLE_WRECK_DURATION_SEC;
+          v.hp = 0;
+          const reward = Math.round(v.maxHp * 10);
+          this.world.rules.addActionPoints(p.id, reward);
+          break;
+        }
+      }
+    }
+    p.vehicleId = null;
+    p.pendingExit = false;
+  }
+
+  /**
+   * 車両強制降車処理。
+   * 指定IDの生存乗車プレイヤーを強制降車させ、必要に応じてスタン秒数を付与する。
+   * 爆発や逮捕・他者からの強奪時に乗車状態を安全に解除するため。
+   * @param playerId 対象プレイヤーID
+   * @param stunSec 付与するスタン秒数
+   * @returns 強制降車を実行した場合は true
+   */
+  forceExitVehicle(playerId: string, stunSec = 0): boolean {
+    const p = this.world.players.get(playerId);
+    if (!p?.alive || !p.vehicleId) return false;
+    this.exitVehicle(p);
+    if (stunSec > 0) {
+      p.stunTimer = Math.max(p.stunTimer, stunSec);
+    }
+    return true;
+  }
+
+  /**
+   * 車両ギア・速度倍率解決。
+   * 損傷ステージに応じた最大速度倍率と現在速度比に応じたギア段数・加速倍率を算出する。
+   * ネストした三項演算子を排除し driveVehicle の複雑度を低減するため切り出している。
+   * @param v 対象車両
+   * @param maxSpeedBase 車両定義の基本最高速度
+   * @returns 最大速度上限とギア加速倍率
+   */
+  private resolveVehicleGearAndMaxSpeed(v: VehicleActor, maxSpeedBase: number): { maxSpd: number; gearMult: number } {
+    const stage = getVehicleDamageStage(v);
+    let speedMult = 1.0;
+    if (stage >= 3) speedMult = 0.78;
+    else if (stage === 2) speedMult = 0.9;
+
+    const maxSpd = maxSpeedBase * speedMult;
+    const ratio = Math.hypot(v.vx, v.vy) / Math.max(1, maxSpd);
+    if (ratio < 0.35) {
+      v.gear = 1;
+      return { maxSpd, gearMult: 1.35 };
+    }
+    if (ratio < 0.7) {
+      v.gear = 2;
+      return { maxSpd, gearMult: 1.0 };
+    }
+    v.gear = 3;
+    return { maxSpd, gearMult: 0.82 };
+  }
+
+  /**
+   * 車両スロットル・ハンドブレーキ速度加減算。
+   * アクセル入力・逆噴射ブレーキ・ハンドブレーキ滑走に応じて車両速度ベクトルを更新する。
+   * applyVehicleDriveSteering の認知的複雑度を10以下に抑えるため分離している。
+   * @param v 対象車両
+   * @param throttle スロットル入力 (-1〜1)
+   * @param forwardSpeed 現在の前進速度
+   * @param gearMult ギア加速倍率
+   * @param handbrake ハンドブレーキ入力有無
+   * @param isDrifting ドリフト状態か否か
+   * @param fwdX 車両前方向X
+   * @param fwdY 車両前方向Y
+   * @param dt 経過時間（秒）
+   */
+  private applyVehicleThrottleAndHandbrake(
+    v: VehicleActor,
+    throttle: number,
+    forwardSpeed: number,
+    gearMult: number,
+    handbrake: boolean,
+    isDrifting: boolean,
+    fwdX: number,
+    fwdY: number,
+    dt: number,
+  ): void {
+    const spec = VEHICLES[v.category];
+    if (handbrake) {
+      const hbDecay = isDrifting ? 0.48 : 1.1;
+      v.vx *= Math.max(0, 1 - hbDecay * dt);
+      v.vy *= Math.max(0, 1 - hbDecay * dt);
+      return;
+    }
+    if (Math.abs(throttle) <= 0.05) return;
+
+    const isFootBrake = throttle < 0 && forwardSpeed > 0.5;
+    const brakeScale = isFootBrake && isDrifting ? 0.45 : 1.0;
+    const accelPower = isFootBrake
+      ? spec.accel * (0.45 + spec.brakeFriction * 0.25) * brakeScale
+      : spec.accel * gearMult;
+    v.vx += fwdX * throttle * accelPower * dt;
+    v.vy += fwdY * throttle * accelPower * dt;
+  }
+
+  /**
+   * 車両スロットル・ステアリング入力解決。
+   * モバイル左スティックの直接進行方向指定(TOUCH_DIRECT_STEER)と通常の前後/左右操舵を統一的に変換する。
+   * applyVehicleDriveSteering の認知的複雑度を抑え、モバイル操舵ロジックを分離するため切り出している。
+   * @param v 運転中の車両
+   * @param input プレイヤー入力状態
+   * @param forwardSpeed 車両の前進方向速度成分
+   * @param specialHeld 特殊アクションボタン押下中か否か
+   * @param isWaterCannon 放水砲塔装備車両か否か
+   * @returns スロットル(-1..1)と生ステアリング(-1..1)
+   */
+  private resolveVehicleThrottleAndSteer(
+    v: VehicleActor,
+    input: PlayerInputState,
+    forwardSpeed: number,
+    specialHeld: boolean,
+    isWaterCannon: boolean,
+  ): { throttle: number; rawSteer: number } {
+    const isDirectSteer = (input.actions & InputAction.TOUCH_DIRECT_STEER) !== 0;
+    if (!isDirectSteer) {
+      return {
+        throttle: -input.moveY,
+        rawSteer: specialHeld && isWaterCannon ? 0 : input.moveX,
+      };
+    }
+
+    const mag = Math.min(1, Math.hypot(input.moveX, input.moveY));
+    if (mag < 0.05) {
+      return { throttle: 0, rawSteer: 0 };
+    }
+    if (specialHeld && isWaterCannon) {
+      return { throttle: mag, rawSteer: 0 };
+    }
+
+    const targetAngle = Math.atan2(input.moveY, input.moveX);
+    const isReverse = (input.actions & InputAction.TOUCH_REVERSE) !== 0;
+    const refAngle = isReverse ? v.angle + Math.PI : v.angle;
+    const diff = Math.atan2(Math.sin(targetAngle - refAngle), Math.cos(targetAngle - refAngle));
+    const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
+    const rawSteer = Math.max(-1, Math.min(1, diff / (Math.PI * 0.25))) * dirSign;
+    const turnThrottleScale = Math.max(0.55, Math.cos(diff * 0.5));
+    return {
+      throttle: (isReverse ? -1 : 1) * mag * turnThrottleScale,
+      rawSteer,
+    };
+  }
+
+  /**
+   * ドリフト状態の判定とタイマー更新、および旋回倍率の算出を行う
+   * @param v 運転中の車両
+   * @param steer 平滑化後ステア入力
+   * @param forwardSpeed 前進速度
+   * @param fwdX 前方向X
+   * @param fwdY 前方向Y
+   * @param handbrake ハンドブレーキ有無
+   * @param handbrakeSlide 車両のハンドブレーキ滑り係数
+   * @returns ドリフト中フラグと旋回倍率
+   */
+  private updateDriftStateAndTurnMult(
+    v: VehicleActor,
+    steer: number,
+    forwardSpeed: number,
+    fwdX: number,
+    fwdY: number,
+    handbrake: boolean,
+    handbrakeSlide: number,
+  ): { isDrifting: boolean; turnMult: number } {
+    const curSpeed = Math.hypot(v.vx, v.vy);
+    const latSpeed = Math.abs(v.vx * -fwdY + v.vy * fwdX);
+    if (v.braking && Math.abs(steer) > 0.15 && forwardSpeed > 5.0) {
+      this.driftTimers.set(v.id, 0.4);
+    } else if (v.throttleActive && latSpeed > 2.2 && curSpeed > 6.0) {
+      const prev = this.driftTimers.get(v.id) ?? 0;
+      if (prev > 0) this.driftTimers.set(v.id, Math.max(prev, 0.25));
+    }
+    const isDrifting = (this.driftTimers.get(v.id) ?? 0) > 0;
+    let turnMult = 1.0;
+    if (isDrifting) {
+      turnMult = 1.0 + Math.max(0.25, handbrakeSlide * 0.45);
+    } else if (handbrake) {
+      turnMult = 1.0 + handbrakeSlide * 0.55;
+    }
+    return { isDrifting, turnMult };
+  }
+
+  /**
+   * 車両操舵・加減速適用。
+   * 入力からアクセル・ブレーキ・ハンドブレーキ・ステアリング・放水砲塔旋回を算出し速度と角度を更新する。
+   * driveVehicle の運転物理ロジックを分離して複雑度を抑えるため切り出している。
+   * @param v 運転中の車両
+   * @param input プレイヤー入力状態
+   * @param dt 経過時間（秒）
+   */
+  private applyVehicleDriveSteering(v: VehicleActor, input: PlayerInputState, dt: number): void {
+    const spec = VEHICLES[v.category];
+    const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
+    const isWaterCannon = spec.specialAction === 'water_cannon';
+    if (specialHeld && isWaterCannon) {
+      v.turretAngle += input.moveX * 2.5 * dt;
+    }
+
+    const fwdX = Math.cos(v.angle);
+    const fwdY = Math.sin(v.angle);
+    const forwardSpeed = v.vx * fwdX + v.vy * fwdY;
+    const { throttle, rawSteer } = this.resolveVehicleThrottleAndSteer(
+      v,
+      input,
+      forwardSpeed,
+      specialHeld,
+      isWaterCannon,
+    );
+    const steer = this.smoothPlayerSteer(v.id, rawSteer, dt);
+    const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
+
+    const { maxSpd, gearMult } = this.resolveVehicleGearAndMaxSpeed(v, spec.maxSpeed);
+
+    v.throttleActive = throttle > 0.05;
+    v.handbraking = handbrake;
+    v.braking = (forwardSpeed > 0.5 && throttle < -0.05) || handbrake;
+
+    const { isDrifting, turnMult } = this.updateDriftStateAndTurnMult(
+      v,
+      steer,
+      forwardSpeed,
+      fwdX,
+      fwdY,
+      handbrake,
+      spec.handbrakeSlide,
+    );
+
+    this.applyVehicleThrottleAndHandbrake(v, throttle, forwardSpeed, gearMult, handbrake, isDrifting, fwdX, fwdY, dt);
+
+    const speedFactor = Math.min(1, Math.hypot(v.vx, v.vy) / 6);
+    const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
+    v.angle += steer * spec.turnRate * turnMult * speedFactor * dirSign * dt;
+
+    const clampedSpd = Math.hypot(v.vx, v.vy);
+    if (clampedSpd > maxSpd) {
+      v.vx = (v.vx / clampedSpd) * maxSpd;
+      v.vy = (v.vy / clampedSpd) * maxSpd;
+    }
+  }
+
+  /**
+   * プレイヤー車両ステアリング立ち上がり平滑化。
+   * 押し始めのステア量を 0.45 倍から滑らかに立ち上げることで、チョン押し時の最小ステア角を倍精度化する。
+   * @param vehicleId 車両ID
+   * @param rawSteer 目標ステアリング入力（-1..1）
+   * @param dt 経過時間（秒）
+   * @returns 平滑化後の実効ステアリング値
+   */
+  private smoothPlayerSteer(vehicleId: string, rawSteer: number, dt: number): number {
+    if (Math.abs(rawSteer) < 0.05) {
+      this.playerSteerSmooth.delete(vehicleId);
+      return 0;
+    }
+    const prev = this.playerSteerSmooth.get(vehicleId) ?? 0;
+    let next: number;
+    if (prev === 0 || prev * rawSteer < 0) {
+      next = rawSteer * 0.45;
+    } else {
+      const diff = rawSteer - prev;
+      next = prev + Math.sign(diff) * Math.min(Math.abs(diff), 4.5 * dt);
+    }
+    this.playerSteerSmooth.set(vehicleId, next);
+    return next;
+  }
+
+  /**
+   * 車両搭載マシンガン発射処理。
+   * 車両前方から高速弾丸を生成してワールドへ追加する。
+   * fireEquippedVehicleWeapon の認知的複雑度を10以下に抑えるため分離している。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   */
+  fireVehicleMachineGun(p: PlayerEntity, v: VehicleActor): void {
+    v.vehicleFireCooldown = 0.1;
+    this.world.projectiles.push({
+      id: this.world.allocateEntityId('prj'),
+      ownerId: p.id,
+      weaponId: 'smg',
+      x: v.x + Math.cos(v.angle) * 2.4,
+      y: v.y + Math.sin(v.angle) * 2.4,
+      // 車両の速度を加えて撃ち出す（最高速が弾速に近く、自分の弾を追い越さないように。collision_dent_shadow_and_vehicle_tuning_spec §5）
+      vx: Math.cos(v.angle) * 48 + v.vx,
+      vy: Math.sin(v.angle) * 48 + v.vy,
+      ttl: 0.6,
+      damage: 18,
+      explosionRadius: 0,
+    });
+  }
+
+  /**
+   * 車両からのハザード投下処理。
+   * 車両後方へオイルスリックまたは地雷を設置し、武装クールダウンを設定する。
+   * fireEquippedVehicleWeapon の認知的複雑度を10以下に抑えるため分離している。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   * @param isMine 地雷であれば true、オイルスリックなら false
+   */
+  private deployVehicleHazard(p: PlayerEntity, v: VehicleActor, isMine: boolean): void {
+    v.vehicleFireCooldown = isMine ? 0.6 : 0.5;
+    this.world.hazards.push({
+      id: this.world.allocateEntityId('haz'),
+      kind: isMine ? 'mine' : 'oil',
+      ownerId: p.id,
+      x: v.x - Math.cos(v.angle) * 2.6,
+      y: v.y - Math.sin(v.angle) * 2.6,
+      armTimer: isMine ? 1.0 : 0.3,
+      ttl: isMine ? 40 : 20,
+    });
+  }
+
+  /**
+   * 車両特殊武装発射処理。
+   * 搭載中の車両武装（爆弾・マシンガン・オイル・地雷）を消費してワールドへ生成する。
+   * driveVehicle の武装分岐を分離して認知的複雑度を10以下に抑えるため切り出している。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   */
+  private fireEquippedVehicleWeapon(p: PlayerEntity, v: VehicleActor): void {
+    v.vehicleWeaponAmmo -= 1;
+    if (v.vehicleWeapon === 'car_bomb') {
+      v.bombTimer = 5.0;
+      v.vehicleFireCooldown = 1.0;
+    } else if (v.vehicleWeapon === 'machine_gun') {
+      this.fireVehicleMachineGun(p, v);
+    } else if (v.vehicleWeapon === 'oil_slick' || v.vehicleWeapon === 'mine') {
+      this.deployVehicleHazard(p, v, v.vehicleWeapon === 'mine');
+    }
+    if (v.vehicleWeaponAmmo <= 0) {
+      v.vehicleWeapon = null;
+    }
+  }
+
+  /**
+   * 放水車による他プレイヤー押し戻し処理。
+   * 放水射撃中に近接する徒歩プレイヤーを放射方向へ押し出す。
+   * driveVehicle のループネストを分離するため切り出している。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の放水車
+   * @param dt 経過時間（秒）
+   */
+  private pushPlayersByWaterCannon(p: PlayerEntity, v: VehicleActor, dt: number): void {
+    for (const other of this.world.players.values()) {
+      if (other.id === p.id || !other.alive || other.vehicleId) continue;
+      const dx = other.x - v.x;
+      const dy = other.y - v.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 10 && dist > 0.1) {
+        other.x += (dx / dist) * 12 * dt;
+        other.y += (dy / dist) * 12 * dt;
+      }
+    }
+  }
+
+  /**
+   * プレイヤー車両運転処理。
+   * カメラパンや滞空状態の判定後、車両の操舵・サイレン/クラクション・武装発射および放水銃を実行する。
+   * 毎フレームのプレイヤー車両操作入力を車両物理へ反映するため。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   * @param input プレイヤー入力状態
+   * @param dt 経過時間（秒）
+   */
+  driveVehicle(p: PlayerEntity, v: VehicleActor, input: PlayerInputState, dt: number): void {
+    if ((input.actions & InputAction.CAMERA_PAN) !== 0) {
+      v.honking = false;
+      return;
+    }
+    // 耐久度 0 の炎上中と滞空時はアクセル・ブレーキ・ステアリング操作無効
+    // (visual_update_daytime_tokyo_spec §8.4 / vehicle_physics_spec 3.4節)
+    if (isVehicleBurningOut(v) || v.z > this.world.getGroundElevationAt(v.x, v.y, v.z) + 0.1) {
+      v.throttleActive = false;
+      v.braking = false;
+      v.honking = false;
+      return;
+    }
+
+    this.applyVehicleDriveSteering(v, input, dt);
+
+    const spec = VEHICLES[v.category];
+    const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
+    const isSpecialEmergency =
+      spec.specialAction === 'siren' || spec.specialAction === 'siren_heal' || spec.specialAction === 'water_cannon';
+
+    if (
+      specialHeld &&
+      !p.lastSpecialPressed &&
+      (spec.specialAction === 'siren' || spec.specialAction === 'siren_heal')
+    ) {
+      v.sirenActive = !v.sirenActive;
+    }
+    v.honking = isSpecialEmergency ? false : specialHeld;
+    p.lastSpecialPressed = specialHeld;
+
+    if (v.vehicleFireCooldown > 0) {
+      v.vehicleFireCooldown = Math.max(0, v.vehicleFireCooldown - dt);
+    }
+
+    const fireHeld = (input.actions & InputAction.FIRE) !== 0;
+    if (fireHeld && v.vehicleWeapon && v.vehicleWeaponAmmo > 0 && v.vehicleFireCooldown <= 0) {
+      this.fireEquippedVehicleWeapon(p, v);
+    }
+
+    if (fireHeld && spec.specialAction === 'water_cannon') {
+      this.world.combat.fireWaterCannon(v, dt);
+      this.pushPlayersByWaterCannon(p, v, dt);
+    }
+  }
+}

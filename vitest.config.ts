@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    pool: 'threads',
+    isolate: false,
     testTimeout: 30000,
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/stretch/**', '**/node_modules/**', '**/dist/**'],

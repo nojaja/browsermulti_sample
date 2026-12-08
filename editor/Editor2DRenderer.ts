@@ -1,6 +1,5 @@
 import { isWorldPointBlockedByGraph, resolveWorldObjects } from '../domain/index';
 import {
-  type AssetManifest,
   CHUNK_METERS,
   getPlayableWorldBounds,
   type MapProject,
@@ -58,7 +57,6 @@ export interface Editor2DFrame {
   width: number;
   height: number;
   project: MapProject;
-  manifest: AssetManifest;
   layerCtrl: EditorLayerController;
   camX: number;
   camY: number;
@@ -110,8 +108,8 @@ export function drawEditor2D(frame: Editor2DFrame): void {
   if (dc.activeLayer === 'chunk') drawChunkBiomes(dc);
   // 標高レイヤー: 絶対値ベース (0m=黒, MAX_ELEVATION_METERS=白) のグレースケール表示
   if (dc.activeLayer === 'elevation') drawElevationCells(dc);
-  // タイルレイヤー: 10m配置ブロックの区画役割表示（自動配置ビルシルエットは廃止）
-  if (dc.activeLayer === 'tile') {
+  // タイルレイヤー・配置物レイヤー: 10m配置ブロックの区画役割を背景表示する
+  if (dc.activeLayer === 'tile' || dc.activeLayer === 'object') {
     drawTileRoles(dc);
   }
   drawChunkGrid(dc);
@@ -241,6 +239,7 @@ function drawTileRoles(dc: DrawContext): void {
       }
     }
   }
+  ctx.globalAlpha = 1.0;
 }
 
 /**
@@ -585,38 +584,6 @@ function drawFacingArrow(ctx: CanvasRenderingContext2D, sx: number, sy: number, 
 }
 
 /**
- * 処理名: その他アセット配置オブジェクトの描画
- * @param dc 描画コンテキスト
- * @param obj 配置オブジェクト
- * @param sx 画面 X
- * @param sy 画面 Y
- * @param isSelected 選択中フラグ
- */
-function drawOtherAssetObject(
-  dc: DrawContext,
-  obj: MapProject['objects'] extends Array<infer T> | undefined ? T : never,
-  sx: number,
-  sy: number,
-  isSelected: boolean,
-): void {
-  const { ctx, manifest, zoom } = dc;
-  const item = obj.assetId ? manifest.items[obj.assetId] : undefined;
-  const w = (item?.boundsMeters[0] ?? 10) * zoom;
-  const d = (item?.boundsMeters[2] ?? 10) * zoom;
-  const rad = obj.rotationRad ?? 0;
-  ctx.save();
-  ctx.translate(sx, sy);
-  ctx.rotate(rad);
-  ctx.fillStyle = item?.previewColor ?? '#94a3b8';
-  ctx.fillRect(-w * 0.5, -d * 0.5, w, d);
-  ctx.strokeStyle = isSelected ? SELECTED_COLOR : '#0f172a';
-  ctx.lineWidth = isSelected ? 2.5 : 1;
-  ctx.strokeRect(-w * 0.5, -d * 0.5, w, d);
-  ctx.restore();
-  drawFacingArrow(ctx, sx, sy, Math.max(10, Math.min(w, d) * 0.45), rad);
-}
-
-/**
  * 処理名: 配置オブジェクト描画
  * @param dc 描画コンテキスト
  */
@@ -625,10 +592,6 @@ function drawObjects(dc: DrawContext): void {
   for (const obj of resolveWorldObjects(dc.project)) {
     const [sx, sy] = dc.toScreen(obj.x, obj.y);
     const isSelected = dc.sel?.kind === 'object' && dc.sel.id === obj.id;
-    if (obj.kind === 'other_asset' && obj.assetId) {
-      drawOtherAssetObject(dc, obj, sx, sy, isSelected);
-      continue;
-    }
     const r = Math.max(6, 5 * zoom);
     ctx.fillStyle = OBJECT_KIND_META[obj.kind].color;
     ctx.beginPath();

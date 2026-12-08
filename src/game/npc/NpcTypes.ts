@@ -102,6 +102,8 @@ export interface NpcDriverAI {
   /** 前方の車両に塞がれて止まっている時間（長く続いたら従来の回避へ切り替える） */
   laneBlockedTimer?: number;
   laneFallbackTimer?: number;
+  /** 乗っ取り直後にドアを閉めるモーション完了まで待機するタイマー（秒） */
+  boardingDoorTimer?: number;
   /** 統合警察AI戦術ロール（RoleArbitrator により割り当て） */
   policeRole?: PoliceTacticalRole;
   /** 統合警察AIの近接戦術ステート */

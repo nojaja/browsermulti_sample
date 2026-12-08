@@ -309,13 +309,12 @@ describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / 
       edges: [],
       zoningAreas: [],
       terrainCells: Array.from({ length: 128 }, () => ({ z: 0, slopeEast: true, slopeSouth: true })),
-      objects: [{ id: 's1', kind: 'other_asset', x: 50, y: 50, z: 0, assetId: 'missing_asset_id' }],
+      objects: [],
     };
     const emptyManifest: AssetManifest = { version: '1.0', items: {} };
 
     const issues = runLintMap(brokenProject, emptyManifest);
     expect(issues.some((i) => i.code === 'DISCONNECTED_NODE')).toBe(true);
-    expect(issues.some((i) => i.code === 'MISSING_ASSET_ID')).toBe(true);
   });
 
   it('build:map がリージョン単位バイナリと常駐データ (global-graph.bin, chunk-summaries.bin, world-meta.json) を出力する', () => {

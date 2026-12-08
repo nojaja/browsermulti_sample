@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { collectCrowRoostCandidates, collectGapRoosts } from '../../domain/placement/crowRoosts';
+import { collectCrowRoostCandidates, collectGapRoosts, createCrowPerchFn } from '../../domain/placement/crowRoosts';
 import {
   buildingShadowCasters,
   computeProjectedShadowPolygon,
@@ -9,6 +8,7 @@ import {
   type ShadowCaster,
   type ShadowField,
 } from '../../domain/placement/projectedShadow';
+import type { RooftopShadow } from '../../domain/placement/rooftopMesh';
 import { sampleSidewalkFrontage } from '../../domain/placement/sidewalkFrontage';
 import {
   type AwningPlacement,
@@ -18,9 +18,14 @@ import {
   type StreetDressingPlan,
 } from '../../domain/placement/streetDressing';
 import { createStreetGroundFn, getProjectStreetFront } from '../../domain/placement/streetFront';
+import {
+  planStreetLights,
+  type StreetLightPlacement,
+  streetLightShadowCasters,
+} from '../../domain/placement/streetLights';
+import { createSunShadowField, elevatedTriangleCasters } from '../../domain/placement/sunShadowField';
 import { planTactilePaving, type TactileTile } from '../../domain/placement/tactilePaving';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
-import { TRAFFIC_LIGHT_ASSET_ID } from '../../domain/road/roadNetwork';
 import { planSignalPoles, type SignalPole } from '../../domain/road/signalPoles';
 import {
   computeDeckShadeColors,
@@ -28,10 +33,11 @@ import {
   viaductPillarShadowCasters,
 } from '../../domain/road/viaductShade';
 import { getProjectRoadSurfaces } from '../../domain/road/walkSurface';
-import { type AssetManifest, type MapProject, projectPlayableBounds } from '../../domain/schema/mapSchema';
+import { type MapProject, projectPlayableBounds } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 import type { CrowRoost } from '../../domain/vfx/crows';
 import { buildGlassGlareMesh } from './GlassGlareMesh';
+import { addNightGlow } from './NightGlowMesh';
 import { buildParkTreeMesh } from './ParkTreeMesh';
 import {
   type BuildingAtlasMeta,
@@ -48,6 +54,7 @@ import {
   selectGrassInstancesForBudget,
   type WindUniform,
 } from './ProceduralMeshBuilder';
+import { getRoadDecalMaterial, getRoadLineMaterial } from './RoadMarkingMaterial';
 import {
   composeRoadLayerArrays,
   createRoadLayerMaterials,
@@ -63,23 +70,22 @@ import {
   updateV3AviationLights,
 } from './RooftopLayer';
 import { buildAwningAndPoleMesh, buildFlagClothMesh, flagShadowCasters } from './StreetDressingMesh';
+import { getLiveSun } from './SunShadow';
 import { buildSignalPoleMesh, signalShadowCasters, TrafficSignalLights } from './TrafficSignalMesh';
 import { buildPreviewSceneDescriptor } from './V3RuntimeBridge';
 import { buildDualGridWaterMeshes } from './WaterSurfaceBuilder';
+import { setWindowMaskTexture } from './WindowGlowShader';
 import {
   buildFootprintAoMesh,
   buildGrassShadowMesh,
   buildParkTreeShadowMesh,
+  buildRooftopShadowMesh,
   buildShadowCastersMesh,
   buildShadowTrianglesMesh,
-  type computeModelShadowCaster,
   type GroundHeightFn,
 } from './WorldShadowBuilder';
 
-let cachedManifestPromise: Promise<AssetManifest> | null = null;
-const sharedLoader = new GLTFLoader();
 const sharedTextureLoader = new THREE.TextureLoader();
-const sharedGltfCache = new Map<string, Promise<THREE.Object3D>>();
 let cachedBuildingAtlasPromise: Promise<{ meta: BuildingAtlasMeta | null; tex: THREE.Texture | null }> | null = null;
 let cachedGrassShellTex: THREE.Texture | null = null;
 let cachedPlazaTex: THREE.Texture | null = null;
@@ -109,6 +115,12 @@ function loadBuildingAtlas(): Promise<{ meta: BuildingAtlasMeta | null; tex: THR
         if (!res.ok) return { meta: null, tex: null };
         const meta = (await res.json()) as BuildingAtlasMeta;
         const tex = configurePixelTexture(sharedTextureLoader.load('./assets/buildings/building_atlas.png'));
+        // 夜の窓の発光の位置（アトラスと同じ並び。visual_update_daytime_tokyo_spec §10.2）
+        if (meta.windowMask) {
+          setWindowMaskTexture(
+            configurePixelTexture(sharedTextureLoader.load(`./assets/buildings/${meta.windowMask}`)),
+          );
+        }
         return { meta, tex };
       } catch {
         return { meta: null, tex: null };
@@ -144,50 +156,8 @@ function getPlazaTexture(): THREE.Texture | null {
   return cachedPlazaTex;
 }
 
-/**
- * ./assets/v3/asset-manifest.json を読み込みキャッシュする。
- * デプロイ環境で v3 モデルアセットが未配置 (404) の場合もゲーム開始を止めないよう空マニフェストへフォールバックする。
- * @returns アセットマニフェスト
- */
-export function loadV3AssetManifest(): Promise<AssetManifest> {
-  if (!cachedManifestPromise) {
-    const emptyManifest: AssetManifest = { version: '0', items: {} };
-    cachedManifestPromise = fetch('./assets/v3/asset-manifest.json')
-      .then((res) => {
-        if (!res.ok) {
-          console.warn(
-            `asset-manifest.json の読込に失敗しました (HTTP ${res.status})。プロシージャル描画で続行します。`,
-          );
-          return emptyManifest;
-        }
-        return res.json() as Promise<AssetManifest>;
-      })
-      .catch((err) => {
-        console.warn('asset-manifest.json の読込中にエラーが発生しました。プロシージャル描画で続行します。', err);
-        return emptyManifest;
-      });
-  }
-  return cachedManifestPromise;
-}
-
-/**
- * GLB モデルのプロトタイプをロードしてキャッシュする
- * @param modelPath ./assets/v3/ からのモデルパス
- * @returns モデルのプロトタイプ（複製して使う）
- */
-export function loadV3ModelPrototype(modelPath: string): Promise<THREE.Object3D> {
-  let cached = sharedGltfCache.get(modelPath);
-  if (!cached) {
-    cached = sharedLoader.loadAsync(`./assets/v3/${modelPath}`).then((gltf) => gltf.scene);
-    sharedGltfCache.set(modelPath, cached);
-  }
-  return cached;
-}
-
 export interface PopulateV3SceneOptions {
   includePickupMarkers?: boolean;
-  /** テスト用またはカスタムのプロトタイプ読み込み関数（省略時は loadV3ModelPrototype） */
-  loadModelPrototype?: (modelPath: string) => Promise<THREE.Object3D>;
   /** 建物の足元の接地 AO 帯を描くか（visual_update_daytime_tokyo_spec §3.4。省略時は描かない） */
   footprintAo?: boolean;
   /** 路面ディテール・路面標示・中央分離帯の植栽（visual_update_daytime_tokyo_spec §4。省略時は従来の描画） */
@@ -200,13 +170,17 @@ export interface PopulateV3SceneOptions {
   parkTrees?: boolean;
   /** のぼり旗・日除け（visual_update_daytime_tokyo_spec §9.2。省略時は描かない） */
   streetDressing?: boolean;
-  /** カラスの止まり場の候補を userData.crowRoostCandidates に置くか（同 §9.1。省略時は置かない） */
-  crowRoosts?: boolean;
   /**
-   * 日本の信号機（柱・灯器・灯火）をプロシージャルに描くか（Phase 7 フィードバック。省略時は従来の信号機のモデル）。
-   * 灯は userData.trafficSignalLights（TrafficSignalLights）を毎フレーム update する
+   * カラスの止まり場の候補を userData.crowRoostCandidates に置くか（同 §9.1。省略時は置かない）。
+   * 地形セルのあるマップでは 1 羽ずつの止まる面の高さ（CrowPerchFn）も userData.crowPerchAt に置く
    */
+  crowRoosts?: boolean;
+  /** 日本の信号機（柱・灯器・灯火）をプロシージャルに描くか（後方互換のため残置。常にプロシージャル信号機を描く） */
   japaneseSignals?: boolean;
+  /** ネオン看板・街灯の光（加算合成の板。visual_update_daytime_tokyo_spec §10.3。省略時は置かない） */
+  nightLights?: boolean;
+  /** 道路沿いの街灯（visual_update_daytime_tokyo_spec §10.8。地形セルのあるマップだけ。省略時は置かない） */
+  streetLights?: boolean;
 }
 
 type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
@@ -246,20 +220,26 @@ function ensureChunkEntry(
 /**
  * 三角形頂点配列 (9要素/三角形) をチャンク (cx, cy) ごとに分割する
  * @param verts 三角形頂点列 ([x, y, z, ...])
+ * @param heights 頂点ごとの影を落とす高さ（省略時は 0）
  * @returns チャンク座標と Float32Array のリスト
  */
-function splitTrianglesByChunk(verts: Float32Array): Array<{ cx: number; cy: number; verts: Float32Array }> {
+function splitTrianglesByChunk(
+  verts: Float32Array,
+  heights?: ArrayLike<number>,
+): Array<{ cx: number; cy: number; verts: Float32Array; heights: Float32Array }> {
   if (verts.length === 0) return [];
-  const buckets = new Map<string, { cx: number; cy: number; arr: number[] }>();
+  const buckets = new Map<string, { cx: number; cy: number; arr: number[]; h: number[] }>();
   for (let i = 0; i + 8 < verts.length; i += 9) {
     const cx = toChunkIdx((verts[i] + verts[i + 3] + verts[i + 6]) / 3);
     const cy = toChunkIdx((verts[i + 2] + verts[i + 5] + verts[i + 8]) / 3);
     const key = `${cx},${cy}`;
     let b = buckets.get(key);
     if (!b) {
-      b = { cx, cy, arr: [] };
+      b = { cx, cy, arr: [], h: [] };
       buckets.set(key, b);
     }
+    const v = i / 3;
+    b.h.push(heights?.[v] ?? 0, heights?.[v + 1] ?? 0, heights?.[v + 2] ?? 0);
     b.arr.push(
       verts[i],
       verts[i + 1],
@@ -272,9 +252,9 @@ function splitTrianglesByChunk(verts: Float32Array): Array<{ cx: number; cy: num
       verts[i + 8],
     );
   }
-  const out: Array<{ cx: number; cy: number; verts: Float32Array }> = [];
+  const out: Array<{ cx: number; cy: number; verts: Float32Array; heights: Float32Array }> = [];
   for (const b of buckets.values()) {
-    out.push({ cx: b.cx, cy: b.cy, verts: new Float32Array(b.arr) });
+    out.push({ cx: b.cx, cy: b.cy, verts: new Float32Array(b.arr), heights: new Float32Array(b.h) });
   }
   return out;
 }
@@ -292,7 +272,14 @@ function addTerrainMeshes(
   chunksX: number,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
 ): void {
-  const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  // 公園パッド等の polygonOffset (+1, +1) より常に奥へ描画し、遠距離で下地地形が前面に出るのを防ぐ
+  const terrainMat = new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 2,
+  });
   for (let idx = 0; idx < terrainVertices.length; idx++) {
     const verts = terrainVertices[idx];
     if (verts.length === 0) continue;
@@ -310,6 +297,7 @@ function addTerrainMeshes(
     tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     tGeo.computeVertexNormals();
     const terrainMesh = new THREE.Mesh(tGeo, terrainMat);
+    terrainMesh.name = 'terrainMesh';
     terrainMesh.userData.noOcclusion = true;
     ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(terrainMesh);
   }
@@ -323,6 +311,7 @@ function addTerrainMeshes(
  * @param chunkEntries チャンクエントリ辞書
  * @param userDataTag 任意の userData フラグ名
  * @param name メッシュ名（省略時は無名）
+ * @param extraUserDataTag 追加の userData フラグ名（省略可）
  */
 function addChunkedTriangleMesh(
   worldGroup: THREE.Group,
@@ -331,6 +320,7 @@ function addChunkedTriangleMesh(
   chunkEntries: Map<string, V3ChunkRenderEntry>,
   userDataTag?: string,
   name?: string,
+  extraUserDataTag?: string,
 ): void {
   if (verts.length === 0) return;
   for (const part of splitTrianglesByChunk(verts)) {
@@ -340,8 +330,33 @@ function addChunkedTriangleMesh(
     const mesh = new THREE.Mesh(geo, material);
     if (name) mesh.name = name;
     if (userDataTag) mesh.userData[userDataTag] = true;
+    if (extraUserDataTag) mesh.userData[extraUserDataTag] = true;
     ensureChunkEntry(chunkEntries, worldGroup, part.cx, part.cy).group.add(mesh);
   }
+}
+
+/**
+ * 道路・歩道の三角形列を「地上・スロープ面」と「高架面」に分離する
+ * @param verts 三角形頂点列 ([x, y, z, ...])
+ * @param groundAt 地面高さ取得関数
+ * @param minElevatedHeight 高架とみなす地面からの最小高さ [m]
+ * @returns 地上・スロープ頂点列と高架頂点列
+ */
+function splitRoadTrianglesByElevation(
+  verts: Float32Array,
+  groundAt: GroundHeightFn,
+  minElevatedHeight: number,
+): { ground: Float32Array; elevated: Float32Array } {
+  const ground: number[] = [];
+  const elevated: number[] = [];
+  for (let i = 0; i + 8 < verts.length; i += 9) {
+    const cx = (verts[i] + verts[i + 3] + verts[i + 6]) / 3;
+    const cy = (verts[i + 1] + verts[i + 4] + verts[i + 7]) / 3;
+    const cz = (verts[i + 2] + verts[i + 5] + verts[i + 8]) / 3;
+    const target = cy - groundAt(cx, cz) >= minElevatedHeight ? elevated : ground;
+    for (let k = 0; k < 9; k++) target.push(verts[i + k]);
+  }
+  return { ground: new Float32Array(ground), elevated: new Float32Array(elevated) };
 }
 
 /**
@@ -377,33 +392,55 @@ function addChunkedTintMesh(
  * @param desc シーン記述子
  * @param chunkEntries チャンクエントリ辞書
  * @param roadSurface 路面ディテール・路面標示・植栽（visual_update_daytime_tokyo_spec §4）
+ * @param groundAt 地面高さ取得関数（地上・スロープ面と高架面の分離に使用）
  */
 function addRoadLayers(
   worldGroup: THREE.Group,
   desc: PreviewSceneDescriptor,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
   roadSurface: RoadSurfaceOptions,
+  groundAt?: GroundHeightFn,
 ): void {
   const mats = createRoadLayerMaterials(roadSurface.detail);
   const layers = composeRoadLayerArrays(desc, roadSurface);
-  addChunkedTriangleMesh(worldGroup, desc.roadVertices, mats.road, chunkEntries, undefined, 'roadSurface');
-  addChunkedTriangleMesh(worldGroup, desc.sidewalkVertices, mats.sidewalk, chunkEntries, undefined, 'sidewalkSurface');
+  if (groundAt) {
+    const roadSplit = splitRoadTrianglesByElevation(desc.roadVertices, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
+    const swSplit = splitRoadTrianglesByElevation(desc.sidewalkVertices, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
+    addChunkedTriangleMesh(
+      worldGroup,
+      roadSplit.ground,
+      mats.road,
+      chunkEntries,
+      'noOcclusion',
+      'roadSurface',
+      'noSeeThrough',
+    );
+    addChunkedTriangleMesh(worldGroup, roadSplit.elevated, mats.road, chunkEntries, undefined, 'roadSurface');
+    addChunkedTriangleMesh(
+      worldGroup,
+      swSplit.ground,
+      mats.sidewalk,
+      chunkEntries,
+      'noOcclusion',
+      'sidewalkSurface',
+      'noSeeThrough',
+    );
+    addChunkedTriangleMesh(worldGroup, swSplit.elevated, mats.sidewalk, chunkEntries, undefined, 'sidewalkSurface');
+  } else {
+    addChunkedTriangleMesh(worldGroup, desc.roadVertices, mats.road, chunkEntries, undefined, 'roadSurface');
+    addChunkedTriangleMesh(
+      worldGroup,
+      desc.sidewalkVertices,
+      mats.sidewalk,
+      chunkEntries,
+      undefined,
+      'sidewalkSurface',
+    );
+  }
   addChunkedTintMesh(worldGroup, layers.tintVertices, layers.tintColors, mats.tint, chunkEntries);
-  addChunkedTriangleMesh(
-    worldGroup,
-    desc.lineVertices,
-    new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide }),
-    chunkEntries,
-    'noOcclusion',
-  );
+  addChunkedTriangleMesh(worldGroup, desc.lineVertices, getRoadLineMaterial(), chunkEntries, 'noOcclusion');
   // 坂で片側が沈まないよう、ドメインが地形に密着させたメッシュをそのまま描く（terrain_elevation_and_road_draping_spec §7）
-  addChunkedTriangleMesh(
-    worldGroup,
-    layers.decalVertices,
-    new THREE.MeshBasicMaterial({ color: 0xf1f5f9, side: THREE.DoubleSide }),
-    chunkEntries,
-    'noOcclusion',
-  );
+  addChunkedTriangleMesh(worldGroup, layers.decalVertices, getRoadDecalMaterial(), chunkEntries, 'noOcclusion');
   // 床版の陰の橋脚は暗くする（visual_update_daytime_tokyo_spec §7.5）
   addChunkedTintMesh(
     worldGroup,
@@ -457,9 +494,11 @@ function addElevatedShadows(
   chunkEntries: Map<string, V3ChunkRenderEntry>,
 ): void {
   for (const verts of [desc.roadVertices, desc.sidewalkVertices]) {
-    const projected = projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
-    for (const part of splitTrianglesByChunk(projected)) {
-      const mesh = buildShadowTrianglesMesh(part.verts);
+    // 頂点ごとの高さで今の太陽へずらす（visual_update_daytime_tokyo_spec §10.6）
+    const heights: number[] = [];
+    const projected = projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT, heights);
+    for (const part of splitTrianglesByChunk(projected, heights)) {
+      const mesh = buildShadowTrianglesMesh(part.verts, part.heights);
       if (!mesh) continue;
       mesh.userData.elevatedShadow = true;
       mesh.userData.noOcclusion = true;
@@ -531,6 +570,22 @@ function buildSceneShadowField(desc: PreviewSceneDescriptor, groundAt: GroundHei
 }
 
 /**
+ * 今の太陽で判定する影の場（影の中の車両・人物を暗くする。visual_update_daytime_tokyo_spec §10.6）
+ * 建物・橋脚は柱、高架の床版・高架歩道は宙に浮いた板として登録し、太陽が動いても作り直さない。
+ * @param desc シーン記述子
+ * @param groundAt 地面の高さ
+ * @returns 影の場（今の太陽 getLiveSun を参照する）
+ */
+function buildSceneSunShadowField(desc: PreviewSceneDescriptor, groundAt: GroundHeightFn): ShadowField {
+  const casters = desc.proceduralEnv.buildings.flatMap(buildingShadowCasters);
+  casters.push(...viaductPillarShadowCasters(desc.viaductPillars ?? []));
+  for (const verts of [desc.roadVertices, desc.sidewalkVertices]) {
+    casters.push(...elevatedTriangleCasters(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT));
+  }
+  return createSunShadowField(casters, getLiveSun());
+}
+
+/**
  * 影を貼る地面の高さ（地形と地上の車道・歩道の上面の高い方。高架の床版は含まない）
  * @param project マッププロジェクト
  * @returns 地面の高さ
@@ -576,6 +631,8 @@ interface ChunkEnvBucket {
   flags: FlagPlacement[];
   /** 点字ブロック（Phase 7 フィードバック） */
   tactile: TactileTile[];
+  /** 道路沿いの街灯（§10.8） */
+  streetLights: StreetLightPlacement[];
 }
 
 const CHUNK_SIZE_METERS = 200;
@@ -618,6 +675,7 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
       entrances: [],
       flags: [],
       tactile: [],
+      streetLights: [],
     };
     buckets.set(key, b);
   }
@@ -638,12 +696,14 @@ function toChunkIdx(coord: number): number {
  * @param env 環境記述子
  * @param dressing のぼり旗・日除け（描かなければ undefined）
  * @param tactile 点字ブロック
+ * @param streetLights 道路沿いの街灯
  * @returns チャンクバケット辞書
  */
 function splitEnvByChunk(
   env: PreviewSceneDescriptor['proceduralEnv'],
   dressing?: StreetDressingPlan,
   tactile: readonly TactileTile[] = [],
+  streetLights: readonly StreetLightPlacement[] = [],
 ): Map<string, ChunkEnvBucket> {
   const buckets = new Map<string, ChunkEnvBucket>();
   for (const b of env.buildings) getOrCreateChunkBucket(buckets, b.cx, b.cy).buildings.push(b);
@@ -659,6 +719,23 @@ function splitEnvByChunk(
     getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).parkTrees.push(t);
   for (const rw of env.retainingWalls)
     getOrCreateChunkBucket(buckets, toChunkIdx(rw.x0), toChunkIdx(rw.y0)).retainingWalls.push(rw);
+  splitDressingByChunk(buckets, dressing, tactile, streetLights);
+  return buckets;
+}
+
+/**
+ * 沿道の飾り（のぼり旗・日除け・点字ブロック・街灯）をチャンクのバケットへ振り分ける
+ * @param buckets チャンクバケット辞書
+ * @param dressing のぼり旗・日除け（描かなければ undefined）
+ * @param tactile 点字ブロック
+ * @param streetLights 道路沿いの街灯
+ */
+function splitDressingByChunk(
+  buckets: Map<string, ChunkEnvBucket>,
+  dressing: StreetDressingPlan | undefined,
+  tactile: readonly TactileTile[],
+  streetLights: readonly StreetLightPlacement[],
+): void {
   dressing?.awnings.forEach((a, i) => {
     const bucket = getOrCreateChunkBucket(buckets, toChunkIdx(a.x), toChunkIdx(a.y));
     bucket.awnings.push(a);
@@ -668,7 +745,7 @@ function splitEnvByChunk(
   for (const f of dressing?.flags ?? [])
     getOrCreateChunkBucket(buckets, toChunkIdx(f.x), toChunkIdx(f.y)).flags.push(f);
   for (const t of tactile) getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).tactile.push(t);
-  return buckets;
+  for (const l of streetLights) getOrCreateChunkBucket(buckets, toChunkIdx(l.x), toChunkIdx(l.y)).streetLights.push(l);
 }
 
 /** チャンク構築に使う共有アセット */
@@ -753,7 +830,9 @@ function buildChunkGrassGroup(
         assets.windUniform,
       ),
     );
-    const subShadow = markNoOcclusion(buildGrassShadowMesh(list, GRASS_WIDTH_METERS, GRASS_HEIGHT_METERS));
+    const subShadow = markNoOcclusion(
+      buildGrassShadowMesh(list, GRASS_WIDTH_METERS, GRASS_HEIGHT_METERS, Number.POSITIVE_INFINITY, assets.groundAt),
+    );
     if (subGrass) grassGroup.add(subGrass);
     if (subShadow) grassGroup.add(subShadow);
     subCells.push({ centerX, centerY, grass: subGrass, shadow: subShadow });
@@ -772,7 +851,10 @@ function buildChunkParkTrees(
   assets: ChunkEnvAssets,
 ): Array<THREE.Object3D | null> {
   if (!assets.parkTrees) return [];
-  return [buildParkTreeShadowMesh(trees), buildParkTreeMesh(trees, assets.windUniform, assets.shadowField)];
+  return [
+    buildParkTreeShadowMesh(trees, assets.groundAt),
+    buildParkTreeMesh(trees, assets.windUniform, assets.shadowField),
+  ];
 }
 
 /**
@@ -785,6 +867,7 @@ function withDressingCasters(buildingCasters: ShadowCaster[], bucket: ChunkEnvBu
   const casters = [...buildingCasters];
   for (const a of bucket.awnings) casters.push(awningShadowCaster(a));
   for (const f of bucket.flags) casters.push(...flagShadowCasters(f));
+  for (const l of bucket.streetLights) casters.push(...streetLightShadowCasters(l));
   return casters;
 }
 
@@ -802,22 +885,23 @@ function buildChunkEnvGroup(
 ): V3ChunkRenderEntry {
   const { meta, tex, plazaTex, windUniform, groundAt } = assets;
   const group = entry.group;
+  const roofs = buildProceduralRoofsMesh(
+    bucket.buildings,
+    meta,
+    tex,
+    assets.rooftop
+      ? planChunkRooftops(
+          bucket.buildings,
+          assets.rooftop.biomeAt,
+          assets.rooftop.triangleBudget,
+          assets.rooftop.parapets,
+        )
+      : undefined,
+  );
   const candidates: Array<THREE.Object3D | null> = [
     buildProceduralBuildingsMesh(bucket.buildings, meta, tex, { roofFinish: Boolean(assets.rooftop) }),
     buildProceduralBuildingsXrayCapsMesh(bucket.buildings),
-    buildProceduralRoofsMesh(
-      bucket.buildings,
-      meta,
-      tex,
-      assets.rooftop
-        ? planChunkRooftops(
-            bucket.buildings,
-            assets.rooftop.biomeAt,
-            assets.rooftop.triangleBudget,
-            assets.rooftop.parapets,
-          )
-        : undefined,
-    ),
+    roofs,
     markNoOcclusion(buildParkPadsMesh(bucket.parkPads, assets.surface)),
     markNoOcclusion(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface)),
     markNoOcclusion(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
@@ -830,21 +914,15 @@ function buildChunkEnvGroup(
     water.wallMesh,
     buildRetainingWallsMesh(bucket.retainingWalls, meta, tex),
   );
-  const buildingCasters = bucket.buildings.flatMap(buildingShadowCasters);
-  if (assets.footprintAo) {
-    // 建物の足元の接地 AO 帯（影と同じ描画順で影より先に追加する。visual_update_daytime_tokyo_spec §3.4）
-    const ao = markNoOcclusion(buildFootprintAoMesh(buildingCasters, groundAt));
-    if (ao) ao.name = 'footprintAo';
-    candidates.push(ao);
-  }
-  // 建物の投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
-  candidates.push(markNoOcclusion(buildShadowCastersMesh(withDressingCasters(buildingCasters, bucket), groundAt)));
+  candidates.push(...buildChunkShadowMeshes(bucket, assets, roofs));
   // 窓ガラスの照り返し（チャンクごとに 1 メッシュ。visual_update_daytime_tokyo_spec §7.3）
   if (assets.glassGlare) candidates.push(buildGlassGlareMesh(bucket.buildings, groundAt));
   candidates.push(...buildChunkParkTrees(bucket.parkTrees, assets));
   // のぼり旗・日除け（チャンクごとに静的メッシュ 1 つと旗の布の InstancedMesh 1 つ。§9.2）
   candidates.push(
-    markNoOcclusion(buildAwningAndPoleMesh(bucket.awnings, bucket.flags, bucket.tactile, bucket.entrances)),
+    markNoOcclusion(
+      buildAwningAndPoleMesh(bucket.awnings, bucket.flags, bucket.tactile, bucket.entrances, bucket.streetLights),
+    ),
   );
   candidates.push(markNoOcclusion(buildFlagClothMesh(bucket.flags, windUniform)));
   const builtGrass = buildChunkGrassGroup(bucket.grassClumps, assets);
@@ -860,6 +938,35 @@ function buildChunkEnvGroup(
     if (obj) group.add(obj);
   }
   return entry;
+}
+
+/**
+ * チャンクの影のメッシュ（足元の AO 帯・建物と配置物の投影影・屋上設備とパラペットの影）
+ * @param bucket チャンクバケット
+ * @param assets 共有アセット
+ * @param roofs 屋根メッシュ（屋上の影を userData.rooftopShadows に持つ）
+ * @returns メッシュの候補
+ */
+function buildChunkShadowMeshes(
+  bucket: ChunkEnvBucket,
+  assets: ChunkEnvAssets,
+  roofs: THREE.Mesh | null,
+): Array<THREE.Object3D | null> {
+  const { groundAt } = assets;
+  const out: Array<THREE.Object3D | null> = [];
+  const buildingCasters = bucket.buildings.flatMap(buildingShadowCasters);
+  if (assets.footprintAo) {
+    // 建物の足元の接地 AO 帯（影と同じ描画順で影より先に追加する。visual_update_daytime_tokyo_spec §3.4）
+    const ao = markNoOcclusion(buildFootprintAoMesh(buildingCasters, groundAt));
+    if (ao) ao.name = 'footprintAo';
+    out.push(ao);
+  }
+  // 建物の投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
+  out.push(markNoOcclusion(buildShadowCastersMesh(withDressingCasters(buildingCasters, bucket), groundAt)));
+  // 屋上設備・パラペットの影（屋上設備のあるチャンクだけ 1 メッシュ。今の太陽へずらす。visual_update_daytime_tokyo_spec §10.6）
+  const rooftopShadows = roofs?.userData.rooftopShadows as RooftopShadow[] | undefined;
+  if (rooftopShadows) out.push(markNoOcclusion(buildRooftopShadowMesh(rooftopShadows)));
+  return out;
 }
 
 /**
@@ -900,6 +1007,7 @@ async function maybeYieldToMain(state: { sliceStart: number }): Promise<void> {
  * @param extra.parkTrees 公園の木を描くか
  * @param extra.streetDressing のぼり旗・日除けの配置（描かなければ undefined）
  * @param extra.tactile 点字ブロック（地形セルの無いマップは undefined）
+ * @param extra.streetLights 道路沿いの街灯
  */
 async function addProceduralEnvironment(
   worldGroup: THREE.Group,
@@ -916,6 +1024,7 @@ async function addProceduralEnvironment(
     parkTrees?: boolean;
     streetDressing?: StreetDressingPlan;
     tactile?: TactileTile[];
+    streetLights?: StreetLightPlacement[];
   } = {},
 ): Promise<void> {
   const { surface } = extra;
@@ -935,7 +1044,7 @@ async function addProceduralEnvironment(
     glassGlare: extra.glassGlare ?? false,
     parkTrees: extra.parkTrees ?? false,
   };
-  const buckets = splitEnvByChunk(env, extra.streetDressing, extra.tactile);
+  const buckets = splitEnvByChunk(env, extra.streetDressing, extra.tactile, extra.streetLights);
   for (const bucket of buckets.values()) {
     const entry = ensureChunkEntry(chunkEntries, worldGroup, bucket.cx, bucket.cy);
     buildChunkEnvGroup(bucket, assets, entry);
@@ -1004,184 +1113,6 @@ function addPickupMarkers(worldGroup: THREE.Group, markers: PreviewSceneDescript
   }
 }
 
-interface ProtoSubMesh {
-  geometry: THREE.BufferGeometry;
-  material: THREE.Material | THREE.Material[];
-  localMatrix: THREE.Matrix4;
-  castShadow: boolean;
-  receiveShadow: boolean;
-}
-
-interface PrototypeInfo {
-  subMeshes: ProtoSubMesh[];
-  localBox: THREE.Box3;
-}
-
-/**
- * ロード済みモデルプロトタイプから各サブメッシュのローカル変換行列とローカル外接箱を抽出する
- * @param proto モデルプロトタイプ
- * @returns サブメッシュ一覧とローカル外接箱
- */
-function extractPrototypeInfo(proto: THREE.Object3D): PrototypeInfo {
-  proto.updateMatrixWorld(true);
-  const invRoot = new THREE.Matrix4().copy(proto.matrixWorld).invert();
-  const subMeshes: ProtoSubMesh[] = [];
-  const localBox = new THREE.Box3();
-  const subBox = new THREE.Box3();
-  proto.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.geometry) return;
-    const localMatrix = new THREE.Matrix4().multiplyMatrices(invRoot, mesh.matrixWorld);
-    subMeshes.push({
-      geometry: mesh.geometry,
-      material: mesh.material,
-      localMatrix,
-      castShadow: mesh.castShadow,
-      receiveShadow: mesh.receiveShadow,
-    });
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-    if (mesh.geometry.boundingBox) {
-      subBox.copy(mesh.geometry.boundingBox).applyMatrix4(localMatrix);
-      localBox.union(subBox);
-    }
-  });
-  return { subMeshes, localBox };
-}
-
-/**
- * チャンク内の同一モデルインスタンス群を InstancedMesh として構築し、影キャスターを収集する
- * @param items 同一チャンク・同一モデルパスの配置配列
- * @param protoInfo プロトタイプ情報
- * @param chunkGroup 追加先チャンクグループ
- * @param casters 影キャスター出力先配列
- */
-function appendChunkModelInstancedMeshes(
-  items: PreviewSceneDescriptor['modelInstances'],
-  protoInfo: PrototypeInfo,
-  chunkGroup: THREE.Group,
-  casters: Array<ReturnType<typeof computeModelShadowCaster>>,
-): void {
-  const count = items.length;
-  if (count === 0 || protoInfo.subMeshes.length === 0) return;
-
-  const instMatrices: THREE.Matrix4[] = new Array(count);
-  const dummy = new THREE.Object3D();
-  const worldBox = new THREE.Box3();
-  const hasBox = !protoInfo.localBox.isEmpty();
-
-  for (let i = 0; i < count; i++) {
-    const inst = items[i];
-    dummy.position.set(inst.x, inst.z, inst.y);
-    dummy.rotation.set(0, inst.rotationRad, 0);
-    dummy.scale.setScalar(inst.scale);
-    dummy.updateMatrix();
-    instMatrices[i] = dummy.matrix.clone();
-    if (hasBox) {
-      worldBox.copy(protoInfo.localBox).applyMatrix4(dummy.matrix);
-      casters.push({
-        polygon: [
-          [worldBox.min.x, worldBox.min.z],
-          [worldBox.max.x, worldBox.min.z],
-          [worldBox.max.x, worldBox.max.z],
-          [worldBox.min.x, worldBox.max.z],
-        ],
-        height: Math.max(0, worldBox.max.y - inst.z),
-      });
-    }
-  }
-
-  const combined = new THREE.Matrix4();
-  for (const sub of protoInfo.subMeshes) {
-    const instMesh = new THREE.InstancedMesh(sub.geometry, sub.material, count);
-    instMesh.castShadow = sub.castShadow;
-    instMesh.receiveShadow = sub.receiveShadow;
-    for (let i = 0; i < count; i++) {
-      combined.multiplyMatrices(instMatrices[i], sub.localMatrix);
-      instMesh.setMatrixAt(i, combined);
-    }
-    instMesh.instanceMatrix.needsUpdate = true;
-    instMesh.computeBoundingSphere();
-    chunkGroup.add(instMesh);
-  }
-}
-
-/**
- * モデル配置を (cx, cy, modelPath) ごとにグルーピングする
- * @param instances モデル配置配列
- * @returns グルーピングされたバケット一覧
- */
-function groupInstancesByChunkAndModel(instances: PreviewSceneDescriptor['modelInstances']): Array<{
-  cx: number;
-  cy: number;
-  modelPath: string;
-  items: PreviewSceneDescriptor['modelInstances'];
-}> {
-  const buckets = new Map<
-    string,
-    { cx: number; cy: number; modelPath: string; items: PreviewSceneDescriptor['modelInstances'] }
-  >();
-  for (const inst of instances) {
-    const cx = toChunkIdx(inst.x);
-    const cy = toChunkIdx(inst.y);
-    const key = `${cx},${cy}|${inst.modelPath}`;
-    let b = buckets.get(key);
-    if (!b) {
-      b = { cx, cy, modelPath: inst.modelPath, items: [] };
-      buckets.set(key, b);
-    }
-    b.items.push(inst);
-  }
-  return Array.from(buckets.values());
-}
-
-/**
- * 正規化済み 3D モデル（建物・街灯・自販機・信号機・施設）をチャンク別に InstancedMesh で配置する
- * @param worldGroup 追加先
- * @param instances モデルの配置
- * @param groundAt 地面の高さ（影を貼る面）
- * @param chunkEntries チャンクエントリ辞書
- * @param loadProto プロトタイプ読み込み関数
- */
-async function addModelInstances(
-  worldGroup: THREE.Group,
-  instances: PreviewSceneDescriptor['modelInstances'],
-  groundAt: GroundHeightFn,
-  chunkEntries: Map<string, V3ChunkRenderEntry>,
-  loadProto: (modelPath: string) => Promise<THREE.Object3D> = loadV3ModelPrototype,
-): Promise<void> {
-  if (instances.length === 0) return;
-
-  const uniquePaths = Array.from(new Set(instances.map((i) => i.modelPath)));
-  const protoInfos = new Map<string, PrototypeInfo>();
-  await Promise.all(
-    uniquePaths.map(async (modelPath) => {
-      const proto = await loadProto(modelPath);
-      protoInfos.set(modelPath, extractPrototypeInfo(proto));
-    }),
-  );
-
-  const chunkCasters = new Map<string, Array<ReturnType<typeof computeModelShadowCaster>>>();
-  for (const b of groupInstancesByChunkAndModel(instances)) {
-    const info = protoInfos.get(b.modelPath);
-    if (!info) continue;
-    const chunkEntry = ensureChunkEntry(chunkEntries, worldGroup, b.cx, b.cy);
-    const casterKey = `${b.cx},${b.cy}`;
-    let list = chunkCasters.get(casterKey);
-    if (!list) {
-      list = [];
-      chunkCasters.set(casterKey, list);
-    }
-    appendChunkModelInstancedMeshes(b.items, info, chunkEntry.group, list);
-  }
-
-  // 配置オブジェクト（街灯・自販機・信号機など）の投影シャドウをチャンクごとに構築
-  for (const [key, casters] of chunkCasters.entries()) {
-    const [cxStr, cyStr] = key.split(',');
-    const shadow = markNoOcclusion(buildShadowCastersMesh(casters, groundAt));
-    if (shadow) ensureChunkEntry(chunkEntries, worldGroup, Number(cxStr), Number(cyStr)).group.add(shadow);
-  }
-}
-
 /**
  * 位置を持つ物をチャンクごとの一覧に足す
  * @param byChunk チャンクの鍵 → 一覧
@@ -1222,7 +1153,43 @@ function addTrafficSignals(
   const lights = new TrafficSignalLights(poles);
   lights.update(0);
   worldGroup.add(markNoOcclusion(lights.mesh));
+  // 灯りが照らす路面の光（§10.12。強さは灯りの強さ）
+  worldGroup.add(markNoOcclusion(lights.glowMesh));
   worldGroup.userData.trafficSignalLights = lights;
+}
+
+/**
+ * 航空障害灯（§5.3）と、ネオン看板・街灯の光（§10.3）を置く
+ * @param worldGroup ワールド
+ * @param project マップ
+ * @param buildings 全建物
+ * @param groundAt 地面の高さ
+ * @param options シーン構築の指定
+ * @param streetLights 道路沿いの街灯（§10.8）
+ */
+function addSceneLights(
+  worldGroup: THREE.Group,
+  project: MapProject,
+  buildings: PreviewSceneDescriptor['proceduralEnv']['buildings'],
+  groundAt: GroundHeightFn,
+  options: PopulateV3SceneOptions,
+  streetLights: readonly StreetLightPlacement[],
+): void {
+  if (options.rooftop?.aviationLights) {
+    // ヘリポートは屋上設備を描くときだけ置かれる
+    addAviationLights(worldGroup, buildings, options.rooftop.equipment ? createBiomeLookup(project) : null);
+  }
+  if (!options.nightLights) return;
+  // 屋上広告塔は屋上設備を描くときだけ置かれる
+  const biomeAt = options.rooftop?.equipment ? createBiomeLookup(project) : null;
+  // 道路沿いの街灯の光・窓明かりのこぼれ光・店舗の 1 階の明かりも同じメッシュへ（§10.8・§10.10・§10.11）
+  // 店先の明かりは日除けを描くなら日除けの下、描かないなら入口の前（§10.11）
+  const front = getProjectStreetFront(project);
+  addNightGlow(worldGroup, project, buildings, groundAt, biomeAt, {
+    streetLights,
+    windowSpill: true,
+    shopFront: { awnings: front.awnings, entrances: front.entrances, underAwnings: options.streetDressing === true },
+  });
 }
 
 /**
@@ -1230,12 +1197,14 @@ function addTrafficSignals(
  * @param project マッププロジェクト
  * @param options シーン構築の指定
  * @param groundAt 地面の高さ
+ * @param streetLights 道路沿いの街灯（§10.8）
  * @returns 追加の指定
  */
 function proceduralEnvExtra(
   project: MapProject,
   options: PopulateV3SceneOptions,
   groundAt: GroundHeightFn,
+  streetLights: StreetLightPlacement[],
 ): Parameters<typeof addProceduralEnvironment>[6] {
   // 地形セルのあるマップでだけ地形・歩道の範囲が求まる
   const hasCells = project.terrainCells.length > 0;
@@ -1254,6 +1223,7 @@ function proceduralEnvExtra(
     streetDressing: options.streetDressing && hasCells ? getProjectStreetFront(project) : undefined,
     // 点字ブロックは歩道の一部として常に描く（静的メッシュで日除けと同じドローコール）
     tactile: hasCells ? planTactilePaving(project, getProjectRoadSurfaces(project), groundAt) : undefined,
+    streetLights,
   };
 }
 
@@ -1285,13 +1255,11 @@ function collectSceneCrowRoosts(
  * 実ゲーム (GameApp) と実ゲームプレビュー (V3PreviewRunner) で完全に同一の描画結果を生成する。
  * @param worldGroup 構築先（既存の子は取り除く）
  * @param project マッププロジェクト
- * @param manifest アセットマニフェスト
  * @param options アイテム配置マーカーを描くか等
  */
 export async function populateV3SceneGroup(
   worldGroup: THREE.Group,
   project: MapProject,
-  manifest: AssetManifest,
   options: PopulateV3SceneOptions = {},
 ): Promise<void> {
   while (worldGroup.children.length > 0) {
@@ -1299,16 +1267,20 @@ export async function populateV3SceneGroup(
   }
   const sliceState = { sliceStart: performance.now() };
   const chunkEntries = new Map<string, V3ChunkRenderEntry>();
-  const desc = buildPreviewSceneDescriptor(project, manifest);
+  const desc = buildPreviewSceneDescriptor(project);
   await maybeYieldToMain(sliceState);
   addTerrainMeshes(worldGroup, desc.terrainVertices, project.spec.chunksX, chunkEntries);
   await maybeYieldToMain(sliceState);
-  addRoadLayers(worldGroup, desc, chunkEntries, options.roadSurface ?? {});
-  await maybeYieldToMain(sliceState);
   const groundAt = createShadowGroundFn(project);
+  addRoadLayers(worldGroup, desc, chunkEntries, options.roadSurface ?? {}, groundAt);
+  await maybeYieldToMain(sliceState);
+  // 道路沿いの街灯（歩道の高さは地形セルのあるマップでだけ求まる。§10.8）
+  const streetLights =
+    options.streetLights && project.terrainCells.length > 0 ? planStreetLights(project, groundAt) : [];
   addElevatedShadows(worldGroup, desc, groundAt, chunkEntries);
+  // 草・公園の木の影の中の暗さは固定の太陽で焼き、車両・人物の減光は今の太陽で判定する（§10.6）
   const shadowField = buildSceneShadowField(desc, groundAt);
-  worldGroup.userData.shadowField = shadowField;
+  worldGroup.userData.shadowField = buildSceneSunShadowField(desc, groundAt);
   // 高架下の車両・人物を暗くする判定（visual_update_daytime_tokyo_spec §7.5）
   worldGroup.userData.underDeckField = createUnderDeckField(desc.viaductDecks);
   await maybeYieldToMain(sliceState);
@@ -1319,19 +1291,17 @@ export async function populateV3SceneGroup(
     shadowField,
     chunkEntries,
     sliceState,
-    proceduralEnvExtra(project, options, groundAt),
+    proceduralEnvExtra(project, options, groundAt, streetLights),
   );
-  if (options.rooftop?.aviationLights) addAviationLights(worldGroup, desc.proceduralEnv.buildings);
+  addSceneLights(worldGroup, project, desc.proceduralEnv.buildings, groundAt, options, streetLights);
   if (options.crowRoosts) {
     worldGroup.userData.crowRoostCandidates = collectSceneCrowRoosts(project, desc.proceduralEnv.buildings, groundAt);
+    if (project.terrainCells.length > 0) {
+      worldGroup.userData.crowPerchAt = createCrowPerchFn(groundAt, getProjectRoadSurfaces(project));
+    }
   }
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
-  // 日本の信号機を描くなら従来の信号機のモデルは置かない
-  const models = options.japaneseSignals
-    ? desc.modelInstances.filter((m) => m.assetId !== TRAFFIC_LIGHT_ASSET_ID)
-    : desc.modelInstances;
-  await addModelInstances(worldGroup, models, groundAt, chunkEntries, options.loadModelPrototype);
-  if (options.japaneseSignals) addTrafficSignals(worldGroup, project, groundAt, chunkEntries);
+  addTrafficSignals(worldGroup, project, groundAt, chunkEntries);
   // 工事現場のカラーコーン・バリケードは車両で吹き飛ばせる配置物として KnockablePropRenderer が描く
   addWorldBorderWalls(worldGroup, project);
   worldGroup.userData.v3ChunkEntries = Array.from(chunkEntries.values());

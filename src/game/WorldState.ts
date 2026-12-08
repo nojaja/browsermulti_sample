@@ -795,7 +795,7 @@ export class WorldState implements IWorldState {
    */
   private processFootMovement(p: PlayerEntity, input: PlayerInputState, dt: number): void {
     const isCameraPan = (input.actions & InputAction.CAMERA_PAN) !== 0;
-    const startGroundZ = this.getGroundElevationAt(p.x, p.y);
+    const startGroundZ = this.getGroundElevationAt(p.x, p.y, p.z);
     const isGrounded = p.z <= startGroundZ + 0.05 && p.vz <= 0;
 
     if (!isCameraPan) {

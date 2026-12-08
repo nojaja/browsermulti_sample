@@ -7,12 +7,14 @@ import {
   CLOUD_NOISE_SIZE,
   CLOUD_SHADOW_DEPTH,
   cloudOffsetAt,
+  cloudStrengthForTimeOfDay,
   dappleSwayAt,
 } from '../domain/placement/cloudShadow';
 import { GLARE_OPACITY_MAX, GLARE_OPACITY_MIN } from '../domain/placement/glassGlare';
 import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
 import type { UnderDeckField } from '../domain/road/viaductShade';
 import type { MapProject } from '../domain/schema/mapSchema';
+import { FIXED_SUN } from '../domain/vfx/sunPath';
 import {
   buildGlassGlareMesh,
   GLARE_RENDER_ORDER,
@@ -20,6 +22,7 @@ import {
   setGlassGlareTimeOfDay,
 } from '../src/map/GlassGlareMesh';
 import { attachSeeThroughShader, createSeeThroughUniforms } from '../src/map/SeeThroughShader';
+import { getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import {
   applyWorldLightToGroup,
@@ -104,12 +107,12 @@ describe('雲の影・木漏れ日のシェーダ（visual_update_daytime_tokyo_
     ['night', 0],
   ])('ユニフォームの更新: 雲の流れ・葉の揺れ・時間帯の強さ（%s → 深さ %d）', (tod, depth) => {
     const u = getWorldLightUniforms();
-    updateWorldLightUniforms(u, 123.4, tod);
+    updateWorldLightUniforms(u, 123.4, cloudStrengthForTimeOfDay(tod));
     expect(u.uCloudOffset.value.x).toBeCloseTo(cloudOffsetAt(123.4, 'x'), 5);
     expect(u.uCloudOffset.value.y).toBeCloseTo(cloudOffsetAt(123.4, 'y'), 5);
     expect(u.uDappleSway.value.x).toBeCloseTo(dappleSwayAt(123.4, 'x'), 6);
     expect(u.uCloudDepth.value).toBeCloseTo(depth, 6);
-    updateWorldLightUniforms(u, 0, 'noon');
+    updateWorldLightUniforms(u, 0, 1);
   });
 
   it('シェーダの式はドメインと同じ定数を使う', () => {
@@ -190,9 +193,15 @@ describe('窓ガラスの照り返しの描画（§7.3）', () => {
     );
     expect(mesh).toBeInstanceOf(THREE.Mesh);
     const pos = mesh!.geometry.getAttribute('position');
-    // 2 棟 × 太陽側の 2 面 × 6 階 × 2 三角形
-    expect(pos.count).toBe(2 * 2 * 6 * 6);
+    // 2 棟 × 全ての 4 面 × 6 階 × 2 三角形（時刻で光る面が変わる。§10.6）
+    expect(pos.count).toBe(2 * 4 * 6 * 6);
     expect(pos.getY(0)).toBeGreaterThan(2);
+    // 頂点は壁の上の点、属性 glare = (窓の帯の高さ, 外向き法線 X, Y)。境界球は最大の影の長さだけ広げる
+    const glare = mesh!.geometry.getAttribute('glare');
+    expect(glare.itemSize).toBe(3);
+    expect(glare.getX(0)).toBeGreaterThan(0);
+    expect(Math.hypot(glare.getY(0), glare.getZ(0))).toBeCloseTo(1, 6);
+    expect(mesh!.geometry.boundingSphere!.radius).toBeGreaterThan(30);
     const col = mesh!.geometry.getAttribute('color');
     expect(col.itemSize).toBe(4);
     expect(col.getW(0)).toBeGreaterThanOrEqual(GLARE_OPACITY_MIN);
@@ -229,9 +238,11 @@ describe('ゲーム本体・実ゲームプレビュー・エディタの配線�
     expect(game).toContain('setUnderDeckField(');
     expect(game).toContain('setCloudShade(worldLight.cloudShadows ? this.actorCloudShade : null)');
     expect(game).toContain(
-      'updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.worldLightTod)',
+      'updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.cloudStrength)',
     );
-    expect(game).toContain('setGlassGlareTimeOfDay(tod)');
+    // 照り返しの強さは時刻の見た目の共有の反映で設定する（§10.1）
+    expect(game).toContain('applyDayLookToShared(');
+    expect(fs.readFileSync('src/engine/DayLook.ts', 'utf8')).toContain('setGlassGlareStrength(look.cloudStrength)');
   });
 
   it.each([
@@ -251,12 +262,7 @@ describe('v3 シーンへの組み込み（§7.3・§7.5）', () => {
   it('shibuya: 照り返し・高架下の判定が入り（桁の縞は入れない）、照り返しは指定で切り替わる', async () => {
     const project = JSON.parse(fs.readFileSync('assets/map/v3/shibuya.json', 'utf8')) as MapProject;
     const group = new THREE.Group();
-    await populateV3SceneGroup(
-      group,
-      project,
-      { version: '1.0', items: {} },
-      { includePickupMarkers: false, glassGlare: true },
-    );
+    await populateV3SceneGroup(group, project, { includePickupMarkers: false, glassGlare: true });
     const names = new Map<string, number>();
     group.traverse((o) => {
       if (o.name) names.set(o.name, (names.get(o.name) ?? 0) + 1);
@@ -269,11 +275,36 @@ describe('v3 シーンへの組み込み（§7.3・§7.5）', () => {
     expect(field.segmentCount).toBeGreaterThan(0);
 
     const off = new THREE.Group();
-    await populateV3SceneGroup(off, project, { version: '1.0', items: {} }, { includePickupMarkers: false });
+    await populateV3SceneGroup(off, project, { includePickupMarkers: false });
     let glare = 0;
     off.traverse((o) => {
       if (o.name === 'glassGlare') glare++;
     });
     expect(glare).toBe(0);
   }, 180000);
+});
+
+describe('照り返しを時刻で動かすシェーダ（§10.6）', () => {
+  it('頂点を今の太陽の影の向きを壁で鏡映した向きへずらし、太陽側の壁だけ光らせる（共有 uniform）', () => {
+    const mat = getGlassGlareMaterial();
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',
+      fragmentShader: '#include <common>\nvoid main() {\n#include <color_fragment>\n}',
+    };
+    mat.onBeforeCompile(shader as never, {} as never);
+    expect(shader.vertexShader).toContain('attribute vec3 glare;');
+    expect(shader.vertexShader).toContain('reflect');
+    expect(shader.vertexShader).toContain('smoothstep(0.25, 0.45');
+    expect(shader.fragmentShader).toContain('diffuseColor.a *= vGlareFacing');
+    const u = getSunShadowUniforms();
+    expect(shader.uniforms.uSunDir).toBe(u.uSunDir);
+    expect(shader.uniforms.uSunLength).toBe(u.uSunLength);
+    expect(shader.uniforms.uSunStrength).toBe(u.uSunStrength);
+    setShadowSun({ dirX: 1, dirY: 0, lengthPerMeter: 2, strength: 0.5 });
+    expect(u.uSunDir.value.x).toBe(1);
+    expect(u.uSunLength.value).toBe(2);
+    expect(u.uSunStrength.value).toBe(0.5);
+    setShadowSun(FIXED_SUN);
+  });
 });

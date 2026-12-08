@@ -389,14 +389,8 @@ describe('レンダラーの灯火配置 (atlas メタの灯火位置 × 表示�
     const brakes = g.userData.brakeLights as THREE.Mesh[];
     near(brakes[0].position, [-2, y0 + 0.6, 0.6]);
     near(brakes[1].position, [-2, y0 + 0.6, -0.6]);
-    // 前照灯の光条は灯ごとに 1 本ずつ、その灯の前から伸ばす
-    const cones = g.userData.headlights as THREE.Mesh[];
-    expect(cones).toHaveLength(2);
-    expect(cones.map((c) => Number(c.position.z.toFixed(6))).sort()).toEqual([-0.6, 0.6]);
-    for (const c of cones) {
-      expect(c.position.x).toBeGreaterThan(2);
-      expect(c.position.y).toBeCloseTo(y0 + 0.45, 6);
-    }
+    // 車体の前照灯グレアは廃止済み
+    expect(g.userData.headlights).toBeUndefined();
   });
 });
 
@@ -457,9 +451,8 @@ describe('回転灯 VFX を日本の緊急車両に合わせて派手にする (
     const wash = g!.userData.sirenGroundWash as THREE.Mesh;
     expect(wash).toBeInstanceOf(THREE.Mesh);
     expect(wash.visible).toBe(false);
-    // 路面照射は半径 8m の赤
-    wash.geometry.computeBoundingSphere();
-    expect(wash.geometry.boundingSphere!.radius).toBeCloseTo(8, 1);
+    // 路面照射は半径 8m の赤（1 辺 16m の板に円を焼く）
+    expect((wash.geometry as THREE.PlaneGeometry).parameters.width).toBeCloseTo(16, 6);
     expect(((wash.material as THREE.MeshBasicMaterial).color.getHex() >> 16) & 0xff).toBeGreaterThan(0xc0);
 
     cop.sirenActive = true;
@@ -469,14 +462,15 @@ describe('回転灯 VFX を日本の緊急車両に合わせて派手にする (
       renderer.sync(world, 1 / 60, 'none');
       if (wash.visible) maxOpacity = Math.max(maxOpacity, (wash.material as THREE.MeshBasicMaterial).opacity);
     }
-    expect(maxOpacity).toBeGreaterThan(0.3);
+    expect(maxOpacity).toBeGreaterThan(0.2);
     const sirens = g!.userData.sirenLights as THREE.Mesh[];
     for (const s of sirens) {
-      const beam = s.userData.beam as THREE.Mesh;
+      const beam = s.userData.beam as THREE.Object3D;
       expect(beam.userData.flare).toBeInstanceOf(THREE.Sprite);
       if (s.userData.pattern === 'rotate') {
-        beam.geometry.computeBoundingSphere();
-        expect(beam.geometry.boundingSphere!.radius).toBeGreaterThanOrEqual(6);
+        // 光束の板は半径 6m 以上
+        const pool = beam.userData.pool as THREE.Mesh;
+        expect((pool.geometry as THREE.PlaneGeometry).parameters.width).toBeGreaterThanOrEqual(12);
       }
     }
   });

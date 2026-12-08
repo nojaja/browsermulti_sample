@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
-import type { AssetManifest, MapProject } from '../domain/schema/mapSchema';
+import type { MapProject } from '../domain/schema/mapSchema';
 import { disposeThreeResources, type ThreeResourceHolder } from '../src/app/GameApp';
 import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
 import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
@@ -12,7 +12,6 @@ import {
   buildProceduralBuildingsMesh,
   buildRetainingWallsMesh,
 } from '../src/map/ProceduralMeshBuilder';
-import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
 import { testMapPath } from './helpers/testMaps';
 
@@ -126,103 +125,6 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
     expect(gMat.vertexColors).toBe(true);
     expect(gMat.alphaTest).toBeCloseTo(0.35, 3);
     expect(gMat.transparent).toBe(false);
-  });
-
-  it('V3SceneBuilder の addModelInstances が位置・回転・スケール・ローカル変換・影キャスター・空プロトタイプを正しく処理すること', async () => {
-    const project: MapProject = {
-      version: '3.0.0',
-      spec: {
-        name: 'Model Unit',
-        description: 'unit',
-        chunksX: 2,
-        chunksY: 1,
-        seed: 5,
-        hasCircularTrain: false,
-        biomes: [{ id: 'suburb', name: 'Suburb' }],
-      },
-      chunkBiomes: {},
-      tileRoles: {},
-      nodes: [],
-      edges: [],
-      zoningAreas: [],
-      terrainCells: [],
-      objects: [
-        { id: 'm1', kind: 'other_asset', assetId: 'lamp', x: 20, y: 30, z: 2, rotationRad: Math.PI / 2 },
-        { id: 'm2', kind: 'other_asset', assetId: 'lamp', x: 40, y: 50, z: 2, rotationRad: 0 },
-        { id: 'm3', kind: 'other_asset', assetId: 'lamp', x: 230, y: 40, z: 0, rotationRad: 0 },
-        { id: 'm_empty', kind: 'other_asset', assetId: 'empty_prop', x: 15, y: 15, z: 0, rotationRad: 0 },
-      ],
-    };
-    const manifest: AssetManifest = {
-      version: '1.0',
-      items: {
-        lamp: {
-          assetId: 'lamp',
-          renderMode: 'mesh_3d',
-          modelPath: 'props/lamp.glb',
-          boundsMeters: [1, 4, 1],
-          spanBlocks: [1, 1],
-          previewColor: '#fff',
-          sourceHash: 'h1',
-        },
-        empty_prop: {
-          assetId: 'empty_prop',
-          renderMode: 'mesh_3d',
-          modelPath: 'props/empty.glb',
-          boundsMeters: [1, 1, 1],
-          spanBlocks: [1, 1],
-          previewColor: '#fff',
-          sourceHash: 'h2',
-        },
-      },
-    };
-    const proto = new THREE.Group();
-    const childMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 4, 1), new THREE.MeshBasicMaterial());
-    childMesh.position.set(0, 2, 0);
-    childMesh.castShadow = true;
-    const nonMesh = new THREE.Object3D();
-    proto.add(childMesh, nonMesh);
-    const emptyProto = new THREE.Group();
-
-    const worldGroup = new THREE.Group();
-    await populateV3SceneGroup(worldGroup, project, manifest, {
-      includePickupMarkers: false,
-      /**
-       * テスト用プロトタイプを返す
-       * @param modelPath モデルパス
-       * @returns プロトタイプ Group
-       */
-      loadModelPrototype: async (modelPath) => (modelPath.includes('empty') ? emptyProto : proto),
-    });
-
-    const instanced: THREE.InstancedMesh[] = [];
-    const regular: THREE.Mesh[] = [];
-    worldGroup.traverse((o) => {
-      if ((o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).geometry === childMesh.geometry) {
-        instanced.push(o as THREE.InstancedMesh);
-      } else if ((o as THREE.Mesh).isMesh && !(o as THREE.InstancedMesh).isInstancedMesh) {
-        regular.push(o as THREE.Mesh);
-      }
-    });
-
-    // チャンク0 (2個) と チャンク1 (1個) の 2 個の InstancedMesh のみ（empty はスキップ）
-    expect(instanced).toHaveLength(2);
-    const counts = instanced.map((m) => m.count).sort((a, b) => a - b);
-    expect(counts).toEqual([1, 2]);
-    const chunk0Inst = instanced.find((m) => m.count === 2)!;
-    expect(chunk0Inst.castShadow).toBe(true);
-    expect(chunk0Inst.boundingSphere).not.toBeNull();
-
-    const mat = new THREE.Matrix4();
-    const pos = new THREE.Vector3();
-    chunk0Inst.getMatrixAt(0, mat);
-    pos.setFromMatrixPosition(mat);
-    expect(pos.x).toBeCloseTo(20, 3);
-    expect(pos.y).toBeCloseTo(4, 3); // inst.z(2) + childMesh.y(2)
-    expect(pos.z).toBeCloseTo(30, 3);
-
-    // 投影シャドウメッシュが構築されていること
-    expect(regular.length).toBeGreaterThanOrEqual(2);
   });
 
   it('SpriteStackRenderer のハザード・弾丸 InstancedMesh が初期値・座標・色・256上限クランプ・非表示遷移を正しく行う', () => {
@@ -357,7 +259,6 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
       projectileSphereSharedMat: THREE.Material;
       smokeMesh: THREE.InstancedMesh;
       smokeMat: THREE.Material;
-      xrayMesh: THREE.Mesh;
       vehicleMeshes: Map<string, THREE.Group>;
       playerMeshes: Map<string, THREE.Group>;
       pedestrianMeshes: Map<string, THREE.Group>;
@@ -398,8 +299,6 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
       vi.spyOn(rAny.projectileSphereSharedMat, 'dispose'),
       vi.spyOn(rAny.smokeMesh.geometry, 'dispose'),
       vi.spyOn(rAny.smokeMat, 'dispose'),
-      vi.spyOn(rAny.xrayMesh.geometry, 'dispose'),
-      vi.spyOn(rAny.xrayMesh.material as THREE.Material, 'dispose'),
       vi.spyOn(pChildMesh!.geometry, 'dispose'),
       vi.spyOn(pChildMesh!.material as THREE.Material, 'dispose'),
       vi.spyOn(pShadow.geometry, 'dispose'),

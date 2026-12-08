@@ -12,8 +12,9 @@
  * 毎フレームの処理は uniform の書き換えだけで、新しいオブジェクトを確保しない。
  */
 import * as THREE from 'three';
+import type { DayBlend } from '../../domain/vfx/dayCycle';
 import type { TimeOfDay } from './LightingShadowSystem';
-import { buildColorGradeLut, COLOR_GRADE_LUT_SIZE, shockImpulseAt } from './PostFxGrade';
+import { blendColorGradeLuts, buildColorGradeLut, COLOR_GRADE_LUT_SIZE, shockImpulseAt } from './PostFxGrade';
 
 /** パイプラインが使う描画器の機能（WebGLRenderer の一部。テストでは代役を渡す） */
 export interface PostFxRendererPort {
@@ -60,6 +61,7 @@ uniform vec4 uShock;
 uniform float uVignette;
 uniform float uLutSize;
 uniform float uBloomStrength;
+uniform vec2 uNightTone;
 varying vec2 vUv;
 
 vec3 sampleScene(vec2 uv) { return texture2D(tScene, uv).rgb; }
@@ -122,6 +124,8 @@ void main() {
 #ifdef BLOOM
   color += texture2D(tBloom, vUv).rgb * uBloomStrength;
 #endif
+  // 夜の色調と露出（x = 露出、y = ガンマ。既定 1, 1。visual_update_daytime_tokyo_spec §10.11）
+  color = pow(max(color * uNightTone.x, vec3(0.0)), vec3(uNightTone.y));
   gl_FragColor = vec4(applyLut(color), 1.0);
   vec2 vc = (vUv - 0.5) * 2.0;
   gl_FragColor.rgb *= 1.0 - uVignette * smoothstep(0.4, 2.0, dot(vc, vc));
@@ -199,6 +203,9 @@ function makePassMaterial(fragmentShader: string, uniforms: Record<string, THREE
   });
 }
 
+/** 時間帯の補間で LUT を書き換える刻み（1/64） */
+const LUT_BLEND_STEPS = 64;
+
 /**
  * HalfFloat の描画先を作る
  * @param depth 深度・ステンシルを持つか
@@ -245,6 +252,8 @@ export class PostFxPipeline {
   private readonly shockWorld = new THREE.Vector3();
   private readonly shockProj = new THREE.Vector3();
   private shockStrength = 0;
+  /** 最後に書いた時間帯の補間（同じなら LUT を書き換えない） */
+  private lutKey = '';
   private shockElapsed = 0;
 
   /**
@@ -283,6 +292,7 @@ export class PostFxPipeline {
         uVignette: { value: VIGNETTE_STRENGTH },
         uLutSize: { value: n },
         uBloomStrength: { value: BLOOM_STRENGTH },
+        uNightTone: { value: new THREE.Vector2(1, 1) },
       },
       depthTest: false,
       depthWrite: false,
@@ -347,6 +357,32 @@ export class PostFxPipeline {
   setTimeOfDay(tod: TimeOfDay): void {
     buildColorGradeLut(tod, this.lutData);
     this.lutTexture.needsUpdate = true;
+    this.lutKey = '';
+  }
+
+  /**
+   * 時間帯の補間に合わせて LUT を混ぜる（visual_update_daytime_tokyo_spec §10.1）。
+   * 割合は 1/64 刻みに丸め、前回と同じなら書き換えない（昼・夜の間は何もしない）
+   * @param blend 時間帯の補間
+   */
+  setDayBlend(blend: DayBlend): void {
+    const step = Math.round(Math.min(1, Math.max(0, blend.t)) * LUT_BLEND_STEPS);
+    let key = `${blend.a}>${blend.b}:${step}`;
+    if (step === 0) key = blend.a;
+    else if (step === LUT_BLEND_STEPS) key = blend.b;
+    if (key === this.lutKey) return;
+    this.lutKey = key;
+    blendColorGradeLuts(blend.a, blend.b, step / LUT_BLEND_STEPS, this.lutData);
+    this.lutTexture.needsUpdate = true;
+  }
+
+  /**
+   * 夜の色調と露出（LUT の前で露出を掛け、ガンマのべき乗で暗部を持ち上げる。visual_update_daytime_tokyo_spec §10.11）
+   * @param exposure 露出（1 = 変えない）
+   * @param gamma べき乗の指数（1 = 変えない。1 未満で暗部が明るくなる）
+   */
+  setNightTone(exposure: number, gamma: number): void {
+    (this.uber.uniforms.uNightTone.value as THREE.Vector2).set(exposure, gamma);
   }
 
   /**

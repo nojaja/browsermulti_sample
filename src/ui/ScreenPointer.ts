@@ -3,11 +3,15 @@
  *
  * - 同じ画面に入っていれば、そのプレイヤーの頭上に下向きの矢印を出す
  * - 画面の外でも、画面に入る手前の距離（画面の大きさの POINTER_NEAR_NDC 倍以内）なら、その方向の画面の端に矢印を出す
+ * - その手前（POINTER_BLEND_START_NDC 倍から POINTER_NEAR_NDC 倍）は、自機の周りを回る通常の矢印を
+ *   距離に合わせて画面の端の位置まで動かす（transition。重ね表示には出さない）
  * - それより遠ければ出さない（自機の周りを回る従来の方向矢印が受け持つ）
  */
 
+import * as THREE from 'three';
+
 /** 矢印の出し方 */
-export type ScreenPointerMode = 'onscreen' | 'edge' | 'far';
+export type ScreenPointerMode = 'onscreen' | 'edge' | 'transition' | 'far';
 
 /** 矢印の位置と向き（画面の座標。px、y は下向き） */
 export interface ScreenPointer {
@@ -16,10 +20,14 @@ export interface ScreenPointer {
   y: number;
   /** 矢印の向き [rad]（画面の座標。0 = 右、π/2 = 下） */
   angleRad: number;
+  /** transition の進み具合（0 = 通常の矢印の位置、1 = 画面の端の位置） */
+  blend: number;
 }
 
 /** 画面の端の矢印を出す範囲（正規化デバイス座標。1 = 画面の端） */
 export const POINTER_NEAR_NDC = 2.2;
+/** 通常の矢印を画面の端へ動かし始める範囲（正規化デバイス座標） */
+export const POINTER_BLEND_START_NDC = 2.5;
 /** 画面の端の矢印を端からこれだけ内側に置く [px] */
 export const POINTER_EDGE_MARGIN_PX = 28;
 /** 頭上の矢印を頭の位置からこれだけ上に置く [px] */
@@ -44,7 +52,7 @@ export function computeScreenPointer(
   out: ScreenPointer,
 ): ScreenPointer {
   const reach = Math.max(Math.abs(ndcX), Math.abs(ndcY));
-  if (behind || !Number.isFinite(reach) || reach > POINTER_NEAR_NDC) {
+  if (behind || !Number.isFinite(reach) || reach > POINTER_BLEND_START_NDC) {
     out.mode = 'far';
     return out;
   }
@@ -53,15 +61,44 @@ export function computeScreenPointer(
     out.x = ((ndcX + 1) / 2) * width;
     out.y = ((1 - ndcY) / 2) * height;
     out.angleRad = Math.PI / 2;
+    out.blend = 1;
     return out;
   }
   const k = 1 / reach;
   const m = POINTER_EDGE_MARGIN_PX;
-  out.mode = 'edge';
+  out.mode = reach > POINTER_NEAR_NDC ? 'transition' : 'edge';
+  out.blend =
+    out.mode === 'transition' ? (POINTER_BLEND_START_NDC - reach) / (POINTER_BLEND_START_NDC - POINTER_NEAR_NDC) : 1;
   out.x = Math.min(width - m, Math.max(m, ((ndcX * k + 1) / 2) * width));
   out.y = Math.min(height - m, Math.max(m, ((1 - ndcY * k) / 2) * height));
   out.angleRad = Math.atan2((-ndcY * height) / 2, (ndcX * width) / 2);
   return out;
+}
+
+const unprojectDir = new THREE.Vector3();
+
+/**
+ * 画面の位置（正規化デバイス座標）を、指定の高さの水平面の点へ戻す（割り当てなし）
+ * @param camera カメラ（行列は更新済み）
+ * @param ndcX 正規化デバイス座標 X
+ * @param ndcY 同 Y（上が +）
+ * @param height 水平面の高さ（Three.js Y）
+ * @param out 書き込み先
+ * @returns 面と交われば true
+ */
+export function unprojectToHeight(
+  camera: THREE.Camera,
+  ndcX: number,
+  ndcY: number,
+  height: number,
+  out: THREE.Vector3,
+): boolean {
+  out.setFromMatrixPosition(camera.matrixWorld);
+  const dir = unprojectDir.set(ndcX, ndcY, 0.5).unproject(camera).sub(out);
+  const t = (height - out.y) / dir.y;
+  if (!Number.isFinite(t) || t <= 0) return false;
+  out.addScaledVector(dir, t);
+  return true;
 }
 
 /**
@@ -94,12 +131,12 @@ export class PlayerPointerOverlay {
   }
 
   /**
-   * 矢印を 1 つ出す（far は出さない）
+   * 矢印を 1 つ出す（far・transition は出さない）
    * @param colorHex 色
    * @param p 位置と向き
    */
   push(colorHex: string, p: ScreenPointer): void {
-    if (p.mode === 'far' || this.used >= this.elements.length) return;
+    if (p.mode === 'far' || p.mode === 'transition' || this.used >= this.elements.length) return;
     const el = this.elements[this.used++];
     // 三角形は下向き（π/2）が基準
     const rot = p.angleRad - Math.PI / 2;

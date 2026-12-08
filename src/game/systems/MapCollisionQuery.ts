@@ -362,21 +362,42 @@ export class MapCollisionQuery {
       }
     }
     if (ws?.viaductBarriers) {
-      for (const b of ws.viaductBarriers) {
-        this.markClearCacheRect(
-          cache,
-          Math.min(b.x0, b.x1) - 0.5,
-          Math.max(b.x0, b.x1) + 0.5,
-          Math.min(b.y0, b.y1) - 0.5,
-          Math.max(b.y0, b.y1) + 0.5,
-          invTs,
-          w,
-          h,
-        );
-      }
+      this.markSegmentsInClearCache(cache, ws.viaductBarriers, invTs, w, h);
+    }
+    if (ws?.retainingWalls) {
+      this.markSegmentsInClearCache(cache, ws.retainingWalls, invTs, w, h);
     }
     this.tileClearCache = cache;
     return cache;
+  }
+
+  /**
+   * 線分群が通るタイル範囲をクリアキャッシュ上で要検査にマークする
+   * @param cache キャッシュ配列
+   * @param segments 線分配列
+   * @param invTs タイルサイズの逆数
+   * @param w マップ幅
+   * @param h マップ高さ
+   */
+  private markSegmentsInClearCache(
+    cache: Uint8Array,
+    segments: ReadonlyArray<{ x0: number; y0: number; x1: number; y1: number }>,
+    invTs: number,
+    w: number,
+    h: number,
+  ): void {
+    for (const s of segments) {
+      this.markClearCacheRect(
+        cache,
+        Math.min(s.x0, s.x1) - 0.5,
+        Math.max(s.x0, s.x1) + 0.5,
+        Math.min(s.y0, s.y1) - 0.5,
+        Math.max(s.y0, s.y1) + 0.5,
+        invTs,
+        w,
+        h,
+      );
+    }
   }
 
   /**
@@ -640,6 +661,60 @@ export class MapCollisionQuery {
   }
 
   /**
+   * 道路ギャップ擁壁のうち指定範囲・高度帯に重なるものを薄い回転矩形として結果配列へ追加する
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @param actorZ 車両の現在 Z 高度
+   * @param result 出力配列
+   */
+  private collectRetainingWallBoxesNear(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    actorZ: number,
+    result: BuildingCollisionBox[],
+  ): void {
+    const walls = this.options.walkSurface?.getRetainingWallsNear?.(minX, maxX, minY, maxY);
+    if (!walls || walls.length === 0) return;
+    const halfThick = 0.15;
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    for (const w of walls) {
+      const dx = w.x1 - w.x0;
+      const dy = w.y1 - w.y0;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq < 1e-6) continue;
+      const t = Math.max(0, Math.min(1, ((cx - w.x0) * dx + (cy - w.y0) * dy) / lenSq));
+      const zb = w.zBottom + ((w.zBottom1 ?? w.zBottom) - w.zBottom) * t;
+      const zt = w.zTop + ((w.zTop1 ?? w.zTop) - w.zTop) * t;
+      if (actorZ < zb - 0.5 || zt <= actorZ + 0.65) continue;
+      const wMinX = Math.min(w.x0, w.x1) - halfThick;
+      const wMaxX = Math.max(w.x0, w.x1) + halfThick;
+      const wMinY = Math.min(w.y0, w.y1) - halfThick;
+      const wMaxY = Math.max(w.y0, w.y1) + halfThick;
+      if (maxX <= wMinX || minX >= wMaxX || maxY <= wMinY || minY >= wMaxY) continue;
+      const len = Math.sqrt(lenSq);
+      const nx = (-dy / len) * halfThick;
+      const ny = (dx / len) * halfThick;
+      result.push({
+        minX: wMinX,
+        maxX: wMaxX,
+        minY: wMinY,
+        maxY: wMaxY,
+        polygon: [
+          [w.x0 - nx, w.y0 - ny],
+          [w.x1 - nx, w.y1 - ny],
+          [w.x1 + nx, w.y1 + ny],
+          [w.x0 + nx, w.y0 + ny],
+        ],
+      });
+    }
+  }
+
+  /**
    * 指定 AABB に重なる有効な連続建物矩形リストおよび高架橋脚矩形を取得する（車両 SAT 当たり判定用）
    * @param minX AABB 最小 X
    * @param maxX AABB 最大 X
@@ -665,6 +740,7 @@ export class MapCollisionQuery {
     });
     if (actorZ !== undefined) {
       this.collectPillarBoxesNear(minX, maxX, minY, maxY, actorZ, result);
+      this.collectRetainingWallBoxesNear(minX, maxX, minY, maxY, actorZ, result);
     }
     return result.length > 0 ? result : EMPTY_BUILDING_BOXES;
   }
@@ -714,6 +790,35 @@ export class MapCollisionQuery {
   }
 
   /**
+   * タイル (tx, ty) 内または境界の地形セル境界に 0.65m を超える不連続な崖段差があるか判定する
+   * @param tx タイルX座標
+   * @param ty タイルY座標
+   * @param ts タイルサイズ [m]
+   * @param terrain v3 地形サーフェス
+   * @returns 不連続な段差があれば true
+   */
+  private hasCliffDropOnTileBoundary(tx: number, ty: number, ts: number, terrain: TerrainSurface): boolean {
+    const x0 = tx * ts;
+    const x1 = (tx + 1) * ts;
+    const y0 = ty * ts;
+    const y1 = (ty + 1) * ts;
+    const mx = x0 + ts * 0.5;
+    const my = y0 + ts * 0.5;
+    const eps = 0.05;
+    // 25m 地形セル境界がタイル内に含まれる場合はその境界を優先検査し、タイル端も併せて確認する
+    const cellX = Math.round(mx / 25) * 25;
+    const cellY = Math.round(my / 25) * 25;
+    const checkX = cellX >= x0 && cellX <= x1 ? cellX : x0;
+    const checkY = cellY >= y0 && cellY <= y1 ? cellY : y0;
+    return (
+      Math.abs(terrain.meshHeightAt(checkX + eps, my) - terrain.meshHeightAt(checkX - eps, my)) > 0.65 ||
+      Math.abs(terrain.meshHeightAt(x1 - eps, my) - terrain.meshHeightAt(x1 + eps, my)) > 0.65 ||
+      Math.abs(terrain.meshHeightAt(mx, checkY + eps) - terrain.meshHeightAt(mx, checkY - eps)) > 0.65 ||
+      Math.abs(terrain.meshHeightAt(mx, y1 - eps) - terrain.meshHeightAt(mx, y1 + eps)) > 0.65
+    );
+  }
+
+  /**
    * v3 地形の崖タイル遮蔽判定（タイルごとに計算結果をキャッシュ）。
    * @param tx タイルX座標
    * @param ty タイルY座標
@@ -736,8 +841,9 @@ export class MapCollisionQuery {
     if (state === 0) {
       const ts = this.map.tileSize;
       const evalRes = terrain.evaluate((tx + 0.5) * ts, (ty + 0.5) * ts);
-      state = evalRes.isCliffEdge ? 2 : 1;
-      if (evalRes.isCliffEdge) cliffZ[idx] = evalRes.z;
+      const isActualCliff = evalRes.isCliffEdge && this.hasCliffDropOnTileBoundary(tx, ty, ts, terrain);
+      state = isActualCliff ? 2 : 1;
+      if (isActualCliff) cliffZ[idx] = evalRes.z;
       cliffState[idx] = state;
     }
     return state === 2 && cliffZ[idx] > currentZ + 0.65;
@@ -978,8 +1084,11 @@ export class MapCollisionQuery {
    * @returns 衝突する場合 true
    */
   private hitsViaductOrBuildingBox(wx: number, wy: number, radius: number, currentZ?: number): boolean {
-    if (currentZ !== undefined && this.options.walkSurface?.isViaductBlocked?.(wx, wy, currentZ, radius)) {
-      return true;
+    if (currentZ !== undefined) {
+      const ws = this.options.walkSurface;
+      if (ws?.isViaductBlocked?.(wx, wy, currentZ, radius) || ws?.isRetainingWallBlocked?.(wx, wy, currentZ, radius)) {
+        return true;
+      }
     }
     return this.hitsBuildingBox(wx - radius, wx + radius, wy - radius, wy + radius, currentZ);
   }

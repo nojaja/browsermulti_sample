@@ -1,17 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 describe('WorldState (車両乗降・戦闘・手配度・Bot)', () => {
   it('プレイヤーは最寄りの車両に乗降でき、乗車中は移動速度が車両速度になる', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1, copsEnabled: true });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', p1.x + 1.5, p1.y, 0);
 
@@ -31,14 +24,7 @@ describe('WorldState (車両乗降・戦闘・手配度・Bot)', () => {
   });
 
   it('アーマーは体力より優先してダメージを吸収する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1, copsEnabled: false });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.armor = 30;
     p1.invulnTimer = 0;
@@ -49,14 +35,7 @@ describe('WorldState (車両乗降・戦闘・手配度・Bot)', () => {
   });
 
   it('犯罪スコアが蓄積すると手配度が上昇し、塗装ショップでリセットされる', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1, copsEnabled: true });
     const p1 = world.addPlayer('p1', 'Alice', false);
     world.addCrimeScore(p1.id, 120);
     expect(p1.wantedLevel).toBe(1);
@@ -70,14 +49,7 @@ describe('WorldState (車両乗降・戦闘・手配度・Bot)', () => {
   });
 
   it('Bot プレイヤーを追加してステップ実行してもエラーなく動作する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1, copsEnabled: true });
     world.addPlayer('p1', 'Alice', false);
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     expect(bot.isBot).toBe(true);

@@ -1,8 +1,8 @@
-import { TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../../domain/schema/mapSchema';
+import { TERRAIN_CELL_METERS, type TerrainCell } from '../../domain/schema/mapSchema';
 import type { MatchConfig } from '../../src/game/rules/GameRules';
 import { WorldState } from '../../src/game/WorldState';
-import { generateCityMap, type TileType } from '../../src/map/MapData';
-import { getCachedV3MapProject } from '../../src/map/V3RuntimeBridge';
+import type { TileType } from '../../src/map/MapData';
+import { buildParkTileRoles, createTestMapProject } from './testMapProject';
 
 /** 段差＋スロープ地形のワールド座標レイアウト (m) */
 export interface StepWithRampLayout {
@@ -36,24 +36,29 @@ export interface StepWithRampLayout {
  * @returns 造成した地形のワールドとレイアウト
  */
 export function createWorldWithStepAndRamp(config: MatchConfig): { world: WorldState; layout: StepWithRampLayout } {
-  generateCityMap(config.mapId);
-  const base = getCachedV3MapProject(config.mapId);
-  if (!base) throw new Error(`v3 map "${config.mapId}" is not loaded`);
-  const cols = base.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
+  const chunksX = 2;
+  const chunksY = 2;
   const lowZ = 1.5;
   const highZ = 3.0;
   const stepCol = 2;
   const rampRow = 1;
-  const terrainCells = base.terrainCells.map((_, i): TerrainCell => {
-    const cx = i % cols;
-    const cy = Math.floor(i / cols);
-    const isRamp = cx === stepCol - 1 && cy === rampRow;
-    return { z: cx < stepCol ? lowZ : highZ, slopeEast: isRamp, slopeSouth: isRamp };
-  });
   // 地形の段差・坂だけを検証するため道路グラフは外す（地上の車道・歩道は地形より上に貼られ、接地面が嵩上げされる）
-  const world = new WorldState(config, {
-    project: { ...base, spec: { ...base.spec, hasBorderPadding: false }, terrainCells, nodes: [], edges: [] },
+  const project = createTestMapProject({
+    chunksX,
+    chunksY,
+    tileRoles: buildParkTileRoles(chunksX, chunksY),
+    /**
+     * 段差とスロープセルを生成する
+     * @param cx セル X
+     * @param cy セル Y
+     * @returns 地形セル
+     */
+    configureCell: (cx, cy): TerrainCell => {
+      const isRamp = cx === stepCol - 1 && cy === rampRow;
+      return { z: cx < stepCol ? lowZ : highZ, slopeEast: isRamp, slopeSouth: isRamp };
+    },
   });
+  const world = new WorldState(config, { project });
   const c = TERRAIN_CELL_METERS;
   return {
     world,

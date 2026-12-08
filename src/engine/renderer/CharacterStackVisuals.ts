@@ -1,0 +1,736 @@
+import * as THREE from 'three';
+import { type CharacterActor, PlayerActor } from '../../game/CharacterActor';
+import type { ActorRole } from '../../game/config/actorConfig';
+import { PLAYER_COLORS } from '../../game/constants';
+import type { WorldState } from '../../game/WorldState';
+import { getLiveSun } from '../../map/SunShadow';
+import type { CombatVfxPool } from '../CombatVfxPool';
+import type { DynamicLightPool } from '../DynamicLightPool';
+import { computeDropShadowOffset, RENDER_LAYERS } from '../LightingShadowSystem';
+import type { SpriteStackAssets } from '../SpriteStackAssets';
+import { createSpriteStackMaterial, resolveStackDisplaySize, type StackDisplaySize } from '../SpriteStackMesh';
+import type { ActorShadeTracker } from './ActorShadeTracker';
+import {
+  computeWalkCycleRate,
+  hideIfOutOfRenderRange,
+  isOutOfRenderRange,
+  type StackGeometryCache,
+} from './RendererTypes';
+
+const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
+/** 人物のドロップシャドウの不透明度（昼。濃さ 0 の夜は半分。visual_update_daytime_tokyo_spec §10.6） */
+const PLAYER_SHADOW_OPACITY = 0.6;
+
+const PLAYER_ASSET_IDS = [
+  'characters/player_sky',
+  'characters/player_rose',
+  'characters/player_green',
+  'characters/player_yellow',
+  'characters/player_purple',
+  'characters/player_orange',
+] as const;
+
+const WEAPON_PART_FALLBACK: Record<string, string> = {
+  fist: 'fist',
+  pistol: 'pistol',
+  dual_pistol: 'dual_pistol',
+  smg: 'smg',
+  shotgun: 'shotgun',
+  flamethrower: 'flamethrower',
+  rocket: 'rocket',
+  grenade: 'fist',
+  molotov: 'fist',
+};
+
+/**
+ * プレイヤー・死体・歩行者メッシュおよびキャラクター接地影の生成・アニメーション同期を担当する。
+ */
+export class CharacterStackVisuals {
+  readonly playerMeshes = new Map<string, THREE.Group>();
+  readonly playerShadows = new Map<string, THREE.Mesh>();
+  private readonly playerCorpseMeshes = new Map<string, THREE.Group>();
+  readonly pedestrianMeshes = new Map<string, THREE.Group>();
+  readonly pedestrianShadows = new Map<string, THREE.Mesh>();
+  private readonly sunDirTmp = { x: 0, y: 0 };
+  private readonly activeIdsBuf = new Set<string>();
+
+  /**
+   * キャラクタービジュアル同期クラスの初期化。
+   * @param group 親シーン Three.Group
+   * @param assets スプライトスタックアセット管理
+   * @param geoCache ジオメトリキャッシュ
+   * @param shadeTracker 明暗シェードトラッカー
+   * @param vfxPool 戦闘 VFX プール
+   * @param lightPool 動的ライトプール
+   */
+  constructor(
+    private readonly group: THREE.Group,
+    private readonly assets: SpriteStackAssets,
+    private readonly geoCache: StackGeometryCache,
+    private readonly shadeTracker: ActorShadeTracker,
+    private readonly vfxPool: CombatVfxPool,
+    private readonly lightPool: DynamicLightPool,
+  ) {}
+
+  /**
+   * 指定プレイヤーまたは歩行者 ID に対応するメッシュグループを返す。
+   * @param actorId アクター ID
+   * @returns メッシュグループ（未生成時は undefined）
+   */
+  getActorMesh(actorId: string): THREE.Group | undefined {
+    return this.playerMeshes.get(actorId) ?? this.pedestrianMeshes.get(actorId);
+  }
+
+  /**
+   * 人物スタックの表示サイズ
+   *
+   * 幅 1.35m の枠に引き伸ばし、高さは同じピクセル縮尺（1 スライス = 1px）で積む。<id>.json の display で上書きできる。
+   * @param key アセット識別キー
+   * @param lengthMeters 奥行き [m]（立ち姿 1.35m / ダウン姿 1.68m）
+   * @returns 表示サイズ（メタ未ロード時は高さ 0）
+   */
+  private characterDisplaySize(key: string, lengthMeters: number): StackDisplaySize {
+    const meta = this.assets.getMeta(key);
+    const widthMeters = 1.35;
+    const base = { widthMeters, lengthMeters, heightMeters: meta ? (meta.sliceCount * widthMeters) / meta.sliceW : 0 };
+    return meta ? resolveStackDisplaySize(meta, base) : base;
+  }
+
+  /**
+   * キャラクタースプライトスタック昇格
+   *
+   * フォールバック円柱メッシュのキャラクターグループを、立ち・ダウン状態のスプライトスタックメッシュへ差し替える。
+   * アセット準備完了後にシームレスにピクセルアート積層表現へ移行するため。
+   * @param g キャラクターメッシュグループ
+   */
+  private upgradeCharacterToSpriteStack(g: THREE.Group): void {
+    if (g.userData.usingSpriteStack || !this.assets.ready) return;
+    const baseKey = g.userData.baseKey as string | undefined;
+    if (!baseKey) return;
+    const tex = this.assets.getTexture(baseKey);
+    if (!tex) return;
+
+    const geo = this.geoCache.getOrCreate(baseKey, this.characterDisplaySize(baseKey, 1.35), 0);
+    if (!geo) return;
+    this.geoCache.attachStackMesh(g, geo, tex, RENDER_LAYERS.PED.renderOrder);
+
+    const downedKey = `${baseKey}_downed`;
+    const downedTex = this.assets.getTexture(downedKey);
+    const downedGeo = downedTex
+      ? this.geoCache.getOrCreate(downedKey, this.characterDisplaySize(downedKey, 1.68), 0)
+      : null;
+    if (downedTex && downedGeo) {
+      const downedMesh = new THREE.Mesh(downedGeo, createSpriteStackMaterial(downedTex));
+      downedMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+      downedMesh.visible = false;
+      g.add(downedMesh);
+      g.userData.downedStackMesh = downedMesh;
+    }
+
+    g.userData.usingSpriteStack = true;
+    g.userData.lastAppliedShade = undefined;
+    this.applyCharacterDownedPose(g, Boolean(g.userData.isDowned));
+  }
+
+  /**
+   * キャラクターダウン姿勢適用
+   *
+   * ダウン・死亡・スタン状態に応じて専用ダウンメッシュの表示切替またはフォールバックメッシュの90度倒伏を行う。
+   * スプライトスタック版とフォールバック版の双方で静止した倒伏表現を維持するため。
+   * @param g キャラクターメッシュグループ
+   * @param downed ダウン状態かどうか
+   */
+  private applyCharacterDownedPose(g: THREE.Group, downed: boolean): void {
+    g.userData.isDowned = downed;
+    const stackMesh = g.userData.stackMesh as THREE.Mesh | undefined;
+    const downedStackMesh = g.userData.downedStackMesh as THREE.Mesh | undefined;
+    if (stackMesh && downedStackMesh) {
+      stackMesh.visible = !downed;
+      downedStackMesh.visible = downed;
+      stackMesh.rotation.z = 0;
+      stackMesh.position.y = 0;
+      downedStackMesh.rotation.z = 0;
+      downedStackMesh.position.y = 0;
+      return;
+    }
+
+    const visual = (stackMesh as THREE.Object3D | undefined) ?? (g.userData.bodyGroup as THREE.Object3D | undefined);
+    if (!visual) return;
+    if (downed) {
+      visual.rotation.z = Math.PI / 2;
+      // 1.35m クワッドを90度倒した際に下端が地面(PED.yOffset)と重ならないよう半長分持ち上げる
+      visual.position.y = 0.675;
+    } else {
+      visual.rotation.z = 0;
+      visual.position.y = 0;
+    }
+  }
+
+  /**
+   * キャラクター合成テクスチャ更新
+   *
+   * 移動速度に応じた歩行フレームと装備武器の組み合わせが変わった場合のみ合成テクスチャを再割り当てする。
+   * 毎フレームのマテリアル更新やキャンバス合成を回避し描画負荷を抑えるため。
+   * @param mesh キャラクターメッシュグループ
+   * @param speed 現在の移動速度（m/s）
+   * @param weaponId 装備中武器 ID
+   * @param elapsedSec ワールド経過時間（秒）
+   */
+  private updateCharacterTexture(mesh: THREE.Group, speed: number, weaponId: string, elapsedSec: number): void {
+    if (mesh.userData.isDowned) return;
+    const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
+    const baseKey = mesh.userData.baseKey as string | undefined;
+    if (!stackMesh || !baseKey || !this.assets.ready) return;
+
+    const walkRate = computeWalkCycleRate(speed);
+    const walkIdx = speed > 0.4 ? Math.floor(elapsedSec * walkRate) % 4 : 0;
+    const weaponKey = WEAPON_PART_FALLBACK[weaponId] ?? 'fist';
+    const partKey = `${walkIdx}|${weaponKey}`;
+    if (mesh.userData.partKey !== partKey) {
+      const composed = this.assets.getComposedCharacterTexture(baseKey, walkIdx, weaponKey);
+      if (composed) {
+        const mat = stackMesh.material as THREE.MeshLambertMaterial;
+        mat.map = composed;
+        mat.needsUpdate = true;
+      }
+      mesh.userData.partKey = partKey;
+    }
+  }
+
+  /**
+   * アクター外見情報取得
+   *
+   * プレイヤーまたは NPC アクターの種別・ロールに応じたベースアセットキーとフォールバック色を返す。
+   * プレイヤーと歩行者の描画初期化で外見解決ロジックを一元化するため。
+   * @param actor キャラクターアクター
+   * @returns ベースアセットキーとフォールバック色
+   */
+  private getActorAppearance(actor: CharacterActor): { baseKey: string; fallbackColor: string | number } {
+    if (actor instanceof PlayerActor) {
+      return {
+        baseKey: PLAYER_ASSET_IDS[actor.colorIndex % PLAYER_ASSET_IDS.length],
+        fallbackColor: PLAYER_COLORS[actor.colorIndex % PLAYER_COLORS.length],
+      };
+    }
+    return this.getRoleAppearance(actor.role, actor.id);
+  }
+
+  /**
+   * ロール別外見情報取得
+   *
+   * 警察・救急・消防・反社勢・一般市民などのロールと ID から適切なアセットキーと色を決定する。
+   * 役職ごとの識別性と一般市民のバリエーションを確保するため。
+   * @param role アクターロール
+   * @param id アクター識別子
+   * @returns ベースアセットキーとフォールバック色
+   */
+  private getRoleAppearance(role: ActorRole, id: string): { baseKey: string; fallbackColor: string | number } {
+    if (role === 'cop' || role === 'swat_trooper' || role === 'soldier') {
+      return { baseKey: 'characters/police_officer', fallbackColor: 0x1e3a8a };
+    }
+    if (role === 'paramedic') {
+      return { baseKey: 'characters/ped_casual', fallbackColor: 0xf8fafc };
+    }
+    if (role === 'firefighter') {
+      return { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0xdc2626 };
+    }
+    if (role === 'hansya_member' || role === 'agent') {
+      return { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0x475569 };
+    }
+    const useSuit = id.charCodeAt(id.length - 1) % 2 === 0;
+    return useSuit
+      ? { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0x475569 }
+      : { baseKey: 'characters/ped_casual', fallbackColor: 0xf4f4f5 };
+  }
+
+  /**
+   * アクター位置の地面高度をキャッシュ付きで取得する
+   * @param actor キャラクターアクター
+   * @param mesh キャラクターメッシュグループ
+   * @param world ワールド状態
+   * @returns 地面高度（メートル）
+   */
+  private resolveActorGroundZ(actor: CharacterActor, mesh: THREE.Group, world: WorldState): number {
+    if (mesh.userData.lastGroundX === actor.x && mesh.userData.lastGroundY === actor.y) {
+      return mesh.userData.lastGroundZ as number;
+    }
+    const groundZ = world.getGroundElevationAt(actor.x, actor.y);
+    mesh.userData.lastGroundX = actor.x;
+    mesh.userData.lastGroundY = actor.y;
+    mesh.userData.lastGroundZ = groundZ;
+    return groundZ;
+  }
+
+  /**
+   * キャラクター表示状態同期
+   *
+   * 生存・搭乗・ダウン状態に応じてキャラクターメッシュと接地影の可視性・位置・向き・アニメーションを同期する。
+   * プレイヤーと歩行者で共通のキャラクター描画同期処理を再利用するため。
+   * @param actor キャラクターアクター
+   * @param mesh キャラクターメッシュグループ
+   * @param shadow 接地影メッシュ
+   * @param world ワールド状態
+   * @param isDownedDead 死亡ダウン状態として表示するか
+   * @param dt 経過時間（秒）
+   */
+  private syncCharacterActorVisual(
+    actor: CharacterActor,
+    mesh: THREE.Group,
+    shadow: THREE.Mesh | undefined,
+    world: WorldState,
+    isDownedDead: boolean,
+    dt = 0,
+  ): void {
+    this.upgradeCharacterToSpriteStack(mesh);
+    const isAliveOnFoot = actor.alive && actor.vehicleId === null;
+    const isStunnedOrDowned = isAliveOnFoot && (actor.downed || actor.stunTimer > 0);
+    const isDowned = isDownedDead || isStunnedOrDowned;
+    const isVisible = isAliveOnFoot || isDownedDead;
+    mesh.visible = isVisible;
+    const groundZ = this.resolveActorGroundZ(actor, mesh, world);
+    const showShadow = (isAliveOnFoot && !isStunnedOrDowned) || (isVisible && actor.z > groundZ + 0.05);
+    if (shadow) shadow.visible = showShadow;
+    if (!isVisible) return;
+
+    this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(actor.id, actor.x, actor.y, actor.z, dt));
+    const recoilOffset = this.stepCharacterRecoil(mesh, isDowned, dt);
+    const punchProgress = this.stepCharacterPunch(mesh, actor.punchTimer, isDowned, dt);
+    const punchForwardOffset = Math.sin(punchProgress * Math.PI) * 0.38;
+    const netForward = punchForwardOffset - recoilOffset;
+    const drawZ = isDownedDead ? Math.max(groundZ, actor.z) : actor.z;
+    mesh.position.set(
+      actor.x + Math.cos(actor.angle) * netForward,
+      drawZ + RENDER_LAYERS.PED.yOffset,
+      actor.y + Math.sin(actor.angle) * netForward,
+    );
+    mesh.rotation.y = -actor.angle;
+    mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
+    this.applyCharacterDownedPose(mesh, isDowned);
+
+    const activeWeaponId = actor.getActiveWeaponSlot().id;
+    const speed = isDowned ? 0 : Math.hypot(actor.vx, actor.vy);
+    const visualSpeed = punchProgress > 0 ? Math.max(speed, 2.0) : speed;
+    this.updateCharacterTexture(mesh, visualSpeed, activeWeaponId, world.elapsedSec);
+    this.applyCharacterWalkMotion(mesh, speed, isDowned, world.elapsedSec, punchProgress);
+    this.syncActorShadow(shadow, actor, groundZ, showShadow);
+    this.emitCharacterFireVfx(actor, mesh, dt);
+  }
+
+  /**
+   * 炎上中のプレイヤー・NPC の体から延焼炎・動的ライトを発生させる。
+   * @param actor 対象キャラクター
+   * @param mesh キャラクターメッシュグループ
+   * @param dt 経過時間（秒）
+   */
+  private emitCharacterFireVfx(actor: CharacterActor, mesh: THREE.Group, dt: number): void {
+    if (!actor.alive || !actor.onFire || dt <= 0) {
+      mesh.userData.fireVfxAccum = 0.07;
+      return;
+    }
+    const prev = typeof mesh.userData.fireVfxAccum === 'number' ? mesh.userData.fireVfxAccum : 0.07;
+    const accum = prev + dt;
+    if (accum < 0.07) {
+      mesh.userData.fireVfxAccum = accum;
+      return;
+    }
+    mesh.userData.fireVfxAccum = accum % 0.07;
+    this.vfxPool.spawnFireZoneFlame(actor.x, actor.y, 0.35, false);
+    this.lightPool.spawnLight({ x: actor.x, y: actor.y, z: 0.8, kind: 'fire', ttl: 0.14 });
+  }
+
+  /**
+   * 素手パンチモーションタイマーを更新し、0〜1 の進行度を返す。
+   * @param mesh キャラクターメッシュグループ
+   * @param actorPunchTimer アクター側のパンチ残時間（秒）
+   * @param isDowned ダウン中かどうか
+   * @param dt 経過時間（秒）
+   * @returns パンチモーション進行度（0 = 非パンチ, 0〜1 = パンチ中）
+   */
+  private stepCharacterPunch(mesh: THREE.Group, actorPunchTimer: number, isDowned: boolean, dt: number): number {
+    const prevTimer = typeof mesh.userData.punchTimer === 'number' ? mesh.userData.punchTimer : 0;
+    const nextTimer = Math.max(actorPunchTimer, prevTimer > 0 ? Math.max(0, prevTimer - dt) : 0);
+    mesh.userData.punchTimer = nextTimer;
+    if (nextTimer <= 0 || isDowned) return 0;
+    return Math.min(1, nextTimer / 0.24);
+  }
+
+  /**
+   * 発砲リコイルタイマーを減算し、後方引き込みオフセット量を返す。
+   * @param mesh キャラクターメッシュグループ
+   * @param isDowned ダウン中かどうか
+   * @param dt 経過時間（秒）
+   * @returns 後方オフセット量（メートル）
+   */
+  private stepCharacterRecoil(mesh: THREE.Group, isDowned: boolean, dt: number): number {
+    const recoilTimer = typeof mesh.userData.recoilTimer === 'number' ? mesh.userData.recoilTimer : 0;
+    const nextRecoil = recoilTimer > 0 ? Math.max(0, recoilTimer - dt) : 0;
+    mesh.userData.recoilTimer = nextRecoil;
+    return nextRecoil > 0 && !isDowned ? Math.min(0.22, nextRecoil * 0.9) : 0;
+  }
+
+  /**
+   * 歩行速度に応じた軽微な左右ステップ揺れと上下バウンドを適用する。
+   * @param mesh キャラクターメッシュグループ
+   * @param speed 移動速度（m/s）
+   * @param isDowned ダウン中かどうか
+   * @param elapsedSec ワールド経過秒
+   * @param punchProgress パンチモーション進行度
+   */
+  private applyCharacterWalkMotion(
+    mesh: THREE.Group,
+    speed: number,
+    isDowned: boolean,
+    elapsedSec: number,
+    punchProgress = 0,
+  ): void {
+    const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
+    if (!stackMesh || isDowned) return;
+    if (punchProgress > 0) {
+      const swing = Math.sin(punchProgress * Math.PI);
+      stackMesh.rotation.z = -0.35 * swing;
+      stackMesh.rotation.y = 0.55 * swing;
+      stackMesh.position.y = 0.05 * swing;
+      return;
+    }
+    if (speed > 0.4) {
+      stackMesh.rotation.z = -0.26;
+      stackMesh.rotation.y = Math.sin(elapsedSec * 10) * 0.06;
+      stackMesh.position.y = Math.abs(Math.sin(elapsedSec * 10)) * 0.04;
+    } else {
+      stackMesh.rotation.z = 0;
+      stackMesh.rotation.y = 0;
+      stackMesh.position.y = 0;
+    }
+  }
+
+  /**
+   * キャラクター接地影同期
+   * @param shadow 影メッシュ
+   * @param actor キャラクターアクター
+   * @param groundZ 地面標高
+   * @param visible 表示フラグ
+   * @description 歩行状態かつスタン中でない場合に接地影の座標を更新する。
+   */
+  private syncActorShadow(
+    shadow: THREE.Mesh | undefined,
+    actor: CharacterActor,
+    groundZ: number,
+    visible: boolean,
+  ): void {
+    if (!shadow || !visible) return;
+    // 今の太陽の向き・長さ（時刻で動く。visual_update_daytime_tokyo_spec §10.6）
+    const sun = getLiveSun();
+    this.sunDirTmp.x = sun.dirX;
+    this.sunDirTmp.y = sun.dirY;
+    const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ, this.sunDirTmp, sun.lengthPerMeter);
+    shadow.position.set(sPos.x, sPos.groundY, sPos.y);
+    const mat = shadow.material as THREE.MeshBasicMaterial;
+    const opacity = PLAYER_SHADOW_OPACITY * (0.5 + 0.5 * sun.strength);
+    mat.opacity = opacity;
+    const heightAboveGround = Math.max(0, actor.z - groundZ);
+    const shadowFactor = Math.max(0.4, 1 - (heightAboveGround / 18.0) * 0.5);
+    shadow.scale.set(shadowFactor, shadowFactor, 1);
+  }
+
+  /**
+   * キャラクターの積層マテリアルへ明るさ係数を掛ける（立ち・ダウンの両メッシュ）
+   * @param mesh キャラクターメッシュグループ
+   * @param shade 明るさ係数
+   */
+  private applyCharacterShade(mesh: THREE.Group, shade: number): void {
+    const prevShade = mesh.userData.lastAppliedShade as number | undefined;
+    if (prevShade !== undefined && Math.abs(prevShade - shade) < 1e-4) return;
+    mesh.userData.lastAppliedShade = shade;
+    let mats = mesh.userData.shadeMaterials as THREE.MeshLambertMaterial[] | undefined;
+    if (!mats) {
+      const collected: THREE.MeshLambertMaterial[] = [];
+      mesh.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        if (m instanceof THREE.MeshLambertMaterial && m.map) collected.push(m);
+      });
+      mats = collected;
+      mesh.userData.shadeMaterials = mats;
+    }
+    for (let i = 0; i < mats.length; i++) {
+      mats[i].color.setScalar(shade);
+    }
+  }
+
+  /**
+   * キャラクターメッシュ生成
+   *
+   * フォールバック用の簡易人型メッシュを生成し、可能であれば即座にスプライトスタックへ昇格させる。
+   * プレイヤー・歩行者・鬼ごっこターゲットの描画オブジェクト構築を共通化するため。
+   * @param fallbackColor フォールバック時の胴体色
+   * @param baseKey スプライトスタックベースアセットキー
+   * @param isTagTarget 鬼ごっこターゲットリングを付与するか
+   * @returns 構築されたキャラクターメッシュグループ
+   */
+  private createCharacterMesh(
+    fallbackColor: THREE.ColorRepresentation,
+    baseKey: string,
+    isTagTarget = false,
+  ): THREE.Group {
+    const g = new THREE.Group();
+    const bodyGroup = new THREE.Group();
+
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.48, 1.1, 8),
+      new THREE.MeshLambertMaterial({ color: fallbackColor }),
+    );
+    body.position.y = 0.65;
+    bodyGroup.add(body);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 8, 8),
+      new THREE.MeshLambertMaterial({ color: 0xfde68a }),
+    );
+    head.position.y = 1.35;
+    bodyGroup.add(head);
+
+    const gun = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 0.18, 0.18),
+      new THREE.MeshLambertMaterial({ color: 0x0f172a }),
+    );
+    gun.position.set(0.45, 0.9, 0.15);
+    bodyGroup.add(gun);
+
+    g.add(bodyGroup);
+    g.userData.bodyGroup = bodyGroup;
+    g.userData.baseKey = baseKey;
+    this.upgradeCharacterToSpriteStack(g);
+
+    if (isTagTarget) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.7, 0.95, 16),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      g.add(ring);
+    }
+    return g;
+  }
+
+  /**
+   * キャラクター接地影メッシュ生成
+   *
+   * 歩行者・プレイヤー用の円形半透明ドロップシャドウメッシュを生成する。
+   * 人物の足元位置を明確にし、見下ろし視点での距離感を掴みやすくするため。
+   * @returns 円形ドロップシャドウメッシュ
+   */
+  private createPlayerShadow(): THREE.Mesh {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      transparent: true,
+      opacity: PLAYER_SHADOW_OPACITY,
+      depthTest: true,
+      depthWrite: false,
+    });
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.55, 12), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
+    return m;
+  }
+
+  /**
+   * プレイヤー・接地影の同期
+   * @param world ワールド状態
+   * @param localPlayerId ローカルプレイヤーID
+   * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   * @description 全プレイヤーのビジュアルを同期する。
+   */
+  syncPlayers(world: WorldState, localPlayerId: string, dt = 0, camX = 0, camY = 0, hasCam = false): void {
+    for (const p of world.players.values()) {
+      this.syncSinglePlayer(p, world, localPlayerId, dt, camX, camY, hasCam);
+    }
+  }
+
+  /**
+   * 単一プレイヤーのビジュアル・影の同期
+   * @param p プレイヤーアクター
+   * @param world ワールド状態
+   * @param localPlayerId ローカルプレイヤーID
+   * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   */
+  private syncSinglePlayer(
+    p: PlayerActor,
+    world: WorldState,
+    localPlayerId: string,
+    dt: number,
+    camX: number,
+    camY: number,
+    hasCam: boolean,
+  ): void {
+    const mesh = this.playerMeshes.get(p.id);
+    const shadow = this.playerShadows.get(p.id);
+    if (p.loading || (p.id !== localPlayerId && isOutOfRenderRange(p.x, p.y, camX, camY, hasCam))) {
+      this.hidePlayerVisual(mesh, shadow);
+      return;
+    }
+    let activeMesh = mesh;
+    let activeShadow = shadow;
+    if (!activeMesh) {
+      const { baseKey, fallbackColor } = this.getActorAppearance(p);
+      activeMesh = this.createCharacterMesh(fallbackColor, baseKey, p.isTagTarget);
+      activeMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+      this.playerMeshes.set(p.id, activeMesh);
+      this.group.add(activeMesh);
+
+      activeShadow = this.createPlayerShadow();
+      this.playerShadows.set(p.id, activeShadow);
+      this.group.add(activeShadow);
+    }
+    this.syncCharacterActorVisual(p, activeMesh, activeShadow, world, !p.alive && p.respawnTimer > 0, dt);
+  }
+
+  /**
+   * 非表示・範囲外・ロード中プレイヤーのメッシュと影を隠す
+   * @param mesh キャラクターメッシュ
+   * @param shadow キャラクター影メッシュ
+   */
+  private hidePlayerVisual(mesh: THREE.Group | undefined, shadow: THREE.Mesh | undefined): void {
+    if (mesh) mesh.visible = false;
+    if (shadow) shadow.visible = false;
+  }
+
+  /**
+   * アクティブ ID に含まれないメッシュと影をグループから削除する
+   * @param activeIds アクティブ ID 集合
+   * @param meshes メッシュマップ
+   * @param shadows 影マップ（任意）
+   */
+  private pruneInactiveMeshes<T extends THREE.Object3D>(
+    activeIds: Set<string>,
+    meshes: Map<string, T>,
+    shadows?: Map<string, THREE.Mesh>,
+  ): void {
+    for (const [id, mesh] of meshes.entries()) {
+      if (activeIds.has(id)) continue;
+      this.group.remove(mesh);
+      meshes.delete(id);
+      this.shadeTracker.deleteShade(id);
+      const shadow = shadows?.get(id);
+      if (shadows && shadow) {
+        this.group.remove(shadow);
+        shadows.delete(id);
+      }
+    }
+  }
+
+  /**
+   * プレイヤー死体メッシュ同期
+   * @param world ワールド状態
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   * @description リスポーン後も一定時間残存するプレイヤー死体の表示と消去を同期する。
+   */
+  syncPlayerCorpses(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
+    const activeCorpseIds = this.activeIdsBuf;
+    activeCorpseIds.clear();
+    for (const corpse of world.playerCorpses) {
+      const owner = world.players.get(corpse.playerId);
+      if (owner && !owner.alive && owner.respawnTimer > 0) continue;
+      activeCorpseIds.add(corpse.id);
+      if (hideIfOutOfRenderRange(corpse.x, corpse.y, camX, camY, hasCam, this.playerCorpseMeshes.get(corpse.id))) {
+        continue;
+      }
+      let cMesh = this.playerCorpseMeshes.get(corpse.id);
+      if (!cMesh) {
+        const col = PLAYER_COLORS[corpse.colorIndex % PLAYER_COLORS.length];
+        const baseKey = PLAYER_ASSET_IDS[corpse.colorIndex % PLAYER_ASSET_IDS.length];
+        cMesh = this.createCharacterMesh(col, baseKey, false);
+        cMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+        this.playerCorpseMeshes.set(corpse.id, cMesh);
+        this.group.add(cMesh);
+      }
+      this.upgradeCharacterToSpriteStack(cMesh);
+      cMesh.visible = true;
+      const cGroundZ = corpse.z ?? world.getGroundElevationAt(corpse.x, corpse.y);
+      cMesh.position.set(corpse.x, cGroundZ + RENDER_LAYERS.PED.yOffset, corpse.y);
+      cMesh.rotation.y = -corpse.angle;
+      this.applyCharacterDownedPose(cMesh, true);
+      this.updateCharacterTexture(cMesh, 0, 'fist', world.elapsedSec);
+    }
+    this.pruneInactiveMeshes(activeCorpseIds, this.playerCorpseMeshes);
+  }
+
+  /**
+   * NPC 歩行者メッシュ同期
+   * @param world ワールド状態
+   * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   * @description 全NPC歩行者の表示・アニメーション・接地影・破棄を同期する。
+   */
+  syncPedestrians(world: WorldState, dt = 0, camX = 0, camY = 0, hasCam = false): void {
+    const activePedIds = this.activeIdsBuf;
+    activePedIds.clear();
+    for (const ped of world.npcManager.pedestrians) {
+      activePedIds.add(ped.id);
+      if (
+        hideIfOutOfRenderRange(
+          ped.x,
+          ped.y,
+          camX,
+          camY,
+          hasCam,
+          this.pedestrianMeshes.get(ped.id),
+          this.pedestrianShadows.get(ped.id),
+        )
+      ) {
+        continue;
+      }
+      let mesh = this.pedestrianMeshes.get(ped.id);
+      let shadow = this.pedestrianShadows.get(ped.id);
+      if (!mesh) {
+        const { baseKey, fallbackColor } = this.getActorAppearance(ped);
+        mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
+        mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+        this.pedestrianMeshes.set(ped.id, mesh);
+        this.group.add(mesh);
+
+        shadow = this.createPlayerShadow();
+        this.pedestrianShadows.set(ped.id, shadow);
+        this.group.add(shadow);
+      }
+      this.syncCharacterActorVisual(ped, mesh, shadow, world, ped.state === 'dead' && ped.timer > 0, dt);
+    }
+    this.pruneInactiveMeshes(activePedIds, this.pedestrianMeshes, this.pedestrianShadows);
+  }
+
+  /**
+   * 管理中の全キャラクター・死体メッシュグループを収集する。
+   * @returns メッシュグループ配列
+   */
+  collectOwnedGroups(): THREE.Group[] {
+    return [...this.playerMeshes.values(), ...this.playerCorpseMeshes.values(), ...this.pedestrianMeshes.values()];
+  }
+
+  /**
+   * 管理中の全キャラクター影メッシュを収集する。
+   * @returns 影メッシュ配列
+   */
+  collectOwnedShadows(): THREE.Mesh[] {
+    return [...this.playerShadows.values(), ...this.pedestrianShadows.values()];
+  }
+
+  /**
+   * 保持している全キャラクター・影マップをクリアする。
+   */
+  clear(): void {
+    this.playerMeshes.clear();
+    this.playerCorpseMeshes.clear();
+    this.pedestrianMeshes.clear();
+    this.playerShadows.clear();
+    this.pedestrianShadows.clear();
+  }
+}

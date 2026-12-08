@@ -21,7 +21,7 @@ export interface DaylightScene {
   sun: THREE.DirectionalLight;
   /** 環境マップの描画先（破棄用。作れなければ null） */
   envRenderTarget: THREE.WebGLRenderTarget | null;
-  /** 現在の時間帯パレット */
+  /** 現在の時間帯パレット（時刻の見た目で差し替えると、高さのかすみもそのパレットを使う） */
   palette: TimeOfDayPalette;
   /**
    * 高さのかすみをカメラ距離に合わせる（毎フレーム呼ぶ）
@@ -85,7 +85,7 @@ export function setupDaylightScene(
   const sunPos = computeSunLightPosition(SUN_DISTANCE);
   sun.position.set(sunPos.x, sunPos.y, sunPos.z);
   scene.add(hemi, sun);
-  return {
+  const result: DaylightScene = {
     hemi,
     sun,
     envRenderTarget,
@@ -95,7 +95,8 @@ export function setupDaylightScene(
      * @param cameraDistance カメラ〜注視点の距離 [m]
      */
     updateHaze(cameraDistance: number): void {
-      applyHeightHaze(scene.fog, palette, cameraDistance, heightHaze);
+      applyHeightHaze(scene.fog, result.palette, cameraDistance, heightHaze);
     },
   };
+  return result;
 }

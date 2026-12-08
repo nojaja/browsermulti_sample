@@ -66,7 +66,7 @@
 
 ### 4.3 設計判断
 
-1. **v3 移行で旧仕様化したテストの扱い**: [map_architecture_migration_issues.md](../map_architecture_migration_issues.md) の破壊的変更方針に従い、テストを v3 の実態へ合わせた。
+1. **v3 移行で旧仕様化したテストの扱い**: [map_architecture_migration_issues.md](../archive/map_architecture_migration_issues.md) の破壊的変更方針に従い、テストを v3 の実態へ合わせた。
    - マップ寸法は v3 のチャンク（200m）単位の値（例: 96→100、320×560→350×600）へ更新した。
    - ゲームプレイ系テストは固定座標をやめ、実マップ上で条件を満たす地点を探す [openArea.ts](../../../tests/helpers/openArea.ts) を使う。
    - 段差・坂のテストは、v3 の判定源である 25m 地形セルを造成する [v3Terrain.ts](../../../tests/helpers/v3Terrain.ts) で組み立てる。タイル単位の `baseElevations` / `slopeTiles` は v3 ランタイムでは使われないため。

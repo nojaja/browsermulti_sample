@@ -303,7 +303,6 @@ describe('§5〜§6 デカール・プロップ・出力', () => {
     const sl = mesh.layer3DecalPlacements.filter((d) => d.kind === 'stop_line');
     expect(sl).toHaveLength(2);
     for (const s of sl) expect(Math.abs(s.x)).toBeCloseTo(3.2, 1);
-    expect(mesh.layer4PropPlacements.filter((p) => p.assetId === 'traffic-light-object-vertical')).toHaveLength(2);
   });
 
   it('屈曲する度数2ノード（L字）は歩行者横断: 両枝の口元に横断歩道を置く', () => {
@@ -312,7 +311,6 @@ describe('§5〜§6 デカール・プロップ・出力', () => {
       [edge('am', 'a', 'm'), edge('mb', 'm', 'b')],
     );
     expect(crosswalksNear(mesh, 0, 0, 30)).toHaveLength(2);
-    expect(mesh.layer4PropPlacements.filter((p) => p.assetId === 'traffic-light-object-vertical')).toHaveLength(2);
   });
 
   it('_wp_ 経由点と no_crosswalk ノードには横断歩道を出さない', () => {
@@ -321,7 +319,6 @@ describe('§5〜§6 デカール・プロップ・出力', () => {
       [edge('am', 'a', 'r_wp_1'), edge('mb', 'r_wp_1', 'b')],
     );
     expect(wp.layer3DecalPlacements).toHaveLength(0);
-    expect(wp.layer4PropPlacements).toHaveLength(0);
     const { nodes, edges } = radial([0, 90, 180, 270]);
     nodes[0].override = 'no_crosswalk';
     const nc = buildRoadNetworkGeometry(nodes, edges);
@@ -343,13 +340,6 @@ describe('§5〜§6 デカール・プロップ・出力', () => {
     );
     expect(sl).toHaveLength(1);
     expect(sl[0].x).toBeCloseTo((east?.trim ?? 0) + 5.2, 1);
-  });
-
-  it('信号機は hasTrafficLight の交差点の各枝口元に置く', () => {
-    const { nodes, edges } = radial([0, 90, 180]);
-    nodes[0].hasTrafficLight = true;
-    const mesh = buildRoadNetworkGeometry(nodes, edges);
-    expect(mesh.layer4PropPlacements.filter((p) => p.assetId === 'traffic_light_standard')).toHaveLength(3);
   });
 
   it('層の高さ: 車道 +0.05m、歩道 +0.12m（縁石段差を維持）', () => {

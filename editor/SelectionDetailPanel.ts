@@ -1,12 +1,10 @@
 import type {
-  AssetManifest,
   BiomeDefinition,
   EdgeElevationMode,
   MapObjectHeightMode,
   RoadProfileId,
 } from '../domain/schema/mapSchema';
 import {
-  describeAssetItem,
   type EditorLayerController,
   type SelectedItemDetail,
   type TileRole,
@@ -73,7 +71,6 @@ function bindDeleteButton(layerCtrl: EditorLayerController, onEdited: () => void
  * 種別ごとの表示・編集 UI をエディタ本体から分離し、個別に読めるようにするため
  * @param panel 描画先要素
  * @param sel 選択アイテム（未選択は null）
- * @param manifest アセットマニフェスト
  * @param layerCtrl 編集コントローラ
  * @param onEdited 入力欄で編集したあとに呼ぶ再描画処理
  * @param biomes メタ情報で定義されたバイオーム一覧
@@ -81,7 +78,6 @@ function bindDeleteButton(layerCtrl: EditorLayerController, onEdited: () => void
 export function renderSelectionDetail(
   panel: HTMLElement,
   sel: SelectedItemDetail | null,
-  manifest: AssetManifest,
   layerCtrl: EditorLayerController,
   onEdited: () => void,
   biomes: BiomeDefinition[] = [],
@@ -105,7 +101,7 @@ export function renderSelectionDetail(
     bindNodeDetail(layerCtrl, onEdited);
     bindDeleteButton(layerCtrl, onEdited);
   } else if (sel.kind === 'object') {
-    panel.innerHTML = objectDetailHtml(sel, manifest) + DELETE_BTN_HTML;
+    panel.innerHTML = objectDetailHtml(sel) + DELETE_BTN_HTML;
     bindObjectDetail(layerCtrl, onEdited);
     bindDeleteButton(layerCtrl, onEdited);
   } else if (sel.kind === 'chunk_cell' || sel.kind === 'chunk_range') {
@@ -143,18 +139,11 @@ function bindNodeDetail(layerCtrl: EditorLayerController, onEdited: () => void):
 /**
  * 処理名: 配置オブジェクト詳細 HTML
  * @param sel オブジェクトの選択
- * @param manifest アセットマニフェスト
- * @returns 座標・向き・高さ・武器・アセットの HTML
+ * @returns 座標・向き・高さ・武器の HTML
  */
-function objectDetailHtml(sel: ObjSel, manifest: AssetManifest): string {
+function objectDetailHtml(sel: ObjSel): string {
   const meta = OBJECT_KIND_META[sel.objectKind];
   const deg = Math.round(((sel.rotationRad * 180) / Math.PI) * 10) / 10;
-  const assetItem = sel.assetId ? manifest.items[sel.assetId] : undefined;
-  const assetDesc = assetItem ? describeAssetItem(assetItem) : null;
-  const assetRow =
-    sel.objectKind === 'other_asset'
-      ? `<b>アセット:</b> ${sel.assetId ?? '-'} (${assetDesc?.category ?? 'その他'})<br/>`
-      : '';
   const weaponRow =
     sel.objectKind === 'pickup_weapon'
       ? `<b>入手武器:</b><br/><select id="detail-obj-weapon" style="${SELECT_STYLE}">` +
@@ -168,7 +157,6 @@ function objectDetailHtml(sel: ObjSel, manifest: AssetManifest): string {
   return (
     `<b>種別:</b> ${meta.label}<br/><b>ID:</b> ${sel.id}<br/>` +
     `<b>座標:</b> (${sel.x}m, ${sel.y}m)<br/>` +
-    assetRow +
     weaponRow +
     `<b>向き (度):</b><br/>` +
     `<div style="display:flex;gap:4px;align-items:center;">` +

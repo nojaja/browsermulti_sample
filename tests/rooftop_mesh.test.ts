@@ -5,6 +5,7 @@ import {
   AVIATION_LIGHT_MIN_HEIGHT,
   aviationLightPositions,
   buildRooftopTriangles,
+  clampToRoofClip,
   clipConvex,
   emitItemShadow,
   emitParapetShadows,
@@ -16,9 +17,15 @@ import {
   PARAPET_CAP_HEX,
   PARAPET_HEIGHT,
   PARAPET_THICKNESS,
+  ROOFTOP_SHADOW_LIFT,
+  ROOFTOP_SHADOW_OPACITY,
   ROOFTOP_TRIANGLE_BUDGET,
+  type RoofClip,
   type RoofTriangles,
+  type RooftopShadow,
+  roofClipRect,
   rooftopItemTriangleCount,
+  rooftopShadowVertex,
 } from '../domain/placement/rooftopMesh';
 import {
   insideDistance,
@@ -30,6 +37,7 @@ import {
   signedArea,
 } from '../domain/placement/rooftopPlan';
 import { srgbHexToLinear } from '../domain/road/roadMarkings';
+import { FIXED_SUN, type SunState, sunStateAt } from '../domain/vfx/sunPath';
 
 type Vec2 = [number, number];
 
@@ -133,6 +141,28 @@ function item(over: Partial<RooftopItem>): RooftopItem {
   return { kind: 'penthouse', x: 10, y: 10, w: 4, d: 3, z: 10, h: 3.5, ring: 0, ...over };
 }
 
+/** 朝・昼・夕方の太陽と固定の太陽 */
+const SUNS: Array<[string, Readonly<SunState>]> = [
+  ['固定', FIXED_SUN],
+  ['朝 7 時', sunStateAt(7, { ...FIXED_SUN })],
+  ['昼 12 時', sunStateAt(12, { ...FIXED_SUN })],
+  ['夕方 17 時', sunStateAt(17, { ...FIXED_SUN })],
+];
+
+/**
+ * 影の柱の全頂点（下端 0・上端 h）を今の太陽でずらし、屋上の矩形へ収めた位置
+ * @param shadows 屋上の影
+ * @param sun 太陽
+ * @returns 位置の列
+ */
+function shadowPoints(shadows: ReadonlyArray<RooftopShadow>, sun: Readonly<SunState>): Vec2[] {
+  const out: Vec2[] = [];
+  for (const s of shadows) {
+    for (const p of s.poly) for (const h of [0, s.h]) out.push(rooftopShadowVertex(p, h, s.clip, sun));
+  }
+  return out;
+}
+
 // visual_update_daytime_tokyo_spec §5.1・§5.2・§5.3
 describe('clipConvex（凸多角形の切り取り）', () => {
   it('重なる部分だけを残し、多角形の向きに依らない', () => {
@@ -218,67 +248,123 @@ describe('パラペットの立ち上がり（§5.2）', () => {
     expect(capArea).toBeCloseTo(2 * (30 + 20) * 0.3 - 4 * 0.3 * 0.3, 6);
   });
 
-  it('パラペットの影は南・東の辺から北西へ落ち、屋上の中に切り取られ、北・西の辺には無い', () => {
-    const out = newRoofTriangles();
+  it('パラペットの影は全辺の天端の帯を高さ 0.6m で掃引した柱（屋上面の 0.05m 上）。屋上の矩形はパラペットの厚さだけ内側', () => {
+    const out: RooftopShadow[] = [];
     emitParapetShadows(PLAN, out);
-    const vs = vertices(out);
-    expect(vs.length).toBeGreaterThan(0);
-    const reach = 0.6 * 0.55 * Math.SQRT1_2;
-    for (const v of vs) {
-      expect(insideDistance(PLAN.rings[0], v.p)).toBeGreaterThanOrEqual(-1e-9);
-      expect(v.h).toBeCloseTo(10.05, 9);
-      const nearSouth = v.p[1] >= 20 - 0.3 - reach - 1e-6;
-      const nearEast = v.p[0] >= 30 - 0.3 - reach - 1e-6;
-      expect(nearSouth || nearEast).toBe(true);
+    expect(out).toHaveLength(4);
+    for (const sh of out) {
+      expect(sh.h).toBe(PARAPET_HEIGHT);
+      expect(sh.z).toBeCloseTo(10 + ROOFTOP_SHADOW_LIFT, 9);
+      expect(sh.poly).toHaveLength(4);
+      for (const p of sh.poly) {
+        expect(insideDistance(PLAN.rings[0], p)).toBeGreaterThanOrEqual(-1e-9);
+        expect(insideDistance(PLAN.rings[0], p)).toBeLessThanOrEqual(PARAPET_THICKNESS + 1e-9);
+      }
+      expect(sh.clip).toEqual(roofClipRect(PLAN.rings[0], PARAPET_THICKNESS));
     }
-    const want = surfaceTimes(0.5);
-    for (let k = 0; k < 3; k++) expect(out.colors[k]).toBeCloseTo(want[k], 6);
   });
 });
 
-describe('設備の影（§5.1）', () => {
-  it('影は北西へ高さ × 0.55 伸び、屋上の多角形の中に切り取られ、防水面の色 × 0.5', () => {
-    const out = newRoofTriangles();
-    const it0 = item({ x: 10, y: 10, w: 4, d: 3, h: 3.5 });
-    emitItemShadow(it0, PLAN, out);
-    const vs = vertices(out);
-    expect(vs.length).toBeGreaterThan(0);
-    for (const v of vs) {
-      expect(insideDistance(PLAN.rings[0], v.p)).toBeGreaterThanOrEqual(-1e-9);
-      expect(v.h).toBeCloseTo(10.05, 9);
-    }
-    const reach = 3.5 * 0.55 * Math.SQRT1_2;
-    expect(Math.min(...vs.map((v) => v.p[0]))).toBeCloseTo(10 - 2 - reach, 6);
-    expect(Math.min(...vs.map((v) => v.p[1]))).toBeCloseTo(10 - 1.5 - reach, 6);
-    expect(Math.max(...vs.map((v) => v.p[0]))).toBeCloseTo(12, 6);
-    expect(
-      out.colors
-        .slice(0, 3)
-        .map((c, k) => c - surfaceTimes(0.5)[k])
-        .every((d) => Math.abs(d) < 1e-6),
-    ).toBe(true);
+describe('屋上の矩形（§10.6）', () => {
+  it('最も長い辺の向きの外接矩形を inset だけ内側へ縮める', () => {
+    const c = roofClipRect(PLAN.rings[0], 0.3);
+    expect(c.cx).toBeCloseTo(15, 9);
+    expect(c.cy).toBeCloseTo(10, 9);
+    expect(c.hx).toBeCloseTo(14.7, 9);
+    expect(c.hy).toBeCloseTo(9.7, 9);
+    expect(Math.abs(c.ux)).toBeCloseTo(1, 9);
+    expect(c.uy).toBeCloseTo(0, 9);
+    // 30° 回した 20×8m の矩形
+    const r = Math.PI / 6;
+    /**
+     * 30° 回して (50, 60) へ動かす
+     * @param p 点
+     * @returns 動かした点
+     */
+    const rot = (p: Vec2): Vec2 => [
+      50 + p[0] * Math.cos(r) - p[1] * Math.sin(r),
+      60 + p[0] * Math.sin(r) + p[1] * Math.cos(r),
+    ];
+    const ring = (
+      [
+        [-10, -4],
+        [10, -4],
+        [10, 4],
+        [-10, 4],
+      ] as Vec2[]
+    ).map(rot);
+    const t = roofClipRect(ring, 0);
+    expect(t.cx).toBeCloseTo(50, 9);
+    expect(t.cy).toBeCloseTo(60, 9);
+    expect(t.hx).toBeCloseTo(10, 9);
+    expect(t.hy).toBeCloseTo(4, 9);
+    expect(Math.abs(t.ux * Math.cos(r) + t.uy * Math.sin(r))).toBeCloseTo(1, 9);
   });
 
-  it('屋上の端の設備の影は屋上の外へはみ出さない', () => {
-    const out = newRoofTriangles();
-    emitItemShadow(item({ x: 2, y: 2, w: 2, d: 2, h: 3.5 }), PLAN, out);
-    for (const v of vertices(out)) expect(insideDistance(PLAN.rings[0], v.p)).toBeGreaterThanOrEqual(-1e-9);
+  it('clampToRoofClip は中の点をそのまま返し、外の点を矩形の縁へ寄せる', () => {
+    const c: RoofClip = roofClipRect(PLAN.rings[0], 0.3);
+    expect(clampToRoofClip(5, 6, c)).toEqual([5, 6]);
+    const p = clampToRoofClip(-3, 25, c);
+    expect(p[0]).toBeCloseTo(0.3, 9);
+    expect(p[1]).toBeCloseTo(19.7, 9);
+  });
+});
+
+describe('設備の影（§5.1・§10.6）', () => {
+  it('影は設備の足元の矩形を高さ 0〜h で掃引した柱（屋上面の 0.05m 上）。不透明度は 0.5', () => {
+    const out: RooftopShadow[] = [];
+    emitItemShadow(item({ x: 10, y: 10, w: 4, d: 3, h: 3.5 }), PLAN, out);
+    expect(out).toHaveLength(1);
+    expect(out[0].h).toBe(3.5);
+    expect(out[0].z).toBeCloseTo(10.05, 9);
+    expect(out[0].poly.map((p) => p[0]).sort((a, b) => a - b)).toEqual([8, 8, 12, 12]);
+    expect(out[0].poly.map((p) => p[1]).sort((a, b) => a - b)).toEqual([8.5, 8.5, 11.5, 11.5]);
+    expect(ROOFTOP_SHADOW_OPACITY).toBe(0.5);
+  });
+
+  it.each(SUNS)('%s の太陽: 影の頂点は太陽の向きへずれ、屋上の矩形（パラペットの内側）からはみ出さない', (_, sun) => {
+    const plan: RooftopPlan = {
+      ...PLAN,
+      items: [item({ x: 2, y: 2, w: 2, d: 2, h: 3.5 }), item({ x: 27, y: 17, w: 3, d: 3, h: 3.5 })],
+    };
+    const out: RooftopShadow[] = [];
+    for (const it of plan.items) emitItemShadow(it, plan, out);
+    emitParapetShadows(plan, out);
+    for (const p of shadowPoints(out, sun)) {
+      expect(insideDistance(PLAN.rings[0], p)).toBeGreaterThanOrEqual(PARAPET_THICKNESS - 1e-6);
+    }
+  });
+
+  it('固定の太陽では北西へ、夕方の太陽では東へ伸びる', () => {
+    const out: RooftopShadow[] = [];
+    emitItemShadow(item({ x: 15, y: 10, w: 2, d: 2, h: 3.5 }), PLAN, out);
+    const fixed = shadowPoints(out, FIXED_SUN);
+    expect(Math.min(...fixed.map((p) => p[0]))).toBeLessThan(14 - 0.5);
+    expect(Math.min(...fixed.map((p) => p[1]))).toBeLessThan(9 - 0.5);
+    const evening = shadowPoints(out, sunStateAt(17, { ...FIXED_SUN }));
+    expect(Math.max(...evening.map((p) => p[0]))).toBeGreaterThan(16 + 1);
   });
 
   it('塔屋の上の水槽など、屋上面より上に載る設備は影を描かない', () => {
-    const out = newRoofTriangles();
+    const out: RooftopShadow[] = [];
     emitItemShadow(item({ kind: 'water_tank', z: 13.5 }), PLAN, out);
-    expect(out.positions).toHaveLength(0);
+    expect(out).toHaveLength(0);
   });
 
-  it('平らな緊急救助用スペースは影を描かず、機械置場の囲いの影は囲いの壁からだけ落ちる（中は影にならない）', () => {
-    const pad = newRoofTriangles();
+  it('平らな緊急救助用スペースは影を描かず、機械置場の囲いの影は囲いの 4 枚の壁からだけ落ちる', () => {
+    const pad: RooftopShadow[] = [];
     emitItemShadow(item({ kind: 'helipad', w: 10, d: 10, x: 15, y: 10, h: 0.1, mark: 'R' }), PLAN, pad);
-    expect(pad.positions).toHaveLength(0);
-    const yard = newRoofTriangles();
+    expect(pad).toHaveLength(0);
+    const yard: RooftopShadow[] = [];
     emitItemShadow(item({ kind: 'mech_yard', x: 15, y: 10, w: 12, d: 8, h: 2 }), PLAN, yard);
-    expect(yard.positions.length).toBeGreaterThan(0);
-    expect(planArea(yard)).toBeLessThan(12 * 8 * 0.5);
+    expect(yard).toHaveLength(4);
+    for (const s of yard) expect(Math.abs(signedArea(s.poly))).toBeLessThan(12 * 0.1 + 1e-6);
+  });
+
+  it('inset を 0 にすると（Low）屋上の矩形は屋上の外周', () => {
+    const out: RooftopShadow[] = [];
+    emitItemShadow(item({}), PLAN, out, 0);
+    expect(out[0].clip.hx).toBeCloseTo(15, 9);
   });
 });
 
@@ -404,7 +490,6 @@ describe('buildRooftopTriangles（チャンクの三角形の上限）', () => {
      */
     const cost = (it: RooftopItem): number => {
       const t = newRoofTriangles();
-      emitItemShadow(it, plan, t);
       emitRooftopItem(it, plan, t);
       return t.positions.length / 9;
     };
@@ -413,27 +498,75 @@ describe('buildRooftopTriangles（チャンクの三角形の上限）', () => {
     expect(r.droppedItems).toBe(1);
   });
 
-  it('Low（parapets: false）はパラペット・目地を描かず、設備とその影だけ', () => {
+  it('Low（parapets: false）はパラペット・目地を描かず、設備だけ（影は shadows に分ける）', () => {
     const plans = Array.from({ length: 6 }, (_, i) => planRooftop(building({ x: 100 + i * 41 }))).filter(
       (p): p is RooftopPlan => p !== null,
     );
     const low = buildRooftopTriangles(plans, Number.POSITIVE_INFINITY, { parapets: false });
     const want = newRoofTriangles();
     for (const p of plans) {
-      for (const it of p.items) {
-        emitItemShadow(it, p, want);
-        emitRooftopItem(it, p, want);
-      }
+      for (const it of p.items) emitRooftopItem(it, p, want);
     }
     expect(low.positions).toHaveLength(want.positions.length);
+    expect(low.shadows.length).toBeGreaterThan(0);
+    for (const sh of low.shadows) expect(sh.h).not.toBe(PARAPET_HEIGHT);
     const full = buildRooftopTriangles(plans, Number.POSITIVE_INFINITY);
     expect(full.positions.length).toBeGreaterThan(low.positions.length);
   });
 });
 
+describe('buildRooftopTriangles の屋上の影（§10.6）', () => {
+  it('影は三角形に入らず shadows に分け、上限で間引いた設備の影は出さない', () => {
+    const yard = item({ kind: 'mech_yard', x: 8, y: 8, w: 12, d: 8, h: 2 });
+    const ph = item({ kind: 'penthouse', x: 24, y: 12, w: 2, d: 2 });
+    const plan: RooftopPlan = { ...PLAN, items: [ph, yard] };
+    const items = newRoofTriangles();
+    emitRooftopItem(yard, plan, items);
+    const all = buildRooftopTriangles([plan], Number.POSITIVE_INFINITY, { parapets: false });
+    expect(all.shadows).toHaveLength(5);
+    const cut = buildRooftopTriangles([plan], items.positions.length / 9, { parapets: false });
+    expect(cut.positions).toHaveLength(items.positions.length);
+    expect(cut.shadows).toHaveLength(4);
+    const full = buildRooftopTriangles([plan], Number.POSITIVE_INFINITY);
+    expect(full.shadows).toHaveLength(4 + 5);
+    expect(full.shadows[0].clip.hx).toBeCloseTo(15 - PARAPET_THICKNESS, 9);
+  });
+});
+
 describe('航空障害灯の位置（§5.3）', () => {
-  it('高さ 45m 以上の建物の屋上の 4 隅（屋上面の 0.3m 上）', () => {
-    const b = building({ w: 30, d: 20 });
+  /** 高さ 30.8m の建物（35m 未満） */
+  const short = building({
+    layers: [
+      { role: 'ground', moduleId: 'ground_shop', zBottom: 0, height: 4, repeatY: 1, insetMeters: 0 },
+      { role: 'mid', moduleId: 'mid_office', zBottom: 4, height: 25.6, repeatY: 8, insetMeters: 0.1 },
+      { role: 'crown', moduleId: 'crown_parapet', zBottom: 29.6, height: 1.2, repeatY: 1, insetMeters: 0.15 },
+    ],
+  });
+
+  it('対象は 35m 以上（初版の 45m から下げた）', () => {
+    expect(AVIATION_LIGHT_MIN_HEIGHT).toBe(35);
+    expect(aviationLightPositions(building())).toHaveLength(4);
+  });
+
+  it('35m 未満でもヘリポートがあれば屋上の 4 隅とヘリポートの 4 隅に置く', () => {
+    const top = roofTopZ(short);
+    expect(aviationLightPositions(short, { ...PLAN, items: [] })).toHaveLength(0);
+    const heli: RooftopItem = { kind: 'helipad', x: 95, y: 98, w: 10, d: 10, z: top, h: 0.1, ring: 0, mark: 'R' };
+    const lights = aviationLightPositions(short, { ...PLAN, z: top, items: [heli] });
+    expect(lights).toHaveLength(8);
+    const pad = lights.slice(4).map(([x, h, y]) => [x, y, h]);
+    expect(pad).toEqual(
+      expect.arrayContaining([
+        [90, 93, top + 0.3],
+        [100, 93, top + 0.3],
+        [90, 103, top + 0.3],
+        [100, 103, top + 0.3],
+      ]),
+    );
+  });
+
+  it('高さ 35m 以上の建物の屋上の 4 隅（屋上面の 0.3m 上）', () => {
+    const b = short;
     const top = roofTopZ(b);
     expect(top - b.baseZ).toBeLessThan(AVIATION_LIGHT_MIN_HEIGHT);
     expect(aviationLightPositions(b)).toHaveLength(0);

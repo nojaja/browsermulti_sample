@@ -3,14 +3,17 @@ import type { GrassClumpPlacement } from '../../domain/index';
 import { computeFootprintAoRing } from '../../domain/placement/footprintAo';
 import { PARK_TREE_CANOPY_BASE, type ParkTreePlacement } from '../../domain/placement/parkTrees';
 import {
-  computeProjectedShadowPolygon,
   SHADOW_DIR,
   SHADOW_GROUND_OFFSET,
   SHADOW_LENGTH_PER_METER,
   type ShadowCaster,
 } from '../../domain/placement/projectedShadow';
+import { ROOFTOP_SHADOW_OPACITY, type RooftopShadow } from '../../domain/placement/rooftopMesh';
+import { MAX_SHADOW_LENGTH_PER_METER } from '../../domain/vfx/sunPath';
 import { selectGrassInstancesForBudget } from './ProceduralMeshBuilder';
 import { createRadialAlphaTexture } from './ProceduralTextures';
+import { chainShaderInjection } from './ShaderChain';
+import { applySunShadow, getSunShadowUniforms, registerSunStrength } from './SunShadow';
 
 /**
  * ワールドの投影シャドウの描画（collision_dent_shadow_and_vehicle_tuning_spec §3）
@@ -21,7 +24,12 @@ import { createRadialAlphaTexture } from './ProceduralTextures';
  * 建物・高架の影と植物（草・公園の木）の影はステンシルのビットを分ける。同じ種類どうしは二重に濃くならず、
  * 建物の影の中に落ちた木の影は建物の影に重なってさらに暗くなる（同じビットだと先に描いた側だけが残り、
  * 木漏れ日で薄くした木の影が建物の影を打ち消して明るく見えていた）。
+ * 影の頂点は固定の太陽で投影した位置に置き、頂点（植物はインスタンス）ごとに影を落とす高さ shadowH を持たせて、
+ * シェーダで今の太陽へずらす（visual_update_daytime_tokyo_spec §10.6。SunShadow）。
  */
+
+/** 影をずらしうる最大の量（高さ 1m あたり。境界球を広げる量） */
+const MAX_SHADOW_SHIFT_PER_METER = MAX_SHADOW_LENGTH_PER_METER + SHADOW_LENGTH_PER_METER;
 
 /** 影の不透明度 */
 export const WORLD_SHADOW_OPACITY = 0.3;
@@ -71,7 +79,10 @@ let sharedGrassShadowMaterial: THREE.MeshBasicMaterial | null = null;
  * @returns マテリアル
  */
 export function getWorldShadowMaterial(): THREE.MeshBasicMaterial {
-  sharedShadowMaterial ??= new THREE.MeshBasicMaterial(shadowMaterialParams(BUILDING_SHADOW_STENCIL_BIT));
+  if (!sharedShadowMaterial) {
+    sharedShadowMaterial = new THREE.MeshBasicMaterial(shadowMaterialParams(BUILDING_SHADOW_STENCIL_BIT));
+    applySunShadow(sharedShadowMaterial);
+  }
   return sharedShadowMaterial;
 }
 
@@ -93,43 +104,187 @@ export function getVegetationShadowMaterial(): THREE.MeshBasicMaterial {
     map: tex,
     alphaTest: VEGETATION_SHADOW_ALPHA_TEST,
   });
+  applySunShadow(sharedGrassShadowMaterial, true);
   return sharedGrassShadowMaterial;
 }
 
 /**
+ * 境界球を、影をずらしうる最大の量だけ広げる
+ * @param sphere 境界球
+ * @param maxHeight 影を落とす最大の高さ [m]
+ */
+function expandForSunShift(sphere: THREE.Sphere | null, maxHeight: number): void {
+  if (sphere) sphere.radius += maxHeight * MAX_SHADOW_SHIFT_PER_METER;
+}
+
+/**
  * 三角形頂点列から影メッシュを作る
- * @param verts 三角形頂点列（[x, 高さ, y]）
+ * @param verts 三角形頂点列（[x, 高さ, y]。固定の太陽で投影した位置）
+ * @param heights 頂点ごとの影を落とす高さ [m]（省略時は 0 = ずらさない）
  * @returns 影メッシュ（空なら null）
  */
-export function buildShadowTrianglesMesh(verts: Float32Array): THREE.Mesh | null {
+export function buildShadowTrianglesMesh(verts: Float32Array, heights?: Float32Array): THREE.Mesh | null {
   if (verts.length === 0) return null;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  const h = heights ?? new Float32Array(verts.length / 3);
+  geo.setAttribute('shadowH', new THREE.BufferAttribute(h, 1));
   geo.computeBoundingSphere();
+  let maxH = 0;
+  for (const v of h) maxH = Math.max(maxH, v);
+  expandForSunShift(geo.boundingSphere, maxH);
   const mesh = new THREE.Mesh(geo, getWorldShadowMaterial());
   mesh.renderOrder = WORLD_SHADOW_RENDER_ORDER;
   return mesh;
 }
 
+/** 柱の影の頂点を積む先 */
+interface PrismSink {
+  pos: number[];
+  h: number[];
+}
+
 /**
- * 影を落とす物体（建物・配置物）の影メッシュ（凸包を扇形に三角形分割して地面に貼る）
+ * 足元の 1 点を固定の太陽で高さ h の影の位置へ投影して積む
+ * @param sink 積む先
+ * @param x 足元 X
+ * @param y 足元 Y
+ * @param h 高さ [m]
+ * @param groundAt 地面の高さ
+ */
+function pushShadowVertex(sink: PrismSink, x: number, y: number, h: number, groundAt: GroundHeightFn): void {
+  const len = h * SHADOW_LENGTH_PER_METER;
+  const px = x + SHADOW_DIR.x * len;
+  const py = y + SHADOW_DIR.y * len;
+  sink.pos.push(px, groundAt(px, py) + SHADOW_GROUND_OFFSET, py);
+  sink.h.push(h);
+}
+
+/**
+ * 凸な柱（足元の多角形を下端〜上端の高さで掃引した形）の影の三角形を積む
+ * 下端の多角形 + 上端の多角形 + 各辺の側面の四角形。太陽の向きが変わっても柱の掃引の形のままになる
+ * （凸包は向きで形が変わるため使わない。重なりはステンシルで 1 回だけ描く）。
+ * @param sink 積む先
+ * @param poly 足元の多角形
+ * @param base 下端の高さ [m]
+ * @param top 上端の高さ [m]
+ * @param groundAt 地面の高さ
+ */
+function pushPrismShadow(
+  sink: PrismSink,
+  poly: ReadonlyArray<[number, number]>,
+  base: number,
+  top: number,
+  groundAt: GroundHeightFn,
+): void {
+  for (const h of [base, top]) {
+    for (let i = 1; i + 1 < poly.length; i++) {
+      for (const k of [0, i, i + 1]) pushShadowVertex(sink, poly[k][0], poly[k][1], h, groundAt);
+    }
+  }
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    for (const [p, h] of [
+      [a, base],
+      [b, base],
+      [b, top],
+      [a, base],
+      [b, top],
+      [a, top],
+    ] as const) {
+      pushShadowVertex(sink, p[0], p[1], h, groundAt);
+    }
+  }
+}
+
+/**
+ * 影を落とす物体（建物・配置物）の影メッシュ（柱の掃引を地面に貼り、頂点ごとに高さを持たせる）
  * @param casters 影を落とす物体
  * @param groundAt 地面の高さ
  * @returns 影メッシュ（空なら null）
  */
 export function buildShadowCastersMesh(casters: ShadowCaster[], groundAt: GroundHeightFn): THREE.Mesh | null {
-  const out: number[] = [];
+  const sink: PrismSink = { pos: [], h: [] };
   for (const c of casters) {
-    const poly = computeProjectedShadowPolygon(c.polygon, c.height, c.baseHeight);
-    if (poly.length < 3) continue;
-    const ys = poly.map(([x, y]) => groundAt(x, y) + SHADOW_GROUND_OFFSET);
-    for (let i = 1; i + 1 < poly.length; i++) {
-      out.push(poly[0][0], ys[0], poly[0][1]);
-      out.push(poly[i][0], ys[i], poly[i][1]);
-      out.push(poly[i + 1][0], ys[i + 1], poly[i + 1][1]);
-    }
+    if (c.polygon.length < 3) continue;
+    pushPrismShadow(sink, c.polygon, Math.max(0, c.baseHeight ?? 0), Math.max(0, c.height), groundAt);
   }
-  return buildShadowTrianglesMesh(new Float32Array(out));
+  return buildShadowTrianglesMesh(new Float32Array(sink.pos), new Float32Array(sink.h));
+}
+
+/** 屋上の影の頂点シェーダの宣言（visual_update_daytime_tokyo_spec §10.6） */
+const ROOFTOP_SHADOW_HEADER = `attribute float shadowH;
+attribute vec4 roofClip;
+attribute vec2 roofAxis;
+uniform vec2 uShadowDelta;
+`;
+/** 今の太陽へずらした後、屋上の矩形（中心 roofClip.xy・半幅 roofClip.zw・向き roofAxis）の中へ収める（clampToRoofClip と同じ計算） */
+const ROOFTOP_SHADOW_SHIFT = `#include <begin_vertex>
+transformed.xz += uShadowDelta * shadowH;
+vec2 roofSide = vec2(-roofAxis.y, roofAxis.x);
+vec2 roofD = transformed.xz - roofClip.xy;
+vec2 roofUv = clamp(vec2(dot(roofD, roofAxis), dot(roofD, roofSide)), -roofClip.zw, roofClip.zw);
+transformed.xz = roofClip.xy + roofUv.x * roofAxis + roofUv.y * roofSide;
+`;
+
+let sharedRooftopShadowMaterial: THREE.MeshBasicMaterial | null = null;
+
+/**
+ * 屋上設備・パラペットの影の共有マテリアル（黒・不透明度 0.5 × 太陽の濃さ・建物の影と同じステンシルのビット。§10.6）
+ * @returns マテリアル
+ */
+export function getRooftopShadowMaterial(): THREE.MeshBasicMaterial {
+  if (sharedRooftopShadowMaterial) return sharedRooftopShadowMaterial;
+  const mat = new THREE.MeshBasicMaterial({
+    ...shadowMaterialParams(BUILDING_SHADOW_STENCIL_BIT),
+    color: 0x000000,
+    opacity: ROOFTOP_SHADOW_OPACITY,
+  });
+  chainShaderInjection(mat, 'rooftopShadowAttached', 'rooftopShadow', (shader) => {
+    shader.uniforms.uShadowDelta = getSunShadowUniforms().uShadowDelta;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${ROOFTOP_SHADOW_HEADER}`)
+      .replace('#include <begin_vertex>', ROOFTOP_SHADOW_SHIFT);
+  });
+  registerSunStrength(mat);
+  sharedRooftopShadowMaterial = mat;
+  return mat;
+}
+
+/**
+ * チャンクの屋上設備・パラペットの影メッシュ（柱の掃引を屋上面の上に置き、頂点ごとに高さと屋上の矩形を持たせる。§10.6）
+ * @param shadows 屋上の影
+ * @returns 影メッシュ（空なら null）
+ */
+export function buildRooftopShadowMesh(shadows: ReadonlyArray<RooftopShadow>): THREE.Mesh | null {
+  const sink: PrismSink = { pos: [], h: [] };
+  const clip: number[] = [];
+  const axis: number[] = [];
+  let maxH = 0;
+  for (const s of shadows) {
+    if (s.poly.length < 3) continue;
+    const before = sink.h.length;
+    const lift = s.z - SHADOW_GROUND_OFFSET;
+    pushPrismShadow(sink, s.poly, 0, s.h, () => lift);
+    for (let i = before; i < sink.h.length; i++) {
+      clip.push(s.clip.cx, s.clip.cy, s.clip.hx, s.clip.hy);
+      axis.push(s.clip.ux, s.clip.uy);
+    }
+    maxH = Math.max(maxH, s.h);
+  }
+  if (sink.pos.length === 0) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sink.pos), 3));
+  geo.setAttribute('shadowH', new THREE.BufferAttribute(new Float32Array(sink.h), 1));
+  geo.setAttribute('roofClip', new THREE.BufferAttribute(new Float32Array(clip), 4));
+  geo.setAttribute('roofAxis', new THREE.BufferAttribute(new Float32Array(axis), 2));
+  geo.computeBoundingSphere();
+  expandForSunShift(geo.boundingSphere, maxH);
+  const mesh = new THREE.Mesh(geo, getRooftopShadowMaterial());
+  mesh.name = 'rooftopShadows';
+  mesh.renderOrder = WORLD_SHADOW_RENDER_ORDER;
+  return mesh;
 }
 
 let sharedFootprintAoMaterial: THREE.MeshBasicMaterial | null = null;
@@ -197,25 +352,90 @@ interface DiscShadow {
 }
 
 /**
+ * 地面の高さと傾きに応じて円板影の座標・回転を適用する
+ * @param dummy 変換対象 Object3D
+ * @param sx 影中心 X
+ * @param sy 影中心 Y
+ * @param fallbackZ groundAt 未指定時の高さ
+ * @param size 円板の直径 [m]
+ * @param groundAt 地面高さ取得関数（省略時は水平）
+ * @returns 影中心付近の斜面勾配
+ */
+function applyDiscShadowPose(
+  dummy: THREE.Object3D,
+  sx: number,
+  sy: number,
+  fallbackZ: number,
+  size: number,
+  groundAt?: GroundHeightFn,
+): { slopeX: number; slopeY: number } {
+  dummy.rotation.order = 'YZX';
+  if (!groundAt) {
+    dummy.position.set(sx, fallbackZ + SHADOW_GROUND_OFFSET, sy);
+    dummy.rotation.set(0, 0, 0);
+    return { slopeX: 0, slopeY: 0 };
+  }
+  const hr = Math.max(0.25, size * 0.5);
+  const gx0 = groundAt(sx - hr, sy);
+  const gx1 = groundAt(sx + hr, sy);
+  const gy0 = groundAt(sx, sy - hr);
+  const gy1 = groundAt(sx, sy + hr);
+  const avg = (gx0 + gx1 + gy0 + gy1) * 0.25;
+  const slopeX = (gx1 - gx0) / (hr * 2);
+  const slopeY = (gy1 - gy0) / (hr * 2);
+  const pitch = Math.atan2(gx1 - gx0, hr * 2);
+  const roll = -Math.atan2(gy1 - gy0, hr * 2);
+  const sinP = Math.sin(pitch);
+  const cosP = Math.cos(pitch);
+  const sinR = Math.sin(roll);
+  const cosR = Math.cos(roll);
+  let lift = 0;
+  for (const fx of [-1, -0.5, 0, 0.5, 1]) {
+    for (const fy of [-1, -0.5, 0, 0.5, 1]) {
+      // YZX 回転 (roll -> pitch) 後のローカル投影位置と高さに一致させて端が地面に潜らないようにする
+      const dx = fx * hr * cosP + fy * hr * sinR * sinP;
+      const dy = fy * hr * cosR;
+      const z = groundAt(sx + dx, sy + dy);
+      const planeZ = avg + fx * hr * sinP - fy * hr * sinR * cosP;
+      if (z - planeZ > lift) lift = z - planeZ;
+    }
+  }
+  dummy.position.set(sx, avg + lift + SHADOW_GROUND_OFFSET, sy);
+  dummy.rotation.set(roll, 0, pitch);
+  return { slopeX, slopeY };
+}
+
+/**
  * 植物の円い影を植生の影のマテリアルの InstancedMesh 1 個にする
  * @param discs 円い影
+ * @param groundAt 地面高さ取得関数（スロープ追従用、省略時は水平）
  * @returns 影の InstancedMesh（0 件なら null）
  */
-function buildDiscShadowInstances(discs: DiscShadow[]): THREE.InstancedMesh | null {
+function buildDiscShadowInstances(discs: DiscShadow[], groundAt?: GroundHeightFn): THREE.InstancedMesh | null {
   if (discs.length === 0) return null;
-  const geo = new THREE.PlaneGeometry(1, 1);
+  const geo = new THREE.PlaneGeometry(1, 1, 4, 4);
   geo.rotateX(-Math.PI / 2);
   const inst = new THREE.InstancedMesh(geo, getVegetationShadowMaterial(), discs.length);
   const dummy = new THREE.Object3D();
+  const heights = new Float32Array(discs.length);
+  const slopes = new Float32Array(discs.length * 2);
+  let maxH = 0;
   discs.forEach((d, i) => {
+    heights[i] = d.casterHeight;
+    maxH = Math.max(maxH, d.casterHeight);
     const len = d.casterHeight * SHADOW_LENGTH_PER_METER;
-    dummy.position.set(d.x + SHADOW_DIR.x * len, d.z + SHADOW_GROUND_OFFSET, d.y + SHADOW_DIR.y * len);
+    const slope = applyDiscShadowPose(dummy, d.x + SHADOW_DIR.x * len, d.y + SHADOW_DIR.y * len, d.z, d.size, groundAt);
+    slopes[i * 2] = slope.slopeX;
+    slopes[i * 2 + 1] = slope.slopeY;
     dummy.scale.set(d.size, 1, d.size);
     dummy.updateMatrix();
     inst.setMatrixAt(i, dummy.matrix);
   });
   inst.instanceMatrix.needsUpdate = true;
+  geo.setAttribute('shadowH', new THREE.InstancedBufferAttribute(heights, 1));
+  geo.setAttribute('shadowSlope', new THREE.InstancedBufferAttribute(slopes, 2));
   inst.computeBoundingSphere();
+  expandForSunShift(inst.boundingSphere, maxH);
   inst.renderOrder = WORLD_SHADOW_RENDER_ORDER;
   return inst;
 }
@@ -226,6 +446,7 @@ function buildDiscShadowInstances(discs: DiscShadow[]): THREE.InstancedMesh | nu
  * @param widthMeters 草パッチの幅 [m]
  * @param heightMeters 草の高さ [m]
  * @param maxInstances 描画上限（草本体と同じ間引きを使う）
+ * @param groundAt 地面高さ取得関数（スロープ追従用）
  * @returns 影の InstancedMesh（0 件なら null）
  */
 export function buildGrassShadowMesh(
@@ -233,6 +454,7 @@ export function buildGrassShadowMesh(
   widthMeters: number,
   heightMeters: number,
   maxInstances = Number.POSITIVE_INFINITY,
+  groundAt?: GroundHeightFn,
 ): THREE.InstancedMesh | null {
   const selected = selectGrassInstancesForBudget(clumps, maxInstances);
   return buildDiscShadowInstances(
@@ -244,6 +466,7 @@ export function buildGrassShadowMesh(
       casterHeight: heightMeters * (c.scaleY ?? c.scale),
       size: widthMeters * c.scale * 0.9,
     })),
+    groundAt,
   );
 }
 
@@ -254,9 +477,13 @@ const TREE_SHADOW_CANOPY_T = 0.35;
  * 公園の木の円い影（樹冠の中ほどの高さに応じて太陽と反対へずらす。visual_update_daytime_tokyo_spec §7.2）
  * 草と同じ植生の影のマテリアルを使うため、木漏れ日（§7.2）がこの影に入る。
  * @param trees 木の配置
+ * @param groundAt 地面高さ取得関数（スロープ追従用）
  * @returns 影の InstancedMesh（0 本なら null）
  */
-export function buildParkTreeShadowMesh(trees: ParkTreePlacement[]): THREE.InstancedMesh | null {
+export function buildParkTreeShadowMesh(
+  trees: ParkTreePlacement[],
+  groundAt?: GroundHeightFn,
+): THREE.InstancedMesh | null {
   const inst = buildDiscShadowInstances(
     trees.map((t) => ({
       x: t.x,
@@ -265,6 +492,7 @@ export function buildParkTreeShadowMesh(trees: ParkTreePlacement[]): THREE.Insta
       casterHeight: t.height * (PARK_TREE_CANOPY_BASE + (1 - PARK_TREE_CANOPY_BASE) * TREE_SHADOW_CANOPY_T),
       size: t.canopyRadius * 2 * 0.95,
     })),
+    groundAt,
   );
   if (inst) {
     inst.name = 'parkTreeShadow';

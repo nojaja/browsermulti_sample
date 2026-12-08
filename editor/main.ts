@@ -7,12 +7,14 @@ import {
   toWorldLightOptions,
 } from '../src/engine/GraphicsFeatures';
 import { setupDaylightScene } from '../src/engine/DaylightScene';
+import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../src/engine/DayLook';
 import { createPostFxPipeline } from '../src/engine/PostFxPipeline';
+import { mountDayTimeSlider } from '../src/map/DayTimeSlider';
+import { setV3AviationLightLook } from '../src/map/RooftopLayer';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../src/map/WorldLightShader';
 import { mountPreviewCameraModeSelect } from '../src/ui/PreviewCameraModeSelect';
 import {
-  type AssetManifest,
   CHUNK_METERS,
   type MapObjectKind,
   type MapProject,
@@ -22,7 +24,6 @@ import {
 } from '../domain/schema/mapSchema';
 import { drawEditor2D, type EditorDragMode, type EditorSubTool } from './Editor2DRenderer';
 import {
-  describeAssetItem,
   type EdgeKind,
   EditorLayerController,
   type ElevationBrushFillMode,
@@ -150,24 +151,8 @@ function createInitialSampleProject(): MapProject {
       slopeEast: true,
       slopeSouth: true,
     })),
-    objects: [
-      { id: 'st_init_1', kind: 'other_asset', x: 560, y: 440, z: 0, rotationRad: 0, heightMode: 'terrain', assetId: 'building-skyscraper-a' },
-      { id: 'st_init_2', kind: 'other_asset', x: 610, y: 440, z: 0, rotationRad: 0, heightMode: 'terrain', assetId: 'building-a' },
-      { id: 'st_init_3', kind: 'other_asset', x: 560, y: 560, z: 0, rotationRad: Math.PI / 2, heightMode: 'terrain', assetId: 'building-b' },
-    ],
+    objects: [],
   };
-}
-
-/**
- * アセットマニフェストを読み込む
- * @returns アセットマニフェスト（読み込み失敗時は例外）
- */
-async function loadAssetManifest(): Promise<AssetManifest> {
-  const res = await fetch('./assets/v3/asset-manifest.json');
-  if (!res.ok) {
-    throw new Error(`asset-manifest.json の読込に失敗しました (HTTP ${res.status})`);
-  }
-  return (await res.json()) as AssetManifest;
 }
 
 /**
@@ -288,8 +273,6 @@ async function bootEditor(): Promise<void> {
   const statusCoords = document.getElementById('status-coords')!;
   const canvas2d = document.getElementById('canvas-2d') as HTMLCanvasElement;
   const container3d = document.getElementById('canvas-3d') as HTMLDivElement;
-  const assetSelect = document.getElementById('asset-select') as HTMLSelectElement;
-  const assetInfo = document.getElementById('asset-info')!;
   const linterList = document.getElementById('linter-list')!;
   const selectionDetail = document.getElementById('selection-detail')!;
   const layerBar = document.getElementById('layer-bar')!;
@@ -303,35 +286,8 @@ async function bootEditor(): Promise<void> {
   const navDrawer = document.getElementById('nav-drawer')!;
   const btnElevPolarity = document.getElementById('btn-elev-polarity') as HTMLButtonElement;
 
-  const manifest = await loadAssetManifest();
   const store = new MapEditorStore(createInitialSampleProject());
   const layerCtrl = new EditorLayerController(store);
-
-  const assetIds = Object.keys(manifest.items).sort();
-  for (const id of assetIds) {
-    const item = manifest.items[id];
-    const desc = describeAssetItem(item);
-    const opt = document.createElement('option');
-    opt.value = id;
-    opt.textContent = desc.label;
-    assetSelect.appendChild(opt);
-  }
-  if (manifest.items['building-a']) {
-    assetSelect.value = 'building-a';
-  }
-
-  /** 選択中アセットのカテゴリ・寸法を表示する */
-  const updateAssetInfo = () => {
-    const item = manifest.items[assetSelect.value];
-    if (!item) return;
-    const desc = describeAssetItem(item);
-    assetInfo.innerHTML =
-      `<span style="display:inline-block;width:10px;height:10px;background:${item.previewColor};margin-right:6px;border:1px solid #94a3b8;"></span>` +
-      `<b>${desc.category}</b>: ${desc.description}<br/>` +
-      `サイズ: ${item.boundsMeters.join(' x ')}m | 占有: ${item.spanBlocks.join('x')}ブロック`;
-  };
-  updateAssetInfo();
-  assetSelect.addEventListener('change', updateAssetInfo);
 
 type EditorMode = 'meta' | '2d' | '3d';
 let mode: EditorMode = '2d';
@@ -395,6 +351,24 @@ let mode: EditorMode = '2d';
   const postFx3d = createPostFxPipeline(renderer3d, toPostFxOptions(editorFeatures), 'noon');
   const previewGroup = new THREE.Group();
   scene3d.add(previewGroup);
+  // 時刻スライダーの時刻（null = 昼固定）と、ゲーム本体と同じ時刻の見た目の反映（§10.7）
+  let previewHours: number | null = null;
+  const dayLook3d = createDayLook();
+  /** 時刻の見た目（空・光・色調補正・雲の影・照り返し・灯り・太陽と影）をプレビューへ反映する */
+  const applyPreviewDayTime = () => {
+    computeDayLook(previewHours, dayLook3d);
+    applyDayLookToScene(dayLook3d, { scene: scene3d, hemi: daylight3d.hemi, sun: daylight3d.sun });
+    daylight3d.palette = dayLook3d.palette;
+    applyDayLookToShared(dayLook3d, { windowGlow: editorFeatures.windowGlow });
+    postFx3d?.setDayBlend(dayLook3d.blend);
+    // 雲の影・木漏れ日は静止画なので時刻 0 の模様（§7.1・§7.2）
+    updateWorldLightUniforms(getWorldLightUniforms(), 0, dayLook3d.cloudStrength);
+    setV3AviationLightLook(
+      previewGroup,
+      dayLook3d.palette.aviationLightRadius,
+      dayLook3d.palette.aviationLightIntensity,
+    );
+  };
 
   /** 3D プレビューを現在のカメラ位置で描画し、ステータスを更新する */
   const update3DCamera = () => {
@@ -416,13 +390,13 @@ let mode: EditorMode = '2d';
 
   /** 3D シーンを現在のプロジェクトから再構築して描画する */
   const render3DSimple = () => {
-    void populateV3SceneGroup(previewGroup, store.getProject(), manifest, {
+    void populateV3SceneGroup(previewGroup, store.getProject(), {
       includePickupMarkers: true,
       ...toSceneFeatureOptions(editorFeatures, editorQuality),
     }).then(() => {
-      // 雲の影・木漏れ日も実ゲームプレビューと同じ指定で通す（静止画なので時刻 0 の模様。§7.1・§7.2）
+      // 雲の影・木漏れ日も実ゲームプレビューと同じ指定で通す（§7.1・§7.2）
       applyWorldLightToGroup(previewGroup, getWorldLightUniforms(), toWorldLightOptions(editorFeatures));
-      updateWorldLightUniforms(getWorldLightUniforms(), 0, 'noon');
+      applyPreviewDayTime();
       update3DCamera();
     });
     update3DCamera();
@@ -431,6 +405,12 @@ let mode: EditorMode = '2d';
   mountPreviewCameraModeSelect(container3d, cameraRig3d, () => update3DCamera(), {
     id: 'editor-camera-mode',
     position: 'absolute',
+  });
+  // 時刻スライダー（1 分刻みで 1 日分。§10.7）
+  mountDayTimeSlider(container3d, (hours) => {
+    previewHours = hours;
+    applyPreviewDayTime();
+    update3DCamera();
   });
 
   let drag3dMode: 'none' | 'pan' | 'orbit' = 'none';
@@ -506,7 +486,6 @@ let mode: EditorMode = '2d';
       width: canvas2d.width,
       height: canvas2d.height,
       project: store.getProject(),
-      manifest,
       layerCtrl,
       camX,
       camY,
@@ -522,7 +501,6 @@ let mode: EditorMode = '2d';
     renderSelectionDetail(
       selectionDetail,
       layerCtrl.getSelectedItem(),
-      manifest,
       layerCtrl,
       refresh,
       store.getProject().spec.biomes,
@@ -856,7 +834,7 @@ let mode: EditorMode = '2d';
     } else if (active === 'elevation') {
       onElevationDrawDown(e, wx, wy);
     } else {
-      layerCtrl.placeObject(wx, wy, undefined, assetSelect.value);
+      layerCtrl.placeObject(wx, wy);
       refresh();
     }
   };

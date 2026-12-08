@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { PLAYER_COLORS } from '../src/game/constants';
 import type { WorldState } from '../src/game/WorldState';
 import { decodeSnapshotPacket, encodeSnapshotPacket } from '../src/net/BinaryProtocol';
-import { createMinimalTestWorld } from './helpers/testMapProject';
 import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
@@ -14,6 +13,7 @@ import {
   SnapshotInterpolator,
 } from '../src/net/PeerSync';
 import { computeRadarIndicators } from '../src/ui/RadarIndicator';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 describe('PeerSync (ホストスナップショット構築 & ゲスト補間)', () => {
   it('WorldState からプレイヤーと車両の SnapshotEntity 一覧を構築できる', () => {
@@ -231,7 +231,14 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     guestWorld.addPlayer('guest_1', 'Guest1', false, 1);
 
     // ホスト側で武器ピックアップ位置にゲストを移動してステップ実行し武器取得
-    const weaponPk = { id: 'pk_sync_test', x: 80, y: 80, kind: 'weapon' as const, weaponId: 'smg' as const, respawnTimer: 0 };
+    const weaponPk = {
+      id: 'pk_sync_test',
+      x: 80,
+      y: 80,
+      kind: 'weapon' as const,
+      weaponId: 'smg' as const,
+      respawnTimer: 0,
+    };
     hostWorld.pickups.push(weaponPk);
     guestWorld.pickups.push({ ...weaponPk });
     hostGuest.x = weaponPk.x;
@@ -383,6 +390,24 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     const pkt2 = encodeSnapshotPacket(2, buildHostSnapshotEntities(hostWorld));
     applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pkt2).entities);
     expect(synced!.honking).toBe(false);
+  });
+
+  it('車両の乗車中（ヘッドライトの点灯に使う。visual_update_daytime_tokyo_spec §10.4）がフラグ 64 でゲストへ同期される', () => {
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const hostVeh = hostWorld.spawnVehicle('sedan', 40, 40, 0);
+    hostVeh.driverId = 'npc_x';
+    const entities = buildHostSnapshotEntities(hostWorld);
+    expect((entities.find((e) => e.numericId === hostVeh.numericId)?.flags ?? 0) & 64).toBe(64);
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(encodeSnapshotPacket(1, entities)).entities);
+    const synced = Array.from(guestWorld.vehicles.values()).find((v) => v.numericId === hostVeh.numericId);
+    expect(synced?.lightsOccupied).toBe(true);
+    hostVeh.driverId = null;
+    applyInterpolatedSnapshot(
+      guestWorld,
+      decodeSnapshotPacket(encodeSnapshotPacket(2, buildHostSnapshotEntities(hostWorld))).entities,
+    );
+    expect(synced?.lightsOccupied).toBe(false);
   });
 
   it('プレイヤーの死亡状態 (alive=false & respawnTimer>0)・気絶 (stunTimer)・死体 (playerCorpses) がゲストへ同期される', () => {

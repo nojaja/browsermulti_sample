@@ -15,6 +15,7 @@ import {
   FLAG_COLORS,
   type FlagPlacement,
 } from '../../domain/placement/streetDressing';
+import { type StreetLightPlacement, streetLightParts } from '../../domain/placement/streetLights';
 import type { TactileTile } from '../../domain/placement/tactilePaving';
 import { attachShellWindShader, type ShellSway, type WindUniform } from './ProceduralMeshBuilder';
 
@@ -153,12 +154,16 @@ export function pushTactile(sink: Sink, t: TactileTile): void {
   const ay = Math.sin(t.angle) * (t.length / 2);
   const nx = -Math.sin(t.angle) * (t.width / 2);
   const ny = Math.cos(t.angle) * (t.width / 2);
+  const z0 = t.zCorners?.[0] ?? t.z;
+  const z1 = t.zCorners?.[1] ?? t.z;
+  const z2 = t.zCorners?.[2] ?? t.z;
+  const z3 = t.zCorners?.[3] ?? t.z;
   pushQuad(
     sink,
-    [t.x - ax - nx, t.y - ay - ny, t.z],
-    [t.x + ax - nx, t.y + ay - ny, t.z],
-    [t.x + ax + nx, t.y + ay + ny, t.z],
-    [t.x - ax + nx, t.y - ay + ny, t.z],
+    [t.x - ax - nx, t.y - ay - ny, z0],
+    [t.x + ax - nx, t.y + ay - ny, z1],
+    [t.x + ax + nx, t.y + ay + ny, z2],
+    [t.x - ax + nx, t.y - ay + ny, z3],
     t.kind === 'dot' ? tactileDot : tactileLine,
   );
 }
@@ -265,12 +270,37 @@ export function pushFlagPole(sink: Sink, f: FlagPlacement): void {
   }
 }
 
+/** 街灯の柱・腕の色と灯具の色（visual_update_daytime_tokyo_spec §10.8） */
+const STREET_LIGHT_POLE_COLOR = new THREE.Color(0x8a8f96);
+const STREET_LIGHT_LUMINAIRE_COLOR = new THREE.Color(0xd9dde2);
+
 /**
- * 日除けと竿の静的メッシュ（チャンクに 1 つ）
+ * 街灯を 1 本書く（柱・腕・灯具の直方体）
+ * @param sink 書き込み先
+ * @param l 街灯
+ */
+export function pushStreetLight(sink: Sink, l: StreetLightPlacement): void {
+  for (const part of streetLightParts(l)) {
+    const c = part.polygon;
+    const z0 = l.z + part.z0;
+    const z1 = l.z + part.z1;
+    const color = part.kind === 'luminaire' ? STREET_LIGHT_LUMINAIRE_COLOR : STREET_LIGHT_POLE_COLOR;
+    for (let i = 0; i < 4; i++) {
+      const [ax, ay] = c[i];
+      const [bx, by] = c[(i + 1) % 4];
+      pushQuad(sink, [ax, ay, z0], [bx, by, z0], [bx, by, z1], [ax, ay, z1], color);
+    }
+    pushQuad(sink, [...c[0], z1], [...c[1], z1], [...c[2], z1], [...c[3], z1], color);
+  }
+}
+
+/**
+ * 日除けと竿・街灯の静的メッシュ（チャンクに 1 つ）
  * @param awnings 日除け
  * @param flags のぼり旗
  * @param tactile 点字ブロック
  * @param entrances 日除けの下の入口
+ * @param streetLights 道路沿いの街灯（§10.8）
  * @returns メッシュ（何も無ければ null）
  */
 export function buildAwningAndPoleMesh(
@@ -278,15 +308,18 @@ export function buildAwningAndPoleMesh(
   flags: FlagPlacement[],
   tactile: readonly TactileTile[] = [],
   entrances: readonly EntrancePlacement[] = [],
+  streetLights: readonly StreetLightPlacement[] = [],
 ): THREE.Mesh | null {
-  if (awnings.length === 0 && flags.length === 0 && tactile.length === 0) return null;
+  if (awnings.length === 0 && flags.length === 0 && tactile.length === 0 && streetLights.length === 0) return null;
   const sink: Sink = { pos: [], col: [] };
   for (const a of awnings) pushAwning(sink, a);
   for (const e of entrances) pushEntrance(sink, e);
   for (const f of flags) pushFlagPole(sink, f);
   for (const t of tactile) pushTactile(sink, t);
+  for (const l of streetLights) pushStreetLight(sink, l);
   // 点字ブロックだけのチャンクは名前を分ける（日除け・旗を描かない設定でも歩道の一部として描く）
-  return sinkToMesh(sink, awnings.length + flags.length > 0 ? 'streetAwnings' : 'sidewalkTactile');
+  const furnished = awnings.length + flags.length + streetLights.length > 0;
+  return sinkToMesh(sink, furnished ? 'streetAwnings' : 'sidewalkTactile');
 }
 
 /**

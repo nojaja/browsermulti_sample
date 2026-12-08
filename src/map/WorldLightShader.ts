@@ -8,7 +8,6 @@ import {
   CLOUD_WEIGHT_G,
   CLOUD_WEIGHT_R,
   cloudOffsetAt,
-  cloudStrengthForTimeOfDay,
   DAPPLE_EDGE0,
   DAPPLE_EDGE1,
   DAPPLE_MIN_OPACITY,
@@ -16,6 +15,7 @@ import {
   dappleSwayAt,
   getCloudNoiseData,
 } from '../../domain/placement/cloudShadow';
+import { chainShaderInjection } from './ShaderChain';
 import { getVegetationShadowMaterial } from './WorldShadowBuilder';
 
 /**
@@ -82,11 +82,11 @@ export function getWorldLightUniforms(): WorldLightUniforms {
  * 毎フレームの更新（雲の流れ・葉の揺れ・時間帯による雲の影の強さ）
  * @param uniforms 共有ユニフォーム
  * @param timeSec 時刻 [秒]
- * @param tod 時間帯
+ * @param cloudStrength 雲の影の強さ（昼 1、夕方・夜 0。時間帯の補間では途中の値。cloudStrengthForTimeOfDay）
  */
-export function updateWorldLightUniforms(uniforms: WorldLightUniforms, timeSec: number, tod: string): void {
+export function updateWorldLightUniforms(uniforms: WorldLightUniforms, timeSec: number, cloudStrength: number): void {
   uniforms.uCloudOffset.value.set(cloudOffsetAt(timeSec, 'x'), cloudOffsetAt(timeSec, 'y'));
-  uniforms.uCloudDepth.value = CLOUD_SHADOW_DEPTH * cloudStrengthForTimeOfDay(tod);
+  uniforms.uCloudDepth.value = CLOUD_SHADOW_DEPTH * cloudStrength;
   uniforms.uDappleSway.value.set(dappleSwayAt(timeSec, 'x'), dappleSwayAt(timeSec, 'y'));
 }
 
@@ -163,40 +163,6 @@ export const DAPPLE_FRAGMENT = `{
 }
 #include <opaque_fragment>
 `;
-
-/**
- * 既存の差し込み（透かし窓・草の風揺れ等）を残したまま、シェーダの差し込みを 1 つ足す
- * @param material 対象マテリアル
- * @param flag 二重適用を防ぐ userData のキー
- * @param cacheKey プログラムキャッシュキーに足す名前
- * @param inject 差し込み（対象のチャンクが無いシェーダでは何もしない）
- */
-function chainShaderInjection(
-  material: THREE.Material,
-  flag: string,
-  cacheKey: string,
-  inject: (shader: THREE.WebGLProgramParametersWithUniforms) => void,
-): void {
-  if (material.userData[flag]) return;
-  material.userData[flag] = true;
-  const prevOnBeforeCompile = material.onBeforeCompile.bind(material);
-  const prevCacheKey = material.customProgramCacheKey.bind(material);
-  /**
-   * 既存の差し込みの後に足す
-   * @param shader コンパイル前のシェーダ
-   * @param renderer レンダラー
-   */
-  material.onBeforeCompile = (shader, renderer) => {
-    prevOnBeforeCompile(shader, renderer);
-    inject(shader);
-  };
-  /**
-   * 差し込み版を別プログラムとしてキャッシュする
-   * @returns プログラムキャッシュキー
-   */
-  material.customProgramCacheKey = () => `${prevCacheKey()}|${cacheKey}`;
-  material.needsUpdate = true;
-}
 
 /**
  * 光を受けるマテリアルか（雲の影は直射の拡散光に掛けるため）

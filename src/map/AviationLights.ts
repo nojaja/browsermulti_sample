@@ -3,11 +3,17 @@ import * as THREE from 'three';
 /**
  * 航空障害灯（visual_update_daytime_tokyo_spec §5.3）
  * 全灯を 1 つの InstancedMesh（加算合成の水平な円板）で描く。点滅は頂点シェーダで時間から計算し、街全体で同期させる。
+ * 時間帯に関係なく常にゆっくり点滅し、芯・にじみ・4 方向の光条のグレアを 1 枚の円板で描く。
  */
 
-/** 点滅の周期・1 周期のうち点灯している時間 [s]（中光度赤色航空障害灯: 毎分 40 回） */
-export const AVIATION_BLINK_PERIOD_SEC = 1.5;
-export const AVIATION_BLINK_ON_SEC = 0.5;
+/** 点滅の周期・1 周期のうち点灯している時間（立ち下がりの始まり）[s]（毎分 25 回のゆっくりした点滅） */
+export const AVIATION_BLINK_PERIOD_SEC = 2.4;
+export const AVIATION_BLINK_ON_SEC = 1;
+/** 点滅の立ち上がり・立ち下がりの時間 [s] */
+export const AVIATION_BLINK_RISE_SEC = 0.3;
+export const AVIATION_BLINK_FALL_SEC = 0.5;
+/** グレアの円板の半径（灯の半径に対する倍率） */
+export const AVIATION_GLARE_SCALE = 4;
 const AVIATION_LIGHT_HEX = 0xff2a1a;
 const DISC_SEGMENTS = 16;
 
@@ -18,16 +24,43 @@ export type AviationLightUniforms = {
   uIntensity: { value: number };
 };
 
+/**
+ * 点滅の明るさ（シェーダと同じ式。位相 0〜立ち上がりで 0→1、点灯の終わりから立ち下がりで 1→0）
+ * 位相は経過時間に立ち上がりの時間を足して求め、経過時間 0 で点灯し切っているようにする（時間を進めない 3D 簡易プレビューでも見える）。
+ * @param timeSec 経過時間 [s]
+ * @returns 0..1
+ */
+export function aviationBlinkLevel(timeSec: number): number {
+  const t = timeSec + AVIATION_BLINK_RISE_SEC;
+  const phase = ((t % AVIATION_BLINK_PERIOD_SEC) + AVIATION_BLINK_PERIOD_SEC) % AVIATION_BLINK_PERIOD_SEC;
+  const rise = smoothstep(0, AVIATION_BLINK_RISE_SEC, phase);
+  const fall = 1 - smoothstep(AVIATION_BLINK_ON_SEC, AVIATION_BLINK_ON_SEC + AVIATION_BLINK_FALL_SEC, phase);
+  return rise * fall;
+}
+
+/**
+ * GLSL と同じ smoothstep
+ * @param e0 下端
+ * @param e1 上端
+ * @param x 値
+ * @returns 0..1
+ */
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
 const VERTEX_SHADER = /* glsl */ `
 uniform float uTime;
 uniform float uRadius;
-varying float vEdge;
+varying vec2 vLocal;
 varying float vOn;
 void main() {
-  vEdge = length(position.xz);
-  float phase = mod(uTime, ${AVIATION_BLINK_PERIOD_SEC.toFixed(2)});
-  vOn = 1.0 - smoothstep(${(AVIATION_BLINK_ON_SEC - 0.1).toFixed(2)}, ${AVIATION_BLINK_ON_SEC.toFixed(2)}, phase);
-  vec4 world = modelMatrix * instanceMatrix * vec4(position * uRadius, 1.0);
+  vLocal = position.xz;
+  float phase = mod(uTime + ${AVIATION_BLINK_RISE_SEC.toFixed(2)}, ${AVIATION_BLINK_PERIOD_SEC.toFixed(2)});
+  vOn = smoothstep(0.0, ${AVIATION_BLINK_RISE_SEC.toFixed(2)}, phase)
+    * (1.0 - smoothstep(${AVIATION_BLINK_ON_SEC.toFixed(2)}, ${(AVIATION_BLINK_ON_SEC + AVIATION_BLINK_FALL_SEC).toFixed(2)}, phase));
+  vec4 world = modelMatrix * instanceMatrix * vec4(position * uRadius * ${AVIATION_GLARE_SCALE.toFixed(1)}, 1.0);
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `;
@@ -35,18 +68,24 @@ void main() {
 const FRAGMENT_SHADER = /* glsl */ `
 uniform float uIntensity;
 uniform vec3 uColor;
-varying float vEdge;
+varying vec2 vLocal;
 varying float vOn;
 void main() {
-  float core = 1.0 - smoothstep(0.0, 1.0, vEdge);
-  gl_FragColor = vec4(uColor * core * core * uIntensity * vOn, 1.0);
+  float e = length(vLocal);
+  float coreEdge = e * ${AVIATION_GLARE_SCALE.toFixed(1)};
+  float core = 1.0 - smoothstep(0.0, 1.0, coreEdge);
+  float outer = max(0.0, 1.0 - e);
+  float halo = 0.35 * outer * outer * outer;
+  float streak = 0.5 * outer * outer * (exp(-abs(vLocal.x) * 40.0) + exp(-abs(vLocal.y) * 40.0));
+  float glow = core * core + halo + streak;
+  gl_FragColor = vec4(uColor * glow * uIntensity * vOn, 1.0);
 }
 `;
 
 /**
  * 航空障害灯の InstancedMesh を作る
  * @param positions 位置 [x, 高さ, y] の列
- * @param radius 円板の半径 [m]
+ * @param radius 灯の半径 [m]（グレアの円板はこの AVIATION_GLARE_SCALE 倍）
  * @param intensity 強さ
  * @returns InstancedMesh（灯が 0 件なら null）
  */

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
-import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
+import type { MapProject } from '../../domain/schema/mapSchema';
 import { CombatVfxPool } from '../../src/engine/CombatVfxPool';
 import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
 import { WorldState } from '../../src/game/WorldState';
@@ -77,8 +77,7 @@ describe('Render / GPU・カリング・描画最適化負荷テスト (tests/st
     expect(mat?.userData?.gpuWindUniform).toBeDefined();
 
     const worldGroup = new THREE.Group();
-    const manifest: AssetManifest = { version: '1.0', items: {} };
-    await populateV3SceneGroup(worldGroup, project, manifest, { includePickupMarkers: false });
+    await populateV3SceneGroup(worldGroup, project, { includePickupMarkers: false });
     updateV3SceneCulling(worldGroup, 100, 100, 1.5);
     const entries = worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[];
     expect(entries).toHaveLength(9);

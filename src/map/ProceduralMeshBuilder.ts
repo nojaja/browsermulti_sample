@@ -14,10 +14,11 @@ import {
   resolveLayerParts,
   resolvePartRing,
 } from '../../domain/placement/roofRings';
-import { buildRooftopTriangles, type RoofTriangles } from '../../domain/placement/rooftopMesh';
+import { buildRooftopTriangles, type RoofTriangles, type RooftopShadow } from '../../domain/placement/rooftopMesh';
 import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../../domain/placement/rooftopPlan';
 import { drapeTriangle } from '../../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
+import { applyWindowGlow } from './WindowGlowShader';
 
 /** 1 面分の UV 領域 */
 export interface FaceUvRect {
@@ -39,6 +40,8 @@ export interface BuildingModuleFaces {
 export interface BuildingAtlasMeta {
   atlasWidth: number;
   atlasHeight: number;
+  /** 窓マスクの画像（アトラスと同じ並び。白 = 窓。visual_update_daytime_tokyo_spec §10.2） */
+  windowMask?: string;
   modules: Record<string, BuildingModuleFaces>;
 }
 
@@ -406,7 +409,18 @@ export function buildProceduralBuildingsMesh(
   }
   const geo = builder.build();
   if (!geo) return null;
-  return new THREE.Mesh(geo, makeTexturedMat(atlasTex));
+  return new THREE.Mesh(geo, buildingWallMaterial(atlasTex));
+}
+
+/**
+ * 建物の壁のマテリアル（夕方・夜の窓の発光を差し込む。visual_update_daytime_tokyo_spec §10.2。昼は分岐で何もしない）
+ * @param atlasTex アトラステクスチャ（未ロード時は null = 発光なし）
+ * @returns マテリアル
+ */
+function buildingWallMaterial(atlasTex: THREE.Texture | null): THREE.MeshLambertMaterial {
+  const mat = makeTexturedMat(atlasTex);
+  if (atlasTex) applyWindowGlow(mat);
+  return mat;
 }
 
 /**
@@ -688,11 +702,24 @@ function pushRooftopTriangles(builder: GeometryBufferBuilder, tris: RoofTriangle
 }
 
 /**
+ * 屋根の形ごとに 1 棟の屋根を積む
+ * @param roofCtx 屋根の生成文脈
+ * @param rooftop 屋上設備を描くか（陸屋根の小箱を省く）
+ */
+function emitRoofShape(roofCtx: RoofEmitCtx, rooftop: boolean): void {
+  const shape = roofCtx.b.roofShape;
+  if (shape === 'gable') emitGableRoof(roofCtx);
+  else if (shape === 'hip') emitHipRoof(roofCtx);
+  else if (shape === 'shed') emitShedRoof(roofCtx);
+  else emitFlatRoofTop(roofCtx, rooftop);
+}
+
+/**
  * 全建物の屋根形状プリセットを 1 つの Mesh に結合して生成する
  * @param buildings 建物記述子配列
  * @param meta アトラスメタデータ
  * @param atlasTex アトラステクスチャ
- * @param rooftop 屋上設備（visual_update_daytime_tokyo_spec §5。指定時は陸屋根の小箱の代わりに、配置した設備・パラペット・設備の影を同じメッシュへ結合する）
+ * @param rooftop 屋上設備（visual_update_daytime_tokyo_spec §5。指定時は陸屋根の小箱の代わりに、配置した設備・パラペットを同じメッシュへ結合し、影は userData.rooftopShadows に渡す）
  * @returns 結合済み屋根 Mesh（対象 0 件時は null）
  */
 export function buildProceduralRoofsMesh(
@@ -709,26 +736,21 @@ export function buildProceduralRoofsMesh(
     const zTop = topLayer ? topLayer.zBottom + topLayer.height : b.baseZ;
     const rgb = hexToRgb(b.roofColorHex);
 
-    const roofCtx: RoofEmitCtx = { builder, b, zBase: zTop, uv: roofUv, rgb };
-    if (b.roofShape === 'gable') {
-      emitGableRoof(roofCtx);
-    } else if (b.roofShape === 'hip') {
-      emitHipRoof(roofCtx);
-    } else if (b.roofShape === 'shed') {
-      emitShedRoof(roofCtx);
-    } else {
-      emitFlatRoofTop(roofCtx, Boolean(rooftop));
-    }
+    emitRoofShape({ builder, b, zBase: zTop, uv: roofUv, rgb }, Boolean(rooftop));
   }
+  let shadows: RooftopShadow[] | undefined;
   if (rooftop) {
     const tris = buildRooftopTriangles(rooftop.plans, rooftop.triangleBudget, { parapets: rooftop.parapets });
     pushRooftopTriangles(builder, tris);
+    shadows = tris.shadows;
   }
 
   const geo = builder.build();
   if (!geo) return null;
   const mesh = new THREE.Mesh(geo, makeTexturedMat(atlasTex));
   mesh.name = 'proceduralRoofs';
+  // 屋上設備・パラペットの影は別メッシュ（buildRooftopShadowMesh）で描く（visual_update_daytime_tokyo_spec §10.6）
+  if (shadows) mesh.userData.rooftopShadows = shadows;
   return mesh;
 }
 
@@ -886,13 +908,18 @@ export function buildWaterPadsMesh(waterPads: ParkPadDescriptor[]): THREE.Mesh |
 function emitSingleRetainingWall(builder: GeometryBufferBuilder, w: RetainingWallDescriptor, wallUv: FaceUvRect): void {
   const wallRgb: Rgb = [0.95, 0.96, 0.98];
   const railRgb: Rgb = [0.75, 0.8, 0.85];
-  const b0: Vec3 = [w.x0 + w.batterX, w.zBottom, w.y0 + w.batterY];
-  const b1: Vec3 = [w.x1 + w.batterX, w.zBottom, w.y1 + w.batterY];
-  const t0: Vec3 = [w.x0, w.zTop, w.y0];
-  const t1: Vec3 = [w.x1, w.zTop, w.y1];
+  const zb0 = w.zBottom;
+  const zb1 = w.zBottom1 ?? w.zBottom;
+  const zt0 = w.zTop;
+  const zt1 = w.zTop1 ?? w.zTop;
+  const b0: Vec3 = [w.x0 + w.batterX, zb0, w.y0 + w.batterY];
+  const b1: Vec3 = [w.x1 + w.batterX, zb1, w.y1 + w.batterY];
+  const t0: Vec3 = [w.x0, zt0, w.y0];
+  const t1: Vec3 = [w.x1, zt1, w.y1];
   builder.pushQuad(b0, b1, t1, t0, wallUv, wallRgb);
-  const r0: Vec3 = [w.x0, w.zTop + 0.65, w.y0];
-  const r1: Vec3 = [w.x1, w.zTop + 0.65, w.y1];
+  if (w.noRail) return;
+  const r0: Vec3 = [w.x0, zt0 + 0.65, w.y0];
+  const r1: Vec3 = [w.x1, zt1 + 0.65, w.y1];
   builder.pushQuad(t0, t1, r1, r0, wallUv, railRgb);
 }
 

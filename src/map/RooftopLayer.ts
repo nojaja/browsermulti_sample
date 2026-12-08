@@ -24,8 +24,8 @@ export interface RooftopOptions {
 }
 
 /** 航空障害灯の既定の見た目（昼） */
-const DEFAULT_AVIATION_RADIUS = 0.35;
-const DEFAULT_AVIATION_INTENSITY = 0.55;
+const DEFAULT_AVIATION_RADIUS = 1;
+const DEFAULT_AVIATION_INTENSITY = 1;
 
 /** ワールド座標のバイオーム ID */
 export type BiomeLookup = (x: number, y: number) => string;
@@ -63,14 +63,16 @@ export function planChunkRooftops(
  * 全建物の航空障害灯を 1 つの InstancedMesh にしてワールドへ加える
  * @param worldGroup ワールド
  * @param buildings 全建物
+ * @param biomeAt バイオームを引く関数（屋上の配置を描画と同じにして、ヘリポートを探す。屋上設備を描かないときは null）
  * @returns 加えたメッシュ（灯が無ければ null）
  */
 export function addAviationLights(
   worldGroup: THREE.Group,
   buildings: ReadonlyArray<ProceduralBuildingDescriptor>,
+  biomeAt: BiomeLookup | null,
 ): THREE.InstancedMesh | null {
   const mesh = createAviationLightsMesh(
-    buildings.flatMap(aviationLightPositions),
+    buildings.flatMap((b) => aviationLightPositions(b, biomeAt ? planRooftop(b, { biome: biomeAt(b.x, b.y) }) : null)),
     DEFAULT_AVIATION_RADIUS,
     DEFAULT_AVIATION_INTENSITY,
   );

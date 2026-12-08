@@ -24,7 +24,6 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
 
     expect(RENDER_LAYERS.DECAL.renderOrder).toBeLessThan(RENDER_LAYERS.SHADOW.renderOrder);
     expect(RENDER_LAYERS.SHADOW.renderOrder).toBeLessThan(RENDER_LAYERS.VEHICLE.renderOrder);
-    expect(RENDER_LAYERS.XRAY.renderOrder).toBeGreaterThan(RENDER_LAYERS.VEHICLE.renderOrder);
   });
 
   it('LID Shading は太陽方向の建物によって 0〜3 の 4段階陰影レベルをベイクする', () => {
@@ -116,7 +115,7 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     renderer.sync(world, 1 / 60);
     renderer.group.updateMatrixWorld(true);
 
-    // decals, hazardGroup, projectileGroup, explosionGroup, xrayMesh, vehicleGroup, vehicleShadow
+    // decals, hazardGroup, projectileGroup, explosionGroup, vehicleGroup, vehicleShadow
     const vehicleMesh = renderer.group.children.find(
       (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.VEHICLE.renderOrder,
     );
@@ -177,26 +176,18 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     car.throttleActive = true;
+    // 車体の前照灯（扇状グレア）は廃止済みで、昼夜切り替えに影響されないこと
     sprite.sync(world, 1 / 60, 'p1');
-
-    const vehGroup = sprite.group.children.find((c) => Boolean(c.userData.headlights));
+    const vehGroup = sprite.group.children.find((c) => Boolean(c.userData.brakeLights));
     expect(vehGroup).toBeDefined();
-    // 光条は前照灯ごとに 1 本
-    const headlightCones = vehGroup!.userData.headlights as THREE.Mesh[];
-    expect(headlightCones.length).toBeGreaterThan(0);
-    expect(headlightCones.every((c) => c.visible)).toBe(true);
-
-    // night -> noon へ戻すとヘッドライトが即時消灯する
+    expect(vehGroup!.userData.headlights).toBeUndefined();
     sprite.setTimeOfDay('noon');
     chunk.setTimeOfDay('noon');
     sprite.sync(world, 1 / 60, 'p1');
-    expect(headlightCones.every((c) => !c.visible)).toBe(true);
-    // ヘッドライトには頂点カラーグラデーションとレンズグレアが含まれる
-    expect(headlightCones[0]!.geometry.getAttribute('color')).toBeDefined();
-    expect(headlightCones[0]!.children.length).toBeGreaterThanOrEqual(1);
+    expect(vehGroup!.userData.headlights).toBeUndefined();
   });
 
-  it('パトカーは赤色のパトランプ光芒・点滅グレアを持ち、aerial カメラで X-Ray がカメラに正対 (-75度) する', () => {
+  it('パトカーは赤色のパトランプ光芒・点滅グレアを持つ', () => {
     const world = new WorldState({
       mode: 'points',
       mapId: 'shibuya',
@@ -210,7 +201,6 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     cop.sirenActive = true;
 
     const sprite = new SpriteStackRenderer('night');
-    sprite.setCameraMode('aerial');
     sprite.sync(world, 1 / 60, 'p1');
 
     const copGroup = sprite.group.children.find((c) => {
@@ -219,15 +209,11 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     });
     expect(copGroup).toBeDefined();
     const sirens = copGroup!.userData.sirenLights as THREE.Mesh[];
-    const beam = sirens[0]!.userData.beam as THREE.Mesh;
+    const beam = sirens[0]!.userData.beam as THREE.Object3D;
     expect(beam).toBeDefined();
-    expect((beam.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xff1a1a);
+    // 光は路面の板（ヘッドライトと同じ作り方。env_water_grass_and_emergency_vfx_spec §5.3）
+    const pool = beam.userData.pool as THREE.Mesh;
+    expect((pool.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xff1a1a);
     expect(beam.children.length).toBeGreaterThanOrEqual(1);
-
-    const xray = sprite.group.children.find(
-      (c) => c instanceof THREE.Mesh && c.geometry instanceof THREE.PlaneGeometry && c.renderOrder === 7,
-    ) as THREE.Mesh | undefined;
-    expect(xray).toBeDefined();
-    expect(xray!.rotation.x).toBeCloseTo(-Math.PI / 2 + (15 * Math.PI) / 180, 4);
   });
 });

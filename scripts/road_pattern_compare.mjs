@@ -1,5 +1,5 @@
 // 道路パターン計測・撮影結果をラベル横並びで比較する HTML を生成する
-// 使い方: node scripts/road_pattern_compare.mjs before [after ...] [--dir docs/<調査名>]（既定 docs/road_patterns）
+// 使い方: node scripts/road_pattern_compare.mjs before [after ...] [--dir docs/artifacts/<調査名>]（既定 docs/artifacts/road_patterns）
 // 出力: <dir>/compare.html（各ラベルの metrics.json・PNG・SVG を相対参照）
 // metrics.json に metricDefs（[[キー, 表示名], ...]）・legend（[[色, 名前], ...]）・title・description・
 // extraImages（[[見出し, 'svg/{id}_xxx.svg'], ...]）があればそれを使う（無ければ道路パターンの既定）。
@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const args = process.argv.slice(2);
 const dirFlag = args.indexOf('--dir');
-const ROOT = path.resolve(process.cwd(), dirFlag >= 0 ? args.splice(dirFlag, 2)[1] : path.join('docs', 'road_patterns'));
+const ROOT = path.resolve(process.cwd(), dirFlag >= 0 ? args.splice(dirFlag, 2)[1] : path.join('docs', 'artifacts', 'road_patterns'));
 const labels = args;
 if (labels.length === 0) labels.push('before');
 

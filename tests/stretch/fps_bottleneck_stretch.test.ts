@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { AssetManifest } from '../../domain/schema/mapSchema';
 import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
 import { BotPathfinder } from '../../src/game/systems/BotPathfinder';
 import { WorldState } from '../../src/game/WorldState';
@@ -100,9 +99,8 @@ function runVehicleSyncFrames(
 describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () => {
   it('1. 草・影あり/なしでの V3 シーン統計と detectCameraOcclusion レイキャスト負荷計測', async () => {
     const shibuya = readTestMapProject(PERF_TEST_MAP);
-    const manifest: AssetManifest = { version: '1.0', items: {} };
     const worldGroup = new THREE.Group();
-    await populateV3SceneGroup(worldGroup, shibuya, manifest, { includePickupMarkers: false });
+    await populateV3SceneGroup(worldGroup, shibuya, { includePickupMarkers: false });
     updateV3SceneCulling(worldGroup, 200, 200, 1.0);
 
     const entries = (worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[]) ?? [];
@@ -164,9 +162,8 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
 
   it('2. 影処理 (ShadowField + 車両投影シャドウ) ON/OFF での SpriteStackRenderer.sync 負荷計測', async () => {
     const shibuya = readTestMapProject(PERF_TEST_MAP);
-    const manifest: AssetManifest = { version: '1.0', items: {} };
     const worldGroup = new THREE.Group();
-    await populateV3SceneGroup(worldGroup, shibuya, manifest, { includePickupMarkers: false });
+    await populateV3SceneGroup(worldGroup, shibuya, { includePickupMarkers: false });
     const shadowField = worldGroup.userData.shadowField as Parameters<SpriteStackRenderer['setShadowField']>[0];
 
     const world = new WorldState(

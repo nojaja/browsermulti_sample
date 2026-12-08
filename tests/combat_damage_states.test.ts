@@ -1,25 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game/constants';
-import { getVehicleDamageStage, WorldState } from '../src/game/WorldState';
+import { getVehicleDamageStage } from '../src/game/WorldState';
 import { InputAction } from '../src/input/InputManager';
-import { findOpenFlatArea } from './helpers/openArea';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
  * テスト用ワールド生成
  *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
+ * 警察無効・軽量テストマップの WorldState を生成する。
  * ダメージ状態遷移の検証で共通の初期ワールドを用意するために定義。
  * @returns テスト用に初期化された WorldState インスタンス
  */
 function makeWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
 }
 
 describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異常', () => {
@@ -32,10 +25,9 @@ describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異
       z.ped_density = 0;
     }
     world.vehicles.clear();
-    const road = findOpenFlatArea(world, { halfWidthTiles: 25, halfHeightTiles: 1 });
-    expect(road).not.toBeNull();
+    const road = { x: 200, y: 200 };
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sports', road!.x - 96, road!.y, 0);
+    const car = world.spawnVehicle('sports', road.x - 96, road.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 

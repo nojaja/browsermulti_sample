@@ -7,7 +7,8 @@
  */
 
 import { mulberry32 } from '../math/prng';
-import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../placement/projectedShadow';
+import { SHADOW_DIR, SHADOW_LENGTH_PER_METER, type ShadowSunLike } from '../placement/projectedShadow';
+import { BIRD_APPEAR_STAGGER } from './birdSchedule';
 
 /** 止まり場 */
 export interface CrowRoost {
@@ -33,7 +34,14 @@ export interface CrowBird {
   phase: number;
   /** 飛び立ちの遅れ [s]（群れが一度に飛ばず、ばらばらに飛び立つ） */
   delay: number;
+  /** 止まっているときの高さ [m]（settleCrowFlock が足元の面から求める。NaN なら止まり場の高さ） */
+  perchZ: number;
+  /** 足元の面の高さ [m]（飛行中の影を落とす面。NaN なら止まり場の地面） */
+  surfaceZ: number;
 }
+
+/** 止まる面の高さ（地点 → 鳥が立つ高さ）[m] */
+export type CrowPerchFn = (x: number, y: number) => number;
 
 /** 群れ */
 export interface CrowFlock {
@@ -144,6 +152,8 @@ function createBird(rand: () => number): CrowBird {
     heading: rand() * Math.PI * 2,
     phase: rand(),
     delay: rand() * CROW_TAKEOFF_STAGGER,
+    perchZ: Number.NaN,
+    surfaceZ: Number.NaN,
   };
 }
 
@@ -161,6 +171,22 @@ export function createCrowFlocks(roosts: readonly CrowRoost[], seed: number): Cr
     for (let i = 0; i < n; i++) birds.push(createBird(rand));
     return { state: 'perched', roost, birds, dirX: 1, dirY: 0, flightTime: 0, respawnTimer: 0 };
   });
+}
+
+/**
+ * 群れの各羽を足元の面に止まらせる（止まり場に着いたときに 1 度だけ呼ぶ）。
+ * 羽は止まり場から最大 CROW_SCATTER_RADIUS 散らばるので、止まり場 1 点の高さでは
+ * 坂や歩道の縁・点字ブロックで足元の面より低くなり、面の下に埋もれる。止まり場より低くはしない（屋上）。
+ * @param flock 群れ
+ * @param roost 止まり場
+ * @param perchAt 止まる面の高さ
+ */
+export function settleCrowFlock(flock: CrowFlock, roost: CrowRoost, perchAt: CrowPerchFn): void {
+  for (const b of flock.birds) {
+    const z = perchAt(roost.x + b.ox, roost.y + b.oy);
+    b.perchZ = Math.max(roost.z, z);
+    b.surfaceZ = z;
+  }
 }
 
 /**
@@ -240,6 +266,39 @@ function updateAway(
 }
 
 /**
+ * 時間外になった群れを飛び去らせる（向きは乱数。§9.1 の時間帯）
+ * @param flock 群れ
+ * @param rand 乱数
+ */
+function dismiss(flock: CrowFlock, rand: () => number): void {
+  const a = rand() * Math.PI * 2;
+  flock.dirX = Math.cos(a);
+  flock.dirY = Math.sin(a);
+  flock.state = 'flying';
+  flock.flightTime = 0;
+}
+
+/**
+ * 全ての群れを画面外にする（時間外で始まったとき）
+ * @param flocks 群れ
+ */
+export function hideCrowFlocks(flocks: CrowFlock[]): void {
+  for (const f of flocks) {
+    f.state = 'away';
+    f.respawnTimer = 0;
+  }
+}
+
+/**
+ * 時間に入ったとき、画面外の群れを 0〜BIRD_APPEAR_STAGGER 秒ずつずらして現れるようにする
+ * @param flocks 群れ
+ * @param rand 乱数
+ */
+export function wakeCrowFlocks(flocks: CrowFlock[], rand: () => number): void {
+  for (const f of flocks) if (f.state === 'away') f.respawnTimer = rand() * BIRD_APPEAR_STAGGER;
+}
+
+/**
  * 群れを 1 フレーム進める（割り当てなし）
  * @param flock 群れ
  * @param roosts 止まり場
@@ -247,6 +306,7 @@ function updateAway(
  * @param dt 経過時間 [s]
  * @param rand 乱数（再出現の時間・場所）
  * @param scratch 探索結果の作業領域
+ * @param active 出る時間か（false なら止まっている群れは飛び去り、画面外の群れは戻らない）
  */
 export function updateCrowFlock(
   flock: CrowFlock,
@@ -255,13 +315,16 @@ export function updateCrowFlock(
   dt: number,
   rand: () => number,
   scratch: CrowThreat,
+  active = true,
 ): void {
   const roost = roosts[flock.roost];
   if (!roost) return;
   if (flock.state === 'perched') {
-    if (findThreat(roost.x, roost.y, CROW_FLEE_RADIUS, scratch)) takeOff(flock, roost, scratch);
+    if (!active) dismiss(flock, rand);
+    else if (findThreat(roost.x, roost.y, CROW_FLEE_RADIUS, scratch)) takeOff(flock, roost, scratch);
     return;
   }
+  if (flock.state === 'away' && !active) return;
   if (flock.state === 'flying') {
     flock.flightTime += dt;
     if ((flock.flightTime - CROW_TAKEOFF_STAGGER) * CROW_FLIGHT_SPEED >= CROW_AWAY_DISTANCE) {
@@ -297,13 +360,14 @@ export function crowBirdPose(
   const spread = 1 + e * 0.35;
   out.x = roost.x + bird.ox * spread + flock.dirX * travel;
   out.y = roost.y + bird.oy * spread + flock.dirY * travel;
-  out.z = roost.z + Math.min(CROW_CRUISE_RISE, e * CROW_CLIMB_SPEED);
+  const baseZ = Number.isNaN(bird.perchZ) ? roost.z : bird.perchZ;
+  out.z = baseZ + Math.min(CROW_CRUISE_RISE, e * CROW_CLIMB_SPEED);
   out.flying = e > 0;
   out.heading = out.flying
     ? Math.atan2(flock.dirY, flock.dirX)
     : bird.heading + Math.sin(time * 0.8 + bird.phase * 6.283) * 0.5;
-  out.groundZ = roost.groundZ;
-  out.heightAboveGround = Math.max(0, out.z - roost.groundZ);
+  out.groundZ = Number.isNaN(bird.surfaceZ) ? roost.groundZ : Math.max(roost.groundZ, bird.surfaceZ);
+  out.heightAboveGround = Math.max(0, out.z - out.groundZ);
   return true;
 }
 
@@ -311,11 +375,13 @@ export function crowBirdPose(
  * 飛行中の影の位置のずれ（建物の投影影と同じ向き・長さ）
  * @param heightAboveGround 地面からの高さ [m]
  * @param out 出力先（x, y にずれを書く）
+ * @param sun 今の太陽の影の向きと長さ（省略時は固定の太陽。visual_update_daytime_tokyo_spec §10.6）
  * @returns out
  */
-export function crowShadowOffset(heightAboveGround: number, out: CrowThreat): CrowThreat {
-  out.x = SHADOW_DIR.x * SHADOW_LENGTH_PER_METER * heightAboveGround;
-  out.y = SHADOW_DIR.y * SHADOW_LENGTH_PER_METER * heightAboveGround;
+export function crowShadowOffset(heightAboveGround: number, out: CrowThreat, sun?: ShadowSunLike): CrowThreat {
+  const len = (sun ? sun.lengthPerMeter : SHADOW_LENGTH_PER_METER) * heightAboveGround;
+  out.x = (sun ? sun.dirX : SHADOW_DIR.x) * len;
+  out.y = (sun ? sun.dirY : SHADOW_DIR.y) * len;
   return out;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
+import type { MapProject } from '../../domain/schema/mapSchema';
 import { MapEditorStore } from '../../editor/MapEditorStore';
 
 /**
@@ -47,13 +47,12 @@ function createEditorProject(): MapProject {
     objects: [
       {
         id: 'st1',
-        kind: 'other_asset',
+        kind: 'lamp',
         x: 450,
         y: 450,
         z: 0,
         rotationRad: 0,
         heightMode: 'terrain',
-        assetId: 'building-a',
       },
       {
         id: 'pk1',
@@ -103,23 +102,8 @@ describe('マップエディタ・プレビュー連携 (map_architecture_and_ed
 
   it('3D簡易プレビューモードがカメラ周辺 3x3 チャンクのみをカラーボックス＋簡易道路リボンで生成する', () => {
     const store = new MapEditorStore(createEditorProject());
-    const manifest: AssetManifest = {
-      version: '1.0',
-      items: {
-        'building-a': {
-          assetId: 'building-a',
-          renderMode: 'mesh_3d',
-          boundsMeters: [10, 24, 10],
-          spanBlocks: [1, 1],
-          previewColor: '#64748b',
-          sourceHash: 'abc',
-        },
-      },
-    };
-
-    const preview = store.buildSimple3DPreview(2, 2, manifest);
+    const preview = store.buildSimple3DPreview(2, 2);
     expect(preview.chunks).toHaveLength(9);
-    expect(preview.boxes.some((b) => b.color === '#64748b')).toBe(true);
     expect(preview.roadRibbons.length).toBeGreaterThan(0);
     // 簡易プレビューにも街灯/自販機/アイテム配置マーカーが含まれること
     expect(preview.boxes.some((b) => b.kind === 'prop' || b.kind === 'pickup')).toBe(true);
