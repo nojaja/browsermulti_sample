@@ -35,12 +35,14 @@ src/                            # 【ゲーム本体 兼 実ゲームプレビ�
 │   ├── GameApp.ts              # 全体ライフサイクル・画面遷移管理
 │   ├── PreviewBridge.ts        # IndexedDB / BroadcastChannel 経由のエディタ連携受信
 │   ├── DebugSeed.ts            # 試合シードの決定（ホスト配信 → ?seed= → 新規）・再現用URL（F8 / gameDebug）
+│   ├── HiddenMode.ts           # 隠しモード（?hidden=1）判定・フリーカメラ利用可否
 │   └── StorageService.ts       # localStorage による設定・戦績保存
 ├── engine/
 │   ├── Loop.ts                 # Fixed Timestep (60Hz) + rAF レンダリングループ
 │   ├── PhysicsWorld.ts         # Rapier2D (WASM) + 高度バンド別多層コリジョンフィルタ
 │   ├── CameraController.ts     # 透視投影追従・速度連動ズーム・先読み・カメラモード（標準/航空写真）姿勢算出 computeCameraPose
 │   ├── PreviewCameraRig.ts     # プレビュー用カメラ（実ゲームプレビュー/エディタ3D簡易プレビュー共用。標準・航空写真=CameraController、自由俯瞰3種）
+│   ├── FreeCameraOverride.ts   # 参照モードのフリーカメラ（PreviewCameraRig の自由俯瞰・従来をゲームカメラへ写す）
 │   ├── ChunkRenderer.ts        # 3段階ロードリング対応 3D構造物・4レイヤー道路・地形描画
 │   ├── SpriteStackRenderer.ts  # InstancedMesh 積層描画 + FBO アウトラインパス
 │   ├── DecalParticlePool.ts    # リングバッファ（GCゼロ）デカール・VFX
@@ -63,6 +65,9 @@ src/                            # 【ゲーム本体 兼 実ゲームプレビ�
 │   ├── LobbyState.ts           # ロビー設定同期・定員・名前変更・参照モード制御
 │   ├── BinaryProtocol.ts       # バイナリパケット圧縮・AOIカリング
 │   ├── SeedSync.ts             # 試合シード配信パケット（match_seed）
+│   ├── ReplayRecorder.ts       # リプレイ記録（観戦ゲストと同じ受信パケットを時刻付きでメモリへ）
+│   ├── ReplayFile.ts           # リプレイファイル（gzip JSON）の書き出し・読み込み検証
+│   ├── ReplayPlayer.ts         # リプレイ再生（擬似チャネルへ時刻順にパケットを流す）
 │   └── PeerSync.ts             # ホスト権威同期・スナップショット補間・WorldSync
 ├── input/
 │   ├── InputManager.ts         # 統一入力抽象化（Keyboard/Mouse/Gamepad/Touch）
@@ -115,6 +120,9 @@ scripts/                        # 【TypeScript 変換 CLI 群】npm run から�
    * 接続成功後、ホスト・ゲスト双方に**参加済みプレイヤー一覧**、**現在のゲーム設定**、**ロビーチャット**を表示する。
    * 「マッチ設定（1人 / Bot戦）」と「ホストロビー設定」には**開始時間**（朝・昼・夜・なし。なしは昼固定で既定）を置く。試合の設定（`MatchConfig.startTime`）として試合開始時にゲストへ送り、ゲストの「現在のゲーム設定」にも表示する。時計は試合のシーンを作るときにその時刻から始まり、5 分で半日進む（[visual_update_daytime_tokyo_spec.md](../visual/visual_update_daytime_tokyo_spec.md) §10.1）。
    * オーバーレイ画面（`.screen-overlay` / `.card`）は `align-items: flex-start` と `margin: auto` を組み合わせ、画面高さを超える場合でも最上部から最下部まで確実にスクロールできること。
+
+### 2.2.1 リプレイ記録・再生（隠しモード）
+* 起動 URL に `?hidden=1` がある時だけ、ホストは試合中の DataChannel 送信（観戦ゲストが受け取るもの）を時刻付きでメモリに記録し、リザルト画面でダウンロードできる。再生は WebRTC を使わず、擬似チャネルから観戦ゲストの受信処理へ流して行う。詳細は [replay_and_free_camera_spec.md](./replay_and_free_camera_spec.md)。
 
 ### 2.3 サーバーレス環境の制約とフォールバック
 * **TURN サーバーなしの前提**: 完全クライアントサイド（無料・サーバーレス）では自前 TURN サーバーを置かないため、対称型 NAT（一部企業内ネットワークや厳格なモバイルキャリア NAT）間では P2P 接続がタイムアウトする可能性がある。

@@ -159,6 +159,18 @@ export class CameraController {
   }
 
   /**
+   * ゲームの投影（FOV・クリップ・画面上方向）へ戻す
+   * 参照モードのフリーカメラ（replay_and_free_camera_spec §4.2）が書き換えた投影を、OFF にしたときに戻すため。
+   */
+  restoreProjection(): void {
+    this.camera.fov = GAME_CAMERA_FOV_DEG;
+    this.camera.near = 1;
+    this.camera.far = GAME_CAMERA_FAR;
+    this.camera.up.set(0, 0, -1);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /**
    * カメラ位置即時スナップ
    *
    * 補間を行わず、指定ワールド座標へカメラ追従位置を即座に移動する。

@@ -14,6 +14,7 @@
 | `core/` | [topdown_25d_engine_spec.md](./core/topdown_25d_engine_spec.md) | エンジン技術仕様（Three.js / Sprite Stacking / Rapier2D / Web Audio） |
 | `core/` | [topdown_25d_asset_procurement_spec.md](./core/topdown_25d_asset_procurement_spec.md) | アセット調達・正規化パイプライン・ライセンス台帳 |
 | `core/` | [topdown_25d_ui_score_spec.md](./core/topdown_25d_ui_score_spec.md) | UI・HUD・スコア仕様 |
+| `core/` | [replay_and_free_camera_spec.md](./core/replay_and_free_camera_spec.md) | 隠しモード（`?hidden=1`）：ゲームリプレイ記録・再生・参照モードのフリーカメラ |
 | `map/` | [map_architecture_and_editor_spec.md](./map/map_architecture_and_editor_spec.md) | マップ生成アーキテクチャ・チャンク・エディタ最上位正仕様 |
 | `map/` | [road_geometry_and_junction_spec.md](./map/road_geometry_and_junction_spec.md) | 道路ジオメトリ・交差点・横断歩道・停止線詳細仕様 |
 | `map/` | [terrain_elevation_and_road_draping_spec.md](./map/terrain_elevation_and_road_draping_spec.md) | 地形標高・擁壁・道路の地形密着詳細仕様 |

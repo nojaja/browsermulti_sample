@@ -26,6 +26,7 @@ import {
 const SEL_MAX_GUESTS = '#sel-max-guests';
 const SEL_HOST_MODE = '#sel-host-mode';
 const SEL_MID_JOIN = '#sel-mid-join';
+const SEL_RECORD = '#sel-record';
 
 /**
  * ホストが保持するゲストセッション情報
@@ -45,10 +46,14 @@ export interface HostSessionEntry {
  */
 export interface LobbyScreenContext {
   storage: StorageService;
+  /** 隠しモード（?hidden=1）か（replay_and_free_camera_spec §1） */
+  hiddenMode?: boolean;
   createOverlay: (html: string) => HTMLDivElement;
   buildKeyControlsHelpHtml: () => string;
   showTitleScreen: () => void;
-  startMatchAsHost: (config: MatchConfig, botCount: number, hostSpectator: boolean) => void;
+  startMatchAsHost: (config: MatchConfig, botCount: number, hostSpectator: boolean, recordReplay?: boolean) => void;
+  /** 選んだリプレイファイルの再生を始める（隠しモードのみ。§3.1） */
+  startReplayFromFile?: (file: File) => void;
   setupGuestReceivers: () => void;
   handleHostGuestMessage: (
     ov: HTMLDivElement,
@@ -86,6 +91,16 @@ export interface LobbyScreenContext {
   }) => void;
 }
 
+/** ホストロビーの「記録」（隠しモードのみ・ホストだけが持ちゲストへ送らない。replay_and_free_camera_spec §2.1） */
+const RECORD_FIELD_HTML = `
+       <div class="field">
+         <label>記録</label>
+         <select id="sel-record">
+           <option value="0" selected>OFF</option>
+           <option value="1">ON（リザルトでリプレイを保存）</option>
+         </select>
+       </div>`;
+
 /**
  * ロビー画面HTMLの構築
  * ソロ／ホストロビー設定画面のマークアップ文字列を生成する。
@@ -93,6 +108,7 @@ export interface LobbyScreenContext {
  * @param initial 初期設定値（保存済みまたはデフォルト）
  * @param hostName ホストのプレイヤー名
  * @param keyControlsHelpHtml 操作説明HTML
+ * @param hiddenMode 隠しモードか（ホストロビーの「記録」・マッチ設定の「リプレイ再生」を表示する）
  * @returns ロビー画面のHTML文字列
  */
 export function buildLobbyOverlayHtml(
@@ -100,6 +116,7 @@ export function buildLobbyOverlayHtml(
   initial: HostLobbySettings,
   hostName: string,
   keyControlsHelpHtml: string,
+  hiddenMode = false,
 ): string {
   const mapOptions = MAPS.map(
     (m) => `<option value="${m.id}" ${selectedAttr(m.id === initial.mapId)}>${m.name}</option>`,
@@ -111,6 +128,7 @@ export function buildLobbyOverlayHtml(
          <input id="inp-host-name" type="text" maxlength="16" value="${hostName}" style="width:100%" />
        </div>`
     : '';
+  const recordField = hiddenMode ? RECORD_FIELD_HTML : '';
   const hostFields = isMultiplayerHost
     ? `<div class="field">
          <label>最大ゲスト数</label>
@@ -129,8 +147,11 @@ export function buildLobbyOverlayHtml(
            <option value="0" ${selectedAttr(!initial.allowMidGameJoin)}>OFF（開始後は参照モード）</option>
            <option value="1" ${selectedAttr(Boolean(initial.allowMidGameJoin))}>ON（途中から即時参加）</option>
          </select>
-       </div>`
+       </div>${recordField}`
     : '';
+  // 隠しモードのマッチ設定（1人 / Bot戦）だけにリプレイ再生を置く（replay_and_free_camera_spec §3.1）
+  const replayButton =
+    hiddenMode && !isMultiplayerHost ? '<button id="btn-replay-play" class="btn">🎞 リプレイ再生</button>' : '';
   const inviteSection = isMultiplayerHost
     ? `<div id="host-lobby-panel"></div>
        <div id="invite-area" style="margin-bottom:12px">
@@ -193,6 +214,7 @@ export function buildLobbyOverlayHtml(
     ${keyControlsHelpHtml}
     <div class="btn-stack">
       <button id="btn-start-match" class="btn btn-primary">▶ ゲーム開始</button>
+      ${replayButton}
       <button id="btn-back" class="btn">${isMultiplayerHost ? '🚪 ルームを解散' : '← 戻る'}</button>
     </div>
   `;
@@ -616,8 +638,15 @@ export function renderLobbyScreen(ctx: LobbyScreenContext, isMultiplayerHost: bo
   };
 
   const ov = ctx.createOverlay(
-    buildLobbyOverlayHtml(isMultiplayerHost, initial, profile.name, ctx.buildKeyControlsHelpHtml()),
+    buildLobbyOverlayHtml(
+      isMultiplayerHost,
+      initial,
+      profile.name,
+      ctx.buildKeyControlsHelpHtml(),
+      Boolean(ctx.hiddenMode),
+    ),
   );
+  bindReplayPlayButton(ctx, ov);
   void loadMapCatalog().then((catalog) => {
     const sel = ov.querySelector('#sel-map') as HTMLSelectElement | null;
     if (!sel) return;
@@ -665,15 +694,35 @@ export function renderLobbyScreen(ctx: LobbyScreenContext, isMultiplayerHost: bo
         startTime,
       });
     }
+    const recordReplay = isMultiplayerHost && (ov.querySelector(SEL_RECORD) as HTMLSelectElement | null)?.value === '1';
     ctx.startMatchAsHost(
       { mode, mapId, targetValue, timeLimitSec, copsEnabled, maxWantedLevel: 4, startTime },
       botCount,
       hostSpectator,
+      recordReplay,
     );
   });
 
   ov.querySelector('#btn-back')?.addEventListener('click', () => {
     leaveLobbyToTitle(ctx, true);
+  });
+}
+
+/**
+ * 「リプレイ再生」ボタンの紐付け（押すとファイル選択を開き、選んだファイルの再生を始める。§3.1）
+ * @param ctx ロビー画面コンテキスト
+ * @param ov ロビーオーバーレイ要素
+ */
+function bindReplayPlayButton(ctx: LobbyScreenContext, ov: HTMLDivElement): void {
+  ov.querySelector('#btn-replay-play')?.addEventListener('click', () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.tctreplay';
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (file) ctx.startReplayFromFile?.(file);
+    });
+    input.click();
   });
 }
 
