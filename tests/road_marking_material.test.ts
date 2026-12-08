@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { dayBlendAt } from '../domain/vfx/dayCycle';
 import { markingBrightness } from '../domain/vfx/nightLights';
 import { applyDayLookToShared, computeDayLook, createDayLook } from '../src/engine/DayLook';
@@ -13,6 +13,12 @@ import {
 } from '../src/map/RoadMarkingMaterial';
 
 describe('夜の路面標示の明るさ（visual_update_daytime_tokyo_spec §10.9）', () => {
+  afterEach(() => {
+    const look = createDayLook();
+    computeDayLook(null, look);
+    applyDayLookToShared(look, { windowGlow: true });
+  });
+
   it('明るさの係数は昼 1・夕方 0.55・夜 0.22 を時間帯の補間で混ぜる', () => {
     const b = { a: 'noon' as const, b: 'noon' as const, t: 0 };
     expect(markingBrightness(dayBlendAt(12, b))).toBeCloseTo(1, 9);

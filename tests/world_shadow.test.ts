@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { buildRoundedBarrelPolygon, type ProceduralBuildingDescriptor } from '../domain/index';
+import { FIXED_SUN } from '../domain/vfx/sunPath';
 import {
   buildingShadowCasters,
   computeProjectedShadowPolygon,
@@ -12,6 +13,7 @@ import {
 } from '../domain/placement/projectedShadow';
 import type { MapProject } from '../domain/schema/mapSchema';
 import { computeDropShadowOffset } from '../src/engine/LightingShadowSystem';
+import { setShadowSun } from '../src/map/SunShadow';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import {
   buildGrassShadowMesh,
@@ -43,6 +45,8 @@ const square: Array<[number, number]> = [
 ];
 
 describe('ワールドの投影シャドウ (collision_dent_shadow_and_vehicle_tuning_spec §3)', () => {
+  beforeEach(() => setShadowSun(FIXED_SUN));
+
   it('影は日本の午前の太陽（南東）と反対の北西 (−X, −Y) へ落ち、車両・人物のドロップシャドウと同じ長さ', () => {
     expect(SHADOW_DIR.x).toBeCloseTo(-Math.SQRT1_2, 9);
     expect(SHADOW_DIR.y).toBeCloseTo(-Math.SQRT1_2, 9);

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { CLOUD_SHADOW_DEPTH } from '../domain/placement/cloudShadow';
 import { DEFAULT_NIGHT_TUNING, nightAmbient, nightFogHex } from '../domain/vfx/nightTuning';
 import { FIXED_SUN, sunLightPosition, sunStateAt } from '../domain/vfx/sunPath';
@@ -98,6 +98,12 @@ describe('ゲーム本体の配線（§10.1）', () => {
 });
 
 describe('時刻の見た目の計算と反映（§10.1・§10.6・§10.7。ゲーム本体とエディタで共通）', () => {
+  afterEach(() => {
+    const look = createDayLook();
+    computeDayLook(null, look);
+    applyDayLookToShared(look, { windowGlow: true });
+  });
+
   it('なし（null）は昼のパレット・固定の太陽、夜は灯り 1・影の濃さ 0、パレットが変わったかを返す', () => {
     const look = createDayLook();
     expect(computeDayLook(null, look)).toBe(true);
