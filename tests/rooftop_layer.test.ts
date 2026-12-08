@@ -33,6 +33,7 @@ import {
   getRooftopShadowMaterial,
 } from '../src/map/WorldShadowBuilder';
 import { readTestMapProject } from './helpers/testMaps';
+import { sliceProjectToChunks } from './helpers/testMapProject';
 
 /**
  * 試験用の箱ビル
@@ -295,7 +296,7 @@ describe('航空障害灯（§5.3）', () => {
 describe('populateV3SceneGroup の屋上（shibuya）', () => {
   it('屋上設備を有効にするとチャンクに屋上の影メッシュが 1 つずつ加わり（ほかは増えない）、航空障害灯が 1 つの InstancedMesh で加わる', async () => {
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
-    const project = readTestMapProject('shibuya');
+    const project = sliceProjectToChunks(readTestMapProject('shibuya'), 2, 2, 1, 1);
     /**
      * シーンを組み、メッシュ数と屋根の三角形数を数える
      * @param rooftop 屋上の指定

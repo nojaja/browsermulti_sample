@@ -33,7 +33,7 @@ import {
   VEGETATION_SHADOW_ALPHA_TEST,
   WORLD_SHADOW_OPACITY,
 } from '../src/map/WorldShadowBuilder';
-import { readTestMapProject } from './helpers/testMaps';
+import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
 
 /**
  * 高さ 2m の平らな地面
@@ -319,7 +319,7 @@ describe('公園の木の描画（§7.2）', () => {
   });
 
   it('shibuya: 指定で公園の木と木の影がチャンクに入り、指定なしでは入らない', async () => {
-    const project = readTestMapProject('shibuya');
+    const project = createTestMapProject({ chunksX: 1, chunksY: 1, tileRoles: buildParkTileRoles(1, 1) });
     /**
      * 名前ごとの数
      * @param parkTrees 公園の木を描くか

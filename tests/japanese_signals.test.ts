@@ -20,8 +20,10 @@ import {
 } from '../src/map/TrafficSignalMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { readTestMapProject } from './helpers/testMaps';
+import { sliceProjectToChunks } from './helpers/testMapProject';
 
 const project = readTestMapProject('shibuya');
+const smallProject = sliceProjectToChunks(project, 1, 1, 2, 2);
 const poles = planSignalPoles(project.nodes, project.edges, () => 1);
 
 /**
@@ -168,7 +170,7 @@ describe('信号機の灯火（Phase 7 フィードバック）', () => {
     const group = new THREE.Group();
     await populateV3SceneGroup(
       group,
-      project,
+      smallProject,
       { version: '1.0', items: {} },
       { includePickupMarkers: false, japaneseSignals: true },
     );

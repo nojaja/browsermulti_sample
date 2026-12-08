@@ -282,21 +282,14 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
     });
 
     it('ひとりで遊ぶのリザルト画面は「ロビーに戻る」ボタンと自動開始カウントダウンを表示・実行しない', async () => {
-      const { WorldState } = await import('../src/game/WorldState');
+      const { createMinimalTestWorld } = await import('./helpers/testMapProject');
       const container = document.getElementById('app')!;
       const app = new GameApp(container);
-      const world = new WorldState({
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 50000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      });
+      const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
       world.addPlayer('p1', 'Player1', false);
 
       const internal = app as unknown as {
-        world: InstanceType<typeof WorldState> | null;
+        world: ReturnType<typeof createMinimalTestWorld> | null;
         localPlayerId: string;
         isMultiplayerHost: boolean;
         isGuest: boolean;

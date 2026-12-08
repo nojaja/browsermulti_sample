@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+﻿// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';

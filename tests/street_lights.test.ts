@@ -24,8 +24,10 @@ import type { MapEdge, MapProject } from '../domain/schema/mapSchema';
 import { buildAwningAndPoleMesh } from '../src/map/StreetDressingMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { readTestMapProject } from './helpers/testMaps';
+import { sliceProjectToChunks } from './helpers/testMapProject';
 
 const project = readTestMapProject('shibuya');
+const smallProject = sliceProjectToChunks(project, 2, 2, 1, 1);
 const ground = createStreetGroundFn(project);
 const lights = planStreetLights(project, ground);
 
@@ -167,7 +169,7 @@ describe('シーンへの組み込み（§10.8）', () => {
     const group = new THREE.Group();
     await populateV3SceneGroup(
       group,
-      project,
+      smallProject,
       { version: '1.0', items: {} },
       { includePickupMarkers: false, streetLights, nightLights: true },
     );

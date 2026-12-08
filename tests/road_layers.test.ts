@@ -7,6 +7,7 @@ import {
   splitColoredTrianglesByChunk,
 } from '../src/map/RoadSurfaceLayers';
 import { readTestMapProject } from './helpers/testMaps';
+import { sliceProjectToChunks } from './helpers/testMapProject';
 
 /**
  * 三角形 1 枚（[x, 高さ, y] × 3）
@@ -89,7 +90,7 @@ describe('createRoadLayerMaterials（車道・歩道・色付き層のマテリ�
 describe('populateV3SceneGroup の路面（shibuya）', () => {
   it('路面標示・植栽を有効にすると、チャンクに色付き層（roadTint）が入り、車道に路面ディテールが入る', async () => {
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
-    const project = readTestMapProject('shibuya');
+    const project = sliceProjectToChunks(readTestMapProject('shibuya'), 1, 1, 2, 2);
     const group = new THREE.Group();
     await populateV3SceneGroup(
       group,

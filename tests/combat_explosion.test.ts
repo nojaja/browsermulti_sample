@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { CameraController, computeExplosionShakeAmplitude } from '../src/engine/CameraController';
 import type { WorldState } from '../src/game/WorldState';

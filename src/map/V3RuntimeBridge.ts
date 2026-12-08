@@ -1448,13 +1448,98 @@ function applyChunkBiomes(cityMap: CityMapData, project: MapProject, ts: number)
   }
 }
 
+interface CompiledCityMapCacheEntry {
+  nodesRef: MapProject['nodes'];
+  edgesRef: MapProject['edges'];
+  cellsRef: MapProject['terrainCells'];
+  map: CityMapData;
+}
+
+const compiledCityMapCache = new WeakMap<MapProject, Map<MapId, CompiledCityMapCacheEntry>>();
+
+/**
+ * キャッシュ済みの CityMapData をテストやワールド間のミューテーションから隔離するため軽量複製する
+ * @param base コンパイル済み CityMapData
+ * @returns 複製された CityMapData
+ */
+function cloneCityMapData(base: CityMapData): CityMapData {
+  return {
+    ...base,
+    tiles: base.tiles.slice(),
+    buildingBoxes: base.buildingBoxes?.slice(),
+    heights: base.heights.slice(),
+    baseElevations: base.baseElevations.slice(),
+    slopeTiles: base.slopeTiles.slice(),
+    elevatedTiles: base.elevatedTiles.slice(),
+    elevatedHeights: base.elevatedHeights.slice(),
+    medianTiles: base.medianTiles.slice(),
+    sidewalkStyles: base.sidewalkStyles.slice(),
+    biomes: base.biomes.slice(),
+    biomeIds: base.biomeIds?.slice(),
+    crosswalks: base.crosswalks.slice(),
+    roadMask: base.roadMask.slice(),
+    roadArrows: base.roadArrows.slice(),
+    stopLines: base.stopLines.slice(),
+    tunnelBlockers: base.tunnelBlockers.slice(),
+    spawnPoints: base.spawnPoints.slice(),
+    vehicleSpawns: base.vehicleSpawns.slice(),
+    pickupSpawns: base.pickupSpawns.map((p) => ({ ...p })),
+    paintShops: base.paintShops.slice(),
+    crushers: base.crushers.slice(),
+    mapZones: base.mapZones.map((z) => ({ ...z })),
+    facilityZones: base.facilityZones.map((f) => ({ ...f })),
+  };
+}
+
+/**
+ * キャッシュからコンパイル済み CityMapData の複製を取得する
+ * @param project マッププロジェクト
+ * @param mapId マップ ID
+ * @returns キャッシュヒット時は複製された CityMapData、未登録・変更時は undefined
+ */
+function getCachedCompiledCityMap(project: MapProject, mapId: MapId): CityMapData | undefined {
+  const cached = compiledCityMapCache.get(project)?.get(mapId);
+  if (!cached) return undefined;
+  if (
+    cached.nodesRef !== project.nodes ||
+    cached.edgesRef !== project.edges ||
+    cached.cellsRef !== project.terrainCells
+  ) {
+    return undefined;
+  }
+  return cloneCityMapData(cached.map);
+}
+
+/**
+ * コンパイル済み CityMapData を WeakMap キャッシュへ保存する
+ * @param project マッププロジェクト
+ * @param mapId マップ ID
+ * @param cityMap コンパイル済み CityMapData
+ */
+function storeCompiledCityMap(project: MapProject, mapId: MapId, cityMap: CityMapData): void {
+  let byMapId = compiledCityMapCache.get(project);
+  if (!byMapId) {
+    byMapId = new Map();
+    compiledCityMapCache.set(project, byMapId);
+  }
+  byMapId.set(mapId, {
+    nodesRef: project.nodes,
+    edgesRef: project.edges,
+    cellsRef: project.terrainCells,
+    map: cityMap,
+  });
+}
+
 /**
  * v3 MapProject を本体ランタイム用 CityMapData へコンパイルする
+ * 同一 MapProject（かつ主要配列参照が一致）に対しては WeakMap キャッシュから複製を返す。
  * @param project マッププロジェクト
  * @param mapId マップ ID
  * @returns ランタイム用マップ
  */
 export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): CityMapData {
+  const cached = getCachedCompiledCityMap(project, mapId);
+  if (cached) return cached;
   const ts = MAP_TILE_SIZE_METERS;
   const g: TileGrid = {
     ts,
@@ -1511,5 +1596,6 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
   applyBlockCollisions(cityMap, project, ts);
   applyWorldObjects(cityMap, project, ts);
   ensureSpawnPoints(cityMap, project, ts);
-  return cityMap;
+  storeCompiledCityMap(project, mapId, cityMap);
+  return cloneCityMapData(cityMap);
 }

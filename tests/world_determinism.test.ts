@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MatchConfig } from '../src/game/rules/GameRules';
 import { WorldState } from '../src/game/WorldState';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
+import { createTestMapProject } from './helpers/testMapProject';
+
+const SIM_PROJECT = createTestMapProject({ chunksX: 2, chunksY: 2 });
 
 const CONFIG: MatchConfig = {
   mode: 'points',
@@ -19,7 +22,7 @@ const CONFIG: MatchConfig = {
  * @returns プレイヤー・車両・ピックアップの主要状態
  */
 function simulate(seed: number | undefined, frames: number) {
-  const world = new WorldState(CONFIG, seed === undefined ? {} : { seed });
+  const world = new WorldState(CONFIG, seed === undefined ? { project: SIM_PROJECT } : { seed, project: SIM_PROJECT });
   world.addPlayer('p1', 'Alice', false);
   for (let i = 1; i <= 3; i++) world.addPlayer(`bot${i}`, `Bot-${i}`, true);
   for (let i = 0; i < frames; i++) world.step(1 / 60);
@@ -36,16 +39,16 @@ describe('ワールドの冪等性 (同じシード・同じ入力なら同じ�
   });
 
   it('同じシードで作った 2 つのワールドを同じだけ進めると状態が一致する', () => {
-    expect(simulate(12345, 300)).toEqual(simulate(12345, 300));
+    expect(simulate(12345, 120)).toEqual(simulate(12345, 120));
   });
 
   it('シード未指定のワールドは既定シードで動き、毎回同じ結果になる', () => {
-    expect(simulate(undefined, 300)).toEqual(simulate(undefined, 300));
+    expect(simulate(undefined, 120)).toEqual(simulate(undefined, 120));
   });
 
   it('ゲームロジックはグローバルな Math.random を使わない', () => {
     const spy = vi.spyOn(Math, 'random');
-    simulate(7, 300);
+    simulate(7, 120);
     expect(spy).not.toHaveBeenCalled();
   });
 

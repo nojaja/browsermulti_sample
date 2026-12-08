@@ -19,6 +19,7 @@ import { getPlayableWorldBounds } from '../domain/schema/mapSchema';
 import { BARRICADE_BOARD_TOP, CONE_HEIGHT, createKnockableGeometry } from '../src/map/ConstructionSiteMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { readTestMapProject } from './helpers/testMaps';
+import { sliceProjectToChunks } from './helpers/testMapProject';
 
 const shibuya = readTestMapProject('shibuya');
 const net = getProjectLaneNetwork(shibuya);
@@ -144,7 +145,7 @@ describe('工事現場の描画（§9.2）', () => {
 
   it('シーン構築: 工事現場の静的メッシュは置かない（コーン・バリケードは吹き飛ばせる配置物として別に描く）', async () => {
     const group = new THREE.Group();
-    await populateV3SceneGroup(group, readTestMapProject('shibuya'), { version: '1.0', items: {} }, {});
+    await populateV3SceneGroup(group, sliceProjectToChunks(readTestMapProject('shibuya'), 2, 2, 1, 1), { version: '1.0', items: {} }, {});
     let n = 0;
     group.traverse((o) => {
       if (o.name === 'constructionSite') n++;

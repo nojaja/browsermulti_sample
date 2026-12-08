@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_NIGHT_TUNING, NIGHT_TUNING_KEYS } from '../domain/vfx/nightTuning';
 import { bindNightTuningSliders, buildNightTuningFieldsHtml, readNightTuning } from '../src/app/NightTuningSettings';

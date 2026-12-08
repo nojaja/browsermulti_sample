@@ -9,6 +9,7 @@ import {
 } from '../domain/placement/footprintAo';
 import { buildFootprintAoMesh } from '../src/map/WorldShadowBuilder';
 import { readTestMapProject } from './helpers/testMaps';
+import { sliceProjectToChunks } from './helpers/testMapProject';
 
 const SQUARE: Array<[number, number]> = [
   [0, 0],
@@ -164,14 +165,15 @@ describe('computeFootprintAoRing の角', () => {
 });
 
 describe('populateV3SceneGroup の建物の足元 AO', () => {
+  const project = sliceProjectToChunks(readTestMapProject('shibuya'), 2, 2, 1, 1);
+
   /**
-   * shibuya のシーンを構築して AO 帯の頂点数を数える
+   * 切り出した shibuya チャンクのシーンを構築して AO 帯の頂点数を数える
    * @param footprintAo AO 帯を描くか（undefined は既定）
    * @returns AO 帯の頂点数の合計
    */
   async function countAoVertices(footprintAo: boolean | undefined): Promise<number> {
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
-    const project = readTestMapProject('shibuya');
     const group = new THREE.Group();
     await populateV3SceneGroup(
       group,

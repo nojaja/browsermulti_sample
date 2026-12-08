@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../domain/schema/mapSchema';
 import { EditorLayerController } from '../editor/EditorLayerController';
