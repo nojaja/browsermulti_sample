@@ -1,4 +1,5 @@
 import { DEFAULT_START_TIME, type StartTimeSetting } from '../../domain/vfx/dayCycle';
+import { type NightTuning, normalizeNightTuning } from '../../domain/vfx/nightTuning';
 import type { CameraMode } from '../engine/CameraController';
 import type { MapId } from '../game/constants';
 import type { GameMode } from '../game/rules/GameRules';
@@ -22,6 +23,8 @@ export interface GameSettings {
   controlPreset?: ControlPreset;
   touchControlMode?: TouchControlMode;
   cameraMode?: CameraMode;
+  /** 夜の見え方の調整（スライダーの倍率。visual_update_daytime_tokyo_spec §10.11） */
+  nightTuning?: NightTuning;
 }
 
 export interface PlayerStats {
@@ -148,7 +151,9 @@ export class StorageService {
    * @returns ゲーム設定オブジェクト
    */
   loadSettings(): GameSettings {
-    return this.readJson('settings', DEFAULT_SETTINGS);
+    const s = this.readJson('settings', DEFAULT_SETTINGS);
+    // 夜の見え方の調整は範囲外・欠けを既定へ戻す
+    return { ...s, nightTuning: normalizeNightTuning(s.nightTuning) };
   }
 
   /**

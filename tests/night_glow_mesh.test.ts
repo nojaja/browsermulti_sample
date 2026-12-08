@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
 import { planStreetLights } from '../domain/placement/streetLights';
-import { poolQuad, windowSpillQuads } from '../domain/vfx/nightLights';
+import { poolQuad, shopFrontPools, windowSpillPools } from '../domain/vfx/nightLights';
 import {
   buildNightGlowMesh,
   collectNightGlowQuads,
   getNightGlowMaterial,
+  getNightGlowUniforms,
+  setNightGlowGains,
   setNightGlowStrength,
 } from '../src/map/NightGlowMesh';
 import { readTestMapProject } from './helpers/testMaps';
@@ -81,24 +83,51 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     expect(withSpill.length).toBeGreaterThan(base.length + env.buildings.length * 4);
   });
 
-  it('こぼれ光は頂点ごとの強さ（壁際 1・外側 0）を頂点の色に掛ける', () => {
-    const mesh = buildNightGlowMesh(
-      windowSpillQuads(
-        [
-          [0, 0],
-          [4, 0],
-          [4, 4],
-          [0, 4],
-        ],
-        true,
-        () => 0,
-      ),
+  it('1 階の明かり（§10.11）も同じメッシュに入れる（商業ビルの表通り側だけ）', () => {
+    const project = readTestMapProject('shibuya');
+    const env = buildProceduralEnvironment(project);
+    const base = collectNightGlowQuads(project, env.buildings, () => 1, null);
+    const withShop = collectNightGlowQuads(project, env.buildings, () => 1, null, { shopFront: true });
+    const shops = withShop.filter((q) => q.group === 'shop').length;
+    expect(shops).toBeGreaterThan(0);
+    expect(withShop.length - base.length).toBe(shops);
+  });
+
+  it('頂点属性 glowGroup で ネオン・街灯（0）・こぼれ光（1）・1 階の明かり（2）を区別し、共有 uniform の倍率を頂点の色に掛ける', () => {
+    const ring: Array<[number, number]> = [
+      [0, 0],
+      [4, 0],
+      [4, 4],
+      [0, 4],
+    ];
+    const quads = [
+      poolQuad(0, 0, 0, 2, [1, 1, 1]),
+      windowSpillPools(ring, () => 0)[0],
+      shopFrontPools(ring, -Math.PI / 2, () => 0)[0],
+    ];
+    const mesh = buildNightGlowMesh(quads);
+    const g = mesh?.geometry.getAttribute('glowGroup');
+    if (!g) throw new Error('glowGroup が無い');
+    expect(g.count).toBe(18);
+    expect([g.getX(0), g.getX(6), g.getX(12)]).toEqual([0, 1, 2]);
+    setNightGlowGains(0.5, 1.5);
+    const u = getNightGlowUniforms();
+    expect(u.uGlowGains.value.x).toBeCloseTo(0.5, 9);
+    expect(u.uGlowGains.value.y).toBeCloseTo(1.5, 9);
+    const mat = getNightGlowMaterial();
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: '#include <common>\n#include <color_vertex>\n',
+      fragmentShader: '',
+    };
+    mat.onBeforeCompile(shader as never, {} as never);
+    expect(shader.uniforms.uGlowGains).toBe(u.uGlowGains);
+    expect(shader.vertexShader).toContain('attribute float glowGroup;');
+    expect(shader.vertexShader).toContain('uGlowGains');
+    expect(shader.vertexShader.indexOf('uGlowGains.x')).toBeGreaterThan(
+      shader.vertexShader.indexOf('#include <color_vertex>'),
     );
-    const col = mesh?.geometry.getAttribute('color');
-    if (!col) throw new Error('色が無い');
-    const values = Array.from({ length: col.count }, (_, i) => col.getX(i));
-    expect(Math.max(...values)).toBeGreaterThan(0.3);
-    expect(Math.min(...values)).toBe(0);
+    setNightGlowGains(1, 1);
   });
 
   it('強さは共有マテリアルの不透明度で、昼（0）は描かない', () => {

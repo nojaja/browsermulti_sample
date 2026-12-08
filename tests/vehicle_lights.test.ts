@@ -457,9 +457,8 @@ describe('回転灯 VFX を日本の緊急車両に合わせて派手にする (
     const wash = g!.userData.sirenGroundWash as THREE.Mesh;
     expect(wash).toBeInstanceOf(THREE.Mesh);
     expect(wash.visible).toBe(false);
-    // 路面照射は半径 8m の赤
-    wash.geometry.computeBoundingSphere();
-    expect(wash.geometry.boundingSphere!.radius).toBeCloseTo(8, 1);
+    // 路面照射は半径 8m の赤（1 辺 16m の板に円を焼く）
+    expect((wash.geometry as THREE.PlaneGeometry).parameters.width).toBeCloseTo(16, 6);
     expect(((wash.material as THREE.MeshBasicMaterial).color.getHex() >> 16) & 0xff).toBeGreaterThan(0xc0);
 
     cop.sirenActive = true;
@@ -472,11 +471,12 @@ describe('回転灯 VFX を日本の緊急車両に合わせて派手にする (
     expect(maxOpacity).toBeGreaterThan(0.3);
     const sirens = g!.userData.sirenLights as THREE.Mesh[];
     for (const s of sirens) {
-      const beam = s.userData.beam as THREE.Mesh;
+      const beam = s.userData.beam as THREE.Object3D;
       expect(beam.userData.flare).toBeInstanceOf(THREE.Sprite);
       if (s.userData.pattern === 'rotate') {
-        beam.geometry.computeBoundingSphere();
-        expect(beam.geometry.boundingSphere!.radius).toBeGreaterThanOrEqual(6);
+        // 光束の板は半径 6m 以上
+        const pool = beam.userData.pool as THREE.Mesh;
+        expect((pool.geometry as THREE.PlaneGeometry).parameters.width).toBeGreaterThanOrEqual(12);
       }
     }
   });

@@ -1332,8 +1332,8 @@ function addSceneLights(
   if (!options.nightLights) return;
   // 屋上広告塔は屋上設備を描くときだけ置かれる
   const biomeAt = options.rooftop?.equipment ? createBiomeLookup(project) : null;
-  // 道路沿いの街灯の光と窓明かりのこぼれ光も同じメッシュへ（§10.8・§10.10）
-  addNightGlow(worldGroup, project, buildings, groundAt, biomeAt, { streetLights, windowSpill: true });
+  // 道路沿いの街灯の光・窓明かりのこぼれ光・店舗の 1 階の明かりも同じメッシュへ（§10.8・§10.10・§10.11）
+  addNightGlow(worldGroup, project, buildings, groundAt, biomeAt, { streetLights, windowSpill: true, shopFront: true });
 }
 
 /**

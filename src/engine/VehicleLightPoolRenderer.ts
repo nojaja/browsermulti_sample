@@ -4,6 +4,7 @@
  * 車両ごとに前方の配光コーンと後方の赤い照り返しの加算合成の板を路面に置く（光の形は参考デモの式。nightLights）。
  * 車両ごとのメッシュは作らず、全車両で 2 つのインスタンス描画（2 ドローコール）にまとめる。
  * 夕方・夜だけ描き、昼（強さ 0）は描かない。路面シェーダでの車両ループは行わない。毎フレームの更新は割り当てなし。
+ * 車両ごとの点灯状態（OFF・スモール・ロービーム・ハイビーム）で置く板と長さ・強さ（インスタンスの色）を変える（§10.4）。
  */
 
 import * as THREE from 'three';
@@ -20,10 +21,11 @@ import {
   tailPoolPose,
   VEHICLE_LIGHT_RANGE,
 } from '../../domain/vfx/nightLights';
+import { HEADLIGHT_MODE_LOOK, type HeadlightVehicle, vehicleHeadlightMode } from '../../domain/vfx/vehicleHeadlights';
 import { createFalloffTexture } from '../map/FalloffTexture';
 
-/** 照射を置く車両 */
-export interface LightPoolVehicle {
+/** 照射を置く車両（運転者・クラクション・番号で点灯状態を決める） */
+export interface LightPoolVehicle extends HeadlightVehicle {
   x: number;
   y: number;
   z: number;
@@ -55,11 +57,24 @@ function makePoolMesh(tex: THREE.Texture, capacity: number, name: string): THREE
   });
   const mesh = new THREE.InstancedMesh(geo, mat, capacity);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // インスタンスの色（点灯状態ごとの強さ）を先に確保する
+  const white = new THREE.Color(1, 1, 1);
+  for (let i = 0; i < capacity; i++) mesh.setColorAt(i, white);
+  mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.renderOrder = 6;
   mesh.name = name;
   return mesh;
+}
+
+/**
+ * インスタンスの行列と色を送り直す印を付ける
+ * @param m インスタンス描画
+ */
+function markInstancesDirty(m: THREE.InstancedMesh): void {
+  m.instanceMatrix.needsUpdate = true;
+  if (m.instanceColor) m.instanceColor.needsUpdate = true;
 }
 
 /**
@@ -73,6 +88,7 @@ export class VehicleLightPoolRenderer {
   private readonly pose: LightPoolPose = { x: 0, y: 0, heading: 0, length: 0, width: 0 };
   private readonly dummy = new THREE.Object3D();
   private readonly lit: LitVehicle = { x: 0, y: 0, angle: 0, length: 0 };
+  private readonly gain = new THREE.Color();
 
   /**
    * @param capacity 同時に照らす車両の上限
@@ -92,29 +108,44 @@ export class VehicleLightPoolRenderer {
    * @param strength 灯りの強さ（0 = 昼で描かない）
    * @param camX 注視点 X
    * @param camY 注視点 Y
+   * @param hours 時刻 [時]（null = 開始時間「なし」の昼固定。点灯状態に使う）
+   * @param timeSec 経過時間 [s]（パッシングの切り替え）
    */
-  update(vehicles: Iterable<LightPoolVehicle>, strength: number, camX: number, camY: number): void {
+  update(
+    vehicles: Iterable<LightPoolVehicle>,
+    strength: number,
+    camX: number,
+    camY: number,
+    hours: number | null,
+    timeSec: number,
+  ): void {
     this.group.visible = strength > 0.001;
     if (!this.group.visible) return;
     this.setStrength(strength);
     const rangeSq = VEHICLE_LIGHT_RANGE * VEHICLE_LIGHT_RANGE;
-    let n = 0;
+    let nh = 0;
+    let nt = 0;
     for (const v of vehicles) {
-      if (n >= this.capacity) break;
+      if (nt >= this.capacity) break;
       if (!v.isAlive || (v.x - camX) ** 2 + (v.y - camY) ** 2 > rangeSq) continue;
+      const look = HEADLIGHT_MODE_LOOK[vehicleHeadlightMode(v, hours, timeSec)];
+      if (look.tail <= 0) continue;
       const lit = this.lit;
       lit.x = v.x;
       lit.y = v.y;
       lit.angle = v.angle;
       lit.length = v.spec.lengthMeters;
-      this.write(this.headMesh, n, headlightPoolPose(lit, this.pose), v.z);
-      this.write(this.tailMesh, n, tailPoolPose(lit, this.pose), v.z);
-      n++;
+      if (look.head) {
+        this.write(this.headMesh, nh, headlightPoolPose(lit, this.pose, look.headLength), v.z);
+        this.headMesh.setColorAt(nh++, this.gain.setScalar(look.headGain));
+      }
+      this.write(this.tailMesh, nt, tailPoolPose(lit, this.pose), v.z);
+      this.tailMesh.setColorAt(nt++, this.gain.setScalar(look.tail));
     }
-    for (const m of [this.headMesh, this.tailMesh]) {
-      m.count = n;
-      m.instanceMatrix.needsUpdate = true;
-    }
+    this.headMesh.count = nh;
+    this.tailMesh.count = nt;
+    markInstancesDirty(this.headMesh);
+    markInstancesDirty(this.tailMesh);
   }
 
   /**

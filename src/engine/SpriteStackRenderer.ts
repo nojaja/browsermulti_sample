@@ -6,6 +6,7 @@ import {
 } from '../../domain/placement/projectedShadow';
 import { UNDER_VIADUCT_BRIGHTNESS, type UnderDeckField } from '../../domain/road/viaductShade';
 import { tireSparkRate, type VehicleDamageEffects, vehicleDamageEffects } from '../../domain/vfx/vehicleDamageVfx';
+import { HEADLIGHT_MODE_LOOK, vehicleHeadlightMode } from '../../domain/vfx/vehicleHeadlights';
 import { computeVehicleSootAmount } from '../../domain/vfx/vehicleSoot';
 import { type CharacterActor, PlayerActor } from '../game/CharacterActor';
 import type { ActorRole } from '../game/config/actorConfig';
@@ -61,29 +62,34 @@ const VEHICLE_SHADOW_MAX_POINTS = 8;
 const PLAYER_SHADOW_OPACITY = 0.6;
 /** 影の中・外へ明るさを補間する速さ [1/秒] */
 const ACTOR_SHADE_RATE = 8;
-/** 前照灯から光条の中心までの距離 [m]（光条の長さの半分） */
-const HEADLIGHT_CONE_REACH = 4.2;
-/** 前照灯 1 灯の光条の先端の半径 [m] */
-const HEADLIGHT_CONE_RADIUS = 1.5;
+/** 前照灯の位置の発光（レンズのグレア）の半径 [m]・灯火の前端からのずれ [m] */
+const HEADLIGHT_LENS_RADIUS = 0.24;
+const HEADLIGHT_LENS_FORWARD = 0.05;
+let headlightLensGeo: THREE.CircleGeometry | null = null;
+
 /**
- * ヘッドライト用グラデーションボリュームコーンジオメトリを生成する
- * @returns 頂点カラーフェード付きコーンジオメトリ
+ * 前照灯の位置の発光（加算合成の小さな円。点灯状態で不透明度を変える。visual_update_daytime_tokyo_spec §10.4）
+ * @param l 灯火の配置
+ * @returns 発光
  */
-function createHeadlightBeamGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.ConeGeometry(HEADLIGHT_CONE_RADIUS, HEADLIGHT_CONE_REACH * 2, 14, 1, true);
-  const pos = geo.getAttribute('position');
-  const colors = new Float32Array(pos.count * 3);
-  const halfH = HEADLIGHT_CONE_REACH;
-  for (let i = 0; i < pos.count; i++) {
-    // ConeGeometry の頂点(Y=+halfH)がランプ根元、底面(Y=-halfH)が先端
-    const t = Math.max(0, Math.min(1, (pos.getY(i) + halfH) / (2 * halfH)));
-    const fade = t * t * 0.95;
-    colors[i * 3 + 0] = fade;
-    colors[i * 3 + 1] = fade * 0.98;
-    colors[i * 3 + 2] = fade * 0.85;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return geo;
+function createHeadlightLens(l: VehicleLightLayout['head'][number]): THREE.Mesh {
+  headlightLensGeo ??= new THREE.CircleGeometry(HEADLIGHT_LENS_RADIUS, 10);
+  const lens = new THREE.Mesh(
+    headlightLensGeo,
+    new THREE.MeshBasicMaterial({
+      color: 0xfff6d8,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  lens.userData.sharedGeo = true;
+  lens.rotation.x = -Math.PI / 2;
+  lens.position.set(l.position.x + HEADLIGHT_LENS_FORWARD, l.position.y, l.position.z);
+  lens.visible = false;
+  return lens;
 }
 
 const PICKUP_COLORS: Record<string, number> = {
@@ -352,6 +358,8 @@ export class SpriteStackRenderer {
   private readonly molotovZonesBuf: MolotovFireZoneSample[] = [];
   private readonly molotovZonePool: MolotovFireZoneSample[] = [];
   private enableHeadlights: boolean;
+  /** 時刻 [時]（null = 開始時間「なし」の昼固定。ヘッドライトの点灯状態に使う） */
+  private dayHours: number | null = null;
   private stackGeoCache = new Map<string, THREE.BufferGeometry>();
   private fireZoneVfxAccum = 0.04;
   private fireZoneSmokeCounter = 0;
@@ -467,15 +475,19 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 時間帯ライティングに応じたヘッドライト有効化フラグの即時切替
+   * 時間帯の切り替え（回転灯の路面の光を夕方・夜に強める）
    * @param timeOfDay 新しい時間帯モード（noon / dusk / night）
    */
   setTimeOfDay(timeOfDay: TimeOfDay): void {
     this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
-    for (const mesh of this.vehicleMeshes.values()) {
-      for (const cone of (mesh.userData.headlights as THREE.Mesh[] | undefined) ?? [])
-        cone.visible = this.enableHeadlights;
-    }
+  }
+
+  /**
+   * 時刻（ヘッドライトの点灯状態に使う。visual_update_daytime_tokyo_spec §10.4）
+   * @param hours 時刻 [時]（null = 開始時間「なし」の昼固定）
+   */
+  setDayHours(hours: number | null): void {
+    this.dayHours = hours;
   }
 
   /**
@@ -1015,7 +1027,8 @@ export class SpriteStackRenderer {
       m.traverse((o) => {
         if (o instanceof THREE.Sprite) o.material.dispose();
         if (!(o instanceof THREE.Mesh)) return;
-        o.geometry.dispose();
+        // 共有のジオメトリ（前照灯の発光・回転灯の板）は他の車両が使うので破棄しない
+        if (!o.userData.sharedGeo) o.geometry.dispose();
         (o.material as THREE.Material).dispose();
       });
     }
@@ -1049,41 +1062,13 @@ export class SpriteStackRenderer {
       return brake;
     });
 
-    // Dusk / Night モード用ヘッドライト VFX（グラデーションボリュームビーム＋レンズ発光グレア）
-    const headlightGeo = createHeadlightBeamGeometry();
+    // 前照灯の位置の発光（光の主役は路面照射。円錐の光条は描かない。visual_update_daytime_tokyo_spec §10.4）
     g.userData.headlights = layout.head.map((l) => {
-      const cone = new THREE.Mesh(
-        headlightGeo,
-        new THREE.MeshBasicMaterial({
-          color: 0xfef9c3,
-          vertexColors: true,
-          transparent: true,
-          opacity: 0.34,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-      );
-      cone.rotation.z = Math.PI / 2;
-      cone.position.set(l.position.x + HEADLIGHT_CONE_REACH, l.position.y, l.position.z);
-      const lensGlare = new THREE.Mesh(
-        new THREE.CircleGeometry(0.24, 10),
-        new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.72,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-      );
-      lensGlare.position.set(0, HEADLIGHT_CONE_REACH, 0);
-      lensGlare.rotation.x = Math.PI / 2;
-      cone.add(lensGlare);
-      cone.visible = this.enableHeadlights;
-      g.add(cone);
-      return cone;
+      const lens = createHeadlightLens(l);
+      g.add(lens);
+      return lens;
     });
+    g.userData.headMode = undefined;
   }
 
   /**
@@ -1857,8 +1842,30 @@ export class SpriteStackRenderer {
   ): void {
     for (const brake of (mesh.userData.brakeLights as THREE.Mesh[] | undefined) ?? []) brake.visible = v.braking;
 
+    this.updateVehicleHeadlights(mesh, v, elapsedSec);
     this.updateVehicleSirenAndMarker(mesh, v, elapsedSec);
     this.updateVehicleDriverDoor(mesh, v.doorTimer);
+  }
+
+  /**
+   * 前照灯の発光を点灯状態（OFF・スモール・ロービーム・ハイビーム）に合わせる（状態が変わったときだけ書く。§10.4）
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param elapsedSec ワールド経過秒（パッシングの切り替え）
+   */
+  private updateVehicleHeadlights(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    elapsedSec: number,
+  ): void {
+    const mode = v.exploded ? 'off' : vehicleHeadlightMode(v, this.dayHours, elapsedSec);
+    if (mesh.userData.headMode === mode) return;
+    mesh.userData.headMode = mode;
+    const lens = HEADLIGHT_MODE_LOOK[mode].lens;
+    for (const m of (mesh.userData.headlights as THREE.Mesh[] | undefined) ?? []) {
+      m.visible = lens > 0;
+      (m.material as THREE.MeshBasicMaterial).opacity = lens;
+    }
   }
 
   /**

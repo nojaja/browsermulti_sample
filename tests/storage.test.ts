@@ -1,5 +1,6 @@
 ﻿// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_NIGHT_TUNING } from '../domain/vfx/nightTuning';
 import { StorageService } from '../src/app/StorageService';
 
 describe('StorageService (localStorage 永続化)', () => {
@@ -39,6 +40,22 @@ describe('StorageService (localStorage 永続化)', () => {
     expect(storage2.loadProfile().lastMapId).toBe('shinjuku');
     expect(storage2.loadSettings().quality).toBe('high');
     expect(storage2.loadSettings().cameraMode).toBe('classic');
+  });
+
+  it('夜の見え方の調整（visual_update_daytime_tokyo_spec §10.11）: 既定は全部 1、保存した値は範囲へ切り詰めて読む', () => {
+    const storage = new StorageService();
+    expect(storage.loadSettings().nightTuning).toEqual(DEFAULT_NIGHT_TUNING);
+    storage.saveSettings({
+      ...storage.loadSettings(),
+      nightTuning: { windowSpill: 0.5, shopFront: 3, ambient: 1, exposure: 1.2, fog: 0 },
+    });
+    expect(new StorageService().loadSettings().nightTuning).toEqual({
+      windowSpill: 0.5,
+      shopFront: 2,
+      ambient: 1,
+      exposure: 1.2,
+      fog: 0,
+    });
   });
 
   it('マップ別ハイスコアを最大値で更新する', () => {

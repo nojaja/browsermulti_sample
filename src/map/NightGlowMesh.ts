@@ -4,6 +4,7 @@
  * 街灯の路面の光だまり・袖看板の発光面と真下の色の光だまり・屋上広告塔の表面を、加算合成の板として
  * マップ全体で 1 つのメッシュ（1 ドローコール）にまとめる。動的ポイントライトは使わない。
  * 強さは共有マテリアルの不透明度で、昼（0）は描かない。
+ * 窓明かりのこぼれ光・店舗の 1 階の明かりは頂点属性 glowGroup で区別し、設定の倍率（共有 uniform）を頂点の色に掛ける（§10.11）。
  */
 
 import * as THREE from 'three';
@@ -16,10 +17,12 @@ import {
   billboardGlowQuad,
   type GlowQuad,
   lampPool,
+  shopFrontPools,
   signGlowQuads,
-  windowSpillQuads,
+  windowSpillPools,
 } from '../../domain/vfx/nightLights';
 import { createFalloffTexture } from './FalloffTexture';
+import { chainShaderInjection } from './ShaderChain';
 
 let poolTexture: THREE.DataTexture | null = null;
 
@@ -37,12 +40,47 @@ function getPoolTexture(): THREE.DataTexture {
 
 let material: THREE.MeshBasicMaterial | null = null;
 
+/** 設定の倍率（x = こぼれ光、y = 1 階の明かり。§10.11） */
+const glowUniforms = { uGlowGains: { value: new THREE.Vector2(1, 1) } };
+
+/**
+ * 共有 uniform（設定の倍率）
+ * @returns uniform
+ */
+export function getNightGlowUniforms(): typeof glowUniforms {
+  return glowUniforms;
+}
+
+/**
+ * 設定の倍率（スライダーを動かしても作り直さない）
+ * @param spill 窓明かりのこぼれ光
+ * @param shop 店舗の 1 階の明かり
+ */
+export function setNightGlowGains(spill: number, shop: number): void {
+  glowUniforms.uGlowGains.value.set(spill, shop);
+}
+
+/** 区分（glowGroup）ごとの倍率を頂点の色に掛ける GLSL（0 = ネオン・街灯は 1） */
+const GLOW_GAIN_GLSL = 'vColor.rgb *= glowGroup < 0.5 ? 1.0 : (glowGroup < 1.5 ? uGlowGains.x : uGlowGains.y);';
+
+/**
+ * 設定の倍率を差し込む
+ * @param shader コンパイル前のシェーダ
+ */
+function injectGlowGains(shader: THREE.WebGLProgramParametersWithUniforms): void {
+  shader.uniforms.uGlowGains = glowUniforms.uGlowGains;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float glowGroup;\nuniform vec2 uGlowGains;')
+    .replace('#include <color_vertex>', `#include <color_vertex>\n${GLOW_GAIN_GLSL}`);
+}
+
 /**
  * 共有マテリアル（加算合成・深度を書かない・霧を掛けない。加算に霧の色を足さないため）
  * @returns マテリアル
  */
 export function getNightGlowMaterial(): THREE.MeshBasicMaterial {
-  material ??= new THREE.MeshBasicMaterial({
+  if (material) return material;
+  material = new THREE.MeshBasicMaterial({
     map: getPoolTexture(),
     vertexColors: true,
     transparent: true,
@@ -53,6 +91,7 @@ export function getNightGlowMaterial(): THREE.MeshBasicMaterial {
     side: THREE.DoubleSide,
     visible: false,
   });
+  chainShaderInjection(material, 'nightGlowGains', 'nightGlowGains', injectGlowGains);
   return material;
 }
 
@@ -72,6 +111,8 @@ export interface NightGlowExtra {
   streetLights?: readonly StreetLightPlacement[];
   /** 窓明かりのこぼれ光（§10.10） */
   windowSpill?: boolean;
+  /** 店舗の 1 階の明かり（§10.11） */
+  shopFront?: boolean;
 }
 
 /**
@@ -80,7 +121,7 @@ export interface NightGlowExtra {
  * @param buildings 建物（袖看板・屋上広告塔・こぼれ光）
  * @param groundAt 地面の高さ
  * @param biomeAt バイオームを引く関数（屋上設備を描かないなら null = 広告塔なし）
- * @param extra 道路沿いの街灯・こぼれ光
+ * @param extra 道路沿いの街灯・こぼれ光・1 階の明かり
  * @returns 光る板
  */
 export function collectNightGlowQuads(
@@ -101,11 +142,11 @@ export function collectNightGlowQuads(
 }
 
 /**
- * 建物 1 棟の光る板（袖看板・屋上広告塔・こぼれ光）を加える
+ * 建物 1 棟の光る板（袖看板・屋上広告塔・こぼれ光・1 階の明かり）を加える
  * @param b 建物
  * @param groundAt 地面の高さ
  * @param biomeAt バイオームを引く関数（null = 広告塔なし）
- * @param extra こぼれ光の指定
+ * @param extra こぼれ光・1 階の明かりの指定
  * @param out 出力先
  */
 function pushBuildingGlows(
@@ -117,26 +158,32 @@ function pushBuildingGlows(
 ): void {
   for (const s of b.projectingSigns ?? []) out.push(...signGlowQuads(s, groundAt));
   if (biomeAt) pushBillboardGlows(b, biomeAt, out);
-  if (extra.windowSpill) pushWindowSpill(b, groundAt, out);
+  if (extra.windowSpill || extra.shopFront) pushWallLights(b, groundAt, extra, out);
 }
 
 /**
- * 建物の足元のこぼれ光を加える（地面から立つ影を落とす物体の足元ごと）
+ * 建物の足元のこぼれ光と、商業ビルの 1 階の明かりを加える（地面から立つ影を落とす物体の足元ごと）
  * @param b 建物
  * @param groundAt 地面の高さ
+ * @param extra こぼれ光・1 階の明かりの指定
  * @param out 出力先
  */
-function pushWindowSpill(
+function pushWallLights(
   b: ProceduralBuildingDescriptor,
   groundAt: (x: number, y: number) => number,
+  extra: NightGlowExtra,
   out: GlowQuad[],
 ): void {
-  const commercial = b.kind === 'commercial_building';
+  const shop = extra.shopFront === true && b.kind === 'commercial_building';
   for (const c of buildingShadowCasters(b)) {
     if ((c.baseHeight ?? 0) > 0) continue;
-    out.push(...windowSpillQuads(c.polygon, commercial, groundAt));
+    if (extra.windowSpill) out.push(...windowSpillPools(c.polygon, groundAt));
+    if (shop) out.push(...shopFrontPools(c.polygon, b.facingRad, groundAt));
   }
 }
+
+/** 区分ごとの頂点属性の値 */
+const GLOW_GROUP_VALUE = { spill: 1, shop: 2 } as const;
 
 /**
  * 屋上広告塔の発光面を加える（広告塔は商業ビルにだけ置かれる）
@@ -177,6 +224,7 @@ const QUAD_CORNERS = [0, 1, 2, 0, 2, 3] as const;
  * @param pos 位置
  * @param col 色
  * @param uv UV
+ * @param grp 区分
  */
 function writeGlowVertex(
   q: GlowQuad,
@@ -185,7 +233,9 @@ function writeGlowVertex(
   pos: Float32Array,
   col: Float32Array,
   uv: Float32Array,
+  grp: Float32Array,
 ): void {
+  grp[v] = q.group ? GLOW_GROUP_VALUE[q.group] : 0;
   const c = q.corners[k];
   const scale = q.cornerScale ? q.cornerScale[k] : 1;
   const p = v * 3;
@@ -210,14 +260,16 @@ export function buildNightGlowMesh(quads: readonly GlowQuad[]): THREE.Mesh | nul
   const pos = new Float32Array(quads.length * 18);
   const col = new Float32Array(quads.length * 18);
   const uv = new Float32Array(quads.length * 12);
+  const grp = new Float32Array(quads.length * 6);
   let v = 0;
   for (const q of quads) {
-    for (const k of QUAD_CORNERS) writeGlowVertex(q, k, v++, pos, col, uv);
+    for (const k of QUAD_CORNERS) writeGlowVertex(q, k, v++, pos, col, uv, grp);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('glowGroup', new THREE.BufferAttribute(grp, 1));
   geo.computeBoundingSphere();
   const mesh = new THREE.Mesh(geo, getNightGlowMaterial());
   mesh.name = 'nightGlow';
@@ -229,7 +281,7 @@ export function buildNightGlowMesh(quads: readonly GlowQuad[]): THREE.Mesh | nul
 /**
  * マップの光る板をワールドへ加える
  * @param worldGroup ワールド
- * @param args collectNightGlowQuads の引数（マップ・建物・地面の高さ・バイオーム・道路沿いの街灯とこぼれ光）
+ * @param args collectNightGlowQuads の引数（マップ・建物・地面の高さ・バイオーム・道路沿いの街灯・こぼれ光・1 階の明かり）
  * @returns 加えたメッシュ（板が無ければ null）
  */
 export function addNightGlow(

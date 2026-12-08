@@ -166,6 +166,22 @@ describe('PostFxPipeline（オフスクリーン描画 + ユーバーパス）',
     expect(Array.from(tex.image.data.subarray(0, 64))).toEqual(Array.from(night.subarray(0, 64)));
   });
 
+  it('夜の色調と露出（§10.11）: 露出とガンマを uniform に入れ、LUT の前で露出を掛けてべき乗する（既定 1, 1）', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'night');
+    const m = fx.getUberMaterial();
+    const tone = m.uniforms.uNightTone.value as THREE.Vector2;
+    expect(tone.x).toBe(1);
+    expect(tone.y).toBe(1);
+    fx.setNightTone(1.35, 0.8);
+    expect(m.uniforms.uNightTone.value).toBe(tone);
+    expect(tone.x).toBeCloseTo(1.35, 9);
+    expect(tone.y).toBeCloseTo(0.8, 9);
+    expect(m.fragmentShader).toContain('uniform vec2 uNightTone;');
+    const pow = m.fragmentShader.indexOf('pow(max(color * uNightTone.x');
+    expect(pow).toBeGreaterThan(0);
+    expect(pow).toBeLessThan(m.fragmentShader.indexOf('applyLut(color)'));
+  });
+
   it('爆発の衝撃: 発生位置を画面座標へ写し、持続時間で 0 に戻る（0 のときシェーダは分岐しない）', () => {
     const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
     const cam = new THREE.PerspectiveCamera(50, 4 / 3, 1, 1000);

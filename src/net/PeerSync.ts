@@ -178,7 +178,7 @@ function appendPlayerSnapshots(world: WorldState, list: SnapshotEntity[]): void 
 
 /**
  * 車両フラグビットマスク生成
- * 車両の爆発・サイレン・スリップ・タイヤコート・クラクション状態をビットマスクへ変換する。
+ * 車両の爆発・サイレン・スリップ・タイヤコート・クラクション・乗車中（ヘッドライトの点灯に使う）をビットマスクへ変換する。
  * appendVehicleSnapshotsの認知的複雑度を10以下に抑えるために実装。
  * @param v 車両エンティティ
  * @returns 圧縮フラグ整数
@@ -189,7 +189,8 @@ function buildVehicleFlags(v: VehicleActor): number {
     (v.sirenActive ? 2 : 0) |
     (v.skidding ? 4 : 0) |
     ((v.tireCoat & 3) << 3) |
-    (v.honking ? 32 : 0)
+    (v.honking ? 32 : 0) |
+    (v.driverId !== null ? 64 : 0)
   );
 }
 
@@ -372,6 +373,7 @@ function syncVehiclesFromSnapshot(world: WorldState, entities: SnapshotEntity[])
     v.skidding = (e.flags & 4) !== 0;
     v.tireCoat = ((e.flags >> 3) & 3) as TireCoatCode;
     v.honking = (e.flags & 32) !== 0;
+    v.lightsOccupied = (e.flags & 64) !== 0;
   }
 
   for (const [id, v] of world.vehicles.entries()) {

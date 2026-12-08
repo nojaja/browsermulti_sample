@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { STREET_LIGHT_POOL_RGB } from '../domain/placement/streetLights';
 import {
   billboardGlowQuad,
   HEAD_LIGHT_ORIGIN_INSET,
@@ -16,8 +17,20 @@ import {
   lampPool,
   nightLightStrength,
   SEARCHLIGHT_WANDER,
+  SHOP_FRONT_FACING_DOT,
+  SHOP_FRONT_OFFSET,
+  SHOP_FRONT_RADIUS,
+  SHOP_FRONT_RGB,
+  SHOP_FRONT_SPACING,
+  SIREN_FLASH_RADIUS,
+  SIREN_SWEEP_RADIUS,
+  SIREN_WASH_RADIUS,
   searchlightOffset,
+  shopFrontPools,
   signGlowQuads,
+  sirenFlashFalloff,
+  sirenSweepFalloff,
+  sirenWashFalloff,
   TAIL_POOL_HALF_WIDTH,
   TAIL_POOL_LENGTH,
   tailGlowIntensity,
@@ -28,11 +41,12 @@ import {
   WINDOW_GLOW_RGB,
   WINDOW_LIT_GLSL,
   WINDOW_LIT_RATIO,
-  WINDOW_SPILL_COMMERCIAL,
-  WINDOW_SPILL_STRENGTH,
-  WINDOW_SPILL_WIDTH,
+  WINDOW_SPILL_GAIN,
+  WINDOW_SPILL_OFFSET,
+  WINDOW_SPILL_RADIUS,
+  WINDOW_SPILL_SPACING,
   windowCellHash,
-  windowSpillQuads,
+  windowSpillPools,
 } from '../domain/vfx/nightLights';
 
 /**
@@ -203,7 +217,7 @@ describe('警察ヘリのサーチライト（§10.5）', () => {
   });
 });
 
-describe('窓明かりのこぼれ光（§10.10）', () => {
+describe('窓明かりのこぼれ光（§10.10。街灯と同じ光だまり）', () => {
   const square: Array<[number, number]> = [
     [0, 0],
     [10, 0],
@@ -211,33 +225,124 @@ describe('窓明かりのこぼれ光（§10.10）', () => {
     [0, 10],
   ];
 
-  it('足元の各辺から外へ 3m の帯（壁際の強さから外側の縁で 0）と、角を埋める三角形', () => {
-    const quads = windowSpillQuads(square, false, () => 2);
-    expect(quads).toHaveLength(8);
-    for (const q of quads) {
-      expect(q.pool).toBe(false);
-      expect(q.cornerScale).toBeDefined();
-      for (let k = 0; k < 4; k++) {
-        const [x, y] = q.corners[k];
-        const inside = x >= -1e-9 && x <= 10 + 1e-9 && y >= -1e-9 && y <= 10 + 1e-9;
-        const dist = Math.max(-x, x - 10, -y, y - 10, 0);
-        if (q.cornerScale?.[k] === 1) expect(inside).toBe(true);
-        else expect(dist).toBeGreaterThan(WINDOW_SPILL_WIDTH * 0.7);
-        expect(dist).toBeLessThanOrEqual(WINDOW_SPILL_WIDTH + 1e-9);
-        expect(q.corners[k][2]).toBeGreaterThan(2);
+  /**
+   * 光だまりの中心
+   * @param q 板
+   * @param q.corners 4 隅
+   * @returns 中心
+   */
+  const center = (q: { corners: ReadonlyArray<readonly [number, number, number]> }) => [
+    (q.corners[0][0] + q.corners[2][0]) / 2,
+    (q.corners[0][1] + q.corners[2][1]) / 2,
+  ];
+
+  it('各辺に沿って 4m ごとに、壁から外へ 1m の所へ半径 3m の光だまり（向きを問わない）', () => {
+    expect(WINDOW_SPILL_RADIUS).toBe(3);
+    expect(WINDOW_SPILL_OFFSET).toBe(1);
+    expect(WINDOW_SPILL_SPACING).toBe(4);
+    for (const ring of [square, [...square].reverse()]) {
+      const quads = windowSpillPools(ring, () => 2);
+      // 10m の辺は Math.round(10 / 4) = 3 個
+      expect(quads).toHaveLength(4 * Math.max(1, Math.round(10 / WINDOW_SPILL_SPACING)));
+      for (const q of quads) {
+        expect(q.pool).toBe(true);
+        expect(q.group).toBe('spill');
+        const [cx, cy] = center(q);
+        const dist = Math.max(-cx, cx - 10, -cy, cy - 10);
+        expect(dist).toBeCloseTo(WINDOW_SPILL_OFFSET, 9);
+        expect(q.corners[1][0] - q.corners[0][0]).toBeCloseTo(WINDOW_SPILL_RADIUS * 2, 9);
+        expect(q.corners[0][2]).toBeGreaterThan(2);
       }
     }
-    // 時計回りでも外へ出す
-    const cw = windowSpillQuads([...square].reverse(), false, () => 2);
-    expect(Math.min(...cw.flatMap((q) => q.corners.map((c) => c[0])))).toBeCloseTo(-WINDOW_SPILL_WIDTH, 6);
+    // 短い辺にも 1 個
+    const tiny = windowSpillPools(
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+      () => 0,
+    );
+    expect(tiny).toHaveLength(4);
   });
 
-  it('色は窓の灯りの色 × 0.18（商業ビルは 1 階の店舗の照明として 0.4）', () => {
-    const office = windowSpillQuads(square, false, () => 0)[0];
-    const shop = windowSpillQuads(square, true, () => 0)[0];
-    expect(office.rgb[0]).toBeCloseTo(WINDOW_GLOW_RGB[0] * WINDOW_SPILL_STRENGTH, 9);
-    expect(shop.rgb[1]).toBeCloseTo(WINDOW_GLOW_RGB[1] * WINDOW_SPILL_COMMERCIAL, 9);
-    expect(WINDOW_SPILL_STRENGTH).toBeCloseTo(0.18, 12);
-    expect(WINDOW_SPILL_COMMERCIAL).toBeCloseTo(0.4, 12);
+  it('色は窓の灯りの色 × 0.2 で、街灯より暗い', () => {
+    const q = windowSpillPools(square, () => 0)[0];
+    expect(WINDOW_SPILL_GAIN).toBeCloseTo(0.2, 12);
+    for (let i = 0; i < 3; i++) {
+      expect(q.rgb[i]).toBeCloseTo(WINDOW_GLOW_RGB[i] * WINDOW_SPILL_GAIN, 9);
+      expect(q.rgb[i]).toBeLessThan(STREET_LIGHT_POOL_RGB[i]);
+    }
+  });
+});
+
+describe('店舗の 1 階の明かり（§10.11）', () => {
+  const square: Array<[number, number]> = [
+    [0, 0],
+    [20, 0],
+    [20, 10],
+    [0, 10],
+  ];
+
+  it('表通り側（外向きの法線と正面の向きの内積 0.7 以上）の辺だけに、5m ごと・壁から 1.5m・半径 3.5m の光だまり', () => {
+    expect(SHOP_FRONT_FACING_DOT).toBeCloseTo(0.7, 12);
+    expect(SHOP_FRONT_RADIUS).toBeCloseTo(3.5, 12);
+    expect(SHOP_FRONT_OFFSET).toBeCloseTo(1.5, 12);
+    expect(SHOP_FRONT_SPACING).toBe(5);
+    // 正面は -Y（下の辺 y = 0 の外側）
+    const quads = shopFrontPools(square, -Math.PI / 2, () => 1);
+    expect(quads).toHaveLength(Math.round(20 / SHOP_FRONT_SPACING));
+    for (const q of quads) {
+      expect(q.pool).toBe(true);
+      expect(q.group).toBe('shop');
+      const cy = (q.corners[0][1] + q.corners[2][1]) / 2;
+      expect(cy).toBeCloseTo(-SHOP_FRONT_OFFSET, 9);
+    }
+    // 正面が +X なら右の辺
+    const right = shopFrontPools([...square].reverse(), 0, () => 1);
+    expect(right).toHaveLength(Math.round(10 / SHOP_FRONT_SPACING));
+    for (const q of right) expect((q.corners[0][0] + q.corners[2][0]) / 2).toBeCloseTo(20 + SHOP_FRONT_OFFSET, 9);
+  });
+
+  it('こぼれ光より強い暖色', () => {
+    const shop = shopFrontPools(square, -Math.PI / 2, () => 1)[0];
+    const spill = windowSpillPools(square, () => 1)[0];
+    expect(shop.rgb).toEqual(SHOP_FRONT_RGB);
+    for (let i = 0; i < 3; i++) expect(shop.rgb[i]).toBeGreaterThan(spill.rgb[i]);
+    expect(shop.rgb[0]).toBeGreaterThan(shop.rgb[2]);
+  });
+});
+
+describe('回転灯の路面の光（env_water_grass_and_emergency_vfx_spec §5.3。ヘッドライトと同じ作り方）', () => {
+  it('回転式: 光束の向き（u 方向）の前後 2 本が明るく、横・中心・縁は 0', () => {
+    expect(SIREN_SWEEP_RADIUS).toBe(10);
+    /**
+     * 灯からのずれの位置の明るさ
+     * @param dx 光束の向きのずれ [m]
+     * @param dy 横のずれ [m]
+     * @returns 明るさ
+     */
+    const at = (dx: number, dy: number) =>
+      sirenSweepFalloff(0.5 + dx / (2 * SIREN_SWEEP_RADIUS), 0.5 + dy / (2 * SIREN_SWEEP_RADIUS));
+    expect(at(3, 0)).toBeGreaterThan(0.5);
+    expect(at(-3, 0)).toBeCloseTo(at(3, 0), 9);
+    expect(at(0, 3)).toBe(0);
+    expect(at(0, 0)).toBe(0);
+    expect(at(3, 0)).toBeGreaterThan(at(7, 0));
+    expect(sirenSweepFalloff(1, 0.5)).toBe(0);
+  });
+
+  it('点滅式・路面照射: 中心からの距離の 2 乗で減る円（縁で 0）', () => {
+    expect(SIREN_FLASH_RADIUS).toBe(6);
+    expect(SIREN_WASH_RADIUS).toBe(8);
+    for (const f of [sirenFlashFalloff, sirenWashFalloff]) {
+      expect(f(0.6, 0.5)).toBeGreaterThan(f(0.8, 0.5));
+      expect(f(0.6, 0.5)).toBeCloseTo(f(0.5, 0.6), 9);
+      expect(f(1, 0.5)).toBe(0);
+      expect(f(0.5, 0)).toBe(0);
+    }
+    expect(sirenFlashFalloff(0.5, 0.5)).toBe(0);
+    expect(sirenWashFalloff(0.5, 0.5)).toBeCloseTo(1, 9);
   });
 });

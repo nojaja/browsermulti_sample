@@ -21,6 +21,7 @@ import {
   type StartTimeSetting,
   startClockHours,
 } from '../../domain/vfx/dayCycle';
+import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../../domain/vfx/nightTuning';
 import {
   AudioEngine,
   computeSpatialAttenuationAndPan,
@@ -37,6 +38,7 @@ import {
   applyDayLookToShared,
   computeDayLook,
   createDayLook,
+  dayLookNightTone,
 } from '../engine/DayLook';
 import { configureGameToneMapping, setupDaylightScene } from '../engine/DaylightScene';
 import {
@@ -178,6 +180,7 @@ import { ORBIT_ARROW_HEIGHT, WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { parseAssetsManifest } from './AssetManifest';
 import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
+import { bindNightTuningSliders, buildNightTuningFieldsHtml, readNightTuning } from './NightTuningSettings';
 import type { HostLobbySettings } from './StorageService';
 import { StorageService } from './StorageService';
 
@@ -2163,7 +2166,7 @@ export class GameApp {
         <div class="field">
           <label id="lbl-se-vol">SE（効果音）音量 (${Math.round(s.seVolume * 100)}%)</label>
           <input id="inp-se-vol" type="range" min="0" max="1" step="0.1" value="${s.seVolume}" />
-        </div>
+        </div>${buildNightTuningFieldsHtml(s.nightTuning ?? DEFAULT_NIGHT_TUNING)}
       </div>
       <div class="btn-stack">
         <button id="btn-save" class="btn btn-primary">保存して戻る</button>
@@ -2179,6 +2182,15 @@ export class GameApp {
   private applyAviationLightLook(palette: TimeOfDayPalette): void {
     if (!this.v3WorldGroup) return;
     setV3AviationLightLook(this.v3WorldGroup, palette.aviationLightRadius, palette.aviationLightIntensity);
+  }
+
+  /**
+   * 夜の見え方の調整を反映する（スライダーを動かした瞬間。時刻の見た目を強制的に反映し直す。visual_update_daytime_tokyo_spec §10.11）
+   * @param t 調整の倍率
+   */
+  private applyNightTuning(t: NightTuning): void {
+    Object.assign(this.dayLook.tuning, t);
+    if (this.scene) this.applyDayBlend(true);
   }
 
   /**
@@ -2200,6 +2212,8 @@ export class GameApp {
    */
   private applyDayBlend(force: boolean): void {
     const look = this.dayLook;
+    // ヘッドライトの点灯状態は時刻で決める（§10.4）
+    this.spriteRenderer?.setDayHours(this.dayClockHours);
     const changed = computeDayLook(this.dayClockHours, look);
     if (!changed && !force) {
       setShadowSun(look.sun);
@@ -2211,6 +2225,8 @@ export class GameApp {
     if (this.scene) this.updateHeightHaze();
     this.applyAviationLightLook(look.palette);
     this.postFx?.setDayBlend(look.blend);
+    const tone = dayLookNightTone(look);
+    this.postFx?.setNightTone(tone.exposure, tone.gamma);
     this.cloudStrength = look.cloudStrength;
     // 夕方・夜の灯り（窓・ネオン・街灯。路面照射とサーチライトは毎フレームこの強さを使う。§10.2〜§10.5）
     this.nightStrength = look.nightStrength;
@@ -2286,6 +2302,7 @@ export class GameApp {
   private showSettingsScreen(onBack?: () => void): void {
     const s = this.storage.loadSettings();
     const ov = this.createOverlay(this.buildSettingsHtml(s));
+    const nightBase = s.nightTuning ?? DEFAULT_NIGHT_TUNING;
 
     /**
      * 処理名: 設定フォーム値の即時適用と保存
@@ -2303,6 +2320,7 @@ export class GameApp {
       const seVolume = Number((ov.querySelector('#inp-se-vol') as HTMLInputElement).value);
       this.storage.saveSettings({
         ...this.storage.loadSettings(),
+        nightTuning: readNightTuning(ov, nightBase),
         quality,
         masterVolume,
         bgmVolume,
@@ -2345,6 +2363,11 @@ export class GameApp {
     bindRangeLabel('#inp-vol', '#lbl-master-vol', 'マスター音量');
     bindRangeLabel('#inp-bgm-vol', '#lbl-bgm-vol', 'BGM / ラジオ音量');
     bindRangeLabel('#inp-se-vol', '#lbl-se-vol', 'SE（効果音）音量');
+    // 夜の見え方は動かした瞬間に画面へ反映する（実際の画面を見て選ぶ。visual_update_daytime_tokyo_spec §10.11）
+    bindNightTuningSliders(ov, nightBase, (t) => {
+      this.applyNightTuning(t);
+      applyCurrentSettings();
+    });
 
     ['#sel-qual', '#sel-ctrl', '#sel-touch', '#sel-cam'].forEach((sel) => {
       ov.querySelector(sel)?.addEventListener('change', applyCurrentSettings);
@@ -2836,6 +2859,7 @@ export class GameApp {
     const settings = this.storage.loadSettings();
     // 時計を試合の開始時間の時刻へ（なしは昼固定）。生成時は強い方の時間帯で作り、最後に補間を反映する（§10.1）
     this.dayClockHours = startClockHours(normalizeStartTime(this.matchStartTime));
+    Object.assign(this.dayLook.tuning, settings.nightTuning ?? DEFAULT_NIGHT_TUNING);
     computeDayLook(this.dayClockHours, this.dayLook);
     const tod = this.dayLook.dominant;
     this.dominantTod = tod;
@@ -3810,6 +3834,8 @@ export class GameApp {
       this.nightStrength,
       this.cameraCtrl.getCenterX(),
       this.cameraCtrl.getCenterY(),
+      this.dayClockHours,
+      this.world.elapsedSec,
     );
     if (this.searchlight) {
       if (local) {

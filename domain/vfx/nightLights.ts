@@ -112,26 +112,40 @@ export function isWindowPixel(r: number, g: number, b: number, a = 255): boolean
   return a > 0 && b - r >= 35 && b >= g && b >= 120;
 }
 
-// ---- §10.10 窓明かりのこぼれ光 ----
+// ---- §10.10 窓明かりのこぼれ光・§10.11 店舗の 1 階の明かり ----
 
-/** こぼれ光の帯の幅 [m]・壁際の強さ（商業ビルは 1 階の店舗の照明として強い）・地面から浮かせる高さ */
-export const WINDOW_SPILL_WIDTH = 3;
-export const WINDOW_SPILL_STRENGTH = 0.18;
-export const WINDOW_SPILL_COMMERCIAL = 0.4;
-const WINDOW_SPILL_LIFT = 0.05;
+/** こぼれ光の光だまりの半径・壁からのずれ・間隔 [m] と、窓の灯りの色に掛ける強さ（街灯より暗い） */
+export const WINDOW_SPILL_RADIUS = 3;
+export const WINDOW_SPILL_OFFSET = 1;
+export const WINDOW_SPILL_SPACING = 4;
+export const WINDOW_SPILL_GAIN = 0.2;
+/** 1 階の明かりの光だまりの半径・壁からのずれ・間隔 [m]・色（こぼれ光より強い暖色） */
+export const SHOP_FRONT_RADIUS = 3.5;
+export const SHOP_FRONT_OFFSET = 1.5;
+export const SHOP_FRONT_SPACING = 5;
+export const SHOP_FRONT_RGB: readonly [number, number, number] = [0.5, 0.42, 0.28];
+/** 表通り側とみなす、辺の外向きの法線と正面の向きの内積の下限 */
+export const SHOP_FRONT_FACING_DOT = 0.7;
+/** 光だまりを地面から浮かせる高さ */
+const WALL_POOL_LIFT = 0.05;
+
+/** 足元の辺（始点・外向きの法線・長さ） */
+interface FootprintEdge {
+  ax: number;
+  ay: number;
+  dx: number;
+  dy: number;
+  nx: number;
+  ny: number;
+  len: number;
+}
 
 /**
- * 夜の窓明かりのこぼれ光（足元の外周から外へ 3m の帯。壁際から外側の縁へ線形に 0。§10.10）
- * @param footprint 建物の足元の多角形（向きは問わない）
- * @param commercial 商業ビルか
- * @param groundAt 地面の高さ
- * @returns 光る板（各辺の帯と、角を埋める三角形）
+ * 足元の多角形の辺（向きを問わず外向きの法線を付ける）
+ * @param footprint 足元の多角形
+ * @returns 辺
  */
-export function windowSpillQuads(
-  footprint: ReadonlyArray<readonly [number, number]>,
-  commercial: boolean,
-  groundAt: (x: number, y: number) => number,
-): GlowQuad[] {
+function footprintEdges(footprint: ReadonlyArray<readonly [number, number]>): FootprintEdge[] {
   const n = footprint.length;
   if (n < 3) return [];
   let area = 0;
@@ -142,42 +156,102 @@ export function windowSpillQuads(
   }
   // 反時計回り（面積が正）なら右手側が外
   const out = area > 0 ? 1 : -1;
-  const k = commercial ? WINDOW_SPILL_COMMERCIAL : WINDOW_SPILL_STRENGTH;
-  const rgb: [number, number, number] = [WINDOW_GLOW_RGB[0] * k, WINDOW_GLOW_RGB[1] * k, WINDOW_GLOW_RGB[2] * k];
-  const normals = footprint.map((a, i) => {
+  return footprint.map((a, i) => {
     const b = footprint[(i + 1) % n];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return [((b[1] - a[1]) / len) * out, (-(b[0] - a[0]) / len) * out] as const;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const dx = len > 0 ? (b[0] - a[0]) / len : 0;
+    const dy = len > 0 ? (b[1] - a[1]) / len : 0;
+    return { ax: a[0], ay: a[1], dx, dy, nx: dy * out, ny: -dx * out, len };
   });
-  /**
-   * 地面の上の 1 点
-   * @param x X
-   * @param y Y
-   * @returns 点
-   */
-  const at = (x: number, y: number): [number, number, number] => [x, y, groundAt(x, y) + WINDOW_SPILL_LIFT];
-  const w = WINDOW_SPILL_WIDTH;
-  const quads: GlowQuad[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = footprint[i];
-    const b = footprint[(i + 1) % n];
-    const [nx, ny] = normals[i];
-    quads.push({
-      corners: [at(a[0], a[1]), at(b[0], b[1]), at(b[0] + nx * w, b[1] + ny * w), at(a[0] + nx * w, a[1] + ny * w)],
-      rgb,
-      pool: false,
-      cornerScale: [1, 1, 0, 0],
-    });
-    // 次の辺との角（外側の扇）
-    const [mx, my] = normals[(i + 1) % n];
-    quads.push({
-      corners: [at(b[0], b[1]), at(b[0] + nx * w, b[1] + ny * w), at(b[0] + mx * w, b[1] + my * w), at(b[0] + mx * w, b[1] + my * w)],
-      rgb,
-      pool: false,
-      cornerScale: [1, 0, 0, 0],
-    });
+}
+
+/** 辺に沿って光だまりを並べる指定 */
+interface WallPoolSpec {
+  radius: number;
+  offset: number;
+  spacing: number;
+  rgb: readonly [number, number, number];
+  group: GlowGroup;
+}
+
+/**
+ * 辺に沿って光だまりを並べる（max(1, round(長さ / 間隔)) 個を、辺を個数で割った区間の中央へ。壁から外へずらす）
+ * @param e 辺
+ * @param spec 並べ方
+ * @param groundAt 地面の高さ
+ * @param out 出力先
+ */
+function pushWallPools(
+  e: FootprintEdge,
+  spec: WallPoolSpec,
+  groundAt: (x: number, y: number) => number,
+  out: GlowQuad[],
+): void {
+  if (e.len <= 0) return;
+  const count = Math.max(1, Math.round(e.len / spec.spacing));
+  for (let i = 0; i < count; i++) {
+    const t = ((i + 0.5) / count) * e.len;
+    const x = e.ax + e.dx * t + e.nx * spec.offset;
+    const y = e.ay + e.dy * t + e.ny * spec.offset;
+    out.push({ ...poolQuad(x, y, groundAt(x, y) + WALL_POOL_LIFT, spec.radius, spec.rgb), group: spec.group });
   }
-  return quads;
+}
+
+/** こぼれ光の色（窓の灯りの色 × 0.2） */
+const WINDOW_SPILL_RGB: readonly [number, number, number] = [
+  WINDOW_GLOW_RGB[0] * WINDOW_SPILL_GAIN,
+  WINDOW_GLOW_RGB[1] * WINDOW_SPILL_GAIN,
+  WINDOW_GLOW_RGB[2] * WINDOW_SPILL_GAIN,
+];
+
+/**
+ * 夜の窓明かりのこぼれ光（足元の各辺に沿って 4m ごと、壁から外へ 1m に半径 3m の光だまり。§10.10）
+ * @param footprint 建物の足元の多角形（向きは問わない）
+ * @param groundAt 地面の高さ
+ * @returns 光だまり
+ */
+export function windowSpillPools(
+  footprint: ReadonlyArray<readonly [number, number]>,
+  groundAt: (x: number, y: number) => number,
+): GlowQuad[] {
+  const spec: WallPoolSpec = {
+    radius: WINDOW_SPILL_RADIUS,
+    offset: WINDOW_SPILL_OFFSET,
+    spacing: WINDOW_SPILL_SPACING,
+    rgb: WINDOW_SPILL_RGB,
+    group: 'spill',
+  };
+  const out: GlowQuad[] = [];
+  for (const e of footprintEdges(footprint)) pushWallPools(e, spec, groundAt, out);
+  return out;
+}
+
+/**
+ * 店舗の 1 階の明かり（表通り側の辺に沿って 5m ごと、壁から外へ 1.5m に半径 3.5m の光だまり。§10.11）
+ * @param footprint 建物の足元の多角形（向きは問わない）
+ * @param facingRad 建物の正面の向き
+ * @param groundAt 地面の高さ
+ * @returns 光だまり
+ */
+export function shopFrontPools(
+  footprint: ReadonlyArray<readonly [number, number]>,
+  facingRad: number,
+  groundAt: (x: number, y: number) => number,
+): GlowQuad[] {
+  const spec: WallPoolSpec = {
+    radius: SHOP_FRONT_RADIUS,
+    offset: SHOP_FRONT_OFFSET,
+    spacing: SHOP_FRONT_SPACING,
+    rgb: SHOP_FRONT_RGB,
+    group: 'shop',
+  };
+  const fx = Math.cos(facingRad);
+  const fy = Math.sin(facingRad);
+  const out: GlowQuad[] = [];
+  for (const e of footprintEdges(footprint)) {
+    if (e.nx * fx + e.ny * fy >= SHOP_FRONT_FACING_DOT) pushWallPools(e, spec, groundAt, out);
+  }
+  return out;
 }
 
 // ---- §10.3 ネオン看板・街灯 ----
@@ -191,7 +265,12 @@ export interface GlowQuad {
   pool: boolean;
   /** 4 隅ごとの強さの割合（省略時はすべて 1。頂点の色に掛けて線形に減衰させる） */
   cornerScale?: readonly [number, number, number, number];
+  /** 設定の倍率を掛ける区分（省略時はネオン・街灯。§10.11） */
+  group?: GlowGroup;
 }
+
+/** 設定の倍率を掛ける光の区分（こぼれ光・1 階の明かり。§10.11） */
+export type GlowGroup = 'spill' | 'shop';
 
 /** 街灯の光だまりの半径・道路側へのずれ・高さ・色 */
 export const LAMP_POOL_RADIUS = 5;
@@ -441,19 +520,21 @@ export interface LitVehicle {
 }
 
 /**
- * 前方の板の置き方（光の原点から前へ伸びる。割り当てなし）
+ * 前方の板の置き方（光の原点から前へ伸びる。ハイビームは長さを伸ばす。割り当てなし）
  * @param v 車両
  * @param out 書き込み先
+ * @param lengthScale 長さの倍率（ハイビーム 1.6。§10.4）
  * @returns out
  */
-export function headlightPoolPose(v: LitVehicle, out: LightPoolPose): LightPoolPose {
+export function headlightPoolPose(v: LitVehicle, out: LightPoolPose, lengthScale = 1): LightPoolPose {
   const c = Math.cos(v.angle);
   const s = Math.sin(v.angle);
-  const d = v.length / 2 - HEAD_LIGHT_ORIGIN_INSET + HEADLIGHT_POOL_LENGTH / 2;
+  const length = HEADLIGHT_POOL_LENGTH * lengthScale;
+  const d = v.length / 2 - HEAD_LIGHT_ORIGIN_INSET + length / 2;
   out.x = v.x + c * d;
   out.y = v.y + s * d;
   out.heading = v.angle;
-  out.length = HEADLIGHT_POOL_LENGTH;
+  out.length = length;
   out.width = HEADLIGHT_POOL_HALF_WIDTH * 2;
   return out;
 }
@@ -474,6 +555,65 @@ export function tailPoolPose(v: LitVehicle, out: LightPoolPose): LightPoolPose {
   out.length = TAIL_POOL_LENGTH;
   out.width = TAIL_POOL_HALF_WIDTH * 2;
   return out;
+}
+
+// ---- 回転灯の路面の光（env_water_grass_and_emergency_vfx_spec §5.3。ヘッドライトと同じ作り方） ----
+
+/** 回転式の光束・点滅式・路面照射の板の半径 [m] */
+export const SIREN_SWEEP_RADIUS = 10;
+export const SIREN_FLASH_RADIUS = 6;
+export const SIREN_WASH_RADIUS = 8;
+
+/**
+ * 正方形の板の (u, v) を中心からの距離 [m] と向きの余弦（u 方向との内積）にして明るさを求める（縁から 25% で 0 へ落とす）
+ * @param u 0〜1
+ * @param v 0〜1
+ * @param radius 板の半径 [m]
+ * @param intensity (d, c) → 明るさ
+ * @returns 明るさ
+ */
+function radialPoolFalloff(u: number, v: number, radius: number, intensity: (d: number, c: number) => number): number {
+  const x = (u * 2 - 1) * radius;
+  const y = (v * 2 - 1) * radius;
+  const d = Math.hypot(x, y);
+  const r = d / radius;
+  const edge = smoothstep(1, 1 - POOL_EDGE_FADE, r);
+  return d < 1e-6 ? intensity(0, 1) * edge : intensity(d, x / d) * edge;
+}
+
+/**
+ * 回転式の光束（対向する 2 本。smoothstep(0.80, 0.97, |c|) / (1 + 0.03 d²) × smoothstep(0.6, 1.4, d)）
+ * @param u 0〜1（光束の向き）
+ * @param v 0〜1
+ * @returns 明るさ
+ */
+export function sirenSweepFalloff(u: number, v: number): number {
+  return radialPoolFalloff(
+    u,
+    v,
+    SIREN_SWEEP_RADIUS,
+    (d, c) => (smoothstep(0.8, 0.97, Math.abs(c)) / (1 + 0.03 * d * d)) * smoothstep(0.6, 1.4, d),
+  );
+}
+
+/**
+ * 点滅式の円（1 / (1 + 0.08 d²) × smoothstep(0.3, 0.9, d)）
+ * @param u 0〜1
+ * @param v 0〜1
+ * @returns 明るさ
+ */
+export function sirenFlashFalloff(u: number, v: number): number {
+  return radialPoolFalloff(u, v, SIREN_FLASH_RADIUS, (d) => smoothstep(0.3, 0.9, d) / (1 + 0.08 * d * d));
+}
+
+/**
+ * 路面照射の円（1 / (1 + 0.05 d²)）
+ * @param u 0〜1
+ * @param v 0〜1
+ * @returns 明るさ
+ */
+export function sirenWashFalloff(u: number, v: number): number {
+  return radialPoolFalloff(u, v, SIREN_WASH_RADIUS, (d) => 1 / (1 + 0.05 * d * d));
 }
 
 // ---- §10.5 警察ヘリのサーチライト ----

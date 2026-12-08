@@ -61,6 +61,7 @@ uniform vec4 uShock;
 uniform float uVignette;
 uniform float uLutSize;
 uniform float uBloomStrength;
+uniform vec2 uNightTone;
 varying vec2 vUv;
 
 vec3 sampleScene(vec2 uv) { return texture2D(tScene, uv).rgb; }
@@ -123,6 +124,8 @@ void main() {
 #ifdef BLOOM
   color += texture2D(tBloom, vUv).rgb * uBloomStrength;
 #endif
+  // 夜の色調と露出（x = 露出、y = ガンマ。既定 1, 1。visual_update_daytime_tokyo_spec §10.11）
+  color = pow(max(color * uNightTone.x, vec3(0.0)), vec3(uNightTone.y));
   gl_FragColor = vec4(applyLut(color), 1.0);
   vec2 vc = (vUv - 0.5) * 2.0;
   gl_FragColor.rgb *= 1.0 - uVignette * smoothstep(0.4, 2.0, dot(vc, vc));
@@ -289,6 +292,7 @@ export class PostFxPipeline {
         uVignette: { value: VIGNETTE_STRENGTH },
         uLutSize: { value: n },
         uBloomStrength: { value: BLOOM_STRENGTH },
+        uNightTone: { value: new THREE.Vector2(1, 1) },
       },
       depthTest: false,
       depthWrite: false,
@@ -370,6 +374,15 @@ export class PostFxPipeline {
     this.lutKey = key;
     blendColorGradeLuts(blend.a, blend.b, step / LUT_BLEND_STEPS, this.lutData);
     this.lutTexture.needsUpdate = true;
+  }
+
+  /**
+   * 夜の色調と露出（LUT の前で露出を掛け、ガンマのべき乗で暗部を持ち上げる。visual_update_daytime_tokyo_spec §10.11）
+   * @param exposure 露出（1 = 変えない）
+   * @param gamma べき乗の指数（1 = 変えない。1 未満で暗部が明るくなる）
+   */
+  setNightTone(exposure: number, gamma: number): void {
+    (this.uber.uniforms.uNightTone.value as THREE.Vector2).set(exposure, gamma);
   }
 
   /**

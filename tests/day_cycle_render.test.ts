@@ -2,11 +2,18 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CLOUD_SHADOW_DEPTH } from '../domain/placement/cloudShadow';
+import { DEFAULT_NIGHT_TUNING, nightAmbient, nightFogHex } from '../domain/vfx/nightTuning';
 import { FIXED_SUN, sunLightPosition, sunStateAt } from '../domain/vfx/sunPath';
-import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../src/engine/DayLook';
+import {
+  applyDayLookToScene,
+  applyDayLookToShared,
+  computeDayLook,
+  createDayLook,
+  dayLookNightTone,
+} from '../src/engine/DayLook';
 import { getTimeOfDayPalette, lerpTimeOfDayPalette, type TimeOfDayPalette } from '../src/engine/LightingShadowSystem';
 import { getGlassGlareMaterial, setGlassGlareStrength } from '../src/map/GlassGlareMesh';
-import { getNightGlowMaterial } from '../src/map/NightGlowMesh';
+import { getNightGlowMaterial, getNightGlowUniforms, setNightGlowGains } from '../src/map/NightGlowMesh';
 import { getLiveSun, setShadowSun } from '../src/map/SunShadow';
 import { getWindowGlowUniforms } from '../src/map/WindowGlowShader';
 import { getWorldLightUniforms, updateWorldLightUniforms } from '../src/map/WorldLightShader';
@@ -131,8 +138,16 @@ describe('時刻の見た目の計算と反映（§10.1・§10.6・§10.7。ゲ�
     const sunLight = new THREE.DirectionalLight();
     applyDayLookToScene(look, { scene, hemi, sun: sunLight });
     expect((scene.background as THREE.Color).getHex()).toBe(look.palette.skyHex);
-    expect((scene.fog as THREE.Fog).color.getHex()).toBe(look.palette.fogHex);
-    expect(hemi.intensity).toBeCloseTo(look.palette.ambientIntensity, 9);
+    // 夜の見え方の調整（§10.11）を掛けた霧・環境光
+    const w = look.nightTuneWeight;
+    expect(w).toBeGreaterThan(0);
+    expect((scene.fog as THREE.Fog).color.getHex()).toBe(nightFogHex(look.palette.fogHex, look.tuning.fog, w));
+    const amb = nightAmbient(look.palette.ambientHex, look.palette.ambientIntensity, look.tuning.ambient, w, {
+      hex: 0,
+      intensity: 0,
+    });
+    expect(hemi.intensity).toBeCloseTo(amb.intensity, 9);
+    expect(hemi.color.getHex()).toBe(amb.hex);
     expect(sunLight.intensity).toBeCloseTo(look.palette.sunIntensity, 9);
     expect(sunLight.color.getHex()).toBe(look.palette.sunHex);
     const p = sunLightPosition(look.sun, 100, { x: 0, y: 0, z: 0 });
@@ -156,5 +171,55 @@ describe('時刻の見た目の計算と反映（§10.1・§10.6・§10.7。ゲ�
     expect(getLiveSun()).toEqual(FIXED_SUN);
     expect(getNightGlowMaterial().visible).toBe(false);
     setShadowSun(FIXED_SUN);
+  });
+
+  it('夜の見え方の調整（§10.11）: 既定は 1、霧・環境光・色調と露出・こぼれ光と 1 階の明かりの倍率へ反映し、昼は効かない', () => {
+    const look = createDayLook();
+    expect(look.tuning).toEqual(DEFAULT_NIGHT_TUNING);
+    expect(look.tuning).not.toBe(DEFAULT_NIGHT_TUNING);
+    computeDayLook(21, look);
+    expect(look.nightTuneWeight).toBe(1);
+    look.tuning.windowSpill = 0.5;
+    look.tuning.shopFront = 1.5;
+    look.tuning.exposure = 2;
+    applyDayLookToShared(look, { windowGlow: true });
+    expect(getNightGlowUniforms().uGlowGains.value.x).toBeCloseTo(0.5, 9);
+    expect(getNightGlowUniforms().uGlowGains.value.y).toBeCloseTo(1.5, 9);
+    const tone = dayLookNightTone(look);
+    expect(tone).toBe(look.tone);
+    expect(tone.exposure).toBeCloseTo(1 + 0.35 * 2, 9);
+    // 0 なら元のまま
+    look.tuning.fog = 0;
+    look.tuning.ambient = 0;
+    const scene = new THREE.Scene();
+    const hemi = new THREE.HemisphereLight();
+    applyDayLookToScene(look, { scene, hemi });
+    expect((scene.fog as THREE.Fog).color.getHex()).toBe(look.palette.fogHex);
+    expect(hemi.intensity).toBeCloseTo(look.palette.ambientIntensity, 9);
+    // 昼は効かない
+    computeDayLook(null, look);
+    expect(look.nightTuneWeight).toBe(0);
+    expect(dayLookNightTone(look)).toEqual({ exposure: 1, gamma: 1 });
+    setNightGlowGains(1, 1);
+  });
+});
+
+describe('夜の見え方の調整の配線（§10.11）', () => {
+  const game = fs.readFileSync('src/app/GameApp.ts', 'utf8');
+  const storage = fs.readFileSync('src/app/StorageService.ts', 'utf8');
+
+  it('設定画面に 5 つのスライダーを置き、動かしたら時刻の見た目を強制的に反映し直して保存する', () => {
+    expect(game).toContain('buildNightTuningFieldsHtml(');
+    expect(game).toContain('bindNightTuningSliders(');
+    expect(game).toContain('readNightTuning(');
+    expect(game).toContain('this.applyNightTuning(');
+    expect(game).toContain('this.applyDayBlend(true)');
+    expect(game).toContain('nightTuning');
+    expect(storage).toContain('normalizeNightTuning(');
+  });
+
+  it('色調と露出はポストエフェクトへ渡す', () => {
+    expect(game).toContain('dayLookNightTone(look)');
+    expect(game).toContain('this.postFx?.setNightTone(');
   });
 });

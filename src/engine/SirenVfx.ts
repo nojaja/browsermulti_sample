@@ -1,4 +1,13 @@
 import * as THREE from 'three';
+import {
+  SIREN_FLASH_RADIUS,
+  SIREN_SWEEP_RADIUS,
+  SIREN_WASH_RADIUS,
+  sirenFlashFalloff,
+  sirenSweepFalloff,
+  sirenWashFalloff,
+} from '../../domain/vfx/nightLights';
+import { createFalloffTexture } from '../map/FalloffTexture';
 import { createRadialAlphaTexture } from '../map/ProceduralTextures';
 import {
   computeSirenFlare,
@@ -12,37 +21,38 @@ import {
 
 /**
  * 緊急車両の回転灯 VFX（env_water_grass_and_emergency_vfx_spec §5）
- * 日本の緊急車両に合わせた赤一色の光束・放射グレア・横長フレア・路面照射を、加算合成の軽いメッシュで描く。
+ * 日本の緊急車両に合わせた赤一色の光を、ヘッドライトの路面照射（visual_update_daytime_tokyo_spec §10.4）と同じく、
+ * 光の式を減衰のテクスチャに焼いた路面の加算合成の板で描く（回転式の光束・点滅式の円・路面照射）。
+ * 灯体の中心のグレアと横長のフレアは残す。宙に浮いた扇形の光束は描かない。
  */
 
-/** 回転式の光束の長さ [m]・広がり [rad]・不透明度 */
-const SIREN_BEAM_LENGTH = 6.5;
-const SIREN_BEAM_SPREAD = 0.42;
-const SIREN_BEAM_OPACITY = 0.62;
-/** 光束の外側に重ねる淡い散乱光の長さ [m]・広がり [rad] */
-const SIREN_HAZE_LENGTH = 4.6;
-const SIREN_HAZE_SPREAD = 0.95;
-/** 点滅式の放射グレアの半径 [m] */
-const SIREN_FLASH_GLOW_RADIUS = 4.0;
-/** 路面照射の半径 [m] と昼の不透明度（夜間・夕方は NIGHT_FACTOR 倍） */
-export const SIREN_GROUND_WASH_RADIUS = 8;
+/** 光の板を路面から浮かせる高さ [m]（車両の原点 = 路面から） */
+export const SIREN_POOL_LIFT = 0.07;
+/** 光束・点滅の板の不透明度（発光の強さ 1 のとき） */
+export const SIREN_SWEEP_OPACITY = 0.6;
+/** 夜間・夕方の強さの倍率（光の板と路面照射） */
+export const SIREN_POOL_NIGHT_FACTOR = 1.6;
+/** 路面照射の半径 [m]（domain と同じ） */
+export const SIREN_GROUND_WASH_RADIUS = SIREN_WASH_RADIUS;
+/** 路面照射の昼の不透明度 */
 const SIREN_GROUND_WASH_OPACITY = 0.3;
-const SIREN_NIGHT_FACTOR = 1.6;
 /** 横長フレアの長さ・太さ [m] */
 const SIREN_FLARE_LENGTH = 5.5;
 const SIREN_FLARE_THICKNESS = 0.32;
 
 let glowTexture: THREE.DataTexture | null = null;
 let streakTexture: THREE.DataTexture | null = null;
-let sharedBeamGeo: THREE.BufferGeometry | null = null;
-let sharedHazeGeo: THREE.BufferGeometry | null = null;
+let sweepTexture: THREE.DataTexture | null = null;
+let flashTexture: THREE.DataTexture | null = null;
+let washTexture: THREE.DataTexture | null = null;
+let sharedSweepGeo: THREE.PlaneGeometry | null = null;
+let sharedFlashGeo: THREE.PlaneGeometry | null = null;
+let sharedWashGeo: THREE.PlaneGeometry | null = null;
 let sharedGlareGeo: THREE.CircleGeometry | null = null;
-let sharedFlashAuraGeo: THREE.CircleGeometry | null = null;
 let sharedFlashCoreGeo: THREE.CircleGeometry | null = null;
-let sharedGroundWashGeo: THREE.CircleGeometry | null = null;
 
 /**
- * 中心から外周へ滑らかに減衰する放射グラデーションテクスチャ（共有）
+ * 中心から外周へ滑らかに減衰する放射グラデーションテクスチャ（共有。灯体のグレア）
  * @returns 64×64 の白い放射グラデーション（アルファ込み）
  */
 function getGlowTexture(): THREE.DataTexture {
@@ -77,23 +87,31 @@ function getStreakTexture(): THREE.DataTexture {
 }
 
 /**
+ * 路面に水平な正方形の板（XZ 平面。テクスチャの u がローカル +X）
+ * @param radius 半径 [m]
+ * @returns ジオメトリ
+ */
+function createGroundPlane(radius: number): THREE.PlaneGeometry {
+  const geo = new THREE.PlaneGeometry(radius * 2, radius * 2);
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+/**
  * 加算合成の発光マテリアル
  * @param colorHex 発光色
  * @param opacity 不透明度
- * @param map グラデーションテクスチャ（無ければ単色）
- * @param vertexColors 頂点カラーで減衰させるか
+ * @param map 減衰のテクスチャ（無ければ単色）
  * @returns マテリアル
  */
 function makeGlowMaterial(
   colorHex: number,
   opacity: number,
   map: THREE.Texture | null = null,
-  vertexColors = false,
 ): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({
     color: colorHex,
     map,
-    vertexColors,
     transparent: true,
     opacity,
     blending: THREE.AdditiveBlending,
@@ -103,40 +121,18 @@ function makeGlowMaterial(
 }
 
 /**
- * 灯から水平に反対向きへ伸びる 2 本の扇形（根元が明るく先端で 0 になる頂点カラー）
- * @param length 長さ [m]
- * @param spread 広がり [rad]
- * @returns ジオメトリ
+ * 灯の真下の路面に置く光の板（灯の高さだけ下げる）
+ * @param geo 板
+ * @param tex 減衰のテクスチャ
+ * @param lampHeight 灯の高さ（車両の原点から）[m]
+ * @returns 板
  */
-function createOpposedFanGeometry(length: number, spread: number): THREE.BufferGeometry {
-  const verts: number[] = [];
-  const colors: number[] = [];
-  const steps = 4;
-  for (const dir of [0, Math.PI]) {
-    for (let k = 0; k < steps; k++) {
-      const a0 = dir - spread / 2 + (spread * k) / steps;
-      const a1 = dir - spread / 2 + (spread * (k + 1)) / steps;
-      verts.push(
-        0,
-        0,
-        0,
-        Math.cos(a0) * length,
-        0,
-        Math.sin(a0) * length,
-        Math.cos(a1) * length,
-        0,
-        Math.sin(a1) * length,
-      );
-      // 中心ほど明るい（扇の中央の筋）
-      const mid = 1 - Math.abs((k + 0.5) / steps - 0.5) * 1.4;
-      colors.push(1, 1, 1, 0, 0, 0, 0, 0, 0);
-      for (let c = 0; c < 3; c++) colors[colors.length - 9 + c] = mid;
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return geo;
+function createLampPool(geo: THREE.BufferGeometry, tex: THREE.Texture, lampHeight: number): THREE.Mesh {
+  const pool = new THREE.Mesh(geo, makeGlowMaterial(SIREN_ON_COLOR, 0, tex));
+  pool.userData.sharedGeo = true;
+  pool.position.y = SIREN_POOL_LIFT - lampHeight;
+  pool.renderOrder = 2;
+  return pool;
 }
 
 /**
@@ -160,59 +156,61 @@ function createSirenFlare(): THREE.Sprite {
 }
 
 /**
- * 回転式（反射鏡式）の光束: 対向する 2 本の赤い光束＋淡い散乱光＋中心グレア。フレアは光束を向いたときに強まる。
- * @returns 光束（userData.flare にフレア）
+ * 光の VFX（路面の板＋灯体の中心のグレア＋横長フレア）をまとめる
+ * @param pool 路面の板
+ * @param center 灯体の中心のグレア
+ * @returns まとめ（userData.pool に路面の板、userData.flare にフレア）
  */
-export function createSirenBeam(): THREE.Mesh {
-  sharedBeamGeo ??= createOpposedFanGeometry(SIREN_BEAM_LENGTH, SIREN_BEAM_SPREAD);
-  sharedHazeGeo ??= createOpposedFanGeometry(SIREN_HAZE_LENGTH, SIREN_HAZE_SPREAD);
-  sharedGlareGeo ??= new THREE.CircleGeometry(0.75, 16);
+function assembleSirenVfx(pool: THREE.Mesh, center: THREE.Mesh): THREE.Object3D {
+  const root = new THREE.Object3D();
+  const flare = createSirenFlare();
+  root.add(pool, center, flare);
+  root.userData.pool = pool;
+  root.userData.flare = flare;
+  return root;
+}
 
-  const beam = new THREE.Mesh(sharedBeamGeo, makeGlowMaterial(SIREN_ON_COLOR, SIREN_BEAM_OPACITY, null, true));
-  beam.userData.sharedGeo = true;
-  const haze = new THREE.Mesh(sharedHazeGeo, makeGlowMaterial(SIREN_ON_COLOR, 0.22, null, true));
-  haze.userData.sharedGeo = true;
+/**
+ * 回転式（反射鏡式）: 対向する 2 本の光束を焼いた路面の板（光束の回転で回す）＋中心グレア。フレアは光束を向いたときに強まる。
+ * @param lampHeight 灯の高さ（車両の原点から）[m]
+ * @returns 光の VFX（userData.pool に路面の板、userData.flare にフレア）
+ */
+export function createSirenBeam(lampHeight: number): THREE.Object3D {
+  sweepTexture ??= createFalloffTexture(sirenSweepFalloff);
+  sharedSweepGeo ??= createGroundPlane(SIREN_SWEEP_RADIUS);
+  sharedGlareGeo ??= new THREE.CircleGeometry(0.75, 16);
   const glare = new THREE.Mesh(sharedGlareGeo, makeGlowMaterial(SIREN_ON_COLOR, 0.95, getGlowTexture()));
   glare.userData.sharedGeo = true;
   glare.rotation.x = -Math.PI / 2;
   glare.position.y = 0.04;
-  beam.add(haze, glare);
-  const flare = createSirenFlare();
-  beam.add(flare);
-  beam.userData.flare = flare;
-  return beam;
+  return assembleSirenVfx(createLampPool(sharedSweepGeo, sweepTexture, lampHeight), glare);
 }
 
 /**
- * 点滅式（LED）の放射グレア: 周辺を赤く照らす半径 4m のグレア＋中心の白熱グレア＋横長フレア
- * @returns 放射グレア（userData.flare にフレア）
+ * 点滅式（LED）: 距離の 2 乗で減る円を焼いた路面の板＋中心の白熱グレア＋横長フレア
+ * @param lampHeight 灯の高さ（車両の原点から）[m]
+ * @returns 光の VFX（userData.pool に路面の板、userData.flare にフレア）
  */
-export function createSirenFlashGlow(): THREE.Mesh {
-  sharedFlashAuraGeo ??= new THREE.CircleGeometry(SIREN_FLASH_GLOW_RADIUS, 24);
+export function createSirenFlashGlow(lampHeight: number): THREE.Object3D {
+  flashTexture ??= createFalloffTexture(sirenFlashFalloff);
+  sharedFlashGeo ??= createGroundPlane(SIREN_FLASH_RADIUS);
   sharedFlashCoreGeo ??= new THREE.CircleGeometry(0.7, 16);
-
-  const aura = new THREE.Mesh(sharedFlashAuraGeo, makeGlowMaterial(SIREN_ON_COLOR, 0.75, getGlowTexture()));
-  aura.userData.sharedGeo = true;
-  aura.rotation.x = -Math.PI / 2;
   const core = new THREE.Mesh(sharedFlashCoreGeo, makeGlowMaterial(SIREN_HOT_COLOR, 1, getGlowTexture()));
   core.userData.sharedGeo = true;
-  core.position.z = 0.02;
-  aura.add(core);
-  const flare = createSirenFlare();
-  aura.add(flare);
-  aura.userData.flare = flare;
-  return aura;
+  core.rotation.x = -Math.PI / 2;
+  core.position.y = 0.02;
+  return assembleSirenVfx(createLampPool(sharedFlashGeo, flashTexture, lampHeight), core);
 }
 
 /**
- * 緊急車両の周囲の路面を赤く照らす円（半径 8m）
+ * 緊急車両の周囲の路面を赤く照らす板（半径 8m。距離の 2 乗で減る円）
  * @returns 路面照射
  */
 export function createSirenGroundWash(): THREE.Mesh {
-  sharedGroundWashGeo ??= new THREE.CircleGeometry(SIREN_GROUND_WASH_RADIUS, 32);
-  const wash = new THREE.Mesh(sharedGroundWashGeo, makeGlowMaterial(SIREN_ON_COLOR, 0, getGlowTexture()));
+  washTexture ??= createFalloffTexture(sirenWashFalloff);
+  sharedWashGeo ??= createGroundPlane(SIREN_WASH_RADIUS);
+  const wash = new THREE.Mesh(sharedWashGeo, makeGlowMaterial(SIREN_ON_COLOR, 0, washTexture));
   wash.userData.sharedGeo = true;
-  wash.rotation.x = -Math.PI / 2;
   wash.position.y = 0.06;
   wash.renderOrder = 2;
   wash.visible = false;
@@ -220,7 +218,7 @@ export function createSirenGroundWash(): THREE.Mesh {
 }
 
 /**
- * 車両の回転灯 1 灯（灯体＋光束またはグレア）を作る
+ * 車両の回転灯 1 灯（灯体＋光の VFX）を作る
  * @param l 灯の配置
  * @returns 灯体（userData.beam に VFX、userData.pattern に点灯パターン）
  */
@@ -231,7 +229,7 @@ export function createSirenLight(l: VehicleLightPlacement): THREE.Mesh {
   );
   light.position.copy(l.position);
   light.userData.pattern = l.pattern;
-  const beam = l.pattern === 'rotate' ? createSirenBeam() : createSirenFlashGlow();
+  const beam = l.pattern === 'rotate' ? createSirenBeam(l.position.y) : createSirenFlashGlow(l.position.y);
   beam.visible = false;
   light.add(beam);
   light.userData.beam = beam;
@@ -251,14 +249,32 @@ function resolveFlareAmount(pattern: SirenPattern, intensity: number, worldBeamY
 }
 
 /**
+ * 光の VFX の見た目（回転・路面の板の明るさ・フレア）を書く
+ * @param beam 光の VFX
+ * @param angle 光束の回転角
+ * @param poolOpacity 路面の板の不透明度
+ * @param flareAmount フレアの強さ
+ */
+function writeSirenBeam(beam: THREE.Object3D, angle: number, poolOpacity: number, flareAmount: number): void {
+  beam.rotation.y = angle;
+  const pool = beam.userData.pool as THREE.Mesh | undefined;
+  if (pool) (pool.material as THREE.MeshBasicMaterial).opacity = poolOpacity;
+  const flare = beam.userData.flare as THREE.Sprite | undefined;
+  if (!flare) return;
+  flare.visible = flareAmount > 0.02;
+  (flare.material as THREE.SpriteMaterial).opacity = flareAmount * 0.9;
+  flare.scale.x = SIREN_FLARE_LENGTH * (0.45 + 0.55 * flareAmount);
+}
+
+/**
  * 回転灯 VFX の毎フレーム更新
- * 灯体の色・光束の回転・フレア（カメラ側を向いた瞬間に強まる）・路面照射の明るさを、サイレンの状態から決める。
+ * 灯体の色・光束の回転・路面の板の明るさ・フレア（カメラ側を向いた瞬間に強まる）・路面照射の明るさを、サイレンの状態から決める。
  * @param sirens 車両の回転灯（createSirenLight の戻り値）
  * @param wash 路面照射（無ければ省略）
  * @param vehicleYaw 車両グループの rotation.y [rad]
  * @param timeSec ワールド経過秒
  * @param active サイレン作動中か
- * @param night 夜間・夕方か（路面照射を強める）
+ * @param night 夜間・夕方か（路面の光を強める）
  */
 export function updateSirenVfx(
   sirens: THREE.Mesh[],
@@ -268,6 +284,7 @@ export function updateSirenVfx(
   active: boolean,
   night: boolean,
 ): void {
+  const nightFactor = night ? SIREN_POOL_NIGHT_FACTOR : 1;
   let maxIntensity = 0;
   let maxFlare = 0;
   for (let i = 0; i < sirens.length; i++) {
@@ -282,16 +299,10 @@ export function updateSirenVfx(
     const beam = siren.userData.beam as THREE.Object3D | undefined;
     if (!beam) continue;
     beam.visible = state.beamVisible;
-    beam.rotation.y = state.beamAngle;
-    const flare = beam.userData.flare as THREE.Sprite | undefined;
-    if (flare) {
-      flare.visible = flareAmount > 0.02;
-      (flare.material as THREE.SpriteMaterial).opacity = flareAmount * 0.9;
-      flare.scale.x = SIREN_FLARE_LENGTH * (0.45 + 0.55 * flareAmount);
-    }
+    writeSirenBeam(beam, state.beamAngle, SIREN_SWEEP_OPACITY * state.intensity * nightFactor, flareAmount);
   }
   if (!wash) return;
   wash.visible = maxIntensity > 0;
-  const base = SIREN_GROUND_WASH_OPACITY * (night ? SIREN_NIGHT_FACTOR : 1);
-  (wash.material as THREE.MeshBasicMaterial).opacity = base * maxIntensity * (0.75 + 0.25 * maxFlare);
+  (wash.material as THREE.MeshBasicMaterial).opacity =
+    SIREN_GROUND_WASH_OPACITY * nightFactor * maxIntensity * (0.75 + 0.25 * maxFlare);
 }
