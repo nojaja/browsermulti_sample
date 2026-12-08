@@ -1,6 +1,7 @@
 {
   "atlasWidth": 128,
   "atlasHeight": 416,
+  "windowMask": "building_window_mask.png",
   "modules": {
     "base_concrete": {
       "front": {
