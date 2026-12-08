@@ -1,0 +1,1065 @@
+import * as THREE from 'three';
+import { fillOrientedBoxShadowPositions } from '../../../domain/placement/projectedShadow';
+import { tireSparkRate, type VehicleDamageEffects, vehicleDamageEffects } from '../../../domain/vfx/vehicleDamageVfx';
+import { HEADLIGHT_MODE_LOOK, vehicleHeadlightMode } from '../../../domain/vfx/vehicleHeadlights';
+import { computeVehicleSootAmount } from '../../../domain/vfx/vehicleSoot';
+import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { getVehicleDamageStage, type WorldState } from '../../game/WorldState';
+import { TileType } from '../../map/MapData';
+import { createRadialAlphaTexture } from '../../map/ProceduralTextures';
+import { getLiveSun } from '../../map/SunShadow';
+import { getWorldShadowMaterial } from '../../map/WorldShadowBuilder';
+import type { CombatVfxPool } from '../CombatVfxPool';
+import type { DynamicLightPool } from '../DynamicLightPool';
+import { createFanGlareMesh, getHeadlightFanGeometry } from '../FanGlare';
+import {
+  CONTACT_AO_OPACITY,
+  computeVehicleContactAoTransform,
+  getTimeOfDayPalette,
+  RENDER_LAYERS,
+  type TimeOfDay,
+} from '../LightingShadowSystem';
+import { createSirenGroundWash, createSirenLight, updateSirenVfx } from '../SirenVfx';
+import type { SkidMarkSystem } from '../SkidMarkSystem';
+import { getSmokeShadingUniforms, SMOKE_SHADING_FRAGMENT_FUNCS } from '../SmokeShading';
+import type { SpriteStackAssets } from '../SpriteStackAssets';
+import { resolveStackDisplaySize, type StackDisplaySize } from '../SpriteStackMesh';
+import {
+  attachVehicleDentShader,
+  computeVehicleDentState,
+  setVehicleSootSeed,
+  updateVehicleDentUniforms,
+  type VehicleDentUniforms,
+} from '../VehicleDentVfx';
+import { computeVehicleGroundPose } from '../VehicleGroundPose';
+import { resolveVehicleLightLayout, type VehicleLightLayout } from '../VehicleLights';
+import type { ActorShadeTracker } from './ActorShadeTracker';
+import { hideIfOutOfRenderRange, isOutOfRenderRange, type StackGeometryCache } from './RendererTypes';
+
+/** 回転灯を付ける車両 */
+const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
+/** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
+const VEHICLE_SHADOW_MAX_POINTS = 8;
+/** 前照灯の扇状のグレアの、灯火の前端からのずれ [m] */
+const HEADLIGHT_LENS_FORWARD = 0.05;
+const MAX_TIRE_SMOKES = 256;
+
+const TIRE_SMOKE_VERT = /* glsl */ `
+uniform float uTime;
+attribute vec3 aOrigin;
+attribute vec2 aTiming;
+varying float vAlpha;
+#ifdef SMOKE_SHADING
+varying vec2 vSmokeQ;
+varying vec2 vSmokeSeed;
+varying float vSmokeLife;
+#endif
+
+void main() {
+  float spawnTime = aTiming.x;
+  float maxTtl = aTiming.y;
+  float elapsed = uTime - spawnTime;
+  float progress = maxTtl > 0.0 ? elapsed / maxTtl : 1.0;
+
+  if (spawnTime < 0.0 || progress < 0.0 || progress >= 1.0) {
+    vAlpha = 0.0;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  float scale = 1.0 + progress * 1.4;
+  vec3 worldPos = vec3(
+    aOrigin.x + position.x * scale,
+    aOrigin.y + elapsed * 0.7 + position.y * scale,
+    aOrigin.z + position.z * scale
+  );
+  vAlpha = max(0.0, 0.55 * (1.0 - progress));
+#ifdef SMOKE_SHADING
+  vSmokeQ = uv * 2.0 - 1.0;
+  vSmokeSeed = fract(aOrigin.xz * vec2(0.1373, 0.0917) + spawnTime * 0.37);
+  vSmokeLife = progress;
+#endif
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(worldPos, 1.0);
+}
+`;
+
+// 煙のノイズ溶解と片側からの光（visual_update_daytime_tokyo_spec §8.1）。水平な円板: 板の X = ワールド X、板の Y = 奥（−Z）、正面 = 上
+const TIRE_SMOKE_FRAG = /* glsl */ `
+varying float vAlpha;
+#ifdef SMOKE_SHADING
+varying vec2 vSmokeQ;
+varying vec2 vSmokeSeed;
+varying float vSmokeLife;
+${SMOKE_SHADING_FRAGMENT_FUNCS}
+#endif
+
+void main() {
+  float alpha = vAlpha;
+  vec3 col = vec3(0.945, 0.961, 0.976);
+#ifdef SMOKE_SHADING
+  alpha *= smokeShadeAlpha(vSmokeQ, vSmokeSeed, vSmokeLife);
+  col *= smokeShadeLight(vSmokeQ, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, -1.0), vec3(0.0, 1.0, 0.0));
+#endif
+  if (alpha <= 0.01) discard;
+  gl_FragColor = vec4(col, alpha);
+}
+`;
+
+/**
+ * 前照灯の位置の発光（前方へ開く扇状のグレア。丸い円板は球体に見えるため使わない。点灯状態で不透明度を変える。
+ * visual_update_daytime_tokyo_spec §10.4）
+ * @param l 灯火の配置
+ * @returns 発光
+ */
+function createHeadlightLens(l: VehicleLightLayout['head'][number]): THREE.Mesh {
+  const lens = createFanGlareMesh(getHeadlightFanGeometry(), 0xfff6d8, 0);
+  lens.position.set(l.position.x + HEADLIGHT_LENS_FORWARD, l.position.y, l.position.z);
+  lens.visible = false;
+  return lens;
+}
+
+/**
+ * 車両・列車のメッシュ生成、損傷/凹み/煤シェーダ、灯火・ドア・投影影・接地AO・タイヤ白煙を担当する。
+ */
+export class VehicleStackVisuals {
+  readonly vehicleMeshes = new Map<string, THREE.Group>();
+  readonly vehicleShadows = new Map<string, THREE.Mesh>();
+  private readonly lastSkidPos = new Map<string, { x: number; y: number }>();
+  private readonly activeIdsBuf = new Set<string>();
+  private trainGroup: THREE.Group | null = null;
+  private contactAoMaterial: THREE.MeshBasicMaterial | null = null;
+  private contactAoGeometry: THREE.PlaneGeometry | null = null;
+  private readonly vehicleShadowTmpX = new Float64Array(8);
+  private readonly vehicleShadowTmpY = new Float64Array(8);
+  private readonly vehicleDamageFx: VehicleDamageEffects = {
+    tireSparks: false,
+    smoke: false,
+    darkSmoke: false,
+    fire: false,
+  };
+  private enableHeadlights: boolean;
+  /** 時刻 [時]（null = 開始時間「なし」の昼固定。ヘッドライトの点灯状態に使う） */
+  private dayHours: number | null = null;
+
+  private readonly smokeGroup = new THREE.Group();
+  readonly smokeMesh: THREE.InstancedMesh;
+  readonly smokeMat: THREE.ShaderMaterial;
+  readonly smokeOrigins = new Float32Array(MAX_TIRE_SMOKES * 3);
+  private readonly smokeTimings = new Float32Array(MAX_TIRE_SMOKES * 2);
+  private readonly smokeOriginAttr: THREE.InstancedBufferAttribute;
+  private readonly smokeTimingAttr: THREE.InstancedBufferAttribute;
+  private smokeCursor = 0;
+  private smokeElapsed = 0;
+
+  /**
+   * 車両ビジュアル管理クラスの初期化。
+   * @param group 親シーン Three.Group
+   * @param assets スプライトスタックアセット管理
+   * @param geoCache ジオメトリキャッシュ
+   * @param shadeTracker 明暗シェードトラッカー
+   * @param vfxPool 戦闘 VFX プール
+   * @param lightPool 動的ライトプール
+   * @param skidMarks タイヤ痕システム
+   * @param boundGroundElevFn 地形高度クエリ関数
+   * @param timeOfDay 初期時間帯モード
+   * @param contactAoEnabled 接地 AO 有効フラグ
+   * @param vehicleSootEnabled 煤シェーダ有効フラグ
+   * @param smokeShading 煙シェーディング有効フラグ
+   */
+  constructor(
+    private readonly group: THREE.Group,
+    private readonly assets: SpriteStackAssets,
+    private readonly geoCache: StackGeometryCache,
+    private readonly shadeTracker: ActorShadeTracker,
+    private readonly vfxPool: CombatVfxPool,
+    private readonly lightPool: DynamicLightPool,
+    private readonly skidMarks: SkidMarkSystem,
+    private readonly boundGroundElevFn: (gx: number, gy: number) => number,
+    timeOfDay: TimeOfDay,
+    private readonly contactAoEnabled: boolean,
+    private readonly vehicleSootEnabled: boolean,
+    smokeShading: boolean,
+  ) {
+    this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
+
+    for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
+      this.smokeTimings[i * 2] = -1;
+      this.smokeTimings[i * 2 + 1] = 0.35;
+    }
+    const smokeGeo = new THREE.CircleGeometry(0.32, 8);
+    smokeGeo.rotateX(-Math.PI / 2);
+    this.smokeOriginAttr = new THREE.InstancedBufferAttribute(this.smokeOrigins, 3);
+    this.smokeTimingAttr = new THREE.InstancedBufferAttribute(this.smokeTimings, 2);
+    this.smokeOriginAttr.setUsage(THREE.DynamicDrawUsage);
+    this.smokeTimingAttr.setUsage(THREE.DynamicDrawUsage);
+    smokeGeo.setAttribute('aOrigin', this.smokeOriginAttr);
+    smokeGeo.setAttribute('aTiming', this.smokeTimingAttr);
+    this.smokeMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, ...getSmokeShadingUniforms() },
+      defines: smokeShading ? { SMOKE_SHADING: '' } : {},
+      vertexShader: TIRE_SMOKE_VERT,
+      fragmentShader: TIRE_SMOKE_FRAG,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.smokeMesh = new THREE.InstancedMesh(smokeGeo, this.smokeMat, MAX_TIRE_SMOKES);
+    this.smokeMesh.frustumCulled = false;
+    this.smokeMesh.renderOrder = RENDER_LAYERS.VFX.renderOrder;
+    const identityMat = new THREE.Matrix4();
+    for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
+      this.smokeMesh.setMatrixAt(i, identityMat);
+    }
+    this.smokeMesh.instanceMatrix.needsUpdate = true;
+    this.smokeGroup.add(this.smokeMesh);
+    this.group.add(this.smokeGroup);
+  }
+
+  /**
+   * 時間帯の切り替え（回転灯の路面の光を夕方・夜に強める）
+   * @param timeOfDay 新しい時間帯モード（noon / dusk / night）
+   */
+  setTimeOfDay(timeOfDay: TimeOfDay): void {
+    this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
+  }
+
+  /**
+   * 時刻（ヘッドライトの点灯状態に使う。visual_update_daytime_tokyo_spec §10.4）
+   * @param hours 時刻 [時]（null = 開始時間「なし」の昼固定）
+   */
+  setDayHours(hours: number | null): void {
+    this.dayHours = hours;
+  }
+
+  /**
+   * 車両スプライトスタック昇格
+   *
+   * 仮のボックス積層メッシュで生成された車両グループを、ロード済みスライスシートのメッシュへ差し替える。
+   * 非同期アセットロード完了前でも即座に車両を描画し、準備完了後に高精細モデルへ切り替えるため。
+   * @param g 車両メッシュグループ
+   * @param category 車両カテゴリ
+   */
+  private upgradeVehicleToSpriteStack(g: THREE.Group, category: VehicleCategory): void {
+    if (g.userData.usingSpriteStack || !this.assets.ready) return;
+    const key = `vehicles/${category}`;
+    const tex = this.assets.getTexture(key);
+    const meta = this.assets.getMeta(key);
+    if (!tex || !meta) return;
+
+    // 全アセット共通の 1px = STACK_METERS_PER_PX の正方ピクセルで描き、1 スライス = 1px 持ち上げる (SpriteCook 方式)
+    // 表示サイズは絵のピクセル数（1px = 0.1m）が既定。<id>.json の display で上書きできる
+    const size = resolveStackDisplaySize(meta);
+    const geo = this.geoCache.getOrCreate(key, size, RENDER_LAYERS.VEHICLE.yOffset);
+    if (!geo) return;
+    this.geoCache.attachStackMesh(g, geo, tex, RENDER_LAYERS.VEHICLE.renderOrder);
+    // 損傷象限と耐久比から凹み・歪みを描くシェーダ（collision_dent_shadow_and_vehicle_tuning_spec §2）
+    const stackMesh = g.userData.stackMesh as THREE.Mesh;
+    attachVehicleDentShader(stackMesh.material as THREE.MeshLambertMaterial, { soot: this.vehicleSootEnabled });
+    g.userData.sliceCount = meta.sliceCount;
+    g.userData.dentKey = '';
+    this.placeVehicleLights(g, category, resolveVehicleLightLayout(meta.lights, size, RENDER_LAYERS.VEHICLE.yOffset));
+    g.userData.displaySize = size;
+    g.userData.usingSpriteStack = true;
+    g.userData.damageState = 'normal';
+  }
+
+  /**
+   * 車両メッシュグループ生成
+   *
+   * 指定カテゴリの車両向けにフォールバック積層ボディ・サイレン・ブレーキランプ・運転席ドア・ヘッドライトを構築する。
+   * テクスチャ読み込み前でも即座に描画でき、準備完了後にスプライトスタックへ昇格できるようにするため。
+   * @param category 車両カテゴリ
+   * @returns 構築された車両メッシュグループ
+   */
+  createVehicleStack(category: VehicleCategory): THREE.Group {
+    const spec = VEHICLES[category];
+    const g = new THREE.Group();
+    const bodyGroup = new THREE.Group();
+    const layers = 6;
+    const baseColor = new THREE.Color(spec.colorHex);
+
+    for (let i = 0; i < layers; i++) {
+      bodyGroup.add(this.createVehicleFallbackSlice(spec, baseColor, category, i));
+    }
+    g.add(bodyGroup);
+    g.userData.bodyGroup = bodyGroup;
+    g.userData.category = category;
+    // 灯火はテクスチャ読み込み前は物理寸法の前面・後面・屋根に置き、スプライトスタック昇格時にメタの位置へ置き直す
+    this.placeVehicleLights(g, category, resolveVehicleLightLayout(undefined, spec, 0));
+    this.upgradeVehicleToSpriteStack(g, category);
+
+    if (category !== 'train') {
+      const damageMarker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.75 }),
+      );
+      damageMarker.position.set(spec.lengthMeters * 0.25, 1.5, 0);
+      damageMarker.visible = false;
+      g.userData.damageMarker = damageMarker;
+      g.add(damageMarker);
+
+      // 運転席側ドア開閉デルタ用ピボット (vehicle_physics_spec 5.3節)
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(spec.lengthMeters * 0.15, 0.58, spec.widthMeters * 0.5);
+      const doorPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.lengthMeters * 0.28, 0.42, 0.12),
+        new THREE.MeshLambertMaterial({ color: baseColor.clone().multiplyScalar(0.9) }),
+      );
+      doorPanel.position.set(-spec.lengthMeters * 0.14, 0, 0);
+      doorPivot.add(doorPanel);
+      g.userData.driverDoor = doorPivot;
+      g.add(doorPivot);
+    }
+    return g;
+  }
+
+  /**
+   * 車両の灯火（回転灯・ブレーキランプ・ヘッドライト光条）の配置
+   *
+   * 既存の灯火を取り除き、灯火位置ごとに作り直す。回転灯は緊急車両だけ、ブレーキランプと光条は電車以外に付ける。
+   * 灯火位置は 4面図と灯火マスクからアセットパイプラインが求め、atlas メタの lights に入っている。
+   * @param g 車両グループ
+   * @param category 車両カテゴリ
+   * @param layout 灯火のローカル位置
+   */
+  private placeVehicleLights(g: THREE.Group, category: VehicleCategory, layout: VehicleLightLayout): void {
+    const old = [
+      ...((g.userData.sirenLights as THREE.Mesh[] | undefined) ?? []),
+      ...((g.userData.brakeLights as THREE.Mesh[] | undefined) ?? []),
+      ...((g.userData.headlights as THREE.Mesh[] | undefined) ?? []),
+      ...(g.userData.sirenGroundWash ? [g.userData.sirenGroundWash as THREE.Mesh] : []),
+    ];
+    for (const m of old) {
+      g.remove(m);
+      m.traverse((o) => {
+        if (o instanceof THREE.Sprite) o.material.dispose();
+        if (!(o instanceof THREE.Mesh)) return;
+        // 共有のジオメトリ（前照灯の発光・回転灯の板）は他の車両が使うので破棄しない
+        if (!o.userData.sharedGeo) o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      });
+    }
+    g.userData.sirenLights = [];
+    g.userData.brakeLights = [];
+    g.userData.headlights = [];
+    g.userData.sirenGroundWash = undefined;
+
+    if (SIREN_CATEGORIES.has(category)) {
+      // 回転灯 VFX（マゼンダ=回転式の対向光束、青=点滅式の放射グレア）と路面照射（env_water_grass_and_emergency_vfx_spec §5）
+      g.userData.sirenLights = layout.siren.map((l) => {
+        const light = createSirenLight(l);
+        g.add(light);
+        return light;
+      });
+      const wash = createSirenGroundWash();
+      g.add(wash);
+      g.userData.sirenGroundWash = wash;
+    }
+    if (category === 'train') return;
+
+    // ブレーキランプ (vehicle_physics_spec 5.3節)。尾灯の範囲に重ねる
+    g.userData.brakeLights = layout.tail.map((l) => {
+      const brake = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.max(l.size.x, 0.05), Math.max(l.size.y, 0.05), Math.max(l.size.z, 0.05)),
+        new THREE.MeshBasicMaterial({ color: 0xff1e42 }),
+      );
+      brake.position.copy(l.position);
+      brake.visible = false;
+      g.add(brake);
+      return brake;
+    });
+
+    // 前照灯の位置の発光（光の主役は路面照射。円錐の光条は描かない。visual_update_daytime_tokyo_spec §10.4）
+    g.userData.headlights = layout.head.map((l) => {
+      const lens = createHeadlightLens(l);
+      g.add(lens);
+      return lens;
+    });
+    g.userData.headMode = undefined;
+  }
+
+  /**
+   * 車両フォールバック層メッシュ生成
+   *
+   * アセット未ロード時に使用する直方体スライス1層分のメッシュを生成する。
+   * 上層キャビンを絞って車両らしいシルエットを仮表現するため。
+   * @param spec 車両スペック定義
+   * @param baseColor 車体基準色
+   * @param category 車両カテゴリ
+   * @param layerIdx 積層インデックス（0〜5）
+   * @returns 1層分のボックスメッシュ
+   */
+  private createVehicleFallbackSlice(
+    spec: (typeof VEHICLES)[VehicleCategory],
+    baseColor: THREE.Color,
+    category: VehicleCategory,
+    layerIdx: number,
+  ): THREE.Mesh {
+    const isUpper = layerIdx >= 4;
+    const shrink = isUpper ? 0.72 : 1.0;
+    const widthScale = isUpper ? 0.82 : 1.0;
+    const geo = new THREE.BoxGeometry(spec.lengthMeters * shrink, 0.24, spec.widthMeters * widthScale);
+    const c = baseColor.clone().multiplyScalar(0.75 + layerIdx * 0.05);
+    if (layerIdx === 4 && category !== 'truck') {
+      c.setHex(0x1e293b);
+    }
+    const slice = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: c }));
+    slice.position.y = RENDER_LAYERS.VEHICLE.yOffset + layerIdx * 0.24;
+    return slice;
+  }
+
+  /**
+   * 車両接地影メッシュ生成
+   *
+   * 車両の全長・全幅に合わせた半透明の平面シャドウメッシュを生成する。
+   * 車両の立体感と地面への接地感（ジャンプ時の浮遊感）を強調するため。
+   * @returns 車両用ドロップシャドウメッシュ
+   */
+  private createVehicleShadow(): THREE.Mesh {
+    // 車体の高さで投影した凸包（最大 8 頂点）を毎フレーム書き換える扇形（shadow_sfx_and_casual_controls_spec §1.2）
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(VEHICLE_SHADOW_MAX_POINTS * 3), 3));
+    // 共有の影のマテリアルはシェーダで shadowH だけずらす。車両の影は今の太陽で投影済みなのでずらさない（§10.6）
+    geo.setAttribute('shadowH', new THREE.BufferAttribute(new Float32Array(VEHICLE_SHADOW_MAX_POINTS), 1));
+    const index: number[] = [];
+    for (let i = 1; i + 1 < VEHICLE_SHADOW_MAX_POINTS; i++) index.push(0, i, i + 1);
+    geo.setIndex(index);
+    // 建物の影と共有のマテリアル（ステンシルで重なりを二重に濃くしない）
+    const m = new THREE.Mesh(geo, getWorldShadowMaterial());
+    m.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
+    m.frustumCulled = false;
+    return m;
+  }
+
+  /**
+   * 車両の接地 AO（車体中心の真下の楕円の暗がり）を作る
+   * 影メッシュ（原点・単位変換）の子にして、影と同じく表示・破棄されるようにする。ステンシルは使わない。
+   * @returns 接地 AO メッシュ
+   */
+  private createVehicleContactAo(): THREE.Mesh {
+    if (!this.contactAoMaterial || !this.contactAoGeometry) {
+      const geo = new THREE.PlaneGeometry(1, 1);
+      geo.rotateX(-Math.PI / 2);
+      this.contactAoGeometry = geo;
+      this.contactAoMaterial = new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        map: createRadialAlphaTexture(32, (r) => (r < 1 ? 1 - r * r : 0)),
+        transparent: true,
+        opacity: CONTACT_AO_OPACITY,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+    }
+    const m = new THREE.Mesh(this.contactAoGeometry, this.contactAoMaterial);
+    m.name = 'vehicleContactAo';
+    m.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
+    m.frustumCulled = false;
+    return m;
+  }
+
+  /**
+   * 車両の投影シャドウの頂点更新（足元の矩形を車体の下端・上端の高さ分ずらした凸包）
+   * @param shadow 車両の影メッシュ
+   * @param v 車両エンティティ
+   * @param size 車両の表示サイズ
+   * @param size.lengthMeters 車両の長さ（メートル）
+   * @param size.widthMeters 車両の幅（メートル）
+   * @param size.heightMeters 車両の高さ（メートル）
+   * @param groundZ 足元の地面の高さ
+   */
+  private updateVehicleShadow(
+    shadow: THREE.Mesh,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    size: { lengthMeters: number; widthMeters: number; heightMeters?: number },
+    groundZ: number,
+  ): void {
+    const bottom = Math.max(0, v.z - groundZ);
+    const top = bottom + (size.heightMeters ?? 1.5);
+    fillOrientedBoxShadowPositions(
+      this.vehicleShadowTmpX,
+      this.vehicleShadowTmpY,
+      v.x,
+      v.y,
+      v.angle,
+      size.lengthMeters,
+      size.widthMeters,
+      bottom,
+      top,
+      getLiveSun(),
+    );
+    const pos = shadow.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const y = groundZ + RENDER_LAYERS.SHADOW.yOffset;
+    for (let i = 0; i < VEHICLE_SHADOW_MAX_POINTS; i++) {
+      pos.setXYZ(i, this.vehicleShadowTmpX[i], y, this.vehicleShadowTmpY[i]);
+    }
+    pos.needsUpdate = true;
+    shadow.visible = true;
+    const ao = shadow.userData.contactAo as THREE.Mesh | undefined;
+    if (ao) {
+      const t = computeVehicleContactAoTransform(v.x, v.y, v.angle, size.lengthMeters, size.widthMeters, groundZ);
+      ao.position.set(t.x, t.y, t.z);
+      ao.rotation.set(0, t.rotationY, 0);
+      ao.scale.set(t.scaleX, 1, t.scaleZ);
+    }
+  }
+
+  /**
+   * 車両メッシュ・接地影・損傷表現同期
+   * @param world ワールド状態
+   * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   * @description 全車両の位置・回転・ダメージ状態・ドア開閉・タイヤ痕・接地影を同期する。
+   */
+  syncVehicles(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
+    const activeVehicleIds = this.activeIdsBuf;
+    activeVehicleIds.clear();
+    for (const v of world.vehicles.values()) {
+      if (v.isRailVehicle()) continue;
+      activeVehicleIds.add(v.id);
+      if (
+        hideIfOutOfRenderRange(
+          v.x,
+          v.y,
+          camX,
+          camY,
+          hasCam,
+          this.vehicleMeshes.get(v.id),
+          this.vehicleShadows.get(v.id),
+        )
+      ) {
+        continue;
+      }
+      this.syncSingleVehicle(v, world, dt);
+    }
+    for (const [vehId, mesh] of this.vehicleMeshes.entries()) {
+      if (activeVehicleIds.has(vehId)) continue;
+      this.group.remove(mesh);
+      this.vehicleMeshes.delete(vehId);
+      this.lastSkidPos.delete(vehId);
+      this.shadeTracker.deleteShade(vehId);
+      const shadow = this.vehicleShadows.get(vehId);
+      if (shadow) {
+        this.group.remove(shadow);
+        this.vehicleShadows.delete(vehId);
+      }
+    }
+  }
+
+  /**
+   * 単一車両ビジュアル同期
+   * @param v 車両エンティティ
+   * @param world ワールド状態
+   * @param dt 経過時間（秒）
+   * @description 1台の車両のメッシュ生成・ダメージ差分・灯火・ドア・影・スキッド更新を行う。
+   */
+  private syncSingleVehicle(
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    world: WorldState,
+    dt: number,
+  ): void {
+    let mesh = this.vehicleMeshes.get(v.id);
+    let shadow = this.vehicleShadows.get(v.id);
+    if (!mesh) {
+      mesh = this.createVehicleStack(v.category);
+      mesh.renderOrder = RENDER_LAYERS.VEHICLE.renderOrder;
+      this.vehicleMeshes.set(v.id, mesh);
+      this.group.add(mesh);
+
+      shadow = this.createVehicleShadow();
+      if (this.contactAoEnabled) {
+        const ao = this.createVehicleContactAo();
+        shadow.add(ao);
+        shadow.userData.contactAo = ao;
+      }
+      this.vehicleShadows.set(v.id, shadow);
+      this.group.add(shadow);
+    }
+    this.upgradeVehicleToSpriteStack(mesh, v.category);
+    // 坂道では地面の傾きに合わせて描く（水平のままだと上り側の車体が地面に埋まる）
+    const displaySize = (mesh.userData.displaySize as StackDisplaySize | undefined) ?? VEHICLES[v.category];
+    const poseChanged =
+      mesh.userData.lastPoseX !== v.x ||
+      mesh.userData.lastPoseY !== v.y ||
+      mesh.userData.lastPoseZ !== v.z ||
+      mesh.userData.lastPoseAngle !== v.angle ||
+      mesh.userData.lastPoseSize !== displaySize;
+    if (poseChanged) {
+      const pose = computeVehicleGroundPose(this.boundGroundElevFn, v.x, v.y, v.angle, displaySize, v.z);
+      mesh.position.set(v.x, pose.y, v.y);
+      // 向き (Y) → 縦の傾き (Z) → 横の傾き (X) の順にローカル軸で回す
+      mesh.rotation.set(pose.roll, -v.angle, pose.pitch, 'YZX');
+      mesh.userData.lastPoseX = v.x;
+      mesh.userData.lastPoseY = v.y;
+      mesh.userData.lastPoseZ = v.z;
+      mesh.userData.lastPoseAngle = v.angle;
+      mesh.userData.lastPoseSize = displaySize;
+      if (shadow) this.updateVehicleShadow(shadow, v, displaySize, world.getGroundElevationAt(v.x, v.y));
+    }
+    mesh.visible = true;
+    // 建物・高架の影の中なら暗くする（中心・前端・後端の 3 点の影の割合）
+    const fx = Math.cos(v.angle) * displaySize.lengthMeters * 0.4;
+    const fy = Math.sin(v.angle) * displaySize.lengthMeters * 0.4;
+    const shade = this.shadeTracker.stepVehicleShade(v.id, v.x, v.y, v.z, fx, fy, dt);
+    const shadedStack = mesh.userData.stackMesh as THREE.Mesh | undefined;
+    if (shadedStack) shadedStack.userData.shade = shade;
+
+    // 車両由来の粒子は車両の高さ（路面標高）から出す
+    this.vfxPool.setSpawnBaseHeight(v.z);
+    this.updateVehicleDamageVisuals(mesh, v, dt);
+    this.updateVehicleLightsAndDoor(mesh, v, world.elapsedSec);
+
+    this.skidMarks.updateVehicleTrails(v, world, world.elapsedSec);
+    this.emitVehicleTireSmoke(v, world);
+    this.vfxPool.setSpawnBaseHeight(null);
+  }
+
+  /**
+   * 車両ダメージテクスチャ・フラッシュ・煙/炎演出更新
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param dt 経過時間（秒）
+   * @description 車両の損傷段階に応じて差分テクスチャを切り替え、被弾発光やエンジン煙を発生させる。
+   */
+  private updateVehicleDamageVisuals(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    dt: number,
+  ): void {
+    const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
+    if (stackMesh) {
+      this.syncVehicleDamageTexture(mesh, stackMesh, v);
+      this.syncVehicleDamageEmissive(stackMesh, v);
+      this.syncVehicleDents(mesh, stackMesh, v);
+    }
+    this.emitVehicleDamageVfx(mesh, v, dt);
+  }
+
+  /**
+   * 車両ダメージ差分テクスチャ同期
+   * @param mesh 車両グループメッシュ
+   * @param stackMesh SpriteStack メッシュ
+   * @param v 車両エンティティ
+   * @description 車両の破損・炎上状態に応じて通常/損傷/黒焦げテクスチャを切り替える。
+   */
+  private syncVehicleDamageTexture(
+    mesh: THREE.Group,
+    stackMesh: THREE.Mesh,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+  ): void {
+    if (!this.assets.ready) return;
+    // 走行中の損傷は凹みシェーダと煤で表し、破損差分テクスチャは使わない（§8.4）。爆発後だけ黒焦げ差分にする
+    const desiredState: 'burned' | 'normal' = v.exploded ? 'burned' : 'normal';
+    if (mesh.userData.damageState === desiredState) return;
+
+    const suffix = desiredState === 'burned' ? '_burned' : '';
+    const tex =
+      this.assets.getTexture(`vehicles/${v.category}${suffix}`) ?? this.assets.getTexture(`vehicles/${v.category}`);
+    if (tex) {
+      const mat = stackMesh.material as THREE.MeshLambertMaterial;
+      mat.map = tex;
+      mat.needsUpdate = true;
+    }
+    mesh.userData.damageState = desiredState;
+  }
+
+  /**
+   * 車両の凹み・歪みの更新（損傷象限ビット・耐久比・爆発が変わったときだけ uniform を書き換える）
+   * @param mesh 車両グループメッシュ
+   * @param stackMesh SpriteStack メッシュ
+   * @param v 車両エンティティ
+   */
+  private syncVehicleDents(
+    mesh: THREE.Group,
+    stackMesh: THREE.Mesh,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+  ): void {
+    const uniforms = (stackMesh.material as THREE.Material).userData.dentUniforms as VehicleDentUniforms | undefined;
+    const size = mesh.userData.displaySize as StackDisplaySize | undefined;
+    if (!uniforms || !size) return;
+    // 煤・焦げ（visual_update_daytime_tokyo_spec §8.2）: 損傷段階と炎上状態から量を決める
+    uniforms.uSoot.value = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
+    const hpRatio = Number.isFinite(v.maxHp) && v.maxHp > 0 ? v.hp / v.maxHp : 1;
+    const key = `${v.damageMask}|${Math.round(hpRatio * 50)}|${v.exploded}`;
+    if (mesh.userData.dentKey === key) return;
+    mesh.userData.dentKey = key;
+    setVehicleSootSeed(uniforms, v.id);
+    const state = computeVehicleDentState(v.damageMask, hpRatio, size.lengthMeters, size.widthMeters, v.exploded);
+    updateVehicleDentUniforms(uniforms, state, mesh.userData.sliceCount as number, size.lengthMeters, size.widthMeters);
+  }
+
+  /**
+   * 車両被弾フラッシュ・黒焦げ色調更新
+   * @param stackMesh SpriteStack メッシュ
+   * @param v 車両エンティティ
+   * @description 被弾フラッシュタイマーまたは爆発状態に応じてマテリアルの発光色と乗算色を更新する。
+   */
+  private syncVehicleDamageEmissive(
+    stackMesh: THREE.Mesh,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+  ): void {
+    if (!(stackMesh.material instanceof THREE.MeshLambertMaterial)) return;
+    const hasBurnedTex = Boolean(this.assets.getTexture(`vehicles/${v.category}_burned`));
+    // 建物・高架の影の中では明るさ係数を掛ける
+    const shade = (stackMesh.userData.shade as number | undefined) ?? 1;
+    stackMesh.material.color.setHex(v.exploded && !hasBurnedTex ? 0x27272a : 0xffffff).multiplyScalar(shade);
+    if (v.hitFlashTimer > 0) {
+      stackMesh.material.emissive.setHex(0xfef08a);
+      stackMesh.material.emissiveIntensity = 0.7;
+      return;
+    }
+    stackMesh.material.emissive.setHex(0x000000);
+    stackMesh.material.emissiveIntensity = 0;
+  }
+
+  /**
+   * 車両エンジン損傷煙・炎パーティクル発生
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param dt 経過時間（秒）
+   * @description ダメージ段階 2〜4 の未爆発車両のボンネット位置から煙または多層炎上VFX・動的ライトを発生させる。
+   */
+  private emitVehicleDamageVfx(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    dt: number,
+  ): void {
+    // 耐久度 1/3 未満でタイヤ付近の火花、1/4 未満で煙、0 か火が付くと炎上（§8.4）
+    const fx = vehicleDamageEffects(v, this.vehicleDamageFx);
+    if (fx.tireSparks) this.emitVehicleTireSparks(mesh, v, dt);
+    if (!fx.smoke && !fx.fire) return;
+
+    const hoodX = v.x + Math.cos(v.angle) * 1.1;
+    const hoodY = v.y + Math.sin(v.angle) * 1.1;
+    const isBurning = fx.fire;
+    const interval = isBurning ? 0.035 : 0.08;
+    const prevAccum = typeof mesh.userData.vfxEmitAccum === 'number' ? mesh.userData.vfxEmitAccum : interval;
+    const accum = prevAccum + dt;
+    if (accum < interval) {
+      mesh.userData.vfxEmitAccum = accum;
+      return;
+    }
+    mesh.userData.vfxEmitAccum = accum % interval;
+
+    if (isBurning) {
+      this.emitVehicleBurnEffect(mesh, hoodX, hoodY, v.vx, v.vy, dt, v.z);
+      return;
+    }
+    this.vfxPool.spawnSmoke(hoodX, hoodY, fx.darkSmoke);
+  }
+
+  /**
+   * 耐久度の低い車両の 4 輪のどれかから擦れた火花を出し続ける（§8.4）
+   * @param mesh 車両グループメッシュ（発生間隔の蓄積を持つ）
+   * @param v 車両エンティティ
+   * @param dt 経過時間（秒）
+   */
+  private emitVehicleTireSparks(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    dt: number,
+  ): void {
+    const prev = typeof mesh.userData.tireSparkAccum === 'number' ? mesh.userData.tireSparkAccum : 0;
+    let accum = prev + dt * tireSparkRate(Math.hypot(v.vx, v.vy));
+    if (accum < 1) {
+      mesh.userData.tireSparkAccum = accum;
+      return;
+    }
+    const spec = VEHICLES[v.category];
+    const cosA = Math.cos(v.angle);
+    const sinA = Math.sin(v.angle);
+    while (accum >= 1) {
+      accum -= 1;
+      // 4 輪のどれかの、車体の側面のすぐ外側（車体に隠れないように）
+      const fwd = (Math.random() < 0.5 ? 1 : -1) * spec.lengthMeters * 0.32;
+      const sign = Math.random() < 0.5 ? 1 : -1;
+      const side = sign * (spec.widthMeters * 0.5 + 0.12);
+      const nx = -sinA * sign;
+      const ny = cosA * sign;
+      this.vfxPool.spawnTireSpark(
+        v.x + cosA * fwd + nx * Math.abs(side),
+        v.y + sinA * fwd + ny * Math.abs(side),
+        v.vx,
+        v.vy,
+        nx,
+        ny,
+      );
+    }
+    mesh.userData.tireSparkAccum = accum;
+  }
+
+  /**
+   * 車両炎上時の多層炎・随伴黒煙・動的オレンジライト発生
+   * @param mesh 車両グループメッシュ
+   * @param hoodX ボンネット X 座標
+   * @param hoodY ボンネット Y 座標
+   * @param vx 車両 X 速度
+   * @param vy 車両 Y 速度
+   * @param dt 経過時間（秒）
+   * @param baseZ 車両の高さ（路面標高）
+   */
+  private emitVehicleBurnEffect(
+    mesh: THREE.Group,
+    hoodX: number,
+    hoodY: number,
+    vx: number,
+    vy: number,
+    dt: number,
+    baseZ: number,
+  ): void {
+    const smokeCounter = typeof mesh.userData.vfxSmokeCount === 'number' ? mesh.userData.vfxSmokeCount : 0;
+    mesh.userData.vfxSmokeCount = smokeCounter + 1;
+    this.vfxPool.spawnVehicleFire(hoodX, hoodY, vx, vy, smokeCounter % 3 === 0);
+
+    const prevLight = typeof mesh.userData.fireLightAccum === 'number' ? mesh.userData.fireLightAccum : 0.08;
+    const lightAccum = prevLight + dt;
+    if (lightAccum >= 0.08) {
+      mesh.userData.fireLightAccum = lightAccum % 0.08;
+      this.lightPool.spawnLight({ x: hoodX, y: hoodY, z: baseZ + 0.9, kind: 'fire', ttl: 0.14 });
+    } else {
+      mesh.userData.fireLightAccum = lightAccum;
+    }
+  }
+
+  /**
+   * 車両灯火・ドアアニメーション更新
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param elapsedSec ワールド経過秒
+   * @description ブレーキランプ、緊急車両サイレン灯、損傷マーカーおよび運転席ドアの開閉角を更新する。
+   */
+  private updateVehicleLightsAndDoor(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    elapsedSec: number,
+  ): void {
+    for (const brake of (mesh.userData.brakeLights as THREE.Mesh[] | undefined) ?? []) brake.visible = v.braking;
+
+    this.updateVehicleHeadlights(mesh, v, elapsedSec);
+    this.updateVehicleSirenAndMarker(mesh, v, elapsedSec);
+    this.updateVehicleDriverDoor(mesh, v.doorTimer);
+  }
+
+  /**
+   * 前照灯の発光を点灯状態（OFF・スモール・ロービーム・ハイビーム）に合わせる（状態が変わったときだけ書く。§10.4）
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param elapsedSec ワールド経過秒（パッシングの切り替え）
+   */
+  private updateVehicleHeadlights(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    elapsedSec: number,
+  ): void {
+    const mode = v.exploded ? 'off' : vehicleHeadlightMode(v, this.dayHours, elapsedSec);
+    if (mesh.userData.headMode === mode) return;
+    mesh.userData.headMode = mode;
+    const lens = HEADLIGHT_MODE_LOOK[mode].lens;
+    for (const m of (mesh.userData.headlights as THREE.Mesh[] | undefined) ?? []) {
+      m.visible = lens > 0;
+      (m.material as THREE.MeshBasicMaterial).opacity = lens;
+    }
+  }
+
+  /**
+   * サイレン灯・損傷マーカー更新
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param elapsedSec ワールド経過秒
+   * @description サイレン点滅色と発煙/炎上マーカーの可視性・色を更新する。
+   */
+  private updateVehicleSirenAndMarker(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    elapsedSec: number,
+  ): void {
+    const sirenLights = mesh.userData.sirenLights as THREE.Mesh[] | undefined;
+    if (sirenLights && sirenLights.length > 0) {
+      const wasActive = mesh.userData.lastSirenActive as boolean | undefined;
+      if (v.sirenActive || wasActive !== false) {
+        mesh.userData.lastSirenActive = v.sirenActive;
+        // 日本式の赤一色（点滅式は左右交互ダブルフラッシュ、回転式は光束が回りカメラ側を向くとフレア）と路面照射
+        updateSirenVfx(
+          sirenLights,
+          mesh.userData.sirenGroundWash as THREE.Mesh | undefined,
+          mesh.rotation.y,
+          elapsedSec,
+          v.sirenActive,
+          this.enableHeadlights,
+        );
+      }
+    }
+
+    const dmgMesh = mesh.userData.damageMarker as THREE.Mesh | undefined;
+    if (!dmgMesh) return;
+    dmgMesh.visible = false;
+  }
+
+  /**
+   * 運転席ドア開閉アニメーション更新
+   * @param mesh 車両グループメッシュ
+   * @param doorTimer ドア開閉タイマー
+   * @description 4段階ステップ量子化によるドア開閉角度を適用する。
+   */
+  private updateVehicleDriverDoor(mesh: THREE.Group, doorTimer: number): void {
+    const doorPivot = mesh.userData.driverDoor as THREE.Group | undefined;
+    if (!doorPivot) return;
+    if (doorTimer <= 0) {
+      doorPivot.rotation.y = 0;
+      return;
+    }
+    const ratio = Math.min(1, doorTimer / 0.4);
+    const step = Math.ceil(Math.sin(ratio * Math.PI) * 4) / 4;
+    doorPivot.rotation.y = step * (Math.PI / 3);
+  }
+
+  /**
+   * 車両スキッド時タイヤ煙発生
+   * @param v 車両エンティティ
+   * @param world ワールド状態
+   * @description スキッド中の後輪位置から一定距離ごとにタイヤスモークを生成する。
+   */
+  private emitVehicleTireSmoke(
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    world: WorldState,
+  ): void {
+    if (v.exploded || !v.skidding) return;
+    const last = this.lastSkidPos.get(v.id);
+    const dist = last ? Math.hypot(v.x - last.x, v.y - last.y) : Infinity;
+    if (dist < 0.65) return;
+
+    this.lastSkidPos.set(v.id, { x: v.x, y: v.y });
+    if (world.getTileAtWorld(v.x, v.y) === TileType.PARK) return;
+
+    const spec = VEHICLES[v.category];
+    const rearOffset = -spec.lengthMeters * 0.34;
+    const trackHalf = spec.widthMeters * 0.36;
+    const cosA = Math.cos(v.angle);
+    const sinA = Math.sin(v.angle);
+    const rx = v.x + cosA * rearOffset;
+    const ry = v.y + sinA * rearOffset;
+
+    this.spawnTireSmoke(rx - sinA * trackHalf, ry + cosA * trackHalf, v.z);
+    this.spawnTireSmoke(rx + sinA * trackHalf, ry - cosA * trackHalf, v.z);
+  }
+
+  /**
+   * 山手線環状列車同期
+   * @param world ワールド状態
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   * @description 稼働中の環状列車の位置と向きを更新する（範囲外は非表示）。
+   */
+  syncTrain(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
+    const train = world.getRailVehicle();
+    if (!train?.active) return;
+    if (isOutOfRenderRange(train.x, train.y, camX, camY, hasCam)) {
+      if (this.trainGroup) this.trainGroup.visible = false;
+      return;
+    }
+    if (!this.trainGroup) {
+      this.trainGroup = this.createVehicleStack('train');
+      this.group.add(this.trainGroup);
+    }
+    this.upgradeVehicleToSpriteStack(this.trainGroup, 'train');
+    this.trainGroup.visible = true;
+    const trGroundZ = world.getGroundElevationAt(train.x, train.y);
+    this.trainGroup.position.set(train.x, trGroundZ + 0.4, train.y);
+    this.trainGroup.rotation.y = -train.angle;
+  }
+
+  /**
+   * タイヤ煙パーティクル GPU 時間更新
+   * @param dt 経過時間（秒）
+   * @description 経過時間を GPU シェーダ uniform へ渡す（毎フレームの CPU ループ・行列転送ゼロ）。
+   */
+  updateTireSmokes(dt: number): void {
+    this.smokeElapsed += dt;
+    this.smokeMat.uniforms.uTime.value = this.smokeElapsed;
+  }
+
+  /**
+   * タイヤ白煙生成
+   *
+   * ドリフトや急ブレーキ中のタイヤ位置に GPU インスタンスリングバッファへ白煙を登録する。
+   * メッシュ・マテリアル生成や GC スパイクを完全に排除するため。
+   * @param x ワールド X 座標
+   * @param y ワールド Y 座標
+   * @param groundZ 路面標高（m）
+   */
+  private spawnTireSmoke(x: number, y: number, groundZ: number): void {
+    const i = this.smokeCursor;
+    this.smokeCursor = (this.smokeCursor + 1) % MAX_TIRE_SMOKES;
+    const i3 = i * 3;
+    const i2 = i * 2;
+    this.smokeOrigins[i3] = x;
+    this.smokeOrigins[i3 + 1] = groundZ + RENDER_LAYERS.VFX.yOffset;
+    this.smokeOrigins[i3 + 2] = y;
+    this.smokeTimings[i2] = this.smokeElapsed;
+    this.smokeTimings[i2 + 1] = 0.35;
+    this.smokeOriginAttr.needsUpdate = true;
+    this.smokeTimingAttr.needsUpdate = true;
+  }
+
+  /**
+   * アクティブタイヤ煙数取得
+   *
+   * 現在表示中のタイヤ煙インスタンス数を返す。
+   * テストでのドリフト煙発生検証やデバッグ監視のため。
+   * @returns アクティブなタイヤ煙の数
+   */
+  getActiveSmokeCount(): number {
+    let count = 0;
+    for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
+      const spawnTime = this.smokeTimings[i * 2];
+      const maxTtl = this.smokeTimings[i * 2 + 1];
+      if (spawnTime >= 0 && this.smokeElapsed - spawnTime < maxTtl) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * 車両ドア開度取得
+   *
+   * 指定車両の運転席ドアピボットの現在の Y 軸回転角（ラジアン）を返す。
+   * 乗り降り時のドア開閉アニメーションをテストから検証するため。
+   * @param vehicleId 車両識別子
+   * @returns ドア回転角度（ラジアン）
+   */
+  getVehicleDoorAngle(vehicleId: string): number {
+    const mesh = this.vehicleMeshes.get(vehicleId);
+    const doorPivot = mesh?.userData.driverDoor as THREE.Group | undefined;
+    return doorPivot ? doorPivot.rotation.y : 0;
+  }
+
+  /**
+   * 管理中の全車両メッシュグループを収集する。
+   * @returns 車両メッシュグループ配列
+   */
+  collectOwnedGroups(): THREE.Group[] {
+    return [...this.vehicleMeshes.values()];
+  }
+
+  /**
+   * 管理中の全車両影メッシュを収集する。
+   * @returns 車両影メッシュ配列
+   */
+  collectOwnedShadows(): THREE.Mesh[] {
+    return [...this.vehicleShadows.values()];
+  }
+
+  /**
+   * タイヤ煙リソースと車両・影マップを破棄・クリアする。
+   */
+  disposeResources(): void {
+    this.smokeMesh.geometry.dispose();
+    this.smokeMat.dispose();
+    this.vehicleMeshes.clear();
+    this.vehicleShadows.clear();
+  }
+}

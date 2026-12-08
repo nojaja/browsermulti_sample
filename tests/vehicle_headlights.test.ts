@@ -72,7 +72,9 @@ describe('ヘッドライトの点灯状態（visual_update_daytime_tokyo_spec �
 });
 
 describe('ヘッドライトの点灯状態の配線（§10.4）', () => {
-  const ssr = fs.readFileSync('src/engine/SpriteStackRenderer.ts', 'utf8');
+  const ssr =
+    fs.readFileSync('src/engine/SpriteStackRenderer.ts', 'utf8') +
+    fs.readFileSync('src/engine/renderer/VehicleStackVisuals.ts', 'utf8');
   const game = fs.readFileSync('src/app/GameApp.ts', 'utf8');
 
   it('前照灯の円錐（光条のボリューム）は作らず、前照灯の発光を点灯状態で変える', () => {
