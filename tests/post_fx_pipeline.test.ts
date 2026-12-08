@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { COLOR_GRADE_LUT_SIZE, SHOCK_DURATION_SEC } from '../src/engine/PostFxGrade';
+import { buildColorGradeLut, COLOR_GRADE_LUT_SIZE, SHOCK_DURATION_SEC } from '../src/engine/PostFxGrade';
 import {
   createPostFxPipeline,
   isPostFxSupported,
@@ -146,6 +146,40 @@ describe('PostFxPipeline（オフスクリーン描画 + ユーバーパス）',
     expect(tex.image.data).toBe(data);
     expect(tex.version).toBeGreaterThan(version);
     expect(data[100] !== before || data[101] !== before).toBe(true);
+  });
+
+  it('時間帯の補間（§10.1）: 2 つの時間帯の LUT を混ぜて中身だけ書き換え、割合が変わらなければ書き換えない', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
+    const tex = fx.getUberMaterial().uniforms.tLut.value as THREE.DataTexture;
+    const noon = buildColorGradeLut('noon');
+    const night = buildColorGradeLut('night');
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 0.5 });
+    expect(fx.getUberMaterial().uniforms.tLut.value).toBe(tex);
+    for (const i of [0, 4, 100, 4001, 13000]) {
+      expect(Math.abs(tex.image.data[i] - (noon[i] + night[i]) / 2)).toBeLessThanOrEqual(1);
+    }
+    const version = tex.version;
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 0.5 });
+    expect(tex.version).toBe(version);
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 1 });
+    expect(tex.version).toBeGreaterThan(version);
+    expect(Array.from(tex.image.data.subarray(0, 64))).toEqual(Array.from(night.subarray(0, 64)));
+  });
+
+  it('夜の色調と露出（§10.11）: 露出とガンマを uniform に入れ、LUT の前で露出を掛けてべき乗する（既定 1, 1）', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'night');
+    const m = fx.getUberMaterial();
+    const tone = m.uniforms.uNightTone.value as THREE.Vector2;
+    expect(tone.x).toBe(1);
+    expect(tone.y).toBe(1);
+    fx.setNightTone(1.35, 0.8);
+    expect(m.uniforms.uNightTone.value).toBe(tone);
+    expect(tone.x).toBeCloseTo(1.35, 9);
+    expect(tone.y).toBeCloseTo(0.8, 9);
+    expect(m.fragmentShader).toContain('uniform vec2 uNightTone;');
+    const pow = m.fragmentShader.indexOf('pow(max(color * uNightTone.x');
+    expect(pow).toBeGreaterThan(0);
+    expect(pow).toBeLessThan(m.fragmentShader.indexOf('applyLut(color)'));
   });
 
   it('爆発の衝撃: 発生位置を画面座標へ写し、持続時間で 0 に戻る（0 のときシェーダは分岐しない）', () => {

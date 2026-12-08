@@ -4,7 +4,7 @@
  * 陸屋根の屋上（縁の少し内側）と、地上の道路の歩道の中央を候補にする。
  */
 
-import type { CrowRoost } from '../vfx/crows';
+import type { CrowPerchFn, CrowRoost } from '../vfx/crows';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { hasFlatRoof } from './rooftopPlan';
 import { roofTopZ } from './roofRings';
@@ -67,6 +67,20 @@ export function collectCrowRoostCandidates(
   }
   if (!area) return out;
   return out.filter((c) => c.x >= area.minX && c.x <= area.maxX && c.y >= area.minY && c.y <= area.maxY);
+}
+
+/**
+ * 1 羽ずつの止まる面の高さを求める関数を作る（歩道なら歩道面 + CROW_SIDEWALK_LIFT = 点字ブロックの上、それ以外は地面 + 浮かせる高さ）
+ * @param groundAt 地面（車道）の高さ
+ * @param surfaces 歩道の判定
+ * @param surfaces.isSidewalk 歩道か
+ * @returns 止まる面の高さ
+ */
+export function createCrowPerchFn(
+  groundAt: (x: number, y: number) => number,
+  surfaces: Pick<CrowGapSurfaces, 'isSidewalk'>,
+): CrowPerchFn {
+  return (x, y) => groundAt(x, y) + (surfaces.isSidewalk(x, y) ? SIDEWALK_TOP + CROW_SIDEWALK_LIFT : GAP_LIFT);
 }
 
 /** ビルの間の止まり場を探す格子の間隔 [m] */

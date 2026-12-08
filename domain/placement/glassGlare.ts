@@ -1,4 +1,4 @@
-import { buildingShadowCasters, SHADOW_DIR, SHADOW_LENGTH_PER_METER } from './projectedShadow';
+import { buildingShadowCasters, type ShadowSunLike } from './projectedShadow';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingFloors } from './roofRings';
 
@@ -6,8 +6,9 @@ import { buildingFloors } from './roofRings';
  * 窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3）
  *
  * オフィス・高層（10 階以上）の建物の、太陽側の壁面のガラスが日光を鏡のように反射して、壁の前の路面に落とす明るいパッチ。
- * 太陽光の水平成分（SHADOW_DIR）を壁面で鏡映した向きへ、高さ × SHADOW_LENGTH_PER_METER の距離に落ちる
+ * 太陽光の水平成分（影の向き）を壁面で鏡映した向きへ、高さ × 影の長さの距離に落ちる
  * （投影影と同じ太陽の仰角）。階ごとの窓の帯を 1 枚の平行四辺形にし、階の境目（腰壁・梁）は暗いままにして縞を作る。
+ * 時刻で太陽が動くため、全ての壁の帯を作り、落ちる位置と光るかどうかは描画時に今の太陽で決める（§10.6）。
  */
 
 /** 照り返しを落とす高層の最低階数 */
@@ -17,8 +18,9 @@ export const GLARE_MAX_FLOORS = 6;
 /** 階の高さに対する窓の帯の下端・上端の割合（腰壁と梁の部分は照り返さない） */
 export const GLARE_WINDOW_FROM = 0.25;
 export const GLARE_WINDOW_TO = 0.85;
-/** 太陽側の壁とみなす、壁の外向き法線と太陽の水平方向の内積の下限 */
+/** 太陽側の壁とみなす、壁の外向き法線と太陽の水平方向の内積（この間で 0 → 1 に滑らかに光る） */
 export const GLARE_MIN_FACING = 0.25;
+export const GLARE_FULL_FACING = 0.45;
 /** 照り返しの不透明度の範囲（建物ごとに決定論的に選ぶ） */
 export const GLARE_OPACITY_MIN = 0.06;
 export const GLARE_OPACITY_MAX = 0.1;
@@ -33,14 +35,63 @@ const GLARE_MIN_WALL = 2;
 
 type Vec2 = [number, number];
 
-/** 照り返しの平行四辺形 1 枚 */
+/** 照り返しの帯 1 枚（壁 1 面の 1 階分。落ちる位置は太陽で決まる） */
 export interface GlassGlareQuad {
-  /** 4 隅（壁側 2 点 → 遠い側 2 点の順。ワールド XY） */
-  corners: [Vec2, Vec2, Vec2, Vec2];
+  /** 壁の上の 2 点（柱を除いた壁の両端。ワールド XY） */
+  wall: [Vec2, Vec2];
+  /** 窓の帯の下端・上端の高さ（地面から）[m] */
+  z0: number;
+  z1: number;
+  /** 壁の外向きの単位法線 */
+  normal: Vec2;
   /** 壁側の縁の不透明度 */
   opacity: number;
   /** 遠い側の縁の不透明度 */
   farOpacity: number;
+}
+
+/**
+ * 0〜1 のなめらかな段差（GLSL と同じ）
+ * @param e0 0 になる値
+ * @param e1 1 になる値
+ * @param x 値
+ * @returns 0〜1
+ */
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * 太陽側の壁だけ光らせる係数（影の向き d と外向き法線 n の内積 -d·n が 0.25 → 0.45 で 0 → 1。シェーダと同じ式）
+ * @param normal 外向き法線
+ * @param sun 今の太陽（影の向き）
+ * @returns 0〜1
+ */
+export function glassGlareFacing(normal: Readonly<Vec2>, sun: ShadowSunLike): number {
+  return smoothstep(GLARE_MIN_FACING, GLARE_FULL_FACING, -(sun.dirX * normal[0] + sun.dirY * normal[1]));
+}
+
+/**
+ * 帯の 4 隅（壁側 2 点 → 遠い側 2 点）。影の向きを壁で鏡映した向きへ、高さ × 影の長さだけずらす（シェーダと同じ式）
+ * @param q 帯
+ * @param sun 今の太陽
+ * @returns 4 隅
+ */
+export function glassGlareCorners(q: GlassGlareQuad, sun: ShadowSunLike): Array<[number, number]> {
+  const n = q.normal;
+  const dn = sun.dirX * n[0] + sun.dirY * n[1];
+  const rx = sun.dirX - 2 * dn * n[0];
+  const ry = sun.dirY - 2 * dn * n[1];
+  const l0 = q.z0 * sun.lengthPerMeter;
+  const l1 = q.z1 * sun.lengthPerMeter;
+  const [a, b] = q.wall;
+  return [
+    [a[0] + rx * l0, a[1] + ry * l0],
+    [b[0] + rx * l0, b[1] + ry * l0],
+    [b[0] + rx * l1, b[1] + ry * l1],
+    [a[0] + rx * l1, a[1] + ry * l1],
+  ];
 }
 
 /**
@@ -153,41 +204,23 @@ function pushWallGlare(
   const uy = (b[1] - a[1]) / len;
   const a2: Vec2 = [a[0] + ux * GLARE_CORNER_INSET, a[1] + uy * GLARE_CORNER_INSET];
   const b2: Vec2 = [b[0] - ux * GLARE_CORNER_INSET, b[1] - uy * GLARE_CORNER_INSET];
-  // 太陽光の水平の向き（SHADOW_DIR）を壁面で鏡映する
-  const dn = SHADOW_DIR.x * n[0] + SHADOW_DIR.y * n[1];
-  const rx = SHADOW_DIR.x - 2 * dn * n[0];
-  const ry = SHADOW_DIR.y - 2 * dn * n[1];
   for (let k = 0; k < bands.length; k++) {
     const [z0, z1] = bands[k];
-    const l0 = z0 * SHADOW_LENGTH_PER_METER;
-    const l1 = z1 * SHADOW_LENGTH_PER_METER;
     const near = opacity * floorFade(k, bands.length);
-    out.push({
-      corners: [
-        [a2[0] + rx * l0, a2[1] + ry * l0],
-        [b2[0] + rx * l0, b2[1] + ry * l0],
-        [b2[0] + rx * l1, b2[1] + ry * l1],
-        [a2[0] + rx * l1, a2[1] + ry * l1],
-      ],
-      opacity: near,
-      farOpacity: near * GLARE_FAR_FADE,
-    });
+    out.push({ wall: [a2, b2], z0, z1, normal: [n[0], n[1]], opacity: near, farOpacity: near * GLARE_FAR_FADE });
   }
 }
 
 /**
- * 建物の照り返しの平行四辺形（太陽側の壁ごと・階ごと）
+ * 建物の照り返しの帯（全ての壁・階ごと。光る壁と落ちる位置は描画時に今の太陽で決める）
  * @param b 建物記述子
- * @returns 平行四辺形の列（対象外の建物は空）
+ * @returns 帯の列（対象外の建物は空）
  */
 export function planGlassGlare(b: ProceduralBuildingDescriptor): GlassGlareQuad[] {
   if (!isGlassGlareBuilding(b)) return [];
   const bands = glassGlareWindowBands(b);
   if (bands.length === 0) return [];
   const opacity = glassGlareOpacity(b);
-  // 太陽の水平の向き（影と逆。南東）
-  const sx = -SHADOW_DIR.x;
-  const sy = -SHADOW_DIR.y;
   const out: GlassGlareQuad[] = [];
   for (const caster of buildingShadowCasters(b)) {
     const poly = caster.polygon;
@@ -196,7 +229,7 @@ export function planGlassGlare(b: ProceduralBuildingDescriptor): GlassGlareQuad[
       const a = poly[i];
       const e = poly[(i + 1) % poly.length];
       const n = outwardNormal(a, e, c);
-      if (!n || n[0] * sx + n[1] * sy < GLARE_MIN_FACING) continue;
+      if (!n) continue;
       pushWallGlare(a, e, n, bands, opacity, out);
     }
   }

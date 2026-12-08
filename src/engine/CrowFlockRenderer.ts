@@ -12,6 +12,7 @@ import {
   CROW_FLAP_HZ,
   CROW_FLOCK_MAX,
   type CrowFlock,
+  type CrowPerchFn,
   type CrowPose,
   type CrowRoost,
   type CrowThreat,
@@ -19,9 +20,13 @@ import {
   crowBirdPose,
   crowShadowOffset,
   type FindCrowThreat,
+  hideCrowFlocks,
   selectCrowRoosts,
+  settleCrowFlock,
   updateCrowFlock,
+  wakeCrowFlocks,
 } from '../../domain/vfx/crows';
+import { getLiveSun } from '../map/SunShadow';
 
 /** 群れの数（止まり場の数） */
 export const CROW_FLOCK_COUNT = 16;
@@ -46,7 +51,7 @@ const SHADOW_LIFT = 0.06;
  * @param ry 半径 Y
  * @returns 中なら true
  */
-function inEllipse(x: number, y: number, cx: number, cy: number, rx: number, ry: number): boolean {
+export function inEllipse(x: number, y: number, cx: number, cy: number, rx: number, ry: number): boolean {
   const dx = (x - cx) / rx;
   const dy = (y - cy) / ry;
   return dx * dx + dy * dy <= 1;
@@ -208,15 +213,23 @@ export class CrowFlockRenderer {
   private readonly dummy = new THREE.Object3D();
   private readonly find: FindCrowThreat;
   private source: CrowActorSource | null = null;
+  /** 群れごとに、羽を止まらせた止まり場の番号（-1 = まだ。止まり場が変わったら求め直す） */
+  private readonly settledRoost: Int32Array;
+  private readonly perchAt: CrowPerchFn | null;
   private time = 0;
+  /** 前のフレームで出る時間だったか（null = まだ更新していない） */
+  private wasActive: boolean | null = null;
 
   /**
    * @param candidates 止まり場の候補
    * @param seed 乱数の種（マップごとに決まる値）
+   * @param perchAt 1 羽ずつの止まる面の高さ（省略時は群れ全体が止まり場の高さに止まる）
    */
-  constructor(candidates: readonly CrowRoost[], seed: number) {
+  constructor(candidates: readonly CrowRoost[], seed: number, perchAt?: CrowPerchFn) {
     this.roosts = selectCrowRoosts(candidates, CROW_FLOCK_COUNT, seed);
     this.flocks = createCrowFlocks(this.roosts, seed);
+    this.settledRoost = new Int32Array(this.flocks.length).fill(-1);
+    this.perchAt = perchAt ?? null;
     this.rand = mulberry32(seed ^ 0x7a11);
     const capacity = Math.max(1, this.roosts.length * CROW_FLOCK_MAX);
     const geo = createCrowGeometry();
@@ -262,24 +275,38 @@ export class CrowFlockRenderer {
   }
 
   /**
+   * 時間帯の切り替え（時間外で始まれば画面外に、時間に入れば 0〜3 秒で現れる。§9.1）
+   * @param active 出る時間か
+   */
+  private applyActivity(active: boolean): void {
+    if (this.wasActive === null && !active) hideCrowFlocks(this.flocks);
+    else if (this.wasActive === false && active) wakeCrowFlocks(this.flocks, this.rand);
+    this.wasActive = active;
+  }
+
+  /**
    * 1 フレーム進めて描画用の行列を書く
    * @param dt 経過時間 [s]
    * @param source 車両・人物の位置
+   * @param active 出る時間か（§9.1。午前。省略時は常に出る）
    */
-  update(dt: number, source: CrowActorSource): void {
+  update(dt: number, source: CrowActorSource, active = true): void {
     this.source = source;
     this.time += dt;
     this.timeUniform.value = this.time;
+    this.applyActivity(active);
     let birds = 0;
     let shadows = 0;
-    for (const flock of this.flocks) {
-      updateCrowFlock(flock, this.roosts, this.find, dt, this.rand, this.scratch);
+    for (let f = 0; f < this.flocks.length; f++) {
+      const flock = this.flocks[f];
+      updateCrowFlock(flock, this.roosts, this.find, dt, this.rand, this.scratch, active);
       const roost = this.roosts[flock.roost];
+      this.settleIfMoved(f, flock, roost);
       for (const bird of flock.birds) {
         if (!crowBirdPose(flock, bird, roost, this.time, this.pose)) continue;
         this.writeInstance(this.birdMesh, this.birdAnim, birds++, this.pose.x, this.pose.z, this.pose.y, bird.phase);
         if (!this.pose.flying) continue;
-        const off = crowShadowOffset(this.pose.heightAboveGround, this.scratch);
+        const off = crowShadowOffset(this.pose.heightAboveGround, this.scratch, getLiveSun());
         const sx = this.pose.x + off.x;
         const sy = this.pose.y + off.y;
         this.writeInstance(
@@ -295,6 +322,18 @@ export class CrowFlockRenderer {
     }
     this.finish(this.birdMesh, this.birdAnim, birds);
     this.finish(this.shadowMesh, this.shadowAnim, shadows);
+  }
+
+  /**
+   * 群れが別の止まり場に着いていたら、1 羽ずつ足元の面に止まらせる（止まり場が変わったときだけ）
+   * @param f 群れの番号
+   * @param flock 群れ
+   * @param roost 今の止まり場
+   */
+  private settleIfMoved(f: number, flock: CrowFlock, roost: CrowRoost | undefined): void {
+    if (!this.perchAt || !roost || this.settledRoost[f] === flock.roost) return;
+    settleCrowFlock(flock, roost, this.perchAt);
+    this.settledRoost[f] = flock.roost;
   }
 
   /**
@@ -338,9 +377,17 @@ export class CrowFlockRenderer {
 
   /** 破棄 */
   dispose(): void {
-    this.birdMesh.geometry.dispose();
-    this.shadowMesh.geometry.dispose();
-    (this.birdMesh.material as THREE.Material).dispose();
-    (this.shadowMesh.material as THREE.Material).dispose();
+    disposeBirdMeshes(this.birdMesh, this.shadowMesh);
+  }
+}
+
+/**
+ * 鳥の描画のメッシュ（ジオメトリとマテリアル）を破棄する
+ * @param meshes メッシュ
+ */
+export function disposeBirdMeshes(...meshes: THREE.Mesh[]): void {
+  for (const m of meshes) {
+    m.geometry.dispose();
+    (m.material as THREE.Material).dispose();
   }
 }

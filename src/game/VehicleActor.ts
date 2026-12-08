@@ -54,6 +54,8 @@ export abstract class VehicleActor extends WorldActor {
   isNpc?: boolean;
   aiControlMode?: AiControlMode;
   honking?: boolean;
+  /** ゲストが受け取った乗車中のフラグ（ヘッドライトの点灯に使う。visual_update_daytime_tokyo_spec §10.4） */
+  lightsOccupied?: boolean;
   antennaAngle?: number;
   jammedAccelerator?: boolean;
   hansyaId?: string;

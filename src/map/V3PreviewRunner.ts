@@ -214,7 +214,8 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     rig.update(dt, moveX, moveY);
     daylight?.updateHaze(rig.getHeight());
     worldLightTime += dt;
-    updateWorldLightUniforms(getWorldLightUniforms(), worldLightTime, 'noon');
+    // プレビューは昼固定（雲の影は最大の強さ）
+    updateWorldLightUniforms(getWorldLightUniforms(), worldLightTime, 1);
 
     const { x: camX, y: camY } = rig.getCenter();
     const camera = rig.getCamera();

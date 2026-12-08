@@ -1,3 +1,4 @@
+import type { StartTimeSetting } from '../../../domain/vfx/dayCycle';
 import type { MapId } from '../constants';
 
 export type GameMode = 'frag' | 'points' | 'tag';
@@ -13,6 +14,8 @@ export interface MatchConfig {
   timeLimitSec: number; // 0で無制限
   copsEnabled: boolean;
   maxWantedLevel: number;
+  /** 開始時間（ゲーム内の時計の始まり。省略時はなし = 昼固定。visual_update_daytime_tokyo_spec §10.1） */
+  startTime?: StartTimeSetting;
 }
 
 export interface CombatantState {

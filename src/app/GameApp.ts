@@ -8,11 +8,20 @@ const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 
 import QRCode from 'qrcode';
 import * as THREE from 'three';
-import { cloudShadeFactor, cloudStrengthForTimeOfDay } from '../../domain/placement/cloudShadow';
+import { cloudShadeFactor } from '../../domain/placement/cloudShadow';
 import type { ShadowField } from '../../domain/placement/projectedShadow';
 import { createStreetGroundFn } from '../../domain/placement/streetFront';
 import type { UnderDeckField } from '../../domain/road/viaductShade';
-import type { CrowRoost } from '../../domain/vfx/crows';
+import { isBirdActive } from '../../domain/vfx/birdSchedule';
+import type { CrowPerchFn, CrowRoost } from '../../domain/vfx/crows';
+import {
+  advanceDayClock,
+  DEFAULT_START_TIME,
+  normalizeStartTime,
+  type StartTimeSetting,
+  startClockHours,
+} from '../../domain/vfx/dayCycle';
+import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../../domain/vfx/nightTuning';
 import {
   AudioEngine,
   computeSpatialAttenuationAndPan,
@@ -23,6 +32,14 @@ import {
 import { CameraController, type CameraMode } from '../engine/CameraController';
 import { ChunkRenderer } from '../engine/ChunkRenderer';
 import { CrowFlockRenderer } from '../engine/CrowFlockRenderer';
+import {
+  applyDayLookSunLight,
+  applyDayLookToScene,
+  applyDayLookToShared,
+  computeDayLook,
+  createDayLook,
+  dayLookNightTone,
+} from '../engine/DayLook';
 import { configureGameToneMapping, setupDaylightScene } from '../engine/DaylightScene';
 import {
   type GraphicsFeatures,
@@ -40,9 +57,12 @@ import {
   type TimeOfDay,
   type TimeOfDayPalette,
 } from '../engine/LightingShadowSystem';
+import { PigeonFlockRenderer } from '../engine/PigeonFlockRenderer';
 import { computeShockStrength } from '../engine/PostFxGrade';
 import { createPostFxPipeline, type PostFxPipeline } from '../engine/PostFxPipeline';
+import { SearchlightRenderer } from '../engine/SearchlightRenderer';
 import { SpriteStackRenderer } from '../engine/SpriteStackRenderer';
+import { VehicleLightPoolRenderer } from '../engine/VehicleLightPoolRenderer';
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/VehicleMusic';
 import { type ExplosionClass, type MapId, PLAYER_COLORS, VEHICLES } from '../game/constants';
 import { KnockablePropSystem } from '../game/KnockablePropSystem';
@@ -61,7 +81,6 @@ import {
 } from '../input/InputManager';
 import { computeMouseAimAngle, computePointerNdc } from '../input/mouseAim';
 import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '../input/TouchOverlay';
-import { setGlassGlareTimeOfDay } from '../map/GlassGlareMesh';
 import { loadMapCatalog, loadV3MapProject, MAPS, TileType } from '../map/MapData';
 import { setV3AviationLightLook } from '../map/RooftopLayer';
 import {
@@ -74,6 +93,7 @@ import {
   type SeeThroughUniforms,
   updateSeeThroughUniforms,
 } from '../map/SeeThroughShader';
+import { setShadowSun } from '../map/SunShadow';
 import type { TrafficSignalLights } from '../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../map/V3RuntimeBridge';
 import { loadV3AssetManifest, populateV3SceneGroup, updateV3SceneCulling } from '../map/V3SceneBuilder';
@@ -94,6 +114,8 @@ import {
   formatSpectateBannerText,
   type LobbyMatchSettings,
   nextSpectateTargetId,
+  START_TIME_LABELS,
+  START_TIME_OPTIONS,
 } from '../net/LobbyState';
 import {
   applyInterpolatedSnapshot,
@@ -153,11 +175,12 @@ import {
   resolveVehicleHealthHud,
   ScoreHudManager,
 } from '../ui/ScoreHudController';
-import { computeScreenPointer, PlayerPointerOverlay, type ScreenPointer } from '../ui/ScreenPointer';
-import { WorldHudRenderer } from '../ui/WorldHudRenderer';
+import { computeScreenPointer, PlayerPointerOverlay, type ScreenPointer, unprojectToHeight } from '../ui/ScreenPointer';
+import { ORBIT_ARROW_HEIGHT, WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { parseAssetsManifest } from './AssetManifest';
 import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
+import { bindNightTuningSliders, buildNightTuningFieldsHtml, readNightTuning } from './NightTuningSettings';
 import type { HostLobbySettings } from './StorageService';
 import { StorageService } from './StorageService';
 
@@ -226,6 +249,17 @@ function buildMaxGuestOptionsHtml(initialMaxGuests: number): string {
 }
 
 /**
+ * 開始時間の選択肢のHTML（なし・朝・昼・夜。visual_update_daytime_tokyo_spec §10.1）
+ * @param initial 初期選択の開始時間
+ * @returns optionタグ群のHTML文字列
+ */
+function buildStartTimeOptionsHtml(initial: StartTimeSetting): string {
+  return START_TIME_OPTIONS.map(
+    (v) => `<option value="${v}" ${selectedAttr(initial === v)}>${START_TIME_LABELS[v]}</option>`,
+  ).join('');
+}
+
+/**
  * バフアイコンHTML生成
  * 1つのアクティブバフ項目をHTML要素へ整形する。
  * updateHud内のネストしたテンプレートリテラルを解消するために実装。
@@ -262,10 +296,16 @@ export class GameApp {
   private postFx: PostFxPipeline | null = null;
   /** 雲の流れ・葉の揺れの時刻 [秒]（各端末ローカル。visual_update_daytime_tokyo_spec §7） */
   private worldLightTime = 0;
-  /** 現在の時間帯（雲の影・照り返しは昼のみ） */
-  private worldLightTod: TimeOfDay = 'noon';
-  /** 現在の時間帯の雲の影の強さ（昼 1、夕方・夜 0） */
+  /** 現在の時間帯の雲の影・照り返しの強さ（昼 1、夕方・夜 0。時間帯の補間では途中の値） */
   private cloudStrength = 1;
+  /** ゲーム内の時計 [時]（null = 開始時間「なし」で昼固定。visual_update_daytime_tokyo_spec §10.1） */
+  private dayClockHours: number | null = null;
+  /** 試合の開始時間（試合の設定。ゲストはホストから受け取る。§10.1） */
+  private matchStartTime: StartTimeSetting = DEFAULT_START_TIME;
+  /** 今の時刻の見た目（パレット・強さ・太陽。使い回す。§10.1・§10.6） */
+  private readonly dayLook = createDayLook();
+  /** 時間帯ごとに切り替えるもの（ヘッドライト・旧タイル描画の窓）の今の時間帯 */
+  private dominantTod: TimeOfDay = 'noon';
   /**
    * 車両・人物の雲の影の明るさ係数（毎フレーム呼ばれるため、生成済みの関数を使い回す）
    * @param x ワールド X
@@ -291,10 +331,17 @@ export class GameApp {
   private spriteRenderer: SpriteStackRenderer | null = null;
   /** カラスの群れ（visual_update_daytime_tokyo_spec §9.1。無効なら null） */
   private crowRenderer: CrowFlockRenderer | null = null;
+  private pigeonRenderer: PigeonFlockRenderer | null = null;
   /** 日本の信号機の灯（シーンのワールドグループが持つ。Phase 7 フィードバック） */
   private signalLights: TrafficSignalLights | null = null;
   /** 車両で吹き飛ばせる配置物の描画（Phase 7 フィードバック） */
   knockableRenderer: KnockablePropRenderer | null = null;
+  /** ヘッドライト・テールランプの路面照射（visual_update_daytime_tokyo_spec §10.4。無効なら null） */
+  vehicleLightPools: VehicleLightPoolRenderer | null = null;
+  /** 警察ヘリのサーチライト（§10.5。無効なら null） */
+  searchlight: SearchlightRenderer | null = null;
+  /** 灯りの強さ（時間帯の補間から。昼 0。§10.2〜§10.5） */
+  private nightStrength = 0;
   /** 吹き飛ばせる配置物の当たりと動き（見た目だけなのでワールドに入れず、各クライアントで計算する） */
   private knockables: KnockablePropSystem | null = null;
   /**
@@ -1107,6 +1154,10 @@ export class GameApp {
           </select>
         </div>
         <div class="field">
+          <label>開始時間</label>
+          <select id="sel-start-time">${buildStartTimeOptionsHtml(normalizeStartTime(initial.startTime))}</select>
+        </div>
+        <div class="field">
           <label>勝利規定値</label>
           <input id="inp-target" type="number" value="${initial.targetValue}" min="0" step="1000" />
         </div>
@@ -1126,7 +1177,7 @@ export class GameApp {
    * オーバーレイ内の共通セレクト・入力要素からマッチ基本設定を取得する。
    * 設定読み取り処理を共通化し複雑度を下げるために実装。
    * @param ov ロビーオーバーレイ要素
-   * @returns マップ・モード・Bot数・制限時間・警察有無・目標値
+   * @returns マップ・モード・Bot数・制限時間・警察有無・目標値・開始時間
    */
   private readBaseSetupValues(ov: HTMLDivElement): {
     mapId: MapId;
@@ -1135,6 +1186,7 @@ export class GameApp {
     timeLimitSec: number;
     copsEnabled: boolean;
     targetValue: number;
+    startTime: StartTimeSetting;
   } {
     const mapId = (ov.querySelector('#sel-map') as HTMLSelectElement).value as MapId;
     const mode = (ov.querySelector('#sel-mode') as HTMLSelectElement).value as GameMode;
@@ -1142,7 +1194,8 @@ export class GameApp {
     const timeLimitSec = Number((ov.querySelector('#sel-time') as HTMLSelectElement).value);
     const copsEnabled = (ov.querySelector('#sel-cops') as HTMLSelectElement).value === '1';
     const targetValue = Number((ov.querySelector('#inp-target') as HTMLInputElement).value);
-    return { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue };
+    const startTime = normalizeStartTime((ov.querySelector('#sel-start-time') as HTMLSelectElement | null)?.value);
+    return { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue, startTime };
   }
 
   /**
@@ -1153,7 +1206,7 @@ export class GameApp {
    * @returns ロビー設定オブジェクト
    */
   private readHostLobbySettings(ov: HTMLDivElement): LobbyMatchSettings {
-    const { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue } = this.readBaseSetupValues(ov);
+    const { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue, startTime } = this.readBaseSetupValues(ov);
     const mapName = MAPS.find((m) => m.id === mapId)?.name ?? mapId;
     const maxGuests = Number((ov.querySelector(SEL_MAX_GUESTS) as HTMLSelectElement).value);
     const hostSpectator = (ov.querySelector(SEL_HOST_MODE) as HTMLSelectElement).value === '1';
@@ -1170,6 +1223,7 @@ export class GameApp {
       maxGuests,
       allowMidGameJoin,
       hostSpectator,
+      startTime,
     };
   }
 
@@ -1426,6 +1480,7 @@ export class GameApp {
         maxGuests: settings.maxGuests,
         hostSpectator: Boolean(settings.hostSpectator),
         allowMidGameJoin: Boolean(settings.allowMidGameJoin),
+        startTime: normalizeStartTime(settings.startTime),
       });
       for (const hs of this.hostSessions) {
         if (hs.session.eventChannel.readyState === 'open') {
@@ -1705,6 +1760,7 @@ export class GameApp {
       maxGuests: 5,
       hostSpectator: false,
       allowMidGameJoin: false,
+      startTime: DEFAULT_START_TIME,
     };
 
     const ov = this.createOverlay(this.buildLobbyOverlayHtml(isMultiplayerHost, initial, profile.name));
@@ -1722,7 +1778,7 @@ export class GameApp {
     }
 
     ov.querySelector('#btn-start-match')?.addEventListener('click', () => {
-      const { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue } = this.readBaseSetupValues(ov);
+      const { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue, startTime } = this.readBaseSetupValues(ov);
       const hostSpectator =
         isMultiplayerHost && (ov.querySelector(SEL_HOST_MODE) as HTMLSelectElement | null)?.value === '1';
       this.allowMidGameJoin =
@@ -1751,10 +1807,11 @@ export class GameApp {
           maxGuests,
           hostSpectator,
           allowMidGameJoin: this.allowMidGameJoin,
+          startTime,
         });
       }
       this.startMatchAsHost(
-        { mode, mapId, targetValue, timeLimitSec, copsEnabled, maxWantedLevel: 4 },
+        { mode, mapId, targetValue, timeLimitSec, copsEnabled, maxWantedLevel: 4, startTime },
         botCount,
         hostSpectator,
       );
@@ -2055,7 +2112,7 @@ export class GameApp {
 
   /**
    * 設定画面HTMLの構築
-   * 画質・操作方式・時間帯・カメラ・モバイル操作・音量の設定フォームHTMLを生成する。
+   * 画質・操作方式・カメラ・モバイル操作・音量の設定フォームHTMLを生成する（開始時間は試合の設定なので置かない）。
    * showSettingsScreenの認知的複雑度を10以下に抑えるために実装。
    * @param s 現在のユーザー設定オブジェクト
    * @returns 設定画面のHTML文字列
@@ -2063,7 +2120,6 @@ export class GameApp {
   private buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>): string {
     const curPreset = normalizeControlPreset(s.controlPreset, detectTouchDevice());
     const curTouchMode = normalizeTouchControlMode(s.touchControlMode);
-    const curTod = s.timeOfDay ?? 'noon';
     const curCamMode: CameraMode = s.cameraMode ?? 'classic';
     return `
       <h2 style="margin-bottom:12px">⚙️ 設定</h2>
@@ -2093,14 +2149,6 @@ export class GameApp {
           </select>
         </div>
         <div class="field">
-          <label>時間帯ライティング</label>
-          <select id="sel-tod">
-            <option value="noon" ${selectedAttr(curTod === 'noon')}>Noon（昼・標準）</option>
-            <option value="dusk" ${selectedAttr(curTod === 'dusk')}>Dusk（夕方・ライト点灯）</option>
-            <option value="night" ${selectedAttr(curTod === 'night')}>Night（夜・ヘッドライト）</option>
-          </select>
-        </div>
-        <div class="field">
           <label>カメラモード</label>
           <select id="sel-cam">
             <option value="aerial" ${selectedAttr(curCamMode === 'aerial')}>航空写真（斜め15°）</option>
@@ -2118,7 +2166,7 @@ export class GameApp {
         <div class="field">
           <label id="lbl-se-vol">SE（効果音）音量 (${Math.round(s.seVolume * 100)}%)</label>
           <input id="inp-se-vol" type="range" min="0" max="1" step="0.1" value="${s.seVolume}" />
-        </div>
+        </div>${buildNightTuningFieldsHtml(s.nightTuning ?? DEFAULT_NIGHT_TUNING)}
       </div>
       <div class="btn-stack">
         <button id="btn-save" class="btn btn-primary">保存して戻る</button>
@@ -2137,57 +2185,80 @@ export class GameApp {
   }
 
   /**
-   * 処理名: 時間帯ライティング即時反映
-   * 処理概要: シーン背景色・環境光・太陽光・チャンク建物窓・街灯・車両ヘッドライトを指定時間帯へ即座に切り替える。
-   * 実装理由: ゲーム中の設定画面で時間帯ライティングを変更した瞬間に見た目へ反映するため。
-   * @param tod 適用する時間帯（noon / dusk / night）
+   * 夜の見え方の調整を反映する（スライダーを動かした瞬間。時刻の見た目を強制的に反映し直す。visual_update_daytime_tokyo_spec §10.11）
+   * @param t 調整の倍率
    */
-  private applyTimeOfDay(tod: TimeOfDay): void {
-    const palette = getTimeOfDayPalette(tod);
-    this.currentPalette = palette;
-    if (this.scene) {
-      this.scene.background = new THREE.Color(palette.skyHex);
-      this.scene.environmentIntensity = palette.environmentIntensity;
-      if (this.scene.fog instanceof THREE.Fog) {
-        this.scene.fog.color.setHex(palette.fogHex);
-      } else {
-        this.scene.fog = new THREE.Fog(palette.fogHex, palette.fogNear, palette.fogFar);
-      }
-      this.updateHeightHaze();
+  private applyNightTuning(t: NightTuning): void {
+    Object.assign(this.dayLook.tuning, t);
+    if (this.scene) this.applyDayBlend(true);
+  }
+
+  /**
+   * 毎フレーム時計を進めて時間帯を反映する（開始時間「なし」なら何もしない）
+   * @param dt 経過した実時間 [s]
+   */
+  private updateDayCycle(dt: number): void {
+    if (this.dayClockHours === null) return;
+    this.dayClockHours = advanceDayClock(this.dayClockHours, dt);
+    this.applyDayBlend(false);
+  }
+
+  /**
+   * 処理名: 時間帯の反映
+   * 処理概要: 時計の時刻の見た目（DayLook）から、空・霧・環境光・太陽光・色調補正・航空障害灯・雲の影・照り返し・灯り・影の太陽を反映し、
+   * ヘッドライト・旧タイル描画の窓は強い方の時間帯へ切り替える。補間の割合が前回と同じなら太陽（影の向き・長さと光の位置）だけを動かす
+   * （visual_update_daytime_tokyo_spec §10.1・§10.6）。
+   * @param force 前回と同じでも反映するか
+   */
+  private applyDayBlend(force: boolean): void {
+    const look = this.dayLook;
+    // ヘッドライトの点灯状態は時刻で決める（§10.4）
+    this.spriteRenderer?.setDayHours(this.dayClockHours);
+    const changed = computeDayLook(this.dayClockHours, look);
+    if (!changed && !force) {
+      setShadowSun(look.sun);
+      applyDayLookSunLight(look, this.sunLight);
+      return;
     }
-    if (this.hemiLight) {
-      this.hemiLight.color.setHex(palette.ambientHex);
-      this.hemiLight.groundColor.setHex(palette.groundHex);
-      this.hemiLight.intensity = palette.ambientIntensity;
-    }
-    if (this.sunLight) {
-      this.sunLight.color.setHex(palette.sunHex);
-      this.sunLight.intensity = palette.sunIntensity;
-    }
-    this.spriteRenderer?.setTimeOfDay(tod);
-    this.chunkRenderer?.setTimeOfDay(tod);
-    this.applyAviationLightLook(palette);
-    this.postFx?.setTimeOfDay(tod);
-    this.setWorldLightTimeOfDay(tod);
-    if (this.renderer && this.scene && this.cameraCtrl) {
-      if (this.world) {
-        this.spriteRenderer?.sync(this.world, 0, this.localPlayerId);
-      }
-      this.renderScene();
+    this.currentPalette = look.palette;
+    applyDayLookToScene(look, { scene: this.scene, hemi: this.hemiLight, sun: this.sunLight });
+    if (this.scene) this.updateHeightHaze();
+    this.applyAviationLightLook(look.palette);
+    this.postFx?.setDayBlend(look.blend);
+    const tone = dayLookNightTone(look);
+    this.postFx?.setNightTone(tone.exposure, tone.gamma);
+    this.cloudStrength = look.cloudStrength;
+    // 夕方・夜の灯り（窓・ネオン・街灯。路面照射とサーチライトは毎フレームこの強さを使う。§10.2〜§10.5）
+    this.nightStrength = look.nightStrength;
+    applyDayLookToShared(look, { windowGlow: this.graphicsFeatures.windowGlow });
+    if (force || look.dominant !== this.dominantTod) {
+      this.dominantTod = look.dominant;
+      this.spriteRenderer?.setTimeOfDay(look.dominant);
+      this.chunkRenderer?.setTimeOfDay(look.dominant);
     }
   }
 
   /**
-   * カラスの群れを置く（visual_update_daytime_tokyo_spec §9.1。機能が無効・候補が無ければ置かない）
+   * カラス・ハトの群れを置く（visual_update_daytime_tokyo_spec §9.1・§9.5。機能が無効・候補が無ければ置かない）
    * @param worldGroup 止まり場の候補を持つワールドのグループ
    * @param seed マップの種
    */
   private mountCrows(worldGroup: THREE.Group, seed: number): void {
     const candidates = worldGroup.userData.crowRoostCandidates as CrowRoost[] | undefined;
-    if (!this.graphicsFeatures.crows || !this.scene || !candidates || candidates.length === 0) return;
-    this.crowRenderer?.dispose();
-    this.crowRenderer = new CrowFlockRenderer(candidates, seed);
-    this.scene.add(this.crowRenderer.group);
+    if (!this.scene || !candidates || candidates.length === 0) return;
+    const perchAt = worldGroup.userData.crowPerchAt as CrowPerchFn | undefined;
+    if (this.graphicsFeatures.crows) {
+      if (this.crowRenderer) this.scene.remove(this.crowRenderer.group);
+      this.crowRenderer?.dispose();
+      this.crowRenderer = new CrowFlockRenderer(candidates, seed, perchAt);
+      this.scene.add(this.crowRenderer.group);
+    }
+    if (this.graphicsFeatures.pigeons) {
+      if (this.pigeonRenderer) this.scene.remove(this.pigeonRenderer.group);
+      this.pigeonRenderer?.dispose();
+      this.pigeonRenderer = new PigeonFlockRenderer(candidates, seed, perchAt);
+      this.scene.add(this.pigeonRenderer.group);
+    }
   }
 
   /**
@@ -2231,10 +2302,11 @@ export class GameApp {
   private showSettingsScreen(onBack?: () => void): void {
     const s = this.storage.loadSettings();
     const ov = this.createOverlay(this.buildSettingsHtml(s));
+    const nightBase = s.nightTuning ?? DEFAULT_NIGHT_TUNING;
 
     /**
      * 処理名: 設定フォーム値の即時適用と保存
-     * 処理概要: 現在のフォーム値から画質・操作方式・モバイル操作・時間帯・カメラ・音量を即座に各システムへ反映し保存する。
+     * 処理概要: 現在のフォーム値から画質・操作方式・モバイル操作・カメラ・音量を即座に各システムへ反映し保存する。
      */
     const applyCurrentSettings = () => {
       const quality = (ov.querySelector('#sel-qual') as HTMLSelectElement).value as 'low' | 'medium' | 'high';
@@ -2242,20 +2314,19 @@ export class GameApp {
       const touchControlMode = normalizeTouchControlMode(
         (ov.querySelector('#sel-touch') as HTMLSelectElement).value as TouchControlMode,
       );
-      const timeOfDay = (ov.querySelector('#sel-tod') as HTMLSelectElement).value as TimeOfDay;
       const cameraMode = (ov.querySelector('#sel-cam') as HTMLSelectElement).value as CameraMode;
       const masterVolume = Number((ov.querySelector('#inp-vol') as HTMLInputElement).value);
       const bgmVolume = Number((ov.querySelector('#inp-bgm-vol') as HTMLInputElement).value);
       const seVolume = Number((ov.querySelector('#inp-se-vol') as HTMLInputElement).value);
       this.storage.saveSettings({
         ...this.storage.loadSettings(),
+        nightTuning: readNightTuning(ov, nightBase),
         quality,
         masterVolume,
         bgmVolume,
         seVolume,
         controlPreset,
         touchControlMode,
-        timeOfDay,
         cameraMode,
       });
       if (this.renderer) {
@@ -2264,7 +2335,6 @@ export class GameApp {
         this.postFx?.setSize();
       }
       this.cameraCtrl?.setMode(cameraMode);
-      this.spriteRenderer?.setCameraMode(cameraMode);
       this.input.setPreset(controlPreset);
       this.touchOverlay.setControlMode(touchControlMode);
       this.syncHotbarModeClass();
@@ -2273,7 +2343,6 @@ export class GameApp {
       this.audio.setVolume(masterVolume);
       this.audio.setBgmVolume(bgmVolume);
       this.audio.setSeVolume(seVolume);
-      this.applyTimeOfDay(timeOfDay);
     };
 
     /**
@@ -2294,8 +2363,13 @@ export class GameApp {
     bindRangeLabel('#inp-vol', '#lbl-master-vol', 'マスター音量');
     bindRangeLabel('#inp-bgm-vol', '#lbl-bgm-vol', 'BGM / ラジオ音量');
     bindRangeLabel('#inp-se-vol', '#lbl-se-vol', 'SE（効果音）音量');
+    // 夜の見え方は動かした瞬間に画面へ反映する（実際の画面を見て選ぶ。visual_update_daytime_tokyo_spec §10.11）
+    bindNightTuningSliders(ov, nightBase, (t) => {
+      this.applyNightTuning(t);
+      applyCurrentSettings();
+    });
 
-    ['#sel-qual', '#sel-ctrl', '#sel-touch', '#sel-tod', '#sel-cam'].forEach((sel) => {
+    ['#sel-qual', '#sel-ctrl', '#sel-touch', '#sel-cam'].forEach((sel) => {
       ov.querySelector(sel)?.addEventListener('change', applyCurrentSettings);
     });
 
@@ -2564,6 +2638,7 @@ export class GameApp {
     isSpectator = false,
   ): Promise<void> {
     await loadV3MapProject(config.mapId);
+    this.matchStartTime = config.startTime ?? DEFAULT_START_TIME;
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
     this.onGuestSettingsReceived = null;
@@ -2604,6 +2679,7 @@ export class GameApp {
   private async startMatchAsHost(config: MatchConfig, botCount: number, hostSpectator = false): Promise<void> {
     await loadV3MapProject(config.mapId);
     this.tryLockLandscapeOrientation();
+    this.matchStartTime = config.startTime ?? DEFAULT_START_TIME;
     this.lastMatchConfig = { ...config };
     this.lastBotCount = botCount;
     this.lastHostSpectator = hostSpectator;
@@ -2781,7 +2857,12 @@ export class GameApp {
     }
 
     const settings = this.storage.loadSettings();
-    const tod = settings.timeOfDay ?? 'noon';
+    // 時計を試合の開始時間の時刻へ（なしは昼固定）。生成時は強い方の時間帯で作り、最後に補間を反映する（§10.1）
+    this.dayClockHours = startClockHours(normalizeStartTime(this.matchStartTime));
+    Object.assign(this.dayLook.tuning, settings.nightTuning ?? DEFAULT_NIGHT_TUNING);
+    computeDayLook(this.dayClockHours, this.dayLook);
+    const tod = this.dayLook.dominant;
+    this.dominantTod = tod;
     const palette = getTimeOfDayPalette(tod);
     const maxDpr = QUALITY_MAX_DPR[settings.quality] ?? 2.0;
     const maxDecals = QUALITY_MAX_DECALS[settings.quality] ?? 2048;
@@ -2799,7 +2880,6 @@ export class GameApp {
     configureGameToneMapping(this.renderer);
     this.postFx = createPostFxPipeline(this.renderer, toPostFxOptions(this.graphicsFeatures), tod);
     this.worldLightTime = 0;
-    this.setWorldLightTimeOfDay(tod);
     this.container.appendChild(this.renderer.domElement);
     this.bindMouseInput(this.renderer.domElement);
 
@@ -2813,7 +2893,6 @@ export class GameApp {
 
     const v3Project = getCachedV3MapProject(world.map.id);
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals, toSpriteRendererOptions(this.graphicsFeatures));
-    this.spriteRenderer.setCameraMode(settings.cameraMode ?? 'classic');
     world.controlPreset = normalizeControlPreset(settings.controlPreset, detectTouchDevice());
     this.worldHudRenderer = new WorldHudRenderer();
     if (v3Project) {
@@ -2861,7 +2940,13 @@ export class GameApp {
       this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
     }
 
+    // 夕方・夜の路面照射・サーチライト（§10.4・§10.5。昼は描かない）
+    this.vehicleLightPools = this.graphicsFeatures.vehicleLightPools ? new VehicleLightPoolRenderer() : null;
+    this.searchlight = this.graphicsFeatures.searchlight ? new SearchlightRenderer() : null;
+    if (this.vehicleLightPools) this.scene.add(this.vehicleLightPools.group);
+    if (this.searchlight) this.scene.add(this.searchlight.group);
     this.cameraCtrl = new CameraController(viewW / Math.max(1, viewH), settings.cameraMode ?? 'classic');
+    this.applyDayBlend(true);
   }
 
   /**
@@ -3721,10 +3806,14 @@ export class GameApp {
     }
     this.updateHeightHaze();
     this.worldLightTime += rawDt;
-    updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.worldLightTod);
+    this.updateDayCycle(rawDt);
+    updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.cloudStrength);
     this.postFx?.update(rawDt, this.cameraCtrl.camera);
-    this.crowRenderer?.update(rawDt, this.crowActors);
+    // カラスは午前、ハトは昼〜夕方だけ（§9.1・§9.5）
+    this.crowRenderer?.update(rawDt, this.crowActors, isBirdActive('crow', this.dayClockHours));
+    this.pigeonRenderer?.update(rawDt, this.crowActors, isBirdActive('pigeon', this.dayClockHours));
     this.signalLights?.update(this.world.elapsedSec);
+    this.updateNightLights(local);
     // 配置物はホスト・ゲストとも手元の車両との当たりで動かす（同期しない）
     if (this.knockables) {
       this.knockables.step(rawDt, this.world.vehicles.values(), this.knockableHidden);
@@ -3735,14 +3824,28 @@ export class GameApp {
   }
 
   /**
-   * 動く光と影（雲の影・照り返し）を時間帯に合わせる（昼のみ有効。visual_update_daytime_tokyo_spec §7）
-   * @param tod 時間帯
+   * 車両の路面照射とサーチライトを置く（夕方・夜だけ。visual_update_daytime_tokyo_spec §10.4・§10.5）
+   * @param local 自機（観戦中は無し）
    */
-  private setWorldLightTimeOfDay(tod: TimeOfDay): void {
-    this.worldLightTod = tod;
-    this.cloudStrength = cloudStrengthForTimeOfDay(tod);
-    setGlassGlareTimeOfDay(tod);
-    updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, tod);
+  private updateNightLights(local: PlayerEntity | undefined): void {
+    if (!this.world || !this.cameraCtrl) return;
+    this.vehicleLightPools?.update(
+      this.world.vehicles.values(),
+      this.nightStrength,
+      this.cameraCtrl.getCenterX(),
+      this.cameraCtrl.getCenterY(),
+      this.dayClockHours,
+      this.world.elapsedSec,
+    );
+    // 信号機の灯りが照らす路面の光（§10.12）
+    this.signalLights?.setGlowStrength(this.nightStrength);
+    if (this.searchlight) {
+      if (local) {
+        this.searchlight.update(this.worldLightTime, local.x, local.y, local.z, local.wantedLevel, this.nightStrength);
+      } else {
+        this.searchlight.group.visible = false;
+      }
+    }
   }
 
   /**
@@ -3939,12 +4042,15 @@ export class GameApp {
   private readonly radarPlayersBuf: PlayerEntity[] = [];
   private pointerOverlay: PlayerPointerOverlay | null = null;
   private readonly pointerProjectTmp = new THREE.Vector3();
-  private readonly pointerTmp: ScreenPointer = { mode: 'far', x: 0, y: 0, angleRad: 0 };
+  private readonly pointerTmp: ScreenPointer = { mode: 'far', x: 0, y: 0, angleRad: 0, blend: 0 };
+  private readonly pointerEdgeTmp = new THREE.Vector3();
+  private readonly orbitIndicatorsBuf: RadarIndicator[] = [];
 
   /**
-   * 他プレイヤーを指す画面上の矢印を出す（同じ画面なら頭上の下向き矢印、画面に入る手前なら画面の端の矢印）
+   * 他プレイヤーを指す画面上の矢印を出す（同じ画面なら頭上の下向き矢印、画面に入る手前なら画面の端の矢印）。
+   * その手前（transition）は、自機の周りの矢印を画面の端の位置（矢印を描く高さの水平面）へ距離に合わせて動かす
    * @param indicators 他プレイヤーの方向
-   * @returns 画面の矢印で指さなかった（遠い）プレイヤーの方向（自機の周りの矢印で指す）
+   * @returns 画面の矢印で指さなかったプレイヤーの方向（自機の周りの矢印で指す。使い回しの配列）
    */
   private updatePlayerPointers(indicators: RadarIndicator[]): RadarIndicator[] {
     const overlay = this.pointerOverlay;
@@ -3952,18 +4058,36 @@ export class GameApp {
     if (!overlay || !camera || !this.world) return indicators;
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
-    const far: RadarIndicator[] = [];
+    const far = this.orbitIndicatorsBuf;
+    far.length = 0;
     overlay.begin();
     for (const ind of indicators) {
       const pl = this.world.players.get(ind.id);
       if (!pl) continue;
       const v = this.pointerProjectTmp.set(pl.x, pl.z + PLAYER_POINTER_HEAD_HEIGHT, pl.y).project(camera);
       const p = computeScreenPointer(v.x, v.y, v.z > 1, w, h, this.pointerTmp);
-      if (p.mode === 'far') far.push(ind);
+      if (p.mode === 'transition') this.setOrbitEdgeTarget(ind, p, w, h, camera);
+      if (p.mode === 'far' || p.mode === 'transition') far.push(ind);
       else overlay.push(ind.colorHex, p);
     }
     overlay.end();
     return far;
+  }
+
+  /**
+   * 自機の周りの矢印の移動先（画面の端の位置を、矢印を描く高さの水平面へ戻した点）を方向に書く
+   * @param ind 他プレイヤーの方向
+   * @param p 画面の端の位置と進み具合
+   * @param w 画面の幅 [px]
+   * @param h 画面の高さ [px]
+   * @param camera カメラ
+   */
+  private setOrbitEdgeTarget(ind: RadarIndicator, p: ScreenPointer, w: number, h: number, camera: THREE.Camera): void {
+    const out = this.pointerEdgeTmp;
+    if (!unprojectToHeight(camera, (p.x / w) * 2 - 1, 1 - (p.y / h) * 2, ORBIT_ARROW_HEIGHT, out)) return;
+    ind.edgeWorldX = out.x;
+    ind.edgeWorldY = out.z;
+    ind.edgeBlend = p.blend;
   }
   private readonly nameTagInputsBuf: Parameters<typeof computeNameTags>[1] = [];
   private readonly nameTagPool: Parameters<typeof computeNameTags>[1] = [];
@@ -4338,10 +4462,26 @@ export class GameApp {
   }
 }
 
+/** 破棄して null に戻す項目（WebGLRenderer は最後） */
+const DISPOSABLE_KEYS = [
+  'spriteRenderer',
+  'crowRenderer',
+  'pigeonRenderer',
+  'knockableRenderer',
+  'vehicleLightPools',
+  'searchlight',
+  'envRenderTarget',
+  'postFx',
+  'renderer',
+] as const;
+
 export interface ThreeResourceHolder {
   spriteRenderer: { dispose(): void } | null;
   crowRenderer?: { dispose(): void } | null;
+  pigeonRenderer?: { dispose(): void } | null;
   knockableRenderer?: { dispose(): void } | null;
+  vehicleLightPools?: { dispose(): void } | null;
+  searchlight?: { dispose(): void } | null;
   renderer: { dispose(): void } | null;
   envRenderTarget?: { dispose(): void } | null;
   postFx?: { dispose(): void } | null;
@@ -4355,29 +4495,9 @@ export interface ThreeResourceHolder {
  * @param target 解放対象のリソース保持オブジェクト
  */
 export function disposeThreeResources(target: ThreeResourceHolder): void {
-  if (target.spriteRenderer) {
-    target.spriteRenderer.dispose();
-    target.spriteRenderer = null;
-  }
-  if (target.crowRenderer) {
-    target.crowRenderer.dispose();
-    target.crowRenderer = null;
-  }
-  if (target.knockableRenderer) {
-    target.knockableRenderer.dispose();
-    target.knockableRenderer = null;
-  }
-  if (target.envRenderTarget) {
-    target.envRenderTarget.dispose();
-    target.envRenderTarget = null;
-  }
-  if (target.postFx) {
-    target.postFx.dispose();
-    target.postFx = null;
-  }
-  if (target.renderer) {
-    target.renderer.dispose();
-    target.renderer = null;
+  for (const key of DISPOSABLE_KEYS) {
+    target[key]?.dispose();
+    target[key] = null;
   }
   target.scene = null;
   target.v3WorldGroup = null;

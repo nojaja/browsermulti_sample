@@ -1,12 +1,21 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
+import {
+  aviationLightPositions,
+  ROOFTOP_SHADOW_OPACITY,
+  type RooftopShadow,
+  roofClipRect,
+} from '../domain/placement/rooftopMesh';
 import { planRooftop, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
 import { srgbHexToLinear } from '../domain/road/roadMarkings';
+import { FIXED_SUN } from '../domain/vfx/sunPath';
 import { getTimeOfDayPalette } from '../src/engine/LightingShadowSystem';
 import {
   AVIATION_BLINK_ON_SEC,
   AVIATION_BLINK_PERIOD_SEC,
+  AVIATION_GLARE_SCALE,
+  aviationBlinkLevel,
   createAviationLightsMesh,
   setAviationLightLook,
   setAviationLightTime,
@@ -16,7 +25,13 @@ import {
   buildProceduralRoofsMesh,
   ROOFTOP_WHITE_UV,
 } from '../src/map/ProceduralMeshBuilder';
-import type { RooftopOptions } from '../src/map/RooftopLayer';
+import { createBiomeLookup, type RooftopOptions } from '../src/map/RooftopLayer';
+import { getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
+import {
+  BUILDING_SHADOW_STENCIL_BIT,
+  buildRooftopShadowMesh,
+  getRooftopShadowMaterial,
+} from '../src/map/WorldShadowBuilder';
 import { readTestMapProject } from './helpers/testMaps';
 
 /**
@@ -126,6 +141,93 @@ describe('屋根メッシュへの屋上設備の結合（§5.0）', () => {
   });
 });
 
+describe('屋上の影メッシュ（§10.6）', () => {
+  afterEach(() => setShadowSun(FIXED_SUN));
+  const clip = roofClipRect(
+    [
+      [0, 0],
+      [30, 0],
+      [30, 20],
+      [0, 20],
+    ],
+    0.3,
+  );
+  const shadows: RooftopShadow[] = [
+    {
+      poly: [
+        [8, 8],
+        [12, 8],
+        [12, 11],
+        [8, 11],
+      ],
+      z: 10.05,
+      h: 3.5,
+      clip,
+    },
+  ];
+
+  it('柱の掃引（下端 + 上端 + 側面）の三角形に、shadowH・屋上の矩形（roofClip・roofAxis）を頂点ごとに持たせる', () => {
+    const mesh = buildRooftopShadowMesh(shadows) as THREE.Mesh;
+    expect(mesh.name).toBe('rooftopShadows');
+    const geo = mesh.geometry;
+    const n = 2 * 2 * 3 + 4 * 6;
+    expect(geo.getAttribute('position').count).toBe(n);
+    expect(geo.getAttribute('shadowH').count).toBe(n);
+    const rc = geo.getAttribute('roofClip');
+    const ax = geo.getAttribute('roofAxis');
+    expect([rc.itemSize, ax.itemSize]).toEqual([4, 2]);
+    expect([rc.getX(5), rc.getY(5), rc.getZ(5), rc.getW(5)]).toEqual(
+      [clip.cx, clip.cy, clip.hx, clip.hy].map(Math.fround),
+    );
+    expect([ax.getX(5), ax.getY(5)]).toEqual([clip.ux, clip.uy].map(Math.fround));
+    const pos = geo.getAttribute('position');
+    const sh = geo.getAttribute('shadowH');
+    for (let i = 0; i < n; i++) {
+      // 頂点は固定の太陽で投影した位置、高さは屋上面の 0.05m 上
+      expect(pos.getY(i)).toBeCloseTo(10.05, 4);
+      expect([0, 3.5]).toContain(sh.getX(i));
+    }
+    expect(mesh.material).toBe(getRooftopShadowMaterial());
+    expect(buildRooftopShadowMesh([])).toBeNull();
+  });
+
+  it('マテリアルは黒・不透明度 0.5 × 太陽の濃さ・建物の影と同じステンシルのビット', () => {
+    const mat = getRooftopShadowMaterial();
+    expect(mat.color.getHex()).toBe(0x000000);
+    expect(mat.opacity).toBeCloseTo(ROOFTOP_SHADOW_OPACITY, 9);
+    expect(mat.stencilWrite).toBe(true);
+    expect(mat.stencilRef).toBe(BUILDING_SHADOW_STENCIL_BIT);
+    setShadowSun({ ...FIXED_SUN, strength: 0.5 });
+    expect(mat.opacity).toBeCloseTo(0.25, 9);
+    setShadowSun({ ...FIXED_SUN, strength: 0 });
+    expect(mat.visible).toBe(false);
+  });
+
+  it('頂点シェーダで今の太陽へずらした後、屋上の矩形の中へ収める（共有 uniform）', () => {
+    const mat = getRooftopShadowMaterial();
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}',
+      fragmentShader: 'void main() {}',
+    };
+    mat.onBeforeCompile(shader as never, {} as never);
+    expect(shader.vertexShader).toContain('attribute vec4 roofClip;');
+    expect(shader.vertexShader).toContain('attribute vec2 roofAxis;');
+    expect(shader.vertexShader).toContain('uShadowDelta * shadowH');
+    expect(shader.vertexShader).toContain('clamp(');
+    expect(shader.uniforms.uShadowDelta).toBe(getSunShadowUniforms().uShadowDelta);
+  });
+
+  it('buildProceduralRoofsMesh は屋上の影を userData.rooftopShadows に渡し、屋根の三角形には入れない', () => {
+    const buildings = [building(100), building(150)];
+    const plans = buildings.map((b) => planRooftop(b)).filter((p): p is RooftopPlan => p !== null);
+    const rich = buildProceduralRoofsMesh(buildings, null, null, { plans, triangleBudget: 100000 });
+    const list = rich?.userData.rooftopShadows as RooftopShadow[];
+    expect(list.length).toBeGreaterThan(0);
+    expect(buildProceduralRoofsMesh(buildings, null, null)?.userData.rooftopShadows).toBeUndefined();
+  });
+});
+
 describe('航空障害灯（§5.3）', () => {
   const positions: Array<[number, number, number]> = [
     [0, 50, 0],
@@ -149,14 +251,31 @@ describe('航空障害灯（§5.3）', () => {
     expect(createAviationLightsMesh([], 1, 1)).toBeNull();
   });
 
-  it('点滅は毎分 40 回（1.5 秒周期、0.5 秒点灯）を頂点シェーダで計算する', () => {
-    expect(AVIATION_BLINK_PERIOD_SEC).toBe(1.5);
-    expect(AVIATION_BLINK_ON_SEC).toBe(0.5);
+  it('点滅は毎分 25 回（2.4 秒周期）でゆっくり立ち上がり・立ち下がる明るさを頂点シェーダで計算する', () => {
+    expect(AVIATION_BLINK_PERIOD_SEC).toBeCloseTo(2.4, 9);
+    expect(AVIATION_BLINK_ON_SEC).toBe(1);
+    // 経過時間 0 で点灯し切っている（時間を進めないエディタの 3D 簡易プレビューでも見える）
+    expect(aviationBlinkLevel(0)).toBe(1);
+    expect(aviationBlinkLevel(0.6)).toBe(1);
+    expect(aviationBlinkLevel(0.95)).toBeGreaterThan(0);
+    expect(aviationBlinkLevel(0.95)).toBeLessThan(1);
+    expect(aviationBlinkLevel(1.7)).toBe(0);
+    expect(aviationBlinkLevel(2.25)).toBeGreaterThan(0);
+    expect(aviationBlinkLevel(2.25)).toBeLessThan(1);
+    expect(aviationBlinkLevel(2.4 + 0.6)).toBeCloseTo(1, 9);
     const mat = createAviationLightsMesh(positions, 1, 1)?.material as THREE.ShaderMaterial;
-    expect(mat.vertexShader).toContain('mod(uTime, 1.50)');
+    expect(mat.vertexShader).toContain('mod(uTime + 0.30, 2.40)');
   });
 
-  it('時間帯で大きさ・強さを変え、昼は小さく弱い', () => {
+  it('グレア: 円板は灯の半径の 4 倍に広げ、芯・にじみ・4 方向の光条を 1 枚で描く', () => {
+    expect(AVIATION_GLARE_SCALE).toBe(4);
+    const mat = createAviationLightsMesh(positions, 1, 1)?.material as THREE.ShaderMaterial;
+    expect(mat.vertexShader).toContain(`uRadius * ${AVIATION_GLARE_SCALE.toFixed(1)}`);
+    expect(mat.fragmentShader).toContain('streak');
+    expect(mat.fragmentShader).toContain('halo');
+  });
+
+  it('大きさ・強さは時間帯で変えない（昼も夜と同じく点滅が見える）', () => {
     const mesh = createAviationLightsMesh(positions, 0.35, 0.55) as THREE.InstancedMesh;
     setAviationLightLook(mesh, 1, 1);
     setAviationLightTime(mesh, 12.5);
@@ -167,14 +286,14 @@ describe('航空障害灯（§5.3）', () => {
     const noon = getTimeOfDayPalette('noon');
     const dusk = getTimeOfDayPalette('dusk');
     const night = getTimeOfDayPalette('night');
-    expect([noon.aviationLightRadius, noon.aviationLightIntensity]).toEqual([0.35, 0.55]);
-    expect(dusk.aviationLightRadius).toBeGreaterThan(noon.aviationLightRadius);
-    expect(night.aviationLightIntensity).toBeGreaterThanOrEqual(dusk.aviationLightIntensity);
+    for (const p of [noon, dusk, night]) {
+      expect([p.aviationLightRadius, p.aviationLightIntensity]).toEqual([1, 1]);
+    }
   });
 });
 
 describe('populateV3SceneGroup の屋上（shibuya）', () => {
-  it('屋上設備を有効にしてもチャンクのメッシュ数は増えず、航空障害灯が 1 つの InstancedMesh で加わる', async () => {
+  it('屋上設備を有効にするとチャンクに屋上の影メッシュが 1 つずつ加わり（ほかは増えない）、航空障害灯が 1 つの InstancedMesh で加わる', async () => {
     const { populateV3SceneGroup } = await import('../src/map/V3SceneBuilder');
     const project = readTestMapProject('shibuya');
     /**
@@ -193,24 +312,44 @@ describe('populateV3SceneGroup の屋上（shibuya）', () => {
       let meshes = 0;
       let roofTris = 0;
       let lights = 0;
+      let rooftopShadows = 0;
+      let roofs = 0;
       group.traverse((o) => {
         if (o.name === 'aviationLights') {
           lights += (o as THREE.InstancedMesh).count;
           return;
         }
+        if (o.name === 'rooftopShadows') {
+          rooftopShadows++;
+          return;
+        }
+        if (o.name === 'proceduralRoofs') roofs++;
         if ((o as THREE.Mesh).isMesh) meshes++;
         if (o.name === 'proceduralRoofs') roofTris += triangles(o as THREE.Mesh);
       });
-      return { meshes, roofTris, lights, group };
+      return { meshes, roofTris, lights, group, rooftopShadows, roofs };
     }
     const off = await build();
     const on = await build({ equipment: true, triangleBudget: 6000, parapets: true, aviationLights: true });
     expect(on.meshes).toBe(off.meshes);
+    expect(off.rooftopShadows).toBe(0);
+    expect(on.rooftopShadows).toBeGreaterThan(0);
+    expect(on.rooftopShadows).toBeLessThanOrEqual(on.roofs);
     expect(on.roofTris).toBeGreaterThan(off.roofTris * 3);
     const low = await build({ equipment: true, triangleBudget: 2000, parapets: false, aviationLights: true });
     expect(low.meshes).toBe(off.meshes);
     expect(low.roofTris).toBeLessThan(on.roofTris);
     expect(on.lights).toBeGreaterThanOrEqual(4 * 4);
     expect(on.group.userData.aviationLights).toBeDefined();
+    // 35m 以上の建物とヘリポートのある建物（屋上の配置はバイオーム込みで描画と同じ）
+    const { buildPreviewSceneDescriptor } = await import('../src/map/V3RuntimeBridge');
+    const buildings = buildPreviewSceneDescriptor(project, { version: '1.0', items: {} }).proceduralEnv.buildings;
+    const biomeAt = createBiomeLookup(project);
+    const expected = buildings.flatMap((b) =>
+      aviationLightPositions(b, planRooftop(b, { biome: biomeAt(b.x, b.y) })),
+    ).length;
+    expect(on.lights).toBe(expected);
+    const heliLights = expected - buildings.flatMap((b) => aviationLightPositions(b)).length;
+    expect(heliLights).toBeGreaterThan(0);
   }, 240000);
 });

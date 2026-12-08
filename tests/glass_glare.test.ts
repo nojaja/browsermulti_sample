@@ -8,12 +8,27 @@ import {
   GLARE_TOP_FLOOR_FADE,
   GLARE_WINDOW_FROM,
   GLARE_WINDOW_TO,
+  type GlassGlareQuad,
+  glassGlareCorners,
+  glassGlareFacing,
   glassGlareWindowBands,
   isGlassGlareBuilding,
   planGlassGlare,
 } from '../domain/placement/glassGlare';
 import type { ProceduralBuildingDescriptor, ProceduralBuildingLayer } from '../domain/placement/proceduralStructures';
-import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../domain/placement/projectedShadow';
+import { SHADOW_DIR, SHADOW_LENGTH_PER_METER, type ShadowSunLike } from '../domain/placement/projectedShadow';
+import { FIXED_SUN, type SunState, sunStateAt } from '../domain/vfx/sunPath';
+
+/**
+ * 固定の太陽で光る帯（従来の太陽側の壁だけ）
+ * @param quads 帯
+ * @returns 光る帯と、その固定の太陽での 4 隅
+ */
+function litFixed(quads: GlassGlareQuad[]): Array<{ q: GlassGlareQuad; corners: Array<[number, number]> }> {
+  return quads
+    .filter((q) => glassGlareFacing(q.normal, FIXED_SUN) > 0)
+    .map((q) => ({ q, corners: glassGlareCorners(q, FIXED_SUN) }));
+}
 
 /**
  * 階数 floors の層（1 階 4m + 中層 3.2m）
@@ -79,12 +94,14 @@ describe('窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3�
     expect(glassGlareWindowBands(building('office_building', 3))).toHaveLength(3);
   });
 
-  it('太陽側（南東を向く東面・南面）の壁だけに、壁の前へ鏡映した向きで落ちる', () => {
+  it('全ての壁の帯を作り（時刻で光る壁が変わる。§10.6）、固定の太陽では南東を向く東面・南面だけが壁の前へ鏡映した向きで光る', () => {
     const quads = planGlassGlare(building('office_building', 4));
-    expect(quads).toHaveLength(2 * 4);
-    for (const q of quads) {
-      const cx = q.corners.reduce((s, p) => s + p[0], 0) / 4;
-      const cy = q.corners.reduce((s, p) => s + p[1], 0) / 4;
+    expect(quads).toHaveLength(4 * 4);
+    const lit = litFixed(quads);
+    expect(lit).toHaveLength(2 * 4);
+    for (const { corners } of lit) {
+      const cx = corners.reduce((s, p) => s + p[0], 0) / 4;
+      const cy = corners.reduce((s, p) => s + p[1], 0) / 4;
       // 東面（x = 115）の前（東）か、南面（y = 110）の前（南）にある
       expect(cx > 115 || cy > 110).toBe(true);
       // 建物の中には落ちない
@@ -93,8 +110,8 @@ describe('窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3�
   });
 
   it('東面の照り返しは太陽光の水平成分を東面で鏡映した向き（+X・−Y）へ、高さ × 0.55 の距離に落ちる', () => {
-    const quads = planGlassGlare(building('office_building', 2));
-    const east = quads.filter((q) => q.corners[0][0] >= 115 - 1e-6 && q.corners[1][0] >= 115 - 1e-6);
+    const lit = litFixed(planGlassGlare(building('office_building', 2)));
+    const east = lit.filter(({ corners }) => corners[0][0] >= 115 - 1e-6 && corners[1][0] >= 115 - 1e-6);
     expect(east).toHaveLength(2);
     const [z0, z1] = glassGlareWindowBands(building('office_building', 2))[0];
     const q = east.find((e) => Math.abs(e.corners[0][0] - 115 - -SHADOW_DIR.x * z0 * SHADOW_LENGTH_PER_METER) < 1e-6);
@@ -125,5 +142,40 @@ describe('窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3�
     expect(floorFade(0, 1)).toBe(1);
     // 1 面 6 階のうち最も上の階は低層階の半分
     expect(Math.min(...quads.map((q) => q.opacity))).toBeCloseTo(base * GLARE_TOP_FLOOR_FADE, 9);
+  });
+});
+
+describe('照り返しの向きを時刻で動かす（§10.6）', () => {
+  const quads = planGlassGlare(building('office_building', 3));
+  const east = quads.find((q) => q.normal[0] > 0.9);
+  const west = quads.find((q) => q.normal[0] < -0.9);
+  if (!east || !west) throw new Error('東面・西面が無い');
+
+  it('太陽側の壁だけ光る係数: 影の向きと外向き法線の内積が -0.25 以上なら 0、-0.45 以下なら 1', () => {
+    const sun: ShadowSunLike = { dirX: -1, dirY: 0, lengthPerMeter: 1 };
+    expect(glassGlareFacing([1, 0], sun)).toBe(1);
+    expect(glassGlareFacing([-1, 0], sun)).toBe(0);
+    expect(glassGlareFacing([Math.cos(1.4), Math.sin(1.4)], sun)).toBe(0);
+  });
+
+  it('朝は東面、夕方は西面が光り、壁の前へ今の影の長さで鏡映した向きに落ちる', () => {
+    const morning: SunState = sunStateAt(8, { ...FIXED_SUN });
+    const evening: SunState = sunStateAt(16, { ...FIXED_SUN });
+    expect(glassGlareFacing(east.normal, morning)).toBeGreaterThan(0.5);
+    expect(glassGlareFacing(west.normal, morning)).toBe(0);
+    expect(glassGlareFacing(west.normal, evening)).toBeGreaterThan(0.5);
+    expect(glassGlareFacing(east.normal, evening)).toBe(0);
+    const c = glassGlareCorners(east, morning);
+    // 東面の前（東）に、高さ × 今の影の長さだけ離れて落ちる
+    const d = c[0][0] - east.wall[0][0];
+    const rx = morning.dirX - 2 * (morning.dirX * east.normal[0] + morning.dirY * east.normal[1]) * east.normal[0];
+    expect(d).toBeCloseTo(rx * east.z0 * morning.lengthPerMeter, 9);
+    expect(c[0][0]).toBeGreaterThan(115);
+  });
+
+  it('固定の太陽では従来と同じ位置（高さ × 0.55 を鏡映した向き）', () => {
+    const c = glassGlareCorners(east, FIXED_SUN);
+    expect(c[0][0] - east.wall[0][0]).toBeCloseTo(-SHADOW_DIR.x * east.z0 * SHADOW_LENGTH_PER_METER, 9);
+    expect(c[0][1] - east.wall[0][1]).toBeCloseTo(SHADOW_DIR.y * east.z0 * SHADOW_LENGTH_PER_METER, 9);
   });
 });

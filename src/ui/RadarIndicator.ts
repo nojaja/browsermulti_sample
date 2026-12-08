@@ -22,6 +22,10 @@ export interface RadarIndicator {
   distanceMeters: number;
   colorHex: string;
   isTagTarget: boolean;
+  /** 画面の端へ移動中なら、その端の位置（ワールド）と進み具合（0 = 公転の位置、1 = 端。ScreenPointer の transition） */
+  edgeWorldX?: number;
+  edgeWorldY?: number;
+  edgeBlend?: number;
 }
 
 export interface OrbitArrowPosition extends RadarIndicator {
@@ -124,6 +128,16 @@ export function computeOrbitArrowPositions(
       scale = Math.max(0.35, 1 - 0.65 * farRatio);
     }
 
+    const t = ind.edgeBlend ?? 0;
+    if (t > 0) {
+      return {
+        ...ind,
+        worldX: worldX + ((ind.edgeWorldX ?? worldX) - worldX) * t,
+        worldY: worldY + ((ind.edgeWorldY ?? worldY) - worldY) * t,
+        alpha: alpha + (1 - alpha) * t,
+        scale: scale + (1 - scale) * t,
+      };
+    }
     return {
       ...ind,
       worldX,

@@ -19,6 +19,30 @@ export const BUILDING_MODULE_IDS = [
 ];
 
 const FACE_NAMES = ['front', 'right', 'back', 'left'];
+
+/** 窓が光るモジュール（壁の窓。基壇・屋根・擁壁・パラペットは光らせない。visual_update_daytime_tokyo_spec §10.2） */
+export const WINDOW_GLOW_MODULES = new Set([
+  'ground_shop',
+  'ground_lobby',
+  'ground_house',
+  'lower_sign',
+  'mid_office',
+  'mid_apartment',
+  'mid_house',
+  'mid_warehouse',
+]);
+
+/**
+ * アトラスの画素が窓（ガラス）か（domain/vfx/nightLights.ts の isWindowPixel と同じ判定）
+ * @param {number} r 赤
+ * @param {number} g 緑
+ * @param {number} b 青
+ * @param {number} a 不透明度
+ * @returns {boolean} 窓なら true
+ */
+export function isWindowPixel(r, g, b, a = 255) {
+  return a > 0 && b - r >= 35 && b >= g && b >= 120;
+}
 const FACE_SIZE = 32;
 
 function createPng(w, h) {
@@ -324,6 +348,9 @@ export function ensureGrassClumpSource(srcPropsDir) {
  * @param {string} outAssetsDir public/assets ディレクトリ
  * @returns {Array<Record<string, string>>} マニフェスト行配列
  */
+/** 窓マスクのファイル名 */
+export const BUILDING_WINDOW_MASK_FILE = 'building_window_mask.png';
+
 export function generateAllBuildingAtlas(srcBuildingsDir, outAssetsDir) {
   if (!fs.existsSync(srcBuildingsDir)) return [];
   const entries = fs
@@ -344,6 +371,8 @@ export function generateAllBuildingAtlas(srcBuildingsDir, outAssetsDir) {
   const atlasWidth = Math.max(...modules.map((m) => m.png.width));
   const atlasHeight = modules.reduce((sum, m) => sum + m.png.height, 0);
   const atlas = createPng(atlasWidth, atlasHeight);
+  // 夜の窓の発光の位置（白 = 窓）。アトラスと同じ並び（§10.2）
+  const windowMask = createPng(atlasWidth, atlasHeight);
   const metaModules = {};
 
   let yCursor = 0;
@@ -357,6 +386,14 @@ export function generateAllBuildingAtlas(srcBuildingsDir, outAssetsDir) {
         atlas.data[dstIdx + 1] = png.data[srcIdx + 1];
         atlas.data[dstIdx + 2] = png.data[srcIdx + 2];
         atlas.data[dstIdx + 3] = png.data[srcIdx + 3];
+        const glass =
+          WINDOW_GLOW_MODULES.has(id) &&
+          isWindowPixel(png.data[srcIdx], png.data[srcIdx + 1], png.data[srcIdx + 2], png.data[srcIdx + 3]);
+        const m = glass ? 255 : 0;
+        windowMask.data[dstIdx] = m;
+        windowMask.data[dstIdx + 1] = m;
+        windowMask.data[dstIdx + 2] = m;
+        windowMask.data[dstIdx + 3] = 255;
       }
     }
 
@@ -380,9 +417,10 @@ export function generateAllBuildingAtlas(srcBuildingsDir, outAssetsDir) {
   const outDir = path.join(outAssetsDir, 'buildings');
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'building_atlas.png'), PNG.sync.write(atlas));
+  fs.writeFileSync(path.join(outDir, BUILDING_WINDOW_MASK_FILE), PNG.sync.write(windowMask));
   fs.writeFileSync(
     path.join(outDir, 'building_atlas_meta.json'),
-    JSON.stringify({ atlasWidth, atlasHeight, modules: metaModules }, null, 2) + '\n',
+    JSON.stringify({ atlasWidth, atlasHeight, windowMask: BUILDING_WINDOW_MASK_FILE, modules: metaModules }, null, 2) + '\n',
     'utf-8',
   );
 

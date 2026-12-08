@@ -1,16 +1,18 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   CROW_GAP_CLEARANCE,
   CROW_GAP_NEIGHBOR_RADIUS,
   collectCrowRoostCandidates,
   collectGapRoosts,
+  createCrowPerchFn,
 } from '../domain/placement/crowRoosts';
 import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
 import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../domain/placement/projectedShadow';
 import { roofTopZ } from '../domain/placement/roofRings';
 import { hasFlatRoof } from '../domain/placement/rooftopPlan';
 import { sampleSidewalkFrontage } from '../domain/placement/sidewalkFrontage';
+import { createStreetGroundFn } from '../domain/placement/streetFront';
 import { planTactilePaving } from '../domain/placement/tactilePaving';
 import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
 import { getPlayableWorldBounds } from '../domain/schema/mapSchema';
@@ -35,6 +37,7 @@ import {
   crowShadowOffset,
   type FindCrowThreat,
   selectCrowRoosts,
+  settleCrowFlock,
   updateCrowFlock,
 } from '../domain/vfx/crows';
 import { createCrowActorSource } from '../src/app/CrowActorSource';
@@ -402,5 +405,71 @@ describe('カラスを驚かせる車両・人物（§9.1）', () => {
     expect(out).toEqual({ x: 0, y: 7 });
     expect(src.findNearest(0, 0, 6, out)).toBe(false);
     expect(createCrowActorSource(() => null).findNearest(0, 0, 12, out)).toBe(false);
+  });
+});
+
+describe('1 羽ずつ足元の面に止まる（Phase 7 フィードバック: 点字ブロックの下に埋もれない）', () => {
+  it('止まる面の高さは、歩道なら点字ブロックの上面より上、車道なら地面のすぐ上', () => {
+    const project = readTestMapProject('shibuya');
+    const ground = createStreetGroundFn(project);
+    const surfaces = getProjectRoadSurfaces(project);
+    const perchAt = createCrowPerchFn(ground, surfaces);
+    const tiles = planTactilePaving(project, surfaces, ground);
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const t of tiles.slice(0, 50)) expect(perchAt(t.x, t.y)).toBeGreaterThan(t.z);
+    const road = project.nodes.find((n) => surfaces.isRoad(n.x, n.y) && !surfaces.isSidewalk(n.x, n.y));
+    if (!road) throw new Error('車道の点が無い');
+    const g = ground(road.x, road.y);
+    expect(perchAt(road.x, road.y)).toBeGreaterThan(g);
+    expect(perchAt(road.x, road.y)).toBeLessThan(g + 0.1);
+  });
+
+  it('群れの各羽は自分の足元の面に止まり（止まり場より低くはしない）、影もその面に落とす', () => {
+    const roost: CrowRoost = { x: 0, y: 0, z: 1, groundZ: 0.8 };
+    const [flock] = createCrowFlocks([roost], 3);
+    // 東側は止まり場より高い面、西側は低い面
+    settleCrowFlock(flock, roost, (x) => (x > 0 ? 1.4 : 0.5));
+    const out = pose();
+    for (const bird of flock.birds) {
+      crowBirdPose(flock, bird, roost, 0, out);
+      expect(out.z).toBeCloseTo(bird.ox > 0 ? 1.4 : 1, 9);
+      expect(out.groundZ).toBeCloseTo(bird.ox > 0 ? 1.4 : 0.8, 9);
+    }
+  });
+
+  it('描画は止まる面の関数を受け取ると各羽をその高さに置き、再出現した止まり場でも求め直す', () => {
+    const roosts: CrowRoost[] = [
+      { x: 0, y: 0, z: 1, groundZ: 1 },
+      { x: 300, y: 0, z: 1, groundZ: 1 },
+    ];
+    const r = new CrowFlockRenderer(roosts, 5, (x) => (x > 150 ? 7 : 4));
+    const nobody: CrowActorSource = {
+      /**
+       * 誰もいない
+       * @returns 常に false
+       */
+      findNearest: () => false,
+    };
+    r.update(0.1, nobody);
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    /**
+     * 描いた鳥の高さ（Three.js Y）の一覧
+     * @returns 高さ
+     */
+    const heights = (): number[] =>
+      Array.from({ length: r.birdMesh.count }, (_, i) => {
+        r.birdMesh.getMatrixAt(i, m);
+        return p.setFromMatrixPosition(m).y;
+      });
+    for (const flock of r.flocks) expect(flock.state).toBe('perched');
+    const expected = r.flocks.flatMap((f) => f.birds.map(() => (r.roosts[f.roost].x > 150 ? 7 : 4)));
+    expect(heights()).toEqual(expected);
+    // 群れを別の止まり場へ移すと求め直す
+    for (const f of r.flocks) f.roost = 1 - f.roost;
+    r.update(0.1, nobody);
+    const moved = r.flocks.flatMap((f) => f.birds.map(() => (r.roosts[f.roost].x > 150 ? 7 : 4)));
+    expect(heights()).toEqual(moved);
+    r.dispose();
   });
 });

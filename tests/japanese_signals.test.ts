@@ -1,14 +1,17 @@
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { planSignalPoles, SIGNAL_HEAD_HEIGHT } from '../domain/road/signalPoles';
 import { pedestrianLampAt, vehicleLampAt } from '../domain/road/signalTiming';
 import { collectTrafficSignalJunctions } from '../domain/road/trafficSignals';
 import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
+import { SIGNAL_GLOW_GAIN, SIGNAL_VEHICLE_GLOW_RADIUS, SIGNAL_VEHICLE_GLOW_REACH } from '../domain/vfx/nightLights';
 import {
   buildSignalPoleMesh,
   LAMP_GREEN,
   LAMP_OFF,
   LAMP_RED,
+  LAMP_YELLOW,
   LAMPS_PER_POLE,
   lampPlacement,
   signalShadowCasters,
@@ -119,6 +122,48 @@ describe('信号機の灯火（Phase 7 フィードバック）', () => {
     lights.dispose();
   });
 
+  it('灯りの光（§10.12）: 柱ごとに車両用・歩行者用の路面の板を 1 つのインスタンス描画（加算合成）にし、点いている灯の色 × 0.55 で照らす', () => {
+    const lights = new TrafficSignalLights(poles);
+    const glow = lights.glowMesh;
+    expect(glow).toBeInstanceOf(THREE.InstancedMesh);
+    expect(glow.count).toBe(poles.length * 2);
+    const mat = glow.material as THREE.MeshBasicMaterial;
+    expect(mat.blending).toBe(THREE.AdditiveBlending);
+    expect(mat.depthWrite).toBe(false);
+    expect(mat.map).toBeInstanceOf(THREE.DataTexture);
+    const t = 1.3;
+    lights.update(t);
+    poles.slice(0, 12).forEach((p, i) => {
+      const v = vehicleLampAt(p.timing, t, p.vehicleHeading);
+      const on = { green: LAMP_GREEN, yellow: LAMP_YELLOW, red: LAMP_RED }[v];
+      expect(same(colorAt(glow, i * 2), on.clone().multiplyScalar(SIGNAL_GLOW_GAIN))).toBe(true);
+      // 車両用の板は灯器の真下から灯の正面へ 1m、半径 5m（1 辺 10m）
+      const m = new THREE.Matrix4();
+      glow.getMatrixAt(i * 2, m);
+      const pos = new THREE.Vector3();
+      const q = new THREE.Quaternion();
+      const s = new THREE.Vector3();
+      m.decompose(pos, q, s);
+      // 行列は 32bit 浮動小数
+      expect(pos.x).toBeCloseTo(p.headX + Math.cos(p.facing) * SIGNAL_VEHICLE_GLOW_REACH, 3);
+      expect(pos.z).toBeCloseTo(p.headY + Math.sin(p.facing) * SIGNAL_VEHICLE_GLOW_REACH, 3);
+      expect(pos.y).toBeGreaterThan(p.z);
+      expect(pos.y).toBeLessThan(p.z + 0.2);
+      expect(s.x).toBeCloseTo(SIGNAL_VEHICLE_GLOW_RADIUS * 2, 6);
+    });
+    lights.dispose();
+  });
+
+  it('灯りの光の強さは灯りの強さで、昼（0）は描かない', () => {
+    const lights = new TrafficSignalLights(poles);
+    lights.setGlowStrength(0);
+    expect(lights.glowMesh.visible).toBe(false);
+    lights.setGlowStrength(0.8);
+    expect(lights.glowMesh.visible).toBe(true);
+    expect((lights.glowMesh.material as THREE.MeshBasicMaterial).opacity).toBeCloseTo(0.8, 9);
+    lights.dispose();
+  });
+
   it('シーン構築で信号機を描き、従来の信号機のモデルは置かない', async () => {
     const group = new THREE.Group();
     await populateV3SceneGroup(
@@ -131,5 +176,15 @@ describe('信号機の灯火（Phase 7 フィードバック）', () => {
     group.traverse((o) => names.add(o.name));
     expect(names.has('trafficSignalPoles')).toBe(true);
     expect(group.userData.trafficSignalLights).toBeInstanceOf(TrafficSignalLights);
+    expect(names.has('trafficSignalGlow')).toBe(true);
+  });
+});
+
+describe('信号機の灯りの光・店先の明かりの配線（visual_update_daytime_tokyo_spec §10.11・§10.12）', () => {
+  it('ゲーム本体は灯りの強さを信号機の光へ渡し、シーン構築は通り沿いの配置を店先の明かりへ渡す', () => {
+    const game = fs.readFileSync('src/app/GameApp.ts', 'utf8');
+    expect(game).toContain('this.signalLights?.setGlowStrength(this.nightStrength)');
+    const builder = fs.readFileSync('src/map/V3SceneBuilder.ts', 'utf8');
+    expect(builder).toMatch(/shopFront: \{ awnings: front\.awnings, entrances: front\.entrances, underAwnings: /);
   });
 });

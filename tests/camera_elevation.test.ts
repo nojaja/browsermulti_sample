@@ -109,27 +109,38 @@ describe('カメラは自機の高さに追従する（坂道・高台でカメ�
   );
 });
 
-describe('X-Ray シルエットは足元の地面に埋めない（坂道の路面を遮蔽物として描かない）', () => {
-  it('坂道ではシルエットの下端を周囲の地面より上に置く', () => {
+describe('自機の X-Ray シルエット（四角い板）は描かない（Phase 7 フィードバック）', () => {
+  /**
+   * 遮蔽されたときだけ描く板（GreaterDepth のメッシュ）を探す
+   * @param renderer 描画
+   * @returns 見つかった数
+   */
+  function countXrayPlanes(renderer: SpriteStackRenderer): number {
+    let n = 0;
+    renderer.group.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (o instanceof THREE.Mesh && mat && !Array.isArray(mat) && mat.depthFunc === THREE.GreaterDepth) n++;
+    });
+    return n;
+  }
+
+  it('徒歩でも乗車中でも、遮蔽時に出る四角いシルエットを置かない', () => {
     const w = makeWorld();
+    w.vehicles.clear();
     const renderer = new SpriteStackRenderer('noon');
     const p = w.addPlayer('p1', 'Alice', false);
-    for (const [x, y] of SLOPE_POINTS) {
-      p.x = x;
-      p.y = y;
-      p.z = w.getGroundElevationAt(x, y);
-      renderer.sync(w, 1 / 60, 'p1');
-      const xray = (renderer as unknown as { xrayMesh: THREE.Mesh }).xrayMesh;
-      xray.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(xray);
-      let ringMax = -Infinity;
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
-        ringMax = Math.max(ringMax, w.getGroundElevationAt(x + Math.cos(a) * 0.6, y + Math.sin(a) * 0.6));
-      }
-      expect(box.min.y, `(${x}, ${y})`).toBeGreaterThan(ringMax);
-      // 頭の高さ (足元 +1.35m) までは覆う
-      expect(box.max.y).toBeCloseTo(p.z + 1.35, 6);
-    }
+    const [x, y] = SLOPE_POINTS[0];
+    p.x = x;
+    p.y = y;
+    p.z = w.getGroundElevationAt(x, y);
+    renderer.sync(w, 1 / 60, 'p1');
+    expect(countXrayPlanes(renderer)).toBe(0);
+
+    const car = w.spawnVehicle('sedan', x, y, 0);
+    car.driverId = p.id;
+    p.vehicleId = car.id;
+    renderer.sync(w, 1 / 60, 'p1');
+    expect(countXrayPlanes(renderer)).toBe(0);
   });
 });
 
@@ -173,30 +184,5 @@ describe('降車した自機は降りた地点の接地面に立つ', () => {
     w.forceExitVehicle(p.id, 0);
     expect(p.vehicleId).toBeNull();
     expect(p.z).toBeCloseTo(w.getGroundElevationAt(p.x, p.y), 6);
-  });
-});
-
-describe('カメラモードに応じた X-Ray シルエットの角度追従', () => {
-  it('航空写真モード (aerial) では X-Ray シルエットがカメラ視線に正対 (-75度) し、地面に潜らない', () => {
-    const w = makeWorld();
-    const renderer = new SpriteStackRenderer('noon');
-    const p = w.addPlayer('p1', 'Alice', false);
-    const [x, y] = SLOPE_POINTS[0];
-    p.x = x;
-    p.y = y;
-    p.z = w.getGroundElevationAt(x, y);
-
-    renderer.setCameraMode('aerial');
-    renderer.sync(w, 1 / 60, 'p1');
-    const xray = (renderer as unknown as { xrayMesh: THREE.Mesh }).xrayMesh;
-    expect(xray.rotation.x).toBeCloseTo(-Math.PI / 2 + (15 * Math.PI) / 180, 5);
-    expect((xray.material as THREE.MeshBasicMaterial).side).toBe(THREE.DoubleSide);
-    xray.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(xray);
-    expect(box.min.y).toBeGreaterThan(p.z);
-
-    renderer.setCameraMode('classic');
-    renderer.sync(w, 1 / 60, 'p1');
-    expect(xray.rotation.x).toBeCloseTo(-Math.PI / 2, 5);
   });
 });

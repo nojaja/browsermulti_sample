@@ -6,6 +6,7 @@ import {
 } from '../../domain/placement/projectedShadow';
 import { UNDER_VIADUCT_BRIGHTNESS, type UnderDeckField } from '../../domain/road/viaductShade';
 import { tireSparkRate, type VehicleDamageEffects, vehicleDamageEffects } from '../../domain/vfx/vehicleDamageVfx';
+import { HEADLIGHT_MODE_LOOK, vehicleHeadlightMode } from '../../domain/vfx/vehicleHeadlights';
 import { computeVehicleSootAmount } from '../../domain/vfx/vehicleSoot';
 import { type CharacterActor, PlayerActor } from '../game/CharacterActor';
 import type { ActorRole } from '../game/config/actorConfig';
@@ -13,12 +14,13 @@ import { PLAYER_COLORS, VEHICLES, type VehicleCategory } from '../game/constants
 import { getVehicleDamageStage, type WorldState } from '../game/WorldState';
 import { TileType } from '../map/MapData';
 import { createRadialAlphaTexture } from '../map/ProceduralTextures';
+import { getLiveSun } from '../map/SunShadow';
 import { getWorldShadowMaterial } from '../map/WorldShadowBuilder';
-import type { CameraMode } from './CameraController';
 import { CombatVfxPool } from './CombatVfxPool';
 import { DecalParticlePool, type SkidSize } from './DecalParticlePool';
 import { DynamicLightPool } from './DynamicLightPool';
 import { ExplosionVfxManager } from './ExplosionVfx';
+import { createFanGlareMesh, getHeadlightFanGeometry } from './FanGlare';
 import { FlamethrowerVfx } from './FlamethrowerVfx';
 import {
   CONTACT_AO_OPACITY,
@@ -55,40 +57,26 @@ import { resolveVehicleLightLayout, type VehicleLightLayout } from './VehicleLig
 const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
 /** 回転灯を付ける車両 */
 const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
-/** X-Ray シルエット: 幅・高さ・地面を調べる距離と方向数・地面からの隙間 [m] */
-const XRAY_PLANE_WIDTH = 1.05;
-const XRAY_PLANE_HEIGHT = 1.35;
-const XRAY_GROUND_RING = 0.95;
-const XRAY_GROUND_SAMPLES = 12;
-const XRAY_GROUND_CLEARANCE = 0.1;
-const XRAY_TOP = 1.35;
 /** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
 const VEHICLE_SHADOW_MAX_POINTS = 8;
+/** 人物のドロップシャドウの不透明度（昼。濃さ 0 の夜は半分。visual_update_daytime_tokyo_spec §10.6） */
+const PLAYER_SHADOW_OPACITY = 0.6;
 /** 影の中・外へ明るさを補間する速さ [1/秒] */
 const ACTOR_SHADE_RATE = 8;
-/** 前照灯から光条の中心までの距離 [m]（光条の長さの半分） */
-const HEADLIGHT_CONE_REACH = 4.2;
-/** 前照灯 1 灯の光条の先端の半径 [m] */
-const HEADLIGHT_CONE_RADIUS = 1.5;
+/** 前照灯の扇状のグレアの、灯火の前端からのずれ [m] */
+const HEADLIGHT_LENS_FORWARD = 0.05;
+
 /**
- * ヘッドライト用グラデーションボリュームコーンジオメトリを生成する
- * @returns 頂点カラーフェード付きコーンジオメトリ
+ * 前照灯の位置の発光（前方へ開く扇状のグレア。丸い円板は球体に見えるため使わない。点灯状態で不透明度を変える。
+ * visual_update_daytime_tokyo_spec §10.4）
+ * @param l 灯火の配置
+ * @returns 発光
  */
-function createHeadlightBeamGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.ConeGeometry(HEADLIGHT_CONE_RADIUS, HEADLIGHT_CONE_REACH * 2, 14, 1, true);
-  const pos = geo.getAttribute('position');
-  const colors = new Float32Array(pos.count * 3);
-  const halfH = HEADLIGHT_CONE_REACH;
-  for (let i = 0; i < pos.count; i++) {
-    // ConeGeometry の頂点(Y=+halfH)がランプ根元、底面(Y=-halfH)が先端
-    const t = Math.max(0, Math.min(1, (pos.getY(i) + halfH) / (2 * halfH)));
-    const fade = t * t * 0.95;
-    colors[i * 3 + 0] = fade;
-    colors[i * 3 + 1] = fade * 0.98;
-    colors[i * 3 + 2] = fade * 0.85;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return geo;
+function createHeadlightLens(l: VehicleLightLayout['head'][number]): THREE.Mesh {
+  const lens = createFanGlareMesh(getHeadlightFanGeometry(), 0xfff6d8, 0);
+  lens.position.set(l.position.x + HEADLIGHT_LENS_FORWARD, l.position.y, l.position.z);
+  lens.visible = false;
+  return lens;
 }
 
 const PICKUP_COLORS: Record<string, number> = {
@@ -141,7 +129,6 @@ export function getVehicleSkidSize(category: VehicleCategory): SkidSize {
  * Sprite Stacking (3D積層クワッド) ベースの車両・プレイヤー・アイテム・VFX レンダラ
  * - topdown_25d_engine_spec.md 2章: 3D ワールド空間 Z 積層クワッド (squash = 1.0)
  * - 仕様 2.2節 Layer 2: 車両・歩行者の動的ドロップシャドウ（滞空高度連動オフセット）
- * - 仕様 2.3節: X-Ray 自機シルエットパス（GreaterDepth）
  * - 仕様 3章: 厳密な renderOrder / yOffset 規約
  */
 /**
@@ -312,6 +299,8 @@ export class SpriteStackRenderer {
   private vehicleShadows = new Map<string, THREE.Mesh>();
   /** 建物・高架の影の場（影の中の車両・人物を暗くする） */
   private shadowField: ShadowField | null = null;
+  /** ドロップシャドウの太陽の向き（毎フレームの割り当てを避ける） */
+  private readonly sunDirTmp = { x: 0, y: 0 };
   /** 高架下の判定（高架下の車両・人物を暗くする。visual_update_daytime_tokyo_spec §7.5） */
   private underDeckField: UnderDeckField | null = null;
   /** 地点の雲の影の明るさ係数（visual_update_daytime_tokyo_spec §7.1。無効なら null） */
@@ -323,8 +312,6 @@ export class SpriteStackRenderer {
   private playerCorpseMeshes = new Map<string, THREE.Group>();
   private pedestrianMeshes = new Map<string, THREE.Group>();
   private pedestrianShadows = new Map<string, THREE.Mesh>();
-  private xrayMesh: THREE.Mesh;
-  private cameraMode: CameraMode = 'aerial';
   private pickupMeshes = new Map<string, THREE.Object3D>();
   private projectileGroup = new THREE.Group();
   private hazardGroup = new THREE.Group();
@@ -358,6 +345,8 @@ export class SpriteStackRenderer {
   private readonly molotovZonesBuf: MolotovFireZoneSample[] = [];
   private readonly molotovZonePool: MolotovFireZoneSample[] = [];
   private enableHeadlights: boolean;
+  /** 時刻 [時]（null = 開始時間「なし」の昼固定。ヘッドライトの点灯状態に使う） */
+  private dayHours: number | null = null;
   private stackGeoCache = new Map<string, THREE.BufferGeometry>();
   private fireZoneVfxAccum = 0.04;
   private fireZoneSmokeCounter = 0;
@@ -375,7 +364,7 @@ export class SpriteStackRenderer {
   /**
    * レンダラー初期化
    *
-   * デカール・タイヤ痕・VFX・ライティングの各サブシステムと X-Ray シルエットメッシュを初期化しグループへ登録する。
+   * デカール・タイヤ痕・VFX・ライティングの各サブシステムを初期化しグループへ登録する。
    * 時間帯に応じたヘッドライト有無を設定し、全描画レイヤーを一括管理するため。
    * @param timeOfDay 初期時間帯モード
    * @param maxDecals デカールプールの最大保持数
@@ -393,21 +382,6 @@ export class SpriteStackRenderer {
     this.skidMarks = new SkidMarkSystem(Math.max(4096, maxDecals));
     this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
     void this.assets.loadAll();
-
-    // 仕様 2.3節: X-Ray 自機シルエットパス (GreaterDepth で遮蔽時のみ描画)
-    const xrayMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.45,
-      depthTest: true,
-      depthFunc: THREE.GreaterDepth,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    // 仕様 2.3節: X-Ray 自機シルエットパス (カメラ視線に正対する平面を GreaterDepth で描画)
-    this.xrayMesh = new THREE.Mesh(new THREE.PlaneGeometry(XRAY_PLANE_WIDTH, XRAY_PLANE_HEIGHT), xrayMat);
-    this.xrayMesh.renderOrder = RENDER_LAYERS.XRAY.renderOrder;
-    this.xrayMesh.visible = false;
 
     this.oilHazardGeo.rotateX(-Math.PI / 2);
     this.oilHazardInstanced = new THREE.InstancedMesh(this.oilHazardGeo, this.oilHazardMat, 256);
@@ -478,7 +452,6 @@ export class SpriteStackRenderer {
       this.molotovVfx.group,
       this.flamethrowerVfx.group,
       this.lightningRenderer.group,
-      this.xrayMesh,
     );
 
     for (let i = 0; i < 6; i++) {
@@ -489,15 +462,19 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 時間帯ライティングに応じたヘッドライト有効化フラグの即時切替
+   * 時間帯の切り替え（回転灯の路面の光を夕方・夜に強める）
    * @param timeOfDay 新しい時間帯モード（noon / dusk / night）
    */
   setTimeOfDay(timeOfDay: TimeOfDay): void {
     this.enableHeadlights = getTimeOfDayPalette(timeOfDay).enableHeadlights;
-    for (const mesh of this.vehicleMeshes.values()) {
-      for (const cone of (mesh.userData.headlights as THREE.Mesh[] | undefined) ?? [])
-        cone.visible = this.enableHeadlights;
-    }
+  }
+
+  /**
+   * 時刻（ヘッドライトの点灯状態に使う。visual_update_daytime_tokyo_spec §10.4）
+   * @param hours 時刻 [時]（null = 開始時間「なし」の昼固定）
+   */
+  setDayHours(hours: number | null): void {
+    this.dayHours = hours;
   }
 
   /**
@@ -921,8 +898,15 @@ export class SpriteStackRenderer {
     visible: boolean,
   ): void {
     if (!shadow || !visible) return;
-    const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ);
+    // 今の太陽の向き・長さ（時刻で動く。visual_update_daytime_tokyo_spec §10.6）
+    const sun = getLiveSun();
+    this.sunDirTmp.x = sun.dirX;
+    this.sunDirTmp.y = sun.dirY;
+    const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ, this.sunDirTmp, sun.lengthPerMeter);
     shadow.position.set(sPos.x, sPos.groundY, sPos.y);
+    const mat = shadow.material as THREE.MeshBasicMaterial;
+    const opacity = PLAYER_SHADOW_OPACITY * (0.5 + 0.5 * sun.strength);
+    mat.opacity = opacity;
     const heightAboveGround = Math.max(0, actor.z - groundZ);
     const shadowFactor = Math.max(0.4, 1 - (heightAboveGround / 18.0) * 0.5);
     shadow.scale.set(shadowFactor, shadowFactor, 1);
@@ -1030,7 +1014,8 @@ export class SpriteStackRenderer {
       m.traverse((o) => {
         if (o instanceof THREE.Sprite) o.material.dispose();
         if (!(o instanceof THREE.Mesh)) return;
-        o.geometry.dispose();
+        // 共有のジオメトリ（前照灯の発光・回転灯の板）は他の車両が使うので破棄しない
+        if (!o.userData.sharedGeo) o.geometry.dispose();
         (o.material as THREE.Material).dispose();
       });
     }
@@ -1064,41 +1049,13 @@ export class SpriteStackRenderer {
       return brake;
     });
 
-    // Dusk / Night モード用ヘッドライト VFX（グラデーションボリュームビーム＋レンズ発光グレア）
-    const headlightGeo = createHeadlightBeamGeometry();
+    // 前照灯の位置の発光（光の主役は路面照射。円錐の光条は描かない。visual_update_daytime_tokyo_spec §10.4）
     g.userData.headlights = layout.head.map((l) => {
-      const cone = new THREE.Mesh(
-        headlightGeo,
-        new THREE.MeshBasicMaterial({
-          color: 0xfef9c3,
-          vertexColors: true,
-          transparent: true,
-          opacity: 0.34,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-      );
-      cone.rotation.z = Math.PI / 2;
-      cone.position.set(l.position.x + HEADLIGHT_CONE_REACH, l.position.y, l.position.z);
-      const lensGlare = new THREE.Mesh(
-        new THREE.CircleGeometry(0.24, 10),
-        new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.72,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-      );
-      lensGlare.position.set(0, HEADLIGHT_CONE_REACH, 0);
-      lensGlare.rotation.x = Math.PI / 2;
-      cone.add(lensGlare);
-      cone.visible = this.enableHeadlights;
-      g.add(cone);
-      return cone;
+      const lens = createHeadlightLens(l);
+      g.add(lens);
+      return lens;
     });
+    g.userData.headMode = undefined;
   }
 
   /**
@@ -1142,6 +1099,8 @@ export class SpriteStackRenderer {
     // 車体の高さで投影した凸包（最大 8 頂点）を毎フレーム書き換える扇形（shadow_sfx_and_casual_controls_spec §1.2）
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(VEHICLE_SHADOW_MAX_POINTS * 3), 3));
+    // 共有の影のマテリアルはシェーダで shadowH だけずらす。車両の影は今の太陽で投影済みなのでずらさない（§10.6）
+    geo.setAttribute('shadowH', new THREE.BufferAttribute(new Float32Array(VEHICLE_SHADOW_MAX_POINTS), 1));
     const index: number[] = [];
     for (let i = 1; i + 1 < VEHICLE_SHADOW_MAX_POINTS; i++) index.push(0, i, i + 1);
     geo.setIndex(index);
@@ -1229,6 +1188,7 @@ export class SpriteStackRenderer {
       size.widthMeters,
       bottom,
       top,
+      getLiveSun(),
     );
     const pos = shadow.geometry.getAttribute('position') as THREE.BufferAttribute;
     const y = groundZ + RENDER_LAYERS.SHADOW.yOffset;
@@ -1484,7 +1444,7 @@ export class SpriteStackRenderer {
     const mat = new THREE.MeshBasicMaterial({
       color: 0x000000,
       transparent: true,
-      opacity: 0.6,
+      opacity: PLAYER_SHADOW_OPACITY,
       depthTest: true,
       depthWrite: false,
     });
@@ -1869,8 +1829,30 @@ export class SpriteStackRenderer {
   ): void {
     for (const brake of (mesh.userData.brakeLights as THREE.Mesh[] | undefined) ?? []) brake.visible = v.braking;
 
+    this.updateVehicleHeadlights(mesh, v, elapsedSec);
     this.updateVehicleSirenAndMarker(mesh, v, elapsedSec);
     this.updateVehicleDriverDoor(mesh, v.doorTimer);
+  }
+
+  /**
+   * 前照灯の発光を点灯状態（OFF・スモール・ロービーム・ハイビーム）に合わせる（状態が変わったときだけ書く。§10.4）
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param elapsedSec ワールド経過秒（パッシングの切り替え）
+   */
+  private updateVehicleHeadlights(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    elapsedSec: number,
+  ): void {
+    const mode = v.exploded ? 'off' : vehicleHeadlightMode(v, this.dayHours, elapsedSec);
+    if (mesh.userData.headMode === mode) return;
+    mesh.userData.headMode = mode;
+    const lens = HEADLIGHT_MODE_LOOK[mode].lens;
+    for (const m of (mesh.userData.headlights as THREE.Mesh[] | undefined) ?? []) {
+      m.visible = lens > 0;
+      (m.material as THREE.MeshBasicMaterial).opacity = lens;
+    }
   }
 
   /**
@@ -1956,14 +1938,14 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * プレイヤー・接地影・X-Ray メッシュ同期
+   * プレイヤー・接地影の同期
    * @param world ワールド状態
    * @param localPlayerId ローカルプレイヤーID
    * @param dt 経過時間（秒）
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 全プレイヤーのビジュアルとローカルプレイヤー用 X-Ray シルエットを同期する。
+   * @description 全プレイヤーのビジュアルを同期する。
    */
   private syncPlayers(world: WorldState, localPlayerId: string, dt = 0, camX = 0, camY = 0, hasCam = false): void {
     for (const p of world.players.values()) {
@@ -1972,7 +1954,7 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 単一プレイヤーのビジュアル・影・X-Ray 同期
+   * 単一プレイヤーのビジュアル・影の同期
    * @param p プレイヤーアクター
    * @param world ワールド状態
    * @param localPlayerId ローカルプレイヤーID
@@ -1993,7 +1975,7 @@ export class SpriteStackRenderer {
     const mesh = this.playerMeshes.get(p.id);
     const shadow = this.playerShadows.get(p.id);
     if (p.loading || (p.id !== localPlayerId && isOutOfRenderRange(p.x, p.y, camX, camY, hasCam))) {
-      this.hidePlayerVisual(mesh, shadow, p.id === localPlayerId);
+      this.hidePlayerVisual(mesh, shadow);
       return;
     }
     let activeMesh = mesh;
@@ -2010,58 +1992,16 @@ export class SpriteStackRenderer {
       this.group.add(activeShadow);
     }
     this.syncCharacterActorVisual(p, activeMesh, activeShadow, world, !p.alive && p.respawnTimer > 0, dt);
-
-    if (p.id === localPlayerId) {
-      this.xrayMesh.visible = p.alive;
-      this.placeXraySilhouette(world, p.x, p.y, p.z);
-    }
   }
 
   /**
    * 非表示・範囲外・ロード中プレイヤーのメッシュと影を隠す
    * @param mesh キャラクターメッシュ
    * @param shadow キャラクター影メッシュ
-   * @param isLocal ローカルプレイヤーか否か
    */
-  private hidePlayerVisual(mesh: THREE.Group | undefined, shadow: THREE.Mesh | undefined, isLocal: boolean): void {
+  private hidePlayerVisual(mesh: THREE.Group | undefined, shadow: THREE.Mesh | undefined): void {
     if (mesh) mesh.visible = false;
     if (shadow) shadow.visible = false;
-    if (isLocal) this.xrayMesh.visible = false;
-  }
-
-  /**
-   * カメラモード（aerial / classic）を設定し、X-Ray 判定面の傾きへ反映する
-   * @param mode カメラモード
-   */
-  setCameraMode(mode: CameraMode): void {
-    this.cameraMode = mode;
-  }
-
-  /**
-   * X-Ray シルエットの配置
-   * 下端は自機の周り（円柱の半径より少し外）の地面の最高点より上に置く。坂道では上り側の地面が足元より高く、
-   * 円柱の下端が地面に埋まると、その地面が手前の遮蔽物として GreaterDepth を通り、遮蔽されていないのにシルエットが出るため。
-   * カメラモード（aerial 15° / classic 0°）のチルト角に合わせて円柱を傾け、一部欠けを防ぐ。
-   * @param world ワールド状態
-   * @param x 自機のワールド X
-   * @param y 自機のワールド Y
-   * @param z 自機の足元の高さ
-   */
-  private placeXraySilhouette(world: WorldState, x: number, y: number, z: number): void {
-    let ground = world.getGroundElevationAt(x, y);
-    for (let i = 0; i < XRAY_GROUND_SAMPLES; i++) {
-      const a = (i / XRAY_GROUND_SAMPLES) * Math.PI * 2;
-      ground = Math.max(
-        ground,
-        world.getGroundElevationAt(x + Math.cos(a) * XRAY_GROUND_RING, y + Math.sin(a) * XRAY_GROUND_RING),
-      );
-    }
-    const tiltRad = this.cameraMode === 'aerial' ? (15 * Math.PI) / 180 : 0;
-    this.xrayMesh.rotation.set(-Math.PI / 2 + tiltRad, 0, 0);
-    this.xrayMesh.scale.set(1, 1, 1);
-    const halfSpanY = XRAY_PLANE_HEIGHT * 0.5 * Math.sin(tiltRad);
-    const centerY = Math.max(z + XRAY_TOP - halfSpanY, ground + XRAY_GROUND_CLEARANCE + halfSpanY);
-    this.xrayMesh.position.set(x, centerY, y);
   }
 
   /**
@@ -2913,8 +2853,6 @@ export class SpriteStackRenderer {
     this.projectileSphereSharedMat.dispose();
     this.smokeMesh.geometry.dispose();
     this.smokeMat.dispose();
-    this.xrayMesh.geometry.dispose();
-    (this.xrayMesh.material as THREE.Material).dispose();
 
     for (const geo of this.stackGeoCache.values()) {
       geo.dispose();

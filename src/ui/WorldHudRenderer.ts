@@ -137,6 +137,9 @@ function createScoreSpriteTexture(amount: number, topColor: string, bottomColor:
   return tex;
 }
 
+/** 自機の周りの方向矢印を描く高さ（Three.js Y）[m] */
+export const ORBIT_ARROW_HEIGHT = 0.45;
+
 export const NAMETAG_SPRITE_SCALE = {
   width: 9.0,
   height: 1.7,
@@ -344,7 +347,7 @@ export class WorldHudRenderer {
       const mat = mesh.material as THREE.MeshBasicMaterial;
       mat.color.set(a.colorHex);
       mat.opacity = a.alpha;
-      mesh.position.set(a.worldX, 0.45, a.worldY);
+      mesh.position.set(a.worldX, ORBIT_ARROW_HEIGHT, a.worldY);
       mesh.rotation.z = -a.angleRad - Math.PI / 2;
       mesh.scale.setScalar(a.scale * zoomScale);
       mesh.visible = true;

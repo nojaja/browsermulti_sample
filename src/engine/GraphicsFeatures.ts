@@ -34,10 +34,49 @@ export type GraphicsFeatureName =
   | 'crows'
   | 'streetDressing'
   | 'crowdWave'
-  | 'japaneseSignals';
+  | 'japaneseSignals'
+  | 'windowGlow'
+  | 'neonLights'
+  | 'vehicleLightPools'
+  | 'searchlight'
+  | 'pigeons'
+  | 'streetLights';
 
 /** 描画機能ごとの有効・無効 */
 export type GraphicsFeatures = Record<GraphicsFeatureName, boolean>;
+
+/** Medium の描画機能（High は骨材のきらめき・Bloom を足す） */
+const MEDIUM_FEATURES: GraphicsFeatures = {
+  heightHaze: true,
+  footprintAo: true,
+  contactAo: true,
+  roadDetail: true,
+  roadMottle: true,
+  roadSparkle: false,
+  roadMarkings: true,
+  medianPlanting: true,
+  rooftopEquipment: true,
+  aviationLights: true,
+  postFx: true, // A/B の結果、オーナー決定で Medium も ON（§6.3）
+  bloom: false,
+  cloudShadows: true,
+  dappledLight: true,
+  glassGlare: true,
+  parkTrees: true,
+  smokeShading: true,
+  vehicleSoot: true,
+  collisionDebris: true,
+  crows: true,
+  streetDressing: true,
+  crowdWave: true,
+  japaneseSignals: true,
+  windowGlow: true,
+  neonLights: true,
+  vehicleLightPools: true,
+  searchlight: true,
+  pigeons: true,
+  streetLights: true,
+};
 
 /** 品質プリセットごとの既定値（§12 の表） */
 export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonly<GraphicsFeatures>>> = {
@@ -65,57 +104,15 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     streetDressing: false,
     crowdWave: false,
     japaneseSignals: true,
+    windowGlow: true,
+    neonLights: true,
+    vehicleLightPools: false,
+    searchlight: true,
+    pigeons: false,
+    streetLights: true,
   },
-  medium: {
-    heightHaze: true,
-    footprintAo: true,
-    contactAo: true,
-    roadDetail: true,
-    roadMottle: true,
-    roadSparkle: false,
-    roadMarkings: true,
-    medianPlanting: true,
-    rooftopEquipment: true,
-    aviationLights: true,
-    postFx: true, // A/B の結果、オーナー決定で Medium も ON（§6.3）
-    bloom: false,
-    cloudShadows: true,
-    dappledLight: true,
-    glassGlare: true,
-    parkTrees: true,
-    smokeShading: true,
-    vehicleSoot: true,
-    collisionDebris: true,
-    crows: true,
-    streetDressing: true,
-    crowdWave: true,
-    japaneseSignals: true,
-  },
-  high: {
-    heightHaze: true,
-    footprintAo: true,
-    contactAo: true,
-    roadDetail: true,
-    roadMottle: true,
-    roadSparkle: true,
-    roadMarkings: true,
-    medianPlanting: true,
-    rooftopEquipment: true,
-    aviationLights: true,
-    postFx: true,
-    bloom: true,
-    cloudShadows: true,
-    dappledLight: true,
-    glassGlare: true,
-    parkTrees: true,
-    smokeShading: true,
-    vehicleSoot: true,
-    collisionDebris: true,
-    crows: true,
-    streetDressing: true,
-    crowdWave: true,
-    japaneseSignals: true,
-  },
+  medium: MEDIUM_FEATURES,
+  high: { ...MEDIUM_FEATURES, roadSparkle: true, bloom: true },
 };
 
 const FEATURE_NAMES = new Set<string>(Object.keys(GRAPHICS_FEATURE_DEFAULTS.medium));
@@ -251,10 +248,14 @@ export interface SceneFeatureOptions {
   parkTrees: boolean;
   /** のぼり旗・日除け（§9.2） */
   streetDressing: boolean;
-  /** カラスの止まり場の候補を求めるか（§9.1） */
+  /** カラス・ハトの止まり場の候補を求めるか（§9.1・§9.5） */
   crowRoosts: boolean;
   /** 日本の信号機（柱・灯器・灯火）をプロシージャルに描くか（Phase 7 フィードバック） */
   japaneseSignals: boolean;
+  /** ネオン看板・街灯の光を置くか（§10.3） */
+  nightLights: boolean;
+  /** 道路沿いの街灯を置くか（§10.8） */
+  streetLights: boolean;
 }
 
 /**
@@ -271,8 +272,10 @@ export function toSceneFeatureOptions(f: GraphicsFeatures, quality: string): Sce
     glassGlare: f.glassGlare,
     parkTrees: f.parkTrees,
     streetDressing: f.streetDressing,
-    crowRoosts: f.crows,
+    crowRoosts: f.crows || f.pigeons,
     japaneseSignals: f.japaneseSignals,
+    nightLights: f.neonLights,
+    streetLights: f.streetLights,
   };
 }
 
