@@ -670,7 +670,7 @@ export interface RooftopMeshInput {
  * 屋上設備が参照するアトラスの白い 1 点（crown_parapet の上端の明るい帯、sRGB (220, 224, 230)）
  * 屋根の上面（roof_tiles の中央）は暗い目地の色なので、頂点カラーをそのまま見せるためにこちらを使う。
  */
-export const ROOFTOP_WHITE_UV: Vec2 = [0.0195, 0.8425];
+export const ROOFTOP_WHITE_UV: Vec2 = [0.0195, 0.8635];
 const ROOFTOP_WHITE_RECT: FaceUvRect = {
   u0: ROOFTOP_WHITE_UV[0],
   v0: ROOFTOP_WHITE_UV[1],

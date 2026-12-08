@@ -546,7 +546,110 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
       assertSignsConnectedToBuilding(b);
     }
   });
+
+  it('日本都市準拠の低彩度カラーパレットと商業全面ガラス・オフィス庇モジュールが使われる', () => {
+    const project = makeBaseProject({
+      spec: {
+        name: 'test-jp-colors',
+        description: 'test',
+        chunksX: 2,
+        chunksY: 1,
+        seed: 2026,
+        hasCircularTrain: false,
+        biomes: [{ id: 'downtown', name: 'Downtown' }],
+      },
+      zoningAreas: [
+        {
+          id: 'z_office',
+          priority: 1,
+          biome: 'downtown',
+          archetype: 'office',
+          heightMultiplier: 1.5,
+          density: 1.0,
+          seed: 11,
+          polygon: [
+            [0, 0],
+            [140, 0],
+            [140, 200],
+            [0, 200],
+          ],
+        },
+        {
+          id: 'z_comm',
+          priority: 1,
+          biome: 'downtown',
+          archetype: 'commercial',
+          heightMultiplier: 1.2,
+          density: 1.0,
+          seed: 22,
+          polygon: [
+            [140, 0],
+            [280, 0],
+            [280, 200],
+            [140, 200],
+          ],
+        },
+        {
+          id: 'z_res',
+          priority: 1,
+          biome: 'suburb',
+          archetype: 'residential',
+          heightMultiplier: 1.1,
+          density: 1.0,
+          seed: 33,
+          polygon: [
+            [280, 0],
+            [400, 0],
+            [400, 200],
+            [280, 200],
+          ],
+        },
+      ],
+    });
+
+    const res = buildProceduralEnvironment(project);
+    const targetKinds = new Set(['office_building', 'commercial_building', 'mansion_building', 'apartment_building']);
+    const targets = res.buildings.filter((b) => targetKinds.has(b.kind));
+    expect(targets.length).toBeGreaterThan(10);
+
+    for (const b of targets) {
+      expect(hexSaturation(b.colorHex)).toBeLessThanOrEqual(0.25);
+    }
+
+    const commercialMidIds = new Set(
+      res.buildings
+        .filter((b) => b.kind === 'commercial_building')
+        .map((b) => b.layers.find((l) => l.role === 'mid')?.moduleId),
+    );
+    expect(commercialMidIds.has('mid_commercial_glass')).toBe(true);
+    expect(commercialMidIds.has('mid_office')).toBe(true);
+
+    const officeMidIds = new Set(
+      res.buildings
+        .filter((b) => b.kind === 'office_building')
+        .map((b) => b.layers.find((l) => l.role === 'mid')?.moduleId),
+    );
+    expect(officeMidIds.has('mid_office_ribbon')).toBe(true);
+    expect(officeMidIds.has('mid_office')).toBe(true);
+  });
 });
+
+/**
+ * 16進カラーコードの HSL 彩度 (0..1) を計算する
+ * @param hex 16進カラーコード
+ * @returns 彩度 (0..1)
+ */
+function hexSaturation(hex: number): number {
+  const r = ((hex >> 16) & 0xff) / 255;
+  const g = ((hex >> 8) & 0xff) / 255;
+  const b = (hex & 0xff) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  if (delta === 0) return 0;
+  const l = (max + min) * 0.5;
+  return delta / (1 - Math.abs(2 * l - 1));
+}
 
 /**
  * 建物の全袖看板が自身の壁面と接続していることを検証する
