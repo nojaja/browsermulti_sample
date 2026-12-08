@@ -37,7 +37,7 @@
     "cpd": "jscpd src --min-lines 5 --min-tokens 50 --threshold 0",
     "test:dedup": "vitest-dedup . --threshold 0 --rule parameterization-candidate=error",
     "docs": "typedoc --options typedoc.js",
-    "test:mutation": "mutator --since HEAD",
+    "test:mutation": "mutator --time-budget 10800 --threshold-break 0",
     "test:mutation:ci": "mutator --since origin/main",
     "audit:deps": "npm audit --audit-level=moderate",
     "qa": "node scripts/qa_runner.mjs",
