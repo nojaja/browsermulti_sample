@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { HEADLIGHT_MODE_LOOK } from '../domain/vfx/vehicleHeadlights';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
+import { HEADLIGHT_FAN_RADIUS } from '../src/engine/FanGlare';
 import {
   computeBuildingLidShading,
   computeDropShadowOffset,
@@ -203,8 +204,11 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     car.driverId = null;
     sprite.sync(world, 1 / 60, 'p1');
     expect(lenses.every((c) => !c.visible)).toBe(true);
-    // 円錐（頂点カラーの光条）は無い
-    expect(lenses[0]!.geometry.getAttribute('color')).toBeUndefined();
+    // 丸い円板（球体に見える）ではなく、前方へ開く扇状のグレア（§10.4）
+    expect(lenses[0]!.geometry).not.toBeInstanceOf(THREE.CircleGeometry);
+    expect(lenses[0]!.geometry.getAttribute('color')).toBeDefined();
+    lenses[0]!.geometry.computeBoundingSphere();
+    expect(lenses[0]!.geometry.boundingSphere!.radius).toBeLessThanOrEqual(HEADLIGHT_FAN_RADIUS + 1e-6);
   });
 
   it('パトカーは赤色のパトランプ光芒・点滅グレアを持つ', () => {

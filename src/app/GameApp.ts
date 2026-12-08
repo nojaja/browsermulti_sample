@@ -3837,6 +3837,8 @@ export class GameApp {
       this.dayClockHours,
       this.world.elapsedSec,
     );
+    // 信号機の灯りが照らす路面の光（§10.12）
+    this.signalLights?.setGlowStrength(this.nightStrength);
     if (this.searchlight) {
       if (local) {
         this.searchlight.update(this.worldLightTime, local.x, local.y, local.z, local.wantedLevel, this.nightStrength);

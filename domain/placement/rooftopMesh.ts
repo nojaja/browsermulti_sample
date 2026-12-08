@@ -76,7 +76,7 @@ export const HELIPAD_COLORS = { deck: 0x3fae9b, mark: 0xe06a3c } as const;
 /** 機械置場の囲いの厚さ [m] */
 const FENCE_THICKNESS = 0.1;
 /** 航空障害灯の対象の高さ [m]・屋上面からの高さ・アンテナの長さ */
-export const AVIATION_LIGHT_MIN_HEIGHT = 45;
+export const AVIATION_LIGHT_MIN_HEIGHT = 35;
 const AVIATION_LIGHT_LIFT = 0.3;
 const CROWN_ANTENNA_HEIGHT = 2.5;
 
@@ -901,13 +901,34 @@ function emitJointsWithinBudget(plans: ReadonlyArray<RooftopPlan>, left: number,
 }
 
 /**
- * 航空障害灯の位置（高さ 45m 以上の建物の屋上の 4 隅。stepped_crown は頂部アンテナの先端にも。§5.3）
- * @param b 建物記述子
+ * ヘリポートの四角形の 4 隅の航空障害灯
+ * @param plan 屋上の配置
  * @returns 位置 [x, 高さ, y] の列
  */
-export function aviationLightPositions(b: ProceduralBuildingDescriptor): Vec3[] {
+function helipadLightPositions(plan: RooftopPlan | null): Vec3[] {
+  if (!plan) return [];
+  const out: Vec3[] = [];
+  for (const it of plan.items) {
+    if (it.kind !== 'helipad') continue;
+    const h = it.z + AVIATION_LIGHT_LIFT;
+    for (const sy of [-1, 1]) {
+      for (const sx of [-1, 1]) out.push([it.x + (sx * it.w) / 2, h, it.y + (sy * it.d) / 2]);
+    }
+  }
+  return out;
+}
+
+/**
+ * 航空障害灯の位置（高さ 35m 以上またはヘリポートのある建物の屋上の 4 隅。stepped_crown は頂部アンテナの先端、
+ * ヘリポートはその 4 隅にも。§5.3）
+ * @param b 建物記述子
+ * @param plan 屋上の配置（ヘリポートを探す。無ければ高さだけで決める）
+ * @returns 位置 [x, 高さ, y] の列
+ */
+export function aviationLightPositions(b: ProceduralBuildingDescriptor, plan: RooftopPlan | null = null): Vec3[] {
   const top = roofTopZ(b);
-  if (top - b.baseZ < AVIATION_LIGHT_MIN_HEIGHT) return [];
+  const pads = helipadLightPositions(plan);
+  if (top - b.baseZ < AVIATION_LIGHT_MIN_HEIGHT && pads.length === 0) return [];
   const pts = roofTopRings(b).flat();
   if (pts.length === 0) return [];
   /**
@@ -924,5 +945,6 @@ export function aviationLightPositions(b: ProceduralBuildingDescriptor): Vec3[] 
   ];
   const out: Vec3[] = corners.map((p): Vec3 => [p[0], top + AVIATION_LIGHT_LIFT, p[1]]);
   if (b.roofShape === 'stepped_crown') out.push([b.x, top + b.roofHeight + CROWN_ANTENNA_HEIGHT, b.y]);
+  out.push(...pads);
   return out;
 }

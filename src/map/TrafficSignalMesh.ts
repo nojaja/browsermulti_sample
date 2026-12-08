@@ -4,6 +4,8 @@
  * 柱・腕・灯器の箱はチャンクごとの静的メッシュ（頂点カラー。日除けと同じマテリアル）にまとめる。
  * 灯（レンズ）はマップ全体で 1 つの InstancedMesh にし、信号の周期（domain/road/signalTiming.ts）に合わせて
  * 灯火が変わったときだけインスタンスの色を書き換える（毎フレームの割り当て無し）。
+ * 灯りが周りを照らす路面の光（visual_update_daytime_tokyo_spec §10.12）も全信号機で 1 つの InstancedMesh にし、
+ * 点いている灯の色で照らす（夕方・夜だけ）。
  */
 
 import * as THREE from 'three';
@@ -17,6 +19,15 @@ import {
   type SignalPole,
 } from '../../domain/road/signalPoles';
 import { pedestrianLampAt, vehicleLampAt } from '../../domain/road/signalTiming';
+import {
+  SIGNAL_GLOW_GAIN,
+  SIGNAL_PED_GLOW_RADIUS,
+  SIGNAL_PED_GLOW_REACH,
+  SIGNAL_VEHICLE_GLOW_RADIUS,
+  SIGNAL_VEHICLE_GLOW_REACH,
+  signalGlowFalloff,
+} from '../../domain/vfx/nightLights';
+import { createFalloffTexture } from './FalloffTexture';
 import { boxCorners, type OrientedBox, pushBox, type Sink, sinkToMesh } from './StreetDressingMesh';
 
 /** 柱の太さ・腕の太さ [m] */
@@ -179,12 +190,67 @@ export function lampColor(code: number, lamp: number): THREE.Color {
   return pi === 0 ? LAMP_GREEN : LAMP_OFF;
 }
 
+/** 灯りの光の板を路面から浮かせる高さ [m] */
+const SIGNAL_GLOW_LIFT = 0.07;
+/** 1 本の柱の灯りの光の板の数（車両用・歩行者用） */
+const GLOWS_PER_POLE = 2;
+const GLOW_BLACK = new THREE.Color(0, 0, 0);
+let glowTexture: THREE.DataTexture | null = null;
+
 /**
- * 信号機の灯（マップ全体で 1 つの InstancedMesh）
+ * 灯りの光の板（全信号機で 1 つのインスタンス描画。加算合成・深度を書かない・霧を掛けない）
+ * @param poles 柱
+ * @returns インスタンス描画
+ */
+function createGlowMesh(poles: readonly SignalPole[]): THREE.InstancedMesh {
+  glowTexture ??= createFalloffTexture(signalGlowFalloff);
+  const geo = new THREE.PlaneGeometry(1, 1);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    map: glowTexture,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+    visible: false,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, poles.length * GLOWS_PER_POLE));
+  mesh.name = 'trafficSignalGlow';
+  mesh.count = poles.length * GLOWS_PER_POLE;
+  mesh.renderOrder = 6;
+  mesh.frustumCulled = false;
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const pos = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  poles.forEach((p, i) => {
+    const y = p.z + SIGNAL_GLOW_LIFT;
+    const v = SIGNAL_VEHICLE_GLOW_RADIUS * 2;
+    pos.set(
+      p.headX + Math.cos(p.facing) * SIGNAL_VEHICLE_GLOW_REACH,
+      y,
+      p.headY + Math.sin(p.facing) * SIGNAL_VEHICLE_GLOW_REACH,
+    );
+    mesh.setMatrixAt(i * GLOWS_PER_POLE, m.compose(pos, q, scale.set(v, 1, v)));
+    const w = SIGNAL_PED_GLOW_RADIUS * 2;
+    pos.set(p.x + Math.cos(p.armAngle) * SIGNAL_PED_GLOW_REACH, y, p.y + Math.sin(p.armAngle) * SIGNAL_PED_GLOW_REACH);
+    mesh.setMatrixAt(i * GLOWS_PER_POLE + 1, m.compose(pos, q, scale.set(w, 1, w)));
+    mesh.setColorAt(i * GLOWS_PER_POLE, GLOW_BLACK);
+    mesh.setColorAt(i * GLOWS_PER_POLE + 1, GLOW_BLACK);
+  });
+  return mesh;
+}
+
+/**
+ * 信号機の灯（マップ全体で 1 つの InstancedMesh）と、灯りが照らす路面の光（1 つの InstancedMesh）
  */
 export class TrafficSignalLights {
   readonly mesh: THREE.InstancedMesh;
+  /** 灯りが照らす路面の光（柱ごとに車両用・歩行者用。§10.12） */
+  readonly glowMesh: THREE.InstancedMesh;
   private readonly codes: Int8Array;
+  private readonly glowColor = new THREE.Color();
 
   /**
    * @param poles 柱
@@ -212,6 +278,33 @@ export class TrafficSignalLights {
       }
     });
     this.mesh.frustumCulled = false;
+    this.glowMesh = createGlowMesh(poles);
+  }
+
+  /**
+   * 灯りの光の強さ（灯りの強さ。昼 0 は描かない）
+   * @param strength 0〜1
+   */
+  setGlowStrength(strength: number): void {
+    const mat = this.glowMesh.material as THREE.MeshBasicMaterial;
+    mat.opacity = strength;
+    mat.visible = strength > 0.001;
+    this.glowMesh.visible = mat.visible;
+  }
+
+  /**
+   * 柱の灯りの光の色を、点いている灯の色にする
+   * @param i 柱の番号
+   * @param code 灯火の組み合わせ
+   */
+  private writeGlow(i: number, code: number): void {
+    const vehicle = lampColor(code, Math.floor(code / 4));
+    this.glowMesh.setColorAt(i * GLOWS_PER_POLE, this.glowColor.copy(vehicle).multiplyScalar(SIGNAL_GLOW_GAIN));
+    const pi = code % 4;
+    let ped = GLOW_BLACK;
+    if (pi === 2) ped = LAMP_RED;
+    else if (pi === 0) ped = LAMP_GREEN;
+    this.glowMesh.setColorAt(i * GLOWS_PER_POLE + 1, this.glowColor.copy(ped).multiplyScalar(SIGNAL_GLOW_GAIN));
   }
 
   /**
@@ -227,15 +320,20 @@ export class TrafficSignalLights {
       for (let lamp = 0; lamp < LAMPS_PER_POLE; lamp++) {
         this.mesh.setColorAt(i * LAMPS_PER_POLE + lamp, lampColor(code, lamp));
       }
+      this.writeGlow(i, code);
       dirty = true;
     }
-    if (dirty && this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (!dirty) return;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (this.glowMesh.instanceColor) this.glowMesh.instanceColor.needsUpdate = true;
   }
 
   /** 破棄 */
   dispose(): void {
-    this.mesh.geometry.dispose();
-    (this.mesh.material as THREE.Material).dispose();
-    this.mesh.dispose();
+    for (const m of [this.mesh, this.glowMesh]) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      m.dispose();
+    }
   }
 }

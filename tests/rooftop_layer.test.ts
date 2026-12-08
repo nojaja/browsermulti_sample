@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
-import { ROOFTOP_SHADOW_OPACITY, type RooftopShadow, roofClipRect } from '../domain/placement/rooftopMesh';
+import {
+  aviationLightPositions,
+  ROOFTOP_SHADOW_OPACITY,
+  type RooftopShadow,
+  roofClipRect,
+} from '../domain/placement/rooftopMesh';
 import { planRooftop, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
 import { srgbHexToLinear } from '../domain/road/roadMarkings';
 import { FIXED_SUN } from '../domain/vfx/sunPath';
@@ -9,6 +14,8 @@ import { getTimeOfDayPalette } from '../src/engine/LightingShadowSystem';
 import {
   AVIATION_BLINK_ON_SEC,
   AVIATION_BLINK_PERIOD_SEC,
+  AVIATION_GLARE_SCALE,
+  aviationBlinkLevel,
   createAviationLightsMesh,
   setAviationLightLook,
   setAviationLightTime,
@@ -18,7 +25,7 @@ import {
   buildProceduralRoofsMesh,
   ROOFTOP_WHITE_UV,
 } from '../src/map/ProceduralMeshBuilder';
-import type { RooftopOptions } from '../src/map/RooftopLayer';
+import { createBiomeLookup, type RooftopOptions } from '../src/map/RooftopLayer';
 import { getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
 import {
   BUILDING_SHADOW_STENCIL_BIT,
@@ -244,14 +251,31 @@ describe('航空障害灯（§5.3）', () => {
     expect(createAviationLightsMesh([], 1, 1)).toBeNull();
   });
 
-  it('点滅は毎分 40 回（1.5 秒周期、0.5 秒点灯）を頂点シェーダで計算する', () => {
-    expect(AVIATION_BLINK_PERIOD_SEC).toBe(1.5);
-    expect(AVIATION_BLINK_ON_SEC).toBe(0.5);
+  it('点滅は毎分 25 回（2.4 秒周期）でゆっくり立ち上がり・立ち下がる明るさを頂点シェーダで計算する', () => {
+    expect(AVIATION_BLINK_PERIOD_SEC).toBeCloseTo(2.4, 9);
+    expect(AVIATION_BLINK_ON_SEC).toBe(1);
+    // 経過時間 0 で点灯し切っている（時間を進めないエディタの 3D 簡易プレビューでも見える）
+    expect(aviationBlinkLevel(0)).toBe(1);
+    expect(aviationBlinkLevel(0.6)).toBe(1);
+    expect(aviationBlinkLevel(0.95)).toBeGreaterThan(0);
+    expect(aviationBlinkLevel(0.95)).toBeLessThan(1);
+    expect(aviationBlinkLevel(1.7)).toBe(0);
+    expect(aviationBlinkLevel(2.25)).toBeGreaterThan(0);
+    expect(aviationBlinkLevel(2.25)).toBeLessThan(1);
+    expect(aviationBlinkLevel(2.4 + 0.6)).toBeCloseTo(1, 9);
     const mat = createAviationLightsMesh(positions, 1, 1)?.material as THREE.ShaderMaterial;
-    expect(mat.vertexShader).toContain('mod(uTime, 1.50)');
+    expect(mat.vertexShader).toContain('mod(uTime + 0.30, 2.40)');
   });
 
-  it('時間帯で大きさ・強さを変え、昼は小さく弱い', () => {
+  it('グレア: 円板は灯の半径の 4 倍に広げ、芯・にじみ・4 方向の光条を 1 枚で描く', () => {
+    expect(AVIATION_GLARE_SCALE).toBe(4);
+    const mat = createAviationLightsMesh(positions, 1, 1)?.material as THREE.ShaderMaterial;
+    expect(mat.vertexShader).toContain(`uRadius * ${AVIATION_GLARE_SCALE.toFixed(1)}`);
+    expect(mat.fragmentShader).toContain('streak');
+    expect(mat.fragmentShader).toContain('halo');
+  });
+
+  it('大きさ・強さは時間帯で変えない（昼も夜と同じく点滅が見える）', () => {
     const mesh = createAviationLightsMesh(positions, 0.35, 0.55) as THREE.InstancedMesh;
     setAviationLightLook(mesh, 1, 1);
     setAviationLightTime(mesh, 12.5);
@@ -262,9 +286,9 @@ describe('航空障害灯（§5.3）', () => {
     const noon = getTimeOfDayPalette('noon');
     const dusk = getTimeOfDayPalette('dusk');
     const night = getTimeOfDayPalette('night');
-    expect([noon.aviationLightRadius, noon.aviationLightIntensity]).toEqual([0.35, 0.55]);
-    expect(dusk.aviationLightRadius).toBeGreaterThan(noon.aviationLightRadius);
-    expect(night.aviationLightIntensity).toBeGreaterThanOrEqual(dusk.aviationLightIntensity);
+    for (const p of [noon, dusk, night]) {
+      expect([p.aviationLightRadius, p.aviationLightIntensity]).toEqual([1, 1]);
+    }
   });
 });
 
@@ -317,5 +341,15 @@ describe('populateV3SceneGroup の屋上（shibuya）', () => {
     expect(low.roofTris).toBeLessThan(on.roofTris);
     expect(on.lights).toBeGreaterThanOrEqual(4 * 4);
     expect(on.group.userData.aviationLights).toBeDefined();
+    // 35m 以上の建物とヘリポートのある建物（屋上の配置はバイオーム込みで描画と同じ）
+    const { buildPreviewSceneDescriptor } = await import('../src/map/V3RuntimeBridge');
+    const buildings = buildPreviewSceneDescriptor(project, { version: '1.0', items: {} }).proceduralEnv.buildings;
+    const biomeAt = createBiomeLookup(project);
+    const expected = buildings.flatMap((b) =>
+      aviationLightPositions(b, planRooftop(b, { biome: biomeAt(b.x, b.y) })),
+    ).length;
+    expect(on.lights).toBe(expected);
+    const heliLights = expected - buildings.flatMap((b) => aviationLightPositions(b)).length;
+    expect(heliLights).toBeGreaterThan(0);
   }, 240000);
 });

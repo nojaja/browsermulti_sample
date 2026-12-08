@@ -14,10 +14,13 @@ import { planRooftop } from '../../domain/placement/rooftopPlan';
 import { type StreetLightPlacement, streetLightGlowQuads } from '../../domain/placement/streetLights';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import {
+  awningShopLight,
   billboardGlowQuad,
+  entranceShopLight,
   type GlowQuad,
   lampPool,
-  shopFrontPools,
+  type ShopAwning,
+  type ShopEntrance,
   signGlowQuads,
   windowSpillPools,
 } from '../../domain/vfx/nightLights';
@@ -111,8 +114,12 @@ export interface NightGlowExtra {
   streetLights?: readonly StreetLightPlacement[];
   /** 窓明かりのこぼれ光（§10.10） */
   windowSpill?: boolean;
-  /** 店舗の 1 階の明かり（§10.11） */
-  shopFront?: boolean;
+  /** 店舗の 1 階の明かり（§10.11。通り沿いの日除けと入口。日除けを描くなら日除けの下、描かないなら入口の前） */
+  shopFront?: {
+    awnings: readonly ShopAwning[];
+    entrances: readonly ShopEntrance[];
+    underAwnings: boolean;
+  };
 }
 
 /**
@@ -138,15 +145,41 @@ export function collectNightGlowQuads(
   }
   for (const l of extra.streetLights ?? []) out.push(...streetLightGlowQuads(l, groundAt));
   for (const b of buildings) pushBuildingGlows(b, groundAt, biomeAt, extra, out);
+  if (extra.shopFront) pushShopFront(extra.shopFront, groundAt, out);
   return out;
 }
 
+/** 入口の前の地面を引く、壁からの距離 [m] */
+const ENTRANCE_GROUND_PROBE = 1;
+
 /**
- * 建物 1 棟の光る板（袖看板・屋上広告塔・こぼれ光・1 階の明かり）を加える
+ * 店舗の 1 階の明かりを加える（日除けの下、または入口の前の壁に沿った四角形）
+ * @param front 日除けと入口
+ * @param groundAt 地面の高さ
+ * @param out 出力先
+ */
+function pushShopFront(
+  front: NonNullable<NightGlowExtra['shopFront']>,
+  groundAt: (x: number, y: number) => number,
+  out: GlowQuad[],
+): void {
+  if (front.underAwnings) {
+    for (const a of front.awnings) out.push(...awningShopLight(a));
+    return;
+  }
+  for (const e of front.entrances) {
+    const gx = e.x + Math.cos(e.angle) * ENTRANCE_GROUND_PROBE;
+    const gy = e.y + Math.sin(e.angle) * ENTRANCE_GROUND_PROBE;
+    out.push(...entranceShopLight(e, groundAt(gx, gy)));
+  }
+}
+
+/**
+ * 建物 1 棟の光る板（袖看板・屋上広告塔・こぼれ光）を加える
  * @param b 建物
  * @param groundAt 地面の高さ
  * @param biomeAt バイオームを引く関数（null = 広告塔なし）
- * @param extra こぼれ光・1 階の明かりの指定
+ * @param extra こぼれ光の指定
  * @param out 出力先
  */
 function pushBuildingGlows(
@@ -158,27 +191,23 @@ function pushBuildingGlows(
 ): void {
   for (const s of b.projectingSigns ?? []) out.push(...signGlowQuads(s, groundAt));
   if (biomeAt) pushBillboardGlows(b, biomeAt, out);
-  if (extra.windowSpill || extra.shopFront) pushWallLights(b, groundAt, extra, out);
+  if (extra.windowSpill) pushWindowSpill(b, groundAt, out);
 }
 
 /**
- * 建物の足元のこぼれ光と、商業ビルの 1 階の明かりを加える（地面から立つ影を落とす物体の足元ごと）
+ * 建物の足元のこぼれ光を加える（地面から立つ影を落とす物体の足元ごと）
  * @param b 建物
  * @param groundAt 地面の高さ
- * @param extra こぼれ光・1 階の明かりの指定
  * @param out 出力先
  */
-function pushWallLights(
+function pushWindowSpill(
   b: ProceduralBuildingDescriptor,
   groundAt: (x: number, y: number) => number,
-  extra: NightGlowExtra,
   out: GlowQuad[],
 ): void {
-  const shop = extra.shopFront === true && b.kind === 'commercial_building';
   for (const c of buildingShadowCasters(b)) {
     if ((c.baseHeight ?? 0) > 0) continue;
-    if (extra.windowSpill) out.push(...windowSpillPools(c.polygon, groundAt));
-    if (shop) out.push(...shopFrontPools(c.polygon, b.facingRad, groundAt));
+    out.push(...windowSpillPools(c.polygon, groundAt));
   }
 }
 

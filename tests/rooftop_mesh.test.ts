@@ -534,8 +534,39 @@ describe('buildRooftopTriangles の屋上の影（§10.6）', () => {
 });
 
 describe('航空障害灯の位置（§5.3）', () => {
-  it('高さ 45m 以上の建物の屋上の 4 隅（屋上面の 0.3m 上）', () => {
-    const b = building({ w: 30, d: 20 });
+  /** 高さ 30.8m の建物（35m 未満） */
+  const short = building({
+    layers: [
+      { role: 'ground', moduleId: 'ground_shop', zBottom: 0, height: 4, repeatY: 1, insetMeters: 0 },
+      { role: 'mid', moduleId: 'mid_office', zBottom: 4, height: 25.6, repeatY: 8, insetMeters: 0.1 },
+      { role: 'crown', moduleId: 'crown_parapet', zBottom: 29.6, height: 1.2, repeatY: 1, insetMeters: 0.15 },
+    ],
+  });
+
+  it('対象は 35m 以上（初版の 45m から下げた）', () => {
+    expect(AVIATION_LIGHT_MIN_HEIGHT).toBe(35);
+    expect(aviationLightPositions(building())).toHaveLength(4);
+  });
+
+  it('35m 未満でもヘリポートがあれば屋上の 4 隅とヘリポートの 4 隅に置く', () => {
+    const top = roofTopZ(short);
+    expect(aviationLightPositions(short, { ...PLAN, items: [] })).toHaveLength(0);
+    const heli: RooftopItem = { kind: 'helipad', x: 95, y: 98, w: 10, d: 10, z: top, h: 0.1, ring: 0, mark: 'R' };
+    const lights = aviationLightPositions(short, { ...PLAN, z: top, items: [heli] });
+    expect(lights).toHaveLength(8);
+    const pad = lights.slice(4).map(([x, h, y]) => [x, y, h]);
+    expect(pad).toEqual(
+      expect.arrayContaining([
+        [90, 93, top + 0.3],
+        [100, 93, top + 0.3],
+        [90, 103, top + 0.3],
+        [100, 103, top + 0.3],
+      ]),
+    );
+  });
+
+  it('高さ 35m 以上の建物の屋上の 4 隅（屋上面の 0.3m 上）', () => {
+    const b = short;
     const top = roofTopZ(b);
     expect(top - b.baseZ).toBeLessThan(AVIATION_LIGHT_MIN_HEIGHT);
     expect(aviationLightPositions(b)).toHaveLength(0);

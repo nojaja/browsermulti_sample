@@ -20,6 +20,7 @@ import { CombatVfxPool } from './CombatVfxPool';
 import { DecalParticlePool, type SkidSize } from './DecalParticlePool';
 import { DynamicLightPool } from './DynamicLightPool';
 import { ExplosionVfxManager } from './ExplosionVfx';
+import { createFanGlareMesh, getHeadlightFanGeometry } from './FanGlare';
 import { FlamethrowerVfx } from './FlamethrowerVfx';
 import {
   CONTACT_AO_OPACITY,
@@ -62,31 +63,17 @@ const VEHICLE_SHADOW_MAX_POINTS = 8;
 const PLAYER_SHADOW_OPACITY = 0.6;
 /** 影の中・外へ明るさを補間する速さ [1/秒] */
 const ACTOR_SHADE_RATE = 8;
-/** 前照灯の位置の発光（レンズのグレア）の半径 [m]・灯火の前端からのずれ [m] */
-const HEADLIGHT_LENS_RADIUS = 0.24;
+/** 前照灯の扇状のグレアの、灯火の前端からのずれ [m] */
 const HEADLIGHT_LENS_FORWARD = 0.05;
-let headlightLensGeo: THREE.CircleGeometry | null = null;
 
 /**
- * 前照灯の位置の発光（加算合成の小さな円。点灯状態で不透明度を変える。visual_update_daytime_tokyo_spec §10.4）
+ * 前照灯の位置の発光（前方へ開く扇状のグレア。丸い円板は球体に見えるため使わない。点灯状態で不透明度を変える。
+ * visual_update_daytime_tokyo_spec §10.4）
  * @param l 灯火の配置
  * @returns 発光
  */
 function createHeadlightLens(l: VehicleLightLayout['head'][number]): THREE.Mesh {
-  headlightLensGeo ??= new THREE.CircleGeometry(HEADLIGHT_LENS_RADIUS, 10);
-  const lens = new THREE.Mesh(
-    headlightLensGeo,
-    new THREE.MeshBasicMaterial({
-      color: 0xfff6d8,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  lens.userData.sharedGeo = true;
-  lens.rotation.x = -Math.PI / 2;
+  const lens = createFanGlareMesh(getHeadlightFanGeometry(), 0xfff6d8, 0);
   lens.position.set(l.position.x + HEADLIGHT_LENS_FORWARD, l.position.y, l.position.z);
   lens.visible = false;
   return lens;

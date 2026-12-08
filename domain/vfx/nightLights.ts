@@ -119,13 +119,13 @@ export const WINDOW_SPILL_RADIUS = 3;
 export const WINDOW_SPILL_OFFSET = 1;
 export const WINDOW_SPILL_SPACING = 4;
 export const WINDOW_SPILL_GAIN = 0.2;
-/** 1 階の明かりの光だまりの半径・壁からのずれ・間隔 [m]・色（こぼれ光より強い暖色） */
-export const SHOP_FRONT_RADIUS = 3.5;
-export const SHOP_FRONT_OFFSET = 1.5;
-export const SHOP_FRONT_SPACING = 5;
+/** 1 階の明かりの色（こぼれ光より強い暖色） */
 export const SHOP_FRONT_RGB: readonly [number, number, number] = [0.5, 0.42, 0.28];
-/** 表通り側とみなす、辺の外向きの法線と正面の向きの内積の下限 */
-export const SHOP_FRONT_FACING_DOT = 0.7;
+/** 日除けの張り出し・扉の幅から外へ広げる量・入口の前の奥行き・両端で 0 へ落とす幅・壁からの隙間 [m] */
+export const SHOP_FRONT_SPILL = 1.2;
+export const SHOP_ENTRANCE_DEPTH = 2.2;
+export const SHOP_FRONT_END_FADE = 0.8;
+export const SHOP_FRONT_WALL_GAP = 0.05;
 /** 光だまりを地面から浮かせる高さ */
 const WALL_POOL_LIFT = 0.05;
 
@@ -227,31 +227,91 @@ export function windowSpillPools(
 }
 
 /**
- * 店舗の 1 階の明かり（表通り側の辺に沿って 5m ごと、壁から外へ 1.5m に半径 3.5m の光だまり。§10.11）
- * @param footprint 建物の足元の多角形（向きは問わない）
- * @param facingRad 建物の正面の向き
- * @param groundAt 地面の高さ
- * @returns 光だまり
+ * 店舗の 1 階の明かり（壁に沿った四角形。壁際 1 から外側の縁で 0、両端は 0.8m（幅の 1/4 まで）で 0。§10.11）
+ * 壁に沿って 3 枚の四角形に分け、頂点の色で減らす。
+ * @param x 壁の線上の中心 X
+ * @param y 壁の線上の中心 Y
+ * @param angle 壁の外向きの向き [rad]
+ * @param width 壁に沿った幅 [m]
+ * @param depth 壁から外への奥行き [m]
+ * @param groundZ 真下の地面の高さ
+ * @returns 光る板（3 枚）
  */
-export function shopFrontPools(
-  footprint: ReadonlyArray<readonly [number, number]>,
-  facingRad: number,
-  groundAt: (x: number, y: number) => number,
+export function shopFrontQuads(
+  x: number,
+  y: number,
+  angle: number,
+  width: number,
+  depth: number,
+  groundZ: number,
 ): GlowQuad[] {
-  const spec: WallPoolSpec = {
-    radius: SHOP_FRONT_RADIUS,
-    offset: SHOP_FRONT_OFFSET,
-    spacing: SHOP_FRONT_SPACING,
+  const ox = Math.cos(angle);
+  const oy = Math.sin(angle);
+  // 壁に沿う向き
+  const tx = -oy;
+  const ty = ox;
+  const z = groundZ + WALL_POOL_LIFT;
+  const n0 = SHOP_FRONT_WALL_GAP;
+  const n1 = SHOP_FRONT_WALL_GAP + depth;
+  const half = width / 2;
+  const fade = Math.min(SHOP_FRONT_END_FADE, width / 4);
+  const ts = [-half, -half + fade, half - fade, half];
+  /**
+   * 壁の座標の点
+   * @param t 壁に沿った位置
+   * @param n 壁からの距離
+   * @returns 点
+   */
+  const at = (t: number, n: number): [number, number, number] => [x + tx * t + ox * n, y + ty * t + oy * n, z];
+  const scales: ReadonlyArray<readonly [number, number, number, number]> = [
+    [0, 1, 0, 0],
+    [1, 1, 0, 0],
+    [1, 0, 0, 0],
+  ];
+  return scales.map((cornerScale, i) => ({
+    corners: [at(ts[i], n0), at(ts[i + 1], n0), at(ts[i + 1], n1), at(ts[i], n1)],
     rgb: SHOP_FRONT_RGB,
+    pool: false,
+    cornerScale,
     group: 'shop',
-  };
-  const fx = Math.cos(facingRad);
-  const fy = Math.sin(facingRad);
-  const out: GlowQuad[] = [];
-  for (const e of footprintEdges(footprint)) {
-    if (e.nx * fx + e.ny * fy >= SHOP_FRONT_FACING_DOT) pushWallPools(e, spec, groundAt, out);
-  }
-  return out;
+  }));
+}
+
+/** 日除け（店先の明かりに使う分） */
+export interface ShopAwning {
+  x: number;
+  y: number;
+  angle: number;
+  width: number;
+  depth: number;
+  groundZ: number;
+}
+
+/** 店の入口（店先の明かりに使う分） */
+export interface ShopEntrance {
+  x: number;
+  y: number;
+  angle: number;
+  width: number;
+}
+
+/**
+ * 日除けの下の明かり（幅 = 日除け、奥行き = 張り出し + 1.2m）
+ * @param a 日除け
+ * @returns 光る板
+ */
+export function awningShopLight(a: ShopAwning): GlowQuad[] {
+  return shopFrontQuads(a.x, a.y, a.angle, a.width, a.depth + SHOP_FRONT_SPILL, a.groundZ);
+}
+
+/**
+ * 入口の前の明かり（幅 = 扉 + 1.2m、奥行き 2.2m）
+ * @param e 入口
+ * @param groundZ 扉の前の地面の高さ
+ * @returns 光る板
+ */
+export function entranceShopLight(e: ShopEntrance, groundZ: number): GlowQuad[] {
+  return shopFrontQuads(e.x, e.y, e.angle, e.width + SHOP_FRONT_SPILL, SHOP_ENTRANCE_DEPTH, groundZ);
 }
 
 // ---- §10.3 ネオン看板・街灯 ----
@@ -614,6 +674,25 @@ export function sirenFlashFalloff(u: number, v: number): number {
  */
 export function sirenWashFalloff(u: number, v: number): number {
   return radialPoolFalloff(u, v, SIREN_WASH_RADIUS, (d) => 1 / (1 + 0.05 * d * d));
+}
+
+// ---- §10.12 信号機の灯りの光 ----
+
+/** 車両用・歩行者用の板の半径と、灯の正面の向きへのずれ [m]・灯の色に掛ける強さ */
+export const SIGNAL_VEHICLE_GLOW_RADIUS = 5;
+export const SIGNAL_VEHICLE_GLOW_REACH = 1;
+export const SIGNAL_PED_GLOW_RADIUS = 2.5;
+export const SIGNAL_PED_GLOW_REACH = 0.5;
+export const SIGNAL_GLOW_GAIN = 0.55;
+
+/**
+ * 信号機の灯りの路面の光（1 / (1 + 0.15 d²) の円。d は板の半径を 1 として 5m 換算）
+ * @param u 0〜1
+ * @param v 0〜1
+ * @returns 明るさ
+ */
+export function signalGlowFalloff(u: number, v: number): number {
+  return radialPoolFalloff(u, v, SIGNAL_VEHICLE_GLOW_RADIUS, (d) => 1 / (1 + 0.15 * d * d));
 }
 
 // ---- §10.5 警察ヘリのサーチライト ----

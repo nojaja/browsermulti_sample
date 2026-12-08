@@ -468,7 +468,7 @@ describe('回転灯 VFX を日本の緊急車両に合わせて派手にする (
       renderer.sync(world, 1 / 60, 'none');
       if (wash.visible) maxOpacity = Math.max(maxOpacity, (wash.material as THREE.MeshBasicMaterial).opacity);
     }
-    expect(maxOpacity).toBeGreaterThan(0.3);
+    expect(maxOpacity).toBeGreaterThan(0.2);
     const sirens = g!.userData.sirenLights as THREE.Mesh[];
     for (const s of sirens) {
       const beam = s.userData.beam as THREE.Object3D;

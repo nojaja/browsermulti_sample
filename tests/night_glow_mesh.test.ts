@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
+import { getProjectStreetFront } from '../domain/placement/streetFront';
 import { planStreetLights } from '../domain/placement/streetLights';
-import { poolQuad, shopFrontPools, windowSpillPools } from '../domain/vfx/nightLights';
+import { poolQuad, shopFrontQuads, windowSpillPools } from '../domain/vfx/nightLights';
 import {
   buildNightGlowMesh,
   collectNightGlowQuads,
@@ -83,14 +84,19 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     expect(withSpill.length).toBeGreaterThan(base.length + env.buildings.length * 4);
   });
 
-  it('1 階の明かり（§10.11）も同じメッシュに入れる（商業ビルの表通り側だけ）', () => {
+  it('1 階の明かり（§10.11）も同じメッシュに入れる（日除けを描くなら日除けの下、描かないなら入口の前。1 か所 3 枚）', () => {
     const project = readTestMapProject('shibuya');
     const env = buildProceduralEnvironment(project);
+    const plan = getProjectStreetFront(project);
+    expect(plan.awnings.length).toBeGreaterThan(0);
     const base = collectNightGlowQuads(project, env.buildings, () => 1, null);
-    const withShop = collectNightGlowQuads(project, env.buildings, () => 1, null, { shopFront: true });
-    const shops = withShop.filter((q) => q.group === 'shop').length;
-    expect(shops).toBeGreaterThan(0);
-    expect(withShop.length - base.length).toBe(shops);
+    for (const underAwnings of [true, false]) {
+      const shopFront = { awnings: plan.awnings, entrances: plan.entrances, underAwnings };
+      const withShop = collectNightGlowQuads(project, env.buildings, () => 1, null, { shopFront });
+      const shops = withShop.filter((q) => q.group === 'shop').length;
+      expect(shops).toBe((underAwnings ? plan.awnings.length : plan.entrances.length) * 3);
+      expect(withShop.length - base.length).toBe(shops);
+    }
   });
 
   it('頂点属性 glowGroup で ネオン・街灯（0）・こぼれ光（1）・1 階の明かり（2）を区別し、共有 uniform の倍率を頂点の色に掛ける', () => {
@@ -103,7 +109,7 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     const quads = [
       poolQuad(0, 0, 0, 2, [1, 1, 1]),
       windowSpillPools(ring, () => 0)[0],
-      shopFrontPools(ring, -Math.PI / 2, () => 0)[0],
+      shopFrontQuads(0, 0, 0, 4, 2, 0)[0],
     ];
     const mesh = buildNightGlowMesh(quads);
     const g = mesh?.geometry.getAttribute('glowGroup');

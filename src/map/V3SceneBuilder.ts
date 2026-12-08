@@ -1308,6 +1308,8 @@ function addTrafficSignals(
   const lights = new TrafficSignalLights(poles);
   lights.update(0);
   worldGroup.add(markNoOcclusion(lights.mesh));
+  // 灯りが照らす路面の光（§10.12。強さは灯りの強さ）
+  worldGroup.add(markNoOcclusion(lights.glowMesh));
   worldGroup.userData.trafficSignalLights = lights;
 }
 
@@ -1328,12 +1330,21 @@ function addSceneLights(
   options: PopulateV3SceneOptions,
   streetLights: readonly StreetLightPlacement[],
 ): void {
-  if (options.rooftop?.aviationLights) addAviationLights(worldGroup, buildings);
+  if (options.rooftop?.aviationLights) {
+    // ヘリポートは屋上設備を描くときだけ置かれる
+    addAviationLights(worldGroup, buildings, options.rooftop.equipment ? createBiomeLookup(project) : null);
+  }
   if (!options.nightLights) return;
   // 屋上広告塔は屋上設備を描くときだけ置かれる
   const biomeAt = options.rooftop?.equipment ? createBiomeLookup(project) : null;
   // 道路沿いの街灯の光・窓明かりのこぼれ光・店舗の 1 階の明かりも同じメッシュへ（§10.8・§10.10・§10.11）
-  addNightGlow(worldGroup, project, buildings, groundAt, biomeAt, { streetLights, windowSpill: true, shopFront: true });
+  // 店先の明かりは日除けを描くなら日除けの下、描かないなら入口の前（§10.11）
+  const front = getProjectStreetFront(project);
+  addNightGlow(worldGroup, project, buildings, groundAt, biomeAt, {
+    streetLights,
+    windowSpill: true,
+    shopFront: { awnings: front.awnings, entrances: front.entrances, underAwnings: options.streetDressing === true },
+  });
 }
 
 /**

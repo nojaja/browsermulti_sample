@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { STREET_LIGHT_POOL_RGB } from '../domain/placement/streetLights';
 import {
+  awningShopLight,
   billboardGlowQuad,
+  entranceShopLight,
+  type GlowQuad,
   HEAD_LIGHT_ORIGIN_INSET,
   HEADLIGHT_POOL_HALF_WIDTH,
   HEADLIGHT_POOL_LENGTH,
@@ -17,16 +20,22 @@ import {
   lampPool,
   nightLightStrength,
   SEARCHLIGHT_WANDER,
-  SHOP_FRONT_FACING_DOT,
-  SHOP_FRONT_OFFSET,
-  SHOP_FRONT_RADIUS,
+  SHOP_ENTRANCE_DEPTH,
+  SHOP_FRONT_END_FADE,
   SHOP_FRONT_RGB,
-  SHOP_FRONT_SPACING,
+  SHOP_FRONT_SPILL,
+  SHOP_FRONT_WALL_GAP,
+  SIGNAL_GLOW_GAIN,
+  SIGNAL_PED_GLOW_RADIUS,
+  SIGNAL_PED_GLOW_REACH,
+  SIGNAL_VEHICLE_GLOW_RADIUS,
+  SIGNAL_VEHICLE_GLOW_REACH,
   SIREN_FLASH_RADIUS,
   SIREN_SWEEP_RADIUS,
   SIREN_WASH_RADIUS,
   searchlightOffset,
-  shopFrontPools,
+  shopFrontQuads,
+  signalGlowFalloff,
   signGlowQuads,
   sirenFlashFalloff,
   sirenSweepFalloff,
@@ -277,40 +286,101 @@ describe('窓明かりのこぼれ光（§10.10。街灯と同じ光だまり）
   });
 });
 
-describe('店舗の 1 階の明かり（§10.11）', () => {
-  const square: Array<[number, number]> = [
-    [0, 0],
-    [20, 0],
-    [20, 10],
-    [0, 10],
-  ];
+describe('店舗の 1 階の明かり（§10.11。壁に沿った四角形）', () => {
+  /**
+   * 四角形の点を壁の座標（沿う向き・外向き）にする
+   * @param q 板
+   * @param x 壁の線上の中心 X
+   * @param y 壁の線上の中心 Y
+   * @param angle 壁の外向きの向き
+   * @returns 各隅の [沿う向き, 外向き, 強さ]
+   */
+  function local(q: GlowQuad, x: number, y: number, angle: number): Array<[number, number, number]> {
+    const ox = Math.cos(angle);
+    const oy = Math.sin(angle);
+    return q.corners.map((c, k) => [
+      (c[0] - x) * -oy + (c[1] - y) * ox,
+      (c[0] - x) * ox + (c[1] - y) * oy,
+      q.cornerScale?.[k] ?? 1,
+    ]);
+  }
 
-  it('表通り側（外向きの法線と正面の向きの内積 0.7 以上）の辺だけに、5m ごと・壁から 1.5m・半径 3.5m の光だまり', () => {
-    expect(SHOP_FRONT_FACING_DOT).toBeCloseTo(0.7, 12);
-    expect(SHOP_FRONT_RADIUS).toBeCloseTo(3.5, 12);
-    expect(SHOP_FRONT_OFFSET).toBeCloseTo(1.5, 12);
-    expect(SHOP_FRONT_SPACING).toBe(5);
-    // 正面は -Y（下の辺 y = 0 の外側）
-    const quads = shopFrontPools(square, -Math.PI / 2, () => 1);
-    expect(quads).toHaveLength(Math.round(20 / SHOP_FRONT_SPACING));
+  /**
+   * 隅の期待する強さ（外側の縁と両端は 0、壁際の内側は 1）
+   * @param a 壁に沿った位置
+   * @param o 壁からの距離
+   * @param half 幅の半分
+   * @returns 強さ
+   */
+  function expectedScale(a: number, o: number, half: number): number {
+    return o > 1 || Math.abs(Math.abs(a) - half) < 1e-9 ? 0 : 1;
+  }
+
+  it('壁に沿った幅 × 外への奥行きの四角形を 3 枚（両端は 0.8m で 0）。壁際 1・外側の縁 0', () => {
+    expect(SHOP_FRONT_END_FADE).toBeCloseTo(0.8, 12);
+    expect(SHOP_FRONT_WALL_GAP).toBeCloseTo(0.05, 12);
+    const angle = 0.6;
+    const quads = shopFrontQuads(3, 4, angle, 6, 2.5, 1);
+    expect(quads).toHaveLength(3);
+    const all = quads.flatMap((q) => local(q, 3, 4, angle));
+    const along = all.map((p) => p[0]);
+    const out = all.map((p) => p[1]);
+    expect(Math.min(...along)).toBeCloseTo(-3, 9);
+    expect(Math.max(...along)).toBeCloseTo(3, 9);
+    expect(Math.min(...out)).toBeCloseTo(SHOP_FRONT_WALL_GAP, 9);
+    expect(Math.max(...out)).toBeCloseTo(SHOP_FRONT_WALL_GAP + 2.5, 9);
+    // 外側の縁と両端は 0、壁際の内側は 1
+    for (const [a, o, k] of all) expect(k).toBe(expectedScale(a, o, 3));
     for (const q of quads) {
-      expect(q.pool).toBe(true);
+      expect(q.pool).toBe(false);
       expect(q.group).toBe('shop');
-      const cy = (q.corners[0][1] + q.corners[2][1]) / 2;
-      expect(cy).toBeCloseTo(-SHOP_FRONT_OFFSET, 9);
+      expect(q.rgb).toEqual(SHOP_FRONT_RGB);
+      for (const c of q.corners) expect(c[2]).toBeCloseTo(1.05, 9);
     }
-    // 正面が +X なら右の辺
-    const right = shopFrontPools([...square].reverse(), 0, () => 1);
-    expect(right).toHaveLength(Math.round(10 / SHOP_FRONT_SPACING));
-    for (const q of right) expect((q.corners[0][0] + q.corners[2][0]) / 2).toBeCloseTo(20 + SHOP_FRONT_OFFSET, 9);
+    // 幅が狭いと両端の幅は幅の 1/4
+    const narrow = shopFrontQuads(0, 0, 0, 2, 2, 0).flatMap((q) => local(q, 0, 0, 0).map((p) => p[0]));
+    expect(narrow.some((a) => Math.abs(a - 0.5) < 1e-9)).toBe(true);
+  });
+
+  it('日除けの下（幅 = 日除け、奥行き = 張り出し + 1.2m）と、入口の前（幅 = 扉 + 1.2m、奥行き 2.2m）', () => {
+    expect(SHOP_FRONT_SPILL).toBeCloseTo(1.2, 12);
+    expect(SHOP_ENTRANCE_DEPTH).toBeCloseTo(2.2, 12);
+    const aw = awningShopLight({ x: 0, y: 0, angle: 0, width: 5, depth: 1.3, groundZ: 2 });
+    const awPts = aw.flatMap((q) => local(q, 0, 0, 0));
+    expect(Math.max(...awPts.map((p) => p[0]))).toBeCloseTo(2.5, 9);
+    expect(Math.max(...awPts.map((p) => p[1]))).toBeCloseTo(SHOP_FRONT_WALL_GAP + 1.3 + SHOP_FRONT_SPILL, 9);
+    const en = entranceShopLight({ x: 0, y: 0, angle: 0, width: 1.8 }, 0);
+    const enPts = en.flatMap((q) => local(q, 0, 0, 0));
+    expect(Math.max(...enPts.map((p) => p[0]))).toBeCloseTo((1.8 + SHOP_FRONT_SPILL) / 2, 9);
+    expect(Math.max(...enPts.map((p) => p[1]))).toBeCloseTo(SHOP_FRONT_WALL_GAP + SHOP_ENTRANCE_DEPTH, 9);
   });
 
   it('こぼれ光より強い暖色', () => {
-    const shop = shopFrontPools(square, -Math.PI / 2, () => 1)[0];
-    const spill = windowSpillPools(square, () => 1)[0];
-    expect(shop.rgb).toEqual(SHOP_FRONT_RGB);
-    for (let i = 0; i < 3; i++) expect(shop.rgb[i]).toBeGreaterThan(spill.rgb[i]);
-    expect(shop.rgb[0]).toBeGreaterThan(shop.rgb[2]);
+    const spill = windowSpillPools(
+      [
+        [0, 0],
+        [4, 0],
+        [4, 4],
+        [0, 4],
+      ],
+      () => 1,
+    )[0];
+    for (let i = 0; i < 3; i++) expect(SHOP_FRONT_RGB[i]).toBeGreaterThan(spill.rgb[i]);
+    expect(SHOP_FRONT_RGB[0]).toBeGreaterThan(SHOP_FRONT_RGB[2]);
+  });
+});
+
+describe('信号機の灯りの光（§10.12）', () => {
+  it('距離の 2 乗で減る円（中心 1・縁 0）', () => {
+    expect(SIGNAL_VEHICLE_GLOW_RADIUS).toBe(5);
+    expect(SIGNAL_VEHICLE_GLOW_REACH).toBe(1);
+    expect(SIGNAL_PED_GLOW_RADIUS).toBeCloseTo(2.5, 12);
+    expect(SIGNAL_PED_GLOW_REACH).toBeCloseTo(0.5, 12);
+    expect(SIGNAL_GLOW_GAIN).toBeCloseTo(0.55, 12);
+    expect(signalGlowFalloff(0.5, 0.5)).toBeCloseTo(1, 9);
+    expect(signalGlowFalloff(0.6, 0.5)).toBeGreaterThan(signalGlowFalloff(0.7, 0.5));
+    expect(signalGlowFalloff(0.6, 0.5)).toBeCloseTo(signalGlowFalloff(0.5, 0.4), 9);
+    expect(signalGlowFalloff(1, 0.5)).toBe(0);
   });
 });
 
