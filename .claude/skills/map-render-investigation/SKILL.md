@@ -9,7 +9,7 @@ description: >-
 # マップ描画の破綻調査・修正スキル
 
 描画の破綻を「再現できる最小パターン集」に落とし、**数値（計測）と画像（実ゲームプレビュー）の両方**で修正前後を比べられる状態にしてから直す。
-道路の曲線・交差点の改修（`docs/road_patterns/`、仕様 `docs/spec/road_geometry_and_junction_spec.md`）で実施した手順を汎用化したもの。
+道路の曲線・交差点の改修（`docs/artifacts/road_patterns/`、仕様 `docs/spec/map/road_geometry_and_junction_spec.md`）で実施した手順を汎用化したもの。
 
 参照実装（道路版。新しい調査ではこれを複製して対象に合わせる）:
 

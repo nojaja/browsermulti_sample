@@ -1,302 +1,73 @@
 ---
 name: nodejs-project-quality-guardrails
-description: 再利用可能なNode.js/TypeScript品質担保ガードレールを定義し、テストカバレッジ・Lint・ドキュメント・設計原則・CIゲートを網羅して、生成・修正時に一貫した高品質を維持する。
+description: Node.js/TypeScriptプロジェクトの品質担保ガードレール（テスト・静的解析・設計原則・JSDoc・成果物基準）。
 ---
 
-# Node.js/TypeScript プロジェクト 品質担保ガードレール Skill
+# Node.js/TypeScript 品質担保ガードレール Skill
 
-このスキルは、Node.js（TypeScript）プロジェクトの品質担保のために
-**一貫したテスト、静的解析、ドキュメント、設計ルール、CI 条件** を
-AI エージェント（GitHub Copilot / Claude / OpenAI Codex）に理解させ、
-**生成・修正・レビュー作業** に常に適用させることを目的とします。
+Node.js（TypeScript）プロジェクトにおける **テスト・静的解析・ドキュメント・設計ルール・成果物要件** を定義し、コード生成・修正・レビュー時に一貫した品質を維持するためのスキルです。
+作業完了時の実行手順および抑制禁止ルールは `completion-mandatory-quality-gates` を参照してください。
 
-## このスキルを使うべきタイミング
-
-- 新規機能のコードを生成する際
-- 既存コードをリファクタリングする際
-- Unit テスト追加や修正書き換えを行う際
-- CI 周りの構成や静的解析指摘を修正する際
-- プロジェクト全体の品質ルールをエージェントに認識させたい場合
-- 1 つのワークスペースに複数プロジェクトがある場合は、各プロジェクトごとに本スキルで示す構成（docs/typedoc-md、docs/spec/vx.y.z、src、test/unit・e2e、.dependency-cruiser.js、eslint.config.js、jest.unit.config.js、jest.e2e.config.js、typedoc.js など）を持たせ、プロジェクト単位で適用・監査すること
+## 適用タイミング
+- 新規機能実装・既存コードのリファクタリング・テスト追加/修正・静的解析/CI 修正時
 
 ---
 
-## 品質担保ルール概観
+## 1. テスト・品質ツール基準
 
-### 1. 単体テスト
-- Jest + ts-jest（または Vitest）を利用する
-- カバレッジを 50%以上 にする
-- テスト対象は unit テストが主、E2E は補助的に扱う
-- Jest 設定は責務ごとに分割してよい（例: `jest.unit.config.js`, `jest.spec.config.js`, `jest.coverage.config.js`）
-- CI では `npm run test:ci` を定義し `jest --coverage`（または `vitest run --coverage`）を実行する
-- coverageThreshold で 50% 未満ならエラー扱いとし必ず失敗させる
+### 単体テスト & カバレッジ
+- Vitest（または Jest + ts-jest）を使用し、外部通信・I/O はすべてモックする（Unit テスト主、E2E は補助）。
+- カバレッジ 50%以上を必須とし、`npm run test:ci` で 50% 未満の場合は失敗させる。
+- `vitest.config.ts` の `include` / `exclude` は動的式にせず**静的な配列リテラル**で記述する（負荷テスト等の一時除外切替は `vitest.stretch.config.ts` のように別設定ファイルへ分離する）。
 
-### 1.5 ミューテーションテスト（`@mizchi/mutator`）
-- カバレッジ（行・分岐の通過率）だけでは「本当にバグを検知できるアサーションが書かれているか」を保証できないため、テスト品質の検証として **`@mizchi/mutator`** を導入する（Node.js 24+ / Git リポジトリ前提、Vitest 推奨・Jest ESM / Playwright 対応）
-- 実装コードに意図的な変異（Mutant）を生成してテストを実行し、**Killed**（テストが失敗＝変更を検知）と **Survived**（テストが通過＝テストの穴）を判定する
-- プロジェクトルートに `mutator.config.ts`（および Vitest 利用時は `vitest.mutator.config.ts`、Jest 利用時は同趣旨の `jestConfig` 用設定）を配置し、キャッシュ・結果保存先の `.mutator/` を `.gitignore` に追加する
-- 標準閾値として `mutator.config.ts` に `thresholds: { high: 80, low: 60, break: 60 }` を設定し、ミューテーションスコア 60% 未満を品質ゲート失敗（exit 2）とする（ドメイン・純粋ロジックは 80% 以上を目標）
-- `vitest.mutator.config.ts` の `testTimeout` 延長（120000ms）は初期値とし、変更禁止ルールの例外ではなくテンプレート既定とする。カバレッジ閾値・テスト対象・通常テスト設定（`vitest.config.ts` / `npm run test:ci`）の変更は引き続き禁止
-- 差分駆動オプション（`--since`）を活用し、変更箇所のテスト品質を検証する（例: `"test:mutation": "mutator --since HEAD"`）。
-- `mutator` は長時間かかる作業であるため、`npm run qa` および `npm run qa:ci` には含めず単独で実行する。実行タイミングは **ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ** とする（エージェントの判断で自動実行しない）
+### ミューテーションテスト（`@mizchi/mutator`）
+- テストのバグ検出力を検証するため、`mutator.config.ts`（`thresholds: { high: 80, low: 60, break: 60 }`）および `vitest.mutator.config.ts`（タイムアウト 120000ms 既定）を配置し、`.gitignore` に `.mutator/` を含める。
+- 差分駆動（`mutator --since HEAD` / `npm run test:mutation`）で実行するが、長時間かかるため `qa` には含めず、**ユーザー了承時または指示時のみ**単独実行する。
 
-### 2. ドキュメント生成
-- typedoc + typedoc-plugin-markdown を使う
-- Markdown 出力先: `docs/typedoc-md/`
-- public API のみ対象
+### 静的解析・重複検出
+- **TypeScript**: `tsc --noEmit` で型エラーゼロ（`tsconfig.json` に `"incremental": true`, `"tsBuildInfoFile": ".cache/tsconfig.tsbuildinfo"` を設定し 2 回目以降を高速化）。
+- **`@biomejs/biome`**: `biome.json` に従いフォーマット・推奨 Lint・import 整理を強制。
+- **ESLint（flat-config）**: TypeScript / `sonarjs` / `jsdoc` を有効化し、`sonarjs/cognitive-complexity`（上限 10）、`sonarjs/no-duplicate-string`（threshold: 3）、`sonarjs/no-identical-functions`、`jsdoc/require-jsdoc`（`require-param` / `require-returns` 含む）を必須とする。`npm run lint` には `--cache --cache-location .cache/eslintcache` を付与して差分チェックを高速化する。フレームワーク利用時は parser / plugin の override を追加する。
+- **dependency-cruiser**: `.dependency-cruiser.js` でレイヤー間の不正依存を禁止（`|| exit 0` 等の失敗回避・除外追加禁止）。
+- **jscpd**: `jscpd src --min-lines 5 --min-tokens 50 --threshold 0`（1件でも失敗）。検出時は共通化・抽象化する。
+- **vitest-dedup**: `vitest-dedup . --threshold 0 --rule parameterization-candidate=error`。重複テストは `test.each` / `it.each` 等へ統合する。
 
-### 3. 静的解析
-- `@biomejs/biome`（`biome.json`）
-  - 重い静的解析やフォーマットチェックを高速化するため導入し、フォーマット・推奨 Lint・import 整理（`npm run check:biome`）を `npm run qa` / `npm run qa:ci` に組み込む
-  - `// biome-ignore` による抑制や `biome.json` のルール無効化・対象除外は禁止する
-- ESLint（flat-config）
-  - TypeScript, sonarjs, jsdoc 最小構成
-  - `sonarjs/no-duplicate-string`（閾値: 3回以上で違反）と `sonarjs/no-identical-functions` を有効化
-- dependency-cruiser を使い依存関係ルールを強制
-- `npm run depcruise` では `|| exit 0` などの失敗回避を禁止する
-- jscpd によるコードブロック重複検出
-  - `--min-lines 5` / `--min-tokens 50` / `--threshold 0`（1件でも失敗）
+### ドキュメント生成 & 依存関係健全性
+- **TypeDoc**: `typedoc` + `typedoc-plugin-markdown` で `src/` 配下の public API を `docs/typedoc-md/` へ出力する。
+- **JSDoc（日本語必須）**: public / internal を問わず全 function / method / class / interface に「1. 処理名」「2. 処理概要」「3. 実装理由（設計判断）」を日本語で記載する。
+- **依存関係健全性**: `npm install --ignore-scripts` 時の `found X vulnerabilities` / `npm warn deprecated` を放置せず、親パッケージ更新・代替移行・`overrides` 等で解消する（破壊的な `npm audit fix --force` の盲目適用は禁止）。
 
 ---
 
-## 実装設計原則
+## 2. 実装設計原則
 
-### DI（Dependency Injection）
-- DIコンテナは使わない
-- 外部依存の差し替えは Jest のモック で対応
-
-> ⚠ DI は避けるが、外部アクセス用ラッパーの差し替えは許容（DI コンテナを使わないという意味での「DI 回避」）
-
-### 外部アクセス設計
-- ファイルI/O や外部API は必ず ラッパー経由
-- ラッパーはシングルトン & モック可能
-
-### クラス設計とインスタンス管理
-- SRP（単一責務）を最優先
-- 共通基底クラスは乱用しない
-- 明確な共有状態が必要な場合のみ Singleton を使用可
-- Singleton は状態を限定し、テストで差し替え可能にする
-
-### SOLID & フォルダ構成
-- SRP, DIP を満たす設計
-- フォルダ構成は責務が分かる形に
-
-### コードライフサイクル
-- フェールバックや後方互換・マイグレーションは考慮しない
-- 不要になったコードは コメントアウトせず完全削除
-
-### 使用言語
-- TypeScript のみ
-- package.jsonでは`"type": "commonjs"`を明示的に指定
-- 設定ファイルは`.js`形式のみ使用（`.cjs`形式は禁止）
-- 作業完了条件: `npm run test` と `npm run build` が成功していること
+- **DI 方針**: DI コンテナ・フレームワークは不使用。外部依存の差し替えはテストのモックで行う（外部アクセス用ラッパーの差し替えは許容）。
+- **外部アクセス**: ファイル I/O や外部 API は必ず単一責務・シングルトン・モック可能なラッパー層経由とする。
+- **クラス設計**: SRP（単一責務）最優先。共通基底クラスの乱用禁止。共有状態が明確に必要な場合のみ状態を限定した Singleton（テストで差し替え可能）を許可する。
+- **依存関係と構成**: SRP / DIP を満たし、責務境界が明確なフォルダ構成にする。
+- **コードライフサイクル**: フェールバック・後方互換・マイグレーションは考慮せず、不要コードはコメントアウトせず完全削除する。
+- **言語・設定**: TypeScript のみ使用。不要な禁止回避（`eslint-disable` / `biome-ignore` / `@ts-ignore` 等）は一切行わない。
 
 ---
 
-## 成果物として必須なもの
+## 3. 必須成果物・標準構成
 
-- 単体テスト（Jest + ts-jest）: カバレッジ 50%以上
-- 静的解析: ESLint / dependency-cruiser
-- API ドキュメント: typedoc → Markdown 出力
-- バージョン付き仕様書: `docs/spec/vx.y.z/` 配下に要件または監査結果を配置
+- 単体テスト（カバレッジ ≥ 50%）、静的解析通過、TypeDoc Markdown（`docs/typedoc-md/`）、仕様・監査記録（`docs/spec/vx.y.z/` に受け入れ条件と設計判断を記載）。
 
----
-
-## プロジェクト構成（期待形）
-
-```
-
-プロジェクトフォルダ/
+```text
+プロジェクトルート/
 ├─ docs/
-│  └─ typedoc-md/              # typedoc Markdown 出力
-│  └─ spec/vx.y.z/             # バージョン付き仕様・監査メモ
+│  ├─ typedoc-md/              # typedoc Markdown 出力
+│  └─ spec/vx.y.z/             # バージョン付き仕様・監査記録
+├─ scripts/
+│  └─ qa_runner.mjs            # 一括 QA サマリーランナー
 ├─ src/                        # 本体ソース
-├─ test/
-│  ├─ unit/                    # 単体テスト（Jest）
-│  └─ e2e/                     # E2E テスト
-├─ .dependency-cruiser.js      # dependency-cruiser 設定
-├─ biome.json                  # @biomejs/biome 設定
+├─ tests/                      # テストコード
+├─ .dependency-cruiser.js      # 依存関係ルール
+├─ biome.json                  # Biome 設定
 ├─ eslint.config.js            # ESLint flat-config
 ├─ mutator.config.ts           # @mizchi/mutator 設定
-├─ vitest.mutator.config.ts    # Vitest 用 mutator 専用設定（任意/Vitest利用時）
-├─ jest.unit.config.js         # Jest unit 設定
-├─ jest.spec.config.js         # 任意: 仕様・設計テスト設定
-├─ jest.coverage.config.js     # 任意: coverage 専用設定
-├─ jest.e2e.config.js          # 任意: Jest を使う E2E 設定
-└─ typedoc.js                  # typedoc 設定
-
+├─ vitest.config.ts            # Vitest 設定（静的 exclude）
+├─ vitest.mutator.config.ts    # mutator 用 Vitest 設定
+└─ typedoc.js                  # TypeDoc 設定
 ```
-
----
-
-## テストカバレッジ & CI ゲート
-
-- 全品質ゲートはローカル用に **`npm run qa`**、CI 用に **`npm run qa:ci`** としてまとめて実行できるように `package.json` に定義する
-  - 例: `"qa": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:ci && npm run audit:deps && npm run build && npm run docs"`
-  - 例: `"qa:ci": "npm run type-check && npm run check:biome && npm run lint && npm run depcruise && npm run cpd && npm run test:ci && npm run build && npm run docs"`
-- `npm run qa:ci` には、`mutator`（`test:mutation`）および `found X vulnerabilities` / `deprecated` チェック（`audit:deps` 等）を含めない
-- `npm run test:ci` で `jest --coverage`（または `vitest run --coverage`）を実行し、coverage 50% 未満は失敗
-- `npm run test:mutation`（`@mizchi/mutator`、`mutator --since HEAD`）は長時間かかるため `npm run qa` / `npm run qa:ci` には含めず単独で実行する。実行は **ユーザーに実施を提案して了承された場合、またはユーザーが指示した場合のみ** とする
-- `npm run audit:deps` で `npm audit --audit-level=moderate` をローカル QA で実行し、既知の脆弱性を検知する（CI では実行しない）
-- `npm run type-check` で `tsc --noEmit` を実行し、型エラーがあれば CI を失敗させる
-- `npm run check:biome` で `@biomejs/biome`（フォーマット・推奨 Lint・import 整理）を実行し、違反があれば CI を失敗させる
-- `npm run lint` で ESLint を実行し、エラーがあれば CI を失敗させる
-- `npm run depcruise` の違反があれば CI を失敗させる
-- `npm run cpd` で jscpd を実行し、重複コード検出時は CI を失敗させる
-- `npm run docs` で typedoc の Markdown 生成を実行し、失敗時は CI を失敗させる
-- CI での一括実行には `npm run qa:ci`（または単体テストのみの場合は `npm run test:ci`）を利用する
-- `npm run depcruise` に失敗回避オプションを含めてはならない
-
----
-
-## 依存関係の健全性（`vulnerabilities` / `deprecated` 解消）
-
-- ローカル QA の一環として **`npm install --ignore-scripts`** 実行時に出力される以下を放置せず解消する（`npm run qa:ci` には含めない）：
-  - **`found X vulnerabilities`**: `npm audit` で影響パッケージを特定し、親パッケージのバージョンアップ、代替パッケージへの移行、または `package.json` の `overrides` による安全なパッチバージョン固定で解消する（破壊的変更を伴う `npm audit fix --force` の盲目適用は禁止し、修正後は `npm run qa` で動作を検証する）。
-  - **`npm warn deprecated`**: `npm ls <package>` 等で依存元を特定し、後継パッケージへの移行、依存元の最新化、または不要な依存の削除により警告を解消する。
-
----
-
-## CI/品質ゲート要件
-
-1. **ローカルでは `npm run qa`、CI では `npm run qa:ci` が一括実行で成功すること**
-2. `npm run test` / `npm run test:ci` が成功すること
-3. `npm run test:mutation`（`@mizchi/mutator`）は `qa` / `qa:ci` に含めず単独実行とし、ユーザーに実施を提案して了承された場合またはユーザー指示時のみ実行してテスト品質を検証すること
-4. `npm run type-check` が型エラーなし（`tsc --noEmit`、esbuild/webpack/vite 等でビルドする場合も必須）
-5. `npm run check:biome` がエラーを出さないこと（`@biomejs/biome` による高速フォーマット・Lint）
-6. `npm run lint` がエラーを出さないこと
-7. `npm run depcruise` が違反なし
-8. `npm run cpd` が重複コード検出なし（jscpd、min-lines 5 / min-tokens 50 / threshold 0）
-9. `npm run build` が成功しバンドル生成されること
-10. `npm run docs` が成功し、`docs/typedoc-md/` が生成されること
-11. ローカルで `npm install --ignore-scripts` および `npm run audit:deps` の `vulnerabilities` / `deprecated` の問題が解消されていること（CI 除外）
-12. `docs/spec/vx.y.z/` に仕様または監査記録が存在し、受け入れ条件と設計判断が記載されていること
-
----
-
-## ESLint ルール / 必須条件
-
-- Cognitive Complexity ≤ 10
-- 文字列重複: `sonarjs/no-duplicate-string`（threshold: 3）
-- 関数重複: `sonarjs/no-identical-functions`
-
-```js
-// eslint.config.js
-module.exports = {
-  extends: [
-    'eslint:recommended',
-    'plugin:sonarjs/recommended',
-    'plugin:jsdoc/recommended'
-  ],
-  plugins: ['sonarjs', 'jsdoc'],
-  rules: {
-    'sonarjs/cognitive-complexity': ['error', 10],
-    'sonarjs/no-duplicate-string': ['error', { threshold: 3 }],
-    'sonarjs/no-identical-functions': 'error',
-    'no-unused-vars': ['warn'],
-    'jsdoc/require-jsdoc': [
-      'error',
-      {
-        require: {
-          FunctionDeclaration: true,
-          MethodDefinition: true,
-          ClassDeclaration: true,
-          ArrowFunctionExpression: true,
-          FunctionExpression: true
-        }
-      }
-    ],
-    'jsdoc/require-param': 'error',
-    'jsdoc/require-returns': 'error'
-  }
-};
-```
-- フレームワーク利用時は parser / plugin の override を追加する（例: Vue なら `vue-eslint-parser` と `eslint-plugin-vue`）
-- JSDoc コメント必須
-- JSDoc 内で param / returns を記載
-
-### ⛔ Lint 抑制・設定改変の完全禁止
-
-ESLint エラーは**必ずソースコードを修正**して解消すること。以下の回避手段はいかなる理由でも禁止する。
-
-- `// eslint-disable-next-line`、`/* eslint-disable */`、ファイル先頭 `eslint-disable` コメントの追加・流用禁止
-- `// biome-ignore` コメントの追加・流用禁止
-- `eslint.config.js` / `biome.json` のルール削除・閾値引き上げ・severity を `error` → `warn` / `off` へ変更禁止
-- `eslint.config.js` / `biome.json` の `ignores` / `includes` 除外パターンや `.eslintignore` へのファイル・ディレクトリ追加禁止
-- `@ts-ignore` / `@ts-expect-error` による TypeScript エラー隠蔽禁止
-
-| エラー種別 | 根本対処 |
-|---|---|
-| Cognitive Complexity 超過 | 関数・メソッドを分割しロジックを単純化する |
-| JSDoc 未記載 | 全 public API に JSDoc を追記する |
-| 未使用変数 | 変数を削除するか設計を見直す |
-| 型エラー | 正しい型定義を追加・修正する |
-
----
-
-## typedoc / JSDoc ガイドライン
-
-### JSDoc 必須記載項目
-1. 処理名（短いタイトル）
-2. 処理概要（何をするか）
-3. 実装理由（設計判断）
-
-### 記述方針
-- すべて日本語で記載
-- public / internal を問わず 全 function / method / class / interface に必須
-
-```ts
-/**
- * 処理名: タスク保存
- *
- * 処理概要: WebView から受け取ったタスク差分を永続化する
- *
- * 実装理由: ユーザーの編集内容を保存し再起動時に復元するため
- */
-function saveTasks(...) {}
-```
-
----
-
-## dependency-cruiser ルール
-
-- レイヤー間の不適切な依存を防止するため `.dependency-cruiser.js` を用意する
-- 依存は interface / contract 経由のみ許可するなど、ルール違反時は CI で失敗させる
-- `depcruise --config ... src || exit 0` のような失敗回避は許可しない
-
----
-
-## jscpd（コード重複検出）
-
-- コードブロック単位の重複（コピペ）を検出するため jscpd を導入する
-- `package.json` に `"cpd": "jscpd src --min-lines 5 --min-tokens 50 --threshold 0"` を定義する
-- threshold 0 は「1件でも重複があれば失敗」を意味する
-- 重複が検出された場合はコードを共通化・抽象化してから再実行する
-- `|| exit 0` などの失敗回避は禁止する
-
-| オプション | 意味 | 設定値 |
-|---|---|---|
-| `--min-lines` | 重複とみなす最小行数 | 5 |
-| `--min-tokens` | 重複とみなす最小トークン数 | 50 |
-| `--threshold` | 失敗とみなす重複率（%）| 0（1件でも失敗） |
-
----
-
-## テスト & 受け入れ基準
-
-### テスト要件
-- Unit Test: Jest。外部通信・I/O はすべてモック
-- E2E Test: docker-compose で起動し Playwright を使用
-
-### 機能受け入れ条件（例）
-- 入力受入: 100 行の断片データをインポートし UI で編集可能
-- 重複検出: サンプルデータで 80%以上の論理的重複を検出
-- 分解提案: 10 件中 7 件以上で適切な分割候補を提示
-- 状態抽出: 「ユーザー登録」マトリクスから主要状態遷移を自動生成
-- コラボレーション: 複数ユーザーの同時編集を競合なくマージ可能
-
-### 最終ゲート
-- `npm run test` 成功
-* `npm run lint` エラーなし
-* `npm run build` 成功
-* `dist/index.bundle.js` が生成されていること
