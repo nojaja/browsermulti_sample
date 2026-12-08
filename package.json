@@ -30,7 +30,7 @@
     "test:stretch": "vitest run --config vitest.stretch.config.ts tests/stretch",
     "pretype-check": "npm run assets:data",
     "type-check": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . --cache --cache-location .cache/eslintcache",
     "lint:biome": "biome lint src",
     "check:biome": "biome check src",
     "depcruise": "depcruise --config .dependency-cruiser.js src",
