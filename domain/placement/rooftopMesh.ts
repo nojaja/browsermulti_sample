@@ -1,5 +1,5 @@
 import { srgbHexToLinear } from '../road/roadMarkings';
-import { computeProjectedShadowPolygon, SHADOW_DIR } from './projectedShadow';
+import type { SunState } from '../vfx/sunPath';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { roofTopRings, roofTopZ } from './roofRings';
 import { HELIPAD_RING_SEGMENTS, helipadLetterPolygons, helipadRingQuads } from './rooftopMarks';
@@ -35,6 +35,24 @@ export interface RoofTriangles {
   colors: number[];
 }
 
+/** 屋上の矩形（中心・半幅・向き。半幅 hx は向き (ux, uy) に沿う側。§10.6） */
+export interface RoofClip {
+  cx: number;
+  cy: number;
+  hx: number;
+  hy: number;
+  ux: number;
+  uy: number;
+}
+
+/** 屋上の影（足元の多角形を高さ 0〜h で掃引した柱を、屋上面の上 z に落とす。§10.6） */
+export interface RooftopShadow {
+  poly: Vec2[];
+  z: number;
+  h: number;
+  clip: RoofClip;
+}
+
 /** チャンクあたりの三角形の上限（§5.1） */
 export const ROOFTOP_TRIANGLE_BUDGET = { low: 2000, medium: 6000, high: 12000 } as const;
 /** 押さえコンクリートの伸縮目地の間隔・幅 [m]・高さ・暗さ */
@@ -46,9 +64,9 @@ const JOINT_DARKNESS = 0.75;
 export const PARAPET_HEIGHT = 0.6;
 export const PARAPET_THICKNESS = 0.3;
 export const PARAPET_CAP_HEX = 0xdcdad4;
-/** 設備の影の屋上面からの高さ・暗さ */
-const ITEM_SHADOW_LIFT = 0.05;
-const ITEM_SHADOW_DARKNESS = 0.5;
+/** 屋上の影の屋上面からの高さ・不透明度（太陽の濃さ 1 のとき。§10.6） */
+export const ROOFTOP_SHADOW_LIFT = 0.05;
+export const ROOFTOP_SHADOW_OPACITY = 0.5;
 /** 緊急救助用スペースの面・円・文字の屋上面からの高さ */
 const HELIPAD_DECK_LIFT = 0.06;
 const HELIPAD_RING_LIFT = 0.07;
@@ -596,35 +614,105 @@ function clipByEdge(input: ReadonlyArray<Vec2>, a: Vec2, b: Vec2): Vec2[] {
 }
 
 /**
- * 平面の多角形を高さ h で北西へ落とした影を、屋上の多角形で切り取って描く
- * @param footprint 影を落とす平面
- * @param h 高さ
+ * 屋上の矩形（屋上の多角形の最も長い辺の向きの外接矩形を inset だけ内側へ縮めたもの。§10.6）
  * @param ring 屋上の多角形
- * @param plan 配置
- * @param out 出力先
+ * @param inset 内側へ縮める量 [m]
+ * @returns 矩形
  */
-function castShadow(
-  footprint: Vec2[],
-  h: number,
-  ring: ReadonlyArray<Vec2>,
-  plan: RooftopPlan,
-  out: RoofTriangles,
-): void {
-  const shadow = clipConvex(computeProjectedShadowPolygon(footprint, h), ring);
-  if (shadow.length > 0) flat(out, shadow, plan.z + ITEM_SHADOW_LIFT, surfaceColor(plan, ITEM_SHADOW_DARKNESS));
+export function roofClipRect(ring: ReadonlyArray<Vec2>, inset: number): RoofClip {
+  let ux = 1;
+  let uy = 0;
+  let best = -1;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len <= best + 1e-9) continue;
+    best = len;
+    ux = (b[0] - a[0]) / len;
+    uy = (b[1] - a[1]) / len;
+  }
+  let u0 = Number.POSITIVE_INFINITY;
+  let u1 = Number.NEGATIVE_INFINITY;
+  let v0 = Number.POSITIVE_INFINITY;
+  let v1 = Number.NEGATIVE_INFINITY;
+  for (const [x, y] of ring) {
+    const u = x * ux + y * uy;
+    const v = -x * uy + y * ux;
+    u0 = Math.min(u0, u);
+    u1 = Math.max(u1, u);
+    v0 = Math.min(v0, v);
+    v1 = Math.max(v1, v);
+  }
+  const cu = (u0 + u1) / 2;
+  const cv = (v0 + v1) / 2;
+  return {
+    cx: cu * ux - cv * uy,
+    cy: cu * uy + cv * ux,
+    hx: Math.max(0, (u1 - u0) / 2 - inset),
+    hy: Math.max(0, (v1 - v0) / 2 - inset),
+    ux,
+    uy,
+  };
 }
 
 /**
- * 設備が屋上面に落とす影（北西へ高さ × 0.55。屋上の多角形で切り取る。機械置場は囲いの壁ごと）
+ * 点を屋上の矩形の中へ収める（頂点シェーダと同じ計算。§10.6）
+ * @param x X
+ * @param y Y
+ * @param clip 屋上の矩形
+ * @param out 書き込み先
+ * @returns out
+ */
+export function clampToRoofClip(x: number, y: number, clip: Readonly<RoofClip>, out: Vec2 = [0, 0]): Vec2 {
+  const dx = x - clip.cx;
+  const dy = y - clip.cy;
+  const u = Math.min(clip.hx, Math.max(-clip.hx, dx * clip.ux + dy * clip.uy));
+  const v = Math.min(clip.hy, Math.max(-clip.hy, -dx * clip.uy + dy * clip.ux));
+  out[0] = clip.cx + u * clip.ux - v * clip.uy;
+  out[1] = clip.cy + u * clip.uy + v * clip.ux;
+  return out;
+}
+
+/**
+ * 影の頂点（足元の点・高さ）を今の太陽でずらし、屋上の矩形へ収めた位置（頂点シェーダと同じ計算。§10.6）
+ * @param p 足元の点
+ * @param h 高さ [m]
+ * @param clip 屋上の矩形
+ * @param sun 今の太陽
+ * @param out 書き込み先
+ * @returns out
+ */
+export function rooftopShadowVertex(
+  p: Readonly<Vec2>,
+  h: number,
+  clip: Readonly<RoofClip>,
+  sun: Readonly<SunState>,
+  out: Vec2 = [0, 0],
+): Vec2 {
+  const len = h * sun.lengthPerMeter;
+  return clampToRoofClip(p[0] + sun.dirX * len, p[1] + sun.dirY * len, clip, out);
+}
+
+/**
+ * 設備が屋上面に落とす影（足元の矩形を高さ 0〜h で掃引した柱。機械置場は囲いの壁ごと。§10.6）
  * @param it 設備
  * @param plan 配置
  * @param out 出力先
+ * @param inset 屋上の矩形を内側へ縮める量（既定はパラペットの厚さ）
  */
-export function emitItemShadow(it: RooftopItem, plan: RooftopPlan, out: RoofTriangles): void {
+export function emitItemShadow(
+  it: RooftopItem,
+  plan: RooftopPlan,
+  out: RooftopShadow[],
+  inset: number = PARAPET_THICKNESS,
+): void {
   if (it.z > plan.z + 1e-6 || it.kind === 'green_roof' || it.kind === 'helipad') return;
-  const ring = plan.rings[it.ring];
+  const clip = roofClipRect(plan.rings[it.ring], inset);
   const boxes = it.kind === 'mech_yard' ? fenceWalls(it) : [itemBox(it, 0, 0)];
-  for (const b of boxes) castShadow(rectPoly(b.x0, b.y0, b.x1, b.y1), it.h, ring, plan, out);
+  for (const b of boxes) {
+    out.push({ poly: rectPoly(b.x0, b.y0, b.x1, b.y1), z: plan.z + ROOFTOP_SHADOW_LIFT, h: it.h, clip });
+  }
 }
 
 /**
@@ -671,21 +759,24 @@ export function emitParapets(plan: RooftopPlan, out: RoofTriangles): void {
 }
 
 /**
- * パラペットが屋上の内側へ落とす影（影が内側へ向かう南・東側の辺だけ。§5.2）
+ * パラペットが屋上の内側へ落とす影（全辺の天端の帯を高さ 0〜0.6m で掃引した柱。太陽の向きで落ちる辺が変わる。
+ * 外へ向かう辺の影は屋上の矩形の縁に潰れて見えない。§10.6）
  * @param plan 配置
  * @param out 出力先
  */
-export function emitParapetShadows(plan: RooftopPlan, out: RoofTriangles): void {
+export function emitParapetShadows(plan: RooftopPlan, out: RooftopShadow[]): void {
   for (const ring of plan.rings) {
     const outer = ccw(ring);
     const inner = offsetInward(outer, PARAPET_THICKNESS);
+    const clip = roofClipRect(ring, PARAPET_THICKNESS);
     for (let i = 0; i < outer.length; i++) {
       const j = (i + 1) % outer.length;
-      // 内向きの法線（外周 → 内側の線）と影の向きが同じ側なら、影は屋上の内側へ落ちる
-      const nx = inner[i][0] + inner[j][0] - outer[i][0] - outer[j][0];
-      const ny = inner[i][1] + inner[j][1] - outer[i][1] - outer[j][1];
-      if (nx * SHADOW_DIR.x + ny * SHADOW_DIR.y <= 1e-9) continue;
-      castShadow([outer[i], outer[j], inner[j], inner[i]], PARAPET_HEIGHT, ring, plan, out);
+      out.push({
+        poly: [outer[i], outer[j], inner[j], inner[i]],
+        z: plan.z + ROOFTOP_SHADOW_LIFT,
+        h: PARAPET_HEIGHT,
+        clip,
+      });
     }
   }
 }
@@ -718,26 +809,58 @@ export interface RooftopBuildOptions {
   parapets?: boolean;
 }
 
+/** チャンクの屋上の組み立て結果 */
+export interface RooftopBuildResult extends RoofTriangles {
+  /** 上限で間引いた設備数 */
+  droppedItems: number;
+  /** 残した設備の種類 */
+  keptKinds: Set<RooftopItemKind>;
+  /** 屋上の影（パラペットと残した設備の分。三角形の上限には数えない。§10.6） */
+  shadows: RooftopShadow[];
+}
+
 /**
  * チャンク内の全屋上の三角形（パラペットを先に出し、設備は平面の大きい順に（囲いの中の設備は囲いと一緒に）、目地は最後に上限まで。§5.1）
  * @param plans チャンク内の配置
  * @param budget 三角形の上限
  * @param opts 組み立て方
- * @returns 三角形・間引いた設備数・残した設備の種類
+ * @returns 三角形・間引いた設備数・残した設備の種類・屋上の影
  */
 export function buildRooftopTriangles(
   plans: ReadonlyArray<RooftopPlan>,
   budget: number,
   opts: RooftopBuildOptions = {},
-): RoofTriangles & { droppedItems: number; keptKinds: Set<RooftopItemKind> } {
+): RooftopBuildResult {
   const parapets = opts.parapets ?? true;
   const out = newRoofTriangles();
+  const shadows: RooftopShadow[] = [];
   if (parapets) {
     for (const p of plans) {
       emitParapets(p, out);
-      emitParapetShadows(p, out);
+      emitParapetShadows(p, shadows);
     }
   }
+  const { used, dropped, keptKinds } = emitItemsWithinBudget(plans, budget, out, shadows, parapets);
+  if (parapets && dropped === 0) emitJointsWithinBudget(plans, budget - used, out);
+  return { ...out, droppedItems: dropped, keptKinds, shadows };
+}
+
+/**
+ * 設備を平面の大きい順に上限まで積み、残した設備の影を shadows へ積む（上限を超えたら以降は全て間引く）
+ * @param plans チャンク内の配置
+ * @param budget 三角形の上限
+ * @param out 三角形の出力先
+ * @param shadows 屋上の影の出力先
+ * @param parapets パラペットを描くか（屋上の矩形をパラペットの厚さだけ縮める）
+ * @returns 使った三角形数・間引いた設備数・残した設備の種類
+ */
+function emitItemsWithinBudget(
+  plans: ReadonlyArray<RooftopPlan>,
+  budget: number,
+  out: RoofTriangles,
+  shadows: RooftopShadow[],
+  parapets: boolean,
+): { used: number; dropped: number; keptKinds: Set<RooftopItemKind> } {
   const entries = plans.flatMap((plan) => plan.items.map((it) => ({ plan, it, key: dropPriority(it, plan) })));
   entries.sort((a, b) => b.key - a.key);
   const keptKinds = new Set<RooftopItemKind>();
@@ -745,7 +868,6 @@ export function buildRooftopTriangles(
   let dropped = 0;
   for (const { plan, it } of entries) {
     const part = newRoofTriangles();
-    emitItemShadow(it, plan, part);
     emitRooftopItem(it, plan, part);
     const tris = part.positions.length / 9;
     if (dropped > 0 || used + tris > budget) {
@@ -753,17 +875,29 @@ export function buildRooftopTriangles(
       continue;
     }
     append(out, part);
+    emitItemShadow(it, plan, shadows, parapets ? PARAPET_THICKNESS : 0);
     used += tris;
     keptKinds.add(it.kind);
   }
-  for (const p of parapets ? plans : []) {
+  return { used, dropped, keptKinds };
+}
+
+/**
+ * 目地を屋上ごとに残りの上限まで積む
+ * @param plans チャンク内の配置
+ * @param left 残りの三角形数
+ * @param out 出力先
+ */
+function emitJointsWithinBudget(plans: ReadonlyArray<RooftopPlan>, left: number, out: RoofTriangles): void {
+  let rest = left;
+  for (const p of plans) {
     const joints = newRoofTriangles();
     emitRoofJoints(p, joints);
-    if (dropped > 0 || used + joints.positions.length / 9 > budget) break;
+    const tris = joints.positions.length / 9;
+    if (tris > rest) break;
     append(out, joints);
-    used += joints.positions.length / 9;
+    rest -= tris;
   }
-  return { ...out, droppedItems: dropped, keptKinds };
 }
 
 /**

@@ -8,9 +8,17 @@
 
 import * as THREE from 'three';
 import type { ProceduralBuildingDescriptor } from '../../domain/placement/proceduralStructures';
+import { buildingShadowCasters } from '../../domain/placement/projectedShadow';
 import { planRooftop } from '../../domain/placement/rooftopPlan';
+import { type StreetLightPlacement, streetLightGlowQuads } from '../../domain/placement/streetLights';
 import type { MapProject } from '../../domain/schema/mapSchema';
-import { billboardGlowQuad, type GlowQuad, lampPool, signGlowQuads } from '../../domain/vfx/nightLights';
+import {
+  billboardGlowQuad,
+  type GlowQuad,
+  lampPool,
+  signGlowQuads,
+  windowSpillQuads,
+} from '../../domain/vfx/nightLights';
 import { createFalloffTexture } from './FalloffTexture';
 
 let poolTexture: THREE.DataTexture | null = null;
@@ -58,12 +66,21 @@ export function setNightGlowStrength(strength: number): void {
   mat.visible = strength > 0.001;
 }
 
+/** 光る板の追加の指定 */
+export interface NightGlowExtra {
+  /** 道路沿いの街灯（§10.8） */
+  streetLights?: readonly StreetLightPlacement[];
+  /** 窓明かりのこぼれ光（§10.10） */
+  windowSpill?: boolean;
+}
+
 /**
  * マップの光る板を集める
  * @param project マップ（街灯の配置物）
- * @param buildings 建物（袖看板・屋上広告塔）
+ * @param buildings 建物（袖看板・屋上広告塔・こぼれ光）
  * @param groundAt 地面の高さ
  * @param biomeAt バイオームを引く関数（屋上設備を描かないなら null = 広告塔なし）
+ * @param extra 道路沿いの街灯・こぼれ光
  * @returns 光る板
  */
 export function collectNightGlowQuads(
@@ -71,17 +88,54 @@ export function collectNightGlowQuads(
   buildings: readonly ProceduralBuildingDescriptor[],
   groundAt: (x: number, y: number) => number,
   biomeAt: ((x: number, y: number) => string) | null,
+  extra: NightGlowExtra = {},
 ): GlowQuad[] {
   const out: GlowQuad[] = [];
   for (const o of project.objects ?? []) {
     if (o.kind === 'lamp')
       out.push(lampPool({ x: o.x, y: o.y, z: o.z ?? 0, rotationRad: o.rotationRad ?? 0 }, groundAt));
   }
-  for (const b of buildings) {
-    for (const s of b.projectingSigns ?? []) out.push(...signGlowQuads(s, groundAt));
-    if (biomeAt) pushBillboardGlows(b, biomeAt, out);
-  }
+  for (const l of extra.streetLights ?? []) out.push(...streetLightGlowQuads(l, groundAt));
+  for (const b of buildings) pushBuildingGlows(b, groundAt, biomeAt, extra, out);
   return out;
+}
+
+/**
+ * 建物 1 棟の光る板（袖看板・屋上広告塔・こぼれ光）を加える
+ * @param b 建物
+ * @param groundAt 地面の高さ
+ * @param biomeAt バイオームを引く関数（null = 広告塔なし）
+ * @param extra こぼれ光の指定
+ * @param out 出力先
+ */
+function pushBuildingGlows(
+  b: ProceduralBuildingDescriptor,
+  groundAt: (x: number, y: number) => number,
+  biomeAt: ((x: number, y: number) => string) | null,
+  extra: NightGlowExtra,
+  out: GlowQuad[],
+): void {
+  for (const s of b.projectingSigns ?? []) out.push(...signGlowQuads(s, groundAt));
+  if (biomeAt) pushBillboardGlows(b, biomeAt, out);
+  if (extra.windowSpill) pushWindowSpill(b, groundAt, out);
+}
+
+/**
+ * 建物の足元のこぼれ光を加える（地面から立つ影を落とす物体の足元ごと）
+ * @param b 建物
+ * @param groundAt 地面の高さ
+ * @param out 出力先
+ */
+function pushWindowSpill(
+  b: ProceduralBuildingDescriptor,
+  groundAt: (x: number, y: number) => number,
+  out: GlowQuad[],
+): void {
+  const commercial = b.kind === 'commercial_building';
+  for (const c of buildingShadowCasters(b)) {
+    if ((c.baseHeight ?? 0) > 0) continue;
+    out.push(...windowSpillQuads(c.polygon, commercial, groundAt));
+  }
 }
 
 /**
@@ -112,6 +166,40 @@ const POOL_UV: ReadonlyArray<readonly [number, number]> = [
   [0, 1],
 ];
 
+/** 板の 2 三角形の角の順 */
+const QUAD_CORNERS = [0, 1, 2, 0, 2, 3] as const;
+
+/**
+ * 光る板の 1 頂点を書く
+ * @param q 光る板
+ * @param k 角
+ * @param v 頂点の番号
+ * @param pos 位置
+ * @param col 色
+ * @param uv UV
+ */
+function writeGlowVertex(
+  q: GlowQuad,
+  k: number,
+  v: number,
+  pos: Float32Array,
+  col: Float32Array,
+  uv: Float32Array,
+): void {
+  const c = q.corners[k];
+  const scale = q.cornerScale ? q.cornerScale[k] : 1;
+  const p = v * 3;
+  pos[p] = c[0];
+  pos[p + 1] = c[2];
+  pos[p + 2] = c[1];
+  col[p] = q.rgb[0] * scale;
+  col[p + 1] = q.rgb[1] * scale;
+  col[p + 2] = q.rgb[2] * scale;
+  const t = v * 2;
+  uv[t] = q.pool ? POOL_UV[k][0] : FACE_UV;
+  uv[t + 1] = q.pool ? POOL_UV[k][1] : FACE_UV;
+}
+
 /**
  * 光る板を 1 つのメッシュにする（Three.js の座標: ワールド Y → Z、高さ → Y）
  * @param quads 光る板
@@ -122,22 +210,9 @@ export function buildNightGlowMesh(quads: readonly GlowQuad[]): THREE.Mesh | nul
   const pos = new Float32Array(quads.length * 18);
   const col = new Float32Array(quads.length * 18);
   const uv = new Float32Array(quads.length * 12);
-  let p = 0;
-  let t = 0;
+  let v = 0;
   for (const q of quads) {
-    for (const k of [0, 1, 2, 0, 2, 3]) {
-      const c = q.corners[k];
-      pos[p] = c[0];
-      pos[p + 1] = c[2];
-      pos[p + 2] = c[1];
-      col[p] = q.rgb[0];
-      col[p + 1] = q.rgb[1];
-      col[p + 2] = q.rgb[2];
-      p += 3;
-      uv[t] = q.pool ? POOL_UV[k][0] : FACE_UV;
-      uv[t + 1] = q.pool ? POOL_UV[k][1] : FACE_UV;
-      t += 2;
-    }
+    for (const k of QUAD_CORNERS) writeGlowVertex(q, k, v++, pos, col, uv);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -154,20 +229,14 @@ export function buildNightGlowMesh(quads: readonly GlowQuad[]): THREE.Mesh | nul
 /**
  * マップの光る板をワールドへ加える
  * @param worldGroup ワールド
- * @param project マップ
- * @param buildings 建物
- * @param groundAt 地面の高さ
- * @param biomeAt バイオームを引く関数（屋上設備を描かないなら null）
+ * @param args collectNightGlowQuads の引数（マップ・建物・地面の高さ・バイオーム・道路沿いの街灯とこぼれ光）
  * @returns 加えたメッシュ（板が無ければ null）
  */
 export function addNightGlow(
   worldGroup: THREE.Group,
-  project: MapProject,
-  buildings: readonly ProceduralBuildingDescriptor[],
-  groundAt: (x: number, y: number) => number,
-  biomeAt: ((x: number, y: number) => string) | null,
+  ...args: Parameters<typeof collectNightGlowQuads>
 ): THREE.Mesh | null {
-  const mesh = buildNightGlowMesh(collectNightGlowQuads(project, buildings, groundAt, biomeAt));
+  const mesh = buildNightGlowMesh(collectNightGlowQuads(...args));
   if (mesh) worldGroup.add(mesh);
   return mesh;
 }

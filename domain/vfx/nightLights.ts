@@ -23,6 +23,18 @@ export function nightLightStrength(blend: DayBlend): number {
   return dayBlendWeight(blend, NIGHT_LIGHT_WEIGHTS);
 }
 
+/** 時間帯ごとの路面標示の明るさ（§10.9。光を受けない白を夜は暗くする） */
+export const MARKING_BRIGHTNESS_WEIGHTS = { noon: 1, dusk: 0.55, night: 0.22 } as const;
+
+/**
+ * 路面標示の明るさの係数（§10.9）
+ * @param blend 時間帯の補間
+ * @returns 係数（昼 1）
+ */
+export function markingBrightness(blend: DayBlend): number {
+  return dayBlendWeight(blend, MARKING_BRIGHTNESS_WEIGHTS);
+}
+
 // ---- §10.2 ビル窓の発光 ----
 
 /** 窓の点灯を決める階の高さ・柱間 [m] */
@@ -100,6 +112,74 @@ export function isWindowPixel(r: number, g: number, b: number, a = 255): boolean
   return a > 0 && b - r >= 35 && b >= g && b >= 120;
 }
 
+// ---- §10.10 窓明かりのこぼれ光 ----
+
+/** こぼれ光の帯の幅 [m]・壁際の強さ（商業ビルは 1 階の店舗の照明として強い）・地面から浮かせる高さ */
+export const WINDOW_SPILL_WIDTH = 3;
+export const WINDOW_SPILL_STRENGTH = 0.18;
+export const WINDOW_SPILL_COMMERCIAL = 0.4;
+const WINDOW_SPILL_LIFT = 0.05;
+
+/**
+ * 夜の窓明かりのこぼれ光（足元の外周から外へ 3m の帯。壁際から外側の縁へ線形に 0。§10.10）
+ * @param footprint 建物の足元の多角形（向きは問わない）
+ * @param commercial 商業ビルか
+ * @param groundAt 地面の高さ
+ * @returns 光る板（各辺の帯と、角を埋める三角形）
+ */
+export function windowSpillQuads(
+  footprint: ReadonlyArray<readonly [number, number]>,
+  commercial: boolean,
+  groundAt: (x: number, y: number) => number,
+): GlowQuad[] {
+  const n = footprint.length;
+  if (n < 3) return [];
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const a = footprint[i];
+    const b = footprint[(i + 1) % n];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  // 反時計回り（面積が正）なら右手側が外
+  const out = area > 0 ? 1 : -1;
+  const k = commercial ? WINDOW_SPILL_COMMERCIAL : WINDOW_SPILL_STRENGTH;
+  const rgb: [number, number, number] = [WINDOW_GLOW_RGB[0] * k, WINDOW_GLOW_RGB[1] * k, WINDOW_GLOW_RGB[2] * k];
+  const normals = footprint.map((a, i) => {
+    const b = footprint[(i + 1) % n];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [((b[1] - a[1]) / len) * out, (-(b[0] - a[0]) / len) * out] as const;
+  });
+  /**
+   * 地面の上の 1 点
+   * @param x X
+   * @param y Y
+   * @returns 点
+   */
+  const at = (x: number, y: number): [number, number, number] => [x, y, groundAt(x, y) + WINDOW_SPILL_LIFT];
+  const w = WINDOW_SPILL_WIDTH;
+  const quads: GlowQuad[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = footprint[i];
+    const b = footprint[(i + 1) % n];
+    const [nx, ny] = normals[i];
+    quads.push({
+      corners: [at(a[0], a[1]), at(b[0], b[1]), at(b[0] + nx * w, b[1] + ny * w), at(a[0] + nx * w, a[1] + ny * w)],
+      rgb,
+      pool: false,
+      cornerScale: [1, 1, 0, 0],
+    });
+    // 次の辺との角（外側の扇）
+    const [mx, my] = normals[(i + 1) % n];
+    quads.push({
+      corners: [at(b[0], b[1]), at(b[0] + nx * w, b[1] + ny * w), at(b[0] + mx * w, b[1] + my * w), at(b[0] + mx * w, b[1] + my * w)],
+      rgb,
+      pool: false,
+      cornerScale: [1, 0, 0, 0],
+    });
+  }
+  return quads;
+}
+
 // ---- §10.3 ネオン看板・街灯 ----
 
 /** 光る板（4 隅。反時計回り）と色 */
@@ -109,6 +189,8 @@ export interface GlowQuad {
   rgb: readonly [number, number, number];
   /** 板の中心からの減衰（true = 中心が明るく縁へ消える光だまり） */
   pool: boolean;
+  /** 4 隅ごとの強さの割合（省略時はすべて 1。頂点の色に掛けて線形に減衰させる） */
+  cornerScale?: readonly [number, number, number, number];
 }
 
 /** 街灯の光だまりの半径・道路側へのずれ・高さ・色 */
@@ -253,13 +335,93 @@ export function billboardGlowQuad(it: BillboardItem): GlowQuad {
 
 // ---- §10.4 車両の路面照射 ----
 
-/** 前方の扇形の長さ・開き（半幅）・後方の楕円の長さ・幅 [m] */
-export const HEADLIGHT_POOL_LENGTH = 12;
-export const HEADLIGHT_POOL_HALF_WIDTH = 4;
-export const TAIL_POOL_LENGTH = 2.2;
-export const TAIL_POOL_WIDTH = 2.4;
+/**
+ * 光の形は、オーナー提供の参考デモ（シェーダー＆VFX ビジュアルアップデート仕様デモ）の路面シェーダの式に合わせる。
+ * 光の原点は車体の前端（後端）から 1.4m 内側（参考デモの車長 2.8m の車の中心に当たる位置）。
+ */
+export const HEAD_LIGHT_ORIGIN_INSET = 1.4;
+/** 前方の板の長さ・半幅、後方の板の長さ・半幅 [m]（光の原点から） */
+export const HEADLIGHT_POOL_LENGTH = 16;
+export const HEADLIGHT_POOL_HALF_WIDTH = 12;
+export const TAIL_POOL_LENGTH = 5;
+export const TAIL_POOL_HALF_WIDTH = 3.5;
+/** 色（線形 RGB）と強さ（参考デモの夜の値） */
+export const HEAD_LIGHT_RGB: readonly [number, number, number] = [1, 0.96, 0.85];
+export const TAIL_LIGHT_RGB: readonly [number, number, number] = [1, 0.12, 0.1];
+export const HEAD_LIGHT_GAIN = 1.35;
+export const TAIL_LIGHT_GAIN = 1.25;
+/** 板の縁で 0 にするため、縁からこの割合の幅で滑らかに落とす */
+const POOL_EDGE_FADE = 0.25;
 /** 路面照射を描く最大の距離（カメラの注視点から）[m] */
 export const VEHICLE_LIGHT_RANGE = 90;
+
+/**
+ * 0〜1 のなめらかな段差（GLSL の smoothstep と同じ。e0 > e1 も可）
+ * @param e0 0 になる値
+ * @param e1 1 になる値
+ * @param x 値
+ * @returns 0〜1
+ */
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * ヘッドライトの路面の明るさ（参考デモ: smoothstep(0.68, 0.94, c) / (1 + 0.035 d²) × smoothstep(1.2, 2.2, d)）
+ * @param d 光の原点からの距離 [m]
+ * @param c 原点から点への向きと車両の前方の内積
+ * @returns 明るさ（0〜1 未満）
+ */
+export function headlightIntensity(d: number, c: number): number {
+  return (smoothstep(0.68, 0.94, c) / (1 + 0.035 * d * d)) * smoothstep(1.2, 2.2, d);
+}
+
+/**
+ * テールランプの路面の照り返し（参考デモ: smoothstep(0.55, 0.90, -c) / (1 + 0.25 d²) × smoothstep(1.0, 1.6, d)）
+ * @param d 光の原点からの距離 [m]
+ * @param c 原点から点への向きと車両の前方の内積
+ * @returns 明るさ（0〜1 未満）
+ */
+export function tailGlowIntensity(d: number, c: number): number {
+  return (smoothstep(0.55, 0.9, -c) / (1 + 0.25 * d * d)) * smoothstep(1, 1.6, d);
+}
+
+/**
+ * 板の縁で 0 にする窓（長さ方向の先と左右の縁）
+ * @param u 長さ方向（0 = 光の原点、1 = 先の縁）
+ * @param v 幅方向（0〜1）
+ * @returns 0〜1
+ */
+function poolEdgeWindow(u: number, v: number): number {
+  return smoothstep(1, 1 - POOL_EDGE_FADE, u) * smoothstep(1, 1 - POOL_EDGE_FADE, Math.abs(v * 2 - 1));
+}
+
+/**
+ * 前方の板の減衰（テクスチャに焼く。u = 原点から前へ、v = 左右）
+ * @param u 長さ方向（0〜1）
+ * @param v 幅方向（0〜1）
+ * @returns 明るさ
+ */
+export function headlightPoolFalloff(u: number, v: number): number {
+  const along = u * HEADLIGHT_POOL_LENGTH;
+  const across = (v * 2 - 1) * HEADLIGHT_POOL_HALF_WIDTH;
+  const d = Math.hypot(along, across);
+  return d < 1e-6 ? 0 : headlightIntensity(d, along / d) * poolEdgeWindow(u, v);
+}
+
+/**
+ * 後方の板の減衰（テクスチャに焼く。u = 原点から後ろへ、v = 左右）
+ * @param u 長さ方向（0〜1）
+ * @param v 幅方向（0〜1）
+ * @returns 明るさ
+ */
+export function tailPoolFalloff(u: number, v: number): number {
+  const back = u * TAIL_POOL_LENGTH;
+  const across = (v * 2 - 1) * TAIL_POOL_HALF_WIDTH;
+  const d = Math.hypot(back, across);
+  return d < 1e-6 ? 0 : tailGlowIntensity(d, -back / d) * poolEdgeWindow(u, v);
+}
 
 /** 照射の板の置き方（中心・向き・大きさ） */
 export interface LightPoolPose {
@@ -279,7 +441,7 @@ export interface LitVehicle {
 }
 
 /**
- * 前方の扇形の置き方（車体の前端から前へ伸びる。割り当てなし）
+ * 前方の板の置き方（光の原点から前へ伸びる。割り当てなし）
  * @param v 車両
  * @param out 書き込み先
  * @returns out
@@ -287,7 +449,7 @@ export interface LitVehicle {
 export function headlightPoolPose(v: LitVehicle, out: LightPoolPose): LightPoolPose {
   const c = Math.cos(v.angle);
   const s = Math.sin(v.angle);
-  const d = v.length / 2 + HEADLIGHT_POOL_LENGTH / 2;
+  const d = v.length / 2 - HEAD_LIGHT_ORIGIN_INSET + HEADLIGHT_POOL_LENGTH / 2;
   out.x = v.x + c * d;
   out.y = v.y + s * d;
   out.heading = v.angle;
@@ -297,7 +459,7 @@ export function headlightPoolPose(v: LitVehicle, out: LightPoolPose): LightPoolP
 }
 
 /**
- * 後方の赤い楕円の置き方（車体の後端のすぐ後ろ。割り当てなし）
+ * 後方の板の置き方（光の原点から後ろへ伸びる。板の +X が後ろを向く。割り当てなし）
  * @param v 車両
  * @param out 書き込み先
  * @returns out
@@ -305,12 +467,12 @@ export function headlightPoolPose(v: LitVehicle, out: LightPoolPose): LightPoolP
 export function tailPoolPose(v: LitVehicle, out: LightPoolPose): LightPoolPose {
   const c = Math.cos(v.angle);
   const s = Math.sin(v.angle);
-  const d = v.length / 2 + TAIL_POOL_LENGTH / 2 - 0.3;
+  const d = v.length / 2 - HEAD_LIGHT_ORIGIN_INSET + TAIL_POOL_LENGTH / 2;
   out.x = v.x - c * d;
   out.y = v.y - s * d;
-  out.heading = v.angle;
+  out.heading = v.angle + Math.PI;
   out.length = TAIL_POOL_LENGTH;
-  out.width = TAIL_POOL_WIDTH;
+  out.width = TAIL_POOL_HALF_WIDTH * 2;
   return out;
 }
 

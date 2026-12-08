@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   billboardGlowQuad,
+  HEAD_LIGHT_ORIGIN_INSET,
+  HEADLIGHT_POOL_HALF_WIDTH,
   HEADLIGHT_POOL_LENGTH,
+  headlightIntensity,
+  headlightPoolFalloff,
   headlightPoolPose,
   isSearchlightActive,
   isWindowLit,
@@ -14,12 +18,21 @@ import {
   SEARCHLIGHT_WANDER,
   searchlightOffset,
   signGlowQuads,
+  TAIL_POOL_HALF_WIDTH,
+  TAIL_POOL_LENGTH,
+  tailGlowIntensity,
+  tailPoolFalloff,
   tailPoolPose,
   WINDOW_BAY_METERS,
   WINDOW_FLOOR_METERS,
+  WINDOW_GLOW_RGB,
   WINDOW_LIT_GLSL,
   WINDOW_LIT_RATIO,
+  WINDOW_SPILL_COMMERCIAL,
+  WINDOW_SPILL_STRENGTH,
+  WINDOW_SPILL_WIDTH,
   windowCellHash,
+  windowSpillQuads,
 } from '../domain/vfx/nightLights';
 
 /**
@@ -121,17 +134,50 @@ describe('ネオン看板・街灯（§10.3）', () => {
 });
 
 describe('ヘッドライト・テールランプの路面照射（§10.4）', () => {
-  it('前方 12m の扇形は車体の前端から、赤い楕円は後端のすぐ後ろに置く（割り当てなし）', () => {
+  it('ヘッドライトは参考デモの式: 円錐（c 0.68〜0.94）・距離の 2 乗の減衰・車体の下（1.2〜2.2m）は 0', () => {
+    expect(headlightIntensity(5, 1)).toBeCloseTo(1 / (1 + 0.035 * 25), 9);
+    expect(headlightIntensity(5, 0.6)).toBe(0);
+    expect(headlightIntensity(5, -1)).toBe(0);
+    expect(headlightIntensity(1, 1)).toBe(0);
+    expect(headlightIntensity(5, 0.81)).toBeGreaterThan(0);
+    expect(headlightIntensity(5, 0.81)).toBeLessThan(headlightIntensity(5, 0.95));
+    expect(headlightIntensity(12, 1)).toBeLessThan(headlightIntensity(4, 1));
+  });
+
+  it('テールランプは後ろだけ（-c 0.55〜0.90）・速く減衰する（1 + 0.25d²）', () => {
+    expect(tailGlowIntensity(2, -1)).toBeCloseTo(1 / (1 + 0.25 * 4), 9);
+    expect(tailGlowIntensity(2, 1)).toBe(0);
+    expect(tailGlowIntensity(0.8, -1)).toBe(0);
+    expect(tailGlowIntensity(4, -1)).toBeLessThan(tailGlowIntensity(2, -1) / 2);
+  });
+
+  it('板の減衰は光の原点から測った式で、縁では 0（板の縁が見えない）', () => {
+    // 板の中心線上で原点から 5m 先（u = 5 / 長さ）は式どおり
+    const u5 = 5 / HEADLIGHT_POOL_LENGTH;
+    expect(headlightPoolFalloff(u5, 0.5)).toBeCloseTo(headlightIntensity(5, 1), 6);
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      expect(headlightPoolFalloff(1, t)).toBeCloseTo(0, 9);
+      expect(headlightPoolFalloff(t, 0)).toBeCloseTo(0, 9);
+      expect(headlightPoolFalloff(t, 1)).toBeCloseTo(0, 9);
+      expect(tailPoolFalloff(1, t)).toBeCloseTo(0, 9);
+    }
+    expect(tailPoolFalloff(2 / TAIL_POOL_LENGTH, 0.5)).toBeCloseTo(tailGlowIntensity(2, -1), 6);
+  });
+
+  it('光の原点は前端から 1.4m 後ろ（後ろは後端から 1.4m 前）で、板は前へ 16m・±12m、後ろへ 5m・±3.5m（割り当てなし）', () => {
     const v = { x: 0, y: 0, angle: Math.PI / 2, length: 4.4 };
     const out = pose();
     expect(headlightPoolPose(v, out)).toBe(out);
     expect(out.x).toBeCloseTo(0, 9);
-    expect(out.y).toBeCloseTo(2.2 + HEADLIGHT_POOL_LENGTH / 2, 9);
+    expect(out.y).toBeCloseTo(2.2 - HEAD_LIGHT_ORIGIN_INSET + HEADLIGHT_POOL_LENGTH / 2, 9);
     expect(out.heading).toBeCloseTo(Math.PI / 2, 9);
-    expect(out).toMatchObject({ length: HEADLIGHT_POOL_LENGTH });
+    expect(out).toMatchObject({ length: 16, width: HEADLIGHT_POOL_HALF_WIDTH * 2 });
+    expect(HEADLIGHT_POOL_HALF_WIDTH).toBe(12);
     tailPoolPose(v, out);
-    expect(out.y).toBeLessThan(-2);
-    expect(out.y).toBeGreaterThan(-4);
+    expect(out.y).toBeCloseTo(-(2.2 - HEAD_LIGHT_ORIGIN_INSET + TAIL_POOL_LENGTH / 2), 9);
+    // 後ろの板は +X（光の伸びる向き）を車両の後ろへ向ける
+    expect(out.heading).toBeCloseTo(Math.PI * 1.5, 9);
+    expect(out).toMatchObject({ length: 5, width: TAIL_POOL_HALF_WIDTH * 2 });
   });
 });
 
@@ -154,5 +200,44 @@ describe('警察ヘリのサーチライト（§10.5）', () => {
       prevX = o.x;
     }
     expect(moved).toBeGreaterThan(5);
+  });
+});
+
+describe('窓明かりのこぼれ光（§10.10）', () => {
+  const square: Array<[number, number]> = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+    [0, 10],
+  ];
+
+  it('足元の各辺から外へ 3m の帯（壁際の強さから外側の縁で 0）と、角を埋める三角形', () => {
+    const quads = windowSpillQuads(square, false, () => 2);
+    expect(quads).toHaveLength(8);
+    for (const q of quads) {
+      expect(q.pool).toBe(false);
+      expect(q.cornerScale).toBeDefined();
+      for (let k = 0; k < 4; k++) {
+        const [x, y] = q.corners[k];
+        const inside = x >= -1e-9 && x <= 10 + 1e-9 && y >= -1e-9 && y <= 10 + 1e-9;
+        const dist = Math.max(-x, x - 10, -y, y - 10, 0);
+        if (q.cornerScale?.[k] === 1) expect(inside).toBe(true);
+        else expect(dist).toBeGreaterThan(WINDOW_SPILL_WIDTH * 0.7);
+        expect(dist).toBeLessThanOrEqual(WINDOW_SPILL_WIDTH + 1e-9);
+        expect(q.corners[k][2]).toBeGreaterThan(2);
+      }
+    }
+    // 時計回りでも外へ出す
+    const cw = windowSpillQuads([...square].reverse(), false, () => 2);
+    expect(Math.min(...cw.flatMap((q) => q.corners.map((c) => c[0])))).toBeCloseTo(-WINDOW_SPILL_WIDTH, 6);
+  });
+
+  it('色は窓の灯りの色 × 0.18（商業ビルは 1 階の店舗の照明として 0.4）', () => {
+    const office = windowSpillQuads(square, false, () => 0)[0];
+    const shop = windowSpillQuads(square, true, () => 0)[0];
+    expect(office.rgb[0]).toBeCloseTo(WINDOW_GLOW_RGB[0] * WINDOW_SPILL_STRENGTH, 9);
+    expect(shop.rgb[1]).toBeCloseTo(WINDOW_GLOW_RGB[1] * WINDOW_SPILL_COMMERCIAL, 9);
+    expect(WINDOW_SPILL_STRENGTH).toBeCloseTo(0.18, 12);
+    expect(WINDOW_SPILL_COMMERCIAL).toBeCloseTo(0.4, 12);
   });
 });

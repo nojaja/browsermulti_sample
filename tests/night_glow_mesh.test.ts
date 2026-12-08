@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
-import { poolQuad } from '../domain/vfx/nightLights';
+import { planStreetLights } from '../domain/placement/streetLights';
+import { poolQuad, windowSpillQuads } from '../domain/vfx/nightLights';
 import {
   buildNightGlowMesh,
   collectNightGlowQuads,
@@ -67,6 +68,37 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
       expect(uv.getX(i)).toBeCloseTo(0.5, 9);
       expect(uv.getY(i)).toBeCloseTo(0.5, 9);
     }
+  });
+
+  it('道路沿いの街灯（§10.8）と窓明かりのこぼれ光（§10.10）も同じメッシュに入れる', () => {
+    const project = readTestMapProject('shibuya');
+    const env = buildProceduralEnvironment(project);
+    const base = collectNightGlowQuads(project, env.buildings, () => 1, null);
+    const lights = planStreetLights(project, () => 1);
+    const withLights = collectNightGlowQuads(project, env.buildings, () => 1, null, { streetLights: lights });
+    expect(withLights.length - base.length).toBe(lights.length * 2);
+    const withSpill = collectNightGlowQuads(project, env.buildings, () => 1, null, { windowSpill: true });
+    expect(withSpill.length).toBeGreaterThan(base.length + env.buildings.length * 4);
+  });
+
+  it('こぼれ光は頂点ごとの強さ（壁際 1・外側 0）を頂点の色に掛ける', () => {
+    const mesh = buildNightGlowMesh(
+      windowSpillQuads(
+        [
+          [0, 0],
+          [4, 0],
+          [4, 4],
+          [0, 4],
+        ],
+        true,
+        () => 0,
+      ),
+    );
+    const col = mesh?.geometry.getAttribute('color');
+    if (!col) throw new Error('色が無い');
+    const values = Array.from({ length: col.count }, (_, i) => col.getX(i));
+    expect(Math.max(...values)).toBeGreaterThan(0.3);
+    expect(Math.min(...values)).toBe(0);
   });
 
   it('強さは共有マテリアルの不透明度で、昼（0）は描かない', () => {

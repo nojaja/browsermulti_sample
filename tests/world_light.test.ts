@@ -14,6 +14,7 @@ import { GLARE_OPACITY_MAX, GLARE_OPACITY_MIN } from '../domain/placement/glassG
 import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
 import type { UnderDeckField } from '../domain/road/viaductShade';
 import type { MapProject } from '../domain/schema/mapSchema';
+import { FIXED_SUN } from '../domain/vfx/sunPath';
 import {
   buildGlassGlareMesh,
   GLARE_RENDER_ORDER,
@@ -21,6 +22,7 @@ import {
   setGlassGlareTimeOfDay,
 } from '../src/map/GlassGlareMesh';
 import { attachSeeThroughShader, createSeeThroughUniforms } from '../src/map/SeeThroughShader';
+import { getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import {
   applyWorldLightToGroup,
@@ -191,9 +193,15 @@ describe('窓ガラスの照り返しの描画（§7.3）', () => {
     );
     expect(mesh).toBeInstanceOf(THREE.Mesh);
     const pos = mesh!.geometry.getAttribute('position');
-    // 2 棟 × 太陽側の 2 面 × 6 階 × 2 三角形
-    expect(pos.count).toBe(2 * 2 * 6 * 6);
+    // 2 棟 × 全ての 4 面 × 6 階 × 2 三角形（時刻で光る面が変わる。§10.6）
+    expect(pos.count).toBe(2 * 4 * 6 * 6);
     expect(pos.getY(0)).toBeGreaterThan(2);
+    // 頂点は壁の上の点、属性 glare = (窓の帯の高さ, 外向き法線 X, Y)。境界球は最大の影の長さだけ広げる
+    const glare = mesh!.geometry.getAttribute('glare');
+    expect(glare.itemSize).toBe(3);
+    expect(glare.getX(0)).toBeGreaterThan(0);
+    expect(Math.hypot(glare.getY(0), glare.getZ(0))).toBeCloseTo(1, 6);
+    expect(mesh!.geometry.boundingSphere!.radius).toBeGreaterThan(30);
     const col = mesh!.geometry.getAttribute('color');
     expect(col.itemSize).toBe(4);
     expect(col.getW(0)).toBeGreaterThanOrEqual(GLARE_OPACITY_MIN);
@@ -279,4 +287,29 @@ describe('v3 シーンへの組み込み（§7.3・§7.5）', () => {
     });
     expect(glare).toBe(0);
   }, 180000);
+});
+
+describe('照り返しを時刻で動かすシェーダ（§10.6）', () => {
+  it('頂点を今の太陽の影の向きを壁で鏡映した向きへずらし、太陽側の壁だけ光らせる（共有 uniform）', () => {
+    const mat = getGlassGlareMaterial();
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',
+      fragmentShader: '#include <common>\nvoid main() {\n#include <color_fragment>\n}',
+    };
+    mat.onBeforeCompile(shader as never, {} as never);
+    expect(shader.vertexShader).toContain('attribute vec3 glare;');
+    expect(shader.vertexShader).toContain('reflect');
+    expect(shader.vertexShader).toContain('smoothstep(0.25, 0.45');
+    expect(shader.fragmentShader).toContain('diffuseColor.a *= vGlareFacing');
+    const u = getSunShadowUniforms();
+    expect(shader.uniforms.uSunDir).toBe(u.uSunDir);
+    expect(shader.uniforms.uSunLength).toBe(u.uSunLength);
+    expect(shader.uniforms.uSunStrength).toBe(u.uSunStrength);
+    setShadowSun({ dirX: 1, dirY: 0, lengthPerMeter: 2, strength: 0.5 });
+    expect(u.uSunDir.value.x).toBe(1);
+    expect(u.uSunLength.value).toBe(2);
+    expect(u.uSunStrength.value).toBe(0.5);
+    setShadowSun(FIXED_SUN);
+  });
 });

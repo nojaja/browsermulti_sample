@@ -15,9 +15,20 @@ import { chainShaderInjection } from './ShaderChain';
 export interface SunShadowUniforms {
   /** 高さ 1m あたりの (今の影のずれ − 固定の影のずれ)（ワールド XY） */
   uShadowDelta: { value: THREE.Vector2 };
+  /** 今の影の向き（ワールド XY の単位ベクトル。照り返し・屋上の影） */
+  uSunDir: { value: THREE.Vector2 };
+  /** 今の影の長さ（高さ 1m あたり） */
+  uSunLength: { value: number };
+  /** 今の影の濃さ（0〜1） */
+  uSunStrength: { value: number };
 }
 
-const uniforms: SunShadowUniforms = { uShadowDelta: { value: new THREE.Vector2(0, 0) } };
+const uniforms: SunShadowUniforms = {
+  uShadowDelta: { value: new THREE.Vector2(0, 0) },
+  uSunDir: { value: new THREE.Vector2(FIXED_SUN.dirX, FIXED_SUN.dirY) },
+  uSunLength: { value: FIXED_SUN.lengthPerMeter },
+  uSunStrength: { value: FIXED_SUN.strength },
+};
 const liveSun: SunState = { ...FIXED_SUN };
 
 /** 濃さに合わせる影のマテリアル（元の不透明度と alphaTest） */
@@ -66,6 +77,9 @@ export function setShadowSun(sun: Readonly<SunState>): void {
     sun.dirX * sun.lengthPerMeter - SHADOW_DIR.x * SHADOW_LENGTH_PER_METER,
     sun.dirY * sun.lengthPerMeter - SHADOW_DIR.y * SHADOW_LENGTH_PER_METER,
   );
+  uniforms.uSunDir.value.set(sun.dirX, sun.dirY);
+  uniforms.uSunLength.value = sun.lengthPerMeter;
+  uniforms.uSunStrength.value = sun.strength;
   for (const r of registered) applyStrength(r);
 }
 
@@ -93,6 +107,14 @@ export function applySunShadow(material: THREE.Material): void {
       : VERTEX_HEADER + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(PROJECT_VERTEX, VERTEX_SHIFT);
   });
+  registerSunStrength(material);
+}
+
+/**
+ * 影のマテリアルを太陽の濃さの対象に登録する（不透明度・alphaTest を濃さ倍にし、濃さ 0 では描かない）
+ * @param material 影の共有マテリアル（作った直後。不透明度・alphaTest は濃さ 1 の値）
+ */
+export function registerSunStrength(material: THREE.Material): void {
   const r = { material, opacity: material.opacity, alphaTest: material.alphaTest };
   registered.push(r);
   applyStrength(r);

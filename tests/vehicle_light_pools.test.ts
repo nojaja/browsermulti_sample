@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { HEADLIGHT_POOL_LENGTH, VEHICLE_LIGHT_RANGE } from '../domain/vfx/nightLights';
+import {
+  HEAD_LIGHT_GAIN,
+  HEAD_LIGHT_ORIGIN_INSET,
+  HEAD_LIGHT_RGB,
+  HEADLIGHT_POOL_LENGTH,
+  TAIL_LIGHT_GAIN,
+  TAIL_LIGHT_RGB,
+  VEHICLE_LIGHT_RANGE,
+} from '../domain/vfx/nightLights';
 import { type LightPoolVehicle, VehicleLightPoolRenderer } from '../src/engine/VehicleLightPoolRenderer';
 
 /**
@@ -40,17 +48,32 @@ describe('ヘッドライト・テールランプの路面照射（visual_update
     expect(r.headMesh.count).toBe(2);
     expect(r.tailMesh.count).toBe(2);
     expect((r.headMesh.material as THREE.MeshBasicMaterial).opacity).toBeGreaterThan(0);
-    // 扇形は車両の前方（+X）、長さ 12m、路面のすぐ上
+    // 板は車両の前方（+X）、光の原点（前端から 1.4m 後ろ）から 16m、路面のすぐ上
     const m = new THREE.Matrix4();
     const p = new THREE.Vector3();
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3();
     r.headMesh.getMatrixAt(0, m);
     m.decompose(p, q, s);
-    expect(p.x).toBeCloseTo(2.2 + HEADLIGHT_POOL_LENGTH / 2, 6);
+    expect(p.x).toBeCloseTo(2.2 - HEAD_LIGHT_ORIGIN_INSET + HEADLIGHT_POOL_LENGTH / 2, 6);
     expect(p.y).toBeGreaterThan(1);
     expect(p.y).toBeLessThan(1.2);
     expect(s.x).toBeCloseTo(HEADLIGHT_POOL_LENGTH, 6);
+    r.dispose();
+  });
+
+  it('色と強さは参考デモの夜の値 × 灯りの強さ（ヘッドライト 1.35・テール 1.25）。不透明度は 1', () => {
+    const r = new VehicleLightPoolRenderer(4);
+    r.update([car(0, 0)], 0.8, 0, 0);
+    const head = r.headMesh.material as THREE.MeshBasicMaterial;
+    const tail = r.tailMesh.material as THREE.MeshBasicMaterial;
+    expect(head.color.r).toBeCloseTo(HEAD_LIGHT_RGB[0] * HEAD_LIGHT_GAIN * 0.8, 6);
+    expect(head.color.b).toBeCloseTo(HEAD_LIGHT_RGB[2] * HEAD_LIGHT_GAIN * 0.8, 6);
+    expect(tail.color.r).toBeCloseTo(TAIL_LIGHT_RGB[0] * TAIL_LIGHT_GAIN * 0.8, 6);
+    expect(tail.color.g).toBeCloseTo(TAIL_LIGHT_RGB[1] * TAIL_LIGHT_GAIN * 0.8, 6);
+    expect(head.opacity).toBe(1);
+    expect(HEAD_LIGHT_GAIN).toBeCloseTo(1.35, 12);
+    expect(TAIL_LIGHT_GAIN).toBeCloseTo(1.25, 12);
     r.dispose();
   });
 

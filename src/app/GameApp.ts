@@ -12,6 +12,7 @@ import { cloudShadeFactor } from '../../domain/placement/cloudShadow';
 import type { ShadowField } from '../../domain/placement/projectedShadow';
 import { createStreetGroundFn } from '../../domain/placement/streetFront';
 import type { UnderDeckField } from '../../domain/road/viaductShade';
+import { isBirdActive } from '../../domain/vfx/birdSchedule';
 import type { CrowPerchFn, CrowRoost } from '../../domain/vfx/crows';
 import {
   advanceDayClock,
@@ -54,6 +55,7 @@ import {
   type TimeOfDay,
   type TimeOfDayPalette,
 } from '../engine/LightingShadowSystem';
+import { PigeonFlockRenderer } from '../engine/PigeonFlockRenderer';
 import { computeShockStrength } from '../engine/PostFxGrade';
 import { createPostFxPipeline, type PostFxPipeline } from '../engine/PostFxPipeline';
 import { SearchlightRenderer } from '../engine/SearchlightRenderer';
@@ -326,6 +328,7 @@ export class GameApp {
   private spriteRenderer: SpriteStackRenderer | null = null;
   /** カラスの群れ（visual_update_daytime_tokyo_spec §9.1。無効なら null） */
   private crowRenderer: CrowFlockRenderer | null = null;
+  private pigeonRenderer: PigeonFlockRenderer | null = null;
   /** 日本の信号機の灯（シーンのワールドグループが持つ。Phase 7 フィードバック） */
   private signalLights: TrafficSignalLights | null = null;
   /** 車両で吹き飛ばせる配置物の描画（Phase 7 フィードバック） */
@@ -2220,17 +2223,26 @@ export class GameApp {
   }
 
   /**
-   * カラスの群れを置く（visual_update_daytime_tokyo_spec §9.1。機能が無効・候補が無ければ置かない）
+   * カラス・ハトの群れを置く（visual_update_daytime_tokyo_spec §9.1・§9.5。機能が無効・候補が無ければ置かない）
    * @param worldGroup 止まり場の候補を持つワールドのグループ
    * @param seed マップの種
    */
   private mountCrows(worldGroup: THREE.Group, seed: number): void {
     const candidates = worldGroup.userData.crowRoostCandidates as CrowRoost[] | undefined;
-    if (!this.graphicsFeatures.crows || !this.scene || !candidates || candidates.length === 0) return;
-    this.crowRenderer?.dispose();
+    if (!this.scene || !candidates || candidates.length === 0) return;
     const perchAt = worldGroup.userData.crowPerchAt as CrowPerchFn | undefined;
-    this.crowRenderer = new CrowFlockRenderer(candidates, seed, perchAt);
-    this.scene.add(this.crowRenderer.group);
+    if (this.graphicsFeatures.crows) {
+      if (this.crowRenderer) this.scene.remove(this.crowRenderer.group);
+      this.crowRenderer?.dispose();
+      this.crowRenderer = new CrowFlockRenderer(candidates, seed, perchAt);
+      this.scene.add(this.crowRenderer.group);
+    }
+    if (this.graphicsFeatures.pigeons) {
+      if (this.pigeonRenderer) this.scene.remove(this.pigeonRenderer.group);
+      this.pigeonRenderer?.dispose();
+      this.pigeonRenderer = new PigeonFlockRenderer(candidates, seed, perchAt);
+      this.scene.add(this.pigeonRenderer.group);
+    }
   }
 
   /**
@@ -3773,7 +3785,9 @@ export class GameApp {
     this.updateDayCycle(rawDt);
     updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.cloudStrength);
     this.postFx?.update(rawDt, this.cameraCtrl.camera);
-    this.crowRenderer?.update(rawDt, this.crowActors);
+    // カラスは午前、ハトは昼〜夕方だけ（§9.1・§9.5）
+    this.crowRenderer?.update(rawDt, this.crowActors, isBirdActive('crow', this.dayClockHours));
+    this.pigeonRenderer?.update(rawDt, this.crowActors, isBirdActive('pigeon', this.dayClockHours));
     this.signalLights?.update(this.world.elapsedSec);
     this.updateNightLights(local);
     // 配置物はホスト・ゲストとも手元の車両との当たりで動かす（同期しない）
@@ -4424,6 +4438,7 @@ export class GameApp {
 const DISPOSABLE_KEYS = [
   'spriteRenderer',
   'crowRenderer',
+  'pigeonRenderer',
   'knockableRenderer',
   'vehicleLightPools',
   'searchlight',
@@ -4435,6 +4450,7 @@ const DISPOSABLE_KEYS = [
 export interface ThreeResourceHolder {
   spriteRenderer: { dispose(): void } | null;
   crowRenderer?: { dispose(): void } | null;
+  pigeonRenderer?: { dispose(): void } | null;
   knockableRenderer?: { dispose(): void } | null;
   vehicleLightPools?: { dispose(): void } | null;
   searchlight?: { dispose(): void } | null;

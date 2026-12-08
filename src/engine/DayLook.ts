@@ -7,10 +7,11 @@ import {
   dayBlendWeight,
   START_TIME_HOURS,
 } from '../../domain/vfx/dayCycle';
-import { nightLightStrength } from '../../domain/vfx/nightLights';
+import { markingBrightness, nightLightStrength } from '../../domain/vfx/nightLights';
 import { FIXED_SUN, type SunState, sunLightPosition, sunStateAt } from '../../domain/vfx/sunPath';
 import { setGlassGlareStrength } from '../map/GlassGlareMesh';
 import { setNightGlowStrength } from '../map/NightGlowMesh';
+import { setRoadMarkingBrightness } from '../map/RoadMarkingMaterial';
 import { setShadowSun } from '../map/SunShadow';
 import { setWindowGlowStrength } from '../map/WindowGlowShader';
 import { getTimeOfDayPalette, lerpTimeOfDayPalette, type TimeOfDayPalette } from './LightingShadowSystem';
@@ -44,6 +45,10 @@ export interface DayLook {
   cloudStrength: number;
   /** 灯りの強さ（昼 0・夕方 0.8・夜 1） */
   nightStrength: number;
+  /** 路面標示の明るさ（昼 1・夕方 0.55・夜 0.22。§10.9） */
+  markingBrightness: number;
+  /** 時刻 [時]（null = 開始時間「なし」の昼固定。鳥の時間帯に使う） */
+  hours: number | null;
   /** 割合の大きい方の時間帯（ヘッドライト・旧タイル描画の窓） */
   dominant: DayPhase;
 }
@@ -61,6 +66,8 @@ export function createDayLook(): DayLook {
     key: '',
     cloudStrength: 1,
     nightStrength: 0,
+    markingBrightness: 1,
+    hours: null,
     dominant: 'noon',
   };
 }
@@ -72,6 +79,7 @@ export function createDayLook(): DayLook {
  * @returns パレット・強さが変わったら true
  */
 export function computeDayLook(hours: number | null, look: DayLook): boolean {
+  look.hours = hours;
   if (hours === null) Object.assign(look.sun, FIXED_SUN);
   else sunStateAt(hours, look.sun);
   const blend = dayBlendAt(hours ?? START_TIME_HOURS.noon, look.blend);
@@ -81,6 +89,7 @@ export function computeDayLook(hours: number | null, look: DayLook): boolean {
   lerpTimeOfDayPalette(getTimeOfDayPalette(blend.a), getTimeOfDayPalette(blend.b), blend.t, look.palette);
   look.cloudStrength = dayBlendWeight(blend, DAY_ONLY_WEIGHTS);
   look.nightStrength = nightLightStrength(blend);
+  look.markingBrightness = markingBrightness(blend);
   look.dominant = dayBlendDominant(blend);
   return true;
 }
@@ -133,7 +142,7 @@ export function applyDayLookToScene(look: DayLook, t: DayLookSceneTargets): void
 }
 
 /**
- * 共有の描画状態（照り返し・窓・ネオンと街灯・影の太陽）へ反映する
+ * 共有の描画状態（照り返し・窓・ネオンと街灯・路面標示の明るさ・影の太陽）へ反映する
  * @param look 時刻の見た目
  * @param opts 機能
  * @param opts.windowGlow 窓の発光を使うか（使わなければ 0）
@@ -142,5 +151,6 @@ export function applyDayLookToShared(look: DayLook, opts: { windowGlow: boolean 
   setGlassGlareStrength(look.cloudStrength);
   setWindowGlowStrength(opts.windowGlow ? look.nightStrength : 0);
   setNightGlowStrength(look.nightStrength);
+  setRoadMarkingBrightness(look.markingBrightness);
   setShadowSun(look.sun);
 }

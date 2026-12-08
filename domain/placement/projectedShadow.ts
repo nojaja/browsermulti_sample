@@ -25,7 +25,7 @@ export interface ShadowSunLike {
 }
 
 /** 固定の太陽の影の向きと長さ */
-const FIXED_SHADOW_SUN: ShadowSunLike = { dirX: SHADOW_DIR.x, dirY: SHADOW_DIR.y, lengthPerMeter: SHADOW_LENGTH_PER_METER };
+export const FIXED_SHADOW_SUN: ShadowSunLike = { dirX: SHADOW_DIR.x, dirY: SHADOW_DIR.y, lengthPerMeter: SHADOW_LENGTH_PER_METER };
 
 /** 影を落とす物体（足元の凸多角形と高さ） */
 export interface ShadowCaster {

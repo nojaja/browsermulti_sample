@@ -38,7 +38,9 @@ export type GraphicsFeatureName =
   | 'windowGlow'
   | 'neonLights'
   | 'vehicleLightPools'
-  | 'searchlight';
+  | 'searchlight'
+  | 'pigeons'
+  | 'streetLights';
 
 /** 描画機能ごとの有効・無効 */
 export type GraphicsFeatures = Record<GraphicsFeatureName, boolean>;
@@ -72,6 +74,8 @@ const MEDIUM_FEATURES: GraphicsFeatures = {
   neonLights: true,
   vehicleLightPools: true,
   searchlight: true,
+  pigeons: true,
+  streetLights: true,
 };
 
 /** 品質プリセットごとの既定値（§12 の表） */
@@ -104,6 +108,8 @@ export const GRAPHICS_FEATURE_DEFAULTS: Readonly<Record<GraphicsQuality, Readonl
     neonLights: true,
     vehicleLightPools: false,
     searchlight: true,
+    pigeons: false,
+    streetLights: true,
   },
   medium: MEDIUM_FEATURES,
   high: { ...MEDIUM_FEATURES, roadSparkle: true, bloom: true },
@@ -242,12 +248,14 @@ export interface SceneFeatureOptions {
   parkTrees: boolean;
   /** のぼり旗・日除け（§9.2） */
   streetDressing: boolean;
-  /** カラスの止まり場の候補を求めるか（§9.1） */
+  /** カラス・ハトの止まり場の候補を求めるか（§9.1・§9.5） */
   crowRoosts: boolean;
   /** 日本の信号機（柱・灯器・灯火）をプロシージャルに描くか（Phase 7 フィードバック） */
   japaneseSignals: boolean;
   /** ネオン看板・街灯の光を置くか（§10.3） */
   nightLights: boolean;
+  /** 道路沿いの街灯を置くか（§10.8） */
+  streetLights: boolean;
 }
 
 /**
@@ -264,9 +272,10 @@ export function toSceneFeatureOptions(f: GraphicsFeatures, quality: string): Sce
     glassGlare: f.glassGlare,
     parkTrees: f.parkTrees,
     streetDressing: f.streetDressing,
-    crowRoosts: f.crows,
+    crowRoosts: f.crows || f.pigeons,
     japaneseSignals: f.japaneseSignals,
     nightLights: f.neonLights,
+    streetLights: f.streetLights,
   };
 }
 

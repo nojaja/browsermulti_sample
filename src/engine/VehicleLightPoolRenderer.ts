@@ -1,16 +1,22 @@
 /**
  * ヘッドライト・テールランプの路面照射（visual_update_daytime_tokyo_spec §10.4）
  *
- * 車両ごとに前方の扇形（長さ 12m）と後方の赤い楕円の加算合成の板を路面に置く。
+ * 車両ごとに前方の配光コーンと後方の赤い照り返しの加算合成の板を路面に置く（光の形は参考デモの式。nightLights）。
  * 車両ごとのメッシュは作らず、全車両で 2 つのインスタンス描画（2 ドローコール）にまとめる。
  * 夕方・夜だけ描き、昼（強さ 0）は描かない。路面シェーダでの車両ループは行わない。毎フレームの更新は割り当てなし。
  */
 
 import * as THREE from 'three';
 import {
+  HEAD_LIGHT_GAIN,
+  HEAD_LIGHT_RGB,
+  headlightPoolFalloff,
   headlightPoolPose,
   type LightPoolPose,
   type LitVehicle,
+  TAIL_LIGHT_GAIN,
+  TAIL_LIGHT_RGB,
+  tailPoolFalloff,
   tailPoolPose,
   VEHICLE_LIGHT_RANGE,
 } from '../../domain/vfx/nightLights';
@@ -28,48 +34,20 @@ export interface LightPoolVehicle {
 
 /** 路面から浮かせる高さ [m] */
 const POOL_LIFT = 0.08;
-/** 板の色・最大の不透明度 */
-const HEAD_COLOR = 0xfff0c8;
-const TAIL_COLOR = 0xff2a14;
-const HEAD_OPACITY = 0.5;
-const TAIL_OPACITY = 0.55;
-/**
- * 前方の扇形（車体側 u = 0 が明るく、先へ行くほど広がって暗くなる）
- * @param u 長さ方向
- * @param v 幅方向
- * @returns 明るさ
- */
-function fanFalloff(u: number, v: number): number {
-  const half = 0.12 + 0.88 * u;
-  const across = Math.max(0, 1 - Math.abs(v * 2 - 1) / half);
-  return across * across * (1 - u) ** 1.3;
-}
-
-/**
- * 後方の楕円（中心が明るい）
- * @param u 長さ方向
- * @param v 幅方向
- * @returns 明るさ
- */
-function tailFalloff(u: number, v: number): number {
-  const f = Math.max(0, 1 - Math.hypot(u * 2 - 1, v * 2 - 1));
-  return f * f;
-}
 
 /**
  * 板のインスタンス描画を作る（XZ 平面。ローカル +X が長さ方向）
  * @param tex 減衰のテクスチャ
- * @param color 色
  * @param capacity 上限
  * @param name 名前
  * @returns インスタンス描画
  */
-function makePoolMesh(tex: THREE.Texture, color: number, capacity: number, name: string): THREE.InstancedMesh {
+function makePoolMesh(tex: THREE.Texture, capacity: number, name: string): THREE.InstancedMesh {
   const geo = new THREE.PlaneGeometry(1, 1);
   geo.rotateX(-Math.PI / 2);
+  // テクスチャの u = 0（光の原点）は板のローカル -X の端。板の +X を光の伸びる向きに置く
   const mat = new THREE.MeshBasicMaterial({
     map: tex,
-    color,
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -101,8 +79,9 @@ export class VehicleLightPoolRenderer {
    */
   constructor(capacity = 96) {
     this.capacity = capacity;
-    this.headMesh = makePoolMesh(createFalloffTexture(fanFalloff), HEAD_COLOR, capacity, 'headlightPools');
-    this.tailMesh = makePoolMesh(createFalloffTexture(tailFalloff), TAIL_COLOR, capacity, 'tailLightPools');
+    this.headMesh = makePoolMesh(createFalloffTexture(headlightPoolFalloff), capacity, 'headlightPools');
+    this.tailMesh = makePoolMesh(createFalloffTexture(tailPoolFalloff), capacity, 'tailLightPools');
+    this.setStrength(1);
     this.group.add(this.headMesh, this.tailMesh);
     this.group.visible = false;
   }
@@ -117,8 +96,7 @@ export class VehicleLightPoolRenderer {
   update(vehicles: Iterable<LightPoolVehicle>, strength: number, camX: number, camY: number): void {
     this.group.visible = strength > 0.001;
     if (!this.group.visible) return;
-    (this.headMesh.material as THREE.MeshBasicMaterial).opacity = HEAD_OPACITY * strength;
-    (this.tailMesh.material as THREE.MeshBasicMaterial).opacity = TAIL_OPACITY * strength;
+    this.setStrength(strength);
     const rangeSq = VEHICLE_LIGHT_RANGE * VEHICLE_LIGHT_RANGE;
     let n = 0;
     for (const v of vehicles) {
@@ -137,6 +115,25 @@ export class VehicleLightPoolRenderer {
       m.count = n;
       m.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  /**
+   * 色と強さ（参考デモの夜の値 × 灯りの強さ。1 を超えてよい）
+   * @param strength 灯りの強さ
+   */
+  private setStrength(strength: number): void {
+    const h = HEAD_LIGHT_GAIN * strength;
+    const t = TAIL_LIGHT_GAIN * strength;
+    (this.headMesh.material as THREE.MeshBasicMaterial).color.setRGB(
+      HEAD_LIGHT_RGB[0] * h,
+      HEAD_LIGHT_RGB[1] * h,
+      HEAD_LIGHT_RGB[2] * h,
+    );
+    (this.tailMesh.material as THREE.MeshBasicMaterial).color.setRGB(
+      TAIL_LIGHT_RGB[0] * t,
+      TAIL_LIGHT_RGB[1] * t,
+      TAIL_LIGHT_RGB[2] * t,
+    );
   }
 
   /**

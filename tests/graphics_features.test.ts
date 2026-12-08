@@ -44,6 +44,8 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         neonLights: true,
         vehicleLightPools: false,
         searchlight: true,
+        pigeons: false,
+        streetLights: true,
       },
     ],
     [
@@ -76,6 +78,8 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         neonLights: true,
         vehicleLightPools: true,
         searchlight: true,
+        pigeons: true,
+        streetLights: true,
       },
     ],
     [
@@ -108,6 +112,8 @@ describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', 
         neonLights: true,
         vehicleLightPools: true,
         searchlight: true,
+        pigeons: true,
+        streetLights: true,
       },
     ],
   ] as const)('%s の既定値が §12 の表どおり', (quality, expected) => {
@@ -216,13 +222,24 @@ describe('toSceneFeatureOptions（ゲーム本体・実ゲームプレビュー�
         crowRoosts: quality !== 'low',
         japaneseSignals: true,
         nightLights: true,
+        streetLights: true,
       });
     },
   );
 
-  it('?gfx=crows:off でカラスの止まり場を求めない、?gfx=streetDressing:on で Low でものぼり旗・日除けを描く', () => {
+  it('カラスかハトのどちらかを描くなら止まり場を求める（§9.5）。?gfx=streetLights:off で街灯を置かない', () => {
+    const crowsOff = resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=crows:off'));
+    expect(toSceneFeatureOptions(crowsOff, 'high').crowRoosts).toBe(true);
+    const lowPigeons = resolveGraphicsFeatures('low', parseGfxOverrides('?gfx=pigeons:on'));
+    expect(toSceneFeatureOptions(lowPigeons, 'low').crowRoosts).toBe(true);
+    const noLights = resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=streetLights:off'));
+    expect(toSceneFeatureOptions(noLights, 'high').streetLights).toBe(false);
+  });
+
+  it('?gfx=crows:off,pigeons:off で止まり場を求めない、?gfx=streetDressing:on で Low でものぼり旗・日除けを描く', () => {
     expect(
-      toSceneFeatureOptions(resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=crows:off')), 'high').crowRoosts,
+      toSceneFeatureOptions(resolveGraphicsFeatures('high', parseGfxOverrides('?gfx=crows:off,pigeons:off')), 'high')
+        .crowRoosts,
     ).toBe(false);
     expect(
       toSceneFeatureOptions(resolveGraphicsFeatures('low', parseGfxOverrides('?gfx=streetDressing:on')), 'low')

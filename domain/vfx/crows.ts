@@ -8,6 +8,7 @@
 
 import { mulberry32 } from '../math/prng';
 import { SHADOW_DIR, SHADOW_LENGTH_PER_METER, type ShadowSunLike } from '../placement/projectedShadow';
+import { BIRD_APPEAR_STAGGER } from './birdSchedule';
 
 /** 止まり場 */
 export interface CrowRoost {
@@ -265,6 +266,39 @@ function updateAway(
 }
 
 /**
+ * 時間外になった群れを飛び去らせる（向きは乱数。§9.1 の時間帯）
+ * @param flock 群れ
+ * @param rand 乱数
+ */
+function dismiss(flock: CrowFlock, rand: () => number): void {
+  const a = rand() * Math.PI * 2;
+  flock.dirX = Math.cos(a);
+  flock.dirY = Math.sin(a);
+  flock.state = 'flying';
+  flock.flightTime = 0;
+}
+
+/**
+ * 全ての群れを画面外にする（時間外で始まったとき）
+ * @param flocks 群れ
+ */
+export function hideCrowFlocks(flocks: CrowFlock[]): void {
+  for (const f of flocks) {
+    f.state = 'away';
+    f.respawnTimer = 0;
+  }
+}
+
+/**
+ * 時間に入ったとき、画面外の群れを 0〜BIRD_APPEAR_STAGGER 秒ずつずらして現れるようにする
+ * @param flocks 群れ
+ * @param rand 乱数
+ */
+export function wakeCrowFlocks(flocks: CrowFlock[], rand: () => number): void {
+  for (const f of flocks) if (f.state === 'away') f.respawnTimer = rand() * BIRD_APPEAR_STAGGER;
+}
+
+/**
  * 群れを 1 フレーム進める（割り当てなし）
  * @param flock 群れ
  * @param roosts 止まり場
@@ -272,6 +306,7 @@ function updateAway(
  * @param dt 経過時間 [s]
  * @param rand 乱数（再出現の時間・場所）
  * @param scratch 探索結果の作業領域
+ * @param active 出る時間か（false なら止まっている群れは飛び去り、画面外の群れは戻らない）
  */
 export function updateCrowFlock(
   flock: CrowFlock,
@@ -280,13 +315,16 @@ export function updateCrowFlock(
   dt: number,
   rand: () => number,
   scratch: CrowThreat,
+  active = true,
 ): void {
   const roost = roosts[flock.roost];
   if (!roost) return;
   if (flock.state === 'perched') {
-    if (findThreat(roost.x, roost.y, CROW_FLEE_RADIUS, scratch)) takeOff(flock, roost, scratch);
+    if (!active) dismiss(flock, rand);
+    else if (findThreat(roost.x, roost.y, CROW_FLEE_RADIUS, scratch)) takeOff(flock, roost, scratch);
     return;
   }
+  if (flock.state === 'away' && !active) return;
   if (flock.state === 'flying') {
     flock.flightTime += dt;
     if ((flock.flightTime - CROW_TAKEOFF_STAGGER) * CROW_FLIGHT_SPEED >= CROW_AWAY_DISTANCE) {
