@@ -129,6 +129,7 @@ export class CharacterStackVisuals {
 
     g.userData.usingSpriteStack = true;
     g.userData.lastAppliedShade = undefined;
+    g.userData.shadeMaterials = undefined;
     this.applyCharacterDownedPose(g, Boolean(g.userData.isDowned));
   }
 

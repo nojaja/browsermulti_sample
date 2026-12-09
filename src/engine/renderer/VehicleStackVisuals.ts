@@ -457,7 +457,6 @@ export class VehicleStackVisuals {
       pos.setXYZ(i, this.vehicleShadowTmpX[i], y, this.vehicleShadowTmpY[i]);
     }
     pos.needsUpdate = true;
-    shadow.visible = true;
     const ao = shadow.userData.contactAo as THREE.Mesh | undefined;
     if (ao) {
       const t = computeVehicleContactAoTransform(v.x, v.y, v.angle, size.lengthMeters, size.widthMeters, groundZ);
@@ -562,6 +561,7 @@ export class VehicleStackVisuals {
       if (shadow) this.updateVehicleShadow(shadow, v, displaySize, world.getGroundElevationAt(v.x, v.y));
     }
     mesh.visible = true;
+    if (shadow) shadow.visible = true;
     // 建物・高架の影の中なら暗くする（中心・前端・後端の 3 点の影の割合）
     const fx = Math.cos(v.angle) * displaySize.lengthMeters * 0.4;
     const fy = Math.sin(v.angle) * displaySize.lengthMeters * 0.4;
@@ -896,8 +896,7 @@ export class VehicleStackVisuals {
    */
   syncTrain(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     const train = world.getRailVehicle();
-    if (!train?.active) return;
-    if (isOutOfRenderRange(train.x, train.y, camX, camY, hasCam)) {
+    if (!train?.active || isOutOfRenderRange(train.x, train.y, camX, camY, hasCam)) {
       if (this.trainGroup) this.trainGroup.visible = false;
       return;
     }
