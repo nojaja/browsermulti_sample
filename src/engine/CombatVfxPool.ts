@@ -37,18 +37,16 @@ const ATLAS_CELL_MAP: Record<VfxKind, { row: number; col: number; frames: number
 };
 
 /**
- * VFX種別と寿命進行度 t (0..1) に対応するアトラス UV 矩形 [u, v, w, h] を返す。
+ * VFX種別の先頭フレームのアトラス UV 矩形 [u, v, w, h] を返す。
+ * 連番フレームの送りは頂点シェーダが寿命進行度（vGpuT）とフレーム数（aRotAlpha.w）から行う。
  * @param kind VFX種別
- * @param t 寿命進行度 (0..1)
  * @returns [u, v, w, h] 矩形配列
  */
-function getAtlasUvRect(kind: VfxKind, t: number): [number, number, number, number] {
+function getAtlasUvRect(kind: VfxKind): [number, number, number, number] {
   const entry = ATLAS_CELL_MAP[kind];
-  const frameOffset = entry.frames > 1 ? Math.min(entry.frames - 1, Math.floor(t * entry.frames)) : 0;
-  const col = entry.col + frameOffset;
   const w = 1 / ATLAS_COLS;
   const h = 1 / ATLAS_ROWS;
-  const u = col * w;
+  const u = entry.col * w;
   const v = 1 - (entry.row + 1) * h;
   return [u, v, w, h];
 }
@@ -131,7 +129,6 @@ export function resolveVfxBaseHeight(ctx: VfxHeightContext, x: number, y: number
 
 interface ParticleSlot {
   active: boolean;
-  gpuDriven: boolean;
   kind: VfxKind;
   x: number;
   y: number;
@@ -331,7 +328,6 @@ gl_Position = projectionMatrix * mvPosition;`,
     for (let i = 0; i < maxInstances; i++) {
       this.slots[i] = {
         active: false,
-        gpuDriven: false,
         kind: 'spark',
         x: 0,
         y: 0,
@@ -365,13 +361,12 @@ gl_Position = projectionMatrix * mvPosition;`,
    * オブジェクト生成・破棄を完全に排除した O(1) 割り当てを実現するため。
    * @param init 初期パラメータ（active と age を除く全フィールド）
    */
-  allocate(init: Omit<ParticleSlot, 'active' | 'age' | 'gpuDriven' | 'groundY'>): void {
+  allocate(init: Omit<ParticleSlot, 'active' | 'age' | 'groundY'>): void {
     const max = this.slots.length;
     const idx = this.cursor;
     this.cursor = (this.cursor + 1) % max;
     const s = this.slots[idx];
     s.active = true;
-    s.gpuDriven = true;
     s.kind = init.kind;
     s.x = init.x;
     s.y = init.y;
@@ -392,12 +387,7 @@ gl_Position = projectionMatrix * mvPosition;`,
     s.bounce = init.bounce;
     s.colorHex = init.colorHex;
     s.groundY = resolveVfxBaseHeight(this.heightCtx, init.x, init.y);
-    if (s.gpuDriven) {
-      this.writeGpuSpawnAttributes(s, idx);
-    } else {
-      (this.timingAttr.array as Float32Array)[idx * 4 + 1] = -1;
-      this.timingAttr.needsUpdate = true;
-    }
+    this.writeGpuSpawnAttributes(s, idx);
   }
 
   /**
@@ -449,7 +439,7 @@ gl_Position = projectionMatrix * mvPosition;`,
     psArr[base + 3] = Math.max(s.startScale, s.endScale);
     this.posScaleAttr.needsUpdate = true;
 
-    const [u, v, w, h] = getAtlasUvRect(s.kind, 0);
+    const [u, v, w, h] = getAtlasUvRect(s.kind);
     const uvArr = this.uvRectAttr.array as Float32Array;
     uvArr[base + 0] = u;
     uvArr[base + 1] = v;
@@ -461,146 +451,39 @@ gl_Position = projectionMatrix * mvPosition;`,
   /**
    * パーティクルプール更新
    * @param dt 経過時間（秒）
-   * @description GPU 駆動スロットは uTime のみ更新し、CPU バウンド粒子のみ物理積分を行う。
+   * @description 全粒子は GPU 駆動（位置・拡縮・透明度・バウンドは頂点シェーダが uTime から求める）。
+   * CPU 側は uTime を進め、遅延と寿命を数えてアクティブ数を更新するだけ。
    */
   update(dt: number): void {
     this.gpuTime += dt;
     this.timeUniform.value = this.gpuTime;
     let count = 0;
-    let dirty = false;
-    const psArr = this.posScaleAttr.array as Float32Array;
-    const raArr = this.rotAlphaAttr.array as Float32Array;
-    const uvArr = this.uvRectAttr.array as Float32Array;
-
-    for (let i = 0; i < this.slots.length; i++) {
-      const slot = this.slots[i];
-      const result = this.updateSlot(slot, i, dt, psArr, raArr, uvArr);
-      if (result === 'active') count++;
-      if (!slot.gpuDriven && result !== 'skip') dirty = true;
+    for (const slot of this.slots) {
+      if (this.updateSlot(slot, dt)) count++;
     }
-
     this.activeCount = count;
-    if (dirty) {
-      this.mesh.instanceMatrix.needsUpdate = true;
-      if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-      this.posScaleAttr.needsUpdate = true;
-      this.rotAlphaAttr.needsUpdate = true;
-      this.uvRectAttr.needsUpdate = true;
-    }
   }
 
   /**
-   * 単一パーティクルスロット更新
+   * 単一パーティクルスロットの遅延・寿命を進める
    * @param s 更新対象スロット
-   * @param index スロットインデックス
    * @param dt 経過時間（秒）
-   * @param psArr 位置・スケール属性配列
-   * @param raArr 回転・アルファ属性配列
-   * @param uvArr UV矩形属性配列
-   * @returns 更新後の状態（'skip' | 'expired' | 'active'）
-   * @description 1つのパーティクルスロットの遅延・寿命・物理積分・インスタンス属性を更新する。
+   * @returns 遅延が明けて寿命内（表示中）なら true
    */
-  private updateSlot(
-    s: ParticleSlot,
-    index: number,
-    dt: number,
-    psArr: Float32Array,
-    raArr: Float32Array,
-    uvArr: Float32Array,
-  ): 'skip' | 'expired' | 'active' {
-    if (!s.active) return 'skip';
+  private updateSlot(s: ParticleSlot, dt: number): boolean {
+    if (!s.active) return false;
 
     if (s.delay > 0) {
       s.delay -= dt;
-      return 'skip';
+      return false;
     }
 
     s.age += dt;
     if (s.age >= s.ttl) {
       s.active = false;
-      if (!s.gpuDriven) {
-        this.dummy.scale.set(0, 0, 0);
-        this.dummy.updateMatrix();
-        this.mesh.setMatrixAt(index, this.dummy.matrix);
-      }
-      return 'expired';
+      return false;
     }
-
-    if (s.gpuDriven) return 'active';
-    this.stepSlotPhysics(s, dt);
-    this.writeSlotAttributes(s, index, psArr, raArr, uvArr);
-    return 'active';
-  }
-
-  /**
-   * パーティクル物理ステップ更新
-   * @param s 更新対象スロット
-   * @param dt 経過時間（秒）
-   * @description 速度積分・重力・地面バウンドおよび回転角を更新する。
-   */
-  private stepSlotPhysics(s: ParticleSlot, dt: number): void {
-    s.x += s.vx * dt;
-    s.y += s.vy * dt;
-    s.z += s.vz * dt;
-    if (s.gravity !== 0) {
-      s.vz -= s.gravity * dt;
-      if (s.z <= 0) {
-        s.z = 0;
-        s.vz = Math.abs(s.vz) * s.bounce;
-        s.vx *= 0.75;
-        s.vy *= 0.75;
-      }
-    }
-    s.rotation += s.spin * dt;
-  }
-
-  /**
-   * パーティクル描画属性書き込み
-   * @param s 対象スロット
-   * @param index スロットインデックス
-   * @param psArr 位置・スケール属性配列
-   * @param raArr 回転・アルファ属性配列
-   * @param uvArr UV矩形属性配列
-   * @description 経過時間に応じたイージングと透明度を計算し、InstancedMesh と属性配列へ書き込む。
-   */
-  private writeSlotAttributes(
-    s: ParticleSlot,
-    index: number,
-    psArr: Float32Array,
-    raArr: Float32Array,
-    uvArr: Float32Array,
-  ): void {
-    const t = Math.min(1, s.age / Math.max(0.001, s.ttl));
-    const eased = s.kind === 'blast_ring' ? 1 - (1 - t) ** 3 : t;
-    const scale = s.startScale + (s.endScale - s.startScale) * eased;
-    const alpha = s.startAlpha * (1 - t);
-
-    this.dummy.position.set(s.x, s.groundY + RENDER_LAYERS.VFX.yOffset + s.z, s.y);
-    const tiltX = s.horizontal ? -Math.PI / 2 : -Math.PI / 3;
-    this.dummy.rotation.set(tiltX, 0, s.rotation);
-    const aspectY = s.kind === 'fire_plume' ? 1.45 : 1.0;
-    const aspectX = s.kind === 'fire_plume' ? 0.92 : 1.0;
-    this.dummy.scale.set(scale * aspectX, scale * aspectY, 1);
-    this.dummy.updateMatrix();
-    this.mesh.setMatrixAt(index, this.dummy.matrix);
-    this.mesh.setColorAt(index, this.color.setHex(s.colorHex));
-
-    const base = index * 4;
-    psArr[base + 0] = s.x;
-    psArr[base + 1] = s.y;
-    psArr[base + 2] = s.groundY;
-    psArr[base + 3] = scale;
-
-    raArr[base + 0] = s.rotation;
-    raArr[base + 1] = alpha;
-    raArr[base + 2] = t;
-    raArr[base + 3] = ATLAS_CELL_MAP[s.kind].frames;
-
-    const [u, v, w, h] = getAtlasUvRect(s.kind, t);
-    uvArr[base + 0] = u;
-    uvArr[base + 1] = v;
-    uvArr[base + 2] = w;
-    uvArr[base + 3] = h;
+    return true;
   }
 
   /**
