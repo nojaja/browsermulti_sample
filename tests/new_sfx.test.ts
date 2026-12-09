@@ -88,18 +88,25 @@ describe('Pixabay 効果音の変換 (shadow_sfx_and_casual_controls_spec §2.1)
     }
   });
 
-  it('mp3 を 22050Hz モノラル WAV・-12 LUFS 付近へ変換する', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfx-'));
-    const out = path.join(dir, 'scream.wav');
-    const srcCandidate = path.join('assets_src', 'audio', NEW_SE[1][0]);
-    const srcMp3 = fs.existsSync(srcCandidate) ? srcCandidate : createSyntheticTestMp3(dir);
-    convertMp3ToNormalizedWav(srcMp3, out);
-    const wav = readWav(out);
-    expect(wav.sampleRate).toBe(22050);
-    expect(wav.channels).toBe(1);
-    expect(wav.samples.length).toBeGreaterThan(22050);
-    expect(measureLufs(wav.samples, wav.sampleRate)).toBeCloseTo(-12, 0);
-  }, 60000);
+  // ffmpeg を子プロセスで起動して scripts/ の変換を検査する。mutator は子プロセス内を観測できず
+  // src/ のミュータントも検出できないため、mutator 実行時（vitest.mutator.config.ts の MUTATOR_RUN）だけ skip する。
+  // 通常の `npm test` では従来どおり実行する。
+  it.skipIf(process.env.MUTATOR_RUN === '1')(
+    'mp3 を 22050Hz モノラル WAV・-12 LUFS 付近へ変換する',
+    () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfx-'));
+      const out = path.join(dir, 'scream.wav');
+      const srcCandidate = path.join('assets_src', 'audio', NEW_SE[1][0]);
+      const srcMp3 = fs.existsSync(srcCandidate) ? srcCandidate : createSyntheticTestMp3(dir);
+      convertMp3ToNormalizedWav(srcMp3, out);
+      const wav = readWav(out);
+      expect(wav.sampleRate).toBe(22050);
+      expect(wav.channels).toBe(1);
+      expect(wav.samples.length).toBeGreaterThan(22050);
+      expect(measureLufs(wav.samples, wav.sampleRate)).toBeCloseTo(-12, 0);
+    },
+    60000,
+  );
 });
 
 describe('効果音の再生条件 (shadow_sfx_and_casual_controls_spec §2.2)', () => {
