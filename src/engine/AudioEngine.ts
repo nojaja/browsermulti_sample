@@ -387,7 +387,7 @@ export class AudioEngine {
   /**
    * オーディオアセット事前読み込み
    *
-   * AUDIO_ASSET_PATHS に定義された全音源を並列フェッチ・デコードしてバッファへキャッシュする。
+   * 効果音とタイトル BGM を並列フェッチ・デコードしてバッファへキャッシュする。
    * 再生時の遅延をなくし、未ロード時はプロシージャル合成へフォールバックできるようにするため。
    * @returns 読み込み試行完了時に解決する Promise
    */
@@ -401,7 +401,8 @@ export class AudioEngine {
   }
 
   /**
-   * BGM以外の全効果音アセット事前読み込み（AudioContext未作成でもfetchキャッシュを完了する）
+   * 効果音とタイトル BGM の事前読み込み
+   * AudioContext があるときはデコードし、作成前は取得した生バイト列をキャッシュする。
    * @returns 読み込み試行完了時に解決する Promise
    */
   async preloadNonBgmAssets(): Promise<void> {
