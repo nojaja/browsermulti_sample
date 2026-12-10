@@ -8,6 +8,12 @@ export interface ScorePopupStyle {
   scaleMultiplier: number;
 }
 
+const MINOR_HIT_STYLE: Readonly<ScorePopupStyle> = {
+  topColor: '#86efac',
+  bottomColor: '#22c55e',
+  scaleMultiplier: 0.6,
+};
+
 /**
  * 処理名: スコアポップアップスタイル取得
  * 処理概要: アクション種別と獲得スコア量に応じたカラーグラデーションと拡大率を返す。
@@ -32,7 +38,7 @@ export function getScorePopupStyle(amount: number, category: ScorePopupCategory)
   if (category === 'carjack' || amount >= 50) {
     return { topColor: '#ffffff', bottomColor: '#bae6fd', scaleMultiplier: 0.95 }; // 白〜薄黄色・水色系
   }
-  return { topColor: '#86efac', bottomColor: '#22c55e', scaleMultiplier: 0.6 }; // 緑色（小型）
+  return { ...MINOR_HIT_STYLE };
 }
 
 export interface FloatingScoreSlot {
@@ -71,7 +77,7 @@ export class FloatingScorePool {
   private nextSeq = 1;
 
   constructor() {
-    const defaultStyle = getScorePopupStyle(1, 'minor_hit');
+    const defaultStyle = { ...MINOR_HIT_STYLE };
     for (let i = 0; i < this.capacity; i++) {
       this.slots.push({
         active: false,

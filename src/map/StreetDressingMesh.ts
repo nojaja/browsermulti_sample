@@ -310,15 +310,15 @@ export function buildAwningAndPoleMesh(
   entrances: readonly EntrancePlacement[] = [],
   streetLights: readonly StreetLightPlacement[] = [],
 ): THREE.Mesh | null {
-  if (awnings.length === 0 && flags.length === 0 && tactile.length === 0 && streetLights.length === 0) return null;
   const sink: Sink = { pos: [], col: [] };
   for (const a of awnings) pushAwning(sink, a);
   for (const e of entrances) pushEntrance(sink, e);
   for (const f of flags) pushFlagPole(sink, f);
   for (const t of tactile) pushTactile(sink, t);
   for (const l of streetLights) pushStreetLight(sink, l);
+  if (sink.pos.length === 0) return null;
   // 点字ブロックだけのチャンクは名前を分ける（日除け・旗を描かない設定でも歩道の一部として描く）
-  const furnished = awnings.length + flags.length + streetLights.length > 0;
+  const furnished = awnings.length + flags.length + entrances.length + streetLights.length > 0;
   return sinkToMesh(sink, furnished ? 'streetAwnings' : 'sidewalkTactile');
 }
 

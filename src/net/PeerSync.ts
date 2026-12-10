@@ -520,7 +520,7 @@ function upsertPedestrianFromSnapshot(
       id: `ped_${e.numericId}`,
       numericId: e.numericId,
       role,
-      state: alive ? 'walk' : 'dead',
+      state: resolvePedestrianState(alive, downed),
       x: e.x,
       y: e.y,
       z: world.getGroundElevationAt(e.x, e.y),
