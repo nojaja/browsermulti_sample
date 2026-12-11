@@ -226,10 +226,10 @@ export class TrafficDriving {
       return;
     }
 
-    const deployedCrew = this.manager.pedestrians.filter(
+    const hasDeployedCrew = this.manager.pedestrians.some(
       (ped) => ped.alive && ped.sourceVehicleId === v.id && (ped.role === 'paramedic' || ped.role === 'firefighter'),
     );
-    if (deployedCrew.length === 0) {
+    if (!hasDeployedCrew) {
       ai.state = 'leaving_scene';
       v.sirenActive = false;
       v.braking = false;
