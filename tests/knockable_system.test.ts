@@ -1,19 +1,14 @@
-import * as THREE from 'three';
+import type { InstancedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { getProjectStreetFront } from '../domain/placement/streetFront';
 import { createKnockableProp } from '../domain/props/knockableProps';
-import { KnockablePropRenderer } from '../src/engine/KnockablePropRenderer';
 import {
   buildMapKnockables,
   KNOCKABLE_RESET_SEC,
   KnockablePropSystem,
   type KnockingVehicle,
 } from '../src/game/KnockablePropSystem';
-import { WorldState } from '../src/game/WorldState';
-import { buildWorldSyncPayload } from '../src/net/PeerSync';
 import { readTestMapProject } from './helpers/testMaps';
-
-const project = readTestMapProject('shibuya');
 
 /**
  * 東向きに走る車両（当たりに使う形だけ）
@@ -48,6 +43,7 @@ const visible = (): boolean => false;
 
 describe('吹き飛ばせる配置物の当たり（各クライアントで計算。Phase 7 フィードバック）', () => {
   it('マップの工事現場のコーン・バリケードとスタンド看板から決定論的に作る（仮囲いは無い）', () => {
+    const project = readTestMapProject('shibuya');
     const a = buildMapKnockables(project);
     expect(a).toEqual(buildMapKnockables(project));
     expect(new Set(a.map((p) => p.kind))).toEqual(new Set(['cone', 'barricade', 'standSign']));
@@ -56,16 +52,26 @@ describe('吹き飛ばせる配置物の当たり（各クライアントで計�
 
   it('走る車両がぶつかると飛ぶが車両は減速しない。止まって誰にも見えなければ元へ戻る', () => {
     const sys = new KnockablePropSystem([createKnockableProp(0, 'cone', 10, 0, 0)], () => 0);
+    const prop = sys.props[0];
     const v = fakeVehicle(7.6, 0, 15);
     sys.step(1 / 60, [v], visible);
-    expect(sys.props[0].state).toBe('moving');
+    expect(prop.state).toBe('moving');
     expect(v.vx).toBe(15);
     for (let i = 0; i < 600; i++) sys.step(1 / 60, [], visible);
-    expect(sys.props[0].state).toBe('resting');
-    for (let i = 0; i < KNOCKABLE_RESET_SEC * 20 + 10; i++) sys.step(0.05, [], visible);
-    expect(sys.props[0].state).toBe('resting');
-    sys.step(0.05, [], () => true);
-    expect(sys.props[0].state).toBe('home');
+    expect(prop.state).toBe('resting');
+    expect(prop.x).toBeGreaterThan(prop.homeX);
+    const dt = 1 / 32;
+    prop.restTimer = KNOCKABLE_RESET_SEC - dt;
+    sys.step(0, [], () => true);
+    expect(prop.state).toBe('resting');
+    sys.step(dt, [], (x) => x !== prop.homeX);
+    expect(prop.state).toBe('resting');
+    sys.step(0, [], (x) => x === prop.homeX);
+    expect(prop.state).toBe('resting');
+    sys.step(0, [], () => true);
+    expect(prop).toMatchObject({ state: 'home', x: 10, y: 0, restTimer: 0 });
+    sys.step(dt, [v], visible);
+    expect(prop.state).toBe('moving');
   });
 
   it('遅い車両・高さの違う車両では飛ばない', () => {
@@ -78,7 +84,12 @@ describe('吹き飛ばせる配置物の当たり（各クライアントで計�
     expect(sys.props[0].state).toBe('home');
   });
 
-  it('ゲームの進行に影響しない: ワールドの人の当たりを止めず、同期の内容にも入らない', () => {
+  it('ゲームの進行に影響しない: ワールドの人の当たりを止めず、同期の内容にも入らない', async () => {
+    const [{ WorldState }, { buildWorldSyncPayload }] = await Promise.all([
+      import('../src/game/WorldState'),
+      import('../src/net/PeerSync'),
+    ]);
+    const project = readTestMapProject('shibuya');
     const world = new WorldState(
       { mapId: 'shibuya', durationSec: 600, maxPlayers: 4, mode: 'ffa' } as unknown as ConstructorParameters<
         typeof WorldState
@@ -93,7 +104,11 @@ describe('吹き飛ばせる配置物の当たり（各クライアントで計�
 });
 
 describe('吹き飛ばせる配置物の描画', () => {
-  it('種類ごとに 1 つの InstancedMesh で描き、行列は動いた配置物だけ書き直す', () => {
+  it('種類ごとに 1 つの InstancedMesh で描き、行列は動いた配置物だけ書き直す', async () => {
+    const [THREE, { KnockablePropRenderer }] = await Promise.all([
+      import('three'),
+      import('../src/engine/KnockablePropRenderer'),
+    ]);
     const props = [
       createKnockableProp(0, 'cone', 10, 20, 0),
       createKnockableProp(1, 'barricade', 5, 5, Math.PI / 2, { length: 0.45, width: 2.4 }),
@@ -101,7 +116,7 @@ describe('吹き飛ばせる配置物の描画', () => {
       createKnockableProp(3, 'standSign', 0, 0, 0, undefined, 1),
     ];
     const r = new KnockablePropRenderer(props, () => 2);
-    const meshes = r.group.children as THREE.InstancedMesh[];
+    const meshes = r.group.children as InstancedMesh[];
     expect(meshes.map((m) => m.name).sort()).toEqual(['knockable_barricade', 'knockable_cone', 'knockable_standSign']);
     const cones = meshes.find((m) => m.name === 'knockable_cone');
     if (!cones) throw new Error('no cones');

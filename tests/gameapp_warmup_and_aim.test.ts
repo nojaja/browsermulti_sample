@@ -1,8 +1,10 @@
 ﻿// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
+import { disposeThreeResources, GameApp, type ThreeResourceHolder } from '../src/app/GameApp';
+import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import { ExplosionVfxManager } from '../src/engine/ExplosionVfx';
+import { gridMap } from './helpers/chunkGrid';
 
 interface GameAppTestAccess {
   mouseNdc: { x: number; y: number };
@@ -116,5 +118,36 @@ describe('GameApp のポインタNDC更新とシェーダーウォームアッ�
 
     expect(compileMock).toHaveBeenCalledTimes(1);
     expect(compileMock).toHaveBeenCalledWith(scene, camera);
+  });
+});
+
+describe('GameApp の Three.js リソース解放', () => {
+  it('保持している全リソースを解放し、最後に WebGLRenderer を解放する', () => {
+    const dispose = vi.fn();
+    const resources = {
+      spriteRenderer: { dispose: dispose.bind(null, 'spriteRenderer') },
+      crowRenderer: { dispose: dispose.bind(null, 'crowRenderer') },
+      pigeonRenderer: { dispose: dispose.bind(null, 'pigeonRenderer') },
+      knockableRenderer: { dispose: dispose.bind(null, 'knockableRenderer') },
+      vehicleLightPools: { dispose: dispose.bind(null, 'vehicleLightPools') },
+      searchlight: { dispose: dispose.bind(null, 'searchlight') },
+      envRenderTarget: { dispose: dispose.bind(null, 'envRenderTarget') },
+      postFx: { dispose: dispose.bind(null, 'postFx') },
+      renderer: { dispose: dispose.bind(null, 'renderer') },
+    };
+    const holder: ThreeResourceHolder = {
+      ...resources,
+      scene: new THREE.Scene(),
+      v3WorldGroup: new THREE.Group(),
+      chunkRenderer: new ChunkRenderer(gridMap(['.'])),
+    };
+
+    disposeThreeResources(holder);
+    disposeThreeResources(holder);
+
+    expect(dispose.mock.calls.flat()).toEqual(Object.keys(resources));
+    for (const key of [...Object.keys(resources), 'scene', 'v3WorldGroup', 'chunkRenderer']) {
+      expect(holder).toHaveProperty(key, null);
+    }
   });
 });

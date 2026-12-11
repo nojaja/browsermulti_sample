@@ -4,6 +4,7 @@ import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
 import { createSpriteStackGeometry, createSpriteStackMaterial } from '../src/engine/SpriteStackMesh';
 import { computeWalkCycleRate, SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
 import { WorldState } from '../src/game/WorldState';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 const PLAYER_SKY_KEY = 'characters/player_sky';
 const PLAYER_SKY_SLICES_PATH = 'assets/characters/player_sky_slices.png';
@@ -276,14 +277,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
   it('倒れたプレイヤーの死体もリスポーン後を含め20秒間フィールドに残り、その後消滅する', () => {
     const renderer = new SpriteStackRenderer('noon');
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.vehicles.clear();
     world.pickups.length = 0;
     world.npcManager.pedestrians.length = 0;
@@ -308,8 +302,10 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     expect(world.playerCorpses).toHaveLength(1);
     renderer.sync(world, 1 / 60);
 
-    // 合計20秒以上経過後に消滅すること
-    for (let i = 0; i < 24; i++) world.step(0.25);
+    // 20秒の直前まで残り、20秒ちょうどで消滅すること
+    for (let i = 0; i < 19; i++) world.step(0.25);
+    expect(world.playerCorpses).toHaveLength(1);
+    world.step(0.25);
     expect(world.playerCorpses).toHaveLength(0);
   });
 

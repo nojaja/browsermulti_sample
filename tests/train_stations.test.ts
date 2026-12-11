@@ -73,6 +73,21 @@ const LOOP: RailPath = {
   closed: true,
 };
 
+/**
+ * 駅と巡回列車のある実マップを読み込む。
+ * @returns 列車と駅ゾーンを検証するためのワールド
+ */
+function makeRailWorld() {
+  return new WorldState({
+    mode: 'points',
+    mapId: RAIL_TEST_MAP,
+    targetValue: 50000,
+    timeLimitSec: 300,
+    copsEnabled: false,
+    maxWantedLevel: 4,
+  });
+}
+
 describe('駅を置く場所（station の区画）', () => {
   it('隣り合う station の区画を 1 つの駅の場所にまとめ、中心をワールド座標で返す', () => {
     const sites = collectStationSites({
@@ -180,28 +195,43 @@ describe('マップのコンパイルで駅を作る（どのマップでも）'
 
 describe('列車が駅に停まる', () => {
   it('環状線を走る列車は駅の停車区画で停まり、発車して走り続ける', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: RAIL_TEST_MAP,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
-    for (const z of world.map.mapZones) {
-      z.car_density = 0;
-      z.ped_density = 0;
-    }
+    const world = makeRailWorld();
     const rail = world.getRailVehicle();
-    expect(rail).not.toBeNull();
-    const seen = new Set<string>();
+    if (!rail) throw new Error('テストマップに列車がありません');
+    let departed = false;
     const stopped = new Set<string>();
-    for (let i = 0; i < 60 * 90 && stopped.size < 2; i++) {
-      world.step(1 / 30);
-      seen.add(rail?.stationPhase ?? '');
-      if (rail?.stationPhase === 'platform' && rail.currentStationId) stopped.add(rail.currentStationId);
+    for (let i = 0; i < 30 * 180 && stopped.size < 2; i++) {
+      world.vehiclePhysics.updateTrain(1 / 30);
+      if (rail.stationPhase === 'platform' && rail.currentStationId) stopped.add(rail.currentStationId);
+      if (stopped.size > 0 && rail.stationPhase === 'exit' && rail.speed > 0) departed = true;
     }
     expect(stopped.size).toBeGreaterThanOrEqual(2);
-    expect(seen.has('exit') || seen.has('cruise')).toBe(true);
+    expect(departed).toBe(true);
   }, 60000);
+
+  it('駅の進入区画は4辺の境界を含み、そのすぐ外では進入しない', () => {
+    const world = makeRailWorld();
+    const rail = world.getRailVehicle();
+    const station = world.map.trainStations[0];
+    if (!rail || !station) throw new Error('テストマップに列車または駅がありません');
+    const { x, y, w, h } = station.entry;
+    const mid = center(station.entry);
+    const offset = 0.01;
+    const cases = [
+      { side: '左辺', x, y: mid.y, expected: 'entry' },
+      { side: '右辺', x: x + w, y: mid.y, expected: 'entry' },
+      { side: '上辺', x: mid.x, y, expected: 'entry' },
+      { side: '下辺', x: mid.x, y: y + h, expected: 'entry' },
+      { side: '左外', x: x - offset, y: mid.y, expected: 'cruise' },
+      { side: '右外', x: x + w + offset, y: mid.y, expected: 'cruise' },
+      { side: '上外', x: mid.x, y: y - offset, expected: 'cruise' },
+      { side: '下外', x: mid.x, y: y + h + offset, expected: 'cruise' },
+    ];
+    for (const point of cases) {
+      Object.assign(rail, { x: point.x, y: point.y, speed: 0, stationPhase: 'cruise', currentStationId: null });
+      world.vehiclePhysics.updateTrain(1 / 30);
+      expect(rail.stationPhase, point.side).toBe(point.expected);
+      expect(rail.currentStationId, point.side).toBe(point.expected === 'entry' ? station.id : null);
+    }
+  });
 });

@@ -379,7 +379,7 @@ export class MatchAudioDirector {
     const d = Math.hypot(dx, dy);
     if (v.sirenActive && d < state.sirenDistance) {
       state.sirenDistance = d;
-      state.sirenType = v.category === 'ambulance' ? 'police' : 'ambulance';
+      state.sirenType = v.category === 'ambulance' ? 'ambulance' : 'police';
     }
     this.accumulateVehicleMusic(v, dx, dy, d, state);
     if (v.honking && d < state.hornDistance) {

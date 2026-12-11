@@ -35,12 +35,19 @@ export class LagCompensationBuffer {
     for (const e of entities) {
       positions.set(e.id, { x: e.x, y: e.y });
     }
-    this.frames.push({ timeSec, positions });
-
     const cutoff = timeSec - this.maxHistorySec;
-    while (this.frames.length > 1 && this.frames[0].timeSec < cutoff) {
-      this.frames.shift();
+    let expiredCount = 0;
+    for (const frame of this.frames) {
+      if (frame.timeSec < cutoff) {
+        expiredCount++;
+      } else {
+        break;
+      }
     }
+    if (expiredCount > 0) {
+      this.frames.splice(0, expiredCount);
+    }
+    this.frames.push({ timeSec, positions });
   }
 
   /**

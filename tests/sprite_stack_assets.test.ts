@@ -1,8 +1,13 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SpriteStackAssets, type SpriteStackAtlasMeta } from '../src/engine/SpriteStackAssets';
+import {
+  listVehicleVariantTextures,
+  SpriteStackAssets,
+  type SpriteStackAtlasMeta,
+} from '../src/engine/SpriteStackAssets';
 
 const BASE = 'characters/player_sky';
+const INVALID_JSON = 'invalid-json';
 const atlas: SpriteStackAtlasMeta = {
   palette: 'test',
   projection: 'orthographic',
@@ -31,9 +36,10 @@ const atlas: SpriteStackAtlasMeta = {
 
 /**
  * テクスチャの画像リクエストをテストから完了させる。
+ * @param metadata 読み込ませるアトラスのメタデータ
  * @returns 保留中の画像リクエストとメタデータの取得モック
  */
-function installAtlas() {
+function installAtlas(metadata = atlas) {
   const requests: AtlasImage[] = [];
   /** 手動で完了・失敗を通知できる画像 */
   class AtlasImage {
@@ -49,7 +55,7 @@ function installAtlas() {
   }
   vi.stubGlobal('window', {});
   vi.stubGlobal('Image', AtlasImage);
-  const fetch = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue(atlas) });
+  const fetch = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue(metadata) });
   vi.stubGlobal('fetch', fetch);
   return { requests, fetch };
 }
@@ -60,12 +66,27 @@ afterEach(() => {
 });
 
 describe('スプライトアトラスの読み込み', () => {
+  it('車両カテゴリかつ vehicles/ 配下のアセットだけに黒焦げ差分を追加する', () => {
+    const sedan = atlas.assets['vehicles/sedan'];
+    expect(
+      listVehicleVariantTextures({
+        'vehicles/sedan': sedan,
+        'props/parked_sedan': sedan,
+        'vehicles/decoration': atlas.assets[BASE],
+      }),
+    ).toEqual([{ key: 'vehicles/sedan_burned', url: './assets/vehicles/sedan_burned_slices.png' }]);
+  });
+
   it('並行する呼び出しをまとめ、最大6件ずつ画像を取得してから準備完了にする', async () => {
+    vi.useFakeTimers();
     const { requests, fetch } = installAtlas();
     const assets = new SpriteStackAssets();
     const loading = assets.loadAll();
+    const onLoaded = vi.fn();
+    void loading.then(onLoaded);
     expect(assets.loadAll()).toBe(loading);
-    await vi.waitFor(() => expect(requests).toHaveLength(6));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requests).toHaveLength(6);
     expect(fetch).toHaveBeenCalledExactlyOnceWith('./assets/assets_atlas_meta.json');
     expect(assets.ready).toBe(false);
     expect(assets.getMeta(BASE)).toEqual(atlas.assets[BASE]);
@@ -73,16 +94,21 @@ describe('スプライトアトラスの読み込み', () => {
     expect(requests.map((image) => image.url)).toEqual(Object.values(atlas.assets).map((entry) => `./${entry.path}`));
 
     requests[0].onload?.();
-    await vi.waitFor(() => expect(requests).toHaveLength(7));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requests).toHaveLength(7);
     expect(requests[6].url).toBe('./assets/vehicles/sedan_burned_slices.png');
     requests[1].onload?.();
-    await vi.waitFor(() => expect(requests).toHaveLength(8));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requests).toHaveLength(8);
     expect(requests[7].url).toBe('./assets/vfx/combat_vfx_atlas.png');
     for (const image of requests.slice(2, 7)) image.onload?.();
+    await vi.advanceTimersByTimeAsync(0);
     expect(assets.ready).toBe(false);
+    expect(onLoaded).not.toHaveBeenCalled();
     requests[7].onload?.();
-    await loading;
+    await vi.advanceTimersByTimeAsync(0);
 
+    expect(onLoaded).toHaveBeenCalledTimes(1);
     expect(assets.ready).toBe(true);
     expect(assets.loadAll()).toBe(loading);
     expect(assets.getTexture('vehicles/sedan_burned')?.image).toBe(requests[6]);
@@ -102,6 +128,8 @@ describe('スプライトアトラスの読み込み', () => {
     const { requests } = installAtlas();
     const assets = new SpriteStackAssets();
     const loading = assets.loadAll();
+    const onLoaded = vi.fn();
+    void loading.then(onLoaded);
     await vi.advanceTimersByTimeAsync(0);
     const failed = requests.slice(0, 2);
     for (const image of failed) image.onerror?.();
@@ -116,40 +144,73 @@ describe('スプライトアトラスの読み込み', () => {
     requests[9].onerror?.();
     await vi.advanceTimersByTimeAsync(500);
     expect(requests).toHaveLength(10);
-    await loading;
+    expect(onLoaded).toHaveBeenCalledTimes(1);
     expect(assets.ready).toBe(true);
     expect(assets.getTexture('vehicles/sedan')?.image).toBe(requests[8]);
     expect(assets.getTexture(BASE)).toBeUndefined();
   });
 
-  it.each(['http-error', 'invalid-json', 'offline', 'no-window', 'no-fetch'])(
+  it.each(['http-error', INVALID_JSON, 'offline'])(
     'メタデータを読めない場合は未準備のまま継続する (%s)',
     async (failure) => {
+      vi.useFakeTimers();
       const { requests, fetch } = installAtlas();
-      if (failure === 'http-error') fetch.mockResolvedValue({ ok: false, json: vi.fn().mockResolvedValue(atlas) });
-      if (failure === 'invalid-json')
-        fetch.mockResolvedValue({ ok: true, json: vi.fn().mockRejectedValue(new SyntaxError()) });
+      const json = vi.fn().mockResolvedValue(atlas);
+      if (failure === 'http-error') fetch.mockResolvedValue({ ok: false, json });
+      if (failure === INVALID_JSON)
+        fetch.mockResolvedValue({ ok: true, json: json.mockRejectedValue(new SyntaxError()) });
       if (failure === 'offline') fetch.mockRejectedValue(new TypeError());
-      if (failure === 'no-window') vi.stubGlobal('window', undefined);
-      if (failure === 'no-fetch') vi.stubGlobal('fetch', undefined);
       const assets = new SpriteStackAssets();
-      await assets.loadAll();
+      const onLoaded = vi.fn();
+      void assets.loadAll().then(onLoaded);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(json).toHaveBeenCalledTimes(failure === INVALID_JSON ? 1 : 0);
+      expect(onLoaded).toHaveBeenCalledTimes(1);
       expect(assets.ready).toBe(false);
       expect(requests).toEqual([]);
       expect(assets.getMeta(BASE)).toBeUndefined();
     },
   );
 
+  it.each(['window', 'fetch'])('%s が利用可能になったときに読み込みを開始できる', async (missingGlobal) => {
+    vi.useFakeTimers();
+    const { fetch } = installAtlas();
+    fetch.mockResolvedValue({ ok: false });
+    vi.stubGlobal(missingGlobal, undefined);
+    const assets = new SpriteStackAssets();
+    const skipped = vi.fn();
+    void assets.loadAll().then(skipped);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(skipped).toHaveBeenCalledTimes(1);
+
+    vi.stubGlobal(missingGlobal, missingGlobal === 'window' ? {} : fetch);
+    const loaded = vi.fn();
+    void assets.loadAll().then(loaded);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('./assets/assets_atlas_meta.json');
+    expect(loaded).toHaveBeenCalledTimes(1);
+  });
+
   it('歩行脚部と装備を正しいスライス位置に合成し、組み合わせごとにキャッシュする', async () => {
     vi.useFakeTimers();
-    const { requests } = installAtlas();
+    const { requests } = installAtlas({
+      ...atlas,
+      assets: {
+        ...atlas.assets,
+        'characters/walk_0': { ...atlas.assets[BASE], path: 'assets/characters/walk_0.png' },
+        'characters/weapon_fist_w0': { ...atlas.assets[BASE], path: 'assets/characters/weapon_fist_w0.png' },
+      },
+    });
     const assets = new SpriteStackAssets();
-    const loading = assets.loadAll();
+    const onLoaded = vi.fn();
+    void assets.loadAll().then(onLoaded);
     for (let batch = 0; batch < 2; batch++) {
       await vi.advanceTimersByTimeAsync(0);
       for (const image of requests.slice(batch * 6)) image.onload?.();
     }
-    await loading;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onLoaded).toHaveBeenCalledTimes(1);
     expect(assets.getComposedCharacterTexture(BASE, 0, 'fist')).toBe(assets.getTexture(BASE));
     expect(assets.getComposedCharacterTexture('characters/missing', 0, 'fist')).toBeUndefined();
 
@@ -184,7 +245,7 @@ describe('スプライトアトラスの読み込み', () => {
 
     for (const [frame, weapon, part] of [
       [1, 'fist', 4],
-      [0, 'pistol', 5],
+      [1, 'pistol', 5],
       [0, 'fist', 3],
     ] as const) {
       context.drawImage.mockClear();

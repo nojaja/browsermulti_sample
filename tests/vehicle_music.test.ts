@@ -49,24 +49,32 @@ describe('車両の周囲 BGM (<id>.json の spec.music)', () => {
     expect(isVehicleMusicPlaying(MUSIC, { ...v, exploded: true })).toBe(false);
   });
 
-  it('不正な設定は読み込み時にエラー', () => {
-    const base = { colorHex: '#ffffff' };
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, when: 'sometimes' } } })).toThrow(/music/);
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, volume: 2 } } })).toThrow(/music/);
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, maxDistance: 3 } } })).toThrow(/music/);
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, track: 'radio' } } })).toThrow(/music/);
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, randomStart: 'yes' } } })).toThrow(/music/);
+  it.each([
+    { override: { track: 'radio' }, reason: 'track は "bgm/<曲名>"' },
+    { override: { when: 'sometimes' }, reason: 'when は always / siren / driven' },
+    { override: { volume: 2 }, reason: 'volume は 0〜1' },
+    { override: { refDistance: 0 }, reason: 'refDistance は正の数' },
+    { override: { rolloff: -1 }, reason: 'rolloff は 0 以上' },
+    { override: { maxDistance: MUSIC.refDistance }, reason: 'maxDistance は refDistance より大きい数' },
+    { override: { randomStart: 'yes' }, reason: 'randomStart は boolean' },
+  ])('不正な BGM 設定は理由を報告する（$reason）', ({ override, reason }) => {
+    expect(() => parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music: { ...MUSIC, ...override } } })).toThrow(
+      new Error(`vehicles/sedan: music の設定が不正です（${reason}）`),
+    );
+  });
+
+  it.each([
+    { scenario: 'ランダム再生を省略', music: MUSIC },
+    { scenario: 'ランダム再生を有効化', music: { ...MUSIC, randomStart: true } },
+  ])('有効な BGM 設定を保持する（$scenario）', ({ music }) => {
+    const specs = parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music } });
+    expect(specs.sedan.music).toEqual(music);
+  });
+
+  it('複数の項目が不正な場合はすべての理由を報告する', () => {
     expect(
-      (
-        parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, randomStart: true } } }) as Record<
-          string,
-          { music?: unknown }
-        >
-      ).a.music,
-    ).toEqual({ ...MUSIC, randomStart: true });
-    expect(
-      (parseVehicleSpecs({ a: { ...base, music: MUSIC } }) as Record<string, { music?: unknown }>).a.music,
-    ).toEqual(MUSIC);
+      () => parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music: { ...MUSIC, volume: 2, rolloff: -1 } } }),
+    ).toThrow(new Error('vehicles/sedan: music の設定が不正です（volume は 0〜1、rolloff は 0 以上）'));
   });
 
   it('宣伝トラックは「甘露で決まり！夢の高収入ライフ」を常に流し、ランダム再生位置 ON で曲は ogg に変換して登録してある', () => {

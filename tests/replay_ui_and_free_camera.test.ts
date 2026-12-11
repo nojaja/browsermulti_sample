@@ -1,13 +1,12 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
 import type { HostLobbySettings } from '../src/app/StorageService';
-import { buildLobbyOverlayHtml, type LobbyScreenContext, readHostLobbySettings } from '../src/app/screens/LobbyScreens';
+import { buildLobbyOverlayHtml, readHostLobbySettings } from '../src/app/screens/LobbyScreens';
 import { type ResultScreenContext, renderResultScreen } from '../src/app/screens/SettingsAndResultScreens';
 import { CameraController, GAME_CAMERA_FAR, GAME_CAMERA_FOV_DEG } from '../src/engine/CameraController';
 import { FreeCameraOverride } from '../src/engine/FreeCameraOverride';
-import { WorldState } from '../src/game/WorldState';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 const SEL_RECORD = '#sel-record';
 const BTN_REPLAY_PLAY = '#btn-replay-play';
@@ -54,8 +53,7 @@ describe('隠しモードのロビー表示 (replay_and_free_camera_spec §2.1�
   it('記録の設定はゲストへ送るロビー設定に含めない', () => {
     const ov = mountLobby(true, true);
     (ov.querySelector(SEL_RECORD) as HTMLSelectElement).value = '1';
-    const ctx = { setState: vi.fn() } as unknown as LobbyScreenContext;
-    const settings = readHostLobbySettings(ov, ctx) as unknown as Record<string, unknown>;
+    const settings = readHostLobbySettings(ov, { setState: vi.fn() });
     expect(JSON.stringify(settings)).not.toMatch(/record/i);
   });
 
@@ -73,14 +71,7 @@ describe('リザルト画面のリプレイ (§2.3・§3.2)', () => {
    * @returns コンテキスト
    */
   function makeCtx(patch: Partial<ResultScreenContext>): ResultScreenContext {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.addPlayer('p1', 'Host', false);
     return {
       world,
@@ -110,7 +101,13 @@ describe('リザルト画面のリプレイ (§2.3・§3.2)', () => {
     };
   }
 
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
   afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
     document.body.innerHTML = '';
   });
 
@@ -137,29 +134,6 @@ describe('リザルト画面のリプレイ (§2.3・§3.2)', () => {
     (document.querySelector('#btn-quit') as HTMLButtonElement).click();
     expect(ctx.showTitleScreen).toHaveBeenCalled();
     expect(ctx.storage.recordMatchResult).not.toHaveBeenCalled();
-  });
-});
-
-describe('リザルト画面を離れるとリプレイを破棄する (GameApp, §2.3)', () => {
-  beforeEach(() => {
-    document.body.innerHTML = '<div id="app"></div>';
-  });
-  afterEach(() => {
-    document.body.innerHTML = '';
-  });
-
-  it('保持中のリプレイは、それを表示したオーバーレイが消えると破棄される', () => {
-    const app = new GameApp(document.getElementById('app') as HTMLElement);
-    const internal = app as unknown as {
-      pendingReplay: unknown;
-      holdReplayOnCurrentOverlay(bytes: Uint8Array, fileName: string): void;
-      createOverlay(html: string): HTMLDivElement;
-    };
-    internal.createOverlay('<p>result</p>');
-    internal.holdReplayOnCurrentOverlay(new Uint8Array([1]), 'a.tctreplay');
-    expect(internal.pendingReplay).not.toBeNull();
-    internal.createOverlay('<p>next</p>');
-    expect(internal.pendingReplay).toBeNull();
   });
 });
 

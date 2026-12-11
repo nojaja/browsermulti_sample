@@ -725,16 +725,18 @@ export class VehicleStackVisuals {
     dt: number,
   ): void {
     const prev = typeof mesh.userData.tireSparkAccum === 'number' ? mesh.userData.tireSparkAccum : 0;
-    let accum = prev + dt * tireSparkRate(Math.hypot(v.vx, v.vy));
+    const accum = prev + dt * tireSparkRate(Math.hypot(v.vx, v.vy));
+    if (!Number.isFinite(accum)) return;
     if (accum < 1) {
       mesh.userData.tireSparkAccum = accum;
       return;
     }
+    const sparkCount = Math.floor(accum);
+    mesh.userData.tireSparkAccum = accum - sparkCount;
     const spec = VEHICLES[v.category];
     const cosA = Math.cos(v.angle);
     const sinA = Math.sin(v.angle);
-    while (accum >= 1) {
-      accum -= 1;
+    for (let i = 0; i < sparkCount; i++) {
       // 4 輪のどれかの、車体の側面のすぐ外側（車体に隠れないように）
       const fwd = (Math.random() < 0.5 ? 1 : -1) * spec.lengthMeters * 0.32;
       const sign = Math.random() < 0.5 ? 1 : -1;
@@ -750,7 +752,6 @@ export class VehicleStackVisuals {
         ny,
       );
     }
-    mesh.userData.tireSparkAccum = accum;
   }
 
   /**

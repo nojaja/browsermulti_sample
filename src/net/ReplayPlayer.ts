@@ -1,4 +1,4 @@
-import type { ReplayData } from './ReplayRecorder';
+import type { ReplayData, ReplayFrame } from './ReplayRecorder';
 import type { PeerMessageChannel } from './RoomSignaling';
 
 /**
@@ -67,10 +67,11 @@ export class ReplayPlayer {
    * 冒頭（最初の match_start まで）を即座に流す。ゲストの試合開始と同じ読み込みを始めるため。
    */
   startHeader(): void {
-    while (this.cursor < this.data.frames.length) {
-      const frame = this.data.frames[this.cursor];
-      this.dispatch(this.cursor);
-      this.cursor++;
+    const { frames } = this.data;
+    for (let index = this.cursor; index < frames.length; index++) {
+      const frame = frames[index];
+      this.dispatch(frame);
+      this.cursor = index + 1;
       if (frame.kind === 'e' && isMatchStart(frame.data)) return;
     }
   }
@@ -81,9 +82,15 @@ export class ReplayPlayer {
    */
   advance(dtMs: number): void {
     this.clockMs += Math.max(0, dtMs);
-    while (this.cursor < this.data.frames.length && this.data.frames[this.cursor].t <= this.clockMs) {
-      this.dispatch(this.cursor);
-      this.cursor++;
+    const { frames } = this.data;
+    for (let index = this.cursor; index < frames.length; index++) {
+      const frame = frames[index];
+      if (frame.t <= this.clockMs) {
+        this.dispatch(frame);
+        this.cursor = index + 1;
+      } else {
+        break;
+      }
     }
   }
 
@@ -97,10 +104,9 @@ export class ReplayPlayer {
 
   /**
    * 1 フレームを擬似チャネルへ流す
-   * @param index フレーム番号
+   * @param frame 送信するフレーム
    */
-  private dispatch(index: number): void {
-    const frame = this.data.frames[index];
+  private dispatch(frame: ReplayFrame): void {
     if (frame.kind === 'e') {
       this.eventChannel.onmessage?.({ data: frame.data });
     } else {

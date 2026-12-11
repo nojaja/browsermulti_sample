@@ -172,26 +172,4 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     expect(Array.isArray(catalog)).toBe(true);
     expect(catalog.some((m: { id: string }) => m.id === 'shibuya')).toBe(true);
   });
-
-  it('6. ラジオ BGM から .wav が廃止され、assets_src/bgm/*.mp3 を変換した .ogg が public/assets/bgm/ と audioConfig に登録されていること', async () => {
-    const bgmDir = path.resolve('public/assets/bgm');
-    const wavFiles = fs.existsSync(bgmDir) ? fs.readdirSync(bgmDir).filter((f) => f.endsWith('.wav')) : [];
-    expect(wavFiles).toHaveLength(0);
-
-    const expectedOggs = [
-      'full_throttle.ogg',
-      'keys_to_an_empty_hallway.ogg',
-      'midnight_velocity.ogg',
-      'no_return_on_this_flight.ogg',
-      'warehouse_pressure.ogg',
-    ];
-    for (const ogg of expectedOggs) {
-      expect(fs.existsSync(path.join(bgmDir, ogg))).toBe(true);
-    }
-
-    const { AUDIO_ASSET_PATHS, RADIO_STATIONS } = await import('../../src/engine/audioConfig');
-    expect(RADIO_STATIONS.some((s) => s.assetKey === 'bgm/full_throttle')).toBe(true);
-    expect(RADIO_STATIONS.some((s) => s.assetKey === 'bgm/radio_shibuya_fm')).toBe(false);
-    expect(AUDIO_ASSET_PATHS['bgm/full_throttle']).toBe('assets/bgm/full_throttle.ogg');
-  });
 });

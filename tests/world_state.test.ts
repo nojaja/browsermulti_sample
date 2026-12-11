@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { PLAYER_COLORS } from '../src/game/config/gameConfig';
 import { InputAction } from '../src/input/InputManager';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 describe('WorldState (車両乗降・戦闘・手配度・Bot)', () => {
+  it('希望色が重複していたら空き色を割り当て、全色使用中は希望色を維持する', () => {
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const lastColor = PLAYER_COLORS.length - 1;
+    expect(world.addPlayer('first', 'First', false, -1).colorIndex).toBe(lastColor);
+    for (let color = 0; color < lastColor; color++) {
+      expect(world.addPlayer(`player${color}`, `Player ${color}`, false, lastColor).colorIndex).toBe(color);
+    }
+    expect(world.addPlayer('extra', 'Extra', false, lastColor).colorIndex).toBe(lastColor);
+  });
+
   it('プレイヤーは最寄りの車両に乗降でき、乗車中は移動速度が車両速度になる', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1, copsEnabled: true });
     const p1 = world.addPlayer('p1', 'Alice', false);

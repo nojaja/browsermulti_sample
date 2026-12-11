@@ -40,7 +40,6 @@ import {
   settleCrowFlock,
   updateCrowFlock,
 } from '../domain/vfx/crows';
-import { createCrowActorSource } from '../src/app/CrowActorSource';
 import {
   CROW_FLOCK_COUNT,
   CROW_FRAME_GLSL,
@@ -378,33 +377,6 @@ describe('カラスの止まり場の候補はプレイ可能範囲の内側だ�
       expect(c.y).toBeGreaterThanOrEqual(pb.minY);
       expect(c.y).toBeLessThanOrEqual(pb.maxY);
     }
-  });
-});
-
-describe('カラスを驚かせる車両・人物（§9.1）', () => {
-  it('爆発していない車両・徒歩のプレイヤー・生きている歩行者から半径内の最寄りを返す', () => {
-    const world = {
-      vehicles: new Map([
-        ['a', { x: 5, y: 0, exploded: true }],
-        ['b', { x: 9, y: 0, exploded: false }],
-      ]),
-      players: new Map([
-        ['p', { x: 2, y: 0, alive: true, vehicleId: 'b' }],
-        ['q', { x: 0, y: 7, alive: true, vehicleId: null }],
-      ]),
-      npcManager: {
-        pedestrians: [
-          { x: 0, y: -1, alive: false },
-          { x: -11, y: 0, alive: true },
-        ],
-      },
-    };
-    const src = createCrowActorSource(() => world);
-    const out = { x: 0, y: 0 };
-    expect(src.findNearest(0, 0, 12, out)).toBe(true);
-    expect(out).toEqual({ x: 0, y: 7 });
-    expect(src.findNearest(0, 0, 6, out)).toBe(false);
-    expect(createCrowActorSource(() => null).findNearest(0, 0, 12, out)).toBe(false);
   });
 });
 

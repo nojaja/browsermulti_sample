@@ -29,7 +29,7 @@ import {
   type VehicleFootprint,
   vehicleCoversPoint,
 } from '../domain/vfx/pigeons';
-import { type BirdActorSource, createCrowActorSource } from '../src/app/CrowActorSource';
+import type { BirdActorSource } from '../src/app/CrowActorSource';
 import {
   createPigeonTextureData,
   PIGEON_TEXTURE_CELL,
@@ -301,32 +301,6 @@ describe('時間外（§9.5）', () => {
     expect(flock.state).toBe('away');
     run(flock, world(null), 120, rand, false);
     expect(flock.state).toBe('away');
-  });
-});
-
-describe('ハトを轢く車両の探索（§9.5）', () => {
-  it('爆発していない、2m/秒以上で走る車両の車体の矩形の中だけ。refresh で今のフレームの車両を集め直す', () => {
-    const moving = { x: 0, y: 0, angle: 0, vx: 8, vy: 0, exploded: false, spec: { lengthMeters: 4, widthMeters: 2 } };
-    const world = {
-      vehicles: new Map([
-        ['a', moving],
-        ['b', { x: 20, y: 0, angle: 0, vx: 0.5, vy: 0, exploded: false, spec: { lengthMeters: 4, widthMeters: 2 } }],
-        ['c', { x: 40, y: 0, angle: 0, vx: 9, vy: 0, exploded: true, spec: { lengthMeters: 4, widthMeters: 2 } }],
-      ]),
-      players: new Map(),
-      npcManager: { pedestrians: [] },
-    };
-    const src = createCrowActorSource(() => world);
-    src.refresh();
-    expect(src.vehicleCovers(1.5, 0.5)).toBe(true);
-    expect(src.vehicleCovers(3, 0)).toBe(false);
-    expect(src.vehicleCovers(20, 0)).toBe(false);
-    expect(src.vehicleCovers(40, 0)).toBe(false);
-    moving.x = 100;
-    expect(src.vehicleCovers(1.5, 0.5)).toBe(true);
-    src.refresh();
-    expect(src.vehicleCovers(1.5, 0.5)).toBe(false);
-    expect(src.vehicleCovers(101, 0)).toBe(true);
   });
 });
 

@@ -1,23 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { WorldState } from '../src/game/WorldState';
+import { InputAction } from '../src/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 /**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * BOT AI の行動検証で共通の初期ワールドを用意するために定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-/**
- * テスト用ワールド生成
- * @param seed - 乱数シード（未指定は既定シード）
+ * BOT の行動検証に使う平坦なワールドを生成する。
  * @returns ワールド
  */
-function makeWorld(seed?: number) {
-  return createMinimalTestWorld({ chunksX: 2, chunksY: 2, seed });
+function makeWorld() {
+  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
 }
 
 /**
@@ -216,47 +209,114 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     expect(car.vx).toBeGreaterThan(2.0);
   });
 
-  it('車両に乗っている武器所有BOTは、轢き殺しを試みた後に降りて武器攻撃か轢き殺し継続をランダム選定する', () => {
-    let sawExitAttack = false;
-    let sawContinueRam = false;
-
-    // 試行ごとにシードを変え、乱数による行動選択の両方が起こることを決定的に確かめる
-    for (let trial = 0; trial < 30; trial++) {
-      const world = makeWorld(trial + 1);
-      const bot = world.addPlayer('bot1', 'Bot-1', true);
+  it.each([
+    { scenario: '16mで乱数が0.5未満なら降車', distance: 16, armed: true, roll: 0.49, ticks: 1, exits: true, timer: 0 },
+    { scenario: '乱数が0.5なら体当たりを継続', distance: 16, armed: true, roll: 0.5, ticks: 1, exits: false, timer: 3 },
+    {
+      scenario: '16mより遠ければ判断を保留',
+      distance: 17,
+      armed: true,
+      roll: 0.49,
+      ticks: 1,
+      exits: false,
+      timer: 1 / 60,
+    },
+    { scenario: '素手なら体当たりを継続', distance: 16, armed: false, roll: 0.49, ticks: 1, exits: false, timer: 3 },
+    {
+      scenario: '判断まで時間があれば体当たりを継続',
+      distance: 16,
+      armed: true,
+      roll: 0.49,
+      ticks: 2,
+      exits: false,
+      timer: 1 / 60,
+    },
+  ])('車両の体当たり直後は $scenario', ({ distance, armed, roll, ticks, exits, timer }) => {
+    const world = makeWorld();
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    if (armed) {
       bot.weapons.push({ id: 'smg', ammo: 50 });
       bot.activeWeaponIndex = 1;
-
-      const target = world.addPlayer('p1', 'Target', false);
-      target.invulnTimer = 0;
-      target.x = bot.x + 12;
-      target.y = bot.y;
-
-      const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
-      car.isNpc = false;
-      car.driverId = bot.id;
-      bot.vehicleId = car.id;
-      bot.botTargetId = target.id;
-      bot.botTargetTimer = 10.0;
-      bot.botVehiclePhase = 'ram';
-      // すでに接近して轢き殺しを試みた直後のタイミングを再現
-      bot.botVehicleDecisionTimer = 0.05;
-
-      for (let i = 0; i < 10; i++) {
-        world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
-        world.step(1 / 60);
-      }
-
-      if (bot.vehicleId === null) {
-        sawExitAttack = true;
-      } else if (bot.botVehiclePhase === 'ram') {
-        sawContinueRam = true;
-      }
-      if (sawExitAttack && sawContinueRam) break;
     }
 
-    expect(sawExitAttack).toBe(true);
-    expect(sawContinueRam).toBe(true);
+    const target = world.addPlayer('p1', 'Target', false);
+    target.x = bot.x + distance;
+    target.y = bot.y;
+
+    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    car.isNpc = false;
+    car.driverId = bot.id;
+    bot.vehicleId = car.id;
+    bot.botTargetId = target.id;
+    bot.botTargetTimer = 10.0;
+    bot.botVehiclePhase = 'ram';
+    bot.botVehicleDecisionTimer = ticks / 60;
+    vi.spyOn(world.random, 'next').mockReturnValue(roll);
+
+    world.step(1 / 60);
+
+    expect(bot.botVehiclePhase).toBe(exits ? 'exit_attack' : 'ram');
+    expect(bot.vehicleId).toBe(exits ? null : car.id);
+    expect(bot.botVehicleDecisionTimer).toBe(timer);
+  });
+
+  it('武装した乗車中のBOTは生存中の対戦相手がいなければ待機する', () => {
+    const world = makeWorld();
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    const car = world.spawnVehicle('sedan', bot.x, bot.y, bot.angle);
+    car.driverId = bot.id;
+    bot.vehicleId = car.id;
+
+    expect(world.botAi.computeBotInput(bot)).toEqual({
+      seq: 0,
+      moveX: 0,
+      moveY: 0,
+      aimAngle: bot.angle,
+      actions: 0,
+    });
+  });
+
+  it.each([
+    { scenario: '16mで降車した直後は再乗車を待つ', distance: 16, exits: true },
+    { scenario: '17mでは降車を見送り、待機時間も開始しない', distance: 17, exits: false },
+  ])('$scenario', ({ distance, exits }) => {
+    const world = makeWorld();
+    const bot = world.addPlayer('bot1', 'Bot-1', true);
+    bot.weapons.push({ id: 'pistol', ammo: 30 });
+    const target = world.addPlayer('p1', 'Target', false);
+    target.x = bot.x + distance;
+    target.y = bot.y;
+    const car = world.spawnVehicle('sedan', bot.x + 2, bot.y, 0);
+    car.driverId = bot.id;
+    bot.vehicleId = car.id;
+    bot.botVehiclePhase = 'exit_attack';
+    bot.botVehicleDecisionTimer = 1;
+
+    const vehicleInput = world.botAi.computeBotInput(bot);
+    expect(Boolean(vehicleInput.actions & InputAction.ENTER_EXIT)).toBe(exits);
+
+    // 降車後に敵が離れた状態で、徒歩中のBOTが再乗車入力を出すか確認する。
+    bot.vehicleId = null;
+    car.driverId = null;
+    target.x = bot.x + 30;
+    const footInput = world.botAi.computeBotInput(bot, 3);
+    expect(Boolean(footInput.actions & InputAction.ENTER_EXIT)).toBe(!exits);
+    expect(world.botAi.computeBotInput(bot, 1).actions & InputAction.ENTER_EXIT).toBe(InputAction.ENTER_EXIT);
+  });
+
+  it('車両探索は爆発済み・乗車中の車両と探索半径の境界を除き、最寄りの空車を返す', () => {
+    const world = makeWorld();
+    const far = world.spawnVehicle('sedan', 104, 100, 0);
+    const exploded = world.spawnVehicle('sedan', 100, 101, 0);
+    exploded.exploded = true;
+    const occupied = world.spawnVehicle('sedan', 99, 100, 0);
+    occupied.driverId = 'driver';
+    const nearest = world.spawnVehicle('sedan', 100, 102, 0);
+
+    expect(world.botAi.findNearestAvailableVehicle(100, 100, 5)).toBe(nearest);
+    expect(world.botAi.findNearestAvailableVehicle(100, 100, 2)).toBeNull();
+    expect(world.botAi.findNearestAvailableVehicle(104, 100, 2)).toBe(far);
   });
 
   it('武器所有BOTは60m以内のターゲットとの間に建物壁があってもA*で迂回して到達できる', () => {

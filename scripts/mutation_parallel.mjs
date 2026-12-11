@@ -2,8 +2,9 @@
 // @mizchi/mutator をシャード分割（`--shard i/N`）して並列に実行し、結果を1つのレポートにまとめる。
 //
 // 使い方: node scripts/mutation_parallel.mjs --name <レポート名> [--shards <N>（既定 2）] -- <mutator の引数...>
-//   npm 経由: npm run test:mutation:app -- --shards 3 --full-dry-run（--shards 以外は mutator にそのまま渡す）
+//   npm 経由: npm run test:mutation:app -- --shards 3 --full-dry-run
 //   例: node scripts/mutation_parallel.mjs --name app -- --include "src/app/**/*.ts" --threshold-break 0
+//   --focus-file <path> は同じ include とシャード数を維持し、指定ファイルの変異だけを実行する。
 //
 // なぜ分割するか: mutator の型チェック（TypeScript 5 の LanguageService）は1実行につき1プロセスで直列に走り、
 // テスト未到達（NoCoverage）のミュータントも全件チェックする。src/app では型チェックだけで 1433 秒かかり、
@@ -47,7 +48,7 @@ const mutatorDir = path.dirname(path.dirname(mutatorEntry));
 const mutatorCli = path.join(mutatorDir, JSON.parse(readFileSync(path.join(mutatorDir, 'package.json'), 'utf8')).bin.mutator);
 const { formatHtml, loadConfig } = await import(pathToFileURL(mutatorEntry).href);
 
-const { name, shards, passthrough } = parseArgs(process.argv.slice(2));
+const { name, shards, focusFile, passthrough } = parseArgs(process.argv.slice(2));
 
 // 自前で決めるオプション（利用者の指定は取り除く）: レポートの出力先と形式、シャード単位の合否判定。
 // --reporter は結合後のレポートに適用する（text: 画面に要約と未検出一覧、json: mutation.json、html: index.html）。
@@ -57,7 +58,9 @@ const { values: reporterArgs, rest: withoutReporters } = takeOptions(withoutBrea
 const reporters = new Set(reporterArgs.length > 0 ? reporterArgs : ['text']);
 const unsupported = [...reporters].filter((r) => !['text', 'json', 'html'].includes(r));
 if (unsupported.length > 0) usage(`--reporter ${unsupported.join(', ')} はシャードの結合に対応していません（text / json / html のみ）`);
-const mutatorArgs = dropOptions(withoutReporters, ['--report-dir', '--shard']);
+const runArgs = dropOptions(withoutReporters, ['--report-dir', '--shard']);
+const focused = focusFile === undefined ? undefined : await focusMutants(focusFile, runArgs);
+const mutatorArgs = focused?.args ?? runArgs;
 const config = await loadConfig(root);
 // 並列度: 指定がなければ config の maxWorkers（テストワーカーの合計）をシャードで等分する。
 if (!hasOption(mutatorArgs, ['--max-workers'])) {
@@ -65,7 +68,8 @@ if (!hasOption(mutatorArgs, ['--max-workers'])) {
   mutatorArgs.push('--max-workers', String(Math.max(2, Math.floor(total / shards))));
 }
 
-const reportDir = path.join(root, '.mutator', 'report', name);
+const reportRoot = path.join(root, '.mutator', 'report', name);
+const reportDir = focused ? path.join(reportRoot, 'focused', focused.file) : reportRoot;
 mkdirSync(reportDir, { recursive: true });
 const thresholds = { high: 80, low: 60, break: null, ...config?.config.thresholds };
 const breakAt = breakArg === undefined ? thresholds.break : Number(breakArg);
@@ -73,7 +77,8 @@ const breakAt = breakArg === undefined ? thresholds.break : Number(breakArg);
 // Node 22 では mutator の再開用チェックポイント（node:sqlite）が ExperimentalWarning を出すため抑止する。
 const env = { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim() };
 
-console.log(`mutator を ${shards} シャードで並列実行します（各シャード: ${mutatorArgs.join(' ')}）`);
+console.log(`mutator を ${shards} シャードで並列実行します（各シャード: ${runArgs.join(' ')}）`);
+if (focused) console.log(`対象: ${focused.file} の ${focused.ids.size} 件（元のシャードキャッシュを使用）`);
 console.log(`レポート: ${path.relative(root, reportDir)}`);
 const started = Date.now();
 const children = [];
@@ -89,6 +94,12 @@ for (const r of failed) {
 if (failed.length > 0) process.exit(failed[0].code ?? 1);
 
 const merged = mergeMutationReports(results.map((r) => JSON.parse(readFileSync(path.join(r.dir, 'mutation.json'), 'utf8'))));
+if (focused) {
+  const entry = merged.files[focused.file];
+  merged.files = entry ? {
+    [focused.file]: { ...entry, mutants: entry.mutants.filter((mutant) => focused.ids.has(mutant.id)) },
+  } : {};
+}
 const summary = summarizeMutationReport(merged);
 if (reporters.has('text')) {
   printSummary(summary, (Date.now() - started) / 1000);
@@ -153,20 +164,46 @@ function printSummary(s, seconds) {
 function parseArgs(argv) {
   const split = argv.indexOf('--');
   const own = split === -1 ? argv : argv.slice(0, split);
-  // `npm run test:mutation:app -- --shards 3` のように npm 経由で足した指定は `--` の後ろに来るため、そちらでも受け付ける
-  // （mutator 自身に --shards オプションは無い）。
-  const { value: lateShards, rest: passthrough } = takeOption(split === -1 ? [] : argv.slice(split + 1), '--shards');
+  // npm run に追加したラッパーの引数は区切りの後ろにも指定できる。
+  const { value: lateShards, rest: afterShards } = takeOption(split === -1 ? [] : argv.slice(split + 1), '--shards');
+  const { value: lateFocusFile, rest: passthrough } = takeOption(afterShards, '--focus-file');
+  const focusFile = lateFocusFile ?? takeOption(own, '--focus-file').value;
+  if (!focusFile && hasOption(argv, ['--focus-file'])) usage('--focus-file にはファイルパスを指定してください');
   const nameValue = takeOption(own, '--name').value;
   const shardsValue = lateShards ?? takeOption(own, '--shards').value;
   if (!nameValue || !/^[\w.-]+$/.test(nameValue)) usage('--name <レポート名>（英数字・._-）を指定してください');
   // 既定は 2 シャード。増やすとドライラン（全テスト1周）も N 本同時に走り、1シャードあたりのワーカーも減る。
   const count = shardsValue === undefined ? 2 : Number(shardsValue);
   if (!Number.isInteger(count) || count < 1) usage('--shards には 1 以上の整数を指定してください');
-  return { name: nameValue, shards: count, passthrough };
+  return { name: nameValue, shards: count, focusFile, passthrough };
+}
+
+/**
+ * 現在のソースから指定ファイルの変異 ID を取得する。
+ * include を変更せず --only を渡すことで、対象全体のキャッシュを引き継ぐ。
+ * @param {string} fileArg リポジトリからの対象ファイルパス
+ * @param {string[]} args mutator に渡す引数
+ */
+async function focusMutants(fileArg, args) {
+  // mutator 0.5.5 は変異の列挙 API をパッケージの公開エントリから提供していない。
+  const dist = path.dirname(mutatorEntry);
+  const { parseCli, resolveValues } = await import(pathToFileURL(path.join(dist, 'options.js')).href);
+  const { listMutants } = await import(pathToFileURL(path.join(dist, 'run.js')).href);
+  const options = await resolveValues(parseCli(args), root);
+  const target = path.resolve(root, fileArg);
+  const file = path.relative(root, target).split(path.sep).join('/');
+  if (file.startsWith('../') || path.isAbsolute(file)) usage('--focus-file はリポジトリ内のファイルを指定してください');
+  const mutants = await listMutants({ ...options.run, root: options.root });
+  const available = new Set(mutants.filter((mutant) => mutant.file === target).map((mutant) => mutant.key));
+  if (available.size === 0) usage(`--focus-file: ${file} のミュータントが実行対象にありません`);
+  const { values, rest } = takeOptions(args, '--only');
+  const ids = values.length > 0 ? new Set(values) : available;
+  if ([...ids].some((id) => !available.has(id))) usage(`--only には ${file} のミュータント ID を指定してください`);
+  return { file, ids, args: [...rest, ...[...ids].flatMap((id) => ['--only', id])] };
 }
 
 function usage(message) {
-  console.error(`${message}\nusage: node scripts/mutation_parallel.mjs --name <name> [--shards <n>] -- <mutator options...>`);
+  console.error(`${message}\nusage: node scripts/mutation_parallel.mjs --name <name> [--shards <n>] [--focus-file <path>] -- <mutator options...>`);
   process.exit(1);
 }
 

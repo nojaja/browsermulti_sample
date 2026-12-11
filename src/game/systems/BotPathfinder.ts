@@ -19,6 +19,9 @@ const STEP_DIRS: ReadonlyArray<readonly [number, number, number]> = [
   [-1, 1, Math.SQRT2],
   [-1, -1, Math.SQRT2],
 ];
+// 開始セルに加え、展開する各セルから最大8件を登録する。
+const MAX_OPEN_ENTRIES = 1 + PATHFIND_MAX_ITERATIONS * STEP_DIRS.length;
+const MAX_HEAP_DEPTH = Math.ceil(Math.log2(MAX_OPEN_ENTRIES));
 
 export interface PathPoint {
   x: number;
@@ -96,8 +99,9 @@ class MinScoreHeap {
    * @param score 推定総コスト fScore
    */
   push(index: number, score: number): void {
-    if (this.size === this.indices.length) {
-      const nextCap = this.indices.length * 2;
+    if (this.size >= this.indices.length) {
+      const nextCap = Math.min(this.indices.length * 2, MAX_OPEN_ENTRIES);
+      if (nextCap <= this.size) throw new RangeError('A* open set exceeded its capacity');
       const nextIndices = new Int32Array(nextCap);
       nextIndices.set(this.indices);
       this.indices = nextIndices;
@@ -105,7 +109,8 @@ class MinScoreHeap {
       nextScores.set(this.scores);
       this.scores = nextScores;
     }
-    const pos = this.size++;
+    const pos = this.size;
+    this.size = pos + 1;
     this.indices[pos] = index;
     this.scores[pos] = score;
     this.bubbleUp(pos);
@@ -118,7 +123,8 @@ class MinScoreHeap {
   pop(): number {
     if (this.size === 0) return -1;
     const top = this.indices[0];
-    const lastPos = --this.size;
+    const lastPos = this.size - 1;
+    this.size = lastPos;
     if (lastPos > 0) {
       this.indices[0] = this.indices[lastPos];
       this.scores[0] = this.scores[lastPos];
@@ -134,7 +140,7 @@ class MinScoreHeap {
   private bubbleUp(pos: number): void {
     const idx = this.indices[pos];
     const score = this.scores[pos];
-    while (pos > 0) {
+    for (let depth = 0; depth < MAX_HEAP_DEPTH && pos > 0; depth++) {
       const parent = (pos - 1) >> 1;
       if (this.scores[parent] <= score) break;
       this.indices[pos] = this.indices[parent];
@@ -153,7 +159,7 @@ class MinScoreHeap {
     const len = this.size;
     const idx = this.indices[pos];
     const score = this.scores[pos];
-    while (true) {
+    for (let depth = 0; depth < MAX_HEAP_DEPTH; depth++) {
       const left = (pos << 1) + 1;
       if (left >= len) break;
       const right = left + 1;
@@ -486,7 +492,6 @@ export class BotPathfinder {
 
     this.gScoreGenBuf[startIdx] = gen;
     this.gScoreBuf[startIdx] = 0;
-    this.cameFromBuf[startIdx] = -1;
     this.sharedHeap.push(startIdx, this.heuristic(clampedStart.cx, clampedStart.cy, clampedGoal.cx, clampedGoal.cy));
 
     const ctx: AStarSearchContext = {
@@ -524,10 +529,14 @@ export class BotPathfinder {
     let bestH = Infinity;
     const { gen } = ctx;
 
-    while (!ctx.heap.isEmpty && iterations < PATHFIND_MAX_ITERATIONS) {
+    for (
+      let popped = 0;
+      popped < MAX_OPEN_ENTRIES && iterations < PATHFIND_MAX_ITERATIONS && !ctx.heap.isEmpty;
+      popped++
+    ) {
       const currIdx = ctx.heap.pop();
       if (currIdx === ctx.goalIdx) {
-        return this.reconstructPath(ctx.bounds, ctx.cameFrom, currIdx);
+        return this.reconstructPath(ctx, currIdx, iterations + 1);
       }
       if (ctx.closedGen[currIdx] === gen) continue;
       ctx.closedGen[currIdx] = gen;
@@ -543,7 +552,7 @@ export class BotPathfinder {
 
       this.expandNeighbors(ctx, currIdx, goalCx, goalCy);
     }
-    return bestIdx !== ctx.startIdx ? this.reconstructPath(ctx.bounds, ctx.cameFrom, bestIdx) : [];
+    return bestIdx !== ctx.startIdx ? this.reconstructPath(ctx, bestIdx, iterations) : [];
   }
 
   /**
@@ -738,27 +747,33 @@ export class BotPathfinder {
 
   /**
    * 親ポインタ配列から開始点→目標点のウェイポイント配列を再構築する。
-   * @param bounds グリッド境界
-   * @param cameFrom 親セルインデックス配列
+   * 探索済みセル数で逆引きを制限し、親リンクが開始セルへ戻れない場合は経路を破棄する。
+   * @param ctx 探索コンテキスト
    * @param endIdx 目標セルインデックス
+   * @param maxCells 経路に含まれ得る探索済みセル数
    * @returns 順序通りのウェイポイント配列
    */
-  private reconstructPath(bounds: GridBounds, cameFrom: Int32Array, endIdx: number): PathPoint[] {
+  private reconstructPath(ctx: AStarSearchContext, endIdx: number, maxCells: number): PathPoint[] {
+    const { bounds, cameFrom, startIdx } = ctx;
+    const cellCount = bounds.cols * bounds.rows;
     const path: PathPoint[] = [];
     let curr = endIdx;
-    while (curr !== -1) {
+    for (let count = 0; count < maxCells; count++) {
+      if (!Number.isInteger(curr) || curr < 0 || curr >= cellCount) return [];
       const localX = curr % bounds.cols;
       const localY = Math.floor(curr / bounds.cols);
       path.push({
         x: this.cellToWorld(bounds.minCx + localX),
         y: this.cellToWorld(bounds.minCy + localY),
       });
+      if (curr === startIdx) {
+        // 先頭は開始セル自身なので、経路に他のセルがあれば除外する。
+        if (path.length > 1) path.pop();
+        return path.reverse();
+      }
       curr = cameFrom[curr];
     }
-    path.reverse();
-    // 先頭は開始セル自身なので除外
-    if (path.length > 1) path.shift();
-    return path;
+    return [];
   }
 
   /**
@@ -835,7 +850,8 @@ export class BotPathfinder {
     let furthest = cursor;
     let lo = cursor + 1;
     let hi = lastIdx - 1;
-    while (lo <= hi) {
+    // 候補の区間は1回につき最大半分に縮む。
+    for (let candidates = hi - lo + 1; candidates > 0 && lo <= hi; candidates = Math.floor(candidates / 2)) {
       const mid = (lo + hi) >> 1;
       if (
         this.hasLineOfSightFast(anchorX, anchorY, rawPath[mid].x, rawPath[mid].y, clearanceRadius, vehicles, anchorZ)
@@ -874,7 +890,7 @@ export class BotPathfinder {
     let anchorZ = initialZ ?? this.world.getGroundElevationAt(startX, startY);
     let cursor = 0;
 
-    while (cursor < rawPath.length) {
+    for (let remaining = rawPath.length; remaining > 0 && cursor < rawPath.length; remaining--) {
       const furthest = this.findFurthestVisibleIndex(
         anchorX,
         anchorY,
@@ -891,6 +907,6 @@ export class BotPathfinder {
       anchorZ = this.world.getGroundElevationAt(chosen.x, chosen.y);
       cursor = furthest + 1;
     }
-    return smoothed;
+    return cursor === rawPath.length ? smoothed : rawPath;
   }
 }

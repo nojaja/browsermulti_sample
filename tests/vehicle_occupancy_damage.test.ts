@@ -4,6 +4,7 @@ import { KillCause } from '../src/game/rules/GameRules';
 import type { TransitVehicle } from '../src/game/VehicleActor';
 import { WorldState } from '../src/game/WorldState';
 import { findOpenFlatArea } from './helpers/openArea';
+import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
  * テスト用ワールド生成
@@ -89,7 +90,7 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
   });
 
   it('車両乗車中のプレイヤーに対して damagePlayer が呼ばれてもプレイヤーHPは減らず車両HPが減る', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.vehicles.clear();
 
     const attacker = world.addPlayer('p1', 'Attacker', false);
@@ -109,10 +110,28 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
     expect(driver.alive).toBe(true);
     expect(driver.hp).toBe(100);
     expect(car.hp).toBe(initialCarHp - 30);
+    expect(car.lastDamageBy).toBe(attacker.id);
+  });
+
+  it('列車に乗っているプレイヤーへのダメージは乗員にも列車にも入らない', () => {
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const attacker = world.addPlayer('p1', 'Attacker', false);
+    const driver = world.addPlayer('p2', 'Driver', false);
+    driver.invulnTimer = 0;
+    const train = world.spawnVehicle('train', driver.x, driver.y, 0);
+    train.driverId = driver.id;
+    driver.vehicleId = train.id;
+    const initialTrainHp = train.hp;
+
+    world.damagePlayer(driver.id, 30, attacker.id, KillCause.WEAPON);
+
+    expect(driver.hp).toBe(100);
+    expect(train.hp).toBe(initialTrainHp);
+    expect(train.lastDamageBy).toBeNull();
   });
 
   it('車両のHPが0になって爆発すると、乗車していたプレイヤーは即死する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.vehicles.clear();
 
     const attacker = world.addPlayer('p1', 'Attacker', false);

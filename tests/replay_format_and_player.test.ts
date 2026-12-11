@@ -1,0 +1,206 @@
+import { gzipSync, strToU8 } from 'fflate';
+import { describe, expect, it, vi } from 'vitest';
+import type { MatchConfig } from '../src/game/rules/GameRules';
+import { buildReplayFileName, decodeReplayFile, encodeReplayFile, ReplayFileError } from '../src/net/ReplayFile';
+import { ReplayPlayer } from '../src/net/ReplayPlayer';
+import {
+  buildReplayHeaderEvents,
+  REPLAY_FORMAT,
+  REPLAY_VERSION,
+  type ReplayData,
+  ReplayRecorder,
+} from '../src/net/ReplayRecorder';
+
+const CONFIG: MatchConfig = {
+  mode: 'points',
+  mapId: 'shibuya',
+  targetValue: 12000,
+  timeLimitSec: 180,
+  copsEnabled: true,
+  maxWantedLevel: 3,
+};
+
+/**
+ * 指定バイト列の ArrayBuffer を作る
+ * @param bytes 中身
+ * @returns ArrayBuffer
+ */
+function buf(...bytes: number[]): ArrayBuffer {
+  return new Uint8Array(bytes).buffer;
+}
+
+describe('リプレイ記録 ReplayRecorder (§2.2)', () => {
+  it('イベントと状態をシミュレーション時刻付きで順に記録し、finish でリプレイデータにまとめる', () => {
+    const rec = new ReplayRecorder('shibuya');
+    for (const ev of buildReplayHeaderEvents(
+      1234,
+      CONFIG,
+      [{ id: 'p1', name: 'Host', isBot: false, colorIndex: 0 }],
+      1,
+    )) {
+      rec.recordEvent(ev);
+    }
+    rec.setTimeMs(50);
+    rec.recordState(buf(1, 2, 3));
+    rec.setTimeMs(100);
+    rec.recordEvent({ type: 'world_sync', payload: { a: 1 } });
+
+    const data = rec.finish(new Date('2026-12-09T03:04:05Z'));
+    expect(data.format).toBe(REPLAY_FORMAT);
+    expect(data.version).toBe(REPLAY_VERSION);
+    expect(data.mapId).toBe('shibuya');
+    expect(data.recordedAt).toBe('2026-12-09T03:04:05.000Z');
+    expect(data.durationMs).toBe(100);
+    expect(data.truncated).toBe(false);
+    expect(data.frames.map((f) => [f.t, f.kind])).toEqual([
+      [0, 'e'],
+      [0, 'e'],
+      [50, 's'],
+      [100, 'e'],
+    ]);
+    // ヘッダは シード → 観戦者向け match_start
+    expect(JSON.parse(data.frames[0].data as string)).toEqual({ type: 'match_seed', seed: 1234 });
+    const start = JSON.parse(data.frames[1].data as string);
+    expect(start).toMatchObject({ type: 'match_start', config: CONFIG, peerId: '', isSpectator: true, guestCount: 1 });
+    expect(start.players).toHaveLength(1);
+    expect(JSON.parse(data.frames[3].data as string)).toEqual({ type: 'world_sync', payload: { a: 1 } });
+  });
+
+  it('状態パケットの合計が上限を超えたら以後を記録せず truncated にする', () => {
+    const rec = new ReplayRecorder('shibuya', 5);
+    rec.recordState(buf(1, 2, 3));
+    rec.recordState(buf(4, 5, 6));
+    rec.recordEvent({ type: 'world_sync' });
+    const data = rec.finish();
+    expect(data.truncated).toBe(true);
+    expect(data.frames).toHaveLength(1);
+  });
+});
+
+describe('リプレイファイル (§2.4)', () => {
+  const sample: ReplayData = {
+    format: REPLAY_FORMAT,
+    version: REPLAY_VERSION,
+    recordedAt: '2026-12-09T03:04:05.000Z',
+    mapId: 'shibuya',
+    durationMs: 50,
+    truncated: true,
+    frames: [
+      { t: 0, kind: 'e', data: '{"type":"match_seed","seed":1}' },
+      { t: 50, kind: 's', data: buf(0, 255, 7, 128) },
+    ],
+  };
+
+  it('gzip した JSON に書き出し、読み込むとバイナリも含めて元に戻る', () => {
+    const bytes = encodeReplayFile(sample);
+    expect(bytes[0]).toBe(0x1f); // gzip マジック
+    expect(bytes[1]).toBe(0x8b);
+    const back = decodeReplayFile(bytes);
+    const { frames, ...metadata } = sample;
+    expect(back).toMatchObject(metadata);
+    expect(back.frames).toHaveLength(frames.length);
+    expect(back.frames[0]).toEqual(sample.frames[0]);
+    const st = back.frames[1];
+    expect(st).toMatchObject({ t: 50, kind: 's' });
+    expect(Array.from(new Uint8Array(st.data as ArrayBuffer))).toEqual([0, 255, 7, 128]);
+  });
+
+  it.each([
+    ['gzip でない', strToU8('hello')],
+    ['JSON でない', gzipSync(strToU8('not json'))],
+    ['format 違い', gzipSync(strToU8(JSON.stringify({ format: 'x', version: 1, frames: [] })))],
+    ['version 違い', gzipSync(strToU8(JSON.stringify({ format: REPLAY_FORMAT, version: 99, frames: [] })))],
+    [
+      'フレームの形が不正',
+      gzipSync(strToU8(JSON.stringify({ format: REPLAY_FORMAT, version: REPLAY_VERSION, frames: [[0, 'x', 1]] }))),
+    ],
+  ])('%s ファイルは ReplayFileError', (_label, bytes) => {
+    expect(() => decodeReplayFile(bytes)).toThrow(ReplayFileError);
+  });
+
+  it('ファイル名は tct-replay-YYYYMMDD-HHMMSS.tctreplay（ローカル時刻）', () => {
+    expect(buildReplayFileName(new Date(2026, 11, 9, 7, 5, 3))).toBe('tct-replay-20261209-070503.tctreplay');
+  });
+});
+
+describe('リプレイ再生 ReplayPlayer (§3.2)', () => {
+  /**
+   * 再生対象のリプレイデータ
+   * @returns データ
+   */
+  function makeData(): ReplayData {
+    return {
+      format: REPLAY_FORMAT,
+      version: REPLAY_VERSION,
+      recordedAt: '',
+      mapId: 'shibuya',
+      durationMs: 200,
+      truncated: false,
+      frames: [
+        { t: 0, kind: 'e', data: '{"type":"match_seed","seed":5}' },
+        { t: 0, kind: 'e', data: '{"type":"match_start"}' },
+        { t: 0, kind: 'e', data: '{"type":"world_sync","payload":{}}' },
+        { t: 50, kind: 's', data: buf(9) },
+        { t: 200, kind: 'e', data: '{"type":"match_end","payload":{}}' },
+      ],
+    };
+  }
+
+  it('擬似チャネルは常に open で、送信は捨てる', () => {
+    const player = new ReplayPlayer(makeData());
+    expect(player.eventChannel.readyState).toBe('open');
+    expect(player.stateChannel.readyState).toBe('open');
+    expect(player.stateChannel.binaryType).toBe('arraybuffer');
+    expect(() => player.eventChannel.send('{"type":"player_ready"}')).not.toThrow();
+  });
+
+  it('開始時は match_start まで流し、以後は経過時間に応じて時刻が来たフレームを流す', () => {
+    const player = new ReplayPlayer(makeData());
+    const onEvent = vi.fn();
+    const onState = vi.fn();
+    player.eventChannel.onmessage = onEvent;
+    player.stateChannel.onmessage = onState;
+    /**
+     * 流れたイベントの種別
+     * @returns 種別（流れた順）
+     */
+    const events = (): string[] => onEvent.mock.calls.map(([ev]) => JSON.parse(ev.data).type);
+
+    player.startHeader();
+    expect(events()).toEqual(['match_seed', 'match_start']);
+
+    player.advance(0);
+    expect(events()).toEqual(['match_seed', 'match_start', 'world_sync']);
+    player.advance(49);
+    expect(onState).not.toHaveBeenCalled();
+    player.advance(1);
+    expect(onState.mock.calls.map(([ev]) => new Uint8Array(ev.data)[0])).toEqual([9]);
+    expect(player.isFinished()).toBe(false);
+    player.advance(1000);
+    expect(events().at(-1)).toBe('match_end');
+    expect(player.isFinished()).toBe(true);
+    expect(player.timeMs).toBe(1050);
+
+    player.advance(1);
+    expect(onEvent).toHaveBeenCalledTimes(4);
+    expect(onState).toHaveBeenCalledTimes(1);
+  });
+
+  it('match_start が無いヘッダーは全フレームで終了する', () => {
+    const data = makeData();
+    data.frames = [
+      { t: 0, kind: 'e', data: 'invalid JSON' },
+      { t: 10, kind: 's', data: buf(7) },
+    ];
+    const player = new ReplayPlayer(data);
+    const onEvent = vi.fn();
+    const onState = vi.fn();
+    player.eventChannel.onmessage = onEvent;
+    player.stateChannel.onmessage = onState;
+
+    player.startHeader();
+    expect(player.isFinished()).toBe(true);
+    expect(onEvent).toHaveBeenCalledExactlyOnceWith({ data: 'invalid JSON' });
+    expect(onState).toHaveBeenCalledExactlyOnceWith({ data: buf(7) });
+  });
+});

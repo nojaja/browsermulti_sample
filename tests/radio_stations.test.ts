@@ -25,7 +25,32 @@ describe('ラジオ局・車両 BGM (assets_src/bgm/*.mp3 の追加曲)', () => 
   );
 
   it('局 ID は一意で、チャンネル番号は局の並び順と一致する', () => {
+    expect(RADIO_STATIONS[0]).toEqual({ id: 'off', name: 'RADIO OFF', tempoBpm: 0, notesHz: [] });
     expect(new Set(RADIO_STATIONS.map((s) => s.id)).size).toBe(RADIO_STATIONS.length);
-    for (const [i, s] of RADIO_STATIONS.slice(1).entries()) expect(s.name.startsWith(`CH${i + 1}:`), s.name).toBe(true);
+    for (const [i, station] of RADIO_STATIONS.slice(1).entries()) {
+      expect(station.id, station.name).not.toBe('');
+      expect(station.name.startsWith(`CH${i + 1}:`), station.name).toBe(true);
+      expect(station.notesHz.length, station.name).toBeGreaterThan(0);
+    }
+  });
+
+  it('変換済みのラジオ BGM は .ogg が配置され、現在の局から参照される', () => {
+    const bgmDir = path.resolve('public/assets/bgm');
+    expect(fs.readdirSync(bgmDir).filter((file) => file.endsWith('.wav'))).toEqual([]);
+    const tracks = [
+      'full_throttle',
+      'keys_to_an_empty_hallway',
+      'midnight_velocity',
+      'no_return_on_this_flight',
+      'warehouse_pressure',
+    ];
+    const stationKeys = RADIO_STATIONS.map((station) => station.assetKey);
+    for (const track of tracks) {
+      const key = `bgm/${track}`;
+      expect(stationKeys).toContain(key);
+      expect(AUDIO_ASSET_PATHS[key]).toBe(`assets/${key}.ogg`);
+      expect(fs.existsSync(path.join(bgmDir, `${track}.ogg`)), track).toBe(true);
+    }
+    expect(stationKeys).not.toContain('bgm/radio_shibuya_fm');
   });
 });

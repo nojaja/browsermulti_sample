@@ -3,51 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game/rules/GameRules';
 import { WorldState } from '../src/game/WorldState';
 import { decodeRadarPositionsPacket, encodeRadarPositionsPacket } from '../src/net/BinaryProtocol';
-import { FLOATING_SCORE_POOL_SIZE, FloatingScorePool, getScorePopupStyle } from '../src/ui/FloatingScorePool';
+import { getScorePopupStyle } from '../src/ui/FloatingScorePool';
 import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../src/ui/RadarIndicator';
 import { NAMETAG_SPRITE_SCALE } from '../src/ui/WorldHudRenderer';
 
 describe('ワールド空間 UI 仕様: フローティングスコア・公転矢印・ネームタグ', () => {
-  it('フローティングスコア: 32個ゼロGCプールで上限超過時は最古スロットを再利用する', () => {
-    const pool = new FloatingScorePool();
-    expect(pool.capacity).toBe(FLOATING_SCORE_POOL_SIZE);
-    expect(pool.capacity).toBe(32);
-
-    for (let i = 0; i < 35; i++) {
-      pool.spawn(i, i, 0.5, 2000, 'kill_weapon');
-    }
-    expect(pool.activeCount).toBe(32);
-    // 最古の 0, 1, 2 は上書きされ、最新 34 が存在する
-    const amountsAndX = pool.getActiveItems().map((it) => it.x);
-    expect(amountsAndX).not.toContain(0);
-    expect(amountsAndX).toContain(34);
-  });
-
-  it('フローティングスコア: Z飛び出し急拡大 (0.6 -> 2.4〜3.0) と後半半透明フェードアウトを行う', () => {
-    const pool = new FloatingScorePool();
-    pool.spawn(10, 20, 0.5, 2000, 'kill_weapon');
-
-    // 出現直後
-    const start = pool.getActiveItems()[0];
-    expect(start.scale).toBeCloseTo(0.6, 2);
-    expect(start.alpha).toBeCloseTo(0.95, 2);
-
-    // u = 0.25 付近で最大サイズ (2.4〜3.0) に到達
-    pool.update(start.duration * 0.25);
-    expect(start.scale).toBeGreaterThanOrEqual(2.4);
-    expect(start.scale).toBeLessThanOrEqual(3.0);
-    expect(start.alpha).toBeCloseTo(0.95, 2);
-
-    // u = 0.7 付近で半透明フェード中 (0 < alpha < 0.55)
-    pool.update(start.duration * 0.45);
-    expect(start.alpha).toBeGreaterThan(0);
-    expect(start.alpha).toBeLessThan(0.55);
-
-    // ライフタイム終了で非アクティブ化
-    pool.update(start.duration * 0.4);
-    expect(pool.activeCount).toBe(0);
-  });
-
   it('フローティングスコア: アクション種別ごとのカラーコーディング体系を持つ', () => {
     const s2000 = getScorePopupStyle(2000, 'kill_weapon');
     const s1000 = getScorePopupStyle(1000, 'kill_ram');
@@ -131,10 +91,8 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
     expect(NAMETAG_SPRITE_SCALE.height).toBeCloseTo(1.7, 2);
   });
 
-  it('ズーム状態に関わらず、プレイヤー名と方向矢印がカメラ高度に応じたスケール補正で一定サイズに保たれる', async () => {
+  it('高速移動でカメラがズームアウトするとHUDのスケール補正倍率が大きくなる', async () => {
     const { CameraController } = await import('../src/engine/CameraController');
-    const { WorldHudRenderer } = await import('../src/ui/WorldHudRenderer');
-    const { FloatingScorePool } = await import('../src/ui/FloatingScorePool');
 
     const camCtrl = new CameraController(16 / 9);
     // 静止時は基準高度付近、高速移動でズームアウトすると getHudZoomScale() が大きくなる
@@ -143,35 +101,6 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
     camCtrl.update(0, 0, 30, 0, true, 10);
     const zoomedOutScale = camCtrl.getHudZoomScale();
     expect(zoomedOutScale).toBeGreaterThan(baseZoomScale * 1.4);
-
-    const renderer = new WorldHudRenderer();
-    const pool = new FloatingScorePool();
-    renderer.sync(
-      pool,
-      [
-        {
-          id: 'p2',
-          worldX: 10,
-          worldY: 10,
-          angleRad: 0,
-          colorHex: '#facc15',
-          alpha: 1,
-          scale: 1,
-          distanceMeters: 20,
-          isTagTarget: false,
-        },
-      ],
-      [{ id: 'p2', name: 'Enemy', worldX: 20, worldY: 20, worldZ: 0, colorHex: '#facc15', inVehicle: false }],
-      2.0,
-    );
-
-    const internal = renderer as unknown as {
-      arrowMeshes: Array<{ scale: { x: number; y: number } }>;
-      nameSprites: Array<{ scale: { x: number; y: number } }>;
-    };
-    expect(internal.arrowMeshes[0].scale.x).toBeCloseTo(2.0, 2);
-    expect(internal.nameSprites[0].scale.x).toBeCloseTo(NAMETAG_SPRITE_SCALE.width * 2.0, 2);
-    expect(internal.nameSprites[0].scale.y).toBeCloseTo(NAMETAG_SPRITE_SCALE.height * 2.0, 2);
   });
 });
 

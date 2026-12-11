@@ -252,7 +252,10 @@ export function readBaseSetupValues(ov: HTMLDivElement): {
  * @param ctx ロビー画面コンテキスト
  * @returns ロビー設定オブジェクト
  */
-export function readHostLobbySettings(ov: HTMLDivElement, ctx: LobbyScreenContext): LobbyMatchSettings {
+export function readHostLobbySettings(
+  ov: HTMLDivElement,
+  ctx: Pick<LobbyScreenContext, 'setState'>,
+): LobbyMatchSettings {
   const { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue, startTime } = readBaseSetupValues(ov);
   const mapName = MAPS.find((m) => m.id === mapId)?.name ?? mapId;
   const maxGuests = Number((ov.querySelector(SEL_MAX_GUESTS) as HTMLSelectElement).value);

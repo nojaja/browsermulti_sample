@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CharacterActor, NpcPedestrianActor, PlayerActor } from '../src/game/CharacterActor';
+import { MAX_TRAFFIC_NPCS } from '../src/game/config/npcConfig';
 import type { VehicleCategory } from '../src/game/GameTypes';
 import {
   ArmoredCombatVehicle,
@@ -12,7 +13,6 @@ import {
 } from '../src/game/VehicleActor';
 import { VehiclePool } from '../src/game/VehiclePool';
 import { WorldActor } from '../src/game/WorldActor';
-import { WorldState } from '../src/game/WorldState';
 
 describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () => {
   it('CharacterActor と VehicleActor の全サブクラスが WorldActor を継承している', () => {
@@ -60,13 +60,16 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
     expect(veh.z).toBeCloseTo(5.0, 4);
     expect(veh.vz).toBeCloseTo(-1.8, 4);
 
-    veh.z = 0.05;
-    veh.vz = -5.0;
-    veh.stepZGravity(0.1, 0);
-    expect(veh.z).toBe(0);
+    veh.z = 3;
+    veh.vz = -2;
+    veh.stepZGravity(0.5, 0);
+    expect(veh.z).toBe(2);
+    expect(veh.vz).toBe(-11);
+    veh.stepZGravity(0.125, 0.625);
+    expect(veh.z).toBe(0.625);
     expect(veh.vz).toBe(0);
-    expect(veh.isWaterSubmerged(0, true)).toBe(true);
-    expect(veh.isWaterSubmerged(0, false)).toBe(false);
+    expect(veh.isWaterSubmerged(0.625, true)).toBe(true);
+    expect(veh.isWaterSubmerged(0.625, false)).toBe(false);
 
     veh.onFire = true;
     veh.fireTimer = 4.0;
@@ -121,6 +124,15 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
     expect(sedan.isAlive).toBe(true);
     expect(sedan.applyDamage(50, 'p1')).toBe(50);
     expect(sedan.lastDamageBy).toBe('p1');
+    const damagedHp = sedan.hp;
+    expect(sedan.applyDamage(0, 'p2')).toBe(0);
+    expect(sedan.applyDamage(-10, 'p2')).toBe(0);
+    expect(sedan.hp).toBe(damagedHp);
+    expect(sedan.lastDamageBy).toBe('p1');
+    sedan.exploded = true;
+    expect(sedan.applyDamage(10, 'p2')).toBe(0);
+    expect(sedan.hp).toBe(damagedHp);
+    expect(sedan.lastDamageBy).toBe('p1');
 
     expect(tank.hasTurret()).toBe(true);
     expect(tank.canBeDamagedByCollision(sedan)).toBe(false);
@@ -162,7 +174,49 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
     expect((v2 as TransitVehicle).taxiFareTimer).toBe(0);
   });
 
-  it('WorldState で RailVehicle が world.vehicles に統合され、VehiclePool で車両が管理される', () => {
+  it.each([
+    [16, [11, 4, 8, 4, 1]],
+    [100, [65, 20, 30, 15, 1]],
+  ])('VehiclePool は車両上限 %i に応じて種別ごとに事前確保する', (maxTotalVehicles, expected) => {
+    const pool = new VehiclePool({ maxTotalVehicles });
+    const keys = ['standard', 'transit', 'emergency', 'armored', 'rail'] as const;
+    expect(keys.map((key) => pool.getAvailableCount(key))).toEqual(expected);
+  });
+
+  it('VehiclePool の総容量は交通上限と最も密度の高いバイオームの両方を満たす', () => {
+    expect(VehiclePool.computeMaxPoolCapacity()).toBe(MAX_TRAFFIC_NPCS + 24);
+    const biomes = [
+      { id: 'dense', name: '中心街', carDensity: MAX_TRAFFIC_NPCS + 0.125 },
+      { id: 'sparse', name: '郊外', carDensity: 2 },
+      { id: 'default', name: '既定' },
+    ];
+    expect(VehiclePool.computeMaxPoolCapacity(biomes)).toBe(MAX_TRAFFIC_NPCS * 4 + 25);
+  });
+
+  it('爆発後は残骸タイマーが減り、操作・灯火・煙・炎の状態が解除される', () => {
+    const vehicle = createVehicleActor('police', 'wreck', 1050, 0, 0, 0);
+    const activeFlags = {
+      honking: false,
+      sirenActive: false,
+      throttleActive: false,
+      braking: false,
+      handbraking: false,
+      skidding: false,
+      isSmoking: false,
+      isBurning: false,
+      onFire: false,
+    };
+    for (const key of Object.keys(activeFlags) as (keyof typeof activeFlags)[]) vehicle[key] = true;
+    vehicle.exploded = true;
+    vehicle.wreckTimer = 1;
+
+    vehicle.resetExplodedState(0.25);
+
+    expect(vehicle).toMatchObject({ ...activeFlags, exploded: true, wreckTimer: 0.75 });
+  });
+
+  it('WorldState で RailVehicle が world.vehicles に統合され、VehiclePool で車両が管理される', async () => {
+    const { WorldState } = await import('../src/game/WorldState');
     const world = new WorldState({
       mode: 'points',
       mapId: 'shibuya',

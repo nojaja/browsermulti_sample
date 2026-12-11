@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FloatingScorePool, getScorePopupStyle } from '../src/ui/FloatingScorePool';
+import { FLOATING_SCORE_POOL_SIZE, FloatingScorePool, getScorePopupStyle } from '../src/ui/FloatingScorePool';
 import { WASTED_OVERLAY_TEXT } from '../src/ui/NotificationStack';
 import { resolveHotbarHud } from '../src/ui/ScoreHudController';
 
@@ -46,6 +46,39 @@ describe('フローティングスコアの表示', () => {
     expect(pool.getActiveItems().map((score) => score.amount)).toEqual([20]);
     pool.update(0.35);
     expect(pool.activeCount).toBe(0);
+  });
+
+  it('満杯の32スロットを古い順に再利用し、最新のポップアップを残す', () => {
+    const pool = new FloatingScorePool();
+    expect(pool.capacity).toBe(FLOATING_SCORE_POOL_SIZE);
+    expect(pool.capacity).toBe(32);
+
+    const total = 35;
+    for (let x = 0; x < total; x++) {
+      pool.spawn(x, 0, 0.5, 2000, 'kill_weapon');
+    }
+
+    expect(pool.activeCount).toBe(32);
+    const activeX = pool.getActiveItems().map((score) => score.x).sort((a, b) => a - b);
+    expect(activeX).toEqual(Array.from({ length: 32 }, (_, index) => total - 32 + index));
+  });
+
+  it('出現時に減速しながら拡大し、寿命の35%を過ぎると半透明に切り替わる', () => {
+    const pool = new FloatingScorePool();
+    pool.spawn(10, 20, 0.5, 2000, 'kill_weapon', 1);
+    const [popup] = pool.getActiveItems();
+    expect(popup).toMatchObject({ scale: 0.6, alpha: 0.95 });
+
+    pool.update(0.125);
+    expect(popup.scale).toBeCloseTo(2.4375);
+    pool.update(0.125);
+    expect(popup.scale).toBeCloseTo(2.7);
+    pool.update(0.35 - 0.25);
+    expect(popup).toMatchObject({ scale: 2.7, alpha: 0.95 });
+
+    pool.update(0.65 / 2);
+    expect(popup.scale).toBeCloseTo(2.7);
+    expect(popup.alpha).toBeCloseTo(0.275);
   });
 });
 

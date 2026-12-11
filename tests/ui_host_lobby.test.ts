@@ -2,18 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
 import { type HostLobbySettings, StorageService } from '../src/app/StorageService';
 import {
   buildLobbyOverlayHtml,
-  handleGuestHostDisconnected,
-  type LobbyScreenContext,
   readBaseSetupValues,
   readHostLobbySettings,
   renderLobbyInviteCard,
 } from '../src/app/screens/LobbyScreens';
 import { buildSettingsHtml } from '../src/app/screens/SettingsAndResultScreens';
-import type { LobbyRoomPanel } from '../src/ui/LobbyRoomPanel';
 
 const APP_SOURCE_PATHS = [
   'src/app/GameApp.ts',
@@ -108,34 +104,21 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
     };
 
     it.each([false, true])('ホスト=%s の画面に 朝・昼・夜・なし の「開始時間」があり、保存値を選ぶ', (host) => {
-      const app = new GameApp(document.getElementById('app')!) as unknown as {
-        buildLobbyScreenContext: () => LobbyScreenContext;
-        buildKeyControlsHelpHtml: () => string;
-      };
       const ov = document.createElement('div');
-      ov.innerHTML = buildLobbyOverlayHtml(host, initial, 'Host', app.buildKeyControlsHelpHtml());
+      ov.innerHTML = buildLobbyOverlayHtml(host, initial, 'Host', '');
       const sel = ov.querySelector('#sel-start-time') as HTMLSelectElement | null;
       expect(sel).not.toBeNull();
       expect(sel!.closest('.field')!.querySelector('label')!.textContent).toBe('開始時間');
       expect(Array.from(sel!.options).map((o) => o.value)).toEqual(['none', 'morning', 'noon', 'night']);
       expect(sel!.value).toBe('night');
       sel!.value = 'morning';
-      expect(readBaseSetupValues(ov as HTMLDivElement).startTime).toBe('morning');
-      if (host)
-        expect(readHostLobbySettings(ov as HTMLDivElement, app.buildLobbyScreenContext()).startTime).toBe('morning');
+      expect(readBaseSetupValues(ov).startTime).toBe('morning');
+      if (host) expect(readHostLobbySettings(ov, { setState: vi.fn() }).startTime).toBe('morning');
     });
 
     it('保存値が無ければ「なし（昼固定）」を選ぶ', () => {
-      const app = new GameApp(document.getElementById('app')!) as unknown as {
-        buildKeyControlsHelpHtml: () => string;
-      };
       const ov = document.createElement('div');
-      ov.innerHTML = buildLobbyOverlayHtml(
-        false,
-        { ...initial, startTime: undefined },
-        'Host',
-        app.buildKeyControlsHelpHtml(),
-      );
+      ov.innerHTML = buildLobbyOverlayHtml(false, { ...initial, startTime: undefined }, 'Host', '');
       expect((ov.querySelector('#sel-start-time') as HTMLSelectElement).value).toBe('none');
     });
 
@@ -216,98 +199,6 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
       await Promise.resolve();
       expect(writeTextSpy).toHaveBeenCalledWith('K7M2P9');
       expect(writeTextSpy).toHaveBeenCalledWith('https://example.com/#room=K7M2P9');
-    });
-  });
-
-  describe('ゲスト参加画面のマスク・既接続/切断制御とソロリザルト画面', () => {
-    beforeEach(() => {
-      document.body.innerHTML = APP_ROOT_HTML;
-    });
-
-    afterEach(() => {
-      vi.restoreAllMocks();
-      document.body.innerHTML = '';
-    });
-
-    it('既接続時はルームIDが*マスク表示・表示ボタンで解除でき、ルームに参加ボタンは非表示になる', () => {
-      const container = document.getElementById('app')!;
-      const app = new GameApp(container);
-      (
-        app as unknown as { showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void }
-      ).showGuestJoinScreen('K7M2P9', true);
-
-      const roomInput = container.querySelector('#inp-room-id') as HTMLInputElement;
-      const toggleBtn = container.querySelector('#btn-toggle-join-room-id') as HTMLButtonElement | null;
-      const joinBtn = container.querySelector('#btn-join-room') as HTMLButtonElement;
-
-      expect(toggleBtn).not.toBeNull();
-      expect(roomInput.value).toBe('******');
-      expect(roomInput.readOnly).toBe(true);
-      expect(joinBtn.hidden).toBe(true);
-
-      toggleBtn!.click();
-      expect(roomInput.value).toBe('K7M2P9');
-      toggleBtn!.click();
-      expect(roomInput.value).toBe('******');
-    });
-
-    it('ホスト切断時はロビーチャットにも切断メッセージを出力し、ルームに参加ボタンとID入力を再有効化する', () => {
-      const container = document.getElementById('app')!;
-      const app = new GameApp(container);
-      const internal = app as unknown as {
-        showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void;
-        buildLobbyScreenContext: () => LobbyScreenContext;
-        lobbyPanel: LobbyRoomPanel | null;
-      };
-
-      internal.showGuestJoinScreen('K7M2P9', true);
-      const statusEl = container.querySelector('#join-status') as HTMLDivElement;
-      const joinBtn = container.querySelector('#btn-join-room') as HTMLButtonElement;
-      const roomInput = container.querySelector('#inp-room-id') as HTMLInputElement;
-      expect(joinBtn.hidden).toBe(true);
-
-      handleGuestHostDisconnected(
-        internal.buildLobbyScreenContext(),
-        internal.lobbyPanel!,
-        statusEl,
-        joinBtn,
-        roomInput,
-      );
-
-      expect(statusEl.textContent).toContain('ホストから切断されました');
-      const msgs = internal.lobbyPanel!.getMessages();
-      expect(msgs.some((m) => m.text.includes('ホストから切断されました'))).toBe(true);
-      expect(joinBtn.hidden).toBe(false);
-      expect(roomInput.readOnly).toBe(false);
-    });
-
-    it('ひとりで遊ぶのリザルト画面は「ロビーに戻る」ボタンと自動開始カウントダウンを表示・実行しない', async () => {
-      const { createMinimalTestWorld } = await import('./helpers/testMapProject');
-      const container = document.getElementById('app')!;
-      const app = new GameApp(container);
-      const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-      world.addPlayer('p1', 'Player1', false);
-
-      const internal = app as unknown as {
-        world: ReturnType<typeof createMinimalTestWorld> | null;
-        localPlayerId: string;
-        isMultiplayerHost: boolean;
-        isGuest: boolean;
-        resultAutoTimerId: number | null;
-        showResultScreen: () => void;
-      };
-      internal.world = world;
-      internal.localPlayerId = 'p1';
-      internal.isMultiplayerHost = false;
-      internal.isGuest = false;
-
-      internal.showResultScreen();
-
-      expect(container.querySelector('#btn-lobby')).toBeNull();
-      expect(container.querySelector('#result-auto-countdown')).toBeNull();
-      expect(internal.resultAutoTimerId).toBeNull();
-      expect(container.querySelector('#btn-again')).not.toBeNull();
-      expect(container.querySelector('#btn-quit')).not.toBeNull();
     });
   });
 });

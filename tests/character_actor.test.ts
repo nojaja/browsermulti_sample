@@ -1,9 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CharacterActor, NpcPedestrianActor, PlayerActor } from '../src/game/CharacterActor';
 import { ACTOR_COLLISION_RADIUS, ACTOR_ROLE_CONFIGS, getActorRoleConfig } from '../src/game/config/actorConfig';
-import { WorldState } from '../src/game/WorldState';
 import { TileType } from '../src/map/MapData';
-import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 describe('CharacterActor 共通スーパークラスと役割別設定', () => {
   it('PlayerActor と NpcPedestrianActor は同じ CharacterActor を継承している', () => {
@@ -106,6 +104,37 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
     expect(npc.isWaterSubmerged(0, false)).toBe(false);
   });
 
+  it('電撃とスタンのタイマーは減少してゼロで止まる', () => {
+    const npc = new NpcPedestrianActor({ id: 'ped', role: 'civilian', x: 0, y: 0 });
+    npc.electroTimer = 0.5;
+    npc.stunCooldown = 0.125;
+
+    npc.tickTimers(0.25);
+    expect(npc.electroTimer).toBe(0.25);
+    expect(npc.stunCooldown).toBe(0);
+
+    npc.tickTimers(0.5);
+    expect(npc.electroTimer).toBe(0);
+    expect(npc.stunCooldown).toBe(0);
+  });
+
+  it('吹っ飛び中は速度に応じて移動し、車両上面へ着地すると全方向の速度が止まる', () => {
+    const npc = new NpcPedestrianActor({ id: 'ped', role: 'civilian', x: 0, y: 0, z: 2.125 });
+    Object.assign(npc, { vx: 4, vy: -2, vz: -1, alive: false });
+    const ground = vi.fn().mockReturnValue(0);
+    const roof = vi.fn().mockReturnValue(2);
+    const moveOnFoot = vi.fn();
+
+    expect(npc.stepAirborneCorpsePhysics(0.125, ground, roof, moveOnFoot)).toBe(true);
+    expect(moveOnFoot).toHaveBeenCalledExactlyOnceWith(0.5, -0.25);
+    expect(npc).toMatchObject({ z: 2, vx: 0, vy: 0, vz: 0, angle: 0 });
+
+    npc.z = 2 - 0.15;
+    expect(npc.stepAirborneCorpsePhysics(0.125, ground, roof, moveOnFoot)).toBe(false);
+    expect(npc.z).toBe(2);
+    expect(moveOnFoot).toHaveBeenCalledTimes(1);
+  });
+
   it('武器スロットは役割別上限に従い、NpcPedestrianActor.weaponId と連動する', () => {
     const npc = new NpcPedestrianActor({
       id: 'ped_3',
@@ -117,6 +146,10 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
     expect(npc.weaponId).toBe('pistol');
     expect(npc.weapons).toHaveLength(1);
     expect(npc.getActiveWeaponSlot().id).toBe('pistol');
+    npc.throwChargeSec = 0.5;
+    npc.switchWeapon(1);
+    expect(npc.activeWeaponIndex).toBe(0);
+    expect(npc.throwChargeSec).toBe(0.5);
 
     npc.weaponId = 'smg';
     expect(npc.weapons[0].id).toBe('smg');
@@ -131,11 +164,19 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
     });
     expect(player.weapons[0].id).toBe('fist');
     player.weapons.push({ id: 'pistol', ammo: 24 });
+    player.weapons.push({ id: 'smg', ammo: 30 });
     player.switchWeapon(1);
     expect(player.getActiveWeaponSlot().id).toBe('pistol');
+    player.throwChargeSec = 0.5;
+    player.switchWeapon(-2);
+    expect(player.getActiveWeaponSlot().id).toBe('smg');
+    expect(player.throwChargeSec).toBe(0);
+    player.switchWeapon(1);
+    expect(player.getActiveWeaponSlot().id).toBe('fist');
   });
 
-  it('WorldState で生成されるプレイヤーと NPC は CharacterActor インスタンスで、水没・炎上接触延焼が共通動作する', () => {
+  it('WorldState で生成されるプレイヤーと NPC は CharacterActor インスタンスで、水没・炎上接触延焼が共通動作する', async () => {
+    const { WorldState } = await import('../src/game/WorldState');
     const world = new WorldState({
       mode: 'frag',
       mapId: 'shibuya',
@@ -181,7 +222,8 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
     }
   });
 
-  it('NPCもプレイヤーと同様に崖(段差)をジャンプなしで登れず、スロープからは登れる', () => {
+  it('NPCもプレイヤーと同様に崖(段差)をジャンプなしで登れず、スロープからは登れる', async () => {
+    const { createWorldWithStepAndRamp, paveArea } = await import('./helpers/v3Terrain');
     // v3 の段差は 25m 地形セルで決まるため、地形セルで低台・高台・スロープ帯・崖帯を造成したワールドを作る
     const { world, layout } = createWorldWithStepAndRamp({
       mode: 'points',

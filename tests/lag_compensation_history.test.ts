@@ -35,4 +35,13 @@ describe('ラグ補償の位置履歴', () => {
     expect(buffer.getPositionAt('entering', -1)).toBeNull();
     expect(buffer.getPositionAt('unknown', 0.5)).toBeNull();
   });
+
+  it('時間が大きく進むと期限切れのフレームをまとめて破棄する', () => {
+    const buffer = new LagCompensationBuffer(1);
+    buffer.recordFrame(0, [{ id: 'target', x: 1, y: 2 }]);
+    buffer.recordFrame(0.5, [{ id: 'target', x: 3, y: 4 }]);
+    buffer.recordFrame(2, [{ id: 'target', x: 5, y: 6 }]);
+
+    expect(buffer.getPositionAt('target', 0)).toEqual({ x: 5, y: 6 });
+  });
 });
