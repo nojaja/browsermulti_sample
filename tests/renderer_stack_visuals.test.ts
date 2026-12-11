@@ -383,6 +383,8 @@ describe('車両の積層描画', () => {
     expect(spark.mock.calls[1][0]).toBeCloseTo(10 - cx * lengthMeters * 0.32 - cy * (widthMeters * 0.5 + 0.12));
     expect(spark.mock.calls[1][1]).toBeCloseTo(12 - cy * lengthMeters * 0.32 + cx * (widthMeters * 0.5 + 0.12));
     expect(spark.mock.calls[1].slice(2)).toEqual([3, 4, -cy, cx]);
+    // 出した火花の分だけ蓄積を減らすので、次のフレームで火花がまとめて出ない
+    expect(spark).toHaveBeenCalledTimes(2);
 
     car.onFire = true;
     for (const dt of [0.045, 0.045, 0.045, 0.001, 0.06]) cars.syncVehicles(world, dt, 0, 0, false);
@@ -400,6 +402,27 @@ describe('車両の積層描画', () => {
     expect(fire).toHaveBeenCalledTimes(4);
     expect(light).toHaveBeenCalledTimes(3);
   });
+  it('乱数がちょうど 0.5 の火花は後輪側・車体の右側から出す', () => {
+    const { cars, world, car, vfx } = makeScene();
+    vi.spyOn(vfx, 'spawnSmoke').mockImplementation(() => {});
+    const spark = vi.spyOn(vfx, 'spawnTireSpark').mockImplementation(() => {});
+    car.hp = car.maxHp * 0.23;
+    car.angle = Math.PI / 6;
+    car.vx = 3;
+    car.vy = 4;
+    const cx = Math.cos(car.angle);
+    const cy = Math.sin(car.angle);
+    cars.syncVehicles(world, 0.0625, 0, 0, false);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    cars.syncVehicles(world, 0.0625, 0, 0, false);
+    const { widthMeters, lengthMeters } = VEHICLES.sedan;
+    expect(spark).toHaveBeenCalledOnce();
+    const [x, y, ...rest] = spark.mock.calls[0];
+    expect(x).toBeCloseTo(10 - cx * lengthMeters * 0.32 + cy * (widthMeters * 0.5 + 0.12));
+    expect(y).toBeCloseTo(12 - cy * lengthMeters * 0.32 - cx * (widthMeters * 0.5 + 0.12));
+    expect(rest).toEqual([3, 4, cy, -cx]);
+  });
+
   it('制動とドア開閉を同期し、スプライトへ昇格してもランプを正しく置き換える', () => {
     const { assets, cars, world, car, textures } = makeScene();
     cars.syncVehicles(world, 0, 0, 0, false);
@@ -499,6 +522,56 @@ describe('車両の積層描画', () => {
     cars.updateTireSmokes(0.02);
     expect(cars.getActiveSmokeCount()).toBe(0);
     expect(cars.smokeMat.uniforms.uTime.value).toBeCloseTo(0.36);
+  });
+
+  it('斜めに滑る車のタイヤ煙は車体の向きに合わせた左右の後輪から出し、GPU へ転送する', () => {
+    const { cars, world, car } = makeScene();
+    const origin = cars.smokeMesh.geometry.getAttribute('aOrigin') as THREE.InstancedBufferAttribute;
+    const timing = cars.smokeMesh.geometry.getAttribute('aTiming') as THREE.InstancedBufferAttribute;
+    const versions = [origin.version, timing.version];
+    car.skidding = true;
+    car.angle = Math.PI / 6;
+    cars.syncVehicles(world, 0, 0, 0, false);
+    const cx = Math.cos(car.angle);
+    const cy = Math.sin(car.angle);
+    const { lengthMeters, widthMeters } = VEHICLES.sedan;
+    const rx = 10 - cx * lengthMeters * 0.34;
+    const ry = 12 - cy * lengthMeters * 0.34;
+    const half = widthMeters * 0.36;
+    expect(cars.smokeOrigins[0]).toBeCloseTo(rx - cy * half);
+    expect(cars.smokeOrigins[2]).toBeCloseTo(ry + cx * half);
+    expect(cars.smokeOrigins[3]).toBeCloseTo(rx + cy * half);
+    expect(cars.smokeOrigins[5]).toBeCloseTo(ry - cx * half);
+    expect(origin.version).toBeGreaterThan(versions[0]);
+    expect(timing.version).toBeGreaterThan(versions[1]);
+  });
+
+  it('接地 AO は全車両で共有する、水平で中心ほど濃い楕円を路面より手前に描く', () => {
+    const { cars, world } = makeScene();
+    const other = new StandardVehicle('sedan', 'car2', 3, 14, 12, 0);
+    world.vehicles.set(other.id, other);
+    cars.syncVehicles(world, 0, 0, 0, false);
+    const [a, b] = [...cars.vehicleShadows.values()].map(
+      (shadow) => shadow.userData.contactAo as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>,
+    );
+    expect(b.geometry).toBe(a.geometry);
+    expect(b.material).toBe(a.material);
+    a.geometry.computeBoundingBox();
+    const size = a.geometry.boundingBox!.getSize(new THREE.Vector3());
+    expect(size.y).toBeCloseTo(0);
+    expect(size.x).toBeCloseTo(1);
+    expect(size.z).toBeCloseTo(1);
+    expect(a.material).toMatchObject({ polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const { data, width } = (a.material.map as THREE.DataTexture).image as { data: Uint8Array; width: number };
+    /**
+     * テクスチャのピクセルの不透明度
+     * @param x 列
+     * @param y 行
+     * @returns 0〜255 の不透明度
+     */
+    const alphaAt = (x: number, y: number) => data[(y * width + x) * 4 + 3];
+    expect(alphaAt(width / 2, width / 2)).toBeGreaterThan(250);
+    expect(alphaAt(0, 0)).toBe(0);
   });
 
   it('通常車と列車を分け、影とメッシュを範囲外で隠し退場時に解放する', () => {

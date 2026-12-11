@@ -63,6 +63,16 @@ describe('フローティングスコアの表示', () => {
     expect(activeX).toEqual(Array.from({ length: 32 }, (_, index) => total - 32 + index));
   });
 
+  it('途中のスロットに空きができたら、表示中の最古ポップアップを残したまま追加する', () => {
+    const pool = new FloatingScorePool();
+    pool.spawn(0, 0, 0, 10, 'minor_hit', 1.1);
+    pool.spawn(0, 0, 0, 20, 'minor_hit', 0.8);
+    pool.update(0.8);
+
+    pool.spawn(0, 0, 0, 30, 'minor_hit');
+    expect(pool.getActiveItems().map((popup) => popup.amount)).toEqual([10, 30]);
+  });
+
   it('出現時に減速しながら拡大し、寿命の35%を過ぎると半透明に切り替わる', () => {
     const pool = new FloatingScorePool();
     pool.spawn(10, 20, 0.5, 2000, 'kill_weapon', 1);

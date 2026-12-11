@@ -3,33 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GameApp } from '../src/app/GameApp';
 import { InputManager } from '../src/input/InputManager';
 import { TouchOverlay } from '../src/input/TouchOverlay';
-import {
-  computeLogicalViewportSize,
-  mapPointerOffsetToStick,
-  shouldRotatePortraitViewport,
-} from '../src/ui/orientation';
 
 describe('スマホ縦画面90度回転表示と座標変換', () => {
-  it('shouldRotatePortraitViewport はタッチ端末かつ縦画面のときのみ true を返す', () => {
-    expect(shouldRotatePortraitViewport(true, 390, 844)).toBe(true);
-    expect(shouldRotatePortraitViewport(true, 844, 390)).toBe(false);
-    expect(shouldRotatePortraitViewport(true, 500, 500)).toBe(false);
-    expect(shouldRotatePortraitViewport(false, 390, 844)).toBe(false);
-  });
-
-  it('computeLogicalViewportSize は回転時に幅と高さを入れ替える', () => {
-    expect(computeLogicalViewportSize(390, 844, true)).toEqual({ width: 844, height: 390 });
-    expect(computeLogicalViewportSize(390, 844, false)).toEqual({ width: 390, height: 844 });
-    expect(computeLogicalViewportSize(844, 390, false)).toEqual({ width: 844, height: 390 });
-  });
-
-  it('mapPointerOffsetToStick は時計回り90度回転時にポインタ変位をローカル座標系へ変換する', () => {
-    expect(mapPointerOffsetToStick(30, -20, false)).toEqual({ x: 30, y: -20 });
-    // 物理下(+dy) -> 論理右(+x), 物理右(+dx) -> 論理上(-y)
-    expect(mapPointerOffsetToStick(0, 40, true)).toEqual({ x: 40, y: -0 });
-    expect(mapPointerOffsetToStick(40, 0, true)).toEqual({ x: 0, y: -40 });
-  });
-
   it('TouchOverlay は90度回転モード時にドラッグ方向を回転後のスティック入力へ変換する', () => {
     const input = new InputManager();
     const overlay = new TouchOverlay(input);

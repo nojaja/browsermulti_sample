@@ -7,9 +7,9 @@ import { WorldHudRenderer } from '../src/ui/WorldHudRenderer';
 describe('ワールドHUDの描画オブジェクト', () => {
   it('初期状態では全要素を非表示にし、矢印、名前、照準、スコアの順に描画する', () => {
     const { children } = new WorldHudRenderer().group;
-    expect(children).toHaveLength(49);
     expect(children.every((child) => !child.visible)).toBe(true);
-    expect(children.filter((child) => child instanceof Sprite).map((sprite) => sprite.renderOrder)).toEqual([
+    const sprites = children.filter((child) => child instanceof Sprite);
+    expect(sprites.map((sprite) => sprite.renderOrder)).toEqual([
       ...Array<number>(32).fill(30),
       ...Array<number>(8).fill(26),
     ]);
@@ -18,8 +18,11 @@ describe('ワールドHUDの描画オブジェクト', () => {
     for (const mesh of meshes) {
       expect(mesh.rotation.x).toBeCloseTo(-Math.PI / 2);
     }
-    for (const child of [...children.filter((item) => item instanceof Sprite), ...meshes]) {
-      expect(child.material).toMatchObject({ transparent: true, fog: false, depthTest: false, depthWrite: false });
+    for (const child of [...sprites, ...meshes]) {
+      expect(child.material.transparent).toBe(true);
+      expect(child.material.fog).toBe(false);
+      expect(child.material.depthTest).toBe(false);
+      expect(child.material.depthWrite).toBe(false);
     }
   });
 

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { PLAYER_VISIBILITY_RADIUS } from '../src/game/constants';
 import { MapCollisionQuery } from '../src/game/systems/MapCollisionQuery';
 import { type CityMapData, TileType } from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
@@ -65,6 +66,18 @@ describe('建物の屋上判定', () => {
     map.tiles[centerTile * map.width + centerTile] = TileType.SIDEWALK;
     expect(query.getBuildingTopAt(45, 45, 12)).toBe(6);
   });
+
+  it('建物配列を差し替えると屋上判定の空間インデックスを更新する', () => {
+    const { map } = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    map.tiles.fill(TileType.BUILDING);
+    map.buildingBoxes = [{ minX: 42, maxX: 58, minY: 42, maxY: 58, topZ: 12 }];
+    const query = createTileQuery(map);
+    expect(query.getBuildingTopAt(50, 50)).toBe(12);
+
+    map.buildingBoxes = [{ minX: 62, maxX: 78, minY: 62, maxY: 78, topZ: 9 }];
+    expect(query.getBuildingTopAt(50, 50)).toBeNull();
+    expect(query.getBuildingTopAt(70, 70)).toBe(9);
+  });
 });
 
 describe('旧タイルマップの接地高度', () => {
@@ -87,9 +100,103 @@ describe('旧タイルマップの接地高度', () => {
     const y = (tileY + 0.75) * map.tileSize;
 
     expect(query.getGroundElevationAt(x, y)).toBe(height);
-    expect(query.getGroundElevationAt(-1, y)).toBe(0);
-    expect(query.getGroundElevationAt(x, -1)).toBe(0);
-    expect(query.getGroundElevationAt(map.width * map.tileSize, y)).toBe(0);
-    expect(query.getGroundElevationAt(x, map.height * map.tileSize)).toBe(0);
+  });
+
+  it('境界タイルの標高を返し、マップ外の座標で配列の別の行を参照しない', () => {
+    const { map } = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    map.baseElevations.fill(4);
+    const query = createTileQuery(map);
+    const widthMeters = map.width * map.tileSize;
+    const heightMeters = map.height * map.tileSize;
+
+    expect(query.getGroundElevationAt(0, 20)).toBe(2);
+    expect(query.getGroundElevationAt(20, 0)).toBe(2);
+    expect(query.getGroundElevationAt(-1, 20)).toBe(0);
+    expect(query.getGroundElevationAt(20, -1)).toBe(0);
+    expect(query.getGroundElevationAt(widthMeters, 20)).toBe(0);
+    expect(query.getGroundElevationAt(20, heightMeters)).toBe(0);
+    expect(query.getTileAtWorld(widthMeters, 20)).toBe(TileType.BUILDING);
+  });
+});
+
+describe('擁壁の衝突形状', () => {
+  it('斜めの擁壁を15cmずつ両側に広げ、高さと検索範囲が重なる場合だけ返す', () => {
+    const { map } = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const wall = {
+      x0: 40,
+      y0: 40,
+      x1: 43,
+      y1: 44,
+      zBottom: 2,
+      zTop: 9,
+      zBottom1: 4,
+      zTop1: 11,
+      batterX: 0,
+      batterY: 0,
+    };
+    const query = new MapCollisionQuery(map, () => [], {
+      terrain: null,
+      random: Math.random,
+      walkSurface: { heightAt: vi.fn().mockReturnValue(null), getRetainingWallsNear: vi.fn().mockReturnValue([wall]) },
+    });
+
+    expect(query.getActiveBuildingBoxesNear(39.9, 43.1, 39.9, 44.1, 3)).toEqual([
+      {
+        minX: 39.85,
+        maxX: 43.15,
+        minY: 39.85,
+        maxY: 44.15,
+        polygon: [
+          [40.12, 39.91],
+          [43.12, 43.91],
+          [42.88, 44.09],
+          [39.88, 40.09],
+        ],
+      },
+    ]);
+    expect(query.getActiveBuildingBoxesNear(39.9, 43.1, 39.9, 44.1, 2.49)).toEqual([]);
+    expect(query.getActiveBuildingBoxesNear(39.9, 43.1, 39.9, 44.1, 9.35)).toEqual([]);
+    expect(query.getActiveBuildingBoxesNear(39, 39.85, 40, 44, 3)).toEqual([]);
+    expect(query.getActiveBuildingBoxesNear(43.15, 44, 40, 44, 3)).toEqual([]);
+    expect(query.getActiveBuildingBoxesNear(40, 43, 39, 39.85, 3)).toEqual([]);
+    expect(query.getActiveBuildingBoxesNear(40, 43, 44.15, 45, 3)).toEqual([]);
+  });
+});
+
+describe('安全なスポーン地点の選択', () => {
+  it.each([TileType.SIDEWALK, TileType.PARK])('固定地点が見えているときは遠くの通行可能タイル %s を選ぶ', (tile) => {
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 2 });
+    const player = world.addPlayer('other', 'Other', false);
+    const { map } = world;
+    const { width, height, tileSize } = map;
+    player.x = 22;
+    player.y = 26;
+    map.spawnPoints = [{ x: 22, y: 26 }];
+    map.tiles.fill(TileType.ROAD);
+    const tx = width - 3;
+    const ty = height - 3;
+    map.tiles[ty * width + tx] = tile;
+    // より外側の歩道は探索範囲に含まれない。
+    map.tiles[(ty + 1) * width + tx] = TileType.SIDEWALK;
+    map.tiles[ty * width + tx + 1] = TileType.SIDEWALK;
+    const query = new MapCollisionQuery(map, () => [player], { terrain: null, random: vi.fn().mockReturnValue(0.99) });
+
+    expect(query.selectSafeSpawnPoint()).toEqual({ x: (tx + 0.5) * tileSize, y: (ty + 0.5) * tileSize });
+  });
+
+  it('全候補が可視半径内なら、他のプレイヤーから最も遠い候補を返す', () => {
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const player = world.addPlayer('other', 'Other', false);
+    const { map } = world;
+    player.x = 50;
+    player.y = 50;
+    const near = { x: 51, y: 50 };
+    const far = { x: player.x + PLAYER_VISIBILITY_RADIUS, y: player.y };
+    map.spawnPoints = [near, far];
+    map.tiles.fill(TileType.ROAD);
+    const query = new MapCollisionQuery(map, () => [player], { terrain: null, random: vi.fn().mockReturnValue(0) });
+
+    expect(query.selectSafeSpawnPoint()).toEqual(far);
+    expect(query.selectSafeSpawnPoint(player.id)).toEqual(near);
   });
 });

@@ -28,7 +28,7 @@ describe('交通 NPC の進路上の障害物判定', () => {
     { forward: 0.5, lateral: 0, height: 0, alive: true, inVehicle: false, detected: false },
     { forward: 6, lateral: 0, height: 0, alive: true, inVehicle: false, detected: false },
     { forward: 4, lateral: 1.5, height: 0, alive: true, inVehicle: false, detected: false },
-  ])('前方 $forward m、横 $lateral m、高さ $height m のプレイヤーを判定する', (scenario) => {
+  ])('前方 $forward m、横 $lateral m、高さ $height m のプレイヤーを判定する ($alive, $inVehicle)', (scenario) => {
     const vehicle = world.spawnVehicle('sedan', 80, 80, 0);
     const player = world.addPlayer('player', 'Player', false);
     Object.assign(player, {
@@ -101,5 +101,26 @@ describe('交通 NPC の進路上の障害物判定', () => {
     } finally {
       collision.mockRestore();
     }
+  });
+
+  it.each([
+    { heading: 0, occupied: true, opposite: false },
+    { heading: Math.PI * 0.6 - 0.01, occupied: true, opposite: false },
+    { heading: Math.PI * 0.6 + 0.01, occupied: true, opposite: true },
+    { heading: Math.PI, occupied: true, opposite: true },
+    { heading: Math.PI, occupied: false, opposite: false },
+  ])('進路を塞ぐ車両の向きと乗員を判定する ($heading, $occupied)', ({ heading, occupied, opposite }) => {
+    const vehicle = world.spawnVehicle('sedan', 80, 80, 0);
+    const blocker = world.spawnVehicle('sedan', 83, 80, heading);
+    blocker.driverId = occupied ? 'driver' : null;
+
+    expect(avoidance.isPathBlocked(vehicle, 0, 3)).toEqual({
+      blocked: true,
+      staticOnly: false,
+      occupiedVehicleAhead: occupied,
+      oppositeOccupiedVehicleAhead: opposite,
+      oppositeVehicle: opposite ? blocker : null,
+    });
+    expect(avoidance.isPathBlocked(vehicle, 0, 3, blocker.id).blocked).toBe(false);
   });
 });

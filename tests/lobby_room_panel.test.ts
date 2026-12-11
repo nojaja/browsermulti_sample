@@ -1,5 +1,6 @@
 ﻿// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { PLAYER_COLORS } from '../src/game/constants';
 import { LobbyRoomPanel } from '../src/ui/LobbyRoomPanel';
 
 describe('LobbyRoomPanel (ホストロビー・ルーム参加画面の参加者一覧＆チャット)', () => {
@@ -67,8 +68,13 @@ describe('LobbyRoomPanel (ホストロビー・ルーム参加画面の参加者
     panel.mount(container, onSend);
 
     const input = container.querySelector('#lobby-chat-input') as HTMLInputElement;
-    input.value = '準備OK';
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    input.value = '  準備OK  ';
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    expect(input.dispatchEvent(space)).toBe(true);
+    expect(onSend).not.toHaveBeenCalled();
+
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    expect(input.dispatchEvent(enter)).toBe(false);
 
     expect(onSend).toHaveBeenCalledWith('準備OK');
     expect(input.value).toBe('');
@@ -104,5 +110,54 @@ describe('LobbyRoomPanel (ホストロビー・ルーム参加画面の参加者
     expect(g1Btn).not.toBeNull();
     g1Btn.click();
     expect(kicked).toEqual(['guest_1']);
+  });
+
+  it('マウント時に保持済みの参加者を描き、名前の特殊文字とゲストの色を表示する', () => {
+    const container = document.createElement('div');
+    const panel = new LobbyRoomPanel();
+    const name = 'A &amp; <em>"Guest"</em>';
+    const guest = { id: 'guest', name, colorIndex: PLAYER_COLORS.length + 1, role: 'guest' } as const;
+    panel.setParticipants([guest]);
+    panel.mount(container, vi.fn());
+
+    const list = container.querySelector('#lobby-participants')!;
+    expect(container.querySelector('#lobby-participants-title')?.textContent).toBe('参加プレイヤー (1名)');
+    expect(list.textContent).toContain(name);
+    expect(list.querySelector('em')).toBeNull();
+    expect(list.querySelector('.lobby-kick-btn')).toBeNull();
+    expect(list.querySelector('.lobby-color-dot')?.getAttribute('style')).toBe(`background:${PLAYER_COLORS[1]}`);
+    expect(panel.getParticipants()).toEqual([guest]);
+    panel.getParticipants().pop();
+    expect(panel.getParticipants()).toEqual([guest]);
+
+    panel.setParticipants([]);
+    expect(container.querySelector('#lobby-participants-title')?.textContent).toBe('参加プレイヤー (0名)');
+    expect(list.textContent).toBe('接続中のプレイヤーはいません');
+  });
+
+  it('最新50件のチャットを古い順に表示し、システム通知を区別して末尾までスクロールする', () => {
+    const panel = new LobbyRoomPanel();
+    for (let i = 1; i <= 49; i++) {
+      panel.addSystemMessage(`通知 ${i}`);
+    }
+    const text = 'A &amp; <em>"Chat"</em>';
+    panel.addChatMessage({ senderId: 'guest', senderName: 'Guest', colorHex: '#facc15', text });
+    expect(panel.getMessages()).toHaveLength(50);
+    expect(panel.getMessages()[0].text).toBe('通知 1');
+
+    const container = document.createElement('div');
+    panel.mount(container, vi.fn());
+    const log = container.querySelector('#lobby-chat-log')!;
+    expect(log.lastElementChild?.textContent).toBe(`Guest: ${text}`);
+    expect(log.lastElementChild?.className).toBe('lobby-chat-line');
+    expect(log.querySelector('em')).toBeNull();
+    Object.defineProperty(log, 'scrollHeight', { value: 200 });
+
+    panel.addSystemMessage('接続しました');
+    expect(log.children).toHaveLength(50);
+    expect(log.firstElementChild?.textContent).toBe('[システム] 通知 2');
+    expect(log.lastElementChild?.textContent).toBe('[システム] 接続しました');
+    expect(log.lastElementChild?.classList.contains('lobby-chat-system')).toBe(true);
+    expect(log.scrollTop).toBe(200);
   });
 });
