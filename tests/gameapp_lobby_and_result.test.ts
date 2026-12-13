@@ -103,4 +103,66 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
     internal.createOverlay('<p>next</p>');
     expect(internal.pendingReplay).toBeNull();
   });
+
+  it('buildLobbyScreenContext の setState は undefined の項目を上書きしない', () => {
+    const app = new GameApp(document.getElementById('app') as HTMLElement);
+    const internal = app as unknown as {
+      activeRoomId: string | null;
+      matchInProgress: boolean;
+      buildLobbyScreenContext: () => LobbyScreenContext;
+    };
+    internal.activeRoomId = 'ROOM123';
+    internal.matchInProgress = false;
+
+    internal.buildLobbyScreenContext().setState({
+      activeRoomId: undefined,
+      matchInProgress: true,
+    } as unknown as Parameters<LobbyScreenContext['setState']>[0]);
+
+    expect(internal.activeRoomId).toBe('ROOM123');
+    expect(internal.matchInProgress).toBe(true);
+  });
+
+  it('録画中のリプレイがある場合はリザルト画面に保存ボタンを表示しクリックでダウンロードする', async () => {
+    const { createMinimalTestWorld } = await import('./helpers/testMapProject');
+    const container = document.getElementById('app')!;
+    const app = new GameApp(container);
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    world.addPlayer('p1', 'Player1', false);
+
+    const internal = app as unknown as {
+      world: ReturnType<typeof createMinimalTestWorld> | null;
+      localPlayerId: string;
+      replayRecorder: { finish: (now: Date) => unknown } | null;
+      pendingReplay: { bytes: Uint8Array; fileName: string } | null;
+      showResultScreen: () => void;
+    };
+    internal.world = world;
+    internal.localPlayerId = 'p1';
+    internal.replayRecorder = {
+      finish: vi.fn((now: Date) => ({
+        version: 1,
+        createdAt: now.toISOString(),
+        seed: 1,
+        config: { mode: 'ffa', durationSec: 120, botCount: 0, startTime: 'noon' },
+        players: [],
+        frames: [],
+      })),
+    };
+
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-replay');
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+    internal.showResultScreen();
+
+    const saveBtn = container.querySelector('#btn-replay-download') as HTMLButtonElement | null;
+    expect(saveBtn).not.toBeNull();
+    expect(internal.pendingReplay).not.toBeNull();
+
+    saveBtn!.click();
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+    revokeObjectUrlSpy.mockRestore();
+  });
 });

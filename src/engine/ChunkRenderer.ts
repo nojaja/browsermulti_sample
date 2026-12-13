@@ -134,7 +134,7 @@ export class ChunkRenderer {
    * タイル種別・属性別のインデックス収集
    * @param map 都市マップデータ
    * @returns 各種別ごとのタイルインデックス配列バケット
-   * @description マップ全タイルを1パスで走査し、InstancedMesh生成用の種別バケットへ振り分ける。
+   * @remarks マップ全タイルを1パスで走査し、InstancedMesh生成用の種別バケットへ振り分ける。
    */
   private collectTileBuckets(map: CityMapData): TileBuckets {
     const buckets: TileBuckets = {
@@ -180,7 +180,7 @@ export class ChunkRenderer {
    * @param map 都市マップデータ
    * @param idx タイルインデックス
    * @param buckets 出力先バケット
-   * @description 各種オーバーレイ配列のフラグを確認し、該当バケットへインデックスを追加する。
+   * @remarks 各種オーバーレイ配列のフラグを確認し、該当バケットへインデックスを追加する。
    */
   private collectTileOverlays(map: CityMapData, idx: number, buckets: TileBuckets): void {
     if (map.medianTiles && map.medianTiles[idx] > 0) buckets.median.push(idx);
@@ -194,7 +194,7 @@ export class ChunkRenderer {
    * @param map 都市マップデータ
    * @param idx タイルインデックス
    * @returns 基準標高（m）
-   * @description baseElevations が存在する場合にステップ標高をメートル換算して返す。
+   * @remarks baseElevations が存在する場合にステップ標高をメートル換算して返す。
    */
   private getElevY(map: CityMapData, idx: number): number {
     return map.baseElevations ? map.baseElevations[idx] * ELEVATION_STEP_METERS : 0;
@@ -206,7 +206,7 @@ export class ChunkRenderer {
    * @param baseHex 基本色（16進）
    * @param tileIdx タイルインデックス
    * @param outColor 出力先カラー
-   * @description 事前ベイクされた建物の静的陰影レベルと時間帯シャドウティントを乗算する。
+   * @remarks 事前ベイクされた建物の静的陰影レベルと時間帯シャドウティントを乗算する。
    */
   private applyLidTint(ctx: ChunkBuildContext, baseHex: number, tileIdx: number, outColor: THREE.Color): void {
     outColor.setHex(baseHex);
@@ -223,7 +223,7 @@ export class ChunkRenderer {
   /**
    * ベース地面プレーン構築
    * @param ctx チャンク構築コンテキスト
-   * @description マップ全体を覆う最下層の地面プレーンメッシュを生成してグループへ追加する。
+   * @remarks マップ全体を覆う最下層の地面プレーンメッシュを生成してグループへ追加する。
    */
   private buildBaseGround(ctx: ChunkBuildContext): void {
     const { map, ts, assets } = ctx;
@@ -250,7 +250,7 @@ export class ChunkRenderer {
    * @param material 適用マテリアル
    * @param baseHex 基本色（16進）
    * @param yOffset 基準Yオフセット
-   * @description 指定タイル群を単一の平面 InstancedMesh として配置し、LID陰影を適用する。
+   * @remarks 指定タイル群を単一の平面 InstancedMesh として配置し、LID陰影を適用する。
    */
   private addFlatInstancedLayer(
     ctx: ChunkBuildContext,
@@ -283,7 +283,7 @@ export class ChunkRenderer {
    * 道路タイルレイヤー構築
    * @param ctx チャンク構築コンテキスト
    * @param roadIndices 道路タイルインデックス配列
-   * @description アスファルトテクスチャ付き道路タイルを InstancedMesh として構築する。
+   * @remarks アスファルトテクスチャ付き道路タイルを InstancedMesh として構築する。
    */
   private buildRoadLayer(ctx: ChunkBuildContext, roadIndices: number[]): void {
     const roadTex = ctx.assets.getTexture('road_asphalt');
@@ -300,7 +300,7 @@ export class ChunkRenderer {
    * 各種フラット地形レイヤー構築
    * @param ctx チャンク構築コンテキスト
    * @param buckets タイル種別バケット
-   * @description 歩道・公園・水面・線路・塗装ショップ・クラッシャーを順次構築する。
+   * @remarks 歩道・公園・水面・線路・塗装ショップ・クラッシャーを順次構築する。
    */
   private buildFlatLayers(ctx: ChunkBuildContext, buckets: TileBuckets): void {
     const layers: Array<[number[], number, number]> = [
@@ -320,7 +320,7 @@ export class ChunkRenderer {
    * スロープ（坂道）メッシュ構築
    * @param ctx チャンク構築コンテキスト
    * @param slopeIndices スロープタイルインデックス配列
-   * @description スロープ方向に応じた4隅の高さを持つ傾斜三角形メッシュを構築する。
+   * @remarks スロープ方向に応じた4隅の高さを持つ傾斜三角形メッシュを構築する。
    */
   private buildSlopeLayer(ctx: ChunkBuildContext, slopeIndices: number[]): void {
     if (slopeIndices.length === 0) return;
@@ -348,7 +348,7 @@ export class ChunkRenderer {
    * @param idx タイルインデックス
    * @param positions 頂点座標出力配列
    * @param normals 法線出力配列
-   * @description スロープ方向コード（1..4）に応じた4隅の高さを算出し、2枚の三角形頂点を追加する。
+   * @remarks スロープ方向コード（1..4）に応じた4隅の高さを算出し、2枚の三角形頂点を追加する。
    */
   private appendSlopeQuad(map: CityMapData, ts: number, idx: number, positions: number[], normals: number[]): void {
     const tx = idx % map.width;
@@ -372,7 +372,7 @@ export class ChunkRenderer {
   /**
    * 高低差境界の崖・擁壁メッシュ構築
    * @param ctx チャンク構築コンテキスト
-   * @description 隣接タイルとの標高差がある境界に垂直ウォール面を生成する。
+   * @remarks 隣接タイルとの標高差がある境界に垂直ウォール面を生成する。
    */
   private buildElevationWalls(ctx: ChunkBuildContext): void {
     const { map, ts } = ctx;
@@ -433,7 +433,7 @@ export class ChunkRenderer {
    * @param tx タイルX座標
    * @param ty タイルY座標
    * @param pushWall 擁壁クワッド追加コールバック
-   * @description 東西南北の隣接タイルより高い辺（スロープ接続辺を除く）に擁壁を追加する。
+   * @remarks 東西南北の隣接タイルより高い辺（スロープ接続辺を除く）に擁壁を追加する。
    */
   private appendTileElevationWalls(
     map: CityMapData,
@@ -538,7 +538,7 @@ export class ChunkRenderer {
    * @param edge.nx 壁面法線 X 成分
    * @param edge.nz 壁面法線 Z 成分
    * @param pushWall 擁壁クワッド追加コールバック
-   * @description 隣接タイルが現在タイルより低く、かつスロープで接続されていない場合に擁壁頂点を出力する。
+   * @remarks 隣接タイルが現在タイルより低く、かつスロープで接続されていない場合に擁壁頂点を出力する。
    */
   private emitWallIfHigher(
     elevs: Uint8Array,
@@ -577,7 +577,7 @@ export class ChunkRenderer {
    * @param ctx チャンク構築コンテキスト
    * @param buildingIndices 建物タイルインデックス配列
    * @param timeOfDay 時間帯
-   * @description 窓テクスチャと自機透視用のカスタムシェーダを適用した建物 InstancedMesh を生成する。
+   * @remarks 窓テクスチャと自機透視用のカスタムシェーダを適用した建物 InstancedMesh を生成する。
    */
   private buildBuildingLayer(ctx: ChunkBuildContext, buildingIndices: number[], timeOfDay: TimeOfDay): void {
     if (buildingIndices.length === 0) return;
@@ -618,7 +618,7 @@ export class ChunkRenderer {
    * @param texKey テクスチャキー
    * @param placements 配置配列
    * @param yOffset Y座標オフセット
-   * @description 路肩線・破線・横断歩道・停止線などの路面マーキングを InstancedMesh として配置する。
+   * @remarks 路肩線・破線・横断歩道・停止線などの路面マーキングを InstancedMesh として配置する。
    */
   private addRoadMarkingLayer(
     ctx: ChunkBuildContext,
@@ -694,7 +694,7 @@ export class ChunkRenderer {
    * 路肩実線・車線破線・コーナー隅切り構築
    * @param ctx チャンク構築コンテキスト
    * @param roadIndices 道路タイルインデックス配列
-   * @description 道路タイルの隣接状況から路肩実線・車線破線・隅切りの配置を計算して描画する。
+   * @remarks 道路タイルの隣接状況から路肩実線・車線破線・隅切りの配置を計算して描画する。
    */
   private buildRoadMarkings(ctx: ChunkBuildContext, roadIndices: number[]): void {
     const { map, ts } = ctx;
@@ -731,7 +731,7 @@ export class ChunkRenderer {
    * @param rW 西側道路フラグ
    * @param laneEdges 路肩実線出力配列
    * @param cornerCurbs コーナー隅切り出力配列
-   * @description 4方向の隣接道路有無に応じて路肩線と隅切りカーブの回転配置を追加する。
+   * @remarks 4方向の隣接道路有無に応じて路肩線と隅切りカーブの回転配置を追加する。
    */
   private collectEdgeAndCornerMarkings(
     map: CityMapData,
@@ -757,7 +757,7 @@ export class ChunkRenderer {
    * @param rS 南側道路フラグ
    * @param rW 西側道路フラグ
    * @param laneEdges 路肩実線出力配列
-   * @description 道路が途切れている辺に対して路肩実線の配置を追加する。
+   * @remarks 道路が途切れている辺に対して路肩実線の配置を追加する。
    */
   private collectLaneEdgeMarkings(
     idx: number,
@@ -789,7 +789,7 @@ export class ChunkRenderer {
    * @param rS 南側道路フラグ
    * @param rW 西側道路フラグ
    * @param cornerCurbs コーナー隅切り出力配列
-   * @description 直交2方向が道路で斜め方向が非道路の角に隅切りカーブ配置を追加する。
+   * @remarks 直交2方向が道路で斜め方向が非道路の角に隅切りカーブ配置を追加する。
    */
   private collectCornerCurbMarkings(
     map: CityMapData,
@@ -827,7 +827,7 @@ export class ChunkRenderer {
    * @param rS 南側道路フラグ
    * @param rW 西側道路フラグ
    * @param out 出力先配置配列
-   * @description 東西・南北道路の1車線中央および複数車線境界の破線配置を収集する。
+   * @remarks 東西・南北道路の1車線中央および複数車線境界の破線配置を収集する。
    */
   private collectDashedLaneMarkings(
     map: CityMapData,
@@ -934,7 +934,7 @@ export class ChunkRenderer {
    * 中央分離帯メッシュ構築
    * @param ctx チャンク構築コンテキスト
    * @param medianIndices 中央分離帯タイルインデックス配列
-   * @description 中央分離帯種別に応じた高さ・色の InstancedMesh を生成する。
+   * @remarks 中央分離帯種別に応じた高さ・色の InstancedMesh を生成する。
    */
   private buildMedianLayer(ctx: ChunkBuildContext, medianIndices: number[]): void {
     if (medianIndices.length === 0) return;
@@ -967,7 +967,7 @@ export class ChunkRenderer {
    * @param ctx チャンク構築コンテキスト
    * @param crosswalkIndices 横断歩道タイルインデックス配列
    * @param stopLineIndices 停止線タイルインデックス配列
-   * @description 道路の向きに応じた向き・オフセットで横断歩道と停止線を配置する。
+   * @remarks 道路の向きに応じた向き・オフセットで横断歩道と停止線を配置する。
    */
   private buildCrosswalksAndStopLines(
     ctx: ChunkBuildContext,
@@ -1030,7 +1030,7 @@ export class ChunkRenderer {
    * 高架構造レイヤー構築
    * @param ctx チャンク構築コンテキスト
    * @param elevatedIndices 高架タイルインデックス配列
-   * @description 高架道路・高架鉄道などの立体構造物を InstancedMesh として構築する。
+   * @remarks 高架道路・高架鉄道などの立体構造物を InstancedMesh として構築する。
    */
   private buildElevatedLayer(ctx: ChunkBuildContext, elevatedIndices: number[]): void {
     if (elevatedIndices.length === 0) return;

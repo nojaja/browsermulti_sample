@@ -239,7 +239,7 @@ const BIOME_RESOLVERS: Record<MapId, (nx: number, ny: number) => BiomeElevation>
  * @param nx 正規化X座標（0..1）
  * @param ny 正規化Y座標（0..1）
  * @returns バイオームIDと標高レベル
- * @description マップIDごとの地域定義に基づき、指定座標のバイオームと標高を返す。
+ * @remarks マップIDごとの地域定義に基づき、指定座標のバイオームと標高を返す。
  */
 function determineBiome(mapId: MapId, nx: number, ny: number): BiomeElevation {
   const resolver = BIOME_RESOLVERS[mapId] ?? determineYamanoteBiome;
@@ -252,7 +252,7 @@ function determineBiome(mapId: MapId, nx: number, ny: number): BiomeElevation {
  * @param profile 道路プロファイル
  * @param edgeIndex エッジ連番
  * @returns 左右歩道パターン
- * @description バイオーム特性と道路幅員に応じて歩道左右の装飾パターンを決定する。
+ * @remarks バイオーム特性と道路幅員に応じて歩道左右の装飾パターンを決定する。
  */
 function pickSidewalks(
   biome: BiomeId,
@@ -291,7 +291,7 @@ function pickSidewalks(
  * @param width マップ幅（タイル）
  * @param hasCircularTrain 環状線有無
  * @returns 外周マージンと交差点ピッチ
- * @description マップ種別に応じたアンカー生成用の余白と格子間隔を返す。
+ * @remarks マップ種別に応じたアンカー生成用の余白と格子間隔を返す。
  */
 function resolveGridParams(mapId: MapId, width: number, hasCircularTrain: boolean): { margin: number; pitch: number } {
   if (mapId === 'test_layers') {
@@ -311,7 +311,7 @@ function resolveGridParams(mapId: MapId, width: number, hasCircularTrain: boolea
  * @param xs X座標リスト
  * @param ys Y座標リスト
  * @returns アンカー配列・ID格子・IDマップ
- * @description 格子座標ごとにバイオーム・標高・信号有無を持つアンカーを生成する。
+ * @remarks 格子座標ごとにバイオーム・標高・信号有無を持つアンカーを生成する。
  */
 function buildTopologyAnchors(
   mapId: MapId,
@@ -472,7 +472,7 @@ function collectCellRawEdges(
  * @param anchorGrid アンカーID格子
  * @param anchorMap アンカーIDマップ
  * @returns スコア付き生エッジ配列
- * @description 隣接するアンカー間の東西・南北エッジを収集し、幹線重要度スコアを算出する。
+ * @remarks 隣接するアンカー間の東西・南北エッジを収集し、幹線重要度スコアを算出する。
  */
 function collectRawTopologyEdges(
   xs: number[],
@@ -498,7 +498,7 @@ function collectRawTopologyEdges(
  * @param profile 道路プロファイル
  * @param index エッジ連番
  * @returns 中央分離帯スタイル
- * @description 複数車線分離帯付き道路に対し、バイオームや環状線位置に応じた分離帯スタイルを返す。
+ * @remarks 複数車線分離帯付き道路に対し、バイオームや環状線位置に応じた分離帯スタイルを返す。
  */
 function resolveMedianStyle(edge: RawEdge, profile: RoadProfile, index: number): MedianStyle {
   if (profile !== 'R3_4L_MED' && profile !== 'R4_6L_MED') {
@@ -519,7 +519,7 @@ function resolveMedianStyle(edge: RawEdge, profile: RoadProfile, index: number):
  * @param profile 割り当て済み道路プロファイル
  * @param index エッジ連番
  * @returns TopologyRoad オブジェクト
- * @description プロファイル・分離帯・歩道・交通密度を設定した道路定義を生成する。
+ * @remarks プロファイル・分離帯・歩道・交通密度を設定した道路定義を生成する。
  */
 function buildTopologyRoad(edge: RawEdge, profile: RoadProfile, index: number): TopologyRoad {
   const medianStyle = resolveMedianStyle(edge, profile, index);

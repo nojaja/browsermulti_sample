@@ -10,7 +10,7 @@ import { type RoadLayout, resolveRoadLayout } from './roadLayout';
 /** 道路帯の余白（歩道外縁から, m） */
 const CORRIDOR_MARGIN = 1.0;
 
-type TerrainProject = Pick<MapProject, 'terrainCells' | 'nodes' | 'edges'> & {
+export type TerrainProject = Pick<MapProject, 'terrainCells' | 'nodes' | 'edges'> & {
   spec: Pick<MapProject['spec'], 'chunksX'>;
 };
 

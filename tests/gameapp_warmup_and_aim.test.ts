@@ -1,7 +1,8 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disposeThreeResources, GameApp, type ThreeResourceHolder } from '../src/app/GameApp';
+import { resolveGraphicsFeatures, type GraphicsFeatures } from '../src/engine/GraphicsFeatures';
 import { ChunkRenderer } from '../src/engine/ChunkRenderer';
 import { ExplosionVfxManager } from '../src/engine/ExplosionVfx';
 import { gridMap } from './helpers/chunkGrid';
@@ -9,6 +10,12 @@ import { gridMap } from './helpers/chunkGrid';
 interface GameAppTestAccess {
   mouseNdc: { x: number; y: number };
   isPortraitRotated: boolean;
+  v3Occluded: boolean;
+  localPlayerId: string;
+  graphicsFeatures: GraphicsFeatures;
+  allowMidGameJoin: boolean;
+  lastHostSpectator: boolean;
+  lastRecordReplay: boolean;
   updatePointerNdc(clientX: number, clientY: number, canvas: HTMLCanvasElement): void;
   renderer: { compile: (scene: THREE.Scene, camera: THREE.Camera) => void } | null;
   scene: THREE.Scene | null;
@@ -52,6 +59,13 @@ describe('GameApp のポインタNDC更新とシェーダーウォームアッ�
 
   it('updatePointerNdc は有効な矩形なら mouseNdc を更新し、無効な矩形 (幅0) なら前回の値を維持する', () => {
     const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    expect(app.v3Occluded).toBe(false);
+    expect(app.localPlayerId).toBe('p1');
+    expect(app.graphicsFeatures).toEqual(resolveGraphicsFeatures('medium'));
+    expect(app.allowMidGameJoin).toBe(false);
+    expect(app.lastHostSpectator).toBe(false);
+    expect(app.lastRecordReplay).toBe(false);
+    expect(app.isPortraitRotated).toBe(false);
     const canvas = document.createElement('canvas');
 
     const validRect = createMockRect(200, 100);

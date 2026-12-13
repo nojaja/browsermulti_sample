@@ -579,7 +579,7 @@ export function buildWalkSurfaceIndex(
   };
 }
 
-type WalkProject = Pick<MapProject, 'terrainCells' | 'nodes' | 'edges'> & {
+export type WalkProject = Pick<MapProject, 'terrainCells' | 'nodes' | 'edges'> & {
   spec: Pick<MapProject['spec'], 'chunksX'> & Partial<Pick<MapProject['spec'], 'chunksY' | 'seed' | 'biomes'>>;
   tileRoles?: MapProject['tileRoles'];
 };

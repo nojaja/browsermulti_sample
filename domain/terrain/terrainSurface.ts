@@ -16,7 +16,7 @@ const SUB_HALF_DIAGONAL = (SUB_CELL_METERS * Math.SQRT2) / 2;
 /** 崖とみなす標高差（m） */
 const CLIFF_EPS = 0.05;
 
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 
 /** 道路帯（帯 = 中心線 ± halfWidth、多角形 = 多角形 + margin） */
 export type RoadCorridor =

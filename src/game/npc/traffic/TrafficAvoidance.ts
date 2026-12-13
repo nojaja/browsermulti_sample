@@ -5,6 +5,11 @@ import { findVehicleLowerBoundX } from '../LaneDriving';
 import { angleDiff, chooseNextDirectionAngle, getSameDirectionLaneInfo } from '../RoadNavigation';
 import { applyBrakingStop, isStaticRoadBlockedAt, steerTowards, type TrafficFrameCaches } from './TrafficSteering';
 
+/** 合流先車線の安全確認でサンプリングする前方距離 [m] */
+const MERGE_CHECK_DISTANCES: readonly number[] = [0, 2.5, 5.5];
+/** 経路障害物判定で maxDist の前に走査する固定距離 [m] */
+const PATH_SCAN_FIXED_STEPS: readonly number[] = [2.4, 4.0];
+
 /**
  * NPC車両の障害物回避・迂回・バック制御・道路整列を担当するクラス
  */
@@ -175,13 +180,49 @@ export class TrafficAvoidance {
   ): boolean {
     const cos = Math.cos(headingAngle);
     const sin = Math.sin(headingAngle);
-    for (const d of [0, 2.5, 5.5]) {
+    for (const d of MERGE_CHECK_DISTANCES) {
       const px = laneCenter.x + cos * d;
       const py = laneCenter.y + sin * d;
       if (isStaticRoadBlockedAt(this.world, v, px, py)) return false;
       if (this.findBlockingVehicleNear(v, px, py, 2.2, excludeVehicleId)) return false;
     }
     return true;
+  }
+
+  /**
+   * 経路上の1点に静的障害物または他車両があるかを判定する
+   * @param v - 自車両エンティティ
+   * @param px - 判定X座標
+   * @param py - 判定Y座標
+   * @param excludeVehicleId - 判定から除外する車両ID（任意）
+   * @returns 塞がれていれば障害物判定結果、空いていれば null
+   */
+  private scanPathPoint(
+    v: VehicleActor,
+    px: number,
+    py: number,
+    excludeVehicleId: string | null | undefined,
+  ): ReturnType<TrafficAvoidance['isPathBlocked']> | null {
+    if (isStaticRoadBlockedAt(this.world, v, px, py)) {
+      return {
+        blocked: true,
+        staticOnly: true,
+        occupiedVehicleAhead: false,
+        oppositeOccupiedVehicleAhead: false,
+        oppositeVehicle: null,
+      };
+    }
+    const other = this.findBlockingVehicleNear(v, px, py, 2.0, excludeVehicleId);
+    if (!other) return null;
+    const occupied = other.driverId !== null;
+    const opposite = occupied && Math.abs(angleDiff(other.angle, v.angle)) > Math.PI * 0.6;
+    return {
+      blocked: true,
+      staticOnly: false,
+      occupiedVehicleAhead: occupied,
+      oppositeOccupiedVehicleAhead: opposite,
+      oppositeVehicle: opposite ? other : null,
+    };
   }
 
   /**
@@ -208,31 +249,12 @@ export class TrafficAvoidance {
   } {
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
-    const steps = [2.4, 4.0, maxDist].filter((d) => d <= maxDist + 0.01);
-    for (const d of steps) {
-      const px = v.x + cos * d;
-      const py = v.y + sin * d;
-      if (isStaticRoadBlockedAt(this.world, v, px, py)) {
-        return {
-          blocked: true,
-          staticOnly: true,
-          occupiedVehicleAhead: false,
-          oppositeOccupiedVehicleAhead: false,
-          oppositeVehicle: null,
-        };
-      }
-      const other = this.findBlockingVehicleNear(v, px, py, 2.0, excludeVehicleId);
-      if (other) {
-        const occupied = other.driverId !== null;
-        const opposite = occupied && Math.abs(angleDiff(other.angle, v.angle)) > Math.PI * 0.6;
-        return {
-          blocked: true,
-          staticOnly: false,
-          occupiedVehicleAhead: occupied,
-          oppositeOccupiedVehicleAhead: opposite,
-          oppositeVehicle: opposite ? other : null,
-        };
-      }
+    for (let k = 0; k <= PATH_SCAN_FIXED_STEPS.length; k++) {
+      // 固定の走査距離（2.4m・4.0m）のうち maxDist を超えるものは飛ばし、最後に maxDist を走査する
+      const d = k < PATH_SCAN_FIXED_STEPS.length ? PATH_SCAN_FIXED_STEPS[k] : maxDist;
+      if (d > maxDist + 0.01) continue;
+      const hit = this.scanPathPoint(v, v.x + cos * d, v.y + sin * d, excludeVehicleId);
+      if (hit) return hit;
     }
     return {
       blocked: false,

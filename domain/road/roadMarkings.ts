@@ -15,7 +15,7 @@ import { DECAL_SURFACE_OFFSET } from './roadDecals';
  * 標示の局所座標は x = 運転者の右、y = 前方（交差点の方向）。
  */
 
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 /** 線形 RGB（0〜1） */
 export type LinearRgb = [number, number, number];
 

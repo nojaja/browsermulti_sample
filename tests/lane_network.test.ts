@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateEdgeCenterline } from '../domain/road/centerline';
-import { buildLaneNetwork, type LanePath, lanePointAt } from '../domain/road/laneNetwork';
+import {
+  buildLaneNetwork,
+  isNearLaneBounds,
+  type LanePath,
+  laneBounds,
+  lanePointAt,
+  projectOnLane,
+} from '../domain/road/laneNetwork';
 import { laneBoundaries, laneCenters, laneDashOffsets } from '../domain/road/roadLanes';
 import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
 import type { MapEdge, MapNode } from '../domain/schema/mapSchema';
@@ -235,5 +242,76 @@ describe('停止線は左側通行の進入側に描く', () => {
     const stop = geo.layer3DecalPlacements.find((d) => d.kind === 'stop_line' && d.x > 100 && Math.abs(d.y - 100) < 8);
     expect(stop).toBeDefined();
     expect(stop?.y ?? 0).toBeGreaterThan(100);
+  });
+});
+
+/**
+ * 最適化前と同じ素朴な方法で経路上の最寄り点を求める（等価性検証の基準）
+ * @param path - 経路
+ * @param x - X
+ * @param y - Y
+ * @returns 弧長と距離
+ */
+function naiveProject(path: LanePath, x: number, y: number): { s: number; dist: number } {
+  let best = { s: 0, dist: Infinity };
+  for (let i = 0; i + 1 < path.points.length; i++) {
+    const [a, b] = [path.points[i], path.points[i + 1]];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2)) : 0;
+    const hit = { s: path.cum[i] + t * Math.sqrt(len2), dist: Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t)) };
+    if (hit.dist < best.dist) best = hit;
+  }
+  return best;
+}
+
+describe('経路への射影と外接矩形による粗い除外（前方車両探索の高速化）', () => {
+  const net = buildLaneNetwork(CROSS_NODES, CROSS_EDGES);
+  const paths = [...net.paths.values()];
+  const samples: Array<[number, number]> = [];
+  for (let x = 30; x <= 170; x += 3.7) for (let y = 30; y <= 170; y += 4.1) samples.push([x, y]);
+
+  it('projectOnLane は全経路・全標本点で素朴な実装と同じ弧長・距離を返す', () => {
+    for (const p of paths) {
+      for (const [x, y] of samples) expect(projectOnLane(p, x, y)).toEqual(naiveProject(p, x, y));
+    }
+  });
+
+  it('外接矩形は経路の全点を含む最小の範囲で、2 回目以降は同じ値を返す', () => {
+    for (const p of paths) {
+      const b = laneBounds(p);
+      expect(b[0]).toBe(Math.min(...p.points.map((q) => q[0])));
+      expect(b[1]).toBe(Math.min(...p.points.map((q) => q[1])));
+      expect(b[2]).toBe(Math.max(...p.points.map((q) => q[0])));
+      expect(b[3]).toBe(Math.max(...p.points.map((q) => q[1])));
+      expect(laneBounds(p)).toBe(b);
+    }
+  });
+
+  it('外接矩形 + margin の外の点は経路から margin より遠い（射影を省いても判定が変わらない）', () => {
+    let outside = 0;
+    for (const p of paths) {
+      for (const [x, y] of samples) {
+        for (const margin of [1.8, 2]) {
+          if (isNearLaneBounds(p, x, y, margin)) continue;
+          outside++;
+          expect(projectOnLane(p, x, y).dist).toBeGreaterThan(margin);
+        }
+      }
+    }
+    expect(outside).toBeGreaterThan(0);
+  });
+
+  it('外接矩形から margin ちょうどの点は範囲内、それを超えると範囲外になる', () => {
+    for (const p of paths) {
+      const b = laneBounds(p);
+      expect(isNearLaneBounds(p, b[0] - 1.8, b[1] - 1.8, 1.8)).toBe(true);
+      expect(isNearLaneBounds(p, b[2] + 1.8, b[3] + 1.8, 1.8)).toBe(true);
+      expect(isNearLaneBounds(p, b[0] - 1.81, b[1], 1.8)).toBe(false);
+      expect(isNearLaneBounds(p, b[0], b[1] - 1.81, 1.8)).toBe(false);
+      expect(isNearLaneBounds(p, b[2] + 1.81, b[3], 1.8)).toBe(false);
+      expect(isNearLaneBounds(p, b[2], b[3] + 1.81, 1.8)).toBe(false);
+    }
   });
 });

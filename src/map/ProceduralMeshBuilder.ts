@@ -60,7 +60,7 @@ export interface GrassSliceOptions {
 }
 
 type Vec3 = [number, number, number];
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 type Rgb = [number, number, number];
 
 const DEFAULT_UV: FaceUvRect = { u0: 0, v0: 0, u1: 1, v1: 1 };

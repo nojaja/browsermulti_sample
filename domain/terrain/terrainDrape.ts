@@ -8,7 +8,7 @@ import { SUB_CELL_METERS, type TerrainSurface } from './terrainSurface';
  * これにより、どの位置でも出力の上面は地形メッシュから offset だけ上になる。
  */
 
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 /** これより小さい面積（m²）の破片は捨てる */
 const MIN_AREA = 1e-8;
 

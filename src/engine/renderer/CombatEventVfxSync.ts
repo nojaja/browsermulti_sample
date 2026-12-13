@@ -18,7 +18,7 @@ import { isOutOfRenderRange } from './RendererTypes';
  */
 export class CombatEventVfxSync {
   readonly projectileGroup = new THREE.Group();
-  private readonly hazardGroup = new THREE.Group();
+  readonly hazardGroup = new THREE.Group();
   private readonly dynamicPointLights: THREE.PointLight[] = [];
   private readonly flamethrowerEmitTimers = new Map<string, number>();
   private readonly flameOriginTmp = new THREE.Vector3();
@@ -109,7 +109,7 @@ export class CombatEventVfxSync {
    * @param weaponId 武器ID
    * @param explosionRadius 爆発半径
    * @returns 描画色と球体半径
-   * @description 武器種別と爆発有無に応じた弾丸メッシュの色・サイズを返す。
+   * @remarks 武器種別と爆発有無に応じた弾丸メッシュの色・サイズを返す。
    */
   private resolveProjectileStyle(weaponId: string, explosionRadius: number): { color: number; radius: number } {
     if (weaponId === 'electro_gun') {
@@ -131,7 +131,7 @@ export class CombatEventVfxSync {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 飛翔中の全弾丸を現在の座標・高度で再配置し、ロケット弾は専用VFXシステムへ同期する。
+   * @remarks 飛翔中の全弾丸を現在の座標・高度で再配置し、ロケット弾は専用VFXシステムへ同期する。
    */
   syncProjectiles(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
     const rocketSamples = this.rocketSamplesBuf;
@@ -211,7 +211,7 @@ export class CombatEventVfxSync {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 設置されたオイル溜まりや地雷を InstancedMesh により最大2ドローコール・範囲外カリング付きで同期する。
+   * @remarks 設置されたオイル溜まりや地雷を InstancedMesh により最大2ドローコール・範囲外カリング付きで同期する。
    */
   syncHazards(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     let oilCount = 0;
@@ -248,7 +248,7 @@ export class CombatEventVfxSync {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description フレーム内に発生した各種戦闘VFX・デカール・動的ライトを発行する。
+   * @remarks フレーム内に発生した各種戦闘VFX・デカール・動的ライトを発行する。
    */
   syncCombatEvents(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
     this.syncExplosionEvents(world, camX, camY, hasCam);
@@ -262,7 +262,7 @@ export class CombatEventVfxSync {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 爆発発生時の焦げ跡デカール・爆風VFX・瞬間ポイントライトを発行する。
+   * @remarks 爆発発生時の焦げ跡デカール・爆風VFX・瞬間ポイントライトを発行する。
    */
   private syncExplosionEvents(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     for (const exp of world.recentExplosions) {
@@ -390,7 +390,7 @@ export class CombatEventVfxSync {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 素手以外の発砲イベントに対してプロシージャルマズルフラッシュと瞬間ライトを生成する。
+   * @remarks 素手以外の発砲イベントに対してプロシージャルマズルフラッシュと瞬間ライトを生成する。
    */
   private syncShotMuzzleEvents(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     for (const shot of world.recentShots) {
@@ -492,7 +492,7 @@ export class CombatEventVfxSync {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 射撃タイマーが残存するプレイヤーの銃口から毎フレーム高密度な炎パーティクルを放射する。
+   * @remarks 射撃タイマーが残存するプレイヤーの銃口から毎フレーム高密度な炎パーティクルを放射する。
    */
   syncFlamethrowerStream(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
     for (const [playerId, remaining] of this.flamethrowerEmitTimers.entries()) {
@@ -548,7 +548,7 @@ export class CombatEventVfxSync {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 出血・血溜まり・放水・延焼炎・電撃アーク・壁面火花を各VFXシステムへ発行する。
+   * @remarks 出血・血溜まり・放水・延焼炎・電撃アーク・壁面火花を各VFXシステムへ発行する。
    */
   private syncBloodAndEnvEvents(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
     this.emitBloodAndWaterEvents(world, camX, camY, hasCam);

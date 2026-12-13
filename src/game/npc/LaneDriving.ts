@@ -1,5 +1,11 @@
 import { closureAheadStart, isLaneRangeClosed } from '../../../domain/road/constructionSites';
-import { type LaneNetwork, type LanePath, lanePointAt, projectOnLane } from '../../../domain/road/laneNetwork';
+import {
+  isNearLaneBounds,
+  type LaneNetwork,
+  type LanePath,
+  lanePointAt,
+  projectOnLane,
+} from '../../../domain/road/laneNetwork';
 import type { TrafficLightZone } from '../../map/MapData';
 import { VEHICLES } from '../constants';
 import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
@@ -31,6 +37,10 @@ const NO_OVERTAKE_BEFORE_STOP = 25;
 /** 車線変更先の空きを確かめる範囲（後ろ・前）[m] */
 const LANE_CHANGE_CLEAR_BEHIND = 8;
 const LANE_CHANGE_CLEAR_AHEAD = 10;
+/** 前の車が自車の経路（次の経路）上にいるとみなす経路からの距離 [m] */
+const AHEAD_LANE_HIT_DIST = 1.8;
+/** 車線変更先を塞いでいるとみなす経路からの距離 [m] */
+const LANE_BLOCK_HIT_DIST = 2;
 /** 工事で塞いだ区間へ車線変更しないよう、移る先の車線の前方を見る距離 [m] */
 const CLOSURE_CLEAR_AHEAD = 30;
 /** 曲がるときの速度（巡航速度の倍率・最低値 [m/s]） */
@@ -466,8 +476,11 @@ export class LaneDriver {
    * @returns 塞いでいれば true
    */
   private isVehicleBlockingLane(lane: LanePath, s: number, other: VehicleActor): boolean {
+    if (!isNearLaneBounds(lane, other.x, other.y, LANE_BLOCK_HIT_DIST)) return false;
     const hit = projectOnLane(lane, other.x, other.y);
-    return hit.dist < 2 && hit.s - s > -LANE_CHANGE_CLEAR_BEHIND && hit.s - s < LANE_CHANGE_CLEAR_AHEAD;
+    return (
+      hit.dist < LANE_BLOCK_HIT_DIST && hit.s - s > -LANE_CHANGE_CLEAR_BEHIND && hit.s - s < LANE_CHANGE_CLEAR_AHEAD
+    );
   }
 
   /**
@@ -487,11 +500,14 @@ export class LaneDriver {
     myHalf: number,
   ): number {
     const half = myHalf + VEHICLES[o.category].lengthMeters / 2;
-    const hit = projectOnLane(path, o.x, o.y);
-    if (hit.dist < 1.8 && hit.s > s) return hit.s - s - half;
-    if (!next) return Infinity;
+    // 外接矩形の外（経路から 1.8m 超）なら射影を省く。判定結果は射影した場合と同じ
+    if (isNearLaneBounds(path, o.x, o.y, AHEAD_LANE_HIT_DIST)) {
+      const hit = projectOnLane(path, o.x, o.y);
+      if (hit.dist < AHEAD_LANE_HIT_DIST && hit.s > s) return hit.s - s - half;
+    }
+    if (!next || !isNearLaneBounds(next, o.x, o.y, AHEAD_LANE_HIT_DIST)) return Infinity;
     const h2 = projectOnLane(next, o.x, o.y);
-    return h2.dist < 1.8 ? path.length - s + h2.s - half : Infinity;
+    return h2.dist < AHEAD_LANE_HIT_DIST ? path.length - s + h2.s - half : Infinity;
   }
 
   /**

@@ -31,7 +31,7 @@ const ROAD_CLEARANCE_HALF_METERS: Record<RoadProfileId, number> = {
 };
 
 type Grid<T> = T[][];
-type RoadNormal = { nx: number; ny: number };
+export type RoadNormal = { nx: number; ny: number };
 type CandidateBlock = { bx: number; by: number; priority: number };
 
 /**

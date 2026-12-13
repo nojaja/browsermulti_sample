@@ -313,7 +313,7 @@ export class CameraController {
    * @param isDead 死亡状態フラグ
    * @param airHeight 地面からの空中高度 [m]
    * @returns 目標X・Y座標および高度
-   * @description 死亡状態・搭乗状態・速度・空中高度に応じた先読みオフセットとズーム高度を算出する。
+   * @remarks 死亡状態・搭乗状態・速度・空中高度に応じた先読みオフセットとズーム高度を算出する。
    */
   private computeDesiredTarget(
     targetX: number,
@@ -350,7 +350,7 @@ export class CameraController {
    * カメラシェイクオフセット更新
    * @param dt 経過時間（秒）
    * @returns X・Y方向のシェイクオフセット
-   * @description 減衰タイマーに基づきカメラ振動の現在オフセットを算出する。
+   * @remarks 減衰タイマーに基づきカメラ振動の現在オフセットを算出する。
    */
   private advanceShake(dt: number): { shakeOffsetX: number; shakeOffsetY: number } {
     if (this.shakeTimer <= 0) {

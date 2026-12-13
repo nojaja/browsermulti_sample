@@ -152,12 +152,24 @@ export function lanePointAt(path: Pick<LanePath, 'points' | 'cum' | 'length'>, s
  * @returns 弧長と距離
  */
 export function projectOnLane(path: LanePath, x: number, y: number): { s: number; dist: number } {
-  let best = { s: 0, dist: Infinity };
-  for (let i = 0; i + 1 < path.points.length; i++) {
-    const hit = projectOnSegment(path, i, x, y);
-    if (hit.dist < best.dist) best = hit;
+  // 区間ごとの結果オブジェクト・分割代入配列を作らずに最寄り区間を求める（毎フレーム全車両から呼ばれるホットパス）
+  const pts = path.points;
+  let bestS = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2)) : 0;
+    const dist = Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t));
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestS = path.cum[i] + t * Math.sqrt(len2);
+    }
   }
-  return best;
+  return { s: bestS, dist: bestDist };
 }
 
 /**
@@ -169,12 +181,49 @@ export function projectOnLane(path: LanePath, x: number, y: number): { s: number
  * @returns 弧長と距離
  */
 function projectOnSegment(path: LanePath, i: number, x: number, y: number): { s: number; dist: number } {
-  const [a, b] = [path.points[i], path.points[i + 1]];
+  const a = path.points[i];
+  const b = path.points[i + 1];
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const len2 = dx * dx + dy * dy;
   const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2)) : 0;
   return { s: path.cum[i] + t * Math.sqrt(len2), dist: Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t)) };
+}
+
+/** 経路ごとの折れ線の外接矩形 [minX, minY, maxX, maxY]（経路は生成後に変更されないため一度だけ求める） */
+const laneBoundsCache = new WeakMap<LanePath, Float64Array>();
+
+/**
+ * 経路の折れ線の外接矩形
+ * @param path 経路
+ * @returns [minX, minY, maxX, maxY]
+ */
+export function laneBounds(path: LanePath): Float64Array {
+  let b = laneBoundsCache.get(path);
+  if (b) return b;
+  b = new Float64Array([Infinity, Infinity, -Infinity, -Infinity]);
+  for (const p of path.points) {
+    if (p[0] < b[0]) b[0] = p[0];
+    if (p[1] < b[1]) b[1] = p[1];
+    if (p[0] > b[2]) b[2] = p[0];
+    if (p[1] > b[3]) b[3] = p[1];
+  }
+  laneBoundsCache.set(path, b);
+  return b;
+}
+
+/**
+ * 点が経路の外接矩形を margin だけ広げた範囲内にあるか（projectOnLane の前の粗い除外）
+ * 範囲外なら経路までの距離は必ず margin より大きいので、`projectOnLane(...).dist < margin` は false になる。
+ * @param path 経路
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @param margin 広げる幅 [m]
+ * @returns 範囲内なら true
+ */
+export function isNearLaneBounds(path: LanePath, x: number, y: number, margin: number): boolean {
+  const b = laneBounds(path);
+  return x >= b[0] - margin && y >= b[1] - margin && x <= b[2] + margin && y <= b[3] + margin;
 }
 
 /**
@@ -608,7 +657,7 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
   };
 }
 
-type LaneProject = Pick<MapProject, 'nodes' | 'edges'>;
+export type LaneProject = Pick<MapProject, 'nodes' | 'edges'>;
 const cache = new WeakMap<object, { nodes: MapNode[]; edges: MapEdge[]; net: LaneNetwork }>();
 
 /**
