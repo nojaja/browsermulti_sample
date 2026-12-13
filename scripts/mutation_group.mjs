@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // package.json の test:mutation グループスクリプト（test:mutation / test:mutation:game / test:mutation:map）を
 // 重複呼び出しなしで定義順に実行するランナー。
 //

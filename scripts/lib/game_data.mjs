@@ -75,11 +75,16 @@ export function aggregateGameData(srcRoot) {
 /**
  * 集約結果の書き出し
  * @param {ReturnType<typeof aggregateGameData>} data 集約結果
- * @param {string} outDir 出力ディレクトリ（src/game/data）
+ * @param {string} outDir 出力ディレクトリ（src/game-app/game/data）
+ * @returns {string[]} 書き出したファイルパスの配列
  */
 export function writeGameData(data, outDir) {
   fs.mkdirSync(outDir, { recursive: true });
+  const writtenFiles = [];
   for (const [name, value] of Object.entries(data)) {
-    fs.writeFileSync(path.join(outDir, `${name}.json`), `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+    const filePath = path.join(outDir, `${name}.json`);
+    fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+    writtenFiles.push(filePath);
   }
+  return writtenFiles;
 }
