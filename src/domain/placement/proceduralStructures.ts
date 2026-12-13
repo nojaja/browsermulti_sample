@@ -191,6 +191,14 @@ interface ChunkGridContext {
 export interface ProceduralEnvironmentOptions {
   /** 草パッチ・広場/公園パッド・Dual-Grid 水際・擁壁などの視覚専用要素を生成するか (既定: true) */
   includeVisualDetails?: boolean;
+  /** 生成対象とするチャンクキー（`"cx,cy"`）のフィルタ。省略時は全チャンクを生成する */
+  chunkKeysFilter?: Set<string>;
+  /** 事前計算済みの地形サーフェス（チャンク増分生成時の再計算回避用） */
+  cachedSurface?: ReturnType<typeof getProjectTerrainSurface>;
+  /** 事前計算済みの道路マスク（チャンク増分生成時の再計算回避用） */
+  cachedCarriagewayMask?: ReturnType<typeof buildGroundCarriagewayMask>;
+  /** 増分チャンク生成時に全体走査の擁壁・水際セル生成をスキップするか */
+  skipGlobalWaterAndWalls?: boolean;
 }
 
 type Vec2 = [number, number];
@@ -257,14 +265,24 @@ function createEmptySurfaceGrid(project: MapProject): SurfaceKind[][] {
  * @param nodeMap ノード辞書
  * @param out 出力先
  */
+/**
+ * 全チャンクの環境構造物を生成する
+ * @param project マッププロジェクト
+ * @param surface 地形サーフェス
+ * @param nodeMap ノード辞書
+ * @param out 出力アキュムレータ
+ * @param chunkKeysFilter 対象チャンクキーフィルタ
+ */
 function populateAllChunks(
   project: MapProject,
   surface: ReturnType<typeof getProjectTerrainSurface> | undefined,
   nodeMap: Map<string, MapNode>,
   out: EnvOutputAccumulator,
+  chunkKeysFilter?: Set<string>,
 ): void {
   for (let cy = 0; cy < project.spec.chunksY; cy++) {
     for (let cx = 0; cx < project.spec.chunksX; cx++) {
+      if (chunkKeysFilter && !chunkKeysFilter.has(`${cx},${cy}`)) continue;
       populateChunk(project, surface, nodeMap, cx, cy, out);
     }
   }
@@ -3176,13 +3194,17 @@ export function buildProceduralEnvironment(
   options?: ProceduralEnvironmentOptions,
 ): ProceduralEnvironmentResult {
   const includeVisualDetails = options?.includeVisualDetails ?? true;
-  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
+  const surface =
+    options?.cachedSurface ?? (project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined);
   const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
   const precomputed = project.precomputed;
+  const skipGlobal = Boolean(options?.skipGlobalWaterAndWalls);
   const out: EnvOutputAccumulator = {
     includeVisualDetails,
     roadSegments: precomputed?.roadSegments ?? collectRoadSegments(project, nodeMap),
-    carriagewayMask: includeVisualDetails ? buildGroundCarriagewayMask(project, surface) : undefined,
+    carriagewayMask:
+      options?.cachedCarriagewayMask ??
+      (includeVisualDetails ? buildGroundCarriagewayMask(project, surface) : undefined),
     buildings: [],
     parkPads: [],
     plazaPads: [],
@@ -3191,12 +3213,12 @@ export function buildProceduralEnvironment(
     dualWaterCells: precomputed?.dualWaterCells ? precomputed.dualWaterCells.slice() : [],
     grassClumps: [],
     parkTrees: [],
-    retainingWalls: includeVisualDetails ? collectRetainingWalls(project, surface) : [],
+    retainingWalls: includeVisualDetails && !skipGlobal ? collectRetainingWalls(project, surface) : [],
     surfaceGrid: includeVisualDetails ? createEmptySurfaceGrid(project) : null,
   };
 
-  populateAllChunks(project, surface, nodeMap, out);
-  if (!precomputed?.dualWaterCells) {
+  populateAllChunks(project, surface, nodeMap, out, options?.chunkKeysFilter);
+  if (!precomputed?.dualWaterCells && !skipGlobal) {
     collectDualWaterCells(project, surface, out);
   }
   // 判定用の全体格子は結果に含めない

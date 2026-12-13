@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildProceduralEnvironment, buildTerrainChunkMeshVertices } from '../domain/index';
 import { collectCrowRoostCandidates, collectGapRoosts, createCrowPerchFn } from '../domain/placement/crowRoosts';
 import {
   buildingShadowCasters,
@@ -177,6 +178,24 @@ export interface PopulateV3SceneOptions {
   nightLights?: boolean;
   /** 道路沿いの街灯（visual_update_daytime_tokyo_spec §10.8。地形セルのあるマップだけ。省略時は置かない） */
   streetLights?: boolean;
+  /** 構築対象とするチャンクキー（`"cx,cy"`）のフィルタ。省略時は全チャンクを構築する */
+  chunkKeysFilter?: Set<string>;
+  /** ワールド境界壁の生成をスキップするか（増分チャンク追加時は true） */
+  skipWorldBorder?: boolean;
+  /** 増分チャンクストリーミング用の不変データキャッシュを構築するか */
+  enableStreamCache?: boolean;
+}
+
+/** 増分チャンクロード時に道路・影・アセットを再計算せず使い回すためのキャッシュ */
+export interface V3StreamSceneCache {
+  surface?: TerrainSurface;
+  groundAt: GroundHeightFn;
+  shadowField: ShadowField;
+  assets: ChunkEnvAssets;
+  streetDressing?: StreetDressingPlan;
+  tactile?: TactileTile[];
+  streetLights: StreetLightPlacement[];
+  standbyRoadObjects: Map<string, THREE.Object3D[]>;
 }
 
 type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
@@ -295,6 +314,7 @@ function addTerrainMeshes(
     const terrainMesh = new THREE.Mesh(tGeo, terrainMat);
     terrainMesh.name = 'terrainMesh';
     terrainMesh.userData.noOcclusion = true;
+    terrainMesh.userData.v3TerrainOrEnv = true;
     ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(terrainMesh);
   }
 }
@@ -980,8 +1000,14 @@ const SCENE_BUILD_YIELD_BUDGET_MS = 12;
  * @param state 現在のタイムスライス開始時刻を保持するオブジェクト
  * @param state.sliceStart タイムスライス開始時刻（ms）
  */
-async function maybeYieldToMain(state: { sliceStart: number }): Promise<void> {
-  if (performance.now() - state.sliceStart < SCENE_BUILD_YIELD_BUDGET_MS) return;
+/**
+ * メインスレッドを占有しすぎないよう指定予算を超えたらフレームを譲る
+ * @param state スライス開始時刻状態
+ * @param state.sliceStart スライス開始時刻 (ms)
+ * @param budgetMs 許容スライス時間 (ms)
+ */
+async function maybeYieldToMain(state: { sliceStart: number }, budgetMs = SCENE_BUILD_YIELD_BUDGET_MS): Promise<void> {
+  if (performance.now() - state.sliceStart < budgetMs) return;
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   state.sliceStart = performance.now();
 }
@@ -1004,6 +1030,7 @@ async function maybeYieldToMain(state: { sliceStart: number }): Promise<void> {
  * @param extra.streetDressing のぼり旗・日除けの配置（描かなければ undefined）
  * @param extra.tactile 点字ブロック（地形セルの無いマップは undefined）
  * @param extra.streetLights 道路沿いの街灯
+ * @returns 構築に使用した共有アセット一式
  */
 async function addProceduralEnvironment(
   worldGroup: THREE.Group,
@@ -1022,7 +1049,7 @@ async function addProceduralEnvironment(
     tactile?: TactileTile[];
     streetLights?: StreetLightPlacement[];
   } = {},
-): Promise<void> {
+): Promise<ChunkEnvAssets> {
   const { surface } = extra;
   const { meta, tex } = await loadBuildingAtlas();
   const windUniform = { value: 0 };
@@ -1043,10 +1070,15 @@ async function addProceduralEnvironment(
   const buckets = splitEnvByChunk(env, extra.streetDressing, extra.tactile, extra.streetLights);
   for (const bucket of buckets.values()) {
     const entry = ensureChunkEntry(chunkEntries, worldGroup, bucket.cx, bucket.cy);
+    const prevLen = entry.group.children.length;
     buildChunkEnvGroup(bucket, assets, entry);
+    for (let i = prevLen; i < entry.group.children.length; i++) {
+      entry.group.children[i].userData.v3TerrainOrEnv = true;
+    }
     await maybeYieldToMain(sliceState);
   }
   worldGroup.userData.gpuWindUniform = windUniform;
+  return assets;
 }
 
 /**
@@ -1263,7 +1295,7 @@ export async function populateV3SceneGroup(
   }
   const sliceState = { sliceStart: performance.now() };
   const chunkEntries = new Map<string, V3ChunkRenderEntry>();
-  const desc = buildPreviewSceneDescriptor(project);
+  const desc = buildPreviewSceneDescriptor(project, options.chunkKeysFilter);
   await maybeYieldToMain(sliceState);
   addTerrainMeshes(worldGroup, desc.terrainVertices, project.spec.chunksX, chunkEntries);
   await maybeYieldToMain(sliceState);
@@ -1280,14 +1312,15 @@ export async function populateV3SceneGroup(
   // 高架下の車両・人物を暗くする判定（visual_update_daytime_tokyo_spec §7.5）
   worldGroup.userData.underDeckField = createUnderDeckField(desc.viaductDecks);
   await maybeYieldToMain(sliceState);
-  await addProceduralEnvironment(
+  const envExtra = proceduralEnvExtra(project, options, groundAt, streetLights);
+  const envAssets = await addProceduralEnvironment(
     worldGroup,
     desc.proceduralEnv,
     groundAt,
     shadowField,
     chunkEntries,
     sliceState,
-    proceduralEnvExtra(project, options, groundAt, streetLights),
+    envExtra,
   );
   addSceneLights(worldGroup, project, desc.proceduralEnv.buildings, groundAt, options, streetLights);
   if (options.crowRoosts) {
@@ -1299,8 +1332,222 @@ export async function populateV3SceneGroup(
   if (options.includePickupMarkers) addPickupMarkers(worldGroup, desc.pickupMarkers);
   addTrafficSignals(worldGroup, project, groundAt, chunkEntries);
   // 工事現場のカラーコーン・バリケードは車両で吹き飛ばせる配置物として KnockablePropRenderer が描く
-  addWorldBorderWalls(worldGroup, project);
+  if (!options.skipWorldBorder) {
+    addWorldBorderWalls(worldGroup, project);
+  }
+  const standbyRoadObjects = new Map<string, THREE.Object3D[]>();
+  pruneOutOfFilterChunks(
+    worldGroup,
+    chunkEntries,
+    options.chunkKeysFilter,
+    options.enableStreamCache ? standbyRoadObjects : undefined,
+  );
+  if (options.enableStreamCache) {
+    worldGroup.userData.v3StreamCache = {
+      surface: envExtra?.surface,
+      groundAt,
+      shadowField,
+      assets: envAssets,
+      streetDressing: envExtra?.streetDressing,
+      tactile: envExtra?.tactile,
+      streetLights,
+      standbyRoadObjects,
+    } satisfies V3StreamSceneCache;
+  }
   worldGroup.userData.v3ChunkEntries = Array.from(chunkEntries.values());
+}
+
+/**
+ * チャンクエントリから再利用可能な道路・信号オブジェクトを待機マップへ退避する
+ * @param entry チャンクエントリ
+ * @param standbyRoadObjects 退避先マップ
+ */
+function stashReusableRoadObjects(entry: V3ChunkRenderEntry, standbyRoadObjects?: Map<string, THREE.Object3D[]>): void {
+  if (!standbyRoadObjects) return;
+  const key = `${entry.cx},${entry.cy}`;
+  const reusable: THREE.Object3D[] = [];
+  for (const child of [...entry.group.children]) {
+    if (child.userData.v3TerrainOrEnv !== true) {
+      entry.group.remove(child);
+      reusable.push(child);
+    }
+  }
+  if (reusable.length > 0) {
+    standbyRoadObjects.set(key, reusable);
+  }
+}
+
+/**
+ * フィルタ対象外のチャンクエントリをワールドグループから取り除きジオメトリを解放する
+ * @param worldGroup ワールドグループ
+ * @param chunkEntries チャンクエントリ辞書
+ * @param filter 許可するチャンクキー集合
+ * @param standbyRoadObjects ストリーミング再利用時に道路メッシュを退避する先
+ */
+function pruneOutOfFilterChunks(
+  worldGroup: THREE.Group,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+  filter?: Set<string>,
+  standbyRoadObjects?: Map<string, THREE.Object3D[]>,
+): void {
+  if (!filter) return;
+  for (const [key, entry] of chunkEntries) {
+    if (filter.has(key)) continue;
+    worldGroup.remove(entry.group);
+    disposeV3ChunkEntry(entry, standbyRoadObjects);
+    chunkEntries.delete(key);
+  }
+}
+
+/**
+ * チャンクエントリ配下のジオメトリを解放する（再利用可能な道路系オブジェクトは除外可）
+ * @param entry 解放対象のチャンクエントリ
+ * @param standbyRoadObjects 道路メッシュを退避する場合はそのマップ
+ */
+export function disposeV3ChunkEntry(
+  entry: V3ChunkRenderEntry,
+  standbyRoadObjects?: Map<string, THREE.Object3D[]>,
+): void {
+  stashReusableRoadObjects(entry, standbyRoadObjects);
+  entry.group.traverse((obj) => {
+    const mesh = obj as { geometry?: { dispose?: () => void } };
+    if (mesh.geometry && typeof mesh.geometry.dispose === 'function') {
+      mesh.geometry.dispose();
+    }
+  });
+}
+
+/** 増分チャンクロード用のフレーム予算 (ms) */
+const STREAM_YIELD_BUDGET_MS = 3;
+
+/**
+ * キャッシュを利用して1チャンク分の地形・環境・道路メッシュを非ブロッキング構築する
+ * @param worldGroup 追加先ワールドグループ
+ * @param cache 事前構築済みキャッシュ
+ * @param project 対象プロジェクト
+ * @param key チャンクキー (`"cx,cy"`)
+ * @param entries チャンクエントリ辞書
+ * @param sliceState スライス状態
+ * @param sliceState.sliceStart スライス開始時刻 (ms)
+ * @returns 構築されたチャンクエントリ
+ */
+async function buildSingleChunkFromCache(
+  worldGroup: THREE.Group,
+  cache: V3StreamSceneCache,
+  project: MapProject,
+  key: string,
+  entries: Map<string, V3ChunkRenderEntry>,
+  sliceState: { sliceStart: number },
+): Promise<V3ChunkRenderEntry> {
+  const [cxStr, cyStr] = key.split(',');
+  const cx = Number(cxStr);
+  const cy = Number(cyStr);
+  const entry = ensureChunkEntry(entries, worldGroup, cx, cy);
+
+  if (project.terrainCells.length > 0) {
+    const verts = buildTerrainChunkMeshVertices(project, cx, cy, cache.surface);
+    if (verts.length > 0) {
+      const singleArr = new Array<Float32Array>(project.spec.chunksX * project.spec.chunksY).fill(new Float32Array(0));
+      const idx = cy * project.spec.chunksX + cx;
+      if (idx >= 0 && idx < singleArr.length) singleArr[idx] = verts;
+      addTerrainMeshes(worldGroup, singleArr, project.spec.chunksX, entries);
+    }
+  }
+  await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
+
+  const env = buildProceduralEnvironment(project, {
+    chunkKeysFilter: new Set([key]),
+    cachedSurface: cache.surface,
+    skipGlobalWaterAndWalls: true,
+  });
+  await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
+  const bucket = splitEnvByChunk(env, cache.streetDressing, cache.tactile, cache.streetLights).get(key);
+  if (bucket) buildChunkEnvGroup(bucket, cache.assets, entry);
+  for (const child of entry.group.children) {
+    child.userData.v3TerrainOrEnv = true;
+  }
+
+  for (const obj of cache.standbyRoadObjects.get(key) ?? []) {
+    entry.group.add(obj);
+  }
+  cache.standbyRoadObjects.delete(key);
+  return entry;
+}
+
+/**
+ * キャッシュ済みの道路・影・アセットを再利用し、1チャンク分だけを非ブロッキング構築して追加する
+ * @param worldGroup 追加先ワールドグループ
+ * @param cache 事前構築済みキャッシュ
+ * @param project 対象チャンクを含むプロジェクト
+ * @param targetChunkKeys 追加対象チャンクキー集合
+ * @returns 新規追加されたチャンクエントリ配列
+ */
+async function appendChunksUsingStreamCache(
+  worldGroup: THREE.Group,
+  cache: V3StreamSceneCache,
+  project: MapProject,
+  targetChunkKeys: Set<string>,
+): Promise<V3ChunkRenderEntry[]> {
+  const existing = (worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[] | undefined) ?? [];
+  const existingKeys = new Set(existing.map((e) => `${e.cx},${e.cy}`));
+  const entries = new Map<string, V3ChunkRenderEntry>();
+  const sliceState = { sliceStart: performance.now() };
+  const added: V3ChunkRenderEntry[] = [];
+
+  for (const key of targetChunkKeys) {
+    if (existingKeys.has(key)) continue;
+    const entry = await buildSingleChunkFromCache(worldGroup, cache, project, key, entries, sliceState);
+    existing.push(entry);
+    added.push(entry);
+    await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
+  }
+
+  worldGroup.userData.v3ChunkEntries = existing;
+  return added;
+}
+
+/**
+ * 既存のワールドグループへ指定チャンク群の 3D メッシュを増分追加する（OPFS ストリーミング用）
+ * @param worldGroup 追加先のワールドグループ
+ * @param project 対象チャンクを含む（部分的）マッププロジェクト
+ * @param targetChunkKeys 追加対象チャンクキー（`"cx,cy"`）
+ * @param options シーン構築オプション
+ * @returns 新規に追加されたチャンクエントリ配列
+ */
+export async function appendV3SceneChunks(
+  worldGroup: THREE.Group,
+  project: MapProject,
+  targetChunkKeys: Set<string>,
+  options: PopulateV3SceneOptions = {},
+): Promise<V3ChunkRenderEntry[]> {
+  if (targetChunkKeys.size === 0) return [];
+  const cache = worldGroup.userData.v3StreamCache as V3StreamSceneCache | undefined;
+  if (cache) {
+    return appendChunksUsingStreamCache(worldGroup, cache, project, targetChunkKeys);
+  }
+  const tempGroup = new THREE.Group();
+  await populateV3SceneGroup(tempGroup, project, {
+    ...options,
+    chunkKeysFilter: targetChunkKeys,
+    skipWorldBorder: true,
+  });
+  const built = (tempGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[] | undefined) ?? [];
+  const existing = (worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[] | undefined) ?? [];
+  const existingKeys = new Set(existing.map((e) => `${e.cx},${e.cy}`));
+  const added: V3ChunkRenderEntry[] = [];
+  for (const entry of built) {
+    const key = `${entry.cx},${entry.cy}`;
+    if (existingKeys.has(key)) {
+      disposeV3ChunkEntry(entry);
+      continue;
+    }
+    tempGroup.remove(entry.group);
+    worldGroup.add(entry.group);
+    existing.push(entry);
+    added.push(entry);
+  }
+  worldGroup.userData.v3ChunkEntries = existing;
+  return added;
 }
 
 /**

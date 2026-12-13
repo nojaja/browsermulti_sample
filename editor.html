@@ -209,8 +209,13 @@
       <button id="btn-load-draft">ドラフト読込 (IDB)</button>
       <button id="btn-export-json">JSON 保存</button>
       <button id="btn-import-json">JSON 読込</button>
+      <button id="btn-save-opfs">OPFS保存</button>
+      <select id="opfs-map-select">
+        <option value="">OPFSマップ一覧 (0件)...</option>
+      </select>
+      <button id="btn-opfs-manager">OPFS管理</button>
       <select id="preset-v3-select">
-        <option value="">v3変換済マップを開く...</option>
+        <option value="">配布マップ(v4)を開く...</option>
         <option value="shibuya">shibuya (渋谷)</option>
         <option value="shinjuku">shinjuku (新宿)</option>
         <option value="tokyo">tokyo (東京・皇居)</option>
@@ -352,5 +357,18 @@
       <span id="status-info">Ready</span>
     </div>
     <script type="module" src="/src/editor/main.ts"></script>
+    <div id="opfs-modal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.75);z-index:50;align-items:center;justify-content:center;">
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:16px;width:540px;max-width:92vw;max-height:80vh;display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:14px;">OPFS 保存マップ一覧</strong>
+          <button id="btn-opfs-close">閉じる</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="opfs-save-id" type="text" placeholder="保存マップID (空欄時は現在のID)" style="flex:1;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:6px 8px;font-size:12px;" />
+          <button id="btn-opfs-save-as" class="primary">OPFSへ保存</button>
+        </div>
+        <div id="opfs-map-list" style="overflow-y:auto;max-height:360px;display:flex;flex-direction:column;gap:6px;font-size:12px;"></div>
+      </div>
+    </div>
   </body>
 </html>
