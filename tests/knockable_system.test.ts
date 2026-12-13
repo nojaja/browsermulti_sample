@@ -1,13 +1,13 @@
 import type { InstancedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
-import { getProjectStreetFront } from '../domain/placement/streetFront';
-import { createKnockableProp } from '../domain/props/knockableProps';
+import { getProjectStreetFront } from '../src/domain/placement/streetFront';
+import { createKnockableProp } from '../src/domain/props/knockableProps';
 import {
   buildMapKnockables,
   KNOCKABLE_RESET_SEC,
   KnockablePropSystem,
   type KnockingVehicle,
-} from '../src/game/KnockablePropSystem';
+} from '../src/game-app/game/KnockablePropSystem';
 import { readTestMapProject } from './helpers/testMaps';
 
 /**
@@ -86,8 +86,8 @@ describe('吹き飛ばせる配置物の当たり（各クライアントで計�
 
   it('ゲームの進行に影響しない: ワールドの人の当たりを止めず、同期の内容にも入らない', async () => {
     const [{ WorldState }, { buildWorldSyncPayload }] = await Promise.all([
-      import('../src/game/WorldState'),
-      import('../src/net/PeerSync'),
+      import('../src/game-app/game/WorldState'),
+      import('../src/game-app/net/PeerSync'),
     ]);
     const project = readTestMapProject('shibuya');
     const world = new WorldState(
@@ -107,7 +107,7 @@ describe('吹き飛ばせる配置物の描画', () => {
   it('種類ごとに 1 つの InstancedMesh で描き、行列は動いた配置物だけ書き直す', async () => {
     const [THREE, { KnockablePropRenderer }] = await Promise.all([
       import('three'),
-      import('../src/engine/KnockablePropRenderer'),
+      import('../src/game-app/engine/world/KnockablePropRenderer'),
     ]);
     const props = [
       createKnockableProp(0, 'cone', 10, 20, 0),

@@ -17,4 +17,5 @@ src/game/data/vehicles.json
 src/game/data/weapons.json
 src/game/data/game.json
 src/game/data/npc.json
-docs/artifacts/
+docs/artifacts/*
+!docs/artifacts/README.md

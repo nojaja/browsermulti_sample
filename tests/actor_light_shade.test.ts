@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createShadowField, IN_SHADOW_BRIGHTNESS } from '../domain/placement/projectedShadow';
-import { UNDER_VIADUCT_BRIGHTNESS, type UnderDeckField } from '../domain/road/viaductShade';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
+import { createShadowField, IN_SHADOW_BRIGHTNESS } from '../src/domain/placement/projectedShadow';
+import { UNDER_VIADUCT_BRIGHTNESS, type UnderDeckField } from '../src/domain/road/viaductShade';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
 
 /**
  * テスト用ワールド

@@ -1,11 +1,11 @@
 ﻿// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CameraController } from '../src/engine/CameraController';
-import { MolotovVfxManager } from '../src/engine/MolotovVfx';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { CameraController } from '../src/game-app/engine/camera/CameraController';
+import { MolotovVfxManager } from '../src/game-app/engine/vfx/MolotovVfx';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 
 describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () => {
   it('飛翔中の火炎瓶に対してボトル＋導火線メッシュと接地ドロップシャドウ、炎トレイルを生成・回転・解放する', () => {

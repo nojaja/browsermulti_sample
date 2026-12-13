@@ -5,9 +5,9 @@ import {
   evaluateTerrainElevation,
   getProjectTerrainSurface,
   resolveWorldObjects,
-} from '../../domain/index';
-import { type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../domain/schema/mapSchema';
-import { MapEditorStore } from '../../editor/MapEditorStore';
+} from '../../src/domain/index';
+import { type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../src/domain/schema/mapSchema';
+import { MapEditorStore } from '../../src/editor/MapEditorStore';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 
 /**
@@ -169,8 +169,8 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
 
   it('7. スポーン位置が建物タイル上に生成されず、v3 地形の連続標高とスロープ通行判定が機能する', async () => {
     const { compileV3ProjectToCityMap } = await import('../../src/map/V3RuntimeBridge');
-    const { getProjectTerrainSurface } = await import('../../domain/road/roadCorridor');
-    const { MapCollisionQuery } = await import('../../src/game/systems/MapCollisionQuery');
+    const { getProjectTerrainSurface } = await import('../../src/domain/road/roadCorridor');
+    const { MapCollisionQuery } = await import('../../src/game-app/game/systems/MapCollisionQuery');
     const { TileType } = await import('../../src/map/MapTypes');
 
     const project = createUnifiedTestProject();
@@ -207,7 +207,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
   });
 
   it('8. 直線道路のground標高追従・viaduct(+10m)追従・custom高さ指定のトンネル/崖自動判別が動作する', async () => {
-    const { resolveEdgeEffectiveMode } = await import('../../domain/road/roadNetwork');
+    const { resolveEdgeEffectiveMode } = await import('../../src/domain/road/roadNetwork');
     const project = createUnifiedTestProject();
     // (50, 50) に z=12m の山がある状態で (20, 50) -> (180, 50) の直線道路を通す
     project.nodes = [

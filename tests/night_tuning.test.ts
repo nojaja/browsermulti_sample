@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DayBlend } from '../domain/vfx/dayCycle';
+import type { DayBlend } from '../src/domain/vfx/dayCycle';
 import {
   DEFAULT_NIGHT_TUNING,
   NIGHT_FOG_GLOW_HEX,
@@ -11,7 +11,7 @@ import {
   nightTone,
   nightTuneWeight,
   normalizeNightTuning,
-} from '../domain/vfx/nightTuning';
+} from '../src/domain/vfx/nightTuning';
 
 /**
  * 時間帯の補間

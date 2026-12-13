@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine } from '../src/engine/AudioEngine';
+import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { flushPromises } from './helpers/fakeAudio';
 import { installObservedAudio } from './helpers/observedAudio';
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
-import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
-import { buildWalkSurfaceIndex } from '../domain/road/walkSurface';
-import { SkidMarkSystem } from '../src/engine/SkidMarkSystem';
-import { WorldState } from '../src/game/WorldState';
+import { getProjectTerrainSurface } from '../src/domain/road/roadCorridor';
+import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
+import { buildWalkSurfaceIndex } from '../src/domain/road/walkSurface';
+import { SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
 
 /**
@@ -155,7 +155,7 @@ describe('タイヤ痕は描画中の車道面より上に描く (地形 + 0.04m
 
 describe('焦げ跡・血痕デカールも接地面の上に描く (高さ 0.04m 固定では標高のある場所で地面に埋まる)', () => {
   it('車道上の爆発の焦げ跡デカールが描画中の車道面より上', async () => {
-    const { SpriteStackRenderer } = await import('../src/engine/SpriteStackRenderer');
+    const { SpriteStackRenderer } = await import('../src/game-app/engine/sprite/SpriteStackRenderer');
     const THREE = await import('three');
     const p = groundCentroids(road.layer1RoadVertices, 40)[7];
     const w = makeWorld();

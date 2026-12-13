@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MatchAudioDirector } from '../src/app/MatchAudioDirector';
-import { AudioEngine } from '../src/engine/AudioEngine';
-import type { CameraController } from '../src/engine/CameraController';
-import { VEHICLES } from '../src/game/constants';
-import { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { MatchAudioDirector } from '../src/game-app/app/MatchAudioDirector';
+import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
+import type { CameraController } from '../src/game-app/engine/camera/CameraController';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { createTestMapProject } from './helpers/testMapProject';
 
 /**

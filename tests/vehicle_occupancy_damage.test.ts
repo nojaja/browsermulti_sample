@@ -1,8 +1,8 @@
 ﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { KillCause } from '../src/game/rules/GameRules';
-import type { TransitVehicle } from '../src/game/VehicleActor';
-import { WorldState } from '../src/game/WorldState';
+import { KillCause } from '../src/game-app/game/rules/GameRules';
+import type { TransitVehicle } from '../src/game-app/game/VehicleActor';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { findOpenFlatArea } from './helpers/openArea';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

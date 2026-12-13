@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NpcPedestrianActor, PlayerActor } from '../src/game/CharacterActor';
-import { StandardVehicle, type VehicleActor } from '../src/game/VehicleActor';
-import { VehiclePool } from '../src/game/VehiclePool';
-import type { WorldState } from '../src/game/WorldState';
-import type { ProjectileEntity } from '../src/game/WorldTypes';
-import type { SnapshotEntity } from '../src/net/BinaryProtocol';
+import { NpcPedestrianActor, PlayerActor } from '../src/game-app/game/CharacterActor';
+import { StandardVehicle, type VehicleActor } from '../src/game-app/game/VehicleActor';
+import { VehiclePool } from '../src/game-app/game/VehiclePool';
+import type { WorldState } from '../src/game-app/game/WorldState';
+import type { ProjectileEntity } from '../src/game-app/game/WorldTypes';
+import type { SnapshotEntity } from '../src/game-app/net/BinaryProtocol';
 import {
   applyInterpolatedSnapshot,
   applyRadarPositions,
   buildHostSnapshotEntities,
   SnapshotInterpolator,
-} from '../src/net/PeerSync';
+} from '../src/game-app/net/PeerSync';
 
 /**
  * 受信状態の同期に使う実エンティティを持つ軽量ワールド。

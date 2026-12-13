@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { lanePointAt, projectOnLane } from '../domain/road/laneNetwork';
-import { VEHICLES } from '../src/game/constants';
-import { GameRandom } from '../src/game/GameRandom';
-import { decidePreferRightLane, PREFER_RIGHT_LANE_PROBABILITY } from '../src/game/npc/LaneDriving';
-import { findTrafficLightAt, getTrafficLightState } from '../src/game/npc/RoadNavigation';
-import type { VehicleActor, WorldState } from '../src/game/WorldState';
+import { lanePointAt, projectOnLane } from '../src/domain/road/laneNetwork';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { GameRandom } from '../src/game-app/game/GameRandom';
+import { decidePreferRightLane, PREFER_RIGHT_LANE_PROBABILITY } from '../src/game-app/game/npc/LaneDriving';
+import { findTrafficLightAt, getTrafficLightState } from '../src/game-app/game/npc/RoadNavigation';
+import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { CROSS_CENTER as C, crossRoads, gedge, gnode, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 
 /** R2_4L の車線の中心（左 = 0 番 = 路肩側） */

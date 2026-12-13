@@ -1,7 +1,7 @@
 ﻿// @vitest-environment happy-dom
 import fs from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatDayClock } from '../domain/vfx/dayCycle';
+import { formatDayClock } from '../src/domain/vfx/dayCycle';
 import { mountDayTimeSlider } from '../src/map/DayTimeSlider';
 
 afterEach(() => {
@@ -54,7 +54,7 @@ describe('3D 簡易プレビューの時刻スライダー（§10.7）', () => {
   });
 
   it('エディタの 3D 簡易プレビューに置き、ゲーム本体と同じ反映を使う', () => {
-    const editor = fs.readFileSync('editor/main.ts', 'utf8');
+    const editor = fs.readFileSync('src/editor/main.ts', 'utf8');
     expect(editor).toContain('mountDayTimeSlider(container3d');
     expect(editor).toContain('computeDayLook(');
     expect(editor).toContain('applyDayLookToScene(');

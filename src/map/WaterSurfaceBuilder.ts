@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { DualWaterCellDescriptor, RetainingWallDescriptor } from '../../domain/index';
-import { resolveDualGridShoreSegments } from '../../domain/placement/dualGridWater';
+import type { DualWaterCellDescriptor, RetainingWallDescriptor } from '../domain/index';
+import { resolveDualGridShoreSegments } from '../domain/placement/dualGridWater';
 import { type BuildingAtlasMeta, buildRetainingWallsMesh, type WindUniform } from './ProceduralMeshBuilder';
 
 /**

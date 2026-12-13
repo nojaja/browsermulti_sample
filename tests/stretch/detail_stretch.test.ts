@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
-import { WorldState } from '../../src/game/WorldState';
+import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { PERF_TEST_MAP } from '../helpers/testMaps';
 
 /**

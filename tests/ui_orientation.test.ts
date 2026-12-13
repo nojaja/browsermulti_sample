@@ -4,7 +4,7 @@ import {
   detectTouchDevice,
   mapPointerOffsetToStick,
   shouldRotatePortraitViewport,
-} from '../src/ui/orientation';
+} from '../src/game-app/ui/orientation';
 
 afterEach(() => vi.unstubAllGlobals());
 

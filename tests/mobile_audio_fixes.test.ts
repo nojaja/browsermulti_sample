@@ -2,9 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine } from '../src/engine/AudioEngine';
-import { InputAction, InputManager } from '../src/input/InputManager';
-import { TouchOverlay } from '../src/input/TouchOverlay';
+import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
+import { InputAction, InputManager } from '../src/game-app/input/InputManager';
+import { TouchOverlay } from '../src/game-app/input/TouchOverlay';
 
 describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
   describe('1. モバイルモード「乗車」ボタン', () => {
@@ -34,7 +34,7 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
 
   describe('2. モバイルモード「武器」ボタン連打での画面拡大防止', () => {
     it('CSS の .touch-overlay と .touch-btn に touch-action: none が設定されている', () => {
-      const css = fs.readFileSync(path.join(process.cwd(), 'src/ui/styles.css'), 'utf-8');
+      const css = fs.readFileSync(path.join(process.cwd(), 'src/game-app/ui/styles.css'), 'utf-8');
       expect(css).toMatch(/\.touch-overlay\s*\{[^}]*touch-action:\s*none/);
       expect(css).toMatch(/\.touch-btn\s*\{[^}]*touch-action:\s*none/);
     });

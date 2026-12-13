@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
+import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
 import {
   AWNING_BOTTOM_ABOVE_FLOOR,
   AWNING_COLORS,
@@ -19,8 +19,8 @@ import {
   type StreetDressingSurfaces,
   setbackToSidewalk,
   wallFacesSidewalk,
-} from '../domain/placement/streetDressing';
-import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
+} from '../src/domain/placement/streetDressing';
+import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
 import {
   AWNING_STRIPE_WIDTH,
   buildAwningAndPoleMesh,

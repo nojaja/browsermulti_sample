@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ChunkRenderer } from '../src/engine/ChunkRenderer';
+import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
 import {
   computeBuildingLidShading,
   computeDropShadowOffset,
@@ -8,10 +8,10 @@ import {
   isLightOccludedByBuilding,
   quantizeLightBand,
   RENDER_LAYERS,
-} from '../src/engine/LightingShadowSystem';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { VEHICLES } from '../src/game/constants';
-import { WorldState } from '../src/game/WorldState';
+} from '../src/shared/LightingShadowSystem';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { generateCityMap, TileType } from '../src/map/MapData';
 
 describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {

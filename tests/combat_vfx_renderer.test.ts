@@ -1,11 +1,11 @@
 ﻿// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CombatVfxPool } from '../src/engine/CombatVfxPool';
-import { DynamicLightPool } from '../src/engine/DynamicLightPool';
-import { buildLightningBolt } from '../src/engine/LightningBolt';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
+import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
+import { DynamicLightPool } from '../src/game-app/engine/lighting/DynamicLightPool';
+import { buildLightningBolt } from '../src/game-app/engine/vfx/LightningBolt';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { generateCityMap, TileType } from '../src/map/MapData';
 
 describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライトプール', () => {

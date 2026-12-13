@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
-import { handleGuestHostDisconnected, type LobbyScreenContext } from '../src/app/screens/LobbyScreens';
-import type { LobbyRoomPanel } from '../src/ui/LobbyRoomPanel';
+import { GameApp } from '../src/game-app/app/GameApp';
+import { handleGuestHostDisconnected, type LobbyScreenContext } from '../src/game-app/app/screens/LobbyScreens';
+import type { LobbyRoomPanel } from '../src/game-app/ui/LobbyRoomPanel';
 
 const APP_ROOT_HTML = '<div id="app"></div>';
 

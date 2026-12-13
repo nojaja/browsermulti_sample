@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_COLORS } from '../src/game/constants';
-import type { WorldState } from '../src/game/WorldState';
-import { decodeSnapshotPacket, encodeSnapshotPacket } from '../src/net/BinaryProtocol';
+import { PLAYER_COLORS } from '../src/game-app/game/constants';
+import type { WorldState } from '../src/game-app/game/WorldState';
+import { decodeSnapshotPacket, encodeSnapshotPacket } from '../src/game-app/net/BinaryProtocol';
 import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
@@ -11,8 +11,8 @@ import {
   buildWorldSyncPayload,
   getPlayerColorHex,
   SnapshotInterpolator,
-} from '../src/net/PeerSync';
-import { computeRadarIndicators } from '../src/ui/RadarIndicator';
+} from '../src/game-app/net/PeerSync';
+import { computeRadarIndicators } from '../src/game-app/ui/RadarIndicator';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 describe('PeerSync (ホストスナップショット構築 & ゲスト補間)', () => {
@@ -446,7 +446,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   });
 
   it('グレネード投擲の高度 (0.25m 精度)・isThrowable・爆破等VFXイベント・fireZones・hazards が同期される', async () => {
-    const peerSync = await import('../src/net/PeerSync');
+    const peerSync = await import('../src/game-app/net/PeerSync');
     const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
 

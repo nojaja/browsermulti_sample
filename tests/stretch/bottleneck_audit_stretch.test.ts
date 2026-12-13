@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BotPathfinder } from '../../src/game/systems/BotPathfinder';
-import { computeVehicleObbContact, isVehicleObbWithinDist } from '../../src/game/systems/VehiclePhysicsSystem';
-import { WorldState } from '../../src/game/WorldState';
+import { BotPathfinder } from '../../src/game-app/game/systems/BotPathfinder';
+import { computeVehicleObbContact, isVehicleObbWithinDist } from '../../src/game-app/game/systems/VehiclePhysicsSystem';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { PERF_TEST_MAP } from '../helpers/testMaps';
 
 /**

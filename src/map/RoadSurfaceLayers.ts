@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROAD_BASE_COLOR_HEX, SIDEWALK_BASE_COLOR_HEX } from '../../domain/road/roadMarkings';
+import { ROAD_BASE_COLOR_HEX, SIDEWALK_BASE_COLOR_HEX } from '../domain/road/roadMarkings';
 import { applyRoadDetail, type RoadDetailOptions } from './RoadDetailShader';
 
 /**

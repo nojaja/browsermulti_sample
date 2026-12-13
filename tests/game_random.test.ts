@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSessionSeed, DEFAULT_WORLD_SEED, GameRandom, parseSeed } from '../src/game/GameRandom';
+import { createSessionSeed, DEFAULT_WORLD_SEED, GameRandom, parseSeed } from '../src/game-app/game/GameRandom';
 
 describe('GameRandom (ワールド単位のシード付き乱数)', () => {
   it('同じシードからは常に同じ乱数列を返す', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CharacterActor, NpcPedestrianActor, PlayerActor } from '../src/game/CharacterActor';
-import { MAX_TRAFFIC_NPCS } from '../src/game/config/npcConfig';
-import type { VehicleCategory } from '../src/game/GameTypes';
+import { CharacterActor, NpcPedestrianActor, PlayerActor } from '../src/game-app/game/CharacterActor';
+import { MAX_TRAFFIC_NPCS } from '../src/game-app/game/config/npcConfig';
+import type { VehicleCategory } from '../src/game-app/game/GameTypes';
 import {
   ArmoredCombatVehicle,
   createVehicleActor,
@@ -10,9 +10,9 @@ import {
   StandardVehicle,
   TransitVehicle,
   VehicleActor,
-} from '../src/game/VehicleActor';
-import { VehiclePool } from '../src/game/VehiclePool';
-import { WorldActor } from '../src/game/WorldActor';
+} from '../src/game-app/game/VehicleActor';
+import { VehiclePool } from '../src/game-app/game/VehiclePool';
+import { WorldActor } from '../src/game-app/game/WorldActor';
 
 describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () => {
   it('CharacterActor と VehicleActor の全サブクラスが WorldActor を継承している', () => {
@@ -216,7 +216,7 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
   });
 
   it('WorldState で RailVehicle が world.vehicles に統合され、VehiclePool で車両が管理される', async () => {
-    const { WorldState } = await import('../src/game/WorldState');
+    const { WorldState } = await import('../src/game-app/game/WorldState');
     const world = new WorldState({
       mode: 'points',
       mapId: 'shibuya',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { resolveMatchSeed } from '../src/app/DebugSeed';
-import { buildMatchSeedMessage, MATCH_SEED_MESSAGE_TYPE, parseMatchSeedMessage } from '../src/net/SeedSync';
+import { resolveMatchSeed } from '../src/game-app/app/DebugSeed';
+import { buildMatchSeedMessage, MATCH_SEED_MESSAGE_TYPE, parseMatchSeedMessage } from '../src/game-app/net/SeedSync';
 
 describe('シード配信パケット (ホスト → ゲスト)', () => {
   it('match_seed メッセージはシードを運び、受信側で同じ値に戻る', () => {

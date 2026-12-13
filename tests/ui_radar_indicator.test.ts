@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_COLORS } from '../src/game/constants';
-import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../src/ui/RadarIndicator';
+import { PLAYER_COLORS } from '../src/game-app/game/constants';
+import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../src/game-app/ui/RadarIndicator';
 
 describe('レーダーとワールド空間の表示座標', () => {
   it('自分、死亡中、透明化中の相手を除き、残った相手への角度、距離、識別色を返す', () => {

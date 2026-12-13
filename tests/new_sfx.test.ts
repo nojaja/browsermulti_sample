@@ -13,7 +13,7 @@ import {
   computeRocketLoopGain,
   computeScreamGain,
   isPlayerBlownAirborne,
-} from '../src/engine/AudioEngine';
+} from '../src/game-app/engine/audio/AudioEngine';
 
 /**
  * WAV のヘッダ情報と PCM（16bit）

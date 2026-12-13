@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { MapProject } from '../domain/schema/mapSchema';
-import { assignPolicePursuitRoles, evaluatePoliceTacticalStep } from '../src/game/npc/PolicePursuitTactics';
-import { WorldState } from '../src/game/WorldState';
-import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/net/PeerSync';
+import type { MapProject } from '../src/domain/schema/mapSchema';
+import { assignPolicePursuitRoles, evaluatePoliceTacticalStep } from '../src/game-app/game/npc/PolicePursuitTactics';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/game-app/net/PeerSync';
 
 /**
  * テスト用の最小 v3 プロジェクトを生成する

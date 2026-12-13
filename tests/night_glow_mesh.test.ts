@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
-import { getProjectStreetFront } from '../domain/placement/streetFront';
-import { planStreetLights } from '../domain/placement/streetLights';
-import { poolQuad, shopFrontQuads, windowSpillPools } from '../domain/vfx/nightLights';
+import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
+import { getProjectStreetFront } from '../src/domain/placement/streetFront';
+import { planStreetLights } from '../src/domain/placement/streetLights';
+import { poolQuad, shopFrontQuads, windowSpillPools } from '../src/domain/vfx/nightLights';
 import {
   buildNightGlowMesh,
   collectNightGlowQuads,

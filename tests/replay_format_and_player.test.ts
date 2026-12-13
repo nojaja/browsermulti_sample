@@ -1,15 +1,15 @@
 import { gzipSync, strToU8 } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
-import type { MatchConfig } from '../src/game/rules/GameRules';
-import { buildReplayFileName, decodeReplayFile, encodeReplayFile, ReplayFileError } from '../src/net/ReplayFile';
-import { ReplayPlayer } from '../src/net/ReplayPlayer';
+import type { MatchConfig } from '../src/game-app/game/rules/GameRules';
+import { buildReplayFileName, decodeReplayFile, encodeReplayFile, ReplayFileError } from '../src/game-app/net/ReplayFile';
+import { ReplayPlayer } from '../src/game-app/net/ReplayPlayer';
 import {
   buildReplayHeaderEvents,
   REPLAY_FORMAT,
   REPLAY_VERSION,
   type ReplayData,
   ReplayRecorder,
-} from '../src/net/ReplayRecorder';
+} from '../src/game-app/net/ReplayRecorder';
 
 const CONFIG: MatchConfig = {
   mode: 'points',

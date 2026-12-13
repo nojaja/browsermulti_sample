@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
-import type { MapProject } from '../../domain/schema/mapSchema';
-import { MapCollisionQuery } from '../../src/game/systems/MapCollisionQuery';
+import { buildProceduralEnvironment } from '../../src/domain/placement/proceduralStructures';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
+import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
 import { TileType } from '../../src/map/MapData';
 import { compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
 import { gedge, gnode } from '../helpers/roadGraphWorld';

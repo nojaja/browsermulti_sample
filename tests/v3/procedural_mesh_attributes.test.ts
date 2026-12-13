@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import type { GrassClumpPlacement, ProceduralBuildingDescriptor } from '../../domain/index';
+import type { GrassClumpPlacement, ProceduralBuildingDescriptor } from '../../src/domain/index';
 import {
   type BuildingAtlasMeta,
   buildGrassClumpGroup,

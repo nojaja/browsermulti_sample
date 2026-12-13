@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
-import { buildLaneNetwork } from '../../domain/road/laneNetwork';
-import { decalQuads } from '../../domain/road/roadDecals';
-import { buildRoadNetworkGeometry, VIADUCT_HEIGHT_OFFSET_METERS } from '../../domain/road/roadNetwork';
-import { buildWalkSurfaceIndex } from '../../domain/road/walkSurface';
-import { getPlayableWorldBounds, type MapProject } from '../../domain/schema/mapSchema';
-import { EditorLayerController } from '../../editor/EditorLayerController';
-import { MapEditorStore } from '../../editor/MapEditorStore';
+import { buildProceduralEnvironment } from '../../src/domain/placement/proceduralStructures';
+import { buildLaneNetwork } from '../../src/domain/road/laneNetwork';
+import { decalQuads } from '../../src/domain/road/roadDecals';
+import { buildRoadNetworkGeometry, VIADUCT_HEIGHT_OFFSET_METERS } from '../../src/domain/road/roadNetwork';
+import { buildWalkSurfaceIndex } from '../../src/domain/road/walkSurface';
+import { getPlayableWorldBounds, type MapProject } from '../../src/domain/schema/mapSchema';
+import { EditorLayerController } from '../../src/editor/EditorLayerController';
+import { MapEditorStore } from '../../src/editor/MapEditorStore';
 import { expandMapProjectBorder } from '../../scripts/expand_maps_border.mjs';
-import { decidePedestrianRoadWalk } from '../../src/game/npc/PedestrianRoadRules';
-import { getTrafficLightState, isScramblePedestrianPhase } from '../../src/game/npc/RoadNavigation';
-import { WorldState } from '../../src/game/WorldState';
-import { InputAction } from '../../src/input/InputManager';
+import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/PedestrianRoadRules';
+import { getTrafficLightState, isScramblePedestrianPhase } from '../../src/game-app/game/npc/RoadNavigation';
+import { WorldState } from '../../src/game-app/game/WorldState';
+import { InputAction } from '../../src/game-app/input/InputManager';
 import { compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
 
 /**

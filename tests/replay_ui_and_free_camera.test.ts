@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HostLobbySettings } from '../src/app/StorageService';
-import { buildLobbyOverlayHtml, readHostLobbySettings } from '../src/app/screens/LobbyScreens';
-import { type ResultScreenContext, renderResultScreen } from '../src/app/screens/SettingsAndResultScreens';
-import { CameraController, GAME_CAMERA_FAR, GAME_CAMERA_FOV_DEG } from '../src/engine/CameraController';
-import { FreeCameraOverride } from '../src/engine/FreeCameraOverride';
+import type { HostLobbySettings } from '../src/game-app/app/StorageService';
+import { buildLobbyOverlayHtml, readHostLobbySettings } from '../src/game-app/app/screens/LobbyScreens';
+import { type ResultScreenContext, renderResultScreen } from '../src/game-app/app/screens/SettingsAndResultScreens';
+import { CameraController, GAME_CAMERA_FAR, GAME_CAMERA_FOV_DEG } from '../src/game-app/engine/camera/CameraController';
+import { FreeCameraOverride } from '../src/game-app/engine/camera/FreeCameraOverride';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 const SEL_RECORD = '#sel-record';

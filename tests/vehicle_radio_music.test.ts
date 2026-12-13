@@ -1,6 +1,6 @@
 ﻿// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine, RADIO_STATIONS } from '../src/engine/AudioEngine';
+import { AudioEngine, RADIO_STATIONS } from '../src/game-app/engine/audio/AudioEngine';
 
 /**
  * AudioParam 互換の何もしないモック

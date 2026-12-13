@@ -6,7 +6,7 @@ import {
   formatSpectateBannerText,
   type LobbyMatchSettings,
   nextSpectateTargetId,
-} from '../src/net/LobbyState';
+} from '../src/game-app/net/LobbyState';
 
 describe('LobbyState (ロビー設定同期・名前変更通知・定員・観戦切替)', () => {
   it('初回ゲストプロフィール受信時は guest_1 ではなくプレイヤー名で参加メッセージを生成する', () => {

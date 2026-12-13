@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
-import { roofTopZ } from '../domain/placement/roofRings';
+import type { ProceduralBuildingDescriptor } from '../src/domain/placement/proceduralStructures';
+import { roofTopZ } from '../src/domain/placement/roofRings';
 import {
   AVIATION_LIGHT_MIN_HEIGHT,
   aviationLightPositions,
@@ -26,7 +26,7 @@ import {
   roofClipRect,
   rooftopItemTriangleCount,
   rooftopShadowVertex,
-} from '../domain/placement/rooftopMesh';
+} from '../src/domain/placement/rooftopMesh';
 import {
   insideDistance,
   pickRoofSurface,
@@ -35,9 +35,9 @@ import {
   type RooftopItem,
   type RooftopPlan,
   signedArea,
-} from '../domain/placement/rooftopPlan';
-import { srgbHexToLinear } from '../domain/road/roadMarkings';
-import { FIXED_SUN, type SunState, sunStateAt } from '../domain/vfx/sunPath';
+} from '../src/domain/placement/rooftopPlan';
+import { srgbHexToLinear } from '../src/domain/road/roadMarkings';
+import { FIXED_SUN, type SunState, sunStateAt } from '../src/domain/vfx/sunPath';
 
 type Vec2 = [number, number];
 

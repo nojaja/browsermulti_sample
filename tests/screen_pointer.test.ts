@@ -9,7 +9,7 @@ import {
   POINTER_NEAR_NDC,
   type ScreenPointer,
   unprojectToHeight,
-} from '../src/ui/ScreenPointer';
+} from '../src/game-app/ui/ScreenPointer';
 
 const W = 1280;
 const H = 720;

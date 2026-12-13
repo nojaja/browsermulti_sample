@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeSunLightPosition, SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../domain/placement/projectedShadow';
-import { computeHeightHazeRange, getTimeOfDayPalette, type TimeOfDay } from '../src/engine/LightingShadowSystem';
+import { computeSunLightPosition, SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../src/domain/placement/projectedShadow';
+import { computeHeightHazeRange, getTimeOfDayPalette, type TimeOfDay } from '../src/shared/LightingShadowSystem';
 
 // visual_update_daytime_tokyo_spec §3.2
 describe('computeSunLightPosition（太陽光の向きを投影影から導く）', () => {
@@ -88,7 +88,7 @@ describe('computeHeightHazeRange（カメラ距離に比例する高さのかす
 describe('applyHeightHaze（霧へ高さのかすみを反映）', () => {
   it('THREE.Fog の near / far を computeHeightHazeRange の値にする', async () => {
     const THREE = await import('three');
-    const { applyHeightHaze } = await import('../src/engine/LightingShadowSystem');
+    const { applyHeightHaze } = await import('../src/shared/LightingShadowSystem');
     const noon = getTimeOfDayPalette('noon');
     const fog = new THREE.Fog(0xffffff, 1, 2);
     applyHeightHaze(fog, noon, 40, true);
@@ -99,7 +99,7 @@ describe('applyHeightHaze（霧へ高さのかすみを反映）', () => {
 
   it('霧が無い（FogExp2・null）場合は何もしない', async () => {
     const THREE = await import('three');
-    const { applyHeightHaze } = await import('../src/engine/LightingShadowSystem');
+    const { applyHeightHaze } = await import('../src/shared/LightingShadowSystem');
     const noon = getTimeOfDayPalette('noon');
     expect(() => applyHeightHaze(null, noon, 40, true)).not.toThrow();
     const exp = new THREE.FogExp2(0xffffff, 0.01);
@@ -108,13 +108,13 @@ describe('applyHeightHaze（霧へ高さのかすみを反映）', () => {
   });
 });
 
-const PREVIEW_RUNNER_SRC = 'src/map/V3PreviewRunner.ts';
-const GAME_APP_SRC = 'src/app/GameApp.ts';
+const PREVIEW_RUNNER_SRC = 'src/game-app/app/V3PreviewRunner.ts';
+const GAME_APP_SRC = 'src/game-app/app/GameApp.ts';
 
 describe('ゲーム本体・プレビューへの配線（ソース検査）', () => {
   it('太陽光の位置は computeSunLightPosition で決め、固定値を使わない', async () => {
     const fs = await import('node:fs');
-    for (const f of [GAME_APP_SRC, PREVIEW_RUNNER_SRC, 'editor/main.ts', 'src/engine/DaylightScene.ts']) {
+    for (const f of [GAME_APP_SRC, PREVIEW_RUNNER_SRC, 'src/editor/main.ts', 'src/shared/DaylightScene.ts']) {
       const src = fs.readFileSync(f, 'utf8');
       // 直接求めるか、ゲーム本体と共通の描画環境（DaylightScene）かプレビュー共通のライト（PreviewLights）を使う
       expect(src, f).toMatch(/computeSunLightPosition\(|setupDaylightScene\(|addPreviewLights\(/);
@@ -134,7 +134,7 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
 
   it('実ゲームプレビューもエントリポイントから描画機能を注入してシーンを構築する', async () => {
     const fs = await import('node:fs');
-    const main = fs.readFileSync('src/main.ts', 'utf8');
+    const main = fs.readFileSync('src/game-app/main.ts', 'utf8');
     // 品質は ?quality= で切り替え、既定は High
     expect(main).toMatch(/const previewQuality = params\.get\('quality'\) \?\? 'high';/);
     expect(main).toMatch(/resolveGraphicsFeatures\(\s*previewQuality\s*,\s*parseGfxOverrides\(/);
@@ -145,7 +145,7 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
 
   it('マップエディタの 3D 簡易プレビューも同じ描画機能（既定 High、?quality= / ?gfx= で切り替え）とライトでシーンを構築する', async () => {
     const fs = await import('node:fs');
-    const editor = fs.readFileSync('editor/main.ts', 'utf8');
+    const editor = fs.readFileSync('src/editor/main.ts', 'utf8');
     expect(editor).toMatch(/resolveGraphicsFeatures\(\s*editorQuality\s*,\s*parseGfxOverrides\(/);
     expect(editor).toMatch(
       /const editorQuality = new URLSearchParams\(window\.location\.search\)\.get\('quality'\) \?\? 'high';/,
@@ -160,7 +160,7 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
     // 描画環境を渡されなければ従来のプレビュー用ライト
     expect(runner).toMatch(/options\.setupScene\?\.\(renderer, scene\) \?\? null/);
     expect(runner).toMatch(/if \(!daylight\) addPreviewLights\(scene\)/);
-    expect(fs.readFileSync('src/main.ts', 'utf8')).toMatch(
+    expect(fs.readFileSync('src/game-app/main.ts', 'utf8')).toMatch(
       /setupScene: \(renderer, scene\) => setupDaylightScene\(renderer, scene, 'noon', previewFeatures\.heightHaze\)/,
     );
     expect(fs.readFileSync(GAME_APP_SRC, 'utf8')).toMatch(

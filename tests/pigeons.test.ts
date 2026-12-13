@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { mulberry32 } from '../domain/math/prng';
-import type { CrowRoost, CrowThreat } from '../domain/vfx/crows';
+import { mulberry32 } from '../src/domain/math/prng';
+import type { CrowRoost, CrowThreat } from '../src/domain/vfx/crows';
 import {
   createPigeonFlocks,
   featherPose,
@@ -28,14 +28,14 @@ import {
   updatePigeonFlock,
   type VehicleFootprint,
   vehicleCoversPoint,
-} from '../domain/vfx/pigeons';
-import type { BirdActorSource } from '../src/app/CrowActorSource';
+} from '../src/domain/vfx/pigeons';
+import type { BirdActorSource } from '../src/game-app/app/CrowActorSource';
 import {
   createPigeonTextureData,
   PIGEON_TEXTURE_CELL,
   PIGEON_TEXTURE_FRAMES,
   PigeonFlockRenderer,
-} from '../src/engine/PigeonFlockRenderer';
+} from '../src/game-app/engine/world/PigeonFlockRenderer';
 
 const ROOSTS: CrowRoost[] = [
   { x: 0, y: 0, z: 1, groundZ: 1 },
@@ -364,7 +364,7 @@ describe('ハトの描画（§9.5）', () => {
 });
 
 describe('ゲーム本体への組み込み（§9.1・§9.5。ソース検査）', () => {
-  const src = readFileSync('src/app/GameApp.ts', 'utf8');
+  const src = readFileSync('src/game-app/app/GameApp.ts', 'utf8');
 
   it('ハトは機能が有効なときだけ置き、時刻で出る時間かを渡して毎フレーム進め、破棄する', () => {
     expect(src).toMatch(/graphicsFeatures\.pigeons/);

@@ -6,8 +6,8 @@ import {
   TACTILE_LINE_WIDTH,
   TACTILE_MAX_GAP,
   TACTILE_MIN_SIDEWALK,
-} from '../domain/placement/tactilePaving';
-import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
+} from '../src/domain/placement/tactilePaving';
+import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
 import { buildAwningAndPoleMesh, TACTILE_COLOR } from '../src/map/StreetDressingMesh';
 import { readTestMapProject } from './helpers/testMaps';
 

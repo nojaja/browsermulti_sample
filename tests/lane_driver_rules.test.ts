@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type LaneNetwork, type LanePath, lanePointAt } from '../domain/road/laneNetwork';
-import { VEHICLES } from '../src/game/constants';
-import { findTrafficLightAt } from '../src/game/npc/RoadNavigation';
-import type { VehicleActor, WorldState } from '../src/game/WorldState';
+import { type LaneNetwork, type LanePath, lanePointAt } from '../src/domain/road/laneNetwork';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { findTrafficLightAt } from '../src/game-app/game/npc/RoadNavigation';
+import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 /** 前方車両の情報（LaneDriver 内部の AheadVehicle と同じ形） */

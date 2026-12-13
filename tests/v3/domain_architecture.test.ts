@@ -5,7 +5,7 @@ import {
   mulberry32,
   placeChunkBlocks,
   selectBlueprintRendezvous,
-} from '../../domain/index';
+} from '../../src/domain/index';
 import {
   type BlueprintSlot,
   CHUNK_METERS,
@@ -21,7 +21,7 @@ import {
   TERRAIN_CELL_METERS,
   TERRAIN_CELLS_PER_CHUNK,
   type TerrainCell,
-} from '../../domain/schema/mapSchema';
+} from '../../src/domain/schema/mapSchema';
 
 /**
  * 1 チャンク・全面スロープの最小テストプロジェクト生成

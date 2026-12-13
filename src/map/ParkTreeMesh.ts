@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { canopySliceRadius, PARK_TREE_CANOPY_BASE, type ParkTreePlacement } from '../../domain/placement/parkTrees';
-import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../../domain/placement/projectedShadow';
+import { canopySliceRadius, PARK_TREE_CANOPY_BASE, type ParkTreePlacement } from '../domain/placement/parkTrees';
+import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../domain/placement/projectedShadow';
 import { attachShellWindShader, type ShellSway, type WindUniform } from './ProceduralMeshBuilder';
 
 /**

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { smoothstep } from '../domain/math/scalar';
 
 /**
  * 航空障害灯（visual_update_daytime_tokyo_spec §5.3）
@@ -36,18 +37,6 @@ export function aviationBlinkLevel(timeSec: number): number {
   const rise = smoothstep(0, AVIATION_BLINK_RISE_SEC, phase);
   const fall = 1 - smoothstep(AVIATION_BLINK_ON_SEC, AVIATION_BLINK_ON_SEC + AVIATION_BLINK_FALL_SEC, phase);
   return rise * fall;
-}
-
-/**
- * GLSL と同じ smoothstep
- * @param e0 下端
- * @param e1 上端
- * @param x 値
- * @returns 0..1
- */
-function smoothstep(e0: number, e1: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
 }
 
 const VERTEX_SHADER = /* glsl */ `

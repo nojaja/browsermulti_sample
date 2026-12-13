@@ -5,7 +5,7 @@ import {
   isTunnelBlockedForVehicle,
   shouldAvoidSidewalk,
   shouldStopAtSignalOrStopLine,
-} from '../src/game/npc/RoadNavigation';
+} from '../src/game-app/game/npc/RoadNavigation';
 import {
   generateCityMap,
   ROAD_ARROW_DOWN,

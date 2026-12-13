@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
 
 /**

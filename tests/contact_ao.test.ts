@@ -6,10 +6,10 @@ import {
   CONTACT_AO_SCALE,
   computeVehicleContactAoTransform,
   RENDER_LAYERS,
-} from '../src/engine/LightingShadowSystem';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
-import { WorldHudRenderer } from '../src/ui/WorldHudRenderer';
+} from '../src/shared/LightingShadowSystem';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { WorldHudRenderer } from '../src/game-app/ui/WorldHudRenderer';
 
 // visual_update_daytime_tokyo_spec §3.4
 describe('computeVehicleContactAoTransform（車両の接地 AO の配置）', () => {

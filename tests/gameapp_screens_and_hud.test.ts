@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
+import { GameApp } from '../src/game-app/app/GameApp';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 interface ScreenHudTestAccess {
@@ -58,12 +58,16 @@ interface ScreenHudTestAccess {
 const MASKED_ROOM_ID = '******';
 const ROOM_ID_INPUT_SELECTOR = '#inp-room-id';
 
+const createdApps: GameApp[] = [];
+
 /**
  * テスト用 GameApp インスタンスを生成する。
  * @returns テストアクセス用 GameApp
  */
 function createApp(): ScreenHudTestAccess {
-  return new GameApp(document.getElementById('app')!) as unknown as ScreenHudTestAccess;
+  const app = new GameApp(document.getElementById('app')!);
+  createdApps.push(app);
+  return app as unknown as ScreenHudTestAccess;
 }
 
 describe('GameApp の画面遷移・HUD・ポーズ・フルスクリーン制御', () => {
@@ -73,6 +77,9 @@ describe('GameApp の画面遷移・HUD・ポーズ・フルスクリーン制�
   });
 
   afterEach(() => {
+    for (const app of createdApps.splice(0)) {
+      app.dispose();
+    }
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     window.location.hash = '';

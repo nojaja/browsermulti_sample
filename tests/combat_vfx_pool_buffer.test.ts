@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CombatVfxPool, resolveVfxBaseHeight } from '../src/engine/CombatVfxPool';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
+import { CombatVfxPool, resolveVfxBaseHeight } from '../src/game-app/engine/vfx/CombatVfxPool';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 
 // CombatVfxPool のプール（InstancedMesh + GPU 属性）が、粒子 1 つの生成パラメータを
 // GPU 物理用の属性へ正しく書き込み、遅延・寿命を数えることを検証する。

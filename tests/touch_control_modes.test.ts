@@ -2,16 +2,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
-import { StorageService } from '../src/app/StorageService';
-import { CombatSystem } from '../src/game/systems/CombatSystem';
-import { WorldState } from '../src/game/WorldState';
-import { getControlHelpRows } from '../src/input/controlHelp';
-import { InputAction, InputManager, normalizeControlPreset } from '../src/input/InputManager';
-import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '../src/input/TouchOverlay';
-import { FloatingScorePool } from '../src/ui/FloatingScorePool';
-import { resolveHotbarHud } from '../src/ui/ScoreHudController';
-import { WorldHudRenderer } from '../src/ui/WorldHudRenderer';
+import { GameApp } from '../src/game-app/app/GameApp';
+import { StorageService } from '../src/game-app/app/StorageService';
+import { CombatSystem } from '../src/game-app/game/systems/CombatSystem';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { getControlHelpRows } from '../src/game-app/input/controlHelp';
+import { InputAction, InputManager, normalizeControlPreset } from '../src/game-app/input/InputManager';
+import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '../src/game-app/input/TouchOverlay';
+import { FloatingScorePool } from '../src/game-app/ui/FloatingScorePool';
+import { resolveHotbarHud } from '../src/game-app/ui/ScoreHudController';
+import { WorldHudRenderer } from '../src/game-app/ui/WorldHudRenderer';
 
 const SUB_JUMP_SELECTOR = '.touch-btn-jump-sub';
 const FIRE_BTN_SELECTOR = '.touch-btn-fire';
@@ -97,7 +97,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
 
   describe('1. 共通: 左スティック判定領域の適正化・スマホ中央下ステータス', () => {
     it('styles.css の .touch-left-zone は % ではなく固定サイズ (160px × 160px) で定義され、スマホ時 #hud-self は1.5倍 (scale(0.75)) かつ文字優先拡大される', () => {
-      const css = fs.readFileSync(path.join(process.cwd(), 'src/ui/styles.css'), 'utf-8');
+      const css = fs.readFileSync(path.join(process.cwd(), 'src/game-app/ui/styles.css'), 'utf-8');
       const match = css.match(/\.touch-left-zone\s*\{([^}]*)\}/);
       expect(match).not.toBeNull();
       const block = match![1];
@@ -469,7 +469,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       expect(vehicleOnlyItems).toHaveLength(1);
       expect(vehicleOnlyItems[0].isVehicleWeapon).toBe(true);
 
-      const css = fs.readFileSync(path.join(process.cwd(), 'src/ui/styles.css'), 'utf-8');
+      const css = fs.readFileSync(path.join(process.cwd(), 'src/game-app/ui/styles.css'), 'utf-8');
       expect(css).toMatch(/\.hud-hotbar\.is-plan-a/);
       const planEHotbarBlocks = Array.from(css.matchAll(/\.hud-hotbar\.is-plan-e\s*\{([^}]*)\}/g));
       expect(planEHotbarBlocks.some((m) => /bottom:\s*calc\(/.test(m[1]))).toBe(true);

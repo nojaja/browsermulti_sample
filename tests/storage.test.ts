@@ -1,7 +1,7 @@
 ﻿// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_NIGHT_TUNING } from '../domain/vfx/nightTuning';
-import { StorageService } from '../src/app/StorageService';
+import { DEFAULT_NIGHT_TUNING } from '../src/domain/vfx/nightTuning';
+import { StorageService } from '../src/game-app/app/StorageService';
 
 describe('StorageService (localStorage 永続化)', () => {
   beforeEach(() => {

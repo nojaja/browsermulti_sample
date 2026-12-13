@@ -1,6 +1,6 @@
-import { TERRAIN_CELL_METERS, type TerrainCell } from '../../domain/schema/mapSchema';
-import type { MatchConfig } from '../../src/game/rules/GameRules';
-import { WorldState } from '../../src/game/WorldState';
+import { TERRAIN_CELL_METERS, type TerrainCell } from '../../src/domain/schema/mapSchema';
+import type { MatchConfig } from '../../src/game-app/game/rules/GameRules';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import type { TileType } from '../../src/map/MapData';
 import { buildParkTileRoles, createTestMapProject } from './testMapProject';
 

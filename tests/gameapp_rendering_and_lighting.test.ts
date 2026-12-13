@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
-import { createDayLook } from '../src/engine/DayLook';
+import { GameApp } from '../src/game-app/app/GameApp';
+import { createDayLook } from '../src/shared/DayLook';
 import { createSeeThroughUniforms } from '../src/map/SeeThroughShader';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
@@ -56,8 +56,12 @@ interface RenderingLightingAccess {
  * @returns テストアクセス用 GameApp
  */
 function createApp(): RenderingLightingAccess {
-  return new GameApp(document.getElementById('app')!) as unknown as RenderingLightingAccess;
+  const app = new GameApp(document.getElementById('app')!);
+  createdApps.push(app);
+  return app as unknown as RenderingLightingAccess;
 }
+
+const createdApps: GameApp[] = [];
 
 describe('GameApp の描画・昼夜サイクル・ライティング・透視制御', () => {
   beforeEach(() => {
@@ -65,6 +69,9 @@ describe('GameApp の描画・昼夜サイクル・ライティング・透視�
   });
 
   afterEach(() => {
+    for (const app of createdApps.splice(0)) {
+      app.dispose();
+    }
     vi.restoreAllMocks();
     document.body.innerHTML = '';
   });

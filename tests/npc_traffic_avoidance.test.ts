@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { VEHICLES } from '../src/game/constants';
-import { TrafficAvoidance } from '../src/game/npc/traffic/TrafficAvoidance';
-import type { TrafficFrameCaches } from '../src/game/npc/traffic/TrafficSteering';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { TrafficAvoidance } from '../src/game-app/game/npc/traffic/TrafficAvoidance';
+import type { TrafficFrameCaches } from '../src/game-app/game/npc/traffic/TrafficSteering';
 import { ROAD_ARROW_RIGHT, TileType } from '../src/map/MapTypes';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

@@ -1,7 +1,7 @@
 ﻿// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { PLAYER_COLORS } from '../src/game/constants';
-import { LobbyRoomPanel } from '../src/ui/LobbyRoomPanel';
+import { PLAYER_COLORS } from '../src/game-app/game/constants';
+import { LobbyRoomPanel } from '../src/game-app/ui/LobbyRoomPanel';
 
 describe('LobbyRoomPanel (ホストロビー・ルーム参加画面の参加者一覧＆チャット)', () => {
   it('参加プレイヤー一覧を表示・更新できる（ホストロビー設定画面）', () => {

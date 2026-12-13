@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildProjectTerrainSurface } from '../../domain/index';
+import { buildProjectTerrainSurface } from '../../src/domain/index';
 import {
   buildProceduralEnvironment,
   collectRetainingWalls,
   type ProceduralEnvironmentResult,
-} from '../../domain/placement/proceduralStructures';
-import { buildRoadNetworkGeometry } from '../../domain/road/roadNetwork';
-import type { MapProject } from '../../domain/schema/mapSchema';
+} from '../../src/domain/placement/proceduralStructures';
+import { buildRoadNetworkGeometry } from '../../src/domain/road/roadNetwork';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
 
 /**
  * テスト用のベースプロジェクトを生成する

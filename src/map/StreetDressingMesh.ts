@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import type { ShadowCaster } from '../../domain/placement/projectedShadow';
+import type { ShadowCaster } from '../domain/placement/projectedShadow';
 import {
   AWNING_COLORS,
   type AwningPlacement,
@@ -14,9 +14,9 @@ import {
   type EntrancePlacement,
   FLAG_COLORS,
   type FlagPlacement,
-} from '../../domain/placement/streetDressing';
-import { type StreetLightPlacement, streetLightParts } from '../../domain/placement/streetLights';
-import type { TactileTile } from '../../domain/placement/tactilePaving';
+} from '../domain/placement/streetDressing';
+import { type StreetLightPlacement, streetLightParts } from '../domain/placement/streetLights';
+import type { TactileTile } from '../domain/placement/tactilePaving';
 import { attachShellWindShader, type ShellSway, type WindUniform } from './ProceduralMeshBuilder';
 
 /** 日除けの縞の幅 [m] */

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
-import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
-import { CAMERA_TILT_RAD, CameraController, type CameraMode, computeCameraPose } from '../src/engine/CameraController';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
+import { getProjectTerrainSurface } from '../src/domain/road/roadCorridor';
+import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
+import { CAMERA_TILT_RAD, CameraController, type CameraMode, computeCameraPose } from '../src/game-app/engine/camera/CameraController';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
 import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import { createSlopePlateauTestProject } from './helpers/testMapProject';

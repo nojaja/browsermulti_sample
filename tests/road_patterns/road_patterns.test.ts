@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildRoadNetworkGeometry } from '../../domain/road/roadNetwork';
-import { CHUNK_METERS } from '../../domain/schema/mapSchema';
+import { buildRoadNetworkGeometry } from '../../src/domain/road/roadNetwork';
+import { CHUNK_METERS } from '../../src/domain/schema/mapSchema';
 import { buildRoadPatternProject, pickCase, ROAD_PATTERN_CASES } from './roadPatternFixture';
 import { idealEdgesWithBends } from './roadPatternIdeal';
 import { measureRoadPattern } from './roadPatternMetrics';

@@ -1,5 +1,5 @@
 import { assert, beforeAll, describe, expect, it, vi } from 'vitest';
-import { VEHICLES } from '../src/game/constants';
+import { VEHICLES } from '../src/game-app/game/constants';
 import {
   applyBrakingStop,
   canCarThiefUseSidewalk,
@@ -7,7 +7,7 @@ import {
   isStaticRoadBlockedAt,
   pickRandomTileAroundAnchor,
   steerTowards,
-} from '../src/game/npc/traffic/TrafficSteering';
+} from '../src/game-app/game/npc/traffic/TrafficSteering';
 import { TileType } from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

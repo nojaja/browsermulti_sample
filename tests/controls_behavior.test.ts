@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InputAction } from '../src/input/InputManager';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**

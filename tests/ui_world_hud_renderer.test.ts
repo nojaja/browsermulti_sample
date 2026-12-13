@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { Mesh, MeshBasicMaterial, Sprite } from 'three';
 import { describe, expect, it } from 'vitest';
-import { FloatingScorePool } from '../src/ui/FloatingScorePool';
-import { WorldHudRenderer } from '../src/ui/WorldHudRenderer';
+import { FloatingScorePool } from '../src/game-app/ui/FloatingScorePool';
+import { WorldHudRenderer } from '../src/game-app/ui/WorldHudRenderer';
 
 describe('ワールドHUDの描画オブジェクト', () => {
   it('初期状態では全要素を非表示にし、矢印、名前、照準、スコアの順に描画する', () => {

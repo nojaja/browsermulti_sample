@@ -3,8 +3,8 @@
  * 文字グリッドからタイル配列を作り、各オーバーレイ配列を任意に上書き・省略できる。
  */
 import * as THREE from 'three';
-import { ChunkRenderer } from '../../src/engine/ChunkRenderer';
-import { TerrainAssets } from '../../src/engine/TerrainAssets';
+import { ChunkRenderer } from '../../src/game-app/engine/world/ChunkRenderer';
+import { TerrainAssets } from '../../src/game-app/engine/world/TerrainAssets';
 import { type CityMapData, TileType } from '../../src/map/MapData';
 
 /** テスト用タイルサイズ（m）。1 以外にして乗除の変異を区別できるようにする */

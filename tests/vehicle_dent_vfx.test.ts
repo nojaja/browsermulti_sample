@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import {
   attachVehicleDentShader,
   computeVehicleDentState,
   updateVehicleDentUniforms,
   type VehicleDentUniforms,
-} from '../src/engine/VehicleDentVfx';
-import { WorldState } from '../src/game/WorldState';
+} from '../src/game-app/engine/vfx/VehicleDentVfx';
+import { WorldState } from '../src/game-app/game/WorldState';
 
 const L = 4.4;
 const W = 2.0;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../../domain/placement/projectedShadow';
-import { FIXED_SUN, type SunState } from '../../domain/vfx/sunPath';
+import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../domain/placement/projectedShadow';
+import { FIXED_SUN, type SunState } from '../domain/vfx/sunPath';
 import { chainShaderInjection } from './ShaderChain';
 
 /**

@@ -1,7 +1,7 @@
 ﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { InputManager } from '../src/input/InputManager';
-import { TouchOverlay } from '../src/input/TouchOverlay';
+import { InputManager } from '../src/game-app/input/InputManager';
+import { TouchOverlay } from '../src/game-app/input/TouchOverlay';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 describe('Milestone 5: Instant Hansya (護衛NPC召喚) & モバイル2ペダル操作', () => {

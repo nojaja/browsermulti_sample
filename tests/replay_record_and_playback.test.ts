@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { canUseFreeCamera, isHiddenModeEnabled } from '../src/app/HiddenMode';
-import { MatchNetBridge, type MatchNetContext } from '../src/app/MatchNetBridge';
-import type { HostSessionEntry } from '../src/app/screens/LobbyScreens';
-import type { MatchConfig } from '../src/game/rules/GameRules';
-import { WorldState } from '../src/game/WorldState';
-import { decodeReplayFile, encodeReplayFile } from '../src/net/ReplayFile';
-import { ReplayPlayer } from '../src/net/ReplayPlayer';
-import { buildReplayHeaderEvents, type ReplayData, ReplayRecorder } from '../src/net/ReplayRecorder';
+import { canUseFreeCamera, isHiddenModeEnabled } from '../src/game-app/app/HiddenMode';
+import { MatchNetBridge, type MatchNetContext } from '../src/game-app/app/MatchNetBridge';
+import type { HostSessionEntry } from '../src/game-app/app/screens/LobbyScreens';
+import type { MatchConfig } from '../src/game-app/game/rules/GameRules';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { decodeReplayFile, encodeReplayFile } from '../src/game-app/net/ReplayFile';
+import { ReplayPlayer } from '../src/game-app/net/ReplayPlayer';
+import { buildReplayHeaderEvents, type ReplayData, ReplayRecorder } from '../src/game-app/net/ReplayRecorder';
 
 const CONFIG: MatchConfig = {
   mode: 'points',

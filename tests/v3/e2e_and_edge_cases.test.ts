@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildRoadNetworkGeometry, evaluateTerrainElevation, placeChunkBlocks } from '../../domain/index';
+import { buildRoadNetworkGeometry, evaluateTerrainElevation, placeChunkBlocks } from '../../src/domain/index';
 import {
   type AssetManifest,
   type BlueprintSlot,
@@ -13,8 +13,8 @@ import {
   type RoadProfileId,
   type SidewalkPatternId,
   TERRAIN_CELLS_PER_CHUNK,
-} from '../../domain/schema/mapSchema';
-import { MapEditorStore } from '../../editor/MapEditorStore';
+} from '../../src/domain/schema/mapSchema';
+import { MapEditorStore } from '../../src/editor/MapEditorStore';
 import { runBuildAssets, runBuildMap, runImportMap, runLintMap } from '../../scripts/cli_pipeline';
 import { AbstractNpcRunner, canEntitiesCollideByLayer, RegionStreamManager } from '../../src/map/V3RuntimeBridge';
 

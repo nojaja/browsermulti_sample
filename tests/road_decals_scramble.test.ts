@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type DecalPlacement, decalQuads } from '../domain/road/roadDecals';
+import { type DecalPlacement, decalQuads } from '../src/domain/road/roadDecals';
 
 type Vec2 = [number, number];
 

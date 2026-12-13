@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { KNOCKABLE_SHAPES, type KnockableKind } from '../domain/props/knockableProps';
+import { KNOCKABLE_SHAPES, type KnockableKind } from '../src/domain/props/knockableProps';
 import {
   CONE_SPACING,
   CONSTRUCTION_END_MARGIN,
@@ -13,9 +13,9 @@ import {
   isLaneRangeClosed,
   type LaneClosure,
   planConstructionSites,
-} from '../domain/road/constructionSites';
-import { getProjectLaneNetwork, lanePointAt, projectOnLane } from '../domain/road/laneNetwork';
-import { getPlayableWorldBounds } from '../domain/schema/mapSchema';
+} from '../src/domain/road/constructionSites';
+import { getProjectLaneNetwork, lanePointAt, projectOnLane } from '../src/domain/road/laneNetwork';
+import { getPlayableWorldBounds } from '../src/domain/schema/mapSchema';
 import { BARRICADE_BOARD_TOP, CONE_HEIGHT, createKnockableGeometry } from '../src/map/ConstructionSiteMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { sliceProjectToChunks } from './helpers/testMapProject';

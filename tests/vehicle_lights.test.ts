@@ -16,8 +16,8 @@ import {
   fillRect,
   writePng,
 } from '../scripts/lib/sprite_stack_pipeline.mjs';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import {
   computeSirenFlare,
   computeSirenState,
@@ -25,8 +25,8 @@ import {
   SIREN_OFF_COLOR,
   SIREN_ON_COLOR,
   type VehicleLights,
-} from '../src/engine/VehicleLights';
-import { WorldState } from '../src/game/WorldState';
+} from '../src/game-app/engine/lighting/VehicleLights';
+import { WorldState } from '../src/game-app/game/WorldState';
 
 type Rgba = [number, number, number, number];
 const BODY: Rgba = [200, 200, 210, 255];

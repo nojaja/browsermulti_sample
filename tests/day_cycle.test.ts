@@ -10,7 +10,7 @@ import {
   normalizeStartTime,
   START_TIME_HOURS,
   startClockHours,
-} from '../domain/vfx/dayCycle';
+} from '../src/domain/vfx/dayCycle';
 
 /**
  * 空の補間

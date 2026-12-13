@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { TransitVehicle } from '../src/game/VehicleActor';
-import { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import type { TransitVehicle } from '../src/game-app/game/VehicleActor';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import type { MapId } from '../src/map/MapSpecs';
 import { findOpenFlatArea } from './helpers/openArea';

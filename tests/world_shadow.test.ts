@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { buildRoundedBarrelPolygon, type ProceduralBuildingDescriptor } from '../domain/index';
-import { FIXED_SUN } from '../domain/vfx/sunPath';
+import { buildRoundedBarrelPolygon, type ProceduralBuildingDescriptor } from '../src/domain/index';
+import { FIXED_SUN } from '../src/domain/vfx/sunPath';
 import {
   buildingShadowCasters,
   computeProjectedShadowPolygon,
@@ -10,9 +10,9 @@ import {
   projectElevatedTrianglesToGround,
   SHADOW_DIR,
   SHADOW_LENGTH_PER_METER,
-} from '../domain/placement/projectedShadow';
-import type { MapProject } from '../domain/schema/mapSchema';
-import { computeDropShadowOffset } from '../src/engine/LightingShadowSystem';
+} from '../src/domain/placement/projectedShadow';
+import type { MapProject } from '../src/domain/schema/mapSchema';
+import { computeDropShadowOffset } from '../src/shared/LightingShadowSystem';
 import { setShadowSun } from '../src/map/SunShadow';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import {
@@ -183,14 +183,14 @@ describe('v3 シーンに建物・高架・草の影を組み込む', () => {
     expect(shadowTris).toBeGreaterThan(100);
     expect(elevatedShadowY).toBe(1);
     expect(grassShadows).toBeGreaterThan(100);
-    for (const f of ['src/app/GameApp.ts', 'src/map/V3PreviewRunner.ts']) {
+    for (const f of ['src/game-app/app/GameApp.ts', 'src/game-app/app/V3PreviewRunner.ts']) {
       expect(fs.readFileSync(f, 'utf8'), f).toMatch(/new THREE\.WebGLRenderer\(\{[^}]*stencil: true/);
     }
   }, 120000);
 
   it('広場 (plaza) タイル上では WalkSurfaceIndex が広場上面 (+0.12m) を返し、影とタイヤ痕が埋まらない', async () => {
-    const { getProjectWalkSurface } = await import('../domain/road/walkSurface');
-    const { getProjectTerrainSurface } = await import('../domain/road/roadCorridor');
+    const { getProjectWalkSurface } = await import('../src/domain/road/walkSurface');
+    const { getProjectTerrainSurface } = await import('../src/domain/road/roadCorridor');
     const base = JSON.parse(fs.readFileSync(SHIBUYA_MAP_JSON, 'utf8')) as MapProject;
     const plazaProj: MapProject = {
       ...base,
@@ -209,9 +209,9 @@ describe('v3 シーンに建物・高架・草の影を組み込む', () => {
   });
 
   it('tileRoles 未指定で自動配置された公園タイル上でも WalkSurfaceIndex と WorldState が +0.12m を返す', async () => {
-    const { getProjectWalkSurface } = await import('../domain/road/walkSurface');
-    const { getProjectTerrainSurface } = await import('../domain/road/roadCorridor');
-    const { WorldState } = await import('../src/game/WorldState');
+    const { getProjectWalkSurface } = await import('../src/domain/road/walkSurface');
+    const { getProjectTerrainSurface } = await import('../src/domain/road/roadCorridor');
+    const { WorldState } = await import('../src/game-app/game/WorldState');
     const base = JSON.parse(fs.readFileSync(SHIBUYA_MAP_JSON, 'utf8')) as MapProject;
     const parkProj: MapProject = {
       ...base,

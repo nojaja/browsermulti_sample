@@ -8,8 +8,8 @@ import {
   PLACEMENT_BLOCKS_PER_CHUNK,
   TERRAIN_CELLS_PER_CHUNK,
   type TerrainCell,
-} from '../../domain/schema/mapSchema';
-import { WorldState } from '../../src/game/WorldState';
+} from '../../src/domain/schema/mapSchema';
+import { WorldState } from '../../src/game-app/game/WorldState';
 
 export interface TestProjectOptions {
   chunksX?: number;

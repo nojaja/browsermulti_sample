@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DecalParticlePool } from '../src/engine/DecalParticlePool';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { VEHICLES } from '../src/game/constants';
-import { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { DecalParticlePool } from '../src/game-app/engine/vfx/DecalParticlePool';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';

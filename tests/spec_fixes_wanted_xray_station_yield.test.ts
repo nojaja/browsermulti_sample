@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment } from '../domain/index';
-import type { MapProject } from '../domain/schema/mapSchema';
-import { MapCollisionQuery } from '../src/game/systems/MapCollisionQuery';
-import { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { buildProceduralEnvironment } from '../src/domain/index';
+import type { MapProject } from '../src/domain/schema/mapSchema';
+import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import * as ProceduralMeshBuilder from '../src/map/ProceduralMeshBuilder';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';

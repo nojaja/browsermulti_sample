@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LagCompensationBuffer } from '../src/net/LagCompensation';
+import { LagCompensationBuffer } from '../src/game-app/net/LagCompensation';
 
 describe('ラグ補償の位置履歴', () => {
   it('最新から200 msちょうどの位置を保持し、その範囲外は端点の位置を返す', () => {

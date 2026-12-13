@@ -6,7 +6,7 @@ import {
   type RoadProfileId,
   TERRAIN_CELLS_PER_CHUNK,
   type TerrainCell,
-} from '../../domain/schema/mapSchema';
+} from '../../src/domain/schema/mapSchema';
 import { type CaseBuilder, ProjectCaseBuilder, radial } from '../road_patterns/roadPatternFixture';
 
 /**

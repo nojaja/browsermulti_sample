@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { placeChunkBlocks, resolveWorldObjects } from '../../domain/index';
+import { placeChunkBlocks, resolveWorldObjects } from '../../src/domain/index';
 import {
   type BlueprintSlot,
   CHUNK_METERS,
   type MapProject,
   TERRAIN_CELLS_PER_CHUNK,
-} from '../../domain/schema/mapSchema';
+} from '../../src/domain/schema/mapSchema';
 import {
   describeAssetItem,
   EDGE_KIND_COLORS,
   EditorLayerController,
   elevationToGrayscaleCss,
-} from '../../editor/EditorLayerController';
-import { MapEditorStore } from '../../editor/MapEditorStore';
+} from '../../src/editor/EditorLayerController';
+import { MapEditorStore } from '../../src/editor/MapEditorStore';
 
 const BUILDING_ASSET_ID = 'building-a';
 

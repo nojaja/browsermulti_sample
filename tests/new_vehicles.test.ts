@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { getEngineSoundProfile, getHornSoundProfile } from '../src/engine/AudioEngine';
-import { listVehicleVariantTextures } from '../src/engine/SpriteStackAssets';
-import { VEHICLES } from '../src/game/constants';
-import type { VehicleCategory } from '../src/game/GameTypes';
-import { WorldState } from '../src/game/WorldState';
+import { getEngineSoundProfile, getHornSoundProfile } from '../src/game-app/engine/audio/AudioEngine';
+import { listVehicleVariantTextures } from '../src/game-app/engine/sprite/SpriteStackAssets';
+import { VEHICLES } from '../src/game-app/game/constants';
+import type { VehicleCategory } from '../src/game-app/game/GameTypes';
+import { WorldState } from '../src/game-app/game/WorldState';
 import type { MapZone } from '../src/map/MapData';
-import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/net/PeerSync';
+import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/game-app/net/PeerSync';
 
 const ROOT = process.cwd();
 const NEW_VEHICLES = ['adtruck', 'kei_truck', 'postvan'] as const;

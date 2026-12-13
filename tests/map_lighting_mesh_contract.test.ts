@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import type { SignalPole } from '../domain/road/signalPoles';
-import type { GlowQuad } from '../domain/vfx/nightLights';
+import type { SignalPole } from '../src/domain/road/signalPoles';
+import type { GlowQuad } from '../src/domain/vfx/nightLights';
 import { buildNightGlowMesh } from '../src/map/NightGlowMesh';
 import {
   buildSignalPoleMesh,

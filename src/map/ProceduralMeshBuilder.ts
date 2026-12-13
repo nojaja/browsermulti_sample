@@ -6,18 +6,18 @@ import type {
   ProceduralBuildingLayer,
   RetainingWallDescriptor,
   WaterShoreCurveDescriptor,
-} from '../../domain/index';
-import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../../domain/placement/projectedShadow';
+} from '../domain/index';
+import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../domain/placement/projectedShadow';
 import {
   buildFootprintRing,
   insetPolygonRing,
   resolveLayerParts,
   resolvePartRing,
-} from '../../domain/placement/roofRings';
-import { buildRooftopTriangles, type RoofTriangles, type RooftopShadow } from '../../domain/placement/rooftopMesh';
-import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../../domain/placement/rooftopPlan';
-import { drapeTriangle } from '../../domain/terrain/terrainDrape';
-import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
+} from '../domain/placement/roofRings';
+import { buildRooftopTriangles, type RoofTriangles, type RooftopShadow } from '../domain/placement/rooftopMesh';
+import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
+import { drapeTriangle } from '../domain/terrain/terrainDrape';
+import type { TerrainSurface } from '../domain/terrain/terrainSurface';
 import { applyWindowGlow } from './WindowGlowShader';
 
 /** 1 面分の UV 領域 */

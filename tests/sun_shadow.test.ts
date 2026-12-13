@@ -6,11 +6,11 @@ import {
   SHADOW_DIR,
   SHADOW_LENGTH_PER_METER,
   type ShadowCaster,
-} from '../domain/placement/projectedShadow';
-import { createSunShadowField } from '../domain/placement/sunShadowField';
-import { crowShadowOffset } from '../domain/vfx/crows';
-import { FIXED_SUN, MAX_SHADOW_LENGTH_PER_METER, type SunState, sunStateAt } from '../domain/vfx/sunPath';
-import { computeDropShadowOffset } from '../src/engine/LightingShadowSystem';
+} from '../src/domain/placement/projectedShadow';
+import { createSunShadowField } from '../src/domain/placement/sunShadowField';
+import { crowShadowOffset } from '../src/domain/vfx/crows';
+import { FIXED_SUN, MAX_SHADOW_LENGTH_PER_METER, type SunState, sunStateAt } from '../src/domain/vfx/sunPath';
+import { computeDropShadowOffset } from '../src/shared/LightingShadowSystem';
 import { getLiveSun, getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
 import {
   buildGrassShadowMesh,

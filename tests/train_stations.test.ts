@@ -5,9 +5,9 @@ import {
   type RailPath,
   STATION_MAX_RAIL_DISTANCE,
   type StationZones,
-} from '../domain/rail/trainStations';
-import { PLACEMENT_BLOCK_METERS } from '../domain/schema/mapSchema';
-import { WorldState } from '../src/game/WorldState';
+} from '../src/domain/rail/trainStations';
+import { PLACEMENT_BLOCK_METERS } from '../src/domain/schema/mapSchema';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 import { RAIL_TEST_MAP, readTestMapProject } from './helpers/testMaps';
 

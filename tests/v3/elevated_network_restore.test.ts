@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MapEdge, MapNode, MapProject } from '../../domain/schema/mapSchema';
+import type { MapEdge, MapNode, MapProject } from '../../src/domain/schema/mapSchema';
 import { buildElevatedNetworks } from '../../src/map/V3RuntimeBridge';
 
 const TILE_METERS = 4;

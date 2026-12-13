@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorldState } from '../../src/game/WorldState';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { PERF_TEST_MAP } from '../helpers/testMaps';
 
 /** 計測対象（test:mutation:game:npc:traffic の範囲 = src/game/npc/traffic/**）のサブシステム名 */

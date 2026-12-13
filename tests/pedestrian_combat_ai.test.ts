@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { POLICE_RETURN_VEHICLE_MAX_DIST } from '../src/game/config/npcConfig';
-import type { WeaponId } from '../src/game/constants';
-import type { NpcPedRole } from '../src/game/npc/NpcTypes';
-import { PedestrianCombatAi } from '../src/game/npc/pedestrian/PedestrianCombatAi';
-import { PedestrianSpatialDodge } from '../src/game/npc/pedestrian/PedestrianSpatialDodge';
-import { KillCause } from '../src/game/rules/GameRules';
-import type { NpcPedestrian } from '../src/game/WorldTypes';
+import { POLICE_RETURN_VEHICLE_MAX_DIST } from '../src/game-app/game/config/npcConfig';
+import type { WeaponId } from '../src/game-app/game/constants';
+import type { NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
+import { PedestrianCombatAi } from '../src/game-app/game/npc/pedestrian/PedestrianCombatAi';
+import { PedestrianSpatialDodge } from '../src/game-app/game/npc/pedestrian/PedestrianSpatialDodge';
+import { KillCause } from '../src/game-app/game/rules/GameRules';
+import type { NpcPedestrian } from '../src/game-app/game/WorldTypes';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { GrassClumpPlacement } from '../../domain/index';
+import type { GrassClumpPlacement } from '../../src/domain/index';
 import {
   buildGrassClumpGroup,
   GRASS_MAX_INSTANCES_PER_CHUNK,

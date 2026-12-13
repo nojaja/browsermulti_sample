@@ -2,21 +2,21 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type HostLobbySettings, StorageService } from '../src/app/StorageService';
+import { type HostLobbySettings, StorageService } from '../src/game-app/app/StorageService';
 import {
   buildLobbyOverlayHtml,
   readBaseSetupValues,
   readHostLobbySettings,
   renderLobbyInviteCard,
-} from '../src/app/screens/LobbyScreens';
-import { buildSettingsHtml } from '../src/app/screens/SettingsAndResultScreens';
+} from '../src/game-app/app/screens/LobbyScreens';
+import { buildSettingsHtml } from '../src/game-app/app/screens/SettingsAndResultScreens';
 
 const APP_SOURCE_PATHS = [
-  'src/app/GameApp.ts',
-  'src/app/MatchHudUpdater.ts',
-  'src/app/screens/LobbyScreens.ts',
-  'src/app/screens/SettingsAndResultScreens.ts',
-  'src/app/MatchNetBridge.ts',
+  'src/game-app/app/GameApp.ts',
+  'src/game-app/app/MatchHudUpdater.ts',
+  'src/game-app/app/screens/LobbyScreens.ts',
+  'src/game-app/app/screens/SettingsAndResultScreens.ts',
+  'src/game-app/app/MatchNetBridge.ts',
 ];
 
 /**
@@ -30,7 +30,7 @@ const APP_ROOT_HTML = '<div id="app"></div>';
 
 describe('ホスト設定永続化・再戦時ホストロビー遷移・参照モード表示', () => {
   it('styles.css の .hud-spectate-banner に視認性向上のための白縁 text-shadow が設定されている', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/ui/styles.css'), 'utf8');
+    const css = readFileSync(resolve(process.cwd(), 'src/game-app/ui/styles.css'), 'utf8');
     expect(css).toContain('.hud-spectate-banner');
     const blockMatch = css.match(/\.hud-spectate-banner\s*\{[\s\S]*?\}/);
     expect(blockMatch).not.toBeNull();
@@ -40,7 +40,7 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
 
   it('GameApp.ts のリザルト画面・ロビーUI・テキスト入力・スマホ縦画面90度回転表示が新仕様に準拠している', () => {
     const src = readAppSources();
-    const css = readFileSync(resolve(process.cwd(), 'src/ui/styles.css'), 'utf8');
+    const css = readFileSync(resolve(process.cwd(), 'src/game-app/ui/styles.css'), 'utf8');
 
     // 名前変更ボタンを廃止し、フォーカスアウト (blur) で反映
     expect(src).not.toContain('btn-host-rename');

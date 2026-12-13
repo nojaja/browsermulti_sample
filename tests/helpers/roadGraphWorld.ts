@@ -1,5 +1,5 @@
-import type { MapEdge, MapNode, MapObjectPlacement, MapProject } from '../../domain/schema/mapSchema';
-import { WorldState } from '../../src/game/WorldState';
+import type { MapEdge, MapNode, MapObjectPlacement, MapProject } from '../../src/domain/schema/mapSchema';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildParkTileRoles, createTestMapProject } from './testMapProject';
 
 /**

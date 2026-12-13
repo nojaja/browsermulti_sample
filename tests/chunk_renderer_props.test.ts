@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChunkRenderer } from '../src/engine/ChunkRenderer';
-import { TerrainAssets } from '../src/engine/TerrainAssets';
+import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
+import { TerrainAssets } from '../src/game-app/engine/world/TerrainAssets';
 import { compileCityMap } from '../src/map/MapCompiler';
 import { generateDefaultTopology } from '../src/map/MapTopology';
 

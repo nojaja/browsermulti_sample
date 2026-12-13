@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getProjectLaneNetwork } from '../domain/road/laneNetwork';
+import { getProjectLaneNetwork } from '../src/domain/road/laneNetwork';
 import {
   CROWD_CROSS_TIMEOUT,
   CROWD_MAX_PER_JUNCTION,
@@ -10,11 +10,11 @@ import {
   findScrambleCorners,
   scrambleDiagonals,
   stepCrowdCrossing,
-} from '../domain/road/scrambleCrowd';
-import { PED_BLINK_SEC } from '../domain/road/signalTiming';
-import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
-import { CROWD_RESERVE_PER_JUNCTION } from '../src/game/npc/ScrambleCrowd';
-import { WorldState } from '../src/game/WorldState';
+} from '../src/domain/road/scrambleCrowd';
+import { PED_BLINK_SEC } from '../src/domain/road/signalTiming';
+import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
+import { CROWD_RESERVE_PER_JUNCTION } from '../src/game-app/game/npc/ScrambleCrowd';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { readTestMapProject } from './helpers/testMaps';
 
 const project = readTestMapProject('shibuya');
