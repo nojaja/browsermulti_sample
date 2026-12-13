@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import { DEFAULT_START_TIME, normalizeStartTime, type StartTimeSetting } from '../../../domain/vfx/dayCycle';
 import { loadMapCatalog, MAPS } from '../../../map/MapData';
+import { listOpfsMaps } from '../../../map/opfsMapStorage';
 import { type MapId, PLAYER_COLORS } from '../../game/constants';
 import type { GameMode, MatchConfig } from '../../game/rules/GameRules';
 import { canAcceptGuestJoin, formatLobbySettingsRows, type LobbyMatchSettings } from '../../net/LobbyState';
@@ -39,6 +40,8 @@ export interface HostSessionEntry {
   guestColorIndex?: number;
   announcedJoin: boolean;
   isSpectator: boolean;
+  /** 試合開始後に途中参加したゲストかどうか（P2Pマップ配布の開始前限定判定用） */
+  joinedMidGame?: boolean;
 }
 
 /**
@@ -564,6 +567,7 @@ export function setupHostLobbyControls(
           session,
           announcedJoin: false,
           isSpectator: joinCheck.asSpectator,
+          joinedMidGame: curState.matchInProgress,
         };
         /**
          * 処理名: ゲストイベント受信処理
@@ -650,13 +654,24 @@ export function renderLobbyScreen(ctx: LobbyScreenContext, isMultiplayerHost: bo
     ),
   );
   bindReplayPlayButton(ctx, ov);
-  void loadMapCatalog().then((catalog) => {
+  void Promise.all([
+    loadMapCatalog(),
+    isMultiplayerHost ? listOpfsMaps('custom').catch(() => []) : Promise.resolve([]),
+  ]).then(([catalog, opfsMaps]) => {
     const sel = ov.querySelector('#sel-map') as HTMLSelectElement | null;
     if (!sel) return;
     const prev = sel.value || initial.mapId;
-    sel.innerHTML = catalog
+    const stdOptions = catalog
       .map((m) => `<option value="${m.id}" ${selectedAttr(m.id === prev)}>${m.name}</option>`)
       .join('');
+    if (opfsMaps.length === 0) {
+      sel.innerHTML = stdOptions;
+      return;
+    }
+    const opfsOptions = opfsMaps
+      .map((m) => `<option value="${m.id}" ${selectedAttr(m.id === prev)}>[OPFS] ${m.name} (${m.id})</option>`)
+      .join('');
+    sel.innerHTML = `<optgroup label="標準マップ">${stdOptions}</optgroup><optgroup label="OPFS保存マップ">${opfsOptions}</optgroup>`;
   });
 
   if (isMultiplayerHost) {

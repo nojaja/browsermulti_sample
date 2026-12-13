@@ -41,6 +41,7 @@ import {
   type TopologyZone,
   type WeaponId,
 } from './MapTypes';
+import { extractTarGzToOpfs, hasOpfsMap, loadFullProjectFromOpfs, type OpfsMapScope } from './opfsMapStorage';
 
 export type ChunkRingState = 'active' | 'visual' | 'summary_only';
 
@@ -421,13 +422,24 @@ function collectPickupMarkers(project: MapProject, surface?: TerrainSurface): Pr
  * 全チャンクの地形メッシュ
  * @param project マッププロジェクト
  * @param surface 地形表面（地形セルが空なら undefined = 平坦）
+ * @param chunkKeysFilter 構築対象チャンクキー集合
  * @returns チャンク（行優先）ごとの頂点
  */
-function chunkTerrainVertices(project: MapProject, surface: TerrainSurface | undefined): Float32Array[] {
+function chunkTerrainVertices(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+  chunkKeysFilter?: Set<string>,
+): Float32Array[] {
   const out: Float32Array[] = [];
   const { chunksX, chunksY } = project.spec;
   for (let cy = 0; cy < chunksY; cy++) {
-    for (let cx = 0; cx < chunksX; cx++) out.push(buildTerrainChunkMeshVertices(project, cx, cy, surface));
+    for (let cx = 0; cx < chunksX; cx++) {
+      if (chunkKeysFilter && !chunkKeysFilter.has(`${cx},${cy}`)) {
+        out.push(new Float32Array(0));
+      } else {
+        out.push(buildTerrainChunkMeshVertices(project, cx, cy, surface));
+      }
+    }
   }
   return out;
 }
@@ -435,12 +447,16 @@ function chunkTerrainVertices(project: MapProject, surface: TerrainSurface | und
 /**
  * 実ゲームプレビュー用の 25m 地形・4レイヤー道路・建物・アイテム配置記述子を生成する
  * @param project マッププロジェクト
+ * @param chunkKeysFilter 構築対象チャンクキー集合（省略時は全チャンク）
  * @returns シーン記述子
  */
-export function buildPreviewSceneDescriptor(project: MapProject): PreviewSceneDescriptor {
+export function buildPreviewSceneDescriptor(
+  project: MapProject,
+  chunkKeysFilter?: Set<string>,
+): PreviewSceneDescriptor {
   // 地形メッシュ・道路・配置は同じ地形表面（地上道路の道路帯で崖をスロープ化したもの）を参照する
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
-  const terrainVertices = chunkTerrainVertices(project, surface);
+  const terrainVertices = chunkTerrainVertices(project, surface, chunkKeysFilter);
   const road = buildRoadNetworkGeometry(
     project.nodes,
     project.edges,
@@ -448,7 +464,7 @@ export function buildPreviewSceneDescriptor(project: MapProject): PreviewSceneDe
     project.spec.chunksX,
     surface,
   );
-  const proceduralEnv = buildProceduralEnvironment(project);
+  const proceduralEnv = buildProceduralEnvironment(project, { chunkKeysFilter });
   if (road.retainingWalls.length > 0) {
     proceduralEnv.retainingWalls.push(...road.retainingWalls);
   }
@@ -477,6 +493,58 @@ export function buildPreviewSceneDescriptor(project: MapProject): PreviewSceneDe
 }
 
 const v3ProjectCache = new Map<string, MapProject>();
+const v4MapScopeCache = new Map<string, OpfsMapScope>();
+
+/** マップ取得時に HTTP 404 かつフォールバック不可だった場合に送出されるエラー */
+export class MapNotFoundError extends Error {
+  /** HTTP ステータスコード (404) */
+  readonly status = 404;
+  /** 要求されたマップ ID */
+  readonly mapId: string;
+
+  /**
+   * MapNotFoundError を生成する
+   * @param mapId 見つからなかったマップ ID
+   */
+  constructor(mapId: string) {
+    super(`Map "${mapId}" was not found (404)`);
+    this.name = 'MapNotFoundError';
+    this.mapId = mapId;
+  }
+}
+
+/** v4 マップロード時のオプション */
+export interface LoadV4MapOptions {
+  /** 静的配信が 404 だった際に tar.gz バイト列を代替取得するコールバック（P2P ホスト配布など） */
+  onNotFound?: (mapId: string) => Promise<Uint8Array | null>;
+  /** キャッシュを無視して OPFS やネットワークから再読込するか */
+  forceReload?: boolean;
+  /** 読み込み進捗を通知するコールバック */
+  onProgress?: (statusText: string, percent?: number) => void;
+}
+
+/**
+ * 指定マップがどの OPFS スコープ (`custom` / `cache`) に展開・保存されているか返す
+ * @param mapId マップ ID
+ * @returns OPFS スコープ（既定 `'cache'`）
+ */
+export function getV4MapOpfsScope(mapId: string): OpfsMapScope {
+  return v4MapScopeCache.get(mapId) ?? 'cache';
+}
+
+/**
+ * v3/v4 マップのメモリキャッシュを無効化する（OPFS 上書き保存後などに使用）
+ * @param mapId マップ ID（省略時は全キャッシュをクリア）
+ */
+export function invalidateV3MapProjectCache(mapId?: string): void {
+  if (mapId) {
+    v3ProjectCache.delete(mapId);
+    v4MapScopeCache.delete(mapId);
+  } else {
+    v3ProjectCache.clear();
+    v4MapScopeCache.clear();
+  }
+}
 
 /**
  * v3 マップをキャッシュへ登録する（物理・接地判定が参照する）
@@ -506,24 +574,104 @@ export function getCachedV3MapProject(mapId: string): MapProject | undefined {
 }
 
 /**
- * 外部配信ファイル (./maps/v3/<mapId>.json) から v3 MapProject を非同期ロードする
+ * 指定マップが OPFS 上に既に存在する場合は読み込む
  * @param mapId マップ ID
- * @returns マッププロジェクト（キャッシュ済みならそれを返す）
+ * @param forceReload キャッシュスコープを強制再取得するか
+ * @returns 読み込んだプロジェクト（未存在時は null）
  */
-export async function loadV3MapProject(mapId: string): Promise<MapProject> {
-  const cached = v3ProjectCache.get(mapId);
-  if (cached) return cached;
+async function tryLoadExistingOpfsMap(mapId: string, forceReload: boolean): Promise<MapProject | null> {
+  if (await hasOpfsMap(mapId, 'custom')) {
+    const customProject = await loadFullProjectFromOpfs(mapId, 'custom');
+    if (customProject) {
+      v4MapScopeCache.set(mapId, 'custom');
+      v3ProjectCache.set(mapId, customProject);
+      return customProject;
+    }
+  }
+  if (!forceReload && (await hasOpfsMap(mapId, 'cache'))) {
+    const cachedOpfs = await loadFullProjectFromOpfs(mapId, 'cache');
+    if (cachedOpfs) {
+      v4MapScopeCache.set(mapId, 'cache');
+      v3ProjectCache.set(mapId, cachedOpfs);
+      return cachedOpfs;
+    }
+  }
+  return null;
+}
 
+/**
+ * ネットワークから v4 tar.gz を取得する（404 時は onNotFound フォールバックを使用）
+ * @param mapId マップ ID
+ * @param onNotFound 404 時フォールバック
+ * @returns tar.gz バイト列
+ */
+async function fetchV4MapTarGz(
+  mapId: string,
+  onNotFound?: (mapId: string) => Promise<Uint8Array | null>,
+): Promise<Uint8Array> {
   if (typeof fetch === 'undefined') {
-    throw new Error(`loadV3MapProject: fetch is unavailable for ${mapId}`);
+    throw new Error(`loadV4MapProject: fetch is unavailable for ${mapId}`);
   }
-  const res = await fetch(`./maps/v3/${mapId}.json`);
+  const res = await fetch(`./maps/v4/${mapId}.tar.gz`);
+  const contentType = res.headers?.get('content-type') ?? '';
+  if (res.status === 404 || contentType.includes('text/html')) {
+    const fallbackBytes = onNotFound ? await onNotFound(mapId) : null;
+    if (!fallbackBytes) throw new MapNotFoundError(mapId);
+    return fallbackBytes;
+  }
   if (!res.ok) {
-    throw new Error(`Failed to load v3 map ${mapId}: HTTP ${res.status}`);
+    throw new Error(`Failed to load v4 map ${mapId}: HTTP ${res.status}`);
   }
-  const project = (await res.json()) as MapProject;
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/**
+ * public/maps/v4/<mapId>.tar.gz または OPFS からマップを非同期ロードし、OPFS へ解凍配置する
+ * @param mapId マップ ID
+ * @param options ロードオプション（404 時の P2P 配布コールバック等）
+ * @returns マッププロジェクト
+ */
+export async function loadV4MapProject(mapId: string, options: LoadV4MapOptions = {}): Promise<MapProject> {
+  if (!options.forceReload) {
+    const cached = v3ProjectCache.get(mapId);
+    if (cached) {
+      options.onProgress?.('マップデータをキャッシュから準備しました', 100);
+      return cached;
+    }
+  }
+  options.onProgress?.('OPFS のマップデータを確認しています...', 10);
+  const existing = await tryLoadExistingOpfsMap(mapId, Boolean(options.forceReload));
+  if (existing) {
+    options.onProgress?.('OPFS からマップデータを読み込みました', 100);
+    return existing;
+  }
+
+  options.onProgress?.('マップデータをダウンロードしています...', 20);
+  const tarGzBytes = await fetchV4MapTarGz(mapId, options.onNotFound);
+  options.onProgress?.('マップデータを OPFS へ展開しています...', 40);
+  await extractTarGzToOpfs(mapId, tarGzBytes, 'cache', (done, total) => {
+    const pct = 40 + Math.round((done / Math.max(1, total)) * 45);
+    options.onProgress?.(`マップデータを OPFS へ展開しています... (${done}/${total} チャンク)`, pct);
+  });
+  v4MapScopeCache.set(mapId, 'cache');
+  options.onProgress?.('OPFS からマップデータを読み込んでいます...', 90);
+  const project = await loadFullProjectFromOpfs(mapId, 'cache');
+  if (!project) {
+    throw new Error(`Failed to load extracted v4 map ${mapId} from OPFS`);
+  }
   v3ProjectCache.set(mapId, project);
+  options.onProgress?.('マップデータの読み込みが完了しました', 100);
   return project;
+}
+
+/**
+ * 外部配信ファイル (./maps/v4/<mapId>.tar.gz) から MapProject を非同期ロードする（v4 OPFS 対応ラッパー）
+ * @param mapId マップ ID
+ * @param options ロードオプション
+ * @returns マッププロジェクト
+ */
+export async function loadV3MapProject(mapId: string, options?: LoadV4MapOptions): Promise<MapProject> {
+  return loadV4MapProject(mapId, options);
 }
 
 const WAYPOINT_MARKER = '_wp_';

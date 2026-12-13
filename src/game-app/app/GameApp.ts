@@ -21,7 +21,8 @@ import {
   startClockHours,
 } from '../../domain/vfx/dayCycle';
 import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../../domain/vfx/nightTuning';
-import { loadV3MapProject, TileType } from '../../map/MapData';
+import { getV4MapOpfsScope, loadV3MapProject, TileType } from '../../map/MapData';
+import { hasOpfsMap } from '../../map/opfsMapStorage';
 import { setV3AviationLightLook } from '../../map/RooftopLayer';
 import {
   applySeeThroughToGroup,
@@ -37,6 +38,7 @@ import { setShadowSun } from '../../map/SunShadow';
 import type { TrafficSignalLights } from '../../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../map/V3SceneBuilder';
+import { V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../../map/WorldLightShader';
 import {
   applyDayLookSunLight,
@@ -128,7 +130,7 @@ import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSe
 import { canUseFreeCamera, isHiddenModeEnabled } from './HiddenMode';
 import { MatchAudioDirector } from './MatchAudioDirector';
 import { MatchHudUpdater } from './MatchHudUpdater';
-import { MatchNetBridge } from './MatchNetBridge';
+import { MapWaitLobbyError, MatchNetBridge } from './MatchNetBridge';
 import { StorageService } from './StorageService';
 import {
   type HostSessionEntry,
@@ -406,6 +408,7 @@ export class GameApp {
   private fpsKeyHandler: ((e: KeyboardEvent) => void) | null = null;
   private paused = false;
   private v3SceneReadyPromise: Promise<void> = Promise.resolve();
+  private v4ChunkStreamer: V4ChunkSceneStreamer | null = null;
   private touchAimPointerId: number | null = null;
 
   // WebRTC ホスト/ゲスト状態 (Trystero ルームシグナリング)
@@ -1480,28 +1483,32 @@ export class GameApp {
     players?: MatchPlayerInfo[],
     isSpectator = false,
   ): Promise<void> {
-    await loadV3MapProject(config.mapId);
+    const loadingUi = this.showLoadingOverlay('マップデータを準備しています...', 5);
+    await new Promise<void>((r) => setTimeout(r, 0));
+    if (!(await this.loadGuestMapOrWaitInLobby(config.mapId, loadingUi.update))) return;
     this.matchStartTime = config.startTime ?? DEFAULT_START_TIME;
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
     this.onGuestSettingsReceived = null;
     this.onGuestKicked = null;
     this.audio.stopMenuBgm();
-    this.clearOverlay();
     this.paused = false;
     this.isSpectator = isSpectator;
     this.matchEndedSent = false;
     // リプレイ再生は相手のいない試合なので、ポーズ（Esc）などの試合中ショートカットを使えるようにする
     if (this.isReplay) this.matchInProgress = true;
     this.guestInterpolator = new SnapshotInterpolator(80);
+    loadingUi.update('ワールドと物理空間を構築しています...', 65);
+    await new Promise<void>((r) => setTimeout(r, 0));
     this.world = this.createMatchWorld(config);
     this.populateGuestWorldPlayers(this.world, players, guestCount);
     this.localPlayerId = assignedId;
     const firstPlayer = Array.from(this.world.players.values())[0];
     this.spectateTargetId = isSpectator ? (firstPlayer?.id ?? 'p1') : null;
     const lp = isSpectator ? firstPlayer : (this.world.players.get(this.localPlayerId) ?? firstPlayer);
+    loadingUi.update('3D シーンとアセットを読み込んでいます...', 80);
     this.initThreeScene(this.world);
-    await this.waitForSpriteAssetsReady();
+    await this.waitForSpriteAssetsReady(loadingUi.update);
     if (lp) {
       lp.loading = false;
       this.cameraCtrl?.snapTo(lp.x, lp.y);
@@ -1528,7 +1535,17 @@ export class GameApp {
     hostSpectator = false,
     recordReplay = false,
   ): Promise<void> {
-    await loadV3MapProject(config.mapId);
+    const loadingUi = this.showLoadingOverlay('マップデータを準備しています...', 5);
+    await new Promise<void>((r) => setTimeout(r, 0));
+    await loadV3MapProject(config.mapId, {
+      /**
+       * マップロード進捗をロード画面へ反映する
+       * @param text 状況テキスト
+       * @param pct 進捗率 (0-100)
+       * @returns 更新結果
+       */
+      onProgress: (text, pct) => loadingUi.update(text, pct !== undefined ? Math.round(pct * 0.6) : undefined),
+    });
     this.tryLockLandscapeOrientation();
     this.matchStartTime = config.startTime ?? DEFAULT_START_TIME;
     this.lastMatchConfig = { ...config };
@@ -1540,13 +1557,14 @@ export class GameApp {
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
     this.audio.stopMenuBgm();
-    this.clearOverlay();
     this.paused = false;
     this.isGuest = false;
     this.isSpectator = hostSpectator;
     this.matchInProgress = true;
     this.activeMatchConfig = config;
     this.matchEndedSent = false;
+    loadingUi.update('ワールドと物理空間を構築しています...', 65);
+    await new Promise<void>((r) => setTimeout(r, 0));
     this.world = this.createMatchWorld(config);
     const profile = this.storage.loadProfile();
     this.localPlayerId = hostSpectator ? '' : 'p1';
@@ -1601,8 +1619,9 @@ export class GameApp {
 
     const focusTarget = localPlayer ?? Array.from(this.world.players.values())[0];
     this.spectateTargetId = hostSpectator ? (focusTarget?.id ?? null) : null;
+    loadingUi.update('3D シーンとアセットを読み込んでいます...', 80);
     this.initThreeScene(this.world);
-    await this.waitForSpriteAssetsReady();
+    await this.waitForSpriteAssetsReady(loadingUi.update);
     if (localPlayer) {
       localPlayer.loading = false;
     }
@@ -1614,24 +1633,61 @@ export class GameApp {
   }
 
   /**
-   * 処理名: スプライトアセット読み込み待機
-   * 処理概要: SpriteStackAssets.ready が false の間はロード中オーバーレイで画面を覆い、完了までゲーム開始を待機する。
-   * 実装理由: 未ロード状態でゲーム画面やキャラが欠落したまま開始されるのを防ぐため。
+   * 処理名: ロード画面オーバーレイ表示
+   * 処理概要: 読み込み状況テキストとプログレスバーを備えたロード画面を表示し、更新用ハンドルを返す。
+   * @param initialMessage 初期メッセージ
+   * @param initialPercent 初期進捗率 (0-100)
+   * @returns 進捗更新用オブジェクト
    */
-  private async waitForSpriteAssetsReady(): Promise<void> {
-    if (!this.spriteRenderer) return;
+  private showLoadingOverlay(
+    initialMessage: string,
+    initialPercent = 0,
+  ): { update: (text: string, percent?: number) => void } {
     const ov = this.createOverlay(`
-      <div style="text-align:center;padding:24px 16px">
+      <div style="text-align:center;padding:24px 16px;min-width:280px;max-width:420px;">
         <h2 style="margin-bottom:10px">⏳ ロード中...</h2>
-        <p style="color:#94a3b8;margin:0">アセットを読み込んでいます。しばらくお待ちください。</p>
+        <p id="loading-status-text" style="color:#94a3b8;margin:0 0 14px 0;font-size:0.95rem;">${initialMessage}</p>
+        <div style="width:100%;height:8px;background:#1e293b;border-radius:999px;overflow:hidden;">
+          <div id="loading-progress-bar" style="width:${initialPercent}%;height:100%;background:#38bdf8;transition:width 0.15s ease;"></div>
+        </div>
       </div>
     `);
     ov.style.background = '#090d16';
+    const statusEl = ov.querySelector('#loading-status-text');
+    const barEl = ov.querySelector('#loading-progress-bar') as HTMLElement | null;
+    return {
+      /**
+       * ロード状況テキストとバーを更新する
+       * @param text 状況テキスト
+       * @param percent 進捗率 (0-100)
+       */
+      update: (text: string, percent?: number) => {
+        if (statusEl) statusEl.textContent = text;
+        if (barEl && percent !== undefined) {
+          barEl.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+        }
+      },
+    };
+  }
+
+  /**
+   * 処理名: スプライトアセット読み込み待機
+   * 処理概要: SpriteStackAssets.ready が false の間はロード中オーバーレイで画面を覆い、完了までゲーム開始を待機する。
+   * 実装理由: 未ロード状態でゲーム画面やキャラが欠落したまま開始されるのを防ぐため。
+   * @param updateStatus ロード画面の進捗更新コールバック
+   */
+  private async waitForSpriteAssetsReady(updateStatus?: (text: string, percent?: number) => void): Promise<void> {
+    if (!this.spriteRenderer) return;
+    const update =
+      updateStatus ?? this.showLoadingOverlay('アセットを読み込んでいます。しばらくお待ちください。', 80).update;
+    update('3D シーン・スプライト・音声を読み込んでいます...', 82);
     await Promise.all([
       this.spriteRenderer.assets.ready ? Promise.resolve() : this.spriteRenderer.assets.loadAll(),
       this.v3SceneReadyPromise,
       this.audio.preloadNonBgmAssets(),
     ]);
+    update('描画シェーダを準備しています...', 95);
+    await new Promise<void>((r) => setTimeout(r, 0));
     this.warmUpSceneShaders();
     this.clearOverlay();
   }
@@ -1762,14 +1818,24 @@ export class GameApp {
       const targetGroup = this.v3WorldGroup;
       const seeThrough = createSeeThroughUniforms();
       this.v3SeeThrough = seeThrough;
-      this.v3SceneReadyPromise = populateV3SceneGroup(targetGroup, v3Project, {
+      this.v4ChunkStreamer?.dispose();
+      this.v4ChunkStreamer = null;
+      const worldLight = toWorldLightOptions(this.graphicsFeatures);
+      const sceneOptions = {
         includePickupMarkers: false,
         ...toSceneFeatureOptions(this.graphicsFeatures, settings.quality),
-      })
+      };
+      this.v3SceneReadyPromise = this.buildV3InitialScene(
+        targetGroup,
+        world,
+        v3Project,
+        seeThrough,
+        worldLight,
+        sceneOptions,
+      )
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
         .then(() => {
           // 雲の影・木漏れ日（シェーダの事前コンパイルより前に差し込む。visual_update_daytime_tokyo_spec §7.1・§7.2）
-          const worldLight = toWorldLightOptions(this.graphicsFeatures);
           applyWorldLightToGroup(targetGroup, getWorldLightUniforms(), worldLight);
           applySeeThroughToGroup(targetGroup, seeThrough);
           // 航空障害灯の大きさ・強さを現在の時間帯に合わせる（visual_update_daytime_tokyo_spec §5.3）
@@ -2212,6 +2278,94 @@ export class GameApp {
   }
 
   /**
+   * ゲスト開始時にマップをロードする（404時はホスト配布を試み、試合中待機指示なら false を返す）
+   * @param mapId マップ ID
+   * @param onProgress 進捗表示コールバック
+   * @returns ロード完了なら true、ロビー待機となった場合は false
+   */
+  private async loadGuestMapOrWaitInLobby(
+    mapId: string,
+    onProgress?: (text: string, percent?: number) => void,
+  ): Promise<boolean> {
+    try {
+      await loadV3MapProject(mapId, {
+        /**
+         * 404 時にホストへマップ配布を要求する
+         * @param id マップ ID
+         * @returns tar.gz バイト列
+         */
+        onNotFound: (id) => {
+          onProgress?.('ホストからマップデータを受信しています...', 25);
+          return this.netBridge.requestMapFromHost(id);
+        },
+        /**
+         * マップロード進捗をロード画面へ反映する
+         * @param text 状況テキスト
+         * @param pct 進捗率 (0-100)
+         * @returns 更新結果
+         */
+        onProgress: (text, pct) => onProgress?.(text, pct !== undefined ? Math.round(pct * 0.6) : undefined),
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof MapWaitLobbyError) {
+        if (this.guestEventChannel?.readyState === 'open') {
+          this.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
+        }
+        this.showGuestJoinScreen(this.activeRoomId ?? '', true);
+        this.lobbyPanel?.addSystemMessage(
+          'ホストは現在試合中です。カスタムマップの配布は試合開始前のみ可能なため、終了までロビーで待機してください。',
+        );
+        return false;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * OPFS 規定チャンクストリーミングまたは一括構築で初期 v3 シーンを生成する
+   * @param targetGroup 構築先グループ
+   * @param world ワールド状態
+   * @param v3Project v3/v4 マッププロジェクト
+   * @param seeThrough See-Through ユニフォーム
+   * @param worldLight ワールドライト設定
+   * @param sceneOptions シーン構築オプション
+   */
+  private async buildV3InitialScene(
+    targetGroup: THREE.Group,
+    world: WorldState,
+    v3Project: NonNullable<ReturnType<typeof getCachedV3MapProject>>,
+    seeThrough: SeeThroughUniforms,
+    worldLight: ReturnType<typeof toWorldLightOptions>,
+    sceneOptions: Parameters<typeof populateV3SceneGroup>[2],
+  ): Promise<void> {
+    const focusPlayer =
+      this.world?.players.get(this.localPlayerId) ?? Array.from(this.world?.players.values() ?? [])[0];
+    const initX = focusPlayer?.x ?? world.map.width * 0.5;
+    const initY = focusPlayer?.y ?? world.map.height * 0.5;
+    const scope = getV4MapOpfsScope(world.map.id);
+    if (await hasOpfsMap(world.map.id, scope)) {
+      const streamer = new V4ChunkSceneStreamer(targetGroup, world.map.id, scope, {
+        sceneOptions,
+        /**
+         * 動的ロードされたチャンクへワールドライトと See-Through シェーダを適用する
+         * @param added 新規追加されたチャンクエントリ配列
+         */
+        onChunksAdded: (added) => {
+          for (const entry of added) {
+            applyWorldLightToGroup(entry.group, getWorldLightUniforms(), worldLight);
+            applySeeThroughToGroup(entry.group, seeThrough);
+          }
+        },
+      });
+      this.v4ChunkStreamer = streamer;
+      await streamer.initAt(initX, initY);
+      return;
+    }
+    await populateV3SceneGroup(targetGroup, v3Project, sceneOptions);
+  }
+
+  /**
    * 処理名: v3 ワールドの See-Through 更新
    * 処理概要: カメラ→自機のレイキャストで遮蔽を判定し（0.1 秒ごと）、透かし窓のユニフォームを更新する。
    * 実装理由: 南隣の建物タイルだけでは判定できない高架の床版・建物の張り出しの下でも、自機周りを透かすため。
@@ -2222,7 +2376,11 @@ export class GameApp {
   private updateV3SeeThrough(head: THREE.Vector3, screen: Omit<SeeThroughState, 'occluded'>, rawDt: number): void {
     if (!this.v3SeeThrough || !this.v3WorldGroup || !this.cameraCtrl || !this.world) return;
     const cull = this.freeCamera.isActive() ? this.freeCamera.getCenter() : { x: head.x, y: head.z };
-    updateV3SceneCulling(this.v3WorldGroup, cull.x, cull.y, this.world.elapsedSec);
+    if (this.v4ChunkStreamer) {
+      this.v4ChunkStreamer.update(cull.x, cull.y, this.world.elapsedSec);
+    } else {
+      updateV3SceneCulling(this.v3WorldGroup, cull.x, cull.y, this.world.elapsedSec);
+    }
     this.v3OcclusionTimer -= rawDt;
     if (this.v3OcclusionTimer <= 0) {
       this.v3OcclusionTimer = V3_OCCLUSION_CHECK_INTERVAL_SEC;

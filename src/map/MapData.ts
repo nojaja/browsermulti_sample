@@ -4,7 +4,11 @@ import type { BlockOverrides, CityMapData, ManualPatches } from './MapTypes';
 import {
   compileV3ProjectToCityMap,
   getCachedV3MapProject,
+  getV4MapOpfsScope,
+  invalidateV3MapProjectCache,
   loadV3MapProject,
+  loadV4MapProject,
+  MapNotFoundError,
   registerV3MapProject,
 } from './V3RuntimeBridge';
 
@@ -12,7 +16,14 @@ export { compileCityMap } from './MapCompiler';
 export * from './MapSpecs';
 export { generateDefaultTopology } from './MapTopology';
 export * from './MapTypes';
-export { loadV3MapProject, registerV3MapProject };
+export {
+  getV4MapOpfsScope,
+  invalidateV3MapProjectCache,
+  loadV3MapProject,
+  loadV4MapProject,
+  MapNotFoundError,
+  registerV3MapProject,
+};
 
 /**
  * 処理名: Node 環境での v3 マップ同期読み込み

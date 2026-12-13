@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "npm run assets:data",
+    "predev": "npm run assets:data && node scripts/build_v4_maps.mjs",
     "dev": "node scripts/run_bin.mjs vite",
     "prebuild": "npm run assets:data",
-    "build": "node scripts/build_v3_maps.mjs && tsc --noEmit && node scripts/run_bin.mjs vite build",
+    "build": "node scripts/build_v4_maps.mjs && tsc --noEmit && node scripts/run_bin.mjs vite build",
     "assets:generate": "node scripts/generate_assets.mjs",
     "assets:bgm": "node scripts/build_bgm.mjs",
     "assets:models": "node scripts/cli_runner.mjs build:assets",
