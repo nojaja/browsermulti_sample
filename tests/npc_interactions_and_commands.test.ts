@@ -35,7 +35,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     ped.angle = 0; // 東西方向に横断したい
 
     // 東西が青（=車両が東西に走っている）の間は待機
-    world.elapsedSec = tl.phaseOffsetSec + 0.5;
+    world.elapsedSec = tl.phaseOffsetSec + 5;
     world.step(1 / 60);
     expect(ped.state).toBe('wait_crosswalk');
 

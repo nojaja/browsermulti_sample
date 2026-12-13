@@ -12,7 +12,6 @@ import {
   STREET_LIGHT_SPACING,
   STREET_LIGHT_STAGGER,
   STREET_LIGHT_TALL_HEIGHT,
-  STREET_LIGHT_WIDE_ROAD,
   type StreetLightPlacement,
   streetLightGlowQuads,
   streetLightShadowCasters,
@@ -20,6 +19,7 @@ import {
 import { pointAtDistance, polylineLength } from '../src/domain/road/centerline';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../src/domain/road/profiles';
 import { getCachedRoadLayout } from '../src/domain/road/roadLayout';
+import { SIGNAL_POLE_HEIGHT } from '../src/domain/road/signalPoles';
 import type { MapEdge, MapProject } from '../src/domain/schema/mapSchema';
 import { buildAwningAndPoleMesh } from '../src/map/StreetDressingMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
@@ -91,10 +91,11 @@ describe('道路沿いの街灯の配置（visual_update_daytime_tokyo_spec §10
     }
   });
 
-  it('柱の高さは 8m、車道の幅 14m 以上の道路は 10m', () => {
+  it('柱の高さは信号機と同じ 5.6m', () => {
+    expect(STREET_LIGHT_HEIGHT).toBe(SIGNAL_POLE_HEIGHT);
+    expect(STREET_LIGHT_TALL_HEIGHT).toBe(SIGNAL_POLE_HEIGHT);
     for (const l of lights) {
-      const wide = ROAD_WIDTH_METERS[edgeOf(l).roadProfile] >= STREET_LIGHT_WIDE_ROAD;
-      expect(l.height).toBe(wide ? STREET_LIGHT_TALL_HEIGHT : STREET_LIGHT_HEIGHT);
+      expect(l.height).toBe(SIGNAL_POLE_HEIGHT);
     }
   });
 

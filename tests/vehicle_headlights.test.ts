@@ -70,7 +70,7 @@ describe('ヘッドライトの点灯状態（visual_update_daytime_tokyo_spec �
       headLength: 0.2,
       headWidth: 0.16,
       headGain: 0.15,
-      tail: 0.5,
+      tail: 0,
     });
     expect(HEADLIGHT_MODE_LOOK.low).toEqual({ head: true, headLength: 1, headWidth: 0.75, headGain: 1, tail: 1 });
     expect(HEADLIGHT_MODE_LOOK.high).toEqual({ head: true, headLength: 1.6, headWidth: 0.85, headGain: 1.5, tail: 1 });

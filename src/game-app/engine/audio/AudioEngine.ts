@@ -1,5 +1,12 @@
+import type { PedestrianSignalAudioMode } from '../../../domain/road/signalTiming';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../../game/constants';
 import { AUDIO_ASSET_PATHS, isLazyAudioKey, RADIO_STATIONS, type RadioStation } from './audioConfig';
+import {
+  computePedestrianSignalGain,
+  Koito1015SynthEngine,
+  type PedestrianSignalAudioInput,
+  PedestrianSignalScheduler,
+} from './PedestrianSignalAudio';
 
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
 
@@ -293,6 +300,8 @@ export class AudioEngine {
   private sirenLoop: LoopHandle | null = null;
   private hornLoop: LoopHandle | null = null;
   private trainLoop: LoopHandle | null = null;
+  private pedSignalSynth: Koito1015SynthEngine | null = null;
+  private pedSignalScheduler: PedestrianSignalScheduler | null = null;
   private rocketLoop: LoopHandle | null = null;
 
   private volume = 0.6;
@@ -1241,6 +1250,7 @@ export class AudioEngine {
    * @param params.vehicleMusic 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両の音量・ステレオパン）
    * @param params.rocketDistance 最寄り飛行中ロケット弾距離（メートル）
    * @param params.rocketPan 最寄り飛行中ロケット弾ステレオパン（-1..1）
+   * @param params.pedSignal 最寄り歩行者用音響信号の状態
    */
   updateSpatialAmbience(params: {
     inGame: boolean;
@@ -1257,6 +1267,7 @@ export class AudioEngine {
     vehicleMusic?: ReadonlyArray<VehicleMusicPlayback>;
     rocketDistance?: number;
     rocketPan?: number;
+    pedSignal?: PedestrianSignalAudioInput;
   }): void {
     if (!this.ctx || !this.masterGain) return;
     if (!params.inGame) {
@@ -1275,6 +1286,35 @@ export class AudioEngine {
     );
     this.updateVehicleMusicLoops(params.vehicleMusic ?? []);
     this.updateRocketLoop(params.rocketDistance ?? Number.POSITIVE_INFINITY, params.rocketPan ?? 0);
+    if (params.pedSignal) {
+      this.updatePedestrianSignalAudio(
+        params.pedSignal.signalId,
+        params.pedSignal.mode,
+        params.pedSignal.distance,
+        params.pedSignal.dtSec,
+      );
+    }
+  }
+
+  /**
+   * 歩行者用音響信号（コイト1015号）の鳴き交わし・即時遮断を更新する
+   * @param signalId 最も近い信号交差点 ID（範囲外なら null）
+   * @param mode 鳴動モード
+   * @param distance 距離 [m]
+   * @param dtSec 経過時間 [s]
+   */
+  private updatePedestrianSignalAudio(
+    signalId: string | null,
+    mode: PedestrianSignalAudioMode,
+    distance: number,
+    dtSec: number,
+  ): void {
+    if (!this.ctx || !this.masterGain) return;
+    if (!this.pedSignalSynth || !this.pedSignalScheduler) {
+      this.pedSignalSynth = new Koito1015SynthEngine(this.ctx, this.seGain ?? this.masterGain);
+      this.pedSignalScheduler = new PedestrianSignalScheduler(this.pedSignalSynth);
+    }
+    this.pedSignalScheduler.update(signalId, mode, computePedestrianSignalGain(distance), dtSec);
   }
 
   /**
@@ -1374,7 +1414,7 @@ export class AudioEngine {
     const ambBuf = this.buffers.get('sfx/city_ambience');
     if (!ambBuf) return;
 
-    const targetGain = inVehicle ? 0.04 : 0.11;
+    const targetGain = inVehicle ? 0.02 : 0.055;
     if (!this.ambienceLoop) {
       this.ambienceLoop = this.startSimpleLoop('sfx/city_ambience', ambBuf, targetGain);
     } else {
@@ -1969,5 +2009,6 @@ export class AudioEngine {
     this.rocketLoop = null;
     for (const handle of this.vehicleMusicLoops.values()) this.stopLoopHandle(handle);
     this.vehicleMusicLoops.clear();
+    this.pedSignalScheduler?.reset();
   }
 }

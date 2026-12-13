@@ -11,7 +11,10 @@ import {
   VEHICLE_LIGHT_RANGE,
 } from '../src/domain/vfx/nightLights';
 import { HEADLIGHT_MODE_LOOK, HIGH_BEAM_FLASH_PERIOD, isHighBeamFlasher } from '../src/domain/vfx/vehicleHeadlights';
-import { type LightPoolVehicle, VehicleLightPoolRenderer } from '../src/game-app/engine/lighting/VehicleLightPoolRenderer';
+import {
+  type LightPoolVehicle,
+  VehicleLightPoolRenderer,
+} from '../src/game-app/engine/lighting/VehicleLightPoolRenderer';
 
 /**
  * 車両
@@ -114,10 +117,10 @@ describe('ヘッドライト・テールランプの路面照射（visual_update
     r.update([car(0, 0, true, null)], 1, 0, 0, NIGHT, 0);
     expect(r.headMesh.count).toBe(0);
     expect(r.tailMesh.count).toBe(0);
-    // 昼（スモール）: 左右ライト位置から狭く（headWidth = 0.16）短く（headLength = 0.2）弱く（headGain = 0.15）照らす
+    // 昼（スモール）: 左右ライト位置から狭く・短く・弱く照らし、テールランプは光らない
     r.update([car(0, 0)], 1, 0, 0, 12, 0);
     expect(r.headMesh.count).toBe(2);
-    expect(r.tailMesh.count).toBe(1);
+    expect(r.tailMesh.count).toBe(0);
     r.headMesh.getColorAt(0, c);
     expect(c.r).toBeCloseTo(HEADLIGHT_MODE_LOOK.small.headGain, 6);
     const smMat = new THREE.Matrix4();
@@ -128,8 +131,6 @@ describe('ヘッドライト・テールランプの路面照射（visual_update
     smMat.decompose(smPos, smQuat, smScale);
     expect(smScale.x).toBeCloseTo(HEADLIGHT_POOL_LENGTH * HEADLIGHT_MODE_LOOK.small.headLength, 6);
     expect(smScale.z).toBeCloseTo(HEADLIGHT_POOL_HALF_WIDTH * 2 * HEADLIGHT_MODE_LOOK.small.headWidth, 6);
-    r.tailMesh.getColorAt(0, c);
-    expect(c.r).toBeCloseTo(HEADLIGHT_MODE_LOOK.small.tail, 6);
     // ロービーム
     r.update([car(0, 0)], 1, 0, 0, NIGHT, 0);
     r.headMesh.getColorAt(0, c);

@@ -154,6 +154,12 @@ describe('MatchAudioDirector', () => {
       trainActive: false,
       trainSpeed: 0,
       trainDistance: Infinity,
+      pedSignal: {
+        signalId: null,
+        mode: 'none',
+        distance: Infinity,
+        dtSec: 0.02,
+      },
     });
 
     ambulance.exploded = true;

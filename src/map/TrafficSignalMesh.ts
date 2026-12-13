@@ -42,8 +42,8 @@ const PED_HOUSING = { width: 0.42, depth: 0.28, offset: 0.25 } as const;
 /** 灯の大きさ（幅・厚み）[m] */
 const LENS_SIZE = 0.3;
 const LENS_DEPTH = 0.08;
-/** 1 本の柱の灯の数（車両用 青・黄・赤 + 歩行者用 赤・青） */
-export const LAMPS_PER_POLE = 5;
+/** 1 本の柱の灯の数（車両用表 青・黄・赤 + 歩行者用 赤・青 + 車両用裏 青・黄・赤） */
+export const LAMPS_PER_POLE = 8;
 /** 歩行者用の青の点滅の速さ [Hz] */
 const PED_BLINK_HZ = 2;
 
@@ -135,14 +135,17 @@ export function signalShadowCasters(p: SignalPole): ShadowCaster[] {
  * @returns 位置と向き
  */
 export function lampPlacement(p: SignalPole, lamp: number): { x: number; y: number; z: number; facing: number } {
-  if (lamp < 3) {
-    // 運転者から見て左から青・黄・赤（運転者の右 = 進行方向を右へ 90°。Y は画面の下向き）
+  if (lamp < 3 || lamp >= 5) {
+    const isBack = lamp >= 5;
+    const idx = isBack ? lamp - 5 : lamp;
+    // 運転者から見て左から青・黄・赤（裏側は同じ箱の背面に同じ灯火色・反転配置で設置）
     const rx = -Math.sin(p.vehicleHeading);
     const ry = Math.cos(p.vehicleHeading);
-    const k = (lamp - 1) * VEHICLE_LAMP_SPACING;
-    const fx = Math.cos(p.facing) * (VEHICLE_HOUSING.depth / 2 + LENS_DEPTH / 2);
-    const fy = Math.sin(p.facing) * (VEHICLE_HOUSING.depth / 2 + LENS_DEPTH / 2);
-    return { x: p.headX + rx * k + fx, y: p.headY + ry * k + fy, z: p.z + SIGNAL_HEAD_HEIGHT, facing: p.facing };
+    const k = (idx - 1) * VEHICLE_LAMP_SPACING * (isBack ? -1 : 1);
+    const facing = isBack ? p.facing + Math.PI : p.facing;
+    const fx = Math.cos(facing) * (VEHICLE_HOUSING.depth / 2 + LENS_DEPTH / 2);
+    const fy = Math.sin(facing) * (VEHICLE_HOUSING.depth / 2 + LENS_DEPTH / 2);
+    return { x: p.headX + rx * k + fx, y: p.headY + ry * k + fy, z: p.z + SIGNAL_HEAD_HEIGHT, facing };
   }
   const ax = Math.cos(p.armAngle);
   const ay = Math.sin(p.armAngle);
@@ -186,6 +189,10 @@ export function lampColor(code: number, lamp: number): THREE.Color {
   const vi = Math.floor(code / 4);
   const pi = code % 4;
   if (lamp < VEHICLE_LAMP_ON.length) return vi === lamp ? VEHICLE_LAMP_ON[lamp] : LAMP_OFF;
+  if (lamp >= 5) {
+    const backIdx = lamp - 5;
+    return vi === backIdx ? VEHICLE_LAMP_ON[backIdx] : LAMP_OFF;
+  }
   if (lamp === 3) return pi === 2 ? LAMP_RED : LAMP_OFF;
   return pi === 0 ? LAMP_GREEN : LAMP_OFF;
 }
@@ -256,7 +263,8 @@ export class TrafficSignalLights {
    * @param poles 柱
    */
   constructor(private readonly poles: readonly SignalPole[]) {
-    const geo = new THREE.BoxGeometry(LENS_SIZE, LENS_SIZE, LENS_DEPTH);
+    const geo = new THREE.CylinderGeometry(LENS_SIZE / 2, LENS_SIZE / 2, LENS_DEPTH, 16);
+    geo.rotateX(Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, poles.length * LAMPS_PER_POLE));
     this.mesh.name = 'trafficSignalLamps';
