@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import type { WorldState } from '../src/game/WorldState';
+import type { WorldState } from '../src/game-app/game/WorldState';
 import { ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, TileType } from '../src/map/MapData';
 import { CROSS_CENTER, crossRoads, gedge, gnode, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 import { createShibuyaTestWorld } from './helpers/testMapProject';

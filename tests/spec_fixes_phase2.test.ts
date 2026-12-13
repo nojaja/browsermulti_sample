@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import type { MapProject } from '../domain/schema/mapSchema';
-import { EditorLayerController } from '../editor/EditorLayerController';
-import { MapEditorStore } from '../editor/MapEditorStore';
-import { renderMetaInfoPanel } from '../editor/MetaInfoPanel';
-import { WorldState } from '../src/game/WorldState';
+import type { MapProject } from '../src/domain/schema/mapSchema';
+import { EditorLayerController } from '../src/editor/EditorLayerController';
+import { MapEditorStore } from '../src/editor/MapEditorStore';
+import { renderMetaInfoPanel } from '../src/editor/MetaInfoPanel';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 

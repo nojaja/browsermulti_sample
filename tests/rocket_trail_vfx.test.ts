@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RocketTrailVfx } from '../src/engine/RocketTrailVfx';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
+import { RocketTrailVfx } from '../src/game-app/engine/vfx/RocketTrailVfx';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
 
 describe('GTA2風ロケット噴射VFX (RocketTrailVfx)', () => {
   it('Premultiplied Alpha の InstancedMesh とプロシージャル属性が正しく初期化される', () => {

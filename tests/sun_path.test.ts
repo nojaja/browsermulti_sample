@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeSunLightPosition, SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../domain/placement/projectedShadow';
+import { computeSunLightPosition, SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../src/domain/placement/projectedShadow';
 import {
   FIXED_SUN,
   MAX_SHADOW_LENGTH_PER_METER,
@@ -7,7 +7,7 @@ import {
   type SunState,
   sunLightPosition,
   sunStateAt,
-} from '../domain/vfx/sunPath';
+} from '../src/domain/vfx/sunPath';
 
 /**
  * 書き込み先の太陽

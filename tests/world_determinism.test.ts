@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MatchConfig } from '../src/game/rules/GameRules';
-import { WorldState } from '../src/game/WorldState';
+import type { MatchConfig } from '../src/game-app/game/rules/GameRules';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
 import { createTestMapProject } from './helpers/testMapProject';
 

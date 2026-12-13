@@ -6,7 +6,7 @@ import {
   shouldShowFullscreenControl,
   shouldShowGlobalFullscreenButton,
   toggleDocumentFullscreen,
-} from '../src/ui/fullscreen';
+} from '../src/game-app/ui/fullscreen';
 
 describe('全端末・全画面での全体表示（フルスクリーン）', () => {
   it('PC・スマホを問わず Fullscreen API 対応時のみ全画面ボタンを表示し、非対応端末（iPhone 等）では非表示にする', () => {

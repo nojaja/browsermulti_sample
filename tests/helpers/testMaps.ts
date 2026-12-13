@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { MapProject } from '../../domain/schema/mapSchema';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
 import type { MapId } from '../../src/map/MapSpecs';
 
 /**

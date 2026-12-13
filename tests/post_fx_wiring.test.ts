@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 // visual_update_daytime_tokyo_spec §6（ソース検査）
 describe('ポストエフェクトの配線（ゲーム本体・実ゲームプレビュー・エディタ）', () => {
-  const game = fs.readFileSync('src/app/GameApp.ts', 'utf8');
+  const game = fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8');
 
   it('GameApp は描画機能からパイプラインを作り、描画はすべて renderScene を通す', () => {
     expect(game).toMatch(/createPostFxPipeline\(this\.renderer, toPostFxOptions\(this\.graphicsFeatures\), tod\)/);
@@ -28,11 +28,11 @@ describe('ポストエフェクトの配線（ゲーム本体・実ゲームプ�
   });
 
   it('実ゲームプレビューは map レイヤーへエントリポイントからパイプラインを注入し、X キーで衝撃を試せる', () => {
-    const main = fs.readFileSync('src/main.ts', 'utf8');
+    const main = fs.readFileSync('src/game-app/main.ts', 'utf8');
     expect(main).toMatch(
       /createPostFx: \(renderer\) => createPostFxPipeline\(renderer, toPostFxOptions\(previewFeatures\), 'noon'\)/,
     );
-    const runner = fs.readFileSync('src/map/V3PreviewRunner.ts', 'utf8');
+    const runner = fs.readFileSync('src/game-app/app/V3PreviewRunner.ts', 'utf8');
     expect(runner).toMatch(/options\.createPostFx\?\.\(renderer\)/);
     expect(runner).toMatch(/postFx\.render\(scene, camera\)/);
     expect(runner).toMatch(/postFx\?\.setSize\(\)/);
@@ -40,7 +40,7 @@ describe('ポストエフェクトの配線（ゲーム本体・実ゲームプ�
   });
 
   it('エディタの 3D 簡易プレビューも同じパイプラインで描く', () => {
-    const editor = fs.readFileSync('editor/main.ts', 'utf8');
+    const editor = fs.readFileSync('src/editor/main.ts', 'utf8');
     expect(editor).toMatch(/createPostFxPipeline\(renderer3d, toPostFxOptions\(editorFeatures\), 'noon'\)/);
     expect(editor).toMatch(/postFx3d\.render\(scene3d,/);
     expect(editor).toMatch(/postFx3d\?\.setSize\(\)/);

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ChunkRenderer } from '../src/engine/ChunkRenderer';
-import { TerrainAssets } from '../src/engine/TerrainAssets';
-import { WorldState } from '../src/game/WorldState';
+import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
+import { TerrainAssets } from '../src/game-app/engine/world/TerrainAssets';
+import { WorldState } from '../src/game-app/game/WorldState';
 import {
   compileCityMap,
   ROAD_ARROW_DOWN,

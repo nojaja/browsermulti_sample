@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { type MapProject, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../../domain/schema/mapSchema';
-import { buildTerrainChunkMeshVertices, evaluateTerrainElevation } from '../../domain/terrain/terrain';
-import { buildTerrainSurface, type RoadCorridor, TERRAIN_SUBDIVISIONS } from '../../domain/terrain/terrainSurface';
+import { type MapProject, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../../src/domain/schema/mapSchema';
+import { buildTerrainChunkMeshVertices, evaluateTerrainElevation } from '../../src/domain/terrain/terrain';
+import { buildTerrainSurface, type RoadCorridor, TERRAIN_SUBDIVISIONS } from '../../src/domain/terrain/terrainSurface';
 import { HeightRaster } from '../slope_patterns/slopePatternMetrics';
 
 /**

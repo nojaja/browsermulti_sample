@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { InputAction, InputManager, isTextInputElement } from '../src/input/InputManager';
+import { InputAction, InputManager, isTextInputElement } from '../src/game-app/input/InputManager';
 
 describe('InputManager (player_controls_spec.md 準拠)', () => {
   let input: InputManager;

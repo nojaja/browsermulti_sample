@@ -1,10 +1,10 @@
 ﻿// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { ExplosionVFX, ExplosionVfxManager } from '../src/engine/ExplosionVfx';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WEAPONS } from '../src/game/constants';
-import { WorldState } from '../src/game/WorldState';
+import { ExplosionVFX, ExplosionVfxManager } from '../src/game-app/engine/vfx/ExplosionVfx';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WEAPONS } from '../src/game-app/game/constants';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 

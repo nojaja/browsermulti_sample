@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { VEHICLES, type VehicleCategory, WANTED_LEVELS } from '../src/game/constants';
-import { WorldState } from '../src/game/WorldState';
+import { VEHICLES, type VehicleCategory, WANTED_LEVELS } from '../src/game-app/game/constants';
+import { WorldState } from '../src/game-app/game/WorldState';
 import {
   generateCityMap,
   type MapZone,

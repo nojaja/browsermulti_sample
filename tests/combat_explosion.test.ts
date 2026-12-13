@@ -1,8 +1,8 @@
 ﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { CameraController, computeExplosionShakeAmplitude } from '../src/engine/CameraController';
-import type { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { CameraController, computeExplosionShakeAmplitude } from '../src/game-app/engine/camera/CameraController';
+import type { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';

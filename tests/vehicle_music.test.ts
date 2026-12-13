@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine } from '../src/engine/AudioEngine';
-import { AUDIO_ASSET_PATHS, isLazyAudioKey } from '../src/engine/audioConfig';
-import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../src/engine/VehicleMusic';
-import { parseVehicleSpecs, VEHICLES } from '../src/game/config/gameConfig';
-import type { VehicleMusicSpec } from '../src/game/GameTypes';
+import { AudioEngine, RADIO_STATIONS } from '../src/game-app/engine/audio/AudioEngine';
+import { AUDIO_ASSET_PATHS, isLazyAudioKey } from '../src/game-app/engine/audio/audioConfig';
+import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../src/game-app/engine/audio/VehicleMusic';
+import { parseVehicleSpecs, VEHICLES } from '../src/game-app/game/config/gameConfig';
+import type { VehicleMusicSpec } from '../src/game-app/game/GameTypes';
 import { type FakeAudio, flushPromises, installFakeAudio } from './helpers/fakeAudio';
 
 /** ラジオ選局ノイズのアセット URL */
@@ -49,24 +49,32 @@ describe('車両の周囲 BGM (<id>.json の spec.music)', () => {
     expect(isVehicleMusicPlaying(MUSIC, { ...v, exploded: true })).toBe(false);
   });
 
-  it('不正な設定は読み込み時にエラー', () => {
-    const base = { colorHex: '#ffffff' };
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, when: 'sometimes' } } })).toThrow(/music/);
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, volume: 2 } } })).toThrow(/music/);
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, maxDistance: 3 } } })).toThrow(/music/);
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, track: 'radio' } } })).toThrow(/music/);
-    expect(() => parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, randomStart: 'yes' } } })).toThrow(/music/);
+  it.each([
+    { override: { track: 'radio' }, reason: 'track は "bgm/<曲名>"' },
+    { override: { when: 'sometimes' }, reason: 'when は always / siren / driven' },
+    { override: { volume: 2 }, reason: 'volume は 0〜1' },
+    { override: { refDistance: 0 }, reason: 'refDistance は正の数' },
+    { override: { rolloff: -1 }, reason: 'rolloff は 0 以上' },
+    { override: { maxDistance: MUSIC.refDistance }, reason: 'maxDistance は refDistance より大きい数' },
+    { override: { randomStart: 'yes' }, reason: 'randomStart は boolean' },
+  ])('不正な BGM 設定は理由を報告する（$reason）', ({ override, reason }) => {
+    expect(() => parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music: { ...MUSIC, ...override } } })).toThrow(
+      new Error(`vehicles/sedan: music の設定が不正です（${reason}）`),
+    );
+  });
+
+  it.each([
+    { scenario: 'ランダム再生を省略', music: MUSIC },
+    { scenario: 'ランダム再生を有効化', music: { ...MUSIC, randomStart: true } },
+  ])('有効な BGM 設定を保持する（$scenario）', ({ music }) => {
+    const specs = parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music } });
+    expect(specs.sedan.music).toEqual(music);
+  });
+
+  it('複数の項目が不正な場合はすべての理由を報告する', () => {
     expect(
-      (
-        parseVehicleSpecs({ a: { ...base, music: { ...MUSIC, randomStart: true } } }) as Record<
-          string,
-          { music?: unknown }
-        >
-      ).a.music,
-    ).toEqual({ ...MUSIC, randomStart: true });
-    expect(
-      (parseVehicleSpecs({ a: { ...base, music: MUSIC } }) as Record<string, { music?: unknown }>).a.music,
-    ).toEqual(MUSIC);
+      () => parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music: { ...MUSIC, volume: 2, rolloff: -1 } } }),
+    ).toThrow(new Error('vehicles/sedan: music の設定が不正です（volume は 0〜1、rolloff は 0 以上）'));
   });
 
   it('宣伝トラックは「甘露で決まり！夢の高収入ライフ」を常に流し、ランダム再生位置 ON で曲は ogg に変換して登録してある', () => {
@@ -103,6 +111,59 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
     expect(fake.fetched).toContain(RADIO_STATIC_URL);
     expect(fake.fetched).toContain('assets/bgm/title_theme.ogg');
     expect(fake.fetched.some((u) => u.includes('radio_kirakira') || u.includes('catch_the_fire'))).toBe(false);
+  });
+
+  it.each([false, true])('事前読み込みした効果音を再取得せずに再生する（初期化済み: %s）', async (unlocked) => {
+    fake = installFakeAudio();
+    const audio = new AudioEngine();
+    if (unlocked) {
+      vi.stubGlobal('fetch', undefined);
+      try {
+        audio.unlock();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+
+    await audio.preloadNonBgmAssets();
+    const clickUrl = 'assets/sfx/ui_click.wav';
+    expect(fake.fetched).toContain(clickUrl);
+    expect(fake.fetched.filter((url) => url.startsWith('assets/bgm/'))).toEqual(['assets/bgm/title_theme.ogg']);
+
+    if (!unlocked) {
+      audio.unlock();
+      await audio.preloadAssets();
+    }
+    audio.playUiClick();
+    expect(fake.sources.at(-1)).toMatchObject({ buffer: { url: clickUrl }, started: true });
+    expect(fake.fetched.filter((url) => url === clickUrl)).toHaveLength(1);
+  });
+
+  it('選局範囲外では現在の局を維持し、0 でラジオをオフにする', () => {
+    const audio = new AudioEngine();
+    const station = audio.selectRadioStation(1);
+    expect(audio.selectRadioStation(-1)).toBe(station);
+    expect(audio.selectRadioStation(RADIO_STATIONS.length)).toBe(station);
+    expect(audio.getCurrentStation()).toBe(station);
+    expect(audio.selectRadioStation(0).id).toBe('off');
+  });
+
+  it.each([
+    { speed: 4, braking: true, latSpeed: 0, skid: false, squeal: false },
+    { speed: 8, braking: true, latSpeed: 0, skid: true, squeal: false },
+    { speed: 8.01, braking: true, latSpeed: 0, skid: true, squeal: true },
+    { speed: 8, braking: true, latSpeed: 5.49, skid: true, squeal: false },
+    { speed: 8, braking: true, latSpeed: 5.5, skid: true, squeal: true },
+    { speed: 6, braking: false, latSpeed: 5.5, skid: false, squeal: false },
+    { speed: 6.01, braking: false, latSpeed: 5.5, skid: true, squeal: true },
+  ])('車速 $speed m/s、横滑り $latSpeed m/s、ブレーキ $braking のスキッド音', (testCase) => {
+    fake = installFakeAudio();
+    const audio = new AudioEngine();
+    audio.unlock();
+    const { speed, braking, latSpeed, skid, squeal } = testCase;
+    audio.updateEngine(true, speed, 1, 0.016, undefined, { braking, latSpeed });
+    expect((audio['skidGain']?.gain.value ?? 0) > 0).toBe(skid);
+    expect((audio['skidSquealGain']?.gain.value ?? 0) > 0).toBe(squeal);
   });
 
   it('選局した局の曲をその時に取得し、読み込むまではラジオノイズを流して、読み込んだら曲に切り替える', async () => {

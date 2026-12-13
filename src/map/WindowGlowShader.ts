@@ -7,7 +7,7 @@
  */
 
 import type * as THREE from 'three';
-import { WINDOW_GLOW_INTENSITY, WINDOW_GLOW_RGB, WINDOW_LIT_GLSL } from '../../domain/vfx/nightLights';
+import { WINDOW_GLOW_INTENSITY, WINDOW_GLOW_RGB, WINDOW_LIT_GLSL } from '../domain/vfx/nightLights';
 
 /** 窓の発光の共有 uniform */
 export interface WindowGlowUniforms {

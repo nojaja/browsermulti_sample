@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 describe('UI スクロールレイアウト (styles.css)', () => {
   it('.screen-overlay は画面より大きいカードでも上部までスクロールできるよう align-items: flex-start と .card の margin: auto を使用する', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/ui/styles.css'), 'utf-8');
+    const css = readFileSync(resolve(process.cwd(), 'src/game-app/ui/styles.css'), 'utf-8');
     const overlayMatch = /\.screen-overlay\s*\{([^}]*)\}/.exec(css);
     expect(overlayMatch).not.toBeNull();
     const overlayBody = overlayMatch![1];

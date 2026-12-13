@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from '../src/app/DebugSeed';
+import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from '../src/game-app/app/DebugSeed';
 
 describe('デバッグ用シード (再現用)', () => {
   it.each([

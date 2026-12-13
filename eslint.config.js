@@ -10,6 +10,7 @@ export default [
       'node_modules/**',
       'docs/**',
       'coverage/**',
+      '.mutator/**',
       'public/**',
       'assets/**',
       'assets_src/**',

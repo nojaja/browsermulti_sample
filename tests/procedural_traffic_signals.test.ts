@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { generateDefaultWorldObjects } from '../domain/placement/objects';
-import { collectTrafficSignalJunctions } from '../domain/road/trafficSignals';
-import type { MapEdge, MapNode, MapProject } from '../domain/schema/mapSchema';
+import { generateDefaultWorldObjects } from '../src/domain/placement/objects';
+import { collectTrafficSignalJunctions } from '../src/domain/road/trafficSignals';
+import type { MapEdge, MapNode, MapProject } from '../src/domain/schema/mapSchema';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 
 /**

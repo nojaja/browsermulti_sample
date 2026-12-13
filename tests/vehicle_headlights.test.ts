@@ -7,7 +7,7 @@ import {
   isVehicleOccupied,
   LOW_BEAM_HOURS,
   vehicleHeadlightMode,
-} from '../domain/vfx/vehicleHeadlights';
+} from '../src/domain/vfx/vehicleHeadlights';
 
 /**
  * 灯火を決める車両
@@ -79,10 +79,10 @@ describe('ヘッドライトの点灯状態（visual_update_daytime_tokyo_spec �
 
 describe('ヘッドライトの点灯状態の配線（§10.4）', () => {
   const ssr =
-    fs.readFileSync('src/engine/SpriteStackRenderer.ts', 'utf8') +
-    fs.readFileSync('src/engine/renderer/VehicleStackVisuals.ts', 'utf8');
-  const pool = fs.readFileSync('src/engine/VehicleLightPoolRenderer.ts', 'utf8');
-  const game = fs.readFileSync('src/app/GameApp.ts', 'utf8');
+    fs.readFileSync('src/game-app/engine/sprite/SpriteStackRenderer.ts', 'utf8') +
+    fs.readFileSync('src/game-app/engine/sprite/VehicleStackVisuals.ts', 'utf8');
+  const pool = fs.readFileSync('src/game-app/engine/lighting/VehicleLightPoolRenderer.ts', 'utf8');
+  const game = fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8');
 
   it('車体の扇状グレアや円錐は作らず、路面照射で点灯状態を切り替える', () => {
     expect(ssr).not.toContain('ConeGeometry');

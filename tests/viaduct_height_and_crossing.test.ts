@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
+import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
 import {
   computeViaductCrossingRaises,
   normalizeViaductHeight,
   viaductCrossingRaiseAt,
-} from '../domain/road/viaductHeight';
-import { getProjectWalkSurface } from '../domain/road/walkSurface';
-import type { MapEdge, MapNode, MapProject } from '../domain/schema/mapSchema';
-import { EditorLayerController } from '../editor/EditorLayerController';
-import { MapEditorStore } from '../editor/MapEditorStore';
-import { renderSelectionDetail } from '../editor/SelectionDetailPanel';
+} from '../src/domain/road/viaductHeight';
+import { getProjectWalkSurface } from '../src/domain/road/walkSurface';
+import type { MapEdge, MapNode, MapProject } from '../src/domain/schema/mapSchema';
+import { EditorLayerController } from '../src/editor/EditorLayerController';
+import { MapEditorStore } from '../src/editor/MapEditorStore';
+import { renderSelectionDetail } from '../src/editor/SelectionDetailPanel';
 
 /**
  * 高架橋テスト用ベースプロジェクトを作成する

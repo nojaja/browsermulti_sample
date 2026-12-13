@@ -6,8 +6,8 @@ import {
   encodeDamageNotifyPacket,
   encodeExplosionPacket,
   encodeVehicleStatePacket,
-} from '../src/net/BinaryProtocol';
-import { LagCompensationBuffer } from '../src/net/LagCompensation';
+} from '../src/game-app/net/BinaryProtocol';
+import { LagCompensationBuffer } from '../src/game-app/net/LagCompensation';
 
 describe('仕様 第5章: WebRTC マルチプレイ同期・ラグ補償', () => {
   it('5.1 爆発イベントバイナリは 11 bytes 固定長で explosionClass・座標・attackerId を往復復元する', () => {

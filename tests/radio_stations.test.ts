@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AUDIO_ASSET_PATHS, RADIO_STATIONS } from '../src/engine/audioConfig';
-import { VEHICLES } from '../src/game/config/gameConfig';
+import { AUDIO_ASSET_PATHS, RADIO_STATIONS } from '../src/game-app/engine/audio/audioConfig';
+import { VEHICLES } from '../src/game-app/game/config/gameConfig';
 
 describe('ラジオ局・車両 BGM (assets_src/bgm/*.mp3 の追加曲)', () => {
   const bgmSrcDir = path.resolve('assets_src/bgm');
@@ -25,7 +25,45 @@ describe('ラジオ局・車両 BGM (assets_src/bgm/*.mp3 の追加曲)', () => 
   );
 
   it('局 ID は一意で、チャンネル番号は局の並び順と一致する', () => {
+    expect(RADIO_STATIONS[0]).toEqual({ id: 'off', name: 'RADIO OFF', tempoBpm: 0, notesHz: [] });
     expect(new Set(RADIO_STATIONS.map((s) => s.id)).size).toBe(RADIO_STATIONS.length);
-    for (const [i, s] of RADIO_STATIONS.slice(1).entries()) expect(s.name.startsWith(`CH${i + 1}:`), s.name).toBe(true);
+    for (const [i, station] of RADIO_STATIONS.slice(1).entries()) {
+      expect(station.id, station.name).not.toBe('');
+      expect(station.name.startsWith(`CH${i + 1}:`), station.name).toBe(true);
+      expect(station.notesHz.length, station.name).toBeGreaterThan(0);
+    }
+  });
+
+  it('変換済みのラジオ BGM は .ogg が配置され、現在の局から参照される', () => {
+    const bgmDir = path.resolve('public/assets/bgm');
+    expect(fs.readdirSync(bgmDir).filter((file) => file.endsWith('.wav'))).toEqual([]);
+    const tracks = [
+      'full_throttle',
+      'keys_to_an_empty_hallway',
+      'midnight_velocity',
+      'no_return_on_this_flight',
+      'warehouse_pressure',
+    ];
+    const stationKeys = RADIO_STATIONS.map((station) => station.assetKey);
+    for (const track of tracks) {
+      const key = `bgm/${track}`;
+      expect(stationKeys).toContain(key);
+      expect(AUDIO_ASSET_PATHS[key]).toBe(`assets/${key}.ogg`);
+      expect(fs.existsSync(path.join(bgmDir, `${track}.ogg`)), track).toBe(true);
+    }
+    expect(stationKeys).not.toContain('bgm/radio_shibuya_fm');
+  });
+});
+
+describe('音声アセットパス (AUDIO_ASSET_PATHS)', () => {
+  it.each(Object.entries(AUDIO_ASSET_PATHS))('%s は assets/<キー>.<拡張子> を指し、先頭の候補が public/ に配置されている', (key, value) => {
+    const candidates = Array.isArray(value) ? value : [value];
+    expect(candidates.length).toBeGreaterThan(0);
+    for (const url of candidates) {
+      expect(url.startsWith(`assets/${key}.`), url).toBe(true);
+      expect(['.wav', '.mp3', '.ogg']).toContain(path.extname(url));
+    }
+    // 後続の候補は再生できない環境向けの代替で、配置されていなくてもよい
+    expect(fs.existsSync(path.resolve('public', candidates[0])), candidates[0]).toBe(true);
   });
 });

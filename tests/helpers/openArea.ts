@@ -1,4 +1,4 @@
-import type { WorldState } from '../../src/game/WorldState';
+import type { WorldState } from '../../src/game-app/game/WorldState';
 import { TileType } from '../../src/map/MapData';
 
 /** 開けた平坦エリア探索の条件 */

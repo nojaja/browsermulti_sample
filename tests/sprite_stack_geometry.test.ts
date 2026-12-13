@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import {
   createSpriteStackGeometry,
   createSpriteStackMaterial,
   resolveStackDisplaySize,
-} from '../src/engine/SpriteStackMesh';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
+} from '../src/game-app/engine/sprite/SpriteStackMesh';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
 
 /**
  * 1×1 の白テクスチャ

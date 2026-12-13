@@ -1,4 +1,4 @@
-import { placeTrainStations, type RailPath } from '../../../domain/rail/trainStations';
+import { placeTrainStations, type RailPath } from '../../domain/rail/trainStations';
 import {
   type ManualPatches,
   type MapBlockInfo,
@@ -60,7 +60,7 @@ function applySingleElevatedNetwork(
  * @param ctx コンパイルコンテキスト
  * @param networks 高架ネットワーク配列
  * @returns 環状列車ウェイポイント配列
- * @description 高架路線および首都高を立体タイルへ描画し、環状鉄道のウェイポイントを収集する。
+ * @remarks 高架路線および首都高を立体タイルへ描画し、環状鉄道のウェイポイントを収集する。
  */
 export function applyElevatedNetworks(ctx: CompileContext, networks: TopologyData['elevatedNetworks']): Point2D[] {
   const trainLoopWaypoints: Point2D[] = [];
@@ -93,7 +93,7 @@ function applySingleManualPatch(ctx: CompileContext, p: ManualPatches['patches']
  * Layer 3 手動パッチ適用
  * @param ctx コンパイルコンテキスト
  * @param manualPatches 手動パッチデータ
- * @description 範囲内の手動パッチ座標へタイル・標高・高架・分離帯を直接上書きする。
+ * @remarks 範囲内の手動パッチ座標へタイル・標高・高架・分離帯を直接上書きする。
  */
 export function applyManualPatches(ctx: CompileContext, manualPatches: ManualPatches): void {
   for (const p of manualPatches.patches) {
@@ -276,7 +276,7 @@ function ensureMinimumSpawns(ctx: CompileContext, spawnPoints: Point2D[]): void 
  * @param blocks 街区情報配列
  * @param rng 乱数生成器
  * @returns 施設座標と各種スポーン配置配列
- * @description 塗装ショップ・クラッシャー・プレイヤースポーン・車両スポーン・ピックアップを配置する。
+ * @remarks 塗装ショップ・クラッシャー・プレイヤースポーン・車両スポーン・ピックアップを配置する。
  */
 export function placeFacilitiesAndSpawns(
   ctx: CompileContext,
@@ -419,7 +419,7 @@ function markLoopTunnelBlockers(ctx: CompileContext): void {
  * @param topology トポロジー（線路と駅の場所）
  * @param trainLoopWaypoints 環状列車ウェイポイント配列
  * @returns 駅ゾーン配列
- * @description 駅はマップの線路と駅ビルの区画から作る（どのマップでも作れる）。環状線があればコーナーにトンネルブロッカーを置く。
+ * @remarks 駅はマップの線路と駅ビルの区画から作る（どのマップでも作れる）。環状線があればコーナーにトンネルブロッカーを置く。
  */
 export function buildTrainStations(
   ctx: CompileContext,

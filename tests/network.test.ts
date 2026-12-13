@@ -6,7 +6,7 @@ import {
   encodeSnapshotPacket,
   filterEntitiesByAOI,
   type SnapshotEntity,
-} from '../src/net/BinaryProtocol';
+} from '../src/game-app/net/BinaryProtocol';
 import {
   bindRoomHashListener,
   buildInviteUrl,
@@ -18,7 +18,7 @@ import {
   type PeerChannelSession,
   type PeerMessageChannel,
   type RoomFactory,
-} from '../src/net/RoomSignaling';
+} from '../src/game-app/net/RoomSignaling';
 
 describe('BinaryProtocol (バイナリ圧縮 & AOI カリング)', () => {
   it('PlayerInputState を固定長バイナリ (12 bytes) で往復変換できる', () => {

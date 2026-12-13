@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateEdgeCenterline, resolveWorldObjects } from '../../domain/index';
-import type { MapEdge, MapNode, MapProject } from '../../domain/schema/mapSchema';
+import { evaluateEdgeCenterline, resolveWorldObjects } from '../../src/domain/index';
+import type { MapEdge, MapNode, MapProject } from '../../src/domain/schema/mapSchema';
 import { ELEVATION_STEP_METERS } from '../../src/map/MapTypes';
 import { compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
 

@@ -11,10 +11,10 @@ import {
   getEngineSoundProfile,
   getHornSoundProfile,
   RADIO_STATIONS,
-} from '../src/engine/AudioEngine';
-import { KillCause } from '../src/game/rules/GameRules';
-import { WorldState } from '../src/game/WorldState';
-import { computeRadarIndicators } from '../src/ui/RadarIndicator';
+} from '../src/game-app/engine/audio/AudioEngine';
+import { KillCause } from '../src/game-app/game/rules/GameRules';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { computeRadarIndicators } from '../src/game-app/ui/RadarIndicator';
 import { findOpenFlatArea } from './helpers/openArea';
 
 /**
@@ -1039,8 +1039,8 @@ describe('BGM/SE 音量ゲインルーティング分離', () => {
   });
 
   it('spec.music が定義されている車両 (adtruck) は車載ラジオ再生が無効化される', async () => {
-    const { VEHICLES } = await import('../src/game/constants');
-    const { isVehicleRadioAllowed } = await import('../src/engine/VehicleMusic');
+    const { VEHICLES } = await import('../src/game-app/game/constants');
+    const { isVehicleRadioAllowed } = await import('../src/game-app/engine/audio/VehicleMusic');
     expect(VEHICLES.adtruck.music).toBeDefined();
     expect(isVehicleRadioAllowed(VEHICLES.adtruck)).toBe(false);
     expect(isVehicleRadioAllowed(VEHICLES.sedan)).toBe(true);

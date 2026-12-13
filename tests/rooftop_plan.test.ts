@@ -3,8 +3,8 @@ import {
   buildProceduralEnvironment,
   type ProceduralBuildingDescriptor,
   type ProceduralBuildingLayer,
-} from '../domain/placement/proceduralStructures';
-import { buildingFloors, roofTopRings, roofTopZ } from '../domain/placement/roofRings';
+} from '../src/domain/placement/proceduralStructures';
+import { buildingFloors, roofTopRings, roofTopZ } from '../src/domain/placement/roofRings';
 import {
   acUnitCount,
   CUBICLE_D,
@@ -25,7 +25,7 @@ import {
   type RooftopPlan,
   roofFinishOf,
   signedArea,
-} from '../domain/placement/rooftopPlan';
+} from '../src/domain/placement/rooftopPlan';
 import { readTestMapProject } from './helpers/testMaps';
 
 type Vec2 = [number, number];

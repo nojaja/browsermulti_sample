@@ -1,7 +1,7 @@
 ﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { findTrafficLightAt, getTrafficLightState } from '../src/game/npc/RoadNavigation';
-import type { WorldState } from '../src/game/WorldState';
+import { findTrafficLightAt, getTrafficLightState } from '../src/game-app/game/npc/RoadNavigation';
+import type { WorldState } from '../src/game-app/game/WorldState';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 
 /** R2_4L の車道半幅・歩道の中央（中心線からの距離） */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { MapProject } from '../../domain/schema/mapSchema';
-import { MapEditorStore } from '../../editor/MapEditorStore';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
+import { MapEditorStore } from '../../src/editor/MapEditorStore';
 
 /**
  * エディタテスト用プロジェクト生成

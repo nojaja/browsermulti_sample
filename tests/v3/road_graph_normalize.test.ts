@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateEdgeCenterline, quadraticBezierPoint, type Vec2 } from '../../domain/road/centerline';
-import { findEdgeCrossings, splitEdgesAtCrossings } from '../../domain/road/graphNormalize';
-import type { AssetManifest, MapEdge, MapNode, MapProject } from '../../domain/schema/mapSchema';
-import { TERRAIN_CELLS_PER_CHUNK } from '../../domain/schema/mapSchema';
-import { EditorLayerController } from '../../editor/EditorLayerController';
-import { MapEditorStore } from '../../editor/MapEditorStore';
+import { evaluateEdgeCenterline, quadraticBezierPoint, type Vec2 } from '../../src/domain/road/centerline';
+import { findEdgeCrossings, splitEdgesAtCrossings } from '../../src/domain/road/graphNormalize';
+import type { AssetManifest, MapEdge, MapNode, MapProject } from '../../src/domain/schema/mapSchema';
+import { TERRAIN_CELLS_PER_CHUNK } from '../../src/domain/schema/mapSchema';
+import { EditorLayerController } from '../../src/editor/EditorLayerController';
+import { MapEditorStore } from '../../src/editor/MapEditorStore';
 import { runLintMap } from '../../scripts/cli_pipeline';
 
 /** road_geometry_and_junction_spec.md §7 ノード無し交差の自動ノード化 */

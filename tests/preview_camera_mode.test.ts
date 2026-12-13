@@ -6,15 +6,15 @@ import {
   pickPreviewGroundPoint,
   renderEditorPreviewCamera,
   resolveEditor3dDragMode,
-} from '../editor/EditorPreviewCamera';
-import { CAMERA_TILT_RAD, CameraController, computeCameraPose } from '../src/engine/CameraController';
+} from '../src/editor/EditorPreviewCamera';
+import { CAMERA_TILT_RAD, CameraController, computeCameraPose } from '../src/game-app/engine/camera/CameraController';
 import {
   PREVIEW_CAMERA_MODE_OPTIONS,
   PREVIEW_FREE_TILT_RATIO,
   PreviewCameraRig,
   parsePreviewCameraMode,
-} from '../src/engine/PreviewCameraRig';
-import { mountPreviewCameraModeSelect } from '../src/ui/PreviewCameraModeSelect';
+} from '../src/shared/PreviewCameraRig';
+import { mountPreviewCameraModeSelect } from '../src/shared/PreviewCameraModeSelect';
 
 const FREE_CLASSIC = 'free-classic' as const;
 const FREE_AERIAL = 'free-aerial' as const;

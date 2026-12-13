@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { computeSunLightPosition, SHADOW_DIR } from '../domain/placement/projectedShadow';
+import { computeSunLightPosition, SHADOW_DIR } from '../src/domain/placement/projectedShadow';
 import {
   CRASH_DEBRIS_MAX_PIECES,
   CRASH_DEBRIS_MIN_SPEED,
   crashDebrisCount,
   debrisScatter,
   debrisSpeedFactor,
-} from '../domain/vfx/collisionDebris';
+} from '../src/domain/vfx/collisionDebris';
 import {
   getSmokeNoiseData,
   SMOKE_DARK_SIDE,
@@ -16,8 +16,8 @@ import {
   smokeHalfLambert,
   smokeLightFactor,
   smokePseudoNormal,
-} from '../domain/vfx/smokeShading';
-import { computeVehicleSootAmount, SOOT_ON_FIRE_MIN, sootMaskAt } from '../domain/vfx/vehicleSoot';
+} from '../src/domain/vfx/smokeShading';
+import { computeVehicleSootAmount, SOOT_ON_FIRE_MIN, sootMaskAt } from '../src/domain/vfx/vehicleSoot';
 
 /**
  * ノイズテクスチャの R チャンネルを 0〜1 で返す

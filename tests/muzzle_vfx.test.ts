@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DynamicLightPool } from '../src/engine/DynamicLightPool';
-import { MuzzleVfxManager } from '../src/engine/MuzzleVfx';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { DynamicLightPool } from '../src/game-app/engine/lighting/DynamicLightPool';
+import { MuzzleVfxManager } from '../src/game-app/engine/vfx/MuzzleVfx';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 
 describe('GTA2風プロシージャル発砲VFX (MuzzleVfxManager / PointLight / Tracer)', () => {
   it('ピストルとマシンガンで異なるマズルフラッシュ種別(uWeaponType)が設定され短時間で減衰消滅する', () => {

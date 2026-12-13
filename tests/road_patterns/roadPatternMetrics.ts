@@ -1,5 +1,5 @@
-import type { ProceduralRoadMeshData } from '../../domain/road/roadNetwork';
-import type { MapEdge, MapNode, RoadProfileId, SidewalkPatternId } from '../../domain/schema/mapSchema';
+import type { ProceduralRoadMeshData } from '../../src/domain/road/roadNetwork';
+import type { MapEdge, MapNode, RoadProfileId, SidewalkPatternId } from '../../src/domain/schema/mapSchema';
 
 /**
  * 道路メッシュ出力の破綻計測

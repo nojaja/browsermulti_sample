@@ -48,7 +48,7 @@ function isTransitionTile(map: CityMapData, idx: number): boolean {
  * タイル統計集計
  * @param map 都市マップデータ
  * @returns 道路数・最初の道路インデックス・走行可能タイル数・高度遷移タイル数
- * @description マップ全タイルを走査して基本統計値を集計する。
+ * @remarks マップ全タイルを走査して基本統計値を集計する。
  */
 function collectTileMetrics(map: CityMapData): {
   totalRoadTiles: number;
@@ -107,7 +107,7 @@ function enqueueRoadNeighbors(map: CityMapData, cur: number, visited: Uint8Array
  * @param map 都市マップデータ
  * @param firstRoadIdx 探索開始道路タイルインデックス
  * @returns 連結している道路タイル数
- * @description 最初の道路タイルから4近傍 BFS を行い、到達可能な道路タイル数を数える。
+ * @remarks 最初の道路タイルから4近傍 BFS を行い、到達可能な道路タイル数を数える。
  */
 function countReachableRoadTiles(map: CityMapData, firstRoadIdx: number): number {
   if (firstRoadIdx === -1) return 0;
@@ -127,7 +127,7 @@ function countReachableRoadTiles(map: CityMapData, firstRoadIdx: number): number
  * 不正スポーン地点数計測
  * @param map 都市マップデータ
  * @returns マップ外・建物上・水上のスポーン地点数
- * @description 全スポーン地点が通行可能タイル上に収まっているかを検査する。
+ * @remarks 全スポーン地点が通行可能タイル上に収まっているかを検査する。
  */
 function countInvalidSpawns(map: CityMapData): number {
   const { width, height, tiles, tileSize } = map;
@@ -178,7 +178,7 @@ function hasShortMedianOnRoad(
  * 短区間中央分離帯検出数計測
  * @param map 都市マップデータ
  * @returns 距離6タイル未満で分離帯が残存している道路エッジ数
- * @description R3/R4 の短区間エッジに不適切な中央分離帯が残っていないかを検査する。
+ * @remarks R3/R4 の短区間エッジに不適切な中央分離帯が残っていないかを検査する。
  */
 function countShortMedianSegments(map: CityMapData): number {
   if (!map.topology || !map.medianTiles) return 0;
@@ -197,7 +197,7 @@ function countShortMedianSegments(map: CityMapData): number {
  * 街区アーキタイプ最大連続数算出
  * @param map 都市マップデータ
  * @returns 同一アーキタイプが連続する最大長
- * @description 街区配列内で同じアーキタイプが連続する最大回数を算出する。
+ * @remarks 街区配列内で同じアーキタイプが連続する最大回数を算出する。
  */
 function computeMaxConsecutiveArchetype(map: CityMapData): number {
   if (!map.blocks || map.blocks.length === 0) return 0;

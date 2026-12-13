@@ -1,9 +1,9 @@
 import type * as THREE from 'three';
-import { findTopPriorityArea } from '../../domain/placement/placement';
-import type { ProceduralBuildingDescriptor } from '../../domain/placement/proceduralStructures';
-import { aviationLightPositions } from '../../domain/placement/rooftopMesh';
-import { planRooftop, type RooftopPlan } from '../../domain/placement/rooftopPlan';
-import type { MapProject } from '../../domain/schema/mapSchema';
+import { findTopPriorityArea } from '../domain/placement/placement';
+import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
+import { aviationLightPositions } from '../domain/placement/rooftopMesh';
+import { planRooftop, type RooftopPlan } from '../domain/placement/rooftopPlan';
+import type { MapProject } from '../domain/schema/mapSchema';
 import { createAviationLightsMesh, setAviationLightLook, setAviationLightTime } from './AviationLights';
 import type { RooftopMeshInput } from './ProceduralMeshBuilder';
 

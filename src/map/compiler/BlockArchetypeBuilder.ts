@@ -422,7 +422,7 @@ function buildCityBlockFromCell(
  * @param specSeed マップ基準シード
  * @param resolvedMapId 解決済みマップID
  * @returns 生成された街区情報配列
- * @description アンカー格子から街区矩形を抽出し、同一アーキタイプ3連続を避けつつ各街区を充填する。
+ * @remarks アンカー格子から街区矩形を抽出し、同一アーキタイプ3連続を避けつつ各街区を充填する。
  */
 export function compileCityBlocks(
   ctx: CompileContext,

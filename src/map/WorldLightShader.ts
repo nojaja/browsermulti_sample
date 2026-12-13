@@ -14,7 +14,7 @@ import {
   DAPPLE_TILE_METERS,
   dappleSwayAt,
   getCloudNoiseData,
-} from '../../domain/placement/cloudShadow';
+} from '../domain/placement/cloudShadow';
 import { chainShaderInjection } from './ShaderChain';
 import { getVegetationShadowMaterial } from './WorldShadowBuilder';
 

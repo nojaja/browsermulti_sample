@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { frontagePoint, sampleSidewalkFrontage } from '../domain/placement/sidewalkFrontage';
-import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
+import { frontagePoint, sampleSidewalkFrontage } from '../src/domain/placement/sidewalkFrontage';
+import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
 import { readTestMapProject } from './helpers/testMaps';
 
 describe('歩道沿いの点（§9.1・§9.2）', () => {

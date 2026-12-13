@@ -31,7 +31,7 @@ interface RoadRasterTargets {
  * @param tx タイルX座標
  * @param ty タイルY座標
  * @param swCode 歩道スタイルコード
- * @description 道路でない対象タイルに歩道属性を設定し、アーケードの場合は高架屋根も付与する。
+ * @remarks 道路でない対象タイルに歩道属性を設定し、アーケードの場合は高架屋根も付与する。
  */
 function paintSidewalkTile(targets: RoadRasterTargets, tx: number, ty: number, swCode: number): void {
   const { width, height, tiles, heights, sidewalkStyles, elevatedTiles, elevatedHeights } = targets;
@@ -58,7 +58,7 @@ function paintSidewalkTile(targets: RoadRasterTargets, tx: number, ty: number, s
  * @param medianCode 中央分離帯コード
  * @param negArrow オフセット負側の進行方向矢印ビット
  * @param posArrow オフセット正側の進行方向矢印ビット
- * @description 道路タイルへ車線進行方向矢印または中央分離帯コードを設定する。
+ * @remarks 道路タイルへ車線進行方向矢印または中央分離帯コードを設定する。
  */
 function paintRoadLaneTile(
   targets: RoadRasterTargets,
@@ -362,7 +362,7 @@ function applyShortMedianFallback(
  * @param topology トポロジーデータ
  * @param anchorById アンカーIDマップ
  * @returns 解決済み道路配列と交差点バウンディングボックスマップ
- * @description 短区間中央分離帯のフォールバックを適用し、各交差点ノードの占有幅・高さを算出する。
+ * @remarks 短区間中央分離帯のフォールバックを適用し、各交差点ノードの占有幅・高さを算出する。
  */
 export function resolveRoadsAndNodeBoxes(
   topology: TopologyData,
@@ -475,7 +475,7 @@ function rasterizeSingleTopologyRoad(
  * @param resolvedRoads 解決済み道路配列
  * @param anchorById アンカーIDマップ
  * @param nodeBox 交差点ボックスマップ
- * @description 直交またはL字折れルーティングで全道路エッジをタイル配列へラスタライズする。
+ * @remarks 直交またはL字折れルーティングで全道路エッジをタイル配列へラスタライズする。
  */
 export function rasterizeAllRoads(
   ctx: CompileContext,

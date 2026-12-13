@@ -5,7 +5,7 @@
  * 半球光と、投影影と同じ北西向きの太陽光をまとめて加える。
  */
 import * as THREE from 'three';
-import { computeSunLightPosition } from '../../domain/placement/projectedShadow';
+import { computeSunLightPosition } from '../domain/placement/projectedShadow';
 
 /** 太陽光を置く距離（m） */
 export const PREVIEW_SUN_DISTANCE = 400;

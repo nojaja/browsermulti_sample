@@ -9,9 +9,9 @@ import {
   TAIL_LIGHT_GAIN,
   TAIL_LIGHT_RGB,
   VEHICLE_LIGHT_RANGE,
-} from '../domain/vfx/nightLights';
-import { HEADLIGHT_MODE_LOOK, HIGH_BEAM_FLASH_PERIOD, isHighBeamFlasher } from '../domain/vfx/vehicleHeadlights';
-import { type LightPoolVehicle, VehicleLightPoolRenderer } from '../src/engine/VehicleLightPoolRenderer';
+} from '../src/domain/vfx/nightLights';
+import { HEADLIGHT_MODE_LOOK, HIGH_BEAM_FLASH_PERIOD, isHighBeamFlasher } from '../src/domain/vfx/vehicleHeadlights';
+import { type LightPoolVehicle, VehicleLightPoolRenderer } from '../src/game-app/engine/lighting/VehicleLightPoolRenderer';
 
 /**
  * 車両

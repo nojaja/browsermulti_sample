@@ -8,7 +8,7 @@ import {
   getProjectTerrainSurface,
   placeChunkBlocks,
   roadWarningSeverity,
-} from '../domain/index';
+} from '../src/domain/index';
 import {
   type AssetManifest,
   type AssetManifestItem,
@@ -24,7 +24,7 @@ import {
   type RoadProfileId,
   TERRAIN_CELL_METERS,
   TERRAIN_CELLS_PER_CHUNK,
-} from '../domain/schema/mapSchema';
+} from '../src/domain/schema/mapSchema';
 
 export interface BuildAssetsOptions {
   roadZipPath: string;

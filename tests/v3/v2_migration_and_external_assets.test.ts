@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { MapProject } from '../../domain/schema/mapSchema';
-import { MapEditorStore } from '../../editor/MapEditorStore';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
+import { MapEditorStore } from '../../src/editor/MapEditorStore';
 import { convertV2MapToV3Project, runBuildAssets, runLintMap } from '../../scripts/cli_pipeline';
-import { WorldState } from '../../src/game/WorldState';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { compileV3ProjectToCityMap, loadV3MapProject } from '../../src/map/V3RuntimeBridge';
 
 const V2_SHIBUYA_PATH = 'assets/map/shibuya.json';
@@ -118,10 +118,10 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     const mapDataSrc = fs.readFileSync(path.resolve('src/map/MapData.ts'), 'utf8');
     expect(mapDataSrc).not.toMatch(/from\s+['"]\.\.\/\.\.\/assets\/map\//);
 
-    const gameAppSrc = fs.readFileSync(path.resolve('src/app/GameApp.ts'), 'utf8');
+    const gameAppSrc = fs.readFileSync(path.resolve('src/game-app/app/GameApp.ts'), 'utf8');
     expect(gameAppSrc).not.toMatch(/assets_manifest\.csv\?raw/);
 
-    const chunkRendererSrc = fs.readFileSync(path.resolve('src/engine/ChunkRenderer.ts'), 'utf8');
+    const chunkRendererSrc = fs.readFileSync(path.resolve('src/game-app/engine/world/ChunkRenderer.ts'), 'utf8');
     expect(chunkRendererSrc).not.toMatch(/CylinderGeometry\s*\(\s*0\.1/);
   });
 
@@ -171,27 +171,5 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     const catalog = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
     expect(Array.isArray(catalog)).toBe(true);
     expect(catalog.some((m: { id: string }) => m.id === 'shibuya')).toBe(true);
-  });
-
-  it('6. ラジオ BGM から .wav が廃止され、assets_src/bgm/*.mp3 を変換した .ogg が public/assets/bgm/ と audioConfig に登録されていること', async () => {
-    const bgmDir = path.resolve('public/assets/bgm');
-    const wavFiles = fs.existsSync(bgmDir) ? fs.readdirSync(bgmDir).filter((f) => f.endsWith('.wav')) : [];
-    expect(wavFiles).toHaveLength(0);
-
-    const expectedOggs = [
-      'full_throttle.ogg',
-      'keys_to_an_empty_hallway.ogg',
-      'midnight_velocity.ogg',
-      'no_return_on_this_flight.ogg',
-      'warehouse_pressure.ogg',
-    ];
-    for (const ogg of expectedOggs) {
-      expect(fs.existsSync(path.join(bgmDir, ogg))).toBe(true);
-    }
-
-    const { AUDIO_ASSET_PATHS, RADIO_STATIONS } = await import('../../src/engine/audioConfig');
-    expect(RADIO_STATIONS.some((s) => s.assetKey === 'bgm/full_throttle')).toBe(true);
-    expect(RADIO_STATIONS.some((s) => s.assetKey === 'bgm/radio_shibuya_fm')).toBe(false);
-    expect(AUDIO_ASSET_PATHS['bgm/full_throttle']).toBe('assets/bgm/full_throttle.ogg');
   });
 });

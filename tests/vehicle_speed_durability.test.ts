@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { VEHICLES, type VehicleCategory } from '../src/game/constants';
-import type { WorldState } from '../src/game/WorldState';
+import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
+import type { WorldState } from '../src/game-app/game/WorldState';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**

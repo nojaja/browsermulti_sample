@@ -5,9 +5,9 @@ import {
   createShadowField,
   IN_SHADOW_BRIGHTNESS,
   SHADOW_LENGTH_PER_METER,
-} from '../domain/placement/projectedShadow';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
+} from '../src/domain/placement/projectedShadow';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { buildGrassClumpGroup } from '../src/map/ProceduralMeshBuilder';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { buildGrassShadowMesh, getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';

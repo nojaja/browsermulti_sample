@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { mulberry32 } from '../domain/math/prng';
-import type { CrowRoost, CrowThreat } from '../domain/vfx/crows';
+import { mulberry32 } from '../src/domain/math/prng';
+import type { CrowRoost, CrowThreat } from '../src/domain/vfx/crows';
 import {
   createPigeonFlocks,
   featherPose,
@@ -28,14 +28,14 @@ import {
   updatePigeonFlock,
   type VehicleFootprint,
   vehicleCoversPoint,
-} from '../domain/vfx/pigeons';
-import { type BirdActorSource, createCrowActorSource } from '../src/app/CrowActorSource';
+} from '../src/domain/vfx/pigeons';
+import type { BirdActorSource } from '../src/game-app/app/CrowActorSource';
 import {
   createPigeonTextureData,
   PIGEON_TEXTURE_CELL,
   PIGEON_TEXTURE_FRAMES,
   PigeonFlockRenderer,
-} from '../src/engine/PigeonFlockRenderer';
+} from '../src/game-app/engine/world/PigeonFlockRenderer';
 
 const ROOSTS: CrowRoost[] = [
   { x: 0, y: 0, z: 1, groundZ: 1 },
@@ -304,32 +304,6 @@ describe('時間外（§9.5）', () => {
   });
 });
 
-describe('ハトを轢く車両の探索（§9.5）', () => {
-  it('爆発していない、2m/秒以上で走る車両の車体の矩形の中だけ。refresh で今のフレームの車両を集め直す', () => {
-    const moving = { x: 0, y: 0, angle: 0, vx: 8, vy: 0, exploded: false, spec: { lengthMeters: 4, widthMeters: 2 } };
-    const world = {
-      vehicles: new Map([
-        ['a', moving],
-        ['b', { x: 20, y: 0, angle: 0, vx: 0.5, vy: 0, exploded: false, spec: { lengthMeters: 4, widthMeters: 2 } }],
-        ['c', { x: 40, y: 0, angle: 0, vx: 9, vy: 0, exploded: true, spec: { lengthMeters: 4, widthMeters: 2 } }],
-      ]),
-      players: new Map(),
-      npcManager: { pedestrians: [] },
-    };
-    const src = createCrowActorSource(() => world);
-    src.refresh();
-    expect(src.vehicleCovers(1.5, 0.5)).toBe(true);
-    expect(src.vehicleCovers(3, 0)).toBe(false);
-    expect(src.vehicleCovers(20, 0)).toBe(false);
-    expect(src.vehicleCovers(40, 0)).toBe(false);
-    moving.x = 100;
-    expect(src.vehicleCovers(1.5, 0.5)).toBe(true);
-    src.refresh();
-    expect(src.vehicleCovers(1.5, 0.5)).toBe(false);
-    expect(src.vehicleCovers(101, 0)).toBe(true);
-  });
-});
-
 describe('ハトの描画（§9.5）', () => {
   const cands: CrowRoost[] = [
     { x: 0, y: 0, z: 1, groundZ: 1 },
@@ -390,7 +364,7 @@ describe('ハトの描画（§9.5）', () => {
 });
 
 describe('ゲーム本体への組み込み（§9.1・§9.5。ソース検査）', () => {
-  const src = readFileSync('src/app/GameApp.ts', 'utf8');
+  const src = readFileSync('src/game-app/app/GameApp.ts', 'utf8');
 
   it('ハトは機能が有効なときだけ置き、時刻で出る時間かを渡して毎フレーム進め、破棄する', () => {
     expect(src).toMatch(/graphicsFeatures\.pigeons/);

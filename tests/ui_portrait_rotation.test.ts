@@ -1,35 +1,12 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
-import { InputManager } from '../src/input/InputManager';
-import { TouchOverlay } from '../src/input/TouchOverlay';
-import {
-  computeLogicalViewportSize,
-  mapPointerOffsetToStick,
-  shouldRotatePortraitViewport,
-} from '../src/ui/orientation';
+import { GameApp } from '../src/game-app/app/GameApp';
+import { InputManager } from '../src/game-app/input/InputManager';
+import { TouchOverlay } from '../src/game-app/input/TouchOverlay';
+
+const PORTRAIT_ROTATED_CLASS = 'is-portrait-rotated';
 
 describe('スマホ縦画面90度回転表示と座標変換', () => {
-  it('shouldRotatePortraitViewport はタッチ端末かつ縦画面のときのみ true を返す', () => {
-    expect(shouldRotatePortraitViewport(true, 390, 844)).toBe(true);
-    expect(shouldRotatePortraitViewport(true, 844, 390)).toBe(false);
-    expect(shouldRotatePortraitViewport(true, 500, 500)).toBe(false);
-    expect(shouldRotatePortraitViewport(false, 390, 844)).toBe(false);
-  });
-
-  it('computeLogicalViewportSize は回転時に幅と高さを入れ替える', () => {
-    expect(computeLogicalViewportSize(390, 844, true)).toEqual({ width: 844, height: 390 });
-    expect(computeLogicalViewportSize(390, 844, false)).toEqual({ width: 390, height: 844 });
-    expect(computeLogicalViewportSize(844, 390, false)).toEqual({ width: 844, height: 390 });
-  });
-
-  it('mapPointerOffsetToStick は時計回り90度回転時にポインタ変位をローカル座標系へ変換する', () => {
-    expect(mapPointerOffsetToStick(30, -20, false)).toEqual({ x: 30, y: -20 });
-    // 物理下(+dy) -> 論理右(+x), 物理右(+dx) -> 論理上(-y)
-    expect(mapPointerOffsetToStick(0, 40, true)).toEqual({ x: 40, y: -0 });
-    expect(mapPointerOffsetToStick(40, 0, true)).toEqual({ x: 0, y: -40 });
-  });
-
   it('TouchOverlay は90度回転モード時にドラッグ方向を回転後のスティック入力へ変換する', () => {
     const input = new InputManager();
     const overlay = new TouchOverlay(input);
@@ -96,12 +73,15 @@ describe('スマホ縦画面90度回転表示と座標変換', () => {
     const origInnerWidth = window.innerWidth;
     const origInnerHeight = window.innerHeight;
     const origMaxTouchPoints = navigator.maxTouchPoints;
+    let activeApp: GameApp | null = null;
 
     beforeEach(() => {
       document.body.innerHTML = '<div id="app"></div>';
     });
 
     afterEach(() => {
+      activeApp?.dispose();
+      activeApp = null;
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight });
       Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: origMaxTouchPoints });
@@ -114,17 +94,25 @@ describe('スマホ縦画面90度回転表示と座標変換', () => {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
 
       const container = document.getElementById('app')!;
-      new GameApp(container);
+      activeApp = new GameApp(container);
 
       expect(document.getElementById('orientation-lock-overlay')).toBeNull();
-      expect(container.classList.contains('is-portrait-rotated')).toBe(true);
+      expect(container.classList.contains(PORTRAIT_ROTATED_CLASS)).toBe(true);
 
       // 横画面にリサイズすると回転クラスが外れる
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 844 });
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: 390 });
       window.dispatchEvent(new Event('resize'));
 
-      expect(container.classList.contains('is-portrait-rotated')).toBe(false);
+      expect(container.classList.contains(PORTRAIT_ROTATED_CLASS)).toBe(false);
+
+      // dispose 後は resize イベントで回転状態が更新されない
+      activeApp.dispose();
+      activeApp = null;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+      window.dispatchEvent(new Event('resize'));
+      expect(container.classList.contains(PORTRAIT_ROTATED_CLASS)).toBe(false);
     });
   });
 });

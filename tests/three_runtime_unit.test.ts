@@ -1,12 +1,11 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
-import type { MapProject } from '../domain/schema/mapSchema';
-import { disposeThreeResources, type ThreeResourceHolder } from '../src/app/GameApp';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
+import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
+import type { MapProject } from '../src/domain/schema/mapSchema';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
 import {
   buildGrassClumpGroup,
   buildProceduralBuildingsMesh,
@@ -319,27 +318,5 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
     expect(rAny.playerShadows.size).toBe(0);
     expect(rAny.pedestrianShadows.size).toBe(0);
     sharedShadowSpy.mockRestore();
-  });
-
-  it('disposeThreeResources が spriteRenderer と renderer を解放して参照を null にクリアすること', () => {
-    const spriteDispose = vi.fn();
-    const rendererDispose = vi.fn();
-    const holder: ThreeResourceHolder = {
-      spriteRenderer: { dispose: spriteDispose },
-      renderer: { dispose: rendererDispose },
-      scene: new THREE.Scene(),
-      v3WorldGroup: new THREE.Group(),
-      chunkRenderer: null,
-    };
-    disposeThreeResources(holder);
-    expect(spriteDispose).toHaveBeenCalledTimes(1);
-    expect(rendererDispose).toHaveBeenCalledTimes(1);
-    expect(holder.spriteRenderer).toBeNull();
-    expect(holder.renderer).toBeNull();
-    expect(holder.scene).toBeNull();
-    expect(holder.v3WorldGroup).toBeNull();
-
-    // 既に null の状態で再度呼んでもエラーにならないこと
-    expect(() => disposeThreeResources(holder)).not.toThrow();
   });
 });

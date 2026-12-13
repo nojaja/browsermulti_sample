@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
-import type { MapProject } from '../../domain/schema/mapSchema';
-import { CombatVfxPool } from '../../src/engine/CombatVfxPool';
-import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
-import { WorldState } from '../../src/game/WorldState';
+import { buildProceduralEnvironment } from '../../src/domain/placement/proceduralStructures';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
+import { CombatVfxPool } from '../../src/game-app/engine/vfx/CombatVfxPool';
+import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildGrassClumpGroup } from '../../src/map/ProceduralMeshBuilder';
 import { populateV3SceneGroup, updateV3SceneCulling, type V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
 import { PERF_TEST_MAP } from '../helpers/testMaps';

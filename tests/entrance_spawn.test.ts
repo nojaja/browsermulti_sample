@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { EntrancePlacement } from '../domain/placement/streetDressing';
+import type { EntrancePlacement } from '../src/domain/placement/streetDressing';
 import {
   ENTRANCE_SPAWN_CHANCE,
   ENTRANCE_SPAWN_COOLDOWN,
   ENTRANCE_SPAWN_MAX_DIST,
   ENTRANCE_SPAWN_MIN_DIST,
   EntranceSpawner,
-} from '../src/game/npc/EntranceSpawner';
-import { WorldState } from '../src/game/WorldState';
+} from '../src/game-app/game/npc/EntranceSpawner';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { readTestMapProject } from './helpers/testMaps';
 
 /**

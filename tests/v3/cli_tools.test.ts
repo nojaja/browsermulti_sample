@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { evaluateEdgeCenterline } from '../../domain/index';
-import type { AssetManifest, MapProject } from '../../domain/schema/mapSchema';
+import { evaluateEdgeCenterline } from '../../src/domain/index';
+import type { AssetManifest, MapProject } from '../../src/domain/schema/mapSchema';
 import { runBuildAssets, runBuildMap, runImportMap, runLintMap } from '../../scripts/cli_pipeline';
 
 /** Kenney 道路キット ZIP */

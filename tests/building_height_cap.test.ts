@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment, MAX_BUILDING_HEIGHT } from '../domain/placement/proceduralStructures';
-import { roofTopZ } from '../domain/placement/roofRings';
+import { buildProceduralEnvironment, MAX_BUILDING_HEIGHT } from '../src/domain/placement/proceduralStructures';
+import { roofTopZ } from '../src/domain/placement/roofRings';
 import { readTestMapProject } from './helpers/testMaps';
 
 /**

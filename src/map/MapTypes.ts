@@ -1,4 +1,4 @@
-import type { RailPath, RailPoint } from '../../domain/rail/trainStations';
+import type { RailPath, RailPoint } from '../domain/rail/trainStations';
 import type { MapId } from './MapSpecs';
 
 export type WeaponId =

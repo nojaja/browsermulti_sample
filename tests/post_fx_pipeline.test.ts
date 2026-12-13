@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildColorGradeLut, COLOR_GRADE_LUT_SIZE, SHOCK_DURATION_SEC } from '../src/engine/PostFxGrade';
+import { buildColorGradeLut, COLOR_GRADE_LUT_SIZE, SHOCK_DURATION_SEC } from '../src/shared/PostFxGrade';
 import {
   createPostFxPipeline,
   isPostFxSupported,
   PostFxPipeline,
   type PostFxRendererPort,
-} from '../src/engine/PostFxPipeline';
+} from '../src/shared/PostFxPipeline';
 
 type Call = { kind: 'target'; target: THREE.WebGLRenderTarget | null } | { kind: 'render'; scene: THREE.Object3D };
 

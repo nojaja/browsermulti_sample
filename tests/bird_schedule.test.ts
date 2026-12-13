@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mulberry32 } from '../domain/math/prng';
-import { BIRD_APPEAR_STAGGER, isBirdActive } from '../domain/vfx/birdSchedule';
+import { mulberry32 } from '../src/domain/math/prng';
+import { BIRD_APPEAR_STAGGER, isBirdActive } from '../src/domain/vfx/birdSchedule';
 import {
   type CrowRoost,
   type CrowThreat,
@@ -8,8 +8,8 @@ import {
   hideCrowFlocks,
   updateCrowFlock,
   wakeCrowFlocks,
-} from '../domain/vfx/crows';
-import { CrowFlockRenderer } from '../src/engine/CrowFlockRenderer';
+} from '../src/domain/vfx/crows';
+import { CrowFlockRenderer } from '../src/game-app/engine/world/CrowFlockRenderer';
 
 const ROOSTS: CrowRoost[] = [
   { x: 0, y: 0, z: 0, groundZ: 0 },

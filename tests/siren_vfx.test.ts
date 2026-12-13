@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SIREN_FLASH_RADIUS, SIREN_SWEEP_RADIUS, SIREN_WASH_RADIUS } from '../domain/vfx/nightLights';
-import { SIREN_FAN_RADIUS } from '../src/engine/FanGlare';
+import { SIREN_FLASH_RADIUS, SIREN_SWEEP_RADIUS, SIREN_WASH_RADIUS } from '../src/domain/vfx/nightLights';
+import { SIREN_FAN_RADIUS } from '../src/game-app/engine/lighting/FanGlare';
 import {
   createSirenGroundWash,
   createSirenLight,
@@ -9,8 +9,8 @@ import {
   SIREN_SWEEP_OPACITY,
   sirenOverlapScale,
   updateSirenVfx,
-} from '../src/engine/SirenVfx';
-import type { VehicleLightPlacement } from '../src/engine/VehicleLights';
+} from '../src/game-app/engine/vfx/SirenVfx';
+import type { VehicleLightPlacement } from '../src/game-app/engine/lighting/VehicleLights';
 
 /**
  * 回転灯の配置

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import type { NpcDriverAI } from '../src/game/npc/NpcTypes';
-import { WorldState } from '../src/game/WorldState';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import type { NpcDriverAI } from '../src/game-app/game/npc/NpcTypes';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
 

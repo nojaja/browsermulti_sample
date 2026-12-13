@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type CombatantState, KillCause, type MatchConfig, MatchRulesEngine } from '../src/game/rules/GameRules';
+import { type CombatantState, KillCause, type MatchConfig, MatchRulesEngine } from '../src/game-app/game/rules/GameRules';
 
 /**
  * テスト用プレイヤー状態生成

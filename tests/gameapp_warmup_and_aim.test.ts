@@ -1,12 +1,21 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
-import { ExplosionVfxManager } from '../src/engine/ExplosionVfx';
+import { disposeThreeResources, GameApp, type ThreeResourceHolder } from '../src/game-app/app/GameApp';
+import { resolveGraphicsFeatures, type GraphicsFeatures } from '../src/shared/GraphicsFeatures';
+import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
+import { ExplosionVfxManager } from '../src/game-app/engine/vfx/ExplosionVfx';
+import { gridMap } from './helpers/chunkGrid';
 
 interface GameAppTestAccess {
   mouseNdc: { x: number; y: number };
   isPortraitRotated: boolean;
+  v3Occluded: boolean;
+  localPlayerId: string;
+  graphicsFeatures: GraphicsFeatures;
+  allowMidGameJoin: boolean;
+  lastHostSpectator: boolean;
+  lastRecordReplay: boolean;
   updatePointerNdc(clientX: number, clientY: number, canvas: HTMLCanvasElement): void;
   renderer: { compile: (scene: THREE.Scene, camera: THREE.Camera) => void } | null;
   scene: THREE.Scene | null;
@@ -39,17 +48,39 @@ function createMockRect(width: number, height: number): DOMRect {
   } as DOMRect;
 }
 
+const createdApps: GameApp[] = [];
+
+/**
+ * テスト用 GameApp インスタンスを生成する。
+ * @returns テストアクセス用 GameApp
+ */
+function createApp(): GameAppTestAccess {
+  const app = new GameApp(document.getElementById('app')!);
+  createdApps.push(app);
+  return app as unknown as GameAppTestAccess;
+}
+
 describe('GameApp のポインタNDC更新とシェーダーウォームアップ', () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="app"></div>';
   });
 
   afterEach(() => {
+    for (const app of createdApps.splice(0)) {
+      app.dispose();
+    }
     document.body.innerHTML = '';
   });
 
   it('updatePointerNdc は有効な矩形なら mouseNdc を更新し、無効な矩形 (幅0) なら前回の値を維持する', () => {
-    const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    const app = createApp();
+    expect(app.v3Occluded).toBe(false);
+    expect(app.localPlayerId).toBe('p1');
+    expect(app.graphicsFeatures).toEqual(resolveGraphicsFeatures('medium'));
+    expect(app.allowMidGameJoin).toBe(false);
+    expect(app.lastHostSpectator).toBe(false);
+    expect(app.lastRecordReplay).toBe(false);
+    expect(app.isPortraitRotated).toBe(false);
     const canvas = document.createElement('canvas');
 
     const validRect = createMockRect(200, 100);
@@ -66,7 +97,7 @@ describe('GameApp のポインタNDC更新とシェーダーウォームアッ�
   });
 
   it('warmUpSceneShaders は spriteRenderer ありの場合に非表示ノードと爆発VFXを一時可視化して compile し元に戻す', () => {
-    const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    const app = createApp();
     const scene = new THREE.Scene();
     const hiddenChild = new THREE.Object3D();
     hiddenChild.visible = false;
@@ -102,7 +133,7 @@ describe('GameApp のポインタNDC更新とシェーダーウォームアッ�
   });
 
   it('warmUpSceneShaders は spriteRenderer が null の場合でも renderer.compile を直接実行する', () => {
-    const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    const app = createApp();
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera();
     const compileMock = vi.fn();
@@ -116,5 +147,36 @@ describe('GameApp のポインタNDC更新とシェーダーウォームアッ�
 
     expect(compileMock).toHaveBeenCalledTimes(1);
     expect(compileMock).toHaveBeenCalledWith(scene, camera);
+  });
+});
+
+describe('GameApp の Three.js リソース解放', () => {
+  it('保持している全リソースを解放し、最後に WebGLRenderer を解放する', () => {
+    const dispose = vi.fn();
+    const resources = {
+      spriteRenderer: { dispose: dispose.bind(null, 'spriteRenderer') },
+      crowRenderer: { dispose: dispose.bind(null, 'crowRenderer') },
+      pigeonRenderer: { dispose: dispose.bind(null, 'pigeonRenderer') },
+      knockableRenderer: { dispose: dispose.bind(null, 'knockableRenderer') },
+      vehicleLightPools: { dispose: dispose.bind(null, 'vehicleLightPools') },
+      searchlight: { dispose: dispose.bind(null, 'searchlight') },
+      envRenderTarget: { dispose: dispose.bind(null, 'envRenderTarget') },
+      postFx: { dispose: dispose.bind(null, 'postFx') },
+      renderer: { dispose: dispose.bind(null, 'renderer') },
+    };
+    const holder: ThreeResourceHolder = {
+      ...resources,
+      scene: new THREE.Scene(),
+      v3WorldGroup: new THREE.Group(),
+      chunkRenderer: new ChunkRenderer(gridMap(['.'])),
+    };
+
+    disposeThreeResources(holder);
+    disposeThreeResources(holder);
+
+    expect(dispose.mock.calls.flat()).toEqual(Object.keys(resources));
+    for (const key of [...Object.keys(resources), 'scene', 'v3WorldGroup', 'chunkRenderer']) {
+      expect(holder).toHaveProperty(key, null);
+    }
   });
 });

@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { KillCause, MatchRulesEngine } from '../src/game/rules/GameRules';
-import { MatchTimerHud } from '../src/ui/MatchTimerHud';
-import { NotificationStack } from '../src/ui/NotificationStack';
-import { buildResultBoardData } from '../src/ui/ResultBoard';
+import { KillCause, MatchRulesEngine } from '../src/game-app/game/rules/GameRules';
+import { MatchTimerHud } from '../src/game-app/ui/MatchTimerHud';
+import { NotificationStack } from '../src/game-app/ui/NotificationStack';
+import { buildResultBoardData } from '../src/game-app/ui/ResultBoard';
 import {
   computeHeartCount,
   resolveActiveBuffsHud,
@@ -15,7 +15,7 @@ import {
   ScoreHudManager,
   type ScoreUIState,
   updateScoreDisplay,
-} from '../src/ui/ScoreHudController';
+} from '../src/game-app/ui/ScoreHudController';
 
 describe('UI・HUD 仕様: スコアロールアップ & ステータス表示', () => {
   it('スコア・ロールアップ動作テスト: 2000点以上の獲得時に瞬時切替にならず滑らかに高速カウントアップし最終値が一致する', () => {
@@ -192,7 +192,7 @@ describe('UI・HUD 仕様: 自動収納型タイマー・通知スタック・�
     stack.update(10.0);
     expect(stack.getLayoutState().chatMessages).toHaveLength(0);
 
-    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/ui/styles.css'), 'utf8');
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/game-app/ui/styles.css'), 'utf8');
     const wastedBlock = css.match(/\.hud-wasted-overlay\s*\{[^}]*\}/)?.[0] ?? '';
     expect(wastedBlock).not.toContain('-webkit-text-stroke');
     expect(wastedBlock).toContain('text-shadow');

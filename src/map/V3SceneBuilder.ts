@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { collectCrowRoostCandidates, collectGapRoosts, createCrowPerchFn } from '../../domain/placement/crowRoosts';
+import { collectCrowRoostCandidates, collectGapRoosts, createCrowPerchFn } from '../domain/placement/crowRoosts';
 import {
   buildingShadowCasters,
   computeProjectedShadowPolygon,
@@ -7,35 +7,31 @@ import {
   projectElevatedTrianglesToGround,
   type ShadowCaster,
   type ShadowField,
-} from '../../domain/placement/projectedShadow';
-import type { RooftopShadow } from '../../domain/placement/rooftopMesh';
-import { sampleSidewalkFrontage } from '../../domain/placement/sidewalkFrontage';
+} from '../domain/placement/projectedShadow';
+import type { RooftopShadow } from '../domain/placement/rooftopMesh';
+import { sampleSidewalkFrontage } from '../domain/placement/sidewalkFrontage';
 import {
   type AwningPlacement,
   awningShadowCaster,
   type EntrancePlacement,
   type FlagPlacement,
   type StreetDressingPlan,
-} from '../../domain/placement/streetDressing';
-import { createStreetGroundFn, getProjectStreetFront } from '../../domain/placement/streetFront';
+} from '../domain/placement/streetDressing';
+import { createStreetGroundFn, getProjectStreetFront } from '../domain/placement/streetFront';
 import {
   planStreetLights,
   type StreetLightPlacement,
   streetLightShadowCasters,
-} from '../../domain/placement/streetLights';
-import { createSunShadowField, elevatedTriangleCasters } from '../../domain/placement/sunShadowField';
-import { planTactilePaving, type TactileTile } from '../../domain/placement/tactilePaving';
-import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
-import { planSignalPoles, type SignalPole } from '../../domain/road/signalPoles';
-import {
-  computeDeckShadeColors,
-  createUnderDeckField,
-  viaductPillarShadowCasters,
-} from '../../domain/road/viaductShade';
-import { getProjectRoadSurfaces } from '../../domain/road/walkSurface';
-import { type MapProject, projectPlayableBounds } from '../../domain/schema/mapSchema';
-import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
-import type { CrowRoost } from '../../domain/vfx/crows';
+} from '../domain/placement/streetLights';
+import { createSunShadowField, elevatedTriangleCasters } from '../domain/placement/sunShadowField';
+import { planTactilePaving, type TactileTile } from '../domain/placement/tactilePaving';
+import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
+import { planSignalPoles, type SignalPole } from '../domain/road/signalPoles';
+import { computeDeckShadeColors, createUnderDeckField, viaductPillarShadowCasters } from '../domain/road/viaductShade';
+import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
+import { type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
+import type { TerrainSurface } from '../domain/terrain/terrainSurface';
+import type { CrowRoost } from '../domain/vfx/crows';
 import { buildGlassGlareMesh } from './GlassGlareMesh';
 import { addNightGlow } from './NightGlowMesh';
 import { buildParkTreeMesh } from './ParkTreeMesh';

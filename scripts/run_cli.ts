@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AssetManifest, MapProject } from '../domain/schema/mapSchema';
+import type { AssetManifest, MapProject } from '../src/domain/schema/mapSchema';
 import {
   type DemInputData,
   type ImportMapOptions,

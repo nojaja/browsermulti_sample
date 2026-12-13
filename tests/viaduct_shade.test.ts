@@ -3,8 +3,8 @@ import {
   computeProjectedShadowPolygon,
   SHADOW_DIR,
   SHADOW_LENGTH_PER_METER,
-} from '../domain/placement/projectedShadow';
-import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
+} from '../src/domain/placement/projectedShadow';
+import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
 import {
   computeDeckShadeColors,
   createUnderDeckField,
@@ -13,9 +13,9 @@ import {
   UNDER_DECK_STRUCTURE_BRIGHTNESS,
   UNDER_VIADUCT_BRIGHTNESS,
   viaductPillarShadowCasters,
-} from '../domain/road/viaductShade';
-import { PORTAL_BEAM_HALF_THICK, type ViaductDeckOutline } from '../domain/road/viaductStructure';
-import type { MapEdge, MapNode } from '../domain/schema/mapSchema';
+} from '../src/domain/road/viaductShade';
+import { PORTAL_BEAM_HALF_THICK, type ViaductDeckOutline } from '../src/domain/road/viaductStructure';
+import type { MapEdge, MapNode } from '../src/domain/schema/mapSchema';
 
 /**
  * X 方向にまっすぐな床版（幅 10m・高さ h）

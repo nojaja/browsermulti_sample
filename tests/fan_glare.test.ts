@@ -5,7 +5,7 @@ import {
   HEADLIGHT_FAN_HALF_ANGLE,
   HEADLIGHT_FAN_RADIUS,
   SIREN_FAN_RADIUS,
-} from '../src/engine/FanGlare';
+} from '../src/game-app/engine/lighting/FanGlare';
 
 describe('扇状のグレア（visual_update_daytime_tokyo_spec §10.4・env_water_grass_and_emergency_vfx_spec §5.3）', () => {
   it('要（原点）から +X へ開く水平な扇形で、要の明るさ 1 から弧で 0 へ頂点の色で減らす', () => {

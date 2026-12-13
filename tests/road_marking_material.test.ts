@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
-import { dayBlendAt } from '../domain/vfx/dayCycle';
-import { markingBrightness } from '../domain/vfx/nightLights';
-import { applyDayLookToShared, computeDayLook, createDayLook } from '../src/engine/DayLook';
+import { dayBlendAt } from '../src/domain/vfx/dayCycle';
+import { markingBrightness } from '../src/domain/vfx/nightLights';
+import { applyDayLookToShared, computeDayLook, createDayLook } from '../src/shared/DayLook';
 import {
   getRoadDecalMaterial,
   getRoadLineMaterial,
