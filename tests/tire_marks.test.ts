@@ -1,12 +1,17 @@
 import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
-import { computeSlipIntensity, computeWheelPositions, SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import {
+  computeSlipIntensity,
+  computeWheelPositions,
+  SKID_MARK_LIFT,
+  SkidMarkSystem,
+} from '../src/game-app/engine/vfx/SkidMarkSystem';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
-import { TileType } from '../src/map/MapData';
 import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/game-app/net/PeerSync';
+import { TileType } from '../src/map/MapData';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 
 /**
  * テスト用ワールド生成
@@ -193,7 +198,7 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
     expect(TileType.PARK).toBeDefined();
   });
 
-  it('高台（groundZ > 0）上でもタイヤ痕Y座標が groundZ + DECAL.yOffset に配置され埋没しない', () => {
+  it('高台（groundZ > 0）上でもタイヤ痕Y座標が groundZ + SKID_MARK_LIFT に配置され埋没しない', () => {
     const world = new WorldState({
       mode: 'points',
       mapId: 'shibuya',
@@ -238,6 +243,6 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
     const states = renderer.skidMarks.getVehicleWheelStates(car.id)!;
     const activeWheel = states.find((w) => w.isEmitting);
     expect(activeWheel).toBeDefined();
-    expect(activeWheel!.lastPos.y).toBeCloseTo(elevatedZ + RENDER_LAYERS.DECAL.yOffset, 2);
+    expect(activeWheel!.lastPos.y).toBeCloseTo(elevatedZ + SKID_MARK_LIFT, 2);
   });
 });

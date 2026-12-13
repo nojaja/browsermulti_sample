@@ -10,6 +10,9 @@ import type { VehicleActor, IWorldState as WorldState } from '../../game/WorldTy
 export type SurfaceType = 'ASPHALT' | 'GRASS_DIRT' | 'WATER_PUDDLE' | 'BLOOD_POOL' | 'OIL_SLICK';
 export type SkidColorType = 'GREY' | 'BROWN' | 'RED' | 'WHITE' | 'OIL_BLACK';
 
+/** タイヤ痕を白線 (+0.15m) や点字ブロック (+0.162m) より上に描画するための路面オフセット [m] */
+export const SKID_MARK_LIFT = 0.18;
+
 export interface Vec2 {
   x: number;
   y: number;
@@ -600,7 +603,7 @@ export class SkidMarkSystem {
     );
 
     const wheelGroundZ = world.getGroundElevationAt(wpX, wpY);
-    const decalY = wheelGroundZ + RENDER_LAYERS.DECAL.yOffset;
+    const decalY = wheelGroundZ + SKID_MARK_LIFT;
 
     if (slipIntensity <= 0.02) {
       w.isEmitting = false;

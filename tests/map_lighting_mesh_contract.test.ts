@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { SignalPole } from '../src/domain/road/signalPoles';
+import { SIGNAL_CYCLE_SEC } from '../src/domain/road/signalTiming';
 import type { GlowQuad } from '../src/domain/vfx/nightLights';
 import { buildNightGlowMesh } from '../src/map/NightGlowMesh';
 import {
@@ -12,7 +13,7 @@ import {
 
 const pole: SignalPole = {
   nodeId: 'junction',
-  timing: { cycleSec: 24, phaseOffsetSec: 0 },
+  timing: { cycleSec: SIGNAL_CYCLE_SEC, phaseOffsetSec: 0 },
   x: 12,
   y: 9,
   z: 3,
@@ -75,11 +76,11 @@ describe('信号機の灯と路面を照らすインスタンス', () => {
     expect(pedestrian).toMatchObject({ baseHeight: expect.closeTo(2.2), height: expect.closeTo(3.2) });
 
     const lights = new TrafficSignalLights([pole, { ...pole, x: 24, headX: 24 }]);
-    expect([lights.mesh.count, lights.glowMesh.count]).toEqual([10, 4]);
+    expect([lights.mesh.count, lights.glowMesh.count]).toEqual([16, 4]);
     expect(lights.mesh.frustumCulled).toBe(false);
     expect(lights.glowMesh).toMatchObject({ name: 'trafficSignalGlow', frustumCulled: false, renderOrder: 6 });
     const matrix = new THREE.Matrix4();
-    lights.mesh.getMatrixAt(5, matrix);
+    lights.mesh.getMatrixAt(8, matrix);
     expect(new THREE.Vector3(0, 0, 1).applyMatrix4(matrix).toArray()).toEqual([expect.closeTo(25.61), 8, 13]);
     lights.glowMesh.getMatrixAt(0, matrix);
     expect(new THREE.Vector3().setFromMatrixPosition(matrix).toArray()).toEqual([13, expect.closeTo(3.07), 13]);
@@ -104,16 +105,16 @@ describe('信号機の灯と路面を照らすインスタンス', () => {
     const version = lights.mesh.instanceColor?.version;
     lights.update(1);
     expect(lights.mesh.instanceColor?.version).toBe(version);
-    lights.update(12);
+    lights.update(35);
     expect(colorAt(lights.mesh, 0)).toEqual(float32(0.05, 0.95, 0.75));
     expect(colorAt(lights.mesh, 4)).toEqual(float32(0.05, 0.95, 0.75));
     expect(lights.mesh.instanceColor?.version).toBeGreaterThan(version ?? 0);
-    lights.update(17.5);
+    lights.update(54.6);
     expect(colorAt(lights.mesh, 4)).toEqual(dim);
     expect(colorAt(lights.glowMesh, 1)).toEqual([0, 0, 0]);
-    lights.update(18);
+    lights.update(55.1);
     expect(colorAt(lights.glowMesh, 1)).toEqual(float32(0.0275, 0.5225, 0.4125));
-    lights.update(21);
+    lights.update(59.5);
     expect(colorAt(lights.mesh, 1)).toEqual(float32(1, 0.72, 0.05));
     expect(colorAt(lights.mesh, 0)).toEqual(dim);
     expect(colorAt(lights.mesh, 3)).toEqual(float32(1, 0.12, 0.08));

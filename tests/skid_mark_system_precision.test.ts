@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
-import { computeSlipIntensity, computeWheelPositions, SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
+import {
+  computeSlipIntensity,
+  computeWheelPositions,
+  SKID_MARK_LIFT,
+  SkidMarkSystem,
+} from '../src/game-app/engine/vfx/SkidMarkSystem';
 import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
 import type { VehicleActor, IWorldState as WorldState } from '../src/game-app/game/WorldTypes';
 import { TileType } from '../src/map/MapData';
@@ -9,7 +13,7 @@ import { TileType } from '../src/map/MapData';
 // タイヤ痕システムの数値仕様（topdown_25d_tire_marks_spec.md）を頂点バッファの値まで検証する。
 // 実マップを使わず、位置に応じて地面高・タイルが変わるスタブのワールドで車両を動かす。
 
-const DECAL_Y = RENDER_LAYERS.DECAL.yOffset;
+const DECAL_Y = SKID_MARK_LIFT;
 const GREY_RGB = [0.015, 0.02, 0.03];
 const BROWN_RGB = [0.47, 0.25, 0.08];
 const RED_RGB = [0.75, 0.08, 0.08];

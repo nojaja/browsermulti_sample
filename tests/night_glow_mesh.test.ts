@@ -24,7 +24,7 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     const pools = withoutRoof.filter((q) => q.pool).length;
     expect(pools).toBeGreaterThanOrEqual(lamps);
     const signs = env.buildings.reduce((n, b) => n + (b.projectingSigns?.length ?? 0), 0);
-    expect(withoutRoof).toHaveLength(lamps + signs * 3);
+    expect(withoutRoof).toHaveLength(lamps + signs * 4);
     const withRoof = collectNightGlowQuads(
       project,
       env.buildings,

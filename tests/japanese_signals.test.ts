@@ -83,6 +83,28 @@ describe('日本の信号機の配置（Phase 7 フィードバック）', () =>
     expect(side(r)).toBeCloseTo(VEHICLE_LAMP_SPACING);
     expect(g.z).toBeCloseTo(p.z + SIGNAL_HEAD_HEIGHT);
     expect(lampPlacement(p, 3).z).toBeGreaterThan(lampPlacement(p, 4).z);
+    // 裏側 (5..7) にも車両用 3 灯が反対向きで配置される
+    expect(LAMPS_PER_POLE).toBe(8);
+    const [bg, by, br] = [5, 6, 7].map((i) => lampPlacement(p, i));
+    expect(Math.cos(bg.facing - p.facing)).toBeCloseTo(-1);
+    expect(Math.cos(by.facing - p.facing)).toBeCloseTo(-1);
+    expect(Math.cos(br.facing - p.facing)).toBeCloseTo(-1);
+  });
+
+  it('中央分離帯付き道路の枝は両方の車線に信号柱が設置され、灯のレンズは円形 (CylinderGeometry) になる', () => {
+    const medianEdge = project.edges.find((e) => e.roadProfile === 'R3_4L_MED' || e.roadProfile === 'R4_6L_MED');
+    expect(medianEdge).toBeDefined();
+    if (medianEdge) {
+      const junctions = collectTrafficSignalJunctions(project.nodes, project.edges);
+      const sigNode = junctions.find((j) => j.nodeId === medianEdge.from || j.nodeId === medianEdge.to);
+      if (sigNode) {
+        const nodePoles = poles.filter((p) => p.nodeId === sigNode.nodeId);
+        expect(nodePoles.length).toBeGreaterThan(4);
+      }
+    }
+    const lights = new TrafficSignalLights([poles[0]]);
+    expect(lights.mesh.geometry).toBeInstanceOf(THREE.CylinderGeometry);
+    lights.dispose();
   });
 
   it('柱・腕・灯器の箱は 1 つの静的メッシュ、影は柱と宙に浮いた腕・灯器', () => {
@@ -109,6 +131,8 @@ describe('信号機の灯火（Phase 7 フィードバック）', () => {
       expect(same(colorAt(lights.mesh, base), v === 'green' ? LAMP_GREEN : LAMP_OFF)).toBe(true);
       expect(same(colorAt(lights.mesh, base + 2), v === 'red' ? LAMP_RED : LAMP_OFF)).toBe(true);
       expect(same(colorAt(lights.mesh, base + 3), ped === 'stop' ? LAMP_RED : LAMP_OFF)).toBe(true);
+      expect(same(colorAt(lights.mesh, base + 5), v === 'green' ? LAMP_GREEN : LAMP_OFF)).toBe(true);
+      expect(same(colorAt(lights.mesh, base + 7), v === 'red' ? LAMP_RED : LAMP_OFF)).toBe(true);
     });
     lights.dispose();
   });

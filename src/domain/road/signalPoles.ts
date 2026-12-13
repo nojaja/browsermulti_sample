@@ -7,7 +7,8 @@
  */
 
 import type { MapEdge, MapNode } from '../schema/mapSchema';
-import { getCachedRoadLayout } from './roadLayout';
+import { MEDIAN_PROFILES } from './roadLanes';
+import { getCachedRoadLayout, type LayoutArm } from './roadLayout';
 import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC, type SignalTiming } from './signalTiming';
 import { collectTrafficSignalJunctions } from './trafficSignals';
 
@@ -49,6 +50,71 @@ export interface SignalPole {
 }
 
 /**
+ * 枝の片側歩道に立つ信号柱を 1 本生成する
+ * @param nodeId 交差点ノード ID
+ * @param timing 信号周期
+ * @param arm 枝レイアウト
+ * @param sideSign +1 で +n 側歩道、-1 で -n 側歩道
+ * @param groundAt 地面の高さ
+ * @returns 信号柱
+ */
+function buildSidePole(
+  nodeId: string,
+  timing: SignalTiming,
+  arm: LayoutArm,
+  sideSign: 1 | -1,
+  groundAt: (x: number, y: number) => number,
+): SignalPole {
+  const [dx, dy] = arm.dir;
+  const nx = -dy * sideSign;
+  const ny = dx * sideSign;
+  const sidewalk = sideSign === 1 ? arm.sidewalkPlus : arm.sidewalkMinus;
+  const off = arm.halfWidth + sidewalk * 0.5;
+  const x = arm.mouth[0] + nx * off;
+  const y = arm.mouth[1] + ny * off;
+  const armLength = Math.min(SIGNAL_ARM_MAX, Math.max(SIGNAL_ARM_MIN, arm.halfWidth * 0.6 + sidewalk * 0.5));
+  const outward = Math.atan2(dy, dx);
+  return {
+    nodeId,
+    timing,
+    x,
+    y,
+    z: groundAt(x, y),
+    armAngle: Math.atan2(-ny, -nx),
+    armLength,
+    headX: x - nx * armLength,
+    headY: y - ny * armLength,
+    facing: outward,
+    vehicleHeading: outward + Math.PI,
+    roadHeading: outward,
+  };
+}
+
+/**
+ * 1 本の枝に設置する信号柱を配列へ追加する（中央分離帯付き道路は反対側歩道にも設置）
+ * @param out 出力配列
+ * @param nodeId 交差点ノード ID
+ * @param timing 信号周期
+ * @param arm 枝レイアウト
+ * @param edgeById エッジ参照マップ
+ * @param groundAt 地面の高さ
+ */
+function appendArmPoles(
+  out: SignalPole[],
+  nodeId: string,
+  timing: SignalTiming,
+  arm: LayoutArm,
+  edgeById: Map<string, MapEdge>,
+  groundAt: (x: number, y: number) => number,
+): void {
+  out.push(buildSidePole(nodeId, timing, arm, 1, groundAt));
+  const profile = edgeById.get(arm.edgeId)?.roadProfile;
+  if (profile && MEDIAN_PROFILES.has(profile) && arm.sidewalkMinus > 0) {
+    out.push(buildSidePole(nodeId, timing, arm, -1, groundAt));
+  }
+}
+
+/**
  * 信号交差点の柱を並べる（決定論的）
  * @param nodes ノード
  * @param edges エッジ
@@ -61,6 +127,7 @@ export function planSignalPoles(
   groundAt: (x: number, y: number) => number,
 ): SignalPole[] {
   const layout = getCachedRoadLayout(nodes, edges);
+  const edgeById = new Map(edges.map((e) => [e.id, e]));
   const out: SignalPole[] = [];
   for (const sig of collectTrafficSignalJunctions(nodes, edges)) {
     const ln = layout.nodes.get(sig.nodeId);
@@ -71,32 +138,7 @@ export function planSignalPoles(
       isScramble: sig.isScramble,
     };
     for (const arm of ln.arms) {
-      const [dx, dy] = arm.dir;
-      // +n 側（junctionSignals と同じ）の歩道の中ほど
-      const nx = -dy;
-      const ny = dx;
-      const off = arm.halfWidth + arm.sidewalkPlus * 0.5;
-      const x = arm.mouth[0] + nx * off;
-      const y = arm.mouth[1] + ny * off;
-      const armLength = Math.min(
-        SIGNAL_ARM_MAX,
-        Math.max(SIGNAL_ARM_MIN, arm.halfWidth * 0.6 + arm.sidewalkPlus * 0.5),
-      );
-      const outward = Math.atan2(dy, dx);
-      out.push({
-        nodeId: sig.nodeId,
-        timing,
-        x,
-        y,
-        z: groundAt(x, y),
-        armAngle: Math.atan2(-ny, -nx),
-        armLength,
-        headX: x - nx * armLength,
-        headY: y - ny * armLength,
-        facing: outward,
-        vehicleHeading: outward + Math.PI,
-        roadHeading: outward,
-      });
+      appendArmPoles(out, sig.nodeId, timing, arm, edgeById, groundAt);
     }
   }
   return out;

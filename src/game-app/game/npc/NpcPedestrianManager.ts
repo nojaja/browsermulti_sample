@@ -493,7 +493,13 @@ export class NpcPedestrianManager {
       return;
     }
 
+    const prevX = ped.x;
+    const prevY = ped.y;
     this.dispatchPedestrianState(ped, index, prevTimer, dt, alivePlayers);
+    if (ped.alive && !ped.downed && ped.state !== 'knockdown' && dt > 0) {
+      ped.vx = (ped.x - prevX) / dt;
+      ped.vy = (ped.y - prevY) / dt;
+    }
   }
 
   /**
