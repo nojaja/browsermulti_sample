@@ -1,0 +1,236 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GameApp } from '../src/app/GameApp';
+import { encodeInputPacket } from '../src/net/BinaryProtocol';
+import * as MapData from '../src/map/MapData';
+import { createMinimalTestWorld } from './helpers/testMapProject';
+
+interface MatchStartAccess {
+  world: ReturnType<typeof createMinimalTestWorld> | null;
+  localPlayerId: string;
+  isGuest: boolean;
+  isSpectator: boolean;
+  spectateTargetId: string | null;
+  isReplay: boolean;
+  matchInProgress: boolean;
+  paused: boolean;
+  matchEndedSent: boolean;
+  matchSeed: number | null;
+  lastMatchConfig: { mapId: string } | null;
+  activeMatchConfig: { mapId: string } | null;
+  lastBotCount: number;
+  lastHostSpectator: boolean;
+  lastRecordReplay: boolean;
+  hudLayer: HTMLDivElement | null;
+  cameraCtrl: { snapTo: (x: number, y: number) => void } | null;
+  guestEventChannel: { readyState: string; send: (data: string) => void } | null;
+  hostSessions: Array<{
+    peerId: string;
+    guestName?: string;
+    guestColorIndex?: number;
+    isSpectator?: boolean;
+    session: {
+      eventChannel: { readyState: string; send: (data: string) => void };
+      stateChannel: { onmessage: ((ev: { data: unknown }) => void) | null };
+    };
+  }>;
+  audio: {
+    stopMenuBgm: () => void;
+    setVolume: (v: number) => void;
+    setBgmVolume: (v: number) => void;
+    setSeVolume: (v: number) => void;
+  };
+  hudUpdater: {
+    syncHotbarModeClass: (...args: unknown[]) => void;
+    resetHotbarSignature: () => void;
+  };
+  createMatchWorld: (cfg: unknown) => ReturnType<typeof createMinimalTestWorld>;
+  initThreeScene: (w: unknown) => void;
+  waitForSpriteAssetsReady: () => Promise<void>;
+  startGameLoop: () => void;
+  startMatchAsGuest: (
+    cfg: { mapId: string; mode: 'ffa'; durationSec: number; botCount: number; startTime: 'noon' },
+    assignedId: string,
+    guestCount: number,
+    players?: Array<{ id: string; name: string; isBot: boolean; colorIndex: number }>,
+    isSpectator?: boolean,
+  ) => Promise<void>;
+  startMatchAsHost: (
+    cfg: { mapId: string; mode: 'ffa'; durationSec: number; botCount: number; startTime: 'noon' },
+    botCount: number,
+    hostSpectator?: boolean,
+    recordReplay?: boolean,
+  ) => Promise<void>;
+  showSettingsScreen: (onBack?: () => void) => void;
+}
+
+/**
+ * テスト用 GameApp インスタンスを生成する。
+ * @returns テストアクセス用 GameApp
+ */
+function createApp(): MatchStartAccess {
+  return new GameApp(document.getElementById('app')!) as unknown as MatchStartAccess;
+}
+
+describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="app"></div>';
+    vi.spyOn(MapData, 'loadV3MapProject').mockResolvedValue({} as never);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  it('startMatchAsGuest はゲスト用ワールド・プレイヤー・観戦状態・player_ready 送信を初期化する', async () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    vi.spyOn(app, 'createMatchWorld').mockReturnValue(world);
+    const snapMock = vi.fn();
+    vi.spyOn(app, 'initThreeScene').mockImplementation(() => {
+      app.cameraCtrl = { snapTo: snapMock };
+    });
+    vi.spyOn(app, 'waitForSpriteAssetsReady').mockResolvedValue(undefined);
+    const loopSpy = vi.spyOn(app, 'startGameLoop').mockImplementation(() => undefined);
+    const sendMock = vi.fn();
+    app.guestEventChannel = { readyState: 'open', send: sendMock };
+    app.isReplay = true;
+
+    const cfg = { mapId: 'shibuya', mode: 'ffa' as const, durationSec: 120, botCount: 0, startTime: 'noon' as const };
+    await app.startMatchAsGuest(
+      cfg,
+      'guest_1',
+      1,
+      [
+        { id: 'p1', name: 'Host', isBot: false, colorIndex: 0 },
+        { id: 'guest_1', name: 'Guest1', isBot: false, colorIndex: 1 },
+      ],
+      false,
+    );
+
+    expect(app.matchInProgress).toBe(true);
+    expect(app.localPlayerId).toBe('guest_1');
+    expect(world.players.get('guest_1')?.loading).toBe(false);
+    expect(snapMock).toHaveBeenCalledTimes(1);
+    expect(sendMock).toHaveBeenCalledWith(JSON.stringify({ type: 'player_ready', peerId: 'guest_1' }));
+    expect(loopSpy).toHaveBeenCalledTimes(1);
+
+    // players 省略時のフォールバック + 観戦モード
+    const world2 = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    vi.spyOn(app, 'createMatchWorld').mockReturnValue(world2);
+    await app.startMatchAsGuest(cfg, 'spec_1', 2, undefined, true);
+    expect(app.isSpectator).toBe(true);
+    expect(app.spectateTargetId).toBe('p1');
+    expect(world2.players.has('guest_1')).toBe(true);
+    expect(world2.players.get('guest_1')?.name).toBe('Guest-1');
+    expect(world2.players.get('guest_1')?.isBot).toBe(false);
+    expect(world2.players.get('guest_1')?.colorIndex).toBe(1);
+    expect(world2.players.has('guest_2')).toBe(true);
+    expect(world2.players.get('guest_2')?.colorIndex).toBe(2);
+  });
+
+  it('startMatchAsHost はソロ・マルチ・観戦の各パターンで参加者追加・match_start配信・入力受信を行う', async () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    vi.spyOn(app, 'createMatchWorld').mockReturnValue(world);
+    const snapMock = vi.fn();
+    vi.spyOn(app, 'initThreeScene').mockImplementation(() => {
+      app.cameraCtrl = { snapTo: snapMock };
+    });
+    vi.spyOn(app, 'waitForSpriteAssetsReady').mockResolvedValue(undefined);
+    const loopSpy = vi.spyOn(app, 'startGameLoop').mockImplementation(() => undefined);
+
+    const guestSend = vi.fn();
+    const stateChannel: { onmessage: ((ev: { data: unknown }) => void) | null } = { onmessage: null };
+    const closedSend = vi.fn();
+    const specSend = vi.fn();
+    app.hostSessions = [
+      {
+        peerId: 'g1',
+        guestName: 'GuestOne',
+        guestColorIndex: 2,
+        isSpectator: false,
+        session: { eventChannel: { readyState: 'open', send: guestSend }, stateChannel },
+      },
+      {
+        peerId: 'g_closed',
+        guestName: 'ClosedGuest',
+        isSpectator: false,
+        session: { eventChannel: { readyState: 'closed', send: closedSend }, stateChannel: { onmessage: null } },
+      },
+      {
+        peerId: 'g_spec',
+        guestName: 'SpecGuest',
+        isSpectator: true,
+        session: { eventChannel: { readyState: 'open', send: specSend }, stateChannel: { onmessage: null } },
+      },
+    ];
+    app.matchSeed = 9876;
+    app.paused = true;
+    app.isGuest = true;
+    app.matchEndedSent = true;
+
+    const cfg = { mapId: 'shibuya', mode: 'ffa' as const, durationSec: 120, botCount: 1, startTime: 'noon' as const };
+    await app.startMatchAsHost(cfg, 1, false, false);
+
+    expect(app.matchInProgress).toBe(true);
+    expect(app.paused).toBe(false);
+    expect(app.isGuest).toBe(false);
+    expect(app.matchEndedSent).toBe(false);
+    expect(app.lastMatchConfig).toEqual(cfg);
+    expect(app.activeMatchConfig).toEqual(cfg);
+    expect(app.lastBotCount).toBe(1);
+    expect(app.lastHostSpectator).toBe(false);
+    expect(app.lastRecordReplay).toBe(false);
+    expect(world.players.has('p1')).toBe(true);
+    expect(world.players.get('p1')?.loading).toBe(false);
+    expect(world.players.get('bot_1')?.isBot).toBe(true);
+    expect(world.players.get('bot_1')?.name).toBe('Bot-1');
+    expect(world.players.has('g1')).toBe(true);
+    expect(world.players.has('g_closed')).toBe(false);
+    expect(world.players.has('g_spec')).toBe(false);
+    expect(closedSend).not.toHaveBeenCalled();
+    expect(specSend).not.toHaveBeenCalled();
+    expect(guestSend).toHaveBeenCalledWith(expect.stringContaining('"type":"match_seed"'));
+    expect(guestSend).toHaveBeenCalledWith(expect.stringContaining('"type":"match_start"'));
+    expect(loopSpy).toHaveBeenCalledTimes(1);
+
+    // ゲストからの入力パケット受信
+    const applySpy = vi.spyOn(world, 'applyInput');
+    const pkt = encodeInputPacket({ seq: 5, moveX: 1, moveY: 0, aimAngle: 0.5, actions: 0 });
+    stateChannel.onmessage!({ data: pkt });
+    expect(applySpy).toHaveBeenCalledWith('g1', expect.objectContaining({ seq: 5, moveX: 1 }));
+
+    // ホスト観戦モード
+    const worldSpec = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    vi.spyOn(app, 'createMatchWorld').mockReturnValue(worldSpec);
+    app.hostSessions = [];
+    await app.startMatchAsHost(cfg, 1, true, false);
+    expect(app.isSpectator).toBe(true);
+    expect(app.localPlayerId).toBe('');
+    expect(app.spectateTargetId).toBe('bot_1');
+  });
+
+  it('showSettingsScreen は設定適用コールバックと戻る遷移を正しく繋ぐ', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    world.addPlayer('p1', 'Player1', false);
+    app.world = world;
+    app.localPlayerId = 'p1';
+    app.hudLayer = document.createElement('div');
+
+    const volSpy = vi.spyOn(app.audio, 'setVolume');
+    const bgmSpy = vi.spyOn(app.audio, 'setBgmVolume');
+    const seSpy = vi.spyOn(app.audio, 'setSeVolume');
+    const syncSpy = vi.spyOn(app.hudUpdater, 'syncHotbarModeClass');
+
+    app.showSettingsScreen();
+    (document.querySelector('#btn-save') as HTMLButtonElement).click();
+    expect(volSpy).toHaveBeenCalled();
+    expect(bgmSpy).toHaveBeenCalled();
+    expect(seSpy).toHaveBeenCalled();
+    expect(syncSpy).toHaveBeenCalled();
+    expect(document.querySelector('.title-logo')).not.toBeNull();
+  });
+});

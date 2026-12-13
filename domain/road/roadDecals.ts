@@ -6,7 +6,7 @@ import type { TerrainSurface } from '../terrain/terrainSurface';
  * 寸法は road_geometry_and_junction_spec §5（縞 2.4m × 0.48m・ピッチ 1.05m、停止線 0.45m × 幅）。
  */
 
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 
 /** 路面標示の層オフセット（区画線 +0.15m より上） */
 export const DECAL_SURFACE_OFFSET = 0.17;

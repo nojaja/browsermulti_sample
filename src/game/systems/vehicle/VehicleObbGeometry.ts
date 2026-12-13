@@ -24,7 +24,8 @@ export interface VehicleObbObbCollision {
   contactY: number;
 }
 
-type VehicleObbTarget = Pick<VehicleActor, 'x' | 'y' | 'angle' | 'category'>;
+/** 車両OBB判定の対象アクター情報 */
+export type VehicleObbTarget = Pick<VehicleActor, 'x' | 'y' | 'angle' | 'category'>;
 
 /**
  * 車両OBB内部めり込み時のローカル法線・貫通深度算出。

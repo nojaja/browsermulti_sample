@@ -7,7 +7,7 @@ import { buildingFloors, roofTopRings, roofTopZ } from './roofRings';
  * 寸法はすべて実物の m。設備は軸平行の矩形（中心 x, y・幅 w（X 方向）・奥行 d（Y 方向））で置く。
  */
 
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 
 /** 屋上設備の種類 */
 export type RooftopItemKind =

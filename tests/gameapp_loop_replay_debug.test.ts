@@ -1,0 +1,397 @@
+// @vitest-environment happy-dom
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GameApp } from '../src/app/GameApp';
+import { InputAction } from '../src/input/InputManager';
+import { encodeReplayFile } from '../src/net/ReplayFile';
+import { ReplayRecorder } from '../src/net/ReplayRecorder';
+import { createMinimalTestWorld } from './helpers/testMapProject';
+
+interface LoopReplayDebugAccess {
+  world: ReturnType<typeof createMinimalTestWorld> | null;
+  localPlayerId: string;
+  paused: boolean;
+  isMultiplayerHost: boolean;
+  isGuest: boolean;
+  isSpectator: boolean;
+  spectateTargetId: string | null;
+  isReplay: boolean;
+  hiddenMode: boolean;
+  matchSeed: number | null;
+  matchInProgress: boolean;
+  matchEndedSent: boolean;
+  rafId: number | null;
+  hudLayer: HTMLDivElement | null;
+  replayRecorder: { setTimeMs: (ms: number) => void } | null;
+  replayPlayer: { advance: (ms: number) => void; isFinished: () => boolean } | null;
+  pendingReplay: { bytes: Uint8Array; fileName: string } | null;
+  pendingReplayOverlay: HTMLDivElement | null;
+  guestStateChannel: { readyState: string; send: (buf: ArrayBuffer) => void } | null;
+  guestEventChannel: { readyState: string; send: (s: string) => void } | null;
+  renderer: {
+    render: (s: THREE.Scene, c: THREE.Camera) => void;
+    dispose: () => void;
+    getDrawingBufferSize: (v: THREE.Vector2) => THREE.Vector2;
+  } | null;
+  scene: THREE.Scene | null;
+  cameraCtrl: {
+    camera: THREE.PerspectiveCamera;
+    getHudZoomScale: () => number;
+    getHeight: () => number;
+    getCenterX: () => number;
+    getCenterY: () => number;
+    update: (x: number, y: number, vx: number, vy: number, dt: number, px: number, py: number) => void;
+  } | null;
+  spriteRenderer: { sync: (w: unknown, dt: number, id: string) => void; dispose: () => void } | null;
+  worldHudRenderer: { sync: (...args: unknown[]) => void } | null;
+  fpsOverlay: { update: (dt: number) => void; dispose: () => void } | null;
+  fpsKeyHandler: ((e: KeyboardEvent) => void) | null;
+  v3SeeThrough: { uOccludedFactor: { value: number } } | null;
+  input: {
+    sampleState: () => { seq: number; moveX: number; moveY: number; aimAngle: number; actions: number };
+    getTouchAimPreview: () => { active: boolean; angleRad: number | null };
+  };
+  audioDirector: {
+    processHostAudioEvents: (...args: unknown[]) => void;
+    processHostCombatAudio: (...args: unknown[]) => void;
+    updatePlayerAudio: (...args: unknown[]) => void;
+  };
+  netBridge: {
+    broadcastHostCombatEvents: () => void;
+    broadcastPeriodicHostSync: (tick: number) => void;
+    sendToOpenGuests: (msg: unknown) => void;
+    setupGuestReceivers: () => void;
+  };
+  touchOverlay: {
+    setInVehicle: (v: boolean) => void;
+  };
+  noticeStack: {
+    setWasted: (w: boolean) => void;
+  };
+  updateLocalPlayerPresentation: (local: unknown, rawDt: number, inp: unknown) => void;
+  updateMouseAim: () => void;
+  shouldFreezeSimulation: () => boolean;
+  resolveFocusPlayer: () => { id: string } | undefined;
+  buildAimCrosshair: (p: { x: number; y: number; z: number; angle: number; alive: boolean; vehicleId: string | null }) => {
+    worldX: number;
+    worldY: number;
+    worldZ: number;
+    angleRad: number;
+  } | null;
+  stepSimulationTick: (fixedDt: number, tickCounter: number) => { seq: number };
+  updateWorldHudAndRender: (local: unknown, rawDt: number) => void;
+  startGameLoop: () => void;
+  stopGameLoop: () => void;
+  cleanupFpsOverlay: () => void;
+  handleMatchEndIfFinished: () => void;
+  buildMatchPlayersPayload: () => Array<{ id: string; name: string; isBot: boolean; colorIndex: number }>;
+  createMatchWorld: (config: { mapId: string; mode: 'ffa'; durationSec: number; botCount: number; startTime: 'noon' }) => unknown;
+  startReplay: (data: unknown) => void;
+  advanceReplay: (dt: number) => boolean;
+  endReplay: () => void;
+  startReplayFromFile: (file: File) => Promise<void>;
+  beginReplayRecording: (record: boolean, config: unknown, players: unknown[], guests: number) => void;
+  discardPendingReplay: () => void;
+  mountHud: () => void;
+}
+
+/**
+ * テスト用 GameApp インスタンスを生成する。
+ * @returns テストアクセス用 GameApp
+ */
+function createApp(): LoopReplayDebugAccess {
+  return new GameApp(document.getElementById('app')!) as unknown as LoopReplayDebugAccess;
+}
+
+describe('GameApp のゲームループ・リプレイ・デバッグ API', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="app"></div>';
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  it('shouldFreezeSimulation / resolveFocusPlayer / buildAimCrosshair の分岐を正しく判定する', () => {
+    const app = createApp();
+    expect(app.shouldFreezeSimulation()).toBe(false);
+    app.paused = true;
+    expect(app.shouldFreezeSimulation()).toBe(true);
+    app.isMultiplayerHost = true;
+    expect(app.shouldFreezeSimulation()).toBe(false);
+    app.isReplay = true;
+    expect(app.shouldFreezeSimulation()).toBe(true);
+
+    expect(app.resolveFocusPlayer()).toBeUndefined();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const p1 = world.addPlayer('p1', 'One', false);
+    world.addPlayer('p2', 'Two', true);
+    app.world = world;
+    app.localPlayerId = 'p1';
+    expect(app.resolveFocusPlayer()?.id).toBe('p1');
+
+    app.isSpectator = true;
+    app.spectateTargetId = 'p2';
+    expect(app.resolveFocusPlayer()?.id).toBe('p2');
+    app.spectateTargetId = 'unknown';
+    expect(app.resolveFocusPlayer()?.id).toBe('p1');
+
+    // buildAimCrosshair
+    vi.spyOn(app.input, 'getTouchAimPreview').mockReturnValueOnce({ active: false, angleRad: 0 });
+    expect(app.buildAimCrosshair(p1)).toBeNull();
+
+    vi.spyOn(app.input, 'getTouchAimPreview').mockReturnValue({ active: true, angleRad: Math.PI / 2 });
+    p1.alive = false;
+    expect(app.buildAimCrosshair(p1)).toBeNull();
+    p1.alive = true;
+    p1.x = 10;
+    p1.y = 20;
+    p1.z = 1;
+    const ch = app.buildAimCrosshair(p1);
+    expect(ch).not.toBeNull();
+    expect(ch!.worldX).toBeCloseTo(10, 5);
+    expect(ch!.worldY).toBeCloseTo(24, 5);
+    expect(ch!.worldZ).toBe(1);
+    expect(ch!.angleRad).toBeCloseTo(Math.PI / 2, 5);
+  });
+
+  it('stepSimulationTick はゲスト送信・ポーズ中ゼロ入力・ホスト進行を正しく処理する', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    world.addPlayer('p1', 'Player1', false);
+    app.world = world;
+    app.localPlayerId = 'p1';
+
+    // ポーズ中
+    app.paused = true;
+    app.isGuest = true;
+    const aimSpy = vi.spyOn(app, 'updateMouseAim').mockImplementation(() => undefined);
+    const guestSend = vi.fn();
+    app.guestStateChannel = { readyState: 'open', send: guestSend };
+    const pausedInp = app.stepSimulationTick(1 / 60, 1);
+    expect(pausedInp.seq).toBe(0);
+    expect(aimSpy).not.toHaveBeenCalled();
+    expect(guestSend).toHaveBeenCalledTimes(1);
+
+    // 観戦中は applyInput を呼ばない
+    app.paused = false;
+    app.isGuest = false;
+    app.isSpectator = true;
+    const applySpy = vi.spyOn(world, 'applyInput');
+    const audioSpy = vi.spyOn(app.audioDirector, 'processHostAudioEvents').mockImplementation(() => undefined);
+    const combatSpy = vi.spyOn(app.netBridge, 'broadcastHostCombatEvents').mockImplementation(() => undefined);
+    const syncSpy = vi.spyOn(app.netBridge, 'broadcastPeriodicHostSync').mockImplementation(() => undefined);
+    app.stepSimulationTick(1 / 60, 1);
+    expect(aimSpy).toHaveBeenCalledTimes(1);
+    expect(applySpy).not.toHaveBeenCalled();
+
+    // ホスト/ソロ進行
+    app.isSpectator = false;
+    const setTimeSpy = vi.fn();
+    app.replayRecorder = { setTimeMs: setTimeSpy };
+    const stepSpy = vi.spyOn(world, 'step');
+    audioSpy.mockClear();
+    combatSpy.mockClear();
+    syncSpy.mockClear();
+
+    app.stepSimulationTick(1 / 60, 60);
+    expect(setTimeSpy).toHaveBeenCalledWith(1000);
+    expect(applySpy).toHaveBeenCalledTimes(1);
+    expect(stepSpy).toHaveBeenCalledWith(1 / 60);
+    expect(audioSpy).toHaveBeenCalledTimes(1);
+    expect(combatSpy).toHaveBeenCalledTimes(1);
+    expect(syncSpy).toHaveBeenCalledWith(60);
+  });
+
+  it('updateWorldHudAndRender / startGameLoop / stopGameLoop / handleMatchEndIfFinished が動作する', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const p1 = world.addPlayer('p1', 'Player1', false);
+    app.world = world;
+    app.localPlayerId = 'p1';
+    app.mountHud();
+
+    const syncHudSpy = vi.fn();
+    const syncSpriteSpy = vi.fn();
+    const renderFn = vi.fn();
+    const disposeRenderer = vi.fn();
+    const disposeSprite = vi.fn();
+    app.scene = new THREE.Scene();
+    app.cameraCtrl = {
+      camera: new THREE.PerspectiveCamera(60, 1, 0.1, 1000),
+      getHudZoomScale: vi.fn(() => 1.5),
+      getHeight: vi.fn(() => 40),
+      getCenterX: vi.fn(() => 0),
+      getCenterY: vi.fn(() => 0),
+      update: vi.fn(),
+    };
+    app.worldHudRenderer = { sync: syncHudSpy };
+    app.spriteRenderer = { sync: syncSpriteSpy, dispose: disposeSprite };
+    app.renderer = {
+      render: renderFn,
+      dispose: disposeRenderer,
+      getDrawingBufferSize: vi.fn((v: THREE.Vector2) => v.set(800, 600)),
+    };
+
+    app.isGuest = true;
+    const clearTickSpy = vi.spyOn(world, 'clearTickEvents');
+    const hostCombatAudioSpy = vi.spyOn(app.audioDirector, 'processHostCombatAudio').mockImplementation(() => undefined);
+    app.updateWorldHudAndRender(p1, 0.016);
+    expect(syncHudSpy).toHaveBeenCalledTimes(1);
+    expect(syncSpriteSpy).toHaveBeenCalledWith(world, 0.016, 'p1');
+    expect(clearTickSpy).toHaveBeenCalledTimes(1);
+    expect(hostCombatAudioSpy).toHaveBeenCalledTimes(1);
+
+    // startGameLoop -> 1 フレームだけ実行して stopGameLoop
+    let rafCb: FrameRequestCallback | null = null;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCb = cb;
+      return 99;
+    });
+    const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    vi.spyOn(app.audioDirector, 'updatePlayerAudio').mockImplementation(() => undefined);
+    vi.spyOn(app.netBridge, 'broadcastHostCombatEvents').mockImplementation(() => undefined);
+    vi.spyOn(app.netBridge, 'broadcastPeriodicHostSync').mockImplementation(() => undefined);
+
+    app.isGuest = false;
+    let simCalls = 0;
+    const origStep = app.stepSimulationTick.bind(app);
+    vi.spyOn(app, 'stepSimulationTick').mockImplementation((dt, tick) => {
+      simCalls += 1;
+      if (simCalls > 10) throw new Error('infinite simulation loop');
+      return origStep(dt, tick);
+    });
+    app.startGameLoop();
+    const fpsUpdate = vi.fn();
+    const fpsDispose = vi.fn();
+    app.fpsOverlay = { update: fpsUpdate, dispose: fpsDispose };
+    expect(app.rafId).toBe(99);
+    expect(rafCb).not.toBeNull();
+    // 1フレーム目 (dt=0ms) はシミュレーションを実行しない (acc === 0 < fixedDt)
+    rafCb!(1000);
+    expect(simCalls).toBe(0);
+    // 2フレーム目 (+17ms >= fixedDt) は 1 回だけ実行し fpsOverlay を更新する
+    rafCb!(1017);
+    expect(simCalls).toBe(1);
+    expect(fpsUpdate).toHaveBeenCalledTimes(2);
+    // ポーズ中 (ソロ) はシミュレーションを停止する
+    app.paused = true;
+    rafCb!(1050);
+    expect(simCalls).toBe(1);
+    app.paused = false;
+
+    // updateLocalPlayerPresentation: 乗車・死亡・CAMERA_PAN
+    const veh = world.spawnVehicle('sedan', p1.x + 1, p1.y, 0);
+    p1.vehicleId = veh.id;
+    p1.alive = false;
+    const setVehSpy = vi.spyOn(app.touchOverlay, 'setInVehicle');
+    const setWastedSpy = vi.spyOn(app.noticeStack, 'setWasted');
+    const camUpdateSpy = vi.spyOn(app.cameraCtrl!, 'update');
+    app.updateLocalPlayerPresentation(p1, 0.016, { seq: 1, moveX: 1, moveY: -1, aimAngle: 0, actions: InputAction.CAMERA_PAN });
+    expect(setVehSpy).toHaveBeenCalledWith(true);
+    expect(setWastedSpy).toHaveBeenCalledWith(true);
+    expect(camUpdateSpy).toHaveBeenLastCalledWith(
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      true,
+      0.016,
+      16,
+      -16,
+      true,
+      expect.any(Number),
+      expect.any(Number),
+    );
+    p1.vehicleId = null;
+    p1.alive = true;
+
+    // 試合終了ハンドリング
+    vi.spyOn(world.rules, 'isFinished').mockReturnValue(true);
+    const sendEndSpy = vi.spyOn(app.netBridge, 'sendToOpenGuests').mockImplementation(() => undefined);
+    app.handleMatchEndIfFinished();
+    expect(app.matchEndedSent).toBe(true);
+    expect(sendEndSpy).toHaveBeenCalledWith(expect.objectContaining({ type: 'match_end' }));
+    expect(document.querySelector('#btn-again')).not.toBeNull();
+
+    // cleanupFpsOverlay & stopGameLoop
+    app.fpsKeyHandler = vi.fn();
+    app.rafId = 123;
+    app.stopGameLoop();
+    expect(cancelSpy).toHaveBeenCalledWith(123);
+    expect(fpsDispose).toHaveBeenCalledTimes(1);
+    expect(disposeRenderer).toHaveBeenCalledTimes(1);
+    expect(app.hudLayer).toBeNull();
+  });
+
+  it('リプレイ再生・録画・破棄とデバッグコンソール API (window.gameDebug) が正しく動作する', async () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const p1 = world.addPlayer('p1', 'Player1', false);
+
+    // 試合外は null
+    const debugApi = (window as unknown as {
+      gameDebug: {
+        seed: () => number | null;
+        reproUrl: () => string | null;
+        localPlayer: () => Record<string, unknown> | null;
+        teleport: (x: number, y: number) => Record<string, unknown> | null;
+      };
+    }).gameDebug;
+    expect(debugApi.seed()).toBeNull();
+    expect(debugApi.reproUrl()).toBeNull();
+    expect(debugApi.localPlayer()).toBeNull();
+    expect(debugApi.teleport(10, 20)).toBeNull();
+
+    // 試合中は状態取得・テレポート可能
+    app.world = world;
+    app.localPlayerId = 'p1';
+    app.matchSeed = 777;
+    app.v3SeeThrough = { uOccludedFactor: { value: 0.75 } };
+    const forceExitSpy = vi.spyOn(world, 'forceExitVehicle');
+    expect(debugApi.seed()).toBe(777);
+    expect(debugApi.reproUrl()).toContain('seed=777');
+    expect(debugApi.localPlayer()).toMatchObject({ id: 'p1', occluded: false, seeThroughFactor: 0.75 });
+    const tp = debugApi.teleport(15, 25);
+    expect(tp).toMatchObject({ id: 'p1', x: 15, y: 25 });
+    expect(p1.x).toBe(15);
+    expect(forceExitSpy).not.toHaveBeenCalled();
+
+    // buildMatchPlayersPayload
+    expect(app.buildMatchPlayersPayload()).toEqual([{ id: 'p1', name: 'Player1', isBot: false, colorIndex: p1.colorIndex }]);
+
+    // beginReplayRecording / discardPendingReplay
+    app.hiddenMode = true;
+    app.isMultiplayerHost = true;
+    app.beginReplayRecording(true, { mapId: 'v3_tokyo', mode: 'ffa', durationSec: 120, botCount: 0, startTime: 'noon' }, [], 0);
+    expect(app.replayRecorder).not.toBeNull();
+    app.pendingReplay = { bytes: new Uint8Array([1]), fileName: 'test.tctreplay' };
+    app.discardPendingReplay();
+    expect(app.pendingReplay).toBeNull();
+
+    // startReplayFromFile (不正データ時は alert)
+    const alertSpy = vi.fn();
+    vi.stubGlobal('alert', alertSpy);
+    const badFile = { arrayBuffer: vi.fn(async () => new Uint8Array([1, 2, 3]).buffer) } as unknown as File;
+    await app.startReplayFromFile(badFile);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+
+    // 正常リプレイファイル -> startReplay -> advanceReplay -> endReplay
+    const validBytes = encodeReplayFile(new ReplayRecorder('v3_tokyo').finish(new Date('2026-01-01T00:00:00.000Z')));
+    vi.spyOn(app.netBridge, 'setupGuestReceivers').mockImplementation(() => undefined);
+    const validFile = { arrayBuffer: vi.fn(async () => validBytes.buffer) } as unknown as File;
+    await app.startReplayFromFile(validFile);
+    expect(app.isReplay).toBe(true);
+    expect(app.isGuest).toBe(true);
+
+    app.world = world;
+    const forceFinishSpy = vi.spyOn(world.rules, 'forceFinish');
+    app.advanceReplay(1);
+    expect(forceFinishSpy).toHaveBeenCalled();
+
+    app.endReplay();
+    expect(app.isReplay).toBe(false);
+    expect(app.replayPlayer).toBeNull();
+  });
+});

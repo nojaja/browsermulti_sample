@@ -410,7 +410,7 @@ export class CharacterStackVisuals {
    * @param actor キャラクターアクター
    * @param groundZ 地面標高
    * @param visible 表示フラグ
-   * @description 歩行状態かつスタン中でない場合に接地影の座標を更新する。
+   * @remarks 歩行状態かつスタン中でない場合に接地影の座標を更新する。
    */
   private syncActorShadow(
     shadow: THREE.Mesh | undefined,
@@ -542,7 +542,7 @@ export class CharacterStackVisuals {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 全プレイヤーのビジュアルを同期する。
+   * @remarks 全プレイヤーのビジュアルを同期する。
    */
   syncPlayers(world: WorldState, localPlayerId: string, dt = 0, camX = 0, camY = 0, hasCam = false): void {
     for (const p of world.players.values()) {
@@ -631,7 +631,7 @@ export class CharacterStackVisuals {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description リスポーン後も一定時間残存するプレイヤー死体の表示と消去を同期する。
+   * @remarks リスポーン後も一定時間残存するプレイヤー死体の表示と消去を同期する。
    */
   syncPlayerCorpses(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     const activeCorpseIds = this.activeIdsBuf;
@@ -670,7 +670,7 @@ export class CharacterStackVisuals {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 全NPC歩行者の表示・アニメーション・接地影・破棄を同期する。
+   * @remarks 全NPC歩行者の表示・アニメーション・接地影・破棄を同期する。
    */
   syncPedestrians(world: WorldState, dt = 0, camX = 0, camY = 0, hasCam = false): void {
     const activePedIds = this.activeIdsBuf;

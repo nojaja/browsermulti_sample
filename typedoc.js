@@ -16,13 +16,15 @@ if (typeof Minimatch.prototype.matchOne !== 'function') {
 }
 
 export default {
-  entryPoints: ['src'],
+  entryPoints: ['src', 'domain'],
   entryPointStrategy: 'expand',
   out: 'docs/typedoc-md',
-  plugin: ['typedoc-plugin-markdown'],
+  plugin: ['typedoc-plugin-markdown', './scripts/typedoc-filter-external-warnings.mjs'],
   excludeInternal: true,
   excludePrivate: true,
   excludeProtected: true,
+  excludeExternals: true,
+  intentionallyNotExported: ['vehiclesData'],
   readme: 'none',
   skipErrorChecking: false,
   exclude: ['**/*.test.ts', '**/*.d.ts'],

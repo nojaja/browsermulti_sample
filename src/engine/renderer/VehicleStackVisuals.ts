@@ -473,7 +473,7 @@ export class VehicleStackVisuals {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 全車両の位置・回転・ダメージ状態・ドア開閉・タイヤ痕・接地影を同期する。
+   * @remarks 全車両の位置・回転・ダメージ状態・ドア開閉・タイヤ痕・接地影を同期する。
    */
   syncVehicles(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
     const activeVehicleIds = this.activeIdsBuf;
@@ -515,7 +515,7 @@ export class VehicleStackVisuals {
    * @param v 車両エンティティ
    * @param world ワールド状態
    * @param dt 経過時間（秒）
-   * @description 1台の車両のメッシュ生成・ダメージ差分・灯火・ドア・影・スキッド更新を行う。
+   * @remarks 1台の車両のメッシュ生成・ダメージ差分・灯火・ドア・影・スキッド更新を行う。
    */
   private syncSingleVehicle(
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
@@ -584,7 +584,7 @@ export class VehicleStackVisuals {
    * @param mesh 車両グループメッシュ
    * @param v 車両エンティティ
    * @param dt 経過時間（秒）
-   * @description 車両の損傷段階に応じて差分テクスチャを切り替え、被弾発光やエンジン煙を発生させる。
+   * @remarks 車両の損傷段階に応じて差分テクスチャを切り替え、被弾発光やエンジン煙を発生させる。
    */
   private updateVehicleDamageVisuals(
     mesh: THREE.Group,
@@ -605,7 +605,7 @@ export class VehicleStackVisuals {
    * @param mesh 車両グループメッシュ
    * @param stackMesh SpriteStack メッシュ
    * @param v 車両エンティティ
-   * @description 車両の破損・炎上状態に応じて通常/損傷/黒焦げテクスチャを切り替える。
+   * @remarks 車両の破損・炎上状態に応じて通常/損傷/黒焦げテクスチャを切り替える。
    */
   private syncVehicleDamageTexture(
     mesh: THREE.Group,
@@ -657,7 +657,7 @@ export class VehicleStackVisuals {
    * 車両被弾フラッシュ・黒焦げ色調更新
    * @param stackMesh SpriteStack メッシュ
    * @param v 車両エンティティ
-   * @description 被弾フラッシュタイマーまたは爆発状態に応じてマテリアルの発光色と乗算色を更新する。
+   * @remarks 被弾フラッシュタイマーまたは爆発状態に応じてマテリアルの発光色と乗算色を更新する。
    */
   private syncVehicleDamageEmissive(
     stackMesh: THREE.Mesh,
@@ -682,7 +682,7 @@ export class VehicleStackVisuals {
    * @param mesh 車両グループメッシュ
    * @param v 車両エンティティ
    * @param dt 経過時間（秒）
-   * @description ダメージ段階 2〜4 の未爆発車両のボンネット位置から煙または多層炎上VFX・動的ライトを発生させる。
+   * @remarks ダメージ段階 2〜4 の未爆発車両のボンネット位置から煙または多層炎上VFX・動的ライトを発生させる。
    */
   private emitVehicleDamageVfx(
     mesh: THREE.Group,
@@ -792,7 +792,7 @@ export class VehicleStackVisuals {
    * @param mesh 車両グループメッシュ
    * @param v 車両エンティティ
    * @param elapsedSec ワールド経過秒
-   * @description ブレーキランプ、緊急車両サイレン灯、損傷マーカーおよび運転席ドアの開閉角を更新する。
+   * @remarks ブレーキランプ、緊急車両サイレン灯、損傷マーカーおよび運転席ドアの開閉角を更新する。
    */
   private updateVehicleLightsAndDoor(
     mesh: THREE.Group,
@@ -810,7 +810,7 @@ export class VehicleStackVisuals {
    * @param mesh 車両グループメッシュ
    * @param v 車両エンティティ
    * @param elapsedSec ワールド経過秒
-   * @description サイレン点滅色と発煙/炎上マーカーの可視性・色を更新する。
+   * @remarks サイレン点滅色と発煙/炎上マーカーの可視性・色を更新する。
    */
   private updateVehicleSirenAndMarker(
     mesh: THREE.Group,
@@ -843,7 +843,7 @@ export class VehicleStackVisuals {
    * 運転席ドア開閉アニメーション更新
    * @param mesh 車両グループメッシュ
    * @param doorTimer ドア開閉タイマー
-   * @description 4段階ステップ量子化によるドア開閉角度を適用する。
+   * @remarks 4段階ステップ量子化によるドア開閉角度を適用する。
    */
   private updateVehicleDriverDoor(mesh: THREE.Group, doorTimer: number): void {
     const doorPivot = mesh.userData.driverDoor as THREE.Group | undefined;
@@ -861,7 +861,7 @@ export class VehicleStackVisuals {
    * 車両スキッド時タイヤ煙発生
    * @param v 車両エンティティ
    * @param world ワールド状態
-   * @description スキッド中の後輪位置から一定距離ごとにタイヤスモークを生成する。
+   * @remarks スキッド中の後輪位置から一定距離ごとにタイヤスモークを生成する。
    */
   private emitVehicleTireSmoke(
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
@@ -893,7 +893,7 @@ export class VehicleStackVisuals {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description 稼働中の環状列車の位置と向きを更新する（範囲外は非表示）。
+   * @remarks 稼働中の環状列車の位置と向きを更新する（範囲外は非表示）。
    */
   syncTrain(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     const train = world.getRailVehicle();
@@ -915,7 +915,7 @@ export class VehicleStackVisuals {
   /**
    * タイヤ煙パーティクル GPU 時間更新
    * @param dt 経過時間（秒）
-   * @description 経過時間を GPU シェーダ uniform へ渡す（毎フレームの CPU ループ・行列転送ゼロ）。
+   * @remarks 経過時間を GPU シェーダ uniform へ渡す（毎フレームの CPU ループ・行列転送ゼロ）。
    */
   updateTireSmokes(dt: number): void {
     this.smokeElapsed += dt;

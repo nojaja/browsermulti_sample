@@ -73,7 +73,7 @@ function fillSubGridBiome(
  * 基底高度・バイオーム初期割り当て
  * @param ctx コンパイルコンテキスト
  * @param anchors トポロジーアンカー配列
- * @description 4x4 粗グリッドの最近傍アンカー探索で全タイルの基底標高とバイオームを初期化する。
+ * @remarks 4x4 粗グリッドの最近傍アンカー探索で全タイルの基底標高とバイオームを初期化する。
  */
 export function assignBaseElevationsAndBiomes(ctx: CompileContext, anchors: TopologyAnchor[]): void {
   if (anchors.length === 0) return;
@@ -150,7 +150,7 @@ function fillPolygonZone(ctx: CompileContext, z: TopologyData['zones'][number]):
  * ポリゴンゾーン標高・バイオーム上書き
  * @param ctx コンパイルコンテキスト
  * @param zones トポロジーゾーン配列
- * @description 皇居濠などのポリゴン指定ゾーン内のタイルへ標高・バイオームを上書きする。
+ * @remarks 皇居濠などのポリゴン指定ゾーン内のタイルへ標高・バイオームを上書きする。
  */
 export function applyTopologyZones(ctx: CompileContext, zones: TopologyData['zones']): void {
   for (const z of zones) {
@@ -234,7 +234,7 @@ function paintIntersectionCoreAndCrosswalks(
  * @param anchors トポロジーアンカー配列
  * @param nodeBox 交差点ボックスマップ
  * @returns 生成された信号機ゾーン配列
- * @description 各アンカーの交差点コアを塗りつぶし、外周の横断歩道・停止線・信号機ゾーンを生成する。
+ * @remarks 各アンカーの交差点コアを塗りつぶし、外周の横断歩道・停止線・信号機ゾーンを生成する。
  */
 export function buildIntersectionsAndTrafficLights(
   ctx: CompileContext,
@@ -319,7 +319,7 @@ function evaluateRoadTileMaskAndSlope(ctx: CompileContext, tx: number, ty: numbe
 /**
  * 道路オートタイルビットマスク・接続矢印・スロープ生成
  * @param ctx コンパイルコンテキスト
- * @description 道路タイルの4近傍連結マスク、未設定矢印の補完、標高差境界のスロープ方向を設定する。
+ * @remarks 道路タイルの4近傍連結マスク、未設定矢印の補完、標高差境界のスロープ方向を設定する。
  */
 export function computeRoadMasksAndSlopes(ctx: CompileContext): void {
   const { width, height } = ctx;

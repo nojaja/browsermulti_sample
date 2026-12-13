@@ -9,7 +9,7 @@
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import type { ShadowCaster } from './projectedShadow';
 
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 
 /** 日除け（壁に付く傾いた布の屋根） */
 export interface AwningPlacement {

@@ -282,7 +282,7 @@ export class SpriteStackRenderer {
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @description マップ上の回復・武器・マネー等のピックアップの浮遊・回転を同期する。
+   * @remarks マップ上の回復・武器・マネー等のピックアップの浮遊・回転を同期する。
    */
   private syncPickups(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
     for (const pk of world.pickups) {
@@ -391,6 +391,11 @@ export class SpriteStackRenderer {
   /** @returns 弾丸グループ（テスト互換用） */
   get projectileGroup(): THREE.Group {
     return this.combatVfxSync.projectileGroup;
+  }
+
+  /** @returns ハザードグループ（テスト互換用） */
+  get hazardGroup(): THREE.Group {
+    return this.combatVfxSync.hazardGroup;
   }
 
   /** @returns オイルハザード InstancedMesh（テスト互換用） */

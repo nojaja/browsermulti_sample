@@ -127,7 +127,7 @@ export function resolveVfxBaseHeight(ctx: VfxHeightContext, x: number, y: number
   return ctx.at ? ctx.at(x, y) : 0;
 }
 
-interface ParticleSlot {
+export interface ParticleSlot {
   active: boolean;
   kind: VfxKind;
   x: number;
@@ -158,7 +158,7 @@ interface ParticleSlot {
  * InstancedMesh ベースの固定長リングバッファにより、1種類のブレンディングモードのパーティクル群を管理する。
  * 加算合成と通常アルファ合成で描画ステートを分離し、ゼロ GC で高速描画するため。
  */
-class ParticlePoolBuffer {
+export class ParticlePoolBuffer {
   readonly mesh: THREE.InstancedMesh;
   readonly material: THREE.MeshBasicMaterial;
   readonly posScaleAttr: THREE.InstancedBufferAttribute;
@@ -451,7 +451,7 @@ gl_Position = projectionMatrix * mvPosition;`,
   /**
    * パーティクルプール更新
    * @param dt 経過時間（秒）
-   * @description 全粒子は GPU 駆動（位置・拡縮・透明度・バウンドは頂点シェーダが uTime から求める）。
+   * @remarks 全粒子は GPU 駆動（位置・拡縮・透明度・バウンドは頂点シェーダが uTime から求める）。
    * CPU 側は uTime を進め、遅延と寿命を数えてアクティブ数を更新するだけ。
    */
   update(dt: number): void {

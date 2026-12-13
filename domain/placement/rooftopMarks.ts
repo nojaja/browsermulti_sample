@@ -3,7 +3,7 @@
  * 一辺 s の正方形の中心に、外径 0.72s・線幅 0.035s の円と、高さ 0.4s の文字を置く。文字は北（-Y）が上。
  */
 
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 
 /** 円の外径・線幅・分割数（一辺に対する比） */
 const RING_OUTER = 0.36;

@@ -657,7 +657,7 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
   };
 }
 
-type LaneProject = Pick<MapProject, 'nodes' | 'edges'>;
+export type LaneProject = Pick<MapProject, 'nodes' | 'edges'>;
 const cache = new WeakMap<object, { nodes: MapNode[]; edges: MapEdge[]; net: LaneNetwork }>();
 
 /**

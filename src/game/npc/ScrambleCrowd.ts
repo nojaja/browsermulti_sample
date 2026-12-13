@@ -44,7 +44,7 @@ export const CROWD_RESERVE_PER_JUNCTION = 2 * CROWD_MAX_PER_JUNCTION;
 const SLOT_OCCUPIED_RADIUS = 0.7;
 
 /** 人だまりを作る交差点 */
-interface CrowdJunction {
+export interface CrowdJunction {
   tl: TrafficLightZone;
   corners: ScrambleCorner[];
   /** 角ごとの人だまりの位置 */

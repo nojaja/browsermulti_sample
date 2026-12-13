@@ -109,7 +109,7 @@ void main() {
  * @param lx 列内ローカルX座標（0..7）
  * @param y テクスチャY座標
  * @returns アルファ値（0..255）
- * @description タイヤ種別ごとの溝・キャタピラ節・スプラッタ斑点パターンに応じたアルファ値を返す。
+ * @remarks タイヤ種別ごとの溝・キャタピラ節・スプラッタ斑点パターンに応じたアルファ値を返す。
  */
 function computeSkidAtlasAlpha(col: number, lx: number, y: number): number {
   if (lx === 0 || lx === 7) return 150;
@@ -122,7 +122,7 @@ function computeSkidAtlasAlpha(col: number, lx: number, y: number): number {
 /**
  * スキッドマーク用アトラスプロシージャルテクスチャ生成
  * @returns 生成された DataTexture
- * @description 通常タイヤ・太タイヤ・キャタピラ・スプラッタの4列を含むニアレストフィルタテクスチャを生成する。
+ * @remarks 通常タイヤ・太タイヤ・キャタピラ・スプラッタの4列を含むニアレストフィルタテクスチャを生成する。
  */
 function createSkidAtlasTexture(): THREE.Texture {
   // 4列のアトラス（0: 通常タイヤ, 1: 太タイヤ, 2: キャタピラ, 3: 泥/血スプラッタ）
@@ -534,7 +534,7 @@ export class SkidMarkSystem {
    * 車両別ホイール状態配列取得・初期化
    * @param vehicleId 車両ID
    * @returns 4輪分のホイール状態配列
-   * @description 未登録車両の場合は4輪分の初期状態を生成してマップへ登録する。
+   * @remarks 未登録車両の場合は4輪分の初期状態を生成してマップへ登録する。
    */
   private getOrCreateWheelStates(vehicleId: string): WheelTrailState[] {
     let states = this.wheelStates.get(vehicleId);
@@ -632,7 +632,7 @@ export class SkidMarkSystem {
    * @param w ホイール状態
    * @param tireCoat 車両側付着コート種別
    * @param tile 現在位置の路面タイル種別
-   * @description 車両の付着汚れまたは公園・水辺タイルに応じてタイヤの汚れ色と持続距離を更新する。
+   * @remarks 車両の付着汚れまたは公園・水辺タイルに応じてタイヤの汚れ色と持続距離を更新する。
    */
   private applyWheelCoat(w: WheelTrailState, tireCoat: VehicleActor['tireCoat'], tile: TileType): void {
     if (tireCoat !== 0) {
@@ -656,7 +656,7 @@ export class SkidMarkSystem {
    * @param w ホイール状態
    * @param wp 現在ホイール位置
    * @returns 減衰後の汚れ強度（0..1）
-   * @description 移動距離に応じて残り汚れ距離を減衰させ、残量に基づく汚れ強度を返す。
+   * @remarks 移動距離に応じて残り汚れ距離を減衰させ、残量に基づく汚れ強度を返す。
    */
   /**
    * タイヤ汚れ距離減衰更新（座標直接渡し版）
@@ -688,7 +688,7 @@ export class SkidMarkSystem {
    * @param rightX 車体右方向ベクトルX
    * @param rightY 車体右方向ベクトルY
    * @param halfWidth タイヤ半幅
-   * @description 新しいタイヤ痕リボンの開始エッジと初期透明度を設定する。
+   * @remarks 新しいタイヤ痕リボンの開始エッジと初期透明度を設定する。
    */
   private beginWheelRibbon(w: WheelTrailState, currPos: Vec3, rightX: number, rightY: number, halfWidth: number): void {
     w.isEmitting = true;
@@ -721,7 +721,7 @@ export class SkidMarkSystem {
    * @param atlas.halfWidth タイヤ半幅（メートル）
    * @param atlas.uStart アトラス U 開始座標
    * @param atlas.uEnd アトラス U 終了座標
-   * @description 進行方向反転（Bowtie）を防止しつつ、色・透明度を算出してスキッドマークメッシュへセグメントを追加する。
+   * @remarks 進行方向反転（Bowtie）を防止しつつ、色・透明度を算出してスキッドマークメッシュへセグメントを追加する。
    */
   private emitWheelSegment(
     w: WheelTrailState,

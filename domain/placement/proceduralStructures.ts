@@ -181,8 +181,8 @@ interface WeightedOption<T> {
 }
 
 type ZoneRole = 'office' | 'commercial' | 'residential' | 'industrial' | 'park' | 'plaza' | 'water' | 'station';
-type SurfaceKind = 'park' | 'plaza' | 'water';
-type BuildingKind = Exclude<StructureKind, 'park_greenery' | 'plaza_pavement'>;
+export type SurfaceKind = 'park' | 'plaza' | 'water';
+export type BuildingKind = Exclude<StructureKind, 'park_greenery' | 'plaza_pavement'>;
 
 interface ChunkGridContext {
   blocked: Uint8Array;

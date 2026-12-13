@@ -33,7 +33,7 @@ const GLARE_CORNER_INSET = 0.3;
 /** 照り返しを作る壁の最短の長さ [m] */
 const GLARE_MIN_WALL = 2;
 
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 
 /** 照り返しの帯 1 枚（壁 1 面の 1 階分。落ちる位置は太陽で決まる） */
 export interface GlassGlareQuad {

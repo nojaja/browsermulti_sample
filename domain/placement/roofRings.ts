@@ -8,7 +8,7 @@ import {
  * 建物の層の平面多角形（建物メッシュと屋上設備で共有する。visual_update_daytime_tokyo_spec §5.0）
  */
 
-type Vec2 = [number, number];
+export type Vec2 = [number, number];
 
 /** 層を構成する矩形 */
 export interface LayerPart {

@@ -23,8 +23,8 @@ import {
  * 頂点は [x, 高さ, y]、色は三角形ごとの線形 RGB。描画側はチャンクの屋根メッシュへそのまま積む。
  */
 
-type Vec2 = [number, number];
-type Vec3 = [number, number, number];
+export type Vec2 = [number, number];
+export type Vec3 = [number, number, number];
 type Rgb = [number, number, number];
 
 /** 三角形の出力先 */

@@ -309,7 +309,7 @@ export class AudioEngine {
 
   /**
    * AudioContext アンロック・初期化
-   * @description ユーザー操作を契機に AudioContext を生成・再開し、サイレント再生アンロックとプリロードを実行する。
+   * @remarks ユーザー操作を契機に AudioContext を生成・再開し、サイレント再生アンロックとプリロードを実行する。
    */
   unlock(): void {
     this.configureAudioSession();
@@ -328,7 +328,7 @@ export class AudioEngine {
 
   /**
    * AudioSession 種別設定
-   * @description iOS 等の navigator.audioSession が利用可能な場合に ambient モードへ設定し、マナーモード時は消音されるようにする。
+   * @remarks iOS 等の navigator.audioSession が利用可能な場合に ambient モードへ設定し、マナーモード時は消音されるようにする。
    */
   private configureAudioSession(): void {
     try {
@@ -343,7 +343,7 @@ export class AudioEngine {
 
   /**
    * AudioContext およびマスターゲイン初期化
-   * @description 未生成の場合に AudioContext・masterGain・ホワイトノイズバッファを構築する。
+   * @remarks 未生成の場合に AudioContext・masterGain・ホワイトノイズバッファを構築する。
    */
   private ensureAudioContext(): void {
     if (this.ctx) return;
@@ -368,7 +368,7 @@ export class AudioEngine {
 
   /**
    * 無音バッファ再生によるオーディオ解除
-   * @description モバイルブラウザ等の自動再生制限解除のため、初回のみ無音1サンプルを再生する。
+   * @remarks モバイルブラウザ等の自動再生制限解除のため、初回のみ無音1サンプルを再生する。
    */
   private triggerSilentUnlock(): void {
     if (!this.ctx || this.silentUnlocked) return;
@@ -566,7 +566,7 @@ export class AudioEngine {
   /**
    * ラジオ帯域フィルタ種別適用
    * @param filter 対象のフィルタノード
-   * @description 有効時は bandpass、無効時は振幅特性がフラットな allpass にしてノード接続を変えずにバイパスする。
+   * @remarks 有効時は bandpass、無効時は振幅特性がフラットな allpass にしてノード接続を変えずにバイパスする。
    */
   private applyRadioFilterType(filter: BiquadFilterNode): void {
     filter.type = this.radioFilterEnabled ? 'bandpass' : 'allpass';
@@ -1194,7 +1194,7 @@ export class AudioEngine {
   /**
    * エンジン音ノード初期化
    * @param profile 車両エンジンプロファイル
-   * @description エンジン用のローパスフィルタ・ゲイン・音源ノードが未構築の場合に生成して再生開始する。
+   * @remarks エンジン用のローパスフィルタ・ゲイン・音源ノードが未構築の場合に生成して再生開始する。
    */
   private ensureEngineNodes(profile: EngineProfile): void {
     if (!this.ctx || !this.masterGain) return;
@@ -1367,7 +1367,7 @@ export class AudioEngine {
   /**
    * 都市環境音ループ更新
    * @param inVehicle 乗車中フラグ
-   * @description 乗車状態に応じて都市環境音の目標ゲインを補間・再生する。
+   * @remarks 乗車状態に応じて都市環境音の目標ゲインを補間・再生する。
    */
   private updateCityAmbienceLoop(inVehicle: boolean): void {
     if (!this.ctx) return;
@@ -1386,7 +1386,7 @@ export class AudioEngine {
    * 近接サイレン音ループ更新
    * @param sirenType サイレン種別
    * @param sirenDistance 音源までの距離（m）
-   * @description 距離減衰を適用してパトカー・救急車のサイレン音を更新または停止する。
+   * @remarks 距離減衰を適用してパトカー・救急車のサイレン音を更新または停止する。
    */
   private updateSirenLoop(sirenType: 'none' | 'police' | 'ambulance', sirenDistance: number): void {
     if (sirenType === 'none' || sirenDistance >= 65) {
@@ -1405,7 +1405,7 @@ export class AudioEngine {
    * @param trainActive 電車稼働フラグ
    * @param trainSpeed 電車速度（m/s）
    * @param trainDistance 電車までの距離（m）
-   * @description 速度と距離に応じた電車走行音のゲインを更新または停止する。
+   * @remarks 速度と距離に応じた電車走行音のゲインを更新または停止する。
    */
   private updateTrainLoop(trainActive: boolean, trainSpeed: number, trainDistance: number): void {
     if (!trainActive || trainSpeed <= 0.5 || trainDistance >= 70) {
@@ -1425,7 +1425,7 @@ export class AudioEngine {
    * @param profile クラクション種別
    * @param distance 音源までの距離（m）
    * @param pan ステレオパン値
-   * @description 距離減衰とステレオパンニングを適用してクラクション音を更新または停止する。
+   * @remarks 距離減衰とステレオパンニングを適用してクラクション音を更新または停止する。
    */
   private updateHornLoop(active: boolean, profile: 'car' | 'truck', distance: number, pan: number): void {
     if (!active || distance >= 55) {
@@ -1443,7 +1443,7 @@ export class AudioEngine {
    * ループハンドル停止・解放
    * @param handle 停止対象のループハンドル
    * @returns 常に null
-   * @description ハンドルが存在する場合に再生を停止して null を返す。
+   * @remarks ハンドルが存在する場合に再生を停止して null を返す。
    */
   private clearLoopHandle(handle: LoopHandle | null): null {
     if (handle) {
@@ -1461,7 +1461,7 @@ export class AudioEngine {
    * @param timeConstant ゲイン補間時定数
    * @param panVal オプションのステレオパン値
    * @returns 更新後のループハンドル
-   * @description キーが一致する場合はゲインとパンを更新し、未開始またはキー変更時は新規ループを開始する。
+   * @remarks キーが一致する場合はゲインとパンを更新し、未開始またはキー変更時は新規ループを開始する。
    */
   private syncLoopHandle(
     handle: LoopHandle | null,
@@ -1534,7 +1534,7 @@ export class AudioEngine {
 
   /**
    * 曲の読み込み中に流すラジオノイズのループ開始（再生中なら何もしない）
-   * @description 選局用ワンショット効果音ではなく、先頭・末尾をクロスフェードして継ぎ目のないピンクノイズをループ再生する。
+   * @remarks 選局用ワンショット効果音ではなく、先頭・末尾をクロスフェードして継ぎ目のないピンクノイズをループ再生する。
    */
   private startRadioStaticLoop(): void {
     if (this.radioStaticLoop || !this.ctx || !this.masterGain) return;
@@ -1604,7 +1604,7 @@ export class AudioEngine {
    * ラジオ音源バッファ再生開始
    * @param key 局のアセットキーまたはID
    * @param buf 再生するオーディオバッファ
-   * @description 既存のラジオループを停止し、AM/FM帯域フィルタと微小ノイズを付与して再生を開始する。
+   * @remarks 既存のラジオループを停止し、AM/FM帯域フィルタと微小ノイズを付与して再生を開始する。
    */
   private startRadioBufferLoop(key: string, buf: AudioBuffer): void {
     if (!this.ctx || !this.masterGain) return;
@@ -1647,7 +1647,7 @@ export class AudioEngine {
    * ラジオ再生位置進行・車両別状態保存
    * @param dt 経過時間（秒）
    * @param duration バッファ長（秒）
-   * @description 再生位置を進め、乗車中車両IDに紐づくラジオ状態を更新する。
+   * @remarks 再生位置を進め、乗車中車両IDに紐づくラジオ状態を更新する。
    */
   private advanceRadioPosition(dt: number, duration: number): void {
     this.radioPositionSec += dt;
@@ -1669,7 +1669,7 @@ export class AudioEngine {
    * @param st.notesHz プロシージャル再生用の音階周波数配列
    * @param st.tempoBpm テンポ（BPM）
    * @param dt 経過時間（秒）
-   * @description オーディオファイル未ロード時に三角波とバンドパスフィルタで簡易ループメロディを鳴らす。
+   * @remarks オーディオファイル未ロード時に三角波とバンドパスフィルタで簡易ループメロディを鳴らす。
    */
   private stepProceduralRadio(st: { notesHz: number[]; tempoBpm: number }, dt: number): void {
     if (!this.ctx || !this.masterGain || st.notesHz.length === 0) return;

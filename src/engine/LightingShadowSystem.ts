@@ -255,7 +255,7 @@ export function computeVehicleContactAoTransform(
  * @param dx 太陽逆方向単位ベクトルX
  * @param dy 太陽逆方向単位ベクトルY
  * @returns 陰影レベル（0〜3）
- * @description 対象タイルから太陽逆方向へ最大4タイル走査し、周囲建物の高さによる遮蔽レベルを算出する。
+ * @remarks 対象タイルから太陽逆方向へ最大4タイル走査し、周囲建物の高さによる遮蔽レベルを算出する。
  */
 function computeTileLidShadow(map: CityMapData, tx: number, ty: number, dx: number, dy: number): number {
   let maxShadow = 0;

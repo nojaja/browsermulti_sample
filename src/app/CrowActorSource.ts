@@ -12,13 +12,13 @@ import type { BirdActorSource } from '../engine/PigeonFlockRenderer';
 export type { BirdActorSource };
 
 /** 位置を持つもの */
-interface Positioned {
+export interface Positioned {
   x: number;
   y: number;
 }
 
 /** 車両（轢く判定に使う向き・速度・大きさは省略可。無ければ轢かない） */
-interface ActorVehicle extends Positioned {
+export interface ActorVehicle extends Positioned {
   exploded?: boolean;
   angle?: number;
   vx?: number;
