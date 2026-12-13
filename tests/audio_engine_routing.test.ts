@@ -4,7 +4,7 @@ import {
   computeRocketLoopGain,
   computeScreamGain,
   isPlayerBlownAirborne,
-} from '../src/engine/AudioEngine';
+} from '../src/game-app/engine/audio/AudioEngine';
 import { flushPromises } from './helpers/fakeAudio';
 import { installObservedAudio } from './helpers/observedAudio';
 

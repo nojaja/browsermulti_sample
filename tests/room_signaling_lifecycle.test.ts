@@ -10,7 +10,7 @@ import {
   type RoomActionLike,
   type RoomFactory,
   type TrysteroRoomLike,
-} from '../src/net/RoomSignaling';
+} from '../src/game-app/net/RoomSignaling';
 
 vi.mock('trystero', () => ({ joinRoom: vi.fn() }));
 

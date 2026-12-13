@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseAssetsManifest, validateManifest } from '../src/app/AssetManifest';
-import { type FourViewMasks, viewsToSlices } from '../src/engine/SpriteSlicer';
+import { parseAssetsManifest, validateManifest } from '../src/game-app/app/AssetManifest';
+import { type FourViewMasks, viewsToSlices } from '../src/game-app/engine/sprite/SpriteSlicer';
 
 describe('Milestone 4: ライセンス台帳 & Sprite Stacking スライス生成', () => {
   it('assets/assets_manifest.csv が仕様通りの列構造を持ちバリデーションを通過する', () => {

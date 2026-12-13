@@ -9,7 +9,7 @@ import {
   toRooftopOptions,
   toSceneFeatureOptions,
   toWorldLightOptions,
-} from '../src/engine/GraphicsFeatures';
+} from '../src/shared/GraphicsFeatures';
 
 // visual_update_daytime_tokyo_spec §2.3・§12
 describe('resolveGraphicsFeatures（品質プリセット → 描画機能）', () => {

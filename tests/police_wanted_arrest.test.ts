@@ -1,6 +1,6 @@
 ﻿import { describe, expect, it } from 'vitest';
-import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game/constants';
-import { computeVehicleObbContact, type WorldState } from '../src/game/WorldState';
+import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game-app/game/constants';
+import { computeVehicleObbContact, type WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';

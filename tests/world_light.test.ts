@@ -9,12 +9,12 @@ import {
   cloudOffsetAt,
   cloudStrengthForTimeOfDay,
   dappleSwayAt,
-} from '../domain/placement/cloudShadow';
-import { GLARE_OPACITY_MAX, GLARE_OPACITY_MIN } from '../domain/placement/glassGlare';
-import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
-import type { UnderDeckField } from '../domain/road/viaductShade';
-import type { MapProject } from '../domain/schema/mapSchema';
-import { FIXED_SUN } from '../domain/vfx/sunPath';
+} from '../src/domain/placement/cloudShadow';
+import { GLARE_OPACITY_MAX, GLARE_OPACITY_MIN } from '../src/domain/placement/glassGlare';
+import type { ProceduralBuildingDescriptor } from '../src/domain/placement/proceduralStructures';
+import type { UnderDeckField } from '../src/domain/road/viaductShade';
+import type { MapProject } from '../src/domain/schema/mapSchema';
+import { FIXED_SUN } from '../src/domain/vfx/sunPath';
 import {
   buildGlassGlareMesh,
   GLARE_RENDER_ORDER,
@@ -229,7 +229,7 @@ describe('窓ガラスの照り返しの描画（§7.3）', () => {
 });
 
 describe('ゲーム本体・実ゲームプレビュー・エディタの配線（§7）', () => {
-  const game = fs.readFileSync('src/app/GameApp.ts', 'utf8');
+  const game = fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8');
   it('ゲーム本体: 透かし窓より前（事前コンパイルより前）に差し込み、高架下・雲の影を車両・人物へ渡し、毎フレーム更新する', () => {
     expect(game.indexOf('applyWorldLightToGroup(targetGroup')).toBeGreaterThan(0);
     expect(game.indexOf('applyWorldLightToGroup(targetGroup')).toBeLessThan(
@@ -242,15 +242,15 @@ describe('ゲーム本体・実ゲームプレビュー・エディタの配線�
     );
     // 照り返しの強さは時刻の見た目の共有の反映で設定する（§10.1）
     expect(game).toContain('applyDayLookToShared(');
-    expect(fs.readFileSync('src/engine/DayLook.ts', 'utf8')).toContain('setGlassGlareStrength(look.cloudStrength)');
+    expect(fs.readFileSync('src/shared/DayLook.ts', 'utf8')).toContain('setGlassGlareStrength(look.cloudStrength)');
   });
 
   it.each([
-    ['src/main.ts', 'worldLight: toWorldLightOptions(previewFeatures)'],
-    ['src/map/V3PreviewRunner.ts', 'applyWorldLightToGroup(worldGroup, getWorldLightUniforms(), options.worldLight)'],
-    ['src/map/V3PreviewRunner.ts', 'updateWorldLightUniforms(getWorldLightUniforms(), worldLightTime'],
+    ['src/game-app/main.ts', 'worldLight: toWorldLightOptions(previewFeatures)'],
+    ['src/game-app/app/V3PreviewRunner.ts', 'applyWorldLightToGroup(worldGroup, getWorldLightUniforms(), options.worldLight)'],
+    ['src/game-app/app/V3PreviewRunner.ts', 'updateWorldLightUniforms(getWorldLightUniforms(), worldLightTime'],
     [
-      'editor/main.ts',
+      'src/editor/main.ts',
       'applyWorldLightToGroup(previewGroup, getWorldLightUniforms(), toWorldLightOptions(editorFeatures))',
     ],
   ])('%s: %s', (file, snippet) => {

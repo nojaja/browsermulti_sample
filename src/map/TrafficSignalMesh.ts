@@ -9,7 +9,7 @@
  */
 
 import * as THREE from 'three';
-import type { ShadowCaster } from '../../domain/placement/projectedShadow';
+import type { ShadowCaster } from '../domain/placement/projectedShadow';
 import {
   PED_HEAD_HIGH,
   PED_HEAD_LOW,
@@ -17,8 +17,8 @@ import {
   SIGNAL_HEAD_HEIGHT,
   SIGNAL_POLE_HEIGHT,
   type SignalPole,
-} from '../../domain/road/signalPoles';
-import { pedestrianLampAt, vehicleLampAt } from '../../domain/road/signalTiming';
+} from '../domain/road/signalPoles';
+import { pedestrianLampAt, vehicleLampAt } from '../domain/road/signalTiming';
 import {
   SIGNAL_GLOW_GAIN,
   SIGNAL_PED_GLOW_RADIUS,
@@ -26,7 +26,7 @@ import {
   SIGNAL_VEHICLE_GLOW_RADIUS,
   SIGNAL_VEHICLE_GLOW_REACH,
   signalGlowFalloff,
-} from '../../domain/vfx/nightLights';
+} from '../domain/vfx/nightLights';
 import { createFalloffTexture } from './FalloffTexture';
 import { boxCorners, type OrientedBox, pushBox, type Sink, sinkToMesh } from './StreetDressingMesh';
 

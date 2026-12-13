@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
+import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
 import {
   ENTRANCE_SPAWN_OFFSET,
   ENTRANCE_WIDTH,
   planStreetDressing,
   STAND_SIGN_COLORS,
   STAND_SIGN_WALL_OFFSET,
-} from '../domain/placement/streetDressing';
-import { createStreetGroundFn, getProjectStreetFront } from '../domain/placement/streetFront';
-import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
+} from '../src/domain/placement/streetDressing';
+import { createStreetGroundFn, getProjectStreetFront } from '../src/domain/placement/streetFront';
+import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
 import { readTestMapProject } from './helpers/testMaps';
 
 const project = readTestMapProject('shibuya');

@@ -8,11 +8,11 @@
  */
 
 import * as THREE from 'three';
-import type { ProceduralBuildingDescriptor } from '../../domain/placement/proceduralStructures';
-import { buildingShadowCasters } from '../../domain/placement/projectedShadow';
-import { planRooftop } from '../../domain/placement/rooftopPlan';
-import { type StreetLightPlacement, streetLightGlowQuads } from '../../domain/placement/streetLights';
-import type { MapProject } from '../../domain/schema/mapSchema';
+import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
+import { buildingShadowCasters } from '../domain/placement/projectedShadow';
+import { planRooftop } from '../domain/placement/rooftopPlan';
+import { type StreetLightPlacement, streetLightGlowQuads } from '../domain/placement/streetLights';
+import type { MapProject } from '../domain/schema/mapSchema';
 import {
   awningShopLight,
   billboardGlowQuad,
@@ -23,7 +23,7 @@ import {
   type ShopEntrance,
   signGlowQuads,
   windowSpillPools,
-} from '../../domain/vfx/nightLights';
+} from '../domain/vfx/nightLights';
 import { createFalloffTexture } from './FalloffTexture';
 import { chainShaderInjection } from './ShaderChain';
 

@@ -3,7 +3,7 @@
 * **上位仕様**: [map_architecture_and_editor.md](./map_architecture_and_editor.md) §3.2〜§3.3、§5.1（グラフ層）
 * **関連**: [terrain_elevation_and_road_draping.md](./terrain_elevation_and_road_draping.md)（標高上の高さ・地形密着・崖のスロープ化。本仕様は平面形状を定める）、[map_e2e_and_edge_cases.md](./map_e2e_and_edge_cases.md)（EC-RD 系）、比較用フィクスチャと計測 `tests/road_patterns/`、計測・撮影結果 `docs/artifacts/road_patterns/`
 * **参考実装**: codevember-2026/04（`net.ts` の `offset` / `fillet` / `junctionTrim` / `trim`、`geo.ts` の口元ハル舗装）
-* **実装（単一ソース）**: `domain/road/`（`centerline.ts` / `roadLayout.ts` / `roadNetwork.ts` / `graphNormalize.ts` / `profiles.ts`）
+* **実装（単一ソース）**: `src/domain/road/`（`centerline.ts` / `roadLayout.ts` / `roadNetwork.ts` / `graphNormalize.ts` / `profiles.ts`）
 
 ---
 
@@ -36,7 +36,7 @@
 1. 車道・歩道・路肩線・区画線は、中心線を左右へオフセットした 2 本の境界線の間を四角形列で埋める**連続した帯**として生成する。区間ごとに独立した矩形を敷く方式は廃止する。
 2. オフセットは前後区間の法線を平均したマイター結合とし、倍率は 2 倍で頭打ちにする（尖りの抑制）。
 3. 曲率半径が帯の幅より小さいカーブ内側では、境界線が逆走した点（前の点からの移動ベクトルが中心線の進行方向と逆向き）を直前の点に留めて折り返しを防ぐ。このようなカーブには従来どおり `SHARP_CURVE` 警告を出す。
-4. 破線（車線境界 3m 塗り / 3m 空白）はオフセット後の線に沿って弧長で切り出す。車線境界の位置は車線の定義（[npc_vehicle_ai.md](./npc_vehicle_ai.md) §7.1、`domain/road/roadLanes.ts`）と同じとし、片側 2 車線は $h/2$、6 車線（`R4_6L_MED`）は路肩実線と分離帯の実線の間を 3 等分した 2 本とする。
+4. 破線（車線境界 3m 塗り / 3m 空白）はオフセット後の線に沿って弧長で切り出す。車線境界の位置は車線の定義（[npc_vehicle_ai.md](./npc_vehicle_ai.md) §7.1、`src/domain/road/roadLanes.ts`）と同じとし、片側 2 車線は $h/2$、6 車線（`R4_6L_MED`）は路肩実線と分離帯の実線の間を 3 等分した 2 本とする。
 5. 各層の高さ（地形またはエッジ標高からのオフセット）は現行を維持する。地上の層は地形メッシュに密着させ、どの位置でも地形からこのオフセットだけ上にする（[terrain_elevation_and_road_draping.md](./terrain_elevation_and_road_draping.md) §6.2）。
 
 | 層 | 高さ | 備考 |
@@ -67,7 +67,7 @@
 
 #### 4.1.1 信号交差点のプロシージャル判定
 
-信号機は配置物（エディタ `object` レイヤー）から廃止し、交差点のプロシージャル生成ロジックとして生成する（`domain/road/trafficSignals.ts`）。
+信号機は配置物（エディタ `object` レイヤー）から廃止し、交差点のプロシージャル生成ロジックとして生成する（`src/domain/road/trafficSignals.ts`）。
 
 * `isSignalizedJunction(node, layoutNode, edgeMap)`: 次をすべて満たすとき信号交差点とする。
   * レイアウト種別が `junction` で、車道（`kind === 'road'`）の枝が 3 本以上
@@ -160,7 +160,7 @@
 
 ## 7. グラフ正規化：ノード無し交差の自動ノード化
 
-`domain/road/graphNormalize.ts`
+`src/domain/road/graphNormalize.ts`
 
 * `findEdgeCrossings(nodes, edges)`: 端点を共有しない 2 エッジの中心線（§2）が交差する点を列挙する。
   * 対象は同じ `kind` 同士で、同一平面にあるもの（両方 `ground`、両方 `viaduct`、または両方 `custom` で指定高さが等しい）。高架と地上の交差は立体交差なので対象外。
@@ -195,7 +195,7 @@
 
 ## 9. 高架橋の高さ（10m 区切り）と異種高架の立体交差
 
-`domain/road/viaductHeight.ts`
+`src/domain/road/viaductHeight.ts`
 
 ### 9.1 高架の高さ指定
 

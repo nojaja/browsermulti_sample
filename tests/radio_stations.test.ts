@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AUDIO_ASSET_PATHS, RADIO_STATIONS } from '../src/engine/audioConfig';
-import { VEHICLES } from '../src/game/config/gameConfig';
+import { AUDIO_ASSET_PATHS, RADIO_STATIONS } from '../src/game-app/engine/audio/audioConfig';
+import { VEHICLES } from '../src/game-app/game/config/gameConfig';
 
 describe('ラジオ局・車両 BGM (assets_src/bgm/*.mp3 の追加曲)', () => {
   const bgmSrcDir = path.resolve('assets_src/bgm');

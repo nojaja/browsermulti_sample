@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { aggregateGameData } from '../scripts/lib/game_data.mjs';
-import { parseVehicleSpecs, parseWeaponSpecs, VEHICLES, WEAPONS } from '../src/game/config/gameConfig';
+import { parseVehicleSpecs, parseWeaponSpecs, VEHICLES, WEAPONS } from '../src/game-app/game/config/gameConfig';
 
 /**
  * JSON ファイルの書き込み（ディレクトリも作る）

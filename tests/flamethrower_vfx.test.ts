@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { FlamethrowerVfx } from '../src/engine/FlamethrowerVfx';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
+import { FlamethrowerVfx } from '../src/game-app/engine/vfx/FlamethrowerVfx';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
 
 describe('GTA2風 火炎放射器 連続リボンVFX (FlamethrowerVfx)', () => {
   it('連続リボン Mesh・AdditiveBlending・ShaderMaterial・PointLight が正しく初期化される', () => {

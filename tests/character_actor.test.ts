@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CharacterActor, NpcPedestrianActor, PlayerActor } from '../src/game/CharacterActor';
-import { ACTOR_COLLISION_RADIUS, ACTOR_ROLE_CONFIGS, getActorRoleConfig } from '../src/game/config/actorConfig';
+import { CharacterActor, NpcPedestrianActor, PlayerActor } from '../src/game-app/game/CharacterActor';
+import { ACTOR_COLLISION_RADIUS, ACTOR_ROLE_CONFIGS, getActorRoleConfig } from '../src/game-app/game/config/actorConfig';
 import { TileType } from '../src/map/MapData';
 
 describe('CharacterActor 共通スーパークラスと役割別設定', () => {
@@ -176,7 +176,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
   });
 
   it('WorldState で生成されるプレイヤーと NPC は CharacterActor インスタンスで、水没・炎上接触延焼が共通動作する', async () => {
-    const { WorldState } = await import('../src/game/WorldState');
+    const { WorldState } = await import('../src/game-app/game/WorldState');
     const world = new WorldState({
       mode: 'frag',
       mapId: 'shibuya',

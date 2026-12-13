@@ -2,7 +2,7 @@
 
 ## 1. 変更概要と設計判断
 
-1. **v3 マップスキーマ統合 (`domain/schema/mapSchema.ts`)**
+1. **v3 マップスキーマ統合 (`src/domain/schema/mapSchema.ts`)**
    - `spec.width` / `spec.height` を廃止し、`spec.chunksX` / `spec.chunksY` へ統合。
    - ルートの `seed` と `spec.seed` を `spec.seed` のみへ統合。
    - バイオーム定義をランタイムハードコードから `spec.biomes`（複数種類のバイオーム定義配列）へ移行。
@@ -10,9 +10,9 @@
    - `EdgeGeometryKind` から `'orthogonal'`（カギ線）を廃止し、`'line' | 'spline'` のみとする（フェールバック・データ移行なし、`assets/map/v3/*.json` も同時に修正）。
 2. **標高変化量 (`ELEVATION_STEP_METERS`)**
    - `src/map/MapTypes.ts` の `ELEVATION_STEP_METERS` を `1.5` から `0.5` へ変更し、より滑らかな地形表現を可能にする。
-3. **自動生成オブジェクトの廃止 (`domain/placement/objects.ts`)**
+3. **自動生成オブジェクトの廃止 (`src/domain/placement/objects.ts`)**
    - 街灯・信号機・自販機・武器アイテムの自動生成ロジックおよび `suppressedObjectIds` を完全廃止し、すべて `objects`（エディタの Object レイヤー手動配置）へ一本化。
-4. **エディタ機能の拡充 (`editor/`)**
+4. **エディタ機能の拡充 (`src/editor/`)**
    - ミニ表示対応ナビゲーションドロワーによる「メタ情報編集」「2D編集」「3D簡易プレビュー」の切り替え。
    - メタ情報編集ビュー（`spec`・`biomes`・`style` の編集）とヘッダのサイズ入力廃止。
    - `chunk` レイヤー追加（`tile` と同等の操作性でチャンク別バイオーム設定）。
@@ -41,10 +41,10 @@
 3. **バイオーム定義 (`spec.biomes`) の NPC 人数指定への完全移行**
    - `pedDensity` / `pedMultiplier` および 1000 分率の `*Ratio` を廃止し、`civilianCount` を含む 6 種別（`civilianCount`, `policePedCount`, `carthiefCount`, `muggerCount`, `sideBySideWalkerCount`, `hansyaCharCount`）の**目標人数**で指定する方式へ完全移行する。ランタイムの従来 `ped_density` フォールバック処理は削除する。
 4. **信号機のプロシージャル生成化と配置物レイヤー廃止**
-   - 配置物レイヤーの `traffic_light` を廃止し、`domain/road/trafficSignals.ts` による交差点プロシージャル生成（`layer4PropPlacements` および `trafficLightZones` / `LaneNetwork`）へ一本化。
+   - 配置物レイヤーの `traffic_light` を廃止し、`src/domain/road/trafficSignals.ts` による交差点プロシージャル生成（`layer4PropPlacements` および `trafficLightZones` / `LaneNetwork`）へ一本化。
 5. **高架橋の標高 10m 区切り変更と異種高架の立体交差 (+10m)**
    - `MapEdge.viaductHeightMeters`（最小 10m・10m 区切り）を追加し、`SelectionDetailPanel` から変更可能とする。
-   - 異なる `kind` の高架橋同士が同高度で交差する際、片方を交差点付近で更に `+10m` 嵩上げして立体交差させる（`domain/road/viaductHeight.ts`）。
+   - 異なる `kind` の高架橋同士が同高度で交差する際、片方を交差点付近で更に `+10m` 嵩上げして立体交差させる（`src/domain/road/viaductHeight.ts`）。
 
 ## 4. 2026-12-06 追加改修（品質・操作性・AI・描画・同期改善）
 
@@ -53,7 +53,7 @@
 2. **バイオーム定義 (`spec.biomes`) 歩行者 NPC 人数への完全移行**
    - `NpcTrafficManager` の `spawnAmbientPedestriansLegacy`（`ped_density` フォールバック）を完全削除し、`ped_counts` 参照へ一本化する。
 3. **複数タイル統合ビルの袖看板接続修正**
-   - `domain/placement/proceduralStructures.ts` の袖看板アンカー算出において、描画メッシュ（`insetPolygonRing`）と同一のインセット位置およびワインディング順ベースの外向き法線を使用し、複数タイル統合ビル（`collisionParts` / 凹型ポリゴン）の凹んだ壁面でも確実に壁と接続させる。
+   - `src/domain/placement/proceduralStructures.ts` の袖看板アンカー算出において、描画メッシュ（`insetPolygonRing`）と同一のインセット位置およびワインディング順ベースの外向き法線を使用し、複数タイル統合ビル（`collisionParts` / 凹型ポリゴン）の凹んだ壁面でも確実に壁と接続させる。
 4. **車両・NPC スポーンの描画距離外保証**
    - `MapCollisionQuery.isOutsideAllPlayersVisibility` にカメラ先読み中心と速度連動ズームに応じた動的視界半径を統合し、`PED_SPAWN_MAX_DIST` / `SPAWN_MIN_DIST` / `SPAWN_MAX_DIST` を拡大して高速車両移動中でも描画距離内スポーンを防止する。
 5. **ゲーム開始時全アセットロード完了待機とロケットランチャーラグ解消**

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
-import { InputAction } from '../src/input/InputManager';
+import { GameApp } from '../src/game-app/app/GameApp';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 interface InputTestAccess {
@@ -65,13 +65,17 @@ interface InputTestAccess {
   showPauseMenu: () => void;
 }
 
+const createdApps: GameApp[] = [];
+
 /**
  * テスト用 GameApp インスタンスを生成する。
  * @returns テストアクセス用 GameApp
  */
 function createApp(): InputTestAccess {
   const container = document.getElementById('app')!;
-  return new GameApp(container) as unknown as InputTestAccess;
+  const app = new GameApp(container);
+  createdApps.push(app);
+  return app as unknown as InputTestAccess;
 }
 
 describe('GameApp のグローバル入力・ショートカット・マウス入力', () => {
@@ -80,6 +84,9 @@ describe('GameApp のグローバル入力・ショートカット・マウス�
   });
 
   afterEach(() => {
+    for (const app of createdApps.splice(0)) {
+      app.dispose();
+    }
     vi.restoreAllMocks();
     document.body.innerHTML = '';
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_COLORS } from '../src/game/config/gameConfig';
-import { InputAction } from '../src/input/InputManager';
+import { PLAYER_COLORS } from '../src/game-app/game/config/gameConfig';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 describe('WorldState (車両乗降・戦闘・手配度・Bot)', () => {

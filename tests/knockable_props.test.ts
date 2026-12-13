@@ -9,7 +9,7 @@ import {
   resetKnockableProp,
   stepKnockableProp,
   vehicleTouchesKnockable,
-} from '../domain/props/knockableProps';
+} from '../src/domain/props/knockableProps';
 
 /**
  * 東向きに走る車両

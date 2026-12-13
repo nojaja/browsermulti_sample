@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computePointerNdc } from '../src/input/mouseAim';
+import { computePointerNdc } from '../src/game-app/input/mouseAim';
 
 describe('カジュアル操作のポインターNDC変換 (縦向き90度回転対応)', () => {
   const rect = { left: 0, top: 0, width: 400, height: 800 };

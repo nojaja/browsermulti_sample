@@ -1,12 +1,12 @@
 import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
-import { computeSlipIntensity, computeWheelPositions, SkidMarkSystem } from '../src/engine/SkidMarkSystem';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
+import { computeSlipIntensity, computeWheelPositions, SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
-import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/net/PeerSync';
+import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/game-app/net/PeerSync';
 
 /**
  * テスト用ワールド生成

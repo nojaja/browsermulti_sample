@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getControlHelpRows, getPickupHelpItems } from '../src/input/controlHelp';
-import { InputAction, InputManager } from '../src/input/InputManager';
+import { getControlHelpRows, getPickupHelpItems } from '../src/game-app/input/controlHelp';
+import { InputAction, InputManager } from '../src/game-app/input/InputManager';
 
 afterEach(() => vi.unstubAllGlobals());
 

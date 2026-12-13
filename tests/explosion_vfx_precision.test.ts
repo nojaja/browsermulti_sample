@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { ExplosionVFX, ExplosionVfxManager } from '../src/engine/ExplosionVfx';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
-import { EXPLOSION_SPECS } from '../src/game/constants';
-import type { ExplosionEvent } from '../src/game/WorldState';
+import { ExplosionVFX, ExplosionVfxManager } from '../src/game-app/engine/vfx/ExplosionVfx';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
+import { EXPLOSION_SPECS } from '../src/game-app/game/constants';
+import type { ExplosionEvent } from '../src/game-app/game/WorldState';
 
 // 爆発 VFX の各層（照り返し・閃光・衝撃波・火球・火花）の配置とアニメーション式を、乱数を固定して数値で検証する。
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
-import { WorldState } from '../src/game/WorldState';
+import { getProjectTerrainSurface } from '../src/domain/road/roadCorridor';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { createTestMapProject } from './helpers/testMapProject';
 
 describe('エンティティの接地高さは描画している地形メッシュと一致する', () => {

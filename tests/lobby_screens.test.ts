@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PLAYER_COLORS } from '../src/game/constants';
+import { PLAYER_COLORS } from '../src/game-app/game/constants';
 import { MAPS } from '../src/map/MapData';
-import type { LobbyMatchSettings } from '../src/net/LobbyState';
-import type { ActiveRoomHandle, PeerChannelSession, PeerMessageChannel } from '../src/net/RoomSignaling';
-import type { HostLobbySettings, PlayerProfile, StorageService } from '../src/app/StorageService';
+import type { LobbyMatchSettings } from '../src/game-app/net/LobbyState';
+import type { ActiveRoomHandle, PeerChannelSession, PeerMessageChannel } from '../src/game-app/net/RoomSignaling';
+import type { HostLobbySettings, PlayerProfile, StorageService } from '../src/game-app/app/StorageService';
 import {
   buildLobbyOverlayHtml,
   type HostSessionEntry,
@@ -14,7 +14,7 @@ import {
   renderGuestJoinScreen,
   renderLobbyInviteCard,
   renderLobbyScreen,
-} from '../src/app/screens/LobbyScreens';
+} from '../src/game-app/app/screens/LobbyScreens';
 
 const SEL_HOST_NAME = '#inp-host-name';
 const SEL_REPLAY_PLAY = '#btn-replay-play';
@@ -79,8 +79,8 @@ const mockJoinGuestRoom = vi.fn((roomId: string, cbs: GuestRoomCallbacks): Activ
   return { roomId, leave: mockRoomLeave };
 });
 
-vi.mock('../src/net/RoomSignaling', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/net/RoomSignaling')>();
+vi.mock('../src/game-app/net/RoomSignaling', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/game-app/net/RoomSignaling')>();
   return {
     ...actual,
     /**

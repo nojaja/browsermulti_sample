@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { VEHICLES } from '../src/game/constants';
+import { VEHICLES } from '../src/game-app/game/constants';
 
 const ROOT = process.cwd();
 const ATLAS_META_FILENAME = 'assets_atlas_meta.json';

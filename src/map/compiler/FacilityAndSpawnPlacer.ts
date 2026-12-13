@@ -1,4 +1,4 @@
-import { placeTrainStations, type RailPath } from '../../../domain/rail/trainStations';
+import { placeTrainStations, type RailPath } from '../../domain/rail/trainStations';
 import {
   type ManualPatches,
   type MapBlockInfo,

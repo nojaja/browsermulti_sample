@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
-import type { MapProject } from '../domain/schema/mapSchema';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { WorldState } from '../src/game/WorldState';
+import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
+import type { MapProject } from '../src/domain/schema/mapSchema';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
 import {
   buildGrassClumpGroup,
   buildProceduralBuildingsMesh,

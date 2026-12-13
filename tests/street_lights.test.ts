@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createStreetGroundFn } from '../domain/placement/streetFront';
+import { createStreetGroundFn } from '../src/domain/placement/streetFront';
 import {
   planStreetLights,
   STREET_LIGHT_ARM,
@@ -16,11 +16,11 @@ import {
   type StreetLightPlacement,
   streetLightGlowQuads,
   streetLightShadowCasters,
-} from '../domain/placement/streetLights';
-import { pointAtDistance, polylineLength } from '../domain/road/centerline';
-import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../domain/road/profiles';
-import { getCachedRoadLayout } from '../domain/road/roadLayout';
-import type { MapEdge, MapProject } from '../domain/schema/mapSchema';
+} from '../src/domain/placement/streetLights';
+import { pointAtDistance, polylineLength } from '../src/domain/road/centerline';
+import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../src/domain/road/profiles';
+import { getCachedRoadLayout } from '../src/domain/road/roadLayout';
+import type { MapEdge, MapProject } from '../src/domain/schema/mapSchema';
 import { buildAwningAndPoleMesh } from '../src/map/StreetDressingMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { sliceProjectToChunks } from './helpers/testMapProject';

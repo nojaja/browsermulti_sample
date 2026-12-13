@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
-import { InputAction } from '../src/input/InputManager';
-import { encodeReplayFile } from '../src/net/ReplayFile';
-import { ReplayRecorder } from '../src/net/ReplayRecorder';
+import { GameApp } from '../src/game-app/app/GameApp';
+import { InputAction } from '../src/game-app/input/InputManager';
+import { encodeReplayFile } from '../src/game-app/net/ReplayFile';
+import { ReplayRecorder } from '../src/game-app/net/ReplayRecorder';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 interface LoopReplayDebugAccess {
@@ -95,12 +95,16 @@ interface LoopReplayDebugAccess {
   mountHud: () => void;
 }
 
+const createdApps: GameApp[] = [];
+
 /**
  * テスト用 GameApp インスタンスを生成する。
  * @returns テストアクセス用 GameApp
  */
 function createApp(): LoopReplayDebugAccess {
-  return new GameApp(document.getElementById('app')!) as unknown as LoopReplayDebugAccess;
+  const app = new GameApp(document.getElementById('app')!);
+  createdApps.push(app);
+  return app as unknown as LoopReplayDebugAccess;
 }
 
 describe('GameApp のゲームループ・リプレイ・デバッグ API', () => {
@@ -109,6 +113,9 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
   });
 
   afterEach(() => {
+    for (const app of createdApps.splice(0)) {
+      app.dispose();
+    }
     vi.restoreAllMocks();
     document.body.innerHTML = '';
   });

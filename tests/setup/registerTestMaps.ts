@@ -1,4 +1,4 @@
-import type { MapProject } from '../../domain/schema/mapSchema';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { readTestMapProject, TEST_MAP_FILES } from '../helpers/testMaps';
 
 /**

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { WorldState } from '../src/game/WorldState';
-import { getControlHelpRows } from '../src/input/controlHelp';
-import { InputAction, InputManager, normalizeControlPreset } from '../src/input/InputManager';
-import { computeMouseAimAngle } from '../src/input/mouseAim';
-import { decodeInputPacket, encodeInputPacket } from '../src/net/BinaryProtocol';
+import type { WorldState } from '../src/game-app/game/WorldState';
+import { getControlHelpRows } from '../src/game-app/input/controlHelp';
+import { InputAction, InputManager, normalizeControlPreset } from '../src/game-app/input/InputManager';
+import { computeMouseAimAngle } from '../src/game-app/input/mouseAim';
+import { decodeInputPacket, encodeInputPacket } from '../src/game-app/net/BinaryProtocol';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -189,7 +189,7 @@ describe('操作プリセット (shadow_sfx_and_casual_controls_spec §3)', () =
   });
 
   it('スマホ表示時はスマホ用の操作ガイドを返し、マップ配置アイテムの画像説明一覧を提供する', async () => {
-    const mod = await import('../src/input/controlHelp');
+    const mod = await import('../src/game-app/input/controlHelp');
     const mobileCasual = mod
       .getControlHelpRows('casual', true)
       .map(([label, keys]) => `${label}:${keys}`)

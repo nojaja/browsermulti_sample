@@ -1,4 +1,4 @@
-import type { MapProject } from '../../domain/schema/mapSchema';
+import type { MapProject } from '../domain/schema/mapSchema';
 import type { MapId } from './MapSpecs';
 import type { BlockOverrides, CityMapData, ManualPatches } from './MapTypes';
 import {

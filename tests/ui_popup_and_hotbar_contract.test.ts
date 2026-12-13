@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FLOATING_SCORE_POOL_SIZE, FloatingScorePool, getScorePopupStyle } from '../src/ui/FloatingScorePool';
-import { WASTED_OVERLAY_TEXT } from '../src/ui/NotificationStack';
-import { resolveHotbarHud } from '../src/ui/ScoreHudController';
+import { FLOATING_SCORE_POOL_SIZE, FloatingScorePool, getScorePopupStyle } from '../src/game-app/ui/FloatingScorePool';
+import { WASTED_OVERLAY_TEXT } from '../src/game-app/ui/NotificationStack';
+import { resolveHotbarHud } from '../src/game-app/ui/ScoreHudController';
 
 const HANDGUN_ICON = '🔫';
 

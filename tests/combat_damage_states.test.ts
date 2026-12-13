@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { VEHICLES } from '../src/game/constants';
-import { getVehicleDamageStage } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { getVehicleDamageStage } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**

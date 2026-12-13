@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { nearestPointOnEdge, splitEdgeAtPoint } from '../../domain/road/graphNormalize';
-import { type MapEdge, type MapNode, type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../domain/schema/mapSchema';
-import { EditorLayerController } from '../../editor/EditorLayerController';
+import { nearestPointOnEdge, splitEdgeAtPoint } from '../../src/domain/road/graphNormalize';
+import { type MapEdge, type MapNode, type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../src/domain/schema/mapSchema';
+import { EditorLayerController } from '../../src/editor/EditorLayerController';
 import {
   collectLinterIssues,
   computeMapCenter,
@@ -9,8 +9,8 @@ import {
   HOVER_COLOR,
   NEW_EDGE_ELEVATION_MODE,
   NEW_EDGE_ROAD_PROFILE,
-} from '../../editor/GraphEditOps';
-import { MapEditorStore } from '../../editor/MapEditorStore';
+} from '../../src/editor/GraphEditOps';
+import { MapEditorStore } from '../../src/editor/MapEditorStore';
 
 /** map_architecture_and_editor_spec.md §5.1 グラフ層（コネクタ種別・選択移動・〇〇配置）・Linter 選択・読込後の中央表示 */
 

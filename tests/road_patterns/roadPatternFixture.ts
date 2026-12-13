@@ -1,4 +1,4 @@
-import { splitEdgesAtCrossings } from '../../domain/road/graphNormalize';
+import { splitEdgesAtCrossings } from '../../src/domain/road/graphNormalize';
 import {
   CHUNK_METERS,
   type MapEdge,
@@ -6,7 +6,7 @@ import {
   type MapProject,
   type RoadProfileId,
   TERRAIN_CELLS_PER_CHUNK,
-} from '../../domain/schema/mapSchema';
+} from '../../src/domain/schema/mapSchema';
 
 /**
  * 曲線道路・交差点パターンの比較用フィクスチャ

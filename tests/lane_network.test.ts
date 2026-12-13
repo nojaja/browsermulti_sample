@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateEdgeCenterline } from '../domain/road/centerline';
+import { evaluateEdgeCenterline } from '../src/domain/road/centerline';
 import {
   buildLaneNetwork,
   isNearLaneBounds,
@@ -7,10 +7,10 @@ import {
   laneBounds,
   lanePointAt,
   projectOnLane,
-} from '../domain/road/laneNetwork';
-import { laneBoundaries, laneCenters, laneDashOffsets } from '../domain/road/roadLanes';
-import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
-import type { MapEdge, MapNode } from '../domain/schema/mapSchema';
+} from '../src/domain/road/laneNetwork';
+import { laneBoundaries, laneCenters, laneDashOffsets } from '../src/domain/road/roadLanes';
+import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
+import type { MapEdge, MapNode } from '../src/domain/schema/mapSchema';
 
 /**
  * テスト用ノード

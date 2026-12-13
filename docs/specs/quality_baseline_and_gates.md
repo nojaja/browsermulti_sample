@@ -28,10 +28,10 @@
    - 設定ファイル（[eslint.config.js](../../eslint.config.js)、[.dependency-cruiser.js](../../.dependency-cruiser.js)、[typedoc.js](../../typedoc.js)）は `.cjs` を使用せず、すべて `.js`（ESM）形式で統一している。
 
 2. **依存関係アーキテクチャの境界整理（dependency-cruiser）**
-   - `input` → `app` の逆依存を解消するため、`MobileControlMode` 型を [TouchOverlay.ts](../../src/input/TouchOverlay.ts) 側へ配置し、[StorageService.ts](../../src/app/StorageService.ts) から参照・re-export する構成へ変更した。
-   - `net` → `engine` の逆依存を解消するため、`TireCoatCode` 型を [GameTypes.ts](../../src/game/GameTypes.ts) へ抽出した。
+   - `input` → `app` の逆依存を解消するため、`MobileControlMode` 型を [TouchOverlay.ts](../../src/game-app/input/TouchOverlay.ts) 側へ配置し、[StorageService.ts](../../src/game-app/app/StorageService.ts) から参照・re-export する構成へ変更した。
+   - `net` → `engine` の逆依存を解消するため、`TireCoatCode` 型を [GameTypes.ts](../../src/game-app/game/GameTypes.ts) へ抽出した。
    - `map` → `game` の逆依存を解消するため、`WeaponId` 型を [MapTypes.ts](../../src/map/MapTypes.ts) へ配置し、`MapSpecs.ts` / `MapTypes.ts` を起点とする一方向依存に整理した。
-   - `WorldState` と各サブシステム・NPC マネージャー間の循環依存を解消するため、エンティティ型および `IWorldState` / `INpcVehicleManager` インターフェースを [WorldTypes.ts](../../src/game/WorldTypes.ts) へ抽出した。
+   - `WorldState` と各サブシステム・NPC マネージャー間の循環依存を解消するため、エンティティ型および `IWorldState` / `INpcVehicleManager` インターフェースを [WorldTypes.ts](../../src/game-app/game/WorldTypes.ts) へ抽出した。
 
 3. **Lint 抑制・型エラー隠蔽の排除**
    - `tests/asset_pipeline.test.ts` に存在していた `@ts-expect-error` を [pngjs.d.ts](../../tests/pngjs.d.ts) の型宣言追加によって解消し、抑制コメント 0 件を維持している。
@@ -55,7 +55,7 @@
 |---|---|---|
 | type-check | 成功 | |
 | lint | **未達（136 件）** | 残りは 4.4 の除外範囲のみ。是正範囲は 0 件 |
-| depcruise | 成功 | `editor/` の循環依存を解消 |
+| depcruise | 成功 | `src/editor/` の循環依存を解消 |
 | cpd | 成功 | クローン 0 件 |
 | test:ci | 成功 | 612 件全通過・未処理エラー 0 件、行カバレッジ 80.8% |
 | test:mutation | 成功 | 差分 86 変異体のうち実行 45 件をすべて検出（スコア 100%）。型エラーで除外 38 件・無視 3 件。mutator 専用設定は 4.6 参照 |
@@ -73,12 +73,12 @@
 2. **高架網の復元（実装修正）**: [V3RuntimeBridge.ts](../../src/map/V3RuntimeBridge.ts) は全 `_wp_` 経由点を 1 本の外周環状鉄道に連結しており、中央線・首都高が地上の線路として道路を分断していた（山手線全域で道路の 73% が孤立）。経由点を路線ごとに復元し、rail は鉄道、road は首都高（elevatedType 1）、`*_loop` の鉄道は外周環状線として扱うよう修正した。
 3. **シンセラジオ wav の廃止**: v3 テストの仕様（ラジオ BGM から wav を廃止）に合わせ、[generate_audio_assets.mjs](../../scripts/generate_audio_assets.mjs) から旧シンセラジオ 4 曲の生成を削除した。
 4. **マップデータ**: c7de85d で v3 形式に上書きされていた `assets/map/shibuya.json` は v2 版へ戻した（上書き分は破棄）。v3 shibuya の未接続エッジ `e_mx3m5od6` はデータを維持し、連結性テストでは shibuya の孤立道路を許容する。
-5. **エディタの分割**: `editor/main.ts` の描画を [Editor2DRenderer.ts](../../editor/Editor2DRenderer.ts)、選択詳細パネルを [SelectionDetailPanel.ts](../../editor/SelectionDetailPanel.ts) へ分離した。分割前（HEAD）と分割後で同じ操作列（22 画面）を撮影し、キャンバス領域がピクセル一致することを確認した。
-6. **小物 GLB の読み込み失敗**: [ChunkRenderer.ts](../../src/engine/ChunkRenderer.ts) の街灯・自販機 GLB 読み込みに失敗時の処理を追加し、テスト環境での未処理 Promise 拒否（8 件）を解消した。
+5. **エディタの分割**: `src/editor/main.ts` の描画を [Editor2DRenderer.ts](../../src/editor/Editor2DRenderer.ts)、選択詳細パネルを [SelectionDetailPanel.ts](../../src/editor/SelectionDetailPanel.ts) へ分離した。分割前（HEAD）と分割後で同じ操作列（22 画面）を撮影し、キャンバス領域がピクセル一致することを確認した。
+6. **小物 GLB の読み込み失敗**: [ChunkRenderer.ts](../../src/game-app/engine/world/ChunkRenderer.ts) の街灯・自販機 GLB 読み込みに失敗時の処理を追加し、テスト環境での未処理 Promise 拒否（8 件）を解消した。
 
 ### 4.4 未達項目と理由
 
-- **lint（136 件）**: 並行作業中の坂・道路描画調査と編集範囲が重なるため、`domain/terrain/`、`src/map/V3RuntimeBridge.ts`（`compileV3ProjectToCityMap` の複雑度 83 など）、`src/map/V3SceneBuilder.ts`、`src/game/systems/MapCollisionQuery.ts`、`tests/road_patterns/`、`tests/slope_patterns/` は是正対象から外した。
+- **lint（136 件）**: 並行作業中の坂・道路描画調査と編集範囲が重なるため、`src/domain/terrain/`、`src/map/V3RuntimeBridge.ts`（`compileV3ProjectToCityMap` の複雑度 83 など）、`src/map/V3SceneBuilder.ts`、`src/game-app/game/systems/MapCollisionQuery.ts`、`tests/road_patterns/`、`tests/slope_patterns/` は是正対象から外した。
 - **audit:deps（minimatch, GHSA-g3hv-75wg-m249）**: typedoc 0.28.20（最新）が `minimatch@^10` に依存し、10 系に修正版がない。`overrides` で 11 系へ上げると typedoc が `Minimatch#matchOne`（11 系で削除）を呼んで `npm run docs` が失敗するため、上流の更新待ちとする。開発依存のみで、配信バンドルには含まれない。
 - **Node.js バージョン**: `@mizchi/mutator` は Node.js 24 以上が必要。CI は 24 へ更新済み。ローカル（22.23.4）では EBADENGINE 警告が出る。
 

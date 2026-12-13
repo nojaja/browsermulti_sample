@@ -8,8 +8,8 @@ import {
   type SignalTiming,
   VEHICLE_YELLOW_SEC,
   vehicleLampAt,
-} from '../domain/road/signalTiming';
-import { getTrafficLightState, isScramblePedestrianPhase } from '../src/game/npc/RoadNavigation';
+} from '../src/domain/road/signalTiming';
+import { getTrafficLightState, isScramblePedestrianPhase } from '../src/game-app/game/npc/RoadNavigation';
 
 const EW = 0;
 const NS = Math.PI / 2;

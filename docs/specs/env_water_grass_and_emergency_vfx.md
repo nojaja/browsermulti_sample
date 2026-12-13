@@ -77,7 +77,7 @@
 | Dual-Grid のマスクを**チャンク内だけ**で計算し、範囲外の隅をチャンク端のセルでクランプしていた | チャンク境界をまたぐ水域で縁の形が誤り、隣チャンクとセルが重複する |
 | 全面が水（マスク 15）のセルを生成しなかった | 水面の形を Dual-Grid で表現できない |
 
-### 3.2 仕様（ドメイン: `domain/placement/dualGridWater.ts`）
+### 3.2 仕様（ドメイン: `src/domain/placement/dualGridWater.ts`）
 
 * **ワールド格子**: 全チャンクの配置ブロックの地表種別（`water` / `park` / `plaza`）を 1 枚の格子（`chunksX × 20` × `chunksY × 20`）にまとめてから表示格子を計算する。マップ外は最寄りの端セルの種別とする（マップ端まで続く水域に偽の岸を作らない）。
 * **表示格子セル**: ワールドブロック中心 4 点を隅とする 10m 四方。隅のビットは `NW=1, NE=2, SW=4, SE=8`（水なら 1）。
@@ -144,12 +144,12 @@
 | フレア | なし | **`computeSirenFlare(光束のワールド回転角)` = $\lvert \sin\theta \rvert^8$**（局所 ±X の光束が `rotation.y = θ` で $(\cos\theta, 0, -\sin\theta)$ を向くため、カメラ側 = 南 (+Z) に正対で 1、横向きで 0）。点滅式は点灯中 0.85 |
 
 * 色は赤系のみ（`SIREN_ON_COLOR = 0xff1a1a`、消灯 `0x4a0b0b`、フレア時の灯体 `SIREN_HOT_COLOR = 0xff9a8a`）。停止中は `intensity = 0`。
-* 描画は `src/engine/SirenVfx.ts`（`createSirenLight` / `createSirenGroundWash` / `updateSirenVfx`）。
+* 描画は `src/game-app/engine/vfx/SirenVfx.ts`（`createSirenLight` / `createSirenGroundWash` / `updateSirenVfx`）。
 
 ### 5.3 描画（`SpriteStackRenderer`）
 
 * **灯体**: 点灯中は赤、ピーク時は中心が白熱した明るい赤（`SIREN_HOT_COLOR`）。
-* **光の作り方（visual_update_daytime_tokyo_spec Phase 8 レビュー 3 回目で変更）**: ヘッドライトの路面照射（同 §10.4）と同じく、光の式を減衰のテクスチャ（64×64）に焼いた**路面の加算合成の板**を主にする。宙に浮いた扇形の光束・散乱光・放射グレアの円板は描かない。式は `domain/vfx/nightLights.ts`（光の原点からの距離 $d$ [m]、原点から路面の点への向きと光束の向きの内積 $c$）
+* **光の作り方（visual_update_daytime_tokyo_spec Phase 8 レビュー 3 回目で変更）**: ヘッドライトの路面照射（同 §10.4）と同じく、光の式を減衰のテクスチャ（64×64）に焼いた**路面の加算合成の板**を主にする。宙に浮いた扇形の光束・散乱光・放射グレアの円板は描かない。式は `src/domain/vfx/nightLights.ts`（光の原点からの距離 $d$ [m]、原点から路面の点への向きと光束の向きの内積 $c$）
   * **回転式の光束**: $I = \text{smoothstep}(0.80, 0.97, \lvert c \rvert) \times \dfrac{1}{1 + 0.03 d^2} \times \text{smoothstep}(0.6, 1.4, d)$（対向する 2 本）。板は 1 辺 20m（半径 10m）で、光束の回転角で回す（`sirenSweepFalloff`）
   * **光束・点滅の板は灯の位置に置く**（Phase 8 レビュー 4 回目。車両自体も照らすため、路面ではなく、灯火マスク `assets_src/vehicles/**/*_lights.png` から求めた灯の位置・高さに水平に置く。灯の下の車体と周りに重なって照らす）。路面照射の板だけは路面に置く
   * **点滅式**: $I = \dfrac{1}{1 + 0.08 d^2} \times \text{smoothstep}(0.3, 0.9, d)$ の円（板の半径 6m。`sirenFlashFalloff`）。点灯の瞬間だけ表示する

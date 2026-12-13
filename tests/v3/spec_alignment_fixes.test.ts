@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { buildProceduralEnvironment, buildRoadNetworkGeometry } from '../../domain/index';
-import type { MapProject } from '../../domain/schema/mapSchema';
-import { drawEditor2D } from '../../editor/Editor2DRenderer';
-import { AudioEngine } from '../../src/engine/AudioEngine';
-import { WorldState } from '../../src/game/WorldState';
+import { buildProceduralEnvironment, buildRoadNetworkGeometry } from '../../src/domain/index';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
+import { drawEditor2D } from '../../src/editor/Editor2DRenderer';
+import { AudioEngine } from '../../src/game-app/engine/audio/AudioEngine';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup } from '../../src/map/V3SceneBuilder';
 import { installFakeAudio } from '../helpers/fakeAudio';

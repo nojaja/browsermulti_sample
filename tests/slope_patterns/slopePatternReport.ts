@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { decalQuads } from '../../domain/road/roadDecals';
-import type { ProceduralRoadMeshData } from '../../domain/road/roadNetwork';
-import { CHUNK_METERS, type MapEdge, type MapNode, TERRAIN_CELL_METERS } from '../../domain/schema/mapSchema';
+import { decalQuads } from '../../src/domain/road/roadDecals';
+import type { ProceduralRoadMeshData } from '../../src/domain/road/roadNetwork';
+import { CHUNK_METERS, type MapEdge, type MapNode, TERRAIN_CELL_METERS } from '../../src/domain/schema/mapSchema';
 import { type Bounds, idealCenterline } from '../road_patterns/roadPatternMetrics';
 import { buildSlopePatternProject, SLOPE_PATTERN_CASES, type SlopePatternCase } from './slopePatternFixture';
 import {

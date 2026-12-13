@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { computeSunLightPosition } from '../domain/placement/projectedShadow';
-import { ROAD_BASE_COLOR_HEX, SIDEWALK_BASE_COLOR_HEX } from '../domain/road/roadMarkings';
-import { configureGameToneMapping, GAME_TONE_MAPPING_EXPOSURE, setupDaylightScene } from '../src/engine/DaylightScene';
-import { getTimeOfDayPalette } from '../src/engine/LightingShadowSystem';
+import { computeSunLightPosition } from '../src/domain/placement/projectedShadow';
+import { ROAD_BASE_COLOR_HEX, SIDEWALK_BASE_COLOR_HEX } from '../src/domain/road/roadMarkings';
+import { configureGameToneMapping, GAME_TONE_MAPPING_EXPOSURE, setupDaylightScene } from '../src/shared/DaylightScene';
+import { getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 
 /**
  * WebGL を持たないレンダラーの代わり（環境マップは作れず null になる）

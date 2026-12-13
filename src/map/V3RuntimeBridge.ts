@@ -9,10 +9,10 @@ import {
   type ProceduralEnvironmentResult,
   resolveWorldObjects,
   type TerrainSurface,
-} from '../../domain/index';
-import { collectStationSites, type RailPath } from '../../domain/rail/trainStations';
-import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC } from '../../domain/road/signalTiming';
-import type { ViaductDeckOutline, ViaductPillarBox } from '../../domain/road/viaductStructure';
+} from '../domain/index';
+import { collectStationSites, type RailPath } from '../domain/rail/trainStations';
+import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC } from '../domain/road/signalTiming';
+import type { ViaductDeckOutline, ViaductPillarBox } from '../domain/road/viaductStructure';
 import {
   CHUNK_METERS,
   type ChunkSummary,
@@ -21,7 +21,7 @@ import {
   type MapProject,
   projectPlayableBounds,
   REGION_CHUNKS,
-} from '../../domain/schema/mapSchema';
+} from '../domain/schema/mapSchema';
 import { compileCityMap, pointInPolygon } from './MapCompiler';
 import type { MapId } from './MapSpecs';
 import {
@@ -280,6 +280,79 @@ export function receiveEditorPreviewSync(
   return () => {
     channel.close();
   };
+}
+
+const DRAFT_STORE_NAME = 'drafts';
+const DRAFT_KEY = 'current_project';
+
+/**
+ * IndexedDB リクエストの Promise 化
+ * @param req IndexedDB リクエスト
+ * @param errorMessage 失敗時に error が無い場合のメッセージ
+ * @returns リクエスト結果で解決する Promise
+ */
+function requestToPromise<T>(req: IDBRequest<T>, errorMessage: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    /** 成功時に結果で解決する */
+    req.onsuccess = () => {
+      resolve(req.result);
+    };
+    /** 失敗時にエラーで棄却する */
+    req.onerror = () => {
+      reject(req.error ?? new Error(errorMessage));
+    };
+  });
+}
+
+/**
+ * ドラフト保存用 IndexedDB を開き、ストアが無ければ作成する
+ * @param dbName データベース名
+ * @returns 開いたデータベース
+ */
+function openDraftDb(dbName: string): Promise<IDBDatabase> {
+  if (typeof indexedDB === 'undefined') {
+    throw new Error('IndexedDB is not available in this environment');
+  }
+  const req = indexedDB.open(dbName, 1);
+  /** 初回作成時にドラフトストアを用意する */
+  req.onupgradeneeded = () => {
+    const db = req.result;
+    if (!db.objectStoreNames.contains(DRAFT_STORE_NAME)) {
+      db.createObjectStore(DRAFT_STORE_NAME);
+    }
+  };
+  return requestToPromise(req, 'Failed to open IndexedDB');
+}
+
+/**
+ * 編集中プロジェクトを IndexedDB のドラフトとして保存する
+ * @param project 保存するマッププロジェクト
+ * @param dbName データベース名
+ */
+export async function saveEditorDraftToIndexedDb(project: MapProject, dbName = 'map-editor-drafts'): Promise<void> {
+  const db = await openDraftDb(dbName);
+  try {
+    const store = db.transaction(DRAFT_STORE_NAME, 'readwrite').objectStore(DRAFT_STORE_NAME);
+    await requestToPromise(store.put(structuredClone(project), DRAFT_KEY), 'Failed to save draft');
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * IndexedDB に保存したエディタドラフトを読み込む
+ * @param dbName データベース名
+ * @returns 保存済みプロジェクト（無い場合は null）
+ */
+export async function loadEditorDraftFromIndexedDb(dbName = 'map-editor-drafts'): Promise<MapProject | null> {
+  const db = await openDraftDb(dbName);
+  try {
+    const store = db.transaction(DRAFT_STORE_NAME, 'readonly').objectStore(DRAFT_STORE_NAME);
+    const result = await requestToPromise(store.get(DRAFT_KEY), 'Failed to load draft');
+    return (result as MapProject | undefined) ?? null;
+  } finally {
+    db.close();
+  }
 }
 
 export interface PreviewSceneDescriptor {

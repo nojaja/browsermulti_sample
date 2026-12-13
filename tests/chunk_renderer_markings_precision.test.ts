@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { ChunkRenderer } from '../src/engine/ChunkRenderer';
-import type { TerrainAssets } from '../src/engine/TerrainAssets';
+import type { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
+import type { TerrainAssets } from '../src/game-app/engine/world/TerrainAssets';
 import { ROAD_ARROW_DOWN, ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, ROAD_ARROW_UP } from '../src/map/MapData';
 import {
   decompose,

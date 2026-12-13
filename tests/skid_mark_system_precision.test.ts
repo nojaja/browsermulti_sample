@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RENDER_LAYERS } from '../src/engine/LightingShadowSystem';
-import { computeSlipIntensity, computeWheelPositions, SkidMarkSystem } from '../src/engine/SkidMarkSystem';
-import { VEHICLES, type VehicleCategory } from '../src/game/constants';
-import type { VehicleActor, IWorldState as WorldState } from '../src/game/WorldTypes';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
+import { computeSlipIntensity, computeWheelPositions, SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
+import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
+import type { VehicleActor, IWorldState as WorldState } from '../src/game-app/game/WorldTypes';
 import { TileType } from '../src/map/MapData';
 
 // タイヤ痕システムの数値仕様（topdown_25d_tire_marks_spec.md）を頂点バッファの値まで検証する。

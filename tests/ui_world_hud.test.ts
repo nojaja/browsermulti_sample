@@ -1,11 +1,11 @@
 ﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { KillCause } from '../src/game/rules/GameRules';
-import { WorldState } from '../src/game/WorldState';
-import { decodeRadarPositionsPacket, encodeRadarPositionsPacket } from '../src/net/BinaryProtocol';
-import { getScorePopupStyle } from '../src/ui/FloatingScorePool';
-import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../src/ui/RadarIndicator';
-import { NAMETAG_SPRITE_SCALE } from '../src/ui/WorldHudRenderer';
+import { KillCause } from '../src/game-app/game/rules/GameRules';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { decodeRadarPositionsPacket, encodeRadarPositionsPacket } from '../src/game-app/net/BinaryProtocol';
+import { getScorePopupStyle } from '../src/game-app/ui/FloatingScorePool';
+import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../src/game-app/ui/RadarIndicator';
+import { NAMETAG_SPRITE_SCALE } from '../src/game-app/ui/WorldHudRenderer';
 
 describe('ワールド空間 UI 仕様: フローティングスコア・公転矢印・ネームタグ', () => {
   it('フローティングスコア: アクション種別ごとのカラーコーディング体系を持つ', () => {
@@ -92,7 +92,7 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
   });
 
   it('高速移動でカメラがズームアウトするとHUDのスケール補正倍率が大きくなる', async () => {
-    const { CameraController } = await import('../src/engine/CameraController');
+    const { CameraController } = await import('../src/game-app/engine/camera/CameraController');
 
     const camCtrl = new CameraController(16 / 9);
     // 静止時は基準高度付近、高速移動でズームアウトすると getHudZoomScale() が大きくなる

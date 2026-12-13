@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWorldPointBlockedByGraph } from '../../domain/placement/placement';
+import { isWorldPointBlockedByGraph } from '../../src/domain/placement/placement';
 import {
   evaluateEdgeCenterline,
   filletPolyline,
@@ -8,10 +8,10 @@ import {
   polylineLength,
   trimPolyline,
   type Vec2,
-} from '../../domain/road/centerline';
-import { resolveRoadLayout } from '../../domain/road/roadLayout';
-import { buildRoadNetworkGeometry } from '../../domain/road/roadNetwork';
-import type { MapEdge, MapNode, MapProject, RoadProfileId } from '../../domain/schema/mapSchema';
+} from '../../src/domain/road/centerline';
+import { resolveRoadLayout } from '../../src/domain/road/roadLayout';
+import { buildRoadNetworkGeometry } from '../../src/domain/road/roadNetwork';
+import type { MapEdge, MapNode, MapProject, RoadProfileId } from '../../src/domain/schema/mapSchema';
 
 /** road_geometry_and_junction_spec.md の単体テスト */
 

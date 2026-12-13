@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';

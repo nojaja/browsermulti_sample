@@ -10,8 +10,8 @@ import {
   type VehicleDamageEffects,
   vehicleDamageEffects,
   vehicleHpRatio,
-} from '../domain/vfx/vehicleDamageVfx';
-import { WorldState } from '../src/game/WorldState';
+} from '../src/domain/vfx/vehicleDamageVfx';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { findOpenFlatArea } from './helpers/openArea';
 
 /**

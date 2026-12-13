@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment } from '../../domain/index';
-import { BotPathfinder } from '../../src/game/systems/BotPathfinder';
-import { WorldState } from '../../src/game/WorldState';
+import { buildProceduralEnvironment } from '../../src/domain/index';
+import { BotPathfinder } from '../../src/game-app/game/systems/BotPathfinder';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
 
 /**

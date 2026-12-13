@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { crashDebrisCount, debrisScatter, debrisSpeedFactor } from '../domain/vfx/collisionDebris';
-import { CRASH_SPARK_SPREAD, crashSparkCount, crashSparkSpeed } from '../domain/vfx/vehicleDamageVfx';
-import { CombatVfxPool } from '../src/engine/CombatVfxPool';
-import { EXPLOSION_SPECS } from '../src/game/constants';
-import type { ExplosionEvent } from '../src/game/WorldState';
+import { crashDebrisCount, debrisScatter, debrisSpeedFactor } from '../src/domain/vfx/collisionDebris';
+import { CRASH_SPARK_SPREAD, crashSparkCount, crashSparkSpeed } from '../src/domain/vfx/vehicleDamageVfx';
+import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
+import { EXPLOSION_SPECS } from '../src/game-app/game/constants';
+import type { ExplosionEvent } from '../src/game-app/game/WorldState';
 
 // CombatVfxPool の各エフェクトが、どの粒子をどの初期値（位置・速度・遅延・大きさ・色）で出すかを、
 // プールへの allocate 呼び出しを捕捉して仕様式と照合する。

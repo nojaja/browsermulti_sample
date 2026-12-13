@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import type { GrassClumpPlacement } from '../../domain/index';
-import { computeFootprintAoRing } from '../../domain/placement/footprintAo';
-import { PARK_TREE_CANOPY_BASE, type ParkTreePlacement } from '../../domain/placement/parkTrees';
+import type { GrassClumpPlacement } from '../domain/index';
+import { computeFootprintAoRing } from '../domain/placement/footprintAo';
+import { PARK_TREE_CANOPY_BASE, type ParkTreePlacement } from '../domain/placement/parkTrees';
 import {
   SHADOW_DIR,
   SHADOW_GROUND_OFFSET,
   SHADOW_LENGTH_PER_METER,
   type ShadowCaster,
-} from '../../domain/placement/projectedShadow';
-import { ROOFTOP_SHADOW_OPACITY, type RooftopShadow } from '../../domain/placement/rooftopMesh';
-import { MAX_SHADOW_LENGTH_PER_METER } from '../../domain/vfx/sunPath';
+} from '../domain/placement/projectedShadow';
+import { ROOFTOP_SHADOW_OPACITY, type RooftopShadow } from '../domain/placement/rooftopMesh';
+import { MAX_SHADOW_LENGTH_PER_METER } from '../domain/vfx/sunPath';
 import { selectGrassInstancesForBudget } from './ProceduralMeshBuilder';
 import { createRadialAlphaTexture } from './ProceduralTextures';
 import { chainShaderInjection } from './ShaderChain';

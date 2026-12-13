@@ -7,8 +7,8 @@
  */
 
 import * as THREE from 'three';
-import { KNOCKABLE_SHAPES, type KnockableKind } from '../../domain/props/knockableProps';
-import type { ConstructionProp } from '../../domain/road/constructionSites';
+import { KNOCKABLE_SHAPES, type KnockableKind } from '../domain/props/knockableProps';
+import type { ConstructionProp } from '../domain/road/constructionSites';
 import { getAwningMaterial, pushQuad, type Sink } from './StreetDressingMesh';
 
 type P3 = [number, number, number];

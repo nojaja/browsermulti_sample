@@ -159,7 +159,7 @@ WebGL 環境（Three.js）での高フレームレート維持とピクセル/�
 * 異なるゾーニング領域や異なる街区ロールをまたいだ結合・建物のはみ出しは禁止する。
 
 ### 5.3 見た目と物理当たり判定の一致（連続矩形コリジョン）
-* ドメイン層（`domain/placement/proceduralStructures.ts` 等）が生成する **構造物記述子（`ProceduralBuildingDescriptor`）** が唯一の正データとなり、Three.js シーン生成（`V3SceneBuilder`）と物理コリジョン判定（`V3RuntimeBridge` / `MapCollisionQuery`）の両方が同じ実フットプリント矩形（`x, y, w, d`）を参照する。
+* ドメイン層（`src/domain/placement/proceduralStructures.ts` 等）が生成する **構造物記述子（`ProceduralBuildingDescriptor`）** が唯一の正データとなり、Three.js シーン生成（`V3SceneBuilder`）と物理コリジョン判定（`V3RuntimeBridge` / `MapCollisionQuery`）の両方が同じ実フットプリント矩形（`x, y, w, d`）を参照する。
 * 物理側の建物衝突判定は `4m` タイルグリッドへの量子化誤差によるめり込み・余白ブロックを防ぐため、**建物の連続矩形リスト（`CityMapData.buildingBoxes`）に対する空間インデックス付き AABB 交差判定** を正とする。
 
 ---

@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { MatchHudUpdater } from '../src/app/MatchHudUpdater';
-import { AudioEngine } from '../src/engine/AudioEngine';
-import { WorldState } from '../src/game/WorldState';
-import { MatchTimerHud } from '../src/ui/MatchTimerHud';
-import { NotificationStack } from '../src/ui/NotificationStack';
-import { ScoreHudManager } from '../src/ui/ScoreHudController';
+import { MatchHudUpdater } from '../src/game-app/app/MatchHudUpdater';
+import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { MatchTimerHud } from '../src/game-app/ui/MatchTimerHud';
+import { NotificationStack } from '../src/game-app/ui/NotificationStack';
+import { ScoreHudManager } from '../src/game-app/ui/ScoreHudController';
 import { createTestMapProject } from './helpers/testMapProject';
 
 const SELECTED_HOTBAR_SLOT = '.hud-hotbar-slot.is-selected';

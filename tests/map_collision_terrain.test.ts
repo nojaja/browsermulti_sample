@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildTerrainSurface } from '../domain/terrain/terrainSurface';
-import { MapCollisionQuery } from '../src/game/systems/MapCollisionQuery';
+import { buildTerrainSurface } from '../src/domain/terrain/terrainSurface';
+import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
 import { TileType } from '../src/map/MapData';
 import { createMinimalTestWorld, createTestMapProject } from './helpers/testMapProject';
 

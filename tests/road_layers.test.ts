@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ROAD_BASE_COLOR_HEX } from '../domain/road/roadMarkings';
+import { ROAD_BASE_COLOR_HEX } from '../src/domain/road/roadMarkings';
 import {
   composeRoadLayerArrays,
   createRoadLayerMaterials,

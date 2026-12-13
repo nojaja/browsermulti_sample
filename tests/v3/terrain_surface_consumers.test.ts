@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildProjectTerrainSurface, getProjectTerrainSurface } from '../../domain/road/roadCorridor';
-import { getProjectWalkSurface } from '../../domain/road/walkSurface';
-import type { MapProject } from '../../domain/schema/mapSchema';
-import { MapCollisionQuery } from '../../src/game/systems/MapCollisionQuery';
-import { WorldState } from '../../src/game/WorldState';
+import { buildProjectTerrainSurface, getProjectTerrainSurface } from '../../src/domain/road/roadCorridor';
+import { getProjectWalkSurface } from '../../src/domain/road/walkSurface';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
+import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildPreviewSceneDescriptor, compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup } from '../../src/map/V3SceneBuilder';
 import { pickCase } from '../road_patterns/roadPatternFixture';

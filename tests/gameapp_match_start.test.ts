@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/app/GameApp';
-import { encodeInputPacket } from '../src/net/BinaryProtocol';
+import { GameApp } from '../src/game-app/app/GameApp';
+import { encodeInputPacket } from '../src/game-app/net/BinaryProtocol';
 import * as MapData from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
@@ -64,12 +64,16 @@ interface MatchStartAccess {
   showSettingsScreen: (onBack?: () => void) => void;
 }
 
+const createdApps: GameApp[] = [];
+
 /**
  * テスト用 GameApp インスタンスを生成する。
  * @returns テストアクセス用 GameApp
  */
 function createApp(): MatchStartAccess {
-  return new GameApp(document.getElementById('app')!) as unknown as MatchStartAccess;
+  const app = new GameApp(document.getElementById('app')!);
+  createdApps.push(app);
+  return app as unknown as MatchStartAccess;
 }
 
 describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', () => {
@@ -79,6 +83,9 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
   });
 
   afterEach(() => {
+    for (const app of createdApps.splice(0)) {
+      app.dispose();
+    }
     vi.restoreAllMocks();
     document.body.innerHTML = '';
   });

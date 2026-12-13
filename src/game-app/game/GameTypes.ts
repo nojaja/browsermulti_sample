@@ -1,0 +1,114 @@
+import type { MapId } from '../../map/MapSpecs';
+import type { WeaponId } from '../../map/MapTypes';
+import type vehiclesData from './data/vehicles.json';
+
+export type { MapId, WeaponId };
+
+export type TireCoatCode = 0 | 1 | 2 | 3; // 0=None, 1=Mud, 2=Blood, 3=Water
+
+export type ExplosionClass = 'EXPLODE_SMALL' | 'EXPLODE_NORMAL' | 'EXPLODE_LARGE' | 'EXPLODE_NO_RING';
+
+export interface ExplosionClassSpec {
+  radiusMeters: number;
+  hasRing: boolean;
+  shakeAmplitude: number;
+  shakeDurationSec: number;
+}
+
+export interface WeaponSpec {
+  id: WeaponId;
+  name: string;
+  damage: number;
+  pellets: number;
+  fireIntervalSec: number;
+  rangeMeters: number;
+  pickupAmmo: number;
+  maxAmmo: number;
+  explosionRadius: number;
+  isThrowable: boolean;
+  appliesBurn: boolean;
+  isSilenced?: boolean;
+  isElectro?: boolean;
+}
+
+export type VehicleCategory = keyof typeof vehiclesData;
+
+/** 車両サブクラス種別キー（リソースプールのバケット識別に使用） */
+export type VehicleClassKey = 'standard' | 'transit' | 'emergency' | 'armored' | 'rail';
+
+/** 車両タイヤ痕サイズ区分 */
+export type VehicleSkidSize = 'small' | 'medium' | 'big' | 'huge';
+
+/** 車両エンジン音プロファイル */
+export type VehicleEngineSound = 'sedan' | 'sports' | 'truck' | 'emergency';
+
+/** 車両クラクション音プロファイル */
+export type VehicleHornSound = 'car' | 'truck';
+
+/** 自然交通スポーンにおける車両バケット区分 */
+export type VehicleTrafficBucket = 'good_car' | 'bad_car' | 'police' | 'hansya_car' | 'none';
+
+export interface VehicleSpec {
+  category: VehicleCategory;
+  name: string;
+  maxSpeed: number;
+  aiMaxSpeed?: number;
+  accel: number;
+  turnRate: number;
+  maxHp: number;
+  massRatio: number;
+  rearEndStability: number;
+  brakeFriction: number;
+  handbrakeSlide: number;
+  skidThreshold: number;
+  antiStrength: number;
+  colorHex: number;
+  widthMeters: number;
+  lengthMeters: number;
+  heightMeters: number;
+  specialAction: 'none' | 'siren' | 'siren_heal' | 'water_cannon' | 'armored' | 'rail' | 'cannon' | 'turret';
+  isLawEnforcement?: boolean;
+  /** 車両サブクラス種別キー */
+  classKey: VehicleClassKey;
+  /** タイヤ痕サイズ区分 */
+  skidSize: VehicleSkidSize;
+  /** エンジン音プロファイル */
+  engineSound: VehicleEngineSound;
+  /** クラクション音プロファイル */
+  hornSound: VehicleHornSound;
+  /** 自然交通スポーンのバケット区分 */
+  trafficBucket: VehicleTrafficBucket;
+  /** ネットワークスナップショット同期順序（省略時は末尾） */
+  syncOrder?: number;
+  /** 車両の周囲に流す BGM（宣伝トラックの宣伝曲など） */
+  music?: VehicleMusicSpec;
+}
+
+/** 車両の周囲に流す BGM の設定（assets_src/vehicles/<id>/<id>.json の spec.music） */
+export interface VehicleMusicSpec {
+  /** 曲の音声アセットキー（'bgm/<assets_src/bgm の mp3 のファイル名（小文字）>'） */
+  track: string;
+  /** 流すタイミング: always = 常時、siren = サイレン作動中、driven = 運転者がいるとき */
+  when: 'always' | 'siren' | 'driven';
+  /** 基礎音量（0..1。基準距離以内での音量） */
+  volume: number;
+  /** 基準距離 [m]（ここまでは基礎音量のまま） */
+  refDistance: number;
+  /** 減衰率（基準距離より先の逆距離減衰の強さ。大きいほど早く小さくなる） */
+  rolloff: number;
+  /** 可聴距離 [m]（ここで 0 になる） */
+  maxDistance: number;
+  /** true のとき再生開始時に曲中のランダムな位置から再生する（省略時は false） */
+  randomStart?: boolean;
+}
+
+export interface WantedLevelSpec {
+  level: number;
+  crimeScoreThreshold: number;
+  maxPoliceCars: number;
+  cooldownSec: number;
+  deployVehicles: VehicleCategory[];
+  hasRoadblock: boolean;
+  arrestAllowed: boolean;
+  replacesPolice: boolean;
+}

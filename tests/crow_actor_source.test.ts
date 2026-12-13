@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCrowActorSource } from '../src/app/CrowActorSource';
+import { createCrowActorSource } from '../src/game-app/app/CrowActorSource';
 
 describe('カラスを驚かせる車両・人物（§9.1）', () => {
   it('爆発していない車両・徒歩のプレイヤー・生きている歩行者から半径内の最寄りを返す', () => {

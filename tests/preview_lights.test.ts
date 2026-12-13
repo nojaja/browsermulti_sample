@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { computeSunLightPosition } from '../domain/placement/projectedShadow';
+import { computeSunLightPosition } from '../src/domain/placement/projectedShadow';
 import { addPreviewLights, PREVIEW_SUN_DISTANCE } from '../src/map/PreviewLights';
 
 // 実ゲームプレビューとマップエディタの 3D 簡易プレビューで、同じライト（影と同じ北西向きの太陽光）を使う

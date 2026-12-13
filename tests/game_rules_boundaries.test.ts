@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type CombatantState, KillCause, type MatchConfig, MatchRulesEngine } from '../src/game/rules/GameRules';
-import { formatKillMessage } from '../src/game/rules/KillMessageFormatter';
+import { type CombatantState, KillCause, type MatchConfig, MatchRulesEngine } from '../src/game-app/game/rules/GameRules';
+import { formatKillMessage } from '../src/game-app/game/rules/KillMessageFormatter';
 
 /**
  * テスト用プレイヤー状態生成

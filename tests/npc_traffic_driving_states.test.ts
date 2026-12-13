@@ -5,10 +5,10 @@ import {
   EMERGENCY_OFFSCREEN_DESPAWN_DIST,
   FIREFIGHTER_SCENE_STAY_SEC,
   PARAMEDIC_REVIVE_INTERVAL_SEC,
-} from '../src/game/config/npcConfig';
-import { VEHICLES, type VehicleCategory } from '../src/game/constants';
-import type { TrafficFrameCaches } from '../src/game/npc/traffic/TrafficSteering';
-import type { VehicleActor, WorldState } from '../src/game/WorldState';
+} from '../src/game-app/game/config/npcConfig';
+import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
+import type { TrafficFrameCaches } from '../src/game-app/game/npc/traffic/TrafficSteering';
+import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

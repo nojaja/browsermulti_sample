@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STREET_LIGHT_POOL_RGB } from '../domain/placement/streetLights';
+import { STREET_LIGHT_POOL_RGB } from '../src/domain/placement/streetLights';
 import {
   awningShopLight,
   billboardGlowQuad,
@@ -56,7 +56,7 @@ import {
   WINDOW_SPILL_SPACING,
   windowCellHash,
   windowSpillPools,
-} from '../domain/vfx/nightLights';
+} from '../src/domain/vfx/nightLights';
 
 /**
  * 空の置き方

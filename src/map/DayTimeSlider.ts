@@ -1,4 +1,4 @@
-import { formatDayClock } from '../../domain/vfx/dayCycle';
+import { formatDayClock } from '../domain/vfx/dayCycle';
 
 /**
  * 3D 簡易プレビューの時刻スライダー（visual_update_daytime_tokyo_spec §10.7）

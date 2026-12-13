@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { MapEdge, MapNode, MapProject } from '../domain/schema/mapSchema';
-import { PlayerActor } from '../src/game/CharacterActor';
-import { WorldState } from '../src/game/WorldState';
+import type { MapEdge, MapNode, MapProject } from '../src/domain/schema/mapSchema';
+import { PlayerActor } from '../src/game-app/game/CharacterActor';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { generateCityMap } from '../src/map/MapData';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
 

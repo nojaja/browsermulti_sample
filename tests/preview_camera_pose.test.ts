@@ -5,8 +5,8 @@ import {
   PREVIEW_VEHICLE_TOP_SPEED,
   PreviewCameraRig,
   parsePreviewCameraPose,
-} from '../src/engine/PreviewCameraRig';
-import { VEHICLES } from '../src/game/constants';
+} from '../src/shared/PreviewCameraRig';
+import { VEHICLES } from '../src/game-app/game/constants';
 import { createPreviewSeeThrough, PREVIEW_HEAD_HEIGHT } from '../src/map/PreviewSeeThrough';
 
 /**

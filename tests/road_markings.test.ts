@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { roadHalfWidth } from '../domain/road/profiles';
-import { laneBoundaries, laneCenters } from '../domain/road/roadLanes';
+import { roadHalfWidth } from '../src/domain/road/profiles';
+import { laneBoundaries, laneCenters } from '../src/domain/road/roadLanes';
 import {
   ARROW_LENGTH,
   arrowPolygons,
@@ -18,8 +18,8 @@ import {
   STOP_TEXT_LENGTH,
   srgbHexToLinear,
   stopTextPolygons,
-} from '../domain/road/roadMarkings';
-import { buildRoadNetworkGeometry } from '../domain/road/roadNetwork';
+} from '../src/domain/road/roadMarkings';
+import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
 import { readTestMapProject } from './helpers/testMaps';
 
 type Vec2 = [number, number];

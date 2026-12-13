@@ -28,7 +28,7 @@
 * **過去の却下案への書き戻し禁止**:
   * 旧 4m 均一タイル、Python CLI、外部 GLB 建物（`v3_glb`）、カギ線（`orthogonal`）コネクタ、自前シグナリングサーバー・TURN・Host Migration、`SharedArrayBuffer` 依存（COOP/COEP 必須のマルチスレッド WASM）、`pedDensity` / `*Ratio`、配置物レイヤーの信号機手動配置などを復活させない。
 * **決定論性の維持**:
-  * ゲームロジック・マップ生成で `Math.random()` を直接呼ばない。必ず `GameRandom`（`src/game/GameRandom.ts`）やシード付き PRNG（Mulberry32 / Rendezvous Hashing）を使用する。
+  * ゲームロジック・マップ生成で `Math.random()` を直接呼ばない。必ず `GameRandom`（`src/game-app/game/GameRandom.ts`）やシード付き PRNG（Mulberry32 / Rendezvous Hashing）を使用する。
 * **品質ゲート回避の完全禁止**:
   * `eslint-disable`・`biome-ignore`・`@ts-ignore`・`@ts-expect-error` の追加を禁止する。
   * `eslint.config.js` / `biome.json` / `vitest.config.ts` / `.dependency-cruiser.js` の閾値緩和や除外パターン追加、テストの `.skip` による回避を禁止する。
@@ -43,17 +43,19 @@
 
 ## 4. モジュール責務と編集境界
 
-本プロジェクトは **4実行単位分離** を採用しており、`dependency-cruiser`（`npm run depcruise`）で境界を強制しています。
+本プロジェクトは **レイヤー分離** を採用しており、`dependency-cruiser`（`npm run depcruise`）で境界を強制しています。
 
 | ディレクトリ | 責務 | 編集境界・依存制約 |
 | :--- | :--- | :--- |
-| **`domain/`** | 共通ドメインロジック（`schema/`, `math/`, `road/`, `terrain/`, `placement/`） | **DOM API・Node.js API・`src/`・`editor/` への依存完全禁止**。プレビューと本番の差異をなくす単一ソース。 |
-| **`src/`** | ゲーム本体 兼 実ゲームプレビュー（`?preview=1`） | `app/`, `engine/`, `game/`, `map/`, `net/`, `input/`, `ui/` で構成。**`src/map/` → `src/engine/` への直接依存禁止**（必要時は `main.ts` 等から注入）。`WorldActor` → `CharacterActor`/`VehicleActor` → `VehiclePool` → `WorldTypes` の一方向依存を維持し循環依存を禁止。 |
-| **`editor/`** | ローカル完結マップエディタ（`editor.html`） | `domain/` を参照して編集・プレビューを行う。ブラウザ完結（File System Access / ZIP / IndexedDB / BroadcastChannel）。 |
+| **`src/domain/`** | 共通ドメインロジック（`schema/`, `math/`, `road/`, `terrain/`, `placement/`, `props/`, `rail/`, `vfx/`） | **DOM API・Node.js API・Three.js・他 `src/*` への依存完全禁止**。プレビューと本番の差異をなくす単一ソース。 |
+| **`src/map/`** | マップ構築・描画基盤（Three.js プロシージャルメッシュ・ライティング・コンパイラ） | `src/domain/` のみ参照可能。`shared/`, `editor/`, `game-app/` への依存禁止。 |
+| **`src/shared/`** | 共通描画・プレビュー基盤（`DaylightScene`, `DayLook`, `PostFxPipeline`, `PreviewCameraRig`, `GraphicsFeatures` 等） | `domain/`, `map/` のみ参照可能。`editor/`, `game-app/` への依存禁止。 |
+| **`src/editor/`** | ローカル完結マップエディタ（`editor.html`） | `domain/`, `map/`, `shared/` を参照して編集・プレビューを行う。`game-app/` への依存禁止。 |
+| **`src/game-app/`** | ゲーム本体 兼 実ゲームプレビュー（`index.html`, `?preview=1`） | `app/`, `engine/`, `game/`, `input/`, `net/`, `ui/` で構成。`editor/` への依存禁止。`app` への逆依存禁止、`net` → (`ui`, `engine`) 禁止。`WorldActor` → `CharacterActor`/`VehicleActor` → `VehiclePool` → `WorldTypes` の一方向依存を維持し循環依存を禁止。 |
 | **`scripts/`** | アセット・マップ変換 CLI および QA 実行スクリプト | ビルド・検証自動化のみを担う。 |
 
 ### 直接編集禁止の自動生成物
-* `src/game/data/*.json`（`npm run assets:data` で `assets_src/` から生成）
+* `src/game-app/game/data/*.json`（`npm run assets:data` で `assets_src/` から生成）
 * `public/assets/`・`public/maps/v3/`（`npm run assets:generate` / `npm run build` で生成）
 * `docs/typedoc-md/`（`npm run docs` で生成）
 * これらは直接編集せず、原本（`assets_src/`、`assets/map/v3/`、ソースコード内の JSDoc）を更新して再生成すること。
@@ -83,8 +85,8 @@
 
 ### 変更時の確認チェックリスト
 * [ ] 着手前に [docs/INDEX.md](./docs/INDEX.md)・`docs/adr/`・該当 `docs/specs/` を確認し、仕様変更があればドキュメントも更新したか
-* [ ] `domain/` へ DOM / Node.js API、`src/map/` へ `src/engine/` 依存を持ち込んでいないか
+* [ ] `src/domain/` へ DOM / Node.js API、`src/map/`・`src/shared/` へ上位レイヤー依存、`editor` ⇔ `game-app` の相互依存を持ち込んでいないか
 * [ ] ゲームロジック・マップ生成で `Math.random()` を直接使っていないか
 * [ ] 新規・変更コードに日本語 JSDoc を記載し、Lint 抑制コメントを追加していないか
-* [ ] 自動生成物（`src/game/data/*.json`, `public/assets/`, `docs/typedoc-md/`）を直接手で編集していないか
+* [ ] 自動生成物（`src/game-app/game/data/*.json`, `public/assets/`, `docs/typedoc-md/`）を直接手で編集していないか
 * [ ] コード・テスト・設定を変更した場合、設定変更・除外なしで **`npm run qa`** を全通過させたか（ドキュメント・非コード資産のみの変更時はスキップ可）

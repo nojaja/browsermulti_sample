@@ -1,15 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { KillCause, MatchRulesEngine } from '../src/game/rules/GameRules';
-import { formatKillMessage } from '../src/game/rules/KillMessageFormatter';
-import { WorldState } from '../src/game/WorldState';
+import { KillCause, MatchRulesEngine } from '../src/game-app/game/rules/GameRules';
+import { formatKillMessage } from '../src/game-app/game/rules/KillMessageFormatter';
+import { WorldState } from '../src/game-app/game/WorldState';
 
 const EXPECTED_PISTOL_KILL_MSG = 'bot1がピストルでbot2を打ち抜いた';
 
 describe('死亡メッセージの外部マスタ化と「誰が何で何をどうしたか」表示', () => {
   it('外部マスタファイル src/game/data/killMessages.json が存在し有効なJSONである', () => {
-    const filePath = resolve(process.cwd(), 'src/game/data/killMessages.json');
+    const filePath = resolve(process.cwd(), 'src/game-app/game/data/killMessages.json');
     expect(existsSync(filePath)).toBe(true);
     const raw = JSON.parse(readFileSync(filePath, 'utf-8'));
     expect(raw).toHaveProperty('entries');

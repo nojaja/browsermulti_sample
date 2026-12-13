@@ -1,5 +1,5 @@
-import type { ProceduralRoadMeshData } from '../../domain/road/roadNetwork';
-import { TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../../domain/schema/mapSchema';
+import type { ProceduralRoadMeshData } from '../../src/domain/road/roadNetwork';
+import { TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../../src/domain/schema/mapSchema';
 import type { Bounds } from '../road_patterns/roadPatternMetrics';
 
 /**

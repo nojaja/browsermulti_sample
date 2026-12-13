@@ -4,7 +4,7 @@ import {
   listVehicleVariantTextures,
   SpriteStackAssets,
   type SpriteStackAtlasMeta,
-} from '../src/engine/SpriteStackAssets';
+} from '../src/game-app/engine/sprite/SpriteStackAssets';
 
 const BASE = 'characters/player_sky';
 const INVALID_JSON = 'invalid-json';

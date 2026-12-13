@@ -12,7 +12,7 @@ import {
   dappledOpacityAt,
   getCloudNoiseData,
   sampleCloudNoise,
-} from '../domain/placement/cloudShadow';
+} from '../src/domain/placement/cloudShadow';
 
 /**
  * 直線上で雲の影の中（濃さ 0.5 超）が続く長さ [m] の一覧

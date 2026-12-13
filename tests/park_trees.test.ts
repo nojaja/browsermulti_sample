@@ -11,11 +11,11 @@ import {
   PARK_TREE_RETRY_SPREADS,
   type ParkTreePlacement,
   pushParkTreeInBlock,
-} from '../domain/placement/parkTrees';
-import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
-import { IN_SHADOW_BRIGHTNESS, SHADOW_DIR, type ShadowField } from '../domain/placement/projectedShadow';
-import type { MapProject } from '../domain/schema/mapSchema';
-import { GRAPHICS_FEATURE_DEFAULTS, toSceneFeatureOptions } from '../src/engine/GraphicsFeatures';
+} from '../src/domain/placement/parkTrees';
+import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
+import { IN_SHADOW_BRIGHTNESS, SHADOW_DIR, type ShadowField } from '../src/domain/placement/projectedShadow';
+import type { MapProject } from '../src/domain/schema/mapSchema';
+import { GRAPHICS_FEATURE_DEFAULTS, toSceneFeatureOptions } from '../src/shared/GraphicsFeatures';
 import {
   buildParkTreeMesh,
   createTreeGeometry,

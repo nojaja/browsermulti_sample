@@ -36,7 +36,7 @@ describe('mutator 実行対象テストの絞り込み (listTestsNotReachingSrc)
       'tests/via_helper.test.ts': "import { a } from './helpers/h';",
       'tests/dynamic.test.ts': "const m = await import('../src/a');",
       'tests/mocked.test.ts': "vi.mock('../src/a');",
-      'tests/domain_only.test.ts': "import { d } from '../domain/d';",
+      'tests/domain_only.test.ts': "import { d } from '../src/domain/d';",
       'tests/text_only.test.ts': "import fs from 'node:fs'; fs.readFileSync('src/a.ts', 'utf8');",
       'tests/nested/deep.test.ts': "import { d } from '../../domain/d';",
     });

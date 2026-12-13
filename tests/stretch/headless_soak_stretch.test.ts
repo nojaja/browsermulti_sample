@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorldState } from '../../src/game/WorldState';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { PERF_TEST_MAP } from '../helpers/testMaps';
 
 describe('ヘッドレス AI 自動走破テスト (yamanote_map_generation_spec.md 4.5節)', () => {

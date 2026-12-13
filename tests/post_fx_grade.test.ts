@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { TimeOfDay } from '../src/engine/LightingShadowSystem';
+import { computeShockStrength } from '../src/game-app/engine/camera/CameraController';
+import type { TimeOfDay } from '../src/shared/LightingShadowSystem';
 import {
   buildColorGradeLut,
   COLOR_GRADE_LUT_SIZE,
-  computeShockStrength,
   gradeColor,
   SHOCK_DURATION_SEC,
   shockImpulseAt,
-} from '../src/engine/PostFxGrade';
+} from '../src/shared/PostFxGrade';
 
 const TODS: TimeOfDay[] = ['noon', 'dusk', 'night'];
 

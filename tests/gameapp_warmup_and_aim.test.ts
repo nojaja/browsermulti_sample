@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disposeThreeResources, GameApp, type ThreeResourceHolder } from '../src/app/GameApp';
-import { resolveGraphicsFeatures, type GraphicsFeatures } from '../src/engine/GraphicsFeatures';
-import { ChunkRenderer } from '../src/engine/ChunkRenderer';
-import { ExplosionVfxManager } from '../src/engine/ExplosionVfx';
+import { disposeThreeResources, GameApp, type ThreeResourceHolder } from '../src/game-app/app/GameApp';
+import { resolveGraphicsFeatures, type GraphicsFeatures } from '../src/shared/GraphicsFeatures';
+import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
+import { ExplosionVfxManager } from '../src/game-app/engine/vfx/ExplosionVfx';
 import { gridMap } from './helpers/chunkGrid';
 
 interface GameAppTestAccess {
@@ -48,17 +48,32 @@ function createMockRect(width: number, height: number): DOMRect {
   } as DOMRect;
 }
 
+const createdApps: GameApp[] = [];
+
+/**
+ * テスト用 GameApp インスタンスを生成する。
+ * @returns テストアクセス用 GameApp
+ */
+function createApp(): GameAppTestAccess {
+  const app = new GameApp(document.getElementById('app')!);
+  createdApps.push(app);
+  return app as unknown as GameAppTestAccess;
+}
+
 describe('GameApp のポインタNDC更新とシェーダーウォームアップ', () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="app"></div>';
   });
 
   afterEach(() => {
+    for (const app of createdApps.splice(0)) {
+      app.dispose();
+    }
     document.body.innerHTML = '';
   });
 
   it('updatePointerNdc は有効な矩形なら mouseNdc を更新し、無効な矩形 (幅0) なら前回の値を維持する', () => {
-    const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    const app = createApp();
     expect(app.v3Occluded).toBe(false);
     expect(app.localPlayerId).toBe('p1');
     expect(app.graphicsFeatures).toEqual(resolveGraphicsFeatures('medium'));
@@ -82,7 +97,7 @@ describe('GameApp のポインタNDC更新とシェーダーウォームアッ�
   });
 
   it('warmUpSceneShaders は spriteRenderer ありの場合に非表示ノードと爆発VFXを一時可視化して compile し元に戻す', () => {
-    const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    const app = createApp();
     const scene = new THREE.Scene();
     const hiddenChild = new THREE.Object3D();
     hiddenChild.visible = false;
@@ -118,7 +133,7 @@ describe('GameApp のポインタNDC更新とシェーダーウォームアッ�
   });
 
   it('warmUpSceneShaders は spriteRenderer が null の場合でも renderer.compile を直接実行する', () => {
-    const app = new GameApp(document.getElementById('app')!) as unknown as GameAppTestAccess;
+    const app = createApp();
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera();
     const compileMock = vi.fn();

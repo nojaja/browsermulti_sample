@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
-import { BotPathfinder } from '../../src/game/systems/BotPathfinder';
-import { WorldState } from '../../src/game/WorldState';
+import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
+import { BotPathfinder } from '../../src/game-app/game/systems/BotPathfinder';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { detectCameraOcclusion } from '../../src/map/SeeThroughShader';
 import { populateV3SceneGroup, updateV3SceneCulling, type V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
 import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';

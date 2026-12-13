@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WorldState } from '../src/game/WorldState';
-import { InputAction } from '../src/input/InputManager';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { InputAction } from '../src/game-app/input/InputManager';
 
 /**
  * テスト用ワールド生成

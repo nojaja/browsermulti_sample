@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SpriteStackRenderer } from '../src/engine/SpriteStackRenderer';
-import { computeVehicleGroundPose } from '../src/engine/VehicleGroundPose';
-import { VEHICLES } from '../src/game/constants';
-import { WorldState } from '../src/game/WorldState';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { computeVehicleGroundPose } from '../src/game-app/engine/sprite/VehicleGroundPose';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { WorldState } from '../src/game-app/game/WorldState';
 
 /** 坂道・高台の地点（渋谷） */
 const SLOPE_POINTS: Array<[number, number, number]> = [

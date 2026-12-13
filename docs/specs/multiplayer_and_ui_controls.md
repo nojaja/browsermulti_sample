@@ -17,80 +17,43 @@
   * アセット（画像・音声・`asset-manifest.json`・マップ常駐データおよびリージョン単位分割バイナリ）はすべて静的配信（`public/` または Vite バンドル）に含め、オフライン（1人プレイ）時は外部ネットワーク接続なしで動作する。
   * ゲームクライアントは [map_architecture_and_editor.md](./map_architecture_and_editor.md) 第 5 章に基づく**実ゲーム画面プレビューモード**を備え、別タブのマップエディタから **IndexedDB / BroadcastChannel** 経由で受け取った編集中のプロジェクトデータと注目チャンク座標を即座にロード・試走できること。
 
-### 1.2 推奨ディレクトリ構成（4 実行単位分離・共通ドメイン単一ソース化）
+### 1.2 推奨ディレクトリ構成（`src/` 配下統合・レイヤー境界分離）
 
-[map_architecture_and_editor.md](./map_architecture_and_editor.md) 第 7 章に基づき、**「共通ドメインロジック」「ゲーム本体 兼 実ゲームプレビュー」「マップエディタ」「TypeScript 変換 CLI 群」**の 4 実行単位を明確に分離し、DOM / Node.js API 非依存の共通ドメインロジックを単一ソース化する。
+[map_architecture_and_editor.md](./map_architecture_and_editor.md) 第 7 章および [architecture.md](../architecture.md) 第 1 章に基づき、**「共通ドメインロジック（`src/domain/`）」「マップ構築・描画基盤（`src/map/`）」「共通描画・プレビュー基盤（`src/shared/`）」「マップエディタ（`src/editor/`）」「ゲーム本体 兼 実ゲームプレビュー（`src/game-app/`）」** をすべて `src/` 配下に整理し、`.dependency-cruiser.js` による一方向依存を強制する。
 
 ```text
-domain/                         # 【共通ドメインロジック】DOM / Node.js API 非依存・単一ソース
-├── schema/                     # プロジェクトJSON・asset-manifest.json・リージョンバイナリ型定義
-├── math/                       # 決定論的PRNG (Mulberry32) / Rendezvous Hashing / スプライン展開
-├── road/                       # 4レイヤー道路断面展開・交差点自動トリム・地形密着（地形三角形での切り分け）
-├── terrain/                    # 25m地形表面（双線形・TerrainSurface）・サブ格子地形メッシュ・崖のスロープ化
-└── placement/                  # 多角形ゾーニング・10mマルチブロック衝突判定（標高は TerrainSurface を参照）
+src/
+├── src/domain/                     # 【共通ドメインロジック】DOM / Node.js API 非依存・単一ソース
+│   ├── schema/                 # プロジェクトJSON・asset-manifest.json・リージョンバイナリ型定義
+│   ├── math/                   # 決定論的PRNG (Mulberry32) / Rendezvous Hashing / スプライン展開
+│   ├── road/                   # 4レイヤー道路断面展開・交差点自動トリム・地形密着（地形三角形での切り分け）
+│   ├── terrain/                # 25m地形表面（双線形・TerrainSurface）・サブ格子地形メッシュ・崖のスロープ化
+│   └── placement/              # 多角形ゾーニング・10mマルチブロック衝突判定（標高は TerrainSurface を参照）
+├── map/                        # 【マップ構築・描画基盤】Three.js 依存・game 非依存
+│   ├── compiler/               # v3 マップコンパイラ
+│   ├── V3SceneBuilder.ts       # 共通 v3 シーンビルダー
+│   ├── SeeThroughShader.ts     # 建物・高架の手前を Bayer ディザで透かす See-Through
+│   └── ...                     # 道路・建物・水域・影・ライティング等のプロシージャルメッシュ群
+├── shared/                     # 【共通描画・プレビュー基盤】game-app と editor が共有
+│   ├── DaylightScene.ts        # 昼夜ライティング・トーンマッピングセットアップ
+│   ├── PostFxPipeline.ts       # ポストエフェクトパイプライン
+│   ├── CameraPose.ts           # カメラ姿勢計算（computeCameraPose 等）
+│   ├── PreviewCameraRig.ts     # プレビュー用カメラ（標準・航空写真・自由俯瞰3種）
+│   └── PreviewCameraModeSelect.ts # プレビューのカメラモード選択 UI
+├── src/editor/                     # 【マップエディタ】完全ローカル静的Webアプリ
+│   ├── main.ts                 # 2D簡易編集(60fps) / 3D簡易プレビュー(3x3) / Linterパネル
+│   ├── EditorPreviewCamera.ts  # 3D簡易プレビュー用カメラリグ生成・オンデマンド描画用の即時姿勢反映
+│   └── ...                     # MapEditorStore / GraphEditOps / Editor2DRenderer 等
+└── game-app/                   # 【ゲーム本体 兼 実ゲームプレビュー】
+    ├── main.ts                 # エントリポイント（本番モード / プレビューモード切替）
+    ├── app/                    # GameApp, V3PreviewRunner, PreviewBridge, DebugSeed, HiddenMode, StorageService
+    ├── engine/                 # 描画・カメラ・音響・VFX（audio/, camera/, world/, lighting/, vfx/, sprite/）
+    ├── game/                   # WorldState, GameRandom, config/, data/, rules/, systems/, npc/
+    ├── net/                    # RoomSignaling, LobbyState, BinaryProtocol, SeedSync, Replay*, PeerSync
+    ├── input/                  # InputManager, TouchOverlay
+    └── ui/                     # 画面群(Title/Lobby/Join/Result/Settings), HUD
 
-src/                            # 【ゲーム本体 兼 実ゲームプレビュー】
-├── main.ts                     # エントリポイント（本番モード / プレビューモード切替）
-├── app/
-│   ├── GameApp.ts              # 全体ライフサイクル・画面遷移管理
-│   ├── PreviewBridge.ts        # IndexedDB / BroadcastChannel 経由のエディタ連携受信
-│   ├── DebugSeed.ts            # 試合シードの決定（ホスト配信 → ?seed= → 新規）・再現用URL（F8 / gameDebug）
-│   ├── HiddenMode.ts           # 隠しモード（?hidden=1）判定・フリーカメラ利用可否
-│   └── StorageService.ts       # localStorage による設定・戦績保存
-├── engine/
-│   ├── Loop.ts                 # Fixed Timestep (60Hz) + rAF レンダリングループ
-│   ├── PhysicsWorld.ts         # Rapier2D (WASM) + 高度バンド別多層コリジョンフィルタ
-│   ├── CameraController.ts     # 透視投影追従・速度連動ズーム・先読み・カメラモード（標準/航空写真）姿勢算出 computeCameraPose
-│   ├── PreviewCameraRig.ts     # プレビュー用カメラ（実ゲームプレビュー/エディタ3D簡易プレビュー共用。標準・航空写真=CameraController、自由俯瞰3種）
-│   ├── FreeCameraOverride.ts   # 参照モードのフリーカメラ（PreviewCameraRig の自由俯瞰・従来をゲームカメラへ写す）
-│   ├── ChunkRenderer.ts        # 3段階ロードリング対応 3D構造物・4レイヤー道路・地形描画
-│   ├── SpriteStackRenderer.ts  # InstancedMesh 積層描画 + FBO アウトラインパス
-│   ├── DecalParticlePool.ts    # リングバッファ（GCゼロ）デカール・VFX
-│   └── AudioEngine.ts          # Web Audio API 空間音響・エンジンピッチ変調・ラジオ
-├── game/
-│   ├── WorldState.ts           # ECS / TypedArray ベースのエンティティ管理・非ロード周回NPC抽象運行
-│   ├── GameRandom.ts           # ワールドごとのシード付き乱数（ロジックは Math.random を使わない）
-│   ├── config/                 # ゲームパラメータの型付き定数（data/*.json をビルド時 import して変換）
-│   ├── data/                   # assets_src から集約したパラメータ JSON（npm run assets:data で生成・git 管理外）
-│   ├── rules/                  # Frag / Points / Tag 勝利判定・スコアリング
-│   ├── entities/               # Player, Vehicle, Projectile, Pickup, Train
-│   └── ai/                     # 市民・警察・AI Bot プレイヤーロジック
-├── map/
-│   ├── RegionStreamer.ts       # 常駐データ(global-graph/chunk-summaries) + 4x4リージョンLRUストリーミング
-│   ├── RoadNavigation.ts       # ベクターグラフ進行度 t ベース車両AI・レーン追従
-│   ├── SeeThroughShader.ts     # 建物・高架の手前を Bayer ディザで透かす See-Through（v3 ワールド・旧タイル描画共通）
-│   └── V3PreviewRunner.ts      # 実ゲームプレビュー (?preview=1) 起動。カメラリグは main.ts から注入（map→engine 依存禁止のため）
-├── net/
-│   ├── RoomSignaling.ts        # Trystero (Nostrリレー) ルームID共有・hashchange監視
-│   ├── LobbyState.ts           # ロビー設定同期・定員・名前変更・参照モード制御
-│   ├── BinaryProtocol.ts       # バイナリパケット圧縮・AOIカリング
-│   ├── SeedSync.ts             # 試合シード配信パケット（match_seed）
-│   ├── ReplayRecorder.ts       # リプレイ記録（観戦ゲストと同じ受信パケットを時刻付きでメモリへ）
-│   ├── ReplayFile.ts           # リプレイファイル（gzip JSON）の書き出し・読み込み検証
-│   ├── ReplayPlayer.ts         # リプレイ再生（擬似チャネルへ時刻順にパケットを流す）
-│   └── PeerSync.ts             # ホスト権威同期・スナップショット補間・WorldSync
-├── input/
-│   ├── InputManager.ts         # 統一入力抽象化（Keyboard/Mouse/Gamepad/Touch）
-│   └── TouchOverlay.ts         # モバイル仮想スティック・コンテキストボタン
-└── ui/
-    ├── PreviewCameraModeSelect.ts # プレビューのカメラモード選択 UI（実ゲームプレビュー/エディタ3D簡易プレビュー）
-    ├── screens/                # Title, Lobby, Join, Result, Settings
-    └── hud/                    # HUD（HP, スコア, 武器, 方向矢印, ログ）
-
-editor/                         # 【マップエディタ】完全ローカル静的Webアプリ
-├── main.ts                     # 2D簡易編集(60fps) / 3D簡易プレビュー(3x3) / Linterパネル
-├── EditorPreviewCamera.ts      # 3D簡易プレビュー用カメラリグ生成・オンデマンド描画用の即時姿勢反映
-├── io/                         # File System Access API / ZIP・JSONフォールバック / IndexedDB自動ドラフト
-└── bridge/                     # 別タブ実ゲームプレビュー送信 (IndexedDB / BroadcastChannel)
-
-scripts/                        # 【TypeScript 変換 CLI 群】npm run から単体/一括実行
-├── generate_assets.mjs         # assets_src/<category>/<id>/ からスプライト・UIアイコン・台帳を生成 (assets:generate)
-├── build_game_data.mjs         # ゲームパラメータ JSON を src/game/data へ集約 (assets:data)
-├── export_blueprints.mjs       # blueprint の絵を assets_src へ書き出す (assets:export-blueprints)
-├── build_assets.ts             # 外部3Dモデル正規化・基礎スカート・asset-manifest.json出力 (build:assets)
-├── import_map.ts               # OSM/DEM 抽出・圧縮投影・エディタJSON出力 (import:map)
-├── lint_map.ts                 # マップ静的検証 (lint:map)
-└── build_map.ts                # リージョンバイナリ分割・常駐データ生成 (build:map)
+scripts/                        # 【変換・ビルド・検証 CLI 群】npm run から単体/一括実行
 ```
 
 ---

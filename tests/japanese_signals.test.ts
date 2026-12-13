@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { planSignalPoles, SIGNAL_HEAD_HEIGHT } from '../domain/road/signalPoles';
-import { pedestrianLampAt, vehicleLampAt } from '../domain/road/signalTiming';
-import { collectTrafficSignalJunctions } from '../domain/road/trafficSignals';
-import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
-import { SIGNAL_GLOW_GAIN, SIGNAL_VEHICLE_GLOW_RADIUS, SIGNAL_VEHICLE_GLOW_REACH } from '../domain/vfx/nightLights';
+import { planSignalPoles, SIGNAL_HEAD_HEIGHT } from '../src/domain/road/signalPoles';
+import { pedestrianLampAt, vehicleLampAt } from '../src/domain/road/signalTiming';
+import { collectTrafficSignalJunctions } from '../src/domain/road/trafficSignals';
+import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
+import { SIGNAL_GLOW_GAIN, SIGNAL_VEHICLE_GLOW_RADIUS, SIGNAL_VEHICLE_GLOW_REACH } from '../src/domain/vfx/nightLights';
 import {
   buildSignalPoleMesh,
   LAMP_GREEN,
@@ -179,7 +179,7 @@ describe('信号機の灯火（Phase 7 フィードバック）', () => {
 
 describe('信号機の灯りの光・店先の明かりの配線（visual_update_daytime_tokyo_spec §10.11・§10.12）', () => {
   it('ゲーム本体は灯りの強さを信号機の光へ渡し、シーン構築は通り沿いの配置を店先の明かりへ渡す', () => {
-    const game = fs.readFileSync('src/app/GameApp.ts', 'utf8');
+    const game = fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8');
     expect(game).toContain('this.signalLights?.setGlowStrength(this.nightStrength)');
     const builder = fs.readFileSync('src/map/V3SceneBuilder.ts', 'utf8');
     expect(builder).toMatch(/shopFront: \{ awnings: front\.awnings, entrances: front\.entrances, underAwnings: /);

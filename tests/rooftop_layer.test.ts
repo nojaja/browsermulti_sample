@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
+import type { ProceduralBuildingDescriptor } from '../src/domain/placement/proceduralStructures';
 import {
   aviationLightPositions,
   ROOFTOP_SHADOW_OPACITY,
   type RooftopShadow,
   roofClipRect,
-} from '../domain/placement/rooftopMesh';
-import { planRooftop, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
-import { srgbHexToLinear } from '../domain/road/roadMarkings';
-import { FIXED_SUN } from '../domain/vfx/sunPath';
-import { getTimeOfDayPalette } from '../src/engine/LightingShadowSystem';
+} from '../src/domain/placement/rooftopMesh';
+import { planRooftop, type RooftopPlan, roofFinishOf } from '../src/domain/placement/rooftopPlan';
+import { srgbHexToLinear } from '../src/domain/road/roadMarkings';
+import { FIXED_SUN } from '../src/domain/vfx/sunPath';
+import { getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 import {
   AVIATION_BLINK_ON_SEC,
   AVIATION_BLINK_PERIOD_SEC,

@@ -1,6 +1,6 @@
 ﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { FpsGraphOverlay, FpsTracker } from '../src/ui/FpsMonitor';
+import { FpsGraphOverlay, FpsTracker } from '../src/game-app/ui/FpsMonitor';
 
 const OVERLAY_SELECTOR = '[data-fps-overlay]';
 

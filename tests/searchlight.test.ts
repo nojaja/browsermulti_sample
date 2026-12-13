@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SEARCHLIGHT_RADIUS, SEARCHLIGHT_WANDER, searchlightOffset } from '../domain/vfx/nightLights';
-import { SearchlightRenderer } from '../src/engine/SearchlightRenderer';
+import { SEARCHLIGHT_RADIUS, SEARCHLIGHT_WANDER, searchlightOffset } from '../src/domain/vfx/nightLights';
+import { SearchlightRenderer } from '../src/game-app/engine/lighting/SearchlightRenderer';
 
 describe('警察ヘリのサーチライト（visual_update_daytime_tokyo_spec §10.5）', () => {
   it('地面の円と薄い光の柱の 2 枚だけ（加算合成・深度を書かない）で、ヘリ本体は描かない', () => {

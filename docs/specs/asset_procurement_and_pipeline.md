@@ -61,7 +61,7 @@
 
 ### 2.4 ソース管理とビルドパイプライン
 
-スプライトのソースとゲームパラメータは `assets_src/` でリソースごとに管理し、ビルドで `public/assets/`（描画用）と `src/game/data/`（ゲームパラメータ）へ出力する。`assets_src/` の 4 面図・JSON は git 管理し、`public/assets/`・`src/game/data/{vehicles,weapons,game,npc}.json` は生成物として管理外とする。
+スプライトのソースとゲームパラメータは `assets_src/` でリソースごとに管理し、ビルドで `public/assets/`（描画用）と `src/game-app/game/data/`（ゲームパラメータ）へ出力する。`assets_src/` の 4 面図・JSON は git 管理し、`public/assets/`・`src/game-app/game/data/{vehicles,weapons,game,npc}.json` は生成物として管理外とする。
 
 | ソース | 内容 |
 | :--- | :--- |
@@ -87,7 +87,7 @@
 
 | 項目 | 内容 |
 | :--- | :--- |
-| `track` | 曲の音声アセットキー `bgm/<assets_src/bgm の mp3 のファイル名（小文字）>`。mp3 は `assets:bgm` で `.ogg` へ変換し、`src/engine/audioConfig.ts` の `AUDIO_ASSET_PATHS` に登録する。 |
+| `track` | 曲の音声アセットキー `bgm/<assets_src/bgm の mp3 のファイル名（小文字）>`。mp3 は `assets:bgm` で `.ogg` へ変換し、`src/game-app/engine/audio/audioConfig.ts` の `AUDIO_ASSET_PATHS` に登録する。 |
 | `when` | 流すタイミング。`always`（常時）/ `siren`（サイレン作動中）/ `driven`（運転者がいるとき）。爆発した車両は流さない。 |
 | `volume` | 基礎音量（0〜1。基準距離以内の音量）。 |
 | `refDistance` | 基準距離 [m]。ここまでは基礎音量のまま。 |
@@ -119,7 +119,7 @@
 * 結果は atlas メタの `lights` に、`{ head, tail, siren }` の配列で出力する。
   * 各灯の値は描画枠に対する割合で、中心 `{ forward: 前 +0.5〜後 -0.5, right: 右 +0.5〜左 -0.5, up: 接地 0〜上端 1 }` と大きさ `{ length, width, height }` を持つ。
   * 回転灯には点灯パターン `pattern: 'flash' | 'rotate'` が付く。
-  * ゲームはこれに表示サイズを掛けて置く（`src/engine/VehicleLights.ts`）。
+  * ゲームはこれに表示サイズを掛けて置く（`src/game-app/engine/lighting/VehicleLights.ts`）。
 
 npm スクリプト:
 
@@ -128,7 +128,7 @@ npm スクリプト:
 | `assets:generate` | スプライト（`assets_src/<category>/<id>/`）・人物パーツ差分・効果音・地形テクスチャ・VFX・アトラスメタ・台帳を生成（旧名 `assets:build`）。 |
 | `assets:bgm` | `assets_src/bgm/*.mp3` を基準曲のラウドネスへ揃えて `.ogg` 化（旧名 `build:bgm`）。 |
 | `assets:models` | Kenney ZIP の GLB をキット別サブディレクトリ `models/<kit>/` とテクスチャ `models/<kit>/Textures/` へ出力し `asset-manifest.json` を生成。参照されない古いモデルは削除する（旧名 `build:assets`）。 |
-| `assets:data` | ゲームパラメータを `src/game/data/*.json` へ集約（`dev` / `build` / `type-check` の前とテスト開始時に自動実行）。ゲームはビルド時に import する。 |
+| `assets:data` | ゲームパラメータを `src/game-app/game/data/*.json` へ集約（`dev` / `build` / `type-check` の前とテスト開始時に自動実行）。ゲームはビルド時に import する。 |
 | `assets:export-blueprints` | `scripts/blueprints/*.mjs` で描いた絵を `assets_src/<category>/<id>/` へ書き出す（`sprite` 欄のみ更新し、他の欄は保持）。 |
 | `assets:all` | `generate` → `bgm` → `models` → `data` を順に実行（`bgm` は MusMus 取得済みの基準曲が必要）。 |
 
@@ -240,7 +240,7 @@ npm スクリプト:
 * **カーラジオ採用楽曲（MusMus）**:
   * CH1〜CH3 として **MusMus** の **「キラキラ」**、**「サマータイム・アクセル」**、**「キュリオシティ」** を採用し、車両乗車時にランダム選局で再生開始（乗車中は `1`/`2`/`3` キーまたは `R` で切り替え）。
 * **カーラジオ追加曲（`assets_src/bgm/*.mp3`）**:
-  * CH4〜CH9 は `assets_src/bgm/` の mp3（Full Throttle・Keys to an Empty Hallway・Midnight Velocity・No Return On This Flight・Warehouse Pressure・Catch The Fire）を `assets:bgm` で基準曲と同じラウドネスの `.ogg` へ変換し、`src/engine/audioConfig.ts` の `RADIO_STATIONS` と `AUDIO_ASSET_PATHS` に登録する。曲を追加したら同じ 2 か所に登録する。
+  * CH4〜CH9 は `assets_src/bgm/` の mp3（Full Throttle・Keys to an Empty Hallway・Midnight Velocity・No Return On This Flight・Warehouse Pressure・Catch The Fire）を `assets:bgm` で基準曲と同じラウドネスの `.ogg` へ変換し、`src/game-app/engine/audio/audioConfig.ts` の `RADIO_STATIONS` と `AUDIO_ASSET_PATHS` に登録する。曲を追加したら同じ 2 か所に登録する。
 * **遅延読み込み**: ラジオ曲と車両 BGM（タイトル BGM 以外の `bgm/*`）は容量が大きいため起動時には読み込まない。選局したとき（車両 BGM は聞こえる距離に入ったとき）に取得を始め、読み込むまではラジオはラジオノイズ（`sfx/radio_static` をバンドパスで絞ったループ）を流し、車両 BGM は無音とする。取得できなかった局は簡易メロディ（プロシージャル再生）にする。効果音とタイトル BGM は起動時に読み込む。
 * **国内フリー BGM サイト**:
   * **DOVA-SYNDROME**、**MusMus**、**甘茶の音楽工房**、**魔王魂**、**BGMer** 等から、ラジオ局ごとのジャンル（シティポップ／シンセウェーブ、ヒップホップ、ロック、エレクトロ等）に分けて収集。

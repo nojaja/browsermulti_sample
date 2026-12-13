@@ -1,5 +1,5 @@
-import { resolveRoadLayout } from '../../domain/road/roadLayout';
-import type { MapEdge, MapNode } from '../../domain/schema/mapSchema';
+import { resolveRoadLayout } from '../../src/domain/road/roadLayout';
+import type { MapEdge, MapNode } from '../../src/domain/schema/mapSchema';
 
 /**
  * 浅角度の L 字曲げ（road_geometry_and_junction_spec §4.3）は、元グラフの理想形状から意図的に外れる。

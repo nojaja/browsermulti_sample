@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CameraController } from '../src/engine/CameraController';
+import { CameraController } from '../src/game-app/engine/camera/CameraController';
 import {
   attachSeeThroughShader,
   computePlayerScreenState,

@@ -6,12 +6,12 @@ import {
   buildTerrainChunkMeshVertices,
   getProjectTerrainSurface,
   precomputeMapProject,
-} from '../../domain/index';
-import { FlamethrowerVfx } from '../../src/engine/FlamethrowerVfx';
-import { LightningRenderer } from '../../src/engine/LightningBolt';
-import { RocketTrailVfx } from '../../src/engine/RocketTrailVfx';
-import { SpriteStackRenderer } from '../../src/engine/SpriteStackRenderer';
-import { WorldState } from '../../src/game/WorldState';
+} from '../../src/domain/index';
+import { FlamethrowerVfx } from '../../src/game-app/engine/vfx/FlamethrowerVfx';
+import { LightningRenderer } from '../../src/game-app/engine/vfx/LightningBolt';
+import { RocketTrailVfx } from '../../src/game-app/engine/vfx/RocketTrailVfx';
+import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../src/map/V3SceneBuilder';
 import { PERF_CULLING_TEST_MAP, PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';

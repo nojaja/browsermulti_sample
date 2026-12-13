@@ -8,9 +8,9 @@ import {
   DUAL_SW,
   dualGridWaterSdf,
   resolveDualGridShoreSegments,
-} from '../../domain/placement/dualGridWater';
-import { buildProceduralEnvironment } from '../../domain/placement/proceduralStructures';
-import type { MapProject } from '../../domain/schema/mapSchema';
+} from '../../src/domain/placement/dualGridWater';
+import { buildProceduralEnvironment } from '../../src/domain/placement/proceduralStructures';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { buildDualGridWaterMeshes, DUAL_GRID_SDF_GLSL } from '../../src/map/WaterSurfaceBuilder';
 
 /**

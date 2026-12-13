@@ -1,8 +1,8 @@
-import { buildProjectTerrainSurface } from '../../domain/road/roadCorridor';
-import { buildRoadNetworkGeometry, type ProceduralRoadMeshData } from '../../domain/road/roadNetwork';
-import { CHUNK_METERS, type MapEdge, type MapNode, type MapProject } from '../../domain/schema/mapSchema';
-import { buildTerrainChunkMeshVertices } from '../../domain/terrain/terrain';
-import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
+import { buildProjectTerrainSurface } from '../../src/domain/road/roadCorridor';
+import { buildRoadNetworkGeometry, type ProceduralRoadMeshData } from '../../src/domain/road/roadNetwork';
+import { CHUNK_METERS, type MapEdge, type MapNode, type MapProject } from '../../src/domain/schema/mapSchema';
+import { buildTerrainChunkMeshVertices } from '../../src/domain/terrain/terrain';
+import type { TerrainSurface } from '../../src/domain/terrain/terrainSurface';
 import { pickCase } from '../road_patterns/roadPatternFixture';
 import { idealEdgesWithBends } from '../road_patterns/roadPatternIdeal';
 import { type Bounds, measureRoadPattern } from '../road_patterns/roadPatternMetrics';

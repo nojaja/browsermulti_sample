@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine, RADIO_STATIONS } from '../src/engine/AudioEngine';
-import { AUDIO_ASSET_PATHS, isLazyAudioKey } from '../src/engine/audioConfig';
-import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../src/engine/VehicleMusic';
-import { parseVehicleSpecs, VEHICLES } from '../src/game/config/gameConfig';
-import type { VehicleMusicSpec } from '../src/game/GameTypes';
+import { AudioEngine, RADIO_STATIONS } from '../src/game-app/engine/audio/AudioEngine';
+import { AUDIO_ASSET_PATHS, isLazyAudioKey } from '../src/game-app/engine/audio/audioConfig';
+import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../src/game-app/engine/audio/VehicleMusic';
+import { parseVehicleSpecs, VEHICLES } from '../src/game-app/game/config/gameConfig';
+import type { VehicleMusicSpec } from '../src/game-app/game/GameTypes';
 import { type FakeAudio, flushPromises, installFakeAudio } from './helpers/fakeAudio';
 
 /** ラジオ選局ノイズのアセット URL */

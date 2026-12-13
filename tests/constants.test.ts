@@ -6,7 +6,7 @@ import {
   WANTED_LEVELS,
   WEAPONS,
   type WeaponId,
-} from '../src/game/constants';
+} from '../src/game-app/game/constants';
 
 describe('マスターデータ仕様 (master_game_spec.md)', () => {
   it('プレイヤー基本パラメータが仕様通り定義されている', () => {

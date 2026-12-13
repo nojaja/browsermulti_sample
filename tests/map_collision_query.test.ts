@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PLAYER_VISIBILITY_RADIUS } from '../src/game/constants';
-import { MapCollisionQuery } from '../src/game/systems/MapCollisionQuery';
+import { PLAYER_VISIBILITY_RADIUS } from '../src/game-app/game/constants';
+import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
 import { type CityMapData, TileType } from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

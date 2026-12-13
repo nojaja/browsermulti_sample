@@ -16,7 +16,7 @@
 | :--- | :--- |
 | パラメータ | 起動 URL のクエリ `?hidden=1`（例: `https://<host>/?hidden=1`、招待 URL と併用する場合は `https://<host>/?hidden=1#room=<ROOM_ID>`） |
 | 判定 | `hidden` の値が `1` / `true` / `on`（大文字小文字を区別しない）のときだけ有効。未指定・その他の値は無効 |
-| 判定関数 | `src/app/HiddenMode.ts` の `isHiddenModeEnabled(search)`（`location.search` 相当の文字列を受け取る純関数） |
+| 判定関数 | `src/game-app/app/HiddenMode.ts` の `isHiddenModeEnabled(search)`（`location.search` 相当の文字列を受け取る純関数） |
 | 影響範囲 | 起動した端末だけ。ゲストへは隠しモードであることも、記録設定も送らない |
 
 ---
@@ -43,7 +43,7 @@
 
 * 特定のゲストだけに送るもの（`HUD_NOTICE` の `pickup` / `vehicle`、ロビー関連、入力パケット）は記録しない。
 * 時刻はホストのシミュレーション時刻（ティック数 × 1/60 秒、ミリ秒）とする。ソロ扱いのポーズ中にシミュレーションが止まった時間は記録に含めない。
-* 記録はメモリ上に蓄える（`src/net/ReplayRecorder.ts`）。状態パケットの合計が上限（既定 256 MiB）を超えたら以後の記録をやめ、途中までのリプレイとして扱う（`truncated: true`）。
+* 記録はメモリ上に蓄える（`src/game-app/net/ReplayRecorder.ts`）。状態パケットの合計が上限（既定 256 MiB）を超えたら以後の記録をやめ、途中までのリプレイとして扱う（`truncated: true`）。
 
 ### 2.3 ダウンロードと破棄
 
@@ -54,7 +54,7 @@
 ### 2.4 リプレイファイル形式
 
 * ファイル名: `tct-replay-YYYYMMDD-HHMMSS.tctreplay`（記録終了時のローカル時刻）
-* 中身: 次の JSON を UTF-8 にして gzip 圧縮したもの（`src/net/ReplayFile.ts`）
+* 中身: 次の JSON を UTF-8 にして gzip 圧縮したもの（`src/game-app/net/ReplayFile.ts`）
 
 ```jsonc
 {
@@ -85,7 +85,7 @@
 ### 3.2 再生の仕組み
 
 * 再生は **参照モードの観戦ゲスト** として行う（`isGuest = true`・`isSpectator = true`）。WebRTC は使わず、リプレイ用の擬似チャネル（`readyState: 'open'`、送信は捨てる）をゲストの受信処理（`MatchNetBridge.setupGuestReceivers`）へ渡す。
-* `src/net/ReplayPlayer.ts` が記録フレームを時刻順に擬似チャネルの `onmessage` へ流す。
+* `src/game-app/net/ReplayPlayer.ts` が記録フレームを時刻順に擬似チャネルの `onmessage` へ流す。
   1. 開始時、`match_start` までのフレームを即座に流す（シード → 試合設定 → ゲスト試合開始と同じ読み込み）。
   2. ゲームループが動き出してから、毎フレームの経過時間だけ再生時刻を進め、時刻が来たフレームを流す。ポーズ中は進めない。
 * 観戦者と同じく、十字キーで表示する参加者を切り替えられる。

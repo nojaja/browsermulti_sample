@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NpcPedestrianActor, PlayerActor } from '../src/game/CharacterActor';
-import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory } from '../src/game/constants';
-import type { NpcDriverAI, NpcPedRole } from '../src/game/npc/NpcTypes';
-import { hasLineOfSightInMap, isRestrictedRoadArea, PoliceDispatchSystem } from '../src/game/npc/PoliceDispatchSystem';
-import { KillCause } from '../src/game/rules/GameRules';
-import { StandardVehicle, type VehicleActor } from '../src/game/VehicleActor';
-import type { INpcVehicleManager, IWorldState } from '../src/game/WorldTypes';
+import { NpcPedestrianActor, PlayerActor } from '../src/game-app/game/CharacterActor';
+import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory } from '../src/game-app/game/constants';
+import type { NpcDriverAI, NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
+import { hasLineOfSightInMap, isRestrictedRoadArea, PoliceDispatchSystem } from '../src/game-app/game/npc/PoliceDispatchSystem';
+import { KillCause } from '../src/game-app/game/rules/GameRules';
+import { StandardVehicle, type VehicleActor } from '../src/game-app/game/VehicleActor';
+import type { INpcVehicleManager, IWorldState } from '../src/game-app/game/WorldTypes';
 import { type CityMapData, ROAD_ARROW_RIGHT, TileType } from '../src/map/MapData';
 
 /**

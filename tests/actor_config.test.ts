@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getActorRoleConfig } from '../src/game/config/actorConfig';
+import { getActorRoleConfig } from '../src/game-app/game/config/actorConfig';
 
 describe('getActorRoleConfig', () => {
   it.each([

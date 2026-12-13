@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { MapEdge, MapProject } from '../../domain/schema/mapSchema';
+import type { MapEdge, MapProject } from '../../src/domain/schema/mapSchema';
 import { TileType } from '../../src/map/MapTypes';
 import {
   AbstractNpcRunner,

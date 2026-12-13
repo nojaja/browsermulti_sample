@@ -2,14 +2,14 @@
 
 ## 1. 変更概要と設計判断
 
-1. **共通基底クラス `WorldActor` の新設 (`src/game/WorldActor.ts`)**
+1. **共通基底クラス `WorldActor` の新設 (`src/game-app/game/WorldActor.ts`)**
    - `CharacterActor`（徒歩アクター）と `VehicleActor`（車両アクター）に共通する識別子（`id`, `numericId`）、空間・運動状態（`x, y, z, vx, vy, vz, angle`）、耐久・攻撃者追跡（`hp, maxHp, lastDamageBy`）、燃焼状態（`onFire, fireTimer`）を `abstract class WorldActor` に集約する。
    - 共通メソッドとして `abstract get isAlive(): boolean`、`applyDamage(amount, attackerId)`、`stepZGravity(dt, groundZ)`、`isWaterSubmerged(groundZ, isWaterTile)`、`extinguish()` を提供する。
    - 軽量データ構造（`PickupEntity`, `ProjectileEntity`, `HazardEntity`, `FireZone`）はメモリ効率およびシリアライズ負荷維持のため `WorldActor` 継承対象外とする。
 
-2. **車両基底クラス `VehicleActor` と 5 分類サブクラス (`src/game/VehicleActor.ts`)**
+2. **車両基底クラス `VehicleActor` と 5 分類サブクラス (`src/game-app/game/VehicleActor.ts`)**
    - 従来の `VehicleEntity` インターフェースおよびプレーンオブジェクト生成を廃止し、`abstract class VehicleActor extends WorldActor` へ一括移行する（フェールバックや互換レイヤーは残さない）。
-   - 全 21 カテゴリ（`src/game/data/vehicles.json`）を振る舞いと固有責務に基づき以下の 5 サブクラスへ分類する：
+   - 全 21 カテゴリ（`src/game-app/game/data/vehicles.json`）を振る舞いと固有責務に基づき以下の 5 サブクラスへ分類する：
      - **`StandardVehicle`**: `compact`, `sedan`, `sports`, `truck`, `tv_van`, `hansya_car`, `adtruck`, `kei_truck`, `postvan`
      - **`TransitVehicle`（旅客・道路運送車両）**: `bus`, `taxi`（`passengersCount`, `taxiFareTimer` を保持）
      - **`EmergencyVehicle`（緊急・サイレン車両）**: `police`, `agent_car`, `ambulance`, `firetruck`（`sirenActive`, `isPoliceNpc`, `policeTargetId`, `isRoadblock`, `isAnchorPinning` 等を保持）
@@ -17,7 +17,7 @@
      - **`RailVehicle`（軌道車両）**: `train`（旧 `TrainState` を統合。`active`, `waypointIndex`, `speed`, `stationPhase`, `stationTimer`, `currentStationId` を保持し、ダメージ無効・通常道路物理スキップ）
    - 運行 AI（`aiDriver?: NpcDriverAI`）および車載武装（`vehicleWeapon`）は車種と直交するため、継承ではなくコンポジションとして維持する。
 
-3. **`VehiclePool` リソースプールの導入 (`src/game/VehiclePool.ts`)**
+3. **`VehiclePool` リソースプールの導入 (`src/game-app/game/VehiclePool.ts`)**
    - マップのバイオーム定義（`spec.biomes`）および上限設定（交通 NPC 上限・警察展開上限・初期配置車両・列車）から最大同時存在数を算出し、サブクラス別バケットにインスタンスを事前生成して使いまわす。
    - `WorldState.spawnVehicle` はプールから `acquire` + `reset` を行い、デスポーン・残骸消滅時は `release` でプールへ返却する。
    - `PeerSync.ts` でクライアント側がスナップショットから車両を同期する際、同一サブクラス内のカテゴリ変化は `resetCategory` で再利用し、別サブクラスへの変化時は旧インスタンスを `release` して新サブクラスをプールから `acquire` して差し替える。

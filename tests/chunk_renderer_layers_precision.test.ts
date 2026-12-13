@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { ChunkRenderer } from '../src/engine/ChunkRenderer';
-import { computeBuildingLidShading, getTimeOfDayPalette } from '../src/engine/LightingShadowSystem';
-import { TerrainAssets } from '../src/engine/TerrainAssets';
+import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
+import { computeBuildingLidShading, getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
+import { TerrainAssets } from '../src/game-app/engine/world/TerrainAssets';
 import {
   createSeeThroughUniforms,
   type SeeThroughState,

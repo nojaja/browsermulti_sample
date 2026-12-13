@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { VEHICLES } from '../src/game/constants';
-import { InputAction } from '../src/input/InputManager';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapTypes';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

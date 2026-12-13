@@ -4,38 +4,54 @@
 
 ---
 
-## 1. 4実行単位分離とディレクトリ構成
+## 1. モジュール分離とディレクトリ構成
 
-本プロジェクトは **「共通ドメインロジック」「ゲーム本体 兼 実ゲームプレビュー」「マップエディタ」「TypeScript 変換 CLI 群」** の 4 実行単位を明確に分離し、プレビューと本番の差異をゼロにするため `domain/` を単一ソースとしている。
+本プロジェクトは **「共通ドメインロジック」「マップ構築・描画基盤」「共通描画・プレビューUI」「マップエディタ」「ゲーム本体 兼 実ゲームプレビュー」「変換・ビルド・検証 CLI 群」** の責務を明確に分離し、すべてのフロントエンド・ドメインコードを `src/` 配下に集約して単一の品質ゲート（`npm run qa`）で検証している。
 
 ```text
-domain/                         # 【共通ドメインロジック】DOM / Node.js API 非依存・単一ソース
-├── schema/                     # プロジェクトJSON・asset-manifest.json・リージョンバイナリ型定義
-├── math/                       # 決定論的PRNG (Mulberry32) / Rendezvous Hashing / スプライン展開
-├── road/                       # 中心線評価・4レイヤー道路断面展開・交差点トリム・信号機生成・地形密着
-├── terrain/                    # 25m地形表面（TerrainSurface 双線形）・サブ格子メッシュ・崖スロープ化
-└── placement/                  # 多角形ゾーニング・10mマルチブロック衝突・プロシージャル建物/環境生成
-
-src/                            # 【ゲーム本体 兼 実ゲームプレビュー】
-├── main.ts                     # エントリポイント（本番 / ?preview=1 実ゲームプレビュー切替）
-├── app/                        # GameApp, PreviewBridge, DebugSeed, HiddenMode, StorageService
-├── engine/                     # Loop(60Hz), PhysicsWorld(Rapier2D), CameraController, PreviewCameraRig,
-│                               # ChunkRenderer, SpriteStackRenderer, DecalParticlePool, AudioEngine
-├── game/                       # WorldState, WorldActor/VehicleActor/VehiclePool, GameRandom,
-│                               # config/, data/(生成JSON), rules/, systems/(combat/vehicle), npc/
-├── map/                        # RegionStreamer, RoadNavigation, SeeThroughShader, V3SceneBuilder, V3PreviewRunner
-├── net/                        # RoomSignaling(Trystero), LobbyState, BinaryProtocol, PeerSync,
-│                               # SeedSync, ReplayRecorder, ReplayFile, ReplayPlayer
-├── input/                      # InputManager(統一入力 PlayerInputState), TouchOverlay
-└── ui/                         # 画面群(Title/Lobby/Join/Result/Settings), HUD, PreviewCameraModeSelect
-
-editor/                         # 【マップエディタ】完全ローカル静的Webアプリ
-├── main.ts                     # ナビゲーションドロワー（メタ情報 / 2D編集 / 3D簡易プレビュー / Linter）
-├── Editor2DRenderer.ts         # 2Dベクター描画
-├── SelectionDetailPanel.ts     # 選択要素プロパティ編集パネル
-├── EditorPreviewCamera.ts      # 3D簡易プレビュー用カメラ制御
-├── io/                         # File System Access API / ZIP・JSONフォールバック / IndexedDB自動ドラフト
-└── bridge/                     # 別タブ実ゲームプレビュー送信 (IndexedDB / BroadcastChannel)
+src/
+├── domain/                     # 【共通ドメインロジック】DOM / Node.js / Three.js 非依存・単一ソース
+│   ├── schema/                 # プロジェクトJSON・asset-manifest.json・リージョンバイナリ型定義
+│   ├── math/                   # 決定論的PRNG (Mulberry32) / Rendezvous Hashing / スプライン展開
+│   ├── road/                   # 中心線評価・4レイヤー道路断面展開・交差点トリム・信号機生成・地形密着
+│   ├── terrain/                # 25m地形表面（TerrainSurface 双線形）・サブ格子メッシュ・崖スロープ化
+│   ├── placement/              # 多角形ゾーニング・10mマルチブロック衝突・プロシージャル建物/環境生成
+│   ├── props/                  # 吹き飛ばせる配置物定義
+│   ├── rail/                   # 環状列車・駅配置
+│   └── vfx/                    # 昼夜サイクル・太陽軌道・夜間点灯・鳥スケジュール等の純粋計算
+│
+├── map/                        # 【マップ構築・描画基盤】Three.js 依存・game 非依存
+│   ├── compiler/               # v3 マップコンパイラ
+│   ├── V3SceneBuilder.ts       # 共通 v3 シーンビルダー
+│   ├── RooftopLayer.ts         # 屋上・航空障害灯レイヤー
+│   ├── DayTimeSlider.ts        # 時刻スライダー UI
+│   ├── SeeThroughShader.ts     # See-Through シェーダ
+│   └── ...                     # 道路・建物・水域・影・ライティング等のプロシージャルメッシュ群
+│
+├── shared/                     # 【共通描画・プレビュー基盤】game-app と editor が共有
+│   ├── DaylightScene.ts        # 昼夜ライティング・トーンマッピングセットアップ
+│   ├── PostFxPipeline.ts       # ブルーム・カラーグレーディング等のポストエフェクト
+│   ├── CameraPose.ts           # カメラ姿勢計算・モード定義（computeCameraPose 等）
+│   ├── PreviewCameraRig.ts     # 共通プレビューカメラリグ
+│   └── PreviewCameraModeSelect.ts # プレビューカメラモード選択 UI
+│
+├── editor/                     # 【マップエディタ】完全ローカル静的Webアプリ（editor.html）
+│   ├── main.ts                 # ナビゲーションドロワー（メタ情報 / 2D編集 / 3D簡易プレビュー / Linter）
+│   ├── Editor2DRenderer.ts     # 2Dベクター描画
+│   ├── SelectionDetailPanel.ts # 選択要素プロパティ編集パネル
+│   ├── EditorPreviewCamera.ts  # 3D簡易プレビュー用カメラ制御
+│   └── ...                     # MapEditorStore / GraphEditOps / EditorLayerController 等
+│
+└── game-app/                   # 【ゲーム本体 兼 実ゲームプレビュー】（index.html）
+    ├── main.ts                 # エントリポイント（本番 / ?preview=1 実ゲームプレビュー切替）
+    ├── app/                    # GameApp, V3PreviewRunner, PreviewBridge, DebugSeed, HiddenMode, StorageService
+    ├── engine/                 # 描画・カメラ・音響・VFX（audio/, camera/, world/, lighting/, vfx/, sprite/）
+    ├── game/                   # WorldState, WorldActor/VehicleActor/VehiclePool, GameRandom,
+    │                           # config/, data/(生成JSON), rules/, systems/(combat/vehicle), npc/
+    ├── net/                    # RoomSignaling(Trystero), LobbyState, BinaryProtocol, PeerSync,
+    │                           # SeedSync, ReplayRecorder, ReplayFile, ReplayPlayer
+    ├── input/                  # InputManager(統一入力 PlayerInputState), TouchOverlay
+    └── ui/                     # 画面群(Title/Lobby/Join/Result/Settings), HUD
 
 scripts/                        # 【変換・ビルド・検証 CLI 群】
 ├── generate_assets.mjs         # 4面図PNG→スライスシート・建物アトラス・UIアイコン生成 (assets:generate)
@@ -46,9 +62,11 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 ```
 
 ### 依存関係ルール（`dependency-cruiser` 強制）
-* `domain/` は DOM・Node.js API・`src/`・`editor/` に依存しない純粋ロジック。
-* `src/map/` から `src/engine/` への直接依存は禁止（`V3PreviewRunner` へは `main.ts` からカメラリグ等を注入する）。
-* `WorldActor.ts` → `CharacterActor.ts` / `VehicleActor.ts` → `VehiclePool.ts` → `WorldTypes.ts` の一方向依存を保ち、循環依存（`no-circular`）を禁止する。
+* `src/domain/` は DOM・Node.js API・Three.js・他すべての `src/*` に依存しない純粋ロジック。
+* `src/map/` は `src/shared/`・`src/editor/`・`src/game-app/` への依存禁止（下位の `src/domain/` のみ参照可能）。
+* `src/shared/` は `src/editor/`・`src/game-app/` への依存禁止（下位の `src/domain/`・`src/map/` のみ参照可能）。
+* `src/editor/` と `src/game-app/` の相互依存（`editor` ⇔ `game-app`）を禁止。
+* `src/game-app/` 内部では、`app` への逆依存禁止、`net` → (`ui`, `engine`) 禁止、`WorldActor.ts` → `CharacterActor.ts` / `VehicleActor.ts` → `VehiclePool.ts` → `WorldTypes.ts` の一方向依存を保ち、循環依存（`no-circular`）を禁止する。
 
 ---
 
@@ -111,7 +129,7 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 
 ## 5. エンティティ・アクター階層
 
-* `WorldActor`（`src/game/WorldActor.ts`）を共通基底とし、`CharacterActor` と `VehicleActor` が継承する。
+* `WorldActor`（`src/game-app/game/WorldActor.ts`）を共通基底とし、`CharacterActor` と `VehicleActor` が継承する。
 * `VehicleActor` は振る舞いに応じて 5 サブクラスへ分類される：
   1. `StandardVehicle`（一般・商用・スポーツ等）
   2. `TransitVehicle`（バス・タクシー）

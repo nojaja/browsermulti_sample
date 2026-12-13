@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PlayerActor } from '../src/game/CharacterActor';
-import { VEHICLES } from '../src/game/constants';
-import type { NpcDriverAI, PoliceTacticalState } from '../src/game/npc/NpcTypes';
+import { PlayerActor } from '../src/game-app/game/CharacterActor';
+import { VEHICLES } from '../src/game-app/game/constants';
+import type { NpcDriverAI, PoliceTacticalState } from '../src/game-app/game/npc/NpcTypes';
 import {
   assignPolicePursuitRoles,
   computePlayerBasis,
   computePoliceRelativeMetrics,
   evaluatePoliceTacticalStep,
   type TacticalPursuitStep,
-} from '../src/game/npc/PolicePursuitTactics';
-import { StandardVehicle, type VehicleActor } from '../src/game/VehicleActor';
-import type { IWorldState } from '../src/game/WorldTypes';
+} from '../src/game-app/game/npc/PolicePursuitTactics';
+import { StandardVehicle, type VehicleActor } from '../src/game-app/game/VehicleActor';
+import type { IWorldState } from '../src/game-app/game/WorldTypes';
 import { TileType } from '../src/map/MapData';
 
 const { lengthMeters: length, widthMeters: width } = VEHICLES.sedan;

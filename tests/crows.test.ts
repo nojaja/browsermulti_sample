@@ -6,16 +6,16 @@ import {
   collectCrowRoostCandidates,
   collectGapRoosts,
   createCrowPerchFn,
-} from '../domain/placement/crowRoosts';
-import { buildProceduralEnvironment } from '../domain/placement/proceduralStructures';
-import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../domain/placement/projectedShadow';
-import { roofTopZ } from '../domain/placement/roofRings';
-import { hasFlatRoof } from '../domain/placement/rooftopPlan';
-import { sampleSidewalkFrontage } from '../domain/placement/sidewalkFrontage';
-import { createStreetGroundFn } from '../domain/placement/streetFront';
-import { planTactilePaving } from '../domain/placement/tactilePaving';
-import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
-import { getPlayableWorldBounds } from '../domain/schema/mapSchema';
+} from '../src/domain/placement/crowRoosts';
+import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
+import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../src/domain/placement/projectedShadow';
+import { roofTopZ } from '../src/domain/placement/roofRings';
+import { hasFlatRoof } from '../src/domain/placement/rooftopPlan';
+import { sampleSidewalkFrontage } from '../src/domain/placement/sidewalkFrontage';
+import { createStreetGroundFn } from '../src/domain/placement/streetFront';
+import { planTactilePaving } from '../src/domain/placement/tactilePaving';
+import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
+import { getPlayableWorldBounds } from '../src/domain/schema/mapSchema';
 import {
   CROW_AWAY_DISTANCE,
   CROW_CRUISE_RISE,
@@ -39,7 +39,7 @@ import {
   selectCrowRoosts,
   settleCrowFlock,
   updateCrowFlock,
-} from '../domain/vfx/crows';
+} from '../src/domain/vfx/crows';
 import {
   CROW_FLOCK_COUNT,
   CROW_FRAME_GLSL,
@@ -49,7 +49,7 @@ import {
   CrowFlockRenderer,
   createCrowGeometry,
   createCrowTextureData,
-} from '../src/engine/CrowFlockRenderer';
+} from '../src/game-app/engine/world/CrowFlockRenderer';
 import { readTestMapProject } from './helpers/testMaps';
 
 /** 止まり場 2 か所（屋上と街路） */

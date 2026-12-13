@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildProceduralEnvironment } from '../../domain/index';
-import type { MapProject } from '../../domain/schema/mapSchema';
-import { buildTerrainSurface } from '../../domain/terrain/terrainSurface';
+import { buildProceduralEnvironment } from '../../src/domain/index';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
+import { buildTerrainSurface } from '../../src/domain/terrain/terrainSurface';
 import {
   type BuildingAtlasMeta,
   buildGrassClumpGroup,

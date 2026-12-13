@@ -16,7 +16,7 @@ if (typeof Minimatch.prototype.matchOne !== 'function') {
 }
 
 export default {
-  entryPoints: ['src', 'domain'],
+  entryPoints: ['src'],
   entryPointStrategy: 'expand',
   out: 'docs/typedoc-md',
   plugin: ['typedoc-plugin-markdown', './scripts/typedoc-filter-external-warnings.mjs'],

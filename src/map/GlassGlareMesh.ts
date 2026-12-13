@@ -5,10 +5,10 @@ import {
   type GlassGlareQuad,
   glassGlareCorners,
   planGlassGlare,
-} from '../../domain/placement/glassGlare';
-import type { ProceduralBuildingDescriptor } from '../../domain/placement/proceduralStructures';
-import { FIXED_SHADOW_SUN, SHADOW_GROUND_OFFSET } from '../../domain/placement/projectedShadow';
-import { MAX_SHADOW_LENGTH_PER_METER } from '../../domain/vfx/sunPath';
+} from '../domain/placement/glassGlare';
+import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
+import { FIXED_SHADOW_SUN, SHADOW_GROUND_OFFSET } from '../domain/placement/projectedShadow';
+import { MAX_SHADOW_LENGTH_PER_METER } from '../domain/vfx/sunPath';
 import { chainShaderInjection } from './ShaderChain';
 import { getSunShadowUniforms } from './SunShadow';
 import type { GroundHeightFn } from './WorldShadowBuilder';
