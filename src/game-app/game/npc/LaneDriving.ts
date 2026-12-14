@@ -96,14 +96,33 @@ export function snapToLane(
  * @returns minX 以上の先頭インデックス
  */
 export function findVehicleLowerBoundX(list: readonly VehicleActor[], minX: number): number {
-  let lo = 0;
-  let hi = list.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (list[mid].x < minX) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
+  return lowerBoundXInRange(list, minX, 0, list.length);
+}
+
+/**
+ * [lo, hi) の範囲で minX 以上の先頭インデックスを二分探索する（再帰の深さは log2(件数) 程度）。
+ * ループではなく再帰にしているのは、範囲の縮め方を誤ったときに無限ループで止まらず、
+ * 呼び出しの深さの上限で即座に失敗させるため。
+ * @param list X座標昇順の車両配列
+ * @param minX 探索下限X座標
+ * @param lo 探索範囲の先頭（含む）
+ * @param hi 探索範囲の末尾（含まない）
+ * @returns minX 以上の先頭インデックス
+ */
+function lowerBoundXInRange(list: readonly VehicleActor[], minX: number, lo: number, hi: number): number {
+  if (lo >= hi) return lo;
+  const mid = (lo + hi) >>> 1;
+  return list[mid].x < minX ? lowerBoundXInRange(list, minX, mid + 1, hi) : lowerBoundXInRange(list, minX, lo, mid);
+}
+
+/**
+ * 隣の車線（ID が無い・ネットワークに無ければ undefined）
+ * @param net 車線ネットワーク
+ * @param id 隣の車線の ID
+ * @returns 隣の車線
+ */
+function sideLane(net: LaneNetwork, id: string | null): LanePath | undefined {
+  return id ? net.paths.get(id) : undefined;
 }
 
 /** 前方の車両 */
@@ -246,13 +265,9 @@ export class LaneDriver {
    */
   private siblings(net: LaneNetwork, path: LanePath): LanePath[] {
     let first = path;
-    while (first.leftId) first = net.paths.get(first.leftId) ?? first;
+    for (let p = sideLane(net, path.leftId); p; p = sideLane(net, p.leftId)) first = p;
     const out = [first];
-    while (out[out.length - 1].rightId) {
-      const r = net.paths.get(out[out.length - 1].rightId ?? '');
-      if (!r) break;
-      out.push(r);
-    }
+    for (let p = sideLane(net, first.rightId); p; p = sideLane(net, p.rightId)) out.push(p);
     return out;
   }
 

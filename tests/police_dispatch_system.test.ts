@@ -1,92 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NpcPedestrianActor, PlayerActor } from '../src/game-app/game/CharacterActor';
-import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory } from '../src/game-app/game/constants';
-import type { NpcDriverAI, NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
-import { hasLineOfSightInMap, isRestrictedRoadArea, PoliceDispatchSystem } from '../src/game-app/game/npc/PoliceDispatchSystem';
+import { PLAYER_VISIBILITY_RADIUS } from '../src/game-app/game/constants';
+import type { NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
+import { hasLineOfSightInMap, isRestrictedRoadArea } from '../src/game-app/game/npc/PoliceDispatchSystem';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
-import { StandardVehicle, type VehicleActor } from '../src/game-app/game/VehicleActor';
-import type { INpcVehicleManager, IWorldState } from '../src/game-app/game/WorldTypes';
-import { type CityMapData, ROAD_ARROW_RIGHT, TileType } from '../src/map/MapData';
-
-/**
- * 派遣ルールのみを進めるために、地形・乱数・NPC生成の入出力を固定する。
- * @param wanted 対象の手配度
- * @returns ワールド、派遣システム、NPC生成の記録
- */
-function dispatchScene(wanted = 1) {
-  const target = new PlayerActor({ id: 'target', name: 'Target', isBot: false, colorIndex: 0, x: 60, y: 60 });
-  target.wantedLevel = wanted;
-  const vehicles = new Map<string, VehicleActor>();
-  const pedestrians: NpcPedestrianActor[] = [];
-  const map = {
-    width: 40,
-    height: 35,
-    tileSize: 4,
-    tiles: new Uint8Array(1400).fill(TileType.ROAD),
-    roadArrows: new Uint8Array(1400),
-    facilityZones: [],
-  } as unknown as CityMapData;
-  const outside = vi.fn().mockReturnValue(false);
-  const damage = vi.fn();
-  const avoidance = vi.fn().mockReturnValue(false);
-  const world = {
-    players: new Map([[target.id, target]]),
-    vehicles,
-    map,
-    elapsedSec: 0,
-    random: { next: vi.fn().mockReturnValue(0.99) },
-    rules: { config: { copsEnabled: true } },
-    laneNetwork: null,
-    isOutsideAllPlayersVisibility: outside,
-    damagePlayer: damage,
-  } as unknown as IWorldState;
-  const spawnVehicle = vi.fn<INpcVehicleManager['spawnNpcVehicle']>((category, x, y, angle, role) => {
-    const v = new StandardVehicle(category, `v${vehicles.size}`, undefined, x, y, angle);
-    v.aiDriver = { role, state: 'patrol', crewDeployed: false } as NpcDriverAI;
-    vehicles.set(v.id, v);
-    return v;
-  });
-  const spawnPed = vi.fn<INpcVehicleManager['spawnPedestrian']>((role, x, y, _gang, weaponId) => {
-    const p = new NpcPedestrianActor({ id: `ped${pedestrians.length}`, role, x, y, weaponId });
-    pedestrians.push(p);
-    return p;
-  });
-  const manager = {
-    pedestrians,
-    spawnNpcVehicle: spawnVehicle,
-    spawnPedestrian: spawnPed,
-    getEffectiveMaxSpeed: vi.fn().mockReturnValue(20),
-    trafficManager: { tryObstacleAvoidance: avoidance },
-  } as unknown as INpcVehicleManager;
-  return {
-    world,
-    map,
-    target,
-    outside,
-    damage,
-    avoidance,
-    spawnVehicle,
-    spawnPed,
-    pedestrians,
-    dispatch: new PoliceDispatchSystem(world, manager),
-  };
-}
-
-/**
- * 対象を追跡中の車両を指定位置に置く。
- * @param scene 対象シーン
- * @param category 車種
- * @param x 車両 X 座標
- * @param y 車両 Y 座標
- * @returns 追跡車両
- */
-function addPursuer(scene: ReturnType<typeof dispatchScene>, category: VehicleCategory, x: number, y: number) {
-  const vehicle = scene.spawnVehicle(category, x, y, 0, 'police');
-  vehicle.isPoliceNpc = true;
-  vehicle.policeTargetId = scene.target.id;
-  vehicle.sirenActive = true;
-  return vehicle;
-}
+import { ROAD_ARROW_RIGHT, TileType } from '../src/map/MapData';
+import { addPursuer, dispatchScene } from './helpers/policeDispatchScene';
 
 describe('警察派遣の地形判定', () => {
   it.each([
@@ -409,6 +327,7 @@ describe('ロードブロックの車線と防衛人員', () => {
     { obstruction: 'median', weapons: ['silenced_smg'] },
     { obstruction: 'tunnel', weapons: ['shotgun'] },
     { obstruction: 'park', weapons: ['silenced_smg'] },
+    { obstruction: 'shoulder', weapons: ['shotgun', 'silenced_smg'] },
   ])('$obstruction の配置制限を守り、同じ手配段階では再配備しない', ({ obstruction, weapons }) => {
     const { dispatch, map, target, outside, pedestrians, world, spawnVehicle } = dispatchScene(5);
     map.tiles.fill(TileType.PARK);
@@ -418,6 +337,7 @@ describe('ロードブロックの車線と防衛人員', () => {
       map.tiles[ty * 40 + 24] = TileType.SIDEWALK;
     }
     if (obstruction === 'park') map.tiles[14 * 40 + 24] = TileType.PARK;
+    if (obstruction === 'shoulder') map.tiles[14 * 40 + 24] = TileType.ROAD;
     if (obstruction === 'median') {
       map.medianTiles = new Uint8Array(1400);
       map.medianTiles[14 * 40 + 24] = 1;

@@ -117,6 +117,16 @@ const TRAFFIC_RANDOM_SALT = 0x5bd1e995;
 type CollidableActorSlot = { ref: { x: number; y: number }; radius: number; z: number; id: string };
 
 /**
+ * 衝突解決対象スロットを X 座標昇順に並べる比較関数（毎フレームのクロージャ生成を避けるためモジュールに置く）。
+ * @param a 比較対象A
+ * @param b 比較対象B
+ * @returns a が左なら負、右なら正
+ */
+function compareActorSlotX(a: CollidableActorSlot, b: CollidableActorSlot): number {
+  return a.ref.x - b.ref.x;
+}
+
+/**
  * ゲーム全体の権威状態（各専門システムを統括するファサード）
  */
 export class WorldState implements IWorldState {
@@ -704,16 +714,27 @@ export class WorldState implements IWorldState {
     p.angle += input.moveX * 4.2 * dt;
     const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
     const directionalSpeed = forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65;
+    // 接地中、または空中でも前後入力がある場合は入力どおりの速度。空中で入力が無ければ現在の水平速さを保って向きだけ変える
+    const keepAirSpeed = !isGrounded && forwardInput === 0;
+    const speed = keepAirSpeed ? Math.hypot(p.vx, p.vy) : forwardInput * directionalSpeed;
+    this.setHeadingVelocity(p, speed);
+  }
 
-    if (isGrounded) {
-      p.vx = Math.cos(p.angle) * forwardInput * directionalSpeed;
-      p.vy = Math.sin(p.angle) * forwardInput * directionalSpeed;
+  /**
+   * 向いている方向へ指定の速さの水平速度を設定する。
+   * 速さ 0 は向きに依らず静止として確定し、三角関数との演算を通さない
+   * （0 による除算などで非有限の速度が生じ、衝突判定へ流れ込むのを防ぐ）。
+   * @param p 対象プレイヤー
+   * @param speed 向き方向の速さ（負なら後退）
+   */
+  private setHeadingVelocity(p: PlayerEntity, speed: number): void {
+    if (speed === 0) {
+      p.vx = 0;
+      p.vy = 0;
       return;
     }
-
-    const airSpeed = forwardInput !== 0 ? forwardInput * directionalSpeed : Math.hypot(p.vx, p.vy);
-    p.vx = Math.cos(p.angle) * airSpeed;
-    p.vy = Math.sin(p.angle) * airSpeed;
+    p.vx = Math.cos(p.angle) * speed;
+    p.vy = Math.sin(p.angle) * speed;
   }
 
   /**
@@ -1032,16 +1053,13 @@ export class WorldState implements IWorldState {
     z: number,
     id: string,
   ): number {
-    let slot = this.collidableActorsPool[count];
-    if (!slot) {
-      slot = { ref, radius, z, id };
-      this.collidableActorsPool.push(slot);
-    } else {
-      slot.ref = ref;
-      slot.radius = radius;
-      slot.z = z;
-      slot.id = id;
-    }
+    // 使用済み件数の位置にスロットが無ければ作ってプールへ置き、以後のフレームで再利用する
+    this.collidableActorsPool[count] ??= { ref, radius, z, id };
+    const slot = this.collidableActorsPool[count];
+    slot.ref = ref;
+    slot.radius = radius;
+    slot.z = z;
+    slot.id = id;
     this.collidableActorsActive.push(slot);
     return count + 1;
   }
@@ -1137,23 +1155,6 @@ export class WorldState implements IWorldState {
   }
 
   /**
-   * ほぼ整列済みのアクター配列をX座標昇順に挿入ソートする。
-   * @param actors 衝突解決対象アクター配列
-   */
-  private insertionSortActorsByX(actors: CollidableActorSlot[]): void {
-    for (let i = 1; i < actors.length; i++) {
-      const cur = actors[i];
-      const curX = cur.ref.x;
-      let j = i - 1;
-      while (j >= 0 && actors[j].ref.x > curX) {
-        actors[j + 1] = actors[j];
-        j--;
-      }
-      actors[j + 1] = cur;
-    }
-  }
-
-  /**
    * 単一アクターに対してX軸スイープ範囲内の後続アクターとの重なりを解決する。
    * @param actors X座標昇順のアクター配列
    * @param i 基準アクターのインデックス
@@ -1179,20 +1180,16 @@ export class WorldState implements IWorldState {
   /**
    * 1パス分の全アクター対重なり解決。
    * X軸スイープ法を用いて近接ペアのみを走査し重なりを押し出す。
+   * 前パスの押し出しで並びが少し崩れた配列も、組み込みソート（TimSort）がほぼ線形で並べ直す。
    * @param actors 衝突解決対象アクター配列
-   * @param isSorted すでにX座標昇順ソート済みなら true
    * @returns いずれかのペアで押し出しが発生した場合は true
    */
-  private runCollisionPass(actors: CollidableActorSlot[], isSorted: boolean): boolean {
+  private runCollisionPass(actors: CollidableActorSlot[]): boolean {
     if (actors.length <= 16) {
       return this.runCollisionPassBrute(actors);
     }
 
-    if (isSorted) {
-      this.insertionSortActorsByX(actors);
-    } else {
-      actors.sort((a, b) => a.ref.x - b.ref.x);
-    }
+    actors.sort(compareActorSlotX);
 
     let maxRadius = 0;
     for (let i = 0; i < actors.length; i++) {
@@ -1217,7 +1214,7 @@ export class WorldState implements IWorldState {
 
     const iterations = 8;
     for (let iter = 0; iter < iterations; iter++) {
-      if (!this.runCollisionPass(actors, iter > 0)) break;
+      if (!this.runCollisionPass(actors)) break;
     }
 
     // 押し出しによって車両内部に入らないよう再補正
@@ -1226,7 +1223,7 @@ export class WorldState implements IWorldState {
         this.resolveActorVehicleBlocking(actor.ref, actor.radius, actor.z);
       }
     } else {
-      actors.sort((a, b) => a.ref.x - b.ref.x);
+      actors.sort(compareActorSlotX);
       this.vehiclePhysics.resolveSortedActorsVehicleBlocking(actors);
     }
   }

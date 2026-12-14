@@ -193,7 +193,8 @@ export class PedestrianWalkAndCarTheft {
     if (!net) return undefined;
     const parent = new Map<string, string | null>([[startId, null]]);
     const queue = [startId];
-    for (let qi = 0; qi < queue.length; qi++) {
+    // 到達可能なノード数は隣接リストのノード数を超えないため、取り出し回数をその数で打ち切る（巡回の暴走防止）
+    for (let qi = 0; qi < queue.length && qi < adj.size; qi++) {
       const cur = queue[qi];
       for (const nxt of adj.get(cur) ?? []) {
         if (!parent.has(nxt)) {
@@ -222,7 +223,8 @@ export class PedestrianWalkAndCarTheft {
   ): Array<{ x: number; y: number }> | undefined {
     const route: Array<{ x: number; y: number }> = [];
     let cur: string | null | undefined = goalId;
-    while (cur) {
+    // 経路の点数は BFS 木のノード数を超えないため、その数で打ち切る（親の巡回による無限ループ防止）
+    while (cur && route.length < parent.size) {
       const node = nodes.get(cur);
       if (node) route.push({ x: node.x, y: node.y });
       cur = parent.get(cur);
@@ -362,7 +364,8 @@ export class PedestrianWalkAndCarTheft {
   ): boolean {
     if (ped.role === 'car_thief') return this.tryFindCarToSteal(ped);
     if (ped.role === 'cop') return this.tryAlertWalkingCop(ped, alivePlayers);
-    if (ped.role === 'hansya_member' && ped.hansyaId) return this.tryAlertWalkingHansya(ped, alivePlayers);
+    if (ped.role === 'hansya_member' && ped.hansyaId)
+      return this.tryAlertWalkingHansya(ped, ped.hansyaId, alivePlayers);
     if (ped.role === 'mugger') return this.tryAlertWalkingMugger(ped, alivePlayers);
     if (ped.role === 'side_by_side_walker') this.alignSideBySideWalker(ped, dt);
     return false;
@@ -423,15 +426,15 @@ export class PedestrianWalkAndCarTheft {
    * 概要: 18m以内で友好度が負のプレイヤーを視認した場合 combat 状態へ遷移する
    * 理由: 反社勢索敵ロジックを分離し複雑度を下げるため
    * @param ped - 反社勢NPC
+   * @param hansyaId - 反社勢NPCの所属勢力ID（呼び出し側で存在を確認済み）
    * @param alivePlayers - 生存プレイヤー一覧
    * @returns 交戦開始した場合は true
    */
   private tryAlertWalkingHansya(
     ped: NpcPedestrian,
+    hansyaId: string,
     alivePlayers: Array<{ id: string; x: number; y: number; invisTimer: number }>,
   ): boolean {
-    const hansyaId = ped.hansyaId;
-    if (!hansyaId) return false;
     const hostilePlayer = alivePlayers.find(
       (p) =>
         p.invisTimer <= 0 &&

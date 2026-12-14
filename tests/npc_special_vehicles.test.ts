@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { FIREFIGHTER_SCENE_STAY_SEC } from '../src/game-app/game/config/npcConfig';
 import type { TransitVehicle } from '../src/game-app/game/VehicleActor';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
@@ -376,6 +377,12 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
     const firemen = world.npcManager.pedestrians.filter((ped) => ped.role === 'firefighter');
     expect(firemen.length).toBeGreaterThanOrEqual(1);
+
+    // 滞在時間（FIREFIGHTER_SCENE_STAY_SEC）を過ぎたら消火を終えて車両へ戻り始める。
+    // ここで先に確かめると、消火が終わらない不具合を長いデスポーン待ちの前に検出できる
+    const staySteps = Math.ceil((FIREFIGHTER_SCENE_STAY_SEC + 0.5) * 60);
+    for (let i = 0; i < staySteps; i++) world.step(1 / 60);
+    expect(firemen.filter((ped) => ped.alive && ped.state === 'firefighting')).toHaveLength(0);
 
     // しばらく現場に滞在した後は再び消防車に乗り込み、画面外へ移動してデスポーンする
     for (let i = 0; i < 2400 && world.vehicles.has(ft.id); i++) world.step(1 / 60);

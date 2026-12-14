@@ -63,6 +63,41 @@ export function isRestrictedRoadArea(map: WorldState['map'], x: number, y: numbe
 }
 
 /**
+ * police と swat の現在の出動バランスから次に出動させる車種を選ぶ
+ * 概要: パトカー2台・SWAT1台の構成を満たすまで不足側を返し、満たした後はパトカーを返す
+ * 理由: 上限台数はデータ（WANTED_LEVELS）で変わるため、構成判定を台数上限から独立させて検証できるようにする
+ * @param active - 現在追跡中の車両（車種のみ参照）
+ * @returns 選択された車両カテゴリ
+ */
+function selectBalancedPoliceOrSwat(active: readonly { category: VehicleCategory }[]): VehicleCategory {
+  let currentPolice = 0;
+  let currentSwat = 0;
+  for (const v of active) {
+    if (v.category === 'police') currentPolice++;
+    else if (v.category === 'swat') currentSwat++;
+  }
+  if (currentPolice < 2) return 'police';
+  if (currentSwat < 1) return 'swat';
+  return 'police';
+}
+
+/**
+ * 許可プールと現在の出動状況から迎撃に出す警察車両カテゴリを選択する
+ * 概要: police と swat が共存する手配度ではバランスよく配分し、それ以外はプールから循環選択する
+ * 理由: 車種選択を純粋関数として切り出し、ワールドを組み立てずに検証できるようにするため
+ * @param pool - 許可された車両カテゴリ配列
+ * @param active - 現在追跡中の車両（車種のみ参照）
+ * @returns 選択された車両カテゴリ
+ */
+export function selectPoliceVehicleCategory(
+  pool: readonly VehicleCategory[],
+  active: readonly { category: VehicleCategory }[],
+): VehicleCategory {
+  if (pool.includes('police') && pool.includes('swat')) return selectBalancedPoliceOrSwat(active);
+  return pool[active.length % pool.length];
+}
+
+/**
  * 手配度 Lv.1〜Lv.6 に応じた警察・SWAT・FBI・軍の派遣、追跡、ロードブロック配置、視認判定を担当するシステム。
  */
 export class PoliceDispatchSystem {
@@ -120,7 +155,7 @@ export class PoliceDispatchSystem {
    */
   private updatePoliceForPlayer(p: PlayerEntity): void {
     if (!p.alive || p.wantedLevel <= 0) {
-      this.policeSpottingPlayer.set(p.id, false);
+      // 視認状態は updatePoliceAndMilitary の末尾で全プレイヤー分を書き直すため、ここでは解除しない
       this.roadblockSpawnedForLevel.delete(p.id);
       return;
     }
@@ -131,9 +166,7 @@ export class PoliceDispatchSystem {
     }
 
     const activeForPlayer = this.collectActivePoliceForPlayer(p.id);
-    if (activeForPlayer.length < wlSpec.maxPoliceCars) {
-      this.reassignPatrolPoliceToPlayer(p, wlSpec, activeForPlayer);
-    }
+    this.reassignPatrolPoliceToPlayer(p, wlSpec, activeForPlayer);
 
     this.trySpawnInterceptPoliceForPlayer(p, wlSpec, activeForPlayer);
 
@@ -315,7 +348,7 @@ export class PoliceDispatchSystem {
     const sy = lanePos?.y ?? ry;
     if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return false;
 
-    const copCat = this.selectPoliceVehicleCategory(wlSpec.deployVehicles, activeForPlayer);
+    const copCat = selectPoliceVehicleCategory(wlSpec.deployVehicles, activeForPlayer);
     const role = this.resolvePoliceDriverRole(p.wantedLevel, copCat);
     const copCar = this.manager.spawnNpcVehicle(copCat, sx, sy, lanePos?.angle ?? angle + Math.PI, role, false);
     copCar.isPoliceNpc = true;
@@ -338,50 +371,8 @@ export class PoliceDispatchSystem {
    * @returns 角度オフセット（ラジアン）
    */
   private computeSearchAngleOffset(step: number): number {
-    if (step === 0) return 0;
     const sign = step % 2 === 1 ? 1 : -1;
     return sign * Math.ceil(step / 2) * (Math.PI / 4);
-  }
-
-  /**
-   * 現在の構成に応じた出動警察車両カテゴリを選択する
-   * 概要: police と swat が共存する手配度ではバランスよく配分し、それ以外はプールから循環選択する
-   * 理由: カテゴリ選択のネスト三項演算子を排除するため
-   * @param pool - 許可された車両カテゴリ配列
-   * @param activeForPlayer - 現在追跡中の車両配列
-   * @returns 選択された車両カテゴリ
-   */
-  /**
-   * police と swat の現在の出動バランスから次に出動させる車種を選ぶ。
-   * @param activeForPlayer 現在追跡中の車両配列
-   * @returns 選択された車両カテゴリ
-   */
-  private selectBalancedPoliceOrSwat(activeForPlayer: VehicleActor[]): VehicleCategory {
-    let currentPolice = 0;
-    let currentSwat = 0;
-    for (const v of activeForPlayer) {
-      if (v.category === 'police') currentPolice++;
-      else if (v.category === 'swat') currentSwat++;
-    }
-    if (currentPolice < 2) return 'police';
-    if (currentSwat < 1) return 'swat';
-    return 'police';
-  }
-
-  /**
-   * 許可プールと現在の出動状況から警察車両カテゴリを選択する
-   * @param pool 許可された車両カテゴリ配列
-   * @param activeForPlayer 現在追跡中の車両配列
-   * @returns 選択された車両カテゴリ
-   */
-  private selectPoliceVehicleCategory(
-    pool: readonly VehicleCategory[],
-    activeForPlayer: VehicleActor[],
-  ): VehicleCategory {
-    if (pool.includes('police') && pool.includes('swat')) {
-      return this.selectBalancedPoliceOrSwat(activeForPlayer);
-    }
-    return pool[activeForPlayer.length % pool.length];
   }
 
   /**
@@ -711,12 +702,8 @@ export class PoliceDispatchSystem {
    */
   private shouldHoldOutsideRestrictedArea(v: VehicleActor, target: PlayerEntity, dist: number): boolean {
     const targetInRestricted = isRestrictedRoadArea(this.world.map, target.x, target.y);
-    if (!targetInRestricted) {
-      if (v.aiDriver && v.aiDriver.state === 'braking_stop' && !v.aiDriver.crewDeployed) {
-        v.aiDriver.state = 'pursuing';
-      }
-      return false;
-    }
+    // 進入可能な相手なら待機しない（待機中の状態は続く追跡・降車処理が必ず設定し直す）
+    if (!targetInRestricted) return false;
     const aheadX = v.x + Math.cos(v.angle) * this.world.map.tileSize * 0.9;
     const aheadY = v.y + Math.sin(v.angle) * this.world.map.tileSize * 0.9;
     if (dist < 14 || isRestrictedRoadArea(this.world.map, aheadX, aheadY)) {
@@ -795,8 +782,8 @@ export class PoliceDispatchSystem {
     const sides = [1, -1];
     for (let k = 0; k < count; k++) {
       const side = sides[k % 2];
-      const sx = v.x + Math.cos(v.angle + (Math.PI / 2) * side) * 1.8;
-      const sy = v.y + Math.sin(v.angle + (Math.PI / 2) * side) * 1.8;
+      const sx = v.x + Math.cos(v.angle + side * (Math.PI / 2)) * 1.8;
+      const sy = v.y + Math.sin(v.angle + side * (Math.PI / 2)) * 1.8;
       const ped = this.manager.spawnPedestrian('cop', sx, sy, undefined, 'pistol');
       ped.sourceVehicleId = v.id;
       ped.state = target.vehicleId ? 'arrest' : 'combat';
@@ -835,8 +822,8 @@ export class PoliceDispatchSystem {
   private spawnAgentCarCrew(v: VehicleActor, target: PlayerEntity): void {
     for (let k = 0; k < 2; k++) {
       const side = k === 0 ? 1 : -1;
-      const sx = v.x + Math.cos(v.angle + (Math.PI / 2) * side) * 1.8;
-      const sy = v.y + Math.sin(v.angle + (Math.PI / 2) * side) * 1.8;
+      const sx = v.x + Math.cos(v.angle + side * (Math.PI / 2)) * 1.8;
+      const sy = v.y + Math.sin(v.angle + side * (Math.PI / 2)) * 1.8;
       const ped = this.manager.spawnPedestrian('agent', sx, sy, undefined, k === 0 ? 'shotgun' : 'silenced_smg');
       ped.sourceVehicleId = v.id;
       ped.state = 'combat';
@@ -865,9 +852,7 @@ export class PoliceDispatchSystem {
     targetSpeed: number,
     dt: number,
   ): void {
-    if (v.aiDriver && v.aiDriver.state !== 'pursuing') {
-      v.aiDriver.state = 'pursuing';
-    }
+    if (v.aiDriver) v.aiDriver.state = 'pursuing';
     if (this.steerPoliceAlongRoadTowardPoint(v, target.x, target.y, dist, dt)) {
       return;
     }
@@ -1007,9 +992,7 @@ export class PoliceDispatchSystem {
     const crimeX = target.lastCrimeX ?? target.x;
     const crimeY = target.lastCrimeY ?? target.y;
     const crimeDist = Math.hypot(crimeX - v.x, crimeY - v.y);
-    if (v.aiDriver && v.aiDriver.state !== 'pursuing') {
-      v.aiDriver.state = 'pursuing';
-    }
+    if (v.aiDriver) v.aiDriver.state = 'pursuing';
 
     if (crimeDist > 12) {
       this.steerPoliceRushToCrimeScene(v, target.vehicleId, crimeX, crimeY, crimeDist, dt);
@@ -1143,9 +1126,6 @@ export class PoliceDispatchSystem {
     v.skidding = Math.abs(diff) > 0.45 && spd > 8.0;
     v.braking = false;
     v.throttleActive = true;
-    if (v.aiDriver) {
-      v.aiDriver.state = 'pursuing';
-    }
     return true;
   }
 
@@ -1445,21 +1425,11 @@ export class PoliceDispatchSystem {
     laneTiles: Array<{ tx: number; ty: number }>,
     ts: number,
   ): Array<{ x: number; y: number }> {
-    if (laneTiles.length <= 3) {
-      return laneTiles.map((t) => ({
-        x: (t.tx + 0.5) * ts,
-        y: (t.ty + 0.5) * ts,
-      }));
-    }
-    const first = laneTiles[0];
-    const last = laneTiles[laneTiles.length - 1];
-    const x0 = (first.tx + 0.5) * ts;
-    const y0 = (first.ty + 0.5) * ts;
-    const x1 = (last.tx + 0.5) * ts;
-    const y1 = (last.ty + 0.5) * ts;
-    return [0, 0.5, 1].map((t) => ({
-      x: x0 + (x1 - x0) * t,
-      y: y0 + (y1 - y0) * t,
-    }));
+    const centers = laneTiles.map((t) => ({ x: (t.tx + 0.5) * ts, y: (t.ty + 0.5) * ts }));
+    if (centers.length <= 3) return centers;
+    // 両端の中点は補間係数を使わず平均で求める（係数 0 による除算で NaN 座標が生じる経路を作らないため）
+    const first = centers[0];
+    const last = centers[centers.length - 1];
+    return [first, { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 }, last];
   }
 }

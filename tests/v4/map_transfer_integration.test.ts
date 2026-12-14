@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapProject } from '../../src/domain/schema/mapSchema';
-import { MatchNetBridge, type MatchNetContext, MapWaitLobbyError } from '../../src/game-app/app/MatchNetBridge';
+import { MapWaitLobbyError, MatchNetBridge, type MatchNetContext } from '../../src/game-app/app/MatchNetBridge';
 import type { HostSessionEntry } from '../../src/game-app/app/screens/LobbyScreens';
+import type { PeerMessageChannel } from '../../src/game-app/net/RoomSignaling';
 import {
   InMemoryMapFsAdapter,
   resetV4MapStorageAdapter,
@@ -10,10 +11,22 @@ import {
 } from '../../src/map/opfsMapStorage';
 import { invalidateV3MapProjectCache, loadV4MapProject, MapNotFoundError } from '../../src/map/V3RuntimeBridge';
 
-import type { PeerMessageChannel } from '../../src/game-app/net/RoomSignaling';
-
 /** テスト用の無操作関数 */
 function noop(): void {}
+
+/**
+ * 応答が来ない場合に既定の 30 秒を待たず短時間で失敗させる
+ * @param promise 待機対象
+ * @param ms 打ち切りまでの時間 (ms)
+ * @returns 待機対象の結果
+ */
+function withTimeout<T>(promise: Promise<T>, ms = 2000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no response within ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 /**
  * テスト用モックメッセージチャネルを作成する
@@ -155,11 +168,11 @@ describe('P2P マップ配布統合 (404 -> ホスト tar.gz 配布 / ゲーム�
     const onNotFound = async (id: string) => {
       const reqPromise = guestBridge.requestMapFromHost(id);
       for (const msgStr of guestInbox) {
-        (guestBridge as unknown as { handleGuestEventMessage(m: Record<string, unknown>): void }).handleGuestEventMessage(
-          JSON.parse(msgStr) as Record<string, unknown>,
-        );
+        (
+          guestBridge as unknown as { handleGuestEventMessage(m: Record<string, unknown>): void }
+        ).handleGuestEventMessage(JSON.parse(msgStr) as Record<string, unknown>);
       }
-      return reqPromise;
+      return withTimeout(reqPromise);
     };
 
     const loaded = await loadV4MapProject('host_only_map', { onNotFound });
@@ -206,7 +219,7 @@ describe('P2P マップ配布統合 (404 -> ホスト tar.gz 配布 / ゲーム�
     (guestBridge as unknown as { handleGuestEventMessage(m: Record<string, unknown>): void }).handleGuestEventMessage(
       JSON.parse(guestInbox[0]) as Record<string, unknown>,
     );
-    await expect(reqPromise).rejects.toThrow(MapWaitLobbyError);
+    await expect(withTimeout(reqPromise)).rejects.toThrow(MapWaitLobbyError);
   });
 
   it('onNotFound 未指定で 404 の場合は MapNotFoundError を送出すること', async () => {

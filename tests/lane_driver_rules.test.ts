@@ -1,95 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type LaneNetwork, type LanePath, lanePointAt } from '../src/domain/road/laneNetwork';
+import type { LanePath } from '../src/domain/road/laneNetwork';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { findTrafficLightAt } from '../src/game-app/game/npc/RoadNavigation';
-import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
-import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
-
-/** 前方車両の情報（LaneDriver 内部の AheadVehicle と同じ形） */
-interface Ahead {
-  gap: number;
-  speed: number;
-  unmanned: boolean;
-}
-
-/** テストから呼ぶ LaneDriver の内部メソッド */
-interface LaneDriverInternals {
-  setSortedVehicles(vehicles: readonly VehicleActor[] | null): void;
-  measureAheadGap(o: VehicleActor, path: LanePath, next: LanePath | undefined, s: number, myHalf: number): number;
-  isVehicleBlockingLane(lane: LanePath, s: number, other: VehicleActor): boolean;
-  isLaneClear(v: VehicleActor, lane: LanePath): boolean;
-  findMovingVehicleAhead(v: VehicleActor, net: LaneNetwork, path: LanePath, s: number): Ahead | null;
-  targetSpeed(
-    v: VehicleActor,
-    net: LaneNetwork,
-    path: LanePath,
-    s: number,
-    maxSpd: number,
-    ahead: Ahead | null,
-    dt: number,
-  ): number;
-  stopLineSpeed(v: VehicleActor, net: LaneNetwork, path: LanePath, s: number, dt: number): number;
-  trackBlocked(v: VehicleActor, speed: number, ahead: Ahead | null, dt: number): void;
-  resolveDesiredLaneIndex(v: VehicleActor, path: LanePath, s: number, maxSpd: number, ahead: Ahead | null): number;
-  selectLane(
-    v: VehicleActor,
-    net: LaneNetwork,
-    path: LanePath,
-    s: number,
-    maxSpd: number,
-  ): { path: LanePath; s: number; laneChanged: boolean; ahead?: Ahead | null };
-}
+import type { VehicleActor } from '../src/game-app/game/WorldState';
+import { carAt, setupCrossLanes as setup } from './helpers/laneDriverFixture';
+import { CROSS_CENTER as C } from './helpers/roadGraphWorld';
 
 const SEDAN_HALF = VEHICLES.sedan.lengthMeters / 2;
 const DT = 1 / 60;
 const NO_AI_DRIVER = 'aiDriver がありません';
 const NO_STOP_LINE = '停止線がありません';
-
-/**
- * 道路ワールドと車線・内部メソッドへの参照をまとめて作る
- * @param signal 交差点に信号を置くか
- * @returns ワールド・車線ネットワーク・東向き車線（0 番・1 番）・LaneDriver
- */
-function setup(signal: boolean) {
-  const { world } = makeRoadGraphWorld(crossRoads(signal));
-  const net = world.laneNetwork;
-  if (!net) throw new Error('車線ネットワークがありません');
-  const paths = [...net.paths.values()];
-  /**
-   * 西の枝から交差点へ向かう東向き車線
-   * @param laneIndex 車線番号
-   * @returns 車線
-   */
-  const eastLane = (laneIndex: number): LanePath => {
-    const p = paths.find(
-      (q) => q.kind === 'lane' && q.edgeId === 'eW' && q.toNodeId === 'J' && q.laneIndex === laneIndex,
-    );
-    if (!p) throw new Error('車線がありません');
-    return p;
-  };
-  const driver = (world.npcManager.trafficManager as unknown as { laneDriver: LaneDriverInternals }).laneDriver;
-  return { world, net, lane0: eastLane(0), lane1: eastLane(1), driver };
-}
-
-/**
- * 経路上の弧長 s の位置（横へ lateral ずらす。正 = 進行方向の右）に NPC 車両を置く
- * @param world ワールド
- * @param path 経路
- * @param s 弧長
- * @param lateral 横ずれ [m]
- * @returns 車両
- */
-function carAt(world: WorldState, path: LanePath, s: number, lateral = 0): VehicleActor {
-  const p = lanePointAt(path, s);
-  const x = p.x - Math.sin(p.heading) * lateral;
-  const y = p.y + Math.cos(p.heading) * lateral;
-  const v = world.npcManager.spawnNpcVehicle('sedan', x, y, p.heading);
-  v.x = x;
-  v.y = y;
-  v.vx = 0;
-  v.vy = 0;
-  return v;
-}
 
 describe('LaneDriver: 前の車との車間 (measureAheadGap)', () => {
   const ctx = setup(false);
