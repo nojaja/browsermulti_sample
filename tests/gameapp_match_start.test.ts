@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/game-app/app/GameApp';
-import * as MapData from '../src/map/MapData';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -14,6 +12,18 @@ vi.mock('../src/game-app/net/BinaryProtocol', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ...inputCodec,
 }));
+
+// vitest は isolate: false のため、同じワーカーで先に走った別ファイルが実モジュール版の
+// GameApp を読み込み済みだと上のモックが効かない。
+// モジュールキャッシュを捨ててから読み込み、必ずモック版の依存に結びつける。
+vi.resetModules();
+const { GameApp } = await import('../src/game-app/app/GameApp');
+// GameApp と同じ（読み直した）MapData を差し替え対象にする
+const MapData = await import('../src/map/MapData');
+// このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
+afterAll(() => {
+  vi.resetModules();
+});
 
 interface MatchStartAccess {
   world: ReturnType<typeof createMinimalTestWorld> | null;
@@ -74,7 +84,7 @@ interface MatchStartAccess {
   showSettingsScreen: (onBack?: () => void) => void;
 }
 
-const createdApps: GameApp[] = [];
+const createdApps: InstanceType<typeof GameApp>[] = [];
 
 /**
  * テスト用 GameApp インスタンスを生成する。

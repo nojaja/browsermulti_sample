@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/game-app/app/GameApp';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { encodeReplayFile } from '../src/game-app/net/ReplayFile';
 import { ReplayRecorder } from '../src/game-app/net/ReplayRecorder';
@@ -17,6 +16,16 @@ vi.mock('../src/game-app/net/BinaryProtocol', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ...inputCodec,
 }));
+
+// vitest は isolate: false のため、同じワーカーで先に走った別ファイルが実モジュール版の
+// GameApp を読み込み済みだと上のモックが効かない。
+// モジュールキャッシュを捨ててから読み込み、必ずモック版の依存に結びつける。
+vi.resetModules();
+const { GameApp } = await import('../src/game-app/app/GameApp');
+// このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
+afterAll(() => {
+  vi.resetModules();
+});
 
 interface LoopReplayDebugAccess {
   world: ReturnType<typeof createMinimalTestWorld> | null;
@@ -83,7 +92,14 @@ interface LoopReplayDebugAccess {
   updateMouseAim: () => void;
   shouldFreezeSimulation: () => boolean;
   resolveFocusPlayer: () => { id: string } | undefined;
-  buildAimCrosshair: (p: { x: number; y: number; z: number; angle: number; alive: boolean; vehicleId: string | null }) => {
+  buildAimCrosshair: (p: {
+    x: number;
+    y: number;
+    z: number;
+    angle: number;
+    alive: boolean;
+    vehicleId: string | null;
+  }) => {
     worldX: number;
     worldY: number;
     worldZ: number;
@@ -96,7 +112,13 @@ interface LoopReplayDebugAccess {
   cleanupFpsOverlay: () => void;
   handleMatchEndIfFinished: () => void;
   buildMatchPlayersPayload: () => Array<{ id: string; name: string; isBot: boolean; colorIndex: number }>;
-  createMatchWorld: (config: { mapId: string; mode: 'ffa'; durationSec: number; botCount: number; startTime: 'noon' }) => unknown;
+  createMatchWorld: (config: {
+    mapId: string;
+    mode: 'ffa';
+    durationSec: number;
+    botCount: number;
+    startTime: 'noon';
+  }) => unknown;
   startReplay: (data: unknown) => void;
   advanceReplay: (dt: number) => boolean;
   endReplay: () => void;
@@ -106,7 +128,7 @@ interface LoopReplayDebugAccess {
   mountHud: () => void;
 }
 
-const createdApps: GameApp[] = [];
+const createdApps: InstanceType<typeof GameApp>[] = [];
 
 /**
  * テスト用 GameApp インスタンスを生成する。
@@ -117,6 +139,11 @@ function createApp(): LoopReplayDebugAccess {
   createdApps.push(app);
   return app as unknown as LoopReplayDebugAccess;
 }
+
+// vi.stubGlobal で差し替えたグローバル（fetch / alert 等）を戻し、後続のテスト（別ファイル含む）へ残さない
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('GameApp のゲームループ・リプレイ・デバッグ API', () => {
   beforeEach(() => {
@@ -258,7 +285,9 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
 
     app.isGuest = true;
     const clearTickSpy = vi.spyOn(world, 'clearTickEvents');
-    const hostCombatAudioSpy = vi.spyOn(app.audioDirector, 'processHostCombatAudio').mockImplementation(() => undefined);
+    const hostCombatAudioSpy = vi
+      .spyOn(app.audioDirector, 'processHostCombatAudio')
+      .mockImplementation(() => undefined);
     app.updateWorldHudAndRender(p1, 0.016);
     expect(syncHudSpy).toHaveBeenCalledTimes(1);
     expect(syncSpriteSpy).toHaveBeenCalledWith(world, 0.016, 'p1');
@@ -310,7 +339,13 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     const setVehSpy = vi.spyOn(app.touchOverlay, 'setInVehicle');
     const setWastedSpy = vi.spyOn(app.noticeStack, 'setWasted');
     const camUpdateSpy = vi.spyOn(app.cameraCtrl!, 'update');
-    app.updateLocalPlayerPresentation(p1, 0.016, { seq: 1, moveX: 1, moveY: -1, aimAngle: 0, actions: InputAction.CAMERA_PAN });
+    app.updateLocalPlayerPresentation(p1, 0.016, {
+      seq: 1,
+      moveX: 1,
+      moveY: -1,
+      aimAngle: 0,
+      actions: InputAction.CAMERA_PAN,
+    });
     expect(setVehSpy).toHaveBeenCalledWith(true);
     expect(setWastedSpy).toHaveBeenCalledWith(true);
     expect(camUpdateSpy).toHaveBeenLastCalledWith(
@@ -353,14 +388,16 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     const p1 = world.addPlayer('p1', 'Player1', false);
 
     // 試合外は null
-    const debugApi = (window as unknown as {
-      gameDebug: {
-        seed: () => number | null;
-        reproUrl: () => string | null;
-        localPlayer: () => Record<string, unknown> | null;
-        teleport: (x: number, y: number) => Record<string, unknown> | null;
-      };
-    }).gameDebug;
+    const debugApi = (
+      window as unknown as {
+        gameDebug: {
+          seed: () => number | null;
+          reproUrl: () => string | null;
+          localPlayer: () => Record<string, unknown> | null;
+          teleport: (x: number, y: number) => Record<string, unknown> | null;
+        };
+      }
+    ).gameDebug;
     expect(debugApi.seed()).toBeNull();
     expect(debugApi.reproUrl()).toBeNull();
     expect(debugApi.localPlayer()).toBeNull();
@@ -381,12 +418,19 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     expect(forceExitSpy).not.toHaveBeenCalled();
 
     // buildMatchPlayersPayload
-    expect(app.buildMatchPlayersPayload()).toEqual([{ id: 'p1', name: 'Player1', isBot: false, colorIndex: p1.colorIndex }]);
+    expect(app.buildMatchPlayersPayload()).toEqual([
+      { id: 'p1', name: 'Player1', isBot: false, colorIndex: p1.colorIndex },
+    ]);
 
     // beginReplayRecording / discardPendingReplay
     app.hiddenMode = true;
     app.isMultiplayerHost = true;
-    app.beginReplayRecording(true, { mapId: 'v3_tokyo', mode: 'ffa', durationSec: 120, botCount: 0, startTime: 'noon' }, [], 0);
+    app.beginReplayRecording(
+      true,
+      { mapId: 'v3_tokyo', mode: 'ffa', durationSec: 120, botCount: 0, startTime: 'noon' },
+      [],
+      0,
+    );
     expect(app.replayRecorder).not.toBeNull();
     app.pendingReplay = { bytes: new Uint8Array([1]), fileName: 'test.tctreplay' };
     app.discardPendingReplay();

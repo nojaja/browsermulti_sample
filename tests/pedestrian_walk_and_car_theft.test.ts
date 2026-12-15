@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NpcPedestrianActor } from '../src/game-app/game/CharacterActor';
 import { PED_WALK_SPEED } from '../src/game-app/game/config/npcConfig';
 import type { NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
@@ -22,6 +22,10 @@ const { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } = await 
   '../src/game-app/game/npc/PedestrianRoadRules'
 );
 const { PedestrianWalkAndCarTheft } = await import('../src/game-app/game/npc/pedestrian/PedestrianWalkAndCarTheft');
+// このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
+afterAll(() => {
+  vi.resetModules();
+});
 
 /** テスト用の簡易マップ */
 interface TestMap {

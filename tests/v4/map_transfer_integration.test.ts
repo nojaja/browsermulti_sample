@@ -117,6 +117,7 @@ describe('P2P マップ配布統合 (404 -> ホスト tar.gz 配布 / ゲーム�
     resetV4MapStorageAdapter();
     invalidateV3MapProjectCache();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('ゲーム開始前は 404 時にホストから tar.gz を配布してゲストの OPFS へ展開できること', async () => {

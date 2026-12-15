@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
 import type { VehicleActor } from '../src/game-app/game/WorldTypes';
 
@@ -14,6 +14,10 @@ vi.mock('../src/game-app/game/systems/vehicle/VehicleObbGeometry', async (import
 vi.resetModules();
 const { computeVehicleObbContact } = await import('../src/game-app/game/systems/vehicle/VehicleObbGeometry');
 const { createColliderFixture, makeColliderVehicle } = await import('./helpers/vehicleBuildingColliderFixture');
+// このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
+afterAll(() => {
+  vi.resetModules();
+});
 
 const contactSpy = vi.mocked(computeVehicleObbContact);
 const SEDAN = VEHICLES.sedan;

@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MapWaitLobbyError, MatchNetBridge, type MatchNetContext } from '../src/game-app/app/MatchNetBridge';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  MapWaitLobbyError as MapWaitLobbyErrorType,
+  MatchNetBridge as MatchNetBridgeType,
+  MatchNetContext,
+} from '../src/game-app/app/MatchNetBridge';
 import type { HostSessionEntry } from '../src/game-app/app/screens/LobbyScreens';
 import { PLAYER_COLORS } from '../src/game-app/game/constants';
 import type { MatchConfig } from '../src/game-app/game/rules/GameRules';
@@ -35,6 +39,16 @@ vi.mock('../src/game-app/net/PeerSync', async (importOriginal) => ({
   applyVfxEventsPayload: mocks.applyVfxEventsPayload,
   applyRadarPositions: mocks.applyRadarPositions,
 }));
+
+// vitest は isolate: false のため、同じワーカーで先に走った別ファイルが実モジュール版の
+// MatchNetBridge を読み込み済みだと上のモックが効かない。
+// モジュールキャッシュを捨ててから読み込み、必ずモック版の依存に結びつける。
+vi.resetModules();
+const { MapWaitLobbyError, MatchNetBridge } = await import('../src/game-app/app/MatchNetBridge');
+// このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
+afterAll(() => {
+  vi.resetModules();
+});
 
 const CONFIG: MatchConfig = {
   mode: 'points',
@@ -227,8 +241,8 @@ describe('requestMapFromHost（ゲスト）', () => {
     ch.onmessage?.({ data: JSON.stringify({ type: 'map_wait_lobby', mapId: 'm1', reason: 'not_found' }) } as never);
     const err = await req.catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MapWaitLobbyError);
-    expect((err as MapWaitLobbyError).reason).toBe('not_found');
-    expect((err as MapWaitLobbyError).mapId).toBe('m1');
+    expect((err as MapWaitLobbyErrorType).reason).toBe('not_found');
+    expect((err as MapWaitLobbyErrorType).mapId).toBe('m1');
   });
 });
 
@@ -377,7 +391,7 @@ describe('handleHostGuestMessage（ホスト）', () => {
    * @param msg メッセージ
    * @returns 各コールバック
    */
-  function handle(bridge: MatchNetBridge, session: HostSessionEntry, msg: unknown) {
+  function handle(bridge: MatchNetBridgeType, session: HostSessionEntry, msg: unknown) {
     const sync = vi.fn();
     const system = vi.fn();
     const chat = vi.fn();

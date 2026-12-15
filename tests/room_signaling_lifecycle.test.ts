@@ -1,18 +1,26 @@
-import { joinRoom } from 'trystero';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  buildInviteUrl,
-  createHostRoom,
-  extractRoomIdFromHash,
-  generateRoomId,
-  joinGuestRoom,
-  type PeerChannelSession,
-  type RoomActionLike,
-  type RoomFactory,
-  type TrysteroRoomLike,
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  PeerChannelSession,
+  RoomActionLike,
+  RoomFactory,
+  TrysteroRoomLike,
 } from '../src/game-app/net/RoomSignaling';
 
-vi.mock('trystero', () => ({ joinRoom: vi.fn() }));
+const trystero = vi.hoisted(() => ({ joinRoom: vi.fn<typeof import('trystero').joinRoom>() }));
+vi.mock('trystero', () => trystero);
+const { joinRoom } = trystero;
+
+// vitest は isolate: false のため、同じワーカーで先に走った別ファイルが実モジュール版の
+// RoomSignaling を読み込み済みだと上のモックが効かない。
+// モジュールキャッシュを捨ててから読み込み、必ずモック版の依存に結びつける。
+vi.resetModules();
+const { buildInviteUrl, createHostRoom, extractRoomIdFromHash, generateRoomId, joinGuestRoom } = await import(
+  '../src/game-app/net/RoomSignaling'
+);
+// このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
+afterAll(() => {
+  vi.resetModules();
+});
 
 /** モックチャネルで受信を通知する関数 */
 type MessageHandler = (data: unknown, context: { peerId: string }) => void;
