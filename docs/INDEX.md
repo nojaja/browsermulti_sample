@@ -53,6 +53,7 @@ docs/
 | [multiplayer_and_ui_controls.md](./specs/multiplayer_and_ui_controls.md) | 完全クライアントサイド要件、Trystero WebRTC 接続フロー、PC/スマホ操作、品質スケーリング、`localStorage` |
 | [engine_rendering_and_sprite_stacking.md](./specs/engine_rendering_and_sprite_stacking.md) | 描画パイプライン、カメラ制御、Sprite Stacking アルゴリズム、Rapier2D 物理、オーディオ、WebRTC 同期詳細 |
 | [ui_hud_and_score.md](./specs/ui_hud_and_score.md) | UI・HUD レイアウト・スコア表示仕様 |
+| [touch_control_plan_f_gamepad_throttle.md](./specs/touch_control_plan_f_gamepad_throttle.md) | スマホ操作方式 案F（`plan_f`）: ゲームパッド配色＋アナログスロットル型（VPad 設計書の読み替え・配置・受け入れ条件） |
 | [replay_and_free_camera.md](./specs/replay_and_free_camera.md) | 隠しモード（`?hidden=1`）：リプレイ記録/再生・参照モードのフリーカメラ |
 | [asset_procurement_and_pipeline.md](./specs/asset_procurement_and_pipeline.md) | アセット調達・正規化パイプライン・ライセンス台帳（`assets_manifest.csv`） |
 

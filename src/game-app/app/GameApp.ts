@@ -82,6 +82,7 @@ import type { VehicleActor } from '../game/WorldState';
 import { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import {
+  type ControlPreset,
   InputAction,
   InputManager,
   isTextInputElement,
@@ -89,7 +90,7 @@ import {
   type PlayerInputState,
 } from '../input/InputManager';
 import { computeMouseAimAngle, computePointerNdc } from '../input/mouseAim';
-import { normalizeTouchControlMode, TouchOverlay } from '../input/TouchOverlay';
+import { normalizeTouchControlMode, resolveEffectiveControlPreset, TouchOverlay } from '../input/TouchOverlay';
 import { decodeInputPacket, encodeInputPacket } from '../net/BinaryProtocol';
 import { type LobbyMatchSettings, nextSpectateTargetId } from '../net/LobbyState';
 import {
@@ -627,6 +628,23 @@ export class GameApp {
   }
 
   /**
+   * 処理名: 実効操作プリセット解決
+   * 処理概要: 保存値の操作方式（PC）を正規化し、タッチ端末で案E/案Fを選択中ならカジュアルへ置き換える。
+   * 実装理由: 案E/案Fの基礎動作をカジュアルと同じにしつつ、保存済みの操作方式（PC）は書き換えないため。
+   * @param controlPreset 保存値の操作方式（PC、不明値を含む）
+   * @param touchControlMode 保存値のスマホ操作方式（不明値を含む）
+   * @returns 入力・ワールドへ適用する操作プリセット
+   */
+  private resolveControlPreset(controlPreset: unknown, touchControlMode: unknown): ControlPreset {
+    const isTouch = detectTouchDevice();
+    return resolveEffectiveControlPreset(
+      normalizeControlPreset(controlPreset, isTouch),
+      normalizeTouchControlMode(touchControlMode),
+      isTouch,
+    );
+  }
+
+  /**
    * 処理名: アプリケーション開始
    * 処理概要: 保存済み設定の適用、URLハッシュによるゲスト参加判定、およびハッシュ変更監視の登録を行う。
    * 実装理由: 招待URLからの直接参加と通常のタイトル画面起動を透過的に切り替えるため。
@@ -634,8 +652,8 @@ export class GameApp {
   start(): void {
     this.mountGlobalFullscreenButton();
     const settings = this.storage.loadSettings();
-    // 廃止したプリセット（type2 / wasd_direct）は読み替える（shadow_sfx_and_casual_controls_spec §3.1）
-    this.input.setPreset(normalizeControlPreset(settings.controlPreset, detectTouchDevice()));
+    // 廃止したプリセット（type2 / wasd_direct）は読み替え、タッチ端末の案E/案Fはカジュアルを適用する（shadow_sfx_and_casual_controls_spec §3.1）
+    this.input.setPreset(this.resolveControlPreset(settings.controlPreset, settings.touchControlMode));
     this.touchOverlay.setControlMode(normalizeTouchControlMode(settings.touchControlMode));
     this.audio.setVolume(settings.masterVolume);
     this.audio.setBgmVolume(settings.bgmVolume);
@@ -1445,12 +1463,13 @@ export class GameApp {
             this.postFx?.setSize();
           }
           this.cameraCtrl?.setMode(cameraMode);
-          this.input.setPreset(controlPreset);
+          const effectivePreset = this.resolveControlPreset(controlPreset, touchControlMode);
+          this.input.setPreset(effectivePreset);
           this.touchOverlay.setControlMode(touchControlMode);
           const lp = this.world?.players.get(this.localPlayerId);
           this.hudUpdater.syncHotbarModeClass(this.hudLayer, touchControlMode, lp);
           this.hudUpdater.resetHotbarSignature();
-          if (this.world) this.world.controlPreset = controlPreset;
+          if (this.world) this.world.controlPreset = effectivePreset;
           this.audio.setVolume(masterVolume);
           this.audio.setBgmVolume(bgmVolume);
           this.audio.setSeVolume(seVolume);
@@ -1804,7 +1823,7 @@ export class GameApp {
 
     const v3Project = getCachedV3MapProject(world.map.id);
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals, toSpriteRendererOptions(this.graphicsFeatures));
-    world.controlPreset = normalizeControlPreset(settings.controlPreset, detectTouchDevice());
+    world.controlPreset = this.resolveControlPreset(settings.controlPreset, settings.touchControlMode);
     this.worldHudRenderer = new WorldHudRenderer();
     if (v3Project) {
       this.chunkRenderer = null;
@@ -2189,6 +2208,9 @@ export class GameApp {
     const veh = local.vehicleId ? (this.world.vehicles.get(local.vehicleId) ?? null) : null;
     this.audioDirector.updatePlayerAudio(this.world, local, veh, rawDt, lastSampledInput);
     this.touchOverlay.setInVehicle(Boolean(veh));
+    this.touchOverlay.setNearEnterableVehicle(
+      !veh && local.alive && this.world.vehiclePhysics.hasEnterableVehicleNear(local),
+    );
     this.noticeStack.setWasted(!local.alive);
     this.updateCameraAndSeeThrough(local, veh, rawDt, lastSampledInput);
   }
