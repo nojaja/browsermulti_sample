@@ -250,7 +250,13 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       app.showSettingsScreen();
       const selTouch = document.querySelector('#sel-touch') as HTMLSelectElement;
       expect(selTouch).not.toBeNull();
-      expect(Array.from(selTouch.options).map((o) => o.value)).toEqual(['plan_a', 'plan_b', 'plan_d', 'plan_e']);
+      expect(Array.from(selTouch.options).map((o) => o.value)).toEqual([
+        'plan_a',
+        'plan_b',
+        'plan_d',
+        'plan_e',
+        'plan_f',
+      ]);
 
       selTouch.value = 'plan_b';
       selTouch.dispatchEvent(new Event('change'));

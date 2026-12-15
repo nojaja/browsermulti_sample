@@ -330,7 +330,7 @@ export class MatchHudUpdater {
   }
 
   /**
-   * 選択中のスマホ操作方式に応じてホットバー要素へ is-plan-a / is-plan-e クラスを付与・解除する。
+   * 選択中のスマホ操作方式に応じてホットバー要素へ is-plan-a / is-plan-e / is-plan-f クラスを付与・解除する。
    * @param hudLayer HUD ルート DOM 要素
    * @param mode スマホ操作方式
    * @param lp ローカルプレイヤー
@@ -339,6 +339,7 @@ export class MatchHudUpdater {
     const hotbarEl = hudLayer?.querySelector(HUD_HOTBAR_SELECTOR);
     hotbarEl?.classList.toggle('is-plan-a', mode === 'plan_a');
     hotbarEl?.classList.toggle('is-plan-e', mode === 'plan_e');
+    hotbarEl?.classList.toggle('is-plan-f', mode === 'plan_f');
     hotbarEl?.classList.toggle('is-in-vehicle', Boolean(lp?.vehicleId));
   }
 

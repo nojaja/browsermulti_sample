@@ -98,6 +98,16 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 乗車可能車両の接近判定。
+   * 乗車操作と同じ範囲に乗車可能な車両があるかを返す（スマホ乗降ボタンの強調表示用）。
+   * @param p 対象プレイヤー
+   * @returns 乗車可能な車両が近くにあれば true
+   */
+  hasEnterableVehicleNear(p: PlayerEntity): boolean {
+    return this.driveController.hasEnterableVehicleNear(p);
+  }
+
+  /**
    * 最寄り車両搭乗試行。
    * 搭乗可能な最寄り車両を検索し、既存運転者の引きずり降ろし・乗車状態設定・スコア/手配度更新を行う。
    * プレイヤーの乗車アクション入力を処理するため。

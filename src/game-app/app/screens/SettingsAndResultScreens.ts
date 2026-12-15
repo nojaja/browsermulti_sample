@@ -195,6 +195,7 @@ export function buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>)
           <option value="plan_b" ${selectedAttr(curTouchMode === 'plan_b')}>案B: ツインスティック（右攻撃スティック）</option>
           <option value="plan_d" ${selectedAttr(curTouchMode === 'plan_d')}>案D: ツインスティック＋左サブ跳躍</option>
           <option value="plan_e" ${selectedAttr(curTouchMode === 'plan_e')}>案E: スワイプ連射＋右側インベントリ</option>
+          <option value="plan_f" ${selectedAttr(curTouchMode === 'plan_f')}>案F: ゲームパッド配色＋アナログスロットル</option>
         </select>
       </div>
       <div class="field">
