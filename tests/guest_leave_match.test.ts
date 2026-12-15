@@ -2,6 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
+
+// 生成した GameApp を破棄し、window へ登録したリスナーを後続のテスト（別ファイル含む）へ残さない
+afterEach(() => disposeTrackedGameApps());
 
 describe('ゲスト退出時のキルログ表示とプレイヤーリスト削除', () => {
   beforeEach(() => {
@@ -39,7 +43,7 @@ describe('ゲスト退出時のキルログ表示とプレイヤーリスト削�
   });
 
   it('試合中にゲストが退出するとキルログに退出通知が追加され、プレイヤーリストと他ゲストへ同期される', () => {
-    const app = new GameApp(document.getElementById('app')!);
+    const app = trackGameApp(new GameApp(document.getElementById('app')!));
     const world = new WorldState({
       mode: 'points',
       mapId: 'shibuya',

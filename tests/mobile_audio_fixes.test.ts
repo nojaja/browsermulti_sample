@@ -6,6 +6,11 @@ import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { InputAction, InputManager } from '../src/game-app/input/InputManager';
 import { TouchOverlay } from '../src/game-app/input/TouchOverlay';
 
+// vi.stubGlobal で差し替えたグローバル（fetch / alert 等）を戻し、後続のテスト（別ファイル含む）へ残さない
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
   describe('1. モバイルモード「乗車」ボタン', () => {
     it('setInVehicle を毎フレーム同じ値で呼んでも enterBtn の DOM ノードを再生成せず、タップで ENTER_EXIT が発火する', () => {

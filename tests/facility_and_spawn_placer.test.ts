@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RailPath } from '../src/domain/rail/trainStations';
 import { type ElevatedNetwork, type MapBlockInfo, TileType, type TopologyData } from '../src/map/MapTypes';
 import { makeCompileContext } from './helpers/compileContextFixture';
@@ -13,6 +13,10 @@ vi.resetModules();
 const { applyElevatedNetworks, applyManualPatches, buildTrainStations, placeFacilitiesAndSpawns } = await import(
   '../src/map/compiler/FacilityAndSpawnPlacer'
 );
+// このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
+afterAll(() => {
+  vi.resetModules();
+});
 
 /**
  * 0 以外の値が入っているセルを "x,y" の一覧で返す。

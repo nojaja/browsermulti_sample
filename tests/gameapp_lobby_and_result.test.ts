@@ -3,8 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
 import { handleGuestHostDisconnected, type LobbyScreenContext } from '../src/game-app/app/screens/LobbyScreens';
 import type { LobbyRoomPanel } from '../src/game-app/ui/LobbyRoomPanel';
+import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
 
 const APP_ROOT_HTML = '<div id="app"></div>';
+
+// 生成した GameApp を破棄し、window へ登録したリスナーを後続のテスト（別ファイル含む）へ残さない
+afterEach(() => disposeTrackedGameApps());
 
 describe('ゲスト参加画面のマスク・既接続/切断制御とソロリザルト画面', () => {
   beforeEach(() => {
@@ -18,7 +22,7 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
 
   it('既接続時はルームIDが*マスク表示・表示ボタンで解除でき、ルームに参加ボタンは非表示になる', () => {
     const container = document.getElementById('app')!;
-    const app = new GameApp(container);
+    const app = trackGameApp(new GameApp(container));
     (
       app as unknown as { showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void }
     ).showGuestJoinScreen('K7M2P9', true);
@@ -40,7 +44,7 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
 
   it('ホスト切断時はロビーチャットにも切断メッセージを出力し、ルームに参加ボタンとID入力を再有効化する', () => {
     const container = document.getElementById('app')!;
-    const app = new GameApp(container);
+    const app = trackGameApp(new GameApp(container));
     const internal = app as unknown as {
       showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void;
       buildLobbyScreenContext: () => LobbyScreenContext;
@@ -65,7 +69,7 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
   it('ひとりで遊ぶのリザルト画面は「ロビーに戻る」ボタンと自動開始カウントダウンを表示・実行しない', async () => {
     const { createMinimalTestWorld } = await import('./helpers/testMapProject');
     const container = document.getElementById('app')!;
-    const app = new GameApp(container);
+    const app = trackGameApp(new GameApp(container));
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.addPlayer('p1', 'Player1', false);
 
@@ -91,7 +95,7 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
     expect(container.querySelector('#btn-quit')).not.toBeNull();
   });
   it('保持中のリプレイは、それを表示したオーバーレイが消えると破棄される (§2.3)', () => {
-    const app = new GameApp(document.getElementById('app') as HTMLElement);
+    const app = trackGameApp(new GameApp(document.getElementById('app') as HTMLElement));
     const internal = app as unknown as {
       pendingReplay: unknown;
       holdReplayOnCurrentOverlay(bytes: Uint8Array, fileName: string): void;
@@ -105,7 +109,7 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
   });
 
   it('buildLobbyScreenContext の setState は undefined の項目を上書きしない', () => {
-    const app = new GameApp(document.getElementById('app') as HTMLElement);
+    const app = trackGameApp(new GameApp(document.getElementById('app') as HTMLElement));
     const internal = app as unknown as {
       activeRoomId: string | null;
       matchInProgress: boolean;
@@ -126,7 +130,7 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
   it('録画中のリプレイがある場合はリザルト画面に保存ボタンを表示しクリックでダウンロードする', async () => {
     const { createMinimalTestWorld } = await import('./helpers/testMapProject');
     const container = document.getElementById('app')!;
-    const app = new GameApp(container);
+    const app = trackGameApp(new GameApp(container));
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.addPlayer('p1', 'Player1', false);
 

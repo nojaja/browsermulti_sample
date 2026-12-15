@@ -13,6 +13,7 @@ import {
   type TouchControlMode,
   TouchOverlay,
 } from '../src/game-app/input/TouchOverlay';
+import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
 import { createRect, dispatchPointer, parseTranslate } from './helpers/touchPointerFixture';
 import { createDriveFixture, makeDrivePlayer, makeDriveVehicle } from './helpers/vehicleDriveFixture';
 
@@ -44,7 +45,7 @@ function createAppAs(touch: boolean): GameAppPresetTestAccess {
   vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: touch ? 5 : 0 });
   document.body.innerHTML = '<div id="app"></div>';
   const container = document.getElementById('app') as HTMLDivElement;
-  return new GameApp(container) as unknown as GameAppPresetTestAccess;
+  return trackGameApp(new GameApp(container)) as unknown as GameAppPresetTestAccess;
 }
 
 /**
@@ -117,6 +118,9 @@ function mockLeftStick(leftZone: HTMLDivElement, stickBase: HTMLDivElement): voi
   vi.spyOn(stickBase, 'getBoundingClientRect').mockReturnValue(createRect(58, 300, 112, 112));
   leftZone.setPointerCapture = vi.fn();
 }
+
+// 生成した GameApp を破棄し、window へ登録したリスナーを後続のテスト（別ファイル含む）へ残さない
+afterEach(() => disposeTrackedGameApps());
 
 describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナログスロットル型 (TDD)', () => {
   beforeEach(() => {
