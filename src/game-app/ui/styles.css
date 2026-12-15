@@ -607,16 +607,20 @@ body:-webkit-full-screen,
   box-shadow: 0 0 12px rgba(250, 204, 21, 0.7);
 }
 
-/* 案F: ゲームパッド配色＋アナログスロットル（基準論理解像度 760x440・短辺基準スケール） */
+/* 案F: ゲームパッド配色＋アナログスロットル（設計書第15版・基準論理解像度 760x440）
+   ノッチ等のセーフエリアを padding で除いた有効領域（内容領域）を基準に短辺スケールする */
 .touch-overlay.is-plan-f {
   container-type: size;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
   --vpad-u: min(100cqw / 760, 100cqh / 440);
 }
 
+/* 子要素は padding 枠基準で配置されるため、アンカーはセーフエリア内側の端とする */
 .touch-overlay.is-plan-f > * {
-  --vpad-l: max(0px, env(safe-area-inset-left, 0px) - 14 * var(--vpad-u));
-  --vpad-r: max(0px, env(safe-area-inset-right, 0px) - 14 * var(--vpad-u));
-  --vpad-b: max(0px, env(safe-area-inset-bottom, 0px) - 10 * var(--vpad-u));
+  --vpad-l: env(safe-area-inset-left, 0px);
+  --vpad-r: env(safe-area-inset-right, 0px);
+  --vpad-b: env(safe-area-inset-bottom, 0px);
 }
 
 .touch-overlay.is-plan-f .touch-left-zone {
@@ -633,8 +637,8 @@ body:-webkit-full-screen,
 
 .touch-overlay.is-plan-f .touch-stick-base {
   position: absolute;
-  left: calc(58 * var(--vpad-u));
-  bottom: calc(48 * var(--vpad-u));
+  left: calc(22 * var(--vpad-u));
+  bottom: calc(84 * var(--vpad-u));
   width: calc(112 * var(--vpad-u));
   height: calc(112 * var(--vpad-u));
   border-color: rgba(37, 99, 235, 0.75);
@@ -647,8 +651,8 @@ body:-webkit-full-screen,
 }
 
 .touch-overlay.is-plan-f .touch-btn-enter-sub {
-  left: calc(var(--vpad-l) + 18 * var(--vpad-u));
-  bottom: calc(var(--vpad-b) + 154 * var(--vpad-u));
+  left: calc(var(--vpad-l) + 14 * var(--vpad-u));
+  bottom: calc(var(--vpad-b) + 221 * var(--vpad-u));
 }
 
 .touch-overlay.is-plan-f .touch-right-zone {
@@ -662,48 +666,59 @@ body:-webkit-full-screen,
   pointer-events: auto;
 }
 
+/* 乗降ボタンはピル型（80x30） */
 .touch-overlay.is-plan-f .touch-btn-enter {
-  width: calc(44 * var(--vpad-u));
-  height: calc(44 * var(--vpad-u));
+  width: calc(80 * var(--vpad-u));
+  height: calc(30 * var(--vpad-u));
+  border-radius: calc(8 * var(--vpad-u));
+  font-size: 0.62rem;
   background: rgba(100, 116, 139, 0.72);
 }
 
 .touch-overlay.is-plan-f .touch-right-zone > .touch-btn-enter {
-  right: calc(var(--vpad-r) + 18 * var(--vpad-u));
-  bottom: calc(var(--vpad-b) + 154 * var(--vpad-u));
+  right: calc(var(--vpad-r) + 24 * var(--vpad-u));
+  bottom: calc(var(--vpad-b) + 221 * var(--vpad-u));
 }
 
 .touch-overlay.is-plan-f .touch-btn-fire {
   right: calc(var(--vpad-r) + 44 * var(--vpad-u));
-  bottom: calc(var(--vpad-b) + 48 * var(--vpad-u));
+  bottom: calc(var(--vpad-b) + 84 * var(--vpad-u));
   width: calc(112 * var(--vpad-u));
   height: calc(112 * var(--vpad-u));
   background: rgba(22, 163, 74, 0.6);
 }
 
-.touch-overlay.is-plan-f .touch-btn-jump,
-.touch-overlay.is-plan-f .touch-btn-horn {
-  right: calc(var(--vpad-r) + 159 * var(--vpad-u));
-  bottom: calc(var(--vpad-b) + 31 * var(--vpad-u));
-  width: calc(50 * var(--vpad-u));
-  height: calc(50 * var(--vpad-u));
-}
-
+/* 跳躍（徒歩）/ 後進 REV（乗車）は右下隅の同位置 */
 .touch-overlay.is-plan-f .touch-btn-jump {
+  right: calc(var(--vpad-r) + 20 * var(--vpad-u));
+  bottom: calc(var(--vpad-b) + 24 * var(--vpad-u));
+  width: calc(64 * var(--vpad-u));
+  height: calc(64 * var(--vpad-u));
   background: rgba(220, 38, 38, 0.7);
 }
 
-.touch-overlay.is-plan-f .touch-btn-horn {
-  background: rgba(100, 116, 139, 0.72);
-}
-
 .touch-overlay.is-plan-f.is-in-vehicle .touch-btn-jump {
-  right: calc(var(--vpad-r) + 20 * var(--vpad-u));
-  bottom: calc(var(--vpad-b) + 24 * var(--vpad-u));
-  width: calc(40 * var(--vpad-u));
-  height: calc(40 * var(--vpad-u));
   background: rgba(124, 58, 237, 0.75);
   font-size: 0.6rem;
+}
+
+/* ハンドブレーキ（紫ブレーキ BRK）: 後進の左 */
+.touch-overlay.is-plan-f .touch-btn-handbrake {
+  right: calc(var(--vpad-r) + 104 * var(--vpad-u));
+  bottom: calc(var(--vpad-b) + 24 * var(--vpad-u));
+  width: calc(64 * var(--vpad-u));
+  height: calc(64 * var(--vpad-u));
+  background: rgba(124, 58, 237, 0.75);
+  font-size: 0.6rem;
+}
+
+/* クラクション: 右乗降ボタンの左 */
+.touch-overlay.is-plan-f .touch-btn-horn {
+  right: calc(var(--vpad-r) + 104 * var(--vpad-u));
+  bottom: calc(var(--vpad-b) + 204 * var(--vpad-u));
+  width: calc(64 * var(--vpad-u));
+  height: calc(64 * var(--vpad-u));
+  background: rgba(100, 116, 139, 0.72);
 }
 
 /* Minecraft-style Weapon Hotbar */
@@ -769,8 +784,8 @@ body:-webkit-full-screen,
   .hud-hotbar.is-plan-f {
     left: auto;
     top: auto;
-    right: calc(env(safe-area-inset-right, 0px) + 86px);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 174px);
+    right: calc(env(safe-area-inset-right, 0px) + 26px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 270px);
     max-width: 148px;
     transform: none;
   }
