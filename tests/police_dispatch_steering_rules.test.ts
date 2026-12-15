@@ -147,15 +147,46 @@ describe('追跡状態の分岐', () => {
   });
 
   it.each([
-    { label: '7.5m ちょうど', x: 52.5, vehicleId: null, vx: 0, deployed: false },
-    { label: '乗車中で速度 2.5', x: 53, vehicleId: 'suspect', vx: 2.5, deployed: false },
-    { label: '乗車中で停止', x: 53, vehicleId: 'suspect', vx: 0, deployed: true },
-    // 閾値ちょうどの分岐: 徒歩で走って逃げる相手にも至近距離なら降車展開する
-    { label: '徒歩で走って逃げる至近距離', x: 55, vehicleId: null, vx: 5, deployed: true },
-  ])('$label の相手には降車展開は $deployed', ({ x, vehicleId, vx, deployed }) => {
+    // 距離・速度だけでは即時降車しない（police_wanted_ai_spec §3.2 の 7）
+    { label: '追尾中に至近の停止車両', x: 55, vehicleId: 'suspect', vx: 0, ai: {}, deployed: false },
+    { label: '追尾中に至近の徒歩', x: 55, vehicleId: null, vx: 5, ai: {}, deployed: false },
+    {
+      label: 'PIN_HOLD の降車カウント満了',
+      x: 55,
+      vehicleId: 'suspect',
+      vx: 0,
+      ai: { policeTacticalState: 'PIN_HOLD', policePinCountdown: 1 },
+      deployed: true,
+    },
+    {
+      label: 'PIN_HOLD 満了前に高速で離脱',
+      x: 47,
+      vehicleId: 'suspect',
+      vx: 7,
+      ai: { policeTacticalState: 'PIN_HOLD', policePinCountdown: 1 },
+      deployed: false,
+    },
+    {
+      label: 'PED_BRAKE_DISMOUNT の停車完了',
+      x: 55,
+      vehicleId: null,
+      vx: 5,
+      ai: { policeTacticalState: 'PED_BRAKE_DISMOUNT', policeStateTimer: 1 },
+      deployed: true,
+    },
+    {
+      label: 'PED_BRAKE_DISMOUNT 中に再乗車',
+      x: 55,
+      vehicleId: 'suspect',
+      vx: 5,
+      ai: { policeTacticalState: 'PED_BRAKE_DISMOUNT', policeStateTimer: 1 },
+      deployed: false,
+    },
+  ] as const)('$label の相手には降車展開は $deployed', ({ x, vehicleId, vx, ai, deployed }) => {
     const scene = dispatchScene(2);
     Object.assign(scene.target, { vehicleId, vx });
     const car = addPursuer(scene, 'police', x, 60);
+    Object.assign(car.aiDriver!, ai);
     scene.dispatch.updatePoliceAndMilitary(0.1);
     expect(car.aiDriver?.crewDeployed).toBe(deployed);
   });

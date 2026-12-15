@@ -48,6 +48,8 @@ export abstract class VehicleActor extends WorldActor {
   isPoliceNpc = false;
   policeTargetId: string | null = null;
   isAnchorPinning?: boolean;
+  /** 警察の幅寄せ（SIDE_SWIPE_RAM）中の衝突質量倍率（police_wanted_ai_spec §3.4。未設定は 1） */
+  policeRamMassMult?: number;
   vehicleWeapon: VehicleWeaponKind | null = null;
   vehicleWeaponAmmo = 0;
   vehicleFireCooldown = 0;
@@ -174,6 +176,7 @@ export abstract class VehicleActor extends WorldActor {
     this.isPoliceNpc = false;
     this.policeTargetId = null;
     this.isAnchorPinning = undefined;
+    this.policeRamMassMult = undefined;
     this.vehicleWeapon = null;
     this.vehicleWeaponAmmo = 0;
     this.vehicleFireCooldown = 0;
@@ -237,11 +240,11 @@ export abstract class VehicleActor extends WorldActor {
   }
 
   /**
-   * 実効質量比を取得する（警察のピン留め時は質量比を増幅）。
+   * 実効質量比を取得する（警察のピン留め・幅寄せ時は質量比を増幅）。
    * @returns 実効質量比
    */
   getEffectiveMassRatio(): number {
-    return (this.spec.massRatio ?? 1) * (this.isAnchorPinning ? 2.85 : 1);
+    return (this.spec.massRatio ?? 1) * (this.isAnchorPinning ? 2.85 : 1) * (this.policeRamMassMult ?? 1);
   }
 
   /**

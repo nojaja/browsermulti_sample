@@ -6,6 +6,7 @@ import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import type { MapId } from '../src/map/MapSpecs';
 import { findOpenFlatArea } from './helpers/openArea';
+import { stepUntilPoliceDismount } from './helpers/policeDismount';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { RAIL_TEST_MAP } from './helpers/testMaps';
 
@@ -40,13 +41,13 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const roadblocks = Array.from(world.vehicles.values()).filter((v) => v.isRoadblock);
     expect(roadblocks.length).toBeGreaterThan(0);
 
-    // Lv.4 へ上昇 -> SWAT バン近接停車後に隊員4名展開
+    // Lv.4 へ上昇 -> SWAT バン近接停車後、FSM の降車遅延を経て隊員4名展開（police_wanted_ai_spec §3.2）
     world.addCrimeScore(p1.id, 400);
     expect(p1.wantedLevel).toBe(4);
     const swat = world.npcManager.spawnNpcVehicle('swat', p1.x + 4, p1.y, Math.PI, 'swat');
     swat.policeTargetId = p1.id;
     swat.aiDriver!.targetEntityId = p1.id;
-    for (let i = 0; i < 20; i++) world.step(1 / 60);
+    stepUntilPoliceDismount(world, swat);
 
     const swatTroopers = world.npcManager.pedestrians.filter((ped) => ped.role === 'swat_trooper');
     expect(swatTroopers).toHaveLength(4);

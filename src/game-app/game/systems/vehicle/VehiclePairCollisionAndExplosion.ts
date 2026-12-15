@@ -328,8 +328,8 @@ export class VehicleCombatAndPairResolver {
     if (!col.hit || col.penetration <= 0.0005) return;
 
     const approachSpeed = (a.vx - b.vx) * col.nx + (a.vy - b.vy) * col.ny;
-    const massA = VEHICLES[a.category].massRatio * (a.isAnchorPinning ? 2.85 : 1);
-    const massB = VEHICLES[b.category].massRatio * (b.isAnchorPinning ? 2.85 : 1);
+    const massA = VEHICLES[a.category].massRatio * (a.isAnchorPinning ? 2.85 : 1) * (a.policeRamMassMult ?? 1);
+    const massB = VEHICLES[b.category].massRatio * (b.isAnchorPinning ? 2.85 : 1) * (b.policeRamMassMult ?? 1);
     const invMassA = 1 / massA;
     const invMassB = 1 / massB;
     const totalMass = massA + massB;

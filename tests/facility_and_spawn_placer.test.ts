@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RailPath } from '../src/domain/rail/trainStations';
-import {
-  applyElevatedNetworks,
-  applyManualPatches,
-  buildTrainStations,
-  placeFacilitiesAndSpawns,
-} from '../src/map/compiler/FacilityAndSpawnPlacer';
 import { type ElevatedNetwork, type MapBlockInfo, TileType, type TopologyData } from '../src/map/MapTypes';
 import { makeCompileContext } from './helpers/compileContextFixture';
 
 const stationMock = vi.hoisted(() => ({ placeTrainStations: vi.fn() }));
 vi.mock('../src/domain/rail/trainStations', () => stationMock);
+
+// vitest は isolate: false のため、同じワーカーで先に走った別ファイルが実モジュールの
+// FacilityAndSpawnPlacer を読み込み済みだと上のモックが効かない。
+// モジュールキャッシュを捨ててから読み込み、必ずモック版の駅配置に結びつける。
+vi.resetModules();
+const { applyElevatedNetworks, applyManualPatches, buildTrainStations, placeFacilitiesAndSpawns } = await import(
+  '../src/map/compiler/FacilityAndSpawnPlacer'
+);
 
 /**
  * 0 以外の値が入っているセルを "x,y" の一覧で返す。
