@@ -17,18 +17,28 @@ export type VehicleLamp = 'green' | 'yellow' | 'red';
 /** 歩行者用の灯火 */
 export type PedestrianLamp = 'walk' | 'blink' | 'stop';
 
-/** 通常の交差点の周期 [s]（東西の青 → 南北の青の 2 現示） */
-export const SIGNAL_CYCLE_SEC = 24;
-/** スクランブル交差点の周期 [s]（東西の青 → 南北の青 → 歩行者専用の 3 現示） */
-export const SCRAMBLE_SIGNAL_CYCLE_SEC = 40;
-/** スクランブル交差点で東西の青が終わる位置（周期に対する割合） */
+/** 通常の交差点の周期 [s]（コイト1015号サイクル準拠の 2 現示 + 全赤クリアランス） */
+export const SIGNAL_CYCLE_SEC = 62;
+/** スクランブル交差点の周期 [s]（東西の青 → 南北の青 → 歩行者専用の 3 現示 + 全赤クリアランス） */
+export const SCRAMBLE_SIGNAL_CYCLE_SEC = 80;
+/** スクランブル交差点で東西フェーズが終わる位置（周期に対する割合） */
 const SCRAMBLE_EW_END = 0.35;
 /** スクランブル交差点で歩行者専用が始まる位置（周期に対する割合） */
 export const SCRAMBLE_PED_PHASE_START = 0.7;
 /** 車両用の青の終わりの黄の長さ [s] */
 export const VEHICLE_YELLOW_SEC = 3;
 /** 歩行者用の青の終わりの点滅の長さ [s] */
-export const PED_BLINK_SEC = 4;
+export const PED_BLINK_SEC = 5;
+
+/** 通常交差点の基準フェーズ境界 [s]（62秒サイクル） */
+const NORMAL_ALL_RED_INIT_END = 2;
+const NORMAL_EW_END = 30;
+const NORMAL_ALL_RED_GAP_END = 34;
+/** スクランブル交差点の基準全赤クリアランス時間 [s]（60秒サイクル） */
+const SCRAMBLE_CLEARANCE_SEC = 2;
+
+/** 歩行者用音響信号の鳴動モード */
+export type PedestrianSignalAudioMode = 'none' | 'piyo' | 'kakko' | 'scramble';
 
 /**
  * 周期の中の位置 [s]
@@ -51,16 +61,23 @@ function isEastWest(heading: number): boolean {
 }
 
 /**
- * 指定の向きの車両が青になる区間 [開始, 終了) [s]
+ * 指定の向きの車両が青〜黄になる区間 [開始, 終了) [s]
  * @param t 信号
  * @param heading 車両の向き [rad]
  * @returns 区間
  */
 function greenWindow(t: SignalTiming, heading: number): [number, number] {
   const cycle = Math.max(2, t.cycleSec);
-  const split = t.isScramble ? SCRAMBLE_EW_END : 0.5;
-  const end = t.isScramble ? SCRAMBLE_PED_PHASE_START : 1;
-  return isEastWest(heading) ? [0, cycle * split] : [cycle * split, cycle * end];
+  if (t.isScramble) {
+    const clearance = SCRAMBLE_CLEARANCE_SEC * (cycle / SCRAMBLE_SIGNAL_CYCLE_SEC);
+    return isEastWest(heading)
+      ? [0, cycle * SCRAMBLE_EW_END - clearance]
+      : [cycle * SCRAMBLE_EW_END, cycle * SCRAMBLE_PED_PHASE_START - clearance];
+  }
+  const scale = cycle / SIGNAL_CYCLE_SEC;
+  return isEastWest(heading)
+    ? [NORMAL_ALL_RED_INIT_END * scale, NORMAL_EW_END * scale]
+    : [NORMAL_ALL_RED_GAP_END * scale, cycle];
 }
 
 /**
@@ -78,14 +95,17 @@ export function vehicleLampAt(t: SignalTiming, elapsedSec: number, heading: numb
 }
 
 /**
- * 歩行者用の青の区間 [開始, 終了) [s]
+ * 歩行者用の青〜点滅の区間 [開始, 終了) [s]
  * @param t 信号
  * @param roadHeading 横切る車道の向き [rad]
  * @returns 区間
  */
 function walkWindow(t: SignalTiming, roadHeading: number): [number, number] {
   const cycle = Math.max(2, t.cycleSec);
-  if (t.isScramble) return [cycle * SCRAMBLE_PED_PHASE_START, cycle];
+  if (t.isScramble) {
+    const clearance = SCRAMBLE_CLEARANCE_SEC * (cycle / SCRAMBLE_SIGNAL_CYCLE_SEC);
+    return [cycle * SCRAMBLE_PED_PHASE_START, cycle - clearance];
+  }
   // 横切る車道と直交する向きの車両が青の間（その車両側が黄になる前に赤へ戻す）
   const [start, end] = greenWindow(t, roadHeading + Math.PI / 2);
   return [start, end - Math.min(VEHICLE_YELLOW_SEC, (end - start) / 3)];
@@ -103,4 +123,20 @@ export function pedestrianLampAt(t: SignalTiming, elapsedSec: number, roadHeadin
   const [start, end] = walkWindow(t, roadHeading);
   if (phase < start || phase >= end) return 'stop';
   return phase >= end - Math.min(PED_BLINK_SEC, (end - start) / 2) ? 'blink' : 'walk';
+}
+
+/**
+ * コイト1015号音響式信号機の鳴動モードを判定する。
+ * 点滅中・全赤中は 'none' を返し、誘導音を即時遮断する。
+ * @param t 信号
+ * @param elapsedSec 経過時間 [s]
+ * @returns 鳴動モード（'piyo' | 'kakko' | 'scramble' | 'none'）
+ */
+export function pedestrianSignalAudioModeAt(t: SignalTiming, elapsedSec: number): PedestrianSignalAudioMode {
+  if (t.isScramble) {
+    return pedestrianLampAt(t, elapsedSec, 0) === 'walk' ? 'scramble' : 'none';
+  }
+  if (pedestrianLampAt(t, elapsedSec, Math.PI / 2) === 'walk') return 'piyo';
+  if (pedestrianLampAt(t, elapsedSec, 0) === 'walk') return 'kakko';
+  return 'none';
 }

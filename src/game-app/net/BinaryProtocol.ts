@@ -193,7 +193,8 @@ export function decodeExplosionPacket(buf: ArrayBuffer): ExplosionPacketData {
   const clsIdx = view.getUint8(2) & 0x03;
   return {
     eventId: view.getUint16(0, true),
-    explosionClass: EXPLOSION_CLASS_LIST[clsIdx] ?? 'EXPLODE_NORMAL',
+    // clsIdx は & 0x03 で 0..3 に収まり、4 種の一覧から必ず引ける
+    explosionClass: EXPLOSION_CLASS_LIST[clsIdx],
     x: view.getUint16(3, true) / 10,
     y: view.getUint16(5, true) / 10,
     z: view.getUint16(7, true) / 10,

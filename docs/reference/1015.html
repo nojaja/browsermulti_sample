@@ -1,0 +1,2055 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>コイト1015号 音響式信号機（擬音式・異種鳴き交わし）検証アナライザー</title>
+  <!-- Tailwind CSS (デザイン・レスポンシブレイアウト用) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <!-- 公式 TypeScript コンパイラ（ブラウザ上でのオンザフライ・トランスパイル実行用） -->
+  <script src="https://cdn.jsdelivr.net/npm/typescript@5.6.3/lib/typescript.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '"Hiragino Kaku Gothic ProN"', '"Yu Gothic"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-sky-500/30 min-h-screen flex flex-col">
+  <!-- ヘッダーバー -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-[1640px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-sky-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <!-- 信号機アイコン SVG -->
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="7" y="2" width="10" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/>
+            <circle cx="12" cy="8" r="2.4"/>
+            <circle cx="12" cy="16" r="2.4"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-100 leading-tight">
+            コイト1015号 音響式信号機「擬音式」インタラクティブ検証アナライザー
+          </h1>
+          <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">警交仕規第1015号</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">異種鳴き交わし</span>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Web Audio + TS</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="audio-status" class="text-xs font-mono px-3 py-1.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/30">
+        AUDIO: 待機中（再生または試聴ボタンで起動）
+      </div>
+    </div>
+  </header>
+
+  <!-- トランスパイル / 実行時エラー表示バナー -->
+  <div id="err-banner" class="hidden max-w-[1640px] w-full mx-auto mt-3 px-4">
+    <div class="rounded-xl bg-rose-950/90 border border-rose-500/60 p-3 text-xs font-mono text-rose-200 whitespace-pre-wrap" id="err-text"></div>
+  </div>
+
+  <!-- トースト通知（alert()不使用の軽量フィードバック） -->
+  <div id="toast-box" class="fixed bottom-4 right-4 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toast-msg" class="px-4 py-2.5 rounded-xl bg-slate-800/95 text-sky-200 border border-sky-500/40 shadow-xl text-xs font-semibold backdrop-blur"></div>
+  </div>
+
+  <!-- メイン2カラムレイアウト -->
+  <main class="max-w-[1640px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 xl:grid-cols-12 gap-4 flex-1">
+    <!-- 左カラム（キャンバス＆精密検証コントロール） -->
+    <section class="xl:col-span-7 flex flex-col gap-3 min-w-0">
+      <!-- 1. 信号現示＆空間ギズモ＆波形/スペクトログラム -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">
+            信号現示・空間鳴き交わしビュー &amp; 波形 / スペクトログラム
+          </h2>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+              <input type="checkbox" id="chk-gizmo" checked class="rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-sky-500" />
+              <span>ギズモ表示</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+              <input type="checkbox" id="chk-spec" checked class="rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-sky-500" />
+              <span>スペクトログラム</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- レスポンシブCanvasコンテナ（ResizeObserverで自動高DPIリサイズ） -->
+        <div id="signal-canvas-wrap" class="w-full h-[300px] sm:h-[330px] rounded-xl overflow-hidden border border-slate-800 bg-slate-950 relative">
+          <canvas id="signal-canvas" class="block w-full h-full cursor-pointer"></canvas>
+        </div>
+
+        <div id="scope-canvas-wrap" class="w-full h-[145px] sm:h-[160px] rounded-xl overflow-hidden border border-slate-800 bg-slate-950 mt-2.5 relative">
+          <canvas id="scope-canvas" class="block w-full h-full"></canvas>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2">
+          ヒント: 上部キャンバスの左灯器クリックで「ピヨ」、右灯器クリックで「カッコー」を即座に試聴できます。
+        </p>
+      </div>
+
+      <!-- 2. 再生制御・シナリオプリセット・A/B比較・手動介入 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-lg flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">
+            再生制御・検証シナリオ・A/B音質比較
+          </h2>
+        </div>
+
+        <!-- 再生＆速度＆プリセット行 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-play" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-md shadow-sky-500/20 transition active:scale-95">
+            ▶ 再生
+          </button>
+          <button id="btn-step" title="1フレーム(16.7ms)ずつ状態とタイマーを進行" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition active:scale-95">
+            +1F コマ送り
+          </button>
+          <button id="btn-reset" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition active:scale-95">
+            ↺ リセット
+          </button>
+
+          <!-- スローモーション切替 -->
+          <div id="speed-group" class="inline-flex rounded-xl overflow-hidden border border-slate-700 bg-slate-800/80" title="スロー再生時は音節時間も伸縮してスイープ構造を聴取検証可能">
+            <button data-speed="0.25" class="speed-btn px-2.5 py-2 text-xs font-mono text-slate-300 hover:bg-slate-700 border-r border-slate-700 transition">0.25x</button>
+            <button data-speed="0.5" class="speed-btn px-2.5 py-2 text-xs font-mono text-slate-300 hover:bg-slate-700 border-r border-slate-700 transition">0.5x</button>
+            <button data-speed="1" class="speed-btn px-2.5 py-2 text-xs font-mono bg-sky-500/25 text-sky-200 font-bold transition">1.0x</button>
+          </div>
+
+          <select id="preset-select" class="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-slate-800 text-slate-100 border border-slate-700 text-xs focus:outline-none focus:border-sky-500">
+            <option value="video_full">1. 動画完全再現（62秒フルサイクル）</option>
+            <option value="piyo_only">2. ピヨピヨ異種鳴き交わし単体</option>
+            <option value="kakko_only">3. カッコー異種鳴き交わし単体</option>
+            <option value="legacy_sync">4. 比較: 旧式「同種同時鳴き」</option>
+            <option value="scramble_4">5. 応用: スクランブル4音巡回</option>
+            <option value="blink_edge">6. エッジケース: 青点滅即時カット検証</option>
+          </select>
+        </div>
+
+        <!-- A/Bモデル比較＆音程基準行 -->
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
+          <span class="text-[11px] font-semibold text-slate-400">合成モデル A/B:</span>
+          <div id="ab-group" class="inline-flex rounded-xl overflow-hidden border border-slate-700 bg-slate-800/80">
+            <button data-mode="base" class="ab-btn px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-700 border-r border-slate-700 transition">Base（単純サイン波）</button>
+            <button data-mode="analyzed" class="ab-btn px-3 py-1.5 text-xs bg-emerald-500/25 text-emerald-200 font-bold transition">Analyzed（1015号ハイブリッド）</button>
+          </div>
+
+          <span class="text-[11px] font-semibold text-slate-400 sm:ml-2">音程基準:</span>
+          <div id="pitch-preset-group" class="inline-flex rounded-xl overflow-hidden border border-slate-700 bg-slate-800/80">
+            <button data-pitch="koito1015" class="pitch-btn px-3 py-1.5 text-xs bg-sky-500/25 text-sky-200 font-bold border-r border-slate-700 transition">コイト1015号（低め）</button>
+            <button data-pitch="standard" class="pitch-btn px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-700 transition">標準高音系（比較）</button>
+          </div>
+        </div>
+
+        <!-- 手動介入＆単発試聴行 -->
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
+          <span class="text-[11px] font-semibold text-slate-400">手動介入 / 試聴:</span>
+          <button id="btn-force-piyo" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 text-xs font-medium transition active:scale-95">強制: ピヨ青</button>
+          <button id="btn-force-kakko" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-xs font-medium transition active:scale-95">強制: カッコー青</button>
+          <button id="btn-force-blink" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 text-xs font-medium transition active:scale-95">強制: 青点滅カット</button>
+          <div class="w-px h-5 bg-slate-800 hidden sm:block"></div>
+          <button id="btn-trig-piyo1" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-500/20 text-emerald-200 border border-slate-700 text-xs font-medium transition active:scale-95">♪ ピヨ</button>
+          <button id="btn-trig-piyo2" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-sky-200 border border-slate-700 text-xs font-medium transition active:scale-95">♪ ピヨピヨ</button>
+          <button id="btn-trig-kakko1" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-amber-200 border border-slate-700 text-xs font-medium transition active:scale-95">♪ カッコー</button>
+          <button id="btn-trig-kakko2" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-orange-500/20 text-orange-200 border border-slate-700 text-xs font-medium transition active:scale-95">♪ カカッコー</button>
+        </div>
+      </div>
+
+      <!-- 3. 音響合成・空間パラメータスライダー -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-lg">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">
+            音響合成・ホーン共振・空間定位パラメータ（リアルタイム連動）
+          </h2>
+          <button id="btn-reset-params" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+            初期値へ戻す
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-3">
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">ピヨ鳴き交わし休止（音後）</span>
+              <span id="val-interval" class="font-mono font-semibold text-sky-300">1.25 s</span>
+            </div>
+            <input type="range" id="sl-interval" min="0.60" max="2.20" step="0.05" value="1.25" class="w-full accent-sky-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">カッコー↔カカッコー休止（音後）</span>
+              <span id="val-kakko-rest" class="font-mono font-semibold text-amber-300">1.50 s</span>
+            </div>
+            <input type="range" id="sl-kakko-rest" min="0.80" max="2.60" step="0.05" value="1.50" class="w-full accent-amber-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">全体ピッチ倍率</span>
+              <span id="val-pitch" class="font-mono font-semibold text-sky-300">1.00 x</span>
+            </div>
+            <input type="range" id="sl-pitch" min="0.85" max="1.18" step="0.01" value="1.00" class="w-full accent-sky-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">ピヨ開始周波数 f_start</span>
+              <span id="val-piyo-start" class="font-mono font-semibold text-emerald-300">2300 Hz</span>
+            </div>
+            <input type="range" id="sl-piyo-start" min="1800" max="3200" step="10" value="2300" class="w-full accent-emerald-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">ピヨ終端周波数 f_end</span>
+              <span id="val-piyo-end" class="font-mono font-semibold text-emerald-300">1540 Hz</span>
+            </div>
+            <input type="range" id="sl-piyo-end" min="1100" max="2200" step="10" value="1540" class="w-full accent-emerald-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">カッコー高音 f_H (長3度比)</span>
+              <span id="val-kakko-hi" class="font-mono font-semibold text-amber-300">910 Hz</span>
+            </div>
+            <input type="range" id="sl-kakko-hi" min="780" max="1100" step="5" value="910" class="w-full accent-amber-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">カッコー休符 (カッ→コー間)</span>
+              <span id="val-kakko-gap" class="font-mono font-semibold text-amber-300">370 ms</span>
+            </div>
+            <input type="range" id="sl-kakko-gap" min="150" max="500" step="10" value="370" class="w-full accent-amber-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">ホーン非整数倍共振</span>
+              <span id="val-horn" class="font-mono font-semibold text-purple-300">70 %</span>
+            </div>
+            <input type="range" id="sl-horn" min="0" max="100" step="1" value="70" class="w-full accent-purple-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">アンプ飽和 (tanh Drive)</span>
+              <span id="val-drive" class="font-mono font-semibold text-purple-300">45 %</span>
+            </div>
+            <input type="range" id="sl-drive" min="0" max="100" step="1" value="45" class="w-full accent-purple-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">ステレオ鳴き交わし分離幅</span>
+              <span id="val-pan" class="font-mono font-semibold text-sky-300">55 %</span>
+            </div>
+            <input type="range" id="sl-pan" min="0" max="100" step="5" value="55" class="w-full accent-sky-400 cursor-pointer" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">屋外街路反射 (Reverb)</span>
+              <span id="val-reverb" class="font-mono font-semibold text-sky-300">18 %</span>
+            </div>
+            <input type="range" id="sl-reverb" min="0" max="60" step="1" value="18" class="w-full accent-sky-400 cursor-pointer" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右カラム（構造インスペクター＆動作原理解説パネル） -->
+    <section class="xl:col-span-5 flex flex-col gap-3 min-w-0">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-lg flex flex-col h-full">
+        <!-- タブナビゲーション -->
+        <div class="flex gap-1 border-b border-slate-800 pb-2 mb-3 overflow-x-auto">
+          <button data-tab="tab-fsm" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30 whitespace-nowrap transition">
+            Live FSM &amp; 遷移ログ
+          </button>
+          <button data-tab="tab-theory" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent whitespace-nowrap transition">
+            動作原理・数式・Why
+          </button>
+          <button data-tab="tab-code" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent whitespace-nowrap transition">
+            TSソース / 保存
+          </button>
+        </div>
+
+        <!-- Tab 1: Live FSM & ログ -->
+        <div id="tab-fsm" class="tab-pane flex flex-col gap-3 flex-1">
+          <!-- テレメトリカード -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="rounded-xl bg-slate-950 border border-slate-800 p-2">
+              <div class="text-[10px] text-slate-400">経過時刻</div>
+              <div id="tele-time" class="text-xs font-mono font-bold text-slate-100 mt-0.5">00:00.0</div>
+            </div>
+            <div class="rounded-xl bg-slate-950 border border-slate-800 p-2">
+              <div class="text-[10px] text-slate-400">信号フェーズ</div>
+              <div id="tele-phase" class="text-xs font-mono font-bold text-sky-300 mt-0.5 truncate">ALL_RED_INIT</div>
+            </div>
+            <div class="rounded-xl bg-slate-950 border border-slate-800 p-2">
+              <div class="text-[10px] text-slate-400">発音スピーカー</div>
+              <div id="tele-spk" class="text-xs font-mono font-bold text-emerald-300 mt-0.5 truncate">IDLE</div>
+            </div>
+            <div class="rounded-xl bg-slate-950 border border-slate-800 p-2">
+              <div class="text-[10px] text-slate-400">目標周波数</div>
+              <div id="tele-freq" class="text-xs font-mono font-bold text-amber-300 mt-0.5">--- Hz</div>
+            </div>
+          </div>
+
+          <!-- FSM表示フィルタ -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold text-slate-400">Live SVG ステートマシン表示:</span>
+            <select id="fsm-focus-select" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 border border-slate-700 text-xs">
+              <option value="ALL">ALL（上位フェーズ ＋ 下位音響）</option>
+              <option value="PHASE">上位: 歩行者信号フェーズFSMのみ</option>
+              <option value="AUDIO">下位: 異種鳴き交わし音響FSMのみ</option>
+            </select>
+          </div>
+
+          <!-- 上位FSM SVG -->
+          <div id="wrap-fsm-phase" class="rounded-xl bg-slate-950 border border-slate-800 p-2.5">
+            <div class="flex justify-between text-[11px] text-slate-400 mb-1.5">
+              <span>1. 上位制御層：歩行者信号フェーズ FSM</span>
+              <span id="phase-timer-label" class="font-mono text-sky-300">0.0s / 2.0s</span>
+            </div>
+            <svg id="fsm-phase-svg" class="w-full h-auto block" viewBox="0 0 560 155"></svg>
+          </div>
+
+          <!-- 下位FSM SVG -->
+          <div id="wrap-fsm-audio" class="rounded-xl bg-slate-950 border border-slate-800 p-2.5">
+            <div class="flex justify-between text-[11px] text-slate-400 mb-1.5">
+              <span>2. 下位音響層：異種鳴き交わしスケジューラ FSM</span>
+              <span id="audio-timer-label" class="font-mono text-emerald-300">IDLE</span>
+            </div>
+            <svg id="fsm-audio-svg" class="w-full h-auto block" viewBox="0 0 560 135"></svg>
+          </div>
+
+          <!-- 遷移ログ -->
+          <div class="flex flex-col flex-1 min-h-[190px]">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">タイムスタンプ付き遷移ログ</span>
+              <button id="btn-clear-log" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px]">クリア</button>
+            </div>
+            <div id="log-list" class="flex-1 max-h-[230px] overflow-y-auto rounded-xl bg-slate-950 border border-slate-800 p-2 font-mono text-[11px] space-y-1"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: 動作原理・数式・Why -->
+        <div id="tab-theory" class="tab-pane hidden space-y-3 overflow-y-auto max-h-[680px] pr-1">
+          <div class="rounded-xl bg-slate-950 border border-slate-800 p-3">
+            <h3 class="text-xs font-bold text-sky-300 mb-1.5">1. なぜ「異種鳴き交わし」構造を採用するのか</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              旧式の「同種同時鳴き」では横断歩道の両端から同一音が同時に鳴るため、聴覚上の音像が相殺・定位しにくい課題がありました。
+              警交仕規第217号版3および第1015号の<strong>異種鳴き交わし</strong>では、手前側（<code class="text-emerald-300">SPK_A</code>：ピヨ / カッコー）と対向側（<code class="text-sky-300">SPK_B</code>：ピヨピヨ / カカッコー）を、発音終了後に約1.25〜1.5秒の無音休止を挟んで交互に鳴らします。
+              特にカッコー側は音自体が長い（約0.73〜0.89秒）ため、発音後に十分な無音休止（約1.5秒、開始〜開始 約2.2〜2.4秒）を取ることで、音像方向と音節数の違いから「渡るべき対岸の位置」を余裕を持って判別できます。
+            </p>
+          </div>
+
+          <div class="rounded-xl bg-slate-950 border border-slate-800 p-3">
+            <h3 class="text-xs font-bold text-emerald-300 mb-1.5">2. Gap Analysis：単純サイン波（Base）との決定的違い</h3>
+            <ul class="text-xs text-slate-300 space-y-1.5 list-disc pl-4 leading-relaxed">
+              <li><strong>ピヨの2段階周波数スイープ</strong>：直線的な周波数降下は電子サイレン調になります。冒頭20msの上昇チャープ（<code class="text-emerald-300">2300 → 2430Hz</code>）の後に指数曲線で下降（<code class="text-sky-300">→ 1540Hz</code>）させることで、鳥声特有の「ピッ・ヨ」の抑揚を再現します。</li>
+              <li><strong>コイト1015号の低め音程設計</strong>：ピヨ（2300Hz帯）・カッコー（910Hz / 725Hz、長3度比 <code class="text-amber-300">1.255</code>）と一般的な高音系より低く設定され、耳障りを抑えつつ騒音下での到達性を高めています。</li>
+              <li><strong>非整数倍ホーン共振と非線形飽和</strong>：屋外トランペット拡声器の固有共振比率（<code class="text-purple-300">1.00 : 1.48 : 2.13 : 2.89</code>）を並列ピーキングフィルタで再現し、さらに <code class="text-purple-300">tanh</code> ソフトクリッピングと立ち上がり18msの過渡トランジェント層（dx/dt成分）を重畳しています。</li>
+            </ul>
+            <div class="mt-2.5 p-2.5 rounded-lg bg-slate-900 border-l-2 border-purple-400 font-mono text-[11px] text-purple-200 overflow-x-auto leading-relaxed">
+              Piyo(t): t&lt;20ms → f0 + Δf·sin(πt/2tp) | t≥20ms → fend + (fp-fend)·exp(-2.8u)<br/>
+              Kakko: fH(115ms) → 休符(370ms) → fL(240ms, 開始485ms) | Kakakko: fH(100ms)→70ms→fH(110ms)→370ms→fL(240ms)<br/>
+              Horn DSP: HPF(380Hz) → Peak(1050×[1, 1.48, 2.13, 2.89]) → tanh(k·x) → LPF(5.2kHz)
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-950 border border-slate-800 p-3">
+            <h3 class="text-xs font-bold text-rose-300 mb-1.5">3. 青点滅時の安全フェイルセーフ（20ms即時遮断）</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              動画の 00:22（ピヨ点滅）および 00:54（カッコー点滅）で青点滅へ遷移した瞬間、誘導音は即座に停止します。
+              本実装では <code class="text-rose-300">BLINK_MUTE</code> への遷移と同時にWeb Audioマスターバスを 20ms の高速線形ランプで減衰させ、発音途中での強制遮断でもクリックノイズ（DC段差）を出さずに停止させます。
+            </p>
+          </div>
+        </div>
+
+        <!-- Tab 3: TSソース閲覧・コピー・HTML保存 -->
+        <div id="tab-code" class="tab-pane hidden flex flex-col gap-2.5 flex-1">
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-copy-ts" class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition active:scale-95">
+              📋 TypeScriptソースをコピー
+            </button>
+            <button id="btn-download-html" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition active:scale-95">
+              💾 単一HTMLとして保存
+            </button>
+          </div>
+          <pre id="ts-source-view" class="flex-1 max-h-[580px] overflow-auto rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-[11px] text-slate-300 whitespace-pre leading-relaxed"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 実行対象かつソース表示用の厳格型付き TypeScript ソースコード -->
+  <script id="ts-code" type="text/typescript">
+// ============================================================================
+// コイト電工 警交仕規第1015号 音響式信号機（擬音式・異種鳴き交わし）
+// 単一HTML + TypeScript + Web Audio API プロシージャル合成 & FSM検証エンジン
+// ============================================================================
+
+type SignalPhase =
+  | 'ALL_RED_INIT'
+  | 'PIYO_GREEN'
+  | 'PIYO_BLINK'
+  | 'ALL_RED_GAP'
+  | 'KAKKO_GREEN'
+  | 'KAKKO_BLINK'
+  | 'ALL_RED_END';
+
+type AudioFsmState =
+  | 'IDLE'
+  | 'SPK_A_EMIT'
+  | 'WAIT_A_TO_B'
+  | 'SPK_B_EMIT'
+  | 'WAIT_B_TO_A'
+  | 'BLINK_MUTE';
+
+type SynthMode = 'base' | 'analyzed';
+type ScenarioPreset =
+  | 'video_full'
+  | 'piyo_only'
+  | 'kakko_only'
+  | 'legacy_sync'
+  | 'scramble_4'
+  | 'blink_edge';
+
+type SoundToken = 'PIYO_1' | 'PIYO_2' | 'KAKKO_1' | 'KAKKO_2';
+type SpeakerSide = 'A' | 'B' | 'BOTH' | 'NONE';
+
+interface SynthParams {
+  piyoRestSec: number;   // ピヨ↔ピヨピヨ間の無音休止時間（音終了→次音開始、標準 1.25s）
+  kakkoRestSec: number;  // カッコー↔カカッコー間の無音休止時間（音終了→次音開始、標準 1.50s / 開始〜開始 約2.23〜2.39s）
+  pitchScale: number;    // 全体ピッチ倍率（1.00 = コイト1015号低め基準）
+  piyoStartHz: number;   // ピヨ開始周波数（標準 2300Hz）
+  piyoEndHz: number;     // ピヨ終端周波数（標準 1540Hz）
+  kakkoHiHz: number;     // カッコー高音周波数（標準 910Hz）
+  kakkoRatio: number;    // カッコー音程比（長3度 ≈ 1.255 → 低音 約725Hz）
+  kakkoGapMs: number;    // カッ→コー間の無音休符（標準 370ms / 2音目開始 約485ms）
+  hornResonance: number; // 非整数倍ホーン共振量 0..1
+  drive: number;         // tanh 非線形飽和量 0..1
+  stereoWidth: number;   // SPK_A / SPK_B ステレオ定位幅 0..1
+  reverbMix: number;     // 屋外反射音ミックス 0..0.6
+  mode: SynthMode;       // base(単純サイン波) vs analyzed(5層ハイブリッド)
+}
+
+interface RippleWave {
+  side: SpeakerSide;
+  label: string;
+  age: number;
+  maxAge: number;
+  color: string;
+}
+
+interface LogRecord {
+  timeSec: number;
+  tag: 'PHASE' | 'AUDIO' | 'MUTE' | 'MANUAL';
+  message: string;
+}
+
+// ----------------------------------------------------------------------------
+// ユーティリティ：トースト表示 & iFrame安全なクリップボードコピー
+// ----------------------------------------------------------------------------
+let toastTimer: number | null = null;
+function showToast(message: string): void {
+  const box = document.getElementById('toast-box');
+  const msg = document.getElementById('toast-msg');
+  if (!box || !msg) return;
+  msg.textContent = message;
+  box.classList.remove('opacity-0');
+  box.classList.add('opacity-100');
+  if (toastTimer !== null) window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    box.classList.remove('opacity-100');
+    box.classList.add('opacity-0');
+  }, 2000);
+}
+
+function copyTextSafe(text: string): boolean {
+  // iFrame内での navigator.clipboard 制限を回避するため execCommand('copy') を使用
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  ta.style.top = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+// ============================================================================
+// 1. プロシージャル音響合成エンジン（Web Audio API）
+//    なぜ5層ハイブリッド構造なのか：
+//    単純なサイン波（Base）は時報のような無機質な音になり、実機特有の丸みと
+//    屋外遠達性が欠落する。以下の5要素を合成することで質感を再現する：
+//      ① 2段階スイープ（ピヨ）および長3度スクープ（カッコー）＋2次/3次倍音
+//      ② 立ち上がり18msの過渡トランジェント層（振動板の初動・dx/dt成分）
+//      ③ 非整数倍ホーン共振バンク（1.00 : 1.48 : 2.13 : 2.89）
+//      ④ tanhソフトクリッピング（PAアンプと振動板の非線形飽和による芯）
+//      ⑤ スピーカーA/Bのステレオ定位・対向側空気吸収LPF・プロシージャル街路反射
+// ============================================================================
+class Koito1015AudioEngine {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private voiceBus: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private convolver: ConvolverNode | null = null;
+  private reverbGain: GainNode | null = null;
+  private dryGain: GainNode | null = null;
+
+  public isReady = false;
+  public currentTargetFreq = 0;
+
+  // 屋外レフレックスホーンの非整数倍共振モード比率
+  private readonly HORN_RATIOS: number[] = [1.0, 1.48, 2.13, 2.89];
+  private readonly HORN_BASE_HZ = 1050;
+
+  public ensureContext(): boolean {
+    try {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return false;
+        this.ctx = new AudioCtx();
+
+        this.voiceBus = this.ctx.createGain();
+        this.voiceBus.gain.value = 1.0;
+
+        this.dryGain = this.ctx.createGain();
+        this.dryGain.gain.value = 0.85;
+
+        this.reverbGain = this.ctx.createGain();
+        this.reverbGain.gain.value = 0.18;
+
+        this.convolver = this.ctx.createConvolver();
+        this.convolver.buffer = this.createOutdoorImpulse(this.ctx, 0.36);
+
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.82;
+
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = 2048;
+        this.analyser.smoothingTimeConstant = 0.62;
+
+        this.voiceBus.connect(this.dryGain);
+        this.voiceBus.connect(this.convolver);
+        this.convolver.connect(this.reverbGain);
+
+        this.dryGain.connect(this.masterGain);
+        this.reverbGain.connect(this.masterGain);
+        this.masterGain.connect(this.analyser);
+        this.analyser.connect(this.ctx.destination);
+      }
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+      this.isReady = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public getAnalyser(): AnalyserNode | null {
+    return this.analyser;
+  }
+
+  /**
+   * 屋外交差点のアスファルト・建物壁面反射を模擬する短いインパルス応答を数学的に生成。
+   */
+  private createOutdoorImpulse(ctx: AudioContext, durationSec: number): AudioBuffer {
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * durationSec);
+    const buf = ctx.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        const decay = Math.pow(1 - t, 3.2);
+        let s = (Math.random() * 2 - 1) * decay * 0.45;
+        if (i === Math.floor(sr * (0.026 + ch * 0.004))) s += 0.35;
+        if (i === Math.floor(sr * (0.052 + ch * 0.006))) s += 0.20;
+        data[i] = s;
+      }
+    }
+    return buf;
+  }
+
+  /**
+   * tanh非線形ソフトクリッピング曲線（アンプ飽和による中域の押し出しと倍音付加）。
+   */
+  private makeSoftClipCurve(drive01: number): Float32Array {
+    const n = 1024;
+    const curve = new Float32Array(n);
+    const k = 1 + drive01 * 5.5;
+    const norm = Math.tanh(k);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      curve[i] = Math.tanh(k * x) / norm;
+    }
+    return curve;
+  }
+
+  /**
+   * 青点滅移行・一時停止時の即時遮断（20ms高速ランプによりクリックノイズを回避）。
+   */
+  public emergencyMute(): void {
+    if (!this.ctx || !this.voiceBus) return;
+    const now = this.ctx.currentTime;
+    this.voiceBus.gain.cancelScheduledValues(now);
+    this.voiceBus.gain.setValueAtTime(this.voiceBus.gain.value, now);
+    this.voiceBus.gain.linearRampToValueAtTime(0.0001, now + 0.02);
+    this.voiceBus.gain.setValueAtTime(1.0, now + 0.03);
+    this.currentTargetFreq = 0;
+  }
+
+  /**
+   * 各トークンの等速時発音長（秒）を返す。
+   * 下位FSMが「発音終了後の無音休止時間」を正確に計測するために共有する。
+   */
+  public getTokenDurationSec(token: SoundToken, params: SynthParams): number {
+    const gapSec = params.kakkoGapMs / 1000;
+    switch (token) {
+      case 'PIYO_1':  return 0.175;
+      case 'PIYO_2':  return 0.255 + 0.175;
+      case 'KAKKO_1': return 0.115 + gapSec + 0.240;
+      case 'KAKKO_2': return 0.170 + 0.110 + gapSec + 0.240;
+    }
+  }
+
+  /**
+   * 擬音トークン（ピヨ / ピヨピヨ / カッコー / カカッコー）の発音スケジュール実行。
+   */
+  public triggerToken(
+    token: SoundToken,
+    side: SpeakerSide,
+    params: SynthParams,
+    speedScale: number
+  ): void {
+    if (!this.ensureContext() || !this.ctx || !this.voiceBus) return;
+
+    const now = this.ctx.currentTime + 0.008;
+    // 直前の緊急ミュートランプが残っていても確実に発音できるようゲインを復帰
+    this.voiceBus.gain.cancelScheduledValues(now);
+    this.voiceBus.gain.setValueAtTime(1.0, now);
+
+    // スロー再生時は音節時間も引き伸ばし、スイープカーブを耳で検証できるようにする
+    const stretch = 1 / Math.max(0.25, speedScale);
+
+    if (this.reverbGain && this.dryGain) {
+      const wet = params.mode === 'analyzed' ? params.reverbMix : 0.0;
+      this.reverbGain.gain.setTargetAtTime(wet, now, 0.02);
+      this.dryGain.gain.setTargetAtTime(1.0 - wet * 0.4, now, 0.02);
+    }
+
+    const spkInput = this.buildSpeakerChain(now, side, params);
+
+    if (token === 'PIYO_1') {
+      this.schedulePiyoSyllable(now, 0.175 * stretch, params, spkInput);
+    } else if (token === 'PIYO_2') {
+      // ピヨピヨ：1音目(175ms) + 休符(80ms) + 2音目(175ms)
+      this.schedulePiyoSyllable(now, 0.175 * stretch, params, spkInput);
+      this.schedulePiyoSyllable(now + 0.255 * stretch, 0.175 * stretch, params, spkInput);
+    } else if (token === 'KAKKO_1') {
+      // カッコー：カッ(115ms, fH) + 休符(標準370ms) + コー(240ms, fL / 開始485ms)
+      // なぜ長い休符が必要か：実機・動画のカッコーは1音目から約0.48〜0.50秒後に2音目が鳴るゆったりした間合いを持つ
+      const fH = params.kakkoHiHz * params.pitchScale;
+      const fL = fH / params.kakkoRatio;
+      const gapSec = params.kakkoGapMs / 1000;
+      const note1Dur = 0.115;
+      const note2Start = note1Dur + gapSec;
+      this.scheduleKakkoSyllable(now, note1Dur * stretch, fH, 0.028 * stretch, params, spkInput);
+      this.scheduleKakkoSyllable(now + note2Start * stretch, 0.240 * stretch, fL, 0.055 * stretch, params, spkInput);
+    } else if (token === 'KAKKO_2') {
+      // カカッコー：カ(100ms, fH) + 短休符(70ms) + カッ(110ms, fH) + 長休符(標準370ms) + コー(240ms, fL / 開始650ms)
+      const fH = params.kakkoHiHz * params.pitchScale;
+      const fL = fH / params.kakkoRatio;
+      const gapSec = params.kakkoGapMs / 1000;
+      const note1Dur = 0.100;
+      const note2Start = 0.170;
+      const note2Dur = 0.110;
+      const note3Start = note2Start + note2Dur + gapSec;
+      this.scheduleKakkoSyllable(now, note1Dur * stretch, fH, 0.024 * stretch, params, spkInput);
+      this.scheduleKakkoSyllable(now + note2Start * stretch, note2Dur * stretch, fH, 0.026 * stretch, params, spkInput);
+      this.scheduleKakkoSyllable(now + note3Start * stretch, 0.240 * stretch, fL, 0.055 * stretch, params, spkInput);
+    }
+  }
+
+  /**
+   * 話者（スピーカーA=手前 / スピーカーB=対向）ごとのDSPチェーン（ホーン共振・飽和・定位）。
+   */
+  private buildSpeakerChain(now: number, side: SpeakerSide, params: SynthParams): GainNode {
+    const ctx = this.ctx!;
+    const input = ctx.createGain();
+    input.gain.value = 1.0;
+
+    const panner = ctx.createStereoPanner();
+    const panVal = side === 'A' ? -params.stereoWidth : side === 'B' ? params.stereoWidth : 0;
+    panner.pan.setValueAtTime(panVal, now);
+
+    // 対向側スピーカーBは道路幅分の距離減衰を付与
+    const distGain = ctx.createGain();
+    distGain.gain.setValueAtTime(side === 'B' ? 0.84 : 1.0, now);
+
+    if (params.mode === 'base') {
+      input.connect(distGain);
+      distGain.connect(panner);
+      panner.connect(this.voiceBus!);
+      return input;
+    }
+
+    const hpf = ctx.createBiquadFilter();
+    hpf.type = 'highpass';
+    hpf.frequency.setValueAtTime(380, now);
+    hpf.Q.value = 0.85;
+
+    let chain: AudioNode = hpf;
+    input.connect(hpf);
+
+    const resGainDb = params.hornResonance * 4.8;
+    for (let i = 0; i < this.HORN_RATIOS.length; i++) {
+      const peak = ctx.createBiquadFilter();
+      peak.type = 'peaking';
+      peak.frequency.setValueAtTime(this.HORN_BASE_HZ * this.HORN_RATIOS[i], now);
+      peak.Q.value = 2.6 + i * 0.5;
+      peak.gain.setValueAtTime(resGainDb * (1 - i * 0.16), now);
+      chain.connect(peak);
+      chain = peak;
+    }
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = this.makeSoftClipCurve(params.drive);
+    shaper.oversample = '2x';
+    chain.connect(shaper);
+
+    // 対向側スピーカーは空気吸収による高域減衰を模擬
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(side === 'B' ? 4200 : 5200, now);
+    lpf.Q.value = 0.7;
+
+    shaper.connect(lpf);
+    lpf.connect(distGain);
+    distGain.connect(panner);
+    panner.connect(this.voiceBus!);
+
+    return input;
+  }
+
+  /**
+   * 「ピヨ」1音節合成：冒頭20msの微小上昇チャープ＋指数曲線降下。
+   */
+  private schedulePiyoSyllable(startTime: number, dur: number, params: SynthParams, dest: AudioNode): void {
+    const ctx = this.ctx!;
+    const fStart = params.piyoStartHz * params.pitchScale;
+    const fPeak = fStart * 1.055;
+    const fEnd = params.piyoEndHz * params.pitchScale;
+    const tPeak = dur * 0.115;
+
+    this.currentTargetFreq = fStart;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(0.55, startTime + dur * 0.07);
+    env.gain.linearRampToValueAtTime(0.46, startTime + dur * 0.74);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+    env.connect(dest);
+
+    const harmonics = params.mode === 'base'
+      ? [{ mult: 1, amp: 1.0 }]
+      : [
+          { mult: 1, amp: 1.0 },
+          { mult: 2, amp: 0.14 },
+          { mult: 3, amp: 0.055 },
+        ];
+
+    for (const h of harmonics) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      const hGain = ctx.createGain();
+      hGain.gain.value = h.amp;
+
+      const steps = 28;
+      const curve = new Float32Array(steps);
+      for (let i = 0; i < steps; i++) {
+        const t = (i / (steps - 1)) * dur;
+        let f: number;
+        if (t < tPeak) {
+          const p = t / tPeak;
+          f = fStart + (fPeak - fStart) * Math.sin((Math.PI / 2) * p);
+        } else {
+          const d = (t - tPeak) / Math.max(0.001, dur - tPeak);
+          f = fEnd + (fPeak - fEnd) * Math.exp(-2.8 * d);
+        }
+        curve[i] = f * h.mult;
+      }
+      osc.frequency.setValueCurveAtTime(curve, startTime, dur);
+      osc.connect(hGain);
+      hGain.connect(env);
+      osc.start(startTime);
+      osc.stop(startTime + dur + 0.015);
+    }
+
+    if (params.mode === 'analyzed') {
+      this.scheduleAttackTransient(startTime, 0.018, fPeak * 1.12, 0.045, dest);
+    }
+  }
+
+  /**
+   * 「カッ」「コー」1音節合成：固定音高＋15msの立ち上がりスクープ＋柔らかめの倍音。
+   */
+  private scheduleKakkoSyllable(
+    startTime: number,
+    dur: number,
+    freq: number,
+    releaseDur: number,
+    params: SynthParams,
+    dest: AudioNode
+  ): void {
+    const ctx = this.ctx!;
+    this.currentTargetFreq = freq;
+
+    const env = ctx.createGain();
+    const atk = Math.min(0.014, dur * 0.12);
+    const relStart = Math.max(startTime + atk + 0.01, startTime + dur - releaseDur);
+
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(0.62, startTime + atk);
+    env.gain.linearRampToValueAtTime(0.54, relStart);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+    env.connect(dest);
+
+    const harmonics = params.mode === 'base'
+      ? [{ mult: 1, amp: 1.0 }]
+      : [
+          { mult: 1, amp: 1.0 },
+          { mult: 2, amp: 0.16 },
+          { mult: 3, amp: 0.07 },
+        ];
+
+    for (const h of harmonics) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      const hGain = ctx.createGain();
+      hGain.gain.value = h.amp;
+
+      if (params.mode === 'analyzed') {
+        osc.frequency.setValueAtTime(freq * 0.985 * h.mult, startTime);
+        osc.frequency.linearRampToValueAtTime(freq * h.mult, startTime + 0.015);
+        osc.frequency.setValueAtTime(freq * h.mult, relStart);
+        osc.frequency.linearRampToValueAtTime(freq * 0.992 * h.mult, startTime + dur);
+      } else {
+        osc.frequency.setValueAtTime(freq * h.mult, startTime);
+      }
+
+      osc.connect(hGain);
+      hGain.connect(env);
+      osc.start(startTime);
+      osc.stop(startTime + dur + 0.015);
+    }
+
+    if (params.mode === 'analyzed') {
+      this.scheduleAttackTransient(startTime, 0.016, freq * 1.4, 0.038, dest);
+    }
+  }
+
+  /**
+   * 振動板初動・電子発振立ち上がりの過渡トランジェント（短時間狭帯域ノイズ）。
+   */
+  private scheduleAttackTransient(
+    startTime: number,
+    dur: number,
+    centerHz: number,
+    gainVal: number,
+    dest: AudioNode
+  ): void {
+    const ctx = this.ctx!;
+    const len = Math.max(64, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / len);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const bpf = ctx.createBiquadFilter();
+    bpf.type = 'bandpass';
+    bpf.frequency.setValueAtTime(centerHz, startTime);
+    bpf.Q.value = 3.2;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gainVal, startTime);
+
+    src.connect(bpf);
+    bpf.connect(g);
+    g.connect(dest);
+    src.start(startTime);
+  }
+}
+
+// ============================================================================
+// 2. 上位・下位 2階層ステートマシン＆シミュレーション制御
+// ============================================================================
+class SignalSimulation {
+  public simTime = 0;
+  public isPlaying = false;
+  public playbackSpeed = 1.0;
+  public preset: ScenarioPreset = 'video_full';
+
+  // 上位：信号フェーズFSM
+  public phase: SignalPhase = 'ALL_RED_INIT';
+  public prevPhase: SignalPhase | null = null;
+  public phaseElapsed = 0;
+
+  // 下位：異種鳴き交わし音響スケジューラFSM
+  public audioState: AudioFsmState = 'IDLE';
+  public prevAudioState: AudioFsmState | null = null;
+  public audioTimer = 0;
+  public currentEmitDur = 0.175;
+  public lastTokenIsKakko = false;
+  public activeSpeaker: SpeakerSide = 'NONE';
+  public lastTokenLabel = '---';
+  public scrambleStep = 0;
+
+  public ripples: RippleWave[] = [];
+  public logs: LogRecord[] = [];
+  public showGizmo = true;
+  public showSpectrogram = true;
+
+  public params: SynthParams = this.createDefaultParams();
+  public readonly audio = new Koito1015AudioEngine();
+
+  public createDefaultParams(): SynthParams {
+    return {
+      piyoRestSec: 1.25,
+      kakkoRestSec: 1.50,
+      pitchScale: 1.00,
+      piyoStartHz: 2300,
+      piyoEndHz: 1540,
+      kakkoHiHz: 910,
+      kakkoRatio: 1.255,
+      kakkoGapMs: 370,
+      hornResonance: 0.70,
+      drive: 0.45,
+      stereoWidth: 0.55,
+      reverbMix: 0.18,
+      mode: 'analyzed',
+    };
+  }
+
+  public getActiveRestSec(): number {
+    return this.lastTokenIsKakko ? this.params.kakkoRestSec : this.params.piyoRestSec;
+  }
+
+  public getPhaseDuration(p: SignalPhase): number {
+    if (this.preset === 'blink_edge') {
+      if (p === 'PIYO_GREEN') return 4.8;
+      if (p === 'PIYO_BLINK') return 3.0;
+      if (p === 'KAKKO_GREEN') return 4.7;
+      if (p === 'KAKKO_BLINK') return 3.0;
+      return 1.2;
+    }
+    if ((this.preset === 'piyo_only' || this.preset === 'scramble_4') && p === 'PIYO_GREEN') return 9999;
+    if (this.preset === 'kakko_only' && p === 'KAKKO_GREEN') return 9999;
+    if (this.preset === 'legacy_sync' && (p === 'PIYO_GREEN' || p === 'KAKKO_GREEN')) return 12.0;
+
+    switch (p) {
+      case 'ALL_RED_INIT': return 2.0;
+      case 'PIYO_GREEN':   return 20.0;
+      case 'PIYO_BLINK':   return 5.0;
+      case 'ALL_RED_GAP':  return 7.0;
+      case 'KAKKO_GREEN':  return 20.0;
+      case 'KAKKO_BLINK':  return 5.0;
+      case 'ALL_RED_END':  return 3.0;
+    }
+  }
+
+  public addLog(tag: LogRecord['tag'], message: string): void {
+    this.logs.unshift({ timeSec: this.simTime, tag, message });
+    if (this.logs.length > 80) this.logs.pop();
+  }
+
+  public reset(preset?: ScenarioPreset): void {
+    if (preset) this.preset = preset;
+    this.audio.emergencyMute();
+    this.simTime = 0;
+    this.phaseElapsed = 0;
+    this.audioTimer = 0;
+    this.scrambleStep = 0;
+    this.ripples = [];
+    this.prevPhase = null;
+    this.prevAudioState = null;
+    this.activeSpeaker = 'NONE';
+    this.lastTokenLabel = '---';
+
+    if (this.preset === 'piyo_only' || this.preset === 'scramble_4') {
+      this.transitionPhase('PIYO_GREEN', 'プリセット初期化', this.isPlaying);
+    } else if (this.preset === 'kakko_only') {
+      this.transitionPhase('KAKKO_GREEN', 'プリセット初期化', this.isPlaying);
+    } else if (this.preset === 'blink_edge') {
+      this.transitionPhase('PIYO_GREEN', '青点滅割り込み検証開始', this.isPlaying);
+    } else {
+      this.phase = 'ALL_RED_INIT';
+      this.audioState = 'IDLE';
+      this.addLog('PHASE', 'ALL_RED_INIT（全赤待機開始）');
+    }
+  }
+
+  public transitionPhase(next: SignalPhase, reason: string, allowAudio = true): void {
+    this.prevPhase = this.phase;
+    this.phase = next;
+    this.phaseElapsed = 0;
+    this.addLog('PHASE', `${this.prevPhase} → ${next} (${reason})`);
+
+    if (next === 'PIYO_GREEN' || next === 'KAKKO_GREEN') {
+      this.audioTimer = 0;
+      this.emitNext('SPK_A_EMIT', allowAudio);
+    } else if (next === 'PIYO_BLINK' || next === 'KAKKO_BLINK') {
+      this.prevAudioState = this.audioState;
+      this.audioState = 'BLINK_MUTE';
+      this.activeSpeaker = 'NONE';
+      this.lastTokenLabel = 'MUTE';
+      this.audio.emergencyMute();
+      this.addLog('MUTE', '青点滅移行 → 誘導音を20msランプで即時遮断');
+    } else {
+      this.prevAudioState = this.audioState;
+      this.audioState = 'IDLE';
+      this.activeSpeaker = 'NONE';
+      this.lastTokenLabel = '---';
+    }
+  }
+
+  private nextPhaseOf(p: SignalPhase): SignalPhase {
+    const order: SignalPhase[] = [
+      'ALL_RED_INIT',
+      'PIYO_GREEN',
+      'PIYO_BLINK',
+      'ALL_RED_GAP',
+      'KAKKO_GREEN',
+      'KAKKO_BLINK',
+      'ALL_RED_END',
+    ];
+    return order[(order.indexOf(p) + 1) % order.length];
+  }
+
+  private emitNext(targetState: 'SPK_A_EMIT' | 'SPK_B_EMIT', emitAudio: boolean): void {
+    this.prevAudioState = this.audioState;
+    this.audioState = targetState;
+    this.audioTimer = 0;
+
+    let token: SoundToken = 'PIYO_1';
+    let side: SpeakerSide = targetState === 'SPK_A_EMIT' ? 'A' : 'B';
+    let label = '';
+    let color = '#10d9a0';
+
+    if (this.preset === 'scramble_4') {
+      const seq: Array<{ t: SoundToken; s: SpeakerSide; l: string; c: string }> = [
+        { t: 'PIYO_1', s: 'A', l: 'ピヨ', c: '#10d9a0' },
+        { t: 'PIYO_2', s: 'B', l: 'ピヨピヨ', c: '#38bdf8' },
+        { t: 'KAKKO_1', s: 'A', l: 'カッコー', c: '#f59e0b' },
+        { t: 'KAKKO_2', s: 'B', l: 'カカッコー', c: '#fb7185' },
+      ];
+      const item = seq[this.scrambleStep % 4];
+      this.scrambleStep++;
+      token = item.t;
+      side = item.s;
+      label = item.l;
+      color = item.c;
+    } else if (this.preset === 'legacy_sync') {
+      side = 'BOTH';
+      if (this.phase === 'PIYO_GREEN') {
+        token = 'PIYO_1';
+        label = 'ピヨ（両端同時）';
+        color = '#10d9a0';
+      } else {
+        token = 'KAKKO_1';
+        label = 'カッコー（両端同時）';
+        color = '#f59e0b';
+      }
+    } else if (this.phase === 'PIYO_GREEN') {
+      token = targetState === 'SPK_A_EMIT' ? 'PIYO_1' : 'PIYO_2';
+      label = targetState === 'SPK_A_EMIT' ? 'ピヨ' : 'ピヨピヨ';
+      color = targetState === 'SPK_A_EMIT' ? '#10d9a0' : '#38bdf8';
+    } else {
+      token = targetState === 'SPK_A_EMIT' ? 'KAKKO_1' : 'KAKKO_2';
+      label = targetState === 'SPK_A_EMIT' ? 'カッコー' : 'カカッコー';
+      color = targetState === 'SPK_A_EMIT' ? '#f59e0b' : '#fb923c';
+    }
+
+    this.activeSpeaker = side;
+    this.lastTokenLabel = label;
+    this.lastTokenIsKakko = token === 'KAKKO_1' || token === 'KAKKO_2';
+    this.currentEmitDur = this.audio.getTokenDurationSec(token, this.params);
+
+    if (emitAudio) {
+      this.audio.triggerToken(token, side, this.params, this.playbackSpeed);
+    }
+    this.ripples.push({ side, label, age: 0, maxAge: 1.25, color });
+    this.addLog('AUDIO', `SPK_${side} 発音「${label}」(音長 ${this.currentEmitDur.toFixed(2)}s)`);
+  }
+
+  public manualTrigger(token: SoundToken): void {
+    const map: Record<SoundToken, { side: SpeakerSide; label: string; color: string }> = {
+      PIYO_1:  { side: 'A', label: 'ピヨ', color: '#10d9a0' },
+      PIYO_2:  { side: 'B', label: 'ピヨピヨ', color: '#38bdf8' },
+      KAKKO_1: { side: 'A', label: 'カッコー', color: '#f59e0b' },
+      KAKKO_2: { side: 'B', label: 'カカッコー', color: '#fb923c' },
+    };
+    const info = map[token];
+    this.audio.triggerToken(token, info.side, this.params, this.playbackSpeed);
+    this.activeSpeaker = info.side;
+    this.lastTokenLabel = info.label;
+    this.ripples.push({ side: info.side, label: info.label, age: 0, maxAge: 1.25, color: info.color });
+    this.addLog('MANUAL', `単発試聴: SPK_${info.side}「${info.label}」`);
+  }
+
+  public step(dtSec: number, allowAudioTrigger: boolean): void {
+    const scaledDt = dtSec * this.playbackSpeed;
+    this.simTime += scaledDt;
+    this.phaseElapsed += scaledDt;
+    this.audioTimer += scaledDt;
+
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      this.ripples[i].age += scaledDt;
+      if (this.ripples[i].age >= this.ripples[i].maxAge) {
+        this.ripples.splice(i, 1);
+      }
+    }
+
+    const phaseDur = this.getPhaseDuration(this.phase);
+    if (this.phaseElapsed >= phaseDur) {
+      this.transitionPhase(this.nextPhaseOf(this.phase), `${phaseDur.toFixed(1)}s経過`, allowAudioTrigger);
+      return;
+    }
+
+    if (this.phase === 'PIYO_GREEN' || this.phase === 'KAKKO_GREEN') {
+      const restSec = this.getActiveRestSec();
+
+      // 発音終了を検知したらタイマーを0へリセットし、正確な「音終了後の無音休止」を計測する
+      if (this.audioState === 'SPK_A_EMIT' && this.audioTimer >= this.currentEmitDur) {
+        this.prevAudioState = 'SPK_A_EMIT';
+        this.audioState = 'WAIT_A_TO_B';
+        this.audioTimer = 0;
+      } else if (this.audioState === 'WAIT_A_TO_B' && this.audioTimer >= restSec) {
+        this.emitNext('SPK_B_EMIT', allowAudioTrigger);
+      } else if (this.audioState === 'SPK_B_EMIT' && this.audioTimer >= this.currentEmitDur) {
+        this.prevAudioState = 'SPK_B_EMIT';
+        this.audioState = 'WAIT_B_TO_A';
+        this.audioTimer = 0;
+      } else if (this.audioState === 'WAIT_B_TO_A' && this.audioTimer >= restSec) {
+        this.emitNext('SPK_A_EMIT', allowAudioTrigger);
+      }
+    }
+  }
+}
+
+// ============================================================================
+// 3. レスポンシブ高DPIレンダラー（歩行者灯器・空間ギズモ・スペクトログラム・Live SVG）
+// ============================================================================
+class Visualizer {
+  private sigCanvas: HTMLCanvasElement;
+  private sigCtx: CanvasRenderingContext2D;
+  private scopeCanvas: HTMLCanvasElement;
+  private scopeCtx: CanvasRenderingContext2D;
+  private specOffscreen: HTMLCanvasElement;
+  private specOffCtx: CanvasRenderingContext2D;
+
+  private sigW = 720;
+  private sigH = 330;
+  private scopeW = 720;
+  private scopeH = 155;
+
+  constructor(sigCanvas: HTMLCanvasElement, scopeCanvas: HTMLCanvasElement) {
+    this.sigCanvas = sigCanvas;
+    this.sigCtx = sigCanvas.getContext('2d')!;
+    this.scopeCanvas = scopeCanvas;
+    this.scopeCtx = scopeCanvas.getContext('2d')!;
+
+    this.specOffscreen = document.createElement('canvas');
+    this.specOffscreen.width = this.scopeW;
+    this.specOffscreen.height = this.scopeH;
+    this.specOffCtx = this.specOffscreen.getContext('2d')!;
+    this.clearSpectrogram();
+  }
+
+  /**
+   * コンテナの実サイズと devicePixelRatio に合わせてCanvasをリサイズ。
+   * 固定幅を排除し、モバイル・タブレット・デスクトップ全画面で滲まない描画を維持する。
+   */
+  public resizeToContainers(): void {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+    const sigRect = this.sigCanvas.parentElement!.getBoundingClientRect();
+    if (sigRect.width > 10 && sigRect.height > 10) {
+      this.sigW = Math.floor(sigRect.width);
+      this.sigH = Math.floor(sigRect.height);
+      this.sigCanvas.width = Math.floor(this.sigW * dpr);
+      this.sigCanvas.height = Math.floor(this.sigH * dpr);
+      this.sigCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    const scRect = this.scopeCanvas.parentElement!.getBoundingClientRect();
+    if (scRect.width > 10 && scRect.height > 10) {
+      const nextW = Math.floor(scRect.width);
+      const nextH = Math.floor(scRect.height);
+      if (nextW !== this.scopeW || nextH !== this.scopeH) {
+        this.scopeW = nextW;
+        this.scopeH = nextH;
+        this.scopeCanvas.width = Math.floor(this.scopeW * dpr);
+        this.scopeCanvas.height = Math.floor(this.scopeH * dpr);
+        this.scopeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        this.specOffscreen.width = this.scopeW;
+        this.specOffscreen.height = this.scopeH;
+        this.clearSpectrogram();
+      }
+    }
+  }
+
+  public clearSpectrogram(): void {
+    this.specOffCtx.fillStyle = '#020617';
+    this.specOffCtx.fillRect(0, 0, this.specOffscreen.width, this.specOffscreen.height);
+  }
+
+  public drawMain(sim: SignalSimulation): void {
+    const ctx = this.sigCtx;
+    const W = this.sigW;
+    const H = this.sigH;
+    const splitY = H * 0.67;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(0, 0, W, H);
+
+    // 動画構図を再現する中央セパレーター
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(W / 2, 10);
+    ctx.lineTo(W / 2, splitY - 6);
+    ctx.stroke();
+
+    const blinkOn = Math.floor(sim.phaseElapsed / 0.28) % 2 === 0;
+    const leftGreen = sim.phase === 'PIYO_GREEN' || (sim.phase === 'PIYO_BLINK' && blinkOn) || sim.preset === 'scramble_4';
+    const leftRed = sim.phase !== 'PIYO_GREEN' && sim.phase !== 'PIYO_BLINK' && sim.preset !== 'scramble_4';
+    const rightGreen = sim.phase === 'KAKKO_GREEN' || (sim.phase === 'KAKKO_BLINK' && blinkOn) || sim.preset === 'scramble_4';
+    const rightRed = sim.phase !== 'KAKKO_GREEN' && sim.phase !== 'KAKKO_BLINK' && sim.preset !== 'scramble_4';
+
+    const scale = Math.min(1, splitY / 220);
+    this.drawPedestrianSignal(ctx, W * 0.25, splitY * 0.54, 'ピヨピヨ♪（従道路）', leftRed, leftGreen, sim.phase === 'PIYO_BLINK', scale);
+    this.drawPedestrianSignal(ctx, W * 0.75, splitY * 0.54, 'カッコー♪（主道路）', rightRed, rightGreen, sim.phase === 'KAKKO_BLINK', scale);
+
+    this.drawCrosswalkGizmo(ctx, sim, W, H, splitY);
+  }
+
+  private drawPedestrianSignal(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    title: string,
+    isRed: boolean,
+    isGreen: boolean,
+    isBlinking: boolean,
+    scale: number
+  ): void {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = `700 ${Math.max(11, Math.round(13 * scale))}px Inter, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(title, cx, 20);
+
+    const boxW = 86 * scale;
+    const boxH = 166 * scale;
+    const x = cx - boxW / 2;
+    const y = cy - boxH / 2 + 8;
+
+    ctx.fillStyle = '#cbd5e1';
+    this.roundRect(ctx, x, y, boxW, boxH, 10 * scale);
+    ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const lens = 66 * scale;
+    const lx = cx - lens / 2;
+    const topY = y + 11 * scale;
+    const botY = y + 88 * scale;
+
+    ctx.fillStyle = '#0f172a';
+    this.roundRect(ctx, lx, topY, lens, lens, 6 * scale);
+    ctx.fill();
+    this.roundRect(ctx, lx, botY, lens, lens, 6 * scale);
+    ctx.fill();
+
+    this.drawPersonIcon(ctx, cx, topY + lens / 2, false, isRed ? '#fb3750' : '#263042', isRed, scale);
+    this.drawPersonIcon(ctx, cx, botY + lens / 2, true, isGreen ? '#10e8b8' : '#263042', isGreen, scale);
+
+    if (isBlinking) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.fillText('BLINK (MUTE)', cx, y + boxH + 12);
+    }
+  }
+
+  private drawPersonIcon(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    walking: boolean,
+    color: string,
+    glow: boolean,
+    scale: number
+  ): void {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (glow) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 14;
+    }
+    ctx.beginPath();
+    ctx.arc(0, -17, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!walking) {
+      ctx.fillRect(-6.5, -10, 13, 16);
+      ctx.lineWidth = 3.8;
+      ctx.beginPath();
+      ctx.moveTo(-8.5, -8); ctx.lineTo(-8.5, 6);
+      ctx.moveTo(8.5, -8);  ctx.lineTo(8.5, 6);
+      ctx.moveTo(-3.5, 6);  ctx.lineTo(-3.5, 22);
+      ctx.moveTo(3.5, 6);   ctx.lineTo(3.5, 22);
+      ctx.stroke();
+    } else {
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -10); ctx.lineTo(-2, 5);
+      ctx.stroke();
+      ctx.lineWidth = 3.8;
+      ctx.beginPath();
+      ctx.moveTo(-1, -6); ctx.lineTo(-10, 3);
+      ctx.moveTo(0, -6);  ctx.lineTo(10, 2);
+      ctx.moveTo(-2, 5);  ctx.lineTo(-10, 21);
+      ctx.moveTo(-1, 5);  ctx.lineTo(9, 20);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawCrosswalkGizmo(
+    ctx: CanvasRenderingContext2D,
+    sim: SignalSimulation,
+    W: number,
+    H: number,
+    top: number
+  ): void {
+    const h = H - top - 8;
+    ctx.fillStyle = '#0f172a';
+    this.roundRect(ctx, 10, top, W - 20, h, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const roadY = top + h / 2 + 2;
+    const spkW = Math.min(108, W * 0.22);
+    const spkAX = 18 + spkW / 2;
+    const spkBX = W - 18 - spkW / 2;
+
+    // 横断歩道ゼブラライン
+    const zebraLeft = spkAX + spkW / 2 + 12;
+    const zebraRight = spkBX - spkW / 2 - 12;
+    const zebraSpan = zebraRight - zebraLeft;
+    if (zebraSpan > 40) {
+      const count = Math.max(3, Math.floor(zebraSpan / 44));
+      const step = zebraSpan / count;
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.12)';
+      for (let i = 0; i < count; i++) {
+        const zx = zebraLeft + i * step + step * 0.18;
+        ctx.fillRect(zx, roadY - 18, step * 0.6, 7);
+        ctx.fillRect(zx, roadY + 11, step * 0.6, 7);
+      }
+    }
+
+    // 音波リップル
+    if (sim.showGizmo) {
+      for (const r of sim.ripples) {
+        const prog = r.age / r.maxAge;
+        const alpha = Math.max(0, 1 - prog);
+        const radius = 14 + prog * Math.min(165, W * 0.24);
+        const drawRing = (ox: number) => {
+          ctx.save();
+          ctx.strokeStyle = r.color;
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.lineWidth = 2.4 * (1 - prog * 0.5);
+          ctx.beginPath();
+          ctx.arc(ox, roadY, radius, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = r.color;
+          ctx.globalAlpha = alpha;
+          ctx.font = '700 11px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(r.label, ox, roadY - 22 - prog * 12);
+          ctx.restore();
+        };
+        if (r.side === 'A' || r.side === 'BOTH') drawRing(spkAX);
+        if (r.side === 'B' || r.side === 'BOTH') drawRing(spkBX);
+      }
+    }
+
+    const drawSpeaker = (x: number, title: string, sub: string, active: boolean) => {
+      ctx.fillStyle = active ? 'rgba(56, 189, 248, 0.22)' : '#1e293b';
+      ctx.strokeStyle = active ? '#38bdf8' : '#475569';
+      ctx.lineWidth = active ? 2 : 1;
+      this.roundRect(ctx, x - spkW / 2, roadY - 21, spkW, 42, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = active ? '#e0f2fe' : '#e2e8f0';
+      ctx.font = '700 10.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, x, roadY - 3);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '9.5px Inter, sans-serif';
+      ctx.fillText(sub, x, roadY + 12);
+    };
+
+    const aActive = sim.activeSpeaker === 'A' || sim.activeSpeaker === 'BOTH';
+    const bActive = sim.activeSpeaker === 'B' || sim.activeSpeaker === 'BOTH';
+    drawSpeaker(spkAX, 'SPK_A 手前', 'ピヨ / カッコー', aActive);
+    drawSpeaker(spkBX, 'SPK_B 対向', 'ピヨピヨ / カカッコー', bActive);
+
+    if (sim.showGizmo) {
+      const barW = Math.min(240, Math.max(90, zebraSpan - 16));
+      const barX = W / 2 - barW / 2;
+      const barY = top + h - 14;
+      const isEmitting = sim.audioState === 'SPK_A_EMIT' || sim.audioState === 'SPK_B_EMIT';
+      const isWaiting = sim.audioState === 'WAIT_A_TO_B' || sim.audioState === 'WAIT_B_TO_A';
+      const targetSec = isEmitting ? sim.currentEmitDur : sim.getActiveRestSec();
+      const ratio = Math.min(1, sim.audioTimer / Math.max(0.05, targetSec));
+
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(barX, barY, barW, 6);
+      ctx.fillStyle =
+        sim.audioState === 'BLINK_MUTE'
+          ? '#fb3750'
+          : isEmitting
+            ? '#10e8b8'
+            : '#38bdf8';
+      ctx.fillRect(barX, barY, barW * (isEmitting || isWaiting ? ratio : 0), 6);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      const phaseLabel = isEmitting ? '発音中' : isWaiting ? '無音休止' : sim.audioState;
+      ctx.fillText(
+        `${phaseLabel} ${sim.audioTimer.toFixed(2)}s/${targetSec.toFixed(2)}s | ${sim.params.mode.toUpperCase()}`,
+        W / 2,
+        top + 13
+      );
+    }
+  }
+
+  public drawScope(sim: SignalSimulation): void {
+    const ctx = this.scopeCtx;
+    const W = this.scopeW;
+    const H = this.scopeH;
+    const analyser = sim.audio.getAnalyser();
+
+    if (sim.showSpectrogram && analyser) {
+      const freqLen = analyser.frequencyBinCount;
+      const freqData = new Uint8Array(freqLen);
+      analyser.getByteFrequencyData(freqData);
+
+      this.specOffCtx.drawImage(this.specOffscreen, -2, 0);
+      const nyquist = analyser.context.sampleRate / 2;
+      const maxHz = 4500;
+
+      for (let y = 0; y < H; y++) {
+        const hz = ((H - 1 - y) / H) * maxHz;
+        const bin = Math.min(freqLen - 1, Math.floor((hz / nyquist) * freqLen));
+        const v = freqData[bin] / 255;
+        const r = Math.floor(Math.min(255, Math.max(0, (v - 0.45) * 460)));
+        const g = Math.floor(Math.min(255, v * 290));
+        const b = Math.floor(Math.min(255, 24 + (1 - Math.abs(v - 0.35) * 2) * 190));
+        this.specOffCtx.fillStyle = v < 0.03 ? '#020617' : `rgb(${r},${g},${b})`;
+        this.specOffCtx.fillRect(W - 2, y, 2, 1);
+      }
+
+      ctx.drawImage(this.specOffscreen, 0, 0, W, H);
+
+      if (sim.showGizmo) {
+        const drawHzLine = (hz: number, label: string, color: string) => {
+          const y = H - (hz / maxHz) * H;
+          if (y < 10 || y > H - 6) return;
+          ctx.strokeStyle = color;
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = color;
+          ctx.font = '10px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(label, 6, y - 3);
+        };
+        const ps = sim.params.pitchScale;
+        drawHzLine(sim.params.piyoStartHz * ps, `Piyo start ${(sim.params.piyoStartHz * ps).toFixed(0)}Hz`, 'rgba(16,232,184,0.78)');
+        drawHzLine(sim.params.piyoEndHz * ps, `Piyo end ${(sim.params.piyoEndHz * ps).toFixed(0)}Hz`, 'rgba(56,189,248,0.78)');
+        drawHzLine(sim.params.kakkoHiHz * ps, `Kakko H ${(sim.params.kakkoHiHz * ps).toFixed(0)}Hz`, 'rgba(251,191,36,0.78)');
+        drawHzLine((sim.params.kakkoHiHz / sim.params.kakkoRatio) * ps, `Kakko L ${((sim.params.kakkoHiHz / sim.params.kakkoRatio) * ps).toFixed(0)}Hz`, 'rgba(251,146,60,0.78)');
+      }
+    } else {
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    if (analyser) {
+      const timeData = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(timeData);
+
+      ctx.strokeStyle = sim.showSpectrogram ? 'rgba(248, 250, 252, 0.78)' : '#38bdf8';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      const samples = 512;
+      const slice = W / samples;
+      for (let i = 0; i < samples; i++) {
+        const y = H / 2 - timeData[i * 2] * (H * 0.42);
+        if (i === 0) ctx.moveTo(0, y);
+        else ctx.lineTo(i * slice, y);
+      }
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('▶ 再生・灯器クリック・試聴ボタンで波形＆スペクトログラムを起動', W / 2, H / 2 + 4);
+    }
+  }
+
+  public drawFsmSvgs(sim: SignalSimulation, phaseSvg: SVGSVGElement, audioSvg: SVGSVGElement): void {
+    const pNodes: Array<{ id: SignalPhase; label: string; x: number; y: number }> = [
+      { id: 'ALL_RED_INIT', label: '全赤待機\n00:00', x: 56,  y: 44 },
+      { id: 'PIYO_GREEN',   label: 'ピヨ青\n00:02',   x: 185, y: 44 },
+      { id: 'PIYO_BLINK',   label: 'ピヨ点滅\n00:22', x: 325, y: 44 },
+      { id: 'ALL_RED_GAP',  label: '全赤間隙\n00:27', x: 468, y: 44 },
+      { id: 'KAKKO_GREEN',  label: 'カッコー青\n00:34', x: 425, y: 118 },
+      { id: 'KAKKO_BLINK',  label: 'カッコー点滅\n00:54', x: 265, y: 118 },
+      { id: 'ALL_RED_END',  label: '全赤終了\n00:59', x: 105, y: 118 },
+    ];
+    const pEdges: Array<[SignalPhase, SignalPhase]> = [
+      ['ALL_RED_INIT', 'PIYO_GREEN'],
+      ['PIYO_GREEN', 'PIYO_BLINK'],
+      ['PIYO_BLINK', 'ALL_RED_GAP'],
+      ['ALL_RED_GAP', 'KAKKO_GREEN'],
+      ['KAKKO_GREEN', 'KAKKO_BLINK'],
+      ['KAKKO_BLINK', 'ALL_RED_END'],
+      ['ALL_RED_END', 'ALL_RED_INIT'],
+    ];
+    phaseSvg.innerHTML = this.buildFsmSvgMarkup(pNodes, pEdges, sim.phase, sim.prevPhase, 'SIG');
+    const waitLabel = `${sim.getActiveRestSec().toFixed(2)}s`;
+    const aNodes: Array<{ id: AudioFsmState; label: string; x: number; y: number }> = [
+      { id: 'IDLE',        label: 'IDLE\n待機',          x: 62,  y: 68 },
+      { id: 'SPK_A_EMIT',  label: 'SPK_A 発音\n単発',    x: 185, y: 34 },
+      { id: 'WAIT_A_TO_B', label: `無音休止\n${waitLabel}`, x: 325, y: 34 },
+      { id: 'SPK_B_EMIT',  label: 'SPK_B 発音\n複発',    x: 325, y: 104 },
+      { id: 'WAIT_B_TO_A', label: `無音休止\n${waitLabel}`, x: 185, y: 104 },
+      { id: 'BLINK_MUTE',  label: 'BLINK_MUTE\n遮断',    x: 478, y: 68 },
+    ];
+    const aEdges: Array<[AudioFsmState, AudioFsmState]> = [
+      ['IDLE', 'SPK_A_EMIT'],
+      ['SPK_A_EMIT', 'WAIT_A_TO_B'],
+      ['WAIT_A_TO_B', 'SPK_B_EMIT'],
+      ['SPK_B_EMIT', 'WAIT_B_TO_A'],
+      ['WAIT_B_TO_A', 'SPK_A_EMIT'],
+      ['WAIT_A_TO_B', 'BLINK_MUTE'],
+      ['SPK_B_EMIT', 'BLINK_MUTE'],
+      ['BLINK_MUTE', 'IDLE'],
+    ];
+    audioSvg.innerHTML = this.buildFsmSvgMarkup(aNodes, aEdges, sim.audioState, sim.prevAudioState, 'DSP');
+  }
+
+  private buildFsmSvgMarkup<T extends string>(
+    nodes: Array<{ id: T; label: string; x: number; y: number }>,
+    edges: Array<[T, T]>,
+    activeId: T,
+    prevId: T | null,
+    badgeText: string
+  ): string {
+    const map = new Map(nodes.map((n) => [n.id, n]));
+    let out = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker><marker id="arr-hi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/></marker></defs>`;
+
+    for (const [from, to] of edges) {
+      const a = map.get(from);
+      const b = map.get(to);
+      if (!a || !b) continue;
+      const isRecent = prevId === from && activeId === to;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const sx = a.x + (dx / dist) * 44;
+      const sy = a.y + (dy / dist) * 20;
+      const ex = b.x - (dx / dist) * 46;
+      const ey = b.y - (dy / dist) * 22;
+      out += `<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${isRecent ? '#38bdf8' : '#334155'}" stroke-width="${isRecent ? 2.4 : 1.3}" marker-end="url(#${isRecent ? 'arr-hi' : 'arr'})" />`;
+    }
+
+    for (const n of nodes) {
+      const isActive = n.id === activeId;
+      const isMute = String(n.id).includes('BLINK') || String(n.id).includes('MUTE');
+      const stroke = isActive ? (isMute ? '#fb3750' : '#10e8b8') : '#334155';
+      const fill = isActive ? (isMute ? 'rgba(251,55,80,0.22)' : 'rgba(16,232,184,0.18)') : '#0f172a';
+      const lines = n.label.split('\n');
+      out += `<g transform="translate(${n.x - 46}, ${n.y - 21})">`;
+      out += `<rect width="92" height="42" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${isActive ? 2.2 : 1.2}" />`;
+      out += `<text x="46" y="17" text-anchor="middle" fill="${isActive ? '#f8fafc' : '#cbd5e1'}" font-size="10.5" font-weight="${isActive ? 'bold' : 'normal'}">${lines[0]}</text>`;
+      if (lines[1]) {
+        out += `<text x="46" y="32" text-anchor="middle" fill="${isActive ? '#a7f3d0' : '#94a3b8'}" font-size="9.5" font-family="monospace">${lines[1]}</text>`;
+      }
+      if (isActive) {
+        out += `<rect x="64" y="-8" width="30" height="14" rx="7" fill="${isMute ? '#fb3750' : '#0284c7'}" />`;
+        out += `<text x="79" y="2" text-anchor="middle" fill="#fff" font-size="8.5" font-family="monospace" font-weight="bold">${badgeText}</text>`;
+      }
+      out += `</g>`;
+    }
+    return out;
+  }
+
+  private roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+}
+
+// ============================================================================
+// 4. UIバインディング＆メインループ
+// ============================================================================
+function formatClock(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const d = Math.floor((sec % 1) * 10);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
+}
+
+function bootstrap(): void {
+  const sim = new SignalSimulation();
+  const sigCanvas = document.getElementById('signal-canvas') as HTMLCanvasElement;
+  const scopeCanvas = document.getElementById('scope-canvas') as HTMLCanvasElement;
+  const viz = new Visualizer(sigCanvas, scopeCanvas);
+
+  viz.resizeToContainers();
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => viz.resizeToContainers());
+    ro.observe(sigCanvas.parentElement!);
+    ro.observe(scopeCanvas.parentElement!);
+  } else {
+    window.addEventListener('resize', () => viz.resizeToContainers());
+  }
+
+  const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
+  const btnStep = document.getElementById('btn-step') as HTMLButtonElement;
+  const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
+  const presetSelect = document.getElementById('preset-select') as HTMLSelectElement;
+  const audioStatus = document.getElementById('audio-status') as HTMLDivElement;
+
+  const phaseSvg = document.getElementById('fsm-phase-svg') as unknown as SVGSVGElement;
+  const audioSvg = document.getElementById('fsm-audio-svg') as unknown as SVGSVGElement;
+  const logList = document.getElementById('log-list') as HTMLDivElement;
+  const teleTime = document.getElementById('tele-time') as HTMLDivElement;
+  const telePhase = document.getElementById('tele-phase') as HTMLDivElement;
+  const teleSpk = document.getElementById('tele-spk') as HTMLDivElement;
+  const teleFreq = document.getElementById('tele-freq') as HTMLDivElement;
+  const phaseTimerLabel = document.getElementById('phase-timer-label') as HTMLSpanElement;
+  const audioTimerLabel = document.getElementById('audio-timer-label') as HTMLSpanElement;
+
+  const updateAudioBadge = () => {
+    if (sim.audio.isReady) {
+      audioStatus.textContent = 'AUDIO: ACTIVE（Web Audio 稼働中）';
+      audioStatus.className = 'text-xs font-mono px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/40';
+    }
+  };
+
+  let lastLogCount = -1;
+  const refreshUI = () => {
+    viz.drawMain(sim);
+    viz.drawScope(sim);
+    viz.drawFsmSvgs(sim, phaseSvg, audioSvg);
+
+    teleTime.textContent = formatClock(sim.simTime);
+    telePhase.textContent = sim.phase;
+    teleSpk.textContent = sim.activeSpeaker === 'NONE' ? 'IDLE' : `SPK_${sim.activeSpeaker} (${sim.lastTokenLabel})`;
+    teleFreq.textContent = sim.audio.currentTargetFreq > 0 ? `${sim.audio.currentTargetFreq.toFixed(0)} Hz` : '--- Hz';
+
+    const pDur = sim.getPhaseDuration(sim.phase);
+    phaseTimerLabel.textContent = pDur > 900 ? `${sim.phaseElapsed.toFixed(1)}s / ∞` : `${sim.phaseElapsed.toFixed(1)}s / ${pDur.toFixed(1)}s`;
+    audioTimerLabel.textContent = `${sim.audioState} (${sim.audioTimer.toFixed(2)}s)`;
+
+    if (sim.logs.length !== lastLogCount) {
+      lastLogCount = sim.logs.length;
+      const tagColor: Record<LogRecord['tag'], string> = {
+        PHASE: 'text-sky-400',
+        AUDIO: 'text-emerald-400',
+        MUTE: 'text-rose-400',
+        MANUAL: 'text-amber-400',
+      };
+      logList.innerHTML = sim.logs
+        .map(
+          (l) =>
+            `<div class="grid grid-cols-[56px_50px_1fr] gap-1.5 py-0.5 border-b border-slate-800/70"><span class="text-slate-500">${formatClock(l.timeSec)}</span><span class="font-bold ${tagColor[l.tag]}">${l.tag}</span><span class="text-slate-200">${l.message}</span></div>`
+        )
+        .join('');
+    }
+  };
+
+  // キャンバス直接クリック/タップ試聴（左半分＝ピヨ、右半分＝カッコー）
+  sigCanvas.addEventListener('click', (ev) => {
+    const rect = sigCanvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    sim.audio.ensureContext();
+    updateAudioBadge();
+    if (x < rect.width / 2) {
+      sim.manualTrigger('PIYO_2');
+    } else {
+      sim.manualTrigger('KAKKO_1');
+    }
+    refreshUI();
+  });
+
+  // 再生 / 一時停止
+  btnPlay.addEventListener('click', () => {
+    sim.audio.ensureContext();
+    updateAudioBadge();
+    sim.isPlaying = !sim.isPlaying;
+    btnPlay.textContent = sim.isPlaying ? '⏸ 一時停止' : '▶ 再生';
+    if (!sim.isPlaying) {
+      sim.audio.emergencyMute();
+    } else if (sim.simTime === 0 && (sim.phase === 'PIYO_GREEN' || sim.phase === 'KAKKO_GREEN')) {
+      sim.transitionPhase(sim.phase, '再生開始', true);
+    }
+  });
+
+  btnStep.addEventListener('click', () => {
+    sim.isPlaying = false;
+    btnPlay.textContent = '▶ 再生';
+    sim.step(1 / 60, false);
+    refreshUI();
+  });
+
+  btnReset.addEventListener('click', () => {
+    sim.isPlaying = false;
+    btnPlay.textContent = '▶ 再生';
+    viz.clearSpectrogram();
+    sim.reset();
+    lastLogCount = -1;
+    refreshUI();
+  });
+
+  presetSelect.addEventListener('change', () => {
+    sim.audio.ensureContext();
+    updateAudioBadge();
+    viz.clearSpectrogram();
+    sim.reset(presetSelect.value as ScenarioPreset);
+    lastLogCount = -1;
+    refreshUI();
+  });
+
+  // スロー再生切替
+  const speedBtns = document.querySelectorAll<HTMLButtonElement>('#speed-group .speed-btn');
+  speedBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      speedBtns.forEach((b) => {
+        b.classList.remove('bg-sky-500/25', 'text-sky-200', 'font-bold');
+        b.classList.add('text-slate-300');
+      });
+      btn.classList.add('bg-sky-500/25', 'text-sky-200', 'font-bold');
+      btn.classList.remove('text-slate-300');
+      sim.playbackSpeed = parseFloat(btn.dataset.speed || '1');
+      sim.addLog('MANUAL', `再生速度を ${sim.playbackSpeed}x に変更`);
+    });
+  });
+
+  // A/Bモデル切替
+  const abBtns = document.querySelectorAll<HTMLButtonElement>('#ab-group .ab-btn');
+  abBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      abBtns.forEach((b) => {
+        b.classList.remove('bg-emerald-500/25', 'text-emerald-200', 'font-bold');
+        b.classList.add('text-slate-300');
+      });
+      btn.classList.add('bg-emerald-500/25', 'text-emerald-200', 'font-bold');
+      btn.classList.remove('text-slate-300');
+      sim.params.mode = (btn.dataset.mode as SynthMode) || 'analyzed';
+      sim.addLog('MANUAL', `合成モデル切替 → ${sim.params.mode.toUpperCase()}`);
+    });
+  });
+
+  // スライダー値同期ヘルパー
+  const syncAllSliders = () => {
+    const setSl = (id: string, valId: string, val: number, unit: string, digits = 0) => {
+      (document.getElementById(id) as HTMLInputElement).value = String(val);
+      (document.getElementById(valId) as HTMLElement).textContent = `${val.toFixed(digits)} ${unit}`;
+    };
+    setSl('sl-interval', 'val-interval', sim.params.piyoRestSec, 's', 2);
+    setSl('sl-kakko-rest', 'val-kakko-rest', sim.params.kakkoRestSec, 's', 2);
+    setSl('sl-pitch', 'val-pitch', sim.params.pitchScale, 'x', 2);
+    setSl('sl-piyo-start', 'val-piyo-start', sim.params.piyoStartHz, 'Hz', 0);
+    setSl('sl-piyo-end', 'val-piyo-end', sim.params.piyoEndHz, 'Hz', 0);
+    setSl('sl-kakko-hi', 'val-kakko-hi', sim.params.kakkoHiHz, 'Hz', 0);
+    setSl('sl-kakko-gap', 'val-kakko-gap', sim.params.kakkoGapMs, 'ms', 0);
+    setSl('sl-horn', 'val-horn', Math.round(sim.params.hornResonance * 100), '%', 0);
+    setSl('sl-drive', 'val-drive', Math.round(sim.params.drive * 100), '%', 0);
+    setSl('sl-pan', 'val-pan', Math.round(sim.params.stereoWidth * 100), '%', 0);
+    setSl('sl-reverb', 'val-reverb', Math.round(sim.params.reverbMix * 100), '%', 0);
+  };
+
+  // 音程プリセット切替
+  const pitchBtns = document.querySelectorAll<HTMLButtonElement>('#pitch-preset-group .pitch-btn');
+  pitchBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      pitchBtns.forEach((b) => {
+        b.classList.remove('bg-sky-500/25', 'text-sky-200', 'font-bold');
+        b.classList.add('text-slate-300');
+      });
+      btn.classList.add('bg-sky-500/25', 'text-sky-200', 'font-bold');
+      btn.classList.remove('text-slate-300');
+      if (btn.dataset.pitch === 'koito1015') {
+        sim.params.piyoStartHz = 2300;
+        sim.params.piyoEndHz = 1540;
+        sim.params.kakkoHiHz = 910;
+      } else {
+        sim.params.piyoStartHz = 2850;
+        sim.params.piyoEndHz = 1920;
+        sim.params.kakkoHiHz = 1000;
+      }
+      syncAllSliders();
+      sim.addLog('MANUAL', `音程基準 → ${btn.dataset.pitch === 'koito1015' ? 'コイト1015号(低め)' : '標準高音系'}`);
+    });
+  });
+
+  document.getElementById('btn-reset-params')!.addEventListener('click', () => {
+    const mode = sim.params.mode;
+    sim.params = sim.createDefaultParams();
+    sim.params.mode = mode;
+    syncAllSliders();
+    showToast('音響パラメータをコイト1015号基準へリセットしました');
+  });
+
+  // 手動介入・単発試聴
+  document.getElementById('btn-force-piyo')!.addEventListener('click', () => {
+    sim.audio.ensureContext();
+    updateAudioBadge();
+    sim.transitionPhase('PIYO_GREEN', '手動強制切替', true);
+    refreshUI();
+  });
+  document.getElementById('btn-force-kakko')!.addEventListener('click', () => {
+    sim.audio.ensureContext();
+    updateAudioBadge();
+    sim.transitionPhase('KAKKO_GREEN', '手動強制切替', true);
+    refreshUI();
+  });
+  document.getElementById('btn-force-blink')!.addEventListener('click', () => {
+    const nextBlink: SignalPhase = sim.phase === 'KAKKO_GREEN' ? 'KAKKO_BLINK' : 'PIYO_BLINK';
+    sim.transitionPhase(nextBlink, '手動青点滅割り込み', true);
+    refreshUI();
+  });
+
+  const bindTrig = (id: string, tok: SoundToken) => {
+    document.getElementById(id)!.addEventListener('click', () => {
+      sim.audio.ensureContext();
+      updateAudioBadge();
+      sim.manualTrigger(tok);
+      refreshUI();
+    });
+  };
+  bindTrig('btn-trig-piyo1', 'PIYO_1');
+  bindTrig('btn-trig-piyo2', 'PIYO_2');
+  bindTrig('btn-trig-kakko1', 'KAKKO_1');
+  bindTrig('btn-trig-kakko2', 'KAKKO_2');
+
+  // スライダーバインド
+  const bindSlider = (id: string, valId: string, unit: string, onChange: (v: number) => void, digits = 0) => {
+    const el = document.getElementById(id) as HTMLInputElement;
+    const valEl = document.getElementById(valId) as HTMLElement;
+    el.addEventListener('input', () => {
+      const num = parseFloat(el.value);
+      valEl.textContent = `${num.toFixed(digits)} ${unit}`;
+      onChange(num);
+    });
+  };
+  bindSlider('sl-interval', 'val-interval', 's', (v) => (sim.params.piyoRestSec = v), 2);
+  bindSlider('sl-kakko-rest', 'val-kakko-rest', 's', (v) => (sim.params.kakkoRestSec = v), 2);
+  bindSlider('sl-pitch', 'val-pitch', 'x', (v) => (sim.params.pitchScale = v), 2);
+  bindSlider('sl-piyo-start', 'val-piyo-start', 'Hz', (v) => (sim.params.piyoStartHz = v), 0);
+  bindSlider('sl-piyo-end', 'val-piyo-end', 'Hz', (v) => (sim.params.piyoEndHz = v), 0);
+  bindSlider('sl-kakko-hi', 'val-kakko-hi', 'Hz', (v) => (sim.params.kakkoHiHz = v), 0);
+  bindSlider('sl-kakko-gap', 'val-kakko-gap', 'ms', (v) => (sim.params.kakkoGapMs = v), 0);
+  bindSlider('sl-horn', 'val-horn', '%', (v) => (sim.params.hornResonance = v / 100), 0);
+  bindSlider('sl-drive', 'val-drive', '%', (v) => (sim.params.drive = v / 100), 0);
+  bindSlider('sl-pan', 'val-pan', '%', (v) => (sim.params.stereoWidth = v / 100), 0);
+  bindSlider('sl-reverb', 'val-reverb', '%', (v) => (sim.params.reverbMix = v / 100), 0);
+
+  (document.getElementById('chk-gizmo') as HTMLInputElement).addEventListener('change', (e) => {
+    sim.showGizmo = (e.target as HTMLInputElement).checked;
+  });
+  (document.getElementById('chk-spec') as HTMLInputElement).addEventListener('change', (e) => {
+    sim.showSpectrogram = (e.target as HTMLInputElement).checked;
+  });
+
+  // FSM表示フィルタ
+  const fsmFocus = document.getElementById('fsm-focus-select') as HTMLSelectElement;
+  const wrapPhase = document.getElementById('wrap-fsm-phase') as HTMLDivElement;
+  const wrapAudio = document.getElementById('wrap-fsm-audio') as HTMLDivElement;
+  fsmFocus.addEventListener('change', () => {
+    wrapPhase.classList.toggle('hidden', fsmFocus.value === 'AUDIO');
+    wrapAudio.classList.toggle('hidden', fsmFocus.value === 'PHASE');
+  });
+
+  document.getElementById('btn-clear-log')!.addEventListener('click', () => {
+    sim.logs = [];
+    lastLogCount = -1;
+    refreshUI();
+  });
+
+  // 右カラムタブ切替
+  const tabBtns = document.querySelectorAll<HTMLButtonElement>('.tab-btn');
+  const tabPanes = document.querySelectorAll<HTMLElement>('.tab-pane');
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      tabBtns.forEach((b) => {
+        b.classList.remove('bg-sky-500/15', 'text-sky-300', 'border-sky-500/30', 'font-bold');
+        b.classList.add('text-slate-400', 'border-transparent', 'font-semibold');
+      });
+      tabPanes.forEach((p) => p.classList.add('hidden'));
+      btn.classList.add('bg-sky-500/15', 'text-sky-300', 'border-sky-500/30', 'font-bold');
+      btn.classList.remove('text-slate-400', 'border-transparent', 'font-semibold');
+      const target = document.getElementById(btn.dataset.tab!);
+      if (target) target.classList.remove('hidden');
+    });
+  });
+
+  // TSソース表示・コピー・単独HTMLダウンロード
+  const rawTs = (document.getElementById('ts-code')?.textContent || '').trim();
+  document.getElementById('ts-source-view')!.textContent = rawTs;
+
+  document.getElementById('btn-copy-ts')!.addEventListener('click', () => {
+    const ok = copyTextSafe(rawTs);
+    showToast(ok ? 'TypeScriptソースをクリップボードにコピーしました' : 'コピーに失敗しました');
+  });
+
+  document.getElementById('btn-download-html')!.addEventListener('click', () => {
+    const htmlSnapshot =
+      (window as unknown as { __INITIAL_HTML__?: string }).__INITIAL_HTML__ ||
+      '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+    const blob = new Blob([htmlSnapshot], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'koito1015_acoustic_signal_analyzer.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('単一HTMLファイルをダウンロードしました');
+  });
+
+  // 初期化 & アニメーションループ
+  sim.reset('video_full');
+  refreshUI();
+
+  let lastTs = performance.now();
+  const loop = (nowTs: number) => {
+    const dt = Math.min(0.05, (nowTs - lastTs) / 1000);
+    lastTs = nowTs;
+    if (sim.isPlaying) {
+      sim.step(dt, true);
+    }
+    refreshUI();
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+bootstrap();
+  </script>
+
+  <!-- ウィンドウロード後に公式TypeScriptコンパイラでトランスパイル＆実行 -->
+  <script>
+    (function () {
+      var initialized = false;
+      function bootTsApp() {
+        if (initialized) return;
+        initialized = true;
+        window.__INITIAL_HTML__ = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        var errBanner = document.getElementById('err-banner');
+        var errText = document.getElementById('err-text');
+        if (typeof window.ts === 'undefined') {
+          errBanner.classList.remove('hidden');
+          errText.textContent = 'TypeScriptコンパイラ(CDN)の読み込みに失敗しました。ネットワーク環境を確認してください。';
+          return;
+        }
+        try {
+          var tsSource = document.getElementById('ts-code').textContent;
+          var result = window.ts.transpileModule(tsSource, {
+            compilerOptions: {
+              target: window.ts.ScriptTarget.ES2020,
+              module: window.ts.ModuleKind.None
+            },
+            reportDiagnostics: true
+          });
+          if (result.diagnostics && result.diagnostics.length > 0) {
+            var diagMsg = result.diagnostics
+              .map(function (d) { return window.ts.flattenDiagnosticMessageText(d.messageText, '\n'); })
+              .join('\n');
+            throw new Error('TypeScript Diagnostics:\n' + diagMsg);
+          }
+          new Function(result.outputText)();
+        } catch (err) {
+          errBanner.classList.remove('hidden');
+          errText.textContent = 'Transpile / Runtime Error:\n' + (err && err.stack ? err.stack : String(err));
+        }
+      }
+
+      if (document.readyState === 'complete') {
+        bootTsApp();
+      } else {
+        window.addEventListener('load', bootTsApp);
+      }
+    })();
+  </script>
+</body>
+</html>

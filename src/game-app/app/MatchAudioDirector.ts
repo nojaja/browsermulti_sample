@@ -1,3 +1,4 @@
+import { type PedestrianSignalAudioMode, pedestrianSignalAudioModeAt } from '../../domain/road/signalTiming';
 import {
   type AudioEngine,
   computeSpatialAttenuationAndPan,
@@ -201,7 +202,7 @@ export class MatchAudioDirector {
       : undefined;
     this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category, engineExtras);
 
-    this.updateSpatialAmbienceForPlayer(world, local, Boolean(veh));
+    this.updateSpatialAmbienceForPlayer(world, local, Boolean(veh), rawDt);
   }
 
   /**
@@ -242,16 +243,22 @@ export class MatchAudioDirector {
 
   /**
    * プレイヤー周囲の空間音響更新
-   * 近接するサイレン・クラクション・電車の距離とパンを計算し音響エンジンへ反映する。
-   * updateLocalPlayerPresentationの認知的複雑度を下げるために実装。
+   * 近接するサイレン・クラクション・電車・歩行者信号の距離とパンを計算し音響エンジンへ反映する。
    * @param world ワールド状態
    * @param local フォーカス対象プレイヤー
    * @param inVehicle 車両乗車中フラグ
+   * @param rawDt フレーム経過時間（秒）
    */
-  private updateSpatialAmbienceForPlayer(world: WorldState, local: PlayerEntity, inVehicle: boolean): void {
+  private updateSpatialAmbienceForPlayer(
+    world: WorldState,
+    local: PlayerEntity,
+    inVehicle: boolean,
+    rawDt: number,
+  ): void {
     const vehicleAudio = this.scanNearbyVehicleAudio(world, local);
     const rail = world.getRailVehicle();
     const trainDist = rail?.active ? Math.hypot(rail.x - local.x, rail.y - local.y) : Infinity;
+    const pedSignal = this.findNearestPedestrianSignal(world, local);
     this.audio.updateSpatialAmbience({
       inGame: true,
       inVehicle,
@@ -260,8 +267,33 @@ export class MatchAudioDirector {
       trainActive: Boolean(rail?.active),
       trainSpeed: rail?.speed ?? 0,
       trainDistance: trainDist,
+      pedSignal: { ...pedSignal, dtSec: rawDt },
     });
     this.playBlownPlayerScreams(world, local);
+  }
+
+  /**
+   * プレイヤーから最も近い歩行者用音響信号（通常・スクランブル）の状態を取得する
+   * @param world ワールド状態
+   * @param local フォーカス対象プレイヤー
+   * @returns 最寄り信号交差点 ID・鳴動モード・距離
+   */
+  private findNearestPedestrianSignal(
+    world: WorldState,
+    local: PlayerEntity,
+  ): { signalId: string | null; mode: PedestrianSignalAudioMode; distance: number } {
+    let bestId: string | null = null;
+    let bestMode: PedestrianSignalAudioMode = 'none';
+    let bestDist = Infinity;
+    for (const tl of world.map.trafficLightZones) {
+      const dist = Math.hypot(tl.x - local.x, tl.y - local.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestId = tl.id;
+        bestMode = pedestrianSignalAudioModeAt(tl, world.elapsedSec);
+      }
+    }
+    return { signalId: bestId, mode: bestMode, distance: bestDist };
   }
 
   /**

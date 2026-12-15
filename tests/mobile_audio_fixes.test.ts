@@ -6,6 +6,11 @@ import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { InputAction, InputManager } from '../src/game-app/input/InputManager';
 import { TouchOverlay } from '../src/game-app/input/TouchOverlay';
 
+// vi.stubGlobal で差し替えたグローバル（fetch / alert 等）を戻し、後続のテスト（別ファイル含む）へ残さない
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
   describe('1. モバイルモード「乗車」ボタン', () => {
     it('setInVehicle を毎フレーム同じ値で呼んでも enterBtn の DOM ノードを再生成せず、タップで ENTER_EXIT が発火する', () => {
@@ -61,7 +66,10 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       const overlay = new TouchOverlay(input);
       const rightZone = overlay.root.querySelector('.touch-right-zone') as HTMLElement;
       const buttons = Array.from(rightZone.querySelectorAll('button'));
-      expect(buttons).toHaveLength(4);
+      // 案F 用のクラクションボタン（末尾・案F 乗車時のみ表示）を含めて 5 個
+      expect(buttons).toHaveLength(5);
+      expect(buttons[4].dataset.action).toBe('horn');
+      expect(buttons[4].hidden).toBe(true);
       // 下段左 (index 2) が攻撃/特殊、下段右 (index 3) が跳躍/ブレーキ
       overlay.setInVehicle(false);
       expect(buttons[2].dataset.action).toBe('fire');

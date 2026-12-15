@@ -1,9 +1,29 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameApp } from '../src/game-app/app/GameApp';
-import { encodeInputPacket } from '../src/game-app/net/BinaryProtocol';
-import * as MapData from '../src/map/MapData';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMinimalTestWorld } from './helpers/testMapProject';
+
+/**
+ * 入力パケットのコーデックの差し替え。
+ * このテストは受信パケットを applyInput へ渡す配線だけを検証し、コーデック自体は tests/binary_protocol.test.ts で検証する
+ * （コーデックの変異の判定で GameApp 全体を読み込まないようにするため）。
+ */
+const inputCodec = vi.hoisted(() => ({ decodeInputPacket: vi.fn() }));
+vi.mock('../src/game-app/net/BinaryProtocol', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...inputCodec,
+}));
+
+// vitest は isolate: false のため、同じワーカーで先に走った別ファイルが実モジュール版の
+// GameApp を読み込み済みだと上のモックが効かない。
+// モジュールキャッシュを捨ててから読み込み、必ずモック版の依存に結びつける。
+vi.resetModules();
+const { GameApp } = await import('../src/game-app/app/GameApp');
+// GameApp と同じ（読み直した）MapData を差し替え対象にする
+const MapData = await import('../src/map/MapData');
+// このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
+afterAll(() => {
+  vi.resetModules();
+});
 
 interface MatchStartAccess {
   world: ReturnType<typeof createMinimalTestWorld> | null;
@@ -64,7 +84,7 @@ interface MatchStartAccess {
   showSettingsScreen: (onBack?: () => void) => void;
 }
 
-const createdApps: GameApp[] = [];
+const createdApps: InstanceType<typeof GameApp>[] = [];
 
 /**
  * テスト用 GameApp インスタンスを生成する。
@@ -205,9 +225,12 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
 
     // ゲストからの入力パケット受信
     const applySpy = vi.spyOn(world, 'applyInput');
-    const pkt = encodeInputPacket({ seq: 5, moveX: 1, moveY: 0, aimAngle: 0.5, actions: 0 });
+    const decodedInput = { seq: 5, moveX: 1, moveY: 0, aimAngle: 0.5, actions: 0, weaponSlot: 0 };
+    inputCodec.decodeInputPacket.mockReturnValue(decodedInput);
+    const pkt = new ArrayBuffer(13);
     stateChannel.onmessage!({ data: pkt });
-    expect(applySpy).toHaveBeenCalledWith('g1', expect.objectContaining({ seq: 5, moveX: 1 }));
+    expect(inputCodec.decodeInputPacket).toHaveBeenCalledWith(pkt);
+    expect(applySpy).toHaveBeenCalledWith('g1', decodedInput);
 
     // ホスト観戦モード
     const worldSpec = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });

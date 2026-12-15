@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MapEdge, MapProject } from '../../src/domain/schema/mapSchema';
-import { TileType } from '../../src/map/MapTypes';
+import { BIOME_LIST, TileType } from '../../src/map/MapTypes';
 import {
   AbstractNpcRunner,
   buildElevatedNetworks,
@@ -304,5 +304,101 @@ describe('V3グラフとワールド配置の変換', () => {
     expect(elevated.baseElevations[0]).toBe(7);
     expect(elevated.topology.anchors[0]?.elevation).toBe(2);
     expect(compileV3ProjectToCityMap(project, 'shinjuku').id).toBe('shinjuku');
+  });
+});
+
+describe('境界付きマップの施設配置とチャンク別バイオーム', () => {
+  /**
+   * 4x3 チャンク・外周 1 チャンク余白のプロジェクト（プレイ範囲 X 200..600 / Y 200..400）
+   * @returns 検証用プロジェクト
+   */
+  function borderedProject(): MapProject {
+    const project = makeProject({ chunkBiomes: { '1,0': 'station' } });
+    project.spec = { ...project.spec, chunksX: 4, chunksY: 3, hasBorderPadding: true };
+    project.spec.biomes = [{ id: 'station', name: 'Station' }];
+    return project;
+  }
+
+  it('警察・消防・病院をプレイ範囲の 1/4・3/4 位置へ移し、ほかの施設は動かさない', () => {
+    const map = compileV3ProjectToCityMap(borderedProject(), 'shibuya');
+    expect(map.playableBounds).toEqual({ minX: 200, maxX: 600, minY: 200, maxY: 400, hasBorder: true });
+    /**
+     * @param kind 施設種別
+     * @returns 該当施設
+     */
+    const at = (kind: string) => map.facilityZones.find((f) => f.kind === kind);
+    expect(at('police_station')).toMatchObject({ x: 300, y: 250 });
+    expect(at('fire_station')).toMatchObject({ x: 500, y: 250 });
+    expect(at('hospital')).toMatchObject({ x: 300, y: 350 });
+    expect(at('church')).toMatchObject({ x: 400, y: 300 });
+  });
+
+  it('chunkBiomes は該当チャンクのタイルだけへ反映する', () => {
+    const map = compileV3ProjectToCityMap(borderedProject(), 'shibuya');
+    /**
+     * @param tx タイル X
+     * @param ty タイル Y
+     * @returns タイルのバイオーム ID
+     */
+    const biomeAt = (tx: number, ty: number) => map.biomeIds?.[map.biomes[ty * map.width + tx]];
+    expect(biomeAt(60, 10)).toBe('station');
+    expect(biomeAt(99, 49)).toBe('station');
+    expect([biomeAt(10, 10), biomeAt(60, 60), biomeAt(110, 10), biomeAt(49, 49)]).not.toContain('station');
+  });
+});
+
+describe('バイオーム出現テーブルの密度判定', () => {
+  it('歩行者・車両のどれか 1 種でも 1 体以上なら密度を有効にする', () => {
+    const pedKeys = [
+      'civilianCount',
+      'policePedCount',
+      'carthiefCount',
+      'muggerCount',
+      'sideBySideWalkerCount',
+      'hansyaCharCount',
+    ];
+    const carKeys = ['goodCarCount', 'badCarCount', 'policeCarCount', 'hansyaCarCount'];
+    const project = makeProject();
+    project.spec.biomes = pedKeys.map((key, i) => ({ id: `b${i}`, name: key, [key]: 2, [carKeys[i % 4]]: 1 }));
+    const map = compileV3ProjectToCityMap(project, 'shibuya');
+    for (let i = 0; i < pedKeys.length; i++) {
+      expect(map.biomeSpawns[`b${i}` as keyof typeof map.biomeSpawns]).toMatchObject({
+        ped_density: 600,
+        car_density: 600,
+      });
+    }
+  });
+});
+
+describe('コンパイル結果のバイオーム一覧とキャッシュ複製', () => {
+  it('組み込みバイオームの後ろへ未知のバイオームだけを追加する（重複させない）', () => {
+    const project = makeProject();
+    project.spec.biomes = [
+      { id: BIOME_LIST[2], name: 'builtin' },
+      { id: 'custom_x', name: 'custom' },
+    ];
+    expect(compileV3ProjectToCityMap(project, 'shibuya').biomeIds).toEqual([...BIOME_LIST, 'custom_x']);
+  });
+
+  it('キャッシュから返す複製は建物ボックス・車両出現・塗装・クラッシャーの配列も共有しない', () => {
+    const project = makeProject();
+    const first = compileV3ProjectToCityMap(project, 'shibuya');
+    const sizes = [
+      first.buildingBoxes?.length,
+      first.vehicleSpawns.length,
+      first.paintShops.length,
+      first.crushers.length,
+    ];
+    first.buildingBoxes?.push({ minX: 0, maxX: 1, minY: 0, maxY: 1, topZ: 1 });
+    first.vehicleSpawns.push({ x: 0, y: 0, angle: 0 });
+    first.paintShops.push({ x: 0, y: 0 });
+    first.crushers.push({ x: 0, y: 0 });
+    const second = compileV3ProjectToCityMap(project, 'shibuya');
+    expect([
+      second.buildingBoxes?.length,
+      second.vehicleSpawns.length,
+      second.paintShops.length,
+      second.crushers.length,
+    ]).toEqual(sizes);
   });
 });

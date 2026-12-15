@@ -1,20 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HostLobbySettings, PlayerProfile, StorageService } from '../src/game-app/app/StorageService';
+import type { HostSessionEntry, LobbyScreenContext } from '../src/game-app/app/screens/LobbyScreens';
 import { PLAYER_COLORS } from '../src/game-app/game/constants';
-import { MAPS } from '../src/map/MapData';
 import type { LobbyMatchSettings } from '../src/game-app/net/LobbyState';
 import type { ActiveRoomHandle, PeerChannelSession, PeerMessageChannel } from '../src/game-app/net/RoomSignaling';
-import type { HostLobbySettings, PlayerProfile, StorageService } from '../src/game-app/app/StorageService';
-import {
-  buildLobbyOverlayHtml,
-  type HostSessionEntry,
-  type LobbyScreenContext,
-  readBaseSetupValues,
-  readHostLobbySettings,
-  renderGuestJoinScreen,
-  renderLobbyInviteCard,
-  renderLobbyScreen,
-} from '../src/game-app/app/screens/LobbyScreens';
+import { MAPS } from '../src/map/MapData';
 
 const SEL_HOST_NAME = '#inp-host-name';
 const SEL_REPLAY_PLAY = '#btn-replay-play';
@@ -30,6 +21,10 @@ const SEL_PARTICIPANTS = '#lobby-participants';
 const SEL_PARTICIPANTS_TITLE = '#lobby-participants-title';
 const TYPE_LOBBY_PLAYERS = 'lobby_players';
 const STRYKER_MARKER = 'Stryker was here';
+const SEL_ROOM_INPUT = '#inp-room-id';
+const SEL_JOIN_ROOM = '#btn-join-room';
+const SEL_TOGGLE_ROOM_ID = '#btn-toggle-join-room-id';
+const MSG_TAG_MIN_PLAYERS = 'Tagモードは最低2名のプレイヤーが必要です。';
 
 const mockToDataURL = vi.fn().mockResolvedValue('data:image/png;base64,MOCKQR');
 vi.mock('qrcode', () => ({
@@ -54,6 +49,20 @@ vi.mock('../src/map/MapData', async (importOriginal) => {
      * @returns モックマップ一覧
      */
     loadMapCatalog: (...args: unknown[]) => mockLoadMapCatalog(...args),
+  };
+});
+
+const mockListOpfsMaps = vi.fn().mockResolvedValue([]);
+vi.mock('../src/map/opfsMapStorage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/map/opfsMapStorage')>();
+  return {
+    ...actual,
+    /**
+     * OPFS保存マップ一覧取得モック
+     * @param args 呼び出し引数
+     * @returns モックOPFSマップ一覧
+     */
+    listOpfsMaps: (...args: unknown[]) => mockListOpfsMaps(...args),
   };
 });
 
@@ -98,6 +107,23 @@ vi.mock('../src/game-app/net/RoomSignaling', async (importOriginal) => {
      */
     joinGuestRoom: (roomId: string, cbs: GuestRoomCallbacks) => mockJoinGuestRoom(roomId, cbs),
   };
+});
+
+// vitest は isolate: false のため、同じワーカーで先に走った別ファイルが実モジュール版の
+// LobbyScreens を読み込み済みだと上のモックが効かない。
+// モジュールキャッシュを捨ててから読み込み、必ずモック版の依存に結びつける。
+vi.resetModules();
+const {
+  buildLobbyOverlayHtml,
+  readBaseSetupValues,
+  readHostLobbySettings,
+  renderGuestJoinScreen,
+  renderLobbyInviteCard,
+  renderLobbyScreen,
+} = await import('../src/game-app/app/screens/LobbyScreens');
+// このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
+afterAll(() => {
+  vi.resetModules();
 });
 
 /**
@@ -308,13 +334,15 @@ describe('LobbyScreens', () => {
     lastHostCallbacks = null;
     lastGuestCallbacks = null;
     vi.clearAllMocks();
+    // 未消費の mockResolvedValueOnce を次のテストへ持ち越さない
+    mockListOpfsMaps.mockReset().mockResolvedValue([]);
   });
 
-    afterEach(() => {
-      vi.restoreAllMocks();
-      vi.unstubAllGlobals();
-      document.body.innerHTML = '';
-    });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+  });
 
   describe('buildLobbyOverlayHtml と設定読み取り', () => {
     it('ソロ画面とホスト画面でタイトル・専用フィールド・戻るボタン文言・隠しモードUIを切り替える', () => {
@@ -353,19 +381,51 @@ describe('LobbyScreens', () => {
 
     it.each([
       {
-        patch: { mapId: MAPS[1].id, mode: 'frag' as const, botCount: 0, timeLimitSec: 180, copsEnabled: false, hostSpectator: true, allowMidGameJoin: true },
+        patch: {
+          mapId: MAPS[1].id,
+          mode: 'frag' as const,
+          botCount: 0,
+          timeLimitSec: 180,
+          copsEnabled: false,
+          hostSpectator: true,
+          allowMidGameJoin: true,
+        },
         expected: { mapId: MAPS[1].id, mode: 'frag', bots: '0', time: '180', cops: '0', hostMode: '1', midJoin: '1' },
       },
       {
-        patch: { mapId: MAPS[0].id, mode: 'tag' as const, botCount: 3, timeLimitSec: 600, copsEnabled: true, hostSpectator: false, allowMidGameJoin: false },
+        patch: {
+          mapId: MAPS[0].id,
+          mode: 'tag' as const,
+          botCount: 3,
+          timeLimitSec: 600,
+          copsEnabled: true,
+          hostSpectator: false,
+          allowMidGameJoin: false,
+        },
         expected: { mapId: MAPS[0].id, mode: 'tag', bots: '3', time: '600', cops: '1', hostMode: '0', midJoin: '0' },
       },
       {
-        patch: { mapId: MAPS[0].id, mode: 'points' as const, botCount: 5, timeLimitSec: 0, copsEnabled: true, hostSpectator: false, allowMidGameJoin: false },
+        patch: {
+          mapId: MAPS[0].id,
+          mode: 'points' as const,
+          botCount: 5,
+          timeLimitSec: 0,
+          copsEnabled: true,
+          hostSpectator: false,
+          allowMidGameJoin: false,
+        },
         expected: { mapId: MAPS[0].id, mode: 'points', bots: '5', time: '0', cops: '1', hostMode: '0', midJoin: '0' },
       },
       {
-        patch: { mapId: MAPS[0].id, mode: 'points' as const, botCount: 2, timeLimitSec: 300, copsEnabled: true, hostSpectator: false, allowMidGameJoin: false },
+        patch: {
+          mapId: MAPS[0].id,
+          mode: 'points' as const,
+          botCount: 2,
+          timeLimitSec: 300,
+          copsEnabled: true,
+          hostSpectator: false,
+          allowMidGameJoin: false,
+        },
         expected: { mapId: MAPS[0].id, mode: 'points', bots: '2', time: '300', cops: '1', hostMode: '0', midJoin: '0' },
       },
     ])('初期設定値 $expected が select 要素に反映される', ({ patch, expected }) => {
@@ -484,7 +544,7 @@ describe('LobbyScreens', () => {
       (document.querySelector('#sel-mode') as HTMLSelectElement).value = 'tag';
       (document.querySelector(SEL_BOTS) as HTMLSelectElement).value = '0';
       (document.querySelector(SEL_START_MATCH) as HTMLButtonElement).click();
-      expect(alertSpy).toHaveBeenCalledWith('Tagモードは最低2名のプレイヤーが必要です。');
+      expect(alertSpy).toHaveBeenCalledWith(MSG_TAG_MIN_PLAYERS);
       expect(spies.startMatchAsHost).not.toHaveBeenCalled();
 
       // Points モードで 0体ソロなら開始できる
@@ -516,14 +576,27 @@ describe('LobbyScreens', () => {
       const alertSpy = vi.fn();
       vi.stubGlobal('alert', alertSpy);
       let resolvePrevLeave!: () => void;
-      const prevLeave = vi.fn(() => new Promise<void>((r) => { resolvePrevLeave = r; }));
+      const prevLeave = vi.fn(
+        () =>
+          new Promise<void>((r) => {
+            resolvePrevLeave = r;
+          }),
+      );
       const staleSession = createSession('open');
       const { ctx, state, storage, spies } = createMockContext({
         hiddenMode: true,
         hostSaved: { ...BASE_SETTINGS, maxGuests: 1 },
         initialState: {
           activeRoom: { roomId: 'PREV02', leave: prevLeave },
-          hostSessions: [{ peerId: 'stale', trysteroPeerId: 'ts', session: staleSession.session, announcedJoin: false, isSpectator: false }],
+          hostSessions: [
+            {
+              peerId: 'stale',
+              trysteroPeerId: 'ts',
+              session: staleSession.session,
+              announcedJoin: false,
+              isSpectator: false,
+            },
+          ],
         },
       });
 
@@ -572,7 +645,13 @@ describe('LobbyScreens', () => {
 
       // closed セッションが混ざっていても送信・一覧に含まれない
       const gClosed = createSession('closed');
-      state.hostSessions.push({ peerId: 'guest_closed', trysteroPeerId: 'tr-c', session: gClosed.session, announcedJoin: false, isSpectator: true });
+      state.hostSessions.push({
+        peerId: 'guest_closed',
+        trysteroPeerId: 'tr-c',
+        session: gClosed.session,
+        announcedJoin: false,
+        isSpectator: true,
+      });
 
       // ゲストメッセージ受信
       g1.eventCh.onmessage?.({ data: '{"type":"guest_profile","name":"G1"}' });
@@ -607,7 +686,12 @@ describe('LobbyScreens', () => {
       expect(
         g1.eventCh.sent.some((m) => {
           const parsed = JSON.parse(m);
-          return parsed.type === 'lobby_chat' && parsed.senderId === 'p1' && parsed.text === 'Hello' && parsed.colorHex === PLAYER_COLORS[2 % PLAYER_COLORS.length];
+          return (
+            parsed.type === 'lobby_chat' &&
+            parsed.senderId === 'p1' &&
+            parsed.text === 'Hello' &&
+            parsed.colorHex === PLAYER_COLORS[2 % PLAYER_COLORS.length]
+          );
         }),
       ).toBe(true);
       expect(gClosed.eventCh.sent).toHaveLength(0);
@@ -635,17 +719,26 @@ describe('LobbyScreens', () => {
       const playersBeforeRename = g1.eventCh.sent.filter((m) => JSON.parse(m).type === TYPE_LOBBY_PLAYERS).length;
       hostNameInp.dispatchEvent(new Event('blur'));
       expect(storage.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ name: 'NewHost' }));
-      expect(g1.eventCh.sent.filter((m) => JSON.parse(m).type === TYPE_LOBBY_PLAYERS).length).toBeGreaterThan(playersBeforeRename);
+      expect(g1.eventCh.sent.filter((m) => JSON.parse(m).type === TYPE_LOBBY_PLAYERS).length).toBeGreaterThan(
+        playersBeforeRename,
+      );
       expect(document.querySelector(SEL_CHAT_LOG)?.textContent).toContain('NewHost');
       const renameSys = g1.eventCh.sent.map((m) => JSON.parse(m)).find((m) => m.type === 'lobby_chat' && m.isSystem);
-      expect(renameSys).toMatchObject({ senderId: 'system', senderName: 'システム', colorHex: '#22c55e', isSystem: true });
+      expect(renameSys).toMatchObject({
+        senderId: 'system',
+        senderName: 'システム',
+        colorHex: '#22c55e',
+        isSystem: true,
+      });
 
       // #sel-map 変更では lobby_players は送らず lobby_settings のみ送る
       const beforePlayersCount = g1.eventCh.sent.filter((m) => JSON.parse(m).type === TYPE_LOBBY_PLAYERS).length;
       const beforeSettingsCount = g1.eventCh.sent.filter((m) => JSON.parse(m).type === 'lobby_settings').length;
       (document.querySelector(SEL_MAP) as HTMLSelectElement).dispatchEvent(new Event('change'));
       expect(g1.eventCh.sent.filter((m) => JSON.parse(m).type === TYPE_LOBBY_PLAYERS)).toHaveLength(beforePlayersCount);
-      expect(g1.eventCh.sent.filter((m) => JSON.parse(m).type === 'lobby_settings').length).toBeGreaterThan(beforeSettingsCount);
+      expect(g1.eventCh.sent.filter((m) => JSON.parse(m).type === 'lobby_settings').length).toBeGreaterThan(
+        beforeSettingsCount,
+      );
       expect(gClosed.eventCh.sent).toHaveLength(0);
 
       // ホスト観戦モード変更で参加者一覧と設定を同期
@@ -654,7 +747,10 @@ describe('LobbyScreens', () => {
       hostModeSel.dispatchEvent(new Event('change'));
       expect(document.querySelector(SEL_PARTICIPANTS)?.textContent).toContain('NewHost (参照)');
       expect(storage.saveHostLobbySettings).toHaveBeenCalled();
-      const latestSettings = g1.eventCh.sent.map((m) => JSON.parse(m)).filter((m) => m.type === 'lobby_settings').pop();
+      const latestSettings = g1.eventCh.sent
+        .map((m) => JSON.parse(m))
+        .filter((m) => m.type === 'lobby_settings')
+        .pop();
       expect(latestSettings.settings.hostSpectator).toBe(true);
 
       // ゲスト1をキック（オープン＆closed 両方）
@@ -664,7 +760,9 @@ describe('LobbyScreens', () => {
       const kickedMsg = g1.eventCh.sent.map((m) => JSON.parse(m)).find((m) => m.type === 'kicked');
       expect(kickedMsg.reason).toBe('ホストによりキックされました。');
       expect(mockKickPeer).toHaveBeenCalledWith('tr-1');
-      expect(g3.eventCh.sent.filter((m) => JSON.parse(m).type === TYPE_LOBBY_PLAYERS).length).toBeGreaterThan(beforeKickPlayers);
+      expect(g3.eventCh.sent.filter((m) => JSON.parse(m).type === TYPE_LOBBY_PLAYERS).length).toBeGreaterThan(
+        beforeKickPlayers,
+      );
 
       // 観戦ゲストのみ残っている状態なら通常ゲストが1名参加できる（!hs.isSpectator フィルタ確認）
       state.matchInProgress = false;
@@ -678,7 +776,9 @@ describe('LobbyScreens', () => {
       Object.defineProperty(g4Entry.session.eventChannel, 'readyState', { value: 'closed', configurable: true });
       const kickG4Btn = document.querySelector(`[data-kick-id="${g4Entry.peerId}"]`) as HTMLButtonElement;
       kickG4Btn.click();
-      expect(document.querySelector(SEL_CHAT_LOG)?.textContent).toContain('NamedGuest がホストによりキックされました。');
+      expect(document.querySelector(SEL_CHAT_LOG)?.textContent).toContain(
+        'NamedGuest がホストによりキックされました。',
+      );
       expect(g4.eventCh.sent.some((m) => JSON.parse(m).type === 'kicked')).toBe(false);
 
       // 存在しないピア退出は無視、announcedJoin=false の退出はメッセージなし、announcedJoin=true は退出メッセージあり＆参加者一覧更新
@@ -695,13 +795,25 @@ describe('LobbyScreens', () => {
       expect(document.querySelector(SEL_PARTICIPANTS_TITLE)?.textContent).toContain('1名');
 
       // 参照モードで観戦ゲストのみ・Bot0なら開始不可アラート
-      state.hostSessions.push({ peerId: 'spec_only', trysteroPeerId: 'tr-s', session: createSession('open').session, announcedJoin: false, isSpectator: true });
+      state.hostSessions.push({
+        peerId: 'spec_only',
+        trysteroPeerId: 'tr-s',
+        session: createSession('open').session,
+        announcedJoin: false,
+        isSpectator: true,
+      });
       (document.querySelector(SEL_BOTS) as HTMLSelectElement).value = '0';
       (document.querySelector(SEL_START_MATCH) as HTMLButtonElement).click();
       expect(alertSpy).toHaveBeenCalledWith('参照モードでは、ゲスト1名以上または AI Bot 1体以上が必要です。');
 
       // 参照モードでも通常ゲスト1名がいれば開始できる
-      const activeGuest = { peerId: 'active_g', trysteroPeerId: 'tr-ag', session: createSession('open').session, announcedJoin: false, isSpectator: false };
+      const activeGuest = {
+        peerId: 'active_g',
+        trysteroPeerId: 'tr-ag',
+        session: createSession('open').session,
+        announcedJoin: false,
+        isSpectator: false,
+      };
       state.hostSessions.push(activeGuest);
       const callsBeforeValidSpec = spies.startMatchAsHost.mock.calls.length;
       (document.querySelector(SEL_START_MATCH) as HTMLButtonElement).click();
@@ -716,7 +828,7 @@ describe('LobbyScreens', () => {
       // Tagモードで通常ゲストを消し観戦ゲストのみ + ホスト通常 + Bot0 だと2名未満でアラート
       state.hostSessions.pop();
       (document.querySelector(SEL_START_MATCH) as HTMLButtonElement).click();
-      expect(alertSpy).toHaveBeenCalledWith('Tagモードは最低2名のプレイヤーが必要です。');
+      expect(alertSpy).toHaveBeenCalledWith(MSG_TAG_MIN_PLAYERS);
 
       // 録画ON・途中参加ON・通常ホストで開始（saveHostLobbySettings も検証）
       (document.querySelector(SEL_BOTS) as HTMLSelectElement).value = '2';
@@ -725,7 +837,9 @@ describe('LobbyScreens', () => {
       const saveHostCountBefore = (storage.saveHostLobbySettings as ReturnType<typeof vi.fn>).mock.calls.length;
       (document.querySelector(SEL_START_MATCH) as HTMLButtonElement).click();
       expect(state.allowMidGameJoin).toBe(true);
-      expect((storage.saveHostLobbySettings as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(saveHostCountBefore);
+      expect((storage.saveHostLobbySettings as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(
+        saveHostCountBefore,
+      );
       expect(spies.startMatchAsHost).toHaveBeenLastCalledWith(expect.anything(), 2, false, true);
 
       // ホスト画面の戻るボタンで hostSessions がクリアされる
@@ -759,14 +873,24 @@ describe('LobbyScreens', () => {
       const stateCh = createChannel<ArrayBuffer>('open');
       const { ctx, state, storage, spies } = createMockContext({
         profile: { name: 'GuestInit', colorIndex: 1 },
-        initialState: { hostSessions: [{ peerId: 'keep', trysteroPeerId: 't', session: createSession().session, announcedJoin: false, isSpectator: false }] },
+        initialState: {
+          hostSessions: [
+            {
+              peerId: 'keep',
+              trysteroPeerId: 't',
+              session: createSession().session,
+              announcedJoin: false,
+              isSpectator: false,
+            },
+          ],
+        },
       });
 
       renderGuestJoinScreen(ctx, '', false, () => state.guestEventChannel);
 
-      const roomInp = document.querySelector('#inp-room-id') as HTMLInputElement;
-      const toggleBtn = document.querySelector('#btn-toggle-join-room-id') as HTMLButtonElement;
-      const joinBtn = document.querySelector('#btn-join-room') as HTMLButtonElement;
+      const roomInp = document.querySelector(SEL_ROOM_INPUT) as HTMLInputElement;
+      const toggleBtn = document.querySelector(SEL_TOGGLE_ROOM_ID) as HTMLButtonElement;
+      const joinBtn = document.querySelector(SEL_JOIN_ROOM) as HTMLButtonElement;
       const statusEl = document.querySelector('#join-status') as HTMLDivElement;
       const guestPanelEl = document.querySelector('#guest-lobby-panel') as HTMLDivElement;
       const settingsEl = document.querySelector('#guest-room-settings') as HTMLDivElement;
@@ -855,7 +979,9 @@ describe('LobbyScreens', () => {
       expect(guestBlurSpy).toHaveBeenCalled();
       guestNameInp.dispatchEvent(new Event('blur'));
       expect(storage.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ name: 'GuestRenamed' }));
-      expect(eventCh.sent.some((m) => JSON.parse(m).type === 'guest_profile' && JSON.parse(m).name === 'GuestRenamed')).toBe(true);
+      expect(
+        eventCh.sent.some((m) => JSON.parse(m).type === 'guest_profile' && JSON.parse(m).name === 'GuestRenamed'),
+      ).toBe(true);
 
       const saveCountAfterRename = (storage.saveProfile as ReturnType<typeof vi.fn>).mock.calls.length;
       guestNameInp.value = 'GuestRenamed';
@@ -866,7 +992,9 @@ describe('LobbyScreens', () => {
       const chatInput = document.querySelector('#lobby-chat-input') as HTMLInputElement;
       chatInput.value = 'HiHost';
       (document.querySelector('#lobby-chat-send') as HTMLButtonElement).click();
-      expect(eventCh.sent.some((m) => JSON.parse(m).type === 'lobby_chat' && JSON.parse(m).text === 'HiHost')).toBe(true);
+      expect(eventCh.sent.some((m) => JSON.parse(m).type === 'lobby_chat' && JSON.parse(m).text === 'HiHost')).toBe(
+        true,
+      );
 
       // onGuestKicked
       state.onGuestKicked!('荒らし行為');
@@ -886,7 +1014,12 @@ describe('LobbyScreens', () => {
 
     it('alreadyConnected=true と onHostDisconnected、既存activeRoom離脱後の再接続を処理する', async () => {
       let resolvePrevLeave!: () => void;
-      const prevLeave = vi.fn(() => new Promise<void>((r) => { resolvePrevLeave = r; }));
+      const prevLeave = vi.fn(
+        () =>
+          new Promise<void>((r) => {
+            resolvePrevLeave = r;
+          }),
+      );
       const { ctx, state } = createMockContext({
         initialState: {
           activeRoom: { roomId: 'PREV02', leave: prevLeave },
@@ -897,8 +1030,8 @@ describe('LobbyScreens', () => {
       });
 
       renderGuestJoinScreen(ctx, 'ROOM88', true, () => state.guestEventChannel);
-      const roomInp = document.querySelector('#inp-room-id') as HTMLInputElement;
-      const joinBtn = document.querySelector('#btn-join-room') as HTMLButtonElement;
+      const roomInp = document.querySelector(SEL_ROOM_INPUT) as HTMLInputElement;
+      const joinBtn = document.querySelector(SEL_JOIN_ROOM) as HTMLButtonElement;
       const statusEl = document.querySelector('#join-status') as HTMLDivElement;
       const guestPanelEl = document.querySelector('#guest-lobby-panel') as HTMLDivElement;
 
@@ -933,6 +1066,195 @@ describe('LobbyScreens', () => {
       expect(state.guestStateChannel).toBeNull();
       expect(state.guestEventChannel).toBeNull();
       expect(state.isGuest).toBe(false);
+    });
+
+    it('表示モード中の入力はマスクせずそのまま表示し、前後に空白のあるIDでも接続できる', async () => {
+      const { ctx, state } = createMockContext();
+      renderGuestJoinScreen(ctx, '', false, () => state.guestEventChannel);
+      const roomInp = document.querySelector(SEL_ROOM_INPUT) as HTMLInputElement;
+      (document.querySelector(SEL_TOGGLE_ROOM_ID) as HTMLButtonElement).click();
+
+      roomInp.value = '  ab12cd  ';
+      roomInp.dispatchEvent(new Event('input'));
+      expect(roomInp.value).toBe('  ab12cd  ');
+
+      (document.querySelector(SEL_JOIN_ROOM) as HTMLButtonElement).click();
+      await flushAsync();
+      expect(mockJoinGuestRoom).toHaveBeenCalledWith('AB12CD', expect.any(Object));
+    });
+  });
+
+  describe('マップ選択肢の再構築（標準 / OPFS 保存マップ）', () => {
+    const OPFS_MAPS = [
+      { id: 'opfs_a', name: 'MyMapA' },
+      { id: 'opfs_b', name: 'MyMapB' },
+    ];
+
+    it('ソロ画面は OPFS 一覧を読まず、選択中のマップを維持したまま標準マップだけを並べる', async () => {
+      mockListOpfsMaps.mockResolvedValueOnce(OPFS_MAPS);
+      const { ctx } = createMockContext({ profile: { lastMapId: MAPS[1].id } });
+      renderLobbyScreen(ctx, false);
+      const sel = document.querySelector(SEL_MAP) as HTMLSelectElement;
+      expect(sel.value).toBe(MAPS[1].id);
+      // カタログ読み込み前にユーザーが選び直したマップが維持される
+      sel.value = MAPS[2].id;
+      await flushAsync();
+
+      expect(mockListOpfsMaps).not.toHaveBeenCalled();
+      expect(sel.querySelector('optgroup')).toBeNull();
+      expect(sel.options).toHaveLength(MAPS.length);
+      expect(sel.value).toBe(MAPS[2].id);
+    });
+
+    it('ホスト画面は OPFS 一覧が空なら標準マップだけ、保存マップがあれば optgroup で分けて保存済みIDを選択する', async () => {
+      const existingRoom: Partial<MockState> = {
+        activeRoom: { roomId: 'EXIST1', leave: mockRoomLeave },
+        activeRoomId: 'EXIST1',
+        activeInviteUrl: 'u',
+        activeQrDataUrl: 'q',
+      };
+      mockListOpfsMaps.mockResolvedValueOnce([]);
+      const empty = createMockContext({
+        hostSaved: { ...BASE_SETTINGS, mapId: MAPS[1].id },
+        initialState: existingRoom,
+      });
+      renderLobbyScreen(empty.ctx, true);
+      await flushAsync();
+      expect(mockListOpfsMaps).toHaveBeenCalledWith('custom');
+      const emptySel = document.querySelector(SEL_MAP) as HTMLSelectElement;
+      expect(emptySel.querySelector('optgroup')).toBeNull();
+      expect(emptySel.value).toBe(MAPS[1].id);
+
+      mockListOpfsMaps.mockResolvedValueOnce(OPFS_MAPS);
+      const withOpfs = createMockContext({
+        hostSaved: { ...BASE_SETTINGS, mapId: 'opfs_a' as HostLobbySettings['mapId'] },
+        initialState: existingRoom,
+      });
+      renderLobbyScreen(withOpfs.ctx, true);
+      const sel = document.querySelector(SEL_MAP) as HTMLSelectElement;
+      // 選択が空なら保存済み設定のマップIDで選び直す
+      sel.innerHTML = '';
+      await flushAsync();
+
+      const groups = [...sel.querySelectorAll('optgroup')].map((g) => g.label);
+      expect(groups).toEqual(['標準マップ', 'OPFS保存マップ']);
+      expect(sel.value).toBe('opfs_a');
+      expect(sel.options[sel.selectedIndex].textContent).toBe('[OPFS] MyMapA (opfs_a)');
+      expect(sel.innerHTML).not.toContain(STRYKER_MARKER);
+    });
+  });
+
+  describe('ホストロビーの開始条件・参加者同期', () => {
+    /**
+     * 既存ルームありのホストロビーを描画する
+     * @param initialState 初期状態パッチ
+     * @returns モックコンテキスト一式
+     */
+    const renderExistingHostLobby = (initialState?: Partial<MockState>) => {
+      const mock = createMockContext({
+        hiddenMode: true,
+        hostSaved: { ...BASE_SETTINGS },
+        initialState: {
+          activeRoom: { roomId: 'EXIST1', leave: mockRoomLeave },
+          activeRoomId: 'EXIST1',
+          activeInviteUrl: 'https://example.com/#room=EXIST1',
+          activeQrDataUrl: 'data:image/png;base64,EXIST',
+          ...initialState,
+        },
+      });
+      renderLobbyScreen(mock.ctx, true);
+      return mock;
+    };
+    /**
+     * セレクトの値を設定する
+     * @param selector 対象セレクタ
+     * @param value 設定値
+     */
+    const setSelect = (selector: string, value: string) => {
+      (document.querySelector(selector) as HTMLSelectElement).value = value;
+    };
+    /** 試合開始ボタンを押す */
+    const clickStart = () => {
+      (document.querySelector(SEL_START_MATCH) as HTMLButtonElement).click();
+    };
+
+    it('途中参加・記録が OFF なら OFF のまま開始し、参照モードは Bot がいればゲスト0名でも開始できる', () => {
+      const { state, storage, spies } = renderExistingHostLobby({ allowMidGameJoin: true });
+      setSelect(SEL_MID_JOIN, '0');
+      setSelect(SEL_RECORD, '0');
+      clickStart();
+      expect(state.allowMidGameJoin).toBe(false);
+      expect(storage.saveHostLobbySettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ allowMidGameJoin: false, hostSpectator: false }),
+      );
+      expect(spies.startMatchAsHost).toHaveBeenLastCalledWith(expect.anything(), 2, false, false);
+
+      setSelect(SEL_HOST_MODE, '1');
+      clickStart();
+      expect(spies.startMatchAsHost).toHaveBeenCalledTimes(2);
+      expect(spies.startMatchAsHost).toHaveBeenLastCalledWith(expect.anything(), 2, true, false);
+    });
+
+    it('参照モードのホストは Tag の人数に数えない（Bot0 + 通常ゲスト1名では不足）', () => {
+      const alertSpy = vi.fn();
+      vi.stubGlobal('alert', alertSpy);
+      const guest = createSession('open');
+      const { spies } = renderExistingHostLobby({
+        hostSessions: [
+          { peerId: 'g', trysteroPeerId: 'tr-g', session: guest.session, announcedJoin: false, isSpectator: false },
+        ],
+      });
+      setSelect(SEL_HOST_MODE, '1');
+      setSelect(SEL_BOTS, '0');
+      setSelect('#sel-mode', 'tag');
+      clickStart();
+      expect(alertSpy).toHaveBeenCalledWith(MSG_TAG_MIN_PLAYERS);
+      expect(spies.startMatchAsHost).not.toHaveBeenCalled();
+    });
+
+    it('満員拒否で理由を送り、退出で参加者一覧を同期し、一覧に残った古いキックボタンは無視する', async () => {
+      const mock = createMockContext({ hostSaved: { ...BASE_SETTINGS, maxGuests: 1 } });
+      renderLobbyScreen(mock.ctx, true);
+      await flushAsync();
+      /**
+       * 参加者数タイトルの文言を返す
+       * @returns タイトル文字列
+       */
+      const title = () => document.querySelector(SEL_PARTICIPANTS_TITLE)?.textContent;
+
+      const g1 = createSession('open');
+      lastHostCallbacks!.onGuestJoin('tr-1', g1.session);
+      const g2 = createSession('open');
+      lastHostCallbacks!.onGuestJoin('tr-2', g2.session);
+      const fullMsg = g2.eventCh.sent.map((m) => JSON.parse(m)).find((m) => m.type === 'room_full');
+      expect(fullMsg.reason).toBe('ルームが満員です（最大ゲスト数: 1名）');
+      expect(title()).toBe('参加プレイヤー (2名)');
+
+      lastHostCallbacks!.onGuestLeave('tr-1');
+      expect(mock.state.hostSessions).toHaveLength(0);
+      expect(title()).toBe('参加プレイヤー (1名)');
+
+      // 一覧描画後にセッションだけが消えた古いキックボタンを押しても何も起きない
+      const g3 = createSession('open');
+      lastHostCallbacks!.onGuestJoin('tr-3', g3.session);
+      const staleKick = document.querySelector('.lobby-kick-btn') as HTMLButtonElement;
+      mock.state.hostSessions.length = 0;
+      const errors: unknown[] = [];
+      /**
+       * リスナー内の未捕捉例外を記録する
+       * @param ev エラーイベント
+       */
+      const onError = (ev: ErrorEvent) => {
+        errors.push(ev.error);
+        ev.preventDefault();
+      };
+      window.addEventListener('error', onError);
+      const logBefore = document.querySelector(SEL_CHAT_LOG)?.textContent;
+      staleKick.click();
+      window.removeEventListener('error', onError);
+      expect(errors).toEqual([]);
+      expect(mockKickPeer).not.toHaveBeenCalledWith('tr-3');
+      expect(document.querySelector(SEL_CHAT_LOG)?.textContent).toBe(logBefore);
     });
   });
 });

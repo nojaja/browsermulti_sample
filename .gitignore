@@ -6,6 +6,7 @@ coverage/
 *.local
 public/assets/
 public/maps/v3/
+public/maps/v4/
 assets_src/audio/
 .mutator/
 docs/typedoc-md/

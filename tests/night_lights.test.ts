@@ -128,12 +128,11 @@ describe('ネオン看板・街灯（§10.3）', () => {
     for (const c of q.corners) expect(c[2]).toBeGreaterThan(2);
   });
 
-  it('袖看板は幅方向の両面が光り、真下の路面に看板の色の光だまりを落とす', () => {
+  it('袖看板は幅方向の両面が看板と同じ色の光で光り、真下の路面に周囲を照らす光だまりを落とす', () => {
     const quads = signGlowQuads(
       { x: 0, y: 0, zBottom: 4, height: 3, width: 1.5, depth: 0.3, colorHex: 0xff2050 },
       flat,
     );
-    expect(quads).toHaveLength(3);
     const faces = quads.filter((q) => !q.pool);
     expect(faces).toHaveLength(2);
     for (const f of faces) {
@@ -142,9 +141,15 @@ describe('ネオン看板・街灯（§10.3）', () => {
       expect(f.corners[0][2]).toBe(4);
       expect(f.corners[2][2]).toBe(7);
       expect(Math.abs(f.corners[1][0] - f.corners[0][0])).toBeCloseTo(1.5, 9);
+      // 看板色 0xff2050 と同じ比率（純色、白オフセットなし）
+      expect(f.rgb[0]).toBeCloseTo(1, 5);
+      expect(f.rgb[1]).toBeCloseTo(0x20 / 255, 5);
+      expect(f.rgb[2]).toBeCloseTo(0x50 / 255, 5);
     }
-    const pool = quads.find((q) => q.pool);
-    expect(pool?.rgb[0]).toBeGreaterThan(pool?.rgb[2] ?? 1);
+    const pools = quads.filter((q) => q.pool);
+    expect(pools.length).toBeGreaterThanOrEqual(2);
+    expect(pools[0].rgb).toEqual(faces[0].rgb);
+    expect(pools[0].corners[2][0] - pools[0].corners[0][0]).toBeGreaterThanOrEqual(10);
   });
 
   it('屋上広告塔は表通り側の面（脚の上から上端まで）が光る', () => {

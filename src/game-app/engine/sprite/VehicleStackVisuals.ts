@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { fillOrientedBoxShadowPositions } from '../../../domain/placement/projectedShadow';
-import { tireSparkRate, type VehicleDamageEffects, vehicleDamageEffects } from '../../../domain/vfx/vehicleDamageVfx';
+import {
+  tireSparkRate,
+  type VehicleDamageEffects,
+  vehicleDamageEffects,
+  vehicleHpRatio,
+} from '../../../domain/vfx/vehicleDamageVfx';
 import { computeVehicleSootAmount } from '../../../domain/vfx/vehicleSoot';
 import { TileType } from '../../../map/MapData';
 import { createRadialAlphaTexture } from '../../../map/ProceduralTextures';
@@ -39,6 +44,8 @@ const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(
 /** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
 const VEHICLE_SHADOW_MAX_POINTS = 8;
 const MAX_TIRE_SMOKES = 256;
+/** タイヤ白煙 1 つの寿命（秒）。全インスタンス共通なので生成時に一度だけ書き込む */
+const TIRE_SMOKE_TTL = 0.35;
 
 const TIRE_SMOKE_VERT = /* glsl */ `
 uniform float uTime;
@@ -165,7 +172,7 @@ export class VehicleStackVisuals {
 
     for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
       this.smokeTimings[i * 2] = -1;
-      this.smokeTimings[i * 2 + 1] = 0.35;
+      this.smokeTimings[i * 2 + 1] = TIRE_SMOKE_TTL;
     }
     const smokeGeo = new THREE.CircleGeometry(0.32, 8);
     smokeGeo.rotateX(-Math.PI / 2);
@@ -185,12 +192,8 @@ export class VehicleStackVisuals {
     });
     this.smokeMesh = new THREE.InstancedMesh(smokeGeo, this.smokeMat, MAX_TIRE_SMOKES);
     this.smokeMesh.frustumCulled = false;
+    // インスタンス行列は InstancedMesh の生成時に単位行列で初期化される（位置はシェーダが aOrigin から決める）
     this.smokeMesh.renderOrder = RENDER_LAYERS.VFX.renderOrder;
-    const identityMat = new THREE.Matrix4();
-    for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
-      this.smokeMesh.setMatrixAt(i, identityMat);
-    }
-    this.smokeMesh.instanceMatrix.needsUpdate = true;
     this.smokeGroup.add(this.smokeMesh);
     this.group.add(this.smokeGroup);
   }
@@ -228,7 +231,6 @@ export class VehicleStackVisuals {
     const stackMesh = g.userData.stackMesh as THREE.Mesh;
     attachVehicleDentShader(stackMesh.material as THREE.MeshLambertMaterial, { soot: this.vehicleSootEnabled });
     g.userData.sliceCount = meta.sliceCount;
-    g.userData.dentKey = '';
     this.placeVehicleLights(g, category, resolveVehicleLightLayout(meta.lights, size, RENDER_LAYERS.VEHICLE.yOffset));
     g.userData.displaySize = size;
     g.userData.usingSpriteStack = true;
@@ -405,7 +407,8 @@ export class VehicleStackVisuals {
       this.contactAoGeometry = geo;
       this.contactAoMaterial = new THREE.MeshBasicMaterial({
         color: 0x000000,
-        map: createRadialAlphaTexture(32, (r) => (r < 1 ? 1 - r * r : 0)),
+        // 半径 1 より外は負になり、テクスチャ生成側で 0 に切り詰められる
+        map: createRadialAlphaTexture(32, (r) => 1 - r * r),
         transparent: true,
         opacity: CONTACT_AO_OPACITY,
         depthWrite: false,
@@ -617,9 +620,10 @@ export class VehicleStackVisuals {
     const desiredState: 'burned' | 'normal' = v.exploded ? 'burned' : 'normal';
     if (mesh.userData.damageState === desiredState) return;
 
-    const suffix = desiredState === 'burned' ? '_burned' : '';
-    const tex =
-      this.assets.getTexture(`vehicles/${v.category}${suffix}`) ?? this.assets.getTexture(`vehicles/${v.category}`);
+    const normalKey = `vehicles/${v.category}`;
+    // 黒焦げ差分が無い車種は通常テクスチャのまま（色調で焦げを表す）
+    const burnedTex = v.exploded ? this.assets.getTexture(`${normalKey}_burned`) : undefined;
+    const tex = burnedTex ?? this.assets.getTexture(normalKey);
     if (tex) {
       const mat = stackMesh.material as THREE.MeshLambertMaterial;
       mat.map = tex;
@@ -644,7 +648,7 @@ export class VehicleStackVisuals {
     if (!uniforms || !size) return;
     // 煤・焦げ（visual_update_daytime_tokyo_spec §8.2）: 損傷段階と炎上状態から量を決める
     uniforms.uSoot.value = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
-    const hpRatio = Number.isFinite(v.maxHp) && v.maxHp > 0 ? v.hp / v.maxHp : 1;
+    const hpRatio = vehicleHpRatio(v.hp, v.maxHp);
     const key = `${v.damageMask}|${Math.round(hpRatio * 50)}|${v.exploded}`;
     if (mesh.userData.dentKey === key) return;
     mesh.userData.dentKey = key;
@@ -727,30 +731,22 @@ export class VehicleStackVisuals {
     const prev = typeof mesh.userData.tireSparkAccum === 'number' ? mesh.userData.tireSparkAccum : 0;
     const accum = prev + dt * tireSparkRate(Math.hypot(v.vx, v.vy));
     if (!Number.isFinite(accum)) return;
-    if (accum < 1) {
-      mesh.userData.tireSparkAccum = accum;
-      return;
-    }
     const sparkCount = Math.floor(accum);
     mesh.userData.tireSparkAccum = accum - sparkCount;
+    // 1 未満なら火花 0 個で蓄積だけ持ち越す
+    if (sparkCount === 0) return;
     const spec = VEHICLES[v.category];
     const cosA = Math.cos(v.angle);
     const sinA = Math.sin(v.angle);
     for (let i = 0; i < sparkCount; i++) {
       // 4 輪のどれかの、車体の側面のすぐ外側（車体に隠れないように）
       const fwd = (Math.random() < 0.5 ? 1 : -1) * spec.lengthMeters * 0.32;
-      const sign = Math.random() < 0.5 ? 1 : -1;
-      const side = sign * (spec.widthMeters * 0.5 + 0.12);
-      const nx = -sinA * sign;
-      const ny = cosA * sign;
-      this.vfxPool.spawnTireSpark(
-        v.x + cosA * fwd + nx * Math.abs(side),
-        v.y + sinA * fwd + ny * Math.abs(side),
-        v.vx,
-        v.vy,
-        nx,
-        ny,
-      );
+      // 車体の左側（進行方向の左手）か右側かの外向き法線
+      const left = Math.random() < 0.5;
+      const nx = left ? -sinA : sinA;
+      const ny = left ? cosA : -cosA;
+      const side = spec.widthMeters * 0.5 + 0.12;
+      this.vfxPool.spawnTireSpark(v.x + cosA * fwd + nx * side, v.y + sinA * fwd + ny * side, v.vx, v.vy, nx, ny);
     }
   }
 
@@ -848,11 +844,8 @@ export class VehicleStackVisuals {
   private updateVehicleDriverDoor(mesh: THREE.Group, doorTimer: number): void {
     const doorPivot = mesh.userData.driverDoor as THREE.Group | undefined;
     if (!doorPivot) return;
-    if (doorTimer <= 0) {
-      doorPivot.rotation.y = 0;
-      return;
-    }
-    const ratio = Math.min(1, doorTimer / 0.6);
+    // 閉じている（タイマー 0 以下）ときは開度 0
+    const ratio = Math.min(1, Math.max(0, doorTimer / 0.6));
     const step = Math.ceil(Math.sin(ratio * Math.PI) * 4) / 4;
     doorPivot.rotation.y = step * (Math.PI / 3);
   }
@@ -940,7 +933,6 @@ export class VehicleStackVisuals {
     this.smokeOrigins[i3 + 1] = groundZ + RENDER_LAYERS.VFX.yOffset;
     this.smokeOrigins[i3 + 2] = y;
     this.smokeTimings[i2] = this.smokeElapsed;
-    this.smokeTimings[i2 + 1] = 0.35;
     this.smokeOriginAttr.needsUpdate = true;
     this.smokeTimingAttr.needsUpdate = true;
   }
@@ -957,7 +949,8 @@ export class VehicleStackVisuals {
     for (let i = 0; i < MAX_TIRE_SMOKES; i++) {
       const spawnTime = this.smokeTimings[i * 2];
       const maxTtl = this.smokeTimings[i * 2 + 1];
-      if (spawnTime >= 0 && this.smokeElapsed - spawnTime < maxTtl) {
+      // 未使用（spawnTime = -1）のスロットは経過が寿命を超えているので数えない
+      if (this.smokeElapsed - spawnTime < maxTtl) {
         count++;
       }
     }

@@ -18,7 +18,7 @@ const LANES_PER_SIDE: Record<RoadProfileId, number> = {
 
 /** 中央分離帯のある断面（分離帯の実線の外側 0.65m を内側の境界にする） */
 const MEDIAN_INNER = 0.65;
-const MEDIAN_PROFILES: ReadonlySet<RoadProfileId> = new Set(['R3_4L_MED', 'R4_6L_MED']);
+export const MEDIAN_PROFILES: ReadonlySet<RoadProfileId> = new Set(['R3_4L_MED', 'R4_6L_MED']);
 
 /**
  * 路肩実線の中心線からの距離

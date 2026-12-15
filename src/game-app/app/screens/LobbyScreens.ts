@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import { DEFAULT_START_TIME, normalizeStartTime, type StartTimeSetting } from '../../../domain/vfx/dayCycle';
 import { loadMapCatalog, MAPS } from '../../../map/MapData';
+import { listOpfsMaps } from '../../../map/opfsMapStorage';
 import { type MapId, PLAYER_COLORS } from '../../game/constants';
 import type { GameMode, MatchConfig } from '../../game/rules/GameRules';
 import { canAcceptGuestJoin, formatLobbySettingsRows, type LobbyMatchSettings } from '../../net/LobbyState';
@@ -29,6 +30,17 @@ const SEL_MID_JOIN = '#sel-mid-join';
 const SEL_RECORD = '#sel-record';
 
 /**
+ * 処理名: ON/OFF セレクト判定
+ * 処理概要: 値 '1' が選ばれている ON/OFF セレクトかを返す。要素が無い画面（ソロ設定画面のホスト専用項目など）では false。
+ * @param ov ロビーオーバーレイ要素
+ * @param selector 対象セレクトのセレクタ
+ * @returns ON が選ばれていれば true
+ */
+function isSelectOn(ov: HTMLDivElement, selector: string): boolean {
+  return (ov.querySelector(selector) as HTMLSelectElement | null)?.value === '1';
+}
+
+/**
  * ホストが保持するゲストセッション情報
  */
 export interface HostSessionEntry {
@@ -39,6 +51,8 @@ export interface HostSessionEntry {
   guestColorIndex?: number;
   announcedJoin: boolean;
   isSpectator: boolean;
+  /** 試合開始後に途中参加したゲストかどうか（P2Pマップ配布の開始前限定判定用） */
+  joinedMidGame?: boolean;
 }
 
 /**
@@ -383,7 +397,7 @@ export function setupHostLobbyControls(
    * 処理名: 参加者一覧同期
    */
   const syncParticipants = () => {
-    const hostSpectator = (ov.querySelector(SEL_HOST_MODE) as HTMLSelectElement | null)?.value === '1';
+    const hostSpectator = isSelectOn(ov, SEL_HOST_MODE);
     const participants: LobbyParticipant[] = [
       {
         id: 'p1',
@@ -549,9 +563,7 @@ export function setupHostLobbyControls(
         );
         if (!joinCheck.allowed) {
           if (session.eventChannel.readyState === 'open') {
-            session.eventChannel.send(
-              JSON.stringify({ type: 'room_full', reason: joinCheck.reason ?? 'ルームが満員です。' }),
-            );
+            session.eventChannel.send(JSON.stringify({ type: 'room_full', reason: joinCheck.reason }));
           }
           curState.activeRoom?.kickPeer?.(trysteroPeerId);
           return;
@@ -564,6 +576,7 @@ export function setupHostLobbyControls(
           session,
           announcedJoin: false,
           isSpectator: joinCheck.asSpectator,
+          joinedMidGame: curState.matchInProgress,
         };
         /**
          * 処理名: ゲストイベント受信処理
@@ -650,13 +663,24 @@ export function renderLobbyScreen(ctx: LobbyScreenContext, isMultiplayerHost: bo
     ),
   );
   bindReplayPlayButton(ctx, ov);
-  void loadMapCatalog().then((catalog) => {
+  void Promise.all([
+    loadMapCatalog(),
+    isMultiplayerHost ? listOpfsMaps('custom').catch(() => []) : Promise.resolve([]),
+  ]).then(([catalog, opfsMaps]) => {
     const sel = ov.querySelector('#sel-map') as HTMLSelectElement | null;
     if (!sel) return;
     const prev = sel.value || initial.mapId;
-    sel.innerHTML = catalog
+    const stdOptions = catalog
       .map((m) => `<option value="${m.id}" ${selectedAttr(m.id === prev)}>${m.name}</option>`)
       .join('');
+    if (opfsMaps.length === 0) {
+      sel.innerHTML = stdOptions;
+      return;
+    }
+    const opfsOptions = opfsMaps
+      .map((m) => `<option value="${m.id}" ${selectedAttr(m.id === prev)}>[OPFS] ${m.name} (${m.id})</option>`)
+      .join('');
+    sel.innerHTML = `<optgroup label="標準マップ">${stdOptions}</optgroup><optgroup label="OPFS保存マップ">${opfsOptions}</optgroup>`;
   });
 
   if (isMultiplayerHost) {
@@ -665,10 +689,9 @@ export function renderLobbyScreen(ctx: LobbyScreenContext, isMultiplayerHost: bo
 
   ov.querySelector('#btn-start-match')?.addEventListener('click', () => {
     const { mapId, mode, botCount, timeLimitSec, copsEnabled, targetValue, startTime } = readBaseSetupValues(ov);
-    const hostSpectator =
-      isMultiplayerHost && (ov.querySelector(SEL_HOST_MODE) as HTMLSelectElement | null)?.value === '1';
-    const allowMidGameJoin =
-      isMultiplayerHost && (ov.querySelector(SEL_MID_JOIN) as HTMLSelectElement | null)?.value === '1';
+    // ホスト専用項目はソロ設定画面に描画されないため、要素が無ければ OFF 扱いになる
+    const hostSpectator = isSelectOn(ov, SEL_HOST_MODE);
+    const allowMidGameJoin = isSelectOn(ov, SEL_MID_JOIN);
     ctx.setState({ allowMidGameJoin });
 
     const activeGuestsCount = ctx.getState().hostSessions.filter((hs) => !hs.isSpectator).length;
@@ -697,7 +720,7 @@ export function renderLobbyScreen(ctx: LobbyScreenContext, isMultiplayerHost: bo
         startTime,
       });
     }
-    const recordReplay = isMultiplayerHost && (ov.querySelector(SEL_RECORD) as HTMLSelectElement | null)?.value === '1';
+    const recordReplay = isSelectOn(ov, SEL_RECORD);
     ctx.startMatchAsHost(
       { mode, mapId, targetValue, timeLimitSec, copsEnabled, maxWantedLevel: 4, startTime },
       botCount,
@@ -837,7 +860,8 @@ export function renderGuestJoinScreen(
     const unmasked = cur.replace(/\*/g, '');
     if (unmasked.length > 0) {
       rawRoomId = unmasked;
-    } else if (cur.length < rawRoomId.length) {
+    } else {
+      // マスク文字だけが残った場合は削除された分だけ末尾を切り詰める（長さが同じなら変化なし）
       rawRoomId = rawRoomId.slice(0, cur.length);
     }
     roomInput.value = maskRoomValue(rawRoomId);
@@ -942,7 +966,8 @@ export function renderGuestJoinScreen(
    * 処理名: ルーム接続処理
    */
   const connectToRoom = async () => {
-    let raw = rawRoomId.trim();
+    // 前後の空白は normalizeRoomId が除去する
+    let raw = rawRoomId;
     if (raw.includes('#room=')) {
       raw = raw.split('#room=')[1];
     }

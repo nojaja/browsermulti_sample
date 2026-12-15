@@ -55,15 +55,17 @@ const FEATHER_FRAME = 3;
 const SHADOW_OPACITY = 0.3;
 const SHADOW_LIFT = 0.06;
 
-/** 画素の色（sRGB 0〜255） */
-type Rgb = readonly [number, number, number];
-const BODY: Rgb = [138, 145, 158];
-const HEAD: Rgb = [84, 90, 102];
-const NECK: Rgb = [92, 128, 110];
-const BAR: Rgb = [40, 42, 48];
-const TAIL: Rgb = [70, 74, 84];
-const FEATHER: Rgb = [214, 218, 224];
-const SHAFT: Rgb = [120, 124, 132];
+/** 画素の色（sRGB 0〜255 と不透明度。テクスチャへそのまま書く） */
+export type PigeonRgba = readonly [number, number, number, number];
+const BODY: PigeonRgba = [138, 145, 158, 255];
+const HEAD: PigeonRgba = [84, 90, 102, 255];
+const NECK: PigeonRgba = [92, 128, 110, 255];
+const BAR: PigeonRgba = [40, 42, 48, 255];
+const TAIL: PigeonRgba = [70, 74, 84, 255];
+const FEATHER: PigeonRgba = [214, 218, 224, 255];
+const SHAFT: PigeonRgba = [120, 124, 132, 255];
+/** 透明な画素 */
+const CLEAR: PigeonRgba = [0, 0, 0, 0];
 
 /**
  * 翼の中か（u = 体の左右、v = 体の前後。どちらも -1..1）
@@ -87,7 +89,7 @@ function inWing(u: number, v: number, frame: number): boolean {
  * @param frame コマ（0〜2）
  * @returns 色
  */
-function birdPixel(u: number, v: number, frame: number): Rgb | null {
+function birdPixel(u: number, v: number, frame: number): PigeonRgba | null {
   if (inEllipse(u, v, 0, 0.52, 0.12, 0.13)) return HEAD;
   if (inEllipse(u, v, 0, 0.36, 0.15, 0.1)) return NECK;
   // 翼の黒い 2 本線（たたんだ翼は体の上の 2 本線）
@@ -108,13 +110,14 @@ function wingBar(u: number, v: number, frame: number): boolean {
 }
 
 /**
- * 尾の 1 画素の色（先端は黒い帯）
+ * 尾の 1 画素の色（先端は黒い帯）。体の楕円の外でだけ呼ぶ
+ * （尾は v = -0.3 から後ろへ広がる台形。-0.3 より前の部分は幅が 0.1 以下で、必ず体の楕円の中に隠れる）
  * @param u 左右
  * @param v 前後
  * @returns 色（尾の外は null）
  */
-function tailPixel(u: number, v: number): Rgb | null {
-  if (v >= -0.3 || v <= -0.75 || Math.abs(u) > 0.1 + (-0.3 - v) * 0.3) return null;
+function tailPixel(u: number, v: number): PigeonRgba | null {
+  if (v <= -0.75 || Math.abs(u) > 0.1 + (-0.3 - v) * 0.3) return null;
   return v < -0.62 ? BAR : TAIL;
 }
 
@@ -142,14 +145,31 @@ function foldedBar(u: number, v: number, frame: number): boolean {
 }
 
 /**
+ * 羽根の軸の半幅（u 単位）。画素中心の最小 |u| は 1/セル数（32 画素で 0.031）なので、
+ * 中央 2 列が入るようにそれより大きく 2 列目（0.094）より小さくする
+ */
+const SHAFT_HALF_WIDTH = 0.05;
+
+/**
  * 羽根のコマの 1 画素の色（細長い羽根と軸）
  * @param u 左右
  * @param v 前後
  * @returns 色
  */
-function featherPixel(u: number, v: number): Rgb | null {
+function featherPixel(u: number, v: number): PigeonRgba | null {
   if (!inEllipse(u, v, 0, 0, 0.22, 0.8)) return null;
-  return Math.abs(u) < 0.03 ? SHAFT : FEATHER;
+  return Math.abs(u) < SHAFT_HALF_WIDTH ? SHAFT : FEATHER;
+}
+
+/**
+ * ハトのテクスチャの 1 画素の色（u = 体の左右、v = 体の前後で + が頭。どちらも -1..1）
+ * @param u 左右
+ * @param v 前後
+ * @param frame コマ（0 翼を上げる・1 下げる・2 たたむ・3 羽根）
+ * @returns 色（透明は null）
+ */
+export function pigeonPixel(u: number, v: number, frame: number): PigeonRgba | null {
+  return frame === FEATHER_FRAME ? featherPixel(u, v) : birdPixel(u, v, frame);
 }
 
 /**
@@ -176,12 +196,8 @@ function paintFrame(data: Uint8Array, frame: number): void {
     for (let px = 0; px < cell; px++) {
       const u = ((px + 0.5) / cell) * 2 - 1;
       const v = ((py + 0.5) / cell) * 2 - 1;
-      const c = frame === FEATHER_FRAME ? featherPixel(u, v) : birdPixel(u, v, frame);
-      const i = (py * w + frame * cell + px) * 4;
-      data[i] = c?.[0] ?? 0;
-      data[i + 1] = c?.[1] ?? 0;
-      data[i + 2] = c?.[2] ?? 0;
-      data[i + 3] = c ? 255 : 0;
+      // set は範囲外への書き込みを RangeError にする（添字の誤りを黙って捨てない）
+      data.set(pigeonPixel(u, v, frame) ?? CLEAR, (py * w + frame * cell + px) * 4);
     }
   }
 }

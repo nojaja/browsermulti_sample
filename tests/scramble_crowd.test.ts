@@ -135,7 +135,9 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
   it('全車両赤の前に角へ人だまりを作り、歩行者用の青で一斉に渡り始め、渡り終えたら通常の歩行者に戻る', () => {
     const { world, tl } = setup(true, 50);
     const pedPhaseAt = tl.cycleSec * 0.7 - tl.phaseOffsetSec;
-    run(world, pedPhaseAt - 0.2);
+    const preRun = Math.min(pedPhaseAt - 0.2, 8);
+    world.elapsedSec = pedPhaseAt - 0.2 - preRun;
+    run(world, preRun);
     const waiting = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk');
     expect(waiting.length).toBeGreaterThanOrEqual(8);
     expect(waiting.length).toBeLessThanOrEqual(CROWD_MAX_PER_JUNCTION);

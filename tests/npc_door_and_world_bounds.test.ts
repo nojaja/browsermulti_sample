@@ -4,6 +4,7 @@ import type { NpcDriverAI } from '../src/game-app/game/npc/NpcTypes';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
+import { stepUntilPoliceDismount } from './helpers/policeDismount';
 
 /**
  * テスト用の最小 NPC ドライバー AI 状態を生成する
@@ -87,9 +88,8 @@ describe('NPC 降車時の車両ドア開閉', () => {
     const renderer = new SpriteStackRenderer('noon');
     renderer.sync(world, 1 / 60, 'p1');
 
-    // 停車状態で至近距離なので即座に降車展開する
-    world.step(1 / 60);
-    expect(veh.aiDriver?.crewDeployed).toBe(true);
+    // 停車状態で至近距離なので PIN_HOLD の降車遅延を経て降車展開する（police_wanted_ai_spec §3.2）
+    stepUntilPoliceDismount(world, veh);
     expect(veh.doorTimer).toBeGreaterThan(0);
 
     renderer.sync(world, 1 / 60, 'p1');

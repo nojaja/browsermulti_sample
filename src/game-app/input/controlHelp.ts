@@ -61,6 +61,10 @@ const TOUCH_MODE_ACTION_ROWS: Record<TouchControlMode, ControlHelpRow[]> = {
     ['狙って攻撃', '🔫 攻撃ボタンをスワイプして離すまで連射'],
     [LABEL_JUMP_BRAKE, '🦘 跳躍 / ブレーキ（外側スワイプで後進）'],
   ],
+  plan_f: [
+    ['狙って攻撃', '◎ 照準スティックを外側まで倒すと連射'],
+    [LABEL_JUMP_BRAKE, '🦘 跳躍（乗車時は右下 ↩️ 後進を押している間バック / 🔊 ホーン）'],
+  ],
 };
 
 /** プリセットごとのスマホ用タッチ操作ガイド */
@@ -100,7 +104,7 @@ const PICKUP_HELP_ITEMS: PickupHelpItem[] = [
  * 操作プリセット・表示デバイス・スマホ操作方式に応じた操作ガイド行を返す
  * @param preset 操作プリセット
  * @param isTouchDevice スマホ等のタッチデバイスの場合は true
- * @param touchMode スマホ操作方式（案A / 案B / 案D）
+ * @param touchMode スマホ操作方式（案A / 案B / 案D / 案E / 案F）
  * @returns 操作名とキー・操作方法の行
  */
 export function getControlHelpRows(

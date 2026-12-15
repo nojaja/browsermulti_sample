@@ -1,5 +1,12 @@
+import type { PedestrianSignalAudioMode } from '../../../domain/road/signalTiming';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../../game/constants';
 import { AUDIO_ASSET_PATHS, isLazyAudioKey, RADIO_STATIONS, type RadioStation } from './audioConfig';
+import {
+  computePedestrianSignalGain,
+  Koito1015SynthEngine,
+  type PedestrianSignalAudioInput,
+  PedestrianSignalScheduler,
+} from './PedestrianSignalAudio';
 
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
 
@@ -293,6 +300,8 @@ export class AudioEngine {
   private sirenLoop: LoopHandle | null = null;
   private hornLoop: LoopHandle | null = null;
   private trainLoop: LoopHandle | null = null;
+  private pedSignalSynth: Koito1015SynthEngine | null = null;
+  private pedSignalScheduler: PedestrianSignalScheduler | null = null;
   private rocketLoop: LoopHandle | null = null;
 
   private volume = 0.6;
@@ -736,7 +745,7 @@ export class AudioEngine {
    * @param weaponId 発砲した武器 ID
    */
   playShot(weaponId: WeaponId = 'pistol'): void {
-    if (!this.ctx || !this.masterGain) return;
+    // AudioContext 作成前の判定は再生処理（playProceduralNoiseBurst / playBufferOrFallback）側で行う
     if (weaponId === 'fist') {
       this.playProceduralNoiseBurst(0.08, 700, 0.14);
       return;
@@ -898,7 +907,6 @@ export class AudioEngine {
    * @param rng 乱数生成関数
    */
   playPlayerDeathLaugh(rng: () => number = Math.random): void {
-    if (!this.ctx || !this.masterGain) return;
     const keys = [
       'sfx/player_death_laugh_1',
       'sfx/player_death_laugh_2',
@@ -1094,10 +1102,9 @@ export class AudioEngine {
       this.launchRevTimer = 0.26;
     }
     this.prevThrottleActive = throttleOn;
-    if (this.launchRevTimer > 0) {
-      this.launchRevTimer = Math.max(0, this.launchRevTimer - safeDt);
-    }
-    return this.launchRevTimer > 0 ? Math.sin((this.launchRevTimer / 0.26) * Math.PI) * 0.16 : 0;
+    // タイマーは 0 未満にならず、0 のときは sin(0) = 0 でブーストも 0 になる
+    this.launchRevTimer = Math.max(0, this.launchRevTimer - safeDt);
+    return Math.sin((this.launchRevTimer / 0.26) * Math.PI) * 0.16;
   }
 
   /**
@@ -1198,7 +1205,8 @@ export class AudioEngine {
    */
   private ensureEngineNodes(profile: EngineProfile): void {
     if (!this.ctx || !this.masterGain) return;
-    if (this.engineFilter && this.engineGain) return;
+    // フィルタとゲインは常に同時に作成・解放する
+    if (this.engineGain) return;
 
     const engineBuf = this.buffers.get(`sfx/engine_${profile}`) ?? this.buffers.get('sfx/engine_sedan');
     this.engineFilter = this.ctx.createBiquadFilter();
@@ -1241,6 +1249,7 @@ export class AudioEngine {
    * @param params.vehicleMusic 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両の音量・ステレオパン）
    * @param params.rocketDistance 最寄り飛行中ロケット弾距離（メートル）
    * @param params.rocketPan 最寄り飛行中ロケット弾ステレオパン（-1..1）
+   * @param params.pedSignal 最寄り歩行者用音響信号の状態
    */
   updateSpatialAmbience(params: {
     inGame: boolean;
@@ -1257,6 +1266,7 @@ export class AudioEngine {
     vehicleMusic?: ReadonlyArray<VehicleMusicPlayback>;
     rocketDistance?: number;
     rocketPan?: number;
+    pedSignal?: PedestrianSignalAudioInput;
   }): void {
     if (!this.ctx || !this.masterGain) return;
     if (!params.inGame) {
@@ -1275,6 +1285,35 @@ export class AudioEngine {
     );
     this.updateVehicleMusicLoops(params.vehicleMusic ?? []);
     this.updateRocketLoop(params.rocketDistance ?? Number.POSITIVE_INFINITY, params.rocketPan ?? 0);
+    if (params.pedSignal) {
+      this.updatePedestrianSignalAudio(
+        params.pedSignal.signalId,
+        params.pedSignal.mode,
+        params.pedSignal.distance,
+        params.pedSignal.dtSec,
+      );
+    }
+  }
+
+  /**
+   * 歩行者用音響信号（コイト1015号）の鳴き交わし・即時遮断を更新する
+   * @param signalId 最も近い信号交差点 ID（範囲外なら null）
+   * @param mode 鳴動モード
+   * @param distance 距離 [m]
+   * @param dtSec 経過時間 [s]
+   */
+  private updatePedestrianSignalAudio(
+    signalId: string | null,
+    mode: PedestrianSignalAudioMode,
+    distance: number,
+    dtSec: number,
+  ): void {
+    if (!this.ctx || !this.masterGain) return;
+    if (!this.pedSignalSynth || !this.pedSignalScheduler) {
+      this.pedSignalSynth = new Koito1015SynthEngine(this.ctx, this.seGain ?? this.masterGain);
+      this.pedSignalScheduler = new PedestrianSignalScheduler(this.pedSignalSynth);
+    }
+    this.pedSignalScheduler.update(signalId, mode, computePedestrianSignalGain(distance), dtSec);
   }
 
   /**
@@ -1305,7 +1344,6 @@ export class AudioEngine {
    * 試合開始の拍手を 1 回鳴らす
    */
   playMatchStartApplause(): void {
-    if (!this.ctx || !this.masterGain) return;
     this.playBufferOrFallback('sfx/match_start_applause', APPLAUSE_GAIN, () => {});
   }
 
@@ -1314,7 +1352,6 @@ export class AudioEngine {
    * @param distanceMeters リスナーからの距離 [m]
    */
   playPlayerBlownScream(distanceMeters: number): void {
-    if (!this.ctx || !this.masterGain) return;
     const gainVal = computeScreamGain(distanceMeters);
     if (gainVal <= 0) return;
     this.playBufferOrFallback('sfx/player_blown_scream', gainVal, () => {});
@@ -1347,7 +1384,7 @@ export class AudioEngine {
       handle.panner?.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.1);
       return;
     }
-    const offsetSec = m.randomStart && buf.duration > 0 ? Math.random() * buf.duration : undefined;
+    const offsetSec = m.randomStart ? Math.random() * buf.duration : undefined;
     this.vehicleMusicLoops.set(m.track, this.startSimpleLoop(m.track, buf, m.gain, pan, this.bgmGain, offsetSec));
   }
 
@@ -1374,7 +1411,7 @@ export class AudioEngine {
     const ambBuf = this.buffers.get('sfx/city_ambience');
     if (!ambBuf) return;
 
-    const targetGain = inVehicle ? 0.04 : 0.11;
+    const targetGain = inVehicle ? 0.02 : 0.055;
     if (!this.ambienceLoop) {
       this.ambienceLoop = this.startSimpleLoop('sfx/city_ambience', ambBuf, targetGain);
     } else {
@@ -1446,9 +1483,7 @@ export class AudioEngine {
    * @remarks ハンドルが存在する場合に再生を停止して null を返す。
    */
   private clearLoopHandle(handle: LoopHandle | null): null {
-    if (handle) {
-      this.stopLoopHandle(handle);
-    }
+    this.stopLoopHandle(handle);
     return null;
   }
 
@@ -1505,7 +1540,7 @@ export class AudioEngine {
    * @param dt 経過時間（秒）
    */
   private updateCarRadio(dt: number): void {
-    if (!this.ctx || !this.masterGain) return;
+    // 呼び出し元の updateEngine で AudioContext 作成済みを確認している
     const st = this.getCurrentStation();
     if (st.id === 'off') {
       this.stopRadioLoop();
@@ -1969,5 +2004,6 @@ export class AudioEngine {
     this.rocketLoop = null;
     for (const handle of this.vehicleMusicLoops.values()) this.stopLoopHandle(handle);
     this.vehicleMusicLoops.clear();
+    this.pedSignalScheduler?.reset();
   }
 }

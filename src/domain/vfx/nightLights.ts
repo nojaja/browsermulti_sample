@@ -344,10 +344,20 @@ export const LAMP_POOL_RADIUS = 5;
 export const LAMP_POOL_REACH = 1.5;
 export const LAMP_POOL_LIFT = 0.06;
 export const LAMP_POOL_RGB: readonly [number, number, number] = [1, 0.78, 0.45];
-/** 袖看板の下の色付きの光だまりの半径 */
-export const SIGN_POOL_RADIUS = 3;
+/** 袖看板の下の色付きの光だまりの半径（外周・内周補助） */
+export const SIGN_POOL_RADIUS = 5.5;
+const SIGN_INNER_POOL_RADIUS = 2.6;
 /** 看板の発光面を面からこれだけ浮かせる [m] */
 const GLOW_OFFSET = 0.04;
+
+/**
+ * 16 進の色をそのまま 0〜1 の純粋な RGB にする（袖看板と同色発光用）
+ * @param hex 色
+ * @returns RGB
+ */
+export function signRgb(hex: number): [number, number, number] {
+  return [((hex >> 16) & 0xff) / 255, ((hex >> 8) & 0xff) / 255, (hex & 0xff) / 255];
+}
 
 /**
  * 16 進の色を 0〜1 の RGB にする（ネオンらしく少し明るくする）
@@ -432,7 +442,7 @@ export function signGlowQuads(s: SignBox, groundAt: (x: number, y: number) => nu
   const uy = Math.sin(a);
   const hw = s.width / 2;
   const nd = s.depth / 2 + GLOW_OFFSET;
-  const rgb = neonRgb(s.colorHex);
+  const rgb = signRgb(s.colorHex);
   const z0 = s.zBottom;
   const z1 = s.zBottom + s.height;
   const out: GlowQuad[] = [];
@@ -443,7 +453,9 @@ export function signGlowQuads(s: SignBox, groundAt: (x: number, y: number) => nu
     const p1: [number, number, number] = [cx + ux * hw * side, cy + uy * hw * side, z0];
     out.push({ corners: [p0, p1, [p1[0], p1[1], z1], [p0[0], p0[1], z1]], rgb, pool: false });
   }
-  out.push(poolQuad(s.x, s.y, groundAt(s.x, s.y) + LAMP_POOL_LIFT, SIGN_POOL_RADIUS, rgb));
+  const poolZ = groundAt(s.x, s.y) + LAMP_POOL_LIFT;
+  out.push(poolQuad(s.x, s.y, poolZ, SIGN_POOL_RADIUS, rgb));
+  out.push(poolQuad(s.x, s.y, poolZ, SIGN_INNER_POOL_RADIUS, rgb));
   return out;
 }
 

@@ -331,40 +331,97 @@ export class VehicleLightPoolRenderer {
     let nt = 0;
     for (const v of vehicles) {
       if (nt >= this.capacity) break;
-      if (!v.isAlive || (v.x - camX) ** 2 + (v.y - camY) ** 2 > rangeSq) continue;
-      const look = HEADLIGHT_MODE_LOOK[vehicleHeadlightMode(v, hours, timeSec)];
-      if (look.tail <= 0) continue;
-      const lit = this.lit;
-      lit.x = v.x;
-      lit.y = v.y;
-      lit.angle = v.angle;
-      lit.length = v.spec.lengthMeters;
-      if (look.head) {
-        const halfTrack = (v.spec.widthMeters ?? DEFAULT_VEHICLE_WIDTH) * HEADLIGHT_LATERAL_RATIO;
-        this.write(
-          this.headMesh,
-          nh,
-          headlightPoolPose(lit, this.pose, look.headLength, look.headWidth, -halfTrack),
-          v.z,
-          groundAt,
-        );
-        this.headMesh.setColorAt(nh++, this.gain.setScalar(look.headGain));
-        this.write(
-          this.headMesh,
-          nh,
-          headlightPoolPose(lit, this.pose, look.headLength, look.headWidth, halfTrack),
-          v.z,
-          groundAt,
-        );
-        this.headMesh.setColorAt(nh++, this.gain.setScalar(look.headGain));
-      }
-      this.write(this.tailMesh, nt, tailPoolPose(lit, this.pose), v.z, groundAt);
-      this.tailMesh.setColorAt(nt++, this.gain.setScalar(look.tail));
+      const counts = this.appendVehiclePools(v, rangeSq, camX, camY, hours, timeSec, nh, nt, groundAt);
+      nh = counts.nh;
+      nt = counts.nt;
     }
     this.headMesh.count = nh;
     this.tailMesh.count = nt;
     markInstancesDirty(this.headMesh);
     markInstancesDirty(this.tailMesh);
+  }
+
+  /**
+   * 1 台分の可視判定と路面照射プール書き込みを行う
+   * @param v 車両
+   * @param rangeSq 描画距離の 2 乗
+   * @param camX 注視点 X
+   * @param camY 注視点 Y
+   * @param hours 時刻 [時]
+   * @param timeSec 経過時間 [s]
+   * @param nh 前照灯インスタンス数
+   * @param nt テールランプインスタンス数
+   * @param groundAt 地面高さ取得関数
+   * @returns 更新後のインスタンス数
+   */
+  private appendVehiclePools(
+    v: LightPoolVehicle,
+    rangeSq: number,
+    camX: number,
+    camY: number,
+    hours: number | null,
+    timeSec: number,
+    nh: number,
+    nt: number,
+    groundAt?: LightPoolGroundAt,
+  ): { nh: number; nt: number } {
+    if (!v.isAlive || (v.x - camX) ** 2 + (v.y - camY) ** 2 > rangeSq) return { nh, nt };
+    const look = HEADLIGHT_MODE_LOOK[vehicleHeadlightMode(v, hours, timeSec)];
+    const nextNh = look.head ? this.writeHeadlightPair(v, look, nh, groundAt) : nh;
+    const nextNt = look.tail > 0 ? this.writeTaillightPool(v, look.tail, nt, groundAt) : nt;
+    return { nh: nextNh, nt: nextNt };
+  }
+
+  /**
+   * 1 台分の左右前照灯プールを書き込む
+   * @param v 車両
+   * @param look 点灯状態見た目
+   * @param nh 現在の前照灯インスタンスインデックス
+   * @param groundAt 地面高さ取得関数
+   * @returns 更新後の前照灯インスタンスインデックス
+   */
+  private writeHeadlightPair(
+    v: LightPoolVehicle,
+    look: (typeof HEADLIGHT_MODE_LOOK)['low'],
+    nh: number,
+    groundAt?: LightPoolGroundAt,
+  ): number {
+    const lit = this.lit;
+    lit.x = v.x;
+    lit.y = v.y;
+    lit.angle = v.angle;
+    lit.length = v.spec.lengthMeters;
+    const halfTrack = (v.spec.widthMeters ?? DEFAULT_VEHICLE_WIDTH) * HEADLIGHT_LATERAL_RATIO;
+    for (const offset of [-halfTrack, halfTrack]) {
+      this.write(
+        this.headMesh,
+        nh,
+        headlightPoolPose(lit, this.pose, look.headLength, look.headWidth, offset),
+        v.z,
+        groundAt,
+      );
+      this.headMesh.setColorAt(nh++, this.gain.setScalar(look.headGain));
+    }
+    return nh;
+  }
+
+  /**
+   * 1 台分のテールランプ路面照り返しプールを書き込む
+   * @param v 車両
+   * @param tailGain テール強さ
+   * @param nt 現在のテールランプインスタンスインデックス
+   * @param groundAt 地面高さ取得関数
+   * @returns 更新後のテールランプインスタンスインデックス
+   */
+  private writeTaillightPool(v: LightPoolVehicle, tailGain: number, nt: number, groundAt?: LightPoolGroundAt): number {
+    const lit = this.lit;
+    lit.x = v.x;
+    lit.y = v.y;
+    lit.angle = v.angle;
+    lit.length = v.spec.lengthMeters;
+    this.write(this.tailMesh, nt, tailPoolPose(lit, this.pose), v.z, groundAt);
+    this.tailMesh.setColorAt(nt++, this.gain.setScalar(tailGain));
+    return nt;
   }
 
   /**

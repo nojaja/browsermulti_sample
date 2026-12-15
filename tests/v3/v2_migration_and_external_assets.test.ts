@@ -154,7 +154,7 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     expect(typeof loadV3MapProject).toBe('function');
   });
 
-  it('5. assets/map/v3/*.json が id と spec を保持し、ビルドで public/maps/v3/index.json と配置ファイルが生成されること', () => {
+  it('5. assets/map/v3/*.json が id と spec を保持し、ビルドで public/maps/v4/index.json と .tar.gz が生成されること', () => {
     const srcDir = path.resolve('assets/map/v3');
     expect(fs.existsSync(srcDir)).toBe(true);
     const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.json'));
@@ -166,10 +166,11 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
       expect(typeof proj.spec.name).toBe('string');
     }
 
-    const indexPath = path.resolve('public/maps/v3/index.json');
+    const indexPath = path.resolve('public/maps/v4/index.json');
     expect(fs.existsSync(indexPath)).toBe(true);
     const catalog = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
     expect(Array.isArray(catalog)).toBe(true);
     expect(catalog.some((m: { id: string }) => m.id === 'shibuya')).toBe(true);
+    expect(fs.existsSync(path.resolve('public/maps/v4/shibuya.tar.gz'))).toBe(true);
   });
 });

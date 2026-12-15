@@ -1,0 +1,389 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
+import { flushPromises } from './helpers/fakeAudio';
+import { installTracedAudio, nodeOf, stubAudioFetch, type TracedAudio, type TracedNode } from './helpers/tracedAudio';
+
+const TITLE_THEME = 'title_theme';
+const COLLISION_KEY = 'sfx/collision';
+
+describe('AudioEngine の初期化と出力バス', () => {
+  let fake: TracedAudio;
+  let audio: AudioEngine;
+
+  beforeEach(() => {
+    fake = installTracedAudio();
+    audio = new AudioEngine();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    fake.restore();
+  });
+
+  it('マスター・BGM・SE の各バスを初期音量で destination へ配線する', () => {
+    audio.unlock();
+    const ctx = fake.contexts[0];
+    const master = nodeOf(audio, 'masterGain');
+    expect(master.targets).toEqual([ctx.destination]);
+    expect(master.gain.assigned).toEqual([0.6]);
+    expect(nodeOf(audio, 'bgmGain').targets).toEqual([master]);
+    expect(nodeOf(audio, 'bgmGain').gain.assigned).toEqual([0.5]);
+    expect(nodeOf(audio, 'seGain').targets).toEqual([master]);
+    expect(nodeOf(audio, 'seGain').gain.assigned).toEqual([0.8]);
+  });
+
+  it('無音 1 サンプルの解除再生は初回だけ行い、2 回目の unlock では AudioContext も読み込みも作り直さない', async () => {
+    audio.unlock();
+    await flushPromises();
+    const ctx = fake.contexts[0];
+    const fetchedCount = fake.fetched.length;
+    expect(fetchedCount).toBeGreaterThan(0);
+    const silent = fake.ofKind('source').filter((s) => s.buffer?.length === 1);
+    expect(silent).toHaveLength(1);
+    expect(silent[0]).toMatchObject({ started: true, targets: [ctx.destination], buffer: { sampleRate: 44100 } });
+
+    audio.unlock();
+    await flushPromises();
+    expect(fake.contexts).toHaveLength(1);
+    expect(audio['ctx']).toBe(ctx);
+    expect(fake.ofKind('source').filter((s) => s.buffer?.length === 1)).toHaveLength(1);
+    expect(fake.fetched).toHaveLength(fetchedCount);
+  });
+
+  it('停止中の AudioContext だけ resume する', () => {
+    const resume = vi.spyOn(globalThis.AudioContext.prototype, 'resume');
+    audio.unlock();
+    expect(resume).not.toHaveBeenCalled();
+    (fake.contexts[0] as unknown as { state: string }).state = 'suspended';
+    audio.unlock();
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('audioSession は ambient 以外のときだけ ambient へ設定する', () => {
+    let writes = 0;
+    let type = 'ambient';
+    const audioSession = {
+      /** @returns 現在の種別 */
+      get type() {
+        return type;
+      },
+      /** @param v - 設定する種別 */
+      set type(v: string) {
+        writes++;
+        type = v;
+      },
+    };
+    vi.stubGlobal('navigator', { audioSession });
+    audio.unlock();
+    expect(writes).toBe(0);
+    type = 'playback';
+    audio.unlock();
+    expect(writes).toBe(1);
+    expect(type).toBe('ambient');
+  });
+
+  it('タイトル BGM は要求があるときだけ BGM バスでループ再生し、停止で切断する', async () => {
+    audio.unlock();
+    await flushPromises();
+    expect(fake.sourcesOf(TITLE_THEME)).toHaveLength(0);
+
+    audio.startMenuBgm();
+    const [src] = fake.sourcesOf(TITLE_THEME);
+    const gain = src.targets[0] as TracedNode;
+    expect(src).toMatchObject({ loop: true, started: true });
+    expect(gain.gain.assigned).toEqual([0.22]);
+    expect(audio['menuBgmLoop']?.key).toBe('bgm/title_theme');
+    expect(gain.targets).toEqual([audio['bgmGain']]);
+
+    audio.stopMenuBgm();
+    expect(src).toMatchObject({ stopped: true, disconnected: true });
+    expect(gain.disconnected).toBe(true);
+  });
+
+  it('読み込み前に取り消したタイトル BGM は読み込み完了後も再生しない', async () => {
+    audio.startMenuBgm();
+    audio.stopMenuBgm();
+    audio.unlock();
+    await flushPromises();
+    expect(fake.sourcesOf(TITLE_THEME)).toHaveLength(0);
+  });
+});
+
+describe('AudioEngine の音量設定', () => {
+  let fake: TracedAudio;
+  let audio: AudioEngine;
+
+  beforeEach(() => {
+    fake = installTracedAudio();
+    audio = new AudioEngine();
+    audio.unlock();
+  });
+
+  afterEach(() => {
+    fake.restore();
+  });
+
+  it.each([
+    [0.5, 0.5],
+    [2, 1],
+    [-1, 0],
+  ])('マスター・BGM・SE 音量 %f を %f にクランプしてバスへ反映する', (input, expected) => {
+    audio.setVolume(input);
+    audio.setBgmVolume(input);
+    audio.setSeVolume(input);
+    expect(nodeOf(audio, 'masterGain').gain.value).toBe(expected);
+    expect(nodeOf(audio, 'bgmGain').gain.value).toBe(expected);
+    expect(nodeOf(audio, 'seGain').gain.value).toBe(expected);
+    expect(audio.getBgmVolume()).toBe(expected);
+    expect(audio.getSeVolume()).toBe(expected);
+  });
+
+  it('ラジオ帯域フィルタの有効状態を切り替えて返す', () => {
+    expect(audio.isRadioFilterEnabled()).toBe(true);
+    expect(audio.toggleRadioFilter()).toBe(false);
+    expect(audio.isRadioFilterEnabled()).toBe(false);
+  });
+});
+
+describe('AudioEngine の音源読み込み', () => {
+  let fake: TracedAudio;
+  let audio: AudioEngine;
+
+  beforeEach(() => {
+    fake = installTracedAudio();
+    audio = new AudioEngine();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    fake.restore();
+  });
+
+  it('AudioContext が無いときや未知のキーは取得を始めない', async () => {
+    expect(await audio['loadBuffer'](COLLISION_KEY)).toBe(false);
+    expect(await audio['prefetchRawBuffer']('sfx/unknown')).toBeNull();
+    await audio.preloadAssets();
+    expect(fake.fetched).toEqual([]);
+  });
+
+  it('デコードには取得したバイト列の複製を渡し、元のバイト列はキャッシュに残す', async () => {
+    audio['ensureAudioContext']();
+    const raw = new ArrayBuffer(8);
+    stubAudioFetch(raw);
+    const decode = vi.spyOn(globalThis.AudioContext.prototype, 'decodeAudioData');
+    expect(await audio['loadBuffer'](COLLISION_KEY)).toBe(true);
+    const passed = decode.mock.calls[0][0] as ArrayBuffer;
+    expect(passed).not.toBe(raw);
+    expect(passed.byteLength).toBe(8);
+    expect(audio['rawAudioCache'].get(COLLISION_KEY)).toBe(raw);
+  });
+
+  it('デコードに失敗した音源は false を返す', async () => {
+    audio['ensureAudioContext']();
+    vi.spyOn(globalThis.AudioContext.prototype, 'decodeAudioData').mockRejectedValue(new Error('decode'));
+    expect(await audio['loadBuffer'](COLLISION_KEY)).toBe(false);
+  });
+
+  it('遅延読み込みの完了・失敗後は読み込み中の記録を消す', async () => {
+    audio['ensureAudioContext']();
+    expect(audio['requestBuffer'](COLLISION_KEY)).toBe('loading');
+    await flushPromises();
+    expect(audio['requestBuffer'](COLLISION_KEY)).toBe('loaded');
+    stubAudioFetch();
+    expect(audio['requestBuffer']('sfx/pickup')).toBe('loading');
+    await flushPromises();
+    expect(audio['requestBuffer']('sfx/pickup')).toBe('failed');
+    expect(audio['loadingKeys'].size).toBe(0);
+  });
+});
+
+describe('AudioEngine のループ音の一括停止', () => {
+  let fake: TracedAudio;
+  let audio: AudioEngine;
+
+  const ambience = {
+    inGame: true,
+    inVehicle: false,
+    sirenType: 'police',
+    sirenDistance: 10,
+    hornActive: true,
+    hornDistance: 5,
+    trainActive: true,
+    trainSpeed: 10,
+    trainDistance: 10,
+    rocketDistance: 10,
+    vehicleMusic: [{ track: 'bgm/catch_the_fire', gain: 0.3, pan: 0 }],
+    pedSignal: { signalId: null, mode: 'none', distance: 5, dtSec: 0.1 },
+  } as const;
+
+  /**
+   * 全ループ音を鳴らした状態にし、鳴っている音源を返す
+   * @returns 再生中の音源ノード
+   */
+  async function startEverything(): Promise<TracedNode[]> {
+    audio.unlock();
+    await flushPromises();
+    audio.enterVehicleRadio('car-1', () => 0);
+    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { drifting: true });
+    audio.updateSpatialAmbience(ambience);
+    await flushPromises();
+    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { drifting: true });
+    audio.updateSpatialAmbience(ambience);
+    const playing = fake.ofKind('source').filter((s) => s.loop && !s.stopped);
+    expect(playing.length).toBeGreaterThanOrEqual(10);
+    return playing;
+  }
+
+  beforeEach(() => {
+    fake = installTracedAudio();
+    audio = new AudioEngine();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fake.restore();
+  });
+
+  it('stopAllGameLoops でエンジン・スキッド・ラジオ・環境音のループをすべて停止・切断する', async () => {
+    const playing = await startEverything();
+    const lfo = nodeOf(audio, 'skidLfo');
+    audio.stopAllGameLoops();
+    for (const s of playing) {
+      expect(s).toMatchObject({ stopped: true, disconnected: true });
+    }
+    expect(lfo).toMatchObject({ stopped: true, disconnected: true });
+    expect(audio['vehicleMusicLoops'].size).toBe(0);
+  });
+
+  it('試合外になると環境音・空間ループ音を停止し、歩行者信号の鳴動をリセットする', async () => {
+    const playing = await startEverything();
+    const reset = vi.spyOn(audio['pedSignalScheduler'] as { reset(): void }, 'reset');
+    const spatial = playing.filter((s) =>
+      /city_ambience|siren|horn|train|rocket_loop|catch_the_fire/.test(s.buffer?.url ?? ''),
+    );
+    audio.updateSpatialAmbience({ ...ambience, inGame: false });
+    expect(spatial).toHaveLength(6);
+    for (const s of spatial) {
+      expect(s).toMatchObject({ stopped: true, disconnected: true });
+    }
+    expect(reset).toHaveBeenCalledTimes(1);
+    for (const field of ['ambienceLoop', 'sirenLoop', 'hornLoop', 'trainLoop', 'rocketLoop']) {
+      expect(audio[field as 'sirenLoop']).toBeNull();
+    }
+  });
+
+  it('歩行者信号の合成器は初回だけ作成して使い回す', async () => {
+    await startEverything();
+    const synth = audio['pedSignalSynth'];
+    expect(synth).not.toBeNull();
+    audio.updateSpatialAmbience(ambience);
+    expect(audio['pedSignalSynth']).toBe(synth);
+  });
+});
+
+describe('AudioEngine の AudioContext 作成前の呼び出し', () => {
+  let fake: TracedAudio;
+  let audio: AudioEngine;
+
+  beforeEach(() => {
+    fake = installTracedAudio();
+    audio = new AudioEngine();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fake.restore();
+  });
+
+  it('作成前の空間音更新は例外を出さず何も鳴らさない', () => {
+    expect(() =>
+      audio.updateSpatialAmbience({
+        inGame: true,
+        inVehicle: false,
+        sirenType: 'none',
+        sirenDistance: Infinity,
+        hornActive: true,
+        hornDistance: 5,
+        trainActive: false,
+        trainSpeed: 0,
+        trainDistance: Infinity,
+      }),
+    ).not.toThrow();
+    expect(fake.nodes).toEqual([]);
+  });
+
+  it.each([
+    ['衝突音', 'collision', (a: AudioEngine) => a.playCollision(10)],
+    ['警察無線', 'police_radio_squelch', (a: AudioEngine) => a.playPoliceRadio()],
+    ['轢き音', 'vehicle_run_over', (a: AudioEngine) => a.playVehicleRunOver(5, 10)],
+  ])('作成前の%sはクールダウンを消費しない', async (_label, url, play) => {
+    vi.spyOn(Date, 'now').mockReturnValue(100_000);
+    play(audio);
+    audio.unlock();
+    await flushPromises();
+    play(audio);
+    expect(fake.sourcesOf(url)).toHaveLength(1);
+  });
+});
+
+describe('AudioEngine のエンジン音ノード', () => {
+  let fake: TracedAudio;
+  let audio: AudioEngine;
+
+  beforeEach(() => {
+    fake = installTracedAudio();
+    audio = new AudioEngine();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    fake.restore();
+  });
+
+  it('エンジン音源があればループ音源をローパス→ゲイン→SE バスへ配線し、降車で停止・切断する', async () => {
+    audio.unlock();
+    await flushPromises();
+    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+    const src = nodeOf(audio, 'engineBufSource');
+    const filter = nodeOf(audio, 'engineFilter');
+    const gain = nodeOf(audio, 'engineGain');
+    expect(src).toMatchObject({ loop: true, started: true, targets: [filter] });
+    expect(filter.type).toBe('lowpass');
+    expect(filter.targets).toEqual([gain]);
+    expect(gain.targets).toEqual([audio['seGain']]);
+    expect(gain.gain.assigned[0]).toBeCloseTo(0.16);
+
+    audio.updateEngine(false, 0);
+    expect(src).toMatchObject({ stopped: true, disconnected: true });
+    expect(filter.disconnected).toBe(true);
+    expect(gain.disconnected).toBe(true);
+    expect(audio['engineBufSource']).toBeNull();
+  });
+
+  it('エンジン音源が無ければノコギリ波の発振器で鳴らし、音量は発振器用の基準値を使う', async () => {
+    stubAudioFetch();
+    audio.unlock();
+    await flushPromises();
+    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+    const osc = nodeOf(audio, 'engineOsc');
+    const gain = nodeOf(audio, 'engineGain');
+    expect(osc).toMatchObject({ type: 'sawtooth', started: true, targets: [audio['engineFilter']] });
+    expect(gain.gain.assigned[0]).toBeCloseTo(0.06);
+    expect(gain.gain.calls.at(-1)?.value).toBeCloseTo(0.06);
+
+    audio.updateEngine(false, 0);
+    expect(osc).toMatchObject({ stopped: true, disconnected: true });
+  });
+
+  it('最高速度が既定の 48m/s を超える車両は最高速度で回転数の上限を広げる', async () => {
+    audio.unlock();
+    await flushPromises();
+    audio.updateEngine(true, 55, 1, 0.016, 'sedan', { maxSpeed: 60 });
+    const wide = nodeOf(audio, 'engineBufSource').playbackRate.value;
+    audio.updateEngine(true, 55, 1, 0.016, 'sedan', { maxSpeed: 48 });
+    expect(nodeOf(audio, 'engineBufSource').playbackRate.value).toBeLessThan(wide);
+  });
+});

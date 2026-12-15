@@ -105,6 +105,17 @@ export class VehicleDriveController {
   }
 
   /**
+   * 乗車可能車両の接近判定。
+   * 乗車操作と同じ範囲（車体OBB外周から2.2m以内・非爆発・非列車）に乗車可能な車両があるかを返す。
+   * スマホ操作の乗降ボタン強調（contextMode）へ乗車判定と同じ基準を供給するため。
+   * @param p 対象プレイヤー
+   * @returns 乗車可能な車両が近くにあれば true
+   */
+  hasEnterableVehicleNear(p: PlayerEntity): boolean {
+    return this.findNearestEnterableVehicle(p) !== null;
+  }
+
+  /**
    * 車両既存ドライバー排除処理。
    * 乗車対象車両にNPCまたは他プレイヤーが乗っている場合、カージャックまたは引きずり降ろしを実行する。
    * tryEnterNearestVehicle の分岐を分離して複雑度を10以下に抑えるため切り出している。

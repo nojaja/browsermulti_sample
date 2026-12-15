@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assembleMapProjectFromV4 } from '../domain/map/v4ChunkArchive';
 import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
 import {
   CHUNK_METERS,
@@ -11,6 +12,7 @@ import {
 import { mountDayTimeSlider } from '../map/DayTimeSlider';
 import { setV3AviationLightLook } from '../map/RooftopLayer';
 import { populateV3SceneGroup } from '../map/V3SceneBuilder';
+import { unpackV4MapTarGz } from '../map/v4TarGz';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../map/WorldLightShader';
 import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../shared/DayLook';
 import { setupDaylightScene } from '../shared/DaylightScene';
@@ -33,6 +35,7 @@ import {
   type TileBrushMode,
   type TileRole,
 } from './EditorLayerController';
+import { deleteEditorOpfsMap, listEditorOpfsMaps, loadEditorOpfsMap, saveEditorOpfsMap } from './EditorOpfsController';
 import {
   computeEditorOrbitDelta,
   createEditorPreviewCameraRig,
@@ -1164,14 +1167,106 @@ async function bootEditor(): Promise<void> {
     if (!file) return;
     loadIntoEditor(MapEditorStore.importJson(await file.text()));
   });
+  const opfsSelect = document.getElementById('opfs-map-select') as HTMLSelectElement;
+  const opfsModal = document.getElementById('opfs-modal') as HTMLElement;
+  const opfsListEl = document.getElementById('opfs-map-list') as HTMLElement;
+  const opfsSaveIdInput = document.getElementById('opfs-save-id') as HTMLInputElement;
+
+  /** OPFS 保存マップ一覧（セレクト・モーダル）を再描画する */
+  const refreshOpfsUi = async (): Promise<void> => {
+    const maps = await listEditorOpfsMaps();
+    opfsSelect.innerHTML =
+      `<option value="">OPFSマップ一覧 (${maps.length}件)...</option>` +
+      maps.map((m) => `<option value="${m.id}">${m.id} (${m.name} / ${m.chunksX}x${m.chunksY})</option>`).join('');
+
+    opfsListEl.innerHTML = '';
+    if (maps.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.color = '#94a3b8';
+      empty.textContent = 'OPFS に保存されたマップはまだありません。';
+      opfsListEl.appendChild(empty);
+      return;
+    }
+    for (const m of maps) {
+      const row = document.createElement('div');
+      row.style.cssText =
+        'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;background:#1e293b;border-radius:6px;border:1px solid #334155;';
+      const info = document.createElement('div');
+      const dateStr = m.updatedAt ? new Date(m.updatedAt).toLocaleString() : '-';
+      info.innerHTML = `<strong>${m.id}</strong> (${m.name})<div style="color:#94a3b8;font-size:11px;">${m.chunksX}x${m.chunksY} チャンク / 更新: ${dateStr}</div>`;
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex;gap:6px;';
+      const loadBtn = document.createElement('button');
+      loadBtn.textContent = '読込';
+      loadBtn.className = 'primary';
+      loadBtn.addEventListener('click', async () => {
+        const proj = await loadEditorOpfsMap(m.id);
+        if (!proj) {
+          statusInfo.textContent = `OPFS マップ (${m.id}) が見つかりません`;
+          return;
+        }
+        loadIntoEditor(proj);
+        opfsModal.style.display = 'none';
+        statusInfo.textContent = `OPFS マップ (${m.id}) を読み込みました`;
+      });
+      const delBtn = document.createElement('button');
+      delBtn.textContent = '削除';
+      delBtn.addEventListener('click', async () => {
+        await deleteEditorOpfsMap(m.id);
+        await refreshOpfsUi();
+        statusInfo.textContent = `OPFS マップ (${m.id}) を削除しました`;
+      });
+      actions.append(loadBtn, delBtn);
+      row.append(info, actions);
+      opfsListEl.appendChild(row);
+    }
+  };
+
+  void refreshOpfsUi().catch(() => {});
+
+  document.getElementById('btn-save-opfs')!.addEventListener('click', async () => {
+    const savedId = await saveEditorOpfsMap(store.getProject());
+    await refreshOpfsUi();
+    opfsSelect.value = savedId;
+    statusInfo.textContent = `OPFS にマップ (${savedId}) を保存しました`;
+  });
+  opfsSelect.addEventListener('change', async () => {
+    const mapId = opfsSelect.value;
+    if (!mapId) return;
+    const proj = await loadEditorOpfsMap(mapId);
+    if (!proj) {
+      statusInfo.textContent = `OPFS マップ (${mapId}) の読込に失敗しました`;
+      return;
+    }
+    loadIntoEditor(proj);
+    statusInfo.textContent = `OPFS マップ (${mapId}) を読み込みました`;
+  });
+  document.getElementById('btn-opfs-manager')!.addEventListener('click', async () => {
+    opfsSaveIdInput.value = store.getProject().spec.id ?? '';
+    await refreshOpfsUi();
+    opfsModal.style.display = 'flex';
+  });
+  document.getElementById('btn-opfs-close')!.addEventListener('click', () => {
+    opfsModal.style.display = 'none';
+  });
+  document.getElementById('btn-opfs-save-as')!.addEventListener('click', async () => {
+    const proj = store.getProject();
+    const savedId = await saveEditorOpfsMap(proj, opfsSaveIdInput.value);
+    proj.id = savedId;
+    proj.spec.id = savedId;
+    await refreshOpfsUi();
+    opfsSelect.value = savedId;
+    statusInfo.textContent = `OPFS にマップ (${savedId}) を保存しました`;
+  });
+
   const presetSelect = document.getElementById('preset-v3-select') as HTMLSelectElement;
   if (typeof fetch === 'function') {
-    void fetch('./maps/v3/index.json')
+    void fetch('./maps/v4/index.json')
       .then(async (res) => {
         if (!res.ok) return;
         const catalog = (await res.json()) as Array<{ id: string; name: string }>;
         presetSelect.innerHTML =
-          '<option value="">v3変換済マップを開く...</option>' +
+          '<option value="">配布マップ(v4)を開く...</option>' +
           catalog.map((m) => `<option value="${m.id}">${m.id} (${m.name})</option>`).join('');
       })
       .catch(() => {});
@@ -1179,13 +1274,15 @@ async function bootEditor(): Promise<void> {
   presetSelect.addEventListener('change', async () => {
     const mapId = presetSelect.value;
     if (!mapId) return;
-    const res = await fetch(`./maps/v3/${mapId}.json`);
+    const res = await fetch(`./maps/v4/${mapId}.tar.gz`);
     if (!res.ok) {
       statusInfo.textContent = `マップ ${mapId} の読込に失敗しました (HTTP ${res.status})`;
       return;
     }
-    loadIntoEditor(MapEditorStore.importJson(await res.text()));
-    statusInfo.textContent = `v3変換済マップ (${mapId}) を読み込みました`;
+    const tarGz = new Uint8Array(await res.arrayBuffer());
+    const { meta, chunks } = unpackV4MapTarGz(tarGz);
+    loadIntoEditor(assembleMapProjectFromV4(meta, chunks));
+    statusInfo.textContent = `配布マップ(v4) (${mapId}) を読み込みました`;
   });
   document.getElementById('btn-open-preview')!.addEventListener('click', async () => {
     await store.saveDraftToIndexedDb();

@@ -224,6 +224,21 @@ function registerBlockPickups(
 }
 
 /**
+ * 等間隔の走査座標列生成
+ *
+ * start から end 未満まで step 刻みの座標を配列で返す。
+ * 走査ループの終了条件を配列長に閉じ込め、条件式の誤りで走査が止まらなくなる事態を防ぐため。
+ * @param start 最初の座標
+ * @param end 走査範囲の上限（この値は含まない）
+ * @param step 刻み幅（1 以上）
+ * @returns 走査する座標の配列（範囲が空なら空配列）
+ */
+function strideRange(start: number, end: number, step: number): number[] {
+  const count = Math.max(0, Math.ceil((end - start) / step));
+  return Array.from({ length: count }, (_, k) => start + k * step);
+}
+
+/**
  * 車両スポーン地点収集
  *
  * 一定間隔のグリッド上で中央分離帯のない道路タイルを走査し車両スポーン座標を収集する。
@@ -235,8 +250,9 @@ function registerBlockPickups(
 function collectVehicleSpawns(ctx: CompileContext, rng: () => number): Array<{ x: number; y: number; angle: number }> {
   const { width, height, tileSize, tiles, medianTiles } = ctx;
   const vehicleSpawns: Array<{ x: number; y: number; angle: number }> = [];
-  for (let ty = 4; ty < height - 4; ty += 7) {
-    for (let tx = 4; tx < width - 4; tx += 7) {
+  const columns = strideRange(4, width - 4, 7);
+  for (const ty of strideRange(4, height - 4, 7)) {
+    for (const tx of columns) {
       const i = ty * width + tx;
       if (tiles[i] !== TileType.ROAD || medianTiles[i] !== 0) continue;
       vehicleSpawns.push({
@@ -260,8 +276,10 @@ function collectVehicleSpawns(ctx: CompileContext, rng: () => number): Array<{ x
 function ensureMinimumSpawns(ctx: CompileContext, spawnPoints: Point2D[]): void {
   if (spawnPoints.length >= 6) return;
   const { width, height, tileSize, tiles } = ctx;
-  for (let ty = 2; ty < height - 2 && spawnPoints.length < 6; ty += 4) {
-    for (let tx = 2; tx < width - 2 && spawnPoints.length < 6; tx += 4) {
+  const columns = strideRange(2, width - 2, 4);
+  for (const ty of strideRange(2, height - 2, 4)) {
+    for (const tx of columns) {
+      if (spawnPoints.length >= 6) return;
       const t = tiles[ty * width + tx];
       if (t === TileType.SIDEWALK || t === TileType.PARK || t === TileType.ROAD) {
         spawnPoints.push({ x: (tx + 0.5) * tileSize, y: (ty + 0.5) * tileSize });

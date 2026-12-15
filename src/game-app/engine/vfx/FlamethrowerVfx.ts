@@ -255,9 +255,9 @@ export class FlamethrowerVfx {
     stream.touchedThisFrame = true;
     const prevAngle = Math.atan2(stream.lastDirZ, stream.lastDirX);
     const nextAngle = Math.atan2(direction.z, direction.x);
-    let deltaAngle = nextAngle - prevAngle;
-    while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
-    while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
+    // ループを使わず -π〜+π の最短旋回角へ正規化する（条件の誤りで無限ループしない）
+    const rawDelta = nextAngle - prevAngle;
+    const deltaAngle = Math.atan2(Math.sin(rawDelta), Math.cos(rawDelta));
 
     // 旋回角度や経過時間に応じて補間ノードを生成し、滑らかなC字/U字リボンを維持
     const subSteps = Math.min(8, Math.max(1, Math.ceil(Math.abs(deltaAngle) / 0.08), Math.ceil(dt * 90)));

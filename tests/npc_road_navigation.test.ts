@@ -91,7 +91,7 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
     expect(tl).toBeDefined();
 
     // サイクル前半と後半で東西青/南北赤 ↔ 東西赤/南北青が切り替わる
-    const t0 = tl.phaseOffsetSec;
+    const t0 = tl.phaseOffsetSec + 5;
     const tHalf = tl.phaseOffsetSec + tl.cycleSec * 0.6;
     const s0EW = getTrafficLightState(tl, t0, 0); // 東向き
     const s0NS = getTrafficLightState(tl, t0, Math.PI / 2); // 南向き

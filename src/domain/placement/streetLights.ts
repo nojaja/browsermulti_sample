@@ -42,8 +42,8 @@ export const STREET_LIGHT_CURB_INSET = 0.5;
 /** 置く歩道の最小の幅 [m] */
 export const STREET_LIGHT_MIN_SIDEWALK = 1.5;
 /** 柱の高さ（広い道路は高い）[m]・広い道路の車道の幅 [m] */
-export const STREET_LIGHT_HEIGHT = 8;
-export const STREET_LIGHT_TALL_HEIGHT = 10;
+export const STREET_LIGHT_HEIGHT = 5.6;
+export const STREET_LIGHT_TALL_HEIGHT = 5.6;
 export const STREET_LIGHT_WIDE_ROAD = 14;
 /** 柱の太さ・腕の長さと太さ・灯具の大きさ [m] */
 export const STREET_LIGHT_POLE_WIDTH = 0.18;

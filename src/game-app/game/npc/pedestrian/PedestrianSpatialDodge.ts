@@ -20,6 +20,7 @@ const VEH_GRID_CELL = 8;
 const INV_VEH_GRID_CELL = 1 / VEH_GRID_CELL;
 const DODGE_OFFSETS_POS = [0.42 * Math.PI, -0.42 * Math.PI, 0.72 * Math.PI, -0.72 * Math.PI] as const;
 const DODGE_OFFSETS_NEG = [-0.42 * Math.PI, 0.42 * Math.PI, -0.72 * Math.PI, 0.72 * Math.PI] as const;
+const NO_VEHICLES: readonly VehicleActor[] = [];
 
 interface ActorCandidate {
   id: string;
@@ -61,11 +62,23 @@ export class PedestrianSpatialDodge {
    * @returns 車両上面のZ高度（該当なしは null）
    */
   readonly vehicleTopFn = (x: number, y: number, radius = 0.4): number | null => {
-    const key = spatialGridKey(Math.floor(x * INV_VEH_GRID_CELL), Math.floor(y * INV_VEH_GRID_CELL));
-    const nearby = this.vehicleGrid.get(key);
-    if (!nearby || nearby.length === 0) return null;
+    const nearby = this.vehicleCandidatesAt(x, y);
+    if (nearby.length === 0) return null;
     return findVehicleTopInList(x, y, radius, nearby);
   };
+
+  /**
+   * 指定座標が属する車両空間グリッドセルの登録車両（近傍候補）を返す。
+   * 概要: 粗い絞り込み結果であり、実際の接触・遮蔽判定は呼び出し側が OBB で行う
+   * 理由: 車両上面クエリ・轢き判定・回避探索で同じセル参照を共有し、セルの登録範囲を検証可能にするため
+   * @param x ワールドX座標
+   * @param y ワールドY座標
+   * @returns セル内の車両一覧（登録なしは空配列）
+   */
+  vehicleCandidatesAt(x: number, y: number): readonly VehicleActor[] {
+    const key = spatialGridKey(Math.floor(x * INV_VEH_GRID_CELL), Math.floor(y * INV_VEH_GRID_CELL));
+    return this.vehicleGrid.get(key) ?? NO_VEHICLES;
+  }
 
   /**
    * 空間グリッド・衝突回避制御を初期化する
@@ -198,10 +211,7 @@ export class PedestrianSpatialDodge {
     this.gridsBuiltForTick = false;
     for (const ped of this.pedestrians) {
       if (!ped.alive) continue;
-      const key = spatialGridKey(Math.floor(ped.x * INV_VEH_GRID_CELL), Math.floor(ped.y * INV_VEH_GRID_CELL));
-      const nearby = this.vehicleGrid.get(key);
-      if (!nearby || nearby.length === 0) continue;
-      for (const v of nearby) {
+      for (const v of this.vehicleCandidatesAt(ped.x, ped.y)) {
         this.resolveVehiclePedestrianCollision(ped, v);
       }
     }
@@ -383,9 +393,8 @@ export class PedestrianSpatialDodge {
     goalDist: number,
     excludeVehicleId?: string | null,
   ): VehicleActor | null {
-    const key = spatialGridKey(Math.floor(ped.x * INV_VEH_GRID_CELL), Math.floor(ped.y * INV_VEH_GRID_CELL));
-    const nearby = this.vehicleGrid.get(key);
-    if (!nearby || nearby.length === 0) return null;
+    const nearby = this.vehicleCandidatesAt(ped.x, ped.y);
+    if (nearby.length === 0) return null;
 
     let closestVeh: VehicleActor | null = null;
     const maxDist = Math.min(goalDist, 3.2);

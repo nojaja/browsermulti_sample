@@ -34,7 +34,7 @@ export interface HeadlightLook {
 /** 状態ごとの見た目 */
 export const HEADLIGHT_MODE_LOOK: Readonly<Record<HeadlightMode, Readonly<HeadlightLook>>> = {
   off: { head: false, headLength: 1, headWidth: 1, headGain: 1, tail: 0 },
-  small: { head: true, headLength: 0.2, headWidth: 0.16, headGain: 0.15, tail: 0.5 },
+  small: { head: true, headLength: 0.2, headWidth: 0.16, headGain: 0.15, tail: 0 },
   low: { head: true, headLength: 1, headWidth: 0.75, headGain: 1, tail: 1 },
   high: { head: true, headLength: 1.6, headWidth: 0.85, headGain: 1.5, tail: 1 },
 };

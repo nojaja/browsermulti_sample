@@ -72,8 +72,9 @@ interface AStarSearchContext {
 /**
  * A* のオープンリスト用最小ヒープ。
  * グリッドインデックスと推定総コスト(fScore)のペアを O(log N) で管理する。
+ * 容量は A* 1 回の探索で登録され得る上限件数までに制限する。
  */
-class MinScoreHeap {
+export class MinScoreHeap {
   private indices = new Int32Array(256);
   private scores = new Float64Array(256);
   private size = 0;

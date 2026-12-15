@@ -2,97 +2,28 @@ import { TileType } from '../../../map/MapData';
 import { VEHICLES } from '../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import type { NpcDriverAI, PoliceTacticalRole, PoliceTacticalState } from './NpcTypes';
+import {
+  shouldEnterSideSwipe,
+  stepDismountSurround,
+  stepPedBrakeDismount,
+  stepPedCharge,
+  stepSideSwipeRam,
+} from './PoliceRamAndFootTactics';
+import {
+  clamp,
+  computePlayerBasis,
+  computePoliceRelativeMetrics,
+  makeTacticalStep,
+  type PoliceRelativeMetrics,
+  type TacticalContext,
+  type TacticalPursuitStep,
+  transitionTacticalState,
+} from './PoliceTacticalCore';
+import { getPoliceWantedProfile, type PoliceWantedProfile } from './PoliceWantedProfile';
 import { angleDiff } from './RoadNavigation';
 
-/** プレイヤー基準の警察車両相対指標 */
-export interface PoliceRelativeMetrics {
-  forwardDist: number;
-  lateralDist: number;
-  headingDot: number;
-}
-
-/** 警察車両戦術操舵の結果 */
-export interface TacticalPursuitStep {
-  aimX: number;
-  aimY: number;
-  desiredAngle: number | null;
-  speedMult: number;
-  braking: boolean;
-  handbraking: boolean;
-  skidding: boolean;
-  anchorPinning: boolean;
-  reverseTurn: boolean;
-  skipObstacleAvoidance: boolean;
-}
-
-/**
- * 数値を [min, max] の範囲に収める。
- * @param v - 入力値
- * @param min - 下限値
- * @param max - 上限値
- * @returns 制限後の値
- */
-const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
-
-/**
- * プレイヤーの進行方向単位ベクトルおよび法線ベクトルを算出する。
- * @param target - 対象プレイヤー
- * @param targetSpeed - プレイヤー速度
- * @returns 進行方向角・単位ベクトル（fwd, right）
- */
-export function computePlayerBasis(
-  target: PlayerEntity,
-  targetSpeed: number,
-): { pHeading: number; pDirX: number; pDirY: number; pRightX: number; pRightY: number } {
-  const pHeading = targetSpeed > 2.5 ? Math.atan2(target.vy, target.vx) : target.angle;
-  const pDirX = Math.cos(pHeading);
-  const pDirY = Math.sin(pHeading);
-  return {
-    pHeading,
-    pDirX,
-    pDirY,
-    pRightX: -pDirY,
-    pRightY: pDirX,
-  };
-}
-
-/**
- * 警察車両のプレイヤー基準相対座標（前方距離・左右距離・向き内積）を算出する。
- * @param v - 警察車両
- * @param target - 対象プレイヤー
- * @param basis - プレイヤーの基準ベクトル
- * @returns 相対指標
- */
-export function computePoliceRelativeMetrics(
-  v: VehicleActor,
-  target: PlayerEntity,
-  basis: ReturnType<typeof computePlayerBasis>,
-): PoliceRelativeMetrics {
-  const rx = v.x - target.x;
-  const ry = v.y - target.y;
-  return {
-    forwardDist: rx * basis.pDirX + ry * basis.pDirY,
-    lateralDist: rx * basis.pRightX + ry * basis.pRightY,
-    headingDot: Math.cos(v.angle) * basis.pDirX + Math.sin(v.angle) * basis.pDirY,
-  };
-}
-
-/**
- * 警察車両の戦術ステートを遷移させ、ステート経過時間を初期化する。
- * @param ai - ドライバーAI情報
- * @param next - 遷移先ステート
- */
-function transitionTacticalState(ai: NpcDriverAI, next: PoliceTacticalState): void {
-  if (ai.policeTacticalState === next) return;
-  ai.policeTacticalState = next;
-  ai.policeStateTimer = 0;
-  if (next === 'CUT_IN_BLOCK') {
-    ai.policeCutInAttempted = true;
-  } else if (next === 'PURSUE') {
-    ai.policeCutInAttempted = false;
-    ai.policeHeadOnApproach = false;
-  }
-}
+export type { PoliceRelativeMetrics, TacticalPursuitStep } from './PoliceTacticalCore';
+export { computePlayerBasis, computePoliceRelativeMetrics } from './PoliceTacticalCore';
 
 /**
  * 単一車両の HEAD_ON_INTERCEPTOR ロール状態を評価する。
@@ -110,7 +41,9 @@ function evaluateHeadOnCandidate(ai: NpcDriverAI, m: PoliceRelativeMetrics, hasH
     return true;
   }
   const isOpposing = m.headingDot < -0.35 && m.forwardDist > 2.0 && m.forwardDist < 48.0;
-  if (!hasHeadOn && isOpposing && ai.policeTacticalState !== 'RECOVERY') {
+  // RECOVERY 中・封鎖拘束（PIN_HOLD）中の車両は新たに対向迎撃役へ割り当てない（police_wanted_ai_spec §3.1）
+  const reassignable = ai.policeTacticalState !== 'RECOVERY' && ai.policeTacticalState !== 'PIN_HOLD';
+  if (!hasHeadOn && isOpposing && reassignable) {
     ai.policeRole = 'HEAD_ON_INTERCEPTOR';
     ai.policeRoleLockTimer = 0.8;
     return true;
@@ -205,6 +138,11 @@ export function assignPolicePursuitRoles(
     activeSquad.push(v);
   }
 
+  if (target.vehicleId === null) {
+    assignPedHunterRoles(activeSquad);
+    return metricsMap;
+  }
+
   const headOn = findOrUpdateHeadOnRole(activeSquad, metricsMap);
   const lead = findOrAssignLeadCutter(activeSquad, metricsMap, headOn);
 
@@ -220,6 +158,16 @@ export function assignPolicePursuitRoles(
   assignSupportRole(support[1], 'FLANK_SEALER');
 
   return metricsMap;
+}
+
+/**
+ * 徒歩プレイヤーに対して全有人車両へ車両突撃担当（PED_HUNTER）を割り当てる（police_wanted_ai_spec §3.1）。
+ * @param activeSquad - 未降車の追跡車両リスト
+ */
+function assignPedHunterRoles(activeSquad: VehicleActor[]): void {
+  for (const v of activeSquad) {
+    if (v.aiDriver) v.aiDriver.policeRole = 'PED_HUNTER';
+  }
 }
 
 /**
@@ -283,19 +231,7 @@ function chooseLhtOvertakeSide(
   return 1;
 }
 
-/**
- * 統合FSMの単一フレーム戦術ステップを評価し、操舵目標と物理フラグを返す。
- * @param world - ワールド状態
- * @param v - 警察車両
- * @param ai - ドライバーAI情報
- * @param target - 対象プレイヤー
- * @param squad - 同一ターゲット追跡中の車両群
- * @param metrics - 相対指標
- * @param dist - プレイヤーとの距離
- * @param targetSpeed - プレイヤー速度
- * @param dt - 経過時間（秒）
- * @returns 操舵ステップ情報
- */
+/** 単純後方追尾モードの再判定間隔（秒） */
 const SIMPLE_CHASE_RECHECK_SEC = 3.0;
 const SIMPLE_CHASE_PROB_LV1 = 0.8;
 const SIMPLE_CHASE_PROB_LV2 = 0.6;
@@ -351,47 +287,141 @@ export function evaluatePoliceTacticalStep(
   ai.policeStateTimer = (ai.policeStateTimer ?? 0) + dt;
   ai.policeRoleLockTimer = Math.max(0, (ai.policeRoleLockTimer ?? 0) - dt);
   const simpleChase = updateSimpleChaseDecision(world, ai, target.wantedLevel, dt);
+  const ctx = buildTacticalContext(world, v, ai, target, metrics, dist, targetSpeed);
 
-  const basis = computePlayerBasis(target, targetSpeed);
+  updateStuckRecovery(ai, dist, ctx.curSpeed, dt);
+  applyGlobalPreemption(ctx);
+
+  if (simpleChase && !SIMPLE_CHASE_IMMUNE_STATES.has(ai.policeTacticalState ?? 'PURSUE')) {
+    ai.policeTacticalState = 'PURSUE';
+  }
+  return dispatchTacticalState(ctx, squad, dt);
+}
+
+/** 単純後方追尾モードでも PURSUE へ強制しないステート（police_wanted_ai_spec §3.2） */
+const SIMPLE_CHASE_IMMUNE_STATES: ReadonlySet<PoliceTacticalState> = new Set<PoliceTacticalState>([
+  'RECOVERY',
+  'PIN_HOLD',
+  'PED_CHARGE',
+  'PED_BRAKE_DISMOUNT',
+  'DISMOUNT_SURROUND',
+]);
+
+/** 徒歩プレイヤー検知の割込みを受けないステート */
+const FOOT_PREEMPT_EXEMPT_STATES: ReadonlySet<PoliceTacticalState> = new Set<PoliceTacticalState>([
+  'PED_CHARGE',
+  'PED_BRAKE_DISMOUNT',
+  'DISMOUNT_SURROUND',
+  'RECOVERY',
+]);
+
+/** 低速ピン留め割込みを受けないステート */
+const PIN_PREEMPT_EXEMPT_STATES: ReadonlySet<PoliceTacticalState> = new Set<PoliceTacticalState>([
+  'PIN_HOLD',
+  'DISMOUNT_SURROUND',
+  'RECOVERY',
+]);
+
+/**
+ * 戦術ステップ評価に共通の入力（車両寸法・手配度プロファイル等）を組み立てる。
+ * @param world - ワールド状態
+ * @param v - 警察車両
+ * @param ai - ドライバーAI情報
+ * @param target - 対象プレイヤー
+ * @param m - 相対指標
+ * @param dist - ターゲット距離
+ * @param targetSpeed - ターゲット速度
+ * @returns 戦術評価コンテキスト
+ */
+function buildTacticalContext(
+  world: WorldState,
+  v: VehicleActor,
+  ai: NpcDriverAI,
+  target: PlayerEntity,
+  m: PoliceRelativeMetrics,
+  dist: number,
+  targetSpeed: number,
+): TacticalContext {
   const targetVeh = target.vehicleId ? world.vehicles.get(target.vehicleId) : undefined;
   const targetSpec = targetVeh ? VEHICLES[targetVeh.category] : VEHICLES.police;
   const carLen = targetSpec.lengthMeters;
-  const carWid = targetSpec.widthMeters;
-  const cutInLeadDist = carLen * 1.42;
-  const rearPinDist = carLen * 1.26;
-  const curSpeed = Math.hypot(v.vx, v.vy);
+  return {
+    world,
+    v,
+    ai,
+    target,
+    basis: computePlayerBasis(target, targetSpeed),
+    m,
+    dist,
+    curSpeed: Math.hypot(v.vx, v.vy),
+    targetSpeed,
+    carLen,
+    carWid: targetSpec.widthMeters,
+    cutInLeadDist: carLen * 1.42,
+    profile: getPoliceWantedProfile(target.wantedLevel),
+  };
+}
 
-  updateStuckRecovery(ai, dist, curSpeed, dt);
-
-  const blocker = squad.find(
-    (m) => m.aiDriver?.policeRole === 'LEAD_CUTTER' || m.aiDriver?.policeRole === 'HEAD_ON_INTERCEPTOR',
-  );
-
-  if (simpleChase && ai.policeTacticalState !== 'RECOVERY' && ai.policeTacticalState !== 'PIN_HOLD') {
-    ai.policeTacticalState = 'PURSUE';
-  }
+/**
+ * 全ステート共通の割込み遷移（徒歩検知 → PED_CHARGE、低速近接 → PIN_HOLD）を適用する。
+ * @param ctx - 戦術評価コンテキスト
+ */
+function applyGlobalPreemption(ctx: TacticalContext): void {
+  const { ai, target, dist, targetSpeed } = ctx;
   const state = ai.policeTacticalState ?? 'PURSUE';
-  switch (state) {
+  if (target.vehicleId === null) {
+    if (!FOOT_PREEMPT_EXEMPT_STATES.has(state)) transitionTacticalState(ai, 'PED_CHARGE');
+    return;
+  }
+  // 参照実装の「ステート経過 0.25s 超」の待ちは設けない（加速度のない追跡操舵で停止車両へ衝突するため。police_wanted_ai_spec §3.2）
+  if (PIN_PREEMPT_EXEMPT_STATES.has(state)) return;
+  if (targetSpeed < 2.5 && dist < 10.2) {
+    transitionTacticalState(ai, 'PIN_HOLD');
+  }
+}
+
+/**
+ * 現在の戦術ステートに対応するステップ処理を実行する。
+ * @param ctx - 戦術評価コンテキスト
+ * @param squad - 追跡隊列
+ * @param dt - 経過時間（秒）
+ * @returns 操舵ステップ情報
+ */
+function dispatchTacticalState(ctx: TacticalContext, squad: VehicleActor[], dt: number): TacticalPursuitStep {
+  const { world, v, ai, target, basis, m, dist, curSpeed, targetSpeed, carLen, carWid, cutInLeadDist, profile } = ctx;
+  const rearPinDist = carLen * 1.26;
+  const blocker = squad.find(
+    (s) => s.aiDriver?.policeRole === 'LEAD_CUTTER' || s.aiDriver?.policeRole === 'HEAD_ON_INTERCEPTOR',
+  );
+  switch (ai.policeTacticalState ?? 'PURSUE') {
     case 'HEAD_ON_INTERCEPT':
-      return stepHeadOnIntercept(v, ai, target, metrics, dist, targetSpeed, carLen);
+      return stepHeadOnIntercept(v, ai, target, m, dist, targetSpeed, carLen, profile);
     case 'OVERTAKE_CLEAR':
-      return stepOvertakeClear(ai, target, basis, metrics, carWid, cutInLeadDist);
+      return stepOvertakeClear(ai, target, basis, m, carWid, cutInLeadDist);
     case 'OVERTAKE_PASS':
-      return stepOvertakePass(ai, target, basis, metrics, dist, carWid, cutInLeadDist);
+      return stepOvertakePass(ctx);
     case 'CUT_IN_BLOCK':
-      return stepCutInBlock(ai, target, basis, metrics, dist, curSpeed, targetSpeed, carLen, carWid);
+      return stepCutInBlock(ai, target, basis, m, dist, curSpeed, targetSpeed, carLen, carWid);
     case 'TAIL_SHADOW':
-      return stepTailShadow(world, ai, target, basis, metrics, blocker, targetSpeed, carWid, rearPinDist);
+      return stepTailShadow(world, ai, target, basis, m, blocker, targetSpeed, carWid, rearPinDist);
     case 'REAR_PIN_CLOSE':
-      return stepRearPinClose(ai, target, basis, metrics, dist, curSpeed, targetSpeed, carLen, rearPinDist);
+      return stepRearPinClose(ai, target, basis, m, dist, curSpeed, targetSpeed, carLen, rearPinDist);
     case 'FLANK_SEAL':
       return stepFlankSeal(ai, target, basis, blocker, dist, targetSpeed, carLen, carWid);
+    case 'SIDE_SWIPE_RAM':
+      return stepSideSwipeRam(ctx);
     case 'PIN_HOLD':
-      return stepPinHold(ai, target, dist, targetSpeed);
+      return stepPinHold(ctx, dt);
+    case 'DISMOUNT_SURROUND':
+      return stepDismountSurround(ctx);
+    case 'PED_CHARGE':
+      return stepPedCharge(ctx);
+    case 'PED_BRAKE_DISMOUNT':
+      return stepPedBrakeDismount(ctx);
     case 'RECOVERY':
       return stepRecovery(v, ai, target);
     default:
-      return stepPursue(world, ai, target, basis, metrics, dist, carWid, cutInLeadDist);
+      return stepPursue(world, ai, target, basis, m, dist, carWid, cutInLeadDist, profile);
   }
 }
 
@@ -404,7 +434,8 @@ export function evaluatePoliceTacticalStep(
  */
 function updateStuckRecovery(ai: NpcDriverAI, dist: number, curSpeed: number, dt: number): void {
   const state = ai.policeTacticalState;
-  if (state === 'PIN_HOLD' || state === 'DISMOUNT_SURROUND' || state === 'RECOVERY') return;
+  if (state === 'PIN_HOLD' || state === 'DISMOUNT_SURROUND' || state === 'PED_BRAKE_DISMOUNT' || state === 'RECOVERY')
+    return;
 
   if (curSpeed < 1.5 && dist > 9.0) {
     ai.policeStuckTimer = (ai.policeStuckTimer ?? 0) + dt;
@@ -461,6 +492,7 @@ function dispatchNearPursuitState(
  * @param dist - 距離
  * @param carWid - 車両幅
  * @param cutInLeadDist - カットイン先行距離
+ * @param profile - 手配度プロファイル
  * @returns 操舵ステップ情報
  */
 function stepPursue(
@@ -472,6 +504,7 @@ function stepPursue(
   dist: number,
   carWid: number,
   cutInLeadDist: number,
+  profile: PoliceWantedProfile,
 ): TacticalPursuitStep {
   if (!ai.policeSimpleChaseMode) {
     if (ai.policeRole === 'HEAD_ON_INTERCEPTOR' && dist < 48.0) {
@@ -486,7 +519,7 @@ function stepPursue(
     aimX: target.x - basis.pDirX * 1.1,
     aimY: target.y - basis.pDirY * 1.1,
     desiredAngle: null,
-    speedMult: target.wantedLevel >= 3 ? 0.95 : 0.85,
+    speedMult: profile.pursuitSpeedMult,
     braking: false,
     handbraking: false,
     skidding: false,
@@ -505,6 +538,7 @@ function stepPursue(
  * @param dist - 距離
  * @param targetSpeed - プレイヤー速度
  * @param carLen - 車両長
+ * @param profile - 手配度プロファイル
  * @returns 操舵ステップ情報
  */
 function stepHeadOnIntercept(
@@ -515,6 +549,7 @@ function stepHeadOnIntercept(
   dist: number,
   targetSpeed: number,
   carLen: number,
+  profile: PoliceWantedProfile,
 ): TacticalPursuitStep {
   const closingSpeed = Math.max(10.0, Math.hypot(v.vx, v.vy) + targetSpeed);
   const tti = clamp(dist / closingSpeed, 0.08, 1.2);
@@ -531,7 +566,7 @@ function stepHeadOnIntercept(
     aimX: target.x + target.vx * tti * 0.78,
     aimY: target.y + target.vy * tti * 0.78,
     desiredAngle: null,
-    speedMult: target.wantedLevel >= 3 ? 0.98 : 0.9,
+    speedMult: profile.headOnSpeedMult,
     braking: false,
     handbraking: false,
     skidding: false,
@@ -585,27 +620,16 @@ function stepOvertakeClear(
 }
 
 /**
- * OVERTAKE_PASS ステート: 追越レーンを加速通過してプレイヤー前方へ抜ける。
- * @param ai - ドライバーAI情報
- * @param target - 対象プレイヤー
- * @param basis - プレイヤー基準ベクトル
- * @param m - 相対指標
- * @param dist - 距離
- * @param carWid - 車両幅
- * @param cutInLeadDist - カットイン先行距離
+ * OVERTAKE_PASS ステート: 追越レーンを加速通過してプレイヤー前方へ抜ける。並走位置に入ったら幅寄せへ分岐する。
+ * @param ctx - 戦術評価コンテキスト
  * @returns 操舵ステップ情報
  */
-function stepOvertakePass(
-  ai: NpcDriverAI,
-  target: PlayerEntity,
-  basis: ReturnType<typeof computePlayerBasis>,
-  m: PoliceRelativeMetrics,
-  dist: number,
-  carWid: number,
-  cutInLeadDist: number,
-): TacticalPursuitStep {
+function stepOvertakePass(ctx: TacticalContext): TacticalPursuitStep {
+  const { ai, target, basis, m, dist, carWid, cutInLeadDist } = ctx;
   if (ai.policeRole !== 'LEAD_CUTTER') {
     transitionTacticalState(ai, 'PURSUE');
+  } else if (shouldEnterSideSwipe(ctx)) {
+    transitionTacticalState(ai, 'SIDE_SWIPE_RAM');
   } else if (m.forwardDist >= cutInLeadDist) {
     transitionTacticalState(ai, 'CUT_IN_BLOCK');
   } else if (dist > 32.0) {
@@ -890,29 +914,34 @@ function stepFlankSeal(
 }
 
 /**
- * PIN_HOLD ステート: ブレーキロックと高質量アンカーにより物理拘束を維持する。
- * @param ai - ドライバーAI情報
- * @param target - 対象プレイヤー
- * @param dist - 距離
- * @param targetSpeed - プレイヤー速度
+ * PIN_HOLD ステート: ブレーキロックと高質量アンカーにより物理拘束を維持し、
+ * 停止維持が手配度別の降車遅延に達したら DISMOUNT_SURROUND へ移って降車させる。
+ * @param ctx - 戦術評価コンテキスト
+ * @param dt - 経過時間（秒）
  * @returns 操舵ステップ情報
  */
-function stepPinHold(ai: NpcDriverAI, target: PlayerEntity, dist: number, targetSpeed: number): TacticalPursuitStep {
+function stepPinHold(ctx: TacticalContext, dt: number): TacticalPursuitStep {
+  const { v, ai, target, dist, targetSpeed, curSpeed, profile } = ctx;
   if (dist > 12.0 && targetSpeed > 6.5) {
+    // 突破された: 追尾速度で PURSUE へ復帰する
     transitionTacticalState(ai, 'PURSUE');
+    return makeTacticalStep(target.x, target.y, profile.pursuitSpeedMult);
   }
-  return {
-    aimX: target.x,
-    aimY: target.y,
-    desiredAngle: null,
-    speedMult: dist > 5.5 ? 0.5 : 0,
-    braking: dist <= 5.5,
-    handbraking: dist <= 5.5,
-    skidding: false,
+  if (targetSpeed < 3.1 || curSpeed < 2.6) {
+    ai.policePinCountdown = (ai.policePinCountdown ?? 0) + dt;
+    if (ai.policePinCountdown >= profile.dismountDelaySec) {
+      transitionTacticalState(ai, 'DISMOUNT_SURROUND');
+      return stepDismountSurround(ctx);
+    }
+  }
+  // 距離に関わらずスロットルを切ってハンドブレーキで制動停止し、封鎖角を崩さないよう車体の向きを保持する
+  return makeTacticalStep(target.x, target.y, 0, {
+    desiredAngle: v.angle,
+    braking: true,
+    handbraking: true,
     anchorPinning: true,
-    reverseTurn: false,
     skipObstacleAvoidance: true,
-  };
+  });
 }
 
 /**
