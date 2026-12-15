@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compileCityBlocks } from '../src/map/compiler/BlockArchetypeBuilder';
 import type { CompileContext } from '../src/map/compiler/CompilerTypes';
 import { type BiomeId, type BlockArchetype, TileType, type TopologyAnchor } from '../src/map/MapTypes';
+import { makeCompileContext } from './helpers/compileContextFixture';
 
 /**
  * @param width マップの幅
@@ -9,26 +10,7 @@ import { type BiomeId, type BlockArchetype, TileType, type TopologyAnchor } from
  * @returns 公園タイルで初期化された街区コンパイル用マップ
  */
 function makeContext(width: number, height: number): CompileContext {
-  const size = width * height;
-  return {
-    width,
-    height,
-    tileSize: 4,
-    tiles: new Uint8Array(size).fill(TileType.PARK),
-    heights: new Uint8Array(size).fill(19),
-    baseElevations: new Uint8Array(size),
-    slopeTiles: new Uint8Array(size),
-    elevatedTiles: new Uint8Array(size),
-    elevatedHeights: new Uint8Array(size),
-    medianTiles: new Uint8Array(size),
-    sidewalkStyles: new Uint8Array(size),
-    biomes: new Uint8Array(size).fill(2),
-    crosswalks: new Uint8Array(size),
-    roadMask: new Uint8Array(size),
-    roadArrows: new Uint8Array(size),
-    stopLines: new Uint8Array(size),
-    tunnelBlockers: new Uint8Array(size),
-  };
+  return makeCompileContext(width, height, { tile: TileType.PARK, height: 19, biome: 2 });
 }
 
 /**

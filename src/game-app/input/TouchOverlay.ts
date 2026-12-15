@@ -15,9 +15,32 @@ const DOUBLE_TAP_WINDOW_MS = 300;
 const DEFAULT_TOUCH_MODE = 'plan_a' as const;
 const PLAN_E_MODE = 'plan_e' as const;
 const ZERO_TRANSLATE = 'translate(0px, 0px)';
+/** 案E乗車時のブレーキスティック基準位置（ボタン下端からの距離 px） */
+const BRAKE_CENTER_BOTTOM_OFFSET = 18;
 
 /** スマホ仮想コントローラの操作方式（A/Bテスト用） */
 export type TouchControlMode = 'plan_a' | 'plan_b' | 'plan_d' | 'plan_e';
+
+/** 有効なスマホ操作方式の一覧 */
+const TOUCH_CONTROL_MODES: readonly TouchControlMode[] = [DEFAULT_TOUCH_MODE, 'plan_b', 'plan_d', PLAN_E_MODE];
+
+/**
+ * 乗降ボタンの表示ラベル
+ * @param inVehicle 車両に乗車中なら true
+ * @returns 乗車中は降車、徒歩時は乗車のラベル
+ */
+function enterLabelFor(inVehicle: boolean): string {
+  return inVehicle ? '🚶 降車' : '🚗 乗車';
+}
+
+/**
+ * 後進トグルボタンの表示ラベル
+ * @param reverseActive 後進中なら true
+ * @returns 後進中は前進へ戻す、それ以外は後進のラベル
+ */
+function reverseLabelFor(reverseActive: boolean): string {
+  return reverseActive ? '⬆️ 前進' : '↩️ 後進';
+}
 
 /**
  * 保存値などからのスマホ操作方式の正規化
@@ -25,10 +48,7 @@ export type TouchControlMode = 'plan_a' | 'plan_b' | 'plan_d' | 'plan_e';
  * @returns 有効なスマホ操作方式（不正値は plan_a）
  */
 export function normalizeTouchControlMode(value: unknown): TouchControlMode {
-  if (value === DEFAULT_TOUCH_MODE || value === 'plan_b' || value === 'plan_d' || value === PLAN_E_MODE) {
-    return value;
-  }
-  return DEFAULT_TOUCH_MODE;
+  return TOUCH_CONTROL_MODES.find((mode) => mode === value) ?? DEFAULT_TOUCH_MODE;
 }
 
 /**
@@ -92,7 +112,6 @@ export class TouchOverlay {
     this.subJumpBtn = this.makeHoldBtn('🦘', 'touch-btn touch-btn-jump-sub', InputAction.JUMP_HANDBRAKE, 'jump-sub');
     // 案A/案E向け: 左スティック右下の乗降ボタン（右側と合わせて合計2個）
     this.enterSubBtn = this.makeTapBtn(
-      '🚗 乗車',
       'touch-btn touch-btn-enter touch-btn-enter-sub',
       InputAction.ENTER_EXIT,
       'enter-sub',
@@ -114,7 +133,7 @@ export class TouchOverlay {
     this.preventDoubleTapZoom(this.fireBtn);
     this.bindFireEvents();
 
-    this.enterBtn = this.makeTapBtn('🚗 乗車', 'touch-btn touch-btn-enter', InputAction.ENTER_EXIT, 'enter');
+    this.enterBtn = this.makeTapBtn('touch-btn touch-btn-enter', InputAction.ENTER_EXIT, 'enter');
 
     this.jumpBtn = document.createElement('button');
     this.jumpBtn.type = 'button';
@@ -123,7 +142,6 @@ export class TouchOverlay {
     this.jumpReverseHint = document.createElement('span');
     this.jumpReverseHint.className = 'touch-jump-reverse-hint';
     this.jumpReverseHint.textContent = '↩️ 後進';
-    this.jumpReverseHint.hidden = true;
     this.jumpLabel = document.createElement('span');
     this.jumpLabel.className = 'touch-btn-label';
     this.jumpKnob = document.createElement('div');
@@ -132,7 +150,7 @@ export class TouchOverlay {
     this.preventDoubleTapZoom(this.jumpBtn);
     this.bindJumpEvents();
 
-    this.reverseBtn = this.createBaseButton('↩️ 後進', `${LARGE_BTN_CLASS} touch-btn-reverse`, () => {
+    this.reverseBtn = this.createBaseButton(`${LARGE_BTN_CLASS} touch-btn-reverse`, () => {
       this.onReversePointerDown();
     });
     this.reverseBtn.dataset.action = 'reverse';
@@ -160,18 +178,16 @@ export class TouchOverlay {
 
   /**
    * 処理名: ベースボタン生成
-   * 処理概要: 共通のクラス・ラベル・ズーム抑止・押下コールバックを持つボタン要素を作成する。
+   * 処理概要: 共通のクラス・ズーム抑止・押下コールバックを持つボタン要素を作成する（ラベルは呼び出し側か refreshLayout で設定する）。
    * 実装理由: 各種タッチボタンの生成ロジックを共通化し重複を排除するため。
-   * @param label ボタン表示ラベル
    * @param cls CSSクラス名
    * @param onPointerDown pointerdown時に実行するコールバック
    * @returns 生成されたボタン要素
    */
-  private createBaseButton(label: string, cls: string, onPointerDown: () => void): HTMLButtonElement {
+  private createBaseButton(cls: string, onPointerDown: () => void): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = cls;
-    btn.textContent = label;
     this.preventDoubleTapZoom(btn);
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -191,7 +207,8 @@ export class TouchOverlay {
    * @returns 生成されたボタン要素
    */
   private makeHoldBtn(label: string, cls: string, action: InputAction, actionKey: string): HTMLButtonElement {
-    const btn = this.createBaseButton(label, cls, () => this.input.setTouchAction(action, true));
+    const btn = this.createBaseButton(cls, () => this.input.setTouchAction(action, true));
+    btn.textContent = label;
     btn.dataset.action = actionKey;
     /**
      * 処理名: ホールド解除ハンドラ
@@ -209,15 +226,14 @@ export class TouchOverlay {
   /**
    * 処理名: タップボタン生成
    * 処理概要: 押下時にワンショットアクションを発火するボタンを生成する。
-   * 実装理由: 乗降など1回押すごとにトリガーしたい操作に対応するため。
-   * @param label ボタン表示ラベル
+   * 実装理由: 乗降など1回押すごとにトリガーしたい操作に対応するため（ラベルは refreshLayout で乗車状態に応じて設定する）。
    * @param cls CSSクラス名
    * @param action 紐付ける入力アクション
    * @param actionKey data-action 属性値
    * @returns 生成されたボタン要素
    */
-  private makeTapBtn(label: string, cls: string, action: InputAction, actionKey: string): HTMLButtonElement {
-    const btn = this.createBaseButton(label, cls, () => this.input.triggerOneShotAction(action));
+  private makeTapBtn(cls: string, action: InputAction, actionKey: string): HTMLButtonElement {
+    const btn = this.createBaseButton(cls, () => this.input.triggerOneShotAction(action));
     btn.dataset.action = actionKey;
     return btn;
   }
@@ -414,7 +430,7 @@ export class TouchOverlay {
     const rect = this.jumpBtn.getBoundingClientRect();
     this.jumpCenterX = rect.left + rect.width / 2;
     // 案E乗車時はブレーキ側（下側）をスティック初期位置基準とする
-    this.jumpCenterY = rect.height > 0 ? rect.bottom - 18 : rect.top + rect.height / 2;
+    this.jumpCenterY = rect.height > 0 ? rect.bottom - BRAKE_CENTER_BOTTOM_OFFSET : rect.top;
     this.updateBrakeStick(e.clientX, e.clientY);
   }
 
@@ -628,9 +644,7 @@ export class TouchOverlay {
     this.resetBrakeStick();
     this.reverseActive = false;
     this.input.clearAll();
-    if (this.inVehicle) {
-      this.inVehicle = false;
-    }
+    this.inVehicle = false;
     this.refreshLayout();
   }
 
@@ -651,7 +665,7 @@ export class TouchOverlay {
     this.root.classList.toggle('is-plan-e', isPlanE);
     this.root.classList.toggle('is-in-vehicle', inVehicle);
 
-    const enterLabel = inVehicle ? '🚶 降車' : '🚗 乗車';
+    const enterLabel = enterLabelFor(inVehicle);
     this.enterBtn.textContent = enterLabel;
     this.enterSubBtn.textContent = enterLabel;
     this.enterSubBtn.hidden = !(isPlanA || isPlanE);
@@ -667,7 +681,7 @@ export class TouchOverlay {
 
     this.reverseBtn.hidden = (isPlanA && !inVehicle) || isPlanE;
     this.subJumpBtn.hidden = !(this.controlMode === 'plan_d' && !inVehicle);
-    this.reverseBtn.textContent = this.reverseActive ? '⬆️ 前進' : '↩️ 後進';
+    this.reverseBtn.textContent = reverseLabelFor(this.reverseActive);
     this.reverseBtn.classList.toggle('is-active', this.reverseActive);
   }
 }

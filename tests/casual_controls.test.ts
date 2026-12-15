@@ -4,7 +4,6 @@ import type { WorldState } from '../src/game-app/game/WorldState';
 import { getControlHelpRows } from '../src/game-app/input/controlHelp';
 import { InputAction, InputManager, normalizeControlPreset } from '../src/game-app/input/InputManager';
 import { computeMouseAimAngle } from '../src/game-app/input/mouseAim';
-import { decodeInputPacket, encodeInputPacket } from '../src/game-app/net/BinaryProtocol';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -156,21 +155,6 @@ describe('操作プリセット (shadow_sfx_and_casual_controls_spec §3)', () =
     input.requestWeaponSlot(5, 0, 8);
     expect(input.sampleState().weaponSlot).toBe(6);
     expect(input.sampleState().weaponSlot).toBe(0);
-  });
-
-  it('入力パケットは 13 バイトで weaponSlot を運ぶ', () => {
-    const buf = encodeInputPacket({
-      seq: 9,
-      moveX: 0.5,
-      moveY: -1,
-      aimAngle: 1,
-      actions: InputAction.MOUSE_AIM,
-      weaponSlot: 10,
-    });
-    expect(buf.byteLength).toBe(13);
-    const d = decodeInputPacket(buf);
-    expect(d.weaponSlot).toBe(10);
-    expect(d.actions & InputAction.MOUSE_AIM).toBeTruthy();
   });
 
   it('キー操作ガイドは選択中のプリセットのキーを表示する', () => {

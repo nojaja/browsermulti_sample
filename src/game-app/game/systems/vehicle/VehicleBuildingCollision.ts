@@ -17,6 +17,29 @@ function clampAxisWithVelocity(pos: number, vel: number, min: number, max: numbe
 }
 
 /**
+ * [lo, hi) の範囲で ref.x が minX 以上となる先頭インデックスを二分探索する（再帰の深さは log2(件数) 程度）。
+ * ループではなく再帰にしているのは、範囲の縮め方を誤ったときに無限ループで止まらず、
+ * 呼び出しの深さの上限で即座に失敗させるため（LaneDriving の findVehicleLowerBoundX と同じ方針）。
+ * @param sortedActors X座標昇順のアクター配列
+ * @param minX 探索下限X座標
+ * @param lo 探索範囲の先頭（含む）
+ * @param hi 探索範囲の末尾（含まない）
+ * @returns minX 以上の先頭インデックス
+ */
+function actorLowerBoundXInRange(
+  sortedActors: ReadonlyArray<{ ref: { x: number; y: number } }>,
+  minX: number,
+  lo: number,
+  hi: number,
+): number {
+  if (lo >= hi) return lo;
+  const mid = (lo + hi) >>> 1;
+  return sortedActors[mid].ref.x < minX
+    ? actorLowerBoundXInRange(sortedActors, minX, mid + 1, hi)
+    : actorLowerBoundXInRange(sortedActors, minX, lo, mid);
+}
+
+/**
  * 車両対建物（タイル・ポリゴン）の SAT 衝突解決、アクター車外押し出し、プレイ可能境界クランプを担当する。
  */
 export class VehicleBuildingCollider {
@@ -99,14 +122,7 @@ export class VehicleBuildingCollider {
    * @returns minX 以上の先頭インデックス
    */
   private findActorLowerBoundX(sortedActors: ReadonlyArray<{ ref: { x: number; y: number } }>, minX: number): number {
-    let lo = 0;
-    let hi = sortedActors.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (sortedActors[mid].ref.x < minX) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
+    return actorLowerBoundXInRange(sortedActors, minX, 0, sortedActors.length);
   }
 
   /**

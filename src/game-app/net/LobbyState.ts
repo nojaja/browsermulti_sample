@@ -83,6 +83,13 @@ export function applyGuestProfileUpdate(
 }
 
 /**
+ * ゲスト参加可否の判定結果。拒否時は必ず理由（reason）を持つ。
+ */
+export type GuestJoinCheck =
+  | { allowed: true; asSpectator: boolean; reason?: undefined }
+  | { allowed: false; asSpectator: false; reason: string };
+
+/**
  * 処理名: ゲスト参加可否判定
  * 処理概要: 試合進行中フラグ・途中参加許可・現在人数と最大ゲスト数から参加可否と観戦扱いを判定する。
  * 実装理由: 定員超過や途中参加設定に応じた入室ルールを純粋関数として明確化するため。
@@ -97,7 +104,7 @@ export function canAcceptGuestJoin(
   maxGuests: number,
   matchInProgress: boolean,
   allowMidGameJoin = false,
-): { allowed: boolean; asSpectator: boolean; reason?: string } {
+): GuestJoinCheck {
   if (matchInProgress) {
     if (allowMidGameJoin && activePlayerGuestCount < maxGuests) {
       return { allowed: true, asSpectator: false };

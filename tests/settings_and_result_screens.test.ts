@@ -1,20 +1,20 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../src/domain/vfx/nightTuning';
+import type { GameSettings } from '../src/game-app/app/StorageService';
 import {
   buildKeyControlsHelpHtml,
   buildMaxGuestOptionsHtml,
   buildSettingsHtml,
   buildStartTimeOptionsHtml,
   copyWithFeedback,
+  type ResultScreenContext,
   renderCreditsScreen,
   renderResultScreen,
   renderSettingsScreen,
-  type ResultScreenContext,
   type SettingsScreenContext,
   selectedAttr,
 } from '../src/game-app/app/screens/SettingsAndResultScreens';
-import type { GameSettings } from '../src/game-app/app/StorageService';
 import { START_TIME_LABELS, START_TIME_OPTIONS } from '../src/game-app/net/LobbyState';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
@@ -213,6 +213,10 @@ describe('SettingsAndResultScreens 単体テスト', () => {
       expect(pcHtml).toContain('⌨ キー操作ガイド');
       expect(pcHtml).toContain('🎒 マップ設置アイテム');
       expect(pcHtml).toContain('<img src=');
+      // 操作行・アイテム行は区切り文字なしで連結される
+      expect(pcHtml).not.toContain(MUTANT_MARKER);
+      expect(pcHtml).toContain('</span></div><div class="controls-help-item">');
+      expect(pcHtml).toContain('</div></div></div><div class="controls-help-pickup">');
 
       Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 2 });
       const touchHtml = buildKeyControlsHelpHtml('casual', 'plan_b');
@@ -296,6 +300,39 @@ describe('SettingsAndResultScreens 単体テスト', () => {
       expect(execSpy).toHaveBeenCalledWith('copy');
       expect(btn.textContent).toBe('✅ コピー済み');
     });
+
+    it('clipboard 未対応かつ inputEl なしの場合はコピーできないためラベルを変更しない', async () => {
+      vi.useFakeTimers();
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      const execSpy = vi.fn().mockReturnValue(true);
+      Object.defineProperty(document, 'execCommand', { configurable: true, value: execSpy });
+
+      const btn = document.createElement('button');
+      btn.textContent = '招待URLコピー';
+
+      await copyWithFeedback('https://example.com/?room=1', btn);
+
+      expect(execSpy).not.toHaveBeenCalled();
+      expect(btn.textContent).toBe('招待URLコピー');
+      vi.advanceTimersByTime(1500);
+      expect(btn.textContent).toBe('招待URLコピー');
+    });
+
+    it('execCommand(copy) が false を返した場合はコピー済み表示にしない', async () => {
+      vi.useFakeTimers();
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {} });
+      const execSpy = vi.fn().mockReturnValue(false);
+      Object.defineProperty(document, 'execCommand', { configurable: true, value: execSpy });
+
+      const btn = document.createElement('button');
+      btn.textContent = 'コピー';
+      const input = document.createElement('input');
+
+      await copyWithFeedback('ABC', btn, input);
+
+      expect(execSpy).toHaveBeenCalledWith('copy');
+      expect(btn.textContent).toBe('コピー');
+    });
   });
 
   describe('renderCreditsScreen', () => {
@@ -331,6 +368,7 @@ describe('SettingsAndResultScreens 単体テスト', () => {
         return overlay;
       }, onBack);
 
+      expect(fetch).toHaveBeenCalledWith('./assets/assets_manifest.csv');
       expect(overlay.textContent).toContain('TestBGM');
       expect(overlay.textContent).toContain('TestSE');
       expect(overlay.textContent).toContain('CC0');
@@ -343,41 +381,51 @@ describe('SettingsAndResultScreens 単体テスト', () => {
   });
 
   describe('buildSettingsHtml / renderSettingsScreen', () => {
-    it.each<[GameSettings['quality'], GameSettings['controlPreset'], GameSettings['touchControlMode'], GameSettings['cameraMode']]>([
+    it.each<
+      [
+        GameSettings['quality'],
+        GameSettings['controlPreset'],
+        GameSettings['touchControlMode'],
+        GameSettings['cameraMode'],
+      ]
+    >([
       ['low', 'type1', 'plan_a', 'classic'],
       ['medium', 'casual', 'plan_b', 'aerial'],
       ['high', 'type1', 'plan_d', 'classic'],
       ['low', 'casual', 'plan_e', 'aerial'],
-    ])('buildSettingsHtml は %s / %s / %s / %s を正しく選択表示する', (quality, controlPreset, touchControlMode, cameraMode) => {
-      const wrap = document.createElement('div');
-      wrap.innerHTML = buildSettingsHtml(
-        makeUserSettings({
-          quality,
-          controlPreset,
-          touchControlMode,
-          cameraMode,
-          masterVolume: 0.75,
-          bgmVolume: 0.5,
-          seVolume: 0.25,
-        }),
-      );
-      /**
-       * 指定セレクト要素の選択済み option value 一覧を返す。
-       * @param sel セレクタ
-       * @returns value 配列
-       */
-      const selectedOf = (sel: string) =>
-        Array.from(wrap.querySelectorAll(`${sel} option`))
-          .filter((o) => o.hasAttribute('selected'))
-          .map((o) => (o as HTMLOptionElement).value);
-      expect(selectedOf('#sel-qual')).toEqual([quality]);
-      expect(selectedOf('#sel-ctrl')).toEqual([controlPreset]);
-      expect(selectedOf('#sel-touch')).toEqual([touchControlMode]);
-      expect(selectedOf('#sel-cam')).toEqual([cameraMode]);
-      expect(wrap.querySelector('#lbl-master-vol')?.textContent).toBe('マスター音量 (75%)');
-      expect(wrap.querySelector('#lbl-bgm-vol')?.textContent).toBe('BGM / ラジオ音量 (50%)');
-      expect(wrap.querySelector('#lbl-se-vol')?.textContent).toBe('SE（効果音）音量 (25%)');
-    });
+    ])(
+      'buildSettingsHtml は %s / %s / %s / %s を正しく選択表示する',
+      (quality, controlPreset, touchControlMode, cameraMode) => {
+        const wrap = document.createElement('div');
+        wrap.innerHTML = buildSettingsHtml(
+          makeUserSettings({
+            quality,
+            controlPreset,
+            touchControlMode,
+            cameraMode,
+            masterVolume: 0.75,
+            bgmVolume: 0.5,
+            seVolume: 0.25,
+          }),
+        );
+        /**
+         * 指定セレクト要素の選択済み option value 一覧を返す。
+         * @param sel セレクタ
+         * @returns value 配列
+         */
+        const selectedOf = (sel: string) =>
+          Array.from(wrap.querySelectorAll(`${sel} option`))
+            .filter((o) => o.hasAttribute('selected'))
+            .map((o) => (o as HTMLOptionElement).value);
+        expect(selectedOf('#sel-qual')).toEqual([quality]);
+        expect(selectedOf('#sel-ctrl')).toEqual([controlPreset]);
+        expect(selectedOf('#sel-touch')).toEqual([touchControlMode]);
+        expect(selectedOf('#sel-cam')).toEqual([cameraMode]);
+        expect(wrap.querySelector('#lbl-master-vol')?.textContent).toBe('マスター音量 (75%)');
+        expect(wrap.querySelector('#lbl-bgm-vol')?.textContent).toBe('BGM / ラジオ音量 (50%)');
+        expect(wrap.querySelector('#lbl-se-vol')?.textContent).toBe('SE（効果音）音量 (25%)');
+      },
+    );
 
     it('renderSettingsScreen は音量・夜調整・セレクト変更を即時保存し、保存ボタンで戻る先を呼ぶ', () => {
       const customNight: NightTuning = { ...DEFAULT_NIGHT_TUNING, ambient: 1.2 };
@@ -451,7 +499,14 @@ describe('SettingsAndResultScreens 単体テスト', () => {
       vi.useFakeTimers();
       const openSend = vi.fn();
       const closedSend = vi.fn();
-      const matchCfg = { mapId: 'shibuya', mode: 'points', timeLimitSec: 180, copsEnabled: true, maxWantedLevel: 3, targetValue: 10000 } as const;
+      const matchCfg = {
+        mapId: 'shibuya',
+        mode: 'points',
+        timeLimitSec: 180,
+        copsEnabled: true,
+        maxWantedLevel: 3,
+        targetValue: 10000,
+      } as const;
       const {
         ctx,
         getOverlay,
@@ -508,17 +563,27 @@ describe('SettingsAndResultScreens 単体テスト', () => {
 
     it('ソロ時は再戦設定がなければロビー画面へ戻り、終了時にホスト通知を送らない', () => {
       const openSend = vi.fn();
-      const { ctx, getOverlay, clearResultAutoTimer, showLobbyScreen, showTitleScreen, startMatchAsHost } =
-        makeResultContext({
-          isGuest: false,
-          isMultiplayerHost: false,
-          lastMatchConfig: null,
-          activeMatchConfig: null,
-          hostSessions: [{ session: { eventChannel: { readyState: 'open', send: openSend } } as never }],
-        });
+      const {
+        ctx,
+        getOverlay,
+        clearResultAutoTimer,
+        showLobbyScreen,
+        showTitleScreen,
+        startMatchAsHost,
+        recordMatchResult,
+      } = makeResultContext({
+        isGuest: false,
+        isMultiplayerHost: false,
+        lastMatchConfig: null,
+        activeMatchConfig: null,
+        hostSessions: [{ session: { eventChannel: { readyState: 'open', send: openSend } } as never }],
+      });
 
       renderResultScreen(ctx);
       const ov = getOverlay();
+
+      expect(recordMatchResult).toHaveBeenCalledTimes(1);
+      expect(recordMatchResult).toHaveBeenCalledWith(ctx.world.map.id, 1500, 3);
 
       (ov.querySelector('#btn-again') as HTMLButtonElement).click();
       expect(clearResultAutoTimer).toHaveBeenCalled();

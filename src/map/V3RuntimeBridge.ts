@@ -59,11 +59,11 @@ export interface AbstractLoopNpc {
  */
 export class RegionStreamManager {
   private readonly maxCachedRegions: number;
-  private readonly regionLru = new Map<string, number>();
+  /** 最近使った順（挿入順）に並ぶリージョンキー。先頭が最も古い */
+  private readonly regionLru = new Set<string>();
   private readonly summaries = new Map<string, ChunkSummary>();
   private playerCx = 0;
   private playerCy = 0;
-  private tickCounter = 0;
 
   /**
    * @param options キャッシュするリージョン数の上限（1 以上）
@@ -84,7 +84,6 @@ export class RegionStreamManager {
   updatePlayerPosition(worldX: number, worldY: number): void {
     this.playerCx = Math.floor(worldX / CHUNK_METERS);
     this.playerCy = Math.floor(worldY / CHUNK_METERS);
-    this.tickCounter++;
 
     for (let dy = -2; dy <= 2; dy++) {
       for (let dx = -2; dx <= 2; dx++) {
@@ -99,20 +98,17 @@ export class RegionStreamManager {
   }
 
   /**
-   * リージョンを最近使ったものとして記録し、上限を超えた古いリージョンを捨てる
+   * リージョンを最近使ったものとして末尾へ移し、上限を超えたら最も古いリージョンを 1 つ捨てる
+   *
+   * 1 回の呼び出しで増えるのは高々 1 件のため、追い出しも 1 件で上限内に収まる（ループ不要）。
    * @param key リージョンキー（"rx_ry"）
    */
   private touchRegion(key: string): void {
-    if (this.regionLru.has(key)) {
-      this.regionLru.delete(key);
-    }
-    this.regionLru.set(key, this.tickCounter);
-    while (this.regionLru.size > this.maxCachedRegions) {
-      const oldestKey = this.regionLru.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.regionLru.delete(oldestKey);
-      }
-    }
+    this.regionLru.delete(key);
+    this.regionLru.add(key);
+    if (this.regionLru.size <= this.maxCachedRegions) return;
+    const [oldestKey] = this.regionLru;
+    this.regionLru.delete(oldestKey);
   }
 
   /**
@@ -133,7 +129,7 @@ export class RegionStreamManager {
    * @returns キャッシュ中のリージョンキー（古い順）
    */
   getLoadedRegionKeys(): string[] {
-    return Array.from(this.regionLru.keys());
+    return Array.from(this.regionLru);
   }
 
   /**
@@ -1006,7 +1002,7 @@ function computePolygonAabb(poly: ReadonlyArray<readonly [number, number]>): {
  * @param poly 多角形頂点列
  * @returns 重心座標
  */
-function computePolygonCentroid(poly: ReadonlyArray<readonly [number, number]>): { cx: number; cy: number } {
+export function computePolygonCentroid(poly: ReadonlyArray<readonly [number, number]>): { cx: number; cy: number } {
   let sx = 0;
   let sy = 0;
   for (const [px, py] of poly) {
@@ -1050,7 +1046,11 @@ function forEachTileInBounds(
  * @param poly 多角形頂点列
  * @param ts 1 タイルのメートル数
  */
-function markPolygonTiles(cityMap: CityMapData, poly: ReadonlyArray<readonly [number, number]>, ts: number): void {
+export function markPolygonTiles(
+  cityMap: CityMapData,
+  poly: ReadonlyArray<readonly [number, number]>,
+  ts: number,
+): void {
   const bounds = computePolygonAabb(poly);
   forEachTileInBounds(cityMap, bounds, ts, (tx, ty) => {
     const x0 = tx * ts;
@@ -1107,7 +1107,7 @@ function resolveBuildingCollisionPolygon(b: {
  * @param b.footprintPolygon 台形・多角形クリップ時の平面多角形
  * @returns 当たり判定ボックス配列
  */
-function buildBuildingCollisionBoxes(b: {
+export function buildBuildingCollisionBoxes(b: {
   x: number;
   y: number;
   w: number;
@@ -1142,7 +1142,13 @@ function buildBuildingCollisionBoxes(b: {
  * @param ts 1 タイルのメートル数
  * @param allowRail 駅ビル壁など RAIL タイル上の建物ボックス有効化を許可するか
  */
-function markBuildingTileAtWorld(cityMap: CityMapData, wx: number, wy: number, ts: number, allowRail = false): void {
+export function markBuildingTileAtWorld(
+  cityMap: CityMapData,
+  wx: number,
+  wy: number,
+  ts: number,
+  allowRail = false,
+): void {
   const tx = Math.max(0, Math.min(cityMap.width - 1, Math.floor(wx / ts)));
   const ty = Math.max(0, Math.min(cityMap.height - 1, Math.floor(wy / ts)));
   const idx = ty * cityMap.width + tx;
@@ -1159,7 +1165,7 @@ function markBuildingTileAtWorld(cityMap: CityMapData, wx: number, wy: number, t
  * @param project マッププロジェクト
  * @param ts 1 タイルのメートル数
  */
-function applyBlockCollisions(cityMap: CityMapData, project: MapProject, ts: number): void {
+export function applyBlockCollisions(cityMap: CityMapData, project: MapProject, ts: number): void {
   for (let i = 0; i < cityMap.tiles.length; i++) {
     if (cityMap.tiles[i] === TileType.BUILDING) cityMap.tiles[i] = TileType.PARK;
   }
@@ -1236,7 +1242,7 @@ function isTileAxisInside(
  * @param ts 1 タイルのメートル数
  * @param tileType 設定するタイル種別
  */
-function markRectTiles(
+export function markRectTiles(
   cityMap: CityMapData,
   cx: number,
   cy: number,
@@ -1288,7 +1294,7 @@ function markBuildingTile(cityMap: CityMapData, idx: number): void {
  * @param project マッププロジェクト
  * @param ts 1 タイルのメートル数
  */
-function applyWorldObjects(cityMap: CityMapData, project: MapProject, ts: number): void {
+export function applyWorldObjects(cityMap: CityMapData, project: MapProject, ts: number): void {
   // ゲーム本体では自動生成を行わず、project.objects に手動配置されたオブジェクトのみを反映する
   cityMap.pickupSpawns = [];
   cityMap.trafficLightZones = [];
@@ -1408,7 +1414,7 @@ function hitsAnyBuildingBox(
  * @param ty タイル Y 座標
  * @returns スポーンに適していれば true
  */
-function isSafeSpawnTile(cityMap: CityMapData, tx: number, ty: number): boolean {
+export function isSafeSpawnTile(cityMap: CityMapData, tx: number, ty: number): boolean {
   if (tx < 1 || ty < 1 || tx >= cityMap.width - 1 || ty >= cityMap.height - 1) return false;
   const wx = (tx + 0.5) * cityMap.tileSize;
   const wy = (ty + 0.5) * cityMap.tileSize;
@@ -1431,14 +1437,14 @@ function isSafeSpawnTile(cityMap: CityMapData, tx: number, ty: number): boolean 
  * @param project マッププロジェクト
  * @param ts 1 タイルのメートル数
  */
-function ensureSpawnPoints(cityMap: CityMapData, project: MapProject, ts: number): void {
+export function ensureSpawnPoints(cityMap: CityMapData, project: MapProject, ts: number): void {
   cityMap.spawnPoints = cityMap.spawnPoints.filter((sp) =>
     isSafeSpawnTile(cityMap, Math.floor(sp.x / ts), Math.floor(sp.y / ts)),
   );
   // まずノード座標の周辺（道路・交差点）から安全なスポーン地点を探索（最大6人対戦向けに最低6か所確保）
   if (cityMap.spawnPoints.length < 6) addNodeSpawnPoints(cityMap, project, ts);
-  // 8か所未満または全スポーン地点が狭域に偏っている場合、四隅寄りの遠方地点を補う
-  if (cityMap.spawnPoints.length < 8) addGridSpawnPoints(cityMap, ts);
+  // 8か所未満なら四隅寄りの遠方地点を補う（不足数の判定は addGridSpawnPoints 側で行う）
+  addGridSpawnPoints(cityMap, ts);
 }
 
 /**
@@ -1494,12 +1500,15 @@ function collectSafeSpawnCandidates(cityMap: CityMapData, ts: number): Array<{ x
 
 /**
  * 既存スポーン地点から最も遠い安全なタイル（四隅寄り）を合計 8 か所になるまで追加する
+ *
+ * 追加数を先に確定させた回数固定ループにし、候補が尽きても必ず終了するようにしている。
  * @param cityMap コンパイル済みマップ
  * @param ts 1 タイルのメートル数
  */
 function addGridSpawnPoints(cityMap: CityMapData, ts: number): void {
   const candidates = collectSafeSpawnCandidates(cityMap, ts);
-  while (cityMap.spawnPoints.length < 8 && candidates.length > 0) {
+  const slots = Math.min(8 - cityMap.spawnPoints.length, candidates.length);
+  for (let n = 0; n < slots; n++) {
     let bestIdx = 0;
     let bestMinDist = -1;
     for (let i = 0; i < candidates.length; i++) {

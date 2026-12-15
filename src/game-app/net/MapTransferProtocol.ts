@@ -10,11 +10,7 @@ export type MapTransferResult = { waitLobby: false; data: Uint8Array } | { waitL
  * @returns Base64 文字列
  */
 function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
 }
 
 /**
@@ -23,12 +19,20 @@ function bytesToBase64(bytes: Uint8Array): string {
  * @returns バイト配列
  */
 function base64ToBytes(b64: string): Uint8Array {
-  const binary = atob(b64);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    out[i] = binary.charCodeAt(i);
+  return Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+}
+
+/**
+ * 総バイト数を送信チャンクの [開始, 終了) 範囲へ分割する（空データでも空チャンクを1件返す）
+ * @param totalBytes 総バイト数
+ * @returns 送信順のバイト範囲配列
+ */
+function splitChunkRanges(totalBytes: number): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  for (let start = 0; start < totalBytes; start += MAP_TRANSFER_CHUNK_BYTES) {
+    ranges.push([start, Math.min(totalBytes, start + MAP_TRANSFER_CHUNK_BYTES)]);
   }
-  return out;
+  return ranges.length > 0 ? ranges : [[0, 0]];
 }
 
 /**
@@ -39,7 +43,8 @@ function base64ToBytes(b64: string): Uint8Array {
  */
 export function encodeMapTransferMessages(mapId: string, tarGzBytes: Uint8Array): string[] {
   const totalBytes = tarGzBytes.byteLength;
-  const totalChunks = Math.max(1, Math.ceil(totalBytes / MAP_TRANSFER_CHUNK_BYTES));
+  const ranges = splitChunkRanges(totalBytes);
+  const totalChunks = ranges.length;
   const messages: string[] = [
     JSON.stringify({
       type: 'map_transfer_start',
@@ -49,9 +54,7 @@ export function encodeMapTransferMessages(mapId: string, tarGzBytes: Uint8Array)
     }),
   ];
 
-  for (let index = 0; index < totalChunks; index++) {
-    const start = index * MAP_TRANSFER_CHUNK_BYTES;
-    const end = Math.min(totalBytes, start + MAP_TRANSFER_CHUNK_BYTES);
+  ranges.forEach(([start, end], index) => {
     messages.push(
       JSON.stringify({
         type: 'map_transfer_chunk',
@@ -60,7 +63,7 @@ export function encodeMapTransferMessages(mapId: string, tarGzBytes: Uint8Array)
         dataBase64: bytesToBase64(tarGzBytes.subarray(start, end)),
       }),
     );
-  }
+  });
 
   messages.push(
     JSON.stringify({
@@ -89,6 +92,14 @@ export class MapTransferReceiver {
   private readonly pending = new Map<string, PendingTransfer>();
 
   /**
+   * 応答待ちの転送要求数（完了・タイムアウト・キャンセルした要求は含まない）
+   * @returns 待機中の要求数
+   */
+  get pendingCount(): number {
+    return this.pending.size;
+  }
+
+  /**
    * ホストへ `map_request` を送信し、tar.gz 配布完了またはロビー待機通知まで待機する
    * @param mapId 要求するマップ ID
    * @param sendFn JSON メッセージ送信関数
@@ -96,11 +107,7 @@ export class MapTransferReceiver {
    * @returns 転送結果（バイナリまたはロビー待機通知）
    */
   waitForMap(mapId: string, sendFn: (json: string) => void, timeoutMs = 30000): Promise<MapTransferResult> {
-    const existing = this.pending.get(mapId);
-    if (existing) {
-      clearTimeout(existing.timer);
-      this.pending.delete(mapId);
-    }
+    this.release(mapId);
 
     return new Promise<MapTransferResult>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -162,8 +169,7 @@ export class MapTransferReceiver {
    * @param msg 受信メッセージ
    */
   private finishWithWaitLobby(mapId: string, state: PendingTransfer, msg: Record<string, unknown>): void {
-    clearTimeout(state.timer);
-    this.pending.delete(mapId);
+    this.release(mapId);
     state.resolve({
       waitLobby: true,
       reason: typeof msg.reason === 'string' ? msg.reason : 'match_in_progress',
@@ -190,7 +196,8 @@ export class MapTransferReceiver {
   private handleTransferChunk(state: PendingTransfer, msg: Record<string, unknown>): void {
     const idx = Number(msg.index ?? -1);
     const b64 = typeof msg.dataBase64 === 'string' ? msg.dataBase64 : '';
-    if (idx >= 0 && idx < state.totalChunks && state.chunks[idx] === null) {
+    // chunks は totalChunks 長の null 埋め配列なので、範囲外・非整数・受信済みの index はここで除外される
+    if (state.chunks[idx] === null) {
       state.chunks[idx] = base64ToBytes(b64);
       state.receivedCount++;
     }
@@ -202,8 +209,7 @@ export class MapTransferReceiver {
    * @param state 進行中転送状態
    */
   private finishTransfer(mapId: string, state: PendingTransfer): void {
-    clearTimeout(state.timer);
-    this.pending.delete(mapId);
+    this.release(mapId);
     if (state.receivedCount < state.totalChunks) {
       state.reject(new Error(`Incomplete map transfer for "${mapId}"`));
       return;
@@ -216,6 +222,17 @@ export class MapTransferReceiver {
       offset += chunk.byteLength;
     }
     state.resolve({ waitLobby: false, data: assembled });
+  }
+
+  /**
+   * 進行中転送のタイマーを止めて待機一覧から外す（未登録なら何もしない）
+   * @param mapId マップ ID
+   */
+  private release(mapId: string): void {
+    const state = this.pending.get(mapId);
+    if (!state) return;
+    clearTimeout(state.timer);
+    this.pending.delete(mapId);
   }
 
   /**

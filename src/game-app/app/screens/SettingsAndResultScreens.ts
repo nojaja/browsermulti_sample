@@ -50,7 +50,35 @@ export function buildStartTimeOptionsHtml(initial: StartTimeSetting): string {
 }
 
 /**
- * クリップボードコピーとボタンフィードバック表示
+ * Clipboard API でテキストをコピーする。API 未対応時は呼び出さずに false を返す。
+ * @param text コピーする文字列
+ * @returns コピーに成功した場合 true
+ */
+async function copyViaClipboardApi(text: string): Promise<boolean> {
+  const clipboard = navigator.clipboard;
+  if (typeof clipboard?.writeText !== 'function') return false;
+  return clipboard.writeText(text).then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * 入力要素を選択して execCommand('copy') でコピーする（Clipboard API が使えない環境向けフォールバック）。
+ * @param inputEl 選択対象の入力要素（未指定ならコピーしない）
+ * @returns コピーに成功した場合 true
+ */
+function copyViaSelection(inputEl?: HTMLInputElement | HTMLTextAreaElement): boolean {
+  if (!inputEl) return false;
+  inputEl.focus();
+  inputEl.select();
+  return document.execCommand('copy');
+}
+
+/**
+ * クリップボードコピーとボタンフィードバック表示。
+ * Clipboard API を優先し、未対応・失敗時は inputEl 選択による execCommand へフォールバックする。
+ * いずれの手段でもコピーできなかった場合はラベルを「コピー済み」にしない。
  * @param text コピーする文字列
  * @param button フィードバック表示先ボタン
  * @param inputEl フォールバック選択用入力要素
@@ -61,22 +89,9 @@ export async function copyWithFeedback(
   inputEl?: HTMLInputElement | HTMLTextAreaElement,
 ): Promise<void> {
   const prevLabel = button.textContent ?? 'コピー';
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-    } else if (inputEl) {
-      inputEl.focus();
-      inputEl.select();
-      document.execCommand('copy');
-    }
+  const copied = (await copyViaClipboardApi(text)) || copyViaSelection(inputEl);
+  if (copied) {
     button.textContent = '✅ コピー済み';
-  } catch {
-    if (inputEl) {
-      inputEl.focus();
-      inputEl.select();
-      document.execCommand('copy');
-      button.textContent = '✅ コピー済み';
-    }
   }
   window.setTimeout(() => {
     button.textContent = prevLabel;

@@ -12,6 +12,7 @@ import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '
 import { FloatingScorePool } from '../src/game-app/ui/FloatingScorePool';
 import { resolveHotbarHud } from '../src/game-app/ui/ScoreHudController';
 import { WorldHudRenderer } from '../src/game-app/ui/WorldHudRenderer';
+import { createRect, dispatchPointer } from './helpers/touchPointerFixture';
 
 const SUB_JUMP_SELECTOR = '.touch-btn-jump-sub';
 const FIRE_BTN_SELECTOR = '.touch-btn-fire';
@@ -25,62 +26,6 @@ interface GameAppSettingsTestAccess {
   storage: StorageService;
   showSettingsScreen(onBack?: () => void): void;
   bindMouseInput(canvas: HTMLCanvasElement): void;
-}
-
-/**
- * テスト用のモック DOMRect を生成する。
- * @param left 左端 X
- * @param top 上端 Y
- * @param width 幅
- * @param height 高さ
- * @returns モック DOMRect
- */
-function createRect(left: number, top: number, width: number, height: number): DOMRect {
-  return {
-    left,
-    top,
-    width,
-    height,
-    right: left + width,
-    bottom: top + height,
-    x: left,
-    y: top,
-    /**
-     * DOMRect の JSON シリアライズモック。
-     * @returns 空オブジェクト
-     */
-    toJSON: () => ({}),
-  } as DOMRect;
-}
-
-/**
- * ポインタイベントを生成して対象要素へディスパッチする。
- * @param el 対象要素
- * @param type イベント種別
- * @param pointerId ポインタ ID
- * @param clientX X座標
- * @param clientY Y座標
- * @param pointerType ポインタ種別（touch / mouse）
- * @returns ディスパッチされたイベント
- */
-function dispatchPointer(
-  el: EventTarget,
-  type: string,
-  pointerId: number,
-  clientX: number,
-  clientY: number,
-  pointerType = 'touch',
-): PointerEvent {
-  const ev = new Event(type, { bubbles: true, cancelable: true }) as PointerEvent;
-  Object.defineProperties(ev, {
-    pointerId: { value: pointerId },
-    clientX: { value: clientX },
-    clientY: { value: clientY },
-    pointerType: { value: pointerType },
-    button: { value: 0 },
-  });
-  el.dispatchEvent(ev);
-  return ev;
 }
 
 describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）の選択と動作 (TDD)', () => {

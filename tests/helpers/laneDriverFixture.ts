@@ -77,6 +77,66 @@ export function setupCrossLanes(signal: boolean) {
 }
 
 /**
+ * 2 点を結ぶ直線の経路を作る（座標を 2 進数で正確に表せる値にすると、弧長・距離の計算が丸めなしで境界値を再現できる）
+ * @param id 経路 ID
+ * @param from 始点
+ * @param to 終点
+ * @param extra 上書きする項目（次の経路・停止線・隣の車線など）
+ * @returns 経路
+ */
+export function straightLane(
+  id: string,
+  from: [number, number],
+  to: [number, number],
+  extra: Partial<LanePath> = {},
+): LanePath {
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  return {
+    id,
+    kind: 'lane',
+    edgeId: null,
+    nodeId: null,
+    fromNodeId: null,
+    toNodeId: null,
+    laneIndex: 0,
+    laneCount: 1,
+    points: [from, to],
+    cum: [0, length],
+    length,
+    next: [],
+    stopS: null,
+    turn: 'straight',
+    leftId: null,
+    rightId: null,
+    ...extra,
+  };
+}
+
+/**
+ * 指定座標に止まった全長 5m の NPC 車両（tv_van）を置き、車線を走り始める状態にする
+ * （半長 2.5m は 2 進数で正確に表せるため、車間の境界値を丸めなしで作れる）
+ * @param world ワールド
+ * @param x X 座標
+ * @param y Y 座標
+ * @param laneId 走っている経路 ID
+ * @returns 車両
+ */
+export function vanAt(world: WorldState, x: number, y: number, laneId: string | null = null): VehicleActor {
+  const v = world.npcManager.spawnNpcVehicle('tv_van', x, y, 0);
+  v.x = x;
+  v.y = y;
+  v.vx = 0;
+  v.vy = 0;
+  if (v.aiDriver) {
+    v.aiDriver.preferRightLane = false;
+    v.aiDriver.laneId = laneId;
+    v.aiDriver.laneNextId = null;
+    v.aiDriver.laneRouteEdgeId = null;
+  }
+  return v;
+}
+
+/**
  * 経路上の弧長 s の位置（横へ lateral ずらす。正 = 進行方向の右）に止まった NPC 車両を置く
  * @param world ワールド
  * @param path 経路

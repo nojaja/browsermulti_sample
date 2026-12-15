@@ -15,10 +15,11 @@ interface ObservedOscillator extends OscillatorNode {
 
 /**
  * 再生グラフと合成音を検証するテスト用の記録を通常の音声モックに追加する。
+ * @param deferred - 読み込みを保留する URL の判定（release まで完了しない）
  * @returns 音源・発振器・ゲインの記録と差し替え操作
  */
-export function installObservedAudio() {
-  const fake = installFakeAudio();
+export function installObservedAudio(deferred?: (url: string) => boolean) {
+  const fake = installFakeAudio(deferred);
   const gains: AudioParam[] = [];
   const oscillators: ObservedOscillator[] = [];
 

@@ -745,7 +745,7 @@ export class AudioEngine {
    * @param weaponId 発砲した武器 ID
    */
   playShot(weaponId: WeaponId = 'pistol'): void {
-    if (!this.ctx || !this.masterGain) return;
+    // AudioContext 作成前の判定は再生処理（playProceduralNoiseBurst / playBufferOrFallback）側で行う
     if (weaponId === 'fist') {
       this.playProceduralNoiseBurst(0.08, 700, 0.14);
       return;
@@ -907,7 +907,6 @@ export class AudioEngine {
    * @param rng 乱数生成関数
    */
   playPlayerDeathLaugh(rng: () => number = Math.random): void {
-    if (!this.ctx || !this.masterGain) return;
     const keys = [
       'sfx/player_death_laugh_1',
       'sfx/player_death_laugh_2',
@@ -1103,10 +1102,9 @@ export class AudioEngine {
       this.launchRevTimer = 0.26;
     }
     this.prevThrottleActive = throttleOn;
-    if (this.launchRevTimer > 0) {
-      this.launchRevTimer = Math.max(0, this.launchRevTimer - safeDt);
-    }
-    return this.launchRevTimer > 0 ? Math.sin((this.launchRevTimer / 0.26) * Math.PI) * 0.16 : 0;
+    // タイマーは 0 未満にならず、0 のときは sin(0) = 0 でブーストも 0 になる
+    this.launchRevTimer = Math.max(0, this.launchRevTimer - safeDt);
+    return Math.sin((this.launchRevTimer / 0.26) * Math.PI) * 0.16;
   }
 
   /**
@@ -1207,7 +1205,8 @@ export class AudioEngine {
    */
   private ensureEngineNodes(profile: EngineProfile): void {
     if (!this.ctx || !this.masterGain) return;
-    if (this.engineFilter && this.engineGain) return;
+    // フィルタとゲインは常に同時に作成・解放する
+    if (this.engineGain) return;
 
     const engineBuf = this.buffers.get(`sfx/engine_${profile}`) ?? this.buffers.get('sfx/engine_sedan');
     this.engineFilter = this.ctx.createBiquadFilter();
@@ -1345,7 +1344,6 @@ export class AudioEngine {
    * 試合開始の拍手を 1 回鳴らす
    */
   playMatchStartApplause(): void {
-    if (!this.ctx || !this.masterGain) return;
     this.playBufferOrFallback('sfx/match_start_applause', APPLAUSE_GAIN, () => {});
   }
 
@@ -1354,7 +1352,6 @@ export class AudioEngine {
    * @param distanceMeters リスナーからの距離 [m]
    */
   playPlayerBlownScream(distanceMeters: number): void {
-    if (!this.ctx || !this.masterGain) return;
     const gainVal = computeScreamGain(distanceMeters);
     if (gainVal <= 0) return;
     this.playBufferOrFallback('sfx/player_blown_scream', gainVal, () => {});
@@ -1387,7 +1384,7 @@ export class AudioEngine {
       handle.panner?.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.1);
       return;
     }
-    const offsetSec = m.randomStart && buf.duration > 0 ? Math.random() * buf.duration : undefined;
+    const offsetSec = m.randomStart ? Math.random() * buf.duration : undefined;
     this.vehicleMusicLoops.set(m.track, this.startSimpleLoop(m.track, buf, m.gain, pan, this.bgmGain, offsetSec));
   }
 
@@ -1486,9 +1483,7 @@ export class AudioEngine {
    * @remarks ハンドルが存在する場合に再生を停止して null を返す。
    */
   private clearLoopHandle(handle: LoopHandle | null): null {
-    if (handle) {
-      this.stopLoopHandle(handle);
-    }
+    this.stopLoopHandle(handle);
     return null;
   }
 
@@ -1545,7 +1540,7 @@ export class AudioEngine {
    * @param dt 経過時間（秒）
    */
   private updateCarRadio(dt: number): void {
-    if (!this.ctx || !this.masterGain) return;
+    // 呼び出し元の updateEngine で AudioContext 作成済みを確認している
     const st = this.getCurrentStation();
     if (st.id === 'off') {
       this.stopRadioLoop();

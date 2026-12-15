@@ -7,6 +7,17 @@ import { encodeReplayFile } from '../src/game-app/net/ReplayFile';
 import { ReplayRecorder } from '../src/game-app/net/ReplayRecorder';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
+/**
+ * 入力パケットのコーデックの差し替え。
+ * このテストはゲスト入力を encode して送る配線だけを検証し、コーデック自体は tests/binary_protocol.test.ts で検証する
+ * （コーデックの変異の判定で GameApp 全体を読み込まないようにするため）。
+ */
+const inputCodec = vi.hoisted(() => ({ encodeInputPacket: vi.fn(() => new ArrayBuffer(13)) }));
+vi.mock('../src/game-app/net/BinaryProtocol', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...inputCodec,
+}));
+
 interface LoopReplayDebugAccess {
   world: ReturnType<typeof createMinimalTestWorld> | null;
   localPlayerId: string;
@@ -176,10 +187,14 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     const aimSpy = vi.spyOn(app, 'updateMouseAim').mockImplementation(() => undefined);
     const guestSend = vi.fn();
     app.guestStateChannel = { readyState: 'open', send: guestSend };
+    const encoded = new ArrayBuffer(13);
+    inputCodec.encodeInputPacket.mockReturnValueOnce(encoded);
     const pausedInp = app.stepSimulationTick(1 / 60, 1);
     expect(pausedInp.seq).toBe(0);
     expect(aimSpy).not.toHaveBeenCalled();
+    expect(inputCodec.encodeInputPacket).toHaveBeenCalledWith(pausedInp);
     expect(guestSend).toHaveBeenCalledTimes(1);
+    expect(guestSend).toHaveBeenCalledWith(encoded);
 
     // 観戦中は applyInput を呼ばない
     app.paused = false;
