@@ -176,7 +176,7 @@ describe('TouchOverlay: DOM 構築', () => {
     const spy = vi.spyOn(owner as EventTarget, 'addEventListener');
     setup('plan_a');
     const touchendCalls = spy.mock.calls.filter(([type]) => type === 'touchend');
-    expect(touchendCalls).toHaveLength(8);
+    expect(touchendCalls).toHaveLength(9);
     for (const call of touchendCalls) {
       expect(call[2]).toEqual({ passive: false });
     }
