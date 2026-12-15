@@ -63,7 +63,7 @@ const TOUCH_MODE_ACTION_ROWS: Record<TouchControlMode, ControlHelpRow[]> = {
   ],
   plan_f: [
     ['狙って攻撃', '◎ 照準スティックを外側まで倒すと連射'],
-    [LABEL_JUMP_BRAKE, '🦘 跳躍（乗車時は右下 ↩️ 後進を押している間バック / 🔊 ホーン）'],
+    [LABEL_JUMP_BRAKE, '🦘 跳躍（乗車時は右下 ↩️ 後進を押している間バック / 🛑 ブレーキ / 🔊 ホーン）'],
   ],
 };
 

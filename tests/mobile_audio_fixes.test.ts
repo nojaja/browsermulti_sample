@@ -66,10 +66,12 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
       const overlay = new TouchOverlay(input);
       const rightZone = overlay.root.querySelector('.touch-right-zone') as HTMLElement;
       const buttons = Array.from(rightZone.querySelectorAll('button'));
-      // 案F 用のクラクションボタン（末尾・案F 乗車時のみ表示）を含めて 5 個
-      expect(buttons).toHaveLength(5);
+      // 案F 用のクラクション・ハンドブレーキボタン（末尾・案F 乗車時のみ表示）を含めて 6 個
+      expect(buttons).toHaveLength(6);
       expect(buttons[4].dataset.action).toBe('horn');
       expect(buttons[4].hidden).toBe(true);
+      expect(buttons[5].dataset.action).toBe('handbrake');
+      expect(buttons[5].hidden).toBe(true);
       // 下段左 (index 2) が攻撃/特殊、下段右 (index 3) が跳躍/ブレーキ
       overlay.setInVehicle(false);
       expect(buttons[2].dataset.action).toBe('fire');

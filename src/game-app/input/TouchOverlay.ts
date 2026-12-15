@@ -153,6 +153,7 @@ export class TouchOverlay {
   private subJumpBtn: HTMLButtonElement;
   private reverseBtn: HTMLButtonElement;
   private hornBtn: HTMLButtonElement;
+  private handbrakeBtn: HTMLButtonElement;
 
   private stickPointerId: number | null = null;
   private stickCenterX = 0;
@@ -245,8 +246,15 @@ export class TouchOverlay {
 
     // 案F 向け: 乗車時のクラクション（特殊）ボタン
     this.hornBtn = this.makeHoldBtn('🔊 ホーン', `${LARGE_BTN_CLASS} touch-btn-horn`, InputAction.SPECIAL, 'horn');
+    // 案F 向け: 乗車時のハンドブレーキボタン（設計書の紫ブレーキ BRK）
+    this.handbrakeBtn = this.makeHoldBtn(
+      '🛑 ブレーキ',
+      `${LARGE_BTN_CLASS} touch-btn-handbrake`,
+      InputAction.JUMP_HANDBRAKE,
+      'handbrake',
+    );
 
-    rightZone.append(this.enterBtn, this.reverseBtn, this.fireBtn, this.jumpBtn, this.hornBtn);
+    rightZone.append(this.enterBtn, this.reverseBtn, this.fireBtn, this.jumpBtn, this.hornBtn, this.handbrakeBtn);
     this.root.append(leftZone, this.subJumpBtn, this.enterSubBtn, rightZone);
     this.preventDoubleTapZoom(this.root);
 
@@ -900,6 +908,7 @@ export class TouchOverlay {
     this.reverseBtn.hidden = (isPlanA && !inVehicle) || isSwipeFireMode(this.controlMode);
     this.subJumpBtn.hidden = !(this.controlMode === 'plan_d' && !inVehicle);
     this.hornBtn.hidden = !(isPlanF && inVehicle);
+    this.handbrakeBtn.hidden = !(isPlanF && inVehicle);
     this.reverseBtn.textContent = reverseLabelFor(this.reverseActive);
     this.reverseBtn.classList.toggle('is-active', this.reverseActive);
   }

@@ -20,6 +20,7 @@ import { createDriveFixture, makeDrivePlayer, makeDriveVehicle } from './helpers
 const FIRE_BTN_SELECTOR = '.touch-btn-fire';
 const JUMP_BTN_SELECTOR = '.touch-btn-jump';
 const HORN_BTN_SELECTOR = '.touch-btn-horn';
+const HANDBRAKE_BTN_SELECTOR = '.touch-btn-handbrake';
 const REVERSE_BTN_SELECTOR = '.touch-btn-reverse';
 const ENTER_BTN_SELECTOR = '.touch-btn-enter:not(.touch-btn-enter-sub)';
 const ENTER_SUB_SELECTOR = '.touch-btn-enter-sub';
@@ -89,6 +90,7 @@ function setupPlanF(inVehicle = false) {
     fireBtn: q<HTMLButtonElement>(FIRE_BTN_SELECTOR),
     jumpBtn: q<HTMLButtonElement>(JUMP_BTN_SELECTOR),
     hornBtn: q<HTMLButtonElement>(HORN_BTN_SELECTOR),
+    handbrakeBtn: q<HTMLButtonElement>(HANDBRAKE_BTN_SELECTOR),
     reverseBtn: q<HTMLButtonElement>(REVERSE_BTN_SELECTOR),
     enterBtn: q<HTMLButtonElement>(ENTER_BTN_SELECTOR),
     enterSubBtn: q<HTMLButtonElement>(ENTER_SUB_SELECTOR),
@@ -119,6 +121,37 @@ function mockLeftStick(leftZone: HTMLDivElement, stickBase: HTMLDivElement): voi
   leftZone.setPointerCapture = vi.fn();
 }
 
+/**
+ * スタイルシートから指定セレクタの宣言ブロック本文を取り出す（最初に一致したもの）。
+ * @param css スタイルシート全文
+ * @param selector セレクタ文字列（完全一致）
+ * @returns 空白・改行を 1 つの空白へ正規化した宣言ブロックの本文（見つからない場合は null）
+ */
+function ruleBody(css: string, selector: string): string | null {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  const m = css.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`));
+  return m ? m[1].replace(/\s+/g, ' ') : null;
+}
+
+/**
+ * アンカーからの論理px オフセットを表す CSS 値（`calc(var(--vpad-x) + N * var(--vpad-u))`）を返す。
+ * @param anchorVar アンカー側のセーフエリア変数名（--vpad-l / --vpad-r / --vpad-b）
+ * @param logical 論理px
+ * @returns CSS 値文字列
+ */
+function anchored(anchorVar: string, logical: number): string {
+  return `calc(var(${anchorVar}) + ${logical} * var(--vpad-u))`;
+}
+
+/**
+ * 論理px を --vpad-u でスケールした CSS 値を返す。
+ * @param logical 論理px
+ * @returns CSS 値文字列
+ */
+function scaled(logical: number): string {
+  return `calc(${logical} * var(--vpad-u))`;
+}
+
 // 生成した GameApp を破棄し、window へ登録したリスナーを後続のテスト（別ファイル含む）へ残さない
 afterEach(() => disposeTrackedGameApps());
 
@@ -145,19 +178,22 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
 
       const rows = getControlHelpRows('casual', true, 'plan_f');
       expect(rows.some(([, desc]) => desc.includes('外側') && desc.includes('連射'))).toBe(true);
-      expect(rows.some(([, desc]) => desc.includes('後進') && desc.includes('ホーン'))).toBe(true);
+      expect(
+        rows.some(([, desc]) => desc.includes('後進') && desc.includes('ブレーキ') && desc.includes('ホーン')),
+      ).toBe(true);
       expect(rows[0][0]).toBe('移動 / 運転');
     });
   });
 
   describe('2. 徒歩時のレイアウト', () => {
-    it('is-plan-f が付き、後進・サブ跳躍・クラクションは非表示、乗降2箇所・照準スティック・跳躍が表示される', () => {
+    it('is-plan-f が付き、後進・サブ跳躍・クラクション・ハンドブレーキは非表示、乗降2箇所・照準スティック・跳躍が表示される', () => {
       const ui = setupPlanF();
       expect(ui.overlay.root.classList.contains('is-plan-f')).toBe(true);
       expect(ui.overlay.allowsCanvasDirectAim()).toBe(false);
       expect(ui.reverseBtn.hidden).toBe(true);
       expect(ui.subJumpBtn.hidden).toBe(true);
       expect(ui.hornBtn.hidden).toBe(true);
+      expect(ui.handbrakeBtn.hidden).toBe(true);
       expect(ui.enterBtn.hidden).toBe(false);
       expect(ui.enterSubBtn.hidden).toBe(false);
       expect(ui.enterSubBtn.textContent).toContain('乗車');
@@ -173,12 +209,14 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
       expect(ui.input.sampleState().actions & InputAction.JUMP_HANDBRAKE).toBe(0);
     });
 
-    it('他方式へ切り替えると is-plan-f とクラクションボタンが外れる', () => {
+    it('他方式へ切り替えると is-plan-f とクラクション・ハンドブレーキボタンが外れる', () => {
       const ui = setupPlanF(true);
       expect(ui.hornBtn.hidden).toBe(false);
+      expect(ui.handbrakeBtn.hidden).toBe(false);
       ui.overlay.setControlMode('plan_b');
       expect(ui.overlay.root.classList.contains('is-plan-f')).toBe(false);
       expect(ui.hornBtn.hidden).toBe(true);
+      expect(ui.handbrakeBtn.hidden).toBe(true);
     });
   });
 
@@ -282,13 +320,16 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
   });
 
   describe('5. 乗車時', () => {
-    it('クラクション(SPECIAL)・攻撃(FIRE)が押下中のみ有効で、独立した後進トグルボタンは非表示', () => {
+    it('クラクション(SPECIAL)・攻撃(FIRE)・ハンドブレーキ(JUMP_HANDBRAKE)が押下中のみ有効で、独立した後進トグルボタンは非表示', () => {
       const ui = setupPlanF(true);
       expect(ui.overlay.root.classList.contains('is-in-vehicle')).toBe(true);
       expect(ui.reverseBtn.hidden).toBe(true);
       expect(ui.subJumpBtn.hidden).toBe(true);
       expect(ui.hornBtn.hidden).toBe(false);
       expect(ui.hornBtn.textContent).toContain('ホーン');
+      expect(ui.handbrakeBtn.hidden).toBe(false);
+      expect(ui.handbrakeBtn.textContent).toBe('🛑 ブレーキ');
+      expect(ui.handbrakeBtn.dataset.action).toBe('handbrake');
       expect(ui.jumpBtn.querySelector('.touch-btn-label')?.textContent).toBe('↩️ 後進');
       expect(ui.enterBtn.textContent).toContain('降車');
       expect(ui.enterSubBtn.textContent).toContain('降車');
@@ -297,16 +338,19 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
       const cases: [HTMLButtonElement, InputAction][] = [
         [ui.hornBtn, InputAction.SPECIAL],
         [ui.fireBtn, InputAction.FIRE],
+        [ui.handbrakeBtn, InputAction.JUMP_HANDBRAKE],
       ];
       for (const [btn, action] of cases) {
         dispatchPointer(btn, 'pointerdown', 30, 0, 0);
         expect(ui.input.sampleState().actions & action).toBeTruthy();
+        // ハンドブレーキ等は後進ビットを付与しない
+        expect(ui.input.sampleState().actions & InputAction.TOUCH_REVERSE).toBe(0);
         dispatchPointer(btn, 'pointerup', 30, 0, 0);
         expect(ui.input.sampleState().actions & action).toBe(0);
       }
     });
 
-    it('紫ボタン（PURPLE BRAKE）は押下中のみ後進 (TOUCH_REVERSE) となり、ハンドブレーキは付与しない', () => {
+    it('後進ボタン（設計書の REV）は押下中のみ後進 (TOUCH_REVERSE) となり、ハンドブレーキは付与しない', () => {
       const ui = setupPlanF(true);
       ui.jumpBtn.setPointerCapture = vi.fn();
       ui.input.setTouchStick(1, 0);
@@ -373,9 +417,16 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
       expect(ui.input.sampleState().actions & InputAction.SPECIAL).toBeTruthy();
       ui.overlay.setInVehicle(false);
       expect(ui.input.sampleState().actions & InputAction.SPECIAL).toBe(0);
+
+      // 乗車中のハンドブレーキ押下も降車時に解除される
+      ui.overlay.setInVehicle(true);
+      dispatchPointer(ui.handbrakeBtn, 'pointerdown', 44, 0, 0);
+      expect(ui.input.sampleState().actions & InputAction.JUMP_HANDBRAKE).toBeTruthy();
+      ui.overlay.setInVehicle(false);
+      expect(ui.input.sampleState().actions & InputAction.JUMP_HANDBRAKE).toBe(0);
     });
 
-    it('紫ボタンで後進中に降車すると後進が解除される', () => {
+    it('後進ボタンで後進中に降車すると後進が解除される', () => {
       const ui = setupPlanF(true);
       ui.jumpBtn.setPointerCapture = vi.fn();
       dispatchPointer(ui.jumpBtn, 'pointerdown', 43, 0, 0);
@@ -438,6 +489,55 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
       const mediaIdx = css.lastIndexOf('@media (pointer: coarse), (max-width: 900px)');
       expect(css.indexOf('.hud-hotbar.is-plan-f')).toBeGreaterThan(mediaIdx);
       expect(css).toMatch(/\.touch-btn-enter\.is-context\s*\{/);
+    });
+
+    it('セーフエリアを除いた有効領域でスケールし、各部品を設計書第15版の配置（論理px × --vpad-u）で置く', () => {
+      const css = fs.readFileSync(path.join(process.cwd(), 'src/game-app/ui/styles.css'), 'utf-8');
+      const root = ruleBody(css, '.touch-overlay.is-plan-f');
+      expect(root).toContain(
+        'padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)',
+      );
+      const anchors = ruleBody(css, '.touch-overlay.is-plan-f > *');
+      expect(anchors).toContain('--vpad-l: env(safe-area-inset-left, 0px)');
+      expect(anchors).toContain('--vpad-r: env(safe-area-inset-right, 0px)');
+      expect(anchors).toContain('--vpad-b: env(safe-area-inset-bottom, 0px)');
+
+      const R = '--vpad-r';
+      const L = '--vpad-l';
+      const B = '--vpad-b';
+      const PREFIX = '.touch-overlay.is-plan-f ';
+      const expected: [string, string[]][] = [
+        ['.touch-stick-base', [`left: ${scaled(22)}`, `bottom: ${scaled(84)}`, `width: ${scaled(112)}`]],
+        [
+          '.touch-btn-enter-sub',
+          [`left: ${anchored(L, 14)}`, `bottom: ${anchored(B, 221)}`],
+        ],
+        ['.touch-btn-enter', [`width: ${scaled(80)}`, `height: ${scaled(30)}`]],
+        [
+          '.touch-right-zone > .touch-btn-enter',
+          [`right: ${anchored(R, 24)}`, `bottom: ${anchored(B, 221)}`],
+        ],
+        ['.touch-btn-fire', [`right: ${anchored(R, 44)}`, `bottom: ${anchored(B, 84)}`, `width: ${scaled(112)}`]],
+        ['.touch-btn-jump', [`right: ${anchored(R, 20)}`, `bottom: ${anchored(B, 24)}`, `width: ${scaled(64)}`]],
+        [
+          '.touch-btn-handbrake',
+          [`right: ${anchored(R, 104)}`, `bottom: ${anchored(B, 24)}`, `width: ${scaled(64)}`],
+        ],
+        ['.touch-btn-horn', [`right: ${anchored(R, 104)}`, `bottom: ${anchored(B, 204)}`, `width: ${scaled(64)}`]],
+      ];
+      for (const [selector, decls] of expected) {
+        const body = ruleBody(css, PREFIX + selector);
+        expect(body, selector).not.toBeNull();
+        for (const decl of decls) expect(body, selector).toContain(decl);
+      }
+      // 乗車中も跳躍/後進ボタンは同位置（配色のみ紫へ切り替え）
+      const inVehicleJump = ruleBody(css, '.touch-overlay.is-plan-f.is-in-vehicle .touch-btn-jump');
+      expect(inVehicleJump).not.toBeNull();
+      expect(inVehicleJump).not.toMatch(/right:|bottom:|width:|height:/);
+
+      const hotbar = ruleBody(css, '.hud-hotbar.is-plan-f');
+      expect(hotbar).toContain('right: calc(env(safe-area-inset-right, 0px) + 26px)');
+      expect(hotbar).toContain('bottom: calc(env(safe-area-inset-bottom, 0px) + 270px)');
     });
   });
 
