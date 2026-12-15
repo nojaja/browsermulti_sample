@@ -3,6 +3,7 @@ import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game-app/game/constants';
 import { computeVehicleObbContact, type WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
+import { stepUntilPoliceDismount } from './helpers/policeDismount';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createShibuyaTestWorld } from './helpers/testMapProject';
 
@@ -63,15 +64,11 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
 
-    let sawCopDeployed = false;
-    for (let i = 0; i < 120; i++) {
-      world.step(1 / 60);
-      if (world.npcManager.pedestrians.some((ped) => ped.role === 'cop')) {
-        sawCopDeployed = true;
-      }
-    }
+    // PIN_HOLD の降車遅延（Lv.1〜2: 0.81s）を経て左右から降車する（police_wanted_ai_spec §3.2・§3.4）
+    stepUntilPoliceDismount(world, copCar);
+    expect(world.npcManager.pedestrians.some((ped) => ped.role === 'cop')).toBe(true);
+    for (let i = 0; i < 120; i++) world.step(1 / 60);
 
-    expect(sawCopDeployed).toBe(true);
     // 逮捕 (BUSTED) が成立し、プレイヤーはリスポーン待機・手配度解除される
     expect(p1.alive).toBe(false);
     expect(p1.wantedLevel).toBe(0);
@@ -94,6 +91,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     agentCar.isPoliceNpc = true;
     agentCar.policeTargetId = p1.id;
 
+    stepUntilPoliceDismount(world, agentCar);
     for (let i = 0; i < 40; i++) world.step(1 / 60);
 
     const agents = world.npcManager.pedestrians.filter(
@@ -146,7 +144,9 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     copCar.sirenActive = true;
 
     // 警官降車 -> プレイヤー逮捕 (BUSTED) まで進める
-    for (let i = 0; i < 120; i++) {
+    // （PED_BRAKE_DISMOUNT で停車したパトカーの車体を回り込んでから逮捕するため、降車後最大 3 秒待つ）
+    stepUntilPoliceDismount(world, copCar);
+    for (let i = 0; i < 180; i++) {
       world.step(1 / 60);
       if (!p1.alive) break;
     }
@@ -212,9 +212,8 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
 
-    // 1フレーム進めて警官降車させる
-    world.step(1 / 60);
-    expect(copCar.aiDriver?.crewDeployed).toBe(true);
+    // FSM の降車遅延を経て警官を降車させる
+    stepUntilPoliceDismount(world, copCar);
     const deployedCops = world.npcManager.pedestrians.filter(
       (ped) => ped.role === 'cop' && ped.sourceVehicleId === copCar.id,
     );
@@ -286,7 +285,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     swatVan.isPoliceNpc = true;
     swatVan.policeTargetId = p1.id;
 
-    world.step(1 / 60);
+    stepUntilPoliceDismount(world, swatVan);
     const swats = world.npcManager.pedestrians.filter(
       (ped) => ped.role === 'swat_trooper' && ped.sourceVehicleId === swatVan.id,
     );

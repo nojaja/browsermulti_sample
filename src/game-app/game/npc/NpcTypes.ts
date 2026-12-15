@@ -35,7 +35,14 @@ export type NpcDriverState =
 export type ThreatSearchMode = 'none' | 'line_of_sight' | 'area';
 export type ThreatReactionMode = 'none' | 'attack' | 'flee';
 
-export type PoliceTacticalRole = 'NONE' | 'HEAD_ON_INTERCEPTOR' | 'LEAD_CUTTER' | 'REAR_PINCHER' | 'FLANK_SEALER';
+export type PoliceTacticalRole =
+  | 'NONE'
+  | 'HEAD_ON_INTERCEPTOR'
+  | 'LEAD_CUTTER'
+  | 'REAR_PINCHER'
+  | 'FLANK_SEALER'
+  /** 徒歩プレイヤーへの車両突撃担当（police_wanted_ai_spec §3.1） */
+  | 'PED_HUNTER';
 
 export type PoliceTacticalState =
   | 'PURSUE'
@@ -46,8 +53,11 @@ export type PoliceTacticalState =
   | 'TAIL_SHADOW'
   | 'REAR_PIN_CLOSE'
   | 'FLANK_SEAL'
+  | 'SIDE_SWIPE_RAM'
   | 'PIN_HOLD'
   | 'DISMOUNT_SURROUND'
+  | 'PED_CHARGE'
+  | 'PED_BRAKE_DISMOUNT'
   | 'RECOVERY';
 
 export interface NpcDriverAI {
@@ -126,6 +136,10 @@ export interface NpcDriverAI {
   policeSimpleChaseTimer?: number;
   /** true の間は戦術幅寄せ・体当たりを行わず単純後方追尾する */
   policeSimpleChaseMode?: boolean;
+  /** PIN_HOLD 中の降車カウント（秒）。手配度別の降車遅延に達すると降車する */
+  policePinCountdown?: number;
+  /** Lv.1〜2 で幅寄せを譲歩済みか（PURSUE へ戻るまで再幅寄せしない） */
+  policeSideRamYielded?: boolean;
 }
 
 export type NpcPedRole =

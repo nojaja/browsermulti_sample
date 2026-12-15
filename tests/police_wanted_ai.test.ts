@@ -224,7 +224,7 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   it('Lv.1 は警察に視認されていない間のみ自然解除タイマーが進み、視認中は解除されない', () => {
     const world = createShibuyaTestWorld(true);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    // パトカー (+10m) との間に建物や段差が無い直線道路上にプレイヤーを置く
+    // パトカー (+12m) との間に建物や段差が無い直線道路上にプレイヤーを置く
     const spot = findOpenFlatArea(world, { halfWidthTiles: 4, halfHeightTiles: 1 });
     expect(spot).not.toBeNull();
     p1.x = spot!.x - 5;
@@ -242,14 +242,14 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
     world.vehicles.clear();
     world.npcManager.pedestrians.length = 0;
 
-    // パトカーを至近距離に配置して視認状態にする
-    const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 10, p1.y, Math.PI, 'police');
+    // パトカーを近距離に配置して視認状態にする（Lv.1〜2 の徒歩突撃停車距離 10.2m より外に置き、降車逮捕を起こさない。police_wanted_ai_spec §3.4）
+    const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 12, p1.y, Math.PI, 'police');
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
 
     // 16秒間近くで視認させ続けても Lv.1 のまま
     for (let i = 0; i < 16 * 60; i++) {
-      copCar.x = p1.x + 10;
+      copCar.x = p1.x + 12;
       copCar.y = p1.y;
       world.step(1 / 60);
     }

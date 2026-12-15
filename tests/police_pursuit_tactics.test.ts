@@ -1,5 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
-import { PlayerActor } from '../src/game-app/game/CharacterActor';
+import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
 import type { NpcDriverAI, PoliceTacticalState } from '../src/game-app/game/npc/NpcTypes';
 import {
@@ -9,84 +8,13 @@ import {
   evaluatePoliceTacticalStep,
   type TacticalPursuitStep,
 } from '../src/game-app/game/npc/PolicePursuitTactics';
-import { StandardVehicle, type VehicleActor } from '../src/game-app/game/VehicleActor';
-import type { IWorldState } from '../src/game-app/game/WorldTypes';
+import { StandardVehicle } from '../src/game-app/game/VehicleActor';
 import { TileType } from '../src/map/MapData';
+import { NORTH as north, patrol, pursuitWorld, trackingDriver } from './helpers/policePursuitFixture';
 
 const { lengthMeters: length, widthMeters: width } = VEHICLES.sedan;
 const leadDistance = 1.42 * length;
 const pinDistance = 1.26 * length;
-const north = Math.PI / 2;
-
-/**
- * 追跡車両の基本ステートを生成する。
- * @param overrides シナリオで指定する状態
- * @returns 追跡中のドライバー状態
- */
-function trackingDriver(overrides: Partial<NpcDriverAI> = {}): NpcDriverAI {
-  return {
-    role: 'police',
-    state: 'pursuing',
-    aggression: true,
-    maxDriveSpeed: null,
-    stayInCar: true,
-    useCarWeapon: false,
-    isAggressivePersonality: false,
-    isDummyTraffic: false,
-    stateTimer: 0,
-    stopLineCooldown: 0,
-    lastTileKey: '',
-    threatSearch: 'line_of_sight',
-    threatReaction: 'attack',
-    crewDeployed: false,
-    ...overrides,
-  };
-}
-
-/**
- * ターゲットは常に北向きで、車両の位置はターゲット基準で指定する。
- * @param id 車両 ID
- * @param forward 前方距離
- * @param lateral 側方距離
- * @param ai ドライバー状態
- * @returns 追跡車両
- */
-function patrol(id: string, forward: number, lateral: number, ai?: NpcDriverAI): StandardVehicle {
-  const vehicle = new StandardVehicle('police', id, undefined, 40 - lateral, 40 + forward, north);
-  vehicle.aiDriver = ai;
-  return vehicle;
-}
-
-/**
- * 追跡判断に必要な地図・車両一覧・乱数を用意する。
- * @param targetSpeed ターゲットの速度
- * @param wanted 手配度
- * @returns 追跡シナリオに共通の入力
- */
-function pursuitWorld(targetSpeed = 12, wanted = 3) {
-  const target = new PlayerActor({
-    id: 'target',
-    name: 'Target',
-    isBot: false,
-    colorIndex: 0,
-    x: 40,
-    y: 40,
-    angle: north,
-  });
-  target.vy = targetSpeed;
-  target.wantedLevel = wanted;
-  const sedan = new StandardVehicle('sedan', 'target-car', undefined, target.x, target.y, north);
-  target.vehicleId = sedan.id;
-  const tiles = Array.from({ length: 400 }, () => TileType.ROAD);
-  const next = vi.fn().mockReturnValue(0.99);
-  const vehicles = new Map<string, VehicleActor>([[sedan.id, sedan]]);
-  const world = {
-    map: { tileSize: 4, width: 20, height: 20, tiles },
-    vehicles,
-    random: { next },
-  } as unknown as IWorldState;
-  return { world, target, next, tiles, vehicles };
-}
 
 /** 戦術ステートの入力と、そのコマで期待する操舵指示 */
 interface PursuitScenario {
@@ -412,13 +340,13 @@ const scenarios: PursuitScenario[] = [
     result: { anchorPinning: true, skipObstacleAvoidance: true, speedMult: 0.9 },
   },
   {
-    name: '固定は近距離の間維持する',
+    name: '固定は近距離の間維持し、封鎖角を崩さないよう車体の向きを保持する',
     state: 'PIN_HOLD',
     next: 'PIN_HOLD',
     forward: 5.5,
     lateral: 0,
     aim: [0, 0],
-    result: { ...hold, speedMult: 0 },
+    result: { ...hold, speedMult: 0, desiredAngle: north },
   },
   {
     name: '標的が速く距離も離れたら固定を解除する',
@@ -427,7 +355,16 @@ const scenarios: PursuitScenario[] = [
     forward: 13,
     lateral: 0,
     aim: [0, 0],
-    result: { anchorPinning: true, skipObstacleAvoidance: true, speedMult: 0.5 },
+    result: { speedMult: 0.95 },
+  },
+  {
+    name: '固定中は標的との距離が残っていても制動停止し、惰性で通り過ぎない',
+    state: 'PIN_HOLD',
+    next: 'PIN_HOLD',
+    forward: 9,
+    lateral: 0,
+    aim: [0, 0],
+    result: { ...hold, speedMult: 0, desiredAngle: north },
   },
   {
     name: '切り返しは反対方向なら後退し、保持時間を過ぎると追尾へ戻る',

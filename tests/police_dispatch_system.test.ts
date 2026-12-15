@@ -121,6 +121,13 @@ describe('警察車両の派遣・降車・追跡', () => {
     vehicle.skidding = true;
     vehicle.isAnchorPinning = true;
     target.vehicleId = inVehicle ? 'parked' : null;
+    // 降車は FSM の PIN_HOLD 降車カウント満了／PED_BRAKE_DISMOUNT 停車完了でのみ発生する（police_wanted_ai_spec §3.2）
+    Object.assign(
+      vehicle.aiDriver!,
+      inVehicle
+        ? { policeTacticalState: 'PIN_HOLD', policePinCountdown: 5 }
+        : { policeTacticalState: 'PED_BRAKE_DISMOUNT', policeStateTimer: 1 },
+    );
     dispatch.updatePoliceAndMilitary(0.1);
     expect(vehicle).toMatchObject({
       vx: 0,
@@ -156,6 +163,40 @@ describe('警察車両の派遣・降車・追跡', () => {
     dispatch.updatePoliceAndMilitary(0.1);
     expect(vehicle.policeTargetId).toBeNull();
     expect(spawnPed).toHaveBeenCalledTimes(guns.length);
+  });
+
+  it('停止した対象に近づいても即時には降車せず、PIN_HOLD の降車遅延を経てから降車する', () => {
+    const scene = dispatchScene(3);
+    const { dispatch, target, spawnPed } = scene;
+    target.vehicleId = 'parked';
+    const vehicle = addPursuer(scene, 'police', 55, 59);
+    dispatch.updatePoliceAndMilitary(0.1);
+    expect(vehicle.aiDriver?.crewDeployed).toBe(false);
+    expect(spawnPed).not.toHaveBeenCalled();
+    const visited = new Set<string | undefined>();
+    for (let i = 0; i < 30 && !vehicle.aiDriver?.crewDeployed; i++) {
+      dispatch.updatePoliceAndMilitary(0.1);
+      visited.add(vehicle.aiDriver?.policeTacticalState);
+    }
+    expect(visited.has('PIN_HOLD')).toBe(true);
+    expect(vehicle.aiDriver).toMatchObject({ crewDeployed: true, policeTacticalState: 'DISMOUNT_SURROUND' });
+    expect(spawnPed).toHaveBeenCalledTimes(2);
+  });
+
+  it('幅寄せ中の車両だけ衝突質量を手配度別に増幅し、ステートを抜けると解除する', () => {
+    const scene = dispatchScene(3);
+    const { dispatch, target } = scene;
+    target.vehicleId = 'suspect';
+    target.vx = 12;
+    const vehicle = addPursuer(scene, 'police', 60, 62);
+    Object.assign(vehicle.aiDriver!, { policeRole: 'LEAD_CUTTER', policeTacticalState: 'SIDE_SWIPE_RAM' });
+    dispatch.updatePoliceAndMilitary(0.1);
+    expect(vehicle.policeRamMassMult).toBeCloseTo(1.625);
+    expect(vehicle.getEffectiveMassRatio()).toBeCloseTo(1.15 * 1.625);
+    vehicle.aiDriver!.policeTacticalState = 'RECOVERY';
+    dispatch.updatePoliceAndMilitary(0.1);
+    expect(vehicle.policeRamMassMult).toBeUndefined();
+    expect(vehicle.getEffectiveMassRatio()).toBeCloseTo(1.15);
   });
 
   it('未視認では最後の犯行地点へ急行し、到着すると低速で周辺を捜索する', () => {

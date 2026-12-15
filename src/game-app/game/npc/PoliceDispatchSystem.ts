@@ -17,6 +17,7 @@ import {
   type PoliceRelativeMetrics,
   type TacticalPursuitStep,
 } from './PolicePursuitTactics';
+import { getPoliceWantedProfile } from './PoliceWantedProfile';
 import { angleDiff, isDrivableRoadTile } from './RoadNavigation';
 
 /**
@@ -606,6 +607,7 @@ export class PoliceDispatchSystem {
       return;
     }
     v.isAnchorPinning = false;
+    v.policeRamMassMult = undefined;
     if (v.aiDriver) {
       v.aiDriver.aggression = true;
     }
@@ -630,11 +632,6 @@ export class PoliceDispatchSystem {
 
     const targetSpeed = Math.hypot(target.vx, target.vy);
     if (this.handleDeployedPoliceVehicle(v, dist, targetSpeed)) {
-      return;
-    }
-
-    if (dist < 7.5 && (targetSpeed < 2.5 || target.vehicleId === null)) {
-      this.haltAndDeployPoliceCrew(v, target);
       return;
     }
 
@@ -857,11 +854,17 @@ export class PoliceDispatchSystem {
       return;
     }
 
-    const baseSpeedMult = target.wantedLevel >= 3 ? 0.95 : 0.85;
+    const baseSpeedMult = getPoliceWantedProfile(target.wantedLevel).pursuitSpeedMult;
     const baseMaxSpd = this.manager.getEffectiveMaxSpeed(v) * baseSpeedMult;
     const step = this.resolvePursuitStep(v, target, squad, metrics, dist, targetSpeed, baseSpeedMult, dt);
+    if (step.deployCrew) {
+      // 降車は FSM の DISMOUNT_SURROUND 遷移でのみ行う（police_wanted_ai_spec §3.2 の 7）
+      this.haltAndDeployPoliceCrew(v, target);
+      return;
+    }
 
     v.isAnchorPinning = step.anchorPinning;
+    v.policeRamMassMult = step.ramMassMult;
     const desiredAngle = step.desiredAngle ?? Math.atan2(step.aimY - v.y, step.aimX - v.x);
     const diff = angleDiff(desiredAngle, v.angle);
     const policeMaxSpd = this.manager.getEffectiveMaxSpeed(v) * step.speedMult;
@@ -954,6 +957,9 @@ export class PoliceDispatchSystem {
       turnLimit = 6.5;
       steerGain = 5.0;
     }
+    const steerBoost = step.steerBoost ?? 1;
+    turnLimit *= steerBoost;
+    steerGain *= steerBoost;
     v.angle += Math.max(-turnLimit * dt, Math.min(turnLimit * dt, diff * steerGain));
 
     const currentSpeed = Math.hypot(v.vx, v.vy);
