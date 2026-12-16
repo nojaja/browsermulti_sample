@@ -8,6 +8,8 @@
 | :--- | :--- | :--- |
 | 初版 | 設計書 第13版「ゲームパッド配色＋アナログスロットル型」 | 案F を追加。紫ブレーキ（`gp_brake`）を押下中後進として読み替え。 |
 | 第2版 | 設計書 第15版「ゲームパッド配色＋インベントリスロット型」 | 配置を 4 色クラスタ＋ピル型乗降ボタンへ変更。紫ブレーキ（`BRK`）はハンドブレーキ、新設の紫ボタン（`REV`）を押下中後進とする。アンカー原点を画面端（x=0）へ変更し、ノッチ除外のスケーリング規約へ更新。 |
+| 第3版 | 設計書 第15版 | 配置を CSS の手計算値から、設計書の解決手順（アンカー起点 + 相対座標 × scale）を実行時に適用する方式へ変更（§3.1）。インベントリも同じ解決結果・スロット規約で配置。 |
+| 第4版 | 設計書 第15版 | 左移動/操舵スティックを徒歩・乗車で同一部品（`gp_move` + `stateOverrides`）として扱い、乗降時に操作を継続する（§4.4）。 |
 
 ---
 
@@ -54,11 +56,20 @@
 
 ## 3. レイアウト（基準論理解像度 760 × 440、横向き固定）
 
-### 3.1 スケーリングとアンカー（`notchPolicy: exclude`）
-* 設計書はノッチ／ディスプレイカットアウトを除いた有効領域でスケールを求める（`scale = min(usableW / 760, usableH / 440)`、`usable = 画面 - osNotch`）。
-* CSS の `env(safe-area-inset-*)` はノッチとホームバー等を区別できないため、**セーフエリア全量を `osNotch` とみなす**（このとき設計書の残余セーフエリア `extraSafe = max(0, (osSafeArea - osNotch) - designSafe × scale)` は常に 0）。
-* 実装: `.touch-overlay.is-plan-f` に `padding: env(safe-area-inset-top/right/bottom/left)` を与えてサイズコンテナ（`container-type: size`）とし、内容領域（＝有効領域）基準の `--vpad-u: min(100cqw / 760, 100cqh / 440)` を論理 1px の実寸とする（スマホ縦持ち時の 90 度回転表示でも回転後の論理サイズに追従する）。
-* 左下アンカー＝`(safe-area-inset-left, 画面下端 - safe-area-inset-bottom)`、右下アンカー＝`(画面右端 - safe-area-inset-right, 画面下端 - safe-area-inset-bottom)`（CSS 変数 `--vpad-l` / `--vpad-r` / `--vpad-b`）。設計書のセーフエリア（top=10, right=14, bottom=10, left=14）は各部品オフセットに織り込み済みのため加算しない。
+### 3.1 実行時のレイアウト解決（設計書 §1 の規約 1〜4 をそのまま実装）
+各部品の位置・寸法は CSS の固定値ではなく、**実行時に設計書の手順で解決する**（`src/game-app/input/vpadLayout.ts`）。
+1. **有効領域とスケール**（`notchPolicy: exclude`）: `usableW = realW - osNotch.left - osNotch.right`、`usableH = realH - osNotch.top - osNotch.bottom`、`scale = min(usableW / 760, usableH / 440)`（`resolveVpadFrame`）。
+2. **残余セーフエリア**: `extraSafe = max(0, (osSafeArea - osNotch) - designSafeArea × scale)`（`designSafeArea` = top 10, right 14, bottom 10, left 14）。
+3. **アンカー起点**: `usableLeft = osNotch.left + extraSafe.left`、`usableRight = realW - osNotch.right - extraSafe.right`、`usableTop` / `usableBottom` も同様、中央系は有効領域の中心。9 アンカー（`top-left` / `top-center` / `top-right` / `middle-*` / `left` / `center` / `right`）を解決する。
+4. **部品本体**（中心基準）: 中心 `(anchorX + x × scale, anchorY + y × scale)`、寸法 `w × scale`・`h × scale`（`resolveVpadPart`）。**touchArea**（左上基準）: 左上 `(anchorX + x × scale, anchorY + y × scale)`（`resolveVpadTouchArea`）。
+
+本ゲームでの入力値と適用:
+* `realW` / `realH` はタッチオーバーレイ（画面全体の `position: fixed` 要素）の実寸 `clientWidth` / `clientHeight`。スマホ縦持ちの 90 度回転表示中も回転後のローカル寸法になる。
+* `osNotch` / `osSafeArea` は `env(safe-area-inset-*)` を padding に持つ不可視の計測要素（`.touch-safe-area-probe`）から読み取る。CSS ではノッチとホームバー等を区別できないため**セーフエリア全量を `osNotch` とみなす**（このとき `extraSafe` は 0）。90 度回転表示中は端末の辺をローカル座標の辺へ読み替える（ローカル左＝端末上、右＝端末下、上＝端末右、下＝端末左。`insetsForRotatedView`）。
+* `TouchOverlay.relayout()` が解決結果を各要素のインラインスタイル（`position: absolute` と `left` / `top` / `width` / `height`）として適用し、論理 1px の実寸をルートの CSS 変数 `--vpad-u` に設定する（ノブ寸法・角丸などの見た目用）。スティック外周は左ゾーン（touchArea）内の相対位置へ変換して適用する。
+* インベントリ（`#hud-hotbar`）は `TouchOverlay` 外の HUD レイヤーにあるため、`TouchOverlay.getInventoryPlacement()` の解決結果を `MatchHudUpdater.applyHotbarPlacement()` が適用する（`position: fixed`、`--vpad-u` も設定）。
+* 再解決のタイミング: 操作方式の変更、回転状態の変更、HUD 構築時、画面サイズ変更（`resize` / `orientationchange`）、設定画面での即時反映時（`GameApp.applyTouchLayout()`）。
+* 案F 以外の方式、またはオーバーレイ非表示（実寸 0。PC 表示）のときはインライン配置と `--vpad-u` を解除し、スタイルシートの配置に戻す。
 
 ### 3.2 部品配置（アンカーからの中心オフセット、単位は論理px）
 
@@ -74,8 +85,9 @@
 | ハンドブレーキ（紫ブレーキ `BRK`） | 右下 | `(-136, -56)` | r=32 | 乗車 |
 | クラクション | 右下 | `(-136, -236)` | r=32 | 乗車 |
 
-* CSS では各部品の外接矩形をアンカーからの `left` / `right` / `bottom`（論理px × `--vpad-u`）で指定する。例: 跳躍/後進は `right: 20`、`bottom: 24`、`64 × 64`。
-* インベントリ（`#hud-hotbar`）は `TouchOverlay` 外の HUD レイヤーに属するため、サイズコンテナ単位を使わず論理px＝CSS px 固定で配置する（`right: env(safe-area-inset-right) + 26px`、`bottom: env(safe-area-inset-bottom) + 270px`、`max-width: 148px`）。
+* 上表の値は設計書の `transform` をそのまま転記したもの（`PLAN_F_LAYOUT`）であり、外接矩形の端への換算はランタイムの解決処理に任せる（手計算した端の値をスタイルシートへ書かない）。
+* 基準解像度等倍（760 × 440、セーフエリア 0）では、解決結果の中心が設計書 §3 の絶対座標（例: 跳躍 `(708, 384)`、ハンドブレーキ `(624, 384)`、クラクション `(624, 204)`、右乗降 `(696, 204)`、インベントリ `(660, 144)`）と完全一致する。
+* インベントリの内部は設計書のスロット規約（バー 148 × 52、余白 4、間隔 4、スロット 44 × 44）を論理px × `--vpad-u` で適用する（3 枠表示、4 枠以上は横スクロール）。
 * 乗降ボタンは左スティックのタッチ領域と重なるが、ボタンを優先してヒットさせる（DOM 上で左ゾーンより手前に置く）。
 * ラベル: 乗降「🚗 乗車」/「🚶 降車」、ジャンプ「🦘 跳躍」、後進（`REV`）「↩️ 後進」、ハンドブレーキ（`BRK`）「🛑 ブレーキ」、クラクション「🔊 ホーン」、照準射撃・攻撃「◎ 攻撃」。配色は設計書に合わせ、跳躍＝赤、後進・ハンドブレーキ＝紫、クラクション・乗降＝灰、攻撃＝緑、スティック＝青とする。透過率等の演出は既存デザイン（`styles.css`）に委ねる。
 
@@ -105,8 +117,8 @@
 * クラクション: 押下中 `SPECIAL`。
 
 ### 4.4 状態遷移時の入力キャンセル
-徒歩⇔乗車が切り替わった時点（`setInVehicle` の値変化）で、操作中の入力を張り付かせないよう以下を即時解除する。
-* 左スティック: ポインタ追跡を解除し、ニュートラル通知・外周を初期位置へ戻す。
+設計書の入力キャンセル規約（§4-6）は、操作中の部品が**非表示になった場合のみ**を対象とする。徒歩⇔乗車が切り替わった時点（`setInVehicle` の値変化）で、非表示になる部品の入力を張り付かせないよう以下を即時解除する。
+* **左移動/操舵スティック（`gp_move`）は解除しない。** 徒歩・乗車の両方で表示される基本レイヤー（`layer_default`）の同一部品であり、乗車時は `stateOverrides` でラベル（`STEER`）と `moveMode: follow_direction` を上書きするだけのため、ポインタ追跡・浮遊原点・入力値を維持し、同じ指のまま移動→操舵（またはその逆）へ操作を継続する（例: 押し続けたまま乗車すると、そのままアナログスロットルで発進する）。離上・キャンセル時のみニュートラルへ戻す。
 * 照準射撃スティック: 既存の `resetFireStick()`（照準・エイム十字解除）。
 * `FIRE` / `JUMP_HANDBRAKE`（跳躍・ハンドブレーキ） / `SPECIAL` のタッチ押下ビット: 解除（リリース相当）。
 * 後進（`REV`）: `resetBrakeStick()` で後進（`TOUCH_REVERSE`）・`is-reversing` を解除し、ポインタ追跡も解除する。
@@ -131,8 +143,9 @@
 - [ ] 照準スティック: タッチのみ／デッドゾーン内では射撃しない。`0.14 ≤ mag < 0.62` は照準のみ、`mag ≥ 0.62` で射撃。射撃後にデッドゾーンへ戻すと射撃停止し照準角を保持。離上で全解除。
 - [ ] 乗車時: クラクション（`SPECIAL`）・攻撃（`FIRE`）・ハンドブレーキ（`JUMP_HANDBRAKE`、「🛑 ブレーキ」）が押下中のみ有効、独立した後進トグルボタン非表示、乗降ラベルは降車。
 - [ ] 乗車時の後進ボタン（「↩️ 後進」）は押下中のみ `TOUCH_REVERSE`（`JUMP_HANDBRAKE` は付与しない）、離上で解除。後進中に降車すると後進が解除される。徒歩時の同ボタンは跳躍（`JUMP_HANDBRAKE`）。
-- [ ] 徒歩⇔乗車の切替時、左スティック入力・押下中ボタン入力（ハンドブレーキ含む）が即時ニュートラル／解除される。他方式へ切り替えるとハンドブレーキボタンは非表示になる。
+- [ ] 徒歩⇔乗車の切替時、左移動/操舵スティックは入力・浮遊原点・ポインタ追跡を維持して同じ指のまま操作を継続でき（離上でニュートラル）、非表示になる部品の押下中ボタン入力（跳躍・ハンドブレーキ・クラクション・攻撃・後進）は即時解除される。他方式へ切り替えるとハンドブレーキボタンは非表示になる。
 - [ ] 徒歩で乗車可能車両に接近中のみ乗降ボタンが `is-context` になる。`VehicleDriveController.hasEnterableVehicleNear()` は乗車判定と同じ範囲で真になる。
-- [ ] `styles.css`: `.touch-overlay.is-plan-f` がセーフエリア分の padding を持つサイズコンテナで `--vpad-u` を定義し、§3.2 の配置（スティック・乗降・攻撃・跳躍/後進・ハンドブレーキ・クラクション）を論理px × `--vpad-u` で指定する。`.hud-hotbar.is-plan-f`（右 26px・下 270px）はモバイル用メディアクエリ内に限定される。
+- [ ] レイアウト解決: 760 × 440・セーフエリア 0 で全部品の中心が設計書 §3 の絶対座標と一致し、左スティックのタッチ領域は `(0, 60, 334, 380)`。ノッチがある場合は有効領域で短辺基準スケールを求め、アンカーは有効領域の端を起点とする。残余セーフエリアは `designSafeArea × scale` を超えた分だけ内側へ寄せる。90 度回転表示中はセーフエリアの辺を読み替える。
+- [ ] `TouchOverlay.relayout()`: 案F かつ表示中は解決結果を各部品へ絶対配置し `--vpad-u` を設定する（画面サイズに比例して拡大）。他方式・非表示では解除する。ホットバーは `applyHotbarPlacement()` で同じ解決結果に置かれ、スロット寸法（余白 4・間隔 4・スロット 44）は `--vpad-u` 基準で、モバイル用メディアクエリ内に限定される。
 - [ ] 操作ガイドが案F 用の行を返す。
 - [ ] タッチ端末で案E / 案F 選択中は、保存済みの操作方式（PC）が `type1` でも入力プリセットが `casual` になり、保存値は書き換わらない。他方式へ戻すと保存値のプリセットに戻る。タッチ端末でない PC では変わらない。

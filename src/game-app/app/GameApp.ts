@@ -575,6 +575,16 @@ export class GameApp {
   }
 
   /**
+   * 処理名: タッチ操作レイアウト適用
+   * 処理概要: タッチオーバーレイの設計書配置を再解決し、解決済みのインベントリ配置をホットバーへ適用する。
+   * 実装理由: 画面サイズ・回転・操作方式の変更時に、設計書のアンカー起点規約どおりの位置へ追従させるため。
+   */
+  private applyTouchLayout(): void {
+    this.touchOverlay.relayout();
+    this.hudUpdater.applyHotbarPlacement(this.hudLayer, this.touchOverlay.getInventoryPlacement());
+  }
+
+  /**
    * 処理名: 縦画面90度回転状態更新
    * 処理概要: スマホ縦画面時にルートコンテナへ90度回転クラスを付与し、タッチ入力座標系を同期する。
    * 実装理由: 横表示強制メッセージを表示せず、描画全体を90度回転させた状態でプレイ可能にするため。
@@ -766,6 +776,7 @@ export class GameApp {
     const onViewportResize = () => {
       this.updateViewportRotation();
       this.resizeRendererAndCamera();
+      this.applyTouchLayout();
     };
     registerListener(window, 'resize', onViewportResize);
     registerListener(window, 'orientationchange', onViewportResize);
@@ -1468,6 +1479,7 @@ export class GameApp {
           this.touchOverlay.setControlMode(touchControlMode);
           const lp = this.world?.players.get(this.localPlayerId);
           this.hudUpdater.syncHotbarModeClass(this.hudLayer, touchControlMode, lp);
+          this.applyTouchLayout();
           this.hudUpdater.resetHotbarSignature();
           if (this.world) this.world.controlPreset = effectivePreset;
           this.audio.setVolume(masterVolume);
@@ -1939,6 +1951,7 @@ export class GameApp {
     const hotbarEl = hud.querySelector(HUD_HOTBAR_SELECTOR) as HTMLDivElement;
     const lpHotbar = this.world?.players.get(this.localPlayerId);
     this.hudUpdater.syncHotbarModeClass(this.hudLayer, this.touchOverlay.getControlMode(), lpHotbar);
+    this.applyTouchLayout();
     /**
      * 処理名: ホットバースロット選択処理
      * 処理概要: タップされた武器スロット要素からスロット番号を取得し武器切替を要求する。
