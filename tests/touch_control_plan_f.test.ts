@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
+import { MatchHudUpdater } from '../src/game-app/app/MatchHudUpdater';
 import { StorageService } from '../src/game-app/app/StorageService';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { getControlHelpRows } from '../src/game-app/input/controlHelp';
@@ -134,22 +135,23 @@ function ruleBody(css: string, selector: string): string | null {
 }
 
 /**
- * アンカーからの論理px オフセットを表す CSS 値（`calc(var(--vpad-x) + N * var(--vpad-u))`）を返す。
- * @param anchorVar アンカー側のセーフエリア変数名（--vpad-l / --vpad-r / --vpad-b）
- * @param logical 論理px
- * @returns CSS 値文字列
+ * オーバーレイのルート実寸（clientWidth / clientHeight）を設定する。
+ * @param root オーバーレイのルート要素
+ * @param width 幅（px）
+ * @param height 高さ（px）
  */
-function anchored(anchorVar: string, logical: number): string {
-  return `calc(var(${anchorVar}) + ${logical} * var(--vpad-u))`;
+function setRootSize(root: HTMLElement, width: number, height: number): void {
+  Object.defineProperty(root, 'clientWidth', { configurable: true, value: width });
+  Object.defineProperty(root, 'clientHeight', { configurable: true, value: height });
 }
 
 /**
- * 論理px を --vpad-u でスケールした CSS 値を返す。
- * @param logical 論理px
- * @returns CSS 値文字列
+ * 要素へ適用されたインライン配置を [left, top, width, height]（px 数値）で返す。
+ * @param el 対象要素
+ * @returns 配置矩形
  */
-function scaled(logical: number): string {
-  return `calc(${logical} * var(--vpad-u))`;
+function styleRect(el: HTMLElement): number[] {
+  return [el.style.left, el.style.top, el.style.width, el.style.height].map((v) => Number.parseFloat(v));
 }
 
 // 生成した GameApp を破棄し、window へ登録したリスナーを後続のテスト（別ファイル含む）へ残さない
@@ -394,7 +396,7 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
   });
 
   describe('6. 徒歩⇔乗車の切替時の入力キャンセル', () => {
-    it('操作中の左スティック・押下中ボタンが即時ニュートラル／解除され、旧ポインタの移動は無視される', () => {
+    it('左移動/操舵スティックは徒歩⇔乗車で同一部品のため操作を継続し、押下中ボタンは即時解除される', () => {
       const ui = setupPlanF();
       mockLeftStick(ui.leftZone, ui.stickBase);
       dispatchPointer(ui.leftZone, 'pointerdown', 40, 250, 250);
@@ -402,17 +404,29 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
       dispatchPointer(ui.jumpBtn, 'pointerdown', 41, 0, 0);
       expect(ui.input.sampleState().moveX).toBeGreaterThan(0.9);
       expect(ui.input.sampleState().actions & InputAction.JUMP_HANDBRAKE).toBeTruthy();
+      const floatedOrigin = ui.stickBase.style.transform;
 
+      // 乗車: 跳躍（徒歩専用部品）は解除されるが、左スティックは入力・浮遊原点とも維持される
       ui.overlay.setInVehicle(true);
       const afterEnter = ui.input.sampleState();
-      expect(afterEnter.moveX).toBe(0);
+      expect(afterEnter.moveX).toBeGreaterThan(0.9);
       expect(afterEnter.actions & InputAction.JUMP_HANDBRAKE).toBe(0);
-      expect(parseTranslate(ui.stickBase.style.transform)).toEqual([0, 0]);
+      expect(ui.stickBase.style.transform).toBe(floatedOrigin);
 
-      dispatchPointer(ui.leftZone, 'pointermove', 40, 362, 250);
-      expect(ui.input.sampleState().moveX).toBe(0);
+      // 同じ指のまま操舵（同じ原点からの入力として継続）
+      dispatchPointer(ui.leftZone, 'pointermove', 40, 250, 306);
+      const steering = ui.input.sampleState();
+      expect(steering.moveY).toBeGreaterThan(0.9);
+      expect(Math.abs(steering.moveX)).toBeLessThan(0.05);
+
+      // 降車しても継続し、離上でニュートラル
+      ui.overlay.setInVehicle(false);
+      expect(ui.input.sampleState().moveY).toBeGreaterThan(0.9);
+      dispatchPointer(ui.leftZone, 'pointerup', 40, 250, 306);
+      expect(ui.input.sampleState().moveY).toBe(0);
 
       // 乗車中のクラクション押下も降車時に解除される
+      ui.overlay.setInVehicle(true);
       dispatchPointer(ui.hornBtn, 'pointerdown', 42, 0, 0);
       expect(ui.input.sampleState().actions & InputAction.SPECIAL).toBeTruthy();
       ui.overlay.setInVehicle(false);
@@ -473,71 +487,89 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
     });
   });
 
-  describe('8. スタイル（基準解像度スケーリング・ホットバー配置）', () => {
-    it('.touch-overlay.is-plan-f はサイズコンテナで --vpad-u を定義し、.hud-hotbar.is-plan-f はモバイル用メディアクエリ内に限定される', () => {
-      const css = fs.readFileSync(path.join(process.cwd(), 'src/game-app/ui/styles.css'), 'utf-8');
-      const root = css.match(/\.touch-overlay\.is-plan-f\s*\{([^}]*)\}/);
-      expect(root).not.toBeNull();
-      expect(root![1]).toMatch(/container-type:\s*size/);
-      expect(root![1]).toMatch(/--vpad-u:\s*min\(100cqw \/ 760, 100cqh \/ 440\)/);
+  describe('8. 配置（設計書のアンカー起点解決を実行時に適用）', () => {
+    it('ルート実寸から設計書の手順で解決した位置を各部品へ適用し、論理 1px を --vpad-u として渡す', () => {
+      const ui = setupPlanF(true);
+      setRootSize(ui.overlay.root, 760, 440);
+      ui.overlay.relayout();
+      expect(ui.overlay.root.style.getPropertyValue('--vpad-u')).toBe('1px');
 
-      const zone = css.match(/\.touch-overlay\.is-plan-f\s+\.touch-left-zone\s*\{([^}]*)\}/);
-      expect(zone).not.toBeNull();
-      expect(zone![1]).toMatch(/width:\s*calc\(334 \* var\(--vpad-u\)\)/);
-      expect(zone![1]).toMatch(/height:\s*calc\(380 \* var\(--vpad-u\)\)/);
-
-      const mediaIdx = css.lastIndexOf('@media (pointer: coarse), (max-width: 900px)');
-      expect(css.indexOf('.hud-hotbar.is-plan-f')).toBeGreaterThan(mediaIdx);
-      expect(css).toMatch(/\.touch-btn-enter\.is-context\s*\{/);
+      // 設計書 §3 の絶対座標（中心）から外接矩形 [left, top, width, height] へ
+      const expected: [HTMLElement, number[]][] = [
+        [ui.leftZone, [0, 60, 334, 380]],
+        [ui.enterSubBtn, [14, 189, 80, 30]],
+        [ui.enterBtn, [656, 189, 80, 30]],
+        [ui.fireBtn, [604, 244, 112, 112]],
+        [ui.jumpBtn, [676, 352, 64, 64]],
+        [ui.handbrakeBtn, [592, 352, 64, 64]],
+        [ui.hornBtn, [592, 172, 64, 64]],
+        // スティック外周は左ゾーン内の相対位置（中心 (78, 300) - ゾーン左上 (0, 60)）
+        [ui.stickBase, [22, 184, 112, 112]],
+      ];
+      for (const [el, rect] of expected) {
+        expect(styleRect(el), el.className).toEqual(rect);
+        expect(el.style.position, el.className).toBe('absolute');
+      }
+      expect(ui.overlay.getInventoryPlacement()).toEqual({ left: 586, top: 118, width: 148, height: 52, scale: 1 });
     });
 
-    it('セーフエリアを除いた有効領域でスケールし、各部品を設計書第15版の配置（論理px × --vpad-u）で置く', () => {
-      const css = fs.readFileSync(path.join(process.cwd(), 'src/game-app/ui/styles.css'), 'utf-8');
-      const root = ruleBody(css, '.touch-overlay.is-plan-f');
-      expect(root).toContain(
-        'padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)',
-      );
-      const anchors = ruleBody(css, '.touch-overlay.is-plan-f > *');
-      expect(anchors).toContain('--vpad-l: env(safe-area-inset-left, 0px)');
-      expect(anchors).toContain('--vpad-r: env(safe-area-inset-right, 0px)');
-      expect(anchors).toContain('--vpad-b: env(safe-area-inset-bottom, 0px)');
+    it('画面サイズに応じて短辺基準で拡大し、右下アンカーは画面右下端を起点とする', () => {
+      const ui = setupPlanF(false);
+      setRootSize(ui.overlay.root, 1520, 880);
+      ui.overlay.relayout();
+      expect(ui.overlay.root.style.getPropertyValue('--vpad-u')).toBe('2px');
+      // 跳躍: 中心 (1520 - 52*2, 880 - 56*2) = (1416, 768)、直径 128
+      expect(styleRect(ui.jumpBtn)).toEqual([1352, 704, 128, 128]);
+      expect(styleRect(ui.leftZone)).toEqual([0, 120, 668, 760]);
+    });
 
-      const R = '--vpad-r';
-      const L = '--vpad-l';
-      const B = '--vpad-b';
-      const PREFIX = '.touch-overlay.is-plan-f ';
-      const expected: [string, string[]][] = [
-        ['.touch-stick-base', [`left: ${scaled(22)}`, `bottom: ${scaled(84)}`, `width: ${scaled(112)}`]],
-        [
-          '.touch-btn-enter-sub',
-          [`left: ${anchored(L, 14)}`, `bottom: ${anchored(B, 221)}`],
-        ],
-        ['.touch-btn-enter', [`width: ${scaled(80)}`, `height: ${scaled(30)}`]],
-        [
-          '.touch-right-zone > .touch-btn-enter',
-          [`right: ${anchored(R, 24)}`, `bottom: ${anchored(B, 221)}`],
-        ],
-        ['.touch-btn-fire', [`right: ${anchored(R, 44)}`, `bottom: ${anchored(B, 84)}`, `width: ${scaled(112)}`]],
-        ['.touch-btn-jump', [`right: ${anchored(R, 20)}`, `bottom: ${anchored(B, 24)}`, `width: ${scaled(64)}`]],
-        [
-          '.touch-btn-handbrake',
-          [`right: ${anchored(R, 104)}`, `bottom: ${anchored(B, 24)}`, `width: ${scaled(64)}`],
-        ],
-        ['.touch-btn-horn', [`right: ${anchored(R, 104)}`, `bottom: ${anchored(B, 204)}`, `width: ${scaled(64)}`]],
-      ];
-      for (const [selector, decls] of expected) {
-        const body = ruleBody(css, PREFIX + selector);
-        expect(body, selector).not.toBeNull();
-        for (const decl of decls) expect(body, selector).toContain(decl);
+    it('他方式へ切り替える・オーバーレイが非表示（実寸 0）のときは配置を解除する', () => {
+      const ui = setupPlanF(false);
+      setRootSize(ui.overlay.root, 760, 440);
+      ui.overlay.relayout();
+      ui.overlay.setControlMode('plan_b');
+      for (const el of [ui.leftZone, ui.jumpBtn, ui.enterSubBtn, ui.stickBase]) {
+        expect(el.style.left, el.className).toBe('');
+        expect(el.style.position, el.className).toBe('');
       }
-      // 乗車中も跳躍/後進ボタンは同位置（配色のみ紫へ切り替え）
-      const inVehicleJump = ruleBody(css, '.touch-overlay.is-plan-f.is-in-vehicle .touch-btn-jump');
-      expect(inVehicleJump).not.toBeNull();
-      expect(inVehicleJump).not.toMatch(/right:|bottom:|width:|height:/);
+      expect(ui.overlay.root.style.getPropertyValue('--vpad-u')).toBe('');
+      expect(ui.overlay.getInventoryPlacement()).toBeNull();
 
-      const hotbar = ruleBody(css, '.hud-hotbar.is-plan-f');
-      expect(hotbar).toContain('right: calc(env(safe-area-inset-right, 0px) + 26px)');
-      expect(hotbar).toContain('bottom: calc(env(safe-area-inset-bottom, 0px) + 270px)');
+      ui.overlay.setControlMode('plan_f');
+      setRootSize(ui.overlay.root, 0, 0);
+      ui.overlay.relayout();
+      expect(ui.jumpBtn.style.left).toBe('');
+      expect(ui.overlay.getInventoryPlacement()).toBeNull();
+    });
+
+    it('ホットバーは解決済みのインベントリ矩形へ置き、スロット寸法は --vpad-u で設計書（バー 148x52・スロット 44・余白 4）に合わせる', () => {
+      document.body.innerHTML = '<div id="hud"><div id="hud-hotbar"></div></div>';
+      const hud = document.getElementById('hud') as HTMLDivElement;
+      const hotbar = document.getElementById('hud-hotbar') as HTMLDivElement;
+      const updater = new MatchHudUpdater();
+      updater.applyHotbarPlacement(hud, { left: 586, top: 118, width: 148, height: 52, scale: 1 });
+      expect([hotbar.style.left, hotbar.style.top, hotbar.style.width, hotbar.style.height]).toEqual([
+        '586px',
+        '118px',
+        '148px',
+        '52px',
+      ]);
+      expect(hotbar.style.getPropertyValue('--vpad-u')).toBe('1px');
+      expect(hotbar.style.position).toBe('fixed');
+      updater.applyHotbarPlacement(hud, null);
+      expect(hotbar.style.left).toBe('');
+      expect(hotbar.style.getPropertyValue('--vpad-u')).toBe('');
+
+      const css = fs.readFileSync(path.join(process.cwd(), 'src/game-app/ui/styles.css'), 'utf-8');
+      const mediaIdx = css.lastIndexOf('@media (pointer: coarse), (max-width: 900px)');
+      expect(css.indexOf('.hud-hotbar.is-plan-f')).toBeGreaterThan(mediaIdx);
+      const bar = ruleBody(css, '.hud-hotbar.is-plan-f');
+      expect(bar).toContain('padding: calc(4 * var(--vpad-u, 1px))');
+      expect(bar).toContain('gap: calc(4 * var(--vpad-u, 1px))');
+      const slot = ruleBody(css, '.hud-hotbar.is-plan-f .hud-hotbar-slot');
+      expect(slot).toContain('width: calc(44 * var(--vpad-u, 1px))');
+      expect(slot).toContain('height: calc(44 * var(--vpad-u, 1px))');
+      expect(css).toMatch(/\.touch-btn-enter\.is-context\s*\{/);
     });
   });
 
