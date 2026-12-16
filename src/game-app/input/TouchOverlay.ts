@@ -1,5 +1,15 @@
 import { mapPointerOffsetToStick } from '../ui/orientation';
 import { type ControlPreset, InputAction, type InputManager } from './InputManager';
+import {
+  insetsForRotatedView,
+  PLAN_F_LAYOUT,
+  type PlanFPartId,
+  resolveVpadFrame,
+  resolveVpadPart,
+  resolveVpadTouchArea,
+  type VpadRect,
+} from './vpadLayout';
+import { applyVpadRect, clearVpadRect, readSafeAreaInsets, VPAD_UNIT_VAR } from './vpadPlacement';
 
 const LARGE_BTN_CLASS = 'touch-btn touch-btn-large';
 const FIRE_STICK_DEADZONE = 10;
@@ -154,6 +164,11 @@ export class TouchOverlay {
   private reverseBtn: HTMLButtonElement;
   private hornBtn: HTMLButtonElement;
   private handbrakeBtn: HTMLButtonElement;
+  private leftZone: HTMLDivElement;
+  /** セーフエリア（env(safe-area-inset-*)）計測用の不可視要素 */
+  private safeAreaProbe: HTMLDivElement;
+  /** 案F の解決済みインベントリ配置（案F 以外・非表示時は null） */
+  private planFInventory: (VpadRect & { scale: number }) | null = null;
 
   private stickPointerId: number | null = null;
   private stickCenterX = 0;
@@ -189,6 +204,7 @@ export class TouchOverlay {
     // 左スティックエリア
     const leftZone = document.createElement('div');
     leftZone.className = 'touch-left-zone';
+    this.leftZone = leftZone;
     this.stickBase = document.createElement('div');
     this.stickBase.className = 'touch-stick-base';
     this.stickKnob = document.createElement('div');
@@ -255,7 +271,9 @@ export class TouchOverlay {
     );
 
     rightZone.append(this.enterBtn, this.reverseBtn, this.fireBtn, this.jumpBtn, this.hornBtn, this.handbrakeBtn);
-    this.root.append(leftZone, this.subJumpBtn, this.enterSubBtn, rightZone);
+    this.safeAreaProbe = document.createElement('div');
+    this.safeAreaProbe.className = 'touch-safe-area-probe';
+    this.root.append(leftZone, this.subJumpBtn, this.enterSubBtn, rightZone, this.safeAreaProbe);
     this.preventDoubleTapZoom(this.root);
 
     this.bindStickEvents(leftZone);
@@ -734,7 +752,7 @@ export class TouchOverlay {
   /**
    * 処理名: 左スティック初期化
    * 処理概要: ポインタ追跡を解除し、ノブ・外周を初期位置へ戻してニュートラル入力を通知する。
-   * 実装理由: 離上時や徒歩⇔乗車切替時に移動入力が張り付かないようにするため。
+   * 実装理由: 離上・キャンセル時に移動入力が張り付かないようにするため。
    */
   private resetLeftStick(): void {
     this.stickPointerId = null;
@@ -785,6 +803,7 @@ export class TouchOverlay {
     this.resetFireStick();
     this.resetBrakeStick();
     this.refreshLayout();
+    this.relayout();
   }
 
   /**
@@ -815,6 +834,75 @@ export class TouchOverlay {
    */
   setRotated(rotated: boolean): void {
     this.rotated90 = rotated;
+    this.relayout();
+  }
+
+  /**
+   * 処理名: 設計書配置の再解決
+   * 処理概要: 案F 選択中はルート実寸とセーフエリアから設計書のアンカー起点規約で各部品の位置・寸法を解決してインライン配置し、
+   * 論理 1px の実寸を CSS 変数 --vpad-u として渡す。案F 以外・非表示（実寸 0）の場合は配置を解除する。
+   * 実装理由: 設計書の「アンカー起点 + 相対座標 × scale」の解決手順を実行時に適用するため（画面サイズ・回転変更時にも呼ぶ）。
+   */
+  relayout(): void {
+    const width = this.root.clientWidth;
+    const height = this.root.clientHeight;
+    if (this.controlMode !== PLAN_F_MODE || width <= 0 || height <= 0) {
+      this.clearPlanFLayout();
+      return;
+    }
+    const notch = insetsForRotatedView(readSafeAreaInsets(this.safeAreaProbe), this.rotated90);
+    const frame = resolveVpadFrame(width, height, notch);
+    /**
+     * 部品 ID の本体矩形を解決する。
+     * @param id 部品 ID
+     * @returns 実機 px の矩形
+     */
+    const part = (id: PlanFPartId) => resolveVpadPart(frame, PLAN_F_LAYOUT[id]);
+    const zone = resolveVpadTouchArea(frame, PLAN_F_LAYOUT.moveArea);
+    applyVpadRect(this.leftZone, zone);
+    applyVpadRect(this.stickBase, part('moveStick'), zone);
+    for (const [el, id] of this.planFButtonParts()) applyVpadRect(el, part(id));
+    this.root.style.setProperty(VPAD_UNIT_VAR, `${frame.scale}px`);
+    this.planFInventory = { ...part('inventory'), scale: frame.scale };
+  }
+
+  /**
+   * 処理名: 案F 配置解除
+   * 処理概要: relayout で適用したインライン配置・--vpad-u・インベントリ配置を解除する。
+   * 実装理由: 他方式ではスタイルシートの配置へ戻すため。
+   */
+  private clearPlanFLayout(): void {
+    for (const el of [this.leftZone, this.stickBase]) clearVpadRect(el);
+    for (const [el] of this.planFButtonParts()) clearVpadRect(el);
+    this.root.style.removeProperty(VPAD_UNIT_VAR);
+    this.planFInventory = null;
+  }
+
+  /**
+   * 処理名: 案F ボタンと設計書部品の対応
+   * 処理概要: オーバーレイ直下に絶対配置するボタン要素と設計書の部品 ID の組を返す。
+   * 実装理由: 配置適用と解除で同じ対応表を使うため。
+   * @returns [ボタン要素, 部品 ID] の配列
+   */
+  private planFButtonParts(): [HTMLElement, PlanFPartId][] {
+    return [
+      [this.enterSubBtn, 'enterLeft'],
+      [this.enterBtn, 'enterRight'],
+      [this.fireBtn, 'fire'],
+      [this.jumpBtn, 'jump'],
+      [this.handbrakeBtn, 'handbrake'],
+      [this.hornBtn, 'horn'],
+    ];
+  }
+
+  /**
+   * 処理名: 案F インベントリ配置取得
+   * 処理概要: 直近の relayout で解決したインベントリ（ホットバー）の矩形と論理 1px の実寸を返す。
+   * 実装理由: オーバーレイ外の HUD レイヤーにあるホットバーへ同じ解決結果を適用するため。
+   * @returns インベントリ配置（案F 以外・非表示時は null）
+   */
+  getInventoryPlacement(): (VpadRect & { scale: number }) | null {
+    return this.planFInventory ? { ...this.planFInventory } : null;
   }
 
   /**
@@ -834,11 +922,11 @@ export class TouchOverlay {
 
   /**
    * 処理名: 案F 状態遷移時の入力キャンセル
-   * 処理概要: 左スティックをニュートラルへ戻し、押下中の攻撃・跳躍/ブレーキ・特殊を解除する。
-   * 実装理由: 徒歩⇔乗車で表示部品が入れ替わる際に入力が張り付かないようにするため（設計書の入力キャンセル規約）。
+   * 処理概要: 徒歩⇔乗車で非表示になる部品（攻撃・跳躍/ハンドブレーキ・特殊）の押下中入力を解除する。
+   * 実装理由: 設計書の入力キャンセル規約は非表示になった部品のみが対象のため。左移動/操舵スティック（gp_move）は
+   * 両状態で表示される同一部品（乗車時は stateOverrides でラベル・moveMode のみ上書き）なので、操作を継続させ解除しない。
    */
   private cancelPlanFActiveInputs(): void {
-    this.resetLeftStick();
     for (const action of PLAN_F_CANCEL_ACTIONS) {
       this.input.setTouchAction(action, false);
     }

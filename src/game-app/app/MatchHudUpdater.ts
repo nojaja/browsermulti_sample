@@ -5,6 +5,8 @@ import { VEHICLES } from '../game/constants';
 import type { VehicleActor, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import type { TouchControlMode } from '../input/TouchOverlay';
+import type { VpadRect } from '../input/vpadLayout';
+import { applyVpadRect, clearVpadRect, VPAD_UNIT_VAR } from '../input/vpadPlacement';
 import { formatSpectateBannerText } from '../net/LobbyState';
 import { getPlayerColorHex } from '../net/PeerSync';
 import type { MatchTimerHud } from '../ui/MatchTimerHud';
@@ -341,6 +343,26 @@ export class MatchHudUpdater {
     hotbarEl?.classList.toggle('is-plan-e', mode === 'plan_e');
     hotbarEl?.classList.toggle('is-plan-f', mode === 'plan_f');
     hotbarEl?.classList.toggle('is-in-vehicle', Boolean(lp?.vehicleId));
+  }
+
+  /**
+   * 案F のインベントリ配置（設計書のアンカー起点で解決済みの矩形）をホットバーへ適用する。
+   * 解決結果がない（案F 以外・タッチオーバーレイ非表示）場合はインライン配置を解除してスタイルシートの配置へ戻す。
+   * @param hudLayer HUD ルート DOM 要素
+   * @param placement 解決済みのインベントリ矩形と論理 1px の実寸（px）
+   */
+  applyHotbarPlacement(hudLayer: HTMLDivElement | null, placement: (VpadRect & { scale: number }) | null): void {
+    const hotbarEl = hudLayer?.querySelector<HTMLDivElement>(HUD_HOTBAR_SELECTOR);
+    if (!hotbarEl) return;
+    if (!placement) {
+      clearVpadRect(hotbarEl);
+      hotbarEl.style.removeProperty(VPAD_UNIT_VAR);
+      return;
+    }
+    applyVpadRect(hotbarEl, placement);
+    // ホットバーはタッチオーバーレイと同じ画面全体基準（fixed）で配置する
+    hotbarEl.style.position = 'fixed';
+    hotbarEl.style.setProperty(VPAD_UNIT_VAR, `${placement.scale}px`);
   }
 
   /**
