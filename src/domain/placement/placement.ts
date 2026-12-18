@@ -34,6 +34,33 @@ const ROAD_CLEARANCE_HALF_METERS: Record<RoadProfileId, number> = {
 type Grid<T> = T[][];
 export type RoadNormal = { nx: number; ny: number };
 type CandidateBlock = { bx: number; by: number; priority: number };
+type Polyline = Array<[number, number]>;
+
+const centerlineBounds = new WeakMap<Polyline, Float64Array>();
+
+/**
+ * レイアウトが生成した中心線の外接矩形を保持する。
+ * @param pts 曲げ・角丸めを適用した中心線
+ * @returns 射影時の丸め誤差分だけ広げた [minX, minY, maxX, maxY]
+ */
+function getCenterlineBounds(pts: Polyline): Float64Array {
+  const cached = centerlineBounds.get(pts);
+  if (cached) return cached;
+  const b = new Float64Array([Infinity, Infinity, -Infinity, -Infinity]);
+  for (const [x, y] of pts) {
+    b[0] = Math.min(b[0], x);
+    b[1] = Math.min(b[1], y);
+    b[2] = Math.max(b[2], x);
+    b[3] = Math.max(b[3], y);
+  }
+  const padding = 4 * Number.EPSILON * Math.max(1, Math.abs(b[0]), Math.abs(b[1]), Math.abs(b[2]), Math.abs(b[3]));
+  b[0] -= padding;
+  b[1] -= padding;
+  b[2] += padding;
+  b[3] += padding;
+  centerlineBounds.set(pts, b);
+  return b;
+}
 
 /**
  * 処理名: 地下化したカスタム高エッジの判定
@@ -66,13 +93,24 @@ function isUndergroundCustomEdge(project: MapProject, edge: MapEdge, wx: number,
  * @param pts ポリライン頂点列
  * @param wx ワールド X (m)
  * @param wy ワールド Y (m)
- * @returns 最短距離と、道路から対象点へ向かう法線
+ * @param limit 占有判定または最寄り道路を更新できる距離の上限
+ * @returns 上限未満の最短距離と法線。該当する線分がなければ null
  */
-function closestPointOnPolyline(pts: Array<[number, number]>, wx: number, wy: number): { dist: number } & RoadNormal {
-  let best = { dist: Infinity, nx: 0, ny: 1 };
+function closestPointOnPolyline(
+  pts: Polyline,
+  wx: number,
+  wy: number,
+  limit: number,
+): ({ dist: number } & RoadNormal) | null {
+  const bounds = getCenterlineBounds(pts);
+  if (wx < bounds[0] - limit || wy < bounds[1] - limit || wx > bounds[2] + limit || wy > bounds[3] + limit) return null;
+  let best = null;
   for (let i = 0; i < pts.length - 1; i++) {
-    const hit = closestPointOnSegment(wx, wy, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
-    if (hit.dist < best.dist) best = hit;
+    const hit = closestPointOnSegment(wx, wy, pts[i], pts[i + 1], limit);
+    if (hit) {
+      best = hit;
+      limit = hit.dist;
+    }
   }
   return best;
 }
@@ -128,11 +166,18 @@ export function isWorldPointBlockedByGraph(
   for (const edge of project.edges) {
     const nA = nodeMap.get(edge.from);
     const nB = nodeMap.get(edge.to);
-    if (!nA || !nB || isUndergroundCustomEdge(project, edge, wx, wy)) continue;
     const clearance = ROAD_CLEARANCE_HALF_METERS[edge.roadProfile];
-    if (isLineEdgeOutsideBound(edge, nA, nB, wx, wy, Math.max(clearance, minRoadDist) + 25)) continue;
+    const limit = Math.max(clearance, minRoadDist);
+    if (
+      !nA ||
+      !nB ||
+      isUndergroundCustomEdge(project, edge, wx, wy) ||
+      isLineEdgeOutsideBound(edge, nA, nB, wx, wy, limit + 25)
+    )
+      continue;
     const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
-    const hit = closestPointOnPolyline(pts, wx, wy);
+    const hit = closestPointOnPolyline(pts, wx, wy, limit);
+    if (!hit) continue;
     if (hit.dist < clearance) blocked = true;
     if (hit.dist < minRoadDist) {
       minRoadDist = hit.dist;
@@ -153,34 +198,38 @@ export function isWorldPointBlockedByGraph(
  * 道路中心線との距離判定と、建物を道路へ向ける角度の算出に使うため
  * @param px 点 X
  * @param py 点 Y
- * @param ax 線分始点 X
- * @param ay 線分始点 Y
- * @param bx 線分終点 X
- * @param by 線分終点 Y
- * @returns 距離と単位法線（距離 0 の場合は (0, 1)）
+ * @param a 線分始点
+ * @param b 線分終点
+ * @param limit 距離の上限
+ * @returns 上限未満の距離と単位法線（距離 0 の場合は (0, 1)）。上限以上なら null
  */
 function closestPointOnSegment(
   px: number,
   py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): { dist: number; nx: number; ny: number } {
-  const vx = bx - ax;
-  const vy = by - ay;
+  a: [number, number],
+  b: [number, number],
+  limit: number,
+): ({ dist: number } & RoadNormal) | null {
+  const ax = a[0];
+  const ay = a[1];
+  const vx = b[0] - ax;
+  const vy = b[1] - ay;
   const lenSq = vx * vx + vy * vy;
   const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq)) : 0;
   const cx = ax + vx * t;
   const cy = ay + vy * t;
   const dx = px - cx;
   const dy = py - cy;
+  if (Math.abs(dx) > limit || Math.abs(dy) > limit) return null;
   const dist = Math.hypot(dx, dy);
-  return {
-    dist,
-    nx: dist > 1e-6 ? dx / dist : 0,
-    ny: dist > 1e-6 ? dy / dist : 1,
-  };
+  if (dist < limit) {
+    return {
+      dist,
+      nx: dist > 1e-6 ? dx / dist : 0,
+      ny: dist > 1e-6 ? dy / dist : 1,
+    };
+  }
+  return null;
 }
 
 /**
