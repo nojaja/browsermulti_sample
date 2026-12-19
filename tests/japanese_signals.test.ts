@@ -116,6 +116,52 @@ describe('日本の信号機の配置（Phase 7 フィードバック）', () =>
     expect(casters[1].baseHeight).toBeGreaterThan(4);
     expect(buildSignalPoleMesh([])).toBeNull();
   });
+
+  it('歩行者用信号は薄型ラウンド灯器・上下アーム・プレートをローポリで再現し、レンズ位置が灯器正面に一致する', () => {
+    const p = poles[0];
+    const mesh = buildSignalPoleMesh([p]);
+    expect(mesh).not.toBeNull();
+    if (!mesh) return;
+    const pos = mesh.geometry.getAttribute('position');
+    const triCount = pos.count / 3;
+    // 柱(10 tris) + 車道薄型信号一式(78 tris) + 歩行者信号一式(136 tris) = 224 tris（ローポリ上限 230 tris）
+    expect(triCount).toBeGreaterThan(80);
+    expect(triCount).toBeLessThanOrEqual(230);
+
+    // 歩行者用の上赤・下青レンズは同じ X/Y 位置（柱から横にオフセット）で正面方向 p.armAngle を向く
+    const red = lampPlacement(p, 3);
+    const green = lampPlacement(p, 4);
+    expect(red.x).toBeCloseTo(green.x, 5);
+    expect(red.y).toBeCloseTo(green.y, 5);
+    expect(red.z).toBeGreaterThan(green.z);
+    expect(red.facing).toBeCloseTo(p.armAngle, 5);
+    expect(green.facing).toBeCloseTo(p.armAngle, 5);
+    // 柱から見て横方向にも張り出していること
+    const rx = -Math.sin(p.armAngle);
+    const ry = Math.cos(p.armAngle);
+    const sideOffset = (red.x - p.x) * rx + (red.y - p.y) * ry;
+    expect(Math.abs(sideOffset)).toBeGreaterThan(0.4);
+  });
+
+  it('車道用信号は薄型フラット灯器・平行2本パイプアームで構成され、レンズ中心が灯器前面・背面にほぼ面一に配置される', () => {
+    const p = poles[0];
+    const fx = Math.cos(p.facing);
+    const fy = Math.sin(p.facing);
+    // 表側(0..2)・裏側(5..7)のレンズ中心は薄型灯器の中心面からごくわずかに前方/後方へオフセットされる
+    const frontY = lampPlacement(p, 1);
+    const backY = lampPlacement(p, 6);
+    const frontOffset = (frontY.x - p.headX) * fx + (frontY.y - p.headY) * fy;
+    const backOffset = (backY.x - p.headX) * fx + (backY.y - p.headY) * fy;
+    expect(frontOffset).toBeGreaterThan(0);
+    expect(frontOffset).toBeLessThan(0.06);
+    expect(backOffset).toBeLessThan(0);
+    expect(Math.abs(backOffset)).toBeCloseTo(frontOffset, 5);
+    // 影キャスターの車道用灯器の奥行きも薄型になっていること
+    const headCaster = signalShadowCasters(p)[2];
+    const xs = headCaster.polygon.map((q) => (q[0] - p.headX) * fx + (q[1] - p.headY) * fy);
+    const depth = Math.max(...xs) - Math.min(...xs);
+    expect(depth).toBeLessThan(0.16);
+  });
 });
 
 describe('信号機の灯火（Phase 7 フィードバック）', () => {

@@ -36,6 +36,7 @@ import type { TerrainSurface } from '../domain/terrain/terrainSurface';
 import type { CrowRoost } from '../domain/vfx/crows';
 import { buildGlassGlareMesh } from './GlassGlareMesh';
 import { addNightGlow, buildNightGlowMesh, collectNightGlowQuads } from './NightGlowMesh';
+import { buildParkingLotsMesh } from './ParkingLotMesh';
 import { buildParkTreeMesh } from './ParkTreeMesh';
 import {
   type BuildingAtlasMeta,
@@ -889,6 +890,7 @@ interface ChunkEnvBucket {
   cx: number;
   cy: number;
   buildings: PreviewSceneDescriptor['proceduralEnv']['buildings'];
+  parkingLots: PreviewSceneDescriptor['proceduralEnv']['parkingLots'];
   parkPads: PreviewSceneDescriptor['proceduralEnv']['parkPads'];
   plazaPads: PreviewSceneDescriptor['proceduralEnv']['plazaPads'];
   waterShoreCurves: PreviewSceneDescriptor['proceduralEnv']['waterShoreCurves'];
@@ -941,6 +943,7 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
       cx,
       cy,
       buildings: [],
+      parkingLots: [],
       parkPads: [],
       plazaPads: [],
       waterShoreCurves: [],
@@ -984,6 +987,7 @@ export function splitEnvByChunk(
 ): Map<string, ChunkEnvBucket> {
   const buckets = new Map<string, ChunkEnvBucket>();
   for (const b of env.buildings) getOrCreateChunkBucket(buckets, b.cx, b.cy).buildings.push(b);
+  for (const p of env.parkingLots ?? []) getOrCreateChunkBucket(buckets, p.cx, p.cy).parkingLots.push(p);
   for (const p of env.parkPads) getOrCreateChunkBucket(buckets, toChunkIdx(p.x), toChunkIdx(p.y)).parkPads.push(p);
   for (const p of env.plazaPads) getOrCreateChunkBucket(buckets, toChunkIdx(p.x), toChunkIdx(p.y)).plazaPads.push(p);
   for (const s of env.waterShoreCurves)
@@ -1181,6 +1185,7 @@ function buildChunkEnvGroup(
     roofs,
     markNoOcclusion(buildParkPadsMesh(bucket.parkPads, assets.surface)),
     markNoOcclusion(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface)),
+    markNoOcclusion(buildParkingLotsMesh(bucket.parkingLots, groundAt)),
     markNoOcclusion(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
   ];
   // 水面は四角い水域パッドではなく Dual-Grid の表示格子セルで描く（env_water_grass_and_emergency_vfx_spec §3・§4）

@@ -1,5 +1,25 @@
 export { mulberry32, selectBlueprintRendezvous } from './math/prng';
 export { generateDefaultWorldObjects, resolveWorldObjects } from './placement/objects';
+export {
+  buildParkingLotDescriptor,
+  computeBuildingHeightAboveBase,
+  hasSufficientParkingSpace,
+  isReplaceableByParking,
+  PARKING_HIGH_RISE_HEIGHT_METERS,
+  PARKING_MAX_ROAD_GAP_METERS,
+  PARKING_MIN_DEPTH,
+  PARKING_MIN_WIDTH,
+  PARKING_REPLACE_PROBABILITY_MOD,
+  type ParkingFixtureLocal,
+  type ParkingLotDescriptor,
+  type ParkingRect,
+  type ParkingRoadSegment,
+  type ParkingStallDescriptor,
+  parkingLocalToWorld,
+  parkingRectsOverlap,
+  resolveParkingRoadFacing,
+  shouldReplaceBuildingWithParking,
+} from './placement/parkingLots';
 export { type BlockPlacementResult, isWorldPointBlockedByGraph, placeChunkBlocks } from './placement/placement';
 export {
   type BuildingCollisionPart,

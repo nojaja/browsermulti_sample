@@ -16,6 +16,14 @@ import {
 } from '../schema/mapSchema';
 import { TERRAIN_SUBDIVISIONS, type TerrainSurface } from '../terrain/terrainSurface';
 import { computeDualGridMask } from './dualGridWater';
+import {
+  buildParkingLotDescriptor,
+  type ParkingLotDescriptor,
+  type ParkingRect,
+  parkingRectsOverlap,
+  resolveParkingRoadFacing,
+  shouldReplaceBuildingWithParking,
+} from './parkingLots';
 import { type ParkTreePlacement, pushParkTreeInBlock } from './parkTrees';
 import { blockCenter, findTopPriorityArea, isWorldPointBlockedByGraph, snapAngleTo90Deg } from './placement';
 
@@ -155,6 +163,8 @@ export interface DualWaterCellDescriptor {
 /** プロシージャル環境全体の生成結果 */
 export interface ProceduralEnvironmentResult {
   buildings: ProceduralBuildingDescriptor[];
+  /** タイムズ風の平面パーキング（高層ビル以外を低確率で置換。乗り入れ可能で建物コリジョン非生成） */
+  parkingLots: ParkingLotDescriptor[];
   parkPads: ParkPadDescriptor[];
   plazaPads: ParkPadDescriptor[];
   waterPads: ParkPadDescriptor[];
@@ -2919,7 +2929,60 @@ function placeMergedStationComplexes(
 }
 
 /**
- * 1 ブロックに水域・広場・公園・駅・建物を配置する
+ * 候補のパーキング矩形が既存の建物コリジョンや他パーキングと重なるか判定する
+ * @param rect 候補矩形（中心座標）
+ * @param out 出力アキュムレータ
+ * @returns 重なる場合 true
+ */
+function overlapsExistingStructureForParking(rect: ParkingRect, out: EnvOutputAccumulator): boolean {
+  for (const b of out.buildings) {
+    for (const part of b.collisionParts) {
+      if (parkingRectsOverlap(rect, part, 0.2)) return true;
+    }
+  }
+  for (const p of out.parkingLots) {
+    if (parkingRectsOverlap(rect, p, 0.2)) return true;
+  }
+  return false;
+}
+
+/**
+ * 置き換え条件に応じて建物またはタイムズ風パーキングを出力へ追加する
+ * @param building 生成された建物記述子
+ * @param hash 決定論的ハッシュ
+ * @param out 出力アキュムレータ
+ */
+function emitBuildingOrParking(building: ProceduralBuildingDescriptor, hash: number, out: EnvOutputAccumulator): void {
+  if (shouldReplaceBuildingWithParking(building, hash)) {
+    const rect = { x: building.x, y: building.y, w: building.w, d: building.d };
+    const roadFacing = resolveParkingRoadFacing(rect, out.roadSegments);
+    const hitsRoad =
+      out.carriagewayMask !== undefined &&
+      overlapsCarriageway(out.carriagewayMask, rect.x, rect.y, rect.w * 0.5, rect.d * 0.5);
+    if (roadFacing !== null && !hitsRoad && !overlapsExistingStructureForParking(rect, out)) {
+      out.parkingLots.push(
+        buildParkingLotDescriptor({
+          cx: building.cx,
+          cy: building.cy,
+          bx: building.bx,
+          by: building.by,
+          x: building.x,
+          y: building.y,
+          w: building.w,
+          d: building.d,
+          baseZ: building.baseZ,
+          facingRad: roadFacing,
+          hash,
+        }),
+      );
+      return;
+    }
+  }
+  out.buildings.push(building);
+}
+
+/**
+ * 1 ブロックに水域・広場・公園・駅・建物（またはパーキング）を配置する
  * @param project マッププロジェクト
  * @param nodeMap ノード辞書
  * @param surface 地形表面
@@ -2976,24 +3039,23 @@ function placeSingleBlock(
   markSpanOccupied(ctx, bx, by, span, 'plaza');
   placePlazaSpan(project, surface, cx, cy, bx, by, span, out);
   if (!out.skipBuildings) {
-    out.buildings.push(
-      createBuildingForSpan(
-        project,
-        nodeMap,
-        surface,
-        cx,
-        cy,
-        bx,
-        by,
-        span,
-        kind,
-        ctx.heightMults[idx],
-        ctx.facings[idx],
-        hash,
-        out.roadSegments,
-        out.includeVisualDetails ? out.grassClumps : undefined,
-      ),
+    const building = createBuildingForSpan(
+      project,
+      nodeMap,
+      surface,
+      cx,
+      cy,
+      bx,
+      by,
+      span,
+      kind,
+      ctx.heightMults[idx],
+      ctx.facings[idx],
+      hash,
+      out.roadSegments,
+      out.includeVisualDetails ? out.grassClumps : undefined,
     );
+    emitBuildingOrParking(building, hash, out);
   }
 }
 
@@ -3233,6 +3295,7 @@ export function* generateProceduralEnvironment(
       options?.cachedCarriagewayMask ??
       (includeVisualDetails ? buildGroundCarriagewayMask(project, surface) : undefined),
     buildings: [],
+    parkingLots: [],
     parkPads: [],
     plazaPads: [],
     waterPads: [],
@@ -3289,6 +3352,7 @@ export function buildSurfaceKindGrid(project: MapProject): SurfaceKind[][] {
     skipBuildings: true,
     roadSegments: project.precomputed?.roadSegments ?? collectRoadSegments(project, nodeMap),
     buildings: [],
+    parkingLots: [],
     parkPads: [],
     plazaPads: [],
     waterPads: [],
