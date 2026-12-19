@@ -5,7 +5,7 @@
  * 歩道が途切れる両端（交差点・横断歩道の手前）には点状ブロック（警告）を置く。
  */
 
-import type { MapProject } from '../schema/mapSchema';
+import { CHUNK_METERS, type MapProject } from '../schema/mapSchema';
 import { frontagePoint, type SidewalkFrontageSample, sampleSidewalkFrontage } from './sidewalkFrontage';
 
 /** 並べる間隔 [m] */
@@ -86,16 +86,24 @@ function collectRuns(
  * @param run 並び
  * @param groundAt 地面の高さ
  * @param out 出力先
+ * @param chunkKeysFilter 構築対象チャンクキー集合（省略時は全チャンク）
  */
 function pushRun(
   run: readonly SidewalkFrontageSample[],
   groundAt: (x: number, y: number) => number,
   out: TactileTile[],
+  chunkKeysFilter?: Set<string>,
 ): void {
   const pts = run.map((s) => frontagePoint(s, s.sidewalkWidth / 2));
   for (let i = 0; i < run.length; i++) {
     const s = run[i];
     const p = pts[i];
+    if (
+      chunkKeysFilter &&
+      !chunkKeysFilter.has(`${Math.floor(p.x / CHUNK_METERS)},${Math.floor(p.y / CHUNK_METERS)}`)
+    ) {
+      continue;
+    }
     const q = pts[i + 1] ?? pts[i - 1];
     const gap = Math.hypot(q.x - p.x, q.y - p.y);
     const end = i === 0 || i === run.length - 1;
@@ -130,15 +138,17 @@ function pushRun(
  * @param project マップ
  * @param surfaces 歩道の判定
  * @param groundAt 地面の高さ
+ * @param chunkKeysFilter 構築対象チャンクキー集合（省略時は全チャンク）
  * @returns 点字ブロック
  */
 export function planTactilePaving(
   project: MapProject,
   surfaces: TactileSurfaces,
   groundAt: (x: number, y: number) => number,
+  chunkKeysFilter?: Set<string>,
 ): TactileTile[] {
   const out: TactileTile[] = [];
   const samples = sampleSidewalkFrontage(project, TACTILE_STEP, TACTILE_END_MARGIN);
-  for (const run of collectRuns(samples, surfaces)) pushRun(run, groundAt, out);
+  for (const run of collectRuns(samples, surfaces)) pushRun(run, groundAt, out, chunkKeysFilter);
   return out;
 }

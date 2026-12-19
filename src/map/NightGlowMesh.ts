@@ -392,24 +392,38 @@ function writeGlowVertex(
 }
 
 /**
+ * 路面の光だまりだけを分割する。1枚ずつ展開し、マップ全体の中間配列を作らない。
+ * @param quad 元の光る板
+ * @param groundAt 地面の高さ
+ * @returns 頂点を書き込む板
+ */
+function expandGlowQuad(quad: GlowQuad, groundAt?: (x: number, y: number) => number): readonly GlowQuadWithUvs[] {
+  return groundAt && quad.pool ? drapePoolQuad(quad, groundAt) : [quad];
+}
+
+/**
  * 光る板を 1 つのメッシュにする（Three.js の座標: ワールド Y → Z、高さ → Y）
  * @param quads 光る板
  * @param groundAt 地面高さ取得関数（指定時は路面の光だまりを地形に沿って分割する）
  * @returns メッシュ（板が無ければ null）
  */
-export function buildNightGlowMesh(
+function* writeNightGlowMesh(
   quads: readonly GlowQuad[],
   groundAt?: (x: number, y: number) => number,
-): THREE.Mesh | null {
-  if (quads.length === 0) return null;
-  const expanded = groundAt ? quads.flatMap((q) => (q.pool ? drapePoolQuad(q, groundAt) : [q])) : quads;
-  const pos = new Float32Array(expanded.length * 18);
-  const col = new Float32Array(expanded.length * 18);
-  const uv = new Float32Array(expanded.length * 12);
-  const grp = new Float32Array(expanded.length * 6);
+): Generator<void, THREE.Mesh, void> {
+  const quadCount = groundAt
+    ? quads.reduce((count, q) => count + (q.pool ? POOL_DRAPE_DIVISIONS ** 2 : 1), 0)
+    : quads.length;
+  const pos = new Float32Array(quadCount * 18);
+  const col = new Float32Array(quadCount * 18);
+  const uv = new Float32Array(quadCount * 12);
+  const grp = new Float32Array(quadCount * 6);
   let v = 0;
-  for (const q of expanded) {
-    for (const k of QUAD_CORNERS) writeGlowVertex(q, k, v++, pos, col, uv, grp);
+  for (const quad of quads) {
+    for (const q of expandGlowQuad(quad, groundAt)) {
+      for (const k of QUAD_CORNERS) writeGlowVertex(q, k, v++, pos, col, uv, grp);
+    }
+    yield;
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -422,6 +436,50 @@ export function buildNightGlowMesh(
   mesh.renderOrder = 6;
   mesh.userData.noOcclusion = true;
   return mesh;
+}
+
+/**
+ * 通常のシーン構築で夜間照明メッシュを同期生成する
+ * @param quads 光る板
+ * @param groundAt 地面の高さ
+ * @returns 発光メッシュ（板が無ければ null）
+ */
+export function buildNightGlowMesh(
+  quads: readonly GlowQuad[],
+  groundAt?: (x: number, y: number) => number,
+): THREE.Mesh | null {
+  if (quads.length === 0) return null;
+  const writer = writeNightGlowMesh(quads, groundAt);
+  let step = writer.next();
+  while (!step.done) step = writer.next();
+  return step.value;
+}
+
+/**
+ * 光だまりの間で入力と描画に制御を返しながら、夜間照明メッシュを作る
+ * @param quads 光る板
+ * @param groundAt 地面の高さ
+ * @param signal プレビュー移動や終了による中断通知
+ * @returns 発光メッシュ（板が無いか中断時は null）
+ */
+export async function buildNightGlowMeshInSlices(
+  quads: readonly GlowQuad[],
+  groundAt: (x: number, y: number) => number,
+  signal: AbortSignal,
+): Promise<THREE.Mesh | null> {
+  if (quads.length === 0 || signal.aborted) return null;
+  const writer = writeNightGlowMesh(quads, groundAt);
+  let sliceStart = performance.now();
+  let step = writer.next();
+  while (!step.done) {
+    if (performance.now() - sliceStart >= 6) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      if (signal.aborted) return null;
+      sliceStart = performance.now();
+    }
+    step = writer.next();
+  }
+  return step.value;
 }
 
 /**

@@ -197,6 +197,8 @@ export interface ProceduralEnvironmentOptions {
   cachedSurface?: ReturnType<typeof getProjectTerrainSurface>;
   /** 事前計算済みの道路マスク（チャンク増分生成時の再計算回避用） */
   cachedCarriagewayMask?: ReturnType<typeof buildGroundCarriagewayMask>;
+  /** 部分生成でも継ぎ目を保つために使う全域の水面セル */
+  cachedDualWaterCells?: readonly DualWaterCellDescriptor[];
   /** 増分チャンク生成時に全体走査の擁壁・水際セル生成をスキップするか */
   skipGlobalWaterAndWalls?: boolean;
 }
@@ -272,18 +274,20 @@ function createEmptySurfaceGrid(project: MapProject): SurfaceKind[][] {
  * @param nodeMap ノード辞書
  * @param out 出力アキュムレータ
  * @param chunkKeysFilter 対象チャンクキーフィルタ
+ * @returns チャンク間で一時停止できる生成処理
  */
-function populateAllChunks(
+function* populateAllChunks(
   project: MapProject,
   surface: ReturnType<typeof getProjectTerrainSurface> | undefined,
   nodeMap: Map<string, MapNode>,
   out: EnvOutputAccumulator,
   chunkKeysFilter?: Set<string>,
-): void {
+): Generator<void, void, void> {
   for (let cy = 0; cy < project.spec.chunksY; cy++) {
     for (let cx = 0; cx < project.spec.chunksX; cx++) {
       if (chunkKeysFilter && !chunkKeysFilter.has(`${cx},${cy}`)) continue;
       populateChunk(project, surface, nodeMap, cx, cy, out);
+      yield;
     }
   }
 }
@@ -3087,23 +3091,25 @@ function buildDualWaterCellAt(
  * チャンク単位ではなくマップ全体の格子で判定し、チャンク境界をまたぐ水域も正しく繋ぐ（env_water_grass_and_emergency_vfx_spec §3）。
  * @param project マッププロジェクト
  * @param surface 地形表面
- * @param out 出力先アキュムレータ
+ * @param grid 地表種別の格子
+ * @returns 水面セル
  */
 function collectDualWaterCells(
   project: MapProject,
   surface: TerrainSurface | undefined,
-  out: EnvOutputAccumulator,
-): void {
-  const grid = out.surfaceGrid;
-  if (!grid || grid.length === 0) return;
+  grid: SurfaceKind[][] | null,
+): DualWaterCellDescriptor[] {
+  const cells: DualWaterCellDescriptor[] = [];
+  if (!grid || grid.length === 0) return cells;
   const W = grid[0].length;
   const H = grid.length;
   for (let dy = -1; dy < H; dy++) {
     for (let dx = -1; dx < W; dx++) {
       const cell = buildDualWaterCellAt(project, surface, grid, dx, dy);
-      if (cell) out.dualWaterCells.push(cell);
+      if (cell) cells.push(cell);
     }
   }
+  return cells;
 }
 
 /**
@@ -3193,11 +3199,29 @@ export function buildProceduralEnvironment(
   project: MapProject,
   options?: ProceduralEnvironmentOptions,
 ): ProceduralEnvironmentResult {
+  const chunks = generateProceduralEnvironment(project, options);
+  let step = chunks.next();
+  while (!step.done) step = chunks.next();
+  return step.value;
+}
+
+/**
+ * チャンク単位の環境生成を進める。中断や実行間隔は呼び出し元が管理する。
+ * @param project マッププロジェクト
+ * @param options 生成オプション
+ * @yields {void} 1チャンク分の生成後に制御を返す
+ * @returns チャンク間で一時停止できる環境生成
+ */
+export function* generateProceduralEnvironment(
+  project: MapProject,
+  options?: ProceduralEnvironmentOptions,
+): Generator<void, ProceduralEnvironmentResult, void> {
   const includeVisualDetails = options?.includeVisualDetails ?? true;
   const surface =
     options?.cachedSurface ?? (project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined);
   const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
   const precomputed = project.precomputed;
+  const water = options?.cachedDualWaterCells ?? precomputed?.dualWaterCells;
   const skipGlobal = Boolean(options?.skipGlobalWaterAndWalls);
   const out: EnvOutputAccumulator = {
     includeVisualDetails,
@@ -3210,16 +3234,16 @@ export function buildProceduralEnvironment(
     plazaPads: [],
     waterPads: [],
     waterShoreCurves: [],
-    dualWaterCells: precomputed?.dualWaterCells ? precomputed.dualWaterCells.slice() : [],
+    dualWaterCells: water?.slice() ?? [],
     grassClumps: [],
     parkTrees: [],
     retainingWalls: includeVisualDetails && !skipGlobal ? collectRetainingWalls(project, surface) : [],
-    surfaceGrid: includeVisualDetails ? createEmptySurfaceGrid(project) : null,
+    surfaceGrid: includeVisualDetails && !water ? createEmptySurfaceGrid(project) : null,
   };
 
-  populateAllChunks(project, surface, nodeMap, out, options?.chunkKeysFilter);
-  if (!precomputed?.dualWaterCells && !skipGlobal) {
-    collectDualWaterCells(project, surface, out);
+  yield* populateAllChunks(project, surface, nodeMap, out, options?.chunkKeysFilter);
+  if (!water && !skipGlobal) {
+    out.dualWaterCells = collectDualWaterCells(project, surface, out.surfaceGrid);
   }
   // 判定用の全体格子は結果に含めない
   out.surfaceGrid = null;
@@ -3251,8 +3275,22 @@ export function buildSurfaceKindGrid(project: MapProject): SurfaceKind[][] {
     retainingWalls: [],
     surfaceGrid: createEmptySurfaceGrid(project),
   };
-  populateAllChunks(project, surface, nodeMap, out);
+  const chunks = populateAllChunks(project, surface, nodeMap, out);
+  while (!chunks.next().done) {
+    // 表面種別の判定では全チャンクを同期で処理する。
+  }
   return out.surfaceGrid ?? [];
+}
+
+/**
+ * 全域の水面セルを、描画メッシュを作らずに求める。部分描画でも隣接地形を正しく参照できる。
+ * @param project マッププロジェクト
+ * @returns チャンク境界を含む全域の水面セル
+ */
+export function buildProjectDualWaterCells(project: MapProject): readonly DualWaterCellDescriptor[] {
+  if (project.precomputed?.dualWaterCells) return project.precomputed.dualWaterCells;
+  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
+  return collectDualWaterCells(project, surface, buildSurfaceKindGrid(project));
 }
 
 /**

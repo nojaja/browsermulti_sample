@@ -10,6 +10,7 @@ import {
   resolveWorldObjects,
   type TerrainSurface,
 } from '../domain/index';
+import { buildProjectDualWaterCells, generateProceduralEnvironment } from '../domain/placement/proceduralStructures';
 import { collectStationSites, type RailPath } from '../domain/rail/trainStations';
 import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC } from '../domain/road/signalTiming';
 import type { ViaductDeckOutline, ViaductPillarBox } from '../domain/road/viaductStructure';
@@ -440,6 +441,12 @@ function chunkTerrainVertices(
   return out;
 }
 
+/** 同じ編集内容で再利用できる道路と水面の記述子 */
+export interface PreviewDescriptorCache {
+  geometry?: ReturnType<typeof buildRoadNetworkGeometry>;
+  water?: ReturnType<typeof buildProjectDualWaterCells>;
+}
+
 /**
  * 実ゲームプレビュー用の 25m 地形・4レイヤー道路・建物・アイテム配置記述子を生成する
  * @param project マッププロジェクト
@@ -450,17 +457,56 @@ export function buildPreviewSceneDescriptor(
   project: MapProject,
   chunkKeysFilter?: Set<string>,
 ): PreviewSceneDescriptor {
+  const proceduralEnv = buildProceduralEnvironment(project, { chunkKeysFilter });
+  return collectSceneDescriptor(project, proceduralEnv, chunkKeysFilter);
+}
+
+/**
+ * 編集プレビューの環境をチャンクごとに生成し、入力処理に制御を返す
+ * @param project マッププロジェクト
+ * @param chunkKeysFilter 構築対象チャンク
+ * @param cache 編集内容が変わるまで使う道路と水面のキャッシュ
+ * @param yieldToMain スライスを終了して中断の有無を確認する処理
+ * @returns シーン記述子
+ */
+export async function buildPreviewSceneDescriptorInSlices(
+  project: MapProject,
+  chunkKeysFilter: Set<string> | undefined,
+  cache: PreviewDescriptorCache,
+  yieldToMain: () => Promise<void>,
+): Promise<PreviewSceneDescriptor> {
+  cache.water ??= buildProjectDualWaterCells(project);
+  await yieldToMain();
+  const iterator = generateProceduralEnvironment(project, { chunkKeysFilter, cachedDualWaterCells: cache.water });
+  let step = iterator.next();
+  while (!step.done) {
+    await yieldToMain();
+    step = iterator.next();
+  }
+  return collectSceneDescriptor(project, step.value, chunkKeysFilter, cache);
+}
+
+/**
+ * 生成した環境と道路・地形を共通のシーン記述子へまとめる
+ * @param project マッププロジェクト
+ * @param proceduralEnv 生成済みの環境
+ * @param chunkKeysFilter 構築対象チャンク
+ * @param roadCache 編集プレビューの道路キャッシュ
+ * @returns シーン記述子
+ */
+function collectSceneDescriptor(
+  project: MapProject,
+  proceduralEnv: ProceduralEnvironmentResult,
+  chunkKeysFilter?: Set<string>,
+  roadCache?: PreviewDescriptorCache,
+): PreviewSceneDescriptor {
   // 地形メッシュ・道路・配置は同じ地形表面（地上道路の道路帯で崖をスロープ化したもの）を参照する
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
   const terrainVertices = chunkTerrainVertices(project, surface, chunkKeysFilter);
-  const road = buildRoadNetworkGeometry(
-    project.nodes,
-    project.edges,
-    project.terrainCells,
-    project.spec.chunksX,
-    surface,
-  );
-  const proceduralEnv = buildProceduralEnvironment(project, { chunkKeysFilter });
+  const road =
+    roadCache?.geometry ??
+    buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX, surface);
+  if (roadCache) roadCache.geometry = road;
   if (road.retainingWalls.length > 0) {
     proceduralEnv.retainingWalls.push(...road.retainingWalls);
   }
