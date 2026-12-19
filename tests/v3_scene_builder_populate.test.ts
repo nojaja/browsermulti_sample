@@ -332,6 +332,8 @@ describe('チャンクの絞り込みとストリーミング', () => {
     expect(cache.assets.windUniform).toBe(cached.userData.gpuWindUniform);
     expect(cache.groundAt).toBeTypeOf('function');
     expect(cache.surface).toBeDefined();
+    expect(cache.carriagewayMask).toBeDefined();
+    expect(cache.terrainMaterial).toBeDefined();
     expect(cache.tactile).toBeDefined();
   });
 

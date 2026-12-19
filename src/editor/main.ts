@@ -445,6 +445,7 @@ async function bootEditor(): Promise<void> {
       applyPreviewDayTime();
       queue3DCamera();
     },
+    { loadRadiusMeters: 550, unloadRadiusMeters: 800, progressive: true },
   );
   scene3d.add(preview3d.group);
 
@@ -1131,7 +1132,7 @@ async function bootEditor(): Promise<void> {
    */
   const setMode = (next: EditorMode) => {
     if (mode === '3d' && next !== '3d') {
-      preview3d.clear();
+      preview3d.pause();
       renderer3d.renderLists.dispose();
     }
     mode = next;

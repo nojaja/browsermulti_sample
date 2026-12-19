@@ -2,7 +2,11 @@ import type * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { EditorPreviewScene } from '../../src/editor/EditorPreviewScene';
 import { buildPreviewSceneDescriptor, buildPreviewSceneDescriptorInSlices } from '../../src/map/V3RuntimeBridge';
-import type { V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
+import {
+  DETAIL_CULL_RADIUS_METERS,
+  updateV3SceneCulling,
+  type V3ChunkRenderEntry,
+} from '../../src/map/V3SceneBuilder';
 import { buildParkTileRoles, createTestMapProject } from '../helpers/testMapProject';
 
 /**
@@ -98,5 +102,98 @@ describe('EditorPreviewScene', () => {
     for (const entry of entries) {
       expect(Math.max(Math.abs(entry.centerX - 500), Math.abs(entry.centerY - 500))).toBeLessThanOrEqual(380);
     }
+  });
+
+  it('updateV3SceneCullingは近景ディテールをDETAIL_CULL_RADIUS_METERSで切り替える', async () => {
+    const project = createTestMapProject({
+      chunksX: 6,
+      chunksY: 1,
+      tileRoles: buildParkTileRoles(6, 1),
+    });
+    const preview = new EditorPreviewScene({ footprintAo: true }, vi.fn());
+    await preview.update(project, 100, 100);
+    const entries = preview.group.userData.v3ChunkEntries as V3ChunkRenderEntry[];
+    const dummy = { visible: true } as THREE.Object3D;
+    entries[0].detailObjects = [dummy];
+
+    updateV3SceneCulling(preview.group, entries[0].centerX, entries[0].centerY, 0);
+    expect(dummy.visible).toBe(true);
+
+    updateV3SceneCulling(preview.group, entries[0].centerX + DETAIL_CULL_RADIUS_METERS + 10, entries[0].centerY, 0);
+    expect(dummy.visible).toBe(false);
+  });
+
+  it('loadRadiusMetersとunloadRadiusMetersを分離すると通過済みチャンクを保持する', async () => {
+    const project = createTestMapProject({ chunksX: 12, chunksY: 1 });
+    const preview = new EditorPreviewScene({}, vi.fn(), { loadRadiusMeters: 380, unloadRadiusMeters: 780 });
+    await preview.update(project, 500, 100);
+    const retained = getChunk(preview, 1);
+    expect(retained).toBeDefined();
+
+    // 700m へ移動するとチャンク1（中心300m）は loadRadius(380m) 外だが unloadRadius(780m) 内なので保持される
+    await preview.update(project, 700, 100);
+    expect(getChunk(preview, 1)?.group.uuid).toBe(retained?.group.uuid);
+    expect(getChunk(preview, 4)).toBeDefined();
+
+    // さらに遠くへ移動して unloadRadius(780m) を超えると破棄される
+    await preview.update(project, 1500, 100);
+    expect(getChunk(preview, 1)).toBeUndefined();
+  });
+
+  it('progressiveモードでは注視点に近いチャンクから逐次コミットして通知する', async () => {
+    const project = createTestMapProject({ chunksX: 6, chunksY: 1 });
+    const committedCounts: number[] = [];
+    const onReady = vi.fn((group: THREE.Group) => {
+      const list = (group.userData.v3ChunkEntries as V3ChunkRenderEntry[] | undefined) ?? [];
+      committedCounts.push(list.length);
+    });
+    const preview = new EditorPreviewScene({}, onReady, { loadRadiusMeters: 380, progressive: true });
+    await preview.update(project, 500, 100);
+    // (500, 100) から 380m 以内は cx ∈ {1, 2, 3} の3チャンク
+    expect(committedCounts).toEqual([1, 2, 3]);
+    expect(onReady).toHaveBeenCalledTimes(3);
+  });
+
+  it('pauseは構築済みチャンクを保持しつつ進行中の要求のみを中断する', async () => {
+    const project = createTestMapProject({ chunksX: 12, chunksY: 1 });
+    const onReady = vi.fn();
+    const preview = new EditorPreviewScene({}, onReady);
+    await preview.update(project, 500, 100);
+    const retained = getChunk(preview, 2);
+    expect(retained).toBeDefined();
+    expect(onReady).toHaveBeenCalledOnce();
+
+    // 別位置へ移動要求を出した直後に pause すると、前のチャンクを保持したまま新規構築は中止される
+    const pending = preview.update(project, 2100, 100);
+    preview.pause();
+    await pending;
+    expect(getChunk(preview, 2)?.group.uuid).toBe(retained?.group.uuid);
+    expect(onReady).toHaveBeenCalledOnce();
+  });
+
+  it('progressiveモードで構築途中に中断されても、未構築チャンクをloadedKeysに含めない', async () => {
+    const project = createTestMapProject({ chunksX: 6, chunksY: 1 });
+    const holder: { preview?: EditorPreviewScene } = {};
+    let pausedOnce = false;
+    const onReady = vi.fn(() => {
+      if (!pausedOnce) {
+        pausedOnce = true;
+        holder.preview?.pause();
+      }
+    });
+    const preview = new EditorPreviewScene({}, onReady, {
+      loadRadiusMeters: 380,
+      unloadRadiusMeters: 780,
+      progressive: true,
+    });
+    holder.preview = preview;
+    // (500, 100) は cx ∈ {1, 2, 3} の3チャンク。1チャンク目で pause して中断する
+    await preview.update(project, 500, 100);
+    expect(preview.group.userData.v3ChunkEntries as V3ChunkRenderEntry[]).toHaveLength(1);
+
+    // 同じ位置で再開したとき、残りの未構築チャンクが漏れなくすべて構築されること
+    await preview.update(project, 500, 100);
+    const entries = preview.group.userData.v3ChunkEntries as V3ChunkRenderEntry[];
+    expect(entries.map((e) => e.cx).sort((a, b) => a - b)).toEqual([1, 2, 3]);
   });
 });

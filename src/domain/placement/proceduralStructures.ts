@@ -1878,7 +1878,10 @@ function collectGroundJunctionPolys(
  * @param surface 地形表面
  * @returns 車道領域マスク
  */
-function buildGroundCarriagewayMask(project: MapProject, surface: TerrainSurface | undefined): GroundCarriagewayMask {
+export function buildGroundCarriagewayMask(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+): GroundCarriagewayMask {
   const layout = resolveRoadLayout(project.nodes, project.edges);
   const edgeMap = new Map(project.edges.map((e) => [e.id, e]));
   return {
@@ -3251,13 +3254,34 @@ export function* generateProceduralEnvironment(
   return out;
 }
 
+interface SurfaceKindGridCacheEntry {
+  nodesRef: MapProject['nodes'];
+  edgesRef: MapProject['edges'];
+  cellsRef: MapProject['terrainCells'];
+  tileRolesRef: MapProject['tileRoles'];
+  grid: SurfaceKind[][];
+}
+
+const surfaceKindGridCache = new WeakMap<MapProject, SurfaceKindGridCacheEntry>();
+
 /**
  * 公園・広場・水域の各配置ブロック種別グリッド（[gy][gx]）のみを軽量に構築する。
  * WalkSurfaceIndex が公園・広場パッドの接地面高さ (+0.12m) を道路・建物と一致して判定するために実装。
+ * 同一プロジェクトに対する重複構築を防ぐため WeakMap でキャッシュする。
  * @param project マッププロジェクト
  * @returns 配置ブロック種別グリッド
  */
 export function buildSurfaceKindGrid(project: MapProject): SurfaceKind[][] {
+  const cached = surfaceKindGridCache.get(project);
+  if (
+    cached &&
+    cached.nodesRef === project.nodes &&
+    cached.edgesRef === project.edges &&
+    cached.cellsRef === project.terrainCells &&
+    cached.tileRolesRef === project.tileRoles
+  ) {
+    return cached.grid;
+  }
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
   const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
   const out: EnvOutputAccumulator = {
@@ -3279,7 +3303,15 @@ export function buildSurfaceKindGrid(project: MapProject): SurfaceKind[][] {
   while (!chunks.next().done) {
     // 表面種別の判定では全チャンクを同期で処理する。
   }
-  return out.surfaceGrid ?? [];
+  const grid = out.surfaceGrid ?? [];
+  surfaceKindGridCache.set(project, {
+    nodesRef: project.nodes,
+    edgesRef: project.edges,
+    cellsRef: project.terrainCells,
+    tileRolesRef: project.tileRoles,
+    grid,
+  });
+  return grid;
 }
 
 /**

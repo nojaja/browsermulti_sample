@@ -10,7 +10,13 @@ import {
   resolveWorldObjects,
   type TerrainSurface,
 } from '../domain/index';
-import { buildProjectDualWaterCells, generateProceduralEnvironment } from '../domain/placement/proceduralStructures';
+import {
+  buildGroundCarriagewayMask,
+  buildProjectDualWaterCells,
+  collectRetainingWalls,
+  generateProceduralEnvironment,
+  type RetainingWallDescriptor,
+} from '../domain/placement/proceduralStructures';
 import { collectStationSites, type RailPath } from '../domain/rail/trainStations';
 import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC } from '../domain/road/signalTiming';
 import type { ViaductDeckOutline, ViaductPillarBox } from '../domain/road/viaductStructure';
@@ -441,10 +447,12 @@ function chunkTerrainVertices(
   return out;
 }
 
-/** 同じ編集内容で再利用できる道路と水面の記述子 */
+/** 同じ編集内容で再利用できる道路・水面・車道マスク・擁壁の記述子 */
 export interface PreviewDescriptorCache {
   geometry?: ReturnType<typeof buildRoadNetworkGeometry>;
   water?: ReturnType<typeof buildProjectDualWaterCells>;
+  carriagewayMask?: ReturnType<typeof buildGroundCarriagewayMask>;
+  retainingWalls?: RetainingWallDescriptor[];
 }
 
 /**
@@ -475,15 +483,28 @@ export async function buildPreviewSceneDescriptorInSlices(
   cache: PreviewDescriptorCache,
   yieldToMain: () => Promise<void>,
 ): Promise<PreviewSceneDescriptor> {
+  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
   cache.water ??= buildProjectDualWaterCells(project);
   await yieldToMain();
-  const iterator = generateProceduralEnvironment(project, { chunkKeysFilter, cachedDualWaterCells: cache.water });
+  cache.carriagewayMask ??= buildGroundCarriagewayMask(project, surface);
+  await yieldToMain();
+  cache.retainingWalls ??= collectRetainingWalls(project, surface);
+  await yieldToMain();
+  const iterator = generateProceduralEnvironment(project, {
+    chunkKeysFilter,
+    cachedSurface: surface,
+    cachedDualWaterCells: cache.water,
+    cachedCarriagewayMask: cache.carriagewayMask,
+    skipGlobalWaterAndWalls: true,
+  });
   let step = iterator.next();
   while (!step.done) {
     await yieldToMain();
     step = iterator.next();
   }
-  return collectSceneDescriptor(project, step.value, chunkKeysFilter, cache);
+  const env = step.value;
+  if (cache.retainingWalls.length > 0) env.retainingWalls = cache.retainingWalls.slice();
+  return collectSceneDescriptor(project, env, chunkKeysFilter, cache);
 }
 
 /**

@@ -2390,6 +2390,8 @@ export class GameApp {
     const scope = getV4MapOpfsScope(world.map.id);
     if (await hasOpfsMap(world.map.id, scope)) {
       const streamer = new V4ChunkSceneStreamer(targetGroup, world.map.id, scope, {
+        loadRadiusMeters: 520,
+        unloadRadiusMeters: 800,
         sceneOptions,
         /**
          * 動的ロードされたチャンクへワールドライトと See-Through シェーダを適用する

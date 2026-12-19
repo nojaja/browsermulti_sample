@@ -263,7 +263,8 @@ export class TrafficSignalLights {
    * @param poles 柱
    */
   constructor(private readonly poles: readonly SignalPole[]) {
-    const geo = new THREE.CylinderGeometry(LENS_SIZE / 2, LENS_SIZE / 2, LENS_DEPTH, 16);
+    // レンズは小さく遠景・俯瞰では6角柱で見た目を変えずに三角形数を削減（64→24 tris）
+    const geo = new THREE.CylinderGeometry(LENS_SIZE / 2, LENS_SIZE / 2, LENS_DEPTH, 6);
     geo.rotateX(Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, poles.length * LAMPS_PER_POLE));

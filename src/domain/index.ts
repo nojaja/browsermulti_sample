@@ -3,6 +3,7 @@ export { generateDefaultWorldObjects, resolveWorldObjects } from './placement/ob
 export { type BlockPlacementResult, isWorldPointBlockedByGraph, placeChunkBlocks } from './placement/placement';
 export {
   type BuildingCollisionPart,
+  buildGroundCarriagewayMask,
   buildProceduralEnvironment,
   buildRoundedBarrelPolygon,
   collectRetainingWalls,
