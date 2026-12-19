@@ -142,6 +142,54 @@ export class BotAiController {
   }
 
   /**
+   * 乗車中BOTのタクシーミッション入力を生成する。
+   * @param bot 対象BOTプレイヤー
+   * @param summary ミッション要約
+   * @param summary.phase ミッションフェーズ
+   * @param summary.destX 目的地X座標
+   * @param summary.destY 目的地Y座標
+   * @returns タクシー行動入力
+   */
+  private computeTaxiMissionInput(
+    bot: PlayerEntity,
+    summary: { phase: string; destX: number; destY: number },
+  ): PlayerInputState {
+    const shouldStop =
+      summary.phase === 'idle_taxi' ||
+      summary.phase === 'waiting_passenger' ||
+      summary.phase === 'alighting' ||
+      Math.hypot(summary.destX - bot.x, summary.destY - bot.y) <= 5.5;
+    if (shouldStop) {
+      return { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 };
+    }
+    return this.driveBotTowards(bot, summary.destX, summary.destY, false);
+  }
+
+  /**
+   * 乗車中BOTのミッション遂行入力を生成する。
+   * - delivery: 目的地へ向かい、到着したら降車する
+   * - taxi: 乗客待ち・降車中は停車し、乗車中は目的地へ向かい到着したら停車する
+   * - adtruck: 進行方向のチェックポイントへ向けて走行を続ける
+   * @param bot 対象BOTプレイヤー
+   * @returns ミッション行動の入力（該当ミッションなし時は null）
+   */
+  private computeMissionVehicleInput(bot: PlayerEntity): PlayerInputState | null {
+    if (!bot.vehicleId || !this.world.vehicleMissions?.getMissionSummaryForVehicle) return null;
+    const summary = this.world.vehicleMissions.getMissionSummaryForVehicle(bot.vehicleId);
+    if (!summary) return null;
+
+    if (summary.mode === 'taxi') {
+      return this.computeTaxiMissionInput(bot, summary);
+    }
+    if (!summary.hasDestination) return null;
+    if (summary.mode === 'delivery' && Math.hypot(summary.destX - bot.x, summary.destY - bot.y) <= 5.0) {
+      this.botVehicleExitCooldown.set(bot.id, 4.0);
+      return this.driveBotTowards(bot, summary.destX, summary.destY, true);
+    }
+    return this.driveBotTowards(bot, summary.destX, summary.destY, false);
+  }
+
+  /**
    * 乗車中BOTの入力生成。
    * 車両での体当たり追跡、接近後の降車攻撃フェーズ遷移、相手不在時の降車判断を行う。
    * computeBotInput の車両運転ブランチを分離し認知的複雑度を下げるため切り出している。
@@ -157,6 +205,9 @@ export class BotAiController {
     hasWeapon: boolean,
     dt: number,
   ): PlayerInputState {
+    const missionInput = this.computeMissionVehicleInput(bot);
+    if (missionInput) return missionInput;
+
     if (others.length === 0) {
       return hasWeapon
         ? { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 }

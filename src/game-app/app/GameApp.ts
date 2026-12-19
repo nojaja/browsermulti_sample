@@ -71,6 +71,7 @@ import { FreeCameraOverride } from '../engine/camera/FreeCameraOverride';
 import { SearchlightRenderer } from '../engine/lighting/SearchlightRenderer';
 import { VehicleLightPoolRenderer } from '../engine/lighting/VehicleLightPoolRenderer';
 import { SpriteStackRenderer } from '../engine/sprite/SpriteStackRenderer';
+import { DestinationMarkerVfx } from '../engine/vfx/DestinationMarkerVfx';
 import { ChunkRenderer } from '../engine/world/ChunkRenderer';
 import { CrowFlockRenderer } from '../engine/world/CrowFlockRenderer';
 import { KnockablePropRenderer } from '../engine/world/KnockablePropRenderer';
@@ -78,6 +79,7 @@ import { PigeonFlockRenderer } from '../engine/world/PigeonFlockRenderer';
 import type { ExplosionClass } from '../game/constants';
 import { KnockablePropSystem } from '../game/KnockablePropSystem';
 import type { MatchConfig } from '../game/rules/GameRules';
+import { MISSION_MARKER_SIZE_METERS, type VehicleMissionState } from '../game/systems/VehicleMissionSystem';
 import type { VehicleActor } from '../game/WorldState';
 import { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
@@ -395,6 +397,8 @@ export class GameApp {
     this.world?.isOutsideAllPlayersVisibility(x, y) ?? true;
   private readonly crowActors = createCrowActorSource(() => this.world);
   private worldHudRenderer: WorldHudRenderer | null = null;
+  private destinationMarkerVfx: DestinationMarkerVfx | null = null;
+  private lastShownMissionId: string | null = null;
 
   private scoreHud = new ScoreHudManager();
   private timerHud = new MatchTimerHud();
@@ -1843,10 +1847,18 @@ export class GameApp {
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals, toSpriteRendererOptions(this.graphicsFeatures));
     world.controlPreset = this.resolveControlPreset(settings.controlPreset, settings.touchControlMode);
     this.worldHudRenderer = new WorldHudRenderer();
+    this.destinationMarkerVfx?.dispose();
+    this.destinationMarkerVfx = new DestinationMarkerVfx();
+    this.lastShownMissionId = null;
     if (v3Project) {
       this.chunkRenderer = null;
       this.v3WorldGroup = new THREE.Group();
-      this.scene.add(this.v3WorldGroup, this.spriteRenderer.group, this.worldHudRenderer.group);
+      this.scene.add(
+        this.v3WorldGroup,
+        this.spriteRenderer.group,
+        this.worldHudRenderer.group,
+        this.destinationMarkerVfx.group,
+      );
       // 吹き飛ばせる配置物（ワールドが持つ。マップの読み込みを待たずに置く）
       this.knockableRenderer?.dispose();
       this.knockables = KnockablePropSystem.fromProject(v3Project);
@@ -1892,7 +1904,12 @@ export class GameApp {
       this.v3WorldGroup = null;
       this.v3SeeThrough = null;
       this.chunkRenderer = new ChunkRenderer(world.map, tod);
-      this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
+      this.scene.add(
+        this.chunkRenderer.group,
+        this.spriteRenderer.group,
+        this.worldHudRenderer.group,
+        this.destinationMarkerVfx.group,
+      );
     }
 
     // 夕方・夜の路面照射・サーチライト（§10.4・§10.5。昼は描かない）
@@ -2465,6 +2482,75 @@ export class GameApp {
   }
 
   /**
+   * ローカルプレイヤーのワールドHUD（方向矢印・ネームタグ・目的地マーカー）を同期する。
+   * updateWorldHudAndRender の認知的複雑度を10以下に保つために分離。
+   * @param local フォーカス対象プレイヤー
+   * @param rawDt フレーム経過時間（秒）
+   */
+  private syncLocalWorldHud(local: PlayerEntity, rawDt: number): void {
+    if (!this.world || !this.cameraCtrl || !this.worldHudRenderer) return;
+    const ownMission = local.id === this.localPlayerId ? this.world.vehicleMissions.getMission(local.id) : null;
+    this.syncDestinationMarkerVfx(ownMission, rawDt);
+
+    this.hudUpdater.fillHudPlayerBuffers(this.world);
+    const indicators = this.hudUpdater.updatePlayerPointers(
+      this.world,
+      computeRadarIndicators(local, this.hudUpdater.radarPlayersBuf),
+      this.pointerOverlay,
+      this.cameraCtrl.camera,
+      this.container.clientWidth,
+      this.container.clientHeight,
+    );
+    const destinationArrow = this.hudUpdater.updateDestinationPointer(
+      local,
+      ownMission,
+      this.pointerOverlay,
+      this.cameraCtrl.camera,
+      this.container.clientWidth,
+      this.container.clientHeight,
+    );
+    const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
+    const nameTags = computeNameTags(local.id, this.hudUpdater.nameTagInputsBuf);
+    this.worldHudRenderer.sync(
+      this.floatingPool,
+      orbitArrows,
+      nameTags,
+      this.cameraCtrl.getHudZoomScale(),
+      this.buildAimCrosshair(local),
+      destinationArrow,
+    );
+  }
+
+  /**
+   * ローカルプレイヤー専用の目的地マーカーVFXを同期・更新する。
+   * 他プレイヤーのミッションは表示しない。
+   * @param mission ローカルプレイヤーのアクティブなミッション（無ければ null）
+   * @param rawDt フレーム経過時間（秒）
+   */
+  private syncDestinationMarkerVfx(mission: VehicleMissionState | null, rawDt: number): void {
+    const marker = this.destinationMarkerVfx;
+    if (!marker) return;
+
+    if (mission) {
+      if (this.lastShownMissionId !== mission.id) {
+        this.lastShownMissionId = mission.id;
+        marker.show(mission.destX, mission.destY, mission.destZ, mission.destYaw, MISSION_MARKER_SIZE_METERS);
+      } else {
+        marker.setTransform(mission.destX, mission.destY, mission.destZ, mission.destYaw);
+      }
+    } else if (this.lastShownMissionId !== null) {
+      const completed = this.world?.vehicleMissions.recentEvents.some(
+        (ev) =>
+          ev.ownerId === this.localPlayerId && ev.missionId === this.lastShownMissionId && ev.type === 'completed',
+      );
+      this.lastShownMissionId = null;
+      marker.hide(completed ? 'reached' : 'cancelled');
+    }
+
+    marker.update(rawDt);
+  }
+
+  /**
    * ワールドUI・スプライト・3Dシーン描画の更新
    * スコア・タイマー・レーダー矢印・ネームタグ・スプライトを同期し画面を描画する。
    * frame関数の認知的複雑度を10以下に抑えるために実装。
@@ -2482,24 +2568,7 @@ export class GameApp {
     this.floatingPool.update(rawDt);
 
     if (this.worldHudRenderer && local) {
-      this.hudUpdater.fillHudPlayerBuffers(this.world);
-      const indicators = this.hudUpdater.updatePlayerPointers(
-        this.world,
-        computeRadarIndicators(local, this.hudUpdater.radarPlayersBuf),
-        this.pointerOverlay,
-        this.cameraCtrl.camera,
-        this.container.clientWidth,
-        this.container.clientHeight,
-      );
-      const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
-      const nameTags = computeNameTags(local.id, this.hudUpdater.nameTagInputsBuf);
-      this.worldHudRenderer.sync(
-        this.floatingPool,
-        orbitArrows,
-        nameTags,
-        this.cameraCtrl.getHudZoomScale(),
-        this.buildAimCrosshair(local),
-      );
+      this.syncLocalWorldHud(local, rawDt);
     }
 
     if (this.isGuest && local) {

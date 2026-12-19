@@ -522,6 +522,7 @@ export class NpcPedestrianManager {
    * @returns デスポーンすべきなら true
    */
   private shouldDespawnPedestrian(ped: NpcPedestrian, alivePlayers: PlayerEntity[]): boolean {
+    if (ped.missionOwnerId) return false;
     if (alivePlayers.length === 0) return false;
     let minDistSq = Infinity;
     for (const p of alivePlayers) {
@@ -617,6 +618,9 @@ export class NpcPedestrianManager {
     dt: number,
     alivePlayers: PlayerEntity[],
   ): void {
+    if (ped.missionOwnerId && ped.state === 'walk') {
+      return;
+    }
     if (ped.role === 'hansya_member' && ped.hansyaId && ped.state === 'walk') {
       this.checkHansyaHostilityEncounter(ped);
     }

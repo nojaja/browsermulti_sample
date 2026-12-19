@@ -27,6 +27,7 @@ import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules
 import { BotAiController } from './systems/BotAiController';
 import { CombatSystem, PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
 import { MapCollisionQuery } from './systems/MapCollisionQuery';
+import { VehicleMissionSystem } from './systems/VehicleMissionSystem';
 import {
   computeVehicleObbContact,
   computeVehicleObbObbCollision,
@@ -190,6 +191,7 @@ export class WorldState implements IWorldState {
   readonly vehiclePhysics: VehiclePhysicsSystem;
   readonly combat: CombatSystem;
   readonly npcManager: NpcVehicleManager;
+  readonly vehicleMissions: VehicleMissionSystem;
   /** 店の入口（日除けの下の扉。歩行者 NPC が出てくる。Phase 7 フィードバック） */
   readonly streetEntrances: readonly EntrancePlacement[];
 
@@ -241,6 +243,74 @@ export class WorldState implements IWorldState {
     this.vehiclePhysics = new VehiclePhysicsSystem(this);
     this.combat = new CombatSystem(this);
     this.npcManager = new NpcVehicleManager(this);
+    this.vehicleMissions = new VehicleMissionSystem({
+      map: this.map,
+      project: v3Project ?? null,
+      laneNetwork: this.laneNetwork,
+      random: this.random,
+      players: this.players,
+      vehicles: this.vehicles,
+      pedestrians: this.npcManager.pedestrians,
+      recentScorePopups: this.recentScorePopups,
+      recentHudNotices: this.recentHudNotices,
+      /**
+       * 指定座標の接地面標高を取得する。
+       * @param x X座標
+       * @param y Y座標
+       * @param refZ 参照Z座標
+       * @returns 接地面標高（m）
+       */
+      getGroundElevationAt: (x, y, refZ) => this.getGroundElevationAt(x, y, refZ),
+      /**
+       * 指定座標が建物・障害物等で遮蔽されているか判定する。
+       * @param x X座標
+       * @param y Y座標
+       * @param radius 衝突半径
+       * @param refZ 参照Z座標
+       * @returns 遮蔽されていれば true
+       */
+      isPointBlocked: (x, y, radius, refZ) => this.isPointBlocked(x, y, radius, refZ),
+      /**
+       * 指定プレイヤーへミッション報酬ポイントを付与する。
+       * @param playerId プレイヤーID
+       * @param points 付与ポイント
+       * @returns ポイント加算処理の結果
+       */
+      addActionPoints: (playerId, points) => this.rules.addActionPoints(playerId, points),
+      /**
+       * 新規エンティティIDを発行する。
+       * @param prefix ID接頭辞
+       * @returns 発行されたID
+       */
+      nextEntityId: (prefix) => this.allocateEntityId(prefix),
+      /**
+       * NPCが乗り込んだ車両を通常のNPC乗車車両として登録する。
+       * @param vehicle 対象車両
+       * @param npcId 乗り込んだNPC ID
+       */
+      assignNpcDriver: (vehicle, npcId) => {
+        vehicle.isNpc = true;
+        vehicle.driverId = npcId;
+        vehicle.aiControlMode = 'physics';
+        vehicle.aiDriver = {
+          role: 'civilian',
+          state: 'patrol',
+          aggression: false,
+          maxDriveSpeed: null,
+          stayInCar: false,
+          useCarWeapon: false,
+          isAggressivePersonality: false,
+          isDummyTraffic: false,
+          stateTimer: 0,
+          stopLineCooldown: 0,
+          lastTileKey: '',
+          threatSearch: 'none',
+          threatReaction: 'none',
+          crewDeployed: false,
+          missionOrder: null,
+        };
+      },
+    });
 
     for (const ps of this.map.pickupSpawns) {
       this.pickups.push({
@@ -474,6 +544,7 @@ export class WorldState implements IWorldState {
     this.recentWantedIncreases.length = 0;
     this.activeLightningArcs.length = 0;
     this.recentWaterJets.length = 0;
+    this.vehicleMissions.clearTickEvents();
   }
 
   /**
@@ -595,6 +666,7 @@ export class WorldState implements IWorldState {
 
     this.vehiclePhysics.resolveVehicleCollisions();
     this.npcManager.step(dt);
+    this.vehicleMissions.step(dt);
     this.npcManager.updatePoliceAndMilitary(dt);
     this.combat.updateGuards(dt);
     this.resolveActorCollisions();

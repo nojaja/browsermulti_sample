@@ -177,6 +177,7 @@ export class VehicleDriveController {
       kind: 'vehicle',
       text: VEHICLES[best.category].name.toUpperCase(),
     });
+    this.world.vehicleMissions?.onPlayerEnterVehicle(p, best);
   }
 
   /**
@@ -231,6 +232,9 @@ export class VehicleDriveController {
     }
     p.vehicleId = null;
     p.pendingExit = false;
+    if (v) {
+      this.world.vehicleMissions?.onPlayerExitVehicle(p, v);
+    }
   }
 
   /**

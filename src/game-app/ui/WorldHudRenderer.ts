@@ -102,6 +102,31 @@ function createArrowTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * 処理名: 目的地用・縁のみ方向矢印テクスチャ生成
+ * 処理概要: 塗りつぶし無しで縁だけを描画したV字矢印テクスチャをCanvasから生成する。
+ * 実装理由: 他プレイヤー矢印（塗りつぶしあり）と一目で区別できるようにするため。
+ * @returns 生成された CanvasTexture
+ */
+function createOutlineArrowTexture(): THREE.CanvasTexture {
+  return createNearestCanvasTexture(64, (ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(32, 6);
+    ctx.lineTo(54, 54);
+    ctx.lineTo(32, 42);
+    ctx.lineTo(10, 54);
+    ctx.closePath();
+
+    ctx.lineJoin = 'miter';
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#000000';
+    ctx.stroke();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+  });
+}
+
+/**
  * 処理名: スコアスプライトテクスチャ生成
  * 処理概要: 縦グラデーションと黒縁取りを施したスコア数値の CanvasTexture を生成する。
  * 実装理由: 浮遊スコアポップアップの視認性と演出効果を高めるため。
@@ -187,6 +212,8 @@ export class WorldHudRenderer {
   private readonly playerIndicatorScale = detectTouchDevice() ? 2 : 1;
   private readonly arrowGeo = new THREE.PlaneGeometry(1.5, 1.5);
   private readonly arrowTex: THREE.CanvasTexture;
+  private readonly destinationArrowMesh: THREE.Mesh;
+  private readonly destinationArrowTex: THREE.CanvasTexture;
   private readonly nameSprites: THREE.Sprite[] = [];
   private readonly nameTexCache = new Map<string, THREE.CanvasTexture>();
   private readonly aimCrosshairMesh: THREE.Mesh;
@@ -237,6 +264,20 @@ export class WorldHudRenderer {
       this.group.add(mesh);
     }
 
+    this.destinationArrowTex = createOutlineArrowTexture();
+    const destArrowMat = new THREE.MeshBasicMaterial({
+      map: this.destinationArrowTex,
+      transparent: true,
+      fog: false,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.destinationArrowMesh = new THREE.Mesh(this.arrowGeo, destArrowMat);
+    this.destinationArrowMesh.rotation.x = -Math.PI / 2;
+    this.destinationArrowMesh.visible = false;
+    this.destinationArrowMesh.renderOrder = 25;
+    this.group.add(this.destinationArrowMesh);
+
     this.createSpritePool(8, 26, this.nameSprites);
 
     this.aimCrosshairTex = createCrosshairTexture();
@@ -263,6 +304,7 @@ export class WorldHudRenderer {
    * @param nameTags ワールドネームタグ配列
    * @param zoomScale カメラズーム状態に関わらず見かけサイズを一定に保つ補正倍率
    * @param aimCrosshair タッチ照準中のエイム十字状態（非表示時は null/undefined）
+   * @param destinationArrow 目的地方向矢印（縁のみ・非表示時は null/undefined）
    */
   sync(
     floatingPool: FloatingScorePool,
@@ -270,11 +312,32 @@ export class WorldHudRenderer {
     nameTags: WorldNameTag[],
     zoomScale = 1.0,
     aimCrosshair?: AimCrosshairState | null,
+    destinationArrow?: OrbitArrowPosition | null,
   ): void {
     this.syncScoreSprites(floatingPool.getActiveItems());
     this.syncArrowMeshes(arrows, zoomScale);
+    this.syncDestinationArrow(destinationArrow ?? null, zoomScale);
     this.syncNameSprites(nameTags, zoomScale);
     this.syncAimCrosshair(aimCrosshair ?? null, zoomScale);
+  }
+
+  /**
+   * 目的地方向矢印（縁のみ）の同期。
+   * @param arrow 目的地矢印情報
+   * @param zoomScale カメラズーム補正倍率
+   */
+  private syncDestinationArrow(arrow: OrbitArrowPosition | null, zoomScale: number): void {
+    if (!arrow || arrow.alpha <= 0.001) {
+      this.destinationArrowMesh.visible = false;
+      return;
+    }
+    const mat = this.destinationArrowMesh.material as THREE.MeshBasicMaterial;
+    mat.color.set(arrow.colorHex);
+    mat.opacity = arrow.alpha;
+    this.destinationArrowMesh.position.set(arrow.worldX, ORBIT_ARROW_HEIGHT, arrow.worldY);
+    this.destinationArrowMesh.rotation.z = -arrow.angleRad - Math.PI / 2;
+    this.destinationArrowMesh.scale.setScalar(arrow.scale * zoomScale * this.playerIndicatorScale * 1.15);
+    this.destinationArrowMesh.visible = true;
   }
 
   /**

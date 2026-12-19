@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../engine/audio/AudioEngine';
 import { isVehicleRadioAllowed } from '../engine/audio/VehicleMusic';
-import { VEHICLES } from '../game/constants';
+import { DESTINATION_MARKER_COLORS } from '../engine/vfx/DestinationMarkerVfx';
+import { PLAYER_CONFIG, VEHICLES } from '../game/constants';
+import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
 import type { VehicleActor, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import type { TouchControlMode } from '../input/TouchOverlay';
@@ -11,7 +13,7 @@ import { formatSpectateBannerText } from '../net/LobbyState';
 import { getPlayerColorHex } from '../net/PeerSync';
 import type { MatchTimerHud } from '../ui/MatchTimerHud';
 import { type NotificationStack, WASTED_OVERLAY_TEXT } from '../ui/NotificationStack';
-import type { computeNameTags, RadarIndicator } from '../ui/RadarIndicator';
+import type { computeNameTags, OrbitArrowPosition, RadarIndicator } from '../ui/RadarIndicator';
 import {
   computeHeartCount,
   resolveActiveBuffsHud,
@@ -270,8 +272,68 @@ export class MatchHudUpdater {
       if (p.mode === 'far' || p.mode === 'transition') far.push(ind);
       else overlay.push(ind.colorHex, p);
     }
-    overlay.end();
     return far;
+  }
+
+  /**
+   * 目的地を指す画面上の縁のみ矢印を更新し、遠方時は公転矢印情報を返す。
+   * @param local 自機プレイヤー
+   * @param mission アクティブなミッション（無ければ null）
+   * @param overlay プレイヤーポインターオーバーレイ
+   * @param camera アクティブカメラ
+   * @param w コンテナ幅 [px]
+   * @param h コンテナ高さ [px]
+   * @returns 画面外（公転矢印で描画すべき場合）の矢印情報、不要なら null
+   */
+  updateDestinationPointer(
+    local: PlayerEntity,
+    mission: VehicleMissionState | null,
+    overlay: PlayerPointerOverlay | null,
+    camera: THREE.Camera | undefined,
+    w: number,
+    h: number,
+  ): OrbitArrowPosition | null {
+    if (!mission) {
+      overlay?.end();
+      return null;
+    }
+    const dx = mission.destX - local.x;
+    const dy = mission.destY - local.y;
+    const angleRad = Math.atan2(dy, dx);
+    const dist = Math.hypot(dx, dy);
+    const ind: RadarIndicator = {
+      id: mission.id,
+      angleRad,
+      distanceMeters: dist,
+      colorHex: DESTINATION_MARKER_COLORS.primary,
+      isTagTarget: false,
+    };
+
+    if (overlay && camera) {
+      const v = this.pointerProjectTmp.set(mission.destX, mission.destZ + 3.2, mission.destY).project(camera);
+      const p = computeScreenPointer(v.x, v.y, v.z > 1, w, h, this.pointerTmp);
+      if (p.mode === 'onscreen' || p.mode === 'edge') {
+        overlay.pushOutline(DESTINATION_MARKER_COLORS.primary, p);
+        overlay.end();
+        return null;
+      }
+      if (p.mode === 'transition') {
+        this.setOrbitEdgeTarget(ind, p, w, h, camera);
+      }
+      overlay.end();
+    }
+
+    const ringMeters = (local.vehicleId ? 1.1 : 0.7) * PLAYER_CONFIG.tileSizeMeters;
+    const baseX = local.x + ringMeters * Math.cos(angleRad);
+    const baseY = local.y + ringMeters * Math.sin(angleRad);
+    const t = ind.edgeBlend ?? 0;
+    return {
+      ...ind,
+      worldX: baseX + ((ind.edgeWorldX ?? baseX) - baseX) * t,
+      worldY: baseY + ((ind.edgeWorldY ?? baseY) - baseY) * t,
+      alpha: 1.0,
+      scale: 1.0,
+    };
   }
 
   /**

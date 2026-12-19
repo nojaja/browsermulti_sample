@@ -315,6 +315,7 @@ export function startCivilianFlee(ped: NpcPedestrian, fromX: number, fromY: numb
  * @returns 逃げるなら true
  */
 export function canCivilianFlee(ped: NpcPedestrian): boolean {
+  if (ped.missionOwnerId) return false;
   return (
     ped.role === 'civilian' && ped.alive && !ped.downed && (ped.state === 'walk' || ped.state === 'wait_crosswalk')
   );
