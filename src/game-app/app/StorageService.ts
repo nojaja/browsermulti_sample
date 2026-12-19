@@ -14,6 +14,7 @@ export interface PlayerProfile {
   lastMapId: MapId;
 }
 
+/** 同じブラウザで使用する音量・画質・操作・カメラの設定。 */
 export interface GameSettings {
   masterVolume: number;
   seVolume: number;
@@ -23,6 +24,8 @@ export interface GameSettings {
   controlPreset?: ControlPreset;
   touchControlMode?: TouchControlMode;
   cameraMode?: CameraMode;
+  /** 隠しモードのスマホ表示で使う基礎ズーム倍率。 */
+  mobileBaseZoom?: number;
   /** 夜の見え方の調整（スライダーの倍率。visual_update_daytime_tokyo_spec §10.11） */
   nightTuning?: NightTuning;
 }
@@ -48,6 +51,9 @@ export interface HostLobbySettings {
 }
 
 const KEY_PREFIX = 'urban25d_v1_';
+
+/** スマホ表示の基礎ズーム設定で使う範囲と標準倍率。 */
+export const MOBILE_BASE_ZOOM = { min: 0.3, max: 3, standard: 1 };
 
 const DEFAULT_PROFILE: PlayerProfile = {
   name: 'Player1',
@@ -152,8 +158,12 @@ export class StorageService {
    */
   loadSettings(): GameSettings {
     const s = this.readJson('settings', DEFAULT_SETTINGS);
-    // 夜の見え方の調整は範囲外・欠けを既定へ戻す
-    return { ...s, nightTuning: normalizeNightTuning(s.nightTuning) };
+    const zoom = s.mobileBaseZoom;
+    const mobileBaseZoom =
+      typeof zoom === 'number' && zoom >= MOBILE_BASE_ZOOM.min && zoom <= MOBILE_BASE_ZOOM.max
+        ? zoom
+        : MOBILE_BASE_ZOOM.standard;
+    return { ...s, mobileBaseZoom, nightTuning: normalizeNightTuning(s.nightTuning) };
   }
 
   /**

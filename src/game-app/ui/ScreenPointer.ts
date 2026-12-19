@@ -9,6 +9,7 @@
  */
 
 import * as THREE from 'three';
+import { detectTouchDevice } from './orientation';
 
 /** 矢印の出し方 */
 export type ScreenPointerMode = 'onscreen' | 'edge' | 'transition' | 'far';
@@ -106,6 +107,7 @@ export function unprojectToHeight(
  */
 export class PlayerPointerOverlay {
   private readonly elements: HTMLElement[] = [];
+  private readonly arrowSizeScale = detectTouchDevice() ? 2 : 1;
   private used = 0;
 
   /**
@@ -131,7 +133,7 @@ export class PlayerPointerOverlay {
   }
 
   /**
-   * 矢印を 1 つ出す（far・transition は出さない）
+   * 画面内と画面端の矢印を表示し、タッチ端末では矢印の中心を基準に拡大する。
    * @param colorHex 色
    * @param p 位置と向き
    */
@@ -141,7 +143,7 @@ export class PlayerPointerOverlay {
     // 三角形は下向き（π/2）が基準
     const rot = p.angleRad - Math.PI / 2;
     const y = p.mode === 'onscreen' ? p.y - ONSCREEN_LIFT_PX : p.y;
-    el.style.transform = `translate(${p.x - 11}px, ${y - 9}px) rotate(${rot}rad)`;
+    el.style.transform = `translate(${p.x - 11}px, ${y - 9}px) rotate(${rot}rad) scale(${this.arrowSizeScale})`;
     if (el.dataset.mode !== p.mode) el.dataset.mode = p.mode;
     if (el.dataset.color !== colorHex) {
       el.dataset.color = colorHex;

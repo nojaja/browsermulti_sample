@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FLOATING_SCORE_POOL_SIZE, type FloatingScorePool } from './FloatingScorePool';
+import { detectTouchDevice } from './orientation';
 import type { OrbitArrowPosition, WorldNameTag } from './RadarIndicator';
 
 /** ワールド空間のエイム用十字レティクル表示状態 */
@@ -183,6 +184,7 @@ export class WorldHudRenderer {
   private readonly scoreSprites: THREE.Sprite[] = [];
   private readonly scoreTexCache = new Map<string, THREE.CanvasTexture>();
   private readonly arrowMeshes: THREE.Mesh[] = [];
+  private readonly playerIndicatorScale = detectTouchDevice() ? 2 : 1;
   private readonly arrowGeo = new THREE.PlaneGeometry(1.5, 1.5);
   private readonly arrowTex: THREE.CanvasTexture;
   private readonly nameSprites: THREE.Sprite[] = [];
@@ -331,7 +333,7 @@ export class WorldHudRenderer {
 
   /**
    * プレイヤー周囲の方向指示矢印メッシュの同期
-   * 各矢印のワールド座標・回転角・透明度をメッシュプールへ反映する。
+   * 各矢印のワールド座標・回転角・透明度をメッシュプールへ反映し、タッチ端末ではサイズを2倍にする。
    * syncメソッドの認知的複雑度を下げ、責務を分離するために実装。
    * @param arrows 表示する矢印位置情報の配列
    * @param zoomScale カメラズーム補正倍率
@@ -349,19 +351,20 @@ export class WorldHudRenderer {
       mat.opacity = a.alpha;
       mesh.position.set(a.worldX, ORBIT_ARROW_HEIGHT, a.worldY);
       mesh.rotation.z = -a.angleRad - Math.PI / 2;
-      mesh.scale.setScalar(a.scale * zoomScale);
+      mesh.scale.setScalar(a.scale * zoomScale * this.playerIndicatorScale);
       mesh.visible = true;
     }
   }
 
   /**
    * プレイヤー頭上ネームタグスプライトの同期
-   * ネームタグ文字列と色のキャッシュテクスチャを適用し、座標と可視状態を更新する。
+   * ネームタグ文字列と色のキャッシュテクスチャを適用し、座標と可視状態を更新する。タッチ端末では幅と高さを2倍にする。
    * syncメソッドの認知的複雑度を下げ、種別ごとの描画更新を独立させるために実装。
    * @param nameTags 表示するネームタグ情報の配列
    * @param zoomScale カメラズーム補正倍率
    */
   private syncNameSprites(nameTags: WorldNameTag[], zoomScale = 1.0): void {
+    const scale = zoomScale * this.playerIndicatorScale;
     for (let i = 0; i < this.nameSprites.length; i++) {
       const sp = this.nameSprites[i];
       const tag = nameTags[i];
@@ -381,7 +384,7 @@ export class WorldHudRenderer {
         mat.needsUpdate = true;
       }
       sp.position.set(tag.worldX, tag.worldZ + 0.5, tag.worldY);
-      sp.scale.set(NAMETAG_SPRITE_SCALE.width * zoomScale, NAMETAG_SPRITE_SCALE.height * zoomScale, 1);
+      sp.scale.set(NAMETAG_SPRITE_SCALE.width * scale, NAMETAG_SPRITE_SCALE.height * scale, 1);
       sp.visible = true;
     }
   }

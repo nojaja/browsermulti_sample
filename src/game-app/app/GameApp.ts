@@ -128,11 +128,11 @@ import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
-import { canUseFreeCamera, isHiddenModeEnabled } from './HiddenMode';
+import { canUseFreeCamera, HIDDEN_MODE_PARAM, isHiddenModeEnabled } from './HiddenMode';
 import { MatchAudioDirector } from './MatchAudioDirector';
 import { MatchHudUpdater } from './MatchHudUpdater';
 import { MapWaitLobbyError, MatchNetBridge } from './MatchNetBridge';
-import { StorageService } from './StorageService';
+import { MOBILE_BASE_ZOOM, StorageService } from './StorageService';
 import {
   type HostSessionEntry,
   type LobbyScreenContext,
@@ -439,6 +439,8 @@ export class GameApp {
   private hostDistributedSeed: number | null = null;
   /** 隠しモード（?hidden=1。replay_and_free_camera_spec §1） */
   private readonly hiddenMode = isHiddenModeEnabled(window.location.search);
+  private readonly mobileBaseZoomEnabled =
+    detectTouchDevice() && new URLSearchParams(window.location.search).get(HIDDEN_MODE_PARAM) === '1';
   /** 記録中のリプレイ（隠しモードで記録 ON のホストの試合中のみ。§2.2） */
   private replayRecorder: ReplayRecorder | null = null;
   /** 直前の試合の記録設定（もう一度遊ぶで引き継ぐ） */
@@ -1435,6 +1437,7 @@ export class GameApp {
     renderSettingsScreen(
       {
         storage: this.storage,
+        showMobileBaseZoom: this.mobileBaseZoomEnabled,
         /**
          * オーバーレイを生成する。
          * @param html 表示HTML
@@ -1449,12 +1452,13 @@ export class GameApp {
           this.applyNightTuning(t);
         },
         /**
-         * 画質・操作・音量の設定値をランタイムへ反映する。
+         * 画質・操作・カメラ・音量の設定値をランタイムへ反映する。
          * @param root0 設定オブジェクト
          * @param root0.quality 画質プリセット
          * @param root0.controlPreset 操作プリセット
          * @param root0.touchControlMode タッチ操作モード
          * @param root0.cameraMode カメラモード
+         * @param root0.mobileBaseZoom スマホ表示の基礎ズーム倍率
          * @param root0.masterVolume マスター音量
          * @param root0.bgmVolume BGM音量
          * @param root0.seVolume SE音量
@@ -1464,6 +1468,7 @@ export class GameApp {
           controlPreset,
           touchControlMode,
           cameraMode,
+          mobileBaseZoom,
           masterVolume,
           bgmVolume,
           seVolume,
@@ -1474,6 +1479,7 @@ export class GameApp {
             this.postFx?.setSize();
           }
           this.cameraCtrl?.setMode(cameraMode);
+          if (mobileBaseZoom !== undefined) this.cameraCtrl?.setBaseZoom(mobileBaseZoom);
           const effectivePreset = this.resolveControlPreset(controlPreset, touchControlMode);
           this.input.setPreset(effectivePreset);
           this.touchOverlay.setControlMode(touchControlMode);
@@ -1895,6 +1901,9 @@ export class GameApp {
     if (this.vehicleLightPools) this.scene.add(this.vehicleLightPools.group);
     if (this.searchlight) this.scene.add(this.searchlight.group);
     this.cameraCtrl = new CameraController(viewW / Math.max(1, viewH), settings.cameraMode ?? 'classic');
+    if (this.mobileBaseZoomEnabled) {
+      this.cameraCtrl.setBaseZoom(settings.mobileBaseZoom ?? MOBILE_BASE_ZOOM.standard);
+    }
     this.applyDayBlend(true);
   }
 
