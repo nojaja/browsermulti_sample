@@ -84,7 +84,7 @@ const LANES_PER_SIDE: Record<RoadProfileId, number> = { R1_1L: 1, R1_2L: 1, R2_4
 /** 矢印の種類 */
 export type ArrowKind = 'straight' | 'straight_left' | 'straight_right' | 'right';
 /** 白い標示の種類 */
-export type MarkingShapeKind = 'stop_text' | `arrow_${ArrowKind}` | 'diamond' | 'median_zebra';
+export type MarkingShapeKind = 'stop_text' | `arrow_${ArrowKind}` | 'diamond' | 'median_zebra' | 'bus_stop';
 
 /** エッジの端の情報 */
 export interface EdgeEndContext {
@@ -131,7 +131,7 @@ export interface PlacedMarkingShape {
 
 /** 色付きの帯（弧長 s0〜s1、オフセット o0〜o1。色は s0 → s1 で補間） */
 export interface TintStrip {
-  kind: 'grime' | 'bus_lane';
+  kind: 'grime' | 'bus_lane' | 'bus_stop_curb';
   s0: number;
   s1: number;
   o0: number;

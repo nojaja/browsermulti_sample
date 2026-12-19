@@ -27,10 +27,23 @@ import {
 import type { TrafficAvoidance } from './TrafficAvoidance';
 import { applyBrakingStop, getEffectiveMaxSpeed, steerTowards, type TrafficFrameCaches } from './TrafficSteering';
 
+/** NPCバス停停車後の再停車クールダウン（秒） */
+const NPC_BUS_STOP_COOLDOWN_SEC = 14.0;
+/** NPCバス停での乗降停車時間（秒） */
+const NPC_BUS_STOP_DWELL_SEC = 3.0;
+/** NPCタクシーの停車周期（秒） */
+const NPC_TAXI_STOP_INTERVAL_SEC = 16.0;
+/** NPCタクシーの乗降停車時間（秒） */
+const NPC_TAXI_STOP_DWELL_SEC = 2.2;
+/** バス最大乗客数（NPC簡易運用） */
+const NPC_BUS_MAX_PASSENGERS = 12;
+
 /**
  * NPC車両のAI走行ステート・車線ナビゲーション・緊急車両展開・特殊車両ギミックを担当するクラス
  */
 export class TrafficDriving {
+  /** NPCバス・タクシーごとの乗降再停車クールダウン（秒） */
+  private readonly npcTransitCooldowns = new Map<string, number>();
   /**
    * AI運転制御を初期化する
    * @param world - ワールド状態
@@ -74,11 +87,102 @@ export class TrafficDriving {
     if (ai.state === 'braking_stop' && this.updateBrakingStopVehicle(v, dt)) {
       return;
     }
-    if (this.shouldYieldToNearbySiren(v, dt)) {
+    if (this.shouldYieldToNearbySiren(v, dt) || this.updateNpcTransitServiceStop(v, dt)) {
       return;
     }
 
     this.driveNpcVehicleForward(v, dt);
+  }
+
+  /**
+   * NPCのバス・タクシーがミッションと同様の乗降停車動作を行う。
+   * バスはバス停付近で停車して複数人の乗降を行い、タクシーは一定間隔で停車して1人の乗降を行う。
+   * @param v - NPC車両
+   * @param dt - 経過時間（秒）
+   * @returns 停車処理を開始したフレームなら true
+   */
+  private updateNpcTransitServiceStop(v: VehicleActor, dt: number): boolean {
+    if ((v.category !== 'bus' && v.category !== 'taxi') || !v.aiDriver || !(v instanceof TransitVehicle)) {
+      return false;
+    }
+    const prev = this.npcTransitCooldowns.get(v.id);
+    if (prev === undefined) {
+      this.npcTransitCooldowns.set(v.id, v.category === 'bus' ? 2.0 : NPC_TAXI_STOP_INTERVAL_SEC);
+      return false;
+    }
+    const next = Math.max(0, prev - dt);
+    this.npcTransitCooldowns.set(v.id, next);
+    if (next > 0) return false;
+
+    if (v.category === 'bus') {
+      return this.tryTriggerNpcBusStop(v, dt);
+    }
+    return this.tryTriggerNpcTaxiStop(v, dt);
+  }
+
+  /**
+   * NPCバスがバス停ゾーン付近に到達した際に停車・乗降処理を開始する。
+   * @param v - NPCバス車両
+   * @param dt - 経過時間（秒）
+   * @returns 停車開始したなら true
+   */
+  private tryTriggerNpcBusStop(v: TransitVehicle, dt: number): boolean {
+    const atBusStop = this.world.map.facilityZones.some(
+      (f) => f.kind === 'bus_stop' && Math.hypot(f.x - v.x, f.y - v.y) <= f.radius + 4.0,
+    );
+    if (!atBusStop || !v.aiDriver) return false;
+
+    if (v.passengersCount > 0) {
+      const drop = Math.max(1, Math.min(v.passengersCount, Math.ceil(v.passengersCount * 0.5)));
+      v.passengersCount -= drop;
+    }
+    const board = this.boardNearbyCivilians(v, 3, NPC_BUS_MAX_PASSENGERS);
+    if (board === 0 && v.passengersCount < NPC_BUS_MAX_PASSENGERS) {
+      v.passengersCount = Math.min(NPC_BUS_MAX_PASSENGERS, v.passengersCount + 2);
+    }
+    v.aiDriver.boardingDoorTimer = NPC_BUS_STOP_DWELL_SEC;
+    this.npcTransitCooldowns.set(v.id, NPC_BUS_STOP_COOLDOWN_SEC);
+    applyBrakingStop(v, dt);
+    return true;
+  }
+
+  /**
+   * NPCタクシーが一定間隔で停車し、空車なら乗車・乗車中なら降車を行う。
+   * @param v - NPCタクシー車両
+   * @param dt - 経過時間（秒）
+   * @returns 停車開始したなら true
+   */
+  private tryTriggerNpcTaxiStop(v: TransitVehicle, dt: number): boolean {
+    if (!v.aiDriver) return false;
+    if (v.passengersCount > 0) {
+      v.passengersCount = 0;
+    } else {
+      this.boardNearbyCivilians(v, 1, 1);
+      v.passengersCount = 1;
+    }
+    v.aiDriver.boardingDoorTimer = NPC_TAXI_STOP_DWELL_SEC;
+    this.npcTransitCooldowns.set(v.id, NPC_TAXI_STOP_INTERVAL_SEC);
+    applyBrakingStop(v, dt);
+    return true;
+  }
+
+  /**
+   * 付近の乗車可能な市民NPCを指定人数まで車両へ乗せる。
+   * @param v - 対象車両
+   * @param maxBoard - 今回乗車させる最大人数
+   * @param maxCapacity - 車両の最大定員
+   * @returns 実際に応答した市民NPC人数
+   */
+  private boardNearbyCivilians(v: TransitVehicle, maxBoard: number, maxCapacity: number): number {
+    let boarded = 0;
+    while (boarded < maxBoard && v.passengersCount < maxCapacity) {
+      const ped = this.findNearbyBoardableCivilian(v.x, v.y, 6.5);
+      if (!ped) break;
+      v.passengersCount += 1;
+      ped.alive = false;
+      boarded += 1;
+    }
+    return boarded;
   }
 
   /**

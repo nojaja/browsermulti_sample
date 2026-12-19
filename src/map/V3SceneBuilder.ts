@@ -27,6 +27,7 @@ import {
 } from '../domain/placement/streetLights';
 import { createSunShadowField, elevatedTriangleCasters } from '../domain/placement/sunShadowField';
 import { planTactilePaving, type TactileTile } from '../domain/placement/tactilePaving';
+import { type BusStopPlacement, planBusStops } from '../domain/road/busStops';
 import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
 import { planSignalPoles, type SignalPole } from '../domain/road/signalPoles';
 import { computeDeckShadeColors, createUnderDeckField, viaductPillarShadowCasters } from '../domain/road/viaductShade';
@@ -34,6 +35,7 @@ import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
 import type { CrowRoost } from '../domain/vfx/crows';
+import { buildBusStopPolesGroup, busStopShadowCasters } from './BusStopMesh';
 import { buildGlassGlareMesh } from './GlassGlareMesh';
 import { addNightGlow, buildNightGlowMesh, collectNightGlowQuads } from './NightGlowMesh';
 import { buildParkingLotsMesh } from './ParkingLotMesh';
@@ -242,6 +244,7 @@ interface V3PreviewRoadCache {
 /** 3Dエディタでマップの編集内容が変わるまで再利用するCPU側の描画データ */
 export interface V3PreviewSceneCache extends PreviewDescriptorCache {
   streetLights?: StreetLightPlacement[];
+  busStops?: BusStopPlacement[];
   signalPolesByChunk?: Map<string, SignalPole[]>;
   roadCache?: V3PreviewRoadCache;
 }
@@ -257,6 +260,7 @@ export interface V3StreamSceneCache {
   streetDressing?: StreetDressingPlan;
   tactile?: TactileTile[];
   streetLights: StreetLightPlacement[];
+  busStops: BusStopPlacement[];
   standbyRoadObjects: Map<string, THREE.Object3D[]>;
 }
 
@@ -907,6 +911,8 @@ interface ChunkEnvBucket {
   tactile: TactileTile[];
   /** 道路沿いの街灯（§10.8） */
   streetLights: StreetLightPlacement[];
+  /** 4車線道路のバス停標識柱 */
+  busStops: BusStopPlacement[];
 }
 
 const CHUNK_SIZE_METERS = 200;
@@ -956,6 +962,7 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
       flags: [],
       tactile: [],
       streetLights: [],
+      busStops: [],
     };
     buckets.set(key, b);
   }
@@ -977,6 +984,7 @@ export function toChunkIdx(coord: number): number {
  * @param dressing のぼり旗・日除け（描かなければ undefined）
  * @param tactile 点字ブロック
  * @param streetLights 道路沿いの街灯
+ * @param busStops 4車線道路のバス停標識柱
  * @returns チャンクバケット辞書
  */
 export function splitEnvByChunk(
@@ -984,6 +992,7 @@ export function splitEnvByChunk(
   dressing?: StreetDressingPlan,
   tactile: readonly TactileTile[] = [],
   streetLights: readonly StreetLightPlacement[] = [],
+  busStops: readonly BusStopPlacement[] = [],
 ): Map<string, ChunkEnvBucket> {
   const buckets = new Map<string, ChunkEnvBucket>();
   for (const b of env.buildings) getOrCreateChunkBucket(buckets, b.cx, b.cy).buildings.push(b);
@@ -1000,7 +1009,7 @@ export function splitEnvByChunk(
     getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).parkTrees.push(t);
   for (const rw of env.retainingWalls)
     getOrCreateChunkBucket(buckets, toChunkIdx(rw.x0), toChunkIdx(rw.y0)).retainingWalls.push(rw);
-  splitDressingByChunk(buckets, dressing, tactile, streetLights);
+  splitDressingByChunk(buckets, dressing, tactile, streetLights, busStops);
   return buckets;
 }
 
@@ -1010,12 +1019,14 @@ export function splitEnvByChunk(
  * @param dressing のぼり旗・日除け（描かなければ undefined）
  * @param tactile 点字ブロック
  * @param streetLights 道路沿いの街灯
+ * @param busStops 4車線道路のバス停標識柱
  */
 function splitDressingByChunk(
   buckets: Map<string, ChunkEnvBucket>,
   dressing: StreetDressingPlan | undefined,
   tactile: readonly TactileTile[],
   streetLights: readonly StreetLightPlacement[],
+  busStops: readonly BusStopPlacement[],
 ): void {
   dressing?.awnings.forEach((a, i) => {
     const bucket = getOrCreateChunkBucket(buckets, toChunkIdx(a.x), toChunkIdx(a.y));
@@ -1027,6 +1038,8 @@ function splitDressingByChunk(
     getOrCreateChunkBucket(buckets, toChunkIdx(f.x), toChunkIdx(f.y)).flags.push(f);
   for (const t of tactile) getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).tactile.push(t);
   for (const l of streetLights) getOrCreateChunkBucket(buckets, toChunkIdx(l.x), toChunkIdx(l.y)).streetLights.push(l);
+  for (const bs of busStops)
+    getOrCreateChunkBucket(buckets, toChunkIdx(bs.poleX), toChunkIdx(bs.poleY)).busStops.push(bs);
 }
 
 /** チャンク構築に使う共有アセット */
@@ -1149,6 +1162,7 @@ function withDressingCasters(buildingCasters: ShadowCaster[], bucket: ChunkEnvBu
   for (const a of bucket.awnings) casters.push(awningShadowCaster(a));
   for (const f of bucket.flags) casters.push(...flagShadowCasters(f));
   for (const l of bucket.streetLights) casters.push(...streetLightShadowCasters(l));
+  for (const bs of bucket.busStops) casters.push(...busStopShadowCasters(bs));
   return casters;
 }
 
@@ -1207,6 +1221,7 @@ function buildChunkEnvGroup(
     ),
   );
   candidates.push(markNoOcclusion(buildFlagClothMesh(bucket.flags, windUniform)));
+  candidates.push(markNoOcclusion(buildBusStopPolesGroup(bucket.busStops)));
   const builtGrass = buildChunkGrassGroup(bucket.grassClumps, assets);
   // 草が無ければエントリ作成時の既定（grassGroup = null・サブセル無し）のまま
   if (builtGrass) {
@@ -1301,6 +1316,7 @@ export async function maybeYieldToMain(
  * @param extra.streetDressing のぼり旗・日除けの配置（描かなければ undefined）
  * @param extra.tactile 点字ブロック（地形セルの無いマップは undefined）
  * @param extra.streetLights 道路沿いの街灯
+ * @param extra.busStops 4車線道路のバス停標識柱
  * @param extra.chunkKeysFilter メッシュを生成するチャンクの集合
  * @param extra.signal チャンク構築の中断通知
  * @returns 構築に使用した共有アセット一式
@@ -1321,6 +1337,7 @@ export async function addProceduralEnvironment(
     streetDressing?: StreetDressingPlan;
     tactile?: TactileTile[];
     streetLights?: StreetLightPlacement[];
+    busStops?: BusStopPlacement[];
     chunkKeysFilter?: Set<string>;
     signal?: AbortSignal;
   } = {},
@@ -1342,7 +1359,7 @@ export async function addProceduralEnvironment(
     glassGlare: extra.glassGlare ?? false,
     parkTrees: extra.parkTrees ?? false,
   };
-  const buckets = splitEnvByChunk(env, extra.streetDressing, extra.tactile, extra.streetLights);
+  const buckets = splitEnvByChunk(env, extra.streetDressing, extra.tactile, extra.streetLights, extra.busStops);
   for (const [key, bucket] of buckets) {
     extra.signal?.throwIfAborted();
     if (extra.chunkKeysFilter && !extra.chunkKeysFilter.has(key)) continue;
@@ -1736,6 +1753,7 @@ function groupNightGlowQuads(
  * @param groundAt 地面の高さ
  * @param streetLights 道路沿いの街灯（§10.8）
  * @param previewStreetDressing プレビュー用に事前計算した通り沿いの配置（任意）
+ * @param busStops 4車線道路のバス停標識柱
  * @returns 追加の指定
  */
 export function proceduralEnvExtra(
@@ -1744,6 +1762,7 @@ export function proceduralEnvExtra(
   groundAt: GroundHeightFn,
   streetLights: StreetLightPlacement[],
   previewStreetDressing?: StreetDressingPlan,
+  busStops: BusStopPlacement[] = [],
 ): Parameters<typeof addProceduralEnvironment>[6] {
   // 地形セルのあるマップでだけ地形・歩道の範囲が求まる
   const hasCells = project.terrainCells.length > 0;
@@ -1767,6 +1786,7 @@ export function proceduralEnvExtra(
     // 点字ブロックは歩道の一部として常に描く（静的メッシュで日除けと同じドローコール）
     tactile,
     streetLights,
+    busStops,
     chunkKeysFilter: options.chunkKeysFilter,
     signal: options.preview?.signal,
   };
@@ -2047,6 +2067,24 @@ function sceneStreetLights(
 }
 
 /**
+ * マップ全域の4車線道路上のバス停位置を求め、編集内容が変わるまで再利用する
+ * @param project マップ
+ * @param options シーン構築の指定
+ * @param groundAt 地面の高さ
+ * @returns バス停位置
+ */
+function sceneBusStops(
+  project: MapProject,
+  options: PopulateV3SceneOptions,
+  groundAt: GroundHeightFn,
+): BusStopPlacement[] {
+  const cache = options.preview?.cache;
+  if (!cache) return planBusStops(project, groundAt);
+  cache.busStops ??= planBusStops(project, groundAt);
+  return cache.busStops;
+}
+
+/**
  * 草と樹木の接地陰影を用意する。
  * プレビューでは全域の建物を再生成せず、構築対象チャンクの記述子（desc）から影の場を作る。
  * @param worldGroup 影情報の格納先
@@ -2144,6 +2182,7 @@ export async function populateV3SceneGroup(
   await maybeYieldToMain(sliceState);
   signal?.throwIfAborted();
   const streetLights = sceneStreetLights(project, options, groundAt);
+  const busStops = sceneBusStops(project, options, groundAt);
   // 草・公園の木の影の中の暗さは固定の太陽で焼き、車両・人物の減光は今の太陽で判定する（§10.6）
   const shadowField = sceneShadows(
     worldGroup,
@@ -2158,7 +2197,7 @@ export async function populateV3SceneGroup(
     options.preview && project.terrainCells.length > 0 && (options.streetDressing || options.nightLights)
       ? planStreetDressing(desc.proceduralEnv.buildings, getProjectRoadSurfaces(project), groundAt)
       : undefined;
-  const envExtra = proceduralEnvExtra(project, options, groundAt, streetLights, previewStreetDressing);
+  const envExtra = proceduralEnvExtra(project, options, groundAt, streetLights, previewStreetDressing, busStops);
   const envAssets = await addProceduralEnvironment(
     worldGroup,
     desc.proceduralEnv,
@@ -2210,6 +2249,7 @@ export async function populateV3SceneGroup(
       streetDressing: envExtra?.streetDressing,
       tactile: envExtra?.tactile,
       streetLights,
+      busStops,
       standbyRoadObjects,
     } satisfies V3StreamSceneCache;
   }
@@ -2316,7 +2356,7 @@ async function buildSingleChunkFromCache(
     skipGlobalWaterAndWalls: true,
   });
   await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
-  const bucket = splitEnvByChunk(env, cache.streetDressing, cache.tactile, cache.streetLights).get(key);
+  const bucket = splitEnvByChunk(env, cache.streetDressing, cache.tactile, cache.streetLights, cache.busStops).get(key);
   if (bucket) buildChunkEnvGroup(bucket, cache.assets, entry);
   for (const child of entry.group.children) {
     child.userData.v3TerrainOrEnv = true;

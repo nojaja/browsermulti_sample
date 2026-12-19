@@ -375,7 +375,7 @@ export interface IWorldState {
     onPlayerEnterVehicle(player: PlayerEntity, vehicle: VehicleActor): void;
     onPlayerExitVehicle(player: PlayerEntity, vehicle: VehicleActor): void;
     getMissionSummaryForVehicle?(vehicleId: string): {
-      mode: 'delivery' | 'taxi' | 'adtruck';
+      mode: 'delivery' | 'taxi' | 'adtruck' | 'bus';
       phase: string;
       hasDestination: boolean;
       destX: number;

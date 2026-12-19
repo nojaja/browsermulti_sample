@@ -1,5 +1,6 @@
 import { parkingLocalToWorld } from '../../../domain/placement/parkingLots';
 import { getProjectParkingLots } from '../../../domain/placement/streetFront';
+import { type BusStopPlacement, planBusStops } from '../../../domain/road/busStops';
 import type { LaneNetwork } from '../../../domain/road/laneNetwork';
 import {
   CHUNK_METERS,
@@ -28,6 +29,32 @@ export const ADTRUCK_PASS_RADIUS_METERS = 7.5;
 
 /** タクシー・停車とみなす速度上限（m/s） */
 export const TAXI_STOP_SPEED_MPS = 1.2;
+
+/** バス停での停車判定半径（m） */
+export const BUS_STOP_STOP_RADIUS_METERS = 10.0;
+
+/** バス乗車時にスポーン／合流させる乗客数の最小・最大 */
+export const BUS_BOARDING_MIN_COUNT = 2;
+export const BUS_BOARDING_MAX_COUNT = 4;
+
+/** 同一車線の進行方向停留所とみなす最大横方向ズレ（m） */
+const BUS_SAME_LANE_MAX_LATERAL_METERS = 6.5;
+
+/** バス乗客探索半径（m） */
+const BUS_NEARBY_NPC_RADIUS_METERS = 18.0;
+
+/** バス停の次停留所候補の最小・最大距離（m） */
+const BUS_NEXT_STOP_MIN_DIST_METERS = 40.0;
+const BUS_NEXT_STOP_MAX_DIST_METERS = 420.0;
+
+/** バス後部座席の最大乗車定員 */
+const BUS_MAX_ONBOARD_PASSENGERS = 12;
+
+/** 一度巡回した停留所をしばらく目的地にしない履歴件数 */
+export const BUS_RECENT_STOP_COOLDOWN_COUNT = 5;
+
+/** 同一進行方向の停留所とみなす方向ベクトル内積の最小値（約±60°以内） */
+const BUS_SAME_DIR_COS_MIN = 0.5;
 
 /** 目的地が乗車地点から離れているべき最小距離（1チャンク = 200m） */
 export const MISSION_MIN_DISTANCE_METERS = CHUNK_METERS;
@@ -83,7 +110,7 @@ const VEHICLE_CATEGORY_REWARD_MULTIPLIER: Partial<Record<VehicleCategory, number
 };
 
 /** ミッション種別 */
-export type VehicleMissionMode = 'delivery' | 'taxi' | 'adtruck';
+export type VehicleMissionMode = 'delivery' | 'taxi' | 'adtruck' | 'bus';
 
 /** 目的地種別 */
 export type MissionDestinationKind = 'parking' | 'road' | 'sidewalk';
@@ -134,6 +161,16 @@ export interface VehicleMissionState {
   checkpointsCleared: number;
   /** タクシー次乗客待ちクールダウン（秒） */
   passengerCooldownSec?: number;
+  /** バス乗降中の複数NPC IDリスト */
+  passengerNpcIds?: string[];
+  /** バスに現在乗車しているNPC人数 */
+  onboardPassengerCount?: number;
+  /** 現在の停留所キー */
+  currentBusStopKey?: string;
+  /** 直近に巡回した停留所キー履歴（しばらく目的地から除外する） */
+  recentBusStopKeys?: string[];
+  /** 今回降車しているNPC人数（報酬計算用） */
+  alightCount?: number;
 }
 
 /** VFX/HUD連携用ミッションイベント */
@@ -183,6 +220,7 @@ export interface MissionWorldPort {
 export function resolveMissionModeForVehicle(category: VehicleCategory): VehicleMissionMode | null {
   if (!isVehicleEligibleForMission(category)) return null;
   if (category === 'taxi') return 'taxi';
+  if (category === 'bus') return 'bus';
   if (category === 'adtruck') return 'adtruck';
   return 'delivery';
 }
@@ -609,6 +647,9 @@ export class VehicleMissionSystem {
   readonly recentEvents: VehicleMissionEvent[] = [];
   /** タクシーで一度降車したNPC ID（再度乗車させない） */
   readonly alightedTaxiNpcIds = new Set<string>();
+  /** マップから算出したバス停一覧のキャッシュ */
+  private cachedBusStopsProject: MapProject | null = null;
+  private cachedBusStops: BusStopPlacement[] = [];
 
   /**
    * @param port ワールド状態アクセスポート
@@ -689,7 +730,11 @@ export class VehicleMissionSystem {
     }
 
     if (mode === 'taxi') {
-      this.createTaxiIdleMission(player, vehicle);
+      this.createIdlePassengerMission(player, vehicle, 'taxi');
+      return;
+    }
+    if (mode === 'bus') {
+      this.createIdlePassengerMission(player, vehicle, 'bus');
       return;
     }
     if (mode === 'adtruck') {
@@ -750,10 +795,7 @@ export class VehicleMissionSystem {
     const [key, mission] = entry;
     this.activeMissions.delete(key);
 
-    if (mission.npcId) {
-      if (reason === 'cancelled') this.removeNpcById(mission.npcId);
-      else this.releaseNpcMissionOwner(mission.npcId);
-    }
+    this.cleanupMissionNpcs(mission, reason);
 
     const targetPlayerId = mission.rewardPlayerId ?? mission.activePlayerId ?? mission.ownerId;
     this.recentEvents.push({
@@ -786,6 +828,8 @@ export class VehicleMissionSystem {
         this.stepDeliveryMission(mission, vehicle, dt);
       } else if (mission.mode === 'taxi') {
         this.stepTaxiMission(mission, vehicle, dt);
+      } else if (mission.mode === 'bus') {
+        this.stepBusMission(mission, vehicle, dt);
       } else {
         this.stepAdTruckMission(mission, vehicle);
       }
@@ -856,14 +900,15 @@ export class VehicleMissionSystem {
   }
 
   /**
-   * タクシーの初期待機ミッションを作成する（目的地なし・停車で乗客待ち）。
+   * タクシー・バスの初期待機ミッションを作成する（目的地なし・停車で乗客待ち）。
    * @param player 乗車プレイヤー
-   * @param vehicle タクシー車両
+   * @param vehicle 対象車両
+   * @param mode ミッションモード（'taxi' または 'bus'）
    */
-  private createTaxiIdleMission(player: PlayerEntity, vehicle: VehicleActor): void {
+  private createIdlePassengerMission(player: PlayerEntity, vehicle: VehicleActor, mode: 'taxi' | 'bus'): void {
     const mission: VehicleMissionState = {
       id: this.port.nextEntityId('mission'),
-      mode: 'taxi',
+      mode,
       vehicleId: vehicle.id,
       vehicleCategory: vehicle.category,
       activePlayerId: player.id,
@@ -885,8 +930,19 @@ export class VehicleMissionSystem {
       avoidPlayerX: null,
       avoidPlayerY: null,
       checkpointsCleared: 0,
+      ...(mode === 'bus'
+        ? { passengerNpcIds: [], onboardPassengerCount: 0, alightCount: 0, recentBusStopKeys: [] }
+        : {}),
     };
     this.activeMissions.set(vehicle.id, mission);
+    if (mode === 'bus') {
+      const nearestSameDir = this.pickNextBusStop(vehicle, '', [], 10.0);
+      if (nearestSameDir) {
+        this.assignBusDestination(mission, vehicle, nearestSameDir);
+        this.pushEvent('started', mission);
+        this.pushNotice(player.id, 'pickup', '最初の停留所へ向かえ！');
+      }
+    }
   }
 
   /**
@@ -1150,6 +1206,468 @@ export class VehicleMissionSystem {
   }
 
   /**
+   * バスミッションの1ティック更新。
+   * - 乗車時は目的地なし（idle_taxi）。バス停前に停車すると付近のNPC複数人が後部座席へ乗り込み、次の停留所が目的地に表示される。
+   * - 目的地の停留所に停車するとランダム人数が降車し、降車完了時に人数に応じた報酬を付与して新たにNPCが乗車する。
+   * @param mission ミッション状態
+   * @param vehicle バス車両
+   * @param dt 経過時間（秒）
+   */
+  private stepBusMission(mission: VehicleMissionState, vehicle: VehicleActor, dt: number): void {
+    const isStopped = Math.hypot(vehicle.vx, vehicle.vy) <= TAXI_STOP_SPEED_MPS;
+    switch (mission.phase) {
+      case 'idle_taxi':
+        this.stepBusIdle(mission, vehicle, isStopped);
+        return;
+      case 'waiting_passenger':
+        this.stepBusWaitingPassenger(mission, vehicle, dt);
+        return;
+      case 'driving': {
+        const dist = Math.hypot(vehicle.x - mission.destX, vehicle.y - mission.destY);
+        if (mission.activePlayerId && isStopped && dist <= BUS_STOP_STOP_RADIUS_METERS) {
+          this.beginBusAlighting(mission, vehicle);
+        }
+        return;
+      }
+      case 'alighting':
+        this.stepBusAlighting(mission, vehicle, dt);
+        return;
+      default:
+        return;
+    }
+  }
+
+  /**
+   * マップ上のバス停一覧をキャッシュ付きで取得する。
+   * @returns バス停配置リスト
+   */
+  private getBusStops(): BusStopPlacement[] {
+    if (!this.port.project) return [];
+    if (this.cachedBusStopsProject !== this.port.project) {
+      this.cachedBusStopsProject = this.port.project;
+      this.cachedBusStops = planBusStops(this.port.project, (x, y) => this.port.getGroundElevationAt(x, y));
+    }
+    return this.cachedBusStops;
+  }
+
+  /**
+   * バス停の一意キーを返す。
+   * @param stop バス停
+   * @returns キー文字列
+   */
+  private busStopKey(stop: BusStopPlacement): string {
+    return `${stop.edgeId}:${stop.dir}:${Math.round(stop.zoneCenterS)}`;
+  }
+
+  /**
+   * 指定座標から停車判定半径内にある最寄りのバス停を探す。
+   * @param x X座標
+   * @param y Y座標
+   * @returns 最寄りバス停（無ければ null）
+   */
+  private findNearbyBusStop(x: number, y: number): BusStopPlacement | null {
+    let best: BusStopPlacement | null = null;
+    let bestDistSq = BUS_STOP_STOP_RADIUS_METERS * BUS_STOP_STOP_RADIUS_METERS;
+    for (const stop of this.getBusStops()) {
+      const dx = stop.bayCenterX - x;
+      const dy = stop.bayCenterY - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= bestDistSq) {
+        bestDistSq = d2;
+        best = stop;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * 終了・キャンセルされたミッションに紐づく単一／複数NPCを後始末する。
+   * @param mission 対象ミッション
+   * @param reason 終了理由
+   */
+  private cleanupMissionNpcs(mission: VehicleMissionState, reason: 'npc_dead' | 'cancelled'): void {
+    const ids = new Set<string>(mission.passengerNpcIds ?? []);
+    if (mission.npcId) ids.add(mission.npcId);
+    for (const id of ids) {
+      if (reason === 'cancelled') this.removeNpcById(id);
+      else this.releaseNpcMissionOwner(id);
+    }
+  }
+
+  /**
+   * バス停が進行方向と同じ向きかつ前方候補として適切か判定する。
+   * @param dx 相対X
+   * @param dy 相対Y
+   * @param dist 距離 [m]
+   * @param dirX 進行方向X
+   * @param dirY 進行方向Y
+   * @returns 前方候補なら true
+   */
+  private isForwardBusStopCandidate(dx: number, dy: number, dist: number, dirX: number, dirY: number): boolean {
+    const dot = (dx * dirX + dy * dirY) / dist;
+    return dot >= 0.25 && dist <= BUS_NEXT_STOP_MAX_DIST_METERS;
+  }
+
+  /**
+   * バス停の向きが車両の進行方向と同じ向きかを判定する。
+   * @param stop 停留所
+   * @param dirX 車両進行方向X
+   * @param dirY 車両進行方向Y
+   * @returns 同じ進行方向の停留所なら true
+   */
+  private isSameDirectionBusStop(stop: BusStopPlacement, dirX: number, dirY: number): boolean {
+    return Math.cos(stop.headingRad) * dirX + Math.sin(stop.headingRad) * dirY >= BUS_SAME_DIR_COS_MIN;
+  }
+
+  /**
+   * バスの目的地を停留所へ設定する。
+   * @param mission ミッション状態
+   * @param vehicle バス車両
+   * @param stop 目的地停留所
+   */
+  private assignBusDestination(mission: VehicleMissionState, vehicle: VehicleActor, stop: BusStopPlacement): void {
+    const destZ = this.port.getGroundElevationAt(stop.bayCenterX, stop.bayCenterY);
+    mission.startX = vehicle.x;
+    mission.startY = vehicle.y;
+    mission.destX = stop.bayCenterX;
+    mission.destY = stop.bayCenterY;
+    mission.destZ = destZ;
+    mission.destYaw = stop.headingRad;
+    mission.destKind = 'road';
+    mission.distanceMeters = Math.hypot(stop.bayCenterX - vehicle.x, stop.bayCenterY - vehicle.y);
+    mission.phase = 'driving';
+    mission.phaseElapsedSec = 0;
+    mission.hasDestination = true;
+    mission.rewardPlayerId = mission.activePlayerId;
+  }
+
+  /**
+   * 距離が短ければ最良候補を差し替える。
+   * @param current 現在の最良候補
+   * @param stop 候補バス停
+   * @param dist 候補までの距離 [m]
+   * @returns 更新後の最良候補
+   */
+  private pickCloserBusStop(
+    current: { stop: BusStopPlacement; dist: number } | null,
+    stop: BusStopPlacement,
+    dist: number,
+  ): { stop: BusStopPlacement; dist: number } {
+    return !current || dist < current.dist ? { stop, dist } : current;
+  }
+
+  /**
+   * 巡回した停留所キーを直近履歴へ追加する（重複は末尾へ移動し、上限件数を維持する）。
+   * @param mission ミッション状態
+   * @param key 停留所キー
+   */
+  private recordRecentBusStop(mission: VehicleMissionState, key: string): void {
+    const history = (mission.recentBusStopKeys ?? []).filter((k) => k !== key);
+    history.push(key);
+    while (history.length > BUS_RECENT_STOP_COOLDOWN_COUNT) {
+      history.shift();
+    }
+    mission.recentBusStopKeys = history;
+    mission.currentBusStopKey = key;
+  }
+
+  /**
+   * 進行方向の次の停留所を選定する（直近巡回済みの停留所を除外し、同じ進行方向かつ前方優先で選ぶ）。
+   * すべての停留所が履歴に入って候補が無い場合のみ、現在停留所だけ除外してフォールバックする。
+   * @param vehicle バス車両
+   * @param excludeKey 除外する現在停留所キー
+   * @param recentKeys 直近巡回済み停留所キー配列
+   * @param minDist 最小距離 [m]（初回乗車時は近い停留所も対象にする）
+   * @returns 次の停留所（無ければ null）
+   */
+  private pickNextBusStop(
+    vehicle: VehicleActor,
+    excludeKey = '',
+    recentKeys: readonly string[] = [],
+    minDist = BUS_NEXT_STOP_MIN_DIST_METERS,
+  ): BusStopPlacement | null {
+    const recentSet = new Set(recentKeys);
+    const nonRecent = this.findNextBusStopByFilter(
+      vehicle,
+      (key) => key !== excludeKey && !recentSet.has(key),
+      minDist,
+    );
+    if (nonRecent) return nonRecent;
+    return this.findNextBusStopByFilter(vehicle, (key) => key !== excludeKey, minDist);
+  }
+
+  /**
+   * バス停が同じ車線かつ進行方向前方に位置するかを判定する。
+   * @param stop 停留所
+   * @param vehicle バス車両
+   * @param dirX 車両進行方向X
+   * @param dirY 車両進行方向Y
+   * @returns 同じ車線の進行方向停留所なら true
+   */
+  private isSameLaneForwardBusStop(stop: BusStopPlacement, vehicle: VehicleActor, dirX: number, dirY: number): boolean {
+    if (!this.isSameDirectionBusStop(stop, dirX, dirY)) return false;
+    const dx = stop.bayCenterX - vehicle.x;
+    const dy = stop.bayCenterY - vehicle.y;
+    const forward = dx * dirX + dy * dirY;
+    if (forward < 0) return false;
+    const lateral = Math.abs(-dy * dirX + dx * dirY);
+    return lateral <= BUS_SAME_LANE_MAX_LATERAL_METERS;
+  }
+
+  /**
+   * 指定キーフィルタを満たす同じ車線・進行方向の停留所の中から最も近い停留所を探す。
+   * @param vehicle バス車両
+   * @param allowKey 停留所キー許可述語
+   * @param minDist 最小距離 [m]
+   * @returns 次の停留所（無ければ null）
+   */
+  private findNextBusStopByFilter(
+    vehicle: VehicleActor,
+    allowKey: (key: string) => boolean,
+    minDist: number,
+  ): BusStopPlacement | null {
+    const bounds = resolvePlayableBounds(this.port);
+    const margin = bounds?.hasBorder ? MISSION_BOUNDARY_MARGIN_METERS : 0;
+    const dirX = Math.cos(vehicle.angle);
+    const dirY = Math.sin(vehicle.angle);
+    let bestSameLane: { stop: BusStopPlacement; dist: number } | null = null;
+    let bestSameDir: { stop: BusStopPlacement; dist: number } | null = null;
+
+    for (const stop of this.getBusStops()) {
+      const isValid =
+        allowKey(this.busStopKey(stop)) &&
+        this.isSameDirectionBusStop(stop, dirX, dirY) &&
+        isInsidePlayableArea(stop.bayCenterX, stop.bayCenterY, bounds, margin);
+      if (!isValid) continue;
+      const dx = stop.bayCenterX - vehicle.x;
+      const dy = stop.bayCenterY - vehicle.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < minDist) continue;
+      if (this.isSameLaneForwardBusStop(stop, vehicle, dirX, dirY)) {
+        bestSameLane = this.pickCloserBusStop(bestSameLane, stop, dist);
+      } else if (this.isForwardBusStopCandidate(dx, dy, dist, dirX, dirY)) {
+        bestSameDir = this.pickCloserBusStop(bestSameDir, stop, dist);
+      }
+    }
+    return bestSameLane?.stop ?? bestSameDir?.stop ?? null;
+  }
+
+  /**
+   * バスの待機中（バス停前での停車検知）。
+   * @param mission ミッション状態
+   * @param vehicle バス車両
+   * @param isStopped 停車中かどうか
+   */
+  private stepBusIdle(mission: VehicleMissionState, vehicle: VehicleActor, isStopped: boolean): void {
+    if (!mission.activePlayerId || !isStopped) return;
+    const stop = this.findNearbyBusStop(vehicle.x, vehicle.y);
+    if (!stop) return;
+    this.recordRecentBusStop(mission, this.busStopKey(stop));
+    this.spawnBusPassengers(mission, vehicle);
+  }
+
+  /**
+   * 歩行NPCがバスへ乗車可能かどうかを判定する。
+   * @param ped 対象歩行NPC
+   * @param vehicle バス車両
+   * @param maxSq 探索半径の2乗
+   * @returns 乗車可能なら true
+   */
+  private isEligibleBusPassenger(ped: NpcPedestrian, vehicle: VehicleActor, maxSq: number): boolean {
+    if (!ped.alive || ped.state === 'dead' || ped.role !== 'civilian') return false;
+    if (ped.missionOwnerId || ped.noTaxiBoarding || this.alightedTaxiNpcIds.has(ped.id)) return false;
+    const dx = ped.x - vehicle.x;
+    const dy = ped.y - vehicle.y;
+    return dx * dx + dy * dy <= maxSq;
+  }
+
+  /**
+   * バス停付近にいる既存の市民NPCのみを集めて乗車待ちへ移行する（新規スポーンは行わない）。
+   * 付近に乗車可能なNPCがいない場合は、そのまま待機を継続する。
+   * @param mission ミッション状態
+   * @param vehicle バス車両
+   */
+  private spawnBusPassengers(mission: VehicleMissionState, vehicle: VehicleActor): void {
+    const room = BUS_MAX_ONBOARD_PASSENGERS - (mission.onboardPassengerCount ?? 0);
+    if (room <= 0) {
+      this.advanceToNextBusStop(mission, vehicle);
+      return;
+    }
+
+    const ids: string[] = [];
+    const maxSq = BUS_NEARBY_NPC_RADIUS_METERS * BUS_NEARBY_NPC_RADIUS_METERS;
+    const limit = Math.min(BUS_BOARDING_MAX_COUNT, room);
+    for (const ped of this.port.pedestrians) {
+      if (ids.length >= limit) break;
+      if (!this.isEligibleBusPassenger(ped, vehicle, maxSq)) continue;
+      ped.missionOwnerId = vehicle.id;
+      ids.push(ped.id);
+    }
+
+    if (ids.length === 0) {
+      mission.passengerNpcIds = [];
+      mission.npcId = null;
+      mission.phase = 'idle_taxi';
+      return;
+    }
+
+    mission.passengerNpcIds = ids;
+    mission.npcId = ids[0] ?? null;
+    mission.phase = 'waiting_passenger';
+    mission.phaseElapsedSec = 0;
+  }
+
+  /**
+   * 現在の停留所から次の同じ車線・進行方向の停留所へ目的地を進める。
+   * @param mission ミッション状態
+   * @param vehicle バス車両
+   */
+  private advanceToNextBusStop(mission: VehicleMissionState, vehicle: VehicleActor): void {
+    const nextStop = this.pickNextBusStop(vehicle, mission.currentBusStopKey, mission.recentBusStopKeys);
+    if (!nextStop) {
+      mission.phase = 'idle_taxi';
+      return;
+    }
+    this.assignBusDestination(mission, vehicle, nextStop);
+    this.pushEvent('started', mission);
+    if (mission.activePlayerId) {
+      const count = mission.onboardPassengerCount ?? 0;
+      const text = count > 0 ? `乗客${count}人乗車！次の停留所へ向かえ！` : '次の停留所へ向かえ！';
+      this.pushNotice(mission.activePlayerId, 'pickup', text);
+    }
+  }
+
+  /**
+   * バス乗車待ちの複数NPCを後部座席へ歩かせ、全員乗り込んだら次の停留所を目的地に設定する。
+   * @param mission ミッション状態
+   * @param vehicle バス車両
+   * @param dt 経過時間（秒）
+   */
+  private stepBusWaitingPassenger(mission: VehicleMissionState, vehicle: VehicleActor, dt: number): void {
+    mission.phaseElapsedSec += dt;
+    const pending = mission.passengerNpcIds ?? [];
+    const remaining: string[] = [];
+    let boardedNow = 0;
+
+    for (const id of pending) {
+      const npc = this.findNpcById(id);
+      if (!npc?.alive || npc.state === 'dead') continue;
+      const arrived = this.walkNpcToward(npc, vehicle.x, vehicle.y, dt, MISSION_NPC_BOARD_DISTANCE + 0.8);
+      if (arrived || mission.phaseElapsedSec >= MISSION_NPC_BOARD_TIMEOUT_SEC) {
+        this.removeNpcById(id);
+        boardedNow += 1;
+      } else {
+        remaining.push(id);
+      }
+    }
+    mission.passengerNpcIds = remaining;
+    mission.onboardPassengerCount = (mission.onboardPassengerCount ?? 0) + boardedNow;
+    if (remaining.length > 0) return;
+
+    mission.npcId = null;
+    if ((mission.onboardPassengerCount ?? 0) <= 0) {
+      mission.phase = 'idle_taxi';
+      return;
+    }
+
+    this.advanceToNextBusStop(mission, vehicle);
+  }
+
+  /**
+   * 目的地停留所に停車した際、乗客がいればランダム人数を降車させ、
+   * 初回到着で乗客ゼロならそのまま新規乗客を乗車させる。
+   * @param mission ミッション状態
+   * @param vehicle バス車両
+   */
+  private beginBusAlighting(mission: VehicleMissionState, vehicle: VehicleActor): void {
+    const stop = this.findNearbyBusStop(mission.destX, mission.destY);
+    if (stop) this.recordRecentBusStop(mission, this.busStopKey(stop));
+
+    const onboard = mission.onboardPassengerCount ?? 0;
+    if (onboard <= 0) {
+      mission.hasDestination = false;
+      this.spawnBusPassengers(mission, vehicle);
+      return;
+    }
+
+    const alightCount = 1 + Math.floor(this.port.random.next() * onboard);
+    const exitIds: string[] = [];
+
+    for (let i = 0; i < alightCount; i++) {
+      const exitPos = resolveSafeSidePosition(this.port, vehicle.x, vehicle.y, vehicle.angle, 2.8 + i * 0.55);
+      const exitZ = this.port.getGroundElevationAt(exitPos.x, exitPos.y, vehicle.z);
+      const npcId = this.port.nextEntityId('bus_passenger_out');
+      const npc = new NpcPedestrianActor({
+        id: npcId,
+        role: 'civilian',
+        state: 'walk',
+        x: exitPos.x,
+        y: exitPos.y,
+        z: exitZ,
+        angle: Math.atan2(exitPos.y - vehicle.y, exitPos.x - vehicle.x),
+        hp: 50,
+        maxHp: 50,
+        missionOwnerId: vehicle.id,
+      });
+      npc.noTaxiBoarding = true;
+      this.alightedTaxiNpcIds.add(npcId);
+      this.port.pedestrians.push(npc);
+      exitIds.push(npcId);
+    }
+
+    mission.passengerNpcIds = exitIds;
+    mission.npcId = exitIds[0] ?? null;
+    mission.alightCount = alightCount;
+    mission.phase = 'alighting';
+    mission.phaseElapsedSec = 0;
+    mission.rewardPlayerId = mission.activePlayerId;
+    mission.lockedHpRatio = vehicle.maxHp > 0 ? Math.max(0, Math.min(1, vehicle.hp / vehicle.maxHp)) : 0;
+  }
+
+  /**
+   * バス降車完了時に降車人数に応じた報酬を付与し、同じ停留所で新たなNPCを乗車させる。
+   * @param mission ミッション状態
+   * @param vehicle バス車両
+   * @param dt 経過時間（秒）
+   */
+  private stepBusAlighting(mission: VehicleMissionState, vehicle: VehicleActor, dt: number): void {
+    mission.phaseElapsedSec += dt;
+    const exitIds = mission.passengerNpcIds ?? [];
+    for (const id of exitIds) {
+      const npc = this.findNpcById(id);
+      if (!npc?.alive || npc.state === 'dead') continue;
+      const awayX = npc.x + Math.cos(npc.angle) * 4.0;
+      const awayY = npc.y + Math.sin(npc.angle) * 4.0;
+      this.walkNpcToward(npc, awayX, awayY, dt, 0.2);
+    }
+    if (mission.phaseElapsedSec < TAXI_ALIGHT_DURATION_SEC) return;
+
+    for (const id of exitIds) {
+      const npc = this.findNpcById(id);
+      if (!npc) continue;
+      npc.missionOwnerId = null;
+      npc.noTaxiBoarding = true;
+      this.alightedTaxiNpcIds.add(npc.id);
+    }
+
+    const alightCount = Math.max(1, mission.alightCount ?? exitIds.length);
+    const onboard = mission.onboardPassengerCount ?? alightCount;
+    mission.onboardPassengerCount = Math.max(0, onboard - alightCount);
+    mission.passengerNpcIds = [];
+    mission.npcId = null;
+
+    const rewardPlayerId = mission.rewardPlayerId ?? mission.activePlayerId ?? mission.ownerId;
+    this.grantReward(rewardPlayerId, mission, vehicle, `${alightCount}人降車完了！`, alightCount);
+
+    mission.hasDestination = false;
+    mission.lockedHpRatio = null;
+    mission.alightCount = 0;
+
+    // 降車完了後、同じ停留所で付近にいる新たなNPCを乗車させる（不在時はスポーンしない）
+    this.spawnBusPassengers(mission, vehicle);
+  }
+
+  /**
    * ADトラックの通過判定と次チェックポイント生成。
    * @param mission ミッション状態
    * @param vehicle ADトラック車両
@@ -1212,15 +1730,24 @@ export class VehicleMissionSystem {
    * @param mission 対象ミッション
    * @param vehicle 対象車両
    * @param label 通知見出し
+   * @param passengerCountMultiplier 降車人数に応じた報酬倍率（バス以外は 1）
    */
-  private grantReward(playerId: string, mission: VehicleMissionState, vehicle: VehicleActor, label: string): void {
+  private grantReward(
+    playerId: string,
+    mission: VehicleMissionState,
+    vehicle: VehicleActor,
+    label: string,
+    passengerCountMultiplier = 1,
+  ): void {
     const hpRatio =
       mission.lockedHpRatio ?? (vehicle.maxHp > 0 ? Math.max(0, Math.min(1, vehicle.hp / vehicle.maxHp)) : 0);
-    const reward = computeVehicleMissionReward({
+    const baseReward = computeVehicleMissionReward({
       category: mission.vehicleCategory,
       vehicleHpRatio: hpRatio,
       distanceMeters: mission.distanceMeters,
     });
+    const mul = Math.max(1, Math.floor(passengerCountMultiplier));
+    const reward = Math.max(100, Math.round((baseReward * mul) / 10) * 10);
     this.port.addActionPoints(playerId, reward);
     this.port.recentScorePopups.push({
       x: mission.destX,

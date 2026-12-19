@@ -178,7 +178,7 @@ export class BotAiController {
     const summary = this.world.vehicleMissions.getMissionSummaryForVehicle(bot.vehicleId);
     if (!summary) return null;
 
-    if (summary.mode === 'taxi') {
+    if (summary.mode === 'taxi' || summary.mode === 'bus') {
       return this.computeTaxiMissionInput(bot, summary);
     }
     if (!summary.hasDestination) return null;
