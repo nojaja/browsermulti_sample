@@ -1,6 +1,6 @@
 import { TileType } from '../../../map/MapData';
 import { InputAction, type PlayerInputState } from '../../input/InputManager';
-import { PLAYER_CONFIG, WEAPONS } from '../constants';
+import { PLAYER_CONFIG, WEAPONS, type WeaponId } from '../constants';
 import type { PickupEntity, PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { BotPathfinder, PATHFIND_MAX_TARGET_DIST, type PathPoint } from './BotPathfinder';
 
@@ -19,11 +19,36 @@ const MAX_REPATHS_PER_TICK = 1;
 const VEHICLE_PATH_CLEARANCE = 1.6;
 const FOOT_PATH_CLEARANCE = 0.5;
 const VEHICLE_LOW_HP_RATIO = 0.25;
+const VEHICLE_EXIT_COOLDOWN_SEC = 4.0;
+const REVERSE_HOLD_SEC = 0.45;
+const VEHICLE_PROGRESS_WINDOW_SEC = 2.6;
+const VEHICLE_PROGRESS_MIN_METERS = 1.5;
+const VEHICLE_HEIGHT_DIFF_EXIT_METERS = 2.0;
 const AVOID_SIDE_LOCK_SEC = 0.7;
 const STUCK_RADIUS_METERS = 0.8;
 const EXPLOSIVE_SAFE_RANGE_METERS = 7.5;
 const LOW_HP_SEEK_RATIO = 0.4;
+const WEAPON_UPGRADE_SEARCH_DIST = 15.0;
+const LOW_AMMO_RATIO = 0.3;
+const SHOT_LOS_STEP_METERS = 0.75;
+const SHOT_LOS_RADIUS = 0.2;
+const DEFAULT_BULLET_SPEED = 45;
 const EXPLOSIVE_WEAPON_IDS: ReadonlySet<string> = new Set(['rocket', 'grenade', 'molotov']);
+const BULLET_SPEED_BY_WEAPON: Readonly<Record<string, number>> = {
+  rocket: 28,
+  flamethrower: 16,
+};
+const WEAPON_RANK: Readonly<Record<string, number>> = {
+  fist: 0,
+  pistol: 1,
+  dual_pistol: 2,
+  smg: 3,
+  shotgun: 3,
+  flamethrower: 3,
+  electro: 3,
+  machine_gun: 4,
+  rocket: 4,
+};
 
 /**
  * Bot プレイヤーの意思決定（逃走・武器探索・車両搭乗/轢殺・戦闘）と入力生成を担当するコントローラ。
@@ -100,6 +125,79 @@ export class BotAiController {
   }
 
   /**
+   * 車両操舵時の後退ヒステリシス状態を更新し、後退継続中なら使用する操舵値を返す。
+   * @param bot 対象BOTプレイヤー
+   * @param v 乗車中車両（徒歩時は null）
+   * @param diff 目標角との角度差
+   * @param frontBlocked 前方障害物の有無
+   * @param exitCar 降車指示か
+   * @param dt 経過時間（秒）
+   * @returns 後退継続状態（後退しない場合は null）
+   */
+  private updateVehicleReverseState(
+    bot: PlayerEntity,
+    v: VehicleActor | null | undefined,
+    diff: number,
+    frontBlocked: boolean,
+    exitCar: boolean,
+    dt: number,
+  ): { steer: number } | null {
+    if (exitCar || !v) {
+      this.botVehicleReverse.delete(bot.id);
+      return null;
+    }
+    const existing = this.botVehicleReverse.get(bot.id);
+    if (frontBlocked) {
+      return this.holdReverseWhileBlocked(bot.id, existing, diff, dt);
+    }
+    if (!existing) return null;
+    existing.timer -= dt;
+    if (existing.timer <= 0) {
+      this.botVehicleReverse.delete(bot.id);
+      return null;
+    }
+    return { steer: existing.steer };
+  }
+
+  /**
+   * 前方遮蔽時の後退ステートを維持または再設定する。
+   * @param botId BOTのプレイヤーID
+   * @param existing 既存の後退ステート
+   * @param diff 目標角との角度差
+   * @param dt 経過時間（秒）
+   * @returns 継続する操舵値
+   */
+  private holdReverseWhileBlocked(
+    botId: string,
+    existing: { timer: number; steer: number } | undefined,
+    diff: number,
+    dt: number,
+  ): { steer: number } {
+    if (existing) {
+      existing.timer -= dt;
+      if (existing.timer > 0) return { steer: existing.steer };
+    }
+    const fallbackSteer = Math.abs(diff) < 0.15 ? 0.8 : -diff;
+    const steer = existing ? existing.steer : fallbackSteer;
+    this.botVehicleReverse.set(botId, { timer: REVERSE_HOLD_SEC, steer });
+    return { steer };
+  }
+
+  /**
+   * 速度と操舵角に応じたスロットル入力（前進時）を算出する。
+   * @param speed 現在車速（m/s）
+   * @param steerDiff 操舵角度差（rad）
+   * @returns 前進スロットル入力（-1〜0）
+   */
+  private computeForwardThrottle(speed: number, steerDiff: number): number {
+    const absAngle = Math.abs(steerDiff);
+    if (speed > 10 && absAngle > 0.6) {
+      return -Math.max(0.35, 1.0 - (absAngle - 0.6) * 0.6);
+    }
+    return -1;
+  }
+
+  /**
    * BOT車両操舵入力生成。
    * 指定された目標座標へ向かって車両を運転する入力状態を生成し、必要に応じて降車アクションを付与する。
    * 乗車中の体当たり追跡や敵前での降車遷移を統一的に入力へ変換するため。
@@ -107,9 +205,10 @@ export class BotAiController {
    * @param targetX 目標X座標
    * @param targetY 目標Y座標
    * @param exitCar 降車入力を行う場合は true
+   * @param dt 経過時間（秒）
    * @returns 生成されたプレイヤー入力状態
    */
-  driveBotTowards(bot: PlayerEntity, targetX: number, targetY: number, exitCar = false): PlayerInputState {
+  driveBotTowards(bot: PlayerEntity, targetX: number, targetY: number, exitCar = false, dt = 0): PlayerInputState {
     const v = bot.vehicleId ? this.world.vehicles.get(bot.vehicleId) : null;
     const baseAngle = v ? v.angle : bot.angle;
     const desired = Math.atan2(targetY - bot.y, targetX - bot.x);
@@ -117,12 +216,14 @@ export class BotAiController {
     const frontBlocked =
       v !== undefined &&
       v !== null &&
-      this.world.isPointBlocked(v.x + Math.cos(baseAngle) * 2.5, v.y + Math.sin(baseAngle) * 2.5, 0.85);
-    const shouldReverse = !exitCar && frontBlocked;
-    const reverseSteer = Math.abs(diff) < 0.15 ? 0.8 : -diff;
-    const steerDiff = shouldReverse ? reverseSteer : diff;
-    const moveX = Math.max(-1, Math.min(1, steerDiff * 2.0));
-    let moveY = shouldReverse ? 1 : -1;
+      this.world.isPointBlocked(v.x + Math.cos(baseAngle) * 2.5, v.y + Math.sin(baseAngle) * 2.5, 0.85, v.z);
+    const reverseState = this.updateVehicleReverseState(bot, v, diff, frontBlocked, exitCar, dt);
+    const shouldReverse = reverseState !== null;
+    const steerDiff = reverseState ? reverseState.steer : diff;
+    const speed = v ? Math.hypot(v.vx ?? 0, v.vy ?? 0) : 0;
+    const steerGain = speed <= 12 ? 2.0 : Math.max(0.9, 2.0 - (speed - 12) * 0.05);
+    const moveX = Math.max(-1, Math.min(1, steerDiff * steerGain));
+    let moveY = shouldReverse ? 1 : this.computeForwardThrottle(speed, steerDiff);
     if (exitCar) moveY = 0;
     const actions = exitCar && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
     return {
@@ -156,11 +257,23 @@ export class BotAiController {
    * ターゲットへ接近した際に体当たり継続または降車攻撃へフェーズを切り替える。
    * computeVehicleBotInput のタイマー・フェーズ遷移ロジックを分離するため切り出している。
    * @param bot 対象BOTプレイヤー
+   * @param target 追跡対象プレイヤー
    * @param dist ターゲットまでの距離
    * @param hasWeapon 有効武器を所持しているか
    * @param dt 経過時間（秒）
    */
-  private updateBotVehiclePhase(bot: PlayerEntity, dist: number, hasWeapon: boolean, dt: number): void {
+  private updateBotVehiclePhase(
+    bot: PlayerEntity,
+    target: PlayerEntity,
+    dist: number,
+    hasWeapon: boolean,
+    dt: number,
+  ): void {
+    const heightDiff = Math.abs((target.z ?? 0) - (bot.z ?? 0));
+    if (hasWeapon && dist <= 20.0 && heightDiff >= VEHICLE_HEIGHT_DIFF_EXIT_METERS) {
+      bot.botVehiclePhase = 'exit_attack';
+      return;
+    }
     if (!bot.botVehiclePhase) {
       bot.botVehiclePhase = 'ram';
       bot.botVehicleDecisionTimer = 2.0;
@@ -195,32 +308,54 @@ export class BotAiController {
   ): PlayerInputState {
     const currentVeh = bot.vehicleId ? this.world.vehicles.get(bot.vehicleId) : null;
     if (currentVeh && this.isVehicleDangerous(currentVeh)) {
-      this.botVehicleExitCooldown.set(bot.id, 4.0);
-      return this.driveBotTowards(bot, bot.x, bot.y, true);
+      this.botVehicleExitCooldown.set(bot.id, VEHICLE_EXIT_COOLDOWN_SEC);
+      return this.driveBotTowards(bot, bot.x, bot.y, true, dt);
     }
 
     const stuckOnRoad = this.updateVehicleStuckCheck(bot, dt);
     if (stuckOnRoad) {
-      this.botVehicleExitCooldown.set(bot.id, 4.0);
-      return this.driveBotTowards(bot, bot.x, bot.y, true);
+      this.botVehicleExitCooldown.set(bot.id, VEHICLE_EXIT_COOLDOWN_SEC);
+      return this.driveBotTowards(bot, bot.x, bot.y, true, dt);
     }
 
     if (others.length === 0) {
       return hasWeapon
         ? { seq: 0, moveX: 0, moveY: 0, aimAngle: bot.angle, actions: 0 }
-        : this.driveBotTowards(bot, bot.x, bot.y, true);
+        : this.driveBotTowards(bot, bot.x, bot.y, true, dt);
     }
 
     const target = this.selectBotTarget(bot, others, dt);
     const dist = Math.hypot(target.x - bot.x, target.y - bot.y);
-    this.updateBotVehiclePhase(bot, dist, hasWeapon, dt);
+    this.updateBotVehiclePhase(bot, target, dist, hasWeapon, dt);
 
     const moveTarget = this.resolveMoveTargetPoint(bot, target, dist, dt);
-    const shouldExit = bot.botVehiclePhase === 'exit_attack' && dist <= 16.0;
+    const shouldExit = this.shouldExitVehicleForCombat(bot, target, dist, hasWeapon);
     if (shouldExit) {
-      this.botVehicleExitCooldown.set(bot.id, 4.0);
+      this.botVehicleExitCooldown.set(bot.id, VEHICLE_EXIT_COOLDOWN_SEC);
     }
-    return this.driveBotTowards(bot, moveTarget.x, moveTarget.y, shouldExit);
+    return this.driveBotTowards(bot, moveTarget.x, moveTarget.y, shouldExit, dt);
+  }
+
+  /**
+   * 乗車中の戦闘において降車すべきか（攻撃フェーズ到達または経路到達不能）を判定する。
+   * @param bot 対象BOTプレイヤー
+   * @param target 追跡対象プレイヤー
+   * @param dist 対象までの距離（m）
+   * @param hasWeapon 有効武器を所持しているか
+   * @returns 降車すべき場合は true
+   */
+  private shouldExitVehicleForCombat(
+    bot: PlayerEntity,
+    target: PlayerEntity,
+    dist: number,
+    hasWeapon: boolean,
+  ): boolean {
+    if (hasWeapon && this.isCachedPathUnreachable(bot.id, target.x, target.y, dist <= 25.0)) {
+      return true;
+    }
+    const heightDiff = Math.abs((target.z ?? 0) - (bot.z ?? 0));
+    const exitRange = heightDiff >= VEHICLE_HEIGHT_DIFF_EXIT_METERS ? 20.0 : 16.0;
+    return bot.botVehiclePhase === 'exit_attack' && dist <= exitRange;
   }
 
   /**
@@ -275,18 +410,56 @@ export class BotAiController {
   private botAvoidSideLock = new Map<string, number>();
   private botVehicleExitCooldown = new Map<string, number>();
   private botVehicleStuck = new Map<string, { x: number; y: number; timer: number }>();
+  private botVehicleProgress = new Map<string, { x: number; y: number; timer: number }>();
+  private botVehicleReverse = new Map<string, { timer: number; steer: number }>();
   private botStuckState = new Map<
     string,
     { x: number; y: number; timer: number; escapeTimer: number; escapeAngle: number }
   >();
 
   /**
-   * 車両乗車中のBOTが狭い道等で停滞しているかを検知する
+   * 車両が狭い道で通れない場合（A* が空配列、または近中距離で目標手前で途切れている）か判定する。
+   * @param botId BOTのプレイヤーID
+   * @param goalX 目標X座標
+   * @param goalY 目標Y座標
+   * @param checkPartialEnd 途中打ち切りも到達不能とみなすか
+   * @returns 到達不能な場合は true
+   */
+  private isCachedPathUnreachable(botId: string, goalX?: number, goalY?: number, checkPartialEnd = false): boolean {
+    const cache = this.pathCache.get(botId);
+    if (!cache) return false;
+    if (cache.waypoints.length === 0) return true;
+    if (checkPartialEnd && goalX !== undefined && goalY !== undefined) {
+      const lastWp = cache.waypoints[cache.waypoints.length - 1];
+      return Math.hypot(goalX - lastWp.x, goalY - lastWp.y) > 3.0;
+    }
+    return false;
+  }
+
+  /**
+   * 車両乗車中のBOTが狭い道等で停滞しているかを検知する（単一点停滞＋往復低進展の二重監視）。
    * @param bot 対象BOT
    * @param dt 経過時間（秒）
    * @returns スタック状態なら true
    */
   private updateVehicleStuckCheck(bot: PlayerEntity, dt: number): boolean {
+    let progress = this.botVehicleProgress.get(bot.id);
+    if (!progress) {
+      progress = { x: bot.x, y: bot.y, timer: 0 };
+      this.botVehicleProgress.set(bot.id, progress);
+    } else if (Math.hypot(bot.x - progress.x, bot.y - progress.y) >= VEHICLE_PROGRESS_MIN_METERS) {
+      progress.x = bot.x;
+      progress.y = bot.y;
+      progress.timer = 0;
+    } else {
+      progress.timer += dt;
+      if (progress.timer >= VEHICLE_PROGRESS_WINDOW_SEC) {
+        progress.timer = 0;
+        this.botVehicleStuck.delete(bot.id);
+        return true;
+      }
+    }
+
     let st = this.botVehicleStuck.get(bot.id);
     if (!st) {
       st = { x: bot.x, y: bot.y, timer: 0 };
@@ -372,7 +545,7 @@ export class BotAiController {
       desiredAngle + Math.PI,
     ];
     for (const cand of candidates) {
-      if (!this.world.isPointBlocked(bot.x + Math.cos(cand) * 1.4, bot.y + Math.sin(cand) * 1.4, 0.5, bot.z)) {
+      if (!this.isFootPosBlocked(bot.x + Math.cos(cand) * 1.4, bot.y + Math.sin(cand) * 1.4, 0.5, bot.z)) {
         st.escapeAngle = cand;
         return cand;
       }
@@ -566,8 +739,135 @@ export class BotAiController {
   }
 
   /**
+   * 射線上に壁・建物等の遮蔽物がないか簡易ステップ判定で検査する。
+   * @param x1 始点X座標
+   * @param y1 始点Y座標
+   * @param x2 終点X座標
+   * @param y2 終点Y座標
+   * @param z 判定高度
+   * @returns 射線が通る場合は true
+   */
+  private hasClearShotLine(x1: number, y1: number, x2: number, y2: number, z?: number): boolean {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= 0.5) return true;
+    const steps = Math.max(1, Math.floor(dist / SHOT_LOS_STEP_METERS));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (this.world.isPointBlocked(x1 + dx * t, y1 + dy * t, SHOT_LOS_RADIUS, z)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 武器の弾速を考慮した偏差射撃（リード照準）角を算出する。
+   * @param bot 対象BOTプレイヤー
+   * @param target ターゲットプレイヤー
+   * @param weaponId 使用武器ID
+   * @returns 照準角（rad）
+   */
+  private computeLeadAimAngle(bot: PlayerEntity, target: PlayerEntity, weaponId: string): number {
+    const dx = target.x - bot.x;
+    const dy = target.y - bot.y;
+    const dist = Math.hypot(dx, dy);
+    const speed = BULLET_SPEED_BY_WEAPON[weaponId] ?? DEFAULT_BULLET_SPEED;
+    const leadTime = Math.min(0.8, dist / speed);
+    const leadX = dx + (target.vx ?? 0) * leadTime;
+    const leadY = dy + (target.vy ?? 0) * leadTime;
+    return Math.atan2(leadY, leadX);
+  }
+
+  /**
+   * 武器ピックアップ候補の優先スコアを算出する（対象外なら null）。
+   * @param bot 対象BOTプレイヤー
+   * @param pk 評価対象ピックアップ
+   * @param currentRank 現在武器のランク
+   * @param lowAmmo 弾薬低下中か
+   * @returns スコア（対象外は null）
+   */
+  private scoreWeaponPickup(bot: PlayerEntity, pk: PickupEntity, currentRank: number, lowAmmo: boolean): number | null {
+    if (pk.kind !== 'weapon' || pk.respawnTimer > 0) return null;
+    const d = Math.hypot(pk.x - bot.x, pk.y - bot.y);
+    if (d > WEAPON_UPGRADE_SEARCH_DIST) return null;
+    const pkWeaponId = (pk as { weaponId?: string }).weaponId;
+    if (!pkWeaponId) return null;
+    const pkRank = WEAPON_RANK[pkWeaponId] ?? 2;
+    const minRank = lowAmmo ? currentRank : currentRank + 1;
+    if (pkRank < minRank) return null;
+    return pkRank * 10 - d;
+  }
+
+  /**
+   * 現在武器が低性能または弾薬低下している場合に、近距離の上位武器ピックアップへ向かう入力を返す。
+   * @param bot 対象BOTプレイヤー
+   * @param activeSlot 現在の武装スロット
+   * @param activeSlot.id 現在武器ID
+   * @param activeSlot.ammo 現在残弾数
+   * @param dt 経過時間（秒）
+   * @returns 武器回収入力（不要または不在時は null）
+   */
+  private trySeekUpgradeWeaponInput(
+    bot: PlayerEntity,
+    activeSlot: { id: string; ammo: number },
+    dt: number,
+  ): PlayerInputState | null {
+    const currentRank = WEAPON_RANK[activeSlot.id] ?? 2;
+    const maxAmmo = WEAPONS[activeSlot.id as WeaponId]?.maxAmmo ?? Infinity;
+    const lowAmmo = Number.isFinite(maxAmmo) && maxAmmo > 0 && activeSlot.ammo / maxAmmo < LOW_AMMO_RATIO;
+    if (currentRank > 1 && !lowAmmo) return null;
+
+    let best: PickupEntity | null = null;
+    let bestScore = -Infinity;
+    for (const pk of this.world.pickups) {
+      const score = this.scoreWeaponPickup(bot, pk, currentRank, lowAmmo);
+      if (score !== null && score > bestScore) {
+        bestScore = score;
+        best = pk;
+      }
+    }
+    if (!best) return null;
+    const pkDist = Math.hypot(best.x - bot.x, best.y - bot.y);
+    const wp = this.resolvePathWaypoint(bot, best.id, best.x, best.y, pkDist, dt);
+    const moveAngle = Math.atan2(wp.y - bot.y, wp.x - bot.x);
+    return this.buildFootMoveInput(bot, moveAngle, moveAngle, InputAction.SPRINT);
+  }
+
+  /**
+   * 現在のターゲットが徒歩で到達不能な場合に、他の到達可能な生存ターゲットへ切り替える。
+   * @param bot 対象BOTプレイヤー
+   * @param currentTarget 現在のターゲット
+   * @param others 生存中の他プレイヤー一覧
+   * @param dt 経過時間（秒）
+   * @returns 確定したターゲットと移動先座標
+   */
+  private resolveReachableFootTarget(
+    bot: PlayerEntity,
+    currentTarget: PlayerEntity,
+    others: Array<{ player: PlayerEntity; dist: number }>,
+    dt: number,
+  ): { target: PlayerEntity; moveTarget: PathPoint } {
+    const dist = Math.hypot(currentTarget.x - bot.x, currentTarget.y - bot.y);
+    const moveTarget = this.resolveMoveTargetPoint(bot, currentTarget, dist, dt);
+    if (!this.isCachedPathUnreachable(bot.id) || others.length <= 1) {
+      return { target: currentTarget, moveTarget };
+    }
+    for (const cand of others) {
+      if (cand.player.id === currentTarget.id) continue;
+      bot.botTargetId = cand.player.id;
+      bot.botTargetTimer = 4.0;
+      this.pathCache.delete(bot.id);
+      const altWp = this.resolveMoveTargetPoint(bot, cand.player, cand.dist, dt);
+      return { target: cand.player, moveTarget: altWp };
+    }
+    return { target: currentTarget, moveTarget };
+  }
+
+  /**
    * 武装BOTの追跡・攻撃入力生成。
-   * 回復探索・車両乗車判断・射撃判断・移動入力組み立てを行う。
+   * 回復探索・武器アップグレード・車両乗車判断・射撃判断・移動入力組み立てを行う。
    * @param bot 対象BOTプレイヤー
    * @param others 生存中の他プレイヤー一覧
    * @param dt 経過時間（秒）
@@ -585,26 +885,34 @@ export class BotAiController {
     const healInput = this.trySeekHealthPickupInput(bot, dt);
     if (healInput) return healInput;
 
-    const target = this.selectBotTarget(bot, others, dt);
+    const activeSlot = bot.weapons[bot.activeWeaponIndex] ?? bot.weapons[0];
+    const upgradeInput = this.trySeekUpgradeWeaponInput(bot, activeSlot, dt);
+    if (upgradeInput) return upgradeInput;
+
+    const initialTarget = this.selectBotTarget(bot, others, dt);
+    const initialDist = Math.hypot(initialTarget.x - bot.x, initialTarget.y - bot.y);
+
+    const chaseCarInput = this.tryEnterChaseVehicleInput(bot, initialTarget, initialDist, dt);
+    if (chaseCarInput) return chaseCarInput;
+
+    const resolved = this.resolveReachableFootTarget(bot, initialTarget, others, dt);
+    const target = resolved.target;
+    const moveTarget = resolved.moveTarget;
     const dx = target.x - bot.x;
     const dy = target.y - bot.y;
     const dist = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-
-    const chaseCarInput = this.tryEnterChaseVehicleInput(bot, target, dist, dt);
-    if (chaseCarInput) return chaseCarInput;
-
-    const moveTarget = this.resolveMoveTargetPoint(bot, target, dist, dt);
+    const aimTargetAngle = this.computeLeadAimAngle(bot, target, activeSlot.id);
     const moveDx = moveTarget.x - bot.x;
     const moveDy = moveTarget.y - bot.y;
     const moveDist = Math.hypot(moveDx, moveDy);
     const hasDirectLine = Math.hypot(moveTarget.x - target.x, moveTarget.y - target.y) < 0.5;
+    const hasShotLine = this.hasClearShotLine(bot.x, bot.y, target.x, target.y, bot.z);
 
-    const activeSlot = bot.weapons[bot.activeWeaponIndex] ?? bot.weapons[0];
     const range = WEAPONS[activeSlot.id]?.rangeMeters ?? 18;
     const tooCloseForExplosive = EXPLOSIVE_WEAPON_IDS.has(activeSlot.id) && dist < EXPLOSIVE_SAFE_RANGE_METERS;
-    const shouldFire = !tooCloseForExplosive && (hasDirectLine || dist <= 6.0) && dist <= Math.min(22, range);
-    return this.buildArmedMoveInput(bot, dist, moveDx, moveDy, moveDist, angle, shouldFire, dt);
+    const shouldFire =
+      !tooCloseForExplosive && hasShotLine && (hasDirectLine || dist <= 6.0) && dist <= Math.min(22, range);
+    return this.buildArmedMoveInput(bot, dist, moveDx, moveDy, moveDist, aimTargetAngle, shouldFire, dt);
   }
 
   /**
@@ -661,12 +969,15 @@ export class BotAiController {
     dt = 1 / 60,
   ): PlayerInputState {
     const isCloseCombat = dist <= 4 && shouldFire;
+    const isMidStrafe = dist > 6 && dist <= 18 && shouldFire && moveDist > 0.1;
     const canMove = isCloseCombat || (dist > 4 && moveDist > 0.1);
     const strafeSide = this.botAvoidSide.get(bot.id) ?? 1;
     const strafeAngle = targetAngle + strafeSide * Math.PI * 0.5;
     let rawMoveAngle = targetAngle;
     if (isCloseCombat) {
       rawMoveAngle = strafeAngle;
+    } else if (isMidStrafe) {
+      rawMoveAngle = Math.atan2(moveDy, moveDx) + strafeSide * 0.45;
     } else if (moveDist > 0.1) {
       rawMoveAngle = Math.atan2(moveDy, moveDx);
     }
@@ -714,6 +1025,8 @@ export class BotAiController {
     bot.botVehiclePhase = undefined;
     bot.botVehicleDecisionTimer = 0;
     this.botVehicleStuck.delete(bot.id);
+    this.botVehicleProgress.delete(bot.id);
+    this.botVehicleReverse.delete(bot.id);
 
     if (!hasWeapon) {
       return this.computeUnarmedBotInput(bot, others, dt);
@@ -821,11 +1134,13 @@ export class BotAiController {
     inVehicle: boolean,
     excludeVehicleId?: string | null,
   ): BotPathState {
+    const preferRoad = inVehicle;
     const clearanceRadius = inVehicle ? VEHICLE_PATH_CLEARANCE : FOOT_PATH_CLEARANCE;
     const waypoints = this.pathfinder.findPath(bot.x, bot.y, goalX, goalY, {
       clearanceRadius,
       currentZ: bot.z,
       excludeVehicleId,
+      preferRoad,
     });
     const repathDelay =
       waypoints.length === 0 ? 0.55 + this.world.random.next() * 0.25 : 0.35 + this.world.random.next() * 0.15;

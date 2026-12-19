@@ -32,6 +32,7 @@ export interface PathfinderOptions {
   clearanceRadius: number;
   currentZ?: number;
   excludeVehicleId?: string | null;
+  preferRoad?: boolean;
 }
 
 interface GridBounds {
@@ -219,6 +220,8 @@ function isVehicleProxyHit(wx: number, wy: number, radius: number, v: VehicleObs
   return rx * rx + ry * ry < radius * radius;
 }
 
+const NON_ROAD_VEHICLE_COST_MULT = 2.6;
+
 /**
  * ワールド状態を参照し、建物・橋脚・段差・水・車両を回避する A* 経路探索を提供するクラス。
  */
@@ -254,7 +257,10 @@ export class BotPathfinder {
     const bounds = this.computeGridBounds(startX, startY, goalX, goalY);
     const vehicles = this.collectNearbyVehicles(bounds, options.excludeVehicleId);
 
-    if (this.hasLineOfSightFast(startX, startY, goalX, goalY, options.clearanceRadius, vehicles, options.currentZ)) {
+    if (
+      !options.preferRoad &&
+      this.hasLineOfSightFast(startX, startY, goalX, goalY, options.clearanceRadius, vehicles, options.currentZ)
+    ) {
       return [{ x: goalX, y: goalY }];
     }
 
@@ -271,6 +277,7 @@ export class BotPathfinder {
       rawPath[rawPath.length - 1] = { x: goalX, y: goalY };
     }
     const pruned = this.pruneCollinearPoints(startX, startY, rawPath);
+    if (options.preferRoad) return pruned;
     return this.smoothPath(startX, startY, pruned, options.clearanceRadius, vehicles, options.currentZ);
   }
 
@@ -580,6 +587,18 @@ export class BotPathfinder {
   }
 
   /**
+   * 道路優先オプションに応じたステップコスト倍率を返す。
+   * @param ctx 探索コンテキスト
+   * @param wx 遷移先ワールドX
+   * @param wy 遷移先ワールドY
+   * @returns ステップコスト倍率
+   */
+  private getStepCostMultiplier(ctx: AStarSearchContext, wx: number, wy: number): number {
+    if (!ctx.options.preferRoad) return 1;
+    return this.world.getTileAtWorld(wx, wy) === TileType.ROAD ? 1 : NON_ROAD_VEHICLE_COST_MULT;
+  }
+
+  /**
    * 単一の隣接セルを評価し、通行可能であればスコアを更新してヒープへ追加する。
    * @param ctx 探索コンテキスト
    * @param currIdx 現在セルインデックス
@@ -625,15 +644,18 @@ export class BotPathfinder {
 
     const nWx = this.cellToWorld(bounds.minCx + nLx);
     const nWy = this.cellToWorld(bounds.minCy + nLy);
+    const weightedTentativeG = currG + stepCost * this.getStepCostMultiplier(ctx, nWx, nWy);
+    if (weightedTentativeG >= prevG) return;
+
     if (this.isStepTransitionBlocked(ctx, nIdx, currWx, currWy, currZ, nWx, nWy)) {
       return;
     }
 
     ctx.cameFrom[nIdx] = currIdx;
     ctx.gScoreGen[nIdx] = gen;
-    ctx.gScore[nIdx] = tentativeG;
+    ctx.gScore[nIdx] = weightedTentativeG;
     const h = this.heuristic(bounds.minCx + nLx, bounds.minCy + nLy, goalCx, goalCy);
-    ctx.heap.push(nIdx, tentativeG + h);
+    ctx.heap.push(nIdx, weightedTentativeG + h);
   }
 
   /**

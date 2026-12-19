@@ -18,7 +18,7 @@ describe('ワールドHUDの描画オブジェクト', () => {
       ...Array<number>(8).fill(26),
     ]);
     const meshes = children.filter((child) => child instanceof Mesh);
-    expect(meshes.map((mesh) => mesh.renderOrder)).toEqual([...Array<number>(8).fill(25), 27]);
+    expect(meshes.map((mesh) => mesh.renderOrder)).toEqual([...Array<number>(9).fill(25), 27]);
     for (const mesh of meshes) {
       expect(mesh.rotation.x).toBeCloseTo(-Math.PI / 2);
     }

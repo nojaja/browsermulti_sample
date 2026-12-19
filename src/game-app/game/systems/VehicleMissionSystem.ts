@@ -308,14 +308,7 @@ function appendLaneCandidates(laneNetwork: LaneNetwork | null, out: MissionDesti
   if (!laneNetwork) return;
   for (const lane of laneNetwork.paths.values()) {
     if (lane.kind !== 'lane' || lane.points.length < 2) continue;
-    const pts = lane.points;
-    const step = Math.max(1, Math.floor(pts.length / 4));
-    for (let i = 0; i < pts.length; i += step) {
-      const [px, py] = pts[i];
-      const [nx, ny] = pts[Math.min(pts.length - 1, i + 1)];
-      const [bx, by] = pts[Math.max(0, i - 1)];
-      out.push({ x: px, y: py, yaw: Math.atan2(ny - by, nx - bx), kind: 'road' });
-    }
+    appendSampledLanePoints(lane, out);
   }
 }
 
@@ -869,31 +862,7 @@ export class VehicleMissionSystem {
     });
     this.port.pedestrians.push(npc);
 
-    const mission: VehicleMissionState = {
-      id: this.port.nextEntityId('mission'),
-      mode: 'delivery',
-      vehicleId: vehicle.id,
-      vehicleCategory: vehicle.category,
-      activePlayerId: player.id,
-      rewardPlayerId: null,
-      ownerId: player.id,
-      startX: vehicle.x,
-      startY: vehicle.y,
-      destX: dest.x,
-      destY: dest.y,
-      destZ,
-      destYaw: dest.yaw,
-      destKind: dest.kind,
-      distanceMeters: Math.hypot(dest.x - vehicle.x, dest.y - vehicle.y),
-      npcId,
-      phase: 'driving',
-      phaseElapsedSec: 0,
-      lockedHpRatio: null,
-      hasDestination: true,
-      avoidPlayerX: null,
-      avoidPlayerY: null,
-      checkpointsCleared: 0,
-    };
+    const mission = this.buildDestinationMission('delivery', player, vehicle, dest, destZ, npcId, null);
     this.activeMissions.set(vehicle.id, mission);
     this.pushEvent('started', mission);
     this.pushNotice(player.id, 'pickup', '目的地へ向かえ！');
@@ -946,21 +915,32 @@ export class VehicleMissionSystem {
   }
 
   /**
-   * ADトラックの初期巡回ミッションを作成する。
+   * 目的地付きミッションの共通状態オブジェクトを生成する。
+   * @param mode ミッションモード
    * @param player 乗車プレイヤー
-   * @param vehicle ADトラック車両
+   * @param vehicle 対象車両
+   * @param dest 目的地候補
+   * @param destZ 目的地高度
+   * @param npcId 関連 NPC ID
+   * @param rewardPlayerId 報酬対象プレイヤーID
+   * @returns 初期化済みミッション状態
    */
-  private createAdTruckMission(player: PlayerEntity, vehicle: VehicleActor): void {
-    const dest = pickForwardRoadDestination(this.port, vehicle.x, vehicle.y, vehicle.angle);
-    if (!dest) return;
-    const destZ = this.port.getGroundElevationAt(dest.x, dest.y);
-    const mission: VehicleMissionState = {
+  private buildDestinationMission(
+    mode: VehicleMissionState['mode'],
+    player: PlayerEntity,
+    vehicle: VehicleActor,
+    dest: MissionDestinationCandidate,
+    destZ: number,
+    npcId: string | null,
+    rewardPlayerId: string | null,
+  ): VehicleMissionState {
+    return {
       id: this.port.nextEntityId('mission'),
-      mode: 'adtruck',
+      mode,
       vehicleId: vehicle.id,
       vehicleCategory: vehicle.category,
       activePlayerId: player.id,
-      rewardPlayerId: player.id,
+      rewardPlayerId,
       ownerId: player.id,
       startX: vehicle.x,
       startY: vehicle.y,
@@ -970,7 +950,7 @@ export class VehicleMissionSystem {
       destYaw: dest.yaw,
       destKind: dest.kind,
       distanceMeters: Math.hypot(dest.x - vehicle.x, dest.y - vehicle.y),
-      npcId: null,
+      npcId,
       phase: 'driving',
       phaseElapsedSec: 0,
       lockedHpRatio: null,
@@ -979,6 +959,68 @@ export class VehicleMissionSystem {
       avoidPlayerY: null,
       checkpointsCleared: 0,
     };
+  }
+
+  /**
+   * 降車用 NPC を車両側方へ生成してワールドへ登録する。
+   * @param vehicle 対象車両
+   * @param idPrefix エンティティID接頭辞
+   * @param sideOffset 車両側方オフセット距離（m）
+   * @returns 生成した NPC ID
+   */
+  private spawnAlightingNpc(vehicle: VehicleActor, idPrefix: string, sideOffset: number): string {
+    const exitPos = resolveSafeSidePosition(this.port, vehicle.x, vehicle.y, vehicle.angle, sideOffset);
+    const exitZ = this.port.getGroundElevationAt(exitPos.x, exitPos.y, vehicle.z);
+    const npcId = this.port.nextEntityId(idPrefix);
+    const npc = new NpcPedestrianActor({
+      id: npcId,
+      role: 'civilian',
+      state: 'walk',
+      x: exitPos.x,
+      y: exitPos.y,
+      z: exitZ,
+      angle: Math.atan2(exitPos.y - vehicle.y, exitPos.x - vehicle.x),
+      hp: 50,
+      maxHp: 50,
+      missionOwnerId: vehicle.id,
+    });
+    npc.noTaxiBoarding = true;
+    this.alightedTaxiNpcIds.add(npcId);
+    this.port.pedestrians.push(npc);
+    return npcId;
+  }
+
+  /**
+   * 降車完了した NPC を通常市民として解放し再乗車を禁止する。
+   * @param npc 対象 NPC
+   */
+  private releaseAlightedNpc(npc: NpcPedestrianActor): void {
+    npc.missionOwnerId = null;
+    npc.noTaxiBoarding = true;
+    this.alightedTaxiNpcIds.add(npc.id);
+  }
+
+  /**
+   * 降車中の NPC を進行方向へ歩かせる。
+   * @param npc 対象 NPC
+   * @param dt 経過時間（秒）
+   */
+  private walkAlightingNpcAway(npc: NpcPedestrianActor, dt: number): void {
+    const awayX = npc.x + Math.cos(npc.angle) * 4.0;
+    const awayY = npc.y + Math.sin(npc.angle) * 4.0;
+    this.walkNpcToward(npc, awayX, awayY, dt, 0.2);
+  }
+
+  /**
+   * ADトラックの初期巡回ミッションを作成する。
+   * @param player 乗車プレイヤー
+   * @param vehicle ADトラック車両
+   */
+  private createAdTruckMission(player: PlayerEntity, vehicle: VehicleActor): void {
+    const dest = pickForwardRoadDestination(this.port, vehicle.x, vehicle.y, vehicle.angle);
+    if (!dest) return;
+    const destZ = this.port.getGroundElevationAt(dest.x, dest.y);
+    const mission = this.buildDestinationMission('adtruck', player, vehicle, dest, destZ, null, player.id);
     this.activeMissions.set(vehicle.id, mission);
     this.pushEvent('started', mission);
     this.pushNotice(player.id, 'pickup', '進行方向のチェックポイントを通過しろ！');
@@ -1141,30 +1183,27 @@ export class VehicleMissionSystem {
    * @param mission ミッション状態
    * @param vehicle タクシー車両
    */
-  private beginTaxiAlighting(mission: VehicleMissionState, vehicle: VehicleActor): void {
-    const exitPos = resolveSafeSidePosition(this.port, vehicle.x, vehicle.y, vehicle.angle, 2.6);
-    const exitZ = this.port.getGroundElevationAt(exitPos.x, exitPos.y, vehicle.z);
-    const npcId = this.port.nextEntityId('taxi_passenger_out');
-    const npc = new NpcPedestrianActor({
-      id: npcId,
-      role: 'civilian',
-      state: 'walk',
-      x: exitPos.x,
-      y: exitPos.y,
-      z: exitZ,
-      angle: Math.atan2(exitPos.y - vehicle.y, exitPos.x - vehicle.x),
-      hp: 50,
-      maxHp: 50,
-      missionOwnerId: vehicle.id,
-    });
-    npc.noTaxiBoarding = true;
-    this.alightedTaxiNpcIds.add(npcId);
-    this.port.pedestrians.push(npc);
-    mission.npcId = npcId;
+  /**
+   * 降車フェーズへ遷移し、報酬対象と車両 HP 比率を記録する。
+   * @param mission ミッション状態
+   * @param vehicle 対象車両
+   */
+  private enterAlightingPhase(mission: VehicleMissionState, vehicle: VehicleActor): void {
     mission.phase = 'alighting';
     mission.phaseElapsedSec = 0;
     mission.rewardPlayerId = mission.activePlayerId;
     mission.lockedHpRatio = vehicle.maxHp > 0 ? Math.max(0, Math.min(1, vehicle.hp / vehicle.maxHp)) : 0;
+  }
+
+  /**
+   * タクシー乗客の降車処理を開始する。
+   * @param mission ミッション状態
+   * @param vehicle タクシー車両
+   */
+  private beginTaxiAlighting(mission: VehicleMissionState, vehicle: VehicleActor): void {
+    const npcId = this.spawnAlightingNpc(vehicle, 'taxi_passenger_out', 2.6);
+    mission.npcId = npcId;
+    this.enterAlightingPhase(mission, vehicle);
   }
 
   /**
@@ -1184,16 +1223,12 @@ export class VehicleMissionSystem {
     }
 
     mission.phaseElapsedSec += dt;
-    const awayX = npc.x + Math.cos(npc.angle) * 4.0;
-    const awayY = npc.y + Math.sin(npc.angle) * 4.0;
-    this.walkNpcToward(npc, awayX, awayY, dt, 0.2);
+    this.walkAlightingNpcAway(npc, dt);
 
     if (mission.phaseElapsedSec < TAXI_ALIGHT_DURATION_SEC) return;
 
     // 降車完了：報酬を付与し、NPCを通常市民へ解放（再乗車不可）、次の乗客待ちへ戻る
-    npc.missionOwnerId = null;
-    npc.noTaxiBoarding = true;
-    this.alightedTaxiNpcIds.add(npc.id);
+    this.releaseAlightedNpc(npc);
     mission.npcId = null;
     const rewardPlayerId = mission.rewardPlayerId ?? mission.activePlayerId ?? mission.ownerId;
     this.grantReward(rewardPlayerId, mission, vehicle, '降車完了！');
@@ -1594,34 +1629,13 @@ export class VehicleMissionSystem {
     const exitIds: string[] = [];
 
     for (let i = 0; i < alightCount; i++) {
-      const exitPos = resolveSafeSidePosition(this.port, vehicle.x, vehicle.y, vehicle.angle, 2.8 + i * 0.55);
-      const exitZ = this.port.getGroundElevationAt(exitPos.x, exitPos.y, vehicle.z);
-      const npcId = this.port.nextEntityId('bus_passenger_out');
-      const npc = new NpcPedestrianActor({
-        id: npcId,
-        role: 'civilian',
-        state: 'walk',
-        x: exitPos.x,
-        y: exitPos.y,
-        z: exitZ,
-        angle: Math.atan2(exitPos.y - vehicle.y, exitPos.x - vehicle.x),
-        hp: 50,
-        maxHp: 50,
-        missionOwnerId: vehicle.id,
-      });
-      npc.noTaxiBoarding = true;
-      this.alightedTaxiNpcIds.add(npcId);
-      this.port.pedestrians.push(npc);
-      exitIds.push(npcId);
+      exitIds.push(this.spawnAlightingNpc(vehicle, 'bus_passenger_out', 2.8 + i * 0.55));
     }
 
     mission.passengerNpcIds = exitIds;
     mission.npcId = exitIds[0] ?? null;
     mission.alightCount = alightCount;
-    mission.phase = 'alighting';
-    mission.phaseElapsedSec = 0;
-    mission.rewardPlayerId = mission.activePlayerId;
-    mission.lockedHpRatio = vehicle.maxHp > 0 ? Math.max(0, Math.min(1, vehicle.hp / vehicle.maxHp)) : 0;
+    this.enterAlightingPhase(mission, vehicle);
   }
 
   /**
@@ -1636,18 +1650,14 @@ export class VehicleMissionSystem {
     for (const id of exitIds) {
       const npc = this.findNpcById(id);
       if (!npc?.alive || npc.state === 'dead') continue;
-      const awayX = npc.x + Math.cos(npc.angle) * 4.0;
-      const awayY = npc.y + Math.sin(npc.angle) * 4.0;
-      this.walkNpcToward(npc, awayX, awayY, dt, 0.2);
+      this.walkAlightingNpcAway(npc, dt);
     }
     if (mission.phaseElapsedSec < TAXI_ALIGHT_DURATION_SEC) return;
 
     for (const id of exitIds) {
       const npc = this.findNpcById(id);
       if (!npc) continue;
-      npc.missionOwnerId = null;
-      npc.noTaxiBoarding = true;
-      this.alightedTaxiNpcIds.add(npc.id);
+      this.releaseAlightedNpc(npc);
     }
 
     const alightCount = Math.max(1, mission.alightCount ?? exitIds.length);

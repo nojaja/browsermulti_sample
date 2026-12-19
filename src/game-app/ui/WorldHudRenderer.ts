@@ -78,6 +78,19 @@ function createCrosshairTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * 鋭角 V 字矢印のパスを Canvas コンテキストへ構築する。
+ * @param ctx 2D 描画コンテキスト
+ */
+function traceArrowPath(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(32, 6);
+  ctx.lineTo(54, 54);
+  ctx.lineTo(32, 42);
+  ctx.lineTo(10, 54);
+  ctx.closePath();
+}
+
+/**
  * 処理名: 方向矢印テクスチャ生成
  * 処理概要: 単一グレースケール＋黒縁取りのV字矢印テクスチャをCanvasから生成する。
  * 実装理由: マテリアルの color 指定で全プレイヤー色に動的リマップできるようにするため。
@@ -85,13 +98,7 @@ function createCrosshairTexture(): THREE.CanvasTexture {
  */
 function createArrowTexture(): THREE.CanvasTexture {
   return createNearestCanvasTexture(64, (ctx) => {
-    // 鋭角 V 字矢印（上向き = +Y）
-    ctx.beginPath();
-    ctx.moveTo(32, 6);
-    ctx.lineTo(54, 54);
-    ctx.lineTo(32, 42);
-    ctx.lineTo(10, 54);
-    ctx.closePath();
+    traceArrowPath(ctx);
 
     ctx.lineWidth = 6;
     ctx.strokeStyle = '#000000';
@@ -109,12 +116,7 @@ function createArrowTexture(): THREE.CanvasTexture {
  */
 function createOutlineArrowTexture(): THREE.CanvasTexture {
   return createNearestCanvasTexture(64, (ctx) => {
-    ctx.beginPath();
-    ctx.moveTo(32, 6);
-    ctx.lineTo(54, 54);
-    ctx.lineTo(32, 42);
-    ctx.lineTo(10, 54);
-    ctx.closePath();
+    traceArrowPath(ctx);
 
     ctx.lineJoin = 'miter';
     ctx.lineWidth = 10;
