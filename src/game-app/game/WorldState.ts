@@ -1,5 +1,6 @@
+import { parkingLocalToWorld } from '../../domain/placement/parkingLots';
 import type { EntrancePlacement } from '../../domain/placement/streetDressing';
-import { getProjectStreetFront } from '../../domain/placement/streetFront';
+import { getProjectParkingLots, getProjectStreetFront } from '../../domain/placement/streetFront';
 import { getConstructionSites, type LaneClosure } from '../../domain/road/constructionSites';
 import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
@@ -113,6 +114,19 @@ export interface WorldStateOptions {
 
 /** 交通専用乱数のシードをワールドのシードから作るための定数 */
 const TRAFFIC_RANDOM_SALT = 0x5bd1e995;
+
+/** パーキング駐車車両専用乱数のシードをワールドのシードから作るための定数 */
+const PARKING_RANDOM_SALT = 0x27d4eb2d;
+
+/** パーキングの 1 駐車枠（幅2.5m・奥行4.6m基準）に収まる一般駐車車両カテゴリ一覧 */
+const PARKING_LOT_VEHICLE_CATEGORIES: readonly VehicleCategory[] = [
+  'compact',
+  'sedan',
+  'sports',
+  'kei_truck',
+  'ae86',
+  'postvan',
+];
 
 type CollidableActorSlot = { ref: { x: number; y: number }; radius: number; z: number; id: string };
 
@@ -242,6 +256,43 @@ export class WorldState implements IWorldState {
     }
 
     this.initTrainAtBorder();
+    this.initParkedVehiclesInLots(v3Project, options.seed ?? DEFAULT_WORLD_SEED);
+  }
+
+  /**
+   * パーキングの各区画へ 0〜2 台の無人車両（NPC不在）をシード付きランダムで駐車配置する。
+   * 同じワールドシードでは再現可能であり、他の乱数列（プレイヤー・交通）へ影響しない専用乱数を用いる。
+   * @param project v3 マッププロジェクト（未指定・未ロード時は何もしない）
+   * @param seed ワールド乱数シード
+   */
+  private initParkedVehiclesInLots(project: MapProject | null | undefined, seed: number): void {
+    if (!project) return;
+    const lots = getProjectParkingLots(project);
+    if (lots.length === 0) return;
+
+    const rng = new GameRandom(seed ^ PARKING_RANDOM_SALT);
+    for (const lot of lots) {
+      if (lot.stalls.length === 0) continue;
+      const maxCount = Math.min(2, lot.stalls.length);
+      const count = Math.floor(rng.next() * (maxCount + 1));
+      if (count <= 0) continue;
+
+      const availableStalls = [...lot.stalls];
+      for (let i = 0; i < count; i++) {
+        const pickIdx = Math.floor(rng.next() * availableStalls.length);
+        const [stall] = availableStalls.splice(pickIdx, 1);
+        const [wx, wy] = parkingLocalToWorld(lot.x, lot.y, lot.facingRad, stall.localX, stall.localY);
+        const category = PARKING_LOT_VEHICLE_CATEGORIES[Math.floor(rng.next() * PARKING_LOT_VEHICLE_CATEGORIES.length)];
+        const v = this.spawnVehicle(category, wx, wy, lot.facingRad, false);
+        v.driverId = null;
+        v.isNpc = false;
+        v.aiDriver = undefined;
+        v.vx = 0;
+        v.vy = 0;
+        v.omega = 0;
+        v.lightsOccupied = false;
+      }
+    }
   }
 
   /**

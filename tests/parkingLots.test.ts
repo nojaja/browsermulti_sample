@@ -12,6 +12,8 @@ import {
   shouldReplaceBuildingWithParking,
 } from '../src/domain/placement/parkingLots';
 import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
+import { getProjectParkingLots } from '../src/domain/placement/streetFront';
+import { WorldState } from '../src/game-app/game/WorldState';
 import { buildParkingLotsMesh } from '../src/map/ParkingLotMesh';
 import { readTestMapProject } from './helpers/testMaps';
 
@@ -214,5 +216,84 @@ describe('parkingLots', () => {
         }
       }
     }
+  });
+
+  it('caches project parking lots matching visual procedural environment', () => {
+    const project = readTestMapProject('shibuya');
+    const env = buildProceduralEnvironment(project, { includeVisualDetails: true });
+    const cached1 = getProjectParkingLots(project);
+    const cached2 = getProjectParkingLots(project);
+
+    expect(cached1).toBe(cached2);
+    expect(cached1).toHaveLength(env.parkingLots.length);
+    for (let i = 0; i < cached1.length; i++) {
+      expect(cached1[i].x).toBeCloseTo(env.parkingLots[i].x, 5);
+      expect(cached1[i].y).toBeCloseTo(env.parkingLots[i].y, 5);
+      expect(cached1[i].facingRad).toBeCloseTo(env.parkingLots[i].facingRad, 5);
+      expect(cached1[i].stalls).toHaveLength(env.parkingLots[i].stalls.length);
+    }
+  });
+
+  it('spawns 0 to 2 unoccupied parked vehicles per parking lot deterministically', () => {
+    const project = readTestMapProject('shibuya');
+    const lots = getProjectParkingLots(project);
+    expect(lots.length).toBeGreaterThan(0);
+
+    const config = {
+      mapId: 'shibuya' as const,
+      mode: 'points' as const,
+      targetValue: 50000,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+
+    const worldA = new WorldState(config, { project, seed: 12345 });
+    const worldB = new WorldState(config, { project, seed: 12345 });
+
+    const parkedA = Array.from(worldA.vehicles.values()).filter((v) => v.category !== 'train');
+    const parkedB = Array.from(worldB.vehicles.values()).filter((v) => v.category !== 'train');
+
+    // 同じシードでは完全に同一の配置になる
+    expect(parkedA.map((v) => ({ category: v.category, x: v.x, y: v.y, angle: v.angle }))).toEqual(
+      parkedB.map((v) => ({ category: v.category, x: v.x, y: v.y, angle: v.angle })),
+    );
+
+    const countsSeen = new Set<number>();
+    const matchedIds = new Set<string>();
+
+    for (const lot of lots) {
+      const stallCenters = lot.stalls.map((s) => parkingLocalToWorld(lot.x, lot.y, lot.facingRad, s.localX, s.localY));
+      const inLot = parkedA.filter((v) => stallCenters.some(([sx, sy]) => Math.hypot(v.x - sx, v.y - sy) < 0.05));
+
+      const maxExpected = Math.min(2, lot.stalls.length);
+      expect(inLot.length).toBeGreaterThanOrEqual(0);
+      expect(inLot.length).toBeLessThanOrEqual(maxExpected);
+      countsSeen.add(inLot.length);
+
+      const usedStallIndices = new Set<number>();
+      for (const v of inLot) {
+        matchedIds.add(v.id);
+        expect(v.driverId).toBeNull();
+        expect(v.isNpc).toBe(false);
+        expect(v.aiDriver).toBeUndefined();
+        expect(v.vx).toBe(0);
+        expect(v.vy).toBe(0);
+        expect(v.omega).toBe(0);
+        expect(v.angle).toBeCloseTo(lot.facingRad, 5);
+
+        const stallIdx = stallCenters.findIndex(([sx, sy]) => Math.hypot(v.x - sx, v.y - sy) < 0.05);
+        expect(stallIdx).toBeGreaterThanOrEqual(0);
+        expect(usedStallIndices.has(stallIdx)).toBe(false);
+        usedStallIndices.add(stallIdx);
+      }
+    }
+
+    // すべての駐車車両がいずれかのパーキングの枠に収まっていること
+    expect(matchedIds.size).toBe(parkedA.length);
+    // パーキング全体で 0・1・2 台のバリエーションが発生していること
+    expect(countsSeen.has(0)).toBe(true);
+    expect(countsSeen.has(1)).toBe(true);
+    expect(countsSeen.has(2)).toBe(true);
   });
 });
