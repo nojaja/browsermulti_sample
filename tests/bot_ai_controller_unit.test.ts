@@ -254,12 +254,12 @@ describe('BotAiController 単体仕様: 車両運転入力', () => {
     expect(input.aimAngle).toBeCloseTo(vehicleAngle + 2.5, 9);
   });
 
-  it('前方が塞がれていても目標が前方寄りなら前進し、角度差の 2 倍で操舵する', () => {
+  it('前方が塞がれている場合は目標が前方寄りでも後退し、切返し操舵する', () => {
     const { h, bot } = blockedDriver();
     const goal = polar(bot.x, bot.y, vehicleAngle + 0.3, 10);
     const input = h.ctrl.driveBotTowards(bot, goal.x, goal.y, false);
-    expect(input.moveY).toBe(-1);
-    expect(input.moveX).toBeCloseTo(0.6, 9);
+    expect(input.moveY).toBe(1);
+    expect(input.moveX).toBeCloseTo(-0.6, 9);
   });
 
   it('降車入力時は後退せず停止し、乗降ボタンは押しっぱなし中は再送しない', () => {
@@ -480,11 +480,11 @@ describe('BotAiController 単体仕様: 徒歩スタック脱出', () => {
     }
   });
 
-  it('0.35m 以上動いていれば停滞タイマーをリセットする', () => {
+  it('0.8m 以上動いていれば停滞タイマーをリセットする', () => {
     const h = createHarness();
     const bot = addPlayer(h, 'bot', 0, 0);
     expect(h.internals.updateStuckRecovery(bot, 0.3, true, desired)).toBeNull();
-    bot.x = 0.35;
+    bot.x = 0.8;
     expect(h.internals.updateStuckRecovery(bot, 0.3, true, desired)).toBeNull();
     expect(h.internals.updateStuckRecovery(bot, 0.1, true, desired)).toBeNull();
   });
@@ -963,7 +963,7 @@ describe('BotAiController 単体仕様: 経路キャッシュ', () => {
     expect(valid({}, 2.4, 10)).toBe(true);
   });
 
-  it('経路再計算は乗車中なら車幅、徒歩なら人幅のクリアランスで探索する', () => {
+  it('経路再計算は乗車中なら車幅(1.6m)、徒歩なら人幅(0.5m)のクリアランスで探索する', () => {
     const h = createHarness();
     const walker = addPlayer(h, 'w', 0, 0);
     h.internals.resolvePathWaypoint(walker, 'g', 10, 0, 10, 0);
@@ -972,7 +972,7 @@ describe('BotAiController 単体仕様: 経路キャッシュ', () => {
     addVehicle(h, 'car', 0, 0);
     const driver = addPlayer(h, 'd', 0, 0, { vehicleId: 'car' } as Partial<PlayerEntity>);
     h.internals.resolvePathWaypoint(driver, 'g', 10, 0, 10, 0, 'car');
-    expect(h.findPath.mock.calls[1][4]).toMatchObject({ clearanceRadius: 0.85, excludeVehicleId: 'car' });
+    expect(h.findPath.mock.calls[1][4]).toMatchObject({ clearanceRadius: 1.6, excludeVehicleId: 'car' });
   });
 
   it('再探索間隔は経路なしで 0.55+r*0.25 秒、経路ありで 0.35+r*0.15 秒', () => {
@@ -986,13 +986,14 @@ describe('BotAiController 単体仕様: 経路キャッシュ', () => {
     expect(h2.internals.pathCache.get(bot2.id)?.repathTimer).toBeCloseTo(0.41, 9);
   });
 
-  it('60m を超える目標は経路探索せず直接向かい、キャッシュを破棄する', () => {
+  it('60m を超える目標は 58m 手前の中間目標点を使って A* を呼び出す', () => {
     const h = createHarness();
     const bot = addPlayer(h, 'bot', 0, 0);
     h.internals.pathCache.set(bot.id, { ...base });
-    expect(h.internals.resolvePathWaypoint(bot, 'g', 61, 0, 61, 0)).toEqual({ x: 61, y: 0 });
-    expect(h.internals.pathCache.has(bot.id)).toBe(false);
-    expect(h.findPath).not.toHaveBeenCalled();
+    expect(h.internals.resolvePathWaypoint(bot, 'g', 61, 0, 61, 0)).toEqual({ x: 58, y: 0 });
+    expect(h.findPath).toHaveBeenCalledTimes(1);
+    expect(h.findPath.mock.calls[0][2]).toBeCloseTo(58, 9);
+    h.ctrl.beginTick();
     h.internals.resolvePathWaypoint(bot, 'g', 60, 0, 60, 0);
     expect(h.findPath).toHaveBeenCalledTimes(1);
   });

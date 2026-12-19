@@ -384,7 +384,7 @@ describe('VehicleMissionSystem', () => {
     }
   });
 
-  it('Botは車両ミッションに応じて目的地運転・降車・タクシー停車を行う', () => {
+  it('Botは車両ミッションに縛られず、相手不在時は素手なら降車・武装なら待機する', () => {
     const { port } = createTestMissionPort(55);
     const sys = new VehicleMissionSystem(port);
     const bot = new PlayerActor({ id: 'b1', name: 'BOT1', isBot: true, x: 30, y: 30, colorIndex: 1 });
@@ -394,7 +394,6 @@ describe('VehicleMissionSystem', () => {
 
     bot.vehicleId = sedan.id;
     sys.onPlayerEnterVehicle(bot, sedan);
-    const m = sys.getMissionByVehicle(sedan.id)!;
 
     const fakeWorld = {
       players: port.players,
@@ -410,29 +409,17 @@ describe('VehicleMissionSystem', () => {
     } as unknown as ConstructorParameters<typeof BotAiController>[0];
     const ai = new BotAiController(fakeWorld);
 
-    // 目的地まで遠い場合は走行する
-    const driveInput = ai.computeBotInput(bot, 0.05);
-    expect(driveInput.moveY).toBe(-1);
-    expect(driveInput.actions & InputAction.ENTER_EXIT).toBe(0);
-
-    // 目的地に到着したら降車入力を出す
-    bot.x = m.destX;
-    bot.y = m.destY;
-    sedan.x = m.destX;
-    sedan.y = m.destY;
+    // 相手不在の素手 Bot はミッションで直線強制走行せず降車する
     const exitInput = ai.computeBotInput(bot, 0.05);
     expect(exitInput.actions & InputAction.ENTER_EXIT).toBe(InputAction.ENTER_EXIT);
 
-    // タクシーの乗客待ち中はその場で停車する
-    const taxi = createVehicleActor('taxi', 't_bot', undefined, 40, 40, 0);
-    port.vehicles.set(taxi.id, taxi);
-    bot.vehicleId = taxi.id;
-    bot.x = 40;
-    bot.y = 40;
-    sys.onPlayerEnterVehicle(bot, taxi);
-    const taxiWaitInput = ai.computeBotInput(bot, 0.05);
-    expect(taxiWaitInput.moveX).toBe(0);
-    expect(taxiWaitInput.moveY).toBe(0);
+    // 武装 Bot は相手不在ならその場で停車待機する
+    bot.weapons.push({ id: 'pistol', ammo: 20 });
+    bot.activeWeaponIndex = 1;
+    const waitInput = ai.computeBotInput(bot, 0.05);
+    expect(waitInput.moveX).toBe(0);
+    expect(waitInput.moveY).toBe(0);
+    expect(waitInput.actions & InputAction.ENTER_EXIT).toBe(0);
   });
 
   it('ADトラックは進行方向の道路上に目的地が設定され、通過すると報酬と次の目的地が出る', () => {

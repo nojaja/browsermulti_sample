@@ -606,6 +606,19 @@ export class WorldState implements IWorldState {
   }
 
   /**
+   * 車両の現在速度を乗車中のドライバーへ同期する。
+   * スナップショットやリプレイ上で車両乗車中の速度が徒歩速度のまま残るのを防ぐため。
+   * @param v 対象車両
+   */
+  private syncVehicleDriverVelocity(v: VehicleActor): void {
+    if (!v.driverId) return;
+    const driver = this.players.get(v.driverId);
+    if (driver?.vehicleId !== v.id) return;
+    driver.vx = v.vx;
+    driver.vy = v.vy;
+  }
+
+  /**
    * プレイヤー・車両一括更新。
    * BOT入力の算出、全プレイヤーの行動更新、全車両の物理更新と残骸削除、バイオーム通知更新を実行する。
    * step() 内のプレイヤー・車両更新フェーズを切り出して可読性を保つため。
@@ -625,6 +638,7 @@ export class WorldState implements IWorldState {
 
     for (const v of this.vehicles.values()) {
       this.vehiclePhysics.updateVehicle(v, dt);
+      this.syncVehicleDriverVelocity(v);
       if (this.shouldDespawnExplodedVehicle(v)) {
         this.despawnVehicle(v.id);
       }
@@ -808,6 +822,8 @@ export class WorldState implements IWorldState {
     p.x = v.x;
     p.y = v.y;
     p.z = v.z;
+    p.vx = v.vx;
+    p.vy = v.vy;
     p.angle = v.angle;
 
     if (v.category === 'ambulance' && p.hp < PLAYER_CONFIG.maxHp) {
