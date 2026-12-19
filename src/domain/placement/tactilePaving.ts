@@ -19,8 +19,8 @@ export const TACTILE_DOT_WIDTH = 0.9;
 export const TACTILE_MIN_SIDEWALK = 2;
 /** 交差点側の両端から空ける距離 [m] */
 const TACTILE_END_MARGIN = 1;
-/** 歩道面の高さ（地面から）[m] */
-const SIDEWALK_TOP = 0.15;
+/** 歩道面の高さ（地面から）[m]（roadNetwork の SIDEWALK_SURFACE_OFFSET と一致させる） */
+const SIDEWALK_TOP = 0.12;
 /** 歩道面から浮かせる高さ [m]（ちらつき防止） */
 const TACTILE_LIFT = 0.012;
 /** 隣の点とこれより離れたら並びを切る [m]（急な曲がりで斜めに伸びたブロックを作らない） */
@@ -44,9 +44,16 @@ export interface TactileTile {
   width: number;
 }
 
-/** 歩道の判定 */
+/** 歩道の判定・高さ参照 */
 export interface TactileSurfaces {
   isSidewalk(x: number, y: number): boolean;
+  /**
+   * 歩道メッシュの上面高さを返す（省略時や歩道外で null の場合は地面高さ + SIDEWALK_TOP にフォールバック）
+   * @param x X 座標
+   * @param y Y 座標
+   * @returns 歩道上面の標高 [m] または null
+   */
+  sidewalkHeightAt?(x: number, y: number): number | null;
 }
 
 /**
@@ -84,17 +91,32 @@ function collectRuns(
 /**
  * 1 つの並びの点字ブロック
  * @param run 並び
+ * @param surfaces 歩道の判定・高さ参照
  * @param groundAt 地面の高さ
  * @param out 出力先
  * @param chunkKeysFilter 構築対象チャンクキー集合（省略時は全チャンク）
  */
 function pushRun(
   run: readonly SidewalkFrontageSample[],
+  surfaces: TactileSurfaces,
   groundAt: (x: number, y: number) => number,
   out: TactileTile[],
   chunkKeysFilter?: Set<string>,
 ): void {
   const pts = run.map((s) => frontagePoint(s, s.sidewalkWidth / 2));
+  /**
+   * 指定座標の点字ブロック標高を返す（歩道メッシュ上面を優先し、歩道外ではフォールバック値を使う）
+   * @param x X 座標
+   * @param y Y 座標
+   * @param fallbackCenterZ 中心点の歩道高さ（取れている場合）
+   * @returns 点字ブロックの標高 [m]
+   */
+  const tileZ = (x: number, y: number, fallbackCenterZ: number | null): number => {
+    const swZ = surfaces.sidewalkHeightAt?.(x, y) ?? null;
+    if (swZ !== null) return swZ + TACTILE_LIFT;
+    if (fallbackCenterZ !== null) return fallbackCenterZ + TACTILE_LIFT;
+    return groundAt(x, y) + SIDEWALK_TOP + TACTILE_LIFT;
+  };
   for (let i = 0; i < run.length; i++) {
     const s = run[i];
     const p = pts[i];
@@ -114,17 +136,17 @@ function pushRun(
     const ay = Math.sin(angle) * (length / 2);
     const nx = -Math.sin(angle) * (width / 2);
     const ny = Math.cos(angle) * (width / 2);
-    const lift = SIDEWALK_TOP + TACTILE_LIFT;
+    const centerSwZ = surfaces.sidewalkHeightAt?.(p.x, p.y) ?? null;
     out.push({
       kind: end ? 'dot' : 'line',
       x: p.x,
       y: p.y,
-      z: groundAt(p.x, p.y) + lift,
+      z: tileZ(p.x, p.y, centerSwZ),
       zCorners: [
-        groundAt(p.x - ax - nx, p.y - ay - ny) + lift,
-        groundAt(p.x + ax - nx, p.y + ay - ny) + lift,
-        groundAt(p.x + ax + nx, p.y + ay + ny) + lift,
-        groundAt(p.x - ax + nx, p.y - ay + ny) + lift,
+        tileZ(p.x - ax - nx, p.y - ay - ny, centerSwZ),
+        tileZ(p.x + ax - nx, p.y + ay - ny, centerSwZ),
+        tileZ(p.x + ax + nx, p.y + ay + ny, centerSwZ),
+        tileZ(p.x - ax + nx, p.y - ay + ny, centerSwZ),
       ],
       angle,
       length,
@@ -136,7 +158,7 @@ function pushRun(
 /**
  * 点字ブロックを並べる（決定論的）
  * @param project マップ
- * @param surfaces 歩道の判定
+ * @param surfaces 歩道の判定・高さ参照
  * @param groundAt 地面の高さ
  * @param chunkKeysFilter 構築対象チャンクキー集合（省略時は全チャンク）
  * @returns 点字ブロック
@@ -149,6 +171,6 @@ export function planTactilePaving(
 ): TactileTile[] {
   const out: TactileTile[] = [];
   const samples = sampleSidewalkFrontage(project, TACTILE_STEP, TACTILE_END_MARGIN);
-  for (const run of collectRuns(samples, surfaces)) pushRun(run, groundAt, out, chunkKeysFilter);
+  for (const run of collectRuns(samples, surfaces)) pushRun(run, surfaces, groundAt, out, chunkKeysFilter);
   return out;
 }
