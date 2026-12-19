@@ -15,6 +15,7 @@ import {
   type PeerChannelSession,
   type PeerMessageChannel,
 } from '../../net/RoomSignaling';
+import { ConnectionStatusPanel } from '../../ui/ConnectionStatusPanel';
 import { type LobbyChatMessage, type LobbyParticipant, LobbyRoomPanel } from '../../ui/LobbyRoomPanel';
 import type { HostLobbySettings, StorageService } from '../StorageService';
 import {
@@ -167,7 +168,8 @@ export function buildLobbyOverlayHtml(
   const replayButton =
     hiddenMode && !isMultiplayerHost ? '<button id="btn-replay-play" class="btn">🎞 リプレイ再生</button>' : '';
   const inviteSection = isMultiplayerHost
-    ? `<div id="host-lobby-panel"></div>
+    ? `<div id="host-connection-panel"></div>
+       <div id="host-lobby-panel"></div>
        <div id="invite-area" style="margin-bottom:12px">
          <div id="invite-output"></div>
        </div>`
@@ -365,6 +367,11 @@ export function setupHostLobbyControls(
   profileColorIndex: number,
 ): void {
   let hostName = initialHostName;
+  const hostConnPanelEl = ov.querySelector('#host-connection-panel') as HTMLDivElement | null;
+  const hostConnPanel = new ConnectionStatusPanel();
+  if (hostConnPanelEl) {
+    hostConnPanel.mount(hostConnPanelEl);
+  }
   const lobbyPanelEl = ov.querySelector('#host-lobby-panel') as HTMLDivElement;
   const lobbyPanel = new LobbyRoomPanel();
   ctx.setState({ lobbyPanel });
@@ -616,6 +623,13 @@ export function setupHostLobbyControls(
           }
         }
       },
+      /**
+       * 処理名: ホスト通信診断更新ハンドラ
+       * @param diag 最新の通信診断スナップショット
+       */
+      onDiagnostics: (diag) => {
+        hostConnPanel.update(diag);
+      },
     });
     ctx.setState({ activeRoom: newRoom });
   };
@@ -623,6 +637,10 @@ export function setupHostLobbyControls(
   const latest = ctx.getState();
   if (latest.activeRoom && latest.activeRoomId && latest.activeInviteUrl && latest.activeQrDataUrl) {
     renderLobbyInviteCard(out, latest.activeRoomId, latest.activeInviteUrl, latest.activeQrDataUrl);
+    const currentDiag = latest.activeRoom.getDiagnostics?.();
+    if (currentDiag) {
+      hostConnPanel.update(currentDiag);
+    }
     syncLobbySettings();
     syncParticipants();
   } else {
@@ -837,6 +855,7 @@ export function renderGuestJoinScreen(
     </div>
     <button id="btn-join-room" class="btn btn-primary" style="width:100%;margin-bottom:10px" ${alreadyConnected ? 'hidden' : ''}>🚪 ルームに参加</button>
     <div id="join-status"></div>
+    <div id="guest-connection-panel"></div>
     <div id="guest-room-settings" style="display:none;margin-top:8px"></div>
     <div id="guest-lobby-panel" style="display:none;margin-top:10px"></div>
     ${ctx.buildKeyControlsHelpHtml()}
@@ -846,6 +865,11 @@ export function renderGuestJoinScreen(
   const guestPanelEl = ov.querySelector('#guest-lobby-panel') as HTMLDivElement;
   const settingsPanelEl = ov.querySelector('#guest-room-settings') as HTMLDivElement;
   const statusEl = ov.querySelector('#join-status') as HTMLDivElement;
+  const guestConnPanelEl = ov.querySelector('#guest-connection-panel') as HTMLDivElement | null;
+  const guestConnPanel = new ConnectionStatusPanel();
+  if (guestConnPanelEl) {
+    guestConnPanel.mount(guestConnPanelEl);
+  }
   const roomInput = ov.querySelector('#inp-room-id') as HTMLInputElement;
   const toggleRoomBtn = ov.querySelector('#btn-toggle-join-room-id') as HTMLButtonElement;
   const joinBtn = ov.querySelector('#btn-join-room') as HTMLButtonElement;
@@ -916,6 +940,10 @@ export function renderGuestJoinScreen(
   if (alreadyConnected) {
     statusEl.innerHTML = '<p style="font-size:0.82rem;color:#4ade80">✅ ホストに接続中！次のゲーム開始を待機中...</p>';
     guestPanelEl.style.display = 'block';
+    const currentDiag = ctx.getState().activeRoom?.getDiagnostics?.();
+    if (currentDiag) {
+      guestConnPanel.update(currentDiag);
+    }
   }
 
   ctx.setState({
@@ -974,6 +1002,7 @@ export function renderGuestJoinScreen(
     const roomId = normalizeRoomId(raw);
     if (!roomId) {
       statusEl.innerHTML = '<p style="font-size:0.8rem;color:#f87171">ルームIDを入力してください。</p>';
+      guestConnPanel.clear();
       return;
     }
     ctx.setState({ activeRoomId: roomId });
@@ -1002,6 +1031,13 @@ export function renderGuestJoinScreen(
        */
       onHostDisconnected: () => {
         handleGuestHostDisconnected(ctx, lobbyPanel, statusEl, joinBtn, roomInput);
+      },
+      /**
+       * 処理名: ゲスト通信診断更新ハンドラ
+       * @param diag 最新の通信診断スナップショット
+       */
+      onDiagnostics: (diag) => {
+        guestConnPanel.update(diag);
       },
     });
     ctx.setState({ activeRoom: joinedRoom });
