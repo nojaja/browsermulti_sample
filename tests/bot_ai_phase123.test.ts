@@ -154,10 +154,11 @@ describe('Phase 1: 車両後退ヒステリシス・高度判定・往復スタ�
     const { world, ctrl } = makeHarness({
       path: [{ x: 20, y: 0 }],
       /**
-       * テスト用の可変障害物判定。
-       * @returns 現在の blockedNow 値
+       * テスト用の可変前方障害物判定（後方 2.5m は空き）。
+       * @param x X座標
+       * @returns 前方が遮蔽中なら true
        */
-      isPointBlocked: () => blockedNow,
+      isPointBlocked: (x: number) => blockedNow && x > 0,
     });
     const v = addVehicle(world, 'v1', 0, 0, { angle: 0, driverId: 'bot' });
     const bot = addPlayer(world, 'bot', 0, 0, {
@@ -222,7 +223,7 @@ describe('Phase 1: 車両後退ヒステリシス・高度判定・往復スタ�
     expect(exited).toBe(true);
   });
 
-  it('高速走行時は低速時よりステアリングゲインを抑え、大角度カーブ前ではアクセルを緩める', () => {
+  it('高速走行時は低速時よりステアリングゲインを抑え、大角度カーブ前でもフルスロットルを維持する（§16-1）', () => {
     const { world, ctrl } = makeHarness();
     const v = addVehicle(world, 'v1', 0, 0, { angle: 0, vx: 0, vy: 0, driverId: 'bot' });
     const bot = addPlayer(world, 'bot', 0, 0, {
@@ -236,10 +237,9 @@ describe('Phase 1: 車両後退ヒステリシス・高度判定・往復スタ�
     const fastSmallTurn = ctrl.driveBotTowards(bot, 10, 2, false);
     expect(Math.abs(fastSmallTurn.moveX)).toBeLessThan(Math.abs(slowSmallTurn.moveX));
 
-    // 大角度カーブ（正面から大きく逸れている）ではフルスロットル(-1)より緩める
+    // §16-1: Bot は交差点・カーブで徐行せずフルスロットル(-1)を維持する
     const fastSharpTurn = ctrl.driveBotTowards(bot, 0, 20, false);
-    expect(fastSharpTurn.moveY).toBeLessThan(0);
-    expect(Math.abs(fastSharpTurn.moveY)).toBeLessThan(0.9);
+    expect(fastSharpTurn.moveY).toBe(-1);
   });
 
   it('徒歩スタック脱出の候補選択は水域タイルを回避する', () => {

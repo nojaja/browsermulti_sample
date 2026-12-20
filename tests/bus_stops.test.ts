@@ -228,4 +228,16 @@ describe('busStops domain specs (パーツ1 & パーツ2)', () => {
     const project = makeProject('R2_4L', 240, { elevationMode: 'viaduct' });
     expect(planBusStops(project, () => 0)).toEqual([]);
   });
+
+  it('カーブしている区間にはバス停を生成しない', () => {
+    const curved: Array<[number, number]> = [
+      [0, 0],
+      [25, 0],
+      [38, 12],
+      [50, 35],
+      [80, 55],
+    ];
+    const slots = planEdgeBusStopSlots('e_curve', 'R2_4L', 100, true, 'forward', [2.5, 2.5], curved);
+    expect(slots).toEqual([]);
+  });
 });

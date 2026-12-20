@@ -14,6 +14,12 @@ const MINOR_HIT_STYLE: Readonly<ScorePopupStyle> = {
   scaleMultiplier: 0.6,
 };
 
+const MISSION_COMPLETE_STYLE: Readonly<ScorePopupStyle> = {
+  topColor: '#ffffff',
+  bottomColor: '#bae6fd',
+  scaleMultiplier: 0.95,
+};
+
 /**
  * 処理名: スコアポップアップスタイル取得
  * 処理概要: アクション種別と獲得スコア量に応じたカラーグラデーションと拡大率を返す。
@@ -23,6 +29,9 @@ const MINOR_HIT_STYLE: Readonly<ScorePopupStyle> = {
  * @returns 上下グラデーション色と拡大倍率を含むスタイル設定
  */
 export function getScorePopupStyle(amount: number, category: ScorePopupCategory): ScorePopupStyle {
+  if (category === 'mission_complete') {
+    return { ...MISSION_COMPLETE_STYLE }; // 目的地ミッションクリア（旧 carjack と共通の白〜水色系）
+  }
   if (category === 'kill_weapon' || category === 'kill_bomb' || amount >= 2000) {
     return { topColor: '#fef08a', bottomColor: '#ef4444', scaleMultiplier: 1.25 }; // 赤〜オレンジ系
   }
@@ -35,8 +44,8 @@ export function getScorePopupStyle(amount: number, category: ScorePopupCategory)
   if (category === 'vehicle_hit' || amount >= 100) {
     return { topColor: '#fef08a', bottomColor: '#38bdf8', scaleMultiplier: 0.9 }; // 黄色〜シアン系
   }
-  if (category === 'carjack' || amount >= 50) {
-    return { topColor: '#ffffff', bottomColor: '#bae6fd', scaleMultiplier: 0.95 }; // 白〜薄黄色・水色系
+  if (amount >= 50) {
+    return { ...MISSION_COMPLETE_STYLE }; // 白〜薄黄色・水色系
   }
   return { ...MINOR_HIT_STYLE };
 }

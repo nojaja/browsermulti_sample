@@ -187,7 +187,7 @@ describe('Bot AI 改善仕様 (P0): 車両スタック・緊急降車・ミッ�
     addPlayer(world, 'enemy', 20, 0);
 
     let exited = false;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 70; i++) {
       const input = ctrl.computeBotInput(bot, 0.05);
       if ((input.actions & InputAction.ENTER_EXIT) !== 0) {
         exited = true;

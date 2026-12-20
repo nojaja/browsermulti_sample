@@ -28,9 +28,17 @@ describe('フローティングスコアの表示', () => {
     ['kill_ram', '#84cc16'],
     ['vehicle_destroy', '#94a3b8'],
     ['vehicle_hit', '#38bdf8'],
-    ['carjack', '#bae6fd'],
+    ['mission_complete', '#bae6fd'],
   ] as const)('%s の演出は低得点でもアクション種別の色になる', (category, bottomColor) => {
     expect(getScorePopupStyle(1, category).bottomColor).toBe(bottomColor);
+  });
+
+  it('ミッションクリアの演出は高額報酬でも共通の白〜水色スタイルになる', () => {
+    expect(getScorePopupStyle(3000, 'mission_complete')).toEqual({
+      topColor: '#ffffff',
+      bottomColor: '#bae6fd',
+      scaleMultiplier: 0.95,
+    });
   });
 
   it('表示前は空で、指定した寿命を上下限に収めて期限を迎えた順に隠す', () => {

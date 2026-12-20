@@ -217,7 +217,7 @@ describe('VehicleDriveController.tryEnterNearestVehicle: 乗車対象の選択',
 });
 
 describe('VehicleDriveController.tryEnterNearestVehicle: 乗車後の状態', () => {
-  it('乗車状態・ポップアップ・HUD通知・アクションポイントを設定する', () => {
+  it('乗車状態・HUD通知を設定し、カージャックのポイント・ポップアップは付与しない', () => {
     const car = makeDriveVehicle({
       category: 'swat',
       x: 3,
@@ -231,8 +231,8 @@ describe('VehicleDriveController.tryEnterNearestVehicle: 乗車後の状態', ()
     f.ctrl.tryEnterNearestVehicle(f.p);
     expect(car).toMatchObject({ isPoliceNpc: false, policeTargetId: null, driverId: 'p1', doorTimer: 0.4 });
     expect(f.p).toMatchObject({ vehicleId: 'car', pendingExit: false, x: 3, y: 4 });
-    expect(f.log.points).toEqual([{ playerId: 'p1', amount: 50 }]);
-    expect(f.world.recentScorePopups).toEqual([{ x: 3, y: 4, z: 2.3, amount: 50, category: 'carjack' }]);
+    expect(f.log.points).toEqual([]);
+    expect(f.world.recentScorePopups).toEqual([]);
     expect(f.world.recentHudNotices).toEqual([
       { playerId: 'p1', kind: 'vehicle', text: VEHICLES.swat.name.toUpperCase() },
     ]);

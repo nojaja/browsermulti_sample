@@ -2489,8 +2489,9 @@ export class GameApp {
    */
   private syncLocalWorldHud(local: PlayerEntity, rawDt: number): void {
     if (!this.world || !this.cameraCtrl || !this.worldHudRenderer) return;
-    const ownMission = local.id === this.localPlayerId ? this.world.vehicleMissions.getMission(local.id) : null;
-    this.syncDestinationMarkerVfx(ownMission, rawDt);
+    const showMission = local.id === this.localPlayerId || this.isSpectator;
+    const ownMission = showMission ? this.world.vehicleMissions.getMission(local.id) : null;
+    this.syncDestinationMarkerVfx(ownMission, local.id, rawDt);
 
     this.hudUpdater.fillHudPlayerBuffers(this.world);
     const indicators = this.hudUpdater.updatePlayerPointers(
@@ -2522,12 +2523,13 @@ export class GameApp {
   }
 
   /**
-   * ローカルプレイヤー専用の目的地マーカーVFXを同期・更新する。
-   * 他プレイヤーのミッションは表示しない。
-   * @param mission ローカルプレイヤーのアクティブなミッション（無ければ null）
+   * フォーカス対象プレイヤーの目的地マーカーVFXを同期・更新する。
+   * 通常時はローカルプレイヤー、参照モード時は表示中プレイヤーのミッションを表示する。
+   * @param mission 表示対象のアクティブなミッション（無ければ null）
+   * @param ownerId ミッション表示対象プレイヤーID
    * @param rawDt フレーム経過時間（秒）
    */
-  private syncDestinationMarkerVfx(mission: VehicleMissionState | null, rawDt: number): void {
+  private syncDestinationMarkerVfx(mission: VehicleMissionState | null, ownerId: string, rawDt: number): void {
     const marker = this.destinationMarkerVfx;
     if (!marker) return;
 
@@ -2540,8 +2542,7 @@ export class GameApp {
       }
     } else if (this.lastShownMissionId !== null) {
       const completed = this.world?.vehicleMissions.recentEvents.some(
-        (ev) =>
-          ev.ownerId === this.localPlayerId && ev.missionId === this.lastShownMissionId && ev.type === 'completed',
+        (ev) => ev.ownerId === ownerId && ev.missionId === this.lastShownMissionId && ev.type === 'completed',
       );
       this.lastShownMissionId = null;
       marker.hide(completed ? 'reached' : 'cancelled');

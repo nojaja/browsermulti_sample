@@ -1,7 +1,7 @@
 import { pointInPolygon } from '../math/scalar';
 import { roadHalfWidth, SIDEWALK_WIDTH_METERS } from '../road/profiles';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
-import { resolveRoadLayout } from '../road/roadLayout';
+import { getCachedRoadLayout, resolveRoadLayout } from '../road/roadLayout';
 import { computeRailBallastHalfWidth, resolveEdgeEffectiveMode } from '../road/roadNetwork';
 import { normalizeViaductHeight } from '../road/viaductHeight';
 import {
@@ -979,6 +979,138 @@ function resolveBuildingDimensions(
 }
 
 /**
+ * 多角形のいずれかの頂点が道路クリアランス内へ侵入しているか判定する
+ * @param poly 多角形頂点列
+ * @param seg 道路線分
+ * @param ch 道路クリアランス半幅 [m]
+ * @returns 侵入していれば true
+ */
+function hasRoadClearanceViolation(poly: ReadonlyArray<[number, number]>, seg: RoadSegmentRef, ch: number): boolean {
+  for (const [px, py] of poly) {
+    if (ch - closestPointOnSegment(px, py, seg).dist > 0.05) return true;
+  }
+  return false;
+}
+
+/**
+ * 多角形の全頂点が道路クリアランス外へ収まるよう、侵害する道路線分の半平面でクリップする
+ * @param poly 初期多角形
+ * @param bx 元の建物中心 X
+ * @param by 元の建物中心 Y
+ * @param roadSegments 道路線分列
+ * @returns クリップ後多角形と更新フラグ（削除すべきほど小さい場合は 'remove'）
+ */
+function clipPolygonByRoadClearances(
+  poly: ReadonlyArray<[number, number]>,
+  bx: number,
+  by: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): { poly: Array<[number, number]>; clipped: boolean } | 'remove' {
+  let cur: Array<[number, number]> = poly.map(([x, y]) => [x, y]);
+  let clipped = false;
+  for (const seg of roadSegments) {
+    const ch = seg.clearanceHalf;
+    if (ch === undefined || !hasRoadClearanceViolation(cur, seg, ch)) continue;
+    // 元の建物中心を基準に、道路中心線から建物側を向く法線を決める
+    const refCp = closestPointOnSegment(bx, by, seg);
+    if (refCp.dist < 1e-4) return 'remove';
+    const nx = (refCp.x - bx) / refCp.dist;
+    const ny = (refCp.y - by) / refCp.dist;
+    // 建物側条件: (p - refCp) · (-n) >= ch  <=>  (p - refCp) · n <= -ch
+    const next = clipPolygonHalfPlane(cur, refCp.x, refCp.y, nx, ny, -ch);
+    clipped = true;
+    if (next.length < 3) return 'remove';
+    cur = next;
+  }
+  return { poly: cur, clipped };
+}
+
+/**
+ * 多角形のバウンディングボックス中心とサイズを返す
+ * @param poly 多角形頂点列
+ * @returns 中心 (x, y) と幅 w・奥行 d
+ */
+function computePolygonCenterAndSize(poly: ReadonlyArray<[number, number]>): {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+} {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [px, py] of poly) {
+    minX = Math.min(minX, px);
+    maxX = Math.max(maxX, px);
+    minY = Math.min(minY, py);
+    maxY = Math.max(maxY, py);
+  }
+  return { x: (minX + maxX) * 0.5, y: (minY + maxY) * 0.5, w: maxX - minX, d: maxY - minY };
+}
+
+/**
+ * 歩道クリアランスを考慮して建物の平面多角形と矩形サイズを確定する
+ * @param bxPos 初期中心 X
+ * @param byPos 初期中心 Y
+ * @param w 初期幅
+ * @param d 初期奥行
+ * @param kind 建物種別
+ * @param initialShape 初期平面形状
+ * @param roadSegments 道路線分列
+ * @returns 調整後の位置・形状・多角形（歩道と干渉して生成不可なら null）
+ */
+function resolveRoadClearedFootprint(
+  bxPos: number,
+  byPos: number,
+  w: number,
+  d: number,
+  kind: BuildingKind,
+  initialShape: FootprintShape,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
+): {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  footprintShape: FootprintShape;
+  footprintPolygon?: Array<[number, number]>;
+} | null {
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const baseRect: Array<[number, number]> = [
+    [bxPos - hw, byPos + hd],
+    [bxPos + hw, byPos + hd],
+    [bxPos + hw, byPos - hd],
+    [bxPos - hw, byPos - hd],
+  ];
+  const alignedPoly =
+    initialShape === 'box' && kind !== 'detached_house'
+      ? computeRoadAlignedPolygon(bxPos, byPos, w, d, roadSegments)
+      : undefined;
+  const clearanceResult = clipPolygonByRoadClearances(alignedPoly ?? baseRect, bxPos, byPos, roadSegments);
+  if (clearanceResult === 'remove') return null;
+  if (!clearanceResult.clipped) {
+    return { x: bxPos, y: byPos, w, d, footprintShape: initialShape, footprintPolygon: alignedPoly };
+  }
+  const poly = roundAcutePolygonCorners(clearanceResult.poly);
+  const origArea = Math.max(1e-4, w * d);
+  const newArea = polygonArea(poly);
+  const bbox = computePolygonCenterAndSize(poly);
+  if (newArea < Math.max(24, origArea * 0.35) || bbox.w < 4.0 || bbox.d < 4.0) {
+    return null;
+  }
+  return {
+    x: bbox.x,
+    y: bbox.y,
+    w: bbox.w,
+    d: bbox.d,
+    footprintShape: 'box',
+    footprintPolygon: poly,
+  };
+}
+
+/**
  * スパンに対応する建物記述子を生成する
  * @param project マッププロジェクト
  * @param nodeMap ノード辞書
@@ -994,7 +1126,7 @@ function resolveBuildingDimensions(
  * @param hash ハッシュ値
  * @param roadSegments 道路線分配列
  * @param grassOut 草パッチ出力先
- * @returns 建物記述子
+ * @returns 建物記述子（歩道と干渉して生成不可な場合は null）
  */
 function createBuildingForSpan(
   project: MapProject,
@@ -1011,7 +1143,7 @@ function createBuildingForSpan(
   hash: number,
   roadSegments: ReadonlyArray<RoadSegmentRef>,
   grassOut: GrassClumpPlacement[] | undefined,
-): ProceduralBuildingDescriptor {
+): ProceduralBuildingDescriptor | null {
   const [sw, sh] = span;
   const centerX = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
   const centerY = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
@@ -1029,19 +1161,21 @@ function createBuildingForSpan(
     hash,
     grassOut,
   );
-  const {
-    x: bxPos,
-    y: byPos,
-    w,
-    d,
-  } = setbackBuildingFromSidewalk(rawDim.x, rawDim.y, rawDim.w, rawDim.d, roadSegments);
+  const setbackDim = setbackBuildingFromSidewalk(rawDim.x, rawDim.y, rawDim.w, rawDim.d, roadSegments);
+  const initialShape = resolveFootprintShape(kind, span, hash);
+  const cleared = resolveRoadClearedFootprint(
+    setbackDim.x,
+    setbackDim.y,
+    setbackDim.w,
+    setbackDim.d,
+    kind,
+    initialShape,
+    roadSegments,
+  );
+  if (!cleared) return null;
+  const { x: bxPos, y: byPos, w, d, footprintShape, footprintPolygon } = cleared;
 
   const { minZ, centerZ } = sampleRectTerrainMinMax(surface, bxPos, byPos, w, d);
-  const footprintShape = resolveFootprintShape(kind, span, hash);
-  const footprintPolygon =
-    footprintShape === 'box' && kind !== 'detached_house'
-      ? computeRoadAlignedPolygon(bxPos, byPos, w, d, roadSegments)
-      : undefined;
   const roofShape =
     footprintShape === 'box' && !footprintPolygon ? pickWeighted(ROOF_WEIGHTS[kind], hash >> 3) : 'flat_parapet';
   const palette = BUILDING_PALETTES[kind];
@@ -2701,6 +2835,7 @@ function buildRailStationCollisionParts(
  * @param comp 連結ブロック座標配列
  * @param railInfo 線路情報（線路が通らない場合は null）
  * @param seed シード値
+ * @param roadSegments 道路線分列
  * @returns 統合駅ビル記述子
  */
 function createMergedStationBuilding(
@@ -2710,6 +2845,7 @@ function createMergedStationBuilding(
   comp: ReadonlyArray<{ bx: number; by: number }>,
   railInfo: { offset: number; alongX: boolean; railHalfWidth: number; railCenterX: number; railCenterY: number } | null,
   seed: number,
+  roadSegments: ReadonlyArray<RoadSegmentRef>,
 ): ProceduralBuildingDescriptor {
   const B = PLACEMENT_BLOCK_METERS;
   let minBx = Infinity;
@@ -2722,10 +2858,12 @@ function createMergedStationBuilding(
     minBy = Math.min(minBy, b.by);
     maxBy = Math.max(maxBy, b.by);
   }
-  const x = cx * CHUNK_METERS + (minBx + maxBx + 1) * 0.5 * B;
-  const y = cy * CHUNK_METERS + (minBy + maxBy + 1) * 0.5 * B;
-  const baseW = Math.max(8.0, (maxBx - minBx + 1) * B - 1.2);
-  const baseD = Math.max(8.0, (maxBy - minBy + 1) * B - 1.2);
+  const rawX = cx * CHUNK_METERS + (minBx + maxBx + 1) * 0.5 * B;
+  const rawY = cy * CHUNK_METERS + (minBy + maxBy + 1) * 0.5 * B;
+  const rawW = Math.max(8.0, (maxBx - minBx + 1) * B - 1.2);
+  const rawD = Math.max(8.0, (maxBy - minBy + 1) * B - 1.2);
+  const cleared = setbackBuildingFromSidewalk(rawX, rawY, rawW, rawD, roadSegments);
+  const { x, y, w: baseW, d: baseD } = cleared;
   const baseZ = surface ? surface.meshHeightAt(x, y) : 0;
   const hash = hashInt(cx * 31 + minBx, cy * 31 + minBy, comp.length, seed);
 
@@ -2754,12 +2892,16 @@ function createMergedStationBuilding(
   }
 
   const tunnelInnerHalf = railInfo.railHalfWidth + 1.2;
-  const wallThick = Math.max(1.8, ((railInfo.alongX ? baseD : baseW) - tunnelInnerHalf * 2) * 0.5);
-  const tunnelSpan = tunnelInnerHalf * 2 + wallThick * 2;
-  const tx = railInfo.alongX ? x : railInfo.railCenterX;
-  const ty = railInfo.alongX ? railInfo.railCenterY : y;
-  const w = railInfo.alongX ? baseW : Math.max(baseW, tunnelSpan);
-  const d = railInfo.alongX ? Math.max(baseD, tunnelSpan) : baseD;
+  const rawTx = railInfo.alongX ? x : railInfo.railCenterX;
+  const rawTy = railInfo.alongX ? railInfo.railCenterY : y;
+  const rawSpanW = railInfo.alongX ? baseW : Math.max(baseW, tunnelInnerHalf * 2 + 3.6);
+  const rawSpanD = railInfo.alongX ? Math.max(baseD, tunnelInnerHalf * 2 + 3.6) : baseD;
+  const stationCleared = setbackBuildingFromSidewalk(rawTx, rawTy, rawSpanW, rawSpanD, roadSegments);
+  const tx = stationCleared.x;
+  const ty = stationCleared.y;
+  const w = stationCleared.w;
+  const d = stationCleared.d;
+  const wallThick = Math.max(1.8, ((railInfo.alongX ? d : w) - tunnelInnerHalf * 2) * 0.5);
   const stationCollisionParts = buildRailStationCollisionParts(
     baseZ,
     railInfo.offset,
@@ -2923,7 +3065,9 @@ function placeMergedStationComplexes(
       markStationComponentPads(project, surface, ctx, cx, cy, comp, out);
       if (out.skipBuildings) continue;
       const railInfo = findRailInStationComponent(project, nodeMap, cx, cy, comp);
-      out.buildings.push(createMergedStationBuilding(surface, cx, cy, comp, railInfo, project.spec.seed));
+      out.buildings.push(
+        createMergedStationBuilding(surface, cx, cy, comp, railInfo, project.spec.seed, out.roadSegments),
+      );
     }
   }
 }
@@ -3038,25 +3182,25 @@ function placeSingleBlock(
   const span = tryMergeSpan(ctx, bx, by, role, hash);
   markSpanOccupied(ctx, bx, by, span, 'plaza');
   placePlazaSpan(project, surface, cx, cy, bx, by, span, out);
-  if (!out.skipBuildings) {
-    const building = createBuildingForSpan(
-      project,
-      nodeMap,
-      surface,
-      cx,
-      cy,
-      bx,
-      by,
-      span,
-      kind,
-      ctx.heightMults[idx],
-      ctx.facings[idx],
-      hash,
-      out.roadSegments,
-      out.includeVisualDetails ? out.grassClumps : undefined,
-    );
-    emitBuildingOrParking(building, hash, out);
-  }
+  if (out.skipBuildings) return;
+  const building = createBuildingForSpan(
+    project,
+    nodeMap,
+    surface,
+    cx,
+    cy,
+    bx,
+    by,
+    span,
+    kind,
+    ctx.heightMults[idx],
+    ctx.facings[idx],
+    hash,
+    out.roadSegments,
+    out.includeVisualDetails ? out.grassClumps : undefined,
+  );
+  if (!building) return;
+  emitBuildingOrParking(building, hash, out);
 }
 
 /**
@@ -3224,23 +3368,38 @@ function populateChunk(
 }
 
 /**
+ * 道路エッジのサンプリング済み中心線点列（またはフォールバック折れ線）を返す
+ * @param e 道路エッジ
+ * @param a 始点ノード
+ * @param b 終点ノード
+ * @param base レイアウト計算済みの中心線（存在する場合）
+ * @returns 2D 点列
+ */
+function resolveEdgeRoadPoints(
+  e: MapProject['edges'][number],
+  a: MapNode,
+  b: MapNode,
+  base: ReadonlyArray<readonly [number, number]> | undefined,
+): Array<{ x: number; y: number }> {
+  if (base && base.length >= 2) return base.map(([x, y]) => ({ x, y }));
+  return [{ x: a.x, y: a.y }, ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })), { x: b.x, y: b.y }];
+}
+
+/**
  * プロジェクト内の道路エッジ線分列を収集する
  * @param project マッププロジェクト
  * @param nodeMap ノード辞書
  * @returns 道路線分配列
  */
 function collectRoadSegments(project: MapProject, nodeMap: Map<string, MapNode>): RoadSegmentRef[] {
+  const layout = getCachedRoadLayout(project.nodes, project.edges);
   const segs: RoadSegmentRef[] = [];
   for (const e of project.edges) {
     if (e.kind !== 'road') continue;
     const a = nodeMap.get(e.from);
     const b = nodeMap.get(e.to);
     if (!a || !b) continue;
-    const pts: Array<{ x: number; y: number }> = [
-      { x: a.x, y: a.y },
-      ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })),
-      { x: b.x, y: b.y },
-    ];
+    const pts = resolveEdgeRoadPoints(e, a, b, layout.edges.get(e.id)?.base);
     const clearanceHalf =
       e.elevationMode === 'viaduct'
         ? undefined
@@ -3290,7 +3449,7 @@ export function* generateProceduralEnvironment(
   const skipGlobal = Boolean(options?.skipGlobalWaterAndWalls);
   const out: EnvOutputAccumulator = {
     includeVisualDetails,
-    roadSegments: precomputed?.roadSegments ?? collectRoadSegments(project, nodeMap),
+    roadSegments: collectRoadSegments(project, nodeMap),
     carriagewayMask:
       options?.cachedCarriagewayMask ??
       (includeVisualDetails ? buildGroundCarriagewayMask(project, surface) : undefined),
@@ -3350,7 +3509,7 @@ export function buildSurfaceKindGrid(project: MapProject): SurfaceKind[][] {
   const out: EnvOutputAccumulator = {
     includeVisualDetails: false,
     skipBuildings: true,
-    roadSegments: project.precomputed?.roadSegments ?? collectRoadSegments(project, nodeMap),
+    roadSegments: collectRoadSegments(project, nodeMap),
     buildings: [],
     parkingLots: [],
     parkPads: [],

@@ -125,30 +125,34 @@ export class DamageAndCrimeResolver {
 
   /**
    * キル時のスコアポップアップおよび犯罪スコア記録。
-   * キル要因に応じたポイントとポップアップカテゴリをマップから解決し、警察有効時は犯罪スコアを加算する。
+   * 移譲された報酬スコアが正の場合にポップアップを出し、警察有効時は犯罪スコアを加算する。
    * ネストした三項演算子を排除し killPlayer の複雑度を下げるため切り出している。
    * @param victim 被害者プレイヤー
    * @param attackerId 攻撃者ID
    * @param cause キル要因
+   * @param rewardPoints 被害者から攻撃者へ移譲された報酬スコア
    */
-  private recordKillPopupAndCrime(victim: PlayerEntity, attackerId: string | null, cause: KillCause): void {
+  private recordKillPopupAndCrime(
+    victim: PlayerEntity,
+    attackerId: string | null,
+    cause: KillCause,
+    rewardPoints: number,
+  ): void {
     if (!attackerId || attackerId === victim.id || cause === KillCause.SUICIDE_OR_COP) return;
 
-    const rewardByCause: Partial<
-      Record<KillCause, { pts: number; category: 'kill_ram' | 'kill_bomb' | 'kill_weapon' }>
-    > = {
-      [KillCause.VEHICLE_RAM]: { pts: 1000, category: 'kill_ram' },
-      [KillCause.CAR_BOMB]: { pts: 3000, category: 'kill_bomb' },
-    };
-    const reward = rewardByCause[cause] ?? { pts: 2000, category: 'kill_weapon' };
-
-    this.world.recentScorePopups.push({
-      x: victim.x,
-      y: victim.y,
-      z: victim.z + 1.0,
-      amount: reward.pts,
-      category: reward.category,
-    });
+    if (rewardPoints > 0) {
+      const categoryByCause: Partial<Record<KillCause, 'kill_ram' | 'kill_bomb' | 'kill_weapon'>> = {
+        [KillCause.VEHICLE_RAM]: 'kill_ram',
+        [KillCause.CAR_BOMB]: 'kill_bomb',
+      };
+      this.world.recentScorePopups.push({
+        x: victim.x,
+        y: victim.y,
+        z: victim.z + 1.0,
+        amount: rewardPoints,
+        category: categoryByCause[cause] ?? 'kill_weapon',
+      });
+    }
     if (this.world.rules.config.copsEnabled) {
       this.addCrimeScore(attackerId, 50);
     }
@@ -185,7 +189,7 @@ export class DamageAndCrimeResolver {
       victim.vehicleId = null;
     }
     this.clearWantedLevel(victim.id);
-    this.world.rules.recordKill(attackerId, victim.id, cause, detail);
+    const rewardPoints = this.world.rules.recordKill(attackerId, victim.id, cause, detail);
     this.world.recentKills.push({ attackerId, victimId: victim.id, x: victim.x, y: victim.y });
 
     const attackerName = this.resolveAttackerName(attackerId, victim.id, cause, detail);
@@ -201,7 +205,7 @@ export class DamageAndCrimeResolver {
       text: message,
     });
 
-    this.recordKillPopupAndCrime(victim, attackerId, cause);
+    this.recordKillPopupAndCrime(victim, attackerId, cause, rewardPoints);
   }
 
   /**

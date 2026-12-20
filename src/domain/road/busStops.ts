@@ -66,6 +66,8 @@ export const BUS_STOP_END_MARGIN = 22;
 export const BUS_STOP_STAGGER = 60;
 /** 標識柱を設置する最小歩道幅 [m] */
 export const BUS_STOP_MIN_SIDEWALK = 1.5;
+/** バス停区画＋テーパー区間で許容する最大の接線角変化 [rad]（約 8°） */
+export const BUS_STOP_MAX_CURVE_RAD = (8 * Math.PI) / 180;
 
 /** バス停の配置 1 件（エッジ中心線の弧長座標） */
 export interface BusStopEdgeSlot {
@@ -123,12 +125,50 @@ function slotDirs(onewayDirection: 'forward' | 'backward' | undefined): Array<1 
 }
 
 /**
+ * バス停区画＋テーパー区間が直線（許容曲率以内）かどうか判定する
+ * @param centerline 中心線ポリライン
+ * @param dir 進行方向（1 / -1）
+ * @param zoneCenterS 区画本体中心の弧長 [m]
+ * @param length 中心線長 [m]
+ * @returns カーブが閾値以内なら true
+ */
+function isBusStopSpanStraight(
+  centerline: Vec2[] | undefined,
+  dir: 1 | -1,
+  zoneCenterS: number,
+  length: number,
+): boolean {
+  if (!centerline || centerline.length < 3) return true;
+  const bayHalfLen = BUS_STOP_BAY_LENGTH * 0.5;
+  const backLen = dir === 1 ? bayHalfLen + BUS_STOP_TAPER_LENGTH : bayHalfLen;
+  const frontLen = dir === 1 ? bayHalfLen : bayHalfLen + BUS_STOP_TAPER_LENGTH;
+  const sStart = Math.max(0, zoneCenterS - backLen);
+  const sEnd = Math.min(length, zoneCenterS + frontLen);
+  const ref = pointAtDistance(centerline, sStart).tangent;
+  const steps = 6;
+  let totalTurn = 0;
+  let prev = ref;
+  for (let i = 1; i <= steps; i++) {
+    const s = sStart + ((sEnd - sStart) * i) / steps;
+    const cur = pointAtDistance(centerline, s).tangent;
+    const dotFromRef = Math.max(-1, Math.min(1, ref[0] * cur[0] + ref[1] * cur[1]));
+    if (Math.acos(dotFromRef) > BUS_STOP_MAX_CURVE_RAD) return false;
+    const dotStep = Math.max(-1, Math.min(1, prev[0] * cur[0] + prev[1] * cur[1]));
+    totalTurn += Math.acos(dotStep);
+    if (totalTurn > BUS_STOP_MAX_CURVE_RAD) return false;
+    prev = cur;
+  }
+  return true;
+}
+
+/**
  * 1 つの進行方向側のバス停スロットを配列へ追加する
  * @param edgeId エッジID
  * @param dir 進行方向（1 / -1）
  * @param halfW 車道半幅 [m]
  * @param length 中心線長 [m]
  * @param sidewalkWidth 対象側の歩道幅 [m]
+ * @param centerline 中心線ポリライン（カーブ判定用、省略可）
  * @param out 出力先配列
  */
 function pushDirBusStopSlots(
@@ -137,6 +177,7 @@ function pushDirBusStopSlots(
   halfW: number,
   length: number,
   sidewalkWidth: number,
+  centerline: Vec2[] | undefined,
   out: BusStopEdgeSlot[],
 ): void {
   if (sidewalkWidth < BUS_STOP_MIN_SIDEWALK) return;
@@ -150,6 +191,7 @@ function pushDirBusStopSlots(
   const bayCenterOffset = -dir * (halfW - BUS_STOP_BAY_WIDTH * 0.5);
 
   for (let s = minS + offset; s <= maxS + 1e-6; s += BUS_STOP_SPACING) {
+    if (!isBusStopSpanStraight(centerline, dir, s, length)) continue;
     out.push({
       edgeId,
       dir,
@@ -170,6 +212,7 @@ function pushDirBusStopSlots(
  * @param ground 地上の道路か
  * @param onewayDirection 一方通行の向き（省略時は双方向）
  * @param sidewalkWidths [左（正のオフセット側）, 右（負のオフセット側）] の歩道幅 [m]
+ * @param centerline 中心線ポリライン（指定時はカーブ上のバス停を除外）
  * @returns 配置スロットの配列
  */
 export function planEdgeBusStopSlots(
@@ -179,6 +222,7 @@ export function planEdgeBusStopSlots(
   ground: boolean,
   onewayDirection: 'forward' | 'backward' | undefined,
   sidewalkWidths: readonly [number, number],
+  centerline?: Vec2[],
 ): BusStopEdgeSlot[] {
   if (!ground || !isFourLaneRoadProfile(profile)) return [];
   const halfW = roadHalfWidth(profile);
@@ -187,7 +231,7 @@ export function planEdgeBusStopSlots(
   for (const dir of slotDirs(onewayDirection)) {
     // 進行方向 dir=1 の左側通行車線は offset < 0（sidewalkWidths[1]側）、dir=-1 は offset > 0（sidewalkWidths[0]側）
     const sidewalkWidth = dir === 1 ? sidewalkWidths[1] : sidewalkWidths[0];
-    pushDirBusStopSlots(edgeId, dir, halfW, length, sidewalkWidth, out);
+    pushDirBusStopSlots(edgeId, dir, halfW, length, sidewalkWidth, centerline, out);
   }
   return out;
 }
@@ -207,10 +251,15 @@ export function planBusStops(project: MapProject, groundAt: (x: number, y: numbe
     const base = layout.edges.get(edge.id)?.base;
     if (!base || base.length < 2) continue;
     const len = polylineLength(base);
-    const slots = planEdgeBusStopSlots(edge.id, edge.roadProfile, len, true, edge.onewayDirection, [
-      SIDEWALK_WIDTH_METERS[edge.sidewalkLeft],
-      SIDEWALK_WIDTH_METERS[edge.sidewalkRight],
-    ]);
+    const slots = planEdgeBusStopSlots(
+      edge.id,
+      edge.roadProfile,
+      len,
+      true,
+      edge.onewayDirection,
+      [SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_WIDTH_METERS[edge.sidewalkRight]],
+      base,
+    );
     for (const slot of slots) {
       const { point, tangent } = pointAtDistance(base, slot.poleS);
       // roadMarkings と同じ法線 n = (-ty, tx)

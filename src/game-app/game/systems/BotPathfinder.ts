@@ -33,6 +33,8 @@ export interface PathfinderOptions {
   currentZ?: number;
   excludeVehicleId?: string | null;
   preferRoad?: boolean;
+  /** 探索範囲と目標座標を収めるプレイ可能境界（省略時はマップ全体。§16-3） */
+  playableBounds?: { minX: number; maxX: number; minY: number; maxY: number } | null;
 }
 
 interface GridBounds {
@@ -254,30 +256,35 @@ export class BotPathfinder {
    * @returns 目標までのウェイポイント配列（到達不能時は空配列）
    */
   findPath(startX: number, startY: number, goalX: number, goalY: number, options: PathfinderOptions): PathPoint[] {
-    const bounds = this.computeGridBounds(startX, startY, goalX, goalY);
+    const pb = options.playableBounds;
+    const effGoalX = pb ? Math.max(pb.minX, Math.min(pb.maxX, goalX)) : goalX;
+    const effGoalY = pb ? Math.max(pb.minY, Math.min(pb.maxY, goalY)) : goalY;
+    const bounds = this.computeGridBounds(startX, startY, effGoalX, effGoalY, pb);
     const vehicles = this.collectNearbyVehicles(bounds, options.excludeVehicleId);
 
     if (
       !options.preferRoad &&
-      this.hasLineOfSightFast(startX, startY, goalX, goalY, options.clearanceRadius, vehicles, options.currentZ)
+      this.hasLineOfSightFast(startX, startY, effGoalX, effGoalY, options.clearanceRadius, vehicles, options.currentZ)
     ) {
-      return [{ x: goalX, y: goalY }];
+      return [{ x: effGoalX, y: effGoalY }];
     }
 
     const startCx = this.worldToCell(startX);
     const startCy = this.worldToCell(startY);
-    const goalCx = this.worldToCell(goalX);
-    const goalCy = this.worldToCell(goalY);
+    const goalCx = this.worldToCell(effGoalX);
+    const goalCy = this.worldToCell(effGoalY);
     const rawPath = this.runAStar(bounds, startCx, startCy, goalCx, goalCy, options, vehicles);
     if (rawPath.length === 0) return [];
 
     // ゴールセルに到達できた場合のみ最終点を正確なゴール座標に補正する
     const lastPt = rawPath[rawPath.length - 1];
-    if (Math.hypot(goalX - lastPt.x, goalY - lastPt.y) <= PATHFIND_CELL_SIZE * 1.5) {
-      rawPath[rawPath.length - 1] = { x: goalX, y: goalY };
+    if (Math.hypot(effGoalX - lastPt.x, effGoalY - lastPt.y) <= PATHFIND_CELL_SIZE * 1.5) {
+      rawPath[rawPath.length - 1] = { x: effGoalX, y: effGoalY };
     }
     const pruned = this.pruneCollinearPoints(startX, startY, rawPath);
-    if (options.preferRoad) return pruned;
+    if (options.preferRoad) {
+      return this.smoothPath(startX, startY, pruned, options.clearanceRadius, vehicles, options.currentZ, true);
+    }
     return this.smoothPath(startX, startY, pruned, options.clearanceRadius, vehicles, options.currentZ);
   }
 
@@ -314,6 +321,7 @@ export class BotPathfinder {
    * @param clearanceRadius 衝突余裕半径
    * @param vehicles 事前計算済み車両プロキシ配列
    * @param initialZ 始点のZ高度（省略時は地面高度）
+   * @param requireRoad 道路タイル上のみを見通し線として許可するか
    * @returns 見通し線が通る場合は true
    */
   private hasLineOfSightFast(
@@ -324,6 +332,7 @@ export class BotPathfinder {
     clearanceRadius: number,
     vehicles: VehicleObstacleProxy[],
     initialZ?: number,
+    requireRoad = false,
   ): boolean {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -336,6 +345,9 @@ export class BotPathfinder {
       const t = i / steps;
       const wx = x1 + dx * t;
       const wy = y1 + dy * t;
+      if (requireRoad && this.world.getTileAtWorld(wx, wy) !== TileType.ROAD) {
+        return false;
+      }
       if (this.isWorldPosBlockedFast(wx, wy, clearanceRadius, vehicles, prevZ)) {
         return false;
       }
@@ -382,14 +394,29 @@ export class BotPathfinder {
    * @param startY 開始Y座標
    * @param goalX 目標X座標
    * @param goalY 目標Y座標
+   * @param playableBounds 探索範囲を制限するプレイ可能境界（省略時はマップ全体）
    * @returns クランプされたグリッド境界
    */
-  private computeGridBounds(startX: number, startY: number, goalX: number, goalY: number): GridBounds {
+  private computeGridBounds(
+    startX: number,
+    startY: number,
+    goalX: number,
+    goalY: number,
+    playableBounds?: { minX: number; maxX: number; minY: number; maxY: number } | null,
+  ): GridBounds {
     const map = this.world.map;
-    const maxCellX = Math.floor((map.width * map.tileSize) / PATHFIND_CELL_SIZE) - 1;
-    const maxCellY = Math.floor((map.height * map.tileSize) / PATHFIND_CELL_SIZE) - 1;
-    const minCx = Math.max(0, this.worldToCell(Math.min(startX, goalX) - PATHFIND_MARGIN_METERS));
-    const minCy = Math.max(0, this.worldToCell(Math.min(startY, goalY) - PATHFIND_MARGIN_METERS));
+    const minLimitX = playableBounds ? Math.max(0, Math.ceil(playableBounds.minX / PATHFIND_CELL_SIZE)) : 0;
+    const minLimitY = playableBounds ? Math.max(0, Math.ceil(playableBounds.minY / PATHFIND_CELL_SIZE)) : 0;
+    const maxMapX = Math.floor((map.width * map.tileSize) / PATHFIND_CELL_SIZE) - 1;
+    const maxMapY = Math.floor((map.height * map.tileSize) / PATHFIND_CELL_SIZE) - 1;
+    const maxCellX = playableBounds
+      ? Math.min(maxMapX, Math.floor((playableBounds.maxX - PATHFIND_CELL_SIZE * 0.5) / PATHFIND_CELL_SIZE))
+      : maxMapX;
+    const maxCellY = playableBounds
+      ? Math.min(maxMapY, Math.floor((playableBounds.maxY - PATHFIND_CELL_SIZE * 0.5) / PATHFIND_CELL_SIZE))
+      : maxMapY;
+    const minCx = Math.max(minLimitX, this.worldToCell(Math.min(startX, goalX) - PATHFIND_MARGIN_METERS));
+    const minCy = Math.max(minLimitY, this.worldToCell(Math.min(startY, goalY) - PATHFIND_MARGIN_METERS));
     const maxCx = Math.min(maxCellX, this.worldToCell(Math.max(startX, goalX) + PATHFIND_MARGIN_METERS));
     const maxCy = Math.min(maxCellY, this.worldToCell(Math.max(startY, goalY) + PATHFIND_MARGIN_METERS));
     return {
@@ -844,6 +871,7 @@ export class BotPathfinder {
    * @param cursor 現在の開始インデックス
    * @param clearanceRadius 衝突余裕半径
    * @param vehicles 周辺車両プロキシリスト
+   * @param requireRoad 道路タイル上のみを見通し線として許可するか
    * @returns 見通し線が通る最遠インデックス
    */
   private findFurthestVisibleIndex(
@@ -854,6 +882,7 @@ export class BotPathfinder {
     cursor: number,
     clearanceRadius: number,
     vehicles: VehicleObstacleProxy[],
+    requireRoad = false,
   ): number {
     const lastIdx = rawPath.length - 1;
     if (lastIdx <= cursor) return cursor;
@@ -866,6 +895,7 @@ export class BotPathfinder {
         clearanceRadius,
         vehicles,
         anchorZ,
+        requireRoad,
       )
     ) {
       return lastIdx;
@@ -877,7 +907,16 @@ export class BotPathfinder {
     for (let candidates = hi - lo + 1; candidates > 0 && lo <= hi; candidates = Math.floor(candidates / 2)) {
       const mid = (lo + hi) >> 1;
       if (
-        this.hasLineOfSightFast(anchorX, anchorY, rawPath[mid].x, rawPath[mid].y, clearanceRadius, vehicles, anchorZ)
+        this.hasLineOfSightFast(
+          anchorX,
+          anchorY,
+          rawPath[mid].x,
+          rawPath[mid].y,
+          clearanceRadius,
+          vehicles,
+          anchorZ,
+          requireRoad,
+        )
       ) {
         furthest = mid;
         lo = mid + 1;
@@ -896,6 +935,7 @@ export class BotPathfinder {
    * @param clearanceRadius 衝突余裕半径
    * @param vehicles 周辺車両プロキシリスト
    * @param initialZ 開始点のZ高度
+   * @param requireRoad 道路タイル上のみを見通し線として許可するか
    * @returns スムージングされたウェイポイント配列
    */
   private smoothPath(
@@ -905,6 +945,7 @@ export class BotPathfinder {
     clearanceRadius: number,
     vehicles: VehicleObstacleProxy[],
     initialZ?: number,
+    requireRoad = false,
   ): PathPoint[] {
     if (rawPath.length <= 1) return rawPath;
     const smoothed: PathPoint[] = [];
@@ -922,6 +963,7 @@ export class BotPathfinder {
         cursor,
         clearanceRadius,
         vehicles,
+        requireRoad,
       );
       const chosen = rawPath[furthest];
       smoothed.push(chosen);

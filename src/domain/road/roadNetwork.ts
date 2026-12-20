@@ -1656,6 +1656,7 @@ function buildEdgeMarkings(
     true,
     edge.onewayDirection,
     sidewalkWidths,
+    pts,
   );
   if (busStopSlots.length > 0) {
     // 信号アリのひし形標示とバス停が重複する場合はバス停を優先してひし形を除外する

@@ -170,8 +170,6 @@ export class VehicleDriveController {
       this.world.addCrimeScore(p.id, WANTED_LEVELS[0].crimeScoreThreshold);
     }
 
-    this.world.rules.addActionPoints(p.id, 50);
-    this.world.recentScorePopups.push({ x: best.x, y: best.y, z: best.z + 0.8, amount: 50, category: 'carjack' });
     this.world.recentHudNotices.push({
       playerId: p.id,
       kind: 'vehicle',

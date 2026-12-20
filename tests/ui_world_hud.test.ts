@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
 import { WorldState } from '../src/game-app/game/WorldState';
@@ -13,7 +13,7 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
     const s1000 = getScorePopupStyle(1000, 'kill_ram');
     const s300 = getScorePopupStyle(300, 'vehicle_destroy');
     const s100 = getScorePopupStyle(100, 'vehicle_hit');
-    const s50 = getScorePopupStyle(50, 'carjack');
+    const s50 = getScorePopupStyle(50, 'mission_complete');
     const s1 = getScorePopupStyle(1, 'minor_hit');
 
     expect(s2000.topColor).not.toBe(s1000.topColor);
@@ -119,9 +119,12 @@ describe('WorldState & WebRTC UI 同期仕様', () => {
     p1.invulnTimer = 0;
     p2.invulnTimer = 0;
 
-    // 敵キルで +1 とスコアポップアップ (2000)
+    // 敵キルで +1 とスコアポップアップ (相手の点数の半分: 4000 -> 2000 移譲)
+    p2.score = 4000;
     world.damagePlayer('p2', 200, 'p1', KillCause.WEAPON);
     expect(p1.kills).toBe(1);
+    expect(p1.score).toBe(2000);
+    expect(p2.score).toBe(2000);
     expect(world.recentScorePopups.some((e) => e.amount === 2000)).toBe(true);
 
     // バフ・アーマーを付与した状態で自爆死亡

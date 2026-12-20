@@ -229,7 +229,7 @@ export type ScorePopupCategory =
   | 'kill_bomb'
   | 'vehicle_destroy'
   | 'vehicle_hit'
-  | 'carjack'
+  | 'mission_complete'
   | 'minor_hit';
 
 export interface ScorePopupEvent {

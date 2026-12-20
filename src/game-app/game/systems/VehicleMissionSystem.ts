@@ -1764,7 +1764,7 @@ export class VehicleMissionSystem {
       y: mission.destY,
       z: mission.destZ + 1.2,
       amount: reward,
-      category: 'vehicle_destroy',
+      category: 'mission_complete',
     });
     this.pushNotice(playerId, 'pickup', `${label} +$${reward.toLocaleString()}`);
     this.recentEvents.push({

@@ -104,7 +104,8 @@ describe('parkingLots', () => {
   });
 
   it('replaces some non-high-rise buildings in buildProceduralEnvironment without emitting building collisions', () => {
-    const project = readTestMapProject('shibuya');
+    const base = readTestMapProject('shibuya');
+    const project = { ...base, spec: { ...base.spec, seed: 1 } };
     const env = buildProceduralEnvironment(project, { includeVisualDetails: true });
     expect(env.parkingLots.length).toBeGreaterThan(0);
     // 高層ビルは残っており、パーキングは建物の総数より少ない（低確率）
@@ -235,7 +236,8 @@ describe('parkingLots', () => {
   });
 
   it('spawns 0 to 2 unoccupied parked vehicles per parking lot deterministically', () => {
-    const project = readTestMapProject('shibuya');
+    const base = readTestMapProject('shibuya');
+    const project = { ...base, spec: { ...base.spec, seed: 1 } };
     const lots = getProjectParkingLots(project);
     expect(lots.length).toBeGreaterThan(0);
 
