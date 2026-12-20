@@ -54,13 +54,13 @@ function formatBuffItemHtml(b: { color: string; label: string; symbol: string; v
  * 試合中 HUD（ランキング・タイマー・通知・チャット・ホットバー・自機ステータス）とプレイヤーポインター矢印の更新を担当する。
  */
 export class MatchHudUpdater {
-  private lastHotbarSignature = '';
-  private lastTimerHtml = '';
-  private lastRanksHtml = '';
-  private lastCenterHtml = '';
-  private lastWastedHtml = '';
-  private lastChatHtml = '';
-  private lastSelfHtml = '';
+  private lastHotbarSignature: string | undefined;
+  private lastTimerHtml: string | undefined;
+  private lastRanksHtml: string | undefined;
+  private lastCenterHtml: string | undefined;
+  private lastWastedHtml: string | undefined;
+  private lastChatHtml: string | undefined;
+  private lastSelfHtml: string | undefined;
   readonly radarPlayersBuf: PlayerEntity[] = [];
   readonly nameTagInputsBuf: Parameters<typeof computeNameTags>[1] = [];
   private readonly nameTagPool: Parameters<typeof computeNameTags>[1] = [];
@@ -73,24 +73,24 @@ export class MatchHudUpdater {
    * ホットバー署名キャッシュをクリアして次回更新で再描画させる。
    */
   resetHotbarSignature(): void {
-    this.lastHotbarSignature = '';
+    this.lastHotbarSignature = undefined;
   }
 
   /**
-   * 全 HUD キャッシュ文字列をリセットする。
+   * 全 HUD の描画キャッシュを無効化し、次回更新では空の表示も DOM に反映する。
    */
   resetAllSignatures(): void {
-    this.lastHotbarSignature = '';
-    this.lastTimerHtml = '';
-    this.lastRanksHtml = '';
-    this.lastCenterHtml = '';
-    this.lastWastedHtml = '';
-    this.lastChatHtml = '';
-    this.lastSelfHtml = '';
+    this.resetHotbarSignature();
+    this.lastTimerHtml = undefined;
+    this.lastRanksHtml = undefined;
+    this.lastCenterHtml = undefined;
+    this.lastWastedHtml = undefined;
+    this.lastChatHtml = undefined;
+    this.lastSelfHtml = undefined;
   }
 
   /**
-   * 試合中 HUD 全体を更新する。
+   * 試合中 HUD 全体を更新し、描画済みの内容と一致する DOM 領域は書き換えない。
    * @param hudLayer HUD ルート DOM 要素
    * @param world ワールド状態
    * @param focusPlayer フォーカス対象プレイヤー
@@ -138,7 +138,7 @@ export class MatchHudUpdater {
       }
     } else if (hotbarEl) {
       hotbarEl.innerHTML = '';
-      this.lastHotbarSignature = '';
+      this.resetHotbarSignature();
     }
   }
 
