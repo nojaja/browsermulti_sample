@@ -6,7 +6,7 @@ import {
   FIREFIGHTER_SCENE_STAY_SEC,
   PARAMEDIC_REVIVE_INTERVAL_SEC,
 } from '../../config/npcConfig';
-import { VEHICLES, type WeaponId } from '../../constants';
+import { type WeaponId } from '../../constants';
 import { TransitVehicle } from '../../VehicleActor';
 import type {
   INpcVehicleManager as NpcVehicleManager,
@@ -37,6 +37,10 @@ const NPC_TAXI_STOP_INTERVAL_SEC = 16.0;
 const NPC_TAXI_STOP_DWELL_SEC = 2.2;
 /** バス最大乗客数（NPC簡易運用） */
 const NPC_BUS_MAX_PASSENGERS = 12;
+/** 救急車が現場へ到達できない場合に強制展開へ切り替えるタイムアウト（秒） */
+const AMBULANCE_RESPONSE_TIMEOUT_SEC = 25.0;
+/** 緊急車両が撤収開始後に視界外でデスポーン可能になる経過時間（秒） */
+const EMERGENCY_LEAVING_TIMEOUT_SEC = 15.0;
 
 /**
  * NPC車両のAI走行ステート・車線ナビゲーション・緊急車両展開・特殊車両ギミックを担当するクラス
@@ -44,6 +48,10 @@ const NPC_BUS_MAX_PASSENGERS = 12;
 export class TrafficDriving {
   /** NPCバス・タクシーごとの乗降再停車クールダウン（秒） */
   private readonly npcTransitCooldowns = new Map<string, number>();
+  /** 救急車ごとの現場出動経過タイマー（秒） */
+  private readonly ambulanceResponseTimers = new WeakMap<VehicleActor, number>();
+  /** 緊急車両ごとの撤収経過タイマー（秒） */
+  private readonly leavingSceneTimers = new WeakMap<VehicleActor, number>();
   /**
    * AI運転制御を初期化する
    * @param world - ワールド状態
@@ -245,6 +253,24 @@ export class TrafficDriving {
   }
 
   /**
+   * 撤収中の緊急車両がマップ端・離脱距離・視界外タイムアウトによりデスポーンすべきか判定する
+   * @param v - 緊急車両
+   * @param minDist - 最寄り生存プレイヤーまでの距離
+   * @param dt - 経過時間（秒）
+   * @returns デスポーンすべきなら true
+   */
+  private shouldDespawnLeavingVehicle(v: VehicleActor, minDist: number, dt: number): boolean {
+    const mapMaxX = this.world.map.width * this.world.map.tileSize;
+    const mapMaxY = this.world.map.height * this.world.map.tileSize;
+    const nearMapEdge = v.x < 4 || v.y < 4 || v.x > mapMaxX - 4 || v.y > mapMaxY - 4;
+    const leaveElapsed = (this.leavingSceneTimers.get(v) ?? 0) + dt;
+    this.leavingSceneTimers.set(v, leaveElapsed);
+    const timedOutOffscreen =
+      leaveElapsed >= EMERGENCY_LEAVING_TIMEOUT_SEC && this.world.isOutsideAllPlayersVisibility(v.x, v.y);
+    return minDist > EMERGENCY_OFFSCREEN_DESPAWN_DIST || nearMapEdge || timedOutOffscreen;
+  }
+
+  /**
    * 現場対応を完了して撤収中の緊急車両を更新する
    * 概要: 生存プレイヤーから離れる方向へ走行し、十分遠ざかるかマップ端でデスポーンする
    * 理由: 撤収ループと移動処理を分離し複雑度を下げるため
@@ -270,21 +296,46 @@ export class TrafficDriving {
       this.world.vehicles.delete(v.id);
       return;
     }
-    const minDist = Math.sqrt(minDistSq);
-
-    const mapMaxX = this.world.map.width * this.world.map.tileSize;
-    const mapMaxY = this.world.map.height * this.world.map.tileSize;
-    const nearMapEdge = v.x < 4 || v.y < 4 || v.x > mapMaxX - 4 || v.y > mapMaxY - 4;
-    if (minDist > EMERGENCY_OFFSCREEN_DESPAWN_DIST || nearMapEdge) {
+    if (this.shouldDespawnLeavingVehicle(v, Math.sqrt(minDistSq), dt)) {
+      this.leavingSceneTimers.delete(v);
       this.world.vehicles.delete(v.id);
       return;
     }
+    this.steerLeavingSceneVehicle(v, nearestPlayer, dt);
+  }
 
+  /**
+   * 撤収中の緊急車両を前方回避・車線優先で離脱走行させる
+   * @param v - 緊急車両
+   * @param nearestPlayer - 最寄りの生存プレイヤー
+   * @param dt - 経過時間（秒）
+   */
+  private steerLeavingSceneVehicle(v: VehicleActor, nearestPlayer: PlayerEntity, dt: number): void {
+    if (v.category === 'ambulance' && this.avoidance.hasActorAhead(v)) {
+      applyBrakingStop(v, dt);
+      return;
+    }
+    const leaveSpeed = getEffectiveMaxSpeed(v) * 0.85;
+    if (this.world.laneNetwork && v.aiDriver && !v.aiDriver.aggression && this.laneDriver.drive(v, leaveSpeed, dt)) {
+      return;
+    }
     const awayAngle = Math.atan2(v.y - nearestPlayer.y, v.x - nearestPlayer.x);
-    const leaveSpeed = VEHICLES[v.category].maxSpeed * 0.85;
     if (!this.avoidance.tryObstacleAvoidance(v, dt, leaveSpeed, null, false)) {
       steerTowards(v, awayAngle, leaveSpeed, dt);
     }
+  }
+
+  /**
+   * 救急車の現場出動経過時間を進め、タイムアウト超過か判定する
+   * @param v - 緊急車両
+   * @param dt - 経過時間（秒）
+   * @returns タイムアウト超過なら true
+   */
+  private tickAmbulanceResponseTimeout(v: VehicleActor, dt: number): boolean {
+    if (v.category !== 'ambulance') return false;
+    const elapsed = (this.ambulanceResponseTimers.get(v) ?? 0) + dt;
+    this.ambulanceResponseTimers.set(v, elapsed);
+    return elapsed >= AMBULANCE_RESPONSE_TIMEOUT_SEC;
   }
 
   /**
@@ -300,12 +351,12 @@ export class TrafficDriving {
     if (!ai) return false;
     const distToTarget = Math.hypot((ai.targetX ?? v.x) - v.x, (ai.targetY ?? v.y) - v.y);
     const stopDist = v.category === 'ambulance' ? AMBULANCE_STOP_DISTANCE : 5.5;
-    let shouldDeployHere = distToTarget < stopDist || ai.crewDeployed;
+    let shouldDeployHere = distToTarget < stopDist || ai.crewDeployed || this.tickAmbulanceResponseTimeout(v, dt);
 
     if (!shouldDeployHere && v.category === 'ambulance') {
       const approachResult = this.handleAmbulanceSlowApproach(v, distToTarget, stopDist, dt);
       if (approachResult === 'slowing') return true;
-      if (approachResult === 'deploy') shouldDeployHere = true;
+      shouldDeployHere = approachResult === 'deploy';
     }
 
     if (!shouldDeployHere) return false;
@@ -325,6 +376,7 @@ export class TrafficDriving {
     v.vx *= Math.max(0, 1 - 12 * dt);
     v.vy *= Math.max(0, 1 - 12 * dt);
     if (!ai.crewDeployed) {
+      this.ambulanceResponseTimers.delete(v);
       ai.crewDeployed = true;
       this.deployEmergencyVehicleCrew(v);
       return;
@@ -334,7 +386,11 @@ export class TrafficDriving {
       (ped) => ped.alive && ped.sourceVehicleId === v.id && (ped.role === 'paramedic' || ped.role === 'firefighter'),
     );
     if (!hasDeployedCrew) {
+      this.ambulanceResponseTimers.delete(v);
+      this.leavingSceneTimers.set(v, 0);
       ai.state = 'leaving_scene';
+      ai.aggression = false;
+      ai.missionOrder = null;
       v.sirenActive = false;
       v.braking = false;
     }
@@ -405,6 +461,44 @@ export class TrafficDriving {
    * @param targetX - 現場目標X座標（任意）
    * @param targetY - 現場目標Y座標（任意）
    */
+  /**
+   * 緊急隊員を車両周囲の壁・建物と重ならない安全座標へ展開する位置を解決する
+   * @param v - 緊急車両
+   * @param preferredOffset - 優先する車両相対角度（ラジアン）
+   * @returns 安全な展開座標
+   */
+  private resolveSafeCrewSpawnPoint(v: VehicleActor, preferredOffset: number): { x: number; y: number } {
+    const offsets = [
+      preferredOffset,
+      -preferredOffset,
+      Math.PI,
+      0,
+      preferredOffset * 0.5,
+      -preferredOffset * 0.5,
+      Math.PI - preferredOffset * 0.5,
+      Math.PI + preferredOffset * 0.5,
+    ];
+    for (const radius of [2.0, 3.0]) {
+      for (const off of offsets) {
+        const x = v.x + Math.cos(v.angle + off) * radius;
+        const y = v.y + Math.sin(v.angle + off) * radius;
+        if (!this.world.isPointBlocked(x, y, 0.45, v.z)) {
+          return { x, y };
+        }
+      }
+    }
+    return { x: v.x + Math.cos(v.angle + preferredOffset) * 2.0, y: v.y + Math.sin(v.angle + preferredOffset) * 2.0 };
+  }
+
+  /**
+   * 緊急車両の左右側面から2名の緊急隊員歩行NPCをスポーンする
+   * @param v - 緊急車両
+   * @param role - 隊員ロール
+   * @param state - 初期AI状態
+   * @param timer - 初期タイマー値
+   * @param targetX - 現場目標X座標（任意）
+   * @param targetY - 現場目標Y座標（任意）
+   */
   private spawnEmergencyCrewPair(
     v: VehicleActor,
     role: 'paramedic' | 'firefighter',
@@ -415,8 +509,8 @@ export class TrafficDriving {
   ): void {
     v.doorTimer = Math.max(v.doorTimer, 0.4);
     for (const sideOffset of [Math.PI / 2, -Math.PI / 2]) {
-      const sideAngle = v.angle + sideOffset;
-      const ped = this.manager.spawnPedestrian(role, v.x + Math.cos(sideAngle) * 2.0, v.y + Math.sin(sideAngle) * 2.0);
+      const pos = this.resolveSafeCrewSpawnPoint(v, sideOffset);
+      const ped = this.manager.spawnPedestrian(role, pos.x, pos.y);
       ped.state = state;
       ped.timer = timer;
       ped.sourceVehicleId = v.id;
@@ -658,7 +752,7 @@ export class TrafficDriving {
     const maxSpd = getEffectiveMaxSpeed(v);
     const isActivePolice = Boolean(v.isPoliceNpc && v.policeTargetId);
 
-    if (!ai.aggression && !isActivePolice && this.avoidance.hasActorAhead(v)) {
+    if (((!ai.aggression && !isActivePolice) || v.category === 'ambulance') && this.avoidance.hasActorAhead(v)) {
       applyBrakingStop(v, dt);
       return;
     }
@@ -685,11 +779,16 @@ export class TrafficDriving {
    */
   private canDriveOnLane(v: VehicleActor): boolean {
     const ai = v.aiDriver;
-    if (!this.world.laneNetwork || !ai || ai.aggression || v.jammedAccelerator) return false;
+    if (!this.world.laneNetwork || !ai || v.jammedAccelerator) return false;
     if (v.isPoliceNpc && v.policeTargetId) return false;
-    if (ai.missionOrder || (ai.state !== 'patrol' && ai.state !== 'blocked_honking')) return false;
     if ((ai.roadAlignTimer ?? 0) > 0 || (ai.avoidanceMode ?? 'none') !== 'none') return false;
-    return (ai.laneFallbackTimer ?? 0) <= 0;
+    if ((ai.laneFallbackTimer ?? 0) > 0) return false;
+    if (v.category === 'ambulance' && ai.state === 'responding_emergency') {
+      const dist = Math.hypot((ai.targetX ?? v.x) - v.x, (ai.targetY ?? v.y) - v.y);
+      return dist > 18.0;
+    }
+    if (ai.aggression) return false;
+    return !ai.missionOrder && (ai.state === 'patrol' || ai.state === 'blocked_honking');
   }
 
   /**

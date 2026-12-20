@@ -769,6 +769,9 @@ export class TrafficSpawner {
     if (map.tiles[idx] !== TileType.SIDEWALK && map.tiles[idx] !== TileType.PARK) return null;
     const sx = (tx + 0.5) * map.tileSize;
     const sy = (ty + 0.5) * map.tileSize;
+    if (this.world.isPointBlocked(sx, sy, 0.45)) return null;
+    const surfaces = this.world.roadSurfaces;
+    if (surfaces && map.tiles[idx] === TileType.SIDEWALK && surfaces.isRoad(sx, sy)) return null;
     if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return null;
     return { tx, ty, sx, sy };
   }

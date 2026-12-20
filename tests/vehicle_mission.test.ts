@@ -384,7 +384,7 @@ describe('VehicleMissionSystem', () => {
     }
   });
 
-  it('Botは車両ミッションに縛られず、相手不在時は素手なら降車・武装なら待機する', () => {
+  it('Botは相手不在でも車両ミッションが有効なら降車せず目的地へ走行する', () => {
     const { port } = createTestMissionPort(55);
     const sys = new VehicleMissionSystem(port);
     const bot = new PlayerActor({ id: 'b1', name: 'BOT1', isBot: true, x: 30, y: 30, colorIndex: 1 });
@@ -396,6 +396,7 @@ describe('VehicleMissionSystem', () => {
     sys.onPlayerEnterVehicle(bot, sedan);
 
     const fakeWorld = {
+      map: port.map,
       players: port.players,
       vehicles: port.vehicles,
       pickups: [],
@@ -406,20 +407,30 @@ describe('VehicleMissionSystem', () => {
        * @returns false
        */
       isPointBlocked: () => false,
+      /**
+       * テスト用のタイル取得（常に道路）。
+       * @returns 道路タイル種別
+       */
+      getTileAtWorld: () => TileType.ROAD,
+      /**
+       * テスト用の地面高度（常に 0）。
+       * @returns 0
+       */
+      getGroundElevationAt: () => 0,
     } as unknown as ConstructorParameters<typeof BotAiController>[0];
     const ai = new BotAiController(fakeWorld);
 
-    // 相手不在の素手 Bot はミッションで直線強制走行せず降車する
-    const exitInput = ai.computeBotInput(bot, 0.05);
-    expect(exitInput.actions & InputAction.ENTER_EXIT).toBe(InputAction.ENTER_EXIT);
+    // 相手不在の素手 Bot でもミッションがある場合は降車せず目的地へ走行する
+    const unarmedDrive = ai.computeBotInput(bot, 0.05);
+    expect(unarmedDrive.actions & InputAction.ENTER_EXIT).toBe(0);
+    expect(unarmedDrive.moveY).toBeLessThan(0);
 
-    // 武装 Bot は相手不在ならその場で停車待機する
+    // 武装 Bot も同様にミッション目的地へ走行する
     bot.weapons.push({ id: 'pistol', ammo: 20 });
     bot.activeWeaponIndex = 1;
-    const waitInput = ai.computeBotInput(bot, 0.05);
-    expect(waitInput.moveX).toBe(0);
-    expect(waitInput.moveY).toBe(0);
-    expect(waitInput.actions & InputAction.ENTER_EXIT).toBe(0);
+    const armedDrive = ai.computeBotInput(bot, 0.05);
+    expect(armedDrive.actions & InputAction.ENTER_EXIT).toBe(0);
+    expect(armedDrive.moveY).toBeLessThan(0);
   });
 
   it('ADトラックは進行方向の道路上に目的地が設定され、通過すると報酬と次の目的地が出る', () => {

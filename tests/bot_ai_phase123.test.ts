@@ -361,7 +361,7 @@ describe('Phase 3: 射線厳密化・中距離ストレイフ・偏差射撃・�
     expect(input.actions & InputAction.FIRE).toBe(0);
   });
 
-  it('中距離(4m < dist <= 18m)で射撃中の武装 Bot は一直線突撃せず横移動(ストレイフ)成分を持つ', () => {
+  it('中距離で射撃中の武装 Bot は一直線突撃せず停止または後進しながら照準を合わせる', () => {
     const { world, ctrl } = makeHarness();
     const bot = addPlayer(world, 'bot', 0, 0, {
       weapons: [{ id: 'pistol', ammo: 20 }],
@@ -370,7 +370,8 @@ describe('Phase 3: 射線厳密化・中距離ストレイフ・偏差射撃・�
     addPlayer(world, 'enemy', 12, 0);
     const input = ctrl.computeBotInput(bot, 1 / 60);
     expect(input.actions & InputAction.FIRE).toBe(InputAction.FIRE);
-    expect(Math.abs(input.moveY)).toBeGreaterThan(0.2);
+    expect(input.moveX).toBeLessThanOrEqual(0);
+    expect(Math.cos(input.aimAngle - 0)).toBeGreaterThan(0.95);
   });
 
   it('移動中の敵に対しては弾速に応じた偏差射撃(リード照準)を行う', () => {

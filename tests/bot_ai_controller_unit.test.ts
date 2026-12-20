@@ -283,13 +283,13 @@ describe('BotAiController 単体仕様: 車両運転入力', () => {
     expect(input.moveX).toBe(1);
   });
 
-  it('乗車中に対戦相手がいなければ、素手なら降車し武装なら停止待機する', () => {
+  it('乗車中に対戦相手がいなくても自律走行（ローミング／ミッション）を継続する', () => {
     const h = createHarness();
     addVehicle(h, 'car', 0, 0, { driverId: 'bot' } as Partial<VehicleActor>);
     const bot = addPlayer(h, 'bot', 0, 0, { vehicleId: 'car' } as Partial<PlayerEntity>);
-    const unarmed = h.ctrl.computeBotInput(bot, 1 / 60);
-    expect(unarmed.actions).toBe(InputAction.ENTER_EXIT);
-    expect(unarmed.moveY).toBe(0);
+    const input = h.ctrl.computeBotInput(bot, 1 / 60);
+    expect(input.actions & InputAction.ENTER_EXIT).toBe(0);
+    expect(input.moveY).toBeLessThan(0);
   });
 });
 
@@ -646,11 +646,13 @@ describe('BotAiController 単体仕様: 素手 BOT', () => {
 });
 
 describe('BotAiController 単体仕様: 武装 BOT の射撃判断', () => {
-  it('対戦相手がいなければ停止待機する', () => {
+  it('対戦相手がいなければ停止せず自律行動（巡回）を行う', () => {
     const h = createHarness();
     const { bot } = armedDuel(h, 10, 0);
     h.world.players.delete('target');
-    expect(h.ctrl.computeBotInput(bot)).toEqual({ seq: 0, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    const input = h.ctrl.computeBotInput(bot);
+    expect(Math.hypot(input.moveX, input.moveY)).toBeGreaterThan(0.1);
+    expect(fires(input)).toBe(false);
   });
 
   it('射線が通っていれば射程 min(22, 武器射程) 以内で射撃する', () => {
@@ -694,10 +696,10 @@ describe('BotAiController 単体仕様: 武装 BOT の射撃判断', () => {
     expect(h.ctrl.computeBotInput(bot).aimAngle).toBeCloseTo(Math.PI / 2, 9);
   });
 
-  it('経路が迂回している（射線なし）場合は 6m 以内でのみ射撃する', () => {
+  it('経路が迂回していても射線が通っていれば 10m 以内は射撃する', () => {
     const cases = [
-      { target: [10, 0], path: [{ x: 5, y: 8 }], expected: false },
-      { target: [10, 0], path: [{ x: 10, y: 0.5 }], expected: false },
+      { target: [10, 0], path: [{ x: 5, y: 8 }], expected: true },
+      { target: [11, 0], path: [{ x: 11, y: 0.5 }], expected: false },
       { target: [5, 0], path: [{ x: 3, y: 4 }], expected: true },
       { target: [6, 0], path: [{ x: 3, y: 4 }], expected: true },
     ];
@@ -772,7 +774,7 @@ describe('BotAiController 単体仕様: 武器選択と状態リセット', () =
     addPlayer(h2, 'threat', 5, 0);
     const armed = h2.ctrl.computeBotInput(bot2);
     expect(fires(armed)).toBe(true);
-    expect(armed.moveX).toBeCloseTo(1, 9);
+    expect(armed.moveX).toBeCloseTo(-1, 9);
   });
 
   it('降車クールダウンがない BOT には状態を作らず、徒歩になると車両スタック状態を破棄する', () => {
@@ -863,7 +865,7 @@ describe('BotAiController 単体仕様: 武装移動入力の組み立て', () =
     expect(walk.actions).toBe(InputAction.SPRINT);
     const shoot = h.internals.buildArmedMoveInput(bot, 10, 0, 5, 5, 0.2, true, 1 / 60);
     expect(shoot.aimAngle).toBeCloseTo(0.2, 12);
-    expect(shoot.actions).toBe(InputAction.FIRE);
+    expect(shoot.actions & InputAction.FIRE).toBe(InputAction.FIRE);
   });
 
   it('既定の dt は 1/60 秒で、一度の呼び出しでは停滞脱出しない', () => {

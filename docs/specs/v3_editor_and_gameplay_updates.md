@@ -130,3 +130,21 @@
 3. **ロケットランチャー初回発射・初回爆発ラグの解消**
    - `RocketTrailVfx` の `PointLight` をスロットの `visible` 切替配下から分離して常時アクティブ（未使用時 `intensity = 0`）な固定数プールとし、初回発射時の `NUM_POINT_LIGHTS` 変化による全マテリアルシェーダー再コンパイルを防止する。
    - `ExplosionVfxManager` にシェーダー・ジオメトリの事前ウォームアップ（`warmUp`）を追加し、`warmUpSceneShaders()` 実行時に爆発 VFX の GLSL シェーダーを事前コンパイルして初回着弾時のコンパイルラグを解消する。
+
+## 10. 2026-12-20 追加改修（Bot・救急車・歩行者NPC 異常行動修正）
+
+1. **Bot の警察脅威認識・近接敵対応改善**
+   - `wantedLevel > 0` 時に近傍の警察車両および至近（`8m` 以内）の警察系歩行 NPC（`cop` / `swat_trooper` / `agent` / `soldier`）を脅威として検知する。ただし射線が通る他プレイヤーが近距離（`12m` 以内）にいる場合は、回復・武器アップグレード探索・警察脅威対応のいずれよりも他プレイヤーとの交戦を最優先する。
+   - `type1`（旋回移動）操作時の警官対応では、射撃と逃走移動を同時に行って後ろ向きに発砲するのを防ぐため、射撃時はその場で照準角へ向いて発砲し、逃走時は発砲せず全力で離脱する。また `type1` では前進許可角を `0.58π` まで広げ、中距離での斜めストレイフを行わず、素手時の武器探索にも停滞脱出を適用して停止時間を抑える。
+   - 既存ターゲットより大幅に近く視認できる他プレイヤーが出現した際はターゲットロック（4秒タイマー）中でも切り替え、射撃条件は `hasShotLine` かつ（`hasDirectLine` または `10m` 以内）で射程内であれば許可する。
+2. **救急車の暴走抑制・車道走行・歩道回避・撤収通常走行化**
+   - `assets_src/vehicles/ambulance/ambulance.json` に `aiMaxSpeed: 20` を設定し、AI 運転時の最高速度を制限する。
+   - `responding_emergency` 中でも現場まで `18m` 超の区間は `LaneDriver` による車道走行を優先し、救急車の `isStaticRoadBlockedAt` では `SIDEWALK` / `PARK` を回避対象に含める。
+   - `TrafficDriving` の救急車走行（`responding_emergency` / `leaving_scene`）でも `hasActorAhead`（速度連動で先読み距離 `max(6.0, speed * 0.55)`）による減速・停止を有効化する。
+   - `responding_emergency` の到着タイムアウト（25秒）を追加し、到達不能のまま暴走し続けるのを防ぐ。
+   - `leaving_scene` 遷移時に `aggression = false` へ戻して車線走行（`LaneDriver`）を優先し、撤収開始から 15 秒経過かつ全プレイヤーの可視範囲外でもデスポーンさせる。
+3. **歩行者・緊急隊員 NPC の埋没スポーン防止・停滞脱出リカバリ・横断待ちタイムアウト**
+   - `TrafficSpawner.findWalkableSpawnPoint` で `isPointBlocked(sx, sy, 0.45)` および（v3 マップの `roadSurfaces` がある場合は）`!roadSurfaces.isRoad` 判定を必須化する。
+   - `spawnEmergencyCrewPair` で車両両側 `2.0m` が `isPointBlocked` の場合は周囲8方向の安全な空き座標へ展開する。
+   - `turnAlongSidewalk` で `!isPointBlocked` の方向のみを選択する。
+   - 平常歩行（`walk`）・逃走（`flee`）・車両帰還（`returning_to_vehicle`）で `1.5秒` 以上移動距離 `0.5m` 未満の停滞を検知した際に空き方向へ脱出旋回し、繰り返し抜け出せない場合は全プレイヤー可視範囲外でデスポーンする。横断待ち（`wait_crosswalk`）が `30秒` を超えた場合は `crossingAngle` を解除して `walk` へ復帰する。
