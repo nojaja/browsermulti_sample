@@ -14,8 +14,8 @@ import { setV3AviationLightLook } from '../map/RooftopLayer';
 import { updateV3SceneCulling } from '../map/V3SceneBuilder';
 import { unpackV4MapTarGz } from '../map/v4TarGz';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../map/WorldLightShader';
-import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../shared/DayLook';
 import { setupDaylightScene } from '../shared/DaylightScene';
+import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../shared/DayLook';
 import {
   parseGfxOverrides,
   resolveGraphicsFeatures,

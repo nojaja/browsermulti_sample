@@ -17,6 +17,9 @@ import type {
   IWorldState as WorldState,
 } from '../WorldTypes';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
+import { PedestrianCombatAi } from './pedestrian/PedestrianCombatAi';
+import { PedestrianSpatialDodge } from './pedestrian/PedestrianSpatialDodge';
+import { PedestrianWalkAndCarTheft } from './pedestrian/PedestrianWalkAndCarTheft';
 import {
   CORPSE_NOTICE_RADIUS,
   canCivilianFlee,
@@ -25,9 +28,6 @@ import {
   FLEE_SPEED,
   startCivilianFlee,
 } from './PedestrianRoadRules';
-import { PedestrianCombatAi } from './pedestrian/PedestrianCombatAi';
-import { PedestrianSpatialDodge } from './pedestrian/PedestrianSpatialDodge';
-import { PedestrianWalkAndCarTheft } from './pedestrian/PedestrianWalkAndCarTheft';
 import { isOutsidePlayableAndInvisible } from './RoadNavigation';
 
 const DRIVER_TO_PED_ROLE: Partial<Record<NpcDriverRole, NpcPedRole>> = {

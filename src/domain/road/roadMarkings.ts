@@ -822,9 +822,10 @@ function emitShape(ctx: EmitContext, pts: Vec2[], shape: PlacedMarkingShape): vo
   const fwd: Vec2 = [f.t[0] * shape.dir, f.t[1] * shape.dir];
   const right: Vec2 = [-fwd[1], fwd[0]];
   for (const poly of shape.polys) {
-    const w = poly.map(
-      ([x, y]): Vec2 => [origin[0] + right[0] * x + fwd[0] * y, origin[1] + right[1] * x + fwd[1] * y],
-    );
+    const w = poly.map(([x, y]): Vec2 => [
+      origin[0] + right[0] * x + fwd[0] * y,
+      origin[1] + right[1] * x + fwd[1] * y,
+    ]);
     for (let i = 1; i + 1 < w.length; i++)
       emitFlatTriangle(ctx, ctx.out.white, w[0], w[i], w[i + 1], DECAL_SURFACE_OFFSET);
   }

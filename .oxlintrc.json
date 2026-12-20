@@ -1,0 +1,56 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "jsPlugins": [
+    "eslint-plugin-sonarjs",
+    {
+      "name": "jsdoc-js",
+      "specifier": "eslint-plugin-jsdoc"
+    }
+  ],
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    "docs/**",
+    "coverage/**",
+    ".mutator/**",
+    ".claude/**",
+    ".agents/**",
+    ".github/**",
+    "public/**",
+    "assets/**",
+    "assets_src/**",
+    "scripts/**",
+    "eslint.config.js",
+    ".dependency-cruiser.js",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "oxfmt.config.ts"
+  ],
+  "rules": {
+    "sonarjs/cognitive-complexity": ["error", 10],
+    "sonarjs/no-duplicate-string": ["error", { "threshold": 3 }],
+    "sonarjs/no-identical-functions": "error",
+    "jsdoc-js/require-jsdoc": [
+      "error",
+      {
+        "require": {
+          "FunctionDeclaration": true,
+          "MethodDefinition": true,
+          "ClassDeclaration": true,
+          "ArrowFunctionExpression": true,
+          "FunctionExpression": true
+        }
+      }
+    ],
+    "jsdoc-js/require-param": "error",
+    "jsdoc-js/require-returns": "error",
+    "typescript/no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ]
+  }
+}

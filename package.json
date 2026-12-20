@@ -30,13 +30,13 @@
     "test:stretch": "node scripts/run_bin.mjs vitest run --config vitest.stretch.config.ts tests/stretch",
     "pretype-check": "npm run assets:data",
     "type-check": "tsc --noEmit",
-    "lint": "eslint . --cache --cache-location .cache/eslintcache",
-    "lint:biome": "biome lint src",
-    "check:biome": "biome check src",
+    "lint": "oxlint .",
+    "format": "oxfmt --write src",
+    "format:check": "oxfmt --check src",
     "depcruise": "depcruise --config .dependency-cruiser.js src",
     "cpd": "jscpd src --min-lines 5 --min-tokens 50 --threshold 0",
     "test:dedup": "vitest-dedup . --threshold 0 --rule parameterization-candidate=error",
-    "docs": "node scripts/run_bin.mjs typedoc --options typedoc.js",
+    "docs": "node scripts/generate_docs.mjs",
     "test:mutation": "node scripts/mutation_group.mjs test:mutation",
     "test:mutation:ci": "mutator --since origin/main --time-budget 10800 --threshold-break 0 --reporter text --reporter html --reporter json",
     "test:mutation:diff": "mutator --since HEAD --include-test-changes --threshold-break 0 --reporter text --reporter html --reporter json --report-dir .mutator/report/diff",
@@ -82,7 +82,6 @@
     "trystero": "^0.27.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
     "@eslint/js": "^10.0.1",
     "@mizchi/mutator": "^0.5.5",
     "@types/qrcode": "^1.5.5",
@@ -96,15 +95,13 @@
     "happy-dom": "^21.0.4",
     "jscpd": "^5.4.3",
     "jsdom": "^31.0.1",
-    "typedoc": "^0.28.20",
-    "typedoc-plugin-markdown": "^4.14.1",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "tsdoc-markdown": "^1.5.0",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.74.0",
     "vite": "^6.4.6",
     "vitest": "^5.1.2",
     "vitest-dedup": "^0.11.0"
-  },
-  "overrides": {
-    "minimatch": "^11.0.10"
   }
 }
