@@ -10,10 +10,10 @@ const outDir = path.join(ROOT, 'src', 'game-app', 'game', 'data');
 const data = aggregateGameData(path.join(ROOT, 'assets_src'));
 const writtenFiles = writeGameData(data, outDir);
 
-// biome check src の対象に含まれるため、生成物も biome.json の設定に合わせて整形する
-const biomeBin = path.join(ROOT, 'node_modules', '@biomejs', 'biome', 'bin', 'biome');
-if (fs.existsSync(biomeBin) && writtenFiles.length > 0) {
-  const result = spawnSync(process.execPath, [biomeBin, 'format', '--write', ...writtenFiles], {
+// oxfmt --check src の対象に含まれるため、生成物も oxfmt.config.ts の設定に合わせて整形する
+const oxfmtBin = path.join(ROOT, 'node_modules', 'oxfmt', 'bin', 'oxfmt');
+if (fs.existsSync(oxfmtBin) && writtenFiles.length > 0) {
+  const result = spawnSync(process.execPath, [oxfmtBin, '--write', ...writtenFiles], {
     cwd: ROOT,
     stdio: 'inherit',
   });
