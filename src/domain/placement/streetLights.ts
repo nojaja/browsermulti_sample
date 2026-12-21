@@ -55,11 +55,31 @@ export const STREET_LIGHT_LUMINAIRE_THICKNESS = 0.15;
 /** 地図の配置物の街灯からこの距離以内には置かない [m] */
 export const STREET_LIGHT_LAMP_CLEARANCE = 10;
 /** 路面の光だまりの半径（柱の高さに対する割合）・色・浮かせる高さ */
-export const STREET_LIGHT_POOL_RADIUS_RATIO = 1.15;
-export const STREET_LIGHT_POOL_RGB: readonly [number, number, number] = [0.55, 0.5, 0.4];
+export const STREET_LIGHT_POOL_RADIUS_RATIO = 1.75;
+export const STREET_LIGHT_POOL_RGB: readonly [number, number, number] = [0.28, 0.27, 0.24];
+export const STREET_LIGHT_POOL_AMBER_RGB: readonly [number, number, number] = [0.3, 0.22, 0.14];
+export const STREET_LIGHT_POOL_LED_RGB: readonly [number, number, number] = [0.25, 0.3, 0.36];
 const STREET_LIGHT_POOL_LIFT = 0.07;
 /** 灯具の上面の発光面の色 */
-const STREET_LIGHT_FACE_RGB: readonly [number, number, number] = [1, 0.92, 0.78];
+const STREET_LIGHT_FACE_RGB: readonly [number, number, number] = [0.78, 0.72, 0.6];
+const STREET_LIGHT_FACE_LED_RGB: readonly [number, number, number] = [0.74, 0.8, 0.88];
+
+/**
+ * 文字列（エッジID）から決定論的に 0〜1 のハッシュ値を返す
+ * @param id 文字列
+ * @returns 0〜1
+ */
+function edgeHash(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967295;
+}
 
 /**
  * 1 つの辺の片側に街灯を並べる
@@ -212,12 +232,15 @@ export function streetLightShadowCasters(l: StreetLightPlacement): ShadowCaster[
  * @returns 光る板
  */
 export function streetLightGlowQuads(l: StreetLightPlacement, groundAt: (x: number, y: number) => number): GlowQuad[] {
+  const isLed = edgeHash(l.edgeId) >= 0.45;
+  const poolRgb = isLed ? STREET_LIGHT_POOL_LED_RGB : STREET_LIGHT_POOL_AMBER_RGB;
+  const faceRgb = isLed ? STREET_LIGHT_FACE_LED_RGB : STREET_LIGHT_FACE_RGB;
   const pool = poolQuad(
     l.headX,
     l.headY,
     groundAt(l.headX, l.headY) + STREET_LIGHT_POOL_LIFT,
     l.height * STREET_LIGHT_POOL_RADIUS_RATIO,
-    STREET_LIGHT_POOL_RGB,
+    poolRgb,
   );
   const top = l.z + l.height + 0.03;
   const c = rect(l.headX, l.headY, l.angle, STREET_LIGHT_LUMINAIRE_LENGTH * 0.9, STREET_LIGHT_LUMINAIRE_WIDTH * 0.8);
@@ -228,7 +251,7 @@ export function streetLightGlowQuads(l: StreetLightPlacement, groundAt: (x: numb
       [c[2][0], c[2][1], top],
       [c[3][0], c[3][1], top],
     ],
-    rgb: STREET_LIGHT_FACE_RGB,
+    rgb: faceRgb,
     pool: false,
   };
   return [pool, face];

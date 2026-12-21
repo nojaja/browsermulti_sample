@@ -284,9 +284,9 @@ describe('窓明かりのこぼれ光（§10.10。街灯と同じ光だまり）
     expect(tiny).toHaveLength(4);
   });
 
-  it('色は窓の灯りの色 × 0.2 で、街灯より暗い', () => {
+  it('色は窓の灯りの色 × 0.26 で、街灯より暗い', () => {
     const q = windowSpillPools(square, () => 0)[0];
-    expect(WINDOW_SPILL_GAIN).toBeCloseTo(0.2, 12);
+    expect(WINDOW_SPILL_GAIN).toBeCloseTo(0.26, 12);
     for (let i = 0; i < 3; i++) {
       expect(q.rgb[i]).toBeCloseTo(WINDOW_GLOW_RGB[i] * WINDOW_SPILL_GAIN, 9);
       expect(q.rgb[i]).toBeLessThan(STREET_LIGHT_POOL_RGB[i]);

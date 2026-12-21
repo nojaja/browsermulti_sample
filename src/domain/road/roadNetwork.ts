@@ -1138,7 +1138,9 @@ function emitElevatedOrRampStructures(
   groundRoads: GroundRoadRef[],
   sinks: Sinks,
 ): void {
+  const deckIndex = sinks.viaductDecks.length;
   emitViaductDeckAndBarriers(pts, halfWidth, zAt, sinks.viaductVerts, sinks.viaductBarriers, sinks.viaductDecks);
+  if (edge.kind === 'rail' && sinks.viaductDecks[deckIndex]) sinks.viaductDecks[deckIndex].rail = true;
   if (edge.elevationMode === 'viaduct') {
     emitViaductPillars(pts, zAt, groundAt, groundRoads, sinks.viaductVerts, sinks.viaductPillars);
     return;

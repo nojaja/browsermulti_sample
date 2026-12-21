@@ -23,7 +23,7 @@ const CANOPY_SWAY_AMP = 0.035;
 
 /** 葉の暗い色・明るい色（sRGB 0..255） */
 const LEAF_DARK = [52, 86, 40] as const;
-const LEAF_LIGHT = [118, 156, 70] as const;
+const LEAF_LIGHT = [145, 180, 72] as const;
 /** 幹の色（sRGB 0..255） */
 const TRUNK_RGB = [92, 74, 58] as const;
 
@@ -86,7 +86,10 @@ function canopyPixel(px: number, py: number, s: number): [number, number, number
   const n = leafDensity(px, py, s);
   const edge = Math.min(1, Math.max(0, (d - 0.6) / 0.4));
   const threshold = 0.12 + 0.5 * edge * edge * (3 - 2 * edge);
-  const k = Math.min(1, Math.max(0, (n - 0.2) / 0.7));
+  const height = s / (TREE_CANOPY_LAYERS - 1);
+  // 層をまたぐ大きな葉の塊に、既存の葉密度による細かな陰影を重ねる。
+  const cluster = valueNoise(px / 15, py / 15, 121) - 0.5;
+  const k = Math.min(1, Math.max(0, (n - 0.5) * 1.55 + cluster * 0.98 + height * 0.43 + 0.35 - 0.24 * d));
   return [
     Math.round(LEAF_DARK[0] + (LEAF_LIGHT[0] - LEAF_DARK[0]) * k),
     Math.round(LEAF_DARK[1] + (LEAF_LIGHT[1] - LEAF_DARK[1]) * k),

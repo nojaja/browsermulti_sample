@@ -1,5 +1,28 @@
+import type { MatchPlayerInfo } from './PeerSync';
 import type { ReplayData, ReplayFrame } from './ReplayRecorder';
 import type { PeerMessageChannel } from './RoomSignaling';
+
+/** Ctrl+← / Ctrl+→ でのリプレイシーク幅 [ms] */
+export const REPLAY_SEEK_STEP_MS = 5000;
+
+/**
+ * シーク先時刻における整合済みリプレイ状態（replay_and_free_camera_spec §3.3）
+ * 一過性の演出イベントを除き、その時刻の状態を再現するために必要な最新スナップショットと参加者集合だけを抽出する。
+ */
+export interface ReplaySeekState {
+  /** シーク後の再生時刻 [ms] */
+  timeMs: number;
+  /** シーク先時刻に存在する参加者一覧（match_start 基準 + player_joined / PLAYER_LEFT 適用済み） */
+  players: MatchPlayerInfo[];
+  /** シーク先時刻までに最後に受信した world_sync イベント JSON（無ければ null） */
+  worldSyncJson: string | null;
+  /** シーク先時刻までに最後に受信したスナップショットバイナリ（無ければ null） */
+  snapshotData: ArrayBuffer | null;
+  /** シーク先時刻までに最後に受信したレーダー座標バイナリ（無ければ null） */
+  radarData: ArrayBuffer | null;
+  /** シーク先時刻までに到達した match_end イベント JSON（無ければ null） */
+  matchEndJson: string | null;
+}
 
 /**
  * 何もしない（リプレイ再生では相手がいないので送信を捨て、すでに open なので open イベントも来ない）
@@ -25,16 +48,81 @@ function createReplayChannel<T>(): PeerMessageChannel<T> {
 }
 
 /**
+ * イベントフレームの JSON をオブジェクトとして解析する
+ * @param data JSON 文字列
+ * @returns パース済みオブジェクト（不正時は null）
+ */
+function parseEventObject(data: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(data) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * イベントフレームが match_start か
  * @param data JSON 文字列
  * @returns match_start なら true
  */
 function isMatchStart(data: string): boolean {
-  try {
-    return (JSON.parse(data) as { type?: unknown }).type === 'match_start';
-  } catch {
-    return false;
+  return parseEventObject(data)?.type === 'match_start';
+}
+
+/**
+ * match_start の参加者配列で一覧を置き換える
+ * @param players 変更対象の参加者配列
+ * @param incoming match_start の players フィールド
+ */
+function replaceSeekPlayers(players: MatchPlayerInfo[], incoming: unknown): void {
+  if (!Array.isArray(incoming)) return;
+  players.length = 0;
+  for (const p of incoming as MatchPlayerInfo[]) {
+    players.push({ ...p });
   }
+}
+
+/**
+ * 参加者配列へプレイヤーを重複なく追加または削除する
+ * @param players 変更対象の参加者配列
+ * @param msg パース済みイベントメッセージ
+ */
+function patchSeekPlayers(players: MatchPlayerInfo[], msg: Record<string, unknown>): void {
+  if (msg.type === 'match_start') {
+    replaceSeekPlayers(players, msg.players);
+    return;
+  }
+  if (msg.type === 'player_joined' && msg.player && typeof msg.player === 'object') {
+    const p = msg.player as MatchPlayerInfo;
+    if (!players.some((existing) => existing.id === p.id)) players.push({ ...p });
+    return;
+  }
+  if (msg.type === 'PLAYER_LEFT' && typeof msg.peerId === 'string') {
+    const idx = players.findIndex((existing) => existing.id === msg.peerId);
+    if (idx !== -1) players.splice(idx, 1);
+  }
+}
+
+/**
+ * 1 フレームをシーク復元状態へ反映する
+ * @param state 更新対象のシーク復元状態
+ * @param frame 反映するリプレイフレーム
+ */
+function applySeekFrame(state: ReplaySeekState, frame: ReplayFrame): void {
+  if (frame.kind === 's') {
+    if (frame.data.byteLength % 12 === 6) {
+      state.snapshotData = frame.data;
+    } else {
+      state.radarData = frame.data;
+    }
+    return;
+  }
+  const msg = parseEventObject(frame.data);
+  if (!msg) return;
+  patchSeekPlayers(state.players, msg);
+  if (msg.type === 'world_sync') state.worldSyncJson = frame.data;
+  if (msg.type === 'match_end') state.matchEndJson = frame.data;
 }
 
 /**
@@ -49,6 +137,7 @@ export class ReplayPlayer {
   readonly stateChannel: PeerMessageChannel<ArrayBuffer> = createReplayChannel<ArrayBuffer>();
   private cursor = 0;
   private clockMs = 0;
+  private headerEndIndex = 0;
 
   /**
    * @param data 再生するリプレイ
@@ -64,6 +153,16 @@ export class ReplayPlayer {
   }
 
   /**
+   * リプレイの総再生時間 [ms]
+   * @returns durationMs と最終フレーム時刻の大きい方
+   */
+  getDurationMs(): number {
+    const { frames, durationMs } = this.data;
+    const lastFrameT = frames.length > 0 ? frames[frames.length - 1].t : 0;
+    return Math.max(0, durationMs, lastFrameT);
+  }
+
+  /**
    * 冒頭（最初の match_start まで）を即座に流す。ゲストの試合開始と同じ読み込みを始めるため。
    */
   startHeader(): void {
@@ -72,8 +171,12 @@ export class ReplayPlayer {
       const frame = frames[index];
       this.dispatch(frame);
       this.cursor = index + 1;
-      if (frame.kind === 'e' && isMatchStart(frame.data)) return;
+      if (frame.kind === 'e' && isMatchStart(frame.data)) {
+        this.headerEndIndex = this.cursor;
+        return;
+      }
     }
+    this.headerEndIndex = this.cursor;
   }
 
   /**
@@ -92,6 +195,45 @@ export class ReplayPlayer {
         break;
       }
     }
+  }
+
+  /**
+   * 現在時刻から相対時間だけシークし、矛盾のない状態スナップショットを返す
+   * @param deltaMs 移動量 [ms]（負値で巻き戻し、正値で早送り）
+   * @returns シーク先時刻の状態パッチ情報
+   */
+  seekBy(deltaMs: number): ReplaySeekState {
+    return this.seekTo(this.clockMs + deltaMs);
+  }
+
+  /**
+   * 指定時刻へシークし、その時刻の最新状態（参加者集合・world_sync・スナップショット・レーダー）を抽出する
+   * @param targetMs 移動先の再生時刻 [ms]
+   * @returns シーク先時刻の状態パッチ情報
+   */
+  seekTo(targetMs: number): ReplaySeekState {
+    const clampedMs = Math.max(0, Math.min(this.getDurationMs(), targetMs));
+    this.clockMs = clampedMs;
+    const { frames } = this.data;
+    const state: ReplaySeekState = {
+      timeMs: clampedMs,
+      players: [],
+      worldSyncJson: null,
+      snapshotData: null,
+      radarData: null,
+      matchEndJson: null,
+    };
+    let nextCursor = this.headerEndIndex;
+
+    for (let index = 0; index < frames.length; index++) {
+      const frame = frames[index];
+      if (frame.t > clampedMs) break;
+      if (index >= this.headerEndIndex) nextCursor = index + 1;
+      applySeekFrame(state, frame);
+    }
+
+    this.cursor = nextCursor;
+    return state;
   }
 
   /**

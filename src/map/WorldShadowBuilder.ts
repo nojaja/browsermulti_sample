@@ -32,7 +32,7 @@ import { applySunShadow, getSunShadowUniforms, registerSunStrength } from './Sun
 const MAX_SHADOW_SHIFT_PER_METER = MAX_SHADOW_LENGTH_PER_METER + SHADOW_LENGTH_PER_METER;
 
 /** 影の不透明度 */
-export const WORLD_SHADOW_OPACITY = 0.3;
+export const WORLD_SHADOW_OPACITY = 0.48;
 /** 影の描画順（地面・道路の後、車両・人物の前） */
 const WORLD_SHADOW_RENDER_ORDER = 2;
 
@@ -302,8 +302,8 @@ function getFootprintAoMaterial(): THREE.MeshBasicMaterial {
     depthWrite: false,
     side: THREE.DoubleSide,
     polygonOffset: true,
-    polygonOffsetFactor: -3,
-    polygonOffsetUnits: -3,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -2,
   });
   return sharedFootprintAoMaterial;
 }
@@ -316,7 +316,9 @@ function getFootprintAoMaterial(): THREE.MeshBasicMaterial {
  * @returns AO 帯メッシュ（空なら null）
  */
 export function buildFootprintAoMesh(casters: ShadowCaster[], groundAt: GroundHeightFn): THREE.Mesh | null {
-  const rings = casters.map((c) => computeFootprintAoRing(c.polygon));
+  // 同じ平面形の多層構造は一度だけ描く。隣接する別棟の帯は段差が出ないよう連続合成する。
+  const unique = new Map(casters.map((c) => [c.polygon.join(';'), c.polygon]));
+  const rings = Array.from(unique.values(), (polygon) => computeFootprintAoRing(polygon));
   const vertCount = rings.reduce((n, r) => n + r.length / 3, 0);
   if (vertCount === 0) return null;
   const pos = new Float32Array(vertCount * 3);

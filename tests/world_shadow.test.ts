@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildRoundedBarrelPolygon, type ProceduralBuildingDescriptor } from '../src/domain/index';
-import { FIXED_SUN } from '../src/domain/vfx/sunPath';
 import {
   buildingShadowCasters,
   computeProjectedShadowPolygon,
@@ -12,7 +11,7 @@ import {
   SHADOW_LENGTH_PER_METER,
 } from '../src/domain/placement/projectedShadow';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { computeDropShadowOffset } from '../src/shared/LightingShadowSystem';
+import { FIXED_SUN } from '../src/domain/vfx/sunPath';
 import { setShadowSun } from '../src/map/SunShadow';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import {
@@ -21,6 +20,7 @@ import {
   computeModelShadowCaster,
   getWorldShadowMaterial,
 } from '../src/map/WorldShadowBuilder';
+import { computeDropShadowOffset } from '../src/shared/LightingShadowSystem';
 
 /**
  * 多角形の面積（符号なし）
@@ -120,7 +120,7 @@ describe('ワールドの投影シャドウ (collision_dent_shadow_and_vehicle_t
     const off = 8 * SHADOW_LENGTH_PER_METER * Math.SQRT1_2;
     expect(out[0]).toBeCloseTo(-off, 6);
     expect(out[2]).toBeCloseTo(-off, 6);
-    expect(out[1]).toBeCloseTo(0.06, 6);
+    expect(out[1]).toBeCloseTo(0.085, 6);
   });
 
   it('影メッシュは共有マテリアル（ステンシルで 1 回だけ描く半透明の黒）で描く', () => {
@@ -130,13 +130,13 @@ describe('ワールドの投影シャドウ (collision_dent_shadow_and_vehicle_t
     expect(mat.stencilZPass).toBe(THREE.ReplaceStencilOp);
     expect(mat.transparent).toBe(true);
     expect(mat.depthWrite).toBe(false);
-    expect(mat.opacity).toBeCloseTo(0.3, 6);
+    expect(mat.opacity).toBeCloseTo(0.48, 6);
 
     const mesh = buildShadowCastersMesh([{ polygon: square, height: 10 }], () => 1);
     expect(mesh).toBeInstanceOf(THREE.Mesh);
     expect(mesh!.material).toBe(mat);
     const pos = mesh!.geometry.getAttribute('position');
-    expect(pos.getY(0)).toBeCloseTo(1.06, 6);
+    expect(pos.getY(0)).toBeCloseTo(1.085, 6);
     expect(buildShadowCastersMesh([], () => 0)).toBeNull();
   });
 

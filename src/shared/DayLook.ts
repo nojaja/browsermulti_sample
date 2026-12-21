@@ -17,8 +17,10 @@ import {
   nightTuneWeight,
 } from '../domain/vfx/nightTuning';
 import { FIXED_SUN, type SunState, sunLightPosition, sunStateAt } from '../domain/vfx/sunPath';
+import { setBuildingSignageNightStrength } from '../map/BuildingSignageMesh';
 import { setGlassGlareStrength } from '../map/GlassGlareMesh';
 import { setNightGlowGains, setNightGlowStrength } from '../map/NightGlowMesh';
+import { setRoadWetness } from '../map/RoadDetailShader';
 import { setRoadMarkingBrightness } from '../map/RoadMarkingMaterial';
 import { setShadowSun } from '../map/SunShadow';
 import { setWindowGlowStrength } from '../map/WindowGlowShader';
@@ -183,7 +185,9 @@ export function applyDayLookToShared(look: DayLook, opts: { windowGlow: boolean 
   setGlassGlareStrength(look.cloudStrength);
   setWindowGlowStrength(opts.windowGlow ? look.nightStrength : 0);
   setNightGlowStrength(look.nightStrength);
+  setBuildingSignageNightStrength(look.nightStrength);
   setNightGlowGains(look.tuning.windowSpill, look.tuning.shopFront);
   setRoadMarkingBrightness(look.markingBrightness);
+  setRoadWetness(look.nightStrength);
   setShadowSun(look.sun);
 }

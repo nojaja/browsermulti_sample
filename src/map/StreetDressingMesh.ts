@@ -15,8 +15,9 @@ import {
   FLAG_COLORS,
   type FlagPlacement,
 } from '../domain/placement/streetDressing';
+import type { GuardrailPlacement } from '../domain/placement/streetFurniture';
 import { type StreetLightPlacement, streetLightParts } from '../domain/placement/streetLights';
-import type { TactileTile } from '../domain/placement/tactilePaving';
+import { tactileCorners, type TactileTile } from '../domain/placement/tactilePaving';
 import { attachShellWindShader, type ShellSway, type WindUniform } from './ProceduralMeshBuilder';
 
 /** 日除けの縞の幅 [m] */
@@ -150,20 +151,17 @@ const tactileDot = new THREE.Color().setRGB(...TACTILE_DOT_COLOR);
  * @param t 点字ブロック
  */
 export function pushTactile(sink: Sink, t: TactileTile): void {
-  const ax = Math.cos(t.angle) * (t.length / 2);
-  const ay = Math.sin(t.angle) * (t.length / 2);
-  const nx = -Math.sin(t.angle) * (t.width / 2);
-  const ny = Math.cos(t.angle) * (t.width / 2);
+  const corners = tactileCorners(t);
   const z0 = t.zCorners?.[0] ?? t.z;
   const z1 = t.zCorners?.[1] ?? t.z;
   const z2 = t.zCorners?.[2] ?? t.z;
   const z3 = t.zCorners?.[3] ?? t.z;
   pushQuad(
     sink,
-    [t.x - ax - nx, t.y - ay - ny, z0],
-    [t.x + ax - nx, t.y + ay - ny, z1],
-    [t.x + ax + nx, t.y + ay + ny, z2],
-    [t.x - ax + nx, t.y - ay + ny, z3],
+    [...corners[0], z0],
+    [...corners[1], z1],
+    [...corners[2], z2],
+    [...corners[3], z3],
     t.kind === 'dot' ? tactileDot : tactileLine,
   );
 }
@@ -271,15 +269,22 @@ export function pushFlagPole(sink: Sink, f: FlagPlacement): void {
 }
 
 /** 街灯の柱・腕の色と灯具の色（visual_update_daytime_tokyo_spec §10.8） */
-const STREET_LIGHT_POLE_COLOR = new THREE.Color(0x8a8f96);
-const STREET_LIGHT_LUMINAIRE_COLOR = new THREE.Color(0xd9dde2);
+const STREET_LIGHT_POLE_COLOR = new THREE.Color(0x646c76);
+const STREET_LIGHT_LUMINAIRE_COLOR = new THREE.Color(0xe6eaef);
+const POLE_BASE_AO_COLOR = new THREE.Color(0x282d35);
 
 /**
- * 街灯を 1 本書く（柱・腕・灯具の直方体）
+ * 街灯を 1 本書く（柱・腕・灯具の直方体＋足元ベースプレート）
  * @param sink 書き込み先
  * @param l 街灯
  */
 export function pushStreetLight(sink: Sink, l: StreetLightPlacement): void {
+  // 足元の金属ベース・接地陰影
+  pushBox(
+    sink,
+    { x: l.x, y: l.y, z0: l.z + 0.01, z1: l.z + 0.08, angle: l.angle, length: 0.42, width: 0.42 },
+    POLE_BASE_AO_COLOR,
+  );
   for (const part of streetLightParts(l)) {
     const c = part.polygon;
     const z0 = l.z + part.z0;
@@ -437,4 +442,72 @@ export function flagShadowCasters(f: FlagPlacement): ShadowCaster[] {
       baseHeight: FLAG_CLOTH_BOTTOM,
     },
   ];
+}
+
+/** ガードパイプの色（渋谷都心風のダークメタリックグレー） */
+const GUARDRAIL_TOP = new THREE.Color(0x525b67);
+const GUARDRAIL_MID = new THREE.Color(0x363d46);
+const GUARDRAIL_POST = new THREE.Color(0x232830);
+const GUARDRAIL_SHADOW = new THREE.Color(0x1f242c);
+
+/**
+ * 都心型の金属ガードパイプ（防護柵）1 本をバッファへ積む
+ * @param sink 書き込み先
+ * @param g ガードレール配置
+ */
+function pushGuardrail(sink: Sink, g: GuardrailPlacement): void {
+  const half = g.length * 0.5;
+  const tx = Math.cos(g.angleRad);
+  const ty = Math.sin(g.angleRad);
+  // 足元の細い接地影ライン（俯瞰時の輪郭を際立たせる）
+  pushBox(
+    sink,
+    { x: g.x, y: g.y, z0: g.z + 0.01, z1: g.z + 0.03, angle: g.angleRad, length: g.length + 0.12, width: 0.26 },
+    GUARDRAIL_SHADOW,
+  );
+  // 上部・中部の横パイプ（上段をやや明るくして俯瞰時の輪郭を際立たせる）
+  pushBox(
+    sink,
+    { x: g.x, y: g.y, z0: g.z + 0.72, z1: g.z + 0.9, angle: g.angleRad, length: g.length, width: 0.13 },
+    GUARDRAIL_TOP,
+  );
+  pushBox(
+    sink,
+    { x: g.x, y: g.y, z0: g.z + 0.36, z1: g.z + 0.48, angle: g.angleRad, length: g.length, width: 0.1 },
+    GUARDRAIL_MID,
+  );
+  // 両端と中間の支柱（4 本）
+  for (const offset of [-half + 0.18, -half * 0.33, half * 0.33, half - 0.18]) {
+    pushBox(
+      sink,
+      {
+        x: g.x + tx * offset,
+        y: g.y + ty * offset,
+        z0: g.z,
+        z1: g.z + 0.86,
+        angle: g.angleRad,
+        length: 0.11,
+        width: 0.11,
+      },
+      GUARDRAIL_POST,
+    );
+  }
+}
+
+/**
+ * 大通り沿いの白いガードレールを 1 つの静的メッシュに結合して生成する
+ * @param guardrails ガードレール配置配列
+ * @returns 結合済み Mesh（0 件時は null）
+ */
+export function buildGuardrailMesh(guardrails: ReadonlyArray<GuardrailPlacement>): THREE.Mesh | null {
+  if (guardrails.length === 0) return null;
+  const sink: Sink = { pos: [], col: [] };
+  for (const g of guardrails) pushGuardrail(sink, g);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(sink.pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(sink.col, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.name = 'streetGuardrails';
+  return mesh;
 }

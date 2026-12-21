@@ -15,6 +15,8 @@ const FIXED_LABEL = '昼固定';
 export interface DayTimeSliderHandle {
   /** スライダー・時刻の表示・昼固定ボタンを入れた要素 */
   element: HTMLDivElement;
+  /** スライダーと表示ラベルを指定時刻へ同期する（onChange は発火しない） */
+  setHours: (hours: number | null) => void;
 }
 
 /**
@@ -64,5 +66,19 @@ export function mountDayTimeSlider(
     onChange(null);
   });
   container.appendChild(element);
-  return { element };
+  /**
+   * スライダー位置と表示ラベルを指定時刻へ同期する
+   * @param hours 時刻 [時]（null は昼固定）
+   */
+  const setHours = (hours: number | null): void => {
+    if (hours === null) {
+      input.value = '720';
+      label.textContent = FIXED_LABEL;
+      return;
+    }
+    const mins = Math.max(0, Math.min(MINUTES_PER_DAY - 1, Math.round(hours * 60)));
+    input.value = String(mins);
+    label.textContent = formatDayClock(hours);
+  };
+  return { element, setHours };
 }

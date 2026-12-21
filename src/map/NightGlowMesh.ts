@@ -36,7 +36,8 @@ let poolTexture: THREE.DataTexture | null = null;
 function getPoolTexture(): THREE.DataTexture {
   poolTexture ??= createFalloffTexture((u, v) => {
     const f = Math.max(0, 1 - Math.hypot(u * 2 - 1, v * 2 - 1));
-    return f * f * (3 - 2 * f);
+    const s = f * f * (3 - 2 * f);
+    return s * 0.65;
   });
   return poolTexture;
 }
@@ -63,8 +64,9 @@ export function setNightGlowGains(spill: number, shop: number): void {
   glowUniforms.uGlowGains.value.set(spill, shop);
 }
 
-/** 区分（glowGroup）ごとの倍率を頂点の色に掛ける GLSL（0 = ネオン・街灯は 1） */
-const GLOW_GAIN_GLSL = 'vColor.rgb *= glowGroup < 0.5 ? 1.0 : (glowGroup < 1.5 ? uGlowGains.x : uGlowGains.y);';
+/** 区分（glowGroup）ごとの倍率を頂点の色に掛ける GLSL（加算時の白飛びを抑える） */
+const GLOW_GAIN_GLSL =
+  'vColor.rgb *= glowGroup < 0.5 ? 0.60 : (glowGroup < 1.5 ? 0.36 * uGlowGains.x : 0.42 * uGlowGains.y);';
 
 /**
  * 設定の倍率を差し込む

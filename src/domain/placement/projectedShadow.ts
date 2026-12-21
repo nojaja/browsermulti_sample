@@ -134,8 +134,8 @@ export function computeSunLightPosition(distance: number): { x: number; y: numbe
   return { x: hx * k, y: k, z: hz * k };
 }
 
-/** 影を貼る地面からの高さ [m] */
-export const SHADOW_GROUND_OFFSET = 0.06;
+/** 影を貼る地面からの高さ [m]（歩道と車道の段差 0.07m をまたぐ三角形の潜りを防ぐ） */
+export const SHADOW_GROUND_OFFSET = 0.085;
 
 /**
  * 頂点配列 verts のオフセット t にある三角形の各頂点の地面からの高さを返す（minHeight 未満があれば null）

@@ -85,6 +85,7 @@ docs/
 | [shadow_sfx_and_casual_controls.md](./specs/shadow_sfx_and_casual_controls.md) | 車両/草/建物影の反映・効果音追加・カジュアル操作方式 |
 | [tire_marks.md](./specs/tire_marks.md) | タイヤ痕（スキッドマーク）描画・リングバッファ仕様 |
 | [visual_update_daytime_tokyo.md](./specs/visual_update_daytime_tokyo.md) | ビジュアルアップデート（昼の都心・ヘリ視点・ポストエフェクト・昼夜変化・`?gfx=`） |
+| [shibuya_rendering_phases.md](./specs/shibuya_rendering_phases.md) | 渋谷交差点の描画改善。Phase 0〜6 の実装・性能比較・目視評価と残課題 |
 
 ### バージョン設計記録・品質・デプロイ
 | ファイル | 概要 |
