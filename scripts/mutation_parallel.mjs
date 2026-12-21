@@ -32,6 +32,7 @@ import {
   STATUS_ORDER,
   summarizeMutationReport,
 } from './lib/mutation_report_merge.mjs';
+import { upperDriveLetter } from './lib/drive_letter.mjs';
 
 // mutator 本体を読み込むと、Node 22 では node:sqlite の ExperimentalWarning が出る。既定の警告表示を外し、それ以外の警告だけ表示する
 // （シャードの子プロセスには下の NODE_OPTIONS で同じ抑止をかける）。
@@ -40,7 +41,8 @@ process.on('warning', (warning) => {
   if (warning.name !== 'ExperimentalWarning' || !/SQLite/.test(warning.message)) console.warn(String(warning.stack ?? warning));
 });
 
-const root = process.cwd();
+// 小文字ドライブの cwd のままだと mutator 内の Vitest が二重ロードされるため、ドライブレターを大文字にそろえる（lib/drive_letter.mjs 参照）
+const root = upperDriveLetter(process.cwd());
 const require = createRequire(path.join(root, 'package.json'));
 // package.json は exports で公開されていないため、本体（dist/index.js）の位置からパッケージのディレクトリを求める。
 const mutatorEntry = require.resolve('@mizchi/mutator');
