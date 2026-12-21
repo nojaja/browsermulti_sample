@@ -18,20 +18,24 @@ const signageUniforms = { uSignageNight: { value: 0 } };
 let sharedAtlasTex: THREE.CanvasTexture | null | undefined;
 let sharedMaterial: THREE.MeshBasicMaterial | null = null;
 
-/** LED ビジョンの架空デザイン定義（実在商標を避けた東京・渋谷風） */
+/** LED ビジョンの架空デザイン定義（実在商標を避けた東京・渋谷風・高コントラスト） */
 const LED_DESIGNS = [
-  { bg: '#082f49', accent: '#38bdf8', sub: '#f472b6', title: 'SHIBUYA', jp: 'シティビジョン' },
-  { bg: '#4a044e', accent: '#f43f5e', sub: '#fde047', title: 'NEON 24', jp: 'ネオン横丁' },
-  { bg: '#451a03', accent: '#fbbf24', sub: '#38bdf8', title: 'TOKYO', jp: 'ビートスクエア' },
-  { bg: '#064e3b', accent: '#34d399', sub: '#facc15', title: 'CROSS', jp: 'スクランブル館' },
+  { bg: '#0c2440', accent: '#0284c7', sub: '#db2777', title: 'SHIBUYA', jp: 'シティビジョン' },
+  { bg: '#3b0764', accent: '#be123c', sub: '#d97706', title: 'NEON 24', jp: 'ネオン横丁' },
+  { bg: '#451a03', accent: '#b45309', sub: '#0369a1', title: 'TOKYO', jp: 'ビートスクエア' },
+  { bg: '#064e3b', accent: '#047857', sub: '#ca8a04', title: 'CROSS', jp: 'スクランブル館' },
 ] as const;
 
-/** 縦長袖看板の架空デザイン定義 */
+/** 縦長袖看板の架空デザイン定義（8色バリエーション） */
 const VERTICAL_DESIGNS = [
   { bg: '#b91c1c', border: '#fef08a', fg: '#ffffff', text: ['シ', 'ブ', 'ヤ', '館'] },
-  { bg: '#1d4ed8', border: '#93c5fd', fg: '#ffffff', text: ['カ', 'フ', 'ェ', '＆', '音'] },
-  { bg: '#d97706', border: '#fef3c7', fg: '#111827', text: ['麺', '処', '東', '京'] },
+  { bg: '#1d4ed8', border: '#93c5fd', fg: '#ffffff', text: ['カ', 'フ', 'ェ', '音'] },
+  { bg: '#facc15', border: '#111827', fg: '#111827', text: ['麺', '処', '東', '京'] },
   { bg: '#0f766e', border: '#99f6e4', fg: '#ffffff', text: ['薬', '＆', '雑', '貨'] },
+  { bg: '#111827', border: '#f59e0b', fg: '#fef08a', text: ['B', 'A', 'R', '24'] },
+  { bg: '#ea580c', border: '#ffedd5', fg: '#ffffff', text: ['焼', '肉', '横', '丁'] },
+  { bg: '#f8fafc', border: '#0f172a', fg: '#0f172a', text: ['書', '店', '・', 'CD'] },
+  { bg: '#be185d', border: '#fbcfe8', fg: '#ffffff', text: ['カ', 'ラ', 'オ', 'ケ'] },
 ] as const;
 
 /**
@@ -155,9 +159,9 @@ function getSignageAtlasTexture(): THREE.CanvasTexture | null {
     const row = Math.floor(i / 2);
     drawLedDesign(ctx, col * 256, row * 128, 256, 128, LED_DESIGNS[i]);
   }
-  // 下半分 (y: 256..512): 縦長袖看板 4 列
+  // 下半分 (y: 256..512): 縦長袖看板 8 列
   for (let i = 0; i < VERTICAL_DESIGNS.length; i++) {
-    drawVerticalDesign(ctx, i * 128, 256, 128, 256, VERTICAL_DESIGNS[i]);
+    drawVerticalDesign(ctx, i * 64, 256, 64, 256, VERTICAL_DESIGNS[i]);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -184,7 +188,7 @@ export function getBuildingSignageMaterial(): THREE.MeshBasicMaterial {
     shader.uniforms.uSignageNight = signageUniforms.uSignageNight;
     shader.fragmentShader = `uniform float uSignageNight;\n${shader.fragmentShader}`.replace(
       '#include <dithering_fragment>',
-      'gl_FragColor.rgb *= mix(0.84, 0.96, uSignageNight);\n#include <dithering_fragment>',
+      'gl_FragColor.rgb *= mix(0.68, 0.94, uSignageNight);\n#include <dithering_fragment>',
     );
   });
   return sharedMaterial;
@@ -196,8 +200,8 @@ export function getBuildingSignageMaterial(): THREE.MeshBasicMaterial {
  * @returns [u0, v0, u1, v1]
  */
 function resolveSignUv(s: BuildingSignagePlacement): [number, number, number, number] {
-  const idx = ((s.variant % 4) + 4) % 4;
   if (s.kind === 'led_vision' || s.kind === 'facade_banner') {
+    const idx = ((s.variant % LED_DESIGNS.length) + LED_DESIGNS.length) % LED_DESIGNS.length;
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const u0 = col * 0.5;
@@ -206,9 +210,102 @@ function resolveSignUv(s: BuildingSignagePlacement): [number, number, number, nu
     const v0 = v1 - 0.25;
     return [u0, v0, u1, v1];
   }
-  const u0 = idx * 0.25;
-  const u1 = u0 + 0.25;
+  const idx = ((s.variant % VERTICAL_DESIGNS.length) + VERTICAL_DESIGNS.length) % VERTICAL_DESIGNS.length;
+  const u0 = idx / VERTICAL_DESIGNS.length;
+  const u1 = u0 + 1 / VERTICAL_DESIGNS.length;
   return [u0, 0.0, u1, 0.5];
+}
+
+/**
+ * サイネージの頂点 1 つをバッファへ追加する
+ * @param pos 頂点座標出力先
+ * @param uv UV 出力先
+ * @param col 頂点カラー出力先
+ * @param c ベースカラー
+ * @param x X
+ * @param z 高さ
+ * @param y Y
+ * @param u UV U
+ * @param v UV V
+ * @param mul 明度係数
+ */
+function appendSignVertex(
+  pos: number[],
+  uv: number[],
+  col: number[],
+  c: THREE.Color,
+  x: number,
+  z: number,
+  y: number,
+  u: number,
+  v: number,
+  mul = 1,
+): void {
+  pos.push(x, z, y);
+  uv.push(u, v);
+  col.push(c.r * mul, c.g * mul, c.b * mul);
+}
+
+/**
+ * 壁に直交して突き出す両面袖看板ボックス（左右表示面＋先端・上下端）を追加する
+ * @param pos 頂点座標出力先
+ * @param uv UV 出力先
+ * @param col 頂点カラー出力先
+ * @param s サイネージ配置記述子
+ */
+function pushProjectingSignBox(pos: number[], uv: number[], col: number[], s: BuildingSignagePlacement): void {
+  const nx = Math.cos(s.angleRad);
+  const ny = Math.sin(s.angleRad);
+  const hw = s.width * 0.5;
+  const hd = (s.depth ?? 1.2) * 0.5;
+  // 厚み方向（壁に平行）と突き出し方向（壁に直交）
+  const wx = ny * hw;
+  const wy = -nx * hw;
+  const dx = nx * hd;
+  const dy = ny * hd;
+  const c = new THREE.Color(s.colorHex);
+  const [u0, v0, u1, v1] = resolveSignUv(s);
+
+  /**
+   * 四角形を 2 三角形で追加する
+   * @param p0 左下
+   * @param p1 右下
+   * @param p2 右上
+   * @param p3 左上
+   * @param mul 明度係数
+   */
+  const quad = (
+    p0: [number, number, number],
+    p1: [number, number, number],
+    p2: [number, number, number],
+    p3: [number, number, number],
+    mul = 1,
+  ): void => {
+    appendSignVertex(pos, uv, col, c, p0[0], p0[1], p0[2], u0, v0, mul);
+    appendSignVertex(pos, uv, col, c, p1[0], p1[1], p1[2], u1, v0, mul);
+    appendSignVertex(pos, uv, col, c, p2[0], p2[1], p2[2], u1, v1, mul);
+    appendSignVertex(pos, uv, col, c, p0[0], p0[1], p0[2], u0, v0, mul);
+    appendSignVertex(pos, uv, col, c, p2[0], p2[1], p2[2], u1, v1, mul);
+    appendSignVertex(pos, uv, col, c, p3[0], p3[1], p3[2], u0, v1, mul);
+  };
+
+  // 壁側 (back) と先端側 (front)
+  const bl: [number, number, number] = [s.x - dx - wx, s.zBottom, s.y - dy - wy];
+  const br: [number, number, number] = [s.x - dx + wx, s.zBottom, s.y - dy + wy];
+  const fl: [number, number, number] = [s.x + dx - wx, s.zBottom, s.y + dy - wy];
+  const fr: [number, number, number] = [s.x + dx + wx, s.zBottom, s.y + dy + wy];
+  const blT: [number, number, number] = [bl[0], s.zTop, bl[2]];
+  const brT: [number, number, number] = [br[0], s.zTop, br[2]];
+  const flT: [number, number, number] = [fl[0], s.zTop, fl[2]];
+  const frT: [number, number, number] = [fr[0], s.zTop, fr[2]];
+
+  // 左右の表示面（表裏両面）
+  quad(bl, fl, flT, blT, 1.0);
+  quad(fr, br, brT, frT, 1.0);
+  // 先端面・上下端フレーム（暗めの縁で立体感を出す）
+  quad(fl, fr, frT, flT, 0.55);
+  quad(blT, flT, frT, brT, 0.45);
+  quad(bl, br, fr, fl, 0.4);
 }
 
 /**
@@ -219,6 +316,10 @@ function resolveSignUv(s: BuildingSignagePlacement): [number, number, number, nu
  * @param s サイネージ配置記述子
  */
 function pushSignageQuad(pos: number[], uv: number[], col: number[], s: BuildingSignagePlacement): void {
+  if (s.projecting) {
+    pushProjectingSignBox(pos, uv, col, s);
+    return;
+  }
   const nx = Math.cos(s.angleRad);
   const ny = Math.sin(s.angleRad);
   // Three.js 右手系 (x, z, y) で外向き法線 (nx, 0, ny) を見たとき右方向は (ny, 0, -nx)
@@ -229,40 +330,25 @@ function pushSignageQuad(pos: number[], uv: number[], col: number[], s: Building
   const c = new THREE.Color(s.colorHex);
   const [u0, v0, u1, v1] = resolveSignUv(s);
 
-  /**
-   * 頂点 1 つを追加する
-   * @param x X
-   * @param z 高さ
-   * @param y Y
-   * @param u UV U
-   * @param v UV V
-   * @param mul 明度係数
-   */
-  const push = (x: number, z: number, y: number, u: number, v: number, mul = 1): void => {
-    pos.push(x, z, y);
-    uv.push(u, v);
-    col.push(c.r * mul, c.g * mul, c.b * mul);
-  };
-
   // 前面（表示面）
   const fx0 = s.x - tx;
   const fy0 = s.y - ty;
   const fx1 = s.x + tx;
   const fy1 = s.y + ty;
-  push(fx0, s.zBottom, fy0, u0, v0);
-  push(fx1, s.zBottom, fy1, u1, v0);
-  push(fx1, s.zTop, fy1, u1, v1);
-  push(fx0, s.zBottom, fy0, u0, v0);
-  push(fx1, s.zTop, fy1, u1, v1);
-  push(fx0, s.zTop, fy0, u0, v1);
+  appendSignVertex(pos, uv, col, c, fx0, s.zBottom, fy0, u0, v0);
+  appendSignVertex(pos, uv, col, c, fx1, s.zBottom, fy1, u1, v0);
+  appendSignVertex(pos, uv, col, c, fx1, s.zTop, fy1, u1, v1);
+  appendSignVertex(pos, uv, col, c, fx0, s.zBottom, fy0, u0, v0);
+  appendSignVertex(pos, uv, col, c, fx1, s.zTop, fy1, u1, v1);
+  appendSignVertex(pos, uv, col, c, fx0, s.zTop, fy0, u0, v1);
 
   // 上端の薄い枠（斜め俯瞰時に立体感を出す）
-  push(fx0, s.zTop, fy0, u0, v1, 0.45);
-  push(fx1, s.zTop, fy1, u1, v1, 0.45);
-  push(fx1 - bx, s.zTop, fy1 - by, u1, v1, 0.45);
-  push(fx0, s.zTop, fy0, u0, v1, 0.45);
-  push(fx1 - bx, s.zTop, fy1 - by, u1, v1, 0.45);
-  push(fx0 - bx, s.zTop, fy0 - by, u0, v1, 0.45);
+  appendSignVertex(pos, uv, col, c, fx0, s.zTop, fy0, u0, v1, 0.45);
+  appendSignVertex(pos, uv, col, c, fx1, s.zTop, fy1, u1, v1, 0.45);
+  appendSignVertex(pos, uv, col, c, fx1 - bx, s.zTop, fy1 - by, u1, v1, 0.45);
+  appendSignVertex(pos, uv, col, c, fx0, s.zTop, fy0, u0, v1, 0.45);
+  appendSignVertex(pos, uv, col, c, fx1 - bx, s.zTop, fy1 - by, u1, v1, 0.45);
+  appendSignVertex(pos, uv, col, c, fx0 - bx, s.zTop, fy0 - by, u0, v1, 0.45);
 }
 
 /**

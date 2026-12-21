@@ -41,11 +41,11 @@ export interface RoofTriangles {
   colors: number[];
 }
 
-/** 1 はファン、2 は筐体、3 は配管、7 は塔屋、8 はキュービクル/水槽、9 は屋上緑化、10 はヘリポート、11 は太陽光セル、12 はパラペット笠木、13 は保守用歩行帯/点検マット、14 は排水ドレン。範囲は三角形単位。 */
+/** 1 はファン、2 は筐体、3 は配管、7 は塔屋、8 はキュービクル/水槽、9 は屋上緑化、10 はヘリポート、11 は太陽光セル、12 はパラペット笠木、13 は保守用歩行帯/点検マット、14 は排水ドレン、15 は屋上広告看板。範囲は三角形単位。 */
 export interface RoofDetail {
   first: number;
   count: number;
-  kind: 1 | 2 | 3 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+  kind: 1 | 2 | 3 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
 }
 
 /**
@@ -600,6 +600,7 @@ function emitBillboard(out: RoofTriangles, it: RooftopItem): void {
     billboardBox(it, [-hw, hw], [front - BILLBOARD_THICKNESS, front], [BILLBOARD_LEG, it.h]),
     lin(it.colorHex ?? 0xe2e8f0),
   );
+  markDetail(out, 10, 15);
   for (const s of [-1, 0, 1]) {
     const u: [number, number] = [s * (hw - STEEL) - STEEL / 2, s * (hw - STEEL) + STEEL / 2];
     box(out, billboardBox(it, u, [back, back + STEEL], [0, it.h]), steel);

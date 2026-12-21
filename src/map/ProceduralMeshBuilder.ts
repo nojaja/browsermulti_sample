@@ -292,6 +292,23 @@ function emitPrismRing(
 }
 
 /**
+ * 層の輪郭加工に使う外装スタイルを解決する（最上層も中層と揃える）
+ * @param b 建物記述子
+ * @param layer 層記述子
+ * @param style 既存の壁外装スタイル
+ * @returns 輪郭加工用スタイル
+ */
+function resolveShapeStyle(
+  b: ProceduralBuildingDescriptor,
+  layer: ProceduralBuildingLayer,
+  style: FacadeStyle | undefined,
+): FacadeStyle | undefined {
+  if (style) return style;
+  if (layer.role !== 'crown' || b.kind === 'station_complex') return undefined;
+  return facadeStyle(b, { ...layer, role: 'mid', moduleId: 'mid_office' });
+}
+
+/**
  * 建物1層分の側面・天面ポリゴンを出力する
  * @param builder ジオメトリビルダー
  * @param b 建物記述子
@@ -313,12 +330,12 @@ function emitBuildingLayer(
   const segs = Math.max(1, layer.repeatY);
   const segH = layer.height / segs;
   const style = facadeStyle(b, layer);
+  const shapeStyle = resolveShapeStyle(b, layer, style);
+  const canShape = layer.zBottom > b.baseZ && (b.footprintShape === 'box' || b.footprintShape === 'rounded_barrel');
 
   for (const part of resolveLayerParts(b, layer)) {
     const original = resolvePartRing(b, layer, part);
-    // 中層だけで構成される建物では、接地する壁の輪郭を当たり判定と揃える。
-    const canShape = layer.zBottom > b.baseZ && (b.footprintShape === 'box' || b.footprintShape === 'rounded_barrel');
-    const ring = style && canShape ? shapeFacadeRing(original, style.kind, style.tint) : original;
+    const ring = shapeStyle && canShape ? shapeFacadeRing(original, shapeStyle.kind, shapeStyle.tint) : original;
     for (let s = 0; s < segs; s++) {
       const zb = layer.zBottom + s * segH;
       emitPrismRing(builder, ring, zb, zb + segH, faces, rgb, capRgb, capUv, s === segs - 1, style);

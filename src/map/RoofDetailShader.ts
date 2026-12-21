@@ -22,7 +22,7 @@ function writeDetailVertex(
   swapAlong: boolean,
 ): void {
   data[i * 3] = Math.round(255 * (swapAlong ? v : u));
-  const usePlanar = kind === 1 || kind >= 9;
+  const usePlanar = kind === 1 || (kind >= 9 && kind !== 15);
   const second = usePlanar ? (swapAlong ? u : v) : height;
   data[i * 3 + 1] = Math.round(255 * second);
   data[i * 3 + 2] = kind;
@@ -59,7 +59,8 @@ function fillDetail(
   }
   const spanX = Math.max(1e-4, right - x);
   const spanZ = Math.max(1e-4, back - z);
-  const swapAlong = (detail.kind === 3 || detail.kind === 12) && spanX > spanZ;
+  const swapAlong =
+    ((detail.kind === 3 || detail.kind === 12) && spanX > spanZ) || (detail.kind === 15 && spanZ > spanX);
   for (let i = first; i < end; i++) {
     const height = top === y ? 1 : (pos.getY(i) - y) / (top - y);
     writeDetailVertex(data, i, (pos.getX(i) - x) / spanX, (pos.getZ(i) - z) / spanZ, height, detail.kind, swapAlong);
@@ -220,6 +221,21 @@ if(part==1.0){
   float grate=0.45+0.55*step(0.5,fract(localRoof.x*5.0));
   float ring=smoothstep(0.55,0.72,r);
   diffuseColor.rgb=vec3(mix(0.14*grate,0.34,ring));
+}else if(part==15.0){
+  float bx=localRoof.x;
+  float by=localRoof.y;
+  float bezel=1.0-smoothstep(0.05,0.09,min(min(bx,1.0-bx),min(by,1.0-by)));
+  float stripe=smoothstep(0.24,0.28,by)*(1.0-smoothstep(0.68,0.72,by));
+  float textBar=step(0.14,bx)*step(bx,0.86)*step(0.40,by)*step(by,0.60)*step(0.26,fract(bx*6.0));
+  float subBar=step(0.22,bx)*step(bx,0.78)*step(0.18,by)*step(by,0.26);
+  float seed=fract((vRoadUv.x+vRoadUv.y)*0.17);
+  vec3 bg=seed<0.33?vec3(0.76,0.16,0.14):(seed<0.66?vec3(0.10,0.34,0.72):vec3(0.88,0.60,0.10));
+  vec3 accent=seed<0.33?vec3(0.98,0.82,0.20):vec3(0.96,0.96,0.94);
+  vec3 panelCol=mix(bg,mix(bg*0.65,vec3(0.12,0.14,0.18),0.45),step(0.55,bx*0.7+by*0.3)*0.4);
+  panelCol=mix(panelCol,bg*1.22,stripe*0.4);
+  panelCol=mix(panelCol,accent,textBar*0.90);
+  panelCol=mix(panelCol,vec3(0.92,0.92,0.90),subBar*0.65);
+  diffuseColor.rgb=mix(panelCol,vec3(0.08,0.10,0.13),bezel*0.95);
 }else if(part>=4.0){
   vec2 cell=vRoadUv/(part==4.0?vec2(2.0,6.0):vec2(3.0));
   vec2 seam=abs(fract(cell+0.5)-0.5);

@@ -17,6 +17,9 @@ import type { StreetLightPlacement } from '../src/domain/placement/streetLights'
 import { buildViaductCatenaryVertices } from '../src/domain/road/viaductCatenary';
 import { UNDER_VIADUCT_BRIGHTNESS } from '../src/domain/road/viaductShade';
 import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../src/map/ProceduralMeshBuilder';
+import { buildBuildingSignageMesh } from '../src/map/BuildingSignageMesh';
+import { emitRooftopItem, type RoofTriangles } from '../src/domain/placement/rooftopMesh';
+import type { RooftopPlan } from '../src/domain/placement/rooftopPlan';
 import { applyRoadDetail } from '../src/map/RoadDetailShader';
 import { WORLD_SHADOW_OPACITY } from '../src/map/WorldShadowBuilder';
 
@@ -174,5 +177,46 @@ describe('Shibuya visual upgrades', () => {
     expect(wallMat.customProgramCacheKey()).not.toContain('road-detail');
     expect(roofMatA.customProgramCacheKey()).toContain('road-detail');
     expect(roofMatA.customProgramCacheKey()).not.toContain('windowGlow');
+  });
+
+  it('突き出し袖看板は両面多段ボックスとして生成され、8色バリエーションと多層帯看板を含む', () => {
+    const buildings = [sampleCommercialBuilding(320, 400), sampleCommercialBuilding(350, 400)];
+    const surfaces = {
+      /**
+       * 車道判定スタブ
+       * @returns 常に false
+       */
+      isRoad: () => false,
+      /**
+       * 歩道判定スタブ
+       * @returns 常に true
+       */
+      isSidewalk: () => true,
+    };
+    const signs = planBuildingSignage(buildings, surfaces);
+    const projecting = signs.filter((s) => s.kind === 'vertical_sign' && s.projecting);
+    expect(projecting.length).toBeGreaterThan(0);
+    for (const s of projecting) {
+      expect(s.depth).toBeGreaterThan(0);
+      expect(s.variant).toBeGreaterThanOrEqual(0);
+      expect(s.variant).toBeLessThan(8);
+    }
+    const mesh = buildBuildingSignageMesh([projecting[0]]);
+    expect(mesh).not.toBeNull();
+    // 両面＋先端＋上下端の 5 面 × 6 頂点 = 30 頂点
+    expect(mesh!.geometry.getAttribute('position').count).toBe(30);
+    const banners = signs.filter((s) => s.kind === 'facade_banner');
+    expect(banners.length).toBeGreaterThan(0);
+  });
+
+  it('屋上広告看板は RoofDetail kind=15 として記録される', () => {
+    const out: RoofTriangles = { positions: [], colors: [], details: [] };
+    const dummyPlan = { rings: [], items: [], z: 20, surface: 'concrete', surfaceColorHex: 0xbdbbb4 } as unknown as RooftopPlan;
+    emitRooftopItem(
+      { kind: 'billboard', x: 0, y: 0, w: 6, d: 2, z: 20, h: 5, ring: 0, facing: [0, 1], colorHex: 0x3b82f6 },
+      dummyPlan,
+      out,
+    );
+    expect(out.details).toContainEqual({ first: 0, count: 10, kind: 15 });
   });
 });
