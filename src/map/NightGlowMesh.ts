@@ -36,7 +36,8 @@ let poolTexture: THREE.DataTexture | null = null;
 function getPoolTexture(): THREE.DataTexture {
   poolTexture ??= createFalloffTexture((u, v) => {
     const f = Math.max(0, 1 - Math.hypot(u * 2 - 1, v * 2 - 1));
-    return f * f * (3 - 2 * f);
+    const s = f * f * (3 - 2 * f);
+    return s * f;
   });
   return poolTexture;
 }

@@ -254,11 +254,30 @@ export class PreviewCameraRig {
   }
 
   /**
+   * 自由俯瞰（free モード）の方位角・俯角を直接設定する
+   * @param yawRad 方位角（ラジアン）
+   * @param tiltRad 俯角（ラジアン、0〜75°へクランプ）
+   */
+  setFreeOrbit(yawRad: number, tiltRad: number): void {
+    this.freeYawRad = yawRad;
+    this.freeTiltRad = Math.max(0, Math.min(FREE_MAX_TILT_RAD, tiltRad));
+  }
+
+  /**
    * 自由俯瞰（free モード）の現在の方位角・俯角を取得する
    * @returns 方位角と俯角（ラジアン）
    */
   getFreeOrbit(): { yawRad: number; tiltRad: number } {
     return { yawRad: this.freeYawRad, tiltRad: this.freeTiltRad };
+  }
+
+  /**
+   * 自由俯瞰系モードの高度を直接設定する（最小〜最大高度へクランプ）
+   * @param height 高度（メートル）
+   */
+  setFreeHeight(height: number): void {
+    if (!Number.isFinite(height)) return;
+    this.freeHeight = Math.max(this.minFreeHeight, Math.min(this.maxFreeHeight, height));
   }
 
   /**

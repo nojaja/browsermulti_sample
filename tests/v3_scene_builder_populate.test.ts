@@ -455,7 +455,7 @@ describe('道路の層', () => {
     const caps = collect(world, (o) => o.userData.noSeeThrough === true && o.name === '');
     expect(caps.length).toBeGreaterThan(0);
     const capColor = ((caps[0] as THREE.Mesh).material as THREE.MeshLambertMaterial).color.getHex();
-    expect(capColor).toBe(0x94a3b8);
+    expect(capColor).toBe(0x9aa3ad);
   });
 
   it('地面関数が無ければ車道・歩道を分けずに名前だけ付ける。線路・枕木・橋脚の頂部も色で描く', () => {
@@ -475,10 +475,10 @@ describe('道路の層', () => {
       expect(r.userData).toEqual({});
     const unnamed = collect(world, (o) => o instanceof THREE.Mesh && o.name === '');
     const byColor = new Map(unnamed.map((o) => [materialColor(o), o]));
-    expect(byColor.get(0x5c4033)?.userData).toEqual({});
-    expect(byColor.get(0xd1d5db)?.userData).toEqual({ noOcclusion: true });
-    expect(byColor.get(0x94a3b8)?.userData).toEqual({ noSeeThrough: true });
-    for (const c of [0x5c4033, 0xd1d5db, 0x94a3b8])
+    expect(byColor.get(0x4a3328)?.userData).toEqual({});
+    expect(byColor.get(0xe5e7eb)?.userData).toEqual({ noOcclusion: true });
+    expect(byColor.get(0x9aa3ad)?.userData).toEqual({ noSeeThrough: true });
+    for (const c of [0x4a3328, 0xe5e7eb, 0x9aa3ad])
       expect(((byColor.get(c) as THREE.Mesh).material as THREE.Material).side).toBe(THREE.DoubleSide);
   });
 
@@ -517,7 +517,7 @@ describe('道路の層', () => {
     const structure = (d: typeof desc): { mesh: THREE.Mesh; colors: number[] } => {
       const world = new THREE.Group();
       addRoadLayers(world, d, new Map(), {}, flatGround);
-      const meshes = collect(world, (o) => o.name === 'roadTint' && materialColor(o) === 0x94a3b8) as THREE.Mesh[];
+      const meshes = collect(world, (o) => o.name === 'roadTint' && materialColor(o) === 0x9aa3ad) as THREE.Mesh[];
       expect(meshes.length).toBeGreaterThan(0);
       const colors = meshes.flatMap((m) => Array.from(m.geometry.getAttribute('color').array));
       return { mesh: meshes[0], colors };

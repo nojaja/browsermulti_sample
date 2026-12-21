@@ -14,10 +14,13 @@ import {
   resolveLayerParts,
   resolvePartRing,
 } from '../domain/placement/roofRings';
-import { buildRooftopTriangles, type RoofTriangles, type RooftopShadow } from '../domain/placement/rooftopMesh';
+import { buildRooftopTriangles, type RoofTriangles } from '../domain/placement/rooftopMesh';
 import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
 import { drapeTriangle } from '../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
+import { facadeStyle, type FacadeStyle, shapeFacadeRing } from './Facade';
+import { applyRoadDetail } from './RoadDetailShader';
+import { applyRoofDetails, setRoofDetails } from './RoofDetailShader';
 import { applyWindowGlow } from './WindowGlowShader';
 
 /** 1 面分の UV 領域 */
@@ -72,6 +75,33 @@ class GeometryBufferBuilder {
   private readonly pos: number[] = [];
   private readonly uv: number[] = [];
   private readonly col: number[] = [];
+  private readonly facade: number[] = [];
+
+  /**
+   * 直前の壁四角形に柱間座標を付け、天端や看板の頂点はゼロのまま残す。
+   * @param style 外装の種類と色
+   * @param width 壁の実幅（m）
+   * @param bottom 壁の下端の標高（m）
+   */
+  markWall(style: FacadeStyle, width: number, bottom: number): void {
+    const bays = Math.max(1, Math.round(width / style.pitch));
+    const offset = (this.pos.length / 3 - 6) * 4;
+    while (this.facade.length < offset) this.facade.push(0);
+    const { kind, tint } = style;
+    // 上位 8 ビットは駅のみ基準面からの高さを 0.5 m 単位で保持し、上層でコンコースの再出現を防ぐ。
+    const level =
+      style.stationBase === undefined
+        ? Math.round(bottom * 10) & 255
+        : Math.max(0, Math.min(255, Math.round((bottom - style.stationBase) * 2)));
+    const low = style.stationBase === undefined ? tint : Math.min(255, bays);
+    const shade = low + (level << 8);
+    this.facade.push(0, 0, kind, shade);
+    this.facade.push(bays, 0, kind, shade);
+    this.facade.push(bays, 1, kind, shade);
+    this.facade.push(0, 0, kind, shade);
+    this.facade.push(bays, 1, kind, shade);
+    this.facade.push(0, 1, kind, shade);
+  }
 
   /**
    * 1 枚の三角形を追加する
@@ -123,6 +153,11 @@ class GeometryBufferBuilder {
   build(): THREE.BufferGeometry | null {
     if (this.pos.length === 0) return null;
     const geo = new THREE.BufferGeometry();
+    if (this.facade.length) {
+      const data = new Uint16Array((this.pos.length / 3) * 4);
+      data.set(this.facade);
+      geo.setAttribute('facade', new THREE.BufferAttribute(data, 4));
+    }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
@@ -228,6 +263,7 @@ function emitHorizontalRingCap(
  * @param capRgb 上面色
  * @param capUv 上面 UV
  * @param emitCap 上面を描くか
+ * @param style 壁専用の外装。既存アトラスを使う面では省略する
  */
 function emitPrismRing(
   builder: GeometryBufferBuilder,
@@ -239,6 +275,7 @@ function emitPrismRing(
   capRgb: Rgb,
   capUv: FaceUvRect,
   emitCap: boolean,
+  style: FacadeStyle | undefined,
 ): void {
   const faceArr = [faces.front, faces.right, faces.back, faces.left];
   for (let i = 0; i < ring.length; i++) {
@@ -246,6 +283,7 @@ function emitPrismRing(
     const p1 = ring[(i + 1) % ring.length];
     const uvRect = faceArr[i % 4];
     builder.pushQuad([p0[0], zb, p0[1]], [p1[0], zb, p1[1]], [p1[0], zt, p1[1]], [p0[0], zt, p0[1]], uvRect, rgb);
+    if (style) builder.markWall(style, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), zb);
   }
   if (emitCap && ring.length >= 3) {
     const cuv: Vec2 = [(capUv.u0 + capUv.u1) * 0.5, (capUv.v0 + capUv.v1) * 0.5];
@@ -274,12 +312,16 @@ function emitBuildingLayer(
   const capUv = roofFinishHex === null ? resolveModuleFaces(meta, 'roof_tiles').front : ROOFTOP_WHITE_RECT;
   const segs = Math.max(1, layer.repeatY);
   const segH = layer.height / segs;
+  const style = facadeStyle(b, layer);
 
   for (const part of resolveLayerParts(b, layer)) {
-    const ring = resolvePartRing(b, layer, part);
+    const original = resolvePartRing(b, layer, part);
+    // 中層だけで構成される建物では、接地する壁の輪郭を当たり判定と揃える。
+    const canShape = layer.zBottom > b.baseZ && (b.footprintShape === 'box' || b.footprintShape === 'rounded_barrel');
+    const ring = style && canShape ? shapeFacadeRing(original, style.kind, style.tint) : original;
     for (let s = 0; s < segs; s++) {
       const zb = layer.zBottom + s * segH;
-      emitPrismRing(builder, ring, zb, zb + segH, faces, rgb, capRgb, capUv, s === segs - 1);
+      emitPrismRing(builder, ring, zb, zb + segH, faces, rgb, capRgb, capUv, s === segs - 1, style);
     }
   }
 }
@@ -410,6 +452,32 @@ export function buildProceduralBuildingsMesh(
   const geo = builder.build();
   if (!geo) return null;
   return new THREE.Mesh(geo, buildingWallMaterial(atlasTex));
+}
+
+/** 屋上専用の共有マテリアル（建物壁・擁壁と分離して roadDetail / windowGlow の混線を防ぐ） */
+const roofMatCache = new WeakMap<THREE.Texture, THREE.MeshLambertMaterial>();
+let nullTexRoofMat: THREE.MeshLambertMaterial | null = null;
+
+/**
+ * 屋上メッシュ用の共有マテリアルを取得または生成する
+ * @param atlasTex アトラステクスチャ（未ロード時は null）
+ * @returns 屋上専用マテリアル
+ */
+function buildingRoofMaterial(atlasTex: THREE.Texture | null): THREE.MeshLambertMaterial {
+  if (!atlasTex) {
+    if (!nullTexRoofMat) {
+      nullTexRoofMat = createTexturedMat(null);
+      applyRoadDetail(nullTexRoofMat, { grain: true, mottle: true, sparkle: false });
+    }
+    return nullTexRoofMat;
+  }
+  let mat = roofMatCache.get(atlasTex);
+  if (!mat) {
+    mat = createTexturedMat(atlasTex);
+    applyRoadDetail(mat, { grain: true, mottle: true, sparkle: false });
+    roofMatCache.set(atlasTex, mat);
+  }
+  return mat;
 }
 
 /**
@@ -715,6 +783,37 @@ function emitRoofShape(roofCtx: RoofEmitCtx, rooftop: boolean): void {
 }
 
 /**
+ * 陸屋根の防水床面へ屋上専用ディテールシェーダを乗せるオーバーレイを出力する
+ * @param builder ジオメトリビルダー
+ * @param input 屋上設備と上限
+ * @returns 出力した防水面の頂点別の種類
+ */
+function emitRooftopSurfaceOverlays(builder: GeometryBufferBuilder, input: RooftopMeshInput): number[] {
+  const whiteUv: Vec2 = [ROOFTOP_WHITE_RECT.u0, ROOFTOP_WHITE_RECT.v0];
+  const surfaces: number[] = [];
+  for (const plan of input.plans) {
+    const capRgb = hexToRgb(plan.surfaceColorHex, 0.88);
+    const kind = input.parapets === false ? 0 : roofSurfaceCode(plan);
+    for (const ring of plan.rings) {
+      if (ring.length < 3 || surfaces.length / 3 + ring.length > input.triangleBudget) continue;
+      emitHorizontalRingCap(builder, ring, plan.z + 0.015, whiteUv, capRgb);
+      surfaces.push(...Array<number>(ring.length * 3).fill(kind));
+    }
+  }
+  return surfaces;
+}
+
+/**
+ * 防水面ごとの継ぎ目の間隔と濃さを選ぶ。
+ * @param plan 屋上計画
+ * @returns 屋根シェーダ用の種類
+ */
+function roofSurfaceCode(plan: RooftopPlan): number {
+  if (plan.surface === 'sheet') return 4;
+  return plan.surface === 'concrete' ? 5 : 6;
+}
+
+/**
  * 全建物の屋根形状プリセットを 1 つの Mesh に結合して生成する
  * @param buildings 建物記述子配列
  * @param meta アトラスメタデータ
@@ -738,19 +837,24 @@ export function buildProceduralRoofsMesh(
 
     emitRoofShape({ builder, b, zBase: zTop, uv: roofUv, rgb }, Boolean(rooftop));
   }
-  let shadows: RooftopShadow[] | undefined;
+  let tris: ReturnType<typeof buildRooftopTriangles> | undefined;
+  let surfaces: number[] = [];
   if (rooftop) {
-    const tris = buildRooftopTriangles(rooftop.plans, rooftop.triangleBudget, { parapets: rooftop.parapets });
+    surfaces = emitRooftopSurfaceOverlays(builder, rooftop);
+    const remainingBudget = Math.max(0, rooftop.triangleBudget - surfaces.length / 3);
+    tris = buildRooftopTriangles(rooftop.plans, remainingBudget, { parapets: rooftop.parapets, renderDetails: true });
     pushRooftopTriangles(builder, tris);
-    shadows = tris.shadows;
   }
 
   const geo = builder.build();
   if (!geo) return null;
-  const mesh = new THREE.Mesh(geo, makeTexturedMat(atlasTex));
+  if (tris) setRoofDetails(geo, tris.positions.length / 9, tris.details ?? [], surfaces);
+  const material = buildingRoofMaterial(atlasTex);
+  applyRoofDetails(material);
+  const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'proceduralRoofs';
   // 屋上設備・パラペットの影は別メッシュ（buildRooftopShadowMesh）で描く（visual_update_daytime_tokyo_spec §10.6）
-  if (shadows) mesh.userData.rooftopShadows = shadows;
+  if (tris) mesh.userData.rooftopShadows = tris.shadows;
   return mesh;
 }
 

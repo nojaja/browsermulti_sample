@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildGroundCarriagewayMask, buildProceduralEnvironment, buildTerrainChunkMeshVertices } from '../domain/index';
+import { planBuildingSignage } from '../domain/placement/buildingSignage';
 import { collectCrowRoostCandidates, collectGapRoosts, createCrowPerchFn } from '../domain/placement/crowRoosts';
 import {
   buildingShadowCasters,
@@ -18,8 +19,10 @@ import {
   type FlagPlacement,
   planStreetDressing,
   type StreetDressingPlan,
+  type StreetDressingSurfaces,
 } from '../domain/placement/streetDressing';
 import { createStreetGroundFn, getProjectStreetFront } from '../domain/placement/streetFront';
+import { planGuardrails } from '../domain/placement/streetFurniture';
 import {
   planStreetLights,
   type StreetLightPlacement,
@@ -30,11 +33,13 @@ import { planTactilePaving, type TactileTile } from '../domain/placement/tactile
 import { type BusStopPlacement, planBusStops } from '../domain/road/busStops';
 import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
 import { planSignalPoles, type SignalPole } from '../domain/road/signalPoles';
-import { computeDeckShadeColors, createUnderDeckField, viaductPillarShadowCasters } from '../domain/road/viaductShade';
+import { buildViaductCatenaryVertices } from '../domain/road/viaductCatenary';
+import { createUnderDeckField, viaductPillarShadowCasters } from '../domain/road/viaductShade';
 import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
 import type { CrowRoost } from '../domain/vfx/crows';
+import { buildBuildingSignageMesh } from './BuildingSignageMesh';
 import { buildBusStopPolesGroup, busStopShadowCasters } from './BusStopMesh';
 import { buildGlassGlareMesh } from './GlassGlareMesh';
 import { addNightGlow, buildNightGlowMesh, collectNightGlowQuads } from './NightGlowMesh';
@@ -55,10 +60,12 @@ import {
   selectGrassInstancesForBudget,
   type WindUniform,
 } from './ProceduralMeshBuilder';
+import { sleeperColors, sleeperMaterial, viaductFinish } from './RailFinish';
 import { getRoadDecalMaterial, getRoadLineMaterial } from './RoadMarkingMaterial';
 import {
   composeRoadLayerArrays,
   createRoadLayerMaterials,
+  markSidewalkEdges,
   type RoadSurfaceOptions,
   splitColoredTrianglesByChunk,
 } from './RoadSurfaceLayers';
@@ -70,7 +77,12 @@ import {
   type RooftopOptions,
   updateV3AviationLights,
 } from './RooftopLayer';
-import { buildAwningAndPoleMesh, buildFlagClothMesh, flagShadowCasters } from './StreetDressingMesh';
+import {
+  buildAwningAndPoleMesh,
+  buildFlagClothMesh,
+  buildGuardrailMesh,
+  flagShadowCasters,
+} from './StreetDressingMesh';
 import { getLiveSun } from './SunShadow';
 import { buildSignalPoleMesh, signalShadowCasters, TrafficSignalLights } from './TrafficSignalMesh';
 import {
@@ -221,6 +233,7 @@ interface V3PreviewRoadChunkData {
   line?: Float32Array;
   decal?: Float32Array;
   viaductStructure?: ChunkTriangles;
+  viaductCatenary?: Float32Array;
   railSleeper?: Float32Array;
   viaductPillarCap?: Float32Array;
   railTrack?: Float32Array;
@@ -236,6 +249,7 @@ interface V3PreviewRoadCache {
   chunks: Map<string, V3PreviewRoadChunkData>;
   mats: ReturnType<typeof createRoadLayerMaterials>;
   viaductMat: THREE.MeshLambertMaterial;
+  catenaryMat: THREE.MeshLambertMaterial;
   sleeperMat: THREE.MeshLambertMaterial;
   pillarCapMat: THREE.MeshLambertMaterial;
   railTrackMat: THREE.MeshLambertMaterial;
@@ -552,7 +566,7 @@ export function addRoadLayers(
   groundAt?: GroundHeightFn,
   filter?: Set<string>,
 ): void {
-  const mats = createRoadLayerMaterials(roadSurface.detail);
+  const mats = createRoadLayerMaterials(roadSurface.detail, desc.roadVertices);
   const layers = composeRoadLayerArrays(desc, roadSurface);
   if (groundAt) {
     const roadSplit = splitRoadTrianglesByElevation(desc.roadVertices, groundAt, ELEVATED_SHADOW_MIN_HEIGHT, filter);
@@ -642,18 +656,29 @@ export function addRoadLayers(
     filter,
   );
   // 床版の陰の橋脚は暗くする（visual_update_daytime_tokyo_spec §7.5）
+  const finish = viaductFinish(desc.viaductStructureVertices, desc.viaductDecks);
   addChunkedTintMesh(
     worldGroup,
-    desc.viaductStructureVertices,
-    computeDeckShadeColors(desc.viaductStructureVertices, createUnderDeckField(desc.viaductDecks)),
-    new THREE.MeshLambertMaterial({ color: 0x94a3b8, vertexColors: true, side: THREE.DoubleSide }),
+    finish.verts,
+    finish.colors,
+    new THREE.MeshLambertMaterial({ color: 0x9aa3ad, vertexColors: true, side: THREE.DoubleSide }),
     chunkEntries,
     filter,
   );
   addChunkedTriangleMesh(
     worldGroup,
+    buildViaductCatenaryVertices(desc.viaductDecks),
+    new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }),
+    chunkEntries,
+    'noOcclusion',
+    undefined,
+    undefined,
+    filter,
+  );
+  addChunkedTriangleMesh(
+    worldGroup,
     desc.railSleeperVertices ?? EMPTY_VERTICES,
-    new THREE.MeshLambertMaterial({ color: 0x5c4033, side: THREE.DoubleSide }),
+    sleeperMaterial(),
     chunkEntries,
     undefined,
     undefined,
@@ -663,7 +688,7 @@ export function addRoadLayers(
   addChunkedTriangleMesh(
     worldGroup,
     desc.viaductPillarCapVertices ?? EMPTY_VERTICES,
-    new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }),
+    new THREE.MeshLambertMaterial({ color: 0x9aa3ad, side: THREE.DoubleSide }),
     chunkEntries,
     'noSeeThrough',
     undefined,
@@ -673,7 +698,7 @@ export function addRoadLayers(
   addChunkedTriangleMesh(
     worldGroup,
     desc.railTrackVertices ?? EMPTY_VERTICES,
-    new THREE.MeshLambertMaterial({ color: 0xd1d5db, side: THREE.DoubleSide }),
+    new THREE.MeshLambertMaterial({ color: 0xe5e7eb, side: THREE.DoubleSide }),
     chunkEntries,
     'noOcclusion',
     undefined,
@@ -930,7 +955,7 @@ const GRASS_SUB_CULL_RADIUS_METERS = 105;
 /** カメラ注目点から草の影サブセルを表示する距離 [m] */
 const GRASS_SHADOW_CULL_RADIUS_METERS = 75;
 /** 近景ディテール（屋上影・日除け・足元AO・ガラス照り返し・のぼり旗）を表示する距離 [m] */
-export const DETAIL_CULL_RADIUS_METERS = 220;
+export const DETAIL_CULL_RADIUS_METERS = 360;
 /** 近景ディテール距離カリングの対象メッシュ名 */
 const DETAIL_CULL_NAMES = new Set(['rooftopShadows', 'streetAwnings', 'footprintAo', 'glassGlare', 'noboriFlags']);
 
@@ -1060,6 +1085,8 @@ interface ChunkEnvAssets {
   glassGlare: boolean;
   /** 公園の木を描くか */
   parkTrees: boolean;
+  /** 道路・歩道の範囲判定（壁面サイネージ・街路樹・ガードレール配置用） */
+  roadSurfaces?: StreetDressingSurfaces;
 }
 
 /** 草パッチの幅・高さ [m] */
@@ -1222,6 +1249,7 @@ function buildChunkEnvGroup(
   );
   candidates.push(markNoOcclusion(buildFlagClothMesh(bucket.flags, windUniform)));
   candidates.push(markNoOcclusion(buildBusStopPolesGroup(bucket.busStops)));
+  candidates.push(...buildChunkSignageAndFurniture(bucket, assets));
   const builtGrass = buildChunkGrassGroup(bucket.grassClumps, assets);
   // 草が無ければエントリ作成時の既定（grassGroup = null・サブセル無し）のまま
   if (builtGrass) {
@@ -1237,6 +1265,26 @@ function buildChunkEnvGroup(
   }
   if (detailObjects.length > 0) entry.detailObjects = detailObjects;
   return entry;
+}
+
+/**
+ * チャンク内の壁面サイネージと大通り沿いの白いガードレールを構築する
+ * @param bucket チャンクバケット
+ * @param assets 共有アセット
+ * @returns メッシュ候補配列
+ */
+function buildChunkSignageAndFurniture(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): Array<THREE.Object3D | null> {
+  const out: Array<THREE.Object3D | null> = [];
+  if (assets.roadSurfaces) {
+    out.push(markNoOcclusion(buildBuildingSignageMesh(planBuildingSignage(bucket.buildings, assets.roadSurfaces))));
+  }
+  if (bucket.streetLights.length > 0) {
+    const isSidewalk = assets.roadSurfaces
+      ? (x: number, y: number) => assets.roadSurfaces!.isSidewalk(x, y)
+      : undefined;
+    out.push(markNoOcclusion(buildGuardrailMesh(planGuardrails(bucket.streetLights, assets.groundAt, isSidewalk))));
+  }
+  return out;
 }
 
 /**
@@ -1317,6 +1365,7 @@ export async function maybeYieldToMain(
  * @param extra.tactile 点字ブロック（地形セルの無いマップは undefined）
  * @param extra.streetLights 道路沿いの街灯
  * @param extra.busStops 4車線道路のバス停標識柱
+ * @param extra.roadSurfaces 道路・歩道の範囲判定
  * @param extra.chunkKeysFilter メッシュを生成するチャンクの集合
  * @param extra.signal チャンク構築の中断通知
  * @returns 構築に使用した共有アセット一式
@@ -1338,6 +1387,7 @@ export async function addProceduralEnvironment(
     tactile?: TactileTile[];
     streetLights?: StreetLightPlacement[];
     busStops?: BusStopPlacement[];
+    roadSurfaces?: StreetDressingSurfaces;
     chunkKeysFilter?: Set<string>;
     signal?: AbortSignal;
   } = {},
@@ -1358,6 +1408,7 @@ export async function addProceduralEnvironment(
     rooftop: extra.rooftop,
     glassGlare: extra.glassGlare ?? false,
     parkTrees: extra.parkTrees ?? false,
+    roadSurfaces: extra.roadSurfaces,
   };
   const buckets = splitEnvByChunk(env, extra.streetDressing, extra.tactile, extra.streetLights, extra.busStops);
   for (const [key, bucket] of buckets) {
@@ -1787,6 +1838,7 @@ export function proceduralEnvExtra(
     tactile,
     streetLights,
     busStops,
+    roadSurfaces: hasCells ? getProjectRoadSurfaces(project) : undefined,
     chunkKeysFilter: options.chunkKeysFilter,
     signal: options.preview?.signal,
   };
@@ -1860,6 +1912,7 @@ function assignChunkVerts(
     | 'sidewalkElevated'
     | 'line'
     | 'decal'
+    | 'viaductCatenary'
     | 'railSleeper'
     | 'viaductPillarCap'
     | 'railTrack',
@@ -1880,7 +1933,7 @@ function buildPreviewRoadCache(
   groundAt: GroundHeightFn,
 ): V3PreviewRoadCache {
   const chunks = new Map<string, V3PreviewRoadChunkData>();
-  const mats = createRoadLayerMaterials(roadSurface.detail);
+  const mats = createRoadLayerMaterials(roadSurface.detail, desc.roadVertices);
   const layers = composeRoadLayerArrays(desc, roadSurface);
   const roadSplit = splitRoadTrianglesByElevation(desc.roadVertices, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
   const swSplit = splitRoadTrianglesByElevation(desc.sidewalkVertices, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
@@ -1893,10 +1946,11 @@ function buildPreviewRoadCache(
   }
   assignChunkVerts(chunks, desc.lineVertices, 'line');
   assignChunkVerts(chunks, layers.decalVertices, 'decal');
-  const viaductColors = computeDeckShadeColors(desc.viaductStructureVertices, createUnderDeckField(desc.viaductDecks));
-  for (const p of splitColoredTrianglesByChunk(desc.viaductStructureVertices, viaductColors)) {
+  const finish = viaductFinish(desc.viaductStructureVertices, desc.viaductDecks);
+  for (const p of splitColoredTrianglesByChunk(finish.verts, finish.colors)) {
     ensureRoadChunk(chunks, p.cx, p.cy).viaductStructure = p;
   }
+  assignChunkVerts(chunks, buildViaductCatenaryVertices(desc.viaductDecks), 'viaductCatenary');
   assignChunkVerts(chunks, desc.railSleeperVertices ?? EMPTY_VERTICES, 'railSleeper');
   assignChunkVerts(chunks, desc.viaductPillarCapVertices ?? EMPTY_VERTICES, 'viaductPillarCap');
   assignChunkVerts(chunks, desc.railTrackVertices ?? EMPTY_VERTICES, 'railTrack');
@@ -1906,10 +1960,11 @@ function buildPreviewRoadCache(
     markingsKey: `${roadSurface.markings ?? false}:${roadSurface.medianPlanting ?? false}`,
     chunks,
     mats,
-    viaductMat: new THREE.MeshLambertMaterial({ color: 0x94a3b8, vertexColors: true, side: THREE.DoubleSide }),
-    sleeperMat: new THREE.MeshLambertMaterial({ color: 0x5c4033, side: THREE.DoubleSide }),
-    pillarCapMat: new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }),
-    railTrackMat: new THREE.MeshLambertMaterial({ color: 0xd1d5db, side: THREE.DoubleSide }),
+    viaductMat: new THREE.MeshLambertMaterial({ color: 0x9aa3ad, vertexColors: true, side: THREE.DoubleSide }),
+    catenaryMat: new THREE.MeshLambertMaterial({ color: 0x5a6573, side: THREE.DoubleSide }),
+    sleeperMat: sleeperMaterial(),
+    pillarCapMat: new THREE.MeshLambertMaterial({ color: 0x9aa3ad, side: THREE.DoubleSide }),
+    railTrackMat: new THREE.MeshLambertMaterial({ color: 0xe5e7eb, side: THREE.DoubleSide }),
   };
 }
 
@@ -1935,6 +1990,8 @@ function addSingleChunkMesh(
   if (!verts || verts.length === 0) return;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  if (name === 'sidewalkSurface') markSidewalkEdges(geo, material, verts);
+  if (material.name === 'railSleepers') geo.setAttribute('color', new THREE.BufferAttribute(sleeperColors(verts), 3));
   if (colors) geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, material);
@@ -2005,6 +2062,7 @@ function mountCachedRoadChunks(
     addSingleChunkMesh(group, data.line, getRoadLineMaterial(), undefined, 'noOcclusion');
     addSingleChunkMesh(group, data.decal, getRoadDecalMaterial(), undefined, 'noOcclusion');
     addSingleChunkMesh(group, data.viaductStructure?.verts, roadCache.viaductMat, data.viaductStructure?.colors);
+    addSingleChunkMesh(group, data.viaductCatenary, roadCache.catenaryMat, undefined, 'noOcclusion');
     addSingleChunkMesh(group, data.railSleeper, roadCache.sleeperMat);
     addSingleChunkMesh(group, data.viaductPillarCap, roadCache.pillarCapMat, undefined, 'noSeeThrough');
     addSingleChunkMesh(group, data.railTrack, roadCache.railTrackMat, undefined, 'noOcclusion');

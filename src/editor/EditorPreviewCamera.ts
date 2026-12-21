@@ -24,9 +24,20 @@ const ndcBuf = new THREE.Vector2();
  * @param mode 初期カメラモード
  * @returns カメラリグ
  */
-export function createEditorPreviewCameraRig(aspect: number, mode: PreviewCameraMode = 'free'): PreviewCameraRig {
+/**
+ * エディタ 3D 簡易プレビュー用のカメラリグを生成する
+ * @param aspect 画面アスペクト比
+ * @param mode カメラモード
+ * @param freeHeight 初期高度 [m]（省略時は既定高度）
+ * @returns PreviewCameraRig
+ */
+export function createEditorPreviewCameraRig(
+  aspect: number,
+  mode: PreviewCameraMode = 'free',
+  freeHeight = EDITOR_FREE_HEIGHT,
+): PreviewCameraRig {
   return new PreviewCameraRig(aspect, mode, {
-    freeHeight: EDITOR_FREE_HEIGHT,
+    freeHeight,
     minFreeHeight: EDITOR_MIN_FREE_HEIGHT,
     maxFreeHeight: EDITOR_MAX_FREE_HEIGHT,
   });

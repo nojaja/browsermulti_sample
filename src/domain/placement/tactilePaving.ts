@@ -47,6 +47,8 @@ export interface TactileTile {
 /** 歩道の判定・高さ参照 */
 export interface TactileSurfaces {
   isSidewalk(x: number, y: number): boolean;
+  /** 交差点の隅で車道へ張り出す頂点を除くための判定 */
+  isRoad?(x: number, y: number): boolean;
   /**
    * 歩道メッシュの上面高さを返す（省略時や歩道外で null の場合は地面高さ + SIDEWALK_TOP にフォールバック）
    * @param x X 座標
@@ -89,6 +91,35 @@ function collectRuns(
 }
 
 /**
+ * 判定と描画の四隅を同じ順序、同じ計算で求める。
+ * @param t ブロックの位置と向き、寸法
+ * @returns 後左、前左、前右、後右のワールド座標
+ */
+export function tactileCorners(t: Pick<TactileTile, 'x' | 'y' | 'angle' | 'length' | 'width'>): [number, number][] {
+  const ax = Math.cos(t.angle) * (t.length / 2);
+  const ay = Math.sin(t.angle) * (t.length / 2);
+  const nx = -Math.sin(t.angle) * (t.width / 2);
+  const ny = Math.cos(t.angle) * (t.width / 2);
+  return [
+    [t.x - ax - nx, t.y - ay - ny],
+    [t.x + ax - nx, t.y + ay - ny],
+    [t.x + ax + nx, t.y + ay + ny],
+    [t.x - ax + nx, t.y - ay + ny],
+  ];
+}
+
+/**
+ * 端の警告用と途中の誘導用で寸法を切り替える。
+ * @param end 並びの端か
+ * @param gap 隣のサンプルまでの距離
+ * @returns 種類と寸法
+ */
+function tileSize(end: boolean, gap: number): Pick<TactileTile, 'kind' | 'width' | 'length'> {
+  if (end) return { kind: 'dot', length: TACTILE_DOT_LENGTH, width: TACTILE_DOT_WIDTH };
+  return { kind: 'line', length: gap + 0.02, width: TACTILE_LINE_WIDTH };
+}
+
+/**
  * 1 つの並びの点字ブロック
  * @param run 並び
  * @param surfaces 歩道の判定・高さ参照
@@ -112,10 +143,7 @@ function pushRun(
    * @returns 点字ブロックの標高 [m]
    */
   const tileZ = (x: number, y: number, fallbackCenterZ: number | null): number => {
-    const swZ = surfaces.sidewalkHeightAt?.(x, y) ?? null;
-    if (swZ !== null) return swZ + TACTILE_LIFT;
-    if (fallbackCenterZ !== null) return fallbackCenterZ + TACTILE_LIFT;
-    return groundAt(x, y) + SIDEWALK_TOP + TACTILE_LIFT;
+    return (surfaces.sidewalkHeightAt?.(x, y) ?? fallbackCenterZ ?? groundAt(x, y) + SIDEWALK_TOP) + TACTILE_LIFT;
   };
   for (let i = 0; i < run.length; i++) {
     const s = run[i];
@@ -130,27 +158,15 @@ function pushRun(
     const gap = Math.hypot(q.x - p.x, q.y - p.y);
     const end = i === 0 || i === run.length - 1;
     const angle = Math.atan2(s.ty, s.tx);
-    const length = end ? TACTILE_DOT_LENGTH : gap + 0.02;
-    const width = end ? TACTILE_DOT_WIDTH : TACTILE_LINE_WIDTH;
-    const ax = Math.cos(angle) * (length / 2);
-    const ay = Math.sin(angle) * (length / 2);
-    const nx = -Math.sin(angle) * (width / 2);
-    const ny = Math.cos(angle) * (width / 2);
+    const tile = { ...p, angle, ...tileSize(end, gap) };
+    const corners = tactileCorners(tile);
+    // 描画バッファと同じ精度で境界を判定する。
+    if (corners.some(([x, y]) => surfaces.isRoad?.(Math.fround(x), Math.fround(y)))) continue;
     const centerSwZ = surfaces.sidewalkHeightAt?.(p.x, p.y) ?? null;
     out.push({
-      kind: end ? 'dot' : 'line',
-      x: p.x,
-      y: p.y,
+      ...tile,
       z: tileZ(p.x, p.y, centerSwZ),
-      zCorners: [
-        tileZ(p.x - ax - nx, p.y - ay - ny, centerSwZ),
-        tileZ(p.x + ax - nx, p.y + ay - ny, centerSwZ),
-        tileZ(p.x + ax + nx, p.y + ay + ny, centerSwZ),
-        tileZ(p.x - ax + nx, p.y - ay + ny, centerSwZ),
-      ],
-      angle,
-      length,
-      width,
+      zCorners: corners.map(([x, y]) => tileZ(x, y, centerSwZ)) as TactileTile['zCorners'],
     });
   }
 }

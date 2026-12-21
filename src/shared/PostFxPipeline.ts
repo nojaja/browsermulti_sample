@@ -35,7 +35,7 @@ export interface PostFxConfig {
 /** ビネットの強さ（画面の四隅での減光率） */
 export const VIGNETTE_STRENGTH = 0.2;
 /** Bloom の輝度抽出のしきい値（表示用の値。昼の白い歩道・屋上は光らせず、灯火・爆発の飽和した光だけを拾う） */
-export const BLOOM_THRESHOLD = 0.92;
+export const BLOOM_THRESHOLD = 0.82;
 /** Bloom の輝度抽出の幅（しきい値からこの幅で 0 → 1） */
 const BLOOM_KNEE = 0.08;
 /** Bloom の合成の強さ */

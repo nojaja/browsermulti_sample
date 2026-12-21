@@ -15,7 +15,7 @@ import { VIADUCT_DECK_THICKNESS, type ViaductDeckOutline, type ViaductPillarBox 
  */
 
 /** 高架下の車両・人物の明るさ係数（建物・高架の影の係数と掛け合わせる） */
-export const UNDER_VIADUCT_BRIGHTNESS = 0.7;
+export const UNDER_VIADUCT_BRIGHTNESS = 0.58;
 /** 床版の路面からこれ以上低い位置を高架下とみなす [m] */
 export const UNDER_DECK_CLEARANCE = 1.5;
 

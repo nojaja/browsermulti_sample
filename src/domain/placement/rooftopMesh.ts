@@ -3,6 +3,7 @@ import { srgbHexToLinear } from '../road/roadMarkings';
 import { clipHalfPlane } from '../terrain/terrainDrape';
 import type { SunState } from '../vfx/sunPath';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
+import { type PipeStrip, routeRoofPipe } from './roofPipes';
 import { roofTopRings, roofTopZ } from './roofRings';
 import { HELIPAD_RING_SEGMENTS, helipadLetterPolygons, helipadRingQuads } from './rooftopMarks';
 import {
@@ -31,10 +32,29 @@ type Rgb = [number, number, number];
 
 /** 三角形の出力先 */
 export interface RoofTriangles {
+  /** 面ごとの模様とローカル座標を求めるための三角形範囲 */
+  details?: RoofDetail[];
   /** 頂点 [x, 高さ, y]（三角形ごとに 9 個） */
   positions: number[];
   /** 三角形ごとの線形 RGB（3 個） */
   colors: number[];
+}
+
+/** 1 はファン、2 は筐体、3 は配管。範囲は三角形単位。 */
+export interface RoofDetail {
+  first: number;
+  count: number;
+  kind: 1 | 2 | 3;
+}
+
+/**
+ * 直前に積んだ形状へ描画用の模様を割り当てる。
+ * @param out 出力先
+ * @param count 三角形数
+ * @param kind 模様
+ */
+function markDetail(out: RoofTriangles, count: number, kind: RoofDetail['kind']): void {
+  (out.details ??= []).push({ first: out.positions.length / 9 - count, count, kind });
 }
 
 /** 屋上の矩形（中心・半幅・向き。半幅 hx は向き (ux, uy) に沿う側。§10.6） */
@@ -68,7 +88,7 @@ export const PARAPET_THICKNESS = 0.3;
 export const PARAPET_CAP_HEX = 0xdcdad4;
 /** 屋上の影の屋上面からの高さ・不透明度（太陽の濃さ 1 のとき。§10.6） */
 export const ROOFTOP_SHADOW_LIFT = 0.05;
-export const ROOFTOP_SHADOW_OPACITY = 0.5;
+export const ROOFTOP_SHADOW_OPACITY = 0.58;
 /** 緊急救助用スペースの面・円・文字の屋上面からの高さ */
 const HELIPAD_DECK_LIFT = 0.06;
 const HELIPAD_RING_LIFT = 0.07;
@@ -226,7 +246,7 @@ const STEEL = 0.2;
 export function rooftopItemTriangleCount(it: RooftopItem): number {
   switch (it.kind) {
     case 'penthouse':
-      return PENTHOUSE_TRIS;
+      return PENTHOUSE_TRIS + (it.ventBank ? 16 : 0);
     case 'water_tank':
       return 20 + 2 * (Math.round(it.w) - 1 + Math.round(it.d) - 1);
     case 'cooling_tower':
@@ -302,6 +322,15 @@ function jointStrips(ring: ReadonlyArray<Vec2>): Vec2[][] {
 function emitPenthouse(out: RoofTriangles, it: RooftopItem, plan: RooftopPlan): void {
   const b = itemBox(it, it.z, it.z + it.h);
   box(out, b, lin(it.colorHex ?? plan.wallColorHex), surfaceColor(plan));
+  markDetail(out, 10, 2);
+  if (!it.ventBank) return;
+  const z = it.z + it.h + 1.25;
+  box(out, itemBox({ ...it, w: 7.8, d: 2.8 }, it.z + it.h, z), lin(COLORS.towerBody));
+  markDetail(out, 10, 2);
+  for (const x of [it.x - 2.55, it.x, it.x + 2.55]) {
+    flat(out, rectPoly(x - 1.12, it.y - 1.12, x + 1.12, it.y + 1.12), z + 0.02, lin(COLORS.fan));
+    markDetail(out, 2, 1);
+  }
 }
 
 /**
@@ -408,6 +437,7 @@ function emitWaterTank(out: RoofTriangles, it: RooftopItem): void {
 function emitCoolingTower(out: RoofTriangles, it: RooftopItem): void {
   const zTop = it.z + it.h - TOWER_STACK_HEIGHT;
   box(out, itemBox(it, it.z, zTop), lin(COLORS.towerBody));
+  markDetail(out, 10, 2);
   const ring = circle(it.x, it.y, TOWER_STACK_RADIUS, TOWER_STACK_SIDES);
   const stack = lin(COLORS.towerStack);
   for (let i = 0; i < TOWER_STACK_SIDES; i++) {
@@ -425,6 +455,7 @@ function emitCoolingTower(out: RoofTriangles, it: RooftopItem): void {
     TOWER_STACK_SIDES,
     lin(COLORS.fan),
   );
+  markDetail(out, TOWER_STACK_SIDES, 1);
 }
 
 /**
@@ -435,6 +466,7 @@ function emitCoolingTower(out: RoofTriangles, it: RooftopItem): void {
 function emitAcRow(out: RoofTriangles, it: RooftopItem): void {
   const top = it.z + it.h;
   box(out, itemBox(it, it.z, top), lin(COLORS.acBody));
+  markDetail(out, 10, 2);
   const fan = lin(COLORS.fan);
   const alongX = it.axis === 'x';
   const start = (alongX ? it.x - it.w / 2 : it.y - it.d / 2) + AC_UNIT_W / 2;
@@ -444,6 +476,7 @@ function emitAcRow(out: RoofTriangles, it: RooftopItem): void {
       const p: Vec2 = alongX ? [c + off, it.y] : [it.x, c + off];
       const r = AC_FAN_HALF;
       flat(out, rectPoly(p[0] - r, p[1] - r, p[0] + r, p[1] + r), top + 0.01, fan);
+      markDetail(out, 2, 1);
     }
   }
 }
@@ -811,6 +844,8 @@ export function emitParapetShadows(plan: RooftopPlan, out: RooftopShadow[]): voi
  * @param add 追加分
  */
 function append(out: RoofTriangles, add: RoofTriangles): void {
+  for (const detail of add.details ?? [])
+    (out.details ??= []).push({ ...detail, first: detail.first + out.positions.length / 9 });
   for (const v of add.positions) out.positions.push(v);
   for (const v of add.colors) out.colors.push(v);
 }
@@ -829,6 +864,8 @@ function dropPriority(it: RooftopItem, plan: RooftopPlan): number {
 
 /** チャンクの三角形の組み立て方 */
 export interface RooftopBuildOptions {
+  /** 描画時は影の掃引メッシュと配管も上限に含め、目地はシェーダで描く */
+  renderDetails?: boolean;
   /** パラペットと目地を描くか（Low は描かない。既定は描く） */
   parapets?: boolean;
 }
@@ -839,7 +876,7 @@ export interface RooftopBuildResult extends RoofTriangles {
   droppedItems: number;
   /** 残した設備の種類 */
   keptKinds: Set<RooftopItemKind>;
-  /** 屋上の影（パラペットと残した設備の分。三角形の上限には数えない。§10.6） */
+  /** 屋上の影（パラペットと残した設備の分。描画時は上限内に収める） */
   shadows: RooftopShadow[];
 }
 
@@ -858,15 +895,36 @@ export function buildRooftopTriangles(
   const parapets = opts.parapets ?? true;
   const out = newRoofTriangles();
   const shadows: RooftopShadow[] = [];
-  if (parapets) {
-    for (const p of plans) {
-      emitParapets(p, out);
-      emitParapetShadows(p, shadows);
-    }
-  }
-  const { used, dropped, keptKinds } = emitItemsWithinBudget(plans, budget, out, shadows, parapets);
-  if (parapets && dropped === 0) emitJointsWithinBudget(plans, budget - used, out);
+  const limit = opts.renderDetails ? Math.floor(budget * 0.78) : budget;
+  if (parapets) emitRoofEdges(plans, out, shadows, limit);
+  const { used, dropped, keptKinds, kept } = emitItemsWithinBudget(plans, limit, out, shadows, parapets);
+  if (opts.renderDetails) {
+    if (parapets) emitRoofPipes(plans, kept, out, Math.floor(budget * 0.86));
+    // 矩形の影は上下 4 面分の三角形と側面 8 三角形。背の高い設備を優先する。
+    shadows.sort((a, b) => b.h - a.h);
+    shadows.length = Math.min(shadows.length, Math.floor((budget - out.positions.length / 9) / 12));
+  } else if (parapets && dropped === 0) emitJointsWithinBudget(plans, budget - used, out);
   return { ...out, droppedItems: dropped, keptKinds, shadows };
+}
+
+/**
+ * パラペットと影を屋上単位で組み立て、途中で途切れる帯を避ける。
+ * @param plans 屋上群
+ * @param out 設備の出力
+ * @param shadows 影の出力
+ * @param limit 三角形上限
+ */
+function emitRoofEdges(
+  plans: readonly RooftopPlan[],
+  out: RoofTriangles,
+  shadows: RooftopShadow[],
+  limit: number,
+): void {
+  for (const p of plans) {
+    if (out.positions.length / 9 + p.rings.reduce((n, r) => n + 2 * r.length, 0) > limit) continue;
+    emitParapets(p, out);
+    emitParapetShadows(p, shadows);
+  }
 }
 
 /**
@@ -884,7 +942,8 @@ function emitItemsWithinBudget(
   out: RoofTriangles,
   shadows: RooftopShadow[],
   parapets: boolean,
-): { used: number; dropped: number; keptKinds: Set<RooftopItemKind> } {
+): { used: number; dropped: number; keptKinds: Set<RooftopItemKind>; kept: Set<RooftopItem> } {
+  const kept = new Set<RooftopItem>();
   const entries = plans.flatMap((plan) => plan.items.map((it) => ({ plan, it, key: dropPriority(it, plan) })));
   entries.sort((a, b) => b.key - a.key);
   const keptKinds = new Set<RooftopItemKind>();
@@ -902,8 +961,91 @@ function emitItemsWithinBudget(
     emitItemShadow(it, plan, shadows, parapets ? PARAPET_THICKNESS : 0);
     used += tris;
     keptKinds.add(it.kind);
+    kept.add(it);
   }
-  return { used, dropped, keptKinds };
+  return { used, dropped, keptKinds, kept };
+}
+
+/**
+ * 単一屋上の塔屋から空調機器への配管経路を予算内で収集する
+ * @param plan 屋上計画
+ * @param kept 上限内に残った設備
+ * @param remaining 残り三角形予算
+ * @param paths 経路収集先
+ * @returns 更新後の残り予算
+ */
+function collectPlanPipePaths(
+  plan: RooftopPlan,
+  kept: Set<RooftopItem>,
+  remaining: number,
+  paths: Array<{ strips: PipeStrip[]; z: number }>,
+): number {
+  const available = plan.items.filter((it) => kept.has(it));
+  const source = available.find((it) => it.kind === 'penthouse');
+  if (!source) return remaining;
+  let budget = remaining;
+  for (const target of available) {
+    if (target.kind !== 'ac_row' && target.kind !== 'cooling_tower' && target.kind !== 'cubicle') continue;
+    const strips = routeRoofPipe(plan, source, target);
+    const cost = strips.length * 2;
+    if (cost > budget) continue;
+    budget -= cost;
+    paths.push({ strips, z: plan.z });
+  }
+  return budget;
+}
+
+/**
+ * 描画される塔屋と空調機器のみをつなぎ、経路単位で上限に収める。
+ * @param plans 屋上群
+ * @param kept 上限内に残った設備
+ * @param out 出力先
+ * @param limit 影の枠を除いた上限
+ */
+function emitRoofPipes(plans: readonly RooftopPlan[], kept: Set<RooftopItem>, out: RoofTriangles, limit: number): void {
+  const paths: { strips: PipeStrip[]; z: number }[] = [];
+  let remaining = limit - out.positions.length / 9;
+  for (const plan of plans) {
+    remaining = collectPlanPipePaths(plan, kept, remaining, paths);
+  }
+  // 全経路の平面を先に確保し、余力のある場合だけ経路単位で側面と接地影を追加する。
+  for (const { strips, z } of paths) {
+    const extra = strips.length * 10;
+    const solid = remaining >= extra;
+    if (solid) remaining -= extra;
+    emitPipeStrips(strips, z, out, solid);
+  }
+}
+
+/**
+ * 防水面より上に配管を敷き、断面と接地影を描くための座標を付ける。
+ * @param strips 配管経路
+ * @param z 屋上の標高
+ * @param out 出力先
+ * @param solid 立体の配管を建てるか
+ */
+function emitPipeStrips(strips: PipeStrip[], z: number, out: RoofTriangles, solid: boolean): void {
+  for (const r of strips) {
+    const footprint = rectPoly(r.x0, r.y0, r.x1, r.y1);
+    if (!solid) {
+      flat(out, footprint, z + 0.045, lin(0xb4b8b9));
+      markDetail(out, 2, 3);
+      continue;
+    }
+    // 安全確認済みの幅 48 cm に影まで収める。直交部では一方の天端を少し上げる。
+    const alongX = r.x1 - r.x0 > r.y1 - r.y0;
+    flat(out, footprint, z + 0.04, lin(0x55525a));
+    const duct = {
+      x0: r.x0 + 0.045,
+      y0: r.y0 + 0.045,
+      x1: r.x1 - 0.105,
+      y1: r.y1 - 0.105,
+      z0: z + 0.055,
+      z1: z + (alongX ? 0.34 : 0.31),
+    };
+    box(out, duct, lin(0x6f767d), lin(0xcbd0d0));
+    markDetail(out, 10, 3);
+  }
 }
 
 /**

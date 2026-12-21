@@ -137,7 +137,7 @@ describe('影のメッシュ（§10.6）', () => {
     expect(h.count).toBe(36);
     const off = 10 * SHADOW_LENGTH_PER_METER;
     for (let i = 0; i < pos.count; i++) {
-      expect(pos.getY(i)).toBeCloseTo(1.06, 6);
+      expect(pos.getY(i)).toBeCloseTo(1.085, 6);
       const hv = h.getX(i);
       expect([0, 10]).toContain(hv);
       // 下端は足元のまま、上端は固定の太陽の向きへ高さ × 0.55 ずらした位置
