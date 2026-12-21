@@ -1,4 +1,10 @@
-import { buildRoadNetworkGeometry, getProjectTerrainSurface, roadWarningSeverity } from '../domain/index';
+import {
+  buildRoadNetworkGeometry,
+  collectRailSharpAngleWarnings,
+  getProjectTerrainSurface,
+  RAIL_MIN_INTERIOR_ANGLE_DEG,
+  roadWarningSeverity,
+} from '../domain/index';
 import {
   CHUNK_METERS,
   type EdgeElevationMode,
@@ -166,6 +172,29 @@ export function collectLinterIssues(p: MapProject): LinterIssue[] {
       y: w.y,
       target: warningTarget(w),
     });
+  }
+  for (const rw of collectRailSharpAngleWarnings(p.nodes, p.edges)) {
+    issues.push({
+      severity: 'error',
+      code: rw.code,
+      msg: `鉄道カーブ角が急すぎます (${Math.round(rw.angleDeg)}° < ${RAIL_MIN_INTERIOR_ANGLE_DEG}°): ${rw.nodeId}`,
+      x: rw.x,
+      y: rw.y,
+      target: { kind: 'node', id: rw.nodeId },
+    });
+  }
+  const railNodeIds = new Set(p.edges.filter((e) => e.kind === 'rail').flatMap((e) => [e.from, e.to]));
+  for (const n of p.nodes) {
+    if (railNodeIds.has(n.id) && n.override !== undefined && n.override !== 'none') {
+      issues.push({
+        severity: 'warning',
+        code: 'RAIL_JUNCTION_NOT_NONE',
+        msg: `鉄道ノードの交差点は「なし（接続・分岐点）」のみです: ${n.id}`,
+        x: n.x,
+        y: n.y,
+        target: { kind: 'node', id: n.id },
+      });
+    }
   }
   return issues;
 }

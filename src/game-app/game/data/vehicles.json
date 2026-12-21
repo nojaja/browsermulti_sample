@@ -196,7 +196,7 @@
     "syncOrder": 7
   },
   "train": {
-    "name": "山手線 E235系",
+    "name": "E235系 山手線",
     "maxSpeed": 28,
     "accel": 10,
     "turnRate": 0,
@@ -207,10 +207,10 @@
     "handbrakeSlide": 0,
     "skidThreshold": 1,
     "antiStrength": 0,
-    "colorHex": "#84cc16",
-    "widthMeters": 2.9,
-    "lengthMeters": 12,
-    "heightMeters": 2.6,
+    "colorHex": "#96c846",
+    "widthMeters": 3,
+    "lengthMeters": 20,
+    "heightMeters": 3.9,
     "specialAction": "rail",
     "classKey": "rail",
     "skidSize": "huge",
@@ -593,5 +593,29 @@
     "hornSound": "car",
     "trafficBucket": "bad_car",
     "syncOrder": 23
+  },
+  "train_middle": {
+    "name": "E235系 山手線（中間車）",
+    "maxSpeed": 28,
+    "accel": 10,
+    "turnRate": 0,
+    "maxHp": null,
+    "massRatio": null,
+    "rearEndStability": 4,
+    "brakeFriction": 4,
+    "handbrakeSlide": 0,
+    "skidThreshold": 1,
+    "antiStrength": 0,
+    "colorHex": "#80c241",
+    "widthMeters": 3,
+    "lengthMeters": 20,
+    "heightMeters": 4.1,
+    "specialAction": "rail",
+    "classKey": "rail",
+    "skidSize": "huge",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "none",
+    "syncOrder": 24
   }
 }

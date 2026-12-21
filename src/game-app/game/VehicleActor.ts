@@ -346,11 +346,20 @@ export class ArmoredCombatVehicle extends VehicleActor {
  */
 export class RailVehicle extends VehicleActor {
   active = false;
+  trackId: string | null = null;
   waypointIndex = 0;
+  direction: 1 | -1 = 1;
   speed = 0;
+  elevationZ: number | undefined = undefined;
   stationPhase: 'cruise' | 'entry' | 'stop' | 'platform' | 'exit' = 'cruise';
   stationTimer = 0;
   currentStationId: string | null = null;
+  /** ATOS 接近チャイム発火カウンタ（増加したら再生） */
+  approachChimeSeq = 0;
+  /** JRE-IKST-010-01 発車メロディ発火カウンタ（増加したら再生） */
+  departureMelodySeq = 0;
+  /** 開放線のセーフエリア内終点へ接近済みか（同一進入中のチャイム重複防止） */
+  terminalApproachNotified = false;
 
   /**
    * 軌道車両は無敵のためダメージを適用しない。
@@ -384,11 +393,17 @@ export class RailVehicle extends VehicleActor {
    */
   protected override onReset(): void {
     this.active = false;
+    this.trackId = null;
     this.waypointIndex = 0;
+    this.direction = 1;
     this.speed = 0;
+    this.elevationZ = undefined;
     this.stationPhase = 'cruise';
     this.stationTimer = 0;
     this.currentStationId = null;
+    this.approachChimeSeq = 0;
+    this.departureMelodySeq = 0;
+    this.terminalApproachNotified = false;
   }
 }
 

@@ -1,16 +1,10 @@
 {
   "sprite": {
-    "slicer": "legacy",
-    "frame": {
-      "sliceW": 28,
-      "sliceH": 64,
-      "sliceCount": 20,
-      "zOffset": 1
-    },
+    "slicer": "cook",
     "bakeUiIcon": true
   },
   "spec": {
-    "name": "山手線 E235系",
+    "name": "E235系 山手線",
     "maxSpeed": 28,
     "accel": 10,
     "turnRate": 0,
@@ -21,10 +15,10 @@
     "handbrakeSlide": 0,
     "skidThreshold": 1,
     "antiStrength": 0,
-    "colorHex": "#84cc16",
-    "widthMeters": 2.9,
-    "lengthMeters": 12,
-    "heightMeters": 2.6,
+    "colorHex": "#96c846",
+    "widthMeters": 3,
+    "lengthMeters": 20,
+    "heightMeters": 3.9,
     "specialAction": "rail",
     "classKey": "rail",
     "skidSize": "huge",

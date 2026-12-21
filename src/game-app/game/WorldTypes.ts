@@ -314,6 +314,7 @@ export interface IWorldState {
   allocateNumericSeq(): number;
   allocateEntityId(prefix: string): string;
   getRailVehicle(): RailVehicle | null;
+  getRailVehicles(): RailVehicle[];
   spawnVehicle(category: VehicleCategory, x: number, y: number, angle: number, isPoliceNpc?: boolean): VehicleActor;
   despawnVehicle(id: string): void;
   moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles?: boolean): boolean;
