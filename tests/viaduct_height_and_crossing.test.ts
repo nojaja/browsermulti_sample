@@ -94,8 +94,8 @@ describe('高架橋の標高10m区切りと異種高架の立体交差 (+10m)', 
     expect(hViaduct).not.toBeNull();
     expect(hViaduct!).toBeCloseTo(20.05, 1);
 
-    // 取付道路の中点 (150, 100) は 0m と 20m の中間 10m 付近
-    const hRamp = walk.heightAtForZ!(150, 100, 10);
+    // 取付道路はトリム後の区間（n2 の口元 102 〜 n3 = 200。度数 2 の継ぎ目で 2m トリム）で 20m → 0m。中点 (151, 100) は 10m 付近（road_geometry_and_junction §9.1）
+    const hRamp = walk.heightAtForZ!(151, 100, 10);
     expect(hRamp).not.toBeNull();
     expect(hRamp!).toBeCloseTo(10.05, 1);
   });

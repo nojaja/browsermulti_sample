@@ -1,7 +1,9 @@
-import { buildSurfaceKindGrid } from '../placement/proceduralStructures';
+import { buildDenseCellIndex, type CellRange, type DenseCellIndex, denseCellAt } from '../math/denseCellIndex';
+import { buildSurfaceKindGrid, type SurfaceKind } from '../placement/proceduralStructures';
 import { type MapProject, PLACEMENT_BLOCK_METERS, type RetainingWallDescriptor } from '../schema/mapSchema';
 import { getProjectTerrainSurface } from './roadCorridor';
 import { buildRoadNetworkGeometry } from './roadNetwork';
+import { TriangleGridBuilder, triangleGridContains, triangleGridHeightAt } from './triangleGrid';
 import type { ViaductBarrierSegment, ViaductPillarBox } from './viaductStructure';
 
 /** 広場・公園タイルの地形からの嵩上げ高さ（歩道上面と同じ +0.12m） */
@@ -15,10 +17,6 @@ const PAD_SURFACE_ELEVATION = 0.12;
 
 /** 地上の路面とみなす地形からの高さの上限 [m]（これより高い高架の床版などは接地面にしない） */
 export const WALK_SURFACE_MAX_LIFT = 5.0;
-/** 三角形の空間格子の一辺 [m] */
-const GRID_METERS = 4;
-/** 三角形の内外判定の許容誤差（隣接三角形の継ぎ目で抜けないように） */
-const EDGE_EPSILON = 1e-6;
 
 /** 地形の高さ参照 */
 export interface WalkSurfaceTerrain {
@@ -80,47 +78,6 @@ export interface WalkSurfaceIndex {
 }
 
 /**
- * 三角形 1 枚の (x, y) での高さ（三角形の外なら null）
- * @param v 頂点 (x, 高さ, y) の並び
- * @param i 三角形の先頭インデックス
- * @param x ワールド X
- * @param y ワールド Y
- * @returns 高さ
- */
-function triangleHeightAt(v: Float32Array, i: number, x: number, y: number): number | null {
-  const ax = v[i];
-  const ay = v[i + 2];
-  const bx = v[i + 3];
-  const by = v[i + 5];
-  const cx = v[i + 6];
-  const cy = v[i + 8];
-  const dx = x - cx;
-  const dy = y - cy;
-  const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-  if (Math.abs(d) < 1e-12) return null;
-  const invD = 1 / d;
-  const l1 = ((by - cy) * dx + (cx - bx) * dy) * invD;
-  if (l1 < -EDGE_EPSILON) return null;
-  const l2 = ((cy - ay) * dx + (ax - cx) * dy) * invD;
-  if (l2 < -EDGE_EPSILON) return null;
-  const l3 = 1 - l1 - l2;
-  if (l3 < -EDGE_EPSILON) return null;
-  return l1 * v[i + 1] + l2 * v[i + 4] + l3 * v[i + 7];
-}
-
-/**
- * 三角形 1 枚に (x, y) が含まれるか高速判定する（高さ補間を省略）
- * @param v 頂点 (x, 高さ, y) の並び
- * @param i 三角形の先頭インデックス
- * @param x ワールド X
- * @param y ワールド Y
- * @returns 含まれる場合 true
- */
-function triangleContains(v: Float32Array, i: number, x: number, y: number): boolean {
-  return triangleHeightAt(v, i, x, y) !== null;
-}
-
-/**
  * 三角形が地上の路面か（3 頂点とも地形から WALK_SURFACE_MAX_LIFT 以内）
  * @param v 頂点の並び
  * @param i 三角形の先頭インデックス
@@ -147,61 +104,43 @@ function gridKey(gx: number, gy: number): number {
 /** 高架障害物の空間グリッド一辺 [m] */
 const VIADUCT_GRID_METERS = 16;
 
-/**
- * 三角形1つを該当する空間格子セルへフラット形式 [layerIdx, offset] で登録する
- * @param cells 空間格子マップ
- * @param layerIdx レイヤー配列インデックス
- * @param v 頂点配列
- * @param i 三角形の開始インデックス
- */
-function registerTriangleToCells(cells: Map<number, number[]>, layerIdx: number, v: Float32Array, i: number): void {
-  const gx0 = Math.floor(Math.min(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
-  const gx1 = Math.floor(Math.max(v[i], v[i + 3], v[i + 6]) / GRID_METERS);
-  const gy0 = Math.floor(Math.min(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
-  const gy1 = Math.floor(Math.max(v[i + 2], v[i + 5], v[i + 8]) / GRID_METERS);
-  for (let gy = gy0; gy <= gy1; gy++) {
-    for (let gx = gx0; gx <= gx1; gx++) {
-      const key = gridKey(gx, gy);
-      const list = cells.get(key);
-      if (list) list.push(layerIdx, i);
-      else cells.set(key, [layerIdx, i]);
-    }
-  }
-}
-
 /** 乗り越え不能な擁壁・段差の最小高さ差 [m]（MapCollisionQuery の段差閾値 0.65m と統一） */
 const RETAINING_WALL_BLOCK_HEIGHT = 0.65;
 
 /**
- * 点 (px, py) から線分 (x0, y0)-(x1, y1) への最寄りパラメータ t と距離2乗を返す
+ * 点 (px, py) から線分 (x0, y0)-(x1, y1) への最寄り点のパラメータ t（0..1、退化線分は 0）を返す。
+ * 毎回 { t, distSq } を生成しないよう、距離は segmentDistSqAt で別に求める。
  * @param px 点 X
  * @param py 点 Y
  * @param x0 線分始点 X
  * @param y0 線分始点 Y
  * @param x1 線分終点 X
  * @param y1 線分終点 Y
- * @returns パラメータ t (0..1) と距離2乗
+ * @returns パラメータ t
  */
-function closestOnSegment(
-  px: number,
-  py: number,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-): { t: number; distSq: number } {
+function closestSegmentT(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
   const dx = x1 - x0;
   const dy = y1 - y0;
   const lenSq = dx * dx + dy * dy;
-  if (lenSq < 1e-8) {
-    const ex = px - x0;
-    const ey = py - y0;
-    return { t: 0, distSq: ex * ex + ey * ey };
-  }
-  const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / lenSq));
-  const rx = px - (x0 + dx * t);
-  const ry = py - (y0 + dy * t);
-  return { t, distSq: rx * rx + ry * ry };
+  if (lenSq < 1e-8) return 0;
+  return Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / lenSq));
+}
+
+/**
+ * 点 (px, py) と線分上のパラメータ t の点との距離の2乗を返す
+ * @param px 点 X
+ * @param py 点 Y
+ * @param x0 線分始点 X
+ * @param y0 線分始点 Y
+ * @param x1 線分終点 X
+ * @param y1 線分終点 Y
+ * @param t 線分上のパラメータ（0..1）
+ * @returns 距離の2乗
+ */
+function segmentDistSqAt(px: number, py: number, x0: number, y0: number, x1: number, y1: number, t: number): number {
+  const rx = px - (x0 + (x1 - x0) * t);
+  const ry = py - (y0 + (y1 - y0) * t);
+  return rx * rx + ry * ry;
 }
 
 /**
@@ -215,33 +154,7 @@ function closestOnSegment(
  * @returns 最短距離の2乗
  */
 function distPointToSegmentSq(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
-  return closestOnSegment(px, py, x0, y0, x1, y1).distSq;
-}
-
-/**
- * 空間格子から指定座標の最大高さを検索する
- * @param layers レイヤー頂点配列リスト
- * @param cells 空間格子
- * @param x X 座標
- * @param y Y 座標
- * @param maxHeight 許容する上限高さ
- * @returns 最大高さ（該当なしなら null）
- */
-function queryCellHeight(
-  layers: Float32Array[],
-  cells: Map<number, number[]>,
-  x: number,
-  y: number,
-  maxHeight = Infinity,
-): number | null {
-  const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
-  if (!list) return null;
-  let best: number | null = null;
-  for (let k = 0; k < list.length; k += 2) {
-    const h = triangleHeightAt(layers[list[k]], list[k + 1], x, y);
-    if (h !== null && h <= maxHeight && (best === null || h > best)) best = h;
-  }
-  return best;
+  return segmentDistSqAt(px, py, x0, y0, x1, y1, closestSegmentT(px, py, x0, y0, x1, y1));
 }
 
 /**
@@ -370,31 +283,84 @@ function hitsBarrierList(
   return false;
 }
 
+/** 擁壁の高さ範囲による早期除外の余裕 [m]（端点間の線形補間の丸め誤差より十分大きい） */
+const WALL_Z_PREFILTER_MARGIN = 1e-6;
+/** 擁壁 1 枚あたりの数値の数（x0, y0, x1, y1, 下端0, 下端1, 上端0, 上端1） */
+const WALL_STRIDE = 8;
+/** 擁壁の空間格子へ登録するときの外接範囲の余裕 [m]（buildSegmentGrid と同じ） */
+const WALL_GRID_MARGIN = 2;
+
+/** 擁壁の衝突判定用の空間格子（擁壁の数値を連続した Float64Array に詰めたもの） */
+interface PackedWallGrid {
+  /** セル → 擁壁番号の空間インデックス */
+  index: DenseCellIndex;
+  /** 擁壁ごとの数値（WALL_STRIDE 個ずつ） */
+  data: Float64Array;
+}
+
 /**
- * セル内の道路ギャップ擁壁と衝突しているか判定する
- * @param list セル内擁壁リスト
+ * 擁壁配列から衝突判定用の空間格子を作る（セル範囲は buildSegmentGrid と同じ式）
+ * @param walls 擁壁配列
+ * @returns 空間格子（擁壁なしなら null）
+ */
+function buildPackedWallGrid(walls: RetainingWallDescriptor[]): PackedWallGrid | null {
+  if (walls.length === 0) return null;
+  const data = new Float64Array(walls.length * WALL_STRIDE);
+  const ranges: CellRange[] = [];
+  for (let k = 0; k < walls.length; k++) {
+    const w = walls[k];
+    data.set([w.x0, w.y0, w.x1, w.y1, w.zBottom, w.zBottom1 ?? w.zBottom, w.zTop, w.zTop1 ?? w.zTop], k * WALL_STRIDE);
+    ranges.push({
+      gx0: Math.floor((Math.min(w.x0, w.x1) - WALL_GRID_MARGIN) / VIADUCT_GRID_METERS),
+      gx1: Math.floor((Math.max(w.x0, w.x1) + WALL_GRID_MARGIN) / VIADUCT_GRID_METERS),
+      gy0: Math.floor((Math.min(w.y0, w.y1) - WALL_GRID_MARGIN) / VIADUCT_GRID_METERS),
+      gy1: Math.floor((Math.max(w.y0, w.y1) + WALL_GRID_MARGIN) / VIADUCT_GRID_METERS),
+    });
+  }
+  return { index: buildDenseCellIndex(ranges), data };
+}
+
+/**
+ * data[o..] の擁壁 1 枚に衝突しているか判定する。
+ * 下端・上端は端点間の線形補間なので、端点の最小・最大で先に高さ範囲外を除外してから線分距離を求める。
+ * @param d 擁壁の数値配列
+ * @param o 擁壁の先頭オフセット
  * @param x X 座標
  * @param y Y 座標
  * @param actorZ アクター Z
  * @param limitSq 許容距離の2乗
  * @returns 衝突する場合 true
  */
-function hitsRetainingWallList(
-  list: RetainingWallDescriptor[] | undefined,
-  x: number,
-  y: number,
-  actorZ: number,
-  limitSq: number,
-): boolean {
-  if (!list) return false;
-  for (const w of list) {
-    const { t, distSq } = closestOnSegment(x, y, w.x0, w.y0, w.x1, w.y1);
-    if (distSq >= limitSq) continue;
-    const zb = w.zBottom + ((w.zBottom1 ?? w.zBottom) - w.zBottom) * t;
-    const zt = w.zTop + ((w.zTop1 ?? w.zTop) - w.zTop) * t;
-    if (actorZ >= zb - 0.5 && zt > actorZ + RETAINING_WALL_BLOCK_HEIGHT) {
-      return true;
-    }
+function hitsPackedWall(d: Float64Array, o: number, x: number, y: number, actorZ: number, limitSq: number): boolean {
+  const zb0 = d[o + 4];
+  const zb1 = d[o + 5];
+  const zt0 = d[o + 6];
+  const zt1 = d[o + 7];
+  if (actorZ < Math.min(zb0, zb1) - 0.5 - WALL_Z_PREFILTER_MARGIN) return false;
+  if (Math.max(zt0, zt1) + WALL_Z_PREFILTER_MARGIN <= actorZ + RETAINING_WALL_BLOCK_HEIGHT) return false;
+  const t = closestSegmentT(x, y, d[o], d[o + 1], d[o + 2], d[o + 3]);
+  if (segmentDistSqAt(x, y, d[o], d[o + 1], d[o + 2], d[o + 3], t) >= limitSq) return false;
+  const zb = zb0 + (zb1 - zb0) * t;
+  const zt = zt0 + (zt1 - zt0) * t;
+  return actorZ >= zb - 0.5 && zt > actorZ + RETAINING_WALL_BLOCK_HEIGHT;
+}
+
+/**
+ * (x, y) のセルにある道路ギャップ擁壁と衝突しているか判定する
+ * @param grid 擁壁の空間格子
+ * @param x X 座標
+ * @param y Y 座標
+ * @param actorZ アクター Z
+ * @param limitSq 許容距離の2乗
+ * @returns 衝突する場合 true
+ */
+function hitsRetainingWallGrid(grid: PackedWallGrid, x: number, y: number, actorZ: number, limitSq: number): boolean {
+  const { index, data } = grid;
+  const cell = denseCellAt(index, Math.floor(x / VIADUCT_GRID_METERS), Math.floor(y / VIADUCT_GRID_METERS));
+  if (cell < 0) return false;
+  const end = index.cellStart[cell + 1];
+  for (let k = index.cellStart[cell]; k < end; k++) {
+    if (hitsPackedWall(data, index.cellItems[k] * WALL_STRIDE, x, y, actorZ, limitSq)) return true;
   }
   return false;
 }
@@ -450,21 +416,19 @@ export function buildWalkSurfaceIndex(
   padHeightAt?: (x: number, y: number) => number | null,
   retainingWalls: RetainingWallDescriptor[] = [],
 ): WalkSurfaceIndex {
-  const cells = new Map<number, number[]>();
-  const elevatedCells = new Map<number, number[]>();
-  for (let layerIdx = 0; layerIdx < layers.length; layerIdx++) {
-    const v = layers[layerIdx];
+  const groundBuilder = new TriangleGridBuilder();
+  const elevatedBuilder = new TriangleGridBuilder();
+  for (const v of layers) {
     for (let i = 0; i + 9 <= v.length; i += 9) {
-      if (isGroundTriangle(v, i, terrain)) {
-        registerTriangleToCells(cells, layerIdx, v, i);
-      } else {
-        registerTriangleToCells(elevatedCells, layerIdx, v, i);
-      }
+      (isGroundTriangle(v, i, terrain) ? groundBuilder : elevatedBuilder).add(v, i);
     }
   }
+  const cells = groundBuilder.build();
+  const elevatedCells = elevatedBuilder.build();
   const pillarGrid = buildViaductPillarGrid(pillars);
   const barrierGrid = buildSegmentGrid(barriers);
   const retainingWallGrid = buildSegmentGrid(retainingWalls);
+  const packedWallGrid = buildPackedWallGrid(retainingWalls);
   /**
    * 路面と広場・公園パッドの高い方の高さを返す
    * @param x X 座標
@@ -472,7 +436,7 @@ export function buildWalkSurfaceIndex(
    * @returns 地上接地面高さ（該当なしなら null）
    */
   const resolveGroundHeight = (x: number, y: number): number | null => {
-    const roadH = queryCellHeight(layers, cells, x, y);
+    const roadH = triangleGridHeightAt(cells, x, y);
     const padH = padHeightAt ? padHeightAt(x, y) : null;
     if (roadH === null) return padH;
     if (padH === null) return roadH;
@@ -500,7 +464,7 @@ export function buildWalkSurfaceIndex(
      */
     heightAtForZ(x: number, y: number, actorZ: number): number | null {
       const groundH = resolveGroundHeight(x, y);
-      const elevH = queryCellHeight(layers, elevatedCells, x, y, actorZ + 1.5);
+      const elevH = triangleGridHeightAt(elevatedCells, x, y, actorZ + 1.5);
       if (elevH !== null && (groundH === null || elevH > groundH)) return elevH;
       return groundH;
     },
@@ -535,10 +499,9 @@ export function buildWalkSurfaceIndex(
      * @returns 衝突する場合 true
      */
     isRetainingWallBlocked(x: number, y: number, actorZ: number, radius: number): boolean {
-      if (!retainingWallGrid) return false;
-      const key = gridKey(Math.floor(x / VIADUCT_GRID_METERS), Math.floor(y / VIADUCT_GRID_METERS));
+      if (!packedWallGrid) return false;
       const limit = radius + 0.15;
-      return hitsRetainingWallList(retainingWallGrid.get(key), x, y, actorZ, limit * limit);
+      return hitsRetainingWallGrid(packedWallGrid, x, y, actorZ, limit * limit);
     },
     /**
      * 指定矩形範囲に近接する道路ギャップ擁壁を返す
@@ -558,14 +521,50 @@ export function buildWalkSurfaceIndex(
      * @returns 路面内なら true
      */
     contains(x: number, y: number): boolean {
-      const list = cells.get(gridKey(Math.floor(x / GRID_METERS), Math.floor(y / GRID_METERS)));
-      if (!list) return false;
-      for (let k = 0; k < list.length; k += 2) {
-        if (triangleContains(layers[list[k]], list[k + 1], x, y)) return true;
-      }
-      return false;
+      return triangleGridContains(cells, x, y);
     },
   };
+}
+
+/** 広場・公園ブロックのフラグ格子（10m ブロックの種別を文字列比較なしで引くため） */
+interface PadBlockGrid {
+  /** ブロックごとのフラグ（1: 広場・公園） */
+  flags: Uint8Array;
+  /** 横ブロック数 */
+  cols: number;
+  /** 縦ブロック数 */
+  rows: number;
+}
+
+/**
+ * 地表種別の格子から広場・公園ブロックのフラグ格子を作る
+ * @param surfaceGrid 地表種別の格子（[by][bx]）
+ * @returns フラグ格子
+ */
+function buildPadBlockGrid(surfaceGrid: SurfaceKind[][]): PadBlockGrid {
+  const rows = surfaceGrid.length;
+  let cols = 0;
+  for (const row of surfaceGrid) cols = Math.max(cols, row?.length ?? 0);
+  const flags = new Uint8Array(rows * cols);
+  for (let by = 0; by < rows; by++) {
+    const row = surfaceGrid[by] ?? [];
+    for (let bx = 0; bx < row.length; bx++) {
+      if (row[bx] === 'plaza' || row[bx] === 'park') flags[by * cols + bx] = 1;
+    }
+  }
+  return { flags, cols, rows };
+}
+
+/**
+ * ブロック (bx, by) が広場・公園か（格子の外・NaN は false）
+ * @param grid フラグ格子
+ * @param bx ブロック X
+ * @param by ブロック Y
+ * @returns 広場・公園なら true
+ */
+function isPadBlock(grid: PadBlockGrid, bx: number, by: number): boolean {
+  if (!(bx >= 0 && bx < grid.cols && by >= 0 && by < grid.rows)) return false;
+  return grid.flags[by * grid.cols + bx] === 1;
 }
 
 export type WalkProject = Pick<MapProject, 'terrainCells' | 'nodes' | 'edges'> & {
@@ -653,17 +652,15 @@ function projectSurfaces(project: WalkProject): CacheEntry {
    * @param y Y 座標
    * @returns 広場/公園タイルの場合は地形+0.12m、それ以外は null
    */
-  const padHeightAt =
-    surfaceGrid || tileRoles
+  const padGrid = surfaceGrid ? buildPadBlockGrid(surfaceGrid) : null;
+  const padHeightAt = padGrid
+    ? (x: number, y: number): number | null =>
+        isPadBlock(padGrid, Math.floor(x / PLACEMENT_BLOCK_METERS), Math.floor(y / PLACEMENT_BLOCK_METERS))
+          ? terrain.meshHeightAt(x, y) + PAD_SURFACE_ELEVATION
+          : null
+    : tileRoles
       ? (x: number, y: number): number | null => {
-          const bx = Math.floor(x / PLACEMENT_BLOCK_METERS);
-          const by = Math.floor(y / PLACEMENT_BLOCK_METERS);
-          if (surfaceGrid) {
-            const kind = surfaceGrid[by]?.[bx];
-            if (kind !== 'plaza' && kind !== 'park') return null;
-            return terrain.meshHeightAt(x, y) + PAD_SURFACE_ELEVATION;
-          }
-          const role = tileRoles?.[`${bx},${by}`];
+          const role = tileRoles[`${Math.floor(x / PLACEMENT_BLOCK_METERS)},${Math.floor(y / PLACEMENT_BLOCK_METERS)}`];
           if (role !== 'plaza' && role !== 'park') return null;
           return terrain.meshHeightAt(x, y) + PAD_SURFACE_ELEVATION;
         }

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { GameMode } from '../src/game-app/game/rules/GameRules';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
@@ -11,6 +12,18 @@ import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
  */
 function makeWorld() {
   return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
+}
+
+/**
+ * 目的スタックを使わない Frag 戦のテストワールドを作る。
+ * 乗車中の体当たり・降車判断（game_rules_and_master_data §5.2 1.）を確かめるため。
+ * スコア戦では正面の徒歩の相手に轢き殺し（§5.2 4.）が優先され、降車判断に入らない。
+ * @returns テストワールド
+ */
+function makeFragWorld() {
+  const world = makeWorld();
+  (world.rules.config as { mode: GameMode }).mode = 'frag';
+  return world;
 }
 
 /**
@@ -232,7 +245,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
       timer: 1 / 60,
     },
   ])('車両の体当たり直後は $scenario', ({ distance, armed, roll, ticks, exits, timer }) => {
-    const world = makeWorld();
+    const world = makeFragWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     if (armed) {
       bot.weapons.push({ id: 'smg', ammo: 50 });
@@ -277,7 +290,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     { scenario: '16mで降車した直後は再乗車を待つ', distance: 16, exits: true },
     { scenario: '17mでは降車を見送り、待機時間も開始しない', distance: 17, exits: false },
   ])('$scenario', ({ distance, exits }) => {
-    const world = makeWorld();
+    const world = makeFragWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     bot.weapons.push({ id: 'pistol', ammo: 30 });
     const target = world.addPlayer('p1', 'Target', false);

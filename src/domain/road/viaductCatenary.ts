@@ -220,11 +220,14 @@ function emitDeckCatenary(deck: ViaductDeckOutline, out: number[]): void {
 
 /**
  * 高架床版の外形配列から門型架線柱・架線ビーム・トロリ線の三角形頂点配列を生成する
+ * 架線は鉄道の床版（`rail: true`）にだけ張り、道路の高架・取付道路には張らない。
  * @param decks 高架床版の外形一覧
  * @returns 三角形頂点列（[x, 高さ, y]）
  */
 export function buildViaductCatenaryVertices(decks: ReadonlyArray<ViaductDeckOutline>): Float32Array {
   const out: number[] = [];
-  for (const deck of decks) emitDeckCatenary(deck, out);
+  for (const deck of decks) {
+    if (deck.rail) emitDeckCatenary(deck, out);
+  }
   return new Float32Array(out);
 }

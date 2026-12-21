@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapProject } from '../../src/domain/schema/mapSchema';
+import { getCatalogMapHash, loadMapCatalog, resetMapCatalogCache } from '../../src/map/MapSpecs';
 import {
   deleteOpfsMap,
   hasOpfsMap,
   InMemoryMapFsAdapter,
+  loadV4MetaFromOpfs,
   packOpfsMapAsTarGz,
   resetV4MapStorageAdapter,
   saveProjectToOpfs,
@@ -270,5 +272,108 @@ describe('MapNotFoundError', () => {
       404,
       'lost_map',
     ]);
+  });
+});
+
+describe('loadV4MapProject: カタログハッシュによる OPFS キャッシュ自動更新', () => {
+  beforeEach(() => {
+    setV4MapStorageAdapter(new InMemoryMapFsAdapter());
+    invalidateV3MapProjectCache();
+    resetMapCatalogCache();
+  });
+
+  afterEach(() => {
+    resetV4MapStorageAdapter();
+    invalidateV3MapProjectCache();
+    resetMapCatalogCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('cache スコープの hash が expectedHash と一致すれば再取得しない', async () => {
+    const bytes = await makeTarGz('hash_same', 'v1');
+    setV4MapStorageAdapter(new InMemoryMapFsAdapter());
+    const fetchMock = stubFetch(() => new Response(Uint8Array.from(bytes), { status: 200 }));
+    await loadV4MapProject('hash_same', { expectedHash: 'aaaa1111bbbb2222' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('./maps/v4/hash_same.tar.gz?v=aaaa1111bbbb2222');
+
+    invalidateV3MapProjectCache('hash_same');
+    const reloaded = await loadV4MapProject('hash_same', { expectedHash: 'aaaa1111bbbb2222' });
+    expect(reloaded.spec.name).toBe('v1');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('cache スコープの hash が expectedHash と異なればネットワークから再取得して上書き更新する', async () => {
+    const oldBytes = await makeTarGz('hash_update', '古い版');
+    const newBytes = await makeTarGz('hash_update', '最新版');
+    setV4MapStorageAdapter(new InMemoryMapFsAdapter());
+    let callCount = 0;
+    const fetchMock = stubFetch(() => {
+      callCount += 1;
+      const body = callCount === 1 ? oldBytes : newBytes;
+      return new Response(Uint8Array.from(body), { status: 200 });
+    });
+
+    const first = await loadV4MapProject('hash_update', { expectedHash: 'hash_v1' });
+    expect(first.spec.name).toBe('古い版');
+    expect((await loadV4MetaFromOpfs('hash_update', 'cache'))?.hash).toBe('hash_v1');
+
+    // メモリキャッシュに古い版が残っていても hash 不一致で自動更新される
+    const second = await loadV4MapProject('hash_update', { expectedHash: 'hash_v2' });
+    expect(second.spec.name).toBe('最新版');
+    expect((await loadV4MetaFromOpfs('hash_update', 'cache'))?.hash).toBe('hash_v2');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(2, './maps/v4/hash_update.tar.gz?v=hash_v2');
+  });
+
+  it('cache スコープの meta.json に hash が無い旧キャッシュでも expectedHash があれば更新する', async () => {
+    const newBytes = await makeTarGz('legacy_cache', '最新版');
+    setV4MapStorageAdapter(new InMemoryMapFsAdapter());
+    await saveProjectToOpfs(tinyProject('legacy_cache', '旧版'), 'cache');
+    const fetchMock = stubFetch(() => new Response(Uint8Array.from(newBytes), { status: 200 }));
+
+    const loaded = await loadV4MapProject('legacy_cache', { expectedHash: 'new_hash' });
+    expect(loaded.spec.name).toBe('最新版');
+    expect((await loadV4MetaFromOpfs('legacy_cache', 'cache'))?.hash).toBe('new_hash');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('custom スコープは expectedHash が変わってもローカル編集版を優先する', async () => {
+    const fetchMock = stubFetch(() => new Response(null, { status: 500 }));
+    await saveProjectToOpfs(tinyProject('custom_keep', 'ローカル編集版'), 'custom');
+    const loaded = await loadV4MapProject('custom_keep', { expectedHash: 'dist_hash' });
+    expect(loaded.spec.name).toBe('ローカル編集版');
+    expect(getV4MapOpfsScope('custom_keep')).toBe('custom');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('loadMapCatalog は no-cache で index.json を取得し、refresh で最新ハッシュへ更新する', async () => {
+    let version = 1;
+    const fetchMock = vi.fn(async () => {
+      const payload = [
+        {
+          id: 'shinjuku',
+          name: '新宿',
+          description: '',
+          width: 100,
+          height: 100,
+          seed: 202,
+          hasCircularTrain: false,
+          hash: version === 1 ? 'h1' : 'h2',
+          updatedAt: version === 1 ? 1000 : 2000,
+        },
+      ];
+      return new Response(JSON.stringify(payload), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await loadMapCatalog();
+    expect(getCatalogMapHash('shinjuku')).toBe('h1');
+    expect(fetchMock).toHaveBeenCalledWith('./maps/v4/index.json', { cache: 'no-cache' });
+
+    version = 2;
+    await loadMapCatalog({ refresh: true });
+    expect(getCatalogMapHash('shinjuku')).toBe('h2');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

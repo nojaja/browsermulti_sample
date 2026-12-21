@@ -963,6 +963,22 @@ function resolveJunctionEndZ(
 }
 
 /**
+ * 中心線上の点の、始点→終点の割合（標高補間用）を返す
+ * 取付道路（ramp）は交差点トリム後の区間（口元〜口元）で 0〜1 とし、両端の口元を交差点舗装の高さ（地上 / 高架の高さ）に一致させる。
+ * それ以外はトリム前の全長に対する割合（ノード標高の補間用）とする。
+ * @param edge エッジ
+ * @param le レイアウトエッジ
+ * @param cumI 細分化済み中心線上の弧長 [m]
+ * @param totalLen トリム前の中心線長 [m]
+ * @param clippedLen トリム後の中心線長 [m]
+ * @returns 割合 (0..1)
+ */
+function edgeParamAt(edge: MapEdge, le: LayoutEdge, cumI: number, totalLen: number, clippedLen: number): number {
+  if (edge.elevationMode === 'ramp') return clippedLen > 1e-6 ? Math.min(1, Math.max(0, cumI / clippedLen)) : 0;
+  return Math.min(1, (le.trimStart + cumI) / totalLen);
+}
+
+/**
  * 細分化された中心線各点の標高配列を算出する（地上道路は横断面最大地形標高と交差点路面モデルで接続）
  * @param edge エッジ
  * @param ends 始点・終点ノード
@@ -1004,7 +1020,7 @@ function computeEdgeCenterlineZs(
       ? computeRailBallastHalfWidth(edge.roadProfile)
       : ROAD_WIDTH_METERS[edge.roadProfile] * 0.5 + SIDEWALK_WIDTH_METERS[edge.sidewalkRight];
   const zs = pts.map((p, i) => {
-    const t = Math.min(1, (le.trimStart + cum[i]) / totalLen);
+    const t = edgeParamAt(edge, le, cum[i], totalLen, clippedLen);
     const fb = a.z + (b.z - a.z) * t;
     if (!isGround || !terrain.surface) {
       return edgeSurfaceZ(edge, terrain, p, fb, t, rampOffsets, crossingRaises);
@@ -1456,6 +1472,7 @@ function buildEdgeRibbons(
   const totalLen = polylineLength(le.centerline) || 1;
   const rampOffsets =
     edge.elevationMode === 'ramp' ? computeRampOffsets(edge, edgesByNode) : ([0, 0] as [number, number]);
+  const clippedLen = cum[cum.length - 1] ?? 0;
   /**
    * 中心線インデックス位置の表面標高を返す
    * @param p 座標
@@ -1463,7 +1480,7 @@ function buildEdgeRibbons(
    * @returns 標高
    */
   const zAtSurface = (p: Vec2, i: number): number => {
-    const t = Math.min(1, (le.trimStart + cum[i]) / totalLen);
+    const t = edgeParamAt(edge, le, cum[i], totalLen, clippedLen);
     return edgeSurfaceZ(edge, terrain, p, a.z + (b.z - a.z) * t, t, rampOffsets, crossingRaises);
   };
   const fromLevel = edge.elevationMode === 'ground' && terrain.surface ? junctionLevelZ.get(edge.from) : undefined;
@@ -1920,9 +1937,11 @@ function junctionDecals(
   }
   return roomy.flatMap((arm) => {
     const armZ = armSurfaceZ(arm.edgeId, edgeCenterlines, jz);
-    const cw = alongArm(arm, arm.trim + CROSSWALK_FROM_MOUTH);
-    const out: DecalWithSurface[] = [
-      {
+    const out: DecalWithSurface[] = [];
+    // 取付道路の枝は口元から上り始めるため、横断歩道を置くと宙に浮いた歩道橋に見える（§5）
+    if (edgeMap.get(arm.edgeId)?.elevationMode !== 'ramp') {
+      const cw = alongArm(arm, arm.trim + CROSSWALK_FROM_MOUTH);
+      out.push({
         decal: {
           kind: 'crosswalk',
           x: cw.p[0],
@@ -1932,8 +1951,8 @@ function junctionDecals(
           width: arm.halfWidth * 1.9,
         },
         surfaceAt: armZ,
-      },
-    ];
+      });
+    }
     const stop = stopLineAt(
       arm,
       arm.trim + CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK,

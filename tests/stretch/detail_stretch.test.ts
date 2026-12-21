@@ -88,6 +88,8 @@ describe('Detail Profile / サブフェーズ・近距離描画プロファイ�
      */
     const wrap = <T extends object>(obj: T, key: keyof T, label: string) => {
       const orig = obj[key] as (...args: unknown[]) => unknown;
+      // リファクタでメソッドが移動・改名されたら計測が黙って 0ms にならないよう即失敗させる
+      expect(typeof orig, `計測対象 ${label} (${String(key)}) が見つからない`).toBe('function');
       timings[label] = 0;
       /**
        * 計測付きプロキシ関数
@@ -104,33 +106,37 @@ describe('Detail Profile / サブフェーズ・近距離描画プロファイ�
 
     const wAny = world as unknown as Record<string, unknown>;
     const pedMgr = world.npcManager.pedManager as unknown as Record<string, unknown>;
-    const trafficMgr = world.npcManager.trafficManager as unknown as Record<string, unknown>;
+    const pedDodge = pedMgr.dodge as object;
+    const pedWalk = pedMgr.walkAndCarTheft as object;
+    const pedCombat = pedMgr.combatAi as object;
+    const trafficMgr = world.npcManager.trafficManager as unknown as Record<string, object>;
+    const vehiclePhysics = wAny.vehiclePhysics as Record<string, unknown>;
 
     wrap(wAny.botAi as object, 'computeBotInput' as never, 'pv:botAi');
     wrap(world as never, 'updatePlayer' as never, 'pv:updatePlayer');
     wrap(wAny.vehiclePhysics as object, 'updateVehicle' as never, 'pv:updateVehicle');
     wrap(wAny.vehiclePhysics as object, 'stepVehicleSubMovement' as never, 'veh:subMove');
     wrap(wAny.vehiclePhysics as object, 'resolveVehicleBuildingCollisions' as never, 'veh:buildingCol');
-    wrap(wAny.vehiclePhysics as object, 'resolveVehiclePlayerRamming' as never, 'veh:ramming');
+    wrap(vehiclePhysics.pairAndExplosionResolver as object, 'resolveVehiclePlayerRamming' as never, 'veh:ramming');
 
-    wrap(pedMgr, 'rebuildActorSpatialGrid' as never, 'ped:rebuildActorGrid');
-    wrap(pedMgr, 'rebuildVehicleSpatialGrid' as never, 'ped:rebuildVehGrid');
+    wrap(pedDodge, 'rebuildActorSpatialGrid' as never, 'ped:rebuildActorGrid');
+    wrap(pedDodge, 'rebuildVehicleSpatialGrid' as never, 'ped:rebuildVehGrid');
     wrap(pedMgr, 'reactToFrameDangers' as never, 'ped:reactDangers');
-    wrap(pedMgr, 'updateWalkingPedestrian' as never, 'ped:walk');
-    wrap(pedMgr, 'tryTransitionWalkingRole' as never, 'ped:walkRole');
-    wrap(pedMgr, 'resolveWalkingCrosswalkOrTurn' as never, 'ped:walkCross');
-    wrap(pedMgr, 'steerPedAroundObstacles' as never, 'ped:steer');
-    wrap(pedMgr, 'findNearestBlockingVehicle' as never, 'ped:steerVeh');
-    wrap(pedMgr, 'resolveBuildingDodgeAngle' as never, 'ped:steerBld');
-    wrap(pedMgr, 'findNearestBlockingActor' as never, 'ped:steerAct');
+    wrap(pedWalk, 'updateWalkingPedestrian' as never, 'ped:walk');
+    wrap(pedWalk, 'tryTransitionWalkingRole' as never, 'ped:walkRole');
+    wrap(pedWalk, 'resolveWalkingCrosswalkOrTurn' as never, 'ped:walkCross');
+    wrap(pedDodge, 'steerPedAroundObstacles' as never, 'ped:steer');
+    wrap(pedDodge, 'findNearestBlockingVehicle' as never, 'ped:steerVeh');
+    wrap(pedDodge, 'resolveBuildingDodgeAngle' as never, 'ped:steerBld');
+    wrap(pedDodge, 'findNearestBlockingActor' as never, 'ped:steerAct');
     wrap(pedMgr, 'updateFleePedestrian' as never, 'ped:flee');
-    wrap(pedMgr, 'updateCombatOrArrestPedestrian' as never, 'ped:combat');
+    wrap(pedCombat, 'updateCombatOrArrestPedestrian' as never, 'ped:combat');
     wrap(world as never, 'moveActorOnFoot' as never, 'world:moveActorOnFoot');
 
-    wrap(trafficMgr, 'manageTrafficPopulation' as never, 'tr:managePop');
-    wrap(trafficMgr, 'driveNpcVehicleForward' as never, 'tr:driveForward');
-    wrap(trafficMgr, 'hasActorAhead' as never, 'tr:hasActorAhead');
-    wrap(trafficMgr, 'shouldYieldToNearbySiren' as never, 'tr:yieldSiren');
+    wrap(trafficMgr.spawner, 'manageTrafficPopulation' as never, 'tr:managePop');
+    wrap(trafficMgr.driving, 'driveNpcVehicleForward' as never, 'tr:driveForward');
+    wrap(trafficMgr.avoidance, 'hasActorAhead' as never, 'tr:hasActorAhead');
+    wrap(trafficMgr.driving, 'shouldYieldToNearbySiren' as never, 'tr:yieldSiren');
 
     // ラッパーなしの純粋な step() スループット計測
     const pureWorld = createHeavyWorld(6, 30, 80);

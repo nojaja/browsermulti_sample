@@ -5,7 +5,15 @@ import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { findLaneGraphPath } from '../src/game-app/game/systems/BotLaneRouter';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
-import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import {
+  CROSS_CENTER as C,
+  crossRoads,
+  GRID_ORIGIN as G,
+  GRID_SPACING as S,
+  gridRoads,
+  makeRoadGraphWorld,
+  runWorld,
+} from './helpers/roadGraphWorld';
 
 type TestWorld = ReturnType<typeof makeRoadGraphWorld>['world'];
 
@@ -553,5 +561,196 @@ describe('§16 ミッションループ防止とエリア外スタック補修',
     const cache = (ai as unknown as BotAiBoundsInternals).pathCache.get(bot.id);
     expect(cache).toBeDefined();
     expect(cache!.goalX).toBeLessThan(C + 42);
+  });
+});
+
+/**
+ * ウェイポイント列の総延長を返す
+ * @param sx 開始 X
+ * @param sy 開始 Y
+ * @param pts ウェイポイント列
+ * @returns 総延長 [m]
+ */
+function routeLength(sx: number, sy: number, pts: Array<{ x: number; y: number }>): number {
+  let len = 0;
+  let px = sx;
+  let py = sy;
+  for (const p of pts) {
+    len += Math.hypot(p.x - px, p.y - py);
+    px = p.x;
+    py = p.y;
+  }
+  return len;
+}
+
+describe('§17-1 目的地ミッションの交差点では車線に関係なく最短方向へ曲がる', () => {
+  /**
+   * 西から十字路へ東向きに進入する車線のうち、指定番号の車線上の点（交差点の 40m 手前）を返す
+   * @param ln 車線ネットワーク
+   * @param laneIndex 車線番号（0 = 左 = 路肩側）
+   * @returns 開始点
+   */
+  function startOnWestLane(ln: NonNullable<TestWorld['laneNetwork']>, laneIndex: number): { x: number; y: number } {
+    const lane = [...ln.paths.values()].find(
+      (p) => p.kind === 'lane' && p.edgeId === 'eW' && p.toNodeId === 'J' && p.laneIndex === laneIndex,
+    )!;
+    const pt = lane.points[0];
+    return { x: C - 40, y: pt[1] };
+  }
+
+  it('左車線（右折できない車線）からでも、freeTurns なら交差点で右折して最短で目的地へ向かう', () => {
+    const { world } = makeRoadGraphWorld(crossRoads(true));
+    const ln = world.laneNetwork!;
+    const s = startOnWestLane(ln, 0);
+    const goal = { x: C - 3, y: C + 60 };
+    const direct = Math.abs(goal.x - s.x) + Math.abs(goal.y - s.y);
+
+    const strict = findLaneGraphPath(ln, s.x, s.y, 0, goal.x, goal.y);
+    const free = findLaneGraphPath(ln, s.x, s.y, 0, goal.x, goal.y, null, { freeTurns: true });
+
+    // 車線どおりだと右折できず大回り（行き止まりでの折り返し等）になる
+    expect(strict === null || routeLength(s.x, s.y, strict) > direct * 1.6).toBe(true);
+    expect(free).not.toBeNull();
+    expect(routeLength(s.x, s.y, free!)).toBeLessThan(direct * 1.4);
+    // 交差点を越えて東へ行き過ぎない
+    expect(free!.every((wp) => wp.x < C + 20)).toBe(true);
+  });
+
+  it('右車線（左折できない車線）からでも、freeTurns なら交差点で左折して最短で目的地へ向かう', () => {
+    const { world } = makeRoadGraphWorld(crossRoads(true));
+    const ln = world.laneNetwork!;
+    const s = startOnWestLane(ln, 1);
+    const goal = { x: C + 3, y: C - 60 };
+    const direct = Math.abs(goal.x - s.x) + Math.abs(goal.y - s.y);
+    const free = findLaneGraphPath(ln, s.x, s.y, 0, goal.x, goal.y, null, { freeTurns: true });
+    expect(free).not.toBeNull();
+    expect(routeLength(s.x, s.y, free!)).toBeLessThan(direct * 1.4);
+  });
+
+  it('乗車中 Bot のミッション目的地への経路探索は freeTurns で行う', () => {
+    const { world } = makeRoadGraphWorld(crossRoads(true));
+    const ln = world.laneNetwork!;
+    const s = startOnWestLane(ln, 0);
+    const { bot, car } = seatBotInCar(world, 'sedan', 5);
+    bot.x = s.x;
+    bot.y = s.y;
+    car.x = s.x;
+    car.y = s.y;
+    mockMission(world, 'taxi', C - 3, C + 60);
+    vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
+    const ai = new BotAiController(world);
+    ai.computeBotInput(bot, 1 / 60);
+    const cache = (
+      ai as unknown as { pathCache: Map<string, { laneRoute: boolean; waypoints: Array<{ x: number; y: number }> }> }
+    ).pathCache.get(bot.id)!;
+    // グリッド A* への退避ではなく車線経路で右折する
+    expect(cache.laneRoute).toBe(true);
+    expect(cache.waypoints.every((wp) => wp.x < C + 20)).toBe(true);
+    expect(routeLength(s.x, s.y, cache.waypoints)).toBeLessThan(140);
+  });
+});
+
+describe('§17-9 車線経路の目標車線に反対向きの車線も含める', () => {
+  /** 西向きに走る開始位置（南から 2 本目の東西道路の西行き車線、交差点 n1_2 の 60m 東） */
+  const START = { x: G + S * 1.5, y: G + S * 2 + 3, angle: Math.PI };
+  /** 北の東西道路（n1_1 – n2_1）上の目的地（西行き車線側） */
+  const GOAL = { x: G + S + 30, y: G + S + 5 };
+
+  it('目標に最寄りの車線の流れが逆でも、反対向きの車線を使って交差点で目標側へ曲がる', () => {
+    const { world } = makeRoadGraphWorld(gridRoads());
+    const route = findLaneGraphPath(world.laneNetwork!, START.x, START.y, START.angle, GOAL.x, GOAL.y, null, {
+      freeTurns: true,
+    });
+    expect(route).not.toBeNull();
+    // 街区を 1 周せず、交差点 n1_2 で北へ曲がる（南の道路へ出ない）
+    expect(routeLength(START.x, START.y, route!)).toBeLessThan(260);
+    expect(route!.every((wp) => wp.y < G + S * 2 + 12)).toBe(true);
+  });
+
+  it('目的地ミッションの Bot は交差点で逆方向へ進まず目的地に着く', () => {
+    const { world } = makeRoadGraphWorld(gridRoads());
+    const bot = spawnAt(world, 'bot_1', START.x, START.y, true);
+    const car = world.spawnVehicle('sedan' as never, START.x, START.y, START.angle);
+    bot.vehicleId = car.id;
+    car.driverId = bot.id;
+    mockMission(world, 'bus', GOAL.x, GOAL.y);
+    let maxY = -Infinity;
+    let arrivedAt = -1;
+    runWorld(world, 15, (t) => {
+      if (arrivedAt >= 0) return;
+      maxY = Math.max(maxY, car.y);
+      if (Math.hypot(car.x - GOAL.x, car.y - GOAL.y) < 8) arrivedAt = t;
+    });
+    expect(maxY).toBeLessThan(G + S * 2 + 12);
+    expect(arrivedAt).toBeGreaterThan(0);
+    expect(arrivedAt).toBeLessThan(12);
+  });
+});
+
+describe('§17-10 徒歩の Bot は進路をふさぐ車両をジャンプで越える', () => {
+  /** BotAiController の徒歩入力の非公開メンバ */
+  interface FootInternals {
+    buildFootMoveInput: (
+      bot: unknown,
+      moveAngle: number,
+      aimAngle: number,
+      actions: number,
+      canMove?: boolean,
+      skipSteer?: boolean,
+      dt?: number,
+    ) => { actions: number };
+    buildEnterVehicleInput: (bot: unknown, car: unknown, dt: number) => { actions: number };
+  }
+
+  /**
+   * 東西道路上に徒歩の Bot と、その東の進路を横切る向きの駐車車両を置く
+   * @param carDx Bot から車両までの東向きの距離 [m]
+   * @returns ワールド・Bot・車両・内部メンバ
+   */
+  function setupFoot(carDx: number) {
+    const { world } = makeRoadGraphWorld(crossRoads(false));
+    vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
+    const bot = spawnAt(world, 'bot_1', C - 60, C + 3, true);
+    bot.angle = 0;
+    const car = world.spawnVehicle('sedan' as never, bot.x + carDx, bot.y, Math.PI / 2);
+    const ai = new BotAiController(world);
+    return { world, bot, car, internals: ai as unknown as FootInternals };
+  }
+
+  it('進む向きのすぐ先が車両ならジャンプを押し、前のティックで押していれば押さない', () => {
+    const { bot, internals } = setupFoot(1.6);
+    expect(
+      internals.buildFootMoveInput(bot, 0, 0, InputAction.SPRINT).actions & InputAction.JUMP_HANDBRAKE,
+    ).toBeTruthy();
+    bot.lastJumpPressed = true;
+    expect(internals.buildFootMoveInput(bot, 0, 0, InputAction.SPRINT).actions & InputAction.JUMP_HANDBRAKE).toBe(0);
+  });
+
+  it('進む向きに車両が無い・止まっているときはジャンプしない', () => {
+    const { bot, internals } = setupFoot(1.6);
+    expect(
+      internals.buildFootMoveInput(bot, Math.PI, Math.PI, InputAction.SPRINT).actions & InputAction.JUMP_HANDBRAKE,
+    ).toBe(0);
+    expect(internals.buildFootMoveInput(bot, 0, 0, 0, false).actions & InputAction.JUMP_HANDBRAKE).toBe(0);
+  });
+
+  it('乗り込む車両へ歩くときは、その車両の手前でジャンプしない', () => {
+    const { bot, car, internals } = setupFoot(2.5);
+    expect(internals.buildEnterVehicleInput(bot, car, 1 / 60).actions & InputAction.JUMP_HANDBRAKE).toBe(0);
+  });
+
+  it('素手で武器へ走る Bot は、間に止まっている車両を跳び越えて進む', () => {
+    const { world, bot, car } = setupFoot(4);
+    world.pickups.length = 0;
+    world.pickups.push({
+      id: 'pk_over_car',
+      x: bot.x + 14,
+      y: bot.y,
+      kind: 'weapon',
+      weaponId: 'smg',
+      respawnTimer: 0,
+    });
+    runWorld(world, 3);
+    expect(bot.x).toBeGreaterThan(car.x + 2);
   });
 });

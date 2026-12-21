@@ -82,7 +82,9 @@ describe('Render / GPU・カリング・描画最適化負荷テスト (tests/st
     const entries = worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[];
     expect(entries).toHaveLength(9);
     const visibleChunks = entries.filter((e) => e.group.visible).length;
-    const visibleGrass = entries.filter((e) => e.grassGroup?.visible).length;
+    // カリング済みチャンクは子（草）の visible を更新せずスキップする（a6216b2 の最適化）ため、
+    // 草の実効可視性は親チャンクと草グループの両方が visible のときだけ数える
+    const visibleGrass = entries.filter((e) => e.group.visible && e.grassGroup?.visible).length;
     console.log(`[RENDER_STRETCH] visibleChunks=${visibleChunks}/9 | visibleGrass=${visibleGrass}/9`);
     expect(visibleChunks).toBeLessThan(9);
     expect(visibleGrass).toBeLessThan(visibleChunks);

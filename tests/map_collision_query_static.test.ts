@@ -998,3 +998,41 @@ describe('スポーン候補の選び方', () => {
     expect(makeQuery(makeMap({ spawnPoints: spots }), {}, [player]).selectSafeSpawnPoint('other')).toEqual(spots[0]);
   });
 });
+
+it('タイル境界で判定を共有しても坂・建物・段差を四隅で個別に調べた結果と一致する', () => {
+  const map = makeMap();
+  map.slopeTiles[idx(4, 4)] = 1;
+  map.slopeTiles[idx(5, 5)] = 2;
+  map.baseElevations[idx(5, 4)] = 1;
+  map.tiles[idx(3, 4)] = TileType.BUILDING;
+  const query = makeQuery(map);
+  const radius = 0.6;
+  /**
+   * 四隅の各点でタイル判定をやり直す参照実装。
+   * @param x 中心X
+   * @param y 中心Y
+   * @param z 現在の高さ
+   * @returns いずれかの頂点が遮蔽される場合は true
+   */
+  function checkAllCorners(x: number, y: number, z?: number): boolean {
+    return [x - radius, x + radius].some((sx) =>
+      [y - radius, y + radius].some((sy) => {
+        const tx = Math.floor(sx / TS);
+        const ty = Math.floor(sy / TS);
+        if (z === undefined) return query.isBuildingTile(tx, ty);
+        return (
+          query.isTileBlockedForZ(tx, ty, z, x, y, radius) ||
+          (map.slopeTiles[idx(tx, ty)] > 0 && query.getGroundElevationAt(sx, sy) > z + 0.65)
+        );
+      }),
+    );
+  }
+  for (const x of [16, 17, 19.5, 20, 21, 23.5]) {
+    for (const y of [16, 17, 19.5, 20, 21, 23.5]) {
+      for (const z of [undefined, 0, 0.5, 1, 2]) {
+        const blocked = checkAllCorners(x, y, z);
+        expect(query.isPointBlocked(x, y, radius, z), `x=${x}, y=${y}, z=${z}`).toBe(blocked);
+      }
+    }
+  }
+});

@@ -78,14 +78,16 @@ export class VehicleDriveController {
    * 乗車可能な最寄り車両検索。
    * 車体OBB外周から2.2m以内で爆発していない非列車車両のうち最も近いものを返す。
    * 車体の正面・後面・側面いずれから接近しても乗車できるようにするためOBB表面距離で判定している。
+   * Bot は自分が目的地へ届けた車両には乗らない（game_rules_and_master_data §5.2 5.）。
    * @param p 対象プレイヤー
    * @returns 乗車対象の車両（見つからない場合は null）
    */
   private findNearestEnterableVehicle(p: PlayerEntity): VehicleActor | null {
     let best: VehicleActor | null = null;
     let bestDist = 2.2;
+    const skipIds = p.isBot ? p.deliveredVehicleIds : undefined;
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded || v.category === 'train') continue;
+      if (v.exploded || v.category === 'train' || skipIds?.has(v.id)) continue;
       const spec = VEHICLES[v.category];
       const dxWorld = p.x - v.x;
       const dyWorld = p.y - v.y;

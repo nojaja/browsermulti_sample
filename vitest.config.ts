@@ -1,4 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import { relaunchVitestWithUpperDriveIfNeeded } from './scripts/lib/drive_letter.mjs';
+
+// 小文字ドライブ（d:\...）から `npx vitest` 等で直接起動されると Vitest 本体が二重ロードされ、
+// 全スイートが "reading 'config'" で失敗するため、大文字ドライブで起動し直す（npm スクリプトは run_bin.mjs で対処済み）。
+relaunchVitestWithUpperDriveIfNeeded();
 
 export default defineConfig({
   test: {

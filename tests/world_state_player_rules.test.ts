@@ -286,6 +286,38 @@ describe('WorldState 他プレイヤー撃破のスコア移譲', () => {
     expect(world.recentScorePopups[0]).toMatchObject({ amount: 600, category: 'kill_weapon' });
   });
 
+  it('手配中の相手を倒すと、撃破時点の手配度の倍率で報酬が増える（手配度は撃破後に解除される）', () => {
+    const { world, p: attacker } = setupPlayerWorld();
+    const victim = world.addPlayer('p2', 'Bob', true);
+    attacker.score = 0;
+    victim.score = 1000;
+    victim.wantedLevel = 6;
+    victim.invulnTimer = 0;
+
+    world.damagePlayer(victim.id, 999, attacker.id, KillCause.WEAPON);
+
+    expect(victim.alive).toBe(false);
+    expect(victim.wantedLevel).toBe(0);
+    expect(victim.score).toBe(500);
+    expect(attacker.score).toBe(1500);
+    expect(world.recentScorePopups[0]).toMatchObject({ amount: 1500 });
+  });
+
+  it('水没による自滅では所持ポイントが半分になり、誰にも入らない', () => {
+    const { world, p: attacker } = setupPlayerWorld();
+    const victim = world.addPlayer('p2', 'Bob', true);
+    attacker.score = 100;
+    victim.score = 900;
+    victim.invulnTimer = 0;
+
+    world.damagePlayer(victim.id, 999, null, KillCause.SUICIDE_OR_COP, 'water');
+
+    expect(victim.alive).toBe(false);
+    expect(victim.score).toBe(450);
+    expect(attacker.score).toBe(100);
+    expect(world.recentScorePopups).toHaveLength(0);
+  });
+
   it('被害者のスコアが 0 のときはポップアップを出さずスコアは変動しない', () => {
     const { world, p: attacker } = setupPlayerWorld();
     const victim = world.addPlayer('p2', 'Bob', true);

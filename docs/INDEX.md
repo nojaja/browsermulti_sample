@@ -49,19 +49,19 @@ docs/
 ### コア・ゲームルール・通信・UI
 | ファイル | 概要 |
 | :--- | :--- |
-| [game_rules_and_master_data.md](./specs/game_rules_and_master_data.md) | 1〜6人マルチ/ソロルール、ロビー設定、画面遷移、プレイヤー/武器/車両/パワーアップのマスターデータ |
+| [game_rules_and_master_data.md](./specs/game_rules_and_master_data.md) | 1〜6人マルチ/ソロルール、ロビー設定、画面遷移、撃破・自滅のポイント（手配度倍率）、Bot の行動（スコア戦の目的スタック・轢き殺し・被弾時の反撃/逃走・個体差・配達済み車両）、タクシーの乗車・降車マーカー、プレイヤー/武器/車両/パワーアップのマスターデータ |
 | [multiplayer_and_ui_controls.md](./specs/multiplayer_and_ui_controls.md) | 完全クライアントサイド要件、Trystero WebRTC 接続フロー、PC/スマホ操作、品質スケーリング、`localStorage` |
 | [engine_rendering_and_sprite_stacking.md](./specs/engine_rendering_and_sprite_stacking.md) | 描画パイプライン、カメラ制御、Sprite Stacking アルゴリズム、Rapier2D 物理、オーディオ、WebRTC 同期詳細 |
 | [ui_hud_and_score.md](./specs/ui_hud_and_score.md) | UI・HUD レイアウト・スコア表示仕様 |
 | [touch_control_plan_f_gamepad_throttle.md](./specs/touch_control_plan_f_gamepad_throttle.md) | スマホ操作方式 案F（`plan_f`）: ゲームパッド配色＋アナログスロットル型（VPad 設計書の読み替え・配置・受け入れ条件） |
-| [replay_and_free_camera.md](./specs/replay_and_free_camera.md) | 隠しモード（`?hidden=1`）：リプレイ記録/再生・参照モードのフリーカメラ |
+| [replay_and_free_camera.md](./specs/replay_and_free_camera.md) | 隠しモード（`?hidden=1`）：リプレイ記録/再生・参照モードのフリーカメラ・Bot 目標表示（F4） |
 | [asset_procurement_and_pipeline.md](./specs/asset_procurement_and_pipeline.md) | アセット調達・正規化パイプライン・ライセンス台帳（`assets_manifest.csv`） |
 
 ### マップ・空間・道路・地形
 | ファイル | 概要 |
 | :--- | :--- |
 | [map_architecture_and_editor.md](./specs/map_architecture_and_editor.md) | マップ生成基盤（200mチャンク/25m地形/10mブロック/4レイヤー道路）、マップエディタ、TS 変換 CLI |
-| [road_geometry_and_junction.md](./specs/road_geometry_and_junction.md) | 道路中心線・連続リボン・交差点トリム・縁石曲線・横断歩道/停止線・浅角度枝・高架交差詳細 |
+| [road_geometry_and_junction.md](./specs/road_geometry_and_junction.md) | 道路中心線・連続リボン・交差点トリム・縁石曲線・横断歩道/停止線・浅角度枝・高架交差詳細・取付道路の口元と横断歩道・鉄道高架の架線 |
 | [terrain_elevation_and_road_draping.md](./specs/terrain_elevation_and_road_draping.md) | `TerrainSurface` 双線形補間、サブ格子メッシュ、擁壁・崖スロープ化、道路/交差点の地形密着 |
 | [tokyo_yamanote_map_generation.md](./specs/tokyo_yamanote_map_generation.md) | 東京・環七エリア固有パラメータ、OSM/PLATEAU/DEM 適用、東京8バイオーム・街区定義 |
 | [map_e2e_and_edge_cases.md](./specs/map_e2e_and_edge_cases.md) | マップ E2E テストおよびエッジケース仕様 |

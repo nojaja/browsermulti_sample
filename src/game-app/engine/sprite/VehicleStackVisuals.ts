@@ -37,7 +37,7 @@ import type { ActorShadeTracker } from './ActorShadeTracker';
 import { hideIfOutOfRenderRange, isOutOfRenderRange, type StackGeometryCache } from './RendererTypes';
 import type { SpriteStackAssets } from './SpriteStackAssets';
 import { resolveStackDisplaySize, type StackDisplaySize } from './SpriteStackMesh';
-import { computeVehicleGroundPose } from './VehicleGroundPose';
+import { computeVehicleGroundPoseInto, type VehicleGroundPoseWithCenter } from './VehicleGroundPose';
 
 /** 回転灯を付ける車両 */
 const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
@@ -116,6 +116,7 @@ export class VehicleStackVisuals {
   readonly vehicleShadows = new Map<string, THREE.Mesh>();
   private readonly lastSkidPos = new Map<string, { x: number; y: number }>();
   private readonly activeIdsBuf = new Set<string>();
+  private readonly poseScratch: VehicleGroundPoseWithCenter = { y: 0, pitch: 0, roll: 0, centerY: 0 };
   private trainGroup: THREE.Group | null = null;
   private contactAoMaterial: THREE.MeshBasicMaterial | null = null;
   private contactAoGeometry: THREE.PlaneGeometry | null = null;
@@ -552,7 +553,15 @@ export class VehicleStackVisuals {
       mesh.userData.lastPoseAngle !== v.angle ||
       mesh.userData.lastPoseSize !== displaySize;
     if (poseChanged) {
-      const pose = computeVehicleGroundPose(this.boundGroundElevFn, v.x, v.y, v.angle, displaySize, v.z);
+      const pose = computeVehicleGroundPoseInto(
+        this.boundGroundElevFn,
+        v.x,
+        v.y,
+        v.angle,
+        displaySize,
+        v.z,
+        this.poseScratch,
+      );
       mesh.position.set(v.x, pose.y, v.y);
       // 向き (Y) → 縦の傾き (Z) → 横の傾き (X) の順にローカル軸で回す
       mesh.rotation.set(pose.roll, -v.angle, pose.pitch, 'YZX');
@@ -561,7 +570,7 @@ export class VehicleStackVisuals {
       mesh.userData.lastPoseZ = v.z;
       mesh.userData.lastPoseAngle = v.angle;
       mesh.userData.lastPoseSize = displaySize;
-      if (shadow) this.updateVehicleShadow(shadow, v, displaySize, world.getGroundElevationAt(v.x, v.y));
+      if (shadow) this.updateVehicleShadow(shadow, v, displaySize, pose.centerY);
     }
     mesh.visible = true;
     if (shadow) shadow.visible = true;
@@ -649,7 +658,7 @@ export class VehicleStackVisuals {
     // 煤・焦げ（visual_update_daytime_tokyo_spec §8.2）: 損傷段階と炎上状態から量を決める
     uniforms.uSoot.value = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
     const hpRatio = vehicleHpRatio(v.hp, v.maxHp);
-    const key = `${v.damageMask}|${Math.round(hpRatio * 50)}|${v.exploded}`;
+    const key = (v.damageMask << 7) | (Math.round(hpRatio * 50) << 1) | (v.exploded ? 1 : 0);
     if (mesh.userData.dentKey === key) return;
     mesh.userData.dentKey = key;
     setVehicleSootSeed(uniforms, v.id);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { LaneNetwork, LanePath } from '../src/domain/road/laneNetwork';
 import { CHUNK_METERS } from '../src/domain/schema/mapSchema';
 import { PlayerActor } from '../src/game-app/game/CharacterActor';
 import { GameRandom } from '../src/game-app/game/GameRandom';
@@ -12,10 +13,9 @@ import {
   pickMissionDestination,
   VehicleMissionSystem,
 } from '../src/game-app/game/systems/VehicleMissionSystem';
-import type { LaneNetwork, LanePath } from '../src/domain/road/laneNetwork';
-import { InputAction } from '../src/game-app/input/InputManager';
 import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 import type { HudNoticeEvent, NpcPedestrian, PlayerEntity, ScorePopupEvent } from '../src/game-app/game/WorldTypes';
+import { InputAction } from '../src/game-app/input/InputManager';
 import { type CityMapData, TileType } from '../src/map/MapData';
 
 /**
@@ -243,6 +243,31 @@ describe('VehicleMissionSystem', () => {
     expect(notices.some((n) => n.text.includes('ミッションクリア'))).toBe(true);
   });
 
+  it('目的地で降車して配達が成立した車両だけを、届けたプレイヤーの配達済み車両に記録する（§5.2 5.）', () => {
+    const { port } = createTestMissionPort(7);
+    const sys = new VehicleMissionSystem(port);
+    const player = new PlayerActor({ id: 'p1', name: 'P1', isBot: true, x: 30, y: 30, colorIndex: 0 });
+    const veh = createVehicleActor('sedan', 'v1', undefined, 30, 30, 0);
+    port.players.set(player.id, player);
+    port.vehicles.set(veh.id, veh);
+    player.vehicleId = veh.id;
+    sys.onPlayerEnterVehicle(player, veh);
+    const mission = sys.getMission(player.id);
+
+    // 目的地以外での降車は記録しない
+    player.vehicleId = null;
+    sys.onPlayerExitVehicle(player, veh);
+    expect(player.deliveredVehicleIds?.has(veh.id) ?? false).toBe(false);
+
+    player.vehicleId = veh.id;
+    sys.onPlayerEnterVehicle(player, veh);
+    veh.x = mission!.destX;
+    veh.y = mission!.destY;
+    player.vehicleId = null;
+    sys.onPlayerExitVehicle(player, veh);
+    expect(player.deliveredVehicleIds?.has(veh.id)).toBe(true);
+  });
+
   it('通常車両の待機NPCが死亡するとミッション失敗になる', () => {
     const { port, scores, notices, peds } = createTestMissionPort(12);
     const sys = new VehicleMissionSystem(port);
@@ -265,7 +290,7 @@ describe('VehicleMissionSystem', () => {
     expect(notices.some((n) => n.text.includes('ミッション失敗'))).toBe(true);
   });
 
-  it('タクシーは乗車時は目的地なし、停車で乗客乗車後に目的地表示（NPCなし）、目的地停車で降車完了後に報酬', () => {
+  it('タクシーは乗車マーカー → 乗客が乗る → 降車マーカー → 降車・運賃を繰り返し、停車しただけでは車の脇に乗客を出さない（§4.5）', () => {
     const { port, scores, peds } = createTestMissionPort(15);
     const sys = new VehicleMissionSystem(port);
 
@@ -276,47 +301,92 @@ describe('VehicleMissionSystem', () => {
 
     player.vehicleId = taxi.id;
     sys.onPlayerEnterVehicle(player, taxi);
-    // 乗車直後は目的地なし
-    expect(sys.getMission(player.id)).toBeNull();
-    expect(sys.getMissionByVehicle(taxi.id)?.phase).toBe('idle_taxi');
+    // 乗車直後に、通常の歩行者のスポーン距離（30〜58m）の乗車地点へマーカーを置き、乗客をそこで待たせる
+    const pickup = sys.getMission(player.id);
+    expect(pickup?.phase).toBe('pickup');
+    const pickupDist = Math.hypot(pickup!.destX - taxi.x, pickup!.destY - taxi.y);
+    expect(pickupDist).toBeGreaterThanOrEqual(30);
+    expect(pickupDist).toBeLessThanOrEqual(58);
+    expect(peds).toHaveLength(1);
+    const waiting = peds[0];
+    expect(Math.hypot(waiting.x - pickup!.destX, waiting.y - pickup!.destY)).toBeLessThan(8);
 
-    // 停車すると乗客NPCがスポーンして乗り込みに向かう
+    // 乗車地点以外で停車しても車の脇に乗客は出ない
     taxi.vx = 0;
     taxi.vy = 0;
+    sys.step(0.05);
+    expect(sys.getMissionByVehicle(taxi.id)?.phase).toBe('pickup');
+    expect(peds).toHaveLength(1);
+
+    // 乗車マーカーで停車 → 待っていた乗客が乗り込む → 降車マーカー
+    taxi.x = pickup!.destX;
+    taxi.y = pickup!.destY;
     sys.step(0.05);
     expect(sys.getMissionByVehicle(taxi.id)?.phase).toBe('waiting_passenger');
-    expect(peds).toHaveLength(1);
-
-    // 乗客が乗り込むまで進める → 目的地が表示され、マーカー脇にNPCは居ない
-    for (let i = 0; i < 60; i++) {
-      sys.step(0.05);
-    }
-    const taxiMission = sys.getMission(player.id);
-    expect(taxiMission).not.toBeNull();
-    expect(taxiMission?.phase).toBe('driving');
+    for (let i = 0; i < 120; i++) sys.step(0.05);
+    const dropoff = sys.getMission(player.id);
+    expect(dropoff?.phase).toBe('driving');
     expect(peds).toHaveLength(0);
+    expect(Math.hypot(dropoff!.destX - taxi.x, dropoff!.destY - taxi.y)).toBeGreaterThanOrEqual(
+      MISSION_MIN_DISTANCE_METERS,
+    );
 
-    // 目的地に停車 → 乗客が降車フェーズへ
-    taxi.x = taxiMission!.destX;
-    taxi.y = taxiMission!.destY;
-    taxi.vx = 0;
-    taxi.vy = 0;
+    // 降車マーカーで停車 → 降車・運賃 → 次の乗車マーカー
+    taxi.x = dropoff!.destX;
+    taxi.y = dropoff!.destY;
     sys.step(0.05);
     expect(sys.getMissionByVehicle(taxi.id)?.phase).toBe('alighting');
-    expect(peds).toHaveLength(1);
-
-    // 降車が終わると報酬が入り、再び乗客待ち(idle_taxi)に戻る
-    for (let i = 0; i < 40; i++) {
-      sys.step(0.05);
-    }
+    for (let i = 0; i < 40; i++) sys.step(0.05);
     expect(scores.get(player.id) ?? 0).toBeGreaterThan(0);
-    expect(sys.getMission(player.id)).toBeNull();
-    expect(sys.getMissionByVehicle(taxi.id)?.phase).toBe('idle_taxi');
-    // 降車したNPCは再乗車しないフラグが立っている
-    expect(peds).toHaveLength(1);
-    const alightedNpc = peds[0];
-    expect(alightedNpc.noTaxiBoarding).toBe(true);
-    expect(sys.alightedTaxiNpcIds.has(alightedNpc.id)).toBe(true);
+    const alighted = peds.find((p) => p.noTaxiBoarding);
+    expect(alighted).toBeDefined();
+    expect(sys.alightedTaxiNpcIds.has(alighted!.id)).toBe(true);
+    for (let i = 0; i < 80; i++) sys.step(0.05);
+    const next = sys.getMission(player.id);
+    expect(next?.phase).toBe('pickup');
+    expect(Math.hypot(next!.destX - taxi.x, next!.destY - taxi.y)).toBeGreaterThanOrEqual(30);
+    expect(peds.filter((p) => p.missionOwnerId === taxi.id)).toHaveLength(1);
+  });
+
+  it('タクシーの乗車地点で待つ乗客が死亡したら、乗車地点を選び直す（§4.5）', () => {
+    const { port, peds } = createTestMissionPort(16);
+    const sys = new VehicleMissionSystem(port);
+    const player = new PlayerActor({ id: 'p1', name: 'P1', isBot: false, x: 40, y: 40, colorIndex: 0 });
+    const taxi = createVehicleActor('taxi', 't1', undefined, 40, 40, 0);
+    port.players.set(player.id, player);
+    port.vehicles.set(taxi.id, taxi);
+    player.vehicleId = taxi.id;
+    sys.onPlayerEnterVehicle(player, taxi);
+    const first = peds[0];
+    first.alive = false;
+    first.state = 'dead';
+
+    sys.step(0.05);
+
+    const mission = sys.getMission(player.id);
+    expect(mission?.phase).toBe('pickup');
+    expect(mission?.npcId).not.toBe(first.id);
+    expect(peds.some((p) => p.id === mission?.npcId && p.alive)).toBe(true);
+  });
+
+  it('タクシーの乗車地点は、全プレイヤーの視界外の候補があればそこから選ぶ（§4.5）', () => {
+    const { port } = createTestMissionPort(17);
+    /**
+     * X > 80 だけを全プレイヤーの視界外とみなす
+     * @param x X座標
+     * @returns 視界外なら true
+     */
+    port.isOutsideAllPlayersVisibility = (x: number): boolean => x > 80;
+    const sys = new VehicleMissionSystem(port);
+    const player = new PlayerActor({ id: 'p1', name: 'P1', isBot: false, x: 60, y: 60, colorIndex: 0 });
+    const taxi = createVehicleActor('taxi', 't1', undefined, 60, 60, 0);
+    port.players.set(player.id, player);
+    port.vehicles.set(taxi.id, taxi);
+    player.vehicleId = taxi.id;
+
+    sys.onPlayerEnterVehicle(player, taxi);
+
+    expect(sys.getMission(player.id)?.destX ?? 0).toBeGreaterThan(80);
   });
 
   it('ADトラックはエリア外の道路や行き止まりを除外し、エリア内で次へ繋がる道路のみを選定する', () => {
@@ -331,33 +401,64 @@ describe('VehicleMissionSystem', () => {
      * @param pts 座標列
      * @returns 簡易 LanePath
      */
-    const makeLane = (id: string, fromNodeId: string, toNodeId: string, pts: Array<[number, number]>): LanePath => ({
-      id,
-      kind: 'lane',
-      edgeId: id,
-      nodeId: null,
-      fromNodeId,
-      toNodeId,
-      laneIndex: 0,
-      laneCount: 1,
-      points: pts,
-      cum: [0, 100],
-      length: 100,
-      speedLimit: 15,
-      medianOffset: 0,
-      isOneWay: false,
-      edgeWidth: 8,
-    }) as unknown as LanePath;
+    const makeLane = (id: string, fromNodeId: string, toNodeId: string, pts: Array<[number, number]>): LanePath =>
+      ({
+        id,
+        kind: 'lane',
+        edgeId: id,
+        nodeId: null,
+        fromNodeId,
+        toNodeId,
+        laneIndex: 0,
+        laneCount: 1,
+        points: pts,
+        cum: [0, 100],
+        length: 100,
+        speedLimit: 15,
+        medianOffset: 0,
+        isOneWay: false,
+        edgeWidth: 8,
+      }) as unknown as LanePath;
 
     const paths = new Map<string, LanePath>([
       // 行き止まり（n_dead から出る道がない）
-      ['dead_end', makeLane('dead_end', 'n_start', 'n_dead', [[150, 100], [250, 100]])],
+      [
+        'dead_end',
+        makeLane('dead_end', 'n_start', 'n_dead', [
+          [150, 100],
+          [250, 100],
+        ]),
+      ],
       // エリア外へ出る道（n_out が境界外）
-      ['to_outside', makeLane('to_outside', 'n_start', 'n_out', [[150, 120], [320, 120]])],
+      [
+        'to_outside',
+        makeLane('to_outside', 'n_start', 'n_out', [
+          [150, 120],
+          [320, 120],
+        ]),
+      ],
       // エリア内に次が繋がる有効ルート（n_a -> n_b -> n_c）
-      ['valid_1', makeLane('valid_1', 'n_start', 'n_a', [[150, 200], [250, 200]])],
-      ['valid_2', makeLane('valid_2', 'n_a', 'n_b', [[250, 200], [350, 200]])],
-      ['valid_3', makeLane('valid_3', 'n_b', 'n_c', [[350, 200], [350, 300]])],
+      [
+        'valid_1',
+        makeLane('valid_1', 'n_start', 'n_a', [
+          [150, 200],
+          [250, 200],
+        ]),
+      ],
+      [
+        'valid_2',
+        makeLane('valid_2', 'n_a', 'n_b', [
+          [250, 200],
+          [350, 200],
+        ]),
+      ],
+      [
+        'valid_3',
+        makeLane('valid_3', 'n_b', 'n_c', [
+          [350, 200],
+          [350, 300],
+        ]),
+      ],
     ]);
 
     const nodes = new Map([
