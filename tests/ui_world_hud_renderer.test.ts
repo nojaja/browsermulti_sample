@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { Mesh, MeshBasicMaterial, Sprite } from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FloatingScorePool } from '../src/game-app/ui/FloatingScorePool';
 import { WorldHudRenderer } from '../src/game-app/ui/WorldHudRenderer';
 
 describe('ワールドHUDの描画オブジェクト', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('初期状態では全要素を非表示にし、矢印、名前、照準、スコアの順に描画する', () => {
     const { children } = new WorldHudRenderer().group;
     expect(children.every((child) => !child.visible)).toBe(true);
@@ -14,7 +18,7 @@ describe('ワールドHUDの描画オブジェクト', () => {
       ...Array<number>(8).fill(26),
     ]);
     const meshes = children.filter((child) => child instanceof Mesh);
-    expect(meshes.map((mesh) => mesh.renderOrder)).toEqual([...Array<number>(8).fill(25), 27]);
+    expect(meshes.map((mesh) => mesh.renderOrder)).toEqual([...Array<number>(9).fill(25), 27]);
     for (const mesh of meshes) {
       expect(mesh.rotation.x).toBeCloseTo(-Math.PI / 2);
     }
@@ -52,7 +56,8 @@ describe('ワールドHUDの描画オブジェクト', () => {
     expect(score.visible).toBe(false);
   });
 
-  it('矢印と照準を回転・ズームに合わせて表示し、矢印が透明になり照準が解除されると隠す', () => {
+  it.each([[0, 1], [5, 2]])('タッチ点数 %i の端末では距離とズームを反映した矢印を %i 倍で描画する', (touchPoints, scale) => {
+    vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: touchPoints });
     const renderer = new WorldHudRenderer();
     const pool = new FloatingScorePool();
     const arrow = {
@@ -66,7 +71,7 @@ describe('ワールドHUDの描画オブジェクト', () => {
     const [direction, aim] = meshes;
     expect(direction.position.toArray()).toEqual([10, 0.45, 20]);
     expect(direction.rotation.z).toBeCloseTo(-3 * Math.PI / 4);
-    expect(direction.scale.toArray()).toEqual([1.5, 1.5, 1.5]);
+    expect(direction.scale.toArray()).toEqual(Array<number>(3).fill(1.5 * scale));
     expect(direction.material).toBeInstanceOf(MeshBasicMaterial);
     const material = direction.material as MeshBasicMaterial;
     expect(material.color.getHexString()).toBe('facc15');
@@ -80,7 +85,8 @@ describe('ワールドHUDの描画オブジェクト', () => {
     expect(aim.visible).toBe(false);
   });
 
-  it('ネームタグをズームに合わせて描画し、同じ名前と色のテクスチャを再利用する', () => {
+  it.each([[0, 1], [5, 2]])('タッチ点数 %i の端末ではズーム補正済みネームタグを %i 倍で描画する', (touchPoints, scale) => {
+    vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: touchPoints });
     const renderer = new WorldHudRenderer();
     const pool = new FloatingScorePool();
     const tag = { id: 'p2', name: 'Enemy', worldX: 3, worldY: 7, worldZ: 2, colorHex: '#facc15', inVehicle: false };
@@ -88,7 +94,7 @@ describe('ワールドHUDの描画オブジェクト', () => {
     const [sprite] = renderer.group.children.filter((child): child is Sprite => child instanceof Sprite && child.renderOrder === 26);
     expect(sprite.visible).toBe(true);
     expect(sprite.position.toArray()).toEqual([3, 2.5, 7]);
-    expect(sprite.scale.toArray()).toEqual([18, 3.4, 1]);
+    expect(sprite.scale.toArray()).toEqual([18 * scale, 3.4 * scale, 1]);
     const { map: initialTexture, version } = sprite.material;
     expect(initialTexture).toBeTruthy();
     expect(version).toBeGreaterThan(0);

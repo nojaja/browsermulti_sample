@@ -13,11 +13,14 @@ import { angleDiff, findTrafficLightAt, getTrafficLightState } from '../RoadNavi
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
 
 const TURN_CANDIDATES = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI] as const;
+/** 横断歩道待機の最大許容時間（秒）。超過時は walk へ復帰する */
+const WAIT_CROSSWALK_TIMEOUT_SEC = 30.0;
 
 /**
  * 歩行者NPCの通常歩行・歩道折り返し・横断歩道判定・車両盗難AIを担当するクラス
  */
 export class PedestrianWalkAndCarTheft {
+  private readonly waitCrosswalkTimers = new WeakMap<NpcPedestrian, number>();
   /**
    * 歩行・車両盗難AIを初期化する
    * @param world - ワールド状態
@@ -98,17 +101,32 @@ export class PedestrianWalkAndCarTheft {
    */
   updateWaitCrosswalkPedestrian(ped: NpcPedestrian, dt: number): void {
     // スクランブル交差点の群衆は歩行者用の青で一斉に渡る（visual_update_daytime_tokyo_spec §9.3）
-    if (this.manager.scrambleCrowd.updateWaiting(ped, dt)) return;
+    if (this.manager.scrambleCrowd.updateWaiting(ped, dt)) {
+      this.waitCrosswalkTimers.delete(ped);
+      return;
+    }
     ped.vx = 0;
     ped.vy = 0;
+    const waited = (this.waitCrosswalkTimers.get(ped) ?? 0) + dt;
+    this.waitCrosswalkTimers.set(ped, waited);
+    if (waited >= WAIT_CROSSWALK_TIMEOUT_SEC) {
+      this.waitCrosswalkTimers.delete(ped);
+      ped.crossingAngle = null;
+      ped.state = 'walk';
+      return;
+    }
     const net = this.world.laneNetwork;
     if (net && ped.crossingAngle !== undefined && ped.crossingAngle !== null) {
       // v3 マップ: 待っている横断歩道の歩行者用の青（横切る車道の車両側が赤）になったら渡る（§7.6）
-      if (canStartCrossing(ped, net, this.world.map, this.world.elapsedSec)) ped.state = 'walk';
+      if (canStartCrossing(ped, net, this.world.map, this.world.elapsedSec)) {
+        this.waitCrosswalkTimers.delete(ped);
+        ped.state = 'walk';
+      }
       return;
     }
     const tl = findTrafficLightAt(this.world.map, ped.x, ped.y);
     if (!tl || getTrafficLightState(tl, this.world.elapsedSec, ped.angle) === 'red') {
+      this.waitCrosswalkTimers.delete(ped);
       ped.state = 'walk';
     }
   }
@@ -589,7 +607,9 @@ export class PedestrianWalkAndCarTheft {
       ped.vy = 0;
       return true;
     }
-    if (decision === 'turn_along_sidewalk') turnAlongSidewalk(ped, surfaces);
+    if (decision === 'turn_along_sidewalk') {
+      turnAlongSidewalk(ped, surfaces, (x, y) => this.world.isPointBlocked(x, y, ped.radius, ped.z));
+    }
     return false;
   }
 

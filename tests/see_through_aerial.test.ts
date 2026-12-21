@@ -68,8 +68,8 @@ describe('航空写真カメラの透かし窓が下半分欠けない (env_wate
           false,
         );
       }
-      // 自機の南 3m にある高さ 20m のビルの屋根・壁（カメラ側）は抜く
-      const roof = new THREE.Vector3(px, 20, py + 3);
+      // カメラと自機の間にある、高さ 8m の建物の屋根は抜く
+      const roof = new THREE.Vector3(px, 8, py + 3);
       expect(shouldSeeThroughDiscard(windowDepth(camera, roof), roof.y, fragZ, head.y), `${mode} roof`).toBe(true);
     }
   });

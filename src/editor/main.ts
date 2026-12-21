@@ -11,11 +11,11 @@ import {
 } from '../domain/schema/mapSchema';
 import { mountDayTimeSlider } from '../map/DayTimeSlider';
 import { setV3AviationLightLook } from '../map/RooftopLayer';
-import { populateV3SceneGroup } from '../map/V3SceneBuilder';
+import { updateV3SceneCulling } from '../map/V3SceneBuilder';
 import { unpackV4MapTarGz } from '../map/v4TarGz';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../map/WorldLightShader';
-import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../shared/DayLook';
 import { setupDaylightScene } from '../shared/DaylightScene';
+import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../shared/DayLook';
 import {
   parseGfxOverrides,
   resolveGraphicsFeatures,
@@ -43,6 +43,7 @@ import {
   renderEditorPreviewCamera,
   resolveEditor3dDragMode,
 } from './EditorPreviewCamera';
+import { EditorPreviewScene } from './EditorPreviewScene';
 import {
   CONNECTOR_LABELS,
   type ConnectorType,
@@ -387,8 +388,6 @@ async function bootEditor(): Promise<void> {
   const daylight3d = setupDaylightScene(renderer3d, scene3d, 'noon', editorFeatures.heightHaze);
   // ポストエフェクトも実ゲームプレビューと同じ指定で通す（§6）
   const postFx3d = createPostFxPipeline(renderer3d, toPostFxOptions(editorFeatures), 'noon');
-  const previewGroup = new THREE.Group();
-  scene3d.add(previewGroup);
   // 時刻スライダーの時刻（null = 昼固定）と、ゲーム本体と同じ時刻の見た目の反映（§10.7）
   let previewHours: number | null = null;
   const dayLook3d = createDayLook();
@@ -401,20 +400,25 @@ async function bootEditor(): Promise<void> {
     postFx3d?.setDayBlend(dayLook3d.blend);
     // 雲の影・木漏れ日は静止画なので時刻 0 の模様（§7.1・§7.2）
     updateWorldLightUniforms(getWorldLightUniforms(), 0, dayLook3d.cloudStrength);
-    setV3AviationLightLook(
-      previewGroup,
-      dayLook3d.palette.aviationLightRadius,
-      dayLook3d.palette.aviationLightIntensity,
-    );
+    for (const group of preview3d.group.children) {
+      setV3AviationLightLook(group, dayLook3d.palette.aviationLightRadius, dayLook3d.palette.aviationLightIntensity);
+    }
   };
 
+  let previewWidth = 0;
+  let previewHeight = 0;
   /** 3D プレビューを現在のカメラ位置で描画し、ステータスを更新する */
-  const update3DCamera = () => {
+  const render3DCamera = () => {
     const w = container3d.clientWidth || 800;
     const h = container3d.clientHeight || 600;
-    renderer3d.setSize(w, h);
-    postFx3d?.setSize();
+    if (w !== previewWidth || h !== previewHeight) {
+      previewWidth = w;
+      previewHeight = h;
+      renderer3d.setSize(w, h);
+      postFx3d?.setSize();
+    }
     const camera3d = renderEditorPreviewCamera(cameraRig3d, camX, camY, w, h);
+    updateV3SceneCulling(preview3d.group, camX, camY, 0);
     daylight3d.updateHaze(cameraRig3d.getHeight());
     if (postFx3d) {
       postFx3d.render(scene3d, camera3d);
@@ -426,21 +430,51 @@ async function bootEditor(): Promise<void> {
     statusInfo.textContent = `3Dプレビュー (共通レンダラ): チャンク (${focusCx}, ${focusCy}) | 高度 ${Math.round(cameraRig3d.getHeight())}m | 左ドラッグで回転/角度変更・右ドラッグで移動（自由俯瞰33°）・Hで角度リセット・ホイールでズーム`;
   };
 
-  /** 3D シーンを現在のプロジェクトから再構築して描画する */
-  const render3DSimple = () => {
-    void populateV3SceneGroup(previewGroup, store.getProject(), {
+  const preview3d = new EditorPreviewScene(
+    {
       includePickupMarkers: true,
       ...toSceneFeatureOptions(editorFeatures, editorQuality),
-    }).then(() => {
+    },
+    /**
+     * 構築済みのシーンへ光と時刻を反映して描画する
+     * @param previewGroup 新しいプレビューシーン
+     */
+    (previewGroup) => {
       // 雲の影・木漏れ日も実ゲームプレビューと同じ指定で通す（§7.1・§7.2）
       applyWorldLightToGroup(previewGroup, getWorldLightUniforms(), toWorldLightOptions(editorFeatures));
       applyPreviewDayTime();
-      update3DCamera();
-    });
-    update3DCamera();
+      queue3DCamera();
+    },
+    { loadRadiusMeters: 550, unloadRadiusMeters: 800, progressive: true },
+  );
+  scene3d.add(preview3d.group);
+
+  /**
+   * 3Dシーンの非同期構築エラーをステータスに表示する
+   * @param error 構築エラー
+   */
+  const reportPreviewError = (error: unknown) => {
+    statusInfo.textContent = `3Dプレビューの構築に失敗しました: ${String(error)}`;
+    console.error(error);
   };
 
-  mountPreviewCameraModeSelect(container3d, cameraRig3d, () => update3DCamera(), {
+  /** 注視点の周辺を構築し、現時点のシーンを描画する */
+  const update3DCamera = () => {
+    if (mode !== '3d') return;
+    void preview3d.update(store.getProject(), camX, camY)?.catch(reportPreviewError);
+    render3DCamera();
+  };
+
+  let previewFrame: number | null = null;
+  /** 連続した操作を次の描画フレームにまとめる */
+  const queue3DCamera = () => {
+    previewFrame ??= requestAnimationFrame(() => {
+      previewFrame = null;
+      update3DCamera();
+    });
+  };
+
+  mountPreviewCameraModeSelect(container3d, cameraRig3d, queue3DCamera, {
     id: 'editor-camera-mode',
     position: 'absolute',
   });
@@ -448,7 +482,8 @@ async function bootEditor(): Promise<void> {
   mountDayTimeSlider(container3d, (hours) => {
     previewHours = hours;
     applyPreviewDayTime();
-    update3DCamera();
+    void preview3d.setNightLighting(dayLook3d.nightStrength > 0.001)?.catch(reportPreviewError);
+    queue3DCamera();
   });
 
   let drag3dMode: 'none' | 'pan' | 'orbit' = 'none';
@@ -481,7 +516,7 @@ async function bootEditor(): Promise<void> {
       const delta = cameraRig3d.getDragDeltaWorld(e.clientX - drag3dStart.x, e.clientY - drag3dStart.y);
       camX = drag3dStart.camX + delta.dx;
       camY = drag3dStart.camY + delta.dy;
-      update3DCamera();
+      queue3DCamera();
     } else if (drag3dMode === 'orbit') {
       const dx = e.clientX - drag3dStart.x;
       const dy = e.clientY - drag3dStart.y;
@@ -489,7 +524,7 @@ async function bootEditor(): Promise<void> {
       drag3dStart.y = e.clientY;
       const { deltaYawRad, deltaTiltRad } = computeEditorOrbitDelta(dx, dy, e.clientY, rect.top, rect.height);
       cameraRig3d.orbitFree(deltaYawRad, deltaTiltRad);
-      update3DCamera();
+      queue3DCamera();
     }
   });
   window.addEventListener('mouseup', () => {
@@ -500,7 +535,7 @@ async function bootEditor(): Promise<void> {
     (e) => {
       e.preventDefault();
       cameraRig3d.zoom(e.deltaY);
-      update3DCamera();
+      queue3DCamera();
     },
     { passive: false },
   );
@@ -557,7 +592,8 @@ async function bootEditor(): Promise<void> {
     } else if (mode === '2d') {
       render2D();
     } else {
-      render3DSimple();
+      preview3d.clear();
+      update3DCamera();
     }
     syncPreview();
   };
@@ -1095,6 +1131,10 @@ async function bootEditor(): Promise<void> {
    * @param next 切替先モード
    */
   const setMode = (next: EditorMode) => {
+    if (mode === '3d' && next !== '3d') {
+      preview3d.pause();
+      renderer3d.renderLists.dispose();
+    }
     mode = next;
     navButtons.forEach((b) => {
       b.classList.toggle('active', b.dataset.navMode === next);
@@ -1102,7 +1142,7 @@ async function bootEditor(): Promise<void> {
     updateModeVisibility(next);
     if (next === 'meta') renderMetaInfoPanel(metaView, store.getProject(), layerCtrl, refresh);
     else if (next === '2d') render2D();
-    else render3DSimple();
+    else update3DCamera();
   };
   navButtons.forEach((b) => {
     b.addEventListener('click', () => setMode(b.dataset.navMode as EditorMode));
@@ -1307,7 +1347,7 @@ async function bootEditor(): Promise<void> {
 
   window.addEventListener('resize', () => {
     if (mode === '2d') render2D();
-    else render3DSimple();
+    else if (mode === '3d') render3DCamera();
   });
   render2D();
 }

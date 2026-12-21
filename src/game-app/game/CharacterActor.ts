@@ -617,6 +617,8 @@ export interface NpcPedestrianActorInit {
   targetY?: number;
   fleeOriginX?: number;
   fleeOriginY?: number;
+  /** 車両ミッション目的地で待機する対象プレイヤーID（設定時は徘徊・逃走・デスポーンしない） */
+  missionOwnerId?: string | null;
 }
 
 /**
@@ -648,6 +650,10 @@ export class NpcPedestrianActor extends CharacterActor {
   crowdTimer?: number;
   /** 群衆として渡り終えた（どのプレイヤーにも見えなくなったら消す） */
   crowdRetired?: boolean;
+  /** 車両ミッション目的地で待機する対象プレイヤーID（設定時は徘徊・逃走・デスポーンしない） */
+  missionOwnerId?: string | null;
+  /** タクシーで一度目的地降車したNPC（再度タクシーに乗らない） */
+  noTaxiBoarding?: boolean;
   avoidSide?: -1 | 1;
   avoidTimer?: number;
 
@@ -686,6 +692,7 @@ export class NpcPedestrianActor extends CharacterActor {
     this.targetY = init.targetY;
     this.fleeOriginX = init.fleeOriginX;
     this.fleeOriginY = init.fleeOriginY;
+    this.missionOwnerId = init.missionOwnerId ?? null;
   }
 
   /**

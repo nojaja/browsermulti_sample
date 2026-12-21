@@ -216,8 +216,8 @@ const ASSET_CATEGORY_RULES: AssetCategoryRule[] = [
 function matchesAssetRule(id: string, rule: AssetCategoryRule): boolean {
   return Boolean(
     rule.ids?.includes(id) ||
-      (rule.contains !== undefined && id.includes(rule.contains)) ||
-      rule.prefixes?.some((prefix) => id.startsWith(prefix)),
+    (rule.contains !== undefined && id.includes(rule.contains)) ||
+    rule.prefixes?.some((prefix) => id.startsWith(prefix)),
   );
 }
 

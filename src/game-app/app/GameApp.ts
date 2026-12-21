@@ -40,6 +40,7 @@ import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../map/V3SceneBuilder';
 import { V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../../map/WorldLightShader';
+import { configureGameToneMapping, setupDaylightScene } from '../../shared/DaylightScene';
 import {
   applyDayLookSunLight,
   applyDayLookToScene,
@@ -48,7 +49,6 @@ import {
   createDayLook,
   dayLookNightTone,
 } from '../../shared/DayLook';
-import { configureGameToneMapping, setupDaylightScene } from '../../shared/DaylightScene';
 import {
   type GraphicsFeatures,
   parseGfxOverrides,
@@ -71,6 +71,7 @@ import { FreeCameraOverride } from '../engine/camera/FreeCameraOverride';
 import { SearchlightRenderer } from '../engine/lighting/SearchlightRenderer';
 import { VehicleLightPoolRenderer } from '../engine/lighting/VehicleLightPoolRenderer';
 import { SpriteStackRenderer } from '../engine/sprite/SpriteStackRenderer';
+import { DestinationMarkerVfx } from '../engine/vfx/DestinationMarkerVfx';
 import { ChunkRenderer } from '../engine/world/ChunkRenderer';
 import { CrowFlockRenderer } from '../engine/world/CrowFlockRenderer';
 import { KnockablePropRenderer } from '../engine/world/KnockablePropRenderer';
@@ -78,6 +79,7 @@ import { PigeonFlockRenderer } from '../engine/world/PigeonFlockRenderer';
 import type { ExplosionClass } from '../game/constants';
 import { KnockablePropSystem } from '../game/KnockablePropSystem';
 import type { MatchConfig } from '../game/rules/GameRules';
+import { MISSION_MARKER_SIZE_METERS, type VehicleMissionState } from '../game/systems/VehicleMissionSystem';
 import type { VehicleActor } from '../game/WorldState';
 import { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
@@ -128,11 +130,10 @@ import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
-import { canUseFreeCamera, isHiddenModeEnabled } from './HiddenMode';
+import { canUseFreeCamera, HIDDEN_MODE_PARAM, isHiddenModeEnabled } from './HiddenMode';
 import { MatchAudioDirector } from './MatchAudioDirector';
 import { MatchHudUpdater } from './MatchHudUpdater';
 import { MapWaitLobbyError, MatchNetBridge } from './MatchNetBridge';
-import { StorageService } from './StorageService';
 import {
   type HostSessionEntry,
   type LobbyScreenContext,
@@ -146,6 +147,7 @@ import {
   renderResultScreen,
   renderSettingsScreen,
 } from './screens/SettingsAndResultScreens';
+import { MOBILE_BASE_ZOOM, StorageService } from './StorageService';
 
 const QUALITY_MAX_DPR: Record<string, number> = {
   low: 1.0,
@@ -395,6 +397,8 @@ export class GameApp {
     this.world?.isOutsideAllPlayersVisibility(x, y) ?? true;
   private readonly crowActors = createCrowActorSource(() => this.world);
   private worldHudRenderer: WorldHudRenderer | null = null;
+  private destinationMarkerVfx: DestinationMarkerVfx | null = null;
+  private lastShownMissionId: string | null = null;
 
   private scoreHud = new ScoreHudManager();
   private timerHud = new MatchTimerHud();
@@ -439,6 +443,8 @@ export class GameApp {
   private hostDistributedSeed: number | null = null;
   /** 隠しモード（?hidden=1。replay_and_free_camera_spec §1） */
   private readonly hiddenMode = isHiddenModeEnabled(window.location.search);
+  private readonly mobileBaseZoomEnabled =
+    detectTouchDevice() && new URLSearchParams(window.location.search).get(HIDDEN_MODE_PARAM) === '1';
   /** 記録中のリプレイ（隠しモードで記録 ON のホストの試合中のみ。§2.2） */
   private replayRecorder: ReplayRecorder | null = null;
   /** 直前の試合の記録設定（もう一度遊ぶで引き継ぐ） */
@@ -1435,6 +1441,7 @@ export class GameApp {
     renderSettingsScreen(
       {
         storage: this.storage,
+        showMobileBaseZoom: this.mobileBaseZoomEnabled,
         /**
          * オーバーレイを生成する。
          * @param html 表示HTML
@@ -1449,12 +1456,13 @@ export class GameApp {
           this.applyNightTuning(t);
         },
         /**
-         * 画質・操作・音量の設定値をランタイムへ反映する。
+         * 画質・操作・カメラ・音量の設定値をランタイムへ反映する。
          * @param root0 設定オブジェクト
          * @param root0.quality 画質プリセット
          * @param root0.controlPreset 操作プリセット
          * @param root0.touchControlMode タッチ操作モード
          * @param root0.cameraMode カメラモード
+         * @param root0.mobileBaseZoom スマホ表示の基礎ズーム倍率
          * @param root0.masterVolume マスター音量
          * @param root0.bgmVolume BGM音量
          * @param root0.seVolume SE音量
@@ -1464,6 +1472,7 @@ export class GameApp {
           controlPreset,
           touchControlMode,
           cameraMode,
+          mobileBaseZoom,
           masterVolume,
           bgmVolume,
           seVolume,
@@ -1474,6 +1483,7 @@ export class GameApp {
             this.postFx?.setSize();
           }
           this.cameraCtrl?.setMode(cameraMode);
+          if (mobileBaseZoom !== undefined) this.cameraCtrl?.setBaseZoom(mobileBaseZoom);
           const effectivePreset = this.resolveControlPreset(controlPreset, touchControlMode);
           this.input.setPreset(effectivePreset);
           this.touchOverlay.setControlMode(touchControlMode);
@@ -1837,10 +1847,18 @@ export class GameApp {
     this.spriteRenderer = new SpriteStackRenderer(tod, maxDecals, toSpriteRendererOptions(this.graphicsFeatures));
     world.controlPreset = this.resolveControlPreset(settings.controlPreset, settings.touchControlMode);
     this.worldHudRenderer = new WorldHudRenderer();
+    this.destinationMarkerVfx?.dispose();
+    this.destinationMarkerVfx = new DestinationMarkerVfx();
+    this.lastShownMissionId = null;
     if (v3Project) {
       this.chunkRenderer = null;
       this.v3WorldGroup = new THREE.Group();
-      this.scene.add(this.v3WorldGroup, this.spriteRenderer.group, this.worldHudRenderer.group);
+      this.scene.add(
+        this.v3WorldGroup,
+        this.spriteRenderer.group,
+        this.worldHudRenderer.group,
+        this.destinationMarkerVfx.group,
+      );
       // 吹き飛ばせる配置物（ワールドが持つ。マップの読み込みを待たずに置く）
       this.knockableRenderer?.dispose();
       this.knockables = KnockablePropSystem.fromProject(v3Project);
@@ -1886,7 +1904,12 @@ export class GameApp {
       this.v3WorldGroup = null;
       this.v3SeeThrough = null;
       this.chunkRenderer = new ChunkRenderer(world.map, tod);
-      this.scene.add(this.chunkRenderer.group, this.spriteRenderer.group, this.worldHudRenderer.group);
+      this.scene.add(
+        this.chunkRenderer.group,
+        this.spriteRenderer.group,
+        this.worldHudRenderer.group,
+        this.destinationMarkerVfx.group,
+      );
     }
 
     // 夕方・夜の路面照射・サーチライト（§10.4・§10.5。昼は描かない）
@@ -1895,6 +1918,9 @@ export class GameApp {
     if (this.vehicleLightPools) this.scene.add(this.vehicleLightPools.group);
     if (this.searchlight) this.scene.add(this.searchlight.group);
     this.cameraCtrl = new CameraController(viewW / Math.max(1, viewH), settings.cameraMode ?? 'classic');
+    if (this.mobileBaseZoomEnabled) {
+      this.cameraCtrl.setBaseZoom(settings.mobileBaseZoom ?? MOBILE_BASE_ZOOM.standard);
+    }
     this.applyDayBlend(true);
   }
 
@@ -2381,6 +2407,8 @@ export class GameApp {
     const scope = getV4MapOpfsScope(world.map.id);
     if (await hasOpfsMap(world.map.id, scope)) {
       const streamer = new V4ChunkSceneStreamer(targetGroup, world.map.id, scope, {
+        loadRadiusMeters: 520,
+        unloadRadiusMeters: 800,
         sceneOptions,
         /**
          * 動的ロードされたチャンクへワールドライトと See-Through シェーダを適用する
@@ -2454,6 +2482,76 @@ export class GameApp {
   }
 
   /**
+   * ローカルプレイヤーのワールドHUD（方向矢印・ネームタグ・目的地マーカー）を同期する。
+   * updateWorldHudAndRender の認知的複雑度を10以下に保つために分離。
+   * @param local フォーカス対象プレイヤー
+   * @param rawDt フレーム経過時間（秒）
+   */
+  private syncLocalWorldHud(local: PlayerEntity, rawDt: number): void {
+    if (!this.world || !this.cameraCtrl || !this.worldHudRenderer) return;
+    const showMission = local.id === this.localPlayerId || this.isSpectator;
+    const ownMission = showMission ? this.world.vehicleMissions.getMission(local.id) : null;
+    this.syncDestinationMarkerVfx(ownMission, local.id, rawDt);
+
+    this.hudUpdater.fillHudPlayerBuffers(this.world);
+    const indicators = this.hudUpdater.updatePlayerPointers(
+      this.world,
+      computeRadarIndicators(local, this.hudUpdater.radarPlayersBuf),
+      this.pointerOverlay,
+      this.cameraCtrl.camera,
+      this.container.clientWidth,
+      this.container.clientHeight,
+    );
+    const destinationArrow = this.hudUpdater.updateDestinationPointer(
+      local,
+      ownMission,
+      this.pointerOverlay,
+      this.cameraCtrl.camera,
+      this.container.clientWidth,
+      this.container.clientHeight,
+    );
+    const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
+    const nameTags = computeNameTags(local.id, this.hudUpdater.nameTagInputsBuf);
+    this.worldHudRenderer.sync(
+      this.floatingPool,
+      orbitArrows,
+      nameTags,
+      this.cameraCtrl.getHudZoomScale(),
+      this.buildAimCrosshair(local),
+      destinationArrow,
+    );
+  }
+
+  /**
+   * フォーカス対象プレイヤーの目的地マーカーVFXを同期・更新する。
+   * 通常時はローカルプレイヤー、参照モード時は表示中プレイヤーのミッションを表示する。
+   * @param mission 表示対象のアクティブなミッション（無ければ null）
+   * @param ownerId ミッション表示対象プレイヤーID
+   * @param rawDt フレーム経過時間（秒）
+   */
+  private syncDestinationMarkerVfx(mission: VehicleMissionState | null, ownerId: string, rawDt: number): void {
+    const marker = this.destinationMarkerVfx;
+    if (!marker) return;
+
+    if (mission) {
+      if (this.lastShownMissionId !== mission.id) {
+        this.lastShownMissionId = mission.id;
+        marker.show(mission.destX, mission.destY, mission.destZ, mission.destYaw, MISSION_MARKER_SIZE_METERS);
+      } else {
+        marker.setTransform(mission.destX, mission.destY, mission.destZ, mission.destYaw);
+      }
+    } else if (this.lastShownMissionId !== null) {
+      const completed = this.world?.vehicleMissions.recentEvents.some(
+        (ev) => ev.ownerId === ownerId && ev.missionId === this.lastShownMissionId && ev.type === 'completed',
+      );
+      this.lastShownMissionId = null;
+      marker.hide(completed ? 'reached' : 'cancelled');
+    }
+
+    marker.update(rawDt);
+  }
+
+  /**
    * ワールドUI・スプライト・3Dシーン描画の更新
    * スコア・タイマー・レーダー矢印・ネームタグ・スプライトを同期し画面を描画する。
    * frame関数の認知的複雑度を10以下に抑えるために実装。
@@ -2471,24 +2569,7 @@ export class GameApp {
     this.floatingPool.update(rawDt);
 
     if (this.worldHudRenderer && local) {
-      this.hudUpdater.fillHudPlayerBuffers(this.world);
-      const indicators = this.hudUpdater.updatePlayerPointers(
-        this.world,
-        computeRadarIndicators(local, this.hudUpdater.radarPlayersBuf),
-        this.pointerOverlay,
-        this.cameraCtrl.camera,
-        this.container.clientWidth,
-        this.container.clientHeight,
-      );
-      const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
-      const nameTags = computeNameTags(local.id, this.hudUpdater.nameTagInputsBuf);
-      this.worldHudRenderer.sync(
-        this.floatingPool,
-        orbitArrows,
-        nameTags,
-        this.cameraCtrl.getHudZoomScale(),
-        this.buildAimCrosshair(local),
-      );
+      this.syncLocalWorldHud(local, rawDt);
     }
 
     if (this.isGuest && local) {

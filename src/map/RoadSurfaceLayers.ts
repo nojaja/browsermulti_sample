@@ -92,22 +92,22 @@ function chunkIndex(coord: number): number {
  * 頂点色付きの三角形列を、重心の属するチャンクごとに分ける（位置と色を同じ三角形単位で振り分ける）
  * @param verts 三角形頂点列（[x, 高さ, y]）
  * @param colors 頂点ごとの RGB（verts と同じ長さ）
+ * @param filter 構築対象のチャンクキー集合（省略時は全チャンク）
  * @returns チャンクごとの頂点・色
  */
 export function splitColoredTrianglesByChunk(
   verts: Float32Array,
   colors: Float32Array,
+  filter?: Set<string>,
 ): Array<{ cx: number; cy: number; verts: Float32Array; colors: Float32Array }> {
   const buckets = new Map<string, { cx: number; cy: number; v: number[]; c: number[] }>();
   for (let i = 0; i + 8 < verts.length; i += 9) {
     const cx = chunkIndex((verts[i] + verts[i + 3] + verts[i + 6]) / 3);
     const cy = chunkIndex((verts[i + 2] + verts[i + 5] + verts[i + 8]) / 3);
     const key = `${cx},${cy}`;
-    let b = buckets.get(key);
-    if (!b) {
-      b = { cx, cy, v: [], c: [] };
-      buckets.set(key, b);
-    }
+    if (filter && !filter.has(key)) continue;
+    const b = buckets.get(key) ?? { cx, cy, v: [], c: [] };
+    if (!buckets.has(key)) buckets.set(key, b);
     for (let k = 0; k < 9; k++) {
       b.v.push(verts[i + k]);
       b.c.push(colors[i + k]);

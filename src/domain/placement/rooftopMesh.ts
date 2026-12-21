@@ -182,10 +182,10 @@ function box(out: RoofTriangles, b: Box, side: Rgb, top: Rgb = side): void {
  * @returns 頂点
  */
 function circle(cx: number, cy: number, r: number, n: number): Vec2[] {
-  return Array.from(
-    { length: n },
-    (_, i): Vec2 => [cx + r * Math.cos((i / n) * Math.PI * 2), cy + r * Math.sin((i / n) * Math.PI * 2)],
-  );
+  return Array.from({ length: n }, (_, i): Vec2 => [
+    cx + r * Math.cos((i / n) * Math.PI * 2),
+    cy + r * Math.sin((i / n) * Math.PI * 2),
+  ]);
 }
 
 /**

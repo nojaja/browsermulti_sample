@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FLOATING_SCORE_POOL_SIZE, type FloatingScorePool } from './FloatingScorePool';
+import { detectTouchDevice } from './orientation';
 import type { OrbitArrowPosition, WorldNameTag } from './RadarIndicator';
 
 /** ワールド空間のエイム用十字レティクル表示状態 */
@@ -77,6 +78,19 @@ function createCrosshairTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * 鋭角 V 字矢印のパスを Canvas コンテキストへ構築する。
+ * @param ctx 2D 描画コンテキスト
+ */
+function traceArrowPath(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(32, 6);
+  ctx.lineTo(54, 54);
+  ctx.lineTo(32, 42);
+  ctx.lineTo(10, 54);
+  ctx.closePath();
+}
+
+/**
  * 処理名: 方向矢印テクスチャ生成
  * 処理概要: 単一グレースケール＋黒縁取りのV字矢印テクスチャをCanvasから生成する。
  * 実装理由: マテリアルの color 指定で全プレイヤー色に動的リマップできるようにするため。
@@ -84,19 +98,33 @@ function createCrosshairTexture(): THREE.CanvasTexture {
  */
 function createArrowTexture(): THREE.CanvasTexture {
   return createNearestCanvasTexture(64, (ctx) => {
-    // 鋭角 V 字矢印（上向き = +Y）
-    ctx.beginPath();
-    ctx.moveTo(32, 6);
-    ctx.lineTo(54, 54);
-    ctx.lineTo(32, 42);
-    ctx.lineTo(10, 54);
-    ctx.closePath();
+    traceArrowPath(ctx);
 
     ctx.lineWidth = 6;
     ctx.strokeStyle = '#000000';
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.fill();
+  });
+}
+
+/**
+ * 処理名: 目的地用・縁のみ方向矢印テクスチャ生成
+ * 処理概要: 塗りつぶし無しで縁だけを描画したV字矢印テクスチャをCanvasから生成する。
+ * 実装理由: 他プレイヤー矢印（塗りつぶしあり）と一目で区別できるようにするため。
+ * @returns 生成された CanvasTexture
+ */
+function createOutlineArrowTexture(): THREE.CanvasTexture {
+  return createNearestCanvasTexture(64, (ctx) => {
+    traceArrowPath(ctx);
+
+    ctx.lineJoin = 'miter';
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#000000';
+    ctx.stroke();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
   });
 }
 
@@ -183,8 +211,11 @@ export class WorldHudRenderer {
   private readonly scoreSprites: THREE.Sprite[] = [];
   private readonly scoreTexCache = new Map<string, THREE.CanvasTexture>();
   private readonly arrowMeshes: THREE.Mesh[] = [];
+  private readonly playerIndicatorScale = detectTouchDevice() ? 2 : 1;
   private readonly arrowGeo = new THREE.PlaneGeometry(1.5, 1.5);
   private readonly arrowTex: THREE.CanvasTexture;
+  private readonly destinationArrowMesh: THREE.Mesh;
+  private readonly destinationArrowTex: THREE.CanvasTexture;
   private readonly nameSprites: THREE.Sprite[] = [];
   private readonly nameTexCache = new Map<string, THREE.CanvasTexture>();
   private readonly aimCrosshairMesh: THREE.Mesh;
@@ -235,6 +266,20 @@ export class WorldHudRenderer {
       this.group.add(mesh);
     }
 
+    this.destinationArrowTex = createOutlineArrowTexture();
+    const destArrowMat = new THREE.MeshBasicMaterial({
+      map: this.destinationArrowTex,
+      transparent: true,
+      fog: false,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.destinationArrowMesh = new THREE.Mesh(this.arrowGeo, destArrowMat);
+    this.destinationArrowMesh.rotation.x = -Math.PI / 2;
+    this.destinationArrowMesh.visible = false;
+    this.destinationArrowMesh.renderOrder = 25;
+    this.group.add(this.destinationArrowMesh);
+
     this.createSpritePool(8, 26, this.nameSprites);
 
     this.aimCrosshairTex = createCrosshairTexture();
@@ -261,6 +306,7 @@ export class WorldHudRenderer {
    * @param nameTags ワールドネームタグ配列
    * @param zoomScale カメラズーム状態に関わらず見かけサイズを一定に保つ補正倍率
    * @param aimCrosshair タッチ照準中のエイム十字状態（非表示時は null/undefined）
+   * @param destinationArrow 目的地方向矢印（縁のみ・非表示時は null/undefined）
    */
   sync(
     floatingPool: FloatingScorePool,
@@ -268,11 +314,32 @@ export class WorldHudRenderer {
     nameTags: WorldNameTag[],
     zoomScale = 1.0,
     aimCrosshair?: AimCrosshairState | null,
+    destinationArrow?: OrbitArrowPosition | null,
   ): void {
     this.syncScoreSprites(floatingPool.getActiveItems());
     this.syncArrowMeshes(arrows, zoomScale);
+    this.syncDestinationArrow(destinationArrow ?? null, zoomScale);
     this.syncNameSprites(nameTags, zoomScale);
     this.syncAimCrosshair(aimCrosshair ?? null, zoomScale);
+  }
+
+  /**
+   * 目的地方向矢印（縁のみ）の同期。
+   * @param arrow 目的地矢印情報
+   * @param zoomScale カメラズーム補正倍率
+   */
+  private syncDestinationArrow(arrow: OrbitArrowPosition | null, zoomScale: number): void {
+    if (!arrow || arrow.alpha <= 0.001) {
+      this.destinationArrowMesh.visible = false;
+      return;
+    }
+    const mat = this.destinationArrowMesh.material as THREE.MeshBasicMaterial;
+    mat.color.set(arrow.colorHex);
+    mat.opacity = arrow.alpha;
+    this.destinationArrowMesh.position.set(arrow.worldX, ORBIT_ARROW_HEIGHT, arrow.worldY);
+    this.destinationArrowMesh.rotation.z = -arrow.angleRad - Math.PI / 2;
+    this.destinationArrowMesh.scale.setScalar(arrow.scale * zoomScale * this.playerIndicatorScale * 1.15);
+    this.destinationArrowMesh.visible = true;
   }
 
   /**
@@ -331,7 +398,7 @@ export class WorldHudRenderer {
 
   /**
    * プレイヤー周囲の方向指示矢印メッシュの同期
-   * 各矢印のワールド座標・回転角・透明度をメッシュプールへ反映する。
+   * 各矢印のワールド座標・回転角・透明度をメッシュプールへ反映し、タッチ端末ではサイズを2倍にする。
    * syncメソッドの認知的複雑度を下げ、責務を分離するために実装。
    * @param arrows 表示する矢印位置情報の配列
    * @param zoomScale カメラズーム補正倍率
@@ -349,19 +416,20 @@ export class WorldHudRenderer {
       mat.opacity = a.alpha;
       mesh.position.set(a.worldX, ORBIT_ARROW_HEIGHT, a.worldY);
       mesh.rotation.z = -a.angleRad - Math.PI / 2;
-      mesh.scale.setScalar(a.scale * zoomScale);
+      mesh.scale.setScalar(a.scale * zoomScale * this.playerIndicatorScale);
       mesh.visible = true;
     }
   }
 
   /**
    * プレイヤー頭上ネームタグスプライトの同期
-   * ネームタグ文字列と色のキャッシュテクスチャを適用し、座標と可視状態を更新する。
+   * ネームタグ文字列と色のキャッシュテクスチャを適用し、座標と可視状態を更新する。タッチ端末では幅と高さを2倍にする。
    * syncメソッドの認知的複雑度を下げ、種別ごとの描画更新を独立させるために実装。
    * @param nameTags 表示するネームタグ情報の配列
    * @param zoomScale カメラズーム補正倍率
    */
   private syncNameSprites(nameTags: WorldNameTag[], zoomScale = 1.0): void {
+    const scale = zoomScale * this.playerIndicatorScale;
     for (let i = 0; i < this.nameSprites.length; i++) {
       const sp = this.nameSprites[i];
       const tag = nameTags[i];
@@ -381,7 +449,7 @@ export class WorldHudRenderer {
         mat.needsUpdate = true;
       }
       sp.position.set(tag.worldX, tag.worldZ + 0.5, tag.worldY);
-      sp.scale.set(NAMETAG_SPRITE_SCALE.width * zoomScale, NAMETAG_SPRITE_SCALE.height * zoomScale, 1);
+      sp.scale.set(NAMETAG_SPRITE_SCALE.width * scale, NAMETAG_SPRITE_SCALE.height * scale, 1);
       sp.visible = true;
     }
   }

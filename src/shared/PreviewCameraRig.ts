@@ -20,8 +20,8 @@ export const PREVIEW_CAMERA_MODE_OPTIONS: ReadonlyArray<{ value: PreviewCameraMo
 
 /**
  * 追跡カメラの状態（ゲーム準拠モードのズーム）
- * - walk: 徒歩（停止）。ゲーム本体の最小高度 20.8m
- * - vehicle: 乗車（停止）。最小高度 36m
+ * - walk: 徒歩（停止）。ゲーム本体と同じ徒歩の基準距離
+ * - vehicle: 乗車（停止）。ゲーム本体と同じ乗車の基準距離
  * - vmax: 乗車して全車種の最高速度で北へ走っている状態。速度連動ズームで 64m、進行方向へ先読み
  */
 export type PreviewCameraPose = 'walk' | 'vehicle' | 'vmax';

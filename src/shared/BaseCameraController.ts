@@ -15,6 +15,9 @@ export const GAME_CAMERA_FAR = 400;
 /** classic モードで注視点から南（+Y）へずらすカメラ固定オフセット（メートル） */
 const CLASSIC_SOUTH_OFFSET = 1.5;
 
+/** すべての追従カメラで共通の基礎ズーム倍率。 */
+const GLOBAL_BASE_ZOOM = 1.7;
+
 /** Three.js 空間座標（X=worldX, Y=高度, Z=worldY） */
 export interface CameraVec3 {
   x: number;
@@ -71,6 +74,7 @@ export class BaseCameraController {
   protected currentX = 0;
   protected currentY = 0;
   private currentHeight = 32;
+  private baseZoom = 1;
   /** 注視点の高さ（自機の標高を平滑化したもの） */
   private currentZ: number | null = null;
   private shakeAmplitude = 0;
@@ -101,6 +105,14 @@ export class BaseCameraController {
    */
   setMode(mode: CameraMode): void {
     this.mode = mode;
+  }
+
+  /**
+   * 追従カメラの基礎ズームを設定する。徒歩・乗車の基準距離にだけ倍率を適用するため、速度と高度による補正は同じ量を加える。
+   * @param zoom 共通の基礎ズーム倍率に掛ける調整値（1 が標準）
+   */
+  setBaseZoom(zoom: number): void {
+    this.baseZoom = zoom;
   }
 
   /**
@@ -307,8 +319,9 @@ export class BaseCameraController {
     if (isDead) {
       lookAheadFactor = 0.05;
     }
-    const minH = inVehicle ? 36 : 20.8;
-    const maxH = 64;
+    const baseHeight = inVehicle ? 36 : 20.8;
+    const minH = baseHeight / (GLOBAL_BASE_ZOOM * this.baseZoom);
+    const maxH = 64 + Math.max(0, minH - baseHeight);
     const speedZoom = inVehicle ? 0.9 : 0.72;
     const heightZoom = Math.max(0, airHeight) * 0.45;
     return {

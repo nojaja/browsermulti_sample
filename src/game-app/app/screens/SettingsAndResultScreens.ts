@@ -13,7 +13,34 @@ import { detectTouchDevice } from '../../ui/orientation';
 import { buildResultBoardData } from '../../ui/ResultBoard';
 import { parseAssetsManifest } from '../AssetManifest';
 import { bindNightTuningSliders, buildNightTuningFieldsHtml, readNightTuning } from '../NightTuningSettings';
-import type { StorageService } from '../StorageService';
+import { MOBILE_BASE_ZOOM, type StorageService } from '../StorageService';
+
+const BASE_ZOOM_INPUT_ID = 'inp-base-zoom';
+const BASE_ZOOM_LABEL_ID = 'lbl-base-zoom';
+const BASE_ZOOM_LABEL = '基礎ズーム';
+const BASE_ZOOM_SLIDER_LIMIT = 200;
+
+/**
+ * 基礎ズーム倍率をスライダー上の位置に変換し、非対称な倍率範囲でも従来の倍率を中央に置く。
+ * @param zoom 保存された基礎ズーム倍率
+ * @returns スライダー上の位置
+ */
+function getBaseZoomSliderPosition(zoom: number): number {
+  const { min, max, standard } = MOBILE_BASE_ZOOM;
+  const span = zoom < standard ? standard - min : max - standard;
+  return Math.round(((zoom - standard) / span) * BASE_ZOOM_SLIDER_LIMIT);
+}
+
+/**
+ * スライダーの左右半分をそれぞれの倍率範囲に対応させ、1% 単位で倍率を返す。
+ * @param position スライダー上の位置
+ * @returns 基礎ズーム倍率
+ */
+function getBaseZoomFromSlider(position: number): number {
+  const { min, max, standard } = MOBILE_BASE_ZOOM;
+  const span = position < 0 ? standard - min : max - standard;
+  return Math.round((standard + (position / BASE_ZOOM_SLIDER_LIMIT) * span) * 100) / 100;
+}
 
 /**
  * 選択肢の selected 属性文字列生成
@@ -164,12 +191,21 @@ export async function renderCreditsScreen(
  * 設定画面HTMLの構築
  * 画質・操作方式・カメラ・モバイル操作・音量の設定フォームHTMLを生成する。
  * @param s 現在のユーザー設定オブジェクト
+ * @param showMobileBaseZoom スマホ表示の基礎ズーム設定を表示するか
  * @returns 設定画面のHTML文字列
  */
-export function buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>): string {
+export function buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>, showMobileBaseZoom = false): string {
   const curPreset = normalizeControlPreset(s.controlPreset, detectTouchDevice());
   const curTouchMode = normalizeTouchControlMode(s.touchControlMode);
   const curCamMode: CameraMode = s.cameraMode ?? 'classic';
+  const zoom = s.mobileBaseZoom ?? MOBILE_BASE_ZOOM.standard;
+  const zoomPercent = `${Math.round(zoom * 100)}%`;
+  const baseZoomField = showMobileBaseZoom
+    ? `<div class="field">
+        <label id="${BASE_ZOOM_LABEL_ID}" for="${BASE_ZOOM_INPUT_ID}">${BASE_ZOOM_LABEL} (${zoomPercent})</label>
+        <input id="${BASE_ZOOM_INPUT_ID}" type="range" min="${-BASE_ZOOM_SLIDER_LIMIT}" max="${BASE_ZOOM_SLIDER_LIMIT}" step="1" value="${getBaseZoomSliderPosition(zoom)}" aria-valuetext="${zoomPercent}" />
+      </div>`
+    : '';
   return `
     <h2 style="margin-bottom:12px">⚙️ 設定</h2>
     <div class="form-grid">
@@ -204,7 +240,7 @@ export function buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>)
           <option value="aerial" ${selectedAttr(curCamMode === 'aerial')}>航空写真（斜め15°）</option>
           <option value="classic" ${selectedAttr(curCamMode === 'classic')}>標準（元の真上角度）</option>
         </select>
-      </div>
+      </div>${baseZoomField}
       <div class="field">
         <label id="lbl-master-vol">マスター音量 (${Math.round(s.masterVolume * 100)}%)</label>
         <input id="inp-vol" type="range" min="0" max="1" step="0.1" value="${s.masterVolume}" />
@@ -224,8 +260,10 @@ export function buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>)
   `;
 }
 
+/** 設定画面からブラウザへの保存と実行中のゲームへの反映を行うための接続先。 */
 export interface SettingsScreenContext {
   storage: StorageService;
+  showMobileBaseZoom?: boolean;
   createOverlay: (html: string) => HTMLDivElement;
   applyNightTuning: (t: NightTuning) => void;
   applyRuntimeSettings: (params: {
@@ -233,6 +271,7 @@ export interface SettingsScreenContext {
     controlPreset: ControlPreset;
     touchControlMode: TouchControlMode;
     cameraMode: CameraMode;
+    mobileBaseZoom?: number;
     masterVolume: number;
     bgmVolume: number;
     seVolume: number;
@@ -247,8 +286,9 @@ export interface SettingsScreenContext {
  */
 export function renderSettingsScreen(ctx: SettingsScreenContext, onBack?: () => void): void {
   const s = ctx.storage.loadSettings();
-  const ov = ctx.createOverlay(buildSettingsHtml(s));
+  const ov = ctx.createOverlay(buildSettingsHtml(s, ctx.showMobileBaseZoom));
   const nightBase = s.nightTuning ?? DEFAULT_NIGHT_TUNING;
+  const baseZoomInput = ov.querySelector<HTMLInputElement>(`#${BASE_ZOOM_INPUT_ID}`);
 
   /**
    * 現在のフォーム値から設定を適用・保存する。
@@ -263,8 +303,10 @@ export function renderSettingsScreen(ctx: SettingsScreenContext, onBack?: () => 
     const masterVolume = Number((ov.querySelector('#inp-vol') as HTMLInputElement).value);
     const bgmVolume = Number((ov.querySelector('#inp-bgm-vol') as HTMLInputElement).value);
     const seVolume = Number((ov.querySelector('#inp-se-vol') as HTMLInputElement).value);
+    const mobileBaseZoom = baseZoomInput ? getBaseZoomFromSlider(baseZoomInput.valueAsNumber) : undefined;
+    const current = ctx.storage.loadSettings();
     ctx.storage.saveSettings({
-      ...ctx.storage.loadSettings(),
+      ...current,
       nightTuning: readNightTuning(ov, nightBase),
       quality,
       masterVolume,
@@ -273,12 +315,14 @@ export function renderSettingsScreen(ctx: SettingsScreenContext, onBack?: () => 
       controlPreset,
       touchControlMode,
       cameraMode,
+      mobileBaseZoom: mobileBaseZoom ?? current.mobileBaseZoom,
     });
     ctx.applyRuntimeSettings({
       quality,
       controlPreset,
       touchControlMode,
       cameraMode,
+      mobileBaseZoom,
       masterVolume,
       bgmVolume,
       seVolume,
@@ -286,15 +330,15 @@ export function renderSettingsScreen(ctx: SettingsScreenContext, onBack?: () => 
   };
 
   /**
-   * 音量レンジ入力の変更に応じてラベル更新と即時反映を行う。
+   * 音量のレンジ入力に応じてラベル更新と即時反映を行う。
    * @param inputId 入力要素セレクタ
    * @param labelId ラベル要素セレクタ
    * @param prefix ラベル先頭テキスト
    */
   const bindRangeLabel = (inputId: string, labelId: string, prefix: string) => {
-    const inp = ov.querySelector(inputId) as HTMLInputElement;
+    const inp = ov.querySelector<HTMLInputElement>(inputId);
     const lbl = ov.querySelector(labelId) as HTMLLabelElement;
-    inp.addEventListener('input', () => {
+    inp?.addEventListener('input', () => {
       lbl.textContent = `${prefix} (${Math.round(Number(inp.value) * 100)}%)`;
       applyCurrentSettings();
     });
@@ -302,6 +346,13 @@ export function renderSettingsScreen(ctx: SettingsScreenContext, onBack?: () => 
   bindRangeLabel('#inp-vol', '#lbl-master-vol', 'マスター音量');
   bindRangeLabel('#inp-bgm-vol', '#lbl-bgm-vol', 'BGM / ラジオ音量');
   bindRangeLabel('#inp-se-vol', '#lbl-se-vol', 'SE（効果音）音量');
+  baseZoomInput?.addEventListener('input', () => {
+    const percent = `${Math.round(getBaseZoomFromSlider(baseZoomInput.valueAsNumber) * 100)}%`;
+    const label = ov.querySelector<HTMLLabelElement>(`#${BASE_ZOOM_LABEL_ID}`);
+    if (label) label.textContent = `${BASE_ZOOM_LABEL} (${percent})`;
+    baseZoomInput.setAttribute('aria-valuetext', percent);
+    applyCurrentSettings();
+  });
   bindNightTuningSliders(ov, nightBase, (t) => {
     ctx.applyNightTuning(t);
     applyCurrentSettings();

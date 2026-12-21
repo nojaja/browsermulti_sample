@@ -17,6 +17,9 @@ import type {
   IWorldState as WorldState,
 } from '../WorldTypes';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
+import { PedestrianCombatAi } from './pedestrian/PedestrianCombatAi';
+import { PedestrianSpatialDodge } from './pedestrian/PedestrianSpatialDodge';
+import { PedestrianWalkAndCarTheft } from './pedestrian/PedestrianWalkAndCarTheft';
 import {
   CORPSE_NOTICE_RADIUS,
   canCivilianFlee,
@@ -25,9 +28,6 @@ import {
   FLEE_SPEED,
   startCivilianFlee,
 } from './PedestrianRoadRules';
-import { PedestrianCombatAi } from './pedestrian/PedestrianCombatAi';
-import { PedestrianSpatialDodge } from './pedestrian/PedestrianSpatialDodge';
-import { PedestrianWalkAndCarTheft } from './pedestrian/PedestrianWalkAndCarTheft';
 import { isOutsidePlayableAndInvisible } from './RoadNavigation';
 
 const DRIVER_TO_PED_ROLE: Partial<Record<NpcDriverRole, NpcPedRole>> = {
@@ -68,6 +68,23 @@ const PED_KILL_CRIME_SCORE: Partial<Record<NpcPedRole, number>> = {
 
 const RETALIATE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier', 'hansya_member']);
 const POLICE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier']);
+/** 平常歩行の停滞判定距離 [m] */
+const PED_STUCK_RADIUS_METERS = 0.5;
+/** 平常歩行の停滞判定時間 [s] */
+const PED_STUCK_INTERVAL_SEC = 1.5;
+/** 停滞脱出の最大リトライ回数（超過かつ視界外でデスポーン） */
+const PED_STUCK_MAX_RETRIES = 3;
+/** 脱出方向候補のオフセット角（8方向・交互） */
+const PED_ESCAPE_OFFSETS: readonly number[] = [
+  Math.PI / 2,
+  -Math.PI / 2,
+  Math.PI * 0.75,
+  -Math.PI * 0.75,
+  Math.PI,
+  Math.PI / 4,
+  -Math.PI / 4,
+  0,
+];
 
 /**
  * NPC 歩行者の生成・ダメージ・死亡・車両乗降排出・歩行/戦闘/蘇生/強奪 AI を担当するマネージャー。
@@ -77,6 +94,10 @@ const POLICE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 's
  */
 export class NpcPedestrianManager {
   readonly pedestrians: NpcPedestrian[] = [];
+  private readonly pedStuckState = new WeakMap<
+    NpcPedestrian,
+    { x: number; y: number; timer: number; retries: number }
+  >();
   private readonly alivePlayersBuf: PlayerEntity[] = [];
   private readonly corpsesBuf: Array<{ x: number; y: number }> = [];
   /**
@@ -500,6 +521,64 @@ export class NpcPedestrianManager {
       ped.vx = (ped.x - prevX) / dt;
       ped.vy = (ped.y - prevY) / dt;
     }
+    this.updatePedestrianStuckRecovery(ped, index, dt);
+  }
+
+  /**
+   * 平常歩行中の歩行者NPCの停滞を検知し、空き方向への脱出旋回または視界外デスポーンを行う
+   * @param ped - 歩行NPC
+   * @param index - 配列インデックス
+   * @param dt - 経過時間（秒）
+   */
+  private updatePedestrianStuckRecovery(ped: NpcPedestrian, index: number, dt: number): void {
+    const isMovableState = ped.state === 'walk' || ped.state === 'flee' || ped.state === 'returning_to_vehicle';
+    if (!ped.alive || ped.downed || ped.missionOwnerId || !isMovableState) {
+      this.pedStuckState.delete(ped);
+      return;
+    }
+    let st = this.pedStuckState.get(ped);
+    if (!st) {
+      st = { x: ped.x, y: ped.y, timer: 0, retries: 0 };
+      this.pedStuckState.set(ped, st);
+      return;
+    }
+    if (Math.hypot(ped.x - st.x, ped.y - st.y) >= PED_STUCK_RADIUS_METERS) {
+      st.x = ped.x;
+      st.y = ped.y;
+      st.timer = 0;
+      st.retries = 0;
+      return;
+    }
+    st.timer += dt;
+    if (st.timer < PED_STUCK_INTERVAL_SEC) return;
+
+    st.timer = 0;
+    st.retries += 1;
+    if (st.retries >= PED_STUCK_MAX_RETRIES && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)) {
+      this.pedStuckState.delete(ped);
+      this.pedestrians.splice(index, 1);
+      return;
+    }
+    ped.angle = this.findPedestrianEscapeAngle(ped);
+  }
+
+  /**
+   * 停滞した歩行者NPCが脱出できる空き方向角を探索する
+   * @param ped - 歩行NPC
+   * @returns 選択された脱出角（ラジアン）
+   */
+  private findPedestrianEscapeAngle(ped: NpcPedestrian): number {
+    const surfaces = this.world.roadSurfaces;
+    let fallbackAngle: number | null = null;
+    for (const off of PED_ESCAPE_OFFSETS) {
+      const cand = ped.angle + off;
+      const nx = ped.x + Math.cos(cand) * 1.3;
+      const ny = ped.y + Math.sin(cand) * 1.3;
+      if (this.world.isPointBlocked(nx, ny, ped.radius, ped.z)) continue;
+      if (!surfaces?.isRoad(nx, ny)) return cand;
+      if (fallbackAngle === null) fallbackAngle = cand;
+    }
+    return fallbackAngle ?? ped.angle + Math.PI;
   }
 
   /**
@@ -522,6 +601,7 @@ export class NpcPedestrianManager {
    * @returns デスポーンすべきなら true
    */
   private shouldDespawnPedestrian(ped: NpcPedestrian, alivePlayers: PlayerEntity[]): boolean {
+    if (ped.missionOwnerId) return false;
     if (alivePlayers.length === 0) return false;
     let minDistSq = Infinity;
     for (const p of alivePlayers) {
@@ -617,6 +697,9 @@ export class NpcPedestrianManager {
     dt: number,
     alivePlayers: PlayerEntity[],
   ): void {
+    if (ped.missionOwnerId && ped.state === 'walk') {
+      return;
+    }
     if (ped.role === 'hansya_member' && ped.hansyaId && ped.state === 'walk') {
       this.checkHansyaHostilityEncounter(ped);
     }

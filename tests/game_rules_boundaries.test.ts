@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type CombatantState, KillCause, type MatchConfig, MatchRulesEngine } from '../src/game-app/game/rules/GameRules';
+import {
+  type CombatantState,
+  KillCause,
+  type MatchConfig,
+  MatchRulesEngine,
+} from '../src/game-app/game/rules/GameRules';
 import { formatKillMessage } from '../src/game-app/game/rules/KillMessageFormatter';
 
 /**
@@ -73,6 +78,24 @@ describe('MatchRulesEngine の境界条件', () => {
   });
 
   it.each([
+    { mode: 'frag', finished: true },
+    { mode: 'points', finished: false },
+  ] as const)('$mode でキル数だけが規定値に達した場合の勝敗を判定する', ({ mode, finished }) => {
+    const alice = makePlayer('p1', 'Alice');
+    const bob = makePlayer('p2', 'Bob');
+    const engine = new MatchRulesEngine({ ...openMatch, mode, targetValue: 2 }, [alice, bob]);
+
+    engine.recordKill(alice.id, bob.id, KillCause.WEAPON);
+    expect(engine.isFinished()).toBe(false);
+    engine.recordKill(alice.id, bob.id, KillCause.WEAPON);
+
+    expect(engine.getWinner()).toBe(finished ? alice : null);
+    expect(engine.isFinished()).toBe(finished);
+    expect(alice).toMatchObject({ kills: 2, score: 0, isTagTarget: false });
+    expect(bob).toMatchObject({ deaths: 2, isTagTarget: false });
+  });
+
+  it.each([
     { mode: 'frag', order: ['p2', 'p3', 'p1', 'p4'] },
     { mode: 'points', order: ['p4', 'p2', 'p1', 'p3'] },
     { mode: 'tag', order: ['p1', 'p2', 'p3', 'p4'] },
@@ -101,6 +124,64 @@ describe('MatchRulesEngine の境界条件', () => {
     expect(alice).toMatchObject({ deaths: 1, kills: -1, isTagTarget: false, tagTimeSec: 2 });
     expect(bob).toMatchObject({ isTagTarget: true, tagTimeSec: 3 });
     expect(engine.killFeed).toEqual([{ timeSec: 2, message: 'Aliceが水中に落ちて溺死した' }]);
+  });
+
+  it('鬼が別の参加者を倒した場合は鬼を維持し、鬼が倒された場合は交代を通知する', () => {
+    const alice = makePlayer('p1', 'Alice');
+    const bob = makePlayer('p2', 'Bob');
+    const engine = new MatchRulesEngine({ ...openMatch, mode: 'tag' }, [alice, bob]);
+
+    engine.recordKill(alice.id, bob.id, KillCause.WEAPON, 'pistol');
+    expect(engine.killFeed.map(({ message }) => message)).toEqual(['AliceがピストルでBobを打ち抜いた']);
+
+    engine.recordKill(bob.id, alice.id, KillCause.WEAPON, 'pistol');
+    expect([alice.isTagTarget, bob.isTagTarget]).toEqual([false, true]);
+    expect(engine.killFeed.slice(0, 2).map(({ message }) => message)).toEqual([
+      'Bob が新たなターゲット！',
+      'BobがピストルでAliceを打ち抜いた',
+    ]);
+  });
+
+  it('参加者が1人のときに鬼を設定せず、鬼の保持時間も加算しない', () => {
+    const alice = makePlayer('p1', 'Alice');
+    const engine = new MatchRulesEngine({ ...openMatch, mode: 'tag' }, [alice]);
+
+    engine.tick(3);
+
+    expect(engine.elapsedSec).toBe(3);
+    expect(alice).toMatchObject({ isTagTarget: false, tagTimeSec: 0 });
+  });
+
+  it.each([
+    { killerId: 'p1', cause: KillCause.WEAPON, message: 'AliceがピストルでAliceを打ち抜いた' },
+    { killerId: 'cop-1', cause: KillCause.SUICIDE_OR_COP, message: '警察がピストルでAliceを打ち抜いた' },
+    { killerId: 'p2', cause: KillCause.SUICIDE_OR_COP, message: 'BobがピストルでAliceを打ち抜いた' },
+  ])('攻撃者 $killerId の死亡イベントで被害者のキル数と通知を更新する', ({ killerId, cause, message }) => {
+    const alice = { ...makePlayer('p1', 'Alice'), score: 20 };
+    const bob = makePlayer('p2', 'Bob');
+    const engine = new MatchRulesEngine(openMatch, [alice, bob]);
+
+    expect(engine.recordKill(killerId, alice.id, cause, 'pistol')).toBe(0);
+
+    expect(alice).toMatchObject({ deaths: 1, kills: -1, score: 20 });
+    expect(bob).toMatchObject({ kills: 0, score: 0 });
+    expect(engine.killFeed.map((entry) => entry.message)).toEqual([message]);
+  });
+
+  it('キルフィードの5件目を保持し、6件目で最古の通知だけを削除する', () => {
+    const alice = makePlayer('p1', 'Alice');
+    const bob = makePlayer('p2', 'Bob');
+    const engine = new MatchRulesEngine(openMatch, [alice, bob]);
+    for (let i = 0; i < 5; i++) {
+      engine.tick(1);
+      engine.recordKill(alice.id, bob.id, KillCause.WEAPON);
+    }
+    expect(engine.killFeed.map(({ timeSec }) => timeSec)).toEqual([5, 4, 3, 2, 1]);
+
+    engine.tick(1);
+    engine.recordKill(alice.id, bob.id, KillCause.WEAPON);
+
+    expect(engine.killFeed.map(({ timeSec }) => timeSec)).toEqual([6, 5, 4, 3, 2]);
   });
 });
 

@@ -579,6 +579,13 @@ export interface RoadSurfaceQuery {
   isRoad(x: number, y: number): boolean;
   /** 歩道か */
   isSidewalk(x: number, y: number): boolean;
+  /**
+   * 歩道メッシュの上面高さを返す（歩道外なら null）
+   * @param x X 座標
+   * @param y Y 座標
+   * @returns 歩道上面の標高 [m] または null
+   */
+  sidewalkHeightAt?(x: number, y: number): number | null;
 }
 
 interface CacheEntry {
@@ -686,6 +693,13 @@ function projectSurfaces(project: WalkProject): CacheEntry {
      * @returns 歩道なら true
      */
     isSidewalk: (x, y) => sidewalk.contains?.(x, y) ?? false,
+    /**
+     * 指定座標の歩道メッシュ上面高さを返す
+     * @param x X 座標
+     * @param y Y 座標
+     * @returns 歩道上面の標高 [m]（歩道外なら null）
+     */
+    sidewalkHeightAt: (x, y) => sidewalk.heightAt(x, y),
   };
   const entry = {
     terrainCells: project.terrainCells,

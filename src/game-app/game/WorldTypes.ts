@@ -229,7 +229,7 @@ export type ScorePopupCategory =
   | 'kill_bomb'
   | 'vehicle_destroy'
   | 'vehicle_hit'
-  | 'carjack'
+  | 'mission_complete'
   | 'minor_hit';
 
 export interface ScorePopupEvent {
@@ -371,4 +371,15 @@ export interface IWorldState {
   getBiomeAtWorld(wx: number, wy: number): BiomeId;
   getGroundElevationAt(wx: number, wy: number, actorZ?: number): number;
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean;
+  vehicleMissions?: {
+    onPlayerEnterVehicle(player: PlayerEntity, vehicle: VehicleActor): void;
+    onPlayerExitVehicle(player: PlayerEntity, vehicle: VehicleActor): void;
+    getMissionSummaryForVehicle?(vehicleId: string): {
+      mode: 'delivery' | 'taxi' | 'adtruck' | 'bus';
+      phase: string;
+      hasDestination: boolean;
+      destX: number;
+      destY: number;
+    } | null;
+  };
 }

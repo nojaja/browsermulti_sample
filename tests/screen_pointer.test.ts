@@ -1,6 +1,6 @@
 ﻿// @vitest-environment jsdom
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   computeScreenPointer,
   PlayerPointerOverlay,
@@ -26,6 +26,10 @@ function fresh(): ScreenPointer {
 const POINTER_SELECTOR = '.player-pointer';
 
 describe('他プレイヤーの位置を指す矢印（Phase 7 フィードバック）', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('同じ画面に入っていれば、その位置（画面の座標）を返し、下向きに指す', () => {
     const r = computeScreenPointer(0.5, -0.5, false, W, H, fresh());
     expect(r.mode).toBe('onscreen');
@@ -58,7 +62,8 @@ describe('他プレイヤーの位置を指す矢印（Phase 7 フィードバ�
     expect(computeScreenPointer(0, 0, true, W, H, fresh()).mode).toBe('far');
   });
 
-  it('重ね表示は使い回しの要素で、画面内は頭上の下向き矢印・画面外は端の矢印を色付きで出す', () => {
+  it.each([[0, 1], [5, 2]])('タッチ点数 %i の端末では頭上と画面端の矢印を %i 倍で表示する', (touchPoints, scale) => {
+    vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: touchPoints });
     const root = document.createElement('div');
     const overlay = new PlayerPointerOverlay(root, 4);
     expect(root.querySelectorAll(POINTER_SELECTOR)).toHaveLength(4);
@@ -70,6 +75,9 @@ describe('他プレイヤーの位置を指す矢印（Phase 7 フィードバ�
     expect(els.filter((e) => e.style.display !== 'none')).toHaveLength(2);
     expect(els[0].dataset.mode).toBe('onscreen');
     expect(els[1].dataset.mode).toBe('edge');
+    for (const el of els.slice(0, 2)) {
+      expect(el.style.transform).toContain(`scale(${scale})`);
+    }
     expect(els[0].style.color).toBe('rgb(255, 0, 0)');
     overlay.begin();
     overlay.end();

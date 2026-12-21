@@ -15,7 +15,7 @@ docs/
 ├── adr/                # Architecture Decision Records（設計判断・却下案の記録）
 ├── specs/              # 機能仕様書・要件・受入条件（機能単位で分割）
 ├── artifacts/          # Git非管理：不具合調査・修正時の作業用資料（README.md のみ管理）
-└── typedoc-md/         # Git非管理：TypeDoc 自動生成 API リファレンス（npm run docs）
+└── tsdoc-md/           # Git非管理：tsdoc-markdown 自動生成 API リファレンス（npm run docs）
 ```
 
 ---
@@ -107,4 +107,4 @@ docs/
 ## 5. 作業用資料・自動生成物
 
 * **[artifacts/README.md](./artifacts/README.md)**: 不具合調査・修正時の一時資料（`<issue-name>/before|after|fix_proposal.md`）の運用ルール。`README.md` のみ Git 管理。
-* **`docs/typedoc-md/`**: `npm run docs` で自動生成される TypeScript API ドキュメント（Git 非管理）。
+* **`docs/tsdoc-md/`**: `npm run docs` で自動生成される TypeScript API ドキュメント（Git 非管理）。

@@ -9,6 +9,7 @@ import {
 } from './opfsMapStorage';
 import {
   appendV3SceneChunks,
+  CHUNK_CULL_RADIUS_METERS,
   disposeV3ChunkEntry,
   type PopulateV3SceneOptions,
   populateV3SceneGroup,
@@ -65,7 +66,7 @@ export class V4ChunkSceneStreamer {
     this.worldGroup = worldGroup;
     this.mapId = mapId;
     this.scope = scope;
-    this.loadRadiusMeters = options.loadRadiusMeters ?? 380;
+    this.loadRadiusMeters = options.loadRadiusMeters ?? CHUNK_CULL_RADIUS_METERS;
     this.unloadRadiusMeters = options.unloadRadiusMeters ?? 650;
     this.sceneOptions = options.sceneOptions ?? {};
     this.onChunksAdded = options.onChunksAdded;

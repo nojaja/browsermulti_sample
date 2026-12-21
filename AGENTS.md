@@ -57,7 +57,7 @@
 ### 直接編集禁止の自動生成物
 * `src/game-app/game/data/*.json`（`npm run assets:data` で `assets_src/` から生成）
 * `public/assets/`・`public/maps/v3/`（`npm run assets:generate` / `npm run build` で生成）
-* `docs/typedoc-md/`（`npm run docs` で生成）
+* `docs/tsdoc-md/`（`npm run docs` で生成）
 * これらは直接編集せず、原本（`assets_src/`、`assets/map/v3/`、ソースコード内の JSDoc）を更新して再生成すること。
 
 ---
@@ -75,9 +75,9 @@
 | `npm run dev` | 開発サーバー起動（事前 `assets:data` 実行） |
 | `npm run build` | v3 マップビルド ＋ 型チェック ＋ Vite 本番ビルド（`dist/`） |
 | `npm test` / `npm run test:fast` | Vitest 全単体テスト / 変更関連の高速テスト |
-| `npm run type-check` / `npm run check:biome` / `npm run lint` | 型チェック / Biome / ESLint |
+| `npm run type-check` / `npm run format:check` / `npm run lint` | 型チェック / Oxfmt / Oxlint |
 | `npm run depcruise` / `npm run cpd` / `npm run test:dedup` | 依存関係境界 / コード重複 / 重複テスト検査 |
-| `npm run docs` | TypeDoc Markdown API リファレンス生成（`docs/typedoc-md/`） |
+| `npm run docs` | tsdoc-markdown API リファレンス生成（`docs/tsdoc-md/`） |
 | **`npm run qa`** | **作業完了時の必須一括品質ゲート**（上記＋`test:ci`・`audit:deps`・`build`・`docs` を一括実行） |
 
 > [!NOTE]
@@ -88,5 +88,5 @@
 * [ ] `src/domain/` へ DOM / Node.js API、`src/map/`・`src/shared/` へ上位レイヤー依存、`editor` ⇔ `game-app` の相互依存を持ち込んでいないか
 * [ ] ゲームロジック・マップ生成で `Math.random()` を直接使っていないか
 * [ ] 新規・変更コードに日本語 JSDoc を記載し、Lint 抑制コメントを追加していないか
-* [ ] 自動生成物（`src/game-app/game/data/*.json`, `public/assets/`, `docs/typedoc-md/`）を直接手で編集していないか
+* [ ] 自動生成物（`src/game-app/game/data/*.json`, `public/assets/`, `docs/tsdoc-md/`）を直接手で編集していないか
 * [ ] コード・テスト・設定を変更した場合、設定変更・除外なしで **`npm run qa`** を全通過させたか（ドキュメント・非コード資産のみの変更時はスキップ可）

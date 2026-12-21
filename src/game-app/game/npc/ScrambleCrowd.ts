@@ -147,7 +147,8 @@ export class ScrambleCrowdSystem {
     let quota = this.quotaFor(j.tl.id);
     const n = j.corners.length;
     // 1 回の補充では 1 つの角に 1 人ずつ（まとめて湧かせない）。始める角は回ごとにずらす
-    for (let k = 0; k < n && quota > 0; k++) {
+    for (const k of j.corners.keys()) {
+      if (quota <= 0) break;
       const ci = (k + this.round) % n;
       const slot = j.slots[ci].find((sl) => !this.isSlotTaken(sl, j.tl.id));
       if (slot && this.trySpawnForSlot(j, ci, slot)) quota--;

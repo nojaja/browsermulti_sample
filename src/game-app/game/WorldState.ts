@@ -1,5 +1,6 @@
+import { parkingLocalToWorld } from '../../domain/placement/parkingLots';
 import type { EntrancePlacement } from '../../domain/placement/streetDressing';
-import { getProjectStreetFront } from '../../domain/placement/streetFront';
+import { getProjectParkingLots, getProjectStreetFront } from '../../domain/placement/streetFront';
 import { getConstructionSites, type LaneClosure } from '../../domain/road/constructionSites';
 import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
@@ -26,6 +27,7 @@ import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules
 import { BotAiController } from './systems/BotAiController';
 import { CombatSystem, PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
 import { MapCollisionQuery } from './systems/MapCollisionQuery';
+import { VehicleMissionSystem } from './systems/VehicleMissionSystem';
 import {
   computeVehicleObbContact,
   computeVehicleObbObbCollision,
@@ -114,6 +116,19 @@ export interface WorldStateOptions {
 /** 交通専用乱数のシードをワールドのシードから作るための定数 */
 const TRAFFIC_RANDOM_SALT = 0x5bd1e995;
 
+/** パーキング駐車車両専用乱数のシードをワールドのシードから作るための定数 */
+const PARKING_RANDOM_SALT = 0x27d4eb2d;
+
+/** パーキングの 1 駐車枠（幅2.5m・奥行4.6m基準）に収まる一般駐車車両カテゴリ一覧 */
+const PARKING_LOT_VEHICLE_CATEGORIES: readonly VehicleCategory[] = [
+  'compact',
+  'sedan',
+  'sports',
+  'kei_truck',
+  'ae86',
+  'postvan',
+];
+
 type CollidableActorSlot = { ref: { x: number; y: number }; radius: number; z: number; id: string };
 
 /**
@@ -176,6 +191,7 @@ export class WorldState implements IWorldState {
   readonly vehiclePhysics: VehiclePhysicsSystem;
   readonly combat: CombatSystem;
   readonly npcManager: NpcVehicleManager;
+  readonly vehicleMissions: VehicleMissionSystem;
   /** 店の入口（日除けの下の扉。歩行者 NPC が出てくる。Phase 7 フィードバック） */
   readonly streetEntrances: readonly EntrancePlacement[];
 
@@ -227,6 +243,74 @@ export class WorldState implements IWorldState {
     this.vehiclePhysics = new VehiclePhysicsSystem(this);
     this.combat = new CombatSystem(this);
     this.npcManager = new NpcVehicleManager(this);
+    this.vehicleMissions = new VehicleMissionSystem({
+      map: this.map,
+      project: v3Project ?? null,
+      laneNetwork: this.laneNetwork,
+      random: this.random,
+      players: this.players,
+      vehicles: this.vehicles,
+      pedestrians: this.npcManager.pedestrians,
+      recentScorePopups: this.recentScorePopups,
+      recentHudNotices: this.recentHudNotices,
+      /**
+       * 指定座標の接地面標高を取得する。
+       * @param x X座標
+       * @param y Y座標
+       * @param refZ 参照Z座標
+       * @returns 接地面標高（m）
+       */
+      getGroundElevationAt: (x, y, refZ) => this.getGroundElevationAt(x, y, refZ),
+      /**
+       * 指定座標が建物・障害物等で遮蔽されているか判定する。
+       * @param x X座標
+       * @param y Y座標
+       * @param radius 衝突半径
+       * @param refZ 参照Z座標
+       * @returns 遮蔽されていれば true
+       */
+      isPointBlocked: (x, y, radius, refZ) => this.isPointBlocked(x, y, radius, refZ),
+      /**
+       * 指定プレイヤーへミッション報酬ポイントを付与する。
+       * @param playerId プレイヤーID
+       * @param points 付与ポイント
+       * @returns ポイント加算処理の結果
+       */
+      addActionPoints: (playerId, points) => this.rules.addActionPoints(playerId, points),
+      /**
+       * 新規エンティティIDを発行する。
+       * @param prefix ID接頭辞
+       * @returns 発行されたID
+       */
+      nextEntityId: (prefix) => this.allocateEntityId(prefix),
+      /**
+       * NPCが乗り込んだ車両を通常のNPC乗車車両として登録する。
+       * @param vehicle 対象車両
+       * @param npcId 乗り込んだNPC ID
+       */
+      assignNpcDriver: (vehicle, npcId) => {
+        vehicle.isNpc = true;
+        vehicle.driverId = npcId;
+        vehicle.aiControlMode = 'physics';
+        vehicle.aiDriver = {
+          role: 'civilian',
+          state: 'patrol',
+          aggression: false,
+          maxDriveSpeed: null,
+          stayInCar: false,
+          useCarWeapon: false,
+          isAggressivePersonality: false,
+          isDummyTraffic: false,
+          stateTimer: 0,
+          stopLineCooldown: 0,
+          lastTileKey: '',
+          threatSearch: 'none',
+          threatReaction: 'none',
+          crewDeployed: false,
+          missionOrder: null,
+        };
+      },
+    });
 
     for (const ps of this.map.pickupSpawns) {
       this.pickups.push({
@@ -242,6 +326,43 @@ export class WorldState implements IWorldState {
     }
 
     this.initTrainAtBorder();
+    this.initParkedVehiclesInLots(v3Project, options.seed ?? DEFAULT_WORLD_SEED);
+  }
+
+  /**
+   * パーキングの各区画へ 0〜2 台の無人車両（NPC不在）をシード付きランダムで駐車配置する。
+   * 同じワールドシードでは再現可能であり、他の乱数列（プレイヤー・交通）へ影響しない専用乱数を用いる。
+   * @param project v3 マッププロジェクト（未指定・未ロード時は何もしない）
+   * @param seed ワールド乱数シード
+   */
+  private initParkedVehiclesInLots(project: MapProject | null | undefined, seed: number): void {
+    if (!project) return;
+    const lots = getProjectParkingLots(project);
+    if (lots.length === 0) return;
+
+    const rng = new GameRandom(seed ^ PARKING_RANDOM_SALT);
+    for (const lot of lots) {
+      if (lot.stalls.length === 0) continue;
+      const maxCount = Math.min(2, lot.stalls.length);
+      const count = Math.floor(rng.next() * (maxCount + 1));
+      if (count <= 0) continue;
+
+      const availableStalls = [...lot.stalls];
+      for (let i = 0; i < count; i++) {
+        const pickIdx = Math.floor(rng.next() * availableStalls.length);
+        const [stall] = availableStalls.splice(pickIdx, 1);
+        const [wx, wy] = parkingLocalToWorld(lot.x, lot.y, lot.facingRad, stall.localX, stall.localY);
+        const category = PARKING_LOT_VEHICLE_CATEGORIES[Math.floor(rng.next() * PARKING_LOT_VEHICLE_CATEGORIES.length)];
+        const v = this.spawnVehicle(category, wx, wy, lot.facingRad, false);
+        v.driverId = null;
+        v.isNpc = false;
+        v.aiDriver = undefined;
+        v.vx = 0;
+        v.vy = 0;
+        v.omega = 0;
+        v.lightsOccupied = false;
+      }
+    }
   }
 
   /**
@@ -423,6 +544,7 @@ export class WorldState implements IWorldState {
     this.recentWantedIncreases.length = 0;
     this.activeLightningArcs.length = 0;
     this.recentWaterJets.length = 0;
+    this.vehicleMissions.clearTickEvents();
   }
 
   /**
@@ -484,6 +606,19 @@ export class WorldState implements IWorldState {
   }
 
   /**
+   * 車両の現在速度を乗車中のドライバーへ同期する。
+   * スナップショットやリプレイ上で車両乗車中の速度が徒歩速度のまま残るのを防ぐため。
+   * @param v 対象車両
+   */
+  private syncVehicleDriverVelocity(v: VehicleActor): void {
+    if (!v.driverId) return;
+    const driver = this.players.get(v.driverId);
+    if (driver?.vehicleId !== v.id) return;
+    driver.vx = v.vx;
+    driver.vy = v.vy;
+  }
+
+  /**
    * プレイヤー・車両一括更新。
    * BOT入力の算出、全プレイヤーの行動更新、全車両の物理更新と残骸削除、バイオーム通知更新を実行する。
    * step() 内のプレイヤー・車両更新フェーズを切り出して可読性を保つため。
@@ -503,6 +638,7 @@ export class WorldState implements IWorldState {
 
     for (const v of this.vehicles.values()) {
       this.vehiclePhysics.updateVehicle(v, dt);
+      this.syncVehicleDriverVelocity(v);
       if (this.shouldDespawnExplodedVehicle(v)) {
         this.despawnVehicle(v.id);
       }
@@ -544,6 +680,7 @@ export class WorldState implements IWorldState {
 
     this.vehiclePhysics.resolveVehicleCollisions();
     this.npcManager.step(dt);
+    this.vehicleMissions.step(dt);
     this.npcManager.updatePoliceAndMilitary(dt);
     this.combat.updateGuards(dt);
     this.resolveActorCollisions();
@@ -685,6 +822,8 @@ export class WorldState implements IWorldState {
     p.x = v.x;
     p.y = v.y;
     p.z = v.z;
+    p.vx = v.vx;
+    p.vy = v.vy;
     p.angle = v.angle;
 
     if (v.category === 'ambulance' && p.hp < PLAYER_CONFIG.maxHp) {

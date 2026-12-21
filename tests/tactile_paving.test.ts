@@ -7,7 +7,8 @@ import {
   TACTILE_MAX_GAP,
   TACTILE_MIN_SIDEWALK,
 } from '../src/domain/placement/tactilePaving';
-import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
+import { getProjectTerrainSurface } from '../src/domain/road/roadCorridor';
+import { getProjectRoadSurfaces, getProjectWalkSurface } from '../src/domain/road/walkSurface';
 import { buildAwningAndPoleMesh, TACTILE_COLOR } from '../src/map/StreetDressingMesh';
 import { readTestMapProject } from './helpers/testMaps';
 
@@ -17,15 +18,26 @@ describe('点字ブロック（Phase 7 フィードバック）', () => {
   const tiles = planTactilePaving(project, surfaces, () => 1);
 
   it('歩道の中央に黄色の線状ブロックを道路に沿って並べ、すべて歩道の範囲に入る', () => {
-    const lines = tiles.filter((t) => t.kind === 'line');
+    const fallbackSurfaces = {
+      /**
+       * 歩道かどうかを返す（高さ取得は省略してフォールバックを確認）
+       * @param x X 座標
+       * @param y Y 座標
+       * @returns 歩道なら true
+       */
+      isSidewalk: (x: number, y: number) => surfaces.isSidewalk(x, y),
+    };
+    const fallbackTiles = planTactilePaving(project, fallbackSurfaces, () => 1);
+    const lines = fallbackTiles.filter((t) => t.kind === 'line');
     expect(lines.length).toBeGreaterThan(500);
-    for (const t of tiles) expect(surfaces.isSidewalk(t.x, t.y)).toBe(true);
+    for (const t of fallbackTiles) expect(surfaces.isSidewalk(t.x, t.y)).toBe(true);
     for (const t of lines) {
       expect(t.width).toBe(TACTILE_LINE_WIDTH);
       expect(t.length).toBeGreaterThan(0.05);
       // 曲線の外側は中心線より間隔が広がり、内側は狭まる
       expect(t.length).toBeLessThanOrEqual(TACTILE_MAX_GAP + 0.02);
-      expect(t.z).toBeCloseTo(1.162);
+      // 歩道高さ未指定時は地面高さ + SIDEWALK_SURFACE_OFFSET(0.12) + TACTILE_LIFT(0.012)
+      expect(t.z).toBeCloseTo(1.132);
     }
   });
 
@@ -65,5 +77,36 @@ describe('点字ブロック（Phase 7 フィードバック）', () => {
     expect(pos.getY(0)).toBeCloseTo(lines[0].z);
     expect(mesh.name).toBe('sidewalkTactile');
     expect(buildAwningAndPoleMesh([], [], [])).toBeNull();
+  });
+
+  it('終端（点状ブロック）を含め、実際の歩道メッシュの上面に追従する（プレイヤー・NPCの接地面とズレない）', () => {
+    const terrain = getProjectTerrainSurface(project);
+    const walk = getProjectWalkSurface(project);
+    const placed = planTactilePaving(project, surfaces, (x, y) => terrain.meshHeightAt(x, y));
+    expect(placed.length).toBeGreaterThan(500);
+    for (const t of placed) {
+      const swZ = walk.heightAt(t.x, t.y);
+      expect(swZ).not.toBeNull();
+      // 実際の歩道上面からの浮きはちらつき防止の 0.012m だけ
+      expect(t.z - (swZ ?? 0)).toBeCloseTo(0.012, 3);
+      if (t.zCorners) {
+        const ax = Math.cos(t.angle) * (t.length / 2);
+        const ay = Math.sin(t.angle) * (t.length / 2);
+        const nx = -Math.sin(t.angle) * (t.width / 2);
+        const ny = Math.cos(t.angle) * (t.width / 2);
+        const corners: Array<[number, number]> = [
+          [t.x - ax - nx, t.y - ay - ny],
+          [t.x + ax - nx, t.y + ay - ny],
+          [t.x + ax + nx, t.y + ay + ny],
+          [t.x - ax + nx, t.y - ay + ny],
+        ];
+        for (let i = 0; i < 4; i++) {
+          const cz = walk.heightAt(corners[i][0], corners[i][1]);
+          if (cz !== null) {
+            expect(t.zCorners[i] - cz).toBeCloseTo(0.012, 3);
+          }
+        }
+      }
+    }
   });
 });

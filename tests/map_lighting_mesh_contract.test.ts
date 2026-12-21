@@ -50,12 +50,12 @@ describe('信号機の灯と路面を照らすインスタンス', () => {
     expect(buildSignalPoleMesh([])).toBeNull();
     const housing = buildSignalPoleMesh([pole]);
     expect(housing?.name).toBe('trafficSignalPoles');
-    expect(housing?.geometry.getAttribute('position').count).toBe(120);
-    expect(lampPlacement(pole, 0)).toEqual({ x: expect.closeTo(12.61), y: 13, z: 8, facing: 0 });
-    expect(lampPlacement(pole, 2)).toEqual({ x: expect.closeTo(11.77), y: 13, z: 8, facing: 0 });
+    expect(housing?.geometry.getAttribute('position').count).toBe(672);
+    expect(lampPlacement(pole, 0)).toEqual({ x: expect.closeTo(12.46), y: 13, z: 8, facing: 0 });
+    expect(lampPlacement(pole, 2)).toEqual({ x: expect.closeTo(11.62), y: 13, z: 8, facing: 0 });
     expect(lampPlacement(pole, 3)).toEqual({
-      x: 12,
-      y: expect.closeTo(9.43),
+      x: expect.closeTo(11.37),
+      y: expect.closeTo(9.275),
       z: expect.closeTo(5.95),
       facing: Math.PI / 2,
     });
@@ -73,7 +73,7 @@ describe('信号機の灯と路面を照らすインスタンス', () => {
     expect(arm).toMatchObject({ baseHeight: expect.closeTo(5.24), height: expect.closeTo(5.36) });
     expect(arm.polygon[0]).toEqual([expect.closeTo(12.06), 9]);
     expect(head).toMatchObject({ baseHeight: expect.closeTo(4.79), height: expect.closeTo(5.21) });
-    expect(pedestrian).toMatchObject({ baseHeight: expect.closeTo(2.2), height: expect.closeTo(3.2) });
+    expect(pedestrian).toMatchObject({ baseHeight: expect.closeTo(2.23), height: expect.closeTo(3.17) });
 
     const lights = new TrafficSignalLights([pole, { ...pole, x: 24, headX: 24 }]);
     expect([lights.mesh.count, lights.glowMesh.count]).toEqual([16, 4]);
@@ -81,7 +81,7 @@ describe('信号機の灯と路面を照らすインスタンス', () => {
     expect(lights.glowMesh).toMatchObject({ name: 'trafficSignalGlow', frustumCulled: false, renderOrder: 6 });
     const matrix = new THREE.Matrix4();
     lights.mesh.getMatrixAt(8, matrix);
-    expect(new THREE.Vector3(0, 0, 1).applyMatrix4(matrix).toArray()).toEqual([expect.closeTo(25.61), 8, 13]);
+    expect(new THREE.Vector3(0, 0, 1).applyMatrix4(matrix).toArray()).toEqual([expect.closeTo(25.46), 8, 13]);
     lights.glowMesh.getMatrixAt(0, matrix);
     expect(new THREE.Vector3().setFromMatrixPosition(matrix).toArray()).toEqual([13, expect.closeTo(3.07), 13]);
     expect(new THREE.Vector3().setFromMatrixScale(matrix).toArray()).toEqual([10, 1, 10]);

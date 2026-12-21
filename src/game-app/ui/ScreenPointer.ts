@@ -9,6 +9,7 @@
  */
 
 import * as THREE from 'three';
+import { detectTouchDevice } from './orientation';
 
 /** 矢印の出し方 */
 export type ScreenPointerMode = 'onscreen' | 'edge' | 'transition' | 'far';
@@ -106,6 +107,9 @@ export function unprojectToHeight(
  */
 export class PlayerPointerOverlay {
   private readonly elements: HTMLElement[] = [];
+  private readonly outlineEl: HTMLDivElement;
+  private outlineUsed = false;
+  private readonly arrowSizeScale = detectTouchDevice() ? 2 : 1;
   private used = 0;
 
   /**
@@ -123,15 +127,28 @@ export class PlayerPointerOverlay {
       root.appendChild(el);
       this.elements.push(el);
     }
+
+    // 目的地用の縁のみ（塗りつぶし無し）矢印要素
+    this.outlineEl = document.createElement('div');
+    this.outlineEl.className = 'destination-pointer-outline';
+    this.outlineEl.style.cssText =
+      'position:absolute;left:0;top:0;width:24px;height:22px;pointer-events:none;z-index:40;display:none;' +
+      'transform-origin:center center;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000);will-change:transform;';
+    this.outlineEl.innerHTML =
+      '<svg viewBox="0 0 24 22" width="24" height="22" style="overflow:visible;display:block">' +
+      '<polygon points="2,2 22,2 12,20" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="miter" />' +
+      '</svg>';
+    root.appendChild(this.outlineEl);
   }
 
   /** 1 フレームの書き込みを始める */
   begin(): void {
     this.used = 0;
+    this.outlineUsed = false;
   }
 
   /**
-   * 矢印を 1 つ出す（far・transition は出さない）
+   * 画面内と画面端の矢印を表示し、タッチ端末では矢印の中心を基準に拡大する。
    * @param colorHex 色
    * @param p 位置と向き
    */
@@ -141,7 +158,7 @@ export class PlayerPointerOverlay {
     // 三角形は下向き（π/2）が基準
     const rot = p.angleRad - Math.PI / 2;
     const y = p.mode === 'onscreen' ? p.y - ONSCREEN_LIFT_PX : p.y;
-    el.style.transform = `translate(${p.x - 11}px, ${y - 9}px) rotate(${rot}rad)`;
+    el.style.transform = `translate(${p.x - 11}px, ${y - 9}px) rotate(${rot}rad) scale(${this.arrowSizeScale})`;
     if (el.dataset.mode !== p.mode) el.dataset.mode = p.mode;
     if (el.dataset.color !== colorHex) {
       el.dataset.color = colorHex;
@@ -150,18 +167,42 @@ export class PlayerPointerOverlay {
     if (el.style.display !== 'block') el.style.display = 'block';
   }
 
+  /**
+   * 目的地用の縁のみ（塗りつぶし無し）矢印を表示する。
+   * @param colorHex 線の色
+   * @param p 位置と向き
+   */
+  pushOutline(colorHex: string, p: ScreenPointer): void {
+    if (p.mode === 'far' || p.mode === 'transition') return;
+    this.outlineUsed = true;
+    const rot = p.angleRad - Math.PI / 2;
+    const y = p.mode === 'onscreen' ? p.y - ONSCREEN_LIFT_PX : p.y;
+    this.outlineEl.style.transform = `translate(${p.x - 12}px, ${y - 11}px) rotate(${rot}rad) scale(${this.arrowSizeScale})`;
+    if (this.outlineEl.dataset.mode !== p.mode) this.outlineEl.dataset.mode = p.mode;
+    if (this.outlineEl.dataset.color !== colorHex) {
+      this.outlineEl.dataset.color = colorHex;
+      this.outlineEl.style.color = colorHex;
+    }
+    if (this.outlineEl.style.display !== 'block') this.outlineEl.style.display = 'block';
+  }
+
   /** 1 フレームの書き込みを終える（使わなかった要素を隠す） */
   end(): void {
     for (let i = this.used; i < this.elements.length; i++) {
       const el = this.elements[i];
       if (el.style.display !== 'none') el.style.display = 'none';
     }
+    if (!this.outlineUsed && this.outlineEl.style.display !== 'none') {
+      this.outlineEl.style.display = 'none';
+    }
   }
 
   /** 要素を取り除く */
   dispose(): void {
     for (const el of this.elements) el.remove();
+    this.outlineEl.remove();
     this.elements.length = 0;
     this.used = 0;
+    this.outlineUsed = false;
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_CONFIG } from '../src/game-app/game/config/gameConfig';
+import { KillCause } from '../src/game-app/game/rules/GameRules';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import type { PlayerCorpse, PlayerEntity } from '../src/game-app/game/WorldTypes';
 import { InputAction } from '../src/game-app/input/InputManager';
@@ -265,5 +266,38 @@ describe('WorldState 水没', () => {
     world.map.tiles[ty * world.map.width + tx] = TileType.WATER;
     tickPlayer(world);
     expect(p.alive).toBe(false);
+  });
+});
+
+describe('WorldState 他プレイヤー撃破のスコア移譲', () => {
+  it('倒したプレイヤーは相手のスコアの半分を報酬とポップアップで得て、倒された側は半分失う', () => {
+    const { world, p: attacker } = setupPlayerWorld();
+    const victim = world.addPlayer('p2', 'Bob', true);
+    attacker.score = 400;
+    victim.score = 1201;
+    victim.invulnTimer = 0;
+
+    world.damagePlayer(victim.id, 999, attacker.id, KillCause.WEAPON);
+
+    expect(victim.alive).toBe(false);
+    expect(attacker.score).toBe(1000);
+    expect(victim.score).toBe(601);
+    expect(world.recentScorePopups).toHaveLength(1);
+    expect(world.recentScorePopups[0]).toMatchObject({ amount: 600, category: 'kill_weapon' });
+  });
+
+  it('被害者のスコアが 0 のときはポップアップを出さずスコアは変動しない', () => {
+    const { world, p: attacker } = setupPlayerWorld();
+    const victim = world.addPlayer('p2', 'Bob', true);
+    attacker.score = 200;
+    victim.score = 0;
+    victim.invulnTimer = 0;
+
+    world.damagePlayer(victim.id, 999, attacker.id, KillCause.VEHICLE_RAM);
+
+    expect(victim.alive).toBe(false);
+    expect(attacker.score).toBe(200);
+    expect(victim.score).toBe(0);
+    expect(world.recentScorePopups).toHaveLength(0);
   });
 });
