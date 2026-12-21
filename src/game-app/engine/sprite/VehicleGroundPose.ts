@@ -27,32 +27,56 @@ const GROUNDED_EPSILON = 0.15;
  * @param z 車両の高さ（物理）
  * @returns 描画姿勢
  */
-export function computeVehicleGroundPose(
+/** 持ち上げ量計算の前後方向サンプル比率 */
+const LIFT_F_STEPS = [-1, -0.5, 0, 0.5, 1] as const;
+/** 持ち上げ量計算の左右方向サンプル比率 */
+const LIFT_R_STEPS = [-1, 0, 1] as const;
+
+/** 車両の地面に沿った描画姿勢（再利用バッファ付き） */
+export interface VehicleGroundPoseWithCenter extends VehicleGroundPose {
+  /** 車両中心の地面高さ [m] */
+  centerY: number;
+}
+
+/**
+ * 車両の地面に沿った描画姿勢を既存オブジェクトへ書き込む（ゼロアロケーション版）
+ * @param groundAt 接地面の高さ (x, y) → z
+ * @param x 車両の中心 X
+ * @param y 車両の中心 Y
+ * @param angle 車両の向き [rad]（前方 = (cos, sin)）
+ * @param size 車体の表示サイズ [m]
+ * @param size.lengthMeters 全長
+ * @param size.widthMeters 幅
+ * @param z 車両の高さ（物理）
+ * @param out 書き込み先オブジェクト
+ * @returns out（中心の地面高さも centerY に格納）
+ */
+export function computeVehicleGroundPoseInto(
   groundAt: (x: number, y: number) => number,
   x: number,
   y: number,
   angle: number,
   size: { lengthMeters: number; widthMeters: number },
   z: number,
-): VehicleGroundPose {
+  out: VehicleGroundPoseWithCenter,
+): VehicleGroundPoseWithCenter {
   const center = groundAt(x, y);
-  if (z > center + GROUNDED_EPSILON) return { y: z, pitch: 0, roll: 0 };
+  out.centerY = center;
+  if (z > center + GROUNDED_EPSILON) {
+    out.y = z;
+    out.pitch = 0;
+    out.roll = 0;
+    return out;
+  }
   const hl = size.lengthMeters / 2;
   const hw = size.widthMeters / 2;
   const fx = Math.cos(angle);
   const fy = Math.sin(angle);
   // 右方向 = 前方を 90° 回した (-sin, cos)
-  /**
-   * 車両ローカル座標系での地面高さを返す
-   * @param f 前後方向比率（-1..1）
-   * @param r 左右方向比率（-1..1）
-   * @returns 地面の高さ [m]
-   */
-  const at = (f: number, r: number) => groundAt(x + fx * f * hl - fy * r * hw, y + fy * f * hl + fx * r * hw);
-  const fl = at(1, -1);
-  const fr = at(1, 1);
-  const rl = at(-1, -1);
-  const rr = at(-1, 1);
+  const fl = groundAt(x + fx * hl + fy * hw, y + fy * hl - fx * hw);
+  const fr = groundAt(x + fx * hl - fy * hw, y + fy * hl + fx * hw);
+  const rl = groundAt(x - fx * hl + fy * hw, y - fy * hl - fx * hw);
+  const rr = groundAt(x - fx * hl - fy * hw, y - fy * hl + fx * hw);
   const avg = (fl + fr + rl + rr) / 4;
   const halfRise = (fl + fr - rl - rr) / 4;
   const halfSide = (fr + rr - fl - rl) / 4;
@@ -64,11 +88,39 @@ export function computeVehicleGroundPose(
   const sinR = Math.sin(roll);
   const cosR = Math.cos(roll);
   const lift = computeVehiclePoseLift(groundAt, x, y, fx, fy, hl, hw, avg, center, sinP, cosP, sinR, cosR);
-  return {
-    y: Math.max(0, z - center) + avg + lift,
-    pitch,
-    roll,
-  };
+  out.y = Math.max(0, z - center) + avg + lift;
+  out.pitch = pitch;
+  out.roll = roll;
+  return out;
+}
+
+/**
+ * 車両の地面に沿った描画姿勢
+ * 車体の四隅（前後 ±全長/2・左右 ±幅/2）の地面の高さから、前後の差で縦の傾き、左右の差で横の傾きを求め、
+ * 四隅の平均の高さに置く。地面がねじれていて平面に乗り切らないときは、どの隅も地面に埋まらないだけ持ち上げる。
+ * 車両の物理（位置・衝突）は中心の接地高さのままで、描画だけを傾ける。坂道で水平の車体の上り側が地面に埋まるため。
+ * ジャンプ中（地面から離れている）は傾けず、そのままの高さで描く。
+ * @param groundAt 接地面の高さ (x, y) → z
+ * @param x 車両の中心 X
+ * @param y 車両の中心 Y
+ * @param angle 車両の向き [rad]（前方 = (cos, sin)）
+ * @param size 車体の表示サイズ [m]
+ * @param size.lengthMeters 全長
+ * @param size.widthMeters 幅
+ * @param z 車両の高さ（物理）
+ * @returns 描画姿勢
+ */
+export function computeVehicleGroundPose(
+  groundAt: (x: number, y: number) => number,
+  x: number,
+  y: number,
+  angle: number,
+  size: { lengthMeters: number; widthMeters: number },
+  z: number,
+): VehicleGroundPose {
+  const out: VehicleGroundPoseWithCenter = { y: 0, pitch: 0, roll: 0, centerY: 0 };
+  computeVehicleGroundPoseInto(groundAt, x, y, angle, size, z, out);
+  return { y: out.y, pitch: out.pitch, roll: out.roll };
 }
 
 /**
@@ -104,12 +156,15 @@ function computeVehiclePoseLift(
   cosR: number,
 ): number {
   let lift = 0;
-  for (const f of [-1, -0.5, 0, 0.5, 1]) {
-    for (const r of [-1, 0, 1]) {
-      const lx = f * hl * cosP;
+  for (let fi = 0; fi < LIFT_F_STEPS.length; fi++) {
+    const f = LIFT_F_STEPS[fi];
+    const lx = f * hl * cosP;
+    const planeBase = avg + f * hl * sinP;
+    for (let ri = 0; ri < LIFT_R_STEPS.length; ri++) {
+      const r = LIFT_R_STEPS[ri];
       const lz = r * hw * cosR;
       const sample = f === 0 && r === 0 ? center : groundAt(x + fx * lx - fy * lz, y + fy * lx + fx * lz);
-      const planeZ = avg + f * hl * sinP - r * hw * sinR * cosP;
+      const planeZ = planeBase - r * hw * sinR * cosP;
       if (sample - planeZ > lift) lift = sample - planeZ;
     }
   }

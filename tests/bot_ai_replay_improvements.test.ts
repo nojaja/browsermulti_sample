@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import type { GameMode } from '../src/game-app/game/rules/GameRules';
 import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { BotPathfinder } from '../src/game-app/game/systems/BotPathfinder';
 import { InputAction } from '../src/game-app/input/InputManager';
@@ -132,6 +133,8 @@ describe('Bot AI リプレイ調査に基づく改善要件', () => {
 
   it('ミッション進行中の車両は 1.5s の停滞では即座に降車せず、11m 先の敵でもミッション走行を継続する', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
+    // ミッション走行の継続（§5.2 1.）の検証。スコア戦では正面の徒歩の相手に轢き殺し（§5.2 4.）が優先されるため、目的スタックを使わない Frag で確かめる
+    (world.rules.config as { mode: GameMode }).mode = 'frag';
     const bot = spawnTestPlayer(world, 'bot_1', 'Bot-1', C, C, true);
     const car = world.spawnVehicle('taxi', C, C, 0);
     bot.vehicleId = car.id;

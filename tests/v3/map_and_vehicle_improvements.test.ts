@@ -208,9 +208,9 @@ describe('マップ・車両・オーディオ改善仕様', () => {
       meshHeightAt: () => 0,
     };
     const ws = buildWalkSurfaceIndex([geom.layer1RoadVertices], flatTerrain, geom.viaductBarriers, geom.viaductPillars);
-    // スロープ中央 (x=60, zDeck≒5m) の側面外縁 (y≒103.6) は地上 (z=0) ではブロックされるが、スロープ上中央 (y=100, z=5) では通過できる
-    expect(ws.isViaductBlocked!(60, 103.6, 0, 0.4)).toBe(true);
-    expect(ws.isViaductBlocked!(60, 100.0, 5.0, 0.4)).toBe(false);
+    // スカートのある区間 (x=55, zDeck≒4.5m。取付道路はトリム後の 20〜98 で 0→10m) の側面外縁 (y≒103.6) は地上 (z=0) ではブロックされるが、スロープ上中央 (y=100, z=4.5) では通過できる
+    expect(ws.isViaductBlocked!(55, 103.6, 0, 0.4)).toBe(true);
+    expect(ws.isViaductBlocked!(55, 100.0, 4.5, 0.4)).toBe(false);
   });
 
   it('車道: 1車線(R1_1L)は幅3.5m・1車線で、進行方向(forward/backward)を指定できる', () => {

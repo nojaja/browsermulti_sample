@@ -118,6 +118,7 @@ import {
   type PeerMessageChannel,
 } from '../net/RoomSignaling';
 import { buildMatchSeedMessage } from '../net/SeedSync';
+import { BotGoalDebugOverlay, formatBotGoalDebugLines } from '../ui/BotGoalDebugOverlay';
 import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { FpsGraphOverlay } from '../ui/FpsMonitor';
 import {
@@ -137,7 +138,7 @@ import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
-import { canUseFreeCamera, HIDDEN_MODE_PARAM, isHiddenModeEnabled } from './HiddenMode';
+import { canShowBotGoalDebug, canUseFreeCamera, HIDDEN_MODE_PARAM, isHiddenModeEnabled } from './HiddenMode';
 import { MatchAudioDirector } from './MatchAudioDirector';
 import { MatchHudUpdater } from './MatchHudUpdater';
 import { MapWaitLobbyError, MatchNetBridge } from './MatchNetBridge';
@@ -169,6 +170,8 @@ const QUALITY_MAX_DECALS: Record<string, number> = {
 };
 
 const HUD_HOTBAR_SELECTOR = '#hud-hotbar';
+/** 参照モードの Bot 目標表示（F4）の更新間隔 [秒]（replay_and_free_camera_spec §5.1） */
+const BOT_GOAL_OVERLAY_INTERVAL_SEC = 0.2;
 
 /**
  * アプリケーション全体の画面遷移・ゲームループ・P2P同期を統合管理
@@ -418,6 +421,10 @@ export class GameApp {
   private globalEventCleanups: Array<() => void> = [];
   private fpsOverlay: FpsGraphOverlay | null = null;
   private fpsKeyHandler: ((e: KeyboardEvent) => void) | null = null;
+  /** 参照モードの Bot 目標表示（隠しモード F4。replay_and_free_camera_spec §5） */
+  private botGoalOverlay: BotGoalDebugOverlay | null = null;
+  /** Bot 目標表示の次回更新までの秒数 */
+  private botGoalOverlayTimer = 0;
   private paused = false;
   private v3SceneReadyPromise: Promise<void> = Promise.resolve();
   private v4ChunkStreamer: V4ChunkSceneStreamer | null = null;
@@ -759,7 +766,7 @@ export class GameApp {
       if (this.handleMatchShortcutKey(e)) {
         return;
       }
-      if (this.handleFreeCameraKey(e)) {
+      if (this.handleHiddenModeKey(e)) {
         return;
       }
       if (this.isSpectator && this.world && !this.paused) {
@@ -2130,6 +2137,8 @@ export class GameApp {
       }
     };
     window.addEventListener('keydown', this.fpsKeyHandler);
+    this.botGoalOverlay = new BotGoalDebugOverlay(document.body);
+    this.botGoalOverlayTimer = 0;
     let lastTime = performance.now();
     let acc = 0;
     const fixedDt = 1 / 60;
@@ -2173,6 +2182,7 @@ export class GameApp {
       }
 
       const local = this.resolveFocusPlayer();
+      this.updateBotGoalOverlay(local, rawDt);
       if (local) {
         this.updateLocalPlayerPresentation(local, rawDt, lastSampledInput);
       }
@@ -3135,6 +3145,61 @@ export class GameApp {
       this.fpsOverlay.dispose();
       this.fpsOverlay = null;
     }
+    this.botGoalOverlay?.dispose();
+    this.botGoalOverlay = null;
+  }
+
+  /**
+   * 処理名: 隠しモードのキー処理
+   * 処理概要: フリーカメラ（P・移動キー）と Bot 目標表示（F4）のキーを順に処理する。
+   * @param e キーボードイベント
+   * @returns キーを消費した場合は true
+   */
+  private handleHiddenModeKey(e: KeyboardEvent): boolean {
+    return this.handleFreeCameraKey(e) || this.handleBotGoalDebugKey(e);
+  }
+
+  /**
+   * 処理名: Bot 目標表示のキー処理（隠しモード。replay_and_free_camera_spec §5.1）
+   * 処理概要: 参照モードの試合中に F4 で Bot 目標表示を切り替え、中央通知で状態を出す。
+   * @param e キーボードイベント
+   * @returns キーを消費した場合は true
+   */
+  private handleBotGoalDebugKey(e: KeyboardEvent): boolean {
+    if (e.code !== 'F4' || e.repeat || !this.matchInProgress || this.paused || !this.botGoalOverlay) return false;
+    if (!canShowBotGoalDebug({ hiddenMode: this.hiddenMode, isSpectator: this.isSpectator })) return false;
+    e.preventDefault();
+    const enabled = this.botGoalOverlay.toggle();
+    this.botGoalOverlayTimer = 0;
+    this.noticeStack.pushCenterNotice(`BOT GOALS: ${enabled ? 'ON' : 'OFF'}`, 'pickup', 1.5);
+    return true;
+  }
+
+  /**
+   * 処理名: Bot 目標表示の更新（replay_and_free_camera_spec §5）
+   * 処理概要: ON の間、表示中のプレイヤーが Bot ならその目標と目的スタックを 0.2 秒ごとに描き直し、Bot でなければ隠す。
+   * @param focus 表示中のプレイヤー
+   * @param dt 経過時間 [秒]
+   */
+  private updateBotGoalOverlay(focus: PlayerEntity | undefined, dt: number): void {
+    const overlay = this.botGoalOverlay;
+    const world = this.world;
+    if (!overlay?.isEnabled() || !world) return;
+    this.botGoalOverlayTimer -= dt;
+    if (this.botGoalOverlayTimer > 0) return;
+    this.botGoalOverlayTimer = BOT_GOAL_OVERLAY_INTERVAL_SEC;
+    if (!this.isSpectator || !focus?.isBot) {
+      overlay.render(null);
+      return;
+    }
+    overlay.render(
+      formatBotGoalDebugLines(
+        focus,
+        world.botAi.describeGoals(focus.id),
+        world.elapsedSec,
+        (id) => world.players.get(id)?.name ?? id,
+      ),
+    );
   }
 
   /**

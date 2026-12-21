@@ -256,7 +256,8 @@ describe('取付道路 (ramp) ・高架橋デザイン・壁高欄・橋脚', ()
     expect(rampMidZ).toBeCloseTo(VIADUCT_HEIGHT_OFFSET_METERS * 0.5, 0);
 
     // 壁高欄は地上/床上ではブロックされ、ジャンプ(z >= 10 + 0.9)で乗り越えられる
-    const barrier = geom.viaductBarriers.find((b) => Math.abs(b.zBottom - 10) < 1.0)!;
+    // 平らな高架部の壁高欄を選ぶ（取付道路の上端付近は口元で 10m に達するため、スロープ上の壁高欄を拾わない）
+    const barrier = geom.viaductBarriers.find((b) => Math.abs(b.zBottom - 10) < 0.2 && b.x0 > 160)!;
     const bx = (barrier.x0 + barrier.x1) * 0.5;
     const by = (barrier.y0 + barrier.y1) * 0.5;
     expect(walkIdx.isViaductBlocked?.(bx, by, 10.0, 0.4)).toBe(true);

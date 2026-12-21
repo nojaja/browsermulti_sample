@@ -29,6 +29,44 @@ export interface CombatantState {
   isTagTarget: boolean;
 }
 
+/** 手配度 Lv.1 の撃破ポイント倍率（game_rules_and_master_data §2.4） */
+const WANTED_KILL_MULTIPLIER_BASE = 1.5;
+/** 手配度 1 段ごとの撃破ポイント倍率の増分 */
+const WANTED_KILL_MULTIPLIER_STEP = 0.3;
+/** 撃破ポイント倍率の上限（手配度 Lv.6） */
+const WANTED_KILL_MULTIPLIER_MAX = 3.0;
+
+/**
+ * 被害者の手配度に応じた撃破ポイント倍率を返す（Lv.0 は等倍、Lv.1〜Lv.6 は 1.5〜3.0 倍）。
+ * @param wantedLevel 被害者の撃破時点の手配度
+ * @returns 倍率
+ */
+export function wantedKillMultiplier(wantedLevel: number): number {
+  if (!(wantedLevel >= 1)) return 1;
+  const lv = Math.floor(wantedLevel);
+  return Math.min(WANTED_KILL_MULTIPLIER_MAX, WANTED_KILL_MULTIPLIER_BASE + (lv - 1) * WANTED_KILL_MULTIPLIER_STEP);
+}
+
+/**
+ * 自滅（自分の攻撃・水没・自殺）による死亡か判定する。警察・NPC による死亡は自滅に含めない。
+ * @param killerId 攻撃者 ID（環境死等は null）
+ * @param victimId 被害者 ID
+ * @param detail キル詳細キー
+ * @returns 自滅なら true
+ */
+export function isSelfInflictedDeath(killerId: string | null, victimId: string, detail?: string): boolean {
+  return killerId === victimId || detail === 'water' || detail === 'suicide';
+}
+
+/**
+ * 所持ポイントの半分（切り捨て。0 以下は 0）を返す。
+ * @param score 所持ポイント
+ * @returns 半分のポイント
+ */
+function halfOfScore(score: number): number {
+  return score > 0 ? Math.floor(score / 2) : 0;
+}
+
 export interface KillFeedEntry {
   timeSec: number;
   message: string;
@@ -108,15 +146,23 @@ export class MatchRulesEngine {
   /**
    * キル記録処理。
    * 被害者のデス数を加算し、自爆・警察キルか戦闘員キルかに応じてスコアとキルフィードを更新する。
-   * 戦闘員間キルでは被害者の現在スコアの半分（切り捨て、0以下は0）を攻撃者へ移譲する。
+   * 戦闘員間キルでは被害者は現在スコアの半分（切り捨て、0以下は0）を失い、攻撃者は半分 × 被害者の手配度倍率（切り捨て）を得る。
+   * 自滅（自分の攻撃・水没・自殺）では誰にも入らず、被害者の所持ポイントが半分になる。
    * 全キルイベントの集計と勝敗判定を一元管理するため。
    * @param killerId 攻撃者ID（環境死等の場合は null）
    * @param victimId 被害者ID
    * @param cause キル要因
    * @param detail キル詳細キー
-   * @returns 攻撃者へ移譲された報酬スコア（移譲なしの場合は 0）
+   * @param victimWantedLevel 被害者の撃破時点の手配度（省略時 0）
+   * @returns 攻撃者が得た報酬スコア（なしの場合は 0）
    */
-  recordKill(killerId: string | null, victimId: string, cause: KillCause, detail?: string): number {
+  recordKill(
+    killerId: string | null,
+    victimId: string,
+    cause: KillCause,
+    detail?: string,
+    victimWantedLevel = 0,
+  ): number {
     if (this.finished) return 0;
     const victim = this.combatants.find((c) => c.id === victimId);
     if (!victim) return 0;
@@ -129,12 +175,12 @@ export class MatchRulesEngine {
 
     const killer = this.combatants.find((c) => c.id === killerId);
     if (!killer) return 0;
-    return this.handleCombatantKill(killer, victim, cause, detail);
+    return this.handleCombatantKill(killer, victim, cause, detail, victimWantedLevel);
   }
 
   /**
    * 自爆・環境死・警察キル処理。
-   * 被害者のキル数減算とキルフィード記録、必要に応じたタグターゲット移譲を行う。
+   * 被害者のキル数減算、自滅時の所持ポイント半減、キルフィード記録、必要に応じたタグターゲット移譲を行う。
    * キル記録処理の分岐を分離して認知的複雑度を抑制するため切り出している。
    * @param killerId 攻撃者のID（環境死等の場合は null）
    * @param victim 被害者の戦闘員状態
@@ -148,6 +194,7 @@ export class MatchRulesEngine {
     detail?: string,
   ): void {
     victim.kills -= 1;
+    if (isSelfInflictedDeath(killerId, victim.id, detail)) victim.score -= halfOfScore(victim.score);
     const combatantName = killerId ? (this.combatants.find((c) => c.id === killerId)?.name ?? null) : null;
     const isCopKill =
       cause === KillCause.SUICIDE_OR_COP && killerId !== victim.id && detail !== 'water' && detail !== 'suicide';
@@ -171,26 +218,29 @@ export class MatchRulesEngine {
 
   /**
    * 戦闘員間キル処理。
-   * キル数・キルマトリクス更新、被害者スコアの半分を攻撃者へ移譲、フィード通知、タグターゲット移譲、勝利判定を行う。
+   * キル数・キルマトリクス更新、被害者スコアの半分を没収し手配度倍率を掛けて攻撃者へ加算、フィード通知、タグターゲット移譲、勝利判定を行う。
    * 通常キル時の集計処理を集約し、recordKill の見通しを良くするため切り出している。
    * @param killer 撃破した戦闘員状態
    * @param victim 撃破された戦闘員状態
    * @param cause キル要因
    * @param detail キル詳細キー
-   * @returns 被害者から攻撃者へ移譲した報酬スコア
+   * @param victimWantedLevel 被害者の撃破時点の手配度
+   * @returns 攻撃者が得た報酬スコア
    */
   private handleCombatantKill(
     killer: CombatantState,
     victim: CombatantState,
     cause: KillCause,
-    detail?: string,
+    detail: string | undefined,
+    victimWantedLevel: number,
   ): number {
     killer.kills += 1;
     if (!this.killsMatrix[killer.id]) this.killsMatrix[killer.id] = {};
     this.killsMatrix[killer.id][victim.id] = (this.killsMatrix[killer.id][victim.id] ?? 0) + 1;
-    const stolenPoints = victim.score > 0 ? Math.floor(victim.score / 2) : 0;
+    const stolenPoints = halfOfScore(victim.score);
+    const rewardPoints = Math.floor(stolenPoints * wantedKillMultiplier(victimWantedLevel));
     victim.score -= stolenPoints;
-    killer.score += stolenPoints;
+    killer.score += rewardPoints;
 
     this.pushFeed(
       formatKillMessage({
@@ -208,7 +258,7 @@ export class MatchRulesEngine {
     }
 
     this.checkTargetWin(killer);
-    return stolenPoints;
+    return rewardPoints;
   }
 
   /**

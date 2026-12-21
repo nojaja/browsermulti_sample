@@ -64,6 +64,28 @@ export function crossRoads(signal: boolean): { nodes: MapNode[]; edges: MapEdge[
   };
 }
 
+/** 格子道路の原点（最も北西の交差点の座標） */
+export const GRID_ORIGIN = 100;
+/** 格子道路の交差点間隔 [m] */
+export const GRID_SPACING = 120;
+
+/**
+ * 4×4 交差点の格子道路（原点 GRID_ORIGIN、間隔 GRID_SPACING、R2_4L・交差点 n{i}_{j} は (原点 + i×間隔, 原点 + j×間隔)）
+ * @returns ノード・エッジ・配置物
+ */
+export function gridRoads(): { nodes: MapNode[]; edges: MapEdge[]; objects: MapObjectPlacement[] } {
+  const nodes: MapNode[] = [];
+  const edges: MapEdge[] = [];
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      nodes.push(gnode(`n${i}_${j}`, GRID_ORIGIN + i * GRID_SPACING, GRID_ORIGIN + j * GRID_SPACING));
+      if (i < 3) edges.push(gedge(`h${i}_${j}`, `n${i}_${j}`, `n${i + 1}_${j}`));
+      if (j < 3) edges.push(gedge(`v${i}_${j}`, `n${i}_${j}`, `n${i}_${j + 1}`));
+    }
+  }
+  return { nodes, edges, objects: [] };
+}
+
 /**
  * 軽量なテストプロジェクトを土台に、道路グラフ・地形だけを差し替えたワールド（平坦・建物なし・交通と歩行者の自動生成なし）
  * @param graph - ノード・エッジ・配置物

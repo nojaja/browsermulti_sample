@@ -302,17 +302,19 @@ export class PedestrianSpatialDodge {
   ): number {
     if (goalDist < 0.5) return baseAngle;
 
-    const closestVeh = this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId);
+    const cosA = Math.cos(baseAngle);
+    const sinA = Math.sin(baseAngle);
+    const closestVeh = this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId, cosA, sinA);
     if (closestVeh) {
       return this.computeVehicleDodgeAngle(ped, closestVeh, baseAngle);
     }
 
-    const buildingAngle = this.resolveBuildingDodgeAngle(ped, baseAngle, goalDist);
+    const buildingAngle = this.resolveBuildingDodgeAngle(ped, baseAngle, goalDist, cosA, sinA);
     if (buildingAngle !== null) {
       return buildingAngle;
     }
 
-    const blockingActorFound = this.findNearestBlockingActor(ped, baseAngle, goalDist, excludeActorId);
+    const blockingActorFound = this.findNearestBlockingActor(ped, baseAngle, goalDist, excludeActorId, cosA, sinA);
     if (!blockingActorFound) return baseAngle;
 
     return this.resolveActorDodgeAngle(ped, baseAngle, this.bestActorDist, this.bestActorRelAngle);
@@ -323,16 +325,19 @@ export class PedestrianSpatialDodge {
    * @param ped 歩行NPC
    * @param baseAngle 目標方向角
    * @param goalDist 目標までの距離
+   * @param cosA 事前計算済みの余弦（省略可）
+   * @param sinA 事前計算済みの正弦（省略可）
    * @returns 回避角度（前方開放時は null）
    */
-  private resolveBuildingDodgeAngle(ped: NpcPedestrian, baseAngle: number, goalDist: number): number | null {
+  private resolveBuildingDodgeAngle(
+    ped: NpcPedestrian,
+    baseAngle: number,
+    goalDist: number,
+    cosA = Math.cos(baseAngle),
+    sinA = Math.sin(baseAngle),
+  ): number | null {
     const checkDist = Math.min(goalDist, 1.35);
-    const frontBlocked = this.world.isPointBlocked(
-      ped.x + Math.cos(baseAngle) * checkDist,
-      ped.y + Math.sin(baseAngle) * checkDist,
-      0.55,
-      ped.z,
-    );
+    const frontBlocked = this.world.isPointBlocked(ped.x + cosA * checkDist, ped.y + sinA * checkDist, 0.55, ped.z);
     if (!frontBlocked) return null;
 
     const pref: 1 | -1 = (ped.avoidTimer ?? 0) > 0 && ped.avoidSide ? ped.avoidSide : 1;
@@ -385,6 +390,8 @@ export class PedestrianSpatialDodge {
    * @param baseAngle 目標方向角
    * @param goalDist 目標までの距離
    * @param excludeVehicleId 除外する車両ID
+   * @param cosA 事前計算済みの余弦（省略可）
+   * @param sinA 事前計算済みの正弦（省略可）
    * @returns 最寄りの遮蔽車両（なければ null）
    */
   private findNearestBlockingVehicle(
@@ -392,6 +399,8 @@ export class PedestrianSpatialDodge {
     baseAngle: number,
     goalDist: number,
     excludeVehicleId?: string | null,
+    cosA = Math.cos(baseAngle),
+    sinA = Math.sin(baseAngle),
   ): VehicleActor | null {
     const nearby = this.vehicleCandidatesAt(ped.x, ped.y);
     if (nearby.length === 0) return null;
@@ -399,8 +408,8 @@ export class PedestrianSpatialDodge {
     let closestVeh: VehicleActor | null = null;
     const maxDist = Math.min(goalDist, 3.2);
     let closestDistSq = maxDist * maxDist;
-    const lookX = ped.x + Math.cos(baseAngle) * 1.4;
-    const lookY = ped.y + Math.sin(baseAngle) * 1.4;
+    const lookX = ped.x + cosA * 1.4;
+    const lookY = ped.y + sinA * 1.4;
 
     for (const veh of nearby) {
       if (veh.id === excludeVehicleId) continue;
@@ -499,6 +508,8 @@ export class PedestrianSpatialDodge {
    * @param baseAngle 目標方向角
    * @param goalDist 目標までの距離
    * @param excludeActorId 除外するアクターID
+   * @param cosA 事前計算済みの余弦（省略可）
+   * @param sinA 事前計算済みの正弦（省略可）
    * @returns 遮蔽アクターが見つかった場合は true（結果は bestActorDist/bestActorRelAngle に格納）
    */
   private findNearestBlockingActor(
@@ -506,15 +517,16 @@ export class PedestrianSpatialDodge {
     baseAngle: number,
     goalDist: number,
     excludeActorId?: string | null,
+    cosA = Math.cos(baseAngle),
+    sinA = Math.sin(baseAngle),
   ): boolean {
+    if (this.actorGrid.size === 0) return false;
     const maxDist = Math.min(goalDist + 0.6, 2.8);
     this.bestActorDist = maxDist;
     this.bestActorDistSq = maxDist * maxDist;
     this.bestActorRelAngle = 0;
     this.bestActorFound = false;
 
-    const cosA = Math.cos(baseAngle);
-    const sinA = Math.sin(baseAngle);
     const gx0 = Math.floor((ped.x - maxDist) * INV_ACTOR_GRID_CELL);
     const gx1 = Math.floor((ped.x + maxDist) * INV_ACTOR_GRID_CELL);
     const gy0 = Math.floor((ped.y - maxDist) * INV_ACTOR_GRID_CELL);

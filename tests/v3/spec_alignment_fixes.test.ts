@@ -631,8 +631,8 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
     const rampPillars = roadMesh.viaductPillars.filter((p) => p.x < 105);
     expect(rampPillars.length).toBeGreaterThan(0);
     for (const p of rampPillars) {
-      // n1(10)->n2(110) で z が 0->10m へ線形上昇するスロープ上の期待天端高さ = ((p.x - 10) / 100) * 10 - 0.85
-      const expectedTop = ((p.x - 10) / 100) * 10 - 0.85;
+      // 取付道路はトリム後の区間（n1 = 10 〜 n2 の口元 = 108。度数 2 の継ぎ目で 2m トリム）で z が 0->10m へ線形上昇する（road_geometry_and_junction §9.1）
+      const expectedTop = ((p.x - 10) / 98) * 10 - 0.85;
       expect(p.zTop).toBeGreaterThanOrEqual(4.0);
       expect(Math.abs(p.zTop - expectedTop)).toBeLessThan(0.15);
     }

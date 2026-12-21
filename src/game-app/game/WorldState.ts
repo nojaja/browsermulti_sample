@@ -271,6 +271,13 @@ export class WorldState implements IWorldState {
        */
       isPointBlocked: (x, y, radius, refZ) => this.isPointBlocked(x, y, radius, refZ),
       /**
+       * 全プレイヤーの視界外か判定する（タクシーの乗車地点を歩行者のスポーン規則で選ぶため）。
+       * @param x X座標
+       * @param y Y座標
+       * @returns 視界外なら true
+       */
+      isOutsideAllPlayersVisibility: (x, y) => this.isOutsideAllPlayersVisibility(x, y),
+      /**
        * 指定プレイヤーへミッション報酬ポイントを付与する。
        * @param playerId プレイヤーID
        * @param points 付与ポイント

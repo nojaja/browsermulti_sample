@@ -548,6 +548,14 @@ export class PlayerActor extends CharacterActor implements CombatantState {
 
   botTargetId?: string | null;
   botTargetTimer?: number;
+  /** 最後に自分を倒した他プレイヤーの ID（Bot の「復讐」行動に使う。game_rules_and_master_data §5.2） */
+  lastKilledBy?: string | null;
+  /** 目的地ミッションで届けて配達が成立した車両の ID（Bot はこれらに再び乗らない。game_rules_and_master_data §5.2 5.） */
+  deliveredVehicleIds?: Set<string>;
+  /** 他プレイヤーから攻撃された回数（攻撃されるたびに 1 増える。Bot の反撃・逃走の検知に使う。game_rules_and_master_data §5.2 4.） */
+  attackedSeq?: number;
+  /** 最後に自分を攻撃した他プレイヤーの ID */
+  lastAttackedBy?: string | null;
   botVehiclePhase?: 'ram' | 'exit_attack';
   botVehicleDecisionTimer?: number;
 

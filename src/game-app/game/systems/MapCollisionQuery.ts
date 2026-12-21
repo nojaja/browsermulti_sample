@@ -897,30 +897,41 @@ export class MapCollisionQuery {
   }
 
   /**
-   * サンプル座標の進入可否判定。
-   * 指定されたサンプル座標1点が建物または段差によって進入不可かを判定する。
-   * isPointBlocked のループ内分岐を分離して複雑度を下げるため切り出している。
-   * @param sx サンプル点のX座標
-   * @param sy サンプル点のY座標
+   * 四隅のうち同じタイルで共有できる判定をまとめる。坂の高さだけは各点で調べる。
    * @param wx 基準中心のX座標
    * @param wy 基準中心のY座標
    * @param radius 衝突半径
    * @param currentZ 現在の高さ（省略時は建物判定のみ）
    * @returns 進入不可の場合は true
    */
-  private isSamplePointBlocked(
-    sx: number,
-    sy: number,
-    wx: number,
-    wy: number,
-    radius: number,
-    currentZ?: number,
-  ): boolean {
-    const tx = Math.floor(sx / this.map.tileSize);
-    const ty = Math.floor(sy / this.map.tileSize);
-    const single = this.checkSingleTileBlocked(tx, ty, wx, wy, radius, currentZ);
-    if (single !== null) return single;
-    return currentZ !== undefined && this.getGroundElevationAt(sx, sy) > currentZ + 0.65;
+  private areCornersBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
+    // 境界付近の丸めを従来のサンプル点判定と揃えるため、逆数乗算ではなく除算する。
+    const ts = this.map.tileSize;
+    const x0 = Math.floor((wx - radius) / ts);
+    const x1 = Math.floor((wx + radius) / ts);
+    const y0 = Math.floor((wy - radius) / ts);
+    const y1 = Math.floor((wy + radius) / ts);
+    const topLeft = this.checkSingleTileBlocked(x0, y0, wx, wy, radius, currentZ);
+    if (this.isCornerBlocked(topLeft, wx - radius, wy - radius, currentZ)) return true;
+    const topRight = x0 === x1 ? topLeft : this.checkSingleTileBlocked(x1, y0, wx, wy, radius, currentZ);
+    if (this.isCornerBlocked(topRight, wx + radius, wy - radius, currentZ)) return true;
+    const bottomLeft = y0 === y1 ? topLeft : this.checkSingleTileBlocked(x0, y1, wx, wy, radius, currentZ);
+    if (this.isCornerBlocked(bottomLeft, wx - radius, wy + radius, currentZ)) return true;
+    const bottomRight =
+      y0 === y1 ? topRight : x0 === x1 ? bottomLeft : this.checkSingleTileBlocked(x1, y1, wx, wy, radius, currentZ);
+    return this.isCornerBlocked(bottomRight, wx + radius, wy + radius, currentZ);
+  }
+
+  /**
+   * タイル判定が未確定の坂に限り、頂点の高さを照合する。
+   * @param blocked タイルの遮蔽判定（坂は null）
+   * @param x 頂点のX座標
+   * @param y 頂点のY座標
+   * @param currentZ 現在の高さ
+   * @returns 頂点が遮蔽される場合は true
+   */
+  private isCornerBlocked(blocked: boolean | null, x: number, y: number, currentZ?: number): boolean {
+    return blocked ?? (currentZ !== undefined && this.getGroundElevationAt(x, y) > currentZ + 0.65);
   }
 
   /**
@@ -994,13 +1005,14 @@ export class MapCollisionQuery {
     if (sameTile) {
       const single = this.checkSingleTileBlocked(tx0, ty0, wx, wy, radius, currentZ);
       if (single !== null) return single;
+      return (
+        this.isCornerBlocked(null, wx - radius, wy - radius, currentZ) ||
+        this.isCornerBlocked(null, wx + radius, wy - radius, currentZ) ||
+        this.isCornerBlocked(null, wx - radius, wy + radius, currentZ) ||
+        this.isCornerBlocked(null, wx + radius, wy + radius, currentZ)
+      );
     }
-    return (
-      this.isSamplePointBlocked(wx - radius, wy - radius, wx, wy, radius, currentZ) ||
-      this.isSamplePointBlocked(wx + radius, wy - radius, wx, wy, radius, currentZ) ||
-      this.isSamplePointBlocked(wx - radius, wy + radius, wx, wy, radius, currentZ) ||
-      this.isSamplePointBlocked(wx + radius, wy + radius, wx, wy, radius, currentZ)
-    );
+    return this.areCornersBlocked(wx, wy, radius, currentZ);
   }
 
   /**
