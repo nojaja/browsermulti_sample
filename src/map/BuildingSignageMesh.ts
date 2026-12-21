@@ -184,7 +184,7 @@ export function getBuildingSignageMaterial(): THREE.MeshBasicMaterial {
     shader.uniforms.uSignageNight = signageUniforms.uSignageNight;
     shader.fragmentShader = `uniform float uSignageNight;\n${shader.fragmentShader}`.replace(
       '#include <dithering_fragment>',
-      'gl_FragColor.rgb *= mix(0.84, 1.38, uSignageNight);\n#include <dithering_fragment>',
+      'gl_FragColor.rgb *= mix(0.84, 0.96, uSignageNight);\n#include <dithering_fragment>',
     );
   });
   return sharedMaterial;

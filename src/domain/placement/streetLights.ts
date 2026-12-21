@@ -55,14 +55,14 @@ export const STREET_LIGHT_LUMINAIRE_THICKNESS = 0.15;
 /** 地図の配置物の街灯からこの距離以内には置かない [m] */
 export const STREET_LIGHT_LAMP_CLEARANCE = 10;
 /** 路面の光だまりの半径（柱の高さに対する割合）・色・浮かせる高さ */
-export const STREET_LIGHT_POOL_RADIUS_RATIO = 1.25;
-export const STREET_LIGHT_POOL_RGB: readonly [number, number, number] = [0.44, 0.42, 0.36];
-export const STREET_LIGHT_POOL_AMBER_RGB: readonly [number, number, number] = [0.48, 0.34, 0.2];
-export const STREET_LIGHT_POOL_LED_RGB: readonly [number, number, number] = [0.36, 0.42, 0.48];
+export const STREET_LIGHT_POOL_RADIUS_RATIO = 1.75;
+export const STREET_LIGHT_POOL_RGB: readonly [number, number, number] = [0.28, 0.27, 0.24];
+export const STREET_LIGHT_POOL_AMBER_RGB: readonly [number, number, number] = [0.3, 0.22, 0.14];
+export const STREET_LIGHT_POOL_LED_RGB: readonly [number, number, number] = [0.25, 0.3, 0.36];
 const STREET_LIGHT_POOL_LIFT = 0.07;
 /** 灯具の上面の発光面の色 */
-const STREET_LIGHT_FACE_RGB: readonly [number, number, number] = [0.9, 0.84, 0.72];
-const STREET_LIGHT_FACE_LED_RGB: readonly [number, number, number] = [0.84, 0.9, 0.98];
+const STREET_LIGHT_FACE_RGB: readonly [number, number, number] = [0.78, 0.72, 0.6];
+const STREET_LIGHT_FACE_LED_RGB: readonly [number, number, number] = [0.74, 0.8, 0.88];
 
 /**
  * 文字列（エッジID）から決定論的に 0〜1 のハッシュ値を返す

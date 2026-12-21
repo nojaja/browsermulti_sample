@@ -169,7 +169,7 @@ if(vFacade.z > 0.5){
     glass=mix(glass,vec3(0.13,0.17,0.19),hall*stair);
     glass=mix(glass,vec3(0.018,0.037,0.05),hall*structure);
     float interior=(0.12+0.63*lamp)*(1.0-stair)+0.32*rail;
-    totalEmissiveRadiance += vec3(1.0,0.53,0.17)*facadeMask*hall*(1.0-structure)*interior;
+    totalEmissiveRadiance += vec3(1.0,0.53,0.17)*facadeMask*hall*(1.0-structure)*interior*mix(1.0,0.72,uWindowGlow);
   }
   float lit = step(station ? 0.85 : 0.92,variation);
   float strip = 1.0-smoothstep(0.05,0.18,abs(panel.y-0.68));
@@ -184,7 +184,7 @@ if(vFacade.z > 0.5){
     float light = (0.11+0.34*variation+ceiling*0.97)*(1.0-shelf*door*(0.27+0.68*stock))*(0.25+0.75*divider);
     float jamb = smoothstep(0.016,0.06,abs(panel.x-0.5));
     facadeMask *= mix(jamb,1.0,door);
-    totalEmissiveRadiance += mix(vec3(1.0,0.34,0.046),vec3(1.0,0.62,0.21),tint)*light*facadeMask;
+    totalEmissiveRadiance += mix(vec3(1.0,0.34,0.046),vec3(1.0,0.62,0.21),tint)*light*facadeMask*mix(1.0,0.70,uWindowGlow);
     glass *= 0.38;
     frame *= 0.23;
   }

@@ -249,7 +249,7 @@ function sidewalkTileChunk(): string {
     'float swTileHash = fract(sin(dot(swId, vec2(127.1, 311.7))) * 43758.5453);',
     'float swTileTone = 0.91 + 0.14 * swTileHash;',
     'vec3 swTileTint = mix(vec3(0.98, 0.97, 0.96), vec3(1.04, 1.01, 0.96), fract(swTileHash * 7.13));',
-    'diffuseColor.rgb *= vec3(1.07, 1.03, 0.96) * swTileTint * swTileTone * mix(0.76, 1.0, swJoint) * mix(0.84, 1.0, swMacroJoint);',
+    'diffuseColor.rgb *= vec3(1.07, 1.03, 0.96) * mix(vec3(1.0), vec3(1.16, 1.12, 1.06), uRoadWetness) * swTileTint * swTileTone * mix(mix(0.76, 0.85, uRoadWetness), 1.0, swJoint) * mix(mix(0.84, 0.90, uRoadWetness), 1.0, swMacroJoint);',
     'float curbInnerLine = 1.0 - smoothstep(0.0, 0.018, abs(vCurbEdge - 0.875));',
     'diffuseColor.rgb *= 1.0 - 0.24 * curbInnerLine;',
     'float curb = smoothstep(0.875, 0.905, vCurbEdge);',
@@ -260,7 +260,7 @@ function sidewalkTileChunk(): string {
     'float drainSlot = step(0.82, fract((vRoadUv.x + vRoadUv.y) / 5.2));',
     'float drainBars = 0.38 + 0.62 * step(0.45, fract((vRoadUv.x + vRoadUv.y) * 11.0));',
     'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.16, 0.18) * drainBars, drainBand * drainSlot * 0.85);',
-    'diffuseColor.rgb *= 1.0 - 0.46 * smoothstep(0.955, 1.0, vCurbEdge);',
+    'diffuseColor.rgb *= 1.0 - mix(0.46, 0.28, uRoadWetness) * smoothstep(0.955, 1.0, vCurbEdge);',
   ].join('\n');
 }
 
@@ -271,14 +271,16 @@ function sidewalkTileChunk(): string {
  */
 function colorChunk(o: RoadDetailOptions): string {
   const lines: string[] = [];
-  const grainGain = o.asphalt ? '0.42' : '0.30';
   const patchTone = o.asphalt ? 'vec3(0.74, 0.78, 0.88)' : 'vec3(0.79, 0.83, 0.94)';
   const stainGain = o.asphalt ? '0.24' : '0.17';
   if (o.grain || o.sparkle) {
     lines.push(`float roadGrain = texture2D(uRoadDetail, vRoadUv * ${(1 / GRAIN_PERIOD_METERS).toFixed(6)}).r;`);
   }
   if (o.grain) {
-    lines.push(`diffuseColor.rgb *= 1.0 + (roadGrain - 0.5) * ${grainGain};`);
+    lines.push(
+      `float roadGrainGain = ${o.asphalt ? 'mix(0.42, 0.22, uRoadWetness)' : '0.30'};`,
+      'diffuseColor.rgb *= 1.0 + (roadGrain - 0.5) * roadGrainGain;',
+    );
   }
   if (o.mottle) {
     lines.push(
@@ -304,20 +306,23 @@ function emissiveChunk(o: RoadDetailOptions): string {
   const lines: string[] = [];
   if (o.mottle) {
     lines.push(
-      '// ROAD_WETNESS: 天気を変えない乾いた夜路面を保ちつつ、ごく控えめな都市の反射感のみ残す',
+      '// ROAD_WETNESS: 天気を変えない乾いた夜路面を保ちつつ、黒つぶれを防いで補修パッチ・走行帯を視認可能にする',
       'if (uRoadWetness > 0.001) {',
       '  float wetMask = smoothstep(0.66, 0.92, max(roadMottle.g, roadMottle.b));',
       '  vec3 wetView = normalize(cameraPosition - vec3(vRoadUv.x, 0.0, vRoadUv.y));',
       '  float wetFresnel = pow(max(0.0, 1.0 - abs(wetView.y)), 2.6);',
       '  totalEmissiveRadiance += vec3(0.004, 0.005, 0.009) * (uRoadWetness * wetMask * (0.25 + 0.75 * wetFresnel));',
+      o.asphalt
+        ? '  totalEmissiveRadiance += diffuseColor.rgb * (0.20 * uRoadWetness) + vec3(0.0032, 0.0038, 0.0056) * uRoadWetness;'
+        : '  totalEmissiveRadiance += diffuseColor.rgb * (0.10 * uRoadWetness) + vec3(0.004, 0.0048, 0.0068) * uRoadWetness;',
       '}',
     );
   }
   if (o.sparkle) {
     lines.push(
-      '// ROAD_SPARKLE: 粒の値から作る擬似乱数が上位 0.4% の画素を、カメラの位置に応じて弱く光らせる（骨材の反射）',
+      '// ROAD_SPARKLE: 昼の骨材反射のみに限定し、夜間の白い粒ノイズを抑える',
       'float roadGlint = step(0.996, fract(roadGrain * 97.0 + dot(cameraPosition.xz, vec2(0.05, 0.03))));',
-      'totalEmissiveRadiance += vec3(0.08) * roadGlint;',
+      'totalEmissiveRadiance += vec3(0.08) * roadGlint * (1.0 - clamp(uRoadWetness, 0.0, 1.0));',
     );
   }
   return lines.join('\n');

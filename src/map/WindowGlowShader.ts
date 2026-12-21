@@ -53,8 +53,8 @@ ${WINDOW_LIT_GLSL}
   vec3 winTemp = winVar < 0.56
     ? vec3(1.0, 0.74, 0.42)
     : (winVar < 0.86 ? vec3(0.92, 0.88, 0.78) : vec3(0.68, 0.84, 1.0));
-  float winDim = mix(0.32, 0.88, fract(winHash * 9.73));
-  totalEmissiveRadiance += winTemp * (${WINDOW_GLOW_INTENSITY.toFixed(3)} * uWindowGlow * winMask * windowLit * winDim);
+  float winDim = mix(0.22, 0.68, fract(winHash * 9.73));
+  totalEmissiveRadiance += winTemp * (${(WINDOW_GLOW_INTENSITY * 0.56).toFixed(3)} * uWindowGlow * winMask * windowLit * winDim);
 }
 #endif`;
 

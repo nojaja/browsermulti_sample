@@ -10,6 +10,7 @@ import {
   AC_UNIT_GAP,
   AC_UNIT_W,
   BILLBOARD_THICKNESS,
+  insideDistance,
   type RooftopItem,
   type RooftopItemKind,
   type RooftopPlan,
@@ -40,11 +41,11 @@ export interface RoofTriangles {
   colors: number[];
 }
 
-/** 1 はファン、2 は筐体、3 は配管。範囲は三角形単位。 */
+/** 1 はファン、2 は筐体、3 は配管、7 は塔屋、8 はキュービクル/水槽、9 は屋上緑化、10 はヘリポート、11 は太陽光セル、12 はパラペット笠木、13 は保守用歩行帯/点検マット、14 は排水ドレン。範囲は三角形単位。 */
 export interface RoofDetail {
   first: number;
   count: number;
-  kind: 1 | 2 | 3;
+  kind: 1 | 2 | 3 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 }
 
 /**
@@ -322,7 +323,7 @@ function jointStrips(ring: ReadonlyArray<Vec2>): Vec2[][] {
 function emitPenthouse(out: RoofTriangles, it: RooftopItem, plan: RooftopPlan): void {
   const b = itemBox(it, it.z, it.z + it.h);
   box(out, b, lin(it.colorHex ?? plan.wallColorHex), surfaceColor(plan));
-  markDetail(out, 10, 2);
+  markDetail(out, 10, 7);
   if (!it.ventBank) return;
   const z = it.z + it.h + 1.25;
   box(out, itemBox({ ...it, w: 7.8, d: 2.8 }, it.z + it.h, z), lin(COLORS.towerBody));
@@ -341,6 +342,7 @@ function emitPenthouse(out: RoofTriangles, it: RooftopItem, plan: RooftopPlan): 
 function emitHelipad(out: RoofTriangles, it: RooftopItem): void {
   const b = itemBox(it, it.z, it.z);
   flat(out, rectPoly(b.x0, b.y0, b.x1, b.y1), it.z + HELIPAD_DECK_LIFT, lin(HELIPAD_COLORS.deck));
+  markDetail(out, 2, 10);
   const mark = lin(HELIPAD_COLORS.mark);
   for (const q of helipadRingQuads(it.x, it.y, it.w)) flat(out, q, it.z + HELIPAD_RING_LIFT, mark);
   for (const p of helipadLetterPolygons(it.mark ?? 'R', it.x, it.y, it.w))
@@ -381,6 +383,7 @@ function emitMechYard(out: RoofTriangles, it: RooftopItem): void {
 function emitCubicle(out: RoofTriangles, it: RooftopItem): void {
   const top = it.z + it.h;
   box(out, itemBox(it, it.z, top), lin(COLORS.cubicle));
+  markDetail(out, 10, 8);
   const vent = lin(COLORS.vent);
   const alongX = it.w >= it.d;
   const half = (alongX ? it.w : it.d) / 2 - 0.2;
@@ -420,6 +423,7 @@ function emitWaterTank(out: RoofTriangles, it: RooftopItem): void {
   const top = it.z + it.h;
   box(out, itemBox(it, it.z, it.z + WATER_TANK_STAND, 0.1), lin(COLORS.steel));
   box(out, itemBox(it, it.z + WATER_TANK_STAND, top), lin(COLORS.tank));
+  markDetail(out, 10, 8);
   const x0 = it.x - it.w / 2;
   const y0 = it.y - it.d / 2;
   const seam = lin(COLORS.tankSeam);
@@ -520,6 +524,7 @@ function emitSolar(out: RoofTriangles, it: RooftopItem): void {
     for (let m = 0; m < (it.modules ?? 0); m++) {
       const mx = x0 + m * SOLAR_MODULE_W;
       tilted(out, [mx + 0.03, yn + 0.03, mx + SOLAR_MODULE_W - 0.03, ys - 0.03], low + rise + 0.01, low + 0.01, cell);
+      markDetail(out, 2, 11);
     }
   }
 }
@@ -533,6 +538,7 @@ function emitGreenRoof(out: RoofTriangles, it: RooftopItem): void {
   const b = itemBox(it, it.z, it.z);
   flat(out, rectPoly(b.x0, b.y0, b.x1, b.y1), it.z + 0.1, lin(COLORS.greenRim));
   flat(out, rectPoly(b.x0 + 0.15, b.y0 + 0.15, b.x1 - 0.15, b.y1 - 0.15), it.z + it.h, lin(COLORS.green));
+  markDetail(out, 2, 9);
 }
 
 /**
@@ -811,6 +817,7 @@ export function emitParapets(plan: RooftopPlan, out: RoofTriangles): void {
     for (let i = 0; i < outer.length; i++) {
       const j = (i + 1) % outer.length;
       flat(out, [outer[i], outer[j], inner[j], inner[i]], z1, cap);
+      markDetail(out, 2, 12);
     }
   }
 }
@@ -899,7 +906,11 @@ export function buildRooftopTriangles(
   if (parapets) emitRoofEdges(plans, out, shadows, limit);
   const { used, dropped, keptKinds, kept } = emitItemsWithinBudget(plans, limit, out, shadows, parapets);
   if (opts.renderDetails) {
-    if (parapets) emitRoofPipes(plans, kept, out, Math.floor(budget * 0.86));
+    if (parapets) {
+      const pipeLimit = Math.floor(budget * 0.86);
+      emitRoofPipes(plans, kept, out, pipeLimit);
+      emitRoofWalkways(plans, kept, out, pipeLimit);
+    }
     // 矩形の影は上下 4 面分の三角形と側面 8 三角形。背の高い設備を優先する。
     shadows.sort((a, b) => b.h - a.h);
     shadows.length = Math.min(shadows.length, Math.floor((budget - out.positions.length / 9) / 12));
@@ -1034,7 +1045,7 @@ function emitPipeStrips(strips: PipeStrip[], z: number, out: RoofTriangles, soli
     }
     // 安全確認済みの幅 48 cm に影まで収める。直交部では一方の天端を少し上げる。
     const alongX = r.x1 - r.x0 > r.y1 - r.y0;
-    flat(out, footprint, z + 0.04, lin(0x55525a));
+    flat(out, footprint, z + 0.04, lin(0x3a3e44));
     const duct = {
       x0: r.x0 + 0.045,
       y0: r.y0 + 0.045,
@@ -1045,6 +1056,123 @@ function emitPipeStrips(strips: PipeStrip[], z: number, out: RoofTriangles, soli
     };
     box(out, duct, lin(0x6f767d), lin(0xcbd0d0));
     markDetail(out, 10, 3);
+  }
+}
+
+/**
+ * 保守マットの候補矩形が他設備や屋上外周と干渉しないか判定する
+ * @param rect 候補矩形 [x0, y0, x1, y1]
+ * @param ring 屋上多角形
+ * @param items 屋上上の設備
+ * @param source 塔屋
+ * @param planZ 屋上の標高
+ * @returns 配置可能なら真
+ */
+function isWalkwayRectClear(
+  rect: [number, number, number, number],
+  ring: ReadonlyArray<Vec2>,
+  items: ReadonlyArray<RooftopItem>,
+  source: RooftopItem,
+  planZ: number,
+): boolean {
+  const [x0, y0, x1, y1] = rect;
+  if (!rectPoly(x0, y0, x1, y1).every((pt) => insideDistance(ring, pt) >= 0.4)) return false;
+  return items.every(
+    (it) =>
+      it === source ||
+      it.ring !== source.ring ||
+      it.z > planZ + 0.01 ||
+      x1 + 0.1 <= it.x - it.w / 2 ||
+      it.x + it.w / 2 + 0.1 <= x0 ||
+      y1 + 0.1 <= it.y - it.d / 2 ||
+      it.y + it.d / 2 + 0.1 <= y0,
+  );
+}
+
+/**
+ * 塔屋の 4 辺から干渉しない位置を選んで保守用防滑マットを 1 枚置く
+ * @param plan 屋上計画
+ * @param items 残っている設備
+ * @param out 出力先
+ * @param matColor マット色
+ * @returns 消費した三角形数（0 または 2）
+ */
+function emitPenthouseWalkwayMat(
+  plan: RooftopPlan,
+  items: ReadonlyArray<RooftopItem>,
+  out: RoofTriangles,
+  matColor: Rgb,
+): number {
+  const source = items.find((it) => it.kind === 'penthouse');
+  const ring = source ? plan.rings[source.ring] : undefined;
+  if (!source || !ring) return 0;
+  const { x, y, w, d } = source;
+  const candidates: Array<[number, number, number, number]> = [
+    [x - w * 0.45, y + d / 2 + 0.14, x + w * 0.45, y + d / 2 + 1.04],
+    [x - w * 0.45, y - d / 2 - 1.04, x + w * 0.45, y - d / 2 - 0.14],
+    [x + w / 2 + 0.14, y - d * 0.45, x + w / 2 + 1.04, y + d * 0.45],
+    [x - w / 2 - 1.04, y - d * 0.45, x - w / 2 - 0.14, y + d * 0.45],
+  ];
+  const hit = candidates.find((rect) => isWalkwayRectClear(rect, ring, items, source, plan.z));
+  if (!hit) return 0;
+  flat(out, rectPoly(hit[0], hit[1], hit[2], hit[3]), plan.z + 0.032, matColor);
+  markDetail(out, 2, 13);
+  return 2;
+}
+
+/**
+ * 屋上多角形の各隅内側に排水ドレンを追加する
+ * @param ring 屋上多角形
+ * @param z 屋上の標高
+ * @param out 出力先
+ * @param remaining 残り三角形数
+ * @param drainColor ドレン色
+ * @returns 消費した三角形数
+ */
+function emitCornerDrains(
+  ring: ReadonlyArray<Vec2>,
+  z: number,
+  out: RoofTriangles,
+  remaining: number,
+  drainColor: Rgb,
+): number {
+  if (ring.length < 4 || remaining < 2) return 0;
+  const cornerCount = Math.min(4, ring.length, Math.floor(remaining / 2));
+  for (let i = 0; i < cornerCount; i++) {
+    const [px, py] = ring[i];
+    const next = ring[(i + 1) % ring.length];
+    const prev = ring[(i + ring.length - 1) % ring.length];
+    const l1 = Math.hypot(next[0] - px, next[1] - py) || 1;
+    const l2 = Math.hypot(prev[0] - px, prev[1] - py) || 1;
+    const cx = px + ((next[0] - px) / l1 + (prev[0] - px) / l2) * 1.15;
+    const cy = py + ((next[1] - py) / l1 + (prev[1] - py) / l2) * 1.15;
+    flat(out, rectPoly(cx - 0.36, cy - 0.36, cx + 0.36, cy + 0.36), z + 0.028, drainColor);
+    markDetail(out, 2, 14);
+  }
+  return cornerCount * 2;
+}
+
+/**
+ * 予算に余力がある場合のみ、大型屋上の塔屋脇や空き隅へ保守用防滑マット・排水ドレンを追加する
+ * @param plans 屋上群
+ * @param kept 上限内に残った設備
+ * @param out 出力先
+ * @param limit 三角形上限
+ */
+function emitRoofWalkways(
+  plans: readonly RooftopPlan[],
+  kept: Set<RooftopItem>,
+  out: RoofTriangles,
+  limit: number,
+): void {
+  const matColor = lin(0x4b7d6b);
+  const drainColor = lin(0x3a3e42);
+  let remaining = limit - out.positions.length / 9;
+  for (const plan of plans) {
+    if (remaining < 2) return;
+    const items = plan.items.filter((it) => kept.has(it));
+    remaining -= emitPenthouseWalkwayMat(plan, items, out, matColor);
+    if (plan.rings[0]) remaining -= emitCornerDrains(plan.rings[0], plan.z, out, remaining, drainColor);
   }
 }
 

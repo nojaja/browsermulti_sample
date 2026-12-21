@@ -61,13 +61,14 @@ varying vec2 vLocal;
 varying float vOn;
 void main() {
   float e = length(vLocal);
-  float coreEdge = e * ${AVIATION_GLARE_SCALE.toFixed(1)};
+  float coreEdge = e * 6.0;
   float core = 1.0 - smoothstep(0.0, 1.0, coreEdge);
-  float outer = max(0.0, 1.0 - e);
-  float halo = 0.16 * outer * outer * outer;
-  float streak = 0.1 * outer * outer * (exp(-abs(vLocal.x) * 48.0) + exp(-abs(vLocal.y) * 48.0));
-  float glow = core * core * 0.9 + halo + streak;
-  gl_FragColor = vec4(uColor * glow * uIntensity * vOn, 1.0);
+  float outer = max(0.0, 1.0 - e * 1.35);
+  float halo = 0.11 * outer * outer * outer * outer;
+  float streak = 0.045 * outer * outer * outer * (exp(-abs(vLocal.x) * 72.0) + exp(-abs(vLocal.y) * 72.0));
+  float glow = core * core * 1.05 + halo + streak;
+  vec3 col = mix(uColor, vec3(1.0, 0.72, 0.62), core * core * 0.45);
+  gl_FragColor = vec4(col * glow * uIntensity * vOn, 1.0);
 }
 `;
 
