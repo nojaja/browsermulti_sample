@@ -25,7 +25,7 @@ function makePlayer(id: string, name: string, isBot = false): CombatantState {
 }
 
 describe('MatchRulesEngine (Frag / Points / Tag・1〜6人)', () => {
-  it('Points モード: 撃破手段に応じたポイントを加算し、規定値到達で即勝利判定する', () => {
+  it('Points モード: 他プレイヤー撃破で相手の点数の半分を奪い、規定値到達で即勝利判定する', () => {
     const config: MatchConfig = {
       mode: 'points',
       mapId: 'shibuya',
@@ -36,18 +36,52 @@ describe('MatchRulesEngine (Frag / Points / Tag・1〜6人)', () => {
     };
     const p1 = makePlayer('p1', 'Alice');
     const p2 = makePlayer('p2', 'Bob', true);
+    p1.score = 1000;
+    p2.score = 6000;
     const engine = new MatchRulesEngine(config, [p1, p2]);
 
-    engine.recordKill('p1', 'p2', KillCause.VEHICLE_RAM); // +1000
-    expect(p1.score).toBe(1000);
+    const reward1 = engine.recordKill('p1', 'p2', KillCause.VEHICLE_RAM); // p2: 6000 -> 3000, p1: 1000 -> 4000
+    expect(reward1).toBe(3000);
+    expect(p1.score).toBe(4000);
+    expect(p2.score).toBe(3000);
     expect(p1.kills).toBe(1);
     expect(engine.isFinished()).toBe(false);
 
-    engine.recordKill('p1', 'p2', KillCause.WEAPON); // +2000 -> 3000
-    engine.recordKill('p1', 'p2', KillCause.CAR_BOMB); // +3000 -> 6000 (>= 5000)
-    expect(p1.score).toBe(6000);
+    const reward2 = engine.recordKill('p1', 'p2', KillCause.WEAPON); // p2: 3000 -> 1500, p1: 4000 -> 5500 (>= 5000)
+    expect(reward2).toBe(1500);
+    expect(p1.score).toBe(5500);
+    expect(p2.score).toBe(1500);
     expect(engine.isFinished()).toBe(true);
     expect(engine.getWinner()?.id).toBe('p1');
+  });
+
+  it('他プレイヤー撃破時のスコア移譲: 奇数は切り捨て、0点以下は移動しない', () => {
+    const config: MatchConfig = {
+      mode: 'points',
+      mapId: 'shibuya',
+      targetValue: 0,
+      timeLimitSec: 300,
+      copsEnabled: false,
+      maxWantedLevel: 4,
+    };
+    const p1 = makePlayer('p1', 'Alice');
+    const p2 = makePlayer('p2', 'Bob', true);
+    p2.score = 101;
+    const engine = new MatchRulesEngine(config, [p1, p2]);
+
+    expect(engine.recordKill('p1', 'p2', KillCause.WEAPON)).toBe(50);
+    expect(p1.score).toBe(50);
+    expect(p2.score).toBe(51);
+
+    p2.score = 0;
+    expect(engine.recordKill('p1', 'p2', KillCause.CAR_BOMB)).toBe(0);
+    expect(p1.score).toBe(50);
+    expect(p2.score).toBe(0);
+
+    p2.score = -200;
+    expect(engine.recordKill('p1', 'p2', KillCause.VEHICLE_RAM)).toBe(0);
+    expect(p1.score).toBe(50);
+    expect(p2.score).toBe(-200);
   });
 
   it('Frag モード: 自滅・警察死はフラッグ -1 だがポイントは維持される', () => {

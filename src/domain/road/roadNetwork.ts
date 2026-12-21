@@ -3,6 +3,7 @@ import type { MapEdge, MapNode, RetainingWallDescriptor, TerrainCell } from '../
 import { evaluateTerrainElevation } from '../terrain/terrain';
 import { drapeTriangle } from '../terrain/terrainDrape';
 import { buildTerrainSurface, type TerrainSurface } from '../terrain/terrainSurface';
+import { busStopCurbStrips, busStopMarkingShape, overlapsBusStopDiamond, planEdgeBusStopSlots } from './busStops';
 import {
   densifyPolyline,
   offsetPolyline,
@@ -31,7 +32,6 @@ import {
   type ViaductCrossingRaise,
   viaductCrossingRaiseAt,
 } from './viaductHeight';
-
 import {
   emitRampSkirts,
   emitViaductCornerBarrier,
@@ -1138,7 +1138,9 @@ function emitElevatedOrRampStructures(
   groundRoads: GroundRoadRef[],
   sinks: Sinks,
 ): void {
+  const deckIndex = sinks.viaductDecks.length;
   emitViaductDeckAndBarriers(pts, halfWidth, zAt, sinks.viaductVerts, sinks.viaductBarriers, sinks.viaductDecks);
+  if (edge.kind === 'rail' && sinks.viaductDecks[deckIndex]) sinks.viaductDecks[deckIndex].rail = true;
   if (edge.elevationMode === 'viaduct') {
     emitViaductPillars(pts, zAt, groundAt, groundRoads, sinks.viaductVerts, sinks.viaductPillars);
     return;
@@ -1635,6 +1637,10 @@ function buildEdgeMarkings(
   if (edge.kind === 'rail' || edge.elevationMode !== 'ground') return;
   const length = polylineLength(pts);
   if (length < 1) return;
+  const sidewalkWidths: [number, number] = [
+    SIDEWALK_WIDTH_METERS[edge.sidewalkLeft],
+    SIDEWALK_WIDTH_METERS[edge.sidewalkRight],
+  ];
   const plan = planEdgeMarkings({
     edgeId: edge.id,
     profile: edge.roadProfile,
@@ -1642,9 +1648,26 @@ function buildEdgeMarkings(
     onewayDirection: edge.onewayDirection,
     medianStyle: edge.medianStyle,
     ground: true,
-    sidewalkWidths: [SIDEWALK_WIDTH_METERS[edge.sidewalkLeft], SIDEWALK_WIDTH_METERS[edge.sidewalkRight]],
+    sidewalkWidths,
     ends,
   });
+  const busStopSlots = planEdgeBusStopSlots(
+    edge.id,
+    edge.roadProfile,
+    length,
+    true,
+    edge.onewayDirection,
+    sidewalkWidths,
+    pts,
+  );
+  if (busStopSlots.length > 0) {
+    // 信号アリのひし形標示とバス停が重複する場合はバス停を優先してひし形を除外する
+    plan.shapes = plan.shapes.filter((s) => !overlapsBusStopDiamond(s, busStopSlots));
+    for (const slot of busStopSlots) {
+      plan.shapes.push(busStopMarkingShape(slot));
+      plan.strips.push(...busStopCurbStrips(slot));
+    }
+  }
   emitEdgeMarkings(plan, pts, (p) => projectCenterlineZ(pts, centerZs, p), undefined, out);
 }
 

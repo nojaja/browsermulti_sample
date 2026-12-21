@@ -79,7 +79,7 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 | **物理演算** | **Rapier2D（`@dimforge/rapier2d-compat`）** | シングルスレッド WASM により COOP/COEP 非依存で決定論的 2D 剛体衝突を実現＋高度バンド別多層フィルタ。 |
 | **オーディオ** | **Web Audio API** | 空間音響（`PannerNode`）、エンジン音ピッチ変調、カーラジオ・環境音ミキシング。 |
 | **マルチプレイ** | **WebRTC DataChannel + Trystero (Nostr)** | サーバーレス手動シグナリング（ルームID）と低遅延バイナリ同期。 |
-| **品質管理** | **Vitest / Biome / ESLint / depcruise / jscpd / mutator / TypeDoc** | `npm run qa` による自動検証と `docs/typedoc-md/` 生成。 |
+| **品質管理** | **Vitest / Oxfmt / Oxlint / depcruise / jscpd / mutator / tsdoc-markdown** | `npm run qa` による自動検証と `docs/tsdoc-md/` 生成。 |
 
 ---
 

@@ -18,6 +18,7 @@ vi.mock('../src/game-app/net/BinaryProtocol', async (importOriginal) => ({
 // モジュールキャッシュを捨ててから読み込み、必ずモック版の依存に結びつける。
 vi.resetModules();
 const { GameApp } = await import('../src/game-app/app/GameApp');
+const { CameraController } = await import('../src/game-app/engine/camera/CameraController');
 // GameApp と同じ（読み直した）MapData を差し替え対象にする
 const MapData = await import('../src/map/MapData');
 // このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
@@ -262,5 +263,53 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
     expect(seSpy).toHaveBeenCalled();
     expect(syncSpy).toHaveBeenCalled();
     expect(document.querySelector('.title-logo')).not.toBeNull();
+  });
+
+  describe('基礎ズーム設定', () => {
+    const sliderSelector = '#inp-base-zoom';
+
+    afterEach(() => {
+      window.history.replaceState(null, '', '/');
+      vi.unstubAllGlobals();
+      localStorage.removeItem('urban25d_v1_settings');
+    });
+
+    it.each([
+      [false, '?hidden=1'],
+      [true, ''],
+      [true, '?hidden=true'],
+    ])('タッチ端末=%s、クエリ=%s では項目を表示しない', (touch, search) => {
+      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: touch ? 5 : 0 });
+      window.history.replaceState(null, '', `/${search}`);
+      createApp().showSettingsScreen();
+      expect(document.querySelector(sliderSelector)).toBeNull();
+    });
+
+    it('hidden=1 のタッチ端末では中央の倍率から調整でき、カメラと保存値に反映する', () => {
+      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 });
+      window.history.replaceState(null, '', '/?hidden=1');
+      localStorage.removeItem('urban25d_v1_settings');
+      const app = createApp();
+      const camera = new CameraController(16 / 9, 'classic');
+      app.cameraCtrl = camera;
+
+      app.showSettingsScreen();
+      const slider = document.querySelector<HTMLInputElement>(sliderSelector)!;
+      expect(slider.valueAsNumber).toBe((Number(slider.min) + Number(slider.max)) / 2);
+      expect(slider.getAttribute('aria-valuetext')).toBe('100%');
+
+      for (const [position, zoom] of [[slider.value, 1], [slider.min, 0.3], [slider.max, 3]] as const) {
+        slider.value = position;
+        slider.dispatchEvent(new Event('input'));
+        camera.update(0, 0, 0, 0, false, 10);
+        expect(camera.getHeight()).toBeCloseTo(20.8 / (1.7 * zoom));
+        camera.update(0, 0, 10, 0, true, 10);
+        expect(camera.getHeight()).toBeCloseTo(36 / (1.7 * zoom) + 9);
+        expect(document.querySelector('#lbl-base-zoom')?.textContent).toContain(`${zoom * 100}%`);
+      }
+
+      createApp().showSettingsScreen();
+      expect(document.querySelector<HTMLInputElement>(sliderSelector)?.value).toBe(slider.max);
+    });
   });
 });

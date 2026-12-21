@@ -11,11 +11,11 @@ import {
 } from '../domain/schema/mapSchema';
 import { mountDayTimeSlider } from '../map/DayTimeSlider';
 import { setV3AviationLightLook } from '../map/RooftopLayer';
-import { populateV3SceneGroup } from '../map/V3SceneBuilder';
+import { updateV3SceneCulling } from '../map/V3SceneBuilder';
 import { unpackV4MapTarGz } from '../map/v4TarGz';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../map/WorldLightShader';
-import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../shared/DayLook';
 import { setupDaylightScene } from '../shared/DaylightScene';
+import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../shared/DayLook';
 import {
   parseGfxOverrides,
   resolveGraphicsFeatures,
@@ -43,6 +43,14 @@ import {
   renderEditorPreviewCamera,
   resolveEditor3dDragMode,
 } from './EditorPreviewCamera';
+import { EditorPreviewScene } from './EditorPreviewScene';
+import {
+  buildEditorScreenshotFilename,
+  captureCanvasPngDataUrl,
+  downloadDataUrl,
+  mountEditorScreenshotButton,
+} from './EditorScreenshot';
+import { buildEditorUrlSearch, type EditorUrlState, type EditorViewMode, parseEditorUrlState } from './EditorUrlState';
 import {
   CONNECTOR_LABELS,
   type ConnectorType,
@@ -306,6 +314,35 @@ function bindPlaceMenu(
  * 実装理由:
  * editor.html のエントリポイントとして、編集状態とイベントを 1 か所で束ねるため
  */
+/** 初期プレビュークエリ反映用コールバック群 */
+interface InitialPreviewQueryHooks {
+  loadMap: (project: MapProject, mapId: string) => void;
+  setCamera: (x: number | undefined, y: number | undefined, zoom: number | undefined) => void;
+  setTime: (hours: number) => void;
+  setView: (view: EditorViewMode) => void;
+}
+
+/**
+ * URL クエリ指定（?map=&view=&x=&y=&cam=&h=&yaw=&tilt=&zoom=&time=）の初期状態を反映する
+ * @param state 解析済み URL 状態
+ * @param hooks 反映先コールバック群
+ */
+async function applyInitialPreviewQuery(state: EditorUrlState, hooks: InitialPreviewQueryHooks): Promise<void> {
+  if (state.map && typeof fetch === 'function') {
+    const res = await fetch(`./maps/v4/${state.map}.tar.gz`);
+    if (res.ok) {
+      const { meta, chunks } = unpackV4MapTarGz(new Uint8Array(await res.arrayBuffer()));
+      hooks.loadMap(assembleMapProjectFromV4(meta, chunks), state.map);
+    }
+  }
+  hooks.setCamera(state.x, state.y, state.zoom);
+  if (state.time !== undefined && state.time !== null) hooks.setTime(state.time);
+  if (state.view) hooks.setView(state.view);
+}
+
+/**
+ * エディタ本体を起動する
+ */
 async function bootEditor(): Promise<void> {
   const statusInfo = document.getElementById('status-info')!;
   const statusCoords = document.getElementById('status-coords')!;
@@ -327,8 +364,9 @@ async function bootEditor(): Promise<void> {
   const store = new MapEditorStore(createInitialSampleProject());
   const layerCtrl = new EditorLayerController(store);
 
-  type EditorMode = 'meta' | '2d' | '3d';
+  type EditorMode = EditorViewMode;
   let mode: EditorMode = '2d';
+  let activeMapId: string | undefined;
   let subTool: EditorSubTool = 'select';
   let camX = 550;
   let camY = 500;
@@ -375,11 +413,58 @@ async function bootEditor(): Promise<void> {
   };
 
   // 3D 簡易プレビュー (マウス移動 + ホイールズーム + 実ゲームプレビューと共通のカメラモード切替)
-  const renderer3d = new THREE.WebGLRenderer({ antialias: true });
+  const renderer3d = new THREE.WebGLRenderer({ antialias: true, stencil: true });
   container3d.appendChild(renderer3d.domElement);
   const scene3d = new THREE.Scene();
   scene3d.background = new THREE.Color(0x0f172a);
-  const cameraRig3d = createEditorPreviewCameraRig(4 / 3);
+  const initialUrlState = parseEditorUrlState(window.location.search);
+  const cameraRig3d = createEditorPreviewCameraRig(4 / 3, initialUrlState.cam ?? 'free', initialUrlState.h);
+  if (initialUrlState.yaw !== undefined || initialUrlState.tilt !== undefined) {
+    const cur = cameraRig3d.getFreeOrbit();
+    const yawRad = initialUrlState.yaw !== undefined ? (initialUrlState.yaw * Math.PI) / 180 : cur.yawRad;
+    const tiltRad = initialUrlState.tilt !== undefined ? (initialUrlState.tilt * Math.PI) / 180 : cur.tiltRad;
+    cameraRig3d.setFreeOrbit(yawRad, tiltRad);
+  }
+  let urlSyncTimer: number | null = null;
+  let urlSyncEnabled = false;
+  /** 現在の表示状態（ビュー・マップ・座標・カメラ・ズーム・時刻）を URL クエリへ同期する */
+  const applyUrlSyncNow = () => {
+    if (!urlSyncEnabled || typeof window.history?.replaceState !== 'function') return;
+    const orbit = cameraRig3d.getFreeOrbit();
+    const nextSearch = buildEditorUrlSearch(window.location.search, {
+      view: mode,
+      map: activeMapId,
+      x: camX,
+      y: camY,
+      cam: cameraRig3d.getMode(),
+      h: cameraRig3d.getHeight(),
+      yaw: (orbit.yawRad * 180) / Math.PI,
+      tilt: (orbit.tiltRad * 180) / Math.PI,
+      zoom,
+      time: previewHours,
+    });
+    const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+    window.history.replaceState(null, '', nextUrl);
+  };
+  /**
+   * URL クエリ同期を予約または即時実行する
+   * @param immediate 即時反映する場合は true
+   */
+  const syncUrlState = (immediate = false) => {
+    if (!urlSyncEnabled) return;
+    if (urlSyncTimer !== null) {
+      window.clearTimeout(urlSyncTimer);
+      urlSyncTimer = null;
+    }
+    if (immediate) {
+      applyUrlSyncNow();
+    } else {
+      urlSyncTimer = window.setTimeout(() => {
+        urlSyncTimer = null;
+        applyUrlSyncNow();
+      }, 120);
+    }
+  };
   // 描画機能は実ゲームプレビューと同じく High 相当を既定とし、?quality=low|medium|high / ?gfx= で切り替える（§2.3）
   const editorQuality = new URLSearchParams(window.location.search).get('quality') ?? 'high';
   const editorFeatures = resolveGraphicsFeatures(editorQuality, parseGfxOverrides(window.location.search));
@@ -387,8 +472,6 @@ async function bootEditor(): Promise<void> {
   const daylight3d = setupDaylightScene(renderer3d, scene3d, 'noon', editorFeatures.heightHaze);
   // ポストエフェクトも実ゲームプレビューと同じ指定で通す（§6）
   const postFx3d = createPostFxPipeline(renderer3d, toPostFxOptions(editorFeatures), 'noon');
-  const previewGroup = new THREE.Group();
-  scene3d.add(previewGroup);
   // 時刻スライダーの時刻（null = 昼固定）と、ゲーム本体と同じ時刻の見た目の反映（§10.7）
   let previewHours: number | null = null;
   const dayLook3d = createDayLook();
@@ -401,20 +484,25 @@ async function bootEditor(): Promise<void> {
     postFx3d?.setDayBlend(dayLook3d.blend);
     // 雲の影・木漏れ日は静止画なので時刻 0 の模様（§7.1・§7.2）
     updateWorldLightUniforms(getWorldLightUniforms(), 0, dayLook3d.cloudStrength);
-    setV3AviationLightLook(
-      previewGroup,
-      dayLook3d.palette.aviationLightRadius,
-      dayLook3d.palette.aviationLightIntensity,
-    );
+    for (const group of preview3d.group.children) {
+      setV3AviationLightLook(group, dayLook3d.palette.aviationLightRadius, dayLook3d.palette.aviationLightIntensity);
+    }
   };
 
+  let previewWidth = 0;
+  let previewHeight = 0;
   /** 3D プレビューを現在のカメラ位置で描画し、ステータスを更新する */
-  const update3DCamera = () => {
+  const render3DCamera = () => {
     const w = container3d.clientWidth || 800;
     const h = container3d.clientHeight || 600;
-    renderer3d.setSize(w, h);
-    postFx3d?.setSize();
+    if (w !== previewWidth || h !== previewHeight) {
+      previewWidth = w;
+      previewHeight = h;
+      renderer3d.setSize(w, h);
+      postFx3d?.setSize();
+    }
     const camera3d = renderEditorPreviewCamera(cameraRig3d, camX, camY, w, h);
+    updateV3SceneCulling(preview3d.group, camX, camY, 0);
     daylight3d.updateHaze(cameraRig3d.getHeight());
     if (postFx3d) {
       postFx3d.render(scene3d, camera3d);
@@ -426,29 +514,85 @@ async function bootEditor(): Promise<void> {
     statusInfo.textContent = `3Dプレビュー (共通レンダラ): チャンク (${focusCx}, ${focusCy}) | 高度 ${Math.round(cameraRig3d.getHeight())}m | 左ドラッグで回転/角度変更・右ドラッグで移動（自由俯瞰33°）・Hで角度リセット・ホイールでズーム`;
   };
 
-  /** 3D シーンを現在のプロジェクトから再構築して描画する */
-  const render3DSimple = () => {
-    void populateV3SceneGroup(previewGroup, store.getProject(), {
-      includePickupMarkers: true,
+  const preview3d = new EditorPreviewScene(
+    {
+      includePickupMarkers: false,
       ...toSceneFeatureOptions(editorFeatures, editorQuality),
-    }).then(() => {
+    },
+    /**
+     * 構築済みのシーンへ光と時刻を反映して描画する
+     * @param previewGroup 新しいプレビューシーン
+     */
+    (previewGroup) => {
       // 雲の影・木漏れ日も実ゲームプレビューと同じ指定で通す（§7.1・§7.2）
       applyWorldLightToGroup(previewGroup, getWorldLightUniforms(), toWorldLightOptions(editorFeatures));
       applyPreviewDayTime();
-      update3DCamera();
-    });
-    update3DCamera();
+      queue3DCamera();
+    },
+    { loadRadiusMeters: 550, unloadRadiusMeters: 800, progressive: true },
+  );
+  scene3d.add(preview3d.group);
+
+  /**
+   * 3Dシーンの非同期構築エラーをステータスに表示する
+   * @param error 構築エラー
+   */
+  const reportPreviewError = (error: unknown) => {
+    statusInfo.textContent = `3Dプレビューの構築に失敗しました: ${String(error)}`;
+    console.error(error);
   };
 
-  mountPreviewCameraModeSelect(container3d, cameraRig3d, () => update3DCamera(), {
-    id: 'editor-camera-mode',
-    position: 'absolute',
+  /** 注視点の周辺を構築し、現時点のシーンを描画する */
+  const update3DCamera = () => {
+    if (mode !== '3d') return;
+    void preview3d.update(store.getProject(), camX, camY)?.catch(reportPreviewError);
+    render3DCamera();
+  };
+
+  let previewFrame: number | null = null;
+  /** 連続した操作を次の描画フレームにまとめる */
+  const queue3DCamera = () => {
+    previewFrame ??= requestAnimationFrame(() => {
+      previewFrame = null;
+      update3DCamera();
+    });
+  };
+
+  mountPreviewCameraModeSelect(
+    container3d,
+    cameraRig3d,
+    () => {
+      queue3DCamera();
+      syncUrlState(true);
+    },
+    {
+      id: 'editor-camera-mode',
+      position: 'absolute',
+    },
+  );
+  /**
+   * 3D 簡易プレビューの現在フレームを PNG データ URL として取得する
+   * @returns PNG データ URL
+   */
+  const capture3DScreenshotDataUrl = (): string =>
+    captureCanvasPngDataUrl(renderer3d.domElement, () => {
+      render3DCamera();
+    });
+  mountEditorScreenshotButton(container3d, () => {
+    const dataUrl = capture3DScreenshotDataUrl();
+    const mapId = activeMapId ?? store.getProject().spec.id ?? 'map';
+    const filename = buildEditorScreenshotFilename(mapId, camX, camY, cameraRig3d.getHeight());
+    downloadDataUrl(dataUrl, filename);
+    statusInfo.textContent = `スクリーンショットを保存しました: ${filename}`;
   });
+  (window as unknown as { __editorCapture3D?: () => string }).__editorCapture3D = capture3DScreenshotDataUrl;
   // 時刻スライダー（1 分刻みで 1 日分。§10.7）
-  mountDayTimeSlider(container3d, (hours) => {
+  const dayTimeSlider = mountDayTimeSlider(container3d, (hours) => {
     previewHours = hours;
     applyPreviewDayTime();
-    update3DCamera();
+    void preview3d.setNightLighting(dayLook3d.nightStrength > 0.001)?.catch(reportPreviewError);
+    queue3DCamera();
+    syncUrlState();
   });
 
   let drag3dMode: 'none' | 'pan' | 'orbit' = 'none';
@@ -481,7 +625,8 @@ async function bootEditor(): Promise<void> {
       const delta = cameraRig3d.getDragDeltaWorld(e.clientX - drag3dStart.x, e.clientY - drag3dStart.y);
       camX = drag3dStart.camX + delta.dx;
       camY = drag3dStart.camY + delta.dy;
-      update3DCamera();
+      queue3DCamera();
+      syncUrlState();
     } else if (drag3dMode === 'orbit') {
       const dx = e.clientX - drag3dStart.x;
       const dy = e.clientY - drag3dStart.y;
@@ -489,10 +634,12 @@ async function bootEditor(): Promise<void> {
       drag3dStart.y = e.clientY;
       const { deltaYawRad, deltaTiltRad } = computeEditorOrbitDelta(dx, dy, e.clientY, rect.top, rect.height);
       cameraRig3d.orbitFree(deltaYawRad, deltaTiltRad);
-      update3DCamera();
+      queue3DCamera();
+      syncUrlState();
     }
   });
   window.addEventListener('mouseup', () => {
+    if (drag3dMode !== 'none') syncUrlState(true);
     drag3dMode = 'none';
   });
   container3d.addEventListener(
@@ -500,7 +647,8 @@ async function bootEditor(): Promise<void> {
     (e) => {
       e.preventDefault();
       cameraRig3d.zoom(e.deltaY);
-      update3DCamera();
+      queue3DCamera();
+      syncUrlState();
     },
     { passive: false },
   );
@@ -557,7 +705,8 @@ async function bootEditor(): Promise<void> {
     } else if (mode === '2d') {
       render2D();
     } else {
-      render3DSimple();
+      preview3d.clear();
+      update3DCamera();
     }
     syncPreview();
   };
@@ -1026,6 +1175,8 @@ async function bootEditor(): Promise<void> {
       layerCtrl.commitDrag();
       hoverTarget = null;
       refresh();
+    } else if (dragMode === 'pan') {
+      syncUrlState(true);
     }
     dragMode = 'none';
   });
@@ -1059,6 +1210,7 @@ async function bootEditor(): Promise<void> {
         adjustBrushByWheel(dir);
       } else {
         zoom = Math.max(0.15, Math.min(4.0, zoom * (dir > 0 ? 1.15 : 0.87)));
+        syncUrlState();
       }
       render2D();
     },
@@ -1095,6 +1247,10 @@ async function bootEditor(): Promise<void> {
    * @param next 切替先モード
    */
   const setMode = (next: EditorMode) => {
+    if (mode === '3d' && next !== '3d') {
+      preview3d.pause();
+      renderer3d.renderLists.dispose();
+    }
     mode = next;
     navButtons.forEach((b) => {
       b.classList.toggle('active', b.dataset.navMode === next);
@@ -1102,7 +1258,8 @@ async function bootEditor(): Promise<void> {
     updateModeVisibility(next);
     if (next === 'meta') renderMetaInfoPanel(metaView, store.getProject(), layerCtrl, refresh);
     else if (next === '2d') render2D();
-    else render3DSimple();
+    else update3DCamera();
+    syncUrlState(true);
   };
   navButtons.forEach((b) => {
     b.addEventListener('click', () => setMode(b.dataset.navMode as EditorMode));
@@ -1115,6 +1272,7 @@ async function bootEditor(): Promise<void> {
     if (mode === '3d' && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'h') {
       cameraRig3d.resetFreeOrbit();
       update3DCamera();
+      syncUrlState(true);
       return;
     }
     if (e.key === 'Delete' && mode === '2d' && layerCtrl.deleteSelected()) refresh();
@@ -1281,7 +1439,9 @@ async function bootEditor(): Promise<void> {
     }
     const tarGz = new Uint8Array(await res.arrayBuffer());
     const { meta, chunks } = unpackV4MapTarGz(tarGz);
+    activeMapId = mapId;
     loadIntoEditor(assembleMapProjectFromV4(meta, chunks));
+    syncUrlState(true);
     statusInfo.textContent = `配布マップ(v4) (${mapId}) を読み込みました`;
   });
   document.getElementById('btn-open-preview')!.addEventListener('click', async () => {
@@ -1307,9 +1467,52 @@ async function bootEditor(): Promise<void> {
 
   window.addEventListener('resize', () => {
     if (mode === '2d') render2D();
-    else render3DSimple();
+    else if (mode === '3d') render3DCamera();
   });
   render2D();
+
+  await applyInitialPreviewQuery(initialUrlState, {
+    /**
+     * 初期マップをエディタへ読み込む
+     * @param project マッププロジェクト
+     * @param mapId マップ ID
+     */
+    loadMap: (project, mapId) => {
+      activeMapId = mapId;
+      loadIntoEditor(project);
+      presetSelect.value = mapId;
+    },
+    /**
+     * 初期カメラ座標・2D ズームを設定する
+     * @param x X 座標
+     * @param y Y 座標
+     * @param initZoom 2D ズーム倍率
+     */
+    setCamera: (x, y, initZoom) => {
+      if (x !== undefined) camX = x;
+      if (y !== undefined) camY = y;
+      if (initZoom !== undefined) zoom = Math.max(0.15, Math.min(4.0, initZoom));
+    },
+    /**
+     * 初期時刻を反映する
+     * @param hours 時刻 [時]
+     */
+    setTime: (hours) => {
+      previewHours = hours;
+      dayTimeSlider.setHours(hours);
+      applyPreviewDayTime();
+      void preview3d.setNightLighting(dayLook3d.nightStrength > 0.001)?.catch(reportPreviewError);
+    },
+    /**
+     * 初期ビューを開く
+     * @param view ビュー種別
+     */
+    setView: (view) => {
+      setMode(view);
+    },
+  });
+  urlSyncEnabled = true;
+  syncUrlState(true);
 }
 
 bootEditor().catch((err) => {

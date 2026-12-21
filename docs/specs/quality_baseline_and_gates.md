@@ -90,3 +90,11 @@
 | [mutator.config.ts](../../mutator.config.ts) | `vitestConfig: vitest.mutator.config.ts` を追加 | mutator 実行時だけ上記設定を使うため |
 
 並列度（`concurrency`）は既定値（CPU 数の半分）のままで動作したため変更していない。dry run で失敗していた残り 1 件（`combat_damage_states` 3.1）は設定ではなくテストの不安定さが原因だったため、NPC 交通を止めて直線道路上で走らせるようテストを修正した。
+
+---
+
+## 5. QA 処理の高速化移行（Oxc / tsdoc-markdown、2026-12-20）
+
+- **ドキュメント生成**: `typedoc` / `typedoc-plugin-markdown`（`typedoc.js`・`scripts/typedoc-filter-external-warnings.mjs`）を廃止し、`tsdoc-markdown`（[scripts/generate_docs.mjs](../../scripts/generate_docs.mjs) → `docs/tsdoc-md/README.md`）へ移行した。これにより `minimatch` の互換シムおよび `package.json` の `overrides.minimatch` が不要になった。
+- **フォーマッター**: `@biomejs/biome`（`biome.json`）を廃止し、`oxfmt`（[oxfmt.config.ts](../../oxfmt.config.ts)、`npm run format` / `npm run format:check`）へ移行した。改行コードは OS 差異（Windows `core.autocrlf=true` / Linux CI LF）を吸収するため `process.platform === 'win32' ? 'crlf' : 'lf'` を指定している。
+- **リンター**: `npm run lint` を `eslint . --cache` から `oxlint .`（[.oxlintrc.json](../../.oxlintrc.json)）へ移行した。`jsPlugins` 経由で `eslint-plugin-sonarjs` および `eslint-plugin-jsdoc`（エイリアス `jsdoc-js`）をそのまま利用し、ルール互換性を維持したまま並列実行・キャッシュレス化した。

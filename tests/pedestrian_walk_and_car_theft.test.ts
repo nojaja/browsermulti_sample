@@ -1109,7 +1109,7 @@ describe('updateWalkingPedestrian: v3 マップの道路ルール', () => {
 
   it('歩道沿いに曲がる判断なら曲げてから歩く', () => {
     const { ped, world } = walkV3('turn_along_sidewalk');
-    expect(turnAlongSidewalk).toHaveBeenCalledWith(ped, world.roadSurfaces);
+    expect(turnAlongSidewalk).toHaveBeenCalledWith(ped, world.roadSurfaces, expect.any(Function));
     expect(ped.state).toBe('walk');
     expect(world.moveActorOnFoot).toHaveBeenCalled();
   });

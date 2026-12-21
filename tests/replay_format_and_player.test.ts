@@ -2,7 +2,7 @@ import { gzipSync, strToU8 } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import type { MatchConfig } from '../src/game-app/game/rules/GameRules';
 import { buildReplayFileName, decodeReplayFile, encodeReplayFile, ReplayFileError } from '../src/game-app/net/ReplayFile';
-import { ReplayPlayer } from '../src/game-app/net/ReplayPlayer';
+import { REPLAY_SEEK_STEP_MS, ReplayPlayer } from '../src/game-app/net/ReplayPlayer';
 import {
   buildReplayHeaderEvents,
   REPLAY_FORMAT,
@@ -202,5 +202,90 @@ describe('リプレイ再生 ReplayPlayer (§3.2)', () => {
     expect(player.isFinished()).toBe(true);
     expect(onEvent).toHaveBeenCalledExactlyOnceWith({ data: 'invalid JSON' });
     expect(onState).toHaveBeenCalledExactlyOnceWith({ data: buf(7) });
+  });
+
+  it('seekBy / seekTo で参加者増減・最新状態バイナリ・world_sync を再構築し、一過性イベントはスキップする', () => {
+    const snapA = new ArrayBuffer(18); // 18 % 12 === 6 -> スナップショット
+    const snapB = new ArrayBuffer(30); // 30 % 12 === 6 -> スナップショット
+    const radarA = new ArrayBuffer(8); // 8 % 12 !== 6 -> レーダー
+    const data: ReplayData = {
+      format: REPLAY_FORMAT,
+      version: REPLAY_VERSION,
+      recordedAt: '',
+      mapId: 'shibuya',
+      durationMs: 12000,
+      truncated: false,
+      frames: [
+        { t: 0, kind: 'e', data: JSON.stringify({ type: 'match_seed', seed: 1 }) },
+        {
+          t: 0,
+          kind: 'e',
+          data: JSON.stringify({
+            type: 'match_start',
+            players: [{ id: 'p1', name: 'Host', isBot: false, colorIndex: 0 }],
+          }),
+        },
+        { t: 1000, kind: 'e', data: JSON.stringify({ type: 'SCORE_POPUP', amount: 100 }) },
+        { t: 2000, kind: 'e', data: JSON.stringify({ type: 'world_sync', payload: { seq: 1 } }) },
+        { t: 2500, kind: 's', data: snapA },
+        { t: 3000, kind: 's', data: radarA },
+        {
+          t: 4000,
+          kind: 'e',
+          data: JSON.stringify({
+            type: 'player_joined',
+            player: { id: 'p2', name: 'Guest', isBot: false, colorIndex: 1 },
+          }),
+        },
+        { t: 6000, kind: 'e', data: JSON.stringify({ type: 'world_sync', payload: { seq: 2 } }) },
+        { t: 6500, kind: 's', data: snapB },
+        { t: 8000, kind: 'e', data: JSON.stringify({ type: 'PLAYER_LEFT', peerId: 'p2' }) },
+        { t: 11000, kind: 'e', data: JSON.stringify({ type: 'match_end', payload: {} }) },
+      ],
+    };
+
+    const player = new ReplayPlayer(data);
+    player.startHeader();
+    expect(player.getDurationMs()).toBe(12000);
+
+    // 0 -> +5000ms (Ctrl+→)
+    const s1 = player.seekBy(REPLAY_SEEK_STEP_MS);
+    expect(s1.timeMs).toBe(5000);
+    expect(s1.players.map((p) => p.id)).toEqual(['p1', 'p2']);
+    expect(JSON.parse(s1.worldSyncJson ?? '{}').payload.seq).toBe(1);
+    expect(s1.snapshotData).toBe(snapA);
+    expect(s1.radarData).toBe(radarA);
+    expect(s1.matchEndJson).toBeNull();
+
+    // 5000 -> +5000ms = 10000ms
+    const s2 = player.seekBy(REPLAY_SEEK_STEP_MS);
+    expect(s2.timeMs).toBe(10000);
+    expect(s2.players.map((p) => p.id)).toEqual(['p1']);
+    expect(JSON.parse(s2.worldSyncJson ?? '{}').payload.seq).toBe(2);
+    expect(s2.snapshotData).toBe(snapB);
+
+    // 10000 -> -5000ms = 5000ms (Ctrl+← 巻き戻し)
+    const s3 = player.seekBy(-REPLAY_SEEK_STEP_MS);
+    expect(s3.timeMs).toBe(5000);
+    expect(s3.players.map((p) => p.id)).toEqual(['p1', 'p2']);
+    expect(s3.snapshotData).toBe(snapA);
+
+    // 巻き戻し後の advance は 5000ms より後のフレームだけを流す
+    const seen: string[] = [];
+    /**
+     * 再生されたイベント種別を記録する
+     * @param ev 受信イベント
+     */
+    player.eventChannel.onmessage = (ev) => {
+      seen.push(JSON.parse(ev.data).type);
+    };
+    player.advance(1500); // 6500ms まで
+    expect(seen).toEqual(['world_sync']);
+
+    // 下限 / 上限クランプと match_end 検出
+    expect(player.seekTo(-9999).timeMs).toBe(0);
+    const end = player.seekTo(99999);
+    expect(end.timeMs).toBe(12000);
+    expect(end.matchEndJson).not.toBeNull();
   });
 });

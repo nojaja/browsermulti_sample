@@ -23,7 +23,7 @@ body,
   overflow: hidden;
   background: var(--bg);
   color: #f8fafc;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -246,6 +246,252 @@ body,
   color: #f8fafc;
   padding: 6px 10px;
   font-size: 0.82rem;
+}
+
+/* 通信診断パネル（ホスト・ゲスト接続待機画面） */
+.conn-diag-panel {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.78);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #e2e8f0;
+}
+
+.conn-diag-panel.is-connected {
+  border-color: rgba(74, 222, 128, 0.5);
+}
+
+.conn-diag-panel.is-stalled {
+  border-color: rgba(251, 191, 36, 0.75);
+}
+
+.conn-diag-panel.is-error {
+  border-color: rgba(248, 113, 113, 0.8);
+}
+
+.conn-diag-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.conn-diag-status {
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.conn-diag-panel.is-connected .conn-diag-status {
+  color: #4ade80;
+}
+
+.conn-diag-panel.is-stalled .conn-diag-status {
+  color: #fbbf24;
+}
+
+.conn-diag-panel.is-error .conn-diag-status {
+  color: #f87171;
+}
+
+.conn-diag-meta {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.conn-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.conn-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #94a3b8;
+}
+
+.conn-step-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 0.68rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: rgba(100, 116, 139, 0.25);
+  color: #94a3b8;
+}
+
+.conn-step.is-done {
+  color: #e2e8f0;
+}
+
+.conn-step.is-done .conn-step-icon {
+  background: rgba(34, 197, 94, 0.25);
+  color: #4ade80;
+}
+
+.conn-step.is-active {
+  color: #f8fafc;
+}
+
+.conn-step.is-active .conn-step-icon {
+  background: rgba(56, 189, 248, 0.25);
+  color: #38bdf8;
+}
+
+.conn-step.is-stalled {
+  color: #fde68a;
+}
+
+.conn-step.is-stalled .conn-step-icon {
+  background: rgba(251, 191, 36, 0.25);
+  color: #fbbf24;
+}
+
+.conn-step.is-error {
+  color: #fecaca;
+}
+
+.conn-step.is-error .conn-step-icon {
+  background: rgba(248, 113, 113, 0.25);
+  color: #f87171;
+}
+
+.conn-step-detail {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+.conn-issue-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.conn-issue-box.is-error {
+  background: rgba(248, 113, 113, 0.12);
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.conn-issue-title {
+  font-weight: 700;
+  color: #fbbf24;
+  margin-bottom: 2px;
+}
+
+.conn-issue-box.is-error .conn-issue-title {
+  color: #f87171;
+}
+
+.conn-issue-reason {
+  color: #f1f5f9;
+  margin-bottom: 4px;
+}
+
+.conn-advice-title {
+  font-weight: 700;
+  font-size: 0.74rem;
+  color: #e2e8f0;
+  margin-top: 4px;
+}
+
+.conn-advice-list {
+  margin: 2px 0 0;
+  padding-left: 16px;
+  color: #cbd5e1;
+  font-size: 0.73rem;
+}
+
+.conn-details {
+  margin-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  padding-top: 6px;
+}
+
+.conn-details summary {
+  cursor: pointer;
+  color: #94a3b8;
+  font-size: 0.73rem;
+  user-select: none;
+}
+
+.conn-details-body {
+  margin-top: 6px;
+}
+
+.conn-sub-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #94a3b8;
+  margin: 4px 0 2px;
+}
+
+.conn-relay-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.conn-relay-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.7rem;
+}
+
+.conn-relay-url {
+  font-family: monospace;
+  color: #cbd5e1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conn-relay-empty {
+  color: #64748b;
+  font-size: 0.7rem;
+}
+
+.conn-relay-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.conn-relay-badge.is-open {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+
+.conn-relay-badge.is-connecting {
+  background: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+}
+
+.conn-relay-badge.is-closed {
+  background: rgba(248, 113, 113, 0.2);
+  color: #f87171;
 }
 
 /* HUD */
@@ -840,7 +1086,7 @@ body:-webkit-full-screen,
     inset 0 0 8px rgba(34, 197, 94, 0.35),
     0 2px 6px rgba(0, 0, 0, 0.7);
   color: #4ade80;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
   font-size: 1.15rem;
   font-weight: 900;
   letter-spacing: 0.08em;
@@ -857,7 +1103,7 @@ body:-webkit-full-screen,
     0 3px 0 #000,
     inset 0 1px 0 rgba(255, 255, 255, 0.7);
   color: #090d16;
-  font-family: Impact, "Arial Black", sans-serif;
+  font-family: Impact, 'Arial Black', sans-serif;
   font-size: 1.05rem;
   font-weight: 900;
   letter-spacing: 0.08em;
@@ -925,7 +1171,7 @@ body:-webkit-full-screen,
   max-width: 96vw;
   white-space: nowrap;
   text-align: center;
-  font-family: Impact, "Arial Black", sans-serif;
+  font-family: Impact, 'Arial Black', sans-serif;
   font-size: clamp(2rem, 8vw, 5rem);
   font-weight: 900;
   letter-spacing: 0.08em;
@@ -993,7 +1239,7 @@ body:-webkit-full-screen,
   padding: 6px 16px;
   background: linear-gradient(135deg, #facc15, #f97316);
   color: #090d16;
-  font-family: Impact, "Arial Black", sans-serif;
+  font-family: Impact, 'Arial Black', sans-serif;
   font-size: 1.25rem;
   letter-spacing: 0.06em;
   border-radius: 6px;

@@ -50,7 +50,7 @@ describe('ゲーム本体カメラ姿勢の純粋関数 computeCameraPose', () =
       const ctrl = new CameraController(16 / 9, mode);
       ctrl.snapTo(50, 60);
       for (let i = 0; i < 600; i++) ctrl.update(50, 60, 0, 0, false, 1 / 60);
-      const pose = computeCameraPose(mode, 50, 60, 20.8);
+      const pose = computeCameraPose(mode, 50, 60, 20.8 / 1.7);
       expect(ctrl.camera.position.x).toBeCloseTo(pose.position.x, 3);
       expect(ctrl.camera.position.y).toBeCloseTo(pose.position.y, 3);
       expect(ctrl.camera.position.z).toBeCloseTo(pose.position.z, 3);
@@ -122,7 +122,7 @@ describe('実ゲームプレビューのカメラモード (PreviewCameraRig)', 
     expect(cam.position.x).toBeCloseTo(game.camera.position.x, 4);
     expect(cam.position.y).toBeCloseTo(game.camera.position.y, 4);
     expect(cam.position.z).toBeCloseTo(game.camera.position.z, 4);
-    expect(rig.getHeight()).toBeCloseTo(20.8, 3); // 徒歩時の最低高度（表示範囲 0.8 倍）
+    expect(rig.getHeight()).toBeCloseTo(20.8 / 1.7, 3);
   });
 
   it('ゲーム準拠モードではホイールズームを無視し、移動速度に応じたゲーム同様のダイナミックズームを行う', () => {
@@ -131,7 +131,7 @@ describe('実ゲームプレビューのカメラモード (PreviewCameraRig)', 
     settle(rig);
     rig.zoom(-500);
     settle(rig, 1);
-    expect(rig.getHeight()).toBeCloseTo(20.8, 1);
+    expect(rig.getHeight()).toBeCloseTo(20.8 / 1.7, 1);
     for (let i = 0; i < 120; i++) rig.update(1 / 60, 1, 0);
     expect(rig.getHeight()).toBeGreaterThan(30);
     expect(rig.getCenter().x).toBeGreaterThan(0);
@@ -191,8 +191,8 @@ describe('実ゲームプレビューのカメラモード (PreviewCameraRig)', 
     const rig = new PreviewCameraRig(16 / 9, 'aerial');
     rig.focusOn(10, 20);
     rig.settle();
-    const pose = computeCameraPose('aerial', 10, 20, 20.8);
-    expect(rig.getHeight()).toBeCloseTo(20.8, 6);
+    const pose = computeCameraPose('aerial', 10, 20, 20.8 / 1.7);
+    expect(rig.getHeight()).toBeCloseTo(20.8 / 1.7, 6);
     expect(rig.getCamera().position.y).toBeCloseTo(pose.position.y, 6);
     expect(rig.getCamera().position.z).toBeCloseTo(pose.position.z, 6);
     // ドラッグ等で注視点を変えた後も settle で即座に追従する
@@ -271,7 +271,7 @@ describe('エディタ 3D 簡易プレビューのカメラ', () => {
     const cam = renderEditorPreviewCamera(rig, 550, 500, 800, 600);
     expect(cam.aspect).toBeCloseTo(800 / 600, 6);
     expect(cam.position.x).toBeCloseTo(550, 6);
-    expect(cam.position.y).toBeCloseTo(20.8, 6);
+    expect(cam.position.y).toBeCloseTo(20.8 / 1.7, 6);
     expect(cam.position.z).toBeCloseTo(501.5, 6);
   });
 

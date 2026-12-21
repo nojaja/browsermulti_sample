@@ -108,26 +108,28 @@ export class MatchRulesEngine {
   /**
    * キル記録処理。
    * 被害者のデス数を加算し、自爆・警察キルか戦闘員キルかに応じてスコアとキルフィードを更新する。
+   * 戦闘員間キルでは被害者の現在スコアの半分（切り捨て、0以下は0）を攻撃者へ移譲する。
    * 全キルイベントの集計と勝敗判定を一元管理するため。
    * @param killerId 攻撃者ID（環境死等の場合は null）
    * @param victimId 被害者ID
    * @param cause キル要因
    * @param detail キル詳細キー
+   * @returns 攻撃者へ移譲された報酬スコア（移譲なしの場合は 0）
    */
-  recordKill(killerId: string | null, victimId: string, cause: KillCause, detail?: string): void {
-    if (this.finished) return;
+  recordKill(killerId: string | null, victimId: string, cause: KillCause, detail?: string): number {
+    if (this.finished) return 0;
     const victim = this.combatants.find((c) => c.id === victimId);
-    if (!victim) return;
+    if (!victim) return 0;
     victim.deaths += 1;
 
     if (!killerId || killerId === victimId || cause === KillCause.SUICIDE_OR_COP) {
       this.handleSelfOrCopKill(killerId, victim, cause, detail);
-      return;
+      return 0;
     }
 
     const killer = this.combatants.find((c) => c.id === killerId);
-    if (!killer) return;
-    this.handleCombatantKill(killer, victim, cause, detail);
+    if (!killer) return 0;
+    return this.handleCombatantKill(killer, victim, cause, detail);
   }
 
   /**
@@ -169,18 +171,26 @@ export class MatchRulesEngine {
 
   /**
    * 戦闘員間キル処理。
-   * キル数・キルマトリクス・スコアの更新、フィード通知、タグターゲット移譲、勝利判定を行う。
+   * キル数・キルマトリクス更新、被害者スコアの半分を攻撃者へ移譲、フィード通知、タグターゲット移譲、勝利判定を行う。
    * 通常キル時の集計処理を集約し、recordKill の見通しを良くするため切り出している。
    * @param killer 撃破した戦闘員状態
    * @param victim 撃破された戦闘員状態
    * @param cause キル要因
    * @param detail キル詳細キー
+   * @returns 被害者から攻撃者へ移譲した報酬スコア
    */
-  private handleCombatantKill(killer: CombatantState, victim: CombatantState, cause: KillCause, detail?: string): void {
+  private handleCombatantKill(
+    killer: CombatantState,
+    victim: CombatantState,
+    cause: KillCause,
+    detail?: string,
+  ): number {
     killer.kills += 1;
     if (!this.killsMatrix[killer.id]) this.killsMatrix[killer.id] = {};
     this.killsMatrix[killer.id][victim.id] = (this.killsMatrix[killer.id][victim.id] ?? 0) + 1;
-    killer.score += this.getKillPoints(cause);
+    const stolenPoints = victim.score > 0 ? Math.floor(victim.score / 2) : 0;
+    victim.score -= stolenPoints;
+    killer.score += stolenPoints;
 
     this.pushFeed(
       formatKillMessage({
@@ -198,19 +208,7 @@ export class MatchRulesEngine {
     }
 
     this.checkTargetWin(killer);
-  }
-
-  /**
-   * キル要因に応じた獲得スコア算出。
-   * キル種別ごとの基礎ポイントを返す。
-   * ポイント計算を明確化し条件分岐を単純化するため切り出している。
-   * @param cause キル要因
-   * @returns 獲得スコア
-   */
-  private getKillPoints(cause: KillCause): number {
-    if (cause === KillCause.VEHICLE_RAM) return 1000;
-    if (cause === KillCause.CAR_BOMB) return 3000;
-    return 2000;
+    return stolenPoints;
   }
 
   /**

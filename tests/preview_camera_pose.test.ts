@@ -34,8 +34,8 @@ describe('プレビューの追跡カメラの状態（?pose=）', () => {
   });
 
   it.each([
-    ['walk', 20.8],
-    ['vehicle', 36],
+    ['walk', 20.8 / 1.7],
+    ['vehicle', 36 / 1.7],
     ['vmax', 64],
   ] as const)('%s ではゲーム本体と同じ高さ %d m へズームする（標準・航空写真）', (pose, height) => {
     for (const mode of ['classic', 'aerial'] as const) {

@@ -21,15 +21,15 @@ description: 作業完了時に品質ゲート(npm run qa)を設定変更・除�
 | コマンド | 検証内容 |
 |---|---|
 | `npm run type-check` | TypeScript 型チェック（`tsc --noEmit` / `incremental` キャッシュ利用） |
-| `npm run check:biome` | `@biomejs/biome` フォーマット・Lint・import 整理 |
-| `npm run lint` | ESLint（cognitive-complexity / sonarjs / jsdoc、`--cache` 利用） |
+| `npm run format:check` | Oxfmt フォーマット・import 整理チェック（`oxfmt.config.ts`） |
+| `npm run lint` | Oxlint（`sonarjs` / `jsdoc` JS プラグイン含む） |
 | `npm run depcruise` | `dependency-cruiser` 依存関係ルール（`\|\| exit 0` 禁止） |
 | `npm run cpd` | `jscpd` コード重複検出（`--min-lines 5 --min-tokens 50 --threshold 0`） |
 | `npm run test:dedup` | `vitest-dedup` 重複テスト・パラメータ化候補検出 |
 | `npm run test:ci` | 単体テスト + カバレッジ（50%未満で失敗） |
 | `npm run audit:deps` | 脆弱性チェック（`npm audit --audit-level=moderate` ※ローカルのみ、`qa:ci` 除外） |
 | `npm run build` | 本番ビルド・バンドル生成 |
-| `npm run docs` | TypeDoc Markdown 生成（`docs/typedoc-md/`） |
+| `npm run docs` | tsdoc-markdown API ドキュメント生成（`docs/tsdoc-md/`） |
 
 ### 単独実行・追加確認項目
 - **`npm run test:mutation`**: `@mizchi/mutator` による差分ミューテーションテスト（`mutator.config.ts` 閾値 `high: 80, low: 60, break: 60`）。長時間かかるため `qa` / `qa:ci` には含めず、**ユーザーに提案して了承された場合、またはユーザー指示時のみ**単独実行する。

@@ -16,7 +16,7 @@ export default [
       'assets_src/**',
       'scripts/**',
       'eslint.config.js',
-      'typedoc.js',
+      'oxfmt.config.ts',
       '.dependency-cruiser.js',
       'vite.config.ts',
       'vitest.config.ts',

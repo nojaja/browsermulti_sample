@@ -254,12 +254,12 @@ describe('BotAiController 単体仕様: 車両運転入力', () => {
     expect(input.aimAngle).toBeCloseTo(vehicleAngle + 2.5, 9);
   });
 
-  it('前方が塞がれていても目標が前方寄りなら前進し、角度差の 2 倍で操舵する', () => {
+  it('前方が塞がれている場合は目標が前方寄りでも後退し、切返し操舵する', () => {
     const { h, bot } = blockedDriver();
     const goal = polar(bot.x, bot.y, vehicleAngle + 0.3, 10);
     const input = h.ctrl.driveBotTowards(bot, goal.x, goal.y, false);
-    expect(input.moveY).toBe(-1);
-    expect(input.moveX).toBeCloseTo(0.6, 9);
+    expect(input.moveY).toBe(1);
+    expect(input.moveX).toBeCloseTo(-0.6, 9);
   });
 
   it('降車入力時は後退せず停止し、乗降ボタンは押しっぱなし中は再送しない', () => {
@@ -273,9 +273,13 @@ describe('BotAiController 単体仕様: 車両運転入力', () => {
     expect(h.ctrl.driveBotTowards(bot, goal.x, goal.y, true).actions).toBe(0);
   });
 
-  it('前方が空いていれば目標が背後でも後退しない', () => {
+  it('前方が空いていれば、切り返し速度（6m/s）以上では目標が背後でも後退しない（§14-4）', () => {
     const h = createHarness();
-    addVehicle(h, 'car', 5, 7, { angle: vehicleAngle } as Partial<VehicleActor>);
+    addVehicle(h, 'car', 5, 7, {
+      angle: vehicleAngle,
+      vx: Math.cos(vehicleAngle) * 7,
+      vy: Math.sin(vehicleAngle) * 7,
+    } as Partial<VehicleActor>);
     const bot = addPlayer(h, 'bot', 5, 7, { vehicleId: 'car' } as Partial<PlayerEntity>);
     const goal = polar(bot.x, bot.y, vehicleAngle + 2.5, 10);
     const input = h.ctrl.driveBotTowards(bot, goal.x, goal.y);
@@ -283,13 +287,13 @@ describe('BotAiController 単体仕様: 車両運転入力', () => {
     expect(input.moveX).toBe(1);
   });
 
-  it('乗車中に対戦相手がいなければ、素手なら降車し武装なら停止待機する', () => {
+  it('乗車中に対戦相手がいなくても自律走行（ローミング／ミッション）を継続する', () => {
     const h = createHarness();
     addVehicle(h, 'car', 0, 0, { driverId: 'bot' } as Partial<VehicleActor>);
     const bot = addPlayer(h, 'bot', 0, 0, { vehicleId: 'car' } as Partial<PlayerEntity>);
-    const unarmed = h.ctrl.computeBotInput(bot, 1 / 60);
-    expect(unarmed.actions).toBe(InputAction.ENTER_EXIT);
-    expect(unarmed.moveY).toBe(0);
+    const input = h.ctrl.computeBotInput(bot, 1 / 60);
+    expect(input.actions & InputAction.ENTER_EXIT).toBe(0);
+    expect(input.moveY).toBeLessThan(0);
   });
 });
 
@@ -463,12 +467,12 @@ describe('BotAiController 単体仕様: 徒歩スタック脱出', () => {
     expect(h.internals.botAvoidSide.get(bot.id)).toBe(1);
   });
 
-  it('脱出中は 0.7 秒間脱出角を返し続け、その後は通常判定に戻る', () => {
+  it('脱出中は 1.4 秒間脱出角を返し続け、その後は通常判定に戻る', () => {
     const h = createHarness();
     const bot = addPlayer(h, 'bot', 5, 7);
     const escapeAngle = triggerStuck(h, bot);
-    expect(h.internals.updateStuckRecovery(bot, 0.3, false, desired)).toBe(escapeAngle);
     expect(h.internals.updateStuckRecovery(bot, 0.5, false, desired)).toBe(escapeAngle);
+    expect(h.internals.updateStuckRecovery(bot, 0.9, false, desired)).toBe(escapeAngle);
     expect(h.internals.updateStuckRecovery(bot, 0.1, false, desired)).toBeNull();
   });
 
@@ -480,11 +484,11 @@ describe('BotAiController 単体仕様: 徒歩スタック脱出', () => {
     }
   });
 
-  it('0.35m 以上動いていれば停滞タイマーをリセットする', () => {
+  it('0.8m 以上動いていれば停滞タイマーをリセットする', () => {
     const h = createHarness();
     const bot = addPlayer(h, 'bot', 0, 0);
     expect(h.internals.updateStuckRecovery(bot, 0.3, true, desired)).toBeNull();
-    bot.x = 0.35;
+    bot.x = 0.8;
     expect(h.internals.updateStuckRecovery(bot, 0.3, true, desired)).toBeNull();
     expect(h.internals.updateStuckRecovery(bot, 0.1, true, desired)).toBeNull();
   });
@@ -559,11 +563,11 @@ describe('BotAiController 単体仕様: 徒歩移動入力', () => {
     h.world.controlPreset = undefined;
     const bot = addPlayer(h, 'bot', 0, 0);
     const ahead = h.internals.buildFootMoveInput(bot, 0.2, 1.0, InputAction.FIRE);
-    expect(ahead.moveX).toBeCloseTo(0.5, 9);
+    expect(ahead.moveX).toBeCloseTo(0.36, 9);
     expect(ahead.moveY).toBe(-1);
     expect(ahead.actions).toBe(InputAction.FIRE | InputAction.TANK_MODE);
     expect(ahead.aimAngle).toBe(1.0);
-    const turning = h.internals.buildFootMoveInput(bot, 2.0, 2.0, 0);
+    const turning = h.internals.buildFootMoveInput(bot, 2.4, 2.4, 0);
     expect(turning.moveY).toBe(0);
     expect(turning.moveX).toBe(1);
   });
@@ -572,7 +576,7 @@ describe('BotAiController 単体仕様: 徒歩移動入力', () => {
     const h = createHarness({ preset: 'type1' });
     const bot = addPlayer(h, 'bot', 0, 0);
     const input = h.internals.buildFootMoveInput(bot, 1.0, 0.2, 0, false);
-    expect(input.moveX).toBeCloseTo(0.5, 9);
+    expect(input.moveX).toBeCloseTo(0.36, 9);
     expect(input.moveY).toBe(0);
   });
 
@@ -646,11 +650,13 @@ describe('BotAiController 単体仕様: 素手 BOT', () => {
 });
 
 describe('BotAiController 単体仕様: 武装 BOT の射撃判断', () => {
-  it('対戦相手がいなければ停止待機する', () => {
+  it('対戦相手がいなければ停止せず自律行動（巡回）を行う', () => {
     const h = createHarness();
     const { bot } = armedDuel(h, 10, 0);
     h.world.players.delete('target');
-    expect(h.ctrl.computeBotInput(bot)).toEqual({ seq: 0, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
+    const input = h.ctrl.computeBotInput(bot);
+    expect(Math.hypot(input.moveX, input.moveY)).toBeGreaterThan(0.1);
+    expect(fires(input)).toBe(false);
   });
 
   it('射線が通っていれば射程 min(22, 武器射程) 以内で射撃する', () => {
@@ -666,19 +672,19 @@ describe('BotAiController 単体仕様: 武装 BOT の射撃判断', () => {
     }
   });
 
-  it('20m ちょうどの徒歩ターゲットには車に乗らずその場で撃つ', () => {
+  it('至近（8m以内）の徒歩ターゲットには車に乗らずその場で撃つ', () => {
     const h = createHarness();
-    const { bot } = armedDuel(h, 20, 0);
+    const { bot } = armedDuel(h, 8, 0);
     addVehicle(h, 'car', 0, 3);
     const input = h.ctrl.computeBotInput(bot);
     expect(fires(input)).toBe(true);
     expect(input.aimAngle).toBe(0);
   });
 
-  it('遠方の徒歩ターゲットには距離の 0.85 倍（最大 32m）以内の車だけを使う', () => {
+  it('至近脅威がない徒歩ターゲット時はミッション車両探索半径（48m）以内の車を使う', () => {
     const h = createHarness();
     const { bot } = armedDuel(h, 30, 0);
-    addVehicle(h, 'car', 0, 27);
+    addVehicle(h, 'car', 0, 49);
     expect(h.ctrl.computeBotInput(bot).aimAngle).toBe(0);
     const h2 = createHarness();
     const duel = armedDuel(h2, 30, 0);
@@ -694,10 +700,10 @@ describe('BotAiController 単体仕様: 武装 BOT の射撃判断', () => {
     expect(h.ctrl.computeBotInput(bot).aimAngle).toBeCloseTo(Math.PI / 2, 9);
   });
 
-  it('経路が迂回している（射線なし）場合は 6m 以内でのみ射撃する', () => {
+  it('経路が迂回していても射線が通っていれば 10m 以内は射撃する', () => {
     const cases = [
-      { target: [10, 0], path: [{ x: 5, y: 8 }], expected: false },
-      { target: [10, 0], path: [{ x: 10, y: 0.5 }], expected: false },
+      { target: [10, 0], path: [{ x: 5, y: 8 }], expected: true },
+      { target: [11, 0], path: [{ x: 11, y: 0.5 }], expected: false },
       { target: [5, 0], path: [{ x: 3, y: 4 }], expected: true },
       { target: [6, 0], path: [{ x: 3, y: 4 }], expected: true },
     ];
@@ -772,7 +778,7 @@ describe('BotAiController 単体仕様: 武器選択と状態リセット', () =
     addPlayer(h2, 'threat', 5, 0);
     const armed = h2.ctrl.computeBotInput(bot2);
     expect(fires(armed)).toBe(true);
-    expect(armed.moveX).toBeCloseTo(1, 9);
+    expect(armed.moveX).toBeCloseTo(-1, 9);
   });
 
   it('降車クールダウンがない BOT には状態を作らず、徒歩になると車両スタック状態を破棄する', () => {
@@ -863,7 +869,7 @@ describe('BotAiController 単体仕様: 武装移動入力の組み立て', () =
     expect(walk.actions).toBe(InputAction.SPRINT);
     const shoot = h.internals.buildArmedMoveInput(bot, 10, 0, 5, 5, 0.2, true, 1 / 60);
     expect(shoot.aimAngle).toBeCloseTo(0.2, 12);
-    expect(shoot.actions).toBe(InputAction.FIRE);
+    expect(shoot.actions & InputAction.FIRE).toBe(InputAction.FIRE);
   });
 
   it('既定の dt は 1/60 秒で、一度の呼び出しでは停滞脱出しない', () => {
@@ -963,7 +969,7 @@ describe('BotAiController 単体仕様: 経路キャッシュ', () => {
     expect(valid({}, 2.4, 10)).toBe(true);
   });
 
-  it('経路再計算は乗車中なら車幅、徒歩なら人幅のクリアランスで探索する', () => {
+  it('経路再計算は乗車中なら車幅(1.6m)、徒歩なら人幅(0.5m)のクリアランスで探索する', () => {
     const h = createHarness();
     const walker = addPlayer(h, 'w', 0, 0);
     h.internals.resolvePathWaypoint(walker, 'g', 10, 0, 10, 0);
@@ -972,7 +978,7 @@ describe('BotAiController 単体仕様: 経路キャッシュ', () => {
     addVehicle(h, 'car', 0, 0);
     const driver = addPlayer(h, 'd', 0, 0, { vehicleId: 'car' } as Partial<PlayerEntity>);
     h.internals.resolvePathWaypoint(driver, 'g', 10, 0, 10, 0, 'car');
-    expect(h.findPath.mock.calls[1][4]).toMatchObject({ clearanceRadius: 0.85, excludeVehicleId: 'car' });
+    expect(h.findPath.mock.calls[1][4]).toMatchObject({ clearanceRadius: 1.6, excludeVehicleId: 'car' });
   });
 
   it('再探索間隔は経路なしで 0.55+r*0.25 秒、経路ありで 0.35+r*0.15 秒', () => {
@@ -986,13 +992,14 @@ describe('BotAiController 単体仕様: 経路キャッシュ', () => {
     expect(h2.internals.pathCache.get(bot2.id)?.repathTimer).toBeCloseTo(0.41, 9);
   });
 
-  it('60m を超える目標は経路探索せず直接向かい、キャッシュを破棄する', () => {
+  it('60m を超える目標は 58m 手前の中間目標点を使って A* を呼び出す', () => {
     const h = createHarness();
     const bot = addPlayer(h, 'bot', 0, 0);
     h.internals.pathCache.set(bot.id, { ...base });
-    expect(h.internals.resolvePathWaypoint(bot, 'g', 61, 0, 61, 0)).toEqual({ x: 61, y: 0 });
-    expect(h.internals.pathCache.has(bot.id)).toBe(false);
-    expect(h.findPath).not.toHaveBeenCalled();
+    expect(h.internals.resolvePathWaypoint(bot, 'g', 61, 0, 61, 0)).toEqual({ x: 58, y: 0 });
+    expect(h.findPath).toHaveBeenCalledTimes(1);
+    expect(h.findPath.mock.calls[0][2]).toBeCloseTo(58, 9);
+    h.ctrl.beginTick();
     h.internals.resolvePathWaypoint(bot, 'g', 60, 0, 60, 0);
     expect(h.findPath).toHaveBeenCalledTimes(1);
   });

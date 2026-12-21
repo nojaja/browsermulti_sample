@@ -123,6 +123,7 @@
   "ambulance": {
     "name": "救急車",
     "maxSpeed": 36,
+    "aiMaxSpeed": 20,
     "accel": 27,
     "turnRate": 2.5,
     "maxHp": 340,

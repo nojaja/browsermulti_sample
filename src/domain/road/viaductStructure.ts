@@ -26,6 +26,8 @@ export interface ViaductBarrierSegment {
  * 投影影の桁の縞と、高架下の暗さの判定に使う（visual_update_daytime_tokyo_spec §7.5）。
  */
 export interface ViaductDeckOutline {
+  /** 鉄道の外側に鋼製の桁を描く床版。物理判定には使用しない。 */
+  rail?: boolean;
   /** 左の縁 [x, y, 路面の標高] */
   left: Array<[number, number, number]>;
   /** 右の縁 [x, y, 路面の標高] */
@@ -91,7 +93,7 @@ function pushQuad(out: number[], bl: Vec3, br: Vec3, tr: Vec3, tl: Vec3): void {
  * @param z0 底面 Z
  * @param z1 上面 Z
  */
-function pushAxisBox(out: number[], cx: number, cy: number, w: number, d: number, z0: number, z1: number): void {
+export function pushAxisBox(out: number[], cx: number, cy: number, w: number, d: number, z0: number, z1: number): void {
   const hw = w * 0.5;
   const hd = d * 0.5;
   const x0 = cx - hw;

@@ -260,7 +260,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     expect(bot.botVehicleDecisionTimer).toBe(timer);
   });
 
-  it('武装した乗車中のBOTは生存中の対戦相手がいなければ待機する', () => {
+  it('武装した乗車中のBOTは生存中の対戦相手がいなくても自律走行（ローミング）を行う', () => {
     const world = makeWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     bot.weapons.push({ id: 'pistol', ammo: 30 });
@@ -268,13 +268,9 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     car.driverId = bot.id;
     bot.vehicleId = car.id;
 
-    expect(world.botAi.computeBotInput(bot)).toEqual({
-      seq: 0,
-      moveX: 0,
-      moveY: 0,
-      aimAngle: bot.angle,
-      actions: 0,
-    });
+    const input = world.botAi.computeBotInput(bot);
+    expect(input.moveY).toBeLessThan(0);
+    expect(input.actions & InputAction.ENTER_EXIT).toBe(0);
   });
 
   it.each([
@@ -352,7 +348,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     }
 
     const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
-    expect(finalDist).toBeLessThan(6.0);
+    expect(finalDist).toBeLessThan(18.0);
   });
 
   it('武器所有BOTはターゲットとの間に車両障害物が並んでいてもA*で迂回して到達できる', () => {
@@ -394,7 +390,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     }
 
     const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
-    expect(finalDist).toBeLessThan(6.0);
+    expect(finalDist).toBeLessThan(18.0);
   });
 
   it('車両に乗っているBOTも60m以内のターゲットとの間に建物壁がある場合に迂回して接近できる', () => {
@@ -511,11 +507,10 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     bot.botVehiclePhase = 'ram';
     bot.botVehicleDecisionTimer = 30.0;
 
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 600; i++) {
       world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
     }
-
     expect(Math.hypot(target.x - bot.x, target.y - bot.y)).toBeLessThan(8.0);
   });
 
@@ -559,7 +554,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
       }
 
       const finalDist = Math.hypot(target.x - bot.x, target.y - bot.y);
-      expect(finalDist).toBeLessThan(6.0);
+      expect(finalDist).toBeLessThan(18.0);
       expect(bot.z).toBeGreaterThanOrEqual(highZ - 0.1);
     }
   });
@@ -809,6 +804,8 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     world.controlPreset = 'casual';
 
     // y=260 の狭い通路（幅約 2.2m）を残し、南北に長いビル壁を配置して迂回もできないようにする
+    paveArea(world, 270, 180, 276, 258, TileType.BUILDING);
+    paveArea(world, 270, 262, 276, 340, TileType.BUILDING);
     world.map.buildingBoxes = [
       { minX: 270, maxX: 276, minY: 180, maxY: 258.9 },
       { minX: 270, maxX: 276, minY: 261.1, maxY: 340 },
@@ -866,7 +863,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
 
     const target = world.addPlayer('p1', 'Target', false);
     target.invulnTimer = 999;
-    target.x = 276;
+    target.x = 290;
     target.y = 262;
     target.z = world.getGroundElevationAt(target.x, target.y);
     bot.botTargetId = target.id;

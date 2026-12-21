@@ -34,8 +34,8 @@ import { parseMatchSeedMessage } from '../net/SeedSync';
 import type { FloatingScorePool } from '../ui/FloatingScorePool';
 import type { LobbyChatMessage, LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import type { NotificationStack } from '../ui/NotificationStack';
-import type { StorageService } from './StorageService';
 import type { HostSessionEntry } from './screens/LobbyScreens';
+import type { StorageService } from './StorageService';
 
 /**
  * MatchNetBridge が GameApp の状態へアクセスするためのコンテキスト

@@ -1,13 +1,14 @@
 /**
  * ビル窓の発光（visual_update_daytime_tokyo_spec §10.2）
  *
- * 建物のアトラスのマテリアルへ、窓マスク（アトラスと同じ並び。白 = 窓）の位置に暖色の自己発光を足す。
+ * 外装指定のある壁は柱間からガラスと枠を描き分け、それ以外はアトラスの窓マスクを使う。
  * 点灯・消灯は 3.4m の階・2.5m の柱間ごとの決定論的ハッシュ（WINDOW_LIT_GLSL）で決める。
- * 強さは全マテリアル共有の uniform で、昼（0）はシェーダの一様な分岐で何もしない（追加のフェッチなし）。
+ * 夜間の発光は共有 uniform で制御し、昼（0）は店舗の照明だけを残す。
  */
 
 import type * as THREE from 'three';
-import { WINDOW_GLOW_INTENSITY, WINDOW_GLOW_RGB, WINDOW_LIT_GLSL } from '../domain/vfx/nightLights';
+import { WINDOW_GLOW_INTENSITY, WINDOW_LIT_GLSL } from '../domain/vfx/nightLights';
+import { FACADE_FRAGMENT } from './Facade';
 
 /** 窓の発光の共有 uniform */
 export interface WindowGlowUniforms {
@@ -41,15 +42,19 @@ export function setWindowMaskTexture(tex: THREE.Texture | null): void {
   uniforms.tWindowMask.value = tex;
 }
 
-const rgb = WINDOW_GLOW_RGB.map((c) => (c * WINDOW_GLOW_INTENSITY).toFixed(3)).join(', ');
-
 const FRAGMENT_GLOW = `#include <emissivemap_fragment>
 #ifdef USE_MAP
+${FACADE_FRAGMENT}
 if (uWindowGlow > 0.001) {
   vec3 wp = vWinPos;
 ${WINDOW_LIT_GLSL}
-  float winMask = texture2D(tWindowMask, vMapUv).r;
-  totalEmissiveRadiance += vec3(${rgb}) * (uWindowGlow * winMask * windowLit);
+  float winMask = facadeMask < 0.0 ? texture2D(tWindowMask, vMapUv).r : facadeMask;
+  float winVar = fract(winHash * 17.31 + winCell.z * 0.37);
+  vec3 winTemp = winVar < 0.56
+    ? vec3(1.0, 0.74, 0.42)
+    : (winVar < 0.86 ? vec3(0.92, 0.88, 0.78) : vec3(0.68, 0.84, 1.0));
+  float winDim = mix(0.22, 0.68, fract(winHash * 9.73));
+  totalEmissiveRadiance += winTemp * (${(WINDOW_GLOW_INTENSITY * 0.56).toFixed(3)} * uWindowGlow * winMask * windowLit * winDim);
 }
 #endif`;
 
@@ -72,15 +77,18 @@ export function applyWindowGlow(material: THREE.Material): void {
     shader.uniforms.uWindowGlow = uniforms.uWindowGlow;
     shader.uniforms.tWindowMask = uniforms.tWindowMask;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWinPos;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;\nvarying vec3 vWinPos;',
+      )
       .replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\nvWinPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        '#include <project_vertex>\nvFacade = facade;\nvWinPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vWinPos;\nuniform float uWindowGlow;\nuniform sampler2D tWindowMask;',
+        '#include <common>\nvarying vec4 vFacade;\nvarying vec3 vWinPos;\nuniform float uWindowGlow;\nuniform sampler2D tWindowMask;',
       )
       .replace('#include <emissivemap_fragment>', FRAGMENT_GLOW);
   };

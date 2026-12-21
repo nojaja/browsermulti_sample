@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PLAYER_COLORS } from '../src/game-app/game/constants';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { decodeSnapshotPacket, encodeSnapshotPacket } from '../src/game-app/net/BinaryProtocol';
+import { isPlayerBlownAirborne } from '../src/game-app/engine/audio/AudioEngine';
+import { KillCause } from '../src/game-app/game/rules/KillMessageFormatter';
 import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
@@ -575,5 +577,121 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     expect(guestCar?.damageMask).toBe(0);
     expect(guestCar?.onFire).toBe(false);
     expect(guestCar?.isSmoking).toBe(false);
+  });
+
+  it('爆心吹き飛び状態（downed / pendingExplosionKill）がスナップショットでゲストへ同期され、悲鳴判定も成立する', () => {
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const hostP = hostWorld.addPlayer('p1', 'Host', false, 0);
+    const guestP = guestWorld.addPlayer('p1', 'Host', false, 0);
+    const groundZ = guestWorld.getGroundElevationAt(hostP.x, hostP.y);
+
+    // 爆心ヒット直後（downed=true, 高度上昇中）
+    hostP.downed = true;
+    hostP.pendingExplosionKill = { attackerId: 'p2', cause: KillCause.WEAPON, detail: 'rocket' };
+    hostP.z = groundZ + 3;
+    const pktDowned = encodeSnapshotPacket(1, buildHostSnapshotEntities(hostWorld));
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pktDowned).entities);
+    expect(guestP.downed).toBe(true);
+    expect(isPlayerBlownAirborne(guestP, groundZ)).toBe(true);
+
+    // downed のみ false でも pendingExplosionKill 中は吹き飛びフラグを立てる
+    hostP.downed = false;
+    const pktPending = encodeSnapshotPacket(2, buildHostSnapshotEntities(hostWorld));
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pktPending).entities);
+    expect(guestP.downed).toBe(true);
+
+    // 復帰・着地後は解除される
+    hostP.downed = false;
+    hostP.pendingExplosionKill = null;
+    hostP.z = groundZ;
+    const pktRecovered = encodeSnapshotPacket(3, buildHostSnapshotEntities(hostWorld));
+    applyInterpolatedSnapshot(guestWorld, decodeSnapshotPacket(pktRecovered).entities);
+    expect(guestP.downed).toBe(false);
+    expect(isPlayerBlownAirborne(guestP, groundZ)).toBe(false);
+  });
+
+  it('目的地が確定した車両ミッションが world_sync でゲストへ同期され、終了時は消去される', () => {
+    const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const hostP = hostWorld.addPlayer('p1', 'Host', false, 0);
+    const guestP = guestWorld.addPlayer('p1', 'Host', false, 0);
+    hostP.vehicleId = 'veh_1';
+    guestP.vehicleId = 'veh_1';
+
+    // hasDestination=false は同期対象外
+    hostWorld.vehicleMissions.activeMissions.set('veh_wait', {
+      id: 'm_wait',
+      mode: 'taxi',
+      vehicleId: 'veh_wait',
+      vehicleCategory: 'taxi',
+      activePlayerId: 'p1',
+      rewardPlayerId: 'p1',
+      ownerId: 'p1',
+      startX: 0,
+      startY: 0,
+      destX: 10,
+      destY: 20,
+      destZ: 0,
+      destYaw: 0,
+      destKind: 'sidewalk',
+      distanceMeters: 10,
+      npcId: null,
+      phase: 'waiting_passenger',
+      phaseElapsedSec: 0,
+      lockedHpRatio: null,
+      hasDestination: false,
+      avoidPlayerX: null,
+      avoidPlayerY: null,
+      checkpointsCleared: 0,
+    });
+    // hasDestination=true は同期対象
+    hostWorld.vehicleMissions.activeMissions.set('veh_1', {
+      id: 'm_1',
+      mode: 'delivery',
+      vehicleId: 'veh_1',
+      vehicleCategory: 'sedan',
+      activePlayerId: 'p1',
+      rewardPlayerId: 'p1',
+      ownerId: 'p1',
+      startX: 0,
+      startY: 0,
+      destX: 120,
+      destY: 85,
+      destZ: 1.5,
+      destYaw: 0.75,
+      destKind: 'parking',
+      distanceMeters: 100,
+      npcId: null,
+      phase: 'driving',
+      phaseElapsedSec: 0,
+      lockedHpRatio: null,
+      hasDestination: true,
+      avoidPlayerX: null,
+      avoidPlayerY: null,
+      checkpointsCleared: 0,
+    });
+
+    const payload = buildWorldSyncPayload(hostWorld);
+    expect(payload.activeMissions).toHaveLength(1);
+    expect(payload.activeMissions?.[0]).toMatchObject({ id: 'm_1', vehicleId: 'veh_1', destX: 120, destY: 85 });
+
+    applyWorldSyncPayload(guestWorld, JSON.parse(JSON.stringify(payload)));
+    const synced = guestWorld.vehicleMissions.getMission('p1');
+    expect(synced).toMatchObject({
+      id: 'm_1',
+      mode: 'delivery',
+      vehicleId: 'veh_1',
+      destX: 120,
+      destY: 85,
+      destZ: 1.5,
+      destYaw: 0.75,
+      hasDestination: true,
+    });
+
+    // ホストでミッションが終了したらゲスト側からも消える
+    hostWorld.vehicleMissions.activeMissions.clear();
+    applyWorldSyncPayload(guestWorld, buildWorldSyncPayload(hostWorld));
+    expect(guestWorld.vehicleMissions.getMission('p1')).toBeNull();
   });
 });

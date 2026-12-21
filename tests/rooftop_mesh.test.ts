@@ -319,7 +319,7 @@ describe('設備の影（§5.1・§10.6）', () => {
     expect(out[0].z).toBeCloseTo(10.05, 9);
     expect(out[0].poly.map((p) => p[0]).sort((a, b) => a - b)).toEqual([8, 8, 12, 12]);
     expect(out[0].poly.map((p) => p[1]).sort((a, b) => a - b)).toEqual([8.5, 8.5, 11.5, 11.5]);
-    expect(ROOFTOP_SHADOW_OPACITY).toBe(0.5);
+    expect(ROOFTOP_SHADOW_OPACITY).toBe(0.58);
   });
 
   it.each(SUNS)('%s の太陽: 影の頂点は太陽の向きへずれ、屋上の矩形（パラペットの内側）からはみ出さない', (_, sun) => {

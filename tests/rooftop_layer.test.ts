@@ -199,7 +199,7 @@ describe('屋上の影メッシュ（§10.6）', () => {
     expect(mat.stencilWrite).toBe(true);
     expect(mat.stencilRef).toBe(BUILDING_SHADOW_STENCIL_BIT);
     setShadowSun({ ...FIXED_SUN, strength: 0.5 });
-    expect(mat.opacity).toBeCloseTo(0.25, 9);
+    expect(mat.opacity).toBeCloseTo(0.29, 9);
     setShadowSun({ ...FIXED_SUN, strength: 0 });
     expect(mat.visible).toBe(false);
   });
@@ -268,8 +268,8 @@ describe('航空障害灯（§5.3）', () => {
     expect(mat.vertexShader).toContain('mod(uTime + 0.30, 2.40)');
   });
 
-  it('グレア: 円板は灯の半径の 4 倍に広げ、芯・にじみ・4 方向の光条を 1 枚で描く', () => {
-    expect(AVIATION_GLARE_SCALE).toBe(4);
+  it('グレア: 円板は灯の半径の 2 倍に広げ、芯・にじみ・4 方向の光条を 1 枚で描く', () => {
+    expect(AVIATION_GLARE_SCALE).toBe(2.0);
     const mat = createAviationLightsMesh(positions, 1, 1)?.material as THREE.ShaderMaterial;
     expect(mat.vertexShader).toContain(`uRadius * ${AVIATION_GLARE_SCALE.toFixed(1)}`);
     expect(mat.fragmentShader).toContain('streak');

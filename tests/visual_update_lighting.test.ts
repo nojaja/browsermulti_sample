@@ -151,8 +151,10 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
       /const editorQuality = new URLSearchParams\(window\.location\.search\)\.get\('quality'\) \?\? 'high';/,
     );
     expect(editor).toMatch(
-      /populateV3SceneGroup\(previewGroup, store\.getProject\(\), \{[^}]*\.\.\.toSceneFeatureOptions\(editorFeatures, editorQuality\)/,
+      /new EditorPreviewScene\(\s*\{[^}]*\.\.\.toSceneFeatureOptions\(editorFeatures, editorQuality\)/,
     );
+    const editorScene = fs.readFileSync('src/editor/EditorPreviewScene.ts', 'utf8');
+    expect(editorScene).toMatch(/populateV3SceneGroup\(next, request\.project, \{[^}]*\.\.\.this\.options/);
     // ゲーム本体と同じ描画環境（トーンマッピング・空・霧・環境マップ・光。§3.5）
     expect(editor).toMatch(/setupDaylightScene\(renderer3d, scene3d, 'noon', editorFeatures\.heightHaze\)/);
     expect(editor).toMatch(/daylight3d\.updateHaze\(cameraRig3d\.getHeight\(\)\)/);

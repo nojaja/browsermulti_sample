@@ -7,13 +7,13 @@
  */
 
 /** AO 帯の幅 [m] */
-export const FOOTPRINT_AO_WIDTH = 2.4;
-/** AO 帯の壁際の不透明度（目で分かる濃さ。0.22 では見分けられなかった） */
-export const FOOTPRINT_AO_INNER_ALPHA = 0.5;
+export const FOOTPRINT_AO_WIDTH = 3.0;
+/** AO 帯の壁際の不透明度（近景でも建物の接地感が明瞭に出る濃さ） */
+export const FOOTPRINT_AO_INNER_ALPHA = 0.82;
 /** 中間の段の位置（壁からの距離 = 幅 × この比率） */
-export const FOOTPRINT_AO_MID_RATIO = 0.3;
-/** 中間の段の不透明度（壁際の 4 割。外側へ速く減衰させる） */
-export const FOOTPRINT_AO_MID_ALPHA = 0.2;
+export const FOOTPRINT_AO_MID_RATIO = 0.22;
+/** 中間の段の不透明度（壁際の約 4 割。外側へ速く減衰させる） */
+export const FOOTPRINT_AO_MID_ALPHA = 0.34;
 
 /** 辺 1 本あたりの頂点数（2 本の帯 × 2 三角形 + 角の扇形 1 + 2 三角形） */
 const VERTS_PER_EDGE = 21;

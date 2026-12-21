@@ -9,6 +9,7 @@ import {
   type WeaponId,
 } from '../game/constants';
 import type { NpcPedRole } from '../game/npc/NpcTypes';
+import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
 import { getVehicleClassKey, type VehicleActor } from '../game/VehicleActor';
 import type {
   BloodSparkEvent,
@@ -149,7 +150,8 @@ function buildPlayerFlags(p: WorldState['players'] extends Map<string, infer V> 
     (p.vehicleId ? 2 : 0) |
     (p.stunTimer > 0 ? 4 : 0) |
     (!p.alive && p.respawnTimer > 0 ? 8 : 0) |
-    (p.loading ? 16 : 0)
+    (p.loading ? 16 : 0) |
+    (p.downed || p.pendingExplosionKill ? 32 : 0)
   );
 }
 
@@ -431,6 +433,7 @@ function applyPlayerSnapshot(
   const isStunned = (e.flags & 4) !== 0;
   const isRespawning = (e.flags & 8) !== 0;
   p.loading = (e.flags & 16) !== 0;
+  p.downed = (e.flags & 32) !== 0;
   p.stunTimer = isStunned ? Math.max(p.stunTimer, 0.1) : 0;
   p.respawnTimer = !p.alive && isRespawning ? Math.max(p.respawnTimer, 0.1) : 0;
   p.vehicleId = inVehicle ? findNearestVehicleId(world, p.x, p.y, p.vehicleId) : null;
@@ -646,6 +649,21 @@ export interface SyncedVehicleDamage {
   burnGraceTimer: number;
 }
 
+/** 同期用の車両ミッション状態（目的地マーカー・矢印をゲスト・観戦者・リプレイで再現するため） */
+export interface SyncedVehicleMission {
+  id: string;
+  vehicleId: string;
+  vehicleCategory: VehicleMissionState['vehicleCategory'];
+  mode: VehicleMissionState['mode'];
+  ownerId: string;
+  destX: number;
+  destY: number;
+  destZ: number;
+  destYaw: number;
+  destKind: VehicleMissionState['destKind'];
+  phase: VehicleMissionState['phase'];
+}
+
 export interface WorldSyncPayload {
   players: SyncedPlayerState[];
   respawningPickupIds: string[];
@@ -656,6 +674,8 @@ export interface WorldSyncPayload {
   playerCorpses?: SyncedPlayerCorpse[];
   fireZones?: FireZone[];
   hazards?: HazardEntity[];
+  /** 目的地が確定しているアクティブな車両ミッション一覧（無ければ省略） */
+  activeMissions?: SyncedVehicleMission[];
 }
 
 export interface VfxEventsPayload {
@@ -717,6 +737,7 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
 
   const fireZones: FireZone[] = world.fireZones.map((fz) => ({ ...fz }));
   const hazards: HazardEntity[] = world.hazards.map((hz) => ({ ...hz }));
+  const activeMissions = buildSyncedVehicleMissions(world);
 
   return {
     players,
@@ -727,7 +748,72 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
     playerCorpses,
     fireZones,
     hazards,
+    ...(activeMissions.length > 0 ? { activeMissions } : {}),
   };
+}
+
+/**
+ * 目的地が確定しているアクティブな車両ミッションを同期用配列へ抽出する
+ * @param world ホスト側のワールド状態
+ * @returns 同期用ミッション一覧
+ */
+function buildSyncedVehicleMissions(world: WorldState): SyncedVehicleMission[] {
+  const out: SyncedVehicleMission[] = [];
+  for (const m of world.vehicleMissions.activeMissions.values()) {
+    if (!m.hasDestination) continue;
+    out.push({
+      id: m.id,
+      vehicleId: m.vehicleId,
+      vehicleCategory: m.vehicleCategory,
+      mode: m.mode,
+      ownerId: m.ownerId,
+      destX: m.destX,
+      destY: m.destY,
+      destZ: m.destZ,
+      destYaw: m.destYaw,
+      destKind: m.destKind,
+      phase: m.phase,
+    });
+  }
+  return out;
+}
+
+/**
+ * 同期ペイロードのアクティブな車両ミッションをゲスト側ワールドへ反映する
+ * @param world ゲスト側のワールド状態
+ * @param missions 同期された車両ミッション一覧（未定義なら全消去）
+ */
+function syncVehicleMissions(world: WorldState, missions: SyncedVehicleMission[] | undefined): void {
+  const target = world.vehicleMissions.activeMissions;
+  target.clear();
+  if (!Array.isArray(missions)) return;
+  for (const m of missions) {
+    target.set(m.vehicleId, {
+      id: m.id,
+      mode: m.mode,
+      vehicleId: m.vehicleId,
+      vehicleCategory: m.vehicleCategory,
+      activePlayerId: m.ownerId,
+      rewardPlayerId: m.ownerId,
+      ownerId: m.ownerId,
+      startX: m.destX,
+      startY: m.destY,
+      destX: m.destX,
+      destY: m.destY,
+      destZ: m.destZ,
+      destYaw: m.destYaw,
+      destKind: m.destKind,
+      distanceMeters: 0,
+      npcId: null,
+      phase: m.phase,
+      phaseElapsedSec: 0,
+      lockedHpRatio: null,
+      hasDestination: true,
+      avoidPlayerX: null,
+      avoidPlayerY: null,
+      checkpointsCleared: 0,
+    });
+  }
 }
 
 /**
@@ -909,6 +995,7 @@ export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPaylo
 
   syncVehicleWeapons(world, payload.vehicleWeapons);
   syncVehicleDamage(world, payload.vehicleDamage);
+  syncVehicleMissions(world, payload.activeMissions);
   applySyncedCombatants(world, payload.combatants);
 }
 
@@ -1132,6 +1219,13 @@ export class SnapshotInterpolator {
    * @param delayMs 補間遅延時間（ミリ秒）
    */
   constructor(private delayMs = 80) {}
+
+  /**
+   * 補間バッファを空にする（リプレイシーク時のワープ・残像防止）。
+   */
+  clear(): void {
+    this.buffer.length = 0;
+  }
 
   /**
    * 処理名: スナップショット追加

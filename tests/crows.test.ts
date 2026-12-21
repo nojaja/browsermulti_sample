@@ -299,7 +299,17 @@ describe('歩道の止まり場と点字ブロック（Phase 7 フィードバ�
     const project = readTestMapProject('shibuya');
     const frontage = sampleSidewalkFrontage(project, 40, 8);
     const list = collectCrowRoostCandidates([], frontage, () => 1);
-    const tiles = planTactilePaving(project, getProjectRoadSurfaces(project), () => 1);
+    const roadSurfaces = getProjectRoadSurfaces(project);
+    const flatSurfaces = {
+      /**
+       * 歩道判定のみを委譲し、同一平面（groundAt = 1）で高さ関係を検証する
+       * @param x X 座標
+       * @param y Y 座標
+       * @returns 歩道なら true
+       */
+      isSidewalk: (x: number, y: number) => roadSurfaces.isSidewalk(x, y),
+    };
+    const tiles = planTactilePaving(project, flatSurfaces, () => 1);
     expect(tiles.length).toBeGreaterThan(0);
     for (const c of list) {
       expect(c.z).toBeGreaterThan(tiles[0].z);

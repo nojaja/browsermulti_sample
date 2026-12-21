@@ -157,16 +157,23 @@ function headingOffRoad(surfaces: RoadSurfaceQuery, x: number, y: number): numbe
 }
 
 /**
- * 車道の手前で歩道沿いに向きを変える（左右のうち車道でない方。どちらも車道なら引き返す）
+ * 車道の手前で歩道沿いに向きを変える（左右のうち車道でも壁でもない方。どちらも塞がれていれば引き返す）
  * @param ped 歩行者
  * @param surfaces 車道・歩道の範囲
+ * @param isBlocked 座標が建物・壁で遮蔽されているか判定する任意コールバック
  */
-export function turnAlongSidewalk(ped: NpcPedestrian, surfaces: RoadSurfaceQuery): void {
+export function turnAlongSidewalk(
+  ped: NpcPedestrian,
+  surfaces: RoadSurfaceQuery,
+  isBlocked?: (x: number, y: number) => boolean,
+): void {
   // 左右どちらを先に試すかは歩行者ごとに固定（乱数を使わず、同じ歩行者は同じ向きへ曲がる）
   const first = ped.id.length % 2 === 0 ? 1 : -1;
   for (const side of [first, -first]) {
     const a = ped.angle + (side * Math.PI) / 2;
-    if (!surfaces.isRoad(ped.x + Math.cos(a) * LOOK_AHEAD * 1.5, ped.y + Math.sin(a) * LOOK_AHEAD * 1.5)) {
+    const nx = ped.x + Math.cos(a) * LOOK_AHEAD * 1.5;
+    const ny = ped.y + Math.sin(a) * LOOK_AHEAD * 1.5;
+    if (!surfaces.isRoad(nx, ny) && !isBlocked?.(nx, ny)) {
       ped.angle = a;
       return;
     }
@@ -315,6 +322,7 @@ export function startCivilianFlee(ped: NpcPedestrian, fromX: number, fromY: numb
  * @returns 逃げるなら true
  */
 export function canCivilianFlee(ped: NpcPedestrian): boolean {
+  if (ped.missionOwnerId) return false;
   return (
     ped.role === 'civilian' && ped.alive && !ped.downed && (ped.state === 'walk' || ped.state === 'wait_crosswalk')
   );

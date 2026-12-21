@@ -2,6 +2,32 @@ import * as THREE from 'three';
 import { ROAD_BASE_COLOR_HEX, SIDEWALK_BASE_COLOR_HEX } from '../domain/road/roadMarkings';
 import { applyRoadDetail, type RoadDetailOptions } from './RoadDetailShader';
 
+const roadEdges = new WeakMap<THREE.Material, Set<string>>();
+
+/**
+ * 車道と歩道の同じ頂点を探す。チャンク分割の前後で一致するよう水平座標を mm に丸める。
+ * @param v 座標列
+ * @param i 頂点の先頭
+ * @returns 水平位置のキー
+ */
+function edgeKey(v: Float32Array, i: number): string {
+  return Math.round(v[i] * 1000) + ',' + Math.round(v[i + 2] * 1000);
+}
+
+/**
+ * 車道に接する歩道の辺だけに縁石色を付けるための補間値を設定する。
+ * @param geo 歩道の形状
+ * @param material 歩道材質
+ * @param verts チャンクの頂点
+ */
+export function markSidewalkEdges(geo: THREE.BufferGeometry, material: THREE.Material, verts: Float32Array): void {
+  const edges = roadEdges.get(material);
+  if (!edges) return;
+  const mask = new Uint8Array(verts.length / 3);
+  for (let i = 0; i < verts.length; i += 3) mask[i / 3] = edges.has(edgeKey(verts, i)) ? 1 : 0;
+  geo.setAttribute('curbEdge', new THREE.BufferAttribute(mask, 1));
+}
+
 /**
  * 路面の層の組み立て（visual_update_daytime_tokyo_spec §4.1〜§4.4）
  *
@@ -92,22 +118,22 @@ function chunkIndex(coord: number): number {
  * 頂点色付きの三角形列を、重心の属するチャンクごとに分ける（位置と色を同じ三角形単位で振り分ける）
  * @param verts 三角形頂点列（[x, 高さ, y]）
  * @param colors 頂点ごとの RGB（verts と同じ長さ）
+ * @param filter 構築対象のチャンクキー集合（省略時は全チャンク）
  * @returns チャンクごとの頂点・色
  */
 export function splitColoredTrianglesByChunk(
   verts: Float32Array,
   colors: Float32Array,
+  filter?: Set<string>,
 ): Array<{ cx: number; cy: number; verts: Float32Array; colors: Float32Array }> {
   const buckets = new Map<string, { cx: number; cy: number; v: number[]; c: number[] }>();
   for (let i = 0; i + 8 < verts.length; i += 9) {
     const cx = chunkIndex((verts[i] + verts[i + 3] + verts[i + 6]) / 3);
     const cy = chunkIndex((verts[i + 2] + verts[i + 5] + verts[i + 8]) / 3);
     const key = `${cx},${cy}`;
-    let b = buckets.get(key);
-    if (!b) {
-      b = { cx, cy, v: [], c: [] };
-      buckets.set(key, b);
-    }
+    if (filter && !filter.has(key)) continue;
+    const b = buckets.get(key) ?? { cx, cy, v: [], c: [] };
+    if (!buckets.has(key)) buckets.set(key, b);
     for (let k = 0; k < 9; k++) {
       b.v.push(verts[i + k]);
       b.c.push(colors[i + k]);
@@ -124,9 +150,13 @@ export function splitColoredTrianglesByChunk(
 /**
  * 車道・歩道・色付き層のマテリアルを作り、路面ディテールを差し込む
  * @param detail 路面ディテール（省略時は差し込まない）
+ * @param roadVertices 分割前の車道頂点。歩道との境界判定に用いる
  * @returns マテリアル
  */
-export function createRoadLayerMaterials(detail: RoadDetailOptions | undefined): {
+export function createRoadLayerMaterials(
+  detail: RoadDetailOptions | undefined,
+  roadVertices?: Float32Array,
+): {
   road: THREE.MeshLambertMaterial;
   sidewalk: THREE.MeshLambertMaterial;
   tint: THREE.MeshLambertMaterial;
@@ -136,10 +166,20 @@ export function createRoadLayerMaterials(detail: RoadDetailOptions | undefined):
     color: SIDEWALK_BASE_COLOR_HEX,
     side: THREE.DoubleSide,
     polygonOffset: true,
-    polygonOffsetFactor: -1,
+    // 傾きに比例する補正は俯瞰時に 12mm 上の点字ブロックを覆う。
+    polygonOffsetFactor: 0,
     polygonOffsetUnits: -1,
   });
   const tint = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  if (detail) for (const m of [road, sidewalk, tint]) applyRoadDetail(m, detail);
+  if (detail) {
+    if (roadVertices) {
+      const keys = new Set<string>();
+      for (let i = 0; i < roadVertices.length; i += 3) keys.add(edgeKey(roadVertices, i));
+      roadEdges.set(sidewalk, keys);
+    }
+    applyRoadDetail(road, { ...detail, asphalt: true });
+    applyRoadDetail(sidewalk, { ...detail, tileGrid: true });
+    applyRoadDetail(tint, detail);
+  }
   return { road, sidewalk, tint };
 }

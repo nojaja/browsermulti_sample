@@ -28,25 +28,25 @@ interface GradeParams {
 /** 昼は「初夏の澄んだ空気・新緑を少し鮮やかに・影を青寄り」 */
 const GRADE_PARAMS: Readonly<Record<TimeOfDay, GradeParams>> = {
   noon: {
-    saturation: 1.04,
-    greenBoost: 0.14,
-    shadowTint: [0.97, 0.99, 1.04],
-    highlightTint: [1, 1, 1],
-    contrast: 0.08,
+    saturation: 1.05,
+    greenBoost: 0.2,
+    shadowTint: [0.96, 0.985, 1.022],
+    highlightTint: [1.045, 1.015, 0.96],
+    contrast: 0.24,
   },
   dusk: {
-    saturation: 1.06,
-    greenBoost: 0.04,
-    shadowTint: [0.95, 0.95, 1.06],
-    highlightTint: [1.04, 1, 0.9],
-    contrast: 0.06,
+    saturation: 1.12,
+    greenBoost: 0.06,
+    shadowTint: [0.9, 0.94, 1.1],
+    highlightTint: [1.1, 0.98, 0.82],
+    contrast: 0.13,
   },
   night: {
-    saturation: 0.95,
-    greenBoost: 0,
-    shadowTint: [0.9, 0.97, 1.12],
-    highlightTint: [1, 1, 1.02],
-    contrast: 0.05,
+    saturation: 1.08,
+    greenBoost: 0.04,
+    shadowTint: [0.95, 0.97, 1.045],
+    highlightTint: [1.02, 1.0, 0.985],
+    contrast: 0.07,
   },
 };
 

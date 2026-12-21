@@ -170,13 +170,12 @@ export class VehicleDriveController {
       this.world.addCrimeScore(p.id, WANTED_LEVELS[0].crimeScoreThreshold);
     }
 
-    this.world.rules.addActionPoints(p.id, 50);
-    this.world.recentScorePopups.push({ x: best.x, y: best.y, z: best.z + 0.8, amount: 50, category: 'carjack' });
     this.world.recentHudNotices.push({
       playerId: p.id,
       kind: 'vehicle',
       text: VEHICLES[best.category].name.toUpperCase(),
     });
+    this.world.vehicleMissions?.onPlayerEnterVehicle(p, best);
   }
 
   /**
@@ -231,6 +230,9 @@ export class VehicleDriveController {
     }
     p.vehicleId = null;
     p.pendingExit = false;
+    if (v) {
+      this.world.vehicleMissions?.onPlayerExitVehicle(p, v);
+    }
   }
 
   /**

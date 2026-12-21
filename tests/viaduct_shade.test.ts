@@ -32,7 +32,7 @@ function straightDeck(xs: number[], h: number): ViaductDeckOutline {
 
 describe('首都高の高架下（visual_update_daytime_tokyo_spec §7.5）', () => {
   it('高架下は暗くするだけで、床版の影に明暗の縞は入れない（床版は光を通さない）', () => {
-    expect(UNDER_VIADUCT_BRIGHTNESS).toBeCloseTo(0.7, 6);
+    expect(UNDER_VIADUCT_BRIGHTNESS).toBeCloseTo(0.58, 6);
   });
 
   it('高架下の判定: 床版の真下で路面より 1.5m 以上低い点だけ', () => {

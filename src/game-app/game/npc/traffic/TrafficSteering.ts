@@ -127,7 +127,14 @@ export function canCarThiefUseSidewalk(v: VehicleActor): boolean {
 export function isStaticRoadBlockedAt(world: WorldState, v: VehicleActor, px: number, py: number): boolean {
   if (world.isPointBlocked(px, py, 0.9)) return true;
   if (isTunnelBlockedForVehicle(world.map, px, py, v.category)) return true;
-  if (canCarThiefUseSidewalk(v) && world.getTileAtWorld(px, py) === TileType.SIDEWALK) {
+  const tile = world.getTileAtWorld(px, py);
+  if (v.category === 'ambulance' && (tile === TileType.SIDEWALK || tile === TileType.PARK)) {
+    const curTile = world.getTileAtWorld(v.x, v.y);
+    if (curTile !== TileType.SIDEWALK && curTile !== TileType.PARK) {
+      return true;
+    }
+  }
+  if (canCarThiefUseSidewalk(v) && tile === TileType.SIDEWALK) {
     return false;
   }
   return isRestrictedRoadArea(world.map, px, py);

@@ -43,10 +43,10 @@ export function markingBrightness(blend: DayBlend): number {
 export const WINDOW_FLOOR_METERS = 3.4;
 export const WINDOW_BAY_METERS = 2.5;
 /** 点灯している窓の割合 */
-export const WINDOW_LIT_RATIO = 0.55;
+export const WINDOW_LIT_RATIO = 0.42;
 /** 窓の灯りの色（暖色の蛍光灯）と強さ */
 export const WINDOW_GLOW_RGB: readonly [number, number, number] = [1, 0.82, 0.52];
-export const WINDOW_GLOW_INTENSITY = 1.6;
+export const WINDOW_GLOW_INTENSITY = 1.05;
 
 /**
  * 0〜1 の小数部（GLSL の fract と同じ）
@@ -120,9 +120,9 @@ export function isWindowPixel(r: number, g: number, b: number, a = 255): boolean
 export const WINDOW_SPILL_RADIUS = 3;
 export const WINDOW_SPILL_OFFSET = 1;
 export const WINDOW_SPILL_SPACING = 4;
-export const WINDOW_SPILL_GAIN = 0.2;
+export const WINDOW_SPILL_GAIN = 0.26;
 /** 1 階の明かりの色（こぼれ光より強い暖色） */
-export const SHOP_FRONT_RGB: readonly [number, number, number] = [0.5, 0.42, 0.28];
+export const SHOP_FRONT_RGB: readonly [number, number, number] = [0.62, 0.5, 0.32];
 /** 日除けの張り出し・扉の幅から外へ広げる量・入口の前の奥行き・両端で 0 へ落とす幅・壁からの隙間 [m] */
 export const SHOP_FRONT_SPILL = 1.2;
 export const SHOP_ENTRANCE_DEPTH = 2.2;

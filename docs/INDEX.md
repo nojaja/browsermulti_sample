@@ -15,7 +15,7 @@ docs/
 ├── adr/                # Architecture Decision Records（設計判断・却下案の記録）
 ├── specs/              # 機能仕様書・要件・受入条件（機能単位で分割）
 ├── artifacts/          # Git非管理：不具合調査・修正時の作業用資料（README.md のみ管理）
-└── typedoc-md/         # Git非管理：TypeDoc 自動生成 API リファレンス（npm run docs）
+└── tsdoc-md/           # Git非管理：tsdoc-markdown 自動生成 API リファレンス（npm run docs）
 ```
 
 ---
@@ -85,6 +85,7 @@ docs/
 | [shadow_sfx_and_casual_controls.md](./specs/shadow_sfx_and_casual_controls.md) | 車両/草/建物影の反映・効果音追加・カジュアル操作方式 |
 | [tire_marks.md](./specs/tire_marks.md) | タイヤ痕（スキッドマーク）描画・リングバッファ仕様 |
 | [visual_update_daytime_tokyo.md](./specs/visual_update_daytime_tokyo.md) | ビジュアルアップデート（昼の都心・ヘリ視点・ポストエフェクト・昼夜変化・`?gfx=`） |
+| [shibuya_rendering_phases.md](./specs/shibuya_rendering_phases.md) | 渋谷交差点の描画改善。Phase 0〜6 の実装・性能比較・目視評価と残課題 |
 
 ### バージョン設計記録・品質・デプロイ
 | ファイル | 概要 |
@@ -107,4 +108,4 @@ docs/
 ## 5. 作業用資料・自動生成物
 
 * **[artifacts/README.md](./artifacts/README.md)**: 不具合調査・修正時の一時資料（`<issue-name>/before|after|fix_proposal.md`）の運用ルール。`README.md` のみ Git 管理。
-* **`docs/typedoc-md/`**: `npm run docs` で自動生成される TypeScript API ドキュメント（Git 非管理）。
+* **`docs/tsdoc-md/`**: `npm run docs` で自動生成される TypeScript API ドキュメント（Git 非管理）。

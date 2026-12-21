@@ -20,8 +20,8 @@ export const PREVIEW_CAMERA_MODE_OPTIONS: ReadonlyArray<{ value: PreviewCameraMo
 
 /**
  * 追跡カメラの状態（ゲーム準拠モードのズーム）
- * - walk: 徒歩（停止）。ゲーム本体の最小高度 20.8m
- * - vehicle: 乗車（停止）。最小高度 36m
+ * - walk: 徒歩（停止）。ゲーム本体と同じ徒歩の基準距離
+ * - vehicle: 乗車（停止）。ゲーム本体と同じ乗車の基準距離
  * - vmax: 乗車して全車種の最高速度で北へ走っている状態。速度連動ズームで 64m、進行方向へ先読み
  */
 export type PreviewCameraPose = 'walk' | 'vehicle' | 'vmax';
@@ -254,11 +254,30 @@ export class PreviewCameraRig {
   }
 
   /**
+   * 自由俯瞰（free モード）の方位角・俯角を直接設定する
+   * @param yawRad 方位角（ラジアン）
+   * @param tiltRad 俯角（ラジアン、0〜75°へクランプ）
+   */
+  setFreeOrbit(yawRad: number, tiltRad: number): void {
+    this.freeYawRad = yawRad;
+    this.freeTiltRad = Math.max(0, Math.min(FREE_MAX_TILT_RAD, tiltRad));
+  }
+
+  /**
    * 自由俯瞰（free モード）の現在の方位角・俯角を取得する
    * @returns 方位角と俯角（ラジアン）
    */
   getFreeOrbit(): { yawRad: number; tiltRad: number } {
     return { yawRad: this.freeYawRad, tiltRad: this.freeTiltRad };
+  }
+
+  /**
+   * 自由俯瞰系モードの高度を直接設定する（最小〜最大高度へクランプ）
+   * @param height 高度（メートル）
+   */
+  setFreeHeight(height: number): void {
+    if (!Number.isFinite(height)) return;
+    this.freeHeight = Math.max(this.minFreeHeight, Math.min(this.maxFreeHeight, height));
   }
 
   /**

@@ -1,4 +1,11 @@
-import { joinRoom } from 'trystero';
+import { getRelaySockets, joinRoom } from 'trystero';
+import {
+  type ConnectionDiagnostics,
+  type ConnectionErrorInfo,
+  type ConnectionRole,
+  evaluateConnectionDiagnostics,
+  type PeerIceSnapshot,
+} from './ConnectionDiagnostics';
 
 const ROOM_ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const DEFAULT_APP_ID = 'browsermulti01-tokyo-riot-v1';
@@ -25,11 +32,36 @@ export interface RoomActionLike<T> {
   onMessage: (handler: (data: T, context: { peerId: string }) => void) => () => void;
 }
 
+export interface RoomErrorLike {
+  code: string;
+  message: string;
+  turnConfigured?: boolean;
+}
+
+export interface RoomPeerInfoLike {
+  direct?: boolean;
+  connection?: {
+    iceConnectionState?: string;
+    connectionState?: string;
+  } | null;
+}
+
 export interface TrysteroRoomLike {
   makeAction: <T>(namespace: string) => RoomActionLike<T>;
   onPeerJoin: (handler: (context: { peerId: string }) => void) => () => void;
   onPeerLeave: (handler: (context: { peerId: string }) => void) => () => void;
+  onError?: (handler: (error: RoomErrorLike) => unknown) => () => void;
+  getPeers?: () => Record<string, RoomPeerInfoLike>;
   leave: () => Promise<void>;
+}
+
+export type RelaySocketsProvider = () => Record<string, { readyState: number }>;
+
+export interface DiagnosticsMonitorOptions {
+  relaySocketsProvider?: RelaySocketsProvider;
+  pollIntervalMs?: number;
+  now?: () => number;
+  isOnline?: () => boolean;
 }
 
 export type RoomFactory = (config: { appId: string }, roomId: string) => TrysteroRoomLike;
@@ -263,12 +295,196 @@ export function bindRoomHashListener(
 export interface HostRoomCallbacks {
   onGuestJoin: (peerId: string, session: PeerChannelSession) => void;
   onGuestLeave?: (peerId: string) => void;
+  onDiagnostics?: (diag: ConnectionDiagnostics) => void;
 }
 
 export interface ActiveRoomHandle {
   roomId: string;
   leave: () => Promise<void>;
   kickPeer?: (peerId: string) => void;
+  getDiagnostics?: () => ConnectionDiagnostics;
+}
+
+/**
+ * 処理名: デフォルトリレーソケット取得
+ * 処理概要: Trystero の getRelaySockets() を呼び出し、利用できない環境では空オブジェクトを返す。
+ * 実装理由: テストやモック環境でも安全にリレー状態をポーリングするため。
+ * @returns リレー URL をキーとする WebSocket 状態マップ
+ */
+function defaultRelaySocketsProvider(): Record<string, { readyState: number }> {
+  try {
+    return typeof getRelaySockets === 'function' ? getRelaySockets() : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 処理名: オンライン状態判定
+ * 処理概要: navigator.onLine が取得可能な場合はその値を、それ以外は true を返す。
+ * 実装理由: Node 環境や一部ブラウザ互換環境でも安全にオフライン判定を行うため。
+ * @returns オンラインなら true
+ */
+function defaultIsOnline(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' ? navigator.onLine : true;
+}
+
+/**
+ * 処理名: ピア ICE スナップショット抽出
+ * 処理概要: room.getPeers() から各ピアの ICE/接続状態だけを軽量オブジェクトへ変換する。
+ * 実装理由: ConnectionDiagnostics が RTCPeerConnection 型に依存しないよう疎結合に保つため。
+ * @param room Trystero ルームハンドル
+ * @returns ピアIDごとの ICE スナップショット
+ */
+function collectPeerIceSnapshots(room: TrysteroRoomLike): Record<string, PeerIceSnapshot> {
+  const result: Record<string, PeerIceSnapshot> = {};
+  if (typeof room.getPeers !== 'function') return result;
+  try {
+    const rawPeers = room.getPeers();
+    for (const [peerId, info] of Object.entries(rawPeers)) {
+      result[peerId] = {
+        direct: info.direct,
+        iceConnectionState: info.connection?.iceConnectionState,
+        connectionState: info.connection?.connectionState,
+      };
+    }
+  } catch {
+    // ignore transient getPeers errors
+  }
+  return result;
+}
+
+interface DiagnosticsMonitorHandle {
+  getDiagnostics: () => ConnectionDiagnostics;
+  emit: () => void;
+  setHostHelloReceived: (received: boolean) => void;
+  setDisconnected: (disconnected: boolean) => void;
+  setLastError: (error: ConnectionErrorInfo | null) => void;
+  stop: () => void;
+}
+
+/**
+ * 処理名: 通信診断モニター生成
+ * 処理概要: リレー状態とピア ICE 状態を定期監視し、変化や経過秒数に応じて診断コールバックへ通知する。
+ * 実装理由: ホスト・ゲスト双方で同一の監視・クリーンアップ処理を一元化して重複を排除するため。
+ * @param role 監視対象のロール（host / guest）
+ * @param roomId 正規化済みルームID
+ * @param room Trystero ルームハンドル
+ * @param onDiagnostics 診断スナップショット更新コールバック
+ * @param options ポーリング間隔やソケット取得プロバイダのオプション
+ * @returns 診断モニター操作ハンドル
+ */
+function createDiagnosticsMonitor(
+  role: ConnectionRole,
+  roomId: string,
+  room: TrysteroRoomLike,
+  onDiagnostics?: (diag: ConnectionDiagnostics) => void,
+  options?: DiagnosticsMonitorOptions,
+): DiagnosticsMonitorHandle {
+  const getSockets = options?.relaySocketsProvider ?? defaultRelaySocketsProvider;
+  const now = options?.now ?? Date.now;
+  const isOnline = options?.isOnline ?? defaultIsOnline;
+  const pollIntervalMs = options?.pollIntervalMs ?? 1000;
+  const startedAt = now();
+
+  let hostHelloReceived = false;
+  let disconnected = false;
+  let lastError: ConnectionErrorInfo | null = null;
+  let stopped = false;
+
+  /**
+   * 処理名: 診断スナップショット算出
+   * 処理概要: 現在の経過時間・リレー状態・ICE 状態から診断スナップショットを生成する。
+   * 実装理由: 定期通知と画面再マウント時の即時取得の双方で利用するため。
+   * @returns 通信診断スナップショット
+   */
+  const getDiagnostics = (): ConnectionDiagnostics =>
+    evaluateConnectionDiagnostics({
+      role,
+      roomId,
+      elapsedSec: Math.max(0, (now() - startedAt) / 1000),
+      relaySockets: getSockets(),
+      peers: collectPeerIceSnapshots(room),
+      hostHelloReceived,
+      disconnected,
+      lastError,
+      online: isOnline(),
+    });
+
+  /**
+   * 処理名: 診断通知発火
+   * 処理概要: 監視が有効であれば最新の診断スナップショットをコールバックへ渡す。
+   * 実装理由: 状態遷移および定期ポーリング時に UI を同期更新するため。
+   */
+  const emit = () => {
+    if (stopped || !onDiagnostics) return;
+    onDiagnostics(getDiagnostics());
+  };
+
+  const unsubscribeError = room.onError?.((err) => {
+    lastError = {
+      code: err.code,
+      message: err.message,
+      turnConfigured: err.turnConfigured,
+    };
+    emit();
+  });
+
+  const timer = onDiagnostics
+    ? globalThis.setInterval(() => {
+        emit();
+      }, pollIntervalMs)
+    : null;
+
+  emit();
+
+  return {
+    getDiagnostics,
+    emit,
+    /**
+     * 処理名: ホスト応答受信状態更新
+     * 処理概要: __host_hello__ 受信状態を更新し、受信時は直前エラーをクリアして通知する。
+     * 実装理由: ゲスト接続完了時の診断パネル表示を即座に更新するため。
+     * @param received 受信済みかどうか
+     */
+    setHostHelloReceived: (received: boolean) => {
+      hostHelloReceived = received;
+      if (received) lastError = null;
+      emit();
+    },
+    /**
+     * 処理名: 切断状態更新
+     * 処理概要: ホスト切断状態を記録して診断通知を発火する。
+     * 実装理由: 切断時に画面の診断パネルへ原因と対処方法を即反映するため。
+     * @param value 切断されたかどうか
+     */
+    setDisconnected: (value: boolean) => {
+      disconnected = value;
+      emit();
+    },
+    /**
+     * 処理名: エラー情報更新
+     * 処理概要: 直近エラーを記録して診断通知を発火する。
+     * 実装理由: エラー種別に応じた対処案内をリアルタイム表示するため。
+     * @param error エラー情報または null
+     */
+    setLastError: (error: ConnectionErrorInfo | null) => {
+      lastError = error;
+      emit();
+    },
+    /**
+     * 処理名: 診断監視停止
+     * 処理概要: ポーリングタイマーとエラー購読を解除する。
+     * 実装理由: ルーム退出後のメモリリークおよび不要な更新を防止するため。
+     */
+    stop: () => {
+      stopped = true;
+      if (timer !== null) {
+        globalThis.clearInterval(timer);
+      }
+      unsubscribeError?.();
+    },
+  };
 }
 
 /**
@@ -308,14 +524,17 @@ function sendActionSafely<T>(action: RoomActionLike<T>, data: T, target: string)
  * @param roomId 開設するルームID
  * @param callbacks ゲスト入退出時のコールバック群
  * @param roomFactory ルーム生成ファクトリ関数
+ * @param monitorOptions 診断モニターのオプション設定
  * @returns 退出・キック操作が可能なアクティブルームハンドル
  */
 export function createHostRoom(
   roomId: string,
   callbacks: HostRoomCallbacks,
   roomFactory: RoomFactory = defaultRoomFactory,
+  monitorOptions?: DiagnosticsMonitorOptions,
 ): ActiveRoomHandle {
   const { normalizedId, room, stateAction, eventAction } = openSignalingRoom(roomId, roomFactory);
+  const monitor = createDiagnosticsMonitor('host', normalizedId, room, callbacks.onDiagnostics, monitorOptions);
 
   const peers = new Map<
     string,
@@ -332,6 +551,7 @@ export function createHostRoom(
     peers.set(peerId, { stateChannel, eventChannel });
     sendActionSafely(eventAction, JSON.stringify({ type: '__host_hello__' }), peerId);
     callbacks.onGuestJoin(peerId, { stateChannel, eventChannel });
+    monitor.emit();
   });
 
   room.onPeerLeave(({ peerId }) => {
@@ -341,6 +561,7 @@ export function createHostRoom(
     entry.stateChannel.close();
     entry.eventChannel.close();
     callbacks.onGuestLeave?.(peerId);
+    monitor.emit();
   });
 
   stateAction.onMessage((data, { peerId }) => {
@@ -357,6 +578,7 @@ export function createHostRoom(
 
   return {
     roomId: normalizedId,
+    getDiagnostics: monitor.getDiagnostics,
     /**
      * 処理名: ピア強制切断
      * 処理概要: 指定ピアIDのチャネルを閉じて管理マップから削除する。
@@ -369,6 +591,7 @@ export function createHostRoom(
       peers.delete(peerId);
       entry.stateChannel.close();
       entry.eventChannel.close();
+      monitor.emit();
     },
     /**
      * 処理名: ルーム退出
@@ -376,6 +599,7 @@ export function createHostRoom(
      * 実装理由: タイトル画面への戻りやルーム再作成時にリソースを確実に解放するため。
      */
     leave: async () => {
+      monitor.stop();
       for (const entry of peers.values()) {
         entry.stateChannel.close();
         entry.eventChannel.close();
@@ -389,6 +613,7 @@ export function createHostRoom(
 export interface GuestRoomCallbacks {
   onHostConnected: (stateChannel: PeerMessageChannel<ArrayBuffer>, eventChannel: PeerMessageChannel<string>) => void;
   onHostDisconnected?: () => void;
+  onDiagnostics?: (diag: ConnectionDiagnostics) => void;
 }
 
 /**
@@ -398,14 +623,17 @@ export interface GuestRoomCallbacks {
  * @param roomId 参加先のルームID
  * @param callbacks ホスト接続・切断時のコールバック群
  * @param roomFactory ルーム生成ファクトリ関数
+ * @param monitorOptions 診断モニターのオプション設定
  * @returns 退出操作が可能なアクティブルームハンドル
  */
 export function joinGuestRoom(
   roomId: string,
   callbacks: GuestRoomCallbacks,
   roomFactory: RoomFactory = defaultRoomFactory,
+  monitorOptions?: DiagnosticsMonitorOptions,
 ): ActiveRoomHandle {
   const { normalizedId, room, stateAction, eventAction } = openSignalingRoom(roomId, roomFactory);
+  const monitor = createDiagnosticsMonitor('guest', normalizedId, room, callbacks.onDiagnostics, monitorOptions);
 
   let hostPeerId: string | null = null;
   let stateChannel: TrysteroChannelAdapter<ArrayBuffer> | null = null;
@@ -422,6 +650,7 @@ export function joinGuestRoom(
           hostPeerId = peerId;
           stateChannel = new TrysteroChannelAdapter<ArrayBuffer>((buf) => sendActionSafely(stateAction, buf, peerId));
           eventChannel = new TrysteroChannelAdapter<string>((text) => sendActionSafely(eventAction, text, peerId));
+          monitor.setHostHelloReceived(true);
           callbacks.onHostConnected(stateChannel, eventChannel);
           return;
         }
@@ -448,17 +677,20 @@ export function joinGuestRoom(
     hostPeerId = null;
     stateChannel?.close();
     eventChannel?.close();
+    monitor.setDisconnected(true);
     callbacks.onHostDisconnected?.();
   });
 
   return {
     roomId: normalizedId,
+    getDiagnostics: monitor.getDiagnostics,
     /**
      * 処理名: ルーム退出
      * 処理概要: ホストとのチャネルを閉じてTrysteroルームから離脱する。
      * 実装理由: 参加キャンセルや試合終了後の画面遷移時に接続をクリーンアップするため。
      */
     leave: async () => {
+      monitor.stop();
       hostPeerId = null;
       stateChannel?.close();
       eventChannel?.close();

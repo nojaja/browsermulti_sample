@@ -22,7 +22,7 @@ export interface LobbyChatMessage {
  * @param text エスケープ対象の文字列
  * @returns エスケープ済みの安全なHTML文字列
  */
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 

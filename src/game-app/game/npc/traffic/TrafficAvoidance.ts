@@ -31,21 +31,41 @@ export class TrafficAvoidance {
    * @param v - 対象車両エンティティ
    * @returns 前方にアクターが存在すれば true
    */
+  /**
+   * 車両の前方コリドー長（救急車走行時は速度連動で最大 12m まで拡張）を算出する
+   * @param v - 対象車両エンティティ
+   * @returns 前方先読み距離 [m]
+   */
+  private resolveActorLookAhead(v: VehicleActor): number {
+    if (v.category === 'ambulance') {
+      return Math.min(12.0, Math.max(9.5, Math.hypot(v.vx, v.vy) * 0.55));
+    }
+    return 6.0;
+  }
+
+  /**
+   * 車両前方の歩行者・プレイヤー存在判定
+   * 概要: 車両前方の進路コリドー内に生存中のプレイヤーまたは非ダウン歩行者がいるか判定する
+   * 理由: 通常交通車両や救急車が前方の歩行者を轢かずに一時停止できるようにするため
+   * @param v - 対象車両エンティティ
+   * @returns 前方にアクターが存在すれば true
+   */
   hasActorAhead(v: VehicleActor): boolean {
     const cos = Math.cos(v.angle);
     const sin = Math.sin(v.angle);
+    const maxForward = this.resolveActorLookAhead(v);
 
     for (const p of this.world.players.values()) {
       if (
         p.alive &&
         !p.vehicleId &&
         Math.abs(p.z - v.z) <= 1.5 &&
-        this.isPointInVehicleCorridor(v, p.x, p.y, cos, sin)
+        this.isPointInVehicleCorridor(v, p.x, p.y, cos, sin, maxForward)
       ) {
         return true;
       }
     }
-    return this.hasPedestrianAhead(v, cos, sin);
+    return this.hasPedestrianAhead(v, cos, sin, maxForward);
   }
 
   /**
@@ -53,22 +73,24 @@ export class TrafficAvoidance {
    * @param v 対象車両
    * @param cos 車両角の cos
    * @param sin 車両角の sin
+   * @param maxForward 前方先読み距離 [m]
    * @returns 歩行者がいれば true
    */
-  private hasPedestrianAhead(v: VehicleActor, cos: number, sin: number): boolean {
+  private hasPedestrianAhead(v: VehicleActor, cos: number, sin: number, maxForward: number): boolean {
     const peds = this.caches.sortedPedsBuf;
     let lo = 0;
     let hi = peds.length;
-    const minX = v.x - 6.5;
+    const pad = maxForward + 0.5;
+    const minX = v.x - pad;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
       if (peds[mid].x < minX) lo = mid + 1;
       else hi = mid;
     }
-    const maxX = v.x + 6.5;
+    const maxX = v.x + pad;
     for (let i = lo; i < peds.length && peds[i].x <= maxX; i++) {
       const ped = peds[i];
-      if (Math.abs(ped.y - v.y) <= 6.5 && this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin)) {
+      if (Math.abs(ped.y - v.y) <= pad && this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin, maxForward)) {
         return true;
       }
     }
@@ -76,7 +98,7 @@ export class TrafficAvoidance {
   }
 
   /**
-   * 指定座標が車両前方コリドー内（0.5〜6.0m、左右1.5m以内）にあるか判定する
+   * 指定座標が車両前方コリドー内（0.5〜maxForward m、左右1.5m以内）にあるか判定する
    * 概要: 車両基準の前方射影距離と横ずれ距離から衝突リスク範囲内かを返す
    * 理由: 前方コリドー判定を共通化し hasActorAhead の複雑度を下げるため
    * @param v - 車両エンティティ
@@ -84,14 +106,22 @@ export class TrafficAvoidance {
    * @param ty - 対象Y座標
    * @param cos - 車両角の cos
    * @param sin - 車両角の sin
+   * @param maxForward - 前方先読み距離 [m]
    * @returns コリドー内なら true
    */
-  private isPointInVehicleCorridor(v: VehicleActor, tx: number, ty: number, cos: number, sin: number): boolean {
+  private isPointInVehicleCorridor(
+    v: VehicleActor,
+    tx: number,
+    ty: number,
+    cos: number,
+    sin: number,
+    maxForward = 6.0,
+  ): boolean {
     const dx = tx - v.x;
     const dy = ty - v.y;
     const forward = dx * cos + dy * sin;
     const lateral = -dx * sin + dy * cos;
-    return forward > 0.5 && forward < 6.0 && Math.abs(lateral) < 1.5;
+    return forward > 0.5 && forward < maxForward && Math.abs(lateral) < 1.5;
   }
 
   /**

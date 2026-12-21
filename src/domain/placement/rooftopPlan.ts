@@ -50,6 +50,8 @@ export interface RooftopItem {
   mark?: 'R' | 'H';
   /** 機械置場の囲いの中に置いた設備（三角形の上限で囲いと一緒に残す） */
   inYard?: boolean;
+  /** 大型駅で塔屋上面が空いている場合の排気ファン列。 */
+  ventBank?: boolean;
 }
 
 /** 屋上の防水面の種類（東京のビルの陸屋根に多い仕上げ） */
@@ -170,7 +172,7 @@ export const AC_UNIT_W = 1.24;
 export const AC_UNIT_D = 0.76;
 export const AC_UNIT_H = 1.7;
 export const AC_UNIT_GAP = 0.05;
-const AC_AISLE = 1.0;
+export const AC_AISLE = 1.0;
 const AC_MAX_PER_ROW = 8;
 const AC_FLOOR_AREA_PER_UNIT = 200;
 const AC_MAX_UNITS = 48;
@@ -797,6 +799,11 @@ export function planRooftop(b: ProceduralBuildingDescriptor, opts: RooftopPlanOp
   planWaterTank(ctx, f, penthouse, items);
   placeAcRows({ ctx, rings: rings.map((_, i) => i) }, f, items, left.acUnits);
   planSolar(ctx, f, items);
+  // 駅の集中空調は既存の配置と乱数列を保つため、残った空地にだけ配置する。
+  if (b.kind === 'station_complex' && roofArea >= 1000) {
+    placeCoolingTowers(mainArea, f, items, 2);
+    if (penthouse && penthouse.w >= 9 && penthouse.d >= 5 && !items.some((i) => i.z > z)) penthouse.ventBank = true;
+  }
   return {
     rings,
     z,
