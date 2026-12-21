@@ -153,17 +153,18 @@ describe('MatchRulesEngine の境界条件', () => {
   });
 
   it.each([
-    { killerId: 'p1', cause: KillCause.WEAPON, message: 'AliceがピストルでAliceを打ち抜いた' },
-    { killerId: 'cop-1', cause: KillCause.SUICIDE_OR_COP, message: '警察がピストルでAliceを打ち抜いた' },
-    { killerId: 'p2', cause: KillCause.SUICIDE_OR_COP, message: 'BobがピストルでAliceを打ち抜いた' },
-  ])('攻撃者 $killerId の死亡イベントで被害者のキル数と通知を更新する', ({ killerId, cause, message }) => {
+    // 自滅（自分の攻撃）は所持ポイント半減、警察などそれ以外は維持
+    { killerId: 'p1', cause: KillCause.WEAPON, message: 'AliceがピストルでAliceを打ち抜いた', score: 10 },
+    { killerId: 'cop-1', cause: KillCause.SUICIDE_OR_COP, message: '警察がピストルでAliceを打ち抜いた', score: 20 },
+    { killerId: 'p2', cause: KillCause.SUICIDE_OR_COP, message: 'BobがピストルでAliceを打ち抜いた', score: 20 },
+  ])('攻撃者 $killerId の死亡イベントで被害者のキル数と通知を更新する', ({ killerId, cause, message, score }) => {
     const alice = { ...makePlayer('p1', 'Alice'), score: 20 };
     const bob = makePlayer('p2', 'Bob');
     const engine = new MatchRulesEngine(openMatch, [alice, bob]);
 
     expect(engine.recordKill(killerId, alice.id, cause, 'pistol')).toBe(0);
 
-    expect(alice).toMatchObject({ deaths: 1, kills: -1, score: 20 });
+    expect(alice).toMatchObject({ deaths: 1, kills: -1, score });
     expect(bob).toMatchObject({ kills: 0, score: 0 });
     expect(engine.killFeed.map((entry) => entry.message)).toEqual([message]);
   });

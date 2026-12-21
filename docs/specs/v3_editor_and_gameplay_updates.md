@@ -266,3 +266,27 @@
    - **グリッド A\* への `playableBounds` 適用**: `BotPathfinder.findPath()` に `playableBounds?: LaneBounds | null` オプションを追加し、探索境界およびセル通行可否判定で境界外を除外する（`BotLaneRouter` が `null` を返した際のフォールバック経路でもエリア外を通らせない）。
    - **搭乗候補車両の境界チェック**: `BotAiController.findNearestAvailableVehicle()` で Bot 用プレイ可能境界（内側余白 `3.0m`）外の車両を搭乗候補から除外する。
    - **警察車両回避の境界逃げ**: `tryComputeVehiclePoliceEvade()` で反対方向 `40m` 先が境界外にはみ出す場合は、境界内の中央方向へ逃走方向を補正して境界際での張り付きを防ぐ。
+
+## 17. 2026-12-21 追加改修（取付道路の口元・道路高架の架線・Bot の交差点進路とスコア戦の行動選択・撃破ポイント）
+
+1. **目的地ミッションの交差点では車線に関係なく最短方向へ曲がる（§17-1）**
+   - 車線グラフでは右左折の接続路が端の車線（左折 = 0 番、右折 = 最も右）にしかつながらないため、曲がれない車線にいる Bot は行き止まりでの折り返しや街区 1 周の大回りをしていた。
+   - `findLaneGraphPath(..., bounds, { freeTurns: true })` では、車線から次へ進むときに同じ向きの隣の車線の `next`（右左折・直進の接続路）も展開し、目標車線と同じ向きの隣の車線に着いた時点で到達とする。ウェイポイントは隣の車線の接続路の始点へ横にずれてつながる。
+   - `BotAiController.tryFindClearLanePath()` は目標 ID が `mission_` で始まるとき（目的地ミッション）だけ `freeTurns` を使う。追跡・巡回・警察離脱は従来どおり車線に従う。
+   - 受け入れ条件: `tests/bot_ai_mission_approach_and_lane.test.ts`（§17-1）。
+2. **スコア戦の Bot の行動選択・個体差・イレギュラー行動（§17-2）**: [game_rules_and_master_data.md](./game_rules_and_master_data.md) §5.2 4.。
+3. **撃破ポイントの手配度倍率と自滅のペナルティ（§17-3）**: [game_rules_and_master_data.md](./game_rules_and_master_data.md) §2.3。
+4. **取付道路の口元の段差・道路高架の架線（§17-4）**: [road_geometry_and_junction.md](./road_geometry_and_junction.md) §9.1・§9.3。
+5. **取付道路の横断歩道（§17-5）**: 地上交差点の取付道路の枝に横断歩道を置かない（[road_geometry_and_junction.md](./road_geometry_and_junction.md) §5）。
+6. **Bot の目的スタック・轢き殺し・配達済み車両（§17-6）**: [game_rules_and_master_data.md](./game_rules_and_master_data.md) §5.2 4.・5.。
+7. **Bot の被弾時の反撃・逃走（§17-7）**: [game_rules_and_master_data.md](./game_rules_and_master_data.md) §5.2 4.。
+8. **タクシーの乗車・降車マーカー（§17-8）**: 停車で車の脇に乗客を出すのをやめ、通常の歩行者のスポーン規則で選んだ乗車地点に乗客を待たせて目的地マーカーを置く（[game_rules_and_master_data.md](./game_rules_and_master_data.md) §4.5）。
+9. **車線経路の目標車線に反対向きの車線も含める（§17-9）**
+   - 不具合: 目標地点に最も近い車線 1 本（開始→目標の向き、または向きなしで吸着した車線）だけを目標にしていたため、目標がその車線の流れの逆側から近い場合でも、その車線へ上流から入るために街区を 1 周していた（例: 西向きに走る Bot が、北の東西道路上の目的地へ向かうとき、交差点で北ではなく南へ曲がって街区を回る）。
+   - `findLaneGraphPath()` の目標車線候補に、吸着した車線と **反対向きの最寄り車線**（吸着した位置の車線の向き + π で吸着）を加え、すべての開始・目標候補の組から総延長が最小の経路を選ぶ。目標が車線から `GOAL_APPEND_MAX_DIST` 以内なら末尾に目標点を加える規則は従来どおり。
+   - 受け入れ条件: `tests/bot_ai_mission_approach_and_lane.test.ts`（§17-9）。
+10. **徒歩の Bot は進路をふさぐ車両をジャンプで越える（§17-10）**
+   - 不具合: 前方の車両をジャンプで越える判定は武装 Bot の移動だけにあり、停滞脱出中は無効だった。素手で武器・車両へ走る、逃げる、巡回するときは車両にふさがれると横へ逃げる停滞脱出を繰り返していた。
+   - 徒歩の移動入力（`buildFootMoveInput`）の共通処理として、進む向きの `0.9m`・`1.8m` 先が車両の上（`getVehicleTopAtPoint`。車体の大きさ・向きを問わない）で、その上面が足元より `0.25m` 以上高ければジャンプ（`JUMP_HANDBRAKE`）を押す。ジャンプは押し始めでだけ跳ぶので、前のティックで押していれば押さない。車両の屋根に乗ったら弾んで先へ進む。
+   - 乗り込む車両へ歩くときは、その車両を越えないよう、車両まで `8m` 以内ではジャンプしない。乗降キーを押すティックもジャンプしない。
+   - 受け入れ条件: `tests/bot_ai_mission_approach_and_lane.test.ts`（§17-10）。

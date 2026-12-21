@@ -136,6 +136,8 @@ function corridorDistance(c: RoadCorridor, px: number, py: number): number {
 /** スロープ化区画（サブ区画番号 → 原因の道路帯 ID） */
 class RampMask {
   readonly sources = new Map<number, string[]>();
+  /** スロープ化区画のビットマップ（1: スロープ化）。接地高さの問い合わせで Map を引かずに済ませる */
+  private readonly bits: Uint8Array;
   /**
    * @param subCols サブ格子の列数
    * @param subRows サブ格子の行数
@@ -143,7 +145,9 @@ class RampMask {
   constructor(
     private readonly subCols: number,
     private readonly subRows: number,
-  ) {}
+  ) {
+    this.bits = new Uint8Array(subCols * subRows);
+  }
   /**
    * 道路帯の外接矩形（余裕込み）に入るサブ区画の範囲
    * @param pts 道路帯の芯の点列
@@ -182,6 +186,7 @@ class RampMask {
    * @param sourceId 道路帯 ID
    */
   private mark(k: number, sourceId: string): void {
+    this.bits[k] = 1;
     const list = this.sources.get(k);
     if (!list) this.sources.set(k, [sourceId]);
     else if (!list.includes(sourceId)) list.push(sourceId);
@@ -192,7 +197,7 @@ class RampMask {
    * @returns スロープ化区画なら true
    */
   has(sx: number, sy: number): boolean {
-    return sx >= 0 && sy >= 0 && sx < this.subCols && sy < this.subRows && this.sources.has(sy * this.subCols + sx);
+    return sx >= 0 && sy >= 0 && sx < this.subCols && sy < this.subRows && this.bits[sy * this.subCols + sx] === 1;
   }
 }
 
@@ -297,6 +302,11 @@ function bilinear(k: CellCorners, u: number, v: number): number {
   return (k.z00 * (1 - u) + k.z10 * u) * (1 - v) + (k.z01 * (1 - u) + k.z11 * u) * v;
 }
 
+/** セル東境界が補間スロープ有効であることを示すフラグ */
+const EDGE_FLAG_EAST = 1;
+/** セル南境界が補間スロープ有効であることを示すフラグ */
+const EDGE_FLAG_SOUTH = 2;
+
 /** 25m 地形グリッド + 崖のスロープ化による地形表面 */
 class GridTerrainSurface implements TerrainSurface {
   readonly cols: number;
@@ -305,6 +315,8 @@ class GridTerrainSurface implements TerrainSurface {
   private readonly subCols: number;
   private readonly subRows: number;
   private readonly mask: RampMask;
+  /** セルごとの実効境界フラグ（EDGE_FLAG_EAST / EDGE_FLAG_SOUTH）。meshHeightAt で隣接セルを毎回引かないため */
+  private readonly edgeFlags: Uint8Array;
 
   /**
    * @param cells 地形セル
@@ -323,7 +335,24 @@ class GridTerrainSurface implements TerrainSurface {
     this.subRows = this.rows * TERRAIN_SUBDIVISIONS;
     this.mask = new RampMask(this.subCols, this.subRows);
     for (const c of corridors) this.mask.add(c);
+    this.edgeFlags = this.buildEdgeFlags();
     this.cliffRamps = mergeRampPieces(this.collectRampPieces());
+  }
+
+  /**
+   * 全セルの東・南境界が補間スロープ有効かを事前計算する（セルは生成後に書き換えない前提。崖スロープ化と同じ）
+   * @returns セルごとの境界フラグ
+   */
+  private buildEdgeFlags(): Uint8Array {
+    const flags = new Uint8Array(this.cols * this.rows);
+    for (let ry = 0; ry < this.rows; ry++) {
+      for (let rx = 0; rx < this.cols; rx++) {
+        const east = this.isEastEdgeSlope(rx, ry) ? EDGE_FLAG_EAST : 0;
+        const south = this.isSouthEdgeSlope(rx, ry) ? EDGE_FLAG_SOUTH : 0;
+        flags[ry * this.cols + rx] = east | south;
+      }
+    }
+    return flags;
   }
 
   /**
@@ -469,8 +498,9 @@ class GridTerrainSurface implements TerrainSurface {
     const ry = Math.floor(sy / TERRAIN_SUBDIVISIONS);
     const c = this.cellAt(rx, ry);
     const ramp = this.mask.has(sx, sy);
-    const east = ramp || this.isEastEdgeSlope(rx, ry);
-    const south = ramp || this.isSouthEdgeSlope(rx, ry);
+    const edge = this.edgeFlags[ry * this.cols + rx];
+    const east = ramp || (edge & EDGE_FLAG_EAST) !== 0;
+    const south = ramp || (edge & EDGE_FLAG_SOUTH) !== 0;
     const z00 = c.z;
     const z10 = east ? this.cellAt(rx + 1, ry).z : z00;
     const z01 = south ? this.cellAt(rx, ry + 1).z : z00;

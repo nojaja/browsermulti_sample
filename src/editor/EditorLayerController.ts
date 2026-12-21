@@ -1,7 +1,9 @@
 import {
   generateDefaultWorldObjects,
+  minRailAngleAroundNode,
   nearestPointOnEdge,
   normalizeViaductHeight,
+  RAIL_MIN_INTERIOR_ANGLE_DEG,
   resolveWorldObjects,
   splitEdgeAtPoint,
   splitEdgesAtCrossings,
@@ -945,9 +947,11 @@ export class EditorLayerController {
     const prevNode = proj.nodes.find((n) => n.id === nodeId);
     if (!prevNode) return false;
     const snapshot = structuredClone(prevNode);
+    const hasRailEdge = proj.edges.some((e) => e.kind === 'rail' && (e.from === nodeId || e.to === nodeId));
+    const effectiveOverride = hasRailEdge ? 'none' : patch.override;
     const nextNode: MapNode = { ...prevNode };
-    if (patch.override) {
-      nextNode.override = patch.override;
+    if (effectiveOverride) {
+      nextNode.override = effectiveOverride;
     } else {
       delete nextNode.override;
     }
@@ -1004,8 +1008,9 @@ export class EditorLayerController {
     const stamp = Date.now().toString(36);
     const proj = this.store.getProject();
     const kind = toSchemaEdgeKind(this.graphEdgeKind);
-    const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, kind, this.defaultNodeOverride);
-    const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, kind, this.defaultNodeOverride);
+    const nodeOverride = kind === 'rail' ? 'none' : this.defaultNodeOverride;
+    const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, kind, nodeOverride);
+    const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, kind, nodeOverride);
     if (start.nodeId === end.nodeId) return null;
     const a = end.nodes.find((n) => n.id === start.nodeId)!;
     const b = end.nodes.find((n) => n.id === end.nodeId)!;
@@ -1260,6 +1265,9 @@ export class EditorLayerController {
     const p = this.store.getProject();
     if (!p.nodes.some((n) => n.id === nodeId)) return false;
     const nodes = p.nodes.map((n) => (n.id === nodeId ? { ...n, x: nx, y: ny } : n));
+    const prevMin = minRailAngleAroundNode(p.nodes, p.edges, nodeId);
+    const nextMin = minRailAngleAroundNode(nodes, p.edges, nodeId);
+    if (nextMin < RAIL_MIN_INTERIOR_ANGLE_DEG && nextMin < prevMin - 1e-3) return false;
     this.applyOrTransient(replaceGraphCommand(p, { nodes, edges: p.edges }));
     const sel = this.selectedItem;
     if (sel?.kind === 'node' && sel.id === nodeId) this.selectedItem = { ...sel, x: nx, y: ny };

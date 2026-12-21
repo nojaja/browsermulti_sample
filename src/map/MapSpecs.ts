@@ -72,23 +72,62 @@ export const MAPS: MapSpec[] = [
   },
 ];
 
+/** `public/maps/v4/index.json` の各エントリ */
+export interface MapCatalogEntry extends MapSpec {
+  /** 配布 tar.gz ファイル名 */
+  file?: string;
+  /** 配布パッケージのコンテンツハッシュ */
+  hash?: string;
+  /** 原本マップの最終更新時刻（UNIX ms） */
+  updatedAt?: number;
+}
+
 let catalogLoadPromise: Promise<MapSpec[]> | null = null;
+const catalogHashes = new Map<string, string>();
 
 /**
- * ビルド時に生成された public/maps/v4/index.json からマップ一覧を読み込み MAPS を更新する
+ * 指定マップのカタログ登録済みコンテンツハッシュを返す
+ * @param mapId マップ ID
+ * @returns SHA-256 短縮ハッシュ（未取得・未定義なら undefined）
+ */
+export function getCatalogMapHash(mapId: string): string | undefined {
+  return catalogHashes.get(mapId);
+}
+
+/**
+ * マップカタログのキャッシュをクリアする（主にテスト用）
+ */
+export function resetMapCatalogCache(): void {
+  catalogLoadPromise = null;
+  catalogHashes.clear();
+}
+
+/**
+ * ビルド時に生成された public/maps/v4/index.json からマップ一覧とハッシュを読み込み MAPS を更新する
+ * @param options 読み込みオプション
+ * @param options.refresh true の場合は前回の Promise を破棄して再取得する
  * @returns 読み込み後のマップ一覧（同時呼び出しは同じ Promise を共有する）
  */
-export function loadMapCatalog(): Promise<MapSpec[]> {
+export function loadMapCatalog(options: { refresh?: boolean } = {}): Promise<MapSpec[]> {
   if (typeof fetch !== 'function') {
     return Promise.resolve(MAPS);
   }
+  if (options.refresh) {
+    catalogLoadPromise = null;
+  }
   if (!catalogLoadPromise) {
-    catalogLoadPromise = fetch('./maps/v4/index.json')
+    catalogLoadPromise = fetch('./maps/v4/index.json', { cache: 'no-cache' })
       .then(async (res) => {
         if (!res.ok) return MAPS;
-        const list = (await res.json()) as Array<MapSpec & { file?: string }>;
+        const list = (await res.json()) as MapCatalogEntry[];
         if (Array.isArray(list) && list.length > 0) {
           MAPS.splice(0, MAPS.length, ...list);
+          catalogHashes.clear();
+          for (const entry of list) {
+            if (typeof entry.hash === 'string' && entry.hash.length > 0) {
+              catalogHashes.set(entry.id, entry.hash);
+            }
+          }
         }
         return MAPS;
       })

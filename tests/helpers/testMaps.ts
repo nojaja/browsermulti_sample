@@ -18,6 +18,8 @@ export const TERRAIN_TEST_MAP = 'terrain_test' as MapId;
 export const BIOME_TEST_MAP = 'biome_test' as MapId;
 /** 片側1〜3車線の道路と交差点（車線走行）の機能テスト用マップ */
 export const LANES_TEST_MAP = 'lanes_test' as MapId;
+/** 取付道路（ramp）と地上交差点・10〜30m 高架の接続の機能テスト用マップ */
+export const RAMP_TEST_MAP = 'ramp_test' as MapId;
 /** 性能測定（定点観測）用の市街地マップ */
 export const PERF_TEST_MAP = 'perf_test' as MapId;
 /** 性能測定（定点観測）用の 5×5 チャンクのマップ（チャンクのカリング） */
@@ -30,6 +32,7 @@ export const TEST_MAP_FILES: Readonly<Record<string, string>> = {
   [TERRAIN_TEST_MAP]: 'terrain_test.json',
   [BIOME_TEST_MAP]: 'biome_test.json',
   [LANES_TEST_MAP]: 'lanes_test.json',
+  [RAMP_TEST_MAP]: 'ramp_test.json',
   [PERF_TEST_MAP]: 'perf_test.json',
   [PERF_CULLING_TEST_MAP]: 'perf_culling_test.json',
 };

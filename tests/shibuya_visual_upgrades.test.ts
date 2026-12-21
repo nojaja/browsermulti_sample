@@ -107,9 +107,24 @@ describe('Shibuya visual upgrades', () => {
         [380, 402, 12],
       ] as Array<[number, number, number]>,
     };
-    const verts = buildViaductCatenaryVertices([deck]);
+    const verts = buildViaductCatenaryVertices([{ ...deck, rail: true }]);
     expect(verts.length).toBeGreaterThan(0);
     expect(verts.length % 9).toBe(0);
+  });
+
+  it('buildViaductCatenaryVertices は鉄道以外（道路の高架・取付道路）の床版には架線を張らない', () => {
+    const deck = {
+      left: [
+        [300, 390, 12],
+        [380, 390, 12],
+      ] as Array<[number, number, number]>,
+      right: [
+        [300, 402, 12],
+        [380, 402, 12],
+      ] as Array<[number, number, number]>,
+    };
+    expect(buildViaductCatenaryVertices([deck]).length).toBe(0);
+    expect(buildViaductCatenaryVertices([{ ...deck, rail: false }]).length).toBe(0);
   });
 
   it('planGuardrails は街灯配置から決定論的にガードレールのみを生成する（街路樹は既存実装を使用）', () => {

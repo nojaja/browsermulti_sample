@@ -11,7 +11,7 @@ import {
   scrambleDiagonals,
   stepCrowdCrossing,
 } from '../src/domain/road/scrambleCrowd';
-import { PED_BLINK_SEC } from '../src/domain/road/signalTiming';
+import { PED_BLINK_SEC, pedestrianLampAt } from '../src/domain/road/signalTiming';
 import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
 import { CROWD_RESERVE_PER_JUNCTION } from '../src/game-app/game/npc/ScrambleCrowd';
 import { WorldState } from '../src/game-app/game/WorldState';
@@ -188,8 +188,12 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
     expect(world.npcManager.scrambleCrowd.ambientReserve()).toBe(
       Math.max(0, CROWD_RESERVE_PER_JUNCTION - crowdOf(world, tl.id).length),
     );
-    run(world, tl.cycleSec - 2.4);
-    const second = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk').length;
+    let second = 0;
+    run(world, tl.cycleSec - 2.4, () => {
+      if (pedestrianLampAt(tl, world.elapsedSec, 0) !== 'stop') return;
+      const waiting = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk').length;
+      if (waiting > second) second = waiting;
+    });
     expect(second).toBeGreaterThanOrEqual(Math.min(first, CROWD_MAX_PER_JUNCTION) * 0.8);
   });
 

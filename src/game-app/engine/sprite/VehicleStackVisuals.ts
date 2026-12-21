@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { fillOrientedBoxShadowPositions } from '../../../domain/placement/projectedShadow';
 import {
+  buildRailArcLengths,
+  findRailTrackById,
+  projectTrainArcDistance,
+  type RailTrack,
+  sampleRailTrackAtDistance,
+} from '../../../domain/rail/trainTracks';
+import {
   tireSparkRate,
   type VehicleDamageEffects,
   vehicleDamageEffects,
@@ -37,7 +44,7 @@ import type { ActorShadeTracker } from './ActorShadeTracker';
 import { hideIfOutOfRenderRange, isOutOfRenderRange, type StackGeometryCache } from './RendererTypes';
 import type { SpriteStackAssets } from './SpriteStackAssets';
 import { resolveStackDisplaySize, type StackDisplaySize } from './SpriteStackMesh';
-import { computeVehicleGroundPose } from './VehicleGroundPose';
+import { computeVehicleGroundPoseInto, type VehicleGroundPoseWithCenter } from './VehicleGroundPose';
 
 /** 回転灯を付ける車両 */
 const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
@@ -116,7 +123,9 @@ export class VehicleStackVisuals {
   readonly vehicleShadows = new Map<string, THREE.Mesh>();
   private readonly lastSkidPos = new Map<string, { x: number; y: number }>();
   private readonly activeIdsBuf = new Set<string>();
+  private readonly poseScratch: VehicleGroundPoseWithCenter = { y: 0, pitch: 0, roll: 0, centerY: 0 };
   private trainGroup: THREE.Group | null = null;
+  private trainConsists = new Map<string, THREE.Group[]>();
   private contactAoMaterial: THREE.MeshBasicMaterial | null = null;
   private contactAoGeometry: THREE.PlaneGeometry | null = null;
   private readonly vehicleShadowTmpX = new Float64Array(8);
@@ -552,7 +561,15 @@ export class VehicleStackVisuals {
       mesh.userData.lastPoseAngle !== v.angle ||
       mesh.userData.lastPoseSize !== displaySize;
     if (poseChanged) {
-      const pose = computeVehicleGroundPose(this.boundGroundElevFn, v.x, v.y, v.angle, displaySize, v.z);
+      const pose = computeVehicleGroundPoseInto(
+        this.boundGroundElevFn,
+        v.x,
+        v.y,
+        v.angle,
+        displaySize,
+        v.z,
+        this.poseScratch,
+      );
       mesh.position.set(v.x, pose.y, v.y);
       // 向き (Y) → 縦の傾き (Z) → 横の傾き (X) の順にローカル軸で回す
       mesh.rotation.set(pose.roll, -v.angle, pose.pitch, 'YZX');
@@ -561,7 +578,7 @@ export class VehicleStackVisuals {
       mesh.userData.lastPoseZ = v.z;
       mesh.userData.lastPoseAngle = v.angle;
       mesh.userData.lastPoseSize = displaySize;
-      if (shadow) this.updateVehicleShadow(shadow, v, displaySize, world.getGroundElevationAt(v.x, v.y));
+      if (shadow) this.updateVehicleShadow(shadow, v, displaySize, pose.centerY);
     }
     mesh.visible = true;
     if (shadow) shadow.visible = true;
@@ -649,7 +666,7 @@ export class VehicleStackVisuals {
     // 煤・焦げ（visual_update_daytime_tokyo_spec §8.2）: 損傷段階と炎上状態から量を決める
     uniforms.uSoot.value = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
     const hpRatio = vehicleHpRatio(v.hp, v.maxHp);
-    const key = `${v.damageMask}|${Math.round(hpRatio * 50)}|${v.exploded}`;
+    const key = (v.damageMask << 7) | (Math.round(hpRatio * 50) << 1) | (v.exploded ? 1 : 0);
     if (mesh.userData.dentKey === key) return;
     mesh.userData.dentKey = key;
     setVehicleSootSeed(uniforms, v.id);
@@ -881,28 +898,123 @@ export class VehicleStackVisuals {
   }
 
   /**
-   * 山手線環状列車同期
+   * 鉄道路線上の複数両編成（先頭車＋中間車×2＋後尾車）を同期する
    * @param world ワールド状態
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
-   * @remarks 稼働中の環状列車の位置と向きを更新する（範囲外は非表示）。
+   * @remarks 稼働中の全列車の位置・向き・高架標高を更新する（範囲外は非表示）。
    */
   syncTrain(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
-    const train = world.getRailVehicle();
-    if (!train?.active || isOutOfRenderRange(train.x, train.y, camX, camY, hasCam)) {
-      if (this.trainGroup) this.trainGroup.visible = false;
+    const activeIds = new Set<string>();
+    for (const train of world.getRailVehicles()) {
+      if (!train.active) continue;
+      activeIds.add(train.id);
+      this.syncTrainConsist(world, train, camX, camY, hasCam);
+    }
+    this.hideInactiveTrainConsists(activeIds);
+    if (this.trainGroup) this.trainGroup.visible = false;
+  }
+
+  /**
+   * 1 編成（先頭車＋中間車×2＋後尾車）のメッシュを軌道へ同期する
+   * @param world ワールド状態
+   * @param train 列車エンティティ
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   */
+  private syncTrainConsist(
+    world: WorldState,
+    train: ReturnType<WorldState['getRailVehicles']>[number],
+    camX: number,
+    camY: number,
+    hasCam: boolean,
+  ): void {
+    const consistCategories = ['train', 'train_middle', 'train_middle', 'train'] as const;
+    const cars = this.getOrCreateTrainConsist(train.id, consistCategories);
+    const track = findRailTrackById(world.map.railTracks, world.map.trainLoopWaypoints, train.trackId);
+    if (!track) {
+      for (const c of cars) c.visible = false;
       return;
     }
-    if (!this.trainGroup) {
-      this.trainGroup = this.createVehicleStack('train');
-      this.group.add(this.trainGroup);
+
+    this.placeTrainConsistCars(world, train, track, cars, consistCategories, camX, camY, hasCam);
+  }
+
+  /**
+   * 列車 ID に紐づく編成グループ配列を取得（未生成なら生成）する
+   * @param trainId 列車 ID
+   * @param categories 編成の車両カテゴリ配列
+   * @returns 車両グループ配列
+   */
+  private getOrCreateTrainConsist(trainId: string, categories: readonly ('train' | 'train_middle')[]): THREE.Group[] {
+    let cars = this.trainConsists.get(trainId);
+    if (!cars) {
+      cars = categories.map((cat) => {
+        const g = this.createVehicleStack(cat);
+        this.group.add(g);
+        return g;
+      });
+      this.trainConsists.set(trainId, cars);
     }
-    this.upgradeVehicleToSpriteStack(this.trainGroup, 'train');
-    this.trainGroup.visible = true;
-    const trGroundZ = world.getGroundElevationAt(train.x, train.y);
-    this.trainGroup.position.set(train.x, trGroundZ + 0.4, train.y);
-    this.trainGroup.rotation.y = -train.angle;
+    return cars;
+  }
+
+  /**
+   * 編成内の各車両を軌道上の距離オフセットへ配置する
+   * @param world ワールド状態
+   * @param train 列車エンティティ
+   * @param track 路線定義
+   * @param cars 車両グループ配列
+   * @param categories 車両カテゴリ配列
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   */
+  private placeTrainConsistCars(
+    world: WorldState,
+    train: ReturnType<WorldState['getRailVehicles']>[number],
+    track: RailTrack,
+    cars: THREE.Group[],
+    categories: readonly ('train' | 'train_middle')[],
+    camX: number,
+    camY: number,
+    hasCam: boolean,
+  ): void {
+    const carSpacing = 20.4;
+    const { cumulative, totalLength } = buildRailArcLengths(track.points, track.closed);
+    const headArc = projectTrainArcDistance(track, cumulative, train.x, train.y, train.waypointIndex, train.direction);
+    for (let i = 0; i < cars.length; i++) {
+      const car = cars[i];
+      const pose = sampleRailTrackAtDistance(
+        track,
+        cumulative,
+        totalLength,
+        headArc - train.direction * (i * carSpacing),
+        train.direction,
+      );
+      if (!pose.inBounds || isOutOfRenderRange(pose.x, pose.y, camX, camY, hasCam)) {
+        car.visible = false;
+        continue;
+      }
+      this.upgradeVehicleToSpriteStack(car, categories[i]);
+      car.visible = true;
+      const elev = pose.z ?? train.elevationZ ?? world.getGroundElevationAt(pose.x, pose.y);
+      car.position.set(pose.x, elev + 0.4, pose.y);
+      car.rotation.y = i === cars.length - 1 ? -(pose.angle + Math.PI) : -pose.angle;
+    }
+  }
+
+  /**
+   * 非アクティブになった編成のメッシュを非表示にする
+   * @param activeIds 現在アクティブな列車 ID 集合
+   */
+  private hideInactiveTrainConsists(activeIds: ReadonlySet<string>): void {
+    for (const [id, cars] of this.trainConsists) {
+      if (activeIds.has(id)) continue;
+      for (const c of cars) c.visible = false;
+    }
   }
 
   /**

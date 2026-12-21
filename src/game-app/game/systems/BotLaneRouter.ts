@@ -13,6 +13,15 @@ const LANE_SAMPLE_STEP_METERS = 6.0;
 /** 車体の向きと合わない開始車線（U ターンが必要）に加える経路コスト [m]（§14-3） */
 const START_UTURN_PENALTY_METERS = 40.0;
 
+/** 車線探索のオプション */
+export interface LaneRouteOptions {
+  /**
+   * 交差点で車線に関係なく曲がれるようにする（同じ向きの隣の車線から出る右左折・直進の接続路も展開する）。
+   * 目的地ミッションで、今いる車線から曲がれない方向が最短のときに大回りしないため（§17-1）。
+   */
+  freeTurns?: boolean;
+}
+
 /** 車線探索で使う矩形境界（プレイ可能境界から余白を差し引いた範囲。§15-1） */
 export interface LaneBounds {
   minX: number;
@@ -190,6 +199,10 @@ interface LaneSearchState {
   goalPathId: string;
   /** 境界（null なら制限なし） */
   bounds: LaneBounds | null;
+  /** 交差点で車線に関係なく曲がれるか（§17-1） */
+  freeTurns: boolean;
+  /** 到達とみなす車線 ID（目標車線。freeTurns なら同じ向きの隣の車線も含む） */
+  goalIds: Set<string>;
 }
 
 /**
@@ -202,7 +215,7 @@ function relaxLaneNeighbor(state: LaneSearchState, currId: string, nextId: strin
   if (state.closed.has(nextId)) return;
   const nextPath = state.laneNetwork.paths.get(nextId);
   if (!nextPath) return;
-  if (state.bounds && nextId !== state.goalPathId && !isLaneInsideBounds(nextPath, state.bounds)) return;
+  if (state.bounds && !state.goalIds.has(nextId) && !isLaneInsideBounds(nextPath, state.bounds)) return;
   const tentativeG = (state.gScore.get(currId) ?? Infinity) + nextPath.length;
   if (tentativeG >= (state.gScore.get(nextId) ?? Infinity)) return;
   state.cameFrom.set(nextId, currId);
@@ -213,6 +226,54 @@ function relaxLaneNeighbor(state: LaneSearchState, currId: string, nextId: strin
 }
 
 /**
+ * 同じエッジ・同じ向きの車線（自身を含む左右の並び）を列挙する。
+ * @param laneNetwork 車線ネットワーク
+ * @param lane 基準の車線
+ * @returns 同じ向きの車線
+ */
+function collectSiblingLanes(laneNetwork: LaneNetwork, lane: LanePath): LanePath[] {
+  const out: LanePath[] = [lane];
+  for (const dir of ['leftId', 'rightId'] as const) {
+    let id = lane[dir];
+    for (let guard = 0; id && guard < 8; guard++) {
+      const p = laneNetwork.paths.get(id);
+      if (!p) break;
+      out.push(p);
+      id = p[dir];
+    }
+  }
+  return out;
+}
+
+/**
+ * 到達とみなす車線 ID を返す。freeTurns なら目標車線と同じ向きの隣の車線も含める（右左折の接続路は端の車線にしかつながらないため。§17-1）。
+ * @param laneNetwork 車線ネットワーク
+ * @param goalPathId 目標車線 ID
+ * @param freeTurns 交差点で車線に関係なく曲がれるか
+ * @returns 到達とみなす車線 ID
+ */
+function collectGoalIds(laneNetwork: LaneNetwork, goalPathId: string, freeTurns: boolean): Set<string> {
+  const goal = laneNetwork.paths.get(goalPathId);
+  if (!freeTurns || !goal || goal.kind !== 'lane') return new Set([goalPathId]);
+  return new Set(collectSiblingLanes(laneNetwork, goal).map((p) => p.id));
+}
+
+/**
+ * 指定車線から次に進める経路 ID を返す。freeTurns なら同じ向きの隣の車線の行き先も含める（§17-1）。
+ * @param state 探索状態
+ * @param currPath 現在の経路
+ * @returns 次に進める経路 ID
+ */
+function nextPathIds(state: LaneSearchState, currPath: LanePath): string[] {
+  if (!state.freeTurns || currPath.kind !== 'lane') return currPath.next;
+  const ids = new Set<string>();
+  for (const lane of collectSiblingLanes(state.laneNetwork, currPath)) {
+    for (const id of lane.next) ids.add(id);
+  }
+  return [...ids];
+}
+
+/**
  * 指定車線の隣接車線すべてについてスコア評価と更新を行う。
  * @param state 探索状態
  * @param currId 現在経路 ID
@@ -220,7 +281,7 @@ function relaxLaneNeighbor(state: LaneSearchState, currId: string, nextId: strin
 function expandLaneNeighbors(state: LaneSearchState, currId: string): void {
   const currPath = state.laneNetwork.paths.get(currId);
   if (!currPath) return;
-  for (const nextId of currPath.next) {
+  for (const nextId of nextPathIds(state, currPath)) {
     relaxLaneNeighbor(state, currId, nextId);
   }
 }
@@ -234,6 +295,7 @@ function expandLaneNeighbors(state: LaneSearchState, currId: string): void {
  * @param goalX 目標 X 座標
  * @param goalY 目標 Y 座標
  * @param bounds 境界外の点を含む車線を展開しない矩形境界（null なら制限なし）
+ * @param freeTurns 交差点で車線に関係なく曲がれるか（§17-1）
  * @returns 探索で見つかった車線列（未到達時は null）
  */
 function runLaneAStar(
@@ -244,6 +306,7 @@ function runLaneAStar(
   goalX: number,
   goalY: number,
   bounds: LaneBounds | null,
+  freeTurns: boolean,
 ): LanePath[] | null {
   const startPath = laneNetwork.paths.get(startPathId);
   if (!startPath) return null;
@@ -260,12 +323,14 @@ function runLaneAStar(
     fScore: new Map<string, number>([[startPathId, startRem + dist2d(startEnd.x, startEnd.y, goalX, goalY)]]),
     goalPathId,
     bounds,
+    freeTurns,
+    goalIds: collectGoalIds(laneNetwork, goalPathId, freeTurns),
   };
 
   for (let iter = 0; iter < MAX_LANE_EXPANSIONS && state.open.size > 0; iter++) {
     const currId = popLowestScore(state.open, state.fScore);
     if (!currId) break;
-    if (currId === goalPathId) {
+    if (state.goalIds.has(currId)) {
       const chain = reconstructLaneChain(laneNetwork, state.cameFrom, currId);
       return chain.length > 0 ? chain : null;
     }
@@ -314,6 +379,8 @@ interface LaneRouteQuery {
   headingLaneId: string | undefined;
   /** 経路が収まるべき矩形境界（null なら制限なし。§15-1） */
   bounds: LaneBounds | null;
+  /** 交差点で車線に関係なく曲がれるか（§17-1） */
+  freeTurns: boolean;
 }
 
 /**
@@ -329,7 +396,7 @@ function evaluateRoute(
   startHit: LaneHit,
   goalHit: LaneHit,
 ): { route: PathPoint[]; cost: number } | null {
-  const route = routeFromStartLane(q.laneNetwork, startHit, goalHit, q.goalX, q.goalY, q.bounds);
+  const route = routeFromStartLane(q, startHit, goalHit);
   if (!route) return null;
   const bounds = q.bounds;
   if (bounds && route.some((wp) => !isInsideBounds(wp.x, wp.y, bounds))) return null;
@@ -338,8 +405,9 @@ function evaluateRoute(
 }
 
 /**
- * 目標位置の車線吸着候補を、開始→目標の進行方向 → 向きなしの順で重複なく列挙する（§14-3）。
+ * 目標位置の車線吸着候補を、開始→目標の進行方向 → 向きなしの順で重複なく列挙し、それぞれの反対向きの最寄り車線も加える（§14-3・§17-9）。
  * 向きなしの吸着では対向車線を拾い、U ターンできない道路で探索が失敗するのを防ぐため。
+ * 反対向きの車線を加えるのは、最寄りの車線の流れが目標と逆側から来る場合に、その車線へ上流から入るための街区 1 周を避けるため。
  * @param laneNetwork 車線ネットワーク
  * @param startX 開始 X 座標
  * @param startY 開始 Y 座標
@@ -355,36 +423,45 @@ function collectGoalLaneCandidates(
   goalY: number,
 ): LaneHit[] {
   const out: LaneHit[] = [];
-  for (const h of [Math.atan2(goalY - startY, goalX - startX), undefined]) {
-    const hit = laneNetwork.nearestLane(goalX, goalY, h, true);
+  /**
+   * 吸着距離以内で未登録の候補を加える
+   * @param hit 吸着結果
+   */
+  const add = (hit: LaneHit | null): void => {
     if (hit && hit.dist <= MAX_GOAL_SNAP_DIST && !out.some((o) => o.path.id === hit.path.id)) out.push(hit);
+  };
+  for (const h of [Math.atan2(goalY - startY, goalX - startX), undefined]) {
+    add(laneNetwork.nearestLane(goalX, goalY, h, true));
+  }
+  for (const hit of [...out]) {
+    add(laneNetwork.nearestLane(goalX, goalY, lanePointAt(hit.path, hit.s).heading + Math.PI, true));
   }
   return out;
 }
 
 /**
  * 1 つの開始車線候補から目標車線までのウェイポイント列を求める。
- * @param laneNetwork 車線ネットワーク
+ * @param q 探索条件（車線ネットワーク・目標座標・境界・freeTurns）
  * @param startHit 開始車線の吸着結果
  * @param goalHit 目標車線の吸着結果
- * @param goalX 目標 X 座標
- * @param goalY 目標 Y 座標
- * @param bounds A* で展開する車線を制限する矩形境界（null なら制限なし）
  * @returns ウェイポイント列（到達不能なら null）
  */
-function routeFromStartLane(
-  laneNetwork: LaneNetwork,
-  startHit: LaneHit,
-  goalHit: LaneHit,
-  goalX: number,
-  goalY: number,
-  bounds: LaneBounds | null,
-): PathPoint[] | null {
+function routeFromStartLane(q: LaneRouteQuery, startHit: LaneHit, goalHit: LaneHit): PathPoint[] | null {
+  const { laneNetwork, goalX, goalY, bounds } = q;
   const appendGoal = goalHit.dist <= GOAL_APPEND_MAX_DIST;
   if (startHit.path.id === goalHit.path.id && goalHit.s >= startHit.s) {
     return sampleLaneChain([startHit.path], startHit.s, goalHit.s, goalX, goalY, appendGoal);
   }
-  const chain = runLaneAStar(laneNetwork, startHit.path.id, startHit.s, goalHit.path.id, goalX, goalY, bounds);
+  const chain = runLaneAStar(
+    laneNetwork,
+    startHit.path.id,
+    startHit.s,
+    goalHit.path.id,
+    goalX,
+    goalY,
+    bounds,
+    q.freeTurns,
+  );
   return chain ? sampleLaneChain(chain, startHit.s, goalHit.s, goalX, goalY, appendGoal) : null;
 }
 
@@ -399,6 +476,7 @@ function routeFromStartLane(
  * @param goalX 目標 X 座標
  * @param goalY 目標 Y 座標
  * @param bounds 経路が収まるべき矩形境界（省略時は制限なし。境界外の点を含む経路は返さない。§15-1）
+ * @param options 探索オプション（freeTurns: 交差点で車線に関係なく曲がる。§17-1）
  * @returns 車線中心線に沿ったウェイポイント列（探索不可時は null）
  */
 export function findLaneGraphPath(
@@ -409,12 +487,22 @@ export function findLaneGraphPath(
   goalX: number,
   goalY: number,
   bounds: LaneBounds | null = null,
+  options: LaneRouteOptions = {},
 ): PathPoint[] | null {
   const goalHits = collectGoalLaneCandidates(laneNetwork, startX, startY, goalX, goalY);
   if (goalHits.length === 0) return null;
   const startHits = collectStartLaneCandidates(laneNetwork, startX, startY, startHeading, goalX, goalY);
   const headingLaneId = laneNetwork.nearestLane(startX, startY, startHeading, true)?.path.id;
-  const q: LaneRouteQuery = { laneNetwork, startX, startY, goalX, goalY, headingLaneId, bounds };
+  const q: LaneRouteQuery = {
+    laneNetwork,
+    startX,
+    startY,
+    goalX,
+    goalY,
+    headingLaneId,
+    bounds,
+    freeTurns: options.freeTurns === true,
+  };
   let best: { route: PathPoint[]; cost: number } | null = null;
   for (const goalHit of goalHits) {
     for (const startHit of startHits) {

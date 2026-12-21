@@ -30,7 +30,9 @@ function measureTopSpeed(w: WorldState, category: VehicleCategory, seconds: numb
   return top;
 }
 
-const ROAD_VEHICLES = (Object.keys(VEHICLES) as VehicleCategory[]).filter((c) => c !== 'train');
+const ROAD_VEHICLES = (Object.keys(VEHICLES) as VehicleCategory[]).filter(
+  (c) => c !== 'train' && c !== 'train_middle',
+);
 
 describe('車両の最高速・耐久度 (collision_dent_shadow_and_vehicle_tuning_spec §5)', () => {
   it('全車種がアクセル全開で maxSpeed の 95% 以上に届く（前進抵抗で頭打ちにならない）', () => {

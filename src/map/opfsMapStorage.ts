@@ -293,6 +293,7 @@ async function writeV4PartsToOpfs(
  * @param tarGzBytes tar.gz バイト列
  * @param scope 保存先スコープ（既定 `'cache'`）
  * @param onProgress 進捗コールバック (完了チャンク数, 全チャンク数)
+ * @param fallbackHash meta.json に hash が無い場合に付与するコンテンツハッシュ
  * @returns 解凍・配置されたメタデータ
  */
 export async function extractTarGzToOpfs(
@@ -300,9 +301,16 @@ export async function extractTarGzToOpfs(
   tarGzBytes: Uint8Array,
   scope: OpfsMapScope = 'cache',
   onProgress?: (done: number, total: number) => void,
+  fallbackHash?: string,
 ): Promise<V4MapMeta> {
   const { meta, chunks } = unpackV4MapTarGz(tarGzBytes);
-  const normalizedMeta: V4MapMeta = { ...meta, id: mapId, spec: { ...meta.spec, id: mapId } };
+  const hash = meta.hash ?? fallbackHash;
+  const normalizedMeta: V4MapMeta = {
+    ...meta,
+    ...(hash ? { hash } : {}),
+    id: mapId,
+    spec: { ...meta.spec, id: mapId },
+  };
   return writeV4PartsToOpfs(mapId, normalizedMeta, chunks, scope, onProgress);
 }
 

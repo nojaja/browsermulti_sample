@@ -39,6 +39,7 @@ import {
   emitViaductPillars,
   type GroundRoadRef,
   type ViaductBarrierSegment,
+  VIADUCT_DECK_THICKNESS,
   type ViaductDeckOutline,
   type ViaductPillarBox,
 } from './viaductStructure';
@@ -963,6 +964,22 @@ function resolveJunctionEndZ(
 }
 
 /**
+ * 中心線上の点の、始点→終点の割合（標高補間用）を返す
+ * 取付道路（ramp）は交差点トリム後の区間（口元〜口元）で 0〜1 とし、両端の口元を交差点舗装の高さ（地上 / 高架の高さ）に一致させる。
+ * それ以外はトリム前の全長に対する割合（ノード標高の補間用）とする。
+ * @param edge エッジ
+ * @param le レイアウトエッジ
+ * @param cumI 細分化済み中心線上の弧長 [m]
+ * @param totalLen トリム前の中心線長 [m]
+ * @param clippedLen トリム後の中心線長 [m]
+ * @returns 割合 (0..1)
+ */
+function edgeParamAt(edge: MapEdge, le: LayoutEdge, cumI: number, totalLen: number, clippedLen: number): number {
+  if (edge.elevationMode === 'ramp') return clippedLen > 1e-6 ? Math.min(1, Math.max(0, cumI / clippedLen)) : 0;
+  return Math.min(1, (le.trimStart + cumI) / totalLen);
+}
+
+/**
  * 細分化された中心線各点の標高配列を算出する（地上道路は横断面最大地形標高と交差点路面モデルで接続）
  * @param edge エッジ
  * @param ends 始点・終点ノード
@@ -1004,7 +1021,7 @@ function computeEdgeCenterlineZs(
       ? computeRailBallastHalfWidth(edge.roadProfile)
       : ROAD_WIDTH_METERS[edge.roadProfile] * 0.5 + SIDEWALK_WIDTH_METERS[edge.sidewalkRight];
   const zs = pts.map((p, i) => {
-    const t = Math.min(1, (le.trimStart + cum[i]) / totalLen);
+    const t = edgeParamAt(edge, le, cum[i], totalLen, clippedLen);
     const fb = a.z + (b.z - a.z) * t;
     if (!isGround || !terrain.surface) {
       return edgeSurfaceZ(edge, terrain, p, fb, t, rampOffsets, crossingRaises);
@@ -1456,6 +1473,7 @@ function buildEdgeRibbons(
   const totalLen = polylineLength(le.centerline) || 1;
   const rampOffsets =
     edge.elevationMode === 'ramp' ? computeRampOffsets(edge, edgesByNode) : ([0, 0] as [number, number]);
+  const clippedLen = cum[cum.length - 1] ?? 0;
   /**
    * 中心線インデックス位置の表面標高を返す
    * @param p 座標
@@ -1463,7 +1481,7 @@ function buildEdgeRibbons(
    * @returns 標高
    */
   const zAtSurface = (p: Vec2, i: number): number => {
-    const t = Math.min(1, (le.trimStart + cum[i]) / totalLen);
+    const t = edgeParamAt(edge, le, cum[i], totalLen, clippedLen);
     return edgeSurfaceZ(edge, terrain, p, a.z + (b.z - a.z) * t, t, rampOffsets, crossingRaises);
   };
   const fromLevel = edge.elevationMode === 'ground' && terrain.surface ? junctionLevelZ.get(edge.from) : undefined;
@@ -1920,9 +1938,11 @@ function junctionDecals(
   }
   return roomy.flatMap((arm) => {
     const armZ = armSurfaceZ(arm.edgeId, edgeCenterlines, jz);
-    const cw = alongArm(arm, arm.trim + CROSSWALK_FROM_MOUTH);
-    const out: DecalWithSurface[] = [
-      {
+    const out: DecalWithSurface[] = [];
+    // 取付道路の枝は口元から上り始めるため、横断歩道を置くと宙に浮いた歩道橋に見える（§5）
+    if (edgeMap.get(arm.edgeId)?.elevationMode !== 'ramp') {
+      const cw = alongArm(arm, arm.trim + CROSSWALK_FROM_MOUTH);
+      out.push({
         decal: {
           kind: 'crosswalk',
           x: cw.p[0],
@@ -1932,8 +1952,8 @@ function junctionDecals(
           width: arm.halfWidth * 1.9,
         },
         surfaceAt: armZ,
-      },
-    ];
+      });
+    }
     const stop = stopLineAt(
       arm,
       arm.trim + CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK,
@@ -2059,6 +2079,75 @@ function emitNodeDecals(
 }
 
 /**
+ * 鉄道のみ接続するノード（接続・分岐点）の隣接アーム間で道床・高架床版・壁高欄の隙間を埋める。
+ * @param ln レイアウトノード
+ * @param node 対象ノード
+ * @param armEdges 接続する鉄道エッジ一覧
+ * @param edgeMap エッジ ID → エッジ
+ * @param terrain 地形参照
+ * @param sinks メッシュ出力先
+ */
+function emitRailNodeJoint(
+  ln: LayoutNode,
+  node: MapNode,
+  armEdges: MapEdge[],
+  edgeMap: Map<string, MapEdge>,
+  terrain: TerrainRef,
+  sinks: Sinks,
+): void {
+  const n = ln.arms.length;
+  if (n < 2) return;
+  const center: Vec2 = [node.x, node.y];
+  const isViaductJunc = isElevatedJunction(armEdges);
+  const z = junctionSurfaceZ(armEdges, terrain, center, node.z);
+  /** @returns 接続ノードの路面標高 */
+  const zAt = (): number => z;
+
+  for (let i = 0; i < n; i++) {
+    emitRailArmGapCap(ln.arms[i], ln.arms[(i + 1) % n], center, z, isViaductJunc, zAt, edgeMap, sinks);
+  }
+}
+
+/**
+ * 隣接する 2 本の鉄道アーム端部の隙間を埋める道床三角形・高架床版底面・壁高欄を出力する。
+ * @param a アーム A
+ * @param b アーム B（反時計回り側）
+ * @param center ノード中心座標
+ * @param z 路面標高
+ * @param isViaductJunc 高架ノードか否か
+ * @param zAt 標高関数
+ * @param edgeMap エッジ辞書
+ * @param sinks メッシュ出力先
+ */
+function emitRailArmGapCap(
+  a: LayoutNode['arms'][number],
+  b: LayoutNode['arms'][number],
+  center: Vec2,
+  z: number,
+  isViaductJunc: boolean,
+  zAt: () => number,
+  edgeMap: Map<string, MapEdge>,
+  sinks: Sinks,
+): void {
+  const edgeA = edgeMap.get(a.edgeId);
+  const edgeB = edgeMap.get(b.edgeId);
+  if (!edgeA || !edgeB) return;
+  const hwA = computeRailBallastHalfWidth(edgeA.roadProfile);
+  const hwB = computeRailBallastHalfWidth(edgeB.roadProfile);
+  const pA: Vec2 = [center[0] - a.dir[1] * hwA, center[1] + a.dir[0] * hwA];
+  const pB: Vec2 = [center[0] + b.dir[1] * hwB, center[1] - b.dir[0] * hwB];
+  if (Math.hypot(pB[0] - pA[0], pB[1] - pA[1]) < 0.05) return;
+
+  const surfaceZ = z + ROAD_SURFACE_OFFSET;
+  sinks.road.tri(center, pA, pB, [surfaceZ, surfaceZ, surfaceZ]);
+  if (!isViaductJunc) return;
+
+  const botZ = z - VIADUCT_DECK_THICKNESS;
+  sinks.viaductVerts.push(center[0], botZ, center[1], pB[0], botZ, pB[1], pA[0], botZ, pA[1]);
+  emitViaductCornerBarrier([pA, pB], zAt, sinks.viaductVerts, sinks.viaductBarriers);
+}
+
+/**
  * ノード 1 つ分の交差点舗装・隅の歩道・デカールを生成する
  * @param ln レイアウトノード
  * @param node ノード
@@ -2082,6 +2171,7 @@ function buildNodeOutputs(
 ): { core: ProceduralRoadMeshData['intersectionCores'][number] | null; decals: Decal[] } {
   const armEdges = ln.arms.map((arm) => edgeMap.get(arm.edgeId)).filter((e): e is MapEdge => !!e);
   if (armEdges.length > 0 && armEdges.every((e) => e.kind === 'rail')) {
+    emitRailNodeJoint(ln, node, armEdges, edgeMap, terrain, sinks);
     return { core: null, decals: [] };
   }
   const level = junctionLevelZ.get(node.id);

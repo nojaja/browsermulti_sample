@@ -4,11 +4,16 @@ import {
   buildRoundedBarrelPolygon,
   buildTerrainChunkMeshVertices,
   collectTrafficSignalJunctions,
+  computeViaductCrossingRaises,
   evaluateEdgeCenterline,
   getProjectTerrainSurface,
+  normalizeViaductHeight,
   type ProceduralEnvironmentResult,
+  type RailTrack,
+  type RailTrackPoint,
   resolveWorldObjects,
   type TerrainSurface,
+  viaductCrossingRaiseAt,
 } from '../domain/index';
 import {
   buildGroundCarriagewayMask,
@@ -30,7 +35,7 @@ import {
   REGION_CHUNKS,
 } from '../domain/schema/mapSchema';
 import { compileCityMap, pointInPolygon } from './MapCompiler';
-import type { MapId } from './MapSpecs';
+import { getCatalogMapHash, type MapId } from './MapSpecs';
 import {
   BIOME_LIST,
   type BiomeId,
@@ -48,7 +53,13 @@ import {
   type TopologyZone,
   type WeaponId,
 } from './MapTypes';
-import { extractTarGzToOpfs, hasOpfsMap, loadFullProjectFromOpfs, type OpfsMapScope } from './opfsMapStorage';
+import {
+  extractTarGzToOpfs,
+  hasOpfsMap,
+  loadFullProjectFromOpfs,
+  loadV4MetaFromOpfs,
+  type OpfsMapScope,
+} from './opfsMapStorage';
 
 export type ChunkRingState = 'active' | 'visual' | 'summary_only';
 
@@ -557,6 +568,7 @@ function collectSceneDescriptor(
 
 const v3ProjectCache = new Map<string, MapProject>();
 const v4MapScopeCache = new Map<string, OpfsMapScope>();
+const v4MapHashCache = new Map<string, string>();
 
 /** マップ取得時に HTTP 404 かつフォールバック不可だった場合に送出されるエラー */
 export class MapNotFoundError extends Error {
@@ -582,6 +594,8 @@ export interface LoadV4MapOptions {
   onNotFound?: (mapId: string) => Promise<Uint8Array | null>;
   /** キャッシュを無視して OPFS やネットワークから再読込するか */
   forceReload?: boolean;
+  /** 配布カタログの期待コンテンツハッシュ（不一致時は cache スコープを更新する） */
+  expectedHash?: string;
   /** 読み込み進捗を通知するコールバック */
   onProgress?: (statusText: string, percent?: number) => void;
 }
@@ -603,9 +617,11 @@ export function invalidateV3MapProjectCache(mapId?: string): void {
   if (mapId) {
     v3ProjectCache.delete(mapId);
     v4MapScopeCache.delete(mapId);
+    v4MapHashCache.delete(mapId);
   } else {
     v3ProjectCache.clear();
     v4MapScopeCache.clear();
+    v4MapHashCache.clear();
   }
 }
 
@@ -637,45 +653,82 @@ export function getCachedV3MapProject(mapId: string): MapProject | undefined {
 }
 
 /**
+ * OPFS の cache スコープから鮮度確認済みのマップを読み込む
+ * @param mapId マップ ID
+ * @param expectedHash 配布カタログの期待ハッシュ
+ * @returns 読み込んだプロジェクト（未存在・ハッシュ不一致時は null）
+ */
+async function tryLoadCachedOpfsMap(mapId: string, expectedHash?: string): Promise<MapProject | null> {
+  if (!(await hasOpfsMap(mapId, 'cache'))) return null;
+  const meta = await loadV4MetaFromOpfs(mapId, 'cache');
+  if (expectedHash && meta?.hash !== expectedHash) return null;
+  const cachedOpfs = await loadFullProjectFromOpfs(mapId, 'cache');
+  if (!cachedOpfs) return null;
+  v4MapScopeCache.set(mapId, 'cache');
+  if (meta?.hash) v4MapHashCache.set(mapId, meta.hash);
+  v3ProjectCache.set(mapId, cachedOpfs);
+  return cachedOpfs;
+}
+
+/**
  * 指定マップが OPFS 上に既に存在する場合は読み込む
  * @param mapId マップ ID
  * @param forceReload キャッシュスコープを強制再取得するか
- * @returns 読み込んだプロジェクト（未存在時は null）
+ * @param expectedHash 配布カタログの期待ハッシュ（不一致の cache は再取得させる）
+ * @returns 読み込んだプロジェクト（未存在・ハッシュ不一致時は null）
  */
-async function tryLoadExistingOpfsMap(mapId: string, forceReload: boolean): Promise<MapProject | null> {
+async function tryLoadExistingOpfsMap(
+  mapId: string,
+  forceReload: boolean,
+  expectedHash?: string,
+): Promise<MapProject | null> {
   if (await hasOpfsMap(mapId, 'custom')) {
     const customProject = await loadFullProjectFromOpfs(mapId, 'custom');
     if (customProject) {
       v4MapScopeCache.set(mapId, 'custom');
+      v4MapHashCache.delete(mapId);
       v3ProjectCache.set(mapId, customProject);
       return customProject;
     }
   }
-  if (!forceReload && (await hasOpfsMap(mapId, 'cache'))) {
-    const cachedOpfs = await loadFullProjectFromOpfs(mapId, 'cache');
-    if (cachedOpfs) {
-      v4MapScopeCache.set(mapId, 'cache');
-      v3ProjectCache.set(mapId, cachedOpfs);
-      return cachedOpfs;
-    }
-  }
-  return null;
+  return forceReload ? null : tryLoadCachedOpfsMap(mapId, expectedHash);
+}
+
+/**
+ * メモリキャッシュが最新なら返し、古い場合は無効化して undefined を返す
+ * @param mapId マップ ID
+ * @param expectedHash 配布カタログの期待ハッシュ
+ * @returns 有効なキャッシュプロジェクト（無効・未登録時は undefined）
+ */
+function tryGetFreshMemoryCache(mapId: string, expectedHash?: string): MapProject | undefined {
+  const cached = v3ProjectCache.get(mapId);
+  if (!cached) return undefined;
+  const scope = v4MapScopeCache.get(mapId);
+  const isFresh = scope === 'custom' || !expectedHash || v4MapHashCache.get(mapId) === expectedHash;
+  if (isFresh) return cached;
+  invalidateV3MapProjectCache(mapId);
+  return undefined;
 }
 
 /**
  * ネットワークから v4 tar.gz を取得する（404 時は onNotFound フォールバックを使用）
  * @param mapId マップ ID
  * @param onNotFound 404 時フォールバック
+ * @param expectedHash 配布カタログの期待ハッシュ（HTTP キャッシュ回避クエリに使用）
  * @returns tar.gz バイト列
  */
 async function fetchV4MapTarGz(
   mapId: string,
   onNotFound?: (mapId: string) => Promise<Uint8Array | null>,
+  expectedHash?: string,
 ): Promise<Uint8Array> {
   if (typeof fetch === 'undefined') {
     throw new Error(`loadV4MapProject: fetch is unavailable for ${mapId}`);
   }
-  const res = await fetch(`./maps/v4/${mapId}.tar.gz`);
+  const url = expectedHash
+    ? `./maps/v4/${mapId}.tar.gz?v=${encodeURIComponent(expectedHash)}`
+    : `./maps/v4/${mapId}.tar.gz`;
+  const res = await fetch(url);
   const contentType = res.headers?.get('content-type') ?? '';
   if (res.status === 404 || contentType.includes('text/html')) {
     const fallbackBytes = onNotFound ? await onNotFound(mapId) : null;
@@ -695,28 +748,38 @@ async function fetchV4MapTarGz(
  * @returns マッププロジェクト
  */
 export async function loadV4MapProject(mapId: string, options: LoadV4MapOptions = {}): Promise<MapProject> {
+  const expectedHash = options.expectedHash ?? getCatalogMapHash(mapId);
   if (!options.forceReload) {
-    const cached = v3ProjectCache.get(mapId);
+    const cached = tryGetFreshMemoryCache(mapId, expectedHash);
     if (cached) {
       options.onProgress?.('マップデータをキャッシュから準備しました', 100);
       return cached;
     }
   }
   options.onProgress?.('OPFS のマップデータを確認しています...', 10);
-  const existing = await tryLoadExistingOpfsMap(mapId, Boolean(options.forceReload));
+  const existing = await tryLoadExistingOpfsMap(mapId, Boolean(options.forceReload), expectedHash);
   if (existing) {
     options.onProgress?.('OPFS からマップデータを読み込みました', 100);
     return existing;
   }
 
   options.onProgress?.('マップデータをダウンロードしています...', 20);
-  const tarGzBytes = await fetchV4MapTarGz(mapId, options.onNotFound);
+  const tarGzBytes = await fetchV4MapTarGz(mapId, options.onNotFound, expectedHash);
   options.onProgress?.('マップデータを OPFS へ展開しています...', 40);
-  await extractTarGzToOpfs(mapId, tarGzBytes, 'cache', (done, total) => {
-    const pct = 40 + Math.round((done / Math.max(1, total)) * 45);
-    options.onProgress?.(`マップデータを OPFS へ展開しています... (${done}/${total} チャンク)`, pct);
-  });
+  const extractedMeta = await extractTarGzToOpfs(
+    mapId,
+    tarGzBytes,
+    'cache',
+    (done, total) => {
+      const pct = 40 + Math.round((done / Math.max(1, total)) * 45);
+      options.onProgress?.(`マップデータを OPFS へ展開しています... (${done}/${total} チャンク)`, pct);
+    },
+    expectedHash,
+  );
   v4MapScopeCache.set(mapId, 'cache');
+  const storedHash = extractedMeta.hash ?? expectedHash;
+  if (storedHash) v4MapHashCache.set(mapId, storedHash);
+  else v4MapHashCache.delete(mapId);
   options.onProgress?.('OPFS からマップデータを読み込んでいます...', 90);
   const project = await loadFullProjectFromOpfs(mapId, 'cache');
   if (!project) {
@@ -824,6 +887,148 @@ export function buildRailEdgePaths(project: MapProject): RailPath[] {
     });
   }
   return paths;
+}
+
+/**
+ * 鉄道エッジ 1 本を標高付き点列（曲線・交差かさ上げ反映）へサンプリングする。
+ * @param edge 鉄道エッジ
+ * @param nodeById ノード辞書
+ * @param surface 地形サーフェス（無ければ null）
+ * @param crossingRaises 交差かさ上げ辞書
+ * @returns 標高付き点列
+ */
+function sampleRailEdgePoints(
+  edge: MapEdge,
+  nodeById: ReadonlyMap<string, MapNode>,
+  surface: TerrainSurface | null,
+  crossingRaises: ReturnType<typeof computeViaductCrossingRaises>,
+): RailTrackPoint[] {
+  const a = nodeById.get(edge.from);
+  const b = nodeById.get(edge.to);
+  if (!a || !b) return [];
+  const centerline = evaluateEdgeCenterline(edge, a, b);
+  const isViaduct = edge.elevationMode === 'viaduct';
+  const viaductOff = isViaduct ? normalizeViaductHeight(edge.viaductHeightMeters) : 0;
+  const raises = crossingRaises.get(edge.id);
+  const n = Math.max(1, centerline.length - 1);
+  return centerline.map(([x, y], i) => {
+    const t = i / n;
+    const fallbackZ = (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * t;
+    const groundZ = surface ? surface.evaluate(x, y).z : fallbackZ;
+    const z =
+      edge.elevationMode === 'custom'
+        ? (edge.customHeightMeters ?? groundZ)
+        : groundZ + viaductOff + viaductCrossingRaiseAt(raises, [x, y]);
+    return { x, y, z };
+  });
+}
+
+/**
+ * 鉄道エッジのノード ID → 接続エッジ隣接リストを構築する。
+ * @param railEdges 鉄道エッジ一覧
+ * @returns 隣接リスト辞書
+ */
+function buildRailAdjacency(railEdges: readonly MapEdge[]): Map<string, MapEdge[]> {
+  const adj = new Map<string, MapEdge[]>();
+  for (const e of railEdges) {
+    for (const id of [e.from, e.to]) {
+      const list = adj.get(id);
+      if (list) list.push(e);
+      else adj.set(id, [e]);
+    }
+  }
+  return adj;
+}
+
+/**
+ * エッジの接続次数（両端の最小接続数）を返す。
+ * @param e 対象エッジ
+ * @param adj 隣接リスト
+ * @returns 最小次数
+ */
+function edgeMinDegree(e: MapEdge, adj: ReadonlyMap<string, MapEdge[]>): number {
+  return Math.min((adj.get(e.from) ?? []).length, (adj.get(e.to) ?? []).length);
+}
+
+/**
+ * 次の鉄道エッジの標高付き点列を currNode から始まる順へ揃えて追加する。
+ * @param pts 出力先点列
+ * @param nextEdge 次の鉄道エッジ
+ * @param currNode 現在のノード ID
+ * @param nodeById ノード辞書
+ * @param surface 地形サーフェス
+ * @param crossingRaises 交差かさ上げ辞書
+ * @returns 次の終端ノード ID
+ */
+function appendRailEdgePoints(
+  pts: RailTrackPoint[],
+  nextEdge: MapEdge,
+  currNode: string,
+  nodeById: ReadonlyMap<string, MapNode>,
+  surface: TerrainSurface | null,
+  crossingRaises: ReturnType<typeof computeViaductCrossingRaises>,
+): string {
+  const nextPts = sampleRailEdgePoints(nextEdge, nodeById, surface, crossingRaises);
+  if (nextEdge.from !== currNode) nextPts.reverse();
+  for (let i = 1; i < nextPts.length; i++) pts.push(nextPts[i]);
+  return nextEdge.from === currNode ? nextEdge.to : nextEdge.from;
+}
+
+/**
+ * 未訪問の鉄道エッジから連結した路線 1 本を辿る（閉ループ判定付き）。
+ * @param startEdge 開始エッジ
+ * @param used 使用済みエッジ ID 集合
+ * @param adj ノード ID → 接続鉄道エッジ一覧
+ * @param nodeById ノード辞書
+ * @param surface 地形サーフェス
+ * @param crossingRaises 交差かさ上げ辞書
+ * @returns 構築した鉄道路線（無効なら null）
+ */
+function traceConnectedRailTrack(
+  startEdge: MapEdge,
+  used: Set<string>,
+  adj: ReadonlyMap<string, MapEdge[]>,
+  nodeById: ReadonlyMap<string, MapNode>,
+  surface: TerrainSurface | null,
+  crossingRaises: ReturnType<typeof computeViaductCrossingRaises>,
+): RailTrack | null {
+  const pts = sampleRailEdgePoints(startEdge, nodeById, surface, crossingRaises);
+  if (pts.length < 2) return null;
+  used.add(startEdge.id);
+  let currNode = startEdge.to;
+
+  while (currNode !== startEdge.from) {
+    const nextEdge = (adj.get(currNode) ?? []).find((e) => !used.has(e.id));
+    if (!nextEdge) return { id: startEdge.id, points: pts, closed: false };
+    used.add(nextEdge.id);
+    currNode = appendRailEdgePoints(pts, nextEdge, currNode, nodeById, surface, crossingRaises);
+  }
+  pts.pop();
+  return { id: startEdge.id, points: pts, closed: true };
+}
+
+/**
+ * プロジェクト内の全 rail エッジを、連結関係・高架橋の個別高さ・交差かさ上げ込みの運行路線へ変換する。
+ * @param project マッププロジェクト
+ * @returns 鉄道路線配列
+ */
+export function buildRailEdgeTracks(project: MapProject): RailTrack[] {
+  const railEdges = project.edges.filter((e) => e.kind === 'rail');
+  if (railEdges.length === 0) return [];
+  const nodeById = new Map(project.nodes.map((n) => [n.id, n]));
+  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : null;
+  const crossingRaises = computeViaductCrossingRaises(project.nodes, project.edges);
+  const adj = buildRailAdjacency(railEdges);
+  const sorted = [...railEdges].sort((a, b) => edgeMinDegree(a, adj) - edgeMinDegree(b, adj));
+
+  const used = new Set<string>();
+  const tracks: RailTrack[] = [];
+  for (const edge of sorted) {
+    if (used.has(edge.id)) continue;
+    const track = traceConnectedRailTrack(edge, used, adj, nodeById, surface, crossingRaises);
+    if (track && track.points.length >= 2) tracks.push(track);
+  }
+  return tracks;
 }
 
 /** タイル座標系（CityMapData のグリッド）への変換情報 */
@@ -1794,6 +1999,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
     zones,
     biomeSpawns: buildBiomeSpawnsFromMeta(project),
     railPaths: buildRailEdgePaths(project),
+    railTracks: buildRailEdgeTracks(project),
     stationSites: collectStationSites(project.tileRoles),
   };
   // 乱数の種はマップファイルの spec を正とする（組み込みのマップ一覧に無い ID でも同じに動く）

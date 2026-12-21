@@ -173,4 +173,34 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
     expect(finalLatOffset).toBeLessThan(initialLatOffset);
     expect(Math.abs(follower.angle - leader.angle)).toBeLessThan(0.5);
   });
+
+  it('一般市民500人を指定した大規模バイオームでも旧上限72人に阻まれず目標人数までスポーンする', () => {
+    const proj = createBiomeCountProject();
+    proj.spec.biomes[0] = {
+      ...proj.spec.biomes[0],
+      civilianCount: 500,
+      policePedCount: 0,
+      carthiefCount: 0,
+      muggerCount: 0,
+      sideBySideWalkerCount: 0,
+      hansyaCharCount: 0,
+    };
+    const world = new WorldState(
+      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      { project: proj },
+    );
+    world.vehicles.clear();
+    world.npcManager.pedestrians.length = 0;
+
+    const p = world.addPlayer('p1', 'Tester', false);
+    p.x = 150;
+    p.y = 150;
+    for (let i = 0; i < 60 * 40; i++) {
+      world.step(1 / 60);
+    }
+
+    const aliveCivilians = world.npcManager.pedestrians.filter((ped) => ped.alive && ped.role === 'civilian');
+    expect(aliveCivilians.length).toBeGreaterThanOrEqual(480);
+    expect(aliveCivilians.length).toBeLessThanOrEqual(500);
+  });
 });

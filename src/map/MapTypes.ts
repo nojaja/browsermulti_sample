@@ -1,4 +1,5 @@
 import type { RailPath, RailPoint } from '../domain/rail/trainStations';
+import type { RailTrack } from '../domain/rail/trainTracks';
 import type { MapId } from './MapSpecs';
 
 export type WeaponId =
@@ -240,6 +241,8 @@ export interface TopologyData {
   biomeSpawns?: BiomeSpawnTable;
   /** 高架ネットワーク以外の線路（ワールド座標。v3 の rail エッジ）。駅の配置に使う */
   railPaths?: RailPath[];
+  /** 運行用の鉄道路線（ワールド座標・高架標高付き） */
+  railTracks?: RailTrack[];
   /** 駅の場所（駅ビルの区画の中心。ワールド座標）。駅の配置に使う */
   stationSites?: RailPoint[];
 }
@@ -402,6 +405,8 @@ export interface CityMapData {
   trafficLightZones: TrafficLightZone[];
   hansyaZones: HansyaZone[];
   trainStations: TrainStationZones[];
+  /** 運行用の全鉄道路線（環状線・開放線・v3 rail エッジを含む） */
+  railTracks?: RailTrack[];
   /** 車両・徒歩アクターの進行を制限するプレイ可能境界（外周1チャンク除く） */
   playableBounds?: { minX: number; maxX: number; minY: number; maxY: number; hasBorder: boolean };
 }

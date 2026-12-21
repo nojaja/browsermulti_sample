@@ -10,6 +10,7 @@ import {
 } from '../../../domain/schema/mapSchema';
 import { type CityMapData, TileType } from '../../../map/MapData';
 import { NpcPedestrianActor } from '../CharacterActor';
+import { PED_SPAWN_MAX_DIST, SPAWN_MIN_DIST } from '../config/npcConfig';
 import { VEHICLES, type VehicleCategory } from '../constants';
 import type { GameRandom } from '../GameRandom';
 import type { VehicleActor } from '../VehicleActor';
@@ -80,7 +81,10 @@ const MISSION_NPC_BOARD_TIMEOUT_SEC = 4.5;
 /** タクシー乗客の降車完了所要時間（秒） */
 const TAXI_ALIGHT_DURATION_SEC = 1.2;
 
-/** タクシー降車完了後、同じ場所で次の乗客がスポーンするまでの待機時間（秒） */
+/** タクシーの乗車地点が見つからなかったときに選び直すまでの秒数 */
+const TAXI_PICKUP_RETRY_SEC = 1.0;
+
+/** タクシー降車完了後、次の乗車地点を選ぶまでの待機時間（秒） */
 const TAXI_NEXT_PASSENGER_COOLDOWN_SEC = 3.0;
 
 /** ミッション対象外とする車両カテゴリ（列車・緊急車両・軍用・戦闘車両） */
@@ -116,7 +120,7 @@ export type VehicleMissionMode = 'delivery' | 'taxi' | 'adtruck' | 'bus';
 export type MissionDestinationKind = 'parking' | 'road' | 'sidewalk';
 
 /** ミッション状態フェーズ */
-export type VehicleMissionPhase = 'driving' | 'boarding' | 'idle_taxi' | 'waiting_passenger' | 'alighting';
+export type VehicleMissionPhase = 'driving' | 'boarding' | 'idle_taxi' | 'pickup' | 'waiting_passenger' | 'alighting';
 
 /** ミッション目的地候補 */
 export interface MissionDestinationCandidate {
@@ -206,6 +210,8 @@ export interface MissionWorldPort {
   readonly recentHudNotices: HudNoticeEvent[];
   getGroundElevationAt(x: number, y: number, refZ?: number): number;
   isPointBlocked(x: number, y: number, radius: number, refZ?: number): boolean;
+  /** 全プレイヤーの視界外か（タクシーの乗車地点を通常の歩行者と同じ規則で選ぶため。省略時は視界を考慮しない） */
+  isOutsideAllPlayersVisibility?(x: number, y: number): boolean;
   addActionPoints(playerId: string, points: number): void;
   nextEntityId(prefix: string): string;
   /** NPCが乗り込んだ車両を通常のNPC乗車車両として登録する */
@@ -380,6 +386,30 @@ export function pickMissionDestination(
   if (farCandidates.length === 0) return null;
   const idx = Math.floor(port.random.next() * farCandidates.length);
   return farCandidates[Math.min(farCandidates.length - 1, idx)];
+}
+
+/**
+ * タクシーの乗車地点を、通常の歩行者のスポーンと同じ規則で選ぶ（game_rules_and_master_data §4.5）。
+ * タクシーから SPAWN_MIN_DIST〜PED_SPAWN_MAX_DIST の道路上の地点で、ふさがっておらずセーフエリア内のもの。
+ * 全プレイヤーの視界外の候補があればそこから、無ければ視界内も含めて選ぶ。
+ * @param port ワールド読み取りポート
+ * @param x タクシーのX座標
+ * @param y タクシーのY座標
+ * @returns 乗車地点（候補が無ければ null）
+ */
+export function pickTaxiPickupPoint(port: MissionWorldPort, x: number, y: number): MissionDestinationCandidate | null {
+  const bounds = resolvePlayableBounds(port);
+  const margin = bounds?.hasBorder ? MISSION_BOUNDARY_MARGIN_METERS : 0;
+  const inBand: MissionDestinationCandidate[] = [];
+  for (const c of collectDestinationCandidates(port)) {
+    if (c.kind !== 'road' || !isInsidePlayableArea(c.x, c.y, bounds, margin)) continue;
+    const d = Math.hypot(c.x - x, c.y - y);
+    if (d >= SPAWN_MIN_DIST && d <= PED_SPAWN_MAX_DIST && !port.isPointBlocked(c.x, c.y, 1.5)) inBand.push(c);
+  }
+  const hidden = inBand.filter((c) => port.isOutsideAllPlayersVisibility?.(c.x, c.y) ?? false);
+  const pool = hidden.length > 0 ? hidden : inBand;
+  if (pool.length === 0) return null;
+  return pool[Math.min(pool.length - 1, Math.floor(port.random.next() * pool.length))];
 }
 
 /**
@@ -756,6 +786,9 @@ export class VehicleMissionSystem {
     mission.phase = 'boarding';
     mission.phaseElapsedSec = 0;
     mission.rewardPlayerId = player.id;
+    // 届けた車両を記録する（Bot は再び乗らない。game_rules_and_master_data §5.2 5.）
+    player.deliveredVehicleIds ??= new Set();
+    player.deliveredVehicleIds.add(vehicle.id);
     mission.avoidPlayerX = player.x;
     mission.avoidPlayerY = player.y;
     mission.lockedHpRatio = vehicle.maxHp > 0 ? Math.max(0, Math.min(1, vehicle.hp / vehicle.maxHp)) : 0;
@@ -904,6 +937,7 @@ export class VehicleMissionSystem {
         : {}),
     };
     this.activeMissions.set(vehicle.id, mission);
+    if (mode === 'taxi') this.assignTaxiPickup(mission, vehicle);
     if (mode === 'bus') {
       const nearestSameDir = this.pickNextBusStop(vehicle, '', [], 10.0);
       if (nearestSameDir) {
@@ -1058,20 +1092,35 @@ export class VehicleMissionSystem {
   }
 
   /**
-   * タクシーの乗客待ち（停車検知＋クールダウン）を更新する。
+   * タクシーの次の乗車地点を選ぶまでのクールダウンを進め、明けたら乗車地点を選ぶ（運転中のプレイヤーがいるときだけ）。
    * @param mission ミッション状態
    * @param vehicle タクシー車両
-   * @param isStopped 停車中かどうか
    * @param dt 経過時間（秒）
    */
-  private stepTaxiIdle(mission: VehicleMissionState, vehicle: VehicleActor, isStopped: boolean, dt: number): void {
+  private stepTaxiIdle(mission: VehicleMissionState, vehicle: VehicleActor, dt: number): void {
     if ((mission.passengerCooldownSec ?? 0) > 0) {
       mission.passengerCooldownSec = Math.max(0, (mission.passengerCooldownSec ?? 0) - dt);
       return;
     }
-    if (mission.activePlayerId && isStopped) {
-      this.spawnTaxiPassenger(mission, vehicle);
+    if (mission.activePlayerId) this.assignTaxiPickup(mission, vehicle);
+  }
+
+  /**
+   * タクシーの乗車マーカーへの到着を待つ。乗車マーカー内で停車したら乗客の乗り込みへ、待つ乗客が死亡したら乗車地点を選び直す。
+   * @param mission ミッション状態
+   * @param vehicle タクシー車両
+   * @param isStopped 停車中かどうか
+   */
+  private stepTaxiPickup(mission: VehicleMissionState, vehicle: VehicleActor, isStopped: boolean): void {
+    const npc = mission.npcId ? this.findNpcById(mission.npcId) : null;
+    if (!npc?.alive || npc.state === 'dead') {
+      this.assignTaxiPickup(mission, vehicle);
+      return;
     }
+    const dist = Math.hypot(vehicle.x - mission.destX, vehicle.y - mission.destY);
+    if (!mission.activePlayerId || !isStopped || dist > TAXI_ARRIVAL_RADIUS_METERS) return;
+    mission.phase = 'waiting_passenger';
+    mission.phaseElapsedSec = 0;
   }
 
   /**
@@ -1084,7 +1133,10 @@ export class VehicleMissionSystem {
     const isStopped = Math.hypot(vehicle.vx, vehicle.vy) <= TAXI_STOP_SPEED_MPS;
     switch (mission.phase) {
       case 'idle_taxi':
-        this.stepTaxiIdle(mission, vehicle, isStopped, dt);
+        this.stepTaxiIdle(mission, vehicle, dt);
+        return;
+      case 'pickup':
+        this.stepTaxiPickup(mission, vehicle, isStopped);
         return;
       case 'waiting_passenger':
         this.stepTaxiWaitingPassenger(mission, vehicle, dt);
@@ -1105,30 +1157,73 @@ export class VehicleMissionSystem {
   }
 
   /**
-   * タクシーの乗客NPCを車両脇にスポーンし、乗り込み待ちへ移行する。
+   * タクシーの次の乗車地点を選び、そこで乗客 NPC を待たせて乗車マーカーを置く（game_rules_and_master_data §4.5）。
+   * 乗車地点が見つからなければ、目的地なしで少し待って選び直す。
    * @param mission ミッション状態
    * @param vehicle タクシー車両
    */
-  private spawnTaxiPassenger(mission: VehicleMissionState, vehicle: VehicleActor): void {
-    const spawnPos = resolveSafeSidePosition(this.port, vehicle.x, vehicle.y, vehicle.angle, 6.0);
-    const spawnZ = this.port.getGroundElevationAt(spawnPos.x, spawnPos.y, vehicle.z);
+  private assignTaxiPickup(mission: VehicleMissionState, vehicle: VehicleActor): void {
+    const pick = pickTaxiPickupPoint(this.port, vehicle.x, vehicle.y);
+    if (!pick) {
+      mission.npcId = null;
+      mission.hasDestination = false;
+      mission.phase = 'idle_taxi';
+      mission.passengerCooldownSec = TAXI_PICKUP_RETRY_SEC;
+      return;
+    }
+    const destZ = this.port.getGroundElevationAt(pick.x, pick.y);
+    const standPos = resolveSafeSidePosition(
+      this.port,
+      pick.x,
+      pick.y,
+      pick.yaw,
+      MISSION_MARKER_SIZE_METERS * 0.5 + 1.2,
+    );
     const npcId = this.port.nextEntityId('taxi_passenger');
-    const npc = new NpcPedestrianActor({
-      id: npcId,
-      role: 'civilian',
-      state: 'walk',
-      x: spawnPos.x,
-      y: spawnPos.y,
-      z: spawnZ,
-      angle: Math.atan2(vehicle.y - spawnPos.y, vehicle.x - spawnPos.x),
-      hp: 50,
-      maxHp: 50,
-      missionOwnerId: vehicle.id,
-    });
-    this.port.pedestrians.push(npc);
+    this.port.pedestrians.push(
+      new NpcPedestrianActor({
+        id: npcId,
+        role: 'civilian',
+        state: 'walk',
+        x: standPos.x,
+        y: standPos.y,
+        z: this.port.getGroundElevationAt(standPos.x, standPos.y, destZ),
+        angle: Math.atan2(pick.y - standPos.y, pick.x - standPos.x),
+        hp: 50,
+        maxHp: 50,
+        missionOwnerId: vehicle.id,
+      }),
+    );
+    this.setMissionDestination(mission, vehicle, pick, destZ);
     mission.npcId = npcId;
-    mission.phase = 'waiting_passenger';
+    mission.phase = 'pickup';
+    this.pushEvent('started', mission);
+    if (mission.activePlayerId) this.pushNotice(mission.activePlayerId, 'pickup', '乗客を迎えに行け！');
+  }
+
+  /**
+   * ミッションの目的地（マーカー）を設定する。
+   * @param mission ミッション状態
+   * @param vehicle 対象車両
+   * @param dest 目的地
+   * @param destZ 目的地の高さ
+   */
+  private setMissionDestination(
+    mission: VehicleMissionState,
+    vehicle: VehicleActor,
+    dest: MissionDestinationCandidate,
+    destZ: number,
+  ): void {
+    mission.startX = vehicle.x;
+    mission.startY = vehicle.y;
+    mission.destX = dest.x;
+    mission.destY = dest.y;
+    mission.destZ = destZ;
+    mission.destYaw = dest.yaw;
+    mission.destKind = dest.kind;
+    mission.distanceMeters = Math.hypot(dest.x - vehicle.x, dest.y - vehicle.y);
     mission.phaseElapsedSec = 0;
+    mission.hasDestination = true;
   }
 
   /**
@@ -1140,8 +1235,7 @@ export class VehicleMissionSystem {
   private stepTaxiWaitingPassenger(mission: VehicleMissionState, vehicle: VehicleActor, dt: number): void {
     const npc = mission.npcId ? this.findNpcById(mission.npcId) : null;
     if (!npc?.alive || npc.state === 'dead') {
-      mission.npcId = null;
-      mission.phase = 'idle_taxi';
+      this.assignTaxiPickup(mission, vehicle);
       return;
     }
 
@@ -1155,22 +1249,13 @@ export class VehicleMissionSystem {
 
     const dest = pickMissionDestination(this.port, vehicle.x, vehicle.y, MISSION_MIN_DISTANCE_METERS);
     if (!dest) {
+      mission.hasDestination = false;
       mission.phase = 'idle_taxi';
       return;
     }
 
-    const destZ = this.port.getGroundElevationAt(dest.x, dest.y);
-    mission.startX = vehicle.x;
-    mission.startY = vehicle.y;
-    mission.destX = dest.x;
-    mission.destY = dest.y;
-    mission.destZ = destZ;
-    mission.destYaw = dest.yaw;
-    mission.destKind = dest.kind;
-    mission.distanceMeters = Math.hypot(dest.x - vehicle.x, dest.y - vehicle.y);
+    this.setMissionDestination(mission, vehicle, dest, this.port.getGroundElevationAt(dest.x, dest.y));
     mission.phase = 'driving';
-    mission.phaseElapsedSec = 0;
-    mission.hasDestination = true;
     mission.rewardPlayerId = mission.activePlayerId;
     this.pushEvent('started', mission);
     if (mission.activePlayerId) {

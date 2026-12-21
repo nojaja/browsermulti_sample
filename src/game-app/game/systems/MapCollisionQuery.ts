@@ -11,6 +11,7 @@ import {
 } from '../../../map/MapData';
 import type { PlayerActor } from '../CharacterActor';
 import { PLAYER_VISIBILITY_RADIUS } from '../constants';
+import { BuildingBucketGrid, toBucketCoord } from './BuildingBucketGrid';
 
 /** MapCollisionQuery の生成オプション */
 export interface MapCollisionQueryOptions {
@@ -34,79 +35,37 @@ type SpawnSearchState = {
  * マップのタイル種別・バイオーム・地面高度・スロープ接続・建物遮蔽および
  * 安全スポーン地点の探索を担当するクエリクラス。
  */
-const BOX_BUCKET_METERS = 20;
-const INV_BOX_BUCKET = 1 / BOX_BUCKET_METERS;
-
-/**
- * 2D バケット座標を数値キーへエンコードする
- * @param bx バケット X
- * @param by バケット Y
- * @returns 数値キー
- */
-function encodeBucketKey(bx: number, by: number): number {
-  return (by + 32768) * 65536 + (bx + 32768);
-}
-
-/**
- * 1 つの建物矩形を空間バケットへ登録する
- * @param buckets バケットマップ
- * @param box 建物矩形
- */
-function insertBoxIntoBuckets(buckets: Map<number, BuildingCollisionBox[]>, box: BuildingCollisionBox): void {
-  const bx0 = Math.floor(box.minX / BOX_BUCKET_METERS);
-  const bx1 = Math.floor(box.maxX / BOX_BUCKET_METERS);
-  const by0 = Math.floor(box.minY / BOX_BUCKET_METERS);
-  const by1 = Math.floor(box.maxY / BOX_BUCKET_METERS);
-  for (let by = by0; by <= by1; by++) {
-    for (let bx = bx0; bx <= bx1; bx++) {
-      const key = encodeBucketKey(bx, by);
-      const list = buckets.get(key);
-      if (list) list.push(box);
-      else buckets.set(key, [box]);
-    }
-  }
-}
-
-/**
- * 建物連続矩形配列から 20m バケット空間インデックスを構築する
- * @param boxes 建物矩形配列
- * @returns バケットキーから矩形配列へのマップ
- */
-function buildBuildingSpatialIndex(boxes: BuildingCollisionBox[]): Map<number, BuildingCollisionBox[]> {
-  const buckets = new Map<number, BuildingCollisionBox[]>();
-  for (const box of boxes) insertBoxIntoBuckets(buckets, box);
-  return buckets;
-}
-
-/**
- * ワールド座標を検索用の空間バケット座標へ変換する（検索側の範囲計算をこの1か所にそろえる）
- * @param v ワールド座標 [m]
- * @returns バケット座標
- */
-function toBucketCoord(v: number): number {
-  return Math.floor(v * INV_BOX_BUCKET);
-}
-
 /** 空配列の共有定数（不要な配列アロケーション回避用） */
 const EMPTY_BUILDING_BOXES: BuildingCollisionBox[] = [];
 
 /**
- * 建物ボックスの有効性判定（TileType.BUILDING 確認）に使う内部代表座標を返す
+ * 建物ボックスの有効性判定（TileType.BUILDING 確認）に使う内部代表座標の X（多角形は頂点の平均。オブジェクトを生成しない）
  * @param box 建物ボックス
- * @returns 代表座標
+ * @returns 代表座標 X
  */
-function getBoxReferencePoint(box: BuildingCollisionBox): { x: number; y: number } {
+function boxReferenceX(box: BuildingCollisionBox): number {
   const poly = box.polygon;
   if (poly && poly.length >= 3) {
     let sx = 0;
-    let sy = 0;
-    for (const [px, py] of poly) {
-      sx += px;
-      sy += py;
-    }
-    return { x: sx / poly.length, y: sy / poly.length };
+    for (const pt of poly) sx += pt[0];
+    return sx / poly.length;
   }
-  return { x: (box.minX + box.maxX) * 0.5, y: (box.minY + box.maxY) * 0.5 };
+  return (box.minX + box.maxX) * 0.5;
+}
+
+/**
+ * 建物ボックスの有効性判定に使う内部代表座標の Y（boxReferenceX と対。オブジェクトを生成しない）
+ * @param box 建物ボックス
+ * @returns 代表座標 Y
+ */
+function boxReferenceY(box: BuildingCollisionBox): number {
+  const poly = box.polygon;
+  if (poly && poly.length >= 3) {
+    let sy = 0;
+    for (const pt of poly) sy += pt[1];
+    return sy / poly.length;
+  }
+  return (box.minY + box.maxY) * 0.5;
 }
 
 /**
@@ -148,11 +107,13 @@ export class MapCollisionQuery {
   /** v3 地形の崖タイル標高キャッシュ */
   private v3CliffZ: Float32Array | null = null;
   /** v3 建物連続矩形の空間バケットキャッシュ */
-  private buildingBuckets: Map<number, BuildingCollisionBox[]> | null = null;
+  private buildingBuckets: BuildingBucketGrid | null = null;
   /** タイル単位の静的障害物クリアキャッシュ (0: 未検査, 1: 障害物なし, 2: 要詳細検査) */
   private tileClearCache: Uint8Array | null = null;
   private readonly boxSeenBuf = new Set<BuildingCollisionBox>();
   private readonly boxResultBuf: BuildingCollisionBox[] = [];
+  /** buildingListsInRect の再利用バッファ */
+  private readonly bucketListBuf: BuildingCollisionBox[][] = [];
   private cachedBoxesRef: BuildingCollisionBox[] | undefined = undefined;
 
   /**
@@ -265,7 +226,7 @@ export class MapCollisionQuery {
    */
   getBuildingTopAt(wx: number, wy: number, actorZ?: number): number | null {
     this.syncBuildingBuckets();
-    const list = this.buildingBuckets?.get(encodeBucketKey(toBucketCoord(wx), toBucketCoord(wy)));
+    const list = this.buildingBuckets?.get(toBucketCoord(wx), toBucketCoord(wy));
     if (!list) return null;
     let bestTop: number | null = null;
     for (const box of list) {
@@ -288,8 +249,16 @@ export class MapCollisionQuery {
     if (box.polygon && box.polygon.length >= 3 && !circleIntersectsConvexPolygon(wx, wy, 0.05, box.polygon)) {
       return false;
     }
-    const ref = getBoxReferencePoint(box);
-    return this.getTileAtWorld(ref.x, ref.y) === TileType.BUILDING;
+    return this.isBoxReferenceOnBuildingTile(box);
+  }
+
+  /**
+   * 建物ボックスの代表座標が建物タイル上か（破壊されたタイルのボックスは無効。タイルは毎回引く）
+   * @param box 建物矩形
+   * @returns 建物タイル上なら true
+   */
+  private isBoxReferenceOnBuildingTile(box: BuildingCollisionBox): boolean {
+    return this.getTileAtWorld(boxReferenceX(box), boxReferenceY(box)) === TileType.BUILDING;
   }
 
   /**
@@ -330,7 +299,7 @@ export class MapCollisionQuery {
   private syncBuildingBuckets(): void {
     if (this.map.buildingBoxes === this.cachedBoxesRef) return;
     this.cachedBoxesRef = this.map.buildingBoxes;
-    this.buildingBuckets = this.map.buildingBoxes ? buildBuildingSpatialIndex(this.map.buildingBoxes) : null;
+    this.buildingBuckets = this.map.buildingBoxes ? BuildingBucketGrid.build(this.map.buildingBoxes) : null;
     this.tileClearCache = null;
   }
 
@@ -503,8 +472,7 @@ export class MapCollisionQuery {
     if (box.polygon && box.polygon.length >= 3 && !circleIntersectsConvexPolygon(cx, cy, radius, box.polygon)) {
       return false;
     }
-    const ref = getBoxReferencePoint(box);
-    return this.getTileAtWorld(ref.x, ref.y) === TileType.BUILDING;
+    return this.isBoxReferenceOnBuildingTile(box);
   }
 
   /**
@@ -538,33 +506,22 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 指定 AABB に重なる空間バケットを走査する。コールバックが true を返した時点で早期終了する。
+   * 指定 AABB に重なる空でない空間バケットの建物配列を返す（by → bx の順）。
+   * 戻り値は再利用バッファなので、呼び出し側は次のバケット検索までに読み終えること（入れ子で呼ばない）。
    * @param minX AABB 最小 X
    * @param maxX AABB 最大 X
    * @param minY AABB 最小 Y
    * @param maxY AABB 最大 Y
-   * @param onBucket バケット内矩形リストに対する処理（true 返却で中断）
-   * @returns いずれかのバケット処理で true を返した場合 true
+   * @returns バケットごとの建物矩形配列
    */
-  private scanBuildingBuckets(
-    minX: number,
-    maxX: number,
-    minY: number,
-    maxY: number,
-    onBucket: (list: BuildingCollisionBox[] | undefined) => boolean,
-  ): boolean {
+  private buildingListsInRect(minX: number, maxX: number, minY: number, maxY: number): BuildingCollisionBox[][] {
     this.syncBuildingBuckets();
-    const buckets = this.buildingBuckets;
-    if (!buckets) return false;
-    const bx0 = toBucketCoord(minX);
-    const bx1 = toBucketCoord(maxX);
-    const by1 = toBucketCoord(maxY);
-    for (let by = toBucketCoord(minY); by <= by1; by++) {
-      for (let bx = bx0; bx <= bx1; bx++) {
-        if (onBucket(buckets.get(encodeBucketKey(bx, by)))) return true;
-      }
+    const buf = this.bucketListBuf;
+    if (!this.buildingBuckets) {
+      buf.length = 0;
+      return buf;
     }
-    return false;
+    return this.buildingBuckets.listsInRect(minX, maxX, minY, maxY, buf);
   }
 
   /**
@@ -577,9 +534,10 @@ export class MapCollisionQuery {
    * @returns 建物矩形と重なる場合 true
    */
   private hitsBuildingBox(minX: number, maxX: number, minY: number, maxY: number, currentZ?: number): boolean {
-    return this.scanBuildingBuckets(minX, maxX, minY, maxY, (list) =>
-      this.bucketHitsBuildingBox(list, minX, maxX, minY, maxY, currentZ),
-    );
+    for (const list of this.buildingListsInRect(minX, maxX, minY, maxY)) {
+      if (this.bucketHitsBuildingBox(list, minX, maxX, minY, maxY, currentZ)) return true;
+    }
+    return false;
   }
 
   /**
@@ -605,8 +563,7 @@ export class MapCollisionQuery {
     for (const box of list) {
       if (seen.has(box)) continue;
       if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
-      const ref = getBoxReferencePoint(box);
-      if (this.getTileAtWorld(ref.x, ref.y) !== TileType.BUILDING) continue;
+      if (!this.isBoxReferenceOnBuildingTile(box)) continue;
       seen.add(box);
       result.push(box);
     }
@@ -716,10 +673,9 @@ export class MapCollisionQuery {
     const result = this.boxResultBuf;
     seen.clear();
     result.length = 0;
-    this.scanBuildingBuckets(minX, maxX, minY, maxY, (list) => {
+    for (const list of this.buildingListsInRect(minX, maxX, minY, maxY)) {
       this.collectActiveBoxesInBucket(list, minX, maxX, minY, maxY, seen, result);
-      return false;
-    });
+    }
     if (actorZ !== undefined) {
       this.collectPillarBoxesNear(minX, maxX, minY, maxY, actorZ, result);
       this.collectRetainingWallBoxesNear(minX, maxX, minY, maxY, actorZ, result);
@@ -883,10 +839,9 @@ export class MapCollisionQuery {
     const minY = ty * ts;
     const maxY = minY + ts;
     let bestTop: number | null = null;
-    this.scanBuildingBuckets(minX, maxX, minY, maxY, (list) => {
+    for (const list of this.buildingListsInRect(minX, maxX, minY, maxY)) {
       bestTop = this.findMaxTopInBucket(list, minX, maxX, minY, maxY, bestTop);
-      return false;
-    });
+    }
     return bestTop;
   }
 
@@ -942,30 +897,41 @@ export class MapCollisionQuery {
   }
 
   /**
-   * サンプル座標の進入可否判定。
-   * 指定されたサンプル座標1点が建物または段差によって進入不可かを判定する。
-   * isPointBlocked のループ内分岐を分離して複雑度を下げるため切り出している。
-   * @param sx サンプル点のX座標
-   * @param sy サンプル点のY座標
+   * 四隅のうち同じタイルで共有できる判定をまとめる。坂の高さだけは各点で調べる。
    * @param wx 基準中心のX座標
    * @param wy 基準中心のY座標
    * @param radius 衝突半径
    * @param currentZ 現在の高さ（省略時は建物判定のみ）
    * @returns 進入不可の場合は true
    */
-  private isSamplePointBlocked(
-    sx: number,
-    sy: number,
-    wx: number,
-    wy: number,
-    radius: number,
-    currentZ?: number,
-  ): boolean {
-    const tx = Math.floor(sx / this.map.tileSize);
-    const ty = Math.floor(sy / this.map.tileSize);
-    const single = this.checkSingleTileBlocked(tx, ty, wx, wy, radius, currentZ);
-    if (single !== null) return single;
-    return currentZ !== undefined && this.getGroundElevationAt(sx, sy) > currentZ + 0.65;
+  private areCornersBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
+    // 境界付近の丸めを従来のサンプル点判定と揃えるため、逆数乗算ではなく除算する。
+    const ts = this.map.tileSize;
+    const x0 = Math.floor((wx - radius) / ts);
+    const x1 = Math.floor((wx + radius) / ts);
+    const y0 = Math.floor((wy - radius) / ts);
+    const y1 = Math.floor((wy + radius) / ts);
+    const topLeft = this.checkSingleTileBlocked(x0, y0, wx, wy, radius, currentZ);
+    if (this.isCornerBlocked(topLeft, wx - radius, wy - radius, currentZ)) return true;
+    const topRight = x0 === x1 ? topLeft : this.checkSingleTileBlocked(x1, y0, wx, wy, radius, currentZ);
+    if (this.isCornerBlocked(topRight, wx + radius, wy - radius, currentZ)) return true;
+    const bottomLeft = y0 === y1 ? topLeft : this.checkSingleTileBlocked(x0, y1, wx, wy, radius, currentZ);
+    if (this.isCornerBlocked(bottomLeft, wx - radius, wy + radius, currentZ)) return true;
+    const bottomRight =
+      y0 === y1 ? topRight : x0 === x1 ? bottomLeft : this.checkSingleTileBlocked(x1, y1, wx, wy, radius, currentZ);
+    return this.isCornerBlocked(bottomRight, wx + radius, wy + radius, currentZ);
+  }
+
+  /**
+   * タイル判定が未確定の坂に限り、頂点の高さを照合する。
+   * @param blocked タイルの遮蔽判定（坂は null）
+   * @param x 頂点のX座標
+   * @param y 頂点のY座標
+   * @param currentZ 現在の高さ
+   * @returns 頂点が遮蔽される場合は true
+   */
+  private isCornerBlocked(blocked: boolean | null, x: number, y: number, currentZ?: number): boolean {
+    return blocked ?? (currentZ !== undefined && this.getGroundElevationAt(x, y) > currentZ + 0.65);
   }
 
   /**
@@ -1039,13 +1005,14 @@ export class MapCollisionQuery {
     if (sameTile) {
       const single = this.checkSingleTileBlocked(tx0, ty0, wx, wy, radius, currentZ);
       if (single !== null) return single;
+      return (
+        this.isCornerBlocked(null, wx - radius, wy - radius, currentZ) ||
+        this.isCornerBlocked(null, wx + radius, wy - radius, currentZ) ||
+        this.isCornerBlocked(null, wx - radius, wy + radius, currentZ) ||
+        this.isCornerBlocked(null, wx + radius, wy + radius, currentZ)
+      );
     }
-    return (
-      this.isSamplePointBlocked(wx - radius, wy - radius, wx, wy, radius, currentZ) ||
-      this.isSamplePointBlocked(wx + radius, wy - radius, wx, wy, radius, currentZ) ||
-      this.isSamplePointBlocked(wx - radius, wy + radius, wx, wy, radius, currentZ) ||
-      this.isSamplePointBlocked(wx + radius, wy + radius, wx, wy, radius, currentZ)
-    );
+    return this.areCornersBlocked(wx, wy, radius, currentZ);
   }
 
   /**

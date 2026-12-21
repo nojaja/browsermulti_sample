@@ -311,6 +311,10 @@ export function startCivilianFlee(ped: NpcPedestrian, fromX: number, fromY: numb
   ped.fleeOriginX = ped.x;
   ped.fleeOriginY = ped.y;
   ped.crossingAngle = null;
+  ped.crowdSignalId = null;
+  ped.crowdCrossing = null;
+  ped.crowdTargetX = undefined;
+  ped.crowdTargetY = undefined;
   const dx = ped.x - fromX;
   const dy = ped.y - fromY;
   if (Math.hypot(dx, dy) > 0.01) ped.angle = Math.atan2(dy, dx);

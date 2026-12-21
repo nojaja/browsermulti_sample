@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ function clampChunkCoord(val, maxChunks) {
   return val;
 }
 
-function splitProjectToV4(project, id) {
+function splitProjectToV4(project, id, updatedAt) {
   const chunksX = Math.max(1, project.spec.chunksX);
   const chunksY = Math.max(1, project.spec.chunksY);
   const chunkMap = new Map();
@@ -63,7 +64,8 @@ function splitProjectToV4(project, id) {
     chunkMap.get(`${cx}_${cy}`)?.objects.push(obj);
   }
 
-  const meta = {
+  const chunks = Array.from(chunkMap.values());
+  const metaBody = {
     version: '4.0',
     id,
     spec: { ...project.spec, id },
@@ -72,10 +74,21 @@ function splitProjectToV4(project, id) {
     zoningAreas: project.zoningAreas ?? [],
     chunkBiomes: project.chunkBiomes,
     precomputed: project.precomputed,
-    updatedAt: Date.now(),
+  };
+  const hasher = createHash('sha256');
+  hasher.update(JSON.stringify(metaBody));
+  for (const chunk of chunks) {
+    hasher.update(JSON.stringify(chunk));
+  }
+  const hash = hasher.digest('hex').slice(0, 16);
+
+  const meta = {
+    ...metaBody,
+    updatedAt,
+    hash,
   };
 
-  return { meta, chunks: Array.from(chunkMap.values()) };
+  return { meta, chunks, hash };
 }
 
 function writeAscii(buf, offset, length, value) {
@@ -146,7 +159,8 @@ export function buildV4MapCatalog() {
       throw new Error(`Invalid map spec in ${file}: spec.chunksX and spec.chunksY are required`);
     }
 
-    const { meta, chunks } = splitProjectToV4(data, id);
+    const updatedAt = Math.floor(fs.statSync(srcPath).mtimeMs);
+    const { meta, chunks, hash } = splitProjectToV4(data, id, updatedAt);
     const entries = [
       { name: 'meta.json', data: textEncoder.encode(JSON.stringify(meta)) },
       ...chunks.map((chunk) => ({
@@ -168,6 +182,8 @@ export function buildV4MapCatalog() {
       hasCircularTrain: Boolean(spec.hasCircularTrain),
       biomes: spec.biomes ?? [],
       file: outFile,
+      hash,
+      updatedAt,
     });
   }
 

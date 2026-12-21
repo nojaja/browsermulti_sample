@@ -40,6 +40,18 @@ export class DamageAndCrimeResolver {
   }
 
   /**
+   * 他プレイヤーからの攻撃を記録する（車両が肩代わりする場合も含む。Bot の反撃・逃走の検知に使う）。
+   * NPC・環境・自分自身からのダメージは記録しない。
+   * @param p 被害者
+   * @param attackerId 攻撃者ID
+   */
+  private recordPlayerAttack(p: PlayerEntity, attackerId: string | null): void {
+    if (!attackerId || attackerId === p.id || !this.world.players.has(attackerId)) return;
+    p.lastAttackedBy = attackerId;
+    p.attackedSeq = (p.attackedSeq ?? 0) + 1;
+  }
+
+  /**
    * プレイヤーダメージ適用。
    * 乗車中の車両へのダメージ肩代わり、アーマー・HP減算、およびHP0時のキル処理を実行する。
    * あらゆる攻撃要因からのプレイヤー被弾を統一的に処理するため。
@@ -58,6 +70,7 @@ export class DamageAndCrimeResolver {
   ): void {
     const p = this.world.players.get(victimId);
     if (!p?.alive || p.loading || p.invulnTimer > 0 || p.pendingExplosionKill) return;
+    this.recordPlayerAttack(p, attackerId);
 
     if (this.tryTransferDamageToVehicle(p, amount, attackerId)) {
       return;
@@ -188,8 +201,11 @@ export class DamageAndCrimeResolver {
       if (v) v.driverId = null;
       victim.vehicleId = null;
     }
+    // 撃破ポイント倍率は撃破時点の手配度で決まるため、手配度を解除する前に控える
+    const victimWantedLevel = victim.wantedLevel ?? 0;
+    if (attackerId && attackerId !== victim.id && this.world.players.has(attackerId)) victim.lastKilledBy = attackerId;
     this.clearWantedLevel(victim.id);
-    const rewardPoints = this.world.rules.recordKill(attackerId, victim.id, cause, detail);
+    const rewardPoints = this.world.rules.recordKill(attackerId, victim.id, cause, detail, victimWantedLevel);
     this.world.recentKills.push({ attackerId, victimId: victim.id, x: victim.x, y: victim.y });
 
     const attackerName = this.resolveAttackerName(attackerId, victim.id, cause, detail);

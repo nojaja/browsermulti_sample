@@ -47,11 +47,12 @@ interface SampledEdge {
 function rawSamples(edge: MapEdge, a: MapNode, b: MapNode): ParamPoint[] {
   const pa: Vec2 = [a.x, a.y];
   const pb: Vec2 = [b.x, b.y];
-  if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
-    const c: Vec2 = [edge.controlPoints[0][0], edge.controlPoints[0][1]];
+  const controlPoints = edge.controlPoints ?? [];
+  if (edge.geometryType === 'spline' && controlPoints.length > 0) {
+    const c: Vec2 = [controlPoints[0][0], controlPoints[0][1]];
     return adaptiveBezierParams(pa, c, pb).map((t) => ({ p: quadraticBezierPoint(pa, c, pb, t), param: t }));
   }
-  const raw: Vec2[] = [pa, ...edge.controlPoints.map((p): Vec2 => [p[0], p[1]]), pb];
+  const raw: Vec2[] = [pa, ...controlPoints.map((p): Vec2 => [p[0], p[1]]), pb];
   return raw.map((p, i) => ({ p, param: i }));
 }
 
