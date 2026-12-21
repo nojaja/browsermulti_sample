@@ -22,6 +22,7 @@ import {
 } from '../../domain/vfx/dayCycle';
 import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../../domain/vfx/nightTuning';
 import { getV4MapOpfsScope, loadV3MapProject, TileType } from '../../map/MapData';
+import { getCatalogMapHash, loadMapCatalog } from '../../map/MapSpecs';
 import { hasOpfsMap } from '../../map/opfsMapStorage';
 import { setV3AviationLightLook } from '../../map/RooftopLayer';
 import {
@@ -1585,7 +1586,9 @@ export class GameApp {
   ): Promise<void> {
     const loadingUi = this.showLoadingOverlay('マップデータを準備しています...', 5);
     await new Promise<void>((r) => setTimeout(r, 0));
+    await loadMapCatalog({ refresh: true });
     await loadV3MapProject(config.mapId, {
+      expectedHash: getCatalogMapHash(config.mapId),
       /**
        * マップロード進捗をロード画面へ反映する
        * @param text 状況テキスト
@@ -2356,7 +2359,9 @@ export class GameApp {
     onProgress?: (text: string, percent?: number) => void,
   ): Promise<boolean> {
     try {
+      await loadMapCatalog({ refresh: true });
       await loadV3MapProject(mapId, {
+        expectedHash: getCatalogMapHash(mapId),
         /**
          * 404 時にホストへマップ配布を要求する
          * @param id マップ ID

@@ -7,7 +7,12 @@ const SAMPLE_COUNT = 6000;
 const BATCH_SIZE = 25;
 // CPU 時間の揺らぎを避け、改修前の約887回/点に対して高コストな距離計算を70%以上減らす。
 const MAX_EXACT_DISTANCES_PER_QUERY = 250;
-const BASELINE_PLACEMENT_DIGEST = '6267da71f9b46f49d747964e8cf2c21225cb1a4a0dc8de98929ea13712c5a2e1';
+// 道路占有クエリ結果の基準ダイジェスト（空間索引の最適化で結果が変わらないことを保証する）。
+const BASELINE_ROAD_QUERY_DIGEST = '8cc8aba7d9bbc4fec9887197c9a6548b6e2207f2170da39b2f64ac6153f41aee';
+// プロシージャル配置結果の基準ダイジェスト。配置仕様を意図的に変えたときだけ更新する。
+// 更新履歴: 0f1833c（平面パーキング追加）、8bd3e89（道路クリアランスによる建物フットプリントの切り詰め・除去、
+// 駅セットバック、曲線道路レイアウト基準の道路線分）で配置仕様が変わったため再取得した。
+const BASELINE_ENVIRONMENT_DIGEST = '485c5c799948525794899d1a9a1ed8edc2dc6b892d953490b263b2332837fa5e';
 
 /**
  * マップを読み込み、道路占有クエリに必要なノード索引を作成する。
@@ -76,7 +81,8 @@ function placementDigest(value: unknown): string {
 describe('道路占有とプロシージャル配置の負荷', () => {
   it('固定マップの配置結果を維持し、候補線分の距離計算を絞り込む', () => {
     const { input, environment, results } = measurePlacement();
-    const digest = placementDigest([environment, results]);
+    const environmentDigest = placementDigest(environment);
+    const roadQueryDigest = placementDigest(results);
     const hypot = vi.spyOn(Math, 'hypot');
     let exactDistances: number;
     try {
@@ -85,8 +91,11 @@ describe('道路占有とプロシージャル配置の負荷', () => {
     } finally {
       hypot.mockRestore();
     }
-    console.log(`[ROAD_PLACEMENT] digest=${digest} | hypot=${exactDistances}`);
-    expect(digest).toBe(BASELINE_PLACEMENT_DIGEST);
+    console.log(
+      `[ROAD_PLACEMENT] environment=${environmentDigest} | roadQuery=${roadQueryDigest} | hypot=${exactDistances}`,
+    );
+    expect(roadQueryDigest).toBe(BASELINE_ROAD_QUERY_DIGEST);
+    expect(environmentDigest).toBe(BASELINE_ENVIRONMENT_DIGEST);
     expect(exactDistances / SAMPLE_COUNT).toBeLessThan(MAX_EXACT_DISTANCES_PER_QUERY);
   });
 });

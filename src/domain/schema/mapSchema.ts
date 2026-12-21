@@ -223,7 +223,10 @@ export interface MapSpecMeta {
 export interface MapPrecomputedData {
   /** 地形に沿う配置オブジェクトの z 座標が事前解決済みか */
   objectZPrebaked?: boolean;
-  /** 事前抽出済みの道路線分リスト */
+  /**
+   * 旧形式で事前抽出していた道路線分リスト。
+   * @deprecated ランタイムは参照せず precomputeMapProject も出力しない。既存マップ JSON の読み込み互換のためだけに残す。
+   */
   roadSegments?: Array<{ x0: number; y0: number; x1: number; y1: number }>;
   /** 事前計算済みの Dual-Grid 水域セル */
   dualWaterCells?: Array<{

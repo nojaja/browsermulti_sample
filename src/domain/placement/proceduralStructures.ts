@@ -3550,14 +3550,13 @@ export function buildProjectDualWaterCells(project: MapProject): readonly DualWa
 
 /**
  * マップエディタ保存・出力時に、データ量が爆発しない範囲で事前計算メタデータを付与する。
- * 配置オブジェクトの地形標高 Z・道路線分・Dual-Grid 水域セルを事前解決してランタイム負荷を軽減する。
+ * 配置オブジェクトの地形標高 Z・Dual-Grid 水域セルを事前解決してランタイム負荷を軽減する。
+ * 道路線分は曲線レイアウトからランタイムで再構築するため出力しない（旧データの precomputed.roadSegments は再保存時に消える）。
  * @param project 元のマッププロジェクト
  * @returns 事前計算メタデータ付きのマッププロジェクト
  */
 export function precomputeMapProject(project: MapProject): MapProject {
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
-  const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
-  const roadSegments = collectRoadSegments(project, nodeMap);
   const env = buildProceduralEnvironment({ ...project, precomputed: undefined });
   const objects = project.objects?.map((obj) =>
     obj.heightMode === 'manual' || !surface ? obj : { ...obj, z: surface.meshHeightAt(obj.x, obj.y) },
@@ -3568,7 +3567,6 @@ export function precomputeMapProject(project: MapProject): MapProject {
     ...(objects ? { objects } : {}),
     precomputed: {
       objectZPrebaked: true,
-      roadSegments,
       dualWaterCells: env.dualWaterCells,
     },
   };

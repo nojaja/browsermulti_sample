@@ -30,6 +30,8 @@ export interface V4MapMeta {
   chunkBiomes?: Record<string, string>;
   precomputed?: MapPrecomputedData;
   updatedAt?: number;
+  /** 配布パッケージ内容から算出された決定論的コンテンツハッシュ */
+  hash?: string;
 }
 
 /** v4 マップのチャンクデータ（`chunks/<cx>_<cy>.json`） */

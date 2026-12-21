@@ -30,7 +30,7 @@ import {
   REGION_CHUNKS,
 } from '../domain/schema/mapSchema';
 import { compileCityMap, pointInPolygon } from './MapCompiler';
-import type { MapId } from './MapSpecs';
+import { getCatalogMapHash, type MapId } from './MapSpecs';
 import {
   BIOME_LIST,
   type BiomeId,
@@ -48,7 +48,13 @@ import {
   type TopologyZone,
   type WeaponId,
 } from './MapTypes';
-import { extractTarGzToOpfs, hasOpfsMap, loadFullProjectFromOpfs, type OpfsMapScope } from './opfsMapStorage';
+import {
+  extractTarGzToOpfs,
+  hasOpfsMap,
+  loadFullProjectFromOpfs,
+  loadV4MetaFromOpfs,
+  type OpfsMapScope,
+} from './opfsMapStorage';
 
 export type ChunkRingState = 'active' | 'visual' | 'summary_only';
 
@@ -557,6 +563,7 @@ function collectSceneDescriptor(
 
 const v3ProjectCache = new Map<string, MapProject>();
 const v4MapScopeCache = new Map<string, OpfsMapScope>();
+const v4MapHashCache = new Map<string, string>();
 
 /** マップ取得時に HTTP 404 かつフォールバック不可だった場合に送出されるエラー */
 export class MapNotFoundError extends Error {
@@ -582,6 +589,8 @@ export interface LoadV4MapOptions {
   onNotFound?: (mapId: string) => Promise<Uint8Array | null>;
   /** キャッシュを無視して OPFS やネットワークから再読込するか */
   forceReload?: boolean;
+  /** 配布カタログの期待コンテンツハッシュ（不一致時は cache スコープを更新する） */
+  expectedHash?: string;
   /** 読み込み進捗を通知するコールバック */
   onProgress?: (statusText: string, percent?: number) => void;
 }
@@ -603,9 +612,11 @@ export function invalidateV3MapProjectCache(mapId?: string): void {
   if (mapId) {
     v3ProjectCache.delete(mapId);
     v4MapScopeCache.delete(mapId);
+    v4MapHashCache.delete(mapId);
   } else {
     v3ProjectCache.clear();
     v4MapScopeCache.clear();
+    v4MapHashCache.clear();
   }
 }
 
@@ -637,45 +648,82 @@ export function getCachedV3MapProject(mapId: string): MapProject | undefined {
 }
 
 /**
+ * OPFS の cache スコープから鮮度確認済みのマップを読み込む
+ * @param mapId マップ ID
+ * @param expectedHash 配布カタログの期待ハッシュ
+ * @returns 読み込んだプロジェクト（未存在・ハッシュ不一致時は null）
+ */
+async function tryLoadCachedOpfsMap(mapId: string, expectedHash?: string): Promise<MapProject | null> {
+  if (!(await hasOpfsMap(mapId, 'cache'))) return null;
+  const meta = await loadV4MetaFromOpfs(mapId, 'cache');
+  if (expectedHash && meta?.hash !== expectedHash) return null;
+  const cachedOpfs = await loadFullProjectFromOpfs(mapId, 'cache');
+  if (!cachedOpfs) return null;
+  v4MapScopeCache.set(mapId, 'cache');
+  if (meta?.hash) v4MapHashCache.set(mapId, meta.hash);
+  v3ProjectCache.set(mapId, cachedOpfs);
+  return cachedOpfs;
+}
+
+/**
  * 指定マップが OPFS 上に既に存在する場合は読み込む
  * @param mapId マップ ID
  * @param forceReload キャッシュスコープを強制再取得するか
- * @returns 読み込んだプロジェクト（未存在時は null）
+ * @param expectedHash 配布カタログの期待ハッシュ（不一致の cache は再取得させる）
+ * @returns 読み込んだプロジェクト（未存在・ハッシュ不一致時は null）
  */
-async function tryLoadExistingOpfsMap(mapId: string, forceReload: boolean): Promise<MapProject | null> {
+async function tryLoadExistingOpfsMap(
+  mapId: string,
+  forceReload: boolean,
+  expectedHash?: string,
+): Promise<MapProject | null> {
   if (await hasOpfsMap(mapId, 'custom')) {
     const customProject = await loadFullProjectFromOpfs(mapId, 'custom');
     if (customProject) {
       v4MapScopeCache.set(mapId, 'custom');
+      v4MapHashCache.delete(mapId);
       v3ProjectCache.set(mapId, customProject);
       return customProject;
     }
   }
-  if (!forceReload && (await hasOpfsMap(mapId, 'cache'))) {
-    const cachedOpfs = await loadFullProjectFromOpfs(mapId, 'cache');
-    if (cachedOpfs) {
-      v4MapScopeCache.set(mapId, 'cache');
-      v3ProjectCache.set(mapId, cachedOpfs);
-      return cachedOpfs;
-    }
-  }
-  return null;
+  return forceReload ? null : tryLoadCachedOpfsMap(mapId, expectedHash);
+}
+
+/**
+ * メモリキャッシュが最新なら返し、古い場合は無効化して undefined を返す
+ * @param mapId マップ ID
+ * @param expectedHash 配布カタログの期待ハッシュ
+ * @returns 有効なキャッシュプロジェクト（無効・未登録時は undefined）
+ */
+function tryGetFreshMemoryCache(mapId: string, expectedHash?: string): MapProject | undefined {
+  const cached = v3ProjectCache.get(mapId);
+  if (!cached) return undefined;
+  const scope = v4MapScopeCache.get(mapId);
+  const isFresh = scope === 'custom' || !expectedHash || v4MapHashCache.get(mapId) === expectedHash;
+  if (isFresh) return cached;
+  invalidateV3MapProjectCache(mapId);
+  return undefined;
 }
 
 /**
  * ネットワークから v4 tar.gz を取得する（404 時は onNotFound フォールバックを使用）
  * @param mapId マップ ID
  * @param onNotFound 404 時フォールバック
+ * @param expectedHash 配布カタログの期待ハッシュ（HTTP キャッシュ回避クエリに使用）
  * @returns tar.gz バイト列
  */
 async function fetchV4MapTarGz(
   mapId: string,
   onNotFound?: (mapId: string) => Promise<Uint8Array | null>,
+  expectedHash?: string,
 ): Promise<Uint8Array> {
   if (typeof fetch === 'undefined') {
     throw new Error(`loadV4MapProject: fetch is unavailable for ${mapId}`);
   }
-  const res = await fetch(`./maps/v4/${mapId}.tar.gz`);
+  const url = expectedHash
+    ? `./maps/v4/${mapId}.tar.gz?v=${encodeURIComponent(expectedHash)}`
+    : `./maps/v4/${mapId}.tar.gz`;
+  const res = await fetch(url);
   const contentType = res.headers?.get('content-type') ?? '';
   if (res.status === 404 || contentType.includes('text/html')) {
     const fallbackBytes = onNotFound ? await onNotFound(mapId) : null;
@@ -695,28 +743,38 @@ async function fetchV4MapTarGz(
  * @returns マッププロジェクト
  */
 export async function loadV4MapProject(mapId: string, options: LoadV4MapOptions = {}): Promise<MapProject> {
+  const expectedHash = options.expectedHash ?? getCatalogMapHash(mapId);
   if (!options.forceReload) {
-    const cached = v3ProjectCache.get(mapId);
+    const cached = tryGetFreshMemoryCache(mapId, expectedHash);
     if (cached) {
       options.onProgress?.('マップデータをキャッシュから準備しました', 100);
       return cached;
     }
   }
   options.onProgress?.('OPFS のマップデータを確認しています...', 10);
-  const existing = await tryLoadExistingOpfsMap(mapId, Boolean(options.forceReload));
+  const existing = await tryLoadExistingOpfsMap(mapId, Boolean(options.forceReload), expectedHash);
   if (existing) {
     options.onProgress?.('OPFS からマップデータを読み込みました', 100);
     return existing;
   }
 
   options.onProgress?.('マップデータをダウンロードしています...', 20);
-  const tarGzBytes = await fetchV4MapTarGz(mapId, options.onNotFound);
+  const tarGzBytes = await fetchV4MapTarGz(mapId, options.onNotFound, expectedHash);
   options.onProgress?.('マップデータを OPFS へ展開しています...', 40);
-  await extractTarGzToOpfs(mapId, tarGzBytes, 'cache', (done, total) => {
-    const pct = 40 + Math.round((done / Math.max(1, total)) * 45);
-    options.onProgress?.(`マップデータを OPFS へ展開しています... (${done}/${total} チャンク)`, pct);
-  });
+  const extractedMeta = await extractTarGzToOpfs(
+    mapId,
+    tarGzBytes,
+    'cache',
+    (done, total) => {
+      const pct = 40 + Math.round((done / Math.max(1, total)) * 45);
+      options.onProgress?.(`マップデータを OPFS へ展開しています... (${done}/${total} チャンク)`, pct);
+    },
+    expectedHash,
+  );
   v4MapScopeCache.set(mapId, 'cache');
+  const storedHash = extractedMeta.hash ?? expectedHash;
+  if (storedHash) v4MapHashCache.set(mapId, storedHash);
+  else v4MapHashCache.delete(mapId);
   options.onProgress?.('OPFS からマップデータを読み込んでいます...', 90);
   const project = await loadFullProjectFromOpfs(mapId, 'cache');
   if (!project) {
