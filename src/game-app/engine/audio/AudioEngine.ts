@@ -7,6 +7,7 @@ import {
   type PedestrianSignalAudioInput,
   PedestrianSignalScheduler,
 } from './PedestrianSignalAudio';
+import { computeTrainChimeGain, TrainChimeSynth } from './TrainChimeAudio';
 
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
 
@@ -302,6 +303,7 @@ export class AudioEngine {
   private trainLoop: LoopHandle | null = null;
   private pedSignalSynth: Koito1015SynthEngine | null = null;
   private pedSignalScheduler: PedestrianSignalScheduler | null = null;
+  private trainChimeSynth: TrainChimeSynth | null = null;
   private rocketLoop: LoopHandle | null = null;
 
   private volume = 0.6;
@@ -1314,6 +1316,37 @@ export class AudioEngine {
       this.pedSignalScheduler = new PedestrianSignalScheduler(this.pedSignalSynth);
     }
     this.pedSignalScheduler.update(signalId, mode, computePedestrianSignalGain(distance), dtSec);
+  }
+
+  /**
+   * 電車チャイム／発車メロディを距離減衰付きで再生する共通ヘルパー
+   * @param kind 種別（approach: ATOS / departure: JRE-IKST-010-01）
+   * @param distance 電車または駅までの距離 [m]
+   */
+  private playTrainChime(kind: 'approach' | 'departure', distance: number): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    if (!this.trainChimeSynth) {
+      this.trainChimeSynth = new TrainChimeSynth(this.ctx, this.seGain ?? this.masterGain);
+    }
+    const gain = computeTrainChimeGain(distance);
+    if (kind === 'approach') this.trainChimeSynth.playApproachChime(gain);
+    else this.trainChimeSynth.playDepartureMelody(gain);
+  }
+
+  /**
+   * 電車到着前の ATOS 型接近チャイムを距離減衰付きで再生する
+   * @param distance 電車または到着駅までの距離 [m]
+   */
+  playTrainApproachChime(distance: number): void {
+    this.playTrainChime('approach', distance);
+  }
+
+  /**
+   * 電車発車時の JRE-IKST-010-01 発車メロディを距離減衰付きで再生する
+   * @param distance 電車または発車駅までの距離 [m]
+   */
+  playTrainDepartureMelody(distance: number): void {
+    this.playTrainChime('departure', distance);
   }
 
   /**

@@ -1,4 +1,22 @@
 export { mulberry32, selectBlueprintRendezvous } from './math/prng';
+export {
+  collectRailSharpAngleWarnings,
+  minRailAngleAroundNode,
+  RAIL_MIN_INTERIOR_ANGLE_DEG,
+  type RailAngleWarning,
+} from './rail/railAngle';
+export {
+  buildRailArcLengths,
+  isOutsideSafeArea,
+  projectTrainArcDistance,
+  type RailCarPose,
+  type RailPlayableBounds,
+  type RailSpawnState,
+  type RailTrack,
+  type RailTrackPoint,
+  resolveRailSpawn,
+  sampleRailTrackAtDistance,
+} from './rail/trainTracks';
 export { generateDefaultWorldObjects, resolveWorldObjects } from './placement/objects';
 export {
   buildParkingLotDescriptor,

@@ -1,0 +1,35 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "E235系 山手線（中間車）",
+    "maxSpeed": 28,
+    "accel": 10,
+    "turnRate": 0,
+    "maxHp": null,
+    "massRatio": null,
+    "rearEndStability": 4,
+    "brakeFriction": 4,
+    "handbrakeSlide": 0,
+    "skidThreshold": 1,
+    "antiStrength": 0,
+    "colorHex": "#80c241",
+    "widthMeters": 3,
+    "lengthMeters": 20,
+    "heightMeters": 4.1,
+    "specialAction": "rail",
+    "classKey": "rail",
+    "skidSize": "huge",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "none",
+    "syncOrder": 24
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

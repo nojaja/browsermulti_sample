@@ -104,6 +104,7 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
       land_roamer: ArmoredCombatVehicle,
       armed_land_roamer: ArmoredCombatVehicle,
       train: RailVehicle,
+      train_middle: RailVehicle,
     };
 
     let seq = 1;
@@ -175,8 +176,8 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
   });
 
   it.each([
-    [16, [11, 4, 8, 4, 1]],
-    [100, [65, 20, 30, 15, 1]],
+    [16, [11, 4, 8, 4, 4]],
+    [100, [65, 20, 30, 15, 4]],
   ])('VehiclePool は車両上限 %i に応じて種別ごとに事前確保する', (maxTotalVehicles, expected) => {
     const pool = new VehiclePool({ maxTotalVehicles });
     const keys = ['standard', 'transit', 'emergency', 'armored', 'rail'] as const;

@@ -1,6 +1,7 @@
 import { parkingLocalToWorld } from '../../domain/placement/parkingLots';
 import type { EntrancePlacement } from '../../domain/placement/streetDressing';
 import { getProjectParkingLots, getProjectStreetFront } from '../../domain/placement/streetFront';
+import { type RailTrack, resolveRailSpawn } from '../../domain/rail/trainTracks';
 import { getConstructionSites, type LaneClosure } from '../../domain/road/constructionSites';
 import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
@@ -172,6 +173,7 @@ export class WorldState implements IWorldState {
   readonly activeLightningArcs: LightningArc[] = [];
   readonly recentWaterJets: WaterJetEvent[] = [];
   private railVehicle: RailVehicle | null = null;
+  private railVehicles: RailVehicle[] = [];
   controlPreset: 'type1' | 'casual' = 'type1';
 
   /** ワールド専用のシード付き乱数（ロジックは Math.random ではなくこれを使う） */
@@ -381,20 +383,41 @@ export class WorldState implements IWorldState {
   }
 
   /**
-   * 進入禁止エリア（境界チャンク）内のウェイポイントを起点に巡回列車を初期化する
+   * ワールド上で稼働中の全軌道車両（列車）インスタンスを取得する。
+   * @returns 軌道車両配列
+   */
+  getRailVehicles(): RailVehicle[] {
+    return this.railVehicles;
+  }
+
+  /**
+   * 全鉄道路線について、進入禁止エリア外（セーフエリア外）の端末を優先して列車を初期化する
    */
   private initTrainAtBorder(): void {
-    const wps = this.map.trainLoopWaypoints;
-    if (wps.length < 2) return;
-    const pb = this.map.playableBounds;
-    const borderIdx = pb?.hasBorder
-      ? wps.findIndex((wp) => wp.x < pb.minX || wp.x > pb.maxX || wp.y < pb.minY || wp.y > pb.maxY)
-      : -1;
-    const startIdx = Math.max(borderIdx, 0);
-    const rail = this.spawnVehicle('train', wps[startIdx].x, wps[startIdx].y, 0) as RailVehicle;
-    rail.active = true;
-    rail.waypointIndex = (startIdx + 1) % wps.length;
-    this.railVehicle = rail;
+    this.railVehicles = [];
+    this.railVehicle = null;
+    const tracks: RailTrack[] =
+      this.map.railTracks && this.map.railTracks.length > 0
+        ? this.map.railTracks
+        : this.map.trainLoopWaypoints.length >= 2
+          ? [{ id: 'loop_main', points: this.map.trainLoopWaypoints, closed: this.map.trainLoopWaypoints.length >= 4 }]
+          : [];
+
+    for (const track of tracks) {
+      if (track.points.length < 2) continue;
+      const spawn = resolveRailSpawn(track, this.map.playableBounds);
+      const startPt = track.points[spawn.startIndex];
+      const nextPt = track.points[spawn.nextWaypointIndex];
+      const angle = Math.atan2(nextPt.y - startPt.y, nextPt.x - startPt.x);
+      const rail = this.spawnVehicle('train', startPt.x, startPt.y, angle) as RailVehicle;
+      rail.active = true;
+      rail.trackId = track.id;
+      rail.waypointIndex = spawn.nextWaypointIndex;
+      rail.direction = spawn.direction;
+      rail.elevationZ = startPt.z;
+      this.railVehicles.push(rail);
+      if (!this.railVehicle) this.railVehicle = rail;
+    }
   }
 
   /**
@@ -513,8 +536,10 @@ export class WorldState implements IWorldState {
     if (!v) return;
     this.vehicles.delete(id);
     if (this.railVehicle === v) {
-      this.railVehicle = null;
+      this.railVehicle = this.railVehicles.find((r) => r !== v) ?? null;
     }
+    const rIdx = this.railVehicles.indexOf(v as RailVehicle);
+    if (rIdx >= 0) this.railVehicles.splice(rIdx, 1);
     this.vehiclePool.release(v);
   }
 

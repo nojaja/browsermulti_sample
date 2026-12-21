@@ -472,11 +472,33 @@ function pairTrims(ai: LayoutArm, aj: LayoutArm): [number, number] {
 }
 
 /**
- * 各枝のトリム距離と口元を決める（度数 2 以上）
+ * ノードに接続するエッジがすべて鉄道（kind === 'rail'）か判定する
+ * @param ctx レイアウト状態
+ * @param nodeId ノード ID
+ * @returns 鉄道エッジのみ接続していれば true
+ */
+function isRailOnlyNode(ctx: LayoutContext, nodeId: string): boolean {
+  const list = ctx.incident.get(nodeId);
+  return !!list && list.length > 0 && list.every((inc) => inc.edge.kind === 'rail');
+}
+
+/**
+ * 各枝のトリム距離と口元を決める（度数 2 以上）。
+ * 鉄道のみ接続するノード（接続・分岐点）は切り詰めを行わず中心線端点をそのまま使う。
  * @param arms 角度昇順の枝（破壊的に更新）
  * @param isNoneNode 交差点なしノードか否か
+ * @param isRailOnly 鉄道のみの接続・分岐点か否か
  */
-function assignTrims(arms: LayoutArm[], isNoneNode = false): void {
+function assignTrims(arms: LayoutArm[], isNoneNode = false, isRailOnly = false): void {
+  if (isRailOnly) {
+    for (const arm of arms) {
+      arm.trim = 0;
+      const at = pointAtDistance(arm.outward, 0);
+      arm.mouth = at.point;
+      arm.dir = at.tangent;
+    }
+    return;
+  }
   const degree = arms.length;
   if (degree < 2) return;
   const need: number[] = arms.map(() => (isNoneNode ? 0 : MIN_TRIM));
@@ -573,6 +595,30 @@ function buildJunctionShape(ln: LayoutNode, center: Vec2): void {
 }
 
 /**
+ * 単一ノードのレイアウト（トリム・種別・交差点形状）を構築する
+ * @param ctx レイアウト状態
+ * @param node 対象ノード
+ * @param trimOf トリム記録先マップ
+ * @returns 構築したレイアウトノード（接続枝が無ければ null）
+ */
+function buildLayoutNode(ctx: LayoutContext, node: MapNode, trimOf: Map<string, number>): LayoutNode | null {
+  const arms = buildArms(ctx, node);
+  if (arms.length === 0) return null;
+  const railOnly = isRailOnlyNode(ctx, node.id);
+  assignTrims(arms, node.override === 'none', railOnly);
+  for (const arm of arms) trimOf.set(`${arm.edgeId}|${arm.end}`, arm.trim);
+  const ln: LayoutNode = {
+    nodeId: node.id,
+    kind: railOnly ? 'none' : classify(node.id, arms.length, node.override),
+    arms,
+    carriageway: [],
+    sidewalkCorners: [],
+  };
+  if (!railOnly) buildJunctionShape(ln, [node.x, node.y]);
+  return ln;
+}
+
+/**
  * 道路グラフから枝のトリム・浅角度の曲げ・交差点舗装を解決する（road_geometry_and_junction_spec §4）
  * @param nodes ノード
  * @param edges エッジ
@@ -581,6 +627,7 @@ function buildJunctionShape(ln: LayoutNode, center: Vec2): void {
 export function resolveRoadLayout(nodes: MapNode[], edges: MapEdge[]): RoadLayout {
   const ctx = collectEdges(nodes, edges);
   for (const node of nodes) {
+    if (isRailOnlyNode(ctx, node.id)) continue;
     warnAcute(ctx, node);
     applyShallowBends(ctx, node);
   }
@@ -588,19 +635,8 @@ export function resolveRoadLayout(nodes: MapNode[], edges: MapEdge[]): RoadLayou
   const layoutNodes = new Map<string, LayoutNode>();
   const trimOf = new Map<string, number>();
   for (const node of nodes) {
-    const arms = buildArms(ctx, node);
-    if (arms.length === 0) continue;
-    assignTrims(arms, node.override === 'none');
-    for (const arm of arms) trimOf.set(`${arm.edgeId}|${arm.end}`, arm.trim);
-    const ln: LayoutNode = {
-      nodeId: node.id,
-      kind: classify(node.id, arms.length, node.override),
-      arms,
-      carriageway: [],
-      sidewalkCorners: [],
-    };
-    buildJunctionShape(ln, [node.x, node.y]);
-    layoutNodes.set(node.id, ln);
+    const ln = buildLayoutNode(ctx, node, trimOf);
+    if (ln) layoutNodes.set(node.id, ln);
   }
 
   const layoutEdges = new Map<string, LayoutEdge>();

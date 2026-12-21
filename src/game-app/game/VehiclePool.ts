@@ -44,7 +44,7 @@ export class VehiclePool {
     const transitCap = Math.max(4, Math.ceil(maxTotal * 0.2));
     const emergencyCap = Math.max(8, Math.ceil(maxTotal * 0.3));
     const armoredCap = Math.max(4, Math.ceil(maxTotal * 0.15));
-    const railCap = 1;
+    const railCap = 4;
 
     this.preallocate('standard', standardCap);
     this.preallocate('transit', transitCap);

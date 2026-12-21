@@ -44,6 +44,8 @@ export class MatchAudioDirector {
   private lastRadioPressed = false;
   /** 吹き飛び中のプレイヤー ID（悲鳴を吹き飛んだ瞬間に 1 回だけ鳴らすため） */
   private readonly blownPlayerIds = new Set<string>();
+  private readonly trainApproachSeqById = new Map<string, number>();
+  private readonly trainDepartureSeqById = new Map<string, number>();
   private lastVehicleId: string | null = null;
   private lastRadioSlotMask = 0;
 
@@ -58,6 +60,8 @@ export class MatchAudioDirector {
    */
   reset(): void {
     this.blownPlayerIds.clear();
+    this.trainApproachSeqById.clear();
+    this.trainDepartureSeqById.clear();
     this.lastVehicleId = null;
     this.lastRadioSlotMask = 0;
     this.lastRadioPressed = false;
@@ -256,16 +260,37 @@ export class MatchAudioDirector {
     rawDt: number,
   ): void {
     const vehicleAudio = this.scanNearbyVehicleAudio(world, local);
-    const rail = world.getRailVehicle();
-    const trainDist = rail?.active ? Math.hypot(rail.x - local.x, rail.y - local.y) : Infinity;
+    const rails = world.getRailVehicles();
+    let trainActive = false;
+    let trainSpeed = 0;
+    let trainDist = Infinity;
+    for (const rail of rails) {
+      if (!rail.active) continue;
+      trainActive = true;
+      const d = Math.hypot(rail.x - local.x, rail.y - local.y);
+      if (d < trainDist) {
+        trainDist = d;
+        trainSpeed = rail.speed;
+      }
+      const prevApp = this.trainApproachSeqById.get(rail.id) ?? 0;
+      if (rail.approachChimeSeq > prevApp) {
+        this.trainApproachSeqById.set(rail.id, rail.approachChimeSeq);
+        this.audio.playTrainApproachChime(d);
+      }
+      const prevDep = this.trainDepartureSeqById.get(rail.id) ?? 0;
+      if (rail.departureMelodySeq > prevDep) {
+        this.trainDepartureSeqById.set(rail.id, rail.departureMelodySeq);
+        this.audio.playTrainDepartureMelody(d);
+      }
+    }
     const pedSignal = this.findNearestPedestrianSignal(world, local);
     this.audio.updateSpatialAmbience({
       inGame: true,
       inVehicle,
       ...vehicleAudio,
       ...this.findNearestRocketAudio(world, local),
-      trainActive: Boolean(rail?.active),
-      trainSpeed: rail?.speed ?? 0,
+      trainActive,
+      trainSpeed,
       trainDistance: trainDist,
       pedSignal: { ...pedSignal, dtSec: rawDt },
     });

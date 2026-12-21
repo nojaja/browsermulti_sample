@@ -39,6 +39,8 @@ function makeScene() {
   const car = new StandardVehicle('sedan', 'car', 1, 10, 12, 0);
   car.z = 3;
   const train = new RailVehicle('train', 'train', 2, 20, 25, 0.25);
+  const dx = Math.cos(0.25) * 100;
+  const dy = Math.sin(0.25) * 100;
   const pedestrians: NpcPedestrianActor[] = [];
   const players = new Map([[player.id, player]]);
   const vehicles = new Map([
@@ -53,9 +55,23 @@ function makeScene() {
     vehicles,
     elapsedSec: 0.4,
     playerCorpses: [],
+    map: {
+      trainLoopWaypoints: [],
+      railTracks: [
+        {
+          id: train.trackId || 'default',
+          closed: false,
+          points: [
+            { x: 20 - dx, y: 25 - dy, z: 3 },
+            { x: 20 + dx, y: 25 + dy, z: 3 },
+          ],
+        },
+      ],
+    },
     getGroundElevationAt: ground,
     getTileAtWorld: tile,
     getRailVehicle: vi.fn().mockReturnValue(train),
+    getRailVehicles: vi.fn().mockReturnValue([train]),
   } as unknown as WorldState;
   const characters = new CharacterStackVisuals(scene, assets, geo, shade, vfx, lights);
   const cars = new VehicleStackVisuals(scene, assets, geo, shade, vfx, lights, skids, ground, 'noon', true, true, true);
@@ -608,19 +624,24 @@ describe('車両の積層描画', () => {
     expect(scene.children).toHaveLength(1);
     train.active = true;
     cars.syncTrain(world);
-    const trainMesh = scene.children.at(-1)!;
-    expect(trainMesh.position.toArray()).toEqual([20, 3.4, 25]);
+    expect(scene.children).toHaveLength(5);
+    const consist = scene.children.slice(1);
+    const trainMesh = consist[0];
+    expect(trainMesh.position.x).toBeCloseTo(20);
+    expect(trainMesh.position.y).toBeCloseTo(3.4);
+    expect(trainMesh.position.z).toBeCloseTo(25);
     expect(trainMesh.rotation.y).toBeCloseTo(-0.25);
+    expect(consist[3].rotation.y).toBeCloseTo(-(0.25 + Math.PI));
     expect(trainMesh.userData.brakeLights).toEqual([]);
     expect(trainMesh.userData.driverDoor).toBeUndefined();
     cars.syncTrain(world, 1000, 1000, true);
-    expect(trainMesh.visible).toBe(false);
+    expect(consist.every((c) => !c.visible)).toBe(true);
     cars.syncTrain(world);
-    expect(trainMesh.visible).toBe(true);
-    expect(scene.children).toHaveLength(2);
+    expect(consist.every((c) => c.visible)).toBe(true);
+    expect(scene.children).toHaveLength(5);
     train.active = false;
     cars.syncTrain(world);
-    expect(trainMesh.visible).toBe(false);
+    expect(consist.every((c) => !c.visible)).toBe(true);
   });
 });
 
@@ -940,8 +961,18 @@ describe('車両の積層描画: 資源の構成と同期の境界', () => {
     textures.set('vehicles/train', new THREE.Texture());
     train.active = true;
     train.x = 5000;
+    world.map.railTracks = [
+      {
+        id: train.trackId || 'default',
+        closed: false,
+        points: [
+          { x: 4900, y: 25, z: 3 },
+          { x: 5100, y: 25, z: 3 },
+        ],
+      },
+    ];
     cars.syncTrain(world);
-    const trainMesh = scene.children.at(-1)!;
+    const trainMesh = scene.children[1];
     expect(trainMesh.visible).toBe(true);
     expect(trainMesh.userData.usingSpriteStack).toBeUndefined();
     assets.ready = true;

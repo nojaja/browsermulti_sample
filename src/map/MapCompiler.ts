@@ -1,3 +1,4 @@
+import type { RailTrack } from '../domain/rail/trainTracks';
 import { compileCityBlocks } from './compiler/BlockArchetypeBuilder';
 import { type CompileContext, createRng, pointInPolygon } from './compiler/CompilerTypes';
 import {
@@ -218,6 +219,14 @@ export function compileCityMap(
   ];
 
   const trainStations = buildTrainStations(ctx, topology, trainLoopWaypoints);
+  const railTracks: RailTrack[] = (topology.railTracks ?? []).filter((t) => t.points.length >= 2);
+  if (railTracks.length === 0 && trainLoopWaypoints.length >= 2) {
+    railTracks.push({
+      id: 'loop_main',
+      points: trainLoopWaypoints.map((p) => ({ x: p.x, y: p.y })),
+      closed: trainLoopWaypoints.length >= 4,
+    });
+  }
 
   const biomeSpawns = {} as Record<BiomeId, BiomeSpawnConfig>;
   for (const bId of BIOME_LIST) {
@@ -280,5 +289,6 @@ export function compileCityMap(
     trafficLightZones,
     hansyaZones,
     trainStations,
+    railTracks,
   };
 }

@@ -10,6 +10,7 @@
 | `terrain_test.json` | `terrain_test` | 段差・立体インフラ・道路種別・橋脚・抜け道・マップ検証 | test_layers |
 | `biome_test.json` | `biome_test` | 複数バイオーム（バイオーム名の通知） | tokyo |
 | `lanes_test.json` | `lanes_test` | 片側1〜3車線の道路と交差点での車線走行 | tokyo |
+| `ramp_test.json` | `ramp_test` | 取付道路（`ramp`）と地上交差点・10〜30m 高架の接続（shinjuku の取付道路の破綻の再現） | 新規作成（shinjuku の該当箇所を再現） |
 | `perf_test.json` | `perf_test` | 性能測定（`tests/stretch`）の定点観測 | 編集前の shibuya |
 | `perf_culling_test.json` | `perf_culling_test` | 性能測定の定点観測（5×5 チャンクのカリング） | shinjuku |
 
