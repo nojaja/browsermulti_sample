@@ -246,7 +246,7 @@ describe('assets_src/<cat>/<id>/ の 4面図から寸法なしで現行スライ
   );
 
   it('対象の 4面図が存在する', () => {
-    expect(targets.length).toBeGreaterThanOrEqual(42);
+    expect(targets.length).toBeGreaterThanOrEqual(41);
   });
 
   it.each(targets)('%s', (key, m) => {

@@ -874,10 +874,19 @@ export function buildElevatedNetworks(project: MapProject, ts: number): Elevated
  * @returns 線路（端点と制御点を順に結ぶ）
  */
 export function buildRailEdgePaths(project: MapProject): RailPath[] {
-  return buildRailEdgeTracks(project).map((t) => ({
-    points: t.points.map(({ x, y }) => ({ x, y })),
-    closed: t.closed,
-  }));
+  const nodeById = new Map(project.nodes.map((n) => [n.id, n]));
+  const paths: RailPath[] = [];
+  for (const e of project.edges) {
+    if (e.kind !== 'rail' || (e.from.includes(WAYPOINT_MARKER) && e.to.includes(WAYPOINT_MARKER))) continue;
+    const a = nodeById.get(e.from);
+    const b = nodeById.get(e.to);
+    if (!a || !b) continue;
+    paths.push({
+      points: [{ x: a.x, y: a.y }, ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })), { x: b.x, y: b.y }],
+      closed: false,
+    });
+  }
+  return paths;
 }
 
 /**

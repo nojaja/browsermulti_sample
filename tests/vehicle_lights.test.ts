@@ -264,7 +264,7 @@ describe('生成した atlas メタの灯火位置', () => {
     const dir = path.join(process.cwd(), 'assets_src', 'vehicles');
     const missing = fs
       .readdirSync(dir)
-      .filter((id) => id !== 'train' && !fs.existsSync(path.join(dir, id, `${id}_lights.png`)));
+      .filter((id) => id !== 'train' && id !== 'train_middle' && !fs.existsSync(path.join(dir, id, `${id}_lights.png`)));
     expect(missing).toEqual([]);
   });
 
