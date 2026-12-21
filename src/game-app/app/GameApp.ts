@@ -93,16 +93,22 @@ import {
 } from '../input/InputManager';
 import { computeMouseAimAngle, computePointerNdc } from '../input/mouseAim';
 import { normalizeTouchControlMode, resolveEffectiveControlPreset, TouchOverlay } from '../input/TouchOverlay';
-import { decodeInputPacket, encodeInputPacket } from '../net/BinaryProtocol';
+import {
+  decodeInputPacket,
+  decodeRadarPositionsPacket,
+  decodeSnapshotPacket,
+  encodeInputPacket,
+} from '../net/BinaryProtocol';
 import { type LobbyMatchSettings, nextSpectateTargetId } from '../net/LobbyState';
 import {
   applyInterpolatedSnapshot,
+  applyRadarPositions,
   buildMatchEndPayload,
   type MatchPlayerInfo,
   SnapshotInterpolator,
 } from '../net/PeerSync';
 import { buildReplayFileName, decodeReplayFile, encodeReplayFile } from '../net/ReplayFile';
-import { ReplayPlayer } from '../net/ReplayPlayer';
+import { REPLAY_SEEK_STEP_MS, ReplayPlayer, type ReplaySeekState } from '../net/ReplayPlayer';
 import { buildReplayHeaderEvents, type ReplayData, ReplayRecorder } from '../net/ReplayRecorder';
 import {
   type ActiveRoomHandle,
@@ -1009,6 +1015,7 @@ export class GameApp {
    * @returns キーを消費した場合は true
    */
   private handleFreeCameraKey(e: KeyboardEvent): boolean {
+    if (this.handleReplaySeekKey(e)) return true;
     if (!this.world || this.rafId === null || this.paused) return false;
     if (e.code === 'KeyP') {
       if (e.repeat) return false;
@@ -2611,7 +2618,7 @@ export class GameApp {
         this.hudLayer,
         this.world,
         this.resolveFocusPlayer(),
-        this.isSpectator,
+        this.shouldShowSpectateBanner(),
         this.touchOverlay.getControlMode(),
         this.scoreHud,
         this.timerHud,
@@ -2846,6 +2853,164 @@ export class GameApp {
     this.guestStateChannel = player.stateChannel;
     this.netBridge.setupGuestReceivers();
     player.startHeader();
+  }
+
+  /**
+   * 画面上部の「参照モード」バナーを表示するかを判定する
+   * hidden=1 のリプレイ再生中は非表示にする（replay_and_free_camera_spec §3.2）。
+   * @returns 表示する場合は true
+   */
+  private shouldShowSpectateBanner(): boolean {
+    return this.isSpectator && !(this.hiddenMode && this.isReplay);
+  }
+
+  /**
+   * 処理名: リプレイシークのキー処理（隠しモード。replay_and_free_camera_spec §3.3）
+   * 処理概要: hidden=1 のリプレイ再生中に Ctrl+← で 5 秒戻り、Ctrl+→ で 5 秒進む。
+   * @param e キーボードイベント
+   * @returns キーを消費した場合は true
+   */
+  private handleReplaySeekKey(e: KeyboardEvent): boolean {
+    if (!this.hiddenMode || !this.isReplay || !this.replayPlayer) return false;
+    if (!this.world || this.rafId === null || this.paused) return false;
+    if (!e.ctrlKey || e.altKey || e.shiftKey) return false;
+    if (e.code === 'ArrowLeft') {
+      e.preventDefault();
+      this.applyReplaySeek(-REPLAY_SEEK_STEP_MS);
+      return true;
+    }
+    if (e.code === 'ArrowRight') {
+      e.preventDefault();
+      this.applyReplaySeek(REPLAY_SEEK_STEP_MS);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 処理名: リプレイシークと状態パッチの適用
+   * 処理概要: 再生時刻を相対移動し、参加者順序・world_sync・補間バッファ・スナップショット・レーダー・HUD を整合させる。
+   * @param deltaMs シーク移動量 [ms]（負値で巻き戻し、正値で早送り）
+   */
+  private applyReplaySeek(deltaMs: number): void {
+    if (!this.replayPlayer || !this.world) return;
+    const state = this.replayPlayer.seekBy(deltaMs);
+    this.world.elapsedSec = state.timeMs / 1000;
+    this.world.rules.elapsedSec = state.timeMs / 1000;
+    this.world.clearTickEvents();
+    this.world.fireZones.length = 0;
+    this.world.hazards.length = 0;
+    this.world.playerCorpses.length = 0;
+    this.world.vehicleMissions.activeMissions.clear();
+
+    if (state.worldSyncJson) {
+      this.syncReplaySeekPlayers(state.players);
+      this.replayPlayer.eventChannel.onmessage?.({ data: state.worldSyncJson });
+      // world_sync 適用後に発生した player_joined が applySyncedCombatants で削除されないよう最終集合と順序を再同期する
+      this.syncReplaySeekPlayers(state.players);
+    } else {
+      this.syncReplaySeekPlayers(state.players);
+      this.resetPlayersForInitialReplaySeek();
+    }
+
+    this.guestInterpolator.clear();
+    this.applyReplaySeekBinary(state);
+
+    for (const p of this.world.players.values()) {
+      this.scoreHud.snapScore(p.id, p.score);
+    }
+    this.hudUpdater.resetAllSignatures();
+    this.noticeStack.pushCenterNotice(this.formatReplaySeekNotice(deltaMs, state.timeMs), 'pickup', 1.2);
+
+    if (state.matchEndJson) {
+      this.replayPlayer.eventChannel.onmessage?.({ data: state.matchEndJson });
+    }
+  }
+
+  /**
+   * シーク先時刻の参加者一覧に合わせて world.players の存在と挿入順序を揃える
+   * applyInterpolatedSnapshot は players の配列インデックスで numericId を引くため順序維持が必要。
+   * @param targetPlayers シーク先時刻の参加者一覧
+   */
+  private syncReplaySeekPlayers(targetPlayers: MatchPlayerInfo[]): void {
+    if (!this.world || targetPlayers.length === 0) return;
+    const targetIds = new Set(targetPlayers.map((p) => p.id));
+    for (const existingId of Array.from(this.world.players.keys())) {
+      if (!targetIds.has(existingId)) {
+        this.world.removePlayer(existingId);
+      }
+    }
+    const ordered = new Map<string, PlayerEntity>();
+    for (const info of targetPlayers) {
+      let player = this.world.players.get(info.id);
+      if (!player) {
+        player = this.world.addPlayer(info.id, info.name, info.isBot, info.colorIndex);
+      }
+      ordered.set(info.id, player);
+    }
+    this.world.players.clear();
+    for (const [id, player] of ordered) {
+      this.world.players.set(id, player);
+    }
+    if (!this.spectateTargetId || !this.world.players.has(this.spectateTargetId)) {
+      this.spectateTargetId = targetPlayers[0]?.id ?? null;
+    }
+  }
+
+  /**
+   * world_sync がまだ存在しない冒頭付近へ戻した際、各プレイヤーの累積値を初期状態へリセットする
+   */
+  private resetPlayersForInitialReplaySeek(): void {
+    if (!this.world) return;
+    for (const p of this.world.players.values()) {
+      p.alive = true;
+      p.hp = 100;
+      p.armor = 0;
+      p.score = 0;
+      p.kills = 0;
+      p.deaths = 0;
+      p.wantedLevel = 0;
+      p.respawnTimer = 0;
+      p.stunTimer = 0;
+      p.invulnTimer = 0;
+      p.invisTimer = 0;
+      p.electroTimer = 0;
+      p.doubleDamageTimer = 0;
+      p.fastReloadTimer = 0;
+    }
+    for (const pk of this.world.pickups) {
+      pk.respawnTimer = 0;
+    }
+  }
+
+  /**
+   * シーク先時刻の最新スナップショット・レーダーバイナリを即時反映する
+   * @param state シーク先のリプレイ状態
+   */
+  private applyReplaySeekBinary(state: ReplaySeekState): void {
+    if (!this.world) return;
+    if (state.snapshotData) {
+      const snap = decodeSnapshotPacket(state.snapshotData);
+      applyInterpolatedSnapshot(this.world, snap.entities);
+      this.guestInterpolator.pushSnapshot(performance.now(), snap.entities);
+    }
+    if (state.radarData) {
+      applyRadarPositions(this.world, decodeRadarPositionsPacket(state.radarData));
+    }
+  }
+
+  /**
+   * シーク操作の短い通知文言を整形する
+   * @param deltaMs シーク移動量 [ms]
+   * @param timeMs シーク後の再生時刻 [ms]
+   * @returns 通知文字列
+   */
+  private formatReplaySeekNotice(deltaMs: number, timeMs: number): string {
+    const totalSec = Math.floor(Math.max(0, timeMs) / 1000);
+    const min = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const sec = String(totalSec % 60).padStart(2, '0');
+    const stepSec = Math.round(Math.abs(deltaMs) / 1000);
+    return deltaMs < 0 ? `⏪ -${stepSec}s (${min}:${sec})` : `⏩ +${stepSec}s (${min}:${sec})`;
   }
 
   /**

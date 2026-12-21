@@ -460,4 +460,128 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     expect(app.isReplay).toBe(false);
     expect(app.replayPlayer).toBeNull();
   });
+
+  it('hidden=1 のリプレイ再生中は参照モードバナーを出さず、Ctrl+←/Ctrl+→ で5秒シークし状態を整合パッチする', () => {
+    const app = createApp() as unknown as LoopReplayDebugAccess & {
+      hudUpdater: { updateHud: (...args: unknown[]) => void; resetAllSignatures: () => void };
+      scoreHud: { snapScore: (id: string, score: number) => void; getDisplayScore: (id: string) => number };
+      guestInterpolator: { pushSnapshot: (t: number, entities: unknown[]) => void; sample: (t: number) => unknown[] };
+      handleReplaySeekKey: (e: KeyboardEvent) => boolean;
+      startReplay: (data: ReturnType<ReplayRecorder['finish']>) => void;
+    };
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    /**
+     * テスト用の world_sync イベントを生成する
+     * @param score プレイヤー1のスコア
+     * @param hp プレイヤー1のHP
+     * @param kills プレイヤー1のキル数
+     * @returns world_sync イベント
+     */
+    const makeSyncEvent = (score: number, hp: number, kills: number) => ({
+      type: 'world_sync',
+      payload: {
+        players: [
+          {
+            id: 'p1',
+            alive: true,
+            hp,
+            armor: 0,
+            score,
+            kills,
+            deaths: 0,
+            wantedLevel: 0,
+            activeWeaponIndex: 0,
+            weapons: [{ id: 'fist', ammo: null }],
+            respawnTimer: 0,
+            stunTimer: 0,
+            invulnTimer: 0,
+            invisTimer: 0,
+            electroTimer: 0,
+            doubleDamageTimer: 0,
+            fastReloadTimer: 0,
+          },
+        ],
+        respawningPickupIds: [],
+        vehicleWeapons: [],
+        combatants: [{ id: 'p1', score, kills, deaths: 0, tagTimeSec: 0, isTagTarget: false }],
+      },
+    });
+    const rec = new ReplayRecorder('v3_tokyo');
+    rec.recordEvent({ type: 'match_seed', seed: 10 });
+    rec.recordEvent({
+      type: 'match_start',
+      players: [{ id: 'p1', name: 'Host', isBot: false, colorIndex: 0 }],
+    });
+    rec.setTimeMs(2000);
+    rec.recordEvent(makeSyncEvent(500, 80, 1));
+    rec.setTimeMs(4000);
+    rec.recordEvent({
+      type: 'player_joined',
+      player: { id: 'p2', name: 'Guest', isBot: false, colorIndex: 1 },
+    });
+    rec.setTimeMs(10000);
+    rec.recordEvent(makeSyncEvent(1200, 50, 2));
+    const replayData = rec.finish(new Date('2026-01-01T00:00:00.000Z'));
+
+    app.hiddenMode = true;
+    vi.spyOn(app as unknown as { startMatchAsGuest: () => Promise<void> }, 'startMatchAsGuest').mockResolvedValue(
+      undefined,
+    );
+    app.startReplay(replayData);
+    app.world = world;
+    world.addPlayer('p1', 'Host', false, 0);
+    app.isSpectator = true;
+    app.spectateTargetId = 'p1';
+    app.rafId = 1;
+    app.paused = false;
+    app.hudLayer = document.createElement('div');
+    app.scene = new THREE.Scene();
+    app.renderer = { render: vi.fn(), dispose: vi.fn(), getDrawingBufferSize: vi.fn((v: THREE.Vector2) => v) };
+    app.cameraCtrl = {
+      camera: new THREE.PerspectiveCamera(48, 16 / 9, 0.5, 400),
+      getHudZoomScale: vi.fn(() => 1),
+      getHeight: vi.fn(() => 40),
+      getCenterX: vi.fn(() => 0),
+      getCenterY: vi.fn(() => 0),
+      update: vi.fn(),
+    };
+    app.spriteRenderer = { sync: vi.fn(), dispose: vi.fn() };
+
+    // 1. updateHud へ渡される isSpectator が false（「参照モード」非表示）
+    const updateHudSpy = vi.spyOn(app.hudUpdater, 'updateHud').mockImplementation(() => undefined);
+    app.updateWorldHudAndRender(undefined, 1 / 60);
+    expect(updateHudSpy.mock.calls[0]?.[3]).toBe(false);
+
+    // 2. Ctrl+→ で 5 秒進む（p2 参加後、score 500）
+    app.guestInterpolator.pushSnapshot(100, []);
+    const rightEv = new KeyboardEvent('keydown', { code: 'ArrowRight', ctrlKey: true, cancelable: true });
+    expect(app.handleReplaySeekKey(rightEv)).toBe(true);
+    expect(rightEv.defaultPrevented).toBe(true);
+    expect(world.elapsedSec).toBeCloseTo(5, 5);
+    expect(world.rules.elapsedSec).toBeCloseTo(5, 5);
+    expect(Array.from(world.players.keys())).toEqual(['p1', 'p2']);
+    expect(world.players.get('p1')?.score).toBe(500);
+    expect(app.scoreHud.getDisplayScore('p1')).toBe(500);
+
+    // 3. さらに Ctrl+→ で 10 秒へ
+    const rightEv2 = new KeyboardEvent('keydown', { code: 'ArrowRight', ctrlKey: true, cancelable: true });
+    expect(app.handleReplaySeekKey(rightEv2)).toBe(true);
+    expect(world.elapsedSec).toBeCloseTo(10, 5);
+    expect(world.players.get('p1')?.score).toBe(1200);
+
+    // 4. Ctrl+← で 5 秒へ戻る（補間バッファもリセット済み）
+    const leftEv = new KeyboardEvent('keydown', { code: 'ArrowLeft', ctrlKey: true, cancelable: true });
+    expect(app.handleReplaySeekKey(leftEv)).toBe(true);
+    expect(world.elapsedSec).toBeCloseTo(5, 5);
+    expect(world.players.get('p1')?.score).toBe(500);
+    expect(app.guestInterpolator.sample(100)).toEqual([]);
+
+    // 5. さらに Ctrl+← で 0 秒へ戻る（冒頭未受信の累積値と途中参加プレイヤーもパッチ）
+    const leftEv2 = new KeyboardEvent('keydown', { code: 'ArrowLeft', ctrlKey: true, cancelable: true });
+    expect(app.handleReplaySeekKey(leftEv2)).toBe(true);
+    expect(world.elapsedSec).toBe(0);
+    expect(Array.from(world.players.keys())).toEqual(['p1']);
+    expect(world.players.get('p1')?.score).toBe(0);
+    expect(app.scoreHud.getDisplayScore('p1')).toBe(0);
+  });
 });
