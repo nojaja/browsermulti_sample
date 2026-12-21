@@ -51,14 +51,14 @@
         "color": "#ec4899",
         "carDensity": 850,
         "carMultiplier": 1,
-        "civilianCount": 100,
+        "civilianCount": 500,
         "policePedCount": 0,
         "carthiefCount": 0,
-        "muggerCount": 0,
-        "sideBySideWalkerCount": 0,
-        "hansyaCharCount": 0,
-        "goodCarCount": 5,
-        "badCarCount": 6,
+        "muggerCount": 5,
+        "sideBySideWalkerCount": 50,
+        "hansyaCharCount": 5,
+        "goodCarCount": 10,
+        "badCarCount": 30,
         "policeCarCount": 1,
         "hansyaCarCount": 0
       },
@@ -150,7 +150,9 @@
         "hansyaCarCount": 1
       }
     ],
-    "file": "shibuya.tar.gz"
+    "file": "shibuya.tar.gz",
+    "hash": "c1fd7f49c0c4f6af",
+    "updatedAt": 1797873597651
   },
   {
     "id": "shibuya_1",
@@ -304,7 +306,9 @@
         "hansyaCarCount": 1
       }
     ],
-    "file": "shibuya_1.tar.gz"
+    "file": "shibuya_1.tar.gz",
+    "hash": "1ae69f83e82c2e6b",
+    "updatedAt": 1797873597651
   },
   {
     "id": "shinjuku",
@@ -376,16 +380,16 @@
         "color": "#8b5cf6",
         "carDensity": 800,
         "carMultiplier": 1,
-        "civilianCount": 18,
+        "civilianCount": 180,
         "policePedCount": 2,
         "carthiefCount": 1,
         "muggerCount": 1,
-        "sideBySideWalkerCount": 1,
-        "hansyaCharCount": 3,
+        "sideBySideWalkerCount": 10,
+        "hansyaCharCount": 30,
         "goodCarCount": 5,
-        "badCarCount": 5,
+        "badCarCount": 20,
         "policeCarCount": 1,
-        "hansyaCarCount": 0
+        "hansyaCarCount": 5
       },
       {
         "id": "akiba_rail",
@@ -458,7 +462,9 @@
         "hansyaCarCount": 1
       }
     ],
-    "file": "shinjuku.tar.gz"
+    "file": "shinjuku.tar.gz",
+    "hash": "3a40a045abac4504",
+    "updatedAt": 1797873597651
   },
   {
     "id": "test_layers",
@@ -612,7 +618,9 @@
         "hansyaCarCount": 1
       }
     ],
-    "file": "test_layers.tar.gz"
+    "file": "test_layers.tar.gz",
+    "hash": "fc4ed2eb9436fe88",
+    "updatedAt": 1797873597651
   },
   {
     "id": "tokyo",
@@ -766,7 +774,71 @@
         "hansyaCarCount": 1
       }
     ],
-    "file": "tokyo.tar.gz"
+    "file": "tokyo.tar.gz",
+    "hash": "01a3090b23f5c3f2",
+    "updatedAt": 1797873597652
+  },
+  {
+    "id": "yama_sample",
+    "name": "山サンプル",
+    "description": "エディタ初期サンプルプロジェクト",
+    "chunksX": 6,
+    "chunksY": 6,
+    "seed": 2026,
+    "hasCircularTrain": false,
+    "biomes": [
+      {
+        "id": "shibuya_neon",
+        "name": "渋谷・原宿繁華街",
+        "color": "#ec4899",
+        "carDensity": 850,
+        "civilianCount": 22,
+        "policePedCount": 2,
+        "carthiefCount": 2,
+        "muggerCount": 2,
+        "sideBySideWalkerCount": 1,
+        "hansyaCharCount": 3,
+        "goodCarCount": 30,
+        "badCarCount": 30,
+        "policeCarCount": 1,
+        "hansyaCarCount": 0
+      },
+      {
+        "id": "marunouchi_cbd",
+        "name": "丸の内ビジネス街",
+        "color": "#38bdf8",
+        "carDensity": 850,
+        "civilianCount": 20,
+        "policePedCount": 3,
+        "carthiefCount": 1,
+        "muggerCount": 1,
+        "sideBySideWalkerCount": 0,
+        "hansyaCharCount": 0,
+        "goodCarCount": 4,
+        "badCarCount": 6,
+        "policeCarCount": 1,
+        "hansyaCarCount": 0
+      },
+      {
+        "id": "bunkyo_hill",
+        "name": "本郷・文京台地",
+        "color": "#22c55e",
+        "carDensity": 450,
+        "civilianCount": 14,
+        "policePedCount": 1,
+        "carthiefCount": 0,
+        "muggerCount": 1,
+        "sideBySideWalkerCount": 0,
+        "hansyaCharCount": 0,
+        "goodCarCount": 4,
+        "badCarCount": 6,
+        "policeCarCount": 1,
+        "hansyaCarCount": 0
+      }
+    ],
+    "file": "yama_sample.tar.gz",
+    "hash": "d60c093f183c9c7c",
+    "updatedAt": 1797873597652
   },
   {
     "id": "yamanote_full",
@@ -920,6 +992,8 @@
         "hansyaCarCount": 1
       }
     ],
-    "file": "yamanote_full.tar.gz"
+    "file": "yamanote_full.tar.gz",
+    "hash": "0be73282487fe049",
+    "updatedAt": 1797873597653
   }
 ]

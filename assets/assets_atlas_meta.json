@@ -1355,70 +1355,110 @@
     "vehicles/train": {
       "path": "assets/vehicles/train_slices.png",
       "category": "vehicle",
-      "sliceW": 28,
-      "sliceH": 64,
-      "sliceCount": 20,
+      "sliceW": 30,
+      "sliceH": 200,
+      "sliceCount": 39,
       "lights": {
         "head": [
           {
-            "forward": 0.460938,
-            "right": 0.303571,
-            "up": 0.425,
-            "length": 0.015625,
-            "width": 0.107143,
-            "height": 0.05
+            "forward": 0.4975,
+            "right": 0.316667,
+            "up": 0.769231,
+            "length": 0.005,
+            "width": 0.1,
+            "height": 0.051282
           },
           {
-            "forward": 0.492188,
-            "right": 0.303571,
-            "up": 0.375,
-            "length": 0.015625,
-            "width": 0.107143,
-            "height": 0.05
-          },
-          {
-            "forward": 0.460938,
-            "right": -0.303571,
-            "up": 0.425,
-            "length": 0.015625,
-            "width": 0.107143,
-            "height": 0.05
-          },
-          {
-            "forward": 0.492188,
-            "right": -0.303571,
-            "up": 0.375,
-            "length": 0.015625,
-            "width": 0.107143,
-            "height": 0.05
+            "forward": 0.4975,
+            "right": -0.316667,
+            "up": 0.769231,
+            "length": 0.005,
+            "width": 0.1,
+            "height": 0.051282
           }
         ],
         "tail": [
           {
-            "forward": -0.484375,
-            "right": 0.303571,
-            "up": 0.4,
-            "length": 0.03125,
-            "width": 0.107143,
-            "height": 0.1
+            "forward": -0.4975,
+            "right": 0.333333,
+            "up": 0.74359,
+            "length": 0.005,
+            "width": 0.066667,
+            "height": 0.051282
           },
           {
-            "forward": -0.484375,
-            "right": -0.303571,
-            "up": 0.4,
-            "length": 0.03125,
-            "width": 0.107143,
-            "height": 0.1
+            "forward": -0.4975,
+            "right": -0.333333,
+            "up": 0.74359,
+            "length": 0.005,
+            "width": 0.066667,
+            "height": 0.051282
           }
         ],
         "siren": [
           {
             "forward": 0,
-            "right": 0,
+            "right": -0.016667,
+            "up": 1.025641,
+            "length": 0.1,
+            "width": 0.366667,
+            "height": 0.051282,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/train_middle": {
+      "path": "assets/vehicles/train_middle_slices.png",
+      "category": "vehicle",
+      "sliceW": 30,
+      "sliceH": 200,
+      "sliceCount": 41,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.4975,
+            "right": 0.283333,
+            "up": 0.365854,
+            "length": 0.005,
+            "width": 0.1,
+            "height": 0.04878
+          },
+          {
+            "forward": 0.4975,
+            "right": -0.283333,
+            "up": 0.365854,
+            "length": 0.005,
+            "width": 0.1,
+            "height": 0.04878
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.4975,
+            "right": 0.283333,
+            "up": 0.365854,
+            "length": 0.005,
+            "width": 0.1,
+            "height": 0.04878
+          },
+          {
+            "forward": -0.4975,
+            "right": -0.283333,
+            "up": 0.365854,
+            "length": 0.005,
+            "width": 0.1,
+            "height": 0.04878
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.016667,
             "up": 1,
-            "length": 0.09375,
-            "width": 0.357143,
-            "height": 0.1,
+            "length": 0.1,
+            "width": 0.366667,
+            "height": 0.04878,
             "pattern": "flash"
           }
         ]

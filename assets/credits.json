@@ -632,12 +632,12 @@
   {
     "assetPath": "assets/vehicles/train_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "20 slices 28x64px outline-stripped"
+    "notes": "39 slices 30x200px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_train.png",
@@ -657,7 +657,37 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "20 slices 28x64px burned"
+    "notes": "39 slices 30x200px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/train_middle_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "41 slices 30x200px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_train_middle.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/train_middle_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "41 slices 30x200px burned"
   },
   {
     "assetPath": "assets/vehicles/truck_slices.png",
