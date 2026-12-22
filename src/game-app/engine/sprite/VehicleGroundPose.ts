@@ -16,7 +16,7 @@ const GROUNDED_EPSILON = 0.15;
  * 車体の四隅（前後 ±全長/2・左右 ±幅/2）の地面の高さから、前後の差で縦の傾き、左右の差で横の傾きを求め、
  * 四隅の平均の高さに置く。地面がねじれていて平面に乗り切らないときは、どの隅も地面に埋まらないだけ持ち上げる。
  * 車両の物理（位置・衝突）は中心の接地高さのままで、描画だけを傾ける。坂道で水平の車体の上り側が地面に埋まるため。
- * ジャンプ中（地面から離れている）は傾けず、そのままの高さで描く。
+ * ジャンプ中（地面から離れている）は傾けず、そのままの高さで描く。ただし水平の車体底面が地面に埋まるとき（坂の頂上から飛び出した直後）は埋まらないだけ持ち上げる。
  * @param groundAt 接地面の高さ (x, y) → z
  * @param x 車両の中心 X
  * @param y 車両の中心 Y
@@ -62,16 +62,18 @@ export function computeVehicleGroundPoseInto(
 ): VehicleGroundPoseWithCenter {
   const center = groundAt(x, y);
   out.centerY = center;
-  if (z > center + GROUNDED_EPSILON) {
-    out.y = z;
-    out.pitch = 0;
-    out.roll = 0;
-    return out;
-  }
   const hl = size.lengthMeters / 2;
   const hw = size.widthMeters / 2;
   const fx = Math.cos(angle);
   const fy = Math.sin(angle);
+  if (z > center + GROUNDED_EPSILON) {
+    // ジャンプ中は傾けない。ただし坂の頂上から飛び出した直後は車体の後ろ側がまだ頂上の上にあるため、
+    // 水平の車体底面が地面に埋まらないだけ持ち上げる
+    out.y = z + computeVehiclePoseLift(groundAt, x, y, fx, fy, hl, hw, z, center, 0, 1, 0, 1);
+    out.pitch = 0;
+    out.roll = 0;
+    return out;
+  }
   // 右方向 = 前方を 90° 回した (-sin, cos)
   const fl = groundAt(x + fx * hl + fy * hw, y + fy * hl - fx * hw);
   const fr = groundAt(x + fx * hl - fy * hw, y + fy * hl + fx * hw);
@@ -99,7 +101,7 @@ export function computeVehicleGroundPoseInto(
  * 車体の四隅（前後 ±全長/2・左右 ±幅/2）の地面の高さから、前後の差で縦の傾き、左右の差で横の傾きを求め、
  * 四隅の平均の高さに置く。地面がねじれていて平面に乗り切らないときは、どの隅も地面に埋まらないだけ持ち上げる。
  * 車両の物理（位置・衝突）は中心の接地高さのままで、描画だけを傾ける。坂道で水平の車体の上り側が地面に埋まるため。
- * ジャンプ中（地面から離れている）は傾けず、そのままの高さで描く。
+ * ジャンプ中（地面から離れている）は傾けず、そのままの高さで描く。ただし水平の車体底面が地面に埋まるとき（坂の頂上から飛び出した直後）は埋まらないだけ持ち上げる。
  * @param groundAt 接地面の高さ (x, y) → z
  * @param x 車両の中心 X
  * @param y 車両の中心 Y
