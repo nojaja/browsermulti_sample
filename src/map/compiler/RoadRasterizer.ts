@@ -11,7 +11,7 @@ import {
   type TopologyAnchor,
   type TopologyData,
 } from '../MapTypes';
-import type { CompileContext } from './CompilerTypes';
+import { type CompileContext, isInsideGrid } from './CompilerTypes';
 
 interface RoadRasterTargets {
   width: number;
@@ -35,7 +35,7 @@ interface RoadRasterTargets {
  */
 function paintSidewalkTile(targets: RoadRasterTargets, tx: number, ty: number, swCode: number): void {
   const { width, height, tiles, heights, sidewalkStyles, elevatedTiles, elevatedHeights } = targets;
-  if (tx < 0 || ty < 0 || tx >= width || ty >= height) return;
+  if (!isInsideGrid(tx, ty, width, height)) return;
   const i = ty * width + tx;
   if (tiles[i] === TileType.ROAD) return;
 
@@ -71,7 +71,7 @@ function paintRoadLaneTile(
   posArrow: number,
 ): void {
   const { width, height, tiles, heights, medianTiles, roadArrows } = targets;
-  if (tx < 0 || ty < 0 || tx >= width || ty >= height) return;
+  if (!isInsideGrid(tx, ty, width, height)) return;
   const i = ty * width + tx;
   tiles[i] = TileType.ROAD;
   heights[i] = 0;
@@ -156,7 +156,7 @@ function rasterizeRoadSlice(p: RoadSliceParams): void {
  * 道路の向きと進行方向から、負側・正側それぞれに割り当てる歩道幅とスタイルを決定する。
  * 進行方向基準の左右指定をグリッド座標の負側・正側へ正しく写像するため。
  * @param isHorizontal 水平道路かどうか
- * @param dir 進行方向符号（1 または -1）
+ * @param isForward 終点の座標が始点以上（水平なら東向き・垂直なら南向き）か
  * @param swLeftWidth 左歩道幅
  * @param swLeftCode 左歩道スタイルコード
  * @param swRightWidth 右歩道幅
@@ -165,13 +165,14 @@ function rasterizeRoadSlice(p: RoadSliceParams): void {
  */
 function resolveSidewalkOrder(
   isHorizontal: boolean,
-  dir: number,
+  isForward: boolean,
   swLeftWidth: number,
   swLeftCode: number,
   swRightWidth: number,
   swRightCode: number,
 ): { negSwW: number; negSwCode: number; posSwW: number; posSwCode: number } {
-  const useLeftAsNeg = isHorizontal ? dir > 0 : dir < 0;
+  // 東向きの水平道路と北向きの垂直道路は、進行方向の左がグリッドの負側になる
+  const useLeftAsNeg = isHorizontal === isForward;
   if (useLeftAsNeg) {
     return { negSwW: swLeftWidth, negSwCode: swLeftCode, posSwW: swRightWidth, posSwCode: swRightCode };
   }
@@ -250,11 +251,11 @@ function rasterizeRoadSegment(
   const fixedCoord = isHorizontal ? y0 : x0;
   const minC = Math.min(startCoord, endCoord);
   const maxC = Math.max(startCoord, endCoord);
-  const dir = endCoord >= startCoord ? 1 : -1;
+  const isForward = endCoord >= startCoord;
 
   const { negSwW, negSwCode, posSwW, posSwCode } = resolveSidewalkOrder(
     isHorizontal,
-    dir,
+    isForward,
     swLeftWidth,
     swLeftCode,
     swRightWidth,
@@ -264,10 +265,9 @@ function rasterizeRoadSegment(
   const posArrow = isHorizontal ? ROAD_ARROW_LEFT : ROAD_ARROW_DOWN;
 
   for (let c = minC; c <= maxC; c++) {
+    // 分離帯コードが 0 なら車線描画側で分離帯を置かないため、ここではセットバックだけを判定する
     const allowMedian =
-      effMedianCode > 0 &&
-      Math.abs(c - startCoord) > coreStartHalf + setback &&
-      Math.abs(c - endCoord) > coreEndHalf + setback;
+      Math.abs(c - startCoord) > coreStartHalf + setback && Math.abs(c - endCoord) > coreEndHalf + setback;
     rasterizeRoadSlice({
       targets,
       c,
@@ -323,7 +323,7 @@ export function drawElevatedLine(
   for (let s = 0; s <= steps; s++) {
     const tx = Math.round(x0 + ((x1 - x0) * s) / steps);
     const ty = Math.round(y0 + ((y1 - y0) * s) / steps);
-    if (tx < 0 || ty < 0 || tx >= width || ty >= height) continue;
+    if (!isInsideGrid(tx, ty, width, height)) continue;
     const i = ty * width + tx;
     elevatedTiles[i] = elevType;
     elevatedHeights[i] = elevHeight;
@@ -358,6 +358,19 @@ function applyShortMedianFallback(
 }
 
 /**
+ * 道路の向き判定
+ *
+ * 両端アンカーの X 方向の離れが Y 方向以上なら水平道路とみなす（斜めで等しい場合も水平）。
+ * 交差点ボックスの拡張とラスタライズ時のコア半幅選択で同じ向きを使うため。
+ * @param a 始点アンカー
+ * @param b 終点アンカー
+ * @returns 水平道路なら true
+ */
+function isHorizontalRoad(a: TopologyAnchor, b: TopologyAnchor): boolean {
+  return Math.abs(a.gridPos.x - b.gridPos.x) >= Math.abs(a.gridPos.y - b.gridPos.y);
+}
+
+/**
  * 道路プロファイル解決・交差点ボックス寸法算出
  * @param topology トポロジーデータ
  * @param anchorById アンカーIDマップ
@@ -382,7 +395,7 @@ export function resolveRoadsAndNodeBoxes(
     const b = anchorById.get(r.to);
     if (!a || !b) continue;
     const rw = ROAD_PROFILE_WIDTH[r.roadProfile];
-    const isH = Math.abs(a.gridPos.x - b.gridPos.x) >= Math.abs(a.gridPos.y - b.gridPos.y);
+    const isH = isHorizontalRoad(a, b);
     const boxA = nodeBox.get(a.id);
     const boxB = nodeBox.get(b.id);
     if (!boxA || !boxB) continue;
@@ -430,7 +443,7 @@ function rasterizeSingleTopologyRoad(
   const boxA = nodeBox.get(a.id);
   const boxB = nodeBox.get(b.id);
   if (!boxA || !boxB) return;
-  const isH = Math.abs(a.gridPos.x - b.gridPos.x) >= Math.abs(a.gridPos.y - b.gridPos.y);
+  const isH = isHorizontalRoad(a, b);
   const coreStartHalf = isH ? Math.ceil(boxA.wBox / 2) : Math.ceil(boxA.hBox / 2);
   const coreEndHalf = isH ? Math.ceil(boxB.wBox / 2) : Math.ceil(boxB.hBox / 2);
 

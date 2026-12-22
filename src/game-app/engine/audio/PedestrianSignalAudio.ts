@@ -521,7 +521,7 @@ export class Koito1015SynthEngine implements PedestrianSignalSink {
   /**
    * ピヨの 2 段階周波数スイープカーブ配列を生成する
    * @param dur 音長 [s]
-   * @param tPeak 上昇ピーク時刻 [s]
+   * @param tPeak 上昇ピーク時刻 [s]（dur より前）
    * @param fStart 開始周波数 [Hz]
    * @param fPeak ピーク周波数 [Hz]
    * @param fEnd 終端周波数 [Hz]
@@ -543,7 +543,7 @@ export class Koito1015SynthEngine implements PedestrianSignalSink {
       const f =
         t < tPeak
           ? fStart + (fPeak - fStart) * Math.sin((Math.PI / 2) * (t / tPeak))
-          : fEnd + (fPeak - fEnd) * Math.exp(-2.8 * ((t - tPeak) / Math.max(0.001, dur - tPeak)));
+          : fEnd + (fPeak - fEnd) * Math.exp(-2.8 * ((t - tPeak) / (dur - tPeak)));
       curve[i] = f * mult;
     }
     return curve;
@@ -565,7 +565,8 @@ export class Koito1015SynthEngine implements PedestrianSignalSink {
     dest: AudioNode,
   ): void {
     const atk = Math.min(0.014, dur * 0.12);
-    const susDur = Math.max(atk + 0.01, dur - releaseDur);
+    // 音節の長さ・リリース長は固定値で、リリース開始は常にアタック終了 + 10ms より後になる
+    const susDur = dur - releaseDur;
     const relStart = startTime + susDur;
     const env = this.createSyllableEnvelope(startTime, dur, atk, susDur, 0.62, 0.54, dest);
 

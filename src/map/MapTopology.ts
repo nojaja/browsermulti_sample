@@ -77,12 +77,12 @@ export const DEFAULT_BIOME_SPAWNS: Record<BiomeId, BiomeSpawnConfig> = {
   },
 };
 
-interface BiomeElevation {
+export interface BiomeElevation {
   biome: BiomeId;
   elevation: 0 | 1 | 2;
 }
 
-interface RawEdge {
+export interface RawEdge {
   id: string;
   from: TopologyAnchor;
   to: TopologyAnchor;
@@ -241,7 +241,7 @@ const BIOME_RESOLVERS: Record<MapId, (nx: number, ny: number) => BiomeElevation>
  * @returns バイオームIDと標高レベル
  * @remarks マップIDごとの地域定義に基づき、指定座標のバイオームと標高を返す。
  */
-function determineBiome(mapId: MapId, nx: number, ny: number): BiomeElevation {
+export function determineBiome(mapId: MapId, nx: number, ny: number): BiomeElevation {
   const resolver = BIOME_RESOLVERS[mapId] ?? determineYamanoteBiome;
   return resolver(nx, ny);
 }
@@ -254,7 +254,7 @@ function determineBiome(mapId: MapId, nx: number, ny: number): BiomeElevation {
  * @returns 左右歩道パターン
  * @remarks バイオーム特性と道路幅員に応じて歩道左右の装飾パターンを決定する。
  */
-function pickSidewalks(
+export function pickSidewalks(
   biome: BiomeId,
   profile: RoadProfile,
   edgeIndex: number,
@@ -293,7 +293,11 @@ function pickSidewalks(
  * @returns 外周マージンと交差点ピッチ
  * @remarks マップ種別に応じたアンカー生成用の余白と格子間隔を返す。
  */
-function resolveGridParams(mapId: MapId, width: number, hasCircularTrain: boolean): { margin: number; pitch: number } {
+export function resolveGridParams(
+  mapId: MapId,
+  width: number,
+  hasCircularTrain: boolean,
+): { margin: number; pitch: number } {
   if (mapId === 'test_layers') {
     return { margin: 10, pitch: 18 };
   }
@@ -310,47 +314,30 @@ function resolveGridParams(mapId: MapId, width: number, hasCircularTrain: boolea
  * @param height マップ高さ（タイル）
  * @param xs X座標リスト
  * @param ys Y座標リスト
- * @returns アンカー配列・ID格子・IDマップ
+ * @returns アンカー配列（行優先）と行ごとのアンカー格子
  * @remarks 格子座標ごとにバイオーム・標高・信号有無を持つアンカーを生成する。
  */
-function buildTopologyAnchors(
+export function buildTopologyAnchors(
   mapId: MapId,
   width: number,
   height: number,
   xs: number[],
   ys: number[],
-): {
-  anchors: TopologyAnchor[];
-  anchorGrid: string[][];
-  anchorMap: Map<string, TopologyAnchor>;
-} {
-  const anchors: TopologyAnchor[] = [];
-  const anchorGrid: string[][] = [];
-  const anchorMap = new Map<string, TopologyAnchor>();
-
-  for (let r = 0; r < ys.length; r++) {
-    const rowIds: string[] = [];
-    for (let c = 0; c < xs.length; c++) {
-      const gx = xs[c];
-      const gy = ys[r];
+): { anchors: TopologyAnchor[]; anchorGrid: TopologyAnchor[][] } {
+  const anchorGrid = ys.map((gy, r) =>
+    xs.map((gx, c): TopologyAnchor => {
       const { biome, elevation } = determineBiome(mapId, gx / width, gy / height);
-      const id = `node_${c}_${r}`;
-      const anchor: TopologyAnchor = {
-        id,
+      return {
+        id: `node_${c}_${r}`,
         name: `${biome}_${c}_${r}`,
         gridPos: { x: gx, y: gy },
         elevation,
         biome,
         hasTrafficLight: (c + r) % 2 === 0,
       };
-      anchors.push(anchor);
-      anchorMap.set(id, anchor);
-      rowIds.push(id);
-    }
-    anchorGrid.push(rowIds);
-  }
-
-  return { anchors, anchorGrid, anchorMap };
+    }),
+  );
+  return { anchors: anchorGrid.flat(), anchorGrid };
 }
 
 /**
@@ -367,7 +354,7 @@ function buildTopologyAnchors(
  * @param isMidRing 中間環状ライン上のエッジか
  * @returns スコア付きの生道路エッジ
  */
-function buildRawEdge(
+export function buildRawEdge(
   id: string,
   from: TopologyAnchor,
   to: TopologyAnchor,
@@ -385,110 +372,50 @@ function buildRawEdge(
  * @param rawEdges 出力先エッジ配列
  * @param edgeId エッジID
  * @param from 始点アンカー
- * @param toId 終点アンカーID
- * @param isMain 幹線道路フラグ
- * @param distCenter 中心からの距離
- * @param lineIndex 行または列のインデックス
- * @param isRing 環状道路フラグ
- * @param anchorMap アンカーIDマップ
+ * @param to 終点アンカー（格子外なら undefined）
+ * @param lineIndex エッジが乗る行または列のインデックス
+ * @param axis その軸の本数と中央インデックス
+ * @param axis.count その軸の線の本数
+ * @param axis.mid 中央線のインデックス
+ * @param distCenter 中心からのマンハッタン距離
+ * @remarks 終点が格子内にあるときだけ、幹線・環状判定付きのエッジを追加する。
+ *   外周から 1 本内側の線を環状とし、環状線と中央線を幹線とする。
  */
 function pushGridNeighborEdge(
   rawEdges: RawEdge[],
   edgeId: string,
   from: TopologyAnchor,
-  toId: string,
-  isMain: boolean,
-  distCenter: number,
+  to: TopologyAnchor | undefined,
   lineIndex: number,
-  isRing: boolean,
-  anchorMap: Map<string, TopologyAnchor>,
+  axis: { count: number; mid: number },
+  distCenter: number,
 ): void {
-  const to = anchorMap.get(toId);
-  if (to) {
-    rawEdges.push(buildRawEdge(edgeId, from, to, isMain, distCenter, lineIndex, isRing));
-  }
-}
-
-/**
- * 格子セル隣接エッジ追加
- * @param rawEdges 出力先エッジ配列
- * @param r 行インデックス
- * @param c 列インデックス
- * @param xs X座標リスト
- * @param ys Y座標リスト
- * @param midR 中央行インデックス
- * @param midC 中央列インデックス
- * @param anchorGrid アンカーID格子
- * @param anchorMap アンカーIDマップ
- */
-function collectCellRawEdges(
-  rawEdges: RawEdge[],
-  r: number,
-  c: number,
-  xs: number[],
-  ys: number[],
-  midR: number,
-  midC: number,
-  anchorGrid: string[][],
-  anchorMap: Map<string, TopologyAnchor>,
-): void {
-  const from = anchorMap.get(anchorGrid[r][c]);
-  if (!from) return;
-  const distCenter = Math.abs(r - midR) + Math.abs(c - midC);
-
-  if (c + 1 < xs.length) {
-    pushGridNeighborEdge(
-      rawEdges,
-      `road_h_${c}_${r}`,
-      from,
-      anchorGrid[r][c + 1],
-      r === midR || r === 1 || r === ys.length - 2,
-      distCenter,
-      r,
-      r === 1 || r === ys.length - 2,
-      anchorMap,
-    );
-  }
-
-  if (r + 1 < ys.length) {
-    pushGridNeighborEdge(
-      rawEdges,
-      `road_v_${c}_${r}`,
-      from,
-      anchorGrid[r + 1][c],
-      c === midC || c === 1 || c === xs.length - 2,
-      distCenter,
-      c,
-      c === 1 || c === xs.length - 2,
-      anchorMap,
-    );
-  }
+  if (!to) return;
+  const isRing = lineIndex === 1 || lineIndex === axis.count - 2;
+  const isMain = isRing || lineIndex === axis.mid;
+  rawEdges.push(buildRawEdge(edgeId, from, to, isMain, distCenter, lineIndex, isRing));
 }
 
 /**
  * 道路エッジ候補収集
- * @param xs X座標リスト
- * @param ys Y座標リスト
- * @param anchorGrid アンカーID格子
- * @param anchorMap アンカーIDマップ
- * @returns スコア付き生エッジ配列
+ * @param anchorGrid 行ごとのアンカー格子（全行が同じ列数）
+ * @returns スコア付き生エッジ配列（セルの行優先、各セルは東西→南北の順）
  * @remarks 隣接するアンカー間の東西・南北エッジを収集し、幹線重要度スコアを算出する。
+ *   東西エッジは行インデックス、南北エッジは列インデックスで幹線・環状を判定する。
  */
-function collectRawTopologyEdges(
-  xs: number[],
-  ys: number[],
-  anchorGrid: string[][],
-  anchorMap: Map<string, TopologyAnchor>,
-): RawEdge[] {
+export function collectRawTopologyEdges(anchorGrid: TopologyAnchor[][]): RawEdge[] {
   const rawEdges: RawEdge[] = [];
-  const midC = Math.floor(xs.length / 2);
-  const midR = Math.floor(ys.length / 2);
+  const colCount = anchorGrid[0]?.length ?? 0;
+  const rows = { count: anchorGrid.length, mid: Math.floor(anchorGrid.length / 2) };
+  const cols = { count: colCount, mid: Math.floor(colCount / 2) };
 
-  for (let r = 0; r < ys.length; r++) {
-    for (let c = 0; c < xs.length; c++) {
-      collectCellRawEdges(rawEdges, r, c, xs, ys, midR, midC, anchorGrid, anchorMap);
-    }
-  }
+  anchorGrid.forEach((row, r) => {
+    row.forEach((from, c) => {
+      const distCenter = Math.abs(r - rows.mid) + Math.abs(c - cols.mid);
+      pushGridNeighborEdge(rawEdges, `road_h_${c}_${r}`, from, row[c + 1], r, rows, distCenter);
+      pushGridNeighborEdge(rawEdges, `road_v_${c}_${r}`, from, anchorGrid[r + 1]?.[c], c, cols, distCenter);
+    });
+  });
   return rawEdges;
 }
 
@@ -500,7 +427,7 @@ function collectRawTopologyEdges(
  * @returns 中央分離帯スタイル
  * @remarks 複数車線分離帯付き道路に対し、バイオームや環状線位置に応じた分離帯スタイルを返す。
  */
-function resolveMedianStyle(edge: RawEdge, profile: RoadProfile, index: number): MedianStyle {
+export function resolveMedianStyle(edge: RawEdge, profile: RoadProfile, index: number): MedianStyle {
   if (profile !== 'R3_4L_MED' && profile !== 'R4_6L_MED') {
     return 'none';
   }
@@ -521,7 +448,7 @@ function resolveMedianStyle(edge: RawEdge, profile: RoadProfile, index: number):
  * @returns TopologyRoad オブジェクト
  * @remarks プロファイル・分離帯・歩道・交通密度を設定した道路定義を生成する。
  */
-function buildTopologyRoad(edge: RawEdge, profile: RoadProfile, index: number): TopologyRoad {
+export function buildTopologyRoad(edge: RawEdge, profile: RoadProfile, index: number): TopologyRoad {
   const medianStyle = resolveMedianStyle(edge, profile, index);
   const { left, right } = pickSidewalks(edge.from.biome, profile, index);
   return {
@@ -547,7 +474,7 @@ function buildTopologyRoad(edge: RawEdge, profile: RoadProfile, index: number): 
  * @param rawEdges 生道路エッジ配列
  * @returns エッジ ID から道路プロファイルへのマップ
  */
-function assignRoadProfilesByPercentile(rawEdges: RawEdge[]): Map<string, RoadProfile> {
+export function assignRoadProfilesByPercentile(rawEdges: RawEdge[]): Map<string, RoadProfile> {
   const sorted = [...rawEdges].sort((a, b) => b.score - a.score);
   const profileById = new Map<string, RoadProfile>();
   const total = Math.max(1, sorted.length);
@@ -707,8 +634,8 @@ export function generateDefaultTopology(mapId: MapId): TopologyData {
   const xs = buildAxisCoords(margin, width, pitch);
   const ys = buildAxisCoords(margin, height, pitch);
 
-  const { anchors, anchorGrid, anchorMap } = buildTopologyAnchors(mapId, width, height, xs, ys);
-  const rawEdges = collectRawTopologyEdges(xs, ys, anchorGrid, anchorMap);
+  const { anchors, anchorGrid } = buildTopologyAnchors(mapId, width, height, xs, ys);
+  const rawEdges = collectRawTopologyEdges(anchorGrid);
   const profileById = assignRoadProfilesByPercentile(rawEdges);
 
   const roads: TopologyRoad[] = rawEdges.map((e, i) => buildTopologyRoad(e, profileById.get(e.id) ?? 'R1_2L', i));

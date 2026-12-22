@@ -25,13 +25,6 @@ export class TrafficAvoidance {
   ) {}
 
   /**
-   * 車両前方の歩行者・プレイヤー存在判定
-   * 概要: 車両前方の進路コリドー内に生存中のプレイヤーまたは非ダウン歩行者がいるか判定する
-   * 理由: 通常交通車両が前方の歩行者を轢かずに一時停止できるようにするため
-   * @param v - 対象車両エンティティ
-   * @returns 前方にアクターが存在すれば true
-   */
-  /**
    * 車両の前方コリドー長（救急車走行時は速度連動で最大 12m まで拡張）を算出する
    * @param v - 対象車両エンティティ
    * @returns 前方先読み距離 [m]
@@ -70,6 +63,7 @@ export class TrafficAvoidance {
 
   /**
    * 車両前方コリドー内に生存歩行者がいるかをX座標ソート済み配列で探索する
+   * X 範囲（前方距離 + 0.5m）で候補を絞り、残りはコリドー判定に任せる（コリドーは Y 方向にも同じ範囲に収まる）
    * @param v 対象車両
    * @param cos 車両角の cos
    * @param sin 車両角の sin
@@ -78,19 +72,11 @@ export class TrafficAvoidance {
    */
   private hasPedestrianAhead(v: VehicleActor, cos: number, sin: number, maxForward: number): boolean {
     const peds = this.caches.sortedPedsBuf;
-    let lo = 0;
-    let hi = peds.length;
     const pad = maxForward + 0.5;
-    const minX = v.x - pad;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (peds[mid].x < minX) lo = mid + 1;
-      else hi = mid;
-    }
     const maxX = v.x + pad;
-    for (let i = lo; i < peds.length && peds[i].x <= maxX; i++) {
+    for (let i = findVehicleLowerBoundX(peds, v.x - pad); i < peds.length && peds[i].x <= maxX; i++) {
       const ped = peds[i];
-      if (Math.abs(ped.y - v.y) <= pad && this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin, maxForward)) {
+      if (this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin, maxForward)) {
         return true;
       }
     }
@@ -151,7 +137,7 @@ export class TrafficAvoidance {
       if (other.id === v.id || other.id === excludeVehicleId) continue;
       const dy = other.y - py;
       const dx = other.x - px;
-      if (Math.abs(dy) < minDist && dx * dx + dy * dy < minDistSq) {
+      if (dx * dx + dy * dy < minDistSq) {
         return other;
       }
     }
@@ -183,7 +169,7 @@ export class TrafficAvoidance {
       if (other.id === v.id || other.id === excludeVehicleId) continue;
       const dx = other.x - px;
       const dy = other.y - py;
-      if (Math.abs(dx) < minDist && Math.abs(dy) < minDist && dx * dx + dy * dy < minDistSq) {
+      if (dx * dx + dy * dy < minDistSq) {
         return other;
       }
     }
@@ -306,8 +292,8 @@ export class TrafficAvoidance {
    */
   private findOpenDetourSide(
     v: VehicleActor,
-    excludeVehicleId?: string | null,
-    restrictToSameDirectionLanes = false,
+    excludeVehicleId: string | null | undefined,
+    restrictToSameDirectionLanes: boolean,
   ): { side: -1 | 1; offsetAngle: number; laneCenter?: { x: number; y: number } } | null {
     if (restrictToSameDirectionLanes) {
       const laneInfo = getSameDirectionLaneInfo(this.world.map, v.x, v.y, v.angle);
@@ -443,7 +429,7 @@ export class TrafficAvoidance {
     if (!ai) return false;
 
     if (ai.avoidanceMode === 'reverse' && (ai.avoidanceTimer ?? 0) > 0) {
-      return this.continueReverseAvoidance(v, dt, maxSpd, excludeVehicleId);
+      return this.continueReverseAvoidance(v, ai, dt, maxSpd, excludeVehicleId);
     }
     if (ai.avoidanceMode === 'detour' && (ai.avoidanceTimer ?? 0) > 0) {
       this.continueDetourAvoidance(v, dt, maxSpd, excludeVehicleId, waitHonkBeforeAvoid);
@@ -468,19 +454,19 @@ export class TrafficAvoidance {
    * 概要: タイマーを減算しながら後退旋回し、満了時に道路復帰フェーズへ戻す
    * 理由: バック回避継続処理を分離し tryObstacleAvoidance の複雑度を下げるため
    * @param v - 自車両
+   * @param ai - 自車両の AI ドライバー状態
    * @param dt - 経過時間（秒）
    * @param maxSpd - 最大速度
    * @param excludeVehicleId - 除外する車両ID
-   * @returns 回避継続中なら true
+   * @returns 回避継続中は常に true
    */
   private continueReverseAvoidance(
     v: VehicleActor,
+    ai: NonNullable<VehicleActor['aiDriver']>,
     dt: number,
     maxSpd: number,
     excludeVehicleId: string | null | undefined,
   ): boolean {
-    const ai = v.aiDriver;
-    if (!ai) return false;
     ai.avoidanceTimer = Math.max(0, (ai.avoidanceTimer ?? 0) - dt);
     const dir: -1 | 1 = ai.avoidanceDir ?? 1;
     this.applyReverseTurn(v, dt, maxSpd, dir, excludeVehicleId);
@@ -878,17 +864,16 @@ export class TrafficAvoidance {
     maxSpd: number,
   ): boolean | null {
     const map = this.world.map;
-    if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return null;
+    // 列の範囲外は隣の行へ回り込むため除外する。行の範囲外は配列外（undefined）となり道路と一致しない
+    if (tx < 0 || tx >= map.width) return null;
     const idx = ty * map.width + tx;
     if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) return null;
 
-    const arrow = map.roadArrows[idx];
-    if (arrow > 0) {
-      const roadAngle = chooseNextDirectionAngle(arrow, v.angle, false, 0);
-      if (Math.abs(angleDiff(roadAngle, v.angle)) > 0.12) {
-        steerTowards(v, roadAngle, Math.min(maxSpd, 11), dt, 2.0);
-        return true;
-      }
+    // 矢印なし（0）は現在角が返るため角度差 0 となり、整列済みとして扱われる
+    const roadAngle = chooseNextDirectionAngle(map.roadArrows[idx], v.angle, false, 0);
+    if (Math.abs(angleDiff(roadAngle, v.angle)) > 0.12) {
+      steerTowards(v, roadAngle, Math.min(maxSpd, 11), dt, 2.0);
+      return true;
     }
     if (v.aiDriver) {
       v.aiDriver.roadAlignTimer = 0;

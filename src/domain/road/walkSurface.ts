@@ -383,13 +383,14 @@ function collectRetainingWallsInRect(
 ): RetainingWallDescriptor[] {
   if (!grid) return [];
   const gx0 = Math.floor(minX / VIADUCT_GRID_METERS);
-  const gx1 = Math.floor(maxX / VIADUCT_GRID_METERS);
   const gy0 = Math.floor(minY / VIADUCT_GRID_METERS);
-  const gy1 = Math.floor(maxY / VIADUCT_GRID_METERS);
+  // 走査はセル数（幅）で数える。座標が ±Infinity でも幅が NaN になって回らず、終わらないループにならない
+  const spanX = Math.floor(maxX / VIADUCT_GRID_METERS) - gx0;
+  const spanY = Math.floor(maxY / VIADUCT_GRID_METERS) - gy0;
   const seen = new Set<RetainingWallDescriptor>();
-  for (let gy = gy0; gy <= gy1; gy++) {
-    for (let gx = gx0; gx <= gx1; gx++) {
-      const list = grid.get(gridKey(gx, gy));
+  for (let dy = 0; dy <= spanY; dy++) {
+    for (let dx = 0; dx <= spanX; dx++) {
+      const list = grid.get(gridKey(gx0 + dx, gy0 + dy));
       if (!list) continue;
       for (const w of list) seen.add(w);
     }

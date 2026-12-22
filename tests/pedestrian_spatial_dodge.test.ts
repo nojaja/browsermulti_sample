@@ -826,3 +826,28 @@ describe('PedestrianSpatialDodge: 車両への接近と強制降車', () => {
     );
   });
 });
+
+/** 回避クラス内部のアクター空間グリッド（再構築の繰り返しで候補が溜まらないかを調べる） */
+interface ActorGridInternals {
+  actorGrid: Map<number, Array<{ id: string }>>;
+  actorCandidatePool: Array<{ id: string }>;
+}
+
+describe('PedestrianSpatialDodge: アクター空間グリッドの再構築', () => {
+  it('再構築を繰り返しても各アクターは 1 回だけ登録され、候補オブジェクトはプールから使い回す', () => {
+    const peds = [makePed({ id: 'a', x: 5, y: 5 }), makePed({ id: 'b', x: 40, y: 5 })];
+    const { dodge } = setup({ peds, players: [{ id: 'p', x: 5, y: 6 }], guards: [{ id: 'g', x: 80, y: 80 }] });
+    const internals = dodge as unknown as ActorGridInternals;
+    dodge.rebuildActorSpatialGrid();
+    const firstPool = [...internals.actorCandidatePool];
+    for (let frame = 0; frame < 3; frame++) {
+      peds[1].x += 20;
+      dodge.rebuildActorSpatialGrid();
+    }
+    const registered = [...internals.actorGrid.values()].flat().map((c) => c.id);
+    expect(registered.sort()).toEqual(['a', 'b', 'g', 'p']);
+    expect(internals.actorCandidatePool).toHaveLength(4);
+    expect(internals.actorCandidatePool).toEqual(firstPool);
+    for (const [i, cand] of internals.actorCandidatePool.entries()) expect(cand).toBe(firstPool[i]);
+  });
+});

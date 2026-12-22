@@ -90,12 +90,12 @@ export function snapToLane(
 }
 
 /**
- * X座標昇順の車両配列から minX 以上の先頭インデックスを二分探索する。
- * @param list X座標昇順の車両配列
+ * X座標昇順のアクター配列（車両・歩行者）から minX 以上の先頭インデックスを二分探索する。
+ * @param list X座標昇順のアクター配列
  * @param minX 探索下限X座標
  * @returns minX 以上の先頭インデックス
  */
-export function findVehicleLowerBoundX(list: readonly VehicleActor[], minX: number): number {
+export function findVehicleLowerBoundX(list: readonly { readonly x: number }[], minX: number): number {
   return lowerBoundXInRange(list, minX, 0, list.length);
 }
 
@@ -103,13 +103,13 @@ export function findVehicleLowerBoundX(list: readonly VehicleActor[], minX: numb
  * [lo, hi) の範囲で minX 以上の先頭インデックスを二分探索する（再帰の深さは log2(件数) 程度）。
  * ループではなく再帰にしているのは、範囲の縮め方を誤ったときに無限ループで止まらず、
  * 呼び出しの深さの上限で即座に失敗させるため。
- * @param list X座標昇順の車両配列
+ * @param list X座標昇順のアクター配列
  * @param minX 探索下限X座標
  * @param lo 探索範囲の先頭（含む）
  * @param hi 探索範囲の末尾（含まない）
  * @returns minX 以上の先頭インデックス
  */
-function lowerBoundXInRange(list: readonly VehicleActor[], minX: number, lo: number, hi: number): number {
+function lowerBoundXInRange(list: readonly { readonly x: number }[], minX: number, lo: number, hi: number): number {
   if (lo >= hi) return lo;
   const mid = (lo + hi) >>> 1;
   return list[mid].x < minX ? lowerBoundXInRange(list, minX, mid + 1, hi) : lowerBoundXInRange(list, minX, lo, mid);

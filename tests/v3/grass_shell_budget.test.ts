@@ -50,6 +50,15 @@ describe('草シェルの軽量化 (env_water_grass_and_emergency_vfx_spec §1)'
     expect(Math.max(...a.map((c) => c.y))).toBeGreaterThan(40);
   });
 
+  it('上限が無制限（Infinity）・0 以下・ちょうど件数なら入力の配列をそのまま返す', () => {
+    const clumps = makeClumps(50);
+    expect(selectGrassInstancesForBudget(clumps, Number.POSITIVE_INFINITY)).toBe(clumps);
+    expect(selectGrassInstancesForBudget(clumps, 0)).toBe(clumps);
+    expect(selectGrassInstancesForBudget(clumps, -3)).toBe(clumps);
+    expect(selectGrassInstancesForBudget(clumps, 50)).toBe(clumps);
+    expect(selectGrassInstancesForBudget(clumps, 49)).toHaveLength(49);
+  });
+
   it('全層を 1 ジオメトリへ結合し、チャンクごとに InstancedMesh 1 個 (1 ドローコール) にする', () => {
     const clumps = makeClumps(4000);
     const group = buildGrassClumpGroup(clumps, null, {

@@ -11,11 +11,10 @@ import {
   sampleRailTrackAtDistance,
 } from '../src/domain/rail/trainTracks';
 import type { MapProject } from '../src/domain/schema/mapSchema';
+import { JRE_IKST_010_01_MML, parseDepartureMml } from '../src/game-app/engine/audio/DepartureMml';
 import {
   ATOS_CHIME_NOTES,
   computeTrainChimeGain,
-  JRE_IKST_010_01_MML,
-  parseDepartureMml,
   TRAIN_CHIME_MAX_DISTANCE,
   TRAIN_CHIME_MAX_GAIN,
 } from '../src/game-app/engine/audio/TrainChimeAudio';

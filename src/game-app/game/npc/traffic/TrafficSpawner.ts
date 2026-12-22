@@ -178,6 +178,7 @@ export class TrafficSpawner {
    * サイクルごとのスポーン試行回数算出
    * 概要: 目標密度（0〜1000）・サイクル上限・サイクル番号から今回の試行回数を均等配分して返す
    * 理由: 低密度設定時でも偏りなく一定間隔で車両や歩行者を出現させるため
+   * 結果は常に maxPerCycle 以下（1サイクルの試行がスポーン処理を長引かせないよう上限で抑える）
    * @param density - 出現密度（0〜1000）
    * @param maxPerCycle - 1サイクルあたりの最大試行回数
    * @param cycleIndex - 現在のサイクル番号
@@ -185,9 +186,8 @@ export class TrafficSpawner {
    */
   getSpawnAttemptsForCycle(density: number, maxPerCycle: number, cycleIndex: number): number {
     const clamped = Math.max(0, Math.min(1000, density));
-    if (clamped === 0) return 0;
     const exact = (clamped * maxPerCycle) / 1000;
-    return Math.floor((cycleIndex + 1) * exact) - Math.floor(cycleIndex * exact);
+    return Math.min(maxPerCycle, Math.floor((cycleIndex + 1) * exact) - Math.floor(cycleIndex * exact));
   }
 
   /**
@@ -310,7 +310,8 @@ export class TrafficSpawner {
     maxWanted: number,
   ): void {
     if (biomeSpawn?.car_counts) {
-      if ((effectiveZone && effectiveZone.car_density <= 0) || biomeSpawn.car_density <= 0) return;
+      // 実効ゾーンの密度はバイオーム密度（ゾーン密度 0 なら 0）なので、バイオーム密度 0 もここで止まる
+      if (effectiveZone && effectiveZone.car_density <= 0) return;
       this.spawnAmbientNpcVehiclesByCounts(anchor, biomeSpawn.car_counts, biomeSpawn);
       return;
     }
@@ -336,13 +337,13 @@ export class TrafficSpawner {
   ): void {
     const carMultiplier = Math.max(0, biomeSpawn?.car_multiplier ?? 1);
     const rawCarDensity = effectiveZone ? effectiveZone.car_density : 500;
-    const carDensity = rawCarDensity <= 0 ? 0 : Math.round(rawCarDensity * carMultiplier);
+    const carDensity = Math.max(0, Math.round(rawCarDensity * carMultiplier));
+    // 密度 0 なら試行回数が 0 になるため、上限台数は密度 > 0 の場合だけ意味を持つ（最低 1 台、全体上限以下）
     const vehicleAttempts = this.getSpawnAttemptsForCycle(Math.min(1000, carDensity), 6, cycleIdx);
-    const maxZoneCars =
-      carDensity <= 0 ? 0 : Math.min(MAX_TRAFFIC_NPCS, Math.max(1, Math.round(MAX_TRAFFIC_NPCS * (carDensity / 1000))));
+    const maxZoneCars = Math.min(MAX_TRAFFIC_NPCS, Math.max(1, Math.round(MAX_TRAFFIC_NPCS * (carDensity / 1000))));
     let { currentNpcs, ambientPoliceCount } = this.countAmbientVehiclePopulation();
 
-    for (let vIdx = 0; vIdx < vehicleAttempts && currentNpcs < MAX_TRAFFIC_NPCS && currentNpcs < maxZoneCars; vIdx++) {
+    for (let vIdx = 0; vIdx < vehicleAttempts && currentNpcs < maxZoneCars; vIdx++) {
       const spawnedCat = this.trySpawnSingleAmbientVehicle(anchor, effectiveZone, vIdx, maxWanted, ambientPoliceCount);
       if (!spawnedCat) continue;
       if (spawnedCat === 'police') ambientPoliceCount++;
@@ -683,7 +684,7 @@ export class TrafficSpawner {
     for (const role of roles) {
       const target = Math.max(0, counts[role]);
       while (currentByRole[role] < target && aliveTotal < cap && spawned < 12) {
-        if (!this.trySpawnSingleAmbientPedestrian(anchor, effectiveZone, undefined, spawned, role as NpcPedRole)) break;
+        if (!this.trySpawnSingleAmbientPedestrian(anchor, effectiveZone, spawned, role as NpcPedRole)) break;
         currentByRole[role]++;
         aliveTotal++;
         spawned++;
@@ -694,31 +695,27 @@ export class TrafficSpawner {
   /**
    * 周囲歩道・公園タイルへ歩行者NPC1人のスポーンを試行する
    * 概要: 最大16回ランダム歩行可能タイルを探索し、可視範囲外であれば歩行者をスポーンする
-   * 理由: バイオーム人数指定と従来比率指定のスポーン処理を単一メソッドへ統合し重複を排除するため
+   * 理由: バイオームのロール別人数指定から 1 人ずつ補充するため（一般市民は店の入口からも出す）
    * @param anchor - 基準プレイヤー座標
    * @param anchor.x - 基準X座標
    * @param anchor.y - 基準Y座標
    * @param effectiveZone - 実効ゾーン設定
-   * @param biomeSpawn - バイオームスポーン設定
    * @param pIdx - スポーンインデックス
-   * @param fixedRole - 固定ロール指定（省略時はゾーン・バイオームから抽選）
+   * @param role - 出す歩行者のロール
    * @returns スポーンに成功したら true
    */
   private trySpawnSingleAmbientPedestrian(
     anchor: { x: number; y: number },
     effectiveZone: MapZone | null,
-    biomeSpawn: BiomeSpawnConfig | undefined,
     pIdx: number,
-    fixedRole?: NpcPedRole,
+    role: NpcPedRole,
   ): boolean {
-    if ((fixedRole ?? 'civilian') === 'civilian' && this.trySpawnFromEntrance(anchor)) return true;
+    if (role === 'civilian' && this.trySpawnFromEntrance(anchor)) return true;
     for (let attempt = 0; attempt < 16; attempt++) {
       const seed = this.manager.peekSeq() + pIdx * 23 + attempt + 5;
       const pos = this.findWalkableSpawnPoint(anchor, seed, attempt);
       if (!pos) continue;
 
-      const role =
-        fixedRole ?? this.manager.pedManager.pickPedRoleForZone(effectiveZone, (seed * 0.29) % 1, biomeSpawn);
       const gz = role === 'hansya_member' ? this.manager.getHansyaZoneAt(pos.sx, pos.sy) : null;
       const weapon: WeaponId = role === 'cop' || role === 'hansya_member' ? 'pistol' : 'fist';
       const ped = this.manager.spawnPedestrian(role, pos.sx, pos.sy, gz?.id ?? effectiveZone?.hansyaId, weapon);

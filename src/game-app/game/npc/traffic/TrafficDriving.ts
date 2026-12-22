@@ -27,6 +27,31 @@ import {
 import type { TrafficAvoidance } from './TrafficAvoidance';
 import { applyBrakingStop, getEffectiveMaxSpeed, steerTowards, type TrafficFrameCaches } from './TrafficSteering';
 
+/** AI 運転者が乗っている車両（updateNpcVehicle の入口で aiDriver の存在を確認した後の型） */
+type AiDrivenVehicle = VehicleActor & { aiDriver: NonNullable<VehicleActor['aiDriver']> };
+
+/**
+ * 車両に AI 運転者がいるか判定する型ガード
+ * @param v - 対象車両
+ * @returns aiDriver があれば true
+ */
+function hasAiDriver(v: VehicleActor): v is AiDrivenVehicle {
+  return v.aiDriver !== undefined;
+}
+
+/**
+ * 暴走中（panic_drive）の car_thief が辿る経路を返す
+ * @param ai - AI 運転者
+ * @returns 経由点が 1 つ以上ある経路。暴走中の car_thief でなければ null
+ */
+function getActiveThiefRoute(
+  ai: NonNullable<VehicleActor['aiDriver']>,
+): ReadonlyArray<{ x: number; y: number }> | null {
+  if (ai.role !== 'car_thief' || ai.state !== 'panic_drive') return null;
+  const route = ai.thiefRoutePoints;
+  return route && route.length > 0 ? route : null;
+}
+
 /** NPCバス停停車後の再停車クールダウン（秒） */
 const NPC_BUS_STOP_COOLDOWN_SEC = 14.0;
 /** NPCバス停での乗降停車時間（秒） */
@@ -74,10 +99,10 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    */
   updateNpcVehicle(v: VehicleActor, dt: number): void {
+    if (!hasAiDriver(v)) return;
     const ai = v.aiDriver;
-    if (!ai) return;
     ai.stateTimer = Math.max(0, ai.stateTimer - dt);
-    if (ai.stopLineCooldown > 0) ai.stopLineCooldown = Math.max(0, ai.stopLineCooldown - dt);
+    ai.stopLineCooldown = Math.max(0, ai.stopLineCooldown - dt);
 
     if (this.shouldSkipNormalAiDrive(v, dt)) {
       return;
@@ -109,8 +134,9 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns 停車処理を開始したフレームなら true
    */
-  private updateNpcTransitServiceStop(v: VehicleActor, dt: number): boolean {
-    if ((v.category !== 'bus' && v.category !== 'taxi') || !v.aiDriver || !(v instanceof TransitVehicle)) {
+  private updateNpcTransitServiceStop(v: AiDrivenVehicle, dt: number): boolean {
+    // 旅客運送車両クラス（TransitVehicle）はバスとタクシーだけ（vehicles.json の classKey: transit）
+    if (!(v instanceof TransitVehicle)) {
       return false;
     }
     const prev = this.npcTransitCooldowns.get(v.id);
@@ -134,11 +160,11 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns 停車開始したなら true
    */
-  private tryTriggerNpcBusStop(v: TransitVehicle, dt: number): boolean {
+  private tryTriggerNpcBusStop(v: TransitVehicle & AiDrivenVehicle, dt: number): boolean {
     const atBusStop = this.world.map.facilityZones.some(
       (f) => f.kind === 'bus_stop' && Math.hypot(f.x - v.x, f.y - v.y) <= f.radius + 4.0,
     );
-    if (!atBusStop || !v.aiDriver) return false;
+    if (!atBusStop) return false;
 
     if (v.passengersCount > 0) {
       const drop = Math.max(1, Math.min(v.passengersCount, Math.ceil(v.passengersCount * 0.5)));
@@ -160,8 +186,7 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns 停車開始したなら true
    */
-  private tryTriggerNpcTaxiStop(v: TransitVehicle, dt: number): boolean {
-    if (!v.aiDriver) return false;
+  private tryTriggerNpcTaxiStop(v: TransitVehicle & AiDrivenVehicle, dt: number): boolean {
     if (v.passengersCount > 0) {
       v.passengersCount = 0;
     } else {
@@ -201,9 +226,8 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns このフレームの更新を終了すべきなら true
    */
-  private shouldSkipNormalAiDrive(v: VehicleActor, dt: number): boolean {
+  private shouldSkipNormalAiDrive(v: AiDrivenVehicle, dt: number): boolean {
     const ai = v.aiDriver;
-    if (!ai) return true;
     if ((ai.boardingDoorTimer ?? 0) > 0) {
       ai.boardingDoorTimer = Math.max(0, (ai.boardingDoorTimer ?? 0) - dt);
       v.throttleActive = false;
@@ -239,9 +263,8 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns 専用状態として処理完了した場合は true
    */
-  private handleSpecialAiStates(v: VehicleActor, dt: number): boolean {
+  private handleSpecialAiStates(v: AiDrivenVehicle, dt: number): boolean {
     const ai = v.aiDriver;
-    if (!ai) return false;
     if (ai.state === 'leaving_scene') {
       this.updateLeavingSceneVehicle(v, dt);
       return true;
@@ -346,9 +369,8 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns 車両を停止または徐行制御した場合は true
    */
-  private updateRespondingEmergencyVehicle(v: VehicleActor, dt: number): boolean {
+  private updateRespondingEmergencyVehicle(v: AiDrivenVehicle, dt: number): boolean {
     const ai = v.aiDriver;
-    if (!ai) return false;
     const distToTarget = Math.hypot((ai.targetX ?? v.x) - v.x, (ai.targetY ?? v.y) - v.y);
     const stopDist = v.category === 'ambulance' ? AMBULANCE_STOP_DISTANCE : 5.5;
     let shouldDeployHere = distToTarget < stopDist || ai.crewDeployed || this.tickAmbulanceResponseTimeout(v, dt);
@@ -514,8 +536,9 @@ export class TrafficDriving {
       ped.state = state;
       ped.timer = timer;
       ped.sourceVehicleId = v.id;
-      if (targetX !== undefined) ped.targetX = targetX;
-      if (targetY !== undefined) ped.targetY = targetY;
+      // 生成直後の歩行者は目標を持たないため、現場の指定が無ければ未設定のままになる
+      ped.targetX = targetX;
+      ped.targetY = targetY;
     }
   }
 
@@ -591,9 +614,8 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns 停止状態を維持した場合は true
    */
-  private updateBrakingStopVehicle(v: VehicleActor, dt: number): boolean {
+  private updateBrakingStopVehicle(v: AiDrivenVehicle, dt: number): boolean {
     const ai = v.aiDriver;
-    if (!ai) return false;
     if (v.isPoliceNpc && !v.isRoadblock && ai.crewDeployed && !v.policeTargetId) {
       const remainingDeployed = this.manager.pedestrians.some(
         (ped) =>
@@ -639,7 +661,7 @@ export class TrafficDriving {
       if (other.id === v.id || other.exploded || !other.sirenActive) continue;
       const dx = other.x - v.x;
       const dy = other.y - v.y;
-      if (Math.abs(dx) < 18 && Math.abs(dy) < 18 && dx * dx + dy * dy < 324) {
+      if (dx * dx + dy * dy < 324) {
         sirenNear = true;
         break;
       }
@@ -669,17 +691,15 @@ export class TrafficDriving {
    * @param v - NPC車両
    * @param maxSpd - 実効最大速度
    * @param dt - 経過時間（秒）
-   * @param isActivePolice - 追跡中の警察車両か
    * @returns いずれかの操舵制御で処理完了した場合は true
    */
-  private driveFallbackSteer(v: VehicleActor, maxSpd: number, dt: number, isActivePolice: boolean): boolean {
+  private driveFallbackSteer(v: AiDrivenVehicle, maxSpd: number, dt: number): boolean {
     const ai = v.aiDriver;
-    if (!ai) return false;
     if (this.checkCarThiefGoalReached(v)) {
       return false;
     }
     const excludeVehicleId = this.resolveExcludeVehicleId(ai.targetEntityId);
-    if (!isActivePolice && this.avoidance.tryObstacleAvoidance(v, dt, maxSpd, excludeVehicleId, !ai.aggression)) {
+    if (this.avoidance.tryObstacleAvoidance(v, dt, maxSpd, excludeVehicleId, !ai.aggression)) {
       return true;
     }
     if (ai.state === 'blocked_honking') {
@@ -696,12 +716,10 @@ export class TrafficDriving {
    * @param v NPC 車両
    * @returns ゴールに到達して暴走を解除した場合は true
    */
-  private checkCarThiefGoalReached(v: VehicleActor): boolean {
+  private checkCarThiefGoalReached(v: AiDrivenVehicle): boolean {
     const ai = v.aiDriver;
-    const route = ai?.thiefRoutePoints;
-    if (ai?.role !== 'car_thief' || ai.state !== 'panic_drive' || !route || route.length === 0) {
-      return false;
-    }
+    const route = getActiveThiefRoute(ai);
+    if (!route) return false;
     let idx = ai.thiefRouteIndex ?? 0;
     while (idx < route.length && Math.hypot(route[idx].x - v.x, route[idx].y - v.y) < 6.0) {
       idx++;
@@ -727,12 +745,10 @@ export class TrafficDriving {
    * @param dt 経過時間（秒）
    * @returns 経路操舵を行った場合は true
    */
-  private tryDriveCarThiefRoute(v: VehicleActor, maxSpd: number, dt: number): boolean {
+  private tryDriveCarThiefRoute(v: AiDrivenVehicle, maxSpd: number, dt: number): boolean {
     const ai = v.aiDriver;
-    const route = ai?.thiefRoutePoints;
-    if (ai?.role !== 'car_thief' || ai.state !== 'panic_drive' || !route || route.length === 0) {
-      return false;
-    }
+    const route = getActiveThiefRoute(ai);
+    if (!route) return false;
     const idx = ai.thiefRouteIndex ?? 0;
     if (idx >= route.length) return false;
     const wp = route[idx];
@@ -742,17 +758,16 @@ export class TrafficDriving {
 
   /**
    * NPC車両の通常前進走行を制御する
+   * 追跡中のパトカーは shouldSkipNormalAiDrive で警察 AI に任せて除外済みのため、ここには来ない
    * @param v - NPC車両
    * @param dt - 経過時間（秒）
    */
-  private driveNpcVehicleForward(v: VehicleActor, dt: number): void {
+  private driveNpcVehicleForward(v: AiDrivenVehicle, dt: number): void {
     const ai = v.aiDriver;
-    if (!ai) return;
     v.honking = false;
     const maxSpd = getEffectiveMaxSpeed(v);
-    const isActivePolice = Boolean(v.isPoliceNpc && v.policeTargetId);
 
-    if (((!ai.aggression && !isActivePolice) || v.category === 'ambulance') && this.avoidance.hasActorAhead(v)) {
+    if ((!ai.aggression || v.category === 'ambulance') && this.avoidance.hasActorAhead(v)) {
       applyBrakingStop(v, dt);
       return;
     }
@@ -762,7 +777,7 @@ export class TrafficDriving {
       if (ai.state === 'blocked_honking') ai.state = 'patrol';
       return;
     }
-    if (this.driveFallbackSteer(v, maxSpd, dt, isActivePolice)) {
+    if (this.driveFallbackSteer(v, maxSpd, dt)) {
       return;
     }
 
@@ -800,9 +815,8 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns 操舵を完了した場合は true
    */
-  private tryRoadAlignmentOrMissionSteer(v: VehicleActor, maxSpd: number, dt: number): boolean {
+  private tryRoadAlignmentOrMissionSteer(v: AiDrivenVehicle, maxSpd: number, dt: number): boolean {
     const ai = v.aiDriver;
-    if (!ai) return false;
     if ((ai.roadAlignTimer ?? 0) > 0) {
       ai.roadAlignTimer = Math.max(0, (ai.roadAlignTimer ?? 0) - dt);
       if (this.avoidance.alignVehicleToNearestRoad(v, dt, maxSpd)) {
@@ -834,9 +848,8 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns ミッション操舵を実行した場合は true
    */
-  private trySteerByMissionOrder(v: VehicleActor, maxSpd: number, dt: number): boolean {
+  private trySteerByMissionOrder(v: AiDrivenVehicle, maxSpd: number, dt: number): boolean {
     const ai = v.aiDriver;
-    if (!ai) return false;
     if (ai.missionOrder === 'goto_area' && ai.targetX !== undefined && ai.targetY !== undefined) {
       const dx = ai.targetX - v.x;
       const dy = ai.targetY - v.y;
@@ -872,10 +885,9 @@ export class TrafficDriving {
    * @param dt - 経過時間（秒）
    * @returns 停止または操舵を完了した場合は true
    */
-  private followRoadTrafficNavigation(v: VehicleActor, maxSpd: number, dt: number): boolean {
+  private followRoadTrafficNavigation(v: AiDrivenVehicle, maxSpd: number, dt: number): boolean {
     const map = this.world.map;
     const ai = v.aiDriver;
-    if (!ai) return false;
     const tx = Math.floor(v.x / map.tileSize);
     const ty = Math.floor(v.y / map.tileSize);
     if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
@@ -922,7 +934,7 @@ export class TrafficDriving {
    * @returns 合流操舵を行った場合は true
    */
   private tryMergeToLeftLane(
-    v: VehicleActor,
+    v: AiDrivenVehicle,
     laneInfo: ReturnType<typeof getSameDirectionLaneInfo>,
     arrow: number,
     idx: number,
@@ -931,11 +943,9 @@ export class TrafficDriving {
   ): boolean {
     if (!laneInfo.hasLeftLane || !laneInfo.leftLaneCenter) return false;
     const ai = v.aiDriver;
-    if (!ai) return false;
     const isSingleArrowTile = arrow > 0 && (arrow & (arrow - 1)) === 0;
-    const isNormalTraffic = !ai.aggression && !(v.isPoliceNpc && v.policeTargetId);
     const shouldPreferLeftmost =
-      isNormalTraffic &&
+      !ai.aggression &&
       isSingleArrowTile &&
       this.world.map.crosswalks[idx] === 0 &&
       (ai.avoidanceMode ?? 'none') === 'none' &&
@@ -981,11 +991,8 @@ export class TrafficDriving {
   ): boolean {
     const ai = v.aiDriver;
     if (!ai || ai.lastTileKey === tileKey) return false;
-    if (arrow <= 0) {
-      ai.lastTileKey = tileKey;
-      return false;
-    }
 
+    // 矢印の無いタイル（0）は現在角が返るため曲がらず、処理済みにするだけになる
     const tl = findTrafficLightAt(this.world.map, v.x, v.y);
     const rand = ((this.manager.peekSeq() * 37 + tx * 13 + ty * 7) % 100) / 100;
     const nextAngle = chooseNextDirectionAngle(arrow, v.angle, tl !== null, rand);
@@ -1016,7 +1023,7 @@ export class TrafficDriving {
    * @returns 車線中心補正の操舵を行った場合は true
    */
   private avoidRoadsideOrAlignLane(
-    v: VehicleActor,
+    v: AiDrivenVehicle,
     laneInfo: ReturnType<typeof getSameDirectionLaneInfo>,
     tileCenterX: number,
     tileCenterY: number,
@@ -1025,7 +1032,6 @@ export class TrafficDriving {
   ): boolean {
     const map = this.world.map;
     const ai = v.aiDriver;
-    if (!ai) return false;
     const lookX = v.x + Math.cos(v.angle) * map.tileSize * 0.8;
     const lookY = v.y + Math.sin(v.angle) * map.tileSize * 0.8;
     if (

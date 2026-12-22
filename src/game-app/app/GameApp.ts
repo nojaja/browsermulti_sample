@@ -39,6 +39,7 @@ import { setShadowSun } from '../../map/SunShadow';
 import type { TrafficSignalLights } from '../../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../map/V3SceneBuilder';
+import { resolveChunkStreamRadii } from './chunkStreamRadii';
 import { V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../../map/WorldLightShader';
 import { configureGameToneMapping, setupDaylightScene } from '../../shared/DaylightScene';
@@ -1955,9 +1956,9 @@ export class GameApp {
 
     const hud = document.createElement('div');
     hud.className = 'hud-layer';
-    const fsLabel = isFullscreenActive() ? '✕ 全画面解除' : '⛶ 全画面';
+    // 全画面ボタンの文言は配置後の updateFullscreenButtons() が現在の状態から書き込む
     const fsBtnHtml = shouldShowFullscreenControl(detectTouchDevice())
-      ? `<button id="hud-fullscreen" data-fullscreen-toggle class="hud-pause-btn hud-fullscreen-btn">${fsLabel}</button>`
+      ? '<button id="hud-fullscreen" data-fullscreen-toggle class="hud-pause-btn hud-fullscreen-btn"></button>'
       : '';
     hud.innerHTML = `
       <div class="hud-top-left">
@@ -2296,8 +2297,8 @@ export class GameApp {
     const panY = (lastSampledInput?.moveY ?? 0) * panScale;
     this.updateViewCamera(local, veh, rawDt, panX, panY);
 
-    this.cameraCtrl.camera.updateMatrixWorld(true);
-    this.cameraCtrl.camera.matrixWorldInverse.copy(this.cameraCtrl.camera.matrixWorld).invert();
+    // Camera.updateMatrixWorld は matrixWorldInverse も更新する（自動更新のため強制フラグは不要）
+    this.cameraCtrl.camera.updateMatrixWorld();
 
     const head = this.seeThroughHeadTmp.set(local.x, local.z + 0.8, local.y);
     const { screenU, screenV, fragZ } = computePlayerScreenState(this.cameraCtrl.camera, head);
@@ -2429,8 +2430,7 @@ export class GameApp {
     const scope = getV4MapOpfsScope(world.map.id);
     if (await hasOpfsMap(world.map.id, scope)) {
       const streamer = new V4ChunkSceneStreamer(targetGroup, world.map.id, scope, {
-        loadRadiusMeters: 520,
-        unloadRadiusMeters: 800,
+        ...resolveChunkStreamRadii(detectTouchDevice()),
         sceneOptions,
         /**
          * 動的ロードされたチャンクへワールドライトと See-Through シェーダを適用する
@@ -3091,10 +3091,7 @@ export class GameApp {
    * 実装理由: 画面遷移や試合終了時にリソースリークや残留UIを防ぐため。
    */
   private stopGameLoop(): void {
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
+    // 予約済みフレームの取り消しは cleanupFpsOverlay が行う
     this.cleanupFpsOverlay();
     if (this.renderer && typeof this.renderer.dispose === 'function') {
       this.disposeThreeScene();

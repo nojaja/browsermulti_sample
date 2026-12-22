@@ -246,7 +246,7 @@ function buildCellQuadGeometry(cells: DualWaterCellDescriptor[], offset: number)
  * @param cells セル記述子
  * @returns 擁壁記述子
  */
-function collectShoreWalls(cells: DualWaterCellDescriptor[]): RetainingWallDescriptor[] {
+export function collectShoreWalls(cells: DualWaterCellDescriptor[]): RetainingWallDescriptor[] {
   const walls: RetainingWallDescriptor[] = [];
   for (const c of cells) {
     if (c.mode !== 'plaza_wall' || c.mask === 15) continue;

@@ -313,6 +313,9 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
       if (simCalls > 10) throw new Error('infinite simulation loop');
       return origStep(dt, tick);
     });
+    // ループ開始時刻を 1000ms に固定する（プロセス起動直後は performance.now() が 1000 未満になり、
+    // 1 フレーム目に経過時間が生じてシミュレーションが走ってしまうため）
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
     app.startGameLoop();
     const fpsUpdate = vi.fn();
     const fpsDispose = vi.fn();

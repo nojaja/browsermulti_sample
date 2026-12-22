@@ -86,7 +86,8 @@ class GeometryBufferBuilder {
   markWall(style: FacadeStyle, width: number, bottom: number): void {
     const bays = Math.max(1, Math.round(width / style.pitch));
     const offset = (this.pos.length / 3 - 6) * 4;
-    while (this.facade.length < offset) this.facade.push(0);
+    // 前の壁より後に積んだ頂点（天端・看板）の分をゼロで埋める（回数を数える for にして終わらないループにしない）
+    for (let i = this.facade.length; i < offset; i++) this.facade.push(0);
     const { kind, tint } = style;
     // 上位 8 ビットは駅のみ基準面からの高さを 0.5 m 単位で保持し、上層でコンコースの再出現を防ぐ。
     const level =
@@ -1145,7 +1146,9 @@ export function selectGrassInstancesForBudget(clumps: GrassClumpPlacement[], max
   const step = n / maxCount;
   const scaleFix = Math.min(GRASS_THINNING_MAX_SCALE, Math.sqrt(step));
   const out: GrassClumpPlacement[] = [];
-  for (let i = 0; i < maxCount; i++) {
+  // ここに来るのは n > maxCount のときだけなので回数は maxCount と同じ。上限 Infinity でも必ず n 回で止まる
+  const count = Math.min(n, maxCount);
+  for (let i = 0; i < count; i++) {
     const c = clumps[Math.floor(i * step)];
     out.push({ ...c, scale: c.scale * scaleFix });
   }

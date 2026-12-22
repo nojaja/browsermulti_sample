@@ -1,12 +1,7 @@
 import type * as THREE from 'three';
 import { assembleMapProjectFromV4, type V4MapChunkData, type V4MapMeta } from '../domain/map/v4ChunkArchive';
 import { CHUNK_METERS } from '../domain/schema/mapSchema';
-import {
-  loadV4ChunkFromOpfs,
-  loadV4ChunksInRangeFromOpfs,
-  loadV4MetaFromOpfs,
-  type OpfsMapScope,
-} from './opfsMapStorage';
+import { loadV4ChunkFromOpfs, loadV4MetaFromOpfs, type OpfsMapScope } from './opfsMapStorage';
 import {
   appendV3SceneChunks,
   CHUNK_CULL_RADIUS_METERS,
@@ -28,6 +23,33 @@ export interface V4ChunkStreamerOptions {
   sceneOptions?: PopulateV3SceneOptions;
   /** 新規チャンク追加時にシェーダやライト等を適用するフック */
   onChunksAdded?: (added: V3ChunkRenderEntry[]) => void;
+}
+
+/**
+ * 読み込み範囲のチャンク座標を返す（チャンク中心から注目点までのチェビシェフ距離が半径以内。表示判定と同じ物差し）
+ * 初期ロードと移動時の追加ロードを同じ範囲にし、初期ロードだけが範囲の正方形にかかるチャンクまで読まないようにする。
+ * @param spec マップのチャンク数
+ * @param spec.chunksX X 方向のチャンク数
+ * @param spec.chunksY Y 方向のチャンク数
+ * @param x 注目 X (m)
+ * @param y 注目 Y (m)
+ * @param radius 読み込み半径 (m)
+ * @returns チャンク座標の配列
+ */
+export function listChunksInLoadRange(
+  spec: { chunksX: number; chunksY: number },
+  x: number,
+  y: number,
+  radius: number,
+): Array<{ cx: number; cy: number }> {
+  const out: Array<{ cx: number; cy: number }> = [];
+  for (let cy = 0; cy < spec.chunksY; cy++) {
+    if (Math.abs((cy + 0.5) * CHUNK_METERS - y) > radius) continue;
+    for (let cx = 0; cx < spec.chunksX; cx++) {
+      if (Math.abs((cx + 0.5) * CHUNK_METERS - x) <= radius) out.push({ cx, cy });
+    }
+  }
+  return out;
 }
 
 /**
@@ -78,17 +100,14 @@ export class V4ChunkSceneStreamer {
    * @param centerY 初期注目 Y 座標 (m)
    */
   async initAt(centerX: number, centerY: number): Promise<void> {
-    const result = await loadV4ChunksInRangeFromOpfs(this.mapId, centerX, centerY, this.loadRadiusMeters, this.scope);
-    if (!result || this.disposed) return;
-    this.meta = result.meta;
-    const filterKeys = new Set<string>();
-    for (const chunk of result.chunks) {
-      const key = `${chunk.cx},${chunk.cy}`;
-      this.loadedChunkData.set(key, chunk);
-      this.attemptedKeys.add(key);
-      filterKeys.add(key);
-    }
-    const partialProject = assembleMapProjectFromV4(this.meta, result.chunks);
+    this.meta = await loadV4MetaFromOpfs(this.mapId, this.scope);
+    if (!this.meta || this.disposed) return;
+    const filterKeys = await this.fetchChunksFromOpfs(
+      listChunksInLoadRange(this.meta.spec, centerX, centerY, this.loadRadiusMeters),
+    );
+    if (this.disposed) return;
+    for (const key of filterKeys) this.attemptedKeys.add(key);
+    const partialProject = assembleMapProjectFromV4(this.meta, Array.from(this.loadedChunkData.values()));
     await populateV3SceneGroup(this.worldGroup, partialProject, {
       ...this.sceneOptions,
       chunkKeysFilter: filterKeys,
@@ -193,38 +212,21 @@ export class V4ChunkSceneStreamer {
     mountedKeys: Set<string>,
   ): Array<{ cx: number; cy: number }> {
     if (!this.meta) return [];
-    const minCx = Math.max(0, Math.floor((camX - this.loadRadiusMeters) / CHUNK_METERS));
-    const maxCx = Math.min(this.meta.spec.chunksX - 1, Math.floor((camX + this.loadRadiusMeters) / CHUNK_METERS));
-    const minCy = Math.max(0, Math.floor((camY - this.loadRadiusMeters) / CHUNK_METERS));
-    const maxCy = Math.min(this.meta.spec.chunksY - 1, Math.floor((camY + this.loadRadiusMeters) / CHUNK_METERS));
-
-    const missing: Array<{ cx: number; cy: number }> = [];
-    for (let cy = minCy; cy <= maxCy; cy++) {
-      for (let cx = minCx; cx <= maxCx; cx++) {
-        if (this.shouldQueueChunkLoad(cx, cy, camX, camY, mountedKeys)) {
-          missing.push({ cx, cy });
-          this.loadingKeys.add(`${cx},${cy}`);
-        }
-      }
-    }
+    const missing = listChunksInLoadRange(this.meta.spec, camX, camY, this.loadRadiusMeters).filter(({ cx, cy }) =>
+      this.shouldQueueChunkLoad(`${cx},${cy}`, mountedKeys),
+    );
+    for (const { cx, cy } of missing) this.loadingKeys.add(`${cx},${cy}`);
     return missing;
   }
 
   /**
-   * 指定チャンクを新規ロード対象とすべきか判定する
-   * @param cx チャンク X
-   * @param cy チャンク Y
-   * @param camX カメラ X (m)
-   * @param camY カメラ Y (m)
+   * 範囲内のチャンクを新規ロード対象とすべきか判定する（マウント済み・試行済み・ロード中は除く）
+   * @param key チャンクキー (`"cx,cy"`)
    * @param mountedKeys マウント済みキー集合
    * @returns ロード対象なら true
    */
-  private shouldQueueChunkLoad(cx: number, cy: number, camX: number, camY: number, mountedKeys: Set<string>): boolean {
-    const key = `${cx},${cy}`;
-    if (mountedKeys.has(key) || this.attemptedKeys.has(key) || this.loadingKeys.has(key)) return false;
-    const centerX = (cx + 0.5) * CHUNK_METERS;
-    const centerY = (cy + 0.5) * CHUNK_METERS;
-    return Math.max(Math.abs(centerX - camX), Math.abs(centerY - camY)) <= this.loadRadiusMeters;
+  private shouldQueueChunkLoad(key: string, mountedKeys: Set<string>): boolean {
+    return !mountedKeys.has(key) && !this.attemptedKeys.has(key) && !this.loadingKeys.has(key);
   }
 
   /**

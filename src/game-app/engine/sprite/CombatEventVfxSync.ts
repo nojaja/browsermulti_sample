@@ -107,21 +107,14 @@ export class CombatEventVfxSync {
   /**
    * 弾丸描画スタイル解決
    * @param weaponId 武器ID
-   * @param explosionRadius 爆発半径
    * @returns 描画色と球体半径
-   * @remarks 武器種別と爆発有無に応じた弾丸メッシュの色・サイズを返す。
+   * @remarks 球で描くのは電撃弾と爆発弾だけ（火炎・トレーサー弾は呼び出し前に振り分け済み）。電撃弾は青い小球、それ以外は橙の大球。
    */
-  private resolveProjectileStyle(weaponId: string, explosionRadius: number): { color: number; radius: number } {
+  private resolveProjectileStyle(weaponId: string): { color: number; radius: number } {
     if (weaponId === 'electro_gun') {
       return { color: 0x38bdf8, radius: 0.16 };
     }
-    if (explosionRadius > 0) {
-      return { color: 0xf97316, radius: 0.35 };
-    }
-    if (weaponId === 'flamethrower') {
-      return { color: 0xf97316, radius: 0.24 };
-    }
-    return { color: 0xfef08a, radius: 0.16 };
+    return { color: 0xf97316, radius: 0.35 };
   }
 
   /**
@@ -133,7 +126,7 @@ export class CombatEventVfxSync {
    * @param hasCam カメラ対象が存在するか
    * @remarks 飛翔中の全弾丸を現在の座標・高度で再配置し、ロケット弾は専用VFXシステムへ同期する。
    */
-  syncProjectiles(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
+  syncProjectiles(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
     const rocketSamples = this.rocketSamplesBuf;
     const molotovSamples = this.molotovSamplesBuf;
     const tracerSamples = this.tracerSamplesBuf;
@@ -196,7 +189,7 @@ export class CombatEventVfxSync {
       return sphereIdx;
     }
     if (sphereIdx >= 256) return sphereIdx;
-    const { color, radius } = this.resolveProjectileStyle(prj.weaponId, prj.explosionRadius);
+    const { color, radius } = this.resolveProjectileStyle(prj.weaponId);
     this.tmpMatrix4.makeScale(radius, radius, radius);
     this.tmpMatrix4.setPosition(prj.x, prjZ, prj.y);
     this.projectileSphereInstanced.setMatrixAt(sphereIdx, this.tmpMatrix4);
@@ -213,7 +206,7 @@ export class CombatEventVfxSync {
    * @param hasCam カメラ対象が存在するか
    * @remarks 設置されたオイル溜まりや地雷を InstancedMesh により最大2ドローコール・範囲外カリング付きで同期する。
    */
-  syncHazards(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
+  syncHazards(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     let oilCount = 0;
     let mineCount = 0;
     for (const h of world.hazards) {
@@ -250,7 +243,7 @@ export class CombatEventVfxSync {
    * @param hasCam カメラ対象が存在するか
    * @remarks フレーム内に発生した各種戦闘VFX・デカール・動的ライトを発行する。
    */
-  syncCombatEvents(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
+  syncCombatEvents(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
     this.syncExplosionEvents(world, camX, camY, hasCam);
     this.syncShotMuzzleEvents(world, camX, camY, hasCam);
     this.syncBloodAndEnvEvents(world, dt, camX, camY, hasCam);
@@ -264,7 +257,7 @@ export class CombatEventVfxSync {
    * @param hasCam カメラ対象が存在するか
    * @remarks 爆発発生時の焦げ跡デカール・爆風VFX・瞬間ポイントライトを発行する。
    */
-  private syncExplosionEvents(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
+  private syncExplosionEvents(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     for (const exp of world.recentExplosions) {
       if (isOutOfRenderRange(exp.x, exp.y, camX, camY, hasCam)) continue;
       const groundZ = world.getGroundElevationAt(exp.x, exp.y);
@@ -392,7 +385,7 @@ export class CombatEventVfxSync {
    * @param hasCam カメラ対象が存在するか
    * @remarks 素手以外の発砲イベントに対してプロシージャルマズルフラッシュと瞬間ライトを生成する。
    */
-  private syncShotMuzzleEvents(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
+  private syncShotMuzzleEvents(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     for (const shot of world.recentShots) {
       if (isOutOfRenderRange(shot.x, shot.y, camX, camY, hasCam)) continue;
       this.emitSingleShotVfx(world, shot);
@@ -494,7 +487,7 @@ export class CombatEventVfxSync {
    * @param hasCam カメラ対象が存在するか
    * @remarks 射撃タイマーが残存するプレイヤーの銃口から毎フレーム高密度な炎パーティクルを放射する。
    */
-  syncFlamethrowerStream(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
+  syncFlamethrowerStream(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
     for (const [playerId, remaining] of this.flamethrowerEmitTimers.entries()) {
       const nextRemaining = remaining - dt;
       const shooter = world.players.get(playerId);
@@ -550,7 +543,7 @@ export class CombatEventVfxSync {
    * @param hasCam カメラ対象が存在するか
    * @remarks 出血・血溜まり・放水・延焼炎・電撃アーク・壁面火花を各VFXシステムへ発行する。
    */
-  private syncBloodAndEnvEvents(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
+  private syncBloodAndEnvEvents(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
     this.emitBloodAndWaterEvents(world, camX, camY, hasCam);
     this.syncFireZoneVfx(world, dt, camX, camY, hasCam);
     this.lightningRenderer.sync(world.activeLightningArcs, dt);
@@ -608,7 +601,7 @@ export class CombatEventVfxSync {
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
    */
-  private syncFireZoneVfx(world: WorldState, dt: number, camX = 0, camY = 0, hasCam = false): void {
+  private syncFireZoneVfx(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
     const molotovZones = this.molotovZonesBuf;
     molotovZones.length = 0;
     let poolIdx = 0;

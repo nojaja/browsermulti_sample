@@ -137,6 +137,34 @@ describe('BuildingBucketGrid', () => {
     expect(BuildingBucketGrid.build([]).get(0, 0)).toBeUndefined();
   });
 
+  it('矩形検索は重なる空でないバケットを by → bx の順に集め、出力先を詰め直す', () => {
+    const a = box(-5, 5, 0, 10);
+    const b = box(1, 30, 1, 2);
+    const c = box(0, 1, 25, 26);
+    const grid = BuildingBucketGrid.build([a, b, c]);
+    const out: BuildingCollisionBox[][] = [[a], [b], [c], [a]];
+    expect(grid.listsInRect(-1, 21, 0, 21, out)).toBe(out);
+    expect(out).toEqual([[a], [a, b], [b], [c]]);
+    expect(grid.listsInRect(0, 0, 0, 0, out)).toEqual([[a, b]]);
+    expect(grid.listsInRect(40, 60, 0, 30, out)).toEqual([]);
+    expect(grid.listsInRect(-100, -50, -100, 100, out)).toEqual([]);
+  });
+
+  it('矩形検索は格子の外へはみ出た範囲・無限大・NaN でも格子の中だけを調べて終わる', () => {
+    const a = box(-5, 5, 0, 10);
+    const b = box(1, 30, 1, 2);
+    const grid = BuildingBucketGrid.build([a, b]);
+    const out: BuildingCollisionBox[][] = [];
+    const inf = Number.POSITIVE_INFINITY;
+    expect(grid.listsInRect(-inf, inf, -inf, inf, out)).toEqual([[a], [a, b], [b]]);
+    expect(grid.listsInRect(inf, inf, 0, 1, out)).toEqual([]);
+    expect(grid.listsInRect(-inf, -inf, 0, 1, out)).toEqual([]);
+    expect(grid.listsInRect(0, 1, inf, inf, out)).toEqual([]);
+    expect(grid.listsInRect(Number.NaN, Number.NaN, 0, 1, out)).toEqual([]);
+    expect(grid.listsInRect(0, 1, Number.NaN, Number.NaN, out)).toEqual([]);
+    expect(BuildingBucketGrid.build([]).listsInRect(-inf, inf, -inf, inf, out)).toEqual([]);
+  });
+
   it('検索側のバケット座標は BOX_BUCKET_METERS 刻みの切り捨て', () => {
     expect(toBucketCoord(0)).toBe(0);
     expect(toBucketCoord(BOX_BUCKET_METERS - 0.001)).toBe(0);

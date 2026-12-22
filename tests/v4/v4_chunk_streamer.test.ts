@@ -118,6 +118,24 @@ describe('V4ChunkSceneStreamer (OPFS 規定範囲ロード & 動的アンロー�
     expect(readSpy.mock.calls).toHaveLength(callsBefore);
   });
 
+  it('初期ロードも移動時と同じく、チャンク中心が読み込み半径に入るチャンクだけを OPFS から読む', async () => {
+    const project = createLargeProject(6, 6);
+    await extractTarGzToOpfs('stream_test', packV4MapTarGz(project), 'cache');
+    const readSpy = vi.spyOn(memFs, 'readFile');
+    const streamer = new V4ChunkSceneStreamer(new THREE.Group(), 'stream_test', 'cache', {
+      loadRadiusMeters: 150,
+      unloadRadiusMeters: 500,
+    });
+    // 中心 (100,100)。チャンク(1,0) の中心 (300,100) は 200m 先なので、範囲の正方形にかかっても読まない
+    await streamer.initAt(100, 100);
+    expect(streamer.getLoadedChunkKeys()).toEqual(['0,0']);
+    const chunkReads = readSpy.mock.calls.filter((c) => c[0].includes('chunks/'));
+    expect(chunkReads.map((c) => c[0])).toEqual(['maps_cache/stream_test/chunks/0_0.json']);
+    streamer.update(100, 100, 0.1);
+    await streamer.waitForPendingLoads();
+    expect(readSpy.mock.calls.filter((c) => c[0].includes('chunks/'))).toHaveLength(1);
+  });
+
   it('V3ChunkRenderEntry が生成されない空チャンクがあっても再ロードを無限に繰り返さないこと', async () => {
     const project = createLargeProject(4, 4);
     project.terrainCells = []; // 地形なし・エッジなし -> チャンクエントリが作られないケース

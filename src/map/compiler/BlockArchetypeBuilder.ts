@@ -152,7 +152,8 @@ const ARCHETYPE_FILLERS: Record<BlockArchetype, ArchetypeTileFiller> = {
       ctx.heights[ctx.i] = 0;
       return;
     }
-    const isWarehouse = ctx.lx >= 1 && ctx.lx <= ctx.w - 2 && ctx.ly >= 1 && ctx.ly <= ctx.h - 3 && ctx.lx % 3 !== 0;
+    // 左端の列（lx = 0）は 3 の倍数の通路列に含まれるため、左側の範囲判定は持たない
+    const isWarehouse = ctx.lx <= ctx.w - 2 && ctx.ly >= 1 && ctx.ly <= ctx.h - 3 && ctx.lx % 3 !== 0;
     setBlockBuildingOrSidewalk(ctx, isWarehouse, 2);
   },
   /**
@@ -300,22 +301,15 @@ function shrinkBlockRect(
  *
  * 候補の街区アーキタイプが直前や過去の街区と連続しすぎていないか判定する。
  * 同じ見た目の街区が連続して景観が単調になるのを防ぐため。
+ * 同じ行に先行する街区があれば、その行の直前の街区は直近の街区（blocks の末尾）と同じものになる。
  * @param archetype 判定対象のアーキタイプ
- * @param prevArch 直前セルのアーキタイプ
- * @param sameRun 現在の連続数
+ * @param rowHasBlock 同じ行に既に街区があるか
  * @param blocks これまでに生成された街区配列
- * @returns 連続制限に抵触する場合は true
+ * @returns 同じ行の直前と同じ、または直近 2 街区と同じなら true
  */
-function hasArchetypeRepeat(
-  archetype: BlockArchetype,
-  prevArch: BlockArchetype | null,
-  sameRun: number,
-  blocks: MapBlockInfo[],
-): boolean {
-  if (archetype === prevArch && sameRun >= 1) return true;
-  const lastBlockArch = blocks.length > 0 ? blocks[blocks.length - 1].archetype : null;
-  const last2BlockArch = blocks.length > 1 ? blocks[blocks.length - 2].archetype : null;
-  return archetype === lastBlockArch && archetype === last2BlockArch;
+function hasArchetypeRepeat(archetype: BlockArchetype, rowHasBlock: boolean, blocks: MapBlockInfo[]): boolean {
+  if (archetype !== blocks[blocks.length - 1]?.archetype) return false;
+  return rowHasBlock || archetype === blocks[blocks.length - 2]?.archetype;
 }
 
 /**
@@ -327,37 +321,26 @@ function hasArchetypeRepeat(
  * @param overrideArch 手動オーバーライド指定
  * @param c セル列インデックス
  * @param r セル行インデックス
- * @param prevArch 直前セルのアーキタイプ
- * @param sameRun 現在の連続数
+ * @param rowHasBlock 同じ行に既に街区があるか
  * @param prevRow 前行同列セルのアーキタイプ
  * @param blocks 生成済み街区配列
  * @returns 選択されたアーキタイプ
+ * @remarks 推奨候補は 3 種類で、代替から除くのは前行同列と直近の街区の 2 種類までなので、代替は必ず見つかる。
  */
 function pickBlockArchetype(
   candidates: BlockArchetype[],
   overrideArch: BlockArchetype | undefined,
   c: number,
   r: number,
-  prevArch: BlockArchetype | null,
-  sameRun: number,
+  rowHasBlock: boolean,
   prevRow: BlockArchetype | undefined,
   blocks: MapBlockInfo[],
 ): BlockArchetype {
   if (overrideArch) return overrideArch;
   const archetype = candidates[(c + r) % candidates.length];
-  if (!hasArchetypeRepeat(archetype, prevArch, sameRun, blocks)) return archetype;
-
-  const lastBlockArch = blocks.length > 0 ? blocks[blocks.length - 1].archetype : null;
-  /**
-   * 代替アーキタイプ適格判定
-   *
-   * 候補が直前・前行・直近ブロックのいずれとも重複しないかを判定する。
-   * 単調な連続配置を回避する代替候補を簡潔に検索するため。
-   * @param cand 候補アーキタイプ
-   * @returns 重複しない場合は true
-   */
-  const isValidAlt = (cand: BlockArchetype) => cand !== prevArch && cand !== prevRow && cand !== lastBlockArch;
-  return candidates.find(isValidAlt) ?? candidates.find((cand) => cand !== lastBlockArch) ?? candidates[0];
+  if (!hasArchetypeRepeat(archetype, rowHasBlock, blocks)) return archetype;
+  // 繰り返しと判定された候補は直近の街区と同じ形状なので、それと前行同列の形状を避ける
+  return candidates.find((cand) => cand !== prevRow && cand !== archetype) ?? archetype;
 }
 
 /**
@@ -376,8 +359,7 @@ function pickBlockArchetype(
  * @param blockOverrides 街区オーバーライド設定
  * @param specSeed マップ基準シード
  * @param resolvedMapId 解決済みマップ ID
- * @param prevArch 直前セルのアーキタイプ
- * @param sameRun 現在の連続数
+ * @param rowHasBlock 同じ行に既に街区があるか
  * @param prevRow 前行同列セルのアーキタイプ
  * @param blocks 生成済み街区配列
  * @returns 生成された街区メタ情報
@@ -390,8 +372,7 @@ function buildCityBlockFromCell(
   blockOverrides: BlockOverrides,
   specSeed: number,
   resolvedMapId: MapId,
-  prevArch: BlockArchetype | null,
-  sameRun: number,
+  rowHasBlock: boolean,
   prevRow: BlockArchetype | undefined,
   blocks: MapBlockInfo[],
 ): MapBlockInfo {
@@ -401,7 +382,7 @@ function buildCityBlockFromCell(
   const blockId = `blk_${resolvedMapId}_${c}_${r}`;
   const override = blockOverrides.blocks[blockId];
   const candidates = BIOME_PREFERRED_ARCHETYPES[override?.biome ?? biome];
-  const archetype = pickBlockArchetype(candidates, override?.archetype, c, r, prevArch, sameRun, prevRow, blocks);
+  const archetype = pickBlockArchetype(candidates, override?.archetype, c, r, rowHasBlock, prevRow, blocks);
   const blockInfo: MapBlockInfo = {
     id: blockId,
     biome: override?.biome ?? biome,
@@ -452,8 +433,7 @@ export function compileCityBlocks(
   const prevRowArch: BlockArchetype[] = [];
 
   for (let r = 0; r < uniqueYs.length - 1; r++) {
-    let prevArch: BlockArchetype | null = null;
-    let sameRun = 0;
+    let rowHasBlock = false;
 
     for (let c = 0; c < uniqueXs.length - 1; c++) {
       const rect = shrinkBlockRect(
@@ -473,14 +453,12 @@ export function compileCityBlocks(
         blockOverrides,
         specSeed,
         resolvedMapId,
-        prevArch,
-        sameRun,
+        rowHasBlock,
         prevRowArch[c],
         blocks,
       );
       blocks.push(blockInfo);
-      sameRun = blockInfo.archetype === prevArch ? sameRun + 1 : 1;
-      prevArch = blockInfo.archetype;
+      rowHasBlock = true;
       prevRowArch[c] = blockInfo.archetype;
     }
   }

@@ -176,3 +176,29 @@ describe('焦げ跡・血痕デカールも接地面の上に描く (高さ 0.04
     expect(pos.y).toBeGreaterThan(renderedSurfaceAt(p.x, p.y));
   });
 });
+
+describe('道路ギャップ擁壁の近傍検索', () => {
+  it('矩形に掛かる擁壁を返し、無限大・NaN の座標では何も返さずに終わる', () => {
+    const wall = { x0: 0, y0: 0, x1: 30, y1: 0, zBottom: 0, zTop: 3, batterX: 0, batterY: 0 };
+    const flat = {
+      /**
+       * 平坦地形スタブの高さ関数
+       * @returns 常に 0
+       */
+      meshHeightAt: () => 0,
+    };
+    const index = buildWalkSurfaceIndex([], flat, [], [], undefined, [wall]);
+    expect(index.getRetainingWallsNear?.(5, 6, -1, 1)).toEqual([wall]);
+    expect(index.getRetainingWallsNear?.(500, 501, 500, 501)).toEqual([]);
+    const inf = Number.POSITIVE_INFINITY;
+    for (const [x, y] of [
+      [inf, 0],
+      [-inf, 0],
+      [0, inf],
+      [0, -inf],
+      [Number.NaN, 0],
+    ]) {
+      expect(index.getRetainingWallsNear?.(x - 2, x + 2, y - 2, y + 2)).toEqual([]);
+    }
+  });
+});

@@ -4,6 +4,8 @@
  * Web Audio API プロシージャル合成エンジン。
  */
 
+import { JRE_IKST_010_01_MML, type MmlNoteEvent, type ParsedDepartureMml, parseDepartureMml } from './DepartureMml';
+
 /** exponentialRampToValueAtTime に渡す最小ゲイン下限値 */
 const SAFE_MIN_GAIN = 0.0001;
 
@@ -32,14 +34,6 @@ export const ATOS_CHIME_NOTES: readonly AtosNoteSpec[] = [
   { index: 6, baseFreqHz: 1661.22, offsetSec: 0.9, velocity: 1.0, sustainWeight: 1.18, isStaccato: false },
 ];
 
-/** JRE-IKST-010-01 の 1 音イベント */
-export interface MmlNoteEvent {
-  readonly trackIndex: number;
-  readonly startStep: number;
-  durationSteps: number;
-  readonly midi: number;
-}
-
 type JreTrackRole = 'piano' | 'fm_tine' | 'modal_bell' | 'velvet_pad' | 'bass_piano' | 'accomp_ep';
 
 interface JreTrackConfig {
@@ -47,16 +41,6 @@ interface JreTrackConfig {
   readonly pan: number;
   readonly gain: number;
 }
-
-/** JRE-IKST-010-01 デフォルト 6 トラック MML */
-export const JRE_IKST_010_01_MML = [
-  't112o4l16>>d8<ga+4&a+r>d<ga+>fd<a+g>c8<fg+4&g+r>c<fg+>d+c<g+f>d<gb>de4f<g+>cfg+4g4',
-  'o4l16>>d8<ga+4&a+<d+8>ga+>fd<a+g>c8<fg+4&g+<c+8>fg+>d+c<g+f>d<gb>de4f<g+>cfg+4g4',
-  'o4l16>>d8<ga+4&a+r>d<ga+>fd<a+g>c8<fg+4&g+r>c<fg+>d+c<g+f>d<gb>de4f<g+>cfg+4g4',
-  'o4l16>>d8<ga+4&a+r>d<ga+>fd<a+g>c8<fg+4&g+r>c<fg+>d+c<g+f>d<gb>de4frcfg+4e4',
-  'o4l8d+>d<a+>d<d+>d<a+>d<c+>c<g+>c<c+>c<g+>c<cbgbc+g+>c<g+>>e4',
-  'o4l8d+>d<a+>dr16>d16<d<a+>d<c+>c<g+>cr16>c16<c<g+>c<cbgbc+g+>c<g+>>d4',
-].join('\n');
 
 const JRE_TRACK_CONFIGS: readonly JreTrackConfig[] = [
   { role: 'piano', pan: -0.12, gain: 0.42 },
@@ -66,8 +50,6 @@ const JRE_TRACK_CONFIGS: readonly JreTrackConfig[] = [
   { role: 'bass_piano', pan: -0.08, gain: 0.38 },
   { role: 'accomp_ep', pan: 0.1, gain: 0.3 },
 ];
-
-const SEMITONE_MAP: Readonly<Record<string, number>> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
 /**
  * 距離に応じた電車チャイム／発車メロディのゲインを算出する（可聴距離以上は 0）。
@@ -104,17 +86,17 @@ function createMulberry32(seed: number): () => number {
 function createTanhCurve(drive: number): Float32Array<ArrayBuffer> {
   const n = 1024;
   const curve = new Float32Array(new ArrayBuffer(n * 4));
-  const eff = Math.max(0.05, drive);
-  const norm = Math.tanh(eff);
+  const norm = Math.tanh(drive);
   for (let i = 0; i < n; i++) {
     const x = (i * 2) / (n - 1) - 1;
-    curve[i] = Math.tanh(eff * x) / norm;
+    curve[i] = Math.tanh(drive * x) / norm;
   }
   return curve;
 }
 
 /**
  * 残響 IR の 1 チャンネル分へ初期反射タップと拡散減衰テールを書き込む。
+ * 初期反射の最遅タップは 0.068 秒なので、IR は 0.068 秒より長いこと（呼び出し元の残響時間は 1 秒以上）。
  * @param data 出力先チャンネル配列
  * @param rate サンプルレート [Hz]
  * @param decayRate 減衰率
@@ -136,7 +118,7 @@ function fillStationIrChannel(
   ];
   for (const tap of taps) {
     const idx = Math.floor(tap.sec * rate);
-    if (idx < data.length) data[idx] += tap.gain * (ch === 0 ? 1 - tap.pan * 0.4 : 1 + tap.pan * 0.4);
+    data[idx] += tap.gain * (ch === 0 ? 1 - tap.pan * 0.4 : 1 + tap.pan * 0.4);
   }
   let lpState = 0;
   for (let i = 0; i < data.length; i++) {
@@ -149,18 +131,18 @@ function fillStationIrChannel(
 }
 
 /**
- * 駅ホーム残響のプロシージャルステレオインパルス応答 (IR) を生成する。
+ * 駅ホーム残響のプロシージャルステレオインパルス応答 (IR) を生成する。IR の長さは残響時間と同じ。
  * @param ctx AudioContext
- * @param rt60Sec 残響時間 [s]
+ * @param rt60Sec 残響時間 [s]（正の値）
  * @param seed PRNG シード
  * @returns 生成した AudioBuffer
  */
 function generateStationIR(ctx: BaseAudioContext, rt60Sec: number, seed: number): AudioBuffer {
   const rate = ctx.sampleRate;
-  const length = Math.max(1, Math.floor(rate * Math.min(2.6, Math.max(0.6, rt60Sec))));
+  const length = Math.floor(rate * rt60Sec);
   const buffer = ctx.createBuffer(2, length, rate);
   const rand = createMulberry32(seed);
-  const decayRate = Math.log(1000) / Math.max(0.4, rt60Sec);
+  const decayRate = Math.log(1000) / rt60Sec;
   fillStationIrChannel(buffer.getChannelData(0), rate, decayRate, 0, rand);
   fillStationIrChannel(buffer.getChannelData(1), rate, decayRate, 1, rand);
   return buffer;
@@ -174,7 +156,7 @@ function generateStationIR(ctx: BaseAudioContext, rt60Sec: number, seed: number)
  * @returns ホワイトノイズ AudioBuffer
  */
 function generateNoiseBuffer(ctx: BaseAudioContext, durationSec: number, seed: number): AudioBuffer {
-  const len = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+  const len = Math.floor(ctx.sampleRate * durationSec);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = buf.getChannelData(0);
   const rand = createMulberry32(seed);
@@ -191,179 +173,6 @@ function generateNoiseBuffer(ctx: BaseAudioContext, durationSec: number, seed: n
  */
 function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
-}
-
-/**
- * MML 文字列から数値を読み取る。
- * @param line 対象行
- * @param start 開始インデックス
- * @returns 読み取った数値と次のインデックス
- */
-function readMmlNumber(line: string, start: number): { value: number | null; next: number } {
-  let idx = start;
-  while (idx < line.length && line[idx] >= '0' && line[idx] <= '9') idx++;
-  if (idx === start) return { value: null, next: start };
-  return { value: Number.parseInt(line.slice(start, idx), 10), next: idx };
-}
-
-/**
- * 付点（`.`）による音長倍率を読み取る。
- * @param line 対象行
- * @param start 開始インデックス
- * @param baseSteps 基本ステップ数
- * @returns 付点反映後ステップ数と次のインデックス
- */
-function applyMmlDots(line: string, start: number, baseSteps: number): { steps: number; next: number } {
-  let idx = start;
-  let steps = baseSteps;
-  while (idx < line.length && line[idx] === '.') {
-    steps *= 1.5;
-    idx++;
-  }
-  return { steps, next: idx };
-}
-
-interface MmlCursor {
-  idx: number;
-  octave: number;
-  defaultLen: number;
-  step: number;
-  tiePending: boolean;
-  lastEvent: MmlNoteEvent | null;
-  bpm: number | null;
-  readonly events: MmlNoteEvent[];
-}
-
-/**
- * 臨時記号（+, #, -）を読み取って半音オフセットを返す。
- * @param line 対象行
- * @param start 開始インデックス
- * @returns 半音オフセットと次のインデックス
- */
-function readMmlAccidentals(line: string, start: number): { delta: number; next: number } {
-  let idx = start;
-  let delta = 0;
-  while (idx < line.length && (line[idx] === '+' || line[idx] === '#' || line[idx] === '-')) {
-    delta += line[idx] === '-' ? -1 : 1;
-    idx++;
-  }
-  return { delta, next: idx };
-}
-
-/**
- * 音符トークンを 1 件読み取りカーソルを更新する。
- * @param line 対象行
- * @param ch 音名文字
- * @param trackIndex トラック番号
- * @param st パース状態カーソル
- */
-function consumeMmlNote(line: string, ch: string, trackIndex: number, st: MmlCursor): void {
-  const acc = readMmlAccidentals(line, st.idx + 1);
-  const parsed = readMmlNumber(line, acc.next);
-  const dotted = applyMmlDots(line, parsed.next, 16 / (parsed.value ?? st.defaultLen));
-  st.idx = dotted.next;
-  const midi = st.octave * 12 + SEMITONE_MAP[ch] + acc.delta;
-  if (st.tiePending && st.lastEvent && st.lastEvent.midi === midi) {
-    st.lastEvent.durationSteps += dotted.steps;
-  } else {
-    const ev: MmlNoteEvent = { trackIndex, startStep: st.step, durationSteps: dotted.steps, midi };
-    st.events.push(ev);
-    st.lastEvent = ev;
-  }
-  st.step += dotted.steps;
-  st.tiePending = false;
-}
-
-/**
- * 数値引数付き MML 制御トークン（t/o/l）を適用する。
- * @param line 対象行
- * @param ch トークン文字
- * @param st パース状態カーソル
- * @returns 処理した場合は true
- */
-function applyNumericMmlControl(line: string, ch: string, st: MmlCursor): boolean {
-  if (ch !== 't' && ch !== 'o' && ch !== 'l') return false;
-  const parsed = readMmlNumber(line, st.idx + 1);
-  st.idx = parsed.next;
-  if (parsed.value === null) return true;
-  if (ch === 't' && parsed.value >= 40 && parsed.value <= 240) st.bpm = parsed.value;
-  else if (ch === 'o') st.octave = parsed.value;
-  else if (ch === 'l' && parsed.value > 0) st.defaultLen = parsed.value;
-  return true;
-}
-
-/**
- * MML の制御トークン（t/o/>/</l/&/r）を 1 件処理する。
- * @param line 対象行
- * @param ch トークン文字
- * @param st パース状態カーソル
- */
-function consumeMmlControl(line: string, ch: string, st: MmlCursor): void {
-  if (applyNumericMmlControl(line, ch, st)) return;
-  if (ch === 'r') {
-    const parsed = readMmlNumber(line, st.idx + 1);
-    const dotted = applyMmlDots(line, parsed.next, 16 / (parsed.value ?? st.defaultLen));
-    st.step += dotted.steps;
-    st.idx = dotted.next;
-    st.tiePending = false;
-    st.lastEvent = null;
-    return;
-  }
-  if (ch === '>') st.octave++;
-  else if (ch === '<') st.octave--;
-  else if (ch === '&') st.tiePending = true;
-  st.idx++;
-}
-
-/**
- * 単一トラックの MML 行をパースしてノートイベント配列へ変換する。
- * @param line MML 行
- * @param trackIndex トラック番号
- * @returns パースした BPM（指定がある場合）、ノートイベント、終了ステップ数
- */
-function parseMmlTrackLine(
-  line: string,
-  trackIndex: number,
-): { bpm: number | null; events: MmlNoteEvent[]; endStep: number } {
-  const st: MmlCursor = {
-    idx: 0,
-    octave: 4,
-    defaultLen: 4,
-    step: 0,
-    tiePending: false,
-    lastEvent: null,
-    bpm: null,
-    events: [],
-  };
-  while (st.idx < line.length) {
-    const ch = line[st.idx].toLowerCase();
-    if (SEMITONE_MAP[ch] !== undefined) consumeMmlNote(line, ch, trackIndex, st);
-    else consumeMmlControl(line, ch, st);
-  }
-  return { bpm: st.bpm, events: st.events, endStep: st.step };
-}
-
-/**
- * 複数行の MML テキストをパースして 16 分音符ステップ基準のイベント配列へ変換する。
- * @param mmlText 6 トラック MML 文字列
- * @returns BPM・全イベント配列・総ステップ数
- */
-export function parseDepartureMml(mmlText: string): { bpm: number; events: MmlNoteEvent[]; totalSteps: number } {
-  const lines = mmlText
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  let bpm = 112;
-  const events: MmlNoteEvent[] = [];
-  let maxSteps = 52;
-
-  for (const [trackIndex, line] of lines.slice(0, 6).entries()) {
-    const res = parseMmlTrackLine(line, trackIndex);
-    if (res.bpm !== null) bpm = res.bpm;
-    events.push(...res.events);
-    if (res.endStep > maxSteps) maxSteps = Math.ceil(res.endStep);
-  }
-  return { bpm, events, totalSteps: maxSteps };
 }
 
 /**
@@ -436,20 +245,22 @@ function createStationPaBus(
  */
 export class TrainChimeSynth {
   private readonly noiseBuf: AudioBuffer;
-  private readonly parsedDeparture: { bpm: number; events: MmlNoteEvent[]; totalSteps: number };
+  private readonly parsedDeparture: ParsedDepartureMml;
   private lastApproachAtMs = -Infinity;
   private lastDepartureAtMs = -Infinity;
 
   /**
    * @param ctx AudioContext
    * @param destination 出力先ノード
+   * @param departureMml 発車メロディの MML（最大 6 トラック。既定は JRE-IKST-010-01）
    */
   constructor(
     private readonly ctx: AudioContext,
     private readonly destination: AudioNode,
+    departureMml: string = JRE_IKST_010_01_MML,
   ) {
     this.noiseBuf = generateNoiseBuffer(ctx, 0.08, 918273);
-    this.parsedDeparture = parseDepartureMml(JRE_IKST_010_01_MML);
+    this.parsedDeparture = parseDepartureMml(departureMml);
   }
 
   /**
@@ -522,7 +333,6 @@ export class TrainChimeSynth {
     const startBase = this.ctx.currentTime + 0.02;
     for (const ev of this.parsedDeparture.events) {
       const track = JRE_TRACK_CONFIGS[ev.trackIndex];
-      if (!track) continue;
       this.scheduleDepartureNote(ev, track, ev.durationSteps * stepSec, startBase + ev.startStep * stepSec, paInput);
     }
     return true;
@@ -552,7 +362,7 @@ export class TrainChimeSynth {
       this.scheduleTone(freq, 'sine', cents, vel * 0.52, startTime, decayTotal, endTime, noteOut);
     }
     this.scheduleAtosFmLayer(freq, vel, startTime, decayTotal, endTime, noteOut);
-    this.scheduleAtosModalLayer(freq, vel, startTime, decayTotal, endTime, noteOut);
+    this.scheduleAtosModalLayer(freq, vel, startTime, decayTotal, noteOut);
     this.scheduleTransientNoise(Math.min(6500, 3800 + note.index * 480), 3.5, vel * 0.36, 0.016, startTime, noteOut);
   }
 
@@ -581,12 +391,9 @@ export class TrainChimeSynth {
     const mod1 = this.ctx.createOscillator();
     const mod1Gain = this.ctx.createGain();
     mod1.frequency.setValueAtTime(freq * 3.5, startTime);
-    const dev1 = Math.max(1.0, freq * 3.6 * 0.65);
+    const dev1 = freq * 3.6 * 0.65;
     mod1Gain.gain.setValueAtTime(dev1, startTime);
-    mod1Gain.gain.exponentialRampToValueAtTime(
-      Math.max(0.5, dev1 * 0.03),
-      startTime + Math.min(0.28, decayTotal * 0.4),
-    );
+    mod1Gain.gain.exponentialRampToValueAtTime(dev1 * 0.03, startTime + Math.min(0.28, decayTotal * 0.4));
     mod1.connect(mod1Gain).connect(carrier.frequency);
 
     carGain.gain.setValueAtTime(SAFE_MIN_GAIN, startTime);
@@ -605,8 +412,7 @@ export class TrainChimeSynth {
    * @param freq 基音周波数 [Hz]
    * @param vel 基準振幅
    * @param startTime 開始時刻 [s]
-   * @param decayTotal 減衰長 [s]
-   * @param endTime 停止時刻 [s]
+   * @param decayTotal 減衰長 [s]（各モードの減衰はこれより短く、音の停止時刻を越えない）
    * @param dest 出力先ノード
    */
   private scheduleAtosModalLayer(
@@ -614,7 +420,6 @@ export class TrainChimeSynth {
     vel: number,
     startTime: number,
     decayTotal: number,
-    endTime: number,
     dest: AudioNode,
   ): void {
     const modes = [
@@ -626,8 +431,8 @@ export class TrainChimeSynth {
       const mFreq = freq * m.ratio;
       if (mFreq > this.ctx.sampleRate * 0.44) continue;
       const modeTau = decayTotal / (1 + 1.35 * Math.log1p(mFreq / 500));
-      const modeEnd = Math.min(endTime, startTime + Math.max(0.06, modeTau * 1.4));
-      this.scheduleTone(mFreq, 'sine', 0, vel * 0.4 * m.amp, startTime, modeEnd - startTime, modeEnd + 0.02, dest);
+      const modeLen = Math.max(0.06, modeTau * 1.4);
+      this.scheduleTone(mFreq, 'sine', 0, vel * 0.4 * m.amp, startTime, modeLen, startTime + modeLen + 0.02, dest);
     }
   }
 
@@ -699,7 +504,7 @@ export class TrainChimeSynth {
       const n = idx + 1;
       const fn = n * freq * Math.sqrt(1 + 0.0004 * n * n);
       if (fn > 16000) continue;
-      const decay = Math.max(0.08, total / Math.pow(n, 0.65));
+      const decay = total / Math.pow(n, 0.65);
       this.scheduleTone(
         fn,
         n === 1 ? 'triangle' : 'sine',
@@ -784,7 +589,7 @@ export class TrainChimeSynth {
     if (detuneCents !== 0) osc.detune.setValueAtTime(detuneCents, startTime);
     g.gain.setValueAtTime(SAFE_MIN_GAIN, startTime);
     g.gain.linearRampToValueAtTime(amp, startTime + 0.003);
-    g.gain.exponentialRampToValueAtTime(SAFE_MIN_GAIN, startTime + Math.max(0.02, decaySec));
+    g.gain.exponentialRampToValueAtTime(SAFE_MIN_GAIN, startTime + decaySec);
     osc.connect(g).connect(dest);
     osc.start(startTime);
     osc.stop(stopTime);

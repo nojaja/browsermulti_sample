@@ -102,27 +102,34 @@ export class LightningRenderer {
    * @returns 電撃アークスロット
    */
   private ensureSlot(index: number): LightningArcSlot {
-    while (this.slots.length <= index) {
-      const posArr = new Float32Array(LIGHTNING_VERTS * 3);
-      const posAttr = new THREE.BufferAttribute(posArr, 3);
-      posAttr.setUsage(THREE.DynamicDrawUsage);
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', posAttr);
-
-      const cyanLine = new THREE.Line(geo, this.cyanMat);
-      cyanLine.renderOrder = RENDER_LAYERS.VFX.renderOrder;
-      cyanLine.frustumCulled = false;
-      cyanLine.visible = false;
-
-      const whiteLine = new THREE.Line(geo, this.whiteMat);
-      whiteLine.renderOrder = RENDER_LAYERS.VFX.renderOrder + 1;
-      whiteLine.frustumCulled = false;
-      whiteLine.visible = false;
-
-      this.group.add(cyanLine, whiteLine);
-      this.slots.push({ geo, posArr, posAttr, cyanLine, whiteLine });
-    }
+    // 不足数ぶんだけ回す（追加処理が欠けても回数が決まっているので無限ループにならない）
+    for (let i = this.slots.length; i <= index; i++) this.slots.push(this.createSlot());
     return this.slots[index];
+  }
+
+  /**
+   * 非表示の電撃アークスロット（シアン外周線＋白芯線で頂点バッファを共有）を作り、グループへ追加する
+   * @returns 作成したスロット
+   */
+  private createSlot(): LightningArcSlot {
+    const posArr = new Float32Array(LIGHTNING_VERTS * 3);
+    const posAttr = new THREE.BufferAttribute(posArr, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', posAttr);
+
+    const cyanLine = new THREE.Line(geo, this.cyanMat);
+    cyanLine.renderOrder = RENDER_LAYERS.VFX.renderOrder;
+    cyanLine.frustumCulled = false;
+    cyanLine.visible = false;
+
+    const whiteLine = new THREE.Line(geo, this.whiteMat);
+    whiteLine.renderOrder = RENDER_LAYERS.VFX.renderOrder + 1;
+    whiteLine.frustumCulled = false;
+    whiteLine.visible = false;
+
+    this.group.add(cyanLine, whiteLine);
+    return { geo, posArr, posAttr, cyanLine, whiteLine };
   }
 
   /**
