@@ -367,11 +367,11 @@ describe('ProjectileSimulator: 対歩行者命中', () => {
 });
 
 describe('ProjectileSimulator: 対車両命中', () => {
-  const halfL = VEHICLES.sedan.lengthMeters / 2;
+  const halfL = VEHICLES.taxi.lengthMeters / 2;
 
   it('高速弾が車両を貫通する移動でも補間で命中し、手前側に着弾する', () => {
     const { world, projectile } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 25, 0);
+    const v = world.addVehicle('v', 'taxi', 25, 0);
     v.driverId = 'npc';
     const prj = addProjectile(world, { weaponId: 'pistol', x: 20, vx: 100, damage: 25, ownerId: 'p1' });
     projectile.updateProjectiles(0.1);
@@ -386,7 +386,7 @@ describe('ProjectileSimulator: 対車両命中', () => {
 
   it('斜めに貫通する弾も補間位置（Y 方向込み）で命中する', () => {
     const { world, projectile } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 15, 15, Math.PI / 4);
+    const v = world.addVehicle('v', 'taxi', 15, 15, Math.PI / 4);
     v.driverId = 'npc';
     const prj = addProjectile(world, { weaponId: 'pistol', x: 10, y: 10, vx: 100, vy: 100 });
     projectile.updateProjectiles(0.1);
@@ -398,7 +398,7 @@ describe('ProjectileSimulator: 対車両命中', () => {
 
   it('1 ステップ（0.4m 未満）の移動では終点で判定する', () => {
     const { world, projectile } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 10, 0);
+    const v = world.addVehicle('v', 'taxi', 10, 0);
     v.driverId = 'npc';
     addProjectile(world, { weaponId: 'pistol', x: 10 - halfL - 0.35, vx: 3 });
     projectile.updateProjectiles(0.1);
@@ -407,7 +407,7 @@ describe('ProjectileSimulator: 対車両命中', () => {
 
   it('爆発済み車両は火花だけでダメージを受けない', () => {
     const { world, projectile } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 3, 0);
+    const v = world.addVehicle('v', 'taxi', 3, 0);
     v.exploded = true;
     v.driverId = 'npc';
     addProjectile(world, { weaponId: 'pistol', vx: 45 });
@@ -420,14 +420,14 @@ describe('ProjectileSimulator: 対車両命中', () => {
 
   it('火炎放射の弾は車両を着火し、通常弾は着火しない', () => {
     const flame = createCombatFixture();
-    const v = flame.world.addVehicle('v', 'sedan', 3, 0);
+    const v = flame.world.addVehicle('v', 'taxi', 3, 0);
     v.driverId = 'npc';
     addProjectile(flame.world, { weaponId: 'flamethrower', vx: 45 });
     flame.projectile.updateProjectiles(0.1);
     expect(v.onFire).toBe(true);
 
     const gun = createCombatFixture();
-    const v2 = gun.world.addVehicle('v', 'sedan', 3, 0);
+    const v2 = gun.world.addVehicle('v', 'taxi', 3, 0);
     v2.driverId = 'npc';
     addProjectile(gun.world, { weaponId: 'pistol', vx: 45 });
     gun.projectile.updateProjectiles(0.1);
@@ -436,7 +436,7 @@ describe('ProjectileSimulator: 対車両命中', () => {
 
   it('発射者なしの弾は lastDamageBy を変えない', () => {
     const { world, projectile } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 3, 0);
+    const v = world.addVehicle('v', 'taxi', 3, 0);
     v.driverId = 'npc';
     v.lastDamageBy = 'old';
     addProjectile(world, { weaponId: 'pistol', vx: 45, ownerId: null as unknown as string });
@@ -449,7 +449,7 @@ describe('ProjectileSimulator: 対車両命中', () => {
     const { world, projectile } = createCombatFixture();
     const train = world.addVehicle('t', 'train', 3, 0);
     train.driverId = 'npc';
-    const own = world.addVehicle('own', 'sedan', 3, 0);
+    const own = world.addVehicle('own', 'taxi', 3, 0);
     own.driverId = 'shooter';
     addProjectile(world, { weaponId: 'pistol', vx: 45 });
     projectile.updateProjectiles(0.1);

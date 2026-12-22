@@ -106,7 +106,7 @@ describe('Render / GPU・カリング・描画最適化負荷テスト (tests/st
 
     world.vehicles.clear();
     for (let i = 0; i < 60; i++) {
-      world.spawnVehicle('sedan', 20 + (i % 10) * 8, 20 + Math.floor(i / 10) * 8, 0);
+      world.spawnVehicle('taxi', 20 + (i % 10) * 8, 20 + Math.floor(i / 10) * 8, 0);
     }
     for (let i = 0; i < 80; i++) {
       world.npcManager.spawnPedestrian('civilian', 20 + (i % 10) * 5, 20 + Math.floor(i / 10) * 5);

@@ -12,7 +12,7 @@ import { StandardVehicle } from '../src/game-app/game/VehicleActor';
 import { TileType } from '../src/map/MapData';
 import { NORTH as north, patrol, pursuitWorld, trackingDriver } from './helpers/policePursuitFixture';
 
-const { lengthMeters: length, widthMeters: width } = VEHICLES.sedan;
+const { lengthMeters: length, widthMeters: width } = VEHICLES.taxi;
 const leadDistance = 1.42 * length;
 const pinDistance = 1.26 * length;
 
@@ -480,7 +480,7 @@ describe('警察車両の追跡戦術', () => {
     const [first, second] = obstacles;
     if (typeof first === 'number') tiles[right] = first;
     else if (first) {
-      const blocking = new StandardVehicle('sedan', 'obstacle', undefined, rightX, 40, 0);
+      const blocking = new StandardVehicle('taxi', 'obstacle', undefined, rightX, 40, 0);
       blocking.exploded = first === 'wreck';
       blocking.isPoliceNpc = first === 'police';
       vehicles.set(blocking.id, blocking);

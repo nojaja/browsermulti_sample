@@ -216,7 +216,7 @@ describe('BOT 経路探索の共線間引き', () => {
 
 describe('BOT 経路探索の車両判定（外接円の近く）', () => {
   it('外接円のすぐ内側で車体の角に接する地点は、車両に塞がれていると判定する', () => {
-    const { lengthMeters, widthMeters } = VEHICLES.sedan;
+    const { lengthMeters, widthMeters } = VEHICLES.taxi;
     const halfL = lengthMeters / 2;
     const halfW = widthMeters / 2;
     // 車体の角（前・左）が +Y 方向を向くように回転させる

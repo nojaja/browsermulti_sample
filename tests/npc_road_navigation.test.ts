@@ -170,7 +170,7 @@ describe('npc_vehicle_ai_spec.md §2: 道路網ナビゲーション・交通ル
 
     const tbPos = findTileWorldCenter(map, (idx) => map.tunnelBlockers[idx] > 0);
     expect(tbPos).not.toBeNull();
-    expect(isTunnelBlockedForVehicle(map, tbPos!.x, tbPos!.y, 'sedan')).toBe(true);
+    expect(isTunnelBlockedForVehicle(map, tbPos!.x, tbPos!.y, 'taxi')).toBe(true);
     expect(isTunnelBlockedForVehicle(map, tbPos!.x, tbPos!.y, 'train')).toBe(false);
   });
 });

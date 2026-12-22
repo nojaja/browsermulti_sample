@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
 import type { TransitVehicle } from '../src/game-app/game/VehicleActor';
@@ -35,7 +35,7 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
     victim.invulnTimer = 0;
 
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 }) ?? { x: 300, y: 300 };
-    const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
+    const car = world.spawnVehicle('taxi', spot.x, spot.y, 0);
     car.driverId = victim.id;
     victim.vehicleId = car.id;
     victim.x = car.x;
@@ -98,7 +98,7 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
     driver.invulnTimer = 0;
 
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 }) ?? { x: 300, y: 300 };
-    const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
+    const car = world.spawnVehicle('taxi', spot.x, spot.y, 0);
     car.driverId = driver.id;
     driver.vehicleId = car.id;
     driver.x = car.x;
@@ -139,7 +139,7 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
     driver.invulnTimer = 0;
 
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 }) ?? { x: 300, y: 300 };
-    const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
+    const car = world.spawnVehicle('taxi', spot.x, spot.y, 0);
     car.driverId = driver.id;
     driver.vehicleId = car.id;
     driver.x = car.x;

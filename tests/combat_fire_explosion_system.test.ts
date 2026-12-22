@@ -6,10 +6,10 @@ import { createCombatFixture } from './helpers/combatStubWorld';
 describe('FireAndExplosionSystem: 火炎瓶の炸裂', () => {
   it('炎ゾーン・着弾記録を作り、半径 3.5m（境界含む）の車両だけを着火する', () => {
     const { world, fire } = createCombatFixture();
-    const edge = world.addVehicle('edge', 'sedan', 13.5, 10);
-    const outX = world.addVehicle('outX', 'sedan', 14, 10);
-    const outY = world.addVehicle('outY', 'sedan', 10, 14);
-    const dead = world.addVehicle('dead', 'sedan', 10, 10);
+    const edge = world.addVehicle('edge', 'taxi', 13.5, 10);
+    const outX = world.addVehicle('outX', 'taxi', 14, 10);
+    const outY = world.addVehicle('outY', 'taxi', 10, 14);
+    const dead = world.addVehicle('dead', 'taxi', 10, 10);
     dead.exploded = true;
     fire.detonateMolotov(10, 10, 'p1');
     expect(world.recentMolotovImpacts).toEqual([{ x: 10, y: 10 }]);
@@ -179,7 +179,7 @@ describe('FireAndExplosionSystem: 炎上アクターの更新', () => {
   it('乗車中のプレイヤーは炎上更新の対象外', () => {
     const { world, fire } = createCombatFixture();
     const p = world.addPlayer('p1', 0, 0);
-    const v = world.addVehicle('v', 'sedan', 0, 0);
+    const v = world.addVehicle('v', 'taxi', 0, 0);
     world.board(p, v);
     p.onFire = true;
     p.fireTimer = 3;
@@ -259,13 +259,13 @@ describe('FireAndExplosionSystem: 炎ゾーンの寿命と接触着火', () => {
   it('半径内（境界含む）の未着火・未爆発車両へ着火し、所有者を未設定時のみ付ける', () => {
     const { world, fire } = createCombatFixture();
     fire.spawnFireZone(10, 10, 2, 3, 'p9');
-    const edge = world.addVehicle('edge', 'sedan', 10, 12);
-    const far = world.addVehicle('far', 'sedan', 12.1, 10);
-    const credited = world.addVehicle('cr', 'sedan', 10, 10);
+    const edge = world.addVehicle('edge', 'taxi', 10, 12);
+    const far = world.addVehicle('far', 'taxi', 12.1, 10);
+    const credited = world.addVehicle('cr', 'taxi', 10, 10);
     credited.lastDamageBy = 'old';
-    const burning = world.addVehicle('burn', 'sedan', 10, 10);
+    const burning = world.addVehicle('burn', 'taxi', 10, 10);
     burning.onFire = true;
-    const wreck = world.addVehicle('wreck', 'sedan', 10, 10);
+    const wreck = world.addVehicle('wreck', 'taxi', 10, 10);
     wreck.exploded = true;
     fire.updateFireZones(0.1);
     expect([edge.onFire, edge.lastDamageBy]).toEqual([true, 'p9']);
@@ -278,7 +278,7 @@ describe('FireAndExplosionSystem: 炎ゾーンの寿命と接触着火', () => {
   it('所有者なしゾーンは車両の lastDamageBy を付けない', () => {
     const { world, fire } = createCombatFixture();
     fire.spawnFireZone(0, 0, 2, 3, null);
-    const v = world.addVehicle('v', 'sedan', 0, 0);
+    const v = world.addVehicle('v', 'taxi', 0, 0);
     fire.updateFireZones(0.1);
     expect([v.onFire, v.lastDamageBy]).toEqual([true, null]);
   });
@@ -319,7 +319,7 @@ describe('FireAndExplosionSystem: 爆発イベント', () => {
   for (const [cls, impulse] of impulses) {
     it(`${cls} の吹き飛び基準速度は ${impulse}`, () => {
       const { world, fire } = createCombatFixture();
-      const v = world.addVehicle('v', 'sedan', 3, 0);
+      const v = world.addVehicle('v', 'taxi', 3, 0);
       fire.dispatchExplosion({ x: 0, y: 0, explosionClass: cls, maxDamage: 0, ownerId: null, overrideRadius: 9.5 });
       expect(v.vx).toBeCloseTo(impulse * (1 - 3 / 10), 9);
     });
@@ -506,9 +506,9 @@ describe('FireAndExplosionSystem: 爆風の車両への影響', () => {
 
   it('半径ちょうどまで影響し、外側と爆発済みは影響しない', () => {
     const { world, fire } = createCombatFixture();
-    const edge = world.addVehicle('edge', 'sedan', 0, 5);
-    const out = world.addVehicle('out', 'sedan', 0, 5.1);
-    const wreck = world.addVehicle('wreck', 'sedan', 0, 1);
+    const edge = world.addVehicle('edge', 'taxi', 0, 5);
+    const out = world.addVehicle('out', 'taxi', 0, 5.1);
+    const wreck = world.addVehicle('wreck', 'taxi', 0, 1);
     wreck.exploded = true;
     fire.dispatchExplosion({
       x: 0,
@@ -526,7 +526,7 @@ describe('FireAndExplosionSystem: 爆風の車両への影響', () => {
 
   it('爆心ちょうど 1mm の車両は +X 方向へ飛ぶ', () => {
     const { world, fire } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 0, 0.001);
+    const v = world.addVehicle('v', 'taxi', 0, 0.001);
     fire.dispatchExplosion({
       x: 0,
       y: 0,
@@ -541,7 +541,7 @@ describe('FireAndExplosionSystem: 爆風の車両への影響', () => {
 
   it('既存の上向き速度が大きければ維持する', () => {
     const { world, fire } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 1, 0);
+    const v = world.addVehicle('v', 'taxi', 1, 0);
     v.vz = 30;
     fire.dispatchExplosion({ x: 0, y: 0, explosionClass: 'EXPLODE_NORMAL', maxDamage: 0, ownerId: null });
     expect(v.vz).toBe(30);
@@ -549,7 +549,7 @@ describe('FireAndExplosionSystem: 爆風の車両への影響', () => {
 
   it('HP がちょうど 0 で連鎖爆発タイマー（0.12 + (seq%23)×0.01）を設定する', () => {
     const { world, fire } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 0, 0);
+    const v = world.addVehicle('v', 'taxi', 0, 0);
     fire.dispatchExplosion({ x: 0, y: 0, explosionClass: 'EXPLODE_NORMAL', maxDamage: 260, ownerId: null });
     expect(v.hp).toBe(0);
     expect(v.chainExplosionTimer).toBeCloseTo(0.14, 9);
@@ -557,7 +557,7 @@ describe('FireAndExplosionSystem: 爆風の車両への影響', () => {
 
   it('既に連鎖タイマーが動いていれば上書きしない', () => {
     const { world, fire } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 0, 0);
+    const v = world.addVehicle('v', 'taxi', 0, 0);
     v.chainExplosionTimer = 0.3;
     fire.dispatchExplosion({ x: 0, y: 0, explosionClass: 'EXPLODE_NORMAL', maxDamage: 999, ownerId: null });
     expect(v.chainExplosionTimer).toBe(0.3);

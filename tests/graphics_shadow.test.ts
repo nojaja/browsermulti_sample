@@ -172,7 +172,7 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
       maxWantedLevel: 4,
     });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     car.throttleActive = true;

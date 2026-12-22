@@ -75,7 +75,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
     p1.y = laneY + 60;
 
     // 前方にNPC乗車車両を配置（信号待ち・渋滞等で停止中を想定）
-    const frontNpc = world.npcManager.spawnNpcVehicle('sedan', road!.x + 5.5, laneY, 0);
+    const frontNpc = world.npcManager.spawnNpcVehicle('taxi', road!.x + 5.5, laneY, 0);
     const follower = world.npcManager.spawnNpcVehicle('compact', road!.x, laneY, 0);
     follower.vx = 8;
 
@@ -102,7 +102,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
     const laneY = (road!.leftTy + 0.5) * ts;
 
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const playerCar = world.spawnVehicle('sedan', road!.x + 5.5, laneY, 0);
+    const playerCar = world.spawnVehicle('taxi', road!.x + 5.5, laneY, 0);
     playerCar.driverId = p1.id;
     p1.vehicleId = playerCar.id;
     p1.x = playerCar.x;
@@ -124,7 +124,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   it('通常NPC車両は道路の一番左レーンを優先利用し、右隣の同方向レーンに居る場合は左レーンへ移動する', () => {
     // 車線の位置は車線ネットワーク（左側通行。npc_vehicle_ai_spec.md §7）で決まる
     const { world } = makeRoadGraphWorld(crossRoads(false));
-    const npc = world.npcManager.spawnNpcVehicle('sedan', CROSS_CENTER - 130, CROSS_CENTER - 1.625, 0);
+    const npc = world.npcManager.spawnNpcVehicle('taxi', CROSS_CENTER - 130, CROSS_CENTER - 1.625, 0);
     if (npc.aiDriver) npc.aiDriver.preferRightLane = false;
     runWorld(world, 4);
     // 東向き 0 番 (左) 車線 = 道路の北側 4.7m
@@ -149,7 +149,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
     p1.y = leftLaneY + 60;
 
     // 一番左レーンの前方に無人車両（駐車・放置車両）を配置
-    const parked = world.spawnVehicle('sedan', startX + 6.0, leftLaneY, 0);
+    const parked = world.spawnVehicle('taxi', startX + 6.0, leftLaneY, 0);
     const npc = world.npcManager.spawnNpcVehicle('compact', startX, leftLaneY, 0);
     npc.vx = 8;
 
@@ -174,7 +174,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
     // 東向きの車線 = 道路の北側 1.45m（反対車線は中心線 y = 200 より南）
     const laneY = 200 - 1.45;
     world.spawnVehicle('truck', 105, laneY, 0);
-    const npc = world.npcManager.spawnNpcVehicle('sedan', 90, laneY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('taxi', 90, laneY, 0);
     npc.vx = 8;
     let minX = npc.x;
     let maxX = npc.x;
@@ -204,7 +204,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
     p1.y = laneY + 60;
 
     // 進行方向が逆（西向き: Math.PI）のNPC乗車車両を前方に配置
-    const oncomingNpc = world.npcManager.spawnNpcVehicle('sedan', road!.x + 6.0, laneY, Math.PI);
+    const oncomingNpc = world.npcManager.spawnNpcVehicle('taxi', road!.x + 6.0, laneY, Math.PI);
     const npc = world.npcManager.spawnNpcVehicle('compact', road!.x, laneY, 0);
     npc.vx = 8;
 
@@ -232,7 +232,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
     const laneY = (road!.leftTy + 0.5) * ts;
 
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const playerCar = world.spawnVehicle('sedan', road!.x + 6.0, laneY, Math.PI);
+    const playerCar = world.spawnVehicle('taxi', road!.x + 6.0, laneY, Math.PI);
     playerCar.driverId = p1.id;
     p1.vehicleId = playerCar.id;
     p1.x = playerCar.x;
@@ -255,7 +255,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   it('直線道路に沿って走行するNPC車両がステアリングのオーバーシュートで左右に振動・ブレない', () => {
     const { world } = makeRoadGraphWorld(crossRoads(false));
     // 少し角度がズレた状態で 0 番車線を直進開始
-    const npc = world.npcManager.spawnNpcVehicle('sedan', CROSS_CENTER - 130, CROSS_CENTER - 4.7, 0.05);
+    const npc = world.npcManager.spawnNpcVehicle('taxi', CROSS_CENTER - 130, CROSS_CENTER - 4.7, 0.05);
     if (npc.aiDriver) npc.aiDriver.preferRightLane = false;
     npc.vx = 10;
     let prevDelta = 0;

@@ -104,7 +104,7 @@ function isVehicleKind(kind: number): boolean {
  */
 function categoryFromKind(kind: number): VehicleCategory {
   const idx = kind === 1 ? 0 : kind - 10;
-  return VEHICLE_CATEGORIES[idx] ?? 'sedan';
+  return VEHICLE_CATEGORIES[idx] ?? 'taxi';
 }
 
 /**

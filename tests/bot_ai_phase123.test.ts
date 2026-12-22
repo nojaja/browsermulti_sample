@@ -140,7 +140,7 @@ function addVehicle(
     chainExplosionTimer: 0,
     bombTimer: 0,
     exploded: false,
-    category: 'sedan',
+    category: 'taxi',
     driverId: null,
     ...extra,
   } as unknown as VehicleActor;

@@ -308,11 +308,11 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       // 車両Aに初めて乗る -> ランダムに局と開始時間(0.42 -> 42秒)が選ばれる
       const stA1 = audio.enterVehicleRadio('veh_A', () => 0.42);
       expect(stA1.id).not.toBe('off');
-      audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+      audio.updateEngine(true, 10, 1, 0.016, 'taxi');
       expect(startedOffsets[0]).toBeCloseTo(42, 1);
 
       // 5秒間乗車して再生が進む
-      audio.updateEngine(true, 10, 1, 5.0, 'sedan');
+      audio.updateEngine(true, 10, 1, 5.0, 'taxi');
 
       // 車両Aから降りる
       audio.exitVehicleRadio('veh_A');
@@ -321,14 +321,14 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       const stB = audio.enterVehicleRadio('veh_B', () => 0.15);
       expect(stB.id).not.toBe('off');
       expect(stB.id).not.toBe(stA1.id);
-      audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+      audio.updateEngine(true, 10, 1, 0.016, 'taxi');
       expect(startedOffsets[1]).toBeCloseTo(15, 1);
       audio.exitVehicleRadio('veh_B');
 
       // 車両Aに再度乗る -> 前回と同じ局、前回の続き (約47秒付近) から再生される
       const stA2 = audio.enterVehicleRadio('veh_A', () => 0.99);
       expect(stA2.id).toBe(stA1.id);
-      audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+      audio.updateEngine(true, 10, 1, 0.016, 'taxi');
       expect(startedOffsets[2]).toBeCloseTo(47.016, 1);
     } finally {
       (globalThis as Record<string, unknown>).AudioContext = origAudioContext;
@@ -347,8 +347,8 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
   });
 
   it('ギア段数と速度・車種に応じてエンジンピッチ・カットオフ・再生レートが算出される', () => {
-    const low = computeEnginePitchAndCutoff(5, 1, 'sedan');
-    const high = computeEnginePitchAndCutoff(28, 3, 'sedan');
+    const low = computeEnginePitchAndCutoff(5, 1, 'taxi');
+    const high = computeEnginePitchAndCutoff(28, 3, 'taxi');
     expect(high.pitchHz).toBeGreaterThan(low.pitchHz);
     expect(high.cutoffHz).toBeGreaterThan(low.cutoffHz);
     expect(high.playbackRate).toBeGreaterThan(low.playbackRate);
@@ -358,7 +358,7 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     expect(getEngineSoundProfile('police')).toBe('emergency');
     expect(getEngineSoundProfile('compact')).toBe('sedan');
 
-    expect(getHornSoundProfile('sedan')).toBe('car');
+    expect(getHornSoundProfile('taxi')).toBe('car');
     expect(getHornSoundProfile('compact')).toBe('car');
     expect(getHornSoundProfile('truck')).toBe('truck');
     expect(getHornSoundProfile('bus')).toBe('truck');
@@ -812,7 +812,7 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
     expect(spot).not.toBeNull();
     const { x, y } = spot!;
-    const v = world.spawnVehicle('sedan', x - 1, y, 0);
+    const v = world.spawnVehicle('taxi', x - 1, y, 0);
     driver.vehicleId = v.id;
     v.driverId = driver.id;
     v.vx = 18;
@@ -1028,7 +1028,7 @@ describe('BGM/SE 音量ゲインルーティング分離', () => {
       audio.enterVehicleRadio('veh_route', () => 0);
       audio.selectRadioStation(1);
       const beforeRadioIdx = createdGains.length;
-      audio.updateEngine(true, 0, 1, 0.016, 'sedan');
+      audio.updateEngine(true, 0, 1, 0.016, 'taxi');
       // updateEngine で engineGain (beforeRadioIdx) が生成された後、startRadioBufferLoop で radioLoop の gain が生成される
       const radioGain = createdGains[beforeRadioIdx + 1];
       expect(radioGain.connectedTo).toContain(bgmGain);
@@ -1043,6 +1043,6 @@ describe('BGM/SE 音量ゲインルーティング分離', () => {
     const { isVehicleRadioAllowed } = await import('../src/game-app/engine/audio/VehicleMusic');
     expect(VEHICLES.adtruck.music).toBeDefined();
     expect(isVehicleRadioAllowed(VEHICLES.adtruck)).toBe(false);
-    expect(isVehicleRadioAllowed(VEHICLES.sedan)).toBe(true);
+    expect(isVehicleRadioAllowed(VEHICLES.taxi)).toBe(true);
   });
 });

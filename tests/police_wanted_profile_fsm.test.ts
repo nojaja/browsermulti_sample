@@ -6,7 +6,7 @@ import { getPoliceWantedProfile } from '../src/game-app/game/npc/PoliceWantedPro
 import { TileType } from '../src/map/MapData';
 import { NORTH, patrol, pursuitWorld, stepCop, trackingDriver } from './helpers/policePursuitFixture';
 
-const { lengthMeters: length, widthMeters: width } = VEHICLES.sedan;
+const { lengthMeters: length, widthMeters: width } = VEHICLES.taxi;
 const leadDistance = 1.42 * length;
 
 /**

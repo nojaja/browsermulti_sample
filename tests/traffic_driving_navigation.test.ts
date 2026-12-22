@@ -69,7 +69,7 @@ describe('TrafficDriving: 歩道上・マップ外の走行', () => {
   });
 
   it('前方 0.8 タイル先が歩道なら dt に応じて向きを変えてから直進する', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0.2);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0.2);
     h.driving.updateNpcVehicle(v, 0.1);
     expectStraight(v, 0.2 + Math.PI * 0.5 * 0.1 * 2);
   });
@@ -80,28 +80,28 @@ describe('TrafficDriving: 歩道上・マップ外の走行', () => {
     ['東', 80, 40],
     ['南', 40, 80],
   ])('マップの%s外では道路案内をせずそのまま直進する', (_l, x, y) => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', x, y, 0.2);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', x, y, 0.2);
     h.driving.updateNpcVehicle(v, 0.1);
     expectStraight(v, 0.2);
   });
 
   it('マップ端のタイル（0 列目・0 行目）は道路案内の対象', () => {
-    const a = addNpcVehicle(h.world, 'a', 'sedan', 1, 40, 0.2);
+    const a = addNpcVehicle(h.world, 'a', 'taxi', 1, 40, 0.2);
     h.driving.updateNpcVehicle(a, 0.1);
     expect(a.angle).not.toBeCloseTo(0.2, 6);
-    const b = addNpcVehicle(h.world, 'b', 'sedan', 40, 1, 0.2);
+    const b = addNpcVehicle(h.world, 'b', 'taxi', 40, 1, 0.2);
     h.driving.updateNpcVehicle(b, 0.1);
     expect(b.angle).not.toBeCloseTo(0.2, 6);
   });
 
   it('前方に人がいれば攻撃的でない車は急制動で止まる', () => {
     h.avoidance.hasActorAhead.mockReturnValue(true);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40);
     v.vx = 10;
     h.driving.updateNpcVehicle(v, 0.05);
     expect(v.braking).toBe(true);
     expect(v.vx).toBeCloseTo(5, 9);
-    const agg = addNpcVehicle(h.world, 'a', 'sedan', 40, 40, 0, { aggression: true });
+    const agg = addNpcVehicle(h.world, 'a', 'taxi', 40, 40, 0, { aggression: true });
     h.driving.updateNpcVehicle(agg, 0.05);
     expect(agg.throttleActive).toBe(true);
     const amb = addNpcVehicle(h.world, 'm', 'ambulance', 40, 40, 0, { aggression: true });
@@ -111,7 +111,7 @@ describe('TrafficDriving: 歩道上・マップ外の走行', () => {
   });
 
   it('車線フォールバック時間を dt だけ減らす', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, { laneFallbackTimer: 1 });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, { laneFallbackTimer: 1 });
     h.driving.updateNpcVehicle(v, 0.25);
     expect(v.aiDriver?.laneFallbackTimer).toBe(0.75);
     h.driving.updateNpcVehicle(v, 1);
@@ -131,7 +131,7 @@ describe('TrafficDriving: 車線走行と回避の委譲', () => {
 
   it('車線走行できたらそこで終わり、クラクション待ちは巡回へ戻す', () => {
     h.laneDriver.drive.mockReturnValue(true);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, { state: 'blocked_honking' });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, { state: 'blocked_honking' });
     const spd = getEffectiveMaxSpeed(v);
     h.driving.updateNpcVehicle(v, 0.1);
     expect(h.laneDriver.drive).toHaveBeenCalledWith(v, spd, 0.1);
@@ -141,8 +141,8 @@ describe('TrafficDriving: 車線走行と回避の委譲', () => {
 
   it('回避操舵をしたらそこで終わる（追跡先の車両は回避対象から除く）', () => {
     h.avoidance.tryObstacleAvoidance.mockReturnValue(true);
-    const target = addNpcVehicle(h.world, 't', 'sedan', 10, 10);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, { targetEntityId: target.id, aggression: true });
+    const target = addNpcVehicle(h.world, 't', 'taxi', 10, 10);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, { targetEntityId: target.id, aggression: true });
     h.driving.updateNpcVehicle(v, 0.1);
     expect(h.avoidance.tryObstacleAvoidance).toHaveBeenCalledWith(v, 0.1, getEffectiveMaxSpeed(v), 't', false);
     expect(v.vx).toBe(0);
@@ -151,7 +151,7 @@ describe('TrafficDriving: 車線走行と回避の委譲', () => {
   it('追跡先がプレイヤーなら乗っている車両を除外し、徒歩なら除外しない', () => {
     const p = h.world.addPlayer('p1', 10, 10);
     p.vehicleId = 'pv';
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, { targetEntityId: 'p1', state: 'pursuing' });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, { targetEntityId: 'p1', state: 'pursuing' });
     h.driving.updateNpcVehicle(v, 0.1);
     expect(h.avoidance.tryObstacleAvoidance).toHaveBeenLastCalledWith(v, 0.1, getEffectiveMaxSpeed(v), 'pv', true);
     p.vehicleId = null;
@@ -164,13 +164,13 @@ describe('TrafficDriving: 車線走行と回避の委譲', () => {
 
   it('回避しなければクラクション待ちを巡回へ戻す', () => {
     h.world.laneNetwork = null;
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, { state: 'blocked_honking' });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, { state: 'blocked_honking' });
     h.driving.updateNpcVehicle(v, 0.1);
     expect(v.aiDriver?.state).toBe('patrol');
   });
 
   it('回避モードが未設定の巡回車は車線走行の対象', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, { avoidanceMode: undefined });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, { avoidanceMode: undefined });
     expect(nav.canDriveOnLane(v)).toBe(true);
   });
 
@@ -208,7 +208,7 @@ describe('TrafficDriving: 道路復帰とミッション命令', () => {
 
   it('道路復帰中は復帰時間を減らし、復帰操舵をしたらミッションより優先する', () => {
     h.avoidance.alignVehicleToNearestRoad.mockReturnValue(true);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, {
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, {
       roadAlignTimer: 1,
       missionOrder: 'goto_area',
       targetX: 60,
@@ -221,7 +221,7 @@ describe('TrafficDriving: 道路復帰とミッション命令', () => {
   });
 
   it('復帰操舵が不要ならミッション命令に従う', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, {
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, {
       roadAlignTimer: 0.1,
       missionOrder: 'goto_area',
       targetX: 60,
@@ -234,7 +234,7 @@ describe('TrafficDriving: 道路復帰とミッション命令', () => {
   });
 
   it('目的地まで 4m 未満なら減速して止まり、4m ちょうどなら向かう', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, {
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, {
       missionOrder: 'goto_area',
       targetX: 43.9,
       targetY: 40,
@@ -250,14 +250,14 @@ describe('TrafficDriving: 道路復帰とミッション命令', () => {
   });
 
   it('目的地の座標が無い goto_area は命令として扱わない', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0.2, { missionOrder: 'goto_area', targetX: 60 });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0.2, { missionOrder: 'goto_area', targetX: 60 });
     h.driving.updateNpcVehicle(v, 0.1);
     expectStraight(v, 0.2 + Math.PI * 0.1);
   });
 
   it('follow_car は目標座標ではなく追う車両へ向かう', () => {
-    const car = addNpcVehicle(h.world, 't', 'sedan', 60, 42);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, {
+    const car = addNpcVehicle(h.world, 't', 'taxi', 60, 42);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, {
       missionOrder: 'follow_car',
       targetEntityId: car.id,
       targetX: 40,
@@ -270,18 +270,18 @@ describe('TrafficDriving: 道路復帰とミッション命令', () => {
 
   it('追跡中 (pursuing) はプレイヤーへ向かう', () => {
     h.world.addPlayer('p1', 60, 38);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0, { state: 'pursuing', targetEntityId: 'p1' });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0, { state: 'pursuing', targetEntityId: 'p1' });
     const t = twin(v, Math.atan2(-2, 20), getEffectiveMaxSpeed(v), 0.1);
     h.driving.updateNpcVehicle(v, 0.1);
     expectSameMotion(v, t);
   });
 
   it('追う相手が見つからない・巡回中なら追従しない', () => {
-    const lost = addNpcVehicle(h.world, 'c', 'sedan', 40, 40, 0.2, { state: 'pursuing', targetEntityId: 'ghost' });
+    const lost = addNpcVehicle(h.world, 'c', 'taxi', 40, 40, 0.2, { state: 'pursuing', targetEntityId: 'ghost' });
     h.driving.updateNpcVehicle(lost, 0.1);
     expectStraight(lost, 0.2 + Math.PI * 0.1);
     h.world.addPlayer('p1', 60, 38);
-    const patrol = addNpcVehicle(h.world, 'd', 'sedan', 40, 40, 0.2, { targetEntityId: 'p1' });
+    const patrol = addNpcVehicle(h.world, 'd', 'taxi', 40, 40, 0.2, { targetEntityId: 'p1' });
     h.driving.updateNpcVehicle(patrol, 0.1);
     expectStraight(patrol, 0.2 + Math.PI * 0.1);
   });
@@ -301,7 +301,7 @@ describe('TrafficDriving: car_thief の暴走ルート', () => {
    * @returns 車両
    */
   function thief(route: Array<{ x: number; y: number }>, ai: Partial<NpcDriverAI> = {}) {
-    return addNpcVehicle(h.world, 'th', 'sedan', 40, 40, 0, {
+    return addNpcVehicle(h.world, 'th', 'taxi', 40, 40, 0, {
       role: 'car_thief',
       state: 'panic_drive',
       aggression: true,
@@ -391,7 +391,7 @@ describe('TrafficDriving: 道路案内（停止線・信号）', () => {
    * @returns 車両
    */
   function eastCar(tx: number, ai: Partial<NpcDriverAI> = {}) {
-    const v = addNpcVehicle(h.world, `c${tx}`, 'sedan', h.world.center(tx), h.world.center(ROW), 0, ai);
+    const v = addNpcVehicle(h.world, `c${tx}`, 'taxi', h.world.center(tx), h.world.center(ROW), 0, ai);
     v.vx = 8;
     v.vy = 2;
     return v;
@@ -506,7 +506,7 @@ describe('TrafficDriving: 交差点での旋回 (tryTurnAtRoadArrowTile)', () =>
    * @returns 車両
    */
   function carAt(forward: number, ai: Partial<NpcDriverAI> = {}) {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', h.world.center(TX) + forward, h.world.center(ROW), 0, ai);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', h.world.center(TX) + forward, h.world.center(ROW), 0, ai);
     v.aiControlMode = 'physics';
     return v;
   }
@@ -562,7 +562,7 @@ describe('TrafficDriving: 交差点での旋回 (tryTurnAtRoadArrowTile)', () =>
   });
 
   it('向きの差が 0.25rad 以下なら曲がらず、車線の向きへの補正だけを行う', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', h.world.center(TX), h.world.center(ROW), Math.PI / 2 - 0.24);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', h.world.center(TX), h.world.center(ROW), Math.PI / 2 - 0.24);
     v.aiControlMode = 'physics';
     const t = twin(v, Math.PI / 2, getEffectiveMaxSpeed(v), 0.05, 1.5, false);
     h.driving.updateNpcVehicle(v, 0.05);
@@ -572,7 +572,7 @@ describe('TrafficDriving: 交差点での旋回 (tryTurnAtRoadArrowTile)', () =>
 
   it('南行きで曲がる矢印のタイル中心より手前なら、曲がらずにそのまま直進する', () => {
     h.world.setRoad(TX, ROW, ROAD_ARROW_RIGHT);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', h.world.center(TX) + 0.01, h.world.center(ROW) - 1, Math.PI / 2);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', h.world.center(TX) + 0.01, h.world.center(ROW) - 1, Math.PI / 2);
     v.aiControlMode = 'physics';
     h.driving.updateNpcVehicle(v, 0.05);
     expect(v.aiDriver?.lastTileKey).toBe('');
@@ -596,7 +596,7 @@ describe('TrafficDriving: 左車線への合流', () => {
    * @returns 車両
    */
   function rightLaneCar(ai: Partial<NpcDriverAI> = {}) {
-    return addNpcVehicle(h.world, 'c', 'sedan', h.world.center(5), h.world.center(ROW), 0, ai);
+    return addNpcVehicle(h.world, 'c', 'taxi', h.world.center(5), h.world.center(ROW), 0, ai);
   }
 
   it('右車線の通常車は空いた左車線の先へ向けて合流する', () => {
@@ -619,7 +619,7 @@ describe('TrafficDriving: 左車線への合流', () => {
       w.world.setRoad(5, ty, ROAD_ARROW_DOWN);
       w.world.setRoad(6, ty, ROAD_ARROW_DOWN);
     }
-    const v = addNpcVehicle(w.world, 'c', 'sedan', w.world.center(5), w.world.center(8), Math.PI / 2);
+    const v = addNpcVehicle(w.world, 'c', 'taxi', w.world.center(5), w.world.center(8), Math.PI / 2);
     const target = { x: w.world.center(6), y: w.world.center(8) + STUB_TILE * 1.2 };
     const t = twin(v, Math.atan2(target.y - v.y, target.x - v.x), getEffectiveMaxSpeed(v), 1, 1.5, false);
     w.driving.updateNpcVehicle(v, 1);
@@ -645,7 +645,7 @@ describe('TrafficDriving: 左車線への合流', () => {
     h.world.map.crosswalks[h.world.idx(5, ROW)] = 1;
     h.driving.updateNpcVehicle(v, 1);
     expect(v.angle).toBeCloseTo(0, 9);
-    const left = addNpcVehicle(h.world, 'l', 'sedan', h.world.center(5), h.world.center(ROW - 1), 0);
+    const left = addNpcVehicle(h.world, 'l', 'taxi', h.world.center(5), h.world.center(ROW - 1), 0);
     h.driving.updateNpcVehicle(left, 1);
     expect(left.angle).toBeCloseTo(0, 9);
   });
@@ -660,7 +660,7 @@ describe('TrafficDriving: 左車線への合流', () => {
 
   it('同じ向きの車線から外れていれば攻撃的でも左車線へ戻る', () => {
     h.world.setTile(5, ROW + 1, TileType.ROAD);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', h.world.center(5), h.world.center(ROW + 1), 0, { aggression: true });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', h.world.center(5), h.world.center(ROW + 1), 0, { aggression: true });
     const target = { x: h.world.center(5) + STUB_TILE * 1.2, y: h.world.center(ROW) };
     const t = twin(v, Math.atan2(target.y - v.y, target.x - v.x), getEffectiveMaxSpeed(v), 1, 1.5, false);
     h.driving.updateNpcVehicle(v, 1);
@@ -684,7 +684,7 @@ describe('TrafficDriving: 車線中心への補正と路肩回避', () => {
    * @returns 車両
    */
   function car(dy: number, angle = 0, ai: Partial<NpcDriverAI> = {}) {
-    return addNpcVehicle(h.world, 'c', 'sedan', h.world.center(5), h.world.center(ROW) + dy, angle, {
+    return addNpcVehicle(h.world, 'c', 'taxi', h.world.center(5), h.world.center(ROW) + dy, angle, {
       lastTileKey: `5,${ROW}`,
       ...ai,
     });
@@ -701,7 +701,7 @@ describe('TrafficDriving: 車線中心への補正と路肩回避', () => {
   it('南行きの車線でも横ずれ（東西）を補正する', () => {
     const w = createDrivingHarness();
     for (let ty = 0; ty < 20; ty++) w.world.setRoad(5, ty, ROAD_ARROW_DOWN);
-    const v = addNpcVehicle(w.world, 'c', 'sedan', w.world.center(5) - 0.4, w.world.center(8), Math.PI / 2, {
+    const v = addNpcVehicle(w.world, 'c', 'taxi', w.world.center(5) - 0.4, w.world.center(8), Math.PI / 2, {
       lastTileKey: '5,8',
     });
     const aim = { x: w.world.center(5), y: w.world.center(8) + STUB_TILE * 1.6 };
@@ -713,7 +713,7 @@ describe('TrafficDriving: 車線中心への補正と路肩回避', () => {
   it('南行きの車線の中心にいて向きも合っていればそのまま直進する', () => {
     const w = createDrivingHarness();
     for (let ty = 0; ty < 20; ty++) w.world.setRoad(5, ty, ROAD_ARROW_DOWN);
-    const v = addNpcVehicle(w.world, 'c', 'sedan', w.world.center(5), w.world.center(8) + 0.7, Math.PI / 2, {
+    const v = addNpcVehicle(w.world, 'c', 'taxi', w.world.center(5), w.world.center(8) + 0.7, Math.PI / 2, {
       lastTileKey: '5,8',
     });
     w.driving.updateNpcVehicle(v, 1);
@@ -756,7 +756,7 @@ describe('TrafficDriving: 車線中心への補正と路肩回避', () => {
   it('0.8 タイル先が歩道・トンネル遮断なら回頭し、手前や 1.25 タイル先では判定しない', () => {
     // x = 中心+1 から 3.2m 先はタイル 7（歩道）、5m 先はタイル 7、0.2m 先はタイル 6
     h.world.setTile(7, ROW, TileType.SIDEWALK);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', h.world.center(6) - 1, h.world.center(ROW), 0, {
+    const v = addNpcVehicle(h.world, 'c', 'taxi', h.world.center(6) - 1, h.world.center(ROW), 0, {
       lastTileKey: `6,${ROW}`,
     });
     h.driving.updateNpcVehicle(v, 0.1);
@@ -765,7 +765,7 @@ describe('TrafficDriving: 車線中心への補正と路肩回避', () => {
     h.world.setTile(7, ROW, TileType.ROAD);
     h.world.map.roadArrows[h.world.idx(7, ROW)] = ROAD_ARROW_RIGHT;
     h.world.map.tunnelBlockers[h.world.idx(7, ROW)] = 1;
-    const w = addNpcVehicle(h.world, 'd', 'sedan', h.world.center(6) - 1, h.world.center(ROW), 0, {
+    const w = addNpcVehicle(h.world, 'd', 'taxi', h.world.center(6) - 1, h.world.center(ROW), 0, {
       lastTileKey: `6,${ROW}`,
     });
     h.driving.updateNpcVehicle(w, 0.1);
@@ -776,7 +776,7 @@ describe('TrafficDriving: 車線中心への補正と路肩回避', () => {
     const w = createDrivingHarness();
     for (let ty = 0; ty < 20; ty++) w.world.setRoad(5, ty, ROAD_ARROW_DOWN);
     w.world.setTile(5, 7, TileType.SIDEWALK);
-    const v = addNpcVehicle(w.world, 'c', 'sedan', w.world.center(5), w.world.center(6) - 1, Math.PI / 2, {
+    const v = addNpcVehicle(w.world, 'c', 'taxi', w.world.center(5), w.world.center(6) - 1, Math.PI / 2, {
       lastTileKey: '5,6',
     });
     w.driving.updateNpcVehicle(v, 0.1);

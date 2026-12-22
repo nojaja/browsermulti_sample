@@ -171,7 +171,7 @@ function makePed(over: Partial<NpcPedestrian> = {}): NpcPedestrian {
 function makeVehicle(over: Partial<VehicleActor> = {}): VehicleActor {
   return {
     id: 'car',
-    category: 'sedan',
+    category: 'taxi',
     x: 0,
     y: 0,
     z: 0,

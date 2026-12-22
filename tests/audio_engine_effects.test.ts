@@ -301,7 +301,7 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
       { gain: 0.42, squeal: 0.24, bandHz: 680, formantAHz: 1280, formantBHz: 1280 * 1.92, formantAQ: 9, formantBQ: 11 },
     ],
   ])('%s のスキッド音のパラメータ', (_label, speed, extras, expected) => {
-    audio.updateEngine(true, speed, 1, 0.016, 'sedan', extras);
+    audio.updateEngine(true, speed, 1, 0.016, 'taxi', extras);
     const actual = skidParams();
     for (const key of Object.keys(expected) as (keyof typeof expected)[]) {
       expect(actual[key], key).toBeCloseTo(expected[key], 6);
@@ -309,7 +309,7 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
   });
 
   it('スキッド音はノイズ→路面帯域とデュアルフォルマント→ダンピングローパス→SE バスで鳴らし、LFO でフォルマントを揺らす', () => {
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { drifting: true });
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
     const noise = nodeOf(audio, 'skidNoiseSource');
     const band = nodeOf(audio, 'skidBandFilter');
     const formantA = nodeOf(audio, 'skidFormantA');
@@ -333,12 +333,12 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
   });
 
   it('滑りが収まる・滞空するとスキッド音を消音する', () => {
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { drifting: true });
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { drifting: true, airborne: true });
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true, airborne: true });
     expect(nodeOf(audio, 'skidGain').gain.value).toBe(0);
     expect(nodeOf(audio, 'skidSquealGain').gain.value).toBe(0);
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { drifting: true });
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan', {});
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi', {});
     expect(nodeOf(audio, 'skidGain').gain.value).toBe(0);
     expect(nodeOf(audio, 'skidSquealGain').gain.value).toBe(0);
   });
@@ -369,7 +369,7 @@ describe('AudioEngine の発進時の吹かし', () => {
 
   it.each<[string, VehicleCategory, number | undefined]>([
     ['スポーツ車', 'sports', undefined],
-    ['最高速度 40m/s 以上の車両', 'sedan', 40],
+    ['最高速度 40m/s 以上の車両', 'taxi', 40],
   ])('%s はアクセルを踏み始めた瞬間に回転を吹かす', (_label, category, maxSpeed) => {
     audio.updateEngine(true, 0, 1, dt, category, { throttleActive: true, maxSpeed });
     const expected = computeEnginePitchAndCutoff(boost * 11, 1, category, 48, 0).playbackRate;
@@ -378,8 +378,8 @@ describe('AudioEngine の発進時の吹かし', () => {
   });
 
   it.each<[string, VehicleCategory, number, number | undefined]>([
-    ['最高速度 39m/s の車両', 'sedan', 0, 39],
-    ['最高速度の指定が無い標準車', 'sedan', 0, undefined],
+    ['最高速度 39m/s の車両', 'taxi', 0, 39],
+    ['最高速度の指定が無い標準車', 'taxi', 0, undefined],
     ['12m/s で走行中のスポーツ車', 'sports', 12, undefined],
   ])('%s は吹かさない', (_label, category, speed, maxSpeed) => {
     audio.updateEngine(true, speed, 1, dt, category, { throttleActive: true, maxSpeed });

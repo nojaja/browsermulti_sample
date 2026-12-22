@@ -173,7 +173,7 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
     const world = createTestWorld();
     const spot = findOpenSpot(world);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', spot.x + 1.8, spot.y, Math.PI / 2);
+    const car = world.spawnVehicle('taxi', spot.x + 1.8, spot.y, Math.PI / 2);
 
     p1.x = spot.x - 1.5;
     p1.y = spot.y;

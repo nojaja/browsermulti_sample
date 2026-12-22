@@ -916,7 +916,7 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
     try {
       const audio = new AudioEngine();
       audio.unlock();
-      audio.updateEngine(true, 18, 2, 0.016, 'sedan', {
+      audio.updateEngine(true, 18, 2, 0.016, 'taxi', {
         airborne: false,
         throttleActive: true,
         braking: false,
@@ -973,7 +973,7 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
       const audio = new AudioEngine();
       audio.unlock();
       // 軽いブレーキ (低スリップ)
-      audio.updateEngine(true, 10, 1, 0.016, 'sedan', {
+      audio.updateEngine(true, 10, 1, 0.016, 'taxi', {
         airborne: false,
         braking: true,
         latSpeed: 0.5,

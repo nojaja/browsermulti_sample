@@ -42,7 +42,7 @@ describe('ワールド詳細同期ペイロードの構築', () => {
       { id: 'pk_wait', x: 0, y: 0, kind: 'weapon', weaponId: 'smg', respawnTimer: 2 },
       { id: 'pk_ready', x: 0, y: 0, kind: 'weapon', weaponId: 'smg', respawnTimer: 0 },
     );
-    const armed = world.spawnVehicle('sedan', 40, 40, 0);
+    const armed = world.spawnVehicle('taxi', 40, 40, 0);
     world.spawnVehicle('compact', 60, 40, 0);
     armed.vehicleWeapon = 'machine_gun';
     armed.vehicleWeaponAmmo = 40;
@@ -59,11 +59,11 @@ describe('ワールド詳細同期ペイロードの構築', () => {
 
   it('耐久度・凹み・炎上のいずれかがある未爆発車両だけを損傷一覧に載せる', () => {
     const { world } = makeWorld();
-    const pristine = world.spawnVehicle('sedan', 10, 10, 0);
-    const worn = world.spawnVehicle('sedan', 20, 10, 0);
-    const dented = world.spawnVehicle('sedan', 30, 10, 0);
-    const burning = world.spawnVehicle('sedan', 40, 10, 0);
-    const wreck = world.spawnVehicle('sedan', 50, 10, 0);
+    const pristine = world.spawnVehicle('taxi', 10, 10, 0);
+    const worn = world.spawnVehicle('taxi', 20, 10, 0);
+    const dented = world.spawnVehicle('taxi', 30, 10, 0);
+    const burning = world.spawnVehicle('taxi', 40, 10, 0);
+    const wreck = world.spawnVehicle('taxi', 50, 10, 0);
     worn.hp = worn.maxHp - 1;
     dented.damageMask = 4;
     burning.onFire = true;
@@ -106,7 +106,7 @@ describe('ワールド詳細同期ペイロードの適用', () => {
 
   it('車両武装は載っている車両へ反映し、載っていない車両は非武装に戻す', () => {
     const { world } = makeWorld();
-    const car = world.spawnVehicle('sedan', 40, 40, 0);
+    const car = world.spawnVehicle('taxi', 40, 40, 0);
     applyWorldSyncPayload(
       world,
       payloadFor(world, { vehicleWeapons: [{ id: car.id, vehicleWeapon: 'mine', vehicleWeaponAmmo: 3 }] }),
@@ -118,8 +118,8 @@ describe('ワールド詳細同期ペイロードの適用', () => {
 
   it('損傷演出は煙を耐久度1/4未満、炎上を発火か耐久度0で判定し、爆発済み車両は触らない', () => {
     const { world } = makeWorld();
-    const car = world.spawnVehicle('sedan', 40, 40, 0);
-    const wreck = world.spawnVehicle('sedan', 60, 40, 0);
+    const car = world.spawnVehicle('taxi', 40, 40, 0);
+    const wreck = world.spawnVehicle('taxi', 60, 40, 0);
     wreck.exploded = true;
     wreck.hp = 0;
     /**

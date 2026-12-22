@@ -11,7 +11,7 @@ import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { carAt, type LaneDriverInternals, pathById, setupCrossLanes } from './helpers/laneDriverFixture';
 import { CROSS_CENTER as C, gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
-const SEDAN_HALF = VEHICLES.sedan.lengthMeters / 2;
+const SEDAN_HALF = VEHICLES.taxi.lengthMeters / 2;
 const DT = 1 / 60;
 /** 東向き 0 番車線（eW>J#0）から交差点で直進・左折する接続路 */
 const STRAIGHT_FROM_LANE0 = 'eW>J#0@J>eE>E#0';

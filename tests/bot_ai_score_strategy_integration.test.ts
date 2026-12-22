@@ -86,7 +86,7 @@ describe('スコア戦の Bot の行動選択（game_rules_and_master_data §5.2
     const world = setupWorld();
     const bot = spawnAt(world, 'bot_1', C - 40, C + 3, true);
     bot.weapons = [{ id: 'pistol', ammo: 50 }];
-    const car = world.spawnVehicle('sedan' as never, C - 40, C + 3, 0);
+    const car = world.spawnVehicle('taxi' as never, C - 40, C + 3, 0);
     bot.vehicleId = car.id;
     car.driverId = bot.id;
     vi.spyOn(world.vehicleMissions, 'getMissionSummaryForVehicle').mockReturnValue({
@@ -110,7 +110,7 @@ describe('スコア戦の Bot の行動選択（game_rules_and_master_data §5.2
     const world = setupWorld();
     const bot = spawnAt(world, 'bot_1', C - 60, C + 3, true);
     bot.weapons = [{ id: 'pistol', ammo: 50 }];
-    const car = world.spawnVehicle('sedan' as never, bot.x, bot.y, 0);
+    const car = world.spawnVehicle('taxi' as never, bot.x, bot.y, 0);
     bot.vehicleId = car.id;
     car.driverId = bot.id;
     vi.spyOn(world.vehicleMissions, 'getMissionSummaryForVehicle').mockReturnValue({

@@ -22,7 +22,7 @@ describe('DamageAndCrimeResolver: 乗車中ダメージの車両肩代わり', (
     const { world, damage } = createCombatFixture();
     const p = world.addPlayer('p1', 0, 0);
     world.addPlayer('p2', 5, 0);
-    const v = world.addVehicle('v1', 'sedan', 0, 0);
+    const v = world.addVehicle('v1', 'taxi', 0, 0);
     world.board(p, v);
     damage.damagePlayer('p1', 30, 'p2');
     expect(v.hp).toBe(260 - 30);
@@ -33,7 +33,7 @@ describe('DamageAndCrimeResolver: 乗車中ダメージの車両肩代わり', (
   it('攻撃者なしでは車両の lastDamageBy を変えない', () => {
     const { world, damage } = createCombatFixture();
     const p = world.addPlayer('p1', 0, 0);
-    const v = world.addVehicle('v1', 'sedan', 0, 0);
+    const v = world.addVehicle('v1', 'taxi', 0, 0);
     world.board(p, v);
     damage.damagePlayer('p1', 30, null);
     expect(v.hp).toBe(230);
@@ -62,7 +62,7 @@ describe('DamageAndCrimeResolver: 乗車中ダメージの車両肩代わり', (
     expect(train.hp).toBe(1000);
     expect(p.hp).toBe(100);
 
-    const v = world.addVehicle('v2', 'sedan', 0, 0);
+    const v = world.addVehicle('v2', 'taxi', 0, 0);
     v.exploded = true;
     p.vehicleId = v.id;
     damage.damagePlayer('p1', 30, null);
@@ -189,7 +189,7 @@ describe('DamageAndCrimeResolver: 撃破処理', () => {
   it('乗車中の撃破（肩代わり不可の車両）では運転席を空ける', () => {
     const { world, damage } = createCombatFixture();
     const p = world.addPlayer('p1', 0, 0);
-    const v = world.addVehicle('v1', 'sedan', 0, 0);
+    const v = world.addVehicle('v1', 'taxi', 0, 0);
     world.board(p, v);
     v.exploded = true;
     damage.damagePlayer('p1', 200, null);
@@ -454,7 +454,7 @@ describe('DamageAndCrimeResolver: 法執行車両への攻撃', () => {
 
   it('民間車でも isPoliceNpc なら法執行扱い', () => {
     const { damage, attacker, world } = lawFixture();
-    const v = world.addVehicle('v2', 'sedan', 0, 0);
+    const v = world.addVehicle('v2', 'taxi', 0, 0);
     v.driverId = 'cop';
     v.isPoliceNpc = true;
     damage.reportLawEnforcementVehicleAttack(v, 'p2');
@@ -474,7 +474,7 @@ describe('DamageAndCrimeResolver: 法執行車両への攻撃', () => {
     v.driverId = 'cop_driver';
     damage.reportLawEnforcementVehicleAttack(v, 'ghost');
     expect(attacker.crimeScore).toBe(0);
-    const civ = world.addVehicle('v3', 'sedan', 0, 0);
+    const civ = world.addVehicle('v3', 'taxi', 0, 0);
     civ.driverId = 'x';
     civ.aiDriver = { role: 'police' } as never;
     damage.reportLawEnforcementVehicleAttack(civ, 'p2');
@@ -604,7 +604,7 @@ describe('DamageAndCrimeResolver: 近接ヒット・NPC 弾・逮捕', () => {
   it('逮捕で降車・停止・手配解除・BUSTED 通知', () => {
     const { world, damage } = createCombatFixture();
     const p = world.addPlayer('p1', 0, 0);
-    const v = world.addVehicle('v1', 'sedan', 0, 0);
+    const v = world.addVehicle('v1', 'taxi', 0, 0);
     world.board(p, v);
     Object.assign(p, { vx: 3, vy: 4, pendingExit: true, throwChargeSec: 1, wantedLevel: 2, crimeScore: 300 });
     damage.bustPlayer('p1');

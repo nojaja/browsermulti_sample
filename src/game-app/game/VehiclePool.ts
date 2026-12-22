@@ -12,7 +12,7 @@ export interface VehiclePoolOptions {
 }
 
 const DEFAULT_FALLBACK_CATEGORY: Record<VehicleClassKey, VehicleCategory> = {
-  standard: 'sedan',
+  standard: 'compact',
   transit: 'taxi',
   emergency: 'police',
   armored: 'tank',

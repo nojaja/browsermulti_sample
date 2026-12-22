@@ -157,9 +157,9 @@ describe('AudioEngine のカーラジオ再生', () => {
    */
   async function playKirakira(): Promise<TracedNode> {
     audio.enterVehicleRadio(CAR_A, sequence(0, 0.3, 0));
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     await flushPromises();
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     return audio['radioLoop']?.source as unknown as TracedNode;
   }
 
@@ -213,7 +213,7 @@ describe('AudioEngine のカーラジオ再生', () => {
 
   it('再生位置は曲の長さで折り返して車両ごとに保存する', async () => {
     await playKirakira();
-    audio.updateEngine(true, 5, 1, 28, 'sedan');
+    audio.updateEngine(true, 5, 1, 28, 'taxi');
     expect(audio['radioPositionSec']).toBeCloseTo(6 + 0.016 + 28 - 30);
     expect(audio['vehicleRadios'].get(CAR_A)?.positionSec).toBeCloseTo(audio['radioPositionSec']);
   });
@@ -221,7 +221,7 @@ describe('AudioEngine のカーラジオ再生', () => {
   it('長さ 0 の曲でも再生位置と開始位置を数値に保つ', () => {
     audio['buffers'].set(KIRAKIRA_KEY, { duration: 0 } as AudioBuffer);
     audio.enterVehicleRadio(CAR_A, sequence(0, 0.5, 0));
-    audio.updateEngine(true, 5, 1, 0.5, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.5, 'taxi');
     expect(audio['radioPositionSec']).toBeCloseTo(60.5);
     expect((audio['radioLoop'] as unknown as { source: TracedNode }).source.startOffset).toBe(0);
   });
@@ -230,17 +230,17 @@ describe('AudioEngine のカーラジオ再生', () => {
     const playing = await playKirakira();
     audio.updateEngine(false, 0);
     expect(playing.stopped).toBe(true);
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     const first = audio['radioLoop']?.source as unknown as TracedNode;
     expect(first).not.toBe(playing);
     audio.enterVehicleRadio(CAR_A);
     expect(first.stopped).toBe(true);
 
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     const second = audio['radioLoop']?.source as unknown as TracedNode;
     expect(second).not.toBe(first);
     audio['activeVehicleId'] = null;
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     expect(second.stopped).toBe(true);
   });
 
@@ -249,7 +249,7 @@ describe('AudioEngine のカーラジオ再生', () => {
     audio.toggleRadioFilter();
     audio.enterVehicleRadio(CAR_A, () => 0);
     audio.selectRadioStation(curiosity);
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     const staticLoop = audio['radioStaticLoop'];
     const staticSrc = staticLoop?.source as unknown as TracedNode;
     expect(staticSrc).toMatchObject({ loop: true, started: true });
@@ -261,13 +261,13 @@ describe('AudioEngine のカーラジオ再生', () => {
     const staticBuffer = audio['radioStaticBuffer'];
     audio.selectRadioStation(1);
     audio.selectRadioStation(curiosity);
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     expect(audio['radioStaticBuffer']).toBe(staticBuffer);
     const restarted = audio['radioStaticLoop']?.source as unknown as TracedNode;
 
     fake.release('assets/bgm/radio_curiosity.ogg');
     await flushPromises();
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     expect(restarted).toMatchObject({ stopped: true, disconnected: true });
     expect(audio['radioLoop']?.key).toBe('bgm/radio_curiosity');
   });
@@ -284,7 +284,7 @@ describe('AudioEngine の曲を取得できない局のプロシージャル再�
     await flushPromises();
     stubAudioFetch();
     audio.enterVehicleRadio(CAR_A, sequence(0, 0, 0));
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     await flushPromises();
     audio['radioTimer'] = 0;
     audio['radioPositionSec'] = 0;
@@ -300,7 +300,7 @@ describe('AudioEngine の曲を取得できない局のプロシージャル再�
     const beatSec = 60 / KIRAKIRA.tempoBpm / 2;
     audio.toggleRadioFilter();
     const before = fake.ofKind('oscillator').length;
-    audio.updateEngine(true, 5, 1, beatSec * 1.5, 'sedan');
+    audio.updateEngine(true, 5, 1, beatSec * 1.5, 'taxi');
     const notes = fake.ofKind('oscillator').slice(before);
     expect(notes).toHaveLength(1);
     const [osc] = notes;
@@ -316,9 +316,9 @@ describe('AudioEngine の曲を取得できない局のプロシージャル再�
     expect(gain.targets).toEqual([audio['bgmGain']]);
     expect(audio['radioPositionSec']).toBeCloseTo(beatSec * 1.5);
 
-    audio.updateEngine(true, 5, 1, beatSec * 0.4, 'sedan');
+    audio.updateEngine(true, 5, 1, beatSec * 0.4, 'taxi');
     expect(fake.ofKind('oscillator').length - before).toBe(1);
-    audio.updateEngine(true, 5, 1, beatSec * 0.2, 'sedan');
+    audio.updateEngine(true, 5, 1, beatSec * 0.2, 'taxi');
     expect(fake.ofKind('oscillator').length - before).toBe(2);
     expect(fake.ofKind('oscillator').at(-1)?.frequency.calls[0].value).toBe(KIRAKIRA.notesHz[1]);
   });

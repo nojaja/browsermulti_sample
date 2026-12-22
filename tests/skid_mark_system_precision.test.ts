@@ -60,7 +60,7 @@ function makeWorld(opts: { parkFromX?: number; waterToX?: number } = {}): WorldS
 function makeCar(over: Partial<VehicleActor> = {}): VehicleActor {
   const car = {
     id: 'car1',
-    category: 'sedan' as VehicleCategory,
+    category: 'taxi' as VehicleCategory,
     x: 10,
     y: 20,
     z: 0,
@@ -548,7 +548,7 @@ describe('SkidMarkSystem の数値仕様', () => {
 
     it('車種でタイヤ幅とアトラス列が変わる', () => {
       const cases: Array<[VehicleCategory, number, number, number]> = [
-        ['sedan', 0.17, 0, 0.25],
+        ['taxi', 0.17, 0, 0.25],
         ['compact', 0.13, 0, 0.25],
         ['truck', 0.24, 0.25, 0.5],
         ['firetruck', 0.24, 0.25, 0.5],

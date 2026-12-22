@@ -65,8 +65,8 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
   it('プレイヤーは停止中の車両をすり抜けられず、車両より高くジャンプすれば飛び越えられる', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', p1.x + 3.0, p1.y, Math.PI / 2); // 横向きに停車
-    const spec = VEHICLES.sedan;
+    const car = world.spawnVehicle('taxi', p1.x + 3.0, p1.y, Math.PI / 2); // 横向きに停車
+    const spec = VEHICLES.taxi;
     const halfW = spec.widthMeters * 0.5;
 
     // 徒歩で停止中の車両に向かって直進し続けても、車体内部へすり抜けない
@@ -112,8 +112,8 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
   it('NPC(歩行者・追跡AI)も停止中の車両をすり抜けることはできない', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', p1.x + 3.0, p1.y, Math.PI / 2);
-    const halfW = VEHICLES.sedan.widthMeters * 0.5;
+    const car = world.spawnVehicle('taxi', p1.x + 3.0, p1.y, Math.PI / 2);
+    const halfW = VEHICLES.taxi.widthMeters * 0.5;
 
     // 車両の反対側にプレイヤーを置き、反対側に近接追跡NPCを配置して突進させる
     p1.x = car.x + 2.5;
@@ -138,7 +138,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
-      const car = world.spawnVehicle('sedan', p1.x + 1.5, p1.y, 0);
+      const car = world.spawnVehicle('taxi', p1.x + 1.5, p1.y, 0);
       car.driverId = p2.id;
       p2.vehicleId = car.id;
       car.vx = 0;
@@ -155,7 +155,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
-      const car = world.spawnVehicle('sedan', p1.x + 2.3, p1.y, 0);
+      const car = world.spawnVehicle('taxi', p1.x + 2.3, p1.y, 0);
       car.driverId = p2.id;
       p2.vehicleId = car.id;
       car.vx = 18;
@@ -172,7 +172,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
-      const car = world.spawnVehicle('sedan', p1.x - 2.3, p1.y, 0);
+      const car = world.spawnVehicle('taxi', p1.x - 2.3, p1.y, 0);
       car.driverId = p2.id;
       p2.vehicleId = car.id;
       car.vx = 6;
@@ -190,7 +190,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
-      const car = world.spawnVehicle('sedan', p1.x - 2.4, p1.y, 0);
+      const car = world.spawnVehicle('taxi', p1.x - 2.4, p1.y, 0);
       car.driverId = p2.id;
       p2.vehicleId = car.id;
       car.vx = 20;
@@ -209,7 +209,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
-      const car = world.spawnVehicle('sedan', p1.x - 2.3, p1.y, 0);
+      const car = world.spawnVehicle('taxi', p1.x - 2.3, p1.y, 0);
       car.driverId = p2.id;
       p2.vehicleId = car.id;
       car.vx = 14;
@@ -225,7 +225,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
       // 車は +X 方向へ 14 m/s で進みつつ、前方斜め角に当てる
-      const car = world.spawnVehicle('sedan', p1.x - 2.55, p1.y - 1.05, 0);
+      const car = world.spawnVehicle('taxi', p1.x - 2.55, p1.y - 1.05, 0);
       car.driverId = p2.id;
       p2.vehicleId = car.id;
       car.vx = 14;
@@ -243,7 +243,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
     const p1 = world.addPlayer('p1', 'Driver', false);
     const roadX = p1.x;
     const roadY = p1.y;
-    const car = world.spawnVehicle('sedan', roadX, roadY, 0);
+    const car = world.spawnVehicle('taxi', roadX, roadY, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 
@@ -378,7 +378,7 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
     const p1 = world.addPlayer('p1', 'Driver', false);
 
     // 建物左壁のすぐ横に車を配置し、左側から別の車を高速でぶつける
-    const car = world.spawnVehicle('sedan', wallLeftEdge - 1.5, centerY, Math.PI / 2);
+    const car = world.spawnVehicle('taxi', wallLeftEdge - 1.5, centerY, Math.PI / 2);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 
@@ -420,7 +420,7 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
     const p1 = world.addPlayer('p1', 'Driver', false);
 
     // 建物境界を跨いで半分めり込んだ状態を作る
-    const car = world.spawnVehicle('sedan', wallLeftEdge - 0.5, (ty + 0.5) * ts, 0);
+    const car = world.spawnVehicle('taxi', wallLeftEdge - 0.5, (ty + 0.5) * ts, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 
@@ -434,7 +434,7 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
     for (const [cx, cy] of getVehicleObbCorners(car)) {
       expect(world.getTileAtWorld(cx, cy)).not.toBe(TileType.BUILDING);
     }
-    expect(car.x).toBeLessThan(wallLeftEdge - VEHICLES.sedan.lengthMeters * 0.5 + 0.1);
+    expect(car.x).toBeLessThan(wallLeftEdge - VEHICLES.taxi.lengthMeters * 0.5 + 0.1);
   });
 });
 
@@ -453,8 +453,8 @@ describe('車両同士の衝突角度に合わせた反作用押し出し仕様'
     const oy = area.y;
 
     // 斜め45度 (Math.PI / 4) を向いて停止している車両Bの側面に対して、車両Aを東向き(angle=0)で衝突させる
-    const b = world.spawnVehicle('sedan', ox, oy, Math.PI / 4);
-    const a = world.spawnVehicle('sedan', ox - 3.5, oy, 0);
+    const b = world.spawnVehicle('taxi', ox, oy, Math.PI / 4);
+    const a = world.spawnVehicle('taxi', ox - 3.5, oy, 0);
     a.vx = 16;
     a.vy = 0;
 
@@ -509,8 +509,8 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
     const world = createTestWorld();
     world.vehicles.clear();
 
-    const a = world.spawnVehicle('sedan', 46, 50, 0);
-    const b = world.spawnVehicle('sedan', 54, 50, Math.PI);
+    const a = world.spawnVehicle('taxi', 46, 50, 0);
+    const b = world.spawnVehicle('taxi', 54, 50, Math.PI);
     a.vx = 18;
     a.vy = 0;
     b.vx = -18;
@@ -558,8 +558,8 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
     if (!area) throw new Error();
 
     // わずかに Y 軸がズレた状態で正面衝突
-    const a = world.spawnVehicle('sedan', area.x - 4, area.y, 0);
-    const b = world.spawnVehicle('sedan', area.x + 4, area.y + 0.65, Math.PI);
+    const a = world.spawnVehicle('taxi', area.x - 4, area.y, 0);
+    const b = world.spawnVehicle('taxi', area.x + 4, area.y + 0.65, Math.PI);
     a.vx = 18;
     a.vy = 0;
     b.vx = -18;
@@ -589,10 +589,10 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
     });
     const area = { x: 200, y: 200 };
 
-    const a = world.spawnVehicle('sedan', area.x - 4, area.y, 0);
+    const a = world.spawnVehicle('taxi', area.x - 4, area.y, 0);
     const angleB = (145 * Math.PI) / 180;
     const b = world.spawnVehicle(
-      'sedan',
+      'taxi',
       area.x - Math.cos(angleB) * 4.5,
       area.y + 0.5 - Math.sin(angleB) * 4.5,
       angleB,

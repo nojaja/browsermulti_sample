@@ -19,4 +19,5 @@ export const OBJECT_KIND_META: Record<MapObjectKind, { label: string; color: str
   vending: { label: '自販機', color: '#0ea5e9' },
   paint_shop: { label: '塗装修理ショップ', color: '#eab308' },
   crusher: { label: 'カークラッシャー', color: '#dc2626' },
+  vehicle: { label: '車両（テスト配置）', color: '#f97316' },
 };

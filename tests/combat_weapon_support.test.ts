@@ -184,7 +184,7 @@ describe('WeaponAndPickupSystem: 設置型ハザード', () => {
 
   it('起爆準備中は車両が乗っても発動しない', () => {
     const { world, weapon } = createCombatFixture();
-    world.addVehicle('v', 'sedan', 0, 0);
+    world.addVehicle('v', 'taxi', 0, 0);
     addHazard(world, { kind: 'mine', armTimer: 0.5 });
     weapon.updateHazards(0.1);
     expect(world.hazards).toHaveLength(1);
@@ -193,7 +193,7 @@ describe('WeaponAndPickupSystem: 設置型ハザード', () => {
 
   it('準備がちょうど終わった tick に発動する', () => {
     const { world, weapon } = createCombatFixture();
-    world.addVehicle('v', 'sedan', 0, 0);
+    world.addVehicle('v', 'taxi', 0, 0);
     addHazard(world, { kind: 'mine', armTimer: 0.1 });
     weapon.updateHazards(0.1);
     expect(world.hazards).toHaveLength(0);
@@ -201,7 +201,7 @@ describe('WeaponAndPickupSystem: 設置型ハザード', () => {
 
   it('地雷は 2m 未満の車両で小爆発（半径 5.5・威力 110）して消える', () => {
     const { world, weapon } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 1.9, 3);
+    const v = world.addVehicle('v', 'taxi', 1.9, 3);
     addHazard(world, { kind: 'mine', x: 0, y: 3, ownerId: 'p7' });
     weapon.updateHazards(0.1);
     expect(world.hazards).toHaveLength(0);
@@ -222,8 +222,8 @@ describe('WeaponAndPickupSystem: 設置型ハザード', () => {
 
   it('ちょうど 2m の車両・爆発済み車両では発動せず残る', () => {
     const { world, weapon } = createCombatFixture();
-    world.addVehicle('v', 'sedan', 2, 0);
-    const wreck = world.addVehicle('w', 'sedan', 0, 0);
+    world.addVehicle('v', 'taxi', 2, 0);
+    const wreck = world.addVehicle('w', 'taxi', 0, 0);
     wreck.exploded = true;
     addHazard(world, { kind: 'mine' });
     weapon.updateHazards(0.1);
@@ -233,7 +233,7 @@ describe('WeaponAndPickupSystem: 設置型ハザード', () => {
 
   it('オイルはアクセル中の車両を 0.45rad スピンさせて消える', () => {
     const { world, weapon } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 0, 0, 1);
+    const v = world.addVehicle('v', 'taxi', 0, 0, 1);
     v.throttleActive = true;
     addHazard(world, { kind: 'oil' });
     weapon.updateHazards(0.1);
@@ -243,7 +243,7 @@ describe('WeaponAndPickupSystem: 設置型ハザード', () => {
 
   it('惰性で通過する車両はスピンしないがオイルは消える', () => {
     const { world, weapon } = createCombatFixture();
-    const v = world.addVehicle('v', 'sedan', 0, 0, 1);
+    const v = world.addVehicle('v', 'taxi', 0, 0, 1);
     addHazard(world, { kind: 'oil' });
     weapon.updateHazards(0.1);
     expect(v.angle).toBe(1);
@@ -347,7 +347,7 @@ describe('WeaponAndPickupSystem: ピックアップ', () => {
   it('車両武装は乗車中の車両に付き、マシンガンは 50 発', () => {
     const { world, weapon } = createCombatFixture();
     const p = world.addPlayer('p1', 0, 0);
-    const v = world.addVehicle('v', 'sedan', 0, 0);
+    const v = world.addVehicle('v', 'taxi', 0, 0);
     world.board(p, v);
     const pk = addPickup(world, { kind: 'vehicle_weapon', vehicleWeapon: 'machine_gun' });
     weapon.updatePickups(0.1);
@@ -360,7 +360,7 @@ describe('WeaponAndPickupSystem: ピックアップ', () => {
   it('マシンガン以外の車両武装は 10 発で、通知は武装名', () => {
     const { world, weapon } = createCombatFixture();
     const p = world.addPlayer('p1', 0, 0);
-    const v = world.addVehicle('v', 'sedan', 0, 0);
+    const v = world.addVehicle('v', 'taxi', 0, 0);
     world.board(p, v);
     addPickup(world, { kind: 'vehicle_weapon', vehicleWeapon: 'mine' });
     weapon.updatePickups(0.1);

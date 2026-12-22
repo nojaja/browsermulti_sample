@@ -20,7 +20,7 @@ afterAll(() => {
 });
 
 const contactSpy = vi.mocked(computeVehicleObbContact);
-const SEDAN = VEHICLES.sedan;
+const SEDAN = VEHICLES.taxi;
 /** sedan の近傍判定半径（アクター半径を除く） */
 const SEDAN_REACH = (SEDAN.lengthMeters + SEDAN.widthMeters) * 0.5;
 

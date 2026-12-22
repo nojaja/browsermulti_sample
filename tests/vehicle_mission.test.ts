@@ -115,7 +115,7 @@ function createTestMissionPort(seed = 42): {
 
 describe('VehicleMissionSystem', () => {
   it('除外車両と対象車両を正しく判定する', () => {
-    expect(isVehicleEligibleForMission('sedan')).toBe(true);
+    expect(isVehicleEligibleForMission('taxi')).toBe(true);
     expect(isVehicleEligibleForMission('compact')).toBe(true);
     expect(isVehicleEligibleForMission('sports')).toBe(true);
     expect(isVehicleEligibleForMission('taxi')).toBe(true);
@@ -178,7 +178,7 @@ describe('VehicleMissionSystem', () => {
 
     const p1 = new PlayerActor({ id: 'p1', name: 'P1', isBot: false, x: 30, y: 30, colorIndex: 0 });
     const p2 = new PlayerActor({ id: 'p2', name: 'P2', isBot: false, x: 32, y: 30, colorIndex: 1 });
-    const sedan = createVehicleActor('sedan', 'v1', undefined, 30, 30, 0);
+    const sedan = createVehicleActor('taxi', 'v1', undefined, 30, 30, 0);
     port.players.set(p1.id, p1);
     port.players.set(p2.id, p2);
     port.vehicles.set(sedan.id, sedan);
@@ -207,7 +207,7 @@ describe('VehicleMissionSystem', () => {
     const sys = new VehicleMissionSystem(port);
 
     const player = new PlayerActor({ id: 'p1', name: 'P1', isBot: false, x: 30, y: 30, colorIndex: 0 });
-    const veh = createVehicleActor('sedan', 'v1', undefined, 30, 30, 0);
+    const veh = createVehicleActor('taxi', 'v1', undefined, 30, 30, 0);
     port.players.set(player.id, player);
     port.vehicles.set(veh.id, veh);
 
@@ -247,7 +247,7 @@ describe('VehicleMissionSystem', () => {
     const { port } = createTestMissionPort(7);
     const sys = new VehicleMissionSystem(port);
     const player = new PlayerActor({ id: 'p1', name: 'P1', isBot: true, x: 30, y: 30, colorIndex: 0 });
-    const veh = createVehicleActor('sedan', 'v1', undefined, 30, 30, 0);
+    const veh = createVehicleActor('taxi', 'v1', undefined, 30, 30, 0);
     port.players.set(player.id, player);
     port.vehicles.set(veh.id, veh);
     player.vehicleId = veh.id;
@@ -273,7 +273,7 @@ describe('VehicleMissionSystem', () => {
     const sys = new VehicleMissionSystem(port);
 
     const player = new PlayerActor({ id: 'p1', name: 'P1', isBot: false, x: 30, y: 30, colorIndex: 0 });
-    const veh = createVehicleActor('sedan', 'v1', undefined, 30, 30, 0);
+    const veh = createVehicleActor('taxi', 'v1', undefined, 30, 30, 0);
     port.players.set(player.id, player);
     port.vehicles.set(veh.id, veh);
 
@@ -489,7 +489,7 @@ describe('VehicleMissionSystem', () => {
     const { port } = createTestMissionPort(55);
     const sys = new VehicleMissionSystem(port);
     const bot = new PlayerActor({ id: 'b1', name: 'BOT1', isBot: true, x: 30, y: 30, colorIndex: 1 });
-    const sedan = createVehicleActor('sedan', 'v_bot', undefined, 30, 30, 0);
+    const sedan = createVehicleActor('taxi', 'v_bot', undefined, 30, 30, 0);
     port.players.set(bot.id, bot);
     port.vehicles.set(sedan.id, sedan);
 
@@ -576,7 +576,7 @@ describe('VehicleMissionSystem', () => {
 
     const sys = new VehicleMissionSystem(port);
     const player = new PlayerActor({ id: 'p1', name: 'P1', isBot: false, x: 120, y: 120, colorIndex: 0 });
-    const veh = createVehicleActor('sedan', 'v1', undefined, 120, 120, 0);
+    const veh = createVehicleActor('taxi', 'v1', undefined, 120, 120, 0);
     port.players.set(player.id, player);
     port.vehicles.set(veh.id, veh);
 

@@ -29,7 +29,7 @@ describe('TrafficSpawner: 遠くの NPC 車両のデスポーン', () => {
    * @returns 車両
    */
   function carAt(id: string, dist: number) {
-    return addNpcVehicle(h.world, id, 'sedan', 10, 10 + dist);
+    return addNpcVehicle(h.world, id, 'taxi', 10, 10 + dist);
   }
 
   it('最寄りの生存プレイヤーから 140m を超えた一般車は消え、140m ちょうどなら残る', () => {
@@ -43,8 +43,8 @@ describe('TrafficSpawner: 遠くの NPC 車両のデスポーン', () => {
   it('距離は最も近いプレイヤーで測る（倒れたプレイヤーは数えない）', () => {
     h.world.addPlayer('p2', 210, 10);
     h.world.addPlayer('dead', 10, 150).alive = false;
-    const v = addNpcVehicle(h.world, 'c', 'sedan', 60, 10);
-    const w = addNpcVehicle(h.world, 'd', 'sedan', 10, 160);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', 60, 10);
+    const w = addNpcVehicle(h.world, 'd', 'taxi', 10, 160);
     h.spawner.manageTrafficPopulation();
     expect(h.world.vehicles.has(v.id)).toBe(true);
     expect(h.world.vehicles.has(w.id)).toBe(false);
@@ -205,7 +205,7 @@ describe('TrafficSpawner: バス停付近の路線バス', () => {
   it('稼働中のバスが 2 台以上ならもう出さない（爆発済みは数えない）', () => {
     h.world.setRoad(23, 18, ROAD_ARROW_DOWN);
     addNpcVehicle(h.world, 'b1', 'bus', 0, 0);
-    addNpcVehicle(h.world, 's1', 'sedan', 0, 0);
+    addNpcVehicle(h.world, 's1', 'taxi', 0, 0);
     addNpcVehicle(h.world, 'b2', 'bus', 0, 0).exploded = true;
     h.spawner.trySpawnBusNearBusStop();
     expect(h.spawnFn).toHaveBeenCalledTimes(1);

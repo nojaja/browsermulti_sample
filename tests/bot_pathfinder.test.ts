@@ -21,8 +21,8 @@ describe('BOT の経路探索', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const pathfinder = new BotPathfinder(world);
     const angle = Math.PI / 6;
-    const car = world.spawnVehicle('sedan', 50, 55, angle);
-    const { lengthMeters, widthMeters } = VEHICLES.sedan;
+    const car = world.spawnVehicle('taxi', 50, 55, angle);
+    const { lengthMeters, widthMeters } = VEHICLES.taxi;
     const forward = along + Math.sign(along) * (lengthMeters / 2);
     const sideways = across + Math.sign(across) * (widthMeters / 2);
     const x = car.x + forward * Math.cos(angle) - sideways * Math.sin(angle);
@@ -35,9 +35,9 @@ describe('BOT の経路探索', () => {
   it('クリアランスの円が車体側面に接するだけなら通行できる', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const pathfinder = new BotPathfinder(world);
-    const car = world.spawnVehicle('sedan', 50, 55, 0);
+    const car = world.spawnVehicle('taxi', 50, 55, 0);
     const y = 57;
-    const clearanceRadius = y - car.y - VEHICLES.sedan.widthMeters / 2;
+    const clearanceRadius = y - car.y - VEHICLES.taxi.widthMeters / 2;
 
     expect(pathfinder.hasLineOfSight(49.8, y, 50, y, clearanceRadius, [car])).toBe(true);
     expect(pathfinder.hasLineOfSight(49.8, y, 50, y, clearanceRadius + 0.01, [car])).toBe(false);
@@ -46,7 +46,7 @@ describe('BOT の経路探索', () => {
   it('駐車車両を迂回してゴールに到達し、除外車両を指定すると同じ区間を直進できる', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const pathfinder = new BotPathfinder(world);
-    const car = world.spawnVehicle('sedan', 50, 55, Math.PI / 6);
+    const car = world.spawnVehicle('taxi', 50, 55, Math.PI / 6);
     const start = { x: 43, y: 55 };
     const goal = { x: 57, y: 55 };
     const clearanceRadius = 0.5;

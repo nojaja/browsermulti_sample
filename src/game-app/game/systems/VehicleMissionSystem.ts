@@ -108,7 +108,6 @@ const VEHICLE_CATEGORY_REWARD_MULTIPLIER: Partial<Record<VehicleCategory, number
   truck: 1.25,
   adtruck: 1.0,
   postvan: 1.15,
-  sedan: 1.1,
   compact: 1.0,
   kei_truck: 1.0,
 };

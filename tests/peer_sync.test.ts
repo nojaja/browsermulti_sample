@@ -166,7 +166,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
-    const car = world.spawnVehicle('sedan', 100, 100, 0);
+    const car = world.spawnVehicle('taxi', 100, 100, 0);
 
     // p1 が先に乗車
     p1.x = 100;
@@ -207,7 +207,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     hostWorld.addPlayer('p1', 'Host', false, 0);
     guestWorld.addPlayer('p1', 'Host', false, 0);
-    hostWorld.spawnVehicle('sedan', 60, 60, 0);
+    hostWorld.spawnVehicle('taxi', 60, 60, 0);
 
     // 初期スナップショットで車両を同期
     applyInterpolatedSnapshot(guestWorld, buildHostSnapshotEntities(hostWorld));
@@ -378,7 +378,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   it('車両のクラクション状態 (honking) がバイナリスナップショット経由でゲストへ同期される', () => {
     const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const hostVeh = hostWorld.spawnVehicle('sedan', 40, 40, 0);
+    const hostVeh = hostWorld.spawnVehicle('taxi', 40, 40, 0);
     hostVeh.honking = true;
 
     const pkt1 = encodeSnapshotPacket(1, buildHostSnapshotEntities(hostWorld));
@@ -397,7 +397,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
   it('車両の乗車中（ヘッドライトの点灯に使う。visual_update_daytime_tokyo_spec §10.4）がフラグ 64 でゲストへ同期される', () => {
     const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const hostVeh = hostWorld.spawnVehicle('sedan', 40, 40, 0);
+    const hostVeh = hostWorld.spawnVehicle('taxi', 40, 40, 0);
     hostVeh.driverId = 'npc_x';
     const entities = buildHostSnapshotEntities(hostWorld);
     expect((entities.find((e) => e.numericId === hostVeh.numericId)?.flags ?? 0) & 64).toBe(64);
@@ -545,7 +545,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     hostWorld.vehicles.clear();
     guestWorld.vehicles.clear();
-    hostWorld.spawnVehicle('sedan', 60, 60, 0);
+    hostWorld.spawnVehicle('taxi', 60, 60, 0);
     hostWorld.spawnVehicle('compact', 70, 60, 0);
     applyInterpolatedSnapshot(guestWorld, buildHostSnapshotEntities(hostWorld));
     const [hostCar, hostOther] = [...hostWorld.vehicles.values()];
@@ -650,7 +650,7 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
       id: 'm_1',
       mode: 'delivery',
       vehicleId: 'veh_1',
-      vehicleCategory: 'sedan',
+      vehicleCategory: 'taxi',
       activePlayerId: 'p1',
       rewardPlayerId: 'p1',
       ownerId: 'p1',

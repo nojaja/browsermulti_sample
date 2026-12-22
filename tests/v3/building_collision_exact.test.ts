@@ -126,7 +126,7 @@ describe('ビル当たり判定の連続矩形化 (めり込み・余白ブロ�
     const box = world.map.buildingBoxes?.[0];
     expect(box).toBeDefined();
     // 建物矩形の右端の外から高速で突入させても建物内にめり込まないこと
-    const car = world.spawnVehicle('sedan', box!.maxX + 3.0, (box!.minY + box!.maxY) * 0.5, Math.PI);
+    const car = world.spawnVehicle('taxi', box!.maxX + 3.0, (box!.minY + box!.maxY) * 0.5, Math.PI);
     for (let i = 0; i < 20; i++) {
       car.vx = -25;
       car.vy = 0;
@@ -254,14 +254,14 @@ describe('ビル当たり判定の連続矩形化 (めり込み・余白ブロ�
     world.map.tiles[centerTy * world.map.width + centerTx] = 3; // BUILDING
 
     // 斜め切り欠き側の外 (103.5, 96.0) は外接矩形 [95,105]x[95,105] 内だが多角形の外側なので通過できる
-    const carOutside = world.spawnVehicle('sedan', 103.5, 96.0, 0);
+    const carOutside = world.spawnVehicle('taxi', 103.5, 96.0, 0);
     carOutside.vx = 0;
     carOutside.vy = 0;
     world.step(1 / 60);
     expect(Math.hypot(carOutside.x - 103.5, carOutside.y - 96.0)).toBeLessThan(0.05);
 
     // 斜め壁面へ向かって突入しても多角形内部にめり込まないこと
-    const carHit = world.spawnVehicle('sedan', 104.0, 96.5, Math.PI * 0.75);
+    const carHit = world.spawnVehicle('taxi', 104.0, 96.5, Math.PI * 0.75);
     for (let i = 0; i < 15; i++) {
       carHit.vx = -15;
       carHit.vy = 15;

@@ -103,7 +103,7 @@ describe('NPC 降車時の車両ドア開閉', () => {
       halfHeightTiles: 2,
       allowedTiles: [TileType.ROAD],
     })!;
-    const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
+    const car = world.spawnVehicle('taxi', spot.x, spot.y, 0);
     car.isNpc = true;
     car.driverId = `npc_${car.id}`;
     car.aiDriver = makeAiDriver({ role: 'civilian', state: 'patrol' });
@@ -159,7 +159,7 @@ describe('ワールドエンド境界での車両移動制限', () => {
     p1.x = spot.x;
     p1.y = spot.y;
     const playerEndX = driveEast(() => {
-      const c = world.spawnVehicle('sedan', spot.x, spot.y, 0);
+      const c = world.spawnVehicle('taxi', spot.x, spot.y, 0);
       c.driverId = p1.id;
       c.isNpc = false;
       p1.vehicleId = c.id;
@@ -170,7 +170,7 @@ describe('ワールドエンド境界での車両移動制限', () => {
     // 2. NPC 運転車両は境界 borderMaxX を超えられる
     p1.vehicleId = null;
     const npcEndX = driveEast(() => {
-      const c = world.spawnVehicle('sedan', spot.x, spot.y, 0);
+      const c = world.spawnVehicle('taxi', spot.x, spot.y, 0);
       c.driverId = `npc_${c.id}`;
       c.isNpc = true;
       return c;
@@ -179,7 +179,7 @@ describe('ワールドエンド境界での車両移動制限', () => {
 
     // 3. 無人車両も境界 borderMaxX を超えられる
     const emptyEndX = driveEast(() => {
-      const c = world.spawnVehicle('sedan', spot.x, spot.y, 0);
+      const c = world.spawnVehicle('taxi', spot.x, spot.y, 0);
       c.driverId = null;
       c.isNpc = false;
       return c;

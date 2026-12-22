@@ -177,7 +177,7 @@ describe('地形表面の共有（§8）', () => {
     expect(world.isPointBlocked(100, wallY + 0.1, 0.4, roadZ)).toBe(false);
 
     // 2. 車両が低い側から擁壁へ向かって走行しても擁壁で押し戻され、道路下へ侵入できない
-    const car = world.spawnVehicle('sedan', 100, wallY + 3.0, -Math.PI / 2);
+    const car = world.spawnVehicle('taxi', 100, wallY + 3.0, -Math.PI / 2);
     car.z = groundZ;
     car.vy = -12;
     for (let i = 0; i < 30; i++) {

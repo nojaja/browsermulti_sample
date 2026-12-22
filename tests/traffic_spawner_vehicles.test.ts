@@ -31,7 +31,7 @@ const zone = makeZone;
 function populate(
   h: SpawnerHarness,
   count: number,
-  category: VehicleCategory = 'sedan',
+  category: VehicleCategory = 'taxi',
   prefix = 'pre',
 ): VehicleActor[] {
   return Array.from({ length: count }, (_, i) =>
@@ -109,13 +109,13 @@ describe('TrafficSpawner: ゾーンと車種の抽選', () => {
   });
 
   it('ゾーンが無い、または比率の合計が 0 ならセダン', () => {
-    expect(h.spawner.pickCategoryForZone(null, 0.5)).toBe('sedan');
+    expect(h.spawner.pickCategoryForZone(null, 0.5)).toBe('taxi');
     expect(
       h.spawner.pickCategoryForZone(
         zone({ good_car_ratio: 0, bad_car_ratio: 0, police_car_ratio: 0, hansya_car_ratio: 0 }),
         0.5,
       ),
-    ).toBe('sedan');
+    ).toBe('taxi');
   });
 
   it('1 サイクルの試行回数は密度に比例して均等に配り、上限を超えない', () => {
@@ -178,7 +178,7 @@ describe('TrafficSpawner: ゾーン密度による車両補充', () => {
   it('生存プレイヤーがいなければ何もしない', () => {
     h.world.players.get('p1')!.alive = false;
     h.world.map.mapZones.push(zone());
-    const far = addNpcVehicle(h.world, 'far', 'sedan', 239, 239);
+    const far = addNpcVehicle(h.world, 'far', 'taxi', 239, 239);
     h.spawner.manageTrafficPopulation();
     expect(h.spawnFn).not.toHaveBeenCalled();
     expect(h.world.vehicles.has(far.id)).toBe(true);
@@ -207,8 +207,8 @@ describe('TrafficSpawner: ゾーン密度による車両補充', () => {
     h.world.map.mapZones.push(zone({ car_density: 500 }));
     populate(h, 25);
     for (const v of populate(h, 2, 'police', 'rb')) v.isRoadblock = true;
-    for (const v of populate(h, 2, 'sedan', 'ex')) v.exploded = true;
-    for (const v of populate(h, 2, 'sedan', 'pl')) v.isNpc = false;
+    for (const v of populate(h, 2, 'taxi', 'ex')) v.exploded = true;
+    for (const v of populate(h, 2, 'taxi', 'pl')) v.isNpc = false;
     for (const v of populate(h, 2, 'police', 'ch')) v.policeTargetId = 'p1';
     h.spawner.manageTrafficPopulation();
     expect(h.spawnFn).toHaveBeenCalledTimes(2);
@@ -285,19 +285,19 @@ describe('TrafficSpawner: 巡回パトカーの補充条件', () => {
     const pc = addNpcVehicle(h.world, 'pc', 'police', ANCHOR.x, ANCHOR.y);
     pc.isPoliceNpc = true;
     h.spawner.manageTrafficPopulation();
-    expect(spawnedCategories(h)).toEqual(['police', 'sedan', 'sedan']);
+    expect(spawnedCategories(h)).toEqual(['police', 'taxi', 'taxi']);
   });
 
   it('既存のパトカーが無ければ 2 台目まではパトカー', () => {
     h.spawner.manageTrafficPopulation();
-    expect(spawnedCategories(h)).toEqual(['police', 'police', 'sedan']);
+    expect(spawnedCategories(h)).toEqual(['police', 'police', 'taxi']);
   });
 
   it('手配中のプレイヤーが 1 人でもいればパトカーを出さない', () => {
     const p2 = h.world.addPlayer('p2', ANCHOR.x + 1, ANCHOR.y);
     p2.wantedLevel = 1;
     h.spawner.manageTrafficPopulation();
-    expect(spawnedCategories(h)).toEqual(['sedan', 'sedan', 'sedan']);
+    expect(spawnedCategories(h)).toEqual(['taxi', 'taxi', 'taxi']);
   });
 
   it('手配度 0 ならパトカーを出す（手配度は最大値で判定する）', () => {
@@ -312,19 +312,19 @@ describe('TrafficSpawner: 巡回パトカーの補充条件', () => {
     h.world.players.get('p1')!.wantedLevel = 2;
     h.world.addPlayer('p2', ANCHOR.x + 1, ANCHOR.y).wantedLevel = 0;
     h.spawner.manageTrafficPopulation();
-    expect(spawnedCategories(h)).toEqual(['sedan', 'sedan', 'sedan']);
+    expect(spawnedCategories(h)).toEqual(['taxi', 'taxi', 'taxi']);
   });
 
   it('既存の NPC 車両のうちパトカーだけを巡回パトカーの台数に数える', () => {
     populate(h, 2);
     h.spawner.manageTrafficPopulation();
-    expect(spawnedCategories(h)).toEqual(['police', 'police', 'sedan']);
+    expect(spawnedCategories(h)).toEqual(['police', 'police', 'taxi']);
   });
 
   it('車線網の無いマップではパトカーを出さない', () => {
     h.world.laneNetwork = null;
     h.spawner.manageTrafficPopulation();
-    expect(spawnedCategories(h)).toEqual(['sedan', 'sedan', 'sedan']);
+    expect(spawnedCategories(h)).toEqual(['taxi', 'taxi', 'taxi']);
   });
 });
 
@@ -520,7 +520,7 @@ describe('TrafficSpawner: 宣伝トラックの制限', () => {
 
   it('既存のトラックから 200m 以上離れていれば出せ、200m 未満なら出せない', () => {
     addNpcVehicle(h.world, 'a1', 'adtruck', 0, 0);
-    addNpcVehicle(h.world, 's', 'sedan', 10, 0);
+    addNpcVehicle(h.world, 's', 'taxi', 10, 0);
     expect(canSpawn(200, 0)).toBe(true);
     expect(canSpawn(0, 199.9)).toBe(false);
   });
@@ -570,11 +570,11 @@ describe('TrafficSpawner: 宣伝トラックの制限', () => {
     };
     h.manager.seq = seqForBadCar(
       (seq) => ((seq + 1) * 0.37) % 1,
-      (c) => c !== 'adtruck' && c !== 'sedan',
+      (c) => c !== 'adtruck' && c !== 'taxi',
     );
     h.spawner.manageTrafficPopulation();
     const first = spawnedCategories(h)[0];
-    expect(first).not.toBe('sedan');
+    expect(first).not.toBe('taxi');
     expect(VEHICLES[first].trafficBucket).toBe('bad_car');
   });
 
@@ -589,7 +589,7 @@ describe('TrafficSpawner: 宣伝トラックの制限', () => {
     h.spawnFn.mockClear();
     h.spawner.tickSpawnTimer(1);
     h.spawner.manageTrafficPopulation();
-    expect(spawnedCategories(h)).toEqual(['sedan']);
+    expect(spawnedCategories(h)).toEqual(['taxi']);
   });
 
   it('近くにトラックがいても宣伝トラック以外の車種はそのまま出す（密度方式・台数方式）', () => {
@@ -622,6 +622,6 @@ describe('TrafficSpawner: 宣伝トラックの制限', () => {
     h.spawnFn.mockClear();
     h.spawner.tickSpawnTimer(1);
     h.spawner.manageTrafficPopulation();
-    expect(spawnedCategories(h)).toEqual(['sedan']);
+    expect(spawnedCategories(h)).toEqual(['taxi']);
   });
 });

@@ -85,7 +85,7 @@ describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異
     p1.activeWeaponIndex = 1;
 
     // 東向き (angle = 0) の車両の前方右側 (x + 6 側から左向き angle = Math.PI で射撃)
-    const car = world.spawnVehicle('sedan', p1.x + 6, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x + 6, p1.y, 0);
     car.damageMask = 0;
     p1.x = car.x + 6;
     p1.y = car.y + 0.6;

@@ -160,7 +160,7 @@ export class StubWorld {
  * @returns スタブ車両
  */
 export function stubSedan(id: string, x: number, y: number, angle: number): VehicleActor {
-  return { id, category: 'sedan', x, y, angle } as unknown as VehicleActor;
+  return { id, category: 'taxi', x, y, angle } as unknown as VehicleActor;
 }
 
 /**

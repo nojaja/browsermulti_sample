@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -50,7 +50,7 @@ function syncOneVehicle(contactAo: boolean | undefined): SpriteStackRenderer {
     maxWantedLevel: 4,
   });
   world.vehicles.clear();
-  world.spawnVehicle('sedan', 80, 80, 0.4);
+  world.spawnVehicle('taxi', 80, 80, 0.4);
   world.addPlayer('p1', 'Tester', true);
   renderer.sync(world, 1 / 60, 'p1');
   return renderer;

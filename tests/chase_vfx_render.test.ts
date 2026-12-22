@@ -89,8 +89,8 @@ function sedanScene(options: ConstructorParameters<typeof SpriteStackRenderer>[2
   assets.ready = true;
   const world = makeWorld();
   world.vehicles.clear();
-  const car = world.spawnVehicle('sedan', 80, 80, 0);
-  world.spawnVehicle('sedan', 120, 80, 0);
+  const car = world.spawnVehicle('taxi', 80, 80, 0);
+  world.spawnVehicle('taxi', 120, 80, 0);
   renderer.sync(world, 1 / 60, 'none');
   /**
    * i 番目の車両の積層マテリアル

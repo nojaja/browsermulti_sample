@@ -41,8 +41,8 @@ describe('交通 NPC の操舵とスポーン位置', () => {
 
   it('治安維持車両と治安維持ロールの NPC を物理制御でスポーンする', () => {
     const policeVehicle = world.npcManager.spawnNpcVehicle('swat', 80, 80, 0);
-    const militaryDriver = world.npcManager.spawnNpcVehicle('sedan', 90, 80, 0, 'military');
-    const civilian = world.npcManager.spawnNpcVehicle('sedan', 100, 80, 0);
+    const militaryDriver = world.npcManager.spawnNpcVehicle('taxi', 90, 80, 0, 'military');
+    const civilian = world.npcManager.spawnNpcVehicle('taxi', 100, 80, 0);
     expect(policeVehicle.aiControlMode).toBe('physics');
     expect(militaryDriver.aiControlMode).toBe('physics');
     expect(civilian.aiControlMode).toBe('dummy');
@@ -54,7 +54,7 @@ describe('交通 NPC の操舵とスポーン位置', () => {
     { vx: 0.5, vy: 0, dt: 0.05, nextVx: 0.25, nextVy: 0 },
     { vx: 4, vy: -3, dt: 0.2, nextVx: 0, nextVy: 0 },
   ])('ブレーキで速度 ($vx, $vy) を ($nextVx, $nextVy) に減速する', ({ vx, vy, dt, nextVx, nextVy }) => {
-    const vehicle = world.spawnVehicle('sedan', 80, 80, 0);
+    const vehicle = world.spawnVehicle('taxi', 80, 80, 0);
     Object.assign(vehicle, { vx, vy, braking: false, throttleActive: true });
     applyBrakingStop(vehicle, dt);
     expect(vehicle).toMatchObject({ vx: nextVx, vy: nextVy, braking: true, throttleActive: false });
@@ -64,7 +64,7 @@ describe('交通 NPC の操舵とスポーン位置', () => {
     { fastGain: false, angle: 0.1 },
     { fastGain: true, angle: 0.3 },
   ])('操舵ゲインに応じて角度 $angle へ旋回し走行する', ({ fastGain, angle }) => {
-    const vehicle = world.spawnVehicle('sedan', 80, 80, 0);
+    const vehicle = world.spawnVehicle('taxi', 80, 80, 0);
     vehicle.braking = true;
     steerTowards(vehicle, 0.1, 8, 0.5, 1, fastGain);
     expect(vehicle).toMatchObject({ braking: false, throttleActive: true });
@@ -74,7 +74,7 @@ describe('交通 NPC の操舵とスポーン位置', () => {
   });
 
   it('車泥棒による歩道走行の許可は暴走中に限る', () => {
-    const vehicle = world.npcManager.spawnNpcVehicle('sedan', 80, 80, 0);
+    const vehicle = world.npcManager.spawnNpcVehicle('taxi', 80, 80, 0);
     const driver = vehicle.aiDriver;
     assert(driver);
     driver.role = 'car_thief';
@@ -91,7 +91,7 @@ describe('交通 NPC の操舵とスポーン位置', () => {
     const x = 20.5 * map.tileSize;
     const y = 20.5 * map.tileSize;
     const idx = 20 * map.width + 20;
-    const vehicle = world.npcManager.spawnNpcVehicle('sedan', x, y, 0);
+    const vehicle = world.npcManager.spawnNpcVehicle('taxi', x, y, 0);
     const driver = vehicle.aiDriver;
     assert(driver);
     driver.role = 'car_thief';

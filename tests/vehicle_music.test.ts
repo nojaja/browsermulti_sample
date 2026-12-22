@@ -68,7 +68,7 @@ describe('車両の周囲 BGM (<id>.json の spec.music)', () => {
     { scenario: 'ランダム再生を有効化', music: { ...MUSIC, randomStart: true } },
   ])('有効な BGM 設定を保持する（$scenario）', ({ music }) => {
     const specs = parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music } });
-    expect(specs.sedan.music).toEqual(music);
+    expect(specs.taxi.music).toEqual(music);
   });
 
   it('複数の項目が不正な場合はすべての理由を報告する', () => {
@@ -174,8 +174,8 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
     // ラジオはラジオ車へ乗車 (enterVehicleRadio) しているときだけ鳴る (env_water_grass_and_emergency_vfx_spec §6)
     audio.enterVehicleRadio('sedan_1', () => 0);
     audio.selectRadioStation(1);
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi');
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi');
     expect(fake.fetched.filter((u) => u.includes('radio_kirakira'))).toHaveLength(1);
     /** @returns 現在ループ再生中の音源一覧 */
     const playing = () => (fake?.sources ?? []).filter((s) => s.started && !s.stopped && s.loop);
@@ -187,7 +187,7 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
 
     fake.release('assets/bgm/radio_kirakira.ogg');
     await flushPromises();
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi');
     expect(playing().some((s) => s.buffer?.url?.includes('radio_kirakira'))).toBe(true);
     // ロード待ちノイズのループソースは停止される
     expect(staticSources.every((s) => s.stopped)).toBe(true);

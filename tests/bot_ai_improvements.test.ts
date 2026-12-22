@@ -158,7 +158,7 @@ function addVehicle(
     chainExplosionTimer: 0,
     bombTimer: 0,
     exploded: false,
-    category: 'sedan',
+    category: 'taxi',
     driverId: null,
     ...extra,
   } as unknown as VehicleActor;
@@ -361,7 +361,7 @@ describe('Bot AI 改善仕様 (P2): 戦闘回避・自爆防止・水域回避�
   it('WorldState の車両運転更新で乗車中プレイヤーの vx / vy が車両速度に同期される', () => {
     const world = createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
     const p = world.addPlayer('p1', 'Driver', false);
-    const v = world.spawnVehicle('sedan', p.x, p.y, 0);
+    const v = world.spawnVehicle('taxi', p.x, p.y, 0);
     v.isNpc = false;
     v.driverId = p.id;
     p.vehicleId = v.id;

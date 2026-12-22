@@ -160,7 +160,8 @@ export type MapObjectKind =
   | 'lamp'
   | 'vending'
   | 'paint_shop'
-  | 'crusher';
+  | 'crusher'
+  | 'vehicle';
 
 export type MapObjectHeightMode = 'terrain' | 'manual';
 

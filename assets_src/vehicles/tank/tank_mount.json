@@ -1,0 +1,11 @@
+{
+  "hull": "tank",
+  "turret": "tank_turret",
+  "unit": "meters",
+  "pivotFromHullCenter": { "right": 0, "forward": -0.4 },
+  "turretImageCenterFromPivot": { "right": 0, "forward": 1.8 },
+  "muzzleFromPivot": { "right": 0, "forward": 6.2, "up": 1.75 },
+  "turretBaseUp": 1.2,
+  "turretZOffsetIncludedInFrame": true,
+  "drawOrder": ["hull", "turret"]
+}

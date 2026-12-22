@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine, RADIO_STATIONS } from '../src/game-app/engine/audio/AudioEngine';
 
@@ -92,7 +92,7 @@ describe('専用 BGM 車両の車載ラジオ無効化 (env_water_grass_and_emer
 
     // ラジオ車に乗る → ラジオが流れる
     audio.enterVehicleRadio('sedan_1', vi.fn().mockReturnValue(0.3));
-    audio.updateEngine(true, 5, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 5, 1, 0.016, 'taxi');
     expect(countRadioStarts()).toBe(1);
 
     // 降りて、専用 BGM 車 (adtruck) に乗る: GameApp は enterVehicleRadio を呼ばない

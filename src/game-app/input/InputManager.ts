@@ -12,6 +12,10 @@ export enum InputAction {
   TANK_MODE = 1 << 9,
   /** カジュアル操作でマウス照準中（徒歩の向きを aimAngle へ即座に合わせる） */
   MOUSE_AIM = 1 << 10,
+  /** 戦車砲塔の左回転（Zキー） */
+  TURRET_LEFT = 1 << 11,
+  /** 戦車砲塔の右回転（Xキー） */
+  TURRET_RIGHT = 1 << 12,
   TOUCH_DIRECT_STEER = 1 << 13,
   TOUCH_REVERSE = 1 << 14,
 }
@@ -436,6 +440,8 @@ export class InputManager {
       gActions |
       this.collectKeyActions(map);
     const isAttacking = (actions & (InputAction.FIRE | InputAction.SPECIAL)) !== 0;
+    if (this.pressedKeys.has('KeyZ')) actions |= InputAction.TURRET_LEFT;
+    if (this.pressedKeys.has('KeyX')) actions |= InputAction.TURRET_RIGHT;
     this.updateMoveAimAngle(map.isTank, usingTouch, moveX, moveY);
     if (map.isTank && !usingTouch) {
       actions |= InputAction.TANK_MODE;

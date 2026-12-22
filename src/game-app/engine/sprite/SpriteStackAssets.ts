@@ -23,7 +23,11 @@ export interface SpriteStackMetaEntry {
 export function listVehicleVariantTextures(
   assets: Record<string, SpriteStackMetaEntry>,
 ): Array<{ key: string; url: string }> {
-  const vehicles = Object.entries(assets).filter(([key, e]) => e.category === 'vehicle' && key.startsWith('vehicles/'));
+  const vehicles = Object.entries(assets).filter(
+    ([key, e]) =>
+      (e.category === 'vehicle' || e.category === 'vehicle_variant' || e.category === 'vehicle_part') &&
+      key.startsWith('vehicles/'),
+  );
   const ids = vehicles.map(([key]) => key.slice('vehicles/'.length));
   return ids.map((id) => ({ key: `vehicles/${id}_burned`, url: `./assets/vehicles/${id}_burned_slices.png` }));
 }
@@ -62,23 +66,29 @@ export class SpriteStackAssets {
 
     this.loadPromise = (async () => {
       try {
-        const res = await fetch('./assets/assets_atlas_meta.json');
+        const res = await fetch('./assets/assets_atlas_meta.json', { cache: 'no-cache' });
         if (!res.ok) return;
         const meta = (await res.json()) as SpriteStackAtlasMeta;
         this.meta = meta;
 
+        const cacheBust = `v=${Date.now()}`;
+        const withCacheBust = (url: string): string =>
+          url.includes('?') ? `${url}&${cacheBust}` : `${url}?${cacheBust}`;
+
         const queue: Array<() => Promise<void>> = [];
         for (const [key, entry] of Object.entries(meta.assets)) {
-          queue.push(() => this.loadTextureEntry(key, `./${entry.path}`));
+          queue.push(() => this.loadTextureEntry(key, withCacheBust(`./${entry.path}`)));
         }
 
         // 全車種の黒焦げ差分テクスチャと、破損差分を持つ車種の破損差分テクスチャを先行ロード
         for (const { key, url } of listVehicleVariantTextures(meta.assets)) {
-          queue.push(() => this.loadTextureEntry(key, url));
+          queue.push(() => this.loadTextureEntry(key, withCacheBust(url)));
         }
 
         // 戦闘 VFX テクスチャアトラスをロード
-        queue.push(() => this.loadTextureEntry('vfx/combat_vfx_atlas', './assets/vfx/combat_vfx_atlas.png'));
+        queue.push(() =>
+          this.loadTextureEntry('vfx/combat_vfx_atlas', withCacheBust('./assets/vfx/combat_vfx_atlas.png')),
+        );
 
         // CDN への同時大量リクエストによる 503 を防ぐため並列数を制限して読み込む
         const concurrency = 6;

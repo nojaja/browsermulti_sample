@@ -64,7 +64,7 @@ describe('MatchHudUpdater', () => {
 
   it('ランキング、タイマー、通知、車両と所持武器の状態を HUD に反映する', () => {
     const { world, player, layer, hud, timer, notices, score, audio } = createMatchHud();
-    const vehicle = world.spawnVehicle('sedan', player.x, player.y, 0);
+    const vehicle = world.spawnVehicle('taxi', player.x, player.y, 0);
     Object.assign(player, { hp: 42, kills: 2, armor: 30, vehicleId: vehicle.id, wantedLevel: 2, activeWeaponIndex: 1 });
     player.weapons = [
       { id: 'pistol', ammo: 8 },
@@ -72,7 +72,7 @@ describe('MatchHudUpdater', () => {
     ];
     world.npcManager.policeSpottingPlayer.set(player.id, true);
     timer.update(world.rules.getRemainingSec(), 0);
-    notices.showVehicleBanner('Sedan');
+    notices.showVehicleBanner('taxi');
     notices.pushCenterNotice('Item acquired', 'pickup');
     notices.pushChatMessage('remote', 'Remote', '#123456', 'Ready');
     notices.setWasted(true);
@@ -84,7 +84,7 @@ describe('MatchHudUpdater', () => {
     expect(layer.querySelector('.hud-lcd-timer')?.textContent).toBe('01:00');
     expect(layer.querySelector('.hud-spectate-banner')?.textContent).toContain('Local');
     expect(layer.querySelector('.hud-wanted-spotting')?.textContent).toBe('👮👮');
-    expect(layer.querySelectorAll('.hud-vehicle-banner')[1]?.textContent).toBe('Sedan');
+    expect(layer.querySelectorAll('.hud-vehicle-banner')[1]?.textContent).toBe('taxi');
     expect(layer.querySelector('.hud-center-notice')?.textContent).toBe('Item acquired');
     expect(layer.querySelector('.hud-wasted-overlay')?.textContent).toBe('おだぶつだ！');
     expect(layer.querySelector('.hud-chat-line')?.textContent).toBe('Remote: Ready');
@@ -305,7 +305,7 @@ describe('MatchHudUpdater', () => {
 
   it('目的地の矢印を画面内・画面端・遠方で切り替え、ミッション終了時に消す', () => {
     const { player, hud, layer } = createMatchHud();
-    Object.assign(player, { x: 2, y: 1, vehicleId: 'sedan' });
+    Object.assign(player, { x: 2, y: 1, vehicleId: 'taxi' });
     const overlay = new PlayerPointerOverlay(layer);
     const camera = createPointerCamera();
     const mission = createDestinationMission(player.id);
@@ -382,8 +382,8 @@ function createDestinationMission(playerId: string): VehicleMissionState {
   return {
     id: 'destination',
     mode: 'delivery',
-    vehicleId: 'sedan',
-    vehicleCategory: 'sedan',
+    vehicleId: 'taxi',
+    vehicleCategory: 'taxi',
     activePlayerId: playerId,
     rewardPlayerId: playerId,
     ownerId: playerId,

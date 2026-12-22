@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
 import { WorldState } from '../src/game-app/game/WorldState';
@@ -27,7 +27,7 @@ describe('ゲスト退出時のキルログ表示とプレイヤーリスト削�
     });
     const host = world.addPlayer('p1', 'Host', false);
     const guest = world.addPlayer('p2', 'GuestA', false);
-    const veh = world.spawnVehicle('sedan', guest.x + 2, guest.y, 0);
+    const veh = world.spawnVehicle('taxi', guest.x + 2, guest.y, 0);
     guest.vehicleId = veh.id;
     veh.driverId = guest.id;
 

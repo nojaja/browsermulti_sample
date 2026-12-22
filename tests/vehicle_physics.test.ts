@@ -137,7 +137,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   it('時限爆弾 (car_bomb): FIRE で 5秒カウントダウン後に爆発する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', 60, 60, 0);
+    const car = world.spawnVehicle('taxi', 60, 60, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     car.vehicleWeapon = 'car_bomb';
@@ -217,7 +217,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   it('通常ブレーキ: 高速走行から0.4秒ブレーキを踏んでも極端に即停止しない', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', 18, 18, 0);
+    const car = world.spawnVehicle('taxi', 18, 18, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     car.vx = 24;
@@ -358,7 +358,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
       (b) => centerY >= b.minY && centerY <= b.maxY && targetTx * ts >= b.minX && targetTx * ts <= b.maxX,
     );
     const wallLeftEdge = hitBox ? hitBox.minX : targetTx * ts;
-    const car = world.spawnVehicle('sedan', wallLeftEdge - 1.25, centerY, 0);
+    const car = world.spawnVehicle('taxi', wallLeftEdge - 1.25, centerY, 0);
     car.vx = 18;
     car.vy = 8;
 
@@ -383,7 +383,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   it('5.3: 車両乗降時にドア開閉タイマーが作動し、ドアメッシュの回転角が変化する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', p1.x + 1.5, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x + 1.5, p1.y, 0);
 
     const renderer = new SpriteStackRenderer('noon');
     renderer.sync(world, 1 / 60, 'p1');
@@ -405,7 +405,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     });
     const spot = { x: 200, y: 200 };
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', spot.x, spot.y, 0);
+    const car = world.spawnVehicle('taxi', spot.x, spot.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 

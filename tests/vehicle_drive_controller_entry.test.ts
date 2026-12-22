@@ -121,7 +121,7 @@ describe('VehicleDriveController: パトカー盗難の目撃判定', () => {
 
   it('目撃車両の条件を満たさない車両は目撃者にならない', () => {
     expect(withWitnessCar({ exploded: true })).toEqual([]);
-    expect(withWitnessCar({ category: 'sedan' })).toEqual([]);
+    expect(withWitnessCar({ category: 'taxi' })).toEqual([]);
     expect(withWitnessCar({ driverId: null })).toEqual([]);
     expect(
       withWitnessCar({ isPoliceNpc: false, aiDriver: { role: 'thief' } as unknown as VehicleActor['aiDriver'] }),
@@ -173,8 +173,8 @@ describe('VehicleDriveController.tryEnterNearestVehicle: 乗車対象の選択',
   }
 
   it('車体表面から 2.2m 未満の車両に乗る（前後は全長、左右は全幅で判定）', () => {
-    const half = VEHICLES.sedan.lengthMeters * 0.5;
-    const halfW = VEHICLES.sedan.widthMeters * 0.5;
+    const half = VEHICLES.taxi.lengthMeters * 0.5;
+    const halfW = VEHICLES.taxi.widthMeters * 0.5;
     expect(enteredId([makeDriveVehicle()], half + 2.1, 0)).toBe('car');
     expect(enteredId([makeDriveVehicle()], -(half + 2.1), 0)).toBe('car');
     expect(enteredId([makeDriveVehicle()], 0, halfW + 2.1)).toBe('car');
@@ -184,7 +184,7 @@ describe('VehicleDriveController.tryEnterNearestVehicle: 乗車対象の選択',
   });
 
   it('車両の向きに合わせてローカル座標で表面距離を測る', () => {
-    const along = VEHICLES.sedan.lengthMeters * 0.5 + 2.0;
+    const along = VEHICLES.taxi.lengthMeters * 0.5 + 2.0;
     const angle = Math.PI / 4;
     /**
      * 斜め向きの車両を作る。
@@ -263,13 +263,13 @@ describe('VehicleDriveController.tryEnterNearestVehicle: 乗車後の状態', ()
     expect(stealNpcCar({ isPoliceNpc: true }).crimes).toEqual([{ playerId: 'p1', amount: THEFT_SCORE }]);
     expect(stealNpcCar({ aiDriver: { role: 'police' } as VehicleActor['aiDriver'] }).crimes).toHaveLength(1);
     expect(stealNpcCar({ aiDriver: { role: 'thief' } as unknown as VehicleActor['aiDriver'] }).crimes).toEqual([]);
-    expect(stealNpcCar({ category: 'sedan', isPoliceNpc: true }).crimes).toEqual([]);
+    expect(stealNpcCar({ category: 'taxi', isPoliceNpc: true }).crimes).toEqual([]);
   });
 
   it('NPC ドライバーはカージャック処理に回し、プレイヤーを降ろさない', () => {
-    const log = stealNpcCar({ category: 'sedan' });
+    const log = stealNpcCar({ category: 'taxi' });
     expect(log.carjacks).toEqual([{ vehicleId: 'car', thiefId: 'p1' }]);
-    const flagged = stealNpcCar({ category: 'sedan', isNpc: true, driverId: null });
+    const flagged = stealNpcCar({ category: 'taxi', isNpc: true, driverId: null });
     expect(flagged.carjacks).toEqual([]);
   });
 

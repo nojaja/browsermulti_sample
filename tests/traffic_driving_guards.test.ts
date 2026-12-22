@@ -24,7 +24,7 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
   });
 
   it('状態タイマーと停止線クールダウンを dt だけ減らし、0 で止める', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y, 0, { stateTimer: 1, stopLineCooldown: 0.5 });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y, 0, { stateTimer: 1, stopLineCooldown: 0.5 });
     h.driving.updateNpcVehicle(v, 0.25);
     expect(v.aiDriver?.stateTimer).toBe(0.75);
     expect(v.aiDriver?.stopLineCooldown).toBe(0.25);
@@ -34,14 +34,14 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
   });
 
   it('aiDriver の無い車両は何もしない', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y, 0, null);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y, 0, null);
     h.driving.updateNpcVehicle(v, 0.1);
     expect(v.vx).toBe(0);
     expect(v.throttleActive).toBe(false);
   });
 
   it('通常の巡回車はこのスタブ環境では前へ走る', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     v.honking = true;
     h.driving.updateNpcVehicle(v, 0.1);
     expect(droveForward(v)).toBe(true);
@@ -49,7 +49,7 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
   });
 
   it('乗っ取り直後のドア待ちの間は止まって待つ', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y, 0, { boardingDoorTimer: 0.5 });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y, 0, { boardingDoorTimer: 0.5 });
     v.vx = 10;
     v.vy = 5;
     v.throttleActive = true;
@@ -64,7 +64,7 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
   });
 
   it('耐久度 0 で炎上した車両の運転手は逃げ出し、車は止まる', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     v.hp = 0;
     v.throttleActive = true;
     v.braking = true;
@@ -76,7 +76,7 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
   });
 
   it('車内に留まる運転手は炎上しても降りないが、車は止まる', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y, 0, { stayInCar: true });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y, 0, { stayInCar: true });
     v.hp = 0;
     h.driving.updateNpcVehicle(v, 0.1);
     expect(h.manager.pedManager.ejectDriverAsPedestrian).not.toHaveBeenCalled();
@@ -84,7 +84,7 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
   });
 
   it('爆発済みの車両は炎上停止の対象ではない', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     v.hp = 0;
     v.exploded = true;
     h.driving.updateNpcVehicle(v, 0.1);
@@ -93,13 +93,13 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
   });
 
   it('燃えている車の運転手は逃げ出し、車内に留まる運転手ならそのまま走る', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     v.isBurning = true;
     h.driving.updateNpcVehicle(v, 0.1);
     expect(h.manager.pedManager.ejectDriverAsPedestrian).toHaveBeenCalledWith(v, 'flee', null);
     expect(v.vx).toBe(0);
 
-    const stay = addNpcVehicle(h.world, 's', 'sedan', P.x, P.y, 0, { stayInCar: true });
+    const stay = addNpcVehicle(h.world, 's', 'taxi', P.x, P.y, 0, { stayInCar: true });
     stay.isBurning = true;
     h.driving.updateNpcVehicle(stay, 0.1);
     expect(h.manager.pedManager.ejectDriverAsPedestrian).toHaveBeenCalledTimes(1);
@@ -107,7 +107,7 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
   });
 
   it('衝突の反動中は操作せず慣性で動く（バック回避中は除く）', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     v.collisionRecoilTimer = 0.2;
     v.vx = 3;
     v.throttleActive = true;
@@ -117,7 +117,7 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
     expect(v.throttleActive).toBe(false);
     expect(v.braking).toBe(false);
 
-    const rev = addNpcVehicle(h.world, 'r', 'sedan', P.x, P.y, 0, { avoidanceMode: 'reverse' });
+    const rev = addNpcVehicle(h.world, 'r', 'taxi', P.x, P.y, 0, { avoidanceMode: 'reverse' });
     rev.collisionRecoilTimer = 0.2;
     h.driving.updateNpcVehicle(rev, 0.1);
     expect(h.avoidance.tryObstacleAvoidance).toHaveBeenCalled();
@@ -135,7 +135,7 @@ describe('TrafficDriving.updateNpcVehicle: タイマーと前提', () => {
   });
 
   it('アクセルが固着した車両は向きのまま最高速度で走る', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y, 0.5);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y, 0.5);
     v.jammedAccelerator = true;
     v.braking = true;
     h.driving.updateNpcVehicle(v, 0.1);
@@ -221,7 +221,7 @@ describe('TrafficDriving: 反社勢車両の降車交戦', () => {
     const unknown = addNpcVehicle(h.world, 'u', 'hansya_car', P.x, P.y, 0, { role: 'hansya', hansyaId: 'zz' });
     h.driving.updateNpcVehicle(unknown, 0.1);
     expect(droveForward(unknown)).toBe(true);
-    const civ = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y, 0, { hansyaId: 'g1' });
+    const civ = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y, 0, { hansyaId: 'g1' });
     h.driving.updateNpcVehicle(civ, 0.1);
     expect(droveForward(civ)).toBe(true);
     expect(h.manager.pedManager.ejectDriverAsPedestrian).not.toHaveBeenCalled();
@@ -236,7 +236,7 @@ describe('TrafficDriving: 緊急停止 (braking_stop)', () => {
   });
 
   it('dt に応じて急減速し、0.3m/s 未満になったら止まる', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y, 0, { state: 'braking_stop' });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y, 0, { state: 'braking_stop' });
     v.vx = 10;
     v.vy = -4;
     h.driving.updateNpcVehicle(v, 1 / 24);
@@ -249,7 +249,7 @@ describe('TrafficDriving: 緊急停止 (braking_stop)', () => {
   });
 
   it('0.3m/s ちょうどでは止めきらない', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y, 0, { state: 'braking_stop' });
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y, 0, { state: 'braking_stop' });
     v.vx = 0;
     v.vy = 0.6;
     h.driving.updateNpcVehicle(v, 1 / 24);
@@ -341,7 +341,7 @@ describe('TrafficDriving: サイレン車両に道を譲る', () => {
     [12, 12],
   ])('サイレン車が (%d, %d) にいれば減速して待つ', (dx, dy) => {
     siren(dx, dy);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     v.vx = 10;
     v.vy = 4;
     h.driving.updateNpcVehicle(v, 0.1);
@@ -357,7 +357,7 @@ describe('TrafficDriving: サイレン車両に道を譲る', () => {
     [12.8, 12.8],
   ])('サイレン車が (%d, %d) なら譲らない', (dx, dy) => {
     siren(dx, dy);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     h.driving.updateNpcVehicle(v, 0.1);
     expect(v.aiDriver?.state).toBe('patrol');
     expect(droveForward(v)).toBe(true);
@@ -365,7 +365,7 @@ describe('TrafficDriving: サイレン車両に道を譲る', () => {
 
   it('サイレンが止んだ・爆発した車両には譲らず、譲り中なら巡回へ戻る', () => {
     const s = siren(5, 0);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     h.driving.updateNpcVehicle(v, 0.1);
     expect(v.aiDriver?.state).toBe('yielding_to_siren');
     s.sirenActive = false;
@@ -378,7 +378,7 @@ describe('TrafficDriving: サイレン車両に道を譲る', () => {
   });
 
   it('自分自身のサイレンには譲らない', () => {
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     v.sirenActive = true;
     h.driving.updateNpcVehicle(v, 0.1);
     expect(v.aiDriver?.state).toBe('patrol');
@@ -386,7 +386,7 @@ describe('TrafficDriving: サイレン車両に道を譲る', () => {
 
   it('フレームキャッシュが有効ならサイレン車リストだけを見る', () => {
     siren(5, 0);
-    const v = addNpcVehicle(h.world, 'c', 'sedan', P.x, P.y);
+    const v = addNpcVehicle(h.world, 'c', 'taxi', P.x, P.y);
     h.caches.frameCachesReady = true;
     h.driving.updateNpcVehicle(v, 0.1);
     expect(v.aiDriver?.state).toBe('patrol');
@@ -397,7 +397,7 @@ describe('TrafficDriving: サイレン車両に道を譲る', () => {
 
   it('攻撃的な運転・救急車・消防車・パトカーは譲らない', () => {
     siren(5, 0);
-    const aggressive = addNpcVehicle(h.world, 'a', 'sedan', P.x, P.y, 0, { aggression: true });
+    const aggressive = addNpcVehicle(h.world, 'a', 'taxi', P.x, P.y, 0, { aggression: true });
     const amb = addNpcVehicle(h.world, 'a2', 'ambulance', P.x, P.y);
     const fire = addNpcVehicle(h.world, 'f', 'firetruck', P.x, P.y);
     const police = addNpcVehicle(h.world, 'p', 'police', P.x, P.y);
