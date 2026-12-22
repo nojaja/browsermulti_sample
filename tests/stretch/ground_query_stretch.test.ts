@@ -303,7 +303,7 @@ function createHeavyWorld(): WorldState {
     const angle = (i / 30) * Math.PI * 2;
     const dist = 12 + (i % 5) * 8;
     world.spawnVehicle(
-      i % 4 === 0 ? 'police' : 'sedan',
+      i % 4 === 0 ? 'police' : 'taxi',
       p1.x + Math.cos(angle) * dist,
       p1.y + Math.sin(angle) * dist,
       angle,

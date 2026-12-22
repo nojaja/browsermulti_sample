@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildWalkLegLayers, buildWeaponArmLayers } from './blueprints/characters.mjs';
-import { buildSlicesFromSheet, buildVehicleLights, readSpriteSources } from './lib/sprite_source.mjs';
-import { bakeUiIconFromSlices, createDamagedVariant, writePng } from './lib/sprite_stack_pipeline.mjs';
+import { buildSlicesFromSheet, buildVehicleLights, readSpriteSources, resolveSpriteConfig } from './lib/sprite_source.mjs';
+import { bakeUiIconFromSlices, createDamagedVariant, readPng, writePng } from './lib/sprite_stack_pipeline.mjs';
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
 import {
   ensureDefaultBuildingSources,
@@ -91,6 +91,60 @@ function processVehicleVariants(id, res) {
   addManifest(`assets/vehicles/${id}_burned_slices.png`, 'vehicle', 'Self-made (Procedural Burned)', `${res.sliceCount} slices ${res.sliceW}x${res.sliceH}px burned`);
 }
 
+/**
+ * 車両のサブアセット（色バリアント・分離砲塔）のスプライト生成
+ * @param {ReturnType<typeof readSpriteSources>[number]} source 親車両のソース
+ */
+function processVehicleSubAssets(source) {
+  const variants = Array.isArray(source.json?.sprite?.variants) ? source.json.sprite.variants : [];
+  for (const variant of variants) {
+    const subId = `${source.id}_${variant}`;
+    const sheetPath = path.join(source.dir, `${subId}_4view.png`);
+    if (!fs.existsSync(sheetPath)) continue;
+    const lightsPath = path.join(source.dir, `${subId}_lights.png`);
+    const subConfig = { ...source.config, bakeUiIcon: false };
+    const subSource = {
+      category: source.category,
+      id: subId,
+      dir: source.dir,
+      json: source.json,
+      config: subConfig,
+      sheet: readPng(sheetPath),
+      lightsMask: fs.existsSync(lightsPath) ? readPng(lightsPath) : null,
+    };
+    const subRes = processSource(subSource);
+    processVehicleVariants(subId, subRes);
+    const entry = atlasMeta.assets[`vehicles/${subId}`];
+    if (entry) {
+      entry.category = 'vehicle_variant';
+      entry.lights = buildVehicleLights(subSource.sheet, subConfig, subSource.lightsMask);
+    }
+  }
+
+  const turretId = typeof source.json?.sprite?.turret === 'string' ? source.json.sprite.turret : null;
+  if (!turretId) return;
+  const turretSheetPath = path.join(source.dir, `${turretId}_4view.png`);
+  if (!fs.existsSync(turretSheetPath)) return;
+  const turretJsonPath = path.join(source.dir, `${turretId}.json`);
+  const turretJson = fs.existsSync(turretJsonPath) ? JSON.parse(fs.readFileSync(turretJsonPath, 'utf8')) : undefined;
+  const turretConfig = resolveSpriteConfig(source.category, turretJson);
+  const turretSource = {
+    category: source.category,
+    id: turretId,
+    dir: source.dir,
+    json: turretJson,
+    config: turretConfig,
+    sheet: readPng(turretSheetPath),
+    lightsMask: null,
+  };
+  const turretRes = processSource(turretSource);
+  processVehicleVariants(turretId, turretRes);
+  const turretEntry = atlasMeta.assets[`vehicles/${turretId}`];
+  if (turretEntry) {
+    turretEntry.category = 'vehicle_part';
+  }
+}
+
 async function main() {
   // 0. 廃止済みの車両破損差分 (<id>_damaged_slices.png) が残っていれば削除する
   const vehiclesOutDir = path.join(OUT_ASSETS_DIR, 'vehicles');
@@ -114,6 +168,7 @@ async function main() {
       const entry = atlasMeta.assets[`vehicles/${source.id}`];
       // 灯火位置（灯火マスク <id>_lights.png の塗り。無い種類は立体の前面・後面・屋根から自動）
       entry.lights = buildVehicleLights(source.sheet, source.config, source.lightsMask);
+      processVehicleSubAssets(source);
     }
   }
 

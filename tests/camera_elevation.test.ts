@@ -136,7 +136,7 @@ describe('自機の X-Ray シルエット（四角い板）は描かない（Pha
     renderer.sync(w, 1 / 60, 'p1');
     expect(countXrayPlanes(renderer)).toBe(0);
 
-    const car = w.spawnVehicle('sedan', x, y, 0);
+    const car = w.spawnVehicle('taxi', x, y, 0);
     car.driverId = p.id;
     p.vehicleId = car.id;
     renderer.sync(w, 1 / 60, 'p1');
@@ -149,7 +149,7 @@ describe('乗車中の自機の高さは車両に合わせる（坂を上った�
     const w = makeWorld();
     w.vehicles.clear();
     const p = w.addPlayer('p1', 'Alice', false);
-    const car = w.spawnVehicle('sedan', 300, 300, 0);
+    const car = w.spawnVehicle('taxi', 300, 300, 0);
     p.x = car.x;
     p.y = car.y;
     p.z = w.getGroundElevationAt(car.x, car.y);
@@ -174,7 +174,7 @@ describe('降車した自機は降りた地点の接地面に立つ', () => {
     w.vehicles.clear();
     const p = w.addPlayer('p1', 'Alice', false);
     const [x, y] = SLOPE_POINTS[0];
-    const car = w.spawnVehicle('sedan', x, y, Math.PI / 2);
+    const car = w.spawnVehicle('taxi', x, y, Math.PI / 2);
     car.z = w.getGroundElevationAt(x, y);
     car.driverId = p.id;
     p.vehicleId = car.id;

@@ -26,7 +26,7 @@ function createVehicleCollisionWorld(vehicleCount: number): WorldState {
   for (let i = 0; i < vehicleCount; i++) {
     const gx = i % cols;
     const gy = Math.floor(i / cols);
-    world.spawnVehicle('sedan', 40 + gx * 8, 40 + gy * 8, (i % 4) * 0.5, false);
+    world.spawnVehicle('taxi', 40 + gx * 8, 40 + gy * 8, (i % 4) * 0.5, false);
   }
   return world;
 }

@@ -22,7 +22,7 @@ describe('aggregateGameData (assets_src のパラメータ JSON の集約)', () 
    */
   function fixture(): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'game-data-'));
-    writeJson(path.join(root, 'vehicles', 'sedan', 'sedan.json'), {
+    writeJson(path.join(root, 'vehicles', 'taxi', 'taxi.json'), {
       sprite: { slicer: 'legacy' },
       spec: { name: 'セダン', maxSpeed: 26, colorHex: '#facc15' },
     });
@@ -37,8 +37,8 @@ describe('aggregateGameData (assets_src のパラメータ JSON の集約)', () 
 
   it('車両は <id>/<id>.json の spec、武器は <id>.json の spec を ID 順に集め、全体設定はそのまま渡す', () => {
     const data = aggregateGameData(fixture());
-    expect(Object.keys(data.vehicles)).toEqual(['bus', 'sedan']);
-    expect(data.vehicles.sedan).toEqual({ name: 'セダン', maxSpeed: 26, colorHex: '#facc15' });
+    expect(Object.keys(data.vehicles)).toEqual(['bus', 'taxi']);
+    expect(data.vehicles.taxi).toEqual({ name: 'セダン', maxSpeed: 26, colorHex: '#facc15' });
     expect(data.weapons).toEqual({ fist: { name: '素手', pickupAmmo: null } });
     expect(data.game).toEqual({ MAX_PARKED_CARS: 144 });
     expect(data.npc).toEqual({ MAX_TRAFFIC_NPCS: 54 });
@@ -59,12 +59,12 @@ describe('aggregateGameData (assets_src のパラメータ JSON の集約)', () 
 
 describe('ゲーム側のパラメータ読み込み (src/game/data の JSON → 型付き定数)', () => {
   it('車両: 色 "#rrggbb" を数値へ、ID を category として補う', () => {
-    const specs = parseVehicleSpecs({ sedan: { name: 'セダン', colorHex: '#facc15' } }) as unknown as Record<
+    const specs = parseVehicleSpecs({ taxi: { name: 'タクシー', colorHex: '#f6c82c' } }) as unknown as Record<
       string,
       { category: string; colorHex: number }
     >;
-    expect(specs.sedan.category).toBe('sedan');
-    expect(specs.sedan.colorHex).toBe(0xfacc15);
+    expect(specs.taxi.category).toBe('taxi');
+    expect(specs.taxi.colorHex).toBe(0xf6c82c);
   });
 
   it('車両: JSON で表せない無限大 (null) を Infinity へ戻す（電車の耐久・質量比など）', () => {
@@ -91,7 +91,7 @@ describe('ゲーム側のパラメータ読み込み (src/game/data の JSON →
       .readdirSync(path.join(process.cwd(), 'assets_src', 'vehicles'), { withFileTypes: true })
       .filter((e) => e.isDirectory());
     expect(Object.keys(VEHICLES)).toHaveLength(vehicleDirs.length);
-    expect(VEHICLES.sedan.colorHex).toBe(0xfacc15);
+    expect(VEHICLES.taxi.colorHex).toBe(0xf6c82c);
     expect(WEAPONS.fist.maxAmmo).toBe(Infinity);
   });
 });

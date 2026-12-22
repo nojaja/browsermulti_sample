@@ -121,7 +121,7 @@ describe('壁ずり移動 (プレイヤー・NPC・車両)', () => {
   it('車両はビル壁に斜めに衝突してアクセルを踏み続けても停止せず壁沿いにスライド走行する', () => {
     const world = createDiagonalWallWorld();
     // ビル壁 (160,220)-(240,140) の北西側 (175, 195) 付近に車両を置き、東向き (angle=0) で突っ込む
-    const v = world.spawnVehicle('sedan', 180, 190, 0);
+    const v = world.spawnVehicle('taxi', 180, 190, 0);
     v.vx = 18;
     v.vy = 0;
 

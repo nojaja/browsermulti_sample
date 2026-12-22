@@ -5,6 +5,8 @@
 //   npm 経由: npm run test:mutation:app -- --shards 3 --full-dry-run
 //   例: node scripts/mutation_parallel.mjs --name app -- --include "src/app/**/*.ts" --threshold-break 0
 //   --focus-file <path> は同じ include とシャード数を維持し、指定ファイルの変異だけを実行する。
+//   変異 ID は --only で渡すため、各シャードにはそのシャードが担当する ID だけを渡す
+//   （全 ID を全シャードへ渡すと、変異の多いファイルで Windows のコマンドライン長上限 32767 文字を超える）。
 //
 // なぜ分割するか: mutator の型チェック（TypeScript 5 の LanguageService）は1実行につき1プロセスで直列に走り、
 // テスト未到達（NoCoverage）のミュータントも全件チェックする。src/app では型チェックだけで 1433 秒かかり、
@@ -62,6 +64,7 @@ const unsupported = [...reporters].filter((r) => !['text', 'json', 'html'].inclu
 if (unsupported.length > 0) usage(`--reporter ${unsupported.join(', ')} はシャードの結合に対応していません（text / json / html のみ）`);
 const runArgs = dropOptions(withoutReporters, ['--report-dir', '--shard']);
 const focused = focusFile === undefined ? undefined : await focusMutants(focusFile, runArgs);
+const ownsMutant = focused ? await loadOwnsMutant() : undefined;
 const mutatorArgs = focused?.args ?? runArgs;
 const config = await loadConfig(root);
 // 並列度: 指定がなければ config の maxWorkers（テストワーカーの合計）をシャードで等分する。
@@ -89,13 +92,14 @@ const results = await Promise.all(Array.from({ length: shards }, (_, i) => runSh
 clearInterval(timer);
 
 const failed = results.filter((r) => r.code !== 0 && r.code !== 2);
+const reported = results.filter((r) => !r.empty);
 for (const r of failed) {
   console.error(`\n[${r.index}/${shards}] 終了コード ${r.code}。ログ末尾（全文: ${path.relative(root, r.log)}）:`);
   console.error(tail(readFileSync(r.log, 'utf8'), 30));
 }
 if (failed.length > 0) process.exit(failed[0].code ?? 1);
 
-const merged = mergeMutationReports(results.map((r) => JSON.parse(readFileSync(path.join(r.dir, 'mutation.json'), 'utf8'))));
+const merged = mergeMutationReports(reported.map((r) => JSON.parse(readFileSync(path.join(r.dir, 'mutation.json'), 'utf8'))));
 if (focused) {
   const entry = merged.files[focused.file];
   merged.files = entry ? {
@@ -118,7 +122,14 @@ if (breakAt !== null && summary.score !== undefined && summary.score * 100 < bre
 function runShard(index) {
   const dir = path.join(reportDir, `shard-${index}`);
   const log = path.join(reportDir, `shard-${index}.log`);
-  const args = [mutatorCli, ...mutatorArgs, '--shard', `${index}/${shards}`, '--threshold-break', '0', '--reporter', 'text', '--reporter', 'json', '--report-dir', dir];
+  const only = focused ? shardOnlyArgs(index) : [];
+  // 担当する変異がないシャードは起動しない（--only なしで起動すると対象全体を実行してしまう）
+  if (focused && only.length === 0) {
+    console.log(`[${index}/${shards}] 対象の変異なし（起動しません）`);
+    return Promise.resolve({ index, code: 0, dir, log, empty: true });
+  }
+  const args = [mutatorCli, ...mutatorArgs, ...only, '--shard', `${index}/${shards}`, '--threshold-break', '0', '--reporter', 'text', '--reporter', 'json', '--report-dir', dir];
+  assertCommandLineFits(args, index);
   const out = createWriteStream(log);
   const child = spawn(process.execPath, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
   children.push(child);
@@ -201,7 +212,37 @@ async function focusMutants(fileArg, args) {
   const { values, rest } = takeOptions(args, '--only');
   const ids = values.length > 0 ? new Set(values) : available;
   if ([...ids].some((id) => !available.has(id))) usage(`--only には ${file} のミュータント ID を指定してください`);
-  return { file, ids, args: [...rest, ...[...ids].flatMap((id) => ['--only', id])] };
+  return { file, ids, args: rest };
+}
+
+/**
+ * mutator がシャードへ変異を割り当てる関数（ci-shard.js の ownsMutant）を読み込む。
+ * mutator 0.5.5 は公開エントリから提供していないため、--shard と同じ割り当てを再現するのに使う。
+ */
+async function loadOwnsMutant() {
+  const dist = path.dirname(mutatorEntry);
+  const { ownsMutant: owns } = await import(pathToFileURL(path.join(dist, 'ci-shard.js')).href);
+  return owns;
+}
+
+/**
+ * --focus-file の変異 ID のうち、指定シャードが担当するものを --only 引数にして返す。
+ * @param {number} index シャード番号（1 始まり）
+ */
+function shardOnlyArgs(index) {
+  return [...focused.ids].filter((id) => ownsMutant(id, { index, total: shards })).flatMap((id) => ['--only', id]);
+}
+
+/**
+ * Windows のコマンドライン長上限（32767 文字）を超える起動を、分かりやすいエラーで止める。
+ * @param {string[]} args 子プロセスの引数
+ * @param {number} index シャード番号
+ */
+function assertCommandLineFits(args, index) {
+  if (process.platform !== 'win32') return;
+  const length = [process.execPath, ...args].reduce((sum, a) => sum + a.length + 3, 0);
+  if (length <= 32000) return;
+  usage(`[${index}/${shards}] コマンドラインが長すぎます（${length} 文字）。--only で変異 ID を絞るか --shards を増やしてください`);
 }
 
 function usage(message) {

@@ -236,7 +236,7 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
       maxWantedLevel: 4,
     });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    world.spawnVehicle('sedan', p1.x + 4, p1.y, 0);
+    world.spawnVehicle('taxi', p1.x + 4, p1.y, 0);
     world.npcManager.spawnPedestrian('civilian', p1.x - 3, p1.y);
     world.pickups.push({
       id: 'pk_1',

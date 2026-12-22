@@ -118,6 +118,7 @@ export function canCarThiefUseSidewalk(v: VehicleActor): boolean {
 
 /**
  * 指定座標が道路上の静的障害物（建物・歩道・進入禁止・トンネル遮断）により走行不可か判定する
+ * 歩道は救急車が車道から乗り上げる場合だけ走行不可（暴走中の car_thief を含め、他の車両は歩道を走れる）
  * @param world - ワールド状態
  * @param v - 対象車両
  * @param px - ワールド X
@@ -133,9 +134,6 @@ export function isStaticRoadBlockedAt(world: WorldState, v: VehicleActor, px: nu
     if (curTile !== TileType.SIDEWALK && curTile !== TileType.PARK) {
       return true;
     }
-  }
-  if (canCarThiefUseSidewalk(v) && tile === TileType.SIDEWALK) {
-    return false;
   }
   return isRestrictedRoadArea(world.map, px, py);
 }

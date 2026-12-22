@@ -226,8 +226,10 @@ describe('requestMapFromHost（ゲスト）', () => {
   it('イベントチャネルが open でない場合は例外を送出し送信しない', async () => {
     const ch = channel<string>('connecting');
     const { ctx } = makeCtx({ getGuestEventChannel: vi.fn(() => ch) });
-    await expect(new MatchNetBridge(ctx).requestMapFromHost('m')).rejects.toThrow(/not open/);
+    const req = new MatchNetBridge(ctx).requestMapFromHost('m');
+    // 送信は await より前に同期で起きるため、先に確かめる（送ってしまう実装でも応答待ちで止まらず失敗させる）
     expect(ch.sent).toEqual([]);
+    await expect(req).rejects.toThrow(/not open/);
   });
 
   it('map_request を送り、map_wait_lobby 受信で MapWaitLobbyError を送出する', async () => {

@@ -49,15 +49,17 @@ function createReplayChannel<T>(): PeerMessageChannel<T> {
 
 /**
  * イベントフレームの JSON をオブジェクトとして解析する
+ *
+ * 呼び出し側は type などのフィールドを読むだけなので、オブジェクト以外の JSON（null・数値・文字列）は
+ * Object() で空オブジェクトまたはラッパーにし、解析できない JSON は空オブジェクトとして扱う。
  * @param data JSON 文字列
- * @returns パース済みオブジェクト（不正時は null）
+ * @returns パース済みオブジェクト（不正・非オブジェクト時はフィールドを持たないオブジェクト）
  */
-function parseEventObject(data: string): Record<string, unknown> | null {
+function parseEventObject(data: string): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(data) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    return Object(JSON.parse(data)) as Record<string, unknown>;
   } catch {
-    return null;
+    return {};
   }
 }
 
@@ -67,7 +69,7 @@ function parseEventObject(data: string): Record<string, unknown> | null {
  * @returns match_start なら true
  */
 function isMatchStart(data: string): boolean {
-  return parseEventObject(data)?.type === 'match_start';
+  return parseEventObject(data).type === 'match_start';
 }
 
 /**
@@ -98,7 +100,7 @@ function patchSeekPlayers(players: MatchPlayerInfo[], msg: Record<string, unknow
     if (!players.some((existing) => existing.id === p.id)) players.push({ ...p });
     return;
   }
-  if (msg.type === 'PLAYER_LEFT' && typeof msg.peerId === 'string') {
+  if (msg.type === 'PLAYER_LEFT') {
     const idx = players.findIndex((existing) => existing.id === msg.peerId);
     if (idx !== -1) players.splice(idx, 1);
   }
@@ -119,7 +121,6 @@ function applySeekFrame(state: ReplaySeekState, frame: ReplayFrame): void {
     return;
   }
   const msg = parseEventObject(frame.data);
-  if (!msg) return;
   patchSeekPlayers(state.players, msg);
   if (msg.type === 'world_sync') state.worldSyncJson = frame.data;
   if (msg.type === 'match_end') state.matchEndJson = frame.data;

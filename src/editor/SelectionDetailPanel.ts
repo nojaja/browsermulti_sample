@@ -34,6 +34,31 @@ const WEAPON_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'fist', label: '素手 (fist)' },
 ];
 
+const VEHICLE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'taxi', label: 'タクシー（3種ランダム） (taxi)' },
+  { id: 'tank', label: '10式戦車 (tank)' },
+  { id: 'apc', label: '96式装輪装甲車 (apc)' },
+  { id: 'truck', label: '海上コンテナトレーラー (truck)' },
+  { id: 'tv_van', label: 'TV中継車 (tv_van)' },
+  { id: 'hansya_car', label: '黒塗り高級セダン (hansya_car)' },
+  { id: 'compact', label: 'コンパクトカー (compact)' },
+  { id: 'sports', label: 'スポーツカー (sports)' },
+  { id: 'muscle', label: 'マッスルカー (muscle)' },
+  { id: 'police', label: 'パトカー (police)' },
+  { id: 'swat', label: 'SWAT装甲車 (swat)' },
+  { id: 'ambulance', label: '救急車 (ambulance)' },
+  { id: 'firetruck', label: '消防車 (firetruck)' },
+  { id: 'bus', label: 'バス (bus)' },
+  { id: 'limo', label: 'リムジン (limo)' },
+  { id: 'bike', label: 'バイク (bike)' },
+  { id: 'kei_truck', label: '軽トラック (kei_truck)' },
+  { id: 'luxury_minivan', label: '高級ミニバン (luxury_minivan)' },
+  { id: 'postvan', label: '郵便バン (postvan)' },
+  { id: 'land_roamer', label: 'SUV (land_roamer)' },
+  { id: 'adtruck', label: '宣伝トラック (adtruck)' },
+  { id: 'ae86', label: 'AE86 (ae86)' },
+];
+
 /**
  * <option> 要素の HTML
  * @param value 値
@@ -145,6 +170,12 @@ function objectDetailHtml(sel: ObjSel): string {
         WEAPON_OPTIONS.map((w) => optionHtml(w.id, w.label, (sel.weaponId ?? 'pistol') === w.id)).join('') +
         `</select><br/>`
       : '';
+  const vehicleRow =
+    sel.objectKind === 'vehicle'
+      ? `<b>車両カテゴリ:</b><br/><select id="detail-obj-vehicle" style="${SELECT_STYLE}">` +
+        VEHICLE_OPTIONS.map((v) => optionHtml(v.id, v.label, (sel.subKind ?? 'taxi') === v.id)).join('') +
+        `</select><br/>`
+      : '';
   const zRow =
     sel.heightMode === 'manual'
       ? `<b>手動高さ Z (m):</b><br/><input id="detail-obj-z" type="number" step="0.5" value="${sel.z}" style="${INPUT_STYLE}" /><br/>`
@@ -153,6 +184,7 @@ function objectDetailHtml(sel: ObjSel): string {
     `<b>種別:</b> ${meta.label}<br/><b>ID:</b> ${sel.id}<br/>` +
     `<b>座標:</b> (${sel.x}m, ${sel.y}m)<br/>` +
     weaponRow +
+    vehicleRow +
     `<b>向き (度):</b><br/>` +
     `<div style="display:flex;gap:4px;align-items:center;">` +
     `<input id="detail-obj-rot" type="number" step="15" value="${deg}" style="${INPUT_STYLE}margin:4px 0;flex:1;" />` +
@@ -198,6 +230,11 @@ function bindObjectDetail(layerCtrl: EditorLayerController, onEdited: () => void
   const wSel = document.getElementById('detail-obj-weapon') as HTMLSelectElement | null;
   wSel?.addEventListener('change', () => {
     layerCtrl.updateSelectedObject({ weaponId: wSel.value });
+    onEdited();
+  });
+  const vSel = document.getElementById('detail-obj-vehicle') as HTMLSelectElement | null;
+  vSel?.addEventListener('change', () => {
+    layerCtrl.updateSelectedObject({ subKind: vSel.value });
     onEdited();
   });
 }

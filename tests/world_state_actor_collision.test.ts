@@ -211,7 +211,7 @@ describe('WorldState.resolveActorCollisions: 17体以上（X軸スイープ）',
     for (const count of [2, 18]) {
       const world = makeWorld();
       const c = center(world);
-      const car = world.spawnVehicle('sedan', c.x, c.y, 0);
+      const car = world.spawnVehicle('taxi', c.x, c.y, 0);
       const inside = placePed(world, car.x, car.y);
       for (let k = 1; k < count; k++) placePed(world, c.x - 15 - k * 2, c.y + 8);
 

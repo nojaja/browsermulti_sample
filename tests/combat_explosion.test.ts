@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { CameraController, computeExplosionShakeAmplitude } from '../src/game-app/engine/camera/CameraController';
 import type { WorldState } from '../src/game-app/game/WorldState';
@@ -22,7 +22,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
   it('1.1 爆発イベントに ExplosionClass (SMALL/NORMAL/LARGE/NO_RING) と座標・攻撃者IDが含まれる', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', p1.x + 12, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x + 12, p1.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     car.vehicleWeapon = 'mine';
@@ -101,7 +101,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.invulnTimer = 0;
     p1.hp = 200; // 生き残る程度
-    const car = world.spawnVehicle('sedan', p1.x + 4, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x + 4, p1.y, 0);
 
     // ロケット弾で近くに爆発を起こす
     world.triggerExplosionEvent(p1.x - 2, p1.y, 'EXPLODE_NORMAL', 60, null);
@@ -267,7 +267,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
     // 3. 車両命中
     expect(
       fireRocketAndCheckExplosion((w, s) => {
-        w.spawnVehicle('sedan', s.x + 6, s.y, 0);
+        w.spawnVehicle('taxi', s.x + 6, s.y, 0);
       }),
     ).toBe(true);
 

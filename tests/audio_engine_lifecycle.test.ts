@@ -226,10 +226,10 @@ describe('AudioEngine のループ音の一括停止', () => {
     audio.unlock();
     await flushPromises();
     audio.enterVehicleRadio('car-1', () => 0);
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { drifting: true });
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
     audio.updateSpatialAmbience(ambience);
     await flushPromises();
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { drifting: true });
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
     audio.updateSpatialAmbience(ambience);
     const playing = fake.ofKind('source').filter((s) => s.loop && !s.stopped);
     expect(playing.length).toBeGreaterThanOrEqual(10);
@@ -346,7 +346,7 @@ describe('AudioEngine のエンジン音ノード', () => {
   it('エンジン音源があればループ音源をローパス→ゲイン→SE バスへ配線し、降車で停止・切断する', async () => {
     audio.unlock();
     await flushPromises();
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi');
     const src = nodeOf(audio, 'engineBufSource');
     const filter = nodeOf(audio, 'engineFilter');
     const gain = nodeOf(audio, 'engineGain');
@@ -367,7 +367,7 @@ describe('AudioEngine のエンジン音ノード', () => {
     stubAudioFetch();
     audio.unlock();
     await flushPromises();
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi');
     const osc = nodeOf(audio, 'engineOsc');
     const gain = nodeOf(audio, 'engineGain');
     expect(osc).toMatchObject({ type: 'sawtooth', started: true, targets: [audio['engineFilter']] });
@@ -381,9 +381,9 @@ describe('AudioEngine のエンジン音ノード', () => {
   it('最高速度が既定の 48m/s を超える車両は最高速度で回転数の上限を広げる', async () => {
     audio.unlock();
     await flushPromises();
-    audio.updateEngine(true, 55, 1, 0.016, 'sedan', { maxSpeed: 60 });
+    audio.updateEngine(true, 55, 1, 0.016, 'taxi', { maxSpeed: 60 });
     const wide = nodeOf(audio, 'engineBufSource').playbackRate.value;
-    audio.updateEngine(true, 55, 1, 0.016, 'sedan', { maxSpeed: 48 });
+    audio.updateEngine(true, 55, 1, 0.016, 'taxi', { maxSpeed: 48 });
     expect(nodeOf(audio, 'engineBufSource').playbackRate.value).toBeLessThan(wide);
   });
 });

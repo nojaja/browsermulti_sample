@@ -8640,6 +8640,16 @@
       "weaponId": "pistol"
     },
     {
+      "id": "obj_mxyxpofj_k9fc",
+      "kind": "vehicle",
+      "x": 214,
+      "y": 563,
+      "z": 1.5,
+      "rotationRad": 4.71238898038469,
+      "heightMode": "terrain",
+      "subKind": "swat"
+    },
+    {
       "id": "obj_mx718gpu_koil",
       "kind": "pickup_weapon",
       "x": 331,
@@ -8940,6 +8950,36 @@
       "rotationRad": 0,
       "heightMode": "terrain",
       "weaponId": "dual_pistol"
+    },
+    {
+      "id": "obj_mxyy9w11_e5pr",
+      "kind": "vehicle",
+      "x": 446,
+      "y": 462,
+      "z": 1.5,
+      "rotationRad": 1.5707963267948966,
+      "heightMode": "terrain",
+      "subKind": "apc"
+    },
+    {
+      "id": "obj_mxyya2oa_awhl",
+      "kind": "vehicle",
+      "x": 494,
+      "y": 273,
+      "z": 1.5,
+      "rotationRad": 0,
+      "heightMode": "terrain",
+      "subKind": "hansya_car"
+    },
+    {
+      "id": "obj_mxyyakz8_kwz5",
+      "kind": "vehicle",
+      "x": 539,
+      "y": 369,
+      "z": 1.5,
+      "rotationRad": 3.141592653589793,
+      "heightMode": "terrain",
+      "subKind": "tank"
     }
   ],
   "chunkBiomes": {

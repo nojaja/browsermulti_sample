@@ -66,7 +66,7 @@ describe('車両・人物の明るさ: 建物影 × 高架下 × 雲の影（vis
   ])('%s（x = %d）', (_label, x, expected) => {
     const world = makeWorld();
     world.vehicles.clear();
-    const car = world.spawnVehicle('sedan', x, 5, 0);
+    const car = world.spawnVehicle('taxi', x, 5, 0);
     const p = world.addPlayer('p1', 'A', false);
     p.x = x;
     p.y = 5;
@@ -82,7 +82,7 @@ describe('車両・人物の明るさ: 建物影 × 高架下 × 雲の影（vis
   it('高架の上（床版の路面の高さ）を走る車両は高架下の暗さを受けない', () => {
     const world = makeWorld();
     world.vehicles.clear();
-    const car = world.spawnVehicle('sedan', 20, 5, 0);
+    const car = world.spawnVehicle('taxi', 20, 5, 0);
     car.z = 60;
     const r = new SpriteStackRenderer('noon');
     r.setUnderDeckField(underDeck);
@@ -93,7 +93,7 @@ describe('車両・人物の明るさ: 建物影 × 高架下 × 雲の影（vis
   it('雲の影・高架下を外すと従来どおり建物影だけ', () => {
     const world = makeWorld();
     world.vehicles.clear();
-    const car = world.spawnVehicle('sedan', 5, 5, 0);
+    const car = world.spawnVehicle('taxi', 5, 5, 0);
     const r = new SpriteStackRenderer('noon');
     r.setShadowField(shadowField);
     r.setUnderDeckField(null);

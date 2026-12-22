@@ -44,7 +44,7 @@ describe('手配度 Lv.0 で警察車両への攻撃による即時 Lv.1 到達'
     p1.activeWeaponIndex = 0;
 
     // 対照1: 一般車に1発当てただけでは Lv.1 にならない
-    const civCar = world.spawnVehicle('sedan', spot.x + 2, spot.y, 0);
+    const civCar = world.spawnVehicle('taxi', spot.x + 2, spot.y, 0);
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.FIRE });
     for (let i = 0; i < 6; i++) world.step(1 / 60);
     expect(civCar.hp).toBeLessThan(civCar.maxHp);
@@ -241,8 +241,8 @@ describe('正面対向時の片側バックによる譲り合い', () => {
     (world as { laneNetwork: typeof world.laneNetwork }).laneNetwork = null;
 
     const roadY = (roadTy + 0.5) * ts;
-    const carA = world.spawnVehicle('sedan', 58 * ts, roadY, 0); // 東向き
-    const carB = world.spawnVehicle('sedan', 59.5 * ts, roadY, Math.PI); // 西向き（正面対向）
+    const carA = world.spawnVehicle('taxi', 58 * ts, roadY, 0); // 東向き
+    const carB = world.spawnVehicle('taxi', 59.5 * ts, roadY, Math.PI); // 西向き（正面対向）
     for (const c of [carA, carB]) {
       c.isNpc = true;
       c.driverId = `npc_${c.id}`;

@@ -99,7 +99,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       { dx: -12.7, dy: 12.7, yields: true },
       { dx: 12.8, dy: -12.8, yields: false },
     ])('18m 以内のサイレン車に譲って減速する ($dx, $dy)', ({ dx, dy, yields }) => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
       v.vx = 10;
       v.vy = -4;
       siren(dx, dy);
@@ -111,7 +111,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
     });
 
     it('爆発した車・サイレンを止めた車・自車のサイレンには譲らない', () => {
-      const { v } = npcCar(world, 'sedan', cx, cy);
+      const { v } = npcCar(world, 'taxi', cx, cy);
       v.sirenActive = true;
       const off = siren(5, 0);
       off.sirenActive = false;
@@ -127,14 +127,14 @@ describe('TrafficDriving: 交通の状態処理', () => {
     });
 
     it('攻撃的な運転の車は譲らない', () => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
       ai.aggression = true;
       siren(5, 0);
       expect(driving.shouldYieldToNearbySiren(v, 0.05)).toBe(false);
     });
 
     it('フレームキャッシュがあればサイレン車のキャッシュだけを見る', () => {
-      const { v } = npcCar(world, 'sedan', cx, cy);
+      const { v } = npcCar(world, 'taxi', cx, cy);
       const s = siren(5, 0);
       driving.caches.frameCachesReady = true;
       expect(driving.shouldYieldToNearbySiren(v, 0.05)).toBe(false);
@@ -143,7 +143,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
     });
 
     it('サイレン車が離れたら巡回へ戻る', () => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
       ai.state = 'yielding_to_siren';
       expect(driving.shouldYieldToNearbySiren(v, 0.05)).toBe(false);
       expect(ai.state).toBe('patrol');
@@ -159,7 +159,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       { vx: 1, after: 0.4 },
       { vx: 0.7, after: 0 },
     ])('急制動で減速し、0.3m/s 未満なら止める ($vx)', ({ vx, after }) => {
-      const { v } = npcCar(world, 'sedan', cx, cy);
+      const { v } = npcCar(world, 'taxi', cx, cy);
       v.vx = vx;
       v.vy = 0;
       expect(driving.updateBrakingStopVehicle(v, 0.05)).toBe(true);
@@ -291,7 +291,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       world.vehicles.clear();
       world.npcManager.pedestrians.length = 0;
       const blocked = responder('ambulance', AMBULANCE_STOP_DISTANCE + 2);
-      npcCar(world, 'sedan', cx + 2.4, cy);
+      npcCar(world, 'taxi', cx + 2.4, cy);
       expect(driving.handleSpecialAiStates(blocked.v, 0.05)).toBe(true);
       expect(blocked.ai.crewDeployed).toBe(true);
     });
@@ -391,7 +391,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       { dist: 3.9, arrived: true },
       { dist: 4.1, arrived: false },
     ])('指定地点へ向かい、4m 以内に着いたら止まる ($dist m)', ({ dist, arrived }) => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
       ai.missionOrder = 'goto_area';
       ai.targetX = cx;
       ai.targetY = cy + dist;
@@ -409,7 +409,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
     });
 
     it('目標地点が無い goto_area では操舵しない', () => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
       ai.missionOrder = 'goto_area';
       ai.targetX = undefined;
       ai.targetY = cy;
@@ -420,14 +420,14 @@ describe('TrafficDriving: 交通の状態処理', () => {
     });
 
     it('追従・追跡の対象（車両またはプレイヤー）へ向かう', () => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
-      const { v: target } = npcCar(world, 'sedan', cx, cy - 30);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
+      const { v: target } = npcCar(world, 'taxi', cx, cy - 30);
       ai.missionOrder = 'follow_car';
       ai.targetEntityId = target.id;
       expect(driving.trySteerByMissionOrder(v, 12, 0.05)).toBe(true);
       expect(v.angle).toBeLessThan(0);
 
-      const { v: chaser, ai: chaserAi } = npcCar(world, 'sedan', cx, cy);
+      const { v: chaser, ai: chaserAi } = npcCar(world, 'taxi', cx, cy);
       const p = world.addPlayer('p1', 'P1', false);
       p.x = cx;
       p.y = cy + 30;
@@ -438,7 +438,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
     });
 
     it('対象が見つからない・命令が無いときは操舵しない', () => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
       expect(driving.trySteerByMissionOrder(v, 12, 0.05)).toBe(false);
       ai.missionOrder = 'follow_car';
       ai.targetEntityId = 'missing';
@@ -451,7 +451,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
 
   describe('通常運転を休む条件 (shouldSkipNormalAiDrive)', () => {
     it('乗り込み中はドアのタイマーを進めて減速する', () => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
       ai.boardingDoorTimer = 0.5;
       v.vx = 10;
       v.throttleActive = true;
@@ -469,7 +469,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       { mode: 'none', skip: true },
       { mode: 'reverse', skip: false },
     ] as const)('衝突の反動中は運転しない（切り返し中は除く: $mode）', ({ mode, skip }) => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
       v.collisionRecoilTimer = 0.2;
       ai.avoidanceMode = mode;
       v.throttleActive = true;
@@ -485,7 +485,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
     });
 
     it('燃えている車の運転手は逃げ出す。車内に留まる運転手は運転を続ける', () => {
-      const { v, ai } = npcCar(world, 'sedan', cx, cy);
+      const { v, ai } = npcCar(world, 'taxi', cx, cy);
       v.isBurning = true;
       ai.stayInCar = true;
       expect(driving.shouldSkipNormalAiDrive(v, 0.05)).toBe(false);
@@ -501,7 +501,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
      * @returns 車両と aiDriver
      */
     const thief = () => {
-      const car = npcCar(world, 'sedan', cx, cy);
+      const car = npcCar(world, 'taxi', cx, cy);
       car.ai.role = 'car_thief';
       car.ai.state = 'panic_drive';
       car.ai.aggression = true;
@@ -567,7 +567,7 @@ describe('TrafficDriving: 車線に沿って走れるか (canDriveOnLane)', () =
   beforeEach(() => world.vehicles.clear());
 
   it('通常巡回の車は車線に沿って走る', () => {
-    const { v, ai } = npcCar(world, 'sedan', C - 60, C - 4.7);
+    const { v, ai } = npcCar(world, 'taxi', C - 60, C - 4.7);
     expect(driving.canDriveOnLane(v)).toBe(true);
     ai.state = 'blocked_honking';
     expect(driving.canDriveOnLane(v)).toBe(true);
@@ -582,7 +582,7 @@ describe('TrafficDriving: 車線に沿って走れるか (canDriveOnLane)', () =
     { label: '回避中', ai: { avoidanceMode: 'detour' }, vehicle: {} },
     { label: '従来の操舵へ切替中', ai: { laneFallbackTimer: 0.1 }, vehicle: {} },
   ])('$label の車は車線に沿って走らない', ({ ai: aiPatch, vehicle }) => {
-    const { v, ai } = npcCar(world, 'sedan', C - 60, C - 4.7);
+    const { v, ai } = npcCar(world, 'taxi', C - 60, C - 4.7);
     Object.assign(ai, aiPatch);
     Object.assign(v, vehicle);
     expect(driving.canDriveOnLane(v)).toBe(false);
@@ -596,11 +596,11 @@ describe('TrafficDriving: 車線に沿って走れるか (canDriveOnLane)', () =
   });
 
   it('車線ネットワークの無いマップや AI の無い車は車線に沿って走らない', () => {
-    const { v } = npcCar(world, 'sedan', C - 60, C - 4.7);
+    const { v } = npcCar(world, 'taxi', C - 60, C - 4.7);
     v.aiDriver = undefined;
     expect(driving.canDriveOnLane(v)).toBe(false);
     const plain = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const { v: car } = npcCar(plain, 'sedan', 50, 50);
+    const { v: car } = npcCar(plain, 'taxi', 50, 50);
     expect(drivingOf(plain).canDriveOnLane(car)).toBe(Boolean(plain.laneNetwork));
   });
 });

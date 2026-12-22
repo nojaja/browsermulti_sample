@@ -10,7 +10,7 @@ describe('車両物理の単一ティック更新', () => {
     { mode: 'カーボム', timer: 'bombTimer', explosionClass: 'EXPLODE_LARGE', detail: 'car_bomb' },
   ] as const)('$mode は残り時間がちょうどゼロのティックで一度だけ起爆する', ({ timer, explosionClass, detail }) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car[timer] = 0.5;
 
     world.vehiclePhysics.updateVehicle(car, 0.25);
@@ -29,7 +29,7 @@ describe('車両物理の単一ティック更新', () => {
 
   it('誘爆とカーボムのタイマーが同時に満了すると誘爆を先に処理する', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.chainExplosionTimer = 0.25;
     car.bombTimer = 0.25;
 
@@ -43,7 +43,7 @@ describe('車両物理の単一ティック更新', () => {
 
   it('前進速度より横滑りを強く減衰させ、角速度の符号を保って減速する', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.vx = 6;
     car.vy = 6;
     car.omega = -2;
@@ -60,7 +60,7 @@ describe('車両物理の単一ティック更新', () => {
 
   it('上り坂を高速で越えると進入速度と勾配に応じた上向き速度が付く', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.z = 4;
     car.vx = 12;
     vi.spyOn(world, 'getGroundElevationAt').mockImplementation((x) => (x > 50 ? 3.9 : 4 + (x - 50) * 0.5));
@@ -77,7 +77,7 @@ describe('車両物理の単一ティック更新', () => {
     { speed: 5, skidding: true },
   ])('ハンドブレーキ中の速度 $speed m/s ではスキッド判定が $skidding になる', ({ speed, skidding }) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.vx = speed;
     car.handbraking = true;
 
@@ -91,7 +91,7 @@ describe('車両物理の単一ティック更新', () => {
   it('ハンドブレーキを解除した直後は、ドリフト中の横滑りと前進抵抗を適用する', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const driver = world.addPlayer('driver', 'Driver', false);
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     driver.vehicleId = car.id;
     car.driverId = driver.id;
     car.vx = 10;
@@ -109,7 +109,7 @@ describe('車両物理の単一ティック更新', () => {
 
     world.vehiclePhysics.updateVehicle(car, 0.1);
 
-    const lateralDamping = Math.max(2.4, (1 - VEHICLES.sedan.handbrakeSlide * 0.5) * 4.5);
+    const lateralDamping = Math.max(2.4, (1 - VEHICLES.taxi.handbrakeSlide * 0.5) * 4.5);
     expect(car.vx).toBeCloseTo(6 * Math.exp(-0.045));
     expect(car.vy).toBeCloseTo(Math.exp(-lateralDamping * 0.1));
     expect(car.drifting).toBe(true);
@@ -124,7 +124,7 @@ describe('車両物理の状態遷移', () => {
     { label: '運転中の車', isNpc: false, driven: true, honking: true },
   ])('$label のクラクションは更新後 $honking になる', ({ isNpc, driven, honking }) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.isNpc = isNpc;
     car.honking = true;
     if (driven) car.driverId = world.addPlayer('driver', 'Driver', false).id;
@@ -142,7 +142,7 @@ describe('車両物理の状態遷移', () => {
     { tile: TileType.ROAD, before: 2, after: 2 },
   ] as const)('路面 $tile ではタイヤ汚れ $before を $after にする', ({ tile, before, after }) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.tireCoat = before;
     vi.spyOn(world, 'getTileAtWorld').mockReturnValue(tile);
 
@@ -153,8 +153,8 @@ describe('車両物理の状態遷移', () => {
 
   it('無人車のブレーキとハンドブレーキは解除し、運転中は保持する', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const empty = world.spawnVehicle('sedan', 50, 50, 0);
-    const driven = world.spawnVehicle('sedan', 80, 80, 0);
+    const empty = world.spawnVehicle('taxi', 50, 50, 0);
+    const driven = world.spawnVehicle('taxi', 80, 80, 0);
     driven.driverId = world.addPlayer('driver', 'Driver', false).id;
     for (const car of [empty, driven]) {
       car.braking = true;
@@ -167,13 +167,13 @@ describe('車両物理の状態遷移', () => {
   });
 
   it.each([
-    { label: '横滑り 1.5 m/s', vx: 0, vy: 1.5, braking: false, throttle: false, category: 'sedan', skidding: true },
-    { label: '横滑り 0.8 m/s', vx: 0, vy: 0.8, braking: false, throttle: false, category: 'sedan', skidding: false },
-    { label: '7 m/s で制動', vx: 7, vy: 0, braking: true, throttle: false, category: 'sedan', skidding: true },
-    { label: '5 m/s で制動', vx: 5, vy: 0, braking: true, throttle: false, category: 'sedan', skidding: false },
-    { label: '停止からの空転', vx: 0, vy: 0, braking: false, throttle: true, category: 'sedan', skidding: true },
-    { label: '5 m/s で加速', vx: 5, vy: 0, braking: false, throttle: true, category: 'sedan', skidding: true },
-    { label: '7 m/s で加速', vx: 7, vy: 0, braking: false, throttle: true, category: 'sedan', skidding: false },
+    { label: '横滑り 1.5 m/s', vx: 0, vy: 1.5, braking: false, throttle: false, category: 'taxi', skidding: true },
+    { label: '横滑り 0.8 m/s', vx: 0, vy: 0.8, braking: false, throttle: false, category: 'taxi', skidding: false },
+    { label: '7 m/s で制動', vx: 7, vy: 0, braking: true, throttle: false, category: 'taxi', skidding: true },
+    { label: '5 m/s で制動', vx: 5, vy: 0, braking: true, throttle: false, category: 'taxi', skidding: false },
+    { label: '停止からの空転', vx: 0, vy: 0, braking: false, throttle: true, category: 'taxi', skidding: true },
+    { label: '5 m/s で加速', vx: 5, vy: 0, braking: false, throttle: true, category: 'taxi', skidding: true },
+    { label: '7 m/s で加速', vx: 7, vy: 0, braking: false, throttle: true, category: 'taxi', skidding: false },
     { label: 'グリップの強い車の加速', vx: 0, vy: 0, braking: false, throttle: true, category: 'swat', skidding: false },
   ] as const)('$label ではスキッド判定が $skidding になる', ({ vx, vy, braking, throttle, category, skidding }) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
@@ -191,7 +191,7 @@ describe('車両物理の状態遷移', () => {
 
   it('空中ではハンドブレーキ中でもドリフト・スキッドにならない', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.z = 3;
     car.vx = 10;
     car.handbraking = true;
@@ -204,8 +204,8 @@ describe('車両物理の状態遷移', () => {
 
   it('角速度が十分小さくなったら 0 に丸め、まだ大きければ残す', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const small = world.spawnVehicle('sedan', 50, 50, 0);
-    const large = world.spawnVehicle('sedan', 80, 80, 0);
+    const small = world.spawnVehicle('taxi', 50, 50, 0);
+    const large = world.spawnVehicle('taxi', 80, 80, 0);
     small.omega = 1.5e-4;
     large.omega = 2e-4;
 
@@ -252,7 +252,7 @@ describe('車両の坂道追従と飛び出し', () => {
    */
   function setup(speed: number, groundAt: (x: number) => number) {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.z = groundAt(50);
     car.vx = speed;
     vi.spyOn(world, 'getGroundElevationAt').mockImplementation((x) => groundAt(x));
@@ -323,7 +323,7 @@ describe('車両の炎上ライフサイクル', () => {
     { hp: 20, smoking: true },
   ])('耐久度 $hp/100 では発煙が $smoking になる', ({ hp, smoking }) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.maxHp = 100;
     car.hp = hp;
 
@@ -335,7 +335,7 @@ describe('車両の炎上ライフサイクル', () => {
 
   it('耐久度が残る車に火が付くと毎秒 5 減り、導火線は止めたままにする', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.maxHp = 100;
     car.hp = 50;
     car.onFire = true;
@@ -350,7 +350,7 @@ describe('車両の炎上ライフサイクル', () => {
 
   it('耐久度 0 で炎上し、導火線の秒数ちょうどで大爆発する', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.hp = 0;
 
     world.vehiclePhysics.updateVehicle(car, 0.25);
@@ -372,7 +372,7 @@ describe('車両の炎上ライフサイクル', () => {
 
   it.each(['chainExplosionTimer', 'bombTimer'] as const)('%s が進行中なら炎上の導火線を始めない', (timer) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.hp = 0;
     car[timer] = 10;
 
@@ -385,9 +385,9 @@ describe('車両の炎上ライフサイクル', () => {
 
 describe('車両物理の減衰係数と対象外の車両', () => {
   it.each([
-    { category: 'sedan', handbraking: false, kLat: 2.2 * 2.2 },
+    { category: 'taxi', handbraking: false, kLat: 2.2 * 2.2 },
     { category: 'compact', handbraking: false, kLat: 4.5 },
-    { category: 'sedan', handbraking: true, kLat: (1 - 0.55) * 2.2 },
+    { category: 'taxi', handbraking: true, kLat: (1 - 0.55) * 2.2 },
     { category: 'sports', handbraking: true, kLat: 0.45 },
   ] as const)('$category（ハンドブレーキ $handbraking）の横速度は係数 $kLat で減衰する', ({ category, handbraking, kLat }) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
@@ -402,7 +402,7 @@ describe('車両物理の減衰係数と対象外の車両', () => {
 
   it('ドリフト中でなければ大きな横速度も上限で切り詰めない', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.vy = 20;
 
     world.vehiclePhysics.updateVehicle(car, 1 / 60);
@@ -413,7 +413,7 @@ describe('車両物理の減衰係数と対象外の車両', () => {
   it('ハンドブレーキ解除直後のドリフトでも 4 m/s 未満ならスキッドしない', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const driver = world.addPlayer('driver', 'Driver', false);
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     driver.vehicleId = car.id;
     car.driverId = driver.id;
     car.vx = 10;
@@ -438,7 +438,7 @@ describe('車両物理の減衰係数と対象外の車両', () => {
 
   it('爆発済みの車は誘爆タイマーが残っていても再爆発しない', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.exploded = true;
     car.chainExplosionTimer = 0.1;
 
@@ -450,7 +450,7 @@ describe('車両物理の減衰係数と対象外の車両', () => {
 
   it('爆発済みで耐久度 0 の車は炎上状態にも導火線にも戻らない', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.exploded = true;
     car.hp = 0;
 
@@ -481,7 +481,7 @@ describe('南北方向の坂道追従と飛び出し', () => {
    */
   function setupSouth(speed: number, groundAt: (y: number) => number) {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, Math.PI / 2);
+    const car = world.spawnVehicle('taxi', 50, 50, Math.PI / 2);
     car.z = groundAt(50);
     car.vy = speed;
     vi.spyOn(world, 'getGroundElevationAt').mockImplementation((_x, y) => groundAt(y));
@@ -537,7 +537,7 @@ describe('車両の向きとサブステップ分割', () => {
   it('斜め向きの車でも車体の横方向の速度だけを強く減衰させる', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const angle = Math.PI / 3;
-    const car = world.spawnVehicle('sedan', 50, 50, angle);
+    const car = world.spawnVehicle('taxi', 50, 50, angle);
     car.vx = -Math.sin(angle);
     car.vy = Math.cos(angle);
 
@@ -556,7 +556,7 @@ describe('車両の向きとサブステップ分割', () => {
    */
   function setupStep(speed: number, step: number) {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle('sedan', 50, 50, 0);
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
     car.z = 4;
     car.vx = speed;
     vi.spyOn(world, 'getGroundElevationAt').mockImplementation((x) => (x > 50 ? 4 - step : 4));

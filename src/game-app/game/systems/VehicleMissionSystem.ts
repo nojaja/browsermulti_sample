@@ -11,7 +11,7 @@ import {
 import { type CityMapData, TileType } from '../../../map/MapData';
 import { NpcPedestrianActor } from '../CharacterActor';
 import { PED_SPAWN_MAX_DIST, SPAWN_MIN_DIST } from '../config/npcConfig';
-import { VEHICLES, type VehicleCategory } from '../constants';
+import { VEHICLES, type VehicleCategory, type VehicleSpec } from '../constants';
 import type { GameRandom } from '../GameRandom';
 import type { VehicleActor } from '../VehicleActor';
 import type { HudNoticeEvent, NpcPedestrian, PlayerEntity, ScorePopupEvent } from '../WorldTypes';
@@ -108,7 +108,6 @@ const VEHICLE_CATEGORY_REWARD_MULTIPLIER: Partial<Record<VehicleCategory, number
   truck: 1.25,
   adtruck: 1.0,
   postvan: 1.15,
-  sedan: 1.1,
   compact: 1.0,
   kei_truck: 1.0,
 };
@@ -241,6 +240,19 @@ export function isVehicleEligibleForMission(category: VehicleCategory): boolean 
   if (EXCLUDED_MISSION_VEHICLE_CATEGORIES.has(category)) return false;
   const spec = VEHICLES[category];
   if (!spec) return false;
+  return isVehicleSpecEligibleForMission(spec);
+}
+
+/**
+ * 車両スペックがミッション対象かどうかを返す（法執行車両と、線路走行・砲撃・銃座を持つ車両は対象外）。
+ * @param spec 車両スペック
+ * @param spec.isLawEnforcement 法執行車両か
+ * @param spec.specialAction 特殊アクション
+ * @returns ミッション対象なら true
+ */
+export function isVehicleSpecEligibleForMission(
+  spec: Pick<VehicleSpec, 'isLawEnforcement' | 'specialAction'>,
+): boolean {
   if (spec.isLawEnforcement) return false;
   return spec.specialAction !== 'rail' && spec.specialAction !== 'cannon' && spec.specialAction !== 'turret';
 }
@@ -282,10 +294,33 @@ function resolvePlayableBounds(port: MissionWorldPort): PlayableWorldBounds | nu
  */
 export function isInsidePlayableArea(x: number, y: number, bounds: PlayableWorldBounds | null, margin = 0): boolean {
   if (!bounds) return true;
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  // NaN との比較は常に false、±Infinity は有限の境界を必ず越えるため、非有限座標は外側と判定される
   return (
     x >= bounds.minX + margin && x <= bounds.maxX - margin && y >= bounds.minY + margin && y <= bounds.maxY - margin
   );
+}
+
+/**
+ * 0 以上 n 未満の整数を stride 間隔で列挙する。
+ * 回数を先に確定させるため、stride が 1 未満でも n 回以内で必ず終わる。
+ * @param n 列挙する範囲の上限（含まない）
+ * @param stride 間隔
+ * @returns 列挙した整数
+ */
+function stridedIndices(n: number, stride: number): number[] {
+  const count = Math.min(n, Math.ceil(n / stride));
+  const out: number[] = [];
+  for (let k = 0; k < count; k++) out.push(k * stride);
+  return out;
+}
+
+/**
+ * タイル候補を走査する間引き間隔（マップの長辺を約 40 分割）を返す。
+ * @param map マップデータ
+ * @returns 間引き間隔（1 以上）
+ */
+function tileSampleStride(map: CityMapData): number {
+  return Math.max(1, Math.floor(Math.max(map.width, map.height) / 40));
 }
 
 /**
@@ -325,9 +360,10 @@ function appendLaneCandidates(laneNetwork: LaneNetwork | null, out: MissionDesti
  */
 function appendTileCandidates(map: CityMapData, out: MissionDestinationCandidate[]): void {
   const ts = map.tileSize;
-  const stride = Math.max(1, Math.floor(Math.max(map.width, map.height) / 40));
-  for (let ty = 0; ty < map.height; ty += stride) {
-    for (let tx = 0; tx < map.width; tx += stride) {
+  const stride = tileSampleStride(map);
+  const columns = stridedIndices(map.width, stride);
+  for (const ty of stridedIndices(map.height, stride)) {
+    for (const tx of columns) {
       const tile = map.tiles[ty * map.width + tx];
       if (tile !== TileType.ROAD && tile !== TileType.SIDEWALK) continue;
       out.push({
@@ -368,8 +404,6 @@ export function pickMissionDestination(
   minDistanceMeters = MISSION_MIN_DISTANCE_METERS,
 ): MissionDestinationCandidate | null {
   const candidates = collectDestinationCandidates(port);
-  if (candidates.length === 0) return null;
-
   const bounds = resolvePlayableBounds(port);
   const margin = bounds?.hasBorder ? MISSION_BOUNDARY_MARGIN_METERS : 0;
   const minDistSq = minDistanceMeters * minDistanceMeters;
@@ -492,7 +526,7 @@ function appendSampledLanePoints(
 ): void {
   const pts = lane.points;
   const step = Math.max(1, Math.floor(pts.length / 4));
-  for (let i = 0; i < pts.length; i += step) {
+  for (const i of stridedIndices(pts.length, step)) {
     const [px, py] = pts[i];
     const [nx, ny] = pts[Math.min(pts.length - 1, i + 1)];
     const [bx, by] = pts[Math.max(0, i - 1)];
@@ -514,9 +548,10 @@ function collectConnectedTileRoadCandidates(
 ): MissionDestinationCandidate[] {
   const out: MissionDestinationCandidate[] = [];
   const ts = map.tileSize;
-  const stride = Math.max(1, Math.floor(Math.max(map.width, map.height) / 40));
-  for (let ty = 0; ty < map.height; ty += stride) {
-    for (let tx = 0; tx < map.width; tx += stride) {
+  const stride = tileSampleStride(map);
+  const columns = stridedIndices(map.width, stride);
+  for (const ty of stridedIndices(map.height, stride)) {
+    for (const tx of columns) {
       if (map.tiles[ty * map.width + tx] !== TileType.ROAD) continue;
       if (!hasConnectedInAreaRoadTile(map, tx, ty, bounds, margin)) continue;
       out.push({ x: (tx + 0.5) * ts, y: (ty + 0.5) * ts, yaw: 0, kind: 'road' });
@@ -599,8 +634,6 @@ export function pickForwardRoadDestination(
   headingRad: number,
 ): MissionDestinationCandidate | null {
   const roadCandidates = collectForwardRoadCandidates(port);
-  if (roadCandidates.length === 0) return null;
-
   const { forward, fallback } = partitionForwardRoadCandidates(port, roadCandidates, startX, startY, headingRad);
   const pool = forward.length > 0 ? forward : fallback;
   if (pool.length === 0) return null;
@@ -939,7 +972,7 @@ export class VehicleMissionSystem {
     this.activeMissions.set(vehicle.id, mission);
     if (mode === 'taxi') this.assignTaxiPickup(mission, vehicle);
     if (mode === 'bus') {
-      const nearestSameDir = this.pickNextBusStop(vehicle, '', [], 10.0);
+      const nearestSameDir = this.pickNextBusStop(vehicle, undefined, undefined, 10.0);
       if (nearestSameDir) {
         this.assignBusDestination(mission, vehicle, nearestSameDir);
         this.pushEvent('started', mission);
@@ -1025,13 +1058,12 @@ export class VehicleMissionSystem {
   }
 
   /**
-   * 降車完了した NPC を通常市民として解放し再乗車を禁止する。
+   * 降車完了した NPC を通常市民として解放し再乗車を禁止する（降車済みIDは生成時に記録済み）。
    * @param npc 対象 NPC
    */
   private releaseAlightedNpc(npc: NpcPedestrianActor): void {
     npc.missionOwnerId = null;
     npc.noTaxiBoarding = true;
-    this.alightedTaxiNpcIds.add(npc.id);
   }
 
   /**
@@ -1484,10 +1516,8 @@ export class VehicleMissionSystem {
   private recordRecentBusStop(mission: VehicleMissionState, key: string): void {
     const history = (mission.recentBusStopKeys ?? []).filter((k) => k !== key);
     history.push(key);
-    while (history.length > BUS_RECENT_STOP_COOLDOWN_COUNT) {
-      history.shift();
-    }
-    mission.recentBusStopKeys = history;
+    // 末尾（新しい側）から上限件数だけ残す（ループを使わず件数を確定させる）
+    mission.recentBusStopKeys = history.slice(-BUS_RECENT_STOP_COOLDOWN_COUNT);
     mission.currentBusStopKey = key;
   }
 
@@ -1495,15 +1525,15 @@ export class VehicleMissionSystem {
    * 進行方向の次の停留所を選定する（直近巡回済みの停留所を除外し、同じ進行方向かつ前方優先で選ぶ）。
    * すべての停留所が履歴に入って候補が無い場合のみ、現在停留所だけ除外してフォールバックする。
    * @param vehicle バス車両
-   * @param excludeKey 除外する現在停留所キー
-   * @param recentKeys 直近巡回済み停留所キー配列
+   * @param excludeKey 除外する現在停留所キー（無ければ undefined）
+   * @param recentKeys 直近巡回済み停留所キー配列（無ければ undefined）
    * @param minDist 最小距離 [m]（初回乗車時は近い停留所も対象にする）
    * @returns 次の停留所（無ければ null）
    */
   private pickNextBusStop(
     vehicle: VehicleActor,
-    excludeKey = '',
-    recentKeys: readonly string[] = [],
+    excludeKey: string | undefined,
+    recentKeys: readonly string[] | undefined,
     minDist = BUS_NEXT_STOP_MIN_DIST_METERS,
   ): BusStopPlacement | null {
     const recentSet = new Set(recentKeys);
@@ -1517,15 +1547,14 @@ export class VehicleMissionSystem {
   }
 
   /**
-   * バス停が同じ車線かつ進行方向前方に位置するかを判定する。
-   * @param stop 停留所
+   * 同じ進行方向と判定済みのバス停が、同じ車線かつ進行方向前方に位置するかを判定する。
+   * @param stop 停留所（呼び出し側で isSameDirectionBusStop を満たしたもの）
    * @param vehicle バス車両
    * @param dirX 車両進行方向X
    * @param dirY 車両進行方向Y
    * @returns 同じ車線の進行方向停留所なら true
    */
   private isSameLaneForwardBusStop(stop: BusStopPlacement, vehicle: VehicleActor, dirX: number, dirY: number): boolean {
-    if (!this.isSameDirectionBusStop(stop, dirX, dirY)) return false;
     const dx = stop.bayCenterX - vehicle.x;
     const dy = stop.bayCenterY - vehicle.y;
     const forward = dx * dirX + dy * dirY;
@@ -1651,9 +1680,9 @@ export class VehicleMissionSystem {
     this.assignBusDestination(mission, vehicle, nextStop);
     this.pushEvent('started', mission);
     if (mission.activePlayerId) {
+      // ここへ来るのは乗客が乗り込んだ後か満員時のみで、乗車人数は常に 1 人以上
       const count = mission.onboardPassengerCount ?? 0;
-      const text = count > 0 ? `乗客${count}人乗車！次の停留所へ向かえ！` : '次の停留所へ向かえ！';
-      this.pushNotice(mission.activePlayerId, 'pickup', text);
+      this.pushNotice(mission.activePlayerId, 'pickup', `乗客${count}人乗車！次の停留所へ向かえ！`);
     }
   }
 
@@ -1748,7 +1777,6 @@ export class VehicleMissionSystem {
     const alightCount = Math.max(1, mission.alightCount ?? exitIds.length);
     const onboard = mission.onboardPassengerCount ?? alightCount;
     mission.onboardPassengerCount = Math.max(0, onboard - alightCount);
-    mission.passengerNpcIds = [];
     mission.npcId = null;
 
     const rewardPlayerId = mission.rewardPlayerId ?? mission.activePlayerId ?? mission.ownerId;

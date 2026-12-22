@@ -68,6 +68,21 @@ export const WEAPON_SPAWN_CYCLE: readonly WeaponId[] = [
 ];
 
 /**
+ * タイル格子の範囲内判定
+ *
+ * タイル座標がマップの 0..width-1 / 0..height-1 に収まるかを判定する。
+ * 範囲外の座標で配列インデックスが隣の行へ回り込む書き込みを防ぐ判定を、各ラスタライズ処理で共通化するため。
+ * @param tx タイル X 座標
+ * @param ty タイル Y 座標
+ * @param width マップ幅（タイル数）
+ * @param height マップ高さ（タイル数）
+ * @returns 範囲内なら true
+ */
+export function isInsideGrid(tx: number, ty: number, width: number, height: number): boolean {
+  return tx >= 0 && ty >= 0 && tx < width && ty < height;
+}
+
+/**
  * シード付き擬似乱数生成器作成
  *
  * Mulberry32 アルゴリズムによる決定論的 PRNG 関数を生成する。

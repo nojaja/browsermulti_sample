@@ -179,7 +179,7 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
         ownerId: 'p1',
       });
     }
-    const veh = world.spawnVehicle('sedan', p1.x + 2, p1.y, 0);
+    const veh = world.spawnVehicle('taxi', p1.x + 2, p1.y, 0);
     veh.vx = 18;
     veh.vy = 12;
     veh.angle = 0; // ドリフト状態

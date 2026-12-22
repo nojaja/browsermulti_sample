@@ -53,7 +53,7 @@ function spawnHeights(pool: CombatVfxPool['additivePool'], kind: string): number
 function carOnRoad(world: WorldState): ReturnType<WorldState['spawnVehicle']> {
   const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
   if (!spot) throw new Error('平坦な道路が見つからない');
-  return world.spawnVehicle('sedan', spot.x, spot.y, 0);
+  return world.spawnVehicle('taxi', spot.x, spot.y, 0);
 }
 
 describe('VFX は路面の高さから出る（渋谷の路面は標高 1.62m。§8 の不具合修正）', () => {

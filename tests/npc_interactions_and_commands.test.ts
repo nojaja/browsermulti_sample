@@ -104,7 +104,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 245;
     p1.y = 245;
-    const npc = world.npcManager.spawnNpcVehicle('sedan', 220, 220, 0);
+    const npc = world.npcManager.spawnNpcVehicle('taxi', 220, 220, 0);
     const target = world.spawnVehicle('sports', 250, 220, 0);
 
     // GOTO_AREA_IN_CAR
@@ -207,7 +207,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 230;
     p1.y = 240;
-    const car = world.npcManager.spawnNpcVehicle('sedan', 240, 240, 0);
+    const car = world.npcManager.spawnNpcVehicle('taxi', 240, 240, 0);
     car.vx = 0;
     car.vy = 0;
     const thief = world.npcManager.spawnPedestrian('car_thief', 246, 240);
@@ -224,7 +224,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     const baseX = area ? area.x : 240;
     const baseY = area ? area.y : 240;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const playerCar = world.spawnVehicle('sedan', baseX - 10, baseY, 0, false);
+    const playerCar = world.spawnVehicle('taxi', baseX - 10, baseY, 0, false);
     playerCar.z = world.getGroundElevationAt(playerCar.x, playerCar.y);
     playerCar.driverId = p1.id;
     p1.vehicleId = playerCar.id;

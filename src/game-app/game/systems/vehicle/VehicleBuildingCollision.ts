@@ -409,17 +409,20 @@ export class VehicleBuildingCollider {
     axes: ReadonlyArray<readonly [number, number]>,
   ): { deepestOverlap: number; resolveNx: number; resolveNy: number } {
     const minTx = Math.floor((v.x - boundHalfX) / ts);
-    const maxTx = Math.floor((v.x + boundHalfX) / ts);
     const minTy = Math.floor((v.y - boundHalfY) / ts);
-    const maxTy = Math.floor((v.y + boundHalfY) / ts);
+    // 走査はタイル数（幅）で数える。座標が ±Infinity でも幅が NaN になって回らず、終わらないループにならない
+    const spanTx = Math.floor((v.x + boundHalfX) / ts) - minTx;
+    const spanTy = Math.floor((v.y + boundHalfY) / ts) - minTy;
     const checkRadius = Math.max(boundHalfX, boundHalfY);
 
     this.bestSatBuf.deepestOverlap = 0;
     this.bestSatBuf.resolveNx = 0;
     this.bestSatBuf.resolveNy = 0;
     const halfTile = ts * 0.5;
-    for (let ty = minTy; ty <= maxTy; ty++) {
-      for (let tx = minTx; tx <= maxTx; tx++) {
+    for (let dy = 0; dy <= spanTy; dy++) {
+      const ty = minTy + dy;
+      for (let dx = 0; dx <= spanTx; dx++) {
+        const tx = minTx + dx;
         if (!this.world.mapQuery.isTileBlockedForZ(tx, ty, v.z, v.x, v.y, checkRadius)) continue;
         this.evaluateBoxSatOverlap(
           v,

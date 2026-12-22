@@ -82,9 +82,17 @@ function collectTileMetrics(map: CityMapData): {
  * @param map 都市マップデータ
  * @param cur 現在のタイルインデックス
  * @param visited 訪問済みフラグ配列
- * @param queue BFS 探索キュー
+ * @param queue BFS 探索キュー（タイル数ぶんの固定長）
+ * @param tail キューの末尾位置（次に書き込む位置）
+ * @returns 追加後の末尾位置
  */
-function enqueueRoadNeighbors(map: CityMapData, cur: number, visited: Uint8Array, queue: number[]): void {
+function enqueueRoadNeighbors(
+  map: CityMapData,
+  cur: number,
+  visited: Uint8Array,
+  queue: Int32Array,
+  tail: number,
+): number {
   const { width, height, tiles } = map;
   const tx = cur % width;
   const ty = Math.floor(cur / width);
@@ -94,12 +102,14 @@ function enqueueRoadNeighbors(map: CityMapData, cur: number, visited: Uint8Array
     ty > 0 ? cur - width : -1,
     ty < height - 1 ? cur + width : -1,
   ];
+  let next = tail;
   for (const n of candidates) {
     if (n !== -1 && !visited[n] && tiles[n] === TileType.ROAD) {
       visited[n] = 1;
-      queue.push(n);
+      queue[next++] = n;
     }
   }
+  return next;
 }
 
 /**
@@ -112,15 +122,16 @@ function enqueueRoadNeighbors(map: CityMapData, cur: number, visited: Uint8Array
 function countReachableRoadTiles(map: CityMapData, firstRoadIdx: number): number {
   if (firstRoadIdx === -1) return 0;
   const visited = new Uint8Array(map.tiles.length);
-  const queue: number[] = [firstRoadIdx];
+  // 各タイルは高々 1 回しか入らないので、キューはタイル数ぶんの固定長で足りる。
+  // 固定長にしておくと、容量外の書き込みは捨てられ容量外の読み出しは近傍を生まないため、探索は必ず有限回で終わる
+  const queue = new Int32Array(map.tiles.length);
+  queue[0] = firstRoadIdx;
   visited[firstRoadIdx] = 1;
-  let head = 0;
-
-  while (head < queue.length) {
-    const cur = queue[head++];
-    enqueueRoadNeighbors(map, cur, visited, queue);
+  let tail = 1;
+  for (let head = 0; head < tail; head++) {
+    tail = enqueueRoadNeighbors(map, queue[head], visited, queue, tail);
   }
-  return queue.length;
+  return tail;
 }
 
 /**

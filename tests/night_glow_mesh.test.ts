@@ -136,6 +136,39 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     setNightGlowGains(1, 1);
   });
 
+  it('平らな地面と一様な坂の光だまりは分割せず 1 枚（6 頂点）で、地面から持ち上げた高さに置く', () => {
+    const flat = buildNightGlowMesh([poolQuad(10, 10, 1, 5, [1, 1, 1])], () => 1);
+    const flatPos = flat?.geometry.getAttribute('position');
+    expect(flatPos?.count).toBe(6);
+    for (let i = 0; i < 6; i++) expect(flatPos?.getY(i)).toBeCloseTo(1.12, 5);
+    /**
+     * 一様な坂（x 方向 1/4・y 方向 1/2 の勾配）
+     * @param x X 座標
+     * @param y Y 座標
+     * @returns 標高 [m]
+     */
+    const slope = (x: number, y: number) => x / 4 + y / 2;
+    const sloped = buildNightGlowMesh([poolQuad(10, 10, slope(10, 10), 5, [1, 1, 1])], slope);
+    const pos = sloped?.geometry.getAttribute('position');
+    const uv = sloped?.geometry.getAttribute('uv');
+    expect(pos?.count).toBe(6);
+    for (let i = 0; i < 6; i++) {
+      expect(pos?.getY(i)).toBeCloseTo(slope(pos?.getX(i) ?? 0, pos?.getZ(i) ?? 0) + 0.12, 5);
+    }
+    expect(Array.from(uv?.array ?? [])).toEqual([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
+  });
+
+  it('起伏のある地面の光だまりは 8×8 に分割して地面に沿わせる', () => {
+    /**
+     * 光だまりの中ほどに尾根のある地面
+     * @param x X 座標
+     * @returns 標高 [m]
+     */
+    const ridge = (x: number) => Math.max(0, 2 - Math.abs(x - 10));
+    const mesh = buildNightGlowMesh([poolQuad(10, 10, 0, 5, [1, 1, 1])], ridge);
+    expect(mesh?.geometry.getAttribute('position').count).toBe(64 * 6);
+  });
+
   it('強さは共有マテリアルの不透明度で、昼（0）は描かない', () => {
     setNightGlowStrength(0.6);
     expect(getNightGlowMaterial().opacity).toBeCloseTo(0.6, 9);

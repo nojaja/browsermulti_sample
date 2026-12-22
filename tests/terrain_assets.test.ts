@@ -50,6 +50,26 @@ function flushMacrotask(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/**
+ * Promise がマクロタスク 1 回分のうちに確定したかを調べる。
+ * 確定しない Promise を await して待ち続けない（テストを Timeout にせず失敗させる）ため。
+ * @param promise 調べる Promise
+ * @returns 解決なら 'resolved'、拒否なら 'rejected'、未確定なら 'pending'
+ */
+async function settleState(promise: Promise<unknown>): Promise<'resolved' | 'rejected' | 'pending'> {
+  let state: 'resolved' | 'rejected' | 'pending' = 'pending';
+  promise.then(
+    () => {
+      state = 'resolved';
+    },
+    () => {
+      state = 'rejected';
+    },
+  );
+  await flushMacrotask();
+  return state;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -76,21 +96,21 @@ describe('TerrainAssets 初期テクスチャ', () => {
 describe('TerrainAssets 読み込み', () => {
   it('ブラウザ環境が無ければ画像を要求せず即座に解決し、ready は false のまま', async () => {
     const assets = new TerrainAssets(false);
-    await expect(assets.loadAll()).resolves.toBeUndefined();
+    await expect(settleState(assets.loadAll())).resolves.toBe('resolved');
     expect(assets.ready).toBe(false);
   });
 
   it('Image だけあって window が無い環境では画像を要求しない', async () => {
     stubBrowser({ window: false });
     const assets = new TerrainAssets(false);
-    await expect(assets.loadAll()).resolves.toBeUndefined();
+    await expect(settleState(assets.loadAll())).resolves.toBe('resolved');
     expect(FakeImage.instances).toHaveLength(0);
   });
 
   it('window だけあって Image が無い環境でも失敗せず解決する', async () => {
     stubBrowser({ image: false });
     const assets = new TerrainAssets(false);
-    await expect(assets.loadAll()).resolves.toBeUndefined();
+    await expect(settleState(assets.loadAll())).resolves.toBe('resolved');
     expect(assets.ready).toBe(false);
   });
 

@@ -6,7 +6,7 @@ import type { VehicleActor } from '../src/game-app/game/WorldState';
 import { carAt, setupCrossLanes as setup } from './helpers/laneDriverFixture';
 import { CROSS_CENTER as C } from './helpers/roadGraphWorld';
 
-const SEDAN_HALF = VEHICLES.sedan.lengthMeters / 2;
+const SEDAN_HALF = VEHICLES.taxi.lengthMeters / 2;
 const DT = 1 / 60;
 const NO_AI_DRIVER = 'aiDriver がありません';
 const NO_STOP_LINE = '停止線がありません';

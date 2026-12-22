@@ -313,6 +313,9 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
       if (simCalls > 10) throw new Error('infinite simulation loop');
       return origStep(dt, tick);
     });
+    // ループ開始時刻を 1000ms に固定する（プロセス起動直後は performance.now() が 1000 未満になり、
+    // 1 フレーム目に経過時間が生じてシミュレーションが走ってしまうため）
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
     app.startGameLoop();
     const fpsUpdate = vi.fn();
     const fpsDispose = vi.fn();
@@ -333,7 +336,7 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     app.paused = false;
 
     // updateLocalPlayerPresentation: 乗車・死亡・CAMERA_PAN
-    const veh = world.spawnVehicle('sedan', p1.x + 1, p1.y, 0);
+    const veh = world.spawnVehicle('taxi', p1.x + 1, p1.y, 0);
     p1.vehicleId = veh.id;
     p1.alive = false;
     const setVehSpy = vi.spyOn(app.touchOverlay, 'setInVehicle');

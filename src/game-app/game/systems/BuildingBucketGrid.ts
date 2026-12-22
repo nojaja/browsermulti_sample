@@ -62,6 +62,7 @@ export class BuildingBucketGrid {
 
   /**
    * 矩形 [minX, maxX] × [minY, maxY] に重なる空でないバケットの建物配列を out へ集める（by → bx の順）。
+   * 範囲は格子の中へ切り詰める（格子外・無限大・NaN の範囲でも格子の大きさを超えて回らない）。
    * 当たり判定の最頻出経路でコールバック（呼び出しごとのクロージャ生成）を使わずに済ませるため、呼び出し側の再利用バッファへ詰める。
    * @param minX 最小 X
    * @param maxX 最大 X
@@ -78,12 +79,15 @@ export class BuildingBucketGrid {
     out: BuildingCollisionBox[][],
   ): BuildingCollisionBox[][] {
     out.length = 0;
-    const bx0 = toBucketCoord(minX);
-    const bx1 = toBucketCoord(maxX);
-    const by1 = toBucketCoord(maxY);
-    for (let by = toBucketCoord(minY); by <= by1; by++) {
-      for (let bx = bx0; bx <= bx1; bx++) {
-        const list = this.get(bx, by);
+    // 格子の中へ切り詰める（無限大の座標でも格子の大きさで止まり、NaN は比較が false でループに入らない）
+    const lx0 = Math.max(0, toBucketCoord(minX) - this.minBx);
+    const lx1 = Math.min(this.spanX - 1, toBucketCoord(maxX) - this.minBx);
+    const ly0 = Math.max(0, toBucketCoord(minY) - this.minBy);
+    const ly1 = Math.min(this.spanY - 1, toBucketCoord(maxY) - this.minBy);
+    for (let ly = ly0; ly <= ly1; ly++) {
+      const row = ly * this.spanX;
+      for (let lx = lx0; lx <= lx1; lx++) {
+        const list = this.cells[row + lx];
         if (list) out.push(list);
       }
     }

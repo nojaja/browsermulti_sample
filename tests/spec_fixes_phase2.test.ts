@@ -199,7 +199,7 @@ describe('car_thief 乗車車両のグラフ経路暴走とゴール到達時の
     p1.x = 24;
     p1.y = 85;
 
-    const car = world.spawnVehicle('sedan', 24, 100, 0);
+    const car = world.spawnVehicle('taxi', 24, 100, 0);
     const thief = world.npcManager.spawnPedestrian('car_thief', 24, 98.2);
     thief.state = 'steal_car';
     thief.targetId = car.id;

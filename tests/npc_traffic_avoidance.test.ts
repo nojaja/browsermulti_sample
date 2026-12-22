@@ -31,7 +31,7 @@ describe('交通 NPC の進路上の障害物判定', () => {
     { forward: 6, lateral: 0, height: 0, alive: true, inVehicle: false, detected: false },
     { forward: 4, lateral: 1.5, height: 0, alive: true, inVehicle: false, detected: false },
   ])('前方 $forward m、横 $lateral m、高さ $height m のプレイヤーを判定する ($alive, $inVehicle)', (scenario) => {
-    const vehicle = world.spawnVehicle('sedan', 80, 80, 0);
+    const vehicle = world.spawnVehicle('taxi', 80, 80, 0);
     const player = world.addPlayer('player', 'Player', false);
     Object.assign(player, {
       x: vehicle.x + scenario.forward,
@@ -49,7 +49,7 @@ describe('交通 NPC の進路上の障害物判定', () => {
     { heading: Math.PI / 4, x: 83, y: 83, detected: true },
     { heading: Math.PI / 4, x: 83, y: 77, detected: false },
   ])('ソート済みの歩行者を車両の向き $heading に沿って検知する ($x, $y)', ({ heading, x, y, detected }) => {
-    const vehicle = world.spawnVehicle('sedan', 80, 80, heading);
+    const vehicle = world.spawnVehicle('taxi', 80, 80, heading);
     caches.sortedPedsBuf.push(
       world.npcManager.spawnPedestrian('civilian', 60, 80),
       world.npcManager.spawnPedestrian('civilian', x, y),
@@ -66,9 +66,9 @@ describe('交通 NPC の進路上の障害物判定', () => {
     { cached: false, offsetX: 0, offsetY: 2, detected: false },
     { cached: true, offsetX: 0, offsetY: 2, detected: false },
   ])('自車と除外車両を除いた半径内の車両を探す ($cached, $offsetX, $offsetY)', (scenario) => {
-    const vehicle = world.spawnVehicle('sedan', 80, 80, 0);
-    const excluded = world.spawnVehicle('sedan', 80, 80, Math.PI);
-    const other = world.spawnVehicle('sedan', 80 + scenario.offsetX, 80 + scenario.offsetY, 0);
+    const vehicle = world.spawnVehicle('taxi', 80, 80, 0);
+    const excluded = world.spawnVehicle('taxi', 80, 80, Math.PI);
+    const other = world.spawnVehicle('taxi', 80 + scenario.offsetX, 80 + scenario.offsetY, 0);
     caches.frameCachesReady = scenario.cached;
     if (scenario.cached) caches.sortedVehiclesBuf.push(vehicle, excluded, other);
 
@@ -81,7 +81,7 @@ describe('交通 NPC の進路上の障害物判定', () => {
     { blockX: 80, blockY: 85.5, clear: false },
     { blockX: 80, blockY: 75, clear: true },
   ])('北から南へ向かう合流先で障害物を判定する ($blockX, $blockY)', ({ blockX, blockY, clear }) => {
-    const vehicle = world.spawnVehicle('sedan', 75, 80, Math.PI / 2);
+    const vehicle = world.spawnVehicle('taxi', 75, 80, Math.PI / 2);
     const collision = vi
       .spyOn(world, 'isPointBlocked')
       .mockImplementation((x, y) => Math.hypot(x - blockX, y - blockY) < 0.5);
@@ -93,7 +93,7 @@ describe('交通 NPC の進路上の障害物判定', () => {
   });
 
   it('短い経路の終点を検査し、探索距離を越えた障害物は無視する', () => {
-    const vehicle = world.spawnVehicle('sedan', 80, 80, 0);
+    const vehicle = world.spawnVehicle('taxi', 80, 80, 0);
     const collision = vi.spyOn(world, 'isPointBlocked');
     try {
       collision.mockImplementation((x) => Math.abs(x - 84) < 0.1);
@@ -112,8 +112,8 @@ describe('交通 NPC の進路上の障害物判定', () => {
     { heading: Math.PI, occupied: true, opposite: true },
     { heading: Math.PI, occupied: false, opposite: false },
   ])('進路を塞ぐ車両の向きと乗員を判定する ($heading, $occupied)', ({ heading, occupied, opposite }) => {
-    const vehicle = world.spawnVehicle('sedan', 80, 80, 0);
-    const blocker = world.spawnVehicle('sedan', 83, 80, heading);
+    const vehicle = world.spawnVehicle('taxi', 80, 80, 0);
+    const blocker = world.spawnVehicle('taxi', 83, 80, heading);
     blocker.driverId = occupied ? 'driver' : null;
 
     expect(avoidance.isPathBlocked(vehicle, 0, 3)).toEqual({
@@ -173,7 +173,7 @@ describe('回避後の道路への復帰 (alignVehicleToNearestRoad)', () => {
    * @returns 車両
    */
   const placeVehicle = (tx: number, ty: number, angle: number) => {
-    const v = world.npcManager.spawnNpcVehicle('sedan', 0, 0, angle);
+    const v = world.npcManager.spawnNpcVehicle('taxi', 0, 0, angle);
     v.x = (tx + 0.5) * ts;
     v.y = (ty + 0.5) * ts;
     v.angle = angle;
@@ -188,7 +188,7 @@ describe('回避後の道路への復帰 (alignVehicleToNearestRoad)', () => {
    * @param boost 旋回倍率
    * @returns 角度 [rad]
    */
-  const turnStep = (boost: number): number => VEHICLES.sedan.turnRate * boost * DT;
+  const turnStep = (boost: number): number => VEHICLES.taxi.turnRate * boost * DT;
 
   it.each([
     { maxSpd: 20, speed: 11 },

@@ -289,7 +289,7 @@ describe('10項目の不具合修正・機能追加検証', () => {
     const renderer = new SpriteStackRenderer('noon');
 
     const p1 = world.addPlayer('p1', 'Driver', false);
-    const car = world.spawnVehicle('sedan', 50, 100, 0);
+    const car = world.spawnVehicle('taxi', 50, 100, 0);
     car.z = world.getGroundElevationAt(car.x, car.y);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
@@ -326,7 +326,7 @@ describe('10項目の不具合修正・機能追加検証', () => {
       .mockReturnValue('loading');
     audio.enterVehicleRadio('veh1');
     audio.selectRadioStation(1);
-    audio.updateEngine(true, 0, 1, 0.016, 'sedan');
+    audio.updateEngine(true, 0, 1, 0.016, 'taxi');
     const staticLoop = (
       audio as unknown as {
         radioStaticLoop: { key: string; source: { buffer: AudioBuffer | null; loop: boolean } } | null;
@@ -1016,7 +1016,7 @@ describe('スロープ組み合わせパターン（大小中）の網羅検証�
       { project },
     );
     const p1 = world.addPlayer('p1', 'Driver', false);
-    const car = world.spawnVehicle('sedan', 20, 75, 0, false);
+    const car = world.spawnVehicle('taxi', 20, 75, 0, false);
     car.z = world.getGroundElevationAt(car.x, car.y);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
@@ -1147,7 +1147,7 @@ describe('スロープ組み合わせパターン（大小中）の網羅検証�
       { project },
     );
     const p1 = world.addPlayer('p1', 'Victim', false);
-    const car = world.spawnVehicle('sedan', 50, 100, 0, false);
+    const car = world.spawnVehicle('taxi', 50, 100, 0, false);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     p1.x = car.x;

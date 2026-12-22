@@ -95,7 +95,7 @@ describe('SpriteStackRenderer は車両の損傷から凹みを描く', () => {
       maxWantedLevel: 4,
     });
     world.vehicles.clear();
-    const car = world.spawnVehicle('sedan', 80, 80, 0);
+    const car = world.spawnVehicle('taxi', 80, 80, 0);
     renderer.sync(world, 1 / 60, 'none');
     const g = renderer.group.children.find((c) => c.userData.stackMesh) as THREE.Group;
     const mat = (g.userData.stackMesh as THREE.Mesh).material as THREE.MeshLambertMaterial;

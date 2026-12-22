@@ -8,7 +8,7 @@ import {
   type TopologyData,
   type TrainStationZones,
 } from '../MapTypes';
-import { type CompileContext, WEAPON_SPAWN_CYCLE } from './CompilerTypes';
+import { type CompileContext, isInsideGrid, WEAPON_SPAWN_CYCLE } from './CompilerTypes';
 import { drawElevatedLine } from './RoadRasterizer';
 
 /**
@@ -80,7 +80,7 @@ export function applyElevatedNetworks(ctx: CompileContext, networks: TopologyDat
  */
 function applySingleManualPatch(ctx: CompileContext, p: ManualPatches['patches'][number]): void {
   const { width, height, tiles, heights, baseElevations, elevatedTiles, medianTiles } = ctx;
-  if (p.x < 0 || p.y < 0 || p.x >= width || p.y >= height) return;
+  if (!isInsideGrid(p.x, p.y, width, height)) return;
   const i = p.y * width + p.x;
   if (p.tile !== undefined) tiles[i] = p.tile;
   if (p.height !== undefined) heights[i] = p.height;
@@ -203,8 +203,9 @@ function registerBlockPickups(
   const { width, height } = ctx;
   const rx = Math.min(width - 2, b.tileRect.x + b.tileRect.w);
   const by = Math.min(height - 2, b.tileRect.y + b.tileRect.h);
-  const midX = Math.min(width - 2, b.tileRect.x + Math.floor(b.tileRect.w * 0.5));
-  const midY = Math.min(height - 2, b.tileRect.y + Math.floor(b.tileRect.h * 0.5));
+  // 中点がマップ外周に掛かるときは rx / by も同じ外周内側へ寄るため、中点はクランプせず tryRegisterPickup の範囲判定に任せる
+  const midX = b.tileRect.x + Math.floor(b.tileRect.w * 0.5);
+  const midY = b.tileRect.y + Math.floor(b.tileRect.h * 0.5);
   const candidates: Array<[number, number]> = [
     [rx, by],
     [rx, sy],
@@ -274,7 +275,6 @@ function collectVehicleSpawns(ctx: CompileContext, rng: () => number): Array<{ x
  * @param spawnPoints プレイヤースポーン座標配列
  */
 function ensureMinimumSpawns(ctx: CompileContext, spawnPoints: Point2D[]): void {
-  if (spawnPoints.length >= 6) return;
   const { width, height, tileSize, tiles } = ctx;
   const columns = strideRange(2, width - 2, 4);
   for (const ty of strideRange(2, height - 2, 4)) {
@@ -324,14 +324,15 @@ export function placeFacilitiesAndSpawns(
    *
    * 指定座標付近に 2x2 タイルの特殊施設（塗装ショップ・クラッシャー）を配置し中心座標を返す。
    * 道路タイルを上書きせずに施設領域を確実に確保するため。
-   * @param tx 配置基準タイル X 座標
-   * @param ty 配置基準タイル Y 座標
+   * 呼び出し元が右下を幅・高さの 6 タイル手前までに抑えるため、ここでは左上の 2 タイル内側だけを保証する。
+   * @param tx 配置基準タイル X 座標（width - 6 以下）
+   * @param ty 配置基準タイル Y 座標（height - 6 以下）
    * @param tileType 設定する施設タイル種別
    * @returns 施設中心のワールド座標
    */
   const placeFacility2x2 = (tx: number, ty: number, tileType: TileType): Point2D => {
-    const cx = Math.max(2, Math.min(width - 4, tx));
-    const cy = Math.max(2, Math.min(height - 4, ty));
+    const cx = Math.max(2, tx);
+    const cy = Math.max(2, ty);
     for (let dy = 0; dy < 2; dy++) {
       for (let dx = 0; dx < 2; dx++) {
         const i = idx(cx + dx, cy + dy);
@@ -382,7 +383,7 @@ function markTunnelBlockerPatch(ctx: CompileContext, cx: number, cy: number): vo
     for (let dx = -1; dx <= 1; dx++) {
       const nx = cx + dx;
       const ny = cy + dy;
-      if (nx >= 0 && ny >= 0 && nx < width && ny < height) {
+      if (isInsideGrid(nx, ny, width, height)) {
         tunnelBlockers[ny * width + nx] = 1;
       }
     }

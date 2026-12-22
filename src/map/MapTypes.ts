@@ -394,7 +394,14 @@ export interface CityMapData {
   blockOverrides: BlockOverrides;
   manualPatches: ManualPatches;
   spawnPoints: Point2D[];
-  vehicleSpawns: Array<{ x: number; y: number; angle: number }>;
+  vehicleSpawns: Array<{
+    x: number;
+    y: number;
+    angle: number;
+    id?: string;
+    z?: number;
+    category?: string;
+  }>;
   pickupSpawns: PickupSpawn[];
   paintShops: Point2D[];
   crushers: Point2D[];

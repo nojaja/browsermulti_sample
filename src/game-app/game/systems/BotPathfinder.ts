@@ -193,7 +193,8 @@ function buildVehicleProxy(v: VehicleActor): VehicleObstacleProxy {
   return {
     x: v.x,
     y: v.y,
-    cosNeg: Math.cos(-v.angle),
+    // cos は偶関数のため cos(-angle) は cos(angle) と等しい
+    cosNeg: Math.cos(v.angle),
     sinNeg: Math.sin(-v.angle),
     halfL,
     halfW,
@@ -223,6 +224,37 @@ function isVehicleProxyHit(wx: number, wy: number, radius: number, v: VehicleObs
 }
 
 const NON_ROAD_VEHICLE_COST_MULT = 2.6;
+
+/** 共線とみなす外積の絶対値の上限（これ以下の曲がりは直進として間引く） */
+const COLLINEAR_CROSS_EPSILON = 1e-3;
+
+/**
+ * 連続する同方向（共線）の中間ポイントを間引き、見通し線スムージングの負荷を軽減する。
+ * 直前に残した点（最初は開始点）→ 現在点 → 次点 の外積が閾値以下なら現在点を除く。
+ * 2 点以下の経路はそのまま返し、最終点は常に残す。
+ * @param startX 開始X座標
+ * @param startY 開始Y座標
+ * @param rawPath 生のウェイポイント列
+ * @returns 共線間引き後のウェイポイント列
+ */
+export function pruneCollinearPoints(startX: number, startY: number, rawPath: PathPoint[]): PathPoint[] {
+  if (rawPath.length <= 2) return rawPath;
+  const pruned: PathPoint[] = [];
+  let prevX = startX;
+  let prevY = startY;
+  for (let i = 0; i < rawPath.length - 1; i++) {
+    const curr = rawPath[i];
+    const next = rawPath[i + 1];
+    const cross = (curr.x - prevX) * (next.y - curr.y) - (curr.y - prevY) * (next.x - curr.x);
+    if (Math.abs(cross) > COLLINEAR_CROSS_EPSILON) {
+      pruned.push(curr);
+      prevX = curr.x;
+      prevY = curr.y;
+    }
+  }
+  pruned.push(rawPath[rawPath.length - 1]);
+  return pruned;
+}
 
 /**
  * ワールド状態を参照し、建物・橋脚・段差・水・車両を回避する A* 経路探索を提供するクラス。
@@ -281,7 +313,7 @@ export class BotPathfinder {
     if (Math.hypot(effGoalX - lastPt.x, effGoalY - lastPt.y) <= PATHFIND_CELL_SIZE * 1.5) {
       rawPath[rawPath.length - 1] = { x: effGoalX, y: effGoalY };
     }
-    const pruned = this.pruneCollinearPoints(startX, startY, rawPath);
+    const pruned = pruneCollinearPoints(startX, startY, rawPath);
     if (options.preferRoad) {
       return this.smoothPath(startX, startY, pruned, options.clearanceRadius, vehicles, options.currentZ, true);
     }
@@ -827,42 +859,6 @@ export class BotPathfinder {
   }
 
   /**
-   * 連続する同方向（共線）の中間ポイントを間引き、見通し線スムージングの負荷を軽減する。
-   * @param startX 開始X座標
-   * @param startY 開始Y座標
-   * @param rawPath 生のウェイポイント列
-   * @returns 共線間引き後のウェイポイント列
-   */
-  private pruneCollinearPoints(startX: number, startY: number, rawPath: PathPoint[]): PathPoint[] {
-    if (rawPath.length <= 2) return rawPath;
-    const pruned: PathPoint[] = [];
-    let prevX = startX;
-    let prevY = startY;
-    for (let i = 0; i < rawPath.length - 1; i++) {
-      const curr = rawPath[i];
-      const next = rawPath[i + 1];
-      const cross = (curr.x - prevX) * (next.y - curr.y) - (curr.y - prevY) * (next.x - curr.x);
-      if (Math.abs(cross) > 1e-3) {
-        pruned.push(curr);
-        prevX = curr.x;
-        prevY = curr.y;
-      }
-    }
-    pruned.push(rawPath[rawPath.length - 1]);
-    return pruned;
-  }
-
-  /**
-   * 見通し線（String Pulling）を用いて冗長な中間ウェイポイントを間引く。
-   * @param startX 開始X座標
-   * @param startY 開始Y座標
-   * @param rawPath A* で得られたウェイポイント列
-   * @param clearanceRadius 衝突余裕半径
-   * @param vehicles 周辺車両プロキシリスト
-   * @param initialZ 開始点のZ高度
-   * @returns スムージングされたウェイポイント配列
-   */
-  /**
    * 現在のアンカー位置から見通し線が通る最遠ウェイポイントのインデックスを探索する。
    * @param anchorX アンカーX座標
    * @param anchorY アンカーY座標
@@ -882,7 +878,7 @@ export class BotPathfinder {
     cursor: number,
     clearanceRadius: number,
     vehicles: VehicleObstacleProxy[],
-    requireRoad = false,
+    requireRoad: boolean,
   ): number {
     const lastIdx = rawPath.length - 1;
     if (lastIdx <= cursor) return cursor;

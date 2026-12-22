@@ -71,7 +71,7 @@ export function pursuitWorld(targetSpeed = 12, wanted = 3) {
   });
   target.vy = targetSpeed;
   target.wantedLevel = wanted;
-  const sedan = new StandardVehicle('sedan', 'target-car', undefined, target.x, target.y, NORTH);
+  const sedan = new StandardVehicle('taxi', 'target-car', undefined, target.x, target.y, NORTH);
   target.vehicleId = sedan.id;
   const tiles = Array.from({ length: 400 }, () => TileType.ROAD);
   const next = vi.fn().mockReturnValue(0.99);

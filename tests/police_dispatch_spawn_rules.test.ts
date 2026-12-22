@@ -90,7 +90,7 @@ describe('巡回車の転用', () => {
     const scene = dispatchScene(1);
     addPursuer(scene, 'police', 210, 60).isRoadblock = true;
     addPursuer(scene, 'police', 210, 70).exploded = true;
-    addPursuer(scene, 'sedan', 210, 80).isPoliceNpc = false;
+    addPursuer(scene, 'taxi', 210, 80).isPoliceNpc = false;
     const patrol = addPatrol(scene, 'police', 70, 60);
     scene.dispatch.updatePoliceAndMilitary(0.1);
     expect(patrol.policeTargetId).toBe('target');
@@ -136,7 +136,7 @@ describe('周辺警察車両の数と迎撃スポーン', () => {
   it('警察以外・ロードブロック・大破車・他人を追う車両は周辺台数に数えない', () => {
     const scene = dispatchScene(1);
     scene.outside.mockReturnValue(true);
-    const civilian = addPatrol(scene, 'sedan', 70, 60);
+    const civilian = addPatrol(scene, 'taxi', 70, 60);
     civilian.isPoliceNpc = false;
     civilian.aiDriver!.crewDeployed = true;
     addPatrol(scene, 'police', 70, 65).isRoadblock = true;

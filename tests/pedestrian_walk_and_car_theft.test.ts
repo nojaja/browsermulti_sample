@@ -189,7 +189,7 @@ function makePed(role: NpcPedRole, x: number, y: number, extra: Partial<NpcPedes
 function makeVehicle(id: string, extra: Record<string, unknown> = {}): VehicleActor {
   return {
     id,
-    category: 'sedan',
+    category: 'taxi',
     exploded: false,
     x: 0,
     y: 0,

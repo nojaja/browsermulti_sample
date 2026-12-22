@@ -17,6 +17,7 @@ import {
   type ExplosionClass,
   PLAYER_COLORS,
   PLAYER_CONFIG,
+  VEHICLES,
   type VehicleCategory,
   WANTED_LEVELS,
   WEAPONS,
@@ -120,10 +121,23 @@ const TRAFFIC_RANDOM_SALT = 0x5bd1e995;
 /** パーキング駐車車両専用乱数のシードをワールドのシードから作るための定数 */
 const PARKING_RANDOM_SALT = 0x27d4eb2d;
 
+/** エディタ配置車両の再スポーン確認周期（通常交通 TrafficSpawner の spawnTimer と同一） */
+const PLACED_VEHICLE_SPAWN_INTERVAL_SEC = 0.6;
+
+/** エディタ配置車両のスロット状態 */
+interface PlacedVehicleSlot {
+  category: VehicleCategory;
+  x: number;
+  y: number;
+  z?: number;
+  angle: number;
+  currentVehicleId: string | null;
+}
+
 /** パーキングの 1 駐車枠（幅2.5m・奥行4.6m基準）に収まる一般駐車車両カテゴリ一覧 */
 const PARKING_LOT_VEHICLE_CATEGORIES: readonly VehicleCategory[] = [
   'compact',
-  'sedan',
+  'taxi',
   'sports',
   'kei_truck',
   'ae86',
@@ -201,6 +215,8 @@ export class WorldState implements IWorldState {
   private latestInputs = new Map<string, PlayerInputState>();
   private lastPlayerBiome = new Map<string, BiomeId>();
   private nextEntitySeq = 1;
+  private readonly placedVehicleSlots: PlacedVehicleSlot[] = [];
+  private placedVehicleSpawnTimer = PLACED_VEHICLE_SPAWN_INTERVAL_SEC;
   private readonly collidableActorsPool: CollidableActorSlot[] = [];
   private readonly collidableActorsActive: CollidableActorSlot[] = [];
 
@@ -335,7 +351,59 @@ export class WorldState implements IWorldState {
     }
 
     this.initTrainAtBorder();
+    this.initPlacedVehicles();
     this.initParkedVehiclesInLots(v3Project, options.seed ?? DEFAULT_WORLD_SEED);
+  }
+
+  /**
+   * マップエディタ等で配置されたテスト・固定車両（map.vehicleSpawns）を初期スポーンさせる。
+   */
+  private initPlacedVehicles(): void {
+    const spawns = this.map.vehicleSpawns;
+    if (!spawns || spawns.length === 0) return;
+    for (const vs of spawns) {
+      if (!vs.category) continue;
+      const category = vs.category in VEHICLES ? (vs.category as VehicleCategory) : 'taxi';
+      const slot: PlacedVehicleSlot = {
+        category,
+        x: vs.x,
+        y: vs.y,
+        z: typeof vs.z === 'number' && Number.isFinite(vs.z) ? vs.z : undefined,
+        angle: vs.angle,
+        currentVehicleId: null,
+      };
+      this.placedVehicleSlots.push(slot);
+      this.spawnPlacedVehicleForSlot(slot);
+    }
+  }
+
+  /**
+   * エディタ配置車両スロットへ車両をスポーンし、現在の車両IDを記録する。
+   * @param slot 配置車両スロット
+   */
+  private spawnPlacedVehicleForSlot(slot: PlacedVehicleSlot): void {
+    const v = this.spawnVehicle(slot.category, slot.x, slot.y, slot.angle, false);
+    if (slot.z !== undefined) {
+      v.z = slot.z;
+    }
+    slot.currentVehicleId = v.id;
+  }
+
+  /**
+   * デスポーン済みのエディタ配置車両を通常スポーン周期（0.6秒）に合わせて元の設置場所へ再スポーンする。
+   * @param dt 経過時間（秒）
+   */
+  private updatePlacedVehicleRespawns(dt: number): void {
+    if (this.placedVehicleSlots.length === 0) return;
+    this.placedVehicleSpawnTimer -= dt;
+    if (this.placedVehicleSpawnTimer > 0) return;
+    this.placedVehicleSpawnTimer = PLACED_VEHICLE_SPAWN_INTERVAL_SEC;
+
+    for (const slot of this.placedVehicleSlots) {
+      if (slot.currentVehicleId !== null && this.vehicles.has(slot.currentVehicleId)) continue;
+      slot.currentVehicleId = null;
+      this.spawnPlacedVehicleForSlot(slot);
+    }
   }
 
   /**
@@ -540,6 +608,11 @@ export class WorldState implements IWorldState {
     }
     const rIdx = this.railVehicles.indexOf(v as RailVehicle);
     if (rIdx >= 0) this.railVehicles.splice(rIdx, 1);
+    for (const slot of this.placedVehicleSlots) {
+      if (slot.currentVehicleId === id) {
+        slot.currentVehicleId = null;
+      }
+    }
     this.vehiclePool.release(v);
   }
 
@@ -676,6 +749,7 @@ export class WorldState implements IWorldState {
       }
     }
 
+    this.updatePlacedVehicleRespawns(dt);
     this.updatePlayerBiomes();
   }
 

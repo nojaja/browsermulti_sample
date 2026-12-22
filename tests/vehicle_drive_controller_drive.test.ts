@@ -11,7 +11,7 @@ import {
 } from './helpers/vehicleDriveFixture';
 
 const DT = 0.1;
-const SEDAN = VEHICLES.sedan;
+const SEDAN = VEHICLES.taxi;
 /** sedan が 1 速・全開で DT 秒に得る速度 */
 const SEDAN_GEAR1_DV = SEDAN.accel * 1.35 * DT;
 /** sedan のフットブレーキ減速力 */
@@ -464,7 +464,7 @@ describe('VehicleDriveController.driveVehicle: 放水', () => {
   });
 
   it('放水装備のない車両は放水しない', () => {
-    const { others, log } = spray('sedan');
+    const { others, log } = spray('taxi');
     expect(log.waterCannons).toEqual([]);
     expect(others.near).toMatchObject({ x: 53, y: 64 });
   });

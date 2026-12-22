@@ -130,7 +130,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
     expect(p1.z).toBeCloseTo(expectedZ, 3);
 
     // 車両も台地上の高さに追従する
-    const car = world.spawnVehicle('sedan', elev2X, elev2Y, 0);
+    const car = world.spawnVehicle('taxi', elev2X, elev2Y, 0);
     world.step(1 / 60);
     expect(car.z).toBeCloseTo(expectedZ, 3);
   }, 90000);
@@ -261,7 +261,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
       expect(p1.z).toBeCloseTo(lowZ + 0.12, 2);
 
       // 5. 車両でも坂からは低い側 -> 高い側へ運転して登れる
-      const car = world.spawnVehicle('sedan', rampStartX - 8, rampY, 0);
+      const car = world.spawnVehicle('taxi', rampStartX - 8, rampY, 0);
       car.driverId = p1.id;
       p1.vehicleId = car.id;
       stepWithConstantInput(world, 'p1', 300, 800, { moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });

@@ -231,7 +231,7 @@ describe('スコア戦の目的スタック（BotScoreStrategist）', () => {
    */
   function driveBot(world: TestWorld, strategist: BotScoreStrategist) {
     const bot = spawnAt(world, 'bot', C - 100, C + 3, true);
-    const car = world.spawnVehicle('sedan' as never, bot.x, bot.y, 0);
+    const car = world.spawnVehicle('taxi' as never, bot.x, bot.y, 0);
     car.driverId = bot.id;
     bot.vehicleId = car.id;
     bot.angle = 0;

@@ -37,7 +37,7 @@ describe('Bot AI リプレイ調査に基づく改善要件', () => {
   it('車両操舵の微小な角度誤差ではデッドゾーンによりハンドルを切らず、高速時は操舵が穏やかになる', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const bot = spawnTestPlayer(world, 'bot_1', 'Bot-1', C, C, true);
-    const car = world.spawnVehicle('sedan', C, C, 0);
+    const car = world.spawnVehicle('taxi', C, C, 0);
     bot.vehicleId = car.id;
     car.driverId = bot.id;
     car.vx = 22;
@@ -259,7 +259,7 @@ describe('Bot AI リプレイ調査に基づく改善要件', () => {
     copCar.driverId = 'npc_cop_1';
     copCar.isPoliceNpc = true;
 
-    const playerCar = world.spawnVehicle('sedan', C + 6, C, 0);
+    const playerCar = world.spawnVehicle('taxi', C + 6, C, 0);
     playerCar.driverId = other.id;
 
     const npcCar = world.spawnVehicle('taxi', C + 12, C, 0);
@@ -296,7 +296,7 @@ describe('Bot AI リプレイ調査に基づく改善要件', () => {
   it('車両の連続前方遮蔽時は 2 回目以降の後退保持時間が延長され、壁から離脱するまでバックを継続する', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const bot = spawnTestPlayer(world, 'bot_1', 'Bot-1', C, C, true);
-    const car = world.spawnVehicle('sedan', C, C, 0);
+    const car = world.spawnVehicle('taxi', C, C, 0);
     bot.vehicleId = car.id;
     car.driverId = bot.id;
 

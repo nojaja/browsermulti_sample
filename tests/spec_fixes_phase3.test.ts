@@ -69,7 +69,7 @@ describe('警察車両の側方体当たり・幅寄せ制御（手配度別・�
   it('手配度 Lv.1 では時間毎の再判定により高い割合で単純後方追尾モードが選ばれ、戦術幅寄せへ移行しにくい', () => {
     const world = makeTestWorld(123);
     const player = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 120, 100, 0);
+    const pCar = world.spawnVehicle('taxi', 120, 100, 0);
     pCar.vx = 12;
     player.vehicleId = pCar.id;
     player.x = pCar.x;
@@ -105,7 +105,7 @@ describe('警察車両の側方体当たり・幅寄せ制御（手配度別・�
   it('手配度 Lv.3 以降では常に戦術機動が選ばれ、近接時に OVERTAKE_CLEAR 等へ移行する', () => {
     const world = makeTestWorld(456);
     const player = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 120, 100, 0);
+    const pCar = world.spawnVehicle('taxi', 120, 100, 0);
     pCar.vx = 12;
     player.vehicleId = pCar.id;
     player.x = pCar.x;

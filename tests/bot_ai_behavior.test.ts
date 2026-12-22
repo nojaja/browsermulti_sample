@@ -187,7 +187,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     target.y = bot.y;
 
     // すぐ近くに空き車両を配置
-    const car = world.spawnVehicle('sedan', bot.x + 2.2, bot.y, 0);
+    const car = world.spawnVehicle('taxi', bot.x + 2.2, bot.y, 0);
     car.isNpc = false;
     const startX = bot.x;
 
@@ -207,7 +207,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     target.x = bot.x + 12;
     target.y = bot.y;
 
-    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    const car = world.spawnVehicle('taxi', bot.x, bot.y, 0);
     car.isNpc = false;
     car.driverId = bot.id;
     bot.vehicleId = car.id;
@@ -256,7 +256,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     target.x = bot.x + distance;
     target.y = bot.y;
 
-    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    const car = world.spawnVehicle('taxi', bot.x, bot.y, 0);
     car.isNpc = false;
     car.driverId = bot.id;
     bot.vehicleId = car.id;
@@ -277,7 +277,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     const world = makeWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     bot.weapons.push({ id: 'pistol', ammo: 30 });
-    const car = world.spawnVehicle('sedan', bot.x, bot.y, bot.angle);
+    const car = world.spawnVehicle('taxi', bot.x, bot.y, bot.angle);
     car.driverId = bot.id;
     bot.vehicleId = car.id;
 
@@ -296,7 +296,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     const target = world.addPlayer('p1', 'Target', false);
     target.x = bot.x + distance;
     target.y = bot.y;
-    const car = world.spawnVehicle('sedan', bot.x + 2, bot.y, 0);
+    const car = world.spawnVehicle('taxi', bot.x + 2, bot.y, 0);
     car.driverId = bot.id;
     bot.vehicleId = car.id;
     bot.botVehiclePhase = 'exit_attack';
@@ -316,12 +316,12 @@ describe('BOT プレイヤー AI 行動仕様', () => {
 
   it('車両探索は爆発済み・乗車中の車両と探索半径の境界を除き、最寄りの空車を返す', () => {
     const world = makeWorld();
-    const far = world.spawnVehicle('sedan', 104, 100, 0);
-    const exploded = world.spawnVehicle('sedan', 100, 101, 0);
+    const far = world.spawnVehicle('taxi', 104, 100, 0);
+    const exploded = world.spawnVehicle('taxi', 100, 101, 0);
     exploded.exploded = true;
-    const occupied = world.spawnVehicle('sedan', 99, 100, 0);
+    const occupied = world.spawnVehicle('taxi', 99, 100, 0);
     occupied.driverId = 'driver';
-    const nearest = world.spawnVehicle('sedan', 100, 102, 0);
+    const nearest = world.spawnVehicle('taxi', 100, 102, 0);
 
     expect(world.botAi.findNearestAvailableVehicle(100, 100, 5)).toBe(nearest);
     expect(world.botAi.findNearestAvailableVehicle(100, 100, 2)).toBeNull();
@@ -426,7 +426,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     target.x = (baseTx + 4 + 0.5) * map.tileSize; // 距離 32m (<= 60m)
     target.y = (baseTy + 0.5) * map.tileSize;
 
-    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    const car = world.spawnVehicle('taxi', bot.x, bot.y, 0);
     car.isNpc = false;
     car.driverId = bot.id;
     bot.vehicleId = car.id;
@@ -468,7 +468,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     target.x = bot.x + 45;
     target.y = bot.y;
 
-    const car = world.spawnVehicle('sedan', (baseTx + 2 + 0.5) * map.tileSize, bot.y, 0);
+    const car = world.spawnVehicle('taxi', (baseTx + 2 + 0.5) * map.tileSize, bot.y, 0);
     car.isNpc = false;
 
     bot.botTargetId = target.id;
@@ -511,7 +511,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     target.x = (baseTx + 0.5) * map.tileSize;
     target.y = (baseTy + 4 + 0.5) * map.tileSize;
 
-    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    const car = world.spawnVehicle('taxi', bot.x, bot.y, 0);
     car.isNpc = false;
     car.driverId = bot.id;
     bot.vehicleId = car.id;
@@ -756,7 +756,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     target.invulnTimer = 999;
     target.x = 276; // 16m 先（従来なら徒歩追跡距離だが、相手が乗車中）
     target.y = 260;
-    const targetCar = world.spawnVehicle('sedan', target.x, target.y, 0);
+    const targetCar = world.spawnVehicle('taxi', target.x, target.y, 0);
     targetCar.isNpc = false;
     targetCar.driverId = target.id;
     target.vehicleId = targetCar.id;
@@ -830,7 +830,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     bot.x = 267;
     bot.y = 260;
     bot.z = world.getGroundElevationAt(bot.x, bot.y);
-    const car = world.spawnVehicle('sedan', bot.x, bot.y, 0);
+    const car = world.spawnVehicle('taxi', bot.x, bot.y, 0);
     car.driverId = bot.id;
     bot.vehicleId = car.id;
 
@@ -871,7 +871,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     bot.z = world.getGroundElevationAt(bot.x, bot.y);
 
     // すぐ東（1.8m 先、通路 y=260..264 の中央）に運転手付きの車両を配置して進路を完全に塞ぐ
-    const blocker = world.spawnVehicle('sedan', 261.8, 262.0, Math.PI / 2);
+    const blocker = world.spawnVehicle('taxi', 261.8, 262.0, Math.PI / 2);
     blocker.driverId = 'npc_dummy';
 
     const target = world.addPlayer('p1', 'Target', false);

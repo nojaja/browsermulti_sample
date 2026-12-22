@@ -393,36 +393,99 @@ function writeGlowVertex(
   uv[t + 1] = q.pool ? qUv[1] : FACE_UV;
 }
 
+/** 地面に沿わせた光だまりを 1 枚の板と見なす高さの誤差 [m] */
+const POOL_PLANAR_TOLERANCE = 0.005;
+
 /**
- * 路面の光だまりだけを分割する。1枚ずつ展開し、マップ全体の中間配列を作らない。
+ * 4 隅の高さを双線形に補間する
+ * @param z 4 隅の高さ（[0,0]・[1,0]・[1,1]・[0,1] の順）
+ * @param u 横方向補間率 (0..1)
+ * @param v 縦方向補間率 (0..1)
+ * @returns 高さ
+ */
+function bilerpHeight(z: readonly [number, number, number, number], u: number, v: number): number {
+  return z[0] * (1 - u) * (1 - v) + z[1] * u * (1 - v) + z[2] * u * v + z[3] * (1 - u) * v;
+}
+
+/**
+ * 地面に沿わせた光だまりが 1 枚の平らな板と同じ面に収まるなら、その 1 枚を返す
+ * （平地・一様な坂では分割しても形が変わらないため、頂点を 64 分の 1 にする）
+ * @param q 元の光だまり
+ * @param subs 地面に沿わせた分割板（drapePoolQuad の結果）
+ * @returns 1 枚にまとめた板（起伏があれば null）
+ */
+function collapsePlanarPool(q: GlowQuad, subs: readonly GlowQuadWithUvs[]): GlowQuadWithUvs | null {
+  const n = POOL_DRAPE_DIVISIONS;
+  const corners = [
+    subs[0].corners[0],
+    subs[n - 1].corners[1],
+    subs[n * n - 1].corners[2],
+    subs[n * (n - 1)].corners[3],
+  ];
+  const z = [corners[0][2], corners[1][2], corners[2][2], corners[3][2]] as const;
+  // 4 隅が同じ平面に無ければ、2 枚の三角形では分割板と同じ形にならない
+  if (Math.abs(z[0] + z[2] - z[1] - z[3]) > POOL_PLANAR_TOLERANCE) return null;
+  for (const sub of subs) {
+    for (let k = 0; k < 4; k++) {
+      const [u, v] = sub.uvs?.[k] ?? POOL_UV[k];
+      if (Math.abs(sub.corners[k][2] - bilerpHeight(z, u, v)) > POOL_PLANAR_TOLERANCE) return null;
+    }
+  }
+  return { ...q, corners: [corners[0], corners[1], corners[2], corners[3]] };
+}
+
+/**
+ * 路面の光だまりを地面に沿わせる。起伏が無ければ 1 枚のまま、起伏があれば分割する。
  * @param quad 元の光る板
  * @param groundAt 地面の高さ
  * @returns 頂点を書き込む板
  */
 function expandGlowQuad(quad: GlowQuad, groundAt?: (x: number, y: number) => number): readonly GlowQuadWithUvs[] {
-  return groundAt && quad.pool ? drapePoolQuad(quad, groundAt) : [quad];
+  if (!groundAt || !quad.pool) return [quad];
+  const subs = drapePoolQuad(quad, groundAt);
+  const single = collapsePlanarPool(quad, subs);
+  return single ? [single] : subs;
+}
+
+/**
+ * 1 枚にまとめた板を残し、分割が要る光だまりは枚数だけを数える（分割板はチャンク全体分を同時に持たない）
+ * @param quads 光る板
+ * @param groundAt 地面高さ取得関数
+ * @returns まとめた板（分割が要る光だまりは null）と、書き込む板の総数
+ */
+function* planGlowQuads(
+  quads: readonly GlowQuad[],
+  groundAt?: (x: number, y: number) => number,
+): Generator<void, { planned: Array<readonly GlowQuadWithUvs[] | null>; quadCount: number }, void> {
+  const planned: Array<readonly GlowQuadWithUvs[] | null> = [];
+  let quadCount = 0;
+  for (const quad of quads) {
+    const expanded = expandGlowQuad(quad, groundAt);
+    quadCount += expanded.length;
+    planned.push(expanded.length === 1 ? expanded : null);
+    yield;
+  }
+  return { planned, quadCount };
 }
 
 /**
  * 光る板を 1 つのメッシュにする（Three.js の座標: ワールド Y → Z、高さ → Y）
  * @param quads 光る板
- * @param groundAt 地面高さ取得関数（指定時は路面の光だまりを地形に沿って分割する）
+ * @param groundAt 地面高さ取得関数（指定時は路面の光だまりを地形に沿わせ、起伏がある所だけ分割する）
  * @returns メッシュ（板が無ければ null）
  */
 function* writeNightGlowMesh(
   quads: readonly GlowQuad[],
   groundAt?: (x: number, y: number) => number,
 ): Generator<void, THREE.Mesh, void> {
-  const quadCount = groundAt
-    ? quads.reduce((count, q) => count + (q.pool ? POOL_DRAPE_DIVISIONS ** 2 : 1), 0)
-    : quads.length;
+  const { planned, quadCount } = yield* planGlowQuads(quads, groundAt);
   const pos = new Float32Array(quadCount * 18);
   const col = new Float32Array(quadCount * 18);
   const uv = new Float32Array(quadCount * 12);
   const grp = new Float32Array(quadCount * 6);
   let v = 0;
-  for (const quad of quads) {
-    for (const q of expandGlowQuad(quad, groundAt)) {
+  for (let i = 0; i < quads.length; i++) {
+    for (const q of planned[i] ?? expandGlowQuad(quads[i], groundAt)) {
       for (const k of QUAD_CORNERS) writeGlowVertex(q, k, v++, pos, col, uv, grp);
     }
     yield;

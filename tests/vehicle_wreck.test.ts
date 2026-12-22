@@ -35,7 +35,7 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
   it('車両は爆発すると黒焦げ状態になり、20秒間残り続けてから消滅する', () => {
     const world = makeWorld();
     world.vehicles.clear();
-    const car = world.spawnVehicle('sedan', 60, 60, 0);
+    const car = world.spawnVehicle('taxi', 60, 60, 0);
 
     world.explodeVehicle(car);
     expect(car.exploded).toBe(true);
@@ -79,7 +79,7 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
     const pCoast = worldCoast.addPlayer('p1', 'Coast', false);
     const spawnX = pCoast.x;
     const spawnY = pCoast.y;
-    const carCoast = worldCoast.spawnVehicle('sedan', spawnX, spawnY, 0);
+    const carCoast = worldCoast.spawnVehicle('taxi', spawnX, spawnY, 0);
     carCoast.driverId = pCoast.id;
     pCoast.vehicleId = carCoast.id;
     carCoast.vx = 18;
@@ -88,7 +88,7 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
     // 実験群: 同じ初速で走行中に爆発して黒焦げ版になった車両
     const worldExploded = makeWorld();
     worldExploded.vehicles.clear();
-    const carExploded = worldExploded.spawnVehicle('sedan', spawnX, spawnY, 0);
+    const carExploded = worldExploded.spawnVehicle('taxi', spawnX, spawnY, 0);
     carExploded.vx = 18;
     carExploded.vy = 0;
     worldExploded.explodeVehicle(carExploded);
@@ -168,7 +168,7 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
 
     const world = makeWorld();
     world.vehicles.clear();
-    const car = world.spawnVehicle('sedan', 80, 80, 0);
+    const car = world.spawnVehicle('taxi', 80, 80, 0);
     world.explodeVehicle(car);
 
     renderer.sync(world, 1 / 60);
@@ -188,7 +188,7 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
 
     // 1. プレイヤーが黒焦げ版車両に向かって歩いてもすり抜けられない
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const wreck = world.spawnVehicle('sedan', p1.x + 3.5, p1.y, 0);
+    const wreck = world.spawnVehicle('taxi', p1.x + 3.5, p1.y, 0);
     world.explodeVehicle(wreck);
     expect(wreck.exploded).toBe(true);
 
@@ -230,7 +230,7 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
     target.x = shooter.x + 8.0;
     target.y = shooter.y;
     target.invulnTimer = 0;
-    const car = world.spawnVehicle('sedan', shooter.x + 4.0, shooter.y, Math.PI / 2);
+    const car = world.spawnVehicle('taxi', shooter.x + 4.0, shooter.y, Math.PI / 2);
     if (useWreck) {
       world.explodeVehicle(car);
       // 爆風ダメージをリセットしてから射撃テストを行う
@@ -292,7 +292,7 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
     const baseSp = world.map.spawnPoints[0];
     p1.x = baseSp.x;
     p1.y = baseSp.y;
-    const car = world.spawnVehicle('sedan', p1.x + 10, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x + 10, p1.y, 0);
     world.explodeVehicle(car);
     expect(car.exploded).toBe(true);
 
@@ -318,7 +318,7 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
     const baseSp = world.map.spawnPoints[0];
     p1.x = baseSp.x;
     p1.y = baseSp.y;
-    const car = world.spawnVehicle('sedan', p1.x + 10, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x + 10, p1.y, 0);
     // isNpc=true の車両でも爆発後は一定時間(20秒)経過するまで残ること
     car.isNpc = true;
     world.explodeVehicle(car);

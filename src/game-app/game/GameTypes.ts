@@ -48,6 +48,20 @@ export type VehicleHornSound = 'car' | 'truck';
 /** 自然交通スポーンにおける車両バケット区分 */
 export type VehicleTrafficBucket = 'good_car' | 'bad_car' | 'police' | 'hansya_car' | 'none';
 
+/** 車両分離砲塔のアタッチ設定（assets_src/vehicles/<id>/<id>.json の spec.turret） */
+export interface VehicleTurretSpec {
+  /** 砲塔スプライトスタックのアセットキー（例: 'vehicles/tank_turret'） */
+  assetId: string;
+  /** 車体中心からの砲塔回転軸オフセット [m] */
+  pivotFromHullCenter: { right: number; forward: number };
+  /** 回転軸からの砲塔画像中心オフセット [m] */
+  turretImageCenterFromPivot: { right: number; forward: number };
+  /** 回転軸からの砲口オフセット [m] */
+  muzzleFromPivot: { right: number; forward: number; up: number };
+  /** 砲塔ベース高さ [m] */
+  turretBaseUp: number;
+}
+
 export interface VehicleSpec {
   category: VehicleCategory;
   name: string;
@@ -82,6 +96,8 @@ export interface VehicleSpec {
   syncOrder?: number;
   /** 車両の周囲に流す BGM（宣伝トラックの宣伝曲など） */
   music?: VehicleMusicSpec;
+  /** 分離砲塔のアタッチ設定（戦車など） */
+  turret?: VehicleTurretSpec;
 }
 
 /** 車両の周囲に流す BGM の設定（assets_src/vehicles/<id>/<id>.json の spec.music） */

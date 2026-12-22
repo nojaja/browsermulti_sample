@@ -1,7 +1,12 @@
 import { gzipSync, strToU8 } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import type { MatchConfig } from '../src/game-app/game/rules/GameRules';
-import { buildReplayFileName, decodeReplayFile, encodeReplayFile, ReplayFileError } from '../src/game-app/net/ReplayFile';
+import {
+  buildReplayFileName,
+  decodeReplayFile,
+  encodeReplayFile,
+  ReplayFileError,
+} from '../src/game-app/net/ReplayFile';
 import { REPLAY_SEEK_STEP_MS, ReplayPlayer } from '../src/game-app/net/ReplayPlayer';
 import {
   buildReplayHeaderEvents,
@@ -287,5 +292,91 @@ describe('リプレイ再生 ReplayPlayer (§3.2)', () => {
     const end = player.seekTo(99999);
     expect(end.timeMs).toBe(12000);
     expect(end.matchEndJson).not.toBeNull();
+  });
+});
+
+describe('リプレイ再生 ReplayPlayer の境界条件', () => {
+  /**
+   * 指定フレームだけのリプレイデータ
+   * @param frames フレーム列
+   * @param durationMs 記録上の総時間
+   * @returns データ
+   */
+  function dataOf(frames: ReplayData['frames'], durationMs = 1000): ReplayData {
+    return {
+      format: REPLAY_FORMAT,
+      version: REPLAY_VERSION,
+      recordedAt: '',
+      mapId: 'shibuya',
+      durationMs,
+      truncated: false,
+      frames,
+    };
+  }
+
+  /**
+   * イベントフレーム
+   * @param t 時刻
+   * @param msg JSON 化するメッセージ
+   * @returns フレーム
+   */
+  function ev(t: number, msg: Record<string, unknown>): ReplayData['frames'][number] {
+    return { t, kind: 'e', data: JSON.stringify(msg) };
+  }
+
+  const P1 = { id: 'p1', name: 'A', isBot: false, colorIndex: 0 };
+  const P2 = { id: 'p2', name: 'B', isBot: false, colorIndex: 1 };
+
+  it('総再生時間はフレームが無ければ記録時間、最終フレームが後ならその時刻', () => {
+    expect(new ReplayPlayer(dataOf([], 300)).getDurationMs()).toBe(300);
+    expect(new ReplayPlayer(dataOf([ev(0, { type: 'x' }), ev(800, { type: 'y' })], 300)).getDurationMs()).toBe(800);
+  });
+
+  it('シーク時の参加者は不正・無関係なイベントを無視し、重複参加や不在者の退出で崩れない', () => {
+    const player = new ReplayPlayer(
+      dataOf([
+        ev(0, { type: 'match_start', players: [P1, P2] }),
+        ev(10, { type: 'match_start' }),
+        ev(20, { type: 'player_joined', player: P1 }),
+        ev(30, { type: 'player_joined', player: 'p3' }),
+        ev(40, { type: 'player_joined' }),
+        ev(50, { type: 'chat', player: { ...P1, id: 'p4' }, peerId: 'p1' }),
+        ev(60, { type: 'PLAYER_LEFT', peerId: 'ghost' }),
+        { t: 70, kind: 'e', data: 'not json' },
+        { t: 80, kind: 'e', data: 'null' },
+      ]),
+    );
+    expect(player.seekTo(100).players).toEqual([P1, P2]);
+  });
+
+  it('時刻が来ていないフレームがあれば、その後ろのフレームも流さない', () => {
+    const player = new ReplayPlayer(dataOf([ev(100, { type: 'late' }), ev(50, { type: 'early' })]));
+    const onEvent = vi.fn();
+    player.eventChannel.onmessage = onEvent;
+    player.advance(60);
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(player.isFinished()).toBe(false);
+  });
+
+  it('シーク後の再生はヘッダーとシーク先までのフレームを流し直さない', () => {
+    const frames = [ev(0, { type: 'match_seed' }), ev(500, { type: 'match_start' }), ev(600, { type: 'tick' })];
+    const player = new ReplayPlayer(dataOf(frames));
+    const seen: string[] = [];
+    /**
+     * 再生されたイベント種別を記録する
+     * @param e 受信イベント
+     */
+    player.eventChannel.onmessage = (e) => {
+      seen.push(JSON.parse(e.data).type);
+    };
+    player.startHeader();
+    player.seekTo(100);
+    player.advance(400);
+    expect(seen).toEqual(['match_seed', 'match_start']);
+
+    player.seekTo(600);
+    player.advance(0);
+    expect(seen).toEqual(['match_seed', 'match_start']);
+    expect(player.isFinished()).toBe(true);
   });
 });

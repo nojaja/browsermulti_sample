@@ -360,10 +360,7 @@ export class VehicleCombatAndPairResolver {
       const key = list[i];
       const kx = key.x;
       let j = i - 1;
-      while (j >= 0 && list[j].x > kx) {
-        list[j + 1] = list[j];
-        j--;
-      }
+      for (; j >= 0 && list[j].x > kx; j--) list[j + 1] = list[j];
       list[j + 1] = key;
     }
   }

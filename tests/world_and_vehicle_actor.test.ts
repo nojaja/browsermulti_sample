@@ -30,7 +30,7 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
       x: 12,
       y: 22,
     });
-    const stdCar = createVehicleActor('sedan', 'v1', 1001, 0, 0, 0);
+    const stdCar = createVehicleActor('compact', 'v1', 1001, 0, 0, 0);
     const transit = createVehicleActor('taxi', 'v2', 1002, 0, 0, 0);
     const emergency = createVehicleActor('police', 'v3', 1003, 0, 0, 0);
     const armored = createVehicleActor('tank', 'v4', 1004, 0, 0, 0);
@@ -81,7 +81,6 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
   it('全 21 車両カテゴリが設計通りの 5 サブクラスへ分類される', () => {
     const expectedMap: Record<VehicleCategory, new (...args: never[]) => VehicleActor> = {
       compact: StandardVehicle,
-      sedan: StandardVehicle,
       sports: StandardVehicle,
       truck: StandardVehicle,
       tv_van: StandardVehicle,
@@ -117,7 +116,7 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
   });
 
   it('サブクラス固有のダメージ・能力判定・列車無敵が正しく機能する', () => {
-    const sedan = createVehicleActor('sedan', 'v_s', 1020, 0, 0, 0);
+    const sedan = createVehicleActor('taxi', 'v_s', 1020, 0, 0, 0);
     const tank = createVehicleActor('tank', 'v_t', 1021, 0, 0, 0);
     const firetruck = createVehicleActor('firetruck', 'v_f', 1022, 0, 0, 0);
     const train = createVehicleActor('train', 'v_r', 1023, 0, 0, 0);

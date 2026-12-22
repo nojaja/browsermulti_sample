@@ -1,6 +1,6 @@
 import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
-import { VEHICLES, WANTED_LEVELS } from '../../constants';
+import { VEHICLES, WANTED_LEVELS, WEAPONS } from '../../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC } from './VehicleObbGeometry';
 
@@ -423,8 +423,12 @@ export class VehicleDriveController {
     const spec = VEHICLES[v.category];
     const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
     const isWaterCannon = spec.specialAction === 'water_cannon';
+    const isTankCannon = spec.specialAction === 'cannon';
     if (specialHeld && isWaterCannon) {
       v.turretAngle += input.moveX * 2.5 * dt;
+    }
+    if (isTankCannon) {
+      this.updateTankTurretAngle(v, input, dt);
     }
 
     const fwdX = Math.cos(v.angle);
@@ -460,7 +464,12 @@ export class VehicleDriveController {
 
     const speedFactor = Math.min(1, Math.hypot(v.vx, v.vy) / 6);
     const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
-    v.angle += steer * spec.turnRate * turnMult * speedFactor * dirSign * dt;
+    const deltaAngle = steer * spec.turnRate * turnMult * speedFactor * dirSign * dt;
+    v.angle += deltaAngle;
+    // 戦車は車体の旋回に合わせて砲塔も回し、車両に対する相対角を維持する
+    if (isTankCannon) {
+      v.turretAngle += deltaAngle;
+    }
 
     const clampedSpd = Math.hypot(v.vx, v.vy);
     if (clampedSpd > maxSpd) {
@@ -610,7 +619,10 @@ export class VehicleDriveController {
     const spec = VEHICLES[v.category];
     const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
     const isSpecialEmergency =
-      spec.specialAction === 'siren' || spec.specialAction === 'siren_heal' || spec.specialAction === 'water_cannon';
+      spec.specialAction === 'siren' ||
+      spec.specialAction === 'siren_heal' ||
+      spec.specialAction === 'water_cannon' ||
+      spec.specialAction === 'cannon';
 
     if (
       specialHeld &&
@@ -622,6 +634,26 @@ export class VehicleDriveController {
     v.honking = isSpecialEmergency ? false : specialHeld;
     p.lastSpecialPressed = specialHeld;
 
+    this.stepVehicleWeapons(p, v, spec.specialAction, input, specialHeld, dt);
+  }
+
+  /**
+   * 車載武装・放水銃・戦車主砲のクールダウン更新と発射処理。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の車両
+   * @param specialAction 車両の特殊アクション種別
+   * @param input プレイヤー入力状態
+   * @param specialHeld 特殊アクションボタン押下中か否か
+   * @param dt 経過時間（秒）
+   */
+  private stepVehicleWeapons(
+    p: PlayerEntity,
+    v: VehicleActor,
+    specialAction: (typeof VEHICLES)[keyof typeof VEHICLES]['specialAction'],
+    input: PlayerInputState,
+    specialHeld: boolean,
+    dt: number,
+  ): void {
     if (v.vehicleFireCooldown > 0) {
       v.vehicleFireCooldown = Math.max(0, v.vehicleFireCooldown - dt);
     }
@@ -631,9 +663,91 @@ export class VehicleDriveController {
       this.fireEquippedVehicleWeapon(p, v);
     }
 
-    if (fireHeld && spec.specialAction === 'water_cannon') {
+    if (fireHeld && specialAction === 'water_cannon') {
       this.world.combat.fireWaterCannon(v, dt);
       this.pushPlayersByWaterCannon(p, v, dt);
     }
+
+    if (specialHeld && specialAction === 'cannon' && v.vehicleFireCooldown <= 0) {
+      this.fireTankCannonRocket(p, v);
+    }
+  }
+
+  /**
+   * 戦車の砲塔角度更新。
+   * キーボードの [Z, X]（TURRET_LEFT / TURRET_RIGHT）で旋回し、タッチエイム時は aimAngle に追従する。
+   * @param v 運転中の戦車
+   * @param input プレイヤー入力状態
+   * @param dt 経過時間（秒）
+   */
+  private updateTankTurretAngle(v: VehicleActor, input: PlayerInputState, dt: number): void {
+    const turnSpeed = 2.0;
+    const left = (input.actions & InputAction.TURRET_LEFT) !== 0;
+    const right = (input.actions & InputAction.TURRET_RIGHT) !== 0;
+    if (left && !right) {
+      v.turretAngle -= turnSpeed * dt;
+      return;
+    }
+    if (right && !left) {
+      v.turretAngle += turnSpeed * dt;
+      return;
+    }
+    if ((input.actions & InputAction.MOUSE_AIM) !== 0 && Number.isFinite(input.aimAngle)) {
+      v.turretAngle = input.aimAngle;
+    }
+  }
+
+  /**
+   * 戦車の砲口からロケットランチャー弾を発射する。
+   * @param p 運転中のプレイヤー
+   * @param v 運転中の戦車
+   */
+  private fireTankCannonRocket(p: PlayerEntity, v: VehicleActor): void {
+    const spec = VEHICLES[v.category];
+    const turret = spec.turret;
+    const cosH = Math.cos(v.angle);
+    const sinH = Math.sin(v.angle);
+    const pivotFwd = turret?.pivotFromHullCenter.forward ?? 0;
+    const pivotRight = turret?.pivotFromHullCenter.right ?? 0;
+    const pivotX = v.x + cosH * pivotFwd - sinH * pivotRight;
+    const pivotY = v.y + sinH * pivotFwd + cosH * pivotRight;
+
+    const a = v.turretAngle;
+    const cosT = Math.cos(a);
+    const sinT = Math.sin(a);
+    const muzzleFwd = turret?.muzzleFromPivot.forward ?? spec.lengthMeters * 0.55;
+    const muzzleRight = turret?.muzzleFromPivot.right ?? 0;
+    const muzzleUp = turret?.muzzleFromPivot.up ?? 1.5;
+
+    const startX = pivotX + cosT * muzzleFwd - sinT * muzzleRight;
+    const startY = pivotY + sinT * muzzleFwd + cosT * muzzleRight;
+    const speed = 38;
+    const weaponSpec = WEAPONS.rocket;
+
+    v.vehicleFireCooldown = 1.0;
+    this.world.projectiles.push({
+      id: this.world.allocateEntityId('prj'),
+      ownerId: p.id,
+      weaponId: 'rocket',
+      x: startX,
+      y: startY,
+      z: v.z + muzzleUp,
+      vx: cosT * speed,
+      vy: sinT * speed,
+      vz: 0,
+      ttl: weaponSpec.rangeMeters / speed,
+      damage: weaponSpec.damage,
+      explosionRadius: weaponSpec.explosionRadius,
+      isThrowable: undefined,
+      fuseTimer: undefined,
+      killCause: undefined,
+    });
+    this.world.recentShots.push({
+      playerId: p.id,
+      weaponId: 'rocket',
+      x: startX,
+      y: startY,
+      isSilenced: false,
+    });
   }
 }

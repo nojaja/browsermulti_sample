@@ -200,7 +200,7 @@ describe('Bot AI 低手配度逃走優先・L字壁脱出・車線グラフ走�
       expect(startHit).not.toBeNull();
       const startPt = startHit!.path.points[0];
       const bot = spawnTestPlayer(world, 'bot_1', 'Bot-1', startPt[0], startPt[1], true);
-      const car = world.spawnVehicle('sedan', startPt[0], startPt[1], 0);
+      const car = world.spawnVehicle('taxi', startPt[0], startPt[1], 0);
       bot.vehicleId = car.id;
       car.driverId = bot.id;
       bot.weapons = [{ id: 'smg', ammo: 30 }];
@@ -235,7 +235,7 @@ describe('Bot AI 低手配度逃走優先・L字壁脱出・車線グラフ走�
     it('高速走行時にハンドル角が 0.35 rad あっても Bot は徐行せずフルスロットルを維持する（§16-1）', () => {
       const { world } = makeRoadGraphWorld(crossRoads(true));
       const bot = spawnTestPlayer(world, 'bot_1', 'Bot-1', C, C, true);
-      const car = world.spawnVehicle('sedan', C, C, 0);
+      const car = world.spawnVehicle('taxi', C, C, 0);
       bot.vehicleId = car.id;
       car.driverId = bot.id;
       car.vx = 18;

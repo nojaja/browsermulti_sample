@@ -34,7 +34,7 @@ function createHeavyWorld(playerCount = 6, extraVehicles = 30, extraPeds = 80): 
     const dist = 12 + (i % 5) * 8;
     const vx = p1.x + Math.cos(angle) * dist;
     const vy = p1.y + Math.sin(angle) * dist;
-    world.spawnVehicle(i % 4 === 0 ? 'police' : 'sedan', vx, vy, angle, i % 4 === 0);
+    world.spawnVehicle(i % 4 === 0 ? 'police' : 'taxi', vx, vy, angle, i % 4 === 0);
   }
 
   for (let i = 0; i < extraPeds; i++) {
@@ -194,7 +194,7 @@ describe('Stretch / ボトルネック負荷テスト (tests/stretch)', () => {
 
     // 車両に重なる歩行者が checkVehiclePedestrianCollisions で車体外周へ押し出されること
     const open = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 })!;
-    const veh = world.spawnVehicle('sedan', open.x, open.y, 0, false);
+    const veh = world.spawnVehicle('taxi', open.x, open.y, 0, false);
     const ped = world.npcManager.spawnPedestrian('civilian', veh.x + 0.3, veh.y + 0.2);
     const distBefore = Math.hypot(ped.x - veh.x, ped.y - veh.y);
     world.npcManager.pedManager.checkVehiclePedestrianCollisions();

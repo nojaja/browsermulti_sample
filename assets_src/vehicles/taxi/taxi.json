@@ -1,30 +1,26 @@
 {
   "sprite": {
-    "slicer": "legacy",
-    "frame": {
-      "sliceW": 22,
-      "sliceH": 40,
-      "sliceCount": 15,
-      "zOffset": 0
-    },
-    "bakeUiIcon": true
+    "slicer": "cook",
+    "generateDamaged": true,
+    "bakeUiIcon": true,
+    "variants": ["yellow", "green", "orange"]
   },
   "spec": {
     "name": "タクシー",
-    "maxSpeed": 38,
-    "accel": 29,
-    "turnRate": 2.9,
+    "maxSpeed": 34,
+    "accel": 25,
+    "turnRate": 2.8,
     "maxHp": 260,
     "massRatio": 1,
     "rearEndStability": 2.2,
-    "brakeFriction": 2.1,
+    "brakeFriction": 2,
     "handbrakeSlide": 0.55,
-    "skidThreshold": 0.48,
+    "skidThreshold": 0.5,
     "antiStrength": 1,
-    "colorHex": "#facc15",
-    "widthMeters": 1.9,
-    "lengthMeters": 4.3,
-    "heightMeters": 1.75,
+    "colorHex": "#f6c82c",
+    "widthMeters": 2.2,
+    "lengthMeters": 4.7,
+    "heightMeters": 1.7,
     "specialAction": "none",
     "classKey": "transit",
     "skidSize": "medium",

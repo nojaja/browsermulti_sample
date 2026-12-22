@@ -10,9 +10,8 @@ vi.mock('../src/domain/rail/trainStations', () => stationMock);
 // FacilityAndSpawnPlacer を読み込み済みだと上のモックが効かない。
 // モジュールキャッシュを捨ててから読み込み、必ずモック版の駅配置に結びつける。
 vi.resetModules();
-const { applyElevatedNetworks, applyManualPatches, buildTrainStations, placeFacilitiesAndSpawns } = await import(
-  '../src/map/compiler/FacilityAndSpawnPlacer'
-);
+const { applyElevatedNetworks, applyManualPatches, buildTrainStations, placeFacilitiesAndSpawns } =
+  await import('../src/map/compiler/FacilityAndSpawnPlacer');
 // このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
 afterAll(() => {
   vi.resetModules();
@@ -136,6 +135,26 @@ describe('applyElevatedNetworks', () => {
     expect(cellsWith(ctx.elevatedTiles, 8, 1)).toEqual(path);
     expect(cellsWith(ctx.elevatedHeights, 8, 3)).toEqual(path);
     expect(cellsWith(ctx.tiles, 8, TileType.RAIL)).toEqual([]);
+  });
+
+  it('外周フラグ付きでも首都高は環状線として扱わず、閉じずに種別 1 で描く', () => {
+    const ctx = makeCompileContext(5, 4);
+    const loop = applyElevatedNetworks(ctx, [
+      network(
+        'x',
+        'expressway_2l',
+        [
+          [0, 1],
+          [3, 1],
+          [3, 3],
+          [0, 3],
+        ],
+        { isOuterBoundary: true },
+      ),
+    ]);
+    expect(loop).toEqual([]);
+    expect(cellsWith(ctx.elevatedTiles, 5, 1)).toEqual(['0,1', '1,1', '2,1', '3,1', '3,2', '0,3', '1,3', '2,3', '3,3']);
+    expect(cellsWith(ctx.tiles, 5, TileType.RAIL)).toEqual([]);
   });
 
   it('外周でない鉄道は種別 2 で描き、線路タイルにせず経由点も集めない', () => {
@@ -351,6 +370,19 @@ describe('placeFacilitiesAndSpawns: 街区のスポーンとピックアップ',
     expect(t.pickupSpawns.map((p) => [p.x, p.y])).toEqual([
       [26, 6],
       [22, 6],
+    ]);
+  });
+
+  it('外周の 1 タイル内側（x=1）の候補にはピックアップを置く', () => {
+    const ctx = makeCompileContext(12, 10, { tile: TileType.SIDEWALK });
+    const r = placeFacilitiesAndSpawns(ctx, [block(2, 4, 3, 3)], neverRng);
+    expect(r.spawnPoints[0]).toEqual({ x: 6, y: 14 });
+    // 候補順: 右下 (5,7)・右上 (5,3)・左下 (1,7)・上辺中点 (3,3)
+    expect(r.pickupSpawns.map((p) => [p.x, p.y])).toEqual([
+      [22, 30],
+      [22, 14],
+      [6, 30],
+      [14, 14],
     ]);
   });
 

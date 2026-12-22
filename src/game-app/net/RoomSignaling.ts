@@ -100,8 +100,7 @@ function toArrayBuffer(data: unknown): ArrayBuffer | null {
  */
 class TrysteroChannelAdapter<T> implements PeerMessageChannel<T> {
   private _readyState: ChannelReadyState = 'open';
-  private openListeners: Array<{ fn: () => void; once: boolean }> = [];
-  private closeListeners: Array<{ fn: () => void; once: boolean }> = [];
+  private closeListeners: Array<() => void> = [];
 
   binaryType = 'arraybuffer';
   onmessage: ((ev: { data: T }) => void) | null = null;
@@ -139,25 +138,19 @@ class TrysteroChannelAdapter<T> implements PeerMessageChannel<T> {
 
   /**
    * 処理名: イベントリスナー登録
-   * 処理概要: open または close イベントのリスナーを登録する（既に open なら即時発火）。
+   * 処理概要: open は開通中なら即時発火し、close はクローズ時に発火するよう登録する。
    * 実装理由: RTCDataChannel.addEventListener と互換の振る舞いを再現するため。
+   * このチャネルは生成時から open で、一度 closed になると再開通しないため、open・close ともに
+   * 発火は高々1回であり、once 指定の有無で振る舞いは変わらない（options は互換のため受け取るだけ）。
    * @param type イベント種別（open または close）
    * @param listener 発火時に実行するコールバック
-   * @param options 1回のみ実行するか等のオプション
-   * @param options.once 1回のみ実行する場合は true
    */
-  addEventListener(type: 'open' | 'close', listener: () => void, options?: { once?: boolean }): void {
-    const entry = { fn: listener, once: Boolean(options?.once) };
-    if (type === 'open') {
-      if (this._readyState === 'open') {
-        listener();
-        if (!entry.once) this.openListeners.push(entry);
-      } else {
-        this.openListeners.push(entry);
-      }
-    } else {
-      this.closeListeners.push(entry);
+  addEventListener(type: 'open' | 'close', listener: () => void): void {
+    if (type === 'close') {
+      this.closeListeners.push(listener);
+      return;
     }
+    if (this._readyState === 'open') listener();
   }
 
   /**
@@ -180,12 +173,9 @@ class TrysteroChannelAdapter<T> implements PeerMessageChannel<T> {
     if (this._readyState === 'closed') return;
     this._readyState = 'closed';
     this.onclose?.();
-    const remaining: Array<{ fn: () => void; once: boolean }> = [];
-    for (const l of this.closeListeners) {
-      l.fn();
-      if (!l.once) remaining.push(l);
-    }
-    this.closeListeners = remaining;
+    const listeners = this.closeListeners;
+    this.closeListeners = [];
+    for (const fn of listeners) fn();
   }
 }
 
@@ -197,19 +187,16 @@ class TrysteroChannelAdapter<T> implements PeerMessageChannel<T> {
  * @returns 生成されたルームID文字列
  */
 export function generateRoomId(length = 6): string {
-  const chars: string[] = [];
   if (typeof globalThis.crypto?.getRandomValues === 'function') {
     const bytes = new Uint8Array(length);
     globalThis.crypto.getRandomValues(bytes);
-    for (let i = 0; i < length; i++) {
-      chars.push(ROOM_ID_ALPHABET[bytes[i] % ROOM_ID_ALPHABET.length]);
-    }
-  } else {
-    let seed = (Date.now() ^ 0x5f3759df) >>> 0;
-    for (let i = 0; i < length; i++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      chars.push(ROOM_ID_ALPHABET[seed % ROOM_ID_ALPHABET.length]);
-    }
+    return Array.from(bytes, (b) => ROOM_ID_ALPHABET[b % ROOM_ID_ALPHABET.length]).join('');
+  }
+  const chars: string[] = [];
+  let seed = (Date.now() ^ 0x5f3759df) >>> 0;
+  for (let i = 0; i < length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    chars.push(ROOM_ID_ALPHABET[seed % ROOM_ID_ALPHABET.length]);
   }
   return chars.join('');
 }
@@ -222,10 +209,7 @@ export function generateRoomId(length = 6): string {
  * @returns 正規化されたルームID文字列
  */
 export function normalizeRoomId(raw: string): string {
-  return raw
-    .replace(/[\s-]+/g, '')
-    .trim()
-    .toUpperCase();
+  return raw.replace(/[\s-]/g, '').toUpperCase();
 }
 
 /**
@@ -307,13 +291,13 @@ export interface ActiveRoomHandle {
 
 /**
  * 処理名: デフォルトリレーソケット取得
- * 処理概要: Trystero の getRelaySockets() を呼び出し、利用できない環境では空オブジェクトを返す。
+ * 処理概要: Trystero の getRelaySockets() を呼び出し、利用できない環境（モックで未定義・例外）では空オブジェクトを返す。
  * 実装理由: テストやモック環境でも安全にリレー状態をポーリングするため。
  * @returns リレー URL をキーとする WebSocket 状態マップ
  */
 function defaultRelaySocketsProvider(): Record<string, { readyState: number }> {
   try {
-    return typeof getRelaySockets === 'function' ? getRelaySockets() : {};
+    return getRelaySockets();
   } catch {
     return {};
   }
@@ -321,12 +305,12 @@ function defaultRelaySocketsProvider(): Record<string, { readyState: number }> {
 
 /**
  * 処理名: オンライン状態判定
- * 処理概要: navigator.onLine が取得可能な場合はその値を、それ以外は true を返す。
+ * 処理概要: navigator.onLine が明示的に false のときだけオフラインとし、それ以外（未定義・非真偽値）は true を返す。
  * 実装理由: Node 環境や一部ブラウザ互換環境でも安全にオフライン判定を行うため。
  * @returns オンラインなら true
  */
 function defaultIsOnline(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' ? navigator.onLine : true;
+  return globalThis.navigator?.onLine !== false;
 }
 
 /**
@@ -357,9 +341,8 @@ function collectPeerIceSnapshots(room: TrysteroRoomLike): Record<string, PeerIce
 interface DiagnosticsMonitorHandle {
   getDiagnostics: () => ConnectionDiagnostics;
   emit: () => void;
-  setHostHelloReceived: (received: boolean) => void;
-  setDisconnected: (disconnected: boolean) => void;
-  setLastError: (error: ConnectionErrorInfo | null) => void;
+  markHostHelloReceived: () => void;
+  markDisconnected: () => void;
   stop: () => void;
 }
 
@@ -442,34 +425,22 @@ function createDiagnosticsMonitor(
     getDiagnostics,
     emit,
     /**
-     * 処理名: ホスト応答受信状態更新
-     * 処理概要: __host_hello__ 受信状態を更新し、受信時は直前エラーをクリアして通知する。
+     * 処理名: ホスト応答受信の記録
+     * 処理概要: __host_hello__ を受信済みにし、直前エラーをクリアして通知する。
      * 実装理由: ゲスト接続完了時の診断パネル表示を即座に更新するため。
-     * @param received 受信済みかどうか
      */
-    setHostHelloReceived: (received: boolean) => {
-      hostHelloReceived = received;
-      if (received) lastError = null;
+    markHostHelloReceived: () => {
+      hostHelloReceived = true;
+      lastError = null;
       emit();
     },
     /**
-     * 処理名: 切断状態更新
+     * 処理名: 切断の記録
      * 処理概要: ホスト切断状態を記録して診断通知を発火する。
      * 実装理由: 切断時に画面の診断パネルへ原因と対処方法を即反映するため。
-     * @param value 切断されたかどうか
      */
-    setDisconnected: (value: boolean) => {
-      disconnected = value;
-      emit();
-    },
-    /**
-     * 処理名: エラー情報更新
-     * 処理概要: 直近エラーを記録して診断通知を発火する。
-     * 実装理由: エラー種別に応じた対処案内をリアルタイム表示するため。
-     * @param error エラー情報または null
-     */
-    setLastError: (error: ConnectionErrorInfo | null) => {
-      lastError = error;
+    markDisconnected: () => {
+      disconnected = true;
       emit();
     },
     /**
@@ -572,7 +543,7 @@ export function createHostRoom(
   });
 
   eventAction.onMessage((data, { peerId }) => {
-    if (typeof data === 'string' && data.includes('"__host_hello__"')) return;
+    if (data.includes('"__host_hello__"')) return;
     peers.get(peerId)?.eventChannel.emitMessage(data);
   });
 
@@ -610,6 +581,21 @@ export function createHostRoom(
   };
 }
 
+/**
+ * 処理名: ホスト応答メッセージ判定
+ * 処理概要: イベント文字列が JSON で type が __host_hello__ のメッセージか判定する。
+ * 実装理由: JSON でない・オブジェクトでないペイロードを通常イベントとして扱い、ホスト応答だけを接続契機にするため。
+ * @param data 受信したイベント文字列
+ * @returns __host_hello__ なら true
+ */
+function isHostHelloMessage(data: string): boolean {
+  try {
+    return Object(JSON.parse(data)).type === '__host_hello__';
+  } catch {
+    return false;
+  }
+}
+
 export interface GuestRoomCallbacks {
   onHostConnected: (stateChannel: PeerMessageChannel<ArrayBuffer>, eventChannel: PeerMessageChannel<string>) => void;
   onHostDisconnected?: () => void;
@@ -640,23 +626,16 @@ export function joinGuestRoom(
   let eventChannel: TrysteroChannelAdapter<string> | null = null;
 
   eventAction.onMessage((data, { peerId }) => {
-    if (typeof data === 'string') {
-      try {
-        const parsed = JSON.parse(data) as { type?: string };
-        if (parsed?.type === '__host_hello__') {
-          if (hostPeerId === peerId && stateChannel && eventChannel) {
-            return;
-          }
-          hostPeerId = peerId;
-          stateChannel = new TrysteroChannelAdapter<ArrayBuffer>((buf) => sendActionSafely(stateAction, buf, peerId));
-          eventChannel = new TrysteroChannelAdapter<string>((text) => sendActionSafely(eventAction, text, peerId));
-          monitor.setHostHelloReceived(true);
-          callbacks.onHostConnected(stateChannel, eventChannel);
-          return;
-        }
-      } catch {
-        // non-JSON payload, fall through
+    if (isHostHelloMessage(data)) {
+      if (hostPeerId === peerId && stateChannel && eventChannel) {
+        return;
       }
+      hostPeerId = peerId;
+      stateChannel = new TrysteroChannelAdapter<ArrayBuffer>((buf) => sendActionSafely(stateAction, buf, peerId));
+      eventChannel = new TrysteroChannelAdapter<string>((text) => sendActionSafely(eventAction, text, peerId));
+      monitor.markHostHelloReceived();
+      callbacks.onHostConnected(stateChannel, eventChannel);
+      return;
     }
     if (peerId === hostPeerId) {
       eventChannel?.emitMessage(data);
@@ -677,7 +656,7 @@ export function joinGuestRoom(
     hostPeerId = null;
     stateChannel?.close();
     eventChannel?.close();
-    monitor.setDisconnected(true);
+    monitor.markDisconnected();
     callbacks.onHostDisconnected?.();
   });
 

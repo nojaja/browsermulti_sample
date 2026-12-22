@@ -53,7 +53,7 @@ function drivingScene() {
   const road = findOpenFlatArea(world, { halfWidthTiles: 25, halfHeightTiles: 1 });
   if (!road) throw new Error('平坦な道路が見つからない');
   const p1 = world.addPlayer('p1', 'Alice', false);
-  const car = world.spawnVehicle('sedan', road.x - 80, road.y, 0);
+  const car = world.spawnVehicle('taxi', road.x - 80, road.y, 0);
   car.driverId = p1.id;
   p1.vehicleId = car.id;
   return { world, car };

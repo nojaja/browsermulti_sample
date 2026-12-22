@@ -9,7 +9,7 @@ import {
   type TopologyData,
   type TrafficLightZone,
 } from '../MapTypes';
-import { type CompileContext, pointInPolygon } from './CompilerTypes';
+import { type CompileContext, isInsideGrid, pointInPolygon } from './CompilerTypes';
 
 /**
  * 最近傍アンカー探索
@@ -94,8 +94,9 @@ export function assignBaseElevationsAndBiomes(ctx: CompileContext, anchors: Topo
 /**
  * 多角形バウンディングボックス算出
  *
- * ポリゴン頂点群を包含し、マップ境界内にクランプされた最小矩形を算出する。
+ * ポリゴン頂点群を包含し、マップ境界内にクランプされた最小矩形をタイル座標（整数）で算出する。
  * 点の内外判定を行う走査範囲をポリゴン周辺のみに限定して高速化するため。
+ * 頂点が小数でも走査座標が整数のタイル位置になるよう、切り捨てる。
  * @param polygon 多角形頂点配列
  * @param width マップ幅（タイル数）
  * @param height マップ高さ（タイル数）
@@ -117,10 +118,10 @@ function computePolygonBounds(
     maxY = Math.max(maxY, py);
   }
   return {
-    minX: Math.max(0, minX),
-    maxX: Math.min(width - 1, maxX),
-    minY: Math.max(0, minY),
-    maxY: Math.min(height - 1, maxY),
+    minX: Math.max(0, Math.floor(minX)),
+    maxX: Math.min(width - 1, Math.floor(maxX)),
+    minY: Math.max(0, Math.floor(minY)),
+    maxY: Math.min(height - 1, Math.floor(maxY)),
   };
 }
 
@@ -208,7 +209,7 @@ function paintIntersectionCoreAndCrosswalks(
    * @param forceStop 単一幅交差点などで強制的に停止線を引くか
    */
   const markCwAndStop = (tx: number, ty: number, arrowBit: number, forceStop: boolean) => {
-    if (tx < 0 || ty < 0 || tx >= width || ty >= height) return;
+    if (!isInsideGrid(tx, ty, width, height)) return;
     const i = idx(tx, ty);
     if (tiles[i] !== TileType.ROAD) return;
     crosswalks[i] = 1;

@@ -38,10 +38,6 @@ export interface CharacterActorInit {
   hansyaId?: string;
 }
 
-/**
- * プレイヤー・Bot・NPC 歩行者が継承する共通キャラクター基底クラス。
- * 座標・Z軸物理・HP/アーマー・状態異常・武器スロット・乗降・手配度などを一元管理する。
- */
 /** 壁ずり移動時の角度探索ステップ（ラジアン: 15°, 30°, 45°, 60°, 75°, 90°, 105°） */
 const SLIDE_OFFSET_ANGLES = [
   Math.PI / 12,
@@ -52,6 +48,23 @@ const SLIDE_OFFSET_ANGLES = [
   Math.PI / 2,
   (Math.PI * 7) / 12,
 ];
+
+/**
+ * 処理名: 状態タイマー減算
+ *
+ * 処理概要:
+ * 正の残り時間を dt だけ減らして 0 で止め、0 以下の値はそのまま返す。
+ *
+ * 実装理由:
+ * 無敵・透明・電撃・各種クールダウンなど 10 種類のタイマーで同じ減算規則を共有するため。
+ * dt >= 0 では `value > 0 ? Math.max(0, value - dt) : value` と同値で、分岐を持たない形にしている。
+ * @param value 現在の残り時間（秒）
+ * @param dt 経過時間（秒、0 以上）
+ * @returns 減算後の残り時間（秒）
+ */
+function decayTimer(value: number, dt: number): number {
+  return Math.min(value, Math.max(0, value - dt));
+}
 
 /**
  * 軸ごとの独立移動フォールバック判定
@@ -69,18 +82,11 @@ function tryAxisSlide(
   dy: number,
   canStep: (cx: number, cy: number) => boolean,
 ): { x: number; y: number; moved: boolean } {
-  let cx = x;
-  let cy = y;
-  let moved = false;
-  if (Math.abs(dx) > 1e-6 && canStep(cx + dx, cy)) {
-    cx += dx;
-    moved = true;
-  }
-  if (Math.abs(dy) > 1e-6 && canStep(cx, cy + dy)) {
-    cy += dy;
-    moved = true;
-  }
-  return { x: cx, y: cy, moved };
+  // X 軸を先に試し、Y 軸は X 軸の結果位置から試す
+  const stepX = Math.abs(dx) > 1e-6 && canStep(x + dx, y);
+  const cx = stepX ? x + dx : x;
+  const stepY = Math.abs(dy) > 1e-6 && canStep(cx, y + dy);
+  return { x: cx, y: stepY ? y + dy : y, moved: stepX || stepY };
 }
 
 /**
@@ -305,16 +311,16 @@ export abstract class CharacterActor extends WorldActor {
    * @param dt 経過時間（秒）
    */
   tickTimers(dt: number): void {
-    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
-    if (this.invisTimer > 0) this.invisTimer = Math.max(0, this.invisTimer - dt);
-    if (this.electroTimer > 0) this.electroTimer = Math.max(0, this.electroTimer - dt);
-    if (this.electroCooldown > 0) this.electroCooldown = Math.max(0, this.electroCooldown - dt);
-    if (this.doubleDamageTimer > 0) this.doubleDamageTimer = Math.max(0, this.doubleDamageTimer - dt);
-    if (this.fastReloadTimer > 0) this.fastReloadTimer = Math.max(0, this.fastReloadTimer - dt);
-    if (this.stunCooldown > 0) this.stunCooldown = Math.max(0, this.stunCooldown - dt);
-    if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
-    if (this.vehicleRamCooldown > 0) this.vehicleRamCooldown = Math.max(0, this.vehicleRamCooldown - dt);
-    if (this.punchTimer > 0) this.punchTimer = Math.max(0, this.punchTimer - dt);
+    this.invulnTimer = decayTimer(this.invulnTimer, dt);
+    this.invisTimer = decayTimer(this.invisTimer, dt);
+    this.electroTimer = decayTimer(this.electroTimer, dt);
+    this.electroCooldown = decayTimer(this.electroCooldown, dt);
+    this.doubleDamageTimer = decayTimer(this.doubleDamageTimer, dt);
+    this.fastReloadTimer = decayTimer(this.fastReloadTimer, dt);
+    this.stunCooldown = decayTimer(this.stunCooldown, dt);
+    this.fireCooldown = decayTimer(this.fireCooldown, dt);
+    this.vehicleRamCooldown = decayTimer(this.vehicleRamCooldown, dt);
+    this.punchTimer = decayTimer(this.punchTimer, dt);
   }
 
   /**
@@ -329,11 +335,10 @@ export abstract class CharacterActor extends WorldActor {
     if (!this.alive || this.invulnTimer > 0 || amount <= 0) return 0;
     this.lastDamageBy = attackerId;
     let remaining = amount;
-    if (this.armor > 0) {
-      const absorbed = Math.min(this.armor, remaining);
-      this.armor -= absorbed;
-      remaining -= absorbed;
-    }
+    // アーマーが 0 以下なら吸収量は 0（下限 0 で丸め、負のアーマーで被ダメージが増えないようにする）
+    const absorbed = Math.max(0, Math.min(this.armor, remaining));
+    this.armor -= absorbed;
+    remaining -= absorbed;
     this.hp = Math.max(0, this.hp - remaining);
     return amount;
   }
@@ -571,13 +576,10 @@ export class PlayerActor extends CharacterActor implements CombatantState {
       role: init.isBot ? 'bot' : 'player',
       x: init.x,
       y: init.y,
-      z: init.z ?? 0,
-      angle: init.angle ?? 0,
+      z: init.z,
+      angle: init.angle,
       hp: PLAYER_CONFIG.maxHp,
       maxHp: PLAYER_CONFIG.maxHp,
-      armor: 0,
-      alive: true,
-      weapons: [{ id: 'fist', ammo: Infinity }],
     });
     this.name = init.name;
     this.isBot = init.isBot;
@@ -679,18 +681,18 @@ export class NpcPedestrianActor extends CharacterActor {
       role: init.role,
       x: init.x,
       y: init.y,
-      z: init.z ?? 0,
-      vz: init.vz ?? 0,
-      vx: init.vx ?? 0,
-      vy: init.vy ?? 0,
-      angle: init.angle ?? 0,
+      z: init.z,
+      vz: init.vz,
+      vx: init.vx,
+      vy: init.vy,
+      angle: init.angle,
       hp: init.hp,
       maxHp: init.maxHp,
-      alive: init.alive ?? true,
-      downed: init.downed ?? false,
-      timer: init.timer ?? 0,
+      alive: init.alive,
+      downed: init.downed,
+      timer: init.timer,
       weapons: [{ id: weaponId, ammo: Infinity }],
-      fireCooldown: init.fireCooldown ?? 0,
+      fireCooldown: init.fireCooldown,
       hansyaId: init.hansyaId,
     });
     this.state = init.state ?? 'walk';

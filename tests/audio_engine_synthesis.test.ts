@@ -104,15 +104,15 @@ describe('AudioEngine の合成音と車両の音響応答', () => {
   it('滞空の長さとスロットルに沿って回転が上がり、着地で戻る', async () => {
     audio.unlock();
     await flushPromises();
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { airborne: true });
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi', { airborne: true });
     const source = fake.sources.at(-1);
     const gain = fake.gains.at(-1);
     expect(source?.playbackRate.value).toBeCloseTo(1.260351, 5);
     expect(gain?.value).toBeCloseTo(0.173709, 5);
-    audio.updateEngine(true, 10, 1, 0.016, 'sedan', { airborne: true, throttleActive: true });
+    audio.updateEngine(true, 10, 1, 0.016, 'taxi', { airborne: true, throttleActive: true });
     expect(source?.playbackRate.value).toBeCloseTo(1.935099, 5);
     expect(gain?.value).toBeCloseTo(0.186766, 5);
-    audio.updateEngine(true, 10, 1, 0.1, 'sedan');
+    audio.updateEngine(true, 10, 1, 0.1, 'taxi');
     expect(source?.playbackRate.value).toBeCloseTo(1.07324, 5);
     expect(gain?.value).toBeCloseTo(0.165889, 5);
   });
