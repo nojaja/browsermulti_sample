@@ -119,55 +119,82 @@
     "vehicles/agent_car": {
       "path": "assets/vehicles/agent_car_slices.png",
       "category": "vehicle",
-      "sliceW": 22,
-      "sliceH": 42,
-      "sliceCount": 14,
+      "sliceW": 26,
+      "sliceH": 56,
+      "sliceCount": 27,
       "lights": {
         "head": [
           {
-            "forward": 0.488095,
-            "right": 0.386364,
-            "up": 0.285714,
-            "length": 0.02381,
-            "width": 0.136364,
-            "height": 0.142857
+            "forward": 0.482143,
+            "right": 0.326923,
+            "up": 0.333333,
+            "length": 0.035714,
+            "width": 0.192308,
+            "height": 0.074074
           },
           {
-            "forward": 0.488095,
-            "right": -0.386364,
-            "up": 0.285714,
-            "length": 0.02381,
-            "width": 0.136364,
-            "height": 0.142857
+            "forward": 0.482143,
+            "right": -0.326923,
+            "up": 0.333333,
+            "length": 0.035714,
+            "width": 0.192308,
+            "height": 0.074074
           }
         ],
         "tail": [
           {
-            "forward": -0.488095,
-            "right": 0.386364,
-            "up": 0.285714,
-            "length": 0.02381,
-            "width": 0.136364,
-            "height": 0.142857
+            "forward": -0.482143,
+            "right": 0.326923,
+            "up": 0.222222,
+            "length": 0.035714,
+            "width": 0.192308,
+            "height": 0.074074
           },
           {
-            "forward": -0.488095,
-            "right": -0.386364,
-            "up": 0.285714,
-            "length": 0.02381,
-            "width": 0.136364,
-            "height": 0.142857
+            "forward": -0.482143,
+            "right": -0.326923,
+            "up": 0.222222,
+            "length": 0.035714,
+            "width": 0.192308,
+            "height": 0.074074
           }
         ],
         "siren": [
           {
-            "forward": 0,
-            "right": 0,
-            "up": 1,
-            "length": 0.095238,
-            "width": 0.363636,
-            "height": 0.142857,
-            "pattern": "flash"
+            "forward": -0.401786,
+            "right": 0.288462,
+            "up": 0.851852,
+            "length": 0.053571,
+            "width": 0.192308,
+            "height": 0.074074,
+            "pattern": "rotate"
+          },
+          {
+            "forward": 0.294643,
+            "right": 0.230769,
+            "up": 0.907407,
+            "length": 0.053571,
+            "width": 0.307692,
+            "height": 0.185185,
+            "pattern": "rotate"
+          },
+          {
+            "forward": 0.294643,
+            "right": -0.230769,
+            "up": 0.907407,
+            "length": 0.053571,
+            "width": 0.307692,
+            "height": 0.185185,
+            "pattern": "rotate"
+          },
+          {
+            "forward": -0.401786,
+            "right": -0.288462,
+            "up": 0.851852,
+            "length": 0.053571,
+            "width": 0.192308,
+            "height": 0.074074,
+            "pattern": "rotate"
           }
         ]
       }
@@ -328,54 +355,54 @@
     "vehicles/apc": {
       "path": "assets/vehicles/apc_slices.png",
       "category": "vehicle",
-      "sliceW": 26,
-      "sliceH": 48,
-      "sliceCount": 18,
+      "sliceW": 28,
+      "sliceH": 68,
+      "sliceCount": 22,
       "lights": {
         "head": [
           {
-            "forward": 0.489583,
-            "right": 0.403846,
-            "up": 0.222222,
-            "length": 0.020833,
-            "width": 0.115385,
-            "height": 0.111111
+            "forward": 0.477941,
+            "right": 0.321429,
+            "up": 0.545455,
+            "length": 0.014706,
+            "width": 0.071429,
+            "height": 0.090909
           },
           {
-            "forward": 0.489583,
-            "right": -0.403846,
-            "up": 0.222222,
-            "length": 0.020833,
-            "width": 0.115385,
-            "height": 0.111111
+            "forward": 0.477941,
+            "right": -0.321429,
+            "up": 0.545455,
+            "length": 0.014706,
+            "width": 0.071429,
+            "height": 0.090909
           }
         ],
         "tail": [
           {
-            "forward": -0.489583,
-            "right": 0.403846,
-            "up": 0.222222,
-            "length": 0.020833,
-            "width": 0.115385,
-            "height": 0.111111
+            "forward": -0.485294,
+            "right": 0.375,
+            "up": 0.545455,
+            "length": 0.029412,
+            "width": 0.107143,
+            "height": 0.090909
           },
           {
-            "forward": -0.489583,
-            "right": -0.403846,
-            "up": 0.222222,
-            "length": 0.020833,
-            "width": 0.115385,
-            "height": 0.111111
+            "forward": -0.485294,
+            "right": -0.375,
+            "up": 0.545455,
+            "length": 0.029412,
+            "width": 0.107143,
+            "height": 0.090909
           }
         ],
         "siren": [
           {
-            "forward": 0.010417,
-            "right": -0.019231,
-            "up": 1,
-            "length": 0.104167,
-            "width": 0.346154,
-            "height": 0.111111,
+            "forward": 0.007353,
+            "right": 0,
+            "up": 1.045455,
+            "length": 0.102941,
+            "width": 0.357143,
+            "height": 0.090909,
             "pattern": "flash"
           }
         ]
@@ -657,62 +684,116 @@
       "path": "assets/vehicles/firetruck_slices.png",
       "category": "vehicle",
       "sliceW": 24,
-      "sliceH": 50,
-      "sliceCount": 18,
+      "sliceH": 58,
+      "sliceCount": 29,
       "lights": {
         "head": [
           {
-            "forward": 0.49,
-            "right": 0.395833,
-            "up": 0.222222,
-            "length": 0.02,
+            "forward": 0.474138,
+            "right": 0.3125,
+            "up": 0.293103,
+            "length": 0.017241,
             "width": 0.125,
-            "height": 0.111111
+            "height": 0.103448
           },
           {
-            "forward": 0.49,
-            "right": -0.395833,
-            "up": 0.222222,
-            "length": 0.02,
+            "forward": 0.474138,
+            "right": -0.3125,
+            "up": 0.293103,
+            "length": 0.017241,
             "width": 0.125,
-            "height": 0.111111
+            "height": 0.103448
           }
         ],
         "tail": [
           {
-            "forward": -0.49,
-            "right": 0.395833,
-            "up": 0.222222,
-            "length": 0.02,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": -0.474138,
+            "right": 0.333333,
+            "up": 0.275862,
+            "length": 0.017241,
+            "width": 0.083333,
+            "height": 0.068966
           },
           {
-            "forward": -0.49,
-            "right": -0.395833,
-            "up": 0.222222,
-            "length": 0.02,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": -0.474138,
+            "right": -0.333333,
+            "up": 0.275862,
+            "length": 0.017241,
+            "width": 0.083333,
+            "height": 0.068966
           }
         ],
         "siren": [
           {
-            "forward": 0.4,
-            "right": 0.208333,
-            "up": 0.916667,
-            "length": 0.04,
-            "width": 0.25,
-            "height": 0.055556,
+            "forward": -0.215517,
+            "right": 0.4375,
+            "up": 0.775862,
+            "length": 0.051724,
+            "width": 0.041667,
+            "height": 0.034483,
             "pattern": "flash"
           },
           {
-            "forward": 0.4,
-            "right": -0.208333,
-            "up": 0.916667,
-            "length": 0.04,
-            "width": 0.25,
-            "height": 0.055556,
+            "forward": 0.387931,
+            "right": 0.270833,
+            "up": 0.931034,
+            "length": 0.086207,
+            "width": 0.375,
+            "height": 0.137931,
+            "pattern": "flash"
+          },
+          {
+            "forward": -0.474138,
+            "right": 0.3125,
+            "up": 0.758621,
+            "length": 0.017241,
+            "width": 0.125,
+            "height": 0.068966,
+            "pattern": "flash"
+          },
+          {
+            "forward": 0.474138,
+            "right": 0.229167,
+            "up": 0.431034,
+            "length": 0.017241,
+            "width": 0.125,
+            "height": 0.034483,
+            "pattern": "flash"
+          },
+          {
+            "forward": 0.387931,
+            "right": -0.270833,
+            "up": 0.931034,
+            "length": 0.086207,
+            "width": 0.375,
+            "height": 0.137931,
+            "pattern": "flash"
+          },
+          {
+            "forward": 0.474138,
+            "right": -0.229167,
+            "up": 0.431034,
+            "length": 0.017241,
+            "width": 0.125,
+            "height": 0.034483,
+            "pattern": "flash"
+          },
+          {
+            "forward": -0.474138,
+            "right": -0.3125,
+            "up": 0.758621,
+            "length": 0.017241,
+            "width": 0.125,
+            "height": 0.068966,
+            "pattern": "flash"
+          },
+          {
+            "forward": -0.215517,
+            "right": -0.4375,
+            "up": 0.775862,
+            "length": 0.051724,
+            "width": 0.041667,
+            "height": 0.034483,
             "pattern": "flash"
           }
         ]
@@ -721,54 +802,54 @@
     "vehicles/hansya_car": {
       "path": "assets/vehicles/hansya_car_slices.png",
       "category": "vehicle",
-      "sliceW": 22,
-      "sliceH": 42,
-      "sliceCount": 14,
+      "sliceW": 24,
+      "sliceH": 52,
+      "sliceCount": 15,
       "lights": {
         "head": [
           {
-            "forward": 0.488095,
-            "right": 0.386364,
-            "up": 0.285714,
-            "length": 0.02381,
-            "width": 0.136364,
-            "height": 0.142857
+            "forward": 0.490385,
+            "right": 0.25,
+            "up": 0.4,
+            "length": 0.019231,
+            "width": 0.166667,
+            "height": 0.133333
           },
           {
-            "forward": 0.488095,
-            "right": -0.386364,
-            "up": 0.285714,
-            "length": 0.02381,
-            "width": 0.136364,
-            "height": 0.142857
+            "forward": 0.490385,
+            "right": -0.25,
+            "up": 0.4,
+            "length": 0.019231,
+            "width": 0.166667,
+            "height": 0.133333
           }
         ],
         "tail": [
           {
-            "forward": -0.488095,
-            "right": 0.386364,
-            "up": 0.285714,
-            "length": 0.02381,
-            "width": 0.136364,
-            "height": 0.142857
+            "forward": -0.480769,
+            "right": 0.291667,
+            "up": 0.4,
+            "length": 0.038462,
+            "width": 0.25,
+            "height": 0.133333
           },
           {
-            "forward": -0.488095,
-            "right": -0.386364,
-            "up": 0.285714,
-            "length": 0.02381,
-            "width": 0.136364,
-            "height": 0.142857
+            "forward": -0.480769,
+            "right": -0.291667,
+            "up": 0.4,
+            "length": 0.038462,
+            "width": 0.25,
+            "height": 0.133333
           }
         ],
         "siren": [
           {
-            "forward": 0,
+            "forward": 0.009615,
             "right": 0,
-            "up": 1,
-            "length": 0.095238,
-            "width": 0.363636,
-            "height": 0.142857,
+            "up": 1.066667,
+            "length": 0.096154,
+            "width": 0.333333,
+            "height": 0.133333,
             "pattern": "flash"
           }
         ]
@@ -1072,111 +1153,55 @@
         ]
       }
     },
-    "vehicles/sedan": {
-      "path": "assets/vehicles/sedan_slices.png",
-      "category": "vehicle",
-      "sliceW": 22,
-      "sliceH": 40,
-      "sliceCount": 14,
-      "lights": {
-        "head": [
-          {
-            "forward": 0.4875,
-            "right": 0.386364,
-            "up": 0.285714,
-            "length": 0.025,
-            "width": 0.136364,
-            "height": 0.142857
-          },
-          {
-            "forward": 0.4875,
-            "right": -0.386364,
-            "up": 0.285714,
-            "length": 0.025,
-            "width": 0.136364,
-            "height": 0.142857
-          }
-        ],
-        "tail": [
-          {
-            "forward": -0.4875,
-            "right": 0.386364,
-            "up": 0.285714,
-            "length": 0.025,
-            "width": 0.136364,
-            "height": 0.142857
-          },
-          {
-            "forward": -0.4875,
-            "right": -0.386364,
-            "up": 0.285714,
-            "length": 0.025,
-            "width": 0.136364,
-            "height": 0.142857
-          }
-        ],
-        "siren": [
-          {
-            "forward": 0,
-            "right": 0,
-            "up": 1,
-            "length": 0.1,
-            "width": 0.363636,
-            "height": 0.142857,
-            "pattern": "flash"
-          }
-        ]
-      }
-    },
     "vehicles/sports": {
       "path": "assets/vehicles/sports_slices.png",
       "category": "vehicle",
       "sliceW": 22,
-      "sliceH": 40,
+      "sliceH": 46,
       "sliceCount": 12,
       "lights": {
         "head": [
           {
-            "forward": 0.4875,
-            "right": 0.386364,
-            "up": 0.333333,
-            "length": 0.025,
-            "width": 0.136364,
+            "forward": 0.456522,
+            "right": 0.318182,
+            "up": 0.416667,
+            "length": 0.043478,
+            "width": 0.181818,
             "height": 0.166667
           },
           {
-            "forward": 0.4875,
-            "right": -0.386364,
-            "up": 0.333333,
-            "length": 0.025,
-            "width": 0.136364,
+            "forward": 0.456522,
+            "right": -0.318182,
+            "up": 0.416667,
+            "length": 0.043478,
+            "width": 0.181818,
             "height": 0.166667
           }
         ],
         "tail": [
           {
-            "forward": -0.4875,
-            "right": 0.386364,
-            "up": 0.333333,
-            "length": 0.025,
-            "width": 0.136364,
+            "forward": -0.478261,
+            "right": 0.295455,
+            "up": 0.5,
+            "length": 0.043478,
+            "width": 0.227273,
             "height": 0.166667
           },
           {
-            "forward": -0.4875,
-            "right": -0.386364,
-            "up": 0.333333,
-            "length": 0.025,
-            "width": 0.136364,
+            "forward": -0.478261,
+            "right": -0.295455,
+            "up": 0.5,
+            "length": 0.043478,
+            "width": 0.227273,
             "height": 0.166667
           }
         ],
         "siren": [
           {
-            "forward": 0,
+            "forward": 0.01087,
             "right": 0,
-            "up": 1,
-            "length": 0.1,
+            "up": 1.083333,
+            "length": 0.108696,
             "width": 0.363636,
             "height": 0.166667,
             "pattern": "flash"
@@ -1188,54 +1213,81 @@
       "path": "assets/vehicles/swat_slices.png",
       "category": "vehicle",
       "sliceW": 26,
-      "sliceH": 48,
-      "sliceCount": 19,
+      "sliceH": 56,
+      "sliceCount": 27,
       "lights": {
         "head": [
           {
-            "forward": 0.489583,
-            "right": 0.403846,
-            "up": 0.210526,
-            "length": 0.020833,
-            "width": 0.115385,
-            "height": 0.105263
+            "forward": 0.482143,
+            "right": 0.326923,
+            "up": 0.333333,
+            "length": 0.035714,
+            "width": 0.192308,
+            "height": 0.074074
           },
           {
-            "forward": 0.489583,
-            "right": -0.403846,
-            "up": 0.210526,
-            "length": 0.020833,
-            "width": 0.115385,
-            "height": 0.105263
+            "forward": 0.482143,
+            "right": -0.326923,
+            "up": 0.333333,
+            "length": 0.035714,
+            "width": 0.192308,
+            "height": 0.074074
           }
         ],
         "tail": [
           {
-            "forward": -0.489583,
-            "right": 0.403846,
-            "up": 0.210526,
-            "length": 0.020833,
-            "width": 0.115385,
-            "height": 0.105263
+            "forward": -0.482143,
+            "right": 0.326923,
+            "up": 0.222222,
+            "length": 0.035714,
+            "width": 0.192308,
+            "height": 0.074074
           },
           {
-            "forward": -0.489583,
-            "right": -0.403846,
-            "up": 0.210526,
-            "length": 0.020833,
-            "width": 0.115385,
-            "height": 0.105263
+            "forward": -0.482143,
+            "right": -0.326923,
+            "up": 0.222222,
+            "length": 0.035714,
+            "width": 0.192308,
+            "height": 0.074074
           }
         ],
         "siren": [
           {
-            "forward": 0.010417,
-            "right": -0.019231,
-            "up": 1,
-            "length": 0.104167,
-            "width": 0.346154,
-            "height": 0.105263,
-            "pattern": "flash"
+            "forward": -0.401786,
+            "right": 0.288462,
+            "up": 0.851852,
+            "length": 0.053571,
+            "width": 0.192308,
+            "height": 0.074074,
+            "pattern": "rotate"
+          },
+          {
+            "forward": 0.294643,
+            "right": 0.230769,
+            "up": 0.907407,
+            "length": 0.053571,
+            "width": 0.307692,
+            "height": 0.185185,
+            "pattern": "rotate"
+          },
+          {
+            "forward": 0.294643,
+            "right": -0.230769,
+            "up": 0.907407,
+            "length": 0.053571,
+            "width": 0.307692,
+            "height": 0.185185,
+            "pattern": "rotate"
+          },
+          {
+            "forward": -0.401786,
+            "right": -0.288462,
+            "up": 0.851852,
+            "length": 0.053571,
+            "width": 0.192308,
+            "height": 0.074074,
+            "pattern": "rotate"
           }
         ]
       }
@@ -1243,110 +1295,290 @@
     "vehicles/tank": {
       "path": "assets/vehicles/tank_slices.png",
       "category": "vehicle",
-      "sliceW": 28,
-      "sliceH": 52,
-      "sliceCount": 18,
+      "sliceW": 32,
+      "sliceH": 72,
+      "sliceCount": 13,
       "lights": {
         "head": [
           {
-            "forward": 0.490385,
-            "right": 0.410714,
-            "up": 0.222222,
-            "length": 0.019231,
-            "width": 0.107143,
-            "height": 0.111111
+            "forward": 0.493056,
+            "right": 0.203125,
+            "up": 0.769231,
+            "length": 0.013889,
+            "width": 0.09375,
+            "height": 0.153846
           },
           {
-            "forward": 0.490385,
-            "right": -0.410714,
-            "up": 0.222222,
-            "length": 0.019231,
-            "width": 0.107143,
-            "height": 0.111111
+            "forward": 0.493056,
+            "right": -0.203125,
+            "up": 0.769231,
+            "length": 0.013889,
+            "width": 0.09375,
+            "height": 0.153846
           }
         ],
         "tail": [
           {
-            "forward": -0.490385,
-            "right": 0.410714,
-            "up": 0.222222,
-            "length": 0.019231,
-            "width": 0.107143,
-            "height": 0.111111
+            "forward": -0.493056,
+            "right": 0.421875,
+            "up": 0.769231,
+            "length": 0.013889,
+            "width": 0.09375,
+            "height": 0.153846
           },
           {
-            "forward": -0.490385,
-            "right": -0.410714,
-            "up": 0.222222,
-            "length": 0.019231,
-            "width": 0.107143,
-            "height": 0.111111
+            "forward": -0.493056,
+            "right": -0.421875,
+            "up": 0.769231,
+            "length": 0.013889,
+            "width": 0.09375,
+            "height": 0.153846
           }
         ],
         "siren": [
           {
-            "forward": 0.009615,
-            "right": 0,
+            "forward": 0.006944,
+            "right": -0.015625,
             "up": 1,
-            "length": 0.096154,
-            "width": 0.357143,
-            "height": 0.111111,
+            "length": 0.097222,
+            "width": 0.34375,
+            "height": 0.153846,
             "pattern": "flash"
           }
         ]
+      }
+    },
+    "vehicles/tank_turret": {
+      "path": "assets/vehicles/tank_turret_slices.png",
+      "category": "vehicle_part",
+      "sliceW": 24,
+      "sliceH": 88,
+      "sliceCount": 26,
+      "display": {
+        "widthMeters": 2.4,
+        "lengthMeters": 8.8,
+        "heightMeters": 2.6
       }
     },
     "vehicles/taxi": {
       "path": "assets/vehicles/taxi_slices.png",
       "category": "vehicle",
       "sliceW": 22,
-      "sliceH": 40,
-      "sliceCount": 15,
+      "sliceH": 47,
+      "sliceCount": 17,
       "lights": {
         "head": [
           {
-            "forward": 0.4875,
-            "right": 0.386364,
-            "up": 0.266667,
-            "length": 0.025,
-            "width": 0.136364,
-            "height": 0.133333
+            "forward": 0.468085,
+            "right": 0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
           },
           {
-            "forward": 0.4875,
-            "right": -0.386364,
-            "up": 0.266667,
-            "length": 0.025,
-            "width": 0.136364,
-            "height": 0.133333
+            "forward": 0.468085,
+            "right": -0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
           }
         ],
         "tail": [
           {
-            "forward": -0.4875,
-            "right": 0.386364,
-            "up": 0.266667,
-            "length": 0.025,
-            "width": 0.136364,
-            "height": 0.133333
+            "forward": -0.468085,
+            "right": 0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
           },
           {
-            "forward": -0.4875,
-            "right": -0.386364,
-            "up": 0.266667,
-            "length": 0.025,
-            "width": 0.136364,
-            "height": 0.133333
+            "forward": -0.468085,
+            "right": -0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
           }
         ],
         "siren": [
           {
             "forward": 0,
             "right": 0,
-            "up": 1,
-            "length": 0.1,
+            "up": 1.058824,
+            "length": 0.106383,
             "width": 0.363636,
-            "height": 0.133333,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/taxi_yellow": {
+      "path": "assets/vehicles/taxi_yellow_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 22,
+      "sliceH": 47,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.468085,
+            "right": 0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.468085,
+            "right": -0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.468085,
+            "right": 0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": -0.468085,
+            "right": -0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": 0,
+            "up": 1.058824,
+            "length": 0.106383,
+            "width": 0.363636,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/taxi_green": {
+      "path": "assets/vehicles/taxi_green_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 22,
+      "sliceH": 47,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.468085,
+            "right": 0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.468085,
+            "right": -0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.468085,
+            "right": 0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": -0.468085,
+            "right": -0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": 0,
+            "up": 1.058824,
+            "length": 0.106383,
+            "width": 0.363636,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/taxi_orange": {
+      "path": "assets/vehicles/taxi_orange_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 22,
+      "sliceH": 47,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.468085,
+            "right": 0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.468085,
+            "right": -0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.468085,
+            "right": 0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": -0.468085,
+            "right": -0.318182,
+            "up": 0.411765,
+            "length": 0.06383,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": 0,
+            "up": 1.058824,
+            "length": 0.106383,
+            "width": 0.363636,
+            "height": 0.117647,
             "pattern": "flash"
           }
         ]
@@ -1467,54 +1699,54 @@
     "vehicles/truck": {
       "path": "assets/vehicles/truck_slices.png",
       "category": "vehicle",
-      "sliceW": 24,
-      "sliceH": 48,
-      "sliceCount": 18,
+      "sliceW": 30,
+      "sliceH": 160,
+      "sliceCount": 41,
       "lights": {
         "head": [
           {
-            "forward": 0.489583,
-            "right": 0.395833,
-            "up": 0.222222,
-            "length": 0.020833,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": 0.49375,
+            "right": 0.316667,
+            "up": 0.182927,
+            "length": 0.0125,
+            "width": 0.166667,
+            "height": 0.073171
           },
           {
-            "forward": 0.489583,
-            "right": -0.395833,
-            "up": 0.222222,
-            "length": 0.020833,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": 0.49375,
+            "right": -0.316667,
+            "up": 0.182927,
+            "length": 0.0125,
+            "width": 0.166667,
+            "height": 0.073171
           }
         ],
         "tail": [
           {
-            "forward": -0.489583,
-            "right": 0.395833,
-            "up": 0.222222,
-            "length": 0.020833,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": -0.496875,
+            "right": 0.316667,
+            "up": 0.231707,
+            "length": 0.00625,
+            "width": 0.1,
+            "height": 0.073171
           },
           {
-            "forward": -0.489583,
-            "right": -0.395833,
-            "up": 0.222222,
-            "length": 0.020833,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": -0.496875,
+            "right": -0.316667,
+            "up": 0.231707,
+            "length": 0.00625,
+            "width": 0.1,
+            "height": 0.073171
           }
         ],
         "siren": [
           {
-            "forward": 0.010417,
-            "right": 0,
-            "up": 1,
-            "length": 0.104167,
-            "width": 0.333333,
-            "height": 0.111111,
+            "forward": 0,
+            "right": -0.016667,
+            "up": 1.02439,
+            "length": 0.1,
+            "width": 0.366667,
+            "height": 0.04878,
             "pattern": "flash"
           }
         ]
@@ -1524,53 +1756,53 @@
       "path": "assets/vehicles/tv_van_slices.png",
       "category": "vehicle",
       "sliceW": 24,
-      "sliceH": 46,
-      "sliceCount": 18,
+      "sliceH": 56,
+      "sliceCount": 33,
       "lights": {
         "head": [
           {
-            "forward": 0.48913,
-            "right": 0.395833,
-            "up": 0.222222,
-            "length": 0.021739,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": 0.482143,
+            "right": 0.3125,
+            "up": 0.242424,
+            "length": 0.035714,
+            "width": 0.208333,
+            "height": 0.060606
           },
           {
-            "forward": 0.48913,
-            "right": -0.395833,
-            "up": 0.222222,
-            "length": 0.021739,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": 0.482143,
+            "right": -0.3125,
+            "up": 0.242424,
+            "length": 0.035714,
+            "width": 0.208333,
+            "height": 0.060606
           }
         ],
         "tail": [
           {
-            "forward": -0.48913,
-            "right": 0.395833,
-            "up": 0.222222,
-            "length": 0.021739,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": -0.464286,
+            "right": 0.333333,
+            "up": 0.272727,
+            "length": 0.035714,
+            "width": 0.166667,
+            "height": 0.060606
           },
           {
-            "forward": -0.48913,
-            "right": -0.395833,
-            "up": 0.222222,
-            "length": 0.021739,
-            "width": 0.125,
-            "height": 0.111111
+            "forward": -0.464286,
+            "right": -0.333333,
+            "up": 0.272727,
+            "length": 0.035714,
+            "width": 0.166667,
+            "height": 0.060606
           }
         ],
         "siren": [
           {
-            "forward": 0.01087,
+            "forward": 0,
             "right": 0,
-            "up": 1,
-            "length": 0.108696,
+            "up": 0.939394,
+            "length": 0.107143,
             "width": 0.333333,
-            "height": 0.111111,
+            "height": 0.060606,
             "pattern": "flash"
           }
         ]

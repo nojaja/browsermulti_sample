@@ -62,12 +62,12 @@
   {
     "assetPath": "assets/vehicles/agent_car_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "14 slices 22x42px outline-stripped"
+    "notes": "27 slices 26x56px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_agent_car.png",
@@ -87,7 +87,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "14 slices 22x42px burned"
+    "notes": "27 slices 26x56px burned"
   },
   {
     "assetPath": "assets/vehicles/ambulance_slices.png",
@@ -122,12 +122,12 @@
   {
     "assetPath": "assets/vehicles/apc_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 26x48px outline-stripped"
+    "notes": "22 slices 28x68px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_apc.png",
@@ -147,7 +147,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 26x48px burned"
+    "notes": "22 slices 28x68px burned"
   },
   {
     "assetPath": "assets/vehicles/armed_land_roamer_slices.png",
@@ -272,12 +272,12 @@
   {
     "assetPath": "assets/vehicles/firetruck_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 24x50px outline-stripped"
+    "notes": "29 slices 24x58px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_firetruck.png",
@@ -297,17 +297,17 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 24x50px burned"
+    "notes": "29 slices 24x58px burned"
   },
   {
     "assetPath": "assets/vehicles/hansya_car_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "14 slices 22x42px outline-stripped"
+    "notes": "15 slices 24x52px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_hansya_car.png",
@@ -327,7 +327,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "14 slices 22x42px burned"
+    "notes": "15 slices 24x52px burned"
   },
   {
     "assetPath": "assets/vehicles/kei_truck_slices.png",
@@ -480,44 +480,14 @@
     "notes": "19 slices 20x34px burned"
   },
   {
-    "assetPath": "assets/vehicles/sedan_slices.png",
-    "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "14 slices 22x40px outline-stripped"
-  },
-  {
-    "assetPath": "assets/ui/icon_sedan.png",
-    "category": "ui",
-    "sourceName": "Self-made (Baked from Sprite Stack)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
-  },
-  {
-    "assetPath": "assets/vehicles/sedan_burned_slices.png",
-    "category": "vehicle",
-    "sourceName": "Self-made (Procedural Burned)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "14 slices 22x40px burned"
-  },
-  {
     "assetPath": "assets/vehicles/sports_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "12 slices 22x40px outline-stripped"
+    "notes": "12 slices 22x46px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_sports.png",
@@ -537,17 +507,17 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "12 slices 22x40px burned"
+    "notes": "12 slices 22x46px burned"
   },
   {
     "assetPath": "assets/vehicles/swat_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "19 slices 26x48px outline-stripped"
+    "notes": "27 slices 26x56px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_swat.png",
@@ -567,17 +537,17 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "19 slices 26x48px burned"
+    "notes": "27 slices 26x56px burned"
   },
   {
     "assetPath": "assets/vehicles/tank_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 28x52px outline-stripped"
+    "notes": "13 slices 32x72px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_tank.png",
@@ -597,17 +567,37 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 28x52px burned"
+    "notes": "13 slices 32x72px burned"
   },
   {
-    "assetPath": "assets/vehicles/taxi_slices.png",
+    "assetPath": "assets/vehicles/tank_turret_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "15 slices 22x40px outline-stripped"
+    "notes": "26 slices 24x88px outline-stripped"
+  },
+  {
+    "assetPath": "assets/vehicles/tank_turret_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "26 slices 24x88px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/taxi_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 22x47px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_taxi.png",
@@ -627,7 +617,67 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "15 slices 22x40px burned"
+    "notes": "17 slices 22x47px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/taxi_yellow_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 22x47px outline-stripped"
+  },
+  {
+    "assetPath": "assets/vehicles/taxi_yellow_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 22x47px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/taxi_green_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 22x47px outline-stripped"
+  },
+  {
+    "assetPath": "assets/vehicles/taxi_green_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 22x47px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/taxi_orange_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 22x47px outline-stripped"
+  },
+  {
+    "assetPath": "assets/vehicles/taxi_orange_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "17 slices 22x47px burned"
   },
   {
     "assetPath": "assets/vehicles/train_slices.png",
@@ -692,12 +742,12 @@
   {
     "assetPath": "assets/vehicles/truck_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 24x48px outline-stripped"
+    "notes": "41 slices 30x160px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_truck.png",
@@ -717,17 +767,17 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 24x48px burned"
+    "notes": "41 slices 30x160px burned"
   },
   {
     "assetPath": "assets/vehicles/tv_van_slices.png",
     "category": "vehicle",
-    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 24x46px outline-stripped"
+    "notes": "33 slices 24x56px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_tv_van.png",
@@ -747,7 +797,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "18 slices 24x46px burned"
+    "notes": "33 slices 24x56px burned"
   },
   {
     "assetPath": "assets/characters/ped_casual_slices.png",
