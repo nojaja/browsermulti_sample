@@ -388,7 +388,7 @@ describe('車両物理の減衰係数と対象外の車両', () => {
     { category: 'taxi', handbraking: false, kLat: 2.2 * 2.2 },
     { category: 'compact', handbraking: false, kLat: 4.5 },
     { category: 'taxi', handbraking: true, kLat: (1 - 0.55) * 2.2 },
-    { category: 'sports', handbraking: true, kLat: 0.45 },
+    { category: 'sports', handbraking: true, kLat: (1 - 0.7) * 2.2 },
   ] as const)('$category（ハンドブレーキ $handbraking）の横速度は係数 $kLat で減衰する', ({ category, handbraking, kLat }) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const car = world.spawnVehicle(category, 50, 50, 0);

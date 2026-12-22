@@ -486,7 +486,7 @@ describe('FireAndExplosionSystem: 爆風の歩行者への影響', () => {
 describe('FireAndExplosionSystem: 爆風の車両への影響', () => {
   it('距離減衰ダメージ・質量で割った吹き飛び・攻撃者記録を適用する', () => {
     const { world, fire } = createCombatFixture();
-    const v = world.addVehicle('v', 'truck', 3, 4);
+    const v = world.addVehicle('v', 'ev_delivery_truck', 3, 4);
     fire.dispatchExplosion({
       x: 0,
       y: 0,

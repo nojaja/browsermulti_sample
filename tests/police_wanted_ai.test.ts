@@ -171,7 +171,7 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   it('一般車両は炎上段階では反応せず、爆発した瞬間に Lv.1 が点灯する', () => {
     const world = createShibuyaTestWorld(true);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('taxi', p1.x + 12, p1.y, 0);
+    const car = world.spawnVehicle('compact', p1.x + 12, p1.y, 0);
     // 炎上状態にするだけでは手配度は上がらない
     car.hp = 10;
     car.isBurning = true;
@@ -524,7 +524,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   it('2台以上で追跡時、前方車両が正面進路上で横向き急制動(ボックスイン)し、後方車両がリア側へ詰め寄る', () => {
     const world = createShibuyaTestWorld(true);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('taxi', 300, 300, 0);
+    const pCar = world.spawnVehicle('compact', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     pCar.vx = 10;
@@ -574,7 +574,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
     const baseX = 100;
     const baseY = 200;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('taxi', baseX + 12, baseY, 0);
+    const pCar = world.spawnVehicle('compact', baseX + 12, baseY, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     pCar.vx = 14;
@@ -625,7 +625,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   it('対向車線からの迎撃車はHEAD_ON_INTERCEPTORとなり、すり抜けられた場合はRECOVERYへ遷移する', () => {
     const world = createShibuyaTestWorld(true);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('taxi', 280, 300, 0);
+    const pCar = world.spawnVehicle('compact', 280, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     pCar.vx = 18;
@@ -657,7 +657,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   it('3台追跡時はFLANK_SEALERが割り当てられ、ブロック固定時にアンカー拘束(isAnchorPinning)が有効になる', () => {
     const world = createShibuyaTestWorld(true);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('taxi', 300, 300, 0);
+    const pCar = world.spawnVehicle('compact', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     pCar.vx = 8;

@@ -72,6 +72,11 @@ export class SpriteStackAssets {
         this.meta = meta;
 
         const cacheBust = `v=${Date.now()}`;
+        /**
+         * URL にキャッシュ回避用クエリを付与する
+         * @param url 対象 URL
+         * @returns クエリを付与した URL
+         */
         const withCacheBust = (url: string): string =>
           url.includes('?') ? `${url}&${cacheBust}` : `${url}?${cacheBust}`;
 

@@ -168,18 +168,38 @@ describe('DestinationMarkerVfx のテクスチャ', () => {
     ]);
   });
 
-  it('地面グロウは中心から外へ減衰する円形グラデーションで塗る', () => {
+  it.each([
+    {
+      name: '地面グロウは中心から外へ減衰する円形グラデーションで塗る',
+      index: 1,
+      ops: [
+        'clearRect(0,0,128,128)',
+        'createRadialGradient(64,64,10.24,64,64,61.44)',
+        'grad.addColorStop(0,rgba(255, 255, 255, 0.60))',
+        'grad.addColorStop(0.45,rgba(255, 255, 255, 0.25))',
+        'grad.addColorStop(0.8,rgba(255, 255, 255, 0.06))',
+        'grad.addColorStop(1,rgba(255, 255, 255, 0.0))',
+        'fillStyle=[object Object]',
+        'fillRect(0,0,128,128)',
+      ],
+    },
+    {
+      name: 'スパークルは中心が最も明るい円形グラデーションで塗る',
+      index: 3,
+      ops: [
+        'clearRect(0,0,64,64)',
+        'createRadialGradient(32,32,0,32,32,32)',
+        'grad.addColorStop(0,rgba(255, 255, 255, 1.0))',
+        'grad.addColorStop(0.3,rgba(255, 255, 255, 0.75))',
+        'grad.addColorStop(0.7,rgba(255, 255, 255, 0.18))',
+        'grad.addColorStop(1,rgba(255, 255, 255, 0.0))',
+        'fillStyle=[object Object]',
+        'fillRect(0,0,64,64)',
+      ],
+    },
+  ])('$name', ({ index, ops }) => {
     const { canvas } = build();
-    expect(canvas.opsOf(1)).toEqual([
-      'clearRect(0,0,128,128)',
-      'createRadialGradient(64,64,10.24,64,64,61.44)',
-      'grad.addColorStop(0,rgba(255, 255, 255, 0.60))',
-      'grad.addColorStop(0.45,rgba(255, 255, 255, 0.25))',
-      'grad.addColorStop(0.8,rgba(255, 255, 255, 0.06))',
-      'grad.addColorStop(1,rgba(255, 255, 255, 0.0))',
-      'fillStyle=[object Object]',
-      'fillRect(0,0,128,128)',
-    ]);
+    expect(canvas.opsOf(index)).toEqual(ops);
   });
 
   it('シェブロンは下向き V 字を外側グロウとコアの 2 回描く', () => {
@@ -199,20 +219,6 @@ describe('DestinationMarkerVfx のテクスチャ', () => {
       'lineWidth=10',
       ...vee,
       'restore()',
-    ]);
-  });
-
-  it('スパークルは中心が最も明るい円形グラデーションで塗る', () => {
-    const { canvas } = build();
-    expect(canvas.opsOf(3)).toEqual([
-      'clearRect(0,0,64,64)',
-      'createRadialGradient(32,32,0,32,32,32)',
-      'grad.addColorStop(0,rgba(255, 255, 255, 1.0))',
-      'grad.addColorStop(0.3,rgba(255, 255, 255, 0.75))',
-      'grad.addColorStop(0.7,rgba(255, 255, 255, 0.18))',
-      'grad.addColorStop(1,rgba(255, 255, 255, 0.0))',
-      'fillStyle=[object Object]',
-      'fillRect(0,0,64,64)',
     ]);
   });
 

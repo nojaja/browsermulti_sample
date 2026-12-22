@@ -173,7 +173,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
     });
     // 東向きの車線 = 道路の北側 1.45m（反対車線は中心線 y = 200 より南）
     const laneY = 200 - 1.45;
-    world.spawnVehicle('truck', 105, laneY, 0);
+    world.spawnVehicle('ev_delivery_truck', 105, laneY, 0);
     const npc = world.npcManager.spawnNpcVehicle('taxi', 90, laneY, 0);
     npc.vx = 8;
     let minX = npc.x;

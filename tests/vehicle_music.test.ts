@@ -58,8 +58,8 @@ describe('車両の周囲 BGM (<id>.json の spec.music)', () => {
     { override: { maxDistance: MUSIC.refDistance }, reason: 'maxDistance は refDistance より大きい数' },
     { override: { randomStart: 'yes' }, reason: 'randomStart は boolean' },
   ])('不正な BGM 設定は理由を報告する（$reason）', ({ override, reason }) => {
-    expect(() => parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music: { ...MUSIC, ...override } } })).toThrow(
-      new Error(`vehicles/sedan: music の設定が不正です（${reason}）`),
+    expect(() => parseVehicleSpecs({ taxi: { colorHex: '#ffffff', music: { ...MUSIC, ...override } } })).toThrow(
+      new Error(`vehicles/taxi: music の設定が不正です（${reason}）`),
     );
   });
 
@@ -67,14 +67,14 @@ describe('車両の周囲 BGM (<id>.json の spec.music)', () => {
     { scenario: 'ランダム再生を省略', music: MUSIC },
     { scenario: 'ランダム再生を有効化', music: { ...MUSIC, randomStart: true } },
   ])('有効な BGM 設定を保持する（$scenario）', ({ music }) => {
-    const specs = parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music } });
+    const specs = parseVehicleSpecs({ taxi: { colorHex: '#ffffff', music } });
     expect(specs.taxi.music).toEqual(music);
   });
 
   it('複数の項目が不正な場合はすべての理由を報告する', () => {
     expect(
-      () => parseVehicleSpecs({ sedan: { colorHex: '#ffffff', music: { ...MUSIC, volume: 2, rolloff: -1 } } }),
-    ).toThrow(new Error('vehicles/sedan: music の設定が不正です（volume は 0〜1、rolloff は 0 以上）'));
+      () => parseVehicleSpecs({ taxi: { colorHex: '#ffffff', music: { ...MUSIC, volume: 2, rolloff: -1 } } }),
+    ).toThrow(new Error('vehicles/taxi: music の設定が不正です（volume は 0〜1、rolloff は 0 以上）'));
   });
 
   it('宣伝トラックは「甘露で決まり！夢の高収入ライフ」を常に流し、ランダム再生位置 ON で曲は ogg に変換して登録してある', () => {

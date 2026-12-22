@@ -8,7 +8,7 @@
   "spec": {
     "name": "タクシー",
     "maxSpeed": 34,
-    "accel": 25,
+    "accel": 26,
     "turnRate": 2.8,
     "maxHp": 260,
     "massRatio": 1,

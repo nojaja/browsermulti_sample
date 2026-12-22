@@ -8,6 +8,14 @@ vi.mock('../src/game-app/game/systems/vehicle/VehicleObbGeometry', async (import
   return { ...actual, computeVehicleObbContact: vi.fn(actual.computeVehicleObbContact) };
 });
 
+// 期待値は車体 1.9m × 4.3m（標準セダン寸法）で検算した幾何値のため、車種データの寸法調整に
+// 左右されないよう、このファイルではフィクスチャ車両（taxi）の車幅・車長を固定する
+vi.mock('../src/game-app/game/constants', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/game-app/game/constants')>();
+  const taxi = { ...actual.VEHICLES.taxi, widthMeters: 1.9, lengthMeters: 4.3 };
+  return { ...actual, VEHICLES: { ...actual.VEHICLES, taxi } };
+});
+
 // vitest は isolate: false のため、同じワーカーで先に走った別ファイルが実モジュールの
 // VehicleBuildingCollision を読み込み済みだと上のモックが効かない。
 // モジュールキャッシュを捨ててから読み込み、必ず監視付きの OBB 接触判定に結びつける。

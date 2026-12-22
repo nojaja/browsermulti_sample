@@ -7,7 +7,7 @@
   "spec": {
     "name": "96式装輪装甲車",
     "maxSpeed": 28,
-    "accel": 19,
+    "accel": 21,
     "turnRate": 1.7,
     "maxHp": 850,
     "massRatio": 3.2,

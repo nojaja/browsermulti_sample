@@ -13,6 +13,9 @@ import {
   SnapshotInterpolator,
 } from '../src/game-app/net/PeerSync';
 
+/** taxi のスナップショット種別（10 + 車種データでの並び順。先頭車種だけは 1） */
+const TAXI_KIND = 10 + Object.keys(VEHICLES).indexOf('taxi');
+
 /**
  * 受信状態の同期に使う実エンティティを持つ軽量ワールド。
  * @returns スナップショット同期に必要なワールド状態
@@ -77,7 +80,7 @@ describe('ホスト・ゲストのスナップショット同期', () => {
     const snapshot = buildHostSnapshotEntities(world);
     expect(snapshot.map(({ numericId, kind }) => [kind, numericId])).toEqual([
       [0, 1],
-      [11, vehicleId],
+      [TAXI_KIND, vehicleId],
       [2, projectileId],
       [3, pedId],
     ]);

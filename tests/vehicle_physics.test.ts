@@ -70,7 +70,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   it('車両同士の衝突で質量比に応じた押し出しと双方への衝突ダメージが発生する', () => {
     const world = makeWorld();
     const { x, y } = { x: 200, y: 200 };
-    const truck = world.spawnVehicle('truck', x - 1.25, y, 0);
+    const truck = world.spawnVehicle('ev_delivery_truck', x - 1.25, y, 0);
     const compact = world.spawnVehicle('compact', x + 1.25, y, Math.PI);
     truck.vx = 18;
     compact.vx = -18;

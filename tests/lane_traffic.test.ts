@@ -22,7 +22,7 @@ const LANE1 = 1.625;
  * @returns 車両
  */
 function spawnCar(world: WorldState, x: number, y: number, angle: number, preferRight = false): VehicleActor {
-  const v = world.npcManager.spawnNpcVehicle('taxi', x, y, angle);
+  const v = world.npcManager.spawnNpcVehicle('compact', x, y, angle);
   if (!v.aiDriver) throw new Error('aiDriver がありません');
   v.aiDriver.preferRightLane = preferRight;
   return v;
@@ -64,7 +64,7 @@ describe('車線に沿って走る（左側通行）', () => {
 
   it('走行車線に止まっている車があれば右車線へ移って追い越し、追い越した後は左車線へ戻る', () => {
     const { world } = makeRoadGraphWorld(crossRoads(false));
-    world.spawnVehicle('taxi', C - 100, C - LANE0, 0);
+    world.spawnVehicle('compact', C - 100, C - LANE0, 0);
     const car = spawnCar(world, C - 140, C - LANE0, 0);
     let usedRightLane = false;
     runWorld(world, 10, () => {
@@ -90,11 +90,11 @@ describe('信号と停止線', () => {
     const stopY = lanePointAt(lane, lane.stopS).y;
     let maxFront = -Infinity;
     runWorld(world, 5.5, () => {
-      maxFront = Math.max(maxFront, car.y + VEHICLES.taxi.lengthMeters / 2);
+      maxFront = Math.max(maxFront, car.y + VEHICLES.compact.lengthMeters / 2);
     });
     expect(maxFront).toBeLessThanOrEqual(stopY + 0.05);
     expect(Math.hypot(car.vx, car.vy)).toBeLessThan(0.3);
-    expect(car.y + VEHICLES.taxi.lengthMeters / 2).toBeGreaterThan(stopY - 3);
+    expect(car.y + VEHICLES.compact.lengthMeters / 2).toBeGreaterThan(stopY - 3);
     // 青になったら発進して交差点を抜ける（進む方向は乱数で決まる）
     const stopped = { x: car.x, y: car.y };
     runWorld(world, 7);
@@ -118,7 +118,7 @@ describe('信号と停止線', () => {
         travelled = Math.max(travelled, Math.hypot(car.x - redAt.x, car.y - redAt.y));
         return;
       }
-      if (car.y - VEHICLES.taxi.lengthMeters / 2 < stopY + 0.5) return;
+      if (car.y - VEHICLES.compact.lengthMeters / 2 < stopY + 0.5) return;
       world.elapsedSec = tl.phaseOffsetSec + tl.cycleSec + 0.01;
       redAt = { x: car.x, y: car.y };
     });

@@ -83,9 +83,9 @@ function sedanScene(options: ConstructorParameters<typeof SpriteStackRenderer>[2
     textures: Map<string, THREE.Texture>;
   };
   assets.meta = {
-    assets: { 'vehicles/sedan': { path: 'p', category: 'vehicle', sliceW: 20, sliceH: 44, sliceCount: 15 } },
+    assets: { 'vehicles/taxi': { path: 'p', category: 'vehicle', sliceW: 20, sliceH: 44, sliceCount: 15 } },
   };
-  assets.textures.set('vehicles/sedan', new THREE.DataTexture(new Uint8Array(4), 1, 1));
+  assets.textures.set('vehicles/taxi', new THREE.DataTexture(new Uint8Array(4), 1, 1));
   assets.ready = true;
   const world = makeWorld();
   world.vehicles.clear();
@@ -328,7 +328,7 @@ describe('車両同士の衝突の破片イベント（visual_update_daytime_tok
     const world = makeWorld();
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
     expect(spot).not.toBeNull();
-    const truck = world.spawnVehicle('truck', (spot?.x ?? 0) - 1.25, spot?.y ?? 0, 0);
+    const truck = world.spawnVehicle('ev_delivery_truck', (spot?.x ?? 0) - 1.25, spot?.y ?? 0, 0);
     const compact = world.spawnVehicle('compact', (spot?.x ?? 0) + 1.25, spot?.y ?? 0, Math.PI);
     truck.vx = 18;
     compact.vx = -18;

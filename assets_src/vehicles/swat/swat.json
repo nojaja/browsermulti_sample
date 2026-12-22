@@ -1,12 +1,7 @@
 {
   "sprite": {
-    "slicer": "legacy",
-    "frame": {
-      "sliceW": 26,
-      "sliceH": 48,
-      "sliceCount": 19,
-      "zOffset": 0
-    },
+    "slicer": "cook",
+    "generateDamaged": true,
     "bakeUiIcon": true
   },
   "spec": {
@@ -22,10 +17,10 @@
     "handbrakeSlide": 0.3,
     "skidThreshold": 0.7,
     "antiStrength": 0.35,
-    "colorHex": "#334155",
-    "widthMeters": 2.4,
+    "colorHex": "#167694",
+    "widthMeters": 2.6,
     "lengthMeters": 5.6,
-    "heightMeters": 2.55,
+    "heightMeters": 2.7,
     "specialAction": "armored",
     "isLawEnforcement": true,
     "classKey": "armored",

@@ -59,7 +59,7 @@ describe('マスターデータ仕様 (master_game_spec.md)', () => {
       expect(VEHICLES[cat].maxSpeed).toBeGreaterThan(0);
     }
     // 車体と街区のスケールに合わせて見直した値 (collision_dent_shadow_and_vehicle_tuning_spec §5)
-    expect(VEHICLES.sports.maxSpeed).toBe(48);
+    expect(VEHICLES.sports.maxSpeed).toBe(50);
     expect(VEHICLES.train.maxHp).toBe(Infinity);
   });
 
