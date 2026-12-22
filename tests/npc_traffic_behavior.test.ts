@@ -147,7 +147,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     const p1 = world.addPlayer('p1', 'Alice', false);
 
     // 視界外の遠方に通常NPC車両を配置
-    const farNpc = world.npcManager.spawnNpcVehicle('taxi', p1.x + 200, p1.y + 200, 0);
+    const farNpc = world.npcManager.spawnNpcVehicle('compact', p1.x + 200, p1.y + 200, 0);
     expect(world.vehicles.has(farNpc.id)).toBe(true);
 
     // ステップを進めると遠方通常NPCはデスポーンし、プレイヤー周辺にゾーン比率でスポーンする
@@ -209,7 +209,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     p1.x = 120;
     p1.y = 120;
     // 平坦な検証用マップ上に2台を直列配置（前方の車両は停止中、追突せず検知距離内に入る位置）
-    world.spawnVehicle('taxi', 100, 100, 0);
+    world.spawnVehicle('compact', 100, 100, 0);
     const follower = world.npcManager.spawnNpcVehicle('compact', 94.8, 100, 0);
     follower.vx = 5;
 
@@ -222,7 +222,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   it('サイレン吹鳴中の車両が接近すると通常NPCは減速・退避停車する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const npc = world.npcManager.spawnNpcVehicle('taxi', 230, 220, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', 230, 220, 0);
     npc.vx = 14;
 
     const sirenCar = world.spawnVehicle('police', 220, 220, 0);
@@ -241,7 +241,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   it('車両が炎上状態 (isBurning) になるとNPCドライバーは即座に降車して徒歩避難する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const npc = world.npcManager.spawnNpcVehicle('taxi', p1.x + 10, p1.y, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', p1.x + 10, p1.y, 0);
     npc.hp = 0; // 耐久度 0 で炎上 (visual_update_daytime_tokyo_spec §8.4)
     world.step(1 / 60);
 
@@ -256,7 +256,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   it('通常NPC車両をプレイヤーが強奪 (カージャック) すると元のドライバーが車外へ降ろされ逃走または反撃する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const npc = world.npcManager.spawnNpcVehicle('taxi', p1.x + 1.5, p1.y, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', p1.x + 1.5, p1.y, 0);
     const prevDriverId = npc.driverId;
     expect(prevDriverId).not.toBeNull();
 
@@ -285,8 +285,8 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     p1.y = spot.y + 25;
     const startY = spot.y;
     // 前方と左側を停止車両で塞ぎ、右側 (y > startY) を開けておく
-    world.spawnVehicle('taxi', spot.x + 4.5, startY, 0);
-    world.spawnVehicle('taxi', spot.x + 2.0, startY - 3.0, 0);
+    world.spawnVehicle('compact', spot.x + 4.5, startY, 0);
+    world.spawnVehicle('compact', spot.x + 2.0, startY - 3.0, 0);
     const npc = world.npcManager.spawnNpcVehicle('compact', spot.x, startY, 0);
     npc.vx = 8;
 
@@ -314,7 +314,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     world.spawnVehicle('truck', startX + 4.2, startY, 0);
     world.spawnVehicle('truck', startX + 2.0, startY - 3.0, 0);
     world.spawnVehicle('truck', startX + 2.0, startY + 3.0, 0);
-    const npc = world.npcManager.spawnNpcVehicle('taxi', startX, startY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', startX, startY, 0);
     npc.aiDriver!.aggression = true; // 即座に回避行動へ入る
 
     let minX = startX;
@@ -381,7 +381,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     world.spawnVehicle('truck', roadX + 4.0, roadY, 0);
     world.spawnVehicle('truck', roadX + 2.0, roadY - 2.8, 0);
     world.spawnVehicle('truck', roadX + 2.0, roadY + 2.8, 0);
-    const npc = world.npcManager.spawnNpcVehicle('taxi', roadX, roadY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', roadX, roadY, 0);
     npc.aiDriver!.aggression = true;
 
     // バック切り返しが完了するまで進める (約1.0秒)
@@ -432,7 +432,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     world.vehicles.clear();
     world.npcManager.pedestrians.length = 0;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const npcCar = world.npcManager.spawnNpcVehicle('taxi', p1.x + 1.5, p1.y, 0, 'civilian');
+    const npcCar = world.npcManager.spawnNpcVehicle('compact', p1.x + 1.5, p1.y, 0, 'civilian');
     npcCar.aiDriver!.isAggressivePersonality = false;
 
     // プレイヤーが車を強奪
@@ -458,7 +458,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
   it('プレイヤーに車から降ろされた警察以外のNPCが銃を持っている場合、プレイヤーに発砲する', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const npcCar = world.npcManager.spawnNpcVehicle('taxi', p1.x + 1.5, p1.y, 0, 'hansya');
+    const npcCar = world.npcManager.spawnNpcVehicle('compact', p1.x + 1.5, p1.y, 0, 'hansya');
     npcCar.hansyaId = 'yakuza';
 
     // プレイヤーが車を強奪
@@ -510,7 +510,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     const { x: roadX, y: roadY } = findClearEastRoadPos(world.map);
 
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const npc = world.npcManager.spawnNpcVehicle('taxi', roadX, roadY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', roadX, roadY, 0);
     npc.aiControlMode = 'physics';
     npc.vx = 10;
     npc.z = world.getGroundElevationAt(npc.x, npc.y);
@@ -545,7 +545,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = roadX + 50;
     p1.y = roadY + 50;
-    const npc = world.npcManager.spawnNpcVehicle('taxi', roadX, roadY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('compact', roadX, roadY, 0);
     npc.aiControlMode = 'physics';
     npc.vx = 10;
 

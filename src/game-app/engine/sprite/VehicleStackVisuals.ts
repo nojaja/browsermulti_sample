@@ -47,7 +47,13 @@ import { resolveStackDisplaySize, type StackDisplaySize } from './SpriteStackMes
 import { computeVehicleGroundPoseInto, type VehicleGroundPoseWithCenter } from './VehicleGroundPose';
 
 /** 回転灯を付ける車両 */
-const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
+const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>([
+  'police',
+  'agent_car',
+  'swat',
+  'ambulance',
+  'firetruck',
+]);
 /** タクシーの見た目バリアントアセットサフィックス */
 const TAXI_VARIANT_KEYS = ['taxi_yellow', 'taxi_green', 'taxi_orange'] as const;
 
@@ -242,9 +248,9 @@ export class VehicleStackVisuals {
    */
   private upgradeVehicleToSpriteStack(g: THREE.Group, category: VehicleCategory, variantIndex = 0): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
-    const key = resolveVehicleAssetKey(category, variantIndex);
-    const tex = this.assets.getTexture(key) ?? this.assets.getTexture(`vehicles/${category}`);
-    const meta = this.assets.getMeta(key) ?? this.assets.getMeta(`vehicles/${category}`);
+    const key = this.resolveLoadedVehicleAssetKey(category, variantIndex);
+    const tex = this.assets.getTexture(key);
+    const meta = this.assets.getMeta(key);
     if (!tex || !meta) return;
 
     // 全アセット共通の 1px = STACK_METERS_PER_PX の正方ピクセルで描き、1 スライス = 1px 持ち上げる (SpriteCook 方式)
@@ -266,6 +272,20 @@ export class VehicleStackVisuals {
   }
 
   /**
+   * 読み込み済みの車両アセットキーを決める。
+   * バリアントのテクスチャ・メタが揃っていなければ車種の基本アセット（`vehicles/<category>`）を使い、
+   * テクスチャ・メタ・ジオメトリ・損傷差分がすべて同じアセットを参照するようにする。
+   * @param category 車両カテゴリ
+   * @param variantIndex 見た目バリアント番号（taxi の 0〜2）
+   * @returns 使用するアセットキー
+   */
+  private resolveLoadedVehicleAssetKey(category: VehicleCategory, variantIndex: number): string {
+    const key = resolveVehicleAssetKey(category, variantIndex);
+    if (this.assets.getTexture(key) && this.assets.getMeta(key)) return key;
+    return `vehicles/${category}`;
+  }
+
+  /**
    * 車両スペックに分離砲塔定義がある場合、砲塔ピボットグループとスプライトスタックメッシュを生成して装着する。
    * @param g 車両メッシュグループ
    * @param category 車両カテゴリ
@@ -282,11 +302,8 @@ export class VehicleStackVisuals {
     if (!tGeo) return;
 
     const pivot = new THREE.Group();
-    pivot.position.set(
-      turretSpec.pivotFromHullCenter.forward,
-      turretSpec.turretBaseUp,
-      turretSpec.pivotFromHullCenter.right,
-    );
+    const pivotY = turretSpec.turretZOffsetIncludedInFrame ? 0 : turretSpec.turretBaseUp;
+    pivot.position.set(turretSpec.pivotFromHullCenter.forward, pivotY, turretSpec.pivotFromHullCenter.right);
 
     const turretHolder = new THREE.Group();
     turretHolder.position.set(

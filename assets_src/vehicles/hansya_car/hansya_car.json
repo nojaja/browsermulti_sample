@@ -7,7 +7,7 @@
   "spec": {
     "name": "黒塗り高級セダン",
     "maxSpeed": 40,
-    "accel": 29,
+    "accel": 30,
     "turnRate": 2.6,
     "maxHp": 310,
     "massRatio": 1.3,

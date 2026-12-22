@@ -21,7 +21,7 @@ import { computeVehicleContactAoTransform, RENDER_LAYERS } from '../src/shared/L
 
 const sun = { ...getLiveSun() };
 const base = 'characters/player_rose';
-const sedan = 'vehicles/sedan';
+const sedan = 'vehicles/taxi';
 
 /**
  * 実際のメッシュ生成と入出力を、平坦な少数アクターのワールドで検証する。

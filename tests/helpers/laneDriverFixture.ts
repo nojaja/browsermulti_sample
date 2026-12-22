@@ -113,7 +113,7 @@ export function straightLane(
 }
 
 /**
- * 指定座標に止まった全長 5m の NPC 車両（tv_van）を置き、車線を走り始める状態にする
+ * 指定座標に止まった全長 5m の NPC 車両（luxury_minivan）を置き、車線を走り始める状態にする
  * （半長 2.5m は 2 進数で正確に表せるため、車間の境界値を丸めなしで作れる）
  * @param world ワールド
  * @param x X 座標
@@ -122,7 +122,7 @@ export function straightLane(
  * @returns 車両
  */
 export function vanAt(world: WorldState, x: number, y: number, laneId: string | null = null): VehicleActor {
-  const v = world.npcManager.spawnNpcVehicle('tv_van', x, y, 0);
+  const v = world.npcManager.spawnNpcVehicle('luxury_minivan', x, y, 0);
   v.x = x;
   v.y = y;
   v.vx = 0;

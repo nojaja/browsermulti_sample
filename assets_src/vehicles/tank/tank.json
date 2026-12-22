@@ -9,7 +9,7 @@
   "spec": {
     "name": "10式戦車",
     "maxSpeed": 24,
-    "accel": 16,
+    "accel": 18,
     "turnRate": 1.6,
     "maxHp": 1500,
     "massRatio": 6,
@@ -35,7 +35,8 @@
       "pivotFromHullCenter": { "right": 0, "forward": -0.4 },
       "turretImageCenterFromPivot": { "right": 0, "forward": 1.8 },
       "muzzleFromPivot": { "right": 0, "forward": 6.2, "up": 1.75 },
-      "turretBaseUp": 1.2
+      "turretBaseUp": 1.2,
+      "turretZOffsetIncludedInFrame": true
     }
   },
   "credit": {

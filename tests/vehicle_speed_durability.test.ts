@@ -47,14 +47,14 @@ describe('車両の最高速・耐久度 (collision_dent_shadow_and_vehicle_tuni
   });
 
   it('主要車種の最高速と耐久値を見直した値にする', () => {
-    expect(VEHICLES.sports.maxSpeed).toBe(48);
+    expect(VEHICLES.sports.maxSpeed).toBe(50);
     expect(VEHICLES.police.maxSpeed).toBe(42);
-    expect(VEHICLES.taxi.maxSpeed).toBe(36);
+    expect(VEHICLES.taxi.maxSpeed).toBe(34);
     expect(VEHICLES.bus.maxSpeed).toBe(27);
-    expect(VEHICLES.tank.maxSpeed).toBe(22);
+    expect(VEHICLES.tank.maxSpeed).toBe(24);
     expect(VEHICLES.taxi.maxHp).toBe(260);
-    expect(VEHICLES.sports.maxHp).toBe(200);
-    expect(VEHICLES.tank.maxHp).toBe(2000);
+    expect(VEHICLES.sports.maxHp).toBe(230);
+    expect(VEHICLES.tank.maxHp).toBe(1500);
     expect(VEHICLES.train.maxHp).toBe(Infinity);
   });
 

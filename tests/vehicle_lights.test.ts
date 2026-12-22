@@ -249,11 +249,11 @@ describe('4面図 + 灯火マスクから灯火の範囲 (中心と大きさ。�
 describe('生成した atlas メタの灯火位置', () => {
   const assets = JSON.parse(
     fs.readFileSync(path.join(process.cwd(), 'public', 'assets', 'assets_atlas_meta.json'), 'utf8'),
-  ).assets as Record<string, { lights?: VehicleLights }>;
+  ).assets as Record<string, { category?: string; lights?: VehicleLights }>;
 
-  it('全車両に前照灯・尾灯・回転灯の位置がある', () => {
+  it('全車両に前照灯・尾灯・回転灯の位置がある（砲塔などの車両パーツは灯火を持たない）', () => {
     for (const [key, entry] of Object.entries(assets)) {
-      if (!key.startsWith('vehicles/')) continue;
+      if (!key.startsWith('vehicles/') || entry.category === 'vehicle_part') continue;
       expect(entry.lights?.head.length, key).toBeGreaterThan(0);
       expect(entry.lights?.tail.length, key).toBeGreaterThan(0);
       expect(entry.lights?.siren.length, key).toBeGreaterThan(0);

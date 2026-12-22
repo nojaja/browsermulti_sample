@@ -60,6 +60,8 @@ export interface VehicleTurretSpec {
   muzzleFromPivot: { right: number; forward: number; up: number };
   /** 砲塔ベース高さ [m] */
   turretBaseUp: number;
+  /** 砲塔スプライトの frame.zOffset にベース高さが既に含まれているか */
+  turretZOffsetIncludedInFrame?: boolean;
 }
 
 export interface VehicleSpec {

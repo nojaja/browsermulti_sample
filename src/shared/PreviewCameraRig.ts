@@ -34,7 +34,7 @@ export const PREVIEW_CAMERA_POSE_OPTIONS: ReadonlyArray<{ value: PreviewCameraPo
 ];
 
 /** 全車種の最高速度の最大値 [m/s]（vmax の既定速度） */
-export const PREVIEW_VEHICLE_TOP_SPEED = 48;
+export const PREVIEW_VEHICLE_TOP_SPEED = 50;
 
 /**
  * 追跡カメラの状態の解析（不正値・未指定は徒歩）

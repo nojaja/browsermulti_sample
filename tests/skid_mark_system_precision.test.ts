@@ -510,7 +510,7 @@ describe('SkidMarkSystem の数値仕様', () => {
         [{ vx: 5, throttleActive: true }, 0.75], // 普通車（skidThreshold 0.5）
         [{ vx: 6, throttleActive: true }, drift(4)],
         [{ vx: 5.9999, throttleActive: true }, 0.75],
-        [{ vx: 5, throttleActive: true, category: 'truck' }, 0.75], // 0.65
+        [{ vx: 5, throttleActive: true, category: 'ev_delivery_truck' }, 0.75], // 0.65
         [{ vx: 5, throttleActive: true, category: 'swat' }, drift(4)], // 0.7
         [{ vx: 5, throttleActive: true, handbraking: true }, 0.8],
       ];

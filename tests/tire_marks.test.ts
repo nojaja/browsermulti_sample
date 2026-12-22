@@ -183,16 +183,18 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
       actions: InputAction.JUMP_HANDBRAKE,
     });
 
+    // ドリフト中（減速して滑りが止まる前を含む）に出たタイヤ痕の最も濃い不透明度
+    let maxAlpha = 0;
     for (let i = 0; i < 20; i++) {
       world.step(1 / 60);
       renderer.sync(world, 1 / 60, 'p1');
+      const states = renderer.skidMarks.getVehicleWheelStates(car.id) ?? [];
+      maxAlpha = Math.max(maxAlpha, ...states.map((w) => w.lastAlpha));
     }
 
     expect(renderer.skidMarks.getTotalSegmentsPushed()).toBeGreaterThanOrEqual(6);
     expect(renderer.skidMarks.mesh.renderOrder).toBe(RENDER_LAYERS.DECAL.renderOrder);
     // 舗装道路上の通常タイヤ痕は十分な濃さ (alpha >= 0.55) で出力されていること
-    const states = renderer.skidMarks.getVehicleWheelStates(car.id);
-    const maxAlpha = Math.max(...(states ?? []).map((w) => w.lastAlpha));
     expect(maxAlpha).toBeGreaterThanOrEqual(0.55);
     // 公園タイル上の泥汚れテスト用参照チェック
     expect(TileType.PARK).toBeDefined();

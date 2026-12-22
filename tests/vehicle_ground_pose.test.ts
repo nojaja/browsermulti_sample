@@ -62,6 +62,20 @@ describe('車両は坂道で地面の傾きに合わせて描く（車体の四�
     expect(pose).toEqual({ y: 5, pitch: 0, roll: 0 });
   });
 
+  it('頂上から飛び出した直後でも、車体の後ろ側を残った頂上の地面に埋めない', () => {
+    /**
+     * x=0 を頂上とする山型の地面の高さ
+     * @param x - X 座標
+     * @returns 地面の高さ
+     */
+    const crest = (x: number) => 1 - 0.5 * Math.abs(x);
+    // 中心 (x=1) の地面 0.5 から 0.2m 浮いている（ジャンプ中）が、後ろ半分 (x=0) の地面は 1.0
+    const pose = computeVehicleGroundPose((x) => crest(x), 1, 0, 0, size, 0.7);
+    expect(pose.pitch).toBe(0);
+    expect(pose.roll).toBe(0);
+    expect(pose.y).toBeCloseTo(1, 9);
+  });
+
   it('レンダラー: 渋谷の坂道で車体の底面の四隅が地面に埋まらない', () => {
     const world = new WorldState({
       mode: 'points',

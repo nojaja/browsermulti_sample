@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { VEHICLES } from '../src/game-app/game/constants';
 import { PedestrianSpatialDodge } from '../src/game-app/game/npc/pedestrian/PedestrianSpatialDodge';
 import type { INpcVehicleManager, IWorldState, NpcPedestrian, VehicleActor } from '../src/game-app/game/WorldTypes';
 
@@ -38,10 +39,12 @@ interface SetupOptions {
   blocked?: BlockedFn;
 }
 
-/** sedan の全長の半分（4.3m / 2） */
-const SEDAN_HALF_L = 2.15;
-/** sedan の全幅の半分（1.9m / 2） */
-const SEDAN_HALF_W = 0.95;
+/** フェイク車両（taxi）の全長の半分 [m] */
+const CAR_HALF_L = VEHICLES.taxi.lengthMeters / 2;
+/** フェイク車両（taxi）の全幅の半分 [m] */
+const CAR_HALF_W = VEHICLES.taxi.widthMeters / 2;
+/** 車両の基準座標（接触テストの車両中心 X / Y） */
+const CAR_AT = 30;
 /** テスト用歩行NPCの半径（アクター回避の壁判定に使われる） */
 const PED_RADIUS = 0.3;
 /** 建物回避の前方確認で使われる半径 */
@@ -99,22 +102,22 @@ function blockActorSouthSide(_x: number, y: number, r: number): boolean {
 }
 
 /**
- * y が閾値を超える地点だけが塞がる判定。
+ * 側面（+y）の押し出し位置は通れ、その先のノックバック位置だけが塞がる判定。
  * @param _x X座標
  * @param y Y座標
  * @returns 塞がっていれば true
  */
-function blockNorthOf31(_x: number, y: number): boolean {
-  return y > 31.5;
+function blockBeyondSidePush(_x: number, y: number): boolean {
+  return y > CAR_AT + CAR_HALF_W + 0.55;
 }
 
 /**
- * x が閾値未満の地点だけが塞がる判定。
+ * 前面（+x）の押し出し位置は塞がり、その先のノックバック位置は通れる判定。
  * @param x X座標
  * @returns 塞がっていれば true
  */
-function blockWestOf32(x: number): boolean {
-  return x < 32.8;
+function blockFrontPush(x: number): boolean {
+  return x < CAR_AT + CAR_HALF_L + 0.65;
 }
 
 /**
@@ -164,7 +167,7 @@ function makePed(over: Partial<NpcPedestrian> = {}): NpcPedestrian {
 }
 
 /**
- * 車両のフェイクを作る（既定は sedan・静止・東向き）。
+ * 車両のフェイクを作る（既定は taxi・静止・東向き）。
  * @param over 上書きするフィールド
  * @returns 車両
  */
@@ -275,9 +278,9 @@ describe('PedestrianSpatialDodge: 車両空間グリッド', () => {
     dodge.rebuildVehicleSpatialGrid();
     expect(dodge.vehicleTopFn(100, 100)).toBeCloseTo(2.2);
     // 既定半径 0.4m: 車体表面から 0.3m は接触、0.5m は非接触
-    expect(dodge.vehicleTopFn(100 + SEDAN_HALF_L + 0.3, 100)).toBeCloseTo(2.2);
-    expect(dodge.vehicleTopFn(100 + SEDAN_HALF_L + 0.5, 100)).toBeNull();
-    expect(dodge.vehicleTopFn(100 + SEDAN_HALF_L + 0.5, 100, 0.6)).toBeCloseTo(2.2);
+    expect(dodge.vehicleTopFn(100 + CAR_HALF_L + 0.3, 100)).toBeCloseTo(2.2);
+    expect(dodge.vehicleTopFn(100 + CAR_HALF_L + 0.5, 100)).toBeNull();
+    expect(dodge.vehicleTopFn(100 + CAR_HALF_L + 0.5, 100, 0.6)).toBeCloseTo(2.2);
     expect(dodge.vehicleTopFn(150, 150)).toBeNull();
   });
 });
@@ -292,7 +295,7 @@ describe('PedestrianSpatialDodge: 車両と歩行者の接触', () => {
   function frontHit(over: Partial<NpcPedestrian> = {}, vx = 10) {
     const car = makeVehicle({ x: 30, y: 30, vx });
     // 車体前面から 0.25m（半径 0.4 で 0.15m めり込み）
-    const ped = makePed({ x: 30 + SEDAN_HALF_L + 0.25, y: 30, ...over });
+    const ped = makePed({ x: 30 + CAR_HALF_L + 0.25, y: 30, ...over });
     const env = setup({ peds: [ped], vehicles: [car] });
     return { ...env, car, ped };
   }
@@ -300,15 +303,15 @@ describe('PedestrianSpatialDodge: 車両と歩行者の接触', () => {
   it('走行車両に轢かれると押し出し・ノックバック・ダメージ・記録が行われる', () => {
     const { dodge, ped, car, damage, world, calls, tryDispatchAmbulance } = frontHit();
     dodge.checkVehiclePedestrianCollisions();
-    expect(ped.x).toBeCloseTo(30 + SEDAN_HALF_L + 0.4 + 0.5);
+    expect(ped.x).toBeCloseTo(30 + CAR_HALF_L + 0.4 + 0.5);
     expect(ped.y).toBeCloseTo(30);
     expect(ped.vehicleRamCooldown).toBeCloseTo(0.45);
     expect(car.tireCoat).toBe(2);
     expect(damage).toHaveBeenCalledWith(ped, 48.75, 'driver');
     expect(world.recentVehicleRunOvers).toEqual([{ x: ped.x, y: ped.y, speed: 10 }]);
     expect(calls.map((c) => [c.x, c.y, c.radius])).toEqual([
-      [expect.closeTo(32.55), expect.closeTo(30), 0.4],
-      [expect.closeTo(33.05), expect.closeTo(30), 0.4],
+      [expect.closeTo(30 + CAR_HALF_L + 0.4), expect.closeTo(30), 0.4],
+      [expect.closeTo(30 + CAR_HALF_L + 0.4 + 0.5), expect.closeTo(30), 0.4],
     ]);
     expect(tryDispatchAmbulance).not.toHaveBeenCalled();
   });
@@ -321,32 +324,36 @@ describe('PedestrianSpatialDodge: 車両と歩行者の接触', () => {
 
   it('側面（+y）で接触すると +y 方向へ押し出す', () => {
     const car = makeVehicle({ x: 30, y: 30, vy: 10 });
-    const ped = makePed({ x: 30, y: 30 + SEDAN_HALF_W + 0.25 });
+    const ped = makePed({ x: 30, y: 30 + CAR_HALF_W + 0.25 });
     const { dodge } = setup({ peds: [ped], vehicles: [car] });
     dodge.checkVehiclePedestrianCollisions();
     expect(ped.x).toBeCloseTo(30);
-    expect(ped.y).toBeCloseTo(30 + SEDAN_HALF_W + 0.4 + 0.5);
+    expect(ped.y).toBeCloseTo(30 + CAR_HALF_W + 0.4 + 0.5);
   });
 
   it('ノックバック先が塞がっていれば押し出し位置に留まる', () => {
     const car = makeVehicle({ x: 30, y: 30, vy: 10 });
-    const ped = makePed({ x: 30, y: 30 + SEDAN_HALF_W + 0.25 });
-    const { dodge } = setup({ peds: [ped], vehicles: [car], blocked: blockNorthOf31 });
+    const ped = makePed({ x: 30, y: 30 + CAR_HALF_W + 0.25 });
+    const { dodge } = setup({ peds: [ped], vehicles: [car], blocked: blockBeyondSidePush });
     dodge.checkVehiclePedestrianCollisions();
-    expect(ped.y).toBeCloseTo(30 + SEDAN_HALF_W + 0.4);
+    expect(ped.y).toBeCloseTo(30 + CAR_HALF_W + 0.4);
   });
 
   it('押し出し先が塞がっていれば押し出さない（ノックバックは行う）', () => {
-    const ped = makePed({ x: 30 + SEDAN_HALF_L + 0.25, y: 30 });
-    const { dodge } = setup({ peds: [ped], vehicles: [makeVehicle({ x: 30, y: 30, vx: 10 })], blocked: blockWestOf32 });
+    const ped = makePed({ x: 30 + CAR_HALF_L + 0.25, y: 30 });
+    const { dodge } = setup({
+      peds: [ped],
+      vehicles: [makeVehicle({ x: 30, y: 30, vx: 10 })],
+      blocked: blockFrontPush,
+    });
     dodge.checkVehiclePedestrianCollisions();
-    expect(ped.x).toBeCloseTo(30 + SEDAN_HALF_L + 0.25 + 0.5);
+    expect(ped.x).toBeCloseTo(30 + CAR_HALF_L + 0.25 + 0.5);
   });
 
   it('クールダウン中は押し出すだけでダメージを与えない', () => {
     const { dodge, ped, damage, car } = frontHit({ vehicleRamCooldown: 0.2 });
     dodge.checkVehiclePedestrianCollisions();
-    expect(ped.x).toBeCloseTo(30 + SEDAN_HALF_L + 0.4);
+    expect(ped.x).toBeCloseTo(30 + CAR_HALF_L + 0.4);
     expect(ped.vehicleRamCooldown).toBeCloseTo(0.2);
     expect(damage).not.toHaveBeenCalled();
     expect(car.tireCoat).toBe(0);
@@ -355,15 +362,15 @@ describe('PedestrianSpatialDodge: 車両と歩行者の接触', () => {
   it('停車中の車両に触れても押し出すだけでダメージもクールダウンも発生しない', () => {
     const { dodge, ped, damage } = frontHit({}, 0);
     dodge.checkVehiclePedestrianCollisions();
-    expect(ped.x).toBeCloseTo(30 + SEDAN_HALF_L + 0.4);
+    expect(ped.x).toBeCloseTo(30 + CAR_HALF_L + 0.4);
     expect(ped.vehicleRamCooldown).toBe(0);
     expect(damage).not.toHaveBeenCalled();
   });
 
   it('接触していない走行車両はダメージを与えない', () => {
-    const { dodge, ped, damage } = frontHit({ x: 30 + SEDAN_HALF_L + 0.6 });
+    const { dodge, ped, damage } = frontHit({ x: 30 + CAR_HALF_L + 0.6 });
     dodge.checkVehiclePedestrianCollisions();
-    expect(ped.x).toBeCloseTo(30 + SEDAN_HALF_L + 0.6);
+    expect(ped.x).toBeCloseTo(30 + CAR_HALF_L + 0.6);
     expect(damage).not.toHaveBeenCalled();
   });
 
@@ -485,32 +492,32 @@ describe('PedestrianSpatialDodge: 車両の回避', () => {
   }
 
   it('前方の車両は表面距離 0.3m 超なら 0.52π、以下なら 0.62π だけ車両方向から逸らす', () => {
-    expect(steerVehicle(makeVehicle({ x: 20 + SEDAN_HALF_L + 0.35, y: 20 }))).toBeCloseTo(-0.52 * Math.PI);
-    expect(steerVehicle(makeVehicle({ x: 20 + SEDAN_HALF_L + 0.25, y: 20 }))).toBeCloseTo(-0.62 * Math.PI);
+    expect(steerVehicle(makeVehicle({ x: 20 + CAR_HALF_L + 0.35, y: 20 }))).toBeCloseTo(-0.52 * Math.PI);
+    expect(steerVehicle(makeVehicle({ x: 20 + CAR_HALF_L + 0.25, y: 20 }))).toBeCloseTo(-0.62 * Math.PI);
   });
 
   it('目標方向に近い側（右）を選ぶ', () => {
-    expect(steerVehicle(makeVehicle({ x: 20 + SEDAN_HALF_L + 0.35, y: 20 }), 0.1)).toBeCloseTo(0.52 * Math.PI);
+    expect(steerVehicle(makeVehicle({ x: 20 + CAR_HALF_L + 0.35, y: 20 }), 0.1)).toBeCloseTo(0.52 * Math.PI);
   });
 
   it('1.4m 先の先読み点が車体に掛かれば回避する（y 方向）', () => {
     // 車体の手前側面は歩行者から 1.3m（先読み点 1.4m は車体内）
-    const car = makeVehicle({ x: 20, y: 20 + SEDAN_HALF_W + 1.3 });
+    const car = makeVehicle({ x: 20, y: 20 + CAR_HALF_W + 1.3 });
     expect(steerVehicle(car, Math.PI / 2)).toBeCloseTo(Math.PI / 2 - 0.52 * Math.PI);
   });
 
   it('1.4m 先の先読み点が車体に掛かれば回避する（x 方向）', () => {
-    const car = makeVehicle({ x: 20 + SEDAN_HALF_W + 1.3, y: 20, angle: Math.PI / 2 });
+    const car = makeVehicle({ x: 20 + CAR_HALF_W + 1.3, y: 20, angle: Math.PI / 2 });
     expect(steerVehicle(car)).toBeCloseTo(-0.52 * Math.PI);
   });
 
   it('背後の車体に 0.25m 以内で接していれば回避する', () => {
-    const car = makeVehicle({ x: 20 - SEDAN_HALF_L - 0.2, y: 20 });
+    const car = makeVehicle({ x: 20 - CAR_HALF_L - 0.2, y: 20 });
     expect(steerVehicle(car)).toBeCloseTo(0.38 * Math.PI);
   });
 
   it('背後の車体から離れていれば回避しない', () => {
-    expect(steerVehicle(makeVehicle({ x: 20 - SEDAN_HALF_L - 0.5, y: 20 }))).toBe(0);
+    expect(steerVehicle(makeVehicle({ x: 20 - CAR_HALF_L - 0.5, y: 20 }))).toBe(0);
   });
 
   it('車両中心が 3.2m 以上離れていれば対象外', () => {
@@ -520,7 +527,7 @@ describe('PedestrianSpatialDodge: 車両の回避', () => {
   });
 
   it('目標距離より遠い車両中心は対象外', () => {
-    expect(steerVehicle(makeVehicle({ x: 20 + SEDAN_HALF_L + 0.35, y: 20 }), 0, 1.0)).toBe(0);
+    expect(steerVehicle(makeVehicle({ x: 20 + CAR_HALF_L + 0.35, y: 20 }), 0, 1.0)).toBe(0);
   });
 
   it('除外車両・列車は回避しない', () => {
@@ -529,7 +536,7 @@ describe('PedestrianSpatialDodge: 車両の回避', () => {
   });
 
   it('複数の遮蔽車両のうち中心が近い方を基準に回避する', () => {
-    const near = makeVehicle({ id: 'near', x: 20, y: 20 + SEDAN_HALF_W + 0.1 });
+    const near = makeVehicle({ id: 'near', x: 20, y: 20 + CAR_HALF_W + 0.1 });
     const front = makeVehicle({ id: 'front', x: 22.6, y: 20 });
     const ped = makePed({ x: 20, y: 20 });
     const { dodge } = setup({ vehicles: [front, near] });
@@ -774,7 +781,7 @@ describe('PedestrianSpatialDodge: 車両への接近と強制降車', () => {
     expect(dodge.approachVehicleToEnter(byDoor, car, 0.5)).toBe(true);
     expect(byDoor.angle).toBeCloseTo(-Math.PI / 2);
     // 車体前方 0.5m（ドアからは遠い）
-    const byBody = makePed({ x: 50 + SEDAN_HALF_L + 0.5, y: 50 });
+    const byBody = makePed({ x: 50 + CAR_HALF_L + 0.5, y: 50 });
     expect(dodge.approachVehicleToEnter(byBody, car, 0.5)).toBe(true);
     expect(world.moveActorOnFoot).not.toHaveBeenCalled();
   });
