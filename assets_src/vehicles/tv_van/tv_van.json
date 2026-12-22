@@ -7,7 +7,7 @@
   "spec": {
     "name": "TV中継車",
     "maxSpeed": 28,
-    "accel": 20,
+    "accel": 21,
     "turnRate": 1.9,
     "maxHp": 420,
     "massRatio": 2.55,

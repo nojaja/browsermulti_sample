@@ -21,6 +21,7 @@
     "assets/**",
     "assets_src/**",
     "scripts/**",
+    "temp/**",
     "eslint.config.js",
     ".dependency-cruiser.js",
     "vite.config.ts",

@@ -80,7 +80,7 @@ describe('車両ミッション: 対象車両とモード', () => {
     expect(resolveMissionModeForVehicle('taxi')).toBe('taxi');
     expect(resolveMissionModeForVehicle('bus')).toBe('bus');
     expect(resolveMissionModeForVehicle('adtruck')).toBe('adtruck');
-    expect(resolveMissionModeForVehicle('taxi')).toBe('delivery');
+    expect(resolveMissionModeForVehicle('compact')).toBe('delivery');
   });
 
   it('未定義カテゴリ・法執行車両・線路走行車両は対象外になる', () => {
@@ -105,17 +105,16 @@ describe('車両ミッション: 車両スペックの対象判定', () => {
 describe('車両ミッション: 報酬計算', () => {
   it.each<[VehicleCategory, number]>([
     ['compact', 620],
-    ['sports', 930],
+    ['sports', 960],
     ['ae86', 850],
     ['taxi', 850],
     ['bus', 1100],
-    ['truck', 930],
+    ['truck', 1200],
     ['adtruck', 740],
     ['postvan', 820],
-    ['taxi', 720],
     ['kei_truck', 620],
-    ['hansya_car', 920],
-    ['tv_van', 720],
+    ['hansya_car', 930],
+    ['tv_van', 750],
   ])('%s の 200m・無傷の報酬は %d', (category, expected) => {
     expect(computeVehicleMissionReward({ category, vehicleHpRatio: 1, distanceMeters: 200 })).toBe(expected);
   });

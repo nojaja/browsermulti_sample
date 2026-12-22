@@ -82,9 +82,9 @@ describe('SpriteStackRenderer は車両の損傷から凹みを描く', () => {
       textures: Map<string, THREE.Texture>;
     };
     assets.meta = {
-      assets: { 'vehicles/sedan': { path: 'p', category: 'vehicle', sliceW: 20, sliceH: 44, sliceCount: 15 } },
+      assets: { 'vehicles/taxi': { path: 'p', category: 'vehicle', sliceW: 20, sliceH: 44, sliceCount: 15 } },
     };
-    assets.textures.set('vehicles/sedan', new THREE.DataTexture(new Uint8Array(4), 1, 1));
+    assets.textures.set('vehicles/taxi', new THREE.DataTexture(new Uint8Array(4), 1, 1));
     assets.ready = true;
     const world = new WorldState({
       mode: 'points',

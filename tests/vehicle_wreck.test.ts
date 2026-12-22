@@ -153,8 +153,8 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
     };
     assetsAny.meta = {
       assets: {
-        'vehicles/sedan': {
-          path: 'assets/vehicles/sedan_slices.png',
+        'vehicles/taxi': {
+          path: 'assets/vehicles/taxi_slices.png',
           category: 'vehicle',
           sliceW: 22,
           sliceH: 40,
@@ -162,8 +162,8 @@ describe('車両爆発・黒焦げ残骸 (Wreck) 仕様', () => {
         },
       },
     };
-    assetsAny.textures.set('vehicles/sedan', normalTex);
-    assetsAny.textures.set('vehicles/sedan_burned', burnedTex);
+    assetsAny.textures.set('vehicles/taxi', normalTex);
+    assetsAny.textures.set('vehicles/taxi_burned', burnedTex);
     assetsAny.ready = true;
 
     const world = makeWorld();

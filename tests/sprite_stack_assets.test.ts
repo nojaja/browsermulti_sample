@@ -8,6 +8,12 @@ import {
 
 const BASE = 'characters/player_sky';
 const INVALID_JSON = 'invalid-json';
+/** テスト中に固定する現在時刻 [ms]（画像 URL のキャッシュ回避クエリ値になる） */
+const FIXED_NOW = 1_700_000_000_000;
+/** 画像 URL に付くキャッシュ回避クエリ */
+const CACHE_BUST = `?v=${FIXED_NOW}`;
+/** アトラスメタ取得時の fetch 引数（ブラウザキャッシュを使わず再検証する） */
+const META_FETCH_ARGS = ['./assets/assets_atlas_meta.json', { cache: 'no-cache' }] as const;
 const atlas: SpriteStackAtlasMeta = {
   palette: 'test',
   projection: 'orthographic',
@@ -40,6 +46,7 @@ const atlas: SpriteStackAtlasMeta = {
  * @returns 保留中の画像リクエストとメタデータの取得モック
  */
 function installAtlas(metadata = atlas) {
+  vi.setSystemTime(FIXED_NOW);
   const requests: AtlasImage[] = [];
   /** 手動で完了・失敗を通知できる画像 */
   class AtlasImage {
@@ -87,20 +94,22 @@ describe('スプライトアトラスの読み込み', () => {
     expect(assets.loadAll()).toBe(loading);
     await vi.advanceTimersByTimeAsync(0);
     expect(requests).toHaveLength(6);
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('./assets/assets_atlas_meta.json');
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(...META_FETCH_ARGS);
     expect(assets.ready).toBe(false);
     expect(assets.getMeta(BASE)).toEqual(atlas.assets[BASE]);
     expect(assets.getTexture(BASE)).toBeUndefined();
-    expect(requests.map((image) => image.url)).toEqual(Object.values(atlas.assets).map((entry) => `./${entry.path}`));
+    expect(requests.map((image) => image.url)).toEqual(
+      Object.values(atlas.assets).map((entry) => `./${entry.path}${CACHE_BUST}`),
+    );
 
     requests[0].onload?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(requests).toHaveLength(7);
-    expect(requests[6].url).toBe('./assets/vehicles/sedan_burned_slices.png');
+    expect(requests[6].url).toBe(`./assets/vehicles/sedan_burned_slices.png${CACHE_BUST}`);
     requests[1].onload?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(requests).toHaveLength(8);
-    expect(requests[7].url).toBe('./assets/vfx/combat_vfx_atlas.png');
+    expect(requests[7].url).toBe(`./assets/vfx/combat_vfx_atlas.png${CACHE_BUST}`);
     for (const image of requests.slice(2, 7)) image.onload?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(assets.ready).toBe(false);
@@ -188,7 +197,7 @@ describe('スプライトアトラスの読み込み', () => {
     const loaded = vi.fn();
     void assets.loadAll().then(loaded);
     await vi.advanceTimersByTimeAsync(0);
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('./assets/assets_atlas_meta.json');
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(...META_FETCH_ARGS);
     expect(loaded).toHaveBeenCalledTimes(1);
   });
 

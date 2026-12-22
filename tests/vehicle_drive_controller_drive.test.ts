@@ -87,11 +87,12 @@ describe('VehicleDriveController.driveVehicle: 操作無効の条件', () => {
 
 describe('VehicleDriveController.driveVehicle: ギアと最高速度', () => {
   it.each([
+    // taxi（maxSpeed 34m/s）のギア境界は 0.35 × 34 = 11.9m/s・0.7 × 34 = 23.8m/s
     [0, 1, 1.35],
-    [12, 1, 1.35],
-    [13, 2, 1.0],
-    [25, 2, 1.0],
-    [26, 3, 0.82],
+    [11, 1, 1.35],
+    [12, 2, 1.0],
+    [23, 2, 1.0],
+    [24, 3, 0.82],
   ])('速度 %d m/s ではギア %d・加速倍率 %d', (speed, gear, mult) => {
     const { v } = drive({ vx: speed }, driveInput(0, -1));
     expect(v.gear).toBe(gear);

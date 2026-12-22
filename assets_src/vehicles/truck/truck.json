@@ -7,7 +7,7 @@
   "spec": {
     "name": "海上コンテナトレーラー",
     "maxSpeed": 23,
-    "accel": 12,
+    "accel": 18,
     "turnRate": 1.1,
     "maxHp": 760,
     "massRatio": 4.4,

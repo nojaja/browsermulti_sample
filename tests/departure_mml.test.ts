@@ -16,18 +16,6 @@ function parseTrack(line: string) {
 }
 
 describe('parseDepartureMml 音符', () => {
-  it('音名をオクターブ×12＋半音で MIDI 番号にし、既定はオクターブ 4・4 分音符（4 ステップ）', () => {
-    expect(parseTrack('cdefgab').notes).toEqual([
-      [0, 4, 48],
-      [4, 4, 50],
-      [8, 4, 52],
-      [12, 4, 53],
-      [16, 4, 55],
-      [20, 4, 57],
-      [24, 4, 59],
-    ]);
-  });
-
   it('大文字の音名と制御文字も受け付ける', () => {
     expect(parseTrack('O5L8C').notes).toEqual([[0, 2, 60]]);
   });
@@ -35,17 +23,80 @@ describe('parseDepartureMml 音符', () => {
   it('臨時記号 + と # は半音上げ、- は半音下げ、重ねると加算する', () => {
     expect(parseTrack('c+d#e-f++g--').notes.map((n) => n[2])).toEqual([49, 51, 51, 55, 53]);
   });
+});
 
-  it('音長の数字は 16 / 音長 ステップ、付点は 1 個ごとに 1.5 倍', () => {
-    expect(parseTrack('c16c8c2c1c4.c4..c32').notes).toEqual([
-      [0, 1, 48],
-      [1, 2, 48],
-      [3, 8, 48],
-      [11, 16, 48],
-      [27, 6, 48],
-      [33, 9, 48],
-      [42, 0.5, 48],
-    ]);
+describe('parseDepartureMml 音列', () => {
+  it.each([
+    {
+      name: '音符: 音名をオクターブ×12＋半音で MIDI 番号にし、既定はオクターブ 4・4 分音符（4 ステップ）',
+      mml: 'cdefgab',
+      notes: [
+        [0, 4, 48],
+        [4, 4, 50],
+        [8, 4, 52],
+        [12, 4, 53],
+        [16, 4, 55],
+        [20, 4, 57],
+        [24, 4, 59],
+      ],
+    },
+    {
+      name: '音符: 音長の数字は 16 / 音長 ステップ、付点は 1 個ごとに 1.5 倍',
+      mml: 'c16c8c2c1c4.c4..c32',
+      notes: [
+        [0, 1, 48],
+        [1, 2, 48],
+        [3, 8, 48],
+        [11, 16, 48],
+        [27, 6, 48],
+        [33, 9, 48],
+        [42, 0.5, 48],
+      ],
+    },
+    {
+      name: '制御トークン: 休符は既定音長・数字・付点に従って進み、音を出さない',
+      mml: 'rcr8cr4.cl2rc',
+      notes: [
+        [4, 4, 48],
+        [10, 4, 48],
+        [20, 4, 48],
+        [32, 8, 48],
+      ],
+    },
+    {
+      name: '制御トークン: 解釈できない文字は読み飛ばす',
+      mml: 'c x|c',
+      notes: [
+        [0, 4, 48],
+        [4, 4, 48],
+      ],
+    },
+    {
+      name: 'タイ: & の後の同じ音高は直前の音を延長する',
+      mml: 'c4&c8d',
+      notes: [
+        [0, 6, 48],
+        [6, 4, 50],
+      ],
+    },
+    {
+      name: 'タイ: & の後でも音高が違えば新しい音になる',
+      mml: 'c&d',
+      notes: [
+        [0, 4, 48],
+        [4, 4, 50],
+      ],
+    },
+    {
+      name: 'タイ: タイは次の音符で解除され、& の無い同じ音高は延長しない',
+      mml: 'c&cc',
+      notes: [
+        [0, 8, 48],
+        [8, 4, 48],
+      ],
+    },
+  ])('$name', ({ mml, notes }) => {
+    expect(parseTrack(mml).notes).toEqual(notes);
   });
 });
 
@@ -71,46 +122,9 @@ describe('parseDepartureMml 制御トークン', () => {
     expect(parseTrack('t c').bpm).toBe(112);
     expect(parseTrack('t90t300c').bpm).toBe(90);
   });
-
-  it('休符は既定音長・数字・付点に従って進み、音を出さない', () => {
-    expect(parseTrack('rcr8cr4.cl2rc').notes).toEqual([
-      [4, 4, 48],
-      [10, 4, 48],
-      [20, 4, 48],
-      [32, 8, 48],
-    ]);
-  });
-
-  it('解釈できない文字は読み飛ばす', () => {
-    expect(parseTrack('c x|c').notes).toEqual([
-      [0, 4, 48],
-      [4, 4, 48],
-    ]);
-  });
 });
 
 describe('parseDepartureMml タイ', () => {
-  it('& の後の同じ音高は直前の音を延長する', () => {
-    expect(parseTrack('c4&c8d').notes).toEqual([
-      [0, 6, 48],
-      [6, 4, 50],
-    ]);
-  });
-
-  it('& の後でも音高が違えば新しい音になる', () => {
-    expect(parseTrack('c&d').notes).toEqual([
-      [0, 4, 48],
-      [4, 4, 50],
-    ]);
-  });
-
-  it('タイは次の音符で解除され、& の無い同じ音高は延長しない', () => {
-    expect(parseTrack('c&cc').notes).toEqual([
-      [0, 8, 48],
-      [8, 4, 48],
-    ]);
-  });
-
   it('休符をはさむとタイも延長対象も解除される', () => {
     expect(parseTrack('c&rc').notes).toEqual([
       [0, 4, 48],
