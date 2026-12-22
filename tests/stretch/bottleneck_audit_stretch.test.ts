@@ -35,7 +35,7 @@ function createHeavyWorld(playerCount = 6, extraVehicles = 30, extraPeds = 80): 
     const dist = 12 + (i % 5) * 8;
     const vx = p1.x + Math.cos(angle) * dist;
     const vy = p1.y + Math.sin(angle) * dist;
-    world.spawnVehicle(i % 4 === 0 ? 'police' : 'sedan', vx, vy, angle, i % 4 === 0);
+    world.spawnVehicle(i % 4 === 0 ? 'police' : 'taxi', vx, vy, angle, i % 4 === 0);
   }
 
   for (let i = 0; i < extraPeds; i++) {

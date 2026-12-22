@@ -184,6 +184,7 @@ export class TouchOverlay {
   private lastLeftTapAt = 0;
   private readonly maxRadius = 52;
   private inVehicle = false;
+  private inTank = false;
   private reverseActive = false;
   private rotated90 = false;
   private controlMode: TouchControlMode = DEFAULT_TOUCH_MODE;
@@ -447,22 +448,22 @@ export class TouchOverlay {
    */
   private isRightAimStickActive(): boolean {
     if (this.controlMode === DEFAULT_TOUCH_MODE) return false;
-    return !(isSwipeFireMode(this.controlMode) && this.inVehicle);
+    return !(isSwipeFireMode(this.controlMode) && this.inVehicle && !this.inTank);
   }
 
   /**
-   * 処理名: スワイプ射撃（徒歩）判定
-   * 処理概要: 案E / 案F かつ徒歩時（タッチのみでは発射しない方式）か判定する。
-   * @returns スワイプ射撃方式の徒歩時なら true
+   * 処理名: スワイプ射撃（徒歩・戦車）判定
+   * 処理概要: 案E / 案F かつ徒歩時または戦車乗車時（タッチのみでは発射せずスワイプ照準する方式）か判定する。
+   * @returns スワイプ射撃方式の徒歩時・戦車乗車時なら true
    */
   private isSwipeFireOnFoot(): boolean {
-    return isSwipeFireMode(this.controlMode) && !this.inVehicle;
+    return isSwipeFireMode(this.controlMode) && (!this.inVehicle || this.inTank);
   }
 
   /**
    * 処理名: 右攻撃スティック更新
-   * 処理概要: ポインタ座標からドラッグ方向を算出し、デッドゾーン超過時にタッチ照準角（案E徒歩時は連射も）を更新する。
-   * 実装理由: 移動方向と独立した360度照準（逃げ撃ち等）を可能にするため。
+   * 処理概要: ポインタ座標からドラッグ方向を算出し、デッドゾーン超過時にタッチ照準角（案E徒歩・戦車時は連射も）を更新する。
+   * 実装理由: 移動方向と独立した360度照準（逃げ撃ち・戦車砲塔エイム等）を可能にするため。
    * @param clientX ポインタのクライアントX座標
    * @param clientY ポインタのクライアントY座標
    */
@@ -471,11 +472,12 @@ export class TouchOverlay {
     const rawDy = clientY - this.fireCenterY;
     const { x: dx, y: dy } = mapPointerOffsetToStick(rawDx, rawDy, this.rotated90);
     const dist = Math.hypot(dx, dy);
-    if (this.controlMode === PLAN_F_MODE && !this.inVehicle) {
+    const useOnFootAim = !this.inVehicle || this.inTank;
+    if (this.controlMode === PLAN_F_MODE && useOnFootAim) {
       this.updatePlanFAimStick(dx, dy, dist);
       return;
     }
-    const isPlanEOnFoot = this.controlMode === PLAN_E_MODE && !this.inVehicle;
+    const isPlanEOnFoot = this.controlMode === PLAN_E_MODE && useOnFootAim;
     const fireThreshold = isPlanEOnFoot ? this.fireOuterRadius * FIRE_TRIGGER_RATIO_PLAN_E : FIRE_STICK_DEADZONE;
     if (isPlanEOnFoot ? dist <= fireThreshold : dist < fireThreshold) {
       this.updateFireStickDeadzone(dx, dy, dist, isPlanEOnFoot);
@@ -910,10 +912,13 @@ export class TouchOverlay {
    * 処理概要: プレイヤーが車両に乗車中か否かを更新し、変化があればUIレイアウトを切り替える。
    * 実装理由: 徒歩時と乗車時でボタンのラベルやペダル表示を動的に切り替えるため。
    * @param inVehicle 車両に乗車中なら true
+   * @param isTank 戦車（砲塔エイム対応車両）に乗車中なら true
    */
-  setInVehicle(inVehicle: boolean): void {
-    if (this.inVehicle === inVehicle) return;
+  setInVehicle(inVehicle: boolean, isTank = false): void {
+    const nextTank = inVehicle && isTank;
+    if (this.inVehicle === inVehicle && this.inTank === nextTank) return;
     this.inVehicle = inVehicle;
+    this.inTank = nextTank;
     this.resetFireStick();
     this.resetBrakeStick();
     if (this.controlMode === PLAN_F_MODE) this.cancelPlanFActiveInputs();
@@ -960,6 +965,7 @@ export class TouchOverlay {
     this.reverseActive = false;
     this.input.clearAll();
     this.inVehicle = false;
+    this.inTank = false;
     this.refreshLayout();
   }
 

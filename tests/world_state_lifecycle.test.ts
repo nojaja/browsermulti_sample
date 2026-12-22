@@ -62,7 +62,7 @@ describe('WorldState.addPlayer / removePlayer', () => {
     const world = createEmptyFlatWorld();
     const driver = world.addPlayer('d', 'd', false);
     const passenger = world.addPlayer('q', 'q', false);
-    const car = world.spawnVehicle('sedan', driver.x, driver.y, 0);
+    const car = world.spawnVehicle('taxi', driver.x, driver.y, 0);
     car.driverId = driver.id;
     driver.vehicleId = car.id;
     passenger.vehicleId = car.id;
@@ -158,7 +158,7 @@ describe('WorldState の列車', () => {
   it('列車を破棄すると列車の参照が外れ、ほかの車両の破棄では残る', () => {
     const world = initTrain(null);
     const rail = world.getRailVehicle();
-    const car = world.spawnVehicle('sedan', 10, 10, 0);
+    const car = world.spawnVehicle('taxi', 10, 10, 0);
     world.despawnVehicle(car.id);
     expect(world.getRailVehicle()).toBe(rail);
     world.despawnVehicle(rail?.id ?? '');
@@ -188,7 +188,7 @@ describe('WorldState.step の進行', () => {
 
   it('爆発後の残骸は残骸時間が尽き、生きたプレイヤー全員から離れていれば片付けられる', () => {
     const { world, p } = setupPlayerWorld();
-    const wreck = world.spawnVehicle('sedan', p.x + DESPAWN_DISTANCE, p.y, 0);
+    const wreck = world.spawnVehicle('taxi', p.x + DESPAWN_DISTANCE, p.y, 0);
     wreck.exploded = true;
     wreck.wreckTimer = 0.5;
     world.step(0.5);
@@ -201,7 +201,7 @@ describe('WorldState.step の進行', () => {
 
   it('残骸のすぐ近くにいても死亡中のプレイヤーは片付けを止めない', () => {
     const { world, p } = setupPlayerWorld();
-    const wreck = world.spawnVehicle('sedan', p.x + 3, p.y, 0);
+    const wreck = world.spawnVehicle('taxi', p.x + 3, p.y, 0);
     wreck.exploded = true;
     wreck.wreckTimer = 0;
     p.alive = false;

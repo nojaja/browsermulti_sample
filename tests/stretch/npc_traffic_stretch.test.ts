@@ -33,7 +33,7 @@ function createTrafficWorld(npcVehicles: number, peds: number, spread = 1): Worl
     { seed: 4242 },
   );
   const p1 = world.addPlayer('p1', 'Human', false);
-  const categories = ['sedan', 'sedan', 'compact', 'truck', 'taxi', 'bus'] as const;
+  const categories = ['taxi', 'taxi', 'compact', 'truck', 'taxi', 'bus'] as const;
   for (let i = 0; i < npcVehicles; i++) {
     const angle = (i / npcVehicles) * Math.PI * 2;
     const dist = (10 + (i % 8) * 7) * spread;

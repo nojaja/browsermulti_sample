@@ -435,7 +435,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     world.pickups.length = 0;
     world.npcManager.pedestrians.length = 0;
 
-    const npcCar = world.npcManager.spawnNpcVehicle('sedan', 50, 50, 0);
+    const npcCar = world.npcManager.spawnNpcVehicle('taxi', 50, 50, 0);
     renderer.sync(world, 1 / 60);
 
     /**

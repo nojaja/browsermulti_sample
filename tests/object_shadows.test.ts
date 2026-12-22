@@ -61,7 +61,7 @@ describe('車両の投影シャドウ (shadow_sfx_and_casual_controls_spec §1.2
   it('車両の影は建物と共有の影マテリアルで、車体からはみ出して見える', () => {
     const world = makeWorld();
     world.vehicles.clear();
-    const car = world.spawnVehicle('sedan', 80, 80, 0);
+    const car = world.spawnVehicle('taxi', 80, 80, 0);
     const r = new SpriteStackRenderer('noon');
     r.sync(world, 1 / 60, 'none');
     const shadow = r.group.children.find(
@@ -126,7 +126,7 @@ describe('建物の影の反映 (§1.4)', () => {
   it('影の中の車両・人物はマテリアルの明るさを下げ、影の外では元に戻す', () => {
     const world = makeWorld();
     world.vehicles.clear();
-    const car = world.spawnVehicle('sedan', 5, 5, 0);
+    const car = world.spawnVehicle('taxi', 5, 5, 0);
     const p = world.addPlayer('p1', 'A', false);
     p.x = 5;
     p.y = 5;

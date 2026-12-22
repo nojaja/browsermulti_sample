@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game-app/game/constants';
 import { computeVehicleObbContact, type WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
@@ -51,7 +51,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('通常パトカーが停止車両の至近距離に詰めると左右から警官が降車し、Lv.1〜3では運転席ドア付近で逮捕(BUSTED)する', () => {
     const world = createShibuyaTestWorld(true);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 300, 300, 0);
+    const pCar = world.spawnVehicle('taxi', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     pCar.vx = 0;
@@ -80,7 +80,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('特殊エージェント車はショットガン1名と消音SMG1名が降車し、停止車両から引きずり出して射殺を試みる', () => {
     const world = createShibuyaTestWorld(true);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 300, 300, 0);
+    const pCar = world.spawnVehicle('taxi', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     p1.x = 300;
@@ -238,7 +238,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   it('Lv.1〜3の通常警官は停止車両内のプレイヤーには発砲せず、運転席ドア付近へ駆け寄って逮捕する', () => {
     const world = createShibuyaTestWorld(true);
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', 300, 300, 0);
+    const pCar = world.spawnVehicle('taxi', 300, 300, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     p1.x = 300;
@@ -273,7 +273,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     const cx = 100;
     const cy = 100;
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const pCar = world.spawnVehicle('sedan', cx + 6, cy, 0);
+    const pCar = world.spawnVehicle('taxi', cx + 6, cy, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     p1.x = cx + 6;
@@ -328,7 +328,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     world.addCrimeScore(p1.id, 150);
 
     // 警官とプレイヤーの直線上(x=baseX+5, y=baseY)に障害物となる車両を置く
-    const obstacleCar = world.spawnVehicle('sedan', baseX + 5, baseY, Math.PI / 2);
+    const obstacleCar = world.spawnVehicle('taxi', baseX + 5, baseY, Math.PI / 2);
     const cop = world.npcManager.spawnPedestrian('cop', baseX + 10, baseY, undefined, 'pistol');
     cop.state = 'combat';
     cop.targetId = p1.id;
@@ -417,7 +417,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
     expect(spot).not.toBeNull();
     const { x, y } = spot!;
-    const pCar = world.spawnVehicle('sedan', x, y, 0);
+    const pCar = world.spawnVehicle('taxi', x, y, 0);
     pCar.driverId = p1.id;
     p1.vehicleId = pCar.id;
     p1.x = x;

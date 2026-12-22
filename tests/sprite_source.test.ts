@@ -127,10 +127,10 @@ describe('buildSlicesFromSheet', () => {
 describe('readSpriteSources (assets_src/<cat>/<id>/ の走査)', () => {
   it('カテゴリ配下の <id>/<id>_4view.png と任意の <id>.json を読み込む', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sprite-src-'));
-    fs.mkdirSync(path.join(root, 'vehicles', 'sedan'), { recursive: true });
-    writePng(path.join(root, 'vehicles', 'sedan', 'sedan_4view.png'), BOX_SHEET);
+    fs.mkdirSync(path.join(root, 'vehicles', 'taxi'), { recursive: true });
+    writePng(path.join(root, 'vehicles', 'taxi', 'taxi_4view.png'), BOX_SHEET);
     fs.writeFileSync(
-      path.join(root, 'vehicles', 'sedan', 'sedan.json'),
+      path.join(root, 'vehicles', 'taxi', 'taxi.json'),
       JSON.stringify({ sprite: { bakeUiIcon: true } }),
     );
     fs.mkdirSync(path.join(root, 'props', 'bench'), { recursive: true });
@@ -138,7 +138,7 @@ describe('readSpriteSources (assets_src/<cat>/<id>/ の走査)', () => {
     fs.mkdirSync(path.join(root, 'props', 'no_sheet'), { recursive: true });
 
     const sources = readSpriteSources(root, ['vehicles', 'props']);
-    expect(sources.map((s) => `${s.category}/${s.id}`)).toEqual(['vehicles/sedan', 'props/bench']);
+    expect(sources.map((s) => `${s.category}/${s.id}`)).toEqual(['vehicles/taxi', 'props/bench']);
     expect(sources[0].config.bakeUiIcon).toBe(true);
     expect(sources[1].config.slicer).toBe('cook');
     expect(sources[0].sheet.width).toBe(BOX_SHEET.width);
@@ -187,8 +187,8 @@ describe('assets_src/<cat>/<id>/ から生成したスライスは public/assets
     assets: Record<string, { path: string; sliceW: number; sliceH: number; sliceCount: number }>;
   };
 
-  it('blueprint 由来のスプライト (提供 4面図で置き換えた ambulance / bus / land_roamer / police / train を除く 41 体) がソース化されている', () => {
-    expect(sources).toHaveLength(41);
+  it('blueprint 由来のスプライト (提供 4面図で置き換えた車両・sedan 統合分を除く 34 体) がソース化されている', () => {
+    expect(sources).toHaveLength(34);
   });
 
   it.each(sources.map((s) => [`${s.category}/${s.id}`, s] as const))('%s', (key, source) => {

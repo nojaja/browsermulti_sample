@@ -39,7 +39,6 @@ import { setShadowSun } from '../../map/SunShadow';
 import type { TrafficSignalLights } from '../../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../map/V3SceneBuilder';
-import { resolveChunkStreamRadii } from './chunkStreamRadii';
 import { V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../../map/WorldLightShader';
 import { configureGameToneMapping, setupDaylightScene } from '../../shared/DaylightScene';
@@ -137,6 +136,7 @@ import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } f
 import { ScoreHudManager } from '../ui/ScoreHudController';
 import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
+import { resolveChunkStreamRadii } from './chunkStreamRadii';
 import { createCrowActorSource } from './CrowActorSource';
 import { buildSeedReproUrl, formatSeedNotice, resolveMatchSeed } from './DebugSeed';
 import { canShowBotGoalDebug, canUseFreeCamera, HIDDEN_MODE_PARAM, isHiddenModeEnabled } from './HiddenMode';
@@ -2267,7 +2267,7 @@ export class GameApp {
     if (!this.world) return;
     const veh = local.vehicleId ? (this.world.vehicles.get(local.vehicleId) ?? null) : null;
     this.audioDirector.updatePlayerAudio(this.world, local, veh, rawDt, lastSampledInput);
-    this.touchOverlay.setInVehicle(Boolean(veh));
+    this.touchOverlay.setInVehicle(Boolean(veh), veh?.spec.specialAction === 'cannon');
     this.touchOverlay.setNearEnterableVehicle(
       !veh && local.alive && this.world.vehiclePhysics.hasEnterableVehicleNear(local),
     );

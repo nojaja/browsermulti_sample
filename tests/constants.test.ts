@@ -45,7 +45,7 @@ describe('マスターデータ仕様 (master_game_spec.md)', () => {
   it('車両9カテゴリが定義されている', () => {
     const cats: VehicleCategory[] = [
       'compact',
-      'sedan',
+      'taxi',
       'sports',
       'truck',
       'police',

@@ -1608,6 +1608,16 @@ export function applyWorldObjects(cityMap: CityMapData, project: MapProject, ts:
         cityMap.crushers.push({ x: obj.x, y: obj.y });
         cityMap.tiles[tileIdx] = TileType.CRUSHER;
         break;
+      case 'vehicle':
+        cityMap.vehicleSpawns.push({
+          id: obj.id,
+          x: obj.x,
+          y: obj.y,
+          z: obj.heightMode === 'manual' ? obj.z : undefined,
+          angle: obj.rotationRad ?? 0,
+          category: obj.subKind ?? 'taxi',
+        });
+        break;
       default:
         break;
     }

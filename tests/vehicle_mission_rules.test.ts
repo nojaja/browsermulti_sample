@@ -80,7 +80,7 @@ describe('車両ミッション: 対象車両とモード', () => {
     expect(resolveMissionModeForVehicle('taxi')).toBe('taxi');
     expect(resolveMissionModeForVehicle('bus')).toBe('bus');
     expect(resolveMissionModeForVehicle('adtruck')).toBe('adtruck');
-    expect(resolveMissionModeForVehicle('sedan')).toBe('delivery');
+    expect(resolveMissionModeForVehicle('taxi')).toBe('delivery');
   });
 
   it('未定義カテゴリ・法執行車両・線路走行車両は対象外になる', () => {
@@ -112,7 +112,7 @@ describe('車両ミッション: 報酬計算', () => {
     ['truck', 930],
     ['adtruck', 740],
     ['postvan', 820],
-    ['sedan', 720],
+    ['taxi', 720],
     ['kei_truck', 620],
     ['hansya_car', 920],
     ['tv_van', 720],

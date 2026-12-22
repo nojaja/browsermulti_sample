@@ -40,26 +40,24 @@ function makeWorld(): WorldState {
 
 describe('リソース作成チーム提供の新車種 (宣伝トラック・軽トラック・郵便配達バン)', () => {
   it.each([
-    ['adtruck', 'truck', '宣伝トラック'],
-    ['kei_truck', 'compact', '軽トラック'],
-    ['postvan', 'tv_van', '郵便配達バン'],
-  ] as const)('%s は類似車種 %s の走行パラメータをベースに定義される', (id, base, name) => {
-    const spec = VEHICLES[id as VehicleCategory];
-    const baseSpec = VEHICLES[base];
-    expect(spec.name).toBe(name);
-    expect(spec.category).toBe(id);
-    for (const key of [
-      'maxSpeed',
-      'accel',
-      'turnRate',
-      'maxHp',
-      'massRatio',
-      'brakeFriction',
-      'handbrakeSlide',
-    ] as const) {
-      expect(spec[key]).toBe(baseSpec[key]);
-    }
-  });
+    ['adtruck', '宣伝トラック', 28, 21, 2, 400, 2.4, 1.2, 0.35],
+    ['kei_truck', '軽トラック', 31, 24, 3.4, 200, 0.8, 2.2, 0.65],
+    ['postvan', '郵便配達バン', 31, 24, 2.2, 360, 1.8, 1.6, 0.4],
+  ] as const)(
+    '%s (%s) は規定の走行パラメータで定義される',
+    (id, name, maxSpeed, accel, turnRate, maxHp, massRatio, brakeFriction, handbrakeSlide) => {
+      const spec = VEHICLES[id as VehicleCategory];
+      expect(spec.name).toBe(name);
+      expect(spec.category).toBe(id);
+      expect(spec.maxSpeed).toBe(maxSpeed);
+      expect(spec.accel).toBe(accel);
+      expect(spec.turnRate).toBe(turnRate);
+      expect(spec.maxHp).toBe(maxHp);
+      expect(spec.massRatio).toBe(massRatio);
+      expect(spec.brakeFriction).toBe(brakeFriction);
+      expect(spec.handbrakeSlide).toBe(handbrakeSlide);
+    },
+  );
 
   it.each(PROVIDED_WITH_DIMS)('%s の物理寸法は提供された 4面図の寸法 (1px = 0.1m) に合わせる', (id) => {
     const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8'))

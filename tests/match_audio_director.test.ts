@@ -93,15 +93,15 @@ describe('MatchAudioDirector', () => {
     const cycle = vi.spyOn(audio, 'cycleRadioStation').mockReturnValue(station);
     const engine = vi.spyOn(audio, 'updateEngine').mockImplementation(() => {});
     vi.spyOn(audio, 'updateSpatialAmbience').mockImplementation(() => {});
-    const firstCar = world.spawnVehicle('sedan', local.x, local.y, 0);
-    const secondCar = world.spawnVehicle('sedan', local.x, local.y, 0);
+    const firstCar = world.spawnVehicle('taxi', local.x, local.y, 0);
+    const secondCar = world.spawnVehicle('taxi', local.x, local.y, 0);
     vi.spyOn(world, 'getGroundElevationAt').mockReturnValue(5);
     Object.assign(firstCar, { z: 5.25, vx: 3, vy: 4, gear: 2, braking: true, drifting: true });
     Object.assign(local, { vx: 5, vy: 12 });
     const input = { seq: 1, moveX: 0, moveY: -0.5, aimAngle: 0, actions: InputAction.RADIO, weaponSlot: 3 };
 
     director.updatePlayerAudio(world, local, firstCar, 0.02, input);
-    expect(engine).toHaveBeenLastCalledWith(true, 5, 2, 0.02, 'sedan', {
+    expect(engine).toHaveBeenLastCalledWith(true, 5, 2, 0.02, 'taxi', {
       airborne: true,
       throttleActive: true,
       braking: true,
@@ -109,7 +109,7 @@ describe('MatchAudioDirector', () => {
       drifting: true,
       skidding: false,
       latSpeed: 4,
-      maxSpeed: VEHICLES.sedan.maxSpeed,
+      maxSpeed: VEHICLES.taxi.maxSpeed,
     });
     director.updatePlayerAudio(world, local, firstCar, 0.02, input);
     director.updatePlayerAudio(world, local, secondCar, 0.02, { ...input, weaponSlot: 4, actions: 0 });

@@ -320,7 +320,7 @@ describe('GameApp.updateLocalPlayerPresentation', () => {
     const p = world.addPlayer('p1', 'P', false);
     app.world = world;
     p.alive = alive as boolean;
-    const veh = world.spawnVehicle('sedan', p.x + 2, p.y, 0);
+    const veh = world.spawnVehicle('taxi', p.x + 2, p.y, 0);
     if (inVehicle) p.vehicleId = veh.id;
     vi.spyOn(world.vehiclePhysics, 'hasEnterableVehicleNear').mockReturnValue(near as boolean);
     const audio = vi.spyOn(app.audioDirector, 'updatePlayerAudio').mockImplementation(() => undefined);

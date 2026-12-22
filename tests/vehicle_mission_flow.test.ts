@@ -16,7 +16,7 @@ import {
  * @returns テスト文脈
  */
 function startDelivery(ground?: (x: number, y: number, refZ?: number) => number): MissionContext {
-  return board(makeMissionPort({ rows: [`R${'x'.repeat(24)}R`], ground }), 'sedan', 5, 5);
+  return board(makeMissionPort({ rows: [`R${'x'.repeat(24)}R`], ground }), 'taxi', 5, 5);
 }
 
 /**
@@ -150,7 +150,7 @@ describe('配達ミッション: 開始', () => {
        * @returns ふさがっていれば true
        */
       fx.blocked.fn = (x, y, r) => r === 0.5 && blocked(x, y);
-      const ctx = board(fx, 'sedan', 5, 5);
+      const ctx = board(fx, 'taxi', 5, 5);
       const npc = ped(ctx, 'mission_npc_1');
       return [npc?.x, npc?.y];
     };
@@ -167,7 +167,7 @@ describe('配達ミッション: 開始', () => {
   });
 
   it('目的地が無ければミッションを作らない', () => {
-    const ctx = board(makeMissionPort({ rows: ['R'] }), 'sedan', 5, 5);
+    const ctx = board(makeMissionPort({ rows: ['R'] }), 'taxi', 5, 5);
     expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
     expect(ctx.port.pedestrians).toHaveLength(0);
   });

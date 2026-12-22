@@ -19,7 +19,7 @@ import { setupPlayerWorld, TEST_DT, tickPlayer } from './helpers/worldStateTestK
  * @param category 車種
  * @returns 車両
  */
-function seatDriver(world: WorldState, p: PlayerEntity, category: 'sedan' | 'police' | 'firetruck' | 'swat') {
+function seatDriver(world: WorldState, p: PlayerEntity, category: 'taxi' | 'police' | 'firetruck' | 'swat') {
   const v = world.spawnVehicle(category, p.x, p.y, 0);
   v.driverId = p.id;
   p.vehicleId = v.id;
@@ -53,7 +53,7 @@ describe('WorldState 武器の持ち替えと投擲', () => {
     p.lastWeaponSlot = 5;
     tickPlayer(world, { weaponSlot: 0 });
     expect(p.activeWeaponIndex).toBe(1);
-    seatDriver(world, p, 'sedan');
+    seatDriver(world, p, 'taxi');
     tickPlayer(world, { weaponSlot: 1 });
     expect(p.activeWeaponIndex).toBe(1);
   });
@@ -112,7 +112,7 @@ describe('WorldState カメラパンとプレイ範囲', () => {
 describe('WorldState 乗車状態の復旧', () => {
   it('乗っていた車両が爆発・消滅すると降車扱いになり、そのフレームから歩ける', () => {
     const { world, p } = setupPlayerWorld();
-    const v = seatDriver(world, p, 'sedan');
+    const v = seatDriver(world, p, 'taxi');
     p.pendingExit = true;
     v.exploded = true;
     tickPlayer(world, { moveX: 1 });
@@ -123,7 +123,7 @@ describe('WorldState 乗車状態の復旧', () => {
 
   it('運転権が他人へ移ると車外へ降ろされ、そのフレームから歩ける', () => {
     const { world, p } = setupPlayerWorld();
-    const v = seatDriver(world, p, 'sedan');
+    const v = seatDriver(world, p, 'taxi');
     v.driverId = 'someone_else';
     tickPlayer(world, { moveX: 1 });
     expect(p.vehicleId).toBeNull();
@@ -144,7 +144,7 @@ describe('WorldState 修理ショップの対象外と境界', () => {
       expect(p.score).toBe(5000);
     }
     const { world, p } = setupPlayerWorld();
-    const v = seatDriver(world, p, 'sedan');
+    const v = seatDriver(world, p, 'taxi');
     world.map.paintShops.push({ x: v.x + 1, y: v.y });
     p.score = 1000;
     p.wantedLevel = 2;
@@ -154,7 +154,7 @@ describe('WorldState 修理ショップの対象外と境界', () => {
 
   it('手配が無くても車両が傷んでいれば修理し、ちょうど 4.5m 離れたショップは使わない', () => {
     const { world, p } = setupPlayerWorld();
-    const v = seatDriver(world, p, 'sedan');
+    const v = seatDriver(world, p, 'taxi');
     v.x = Math.round(v.x);
     v.y = Math.round(v.y);
     world.map.paintShops.push({ x: v.x + 1, y: v.y });
@@ -165,7 +165,7 @@ describe('WorldState 修理ショップの対象外と境界', () => {
     expect(v.hp).toBe(v.maxHp);
 
     const far = setupPlayerWorld();
-    const farCar = seatDriver(far.world, far.p, 'sedan');
+    const farCar = seatDriver(far.world, far.p, 'taxi');
     farCar.x = Math.round(farCar.x);
     farCar.y = Math.round(farCar.y);
     far.world.map.paintShops.push({ x: farCar.x + 4.5, y: farCar.y });
@@ -181,7 +181,7 @@ describe('WorldState 帯電の追加条件', () => {
     const { world, p } = setupPlayerWorld();
     const other = world.addPlayer('p2', 'Bob', false);
     other.invulnTimer = 0;
-    seatDriver(world, p, 'sedan');
+    seatDriver(world, p, 'taxi');
     p.electroTimer = 10;
     tickPlayer(world);
     other.x = p.x + 0.5;

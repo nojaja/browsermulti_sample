@@ -99,7 +99,7 @@ describe('被弾の記録', () => {
   it('乗車中に車両がダメージを肩代わりしても、攻撃されたとして記録する', () => {
     const { world } = setup();
     const bot = spawnAt(world, 'bot', C - 40, C, true);
-    const car = world.spawnVehicle('sedan' as never, bot.x, bot.y, 0);
+    const car = world.spawnVehicle('taxi' as never, bot.x, bot.y, 0);
     bot.vehicleId = car.id;
     car.driverId = bot.id;
     spawnAt(world, 'enemy', C - 20, C);
@@ -159,7 +159,7 @@ describe('被弾時の第一目標（BotScoreStrategist）', () => {
   it('逃げ込んだ車両の正面に攻撃者がいれば轢き殺しに行き、攻撃者以外は轢きに行かない', () => {
     const { world, strategist } = setup();
     const bot = spawnAt(world, 'bot', C - 100, C + 3, true);
-    const car = world.spawnVehicle('sedan' as never, bot.x, bot.y, 0);
+    const car = world.spawnVehicle('taxi' as never, bot.x, bot.y, 0);
     car.driverId = bot.id;
     bot.vehicleId = car.id;
     const attacker = spawnAt(world, 'attacker', bot.x - 15, bot.y);
@@ -213,7 +213,7 @@ describe('被弾時の第一目標（BotAiController）', () => {
     const { world } = setup();
     const bot = spawnAt(world, 'bot', C - 40, C + 3, true);
     const attacker = spawnAt(world, 'attacker', C - 55, C + 3);
-    const car = world.spawnVehicle('sedan' as never, C - 25, C + 3, 0);
+    const car = world.spawnVehicle('taxi' as never, C - 25, C + 3, 0);
     const ai = new BotAiController(world);
     world.damagePlayer(bot.id, 5, attacker.id);
 

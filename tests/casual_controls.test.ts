@@ -275,7 +275,7 @@ describe('ワールドへの反映', () => {
   it('カジュアルの車両操舵: 仮想スティック同様にステアリングで滑らかに旋回し、Shift でバック、マウス照準は車体に干渉しない', () => {
     const world = makeWorld();
     const p = world.addPlayer('p1', 'A', false);
-    const v = world.spawnVehicle('sedan', p.x, p.y, 0);
+    const v = world.spawnVehicle('taxi', p.x, p.y, 0);
     v.driverId = p.id;
     p.vehicleId = v.id;
 

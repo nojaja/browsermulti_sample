@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
@@ -208,7 +208,7 @@ describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライ
     assetsAny.textures.set('vehicles/sedan_burned', burnedTex);
     assetsAny.ready = true;
 
-    const car = world.spawnVehicle('sedan', 80, 80, 0);
+    const car = world.spawnVehicle('taxi', 80, 80, 0);
     car.hp = 0;
     car.isBurning = true;
     car.exploded = false;

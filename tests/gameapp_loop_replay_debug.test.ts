@@ -336,7 +336,7 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     app.paused = false;
 
     // updateLocalPlayerPresentation: 乗車・死亡・CAMERA_PAN
-    const veh = world.spawnVehicle('sedan', p1.x + 1, p1.y, 0);
+    const veh = world.spawnVehicle('taxi', p1.x + 1, p1.y, 0);
     p1.vehicleId = veh.id;
     p1.alive = false;
     const setVehSpy = vi.spyOn(app.touchOverlay, 'setInVehicle');

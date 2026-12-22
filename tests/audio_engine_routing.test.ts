@@ -75,7 +75,7 @@ describe('素材の読み込みと再生ノードの管理', () => {
   it('プロファイル切替と降車でエンジン音・スキッド音のノードを解放する', async () => {
     audio.unlock();
     await flushPromises();
-    audio.updateEngine(true, 14, 2, 0.016, 'sedan', { drifting: true, latSpeed: 4 });
+    audio.updateEngine(true, 14, 2, 0.016, 'taxi', { drifting: true, latSpeed: 4 });
     const engine = audio['engineBufSource'];
     const skid = audio['skidNoiseSource'];
     const lfo = audio['skidLfo'];

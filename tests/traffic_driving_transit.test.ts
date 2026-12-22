@@ -76,7 +76,7 @@ describe('TrafficDriving: NPC バス・タクシーの乗降停車', () => {
   });
 
   it('バス・タクシー以外の車両はバス停にいても停車しない', () => {
-    const sedan = addNpcVehicle(h.world, 's1', 'sedan', STOP.x, STOP.y);
+    const sedan = addNpcVehicle(h.world, 's1', 'taxi', STOP.x, STOP.y);
     for (let i = 0; i < 3; i++) {
       expect(stop.updateNpcTransitServiceStop(sedan, 5)).toBe(false);
     }
@@ -185,7 +185,7 @@ describe('TrafficDriving: 特殊車両ギミック (updateSpecialVehicleFeatures
 
   it('TV バンのアンテナは教会の方向を向き、他の車種は向けない', () => {
     const van = addNpcVehicle(h.world, 'tv', 'tv_van', 100, 300);
-    const sedan = addNpcVehicle(h.world, 's', 'sedan', 100, 300);
+    const sedan = addNpcVehicle(h.world, 's', 'taxi', 100, 300);
     h.driving.updateSpecialVehicleFeatures(0.1);
     expect(van.antennaAngle).toBeCloseTo(Math.atan2(400 - 300, 400 - 100), 9);
     expect(sedan.antennaAngle).toBeUndefined();

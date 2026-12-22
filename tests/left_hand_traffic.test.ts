@@ -253,7 +253,7 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
     p1.y = startY + 35;
 
     // 東向き (angle = 0) のNPC車両を、わざと南側の対向車線 (targetTy + 1) に配置
-    const npc = world.npcManager.spawnNpcVehicle('sedan', startX, startY, 0);
+    const npc = world.npcManager.spawnNpcVehicle('taxi', startX, startY, 0);
     npc.aiControlMode = 'physics';
     npc.vx = 8;
 
@@ -309,7 +309,7 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
     const laneCenterY = (foundLane!.ty + 0.5) * ts;
     p1.x = startX;
     p1.y = laneCenterY + 35;
-    const npc = world.npcManager.spawnNpcVehicle('sedan', startX, laneCenterY + 1.2, 0);
+    const npc = world.npcManager.spawnNpcVehicle('taxi', startX, laneCenterY + 1.2, 0);
     for (let i = 0; i < 180; i++) {
       world.step(1 / 60);
     }
@@ -326,7 +326,7 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
       const enterY = (cornerTile.ty + 0.5) * ts;
       p1.x = enterX;
       p1.y = enterY + 35;
-      const turnNpc = world.npcManager.spawnNpcVehicle('sedan', enterX, enterY, 0);
+      const turnNpc = world.npcManager.spawnNpcVehicle('taxi', enterX, enterY, 0);
       // 強制的に角で南向き(PI/2)に曲がる状況を模擬するため、交差点タイルの矢印を一時的にDOWNのみにするか直進不可にする
       const cornerIdx = cornerTile.ty * map.width + cornerTile.tx;
       const origArrow = map.roadArrows[cornerIdx];

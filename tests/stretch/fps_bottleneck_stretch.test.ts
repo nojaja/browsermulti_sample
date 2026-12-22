@@ -181,7 +181,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * Math.PI * 2;
       const d = 10 + (i % 5) * 12;
-      const v = world.spawnVehicle('sedan', p1.x + Math.cos(a) * d, p1.y + Math.sin(a) * d, a, false);
+      const v = world.spawnVehicle('taxi', p1.x + Math.cos(a) * d, p1.y + Math.sin(a) * d, a, false);
       v.vx = Math.cos(a) * 5;
       v.vy = Math.sin(a) * 5;
     }

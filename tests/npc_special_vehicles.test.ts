@@ -311,7 +311,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     // 救命士が既にいる現場から 80m 離れた位置（半径 100m 以内）で新たに市民が負傷しても、救急車は追加スポーンしないこと
     const beforeAmbCount = Array.from(world.vehicles.values()).filter((v) => v.category === 'ambulance').length;
     const victim2 = world.npcManager.spawnPedestrian('civilian', 120, 40);
-    const ramCar = world.spawnVehicle('sedan', 120, 40, 0);
+    const ramCar = world.spawnVehicle('taxi', 120, 40, 0);
     ramCar.vx = 20;
     ramCar.driverId = p1.id;
     world.step(1 / 60);
@@ -564,7 +564,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     // 1) 目標地点からは 80m（100m以内）だが、救急車現在位置からは 120m（100m超）の事故地点で負傷発生
     // -> 救急車（搭乗中の救急士）の現在位置から 100m を超えているため追加の救急車が出動すること
     const victimFarFromAmb = world.npcManager.spawnPedestrian('civilian', vx, vy);
-    const ramCar = world.spawnVehicle('sedan', vx - 1, vy, 0);
+    const ramCar = world.spawnVehicle('taxi', vx - 1, vy, 0);
     ramCar.vx = 25;
     ramCar.driverId = p1.id;
     world.step(1 / 60);
@@ -587,7 +587,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     amb2.vx = 0;
     amb2.vy = 0;
     const victimNearAmb = world2.npcManager.spawnPedestrian('civilian', vx, vy);
-    const ramCar2 = world2.spawnVehicle('sedan', vx - 1, vy, 0);
+    const ramCar2 = world2.spawnVehicle('taxi', vx - 1, vy, 0);
     ramCar2.vx = 25;
     ramCar2.driverId = p2.id;
     world2.step(1 / 60);

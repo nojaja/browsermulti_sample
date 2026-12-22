@@ -1,0 +1,21 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "frame": {
+      "sliceW": 24,
+      "sliceH": 88,
+      "sliceCount": 26,
+      "zOffset": 12
+    }
+  },
+  "display": {
+    "widthMeters": 2.4,
+    "lengthMeters": 8.8,
+    "heightMeters": 2.6
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

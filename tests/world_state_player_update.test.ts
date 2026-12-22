@@ -135,7 +135,7 @@ describe('WorldState 運転中の救急車回復と修理ショップ', () => {
    * @param category 車種
    * @returns 車両
    */
-  function drive(world: WorldState, p: PlayerEntity, category: 'ambulance' | 'sedan') {
+  function drive(world: WorldState, p: PlayerEntity, category: 'ambulance' | 'taxi') {
     const v = world.spawnVehicle(category, p.x, p.y, 0);
     v.driverId = p.id;
     p.vehicleId = v.id;
@@ -153,7 +153,7 @@ describe('WorldState 運転中の救急車回復と修理ショップ', () => {
     expect(p.hp).toBe(PLAYER_CONFIG.maxHp);
 
     const other = setup();
-    drive(other.world, other.p, 'sedan');
+    drive(other.world, other.p, 'taxi');
     other.p.hp = 50;
     tick(other.world);
     expect(other.p.hp).toBe(50);
@@ -161,7 +161,7 @@ describe('WorldState 運転中の救急車回復と修理ショップ', () => {
 
   it('手配中に修理ショップ 4.5m 以内へ入ると 1000 点で修理・消火・手配解除される', () => {
     const { world, p } = setup();
-    const v = drive(world, p, 'sedan');
+    const v = drive(world, p, 'taxi');
     world.map.paintShops.push({ x: v.x + 4, y: v.y });
     p.score = 1500;
     p.wantedLevel = 2;
@@ -177,11 +177,11 @@ describe('WorldState 運転中の救急車回復と修理ショップ', () => {
   });
 
   it('資金不足・緊急車両・ショップから遠い・手配も損傷も無い場合は修理ショップを使わない', () => {
-    const cases: { score: number; category: 'ambulance' | 'sedan'; dx: number; wanted: number }[] = [
-      { score: 999, category: 'sedan', dx: 1, wanted: 2 },
+    const cases: { score: number; category: 'ambulance' | 'taxi'; dx: number; wanted: number }[] = [
+      { score: 999, category: 'taxi', dx: 1, wanted: 2 },
       { score: 5000, category: 'ambulance', dx: 1, wanted: 2 },
-      { score: 5000, category: 'sedan', dx: 4.6, wanted: 2 },
-      { score: 5000, category: 'sedan', dx: 1, wanted: 0 },
+      { score: 5000, category: 'taxi', dx: 4.6, wanted: 2 },
+      { score: 5000, category: 'taxi', dx: 1, wanted: 0 },
     ];
     for (const c of cases) {
       const { world, p } = setup();

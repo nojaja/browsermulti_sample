@@ -35,7 +35,7 @@ function spawnAt(world: TestWorld, id: string, x: number, y: number, isBot: bool
  * @returns 車両
  */
 function carAt(world: TestWorld, x: number, y: number) {
-  return world.spawnVehicle('sedan' as never, x, y, 0);
+  return world.spawnVehicle('taxi' as never, x, y, 0);
 }
 
 afterEach(() => vi.restoreAllMocks());

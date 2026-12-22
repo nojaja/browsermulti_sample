@@ -126,7 +126,7 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
   it('2.3: 汚れ付着 (血痕 RED / 泥 BROWN / 水 WHITE) が通過後も一定距離だけ転写減衰する', () => {
     const sys = new SkidMarkSystem(128);
     const world = makeWorld();
-    const car = world.spawnVehicle('sedan', 18, 18, 0);
+    const car = world.spawnVehicle('taxi', 18, 18, 0);
     car.vx = 12;
 
     // 血糊付着 (tireCoat = 2: Blood)
@@ -208,7 +208,7 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
       maxWantedLevel: 4,
     });
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 

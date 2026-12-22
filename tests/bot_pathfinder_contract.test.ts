@@ -86,7 +86,7 @@ describe('A* のオープンリスト（最小ヒープ）', () => {
 describe('BOT 経路探索の車両判定（world 側は車両を判定しない）', () => {
   const angle = Math.PI / 6;
   const car = stubSedan('car', 100, 100, angle);
-  const { lengthMeters, widthMeters } = VEHICLES.sedan;
+  const { lengthMeters, widthMeters } = VEHICLES.taxi;
 
   /**
    * 車両ローカル座標（前方・左方向）をワールド座標へ変換する。
@@ -251,7 +251,7 @@ describe('BOT 経路探索の探索範囲', () => {
     function spy(id: string, x: number, y: number): VehicleActor {
       return {
         id,
-        category: 'sedan',
+        category: 'taxi',
         x,
         y,
         /**

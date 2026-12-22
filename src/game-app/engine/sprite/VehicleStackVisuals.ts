@@ -48,6 +48,22 @@ import { computeVehicleGroundPoseInto, type VehicleGroundPoseWithCenter } from '
 
 /** 回転灯を付ける車両 */
 const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(['police', 'ambulance', 'firetruck']);
+/** タクシーの見た目バリアントアセットサフィックス */
+const TAXI_VARIANT_KEYS = ['taxi_yellow', 'taxi_green', 'taxi_orange'] as const;
+
+/**
+ * 車両エンティティに対応するスプライトアセットキーを返す。
+ * @param category 車両カテゴリ
+ * @param variantIndex バリアント番号（taxi の 0〜2）
+ * @returns `vehicles/<id>` 形式のアセットキー
+ */
+function resolveVehicleAssetKey(category: VehicleCategory, variantIndex = 0): string {
+  if (category === 'taxi') {
+    const idx = Math.abs(Math.trunc(variantIndex)) % TAXI_VARIANT_KEYS.length;
+    return `vehicles/${TAXI_VARIANT_KEYS[idx]}`;
+  }
+  return `vehicles/${category}`;
+}
 /** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
 const VEHICLE_SHADOW_MAX_POINTS = 8;
 const MAX_TIRE_SMOKES = 256;
@@ -222,12 +238,13 @@ export class VehicleStackVisuals {
    * 非同期アセットロード完了前でも即座に車両を描画し、準備完了後に高精細モデルへ切り替えるため。
    * @param g 車両メッシュグループ
    * @param category 車両カテゴリ
+   * @param variantIndex 見た目バリアント番号（taxi の 0〜2）
    */
-  private upgradeVehicleToSpriteStack(g: THREE.Group, category: VehicleCategory): void {
+  private upgradeVehicleToSpriteStack(g: THREE.Group, category: VehicleCategory, variantIndex = 0): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
-    const key = `vehicles/${category}`;
-    const tex = this.assets.getTexture(key);
-    const meta = this.assets.getMeta(key);
+    const key = resolveVehicleAssetKey(category, variantIndex);
+    const tex = this.assets.getTexture(key) ?? this.assets.getTexture(`vehicles/${category}`);
+    const meta = this.assets.getMeta(key) ?? this.assets.getMeta(`vehicles/${category}`);
     if (!tex || !meta) return;
 
     // 全アセット共通の 1px = STACK_METERS_PER_PX の正方ピクセルで描き、1 スライス = 1px 持ち上げる (SpriteCook 方式)
@@ -240,10 +257,55 @@ export class VehicleStackVisuals {
     const stackMesh = g.userData.stackMesh as THREE.Mesh;
     attachVehicleDentShader(stackMesh.material as THREE.MeshLambertMaterial, { soot: this.vehicleSootEnabled });
     g.userData.sliceCount = meta.sliceCount;
+    g.userData.assetKey = key;
     this.placeVehicleLights(g, category, resolveVehicleLightLayout(meta.lights, size, RENDER_LAYERS.VEHICLE.yOffset));
     g.userData.displaySize = size;
     g.userData.usingSpriteStack = true;
     g.userData.damageState = 'normal';
+    this.attachVehicleTurretIfNeeded(g, category);
+  }
+
+  /**
+   * 車両スペックに分離砲塔定義がある場合、砲塔ピボットグループとスプライトスタックメッシュを生成して装着する。
+   * @param g 車両メッシュグループ
+   * @param category 車両カテゴリ
+   */
+  private attachVehicleTurretIfNeeded(g: THREE.Group, category: VehicleCategory): void {
+    const turretSpec = VEHICLES[category]?.turret;
+    if (!turretSpec || g.userData.turretPivot) return;
+    const tTex = this.assets.getTexture(turretSpec.assetId);
+    const tMeta = this.assets.getMeta(turretSpec.assetId);
+    if (!tTex || !tMeta) return;
+
+    const tSize = resolveStackDisplaySize(tMeta);
+    const tGeo = this.geoCache.getOrCreate(turretSpec.assetId, tSize, RENDER_LAYERS.VEHICLE.yOffset);
+    if (!tGeo) return;
+
+    const pivot = new THREE.Group();
+    pivot.position.set(
+      turretSpec.pivotFromHullCenter.forward,
+      turretSpec.turretBaseUp,
+      turretSpec.pivotFromHullCenter.right,
+    );
+
+    const turretHolder = new THREE.Group();
+    turretHolder.position.set(
+      turretSpec.turretImageCenterFromPivot.forward,
+      0,
+      turretSpec.turretImageCenterFromPivot.right,
+    );
+    this.geoCache.attachStackMesh(turretHolder, tGeo, tTex, RENDER_LAYERS.VEHICLE.renderOrder + 1);
+    const turretMesh = turretHolder.userData.stackMesh as THREE.Mesh | undefined;
+    if (turretMesh) {
+      attachVehicleDentShader(turretMesh.material as THREE.MeshLambertMaterial, { soot: this.vehicleSootEnabled });
+      pivot.userData.turretMesh = turretMesh;
+      pivot.userData.turretAssetKey = turretSpec.assetId;
+      pivot.userData.turretSize = tSize;
+      pivot.userData.turretSliceCount = tMeta.sliceCount;
+    }
+    pivot.add(turretHolder);
+    g.add(pivot);
+    g.userData.turretPivot = pivot;
   }
 
   /**
@@ -252,9 +314,10 @@ export class VehicleStackVisuals {
    * 指定カテゴリの車両向けにフォールバック積層ボディ・サイレン・ブレーキランプ・運転席ドア・ヘッドライトを構築する。
    * テクスチャ読み込み前でも即座に描画でき、準備完了後にスプライトスタックへ昇格できるようにするため。
    * @param category 車両カテゴリ
+   * @param variantIndex 見た目バリアント番号（taxi の 0〜2）
    * @returns 構築された車両メッシュグループ
    */
-  createVehicleStack(category: VehicleCategory): THREE.Group {
+  createVehicleStack(category: VehicleCategory, variantIndex = 0): THREE.Group {
     const spec = VEHICLES[category];
     const g = new THREE.Group();
     const bodyGroup = new THREE.Group();
@@ -269,7 +332,7 @@ export class VehicleStackVisuals {
     g.userData.category = category;
     // 灯火はテクスチャ読み込み前は物理寸法の前面・後面・屋根に置き、スプライトスタック昇格時にメタの位置へ置き直す
     this.placeVehicleLights(g, category, resolveVehicleLightLayout(undefined, spec, 0));
-    this.upgradeVehicleToSpriteStack(g, category);
+    this.upgradeVehicleToSpriteStack(g, category, variantIndex);
 
     if (category !== 'train') {
       const damageMarker = new THREE.Mesh(
@@ -537,7 +600,7 @@ export class VehicleStackVisuals {
     let mesh = this.vehicleMeshes.get(v.id);
     let shadow = this.vehicleShadows.get(v.id);
     if (!mesh) {
-      mesh = this.createVehicleStack(v.category);
+      mesh = this.createVehicleStack(v.category, v.variantIndex);
       mesh.renderOrder = RENDER_LAYERS.VEHICLE.renderOrder;
       this.vehicleMeshes.set(v.id, mesh);
       this.group.add(mesh);
@@ -551,7 +614,11 @@ export class VehicleStackVisuals {
       this.vehicleShadows.set(v.id, shadow);
       this.group.add(shadow);
     }
-    this.upgradeVehicleToSpriteStack(mesh, v.category);
+    this.upgradeVehicleToSpriteStack(mesh, v.category, v.variantIndex);
+    const turretPivot = mesh.userData.turretPivot as THREE.Group | undefined;
+    if (turretPivot) {
+      turretPivot.rotation.y = -(v.turretAngle - v.angle);
+    }
     // 坂道では地面の傾きに合わせて描く（水平のままだと上り側の車体が地面に埋まる）
     const displaySize = (mesh.userData.displaySize as StackDisplaySize | undefined) ?? VEHICLES[v.category];
     const poseChanged =
@@ -588,6 +655,10 @@ export class VehicleStackVisuals {
     const shade = this.shadeTracker.stepVehicleShade(v.id, v.x, v.y, v.z, fx, fy, dt);
     const shadedStack = mesh.userData.stackMesh as THREE.Mesh | undefined;
     if (shadedStack) shadedStack.userData.shade = shade;
+    const turretMeshForShade = (mesh.userData.turretPivot as THREE.Group | undefined)?.userData.turretMesh as
+      | THREE.Mesh
+      | undefined;
+    if (turretMeshForShade) turretMeshForShade.userData.shade = shade;
 
     // 車両由来の粒子は車両の高さ（路面標高）から出す
     this.vfxPool.setSpawnBaseHeight(v.z);
@@ -616,6 +687,11 @@ export class VehicleStackVisuals {
       this.syncVehicleDamageTexture(mesh, stackMesh, v);
       this.syncVehicleDamageEmissive(stackMesh, v);
       this.syncVehicleDents(mesh, stackMesh, v);
+      const turretPivot = mesh.userData.turretPivot as THREE.Group | undefined;
+      const turretMesh = turretPivot?.userData.turretMesh as THREE.Mesh | undefined;
+      if (turretMesh) {
+        this.syncVehicleDamageEmissive(turretMesh, v);
+      }
     }
     this.emitVehicleDamageVfx(mesh, v, dt);
   }
@@ -637,7 +713,8 @@ export class VehicleStackVisuals {
     const desiredState: 'burned' | 'normal' = v.exploded ? 'burned' : 'normal';
     if (mesh.userData.damageState === desiredState) return;
 
-    const normalKey = `vehicles/${v.category}`;
+    const normalKey =
+      (mesh.userData.assetKey as string | undefined) ?? resolveVehicleAssetKey(v.category, v.variantIndex);
     // 黒焦げ差分が無い車種は通常テクスチャのまま（色調で焦げを表す）
     const burnedTex = v.exploded ? this.assets.getTexture(`${normalKey}_burned`) : undefined;
     const tex = burnedTex ?? this.assets.getTexture(normalKey);
@@ -646,7 +723,26 @@ export class VehicleStackVisuals {
       mat.map = tex;
       mat.needsUpdate = true;
     }
+    this.syncVehicleTurretDamageTexture(mesh, v.exploded);
     mesh.userData.damageState = desiredState;
+  }
+
+  /**
+   * 車両の分離砲塔テクスチャを通常/黒焦げ状態に合わせて同期する。
+   * @param mesh 車両グループメッシュ
+   * @param exploded 爆発済みか
+   */
+  private syncVehicleTurretDamageTexture(mesh: THREE.Group, exploded: boolean): void {
+    const turretPivot = mesh.userData.turretPivot as THREE.Group | undefined;
+    const turretMesh = turretPivot?.userData.turretMesh as THREE.Mesh | undefined;
+    const turretKey = turretPivot?.userData.turretAssetKey as string | undefined;
+    if (!turretMesh || !turretKey) return;
+    const tBurned = exploded ? this.assets.getTexture(`${turretKey}_burned`) : undefined;
+    const tTex = tBurned ?? this.assets.getTexture(turretKey);
+    if (!tTex) return;
+    const tMat = turretMesh.material as THREE.MeshLambertMaterial;
+    tMat.map = tTex;
+    tMat.needsUpdate = true;
   }
 
   /**
@@ -664,7 +760,14 @@ export class VehicleStackVisuals {
     const size = mesh.userData.displaySize as StackDisplaySize | undefined;
     if (!uniforms || !size) return;
     // 煤・焦げ（visual_update_daytime_tokyo_spec §8.2）: 損傷段階と炎上状態から量を決める
-    uniforms.uSoot.value = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
+    const soot = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
+    uniforms.uSoot.value = soot;
+    const turretPivot = mesh.userData.turretPivot as THREE.Group | undefined;
+    const turretMesh = turretPivot?.userData.turretMesh as THREE.Mesh | undefined;
+    const tUniforms = turretMesh
+      ? ((turretMesh.material as THREE.Material).userData.dentUniforms as VehicleDentUniforms | undefined)
+      : undefined;
+    if (tUniforms) tUniforms.uSoot.value = soot;
     const hpRatio = vehicleHpRatio(v.hp, v.maxHp);
     const key = (v.damageMask << 7) | (Math.round(hpRatio * 50) << 1) | (v.exploded ? 1 : 0);
     if (mesh.userData.dentKey === key) return;
@@ -672,6 +775,31 @@ export class VehicleStackVisuals {
     setVehicleSootSeed(uniforms, v.id);
     const state = computeVehicleDentState(v.damageMask, hpRatio, size.lengthMeters, size.widthMeters, v.exploded);
     updateVehicleDentUniforms(uniforms, state, mesh.userData.sliceCount as number, size.lengthMeters, size.widthMeters);
+    this.syncVehicleTurretDents(mesh, v, hpRatio);
+  }
+
+  /**
+   * 分離砲塔の凹み・歪み・煤シェーダ uniform を車体と同じ耐久度・損傷状態で更新する。
+   * @param mesh 車両グループメッシュ
+   * @param v 車両エンティティ
+   * @param hpRatio 耐久度比（0〜1）
+   */
+  private syncVehicleTurretDents(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    hpRatio: number,
+  ): void {
+    const turretPivot = mesh.userData.turretPivot as THREE.Group | undefined;
+    const turretMesh = turretPivot?.userData.turretMesh as THREE.Mesh | undefined;
+    const tSize = turretPivot?.userData.turretSize as StackDisplaySize | undefined;
+    const tSliceCount = turretPivot?.userData.turretSliceCount as number | undefined;
+    if (!turretMesh || !tSize || typeof tSliceCount !== 'number') return;
+    const tUniforms = (turretMesh.material as THREE.Material).userData.dentUniforms as VehicleDentUniforms | undefined;
+    if (!tUniforms) return;
+    tUniforms.uSoot.value = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
+    setVehicleSootSeed(tUniforms, v.id);
+    const tState = computeVehicleDentState(v.damageMask, hpRatio, tSize.lengthMeters, tSize.widthMeters, v.exploded);
+    updateVehicleDentUniforms(tUniforms, tState, tSliceCount, tSize.lengthMeters, tSize.widthMeters);
   }
 
   /**

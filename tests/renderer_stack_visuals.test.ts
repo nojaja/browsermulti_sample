@@ -36,7 +36,7 @@ function makeScene() {
   const lights = new DynamicLightPool(4);
   const skids = new SkidMarkSystem(8);
   const player = new PlayerActor({ id: 'local', name: 'Local', isBot: false, colorIndex: 7, x: 10, y: 12, z: 3 });
-  const car = new StandardVehicle('sedan', 'car', 1, 10, 12, 0);
+  const car = new StandardVehicle('taxi', 'car', 1, 10, 12, 0);
   car.z = 3;
   const train = new RailVehicle('train', 'train', 2, 20, 25, 0.25);
   const dx = Math.cos(0.25) * 100;
@@ -327,7 +327,7 @@ describe('キャラクターの積層描画', () => {
 });
 
 describe('車両の積層描画', () => {
-  it.each(['sedan', 'truck'] as const)('%s のフォールバック車体、ルーフ、ドアを車種の寸法で作る', (category) => {
+  it.each(['taxi', 'truck'] as const)('%s のフォールバック車体、ルーフ、ドアを車種の寸法で作る', (category) => {
     const { cars } = makeScene();
     const group = cars.createVehicleStack(category);
     const { widthMeters, lengthMeters, colorHex } = VEHICLES[category];
@@ -344,7 +344,7 @@ describe('車両の積層描画', () => {
       expect(depth).toBeCloseTo(i < 4 ? widthMeters : widthMeters * 0.82);
       expect(layer.position.y).toBeCloseTo(RENDER_LAYERS.VEHICLE.yOffset + i * 0.24);
       const color =
-        i === 4 && category === 'sedan'
+        i === 4 && category === 'taxi'
           ? new THREE.Color(0x1e293b)
           : new THREE.Color(colorHex).multiplyScalar(0.75 + i * 0.05);
       expect(layer.material.color.getHex()).toBe(color.getHex());
@@ -384,7 +384,7 @@ describe('車両の積層描画', () => {
     expect(height.mock.calls).toEqual([[4], [null]]);
     const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0.2).mockReturnValueOnce(0.8).mockReturnValue(0.8);
     cars.syncVehicles(world, 0.0625, 0, 0, false);
-    const { widthMeters, lengthMeters } = VEHICLES.sedan;
+    const { widthMeters, lengthMeters } = VEHICLES.taxi;
     expect(spark).toHaveBeenCalledExactlyOnceWith(
       10 + cx * lengthMeters * 0.32 + cy * (widthMeters * 0.5 + 0.12),
       12 + cy * lengthMeters * 0.32 - cx * (widthMeters * 0.5 + 0.12),
@@ -433,7 +433,7 @@ describe('車両の積層描画', () => {
     cars.syncVehicles(world, 0.0625, 0, 0, false);
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
     cars.syncVehicles(world, 0.0625, 0, 0, false);
-    const { widthMeters, lengthMeters } = VEHICLES.sedan;
+    const { widthMeters, lengthMeters } = VEHICLES.taxi;
     expect(spark).toHaveBeenCalledOnce();
     const [x, y, ...rest] = spark.mock.calls[0];
     expect(x).toBeCloseTo(10 - cx * lengthMeters * 0.32 + cy * (widthMeters * 0.5 + 0.12));
@@ -519,7 +519,7 @@ describe('車両の積層描画', () => {
     expect(cars.getActiveSmokeCount()).toBe(0);
     car.skidding = true;
     cars.syncVehicles(world, 0, 0, 0, false);
-    const { lengthMeters, widthMeters } = VEHICLES.sedan;
+    const { lengthMeters, widthMeters } = VEHICLES.taxi;
     expect(cars.getActiveSmokeCount()).toBe(2);
     expect(cars.smokeOrigins[0]).toBeCloseTo(10 - lengthMeters * 0.34);
     expect(cars.smokeOrigins[1]).toBeCloseTo(3 + RENDER_LAYERS.VFX.yOffset);
@@ -552,7 +552,7 @@ describe('車両の積層描画', () => {
     cars.syncVehicles(world, 0, 0, 0, false);
     const cx = Math.cos(car.angle);
     const cy = Math.sin(car.angle);
-    const { lengthMeters, widthMeters } = VEHICLES.sedan;
+    const { lengthMeters, widthMeters } = VEHICLES.taxi;
     const rx = 10 - cx * lengthMeters * 0.34;
     const ry = 12 - cy * lengthMeters * 0.34;
     const half = widthMeters * 0.36;
@@ -566,7 +566,7 @@ describe('車両の積層描画', () => {
 
   it('接地 AO は全車両で共有する、水平で中心ほど濃い楕円を路面より手前に描く', () => {
     const { cars, world } = makeScene();
-    const other = new StandardVehicle('sedan', 'car2', 3, 14, 12, 0);
+    const other = new StandardVehicle('taxi', 'car2', 3, 14, 12, 0);
     world.vehicles.set(other.id, other);
     cars.syncVehicles(world, 0, 0, 0, false);
     const [a, b] = [...cars.vehicleShadows.values()].map(
@@ -676,11 +676,11 @@ describe('車両の積層描画: 資源の構成と同期の境界', () => {
 
   it('フォールバック車体・損傷マーカー・ドア・ブレーキランプを車両グループに付け、準備済みなら即座に昇格する', () => {
     const { cars, assets } = makeScene();
-    const group = cars.createVehicleStack('sedan');
+    const group = cars.createVehicleStack('taxi');
     const brakes = group.userData.brakeLights as THREE.Mesh<THREE.BoxGeometry>[];
     const parts = [group.userData.bodyGroup, group.userData.damageMarker, group.userData.driverDoor, ...brakes];
     expect(parts.map((part) => part.parent)).toEqual(parts.map(() => group));
-    const tail = resolveVehicleLightLayout(undefined, VEHICLES.sedan, 0).tail;
+    const tail = resolveVehicleLightLayout(undefined, VEHICLES.taxi, 0).tail;
     for (const [i, brake] of brakes.entries()) {
       expect(brake.visible).toBe(false);
       const { width, height, depth } = brake.geometry.parameters;
@@ -688,7 +688,7 @@ describe('車両の積層描画: 資源の構成と同期の境界', () => {
     }
     expect(group.userData.usingSpriteStack).toBeUndefined();
     assets.ready = true;
-    expect(cars.createVehicleStack('sedan').userData.usingSpriteStack).toBe(true);
+    expect(cars.createVehicleStack('taxi').userData.usingSpriteStack).toBe(true);
   });
 
   it('緊急車両の回転灯と路面照射を付け、昇格時は共有ジオメトリを残して古い灯火を破棄する', () => {
@@ -744,7 +744,7 @@ describe('車両の積層描画: 資源の構成と同期の境界', () => {
     const pos = shadow.geometry.getAttribute('position') as THREE.BufferAttribute;
     const xs = new Float64Array(8);
     const ys = new Float64Array(8);
-    const { lengthMeters, widthMeters, heightMeters } = VEHICLES.sedan;
+    const { lengthMeters, widthMeters, heightMeters } = VEHICLES.taxi;
     fillOrientedBoxShadowPositions(
       xs,
       ys,
@@ -787,7 +787,7 @@ describe('車両の積層描画: 資源の構成と同期の境界', () => {
     const step = vi.spyOn(shade, 'stepVehicleShade');
     car.angle = Math.PI / 6;
     cars.syncVehicles(world, 0.1, 0, 0, false);
-    const { lengthMeters } = VEHICLES.sedan;
+    const { lengthMeters } = VEHICLES.taxi;
     expect(step).toHaveBeenLastCalledWith(
       car.id,
       10,

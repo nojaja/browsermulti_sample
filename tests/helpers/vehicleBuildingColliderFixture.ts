@@ -38,7 +38,7 @@ export interface ColliderCallLog {
 export function makeColliderVehicle(over: Partial<VehicleActor> = {}): VehicleActor {
   return {
     id: 'car',
-    category: 'sedan',
+    category: 'taxi',
     x: 0,
     y: 0,
     z: 0,

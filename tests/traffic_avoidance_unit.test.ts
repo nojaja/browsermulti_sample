@@ -36,7 +36,7 @@ beforeEach(() => {
  * @returns 車両
  */
 function placeCar(angle = 0): VehicleActor {
-  return addNpcVehicle(world, 'me', 'sedan', HOME.x, HOME.y, angle);
+  return addNpcVehicle(world, 'me', 'taxi', HOME.x, HOME.y, angle);
 }
 
 /**
@@ -96,7 +96,7 @@ describe('前方の歩行者検知と救急車の先読み距離', () => {
 describe('近傍車両の探索 (findBlockingVehicleNear)', () => {
   it.each([false, true])('ちょうど判定距離にいる車両は接触扱いしない（キャッシュ %s）', (cached) => {
     const v = placeCar();
-    const other = addNpcVehicle(world, 'o', 'sedan', 52, 40, 0);
+    const other = addNpcVehicle(world, 'o', 'taxi', 52, 40, 0);
     caches.frameCachesReady = cached;
     if (cached) caches.sortedVehiclesBuf.push(v, other);
     expect(avoidance.findBlockingVehicleNear(v, 50, 40, 2)).toBeNull();
@@ -105,7 +105,7 @@ describe('近傍車両の探索 (findBlockingVehicleNear)', () => {
 
   it('キャッシュ準備済みならソート済み配列だけを探索する', () => {
     const v = placeCar();
-    const ghost = createVehicleActor('sedan', 'ghost', undefined, 50, 40, 0);
+    const ghost = createVehicleActor('taxi', 'ghost', undefined, 50, 40, 0);
     caches.sortedVehiclesBuf.push(ghost);
     expect(avoidance.findBlockingVehicleNear(v, 50, 40, 2)).toBeNull();
     caches.frameCachesReady = true;
@@ -126,7 +126,7 @@ describe('合流先車線の安全確認 (isLaneClearForMerge)', () => {
 
   it('合流先に他車がいれば合流しない（除外車両は無視）', () => {
     const v = placeCar();
-    addNpcVehicle(world, 'o', 'sedan', 44.5, 38, 0);
+    addNpcVehicle(world, 'o', 'taxi', 44.5, 38, 0);
     expect(avoidance.isLaneClearForMerge(v, { x: 42, y: 38 }, 0)).toBe(false);
     expect(avoidance.isLaneClearForMerge(v, { x: 42, y: 38 }, 0, 'o')).toBe(true);
   });
@@ -262,7 +262,7 @@ describe('新規の障害物検知（迂回方向の選択）', () => {
     expect(avoidance.tryObstacleAvoidance(v, DT, 10, null, false)).toBe(true);
     const ai = v.aiDriver!;
     expect(ai).toMatchObject({ avoidanceMode: 'reverse', avoidanceDir: dir, avoidanceTimer: 0.9, state: 'patrol' });
-    const angle = dir * VEHICLES.sedan.turnRate * 1.4 * DT;
+    const angle = dir * VEHICLES.taxi.turnRate * 1.4 * DT;
     expect(v.angle).toBeCloseTo(angle, 9);
     expect(v.vx).toBeCloseTo(-Math.cos(angle) * 5.5, 9);
     expect(v.vy).toBeCloseTo(-Math.sin(angle) * 5.5, 9);
@@ -306,7 +306,7 @@ describe('新規の障害物検知（迂回方向の選択）', () => {
   });
 
   it('AI 運転者がいなければ何もしない', () => {
-    const v = addNpcVehicle(world, 'x', 'sedan', HOME.x, HOME.y, 0, null);
+    const v = addNpcVehicle(world, 'x', 'taxi', HOME.x, HOME.y, 0, null);
     blockBearings(v, [0]);
     expect(avoidance.tryObstacleAvoidance(v, DT, 20, null, false)).toBe(false);
   });
@@ -320,7 +320,7 @@ describe('通常交通のクラクション待機', () => {
     const v = placeCar();
     v.vx = 10;
     v.aiDriver!.blockedTime = start;
-    addNpcVehicle(world, 'lead', 'sedan', HOME.x + 2.4, HOME.y, 0);
+    addNpcVehicle(world, 'lead', 'taxi', HOME.x + 2.4, HOME.y, 0);
     expect(avoidance.tryObstacleAvoidance(v, dt, 20, null, true)).toBe(true);
     expect(v.aiDriver!.state).toBe('blocked_honking');
     expect(v.honking).toBe(honking);
@@ -337,7 +337,7 @@ describe('通常交通のクラクション待機', () => {
     v.vx = 10;
     v.vy = 10;
     v.aiDriver!.blockedTime = start;
-    addNpcVehicle(world, 'empty', 'sedan', HOME.x + 2.4, HOME.y, 0).driverId = null;
+    addNpcVehicle(world, 'empty', 'taxi', HOME.x + 2.4, HOME.y, 0).driverId = null;
     avoidance.tryObstacleAvoidance(v, DT, 20, null, true);
     if (waits) {
       expect(v.aiDriver!.state).toBe('blocked_honking');
@@ -356,9 +356,9 @@ describe('通常交通のクラクション待機', () => {
     avoidance.tryObstacleAvoidance(v, DT, 20, null, true);
     expect(v.aiDriver!.avoidanceMode).toBe('detour');
 
-    const w = addNpcVehicle(world, 'w', 'sedan', 10, 80, 0);
+    const w = addNpcVehicle(world, 'w', 'taxi', 10, 80, 0);
     w.honking = false;
-    addNpcVehicle(world, 'empty', 'sedan', 12.4, 80, 0).driverId = null;
+    addNpcVehicle(world, 'empty', 'taxi', 12.4, 80, 0).driverId = null;
     avoidance.tryObstacleAvoidance(w, DT, 20, null, false);
     expect(w.aiDriver!.state).toBe('patrol');
     expect(w.honking).toBe(false);
@@ -371,7 +371,7 @@ describe('対向車と正面対向したとき', () => {
    * 自車の前方 2.4m に対向車（NPC・乗員あり）を置く。
    * @returns 対向車
    */
-  const placeOncoming = (): VehicleActor => addNpcVehicle(world, 'zz', 'sedan', HOME.x + 2.4, HOME.y, Math.PI);
+  const placeOncoming = (): VehicleActor => addNpcVehicle(world, 'zz', 'taxi', HOME.x + 2.4, HOME.y, Math.PI);
 
   it('通常交通は右側の空いた斜め前方へ迂回し、クラクション待機はしない', () => {
     const v = placeCar();
@@ -432,7 +432,7 @@ describe('対向車と正面対向したとき', () => {
   });
 
   it('相手がプレイヤー運転なら、ID の大小に関係なく自車がバックして譲る', () => {
-    const v = addNpcVehicle(world, 'zzz', 'sedan', HOME.x, HOME.y, 0);
+    const v = addNpcVehicle(world, 'zzz', 'taxi', HOME.x, HOME.y, 0);
     v.aiDriver!.blockedTime = 1;
     const other = placeOncoming();
     other.isNpc = false;
@@ -448,7 +448,7 @@ describe('対向車と正面対向したとき', () => {
     { label: '両方空いていれば ID の小さい方', meBack: true, otherBack: true, myId: 'a', yields: true },
     { label: '両方空いていて ID が大きい', meBack: true, otherBack: true, myId: 'zzz', yields: false },
   ])('後退余地で譲る側を決める: $label', ({ meBack, otherBack, myId, yields }) => {
-    const v = addNpcVehicle(world, myId, 'sedan', HOME.x, HOME.y, 0);
+    const v = addNpcVehicle(world, myId, 'taxi', HOME.x, HOME.y, 0);
     v.aiDriver!.blockedTime = 1;
     const other = placeOncoming();
     const blockedBehind: Array<{ x: number; y: number }> = [];
@@ -474,7 +474,7 @@ describe('継続中の回避', () => {
     expect(avoidance.tryObstacleAvoidance(v, DT, 10, null, false)).toBe(true);
     expect(v.aiDriver!.avoidanceTimer).toBeCloseTo(0.4, 9);
     expect(v.aiDriver!.avoidanceMode).toBe('reverse');
-    expect(v.angle).toBeCloseTo(-VEHICLES.sedan.turnRate * 1.4 * DT, 9);
+    expect(v.angle).toBeCloseTo(-VEHICLES.taxi.turnRate * 1.4 * DT, 9);
     v.aiDriver!.avoidanceTimer = 0.05;
     avoidance.tryObstacleAvoidance(v, DT, 10, null, false);
     expect(v.aiDriver).toMatchObject({ avoidanceTimer: 0, avoidanceMode: 'none', blockedTime: 0, roadAlignTimer: 2 });
@@ -584,7 +584,7 @@ describe('継続中の回避', () => {
 
   it('通常交通は合流先車線の中心線上 4.5m 先を目指す（目標の向きなら操舵しない）', () => {
     const target = Math.atan2(46 - 43, 40 + 4 + 4.5 - 44);
-    const v = addNpcVehicle(world, 'me', 'sedan', 44, 43, target);
+    const v = addNpcVehicle(world, 'me', 'taxi', 44, 43, target);
     setDetour(v, 1.0, { avoidanceLaneX: 40, avoidanceLaneY: 46 });
     avoidance.tryObstacleAvoidance(v, DT, 20, null, true);
     expect(v.angle).toBeCloseTo(target, 9);
@@ -594,7 +594,7 @@ describe('継続中の回避', () => {
     const base = Math.PI / 2;
     const proj = 44 - 40;
     const target = Math.atan2(40 + proj + 4.5 - 44, 38 - 41);
-    const v = addNpcVehicle(world, 'me', 'sedan', 41, 44, target);
+    const v = addNpcVehicle(world, 'me', 'taxi', 41, 44, target);
     setDetour(v, 1.0, { avoidanceBaseAngle: base, avoidanceLaneX: 38, avoidanceLaneY: 40 });
     avoidance.tryObstacleAvoidance(v, DT, 20, null, true);
     expect(v.angle).toBeCloseTo(target, 9);
@@ -625,7 +625,7 @@ describe('道路への向き復帰', () => {
   });
 
   it('マップ左端の列（X = 0）の道路上でも向きを合わせる', () => {
-    const v = addNpcVehicle(world, 'me', 'sedan', world.center(0), world.center(5), 0);
+    const v = addNpcVehicle(world, 'me', 'taxi', world.center(0), world.center(5), 0);
     world.setRoad(0, 5, ROAD_ARROW_DOWN);
     expect(avoidance.alignVehicleToNearestRoad(v, DT, 20)).toBe(true);
     expect(v.angle).toBeGreaterThan(0);
@@ -640,7 +640,7 @@ describe('道路への向き復帰', () => {
   });
 
   it('マップ左外の車両は、行の回り込み先にある道路を現在地とみなさない', () => {
-    const v = addNpcVehicle(world, 'me', 'sedan', -2, world.center(5), 0);
+    const v = addNpcVehicle(world, 'me', 'taxi', -2, world.center(5), 0);
     world.setRoad(world.map.width - 1, 4, ROAD_ARROW_DOWN);
     v.aiDriver!.roadAlignTimer = 1;
     expect(avoidance.alignVehicleToNearestRoad(v, DT, 20)).toBe(false);
@@ -648,7 +648,7 @@ describe('道路への向き復帰', () => {
   });
 
   it('マップ右外の車両は、次の行の先頭にある道路を現在地とみなさない', () => {
-    const v = addNpcVehicle(world, 'me', 'sedan', world.map.width * 4 + 2, world.center(5), 0);
+    const v = addNpcVehicle(world, 'me', 'taxi', world.map.width * 4 + 2, world.center(5), 0);
     world.setRoad(0, 6, ROAD_ARROW_DOWN);
     expect(avoidance.alignVehicleToNearestRoad(v, DT, 20)).toBe(false);
     expect(v.angle).toBe(0);
@@ -682,7 +682,7 @@ describe('道路への向き復帰', () => {
 
 describe('交通の操舵と静的障害物（TrafficSteering）', () => {
   it('steerTowards は既定で角度差の 3 倍を操舵量にする', () => {
-    const v = createVehicleActor('sedan', 's', undefined, 0, 0, 0);
+    const v = createVehicleActor('taxi', 's', undefined, 0, 0, 0);
     steerTowards(v, 0.001, 5, 1);
     expect(v.angle).toBeCloseTo(0.003, 12);
   });

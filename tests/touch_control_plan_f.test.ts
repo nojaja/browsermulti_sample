@@ -473,9 +473,9 @@ describe('スマホ操作方式 案F (plan_f): ゲームパッド配色＋アナ
 
     it('VehicleDriveController.hasEnterableVehicleNear は乗車判定と同じ範囲（車体外周 2.2m 未満・非爆発・非列車）で真になる', () => {
       const f = createDriveFixture();
-      const car = makeDriveVehicle({ id: 'car', category: 'sedan', x: 0, y: 0, angle: 0 });
+      const car = makeDriveVehicle({ id: 'car', category: 'taxi', x: 0, y: 0, angle: 0 });
       f.world.vehicles.set(car.id, car);
-      const halfLen = VEHICLES.sedan.lengthMeters / 2;
+      const halfLen = VEHICLES.taxi.lengthMeters / 2;
       const nearP = makeDrivePlayer({ x: halfLen + 2.0, y: 0 });
       const farP = makeDrivePlayer({ x: halfLen + 2.3, y: 0 });
 

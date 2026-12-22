@@ -34,7 +34,7 @@ function createHeavyWorld(playerCount = 6, extraVehicles = 30, extraPeds = 80): 
     const dist = 12 + (i % 5) * 8;
     const vx = p1.x + Math.cos(angle) * dist;
     const vy = p1.y + Math.sin(angle) * dist;
-    world.spawnVehicle(i % 4 === 0 ? 'police' : 'sedan', vx, vy, angle, i % 4 === 0);
+    world.spawnVehicle(i % 4 === 0 ? 'police' : 'taxi', vx, vy, angle, i % 4 === 0);
   }
 
   for (let i = 0; i < extraPeds; i++) {
@@ -172,7 +172,7 @@ describe('Detail Profile / サブフェーズ・近距離描画プロファイ�
 
     world.vehicles.clear();
     for (let i = 0; i < 40; i++) {
-      world.spawnVehicle('sedan', p1.x + (i % 8) * 6 - 24, p1.y + Math.floor(i / 8) * 6 - 15, (i * 0.3) % 6.28);
+      world.spawnVehicle('taxi', p1.x + (i % 8) * 6 - 24, p1.y + Math.floor(i / 8) * 6 - 15, (i * 0.3) % 6.28);
     }
     for (let i = 0; i < 60; i++) {
       world.npcManager.spawnPedestrian('civilian', p1.x + (i % 10) * 3 - 15, p1.y + Math.floor(i / 10) * 3 - 9);

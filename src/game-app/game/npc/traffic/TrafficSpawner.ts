@@ -156,16 +156,16 @@ export class TrafficSpawner {
    * @returns 抽選された車両カテゴリ
    */
   pickCategoryForZone(zone: MapZone | null, roll: number): VehicleCategory {
-    if (!zone) return 'sedan';
+    if (!zone) return 'taxi';
     const total = zone.good_car_ratio + zone.bad_car_ratio + zone.police_car_ratio + zone.hansya_car_ratio;
-    if (total <= 0) return 'sedan';
+    if (total <= 0) return 'taxi';
     let r = (roll % 1) * total;
     if (r < zone.good_car_ratio) {
       return this.pickFromTrafficBucket('good_car', roll, 'sports');
     }
     r -= zone.good_car_ratio;
     if (r < zone.bad_car_ratio) {
-      return this.pickFromTrafficBucket('bad_car', roll, 'sedan');
+      return this.pickFromTrafficBucket('bad_car', roll, 'taxi');
     }
     r -= zone.bad_car_ratio;
     if (r < zone.police_car_ratio) {
@@ -416,8 +416,8 @@ export class TrafficSpawner {
     if (bucket === 'good_car') return this.pickFromTrafficBucket('good_car', roll, 'sports');
     if (bucket === 'police') return 'police';
     if (bucket === 'hansya_car') return 'hansya_car';
-    const cat = this.pickFromTrafficBucket('bad_car', roll, 'sedan');
-    return cat === 'adtruck' && !this.canSpawnAdtruckAt(sx, sy) ? 'sedan' : cat;
+    const cat = this.pickFromTrafficBucket('bad_car', roll, 'taxi');
+    return cat === 'adtruck' && !this.canSpawnAdtruckAt(sx, sy) ? 'taxi' : cat;
   }
 
   /**
@@ -559,10 +559,10 @@ export class TrafficSpawner {
 
     let cat = this.pickCategoryForZone(effectiveZone, ((seed + 1) * 0.37) % 1);
     if (cat === 'police' && (maxWanted >= 1 || ambientPoliceCount >= 2 || !this.world.laneNetwork)) {
-      cat = 'sedan';
+      cat = 'taxi';
     }
     if (cat === 'adtruck' && !this.canSpawnAdtruckAt(point.sx, point.sy)) {
-      cat = 'sedan';
+      cat = 'taxi';
     }
     this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, point.hasLane);
     return cat;

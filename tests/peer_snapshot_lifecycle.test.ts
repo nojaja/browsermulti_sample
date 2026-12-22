@@ -58,7 +58,7 @@ describe('ホスト・ゲストのスナップショット同期', () => {
     ['npc１２', 1000, 20000, 30000],
   ] as const)('文字列ID %s からエンティティ種別ごとの数値IDを生成する', (id, vehicleId, projectileId, pedId) => {
     const { world, vehicles, projectiles, pedestrians } = makeSnapshotWorld();
-    vehicles.set(id, new StandardVehicle('sedan', id, undefined, 4, 6, 0));
+    vehicles.set(id, new StandardVehicle('taxi', id, undefined, 4, 6, 0));
     projectiles.push({
       id,
       ownerId: 'guest',
@@ -203,7 +203,7 @@ describe('ホスト・ゲストのスナップショット同期', () => {
 
   it('プレイヤー・車両の状態フラグをビットごとに組み立てる', () => {
     const { world, player, vehicles } = makeSnapshotWorld();
-    const car = new StandardVehicle('sedan', 'veh_1', 1001, 0, 0, 0);
+    const car = new StandardVehicle('taxi', 'veh_1', 1001, 0, 0, 0);
     vehicles.set(car.id, car);
     /**
      * 送信スナップショットのフラグ一覧

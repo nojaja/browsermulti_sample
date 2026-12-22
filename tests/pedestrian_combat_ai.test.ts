@@ -169,7 +169,7 @@ describe('歩行NPCの戦闘AI', () => {
   ])('標的を失った警官は元の車からの距離に応じて $state に移行する', ({ offset, state, keepVehicle }) => {
     const { world, ai, target } = setupCombat();
     const ped = world.npcManager.spawnPedestrian('cop', 40, 40);
-    const car = world.spawnVehicle('sedan', ped.x + POLICE_RETURN_VEHICLE_MAX_DIST + offset, ped.y, 0);
+    const car = world.spawnVehicle('taxi', ped.x + POLICE_RETURN_VEHICLE_MAX_DIST + offset, ped.y, 0);
     car.isNpc = true;
     ped.state = 'combat';
     ped.targetId = target.id;
@@ -239,7 +239,7 @@ function seatTargetInCar(
   angle: number,
   vx: number,
 ) {
-  const car = world.spawnVehicle('sedan', 40, 46, angle);
+  const car = world.spawnVehicle('taxi', 40, 46, angle);
   car.vx = vx;
   car.vy = 0;
   car.driverId = target.id;
@@ -284,13 +284,13 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
     { hp: 5, expected: 0 },
   ])('暴漢は運転手を標的にすると無傷の車両を殴り HP $hp を $expected にする', ({ hp, expected }) => {
     const { world, ai } = setupCombat();
-    const unrelated = world.spawnVehicle('sedan', 60, 60, 0);
+    const unrelated = world.spawnVehicle('taxi', 60, 60, 0);
     unrelated.hp = 70;
-    const wreck = world.spawnVehicle('sedan', 41, 40, 0);
+    const wreck = world.spawnVehicle('taxi', 41, 40, 0);
     wreck.driverId = 'driver_x';
     wreck.exploded = true;
     wreck.hp = 70;
-    const car = world.spawnVehicle('sedan', 40.9, 41.2, 0);
+    const car = world.spawnVehicle('taxi', 40.9, 41.2, 0);
     car.driverId = 'driver_x';
     car.hp = hp;
     const ped = spawnCombatPed(world, 'mugger', 'fist', 'driver_x');
@@ -315,7 +315,7 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
 
   it('暴漢は爆発済み車両しかない運転手を標的にしても攻撃しない', () => {
     const { world, ai } = setupCombat();
-    const wreck = world.spawnVehicle('sedan', 40.5, 40, 0);
+    const wreck = world.spawnVehicle('taxi', 40.5, 40, 0);
     wreck.driverId = 'driver_x';
     wreck.exploded = true;
     wreck.hp = 70;

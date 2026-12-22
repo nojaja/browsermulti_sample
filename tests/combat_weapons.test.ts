@@ -50,7 +50,7 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
 
     const ped1 = world.npcManager.spawnPedestrian('civilian', p1.x + 5, p1.y - 1.5);
     const ped2 = world.npcManager.spawnPedestrian('civilian', p1.x + 6, p1.y + 1.5);
-    const car = world.spawnVehicle('sedan', p1.x + 7, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x + 7, p1.y, 0);
     const initialCarHp = car.hp;
 
     // 1.0秒間照射 -> 両ターゲットへ電撃アークが接続され、まだ生存していること
@@ -226,7 +226,7 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
     firetruck.driverId = p1.id;
     p1.vehicleId = firetruck.id;
 
-    const burningCar = world.spawnVehicle('sedan', firetruck.x + 6, firetruck.y, 0);
+    const burningCar = world.spawnVehicle('taxi', firetruck.x + 6, firetruck.y, 0);
     burningCar.hp = 0;
     burningCar.isBurning = true;
     burningCar.onFire = true;

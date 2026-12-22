@@ -416,7 +416,12 @@ function bilerpHeight(z: readonly [number, number, number, number], u: number, v
  */
 function collapsePlanarPool(q: GlowQuad, subs: readonly GlowQuadWithUvs[]): GlowQuadWithUvs | null {
   const n = POOL_DRAPE_DIVISIONS;
-  const corners = [subs[0].corners[0], subs[n - 1].corners[1], subs[n * n - 1].corners[2], subs[n * (n - 1)].corners[3]];
+  const corners = [
+    subs[0].corners[0],
+    subs[n - 1].corners[1],
+    subs[n * n - 1].corners[2],
+    subs[n * (n - 1)].corners[3],
+  ];
   const z = [corners[0][2], corners[1][2], corners[2][2], corners[3][2]] as const;
   // 4 隅が同じ平面に無ければ、2 枚の三角形では分割板と同じ形にならない
   if (Math.abs(z[0] + z[2] - z[1] - z[3]) > POOL_PLANAR_TOLERANCE) return null;

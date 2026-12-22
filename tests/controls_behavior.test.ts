@@ -182,7 +182,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     // 乗車中のプレイヤーは素手でスタンしない
     const p3 = world.addPlayer('p3', 'Carol', false);
     p3.invulnTimer = 0;
-    const car = world.spawnVehicle('sedan', p1.x + 1.0, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x + 1.0, p1.y, 0);
     car.driverId = p3.id;
     p3.vehicleId = car.id;
     p3.x = car.x;
@@ -239,7 +239,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(p1.activeWeaponIndex).toBe(0);
 
     // 乗車中: スロット 2 を送っても変わらない
-    const car = world.spawnVehicle('sedan', p1.x + 2, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x + 2, p1.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     world.applyInput('p1', { seq: 4, moveX: 0, moveY: 0, aimAngle: 0, actions: 0, weaponSlot: 2 });
@@ -284,7 +284,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   it('低速・中速走行中に ENTER_EXIT を押した場合も減速を待たずに即座に降車できる', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     car.vx = 6;
@@ -390,7 +390,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(p1.angle).toBeGreaterThan(angleAtTakeoff + 0.3);
 
     // 着地点に車を配置し、車上にいる間は着地せずジャンプが延長されること
-    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     for (let i = 0; i < 60; i++) {
       // その場に留まる
       p1.x = car.x;
@@ -489,7 +489,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   it('一般車両乗車中に SPECIAL を押下するとクラクション (honking) が鳴り、離すか降車すると停止する', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
 
@@ -619,7 +619,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     const p2 = world.addPlayer('p2', 'Bob', false);
 
     // 一般車両を奪われた場合: 2秒間気絶 (stunTimer = 2.0)
-    const sedan = world.spawnVehicle('sedan', 100, 100, 0, false);
+    const sedan = world.spawnVehicle('taxi', 100, 100, 0, false);
     sedan.driverId = p2.id;
     p2.vehicleId = sedan.id;
     p2.x = sedan.x;
@@ -666,7 +666,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   it('警察車両を含め、車両を奪われたNPCは2秒間気絶(knockdown/downed)状態になる', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const npcCar = world.npcManager.spawnNpcVehicle('sedan', p1.x + 1.5, p1.y, 0, 'civilian');
+    const npcCar = world.npcManager.spawnNpcVehicle('taxi', p1.x + 1.5, p1.y, 0, 'civilian');
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
     world.step(1 / 60);
@@ -744,7 +744,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   it('プレイヤーの車両ステアリングは押し始めが滑らかに立ち上がり(倍精度微調整)、長押しで最大旋回へ到達する', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
-    const car = world.spawnVehicle('sedan', p1.x, p1.y, 0);
+    const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
     p1.vehicleId = car.id;
     car.vx = 18; // 十分な前進速度

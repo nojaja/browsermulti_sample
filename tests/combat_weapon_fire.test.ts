@@ -384,7 +384,7 @@ describe('WeaponAndPickupSystem: エレクトロガン', () => {
     deadPed.alive = false;
     const o1 = world.addPlayer('o1', 4, 0);
     const o2 = world.addPlayer('o2', 5, 0);
-    const v = world.addVehicle('v', 'sedan', 6, 0);
+    const v = world.addVehicle('v', 'taxi', 6, 0);
     weapon.fireElectroGun(s, 0, 14);
     expect(peds.every((p) => p.isShockedThisTick)).toBe(true);
     expect(deadPed.isShockedThisTick).toBeFalsy();
@@ -442,13 +442,13 @@ describe('WeaponAndPickupSystem: エレクトロガン', () => {
   it('コーン内の車両の HP を 3/秒 削り（最低 1）、アークを繋ぐ', () => {
     const { world, weapon } = createCombatFixture();
     const s = world.addPlayer('s', 0, 0, { z: 1 });
-    const v = world.addVehicle('v', 'sedan', 0, 5);
+    const v = world.addVehicle('v', 'taxi', 0, 5);
     v.z = 2;
-    const low = world.addVehicle('low', 'sedan', 0, 6);
+    const low = world.addVehicle('low', 'taxi', 0, 6);
     low.hp = 1;
-    const wreck = world.addVehicle('wreck', 'sedan', 0, 4);
+    const wreck = world.addVehicle('wreck', 'taxi', 0, 4);
     wreck.exploded = true;
-    const side = world.addVehicle('side', 'sedan', 5, 0);
+    const side = world.addVehicle('side', 'taxi', 5, 0);
     weapon.fireElectroGun(s, Math.PI / 2, 14);
     expect(v.hp).toBeCloseTo(260 - 3 / 60, 12);
     expect(low.hp).toBe(1);
@@ -461,7 +461,7 @@ describe('WeaponAndPickupSystem: エレクトロガン', () => {
   it('5 台目の車両には繋がらない', () => {
     const { world, weapon } = createCombatFixture();
     const s = world.addPlayer('s', 0, 0);
-    const vs = [1, 2, 3, 4, 5].map((i) => world.addVehicle(`v${i}`, 'sedan', i * 2, 0));
+    const vs = [1, 2, 3, 4, 5].map((i) => world.addVehicle(`v${i}`, 'taxi', i * 2, 0));
     weapon.fireElectroGun(s, 0, 14);
     expect(vs.map((v) => v.hp < 260)).toEqual([true, true, true, true, false]);
   });
@@ -523,14 +523,14 @@ describe('WeaponAndPickupSystem: 消防車の放水', () => {
     const { world, weapon } = createCombatFixture();
     const truck = world.addVehicle('t', 'firetruck', 0, 0, 0);
     truck.onFire = true;
-    const a = world.addVehicle('a', 'sedan', 5, 0);
+    const a = world.addVehicle('a', 'taxi', 5, 0);
     Object.assign(a, { onFire: true, isBurning: true, burnGraceTimer: 2, hp: 52 });
-    const b = world.addVehicle('b', 'sedan', 8, 0);
+    const b = world.addVehicle('b', 'taxi', 8, 0);
     b.hp = 53;
-    const wreck = world.addVehicle('w', 'sedan', 10, 0);
+    const wreck = world.addVehicle('w', 'taxi', 10, 0);
     wreck.exploded = true;
     wreck.onFire = true;
-    const side = world.addVehicle('s', 'sedan', 0, 8);
+    const side = world.addVehicle('s', 'taxi', 0, 8);
     side.onFire = true;
     weapon.fireWaterCannon(truck, 0.1);
     expect([a.onFire, a.isBurning, a.burnGraceTimer, a.hp]).toEqual([false, false, 0, 65]);

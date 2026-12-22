@@ -72,10 +72,10 @@ describe('車両は坂道で地面の傾きに合わせて描く（車体の四�
       maxWantedLevel: 4,
     });
     const renderer = new SpriteStackRenderer('noon');
-    const spec = VEHICLES.sedan;
+    const spec = VEHICLES.taxi;
     for (const [x, y, angle] of SLOPE_POINTS) {
       world.vehicles.clear();
-      const car = world.spawnVehicle('sedan', x, y, angle);
+      const car = world.spawnVehicle('taxi', x, y, angle);
       car.z = world.getGroundElevationAt(x, y);
       renderer.sync(world, 1 / 60, 'none');
       const g = (renderer as unknown as { vehicleMeshes: Map<string, THREE.Group> }).vehicleMeshes.get(
