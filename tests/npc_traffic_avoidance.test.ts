@@ -184,11 +184,13 @@ describe('回避後の道路への復帰 (alignVehicleToNearestRoad)', () => {
   };
 
   /**
-   * 1 フレームで曲がれる最大角
+   * 1 フレームで曲がれる最大角（旋回性能と、前輪の最大舵角 60° の小さい方）
    * @param boost 旋回倍率
+   * @param speed 走る速さ [m/s]
    * @returns 角度 [rad]
    */
-  const turnStep = (boost: number): number => VEHICLES.taxi.turnRate * boost * DT;
+  const turnStep = (boost: number, speed = 11): number =>
+    Math.min(VEHICLES.taxi.turnRate * boost, (speed * Math.sqrt(3)) / (VEHICLES.taxi.lengthMeters * 0.66)) * DT;
 
   it.each([
     { maxSpd: 20, speed: 11 },
@@ -197,7 +199,7 @@ describe('回避後の道路への復帰 (alignVehicleToNearestRoad)', () => {
     const v = placeVehicle(10, 10, 0.5);
     setRoad(10, 10, ROAD_ARROW_RIGHT);
     expect(avoidance.alignVehicleToNearestRoad(v, DT, maxSpd)).toBe(true);
-    expect(v.angle).toBeCloseTo(0.5 - turnStep(2.0), 9);
+    expect(v.angle).toBeCloseTo(0.5 - turnStep(2.0, speed), 9);
     expect(Math.hypot(v.vx, v.vy)).toBeCloseTo(speed, 9);
     expect(v.aiDriver?.roadAlignTimer).toBe(1);
   });

@@ -10,6 +10,20 @@ describe('ラジオ局・車両 BGM (assets_src/bgm/*.mp3 の追加曲)', () => 
   const mp3s = hasBgmSrc ? fs.readdirSync(bgmSrcDir).filter((f) => f.toLowerCase().endsWith('.mp3')) : [];
   const keys = mp3s.map((f) => `bgm/${path.basename(f, path.extname(f)).toLowerCase()}`);
 
+  it('配置済みの BGM・効果音がすべてクレジット (credits.json) に載っている', () => {
+    const credits = JSON.parse(fs.readFileSync(path.resolve('public/assets/credits.json'), 'utf8')) as Array<{
+      assetPath: string;
+      category: string;
+    }>;
+    const credited = new Set(credits.map((c) => c.assetPath));
+    const placed = Object.values(AUDIO_ASSET_PATHS)
+      .flat()
+      .filter((p) => fs.existsSync(path.resolve('public', p)));
+    expect(placed.length).toBeGreaterThan(0);
+    expect(placed.filter((p) => !credited.has(p))).toEqual([]);
+    expect(credits.filter((c) => c.category === 'library').map((c) => c.assetPath)).toContain('threejs/core');
+  });
+
   it.skipIf(!hasBgmSrc)(
     'assets_src/bgm の全曲がラジオ局か車両 BGM として音声アセットに登録され、変換済みの .ogg がある',
     () => {

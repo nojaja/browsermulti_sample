@@ -24,11 +24,13 @@ import {
   type WeaponId,
 } from './constants';
 import { DEFAULT_WORLD_SEED, GameRandom } from './GameRandom';
+import { createCivilianDriverAi } from './npc/civilianDriverAi';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
 import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { BotAiController } from './systems/BotAiController';
 import { CombatSystem, PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
 import { MapCollisionQuery } from './systems/MapCollisionQuery';
+import { attachTrailerPair, computeInitialTrailerPose, detachTrailerPair } from './systems/vehicle/TrailerArticulation';
 import { VehicleMissionSystem } from './systems/VehicleMissionSystem';
 import {
   computeVehicleObbContact,
@@ -316,24 +318,7 @@ export class WorldState implements IWorldState {
       assignNpcDriver: (vehicle, npcId) => {
         vehicle.isNpc = true;
         vehicle.driverId = npcId;
-        vehicle.aiControlMode = 'physics';
-        vehicle.aiDriver = {
-          role: 'civilian',
-          state: 'patrol',
-          aggression: false,
-          maxDriveSpeed: null,
-          stayInCar: false,
-          useCarWeapon: false,
-          isAggressivePersonality: false,
-          isDummyTraffic: false,
-          stateTimer: 0,
-          stopLineCooldown: 0,
-          lastTileKey: '',
-          threatSearch: 'none',
-          threatReaction: 'none',
-          crewDeployed: false,
-          missionOrder: null,
-        };
+        vehicle.aiDriver = createCivilianDriverAi();
       },
     });
 
@@ -382,7 +367,8 @@ export class WorldState implements IWorldState {
    * @param slot 配置車両スロット
    */
   private spawnPlacedVehicleForSlot(slot: PlacedVehicleSlot): void {
-    const v = this.spawnVehicle(slot.category, slot.x, slot.y, slot.angle, false);
+    // エディタ配置物はトラクタヘッドとセミトレーラを別々に設置できるよう単体スポーンする
+    const v = this.spawnVehicle(slot.category, slot.x, slot.y, slot.angle, false, false);
     if (slot.z !== undefined) {
       v.z = slot.z;
     }
@@ -577,20 +563,37 @@ export class WorldState implements IWorldState {
    * 車両スポーン処理。
    * 指定カテゴリ・座標・向きの車両エンティティを生成し、ワールドの車両マップへ登録する。
    * 初期配置・NPC交通生成・警察車両出動の車両生成を統一するため。
+   * 牽引車カテゴリかつ spawnWithTrailer が true の場合はセミトレーラもセットで連結スポーンする。
    * @param category 車両カテゴリ
    * @param x スポーンX座標
    * @param y スポーンY座標
    * @param angle 初期向き（ラジアン）
    * @param isPoliceNpc 警察NPC車両の場合は true
+   * @param spawnWithTrailer 牽引車スポーン時にトレーラをセット生成する場合は true（既定: true）
    * @returns 生成された車両エンティティ
    */
-  spawnVehicle(category: VehicleCategory, x: number, y: number, angle: number, isPoliceNpc = false): VehicleActor {
+  spawnVehicle(
+    category: VehicleCategory,
+    x: number,
+    y: number,
+    angle: number,
+    isPoliceNpc = false,
+    spawnWithTrailer = true,
+  ): VehicleActor {
     const seq = this.nextEntitySeq++;
     const id = `veh_${seq}`;
     const z = this.getGroundElevationAt(x, y);
     const v = this.vehiclePool.acquire(category, id, 1000 + seq, x, y, angle, z);
     v.isPoliceNpc = isPoliceNpc;
     this.vehicles.set(id, v);
+    const trailerSpec = spawnWithTrailer ? v.spec.trailer : undefined;
+    if (trailerSpec) {
+      const pose = computeInitialTrailerPose(v, trailerSpec.category);
+      if (pose) {
+        const trailer = this.spawnVehicle(trailerSpec.category, pose.x, pose.y, pose.angle, isPoliceNpc, false);
+        attachTrailerPair(v, trailer);
+      }
+    }
     return v;
   }
 
@@ -602,6 +605,7 @@ export class WorldState implements IWorldState {
   despawnVehicle(id: string): void {
     const v = this.vehicles.get(id);
     if (!v) return;
+    this.unlinkTrailerConnections(v);
     this.vehicles.delete(id);
     if (this.railVehicle === v) {
       this.railVehicle = this.railVehicles.find((r) => r !== v) ?? null;
@@ -614,6 +618,20 @@ export class WorldState implements IWorldState {
       }
     }
     this.vehiclePool.release(v);
+  }
+
+  /**
+   * デスポーンする車両に紐づくトラクタ・セミトレーラ間の連結状態を解除する。
+   * @param v デスポーン対象車両
+   */
+  private unlinkTrailerConnections(v: VehicleActor): void {
+    if (v.attachedTrailerId) {
+      detachTrailerPair(v, this.vehicles.get(v.attachedTrailerId));
+    }
+    if (!v.towingTractorId) return;
+    const tractor = this.vehicles.get(v.towingTractorId);
+    if (tractor) detachTrailerPair(tractor, v);
+    else v.towingTractorId = null;
   }
 
   /**

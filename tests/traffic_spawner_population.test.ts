@@ -159,6 +159,13 @@ describe('TrafficSpawner: バス停付近の路線バス', () => {
     expect(spawnedTiles()).toEqual([tile]);
   });
 
+  it('車線網の無いマップにはバスを出さない', () => {
+    h.world.setRoad(23, 18, ROAD_ARROW_DOWN);
+    h.world.laneNetwork = null;
+    h.spawner.trySpawnBusNearBusStop();
+    expect(h.spawnFn).not.toHaveBeenCalled();
+  });
+
   it('半径 10 タイルより外・リングの内側（走査済み）は探さない', () => {
     h.world.setRoad(31, 20, ROAD_ARROW_DOWN);
     h.spawner.trySpawnBusNearBusStop();

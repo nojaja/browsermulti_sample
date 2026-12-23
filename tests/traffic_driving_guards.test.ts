@@ -199,6 +199,7 @@ describe('TrafficDriving: 反社勢車両の降車交戦', () => {
 
     h.manager.respect = -90;
     h.world.players.clear();
+    Object.assign(v, { x: P.x, y: P.y });
     h.world.addPlayer('far', P.x, P.y + 18);
     h.world.addPlayer('dead', P.x + 1, P.y).alive = false;
     h.driving.updateNpcVehicle(v, 0.1);

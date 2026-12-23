@@ -88,6 +88,17 @@ it('hidden=1 のタッチ端末では基礎ズーム設定を表示する', () =
   expect(container.querySelector('#inp-base-zoom')).not.toBeNull();
 });
 
+it.each([
+  ['/', 0],
+  ['/?hidden=0', 0],
+  ['/?hidden=1', 5],
+])('%s の設定画面では夜の見え方のスライダーを %i 個表示する', (url, count) => {
+  window.history.replaceState(null, '', url);
+  const { container, viewport } = createApp();
+  viewport.showSettingsScreen();
+  expect(container.querySelectorAll('[id^="inp-night-"]')).toHaveLength(count);
+});
+
 it.each(['fullscreenchange', 'webkitfullscreenchange'])('%s で描画領域を更新し、破棄後は購読を解除する', (type) => {
   const { app, viewport } = createApp();
   const resize = vi.spyOn(viewport, 'resizeRendererAndCamera').mockImplementation(() => {});

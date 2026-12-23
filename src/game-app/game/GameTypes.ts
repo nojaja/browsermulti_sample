@@ -64,6 +64,14 @@ export interface VehicleTurretSpec {
   turretZOffsetIncludedInFrame?: boolean;
 }
 
+/** 牽引車（トラクタヘッド）のトレーラ連結設定（assets_src/vehicles/<id>/<id>.json の spec.trailer） */
+export interface VehicleTrailerSpec {
+  /** セットでスポーンするセミトレーラの車両カテゴリ（例: 'truck_trailer'） */
+  category: VehicleCategory;
+  /** 車体中心から連結カプラ（第5輪）までの前方オフセット [m]（後方は負） */
+  couplerOffsetMeters: number;
+}
+
 export interface VehicleSpec {
   category: VehicleCategory;
   name: string;
@@ -82,7 +90,16 @@ export interface VehicleSpec {
   widthMeters: number;
   lengthMeters: number;
   heightMeters: number;
-  specialAction: 'none' | 'siren' | 'siren_heal' | 'water_cannon' | 'armored' | 'rail' | 'cannon' | 'turret';
+  specialAction:
+    | 'none'
+    | 'siren'
+    | 'siren_heal'
+    | 'water_cannon'
+    | 'armored'
+    | 'rail'
+    | 'cannon'
+    | 'turret'
+    | 'detach_trailer';
   isLawEnforcement?: boolean;
   /** 車両サブクラス種別キー */
   classKey: VehicleClassKey;
@@ -100,6 +117,14 @@ export interface VehicleSpec {
   music?: VehicleMusicSpec;
   /** 分離砲塔のアタッチ設定（戦車など） */
   turret?: VehicleTurretSpec;
+  /** 牽引車のトレーラ連結設定（トラクタヘッドなど） */
+  trailer?: VehicleTrailerSpec;
+  /** セミトレーラ（単体走行・乗車不可）かどうか */
+  isTrailer?: boolean;
+  /** セミトレーラの車体中心からキングピン（連結ピン）までの前方オフセット [m] */
+  kingpinOffsetMeters?: number;
+  /** セミトレーラの車体中心から後輪（中央軸）までの前方オフセット [m]（後方は負） */
+  axleOffsetMeters?: number;
 }
 
 /** 車両の周囲に流す BGM の設定（assets_src/vehicles/<id>/<id>.json の spec.music） */

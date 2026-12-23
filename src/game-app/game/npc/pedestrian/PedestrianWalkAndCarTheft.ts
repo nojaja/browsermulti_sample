@@ -266,7 +266,6 @@ export class PedestrianWalkAndCarTheft {
     const thiefRoutePoints = this.buildRandomGraphRouteFrom(targetCar.x, targetCar.y);
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
-    targetCar.aiControlMode = 'physics';
     targetCar.aiDriver = {
       role: 'car_thief',
       state: 'panic_drive',
@@ -275,7 +274,6 @@ export class PedestrianWalkAndCarTheft {
       stayInCar: false,
       useCarWeapon: false,
       isAggressivePersonality: true,
-      isDummyTraffic: false,
       stateTimer: 45.0,
       boardingDoorTimer: 0.6,
       stopLineCooldown: 0,

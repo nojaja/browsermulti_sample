@@ -849,7 +849,6 @@ export class NpcPedestrianManager {
     const driverRole: NpcDriverRole = PED_TO_DRIVER_ROLE[ped.role] ?? 'civilian';
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
-    targetCar.aiControlMode = 'physics';
     targetCar.aiDriver = {
       role: driverRole,
       state: 'patrol',
@@ -858,7 +857,6 @@ export class NpcPedestrianManager {
       stayInCar: false,
       useCarWeapon: false,
       isAggressivePersonality: false,
-      isDummyTraffic: false,
       hansyaId: ped.hansyaId,
       stateTimer: 5.0,
       boardingDoorTimer: 0.6,

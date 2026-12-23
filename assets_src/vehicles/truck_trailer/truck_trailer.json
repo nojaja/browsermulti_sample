@@ -1,0 +1,39 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "generateDamaged": true,
+    "bakeUiIcon": true
+  },
+  "spec": {
+    "name": "コンテナセミトレーラ",
+    "maxSpeed": 23,
+    "accel": 12,
+    "turnRate": 1.1,
+    "maxHp": 620,
+    "massRatio": 3.6,
+    "rearEndStability": 3.6,
+    "brakeFriction": 0.7,
+    "handbrakeSlide": 0.16,
+    "skidThreshold": 0.82,
+    "antiStrength": 0.3,
+    "colorHex": "#a43a2a",
+    "widthMeters": 2.6,
+    "lengthMeters": 12.5,
+    "heightMeters": 4.1,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "huge",
+    "engineSound": "truck",
+    "hornSound": "truck",
+    "trafficBucket": "none",
+    "syncOrder": 25,
+    "isTrailer": true,
+    "kingpinOffsetMeters": 5.5,
+    "axleOffsetMeters": -3.8
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  }
+}

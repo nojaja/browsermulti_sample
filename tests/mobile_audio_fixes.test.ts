@@ -64,6 +64,7 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
     it('右側ボタンの下段は徒歩時に「攻撃」「跳躍」、乗車時に「特殊/撃」「ブレーキ」の順（入れ替え済み）で配置される', () => {
       const input = new InputManager();
       const overlay = new TouchOverlay(input);
+      overlay.setControlMode('plan_a');
       const rightZone = overlay.root.querySelector('.touch-right-zone') as HTMLElement;
       const buttons = Array.from(rightZone.querySelectorAll('button'));
       // 案F 用のクラクション・ハンドブレーキボタン（末尾・案F 乗車時のみ表示）を含めて 6 個
@@ -107,6 +108,7 @@ describe('モバイル操作・iPhone音声の不具合修正 (TDD)', () => {
     it('スティック操作中に reset() すると入力がクリアされ、再開後に新しいタッチを受け付ける', () => {
       const input = new InputManager();
       const overlay = new TouchOverlay(input);
+      overlay.setControlMode('plan_a');
       document.body.appendChild(overlay.root);
 
       const leftZone = overlay.root.querySelector('.touch-left-zone') as HTMLDivElement;

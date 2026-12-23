@@ -83,6 +83,7 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
       compact: StandardVehicle,
       sports: StandardVehicle,
       truck: StandardVehicle,
+      truck_trailer: StandardVehicle,
       tv_van: StandardVehicle,
       hansya_car: StandardVehicle,
       adtruck: StandardVehicle,

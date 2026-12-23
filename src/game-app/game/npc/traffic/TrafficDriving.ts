@@ -7,6 +7,7 @@ import {
   PARAMEDIC_REVIVE_INTERVAL_SEC,
 } from '../../config/npcConfig';
 import { type WeaponId } from '../../constants';
+import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import { TransitVehicle } from '../../VehicleActor';
 import type {
   INpcVehicleManager as NpcVehicleManager,
@@ -52,6 +53,10 @@ function getActiveThiefRoute(
   return route && route.length > 0 ? route : null;
 }
 
+/** 矢印タイルで始めた旋回を続ける最長時間（秒）。回避などで中断した旋回を後から再開しないための期限 */
+const TILE_TURN_MAX_SEC = 2.0;
+/** この向きの差 [rad] 以下なら曲がり終えた（曲がる必要がない）とみなす */
+const TILE_TURN_DONE_ANGLE = 0.25;
 /** NPCバス停停車後の再停車クールダウン（秒） */
 const NPC_BUS_STOP_COOLDOWN_SEC = 14.0;
 /** NPCバス停での乗降停車時間（秒） */
@@ -892,6 +897,8 @@ export class TrafficDriving {
     const ty = Math.floor(v.y / map.tileSize);
     if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
 
+    if (this.continueTileTurn(v, maxSpd, dt)) return true;
+
     const idx = ty * map.width + tx;
     const tileKey = `${tx},${ty}`;
     const stopHandled = ai.stopLineCooldown > 0 || ai.lastTileKey === tileKey;
@@ -919,6 +926,25 @@ export class TrafficDriving {
       return true;
     }
     return this.avoidRoadsideOrAlignLane(v, laneInfo, tileCenterX, tileCenterY, maxSpd, dt);
+  }
+
+  /**
+   * 矢印タイルで始めた旋回を、曲がり切るまで前輪の操舵で続ける
+   * @param v - NPC車両
+   * @param maxSpd - 最大速度
+   * @param dt - 経過時間（秒）
+   * @returns 旋回を続けた場合は true（曲がり終えた・期限切れ・旋回中でなければ false）
+   */
+  private continueTileTurn(v: AiDrivenVehicle, maxSpd: number, dt: number): boolean {
+    const turn = v.aiDriver.tileTurn;
+    if (!turn) return false;
+    const done = Math.abs(angleDiff(turn.angle, v.angle)) <= TILE_TURN_DONE_ANGLE;
+    if (done || this.world.elapsedSec > turn.until) {
+      v.aiDriver.tileTurn = undefined;
+      return false;
+    }
+    steerTowards(v, turn.angle, maxSpd, dt);
+    return true;
   }
 
   /**
@@ -965,7 +991,7 @@ export class TrafficDriving {
 
   /**
    * 道路矢印タイル進入時の進行方向選択・旋回を実行する
-   * 概要: タイル進入時に矢印マスクから次の方向角を決定し、必要なら旋回する
+   * 概要: タイル進入時に矢印マスクから次の方向角を決定し、必要なら旋回を始める（続きは continueTileTurn）
    * 理由: 交差点分岐処理を分離し複雑度を下げるため
    * @param v - NPC車両
    * @param arrow - 道路矢印ビットマスク
@@ -976,7 +1002,7 @@ export class TrafficDriving {
    * @param tileCenterY - タイル中心Y
    * @param maxSpd - 最大速度
    * @param dt - 経過時間（秒）
-   * @returns 物理旋回を実行してフレーム終了する場合は true
+   * @returns 旋回を実行してフレーム終了する場合は true
    */
   private tryTurnAtRoadArrowTile(
     v: VehicleActor,
@@ -996,16 +1022,13 @@ export class TrafficDriving {
     const tl = findTrafficLightAt(this.world.map, v.x, v.y);
     const rand = ((this.manager.peekSeq() * 37 + tx * 13 + ty * 7) % 100) / 100;
     const nextAngle = chooseNextDirectionAngle(arrow, v.angle, tl !== null, rand);
-    const isTurn = Math.abs(angleDiff(nextAngle, v.angle)) > 0.25;
+    const isTurn = Math.abs(angleDiff(nextAngle, v.angle)) > TILE_TURN_DONE_ANGLE;
     const fwdDotCenter = (v.x - tileCenterX) * Math.cos(v.angle) + (v.y - tileCenterY) * Math.sin(v.angle);
     if (isTurn && fwdDotCenter < -0.15) return false;
 
     ai.lastTileKey = tileKey;
     if (!isTurn) return false;
-    if (v.aiControlMode === 'dummy') {
-      v.angle = nextAngle;
-      return false;
-    }
+    ai.tileTurn = { angle: nextAngle, until: this.world.elapsedSec + TILE_TURN_MAX_SEC };
     steerTowards(v, nextAngle, maxSpd, dt);
     return true;
   }
@@ -1038,7 +1061,7 @@ export class TrafficDriving {
       shouldAvoidSidewalk(map, lookX, lookY, ai.aggression) ||
       isTunnelBlockedForVehicle(map, lookX, lookY, v.category)
     ) {
-      v.angle += Math.PI * 0.5 * dt * 2;
+      steerNpcByFrontWheel(v, Math.PI * dt, maxSpd, dt);
       return false;
     }
 

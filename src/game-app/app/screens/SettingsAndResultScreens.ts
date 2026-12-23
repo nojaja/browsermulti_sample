@@ -9,9 +9,10 @@ import { normalizeTouchControlMode, type TouchControlMode } from '../../input/To
 import { START_TIME_LABELS, START_TIME_OPTIONS } from '../../net/LobbyState';
 import { getPlayerColorHex } from '../../net/PeerSync';
 import type { PeerChannelSession } from '../../net/RoomSignaling';
+import { escapeHtml } from '../../ui/LobbyRoomPanel';
 import { detectTouchDevice } from '../../ui/orientation';
 import { buildResultBoardData } from '../../ui/ResultBoard';
-import { parseAssetsManifest } from '../AssetManifest';
+import { type CreditEntry, type CreditSection, groupCredits } from '../AssetManifest';
 import { bindNightTuningSliders, buildNightTuningFieldsHtml, readNightTuning } from '../NightTuningSettings';
 import { MOBILE_BASE_ZOOM, type StorageService } from '../StorageService';
 
@@ -158,7 +159,42 @@ export function buildKeyControlsHelpHtml(preset: ControlPreset, touchMode: Touch
 }
 
 /**
- * クレジット画面を表示する。
+ * クレジット 1 件の HTML を生成する。
+ * @param item 同じ出典をまとめたクレジット
+ * @returns 出典・ライセンス・作者・用途の HTML
+ */
+function buildCreditItemHtml(item: CreditSection['items'][number]): string {
+  const { entry, count } = item;
+  const name = escapeHtml(entry.sourceName);
+  const source = entry.sourceUrl.startsWith('https://')
+    ? `<a href="${escapeHtml(entry.sourceUrl)}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8">${name}</a>`
+    : name;
+  const others = count > 1 ? ` ほか${count - 1}件` : '';
+  return `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.78rem">
+        <strong>${source}</strong> (${escapeHtml(entry.licenseType)}) — ${escapeHtml(entry.author)}
+        <div style="color:#94a3b8">${escapeHtml(entry.notes)}${others}</div>
+      </div>`;
+}
+
+/**
+ * ビルド時に生成したクレジット JSON を読み込み、一覧の HTML を生成する。
+ * @returns 見出しごとのクレジット一覧 HTML
+ */
+async function loadCreditsHtml(): Promise<string> {
+  const res = await fetch('./assets/credits.json');
+  if (!res.ok) {
+    throw new Error(`credits.json の読込に失敗しました (HTTP ${res.status})`);
+  }
+  return groupCredits((await res.json()) as CreditEntry[])
+    .map(
+      ({ title, items }) =>
+        `<h3 style="margin:12px 0 4px;font-size:0.9rem">${title}</h3>${items.map(buildCreditItemHtml).join('')}`,
+    )
+    .join('');
+}
+
+/**
+ * クレジット画面を表示する。画面を先に開き、読み込み後に一覧（失敗時はその理由）を表示する。
  * @param createOverlay オーバーレイ生成関数
  * @param onBack 戻るボタン押下時コールバック
  */
@@ -166,25 +202,19 @@ export async function renderCreditsScreen(
   createOverlay: (html: string) => HTMLDivElement,
   onBack: () => void,
 ): Promise<void> {
-  const res = await fetch('./assets/assets_manifest.csv');
-  if (!res.ok) {
-    throw new Error(`assets_manifest.csv の読込に失敗しました (HTTP ${res.status})`);
-  }
-  const entries = parseAssetsManifest(await res.text());
-  const listHtml = entries
-    .map(
-      (e) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.78rem">
-        <strong>${e.sourceName}</strong> (${e.licenseType}) — ${e.author}
-        <div style="color:#94a3b8">${e.notes}</div>
-      </div>`,
-    )
-    .join('');
   const ov = createOverlay(`
     <h2 style="margin-bottom:10px">📜 クレジット・ライセンス台帳</h2>
-    <div style="max-height:280px;overflow-y:auto;margin-bottom:14px">${listHtml}</div>
+    <div id="credits-list" style="max-height:280px;overflow-y:auto;margin-bottom:14px">読み込み中…</div>
     <button id="btn-back" class="btn btn-primary" style="width:100%">← 戻る</button>
   `);
   ov.querySelector('#btn-back')?.addEventListener('click', onBack);
+  const list = ov.querySelector('#credits-list') as HTMLDivElement;
+  try {
+    list.innerHTML = await loadCreditsHtml();
+  } catch (err) {
+    console.error('[credits]', err);
+    list.textContent = `クレジットを表示できませんでした。${err instanceof Error ? err.message : String(err)}`;
+  }
 }
 
 /**
@@ -192,9 +222,14 @@ export async function renderCreditsScreen(
  * 画質・操作方式・カメラ・モバイル操作・音量の設定フォームHTMLを生成する。
  * @param s 現在のユーザー設定オブジェクト
  * @param showMobileBaseZoom スマホ表示の基礎ズーム設定を表示するか
+ * @param showNightTuning 夜の見え方（光の調整）を表示するか
  * @returns 設定画面のHTML文字列
  */
-export function buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>, showMobileBaseZoom = false): string {
+export function buildSettingsHtml(
+  s: ReturnType<StorageService['loadSettings']>,
+  showMobileBaseZoom = false,
+  showNightTuning = false,
+): string {
   const curPreset = normalizeControlPreset(s.controlPreset, detectTouchDevice());
   const curTouchMode = normalizeTouchControlMode(s.touchControlMode);
   const curCamMode: CameraMode = s.cameraMode ?? 'classic';
@@ -252,7 +287,7 @@ export function buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>,
       <div class="field">
         <label id="lbl-se-vol">SE（効果音）音量 (${Math.round(s.seVolume * 100)}%)</label>
         <input id="inp-se-vol" type="range" min="0" max="1" step="0.1" value="${s.seVolume}" />
-      </div>${buildNightTuningFieldsHtml(s.nightTuning ?? DEFAULT_NIGHT_TUNING)}
+      </div>${showNightTuning ? buildNightTuningFieldsHtml(s.nightTuning ?? DEFAULT_NIGHT_TUNING) : ''}
     </div>
     <div class="btn-stack">
       <button id="btn-save" class="btn btn-primary">保存して戻る</button>
@@ -264,6 +299,8 @@ export function buildSettingsHtml(s: ReturnType<StorageService['loadSettings']>,
 export interface SettingsScreenContext {
   storage: StorageService;
   showMobileBaseZoom?: boolean;
+  /** 夜の見え方（光の調整）を表示するか（隠しモード ?hidden=1 のみ） */
+  showNightTuning?: boolean;
   createOverlay: (html: string) => HTMLDivElement;
   applyNightTuning: (t: NightTuning) => void;
   applyRuntimeSettings: (params: {
@@ -286,7 +323,7 @@ export interface SettingsScreenContext {
  */
 export function renderSettingsScreen(ctx: SettingsScreenContext, onBack?: () => void): void {
   const s = ctx.storage.loadSettings();
-  const ov = ctx.createOverlay(buildSettingsHtml(s, ctx.showMobileBaseZoom));
+  const ov = ctx.createOverlay(buildSettingsHtml(s, ctx.showMobileBaseZoom, ctx.showNightTuning));
   const nightBase = s.nightTuning ?? DEFAULT_NIGHT_TUNING;
   const baseZoomInput = ov.querySelector<HTMLInputElement>(`#${BASE_ZOOM_INPUT_ID}`);
 

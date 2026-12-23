@@ -2,6 +2,7 @@ import { CRASH_DEBRIS_MIN_SPEED } from '../../../../domain/vfx/collisionDebris';
 import { CRIME_SCORE_WEIGHTS, type ExplosionClass, VEHICLES } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { tryAttachTrailerOnContact } from './TrailerArticulation';
 import type { VehicleBuildingCollider } from './VehicleBuildingCollision';
 import {
   computeVehicleObbContact,
@@ -294,9 +295,6 @@ export class VehicleCombatAndPairResolver {
     ratioA: number,
     ratioB: number,
   ): void {
-    if (!a.exploded && a.isNpc) a.aiControlMode = 'physics';
-    if (!b.exploded && b.isNpc) b.aiControlMode = 'physics';
-
     const { nx, ny, contactX, contactY } = col;
     this.world.recentCollisions.push({ x: contactX, y: contactY, speed: approachSpeed });
     if (a.exploded || b.exploded) return;
@@ -320,9 +318,14 @@ export class VehicleCombatAndPairResolver {
    * @param b 車両B
    */
   private resolveVehiclePair(a: VehicleActor, b: VehicleActor): void {
+    // 連結中のトラクタヘッドとセミトレーラ同士はジョイントで拘束しているため衝突解決しない
+    if (a.attachedTrailerId === b.id || b.attachedTrailerId === a.id) return;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
-    if (dx * dx + dy * dy > 81.0) return;
+    if (dx * dx + dy * dy > 256.0) return;
+
+    // 特殊キー非押下で接続部同士が接触した未連結トラクタ・トレーラは押し戻さずに連結する
+    if (tryAttachTrailerOnContact(a, b)) return;
 
     const col = computeVehicleObbObbCollision(a, b, a.vx - b.vx, a.vy - b.vy);
     if (!col.hit || col.penetration <= 0.0005) return;
@@ -381,7 +384,7 @@ export class VehicleCombatAndPairResolver {
     this.sortVehiclesByX(list);
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
-      const maxX = a.x + 9.0;
+      const maxX = a.x + 16.0;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
         if (b.x > maxX) break;

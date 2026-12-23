@@ -254,7 +254,6 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
 
     // 東向き (angle = 0) のNPC車両を、わざと南側の対向車線 (targetTy + 1) に配置
     const npc = world.npcManager.spawnNpcVehicle('taxi', startX, startY, 0);
-    npc.aiControlMode = 'physics';
     npc.vx = 8;
 
     for (let i = 0; i < 45; i++) {

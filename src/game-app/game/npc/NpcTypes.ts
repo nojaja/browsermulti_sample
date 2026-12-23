@@ -1,5 +1,3 @@
-export type AiControlMode = 'dummy' | 'physics';
-
 export type NpcDriverRole =
   | 'civilian'
   | 'police'
@@ -68,7 +66,6 @@ export interface NpcDriverAI {
   stayInCar: boolean;
   useCarWeapon: boolean;
   isAggressivePersonality: boolean;
-  isDummyTraffic: boolean;
   hansyaId?: string;
   targetEntityId?: string | null;
   targetX?: number;
@@ -77,6 +74,8 @@ export interface NpcDriverAI {
   emergencyApproachTimer?: number;
   stopLineCooldown: number;
   lastTileKey: string;
+  /** 矢印タイルで始めた旋回の目標の向き [rad] と打ち切る時刻 [s]（曲がり切るまで前輪を切り続ける） */
+  tileTurn?: { angle: number; until: number };
   threatSearch: ThreatSearchMode;
   threatReaction: ThreatReactionMode;
   crewDeployed: boolean;

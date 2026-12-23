@@ -506,9 +506,7 @@ describe('TrafficDriving: 交差点での旋回 (tryTurnAtRoadArrowTile)', () =>
    * @returns 車両
    */
   function carAt(forward: number, ai: Partial<NpcDriverAI> = {}) {
-    const v = addNpcVehicle(h.world, 'c', 'taxi', h.world.center(TX) + forward, h.world.center(ROW), 0, ai);
-    v.aiControlMode = 'physics';
-    return v;
+    return addNpcVehicle(h.world, 'c', 'taxi', h.world.center(TX) + forward, h.world.center(ROW), 0, ai);
   }
 
   it('曲がる矢印のタイルに入ったら矢印の向きへ操舵する', () => {
@@ -537,12 +535,34 @@ describe('TrafficDriving: 交差点での旋回 (tryTurnAtRoadArrowTile)', () =>
     expect(v.angle).toBe(0);
   });
 
-  it('ダミー交通は矢印の向きへ瞬時に向きを変えて進む', () => {
+  it('瞬時には向きを変えず、前輪を切り続けて矢印の向きまで曲がり切る', () => {
     const v = carAt(0.1);
-    v.aiControlMode = 'dummy';
+    let maxStep = 0;
+    for (let i = 0; i < 90; i++) {
+      const before = v.angle;
+      h.driving.updateNpcVehicle(v, 1 / 60);
+      maxStep = Math.max(maxStep, Math.abs(v.angle - before));
+      v.x += v.vx / 60;
+      v.y += v.vy / 60;
+      h.world.elapsedSec += 1 / 60;
+    }
+    expect(maxStep).toBeLessThan(0.15);
+    expect(v.angle).toBeCloseTo(Math.PI / 2, 1);
+    expect(v.aiDriver?.tileTurn).toBeUndefined();
+  });
+
+  it('旋回は始めてから 2 秒まで続け、期限を過ぎたら打ち切る', () => {
+    const turning = { lastTileKey: `${TX},${ROW}`, tileTurn: { angle: Math.PI / 2, until: 2 } };
+    h.world.elapsedSec = 2;
+    const v = carAt(0.1, { ...turning });
     h.driving.updateNpcVehicle(v, 0.05);
-    expect(v.angle).toBeCloseTo(Math.PI / 2, 9);
-    expect(v.throttleActive).toBe(true);
+    expect(v.angle).toBeGreaterThan(0);
+    h.world.vehicles.clear();
+    h.world.elapsedSec = 2.01;
+    const late = carAt(0.1, { ...turning });
+    h.driving.updateNpcVehicle(late, 0.05);
+    expect(late.angle).toBe(0);
+    expect(late.aiDriver?.tileTurn).toBeUndefined();
   });
 
   it('直進の矢印なら曲がらずにタイルを処理済みにする', () => {
@@ -563,7 +583,6 @@ describe('TrafficDriving: 交差点での旋回 (tryTurnAtRoadArrowTile)', () =>
 
   it('向きの差が 0.25rad 以下なら曲がらず、車線の向きへの補正だけを行う', () => {
     const v = addNpcVehicle(h.world, 'c', 'taxi', h.world.center(TX), h.world.center(ROW), Math.PI / 2 - 0.24);
-    v.aiControlMode = 'physics';
     const t = twin(v, Math.PI / 2, getEffectiveMaxSpeed(v), 0.05, 1.5, false);
     h.driving.updateNpcVehicle(v, 0.05);
     expect(v.aiDriver?.lastTileKey).toBe(`${TX},${ROW}`);
@@ -573,7 +592,6 @@ describe('TrafficDriving: 交差点での旋回 (tryTurnAtRoadArrowTile)', () =>
   it('南行きで曲がる矢印のタイル中心より手前なら、曲がらずにそのまま直進する', () => {
     h.world.setRoad(TX, ROW, ROAD_ARROW_RIGHT);
     const v = addNpcVehicle(h.world, 'c', 'taxi', h.world.center(TX) + 0.01, h.world.center(ROW) - 1, Math.PI / 2);
-    v.aiControlMode = 'physics';
     h.driving.updateNpcVehicle(v, 0.05);
     expect(v.aiDriver?.lastTileKey).toBe('');
     expectStraight(v, Math.PI / 2);

@@ -54,4 +54,6 @@ npm run test:mutation:game:systems:vehicle -- --focus-file src/game/systems/vehi
 
 HTML・JSON レポートとシャードのログは、コマンド別に `.mutator/report/map-<名前>/` に保存されます。たとえば `compiler` の保存先は `.mutator/report/map-compiler/` です。新しく `src/map/` 直下にファイルを追加するときは、対応するコマンドの `--include` とこの表も更新してください。
 
+調査用の一時テストは `tests/zz_<名前>.test.ts` という名前で作成してください。この名前のテストはミューテーションテストの対象外になるため、実行中に作成・削除しても影響しません（それ以外のテストを実行中に削除すると、ENOENT で異常終了します）。
+
 再実行するときは、キャッシュを活用するために同じコマンド・シャード数を使い、`.mutator/scopes/` を保持してください。通常は `--full-dry-run` を指定する必要はありません。mutator のキャッシュは対象範囲とシャードごとに作成されます。`package.json` などを変更すると以前のキャッシュが無効になるため、分割コマンドの初回実行では新しいキャッシュが作成されます。

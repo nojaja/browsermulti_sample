@@ -2,6 +2,7 @@ import type { MapZone } from '../../../map/MapData';
 import type { VehicleCategory } from '../constants';
 import { TransitVehicle } from '../VehicleActor';
 import type { INpcVehicleManager as NpcVehicleManager, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import { createCivilianDriverAi } from './civilianDriverAi';
 import { LaneDriver, snapToLane } from './LaneDriving';
 import type { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { TrafficAvoidance } from './traffic/TrafficAvoidance';
@@ -149,7 +150,7 @@ export class NpcTrafficManager {
   /**
    * NPC車両のスポーン
    * 概要: 指定されたカテゴリ・座標・向き・ドライバーロールでNPC車両を生成しAIドライバーを初期化する
-   * 理由: 巡回車両・警察・緊急車両などの初期AI状態と物理制御モードを一貫して構築するため
+   * 理由: 巡回車両・警察・緊急車両などの初期AI状態を一貫して構築するため
    * @param category - 車両カテゴリ
    * @param x - スポーンX座標
    * @param y - スポーンY座標
@@ -178,7 +179,6 @@ export class NpcTrafficManager {
 
     const v = this.world.spawnVehicle(category, x, y, angle, isPoliceRole);
     v.isNpc = true;
-    v.aiControlMode = isPoliceRole ? 'physics' : 'dummy';
     v.driverId = `npc_${v.id}`;
 
     const role: NpcDriverRole = roleOverride ?? CATEGORY_DEFAULT_DRIVER_ROLE[category] ?? 'civilian';
@@ -194,7 +194,6 @@ export class NpcTrafficManager {
       stayInCar: false,
       useCarWeapon: false,
       isAggressivePersonality: seq % 5 === 0,
-      isDummyTraffic: !isPoliceRole,
       hansyaId: gz?.id,
       targetEntityId: null,
       stateTimer: 0,
@@ -214,7 +213,6 @@ export class NpcTrafficManager {
     if (category === 'ambulance' || category === 'firetruck') {
       v.sirenActive = true;
       v.aiDriver.aggression = true;
-      v.aiControlMode = 'physics';
     }
 
     return v;
@@ -264,13 +262,11 @@ export class NpcTrafficManager {
     const ai = v.aiDriver;
     if (!ai) return;
     if (ai.role === 'hansya') {
-      v.aiControlMode = 'physics';
       this.manager.pedManager.ejectDriverAsPedestrian(v, 'combat', sourceId);
       return;
     }
     if (!CIVILIAN_PANIC_DRIVER_ROLES.has(ai.role)) return;
 
-    v.aiControlMode = 'physics';
     ai.aggression = true;
     if (this.manager.allocateSeq() % 2 === 0) {
       ai.state = 'panic_drive';
@@ -292,7 +288,6 @@ export class NpcTrafficManager {
     this.manager.pedManager.ejectDriverForCarjack(v, thiefId, thiefId);
     v.isNpc = false;
     v.aiDriver = undefined;
-    v.aiControlMode = 'physics';
     v.honking = false;
   }
 
@@ -325,7 +320,6 @@ export class NpcTrafficManager {
     v.driverId = null;
     v.isNpc = false;
     v.aiDriver = undefined;
-    v.aiControlMode = 'physics';
     v.honking = false;
     v.sirenActive = false;
   }
@@ -362,30 +356,14 @@ export class NpcTrafficManager {
     if (!v.aiDriver) {
       v.isNpc = true;
       v.driverId = v.driverId ?? `npc_${v.id}`;
-      v.aiDriver = {
-        role: 'civilian',
-        state: 'patrol',
-        aggression: false,
-        maxDriveSpeed: null,
-        stayInCar: false,
-        useCarWeapon: false,
-        isAggressivePersonality: false,
-        isDummyTraffic: true,
-        stateTimer: 0,
-        stopLineCooldown: 0,
-        lastTileKey: '',
-        threatSearch: 'none',
-        threatReaction: 'none',
-        crewDeployed: false,
-        missionOrder: null,
-      };
+      v.aiDriver = createCivilianDriverAi();
     }
     return v;
   }
 
   /**
    * 指定座標への車両移動命令
-   * 概要: 指定車両のAIドライバーを物理制御にし、目標座標へ向かう goto_area ミッションを設定する
+   * 概要: 指定車両のAIドライバーに、目標座標へ向かう goto_area ミッションを設定する
    * 理由: スクリプト等からNPC車両を指定地点へ走行させるため
    * @param vehicleId - 対象車両ID
    * @param x - 目標X座標
@@ -394,7 +372,6 @@ export class NpcTrafficManager {
   gotoAreaInCar(vehicleId: string, x: number, y: number): void {
     const v = this.ensureAiDriver(vehicleId);
     if (!v?.aiDriver) return;
-    v.aiControlMode = 'physics';
     v.aiDriver.state = 'goto_area';
     v.aiDriver.missionOrder = 'goto_area';
     v.aiDriver.targetX = x;
@@ -403,7 +380,7 @@ export class NpcTrafficManager {
 
   /**
    * 対象車両への追従命令
-   * 概要: 指定車両のAIドライバーを物理制御にし、指定ターゲット車両を追尾する状態へ移行する
+   * 概要: 指定車両のAIドライバーを、指定ターゲット車両を追尾する状態へ移行する
    * 理由: チェイスや護衛などの車両追従挙動を制御コマンドから指示するため
    * @param vehicleId - 追従する車両ID
    * @param targetVehicleId - 追従対象の車両ID
@@ -411,7 +388,6 @@ export class NpcTrafficManager {
   followCarInCar(vehicleId: string, targetVehicleId: string): void {
     const v = this.ensureAiDriver(vehicleId);
     if (!v?.aiDriver) return;
-    v.aiControlMode = 'physics';
     v.aiDriver.state = 'follow_car';
     v.aiDriver.missionOrder = 'follow_car';
     v.aiDriver.targetEntityId = targetVehicleId;
@@ -470,20 +446,18 @@ export class NpcTrafficManager {
   }
 
   /**
-   * 車両のダミー化（自律走行停止）
-   * 概要: 指定車両をダミー交通モードへ戻し、ミッション命令と攻撃性をクリアする
-   * 理由: 特定演出後に車両を通常の軽量巡航状態へ戻すため
+   * 車両を通常のAI交通へ戻す
+   * 概要: 指定車両を通常巡回へ戻し、ミッション命令と攻撃性をクリアする
+   * 理由: 特定演出後に車両を通常の巡航状態へ戻すため
    * @param vehicleId - 対象車両ID
    */
   makeCarADummy(vehicleId: string): void {
     const v = this.ensureAiDriver(vehicleId);
     if (!v?.aiDriver) return;
     v.isNpc = true;
-    v.aiControlMode = 'dummy';
     v.aiDriver.state = 'patrol';
     v.aiDriver.missionOrder = null;
     v.aiDriver.aggression = false;
-    v.aiDriver.isDummyTraffic = true;
   }
 
   /**

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PLAYER_VISIBILITY_RADIUS } from '../src/game-app/game/constants';
+import { PLAYER_VISIBILITY_RADIUS, VEHICLES } from '../src/game-app/game/constants';
 import type { NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
 import { hasLineOfSightInMap, isRestrictedRoadArea } from '../src/game-app/game/npc/PoliceDispatchSystem';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
@@ -276,7 +276,8 @@ describe('警察車両の派遣・降車・追跡', () => {
     cruiser.vy = 2;
     ai.policeTacticalState = 'CUT_IN_BLOCK';
     dispatch.updatePoliceAndMilitary(0.1);
-    expect(cruiser.angle).toBeCloseTo(-0.65);
+    // 制動中は今の速さで前輪が転がる分しか曲がれない
+    expect(cruiser.angle).toBeCloseTo((-Math.hypot(6, 2) * Math.sqrt(3) * 0.1) / (VEHICLES.police.lengthMeters * 0.66));
     expect(cruiser.vx).toBeCloseTo(2.4);
     expect(cruiser.vy).toBeCloseTo(0.8);
     expect(cruiser).toMatchObject({

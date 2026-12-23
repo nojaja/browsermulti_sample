@@ -31,7 +31,7 @@ function measureTopSpeed(w: WorldState, category: VehicleCategory, seconds: numb
 }
 
 const ROAD_VEHICLES = (Object.keys(VEHICLES) as VehicleCategory[]).filter(
-  (c) => c !== 'train' && c !== 'train_middle',
+  (c) => c !== 'train' && c !== 'train_middle' && !VEHICLES[c].isTrailer,
 );
 
 describe('車両の最高速・耐久度 (collision_dent_shadow_and_vehicle_tuning_spec §5)', () => {
