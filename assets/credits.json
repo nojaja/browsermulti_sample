@@ -747,7 +747,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "41 slices 30x160px outline-stripped"
+    "notes": "36 slices 30x56px outline-stripped"
   },
   {
     "assetPath": "assets/ui/icon_truck.png",
@@ -767,7 +767,37 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "41 slices 30x160px burned"
+    "notes": "36 slices 30x56px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/truck_trailer_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "41 slices 26x125px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_truck_trailer.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/truck_trailer_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "41 slices 26x125px burned"
   },
   {
     "assetPath": "assets/vehicles/tv_van_slices.png",
@@ -1610,6 +1640,76 @@
     "notes": "Title BGM \"Obsidian Case File\" (MusMus)"
   },
   {
+    "assetPath": "assets/bgm/full_throttle.ogg",
+    "category": "bgm",
+    "sourceName": "Gemini (Full Throttle)",
+    "sourceUrl": "-",
+    "author": "Project Team (Gemini generated)",
+    "licenseType": "AI Generated",
+    "attributionRequired": false,
+    "notes": "Radio CH4: Full Throttle"
+  },
+  {
+    "assetPath": "assets/bgm/keys_to_an_empty_hallway.ogg",
+    "category": "bgm",
+    "sourceName": "Gemini (Keys to an Empty Hallway)",
+    "sourceUrl": "-",
+    "author": "Project Team (Gemini generated)",
+    "licenseType": "AI Generated",
+    "attributionRequired": false,
+    "notes": "Radio CH5: Keys to an Empty Hallway"
+  },
+  {
+    "assetPath": "assets/bgm/midnight_velocity.ogg",
+    "category": "bgm",
+    "sourceName": "Gemini (Midnight Velocity)",
+    "sourceUrl": "-",
+    "author": "Project Team (Gemini generated)",
+    "licenseType": "AI Generated",
+    "attributionRequired": false,
+    "notes": "Radio CH6: Midnight Velocity"
+  },
+  {
+    "assetPath": "assets/bgm/no_return_on_this_flight.ogg",
+    "category": "bgm",
+    "sourceName": "Gemini (No Return On This Flight)",
+    "sourceUrl": "-",
+    "author": "Project Team (Gemini generated)",
+    "licenseType": "AI Generated",
+    "attributionRequired": false,
+    "notes": "Radio CH7: No Return On This Flight"
+  },
+  {
+    "assetPath": "assets/bgm/warehouse_pressure.ogg",
+    "category": "bgm",
+    "sourceName": "Gemini (Warehouse Pressure)",
+    "sourceUrl": "-",
+    "author": "Project Team (Gemini generated)",
+    "licenseType": "AI Generated",
+    "attributionRequired": false,
+    "notes": "Radio CH8: Warehouse Pressure"
+  },
+  {
+    "assetPath": "assets/bgm/catch_the_fire.ogg",
+    "category": "bgm",
+    "sourceName": "Gemini (Catch The Fire)",
+    "sourceUrl": "-",
+    "author": "Project Team (Gemini generated)",
+    "licenseType": "AI Generated",
+    "attributionRequired": false,
+    "notes": "Radio CH9: Catch The Fire"
+  },
+  {
+    "assetPath": "assets/bgm/甘露で決まり！夢の高収入ライフ.ogg",
+    "category": "bgm",
+    "sourceName": "Gemini (甘露で決まり！夢の高収入ライフ)",
+    "sourceUrl": "-",
+    "author": "Project Team (Gemini generated)",
+    "licenseType": "AI Generated",
+    "attributionRequired": false,
+    "notes": "宣伝トラック: 甘露で決まり！夢の高収入ライフ"
+  },
+  {
     "assetPath": "assets/terrain/ground_base.png",
     "category": "terrain",
     "sourceName": "Self-made (Procedural Terrain/Road Texture)",
@@ -1738,5 +1838,55 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "16x32x32 grass shell cross-section strip"
+  },
+  {
+    "assetPath": "threejs/core",
+    "category": "library",
+    "sourceName": "Three.js",
+    "sourceUrl": "https://threejs.org/",
+    "author": "Three.js Authors",
+    "licenseType": "MIT",
+    "attributionRequired": true,
+    "notes": "3D WebGL renderer"
+  },
+  {
+    "assetPath": "dimforge/rapier2d-compat",
+    "category": "library",
+    "sourceName": "Rapier2D",
+    "sourceUrl": "https://rapier.rs/",
+    "author": "Dimforge",
+    "licenseType": "Apache-2.0",
+    "attributionRequired": true,
+    "notes": "Single-thread WASM physics"
+  },
+  {
+    "assetPath": "fflate/core",
+    "category": "library",
+    "sourceName": "fflate",
+    "sourceUrl": "https://github.com/101arrowz/fflate",
+    "author": "Arjun Barrett",
+    "licenseType": "MIT",
+    "attributionRequired": true,
+    "notes": "SDP Deflate compression"
+  },
+  {
+    "assetPath": "trystero/core",
+    "category": "library",
+    "sourceName": "Trystero",
+    "sourceUrl": "https://github.com/dmotz/trystero",
+    "author": "Dan Motzenbecker",
+    "licenseType": "MIT",
+    "attributionRequired": true,
+    "notes": "WebRTC matchmaking"
+  },
+  {
+    "assetPath": "qrcode/core",
+    "category": "library",
+    "sourceName": "node-qrcode",
+    "sourceUrl": "https://github.com/soldair/node-qrcode",
+    "author": "Ryan Day",
+    "licenseType": "MIT",
+    "attributionRequired": true,
+    "notes": "Invite QR code"
   }
 ]

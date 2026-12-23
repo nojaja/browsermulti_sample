@@ -1700,52 +1700,108 @@
       "path": "assets/vehicles/truck_slices.png",
       "category": "vehicle",
       "sliceW": 30,
-      "sliceH": 160,
-      "sliceCount": 41,
+      "sliceH": 56,
+      "sliceCount": 36,
       "lights": {
         "head": [
           {
-            "forward": 0.49375,
+            "forward": 0.482143,
             "right": 0.316667,
-            "up": 0.182927,
-            "length": 0.0125,
+            "up": 0.208333,
+            "length": 0.035714,
             "width": 0.166667,
-            "height": 0.073171
+            "height": 0.083333
           },
           {
-            "forward": 0.49375,
+            "forward": 0.482143,
             "right": -0.316667,
-            "up": 0.182927,
-            "length": 0.0125,
+            "up": 0.208333,
+            "length": 0.035714,
             "width": 0.166667,
-            "height": 0.073171
+            "height": 0.083333
           }
         ],
         "tail": [
           {
-            "forward": -0.496875,
-            "right": 0.316667,
-            "up": 0.231707,
-            "length": 0.00625,
-            "width": 0.1,
-            "height": 0.073171
+            "forward": -0.482143,
+            "right": 0.333333,
+            "up": 0.208333,
+            "length": 0.035714,
+            "width": 0.133333,
+            "height": 0.083333
           },
           {
-            "forward": -0.496875,
-            "right": -0.316667,
-            "up": 0.231707,
-            "length": 0.00625,
-            "width": 0.1,
-            "height": 0.073171
+            "forward": -0.482143,
+            "right": -0.333333,
+            "up": 0.208333,
+            "length": 0.035714,
+            "width": 0.133333,
+            "height": 0.083333
           }
         ],
         "siren": [
           {
             "forward": 0,
             "right": -0.016667,
-            "up": 1.02439,
-            "length": 0.1,
+            "up": 0.333333,
+            "length": 0.107143,
             "width": 0.366667,
+            "height": 0.055556,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/truck_trailer": {
+      "path": "assets/vehicles/truck_trailer_slices.png",
+      "category": "vehicle",
+      "sliceW": 26,
+      "sliceH": 125,
+      "sliceCount": 41,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.496,
+            "right": 0.288462,
+            "up": 0.365854,
+            "length": 0.008,
+            "width": 0.115385,
+            "height": 0.04878
+          },
+          {
+            "forward": 0.496,
+            "right": -0.288462,
+            "up": 0.365854,
+            "length": 0.008,
+            "width": 0.115385,
+            "height": 0.04878
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.496,
+            "right": 0.365385,
+            "up": 0.231707,
+            "length": 0.008,
+            "width": 0.115385,
+            "height": 0.073171
+          },
+          {
+            "forward": -0.496,
+            "right": -0.365385,
+            "up": 0.231707,
+            "length": 0.008,
+            "width": 0.115385,
+            "height": 0.073171
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.019231,
+            "up": 1.02439,
+            "length": 0.104,
+            "width": 0.346154,
             "height": 0.04878,
             "pattern": "flash"
           }
