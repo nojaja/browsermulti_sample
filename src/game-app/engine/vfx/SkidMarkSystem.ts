@@ -5,6 +5,7 @@ export type { TireCoatCode };
 
 import { TileType } from '../../../map/MapData';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
+import { FRONT_AXLE_RATIO, REAR_AXLE_RATIO } from '../../game/systems/vehicle/FrontWheelSteering';
 import type { VehicleActor, IWorldState as WorldState } from '../../game/WorldTypes';
 
 export type SurfaceType = 'ASPHALT' | 'GRASS_DIRT' | 'WATER_PUDDLE' | 'BLOOD_POOL' | 'OIL_SLICK';
@@ -173,8 +174,8 @@ export function computeWheelPositions(
 ): [Vec2, Vec2, Vec2, Vec2] {
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
-  const frontX = lengthMeters * 0.32;
-  const rearX = -lengthMeters * 0.34;
+  const frontX = lengthMeters * FRONT_AXLE_RATIO;
+  const rearX = -lengthMeters * REAR_AXLE_RATIO;
   const halfTrack = widthMeters * 0.36;
 
   /**

@@ -134,12 +134,12 @@ describe('normalizeTouchControlMode', () => {
     ['plan_b', 'plan_b'],
     ['plan_d', 'plan_d'],
     ['plan_e', 'plan_e'],
-    [undefined, 'plan_a'],
-    [null, 'plan_a'],
-    ['plan_c', 'plan_a'],
-    ['', 'plan_a'],
-    [1, 'plan_a'],
-  ] as const)('%s は %s に正規化する（有効値はそのまま、不正値は plan_a）', (value, expected) => {
+    [undefined, 'plan_f'],
+    [null, 'plan_f'],
+    ['plan_c', 'plan_f'],
+    ['', 'plan_f'],
+    [1, 'plan_f'],
+  ] as const)('%s は %s に正規化する（有効値はそのまま、不正値は plan_f）', (value, expected) => {
     expect(normalizeTouchControlMode(value)).toBe(expected);
   });
 });
@@ -600,10 +600,10 @@ describe('TouchOverlay: 方式・乗車状態の切り替えとリセット', ()
     expect(kit.overlay.allowsCanvasDirectAim()).toBe(mode === 'plan_a');
   });
 
-  it('不正な操作方式は plan_a として扱う', () => {
+  it('不正な操作方式は初期設定の plan_f として扱う', () => {
     const kit = setup('plan_b');
     kit.overlay.setControlMode('bogus' as TouchControlMode);
-    expect(kit.overlay.getControlMode()).toBe('plan_a');
+    expect(kit.overlay.getControlMode()).toBe('plan_f');
   });
 });
 

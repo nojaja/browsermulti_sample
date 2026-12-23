@@ -233,6 +233,10 @@ export class TrafficSpawner {
   private despawnDistantNpcVehicles(players: Array<{ x: number; y: number }>): void {
     for (const [id, v] of this.world.vehicles.entries()) {
       if (this.shouldDespawnNpcVehicle(v, players)) {
+        // NPCトラクタが遠方デスポーンする際、連結中のセミトレーラも同時に削除し単体残存を防ぐ
+        if (v.attachedTrailerId) {
+          this.world.vehicles.delete(v.attachedTrailerId);
+        }
         this.world.vehicles.delete(id);
       }
     }
@@ -247,7 +251,7 @@ export class TrafficSpawner {
    * @returns デスポーンすべきなら true
    */
   private shouldDespawnNpcVehicle(v: VehicleActor, players: Array<{ x: number; y: number }>): boolean {
-    if (v.exploded || !v.isNpc || v.aiDriver?.state === 'responding_emergency') return false;
+    if (v.exploded || !v.isNpc || v.towingTractorId || v.aiDriver?.state === 'responding_emergency') return false;
     let minDistSq = Infinity;
     for (const p of players) {
       const dx = p.x - v.x;
@@ -363,7 +367,9 @@ export class TrafficSpawner {
     roll: number,
     fallback: VehicleCategory,
   ): VehicleCategory {
-    const pool = (Object.keys(VEHICLES) as VehicleCategory[]).filter((cat) => VEHICLES[cat].trafficBucket === bucket);
+    const pool = (Object.keys(VEHICLES) as VehicleCategory[]).filter(
+      (cat) => VEHICLES[cat].trafficBucket === bucket && !VEHICLES[cat].isTrailer,
+    );
     if (pool.length === 0) return fallback;
     return pool[Math.floor((roll * 100) % pool.length)];
   }
@@ -432,7 +438,6 @@ export class TrafficSpawner {
     counts: BiomeCarCounts,
     disableHansya: boolean,
   ): number {
-    if (bucket === 'police' && !this.world.laneNetwork) return 0;
     if (bucket === 'hansya_car' && disableHansya) return 0;
     return Math.max(0, counts[bucket]);
   }
@@ -485,14 +490,14 @@ export class TrafficSpawner {
       const point = this.findRoadVehicleSpawnPoint(anchor, seed, attempt);
       if (!point) continue;
       const cat = this.resolveCategoryForBucket(bucket, ((seed + 1) * 0.37) % 1, point.sx, point.sy);
-      this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, point.hasLane);
+      this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, true);
       return true;
     }
     return false;
   }
 
   /**
-   * 可視範囲外の道路車両スポーン座標を1点探索する。
+   * 可視範囲外の車線上の車両スポーン座標を1点探索する（車線の無い場所には出さない）。
    * @param anchor 基準プレイヤー座標
    * @param anchor.x 基準X座標
    * @param anchor.y 基準Y座標
@@ -504,20 +509,16 @@ export class TrafficSpawner {
     anchor: { x: number; y: number },
     seed: number,
     attempt: number,
-  ): { sx: number; sy: number; spawnAngle: number; hasLane: boolean } | null {
-    const map = this.world.map;
+  ): { sx: number; sy: number; spawnAngle: number } | null {
+    const { map, laneNetwork } = this.world;
+    if (!laneNetwork) return null;
     const coord = pickRandomTileAroundAnchor(this.world, anchor, seed, attempt, 1.618, 13, 7, SPAWN_MAX_DIST);
     if (!coord) return null;
     const { tx, ty, idx } = coord;
     if (map.tiles[idx] !== TileType.ROAD || map.tunnelBlockers[idx] > 0) return null;
-    const lanePos = this.world.laneNetwork
-      ? snapToLane(this.world.laneNetwork, (tx + 0.5) * map.tileSize, (ty + 0.5) * map.tileSize)
-      : null;
-    const sx = lanePos?.x ?? (tx + 0.5) * map.tileSize;
-    const sy = lanePos?.y ?? (ty + 0.5) * map.tileSize;
-    if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return null;
-    const spawnAngle = lanePos?.angle ?? chooseNextDirectionAngle(map.roadArrows[idx], 0, false, 0.2);
-    return { sx, sy, spawnAngle, hasLane: lanePos !== null };
+    const lanePos = snapToLane(laneNetwork, (tx + 0.5) * map.tileSize, (ty + 0.5) * map.tileSize);
+    if (!lanePos || !this.world.isOutsideAllPlayersVisibility(lanePos.x, lanePos.y)) return null;
+    return { sx: lanePos.x, sy: lanePos.y, spawnAngle: lanePos.angle };
   }
 
   /**
@@ -558,13 +559,13 @@ export class TrafficSpawner {
     if (!point) return null;
 
     let cat = this.pickCategoryForZone(effectiveZone, ((seed + 1) * 0.37) % 1);
-    if (cat === 'police' && (maxWanted >= 1 || ambientPoliceCount >= 2 || !this.world.laneNetwork)) {
+    if (cat === 'police' && (maxWanted >= 1 || ambientPoliceCount >= 2)) {
       cat = 'taxi';
     }
     if (cat === 'adtruck' && !this.canSpawnAdtruckAt(point.sx, point.sy)) {
       cat = 'taxi';
     }
-    this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, point.hasLane);
+    this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, true);
     return cat;
   }
 
@@ -808,10 +809,10 @@ export class TrafficSpawner {
   }
 
   /**
-   * バス停付近への路線バス動的スポーン試行
+   * バス停付近への路線バス動的スポーン試行（車線の無いマップには出さない）
    */
   trySpawnBusNearBusStop(): void {
-    if (this.countActiveBuses() >= 2) return;
+    if (!this.world.laneNetwork || this.countActiveBuses() >= 2) return;
 
     for (const fac of this.world.map.facilityZones) {
       if (fac.kind !== 'bus_stop') continue;

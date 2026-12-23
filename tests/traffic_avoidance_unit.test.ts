@@ -18,6 +18,8 @@ import {
 } from './helpers/trafficStubWorld';
 
 const DT = 0.1;
+/** 5.5m/s の後退で前輪の最大舵角 60° まで切ったときの 1 フレームの旋回角 */
+const REVERSE_TURN_STEP = (5.5 * Math.sqrt(3) * DT) / (VEHICLES.taxi.lengthMeters * 0.66);
 /** 自車の位置（タイル 10,10 の中心） */
 const HOME = { x: 42, y: 42 };
 
@@ -262,7 +264,7 @@ describe('新規の障害物検知（迂回方向の選択）', () => {
     expect(avoidance.tryObstacleAvoidance(v, DT, 10, null, false)).toBe(true);
     const ai = v.aiDriver!;
     expect(ai).toMatchObject({ avoidanceMode: 'reverse', avoidanceDir: dir, avoidanceTimer: 0.9, state: 'patrol' });
-    const angle = dir * VEHICLES.taxi.turnRate * 1.4 * DT;
+    const angle = dir * REVERSE_TURN_STEP;
     expect(v.angle).toBeCloseTo(angle, 9);
     expect(v.vx).toBeCloseTo(-Math.cos(angle) * 5.5, 9);
     expect(v.vy).toBeCloseTo(-Math.sin(angle) * 5.5, 9);
@@ -474,7 +476,7 @@ describe('継続中の回避', () => {
     expect(avoidance.tryObstacleAvoidance(v, DT, 10, null, false)).toBe(true);
     expect(v.aiDriver!.avoidanceTimer).toBeCloseTo(0.4, 9);
     expect(v.aiDriver!.avoidanceMode).toBe('reverse');
-    expect(v.angle).toBeCloseTo(-VEHICLES.taxi.turnRate * 1.4 * DT, 9);
+    expect(v.angle).toBeCloseTo(-REVERSE_TURN_STEP, 9);
     v.aiDriver!.avoidanceTimer = 0.05;
     avoidance.tryObstacleAvoidance(v, DT, 10, null, false);
     expect(v.aiDriver).toMatchObject({ avoidanceTimer: 0, avoidanceMode: 'none', blockedTime: 0, roadAlignTimer: 2 });

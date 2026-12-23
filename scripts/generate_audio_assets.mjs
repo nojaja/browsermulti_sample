@@ -83,6 +83,48 @@ export const EXTERNAL_SE_ASSETS = [
 ];
 
 /**
+ * assets_src/bgm/*.mp3 から build_bgm.mjs が変換する BGM の一覧（ライセンス台帳用）。曲を追加したらここにも登録する。
+ */
+export const GEMINI_BGM_ASSETS = [
+  { srcFile: 'Full_Throttle.mp3', notes: 'Radio CH4: Full Throttle' },
+  { srcFile: 'Keys_to_an_Empty_Hallway.mp3', notes: 'Radio CH5: Keys to an Empty Hallway' },
+  { srcFile: 'Midnight_Velocity.mp3', notes: 'Radio CH6: Midnight Velocity' },
+  { srcFile: 'No_Return_On_This_Flight.mp3', notes: 'Radio CH7: No Return On This Flight' },
+  { srcFile: 'Warehouse_Pressure.mp3', notes: 'Radio CH8: Warehouse Pressure' },
+  { srcFile: 'Catch_The_Fire.mp3', notes: 'Radio CH9: Catch The Fire' },
+  { srcFile: '甘露で決まり！夢の高収入ライフ.mp3', notes: '宣伝トラック: 甘露で決まり！夢の高収入ライフ' },
+].map(({ srcFile, notes }) => ({
+  srcFile,
+  relPath: `assets/bgm/${path.basename(srcFile, '.mp3').toLowerCase()}.ogg`,
+  // 曲ごとに別項目として表示できるよう、出典名に曲名を含める
+  sourceName: `Gemini (${notes.slice(notes.indexOf(': ') + 2)})`,
+  notes,
+}));
+
+/**
+ * 配置済み、または assets_src/bgm から変換できる Gemini 生成 BGM の台帳行を作る
+ * @param {string} outAssetsDir 例: path.join(ROOT, 'public', 'assets')
+ * @returns {Array<Record<string, string>>} 台帳行
+ */
+function buildGeminiBgmRows(outAssetsDir) {
+  const srcBgmDir = path.join(outAssetsDir, '..', '..', 'assets_src', 'bgm');
+  return GEMINI_BGM_ASSETS.filter(
+    ({ relPath, srcFile }) =>
+      fs.existsSync(path.join(outAssetsDir, '..', relPath)) || fs.existsSync(path.join(srcBgmDir, srcFile)),
+  ).map(({ relPath, sourceName, notes }) => ({
+    asset_path: relPath,
+    category: 'bgm',
+    source_name: sourceName,
+    source_url: '-',
+    author: 'Project Team (Gemini generated)',
+    license_type: 'AI Generated',
+    attribution_required: 'false',
+    modification_allowed: 'true',
+    notes,
+  }));
+}
+
+/**
  * mp3 を 22050Hz モノラル PCM へデコードし、SE と同じ -12 LUFS へ正規化した WAV を書き出す
  * @param {string} srcPath 変換元 mp3
  * @param {string} outPath 出力 WAV
@@ -512,6 +554,7 @@ export async function generateAllAudioAssets(outAssetsDir) {
     });
   }
 
+  manifestRows.push(...buildGeminiBgmRows(outAssetsDir));
   return manifestRows;
 }
 

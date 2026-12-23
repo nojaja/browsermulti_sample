@@ -430,7 +430,6 @@ describe('updateStealCarPedestrian: 自動車泥棒の車両強奪', () => {
     expect(world.forceExitVehicle).not.toHaveBeenCalled();
     expect(car.driverId).toBe(thief.id);
     expect(car.isNpc).toBe(true);
-    expect(car.aiControlMode).toBe('physics');
     expect(car.doorTimer).toBeCloseTo(0.6, 10);
     expect(car.aiDriver).toEqual({
       role: 'car_thief',
@@ -440,7 +439,6 @@ describe('updateStealCarPedestrian: 自動車泥棒の車両強奪', () => {
       stayInCar: false,
       useCarWeapon: false,
       isAggressivePersonality: true,
-      isDummyTraffic: false,
       stateTimer: 45.0,
       boardingDoorTimer: 0.6,
       stopLineCooldown: 0,

@@ -246,7 +246,6 @@ describe('正面対向時の片側バックによる譲り合い', () => {
     for (const c of [carA, carB]) {
       c.isNpc = true;
       c.driverId = `npc_${c.id}`;
-      c.aiControlMode = 'physics';
       c.aiDriver = {
         role: 'civilian',
         state: 'patrol',
@@ -255,7 +254,6 @@ describe('正面対向時の片側バックによる譲り合い', () => {
         stayInCar: false,
         useCarWeapon: false,
         isAggressivePersonality: false,
-        isDummyTraffic: false,
         stateTimer: 0,
         stopLineCooldown: 0,
         lastTileKey: '',

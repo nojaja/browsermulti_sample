@@ -17,8 +17,10 @@ describe('新デザイン車両アセットとパラメータ', () => {
     expect('sedan' in VEHICLES).toBe(false);
     expect(VEHICLES.tv_van.maxHp).toBe(420);
     expect(VEHICLES.tv_van.lengthMeters).toBe(5.6);
-    expect(VEHICLES.truck.name).toBe('海上コンテナトレーラー');
-    expect(VEHICLES.truck.lengthMeters).toBe(16.0);
+    expect(VEHICLES.truck.name).toBe('コンテナトラクタヘッド');
+    expect(VEHICLES.truck.lengthMeters).toBe(5.6);
+    expect(VEHICLES.truck_trailer.name).toBe('コンテナセミトレーラ');
+    expect(VEHICLES.truck_trailer.lengthMeters).toBe(12.5);
     expect(VEHICLES.apc.name).toBe('96式装輪装甲車');
     expect(VEHICLES.apc.maxHp).toBe(850);
     expect(VEHICLES.taxi.maxHp).toBe(260);

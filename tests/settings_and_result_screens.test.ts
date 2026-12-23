@@ -336,44 +336,82 @@ describe('SettingsAndResultScreens 単体テスト', () => {
   });
 
   describe('renderCreditsScreen', () => {
-    it('fetch 失敗時は HTTP ステータスを含むエラーを送出する', async () => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }));
-      await expect(renderCreditsScreen(vi.fn(), vi.fn())).rejects.toThrow('HTTP 404');
-    });
-
-    it('CSV を読み込んでライセンス一覧を表示し、戻るボタンで onBack を呼ぶ', async () => {
-      const csv = [
-        'asset_path,category,source_name,source_url,author,license_type,attribution_required,modification_allowed,notes',
-        'assets/a.mp3,bgm,TestBGM,https://example.com,Tester,CC0,false,true,Test Note',
-        'assets/b.mp3,se,TestSE,https://example.com,Tester2,MIT,true,false,Note2',
-      ].join('\n');
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue({
-          ok: true,
-          /**
-           * CSV テキストを返す。
-           * @returns CSV 文字列
-           */
-          text: async () => csv,
-        }),
-      );
-
-      let overlay!: HTMLDivElement;
+    /**
+     * fetch の応答を差し替えてクレジット画面を開く。
+     * @param response fetch が返す応答
+     * @returns 画面要素と戻るコールバック
+     */
+    async function openCredits(response: unknown) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+      const overlay = document.createElement('div');
       const onBack = vi.fn();
       await renderCreditsScreen((html) => {
-        overlay = document.createElement('div');
         overlay.innerHTML = html;
-        document.body.appendChild(overlay);
         return overlay;
       }, onBack);
+      return { overlay, onBack };
+    }
 
-      expect(fetch).toHaveBeenCalledWith('./assets/assets_manifest.csv');
-      expect(overlay.textContent).toContain('TestBGM');
-      expect(overlay.textContent).toContain('TestSE');
-      expect(overlay.textContent).toContain('CC0');
-      expect(overlay.textContent).toContain('Tester');
-      expect(overlay.textContent).toContain('Test Note');
+    /**
+     * クレジット 1 件を作る。
+     * @param category 台帳カテゴリ
+     * @param sourceName 出典名
+     * @param sourceUrl 出典 URL
+     * @returns クレジット
+     */
+    const credit = (category: string, sourceName: string, sourceUrl = '-') => ({
+      assetPath: `assets/${sourceName}`,
+      category,
+      sourceName,
+      sourceUrl,
+      author: 'Tester',
+      licenseType: 'CC0',
+      attributionRequired: false,
+      notes: `${sourceName} note`,
+    });
+
+    it('読み込めないときは理由を画面に表示し、戻るボタンで onBack を呼ぶ', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { overlay, onBack } = await openCredits({ ok: false, status: 404 });
+      expect(overlay.querySelector('#credits-list')?.textContent).toContain('HTTP 404');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      (overlay.querySelector('#btn-back') as HTMLButtonElement).click();
+      expect(onBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('credits.json を BGM・SE・ライブラリ・その他の順に表示し、同じ出典は 1 件にまとめる', async () => {
+      const { overlay, onBack } = await openCredits({
+        ok: true,
+        json: vi
+          .fn()
+          .mockResolvedValue([
+            credit('vehicle', 'TestCar'),
+            credit('library', 'TestLib'),
+            credit('se', 'TestSE'),
+            credit('se', 'TestSE'),
+            credit('bgm', 'Test<BGM>', 'https://example.com/bgm'),
+          ]),
+      });
+      expect(fetch).toHaveBeenCalledWith('./assets/credits.json');
+      expect([...overlay.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
+        '🎵 BGM',
+        '🔊 効果音（SE）',
+        '📦 ライブラリ',
+        '🎨 グラフィックほか',
+      ]);
+      expect([...overlay.querySelectorAll('strong')].map((e) => e.textContent)).toEqual([
+        'Test<BGM>',
+        'TestSE',
+        'TestLib',
+        'TestCar',
+      ]);
+      const text = overlay.textContent ?? '';
+      expect(text).toContain('(CC0) — Tester');
+      expect(text).toContain('TestSE note ほか1件');
+      expect(text).not.toContain('TestLib note ほか');
+      expect([...overlay.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+        'https://example.com/bgm',
+      ]);
       expect(overlay.innerHTML).not.toContain(MUTANT_MARKER);
       (overlay.querySelector('#btn-back') as HTMLButtonElement).click();
       expect(onBack).toHaveBeenCalledTimes(1);
@@ -427,12 +465,22 @@ describe('SettingsAndResultScreens 単体テスト', () => {
       },
     );
 
+    it('夜の見え方は既定で表示せず、保存済みの調整値は設定を保存しても維持する', () => {
+      const nightTuning: NightTuning = { ...DEFAULT_NIGHT_TUNING, ambient: 1.2 };
+      const { ctx, getOverlay, saveSettings } = makeSettingsContext(makeUserSettings({ nightTuning }));
+      renderSettingsScreen(ctx);
+      expect(getOverlay().querySelector('[id^="inp-night-"]')).toBeNull();
+      expect(getOverlay().textContent).not.toContain('夜の見え方');
+      (getOverlay().querySelector('#btn-save') as HTMLButtonElement).click();
+      expect(saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ nightTuning }));
+    });
+
     it('renderSettingsScreen は音量・夜調整・セレクト変更を即時保存し、保存ボタンで戻る先を呼ぶ', () => {
       const customNight: NightTuning = { ...DEFAULT_NIGHT_TUNING, ambient: 1.2 };
       const { ctx, getOverlay, saveSettings, applyNightTuning, applyRuntimeSettings, onDefaultBack } =
         makeSettingsContext(makeUserSettings({ nightTuning: customNight }));
 
-      renderSettingsScreen(ctx);
+      renderSettingsScreen({ ...ctx, showNightTuning: true });
       const ov = getOverlay();
 
       /**

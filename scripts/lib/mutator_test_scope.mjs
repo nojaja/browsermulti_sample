@@ -3,6 +3,10 @@
 //   import を推移的にたどっても src/ に到達しないテスト（domain/・scripts/・editor/ の検査や、
 //   ソースやCSSをテキストとして読む検査）はミュータントを検出できないため、mutator の dry run と
 //   ミュータント実行の対象から外して所要時間を減らす。通常の `npm test` には影響しない。
+//   調査用の一時テスト（zz_*.test.ts）も外す。mutator は開始時に列挙したテストを dry run の後で読み直すため、
+//   実行中に一時テストが削除されると ENOENT で全シャードが異常終了する。
+//   除外を vitest.mutator.config.ts ではなくここに置くのは、同ファイルの内容が mutator のキャッシュキーに
+//   含まれ、書き換えると .mutator/scopes/ の全キャッシュが無効になるため。
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -10,6 +14,10 @@ const IMPORT_PATTERN =
   /(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|import\s*['"]([^'"]+)['"]|vi\.mock\(\s*['"]([^'"]+)['"]/g;
 const RESOLVE_SUFFIXES = ['', '.ts', '.tsx', '.mts', '.js', '.mjs', '/index.ts', '/index.js'];
 const CODE_FILE = /\.(ts|tsx|mts|js|mjs)$/;
+const TEMPORARY_TEST_FILE = /^zz_.*\.test\.ts$/;
+
+/** 調査用の一時テストに一致するグロブ（設定の読み込み後に作られたファイルも除外できるようグロブで渡す） */
+export const TEMPORARY_TEST_GLOB = 'tests/**/zz_*.test.ts';
 
 /**
  * 相対 import 指定子をファイルパスへ解決する（パッケージ import は対象外）
@@ -45,10 +53,10 @@ function walkFiles(dir) {
 }
 
 /**
- * src/ に推移的に到達しないテストファイルの一覧
+ * mutator の実行対象から外すテストの一覧（src/ に推移的に到達しないテストと、一時テストのグロブ）
  * @param {string} root プロジェクトルート
  * @param {{ testsDir?: string, srcDir?: string, testPattern?: RegExp }} [options] 走査対象
- * @returns {string[]} ルートからの相対パス（/ 区切り、昇順）
+ * @returns {string[]} ルートからの相対パス（/ 区切り、昇順）と、末尾に一時テストのグロブ
  */
 export function listTestsNotReachingSrc(root, options = {}) {
   const testsDir = path.join(root, options.testsDir ?? 'tests');
@@ -93,8 +101,10 @@ export function listTestsNotReachingSrc(root, options = {}) {
     return hit;
   };
 
-  return walkFiles(testsDir)
-    .filter((file) => testPattern.test(file) && !reachesSrc(file, new Set()))
+  const notReaching = walkFiles(testsDir)
+    .filter((file) => testPattern.test(file) && !TEMPORARY_TEST_FILE.test(path.basename(file)))
+    .filter((file) => !reachesSrc(file, new Set()))
     .map((file) => path.relative(root, file).split(path.sep).join('/'))
     .sort();
+  return [...notReaching, TEMPORARY_TEST_GLOB];
 }

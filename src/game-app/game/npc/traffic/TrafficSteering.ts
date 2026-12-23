@@ -1,6 +1,7 @@
 import { TileType } from '../../../../map/MapData';
 import { SPAWN_MIN_DIST } from '../../config/npcConfig';
 import { VEHICLES, type VehicleCategory } from '../../constants';
+import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import type {
   INpcVehicleManager as NpcVehicleManager,
   VehicleActor,
@@ -84,7 +85,7 @@ export function steerTowards(
   const diff = angleDiff(desiredAngle, v.angle);
   const maxTurn = VEHICLES[v.category].turnRate * turnBoost * dt;
   const rawStep = fastGain ? diff * 3.0 : diff;
-  v.angle += Math.max(-maxTurn, Math.min(maxTurn, rawStep));
+  steerNpcByFrontWheel(v, Math.max(-maxTurn, Math.min(maxTurn, rawStep)), speed, dt);
   v.braking = false;
   v.throttleActive = true;
   v.vx = Math.cos(v.angle) * speed;

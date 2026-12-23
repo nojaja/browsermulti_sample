@@ -10,6 +10,48 @@ export interface AssetManifestEntry {
   notes: string;
 }
 
+/** クレジット画面用 JSON（assets/credits.json）の 1 件 */
+export type CreditEntry = Omit<AssetManifestEntry, 'modificationAllowed'>;
+
+/** クレジット画面の見出しと、同じ出典をまとめた項目 */
+export interface CreditSection {
+  title: string;
+  items: Array<{ entry: CreditEntry; count: number }>;
+}
+
+/** クレジット画面の見出しと台帳カテゴリの対応（表示順） */
+const CREDIT_SECTIONS: ReadonlyArray<{ title: string; category: string }> = [
+  { title: '🎵 BGM', category: 'bgm' },
+  { title: '🔊 効果音（SE）', category: 'se' },
+  { title: '📦 ライブラリ', category: 'library' },
+];
+const OTHER_SECTION_TITLE = '🎨 グラフィックほか';
+
+/**
+ * 処理名: クレジット見出し分け
+ * 処理概要: クレジットを BGM・SE・ライブラリ・その他の順に分け、出典・URL・作者・ライセンスが同じものを 1 件にまとめる。
+ * 実装理由: 大量の自作画像に埋もれず、BGM と SE の権利表記をすぐ確認できるようにするため。
+ * @param entries クレジット一覧
+ * @returns 項目がある見出しの一覧
+ */
+export function groupCredits(entries: readonly CreditEntry[]): CreditSection[] {
+  const sections = new Map<string, Map<string, CreditSection['items'][number]>>();
+  for (const { title } of CREDIT_SECTIONS) sections.set(title, new Map());
+  sections.set(OTHER_SECTION_TITLE, new Map());
+
+  for (const entry of entries) {
+    const title = CREDIT_SECTIONS.find((s) => s.category === entry.category)?.title ?? OTHER_SECTION_TITLE;
+    const items = sections.get(title);
+    const key = JSON.stringify([entry.sourceName, entry.sourceUrl, entry.author, entry.licenseType]);
+    const item = items?.get(key);
+    if (item) item.count++;
+    else items?.set(key, { entry, count: 1 });
+  }
+  return [...sections]
+    .filter(([, items]) => items.size > 0)
+    .map(([title, items]) => ({ title, items: [...items.values()] }));
+}
+
 export interface ManifestValidationReport {
   ok: boolean;
   errors: string[];

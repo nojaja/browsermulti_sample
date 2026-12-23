@@ -315,7 +315,14 @@ export interface IWorldState {
   allocateEntityId(prefix: string): string;
   getRailVehicle(): RailVehicle | null;
   getRailVehicles(): RailVehicle[];
-  spawnVehicle(category: VehicleCategory, x: number, y: number, angle: number, isPoliceNpc?: boolean): VehicleActor;
+  spawnVehicle(
+    category: VehicleCategory,
+    x: number,
+    y: number,
+    angle: number,
+    isPoliceNpc?: boolean,
+    spawnWithTrailer?: boolean,
+  ): VehicleActor;
   despawnVehicle(id: string): void;
   moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles?: boolean): boolean;
   getVehicleTopAtPoint(x: number, y: number, radius?: number): number | null;

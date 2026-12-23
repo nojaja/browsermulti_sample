@@ -34,6 +34,7 @@ describe('Milestone 5: Instant Hansya (護衛NPC召喚) & モバイル2ペダル
   it('TouchOverlay: 武器/ラジオ/2ペダルボタンを廃止し、攻撃と同サイズの後進トグル・跳躍/ブレーキボタンを配置する', () => {
     const input = new InputManager();
     const overlay = new TouchOverlay(input);
+    overlay.setControlMode('plan_a');
 
     // 2ペダル・武器・ラジオボタンは存在しない
     expect(overlay.root.querySelector('[data-pedal="accel"]')).toBeNull();

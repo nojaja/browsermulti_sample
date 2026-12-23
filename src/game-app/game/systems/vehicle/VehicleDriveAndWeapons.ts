@@ -2,7 +2,12 @@ import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
 import { VEHICLES, WANTED_LEVELS, WEAPONS } from '../../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { frontWheelAngle, pullVelocityByFrontWheel, turnAroundRearAxle, yawFromFrontWheel } from './FrontWheelSteering';
+import { attachTrailerPair, detachTrailerPair, findReattachableTrailer } from './TrailerArticulation';
 import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC } from './VehicleObbGeometry';
+
+/** ハンドルを離したとき前輪が直進位置へ戻る速さ（操舵入力の単位で毎秒） */
+const STEER_RETURN_PER_SEC = 9;
 
 /**
  * プレイヤーの車両乗降・カージャック・操舵入力・ドリフト状態・車載武装発射を制御するコントローラ。
@@ -87,7 +92,7 @@ export class VehicleDriveController {
     let bestDist = 2.2;
     const skipIds = p.isBot ? p.deliveredVehicleIds : undefined;
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded || v.category === 'train' || skipIds?.has(v.id)) continue;
+      if (v.exploded || v.category === 'train' || VEHICLES[v.category]?.isTrailer || skipIds?.has(v.id)) continue;
       const spec = VEHICLES[v.category];
       const dxWorld = p.x - v.x;
       const dyWorld = p.y - v.y;
@@ -214,6 +219,7 @@ export class VehicleDriveController {
   exitVehicle(p: PlayerEntity): void {
     const v = p.vehicleId ? this.world.vehicles.get(p.vehicleId) : null;
     if (v) {
+      this.playerSteerSmooth.delete(v.id);
       v.driverId = null;
       v.honking = false;
       v.doorTimer = Math.max(v.doorTimer, 0.6);
@@ -362,13 +368,15 @@ export class VehicleDriveController {
 
     const targetAngle = Math.atan2(input.moveY, input.moveX);
     const isReverse = (input.actions & InputAction.TOUCH_REVERSE) !== 0;
+    const travelSign = isReverse ? -1 : 1;
     const refAngle = isReverse ? v.angle + Math.PI : v.angle;
     const diff = Math.atan2(Math.sin(targetAngle - refAngle), Math.cos(targetAngle - refAngle));
-    const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
+    // 停車付近では、これから進む向き（後退指定なら後ろ）に合わせて舵を切る
+    const dirSign = forwardSpeed * travelSign >= -0.5 ? travelSign : -travelSign;
     const rawSteer = Math.max(-1, Math.min(1, diff / (Math.PI * 0.25))) * dirSign;
     const turnThrottleScale = Math.max(0.55, Math.cos(diff * 0.5));
     return {
-      throttle: (isReverse ? -1 : 1) * mag * turnThrottleScale,
+      throttle: travelSign * mag * turnThrottleScale,
       rawSteer,
     };
   }
@@ -462,13 +470,10 @@ export class VehicleDriveController {
 
     this.applyVehicleThrottleAndHandbrake(v, throttle, forwardSpeed, gearMult, handbrake, isDrifting, fwdX, fwdY, dt);
 
-    const speedFactor = Math.min(1, Math.hypot(v.vx, v.vy) / 6);
-    const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
-    const deltaAngle = steer * spec.turnRate * turnMult * speedFactor * dirSign * dt;
-    v.angle += deltaAngle;
-    // 戦車は車体の旋回に合わせて砲塔も回し、車両に対する相対角を維持する
     if (isTankCannon) {
-      v.turretAngle += deltaAngle;
+      this.turnTrackedVehicle(v, steer * turnMult, forwardSpeed, dt);
+    } else {
+      this.turnByFrontWheel(v, steer, turnMult, isDrifting || handbrake, dt);
     }
 
     const clampedSpd = Math.hypot(v.vx, v.vy);
@@ -479,19 +484,62 @@ export class VehicleDriveController {
   }
 
   /**
+   * 前輪操舵による旋回（vehicle_physics §3.3.1）。
+   * 前輪を舵角の向きへ転がし、後輪軸を支点に車体の向きを変える。
+   * 後輪が滑っている間は、進行方向を曲げずに車体だけを振り出してドリフトさせる。
+   * @param v 運転中の車両
+   * @param steer 平滑化後ステア入力
+   * @param turnMult ハンドブレーキ・ドリフト時の旋回倍率
+   * @param rearSliding 後輪が滑っているか（ドリフト・ハンドブレーキ中）
+   * @param dt 経過時間（秒）
+   */
+  private turnByFrontWheel(v: VehicleActor, steer: number, turnMult: number, rearSliding: boolean, dt: number): void {
+    const spec = VEHICLES[v.category];
+    const forwardSpeed = v.vx * Math.cos(v.angle) + v.vy * Math.sin(v.angle);
+    const slideSign = forwardSpeed >= -0.5 ? 1 : -1;
+    const rollSpeed = rearSliding ? slideSign * Math.hypot(v.vx, v.vy) : forwardSpeed;
+    const wheelAngle = frontWheelAngle(steer, rollSpeed, spec, turnMult);
+    const yaw = yawFromFrontWheel(wheelAngle, rollSpeed, spec.lengthMeters, dt);
+    turnAroundRearAxle(v, yaw, spec.lengthMeters);
+    if (!rearSliding) pullVelocityByFrontWheel(v, yaw);
+  }
+
+  /**
+   * 履帯車両（戦車）の旋回。操舵輪が無いため、左右の履帯の速度差で車体中心まわりに回る。
+   * 砲塔も同じだけ回し、車両に対する相対角を維持する。
+   * @param v 運転中の車両
+   * @param steer 旋回倍率を掛けたステア入力
+   * @param forwardSpeed 加減速前の前進速度
+   * @param dt 経過時間（秒）
+   */
+  private turnTrackedVehicle(v: VehicleActor, steer: number, forwardSpeed: number, dt: number): void {
+    const speedFactor = Math.min(1, Math.hypot(v.vx, v.vy) / 6);
+    const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
+    const yaw = steer * VEHICLES[v.category].turnRate * speedFactor * dirSign * dt;
+    v.angle += yaw;
+    v.turretAngle += yaw;
+  }
+
+  /**
    * プレイヤー車両ステアリング立ち上がり平滑化。
    * 押し始めのステア量を 0.45 倍から滑らかに立ち上げることで、チョン押し時の最小ステア角を倍精度化する。
+   * 入力を離すと前輪は短時間で直進位置へ戻り、その間も旋回が続く。
    * @param vehicleId 車両ID
    * @param rawSteer 目標ステアリング入力（-1..1）
    * @param dt 経過時間（秒）
    * @returns 平滑化後の実効ステアリング値
    */
   private smoothPlayerSteer(vehicleId: string, rawSteer: number, dt: number): number {
-    if (Math.abs(rawSteer) < 0.05) {
-      this.playerSteerSmooth.delete(vehicleId);
-      return 0;
-    }
     const prev = this.playerSteerSmooth.get(vehicleId) ?? 0;
+    if (Math.abs(rawSteer) < 0.05) {
+      const rest = Math.max(0, Math.abs(prev) - STEER_RETURN_PER_SEC * dt);
+      if (rest === 0) {
+        this.playerSteerSmooth.delete(vehicleId);
+        return 0;
+      }
+      this.playerSteerSmooth.set(vehicleId, Math.sign(prev) * rest);
+      return Math.sign(prev) * rest;
+    }
     let next: number;
     if (prev === 0 || prev * rawSteer < 0) {
       next = rawSteer * 0.45;
@@ -622,7 +670,12 @@ export class VehicleDriveController {
       spec.specialAction === 'siren' ||
       spec.specialAction === 'siren_heal' ||
       spec.specialAction === 'water_cannon' ||
-      spec.specialAction === 'cannon';
+      spec.specialAction === 'cannon' ||
+      spec.specialAction === 'detach_trailer';
+
+    if (spec.specialAction === 'detach_trailer') {
+      this.handleTrailerCouplingInput(v, specialHeld);
+    }
 
     if (
       specialHeld &&
@@ -668,8 +721,29 @@ export class VehicleDriveController {
       this.pushPlayersByWaterCannon(p, v, dt);
     }
 
-    if (specialHeld && specialAction === 'cannon' && v.vehicleFireCooldown <= 0) {
+    if ((specialHeld || fireHeld) && specialAction === 'cannon' && v.vehicleFireCooldown <= 0) {
       this.fireTankCannonRocket(p, v);
+    }
+  }
+
+  /**
+   * トラクタヘッドのトレーラ切り離し・再接続入力を処理する。
+   * 特殊キー押下中は連結中のトレーラを切り離し、非押下中は接続部の接触で自動再接続する。
+   * @param v 運転中のトラクタヘッド車両
+   * @param specialHeld 特殊キー押下中か否か
+   */
+  private handleTrailerCouplingInput(v: VehicleActor, specialHeld: boolean): void {
+    v.detachTrailerHeld = specialHeld;
+    if (specialHeld) {
+      if (v.attachedTrailerId) {
+        detachTrailerPair(v, this.world.vehicles.get(v.attachedTrailerId));
+      }
+      return;
+    }
+    if (v.attachedTrailerId) return;
+    const cand = findReattachableTrailer(v, this.world.vehicles.values());
+    if (cand) {
+      attachTrailerPair(v, cand);
     }
   }
 

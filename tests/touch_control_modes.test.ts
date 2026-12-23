@@ -82,14 +82,14 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
   });
 
   describe('2. StorageService と normalizeTouchControlMode', () => {
-    it('未設定・不正値は plan_a に正規化され、plan_a / plan_b / plan_d を保存・読込できる', () => {
-      expect(normalizeTouchControlMode(undefined)).toBe('plan_a');
-      expect(normalizeTouchControlMode('unknown')).toBe('plan_a');
+    it('未設定・不正値は初期設定の plan_f に正規化され、plan_a / plan_b / plan_d を保存・読込できる', () => {
+      expect(normalizeTouchControlMode(undefined)).toBe('plan_f');
+      expect(normalizeTouchControlMode('unknown')).toBe('plan_f');
       expect(normalizeTouchControlMode('plan_b')).toBe('plan_b');
       expect(normalizeTouchControlMode('plan_d')).toBe('plan_d');
 
       const storage = new StorageService();
-      expect(storage.loadSettings().touchControlMode).toBe('plan_a');
+      expect(storage.loadSettings().touchControlMode).toBe('plan_f');
 
       storage.saveSettings({ ...storage.loadSettings(), touchControlMode: 'plan_b' });
       expect(storage.loadSettings().touchControlMode).toBe('plan_b');
@@ -244,7 +244,13 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
       vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(createRect(0, 0, 800, 600));
       app.bindMouseInput(canvas);
 
-      // デフォルト (plan_a) ではキャンバスタッチで FIRE が発火する
+      // 初期設定 (plan_f) ではキャンバスタッチで FIRE が発火しない
+      dispatchPointer(canvas, 'pointerdown', 29, 500, 300, 'touch');
+      expect(app.input.sampleState().actions & InputAction.FIRE).toBe(0);
+      dispatchPointer(window, 'pointerup', 29, 500, 300, 'touch');
+
+      // 案A (plan_a) へ切り替えるとキャンバスタッチで FIRE が発火する
+      app.touchOverlay.setControlMode('plan_a');
       dispatchPointer(canvas, 'pointerdown', 30, 500, 300, 'touch');
       expect(app.input.sampleState().actions & InputAction.FIRE).toBeTruthy();
       dispatchPointer(window, 'pointerup', 30, 500, 300, 'touch');

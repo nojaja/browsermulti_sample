@@ -158,16 +158,14 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     expect(activeNpcs.length).toBeGreaterThan(0);
   });
 
-  it('通常巡回時はダミーモード (dummy) で走行し、衝突やパニックで物理モード (physics) へ切り替わる', () => {
+  it('近くで爆発が起きると、通常巡回のバスは暴走するか運転手が降りて逃げる', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const npc = world.npcManager.spawnNpcVehicle('bus', p1.x + 12, p1.y, 0);
-    expect(npc.aiControlMode).toBe('dummy');
+    expect(npc.aiDriver).toMatchObject({ state: 'patrol', aggression: false });
 
-    // 銃撃/爆発でパニックを誘発すると物理モードへ切替
     world.npcManager.notifyDangerEvent(npc.x, npc.y, 'explosion', p1.id);
-    world.step(1 / 60);
-    expect(npc.aiControlMode).toBe('physics');
+    expect(npc.aiDriver?.state === 'panic_drive' || npc.driverId === null).toBe(true);
   });
 
   it('SWATバンはAI操縦時にプレイヤー運転時より高速なAI限定最高速補正が適用される', () => {
@@ -343,9 +341,9 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     p1.y = spot.y;
     p1.wantedLevel = 1;
 
-    // パトカーの前方と右側を塞ぎ、左側 (y < spot.y) を開ける
-    world.spawnVehicle('truck', spot.x + 4.5, spot.y, 0);
-    world.spawnVehicle('truck', spot.x + 2.0, spot.y + 3.0, 0);
+    // パトカーの前方と右側を塞ぎ、左側 (y < spot.y) を開ける（障害物配置のためトレーラなし単体）
+    world.spawnVehicle('truck', spot.x + 4.5, spot.y, 0, false, false);
+    world.spawnVehicle('truck', spot.x + 2.0, spot.y + 3.0, 0, false, false);
     const copCar = world.npcManager.spawnNpcVehicle('police', spot.x, spot.y, 0, 'police');
     copCar.isPoliceNpc = true;
     copCar.policeTargetId = p1.id;
@@ -395,10 +393,12 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
       if (v.id !== npc.id) world.vehicles.delete(id);
     }
 
-    for (let i = 0; i < 120; i++) world.step(1 / 60);
+    // 復帰を終えた時点で確かめる（以降はマップ端の道路の切れ目まで走り抜けるため）
+    for (let i = 0; i < 60; i++) world.step(1 / 60);
     const finalTx = Math.floor(npc.x / map.tileSize);
     const finalTy = Math.floor(npc.y / map.tileSize);
     expect(map.tiles[finalTy * map.width + finalTx]).toBe(TileType.ROAD);
+    expect(Math.abs(npc.angle)).toBeLessThan(0.12);
   });
 
   it('通常NPC車両と歩行者NPCの新規スポーンはすべてのプレイヤーの可視範囲外 (> 28m) で行われる', () => {
@@ -511,7 +511,6 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
     const p1 = world.addPlayer('p1', 'Alice', false);
     const npc = world.npcManager.spawnNpcVehicle('compact', roadX, roadY, 0);
-    npc.aiControlMode = 'physics';
     npc.vx = 10;
     npc.z = world.getGroundElevationAt(npc.x, npc.y);
     // 進行方向 (angle=0, +X) の目の前にプレイヤーを配置
@@ -546,7 +545,6 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     p1.x = roadX + 50;
     p1.y = roadY + 50;
     const npc = world.npcManager.spawnNpcVehicle('compact', roadX, roadY, 0);
-    npc.aiControlMode = 'physics';
     npc.vx = 10;
 
     const ped = world.npcManager.spawnPedestrian('civilian', roadX + 4.0, roadY);
@@ -573,7 +571,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     expect(npc.x).toBeGreaterThan(stoppedX + 1.5);
   });
 
-  it('通常交通の巡回パトカーは車線ネットワークが無い場合はスポーンしない', () => {
+  it('車線ネットワークが無いマップには通常交通の車両を出さない', () => {
     const world = makeWorld();
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
@@ -583,8 +581,8 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
     for (const z of world.map.mapZones) {
       z.car_density = 1000;
-      z.good_car_ratio = 0;
-      z.bad_car_ratio = 0;
+      z.good_car_ratio = 500;
+      z.bad_car_ratio = 500;
       z.police_car_ratio = 1000;
       z.hansya_car_ratio = 0;
     }
@@ -593,9 +591,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     for (let i = 0; i < 180; i++) {
       world.step(1 / 60);
     }
-    const policeCars = Array.from(world.vehicles.values()).filter((v) => v.category === 'police');
-    expect(policeCars).toHaveLength(0);
-    expect(world.vehicles.size).toBeGreaterThan(0);
+    expect(Array.from(world.vehicles.values()).filter((v) => v.isNpc)).toHaveLength(0);
   });
 
   it('宣伝トラック (adtruck) は既存車両から200m未満にはスポーンせず、MAP全体で最大2台まで', () => {

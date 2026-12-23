@@ -164,10 +164,7 @@ describe('GameApp の画面遷移・HUD・ポーズ・フルスクリーン制�
       'fetch',
       vi.fn().mockResolvedValue({
         ok: true,
-        text: vi.fn(
-          async () =>
-            'source_name,source_url,author,license_type,license_url,asset_path,attribution_required,modification_made,notes\n',
-        ),
+        json: vi.fn().mockResolvedValue([]),
       }),
     );
     app.showTitleScreen();

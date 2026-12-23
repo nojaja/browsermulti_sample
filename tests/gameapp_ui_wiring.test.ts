@@ -413,11 +413,7 @@ describe('GameApp のタイトル画面', () => {
     expect(done).toBe(false);
     release({
       ok: true,
-      text: vi.fn(() =>
-        Promise.resolve(
-          'source_name,source_url,author,license_type,license_url,asset_path,attribution_required,modification_made,notes\n',
-        ),
-      ),
+      json: vi.fn().mockResolvedValue([]),
     });
     await p;
     expect(done).toBe(true);

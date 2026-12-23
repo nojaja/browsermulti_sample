@@ -4,7 +4,7 @@ import type { CameraMode } from '../engine/camera/CameraController';
 import type { MapId } from '../game/constants';
 import type { GameMode } from '../game/rules/GameRules';
 import type { ControlPreset } from '../input/InputManager';
-import type { TouchControlMode } from '../input/TouchOverlay';
+import { DEFAULT_TOUCH_MODE, type TouchControlMode } from '../input/TouchOverlay';
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 
@@ -67,7 +67,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   bgmVolume: 0.5,
   quality: 'medium',
   joystickSensitivity: 1.0,
-  touchControlMode: 'plan_a',
+  touchControlMode: DEFAULT_TOUCH_MODE,
   // 既定は標準（真上）。航空写真（15° 傾斜）でも破綻なく表示できること
   cameraMode: 'classic',
 };

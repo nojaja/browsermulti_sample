@@ -10,6 +10,7 @@ describe('スマホ縦画面90度回転表示と座標変換', () => {
   it('TouchOverlay は90度回転モード時にドラッグ方向を回転後のスティック入力へ変換する', () => {
     const input = new InputManager();
     const overlay = new TouchOverlay(input);
+    overlay.setControlMode('plan_a');
     document.body.appendChild(overlay.root);
     overlay.setRotated(true);
 

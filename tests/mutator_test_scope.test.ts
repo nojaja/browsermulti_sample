@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { listTestsNotReachingSrc } from '../scripts/lib/mutator_test_scope.mjs';
+import { listTestsNotReachingSrc, TEMPORARY_TEST_GLOB } from '../scripts/lib/mutator_test_scope.mjs';
 
 const roots: string[] = [];
+/** 一時プロジェクトの src/a.ts の内容 */
+const SRC_A = 'export const a = 1;';
 
 /**
  * 一時プロジェクトにファイル群を作る
@@ -29,7 +31,7 @@ afterEach(() => {
 describe('mutator 実行対象テストの絞り込み (listTestsNotReachingSrc)', () => {
   it('import を推移的にたどって src/ に到達しないテストだけを返す', () => {
     const root = makeProject({
-      'src/a.ts': 'export const a = 1;',
+      'src/a.ts': SRC_A,
       'domain/d.ts': 'export const d = 1;',
       'tests/helpers/h.ts': "export { a } from '../../src/a';",
       'tests/direct.test.ts': "import { a } from '../src/a';",
@@ -45,12 +47,13 @@ describe('mutator 実行対象テストの絞り込み (listTestsNotReachingSrc)
       'tests/domain_only.test.ts',
       'tests/nested/deep.test.ts',
       'tests/text_only.test.ts',
+      TEMPORARY_TEST_GLOB,
     ]);
   });
 
   it('循環 import があっても、別経路で src/ に到達するテストは除外しない', () => {
     const root = makeProject({
-      'src/a.ts': 'export const a = 1;',
+      'src/a.ts': SRC_A,
       'tests/helpers/x.ts': "import './y'; export const x = 1;",
       'tests/helpers/y.ts': "import './x'; import '../../src/a';",
       'tests/first.test.ts': "import './helpers/x';",
@@ -60,6 +63,19 @@ describe('mutator 実行対象テストの絞り込み (listTestsNotReachingSrc)
       'tests/helpers/w.ts': "import './z';",
     });
 
-    expect(listTestsNotReachingSrc(root)).toEqual(['tests/cycle_only.test.ts']);
+    expect(listTestsNotReachingSrc(root)).toEqual(['tests/cycle_only.test.ts', TEMPORARY_TEST_GLOB]);
+  });
+
+  it('一時テスト（zz_*.test.ts）は、設定の読み込み後に作られてもグロブで除外される', () => {
+    const root = makeProject({
+      'src/a.ts': SRC_A,
+      'tests/kept.test.ts': "import '../src/a';",
+      'tests/zz_text_only.test.ts': '',
+    });
+
+    expect(listTestsNotReachingSrc(root)).toEqual([TEMPORARY_TEST_GLOB]);
+    expect(path.matchesGlob('tests/zz_probe.test.ts', TEMPORARY_TEST_GLOB)).toBe(true);
+    expect(path.matchesGlob('tests/nested/zz_probe.test.ts', TEMPORARY_TEST_GLOB)).toBe(true);
+    expect(path.matchesGlob('tests/muzzle_vfx.test.ts', TEMPORARY_TEST_GLOB)).toBe(false);
   });
 });

@@ -20,7 +20,6 @@ function makeAiDriver(overrides: Partial<NpcDriverAI>): NpcDriverAI {
     stayInCar: false,
     useCarWeapon: false,
     isAggressivePersonality: false,
-    isDummyTraffic: false,
     stateTimer: 0,
     stopLineCooldown: 0,
     lastTileKey: '',
