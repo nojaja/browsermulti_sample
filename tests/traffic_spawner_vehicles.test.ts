@@ -4,9 +4,10 @@ import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
 import { pickRandomTileAroundAnchor } from '../src/game-app/game/npc/traffic/TrafficSteering';
 import type { VehicleActor } from '../src/game-app/game/VehicleActor';
 import type { MapZone } from '../src/map/MapData';
-import { ROAD_ARROW_DOWN, TileType } from '../src/map/MapTypes';
+import { TileType } from '../src/map/MapTypes';
 import {
   addNpcVehicle,
+  createEverywhereLaneNetwork,
   createSpawnerHarness,
   internals,
   makeZone,
@@ -148,7 +149,7 @@ describe('TrafficSpawner: ゾーン密度による車両補充', () => {
       expect(call[2]).toBe((t.ty + 0.5) * STUB_TILE);
       expect(call[3]).toBe(0);
       expect(call[4]).toBeUndefined();
-      expect(call[5]).toBe(false);
+      expect(call[5]).toBe(true);
       expect(call[0]).toBe(h.spawner.pickCategoryForZone(z, ((seed + 1) * 0.37) % 1));
     });
   });
@@ -253,18 +254,18 @@ describe('TrafficSpawner: ゾーン密度による車両補充', () => {
     expect(seen.length).toBe(8 + 5 * 8);
   });
 
-  it('車線網があれば最寄りの車線へ寄せる指定で出す', () => {
-    const nearestLane = vi.fn(() => null);
-    h.world.laneNetwork = { nearestLane };
-    h.world.map.mapZones.push(zone({ car_density: 1000 }));
+  it.each([
+    { label: '車線網が無い', network: null },
+    { label: '近くに車線が無い', network: { nearestLane: vi.fn(() => null) } },
+  ])('$label なら道路タイルの上でも一般車を出さない', ({ network }) => {
+    h.world.laneNetwork = network;
+    h.world.map.mapZones.push(zone());
     h.spawner.manageTrafficPopulation();
-    const t = pickRandomTileAroundAnchor(h.world.asWorld(), ANCHOR, 0, 0, 1.618, 13, 7, SPAWN_MAX_DIST)!;
-    expect(nearestLane).toHaveBeenCalledWith((t.tx + 0.5) * STUB_TILE, (t.ty + 0.5) * STUB_TILE, undefined, true);
-    expect(h.spawnFn.mock.calls[0][5]).toBe(false);
+    expect(h.spawnFn).not.toHaveBeenCalled();
   });
 
-  it('矢印の向きを初期の向きにする', () => {
-    h.world.map.roadArrows.fill(ROAD_ARROW_DOWN);
+  it('タイルの矢印ではなく車線の向きを初期の向きにする', () => {
+    h.world.laneNetwork = createEverywhereLaneNetwork(Math.PI / 2);
     h.world.map.mapZones.push(zone());
     h.spawner.manageTrafficPopulation();
     expect(h.spawnFn.mock.calls[0][3]).toBeCloseTo(Math.PI / 2, 9);
@@ -276,7 +277,6 @@ describe('TrafficSpawner: 巡回パトカーの補充条件', () => {
 
   beforeEach(() => {
     h = createSpawnerHarness();
-    h.world.laneNetwork = { nearestLane: vi.fn(() => null) };
     h.world.map.mapZones.push(zone({ car_density: 500, good_car_ratio: 0, police_car_ratio: 1000 }));
     h.world.addPlayer('p1', ANCHOR.x, ANCHOR.y);
   });
@@ -320,12 +320,6 @@ describe('TrafficSpawner: 巡回パトカーの補充条件', () => {
     h.spawner.manageTrafficPopulation();
     expect(spawnedCategories(h)).toEqual(['police', 'police', 'taxi']);
   });
-
-  it('車線網の無いマップではパトカーを出さない', () => {
-    h.world.laneNetwork = null;
-    h.spawner.manageTrafficPopulation();
-    expect(spawnedCategories(h)).toEqual(['taxi', 'taxi', 'taxi']);
-  });
 });
 
 describe('TrafficSpawner: バイオーム設定による補充', () => {
@@ -353,14 +347,13 @@ describe('TrafficSpawner: バイオーム設定による補充', () => {
     return spawnedCategories(h).map((c) => VEHICLES[c].trafficBucket ?? 'none');
   }
 
-  it('車種別の目標台数まで順に補充する（車線網が無ければパトカーは 0 台）', () => {
-    biome({ car_counts: { good_car: 2, bad_car: 1, police: 1, hansya_car: 1 } });
+  it('車種別の目標台数まで順に補充する', () => {
+    biome({ car_counts: { good_car: 2, bad_car: 1, police: 0, hansya_car: 1 } });
     h.spawner.manageTrafficPopulation();
     expect(buckets()).toEqual(['good_car', 'good_car', 'bad_car', 'hansya_car']);
   });
 
-  it('車線網があればパトカーも補充し、1 回の補充は 6 台まで', () => {
-    h.world.laneNetwork = { nearestLane: vi.fn(() => null) };
+  it('パトカーも補充し、1 回の補充は 6 台まで', () => {
     biome({ car_counts: { good_car: 2, bad_car: 1, police: 1, hansya_car: 5 } });
     h.spawner.manageTrafficPopulation();
     expect(buckets()).toEqual(['good_car', 'good_car', 'bad_car', 'police', 'hansya_car', 'hansya_car']);

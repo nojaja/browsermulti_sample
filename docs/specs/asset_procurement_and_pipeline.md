@@ -240,7 +240,7 @@ npm スクリプト:
 * **カーラジオ採用楽曲（MusMus）**:
   * CH1〜CH3 として **MusMus** の **「キラキラ」**、**「サマータイム・アクセル」**、**「キュリオシティ」** を採用し、車両乗車時にランダム選局で再生開始（乗車中は `1`/`2`/`3` キーまたは `R` で切り替え）。
 * **カーラジオ追加曲（`assets_src/bgm/*.mp3`）**:
-  * CH4〜CH9 は `assets_src/bgm/` の mp3（Full Throttle・Keys to an Empty Hallway・Midnight Velocity・No Return On This Flight・Warehouse Pressure・Catch The Fire）を `assets:bgm` で基準曲と同じラウドネスの `.ogg` へ変換し、`src/game-app/engine/audio/audioConfig.ts` の `RADIO_STATIONS` と `AUDIO_ASSET_PATHS` に登録する。曲を追加したら同じ 2 か所に登録する。
+  * CH4〜CH9 は `assets_src/bgm/` の mp3（Full Throttle・Keys to an Empty Hallway・Midnight Velocity・No Return On This Flight・Warehouse Pressure・Catch The Fire）を `assets:bgm` で基準曲と同じラウドネスの `.ogg` へ変換し、`src/game-app/engine/audio/audioConfig.ts` の `RADIO_STATIONS` と `AUDIO_ASSET_PATHS` に登録する。曲を追加したら同じ 2 か所と、クレジット用の `scripts/generate_audio_assets.mjs` の `GEMINI_BGM_ASSETS` に登録する。
 * **遅延読み込み**: ラジオ曲と車両 BGM（タイトル BGM 以外の `bgm/*`）は容量が大きいため起動時には読み込まない。選局したとき（車両 BGM は聞こえる距離に入ったとき）に取得を始め、読み込むまではラジオはラジオノイズ（`sfx/radio_static` をバンドパスで絞ったループ）を流し、車両 BGM は無音とする。取得できなかった局は簡易メロディ（プロシージャル再生）にする。効果音とタイトル BGM は起動時に読み込む。
 * **国内フリー BGM サイト**:
   * **DOVA-SYNDROME**、**MusMus**、**甘茶の音楽工房**、**魔王魂**、**BGMer** 等から、ラジオ局ごとのジャンル（シティポップ／シンセウェーブ、ヒップホップ、ロック、エレクトロ等）に分けて収集。
@@ -286,6 +286,10 @@ npm スクリプト:
 ### 10.2 ライセンス台帳（`assets_manifest.csv`）運用
 
 公開・配布時の著作権トラブルを防ぐため、リポジトリ内にライセンス台帳を必須配置し、未登録アセットのビルド組込みを CI でブロックする。また、ビルド時に同台帳からゲーム内クレジット画面用の JSON を自動生成する。
+
+* `npm run assets:generate` が `assets_manifest.csv`（ルート直下）と `public/assets/credits.json` を出力する。使用ライブラリは手動管理の `assets/assets_manifest.csv` に登録し、`credits.json` へ合流させる。
+* ゲーム内の「ライセンス・クレジット」画面は `credits.json` を読み、BGM・効果音・ライブラリ・その他の順に表示する（出典・作者・ライセンスが同じ項目は 1 件にまとめる）。読み込めないときは画面内に理由を表示する。
+* `AUDIO_ASSET_PATHS` に登録した配置済みの音声は、すべて `credits.json` に載っていなければならない。
 
 ```csv
 asset_path,category,source_name,source_url,author,license_type,attribution_required,modification_allowed,notes

@@ -19,6 +19,22 @@ const SRC_DIR = path.join(ROOT, 'assets_src');
 const SPRITE_CATEGORIES = { vehicles: 'vehicle', characters: 'character', props: 'prop', items: 'item' };
 const OUT_ASSETS_DIR = path.join(ROOT, 'public', 'assets');
 
+/** 使用ライブラリの台帳（手動管理）。生成物ではないためゲーム内クレジットにだけ載せる */
+const LIBRARY_MANIFEST = path.join(ROOT, 'assets', 'assets_manifest.csv');
+
+/**
+ * ライブラリ台帳を読み込む
+ * @returns {Array<Record<string, string>>} 台帳行（キーは CSV の列名）
+ */
+function readLibraryRows() {
+  const [header, ...lines] = fs.readFileSync(LIBRARY_MANIFEST, 'utf-8').trim().split(/\r?\n/);
+  const keys = header.split(',');
+  return lines.map((line) => {
+    const cols = line.split(',');
+    return Object.fromEntries(keys.map((key, i) => [key, cols[i]]));
+  });
+}
+
 const manifestRows = [];
 const atlasMeta = {
   palette: 'city64',
@@ -236,7 +252,7 @@ async function main() {
   fs.writeFileSync(
     path.join(OUT_ASSETS_DIR, 'credits.json'),
     JSON.stringify(
-      manifestRows.map((r) => ({
+      [...manifestRows, ...readLibraryRows()].map((r) => ({
         assetPath: r.asset_path,
         category: r.category,
         sourceName: r.source_name,

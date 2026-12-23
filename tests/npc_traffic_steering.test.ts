@@ -39,15 +39,6 @@ describe('交通 NPC の操舵とスポーン位置', () => {
     expect(getEffectiveMaxSpeed(world.spawnVehicle('swat', 90, 80, 0))).toBe(VEHICLES.swat.maxSpeed);
   });
 
-  it('治安維持車両と治安維持ロールの NPC を物理制御でスポーンする', () => {
-    const policeVehicle = world.npcManager.spawnNpcVehicle('swat', 80, 80, 0);
-    const militaryDriver = world.npcManager.spawnNpcVehicle('taxi', 90, 80, 0, 'military');
-    const civilian = world.npcManager.spawnNpcVehicle('taxi', 100, 80, 0);
-    expect(policeVehicle.aiControlMode).toBe('physics');
-    expect(militaryDriver.aiControlMode).toBe('physics');
-    expect(civilian.aiControlMode).toBe('dummy');
-  });
-
   it.each([
     { vx: 4, vy: -3, dt: 0.05, nextVx: 2, nextVy: -1.5 },
     { vx: 0.3, vy: 0.2, dt: 0.05, nextVx: 0, nextVy: 0 },

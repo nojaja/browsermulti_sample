@@ -22,9 +22,11 @@ const BRAKE_KNOB_UP_MAX = 28;
 const BRAKE_KNOB_DOWN_MAX = 4;
 const BRAKE_KNOB_SIDE_MAX = 14;
 const DOUBLE_TAP_WINDOW_MS = 300;
-const DEFAULT_TOUCH_MODE = 'plan_a' as const;
+const PLAN_A_MODE = 'plan_a' as const;
 const PLAN_E_MODE = 'plan_e' as const;
 const PLAN_F_MODE = 'plan_f' as const;
+/** スマホ操作方式の初期設定（未保存・不正値のとき） */
+export const DEFAULT_TOUCH_MODE = PLAN_F_MODE;
 /** 案F 照準射撃スティックのデッドゾーン（外周半径比） */
 const PLAN_F_AIM_DEADZONE = 0.14;
 /** 案F 照準射撃スティックの外周射撃閾値（外周半径比、outerFireThreshold） */
@@ -47,13 +49,7 @@ const BRAKE_CENTER_BOTTOM_OFFSET = 18;
 export type TouchControlMode = 'plan_a' | 'plan_b' | 'plan_d' | 'plan_e' | 'plan_f';
 
 /** 有効なスマホ操作方式の一覧 */
-const TOUCH_CONTROL_MODES: readonly TouchControlMode[] = [
-  DEFAULT_TOUCH_MODE,
-  'plan_b',
-  'plan_d',
-  PLAN_E_MODE,
-  PLAN_F_MODE,
-];
+const TOUCH_CONTROL_MODES: readonly TouchControlMode[] = [PLAN_A_MODE, 'plan_b', 'plan_d', PLAN_E_MODE, PLAN_F_MODE];
 
 /**
  * 乗降ボタンの表示ラベル
@@ -137,7 +133,7 @@ export function resolveEffectiveControlPreset(
 /**
  * 保存値などからのスマホ操作方式の正規化
  * @param value 操作方式 ID（不明な値を含む）
- * @returns 有効なスマホ操作方式（不正値は plan_a）
+ * @returns 有効なスマホ操作方式（不正値は初期設定の plan_f）
  */
 export function normalizeTouchControlMode(value: unknown): TouchControlMode {
   return TOUCH_CONTROL_MODES.find((mode) => mode === value) ?? DEFAULT_TOUCH_MODE;
@@ -447,7 +443,7 @@ export class TouchOverlay {
    * @returns 右攻撃スティックが有効なら true
    */
   private isRightAimStickActive(): boolean {
-    if (this.controlMode === DEFAULT_TOUCH_MODE) return false;
+    if (this.controlMode === PLAN_A_MODE) return false;
     return !(isSwipeFireMode(this.controlMode) && this.inVehicle && !this.inTank);
   }
 
@@ -825,7 +821,7 @@ export class TouchOverlay {
    * @returns キャンバス直接タッチ照準を許可する場合は true
    */
   allowsCanvasDirectAim(): boolean {
-    return this.controlMode === DEFAULT_TOUCH_MODE;
+    return this.controlMode === PLAN_A_MODE;
   }
 
   /**
@@ -976,7 +972,7 @@ export class TouchOverlay {
    */
   private refreshLayout(): void {
     const inVehicle = this.inVehicle;
-    const isPlanA = this.controlMode === DEFAULT_TOUCH_MODE;
+    const isPlanA = this.controlMode === PLAN_A_MODE;
     const isPlanE = this.controlMode === PLAN_E_MODE;
     if (isPlanE && !inVehicle && this.reverseActive) {
       this.reverseActive = false;

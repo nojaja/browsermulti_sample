@@ -177,7 +177,6 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
       stayInCar: true,
       useCarWeapon: false,
       isAggressivePersonality: false,
-      isDummyTraffic: false,
       targetEntityId: null,
       stateTimer: 0,
       stopLineCooldown: 0,

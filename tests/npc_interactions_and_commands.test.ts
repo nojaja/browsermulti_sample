@@ -147,7 +147,6 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     // MAKE_CAR_A_DUMMY -> 通常AI交通へ戻す
     world.npcManager.setCarJammedAccelerator(npc.id, false);
     world.npcManager.makeCarADummy(npc.id);
-    expect(npc.aiControlMode).toBe('dummy');
     expect(npc.aiDriver?.state).toBe('patrol');
   });
 

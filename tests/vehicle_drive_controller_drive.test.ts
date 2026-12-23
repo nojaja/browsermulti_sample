@@ -40,16 +40,33 @@ function drive(
 }
 
 /**
- * ステアリング量から 1 ティックの旋回角を求める（旋回倍率・速度係数・進行方向符号込み）。
+ * ステアリング量から 1 ティックの旋回角を求める（低速はホイールベースと最大舵角 45°、高速は turnRate で決まる）。
  * @param steer 平滑化後ステア
  * @param turnMult 旋回倍率
  * @param speed 加減速後の速さ
  * @param dirSign 進行方向符号
- * @param turnRate 車両の旋回速度
+ * @param category 車種
  * @returns 旋回角
  */
-function turnOf(steer: number, turnMult: number, speed: number, dirSign = 1, turnRate = SEDAN.turnRate): number {
-  return steer * turnRate * turnMult * Math.min(1, speed / 6) * dirSign * DT;
+function turnOf(
+  steer: number,
+  turnMult: number,
+  speed: number,
+  dirSign = 1,
+  category: VehicleActor['category'] = 'taxi',
+): number {
+  const { turnRate, lengthMeters } = VEHICLES[category];
+  const wheelbase = lengthMeters * 0.66;
+  return steer * turnMult * Math.min(turnRate, speed / wheelbase) * dirSign * DT;
+}
+
+/**
+ * 車両の速さ（旋回で進行方向が曲がっても変わらない）。
+ * @param v 車両
+ * @returns 速さ [m/s]
+ */
+function speedOf(v: VehicleActor): number {
+  return Math.hypot(v.vx, v.vy);
 }
 
 /**
@@ -212,7 +229,7 @@ describe('VehicleDriveController.driveVehicle: ドリフト', () => {
     expect(v.angle).toBeCloseTo(turnOf(0.45, 1.25, 10), 10);
     const sports = drive({ category: 'sports', vx: 10 }, driveInput(1, 0, InputAction.JUMP_HANDBRAKE));
     const slide = VEHICLES.sports.handbrakeSlide * 0.45;
-    expect(sports.v.angle).toBeCloseTo(turnOf(0.45, 1 + slide, 10, 1, VEHICLES.sports.turnRate), 10);
+    expect(sports.v.angle).toBeCloseTo(turnOf(0.45, 1 + slide, 10 * (1 - 0.48 * DT), 1, 'sports'), 10);
   });
 
   it('ドリフト中のフットブレーキは効きが弱まる', () => {
@@ -231,12 +248,13 @@ describe('VehicleDriveController.driveVehicle: ドリフト', () => {
 });
 
 describe('VehicleDriveController.driveVehicle: ステアリング', () => {
-  it('旋回角は速度 6m/s まで比例し、後退中は向きが反転する', () => {
+  it('旋回角は低速では速度に比例し、高速では turnRate で頭打ちになり、後退中は向きが反転する', () => {
     expect(drive({ vx: 12 }, driveInput(1)).v.angle).toBeCloseTo(turnOf(0.45, 1, 12), 10);
     expect(drive({ vx: 3 }, driveInput(1)).v.angle).toBeCloseTo(turnOf(0.45, 1, 3), 10);
     expect(drive({ vx: -3 }, driveInput(1)).v.angle).toBeCloseTo(-turnOf(0.45, 1, 3), 10);
-    expect(drive({ vx: -0.5 }, driveInput(1)).v.angle).toBeCloseTo(turnOf(0.45, 1, 0.5), 10);
-    expect(drive({ vx: 12 }, driveInput(1)).v.vx).toBe(12);
+    expect(drive({ vx: -0.5 }, driveInput(1)).v.angle).toBeCloseTo(-turnOf(0.45, 1, 0.5), 10);
+    const cruising = drive({ vx: 12 }, driveInput(1)).v;
+    expect(Math.hypot(cruising.vx, cruising.vy)).toBeCloseTo(12, 10);
   });
 
   it('ステアは 0.45 倍から立ち上がり、毎秒 4.5 の速さで目標へ近づく', () => {
@@ -249,11 +267,15 @@ describe('VehicleDriveController.driveVehicle: ステアリング', () => {
     expect(internals.smoothPlayerSteer('car', -0.9, DT)).toBeCloseTo(-0.65, 10);
   });
 
-  it('0.05 未満の入力でステアを解除し、次の入力は 0.45 倍から立ち上がる', () => {
+  it('0.05 未満の入力で前輪が毎秒 9 の速さで直進へ戻り、次の入力は 0.45 倍から立ち上がる', () => {
     const { internals } = createDriveFixture();
     internals.smoothPlayerSteer('car', 1, DT);
-    expect(internals.smoothPlayerSteer('car', 0.04, DT)).toBe(0);
+    internals.smoothPlayerSteer('car', 1, DT);
+    internals.smoothPlayerSteer('car', 1, DT);
+    expect(internals.smoothPlayerSteer('car', 0.04, DT)).toBeCloseTo(0.1, 10);
     expect(internals.smoothPlayerSteer('car', -0.04, DT)).toBe(0);
+    internals.smoothPlayerSteer('left', -1, DT);
+    expect(internals.smoothPlayerSteer('left', 0, DT / 2)).toBeCloseTo(0, 10);
     expect(internals.smoothPlayerSteer('car', 1, DT)).toBeCloseTo(0.45, 10);
     expect(internals.smoothPlayerSteer('other', 0.05, DT)).toBeCloseTo(0.0225, 10);
   });
@@ -268,20 +290,20 @@ describe('VehicleDriveController.driveVehicle: タッチ直接操舵', () => {
   it('目標方向との角度差に応じて操舵し、大きく曲がるほどアクセルを緩める', () => {
     const right = drive({}, driveInput(0, 1, DIRECT)).v;
     const gas = Math.cos(Math.PI / 4) * SEDAN_GEAR1_DV;
-    expect(right.vx).toBeCloseTo(gas, 10);
+    expect(speedOf(right)).toBeCloseTo(gas, 10);
     expect(right.angle).toBeCloseTo(turnOf(0.45, 1, gas), 10);
     const left = drive({}, driveInput(0, -1, DIRECT)).v;
     expect(left.angle).toBeCloseTo(-turnOf(0.45, 1, gas), 10);
 
     const slight = drive({}, driveInput(Math.cos(0.3), Math.sin(0.3), DIRECT)).v;
     const slightGas = Math.cos(0.15) * SEDAN_GEAR1_DV;
-    expect(slight.vx).toBeCloseTo(slightGas, 10);
+    expect(speedOf(slight)).toBeCloseTo(slightGas, 10);
     expect(slight.angle).toBeCloseTo(turnOf(0.45 * (0.3 / (Math.PI / 4)), 1, slightGas), 10);
   });
 
   it('真後ろを指すとアクセルは 0.55 倍までしか緩めない', () => {
     const { v } = drive({}, driveInput(-1, 0.001, DIRECT));
-    expect(v.vx).toBeCloseTo(0.55 * SEDAN_GEAR1_DV, 6);
+    expect(speedOf(v)).toBeCloseTo(0.55 * SEDAN_GEAR1_DV, 6);
   });
 
   it('倒し量は 1 で頭打ちになる', () => {
@@ -295,14 +317,15 @@ describe('VehicleDriveController.driveVehicle: タッチ直接操舵', () => {
     expect(straight.angle).toBe(0);
     const turning = drive({}, driveInput(0, 1, DIRECT | InputAction.TOUCH_REVERSE)).v;
     const gas = Math.cos(Math.PI / 4) * SEDAN_GEAR1_DV;
-    expect(turning.vx).toBeCloseTo(-gas, 10);
+    expect(speedOf(turning)).toBeCloseTo(gas, 10);
+    expect(turning.vx).toBeLessThan(0);
     expect(turning.angle).toBeCloseTo(-turnOf(0.45, 1, gas), 10);
   });
 
   it('後退中（前進速度 -0.5m/s 未満）は操舵の向きを反転する', () => {
     const gas = Math.cos(Math.PI / 4) * SEDAN_GEAR1_DV;
     const back = drive({ vx: -3 }, driveInput(0, 1, DIRECT)).v;
-    expect(back.vx).toBeCloseTo(-3 + gas, 10);
+    expect(speedOf(back)).toBeCloseTo(3 - gas, 10);
     expect(back.angle).toBeCloseTo(turnOf(-0.45, 1, 3 - gas, -1), 10);
     const edge = drive({ vx: -0.5 }, driveInput(0, 1, DIRECT)).v;
     expect(edge.angle).toBeCloseTo(turnOf(0.45, 1, gas - 0.5), 10);
@@ -323,7 +346,7 @@ describe('VehicleDriveController.driveVehicle: 特殊アクション', () => {
     expect(special.turretAngle).toBeCloseTo(2.5 * DT, 10);
     expect(special.honking).toBe(false);
     const normal = drive({ category: 'firetruck', vx: 12 }, driveInput(1)).v;
-    expect(normal.angle).toBeCloseTo(turnOf(0.45, 1, 12, 1, VEHICLES.firetruck.turnRate), 10);
+    expect(normal.angle).toBeCloseTo(turnOf(0.45, 1, 12, 1, 'firetruck'), 10);
     expect(normal.turretAngle).toBe(0);
   });
 

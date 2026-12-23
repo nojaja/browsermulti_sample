@@ -1,6 +1,6 @@
 import { VEHICLES } from './constants';
 import type { TireCoatCode, VehicleCategory, VehicleClassKey, VehicleSpec } from './GameTypes';
-import type { AiControlMode, NpcDriverAI } from './npc/NpcTypes';
+import type { NpcDriverAI } from './npc/NpcTypes';
 import { WorldActor } from './WorldActor';
 
 export type { VehicleClassKey };
@@ -77,7 +77,6 @@ export abstract class VehicleActor extends WorldActor {
   vehicleWeaponAmmo = 0;
   vehicleFireCooldown = 0;
   isNpc?: boolean;
-  aiControlMode?: AiControlMode;
   honking?: boolean;
   /** ゲストが受け取った乗車中のフラグ（ヘッドライトの点灯に使う。visual_update_daytime_tokyo_spec §10.4） */
   lightsOccupied?: boolean;
@@ -88,6 +87,12 @@ export abstract class VehicleActor extends WorldActor {
   collisionRecoilTimer?: number;
   /** 車両の見た目バリアント番号（taxi の 3 色など。0 始まり） */
   variantIndex = 0;
+  /** 牽引中のセミトレーラ車両ID（トラクタヘッド側のみ使用） */
+  attachedTrailerId: string | null = null;
+  /** 自身を牽引しているトラクタヘッド車両ID（セミトレーラ側のみ使用） */
+  towingTractorId: string | null = null;
+  /** 特殊キーによるセミトレーラ切り離し入力中フラグ */
+  detachTrailerHeld = false;
   aiDriver?: NpcDriverAI;
 
   /**
@@ -208,13 +213,15 @@ export abstract class VehicleActor extends WorldActor {
     this.vehicleWeaponAmmo = 0;
     this.vehicleFireCooldown = 0;
     this.isNpc = undefined;
-    this.aiControlMode = undefined;
     this.honking = false;
     this.antennaAngle = undefined;
     this.jammedAccelerator = undefined;
     this.hansyaId = undefined;
     this.isRoadblock = undefined;
     this.collisionRecoilTimer = undefined;
+    this.attachedTrailerId = null;
+    this.towingTractorId = null;
+    this.detachTrailerHeld = false;
     this.aiDriver = undefined;
     this.onReset();
   }
@@ -323,6 +330,22 @@ export abstract class VehicleActor extends WorldActor {
    */
   hasWaterCannon(): boolean {
     return this.spec.specialAction === 'water_cannon';
+  }
+
+  /**
+   * セミトレーラ（被牽引車両）かどうかを返す。
+   * @returns セミトレーラの場合は true
+   */
+  isTrailer(): boolean {
+    return Boolean(this.spec.isTrailer);
+  }
+
+  /**
+   * トレーラ連結用カプラを持つ牽引車かどうかを返す。
+   * @returns 牽引車の場合は true
+   */
+  hasTrailerCoupler(): boolean {
+    return Boolean(this.spec.trailer);
   }
 }
 

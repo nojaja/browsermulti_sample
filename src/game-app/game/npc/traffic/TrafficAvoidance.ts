@@ -1,5 +1,6 @@
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
+import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import type { VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { findVehicleLowerBoundX } from '../LaneDriving';
 import { angleDiff, chooseNextDirectionAngle, getSameDirectionLaneInfo } from '../RoadNavigation';
@@ -7,6 +8,8 @@ import { applyBrakingStop, isStaticRoadBlockedAt, steerTowards, type TrafficFram
 
 /** 合流先車線の安全確認でサンプリングする前方距離 [m] */
 const MERGE_CHECK_DISTANCES: readonly number[] = [0, 2.5, 5.5];
+/** 前後を塞がれた車両が切り返しで向きを変えるときの微速 [m/s] */
+const BLOCKED_CREEP_SPEED = 2;
 /** 経路障害物判定で maxDist の前に走査する固定距離 [m] */
 const PATH_SCAN_FIXED_STEPS: readonly number[] = [2.4, 4.0];
 
@@ -400,7 +403,8 @@ export class TrafficAvoidance {
     const backBlocked = this.isPathBlocked(v, v.angle + Math.PI, 2.5, excludeVehicleId).blocked;
     const revSpeed = backBlocked ? 0 : Math.min(maxSpd * 0.55, 7.5);
     const turnRate = VEHICLES[v.category].turnRate * 1.4;
-    v.angle += dir * turnRate * dt;
+    // 前後とも塞がれて動けないときも、切り返しの微速ぶんは向きを変えて抜け出せるようにする
+    steerNpcByFrontWheel(v, dir * turnRate * dt, Math.max(revSpeed, BLOCKED_CREEP_SPEED), dt);
     v.braking = false;
     v.throttleActive = false;
     v.vx = -Math.cos(v.angle) * revSpeed;

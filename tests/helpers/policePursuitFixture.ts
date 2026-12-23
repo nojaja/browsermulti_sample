@@ -28,7 +28,6 @@ export function trackingDriver(overrides: Partial<NpcDriverAI> = {}): NpcDriverA
     stayInCar: true,
     useCarWeapon: false,
     isAggressivePersonality: false,
-    isDummyTraffic: false,
     stateTimer: 0,
     stopLineCooldown: 0,
     lastTileKey: '',

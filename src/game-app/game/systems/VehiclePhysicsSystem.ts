@@ -4,6 +4,7 @@ import type { PlayerInputState } from '../../input/InputManager';
 import { ACTOR_COLLISION_RADIUS } from '../config/actorConfig';
 import { type ExplosionClass, VEHICLES } from '../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import { detachTrailerPair, stepAttachedTrailer } from './vehicle/TrailerArticulation';
 import { TrainRailController } from './vehicle/TrainRailController';
 import { VehicleBuildingCollider } from './vehicle/VehicleBuildingCollision';
 import { VehicleDriveController } from './vehicle/VehicleDriveAndWeapons';
@@ -440,9 +441,35 @@ export class VehiclePhysicsSystem {
     const vehGroundZ = this.updateVehicleTimersAndExplosion(v, dt);
     if (vehGroundZ === null) return;
 
+    // 牽引中のセミトレーラは自力移動させず、トラクタヘッドの追従処理に委ねる
+    if (v.towingTractorId) {
+      this.pairAndExplosionResolver.resolveVehiclePlayerRamming(v);
+      this.updateVehicleBurnLifecycle(v, dt);
+      return;
+    }
+
     this.updateVehicleMotionAndTireCoat(v, vehGroundZ, dt);
+    this.updateAttachedTrailer(v, dt);
     this.pairAndExplosionResolver.resolveVehiclePlayerRamming(v);
     this.updateVehicleBurnLifecycle(v, dt);
+  }
+
+  /**
+   * 牽引中のセミトレーラをトラクタのカプラ位置へ追従させる。
+   * 連結相手が消失・爆発済みの場合は安全に連結を解除する。
+   * @param tractor トラクタヘッド車両
+   * @param dt 経過時間（秒）
+   */
+  private updateAttachedTrailer(tractor: VehicleActor, dt: number): void {
+    const trailerId = tractor.attachedTrailerId;
+    if (!trailerId) return;
+    const trailer = this.world.vehicles.get(trailerId);
+    if (!trailer || trailer.exploded || tractor.exploded) {
+      detachTrailerPair(tractor, trailer);
+      return;
+    }
+    stepAttachedTrailer(tractor, trailer, dt, (x, y, z) => this.world.getGroundElevationAt(x, y, z));
+    this.resolveVehicleBuildingCollisions(trailer);
   }
 
   /**

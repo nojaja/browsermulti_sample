@@ -1458,6 +1458,7 @@ export class GameApp {
       {
         storage: this.storage,
         showMobileBaseZoom: this.mobileBaseZoomEnabled,
+        showNightTuning: this.hiddenMode,
         /**
          * オーバーレイを生成する。
          * @param html 表示HTML

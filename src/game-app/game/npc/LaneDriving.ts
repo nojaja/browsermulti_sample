@@ -8,6 +8,7 @@ import {
 } from '../../../domain/road/laneNetwork';
 import type { TrafficLightZone } from '../../../map/MapData';
 import { VEHICLES } from '../constants';
+import { aimFromRearAxle, REAR_AXLE_RATIO } from '../systems/vehicle/FrontWheelSteering';
 import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
 
@@ -212,8 +213,10 @@ export class LaneDriver {
     this.trackBlocked(v, speed, ahead, dt);
     const cur = Math.hypot(v.vx, v.vy);
     const next = speed < cur ? speed : Math.min(speed, cur + ACCEL * dt);
-    const target = this.pointAhead(v, net, path, s + Math.max(LOOKAHEAD_MIN, LOOKAHEAD_PER_SPEED * next));
-    this.steer(v, Math.atan2(target.y - v.y, target.x - v.x), next, dt);
+    // 先読み距離は、車線をなぞる後輪軸から測る（車体中心から測ると長い車ほど内側へ切れ込む）
+    const rearS = s - VEHICLES[v.category].lengthMeters * REAR_AXLE_RATIO;
+    const target = this.pointAhead(v, net, path, rearS + Math.max(LOOKAHEAD_MIN, LOOKAHEAD_PER_SPEED * next));
+    this.steer(v, aimFromRearAxle(v, target.x, target.y), next, dt);
     if (next < 0.05) {
       v.vx = 0;
       v.vy = 0;

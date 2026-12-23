@@ -256,7 +256,6 @@ export function makeAiDriver(overrides: Partial<NpcDriverAI> = {}): NpcDriverAI 
     stayInCar: false,
     useCarWeapon: false,
     isAggressivePersonality: false,
-    isDummyTraffic: true,
     targetEntityId: null,
     stateTimer: 0,
     stopLineCooldown: 0,
@@ -410,7 +409,29 @@ export interface SpawnerHarness {
 }
 
 /**
- * 全面東行き道路の地図とスポーナーを作る（スポーンした車両は world に追加される）。
+ * どの点でも、その点を通る車線が見つかる車線ネットワークのスタブを作る。
+ * @param heading 車線の向き [rad]
+ * @returns 車線ネットワーク
+ */
+export function createEverywhereLaneNetwork(heading = 0): { nearestLane: ReturnType<typeof vi.fn> } {
+  const [dx, dy] = [Math.cos(heading), Math.sin(heading)];
+  return {
+    nearestLane: vi.fn((x: number, y: number) => ({
+      path: {
+        points: [
+          [x - dx, y - dy],
+          [x + dx, y + dy],
+        ],
+        cum: [0, 2],
+        length: 2,
+      },
+      s: 1,
+    })),
+  };
+}
+
+/**
+ * 全面東行き道路（どこでも東行きの車線がある）の地図とスポーナーを作る（スポーンした車両は world に追加される）。
  * @param prepare スポーナー生成前に world を整える処理（入口の配置など）
  * @returns ハーネス
  */
@@ -418,6 +439,7 @@ export function createSpawnerHarness(prepare?: (world: TrafficStubWorld) => void
   const world = new TrafficStubWorld(SPAWNER_MAP_SIZE, SPAWNER_MAP_SIZE);
   world.map.tiles.fill(TileType.ROAD);
   world.map.roadArrows.fill(ROAD_ARROW_RIGHT);
+  world.laneNetwork = createEverywhereLaneNetwork();
   prepare?.(world);
   const manager = createStubNpcManager();
   let n = 0;

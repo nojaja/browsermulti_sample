@@ -3,6 +3,7 @@ import { ROAD_ARROW_DOWN, ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, ROAD_ARROW_UP, Tile
 import { POLICE_DESPAWN_DISTANCE } from '../config/npcConfig';
 import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory, WANTED_LEVELS, type WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
+import { steerNpcByFrontWheel } from '../systems/vehicle/FrontWheelSteering';
 import type {
   INpcVehicleManager as NpcVehicleManager,
   PlayerEntity,
@@ -941,13 +942,14 @@ export class PoliceDispatchSystem {
   ): void {
     if (step.reverseTurn) {
       const steerSign = diff >= 0 ? -1 : 1;
-      v.angle += steerSign * 3.5 * dt;
+      const reverseSpeed = Math.min(policeMaxSpd, 10);
+      steerNpcByFrontWheel(v, steerSign * 3.5 * dt, reverseSpeed, dt);
       v.braking = false;
       v.handbraking = false;
       v.skidding = false;
       v.throttleActive = false;
-      v.vx = -Math.cos(v.angle) * Math.min(policeMaxSpd, 10);
-      v.vy = -Math.sin(v.angle) * Math.min(policeMaxSpd, 10);
+      v.vx = -Math.cos(v.angle) * reverseSpeed;
+      v.vy = -Math.sin(v.angle) * reverseSpeed;
       return;
     }
 
@@ -960,9 +962,10 @@ export class PoliceDispatchSystem {
     const steerBoost = step.steerBoost ?? 1;
     turnLimit *= steerBoost;
     steerGain *= steerBoost;
-    v.angle += Math.max(-turnLimit * dt, Math.min(turnLimit * dt, diff * steerGain));
-
     const currentSpeed = Math.hypot(v.vx, v.vy);
+    const yaw = Math.max(-turnLimit * dt, Math.min(turnLimit * dt, diff * steerGain));
+    steerNpcByFrontWheel(v, yaw, step.braking ? currentSpeed : policeMaxSpd, dt);
+
     const sharpTurnSkid = Math.abs(diff) > 0.45 && (currentSpeed > 8.0 || (policeMaxSpd > 10.0 && currentSpeed > 3.0));
     v.skidding = step.skidding || sharpTurnSkid;
     v.braking = step.braking;
@@ -1037,7 +1040,7 @@ export class PoliceDispatchSystem {
     ) {
       return;
     }
-    v.angle += Math.max(-3.4 * dt, Math.min(3.4 * dt, diff * 3.5));
+    steerNpcByFrontWheel(v, Math.max(-3.4 * dt, Math.min(3.4 * dt, diff * 3.5)), rushSpeed, dt);
     v.vx = Math.cos(v.angle) * rushSpeed;
     v.vy = Math.sin(v.angle) * rushSpeed;
     v.skidding = Math.abs(diff) > 0.45 && rushSpeed > 8.0;
@@ -1078,7 +1081,7 @@ export class PoliceDispatchSystem {
     if (this.manager.trafficManager.tryObstacleAvoidance(v, dt, patrolSpeed, targetVehicleId, false)) {
       return;
     }
-    v.angle += Math.max(-2.6 * dt, Math.min(2.6 * dt, diff * 3.0));
+    steerNpcByFrontWheel(v, Math.max(-2.6 * dt, Math.min(2.6 * dt, diff * 3.0)), patrolSpeed, dt);
     v.vx = Math.cos(v.angle) * patrolSpeed;
     v.vy = Math.sin(v.angle) * patrolSpeed;
     v.skidding = false;
@@ -1125,8 +1128,8 @@ export class PoliceDispatchSystem {
     const toLaneAngle = Math.atan2(lane.y - v.y, lane.x - v.x);
     const targetHeading = Math.hypot(lane.x - v.x, lane.y - v.y) > 2.5 ? toLaneAngle : lane.angle;
     const diff = angleDiff(targetHeading, v.angle);
-    v.angle += Math.max(-3.6 * dt, Math.min(3.6 * dt, diff * 3.5));
     const spd = this.manager.getEffectiveMaxSpeed(v) * 0.8;
+    steerNpcByFrontWheel(v, Math.max(-3.6 * dt, Math.min(3.6 * dt, diff * 3.5)), spd, dt);
     v.vx = Math.cos(v.angle) * spd;
     v.vy = Math.sin(v.angle) * spd;
     v.skidding = Math.abs(diff) > 0.45 && spd > 8.0;
