@@ -183,10 +183,13 @@ export class EmergencyServiceManager {
     const map = this.world.map;
     for (let s = 1; s < lane.length - 1; s += EMERGENCY_LANE_SAMPLE_STEP) {
       const p = lanePointAt(lane, s);
+      const err = Math.abs(Math.hypot(p.x - targetX, p.y - targetY) - spawnDist);
+      // 視界外の候補が見つかっていれば必ずそれを使うので、それより悪い点は可視判定まで進めない
+      if (outside && err >= outside.err) continue;
       if (map.tiles[tileIndexAtWorld(map, p.x, p.y)] !== TileType.ROAD) continue;
       // 現場へ向かう向きの車線だけを候補にする
       if (Math.cos(p.heading - Math.atan2(targetY - p.y, targetX - p.x)) <= 0) continue;
-      const candidate = { x: p.x, y: p.y, err: Math.abs(Math.hypot(p.x - targetX, p.y - targetY) - spawnDist) };
+      const candidate = { x: p.x, y: p.y, err };
       any = this.pickCloserSpawnCandidate(any, candidate);
       if (this.world.isOutsideAllPlayersVisibility(p.x, p.y)) {
         outside = this.pickCloserSpawnCandidate(outside, candidate);

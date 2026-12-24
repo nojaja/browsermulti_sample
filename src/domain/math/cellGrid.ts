@@ -6,12 +6,13 @@ import type { Bounds } from './bounds';
 
 /**
  * マスの座標を 1 つの整数キーにする（文字列を作らない。±32768 マスまで）
+ * 原点付近（行 ±16383 まで）は 31bit の小整数に収まり、Map の検索で数値オブジェクトを作らない。
  * @param gx マスの列
  * @param gy マスの行
  * @returns キー
  */
 export function packCellKey(gx: number, gy: number): number {
-  return (gy + 32768) * 65536 + (gx + 32768);
+  return gy * 65536 + gx;
 }
 
 /**

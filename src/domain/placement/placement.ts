@@ -2,7 +2,7 @@ import { selectBlueprintRendezvous } from '../math/prng';
 import { pointInPolygon, segmentProjectionT } from '../math/scalar';
 import { evaluateEdgeCenterline } from '../road/centerline';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
-import { getCachedRoadLayout } from '../road/roadLayout';
+import { getCachedRoadLayout, type RoadLayout } from '../road/roadLayout';
 import {
   type BlueprintSlot,
   CHUNK_METERS,
@@ -62,6 +62,58 @@ function getCenterlineBounds(pts: Polyline): Float64Array {
   return b;
 }
 
+/** エッジ 1 本あたりの外接矩形の数値の数（minX, minY, maxX, maxY） */
+const EDGE_BOUNDS_STRIDE = 4;
+
+/** 占有判定の絞り込みに使う、レイアウトごとの作業データ */
+interface EdgeScan {
+  edges: MapEdge[];
+  /** エッジごとの [minX, minY, maxX, maxY] */
+  bounds: Float64Array;
+  /** 直前の問い合わせで最寄りだったエッジの番号（次の問い合わせの距離の上限を決めるためだけに使い、結果には影響しない） */
+  lastNearest: number;
+}
+
+const edgeScans = new WeakMap<RoadLayout, EdgeScan>();
+
+/** 直前の最寄りエッジから決めた上限に足す余裕 [m]（同じ距離のエッジを丸め誤差で落とさないため） */
+const SEED_LIMIT_SLACK = 1e-6;
+
+/**
+ * エッジごとの中心線の外接矩形を、エッジの並び順に詰めた作業データを返す（レイアウトごとに 1 度だけ作る）。
+ * 占有判定は全ブロック × 全エッジで呼ばれるため、ノードやレイアウトの Map を引く前に遠いエッジを除くために使う。
+ * レイアウトに中心線の無いエッジは無限に広い矩形にし、ここでは除外しない。
+ * @param edges エッジ配列
+ * @param layout 道路レイアウト
+ * @returns 絞り込み用の作業データ
+ */
+function getEdgeScan(edges: MapEdge[], layout: RoadLayout): EdgeScan {
+  const cached = edgeScans.get(layout);
+  if (cached && cached.edges === edges && cached.bounds.length === edges.length * EDGE_BOUNDS_STRIDE) return cached;
+  const everywhere = [-Infinity, -Infinity, Infinity, Infinity];
+  const bounds = new Float64Array(edges.length * EDGE_BOUNDS_STRIDE);
+  edges.forEach((edge, i) => {
+    const line = layout.edges.get(edge.id)?.centerline;
+    bounds.set(line ? getCenterlineBounds(line) : everywhere, i * EDGE_BOUNDS_STRIDE);
+  });
+  const scan: EdgeScan = { edges, bounds, lastNearest: 0 };
+  edgeScans.set(layout, scan);
+  return scan;
+}
+
+/**
+ * 点が、詰めた配列の o 番目からの外接矩形を limit だけ広げた範囲の外にあるか
+ * @param b 外接矩形の配列
+ * @param o 先頭オフセット
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @param limit 広げる距離 (m)
+ * @returns 範囲の外なら true
+ */
+function isOutsideBounds(b: Float64Array, o: number, wx: number, wy: number, limit: number): boolean {
+  return wx < b[o] - limit || wy < b[o + 1] - limit || wx > b[o + 2] + limit || wy > b[o + 3] + limit;
+}
+
 /**
  * 処理名: 地下化したカスタム高エッジの判定
  *
@@ -102,8 +154,7 @@ function closestPointOnPolyline(
   wy: number,
   limit: number,
 ): ({ dist: number } & RoadNormal) | null {
-  const bounds = getCenterlineBounds(pts);
-  if (wx < bounds[0] - limit || wy < bounds[1] - limit || wx > bounds[2] + limit || wy > bounds[3] + limit) return null;
+  if (isOutsideBounds(getCenterlineBounds(pts), 0, wx, wy, limit)) return null;
   let best = null;
   for (let i = 0; i < pts.length - 1; i++) {
     const hit = closestPointOnSegment(wx, wy, pts[i], pts[i + 1], limit);
@@ -143,6 +194,63 @@ function isLineEdgeOutsideBound(
 }
 
 /**
+ * エッジ 1 本の中心線への最近接点を、占有判定の対象になる場合だけ求める
+ * @param project 対象マップ
+ * @param nodeMap ノード ID からノードへの対応
+ * @param layout 道路レイアウト
+ * @param edge 対象エッジ
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @param limit 距離の上限
+ * @returns 上限未満の最短距離と法線。端点の無いエッジ・地下のエッジ・上限以上なら null
+ */
+function closestPointOnEdge(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  layout: RoadLayout,
+  edge: MapEdge,
+  wx: number,
+  wy: number,
+  limit: number,
+): ({ dist: number } & RoadNormal) | null {
+  const nA = nodeMap.get(edge.from);
+  const nB = nodeMap.get(edge.to);
+  if (
+    !nA ||
+    !nB ||
+    isUndergroundCustomEdge(project, edge, wx, wy) ||
+    isLineEdgeOutsideBound(edge, nA, nB, wx, wy, limit + 25)
+  )
+    return null;
+  const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
+  return closestPointOnPolyline(pts, wx, wy, limit);
+}
+
+/**
+ * 最寄り道路を探す距離の最初の上限。
+ * 近い地点が続けて問い合わされるので、直前の最寄りエッジまでの距離を使って遠いエッジを除く。
+ * @param project 対象マップ
+ * @param nodeMap ノード ID からノードへの対応
+ * @param layout 道路レイアウト
+ * @param scan 絞り込み用の作業データ
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @returns 距離の上限（直前のエッジが判定の対象外なら無限大）
+ */
+function seedNearestLimit(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  layout: RoadLayout,
+  scan: EdgeScan,
+  wx: number,
+  wy: number,
+): number {
+  const edge = scan.edges.at(scan.lastNearest);
+  const hit = edge ? closestPointOnEdge(project, nodeMap, layout, edge, wx, wy, Infinity) : null;
+  return hit ? hit.dist + SEED_LIMIT_SLACK : Infinity;
+}
+
+/**
  * 指定ワールド座標 (wx, wy) が道路グラフ占有領域と衝突するか判定する（スプライン曲線対応）
  * @param project 対象マップ
  * @param nodeMap ノード ID からノードへの対応
@@ -160,29 +268,25 @@ export function isWorldPointBlockedByGraph(
   let minRoadDist = Infinity;
   let minClearance = 0;
   let bestNormal: RoadNormal = { nx: 0, ny: 1 };
+  const { edges } = project;
   // 見た目の道路と同じ中心線（角丸め・浅角度の L 字曲げ適用後）で占有を判定する
-  const layout = getCachedRoadLayout(project.nodes, project.edges);
+  const layout = getCachedRoadLayout(project.nodes, edges);
+  const scan = getEdgeScan(edges, layout);
+  let nearestLimit = seedNearestLimit(project, nodeMap, layout, scan, wx, wy);
 
-  for (const edge of project.edges) {
-    const nA = nodeMap.get(edge.from);
-    const nB = nodeMap.get(edge.to);
-    const clearance = ROAD_CLEARANCE_HALF_METERS[edge.roadProfile];
-    const limit = Math.max(clearance, minRoadDist);
-    if (
-      !nA ||
-      !nB ||
-      isUndergroundCustomEdge(project, edge, wx, wy) ||
-      isLineEdgeOutsideBound(edge, nA, nB, wx, wy, limit + 25)
-    )
-      continue;
-    const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
-    const hit = closestPointOnPolyline(pts, wx, wy, limit);
+  for (let i = 0; i < edges.length; i++) {
+    const clearance = ROAD_CLEARANCE_HALF_METERS[edges[i].roadProfile];
+    const limit = Math.max(clearance, nearestLimit);
+    if (isOutsideBounds(scan.bounds, i * EDGE_BOUNDS_STRIDE, wx, wy, limit)) continue;
+    const hit = closestPointOnEdge(project, nodeMap, layout, edges[i], wx, wy, limit);
     if (!hit) continue;
     if (hit.dist < clearance) blocked = true;
     if (hit.dist < minRoadDist) {
       minRoadDist = hit.dist;
+      nearestLimit = Math.min(nearestLimit, hit.dist);
       minClearance = clearance;
       bestNormal = { nx: hit.nx, ny: hit.ny };
+      scan.lastNearest = i;
     }
   }
   return { blocked, minRoadDist, minClearance, bestNormal };

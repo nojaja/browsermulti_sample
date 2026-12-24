@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { chainShaderInjection } from './ShaderChain';
+import { meshHitsRay } from './TriangleBlockRaycast';
 
 /**
  * See-Through（建物・高架の裏に隠れた自機の視認性確保）
@@ -279,17 +280,13 @@ const occlusionHitsBuf: THREE.Intersection[] = [];
 /**
  * 可視かつ遮蔽対象（noOcclusion でない）のメッシュのみに対してレイ交差を判定し、1件でも当たれば即 true を返す。
  * Three.js の intersectObject(..., true) は非表示オブジェクトや草等の InstancedMesh 全インスタンスを走査して重いため、
- * 再帰的に visible と userData.noOcclusion を枝刈りする。
+ * 再帰的に visible と userData.noOcclusion を枝刈りし、統合メッシュは三角形ブロックの外接箱でも枝刈りする。
  * @param node 走査対象ノード
  * @returns 遮蔽物にヒットすれば true
  */
 function hasRayOcclusionHit(node: THREE.Object3D): boolean {
   if (!node.visible || node.userData.noOcclusion) return false;
-  if ((node as THREE.Mesh).isMesh) {
-    occlusionHitsBuf.length = 0;
-    occlusionRay.intersectObject(node, false, occlusionHitsBuf);
-    if (occlusionHitsBuf.length > 0) return true;
-  }
+  if ((node as THREE.Mesh).isMesh && meshHitsRay(node as THREE.Mesh, occlusionRay, occlusionHitsBuf)) return true;
   const children = node.children;
   for (let i = 0; i < children.length; i++) {
     if (hasRayOcclusionHit(children[i])) return true;

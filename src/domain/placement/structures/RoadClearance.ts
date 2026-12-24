@@ -1,12 +1,43 @@
 /**
  * 道路の線分と、道路から建物までの離れ
  */
+import { type Bounds, pointsBounds } from '../../math/bounds';
 import { closestPointOnSegment } from '../../math/scalar';
 import { SIDEWALK_WIDTH_METERS, roadHalfWidth } from '../../road/profiles';
 import { getCachedRoadLayout } from '../../road/roadLayout';
 import type { MapNode, MapProject } from '../../schema/mapSchema';
 import { buildingRect, clipPolygonHalfPlane, roundAcutePolygonCorners } from './PolygonOps';
 import type { RoadSegmentRef } from './StructureTypes';
+
+/** 粗い絞り込みで、距離がちょうど境目の線分を丸め誤差で落とさないための余裕 [m] */
+const SEGMENT_REACH_SLACK = 1e-6;
+
+/**
+ * 矩形と道路線分の外接矩形が、少なくとも reach だけ離れているか（線分までの正確な距離を求める前の粗い絞り込み）
+ * @param b 矩形
+ * @param seg 道路線分
+ * @param reach 距離 [m]
+ * @returns 矩形内のどの点からも線分まで reach 以上あるなら true
+ */
+function isSegmentBeyond(b: Bounds, seg: RoadSegmentRef, reach: number): boolean {
+  const limit = reach + SEGMENT_REACH_SLACK;
+  return (
+    Math.min(seg.x0, seg.x1) - b.maxX > limit ||
+    b.minX - Math.max(seg.x0, seg.x1) > limit ||
+    Math.min(seg.y0, seg.y1) - b.maxY > limit ||
+    b.minY - Math.max(seg.y0, seg.y1) > limit
+  );
+}
+
+/**
+ * 1 点だけの矩形
+ * @param x X 座標
+ * @param y Y 座標
+ * @returns 矩形
+ */
+function pointBounds(x: number, y: number): Bounds {
+  return { minX: x, maxX: x, minY: y, maxY: y };
+}
 
 /**
  * 多角形のいずれかの頂点が道路クリアランス内へ侵入しているか判定する
@@ -38,9 +69,11 @@ export function clipPolygonByRoadClearances(
 ): { poly: Array<[number, number]>; clipped: boolean } | 'remove' {
   let cur: Array<[number, number]> = poly.map(([x, y]) => [x, y]);
   let clipped = false;
+  // 切り取りで多角形は縮むだけなので、元の外接矩形から遠い道路は最後まで無関係
+  const bounds = pointsBounds(poly);
   for (const seg of roadSegments) {
     const ch = seg.clearanceHalf;
-    if (ch === undefined || !hasRoadClearanceViolation(cur, seg, ch)) continue;
+    if (ch === undefined || isSegmentBeyond(bounds, seg, ch) || !hasRoadClearanceViolation(cur, seg, ch)) continue;
     // 元の建物中心を基準に、道路中心線から建物側を向く法線を決める
     const refCp = closestPointOnRoad(bx, by, seg);
     if (refCp.dist < 1e-4) return 'remove';
@@ -67,8 +100,10 @@ export function clipPolygonByRoadClearances(
 function applyRoadSetbackForSegment(box: { x: number; y: number; w: number; d: number }, seg: RoadSegmentRef): void {
   const clearanceHalf = seg.clearanceHalf;
   if (clearanceHalf === undefined) return;
+  const reach = clearanceHalf + Math.max(box.w, box.d) * 0.5;
+  if (isSegmentBeyond(pointBounds(box.x, box.y), seg, reach)) return;
   const cp = closestPointOnRoad(box.x, box.y, seg);
-  if (cp.dist <= 1e-4 || cp.dist >= clearanceHalf + Math.max(box.w, box.d) * 0.5) return;
+  if (cp.dist <= 1e-4 || cp.dist >= reach) return;
   const nx = (box.x - cp.x) / cp.dist;
   const ny = (box.y - cp.y) / cp.dist;
   const alongX = Math.abs(nx) >= Math.abs(ny);
@@ -131,7 +166,12 @@ export function isNearAnyRoad(
  * @returns 最短距離 (m)
  */
 export function minDistToRoadSegments(px: number, py: number, roadSegments: ReadonlyArray<RoadSegmentRef>): number {
-  return Math.min(...roadSegments.map((seg) => closestPointOnRoad(px, py, seg).dist));
+  const point = pointBounds(px, py);
+  let best = Infinity;
+  for (const seg of roadSegments) {
+    if (!isSegmentBeyond(point, seg, best)) best = Math.min(best, closestPointOnRoad(px, py, seg).dist);
+  }
+  return best;
 }
 
 /**
@@ -161,7 +201,9 @@ function findNearestDiagonalRoadNormal(
 ): { nx: number; ny: number } | null {
   let bestDist = maxReach;
   let best: { nx: number; ny: number } | null = null;
+  const center = pointBounds(bx, by);
   for (const seg of roadSegments) {
+    if (isSegmentBeyond(center, seg, bestDist)) continue;
     const len = Math.hypot(seg.x1 - seg.x0, seg.y1 - seg.y0);
     if (len < 1) continue;
     const ux = (seg.x1 - seg.x0) / len;

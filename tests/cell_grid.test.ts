@@ -3,10 +3,15 @@ import { cellSpan, evenPositions, insertIntoCells, packCellKey, pushToCell } fro
 
 describe('平面を区切るマス', () => {
   it('列と行の組ごとに違うキーになる（負の番号も含む）', () => {
-    expect(packCellKey(0, 0)).toBe(32768 * 65536 + 32768);
-    expect(packCellKey(3, -2)).toBe(32766 * 65536 + 32771);
-    const keys = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => packCellKey(x, y)));
-    expect(new Set(keys).size).toBe(9);
+    expect(packCellKey(3, -2)).toBe(-2 * 65536 + 3);
+    const range = [-32768, -1, 0, 1, 32767];
+    const keys = range.flatMap((x) => range.map((y) => packCellKey(x, y)));
+    expect(new Set(keys).size).toBe(25);
+  });
+
+  it('行 ±16383 までのキーは 31bit の小整数に収まる', () => {
+    const keys = [-16383, 0, 16383].flatMap((y) => [-32768, 0, 32767].map((x) => packCellKey(x, y)));
+    expect(keys.filter((key) => Math.abs(key) >= 2 ** 30)).toEqual([]);
   });
 
   it('2 つの座標がまたがるマスを、両端を含めて小さい順に返す', () => {
