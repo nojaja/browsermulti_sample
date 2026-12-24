@@ -195,8 +195,9 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
     const p = world.addPlayer('p1', 'Tester', false);
     p.x = 150;
     p.y = 150;
-    for (let i = 0; i < 60 * 40; i++) {
-      world.step(1 / 60);
+    // 補充は 0.6 秒周期なので、500 人分の更新を抑えるため 1/20 秒刻みで 40 秒進める（1/60 秒刻みは全体実行の負荷で時間切れになる）
+    for (let i = 0; i < 20 * 40; i++) {
+      world.step(1 / 20);
     }
 
     const aliveCivilians = world.npcManager.pedestrians.filter((ped) => ped.alive && ped.role === 'civilian');

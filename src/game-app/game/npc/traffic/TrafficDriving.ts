@@ -8,12 +8,12 @@ import {
   PARAMEDIC_REVIVE_INTERVAL_SEC,
 } from '../../config/npcConfig';
 import { type WeaponId } from '../../constants';
+import { nearestPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import { beginEnter, beginExit } from '../../systems/vehicle/VehicleBoarding';
 import { TransitVehicle } from '../../VehicleActor';
 import type {
   INpcVehicleManager as NpcVehicleManager,
-  PlayerEntity,
   VehicleActor,
   IWorldState as WorldState,
 } from '../../WorldTypes';
@@ -312,23 +312,12 @@ export class TrafficDriving {
   private updateLeavingSceneVehicle(v: VehicleActor, dt: number): void {
     v.sirenActive = false;
     v.braking = false;
-    let nearestPlayer: PlayerEntity | null = null;
-    let minDistSq = Number.POSITIVE_INFINITY;
-    for (const p of this.world.players.values()) {
-      if (!p.alive) continue;
-      const dx = p.x - v.x;
-      const dy = p.y - v.y;
-      const dSq = dx * dx + dy * dy;
-      if (dSq < minDistSq) {
-        minDistSq = dSq;
-        nearestPlayer = p;
-      }
-    }
+    const nearestPlayer = nearestPopulationAnchor(this.world, v.x, v.y);
     if (!nearestPlayer) {
       this.world.vehicles.delete(v.id);
       return;
     }
-    if (this.shouldDespawnLeavingVehicle(v, Math.sqrt(minDistSq), dt)) {
+    if (this.shouldDespawnLeavingVehicle(v, Math.hypot(nearestPlayer.x - v.x, nearestPlayer.y - v.y), dt)) {
       this.leavingSceneTimers.delete(v);
       this.world.vehicles.delete(v.id);
       return;
@@ -339,10 +328,10 @@ export class TrafficDriving {
   /**
    * 撤収中の緊急車両を前方回避・車線優先で離脱走行させる
    * @param v - 緊急車両
-   * @param nearestPlayer - 最寄りの生存プレイヤー
+   * @param nearestPlayer - 最寄りの生存プレイヤー（または観測点）
    * @param dt - 経過時間（秒）
    */
-  private steerLeavingSceneVehicle(v: VehicleActor, nearestPlayer: PlayerEntity, dt: number): void {
+  private steerLeavingSceneVehicle(v: VehicleActor, nearestPlayer: WorldObserver, dt: number): void {
     if (v.category === 'ambulance' && this.avoidance.hasActorAhead(v)) {
       applyBrakingStop(v, dt);
       return;

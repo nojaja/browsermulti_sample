@@ -1,3 +1,4 @@
+import { CoherentXSorter } from '../../../domain/math/coherentSort';
 import type { MapZone } from '../../../map/MapData';
 import type { VehicleCategory } from '../constants';
 import { TransitVehicle } from '../VehicleActor';
@@ -91,6 +92,9 @@ export class NpcTrafficManager {
     this.driving.updateSpecialVehicleFeatures(dt);
   }
 
+  /** 前ティックの並びを使って歩行者を X 座標順に並べる */
+  private readonly pedSorter = new CoherentXSorter<NpcVehicleManager['pedestrians'][number]>((ped) => ped.x);
+
   /**
    * 車両・サイレン車・歩行者のX座標ソート済みフレームキャッシュを構築する
    */
@@ -113,7 +117,7 @@ export class NpcTrafficManager {
         sortedPedsBuf.push(ped);
       }
     }
-    sortedPedsBuf.sort((a, b) => a.x - b.x);
+    this.pedSorter.sort(sortedPedsBuf);
   }
 
   /**

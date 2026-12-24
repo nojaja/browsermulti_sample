@@ -13,7 +13,7 @@ const STOP = { poleX: 10, poleY: 20, poleZ: 3, poleAngle: 0.6 } as BusStopPlacem
 const SIGN = {
   cx: 0,
   cy: 0,
-  kind: 'led_vision',
+  kind: 'facade_banner',
   x: 10,
   y: 20,
   zBottom: 3,
@@ -292,9 +292,9 @@ describe('建物の看板の形', () => {
   });
 
   it.each([
-    // 絵は上半分に大型ビジョン 2×2、下半分に縦長 8 列。UV は下が 0
-    ['led_vision', 0, [0, 0.75, 0.5, 1]],
-    ['led_vision', 1, [0.5, 0.75, 1, 1]],
+    // 絵は上半分に帯看板 2×2、下半分に縦長 8 列。UV は下が 0
+    ['facade_banner', 0, [0, 0.75, 0.5, 1]],
+    ['facade_banner', 1, [0.5, 0.75, 1, 1]],
     ['facade_banner', 2, [0, 0.5, 0.5, 0.75]],
     ['facade_banner', 7, [0.5, 0.5, 1, 0.75]],
     ['vertical_sign', 5, [0.625, 0, 0.75, 0.5]],

@@ -2,6 +2,7 @@
  * カメラからの距離によるチャンク・草・細部の表示切り替え
  */
 import * as THREE from 'three';
+import { updateGiantVisions } from '../GiantVisionMesh';
 import { updateV3AviationLights } from '../RooftopLayer';
 import type { GrassSubCellEntry, V3ChunkRenderEntry } from './SceneTypes';
 
@@ -85,6 +86,7 @@ export function updateV3SceneCulling(worldGroup: THREE.Group, camX: number, camY
   const windUniform = worldGroup.userData.gpuWindUniform as { value: number } | undefined;
   if (windUniform) windUniform.value = elapsedSec;
   updateV3AviationLights(worldGroup, elapsedSec);
+  updateGiantVisions(elapsedSec);
   const borderTex = worldGroup.userData.worldBorderTexture as THREE.Texture | undefined;
   if (borderTex) {
     borderTex.offset.x = (elapsedSec * 0.15) % 1;

@@ -1,5 +1,5 @@
 /**
- * 渋谷・繁華街向けの壁面大型 LED ビジョン・縦長袖看板の決定論的配置ロジック
+ * 渋谷・繁華街向けの壁面巨大ビジョン・縦長袖看板の決定論的配置ロジック
  *
  * 通りに面した商業・オフィスビルの外壁に、昼夜両対応の大型サイネージと縦長袖看板を配置する。
  * DOM / Three.js / Node.js API に依存せず、Math.random() を使わない決定論的生成を行う。
@@ -14,7 +14,7 @@ export type BuildingSignageKind = 'led_vision' | 'vertical_sign' | 'facade_banne
 
 /** 壁面サイネージ 1 件の配置記述子 */
 export interface BuildingSignagePlacement {
-  /** 種別（大型 LED ビジョン / 縦長袖看板 / 横長ファサード帯看板） */
+  /** 種別（巨大ビジョン / 縦長袖看板 / 横長ファサード帯看板） */
   kind: BuildingSignageKind;
   /** 看板面の中心 X [m] */
   x: number;
@@ -32,7 +32,7 @@ export interface BuildingSignagePlacement {
   projecting?: boolean;
   /** 外向きの法線角度 [rad] */
   angleRad: number;
-  /** アトラス内のデザインバリエーション */
+  /** アトラス内のデザインバリエーション（巨大ビジョンでは映像の系統） */
   variant: number;
   /** ベースカラー（sRGB 16進） */
   colorHex: number;
@@ -95,7 +95,7 @@ function buildingTopZ(b: ProceduralBuildingDescriptor): number {
 }
 
 /**
- * 壁 1 枚に対して大型 LED ビジョンを 1 件生成する（条件を満たさない場合は null）
+ * 壁 1 枚に対して巨大ビジョンを 1 件生成する（条件を満たさない場合は null）
  * @param b 建物記述子
  * @param wall 壁
  * @param topZ 建物の天端標高 [m]
@@ -326,6 +326,23 @@ function placeFacadeBanners(
   }
 }
 
+/** 看板が巨大ビジョンに重なっているとみなす、重なりの下限 [m]（端の袖看板が枠に触れる程度は許す） */
+const VISION_OVERLAP_TOLERANCE = 0.1;
+
+/**
+ * 同じ壁の看板が巨大ビジョンに重なるか判定する
+ * @param s 看板
+ * @param vision 巨大ビジョン
+ * @returns 重なるなら true
+ */
+function overlapsVision(s: BuildingSignagePlacement, vision: BuildingSignagePlacement): boolean {
+  const overlapZ = Math.min(s.zTop, vision.zTop) - Math.max(s.zBottom, vision.zBottom);
+  if (overlapZ <= VISION_OVERLAP_TOLERANCE) return false;
+  // 壁に沿った（法線と直交する）向きの中心間の距離
+  const along = Math.abs((s.y - vision.y) * Math.cos(vision.angleRad) - (s.x - vision.x) * Math.sin(vision.angleRad));
+  return (s.width + vision.width) / 2 - along > VISION_OVERLAP_TOLERANCE;
+}
+
 /**
  * 建物 1 棟の壁面サイネージを計画して出力配列へ追加する
  * @param b 建物記述子
@@ -347,14 +364,16 @@ function planBuildingSignageForOne(
     if (!wallFacesSidewalk(wall, surfaces)) continue;
     const wallSeed = bSeed + wi * 97;
     const led = tryPlaceLedVision(b, wall, topZ, wallSeed);
-    if (led) out.push(led);
-    placeFacadeBanners(b, wall, topZ, wallSeed, out);
-    placeVerticalSigns(b, wall, topZ, wallSeed, out);
+    const signs: BuildingSignagePlacement[] = [];
+    placeFacadeBanners(b, wall, topZ, wallSeed, signs);
+    placeVerticalSigns(b, wall, topZ, wallSeed, signs);
+    if (led) out.push(led, ...signs.filter((s) => !overlapsVision(s, led)));
+    else out.push(...signs);
   }
 }
 
 /**
- * 建物群から渋谷・繁華街向けの壁面大型 LED ビジョン・縦長袖看板を計画する
+ * 建物群から渋谷・繁華街向けの壁面巨大ビジョン・縦長袖看板を計画する
  * @param buildings 対象建物配列
  * @param surfaces 車道・歩道の範囲判定
  * @returns 壁面サイネージ配置配列

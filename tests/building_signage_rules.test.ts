@@ -172,6 +172,37 @@ describe('大型ビジョン', () => {
   });
 });
 
+describe('巨大ビジョンと重なる看板', () => {
+  it('画面の前には、袖看板も帯看板も置かない', () => {
+    for (const height of [12, 20, 40]) {
+      const signs = planBuildingSignage(rowOfBuildings(COMMERCIAL, 20, height, 200), SURFACES);
+      const visions = signs.filter((s) => s.kind === 'led_vision');
+      expect(visions.length).toBeGreaterThan(0);
+      for (const v of visions) {
+        const covering = signs.filter(
+          (s) =>
+            s !== v &&
+            Math.sign(Math.sin(s.angleRad)) === Math.sign(Math.sin(v.angleRad)) &&
+            Math.abs(s.y - v.y) < 2 &&
+            Math.abs(s.x - v.x) < (s.width + v.width) / 2 - 0.11 &&
+            Math.min(s.zTop, v.zTop) - Math.max(s.zBottom, v.zBottom) > 0.11,
+        );
+        expect(covering).toEqual([]);
+      }
+    }
+  });
+
+  it('壁の両端の袖看板と、画面の上下に収まる看板は残す', () => {
+    const signs = planBuildingSignage(rowOfBuildings(COMMERCIAL, 20, 40, 200), SURFACES);
+    const vision = signs.filter((s) => s.kind === 'led_vision');
+    const near = signs.filter((s) => vision.some((v) => v !== s && Math.abs(v.y - s.y) < 2 && Math.abs(v.x - s.x) < 10));
+    expect(near.some((s) => s.kind === 'facade_banner')).toBe(true);
+    expect(near.some((s) => s.kind === 'vertical_sign' && vision.some((v) => Math.abs(v.x - s.x) > 8))).toBe(true);
+    const middleBelow = near.filter((s) => s.kind === 'vertical_sign' && vision.some((v) => Math.abs(v.x - s.x) < 1));
+    expect(middleBelow.length).toBeGreaterThan(0);
+  });
+});
+
 describe('縦長の袖看板', () => {
   it('種別ごとの割合の壁に付く', () => {
     const rates: Array<[Kind, number]> = [

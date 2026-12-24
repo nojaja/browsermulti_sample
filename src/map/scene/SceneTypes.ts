@@ -166,6 +166,8 @@ export interface ChunkEnvAssets {
   glassGlare: boolean;
   /** 公園の木を描くか */
   parkTrees: boolean;
+  /** 巨大ビジョンが夜の路面を照らす光を置くか */
+  nightLights: boolean;
   /** 道路・歩道の範囲判定（壁面サイネージ・街路樹・ガードレール配置用） */
   roadSurfaces?: StreetDressingSurfaces;
 }

@@ -323,7 +323,8 @@ export class SpriteStackRenderer {
     if (this.assets.ready) {
       this.vfxPool.setAtlasTexture(this.assets.getTexture('vfx/combat_vfx_atlas'));
     }
-    const camTarget = world.players.get(localPlayerId);
+    // プレイヤーのいない実ゲームプレビューでは、観測点（カメラの注視点）を基準に描画範囲を決める
+    const camTarget = world.players.get(localPlayerId) ?? world.observer ?? undefined;
     const camX = camTarget?.x ?? 0;
     const camY = camTarget?.y ?? 0;
     const hasCam = camTarget !== undefined;

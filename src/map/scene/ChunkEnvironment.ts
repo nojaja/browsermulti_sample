@@ -24,6 +24,7 @@ import type { MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 import { buildBuildingSignageMesh } from '../BuildingSignageMesh';
 import { buildBusStopPolesGroup, busStopShadowCasters } from '../BusStopMesh';
+import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../GiantVisionMesh';
 import { buildGlassGlareMesh } from '../GlassGlareMesh';
 import { buildParkingLotsMesh } from '../ParkingLotMesh';
 import { buildParkTreeMesh } from '../ParkTreeMesh';
@@ -361,7 +362,7 @@ export function buildChunkEnvGroup(
 }
 
 /**
- * チャンク内の壁面サイネージと大通り沿いの白いガードレールを構築する
+ * チャンク内の壁面サイネージ・巨大ビジョンと大通り沿いの白いガードレールを構築する
  * @param bucket チャンクバケット
  * @param assets 共有アセット
  * @returns メッシュ候補配列
@@ -371,8 +372,11 @@ function buildChunkSignageAndFurniture(bucket: ChunkEnvBucket, assets: ChunkEnvA
   // 歩道の範囲は地形セルのあるマップでだけ求まる。街灯もそのときだけ置かれる
   if (!surfaces) return [];
   const guardrails = planGuardrails(bucket.streetLights, assets.groundAt, (x, y) => surfaces.isSidewalk(x, y));
+  const signage = planBuildingSignage(bucket.buildings, surfaces);
   return [
-    markNoOcclusion(buildBuildingSignageMesh(planBuildingSignage(bucket.buildings, surfaces))),
+    buildBuildingSignageMesh(signage),
+    buildGiantVisionMesh(signage),
+    assets.nightLights ? buildGiantVisionGlowMesh(signage, assets.groundAt) : null,
     markNoOcclusion(buildGuardrailMesh(guardrails)),
   ];
 }
@@ -451,6 +455,7 @@ export async function maybeYieldToMain(
  * @param extra.rooftop 屋上設備（バイオームを引く関数と三角形の上限）
  * @param extra.glassGlare 窓ガラスの照り返しを描くか
  * @param extra.parkTrees 公園の木を描くか
+ * @param extra.nightLights 巨大ビジョンが夜の路面を照らす光を置くか
  * @param extra.streetDressing のぼり旗・日除けの配置（描かなければ undefined）
  * @param extra.tactile 点字ブロック（地形セルの無いマップは undefined）
  * @param extra.streetLights 道路沿いの街灯
@@ -473,6 +478,7 @@ export async function addProceduralEnvironment(
     rooftop?: ChunkEnvAssets['rooftop'];
     glassGlare?: boolean;
     parkTrees?: boolean;
+    nightLights?: boolean;
     streetDressing?: StreetDressingPlan;
     tactile?: TactileTile[];
     streetLights?: StreetLightPlacement[];
@@ -498,6 +504,7 @@ export async function addProceduralEnvironment(
     rooftop: extra.rooftop,
     glassGlare: extra.glassGlare ?? false,
     parkTrees: extra.parkTrees ?? false,
+    nightLights: extra.nightLights ?? false,
     roadSurfaces: extra.roadSurfaces,
   };
   const buckets = splitEnvByChunk(env, extra.streetDressing, extra.tactile, extra.streetLights, extra.busStops);
@@ -551,6 +558,7 @@ export function proceduralEnvExtra(
       : undefined,
     glassGlare: options.glassGlare,
     parkTrees: options.parkTrees,
+    nightLights: options.nightLights,
     streetDressing:
       options.streetDressing && hasCells ? (previewStreetDressing ?? getProjectStreetFront(project)) : undefined,
     // 点字ブロックは歩道の一部として常に描く（静的メッシュで日除けと同じドローコール）

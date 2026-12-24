@@ -169,6 +169,9 @@ export class ParticlePoolBuffer {
   readonly gpuExtraAttr: THREE.InstancedBufferAttribute;
   readonly slots: ParticleSlot[];
   private cursor = 0;
+  /** 使用中（遅延待ちを含む）のスロット番号。前から liveCount 件が有効 */
+  private readonly liveSlots: Int32Array;
+  private liveCount = 0;
   private activeCount = 0;
   private gpuTime = 0;
   private readonly timeUniform = { value: 0 };
@@ -323,6 +326,7 @@ gl_Position = projectionMatrix * mvPosition;`,
     this.mesh.frustumCulled = false;
 
     this.slots = new Array<ParticleSlot>(maxInstances);
+    this.liveSlots = new Int32Array(maxInstances);
     this.dummy.scale.set(0, 0, 0);
     this.dummy.updateMatrix();
     for (let i = 0; i < maxInstances; i++) {
@@ -366,6 +370,7 @@ gl_Position = projectionMatrix * mvPosition;`,
     const idx = this.cursor;
     this.cursor = (this.cursor + 1) % max;
     const s = this.slots[idx];
+    if (!s.active) this.liveSlots[this.liveCount++] = idx;
     s.active = true;
     s.kind = init.kind;
     s.x = init.x;
@@ -453,14 +458,20 @@ gl_Position = projectionMatrix * mvPosition;`,
    * @param dt 経過時間（秒）
    * @remarks 全粒子は GPU 駆動（位置・拡縮・透明度・バウンドは頂点シェーダが uTime から求める）。
    * CPU 側は uTime を進め、遅延と寿命を数えてアクティブ数を更新するだけ。
+   * 使用中のスロットだけを調べ、寿命が尽きた番号は一覧から詰めて除く。
    */
   update(dt: number): void {
     this.gpuTime += dt;
     this.timeUniform.value = this.gpuTime;
     let count = 0;
-    for (const slot of this.slots) {
+    let kept = 0;
+    for (let i = 0; i < this.liveCount; i++) {
+      const index = this.liveSlots[i];
+      const slot = this.slots[index];
       if (this.updateSlot(slot, dt)) count++;
+      if (slot.active) this.liveSlots[kept++] = index;
     }
+    this.liveCount = kept;
     this.activeCount = count;
   }
 
@@ -471,8 +482,6 @@ gl_Position = projectionMatrix * mvPosition;`,
    * @returns 遅延が明けて寿命内（表示中）なら true
    */
   private updateSlot(s: ParticleSlot, dt: number): boolean {
-    if (!s.active) return false;
-
     if (s.delay > 0) {
       s.delay -= dt;
       return false;

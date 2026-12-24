@@ -1,3 +1,4 @@
+import { CoherentXSorter } from '../../domain/math/coherentSort';
 import { parkingLocalToWorld } from '../../domain/placement/parkingLots';
 import type { EntrancePlacement } from '../../domain/placement/streetDressing';
 import { getProjectParkingLots, getProjectStreetFront } from '../../domain/placement/streetFront';
@@ -17,6 +18,7 @@ import {
   type ExplosionClass,
   PLAYER_COLORS,
   PLAYER_CONFIG,
+  PLAYER_VISIBILITY_RADIUS,
   VEHICLES,
   type VehicleCategory,
   WANTED_LEVELS,
@@ -26,6 +28,7 @@ import {
 import { DEFAULT_WORLD_SEED, GameRandom } from './GameRandom';
 import { createCivilianDriverAi } from './npc/civilianDriverAi';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
+import { distanceToPopulationAnchor, type WorldObserver } from './PopulationAnchors';
 import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { BotAiController } from './systems/BotAiController';
 import { CombatSystem, PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
@@ -206,6 +209,8 @@ export class WorldState implements IWorldState {
   readonly laneClosures: Map<string, LaneClosure[]>;
   /** スクランブル交差点の群衆の波を作るか（グラフィック機能 crowdWave。ホストが設定する。visual_update_daytime_tokyo_spec §9.3） */
   crowdWaveEnabled = false;
+  /** 観測点（プレイヤーのいない実ゲームプレビューで NPC の補充の基準にする。試合では null） */
+  observer: WorldObserver | null = null;
   /** v3 マップの地上の車道・歩道の範囲（歩行者の判定。旧タイルマップは null） */
   readonly roadSurfaces: RoadSurfaceQuery | null;
   readonly botAi: BotAiController;
@@ -224,6 +229,8 @@ export class WorldState implements IWorldState {
   private placedVehicleSpawnTimer = PLACED_VEHICLE_SPAWN_INTERVAL_SEC;
   private readonly collidableActorsPool: CollidableActorSlot[] = [];
   private readonly collidableActorsActive: CollidableActorSlot[] = [];
+  /** 前ティックの並びを使って衝突対象を X 座標順に並べる */
+  private readonly collidableActorSorter = new CoherentXSorter<CollidableActorSlot>((slot) => slot.ref.x);
 
   /**
    * ワールド状態の初期化。
@@ -766,13 +773,7 @@ export class WorldState implements IWorldState {
    */
   private shouldDespawnExplodedVehicle(v: VehicleActor): boolean {
     if (!v.exploded || v.wreckTimer > 0) return false;
-    for (const p of this.players.values()) {
-      if (!p.alive) continue;
-      if (Math.hypot(p.x - v.x, p.y - v.y) <= DESPAWN_DISTANCE) {
-        return false;
-      }
-    }
-    return true;
+    return distanceToPopulationAnchor(this, v.x, v.y) > DESPAWN_DISTANCE;
   }
 
   /**
@@ -1484,6 +1485,8 @@ export class WorldState implements IWorldState {
   resolveActorCollisions(): void {
     const actors = this.collectCollidableActors();
     if (actors.length < 2) return;
+    // 生成順のまま渡すと毎ティック全体の並べ替えになるため、前ティックの並びから先に整えておく
+    if (actors.length > 16) this.collidableActorSorter.sort(actors);
 
     const iterations = 8;
     for (let iter = 0; iter < iterations; iter++) {
@@ -1634,6 +1637,8 @@ export class WorldState implements IWorldState {
    * @returns 全プレイヤーの可視範囲外であれば true
    */
   isOutsideAllPlayersVisibility(x: number, y: number, excludePlayerId?: string): boolean {
+    const o = this.observer;
+    if (o && Math.hypot(o.x - x, o.y - y) <= PLAYER_VISIBILITY_RADIUS) return false;
     return this.mapQuery.isOutsideAllPlayersVisibility(x, y, excludePlayerId);
   }
 

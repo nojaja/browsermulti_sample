@@ -41,6 +41,8 @@ export interface PreviewSeeThrough {
     res: { w: number; h: number },
     dt: number,
   ): void;
+  /** 透かしをすぐに消す（自由俯瞰のカメラ。次の update で遮蔽を調べ直す） */
+  disable(): void;
 }
 
 /**
@@ -86,6 +88,11 @@ export function createPreviewSeeThrough(): PreviewSeeThrough {
         { screenU, screenV, fragZ, resW: res.w, resH: res.h, radiusPx, occluded, headWorldY: head.y },
         dt,
       );
+    },
+    /** 透かしをすぐに消す */
+    disable() {
+      uniforms.uOccludedFactor.value = 0;
+      timer = 0;
     },
   };
 }

@@ -9,6 +9,7 @@ import {
   POLICE_DESPAWN_DISTANCE,
 } from '../config/npcConfig';
 import { CRIME_SCORE_WEIGHTS, WEAPONS, type WeaponId } from '../constants';
+import { distanceToPopulationAnchor } from '../PopulationAnchors';
 import { beginEjected, beginEnter, beginExit, stepBoarding } from '../systems/vehicle/VehicleBoarding';
 import { computeVehicleObbContact } from '../systems/VehiclePhysicsSystem';
 import type {
@@ -459,7 +460,7 @@ export class NpcPedestrianManager {
    * @param alivePlayers - 生存プレイヤー一覧
    */
   private updateSinglePedestrian(ped: NpcPedestrian, index: number, dt: number, alivePlayers: PlayerEntity[]): void {
-    if (this.shouldDespawnPedestrian(ped, alivePlayers)) {
+    if (this.shouldDespawnPedestrian(ped)) {
       this.pedestrians.splice(index, 1);
       return;
     }
@@ -599,33 +600,22 @@ export class NpcPedestrianManager {
    * 概要: 生存プレイヤーからの最小距離と可視範囲外判定からデスポーン可否を返す
    * 理由: デスポーン判定条件を分離し複雑度を下げるため
    * @param ped - 歩行NPC
-   * @param alivePlayers - 生存プレイヤー一覧
    * @returns デスポーンすべきなら true
    */
-  private shouldDespawnPedestrian(ped: NpcPedestrian, alivePlayers: PlayerEntity[]): boolean {
+  private shouldDespawnPedestrian(ped: NpcPedestrian): boolean {
     if (ped.missionOwnerId) return false;
-    if (alivePlayers.length === 0) return false;
-    let minDistSq = Infinity;
-    for (const p of alivePlayers) {
-      const dx = p.x - ped.x;
-      const dy = p.y - ped.y;
-      const dSq = dx * dx + dy * dy;
-      if (dSq < minDistSq) minDistSq = dSq;
-    }
+    const minDist = distanceToPopulationAnchor(this.world, ped.x, ped.y);
+    // 生存プレイヤーも観測点も無い間は消さない
+    if (minDist === Number.POSITIVE_INFINITY) return false;
     const isPolicePed = POLICE_PED_ROLES.has(ped.role);
     if (isPolicePed) {
-      return (
-        minDistSq >= POLICE_DESPAWN_DISTANCE * POLICE_DESPAWN_DISTANCE &&
-        this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
-      );
+      return minDist >= POLICE_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y);
     }
     const isBusyEmergency =
       ped.state === 'reviving' || ped.state === 'firefighting' || ped.state === 'returning_to_vehicle';
     if (isBusyEmergency) return false;
     if (this.isGoneOutOfSight(ped)) return true;
-    return (
-      minDistSq >= PED_DESPAWN_DISTANCE * PED_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)
-    );
+    return minDist >= PED_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y);
   }
 
   /**

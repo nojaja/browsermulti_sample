@@ -27,6 +27,12 @@ interface NearbyVehicleAudioState {
   vehicleMusic: VehicleMusicPlayback[];
 }
 
+/** 音を聞く位置（プレイヤー、または実ゲームプレビューのカメラの注視点） */
+export interface AudioListenerPosition {
+  x: number;
+  y: number;
+}
+
 /** 爆発衝撃波コールバック型 */
 export type ExplosionShockCallback = (
   x: number,
@@ -249,13 +255,13 @@ export class MatchAudioDirector {
    * プレイヤー周囲の空間音響更新
    * 近接するサイレン・クラクション・電車・歩行者信号の距離とパンを計算し音響エンジンへ反映する。
    * @param world ワールド状態
-   * @param local フォーカス対象プレイヤー
+   * @param local 聞く位置（フォーカス対象プレイヤー・プレビューの注視点）
    * @param inVehicle 車両乗車中フラグ
    * @param rawDt フレーム経過時間（秒）
    */
-  private updateSpatialAmbienceForPlayer(
+  updateSpatialAmbienceForPlayer(
     world: WorldState,
-    local: PlayerEntity,
+    local: AudioListenerPosition,
     inVehicle: boolean,
     rawDt: number,
   ): void {
@@ -305,7 +311,7 @@ export class MatchAudioDirector {
    */
   private findNearestPedestrianSignal(
     world: WorldState,
-    local: PlayerEntity,
+    local: AudioListenerPosition,
   ): { signalId: string | null; mode: PedestrianSignalAudioMode; distance: number } {
     let bestId: string | null = null;
     let bestMode: PedestrianSignalAudioMode = 'none';
@@ -331,7 +337,7 @@ export class MatchAudioDirector {
    */
   private findNearestRocketAudio(
     world: WorldState,
-    local: PlayerEntity,
+    local: AudioListenerPosition,
   ): { rocketDistance: number; rocketPan: number } {
     let rocketDistance = Number.POSITIVE_INFINITY;
     let rocketPan = 0;
@@ -353,7 +359,7 @@ export class MatchAudioDirector {
    * @param world ワールド状態
    * @param local フォーカス対象プレイヤー（距離減衰の基準）
    */
-  private playBlownPlayerScreams(world: WorldState, local: PlayerEntity): void {
+  private playBlownPlayerScreams(world: WorldState, local: AudioListenerPosition): void {
     for (const p of world.players.values()) {
       const blown = isPlayerBlownAirborne(p, world.getGroundElevationAt(p.x, p.y));
       if (blown && !this.blownPlayerIds.has(p.id)) {
@@ -372,7 +378,7 @@ export class MatchAudioDirector {
    * @param local フォーカス対象プレイヤー
    * @returns サイレン種別・距離およびクラクション状態・プロファイル・距離・パン
    */
-  private scanNearbyVehicleAudio(world: WorldState, local: PlayerEntity): NearbyVehicleAudioState {
+  private scanNearbyVehicleAudio(world: WorldState, local: AudioListenerPosition): NearbyVehicleAudioState {
     const state: NearbyVehicleAudioState = {
       sirenType: 'none',
       sirenDistance: Infinity,
@@ -430,7 +436,7 @@ export class MatchAudioDirector {
    * @param local フォーカス対象プレイヤー
    * @param state 最短音響状態を保持する集約オブジェクト
    */
-  private accumulateVehicleAudio(v: VehicleActor, local: PlayerEntity, state: NearbyVehicleAudioState): void {
+  private accumulateVehicleAudio(v: VehicleActor, local: AudioListenerPosition, state: NearbyVehicleAudioState): void {
     const dx = v.x - local.x;
     const dy = v.y - local.y;
     const d = Math.hypot(dx, dy);

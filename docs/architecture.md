@@ -46,7 +46,7 @@ src/
 │
 └── game-app/                   # 【ゲーム本体 兼 実ゲームプレビュー】（index.html）
     ├── main.ts                 # エントリポイント（本番 / ?preview=1 実ゲームプレビュー切替）
-    ├── app/                    # GameApp, V3PreviewRunner, PreviewBridge, DebugSeed, HiddenMode, StorageService
+    ├── app/                    # GameApp, V3PreviewRunner, PreviewMobs, PreviewAudio, PreviewBridge, DebugSeed, HiddenMode, StorageService
     ├── engine/                 # 描画・カメラ・音響・VFX（audio/, camera/, world/, lighting/, vfx/, sprite/）
     ├── game/                   # WorldState, WorldActor/VehicleActor/VehiclePool, GameRandom,
     │                           # config/, data/(生成JSON), rules/, systems/(combat/vehicle), npc/

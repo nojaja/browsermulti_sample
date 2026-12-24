@@ -33,7 +33,7 @@ let poolTexture: THREE.DataTexture | null = null;
  * 光だまりのテクスチャ（中心 1 から縁 0 へ滑らかに消える）
  * @returns テクスチャ
  */
-function getPoolTexture(): THREE.DataTexture {
+export function getPoolTexture(): THREE.DataTexture {
   poolTexture ??= createFalloffTexture((u, v) => {
     const f = Math.max(0, 1 - Math.hypot(u * 2 - 1, v * 2 - 1));
     const s = f * f * (3 - 2 * f);
