@@ -142,9 +142,7 @@ export class CombatEventVfxSync {
     this.projectileSphereInstanced.count = sphereIdx;
     this.projectileSphereInstanced.visible = sphereIdx > 0;
     if (sphereIdx > 0) {
-      if (!this.projectileSphereInstanced.parent) {
-        this.projectileGroup.add(this.projectileSphereInstanced);
-      }
+      if (!this.projectileSphereInstanced.parent) this.projectileGroup.add(this.projectileSphereInstanced);
       this.projectileSphereInstanced.instanceMatrix.needsUpdate = true;
       if (this.projectileSphereInstanced.instanceColor) {
         this.projectileSphereInstanced.instanceColor.needsUpdate = true;
@@ -491,13 +489,12 @@ export class CombatEventVfxSync {
     for (const [playerId, remaining] of this.flamethrowerEmitTimers.entries()) {
       const nextRemaining = remaining - dt;
       const shooter = world.players.get(playerId);
-      const activeSlot = shooter ? (shooter.weapons[shooter.activeWeaponIndex] ?? shooter.weapons[0]) : undefined;
       if (
         nextRemaining <= 0 ||
         !shooter ||
         !shooter.alive ||
         shooter.vehicleId !== null ||
-        activeSlot?.id !== 'flamethrower' ||
+        (shooter.weapons[shooter.activeWeaponIndex] ?? shooter.weapons[0])?.id !== 'flamethrower' ||
         isOutOfRenderRange(shooter.x, shooter.y, camX, camY, hasCam)
       ) {
         this.flamethrowerEmitTimers.delete(playerId);
@@ -604,32 +601,17 @@ export class CombatEventVfxSync {
   private syncFireZoneVfx(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
     const molotovZones = this.molotovZonesBuf;
     molotovZones.length = 0;
-    let poolIdx = 0;
     for (const fz of world.fireZones) {
       if (fz.source === 'molotov' && !isOutOfRenderRange(fz.x, fz.y, camX, camY, hasCam)) {
         const groundZ = world.getGroundElevationAt(fz.x, fz.y);
-        let sample = this.molotovZonePool[poolIdx];
-        if (!sample) {
-          sample = {
-            id: fz.id,
-            x: fz.x,
-            y: fz.y,
-            groundZ,
-            radius: fz.radius,
-            ttl: fz.ttl,
-            maxTtl: fz.maxTtl,
-          };
-          this.molotovZonePool.push(sample);
-        } else {
-          sample.id = fz.id;
-          sample.x = fz.x;
-          sample.y = fz.y;
-          sample.groundZ = groundZ;
-          sample.radius = fz.radius;
-          sample.ttl = fz.ttl;
-          sample.maxTtl = fz.maxTtl;
-        }
-        poolIdx++;
+        const sample = (this.molotovZonePool[molotovZones.length] ??= {} as MolotovFireZoneSample);
+        sample.id = fz.id;
+        sample.x = fz.x;
+        sample.y = fz.y;
+        sample.groundZ = groundZ;
+        sample.radius = fz.radius;
+        sample.ttl = fz.ttl;
+        sample.maxTtl = fz.maxTtl;
         molotovZones.push(sample);
       }
     }

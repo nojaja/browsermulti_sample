@@ -167,7 +167,7 @@ function computeVehiclePoseLift(
       const lz = r * hw * cosR;
       const sample = f === 0 && r === 0 ? center : groundAt(x + fx * lx - fy * lz, y + fy * lx + fx * lz);
       const planeZ = planeBase - r * hw * sinR * cosP;
-      if (sample - planeZ > lift) lift = sample - planeZ;
+      lift = Math.max(lift, sample - planeZ);
     }
   }
   return lift;

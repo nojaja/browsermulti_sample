@@ -70,14 +70,17 @@ describe('ラジオ局・車両 BGM (assets_src/bgm/*.mp3 の追加曲)', () => 
 });
 
 describe('音声アセットパス (AUDIO_ASSET_PATHS)', () => {
-  it.each(Object.entries(AUDIO_ASSET_PATHS))('%s は assets/<キー>.<拡張子> を指し、先頭の候補が public/ に配置されている', (key, value) => {
-    const candidates = Array.isArray(value) ? value : [value];
-    expect(candidates.length).toBeGreaterThan(0);
-    for (const url of candidates) {
-      expect(url.startsWith(`assets/${key}.`), url).toBe(true);
-      expect(['.wav', '.mp3', '.ogg']).toContain(path.extname(url));
-    }
-    // 後続の候補は再生できない環境向けの代替で、配置されていなくてもよい
-    expect(fs.existsSync(path.resolve('public', candidates[0])), candidates[0]).toBe(true);
-  });
+  it.each(Object.entries(AUDIO_ASSET_PATHS))(
+    '%s は assets/<キー>.<拡張子> を指し、先頭の候補が public/ に配置されている',
+    (key, value) => {
+      const candidates = Array.isArray(value) ? value : [value];
+      expect(candidates.length).toBeGreaterThan(0);
+      for (const url of candidates) {
+        expect(url.startsWith(`assets/${key}.`), url).toBe(true);
+        expect(['.wav', '.mp3', '.ogg']).toContain(path.extname(url));
+      }
+      // 後続の候補は再生できない環境向けの代替で、配置されていなくてもよい
+      expect(fs.existsSync(path.resolve('public', candidates[0])), candidates[0]).toBe(true);
+    },
+  );
 });

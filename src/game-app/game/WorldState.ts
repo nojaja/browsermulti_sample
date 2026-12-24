@@ -117,6 +117,9 @@ export interface WorldStateOptions {
   project?: MapProject;
 }
 
+/** 操作していないときの入力（乗り降りの動作中に使う） */
+const IDLE_INPUT: PlayerInputState = { seq: 0, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 };
+
 /** 交通専用乱数のシードをワールドのシードから作るための定数 */
 const TRAFFIC_RANDOM_SALT = 0x5bd1e995;
 
@@ -243,10 +246,11 @@ export class WorldState implements IWorldState {
     this.laneNetwork = v3Project ? getProjectLaneNetwork(v3Project) : null;
     this.laneClosures = initialLaneClosures(this.laneNetwork, v3Project);
     this.streetEntrances = v3Project ? getProjectStreetFront(v3Project).entrances : [];
-    this.roadSurfaces = v3Project && v3Project.terrainCells.length > 0 ? getProjectRoadSurfaces(v3Project) : null;
+    const terrainProject = v3Project && v3Project.terrainCells.length > 0 ? v3Project : null;
+    this.roadSurfaces = terrainProject ? getProjectRoadSurfaces(terrainProject) : null;
     this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values(), {
-      terrain: v3Project && v3Project.terrainCells.length > 0 ? getProjectTerrainSurface(v3Project) : null,
-      walkSurface: v3Project && v3Project.terrainCells.length > 0 ? getProjectWalkSurface(v3Project) : null,
+      terrain: terrainProject ? getProjectTerrainSurface(terrainProject) : null,
+      walkSurface: terrainProject ? getProjectWalkSurface(terrainProject) : null,
       /**
        * ワールドのシード付き乱数
        * @returns [0, 1) の乱数
@@ -344,16 +348,14 @@ export class WorldState implements IWorldState {
    * マップエディタ等で配置されたテスト・固定車両（map.vehicleSpawns）を初期スポーンさせる。
    */
   private initPlacedVehicles(): void {
-    const spawns = this.map.vehicleSpawns;
-    if (!spawns || spawns.length === 0) return;
-    for (const vs of spawns) {
+    for (const vs of this.map.vehicleSpawns) {
       if (!vs.category) continue;
       const category = vs.category in VEHICLES ? (vs.category as VehicleCategory) : 'taxi';
       const slot: PlacedVehicleSlot = {
         category,
         x: vs.x,
         y: vs.y,
-        z: typeof vs.z === 'number' && Number.isFinite(vs.z) ? vs.z : undefined,
+        z: Number.isFinite(vs.z) ? vs.z : undefined,
         angle: vs.angle,
         currentVehicleId: null,
       };
@@ -380,14 +382,12 @@ export class WorldState implements IWorldState {
    * @param dt 経過時間（秒）
    */
   private updatePlacedVehicleRespawns(dt: number): void {
-    if (this.placedVehicleSlots.length === 0) return;
     this.placedVehicleSpawnTimer -= dt;
     if (this.placedVehicleSpawnTimer > 0) return;
     this.placedVehicleSpawnTimer = PLACED_VEHICLE_SPAWN_INTERVAL_SEC;
 
     for (const slot of this.placedVehicleSlots) {
       if (slot.currentVehicleId !== null && this.vehicles.has(slot.currentVehicleId)) continue;
-      slot.currentVehicleId = null;
       this.spawnPlacedVehicleForSlot(slot);
     }
   }
@@ -400,15 +400,11 @@ export class WorldState implements IWorldState {
    */
   private initParkedVehiclesInLots(project: MapProject | null | undefined, seed: number): void {
     if (!project) return;
-    const lots = getProjectParkingLots(project);
-    if (lots.length === 0) return;
-
     const rng = new GameRandom(seed ^ PARKING_RANDOM_SALT);
-    for (const lot of lots) {
+    for (const lot of getProjectParkingLots(project)) {
       if (lot.stalls.length === 0) continue;
       const maxCount = Math.min(2, lot.stalls.length);
       const count = Math.floor(rng.next() * (maxCount + 1));
-      if (count <= 0) continue;
 
       const availableStalls = [...lot.stalls];
       for (let i = 0; i < count; i++) {
@@ -423,7 +419,6 @@ export class WorldState implements IWorldState {
         v.vx = 0;
         v.vy = 0;
         v.omega = 0;
-        v.lightsOccupied = false;
       }
     }
   }
@@ -511,7 +506,8 @@ export class WorldState implements IWorldState {
     const paletteSize = PLAYER_COLORS.length;
     const usedColors = new Set(Array.from(this.players.values(), (pl) => pl.colorIndex % paletteSize));
     let resolvedColor = (((colorIndex ?? idx) % paletteSize) + paletteSize) % paletteSize;
-    if (usedColors.has(resolvedColor) && usedColors.size < paletteSize) {
+    if (usedColors.has(resolvedColor)) {
+      // 全色使用済みなら空きが見つからず、希望色のまま重複を許す
       for (let c = 0; c < paletteSize; c++) {
         if (!usedColors.has(c)) {
           resolvedColor = c;
@@ -612,11 +608,6 @@ export class WorldState implements IWorldState {
     }
     const rIdx = this.railVehicles.indexOf(v as RailVehicle);
     if (rIdx >= 0) this.railVehicles.splice(rIdx, 1);
-    for (const slot of this.placedVehicleSlots) {
-      if (slot.currentVehicleId === id) {
-        slot.currentVehicleId = null;
-      }
-    }
     this.vehiclePool.release(v);
   }
 
@@ -691,14 +682,10 @@ export class WorldState implements IWorldState {
    */
   private clearExpiredShockProgress(): void {
     for (const p of this.players.values()) {
-      if (!p.isShockedThisTick && p.shockProgress) {
-        p.shockProgress = 0;
-      }
+      if (!p.isShockedThisTick) p.shockProgress = 0;
     }
     for (const ped of this.npcManager.pedestrians) {
-      if (!ped.isShockedThisTick && ped.shockProgress) {
-        ped.shockProgress = 0;
-      }
+      if (!ped.isShockedThisTick) ped.shockProgress = 0;
     }
   }
 
@@ -856,11 +843,9 @@ export class WorldState implements IWorldState {
       p.wantedCooldownTimer = 0;
       return;
     }
-    if (spec.cooldownSec > 0) {
-      p.wantedCooldownTimer += dt;
-      if (p.wantedCooldownTimer >= spec.cooldownSec) {
-        this.clearWantedLevel(p.id);
-      }
+    p.wantedCooldownTimer += dt;
+    if (p.wantedCooldownTimer >= spec.cooldownSec) {
+      this.clearWantedLevel(p.id);
     }
   }
 
@@ -950,7 +935,7 @@ export class WorldState implements IWorldState {
     p.vy = v.vy;
     p.angle = v.angle;
 
-    if (v.category === 'ambulance' && p.hp < PLAYER_CONFIG.maxHp) {
+    if (v.category === 'ambulance') {
       p.hp = Math.min(PLAYER_CONFIG.maxHp, p.hp + 5 * dt);
     }
     this.tryUsePaintShop(p, v);
@@ -1038,13 +1023,31 @@ export class WorldState implements IWorldState {
   private processVehicleEnterExitInput(p: PlayerEntity, input: PlayerInputState): void {
     const enterPressed = (input.actions & InputAction.ENTER_EXIT) !== 0;
     if (enterPressed && !p.lastEnterExitPressed) {
-      if (p.vehicleId) {
-        this.vehiclePhysics.exitVehicle(p);
-      } else {
-        this.vehiclePhysics.tryEnterNearestVehicle(p);
-      }
+      this.vehiclePhysics.beginEnterOrExit(p);
     }
     p.lastEnterExitPressed = enterPressed;
+  }
+
+  /**
+   * 乗り降りの動作中のプレイヤー更新（player_controls.md §5.5）。
+   * 動作中は移動・射撃の操作を受け付けない。車から離れて立ち直る段階だけは、移動操作で切り上げられる。
+   * @param p 対象プレイヤー
+   * @param dt 経過時間（秒）
+   * @returns 動作中のため以降の通常更新を行わない場合は true
+   */
+  private processBoarding(p: PlayerEntity, dt: number): boolean {
+    if (!p.boarding) return false;
+    const input = this.latestInputs.get(p.id) ?? IDLE_INPUT;
+    if (p.boarding.phase === 'settle' && Math.hypot(input.moveX, input.moveY) > 0.1) {
+      p.boarding = null;
+      return false;
+    }
+    p.lastEnterExitPressed = (input.actions & InputAction.ENTER_EXIT) !== 0;
+    if (!this.vehiclePhysics.stepPlayerBoarding(p, dt)) return false;
+    this.updateWantedCooldown(p, dt);
+    // 扉を開けきるまでは運転者のまま、操作なしで惰性走行する
+    this.processVehicleDriving(p, IDLE_INPUT, dt);
+    return true;
   }
 
   /**
@@ -1159,8 +1162,9 @@ export class WorldState implements IWorldState {
    * @param dt 経過時間（秒）
    */
   private updateDeadPlayer(p: PlayerEntity, dt: number): void {
-    const moved = this.stepActorAirborneCorpse(p, dt);
-    if (moved) {
+    // 逮捕で引きずり出されている間は、その動作の位置に従う
+    const dragged = p.boarding !== null && this.vehiclePhysics.stepPlayerBoarding(p, dt);
+    if (!dragged && this.stepActorAirborneCorpse(p, dt)) {
       this.syncLatestPlayerCorpseTransform(p);
     }
     p.respawnTimer -= dt;
@@ -1187,6 +1191,20 @@ export class WorldState implements IWorldState {
   }
 
   /**
+   * 気絶中のプレイヤーをその場に止め、気絶の残り時間を進める。
+   * @param p 対象プレイヤーエンティティ
+   * @param dt 経過時間（秒）
+   */
+  private updateStunnedPlayer(p: PlayerEntity, dt: number): void {
+    p.stunTimer = Math.max(0, p.stunTimer - dt);
+    p.vx = 0;
+    p.vy = 0;
+    if (p.stunTimer === 0) {
+      p.stunCooldown = 1.5;
+    }
+  }
+
+  /**
    * 個別プレイヤー更新。
    * リスポーン待機、各種タイマー減算、スタン処理、入力に基づく移動・乗降・射撃・水没判定を実行する。
    * プレイヤーごとの1ティック分の状態遷移を完結させるため。
@@ -1206,13 +1224,10 @@ export class WorldState implements IWorldState {
     p.tickTimers(dt);
     this.applyElectroFingersContact(p);
 
+    if (this.processBoarding(p, dt)) return;
+
     if (p.stunTimer > 0) {
-      p.stunTimer = Math.max(0, p.stunTimer - dt);
-      p.vx = 0;
-      p.vy = 0;
-      if (p.stunTimer === 0) {
-        p.stunCooldown = 1.5;
-      }
+      this.updateStunnedPlayer(p, dt);
       return;
     }
 
@@ -1223,6 +1238,8 @@ export class WorldState implements IWorldState {
 
     this.processWeaponSwitchInput(p, input);
     this.processVehicleEnterExitInput(p, input);
+    // 徒歩から乗る動作を始めた
+    if (p.boarding && !p.vehicleId) return;
 
     if (this.processVehicleDriving(p, input, dt)) {
       return;
@@ -1282,10 +1299,10 @@ export class WorldState implements IWorldState {
     radius: number,
     dx: number,
     dy: number,
-    actorZ?: number,
+    actorZ: number,
   ): boolean {
-    const step = resolveSlidingStep(actor.x, actor.y, dx, dy, radius, actorZ ?? 0, (cx, cy, r, cz) =>
-      this.isPointBlocked(cx, cy, r, actorZ === undefined ? undefined : cz),
+    const step = resolveSlidingStep(actor.x, actor.y, dx, dy, radius, actorZ, (cx, cy, r, cz) =>
+      this.isPointBlocked(cx, cy, r, cz),
     );
     actor.x = step.x;
     actor.y = step.y;
@@ -1336,11 +1353,11 @@ export class WorldState implements IWorldState {
     let count = 0;
 
     for (const p of this.players.values()) {
-      if (!p.alive || p.vehicleId !== null || p.z - this.getGroundElevationAt(p.x, p.y) >= 1.0) continue;
+      if (!p.alive || p.vehicleId !== null || p.boarding || p.z - this.getGroundElevationAt(p.x, p.y) >= 1.0) continue;
       count = this.pushCollidableActor(count, p, p.radius, p.z, p.id);
     }
     for (const ped of this.npcManager.pedestrians) {
-      if (!ped.alive || ped.z - this.getGroundElevationAt(ped.x, ped.y) >= 1.0) continue;
+      if (!ped.alive || ped.boarding || ped.z - this.getGroundElevationAt(ped.x, ped.y) >= 1.0) continue;
       count = this.pushCollidableActor(count, ped, ped.radius, ped.z, ped.id);
     }
     for (const g of this.guards) {
@@ -1379,7 +1396,6 @@ export class WorldState implements IWorldState {
     const minDist = a.radius + b.radius;
     const dx = b.ref.x - a.ref.x;
     const dy = b.ref.y - a.ref.y;
-    if (Math.abs(dx) >= minDist || Math.abs(dy) >= minDist) return false;
     const distSq = dx * dx + dy * dy;
     if (distSq >= minDist * minDist) return false;
     const dist = Math.sqrt(distSq);
@@ -1427,15 +1443,11 @@ export class WorldState implements IWorldState {
   private resolveActorSweepNeighbors(actors: CollidableActorSlot[], i: number, maxRadius: number): boolean {
     const a = actors[i];
     const limitX = a.ref.x + a.radius + maxRadius;
-    const limitY = a.radius + maxRadius;
     let anyOverlap = false;
     for (let j = i + 1; j < actors.length; j++) {
       const b = actors[j];
       if (b.ref.x >= limitX) break;
-      const dy = b.ref.y - a.ref.y;
-      if (dy < limitY && dy > -limitY && this.resolveActorPairOverlap(a, b, i, j)) {
-        anyOverlap = true;
-      }
+      if (this.resolveActorPairOverlap(a, b, i, j)) anyOverlap = true;
     }
     return anyOverlap;
   }
@@ -1455,9 +1467,7 @@ export class WorldState implements IWorldState {
     actors.sort(compareActorSlotX);
 
     let maxRadius = 0;
-    for (let i = 0; i < actors.length; i++) {
-      if (actors[i].radius > maxRadius) maxRadius = actors[i].radius;
-    }
+    for (const actor of actors) maxRadius = Math.max(maxRadius, actor.radius);
 
     let anyOverlap = false;
     for (let i = 0; i < actors.length; i++) {
@@ -1570,7 +1580,7 @@ export class WorldState implements IWorldState {
     ownerId: string | null,
     isWallFire = false,
   ): FireZone {
-    return this.combat.spawnFireZone(x, y, radius, durationSec, ownerId, isWallFire);
+    return this.combat.spawnFireZone(x, y, radius, durationSec, ownerId, isWallFire, 'fire');
   }
 
   /**

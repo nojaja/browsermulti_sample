@@ -22,7 +22,7 @@ src/
 │
 ├── map/                        # 【マップ構築・描画基盤】Three.js 依存・game 非依存
 │   ├── compiler/               # v3 マップコンパイラ
-│   ├── V3SceneBuilder.ts       # 共通 v3 シーンビルダー
+│   ├── V3SceneBuilder.ts       # 共通 v3 シーンビルダー（組み立ての順序。部品は scene/）
 │   ├── RooftopLayer.ts         # 屋上・航空障害灯レイヤー
 │   ├── DayTimeSlider.ts        # 時刻スライダー UI
 │   ├── SeeThroughShader.ts     # See-Through シェーダ
@@ -37,6 +37,8 @@ src/
 │
 ├── editor/                     # 【マップエディタ】完全ローカル静的Webアプリ（editor.html）
 │   ├── main.ts                 # ナビゲーションドロワー（メタ情報 / 2D編集 / 3D簡易プレビュー / Linter）
+│   ├── Editor2DInput.ts        # 2D編集のマウス・ホイール操作
+│   ├── EditorMapFiles.ts       # ドラフト・JSON・OPFS・配布マップの保存と読み込み
 │   ├── Editor2DRenderer.ts     # 2Dベクター描画
 │   ├── SelectionDetailPanel.ts # 選択要素プロパティ編集パネル
 │   ├── EditorPreviewCamera.ts  # 3D簡易プレビュー用カメラ制御

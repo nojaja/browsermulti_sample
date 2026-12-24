@@ -16,6 +16,10 @@ describe('シード配信パケット (ホスト → ゲスト)', () => {
     [{ type: 'match_seed', seed: 4294967296 }],
     [{ type: 'match_start', seed: 1 }],
     [null],
+    [undefined],
+    [0],
+    ['match_seed'],
+    [{}],
   ])('不正なメッセージ %j は null', (msg) => {
     expect(parseMatchSeedMessage(msg)).toBeNull();
   });

@@ -5,6 +5,7 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import type { MapId } from '../src/map/MapSpecs';
+import { stepUntilAlighted, stepUntilSeated } from './helpers/boarding';
 import { findOpenFlatArea } from './helpers/openArea';
 import { stepUntilPoliceDismount } from './helpers/policeDismount';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
@@ -79,9 +80,8 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     const p1 = world.addPlayer('p1', 'Alice', false);
     const tank = world.npcManager.spawnNpcVehicle('tank', p1.x + 1.5, p1.y, 0);
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
+    stepUntilSeated(world, p1, tank);
 
-    expect(p1.vehicleId).toBe(tank.id);
     expect(tank.driverId).toBe(p1.id);
     const ejectedDriver = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === tank.id);
     expect(ejectedDriver).toBeDefined();
@@ -129,8 +129,8 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
       for (let i = 0; i < 180; i++) world.step(1 / 60);
       expect(injured.downed).toBe(true);
 
-      // さらに5秒（計11秒、2回目判定成功）で蘇生完了
-      for (let i = 0; i < 300; i++) world.step(1 / 60);
+      // さらに6.2秒（計12.2秒、前の扉から降りて歩く時間を含めて2回目判定成功）で蘇生完了
+      for (let i = 0; i < 372; i++) world.step(1 / 60);
       expect(injured.downed).toBe(false);
       expect(injured.hp).toBeGreaterThan(0);
 
@@ -608,7 +608,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
     // バスに乗車中のプレイヤーに対し、カーシーフNPCが乗り込んで強奪する
     const thief = world.npcManager.spawnPedestrian('car_thief', bus.x + 1.5, bus.y);
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 180; i++) {
       world.applyInput(p1.id, { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
       if (bus.driverId === thief.id) break;
@@ -640,8 +640,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
 
     // 乗客乗車後に ENTER_EXIT で降車できる
     world.applyInput(p1.id, { seq: 100, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    expect(p1.vehicleId).toBeNull();
+    stepUntilAlighted(world, p1);
     expect(bus.driverId).toBeNull();
   });
 

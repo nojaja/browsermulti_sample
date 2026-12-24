@@ -59,310 +59,270 @@ function toWorld(t: LotLocalTransform, lx: number, ly: number, lz: number): P3 {
   return [wx, wy, t.baseZ + lz];
 }
 
-/**
- * ローカル軸平行の直方体（天面と 4 側面）を描画する
- * @param sink 書き込み先
- * @param t 変換情報
- * @param x0 ローカル X 最小
- * @param x1 ローカル X 最大
- * @param y0 ローカル Y 最小
- * @param y1 ローカル Y 最大
- * @param z0 相対 Z 最小
- * @param z1 相対 Z 最大
- * @param color 色
- */
-function pushLocalBox(
-  sink: Sink,
-  t: LotLocalTransform,
-  x0: number,
-  x1: number,
-  y0: number,
-  y1: number,
-  z0: number,
-  z1: number,
-  color: THREE.Color,
-): void {
-  const b00 = toWorld(t, x0, y0, z0);
-  const b10 = toWorld(t, x1, y0, z0);
-  const b11 = toWorld(t, x1, y1, z0);
-  const b01 = toWorld(t, x0, y1, z0);
-  const t00 = toWorld(t, x0, y0, z1);
-  const t10 = toWorld(t, x1, y0, z1);
-  const t11 = toWorld(t, x1, y1, z1);
-  const t01 = toWorld(t, x0, y1, z1);
+/** 座標の範囲 [最小, 最大] */
+type Range = readonly [number, number];
 
-  pushQuad(sink, t00, t10, t11, t01, color); // 天面
-  pushQuad(sink, b00, b10, t10, t00, color); // -Y 面
-  pushQuad(sink, b10, b11, t11, t10, color); // +X 面
-  pushQuad(sink, b11, b01, t01, t11, color); // +Y 面
-  pushQuad(sink, b01, b00, t00, t01, color); // -X 面
+/** 部品の直方体（敷地、または看板・精算機などの設備の中心からの範囲） */
+interface PartBox {
+  x: Range;
+  y: Range;
+  z: Range;
+  color: THREE.Color;
 }
 
 /**
- * ローカル水平矩形（床面・ライン）を描画する
+ * 中心を挟んで左右・前後が対称な直方体
+ * @param halfX 横幅の半分
+ * @param halfY 奥行の半分
+ * @param z 高さの範囲
+ * @param color 色
+ * @returns 直方体
+ */
+function centeredBox(halfX: number, halfY: number, z: Range, color: THREE.Color): PartBox {
+  return { x: [-halfX, halfX], y: [-halfY, halfY], z, color };
+}
+
+/** 縁石の幅と上端の高さ [m] */
+const CURB_WIDTH = 0.18;
+const CURB_TOP = 0.23;
+/** 柵の横棒の位置（敷地の縁からの距離）と高さ [m] */
+const RAIL_INSET: Range = [0.05, 0.13];
+const RAIL_Z: Range = [0.62, 0.72];
+/** 柵の柱の縁からの位置・太さの半分・上端・間隔 [m] */
+const POST_INSET = 0.09;
+const POST_HALF = 0.04;
+const POST_Z: Range = [ASPHALT_Z_OFFSET, 0.78];
+const POST_SPACING = 3;
+/** 駐車枠の白線の太さ [m] */
+const STALL_LINE_WIDTH = 0.09;
+/** 車止めの左右の位置・枠の端までに要る余裕 [m] */
+const WHEEL_STOP_OFFSETS = [-0.55, 0.55] as const;
+const WHEEL_STOP_CLEARANCE = 0.3;
+
+/** 車止め 1 本（枠の奥の線の中央から）: 本体と、手前の黄色い反射板 */
+const WHEEL_STOP_PARTS: readonly PartBox[] = [
+  { x: [-0.28, 0.28], y: [0.55, 0.73], z: [ASPHALT_Z_OFFSET, 0.18], color: COLOR_WHEEL_STOP },
+  { x: [-0.22, 0.22], y: [0.71, 0.74], z: [0.1, 0.16], color: COLOR_TIMES_YELLOW },
+];
+
+/** 看板の「P」の字（字の中心から）: 縦棒・上の横棒・中の横棒・右の縦棒 */
+const LETTER_P_PARTS: readonly PartBox[] = (
+  [
+    [-0.24, -0.1, 3.38, 4.1],
+    [-0.24, 0.2, 3.96, 4.1],
+    [-0.24, 0.2, 3.68, 3.82],
+    [0.08, 0.22, 3.7, 4.08],
+  ] as const
+).map(([x0, x1, z0, z1]) => ({ x: [x0, x1], y: [-0.015, 0.015], z: [z0, z1], color: COLOR_TIMES_BLACK }));
+
+/** 看板: 支柱・黒い外枠・黄色い板 */
+const SIGN_PARTS: readonly PartBox[] = [
+  centeredBox(0.07, 0.07, [ASPHALT_Z_OFFSET, 4.1], COLOR_TIMES_YELLOW),
+  centeredBox(0.58, 0.14, [3.05, 4.35], COLOR_TIMES_BLACK),
+  centeredBox(0.5, 0.155, [3.13, 4.27], COLOR_TIMES_YELLOW),
+];
+
+/** 精算機: 台座・本体・前後の画面・ひさし */
+const PAY_MACHINE_PARTS: readonly PartBox[] = [
+  centeredBox(0.36, 0.3, [ASPHALT_Z_OFFSET, 0.18], COLOR_WHEEL_STOP),
+  centeredBox(0.28, 0.22, [0.18, 1.58], COLOR_TIMES_YELLOW),
+  { x: [-0.2, 0.2], y: [0.2, 0.24], z: [0.92, 1.38], color: COLOR_MACHINE_SCREEN },
+  { x: [-0.2, 0.2], y: [-0.24, -0.2], z: [0.92, 1.38], color: COLOR_MACHINE_SCREEN },
+  centeredBox(0.38, 0.36, [1.58, 1.66], COLOR_MACHINE_ROOF),
+];
+
+/** 照明: 柱・灯具・発光面 */
+const LIGHT_PARTS: readonly PartBox[] = [
+  centeredBox(0.05, 0.05, [ASPHALT_Z_OFFSET, 3.85], COLOR_LIGHT_POLE),
+  { x: [-0.18, 0.18], y: [-0.12, 0.28], z: [3.82, 3.96], color: COLOR_LIGHT_POLE },
+  { x: [-0.13, 0.13], y: [-0.06, 0.22], z: [3.79, 3.84], color: COLOR_LIGHT_HEAD },
+];
+
+/**
+ * ローカル直方体を 5 面（底面以外）で追加する
  * @param sink 書き込み先
- * @param t 変換情報
- * @param x0 ローカル X 最小
- * @param x1 ローカル X 最大
- * @param y0 ローカル Y 最小
- * @param y1 ローカル Y 最大
- * @param z 相対高さ
+ * @param t 変換コンテキスト
+ * @param box 直方体（敷地の中心からの範囲）
+ */
+function pushLocalBox(sink: Sink, t: LotLocalTransform, box: PartBox): void {
+  const [x0, x1] = box.x;
+  const [y0, y1] = box.y;
+  const corners = [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ] as const;
+  const [bottom, top] = box.z.map((z) => corners.map(([x, y]) => toWorld(t, x, y, z)));
+  pushQuad(sink, top[0], top[1], top[2], top[3], box.color);
+  for (const [i, corner] of bottom.entries()) {
+    const next = (i + 1) % 4;
+    pushQuad(sink, corner, bottom[next], top[next], top[i], box.color);
+  }
+}
+
+/**
+ * 設備の部品を、設備の位置へ置く
+ * @param sink 書き込み先
+ * @param t 変換コンテキスト
+ * @param parts 部品（設備の中心からの範囲）
+ * @param x 設備のローカル X
+ * @param y 設備のローカル Y
+ */
+function pushParts(sink: Sink, t: LotLocalTransform, parts: readonly PartBox[], x: number, y: number): void {
+  for (const part of parts) {
+    pushLocalBox(sink, t, {
+      ...part,
+      x: [x + part.x[0], x + part.x[1]],
+      y: [y + part.y[0], y + part.y[1]],
+    });
+  }
+}
+
+/**
+ * 水平な矩形を追加する
+ * @param sink 書き込み先
+ * @param t 変換コンテキスト
+ * @param x X の範囲
+ * @param y Y の範囲
+ * @param z 高さ
  * @param color 色
  */
-function pushLocalRect(
-  sink: Sink,
-  t: LotLocalTransform,
-  x0: number,
-  x1: number,
-  y0: number,
-  y1: number,
-  z: number,
-  color: THREE.Color,
-): void {
+function pushLocalRect(sink: Sink, t: LotLocalTransform, x: Range, y: Range, z: number, color: THREE.Color): void {
+  const [x0, x1] = x;
+  const [y0, y1] = y;
   pushQuad(sink, toWorld(t, x0, y0, z), toWorld(t, x1, y0, z), toWorld(t, x1, y1, z), toWorld(t, x0, y1, z), color);
 }
 
 /**
- * アスファルト舗装面と入口の黄色いアクセント帯を描画する
+ * 舗装・入口の警戒帯・乗り入れ帯を追加する
  * @param sink 書き込み先
- * @param t 変換情報
+ * @param t 変換コンテキスト
  */
 function pushLotGround(sink: Sink, t: LotLocalTransform): void {
   const hw = t.localW * 0.5;
   const hd = t.localD * 0.5;
-  pushLocalRect(sink, t, -hw, hw, -hd, hd, ASPHALT_Z_OFFSET, COLOR_ASPHALT);
+  const inner: Range = [-hw + 0.15, hw - 0.15];
+  pushLocalRect(sink, t, [-hw, hw], [-hd, hd], ASPHALT_Z_OFFSET, COLOR_ASPHALT);
   // 入口（+Y 側）の警戒イエロー帯
-  pushLocalRect(sink, t, -hw + 0.15, hw - 0.15, hd - 0.35, hd - 0.12, LINE_Z_OFFSET, COLOR_TIMES_YELLOW);
+  pushLocalRect(sink, t, inner, [hd - 0.35, hd - 0.12], LINE_Z_OFFSET, COLOR_TIMES_YELLOW);
   // 手前の乗り入れ案内アスファルト暗帯
-  pushLocalRect(sink, t, -hw + 0.15, hw - 0.15, hd - 0.9, hd - 0.35, ASPHALT_Z_OFFSET + 0.01, COLOR_ASPHALT_STRIPE);
+  pushLocalRect(sink, t, inner, [hd - 0.9, hd - 0.35], 0.06, COLOR_ASPHALT_STRIPE);
 }
 
 /**
- * 外周フェンスの支柱群を描画する
- * @param sink 書き込み先
- * @param t 変換情報
- * @param railZ1 レール上端高さ
+ * 両端を含めて約 3m おきに並ぶ柵の柱の位置
+ * @param size 敷地の一辺 [m]
+ * @param first 最初の柱の位置
+ * @param span 最初から最後の柱までの長さ
+ * @returns 柱の位置
  */
-function pushPerimeterFencePosts(sink: Sink, t: LotLocalTransform, railZ1: number): void {
-  const hw = t.localW * 0.5;
-  const hd = t.localD * 0.5;
-  const backPosts = Math.max(2, Math.round(t.localW / 3.0) + 1);
-  for (let i = 0; i < backPosts; i++) {
-    const px = -hw + 0.09 + ((t.localW - 0.18) * i) / (backPosts - 1);
-    pushLocalBox(
-      sink,
-      t,
-      px - 0.04,
-      px + 0.04,
-      -hd + 0.05,
-      -hd + 0.13,
-      ASPHALT_Z_OFFSET,
-      railZ1 + 0.06,
-      COLOR_FENCE_POST,
-    );
-  }
-  const sidePosts = Math.max(2, Math.round(t.localD / 3.0) + 1);
-  for (const side of [-1, 1]) {
-    const px = side < 0 ? -hw + 0.09 : hw - 0.09;
-    for (let i = 0; i < sidePosts; i++) {
-      const py = -hd + 0.09 + ((t.localD - 0.55) * i) / (sidePosts - 1);
-      pushLocalBox(
-        sink,
-        t,
-        px - 0.04,
-        px + 0.04,
-        py - 0.04,
-        py + 0.04,
-        ASPHALT_Z_OFFSET,
-        railZ1 + 0.06,
-        COLOR_FENCE_POST,
-      );
-    }
+function postPositions(size: number, first: number, span: number): number[] {
+  const gaps = Math.round(size / POST_SPACING);
+  return Array.from({ length: gaps + 1 }, (_, i) => first + (span * i) / gaps);
+}
+
+/**
+ * 敷地の縁の柵の柱を追加する（奥の辺と左右の辺）
+ * @param sink 書き込み先
+ * @param t 変換コンテキスト
+ */
+function pushPerimeterFencePosts(sink: Sink, t: LotLocalTransform): void {
+  const left = -t.localW * 0.5 + POST_INSET;
+  const back = -t.localD * 0.5 + POST_INSET;
+  const post = centeredBox(POST_HALF, POST_HALF, POST_Z, COLOR_FENCE_POST);
+  for (const x of postPositions(t.localW, left, t.localW - POST_INSET * 2)) pushParts(sink, t, [post], x, back);
+  for (const x of [left, -left]) {
+    for (const y of postPositions(t.localD, back, t.localD - 0.55)) pushParts(sink, t, [post], x, y);
   }
 }
 
 /**
- * 道路側（+Y）を開口した外周縁石・黄色いガードパイプフェンスを描画する
+ * 道路側を除く 3 辺に、縁石と柵を追加する
  * @param sink 書き込み先
- * @param t 変換情報
+ * @param t 変換コンテキスト
  */
 function pushLotPerimeterFence(sink: Sink, t: LotLocalTransform): void {
   const hw = t.localW * 0.5;
   const hd = t.localD * 0.5;
-  const railZ0 = 0.62;
-  const railZ1 = 0.72;
-  const curbH = 0.18;
+  const curbZ: Range = [ASPHALT_Z_OFFSET, CURB_TOP];
+  const [near, far] = RAIL_INSET;
 
   // 奥側（-Y）の縁石とガードレール
-  pushLocalBox(sink, t, -hw, hw, -hd, -hd + 0.18, ASPHALT_Z_OFFSET, ASPHALT_Z_OFFSET + curbH, COLOR_TIMES_BLACK);
-  pushLocalBox(sink, t, -hw + 0.05, hw - 0.05, -hd + 0.05, -hd + 0.13, railZ0, railZ1, COLOR_TIMES_YELLOW);
+  pushLocalBox(sink, t, { x: [-hw, hw], y: [-hd, -hd + CURB_WIDTH], z: curbZ, color: COLOR_TIMES_BLACK });
+  pushLocalBox(sink, t, {
+    x: [-hw + near, hw - near],
+    y: [-hd + near, -hd + far],
+    z: RAIL_Z,
+    color: COLOR_TIMES_YELLOW,
+  });
 
   // 左右（-X / +X）の縁石とガードレール
-  for (const side of [-1, 1]) {
-    const x0 = side < 0 ? -hw : hw - 0.18;
-    const x1 = side < 0 ? -hw + 0.18 : hw;
-    pushLocalBox(sink, t, x0, x1, -hd, hd - 0.35, ASPHALT_Z_OFFSET, ASPHALT_Z_OFFSET + curbH, COLOR_TIMES_BLACK);
-    const rx0 = side < 0 ? -hw + 0.05 : hw - 0.13;
-    const rx1 = side < 0 ? -hw + 0.13 : hw - 0.05;
-    pushLocalBox(sink, t, rx0, rx1, -hd + 0.05, hd - 0.4, railZ0, railZ1, COLOR_TIMES_YELLOW);
-  }
+  const curbs: Range[] = [
+    [-hw, -hw + CURB_WIDTH],
+    [hw - CURB_WIDTH, hw],
+  ];
+  const rails: Range[] = [
+    [-hw + near, -hw + far],
+    [hw - far, hw - near],
+  ];
+  for (const x of curbs) pushLocalBox(sink, t, { x, y: [-hd, hd - 0.35], z: curbZ, color: COLOR_TIMES_BLACK });
+  for (const x of rails) pushLocalBox(sink, t, { x, y: [-hd + near, hd - 0.4], z: RAIL_Z, color: COLOR_TIMES_YELLOW });
 
-  pushPerimeterFencePosts(sink, t, railZ1);
+  pushPerimeterFencePosts(sink, t);
 }
 
 /**
- * 1 駐車枠（白線・車止めブロック・フラップ板）を描画する
+ * 1 つの駐車枠（白線・車止め・フラップ板）を追加する
  * @param sink 書き込み先
- * @param t 変換情報
+ * @param t 変換コンテキスト
  * @param s 駐車枠記述子
  */
 function pushParkingStall(sink: Sink, t: LotLocalTransform, s: ParkingStallDescriptor): void {
   const hw = s.width * 0.5;
-  const hd = s.depth * 0.5;
   const x0 = s.localX - hw;
   const x1 = s.localX + hw;
-  const y0 = s.localY - hd;
-  const y1 = s.localY + hd;
-  const lw = 0.09;
+  const y0 = s.localY - s.depth * 0.5;
+  const y1 = s.localY + s.depth * 0.5;
+  const halfLine = STALL_LINE_WIDTH * 0.5;
 
   // 白線（左・右・奥）
-  pushLocalRect(sink, t, x0 - lw * 0.5, x0 + lw * 0.5, y0, y1, LINE_Z_OFFSET, COLOR_LINE_WHITE);
-  pushLocalRect(sink, t, x1 - lw * 0.5, x1 + lw * 0.5, y0, y1, LINE_Z_OFFSET, COLOR_LINE_WHITE);
-  pushLocalRect(sink, t, x0, x1, y0, y0 + lw, LINE_Z_OFFSET, COLOR_LINE_WHITE);
+  for (const x of [x0, x1]) {
+    pushLocalRect(sink, t, [x - halfLine, x + halfLine], [y0, y1], LINE_Z_OFFSET, COLOR_LINE_WHITE);
+  }
+  pushLocalRect(sink, t, [x0, x1], [y0, y0 + STALL_LINE_WIDTH], LINE_Z_OFFSET, COLOR_LINE_WHITE);
 
-  // 奥側の車止めブロック（左右 2 本）
-  const stopY0 = y0 + 0.55;
-  const stopY1 = stopY0 + 0.18;
-  for (const offset of [-0.55, 0.55]) {
-    if (Math.abs(offset) + 0.3 > hw) continue;
-    pushLocalBox(
-      sink,
-      t,
-      s.localX + offset - 0.28,
-      s.localX + offset + 0.28,
-      stopY0,
-      stopY1,
-      ASPHALT_Z_OFFSET,
-      ASPHALT_Z_OFFSET + 0.13,
-      COLOR_WHEEL_STOP,
-    );
-    pushLocalBox(
-      sink,
-      t,
-      s.localX + offset - 0.22,
-      s.localX + offset + 0.22,
-      stopY1 - 0.02,
-      stopY1 + 0.01,
-      ASPHALT_Z_OFFSET + 0.05,
-      ASPHALT_Z_OFFSET + 0.11,
-      COLOR_TIMES_YELLOW,
-    );
+  // 奥側の車止めブロック（左右 2 本。枠に収まるときだけ）
+  for (const offset of WHEEL_STOP_OFFSETS) {
+    if (Math.abs(offset) + WHEEL_STOP_CLEARANCE <= hw) pushParts(sink, t, WHEEL_STOP_PARTS, s.localX + offset, y0);
   }
 
-  // フラップ板（ロック板）
-  const flapY = s.localY - 0.15;
+  // フラップ板（ロック板）の台座と板
   const flapW = Math.min(1.4, s.width * 0.62);
-  pushLocalBox(
-    sink,
-    t,
-    s.localX - flapW * 0.5,
-    s.localX + flapW * 0.5,
-    flapY - 0.22,
-    flapY + 0.22,
-    ASPHALT_Z_OFFSET,
-    ASPHALT_Z_OFFSET + 0.05,
-    COLOR_FLAP_BASE,
-  );
-  const flapHeight = s.flapRaised ? 0.24 : 0.09;
-  pushLocalBox(
-    sink,
-    t,
-    s.localX - flapW * 0.44,
-    s.localX + flapW * 0.44,
-    flapY - 0.14,
-    flapY + 0.14,
-    ASPHALT_Z_OFFSET + 0.04,
-    ASPHALT_Z_OFFSET + flapHeight,
-    COLOR_TIMES_YELLOW,
-  );
+  const flap = [
+    centeredBox(flapW * 0.5, 0.22, [ASPHALT_Z_OFFSET, 0.1], COLOR_FLAP_BASE),
+    centeredBox(flapW * 0.44, 0.14, [0.09, s.flapRaised ? 0.29 : 0.14], COLOR_TIMES_YELLOW),
+  ];
+  pushParts(sink, t, flap, s.localX, s.localY - 0.15);
 }
 
 /**
- * 看板の前後面にピクセル風の「P」マークを描画する
+ * タイムズ風の「P」ポール看板と満空の表示を追加する
  * @param sink 書き込み先
- * @param t 変換情報
- * @param sx 看板中心ローカル X
- * @param sy 看板中心ローカル Y
- * @param faceOffsetY 前後面の Y オフセット
- * @param z0 マーク下端高さ
- */
-function pushLetterP(sink: Sink, t: LotLocalTransform, sx: number, sy: number, faceOffsetY: number, z0: number): void {
-  const py = sy + faceOffsetY;
-  // 縦棒
-  pushLocalBox(sink, t, sx - 0.24, sx - 0.1, py - 0.015, py + 0.015, z0, z0 + 0.72, COLOR_TIMES_BLACK);
-  // 上横棒
-  pushLocalBox(sink, t, sx - 0.24, sx + 0.2, py - 0.015, py + 0.015, z0 + 0.58, z0 + 0.72, COLOR_TIMES_BLACK);
-  // 中横棒
-  pushLocalBox(sink, t, sx - 0.24, sx + 0.2, py - 0.015, py + 0.015, z0 + 0.3, z0 + 0.44, COLOR_TIMES_BLACK);
-  // 右縦棒（ループ）
-  pushLocalBox(sink, t, sx + 0.08, sx + 0.22, py - 0.015, py + 0.015, z0 + 0.32, z0 + 0.7, COLOR_TIMES_BLACK);
-}
-
-/**
- * タイムズ風の黄色い「P」ポール看板と満空ランプを描画する
- * @param sink 書き込み先
- * @param t 変換情報
- * @param lot パーキング記述子
+ * @param t 変換コンテキスト
+ * @param lot 駐車場記述子
  */
 function pushTimesSign(sink: Sink, t: LotLocalTransform, lot: ParkingLotDescriptor): void {
-  const { localX: sx, localY: sy } = lot.signPos;
-  // ポール支柱
-  pushLocalBox(sink, t, sx - 0.07, sx + 0.07, sy - 0.07, sy + 0.07, ASPHALT_Z_OFFSET, 4.1, COLOR_TIMES_YELLOW);
-  // 黒い外枠ボックス
-  pushLocalBox(sink, t, sx - 0.58, sx + 0.58, sy - 0.14, sy + 0.14, 3.05, 4.35, COLOR_TIMES_BLACK);
-  // 黄色い看板パネル
-  pushLocalBox(sink, t, sx - 0.5, sx + 0.5, sy - 0.155, sy + 0.155, 3.13, 4.27, COLOR_TIMES_YELLOW);
-  // 前後面の「P」マーク
-  pushLetterP(sink, t, sx, sy, 0.17, 3.38);
-  pushLetterP(sink, t, sx, sy, -0.17, 3.38);
-  // 下部の満空インジケータ（緑 = 空車, 赤 = 満車）
-  const lampColor = lot.isVacant ? COLOR_VACANT_GREEN : COLOR_FULL_RED;
-  pushLocalBox(sink, t, sx - 0.48, sx + 0.48, sy - 0.15, sy + 0.15, 2.75, 3.02, COLOR_TIMES_BLACK);
-  pushLocalBox(sink, t, sx - 0.32, sx + 0.32, sy - 0.165, sy + 0.165, 2.81, 2.96, lampColor);
-}
-
-/**
- * 料金精算機（黄色ボディ＋黒パネル＋小ひさし）を描画する
- * @param sink 書き込み先
- * @param t 変換情報
- * @param lot パーキング記述子
- */
-function pushPayMachine(sink: Sink, t: LotLocalTransform, lot: ParkingLotDescriptor): void {
-  const { localX: mx, localY: my } = lot.payMachinePos;
-  // 台座
-  pushLocalBox(sink, t, mx - 0.36, mx + 0.36, my - 0.3, my + 0.3, ASPHALT_Z_OFFSET, 0.18, COLOR_WHEEL_STOP);
-  // 本体（タイムズイエロー）
-  pushLocalBox(sink, t, mx - 0.28, mx + 0.28, my - 0.22, my + 0.22, 0.18, 1.58, COLOR_TIMES_YELLOW);
-  // 操作パネル画面
-  pushLocalBox(sink, t, mx - 0.2, mx + 0.2, my + 0.2, my + 0.24, 0.92, 1.38, COLOR_MACHINE_SCREEN);
-  pushLocalBox(sink, t, mx - 0.2, mx + 0.2, my - 0.24, my - 0.2, 0.92, 1.38, COLOR_MACHINE_SCREEN);
-  // 上部ひさし
-  pushLocalBox(sink, t, mx - 0.38, mx + 0.38, my - 0.36, my + 0.36, 1.58, 1.66, COLOR_MACHINE_ROOF);
-}
-
-/**
- * 敷地内照明ポールを描画する
- * @param sink 書き込み先
- * @param t 変換情報
- * @param lot パーキング記述子
- */
-function pushLotLights(sink: Sink, t: LotLocalTransform, lot: ParkingLotDescriptor): void {
-  for (const lp of lot.lightPositions) {
-    const { localX: lx, localY: ly } = lp;
-    pushLocalBox(sink, t, lx - 0.05, lx + 0.05, ly - 0.05, ly + 0.05, ASPHALT_Z_OFFSET, 3.85, COLOR_LIGHT_POLE);
-    pushLocalBox(sink, t, lx - 0.18, lx + 0.18, ly - 0.12, ly + 0.28, 3.82, 3.96, COLOR_LIGHT_POLE);
-    pushLocalBox(sink, t, lx - 0.13, lx + 0.13, ly - 0.06, ly + 0.22, 3.79, 3.84, COLOR_LIGHT_HEAD);
-  }
+  const { localX, localY } = lot.signPos;
+  pushParts(sink, t, SIGN_PARTS, localX, localY);
+  // 前後の面の「P」
+  for (const face of [0.17, -0.17]) pushParts(sink, t, LETTER_P_PARTS, localX, localY + face);
+  // 下部の満空表示（緑 = 空車、赤 = 満車）
+  const lamp = [
+    centeredBox(0.48, 0.15, [2.75, 3.02], COLOR_TIMES_BLACK),
+    centeredBox(0.32, 0.165, [2.81, 2.96], lot.isVacant ? COLOR_VACANT_GREEN : COLOR_FULL_RED),
+  ];
+  pushParts(sink, t, lamp, localX, localY);
 }
 
 /**
@@ -392,11 +352,10 @@ export function buildParkingLotsMesh(
       pushParkingStall(sink, t, stall);
     }
     pushTimesSign(sink, t, lot);
-    pushPayMachine(sink, t, lot);
-    pushLotLights(sink, t, lot);
+    pushParts(sink, t, PAY_MACHINE_PARTS, lot.payMachinePos.localX, lot.payMachinePos.localY);
+    for (const light of lot.lightPositions) pushParts(sink, t, LIGHT_PARTS, light.localX, light.localY);
   }
 
-  if (sink.pos.length === 0) return null;
   const mesh = sinkToMesh(sink, 'parkingLots');
   mesh.userData.noOcclusion = true;
   return mesh;

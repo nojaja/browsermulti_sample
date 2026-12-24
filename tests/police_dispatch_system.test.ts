@@ -151,12 +151,17 @@ describe('警察車両の派遣・降車・追跡', () => {
             [1, 0],
             [-1, 0],
           ];
+    const doorSides = category === 'swat' ? [1, 1, 1, 1] : [1, -1];
     for (const [i, ped] of pedestrians.entries()) {
       const [side, forward] = offsets[i];
       expect(ped).toMatchObject({ role, state: states[i], targetId: target.id, sourceVehicleId: vehicle.id });
       expect(ped.getActiveWeaponSlot().id).toBe(guns[i]);
-      expect(ped.x).toBeCloseTo(55 - side * 0.9 + (forward * Math.sqrt(3)) / 2, 5);
-      expect(ped.y).toBeCloseTo(59 + side * 0.9 * Math.sqrt(3) + forward * 0.5, 5);
+      const [, x, y] = spawnPed.mock.calls[i];
+      expect(x).toBeCloseTo(55 - side * 0.9 + (forward * Math.sqrt(3)) / 2, 5);
+      expect(y).toBeCloseTo(59 + side * 0.9 * Math.sqrt(3) + forward * 0.5, 5);
+      // 決めた側の扉から降りる。同じ扉を使う隊員は 0.2 秒ずつ遅らせる
+      expect(ped.boarding).toMatchObject({ kind: 'exit', side: doorSides[i], hurried: true });
+      expect(ped.boarding?.time).toBeCloseTo(category === 'swat' ? -0.2 * i : 0, 9);
     }
     target.x = 95;
     target.vx = 2.5;

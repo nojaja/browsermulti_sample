@@ -52,7 +52,7 @@ export function createPreviewSeeThrough(): PreviewSeeThrough {
   const head = new THREE.Vector3();
   const camPos = new THREE.Vector3();
   let timer = 0;
-  let occluded = false;
+  let occluded: boolean;
   return {
     uniforms,
     /**
@@ -80,7 +80,7 @@ export function createPreviewSeeThrough(): PreviewSeeThrough {
         occluded = detectCameraOcclusion(camPos.setFromMatrixPosition(camera.matrixWorld), head, group);
       }
       const { screenU, screenV, fragZ } = computePlayerScreenState(camera, head);
-      const radiusPx = computeCutoutRadiusPx(camera, head, res.w, res.h);
+      const radiusPx = computeCutoutRadiusPx(camera, head, res.w);
       updateSeeThroughUniforms(
         uniforms,
         { screenU, screenV, fragZ, resW: res.w, resH: res.h, radiusPx, occluded, headWorldY: head.y },

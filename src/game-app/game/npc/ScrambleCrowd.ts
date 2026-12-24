@@ -118,7 +118,6 @@ export class ScrambleCrowdSystem {
     if (!this.world.crowdWaveEnabled) return 0;
     let active = 0;
     for (const j of this.getJunctions()) if (this.isNearPlayer(j.tl.x, j.tl.y)) active++;
-    if (active === 0) return 0;
     let members = 0;
     for (const p of this.spawner.pedestrians) if (p.alive && p.crowdSignalId) members++;
     return Math.max(0, active * CROWD_RESERVE_PER_JUNCTION - members);

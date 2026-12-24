@@ -89,7 +89,7 @@ export type ScoreStrategyDecision =
  * @returns 期待報酬 [pt]
  */
 export function expectedKillReward(o: Pick<ScoreStrategyOpponent, 'score' | 'wantedLevel'>): number {
-  const half = o.score > 0 ? Math.floor(o.score / 2) : 0;
+  const half = Math.floor(Math.max(0, o.score) / 2);
   return Math.floor(half * wantedKillMultiplier(o.wantedLevel));
 }
 
@@ -154,7 +154,7 @@ export function createBotPersonality(botId: string, seed: number): BotPersonalit
     threatDist: s.threatDist * between(rand, 0.75, 1.3),
     decisionIntervalSec: between(rand, 3, 6),
     irregularChance: between(rand, 0.04, 0.2),
-    quirk: BOT_QUIRKS[Math.min(BOT_QUIRKS.length - 1, Math.floor(rand() * BOT_QUIRKS.length))],
+    quirk: BOT_QUIRKS[Math.floor(rand() * BOT_QUIRKS.length)],
   };
 }
 
@@ -178,7 +178,7 @@ function pickRichest(candidates: ScoreStrategyOpponent[]): ScoreStrategyOpponent
   let bestReward = 0;
   for (const o of candidates) {
     const r = expectedKillReward(o);
-    if (r > bestReward || (r === bestReward && best !== null && r > 0 && o.dist < best.dist)) {
+    if (r > bestReward || (best !== null && r === bestReward && o.dist < best.dist)) {
       best = o;
       bestReward = r;
     }
@@ -204,7 +204,7 @@ function reachableOpponents(opponents: ScoreStrategyOpponent[], p: BotPersonalit
  */
 function decideStandard(input: ScoreStrategyInput, p: BotPersonality): ScoreStrategyDecision {
   const { opponents } = input;
-  if (!input.hasWeapon || opponents.length === 0) return { kind: 'mission', irregular: false };
+  if (!input.hasWeapon) return { kind: 'mission', irregular: false };
   const holders = opponents.filter((o) => o.score > 0).length;
   if (holders / opponents.length < p.pointHolderRatioForHunt) return { kind: 'mission', irregular: false };
   const best = pickRichest(reachableOpponents(opponents, p));

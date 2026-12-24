@@ -10,12 +10,12 @@ describe('渋谷の外装と柱間', () => {
   const shop = buildings.find((b) => b.kind === 'commercial_building')!;
   const station = buildings.find((b) => b.kind === 'station_complex' && b.layers.some((l) => l.customBox))!;
   const tex = new Texture();
-  it('駅の各壁に実際の柱間数を持たせて階段を中央に寄せる',()=>{
-    const geo=buildProceduralBuildingsMesh([station],null,tex)!.geometry;
-    const a=geo.getAttribute('facade');
-    for(let i=0;i<a.count;i+=3){
-      if(a.getZ(i)!==4) continue;
-      expect(a.getW(i)%256).toBe(Math.max(a.getX(i),a.getX(i+1),a.getX(i+2)));
+  it('駅の各壁に実際の柱間数を持たせて階段を中央に寄せる', () => {
+    const geo = buildProceduralBuildingsMesh([station], null, tex)!.geometry;
+    const a = geo.getAttribute('facade');
+    for (let i = 0; i < a.count; i += 3) {
+      if (a.getZ(i) !== 4) continue;
+      expect(a.getW(i) % 256).toBe(Math.max(a.getX(i), a.getX(i + 1), a.getX(i + 2)));
     }
   });
   it('駅の梁と階段は地形の標高が変わっても同じ階に残る', () => {

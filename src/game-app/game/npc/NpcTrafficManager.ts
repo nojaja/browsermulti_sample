@@ -4,7 +4,7 @@ import { TransitVehicle } from '../VehicleActor';
 import type { INpcVehicleManager as NpcVehicleManager, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { createCivilianDriverAi } from './civilianDriverAi';
 import { LaneDriver, snapToLane } from './LaneDriving';
-import type { NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
+import type { NpcDriverAI, NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { TrafficAvoidance } from './traffic/TrafficAvoidance';
 import { TrafficDriving } from './traffic/TrafficDriving';
 import { TrafficSpawner } from './traffic/TrafficSpawner';
@@ -174,35 +174,24 @@ export class NpcTrafficManager {
       y = snapped.y;
       angle = snapped.angle;
     }
-    const isPoliceRole =
-      (roleOverride !== undefined && POLICE_DRIVER_ROLES.has(roleOverride)) || POLICE_VEHICLE_CATEGORIES.has(category);
-
+    const role: NpcDriverRole = roleOverride ?? CATEGORY_DEFAULT_DRIVER_ROLE[category] ?? 'civilian';
+    const isPoliceRole = POLICE_DRIVER_ROLES.has(role) || POLICE_VEHICLE_CATEGORIES.has(category);
     const v = this.world.spawnVehicle(category, x, y, angle, isPoliceRole);
     v.isNpc = true;
     v.driverId = `npc_${v.id}`;
 
-    const role: NpcDriverRole = roleOverride ?? CATEGORY_DEFAULT_DRIVER_ROLE[category] ?? 'civilian';
     const gz = category === 'hansya_car' ? this.manager.getHansyaZoneAt(x, y) : null;
     v.hansyaId = gz?.id;
 
     const seq = this.manager.allocateSeq();
     v.aiDriver = {
+      ...createCivilianDriverAi(),
       role,
-      state: 'patrol',
-      aggression: false,
-      maxDriveSpeed: null,
-      stayInCar: false,
-      useCarWeapon: false,
       isAggressivePersonality: seq % 5 === 0,
       hansyaId: gz?.id,
       targetEntityId: null,
-      stateTimer: 0,
-      stopLineCooldown: 0,
-      lastTileKey: '',
       threatSearch: category === 'hansya_car' ? 'line_of_sight' : 'none',
       threatReaction: category === 'hansya_car' ? 'attack' : 'none',
-      crewDeployed: false,
-      missionOrder: null,
       blockedTime: 0,
       avoidanceMode: 'none',
       avoidanceTimer: 0,
@@ -243,7 +232,7 @@ export class NpcTrafficManager {
     for (const v of this.world.vehicles.values()) {
       if (!v.isNpc || v.exploded || !v.aiDriver || !v.driverId || v.aiDriver.stayInCar) continue;
       if (Math.hypot(v.x - x, v.y - y) > radius) continue;
-      this.applyDangerReactionToVehicle(v, sourceId ?? null);
+      this.applyDangerReactionToVehicle(v, v.aiDriver, sourceId ?? null);
     }
 
     if (kind === 'explosion' || kind === 'fire') {
@@ -256,11 +245,10 @@ export class NpcTrafficManager {
    * 概要: 反社勢は降車交戦、一般ドライバーは半数が暴走・半数が降車逃走を行う
    * 理由: 反応分岐を分離し notifyDangerEvent の複雑度を下げるため
    * @param v - NPC車両
+   * @param ai - 車両のAIドライバー
    * @param sourceId - イベント発生源ID
    */
-  private applyDangerReactionToVehicle(v: VehicleActor, sourceId: string | null): void {
-    const ai = v.aiDriver;
-    if (!ai) return;
+  private applyDangerReactionToVehicle(v: VehicleActor, ai: NpcDriverAI, sourceId: string | null): void {
     if (ai.role === 'hansya') {
       this.manager.pedManager.ejectDriverAsPedestrian(v, 'combat', sourceId);
       return;
@@ -307,14 +295,13 @@ export class NpcTrafficManager {
         this.manager.killPedestrian(ped);
       }
     }
-    if (v instanceof TransitVehicle && v.passengersCount > 0) {
-      const count = Math.min(v.passengersCount, 8);
-      for (let i = 0; i < count; i++) {
+    if (v instanceof TransitVehicle) {
+      Array.from({ length: Math.min(v.passengersCount, 8) }).forEach(() => {
         const ped = this.manager.spawnPedestrian('civilian', v.x, v.y);
         ped.sourceVehicleId = v.id;
         ped.isCharred = true;
         this.manager.killPedestrian(ped);
-      }
+      });
       v.passengersCount = 0;
     }
     v.driverId = null;
@@ -344,13 +331,14 @@ export class NpcTrafficManager {
   }
 
   /**
-   * 車両へのAIドライバー存在保証
-   * 概要: 指定車両に aiDriver が未設定であればデフォルトの民間ドライバーを付与して返す
+   * AIドライバーの状態の書き換え
+   * 概要: 指定車両の aiDriver を書き換える。未設定であればデフォルトの民間ドライバーを付与してから書き換える
    * 理由: エンジン制御コマンドがダミー車両や無登録車両に対しても安全に動作するようにするため
    * @param vehicleId - 対象車両ID
+   * @param changes - 書き換える項目
    * @returns 車両エンティティ（車両不在または爆発済みなら null）
    */
-  private ensureAiDriver(vehicleId: string): VehicleActor | null {
+  private updateAiDriver(vehicleId: string, changes: Partial<NpcDriverAI>): VehicleActor | null {
     const v = this.world.vehicles.get(vehicleId);
     if (!v || v.exploded) return null;
     if (!v.aiDriver) {
@@ -358,6 +346,7 @@ export class NpcTrafficManager {
       v.driverId = v.driverId ?? `npc_${v.id}`;
       v.aiDriver = createCivilianDriverAi();
     }
+    Object.assign(v.aiDriver, changes);
     return v;
   }
 
@@ -370,12 +359,7 @@ export class NpcTrafficManager {
    * @param y - 目標Y座標
    */
   gotoAreaInCar(vehicleId: string, x: number, y: number): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.aiDriver.state = 'goto_area';
-    v.aiDriver.missionOrder = 'goto_area';
-    v.aiDriver.targetX = x;
-    v.aiDriver.targetY = y;
+    this.updateAiDriver(vehicleId, { state: 'goto_area', missionOrder: 'goto_area', targetX: x, targetY: y });
   }
 
   /**
@@ -386,11 +370,11 @@ export class NpcTrafficManager {
    * @param targetVehicleId - 追従対象の車両ID
    */
   followCarInCar(vehicleId: string, targetVehicleId: string): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.aiDriver.state = 'follow_car';
-    v.aiDriver.missionOrder = 'follow_car';
-    v.aiDriver.targetEntityId = targetVehicleId;
+    this.updateAiDriver(vehicleId, {
+      state: 'follow_car',
+      missionOrder: 'follow_car',
+      targetEntityId: targetVehicleId,
+    });
   }
 
   /**
@@ -401,9 +385,7 @@ export class NpcTrafficManager {
    * @param stay - 車内に留める場合は true
    */
   setCharToStayInCar(vehicleId: string, stay: boolean): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.aiDriver.stayInCar = stay;
+    this.updateAiDriver(vehicleId, { stayInCar: stay });
   }
 
   /**
@@ -414,9 +396,7 @@ export class NpcTrafficManager {
    * @param aggression - 攻撃的運転を有効にする場合は true
    */
   setCharDriveAggression(vehicleId: string, aggression: boolean): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.aiDriver.aggression = aggression;
+    this.updateAiDriver(vehicleId, { aggression });
   }
 
   /**
@@ -427,9 +407,7 @@ export class NpcTrafficManager {
    * @param maxSpeed - 最高速度上限（解除時は null）
    */
   setCharMaxDriveSpeed(vehicleId: string, maxSpeed: number | null): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.aiDriver.maxDriveSpeed = maxSpeed;
+    this.updateAiDriver(vehicleId, { maxDriveSpeed: maxSpeed });
   }
 
   /**
@@ -440,9 +418,7 @@ export class NpcTrafficManager {
    * @param enable - 使用を許可する場合は true
    */
   setCharToUseCarWeapon(vehicleId: string, enable: boolean): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.aiDriver.useCarWeapon = enable;
+    this.updateAiDriver(vehicleId, { useCarWeapon: enable });
   }
 
   /**
@@ -452,12 +428,8 @@ export class NpcTrafficManager {
    * @param vehicleId - 対象車両ID
    */
   makeCarADummy(vehicleId: string): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.isNpc = true;
-    v.aiDriver.state = 'patrol';
-    v.aiDriver.missionOrder = null;
-    v.aiDriver.aggression = false;
+    const v = this.updateAiDriver(vehicleId, { state: 'patrol', missionOrder: null, aggression: false });
+    if (v) v.isNpc = true;
   }
 
   /**
@@ -467,11 +439,7 @@ export class NpcTrafficManager {
    * @param vehicleId - 対象車両ID
    */
   makeCarDriveAway(vehicleId: string): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.aiDriver.state = 'panic_drive';
-    v.aiDriver.missionOrder = 'drive_away';
-    v.aiDriver.aggression = true;
+    this.updateAiDriver(vehicleId, { state: 'panic_drive', missionOrder: 'drive_away', aggression: true });
   }
 
   /**
@@ -481,10 +449,7 @@ export class NpcTrafficManager {
    * @param vehicleId - 対象車両ID
    */
   giveDriverAndBrake(vehicleId: string): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.aiDriver.state = 'braking_stop';
-    v.aiDriver.missionOrder = null;
+    this.updateAiDriver(vehicleId, { state: 'braking_stop', missionOrder: null });
   }
 
   /**
@@ -495,9 +460,8 @@ export class NpcTrafficManager {
    * @param jammed - アクセル固着を有効にする場合は true
    */
   setCarJammedAccelerator(vehicleId: string, jammed: boolean): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v) return;
-    v.jammedAccelerator = jammed;
+    const v = this.updateAiDriver(vehicleId, {});
+    if (v) v.jammedAccelerator = jammed;
   }
 
   /**
@@ -509,10 +473,7 @@ export class NpcTrafficManager {
    * @param reactionMode - 脅威反応モード
    */
   setCharThreatSearch(vehicleId: string, searchMode: ThreatSearchMode, reactionMode: ThreatReactionMode): void {
-    const v = this.ensureAiDriver(vehicleId);
-    if (!v?.aiDriver) return;
-    v.aiDriver.threatSearch = searchMode;
-    v.aiDriver.threatReaction = reactionMode;
+    this.updateAiDriver(vehicleId, { threatSearch: searchMode, threatReaction: reactionMode });
   }
 
   /**

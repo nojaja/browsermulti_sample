@@ -667,7 +667,8 @@ function planManholes(input: EdgeMarkingInput, plan: EdgeMarkingPlan): void {
   const end = input.length - MANHOLE_END_MARGIN;
   const rnd = seededRandom(`manhole:${input.edgeId}`);
   let s = MANHOLE_END_MARGIN + rnd() * MANHOLE_STEP_MIN;
-  while (s <= end) {
+  // 間隔は MANHOLE_STEP_MIN 以上なので、この本数を超えて置くことはない
+  for (let i = 0; i <= end / MANHOLE_STEP_MIN && s <= end; i++) {
     const { side, width } = sides[Math.floor(rnd() * sides.length) % sides.length];
     const fromCurb = minGap + rnd() * (width - minGap * 2);
     plan.manholes.push({ s, offset: side * (half + fromCurb) });

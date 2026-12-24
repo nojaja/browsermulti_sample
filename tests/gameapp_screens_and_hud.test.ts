@@ -43,7 +43,13 @@ interface ScreenHudTestAccess {
   storage: {
     loadProfile: () => { name: string };
     saveProfile: (p: { name: string }) => void;
-    loadSettings: () => { controlPreset: string; touchControlMode: string; masterVolume: number; bgmVolume: number; seVolume: number };
+    loadSettings: () => {
+      controlPreset: string;
+      touchControlMode: string;
+      masterVolume: number;
+      bgmVolume: number;
+      seVolume: number;
+    };
     saveSettings: (s: Record<string, unknown>) => void;
   };
   start: () => void;

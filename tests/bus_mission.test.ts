@@ -12,6 +12,7 @@ import {
 import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 import type { NpcPedestrian, PlayerEntity } from '../src/game-app/game/WorldTypes';
 import type { CityMapData } from '../src/map/MapData';
+import { runBoarding } from './helpers/boarding';
 
 /**
  * バス停が複数存在するテスト用4車線直線マップを生成する
@@ -218,6 +219,8 @@ describe('VehicleMissionSystem bus mode', () => {
 
     const alightedIds = [...(alightingMission?.passengerNpcIds ?? [])];
     expect(alightedIds).toHaveLength(alightCount);
+
+    for (const ped of port.pedestrians) runBoarding(port, ped);
 
     // 6. 次の停留所に別の市民NPC（1人）がいる状態で降車完了 → 報酬付与＆降車NPCは再乗車せず、新規市民のみ乗車
     port.pedestrians.push(

@@ -31,5 +31,6 @@ export function chainShaderInjection(
    * @returns プログラムキャッシュキー
    */
   material.customProgramCacheKey = () => `${prevCacheKey()}|${cacheKey}`;
+  // 描画済み（コンパイル済み）のマテリアルにも反映する。v3 ワールドは地形・道路を先に描き、後から差し込むため必須
   material.needsUpdate = true;
 }

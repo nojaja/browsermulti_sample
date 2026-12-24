@@ -347,6 +347,39 @@ describe('loadV4MapProject: カタログハッシュによる OPFS キャッシ�
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('custom を読み込み済みなら、期待ハッシュを渡しても読み直さず同じものを返す', async () => {
+    stubFetch(() => new Response(null, { status: 500 }));
+    await saveProjectToOpfs(tinyProject('custom_mem', 'ローカル編集版'), 'custom');
+    const first = await loadV4MapProject('custom_mem');
+    await expect(loadV4MapProject('custom_mem', { expectedHash: 'dist_hash' })).resolves.toBe(first);
+  });
+
+  it('ダウンロードした版も OPFS から読んだ版も、ハッシュが同じか指定が無ければメモリの同じものを返す', async () => {
+    const bytes = await makeTarGz('hash_mem', 'v1');
+    setV4MapStorageAdapter(new InMemoryMapFsAdapter());
+    stubFetch(() => new Response(Uint8Array.from(bytes), { status: 200 }));
+    const downloaded = await loadV4MapProject('hash_mem', { expectedHash: 'h1' });
+    await expect(loadV4MapProject('hash_mem', { expectedHash: 'h1' })).resolves.toBe(downloaded);
+    await expect(loadV4MapProject('hash_mem')).resolves.toBe(downloaded);
+
+    invalidateV3MapProjectCache('hash_mem');
+    const fromOpfs = await loadV4MapProject('hash_mem', { expectedHash: 'h1' });
+    expect(fromOpfs).not.toBe(downloaded);
+    await expect(loadV4MapProject('hash_mem', { expectedHash: 'h1' })).resolves.toBe(fromOpfs);
+  });
+
+  it('古い版を捨てた後の再取得に失敗したら、古い版をメモリに残さない', async () => {
+    registerV3MapProject('stale_map', tinyProject('stale_map', '古い版'));
+    stubFetch(() => new Response(null, { status: 503 }));
+    await expect(loadV4MapProject('stale_map', { expectedHash: 'h2' })).rejects.toThrow('HTTP 503');
+    expect(getCachedV3MapProject('stale_map')).toBeUndefined();
+  });
+
+  it('200 でも HTML が返ったら（SPA の代替ページ）見つからない扱いにする', async () => {
+    stubFetch(() => new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } }));
+    await expect(loadV4MapProject('html_map')).rejects.toBeInstanceOf(MapNotFoundError);
+  });
+
   it('loadMapCatalog は no-cache で index.json を取得し、refresh で最新ハッシュへ更新する', async () => {
     let version = 1;
     const fetchMock = vi.fn(async () => {

@@ -16,16 +16,9 @@ const raycasterBuf = new THREE.Raycaster();
 const ndcBuf = new THREE.Vector2();
 
 /**
- * エディタ 3D 簡易プレビュー用カメラリグ生成
- *
- * 実ゲームプレビューと共通の PreviewCameraRig を、従来の簡易プレビューの高度設定（初期 260m・60〜800m）で生成する。
- * 実ゲームプレビューと同じカメラモード切替をエディタ内でも提供するため。
- * @param aspect ビューポートのアスペクト比
- * @param mode 初期カメラモード
- * @returns カメラリグ
- */
-/**
  * エディタ 3D 簡易プレビュー用のカメラリグを生成する
+ *
+ * 実ゲームプレビューと共通の PreviewCameraRig を、簡易プレビューの高度設定（初期 260m・60〜800m）で使う。
  * @param aspect 画面アスペクト比
  * @param mode カメラモード
  * @param freeHeight 初期高度 [m]（省略時は既定高度）
@@ -134,16 +127,16 @@ export function pickPreviewGroundPoint(
   raycasterBuf.setFromCamera(ndcBuf, camera);
   const { origin, direction } = raycasterBuf.ray;
   if (direction.y >= -1e-4) return null;
+  // 地形の高さに合わせて交点を求め直す（地形が無ければ高さ 0 の面で 1 回だけ）
+  const heights = heightAt ? [heightAt, heightAt, null] : [null];
+  const point = { x: 0, y: 0 };
   let targetY = 0;
-  let wx = 0;
-  let wy = 0;
-  const iterations = heightAt ? 3 : 1;
-  for (let i = 0; i < iterations; i++) {
+  for (const next of heights) {
     const t = (targetY - origin.y) / direction.y;
     if (t <= 0) return null;
-    wx = origin.x + direction.x * t;
-    wy = origin.z + direction.z * t;
-    if (heightAt) targetY = heightAt(wx, wy);
+    point.x = origin.x + direction.x * t;
+    point.y = origin.z + direction.z * t;
+    if (next) targetY = next(point.x, point.y);
   }
-  return { x: wx, y: wy };
+  return point;
 }

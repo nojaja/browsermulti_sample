@@ -7,7 +7,6 @@ import {
   resolveWorldObjects,
 } from '../../src/domain/index';
 import { type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../src/domain/schema/mapSchema';
-import { MapEditorStore } from '../../src/editor/MapEditorStore';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 
 /**
@@ -104,27 +103,20 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     expect(minZCoord).toBeLessThan(70); // 直線なら y=100 だが、カーブで y<70 を通る
   });
 
-  it('3. 簡易プレビューと実ゲームプレビューの地形・建物・オブジェクト数が 100% 一致する', () => {
+  it('3. 実ゲームプレビューは建物をカーブの上に置かず、配置オブジェクトを共通の処理で解決する', () => {
     const project = createUnifiedTestProject();
-    const store = new MapEditorStore(project);
-    const simple = store.buildSimple3DPreview(0, 0);
     const real = buildPreviewSceneDescriptor(project);
 
-    const simpleBuildings = simple.boxes.filter((b) => b.kind === 'building');
     const realBuildings = real.proceduralEnv.buildings;
 
-    // 旧アセット自動配置ビル機能は廃止されたため、簡易プレビューにも自動配置ビルを含めない
-    expect(simpleBuildings).toHaveLength(0);
     expect(realBuildings.length).toBeGreaterThan(0);
 
     // スプライン曲線上の頂点 (100, 70) 付近に建物が衝突配置されていないこと
     const onSplineCurve = realBuildings.filter((b) => Math.hypot(b.x - 100, b.y - 70) < 10);
     expect(onSplineCurve).toHaveLength(0);
 
-    // オブジェクト解決も 2D / 簡易プレビュー / 実ゲームプレビューで一致すること
     const resolvedObjects = resolveWorldObjects(project);
     expect(resolvedObjects.some((o) => o.id === 'obj_custom_1')).toBe(true);
-    expect(simple.boxes.filter((b) => b.kind === 'prop' || b.kind === 'pickup')).toHaveLength(resolvedObjects.length);
   });
 
   it('4. 直線道路の4レイヤー生成で歩道分離・路肩実線＋車線破線・ゼブラ横断歩道＆停止線が出力される', () => {

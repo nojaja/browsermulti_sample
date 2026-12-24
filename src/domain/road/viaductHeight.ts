@@ -78,9 +78,7 @@ export function computeViaductCrossingRaises(nodes: MapNode[], edges: MapEdge[])
     const a = edgeMap.get(c.edgeA);
     const b = edgeMap.get(c.edgeB);
     if (!a || !b) continue;
-    const pa = KIND_PRIORITY[a.kind];
-    const pb = KIND_PRIORITY[b.kind];
-    const raiseEdgeId = pa > pb || (pa === pb && a.id > b.id) ? a.id : b.id;
+    const raiseEdgeId = KIND_PRIORITY[a.kind] > KIND_PRIORITY[b.kind] ? a.id : b.id;
     const list = raises.get(raiseEdgeId);
     if (list) list.push({ point: c.point });
     else raises.set(raiseEdgeId, [{ point: c.point }]);

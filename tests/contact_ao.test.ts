@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { WorldHudRenderer } from '../src/game-app/ui/WorldHudRenderer';
 import {
   CONTACT_AO_OPACITY,
   CONTACT_AO_SCALE,
   computeVehicleContactAoTransform,
   RENDER_LAYERS,
 } from '../src/shared/LightingShadowSystem';
-import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
-import { WorldState } from '../src/game-app/game/WorldState';
-import { WorldHudRenderer } from '../src/game-app/ui/WorldHudRenderer';
 
 // visual_update_daytime_tokyo_spec §3.4
 describe('computeVehicleContactAoTransform（車両の接地 AO の配置）', () => {

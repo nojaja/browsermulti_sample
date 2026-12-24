@@ -468,7 +468,7 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
     { before: 0, after: 0.6 },
     { before: 1, after: 1 },
   ])(
-    '警官は停車中の車に接していれば運転手を引きずり降ろして逮捕する（ドア開放 $before → $after）',
+    '警官は停車中の車のそばで扉を開け始め、引きずり出した時点で逮捕する（ドア開放 $before → $after）',
     ({ before, after }) => {
       const { world, ai, target } = setupCombat();
       const ped = spawnCombatPed(world, 'cop', 'fist', target.id);
@@ -480,6 +480,11 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
       const bust = vi.spyOn(world, 'bustPlayer');
 
       ai.updateCombatOrArrestPedestrian(ped, 0);
+
+      expect(ped.boarding).toMatchObject({ kind: 'enter', vehicleId: car.id, pullOnly: true });
+      expect(bust).not.toHaveBeenCalled();
+
+      ai.dragOutPlayer(ped, car);
 
       expect(bust).toHaveBeenCalledWith(target.id);
       expect(car.doorTimer).toBe(after);
@@ -498,7 +503,7 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
 
     ai.updateCombatOrArrestPedestrian(ped, 0.1);
 
-    const doorAngle = 0.3 - Math.PI / 2;
+    const doorAngle = 0.3 + Math.PI / 2;
     expect(bust).not.toHaveBeenCalled();
     expect(steer).toHaveBeenCalledWith(
       ped,

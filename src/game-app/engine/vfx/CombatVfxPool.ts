@@ -1275,6 +1275,39 @@ export class CombatVfxPool {
   }
 
   /**
+   * 倒れ込みの砂ぼこり生成
+   *
+   * 引きずり出された人が地面に倒れた位置へ、低く広がる短い砂ぼこりを出す（player_controls.md §5.5）。
+   * @param x 発生 X 座標
+   * @param y 発生 Y 座標
+   */
+  spawnLandingDust(x: number, y: number): void {
+    for (let i = 0; i < 6; i++) {
+      const dir = (i / 6) * Math.PI * 2;
+      this.alphaPool.allocate({
+        kind: 'smoke_plume',
+        x,
+        y,
+        z: 0.15,
+        vx: Math.cos(dir) * 1.6,
+        vy: Math.sin(dir) * 1.6,
+        vz: 0.2,
+        delay: 0,
+        ttl: 0.35,
+        startScale: 0.25,
+        endScale: 0.7,
+        rotation: dir,
+        spin: 0.6,
+        startAlpha: 0.6,
+        horizontal: false,
+        gravity: 0,
+        bounce: 0,
+        colorHex: 0xb8ab94,
+      });
+    }
+  }
+
+  /**
    * 炎パフ生成
    *
    * 炎上中の車両や火炎放射向けに短寿命の火炎パーティクルを生成する。

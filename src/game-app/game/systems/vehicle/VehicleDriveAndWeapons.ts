@@ -1,10 +1,12 @@
+import { BOARD_RANGE, DOOR_CLOSE_SEC } from '../../../../domain/vfx/vehicleBoardingMotion';
 import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
 import { VEHICLES, WANTED_LEVELS, WEAPONS } from '../../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { frontWheelAngle, pullVelocityByFrontWheel, turnAroundRearAxle, yawFromFrontWheel } from './FrontWheelSteering';
 import { attachTrailerPair, detachTrailerPair, findReattachableTrailer } from './TrailerArticulation';
-import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC } from './VehicleObbGeometry';
+import { beginEjected, beginEnter, beginExit, snapToBoardingPose, stepBoarding } from './VehicleBoarding';
+import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC, vehicleObbSurfaceDist } from './VehicleObbGeometry';
 
 /** ハンドルを離したとき前輪が直進位置へ戻る速さ（操舵入力の単位で毎秒） */
 const STEER_RETURN_PER_SEC = 9;
@@ -89,20 +91,11 @@ export class VehicleDriveController {
    */
   private findNearestEnterableVehicle(p: PlayerEntity): VehicleActor | null {
     let best: VehicleActor | null = null;
-    let bestDist = 2.2;
+    let bestDist = BOARD_RANGE;
     const skipIds = p.isBot ? p.deliveredVehicleIds : undefined;
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded || v.category === 'train' || VEHICLES[v.category]?.isTrailer || skipIds?.has(v.id)) continue;
-      const spec = VEHICLES[v.category];
-      const dxWorld = p.x - v.x;
-      const dyWorld = p.y - v.y;
-      const cos = Math.cos(-v.angle);
-      const sin = Math.sin(-v.angle);
-      const localX = dxWorld * cos - dyWorld * sin;
-      const localY = dxWorld * sin + dyWorld * cos;
-      const dx = Math.max(0, Math.abs(localX) - spec.lengthMeters * 0.5);
-      const dy = Math.max(0, Math.abs(localY) - spec.widthMeters * 0.5);
-      const surfaceDist = Math.hypot(dx, dy);
+      if (v.exploded || v.category === 'train' || VEHICLES[v.category].isTrailer || skipIds?.has(v.id)) continue;
+      const surfaceDist = vehicleObbSurfaceDist(p.x, p.y, v);
       if (surfaceDist < bestDist) {
         bestDist = surfaceDist;
         best = v;
@@ -136,27 +129,94 @@ export class VehicleDriveController {
       return;
     }
     if (best.driverId !== null && best.driverId !== thief.id) {
-      const prevDriver = this.world.players.get(best.driverId);
-      if (prevDriver) {
-        this.exitVehicle(prevDriver);
-        prevDriver.stunTimer = Math.max(prevDriver.stunTimer, 2.0);
-      }
+      this.forceExitVehicle(best.driverId, 2.0);
     }
   }
 
   /**
-   * 最寄り車両搭乗試行。
-   * 搭乗可能な最寄り車両を検索し、既存運転者の引きずり降ろし・乗車状態設定・スコア/手配度更新を行う。
-   * プレイヤーの乗車アクション入力を処理するため。
+   * 最寄り車両への即時搭乗。
+   * 搭乗可能な最寄り車両を検索し、動作を付けずにその場で乗車を確定する。
+   * 両側の扉が塞がれて扉の前に立てない場合でも乗車できるようにするため。
    * @param p 搭乗を試みるプレイヤーエンティティ
    */
   tryEnterNearestVehicle(p: PlayerEntity): void {
     const best = this.findNearestEnterableVehicle(p);
-    if (!best) return;
+    if (best) this.enterVehicle(p, best);
+  }
 
-    const wasNpcDriver = best.driverId !== null && !this.world.players.has(best.driverId);
-    const wasCopOccupied =
-      best.category === 'police' && wasNpcDriver && (best.isPoliceNpc || best.aiDriver?.role === 'police');
+  /**
+   * 乗降操作の開始（player_controls.md §5.5）。
+   * 乗車中なら降りる動作、徒歩なら最寄り車両へ乗る動作を始める。扉の前に立てないときは動作なしで即時に乗り降りする。
+   * @param p 操作したプレイヤー
+   */
+  beginEnterOrExit(p: PlayerEntity): void {
+    if (p.vehicleId) {
+      const current = this.world.vehicles.get(p.vehicleId);
+      if (!current || !beginExit(this.world, p, current)) this.exitVehicle(p);
+      return;
+    }
+    const best = this.findNearestEnterableVehicle(p);
+    if (best && !beginEnter(this.world, p, best)) this.tryEnterNearestVehicle(p);
+  }
+
+  /**
+   * プレイヤーの乗り降りの動作を 1 ステップ進め、各時点で運転者の排除・乗車・降車を確定する。
+   * @param p 動作中のプレイヤー
+   * @param dt 経過時間（秒）
+   * @returns 動作を取りやめた場合は false（通常の更新を続ける）
+   */
+  stepPlayerBoarding(p: PlayerEntity, dt: number): boolean {
+    const v = p.boarding ? this.world.vehicles.get(p.boarding.vehicleId) : undefined;
+    const event = stepBoarding(this.world, p, dt);
+    if (!v || event === 'cancelled') return false;
+    if (event === 'pull') {
+      const copOccupied = this.isCopOccupied(v);
+      this.displaceExistingDriver(v, p);
+      // 引きずり出すと無人になるため、手配は引きずり出した時点の乗員で決める
+      this.reportPoliceCarTheft(p, v, copOccupied);
+    } else if (event === 'seated') {
+      this.enterVehicle(p, v);
+      v.doorTimer = DOOR_CLOSE_SEC;
+    } else if (event === 'doorOpened') {
+      this.exitVehicle(p);
+      // カークラッシャーで解体された車両からは、降車位置に立って終わる
+      if (v.exploded) p.boarding = null;
+      else snapToBoardingPose(this.world, p);
+    }
+    return true;
+  }
+
+  /**
+   * NPC の警官が運転している車両か。
+   * @param v 対象車両
+   * @returns 警官が運転していれば true
+   */
+  private isCopOccupied(v: VehicleActor): boolean {
+    const isNpcDriver = v.driverId !== null && !this.world.players.has(v.driverId);
+    return isNpcDriver && (v.isPoliceNpc || v.aiDriver?.role === 'police');
+  }
+
+  /**
+   * パトカーの強奪が見られていれば犯罪スコアを加算する。
+   * @param p 強奪したプレイヤー
+   * @param v 対象車両
+   * @param copOccupied 警官が乗っていたか
+   */
+  private reportPoliceCarTheft(p: PlayerEntity, v: VehicleActor, copOccupied: boolean): void {
+    if (v.category !== 'police' || p.wantedLevel >= 1) return;
+    if (copOccupied || this.hasNearbyPoliceWitness(p.x, p.y, v.id)) {
+      this.world.addCrimeScore(p.id, WANTED_LEVELS[0].crimeScoreThreshold);
+    }
+  }
+
+  /**
+   * 車両への乗車を確定する。
+   * 残っている運転者の引きずり降ろし・乗車状態設定・手配・通知・ミッション開始を行う。
+   * @param p 乗るプレイヤー
+   * @param best 対象車両
+   */
+  private enterVehicle(p: PlayerEntity, best: VehicleActor): void {
+    const wasCopOccupied = this.isCopOccupied(best);
 
     this.displaceExistingDriver(best, p);
 
@@ -169,13 +229,7 @@ export class VehicleDriveController {
     p.x = best.x;
     p.y = best.y;
 
-    const committedPoliceTheft =
-      best.category === 'police' &&
-      p.wantedLevel < 1 &&
-      (wasCopOccupied || this.hasNearbyPoliceWitness(p.x, p.y, best.id));
-    if (committedPoliceTheft) {
-      this.world.addCrimeScore(p.id, WANTED_LEVELS[0].crimeScoreThreshold);
-    }
+    this.reportPoliceCarTheft(p, best, wasCopOccupied);
 
     this.world.recentHudNotices.push({
       playerId: p.id,
@@ -254,10 +308,11 @@ export class VehicleDriveController {
   forceExitVehicle(playerId: string, stunSec = 0): boolean {
     const p = this.world.players.get(playerId);
     if (!p?.alive || !p.vehicleId) return false;
+    const v = this.world.vehicles.get(p.vehicleId);
+    p.boarding = null;
     this.exitVehicle(p);
-    if (stunSec > 0) {
-      p.stunTimer = Math.max(p.stunTimer, stunSec);
-    }
+    p.stunTimer = Math.max(p.stunTimer, stunSec);
+    if (v && !v.exploded) beginEjected(this.world, p, v);
     return true;
   }
 
@@ -541,7 +596,7 @@ export class VehicleDriveController {
       return Math.sign(prev) * rest;
     }
     let next: number;
-    if (prev === 0 || prev * rawSteer < 0) {
+    if (prev * rawSteer <= 0) {
       next = rawSteer * 0.45;
     } else {
       const diff = rawSteer - prev;
@@ -707,9 +762,7 @@ export class VehicleDriveController {
     specialHeld: boolean,
     dt: number,
   ): void {
-    if (v.vehicleFireCooldown > 0) {
-      v.vehicleFireCooldown = Math.max(0, v.vehicleFireCooldown - dt);
-    }
+    v.vehicleFireCooldown = Math.max(0, v.vehicleFireCooldown - dt);
 
     const fireHeld = (input.actions & InputAction.FIRE) !== 0;
     if (fireHeld && v.vehicleWeapon && v.vehicleWeaponAmmo > 0 && v.vehicleFireCooldown <= 0) {
@@ -740,7 +793,6 @@ export class VehicleDriveController {
       }
       return;
     }
-    if (v.attachedTrailerId) return;
     const cand = findReattachableTrailer(v, this.world.vehicles.values());
     if (cand) {
       attachTrailerPair(v, cand);

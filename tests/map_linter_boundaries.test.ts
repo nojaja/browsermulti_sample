@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { GameRandom } from '../src/game-app/game/GameRandom';
 import { compileCityMap } from '../src/map/MapCompiler';
-import { lintCityMap } from '../src/map/MapLinter';
+import { lintCityMap, type MapLintReport } from '../src/map/MapLinter';
 import {
   type BlockArchetype,
   type CityMapData,
@@ -59,6 +60,24 @@ function route(from: string, to: string, roadProfile: TopologyRoad['roadProfile'
     trafficDensity: 1,
     routingStyle: 'orthogonal_auto',
   };
+}
+
+/**
+ * 印が広がらなくなるまで隣へ写す方法で、最初の道路とつながるタイルを数える
+ * @param map 検査用地図
+ * @returns つながっている道路タイル数
+ */
+function floodFromFirstRoad(map: CityMapData): number {
+  const roads = Array.from(map.tiles.keys()).filter((i) => map.tiles[i] === TileType.ROAD);
+  const cells = roads.map((i) => ({ x: i % map.width, y: Math.floor(i / map.width) }));
+  const reached = new Set(cells.slice(0, 1));
+  for (let size = -1; size !== reached.size;) {
+    size = reached.size;
+    for (const c of cells) {
+      if ([...reached].some((r) => Math.abs(r.x - c.x) + Math.abs(r.y - c.y) === 1)) reached.add(c);
+    }
+  }
+  return reached.size;
 }
 
 describe('地図リンターの境界と品質指標', () => {
@@ -151,6 +170,41 @@ describe('地図リンターの境界と品質指標', () => {
     map.medianTiles[1 * map.width + 2] = 0;
     map.medianTiles[5 * map.width + 2] = 0;
     expect(lintCityMap(map)).toMatchObject({ ok: true, shortMedianSegments: 0 });
+  });
+
+  it.each<[string, (map: CityMapData) => void, Partial<MapLintReport>]>([
+    ['孤立した道路', (map) => map.tiles.set([TileType.ROAD], 15), { isolatedRoadTiles: 1 }],
+    ['建物の上のスポーン', (map) => map.spawnPoints.push({ x: 4, y: 7 }), { invalidSpawns: 1 }],
+  ])('%sが 1 つあるだけで不合格になる', (_, spoil, expected) => {
+    const map = makeLintMap(4, 4);
+    map.tiles[0] = TileType.ROAD;
+    map.tiles[4] = TileType.ROAD;
+    map.tiles[2 * 4 + 1] = TileType.BUILDING;
+    map.spawnPoints = [{ x: 0, y: 0 }];
+    expect(lintCityMap(map)).toMatchObject({ ok: true, invalidSpawns: 0, isolatedRoadTiles: 0 });
+    spoil(map);
+    expect(lintCityMap(map)).toMatchObject({ ok: false, reachableRoadTiles: 2, ...expected });
+  });
+
+  it('分離帯の無い種別の道路は、短区間でも数えない', () => {
+    const map = makeLintMap(12, 12);
+    map.medianTiles.fill(1);
+    const topology = map.topology;
+    if (!topology) throw new Error('Missing fixture topology');
+    topology.anchors = [topologyAnchor('a', 1, 1), topologyAnchor('b', 3, 1)];
+    topology.roads = [route('a', 'b', 'R1_2L')];
+    expect(lintCityMap(map).shortMedianSegments).toBe(0);
+    topology.roads = [route('a', 'b', 'R3_4L_MED')];
+    expect(lintCityMap(map).shortMedianSegments).toBe(1);
+  });
+
+  it('散らばった道路でも、最初の道路と上下左右でつながるタイルだけを到達可能とする', () => {
+    const random = new GameRandom(20_261_223);
+    for (let trial = 0; trial < 60; trial++) {
+      const map = makeLintMap(2 + (trial % 5), 7);
+      for (let i = 0; i < map.tiles.length; i++) if (random.next() < 0.6) map.tiles[i] = TileType.ROAD;
+      expect(lintCityMap(map).reachableRoadTiles).toBe(floodFromFirstRoad(map));
+    }
   });
 
   it('道路のない地図に到達可能タイルがないことを示す', () => {

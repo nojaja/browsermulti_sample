@@ -7,8 +7,7 @@
  */
 
 import * as THREE from 'three';
-import { KNOCKABLE_SHAPES, type KnockableKind } from '../domain/props/knockableProps';
-import type { ConstructionProp } from '../domain/road/constructionSites';
+import { KNOCKABLE_SHAPES, type KnockableKind, type KnockableShape } from '../domain/props/knockableProps';
 import { getAwningMaterial, pushQuad, type Sink } from './StreetDressingMesh';
 
 type P3 = [number, number, number];
@@ -38,30 +37,19 @@ const SIGN_BOARD = new THREE.Color(0xffffff);
 const SIGN_HALF_DEPTH = 0.2;
 export const SIGN_HEIGHT = 0.9;
 
-/** 形を書く小物（位置・向き・大きさ） */
-type PropFrame = Pick<ConstructionProp, 'x' | 'y' | 'heading' | 'length' | 'width'>;
+/** 形を書く小物の大きさ（原点が足元の中心、向きは +X） */
+type PropSize = Pick<KnockableShape, 'length' | 'width'>;
 
 /**
  * 角錐台の側面を書く
  * @param sink 書き込み先
- * @param x 中心 X
- * @param y 中心 Y
  * @param z0 下端の高さ
  * @param z1 上端の高さ
  * @param r0 下端の半径
  * @param r1 上端の半径
  * @param color 色
  */
-function pushFrustum(
-  sink: Sink,
-  x: number,
-  y: number,
-  z0: number,
-  z1: number,
-  r0: number,
-  r1: number,
-  color: THREE.Color,
-): void {
+function pushFrustum(sink: Sink, z0: number, z1: number, r0: number, r1: number, color: THREE.Color): void {
   for (let i = 0; i < CONE_SIDES; i++) {
     const a0 = (i / CONE_SIDES) * Math.PI * 2;
     const a1 = ((i + 1) / CONE_SIDES) * Math.PI * 2;
@@ -72,7 +60,7 @@ function pushFrustum(
      * @param z 高さ
      * @returns 点
      */
-    const p = (a: number, r: number, z: number): P3 => [x + Math.cos(a) * r, y + Math.sin(a) * r, z];
+    const p = (a: number, r: number, z: number): P3 => [Math.cos(a) * r, Math.sin(a) * r, z];
     pushQuad(sink, p(a0, r0, z0), p(a1, r0, z0), p(a1, r1, z1), p(a0, r1, z1), color);
   }
 }
@@ -80,10 +68,8 @@ function pushFrustum(
 /**
  * カラーコーン（オレンジの円錐に白い反射帯）
  * @param sink 書き込み先
- * @param p 小物
- * @param z 足元の高さ
  */
-function pushCone(sink: Sink, p: PropFrame, z: number): void {
+function pushCone(sink: Sink): void {
   /**
    * 高さ h のコーンの半径
    * @param h 高さ
@@ -91,54 +77,39 @@ function pushCone(sink: Sink, p: PropFrame, z: number): void {
    */
   const r = (h: number) => CONE_BASE_RADIUS + (CONE_TOP_RADIUS - CONE_BASE_RADIUS) * (h / CONE_HEIGHT);
   const [b0, b1] = CONE_BAND;
-  pushFrustum(sink, p.x, p.y, z, z + b0, r(0), r(b0), ORANGE);
-  pushFrustum(sink, p.x, p.y, z + b0, z + b1, r(b0), r(b1), WHITE);
-  pushFrustum(sink, p.x, p.y, z + b1, z + CONE_HEIGHT, r(b1), r(CONE_HEIGHT), ORANGE);
-}
-
-/**
- * 小物のローカル座標（along = 進行方向、across = 左法線方向）をワールドへ
- * @param p 小物
- * @param along 進行方向のずれ
- * @param across 横のずれ
- * @param z 高さ
- * @returns 点
- */
-function local(p: PropFrame, along: number, across: number, z: number): P3 {
-  const c = Math.cos(p.heading);
-  const s = Math.sin(p.heading);
-  return [p.x + c * along - s * across, p.y + s * along + c * across, z];
+  pushFrustum(sink, 0, b0, r(0), r(b0), ORANGE);
+  pushFrustum(sink, b0, b1, r(b0), r(b1), WHITE);
+  pushFrustum(sink, b1, CONE_HEIGHT, r(b1), r(CONE_HEIGHT), ORANGE);
 }
 
 /**
  * バリケード（車線を横切る黄黒の縞の板と 2 本の脚）
  * @param sink 書き込み先
- * @param p 小物
- * @param z 足元の高さ
+ * @param p 小物の大きさ
  */
-function pushBarricade(sink: Sink, p: PropFrame, z: number): void {
+function pushBarricade(sink: Sink, p: PropSize): void {
   const half = p.width / 2;
-  const stripes = Math.max(2, Math.round(p.width / BARRICADE_STRIPE));
+  const stripes = Math.round(p.width / BARRICADE_STRIPE);
   for (let i = 0; i < stripes; i++) {
     const a = -half + (p.width * i) / stripes;
     const b = -half + (p.width * (i + 1)) / stripes;
     const color = i % 2 === 0 ? YELLOW : BLACK;
     pushQuad(
       sink,
-      local(p, 0, a, z + BARRICADE_BOARD_BOTTOM),
-      local(p, 0, b, z + BARRICADE_BOARD_BOTTOM),
-      local(p, 0, b, z + BARRICADE_BOARD_TOP),
-      local(p, 0, a, z + BARRICADE_BOARD_TOP),
+      [0, a, BARRICADE_BOARD_BOTTOM],
+      [0, b, BARRICADE_BOARD_BOTTOM],
+      [0, b, BARRICADE_BOARD_TOP],
+      [0, a, BARRICADE_BOARD_TOP],
       color,
     );
   }
   for (const across of [-half + 0.1, half - 0.1]) {
     pushQuad(
       sink,
-      local(p, -p.length / 2, across, z),
-      local(p, p.length / 2, across, z),
-      local(p, 0.03, across, z + BARRICADE_BOARD_TOP),
-      local(p, -0.03, across, z + BARRICADE_BOARD_TOP),
+      [-p.length / 2, across, 0],
+      [p.length / 2, across, 0],
+      [0.03, across, BARRICADE_BOARD_TOP],
+      [-0.03, across, BARRICADE_BOARD_TOP],
       LEG_GRAY,
     );
   }
@@ -147,23 +118,14 @@ function pushBarricade(sink: Sink, p: PropFrame, z: number): void {
 /**
  * スタンド看板（A 型。前後 2 枚の板が上で合わさる。板の色はインスタンスカラーで付ける）
  * @param sink 書き込み先
- * @param p 看板（向き = 板の面の外向き）
- * @param z 足元の高さ
+ * @param p 看板の大きさ（+X = 板の面の外向き）
  */
-function pushStandSign(sink: Sink, p: PropFrame, z: number): void {
+function pushStandSign(sink: Sink, p: PropSize): void {
   const w = p.width / 2;
-  const top = z + SIGN_HEIGHT;
   for (const side of [1, -1]) {
     const foot = side * SIGN_HALF_DEPTH;
     const head = side * 0.02;
-    pushQuad(
-      sink,
-      local(p, foot, -w, z),
-      local(p, foot, w, z),
-      local(p, head, w, top),
-      local(p, head, -w, top),
-      SIGN_FRAME,
-    );
+    pushQuad(sink, [foot, -w, 0], [foot, w, 0], [head, w, SIGN_HEIGHT], [head, -w, SIGN_HEIGHT], SIGN_FRAME);
     // 枠の内側の板（少し外へ浮かせる）
     const inset = 0.06;
     const t0 = 0.12;
@@ -174,14 +136,13 @@ function pushStandSign(sink: Sink, p: PropFrame, z: number): void {
      * @param across 横の位置
      * @returns 点
      */
-    const at = (t: number, across: number): P3 =>
-      local(p, foot + (head - foot) * t + side * 0.01, across, z + SIGN_HEIGHT * t);
+    const at = (t: number, across: number): P3 => [foot + (head - foot) * t + side * 0.01, across, SIGN_HEIGHT * t];
     pushQuad(sink, at(t0, -w + inset), at(t0, w - inset), at(t1, w - inset), at(t1, -w + inset), SIGN_BOARD);
   }
 }
 
 /** 配置物 1 つ分の形を書く関数 */
-const KNOCKABLE_WRITERS: Record<KnockableKind, (sink: Sink, p: PropFrame, z: number) => void> = {
+const KNOCKABLE_WRITERS: Record<KnockableKind, (sink: Sink, p: PropSize) => void> = {
   cone: pushCone,
   barricade: pushBarricade,
   standSign: pushStandSign,
@@ -193,9 +154,8 @@ const KNOCKABLE_WRITERS: Record<KnockableKind, (sink: Sink, p: PropFrame, z: num
  * @returns ジオメトリ
  */
 export function createKnockableGeometry(kind: KnockableKind): THREE.BufferGeometry {
-  const s = KNOCKABLE_SHAPES[kind];
   const sink: Sink = { pos: [], col: [] };
-  KNOCKABLE_WRITERS[kind](sink, { x: 0, y: 0, heading: 0, length: s.length, width: s.width }, 0);
+  KNOCKABLE_WRITERS[kind](sink, KNOCKABLE_SHAPES[kind]);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(sink.pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(sink.col, 3));

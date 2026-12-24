@@ -281,8 +281,9 @@ export class BotScoreStrategist {
    */
   private maybePushRunOver(bot: PlayerEntity, st: GoalState, others: Opponents, points: boolean): void {
     const heading = this.headingOf(bot);
-    const allowed = heading === null ? null : this.runOverFilter(st, points);
-    if (heading === null || !allowed) return;
+    if (heading === null) return;
+    const allowed = this.runOverFilter(st, points);
+    if (!allowed) return;
     const candidates: RunOverCandidate[] = [];
     for (const { player, dist } of others) {
       if (dist > RUN_OVER_RULES.maxDist || player.vehicleId || !allowed(player.id)) continue;

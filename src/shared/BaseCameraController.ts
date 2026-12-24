@@ -308,7 +308,7 @@ export class BaseCameraController {
     panX: number,
     panY: number,
     isDead: boolean,
-    airHeight = 0,
+    airHeight: number,
   ): { desiredX: number; desiredY: number; desiredHeight: number } {
     const speed = Math.hypot(vx, vy);
     const isAirborneOrMovingFast = airHeight > 0.1 || speed > 0.5;

@@ -14,9 +14,8 @@ const { joinRoom } = trystero;
 // RoomSignaling を読み込み済みだと上のモックが効かない。
 // モジュールキャッシュを捨ててから読み込み、必ずモック版の依存に結びつける。
 vi.resetModules();
-const { buildInviteUrl, createHostRoom, extractRoomIdFromHash, generateRoomId, joinGuestRoom } = await import(
-  '../src/game-app/net/RoomSignaling'
-);
+const { buildInviteUrl, createHostRoom, extractRoomIdFromHash, generateRoomId, joinGuestRoom } =
+  await import('../src/game-app/net/RoomSignaling');
 // このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
 afterAll(() => {
   vi.resetModules();

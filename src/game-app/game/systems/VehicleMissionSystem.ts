@@ -8,6 +8,8 @@ import {
   type PlayableWorldBounds,
   projectPlayableBounds,
 } from '../../../domain/schema/mapSchema';
+import { boardingWorldToLocal } from '../../../domain/vfx/vehicleBoardingMotion';
+import { resolveVehicleDoors } from '../../../domain/vfx/vehicleDoors';
 import { type CityMapData, TileType } from '../../../map/MapData';
 import { NpcPedestrianActor } from '../CharacterActor';
 import { PED_SPAWN_MAX_DIST, SPAWN_MIN_DIST } from '../config/npcConfig';
@@ -15,6 +17,8 @@ import { VEHICLES, type VehicleCategory, type VehicleSpec } from '../constants';
 import type { GameRandom } from '../GameRandom';
 import type { VehicleActor } from '../VehicleActor';
 import type { HudNoticeEvent, NpcPedestrian, PlayerEntity, ScorePopupEvent } from '../WorldTypes';
+import { beginEnter, beginExit, stepBoarding } from './vehicle/VehicleBoarding';
+import { vehicleObbSurfaceDist } from './vehicle/VehicleObbGeometry';
 
 /** 目的地マーカーの正方形サイズ（一辺メートル） */
 export const MISSION_MARKER_SIZE_METERS = 7.0;
@@ -74,6 +78,10 @@ const MISSION_NPC_WALK_SPEED = 4.2;
 
 /** NPCが車両へ到着したとみなす距離（m） */
 const MISSION_NPC_BOARD_DISTANCE = 1.8;
+/** 車体の表面からこの距離まで近づいたら乗り込む動作を始める（m） */
+const MISSION_NPC_BOARD_SURFACE_DISTANCE = 0.9;
+/** 複数の乗客が順に乗り込む・降りる間隔（秒） */
+const MISSION_NPC_BOARD_INTERVAL_SEC = 0.3;
 
 /** NPC乗り込み/乗客迎車の安全タイムアウト（秒） */
 const MISSION_NPC_BOARD_TIMEOUT_SEC = 4.5;
@@ -1033,10 +1041,14 @@ export class VehicleMissionSystem {
    * @param vehicle 対象車両
    * @param idPrefix エンティティID接頭辞
    * @param sideOffset 車両側方オフセット距離（m）
+   * @param delaySec 降り始めるまでの待ち時間（秒）
    * @returns 生成した NPC ID
    */
-  private spawnAlightingNpc(vehicle: VehicleActor, idPrefix: string, sideOffset: number): string {
-    const exitPos = resolveSafeSidePosition(this.port, vehicle.x, vehicle.y, vehicle.angle, sideOffset);
+  private spawnAlightingNpc(vehicle: VehicleActor, idPrefix: string, sideOffset: number, delaySec = 0): string {
+    // 乗り込んだ扉の側（無ければ左側通行の歩道側の左）を優先し、境界の外や障害物に当たるなら反対側へ降ろす
+    const door = resolveVehicleDoors(vehicle.spec)[vehicle.passengerDoor ?? -1];
+    const yaw = vehicle.angle + (door?.side === 1 ? 0 : Math.PI);
+    const exitPos = resolveSafeSidePosition(this.port, vehicle.x, vehicle.y, yaw, sideOffset);
     const exitZ = this.port.getGroundElevationAt(exitPos.x, exitPos.y, vehicle.z);
     const npcId = this.port.nextEntityId(idPrefix);
     const npc = new NpcPedestrianActor({
@@ -1054,6 +1066,11 @@ export class VehicleMissionSystem {
     npc.noTaxiBoarding = true;
     this.alightedTaxiNpcIds.add(npcId);
     this.port.pedestrians.push(npc);
+    const lateral = boardingWorldToLocal(vehicle, 1, exitPos.x, exitPos.y).ly;
+    // 左右とも降りられず前後へ逃がしたときは、扉からの動作を付けない
+    if (Math.abs(lateral) > 0.5) {
+      beginExit(this.port, npc, vehicle, { side: lateral < 0 ? -1 : 1, asPassenger: true, hurried: true, delaySec });
+    }
     return npcId;
   }
 
@@ -1072,6 +1089,7 @@ export class VehicleMissionSystem {
    * @param dt 経過時間（秒）
    */
   private walkAlightingNpcAway(npc: NpcPedestrianActor, dt: number): void {
+    if (npc.boarding) return;
     const awayX = npc.x + Math.cos(npc.angle) * 4.0;
     const awayY = npc.y + Math.sin(npc.angle) * 4.0;
     this.walkNpcToward(npc, awayX, awayY, dt, 0.2);
@@ -1109,8 +1127,7 @@ export class VehicleMissionSystem {
     if (mission.phase !== 'boarding') return;
 
     mission.phaseElapsedSec += dt;
-    const arrived = this.walkNpcToward(npc, vehicle.x, vehicle.y, dt, MISSION_NPC_BOARD_DISTANCE);
-    if (!arrived && mission.phaseElapsedSec < MISSION_NPC_BOARD_TIMEOUT_SEC) return;
+    if (!this.boardNpc(npc, vehicle, mission, dt, false)) return;
 
     // NPC乗り込み完了：車両をNPC運転車両へ切り替えて発進させる
     const npcId = mission.npcId;
@@ -1272,8 +1289,7 @@ export class VehicleMissionSystem {
     }
 
     mission.phaseElapsedSec += dt;
-    const arrived = this.walkNpcToward(npc, vehicle.x, vehicle.y, dt, MISSION_NPC_BOARD_DISTANCE);
-    if (!arrived && mission.phaseElapsedSec < MISSION_NPC_BOARD_TIMEOUT_SEC) return;
+    if (!this.boardNpc(npc, vehicle, mission, dt, true)) return;
 
     // 乗客乗車完了：目的地を設定・表示する（マーカー脇にNPCは置かない）
     this.removeNpcById(npc.id);
@@ -1342,7 +1358,7 @@ export class VehicleMissionSystem {
     mission.phaseElapsedSec += dt;
     this.walkAlightingNpcAway(npc, dt);
 
-    if (mission.phaseElapsedSec < TAXI_ALIGHT_DURATION_SEC) return;
+    if (mission.phaseElapsedSec < TAXI_ALIGHT_DURATION_SEC || npc.boarding) return;
 
     // 降車完了：報酬を付与し、NPCを通常市民へ解放（再乗車不可）、次の乗客待ちへ戻る
     this.releaseAlightedNpc(npc);
@@ -1701,8 +1717,7 @@ export class VehicleMissionSystem {
     for (const id of pending) {
       const npc = this.findNpcById(id);
       if (!npc?.alive || npc.state === 'dead') continue;
-      const arrived = this.walkNpcToward(npc, vehicle.x, vehicle.y, dt, MISSION_NPC_BOARD_DISTANCE + 0.8);
-      if (arrived || mission.phaseElapsedSec >= MISSION_NPC_BOARD_TIMEOUT_SEC) {
+      if (this.boardNpc(npc, vehicle, mission, dt, true)) {
         this.removeNpcById(id);
         boardedNow += 1;
       } else {
@@ -1741,9 +1756,11 @@ export class VehicleMissionSystem {
 
     const alightCount = 1 + Math.floor(this.port.random.next() * onboard);
     const exitIds: string[] = [];
+    // 人数が多いほど間隔を詰め、停車時間が延びすぎないようにする
+    const intervalSec = Math.min(MISSION_NPC_BOARD_INTERVAL_SEC, TAXI_ALIGHT_DURATION_SEC / alightCount);
 
     for (let i = 0; i < alightCount; i++) {
-      exitIds.push(this.spawnAlightingNpc(vehicle, 'bus_passenger_out', 2.8 + i * 0.55));
+      exitIds.push(this.spawnAlightingNpc(vehicle, 'bus_passenger_out', 2.8 + i * 0.55, i * intervalSec));
     }
 
     mission.passengerNpcIds = exitIds;
@@ -1761,12 +1778,14 @@ export class VehicleMissionSystem {
   private stepBusAlighting(mission: VehicleMissionState, vehicle: VehicleActor, dt: number): void {
     mission.phaseElapsedSec += dt;
     const exitIds = mission.passengerNpcIds ?? [];
+    let isExiting = false;
     for (const id of exitIds) {
       const npc = this.findNpcById(id);
       if (!npc?.alive || npc.state === 'dead') continue;
+      isExiting ||= npc.boarding !== null;
       this.walkAlightingNpcAway(npc, dt);
     }
-    if (mission.phaseElapsedSec < TAXI_ALIGHT_DURATION_SEC) return;
+    if (mission.phaseElapsedSec < TAXI_ALIGHT_DURATION_SEC || isExiting) return;
 
     for (const id of exitIds) {
       const npc = this.findNpcById(id);
@@ -1818,6 +1837,31 @@ export class VehicleMissionSystem {
     mission.destKind = next.kind;
     mission.distanceMeters = Math.hypot(next.x - vehicle.x, next.y - vehicle.y);
     this.pushEvent('started', mission);
+  }
+
+  /**
+   * NPCを車両のそばまで歩かせ、扉を開けて乗り込ませる。先に乗り込み中のNPCがいれば少しずつ遅らせて順に乗せる。
+   * @param npc 乗り込むNPC
+   * @param vehicle 対象車両
+   * @param mission ミッション状態
+   * @param dt 経過時間（秒）
+   * @param asPassenger 乗客として乗るか（false なら運転席）
+   * @returns 乗り終えたら true（たどり着けないまま時間切れになった場合も乗ったものとして扱う）
+   */
+  private boardNpc(
+    npc: NpcPedestrian,
+    vehicle: VehicleActor,
+    mission: VehicleMissionState,
+    dt: number,
+    asPassenger: boolean,
+  ): boolean {
+    if (npc.boarding) return stepBoarding(this.port, npc, dt) === 'seated';
+    if (mission.phaseElapsedSec >= MISSION_NPC_BOARD_TIMEOUT_SEC) return true;
+    const near = vehicleObbSurfaceDist(npc.x, npc.y, vehicle) <= MISSION_NPC_BOARD_SURFACE_DISTANCE;
+    if (!near && !this.walkNpcToward(npc, vehicle.x, vehicle.y, dt, MISSION_NPC_BOARD_DISTANCE)) return false;
+    const ahead = this.port.pedestrians.filter((p) => p.boarding?.vehicleId === vehicle.id).length;
+    const delaySec = ahead * MISSION_NPC_BOARD_INTERVAL_SEC;
+    return !beginEnter(this.port, npc, vehicle, { asPassenger, side: asPassenger ? -1 : 1, delaySec });
   }
 
   /**

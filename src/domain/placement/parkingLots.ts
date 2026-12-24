@@ -5,6 +5,8 @@
  * 高層ビル以外の建物を低確率で置き換え、道路側が開口した乗り入れ可能な駐車場記述子を生成する。
  */
 
+import { closestPointOnSegment } from '../math/scalar';
+
 /** 置き換え対象外とする高層ビルの高さ閾値 [m]（概ね6〜7階以上） */
 export const PARKING_HIGH_RISE_HEIGHT_METERS = 22;
 
@@ -109,27 +111,6 @@ export interface ParkingRoadSegment {
 }
 
 /**
- * 点から線分への最近傍点と距離を求める
- * @param px 点 X
- * @param py 点 Y
- * @param seg 道路線分
- * @returns 最近傍点と距離
- */
-function closestPointOnRoadSeg(
-  px: number,
-  py: number,
-  seg: ParkingRoadSegment,
-): { x: number; y: number; dist: number } {
-  const dx = seg.x1 - seg.x0;
-  const dy = seg.y1 - seg.y0;
-  const lenSq = dx * dx + dy * dy;
-  const t = lenSq > 1e-8 ? Math.max(0, Math.min(1, ((px - seg.x0) * dx + (py - seg.y0) * dy) / lenSq)) : 0;
-  const cx = seg.x0 + dx * t;
-  const cy = seg.y0 + dy * t;
-  return { x: cx, y: cy, dist: Math.hypot(px - cx, py - cy) };
-}
-
-/**
  * 中心座標矩形の 4 隅・中心から道路線分までの最短距離を求める
  * @param rect 中心座標矩形
  * @param seg 道路線分
@@ -147,8 +128,7 @@ function minRectDistToRoadSeg(rect: ParkingRect, seg: ParkingRoadSegment): numbe
   ];
   let best = Number.POSITIVE_INFINITY;
   for (const [sx, sy] of samples) {
-    const d = closestPointOnRoadSeg(sx, sy, seg).dist;
-    if (d < best) best = d;
+    best = Math.min(best, closestPointOnSegment(sx, sy, seg.x0, seg.y0, seg.x1, seg.y1).dist);
   }
   return best;
 }
@@ -212,14 +192,14 @@ export function resolveParkingRoadFacing(
     // 歩道外縁＋マージン込みのクリアランス境界を基準とする。
     // 実車道・歩道領域（clearanceHalf - 1.5m 未満）へ矩形の隅でも侵入していれば不可。
     const minCornerDist = minRectDistToRoadSeg(rect, seg);
-    if (minCornerDist < Math.max(0, clearanceHalf - 1.5)) {
+    if (minCornerDist < clearanceHalf - 1.5) {
       return null;
     }
 
     const gap = minCornerDist - clearanceHalf;
     if (gap < bestGap) {
       bestGap = gap;
-      const cp = closestPointOnRoadSeg(rect.x, rect.y, seg);
+      const cp = closestPointOnSegment(rect.x, rect.y, seg.x0, seg.y0, seg.x1, seg.y1);
       bestDirX = cp.x - rect.x;
       bestDirY = cp.y - rect.y;
     }
@@ -237,12 +217,8 @@ export function resolveParkingRoadFacing(
  * @returns 地面からの高さ [m]
  */
 export function computeBuildingHeightAboveBase(building: ReplaceableBuildingLike): number {
-  let maxTop = building.baseZ;
-  for (const layer of building.layers) {
-    const top = layer.zBottom + layer.height;
-    if (top > maxTop) maxTop = top;
-  }
-  return Math.max(0, maxTop - building.baseZ);
+  const tops = building.layers.map((layer) => layer.zBottom + layer.height);
+  return Math.max(building.baseZ, ...tops) - building.baseZ;
 }
 
 /**
@@ -265,8 +241,7 @@ export function isReplaceableByParking(building: ReplaceableBuildingLike): boole
  */
 export function shouldReplaceBuildingWithParking(building: ReplaceableBuildingLike, hash: number): boolean {
   if (!isReplaceableByParking(building)) return false;
-  const h = Math.abs(Math.floor(hash));
-  return h % PARKING_REPLACE_PROBABILITY_MOD === 0;
+  return Math.floor(hash) % PARKING_REPLACE_PROBABILITY_MOD === 0;
 }
 
 /**
@@ -318,26 +293,19 @@ export function parkingLocalToWorld(
  */
 function buildParkingStalls(localW: number, localD: number, hash: number): ParkingStallDescriptor[] {
   const usableW = Math.max(PARKING_STALL_WIDTH, localW - EDGE_MARGIN * 2);
-  const stallCount = Math.max(1, Math.floor(usableW / PARKING_STALL_WIDTH));
+  const stallCount = Math.floor(usableW / PARKING_STALL_WIDTH);
   const actualStallW = usableW / stallCount;
   const stallDepth = Math.min(PARKING_STALL_DEPTH, Math.max(3.2, localD - MIN_DRIVEWAY_DEPTH));
   const backRowY = -localD * 0.5 + EDGE_MARGIN + stallDepth * 0.5;
 
-  const stalls: ParkingStallDescriptor[] = [];
-  let idx = 1;
-  for (let i = 0; i < stallCount; i++) {
-    const lx = -usableW * 0.5 + (i + 0.5) * actualStallW;
-    const flapRaised = ((hash >> (i % 16)) & 1) === 1;
-    stalls.push({
-      localX: lx,
-      localY: backRowY,
-      width: actualStallW,
-      depth: stallDepth,
-      index: idx++,
-      flapRaised,
-    });
-  }
-  return stalls;
+  return Array.from({ length: stallCount }, (_, i) => ({
+    localX: -usableW * 0.5 + (i + 0.5) * actualStallW,
+    localY: backRowY,
+    width: actualStallW,
+    depth: stallDepth,
+    index: i + 1,
+    flapRaised: ((hash >> (i % 16)) & 1) === 1,
+  }));
 }
 
 /** パーキング記述子生成パラメータ */

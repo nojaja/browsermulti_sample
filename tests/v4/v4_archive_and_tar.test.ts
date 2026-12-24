@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { packTar, unpackTar } from '../../src/domain/map/tar';
 import {
   assembleMapProjectFromV4,
@@ -9,6 +8,7 @@ import {
   tarEntriesToV4Parts,
   v4PartsToTarEntries,
 } from '../../src/domain/map/v4ChunkArchive';
+import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { packV4MapTarGz, unpackV4MapTarGz } from '../../src/map/v4TarGz';
 
 /**

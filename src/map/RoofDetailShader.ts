@@ -41,29 +41,20 @@ function fillDetail(
   start: number,
   detail: RoofDetail,
 ): void {
-  const first = start + 3 * detail.first;
-  const end = first + 3 * detail.count;
-  let x = Infinity,
-    y = Infinity,
-    z = Infinity,
-    right = -Infinity,
-    top = -Infinity,
-    back = -Infinity;
-  for (let i = first; i < end; i++) {
-    x = Math.min(x, pos.getX(i));
-    y = Math.min(y, pos.getY(i));
-    z = Math.min(z, pos.getZ(i));
-    right = Math.max(right, pos.getX(i));
-    top = Math.max(top, pos.getY(i));
-    back = Math.max(back, pos.getZ(i));
-  }
-  const spanX = Math.max(1e-4, right - x);
-  const spanZ = Math.max(1e-4, back - z);
+  const vertices = Array.from({ length: 3 * detail.count }, (_, i) => start + 3 * detail.first + i);
+  const box = new THREE.Box3();
+  const point = new THREE.Vector3();
+  for (const i of vertices) box.expandByPoint(point.fromBufferAttribute(pos, i));
+  const { min } = box;
+  const size = box.getSize(new THREE.Vector3());
+  const spanX = Math.max(1e-4, size.x);
+  const spanZ = Math.max(1e-4, size.z);
   const swapAlong =
     ((detail.kind === 3 || detail.kind === 12) && spanX > spanZ) || (detail.kind === 15 && spanZ > spanX);
-  for (let i = first; i < end; i++) {
-    const height = top === y ? 1 : (pos.getY(i) - y) / (top - y);
-    writeDetailVertex(data, i, (pos.getX(i) - x) / spanX, (pos.getZ(i) - z) / spanZ, height, detail.kind, swapAlong);
+  for (const i of vertices) {
+    point.fromBufferAttribute(pos, i).sub(min);
+    const height = size.y === 0 ? 1 : point.y / size.y;
+    writeDetailVertex(data, i, point.x / spanX, point.z / spanZ, height, detail.kind, swapAlong);
   }
 }
 
@@ -84,7 +75,8 @@ export function setRoofDetails(
   const data = new Uint8Array(pos.count * 3);
   const start = pos.count - count * 3;
   for (const d of details) fillDetail(data, pos, start, d);
-  for (let i = 0; i < surfaces.length; i++) data[(start - surfaces.length + i) * 3 + 2] = surfaces[i];
+  // 防水面の頂点は、設備の直前に並ぶ
+  for (const [i, surface] of surfaces.entries()) data[(start - surfaces.length + i) * 3 + 2] = surface;
   geo.setAttribute('roofDetail', new THREE.BufferAttribute(data, 3));
 }
 

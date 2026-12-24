@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expandMapProjectBorder } from '../../scripts/expand_maps_border.mjs';
 import { buildProceduralEnvironment } from '../../src/domain/placement/proceduralStructures';
 import { buildLaneNetwork } from '../../src/domain/road/laneNetwork';
 import { decalQuads } from '../../src/domain/road/roadDecals';
@@ -7,7 +8,6 @@ import { buildWalkSurfaceIndex } from '../../src/domain/road/walkSurface';
 import { getPlayableWorldBounds, type MapProject } from '../../src/domain/schema/mapSchema';
 import { EditorLayerController } from '../../src/editor/EditorLayerController';
 import { MapEditorStore } from '../../src/editor/MapEditorStore';
-import { expandMapProjectBorder } from '../../scripts/expand_maps_border.mjs';
 import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/PedestrianRoadRules';
 import { getTrafficLightState, isScramblePedestrianPhase } from '../../src/game-app/game/npc/RoadNavigation';
 import { WorldState } from '../../src/game-app/game/WorldState';

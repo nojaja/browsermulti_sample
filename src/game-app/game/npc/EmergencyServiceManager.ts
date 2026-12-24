@@ -12,6 +12,7 @@ import type {
   VehicleActor,
   IWorldState as WorldState,
 } from '../WorldTypes';
+import { tileIndexAtWorld } from './RoadNavigation';
 
 /** 緊急車両のスポーン位置を車線上で探す間隔 [m] */
 const EMERGENCY_LANE_SAMPLE_STEP = 2;
@@ -44,9 +45,7 @@ export class EmergencyServiceManager {
    * @param dt - 経過時間（秒）
    */
   tickCooldown(dt: number): void {
-    if (this.emergencyCooldown > 0) {
-      this.emergencyCooldown = Math.max(0, this.emergencyCooldown - dt);
-    }
+    this.emergencyCooldown = Math.max(0, this.emergencyCooldown - dt);
   }
 
   /**
@@ -133,11 +132,8 @@ export class EmergencyServiceManager {
 
     for (const v of this.world.vehicles.values()) {
       if (!v.isNpc || v.exploded || v.category !== 'ambulance' || !v.aiDriver) continue;
-      if (v.aiDriver.state === 'responding_emergency') {
-        if (Math.hypot(v.x - x, v.y - y) <= AMBULANCE_DUPLICATE_SUPPRESS_RADIUS) {
-          return true;
-        }
-      }
+      if (v.aiDriver.state !== 'responding_emergency') continue;
+      if (Math.hypot(v.x - x, v.y - y) <= AMBULANCE_DUPLICATE_SUPPRESS_RADIUS) return true;
     }
     return false;
   }
@@ -187,10 +183,7 @@ export class EmergencyServiceManager {
     const map = this.world.map;
     for (let s = 1; s < lane.length - 1; s += EMERGENCY_LANE_SAMPLE_STEP) {
       const p = lanePointAt(lane, s);
-      const tx = Math.floor(p.x / map.tileSize);
-      const ty = Math.floor(p.y / map.tileSize);
-      if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) continue;
-      if (map.tiles[ty * map.width + tx] !== TileType.ROAD) continue;
+      if (map.tiles[tileIndexAtWorld(map, p.x, p.y)] !== TileType.ROAD) continue;
       // 現場へ向かう向きの車線だけを候補にする
       if (Math.cos(p.heading - Math.atan2(targetY - p.y, targetX - p.x)) <= 0) continue;
       const candidate = { x: p.x, y: p.y, err: Math.abs(Math.hypot(p.x - targetX, p.y - targetY) - spawnDist) };
@@ -230,8 +223,7 @@ export class EmergencyServiceManager {
         bestAny,
       ));
     }
-    const chosen = bestOutside ?? bestAny;
-    return chosen ? { x: chosen.x, y: chosen.y } : null;
+    return bestOutside ?? bestAny;
   }
 
   /**
@@ -249,10 +241,7 @@ export class EmergencyServiceManager {
     current: { x: number; y: number; err: number } | null,
     next: { x: number; y: number; err: number },
   ): { x: number; y: number; err: number } {
-    if (!current || next.err < current.err) {
-      return { x: next.x, y: next.y, err: next.err };
-    }
-    return current;
+    return !current || next.err < current.err ? next : current;
   }
 
   /**
@@ -265,7 +254,6 @@ export class EmergencyServiceManager {
    * @returns スポーンされた緊急車両エンティティ（条件を満たさない場合は null）
    */
   dispatchEmergencyVehicle(kind: 'ambulance' | 'firetruck', targetX: number, targetY: number): VehicleActor | null {
-    if (!this.world.laneNetwork) return null;
     if (this.countActiveEmergencyVehicles(kind) >= MAX_EMERGENCY_VEHICLES_PER_KIND) return null;
     const spawnDist = this.resolveEmergencySpawnDistance(kind, targetX, targetY);
     const chosen = this.findEmergencyLaneSpawnPoint(targetX, targetY, spawnDist);

@@ -40,8 +40,7 @@ export function computeExplosionShakeAmplitude(
  */
 export function computeShockStrength(explosionClass: ExplosionClass, distanceMeters: number): number {
   const max = computeExplosionShakeAmplitude('EXPLODE_LARGE', 0);
-  if (max <= 0) return 0;
-  return Math.max(0, Math.min(1, computeExplosionShakeAmplitude(explosionClass, distanceMeters) / max));
+  return computeExplosionShakeAmplitude(explosionClass, distanceMeters) / max;
 }
 
 /**

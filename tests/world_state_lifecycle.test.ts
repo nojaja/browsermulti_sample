@@ -161,8 +161,10 @@ describe('WorldState の列車', () => {
     const car = world.spawnVehicle('taxi', 10, 10, 0);
     world.despawnVehicle(car.id);
     expect(world.getRailVehicle()).toBe(rail);
+    expect(world.getRailVehicles()).toEqual([rail]);
     world.despawnVehicle(rail?.id ?? '');
     expect(world.getRailVehicle()).toBeNull();
+    expect(world.getRailVehicles()).toEqual([]);
   });
 
   it('毎フレーム列車が進む', () => {
@@ -171,6 +173,69 @@ describe('WorldState の列車', () => {
     const startX = rail?.x ?? 0;
     for (let i = 0; i < 30; i++) world.step(TEST_DT);
     expect(rail?.x).not.toBeCloseTo(startX, 3);
+  });
+});
+
+describe('WorldState のエディタ配置車両', () => {
+  /** 配置車両の初期化と再配置（非公開）を呼ぶための型 */
+  type PlacedAccess = { initPlacedVehicles(): void; updatePlacedVehicleRespawns(dt: number): void };
+
+  /**
+   * 指定の配置車両を置いたワールドを作る
+   * @param spawns 配置車両
+   * @returns ワールドと、非公開処理の呼び出し口
+   */
+  function makePlacedWorld(spawns: Array<Record<string, unknown>>) {
+    const world = createEmptyFlatWorld();
+    world.map.vehicleSpawns = spawns as unknown as typeof world.map.vehicleSpawns;
+    const access = world as unknown as PlacedAccess;
+    access.initPlacedVehicles();
+    return { world, access };
+  }
+
+  it('有限の高さだけを採用し、未知の種類はタクシー、種類なしは置かない', () => {
+    const base = { x: 20, y: 30, angle: 0.5 };
+    const { world } = makePlacedWorld([
+      { ...base, category: 'bus', z: 7 },
+      { ...base, category: 'police', z: Number.NaN },
+      { ...base, category: 'no_such_car' },
+      { ...base },
+    ]);
+    const placed = Array.from(world.vehicles.values());
+    expect(placed.map((v) => v.category)).toEqual(['bus', 'police', 'taxi']);
+    expect(placed[0].z).toBe(7);
+    expect(Number.isFinite(placed[1].z)).toBe(true);
+    expect(placed.every((v) => v.x === 20 && v.y === 30 && v.angle === 0.5)).toBe(true);
+  });
+
+  it('消えた車両だけを元の場所へ 0.6 秒の間隔で置き直す', () => {
+    const { world, access } = makePlacedWorld([
+      { x: 20, y: 30, angle: 0, category: 'bus' },
+      { x: 50, y: 30, angle: 0, category: 'taxi' },
+    ]);
+    const [bus, taxi] = Array.from(world.vehicles.values());
+    access.updatePlacedVehicleRespawns(10);
+    expect(world.vehicles.size).toBe(2);
+    world.despawnVehicle(bus.id);
+    access.updatePlacedVehicleRespawns(0.5);
+    expect(world.vehicles.size).toBe(1);
+    access.updatePlacedVehicleRespawns(0.11);
+    const now = Array.from(world.vehicles.values());
+    expect(now.map((v) => v.category).sort()).toEqual(['bus', 'taxi']);
+    expect(now).toContain(taxi);
+    expect(now.find((v) => v.category === 'bus')).toMatchObject({ x: 20, y: 30 });
+  });
+});
+
+describe('WorldState の車両の奪取', () => {
+  it('運転権を他人に取られたプレイヤーは車の横へ降ろされる', () => {
+    const { world, p } = setupPlayerWorld();
+    const car = world.spawnVehicle('taxi', p.x, p.y, 0);
+    p.vehicleId = car.id;
+    car.driverId = 'someone';
+    tickPlayer(world);
+    expect(p.vehicleId).toBeNull();
+    expect(Math.hypot(p.x - car.x, p.y - car.y)).toBeGreaterThan(1.5);
   });
 });
 

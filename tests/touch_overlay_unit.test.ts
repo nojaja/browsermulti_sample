@@ -607,6 +607,68 @@ describe('TouchOverlay: 方式・乗車状態の切り替えとリセット', ()
   });
 });
 
+describe('TouchOverlay: 案F のスティックとボタン', () => {
+  it.each([
+    [112, 56],
+    [0, 52],
+  ])('左スティックは外周の幅 %i の半分を半径とし、幅が取れなければ 52px とする（半径 %i）', (width, radius) => {
+    const kit = setup('plan_f');
+    const base = kit.overlay.root.querySelector('.touch-stick-base') as HTMLElement;
+    vi.spyOn(base, 'getBoundingClientRect').mockReturnValue(createRect(24, 200, width, 112));
+    dispatchPointer(kit.leftZone, 'pointerdown', 1, 60, 300);
+    expect(kit.input.stick).toEqual([0, 0]);
+    dispatchPointer(kit.leftZone, 'pointermove', 1, 60 + radius / 2, 300);
+    expect(kit.input.stick[0]).toBeCloseTo(0.5, 9);
+  });
+
+  it('照準は外周の 14% ちょうどから、連射は 62% ちょうどから始まり、中央へ戻すと直前の向きを保つ', () => {
+    const kit = setup('plan_f');
+    vi.spyOn(kit.fireBtn, 'getBoundingClientRect').mockReturnValue(createRect(200, 200, 200, 200));
+    dispatchPointer(kit.fireBtn, 'pointerdown', 1, 300, 300);
+    expect(kit.input.aim).toBeNull();
+    expect(kit.input.preview).toEqual({ active: true, angle: null });
+
+    dispatchPointer(kit.fireBtn, 'pointermove', 1, 300 - 14, 300);
+    expectLeftward(kit.input.aim);
+    expect(kit.input.preview.active).toBe(true);
+    expect(kit.input.actions & InputAction.FIRE).toBe(0);
+    dispatchPointer(kit.fireBtn, 'pointermove', 1, 300 - 62, 300);
+    expect(kit.input.actions & InputAction.FIRE).toBeTruthy();
+
+    kit.input.setTouchAim(0);
+    kit.input.setTouchAimPreview(false, null);
+    dispatchPointer(kit.fireBtn, 'pointermove', 1, 300, 300);
+    expectLeftward(kit.input.aim);
+    expect(kit.input.preview.active).toBe(true);
+    expectLeftward(kit.input.preview.angle);
+    expect(kit.input.actions & InputAction.FIRE).toBe(0);
+  });
+
+  it('後進ボタンは最初に押した指だけを追い、2 本目の指では持ち替えない', () => {
+    const kit = setup('plan_f', true);
+    dispatchPointer(kit.jumpBtn, 'pointerdown', 1, JUMP_CX, JUMP_CY);
+    dispatchPointer(kit.jumpBtn, 'pointerdown', 2, JUMP_CX, JUMP_CY);
+    expect(kit.jumpCapture.mock.calls).toEqual([[1]]);
+    expect(kit.input.reverse).toBe(true);
+    dispatchPointer(kit.jumpBtn, 'pointerup', 1, JUMP_CX, JUMP_CY);
+    expect(kit.input.reverse).toBe(false);
+  });
+
+  it('reset は戦車に乗っていた状態と、車両への接近の強調も消す', () => {
+    const kit = setup('plan_b');
+    kit.overlay.setNearEnterableVehicle(true);
+    expect(kit.enterBtn.classList.contains('is-context')).toBe(true);
+    kit.overlay.setInVehicle(true, true);
+    kit.overlay.reset();
+    expect(kit.enterBtn.classList.contains('is-context')).toBe(false);
+
+    // 乗車状態が徒歩に戻っていれば、同じ状態の通知で操作中の照準は途切れない
+    dispatchPointer(kit.fireBtn, 'pointerdown', 1, FIRE_CX - 15, FIRE_CY);
+    kit.overlay.setInVehicle(false);
+    expectLeftward(kit.input.aim);
+  });
+});
+
 /** refreshLayout の期待表示 */
 interface LayoutExpectation {
   enter: string;

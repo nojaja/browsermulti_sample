@@ -8,6 +8,7 @@ import {
   LOW_BEAM_HOURS,
   vehicleHeadlightMode,
 } from '../src/domain/vfx/vehicleHeadlights';
+import { readGameAppSource } from './helpers/gameAppSource';
 
 /**
  * 灯火を決める車両
@@ -82,7 +83,7 @@ describe('ヘッドライトの点灯状態の配線（§10.4）', () => {
     fs.readFileSync('src/game-app/engine/sprite/SpriteStackRenderer.ts', 'utf8') +
     fs.readFileSync('src/game-app/engine/sprite/VehicleStackVisuals.ts', 'utf8');
   const pool = fs.readFileSync('src/game-app/engine/lighting/VehicleLightPoolRenderer.ts', 'utf8');
-  const game = fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8');
+  const game = readGameAppSource();
 
   it('車体の扇状グレアや円錐は作らず、路面照射で点灯状態を切り替える', () => {
     expect(ssr).not.toContain('ConeGeometry');

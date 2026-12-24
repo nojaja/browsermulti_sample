@@ -117,23 +117,14 @@ function tryPlaceLedVision(
   const width = Math.min(wall.length * 0.72, 6.8 + hash01(seedKey, 1, 103) * 5.2);
   const height = Math.min(availableH, 4.8 + hash01(seedKey, 2, 107) * 3.4);
   const zBottom = b.baseZ + SIGN_MIN_CLEARANCE + Math.min(availableH - height, availableH * 0.25);
-  const mx = (wall.a[0] + wall.b[0]) * 0.5 + wall.nx * SIGNAGE_WALL_OFFSET;
-  const my = (wall.a[1] + wall.b[1]) * 0.5 + wall.ny * SIGNAGE_WALL_OFFSET;
-  const variant = Math.floor(hash01(seedKey, 3, 109) * LED_VISION_COLORS.length);
-
-  return {
-    kind: 'led_vision',
-    x: mx,
-    y: my,
-    zBottom,
-    zTop: zBottom + height,
+  return createWallSign('led_vision', b, wall, {
+    t: 0.5,
+    offset: SIGNAGE_WALL_OFFSET,
     width,
-    angleRad: Math.atan2(wall.ny, wall.nx),
-    variant,
-    colorHex: LED_VISION_COLORS[variant],
-    cx: b.cx,
-    cy: b.cy,
-  };
+    zBottom,
+    height,
+    variant: Math.floor(hash01(seedKey, 3, 109) * LED_VISION_COLORS.length),
+  });
 }
 
 /**
@@ -158,7 +149,7 @@ function verticalSignChance(kind: ProceduralBuildingDescriptor['kind']): number 
  * @param spec.width 幅 [m]
  * @param spec.zBottom 下端標高 [m]
  * @param spec.height 高さ [m]
- * @param spec.variant デザイン番号
+ * @param spec.variant デザイン番号（種別ごとの色の一覧の番号）
  * @param spec.projecting 垂直突き出し看板にするか
  * @param spec.depth 突き出し長さ [m]
  * @returns 配置記述子
@@ -181,7 +172,6 @@ function createWallSign(
   const x = wall.a[0] + (wall.b[0] - wall.a[0]) * spec.t + wall.nx * spec.offset;
   const y = wall.a[1] + (wall.b[1] - wall.a[1]) * spec.t + wall.ny * spec.offset;
   const colors = kind === 'led_vision' ? LED_VISION_COLORS : VERTICAL_SIGN_COLORS;
-  const safeVariant = ((spec.variant % colors.length) + colors.length) % colors.length;
   return {
     kind,
     x,
@@ -192,8 +182,8 @@ function createWallSign(
     depth: spec.depth,
     projecting: spec.projecting,
     angleRad: Math.atan2(wall.ny, wall.nx),
-    variant: safeVariant,
-    colorHex: colors[safeVariant],
+    variant: spec.variant,
+    colorHex: colors[spec.variant],
     cx: b.cx,
     cy: b.cy,
   };
@@ -222,13 +212,11 @@ function pushVerticalSignStack(
   const stackHeight = Math.min(availableH, 10 + hash01(seedKey, colIndex + 15, 227) * 14);
   const segCount = Math.max(2, Math.min(maxSegs, Math.floor(stackHeight / 3.2)));
   const gap = 0.28;
-  const segH = Math.max(2.1, (stackHeight - gap * (segCount - 1)) / segCount);
+  const segH = (stackHeight - gap * (segCount - 1)) / segCount;
   const baseZ = b.baseZ + SIGN_MIN_CLEARANCE;
   const depthBase = b.kind === 'commercial_building' ? 1.15 : 0.95;
 
-  for (let s = 0; s < segCount; s++) {
-    const zBottom = baseZ + s * (segH + gap);
-    if (zBottom + segH > b.baseZ + SIGN_MIN_CLEARANCE + availableH + 0.1) break;
+  for (const s of Array(segCount).keys()) {
     const depth = depthBase + hash01(seedKey, colIndex * 13 + s, 239) * 0.65;
     out.push(
       createWallSign('vertical_sign', b, wall, {
@@ -237,7 +225,7 @@ function pushVerticalSignStack(
         width: 0.42,
         depth,
         projecting: true,
-        zBottom,
+        zBottom: baseZ + s * (segH + gap),
         height: segH,
         variant: Math.floor(hash01(seedKey, colIndex * 17 + s * 7 + 30, 233) * VERTICAL_SIGN_COLORS.length),
       }),
@@ -279,9 +267,7 @@ function placeVerticalSigns(
   if (hash01(seedKey, 4, 211) >= verticalSignChance(b.kind)) return;
 
   const positions = resolveVerticalStackPositions(b, wall, seedKey);
-  for (let i = 0; i < positions.length; i++) {
-    pushVerticalSignStack(b, wall, availableH, seedKey, i, positions[i], out);
-  }
+  for (const [i, t] of positions.entries()) pushVerticalSignStack(b, wall, availableH, seedKey, i, t, out);
 }
 
 /**
@@ -332,10 +318,10 @@ function placeFacadeBanners(
   seedKey: number,
   out: BuildingSignagePlacement[],
 ): void {
-  if (wall.length < 5.5 || topZ - b.baseZ < 6.0) return;
+  if (wall.length < 5.5) return;
   const floors = b.kind === 'commercial_building' ? [3.35, 6.2, 9.1] : [3.4];
-  for (let i = 0; i < floors.length; i++) {
-    const banner = tryPlaceFloorBanner(b, wall, topZ, seedKey, i, floors[i]);
+  for (const [i, offsetZ] of floors.entries()) {
+    const banner = tryPlaceFloorBanner(b, wall, topZ, seedKey, i, offsetZ);
     if (banner) out.push(banner);
   }
 }
@@ -357,8 +343,7 @@ function planBuildingSignageForOne(
   const walls = buildingGroundWalls(b);
   const bSeed = Math.round(b.x * 10) * 31 + Math.round(b.y * 10) * 17;
 
-  for (let wi = 0; wi < walls.length; wi++) {
-    const wall = walls[wi];
+  for (const [wi, wall] of walls.entries()) {
     if (!wallFacesSidewalk(wall, surfaces)) continue;
     const wallSeed = bSeed + wi * 97;
     const led = tryPlaceLedVision(b, wall, topZ, wallSeed);

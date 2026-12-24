@@ -26,6 +26,22 @@ export interface NotificationLayoutState {
   chatMessages: ChatMessageItem[];
 }
 
+/** 同時に残す中央通知の最大数 */
+const MAX_CENTER_NOTICES = 4;
+
+/** 同時に残すチャットの最大行数 */
+const MAX_CHAT_MESSAGES = 6;
+
+/**
+ * 残り時間を減らし、期限切れを除いた一覧を返す
+ * @param items 通知の一覧
+ * @param dt フレーム経過時間（秒）
+ * @returns 残っている通知
+ */
+function tickDown<T extends { ttl: number }>(items: readonly T[], dt: number): T[] {
+  return items.map((item) => ({ ...item, ttl: item.ttl - dt })).filter((item) => item.ttl > 0);
+}
+
 /** 死亡時中央オーバーレイ文言 */
 export const WASTED_OVERLAY_TEXT = 'おだぶつだ！';
 
@@ -59,10 +75,8 @@ export class NotificationStack {
    * @param durationSec 表示継続時間（秒）
    */
   pushCenterNotice(text: string, kind: 'kill' | 'pickup' | 'busted' | 'biome', durationSec = 7.0): void {
-    this.centerNotices.unshift({ id: this.nextId++, text, kind, ttl: durationSec });
-    if (this.centerNotices.length > 4) {
-      this.centerNotices.length = 4;
-    }
+    const notice: CenterNoticeItem = { id: this.nextId++, text, kind, ttl: durationSec };
+    this.centerNotices = [notice, ...this.centerNotices].slice(0, MAX_CENTER_NOTICES);
   }
 
   /**
@@ -88,17 +102,15 @@ export class NotificationStack {
   pushChatMessage(senderId: string, senderName: string, colorHex: string, text: string, durationSec = 8.0): void {
     const trimmed = text.trim();
     if (!trimmed) return;
-    this.chatMessages.push({
+    const message: ChatMessageItem = {
       id: this.nextId++,
       senderId,
       senderName,
       colorHex,
       text: trimmed,
       ttl: durationSec,
-    });
-    if (this.chatMessages.length > 6) {
-      this.chatMessages.shift();
-    }
+    };
+    this.chatMessages = [...this.chatMessages, message].slice(-MAX_CHAT_MESSAGES);
   }
 
   /**
@@ -114,20 +126,8 @@ export class NotificationStack {
         this.vehicleBanner = null;
       }
     }
-
-    for (let i = this.centerNotices.length - 1; i >= 0; i--) {
-      this.centerNotices[i].ttl -= dt;
-      if (this.centerNotices[i].ttl <= 0) {
-        this.centerNotices.splice(i, 1);
-      }
-    }
-
-    for (let i = this.chatMessages.length - 1; i >= 0; i--) {
-      this.chatMessages[i].ttl -= dt;
-      if (this.chatMessages[i].ttl <= 0) {
-        this.chatMessages.splice(i, 1);
-      }
-    }
+    this.centerNotices = tickDown(this.centerNotices, dt);
+    this.chatMessages = tickDown(this.chatMessages, dt);
   }
 
   /**

@@ -6,8 +6,8 @@ import { listVehicleVariantTextures } from '../src/game-app/engine/sprite/Sprite
 import { VEHICLES } from '../src/game-app/game/constants';
 import type { VehicleCategory } from '../src/game-app/game/GameTypes';
 import { WorldState } from '../src/game-app/game/WorldState';
-import type { MapZone } from '../src/map/MapData';
 import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/game-app/net/PeerSync';
+import type { MapZone } from '../src/map/MapData';
 
 const ROOT = process.cwd();
 const NEW_VEHICLES = ['adtruck', 'kei_truck', 'postvan'] as const;

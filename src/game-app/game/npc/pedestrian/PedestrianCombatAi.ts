@@ -355,7 +355,7 @@ export class PedestrianCombatAi {
 
   /**
    * 停止中のプレイヤー車両に対する警官の接近・引きずり降ろし逮捕を実行する
-   * 概要: 車体接触距離内なら逮捕し、それ以外は運転席ドア付近へ移動する
+   * 概要: 運転席ドアへ近づき、扉を開けて引きずり出しながら逮捕する
    * 理由: 対車両逮捕処理を分離し updateCopVsPlayer の複雑度を下げるため
    * @param ped - 警官NPC
    * @param targetPlayer - 対象プレイヤー
@@ -374,16 +374,57 @@ export class PedestrianCombatAi {
     moveSpeed: number,
     dt: number,
   ): void {
-    if (canArrest && carSurfaceDist <= 0.48) {
-      playerVeh.doorTimer = Math.max(playerVeh.doorTimer, 0.6);
-      this.world.bustPlayer(targetPlayer.id);
+    // 視線が通らず逮捕できない間は、引きずり出す距離まで詰めても動作を始めない
+    const dist = canArrest ? Math.hypot(playerVeh.x - ped.x, playerVeh.y - ped.y) : Infinity;
+    const surfaceDist = canArrest ? carSurfaceDist : Infinity;
+    const { id } = targetPlayer;
+    this.approachToDragOut(ped, playerVeh, id, dist, surfaceDist, moveSpeed, dt);
+  }
+
+  /**
+   * 停止中の車両へ近づき、乗っているプレイヤーを引きずり出しに掛かる
+   * 概要: 扉の前に立てない場所では、動作を付けずにその場で引きずり出す
+   * 理由: 警官・SWAT・エージェントで同じ手順を使うため
+   * @param ped - 警察NPC
+   * @param veh - プレイヤー車両
+   * @param targetId - 対象プレイヤーID
+   * @param dist - 車両中心までの距離
+   * @param surfaceDist - 車両外周までの距離
+   * @param moveSpeed - 移動速度
+   * @param dt - 経過時間（秒）
+   */
+  private approachToDragOut(
+    ped: NpcPedestrian,
+    veh: VehicleActor,
+    targetId: string,
+    dist: number,
+    surfaceDist: number,
+    moveSpeed: number,
+    dt: number,
+  ): void {
+    if (this.dodge.tryApproachCarDoorAndEject(ped, veh, targetId, dist, surfaceDist, moveSpeed, dt)) {
+      this.dragOutPlayer(ped, veh);
+    }
+  }
+
+  /**
+   * 警察がプレイヤーを車両から引きずり下ろした結果を確定する（警官は逮捕、SWAT・エージェントは強制降車）
+   * 概要: 扉を開けたままにし、運転しているプレイヤーを役割に応じて車外へ出す
+   * 理由: 引きずり出す動作の途中で、掴んだ瞬間に確定させるため（player_controls.md §5.5）
+   * @param ped - 引きずり下ろす警察NPC
+   * @param veh - 対象車両
+   */
+  dragOutPlayer(ped: NpcPedestrian, veh: VehicleActor | undefined): void {
+    const driver = veh?.driverId ? this.world.players.get(veh.driverId) : undefined;
+    if (!veh || !driver) return;
+    veh.doorTimer = Math.max(veh.doorTimer, 0.6);
+    if (ped.role === 'cop' && driver.wantedLevel > 0) {
+      this.world.bustPlayer(driver.id);
       this.tryReturnPoliceToVehicle(ped);
       return;
     }
-    const doorX = playerVeh.x + Math.cos(playerVeh.angle - Math.PI / 2) * 1.1;
-    const doorY = playerVeh.y + Math.sin(playerVeh.angle - Math.PI / 2) * 1.1;
-    ped.angle = this.dodge.steerPedAroundObstacles(ped, doorX, doorY, playerVeh.id, targetPlayer.id);
-    this.world.moveActorOnFoot(ped, Math.cos(ped.angle) * moveSpeed * dt, Math.sin(ped.angle) * moveSpeed * dt, false);
+    this.world.forceExitVehicle(driver.id);
+    if (ped.role === 'swat_trooper') ped.state = 'combat';
   }
 
   /**
@@ -434,9 +475,7 @@ export class PedestrianCombatAi {
   private updateSwatVsPlayer(ctx: LawVsPlayerContext): void {
     const { ped, targetPlayer, playerVeh, vehSpeed, carSurfaceDist, tx, ty, dx, dy, dist, moveSpeed, dt } = ctx;
     if (ped.state === 'arrest' && playerVeh && vehSpeed < 2.5) {
-      if (this.dodge.tryApproachCarDoorAndEject(ped, playerVeh, targetPlayer.id, dist, carSurfaceDist, moveSpeed, dt)) {
-        ped.state = 'combat';
-      }
+      this.approachToDragOut(ped, playerVeh, targetPlayer.id, dist, carSurfaceDist, moveSpeed, dt);
       return;
     }
 
@@ -529,7 +568,7 @@ export class PedestrianCombatAi {
     dt: number,
   ): void {
     if (playerVeh && vehSpeed < 2.5) {
-      this.dodge.tryApproachCarDoorAndEject(ped, playerVeh, targetPlayer.id, dist, carSurfaceDist, moveSpeed, dt);
+      this.approachToDragOut(ped, playerVeh, targetPlayer.id, dist, carSurfaceDist, moveSpeed, dt);
       return;
     }
     if (dist > 2.2) {

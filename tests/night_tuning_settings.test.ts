@@ -1,7 +1,11 @@
 ﻿// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_NIGHT_TUNING, NIGHT_TUNING_KEYS } from '../src/domain/vfx/nightTuning';
-import { bindNightTuningSliders, buildNightTuningFieldsHtml, readNightTuning } from '../src/game-app/app/NightTuningSettings';
+import {
+  bindNightTuningSliders,
+  buildNightTuningFieldsHtml,
+  readNightTuning,
+} from '../src/game-app/app/NightTuningSettings';
 
 describe('設定画面の夜の見え方のスライダー（visual_update_daytime_tokyo_spec §10.11）', () => {
   it('5 項目を 0〜200%（5% 刻み）のスライダーで出し、今の値を割合で見出しに出す', () => {

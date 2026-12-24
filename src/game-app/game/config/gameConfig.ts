@@ -1,3 +1,4 @@
+import { DEFAULT_DOOR_HEIGHTS, type VehicleDoor } from '../../../domain/vfx/vehicleDoors';
 import gameData from '../data/game.json';
 import vehiclesData from '../data/vehicles.json';
 import weaponsData from '../data/weapons.json';
@@ -80,6 +81,24 @@ function parseVehicleMusic(id: string, music: unknown): VehicleMusicSpec {
 }
 
 /**
+ * 車両の扉の変換
+ * 生成データの「側 前端の前後位置 長さ 下端 上端 種類」（例: "right 2.1 0.8 0.9 2 crew"）を扉の配置へ戻す。下端・上端は省略できる。
+ * @param id 車両 ID
+ * @param raw 扉の一覧
+ * @returns 扉の配置
+ */
+function parseVehicleDoors(id: string, raw: unknown): VehicleDoor[] {
+  if (!Array.isArray(raw)) throw new Error(`vehicles/${id}: doors は配列で指定してください`);
+  return raw.map((line) => {
+    const m = /^(right|left) (-?[\d.]+) ([\d.]+)(?: ([\d.]+) ([\d.]+))? (crew|passenger)$/.exec(String(line));
+    if (!m) throw new Error(`vehicles/${id}: doors の形式が不正です: ${String(line)}`);
+    const use = m[6] === 'crew' ? 'crew' : 'passenger';
+    const heights = m[4] === undefined ? DEFAULT_DOOR_HEIGHTS : { bottom: Number(m[4]), top: Number(m[5]) };
+    return { side: m[1] === 'right' ? 1 : -1, hingeX: Number(m[2]), length: Number(m[3]), ...heights, use };
+  });
+}
+
+/**
  * 車両スペックの変換
  * JSON の色 "#rrggbb" を数値へ、無限大 (null) を Infinity へ戻し、ID を category として補う。
  * @param raw src/game/data/vehicles.json の内容
@@ -97,6 +116,7 @@ export function parseVehicleSpecs(raw: Record<string, Record<string, unknown>>):
       category: id,
       colorHex: Number.parseInt(color.slice(1), 16),
       ...(spec.music === undefined ? {} : { music: parseVehicleMusic(id, spec.music) }),
+      ...(spec.doors === undefined ? {} : { doors: parseVehicleDoors(id, spec.doors) }),
     } as unknown as VehicleSpec;
   }
   return out as Record<VehicleCategory, VehicleSpec>;

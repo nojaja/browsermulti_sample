@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
-  computeOrientedBoxShadowPolygon,
+  convexHull2D,
   createShadowField,
+  fillOrientedBoxShadowPositions,
   IN_SHADOW_BRIGHTNESS,
   SHADOW_LENGTH_PER_METER,
+  type ShadowSunLike,
 } from '../src/domain/placement/projectedShadow';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
@@ -16,7 +18,7 @@ import { readTestMapProject } from './helpers/testMaps';
 /**
  * 多角形の面積
  * @param pts 頂点列
- * @returns 面積
+ * @returns 面積（+X → +Y の向きに回るなら正）
  */
 function area(pts: Array<[number, number]>): number {
   let a = 0;
@@ -25,7 +27,7 @@ function area(pts: Array<[number, number]>): number {
     const [x1, y1] = pts[(i + 1) % pts.length];
     a += x0 * y1 - x1 * y0;
   }
-  return Math.abs(a) / 2;
+  return a / 2;
 }
 
 /**
@@ -46,16 +48,84 @@ function makeWorld(): WorldState {
 const k = SHADOW_LENGTH_PER_METER * Math.SQRT1_2;
 
 describe('車両の投影シャドウ (shadow_sfx_and_casual_controls_spec §1.2)', () => {
-  it('向き付きの車両の箱を下端と上端の高さでずらした矩形の凸包', () => {
-    // 長さ 4m・幅 2m・東向き、接地 (下端 0)、高さ 1.5m
-    const poly = computeOrientedBoxShadowPolygon(10, 10, 0, 4, 2, 0, 1.5);
-    expect(area(poly)).toBeCloseTo(8 + (4 + 2) * 1.5 * k, 6);
-    // 影は北西 (−X, −Y) へ伸びる
-    expect(Math.min(...poly.map(([x]) => x))).toBeCloseTo(8 - 1.5 * k, 6);
-    expect(Math.max(...poly.map(([x]) => x))).toBeCloseTo(12, 6);
-    // ジャンプ中（下端 2m）は足元から離れる
-    const air = computeOrientedBoxShadowPolygon(10, 10, 0, 4, 2, 2, 3.5);
-    expect(Math.max(...air.map(([x]) => x))).toBeCloseTo(12 - 2 * k, 6);
+  /**
+   * (10, 20) にある長さ 4m・幅 2m の箱の影
+   * @param angle 箱の向き [rad]
+   * @param bottom 下端の高さ [m]
+   * @param top 上端の高さ [m]
+   * @param sun 影の向きと長さ
+   * @returns 頂点列（埋めた分も含む 8 点）と、実際の頂点数
+   */
+  function boxShadow(angle: number, bottom: number, top: number, sun?: ShadowSunLike) {
+    const xs = new Float64Array(8);
+    const ys = new Float64Array(8);
+    const count = fillOrientedBoxShadowPositions(xs, ys, 10, 20, angle, 4, 2, bottom, top, sun);
+    return { all: Array.from(xs, (x, i): [number, number] => [x, ys[i]]), count };
+  }
+  const slant = { dirX: 0.6, dirY: 0.8, lengthPerMeter: 2 };
+
+  it('既定の太陽では、影が北西 (−X, −Y) へ伸びる', () => {
+    const { all, count } = boxShadow(0, 0, 1.5);
+    expect(count).toBe(6);
+    expect(area(all.slice(0, count))).toBeCloseTo(8 + (4 + 2) * 1.5 * k, 6);
+    expect(Math.min(...all.map(([x]) => x))).toBeCloseTo(8 - 1.5 * k, 6);
+    expect(Math.max(...all.map(([x]) => x))).toBeCloseTo(12, 6);
+  });
+
+  it('下端の矩形と上端の矩形を囲む 6 角形になり、残りは最後の頂点で埋める', () => {
+    // 高さ 1m → 影は (1.2, 1.6) へずれる。下端 0.5m・上端 1.5m
+    const { all, count } = boxShadow(0, 0.5, 1.5, slant);
+    const want = [
+      [13.8, 23.4],
+      [9.8, 23.4],
+      [8.6, 21.8],
+      [8.6, 19.8],
+      [12.6, 19.8],
+      [13.8, 21.4],
+    ];
+    expect(count).toBe(6);
+    expect(all.map((p) => p.map((v) => Number(v.toFixed(9))))).toEqual([...want, want[5], want[5]]);
+  });
+
+  it('箱の向きにまっすぐ伸びる影は、余分な頂点の無い 4 角形になる', () => {
+    const { all, count } = boxShadow(0, 0, 1.5, { dirX: 1, dirY: 0, lengthPerMeter: 2 });
+    expect(count).toBe(4);
+    expect(all.slice(0, 4)).toEqual([
+      [15, 21],
+      [8, 21],
+      [8, 19],
+      [15, 19],
+    ]);
+  });
+
+  it('太陽が真上なら足元の矩形のまま。地面より下の高さは 0 とみなす', () => {
+    const under = { ...slant, lengthPerMeter: 0 };
+    for (const { all, count } of [boxShadow(0, 1, 3, under), boxShadow(0, -2, -1, slant)]) {
+      expect(count).toBe(4);
+      expect(area(all.slice(0, 4))).toBeCloseTo(8, 9);
+      expect(Math.max(...all.map(([x]) => x))).toBeCloseTo(12, 9);
+    }
+  });
+
+  it('どの向き・高さでも、上下の矩形の 8 つの角を囲む凸包と一致する', () => {
+    for (let step = 0; step < 40; step++) {
+      const angle = step * 0.37;
+      const [bottom, top] = [step % 3, (step % 3) + 1 + (step % 5) * 0.4];
+      const { all, count } = boxShadow(angle, bottom, top, slant);
+      const [fx, fy] = [Math.cos(angle), Math.sin(angle)];
+      const corners = [bottom, top].flatMap((h) =>
+        [-1, 1].flatMap((a) =>
+          [-1, 1].map((b): [number, number] => [
+            10 + fx * 2 * a - fy * b + 1.2 * h,
+            20 + fy * 2 * a + fx * b + 1.6 * h,
+          ]),
+        ),
+      );
+      const hull = convexHull2D(corners);
+      expect(count).toBe(hull.length);
+      expect(area(all.slice(0, count))).toBeCloseTo(area(hull), 9);
+      for (const [x, y] of hull) expect(Math.min(...all.map((p) => Math.hypot(p[0] - x, p[1] - y)))).toBeCloseTo(0, 9);
+    }
   });
 
   it('車両の影は建物と共有の影マテリアルで、車体からはみ出して見える', () => {

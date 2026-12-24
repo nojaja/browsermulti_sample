@@ -52,7 +52,6 @@ export class FreeCameraOverride {
     this.pressed.clear();
     this.drag = null;
     if (this.active) {
-      this.rig.setMode('free');
       this.rig.resetFreeOrbit();
       this.rig.focusOn(centerX, centerY);
     }
@@ -139,11 +138,10 @@ export class FreeCameraOverride {
       sx += kx;
       sy += ky;
     }
-    const len = Math.hypot(sx, sy);
-    if (len > 1) {
-      sx /= len;
-      sy /= len;
-    }
+    // 斜め移動でも速さを変えない
+    const len = Math.max(1, Math.hypot(sx, sy));
+    sx /= len;
+    sy /= len;
     const { yawRad } = this.rig.getFreeOrbit();
     const cos = Math.cos(yawRad);
     const sin = Math.sin(yawRad);

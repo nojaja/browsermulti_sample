@@ -1,3 +1,4 @@
+import { boardingWorldToLocal } from '../../../domain/vfx/vehicleBoardingMotion';
 import { type BiomeSpawnConfig, type MapZone, TileType } from '../../../map/MapData';
 import { NpcPedestrianActor } from '../CharacterActor';
 import {
@@ -8,6 +9,7 @@ import {
   POLICE_DESPAWN_DISTANCE,
 } from '../config/npcConfig';
 import { CRIME_SCORE_WEIGHTS, WEAPONS, type WeaponId } from '../constants';
+import { beginEjected, beginEnter, beginExit, stepBoarding } from '../systems/vehicle/VehicleBoarding';
 import { computeVehicleObbContact } from '../systems/VehiclePhysicsSystem';
 import type {
   NpcPedestrian,
@@ -16,6 +18,7 @@ import type {
   VehicleActor,
   IWorldState as WorldState,
 } from '../WorldTypes';
+import { createCivilianDriverAi } from './civilianDriverAi';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
 import { PedestrianCombatAi } from './pedestrian/PedestrianCombatAi';
 import { PedestrianSpatialDodge } from './pedestrian/PedestrianSpatialDodge';
@@ -234,12 +237,10 @@ export class NpcPedestrianManager {
     }
     for (const exp of this.world.recentExplosions) this.alertPedestriansToDanger(exp.x, exp.y);
     const corpses = this.collectFrameCorpses();
-    if (corpses.length === 0) return;
-    const noticeRadiusSq = CORPSE_NOTICE_RADIUS * CORPSE_NOTICE_RADIUS;
     for (const ped of this.pedestrians) {
-      if (canCivilianFlee(ped)) {
-        this.fleeFromNearbyCorpse(ped, corpses, noticeRadiusSq);
-      }
+      if (!canCivilianFlee(ped)) continue;
+      const corpse = corpses.find((c) => Math.hypot(c.x - ped.x, c.y - ped.y) <= CORPSE_NOTICE_RADIUS);
+      if (corpse) startCivilianFlee(ped, corpse.x, corpse.y);
     }
   }
 
@@ -257,32 +258,6 @@ export class NpcPedestrianManager {
       corpses.push(pc);
     }
     return corpses;
-  }
-
-  /**
-   * 近くの死体を目撃した市民を逃走状態へ遷移させる
-   * @param ped 対象歩行者
-   * @param corpses 死体座標配列
-   * @param noticeRadiusSq 認知半径の2乗
-   */
-  private fleeFromNearbyCorpse(
-    ped: NpcPedestrian,
-    corpses: ReadonlyArray<{ x: number; y: number }>,
-    noticeRadiusSq: number,
-  ): void {
-    for (const c of corpses) {
-      if (c === ped) continue;
-      const dx = c.x - ped.x;
-      const dy = c.y - ped.y;
-      if (
-        Math.abs(dx) <= CORPSE_NOTICE_RADIUS &&
-        Math.abs(dy) <= CORPSE_NOTICE_RADIUS &&
-        dx * dx + dy * dy <= noticeRadiusSq
-      ) {
-        startCivilianFlee(ped, c.x, c.y);
-        return;
-      }
-    }
   }
 
   /**
@@ -310,6 +285,7 @@ export class NpcPedestrianManager {
     ped.hp = 0;
     ped.alive = false;
     ped.downed = true;
+    ped.boarding = null;
     ped.state = 'dead';
     ped.vx = 0;
     ped.vy = 0;
@@ -333,7 +309,6 @@ export class NpcPedestrianManager {
     const hansyaChars = Math.max(0, biomeSpawn?.hansya_char_ratio ?? zone?.hansya_char_ratio ?? 0);
     const policePeds = Math.max(0, biomeSpawn?.police_ped_ratio ?? zone?.police_ped_ratio ?? 0);
     const specialSum = muggers + carthiefs + sideBySideWalkers + hansyaChars + policePeds;
-    if (specialSum <= 0) return 'civilian';
     const total = Math.max(1000, specialSum);
 
     const normalizedRoll = ((roll % 1) + 1) % 1;
@@ -386,10 +361,6 @@ export class NpcPedestrianManager {
     if (ped) {
       ped.downed = true;
       ped.timer = 2.0; // 2秒間気絶後に起き上がって行動開始
-      ped.state = 'knockdown';
-      ped.targetId = retaliateTargetId;
-      ped.fleeOriginX = v.x;
-      ped.fleeOriginY = v.y;
     }
     return ped;
   }
@@ -438,6 +409,9 @@ export class NpcPedestrianManager {
     }
     v.driverId = null;
     v.isNpc = false;
+    if (v.exploded) return ped;
+    if (state === 'knockdown') beginEjected(this.world, ped, v);
+    else beginExit(this.world, ped, v, { hurried: true });
     return ped;
   }
 
@@ -501,7 +475,8 @@ export class NpcPedestrianManager {
     const prevTimer = ped.timer;
     ped.timer = Math.max(0, ped.timer - dt);
     ped.tickTimers(dt);
-    if ((ped.avoidTimer ?? 0) > 0) ped.avoidTimer = Math.max(0, (ped.avoidTimer ?? 0) - dt);
+    ped.avoidTimer = Math.max(0, (ped.avoidTimer ?? 0) - dt);
+    if (this.updatePedestrianBoarding(ped, index, dt)) return;
 
     const pedGroundZ = ped.updateZPhysics(dt, this.groundElevFn, this.dodge.vehicleTopFn);
     if (ped.isWaterSubmerged(pedGroundZ, this.world.getTileAtWorld(ped.x, ped.y) === TileType.WATER)) {
@@ -516,12 +491,39 @@ export class NpcPedestrianManager {
 
     const prevX = ped.x;
     const prevY = ped.y;
+    const boarding = ped.boarding;
+    const boardingClock = boarding?.clock;
     this.dispatchPedestrianState(ped, index, prevTimer, dt, alivePlayers);
+    if (boarding && boarding.clock === boardingClock) this.cancelStalledBoarding(ped);
     if (ped.alive && !ped.downed && ped.state !== 'knockdown' && dt > 0) {
       ped.vx = (ped.x - prevX) / dt;
       ped.vy = (ped.y - prevY) / dt;
     }
     this.updatePedestrianStuckRecovery(ped, index, dt);
+  }
+
+  /**
+   * 反撃・逃走などへ状態が変わって進まなくなった乗り込みを取りやめる（ミッションの乗客はミッション側が進める）
+   * @param ped - 歩行NPC
+   */
+  private cancelStalledBoarding(ped: NpcPedestrian): void {
+    if (!ped.missionOwnerId) ped.boarding = null;
+  }
+
+  /**
+   * AI の状態によらず進める乗り降り（降車・引きずり出し・警察による引きずり下ろし・路線バスなどの乗客の乗車）を更新する
+   * @param ped - 歩行NPC
+   * @param index - 配列インデックス
+   * @param dt - 経過時間（秒）
+   * @returns 動作中で通常の AI を動かさない場合は true
+   */
+  private updatePedestrianBoarding(ped: NpcPedestrian, index: number, dt: number): boolean {
+    const b = ped.boarding;
+    if (!b || (b.kind === 'enter' && !b.autonomous)) return false;
+    const event = stepBoarding(this.world, ped, dt);
+    if (event === 'pull') this.combatAi.dragOutPlayer(ped, this.world.vehicles.get(b.vehicleId));
+    if (event === 'seated') this.pedestrians.splice(index, 1);
+    return event !== 'cancelled';
   }
 
   /**
@@ -576,7 +578,7 @@ export class NpcPedestrianManager {
       const ny = ped.y + Math.sin(cand) * 1.3;
       if (this.world.isPointBlocked(nx, ny, ped.radius, ped.z)) continue;
       if (!surfaces?.isRoad(nx, ny)) return cand;
-      if (fallbackAngle === null) fallbackAngle = cand;
+      fallbackAngle ??= cand;
     }
     return fallbackAngle ?? ped.angle + Math.PI;
   }
@@ -850,22 +852,11 @@ export class NpcPedestrianManager {
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
     targetCar.aiDriver = {
+      ...createCivilianDriverAi(),
       role: driverRole,
-      state: 'patrol',
-      aggression: false,
-      maxDriveSpeed: null,
-      stayInCar: false,
-      useCarWeapon: false,
-      isAggressivePersonality: false,
       hansyaId: ped.hansyaId,
       stateTimer: 5.0,
       boardingDoorTimer: 0.6,
-      stopLineCooldown: 0,
-      lastTileKey: '',
-      threatSearch: 'none',
-      threatReaction: 'none',
-      crewDeployed: false,
-      missionOrder: null,
     };
     this.pedestrians.splice(index, 1);
   }
@@ -970,6 +961,18 @@ export class NpcPedestrianManager {
       ped.sourceVehicleId = undefined;
       return;
     }
+    if (this.returnIntoVehicle(ped, veh, dt)) this.pedestrians.splice(index, 1);
+  }
+
+  /**
+   * 元の車両へ歩いて戻り、扉から乗り込む（player_controls.md §5.5）
+   * @param ped - 歩行NPC
+   * @param veh - 元の車両
+   * @param dt - 経過時間（秒）
+   * @returns 乗り終えたら true（扉の前に立てない場合はその場で乗ったものとする）
+   */
+  private returnIntoVehicle(ped: NpcPedestrian, veh: VehicleActor, dt: number): boolean {
+    if (ped.boarding) return this.dodge.stepPedestrianEntering(ped, veh, dt);
     const dx = veh.x - ped.x;
     const dy = veh.y - ped.y;
     const dist = Math.hypot(dx, dy);
@@ -979,8 +982,11 @@ export class NpcPedestrianManager {
       const moveAngle = this.dodge.steerPedAroundObstacles(ped, veh.x, veh.y, veh.id);
       ped.angle = moveAngle;
       this.world.moveActorOnFoot(ped, Math.cos(moveAngle) * 5.5 * dt, Math.sin(moveAngle) * 5.5 * dt, false);
-    } else {
-      this.pedestrians.splice(index, 1);
+      return false;
     }
+    // 降りた扉から乗り込む。扉から降りていなければ近い側を使う
+    const nearSide = boardingWorldToLocal(veh, 1, ped.x, ped.y).ly < 0 ? -1 : 1;
+    const side = ped.usedDoor?.vehicleId === veh.id ? undefined : nearSide;
+    return !beginEnter(this.world, ped, veh, { asPassenger: true, side });
   }
 }

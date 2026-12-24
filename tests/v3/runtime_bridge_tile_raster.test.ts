@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { MapNode, MapObjectPlacement, MapProject } from '../../src/domain/schema/mapSchema';
+import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC } from '../../src/domain/road/signalTiming';
+import type { MapEdge, MapNode, MapObjectPlacement, MapProject } from '../../src/domain/schema/mapSchema';
 import { type CityMapData, TileType } from '../../src/map/MapTypes';
+import {
+  type BuildingFootprint,
+  markBuildingFootprint,
+  syncTerrainElevations,
+} from '../../src/map/runtime/BuildingTileRaster';
 import {
   applyBlockCollisions,
   applyWorldObjects,
@@ -321,6 +327,67 @@ describe('applyWorldObjects: 手動配置オブジェクトとスクランブル
     expect(map.pickupSpawns).toEqual([{ id: 'w', x: 1, y: 2, kind: 'weapon', weaponId: 'pistol' }]);
   });
 
+  it('回復・防具・無敵アイテムと車両を、指定と既定値のとおりに一覧へ入れる', () => {
+    const map = tileMap(BLANK);
+    map.vehicleSpawns = [];
+    applyWorldObjects(
+      map,
+      project([
+        { id: 'h', kind: 'pickup_health', x: 1, y: 2 },
+        { id: 'a', kind: 'pickup_armor', x: 3, y: 4 },
+        { id: 'u', kind: 'pickup_powerup', x: 5, y: 6 },
+        { id: 'g', kind: 'pickup_weapon', x: 7, y: 8, weaponId: 'shotgun' },
+        { id: 'v', kind: 'vehicle', x: 9, y: 10, z: 3, heightMode: 'terrain' },
+        { id: 'm', kind: 'vehicle', x: 11, y: 12, z: 6, heightMode: 'manual', rotationRad: 2, subKind: 'bus' },
+      ]),
+      TS,
+    );
+    expect(map.pickupSpawns).toEqual([
+      { id: 'h', x: 1, y: 2, kind: 'health' },
+      { id: 'a', x: 3, y: 4, kind: 'armor' },
+      { id: 'u', x: 5, y: 6, kind: 'powerup', powerupType: 'invuln' },
+      { id: 'g', x: 7, y: 8, kind: 'weapon', weaponId: 'shotgun' },
+    ]);
+    expect(map.vehicleSpawns).toEqual([
+      { id: 'v', x: 9, y: 10, z: undefined, angle: 0, category: 'taxi' },
+      { id: 'm', x: 11, y: 12, z: 6, angle: 2, category: 'bus' },
+    ]);
+  });
+
+  it.each([
+    ['通常の十字路', undefined, SIGNAL_CYCLE_SEC, undefined],
+    ['スクランブル交差点', 'scramble', SCRAMBLE_SIGNAL_CYCLE_SEC, true],
+  ] as const)('%sの信号は種類に合った周期になる', (_label, override, cycleSec, isScramble) => {
+    const map = tileMap(BLANK);
+    const crossing = project(
+      [],
+      [
+        { id: 'J', x: 100, y: 100, z: 0, override },
+        { id: 'E', x: 200, y: 100, z: 0 },
+        { id: 'W', x: 0, y: 100, z: 0 },
+        { id: 'S', x: 100, y: 200, z: 0 },
+        { id: 'N', x: 100, y: 0, z: 0 },
+      ],
+    );
+    crossing.edges = ['E', 'W', 'S', 'N'].map((to): MapEdge => ({
+      id: `e${to}`,
+      kind: 'road',
+      from: 'J',
+      to,
+      geometryType: 'line',
+      controlPoints: [],
+      elevationMode: 'ground',
+      roadProfile: 'R2_4L',
+      medianStyle: 'none',
+      sidewalkLeft: 'S1_STANDARD',
+      sidewalkRight: 'S1_STANDARD',
+    }));
+    applyWorldObjects(map, crossing, TS);
+    expect(map.trafficLightZones).toHaveLength(1);
+    expect(map.trafficLightZones[0]).toMatchObject({ id: 'tl_J', x: 100, y: 100, cycleSec });
+    expect(map.trafficLightZones[0].isScramble).toBe(isScramble);
+  });
+
   it('スクランブル指定ノードは 24m 以内に信号が無いときだけスクランブル信号を補う', () => {
     const map = tileMap(BLANK);
     applyWorldObjects(
@@ -338,6 +405,96 @@ describe('applyWorldObjects: 手動配置オブジェクトとスクランブル
     );
     expect(map.trafficLightZones.map((z) => z.id)).toEqual(['tl_scramble_a', 'tl_scramble_d']);
     expect(map.trafficLightZones[1]).toMatchObject({ x: 60, y: 60, radius: 24, phaseOffsetSec: 0, isScramble: true });
+  });
+});
+
+describe('markBuildingFootprint: 建物 1 棟のタイル化', () => {
+  /**
+   * 構成矩形を持たない建物を作る
+   * @param over 上書きする項目
+   * @returns 建物
+   */
+  function building(over: Partial<BuildingFootprint>): BuildingFootprint {
+    return { kind: 'office', x: 16, y: 16, w: 12, d: 12, footprintShape: 'rect', collisionParts: [], ...over };
+  }
+
+  it('タイル 1 枚も内包しない細い多角形でも、重心と外接矩形の中心のタイルは建物にする', () => {
+    const map = tileMap(BLANK);
+    const footprintPolygon: Array<[number, number]> = [
+      [1, 5],
+      [29, 5],
+      [1, 7],
+    ];
+    markBuildingFootprint(map, building({ footprintPolygon }), TS);
+    expect(render(map).slice(0, 3)).toEqual(['........', '..BB....', '........']);
+  });
+
+  it('大きい多角形は内側のタイルをすべて建物にする', () => {
+    const map = tileMap(BLANK);
+    const footprintPolygon: Array<[number, number]> = [
+      [3, 3],
+      [21, 3],
+      [21, 13],
+      [3, 13],
+    ];
+    markBuildingFootprint(map, building({ footprintPolygon }), TS);
+    expect(render(map).slice(0, 4)).toEqual(['........', '.BBBB...', '.BBBB...', '........']);
+  });
+
+  it('樽形の建物は構成矩形ではなく丸めた輪郭で置く', () => {
+    const map = tileMap(BLANK);
+    markBuildingFootprint(map, building({ footprintShape: 'rounded_barrel', x: 18, y: 18 }), TS);
+    expect(render(map)[4][4]).toBe('B');
+    expect(render(map)[0]).toBe('........');
+  });
+
+  it.each([
+    ['station_complex', '...B....'],
+    ['office', '...L....'],
+  ])('線路の上の中心タイルは駅ビルだけが建物にする（%s）', (kind, row) => {
+    const map = tileMap(['........', '...L....', '........']);
+    markBuildingFootprint(map, building({ kind, collisionParts: [{ x: 14, y: 6, w: 2, d: 2 }] }), TS);
+    expect(render(map)).toEqual(['........', row, '........']);
+  });
+});
+
+describe('syncTerrainElevations: 地形標高の同期', () => {
+  /**
+   * 1 チャンク（25m セル 8×8）のプロジェクトを作る
+   * @param z セルの列・行から標高を返す関数
+   * @returns マッププロジェクト
+   */
+  function terrain(z: (cx: number, cy: number) => number): MapProject {
+    return {
+      spec: { chunksX: 1, chunksY: 1 },
+      nodes: [],
+      edges: [],
+      terrainCells: Array.from({ length: 64 }, (_, i) => ({
+        z: z(i % 8, Math.floor(i / 8)),
+        slopeEast: false,
+        slopeSouth: false,
+      })),
+    } as unknown as MapProject;
+  }
+
+  /**
+   * 横 3 × 縦 2 タイルの標高段数を求める
+   * @param project マッププロジェクト
+   * @returns 標高段数
+   */
+  function steps(project: MapProject): number[] {
+    const map = { width: 3, height: 2, baseElevations: new Uint8Array(6).fill(9) } as unknown as CityMapData;
+    syncTerrainElevations(map, project, 25);
+    return Array.from(map.baseElevations);
+  }
+
+  it('タイル中心の標高を 0.5m 刻みの段数にし、0〜255 段へ収める', () => {
+    expect(steps(terrain((cx, cy) => cx * 2 + cy * 10))).toEqual([0, 4, 8, 20, 24, 28]);
+    expect(steps(terrain((cx) => [-5, 200, 3][cx] ?? 0))).toEqual([0, 255, 6, 0, 255, 6]);
+  });
+
+  it('地形が無いマップの標高は変えない', () => {
+    expect(steps({ ...terrain(() => 0), terrainCells: [] })).toEqual([9, 9, 9, 9, 9, 9]);
   });
 });
 

@@ -86,10 +86,6 @@ export abstract class WorldActor {
    * @returns 足元の基準地面高度 [m]
    */
   stepZGravity(dt: number, groundZ: number): number {
-    if (this.z <= groundZ && this.vz === 0) {
-      this.z = groundZ;
-      return groundZ;
-    }
     this.z += this.vz * dt;
     this.vz -= WORLD_GRAVITY_MPS2 * dt;
     if (this.z <= groundZ) {

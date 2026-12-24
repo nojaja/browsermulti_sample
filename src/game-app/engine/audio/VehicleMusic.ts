@@ -39,9 +39,8 @@ export function isVehicleMusicPlaying(music: VehicleMusicSpec, v: VehicleMusicSo
  */
 export function computeVehicleMusicGain(music: VehicleMusicSpec, distance: number): number {
   const { volume, refDistance: ref, rolloff, maxDistance: max } = music;
-  if (distance >= max) return 0;
-  if (distance <= ref) return volume;
-  const inverse = ref / (ref + rolloff * (distance - ref));
-  const taper = 1 - (distance - ref) / (max - ref);
+  const beyond = Math.min(Math.max(distance, ref), max) - ref;
+  const inverse = ref / (ref + rolloff * beyond);
+  const taper = 1 - beyond / (max - ref);
   return volume * inverse * taper;
 }

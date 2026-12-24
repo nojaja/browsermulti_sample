@@ -15,7 +15,10 @@ import {
   isGlassGlareBuilding,
   planGlassGlare,
 } from '../src/domain/placement/glassGlare';
-import type { ProceduralBuildingDescriptor, ProceduralBuildingLayer } from '../src/domain/placement/proceduralStructures';
+import type {
+  ProceduralBuildingDescriptor,
+  ProceduralBuildingLayer,
+} from '../src/domain/placement/proceduralStructures';
 import { SHADOW_DIR, SHADOW_LENGTH_PER_METER, type ShadowSunLike } from '../src/domain/placement/projectedShadow';
 import { FIXED_SUN, type SunState, sunStateAt } from '../src/domain/vfx/sunPath';
 

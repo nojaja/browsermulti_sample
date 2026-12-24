@@ -1,5 +1,5 @@
 import { selectBlueprintRendezvous } from '../math/prng';
-import { pointInPolygon } from '../math/scalar';
+import { pointInPolygon, segmentProjectionT } from '../math/scalar';
 import { evaluateEdgeCenterline } from '../road/centerline';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { getCachedRoadLayout } from '../road/roadLayout';
@@ -210,16 +210,9 @@ function closestPointOnSegment(
   b: [number, number],
   limit: number,
 ): ({ dist: number } & RoadNormal) | null {
-  const ax = a[0];
-  const ay = a[1];
-  const vx = b[0] - ax;
-  const vy = b[1] - ay;
-  const lenSq = vx * vx + vy * vy;
-  const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq)) : 0;
-  const cx = ax + vx * t;
-  const cy = ay + vy * t;
-  const dx = px - cx;
-  const dy = py - cy;
+  const t = segmentProjectionT(px, py, a[0], a[1], b[0], b[1], 1e-9);
+  const dx = px - (a[0] + (b[0] - a[0]) * t);
+  const dy = py - (a[1] + (b[1] - a[1]) * t);
   if (Math.abs(dx) > limit || Math.abs(dy) > limit) return null;
   const dist = Math.hypot(dx, dy);
   if (dist < limit) {
@@ -310,11 +303,11 @@ function isNonBuildingRole(project: MapProject, globalBx: number, globalBy: numb
 /**
  * 処理名: 正方グリッド生成
  * @param n 一辺のブロック数
- * @param init 各セルの初期値生成関数
+ * @param init 列・行の番号から、そのマスの値を作る関数
  * @returns n×n グリッド
  */
-function makeGrid<T>(n: number, init: () => T): Grid<T> {
-  return Array.from({ length: n }, () => Array.from({ length: n }, init));
+function makeGrid<T>(n: number, init: (bx: number, by: number) => T): Grid<T> {
+  return Array.from({ length: n }, (_row, by) => Array.from({ length: n }, (_cell, bx) => init(bx, by)));
 }
 
 /**
@@ -337,19 +330,16 @@ function buildBlockMasks(
 ): { blocked: Grid<boolean>; nearRoad: Grid<boolean>; roadDir: Grid<RoadNormal> } {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
-  const blocked = makeGrid(N, () => false);
-  const nearRoad = makeGrid(N, () => false);
-  const roadDir = makeGrid<RoadNormal>(N, () => ({ nx: 0, ny: 1 }));
-  for (let by = 0; by < N; by++) {
-    for (let bx = 0; bx < N; bx++) {
-      const [wx, wy] = blockCenter(cx, cy, bx, by);
-      const res = isWorldPointBlockedByGraph(project, nodeMap, wx, wy);
-      blocked[by][bx] = res.blocked || isNonBuildingRole(project, cx * N + bx, cy * N + by);
-      nearRoad[by][bx] = !blocked[by][bx] && res.minRoadDist < res.minClearance + PLACEMENT_BLOCK_METERS * 1.5;
-      roadDir[by][bx] = res.bestNormal;
-    }
-  }
-  return { blocked, nearRoad, roadDir };
+  const roads = makeGrid(N, (bx, by) => isWorldPointBlockedByGraph(project, nodeMap, ...blockCenter(cx, cy, bx, by)));
+  const blocked = makeGrid(
+    N,
+    (bx, by) => roads[by][bx].blocked || isNonBuildingRole(project, cx * N + bx, cy * N + by),
+  );
+  const nearRoad = makeGrid(N, (bx, by) => {
+    const { minRoadDist, minClearance } = roads[by][bx];
+    return !blocked[by][bx] && minRoadDist < minClearance + PLACEMENT_BLOCK_METERS * 1.5;
+  });
+  return { blocked, nearRoad, roadDir: roads.map((row) => row.map((road) => road.bestNormal)) };
 }
 
 /**
@@ -420,12 +410,9 @@ function canFitSpan(
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const [sw, sh] = span;
   if (bx + sw > N || by + sh > N) return false;
-  for (let dy = 0; dy < sh; dy++) {
-    for (let dx = 0; dx < sw; dx++) {
-      if (blocked[by + dy][bx + dx] || occupied[by + dy][bx + dx]) return false;
-    }
-  }
-  return true;
+  return [blocked, occupied].every((grid) =>
+    grid.slice(by, by + sh).every((row) => !row.slice(bx, bx + sw).includes(true)),
+  );
 }
 
 /**
@@ -436,11 +423,7 @@ function canFitSpan(
  * @param span ブループリントの [幅, 高さ]（ブロック数）
  */
 function markSpanOccupied(occupied: Grid<boolean>, bx: number, by: number, span: [number, number]): void {
-  for (let dy = 0; dy < span[1]; dy++) {
-    for (let dx = 0; dx < span[0]; dx++) {
-      occupied[by + dy][bx + dx] = true;
-    }
-  }
+  for (const row of occupied.slice(by, by + span[1])) row.fill(true, bx, bx + span[0]);
 }
 
 /**

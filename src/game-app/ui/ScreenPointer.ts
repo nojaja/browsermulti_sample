@@ -72,7 +72,7 @@ export function computeScreenPointer(
     out.mode === 'transition' ? (POINTER_BLEND_START_NDC - reach) / (POINTER_BLEND_START_NDC - POINTER_NEAR_NDC) : 1;
   out.x = Math.min(width - m, Math.max(m, ((ndcX * k + 1) / 2) * width));
   out.y = Math.min(height - m, Math.max(m, ((1 - ndcY * k) / 2) * height));
-  out.angleRad = Math.atan2((-ndcY * height) / 2, (ndcX * width) / 2);
+  out.angleRad = Math.atan2(-ndcY * height, ndcX * width);
   return out;
 }
 
@@ -154,11 +154,22 @@ export class PlayerPointerOverlay {
    */
   push(colorHex: string, p: ScreenPointer): void {
     if (p.mode === 'far' || p.mode === 'transition' || this.used >= this.elements.length) return;
-    const el = this.elements[this.used++];
+    this.place(this.elements[this.used++], colorHex, p, 11, 9);
+  }
+
+  /**
+   * 矢印の要素を指定の位置と向きに置いて見せる。
+   * @param el 矢印の要素
+   * @param colorHex 色
+   * @param p 位置と向き
+   * @param halfWidth 要素の幅の半分 [px]
+   * @param halfHeight 要素の高さの半分 [px]
+   */
+  private place(el: HTMLElement, colorHex: string, p: ScreenPointer, halfWidth: number, halfHeight: number): void {
     // 三角形は下向き（π/2）が基準
     const rot = p.angleRad - Math.PI / 2;
     const y = p.mode === 'onscreen' ? p.y - ONSCREEN_LIFT_PX : p.y;
-    el.style.transform = `translate(${p.x - 11}px, ${y - 9}px) rotate(${rot}rad) scale(${this.arrowSizeScale})`;
+    el.style.transform = `translate(${p.x - halfWidth}px, ${y - halfHeight}px) rotate(${rot}rad) scale(${this.arrowSizeScale})`;
     if (el.dataset.mode !== p.mode) el.dataset.mode = p.mode;
     if (el.dataset.color !== colorHex) {
       el.dataset.color = colorHex;
@@ -175,15 +186,7 @@ export class PlayerPointerOverlay {
   pushOutline(colorHex: string, p: ScreenPointer): void {
     if (p.mode === 'far' || p.mode === 'transition') return;
     this.outlineUsed = true;
-    const rot = p.angleRad - Math.PI / 2;
-    const y = p.mode === 'onscreen' ? p.y - ONSCREEN_LIFT_PX : p.y;
-    this.outlineEl.style.transform = `translate(${p.x - 12}px, ${y - 11}px) rotate(${rot}rad) scale(${this.arrowSizeScale})`;
-    if (this.outlineEl.dataset.mode !== p.mode) this.outlineEl.dataset.mode = p.mode;
-    if (this.outlineEl.dataset.color !== colorHex) {
-      this.outlineEl.dataset.color = colorHex;
-      this.outlineEl.style.color = colorHex;
-    }
-    if (this.outlineEl.style.display !== 'block') this.outlineEl.style.display = 'block';
+    this.place(this.outlineEl, colorHex, p, 12, 11);
   }
 
   /** 1 フレームの書き込みを終える（使わなかった要素を隠す） */

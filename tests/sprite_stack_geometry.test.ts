@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import {
   createSpriteStackGeometry,
   createSpriteStackMaterial,
@@ -8,6 +7,7 @@ import {
 } from '../src/game-app/engine/sprite/SpriteStackMesh';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 
 /**
  * 1×1 の白テクスチャ

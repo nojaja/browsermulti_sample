@@ -1,3 +1,4 @@
+import { insertIntoCells, packCellKey } from '../../../domain/math/cellGrid';
 import { type CrosswalkArea, isInCrosswalk, type LaneNetwork } from '../../../domain/road/laneNetwork';
 import { pedestrianLampAt } from '../../../domain/road/signalTiming';
 import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
@@ -34,34 +35,14 @@ const INV_CW_GRID_CELL = 1 / CW_GRID_CELL;
 const crosswalkGridCache = new WeakMap<LaneNetwork, Map<number, CrosswalkArea[]>>();
 
 /**
- * 横断歩道空間グリッドの整数キーを計算する
- * @param gx セル X
- * @param gy セル Y
- * @returns 整数キー
- */
-function cwGridKey(gx: number, gy: number): number {
-  return (gx + 32768) * 65536 + (gy + 32768);
-}
-
-/**
  * 横断歩道1件を空間グリッドの重なるセルへ登録する
  * @param grid 空間グリッド
  * @param cw 横断歩道
  */
 function registerCrosswalkToGrid(grid: Map<number, CrosswalkArea[]>, cw: CrosswalkArea): void {
   const pad = Math.max(cw.width, cw.depth) * 0.5 + 1.0;
-  const gx0 = Math.floor((cw.x - pad) * INV_CW_GRID_CELL);
-  const gx1 = Math.floor((cw.x + pad) * INV_CW_GRID_CELL);
-  const gy0 = Math.floor((cw.y - pad) * INV_CW_GRID_CELL);
-  const gy1 = Math.floor((cw.y + pad) * INV_CW_GRID_CELL);
-  for (let gy = gy0; gy <= gy1; gy++) {
-    for (let gx = gx0; gx <= gx1; gx++) {
-      const key = cwGridKey(gx, gy);
-      const list = grid.get(key);
-      if (list) list.push(cw);
-      else grid.set(key, [cw]);
-    }
-  }
+  const bounds = { minX: cw.x - pad, maxX: cw.x + pad, minY: cw.y - pad, maxY: cw.y + pad };
+  insertIntoCells(grid, bounds, CW_GRID_CELL, cw);
 }
 
 /**
@@ -89,7 +70,9 @@ function getCrosswalkGrid(net: LaneNetwork): Map<number, CrosswalkArea[]> {
  * @returns 該当する横断歩道（なければ undefined）
  */
 function findCrosswalkAt(net: LaneNetwork, x: number, y: number, margin = 0): CrosswalkArea | undefined {
-  const list = getCrosswalkGrid(net).get(cwGridKey(Math.floor(x * INV_CW_GRID_CELL), Math.floor(y * INV_CW_GRID_CELL)));
+  const list = getCrosswalkGrid(net).get(
+    packCellKey(Math.floor(x * INV_CW_GRID_CELL), Math.floor(y * INV_CW_GRID_CELL)),
+  );
   if (!list) return undefined;
   for (const c of list) {
     if (isInCrosswalk(c, x, y, margin)) return c;
@@ -205,13 +188,7 @@ function steerPedestrianOutOfRoad(ped: NpcPedestrian, net: LaneNetwork, surfaces
     return;
   }
   const back = headingOffRoad(surfaces, ped.x, ped.y);
-  if (cached) {
-    cached.x = ped.x;
-    cached.y = ped.y;
-    cached.dir = back;
-  } else {
-    offRoadDirCache.set(ped, { x: ped.x, y: ped.y, dir: back });
-  }
+  offRoadDirCache.set(ped, { x: ped.x, y: ped.y, dir: back });
   if (back !== null) ped.angle = back;
 }
 

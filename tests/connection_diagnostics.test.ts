@@ -52,15 +52,13 @@ describe('ConnectionDiagnostics', () => {
     expect(diag.advice.some((a) => a.includes('ファイアウォール') || a.includes('プロキシ'))).toBe(true);
   });
 
-  it.each<
-    {
-      name: string;
-      input: EvaluateDiagnosticsInput;
-      expectedStage: string;
-      expectedStall: string;
-      expectedAdviceKeyword: string;
-    }
-  >([
+  it.each<{
+    name: string;
+    input: EvaluateDiagnosticsInput;
+    expectedStage: string;
+    expectedStall: string;
+    expectedAdviceKeyword: string;
+  }>([
     {
       name: 'オフライン時は最優先でネットワーク未接続の案内を返す',
       input: {

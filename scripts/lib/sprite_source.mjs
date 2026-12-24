@@ -171,6 +171,145 @@ export function classifyLightColor(rgba) {
   return null;
 }
 
+/** 1 台の扉の枚数の範囲 */
+const MIN_DOORS = 2;
+const MAX_DOORS = 6;
+
+/**
+ * 灯火マスクの扉の画素の種類
+ * 緑 (G 高、R・B 低) = 乗員用の扉（運転席・助手席・後席など）、シアン (G・B 高、R 低) = 乗客専用の扉（バスなど）。
+ * @param {ArrayLike<number>} rgba 画素
+ * @returns {'crew' | 'passenger' | null} 種類（対象外・半透明は null）
+ */
+export function classifyDoorColor(rgba) {
+  const [r, g, b, a] = rgba;
+  if (a < 128 || g < LIGHT_HI || r > LIGHT_LO) return null;
+  if (b <= LIGHT_LO) return 'crew';
+  return b >= LIGHT_HI ? 'passenger' : null;
+}
+
+/**
+ * 連続する値を 1 つの範囲にまとめる
+ * @param {Set<number>} cells 塗られた位置
+ * @returns {[number, number][]} 範囲（半開区間）
+ */
+function toRuns(cells) {
+  const runs = [];
+  for (const c of [...cells].sort((a, b) => a - b)) {
+    const last = runs.at(-1);
+    if (last && last[1] === c) last[1] = c + 1;
+    else runs.push([c, c + 1]);
+  }
+  return runs;
+}
+
+/**
+ * 灯火マスクに塗った扉の、側・種類ごとの前後の位置（前端からの画素）と高さを集める
+ * 側面図の塗りは左右両側の扉、上面図の塗りは塗った側だけの扉とする（上面図は前方が下、左が車体の右側）。
+ * 高さは側面図の塗りの縦の範囲。上面図の扉は、正面図の同じ側に同じ色で塗った縦の範囲を使う（正面図も左が車体の右側）。
+ * @param {{ width: number, height: number, data: Uint8Array }} mask 灯火マスク
+ * @param {Record<string, { x: number, y: number, width: number, height: number }>} rects 4面図の切り出し矩形
+ * @returns {{ side: 1 | -1, use: 'crew' | 'passenger', cells: Set<number>, rows: Map<number, number[]>, frontRows: number[] }[]}
+ *   側・種類ごとの塗り（rows は側面図の前後の位置ごとの、frontRows は正面図の、上端からの高さの割合）
+ */
+function collectDoorPaint(mask, rects) {
+  const groups = [1, -1].flatMap((side) => ['crew', 'passenger'].map((use) => ({ side, use, cells: new Set(), rows: new Map(), frontRows: [] })));
+  const { top, side: sideRect, front } = rects;
+  const L = top.height;
+  const groupsOf = (use, sides) => groups.filter((g) => g.use === use && sides.includes(g.side));
+  const sideOf = (x, rect) => (x < rect.width / 2 ? 1 : -1);
+  for (let y = 0; y < sideRect.height; y++) {
+    for (let x = 0; x < sideRect.width; x++) {
+      const use = classifyDoorColor(getPixel(mask, sideRect.x + x, sideRect.y + y));
+      const at = Math.floor(((x + 0.5) * L) / sideRect.width);
+      for (const g of groupsOf(use, [1, -1])) {
+        g.cells.add(at);
+        g.rows.set(at, [...(g.rows.get(at) ?? []), y / sideRect.height, (y + 1) / sideRect.height]);
+      }
+    }
+  }
+  for (let y = 0; y < L; y++) {
+    for (let x = 0; x < top.width; x++) {
+      const use = classifyDoorColor(getPixel(mask, top.x + x, top.y + y));
+      for (const g of groupsOf(use, [sideOf(x, top)])) g.cells.add(L - 1 - y);
+    }
+  }
+  for (let y = 0; y < front.height; y++) {
+    for (let x = 0; x < front.width; x++) {
+      const use = classifyDoorColor(getPixel(mask, front.x + x, front.y + y));
+      for (const g of groupsOf(use, [sideOf(x, front)])) g.frontRows.push(y / front.height, (y + 1) / front.height);
+    }
+  }
+  return groups;
+}
+
+/**
+ * 扉 1 枚の下端と上端
+ * @param {{ rows: Map<number, number[]>, frontRows: number[] }} paint 側・種類ごとの塗り
+ * @param {number} from 扉の前端
+ * @param {number} to 扉の後端
+ * @param {(ratio: number) => number} toUp 上端からの割合を、描画枠の高さに対する割合へ変換する関数
+ * @returns {{ bottom: number, top: number } | {}} 下端と上端（高さの塗りが無ければ空）
+ */
+function doorHeights({ rows, frontRows }, from, to, toUp) {
+  const own = [];
+  for (let at = from; at < to; at++) own.push(...(rows.get(at) ?? []));
+  const used = own.length > 0 ? own : frontRows;
+  if (used.length === 0) return {};
+  return { bottom: toUp(Math.max(...used)), top: toUp(Math.min(...used)) };
+}
+
+/**
+ * 車両の扉の配置
+ * 灯火マスク (<id>_lights.png) に塗った扉を、前後に連続する塗りごとに 1 枚とする。前後に並ぶ扉は 1px 以上空けて塗る。
+ * 返す位置と長さは描画枠（frame。無ければ立体の外接範囲）の全長に対する割合で、先頭は運転席の扉（右側でいちばん前の乗員用の扉）。
+ * @param {{ width: number, height: number, data: Uint8Array }} sheet 4面図シート
+ * @param {ReturnType<typeof resolveSpriteConfig>} config スプライト設定
+ * @param {{ width: number, height: number, data: Uint8Array } | null} mask 灯火マスク
+ * @returns {{ side: 1 | -1, hinge: number, length: number, bottom?: number, top?: number, use: 'crew' | 'passenger' }[] | null}
+ *   扉（hinge は扉の前端: 前方 +0.5〜後方 -0.5、bottom・top は描画枠の高さに対する割合: 接地 0〜上端 1）。塗りが無ければ null
+ * @throws 扉が 2〜6 枚でない、または右側に乗員用の扉が無い場合
+ */
+export function buildVehicleDoors(sheet, config, mask) {
+  if (!mask) return null;
+  const rects = measureFourViewRects(config.slicer === 'legacy' ? sheet : removeBackground(sheet));
+  const L = rects.top.height;
+  const sliceH = config.frame?.sliceH ?? L;
+  const padFront = sliceH - L - Math.floor((sliceH - L) / 2);
+  const H = Math.round((rects.side.height * L) / rects.side.width);
+  const toUp = (ratio) => ((1 - ratio) * H + (config.frame?.zOffset ?? 0)) / (config.frame?.sliceCount ?? H);
+  const doors = collectDoorPaint(mask, rects).flatMap((paint) =>
+    toRuns(paint.cells).map(([from, to]) => ({
+      side: paint.side,
+      hinge: 0.5 - (from + padFront) / sliceH,
+      length: (to - from) / sliceH,
+      ...doorHeights(paint, from, to, toUp),
+      use: paint.use,
+    })),
+  );
+  if (doors.length === 0) return null;
+  if (doors.length < MIN_DOORS || doors.length > MAX_DOORS) {
+    throw new Error(`扉は ${MIN_DOORS}〜${MAX_DOORS} 枚で塗ってください（${doors.length} 枚あります。前後に並ぶ扉は 1px 以上空ける）`);
+  }
+  doors.sort((a, b) => b.hinge - a.hinge || b.side - a.side);
+  const driver = doors.find((d) => d.side === 1 && d.use === 'crew');
+  if (!driver) throw new Error('右側に乗員用の扉（緑）がありません（いちばん前の扉が運転席になります）');
+  return [driver, ...doors.filter((d) => d !== driver)];
+}
+
+/**
+ * 車両を描く高さ [m]（表示サイズの上書きが無ければ 1 スライス = 0.1m）
+ * @param {{ width: number, height: number, data: Uint8Array }} sheet 4面図シート
+ * @param {ReturnType<typeof resolveSpriteConfig>} config スプライト設定
+ * @returns {number} 高さ
+ */
+export function resolveDisplayHeight(sheet, config) {
+  if (config.display?.heightMeters) return config.display.heightMeters;
+  if (config.frame) return config.frame.sliceCount * 0.1;
+  const { top, side } = measureFourViewRects(config.slicer === 'legacy' ? sheet : removeBackground(sheet));
+  return Math.round((side.height * top.height) / side.width) * 0.1;
+}
+
 /**
  * ボクセル 1 個の範囲（半開区間）
  * @returns {{ x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, top: boolean }}

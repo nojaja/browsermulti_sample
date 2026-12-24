@@ -129,11 +129,9 @@ export class MinScoreHeap {
     const top = this.indices[0];
     const lastPos = this.size - 1;
     this.size = lastPos;
-    if (lastPos > 0) {
-      this.indices[0] = this.indices[lastPos];
-      this.scores[0] = this.scores[lastPos];
-      this.sinkDown(0);
-    }
+    this.indices[0] = this.indices[lastPos];
+    this.scores[0] = this.scores[lastPos];
+    this.sinkDown(0);
     return top;
   }
 
@@ -693,7 +691,7 @@ export class BotPathfinder {
     const nIdx = nLy * bounds.cols + nLx;
     if (ctx.closedGen[nIdx] === gen) return;
 
-    const currG = ctx.gScoreGen[currIdx] === gen ? ctx.gScore[currIdx] : Infinity;
+    const currG = ctx.gScore[currIdx];
     const prevG = ctx.gScoreGen[nIdx] === gen ? ctx.gScore[nIdx] : Infinity;
     const tentativeG = currG + stepCost;
     if (tentativeG >= prevG) return;
@@ -837,11 +835,9 @@ export class BotPathfinder {
    */
   private reconstructPath(ctx: AStarSearchContext, endIdx: number, maxCells: number): PathPoint[] {
     const { bounds, cameFrom, startIdx } = ctx;
-    const cellCount = bounds.cols * bounds.rows;
     const path: PathPoint[] = [];
     let curr = endIdx;
     for (let count = 0; count < maxCells; count++) {
-      if (!Number.isInteger(curr) || curr < 0 || curr >= cellCount) return [];
       const localX = curr % bounds.cols;
       const localY = Math.floor(curr / bounds.cols);
       path.push({
@@ -881,7 +877,6 @@ export class BotPathfinder {
     requireRoad: boolean,
   ): number {
     const lastIdx = rawPath.length - 1;
-    if (lastIdx <= cursor) return cursor;
     if (
       this.hasLineOfSightFast(
         anchorX,
@@ -943,7 +938,6 @@ export class BotPathfinder {
     initialZ?: number,
     requireRoad = false,
   ): PathPoint[] {
-    if (rawPath.length <= 1) return rawPath;
     const smoothed: PathPoint[] = [];
     let anchorX = startX;
     let anchorY = startY;

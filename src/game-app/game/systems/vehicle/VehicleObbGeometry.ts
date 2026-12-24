@@ -58,8 +58,8 @@ function computeInteriorObbContact(
     penetration = penY + radius;
   }
 
-  const ex = localX / Math.max(0.1, halfL);
-  const ey = localY / Math.max(0.1, halfW);
+  const ex = localX / halfL;
+  const ey = localY / halfW;
   const eLen = Math.hypot(ex, ey);
   const dmgLnx = eLen > 1e-5 ? ex / eLen : lnx;
   const dmgLny = eLen > 1e-5 ? ey / eLen : lny;
@@ -96,6 +96,18 @@ function computeVehicleObbLocal(x: number, y: number, v: VehicleObbTarget): void
 }
 
 /**
+ * 点から車両 OBB 表面までの距離をアロケーションなしで求める（車体の内側なら 0）。
+ * @param x 点の X 座標
+ * @param y 点の Y 座標
+ * @param v 判定対象の車両 OBB 情報
+ * @returns 表面までの距離 [m]
+ */
+export function vehicleObbSurfaceDist(x: number, y: number, v: VehicleObbTarget): number {
+  computeVehicleObbLocal(x, y, v);
+  return Math.hypot(tmpObbRx, tmpObbRy);
+}
+
+/**
  * 円中心と車両 OBB 表面の距離が指定閾値以下かをアロケーションなしで判定する。
  * @param x 円中心 X 座標
  * @param y 円中心 Y 座標
@@ -118,8 +130,7 @@ export function isVehicleObbWithinDist(x: number, y: number, v: VehicleObbTarget
  * @returns 接触判定結果（法線・貫通量・表面距離）
  */
 export function computeVehicleObbContact(x: number, y: number, radius: number, v: VehicleObbTarget): VehicleObbContact {
-  computeVehicleObbLocal(x, y, v);
-  const surfaceDist = Math.hypot(tmpObbRx, tmpObbRy);
+  const surfaceDist = vehicleObbSurfaceDist(x, y, v);
 
   let lnx = 0;
   let lny = 0;
@@ -187,11 +198,10 @@ function computeSingleSatAxisOverlap(
 ): { overlap: number; nx: number; ny: number } | null {
   const rA = Math.abs(ux * g.a0x + uy * g.a0y) * g.halfLA + Math.abs(ux * g.a1x + uy * g.a1y) * g.halfWA;
   const rB = Math.abs(ux * g.b0x + uy * g.b0y) * g.halfLB + Math.abs(ux * g.b1x + uy * g.b1y) * g.halfWB;
-  const overlap = rA + rB - Math.abs(g.dx * ux + g.dy * uy);
+  const along = g.dx * ux + g.dy * uy;
+  const overlap = rA + rB - Math.abs(along);
   if (overlap <= 0) return null;
-
-  const sign = g.dx * ux + g.dy * uy >= 0 ? 1 : -1;
-  return { overlap, nx: ux * sign, ny: uy * sign };
+  return along >= 0 ? { overlap, nx: ux, ny: uy } : { overlap, nx: -ux, ny: -uy };
 }
 
 /**
@@ -216,7 +226,6 @@ function evaluateObbSatAxes(
   let minApproachOverlap = Infinity;
   let bestApproachNx = 1;
   let bestApproachNy = 0;
-  const hasRelVel = Math.hypot(relVx, relVy) > 0.5;
 
   for (const [ux, uy] of axes) {
     const res = computeSingleSatAxisOverlap(ux, uy, g);
@@ -227,14 +236,14 @@ function evaluateObbSatAxes(
       bestNx = res.nx;
       bestNy = res.ny;
     }
-    if (hasRelVel && relVx * res.nx + relVy * res.ny > 0.5 && res.overlap < minApproachOverlap) {
+    if (relVx * res.nx + relVy * res.ny > 0.5 && res.overlap < minApproachOverlap) {
       minApproachOverlap = res.overlap;
       bestApproachNx = res.nx;
       bestApproachNy = res.ny;
     }
   }
 
-  if (hasRelVel && minApproachOverlap <= minOverlap * 1.8) {
+  if (minApproachOverlap <= minOverlap * 1.8) {
     return { minOverlap: minApproachOverlap, bestNx: bestApproachNx, bestNy: bestApproachNy };
   }
   return { minOverlap, bestNx, bestNy };
@@ -274,29 +283,23 @@ function getObbCorners(
 
 /**
  * 侵入極値頂点（support points）の収集。
- * 法線方向への投影が極値付近にある頂点を抽出して配列へ追加する。
+ * 法線方向への投影が最大値付近にある頂点を抽出して配列へ追加する。
  * computeVehicleObbObbCollision の認知的複雑度を10以下に抑えるため切り出している。
  * @param corners 頂点配列
  * @param nx 法線X
  * @param ny 法線Y
- * @param sign 極値方向（+1 で最大値、-1 で最小値）
  * @param out 出力先配列
  */
 function collectExtremeSupportPoints(
   corners: Array<{ x: number; y: number }>,
   nx: number,
   ny: number,
-  sign: 1 | -1,
   out: Array<{ x: number; y: number }>,
 ): void {
   let extreme = -Infinity;
+  for (const c of corners) extreme = Math.max(extreme, c.x * nx + c.y * ny);
   for (const c of corners) {
-    const d = (c.x * nx + c.y * ny) * sign;
-    if (d > extreme) extreme = d;
-  }
-  for (const c of corners) {
-    const d = (c.x * nx + c.y * ny) * sign;
-    if (Math.abs(d - extreme) < 0.25) out.push(c);
+    if (extreme - (c.x * nx + c.y * ny) < 0.25) out.push(c);
   }
 }
 
@@ -360,8 +363,8 @@ export function computeVehicleObbObbCollision(
   const cornersA = getObbCorners(a.x, a.y, a0x, a0y, a1x, a1y, halfLA, halfWA);
   const cornersB = getObbCorners(b.x, b.y, b0x, b0y, b1x, b1y, halfLB, halfWB);
   const supportPoints: Array<{ x: number; y: number }> = [];
-  collectExtremeSupportPoints(cornersA, sat.bestNx, sat.bestNy, 1, supportPoints);
-  collectExtremeSupportPoints(cornersB, sat.bestNx, sat.bestNy, -1, supportPoints);
+  collectExtremeSupportPoints(cornersA, sat.bestNx, sat.bestNy, supportPoints);
+  collectExtremeSupportPoints(cornersB, -sat.bestNx, -sat.bestNy, supportPoints);
 
   let sumX = 0;
   let sumY = 0;
@@ -369,7 +372,7 @@ export function computeVehicleObbObbCollision(
     sumX += p.x;
     sumY += p.y;
   }
-  const count = Math.max(1, supportPoints.length);
+  const count = supportPoints.length;
 
   return {
     hit: true,
@@ -398,8 +401,6 @@ export function computeVehiclePedestrianImpactDamage(
   ny: number,
   isDownedOrStunned: boolean,
 ): number {
-  const speed = Math.hypot(v.vx, v.vy);
-  if (speed <= 0.001) return 0;
   const impactSpeed = v.vx * nx + v.vy * ny;
   const minImpactSpeed = 2.5;
   if (impactSpeed <= minImpactSpeed) return 0;
@@ -448,10 +449,7 @@ export function findVehicleTopInList(
     const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + radius;
     if (Math.abs(x - v.x) > bound || Math.abs(y - v.y) > bound) continue;
     if (computeVehicleObbContact(x, y, radius, v).hit) {
-      const topZ = v.z + spec.heightMeters;
-      if (maxTop === null || topZ > maxTop) {
-        maxTop = topZ;
-      }
+      maxTop = Math.max(maxTop ?? -Infinity, v.z + spec.heightMeters);
     }
   }
   return maxTop;

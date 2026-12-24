@@ -16,8 +16,6 @@ import {
   fillRect,
   writePng,
 } from '../scripts/lib/sprite_stack_pipeline.mjs';
-import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
-import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import {
   computeSirenFlare,
   computeSirenState,
@@ -26,7 +24,9 @@ import {
   SIREN_ON_COLOR,
   type VehicleLights,
 } from '../src/game-app/engine/lighting/VehicleLights';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 
 type Rgba = [number, number, number, number];
 const BODY: Rgba = [200, 200, 210, 255];
@@ -264,7 +264,9 @@ describe('生成した atlas メタの灯火位置', () => {
     const dir = path.join(process.cwd(), 'assets_src', 'vehicles');
     const missing = fs
       .readdirSync(dir)
-      .filter((id) => id !== 'train' && id !== 'train_middle' && !fs.existsSync(path.join(dir, id, `${id}_lights.png`)));
+      .filter(
+        (id) => id !== 'train' && id !== 'train_middle' && !fs.existsSync(path.join(dir, id, `${id}_lights.png`)),
+      );
     expect(missing).toEqual([]);
   });
 

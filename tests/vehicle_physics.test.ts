@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DecalParticlePool } from '../src/game-app/engine/vfx/DecalParticlePool';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { DecalParticlePool } from '../src/game-app/engine/vfx/DecalParticlePool';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { stepUntil } from './helpers/boarding';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
@@ -390,8 +391,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
 
     // 乗車アクション
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    expect((car as unknown as { doorTimer: number }).doorTimer).toBeGreaterThan(0);
+    stepUntil(world, () => car.doorTimer > 0);
 
     renderer.sync(world, 1 / 60, 'p1');
     const doorAngle = renderer.getVehicleDoorAngle(car.id);

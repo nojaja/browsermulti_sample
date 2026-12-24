@@ -116,7 +116,7 @@ export class DynamicLightPool {
         // 発射瞬間にスパイクし数フレームで急減衰させてフリッカー感を演出する
         s.intensity = s.baseIntensity * Math.exp(-s.age / Math.max(0.012, s.ttl * 0.45));
       } else {
-        s.intensity = s.baseIntensity * Math.max(0, 1 - s.age / Math.max(0.001, s.ttl));
+        s.intensity = s.baseIntensity * (1 - s.age / s.ttl);
       }
     }
 

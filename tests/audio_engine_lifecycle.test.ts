@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUDIO_ASSET_PATHS, isLazyAudioKey } from '../src/game-app/engine/audio/audioConfig';
 import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { flushPromises } from './helpers/fakeAudio';
 import { installTracedAudio, nodeOf, stubAudioFetch, type TracedAudio, type TracedNode } from './helpers/tracedAudio';
@@ -49,6 +50,13 @@ describe('AudioEngine の初期化と出力バス', () => {
     expect(audio['ctx']).toBe(ctx);
     expect(fake.ofKind('source').filter((s) => s.buffer?.length === 1)).toHaveLength(1);
     expect(fake.fetched).toHaveLength(fetchedCount);
+  });
+
+  it('画面操作のたびに unlock しても、音源の事前読み込みは 1 度だけ始める', () => {
+    const preload = vi.spyOn(audio, 'preloadAssets').mockResolvedValue();
+    audio.unlock();
+    audio.unlock();
+    expect(preload).toHaveBeenCalledTimes(1);
   });
 
   it('停止中の AudioContext だけ resume する', () => {
@@ -166,6 +174,24 @@ describe('AudioEngine の音源読み込み', () => {
     expect(await audio['prefetchRawBuffer']('sfx/unknown')).toBeNull();
     await audio.preloadAssets();
     expect(fake.fetched).toEqual([]);
+  });
+
+  it('AudioContext の作成前は、遅延読み込み以外の音源のバイト列だけを取得しておく', async () => {
+    const raw = new ArrayBuffer(8);
+    stubAudioFetch(raw);
+    await audio.preloadNonBgmAssets();
+    const keys = [...audio['rawAudioCache'].keys()];
+    expect(keys).toEqual(Object.keys(AUDIO_ASSET_PATHS).filter((key) => !isLazyAudioKey(key)));
+    expect(keys).toContain(COLLISION_KEY);
+    expect(keys).not.toContain('bgm/radio_kirakira');
+    expect(audio['buffers'].size).toBe(0);
+  });
+
+  it('fetch が使えない環境では読み込みに失敗するだけで例外を出さない', async () => {
+    audio['ensureAudioContext']();
+    vi.stubGlobal('fetch', undefined);
+    await expect(audio.preloadAssets()).resolves.toBeUndefined();
+    expect(await audio['loadBuffer'](COLLISION_KEY)).toBe(false);
   });
 
   it('デコードには取得したバイト列の複製を渡し、元のバイト列はキャッシュに残す', async () => {

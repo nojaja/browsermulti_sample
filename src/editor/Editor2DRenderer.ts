@@ -321,10 +321,6 @@ function drawGraph(dc: DrawContext): void {
 }
 
 /**
- * 処理名: ノード描画
- * @param dc 描画コンテキスト
- */
-/**
  * 処理名: ノード表示色決定
  * @param node ノード
  * @param isHovered ホバー中か
@@ -370,13 +366,6 @@ function drawNodes(dc: DrawContext): void {
   }
 }
 
-/**
- * 処理名: エッジ 1 本の描画
- * @param dc 描画コンテキスト
- * @param edge エッジ
- * @param a 始点ノード
- * @param b 終点ノード
- */
 /**
  * 処理名: エッジ操作点群の描画
  * @param dc 描画コンテキスト
@@ -645,45 +634,60 @@ function drawDragPreview(dc: DrawContext): void {
 }
 
 /**
+ * 処理名: 標高ブラシの範囲描画（楕円ブラシは円、それ以外はセル範囲の矩形）
+ * @param dc 描画コンテキスト
+ */
+function drawElevationBrush(dc: DrawContext): void {
+  const { ctx, layerCtrl, zoom } = dc;
+  ctx.strokeStyle = SELECTED_COLOR;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (layerCtrl.getElevationBrushShape() === 'ellipse') {
+    const [hx, hy] = dc.toScreen(dc.hoverWx, dc.hoverWy);
+    ctx.arc(hx, hy, layerCtrl.getElevationBrushRadiusMeters() * zoom, 0, Math.PI * 2);
+  } else {
+    const bounds = layerCtrl.getElevationRectGridBounds(dc.hoverWx, dc.hoverWy);
+    const [rx0, ry0] = dc.toScreen(bounds.minRx * TERRAIN_CELL_METERS, bounds.minRy * TERRAIN_CELL_METERS);
+    const wPx = (bounds.maxRx - bounds.minRx + 1) * TERRAIN_CELL_METERS * zoom;
+    const hPx = (bounds.maxRy - bounds.minRy + 1) * TERRAIN_CELL_METERS * zoom;
+    ctx.rect(rx0, ry0, wPx, hPx);
+  }
+  ctx.stroke();
+}
+
+/**
+ * 処理名: ペンの範囲描画
+ * @param dc 描画コンテキスト
+ * @param radiusMeters ペンの半径 [m]
+ * @param minPx 画面上の半径の下限 [px]
+ */
+function drawPenCircle(dc: DrawContext, radiusMeters: number, minPx: number): void {
+  const { ctx } = dc;
+  const [hx, hy] = dc.toScreen(dc.hoverWx, dc.hoverWy);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(hx, hy, Math.max(minPx, radiusMeters * dc.zoom), 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+/**
  * 処理名: ブラシカーソル描画
  *
  * 処理概要:
- * 標高層では楕円（半径）または矩形（セル範囲）、タイル層のペンでは円でブラシ範囲を描く
+ * 標高層では楕円（半径）または矩形（セル範囲）、チャンク層・タイル層のペンでは円でブラシ範囲を描く
  *
  * 実装理由:
  * 描画ツールの影響範囲をクリック前に確認できるようにするため
  * @param dc 描画コンテキスト
  */
 function drawBrushCursor(dc: DrawContext): void {
-  const { ctx, layerCtrl, zoom } = dc;
-  const [hx, hy] = dc.toScreen(dc.hoverWx, dc.hoverWy);
-  if (dc.activeLayer === 'elevation') {
-    ctx.strokeStyle = SELECTED_COLOR;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    if (layerCtrl.getElevationBrushShape() === 'ellipse') {
-      ctx.arc(hx, hy, layerCtrl.getElevationBrushRadiusMeters() * zoom, 0, Math.PI * 2);
-    } else {
-      const bounds = layerCtrl.getElevationRectGridBounds(dc.hoverWx, dc.hoverWy);
-      const [rx0, ry0] = dc.toScreen(bounds.minRx * TERRAIN_CELL_METERS, bounds.minRy * TERRAIN_CELL_METERS);
-      const wPx = (bounds.maxRx - bounds.minRx + 1) * TERRAIN_CELL_METERS * zoom;
-      const hPx = (bounds.maxRy - bounds.minRy + 1) * TERRAIN_CELL_METERS * zoom;
-      ctx.rect(rx0, ry0, wPx, hPx);
-    }
-    ctx.stroke();
-  } else if (dc.activeLayer === 'chunk' && layerCtrl.getChunkBrushMode() === 'pen') {
-    const rPx = (layerCtrl.getChunkBrushRadius() - 0.5) * CHUNK_METERS * zoom;
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(hx, hy, Math.max(8, rPx), 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (dc.activeLayer === 'tile' && layerCtrl.getTileBrushMode() === 'pen') {
-    const rPx = (layerCtrl.getTileBrushRadius() - 0.5) * PLACEMENT_BLOCK_METERS * zoom;
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(hx, hy, Math.max(4, rPx), 0, Math.PI * 2);
-    ctx.stroke();
+  const { activeLayer, layerCtrl } = dc;
+  if (activeLayer === 'elevation') {
+    drawElevationBrush(dc);
+  } else if (activeLayer === 'chunk' && layerCtrl.getChunkBrushMode() === 'pen') {
+    drawPenCircle(dc, (layerCtrl.getChunkBrushRadius() - 0.5) * CHUNK_METERS, 8);
+  } else if (activeLayer === 'tile' && layerCtrl.getTileBrushMode() === 'pen') {
+    drawPenCircle(dc, (layerCtrl.getTileBrushRadius() - 0.5) * PLACEMENT_BLOCK_METERS, 4);
   }
 }

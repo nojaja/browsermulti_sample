@@ -25,8 +25,8 @@ export function buildMatchSeedMessage(seed: number): MatchSeedMessage {
  * @returns 有効なシード（32bit 符号なし整数）。種別違い・不正値は null
  */
 export function parseMatchSeedMessage(msg: unknown): number | null {
-  if (!msg || typeof msg !== 'object') return null;
+  if (!msg) return null;
   const { type, seed } = msg as { type?: unknown; seed?: unknown };
-  if (type !== MATCH_SEED_MESSAGE_TYPE || typeof seed !== 'number' || !Number.isInteger(seed)) return null;
+  if (type !== MATCH_SEED_MESSAGE_TYPE || !Number.isInteger(seed)) return null;
   return parseSeed(String(seed));
 }

@@ -21,9 +21,8 @@ function cliffBatterRun(dz: number): number {
 function defaultSurface(project: MapProject): TerrainSurface {
   const { chunksX, chunksY } = project.spec;
   if (project.terrainCells.length > 0) return buildTerrainSurface({ cells: project.terrainCells, chunksX });
-  const cells: TerrainCell[] = [];
   const total = chunksX * chunksY * TERRAIN_CELLS_PER_CHUNK * TERRAIN_CELLS_PER_CHUNK;
-  for (let i = 0; i < total; i++) cells.push({ z: 0, slopeEast: true, slopeSouth: true });
+  const cells = Array.from({ length: total }, (): TerrainCell => ({ z: 0, slopeEast: true, slopeSouth: true }));
   return buildTerrainSurface({ cells, chunksX });
 }
 

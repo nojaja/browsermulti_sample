@@ -3,6 +3,7 @@ import { roadHalfWidth } from '../src/domain/road/profiles';
 import { laneBoundaries, laneCenters } from '../src/domain/road/roadLanes';
 import {
   ARROW_LENGTH,
+  type ArrowKind,
   arrowPolygons,
   BUS_LANE_COLOR_HEX,
   diamondPolygons,
@@ -61,6 +62,13 @@ function edge(over: Partial<EdgeMarkingInput> = {}): EdgeMarkingInput {
     ...over,
   };
 }
+
+/**
+ * 数値を小数 4 桁の文字列にそろえる（形の記録用。-0 は 0 とみなす）
+ * @param values 数値
+ * @returns 文字列
+ */
+const digits = (values: readonly number[]): string => values.map((v) => String(Number(v.toFixed(4)) + 0)).join(' ');
 
 /**
  * 多角形列の外接矩形
@@ -207,6 +215,23 @@ describe('路面標示の形（局所座標: x = 運転者の右、y = 前方）
     }
   });
 
+  it('「止まれ」の画の形', () => {
+    expect(
+      stopTextPolygons().map((c) => c.polys.map((p) => p.map((v) => v.map((n) => n.toFixed(4)).join()).join(' '))),
+    ).toMatchSnapshot();
+  });
+
+  it('色は、暗い成分（約 4% 以下）だけ直線、それより上は sRGB の曲線で線形へ直す', () => {
+    expect(srgbHexToLinear(0x000000)).toEqual([0, 0, 0]);
+    // 10/255 ÷ 12.92、((11/255 + 0.055) / 1.055)^2.4、1
+    const want = [0.0030353, 0.0033465, 1].map((v) => expect.closeTo(v, 7));
+    expect(srgbHexToLinear(0x0a0bff)).toEqual(want);
+  });
+
+  it('矢印は、軸・矢じり・その間をつなぐ曲がりや首でできている', () => {
+    expect(['right', 'straight_left'].map((kind) => arrowPolygons(kind as ArrowKind))).toMatchSnapshot();
+  });
+
   it('菱形は幅 1.5m・長さ 5m の輪郭（中心が原点）', () => {
     const [x0, y0, x1, y1] = bounds(diamondPolygons());
     expect(x0).toBeCloseTo(-0.75, 6);
@@ -303,6 +328,69 @@ describe('planEdgeMarkings（エッジごとの標示の配置）', () => {
     for (const s of plan.shapes) expect(s.dir === 1 ? s.s >= 30 - 1e-9 : s.s <= 30 + 1e-9).toBe(true);
   });
 
+  it('標示と黒ずみは、手前の端がエッジの半分ちょうどまでなら置く', () => {
+    /**
+     * 置かれた標示と黒ずみの数
+     * @param length エッジの長さ
+     * @returns [標示, 黒ずみ]
+     */
+    const kindsAt = (length: number) => {
+      const { shapes, strips } = planEdgeMarkings(edge({ length }));
+      return [shapes.length, strips.length];
+    };
+    // 「止まれ」は停止線の 2m 手前から 9.8m（口元から 17m まで）、黒ずみは停止線から 12m（17.2m まで）
+    expect(STOP_TEXT_LENGTH).toBeCloseTo(9.8, 9);
+    const text = STOP + (2 + STOP_TEXT_LENGTH);
+    const grime = STOP + GRIME_LENGTH;
+    expect([text * 2 - 0.01, text * 2, grime * 2 - 0.01, grime * 2].map(kindsAt)).toEqual([
+      [0, 0],
+      [2, 0],
+      [2, 0],
+      [2, 4],
+    ]);
+  });
+
+  it('短い道路では、停止線から遠い方の矢印とゼブラの導流帯を省く', () => {
+    const signals: EdgeMarkingInput['ends'] = [end({ signalized: true }), end({ signalized: true })];
+    // 口元から矢印の手前端までは 15.2m と 27.2m、ゼブラの手前端までは 17.2m。エッジの半分は 16m
+    const { shapes } = planEdgeMarkings(edge({ profile: 'R3_4L_MED', length: 32, ends: signals }));
+    expect(shapes.filter((s) => s.kind.startsWith('arrow_')).map((s) => [s.dir, s.s])).toEqual(
+      [
+        [-1, 15.2],
+        [-1, 15.2],
+        [1, 16.8],
+        [1, 16.8],
+      ].map(([dir, s]) => [dir, expect.closeTo(s, 9)]),
+    );
+    expect(shapes.filter((s) => s.kind === 'median_zebra')).toHaveLength(0);
+  });
+
+  it.each([
+    ['R1_1L', 'none', false],
+    ['R1_2L', 'none', false],
+    ['R3_4L_MED', 'planted_trees', true],
+    ['R4_6L_MED', 'none', true],
+  ] as const)(
+    '%s（中央分離帯 %s、信号 %s）の、標示・色付き層・マンホール・植栽の配置',
+    (profile, medianStyle, signalized) => {
+      // 両端で停止線までの距離を変え、始点側と終点側を取り違えたら分かるようにする
+      const ends: EdgeMarkingInput['ends'] = [
+        end({ signalized, stopLineFromMouth: 6 }),
+        end({ signalized, crosswalkFromMouth: 3 }),
+      ];
+      const plan = planEdgeMarkings(edge({ profile, medianStyle, ends }));
+      expect({
+        shapes: plan.shapes.map((p) => `${p.kind} ${digits([p.s, p.offset, p.dir])}`),
+        strips: plan.strips.map((p) => `${p.kind} ${digits([p.s0, p.s1, p.o0, p.o1, ...p.color0, ...p.color1])}`),
+        manholes: plan.manholes.map((p) => digits([p.s, p.offset])),
+        planter: plan.planter,
+        zebra: plan.shapes
+          .filter((p) => p.kind === 'median_zebra' && p.dir === 1)
+          .map((p) => p.polys.map((q) => digits(q.flat()))),
+      }).toMatchSnapshot();
+    },
+  );
+
   it('地上以外（高架・取付道路・トンネル）には何も置かない', () => {
     const plan = planEdgeMarkings(edge({ ground: false, profile: 'R4_6L_MED', medianStyle: 'planted_trees' }));
     expect(plan.shapes).toHaveLength(0);
@@ -359,6 +447,46 @@ describe('色付き層（黒ずみ・バス専用レーン・マンホール）'
     for (const g of grime) expect(g.s0).toBeGreaterThanOrEqual(fwd.s1 - 1e-9);
   });
 
+  it.each([
+    [
+      '両端に停止線がある',
+      200,
+      true,
+      [
+        [STOP, 200 - STOP - GRIME_LENGTH],
+        [STOP + GRIME_LENGTH, 200 - STOP],
+      ],
+    ],
+    [
+      '停止線が無い',
+      200,
+      false,
+      [
+        [0, 200],
+        [0, 200],
+      ],
+    ],
+    [
+      'ちょうど 1m 残る',
+      1,
+      false,
+      [
+        [0, 1],
+        [0, 1],
+      ],
+    ],
+    ['残りが 1m に満たない', 2 * STOP + GRIME_LENGTH + 0.9, true, []],
+  ] as Array<[string, number, boolean, Array<[number, number]>]>)(
+    'バス専用レーンは %s 道路で、流入側だけ黒ずみの分も空け、1m 以上残る区間に塗る',
+    (_name, length, hasStopLine, expected) => {
+      const ends: EdgeMarkingInput['ends'] = [end({ hasStopLine }), end({ hasStopLine })];
+      const bus = planEdgeMarkings(edge({ profile: 'R4_6L_MED', length, ends })).strips.filter(
+        (s) => s.kind === 'bus_lane',
+      );
+      expect(bus.map((s) => [s.s0, s.s1])).toEqual(expected.map((r) => r.map((v) => expect.closeTo(v, 9))));
+    },
+  );
+
   it('マンホールは両端の口元（横断歩道・隅切り）を除いて 30〜60m 間隔に置き、決定論的', () => {
     const plan = planEdgeMarkings(edge({ length: 400, profile: 'R2_4L' }));
     expect(plan.manholes.length).toBeGreaterThanOrEqual(6);
@@ -392,6 +520,20 @@ describe('色付き層（黒ずみ・バス専用レーン・マンホール）'
     expect(plan.manholes.some((m) => m.offset < 0)).toBe(true);
   });
 
+  it('マンホールは、縁から 0.2m 離して円が収まる幅（1.3m）のある歩道にだけ置く', () => {
+    /**
+     * マンホールの横の位置
+     * @param sidewalkWidths 左右の歩道の幅
+     * @returns 中心線からのずれ
+     */
+    const at = (...sidewalkWidths: [number, number]) =>
+      planEdgeMarkings(edge({ length: 1200, sidewalkWidths })).manholes.map((m) => m.offset);
+    const half = roadHalfWidth('R1_2L');
+    expect(new Set(at(1.3, 1.3))).toEqual(new Set([half + 0.65, -half - 0.65]));
+    expect(new Set(at(1.3, 1.2))).toEqual(new Set([half + 0.65]));
+    expect(at(1.2, 1.2)).toEqual([]);
+  });
+
   it('マンホールは歩道の面（車道の色付き層より高い）に出す', () => {
     const plan = planEdgeMarkings(edge({ length: 200, profile: 'R1_2L' }));
     const manholesOnly = { ...plan, shapes: [], strips: [], planter: null };
@@ -423,6 +565,22 @@ describe('中央分離帯の植栽（§4.3）', () => {
   });
 });
 
+describe('短い道路の植栽', () => {
+  it.each([
+    [6, false, [2, 4]],
+    [5.9, false, null],
+    [2 * (STOP + GRIME_LENGTH) + 2.1, true, [17.2, 19.3]],
+    [2 * (STOP + GRIME_LENGTH) + 1, true, null],
+  ] as Array<[number, boolean, [number, number] | null]>)(
+    '長さ %f m（停止線 %s）の植栽帯は、2m 以上残るときだけ %j に作る',
+    (length, hasStopLine, span) => {
+      const ends: EdgeMarkingInput['ends'] = [end({ hasStopLine }), end({ hasStopLine })];
+      const { planter } = planEdgeMarkings(edge({ profile: 'R3_4L_MED', medianStyle: 'planted_trees', length, ends }));
+      expect(planter && [planter.s0, planter.s1]).toEqual(span && span.map((s) => expect.closeTo(s, 9)));
+    },
+  );
+});
+
 describe('emitEdgeMarkings（ワールドの三角形へ展開）', () => {
   const straight: Vec2[] = [
     [0, 0],
@@ -452,6 +610,33 @@ describe('emitEdgeMarkings（ワールドの三角形へ展開）', () => {
     expect(Math.min(...ys)).toBeGreaterThanOrEqual(-c - 0.8 - 1e-6);
     expect(Math.max(...ys)).toBeLessThanOrEqual(-c + 0.8 + 1e-6);
     expect(Math.max(...xs)).toBeCloseTo(200 - STOP - 2, 6);
+  });
+
+  it('曲がった坂道での、白い標示・黒ずみ・マンホール・植栽の頂点と色', () => {
+    const bend: Vec2[] = [
+      [0, 0],
+      [6, 8],
+      [18, 13],
+    ];
+    const diamond = { kind: 'diamond' as const, s: 9, offset: -2, polys: diamondPolygons() };
+    const out = emitEdgeMarkings(
+      {
+        shapes: [
+          { ...diamond, dir: 1 },
+          { ...diamond, dir: -1 },
+        ],
+        strips: [{ kind: 'grime', s0: 8, s1: 13, o0: 1, o1: 1.5, color0: [0, 0.5, 1], color1: [1, 0.5, 0] }],
+        manholes: [{ s: 4, offset: 6 }],
+        planter: { s0: 5, s1: 14, seed: 7 },
+      },
+      bend,
+      ([x, y]) => x / 10 + y / 20,
+    );
+    const rows = Object.entries(out).map(([name, values]: [string, number[]]) => [
+      name,
+      Array.from({ length: values.length / 9 }, (_, i) => digits(values.slice(i * 9, i * 9 + 9))),
+    ]);
+    expect(Object.fromEntries(rows)).toMatchSnapshot();
   });
 
   it('色付き層は頂点数と色数が一致し、車道の色付き層（黒ずみ・バス専用レーン）は路面 +0.10m に密着する', () => {

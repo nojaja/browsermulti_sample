@@ -12,11 +12,13 @@ import { drawEditor2D } from '../src/editor/Editor2DRenderer';
 import { TILE_ROLE_COLORS } from '../src/editor/EditorLayerController';
 import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { CameraController } from '../src/game-app/engine/camera/CameraController';
-import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
-import { PigeonFlockRenderer } from '../src/game-app/engine/world/PigeonFlockRenderer';
+import {
+  type LightPoolVehicle,
+  VehicleLightPoolRenderer,
+} from '../src/game-app/engine/lighting/VehicleLightPoolRenderer';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { computeVehicleGroundPose } from '../src/game-app/engine/sprite/VehicleGroundPose';
-import { type LightPoolVehicle, VehicleLightPoolRenderer } from '../src/game-app/engine/lighting/VehicleLightPoolRenderer';
+import { PigeonFlockRenderer } from '../src/game-app/engine/world/PigeonFlockRenderer';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { buildNightGlowMesh, collectNightGlowQuads } from '../src/map/NightGlowMesh';
@@ -24,6 +26,7 @@ import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
 import { buildAwningAndPoleMesh } from '../src/map/StreetDressingMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { buildGrassShadowMesh, buildParkTreeShadowMesh } from '../src/map/WorldShadowBuilder';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { installFakeAudio } from './helpers/fakeAudio';
 
 /**
@@ -1197,7 +1200,14 @@ describe('スロープ組み合わせパターン（大小中）の網羅検証�
   it('20. 上りスロープ頂上を高速で越えたとき車両が空中に飛び出してジャンプできる', () => {
     const project = makeSlopeProject([0, 0, 12, 24, 12, 0, 0, 0]);
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 10000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4 },
+      {
+        mode: 'points',
+        mapId: 'shibuya',
+        targetValue: 10000,
+        timeLimitSec: 300,
+        copsEnabled: false,
+        maxWantedLevel: 4,
+      },
       { project },
     );
     const p1 = world.addPlayer('p1', 'StuntDriver', false);

@@ -97,7 +97,7 @@ export function nightAmbient(
 ): { hex: number; intensity: number } {
   const kw = k * w;
   out.intensity = baseIntensity + NIGHT_AMBIENT_INTENSITY * kw;
-  out.hex = kw > 0 ? lerpHex(baseHex, NIGHT_SKY_AMBIENT_HEX, Math.min(1, NIGHT_AMBIENT_TINT * kw)) : baseHex;
+  out.hex = lerpHex(baseHex, NIGHT_SKY_AMBIENT_HEX, Math.min(1, NIGHT_AMBIENT_TINT * kw));
   return out;
 }
 
@@ -137,6 +137,5 @@ const NIGHT_FOG_TINT = 0.6;
  * @returns 色
  */
 export function nightFogHex(baseHex: number, k: number, w: number): number {
-  const kw = k * w;
-  return kw > 0 ? lerpHex(baseHex, NIGHT_FOG_GLOW_HEX, Math.min(1, NIGHT_FOG_TINT * kw)) : baseHex;
+  return lerpHex(baseHex, NIGHT_FOG_GLOW_HEX, Math.min(1, NIGHT_FOG_TINT * k * w));
 }

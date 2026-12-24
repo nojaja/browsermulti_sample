@@ -103,8 +103,8 @@ export class BuildingBucketGrid {
   get(bx: number, by: number): BuildingCollisionBox[] | undefined {
     const lx = bx - this.minBx;
     const ly = by - this.minBy;
-    // NaN もここで弾く（比較が false になるため否定形で書く）
-    if (!(lx >= 0 && lx < this.spanX && ly >= 0 && ly < this.spanY)) return undefined;
+    // 横にはみ出すと隣の行を指すので弾く。縦のはみ出しと NaN は配列の範囲外になり undefined が返る
+    if (lx < 0 || lx >= this.spanX) return undefined;
     return this.cells[ly * this.spanX + lx];
   }
 }

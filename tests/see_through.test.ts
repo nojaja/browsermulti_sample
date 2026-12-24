@@ -11,6 +11,7 @@ import {
   SEE_THROUGH_RADIUS_METERS,
   updateSeeThroughUniforms,
 } from '../src/map/SeeThroughShader';
+import { compileShader } from './helpers/shaderHarness';
 
 /**
  * onBeforeCompile 適用後のシェーダー取得
@@ -96,6 +97,42 @@ describe('See-Through (建物・高架の手前を Bayer ディザで抜く)', (
     const uniforms = createSeeThroughUniforms();
     expect(uniforms.uCutoutRadiusPx.value).toBe(64);
     expect(uniforms.uOccludedFactor.value).toBe(0);
+  });
+
+  it('共通チャンクの無いシェーダでは先頭に宣言を足し、差し込み先の無いシェーダは変えない', () => {
+    const project = 'void main() {\n#include <project_vertex>\n}';
+    const dithering = 'void main() {\n#include <dithering_fragment>\n}';
+    const shader = compileShader(attachAndReturn(), project, dithering);
+    for (const [source, name] of [
+      [shader.vertexShader, 'vertex'],
+      [shader.fragmentShader, 'fragment'],
+    ]) {
+      expect(source.indexOf('varying'), name).toBeGreaterThanOrEqual(0);
+      expect(source.indexOf('varying'), name).toBeLessThan(source.indexOf('void main'));
+    }
+    const plain = compileShader(attachAndReturn(), 'void main() {}', dithering);
+    expect([plain.vertexShader, plain.fragmentShader]).toEqual(['void main() {}', dithering]);
+  });
+
+  it('非表示の物と、遮蔽の対象から外した物は、どちらか一方だけでも遮蔽とみなさない', () => {
+    const head = new THREE.Vector3(0, 2.3, 0);
+    const occluders = new THREE.Group();
+    const board = deck(11.75);
+    occluders.add(board);
+    board.visible = false;
+    expect(detectCameraOcclusion(topDownCamera().position, head, occluders)).toBe(false);
+    board.visible = true;
+    board.userData.noOcclusion = true;
+    expect(detectCameraOcclusion(topDownCamera().position, head, occluders)).toBe(false);
+    board.userData.noOcclusion = false;
+    expect(detectCameraOcclusion(topDownCamera().position, head, occluders)).toBe(true);
+    expect(detectCameraOcclusion(topDownCamera().position, head, new THREE.Group())).toBe(false);
+  });
+
+  it('カメラが自機のすぐそばにあるときは遮蔽とみなさない', () => {
+    const occluders = new THREE.Group();
+    occluders.add(deck(2.5));
+    expect(detectCameraOcclusion(new THREE.Vector3(0, 2.8, 0), new THREE.Vector3(0, 2.3, 0), occluders)).toBe(false);
   });
 
   it('コンパイル済みのマテリアルにも反映されるよう、適用時に再コンパイルを要求する (needsUpdate)', () => {
@@ -219,14 +256,14 @@ describe('See-Through (建物・高架の手前を Bayer ディザで抜く)', (
     // 透視投影: 距離 d の 10m は画面高さの半分 (resH / 2) に対し 10 / (d * tan(fov / 2)) の比率
     const d = cam.position.length();
     const expected = (10 / (d * Math.tan((cam.fov * Math.PI) / 360))) * (720 / 2);
-    expect(computeCutoutRadiusPx(cam, head, 1280, 720)).toBeCloseTo(expected, 0);
+    expect(computeCutoutRadiusPx(cam, head, 1280)).toBeCloseTo(expected, 0);
     // 解像度 (devicePixelRatio 込み) に比例し、カメラが近いほど大きい
-    expect(computeCutoutRadiusPx(cam, head, 2560, 1440)).toBeCloseTo(expected * 2, 0);
+    expect(computeCutoutRadiusPx(cam, head, 2560)).toBeCloseTo(expected * 2, 0);
     const near = new THREE.PerspectiveCamera(48, 16 / 9, 1, 400);
     near.position.set(0, 13, 0.75);
     near.lookAt(0, 0, 0);
     near.updateMatrixWorld();
-    expect(computeCutoutRadiusPx(near, head, 1280, 720)).toBeGreaterThan(expected * 1.9);
+    expect(computeCutoutRadiusPx(near, head, 1280)).toBeGreaterThan(expected * 1.9);
   });
 
   it('毎フレームの更新で半径 [px] を反映する', () => {

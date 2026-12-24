@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { stepUntil, stepUntilAlighted, stepUntilSeated } from './helpers/boarding';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -266,7 +267,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(p1.throwChargeSec).toBe(0);
   });
 
-  it('車両が停止していなくても走行中に ENTER_EXIT を押すと即座に降車できる', () => {
+  it('車両が停止していなくても走行中に ENTER_EXIT を押すと、減速を待たずに扉を開けて降車できる', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', p1.x, p1.y, 0);
@@ -275,13 +276,13 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     car.vx = 22;
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    // 高速走行中でも即座に降車する
-    expect(p1.vehicleId).toBeNull();
+    // 高速走行中でも、扉が開ききれば降車する (§5.5)
+    expect(stepUntil(world, () => p1.vehicleId === null)).toBeLessThan(0.3);
     expect(car.driverId).toBeNull();
+    expect(car.vx).toBeGreaterThan(10);
   });
 
-  it('低速・中速走行中に ENTER_EXIT を押した場合も減速を待たずに即座に降車できる', () => {
+  it('低速・中速走行中に ENTER_EXIT を押した場合も減速を待たずに扉を開けて降車できる', () => {
     const world = createTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
@@ -290,9 +291,8 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     car.vx = 6;
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-
-    expect(p1.vehicleId).toBeNull();
+    expect(stepUntil(world, () => p1.vehicleId === null)).toBeLessThan(0.3);
+    stepUntilAlighted(world, p1);
     expect(car.driverId).toBeNull();
     // 車外に配置されていること
     expect(Math.hypot(p1.x - car.x, p1.y - car.y)).toBeGreaterThan(0.5);
@@ -304,9 +304,8 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 1.5, p1.y, 0, 'police');
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
+    stepUntilSeated(world, p1, copCar);
 
-    expect(p1.vehicleId).toBe(copCar.id);
     expect(copCar.driverId).toBe(p1.id);
     expect(p1.wantedLevel).toBeGreaterThanOrEqual(1);
     const ejectedCop = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === copCar.id);
@@ -324,8 +323,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     const farCop = world.npcManager.spawnPedestrian('cop', p1.x + 45, p1.y);
     expect(farCop.alive).toBe(true);
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    expect(p1.vehicleId).toBe(emptyCopCar.id);
+    stepUntilSeated(world, p1, emptyCopCar);
     expect(p1.wantedLevel).toBe(0);
 
     // 一旦キーを離してから降車し、1画面内 (15m) に徒歩警官が居る状態で無人パトカーに乗ると手配度1を誘発
@@ -333,14 +331,13 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     world.step(1 / 60);
     world.applyInput('p1', { seq: 3, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
     world.step(1 / 60);
-    expect(p1.vehicleId).toBeNull();
+    stepUntilAlighted(world, p1);
 
     world.applyInput('p1', { seq: 4, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
     world.step(1 / 60);
     world.npcManager.spawnPedestrian('cop', p1.x + 15, p1.y);
     world.applyInput('p1', { seq: 5, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    expect(p1.vehicleId).toBe(emptyCopCar.id);
+    stepUntilSeated(world, p1, emptyCopCar);
     expect(p1.wantedLevel).toBeGreaterThanOrEqual(1);
   });
 
@@ -353,8 +350,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     world.npcManager.spawnNpcVehicle('police', p1.x + 20, p1.y, 0, 'police');
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    expect(p1.vehicleId).toBe(emptyCopCar.id);
+    stepUntilSeated(world, p1, emptyCopCar);
     expect(p1.wantedLevel).toBeGreaterThanOrEqual(1);
   });
 
@@ -534,7 +530,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
       actions: InputAction.ENTER_EXIT,
     });
     world.step(1 / 60);
-    expect(p1.vehicleId).toBeNull();
+    stepUntilAlighted(world, p1);
     expect(car.honking).toBe(false);
   });
 
@@ -628,21 +624,20 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     p1.y = sedan.y;
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-
-    expect(p1.vehicleId).toBe(sedan.id);
-    expect(p2.vehicleId).toBeNull();
+    stepUntil(world, () => p2.vehicleId === null);
     expect(p2.stunTimer).toBeCloseTo(2.0, 1);
+    stepUntilSeated(world, p1, sedan);
+    expect(p2.boarding).toBeNull();
 
     // 気絶中は移動入力しても動けない
     const stunnedX = p2.x;
     world.applyInput('p2', { seq: 1, moveX: 1, moveY: 0, aimAngle: 0, actions: 0 });
-    world.step(1.0);
+    world.step(0.5);
     expect(p2.x).toBeCloseTo(stunnedX, 3);
     expect(p2.stunTimer).toBeGreaterThan(0.8);
 
     // 2秒経過後に気絶解除
-    world.step(1.1);
+    world.step(1.6);
     expect(p2.stunTimer).toBe(0);
 
     // 警察車両 (police) を奪われた場合も同様に2秒間気絶する
@@ -656,11 +651,9 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     p2.y = copCar.y;
 
     world.applyInput('p2', { seq: 2, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-
-    expect(p2.vehicleId).toBe(copCar.id);
-    expect(p1.vehicleId).toBeNull();
+    stepUntil(world, () => p1.vehicleId === null);
     expect(p1.stunTimer).toBeCloseTo(2.0, 1);
+    stepUntilSeated(world, p2, copCar);
   });
 
   it('警察車両を含め、車両を奪われたNPCは2秒間気絶(knockdown/downed)状態になる', () => {
@@ -669,10 +662,10 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     const npcCar = world.npcManager.spawnNpcVehicle('taxi', p1.x + 1.5, p1.y, 0, 'civilian');
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-
-    const ejectedCiv = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === npcCar.id);
-    expect(ejectedCiv).toBeDefined();
+    /** @returns 降ろされた運転手 */
+    const findCiv = () => world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === npcCar.id);
+    stepUntil(world, () => findCiv() !== undefined);
+    const ejectedCiv = findCiv();
     expect(ejectedCiv!.state).toBe('knockdown');
     expect(ejectedCiv!.downed).toBe(true);
     expect(ejectedCiv!.timer).toBeCloseTo(2.0, 1);
@@ -692,16 +685,16 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     const p2 = world2.addPlayer('p2', 'Bob', false);
     const copCar = world2.npcManager.spawnNpcVehicle('police', p2.x + 1.5, p2.y, 0, 'police');
     world2.applyInput('p2', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world2.step(1 / 60);
-
-    const ejectedCop = world2.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === copCar.id);
-    expect(ejectedCop).toBeDefined();
+    /** @returns 降ろされた警官 */
+    const findCop = () => world2.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === copCar.id);
+    stepUntil(world2, () => findCop() !== undefined);
+    const ejectedCop = findCop();
     expect(ejectedCop!.state).toBe('knockdown');
     expect(ejectedCop!.downed).toBe(true);
     expect(ejectedCop!.timer).toBeCloseTo(2.0, 1);
 
     // 2.1秒経過後に復帰し、逮捕行動(arrest)へ移行する
-    world2.step(2.1);
+    for (let i = 0; i < 126; i++) world2.step(1 / 60);
     expect(ejectedCop!.downed).toBe(false);
     expect(ejectedCop!.state).toBe('arrest');
   });
@@ -716,9 +709,8 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     p1.y = bus.y;
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: Math.PI, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
+    stepUntilSeated(world, p1, bus);
 
-    expect(p1.vehicleId).toBe(bus.id);
     expect(bus.driverId).toBe(p1.id);
   });
 

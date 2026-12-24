@@ -33,7 +33,7 @@ export interface INpcVehicleManager {
   };
   readonly pedManager: {
     ejectDriverAsPedestrian(v: VehicleActor, state: NpcPedState, targetId: string | null): NpcPedestrian | null;
-    ejectDriverForCarjack(v: VehicleActor, thiefId: string, targetId: string): NpcPedestrian | null;
+    ejectDriverForCarjack(v: VehicleActor, thiefId: string, targetId: string | null): NpcPedestrian | null;
     pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole;
     pickSidewalkWalkAngle(tx: number, ty: number, seed: number): number;
   };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getLiveSun } from '../../../map/SunShadow';
 import { computeDropShadowOffset, RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
+import { type BoardingState, isBeingDraggedOut } from '../../game/BoardingState';
 import { type CharacterActor, PlayerActor } from '../../game/CharacterActor';
 import type { ActorRole } from '../../game/config/actorConfig';
 import { PLAYER_COLORS } from '../../game/constants';
@@ -105,8 +106,7 @@ export class CharacterStackVisuals {
    */
   private upgradeCharacterToSpriteStack(g: THREE.Group): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
-    const baseKey = g.userData.baseKey as string | undefined;
-    if (!baseKey) return;
+    const baseKey = g.userData.baseKey as string;
     const tex = this.assets.getTexture(baseKey);
     if (!tex) return;
 
@@ -180,8 +180,8 @@ export class CharacterStackVisuals {
   private updateCharacterTexture(mesh: THREE.Group, speed: number, weaponId: string, elapsedSec: number): void {
     if (mesh.userData.isDowned) return;
     const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
-    const baseKey = mesh.userData.baseKey as string | undefined;
-    if (!stackMesh || !baseKey || !this.assets.ready) return;
+    const baseKey = mesh.userData.baseKey as string;
+    if (!stackMesh || !this.assets.ready) return;
 
     const walkRate = computeWalkCycleRate(speed);
     const walkIdx = speed > 0.4 ? Math.floor(elapsedSec * walkRate) % 4 : 0;
@@ -283,10 +283,7 @@ export class CharacterStackVisuals {
     dt = 0,
   ): void {
     this.upgradeCharacterToSpriteStack(mesh);
-    const isAliveOnFoot = actor.alive && actor.vehicleId === null;
-    const isStunnedOrDowned = isAliveOnFoot && (actor.downed || actor.stunTimer > 0);
-    const isDowned = isDownedDead || isStunnedOrDowned;
-    const isVisible = isAliveOnFoot || isDownedDead;
+    const { isAliveOnFoot, isStunnedOrDowned, isDowned, isVisible } = this.resolveVisibility(actor, isDownedDead);
     mesh.visible = isVisible;
     const groundZ = this.resolveActorGroundZ(actor, mesh, world);
     const showShadow = (isAliveOnFoot && !isStunnedOrDowned) || (isVisible && actor.z > groundZ + 0.05);
@@ -306,15 +303,79 @@ export class CharacterStackVisuals {
     );
     mesh.rotation.y = -actor.angle;
     mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
+    this.emitDragLandingDust(mesh, actor);
     this.applyCharacterDownedPose(mesh, isDowned);
 
     const activeWeaponId = actor.getActiveWeaponSlot().id;
     const speed = isDowned ? 0 : Math.hypot(actor.vx, actor.vy);
-    const visualSpeed = punchProgress > 0 ? Math.max(speed, 2.0) : speed;
+    // 扉を引く・掴むなど腕を伸ばす間は、パンチと同じく腕の出た歩行の絵を使う
+    const isReaching = punchProgress > 0 || this.isReachingForDoor(actor);
+    const visualSpeed = isReaching ? Math.max(speed, 2.0) : speed;
     this.updateCharacterTexture(mesh, visualSpeed, activeWeaponId, world.elapsedSec);
     this.applyCharacterWalkMotion(mesh, speed, isDowned, world.elapsedSec, punchProgress);
+    this.applyBoardingPose(mesh, actor.boarding, isDowned);
     this.syncActorShadow(shadow, actor, groundZ, showShadow);
     this.emitCharacterFireVfx(actor, mesh, dt);
+  }
+
+  /**
+   * 生存・乗車・ダウン・乗り降りの状態から、立っているか・倒れているか・見えるかを決める。
+   * @param actor キャラクターアクター
+   * @param isDownedDead 死亡ダウン状態として表示するか
+   * @returns 表示の状態
+   */
+  private resolveVisibility(
+    actor: CharacterActor,
+    isDownedDead: boolean,
+  ): { isAliveOnFoot: boolean; isStunnedOrDowned: boolean; isDowned: boolean; isVisible: boolean } {
+    const isHidden = actor.boarding?.pose.hidden === true;
+    const isAliveOnFoot = actor.alive && actor.vehicleId === null && !isHidden;
+    // 引きずり出されている途中は、地面に着くまで倒れた姿にしない
+    const canLie = !isBeingDraggedOut(actor.boarding);
+    const isStunnedOrDowned = canLie && isAliveOnFoot && (actor.downed || actor.stunTimer > 0);
+    return {
+      isAliveOnFoot,
+      isStunnedOrDowned,
+      isDowned: (canLie && isDownedDead) || isStunnedOrDowned,
+      isVisible: isAliveOnFoot || (isDownedDead && !isHidden),
+    };
+  }
+
+  /**
+   * 扉を引く・掴むなどで腕を伸ばしているか。
+   * @param actor キャラクターアクター
+   * @returns 伸ばしていれば true
+   */
+  private isReachingForDoor(actor: CharacterActor): boolean {
+    return (actor.boarding?.pose.armReach ?? 0) > 0.25;
+  }
+
+  /**
+   * 乗り降りの動作の前後の傾きと、腕を伸ばすときの上体のひねりを適用する（player_controls.md §5.5）。
+   * @param mesh キャラクターメッシュグループ
+   * @param boarding 乗り降りの進行状態
+   * @param isDowned 倒れているか
+   */
+  private applyBoardingPose(mesh: THREE.Group, boarding: BoardingState | null | undefined, isDowned: boolean): void {
+    if (!boarding) return;
+    mesh.scale.multiplyScalar(boarding.pose.scale);
+    const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
+    if (!stackMesh || isDowned || boarding.phase === 'moveToDoor') return;
+    stackMesh.rotation.z = boarding.pose.lean;
+    stackMesh.rotation.y = boarding.pose.armReach * 0.3 * boarding.side;
+    stackMesh.position.y = 0;
+  }
+
+  /**
+   * 引きずり出された人が地面に倒れた瞬間に砂ぼこりを出す。
+   * @param mesh キャラクターメッシュグループ
+   * @param actor 対象キャラクター
+   */
+  private emitDragLandingDust(mesh: THREE.Group, actor: CharacterActor): void {
+    const beingDragged = isBeingDraggedOut(actor.boarding);
+    const wasDragged = mesh.userData.beingDragged === true;
+    mesh.userData.beingDragged = beingDragged;
+    if (wasDragged && !beingDragged) this.vfxPool.spawnLandingDust(actor.x, actor.y);
   }
 
   /**
@@ -328,8 +389,7 @@ export class CharacterStackVisuals {
       mesh.userData.fireVfxAccum = 0.07;
       return;
     }
-    const prev = typeof mesh.userData.fireVfxAccum === 'number' ? mesh.userData.fireVfxAccum : 0.07;
-    const accum = prev + dt;
+    const accum = ((mesh.userData.fireVfxAccum as number | undefined) ?? 0.07) + dt;
     if (accum < 0.07) {
       mesh.userData.fireVfxAccum = accum;
       return;
@@ -348,11 +408,10 @@ export class CharacterStackVisuals {
    * @returns パンチモーション進行度（0 = 非パンチ, 0〜1 = パンチ中）
    */
   private stepCharacterPunch(mesh: THREE.Group, actorPunchTimer: number, isDowned: boolean, dt: number): number {
-    const prevTimer = typeof mesh.userData.punchTimer === 'number' ? mesh.userData.punchTimer : 0;
-    const nextTimer = Math.max(actorPunchTimer, prevTimer > 0 ? Math.max(0, prevTimer - dt) : 0);
+    const prevTimer = (mesh.userData.punchTimer as number | undefined) ?? 0;
+    const nextTimer = Math.max(0, actorPunchTimer, prevTimer - dt);
     mesh.userData.punchTimer = nextTimer;
-    if (nextTimer <= 0 || isDowned) return 0;
-    return Math.min(1, nextTimer / 0.24);
+    return isDowned ? 0 : Math.min(1, nextTimer / 0.24);
   }
 
   /**
@@ -363,10 +422,9 @@ export class CharacterStackVisuals {
    * @returns 後方オフセット量（メートル）
    */
   private stepCharacterRecoil(mesh: THREE.Group, isDowned: boolean, dt: number): number {
-    const recoilTimer = typeof mesh.userData.recoilTimer === 'number' ? mesh.userData.recoilTimer : 0;
-    const nextRecoil = recoilTimer > 0 ? Math.max(0, recoilTimer - dt) : 0;
+    const nextRecoil = Math.max(0, ((mesh.userData.recoilTimer as number | undefined) ?? 0) - dt);
     mesh.userData.recoilTimer = nextRecoil;
-    return nextRecoil > 0 && !isDowned ? Math.min(0.22, nextRecoil * 0.9) : 0;
+    return isDowned ? 0 : Math.min(0.22, nextRecoil * 0.9);
   }
 
   /**
@@ -439,8 +497,8 @@ export class CharacterStackVisuals {
    * @param shade 明るさ係数
    */
   private applyCharacterShade(mesh: THREE.Group, shade: number): void {
-    const prevShade = mesh.userData.lastAppliedShade as number | undefined;
-    if (prevShade !== undefined && Math.abs(prevShade - shade) < 1e-4) return;
+    const prevShade = (mesh.userData.lastAppliedShade as number | undefined) ?? Infinity;
+    if (Math.abs(prevShade - shade) < 1e-4) return;
     mesh.userData.lastAppliedShade = shade;
     let mats = mesh.userData.shadeMaterials as THREE.MeshLambertMaterial[] | undefined;
     if (!mats) {
@@ -460,7 +518,7 @@ export class CharacterStackVisuals {
   /**
    * キャラクターメッシュ生成
    *
-   * フォールバック用の簡易人型メッシュを生成し、可能であれば即座にスプライトスタックへ昇格させる。
+   * フォールバック用の簡易人型メッシュを生成する（スプライトスタックへの昇格は同期処理で行う）。
    * プレイヤー・歩行者・鬼ごっこターゲットの描画オブジェクト構築を共通化するため。
    * @param fallbackColor フォールバック時の胴体色
    * @param baseKey スプライトスタックベースアセットキー
@@ -470,7 +528,7 @@ export class CharacterStackVisuals {
   private createCharacterMesh(
     fallbackColor: THREE.ColorRepresentation,
     baseKey: string,
-    isTagTarget = false,
+    isTagTarget: boolean,
   ): THREE.Group {
     const g = new THREE.Group();
     const bodyGroup = new THREE.Group();
@@ -499,7 +557,6 @@ export class CharacterStackVisuals {
     g.add(bodyGroup);
     g.userData.bodyGroup = bodyGroup;
     g.userData.baseKey = baseKey;
-    this.upgradeCharacterToSpriteStack(g);
 
     if (isTagTarget) {
       const ring = new THREE.Mesh(

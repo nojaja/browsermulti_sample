@@ -183,7 +183,7 @@ describe('v3 シーンに建物・高架・草の影を組み込む', () => {
     expect(shadowTris).toBeGreaterThan(100);
     expect(elevatedShadowY).toBe(1);
     expect(grassShadows).toBeGreaterThan(100);
-    for (const f of ['src/game-app/app/GameApp.ts', 'src/game-app/app/V3PreviewRunner.ts']) {
+    for (const f of ['src/game-app/app/GameSceneRuntime.ts', 'src/game-app/app/V3PreviewRunner.ts']) {
       expect(fs.readFileSync(f, 'utf8'), f).toMatch(/new THREE\.WebGLRenderer\(\{[^}]*stencil: true/);
     }
   }, 120000);

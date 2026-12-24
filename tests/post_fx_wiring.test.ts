@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readGameAppSource } from './helpers/gameAppSource';
 
 // visual_update_daytime_tokyo_spec §6（ソース検査）
 describe('ポストエフェクトの配線（ゲーム本体・実ゲームプレビュー・エディタ）', () => {
-  const game = fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8');
+  const game = readGameAppSource();
 
   it('GameApp は描画機能からパイプラインを作り、描画はすべて renderScene を通す', () => {
     expect(game).toMatch(/createPostFxPipeline\(this\.renderer, toPostFxOptions\(this\.graphicsFeatures\), tod\)/);

@@ -1,3 +1,4 @@
+import { openDoorSide, resolveVehicleDoors } from '../../domain/vfx/vehicleDoors';
 import { VEHICLES } from './constants';
 import type { TireCoatCode, VehicleCategory, VehicleClassKey, VehicleSpec } from './GameTypes';
 import type { NpcDriverAI } from './npc/NpcTypes';
@@ -7,6 +8,11 @@ export type { VehicleClassKey };
 
 /** 車両が搭載可能な車載武器種別 */
 export type VehicleWeaponKind = 'machine_gun' | 'oil_slick' | 'mine' | 'car_bomb';
+
+/** 扉が閉まった衝撃の横揺れ [m] */
+const DOOR_SLAM_SWAY = 0.05;
+/** 横揺れが 1/60 秒ごとに残る割合 */
+const SWAY_KEEP_PER_TICK = 0.82;
 
 /** タクシーの見た目バリアント数（黄・緑・橙） */
 export const TAXI_VARIANT_COUNT = 3;
@@ -24,8 +30,8 @@ export function computeDefaultVariantIndex(category: VehicleCategory, id: string
     return Math.abs(Math.trunc(numericId)) % TAXI_VARIANT_COUNT;
   }
   let hash = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    hash ^= id.charCodeAt(i);
+  for (const unit of id.split('')) {
+    hash ^= unit.charCodeAt(0);
     hash = Math.imul(hash, 16777619);
   }
   return (hash >>> 0) % TAXI_VARIANT_COUNT;
@@ -37,7 +43,7 @@ export function computeDefaultVariantIndex(category: VehicleCategory, id: string
  * @returns サブクラス種別キー
  */
 export function getVehicleClassKey(category: VehicleCategory): VehicleClassKey {
-  return VEHICLES[category]?.classKey ?? 'standard';
+  return VEHICLES[category].classKey ?? 'standard';
 }
 
 /**
@@ -64,6 +70,12 @@ export abstract class VehicleActor extends WorldActor {
   bombTimer = 0;
   chainExplosionTimer = 0;
   doorTimer = 0;
+  /** 開閉する扉（VehicleSpec.doors の番号のビット。0 = 指定なしで、運転席の扉とみなす） */
+  openDoors = 0;
+  /** 乗客が最後に乗り込んだ扉の番号（同じ扉から降ろすために使う。無ければ null） */
+  passengerDoor: number | null = null;
+  /** 乗り降りの体重移動・扉の開閉による車体の横揺れ [m]（車両の右が正。描画だけに使う） */
+  bodySway = 0;
   damageMask = 0;
   hitFlashTimer = 0;
   exploded = false;
@@ -201,6 +213,9 @@ export abstract class VehicleActor extends WorldActor {
     this.bombTimer = 0;
     this.chainExplosionTimer = 0;
     this.doorTimer = 0;
+    this.openDoors = 0;
+    this.passengerDoor = null;
+    this.bodySway = 0;
     this.damageMask = 0;
     this.hitFlashTimer = 0;
     this.exploded = false;
@@ -214,6 +229,7 @@ export abstract class VehicleActor extends WorldActor {
     this.vehicleFireCooldown = 0;
     this.isNpc = undefined;
     this.honking = false;
+    this.lightsOccupied = undefined;
     this.antennaAngle = undefined;
     this.jammedAccelerator = undefined;
     this.hansyaId = undefined;
@@ -234,9 +250,7 @@ export abstract class VehicleActor extends WorldActor {
   resetCategory(category: VehicleCategory): void {
     this.category = category;
     this.maxHp = VEHICLES[category].maxHp ?? 0;
-    if (this.hp > this.maxHp) {
-      this.hp = this.maxHp;
-    }
+    this.hp = Math.min(this.hp, this.maxHp);
   }
 
   /**
@@ -249,11 +263,27 @@ export abstract class VehicleActor extends WorldActor {
    * @param dt 経過時間（秒）
    */
   tickTimers(dt: number): void {
-    if (this.doorTimer > 0) this.doorTimer = Math.max(0, this.doorTimer - dt);
-    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
-    if (this.collisionRecoilTimer && this.collisionRecoilTimer > 0) {
+    this.tickDoor(dt);
+    this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.collisionRecoilTimer) {
       this.collisionRecoilTimer = Math.max(0, this.collisionRecoilTimer - dt);
     }
+  }
+
+  /**
+   * 扉の残り時間と車体の横揺れを進める。扉が閉まりきった瞬間に車体を小さく揺らす。
+   * @param dt 経過時間（秒）
+   */
+  private tickDoor(dt: number): void {
+    const wasOpen = this.doorTimer > 0;
+    this.doorTimer = Math.max(0, this.doorTimer - dt);
+    if (wasOpen && this.doorTimer === 0) {
+      this.bodySway = -DOOR_SLAM_SWAY * openDoorSide(resolveVehicleDoors(this.spec), this.openDoors);
+      this.openDoors = 0;
+      return;
+    }
+    const sway = this.bodySway * SWAY_KEEP_PER_TICK ** (dt * 60);
+    this.bodySway = Math.abs(sway) < 1e-3 ? 0 : sway;
   }
 
   /**

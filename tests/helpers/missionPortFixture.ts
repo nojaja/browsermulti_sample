@@ -6,6 +6,7 @@ import { type MissionWorldPort, VehicleMissionSystem } from '../../src/game-app/
 import { createVehicleActor, type VehicleActor } from '../../src/game-app/game/VehicleActor';
 import type { HudNoticeEvent, NpcPedestrian, PlayerEntity, ScorePopupEvent } from '../../src/game-app/game/WorldTypes';
 import { type CityMapData, TileType } from '../../src/map/MapData';
+import { runBoarding } from './boarding';
 
 /** isPointBlocked の呼び出し記録 */
 export interface BlockedCall {
@@ -290,4 +291,20 @@ export function board(
   player.vehicleId = car.id;
   sys.onPlayerEnterVehicle(player, car);
   return { ...fx, sys, player, car };
+}
+
+/**
+ * 乗り込み始めた NPC が全員座るまでミッションを進める（player_controls.md §5.5）。
+ * @param ctx テスト文脈
+ */
+export function finishNpcBoarding(ctx: MissionContext): void {
+  for (let i = 0; i < 200 && ctx.port.pedestrians.some((p) => p.boarding?.kind === 'enter'); i++) ctx.sys.step(0.05);
+}
+
+/**
+ * 降り始めた NPC を、ミッションの時間を進めずに全員降ろし終える（本番では歩行者の更新が進める）。
+ * @param ctx テスト文脈
+ */
+export function finishNpcExits(ctx: MissionContext): void {
+  for (const p of ctx.port.pedestrians) if (p.boarding?.kind === 'exit') runBoarding(ctx.port, p);
 }
