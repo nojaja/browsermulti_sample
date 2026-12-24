@@ -128,21 +128,27 @@ function midpoint(p: Vec2, q: Vec2): Vec2 {
   return [(p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5];
 }
 
+/** 線上のパラメータ付きの点 */
+export interface ParamPoint {
+  p: Vec2;
+  param: number;
+}
+
 /**
- * 2 次 B-スプラインの区間列を評価する（制御点 1 点なら 2 次ベジェ）
+ * 2 次 B-スプラインの区間列を評価する（制御点 1 点なら 2 次ベジェ）。描画と当たり判定・交差検出の単一ソース
  * @param a 始点
  * @param controls 制御点列（1 点以上）
  * @param b 終点
- * @returns 適応分割された中心線
+ * @returns 適応分割された中心線（param は「区間番号 + 区間内のベジェパラメータ」、区間数は制御点の数）
  */
-function evaluateMultiSpline(a: Vec2, controls: Array<[number, number]>, b: Vec2): Vec2[] {
-  const pts: Vec2[] = [a];
+export function sampleSpline(a: Vec2, controls: Array<[number, number]>, b: Vec2): ParamPoint[] {
+  const pts: ParamPoint[] = [{ p: a, param: 0 }];
   for (let i = 0; i < controls.length; i++) {
     const c: Vec2 = [controls[i][0], controls[i][1]];
     const segStart = i === 0 ? a : midpoint([controls[i - 1][0], controls[i - 1][1]], c);
     const segEnd = i === controls.length - 1 ? b : midpoint(c, [controls[i + 1][0], controls[i + 1][1]]);
-    const segPts = adaptiveBezierParams(segStart, c, segEnd).map((t) => quadraticBezierPoint(segStart, c, segEnd, t));
-    pts.push(...segPts.slice(1));
+    const ts = adaptiveBezierParams(segStart, c, segEnd).slice(1);
+    pts.push(...ts.map((t) => ({ p: quadraticBezierPoint(segStart, c, segEnd, t), param: i + t })));
   }
   return pts;
 }
@@ -160,7 +166,7 @@ export function evaluateEdgeCenterline(edge: MapEdge, from: MapNode, to: MapNode
   const a: Vec2 = [from.x, from.y];
   const b: Vec2 = [to.x, to.y];
   if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
-    return evaluateMultiSpline(a, edge.controlPoints, b);
+    return sampleSpline(a, edge.controlPoints, b).map((q) => q.p);
   }
   const raw: Vec2[] = [a, ...edge.controlPoints.map((p): Vec2 => [p[0], p[1]]), b];
   if (raw.length <= 2) return raw;

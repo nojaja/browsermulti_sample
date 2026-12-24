@@ -1,14 +1,14 @@
 import { type Bounds, boundsOverlap, pointsBounds } from '../math/bounds';
 import { segmentProjectionT } from '../math/scalar';
 import type { MapEdge, MapNode } from '../schema/mapSchema';
-import { adaptiveBezierParams, lerp, quadraticBezierPoint, type Vec2 } from './centerline';
+import { lerp, type ParamPoint, sampleSpline, type Vec2 } from './centerline';
 
 /** ノード無しで交差する 2 エッジ */
 export interface EdgeCrossing {
   edgeA: string;
   edgeB: string;
   point: Vec2;
-  /** 分割位置のパラメータ（spline は t、折れ線は「区間番号 + 区間内比率」） */
+  /** 分割位置のパラメータ（「区間番号 + 区間内比率」。spline の区間内比率はベジェの t） */
   paramA: number;
   paramB: number;
 }
@@ -24,11 +24,6 @@ export interface CrossingOptions {
 const ENDPOINT_TOLERANCE = 1;
 /** 同一エッジ組の交点をまとめる距離（m） */
 const DUPLICATE_TOLERANCE = 1;
-
-interface ParamPoint {
-  p: Vec2;
-  param: number;
-}
 
 interface SampledEdge {
   e: MapEdge;
@@ -46,7 +41,7 @@ interface SampledCrossing {
 }
 
 /**
- * 分割用の生形状サンプル（角丸め前の折れ線、spline は t 付きの適応分割）
+ * 分割用の生形状サンプル（角丸め前の折れ線、spline は描画と同じ適応分割）
  * @param edge エッジ
  * @param a 始点ノード
  * @param b 終点ノード
@@ -57,8 +52,7 @@ function rawSamples(edge: MapEdge, a: MapNode, b: MapNode): ParamPoint[] {
   const pb: Vec2 = [b.x, b.y];
   const controlPoints = edge.controlPoints ?? [];
   if (edge.geometryType === 'spline' && controlPoints.length > 0) {
-    const c: Vec2 = [controlPoints[0][0], controlPoints[0][1]];
-    return adaptiveBezierParams(pa, c, pb).map((t) => ({ p: quadraticBezierPoint(pa, c, pb, t), param: t }));
+    return sampleSpline(pa, controlPoints, pb);
   }
   const raw: Vec2[] = [pa, ...controlPoints.map((p): Vec2 => [p[0], p[1]]), pb];
   return raw.map((p, i) => ({ p, param: i }));
@@ -244,7 +238,7 @@ function splitEdge(
       { ...edge, id: secondId, from: mid.id, controlPoints: [c2] },
     ];
   }
-  const splitIndex = edge.geometryType === 'spline' ? Math.round(param * edge.controlPoints.length) : Math.floor(param);
+  const splitIndex = edge.geometryType === 'spline' ? Math.round(param) : Math.floor(param);
   return [
     {
       ...edge,
@@ -269,8 +263,9 @@ function splitEdge(
  * @returns 標高
  */
 function zAt(edge: MapEdge, a: MapNode, b: MapNode, param: number): number {
-  const frac = edge.geometryType === 'spline' ? param : param / (edge.controlPoints.length + 1);
-  return a.z + (b.z - a.z) * frac;
+  const n = edge.controlPoints.length;
+  const segments = edge.geometryType === 'spline' ? Math.max(1, n) : n + 1;
+  return a.z + ((b.z - a.z) * param) / segments;
 }
 
 interface SplitState {
@@ -362,7 +357,7 @@ export function splitEdgesAtCrossings(
 /** エッジ上の最近点 */
 export interface EdgePointHit {
   point: Vec2;
-  /** 分割位置のパラメータ（spline は t、折れ線は「区間番号 + 区間内比率」） */
+  /** 分割位置のパラメータ（「区間番号 + 区間内比率」。spline の区間内比率はベジェの t） */
   param: number;
   distance: number;
 }

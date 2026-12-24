@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { evaluateEdgeCenterline } from '../src/domain/road/centerline';
 import {
   findEdgeCrossings,
   nearestPointOnEdge,
@@ -195,16 +196,16 @@ describe('交差での分割', () => {
     expect(out.nodes[4].z).toBeCloseTo(5.625, 9);
   });
 
-  it('制御点が 2 点以上ある曲線では、分ける位置の割合に近い所で制御点を振り分ける', () => {
+  it('制御点が 2 点以上ある曲線では、交点より前の制御点を前半、後の制御点を後半へ振り分ける', () => {
     const controlPoints: Array<[number, number]> = [
+      [10, 0],
       [50, 0],
-      [60, 0],
-      [70, 0],
+      [90, 0],
     ];
     const out = splitEdgesAtCrossings({ nodes: NODES, edges: cross({ geometryType: 'spline', controlPoints }) });
-    // 0.3 の位置なので、3 点のうち 0.9 ≒ 1 点が前半に入る
-    expect(out.edges.slice(0, 2).map((e) => e.controlPoints)).toEqual([[[50, 0]], controlPoints.slice(1)]);
-    expect(out.nodes[4].z).toBeCloseTo(3, 6);
+    // x = 30 は 1 番目と 2 番目の制御点の中点で、3 区間のうち 1 区間進んだ所
+    expect(out.edges.slice(0, 2).map((e) => e.controlPoints)).toEqual([[[10, 0]], controlPoints.slice(1)]);
+    expect(out.nodes[4].z).toBeCloseTo(10 / 3, 6);
   });
 
   it('対象の線を絞ると、分けた後の片割れも対象に含め、ほかの交差は残す', () => {
@@ -214,6 +215,47 @@ describe('交差での分割', () => {
     expect(out.insertedNodeIds).toEqual(['h_x_v', 'h_p1_x_v2']);
     expect(findEdgeCrossings(out.nodes, out.edges)).toHaveLength(2);
     expect(splitEdgesAtCrossings({ nodes, edges }).insertedNodeIds).toHaveLength(4);
+  });
+});
+
+describe('制御点が 2 点以上ある曲線', () => {
+  /** 上へ膨らんでから下へ膨らむ S 字。中央 (50, 0) で折り返す */
+  const sCurve: Partial<MapEdge> = {
+    geometryType: 'spline',
+    controlPoints: [
+      [25, 60],
+      [75, -60],
+    ],
+  };
+  const [A, B] = NODES;
+
+  it('描かれる曲線のどの点でも、最も近い点までの距離は 0 になる', () => {
+    const edge = gedge('h', 'w', 'e', sCurve);
+    const far = evaluateEdgeCenterline(edge, A, B).map((p) => nearestPointOnEdge(edge, A, B, p).distance);
+    expect(Math.max(...far)).toBeLessThan(1e-6);
+  });
+
+  it('最も近い点の位置は、区間の番号に区間の中のパラメータを足した値にする', () => {
+    const edge = gedge('h', 'w', 'e', sCurve);
+    // 2 番目の区間 (50,0)→(75,-60)→(100,0) の中央
+    const hit = nearestPointOnEdge(edge, A, B, [75, -30]);
+    expect(hit.param).toBeCloseTo(1.5, 6);
+    expect(hit.distance).toBeCloseTo(0, 6);
+  });
+
+  it('後ろの膨らみを横切る線との交点を、描かれる曲線の上で見つける', () => {
+    const nodes = [A, B, gnode('n', 75, -60), gnode('s', 75, 60)];
+    const xs = findEdgeCrossings(nodes, cross(sCurve));
+    expect(xs).toHaveLength(1);
+    expect(xs[0].point[0]).toBeCloseTo(75, 6);
+    expect(xs[0].point[1]).toBeCloseTo(-30, 6);
+    expect(xs[0].paramA).toBeCloseTo(1.5, 6);
+  });
+
+  it('最初の制御点だけの曲線なら交わる線でも、描かれる曲線に届かなければ交差しない', () => {
+    // 制御点が (25, 60) だけなら x = 75 で y ≒ 25 を通るが、描かれる曲線は y = -30 を通る
+    const nodes = [A, B, gnode('n', 75, 10), gnode('s', 75, 60)];
+    expect(findEdgeCrossings(nodes, cross(sCurve))).toEqual([]);
   });
 });
 

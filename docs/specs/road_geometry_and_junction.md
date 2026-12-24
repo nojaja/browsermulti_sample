@@ -164,6 +164,7 @@
 `src/domain/road/graphNormalize.ts`
 
 * `findEdgeCrossings(nodes, edges)`: 端点を共有しない 2 エッジの中心線（§2）が交差する点を列挙する。
+  * 判定に使う形状は、`spline` では制御点の数によらず §2 の中心線と同じ点列（`sampleSpline`）、`line` では角丸め前の折れ線とする。エディタの線選択・接続先の判定（`nearestPointOnEdge`）も同じ形状を使い、描かれる線と一致させる。
   * 対象は同じ `kind` 同士で、同一平面にあるもの（両方 `ground`、両方 `viaduct`、または両方 `custom` で指定高さが等しい）。高架と地上の交差は立体交差なので対象外。
   * 交点がどちらかのエッジの端点から 1m 以内なら対象外。
 * `splitEdgesAtCrossings(project, { edgeIds })`: 交点ごとにノードを挿入し、両エッジを分割する。交点がなくなるまで繰り返す。
