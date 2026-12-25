@@ -258,6 +258,7 @@ npm スクリプト:
 ### 7.1.1 Pixabay の外部 SE
 
 * `assets_src/audio/` に置いた Pixabay の音源は `scripts/generate_audio_assets.mjs` の外部 SE 一覧に登録し、SE と同じ -12 LUFS・22050Hz・モノラル WAV へ変換する（mp3 は `ffmpeg-static` でデコードしてから正規化）。ロケット飛行音・吹き飛び悲鳴・試合開始の拍手の対応表は [shadow_sfx_and_casual_controls.md](./shadow_sfx_and_casual_controls.md) §2。
+* 笑い声 `player_death_laugh_1〜4.wav` は `chieuk-laugh-like-crazy-257881.mp3` から `node scripts/split_death_laugh.mjs [番号...]` で切り出す（区間は同スクリプトの `DEATH_LAUGH_CLIPS`）。2 番は冒頭の叩く音を避け、元音源の 5.58 秒から始める。切り出し後に `assets:generate` で正規化する。
 
 ### 7.2 エンジン音のプロシージャル変調仕様
 
