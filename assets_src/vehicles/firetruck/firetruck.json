@@ -6,6 +6,7 @@
   },
   "spec": {
     "name": "消防ポンプ車",
+    "seats": 6,
     "maxSpeed": 30,
     "accel": 23,
     "turnRate": 1.9,

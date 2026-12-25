@@ -6,6 +6,7 @@
   },
   "spec": {
     "name": "コンテナセミトレーラ",
+    "seats": 0,
     "maxSpeed": 23,
     "accel": 12,
     "turnRate": 1.1,

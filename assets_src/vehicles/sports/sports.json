@@ -6,6 +6,7 @@
   },
   "spec": {
     "name": "スーパーカー（オレンジ）",
+    "seats": 2,
     "maxSpeed": 50,
     "accel": 40,
     "turnRate": 3.4,

@@ -85,6 +85,20 @@ const GAMEPAD_BUTTON_ACTIONS: ReadonlyArray<readonly [button: number, actions: n
   [7, InputAction.FIRE], // RT
 ];
 
+/** ポーズメニューを開閉するボタン（標準配置の START） */
+const GAMEPAD_MENU_BUTTON = 9;
+
+/**
+ * 接続中の先頭のゲームパッドを返す
+ * @returns ゲームパッド（無ければ undefined）
+ */
+function findGamepad(): Gamepad | undefined {
+  // 非対応ブラウザと Node.js では navigator または getGamepads が無い
+  const pads = (globalThis.navigator as Partial<Navigator> | undefined)?.getGamepads?.();
+  // 切断したパッドの番号は null のまま残るため、最初に見つかったものを使う
+  return pads ? Array.from(pads).find((p) => p !== null) : undefined;
+}
+
 /** ゲームパッドの 1 ティック分の入力 */
 interface GamepadSample {
   /** 左スティック（遊びの内側なら 0） */
@@ -194,6 +208,8 @@ export class InputManager {
   private gamepadAimAngle: number | null = null;
   /** 最後の操作がゲームパッドか（画面に触れると false に戻る） */
   private gamepadInUse = false;
+  /** START を押したままか */
+  private gamepadMenuHeld = false;
   private seq = 0;
   private mouseActions = 0;
   private oneShotWeaponSlot = 0;
@@ -619,16 +635,25 @@ export class InputManager {
   }
 
   /**
+   * ゲームパッドの START を押した瞬間かどうかを調べる（ポーズ中も毎フレーム呼ぶ）
+   * @returns 前回の呼び出しから新しく押されていれば true
+   */
+  consumeGamepadMenuPress(): boolean {
+    const held = findGamepad()?.buttons[GAMEPAD_MENU_BUTTON]?.pressed ?? false;
+    const pressed = held && !this.gamepadMenuHeld;
+    this.gamepadMenuHeld = held;
+    if (pressed) this.gamepadInUse = true;
+    return pressed;
+  }
+
+  /**
    * ゲームパッド入力のポーリング
    * 接続中の先頭のゲームパッドから、左スティック（移動）・右スティック（照準）・ボタンのアクションを取得する。
    * sampleStateの分岐ネストを解消し、ブラウザ非対応環境での安全性を分離するために実装。
    * @returns 1 ティック分の入力
    */
   private pollGamepad(): GamepadSample {
-    // 非対応ブラウザと Node.js では navigator または getGamepads が無い
-    const pads = (globalThis.navigator as Partial<Navigator> | undefined)?.getGamepads?.();
-    // 切断したパッドの番号は null のまま残るため、最初に見つかったものを使う
-    const pad = pads && Array.from(pads).find((p) => p !== null);
+    const pad = findGamepad();
     if (!pad) return { gx: 0, gy: 0, aimAngle: null, gActions: 0 };
 
     const ax = pad.axes[0] ?? 0;

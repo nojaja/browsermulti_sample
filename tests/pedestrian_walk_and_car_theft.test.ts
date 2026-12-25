@@ -499,7 +499,7 @@ describe('updateStealCarPedestrian: 自動車泥棒の車両強奪', () => {
     expect(thief.alive).toBe(true);
   });
 
-  it('乗り込むと暴走運転の AI を付けて徒歩 NPC を消す（経路がなければ undefined）', () => {
+  it('乗り込むと暴走運転の AI を付けて、本人が運転席に着く（経路がなければ undefined）', () => {
     const { ai, car, thief, eject, world } = setupTheft();
     ai.updateStealCarPedestrian(thief, 0.1);
     expect(eject).not.toHaveBeenCalled();
@@ -526,7 +526,8 @@ describe('updateStealCarPedestrian: 自動車泥棒の車両強奪', () => {
       thiefRoutePoints: undefined,
       thiefRouteIndex: 0,
     });
-    expect(thief.alive).toBe(false);
+    expect(thief).toMatchObject({ alive: true, vehicleId: car.id });
+    expect(car.npcDriver).toBe(thief);
   });
 
   it('ドアの開閉タイマーが長ければ短くしない', () => {

@@ -69,6 +69,7 @@ interface LoopReplayDebugAccess {
   fpsKeyHandler: ((e: KeyboardEvent) => void) | null;
   v3SeeThrough: { uOccludedFactor: { value: number } } | null;
   input: {
+    consumeGamepadMenuPress: () => boolean;
     sampleState: () => { seq: number; moveX: number; moveY: number; aimAngle: number; actions: number };
     getAimPreview: () => { active: boolean; angleRad: number | null };
   };
@@ -336,6 +337,19 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     rafCb!(1050);
     expect(simCalls).toBe(1);
     app.paused = false;
+
+    // コントローラの START は、試合中ならポーズ中でも効いてメニューを開閉する
+    const menuPress = vi.spyOn(app.input, 'consumeGamepadMenuPress');
+    /** @returns START を押した 1 フレーム後にポーズ中か */
+    const pressStart = () => {
+      menuPress.mockReturnValueOnce(true);
+      rafCb!(1050);
+      return app.paused;
+    };
+    app.matchInProgress = false;
+    expect(pressStart()).toBe(false);
+    app.matchInProgress = true;
+    expect([pressStart(), pressStart()]).toEqual([true, false]);
 
     // updateLocalPlayerPresentation: 乗車・死亡・CAMERA_PAN
     const veh = world.spawnVehicle('compact', p1.x + 1, p1.y, 0);

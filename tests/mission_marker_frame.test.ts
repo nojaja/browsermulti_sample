@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { buildLaneNetwork } from '../src/domain/road/laneNetwork';
 import type { RoadProfileId } from '../src/domain/schema/mapSchema';
 import {
+  type MissionMarkerSource,
+  missionArrowTargetOf,
   missionMarkerKindOf,
+  missionMarkersOf,
   isAtMissionDestination,
   missionMarkerFrameOf,
   missionVehicleLength,
@@ -101,5 +104,65 @@ describe('目的地の種類', () => {
     ['乗客のいるバス', { mode: 'bus', phase: 'driving', onboardPassengerCount: 2 }, 'dropoff'],
   ])('%s', (_label, mission, expected) => {
     expect(missionMarkerKindOf(mission)).toBe(expected);
+  });
+});
+
+describe('表示する目的地マーカー（§4.7）', () => {
+  const frame = { x: 10, y: 22, yaw: 0.5, size: 13 };
+  const pickupStop = { x: 10, y: 20, z: 1, marker: frame };
+  const bus: MissionMarkerSource = {
+    id: 'm1',
+    mode: 'bus',
+    phase: 'driving',
+    destX: 10,
+    destY: 20,
+    destZ: 1,
+    destYaw: 0.5,
+    marker: frame,
+    hasDestination: true,
+    onboardPassengerCount: 0,
+    passengerCapacity: 12,
+    pickupStop,
+  };
+
+  it('空のバスは乗車マーカー 1 つに、乗車数と上限を添える', () => {
+    expect(missionMarkersOf(bus)).toEqual([{ key: 'm1:10:20', kind: 'pickup', frame, z: 1, label: '0/12' }]);
+  });
+
+  it('乗客のいるバスは、降車マーカーと乗車マーカーを同時に出す（乗車マーカーのキーは変わらない）', () => {
+    const views = missionMarkersOf({ ...bus, onboardPassengerCount: 3, destX: 90, marker: undefined });
+    expect(views).toEqual([
+      { key: 'm1:90:20', kind: 'dropoff', frame: { x: 90, y: 20, yaw: 0.5, size: 7 }, z: 1, label: null },
+      { key: 'm1:10:20', kind: 'pickup', frame, z: 1, label: '3/12' },
+    ]);
+  });
+
+  it('降車と乗車が同じ停留所なら、降車マーカー 1 つにまとめて人数を添える', () => {
+    const views = missionMarkersOf({ ...bus, onboardPassengerCount: 3 });
+    expect(views.map((v) => [v.kind, v.label])).toEqual([['dropoff', '3/12']]);
+  });
+
+  it('満員なら降車マーカーだけに人数を添える', () => {
+    const views = missionMarkersOf({ ...bus, onboardPassengerCount: 12, pickupStop: undefined });
+    expect(views.map((v) => [v.kind, v.label])).toEqual([['dropoff', '12/12']]);
+  });
+
+  it('バス以外は目的地だけを出し、文字を添えない', () => {
+    const taxi = { ...bus, mode: 'taxi', phase: 'pickup', passengerCapacity: undefined, pickupStop: undefined };
+    expect(missionMarkersOf(taxi).map((v) => [v.kind, v.label])).toEqual([['pickup', null]]);
+    expect(missionMarkersOf({ ...taxi, hasDestination: false })).toEqual([]);
+  });
+
+  it('矢印は目的地を指し、無ければ乗車マーカーの停留所を指す', () => {
+    expect(missionArrowTargetOf({ ...bus, onboardPassengerCount: 3, destX: 90 })).toEqual({
+      x: 90,
+      y: 20,
+      z: 1,
+      kind: 'dropoff',
+    });
+    const waiting = { ...bus, hasDestination: false, onboardPassengerCount: 3 };
+    expect(missionArrowTargetOf(waiting)).toEqual({ x: 10, y: 20, z: 1, kind: 'pickup' });
+    expect(missionMarkersOf(waiting).map((v) => v.kind)).toEqual(['pickup']);
+    expect(missionArrowTargetOf({ ...waiting, pickupStop: undefined })).toBeNull();
   });
 });

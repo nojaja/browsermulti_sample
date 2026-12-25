@@ -6,6 +6,7 @@
   },
   "spec": {
     "name": "コンテナトラクタヘッド",
+    "seats": 3,
     "maxSpeed": 27,
     "accel": 21,
     "turnRate": 1.7,

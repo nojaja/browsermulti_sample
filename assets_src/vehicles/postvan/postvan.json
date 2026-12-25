@@ -10,6 +10,7 @@
   },
   "spec": {
     "name": "郵便配達バン",
+    "seats": 2,
     "maxSpeed": 31,
     "accel": 24,
     "turnRate": 2.2,

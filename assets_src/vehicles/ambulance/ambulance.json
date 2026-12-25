@@ -5,6 +5,7 @@
   },
   "spec": {
     "name": "救急車",
+    "seats": 5,
     "maxSpeed": 36,
     "aiMaxSpeed": 20,
     "accel": 27,

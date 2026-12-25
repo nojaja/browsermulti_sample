@@ -15,6 +15,7 @@
   },
   "spec": {
     "name": "電動キックボード",
+    "seats": 1,
     "maxSpeed": 10,
     "aiMaxSpeed": 5.6,
     "accel": 12,

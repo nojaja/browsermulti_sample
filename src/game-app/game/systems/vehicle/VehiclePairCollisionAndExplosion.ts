@@ -21,6 +21,13 @@ const VEHICLE_POSITIONAL_PERCENT = 0.8;
 /** 軍用車両として扱うカテゴリ集合 */
 const MILITARY_VEHICLE_CATEGORIES = new Set(['tank', 'apc', 'land_roamer', 'armed_land_roamer']);
 
+/** オープン車両（電動キックボード等）の乗員が投げ出される、相手の車両がぶつかってくる速さ [m/s] */
+const KNOCK_OFF_MIN_SPEED_MPS = 2.0;
+/** 投げ出されたプレイヤーが動けない時間 [秒] */
+const KNOCK_OFF_STUN_SEC = 2.0;
+/** 投げ出された直後、同じ車両にすぐ轢かれないようにする時間 [秒] */
+const KNOCK_OFF_RAM_GRACE_SEC = 1.0;
+
 /** 衝突した NPC 車両が操作不能になる時間 [秒] */
 const NPC_COLLISION_RECOIL_SEC = 0.16;
 
@@ -341,6 +348,9 @@ export class VehicleCombatAndPairResolver {
     if (!col.hit || col.penetration <= 0.0005) return;
 
     const approachSpeed = (a.vx - b.vx) * col.nx + (a.vy - b.vy) * col.ny;
+    // 力積で速度が変わる前に、それぞれが相手へぶつかっていった速さを控える
+    const strikeSpeedA = a.vx * col.nx + a.vy * col.ny;
+    const strikeSpeedB = -(b.vx * col.nx + b.vy * col.ny);
     const massA = a.getEffectiveMassRatio();
     const massB = b.getEffectiveMassRatio();
     const invMassA = 1 / massA;
@@ -362,6 +372,25 @@ export class VehicleCombatAndPairResolver {
     if (approachSpeed > 3) {
       this.applyVehiclePairDamage(a, b, col, approachSpeed, ratioA, ratioB);
     }
+    this.knockOffOpenRider(a, strikeSpeedB);
+    this.knockOffOpenRider(b, strikeSpeedA);
+  }
+
+  /**
+   * 車両にぶつけられたオープン車両（電動キックボード等）の乗員を、引きずり降ろされた状態で強制的に降ろす。
+   * 自分から止まっている車両へ当たっただけでは降ろさない。
+   * @param v ぶつけられた車両
+   * @param strikeSpeed 相手の車両がぶつかってきた速さ [m/s]
+   */
+  private knockOffOpenRider(v: VehicleActor, strikeSpeed: number): void {
+    if (!v.spec?.openRider || !v.driverId || v.exploded || strikeSpeed < KNOCK_OFF_MIN_SPEED_MPS) return;
+    const rider = this.world.players.get(v.driverId);
+    if (!rider) {
+      this.world.npcManager.knockOffRider(v);
+      return;
+    }
+    this.world.forceExitVehicle(rider.id, KNOCK_OFF_STUN_SEC);
+    rider.vehicleRamCooldown = Math.max(rider.vehicleRamCooldown, KNOCK_OFF_RAM_GRACE_SEC);
   }
 
   /**

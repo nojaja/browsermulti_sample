@@ -76,6 +76,8 @@ export interface VehicleTrailerSpec {
 export interface VehicleSpec {
   category: VehicleCategory;
   name: string;
+  /** 乗車定員（運転者を含む。0 = 人が乗れない車両） */
+  seats: number;
   maxSpeed: number;
   aiMaxSpeed?: number;
   accel: number;

@@ -241,7 +241,9 @@ describe('VehicleMissionSystem bus mode', () => {
     expect(getPoints()).toBeGreaterThan(0);
     const nextBoarding = system.getMissionByVehicle(bus.id);
     expect(nextBoarding?.phase).toBe('waiting_passenger');
-    expect(nextBoarding?.hasDestination).toBe(false);
+    // 乗車中も、残っている乗客の降車マーカーか、この停留所の乗車マーカーを出し続ける
+    expect(nextBoarding?.hasDestination).toBe(true);
+    expect(nextBoarding?.pickupStop).toMatchObject({ x: bus.x, y: bus.y });
     const nextBoardingIds = nextBoarding?.passengerNpcIds ?? [];
     expect(nextBoardingIds).toEqual(['civ_next']);
 

@@ -272,6 +272,14 @@ export class NpcVehicleManager {
   }
 
   /**
+   * 衝突されたオープン車両（電動キックボード等）から NPC の乗員を降ろす
+   * @param v - 乗員が乗っていた車両
+   */
+  knockOffRider(v: VehicleActor): void {
+    this.trafficManager.knockOffRider(v);
+  }
+
+  /**
    * 車両爆発時の後処理
    * 概要: NPC車両が爆発した際のAIドライバー排除や周辺への危険通知を行う
    * 理由: 爆発によるNPC状態遷移を一元管理するため

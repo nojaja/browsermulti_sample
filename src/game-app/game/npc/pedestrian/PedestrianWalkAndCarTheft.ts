@@ -1,5 +1,6 @@
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
+import { removePedestrian, seatNpcDriver } from '../../VehicleOccupants';
 import type {
   NpcPedestrian,
   INpcVehicleManager as NpcVehicleManager,
@@ -268,6 +269,8 @@ export class PedestrianWalkAndCarTheft {
     }
     targetCar.doorTimer = Math.max(targetCar.doorTimer, 0.6);
     const thiefRoutePoints = this.buildRandomGraphRouteFrom(targetCar.x, targetCar.y);
+    removePedestrian(this.pedestrians, ped);
+    seatNpcDriver(targetCar, ped);
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
     targetCar.aiDriver = {
@@ -289,7 +292,6 @@ export class PedestrianWalkAndCarTheft {
       thiefRoutePoints,
       thiefRouteIndex: 0,
     };
-    ped.alive = false;
   }
 
   /**

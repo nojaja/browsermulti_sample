@@ -11,6 +11,7 @@
   },
   "spec": {
     "name": "コンパクトカー",
+    "seats": 4,
     "maxSpeed": 31,
     "accel": 24,
     "turnRate": 3.4,

@@ -865,6 +865,27 @@ export class CharacterStackVisuals {
   }
 
   /**
+   * オープン車両に乗っている NPC のメッシュを返す（人が替わったら作り直す）
+   * 降りた後の歩行者と同じ外見になるように、乗っている本人の役割と ID で色を決める。
+   * @param v 対象車両
+   * @returns メッシュ
+   */
+  private ensureOpenRiderMesh(v: VehicleActor): THREE.Group {
+    const rider = v.npcDriver ?? { role: 'civilian' as const, id: v.id, numericId: v.numericId };
+    const current = this.openRiderMeshes.get(v.id);
+    if (current?.userData.riderId === rider.id) return current;
+    if (current) this.group.remove(current);
+    const { baseKey, fallbackColor, paletteUnit } = this.getRoleAppearance(rider.role, rider.id, rider.numericId);
+    const mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
+    mesh.userData.paletteUnit = paletteUnit;
+    mesh.userData.riderId = rider.id;
+    mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+    this.openRiderMeshes.set(v.id, mesh);
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  /**
    * 仮想 NPC ドライバー（およびゲスト側で乗車中フラグのみ同期された車両）のオープン車両搭乗者を同期する。
    * @param world ワールド状態
    * @param dt 経過時間（秒）
@@ -881,15 +902,7 @@ export class CharacterStackVisuals {
       if (!occupied || this.hasEntityDriver(v, world)) continue;
       activeIds.add(v.id);
       if (hideIfOutOfRenderRange(v.x, v.y, camX, camY, hasCam, this.openRiderMeshes.get(v.id))) continue;
-      let mesh = this.openRiderMeshes.get(v.id);
-      if (!mesh) {
-        const { baseKey, fallbackColor, paletteUnit } = this.getRoleAppearance('civilian', v.id, v.numericId);
-        mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
-        mesh.userData.paletteUnit = paletteUnit;
-        mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
-        this.openRiderMeshes.set(v.id, mesh);
-        this.group.add(mesh);
-      }
+      const mesh = this.ensureOpenRiderMesh(v);
       this.upgradeCharacterToSpriteStack(mesh);
       mesh.visible = true;
       const pos = this.computeOpenRiderPosition(v);

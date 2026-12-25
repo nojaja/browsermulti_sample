@@ -1,6 +1,7 @@
 {
   "compact": {
     "name": "コンパクトカー",
+    "seats": 4,
     "maxSpeed": 31,
     "accel": 24,
     "turnRate": 3.4,
@@ -26,6 +27,7 @@
   },
   "sports": {
     "name": "スーパーカー（オレンジ）",
+    "seats": 2,
     "maxSpeed": 50,
     "accel": 40,
     "turnRate": 3.4,
@@ -51,6 +53,7 @@
   },
   "truck": {
     "name": "コンテナトラクタヘッド",
+    "seats": 3,
     "maxSpeed": 27,
     "accel": 21,
     "turnRate": 1.7,
@@ -81,6 +84,7 @@
   },
   "police": {
     "name": "警視庁パトカー",
+    "seats": 5,
     "maxSpeed": 42,
     "accel": 32,
     "turnRate": 3.1,
@@ -112,6 +116,7 @@
   },
   "ambulance": {
     "name": "救急車",
+    "seats": 5,
     "maxSpeed": 36,
     "aiMaxSpeed": 20,
     "accel": 27,
@@ -143,6 +148,7 @@
   },
   "firetruck": {
     "name": "消防ポンプ車",
+    "seats": 6,
     "maxSpeed": 30,
     "accel": 23,
     "turnRate": 1.9,
@@ -174,6 +180,7 @@
   },
   "swat": {
     "name": "SWAT 装甲車",
+    "seats": 8,
     "maxSpeed": 34,
     "aiMaxSpeed": 42,
     "accel": 26,
@@ -206,6 +213,7 @@
   },
   "train": {
     "name": "E235系 山手線",
+    "seats": 150,
     "maxSpeed": 28,
     "accel": 10,
     "turnRate": 0,
@@ -230,6 +238,7 @@
   },
   "bus": {
     "name": "都営バス",
+    "seats": 13,
     "maxSpeed": 27,
     "accel": 21,
     "turnRate": 1.9,
@@ -256,6 +265,7 @@
   },
   "taxi": {
     "name": "タクシー",
+    "seats": 5,
     "maxSpeed": 34,
     "accel": 26,
     "turnRate": 2.8,
@@ -286,6 +296,7 @@
   },
   "tv_van": {
     "name": "TV中継車",
+    "seats": 5,
     "maxSpeed": 28,
     "accel": 21,
     "turnRate": 1.9,
@@ -316,6 +327,7 @@
   },
   "agent_car": {
     "name": "特型警備車",
+    "seats": 5,
     "maxSpeed": 32,
     "accel": 24,
     "turnRate": 2,
@@ -347,6 +359,7 @@
   },
   "tank": {
     "name": "10式戦車",
+    "seats": 4,
     "maxSpeed": 24,
     "accel": 18,
     "turnRate": 1.6,
@@ -390,6 +403,7 @@
   },
   "apc": {
     "name": "96式装輪装甲車",
+    "seats": 10,
     "maxSpeed": 28,
     "accel": 21,
     "turnRate": 1.7,
@@ -415,6 +429,7 @@
   },
   "land_roamer": {
     "name": "ランドローマー",
+    "seats": 5,
     "maxSpeed": 38,
     "accel": 29,
     "turnRate": 2.7,
@@ -446,6 +461,7 @@
   },
   "armed_land_roamer": {
     "name": "武装ランドローマー",
+    "seats": 5,
     "maxSpeed": 38,
     "accel": 29,
     "turnRate": 2.7,
@@ -472,6 +488,7 @@
   },
   "hansya_car": {
     "name": "黒塗り高級セダン",
+    "seats": 5,
     "maxSpeed": 40,
     "accel": 30,
     "turnRate": 2.6,
@@ -502,6 +519,7 @@
   },
   "adtruck": {
     "name": "宣伝トラック",
+    "seats": 2,
     "maxSpeed": 28,
     "accel": 21,
     "turnRate": 2,
@@ -537,6 +555,7 @@
   },
   "kei_truck": {
     "name": "軽トラック",
+    "seats": 2,
     "maxSpeed": 31,
     "accel": 24,
     "turnRate": 3.4,
@@ -562,6 +581,7 @@
   },
   "postvan": {
     "name": "郵便配達バン",
+    "seats": 2,
     "maxSpeed": 31,
     "accel": 24,
     "turnRate": 2.2,
@@ -592,6 +612,7 @@
   },
   "ae86": {
     "name": "ハチロク",
+    "seats": 4,
     "maxSpeed": 42,
     "accel": 32,
     "turnRate": 3.5,
@@ -617,6 +638,7 @@
   },
   "ev_delivery_truck": {
     "name": "EV宅配トラック",
+    "seats": 2,
     "maxSpeed": 28,
     "accel": 22,
     "turnRate": 2,
@@ -642,6 +664,7 @@
   },
   "luxury_minivan": {
     "name": "高級ミニバン",
+    "seats": 7,
     "maxSpeed": 34,
     "accel": 26,
     "turnRate": 2.3,
@@ -672,6 +695,7 @@
   },
   "train_middle": {
     "name": "E235系 山手線（中間車）",
+    "seats": 150,
     "maxSpeed": 28,
     "accel": 10,
     "turnRate": 0,
@@ -696,6 +720,7 @@
   },
   "truck_trailer": {
     "name": "コンテナセミトレーラ",
+    "seats": 0,
     "maxSpeed": 23,
     "accel": 12,
     "turnRate": 1.1,
@@ -723,6 +748,7 @@
   },
   "kickboard": {
     "name": "電動キックボード",
+    "seats": 1,
     "maxSpeed": 10,
     "aiMaxSpeed": 5.6,
     "accel": 12,

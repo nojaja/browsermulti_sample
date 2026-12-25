@@ -44,6 +44,9 @@ interface Input {
   actions: number;
 }
 
+/** 目的地マーカーの代役 */
+type MarkerStub = { show: Fn; setTransform: Fn; setKind: Fn; setLabel: Fn; hide: Fn; update: Fn };
+
 /** 毎フレーム処理の検証で触る GameApp の内部 */
 interface FrameAccess {
   world: WorldState | null;
@@ -61,7 +64,7 @@ interface FrameAccess {
   dayClockHours: number | null;
   v3OcclusionTimer: number;
   v3Occluded: boolean;
-  lastShownMissionId: string | null;
+  shownMarkerKeys: Record<'main' | 'pickup', string | null>;
   hudLayer: HTMLDivElement | null;
   container: HTMLElement;
   renderer: unknown;
@@ -73,7 +76,7 @@ interface FrameAccess {
   v3SeeThrough: unknown;
   v4ChunkStreamer: { dispose?: () => void; update: Fn } | null;
   worldHudRenderer: { sync: Fn } | null;
-  destinationMarkerVfx: { show: Fn; setTransform: Fn; setKind: Fn; hide: Fn; update: Fn } | null;
+  destinationMarkers: Record<'main' | 'pickup', MarkerStub> | null;
   postFx: { update: Fn; render: Fn } | null;
   crowRenderer: { update: Fn } | null;
   pigeonRenderer: { update: Fn } | null;
@@ -564,42 +567,74 @@ describe('GameApp のカメラ追従と透かし', () => {
 
 describe('GameApp の目的地マーカー同期', () => {
   /**
-   * 目的地マーカーの代役を入れる。
-   * @param app 対象アプリ
+   * 目的地マーカーの代役を作る。
    * @returns 代役
    */
-  function installMarker(app: FrameAccess) {
-    const marker = { show: vi.fn(), setTransform: vi.fn(), setKind: vi.fn(), hide: vi.fn(), update: vi.fn() };
-    app.destinationMarkerVfx = marker;
-    return marker;
+  function markerStub(): MarkerStub {
+    return {
+      show: vi.fn(),
+      setTransform: vi.fn(),
+      setKind: vi.fn(),
+      setLabel: vi.fn(),
+      hide: vi.fn(),
+      update: vi.fn(),
+    };
   }
-  const mission = { id: 'm1', destX: 1, destY: 2, destZ: 3, destYaw: 0.5 };
 
-  it('新しいミッションで表示し、同じミッションでは位置だけ更新し、毎回アニメーションを進める', () => {
+  /**
+   * 目的地マーカーの代役を入れる。
+   * @param app 対象アプリ
+   * @returns 売却・降車のマーカーと乗車のマーカーの代役
+   */
+  function installMarkers(app: FrameAccess) {
+    const markers = { main: markerStub(), pickup: markerStub() };
+    app.destinationMarkers = markers;
+    return markers;
+  }
+  const mission = { id: 'm1', destX: 1, destY: 2, destZ: 3, destYaw: 0.5, hasDestination: true };
+
+  it('新しい目的地で表示し、同じ目的地では位置だけ更新し、毎回アニメーションを進める', () => {
     const app = createApp();
-    const marker = installMarker(app);
+    const { main, pickup } = installMarkers(app);
     app.syncDestinationMarkerVfx(mission, 'p1', 0.1);
-    expect(marker.show).toHaveBeenCalledWith(1, 2, 3, 0.5, MISSION_MARKER_SIZE_METERS);
-    expect(app.lastShownMissionId).toBe('m1');
-    app.syncDestinationMarkerVfx({ ...mission, destX: 9 }, 'p1', 0.2);
-    expect(marker.show).toHaveBeenCalledTimes(1);
-    expect(marker.setTransform).toHaveBeenCalledWith(9, 2, 3, 0.5);
-    expect(marker.update.mock.calls).toEqual([[0.1], [0.2]]);
-    app.lastShownMissionId = null;
-    app.syncDestinationMarkerVfx({ ...mission, marker: { x: 4, y: 5, yaw: 0.7, size: 13 } }, 'p1', 0);
-    expect(marker.show).toHaveBeenLastCalledWith(4, 5, 3, 0.7, 13);
-    app.lastShownMissionId = null;
+    expect(main.show).toHaveBeenCalledWith(1, 2, 3, 0.5, MISSION_MARKER_SIZE_METERS);
+    expect(app.shownMarkerKeys).toEqual({ main: 'm1:1:2', pickup: null });
+    app.syncDestinationMarkerVfx({ ...mission, destYaw: 0.6 }, 'p1', 0.2);
+    expect(main.show).toHaveBeenCalledTimes(1);
+    expect(main.setTransform).toHaveBeenCalledWith(1, 2, 3, 0.6);
+    expect(main.update.mock.calls).toEqual([[0.1], [0.2]]);
+    expect(pickup.show).not.toHaveBeenCalled();
+    app.syncDestinationMarkerVfx({ ...mission, destX: 9, marker: { x: 4, y: 5, yaw: 0.7, size: 13 } }, 'p1', 0);
+    expect(main.show).toHaveBeenLastCalledWith(4, 5, 3, 0.7, 13);
+    app.shownMarkerKeys.main = null;
     app.syncDestinationMarkerVfx(null, 'p1', 0.3);
-    expect(marker.hide).not.toHaveBeenCalled();
-    expect(marker.update).toHaveBeenLastCalledWith(0.3);
+    expect(main.hide).not.toHaveBeenCalled();
+    expect(main.update).toHaveBeenLastCalledWith(0.3);
   });
 
-  it('同じミッションのまま乗車地点から降車地点へ変わったら、マーカーの種類も変える', () => {
+  it('同じミッションのまま乗車地点から降車地点へ変わったら、乗車マーカーを消して降車マーカーを出す', () => {
     const app = createApp();
-    const marker = installMarker(app);
+    const { main, pickup } = installMarkers(app);
     app.syncDestinationMarkerVfx({ ...mission, mode: 'taxi', phase: 'pickup' }, 'p1', 0.1);
-    app.syncDestinationMarkerVfx({ ...mission, mode: 'taxi', phase: 'driving' }, 'p1', 0.1);
-    expect(marker.setKind.mock.calls).toEqual([['pickup'], ['dropoff']]);
+    expect(pickup.setKind).toHaveBeenCalledWith('pickup');
+    expect(main.show).not.toHaveBeenCalled();
+    app.syncDestinationMarkerVfx({ ...mission, mode: 'taxi', phase: 'driving', destX: 8 }, 'p1', 0.1);
+    expect(pickup.hide).toHaveBeenCalledWith('cancelled');
+    expect(main.setKind).toHaveBeenCalledWith('dropoff');
+    expect(main.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('乗客のいるバスは、降車マーカーと人数つきの乗車マーカーを同時に出す（§4.7）', () => {
+    const app = createApp();
+    const { main, pickup } = installMarkers(app);
+    const stop = { x: 40, y: 2, z: 0, marker: { x: 40, y: 0, yaw: 0, size: 13 } };
+    const bus = { ...mission, mode: 'bus', phase: 'driving', passengerCapacity: 12, pickupStop: stop };
+    app.syncDestinationMarkerVfx({ ...bus, onboardPassengerCount: 3 }, 'p1', 0.1);
+    app.syncDestinationMarkerVfx({ ...bus, onboardPassengerCount: 4 }, 'p1', 0.1);
+    expect(main.setLabel).toHaveBeenLastCalledWith(null);
+    expect(main.show).toHaveBeenCalledTimes(1);
+    expect(pickup.show.mock.calls).toEqual([[40, 0, 0, 0, 13]]);
+    expect(pickup.setLabel.mock.calls).toEqual([['3/12'], ['4/12']]);
   });
 
   it.each([
@@ -618,7 +653,7 @@ describe('GameApp の目的地マーカー同期', () => {
     ['イベントなし', [], 'cancelled'],
   ])('ミッションが消えたら %s なら %s で隠す', (_label, events, expected) => {
     const app = createApp();
-    const marker = installMarker(app);
+    const { main } = installMarkers(app);
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     app.world = world;
     world.vehicleMissions.recentEvents.push(
@@ -631,10 +666,10 @@ describe('GameApp の目的地マーカー同期', () => {
         yaw: 0,
       })),
     );
-    app.lastShownMissionId = 'm1';
+    app.shownMarkerKeys.main = 'm1:1:2';
     app.syncDestinationMarkerVfx(null, 'p1', 0.1);
-    expect(marker.hide).toHaveBeenCalledWith(expected);
-    expect(app.lastShownMissionId).toBeNull();
+    expect(main.hide).toHaveBeenCalledWith(expected);
+    expect(app.shownMarkerKeys.main).toBeNull();
   });
 
   it('自機・観戦対象のミッションだけを表示し、プレイヤー情報のバッファを埋める', () => {

@@ -95,7 +95,7 @@ export class VehicleDriveController {
     let bestDist = BOARD_RANGE;
     const skipIds = p.isBot ? p.deliveredVehicleIds : undefined;
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded || v.category === 'train' || VEHICLES[v.category].isTrailer || skipIds?.has(v.id)) continue;
+      if (v.exploded || v.category === 'train' || VEHICLES[v.category].seats < 1 || skipIds?.has(v.id)) continue;
       const surfaceDist = vehicleObbSurfaceDist(p.x, p.y, v);
       if (surfaceDist < bestDist) {
         bestDist = surfaceDist;
@@ -224,6 +224,7 @@ export class VehicleDriveController {
     best.isPoliceNpc = false;
     best.policeTargetId = null;
     best.driverId = p.id;
+    best.npcDriver = null;
     best.doorTimer = 0.4;
     p.vehicleId = best.id;
     p.pendingExit = false;

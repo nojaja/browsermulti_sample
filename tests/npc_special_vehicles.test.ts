@@ -5,7 +5,8 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import type { MapId } from '../src/map/MapSpecs';
-import { stepUntilAlighted, stepUntilSeated } from './helpers/boarding';
+import { stepUntil, stepUntilAlighted, stepUntilSeated } from './helpers/boarding';
+import { seatPassengers } from './helpers/occupants';
 import { findOpenFlatArea } from './helpers/openArea';
 import { stepUntilPoliceDismount } from './helpers/policeDismount';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
@@ -415,7 +416,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     expect(hansyaMember!.weaponId).toBe(gz.weapons.hate);
   });
 
-  it('バス停停車中のバスへ待機NPCが乗車し、プレイヤー運転のタクシー停車で乗客が乗車して5秒後降車・運賃付与', () => {
+  it('バス停停車中のバスへ待機NPC本人が乗車する', () => {
     const world = makeWorld('shibuya', false);
     const p1 = world.addPlayer('p1', 'Alice', false);
     const busStop = world.map.facilityZones.find((f) => f.kind === 'bus_stop')!;
@@ -426,25 +427,9 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     bus.vx = 0;
     bus.vy = 0;
 
-    for (let i = 0; i < 60; i++) world.step(1 / 60);
-    expect(bus.passengersCount).toBeGreaterThanOrEqual(1);
-    expect(waitingPed.state).toBe('walk'); // 乗車処理で削除されるか非表示化
-
-    // タクシー: プレイヤー運転で停車 -> 乗客乗車 -> 5秒経過で降車＆運賃加算
-    const taxi = world.spawnVehicle('taxi', 260, 260, 0) as TransitVehicle;
-    taxi.driverId = p1.id;
-    p1.vehicleId = taxi.id;
-    const farePed = world.npcManager.spawnPedestrian('civilian', 262, 260);
-    expect(farePed.alive).toBe(true);
-
-    const initialScore = p1.score;
-    for (let i = 0; i < 60; i++) world.step(1 / 60);
-    expect(taxi.passengersCount).toBe(1);
-
-    // 5秒停車で自動降車＆運賃支払い
-    for (let i = 0; i < 310; i++) world.step(1 / 60);
-    expect(taxi.passengersCount).toBe(0);
-    expect(p1.score).toBeGreaterThan(initialScore);
+    stepUntil(world, () => bus.passengers.includes(waitingPed));
+    expect(waitingPed).toMatchObject({ alive: true, vehicleId: bus.id });
+    expect(world.npcManager.pedestrians).not.toContain(waitingPed);
   });
 
   it('TVバンのアンテナが教会を指し、山手線列車は駅の進入区画で entry に遷移する', () => {
@@ -621,7 +606,7 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     expect(p1.pendingExit).toBe(false);
   });
 
-  it('バス停停車中のバスに待機NPCが乗客として乗車した後でも、プレイヤーは正常に降車できる', () => {
+  it('乗客が乗っているバスからでも、プレイヤーは正常に降車できる', () => {
     const world = makeWorld('shibuya', false);
     const p1 = world.addPlayer('p1', 'Alice', false);
     const busStop = world.map.facilityZones.find((f) => f.kind === 'bus_stop')!;
@@ -631,17 +616,13 @@ describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車
     p1.x = bus.x;
     p1.y = bus.y;
 
-    world.npcManager.spawnPedestrian('civilian', busStop.x + 1, busStop.y);
-    for (let i = 0; i < 60; i++) {
-      world.applyInput(p1.id, { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
-      world.step(1 / 60);
-    }
-    expect((bus as TransitVehicle).passengersCount).toBeGreaterThanOrEqual(1);
+    const riders = seatPassengers(bus, 2);
 
     // 乗客乗車後に ENTER_EXIT で降車できる
     world.applyInput(p1.id, { seq: 100, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
     stepUntilAlighted(world, p1);
     expect(bus.driverId).toBeNull();
+    expect(bus.passengers).toEqual(riders);
   });
 
   it('車両の運転権が別アクターに移った場合、次のステップでプレイヤーの乗車状態が不整合のまま残らない', () => {

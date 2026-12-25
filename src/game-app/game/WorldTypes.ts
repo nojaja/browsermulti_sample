@@ -70,6 +70,8 @@ export interface INpcVehicleManager {
   getEffectiveMaxSpeed(v: VehicleActor): number;
   notifyDangerEvent(x: number, y: number, kind: 'gunshot' | 'explosion' | 'fire', sourceId?: string | null): void;
   handleCarjack(v: VehicleActor, thiefId: string): void;
+  /** 衝突されたオープン車両（電動キックボード等）から NPC の乗員を降ろす */
+  knockOffRider(v: VehicleActor): void;
   handleVehicleExploded(v: VehicleActor): void;
 }
 

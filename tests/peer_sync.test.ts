@@ -693,6 +693,17 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
       hasDestination: true,
     });
 
+    // 降車地点の無いバスでも、乗車マーカーの停留所と定員を同期する
+    const bus = hostWorld.vehicleMissions.activeMissions.get('veh_1');
+    const pickupStop = { key: 's', x: 5, y: 6, z: 0, yaw: 0, marker: { x: 5, y: 7, yaw: 0, size: 13 } };
+    Object.assign(bus ?? {}, { mode: 'bus', hasDestination: false, passengerCapacity: 12, pickupStop });
+    applyWorldSyncPayload(guestWorld, JSON.parse(JSON.stringify(buildWorldSyncPayload(hostWorld))));
+    expect(guestWorld.vehicleMissions.getMission('p1')).toMatchObject({
+      hasDestination: false,
+      passengerCapacity: 12,
+      pickupStop,
+    });
+
     // ホストでミッションが終了したらゲスト側からも消える
     hostWorld.vehicleMissions.activeMissions.clear();
     applyWorldSyncPayload(guestWorld, buildWorldSyncPayload(hostWorld));

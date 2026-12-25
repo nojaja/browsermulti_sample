@@ -11,8 +11,10 @@ import {
   TransitVehicle,
   VehicleActor,
 } from '../src/game-app/game/VehicleActor';
+import { createOccupant } from '../src/game-app/game/VehicleOccupants';
 import { VehiclePool } from '../src/game-app/game/VehiclePool';
 import { WorldActor } from '../src/game-app/game/WorldActor';
+import { seatPassengers } from './helpers/occupants';
 
 describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () => {
   it('CharacterActor と VehicleActor の全サブクラスが WorldActor を継承している', () => {
@@ -156,8 +158,8 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
     v1.onFire = true;
     v1.driverId = 'p1';
     v1.exploded = true;
-    (v1 as TransitVehicle).passengersCount = 3;
-    (v1 as TransitVehicle).taxiFareTimer = 12;
+    seatPassengers(v1, 3);
+    v1.npcDriver = createOccupant(v1, 1, 'driver');
 
     pool.release(v1);
 
@@ -173,7 +175,7 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
     expect(v2.exploded).toBe(false);
     expect(v2.hp).toBe(v2.spec.maxHp);
     expect((v2 as TransitVehicle).passengersCount).toBe(0);
-    expect((v2 as TransitVehicle).taxiFareTimer).toBe(0);
+    expect(v2.npcDriver).toBeNull();
   });
 
   it.each([

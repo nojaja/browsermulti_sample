@@ -6,6 +6,7 @@
   },
   "spec": {
     "name": "タクシー",
+    "seats": 5,
     "maxSpeed": 34,
     "accel": 26,
     "turnRate": 2.8,

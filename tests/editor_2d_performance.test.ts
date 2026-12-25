@@ -1,21 +1,28 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as domain from '../src/domain/index';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as Domain from '../src/domain/index';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { coalesceToFrame } from '../src/editor/frameQueue';
-import { LinterPanel } from '../src/editor/LinterPanel';
-import { tileBlockMaskOf } from '../src/editor/tileBlockMask';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';
 import { PERF_TEST_MAP, readTestMapProject } from './helpers/testMaps';
 
 vi.mock('../src/domain/index', async (importOriginal) => {
-  const original = await importOriginal<typeof domain>();
+  const original = await importOriginal<typeof Domain>();
   return {
     ...original,
     isWorldPointBlockedByGraph: vi.fn(original.isWorldPointBlockedByGraph),
     collectRoadWarnings: vi.fn(original.collectRoadWarnings),
   };
+});
+
+// 同じワーカーで先に走ったテストが読み込んだモジュールが残っていると、差し替えが効かない
+vi.resetModules();
+const domain = await import('../src/domain/index');
+const { coalesceToFrame } = await import('../src/editor/frameQueue');
+const { LinterPanel } = await import('../src/editor/LinterPanel');
+const { tileBlockMaskOf } = await import('../src/editor/tileBlockMask');
+afterAll(() => {
+  vi.resetModules();
 });
 
 /**
