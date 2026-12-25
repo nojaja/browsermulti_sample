@@ -159,6 +159,7 @@ npm スクリプト:
 | スクリプト | 処理 |
 | :--- | :--- |
 | `assets:generate` | スプライト（`assets_src/<category>/<id>/`）・人物パーツ差分・効果音・地形テクスチャ・VFX・アトラスメタ・台帳を生成（旧名 `assets:build`）。 |
+| `assets:check` | `public/assets/` が現在のソースから `assets:generate` で作られたものかを確かめ、違えば変わった入力を表示して失敗する（`npm run qa` の最初に実行）。`public/assets/` は Git 管理外で、ブランチを切り替えても前の生成物が残るため。比較用のハッシュは `assets:generate` が `.cache/assets-fingerprint.json` に記録する。 |
 | `assets:bgm` | `assets_src/bgm/*.mp3` を基準曲のラウドネスへ揃えて `.ogg` 化（旧名 `build:bgm`）。 |
 | `assets:models` | Kenney ZIP の GLB をキット別サブディレクトリ `models/<kit>/` とテクスチャ `models/<kit>/Textures/` へ出力し `asset-manifest.json` を生成。参照されない古いモデルは削除する（旧名 `build:assets`）。 |
 | `assets:data` | ゲームパラメータを `src/game-app/game/data/*.json` へ集約（`dev` / `build` / `type-check` の前とテスト開始時に自動実行）。ゲームはビルド時に import する。 |

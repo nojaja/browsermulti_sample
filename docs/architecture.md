@@ -59,7 +59,9 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 ├── generate_assets.mjs         # 4面図PNG→スライスシート・建物アトラス・UIアイコン生成 (assets:generate)
 ├── build_game_data.mjs         # assets_src からゲームパラメータ JSON 集約 (assets:data)
 ├── cli_runner.mjs              # build:assets / convert:v2 / import:map / lint:map / build:map 実行
+├── check_assets.mjs            # public/assets が現在のソースから生成されたかの確認 (assets:check)
 ├── build_v3_maps.mjs           # 本番ビルド用 v3 マップ生成
+├── build_v4_maps.mjs           # 配信用 v4 マップ (public/maps/v4) 生成。dev / build / qa / テスト開始時に実行
 └── qa_runner.mjs               # 一括品質ゲート (npm run qa)
 ```
 

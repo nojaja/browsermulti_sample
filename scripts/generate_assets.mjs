@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildWalkLegLayers, buildWeaponArmLayers } from './blueprints/characters.mjs';
 import { buildSlicesFromSheet, buildVehicleLights, readSpriteSources, resolveSpriteConfig } from './lib/sprite_source.mjs';
+import { clearAssetFingerprint, writeAssetFingerprint } from './lib/asset_fingerprint.mjs';
 import { paletteToHexMap } from './lib/sprite_palette.mjs';
 import { bakeUiIconFromSlices, createDamagedVariant, readPng, writePng } from './lib/sprite_stack_pipeline.mjs';
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
@@ -163,6 +164,8 @@ function processVehicleSubAssets(source) {
 }
 
 async function main() {
+  clearAssetFingerprint(ROOT);
+
   // 0. 廃止済みの車両破損差分 (<id>_damaged_slices.png) が残っていれば削除する
   const vehiclesOutDir = path.join(OUT_ASSETS_DIR, 'vehicles');
   if (fs.existsSync(vehiclesOutDir)) {
@@ -290,6 +293,7 @@ async function main() {
     'utf-8'
   );
 
+  writeAssetFingerprint(ROOT);
   console.log(`Generated ${manifestRows.length} assets, 4-view sheets, atlas metadata, and assets_manifest.csv.`);
 }
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildV3MapCatalog } from '../../scripts/build_v3_maps.mjs';
+import { buildV4MapCatalog } from '../../scripts/build_v4_maps.mjs';
 import { aggregateGameData, writeGameData } from '../../scripts/lib/game_data.mjs';
 
 /**
@@ -20,14 +21,13 @@ function getLatestMtimeMs(dir: string): number {
 }
 
 /**
- * テスト開始前のゲームパラメータ集約と v3 マップ配置
- * src/game/data/*.json および public/maps/v3/*.json は git 管理外のため、
+ * テスト開始前のゲームパラメータ集約と v3・v4 マップ配置
+ * src/game/data/*.json および public/maps/v3/・public/maps/v4/ は git 管理外のため、
  * npm run build 前や vitest 直接実行時でも最新状態でテストできるようにする。
  */
 export default function setup(): void {
   const root = process.cwd();
   const dataOutDir = path.join(root, 'src', 'game', 'data');
-  const mapOutIndex = path.join(root, 'public', 'maps', 'v3', 'index.json');
   const assetsSrcDir = path.join(root, 'assets_src');
   const mapsSrcDir = path.join(root, 'assets', 'map', 'v3');
 
@@ -38,8 +38,14 @@ export default function setup(): void {
     writeGameData(aggregateGameData(assetsSrcDir), dataOutDir);
   }
 
-  const mapsUpToDate = fs.existsSync(mapOutIndex) && fs.statSync(mapOutIndex).mtimeMs >= getLatestMtimeMs(mapsSrcDir);
-  if (!mapsUpToDate) {
-    buildV3MapCatalog();
+  const mapsSrcMtimeMs = getLatestMtimeMs(mapsSrcDir);
+  const mapBuilds = [
+    ['v3', buildV3MapCatalog],
+    ['v4', buildV4MapCatalog],
+  ] as const;
+  for (const [version, build] of mapBuilds) {
+    const outIndex = path.join(root, 'public', 'maps', version, 'index.json');
+    const upToDate = fs.existsSync(outIndex) && fs.statSync(outIndex).mtimeMs >= mapsSrcMtimeMs;
+    if (!upToDate) build();
   }
 }
