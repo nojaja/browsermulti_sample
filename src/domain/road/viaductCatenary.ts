@@ -5,6 +5,7 @@
  * 三角形頂点配列として出力する。DOM / Three.js / Node.js API に依存しない。
  */
 
+import { isInsideDeck } from './barrierOpenings';
 import { pushAxisBox, type ViaductDeckOutline } from './viaductStructure';
 
 /** 門型架線柱の設置間隔 [m] */
@@ -138,6 +139,8 @@ function emitDeckCatenary(deck: ViaductDeckOutline, out: number[]): void {
     const portals = Math.floor(distSincePortal / CATENARY_PORTAL_INTERVAL);
     for (const k of Array.from({ length: portals }, (_, i) => i + 1)) {
       const t = 1 - (distSincePortal - k * CATENARY_PORTAL_INTERVAL) / segLen;
+      const [x, y] = mix(from, to, t);
+      if (deck.portalGaps?.some((gap) => isInsideDeck([x, y], gap))) continue;
       pushPortal(out, mix(l0, l1, t), mix(r0, r1, t));
     }
     distSincePortal %= CATENARY_PORTAL_INTERVAL;

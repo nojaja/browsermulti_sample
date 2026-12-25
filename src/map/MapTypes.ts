@@ -1,4 +1,4 @@
-import type { RailPath, RailPoint } from '../domain/rail/trainStations';
+import type { RailPath, StationSite } from '../domain/rail/trainStations';
 import type { RailTrack } from '../domain/rail/trainTracks';
 import type { MapId } from './MapSpecs';
 
@@ -244,7 +244,7 @@ export interface TopologyData {
   /** 運行用の鉄道路線（ワールド座標・高架標高付き） */
   railTracks?: RailTrack[];
   /** 駅の場所（駅ビルの区画の中心。ワールド座標）。駅の配置に使う */
-  stationSites?: RailPoint[];
+  stationSites?: StationSite[];
 }
 
 export interface BlockOverrideEntry {
@@ -353,6 +353,8 @@ export interface TrainStationZones {
   stop: ZoneRect;
   platform: ZoneRect;
   exit: ZoneRect;
+  /** 停まる列車が走る向き [rad]（省略時は、区画を通るすべての列車が停まる） */
+  heading?: number;
 }
 
 export interface BuildingCollisionBox {

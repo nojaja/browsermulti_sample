@@ -29,6 +29,7 @@ export function bindExclusiveButtons(attr: string, onSelect: (value: string) => 
  *
  * 実装理由:
  * グラフ層（線種 × 描画方式）とタイル層（区画役割 × 描画方式）で同じ操作体系を共有するため
+ * 項目の `data-only-for` は、その配置対象のときだけ表示する。`data-place-as` は、通知する配置対象を置き換える
  * @param placeAttr 配置ボタンの data 属性名（値が配置対象）
  * @param menu サブメニュー要素
  * @param itemAttr サブメニュー項目の data 属性名（値が描画方式）
@@ -52,6 +53,9 @@ export function bindPlaceMenu(
       const place = btn.getAttribute(placeAttr) ?? '';
       const open = !(menu.classList.contains('open') && current === place);
       current = place;
+      for (const item of menu.querySelectorAll<HTMLElement>('[data-only-for]')) {
+        item.style.display = item.dataset.onlyFor === place ? '' : 'none';
+      }
       btn.parentElement?.appendChild(menu);
       menu.classList.toggle('open', open);
     });
@@ -60,7 +64,7 @@ export function bindPlaceMenu(
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       close();
-      onChoose(current, btn.getAttribute(itemAttr) ?? '');
+      onChoose(btn.dataset.placeAs ?? current, btn.getAttribute(itemAttr) ?? '');
     });
   });
   document.addEventListener('click', close);

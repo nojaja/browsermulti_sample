@@ -3,6 +3,7 @@
  */
 
 import type { MapEdge, MapNode } from '../schema/mapSchema';
+import { isRailEdge } from './railEdge';
 
 /**
  * 鉄道エッジ同士の最小許容内角 [deg]。
@@ -68,7 +69,7 @@ function warningsAtNode(
   nodeById: ReadonlyMap<string, MapNode>,
 ): RailAngleWarning[] {
   const dirs = edges
-    .filter((e) => e.kind === 'rail' && (e.from === node.id || e.to === node.id))
+    .filter((e) => isRailEdge(e) && (e.from === node.id || e.to === node.id))
     .map((edge) => ({ edge, dir: outgoingRailDir(node, edge, nodeById) }))
     .filter((item): item is { edge: MapEdge; dir: Dir2D } => item.dir !== null);
 
@@ -109,7 +110,7 @@ export function collectRailSharpAngleWarnings(
 function collectAffectedRailNodeIds(edges: readonly MapEdge[], nodeId: string): Set<string> {
   const ids = new Set<string>([nodeId]);
   for (const e of edges) {
-    if (e.kind !== 'rail') continue;
+    if (!isRailEdge(e)) continue;
     if (e.from === nodeId) ids.add(e.to);
     if (e.to === nodeId) ids.add(e.from);
   }

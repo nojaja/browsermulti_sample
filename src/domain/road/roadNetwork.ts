@@ -1,6 +1,10 @@
+import { isRailEdge } from '../rail/railEdge';
+import { edgeStationSpans, platformArea } from '../rail/railStations';
 import type { MapEdge, MapNode, TerrainCell } from '../schema/mapSchema';
 import { type TerrainSurface, buildTerrainSurface } from '../terrain/terrainSurface';
+import { getRiverLevels } from '../water/riverSurface';
 import type { Vec2 } from './centerline';
+import { groupEdgesByNode } from './edgeIncidence';
 import { buildEdgeCenterlineEntry } from './network/CenterlineProfile';
 import { STEEP_CLIFF_RAMP_GRADE, isCustomLevelJunction, isElevatedJunction } from './network/EdgeElevation';
 import { emitJunctionCornerGapWalls } from './network/GapWalls';
@@ -19,10 +23,18 @@ import {
   createSinks,
 } from './network/NetworkTypes';
 import { emitRailNodeJoint, railBranchDecks } from './network/RailRibbons';
+import { emitRiverBridgesAndBanks } from './network/RiverBridges';
 import { buildEdgeRibbons, pushEdgeWarnings } from './network/RoadRibbons';
+import { emitStationSupports } from './network/StationSupports';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from './profiles';
 import { collectGroundCorridors } from './roadCorridor';
-import { type LayoutEdge, type LayoutNode, resolveRoadLayout } from './roadLayout';
+import {
+  getCachedRoadLayout,
+  type LayoutEdge,
+  type LayoutNode,
+  type RoadLayout,
+  resolveRoadLayout,
+} from './roadLayout';
 import type { EdgeEndContext } from './roadMarkings';
 import { computeViaductCrossingRaises } from './viaductHeight';
 import type { GroundRoadRef, ViaductPillarBox } from './viaductStructure';
@@ -53,7 +65,7 @@ function buildNodeOutputs(
   sinks: Sinks,
 ): { core: ProceduralRoadMeshData['intersectionCores'][number] | null; decals: Decal[] } {
   const armEdges = ln.arms.map((arm) => edgeMap.get(arm.edgeId)).filter((e): e is MapEdge => !!e);
-  if (armEdges.length > 0 && armEdges.every((e) => e.kind === 'rail')) {
+  if (armEdges.length > 0 && armEdges.every((e) => isRailEdge(e))) {
     emitRailNodeJoint(ln, node, armEdges, edgeMap, layoutEdges, terrain, sinks);
     return { core: null, decals: [] };
   }
@@ -105,19 +117,6 @@ function ownSurface(
 }
 
 /**
- * ノードIDごとの接続エッジ辞書を構築する
- * @param edges 全エッジ
- * @returns ノードID → 接続エッジ配列
- */
-function groupEdgesByNode(edges: MapEdge[]): Map<string, MapEdge[]> {
-  const map = new Map<string, MapEdge[]>();
-  for (const e of edges) {
-    for (const id of [e.from, e.to]) map.set(id, [...(map.get(id) ?? []), e]);
-  }
-  return map;
-}
-
-/**
  * 橋脚判定用の地上道路参照配列を収集する
  * @param layout 道路レイアウト
  * @param edgeMap エッジ辞書
@@ -164,10 +163,9 @@ export function buildRoadNetworkGeometry(
   const terrain: TerrainRef = {
     surface: surface ?? ownSurface(nodes, edges, layout, terrainCells, chunksX),
   };
-  const warnings: ProceduralRoadMeshData['warnings'] = [
-    ...layout.warnings,
-    ...cliffRampWarnings(terrain.surface, nodes, edges),
-  ];
+  const river = getRiverLevels(nodes, edges, terrain.surface);
+  terrain.riverBedAt = river?.bedAt;
+  const warnings = roadWarnings(nodes, edges, layout, terrain.surface);
   const sinks = createSinks();
   const edgesByNode = groupEdgesByNode(edges);
   const groundRoads = collectGroundRoadRefs(layout, edgeMap);
@@ -182,7 +180,6 @@ export function buildRoadNetworkGeometry(
     const a = edge && nodeMap.get(edge.from);
     const b = edge && nodeMap.get(edge.to);
     if (!edge || !a || !b) continue;
-    pushEdgeWarnings(edge, a, b, warnings);
     const setback: [number, number] = [
       dashSetbackAt(layout.nodes.get(edge.from), a, edgesByNode),
       dashSetbackAt(layout.nodes.get(edge.to), b, edgesByNode),
@@ -197,6 +194,7 @@ export function buildRoadNetworkGeometry(
       crossingRaises.get(edgeId),
     );
     const { pts, cum, centerZs, surfaceAt } = entry;
+    const stations = edgeStationSpans(edge, le.centerline);
     edgeCenterlines.set(edgeId, { pts, centerZs, surfaceAt });
     buildEdgeRibbons(
       edge,
@@ -213,7 +211,9 @@ export function buildRoadNetworkGeometry(
       junctionLevelZ,
       crossingRaises.get(edgeId),
       [edge.from, edge.to].flatMap((id) => railBranchDecks(edgesByNode.get(id) ?? [], layout.edges, edgeId)),
+      stations.map(platformArea),
     );
+    emitStationSupports(stations, a.z, terrain, groundRoads, { layout, edgeMap }, sinks);
     const ends: [EdgeEndContext, EdgeEndContext] = [
       edgeEndContext(layout.nodes.get(edge.from), a, setback[0], edgeMap),
       edgeEndContext(layout.nodes.get(edge.to), b, setback[1], edgeMap),
@@ -229,6 +229,7 @@ export function buildRoadNetworkGeometry(
     decals.push(...out.decals);
   }
 
+  const riverBankWalls = emitRiverBridgesAndBanks(edges, layout, edgeCenterlines, river, terrain.surface, sinks);
   const pillarCapVerts = buildPillarCapVertices(sinks.viaductPillars);
 
   return {
@@ -256,6 +257,7 @@ export function buildRoadNetworkGeometry(
       arms: ln.arms.map((arm) => ({ edgeId: arm.edgeId, trim: arm.trim, angle: arm.angle, bent: arm.bent })),
     })),
     retainingWalls: sinks.retainingWalls,
+    riverBankWalls,
     warnings,
   };
 }
@@ -309,4 +311,51 @@ function cliffRampWarnings(
     if (r.grade > STEEP_CLIFF_RAMP_GRADE) out.push({ code: 'STEEP_CLIFF_RAMP', x: r.x, y: r.y });
   }
   return out;
+}
+
+/**
+ * 道路レイアウト・崖のスロープ化・線の形状の警告をまとめる
+ * @param nodes ノード
+ * @param edges エッジ
+ * @param layout 道路レイアウト
+ * @param surface 地形表面（平坦なら undefined）
+ * @returns 警告一覧
+ */
+function roadWarnings(
+  nodes: MapNode[],
+  edges: MapEdge[],
+  layout: RoadLayout,
+  surface: TerrainSurface | undefined,
+): ProceduralRoadMeshData['warnings'] {
+  const warnings = [...layout.warnings, ...cliffRampWarnings(surface, nodes, edges)];
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const edgeMap = new Map(edges.map((e) => [e.id, e]));
+  for (const edgeId of layout.edges.keys()) {
+    const edge = edgeMap.get(edgeId);
+    const a = edge && nodeMap.get(edge.from);
+    const b = edge && nodeMap.get(edge.to);
+    if (edge && a && b) pushEdgeWarnings(edge, a, b, warnings);
+  }
+  return warnings;
+}
+
+/**
+ * 処理名: 道路警告の収集
+ *
+ * 処理概要:
+ * 道路の形を作らずに、buildRoadNetworkGeometry と同じ警告だけを返す
+ *
+ * 実装理由:
+ * 警告だけが要るエディタの静的検証で、路面・橋・護岸などの形を作る時間をかけないため
+ * @param nodes ノード
+ * @param edges エッジ
+ * @param surface 地形表面（平坦なら省略）
+ * @returns 警告一覧
+ */
+export function collectRoadWarnings(
+  nodes: MapNode[],
+  edges: MapEdge[],
+  surface?: TerrainSurface,
+): ProceduralRoadMeshData['warnings'] {
+  return roadWarnings(nodes, edges, getCachedRoadLayout(nodes, edges), surface);
 }

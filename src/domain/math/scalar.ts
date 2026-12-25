@@ -155,3 +155,21 @@ export function closestPointOnSegment(
   const y = ay + (by - ay) * t;
   return { x, y, dist: Math.hypot(px - x, py - y) };
 }
+
+/**
+ * 点と折れ線の最短距離
+ * @param p 点
+ * @param pts 折れ線
+ * @returns 距離（点が 2 つ未満の折れ線なら無限大）
+ */
+export function distanceToPolyline(
+  p: readonly [number, number],
+  pts: ReadonlyArray<readonly [number, number]>,
+): number {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]];
+    best = Math.min(best, closestPointOnSegment(p[0], p[1], a[0], a[1], b[0], b[1]).dist);
+  }
+  return best;
+}

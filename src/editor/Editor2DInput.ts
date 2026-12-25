@@ -120,6 +120,9 @@ class Editor2DInput {
       this.startPan(e);
     } else if (state.subTool === 'select') {
       this.startSelect(e, wx, wy);
+    } else if (state.subTool === 'cut') {
+      if (this.layerCtrl.cutEdgeAt(wx, wy, this.pickMeters())) state.hoverTarget = null;
+      this.hooks.refresh();
     } else {
       this.startDraw(e, wx, wy);
     }
@@ -331,6 +334,11 @@ class Editor2DInput {
   private updateHoverTarget(wx: number, wy: number): boolean {
     const { state, layerCtrl } = this;
     const prev = state.hoverTarget;
+    if (state.subTool === 'cut') {
+      // 切る位置の印をカーソルに合わせて動かすため、線の上では毎回描き直す
+      state.hoverTarget = state.dragMode === 'none' ? layerCtrl.findCutTarget(wx, wy, this.pickMeters()) : null;
+      return state.hoverTarget !== null || prev !== null;
+    }
     const isPlacing = state.subTool === 'draw' && layerCtrl.getActiveLayer() === 'graph' && state.dragMode !== 'pan';
     if (state.dragMode === 'move_selected') {
       // 未接続の末端を他の末端へ接触させると接続先をホバー色で示す

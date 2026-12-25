@@ -1,6 +1,7 @@
 /**
  * 道路 1 本分の車道・歩道・線の帯と、形状の警告
  */
+import { isRailEdge } from '../../rail/railEdge';
 import type { MapEdge, MapNode } from '../../schema/mapSchema';
 import type { DeckArea } from '../barrierOpenings';
 import { type Vec2, polylineLength } from '../centerline';
@@ -10,7 +11,7 @@ import type { LayoutEdge } from '../roadLayout';
 import type { ViaductCrossingRaise } from '../viaductHeight';
 import type { GroundRoadRef } from '../viaductStructure';
 import { buildGroundEdgeZAt, edgeParamAt, projectCenterlineZ } from './CenterlineProfile';
-import { computeRampOffsets, edgeSurfaceZ, groundZ } from './EdgeElevation';
+import { computeRampOffsets, edgeSurfaceZ, footingZ } from './EdgeElevation';
 import { emitEdgeOuterGapWalls } from './GapWalls';
 import { emitLaneAndCenterMarkings } from './LaneMarkings';
 import {
@@ -102,6 +103,7 @@ function emitRoadSidewalksOrStructures(
  * @param junctionLevelZ 地上交差点路面標高マップ
  * @param crossingRaises 異種高架交差による嵩上げ交点一覧
  * @param openings 壁高欄を置かない床版（線路の分岐でつながる相手）
+ * @param stations 駅のホームの範囲
  */
 export function buildEdgeRibbons(
   edge: MapEdge,
@@ -118,6 +120,7 @@ export function buildEdgeRibbons(
   junctionLevelZ: Map<string, GroundNodeLevel>,
   crossingRaises: ReadonlyArray<ViaductCrossingRaise> | undefined,
   openings: readonly DeckArea[],
+  stations: readonly DeckArea[] = [],
 ): void {
   const len = cum[cum.length - 1];
   if (len < 0.05) return;
@@ -143,8 +146,8 @@ export function buildEdgeRibbons(
    */
   const nearestZ = (p: Vec2): number => projectCenterlineZ(pts, centerZs, p);
 
-  if (edge.kind === 'rail') {
-    buildRailEdgeRibbons(edge, a.z, pts, cum, centerZs, zAtSurface, terrain, groundRoads, sinks, openings);
+  if (isRailEdge(edge)) {
+    buildRailEdgeRibbons(edge, a.z, pts, cum, centerZs, zAtSurface, terrain, groundRoads, sinks, openings, stations);
     return;
   }
 
@@ -157,7 +160,7 @@ export function buildEdgeRibbons(
     pts,
     centerZs,
     zAt,
-    (p) => groundZ(terrain, p[0], p[1], a.z),
+    (p) => footingZ(terrain, p[0], p[1], a.z),
     terrain,
     groundRoads,
     sinks,

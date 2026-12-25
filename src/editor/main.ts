@@ -46,13 +46,9 @@ import {
 } from './EditorScreenshot';
 import { buildEditorUrlSearch, type EditorUrlState, type EditorViewMode, parseEditorUrlState } from './EditorUrlState';
 import { clampEditorZoom, createEditorViewState } from './EditorViewState';
-import {
-  CONNECTOR_LABELS,
-  type ConnectorType,
-  collectLinterIssues,
-  computeMapCenter,
-  type LinterIssue,
-} from './GraphEditOps';
+import { coalesceToFrame } from './frameQueue';
+import { CONNECTOR_LABELS, type ConnectorType, computeMapCenter, type LinterIssue } from './GraphEditOps';
+import { LinterPanel } from './LinterPanel';
 import { type EditorCommand, MapEditorStore } from './MapEditorStore';
 import { renderMetaInfoPanel } from './MetaInfoPanel';
 import { renderSelectionDetail } from './SelectionDetailPanel';
@@ -175,18 +171,8 @@ async function bootEditor(): Promise<void> {
     render2D();
   };
 
-  /** 未接続ノードと道路生成警告を静的検証パネルへ列挙する（クリックで該当位置へ移動・該当要素を選択） */
-  const renderLinter = () => {
-    const issues = collectLinterIssues(store.getProject());
-    linterList.innerHTML = issues.length === 0 ? '<div style="color:#10b981;">問題なし</div>' : '';
-    for (const issue of issues) {
-      const div = document.createElement('div');
-      div.className = `linter-item ${issue.severity}`;
-      div.textContent = `[${issue.code}] ${issue.msg} (${Math.round(issue.x)}, ${Math.round(issue.y)})`;
-      div.addEventListener('click', () => focusLinterIssue(issue));
-      linterList.appendChild(div);
-    }
-  };
+  // 未接続ノードと道路生成警告の一覧（クリックで該当位置へ移動・該当要素を選択）
+  const linterPanel = new LinterPanel(linterList, focusLinterIssue);
 
   // 3D 簡易プレビュー (マウス移動 + ホイールズーム + 実ゲームプレビューと共通のカメラモード切替)
   const renderer3d = new THREE.WebGLRenderer({ antialias: true, stencil: true });
@@ -325,14 +311,8 @@ async function bootEditor(): Promise<void> {
     render3DCamera();
   };
 
-  let previewFrame: number | null = null;
   /** 連続した操作を次の描画フレームにまとめる */
-  const queue3DCamera = () => {
-    previewFrame ??= requestAnimationFrame(() => {
-      previewFrame = null;
-      update3DCamera();
-    });
-  };
+  const queue3DCamera = coalesceToFrame(update3DCamera);
 
   mountPreviewCameraModeSelect(
     container3d,
@@ -454,8 +434,13 @@ async function bootEditor(): Promise<void> {
     const sel = layerCtrl.getSelectedItem();
     graphNodeOverrideSelect.value =
       sel?.kind === 'node' ? (sel.override ?? '') : (layerCtrl.getDefaultNodeOverride() ?? '');
-    renderLinter();
+    linterPanel.update(store.getProject());
   };
+
+  /** マウス操作で続けて届く 2D の描き直しを、次の描画フレームにまとめる */
+  const queueRender2D = coalesceToFrame(() => {
+    if (state.mode === '2d') render2D();
+  });
 
   /** 現在のモードで描き直し、プレビューへ同期する */
   const refresh = () => {
@@ -577,6 +562,7 @@ async function bootEditor(): Promise<void> {
   });
 
   const btnSelectMove = document.getElementById('tool-select-move')!;
+  const btnCut = document.getElementById('tool-cut')!;
   const btnDraw = document.getElementById('tool-draw')!;
   const placeButtons = document.querySelectorAll<HTMLButtonElement>('[data-place-kind]');
   const tilePlaceButtons = document.querySelectorAll<HTMLButtonElement>('[data-place-role]');
@@ -592,9 +578,12 @@ async function bootEditor(): Promise<void> {
     const isChunkDraw = active === 'chunk' && state.subTool === 'draw';
     const isTileDraw = active === 'tile' && state.subTool === 'draw';
     btnSelectMove.classList.toggle('active', state.subTool === 'select');
+    btnCut.classList.toggle('active', state.subTool === 'cut');
     btnDraw.classList.toggle('active', state.subTool === 'draw');
     placeButtons.forEach((b) => {
-      b.classList.toggle('active', isGraphDraw && b.dataset.placeKind === layerCtrl.getGraphEdgeKind());
+      // 駅は「鉄道配置」の中から選ぶ
+      const kind = layerCtrl.getGraphEdgeKind();
+      b.classList.toggle('active', isGraphDraw && b.dataset.placeKind === (kind === 'station' ? 'railway' : kind));
     });
     chunkBiomeButtonsEl.querySelectorAll<HTMLButtonElement>('[data-place-biome]').forEach((b) => {
       b.classList.toggle('active', isChunkDraw && b.dataset.placeBiome === layerCtrl.getActiveBiomeId());
@@ -602,7 +591,10 @@ async function bootEditor(): Promise<void> {
     tilePlaceButtons.forEach((b) => {
       b.classList.toggle('active', isTileDraw && b.dataset.placeRole === layerCtrl.getTileRole());
     });
-    graphPlaceLabel.textContent = isGraphDraw ? `描画方式: ${CONNECTOR_LABELS[layerCtrl.getGraphConnectorType()]}` : '';
+    const target = layerCtrl.getGraphEdgeKind() === 'station' ? '駅・' : '';
+    graphPlaceLabel.textContent = isGraphDraw
+      ? `${target}描画方式: ${CONNECTOR_LABELS[layerCtrl.getGraphConnectorType()]}`
+      : '';
     chunkPlaceLabel.textContent = isChunkDraw ? `描画方式: ${TILE_BRUSH_LABELS[layerCtrl.getChunkBrushMode()]}` : '';
     tilePlaceLabel.textContent = isTileDraw ? `描画方式: ${TILE_BRUSH_LABELS[layerCtrl.getTileBrushMode()]}` : '';
   };
@@ -617,6 +609,7 @@ async function bootEditor(): Promise<void> {
     updateSubToolButtons();
   };
   btnSelectMove.addEventListener('click', () => setSubTool('select'));
+  btnCut.addEventListener('click', () => setSubTool('cut'));
   btnDraw.addEventListener('click', () => setSubTool('draw'));
 
   // 〇〇配置: クリックで描画方式のサブメニューを開き、選んだ方式で配置モードに入る
@@ -678,7 +671,7 @@ async function bootEditor(): Promise<void> {
 
   // 2D キャンバスのマウス操作
   attachEditor2DInput(canvas2d, state, layerCtrl, {
-    render: render2D,
+    render: queueRender2D,
     refresh,
     syncUrl: syncUrlState,
     showCoords: showWorldCoords,

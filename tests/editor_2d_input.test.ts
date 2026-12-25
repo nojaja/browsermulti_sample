@@ -75,6 +75,11 @@ beforeEach(() => {
       return values.near;
     }),
     getDragConnectTarget: vi.fn(() => values.connect),
+    findCutTarget: vi.fn(() => values.near),
+    cutEdgeAt: logged(
+      'cutEdgeAt',
+      vi.fn(() => values.near !== null),
+    ),
   } as unknown as EditorLayerController;
   detach?.abort();
   detach = new AbortController();
@@ -329,5 +334,23 @@ describe('ボタンを押していないときの移動', () => {
     mouse('mousemove', 30, 40);
     mouse('mouseup', 30, 40);
     expect([state.hoverWx, state.dragMode, log]).toEqual([550, 'pan', []]);
+  });
+});
+
+describe('ハサミ', () => {
+  it('線の上では切る位置の印を動かし、押すとその位置で切る', () => {
+    state.subTool = 'cut';
+    mouse('mousemove', 5, 5);
+    expect([state.hoverTarget, log]).toEqual([null, []]);
+    values.near = { kind: 'edge', id: 'e', x: 10, y: 0 };
+    mouse('mousemove', 10, 1);
+    values.near = { kind: 'edge', id: 'e', x: 20, y: 0 };
+    mouse('mousemove', 20, 1);
+    expect(state.hoverTarget).toMatchObject({ x: 20 });
+    expect(log).toEqual([RENDER, RENDER]);
+    mouse('mousedown', 20, 1);
+    mouse('mouseup', 20, 1);
+    expect(log.slice(2)).toEqual(['cutEdgeAt(20,1,9)', REFRESH]);
+    expect([state.hoverTarget, state.dragMode]).toEqual([null, 'none']);
   });
 });

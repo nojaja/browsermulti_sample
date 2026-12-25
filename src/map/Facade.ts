@@ -1,4 +1,8 @@
 import type { ProceduralBuildingDescriptor, ProceduralBuildingLayer } from '../domain/placement/proceduralStructures';
+import { isBlindWall } from '../domain/placement/structures/blindSides';
+import { FRONT_DIRECTION, frontness } from '../domain/placement/structures/coveredWalls';
+import type { WallPattern } from '../domain/placement/structures/StructureTypes';
+import { PATTERN_FRAGMENT, PATTERN_KIND, PATTERN_PITCH } from './FacadePatterns';
 
 type Corner = [number, number];
 
@@ -80,31 +84,96 @@ export interface FacadeStyle {
 }
 
 /**
+ * 棟ごとの色の種
+ * @param b 建物
+ * @returns 0〜255
+ */
+export function facadeTint(b: ProceduralBuildingDescriptor): number {
+  return (Math.imul(Math.round(b.x * 10), 73) ^ Math.imul(Math.round(b.y * 10), 151)) & 255;
+}
+
+/**
+ * 計算で描く柄の外装
+ * @param pattern 柄
+ * @param tint 棟ごとの色の種
+ * @returns 外装
+ */
+export function patternStyle(pattern: keyof typeof PATTERN_KIND, tint: number): FacadeStyle {
+  return { kind: PATTERN_KIND[pattern], pitch: PATTERN_PITCH[pattern], tint };
+}
+
+/** 全面ガラスの外装番号と柱間 */
+const GLASS_STYLE: Pick<FacadeStyle, 'kind' | 'pitch'> = { kind: 3, pitch: 2 };
+
+/**
+ * 柄を持つ層の、立体の奥にある壁の外装
+ * @param pattern 層の柄
+ * @param tint 棟ごとの色の種
+ * @returns 外装（縦ルーバーの奥はガラス、看板の奥は小窓）
+ */
+function layerPatternStyle(pattern: WallPattern, tint: number): FacadeStyle {
+  if (pattern === 'louver') return { ...GLASS_STYLE, tint };
+  return patternStyle(pattern === 'signs' ? 'tile' : pattern, tint);
+}
+
+/** 窓のない側面にする階（基礎と屋上の縁を除く） */
+const BLIND_ROLES: ReadonlySet<ProceduralBuildingLayer['role']> = new Set(['ground', 'lower', 'mid']);
+
+/**
+ * 壁の向きに応じた外装（隣の棟に面した側面は窓なし、バルコニーと打ち放しの窓は正面と背面だけ。building_variety §5）
+ * @param b 建物
+ * @param layer 対象の階層
+ * @param style 階層の外装
+ * @param normal 壁の外向きの法線
+ * @returns 外装（対象外は従来のアトラス）
+ */
+export function wallStyle(
+  b: ProceduralBuildingDescriptor,
+  layer: ProceduralBuildingLayer,
+  style: FacadeStyle | undefined,
+  normal: Corner,
+): FacadeStyle | undefined {
+  if (BLIND_ROLES.has(layer.role) && isBlindWall(b, ...normal)) {
+    return patternStyle('blind', facadeTint(b));
+  }
+  const isFront = Math.abs(frontness(b.facingRad, ...normal)) > FRONT_DIRECTION;
+  if (layer.wallPattern === 'balcony' && !isFront) return patternStyle('tile', facadeTint(b));
+  if (layer.wallPattern === 'concrete' && isFront) return { ...GLASS_STYLE, tint: facadeTint(b) };
+  return style;
+}
+
+/** 中層階のモジュールごとの外装番号と柱間 */
+const MID_STYLES: ReadonlyMap<string, Pick<FacadeStyle, 'kind' | 'pitch'>> = new Map([
+  ['mid_office', { kind: 1, pitch: 1.65 }],
+  ['mid_office_ribbon', { kind: 2, pitch: 1.8 }],
+  ['mid_commercial_glass', GLASS_STYLE],
+]);
+
+/**
  * 配置や既存の乱数列を変えずに、描画時だけ用途別の壁を選ぶ。
  * @param b 建物
  * @param layer 対象の階層
- * @returns 外装番号（独立窓、連窓、ガラス、駅、店舗、コンコースの順）。対象外は従来のアトラス
+ * @returns 外装番号（独立窓、連窓、ガラス、駅、店舗、コンコース、バルコニー、小窓タイルの順）。対象外は従来のアトラス
  */
 export function facadeStyle(b: ProceduralBuildingDescriptor, layer: ProceduralBuildingLayer): FacadeStyle | undefined {
-  const tint = (Math.imul(Math.round(b.x * 10), 73) ^ Math.imul(Math.round(b.y * 10), 151)) & 255;
+  const tint = facadeTint(b);
   const station = b.kind === 'station_complex';
   if (layer.role === 'ground') {
     if (station) return { kind: 6, pitch: 2.5, tint, stationBase: b.baseZ };
     if (b.kind === 'commercial_building') return { kind: 5, pitch: 2, tint };
   }
   if (layer.role !== 'mid') return undefined;
+  if (layer.wallPattern) return layerPatternStyle(layer.wallPattern, tint);
   if (station) return { kind: 4, pitch: 2.4, tint, stationBase: b.baseZ };
-  if (layer.moduleId === 'mid_commercial_glass') return { kind: 3, pitch: 2, tint };
-  if (layer.moduleId === 'mid_office_ribbon') return { kind: 2, pitch: 1.8, tint };
-  if (layer.moduleId === 'mid_office') return { kind: 1, pitch: 1.65, tint };
-  return undefined;
+  const mid = MID_STYLES.get(layer.moduleId);
+  return mid && { ...mid, tint };
 }
 
 /** 柱間座標で金属枠・タイル外壁・ガラス・ブラインド・テナント表現を分離する。画素幅に応じて細線のちらつきを抑える。 */
 export const FACADE_FRAGMENT = `
 float facadeMask = -1.0;
 vec2 facadePixel = clamp(fwidth(vFacade.xy)*0.48,vec2(0.002),vec2(0.24));
-if(vFacade.z > 0.5){
+${PATTERN_FRAGMENT} else if(vFacade.z > 0.5){
   float style = floor(vFacade.z+0.5);
   float shade = floor(vFacade.w+0.5);
   float tint = mod(shade,256.0) / 255.0;

@@ -7,16 +7,18 @@ import type {
   RetainingWallDescriptor,
   WaterShoreCurveDescriptor,
 } from '../domain/index';
+import { signedArea } from '../domain/math/bounds';
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../domain/placement/projectedShadow';
 import { buildFootprintRing, resolveLayerParts, resolvePartRing } from '../domain/placement/roofRings';
 import { buildRooftopTriangles, type RoofTriangles } from '../domain/placement/rooftopMesh';
 import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
-import { insetPolygonRingUniform } from '../domain/placement/structures/PolygonOps';
+import { insetPolygonRingUniform, outwardEdgeNormal } from '../domain/placement/structures/PolygonOps';
 import { drapeTriangle } from '../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
-import { facadeStyle, type FacadeStyle, shapeFacadeRing } from './Facade';
+import { facadeStyle, type FacadeStyle, facadeTint, patternStyle, shapeFacadeRing, wallStyle } from './Facade';
 import { applyRoadDetail } from './RoadDetailShader';
 import { applyRoofDetails, setRoofDetails } from './RoofDetailShader';
+import { planWallRelief } from './WallPanels';
 import { applyWindowGlow } from './WindowGlowShader';
 
 /** 1 面分の UV 領域 */
@@ -258,7 +260,7 @@ function emitHorizontalRingCap(
  * @param capRgb 上面色
  * @param capUv 上面 UV
  * @param emitCap 上面を描くか
- * @param style 壁専用の外装。既存アトラスを使う面では省略する
+ * @param styleOf 外向きの法線から壁専用の外装を選ぶ関数（既存アトラスを使う面では undefined を返す）
  */
 function emitPrismRing(
   builder: GeometryBufferBuilder,
@@ -270,14 +272,16 @@ function emitPrismRing(
   capRgb: Rgb,
   capUv: FaceUvRect,
   emitCap: boolean,
-  style: FacadeStyle | undefined,
+  styleOf: (normal: Vec2) => FacadeStyle | undefined,
 ): void {
+  const isCcw = signedArea(ring) > 0;
   const faceArr = [faces.front, faces.right, faces.back, faces.left];
   for (let i = 0; i < ring.length; i++) {
     const p0 = ring[i];
     const p1 = ring[(i + 1) % ring.length];
     const uvRect = faceArr[i % 4];
     builder.pushQuad([p0[0], zb, p0[1]], [p1[0], zb, p1[1]], [p1[0], zt, p1[1]], [p0[0], zt, p0[1]], uvRect, rgb);
+    const style = styleOf(outwardEdgeNormal(p0, p1, isCcw));
     if (style) builder.markWall(style, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), zb);
   }
   if (emitCap) {
@@ -298,9 +302,37 @@ function resolveShapeStyle(
   layer: ProceduralBuildingLayer,
   style: FacadeStyle | undefined,
 ): FacadeStyle | undefined {
+  if (layer.wallPattern) return undefined;
   if (style) return style;
-  if (layer.role !== 'crown' || b.kind === 'station_complex') return undefined;
+  if (layer.role !== 'crown' || b.kind === 'station_complex' || b.layers.some((l) => l.wallPattern)) return undefined;
   return facadeStyle(b, { ...layer, role: 'mid', moduleId: 'mid_office' });
+}
+
+/**
+ * 壁の凹凸（バルコニー・縦ルーバー・看板・打ち放しの窓枠）を出力し、奥へ下げた壁の外周を返す（building_variety §5.1）
+ * @param builder ジオメトリビルダー
+ * @param b 建物記述子
+ * @param layer 層記述子
+ * @param ring 層の外周
+ * @returns 奥へ下げた壁の外周（平らな柄では元の外周）
+ */
+function emitWallRelief(
+  builder: GeometryBufferBuilder,
+  b: ProceduralBuildingDescriptor,
+  layer: ProceduralBuildingLayer,
+  ring: Vec2[],
+): Vec2[] {
+  const { wallRing, faces } = planWallRelief(b, layer, ring);
+  const uv: Vec2 = [ROOFTOP_WHITE_RECT.u0, ROOFTOP_WHITE_RECT.v0];
+  for (const { points, kind, shade, seed = 0 } of faces) {
+    const rgb = hexToRgb(b.colorHex, kind === 'plain' ? shade : 1);
+    for (let i = 2; i < points.length; i++) builder.pushTri(points[0], points[i - 1], points[i], uv, uv, uv, rgb);
+    if (kind === 'plain') continue;
+    const [p0, p1] = points;
+    const style = patternStyle(kind, (facadeTint(b) + seed * 53) & 255);
+    builder.markWall(style, Math.hypot(p1[0] - p0[0], p1[2] - p0[2]), p0[1]);
+  }
+  return wallRing;
 }
 
 /**
@@ -309,7 +341,7 @@ function resolveShapeStyle(
  * @param b 建物記述子
  * @param layer 層記述子
  * @param meta アトラスメタデータ
- * @param roofFinishHex 屋上の防水面の色（最上層の上面だけ。指定時はアトラスの白い 1 点を参照する。visual_update_daytime_tokyo_spec §5.0）
+ * @param roofFinishHex 屋上の防水面の色（最上層と、上の層が後退する層の上面だけ。指定時はアトラスの白い 1 点を参照する。visual_update_daytime_tokyo_spec §5.0）
  */
 function emitBuildingLayer(
   builder: GeometryBufferBuilder,
@@ -328,12 +360,19 @@ function emitBuildingLayer(
   const shapeStyle = resolveShapeStyle(b, layer, style);
   const canShape = layer.zBottom > b.baseZ && (b.footprintShape === 'box' || b.footprintShape === 'rounded_barrel');
 
+  /**
+   * 壁の向きごとの外装
+   * @param normal 外向きの法線
+   * @returns 外装
+   */
+  const styleOf = (normal: Vec2): FacadeStyle | undefined => wallStyle(b, layer, style, normal);
   for (const part of resolveLayerParts(b, layer)) {
     const original = resolvePartRing(b, layer, part);
-    const ring = shapeStyle && canShape ? shapeFacadeRing(original, shapeStyle.kind, shapeStyle.tint) : original;
+    const outline = shapeStyle && canShape ? shapeFacadeRing(original, shapeStyle.kind, shapeStyle.tint) : original;
+    const ring = emitWallRelief(builder, b, layer, outline);
     for (let s = 0; s < segs; s++) {
       const zb = layer.zBottom + s * segH;
-      emitPrismRing(builder, ring, zb, zb + segH, faces, rgb, capRgb, capUv, s === segs - 1, style);
+      emitPrismRing(builder, ring, zb, zb + segH, faces, rgb, capRgb, capUv, s === segs - 1, styleOf);
     }
   }
 }
@@ -415,6 +454,17 @@ function emitProjectingSigns(
 }
 
 /**
+ * 上面が屋上として見える層か（最上層と、上の層が後退する層。building_variety §4）
+ * @param layers 建物の層
+ * @param index 層の番号
+ * @returns 屋上なら true
+ */
+function isRoofLayer(layers: readonly ProceduralBuildingLayer[], index: number): boolean {
+  const next = layers.at(index + 1);
+  return index === layers.length - 1 || (next?.setbackMeters ?? 0) > (layers[index].setbackMeters ?? 0);
+}
+
+/**
  * 全プロシージャル建物の 5 層メッシュを 1 つの Mesh に結合して生成する
  * @param buildings 建物記述子配列
  * @param meta アトラスメタデータ（未ロード時は null）
@@ -433,9 +483,8 @@ export function buildProceduralBuildingsMesh(
   const signUv = resolveModuleFaces(meta, 'crown_parapet').front;
   for (const b of buildings) {
     const finish = opts.roofFinish && hasFlatRoof(b) ? roofFinishOf(b).colorHex : null;
-    const top = b.layers[b.layers.length - 1];
-    for (const layer of b.layers) {
-      emitBuildingLayer(builder, b, layer, meta, layer === top ? finish : null);
+    for (const [i, layer] of b.layers.entries()) {
+      emitBuildingLayer(builder, b, layer, meta, isRoofLayer(b.layers, i) ? finish : null);
     }
     emitProjectingSigns(builder, b, signUv);
   }

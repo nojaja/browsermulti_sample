@@ -110,6 +110,12 @@
 
 ---
 
+### 3.4 河川エッジの水面
+
+* グラフの線種「川」で引いた川は Dual-Grid を使わず、線に沿った帯で描く（[river_and_bridge.md](./river_and_bridge.md)）。水面・水底のシェーダは §4 と共通で、岸から中心への深さは帯の横方向の位置で決める。
+
+---
+
 ## 4. 水面 VFX
 
 水面シェーダ（`MeshLambertMaterial` + `onBeforeCompile`。時間帯ライティングと See-Through に追従）で、共有時間 uniform（草の風と同じ `gpuWindUniform`）を使って次を合成する。

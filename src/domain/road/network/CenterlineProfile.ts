@@ -1,7 +1,8 @@
+import { segmentProjectionT, smoothstep } from '../../math/scalar';
 /**
  * 中心線に沿った路面の高さ（地形の山の持ち上げ・交差点へのすり付け・横断方向）
  */
-import { segmentProjectionT, smoothstep } from '../../math/scalar';
+import { isRailEdge } from '../../rail/railEdge';
 import type { MapEdge, MapNode } from '../../schema/mapSchema';
 import { type Vec2, densifyPolyline, lerp, pointAtDistance, polylineLength } from '../centerline';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../profiles';
@@ -145,7 +146,7 @@ interface RoadSpans {
  * @returns 左右の距離
  */
 function edgeSpans(edge: MapEdge): RoadSpans {
-  if (edge.kind === 'rail') {
+  if (isRailEdge(edge)) {
     const half = computeRailBallastHalfWidth(edge.roadProfile);
     return { left: half, right: half };
   }

@@ -1,10 +1,11 @@
 import {
-  buildRoadNetworkGeometry,
   collectRailSharpAngleWarnings,
+  collectRoadWarnings,
   getProjectTerrainSurface,
   RAIL_MIN_INTERIOR_ANGLE_DEG,
   roadWarningSeverity,
 } from '../domain/index';
+import { isRailEdge } from '../domain/rail/railEdge';
 import {
   CHUNK_METERS,
   type EdgeElevationMode,
@@ -154,11 +155,8 @@ export function collectLinterIssues(p: MapProject): LinterIssue[] {
       y: n.y,
       target: { kind: 'node', id: n.id },
     }));
-  const road =
-    p.terrainCells.length > 0
-      ? buildRoadNetworkGeometry(p.nodes, p.edges, p.terrainCells, p.spec.chunksX, getProjectTerrainSurface(p))
-      : buildRoadNetworkGeometry(p.nodes, p.edges);
-  for (const w of road.warnings) {
+  const surface = p.terrainCells.length > 0 ? getProjectTerrainSurface(p) : undefined;
+  for (const w of collectRoadWarnings(p.nodes, p.edges, surface)) {
     issues.push({
       severity: roadWarningSeverity(w.code),
       code: w.code,
@@ -178,7 +176,7 @@ export function collectLinterIssues(p: MapProject): LinterIssue[] {
       target: { kind: 'node', id: rw.nodeId },
     });
   }
-  const railNodeIds = new Set(p.edges.filter((e) => e.kind === 'rail').flatMap((e) => [e.from, e.to]));
+  const railNodeIds = new Set(p.edges.filter((e) => isRailEdge(e)).flatMap((e) => [e.from, e.to]));
   for (const n of p.nodes) {
     if (railNodeIds.has(n.id) && n.override !== undefined && n.override !== 'none') {
       issues.push({

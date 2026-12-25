@@ -5,9 +5,9 @@ import { getProjectParkingLots, getProjectStreetFront } from '../../domain/place
 import { type RailTrack, resolveRailSpawn } from '../../domain/rail/trainTracks';
 import { getConstructionSites, type LaneClosure } from '../../domain/road/constructionSites';
 import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
-import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import { getProjectRoadSurfaces, getProjectWalkSurface, type RoadSurfaceQuery } from '../../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../../domain/schema/mapSchema';
+import { getProjectGroundSurface } from '../../domain/water/riverSurface';
 import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../../map/MapData';
 import { compileV3ProjectToCityMap, getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
@@ -256,7 +256,7 @@ export class WorldState implements IWorldState {
     const terrainProject = v3Project && v3Project.terrainCells.length > 0 ? v3Project : null;
     this.roadSurfaces = terrainProject ? getProjectRoadSurfaces(terrainProject) : null;
     this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values(), {
-      terrain: terrainProject ? getProjectTerrainSurface(terrainProject) : null,
+      terrain: terrainProject ? getProjectGroundSurface(terrainProject) : null,
       walkSurface: terrainProject ? getProjectWalkSurface(terrainProject) : null,
       /**
        * ワールドのシード付き乱数

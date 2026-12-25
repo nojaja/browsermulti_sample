@@ -10,6 +10,7 @@ import {
 import { segmentProjectionT } from '../math/scalar';
 import { buildSurfaceKindGrid } from '../placement/proceduralStructures';
 import { type MapProject, PLACEMENT_BLOCK_METERS, type RetainingWallDescriptor } from '../schema/mapSchema';
+import { getRiverNetwork } from '../water/riverNetwork';
 import { getProjectTerrainSurface } from './roadCorridor';
 import { buildRoadNetworkGeometry } from './roadNetwork';
 import { TriangleGridBuilder, triangleGridContains, triangleGridHeightAt } from './triangleGrid';
@@ -578,8 +579,9 @@ function projectSurfaces(project: WalkProject): CacheEntry {
   const pads = hasFullSpec
     ? buildSurfaceKindGrid(project as MapProject).map((row) => row.map((k) => isPadRole(k)))
     : null;
+  const river = getRiverNetwork(project.nodes, project.edges);
   /**
-   * 広場・公園タイル上の接地面高さを返す
+   * 広場・公園タイル上の接地面高さを返す（川の中には無い）
    * @param x X 座標
    * @param y Y 座標
    * @returns 広場/公園タイルの場合は地形+0.12m、それ以外は null
@@ -587,6 +589,7 @@ function projectSurfaces(project: WalkProject): CacheEntry {
   const padHeightAt = (x: number, y: number): number | null => {
     const bx = Math.floor(x / PLACEMENT_BLOCK_METERS);
     const by = Math.floor(y / PLACEMENT_BLOCK_METERS);
+    if (river?.contains(x, y)) return null;
     const isPad = pads ? pads[by]?.[bx] : isPadRole(project.tileRoles?.[`${bx},${by}`]);
     return isPad ? terrain.meshHeightAt(x, y) + PAD_SURFACE_ELEVATION : null;
   };
@@ -596,7 +599,7 @@ function projectSurfaces(project: WalkProject): CacheEntry {
     road.viaductBarriers,
     road.viaductPillars,
     padHeightAt,
-    road.retainingWalls,
+    [...road.retainingWalls, ...(road.riverBankWalls ?? [])],
   );
   const roadOnly = buildWalkSurfaceIndex([road.layer1RoadVertices], terrain);
   const sidewalk = buildWalkSurfaceIndex([road.layer1SidewalkVertices], terrain);

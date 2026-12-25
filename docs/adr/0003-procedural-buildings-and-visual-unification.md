@@ -22,3 +22,4 @@
 
 * エディタの `buildingStyle` 切替 UI および自動生成シルエット（`drawAutoBuildingSilhouettes` / `buildAutoBuildingBoxes`）は廃止済み。
 * 建物アセットを追加・改修する際は `assets_src/buildings/` の 4面図 PNG パイプラインを使用する。
+* **追記（2026-12-25）**: 壁の柄は、4面図 PNG を増やさずにシェーダーで描いてもよい。頂点属性 `facade` の外装番号で選ぶ（[building_variety.md](../specs/building_variety.md) §5）。店名などの文字・細かい絵は引き続き 4面図 PNG を使う。

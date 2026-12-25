@@ -10,20 +10,19 @@ import {
   PLACEMENT_BLOCK_METERS,
 } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
-import { buildingRect, computePolygonCenterAndSize, roundAcutePolygonCorners } from './PolygonOps';
+import type { BuildingDesign, PlanRect } from './buildings/BuildingDesign';
+import { LOT_GAP } from './buildings/downtownDesigns';
+import {
+  buildingRect,
+  clipPolygonHalfPlane,
+  computePolygonCenterAndSize,
+  roundAcutePolygonCorners,
+} from './PolygonOps';
 import { buildProjectingSigns } from './ProjectingSigns';
 import { clipPolygonByRoadClearances, computeRoadAlignedPolygon, setbackBuildingFromSidewalk } from './RoadClearance';
-import {
-  BUILDING_PALETTES,
-  ROOF_COLORS,
-  ROOF_HEIGHTS,
-  ROOF_WEIGHTS,
-  buildBuildingLayers,
-  pickWeighted,
-} from './StructureCatalog';
+import { ROOF_COLORS, ROOF_HEIGHTS, hashInt } from './StructureCatalog';
 import type {
   BuildingCollisionPart,
-  BuildingKind,
   ChunkGridContext,
   FootprintShape,
   GrassClumpPlacement,
@@ -134,46 +133,6 @@ export function tryMergeSpan(
   return [1, 1];
 }
 
-const SQUARE2_SHAPES: readonly FootprintShape[] = [
-  'tetromino_l',
-  'tetromino_l',
-  'tetromino_t',
-  'tetromino_t',
-  'tetromino_z',
-  'rounded_barrel',
-  'rounded_barrel',
-  'box',
-  'box',
-  'box',
-];
-
-const RECT_SHAPES: readonly FootprintShape[] = [
-  'rounded_barrel',
-  'rounded_barrel',
-  'box',
-  'box',
-  'box',
-  'box',
-  'box',
-  'box',
-  'box',
-  'box',
-];
-
-/**
- * 建物種別・スパンから平面形状パターンを決定する
- * @param kind 建物種別
- * @param span 占有スパン
- * @param hash ハッシュ値
- * @returns 平面形状パターン
- */
-function resolveFootprintShape(kind: BuildingKind, span: [number, number], hash: number): FootprintShape {
-  if (kind !== 'office_building' && kind !== 'commercial_building') return 'box';
-  const [sw, sh] = span;
-  const pick = (hash >> 6) % 10;
-  return sw >= 2 && sh >= 2 ? SQUARE2_SHAPES[pick] : RECT_SHAPES[pick];
-}
-
 /**
  * R面・バレル型（rounded_barrel）建物の8角形フットプリント頂点列を生成する
  * @param cx 中心 X
@@ -238,64 +197,54 @@ function buildCollisionParts(
   return [{ x: cx, y: cy, w, d }];
 }
 
+/** 建物を建てる敷地 */
+export interface BuildingSite {
+  project: MapProject;
+  nodeMap: Map<string, MapNode>;
+  surface: TerrainSurface | undefined;
+  /** チャンクと、チャンク内の左上のブロック */
+  cx: number;
+  cy: number;
+  bx: number;
+  by: number;
+  /** 占有する配置ブロックの数 [幅, 奥行] */
+  span: [number, number];
+  heightMultiplier: number;
+  /** 正面（道路側）の向き */
+  facingRad: number;
+  hash: number;
+  roadSegments: ReadonlyArray<RoadSegmentRef>;
+  /** 庭の草の出力先 */
+  grassOut: GrassClumpPlacement[] | undefined;
+}
+
 /**
- * 建物種別に応じたフットプリント中心とサイズを算出する
- * @param project マッププロジェクト
- * @param nodeMap ノード辞書
- * @param surface 地形表面
- * @param centerX ブロック中心 X
- * @param centerY ブロック中心 Y
- * @param bx ブロック X
- * @param by ブロック Y
- * @param sw 幅スパン
- * @param sh 奥行スパン
- * @param kind 建物種別
- * @param hash ハッシュ値
- * @param grassOut 草パッチ出力先
- * @returns 座標・幅・奥行
+ * 庭に草を植える
+ * @param site 敷地
+ * @param x 敷地の中心 X
+ * @param y 敷地の中心 Y
  */
-function resolveBuildingDimensions(
-  project: MapProject,
-  nodeMap: Map<string, MapNode>,
-  surface: TerrainSurface | undefined,
-  centerX: number,
-  centerY: number,
-  bx: number,
-  by: number,
-  sw: number,
-  sh: number,
-  kind: BuildingKind,
-  hash: number,
-  grassOut: GrassClumpPlacement[] | undefined,
-): { x: number; y: number; w: number; d: number } {
-  if (kind === 'detached_house') {
-    const bxPos = centerX + (((hash >> 8) % 3) - 1) * 0.6;
-    const byPos = centerY + (((hash >> 10) % 3) - 1) * 0.6;
-    if (grassOut) {
-      pushGrassClumpsInRect(
-        project,
-        nodeMap,
-        grassOut,
-        surface,
-        centerX,
-        centerY,
-        PLACEMENT_BLOCK_METERS * 0.94,
-        PLACEMENT_BLOCK_METERS * 0.94,
-        GARDEN_GRASS_COUNTS[hash % GARDEN_GRASS_COUNTS.length],
-        project.spec.seed + bx * 13 + by * 37,
-      );
-    }
-    return { x: bxPos, y: byPos, w: 5.4 + (hash % 15) * 0.1, d: 5.4 + ((hash >> 4) % 15) * 0.1 };
-  }
-  if (kind === 'apartment_building') {
-    return { x: centerX, y: centerY, w: 8.0, d: 5.8 };
-  }
-  return {
-    x: centerX,
-    y: centerY,
-    w: sw * PLACEMENT_BLOCK_METERS - 2.0,
-    d: sh * PLACEMENT_BLOCK_METERS - 2.0,
-  };
+function plantGarden(site: BuildingSite, x: number, y: number): void {
+  const { project, nodeMap, surface, bx, by, hash, grassOut } = site;
+  if (!grassOut) return;
+  pushGrassClumpsInRect(
+    project,
+    nodeMap,
+    grassOut,
+    surface,
+    x,
+    y,
+    PLACEMENT_BLOCK_METERS * 0.94,
+    PLACEMENT_BLOCK_METERS * 0.94,
+    GARDEN_GRASS_COUNTS[hash % GARDEN_GRASS_COUNTS.length],
+    project.spec.seed + bx * 13 + by * 37,
+  );
+}
+
+/** 道路を避けて確定した平面 */
+interface ClearedFootprint extends PlanRect {
+  footprintShape: FootprintShape;
+  footprintPolygon?: Array<[number, number]>;
 }
 
 /**
@@ -304,7 +253,7 @@ function resolveBuildingDimensions(
  * @param byPos 初期中心 Y
  * @param w 初期幅
  * @param d 初期奥行
- * @param kind 建物種別
+ * @param followsRoadAngle 斜めの道路に合わせて角を落とすか
  * @param initialShape 初期平面形状
  * @param roadSegments 道路線分列
  * @returns 調整後の位置・形状・多角形（歩道と干渉して生成不可なら null）
@@ -314,19 +263,12 @@ function resolveRoadClearedFootprint(
   byPos: number,
   w: number,
   d: number,
-  kind: BuildingKind,
+  followsRoadAngle: boolean,
   initialShape: FootprintShape,
   roadSegments: ReadonlyArray<RoadSegmentRef>,
-): {
-  x: number;
-  y: number;
-  w: number;
-  d: number;
-  footprintShape: FootprintShape;
-  footprintPolygon?: Array<[number, number]>;
-} | null {
+): ClearedFootprint | null {
   const alignedPoly =
-    initialShape === 'box' && kind !== 'detached_house'
+    initialShape === 'box' && followsRoadAngle
       ? computeRoadAlignedPolygon(bxPos, byPos, w, d, roadSegments)
       : undefined;
   const clearanceResult = clipPolygonByRoadClearances(
@@ -355,83 +297,65 @@ function resolveRoadClearedFootprint(
   };
 }
 
-/**
- * スパンに対応する建物記述子を生成する
- * @param project マッププロジェクト
- * @param nodeMap ノード辞書
- * @param surface 地形表面
- * @param cx チャンク X
- * @param cy チャンク Y
- * @param bx ブロック X
- * @param by ブロック Y
- * @param span 占有スパン
- * @param kind 建物種別
- * @param heightMultiplier 高さ倍率
- * @param facingRad 正面向き
- * @param hash ハッシュ値
- * @param roadSegments 道路線分配列
- * @param grassOut 草パッチ出力先
- * @returns 建物記述子（歩道と干渉して生成不可な場合は null）
- */
-export function createBuildingForSpan(
-  project: MapProject,
-  nodeMap: Map<string, MapNode>,
-  surface: TerrainSurface | undefined,
-  cx: number,
-  cy: number,
-  bx: number,
-  by: number,
-  span: [number, number],
-  kind: BuildingKind,
-  heightMultiplier: number,
-  facingRad: number,
-  hash: number,
-  roadSegments: ReadonlyArray<RoadSegmentRef>,
-  grassOut: GrassClumpPlacement[] | undefined,
-): ProceduralBuildingDescriptor | null {
-  const [sw, sh] = span;
-  const centerX = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
-  const centerY = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
-  const rawDim = resolveBuildingDimensions(
-    project,
-    nodeMap,
-    surface,
-    centerX,
-    centerY,
-    bx,
-    by,
-    sw,
-    sh,
-    kind,
-    hash,
-    grassOut,
-  );
-  const setbackDim = setbackBuildingFromSidewalk(rawDim.x, rawDim.y, rawDim.w, rawDim.d, roadSegments);
-  const initialShape = resolveFootprintShape(kind, span, hash);
-  const cleared = resolveRoadClearedFootprint(
-    setbackDim.x,
-    setbackDim.y,
-    setbackDim.w,
-    setbackDim.d,
-    kind,
-    initialShape,
-    roadSegments,
-  );
-  if (!cleared) return null;
-  const { x: bxPos, y: byPos, w, d, footprintShape, footprintPolygon } = cleared;
+/** 分けた敷地の最小の一辺 [m]・最小の面積 [m²] */
+const MIN_LOT_SIDE = 4;
+const MIN_LOT_AREA = 20;
 
-  const { minZ, centerZ } = sampleRectTerrainMinMax(surface, bxPos, byPos, w, d);
-  const roofShape =
-    footprintShape === 'box' && !footprintPolygon ? pickWeighted(ROOF_WEIGHTS[kind], hash >> 3) : 'flat_parapet';
-  const palette = BUILDING_PALETTES[kind];
+/**
+ * 平面を表通りに沿って分ける（狭すぎる敷地ができるなら分けない）
+ * @param plan 平面
+ * @param alongX 東西に並べるか
+ * @param count 棟数
+ * @returns 分けた平面
+ */
+function splitIntoLots(plan: ClearedFootprint, alongX: boolean, count: number): ClearedFootprint[] {
+  if (count <= 1) return [plan];
+  const { x, y, w, d, footprintPolygon } = plan;
+  const ring = footprintPolygon ?? buildingRect(x, y, w, d);
+  const frontage = alongX ? w : d;
+  const width = (frontage - LOT_GAP * (count - 1)) / count;
+  const [nx, ny] = alongX ? [1, 0] : [0, 1];
+  const lots: ClearedFootprint[] = [];
+  for (let i = 0; i < count; i++) {
+    const from = -frontage / 2 + i * (width + LOT_GAP);
+    const half = clipPolygonHalfPlane(ring, x, y, nx, ny, from + width);
+    const poly = clipPolygonHalfPlane(half, x, y, -nx, -ny, -from);
+    if (poly.length < 3 || Math.abs(signedArea(poly)) < MIN_LOT_AREA) return [plan];
+    const box = computePolygonCenterAndSize(poly);
+    if (Math.min(box.w, box.d) < MIN_LOT_SIDE) return [plan];
+    lots.push({ ...box, footprintShape: 'box', ...(footprintPolygon ? { footprintPolygon: poly } : {}) });
+  }
+  return lots;
+}
+
+/**
+ * 確定した平面に建物を立ち上げる
+ * @param site 敷地
+ * @param design 建物の型
+ * @param plan 平面
+ * @param hash 棟のハッシュ値
+ * @returns 建物記述子
+ */
+function raiseBuilding(
+  site: BuildingSite,
+  design: BuildingDesign,
+  plan: ClearedFootprint,
+  hash: number,
+): ProceduralBuildingDescriptor {
+  const { surface, facingRad, roadSegments } = site;
+  const { kind } = design;
+  const { x, y, w, d, footprintShape, footprintPolygon } = plan;
+  const { minZ, centerZ } = sampleRectTerrainMinMax(surface, x, y, w, d);
+  const roofShape = footprintShape === 'box' && !footprintPolygon ? design.roofShape(hash) : 'flat_parapet';
   const roofPalette = ROOF_COLORS[roofShape];
-  const layers = buildBuildingLayers(kind, roofShape, minZ, centerZ, heightMultiplier, hash).filter(
-    (l) => l.height > 0.05,
-  );
-  const collisionParts = buildCollisionParts(bxPos, byPos, w, d, footprintShape);
+  const { heightMultiplier } = site;
+  const layers = design
+    .buildLayers(roofShape, { minZ, baseZ: centerZ, heightMultiplier, hash, shortSide: Math.min(w, d) })
+    .filter((l) => l.height > 0.05);
+  const collisionParts = buildCollisionParts(x, y, w, d, footprintShape);
   const projectingSigns = buildProjectingSigns(
-    bxPos,
-    byPos,
+    x,
+    y,
     w,
     d,
     facingRad,
@@ -446,17 +370,17 @@ export function createBuildingForSpan(
   return {
     kind,
     footprintShape,
-    cx,
-    cy,
-    bx,
-    by,
-    x: bxPos,
-    y: byPos,
+    cx: site.cx,
+    cy: site.cy,
+    bx: site.bx,
+    by: site.by,
+    x,
+    y,
     w,
     d,
     baseZ: centerZ,
     facingRad,
-    colorHex: palette[hash % palette.length],
+    colorHex: design.wallColor(hash),
     roofShape,
     roofHeight: ROOF_HEIGHTS[roofShape],
     roofColorHex: roofPalette[(hash >> 5) % roofPalette.length],
@@ -464,5 +388,42 @@ export function createBuildingForSpan(
     collisionParts,
     ...(footprintPolygon ? { footprintPolygon } : {}),
     ...(projectingSigns ? { projectingSigns } : {}),
+    ...(design.hasBlindSides ? { blindSides: [] } : {}),
   };
+}
+
+/**
+ * 敷地に、指定した型の建物を建てる
+ * @param site 敷地
+ * @param design 建物の型
+ * @returns 建物記述子（歩道と干渉して建てられない場合は空。敷地を分ける型では複数）
+ */
+export function createBuildingsForSpan(site: BuildingSite, design: BuildingDesign): ProceduralBuildingDescriptor[] {
+  const { cx, cy, bx, by, span, facingRad, hash, roadSegments } = site;
+  const [sw, sh] = span;
+  const centerX = cx * CHUNK_METERS + (bx + sw * 0.5) * PLACEMENT_BLOCK_METERS;
+  const centerY = cy * CHUNK_METERS + (by + sh * 0.5) * PLACEMENT_BLOCK_METERS;
+  if (design.hasGarden) plantGarden(site, centerX, centerY);
+  const lot = {
+    x: centerX,
+    y: centerY,
+    w: sw * PLACEMENT_BLOCK_METERS - 2.0,
+    d: sh * PLACEMENT_BLOCK_METERS - 2.0,
+  };
+  const raw = design.plan(lot, hash);
+  const setback = setbackBuildingFromSidewalk(raw.x, raw.y, raw.w, raw.d, roadSegments);
+  const cleared = resolveRoadClearedFootprint(
+    setback.x,
+    setback.y,
+    setback.w,
+    setback.d,
+    design.followsRoadAngle,
+    design.footprintShape(span, hash),
+    roadSegments,
+  );
+  if (!cleared) return [];
+  const alongX = Math.abs(Math.sin(facingRad)) > Math.abs(Math.cos(facingRad));
+  const count = design.lotCount(alongX ? cleared.w : cleared.d, hash);
+  const lots = splitIntoLots(cleared, alongX, count);
+  return lots.map((plan, i) => raiseBuilding(site, design, plan, lots.length > 1 ? hashInt(hash, i, 1, 0) : hash));
 }

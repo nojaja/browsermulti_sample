@@ -3,6 +3,7 @@ import { evenPositions } from '../math/cellGrid';
 import { mulberry32 } from '../math/prng';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingFloors, roofTopRings, roofTopZ } from './roofRings';
+import type { ExposedWall } from './structures/StationPieces';
 
 /**
  * 屋上設備の配置（visual_update_daytime_tokyo_spec §5.0・§5.1）
@@ -147,6 +148,8 @@ export interface RooftopPlan {
   roofColorHex: number;
   wallColorHex: number;
   items: RooftopItem[];
+  /** パラペットを付ける壁（省略時は屋上面のすべての辺） */
+  edges?: ExposedWall[];
 }
 
 /** 配置の追加条件 */
@@ -742,7 +745,7 @@ function buildingSeed(b: ProceduralBuildingDescriptor): number {
  * @returns 配置
  */
 export function planRooftop(b: ProceduralBuildingDescriptor, opts: RooftopPlanOptions = {}): RooftopPlan | null {
-  if (!hasFlatRoof(b)) return null;
+  if (!hasFlatRoof(b) || b.underDeck) return null;
   const rings = roofTopRings(b).filter((r) => r.length >= 3);
   if (rings.length === 0) return null;
   const z = roofTopZ(b);
@@ -787,5 +790,6 @@ export function planRooftop(b: ProceduralBuildingDescriptor, opts: RooftopPlanOp
     roofColorHex: b.roofColorHex,
     wallColorHex: b.colorHex,
     items,
+    ...(b.roofEdges ? { edges: b.roofEdges } : {}),
   };
 }

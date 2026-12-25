@@ -1,4 +1,4 @@
-import { collectStationSites } from '../domain/rail/trainStations';
+import { resolveStationSites } from '../domain/rail/railStations';
 import { CHUNK_METERS, type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
 import { compileCityMap } from './MapCompiler';
 import type { MapId } from './MapSpecs';
@@ -169,7 +169,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
     biomeSpawns: buildBiomeSpawnsFromMeta(project),
     railPaths: buildRailEdgePaths(project),
     railTracks: buildRailEdgeTracks(project),
-    stationSites: collectStationSites(project.tileRoles),
+    stationSites: resolveStationSites(project),
   };
   // 乱数の種はマップファイルの spec を正とする（組み込みのマップ一覧に無い ID でも同じに動く）
   const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId, { seed: project.spec.seed });

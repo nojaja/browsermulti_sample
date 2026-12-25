@@ -172,3 +172,65 @@ describe('エディタの操作', () => {
     expect(ctrl.selectAtWorld(5, 5)).toMatchObject({ kind: 'chunk_cell', cx: 0, cy: 0 });
   });
 });
+
+describe('駅の線の編集', () => {
+  /**
+   * 線路と道路が 1 本ずつあるマップの編集を始める
+   * @returns マップの保管場所と編集処理
+   */
+  function open() {
+    const nodes = [gnode('A', 0, 100), gnode('B', 200, 100), gnode('C', 0, 180), gnode('D', 200, 180)];
+    const edges = [gedge('rail', 'A', 'B', { kind: 'rail', roadProfile: 'R2_4L' }), gedge('road', 'C', 'D')];
+    const store = new MapEditorStore(createTestMapProject({ chunksX: 1, chunksY: 1, nodes, edges }));
+    const ctrl = new EditorLayerController(store);
+    ctrl.setActiveLayer('graph');
+    return { store, ctrl };
+  }
+
+  it('線路を駅に変えて名前と形を付け、線路に戻せる', () => {
+    const { store, ctrl } = open();
+    ctrl.selectAtWorld(100, 100);
+    expect(ctrl.updateSelectedEdge({ kind: 'station' })).toBe(true);
+    expect(ctrl.getSelectedItem()).toMatchObject({ edgeKind: 'station', stationName: '新駅', stationForm: 'elevated' });
+    ctrl.updateSelectedEdge({ stationName: '東' });
+    ctrl.updateSelectedEdge({ stationForm: 'overtrack' });
+    ctrl.updateSelectedEdge({ viaductHeightMeters: 20 });
+    const named = { kind: 'station', stationName: '東', stationForm: 'overtrack', viaductHeightMeters: 20 };
+    expect(store.getProject().edges[0]).toMatchObject(named);
+    ctrl.updateSelectedEdge({ kind: 'rail' });
+    const [rail] = store.getProject().edges;
+    expect([rail.kind, rail.stationName, rail.stationForm]).toEqual(['rail', undefined, undefined]);
+    store.undo();
+    expect(store.getProject().edges[0]).toMatchObject(named);
+  });
+
+  it('道路は駅に変えない', () => {
+    const { store, ctrl } = open();
+    ctrl.selectAtWorld(100, 180);
+    ctrl.updateSelectedEdge({ kind: 'station' });
+    expect(store.getProject().edges[1].kind).toBe('road');
+  });
+
+  it('線路の上に駅を描くと、線を重ねずにその区間を駅にし、1 回で元に戻る', () => {
+    const { store, ctrl } = open();
+    ctrl.setGraphEdgeKind('station');
+    expect(ctrl.dragCreateEdge(60, 102, 140, 98)).toMatchObject({
+      kind: 'station',
+      stationName: '新駅',
+      roadProfile: 'R2_4L',
+    });
+    const rails = store.getProject().edges.filter((e) => e.kind !== 'road');
+    expect(rails.map((e) => e.kind).sort()).toEqual(['rail', 'rail', 'station']);
+    store.undo();
+    expect(store.getProject().edges.map((e) => e.id)).toEqual(['rail', 'road']);
+  });
+
+  it('線路の端から先へ描くと、線路につながる高架の駅を足す', () => {
+    const { store, ctrl } = open();
+    ctrl.setGraphEdgeKind('station');
+    ctrl.dragCreateEdge(200, 100, 200, 20);
+    const added = store.getProject().edges[2];
+    expect(added).toMatchObject({ kind: 'station', from: 'B', elevationMode: 'viaduct', stationName: '新駅' });
+    expect(store.getProject().nodes.find((n) => n.id === added.to)?.override).toBe('none');
+  });
+});

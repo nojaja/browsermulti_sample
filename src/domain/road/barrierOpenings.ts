@@ -25,7 +25,7 @@ const BISECT_STEPS = 10;
  * @param deck 床版
  * @returns 内側なら true
  */
-function isInsideDeck(p: Vec2, deck: DeckArea): boolean {
+export function isInsideDeck(p: Vec2, deck: DeckArea): boolean {
   const last = deck.pts.length - 2;
   for (let i = 0; i <= last; i++) {
     const [a, b] = [deck.pts[i], deck.pts[i + 1]];

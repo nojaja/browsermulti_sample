@@ -3,7 +3,12 @@
  */
 import { buildProceduralEnvironment, buildRoundedBarrelPolygon, getProjectTerrainSurface } from '../../domain/index';
 import { type Bounds, pointsBounds } from '../../domain/math/bounds';
+import { closestPointOnSegment } from '../../domain/math/scalar';
+import { buildingSteps, stepOutline } from '../../domain/placement/structures/buildingSteps';
+import { collectGroundDecks } from '../../domain/road/network/RiverBridges';
+import { getCachedRoadLayout } from '../../domain/road/roadLayout';
 import type { MapProject } from '../../domain/schema/mapSchema';
+import { getRiverNetwork } from '../../domain/water/riverNetwork';
 import { pointInPolygon } from '../MapCompiler';
 import { type BuildingCollisionBox, type CityMapData, ELEVATION_STEP_METERS, TileType } from '../MapTypes';
 
@@ -140,7 +145,7 @@ function resolveBuildingCollisionPolygon(b: {
 }
 
 /**
- * 1 棟分の建物から連続当たり判定ボックス配列を生成する
+ * 1 棟分の建物から連続当たり判定ボックス配列を生成する（上階が後退する建物は段ごと。building_variety §4）
  * @param b 建物記述子
  * @param b.x 建物中心 X
  * @param b.y 建物中心 Y
@@ -161,24 +166,24 @@ export function buildBuildingCollisionBoxes(b: {
   d: number;
   baseZ: number;
   roofHeight: number;
-  layers: ReadonlyArray<{ zBottom: number; height: number }>;
+  layers: ReadonlyArray<{ zBottom: number; height: number; setbackMeters?: number }>;
   footprintShape: string;
   collisionParts: ReadonlyArray<{ x: number; y: number; w: number; d: number }>;
   footprintPolygon?: ReadonlyArray<readonly [number, number]>;
 }): BuildingCollisionBox[] {
-  const topZ = b.layers.reduce((acc, l) => Math.max(acc, l.zBottom + l.height), b.baseZ) + b.roofHeight;
-  const poly = resolveBuildingCollisionPolygon(b);
-  if (poly) {
-    const aabb = pointsBounds(poly);
-    return [{ ...aabb, topZ, polygon: poly }];
-  }
-  return b.collisionParts.map((p) => ({
-    minX: p.x - p.w * 0.5,
-    maxX: p.x + p.w * 0.5,
-    minY: p.y - p.d * 0.5,
-    maxY: p.y + p.d * 0.5,
-    topZ,
-  }));
+  const steps = buildingSteps(b.layers);
+  return steps.flatMap(({ setback, zTop }, i): BuildingCollisionBox[] => {
+    const topZ = Math.max(b.baseZ, zTop) + (i === steps.length - 1 ? b.roofHeight : 0);
+    const { polygon, parts } = stepOutline(b, setback);
+    if (polygon) return [{ ...pointsBounds(polygon), topZ, polygon }];
+    return parts.map((p) => ({
+      minX: p.x - p.w * 0.5,
+      maxX: p.x + p.w * 0.5,
+      minY: p.y - p.d * 0.5,
+      maxY: p.y + p.d * 0.5,
+      topZ,
+    }));
+  });
 }
 
 /**
@@ -206,6 +211,61 @@ export function markBuildingTileAtWorld(
   markBuildingTile(cityMap, idx);
 }
 
+/** 橋の床版の縁から、水タイルにしない余白（タイルの対角線の半分に対する倍率） */
+const HALF_DIAGONAL = Math.SQRT1_2;
+
+/**
+ * 川の帯に四隅とも入るタイルを水域にする（橋の床版に掛かるタイルは変えない。river_and_bridge §7）
+ * @param cityMap コンパイル済みマップ
+ * @param project マッププロジェクト
+ * @param ts 1 タイルのメートル数
+ */
+function markRiverTiles(cityMap: CityMapData, project: MapProject, ts: number): void {
+  const river = getRiverNetwork(project.nodes, project.edges);
+  if (!river) return;
+  const decks = [...collectGroundDecks(project.edges, getCachedRoadLayout(project.nodes, project.edges)).values()];
+  /**
+   * 橋の床版に掛かるタイルか
+   * @param x タイルの中心 X
+   * @param y タイルの中心 Y
+   * @returns 掛かるなら true
+   */
+  const isOnDeck = (x: number, y: number): boolean =>
+    decks.some(({ pts, halfWidth }) =>
+      pts.slice(1).some((b, i) => {
+        const [a, limit] = [pts[i], halfWidth + ts * HALF_DIAGONAL];
+        return closestPointOnSegment(x, y, a[0], a[1], b[0], b[1]).dist < limit;
+      }),
+    );
+  for (const idx of cityMap.tiles.keys()) {
+    const [x, y] = [(idx % cityMap.width) * ts, Math.floor(idx / cityMap.width) * ts];
+    const isInRiver = [0, ts].every((dx) => [0, ts].every((dy) => river.contains(x + dx, y + dy)));
+    if (isInRiver && !isOnDeck(x + ts / 2, y + ts / 2)) setWaterTile(cityMap, idx);
+  }
+}
+
+/**
+ * タイルを水域にし、道路の情報を消す
+ * @param cityMap コンパイル済みマップ
+ * @param idx タイル番号
+ */
+function setWaterTile(cityMap: CityMapData, idx: number): void {
+  clearRoadTile(cityMap, idx);
+  cityMap.tiles[idx] = TileType.WATER;
+}
+
+/**
+ * タイルに付いた車線矢印・停止線・横断歩道・道路マスクを消す
+ * @param cityMap コンパイル済みマップ
+ * @param idx タイル番号
+ */
+function clearRoadTile(cityMap: CityMapData, idx: number): void {
+  cityMap.roadArrows[idx] = 0;
+  cityMap.stopLines[idx] = 0;
+  cityMap.crosswalks[idx] = 0;
+  cityMap.roadMask[idx] = 0;
+}
+
 /**
  * 旧コンパイラの建物タイルを消し、placeChunkBlocks の配置ブロックと 100% 一致する建物タイルを置く
  * @param cityMap コンパイル済みマップ
@@ -222,6 +282,7 @@ export function applyBlockCollisions(cityMap: CityMapData, project: MapProject, 
   for (const w of waterPads) {
     markRectTiles(cityMap, w.x, w.y, w.w, w.d, ts, TileType.WATER);
   }
+  markRiverTiles(cityMap, project, ts);
   cityMap.buildingBoxes = buildings.flatMap((b) => buildBuildingCollisionBoxes(b));
   for (const b of buildings) markBuildingFootprint(cityMap, b, ts);
 }
@@ -334,10 +395,7 @@ function markBuildingTile(cityMap: CityMapData, idx: number): void {
   if (!BUILDING_OVERWRITABLE_TILES.has(cityMap.tiles[idx] as TileType)) return;
   if (cityMap.tiles[idx] === TileType.ROAD) {
     // 偽の道路に付いた車線矢印・停止線・横断歩道・道路マスクも消す（建物タイルに道路の情報を残さない）
-    cityMap.roadArrows[idx] = 0;
-    cityMap.stopLines[idx] = 0;
-    cityMap.crosswalks[idx] = 0;
-    cityMap.roadMask[idx] = 0;
+    clearRoadTile(cityMap, idx);
   }
   cityMap.tiles[idx] = TileType.BUILDING;
   cityMap.heights[idx] = Math.max(2, cityMap.heights[idx]);

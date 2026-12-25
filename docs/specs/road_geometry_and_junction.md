@@ -227,6 +227,7 @@ $$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$
 ### 9.3 門型架線柱・架線（`src/domain/road/viaductCatenary.ts`）
 
 * 門型架線柱・架線ビーム・トロリ線（ちょう架線）は**鉄道の高架床版（`ViaductDeckOutline.rail === true`、`kind === 'rail'` のエッジ）にだけ**張る。道路の高架・取付道路には張らない（`buildViaductCatenaryVertices` が `rail` の無い床版を読み飛ばす）。
+* 駅の線（`station`）には、門型架線柱と壁高欄を置かない（[rail_station.md](./rail_station.md) §3.4）。
 * 受け入れ条件: `tests/shibuya_visual_upgrades.test.ts`。
 
 ### 9.4 線路の分岐の壁高欄（`src/domain/road/barrierOpenings.ts`）
@@ -236,6 +237,10 @@ $$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$
 * 床版の縁に沿う壁（自分の縁の続き）と、床版の端より先の壁は残す。床版の面・裏面・橋脚・レールは変えない。
 * 2 本がつながるだけの接続点、行き止まり、道路の高架は対象外（壁高欄は従来どおり）。
 * 受け入れ条件: `tests/rail_branch_barriers.test.ts`。
+
+### 9.4.1 川を渡る地上道路の橋
+
+* 河川エッジ（`kind === 'river'`）は道路レイアウトの対象外とし、交点ノードも作らない。地上道路・地上線路が川を渡る区間の床版・壁高欄・橋脚は [river_and_bridge.md](./river_and_bridge.md) §6 に従う。
 
 ### 9.5 路線と線路の並び（`src/domain/rail/railLines.ts`）
 

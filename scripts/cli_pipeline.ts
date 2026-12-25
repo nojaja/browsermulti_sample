@@ -1,7 +1,9 @@
+import { isRailEdge } from '../src/domain/rail/railEdge';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
+import { type GeoBounds, geoRectForPlayable, projectGeoPoint, unprojectGeoPoint } from '../src/domain/geo/geoProjection';
 import {
   buildRoadNetworkGeometry,
   findEdgeCrossings,
@@ -12,6 +14,7 @@ import {
 import {
   type AssetManifest,
   type AssetManifestItem,
+  BORDER_CHUNKS,
   type BlueprintSlot,
   CHUNK_METERS,
   DEFAULT_WORLD_CHUNKS_X,
@@ -427,6 +430,8 @@ export interface ImportMapOptions {
   elevationStep?: number;
   /** 次数2の中間ノードを spline (カーブ) / orthogonal (クランク) / line へ縮約するか（デフォルト: true） */
   simplifyCurves?: boolean;
+  /** 投影元の範囲とプレイ可能エリアの大きさ（省略時は環七全域）。外周に境界チャンクを加える */
+  geoArea?: { bounds: GeoBounds; playable: [number, number] };
 }
 
 /**
@@ -741,19 +746,31 @@ export function runImportMap(options: ImportMapOptions): MapProject {
     elevationScale = 1.0,
     elevationStep,
     simplifyCurves = true,
+    geoArea,
   } = options;
   const normalized = normalizeOsmInput(osmInput);
 
-  const chunksX = existingProject?.spec.chunksX ?? DEFAULT_WORLD_CHUNKS_X;
-  const chunksY = existingProject?.spec.chunksY ?? DEFAULT_WORLD_CHUNKS_Y;
+  const defaultX = geoArea ? geoArea.playable[0] + BORDER_CHUNKS * 2 : DEFAULT_WORLD_CHUNKS_X;
+  const defaultY = geoArea ? geoArea.playable[1] + BORDER_CHUNKS * 2 : DEFAULT_WORLD_CHUNKS_Y;
+  const chunksX = existingProject?.spec.chunksX ?? defaultX;
+  const chunksY = existingProject?.spec.chunksY ?? defaultY;
+  const geoRect = geoArea && geoRectForPlayable(geoArea.playable[0], geoArea.playable[1]);
+  const project = (lat: number, lon: number): [number, number] =>
+    geoArea && geoRect
+      ? projectGeoPoint(geoArea.bounds, geoRect, lat, lon)
+      : projectLatLonToWorldMeters(lat, lon, chunksX, chunksY);
+  const unproject = (wx: number, wy: number): [number, number] =>
+    geoArea && geoRect
+      ? unprojectGeoPoint(geoArea.bounds, geoRect, wx, wy)
+      : unprojectWorldMetersToLatLon(wx, wy, chunksX, chunksY);
 
   const rawNodes: MapNode[] = [];
   const nodeCoordMap = new Map<string, [number, number]>();
   for (const n of normalized.nodes) {
-    if (clipToKannana && !isPointInPolygon(n.lat, n.lon, KANNANA_INNER_POLYGON)) {
+    if (!geoArea && clipToKannana && !isPointInPolygon(n.lat, n.lon, KANNANA_INNER_POLYGON)) {
       continue;
     }
-    const [wx, wy] = projectLatLonToWorldMeters(n.lat, n.lon, chunksX, chunksY);
+    const [wx, wy] = project(n.lat, n.lon);
     if (mergeBounds) {
       const inBounds =
         wx >= mergeBounds.minX &&
@@ -897,7 +914,7 @@ export function runImportMap(options: ImportMapOptions): MapProject {
     const wy = (ry + 0.5) * TERRAIN_CELL_METERS;
     let rawZ = 0;
     if (demInput) {
-      const [lat, lon] = unprojectWorldMetersToLatLon(wx, wy, chunksX, chunksY);
+      const [lat, lon] = unproject(wx, wy);
       rawZ = sampleDemElevation(lat, lon, demInput);
     } else if (hasNodeElevation) {
       rawZ = interpolateElevationFromNodes(wx, wy, importedNodes);
@@ -926,7 +943,8 @@ export function runImportMap(options: ImportMapOptions): MapProject {
       chunksX,
       chunksY,
       seed: 1,
-      hasCircularTrain: importedEdges.some((e) => e.kind === 'rail'),
+      hasCircularTrain: importedEdges.some((e) => isRailEdge(e)),
+      ...(geoArea ? { hasBorderPadding: true } : {}),
       biomes: defaultBiomes,
     },
     nodes: importedNodes,

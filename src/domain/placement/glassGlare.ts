@@ -3,6 +3,7 @@ import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingShadowCasters, type ShadowSunLike } from './projectedShadow';
 import { buildingFloors } from './roofRings';
 import { type FacadeWall, ringWalls } from './streetDressing';
+import { hidesGlass } from './structures/coveredWalls';
 
 /**
  * 窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3）
@@ -114,7 +115,7 @@ export function glassGlareOpacity(b: ProceduralBuildingDescriptor): number {
 export function glassGlareWindowBands(b: ProceduralBuildingDescriptor): Array<[number, number]> {
   const bands: Array<[number, number]> = [];
   for (const l of b.layers) {
-    if (l.role !== 'ground' && l.role !== 'lower' && l.role !== 'mid') continue;
+    if (l.setbackMeters || (l.role !== 'ground' && l.role !== 'lower' && l.role !== 'mid')) continue;
     const n = Math.max(1, l.repeatY);
     const fh = l.height / n;
     for (let k = 0; k < n && bands.length < GLARE_MAX_FLOORS; k++) {
@@ -172,7 +173,11 @@ export function planGlassGlare(b: ProceduralBuildingDescriptor): GlassGlareQuad[
   const opacity = glassGlareOpacity(b);
   const out: GlassGlareQuad[] = [];
   for (const caster of buildingShadowCasters(b)) {
-    for (const wall of ringWalls(caster.polygon)) pushWallGlare(wall, bands, opacity, out);
+    // 後退した段の壁は地面から離れているので、照り返しを作らない
+    if (caster.baseHeight !== undefined) continue;
+    for (const wall of ringWalls(caster.polygon)) {
+      if (!hidesGlass(b, wall.nx, wall.ny)) pushWallGlare(wall, bands, opacity, out);
+    }
   }
   return out;
 }

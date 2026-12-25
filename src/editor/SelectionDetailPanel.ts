@@ -1,12 +1,15 @@
+import type { MergeBlock } from '../domain/road/edgeMerge';
 import { normalizeViaductHeight } from '../domain/road/viaductHeight';
 import type {
   BiomeDefinition,
   EdgeElevationMode,
   MapObjectHeightMode,
+  RailStationForm,
   RoadProfileId,
 } from '../domain/schema/mapSchema';
 import type { EditorLayerController, SelectedItemDetail, TileRole } from './EditorLayerController';
 import { CONNECTOR_LABELS, type ConnectorType } from './GraphEditOps';
+import { type EdgeKind, toSchemaEdgeKind } from './layers/LayerTypes';
 import { OBJECT_KIND_META } from './objectKindMeta';
 
 type ChunkSel = Extract<SelectedItemDetail, { kind: 'chunk_cell' | 'chunk_range' }>;
@@ -248,7 +251,29 @@ function nodeDetailHtml(sel: NodeSel): string {
   return (
     `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)<br/>` +
     `<b>交差点バリエーション:</b><br/>` +
-    selectHtml('detail-node-override', NODE_OVERRIDE_OPTIONS, sel.override ?? '')
+    selectHtml('detail-node-override', NODE_OVERRIDE_OPTIONS, sel.override ?? '') +
+    mergeHtml(sel.merge)
+  );
+}
+
+/** 結合できない理由の説明 */
+const MERGE_BLOCK_TEXT: Record<MergeBlock, string> = {
+  kind: '線の種類が違うため結合できません（線路と駅は、どちらかにそろえると結合できます）',
+  loop: '結合すると輪になるため結合できません',
+};
+
+/**
+ * 処理名: 線の結合ボタンの HTML
+ * @param merge つながる線の結合の可否（2 本でなければ undefined）
+ * @returns HTML（2 本でなければ空）
+ */
+function mergeHtml(merge: NodeSel['merge']): string {
+  if (!merge) return '';
+  const differs = merge.differs ? '太さや高さなどの設定は、長い方の線に合わせます' : '';
+  const note = merge.block ? MERGE_BLOCK_TEXT[merge.block] : differs;
+  return (
+    `<br/><button id="detail-node-merge" type="button" style="width:100%;margin-top:4px;"${merge.block ? ' disabled' : ''}>2 本の線を結合</button>` +
+    (note && `<div style="color:#94a3b8;">${note}</div>`)
   );
 }
 
@@ -260,6 +285,9 @@ function bindNodeDetail(binder: DetailBinder): void {
   bindValue(binder, 'detail-node-override', (value) =>
     binder.layerCtrl.updateSelectedNode({ override: (value || undefined) as NodeSel['override'] }),
   );
+  binder.panel.querySelector('#detail-node-merge')?.addEventListener('click', () => {
+    if (binder.layerCtrl.mergeAtSelectedNode()) binder.onEdited();
+  });
 }
 
 /**
@@ -401,12 +429,48 @@ function bindElevationDetail(binder: DetailBinder): void {
   }
 }
 
+/** 線路の種類と、駅の形の選択肢 */
+const RAIL_KIND_OPTIONS: SelectOptions = [
+  ['railway', '線路'],
+  ['station', '駅（線の全長）'],
+];
+const STATION_FORM_OPTIONS: SelectOptions = [
+  ['elevated', '高架駅'],
+  ['overtrack', '線路の上に駅舎'],
+];
+
+/**
+ * 処理名: 線路と駅の切り替えと、駅名・駅の形の HTML
+ * @param sel エッジの選択
+ * @returns HTML（線路・駅でなければ空）
+ */
+function railKindHtml(sel: EdgeSel): string {
+  if (sel.edgeKind !== 'railway' && sel.edgeKind !== 'station') return '';
+  const kindHtml = `<b>線路の種類:</b><br/>${selectHtml('detail-edge-rail-kind', RAIL_KIND_OPTIONS, sel.edgeKind)}<br/>`;
+  if (sel.stationName === undefined || sel.stationForm === undefined) return kindHtml;
+  const name = sel.stationName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return (
+    kindHtml +
+    `<b>駅名:</b> <input id="detail-edge-station-name" type="text" value="${name}" style="${INPUT_STYLE}" /><br/>` +
+    `<b>駅の形:</b><br/>${selectHtml('detail-edge-station-form', STATION_FORM_OPTIONS, sel.stationForm)}<br/>`
+  );
+}
+
 /**
  * 処理名: エッジ詳細 HTML
  * @param sel エッジの選択
  * @returns 接続・描画方式・車線規模・標高モード・指定高さ・歩道の HTML
  */
 function edgeDetailHtml(sel: EdgeSel): string {
+  const headHtml =
+    `<b>種別:</b> グラフ線 (${sel.edgeKind})<br/><b>ID:</b> ${sel.id}<br/><b>接続:</b> ${sel.from} → ${sel.to}<br/>` +
+    railKindHtml(sel) +
+    `<b>線の描画方式:</b><br/>` +
+    selectHtml('detail-edge-geometry', Object.entries(CONNECTOR_LABELS), sel.geometryType) +
+    `<br/>`;
+  if (sel.riverWidthMeters !== undefined) {
+    return `${headHtml}<b>川幅 (m):</b> <input id="detail-edge-river-width" type="number" min="6" max="80" value="${sel.riverWidthMeters}" style="${INPUT_STYLE}" />`;
+  }
   const curViaductHeight = normalizeViaductHeight(sel.viaductHeightMeters);
   const viaductHeightHtml =
     sel.elevationMode === 'viaduct'
@@ -428,10 +492,7 @@ function edgeDetailHtml(sel: EdgeSel): string {
         )}<br/>`
       : '';
   return (
-    `<b>種別:</b> グラフ線 (${sel.edgeKind})<br/><b>ID:</b> ${sel.id}<br/><b>接続:</b> ${sel.from} → ${sel.to}<br/>` +
-    `<b>線の描画方式:</b><br/>` +
-    selectHtml('detail-edge-geometry', Object.entries(CONNECTOR_LABELS), sel.geometryType) +
-    `<br/>` +
+    headHtml +
     `<b>線の太さ (車線規模):</b><br/>` +
     selectHtml('detail-edge-profile', ROAD_PROFILE_OPTIONS, sel.roadProfile) +
     `<br/>` +
@@ -454,6 +515,13 @@ function bindEdgeDetail(binder: DetailBinder): void {
   bindValue(binder, 'detail-edge-geometry', (value) =>
     layerCtrl.updateSelectedEdge({ geometryType: value as ConnectorType }),
   );
+  bindValue(binder, 'detail-edge-rail-kind', (value) =>
+    layerCtrl.updateSelectedEdge({ kind: toSchemaEdgeKind(value as EdgeKind) }),
+  );
+  bindValue(binder, 'detail-edge-station-name', (value) => layerCtrl.updateSelectedEdge({ stationName: value }));
+  bindValue(binder, 'detail-edge-station-form', (value) =>
+    layerCtrl.updateSelectedEdge({ stationForm: value as RailStationForm }),
+  );
   bindValue(binder, 'detail-edge-profile', (value) =>
     layerCtrl.updateSelectedEdge({ roadProfile: value as RoadProfileId }),
   );
@@ -468,5 +536,8 @@ function bindEdgeDetail(binder: DetailBinder): void {
   );
   bindValue(binder, 'detail-edge-custom-height', (value) =>
     layerCtrl.updateSelectedEdge({ customHeightMeters: Number(value) }),
+  );
+  bindValue(binder, 'detail-edge-river-width', (value) =>
+    layerCtrl.updateSelectedEdge({ riverWidthMeters: Number(value) }),
   );
 }

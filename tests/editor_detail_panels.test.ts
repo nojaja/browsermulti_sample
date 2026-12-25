@@ -60,6 +60,7 @@ function showDetail(sel: object | null, deleted = true) {
     updateSelectedTileRole: vi.fn(),
     updateSelectedElevation: vi.fn(),
     updateSelectedEdge: vi.fn(),
+    mergeAtSelectedNode: vi.fn(() => true),
     deleteSelected: vi.fn(() => deleted),
   };
   const onEdited = vi.fn();
@@ -166,6 +167,9 @@ describe('選択中の項目の表示', () => {
     expect(optionsOf('#detail-obj-vehicle')[1]).toBe('taxi');
     showDetail({ ...EDGE, elevationMode: 'custom' });
     expect(field('#detail-edge-custom-height').value).toBe('0');
+    showDetail({ ...EDGE, edgeKind: 'river', riverWidthMeters: 24 });
+    expect(field('#detail-edge-river-width').value).toBe('24');
+    expect(document.querySelector('#detail-edge-profile')).toBeNull();
     showDetail({ ...EDGE, roadProfile: 'R1_1L', elevationMode: 'viaduct' });
     expect(optionsOf('#detail-edge-oneway')).toEqual([['forward', 'backward'], 'forward']);
     expect(optionsOf('#detail-edge-viaduct-height')).toEqual([['10', '20', '30', '40', '50', '60'], '10']);
@@ -233,6 +237,14 @@ describe('選択中の項目の編集', () => {
       '-8',
       'updateSelectedEdge',
       { customHeightMeters: -8 },
+    ],
+    [
+      '川幅',
+      { ...EDGE, edgeKind: 'river', riverWidthMeters: 20 },
+      '#detail-edge-river-width',
+      '30',
+      'updateSelectedEdge',
+      { riverWidthMeters: 30 },
     ],
   ])('%sを変えると、反映して描き直す', (_label, sel, selector, value, method, expected) => {
     const calls = showDetail(sel);
@@ -419,5 +431,48 @@ describe('マップの基本情報の編集', () => {
     field('.meta-biome-del').click();
     expect(last.updateMetaSpec).not.toHaveBeenCalled();
     expect(last.onChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('線の結合ボタンと線路の種類', () => {
+  const MERGE = '#detail-node-merge';
+  const RAIL_KIND = '#detail-edge-rail-kind';
+  const STATION_NAME = '#detail-edge-station-name';
+
+  it('つながる線が 2 本のときだけ結合ボタンを出し、押すと結合する', () => {
+    showDetail(NODE);
+    expect(panel.querySelector(MERGE)).toBeNull();
+    const { mergeAtSelectedNode, onEdited } = showDetail({ ...NODE, merge: { differs: true } });
+    expect(panel.textContent).toContain('長い方の線に合わせます');
+    field(MERGE).click();
+    expect([mergeAtSelectedNode, onEdited].map((f) => f.mock.calls.length)).toEqual([1, 1]);
+  });
+
+  it.each([
+    ['kind', '種類が違う'],
+    ['loop', '輪になる'],
+  ])('結合できない組（%s）では、押せないボタンと理由を出す', (block, reason) => {
+    showDetail({ ...NODE, merge: { block, differs: false } });
+    expect(field(MERGE).disabled).toBe(true);
+    expect(panel.textContent).toContain(reason);
+  });
+
+  it('線路と駅を切り替え、駅だけに駅名と形の欄を出す', () => {
+    const { updateSelectedEdge } = showDetail({ ...EDGE, edgeKind: 'railway' });
+    expect(chosen(RAIL_KIND)).toBe('railway');
+    expect(panel.querySelector(STATION_NAME)).toBeNull();
+    change(RAIL_KIND, 'station');
+    expect(updateSelectedEdge).toHaveBeenLastCalledWith({ kind: 'station' });
+    const station = showDetail({ ...EDGE, edgeKind: 'station', stationName: '"東"<b>', stationForm: 'overtrack' });
+    expect(panel.innerHTML).toContain('グラフ線 (station)');
+    expect([field(STATION_NAME).value, chosen('#detail-edge-station-form')]).toEqual(['"東"<b>', 'overtrack']);
+    change(STATION_NAME, '西');
+    change('#detail-edge-station-form', 'elevated');
+    change(RAIL_KIND, 'railway');
+    expect(station.updateSelectedEdge.mock.calls).toEqual([
+      [{ stationName: '西' }],
+      [{ stationForm: 'elevated' }],
+      [{ kind: 'rail' }],
+    ]);
   });
 });

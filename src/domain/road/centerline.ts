@@ -185,6 +185,20 @@ export function polylineLength(pts: Vec2[]): number {
 }
 
 /**
+ * 線に沿う向きと横の向きにずらした位置
+ * @param at 線の上の位置と単位接線
+ * @param at.point 位置
+ * @param at.tangent 単位接線
+ * @param along 線に沿う向きの距離 [m]
+ * @param side 横（左が正）の距離 [m]
+ * @returns ずらした位置
+ */
+export function shiftAlongTangent(at: { point: Vec2; tangent: Vec2 }, along: number, side: number): Vec2 {
+  const { point, tangent } = at;
+  return [point[0] + tangent[0] * along - tangent[1] * side, point[1] + tangent[1] * along + tangent[0] * side];
+}
+
+/**
  * 始点から弧長 s の位置と単位接線
  * @param pts ポリライン
  * @param s 弧長（範囲外はクランプ）
@@ -222,13 +236,24 @@ export function trimPolyline(pts: Vec2[], startDist: number, endDist: number): V
     t0 *= k;
     t1 *= k;
   }
-  const out: Vec2[] = [pointAtDistance(pts, t0).point];
+  return slicePolyline(pts, t0, len - t1);
+}
+
+/**
+ * 弧長 from から to までを取り出す
+ * @param pts ポリライン
+ * @param from 取り出す範囲の始まり（m）
+ * @param to 取り出す範囲の終わり（m）
+ * @returns 取り出したポリライン
+ */
+export function slicePolyline(pts: Vec2[], from: number, to: number): Vec2[] {
+  const out: Vec2[] = [pointAtDistance(pts, from).point];
   let acc = 0;
   for (let i = 1; i < pts.length - 1; i++) {
     acc += dist(pts[i - 1], pts[i]);
-    if (acc > t0 + 1e-6 && acc < len - t1 - 1e-6) out.push([pts[i][0], pts[i][1]]);
+    if (acc > from + 1e-6 && acc < to - 1e-6) out.push([pts[i][0], pts[i][1]]);
   }
-  out.push(pointAtDistance(pts, len - t1).point);
+  out.push(pointAtDistance(pts, to).point);
   return out;
 }
 

@@ -2,6 +2,7 @@ import { cellSpan } from '../math/cellGrid';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { type MapNode, type MapProject, PLACEMENT_BLOCKS_PER_CHUNK, PLACEMENT_BLOCK_METERS } from '../schema/mapSchema';
 import type { TerrainSurface } from '../terrain/terrainSurface';
+import { collectRiverStrips, getRiverLevels } from '../water/riverSurface';
 import {
   type ParkingRect,
   buildParkingLotDescriptor,
@@ -10,12 +11,15 @@ import {
   shouldReplaceBuildingWithParking,
 } from './parkingLots';
 import { blockCenter, isWorldPointBlockedByGraph, snapAngleTo90Deg } from './placement';
-import { createBuildingForSpan, tryMergeSpan } from './structures/BuildingFootprint';
+import { markBlindSides } from './structures/blindSides';
+import { createBuildingsForSpan, tryMergeSpan } from './structures/BuildingFootprint';
+import { pickBuildingDesign } from './structures/buildings/streetscapes';
 import { buildGroundCarriagewayMask, overlapsCarriageway } from './structures/CarriagewayMask';
 import { markSpanOccupied, placeParkBlock, placePlazaSpan, placeWaterBlock } from './structures/OpenBlocks';
 import { collectRetainingWalls } from './structures/RetainingWalls';
 import { collectRoadSegments } from './structures/RoadClearance';
 import { placeMergedStationComplexes } from './structures/StationComplex';
+import { placeStationPrecinct, planStations } from './structures/StationPrecinct';
 import { ROLE_STRUCTURE_WEIGHTS, hashInt, pickWeighted, resolveZoneRole } from './structures/StructureCatalog';
 import type {
   ChunkGridContext,
@@ -92,6 +96,7 @@ function createAccumulator(
     waterPads: [],
     waterShoreCurves: [],
     dualWaterCells: [],
+    riverStrips: [],
     grassClumps: [],
     parkTrees: [],
     retainingWalls: [],
@@ -222,6 +227,7 @@ function populateChunkBlockContext(
   ctx.roles[idx] = zr.role;
   ctx.zoneIds[idx] = zr.zoneId;
   ctx.heightMults[idx] = zr.heightMultiplier;
+  ctx.streetscapes[idx] = zr.streetscape;
   ctx.graphBlocked[idx] = graphHit.blocked ? 1 : 0;
   ctx.steepSlope[idx] = isSteep ? 1 : 0;
   ctx.blocked[idx] = graphHit.blocked || (zr.role !== 'water' && zr.role !== 'plaza' && isSteep) ? 1 : 0;
@@ -253,6 +259,7 @@ function buildChunkGridContext(
     occupied: new Uint8Array(total),
     roles: [],
     zoneIds: [],
+    streetscapes: [],
     heightMults: new Float32Array(total),
     facings: new Float32Array(total),
     surfaceKinds: [],
@@ -378,24 +385,27 @@ function placeSingleBlock(
   markSpanOccupied(ctx, bx, by, span, 'plaza');
   placePlazaSpan(project, surface, cx, cy, bx, by, span, out);
   if (out.skipBuildings) return;
-  const building = createBuildingForSpan(
-    project,
-    nodeMap,
-    surface,
-    cx,
-    cy,
-    bx,
-    by,
-    span,
-    kind,
-    ctx.heightMults[idx],
-    ctx.facings[idx],
-    hash,
-    out.roadSegments,
-    out.includeVisualDetails ? out.grassClumps : undefined,
+  const heightMultiplier = ctx.heightMults[idx];
+  const design = pickBuildingDesign(kind, ctx.streetscapes[idx], { span, heightMultiplier }, hash);
+  const buildings = createBuildingsForSpan(
+    {
+      project,
+      nodeMap,
+      surface,
+      cx,
+      cy,
+      bx,
+      by,
+      span,
+      heightMultiplier,
+      facingRad: ctx.facings[idx],
+      hash,
+      roadSegments: out.roadSegments,
+      grassOut: out.includeVisualDetails ? out.grassClumps : undefined,
+    },
+    design,
   );
-  if (!building) return;
-  emitBuildingOrParking(building, hash, out);
+  for (const [i, building] of buildings.entries()) emitBuildingOrParking(building, hash + i, out);
 }
 
 /**
@@ -435,12 +445,15 @@ function populateChunk(
 ): void {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const ctx = buildChunkGridContext(project, surface, nodeMap, cx, cy);
+  const firstBuilding = out.buildings.length;
+  placeStationPrecinct(project, surface, ctx, cx, cy, out);
   placeMergedStationComplexes(project, nodeMap, surface, ctx, cx, cy, out);
   for (let by = 0; by < N; by++) {
     for (let bx = 0; bx < N; bx++) {
       placeSingleBlock(project, nodeMap, surface, ctx, cx, cy, bx, by, out);
     }
   }
+  if (out.includeVisualDetails) markBlindSides(out.buildings.slice(firstBuilding));
   copyChunkSurfaceKinds(ctx, cx, cy, out);
 }
 
@@ -458,6 +471,23 @@ export function buildProceduralEnvironment(
   let step = chunks.next();
   while (!step.done) step = chunks.next();
   return step.value;
+}
+
+/**
+ * マップ全体の駅を求めて出力先に付ける（ホームなどの立体は、見た目を作るときだけ結果に含める）
+ * @param project マッププロジェクト
+ * @param nodeMap ノード辞書
+ * @param surface 地形表面
+ * @param out 出力先アキュムレータ
+ */
+function attachStations(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  surface: TerrainSurface | undefined,
+  out: EnvOutputAccumulator,
+): void {
+  out.stationPlan = planStations(project, nodeMap, surface);
+  if (out.includeVisualDetails && out.stationPlan) out.stations = out.stationPlan.structure;
 }
 
 /**
@@ -484,7 +514,10 @@ export function* generateProceduralEnvironment(
   });
   if (water) out.dualWaterCells = water.slice();
   out.carriagewayMask = options?.cachedCarriagewayMask;
+  attachStations(project, nodeMap, surface, out);
   if (includeVisualDetails) {
+    const river = getRiverLevels(project.nodes, project.edges, surface);
+    if (river) out.riverStrips = collectRiverStrips(river);
     out.carriagewayMask ??= buildGroundCarriagewayMask(project, surface);
     if (!skipGlobal) out.retainingWalls = collectRetainingWalls(project, surface);
   }
@@ -495,6 +528,7 @@ export function* generateProceduralEnvironment(
   }
   // 判定用の全体格子は結果に含めない
   out.surfaceGrid = null;
+  delete out.stationPlan;
 
   return out;
 }
@@ -536,6 +570,7 @@ export function buildSurfaceKindGrid(project: MapProject): SurfaceKind[][] {
     roadSegments: collectRoadSegments(project, nodeMap),
     surfaceGrid: grid,
   });
+  out.stationPlan = planStations(project, nodeMap, surface);
   const chunks = populateAllChunks(project, surface, nodeMap, out);
   while (!chunks.next().done) {
     // 表面種別の判定では全チャンクを同期で処理する。

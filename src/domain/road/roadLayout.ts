@@ -1,3 +1,4 @@
+import { isRailEdge } from '../rail/railEdge';
 import type { MapEdge, MapNode } from '../schema/mapSchema';
 import {
   evaluateEdgeCenterline,
@@ -242,7 +243,8 @@ function collectEdges(nodes: MapNode[], edges: MapEdge[]): LayoutContext {
   for (const edge of edges) {
     const a = ctx.nodeMap.get(edge.from);
     const b = ctx.nodeMap.get(edge.to);
-    if (!a || !b) continue;
+    // 川は道路ではないため、交差点・道路帯・路面を作らない（river_and_bridge §3）
+    if (!a || !b || edge.kind === 'river') continue;
     if (edge.from === edge.to) {
       ctx.warnings.push({ code: 'SELF_LOOP_EDGE', edgeId: edge.id, x: a.x, y: a.y });
       continue;
@@ -472,14 +474,14 @@ function pairTrims(ai: LayoutArm, aj: LayoutArm): [number, number] {
 }
 
 /**
- * ノードに接続するエッジがすべて鉄道（kind === 'rail'）か判定する
+ * ノードに接続するエッジがすべて鉄道（線路か駅）か判定する
  * @param ctx レイアウト状態
  * @param nodeId ノード ID
  * @returns 鉄道エッジのみ接続していれば true
  */
 function isRailOnlyNode(ctx: LayoutContext, nodeId: string): boolean {
   // 接続の一覧は、接続するエッジがあるノードにだけある
-  return ctx.incident.get(nodeId)?.every((inc) => inc.edge.kind === 'rail') ?? false;
+  return ctx.incident.get(nodeId)?.every((inc) => isRailEdge(inc.edge)) ?? false;
 }
 
 /**

@@ -168,6 +168,7 @@ describe('V3グラフとワールド配置の変換', () => {
     ]);
     expect(buildRailEdgePaths(project)).toEqual([
       {
+        edgeId: 'station-track',
         points: [
           { x: 72, y: 35 },
           { x: 71, y: 29 },

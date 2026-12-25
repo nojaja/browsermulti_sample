@@ -158,6 +158,19 @@ export function buildKeyControlsHelpHtml(preset: ControlPreset, touchMode: Touch
   `;
 }
 
+/** 配布するマップデータのパス（public からの相対） */
+const MAP_ARCHIVE_PATH = /^maps\/v4\/[\w-]+\.tar\.gz$/;
+
+/**
+ * マップデータのダウンロードリンクを生成する。
+ * @param entry クレジット
+ * @returns リンクの HTML（マップデータ以外は空文字）
+ */
+function buildMapDownloadHtml(entry: CreditEntry): string {
+  if (entry.category !== 'map' || !MAP_ARCHIVE_PATH.test(entry.assetPath)) return '';
+  return `<a href="./${entry.assetPath}" download style="color:#38bdf8">⬇ マップデータをダウンロード</a>`;
+}
+
 /**
  * クレジット 1 件の HTML を生成する。
  * @param item 同じ出典をまとめたクレジット
@@ -173,6 +186,7 @@ function buildCreditItemHtml(item: CreditSection['items'][number]): string {
   return `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.78rem">
         <strong>${source}</strong> (${escapeHtml(entry.licenseType)}) — ${escapeHtml(entry.author)}
         <div style="color:#94a3b8">${escapeHtml(entry.notes)}${others}</div>
+        ${buildMapDownloadHtml(entry)}
       </div>`;
 }
 

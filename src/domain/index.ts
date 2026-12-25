@@ -70,7 +70,12 @@ export {
 } from './road/graphNormalize';
 export { buildProjectTerrainSurface, collectGroundCorridors, getProjectTerrainSurface } from './road/roadCorridor';
 export { type JunctionKind, type RoadLayout, resolveRoadLayout } from './road/roadLayout';
-export { buildRoadNetworkGeometry, type ProceduralRoadMeshData, roadWarningSeverity } from './road/roadNetwork';
+export {
+  buildRoadNetworkGeometry,
+  collectRoadWarnings,
+  type ProceduralRoadMeshData,
+  roadWarningSeverity,
+} from './road/roadNetwork';
 export { collectTrafficSignalJunctions, isSignalizedJunction, type TrafficSignalJunction } from './road/trafficSignals';
 export {
   computeViaductCrossingRaises,

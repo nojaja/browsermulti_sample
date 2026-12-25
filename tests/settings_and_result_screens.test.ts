@@ -418,6 +418,41 @@ describe('SettingsAndResultScreens 単体テスト', () => {
     });
   });
 
+  describe('マップデータのクレジット', () => {
+    it('マップの見出しに出典とダウンロードのリンクを表示し、マップ以外の項目には付けない', async () => {
+      const entry = {
+        assetPath: 'maps/v4/fixture.tar.gz',
+        category: 'map',
+        sourceName: 'OpenStreetMap',
+        sourceUrl: 'https://www.openstreetmap.org/copyright',
+        author: 'OSM contributors',
+        licenseType: 'ODbL 1.0',
+        attributionRequired: true,
+        notes: 'fixture',
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          /**
+           * クレジットの一覧を返す
+           * @returns 一覧
+           */
+          json: () => Promise.resolve([entry, { ...entry, category: 'vehicle' }, { ...entry, assetPath: 'javascript:1' }]),
+        }),
+      );
+      const overlay = document.createElement('div');
+      await renderCreditsScreen((html) => {
+        overlay.innerHTML = html;
+        return overlay;
+      }, vi.fn());
+      expect(overlay.querySelector('h3')?.textContent).toBe('🗺️ マップデータ');
+      const links = [...overlay.querySelectorAll('a[download]')];
+      expect(links.map((a) => a.getAttribute('href'))).toEqual(['./maps/v4/fixture.tar.gz']);
+      expect(links[0].textContent).toContain('ダウンロード');
+    });
+  });
+
   describe('buildSettingsHtml / renderSettingsScreen', () => {
     it.each<
       [
